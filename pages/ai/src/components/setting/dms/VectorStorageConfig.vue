@@ -61,8 +61,8 @@
  */
 import { ref, computed } from 'vue'
 import { ArrowDown } from "@element-plus/icons-vue"
-import ReButton from '@/components/ui/ReButton.vue'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReButton from '@repo/ui/re-button'
+import ReNumberInput from '@repo/ui/re-input-number'
 import SettingsRow from '../SettingsRow.vue'
 import { ReOption } from '@repo/ui/re-kit'
 

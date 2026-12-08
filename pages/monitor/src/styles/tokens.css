@@ -45,8 +45,8 @@
   --transition-base: all 0.18s ease;
   --transition-slow: all 0.3s ease;
 
-  /* 聚焦环 */
-  --focus-ring: 0 0 0 3px rgba(22, 124, 255, 0.18);
+  /* 聚焦环：必须 inset，外扩会画到元素盒子之外，视觉上像边框溢出 DOM */
+  --focus-ring: inset 0 0 0 3px rgba(22, 124, 255, 0.18);
 
   /* 状态色（告警/在线/离线） */
   --pulse-online: #16c916;

@@ -26,11 +26,13 @@ import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 // 因此把 CSS 挂在页面组件上，保证任何挂载方式都有一份样式。
 import "../styles/docker.css";
 import {
+  clearHostToken,
   containerAction,
   createNetwork,
   createVolume,
   dockerCapability,
   dockerPrune,
+  ensureHostToken,
   listContainers,
   listHosts,
   listNetworks,
@@ -784,14 +786,22 @@ async function doRemoveVolume(v: DockerVolume): Promise<void> {
 /* ==================== 生命周期 ==================== */
 
 /** 主机切换 → 重载全部主机维度数据（连同多选状态一起归零） */
-watch(hostId, (id) => {
+watch(hostId, (id, previous) => {
   selected.value = null;
   selectedIds.value = [];
   capability.value = null;
   containers.value = [];
   networks.value = [];
   volumes.value = [];
+  if (previous) {
+    // 切换主机时丢弃上一台的上下文令牌，避免缓存无界增长
+    clearHostToken(previous);
+  }
   if (!id) return;
+  // 预热主机上下文令牌：Docker 接口一律携带短时密文令牌，未就绪时各请求会自行等待同一次申请
+  void ensureHostToken(id).catch(() => {
+    // 申请失败由具体业务请求统一提示，这里只做预热
+  });
   void loadCapability();
   void loadContainers();
   if (tab.value === "networks") void loadNetworks();

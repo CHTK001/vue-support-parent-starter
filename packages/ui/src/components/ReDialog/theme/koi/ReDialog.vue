@@ -11,9 +11,9 @@ import { ElDialog, ElButton } from "element-plus";
 import "../../../shared/modern-vars.css";
 import "../../../shared/overlay-shell.css";
 import { Aim } from "@element-plus/icons-vue";
-import { useKoiWindowShell } from "./useKoiWindowShell";
-import KoiShellHeaderActions from "./KoiShellHeaderActions.vue";
-import KoiShellMinimizedDock from "./KoiShellMinimizedDock.vue";
+import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
+import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
+import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import ReDialogCloseFab from "../../CloseFab.vue";
 
 defineOptions({ name: "ReDialog", inheritAttrs: false });
@@ -74,6 +74,8 @@ const props = withDefaults(
     /** 打开时是否全屏（可用右上角按钮切换） */
     fullscreen?: boolean;
     loading?: boolean;
+    /** 确认按钮忙态，与通用 ReDialog 对齐；旧 loading 仍然有效。 */
+    confirmLoading?: boolean;
     /**
      * 底部区域（自带「确定/取消」按钮）控制，三态：
      *   - undefined（未传，新默认）：底部只在业务提供 #footer 插槽时渲染插槽内容，
@@ -100,6 +102,17 @@ const props = withDefaults(
     headless?: boolean;
     /** 紧凑模式：减小弹窗内边距 */
     compact?: boolean;
+    /**
+     * 标题栏尺寸：`normal`（默认，原尺寸）| `small`（紧凑省空间）| `mini`（最小）。
+     * 只影响标题栏高度、标题字号、图标与窗口壳按钮，不动正文和底栏。
+     */
+    headerSize?: "small" | "mini" | "normal";
+    /** 是否显示标题栏与正文之间的分割线（默认显示）。 */
+    showHeaderDivider?: boolean;
+    /** 是否显示正文与页脚之间的分割线（默认显示）。 */
+    showBodyDivider?: boolean;
+    /** 页脚密度：四档高度，默认 small。 */
+    footerSize?: "mini" | "small" | "normal" | "large";
     /**
      * 浮层层级（透传给 el-dialog 的 z-index）；不传则由 Element Plus 自动分配。
      *
@@ -133,6 +146,26 @@ const props = withDefaults(
      * 下次打开按记忆尺寸居中显示。不传即每次打开回到默认尺寸。
      */
     resizeStorageKey?: string;
+    /**
+     * 窗口位置持久化 key：传了才把弹窗的窗口几何（left / top / width / height）
+     * 写进 localStorage（`koi-dialog-window:<key>`），下次打开按记忆位置显示。
+     *
+     * <p>开启后拖拽结束会把 el-dialog 的拖拽位移折进自由定位坐标再落盘，位置与缩放
+     * 共用同一套自由定位模型；不传则维持「居中 + 拖拽位移」的原有行为。</p>
+     */
+    windowStorageKey?: string;
+    /** 最大化按钮是否显示（默认不显示，业务显式开启） */
+    showMaximize?: boolean;
+    /** 打开时是否直接最大化（与 {@link fullscreen} 互斥） */
+    maximize?: boolean;
+    /**
+     * 多实例置顶：开启后本窗口自己管理层级，打开与点击时抬到页面所有浮层之上。
+     *
+     * <p>不开启时层级仍由 Element Plus 自动分配，与开启前完全一致。开启后层级取自
+     * 页面浮层的实测最大值 +1，因此会高于此后新打开的 Element Plus 浮层，属刻意取舍
+     * （与 ReFloatWindow 的置顶口径一致）。</p>
+     */
+    windowFront?: boolean;
   }>(),
   {
     title: "ReDialog",
@@ -153,6 +186,7 @@ const props = withDefaults(
     destroyOnClose: true,
     fullscreen: false,
     loading: false,
+    confirmLoading: false,
     draggable: true,
     // overflow：跟 draggable 无关——直接透传 props.overflow（el-dialog 自己按 globalConfig 决定 clamp），
     // 与 footerHidden 同理，必须给 default: undefined —— Boolean prop「未传且无默认值」
@@ -169,6 +203,10 @@ const props = withDefaults(
     showFullscreen: true,
     headless: false,
     compact: false,
+    headerSize: "normal",
+    showHeaderDivider: true,
+    showBodyDivider: true,
+    footerSize: "small",
     // 默认不传：交给 Element Plus 自动分配，等同于修复前的行为
     zIndex: undefined,
     // 缩放能力 opt-in：默认关闭，避免影响既有弹窗的居中/尺寸行为
@@ -178,6 +216,10 @@ const props = withDefaults(
     maxWidth: 0,
     maxHeight: 0,
     resizeStorageKey: "",
+    windowStorageKey: "",
+    showMaximize: false,
+    maximize: false,
+    windowFront: false,
   },
 );
 
@@ -192,17 +234,29 @@ const localOpen = ref(false);
 watch(visible, (v) => { localOpen.value = v; }, { immediate: true });
 
 const { loading, width, height } = toRefs(props);
-const confirmLoading = ref(loading);
+const confirmBusy = computed(() => props.confirmLoading || loading.value);
 
 const {
   minimized,
   fullscreen: windowFullscreen,
+  maximized: windowMaximized,
   minimize,
   restoreFromDock,
   toggleFullscreen,
+  toggleMaximize,
   clearMinimized,
+  clearMaximized,
   dockStackIndex,
-} = useKoiWindowShell(visible, () => props.fullscreen);
+} = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize);
+
+/** 多实例置顶：开启后才由本窗口管理层级，未开启时层级仍交给 Element Plus */
+const front = createKoiWindowFront();
+
+/** 传给浮层的层级：显式传了 zIndex 用它，开启置顶时用抬升后的层级，其余交自动分配 */
+const effectiveZIndex = computed<number | undefined>(() => {
+  if (props.zIndex !== undefined) return props.zIndex;
+  return props.windowFront ? (front.z.value ?? undefined) : undefined;
+});
 
 /**
  * localOpen 与 visible 双向闭环：
@@ -283,9 +337,21 @@ interface DialogExposed {
  * 下一次拖拽弹窗会先跳一下。</p>
  */
 function onDocumentMouseUp(): void {
-  if (!props.draggable || !effectiveOverflow.value) return;
-  const el = dialogInstance.value?.dialogContentRef?.$el ?? null;
+  if (!props.draggable) return;
+  const el = dialogEl();
   if (!el) return;
+
+  // 位置持久化开启：拖拽结束把位移折进自由定位坐标并落盘（位置与缩放共用同一套模型）
+  if (props.windowStorageKey) {
+    if (!localOpen.value) return;
+    syncFreeRectFromDom();
+    // 未放开 overflow 时把窗口收回视口内，保证下次仍抓得到（放开时尊重业务自由摆放）
+    if (!effectiveOverflow.value) clampFreeRectIntoView();
+    saveWindowRect();
+    return;
+  }
+
+  if (!effectiveOverflow.value) return;
 
   const rect = el.getBoundingClientRect();
   const vw = document.documentElement.clientWidth;
@@ -350,25 +416,43 @@ watch(visible, (open) => {
   if (open) {
     document.addEventListener("mouseup", onDocumentMouseUp);
     document.addEventListener("keydown", onDocumentKeydown, true);
-    // 记忆尺寸：只有显式传 resizeStorageKey 才恢复，且按视口重新居中
-    const stored = props.resizable ? readSize() : null;
-    if (stored) {
-      const { minW, minH, maxW, maxH } = resizeBounds();
-      freeRect.value = centerRect(
-        clampValue(stored.width, minW, maxW),
-        clampValue(stored.height, minH, maxH),
-      );
+    document.addEventListener("pointerdown", onDocumentPointerDown, true);
+    // 几何记忆：windowStorageKey 自带宽高、优先级最高；其次才是 resizeStorageKey 的纯尺寸记忆
+    const storedRect = props.windowStorageKey ? readWindowRect() : null;
+    if (storedRect) {
+      const vp = viewportSize();
+      const storedWidth = Math.min(storedRect.width, vp.width);
+      const storedHeight = Math.min(storedRect.height, vp.height);
+      freeRect.value = {
+        width: storedWidth,
+        height: storedHeight,
+        left: clampValue(storedRect.left, 0, Math.max(0, vp.width - storedWidth)),
+        top: clampValue(storedRect.top, 0, Math.max(0, vp.height - storedHeight)),
+      };
+    } else if (props.resizable) {
+      const stored = readSize();
+      if (stored) {
+        const { minW, minH, maxW, maxH } = resizeBounds();
+        freeRect.value = centerRect(
+          clampValue(stored.width, minW, maxW),
+          clampValue(stored.height, minH, maxH),
+        );
+      }
     }
+    // 多实例置顶：打开即抬到页面所有浮层之上
+    if (props.windowFront) front.raise();
   } else {
     document.removeEventListener("mouseup", onDocumentMouseUp);
     document.removeEventListener("keydown", onDocumentKeydown, true);
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   }
-});
+}, { immediate: true });
 
 onBeforeUnmount(() => {
   if (typeof document !== "undefined") {
     document.removeEventListener("mouseup", onDocumentMouseUp);
     document.removeEventListener("keydown", onDocumentKeydown, true);
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
     document.removeEventListener("pointermove", onResizeMove);
     document.removeEventListener("pointerup", onResizeEnd);
     document.removeEventListener("pointercancel", onResizeEnd);
@@ -378,10 +462,32 @@ onBeforeUnmount(() => {
 });
 
 const windowWidth = ref(window.innerWidth);
+const windowHeight = ref(window.innerHeight);
+
+/** 最大化生效态：全屏优先，两者互斥，全屏时不按最大化排版 */
+const dialogMaximized = computed(() => windowMaximized.value && !windowFullscreen.value);
+
+/**
+ * 最大化几何：视口内缩 16px，与 ReFloatWindow 的最大化口径一致
+ * （圆角与阴影保留，仍看得出是「窗口」而不是铺满全屏）。
+ */
+const MAXIMIZE_INSET = 16;
+
+const maximizeRect = computed(() => {
+  if (!dialogMaximized.value) return null;
+  return {
+    left: MAXIMIZE_INSET,
+    top: MAXIMIZE_INSET,
+    width: Math.max(0, windowWidth.value - MAXIMIZE_INSET * 2),
+    height: Math.max(0, windowHeight.value - MAXIMIZE_INSET * 2),
+  };
+});
 
 const dialogWidth = computed(() => {
   if (dialogFullscreen.value) return "100%";
-  // 缩放后的尺寸是精确 px（已按视口钳制过），不再走响应式百分比兜底
+  const maximizedRect = maximizeRect.value;
+  // 缩放与最大化后的尺寸是精确 px（已按视口钳制过），不再走响应式百分比兜底
+  if (maximizedRect) return `${maximizedRect.width}px`;
   if (freeRect.value) return `${freeRect.value.width}px`;
   if (windowWidth.value < 600) return "90%";
   const numericWidth = typeof width.value === "number" ? width.value : Number.parseFloat(String(width.value));
@@ -449,6 +555,79 @@ function viewportSize(): { width: number; height: number } {
 /** 尺寸持久化 key（传了 resizeStorageKey 才记忆） */
 const resizeStoreKey = computed(() => (props.resizeStorageKey ? `koi-dialog-size:${props.resizeStorageKey}` : ""));
 
+/** 窗口几何持久化 key（传了 windowStorageKey 才记忆） */
+const windowStoreKey = computed(() => (props.windowStorageKey ? `koi-dialog-window:${props.windowStorageKey}` : ""));
+
+/** 落盘窗口几何（left / top / width / height，自由定位坐标） */
+function saveWindowRect(): void {
+  if (!windowStoreKey.value) return;
+  const rect = freeRect.value;
+  if (!rect) return;
+  try {
+    localStorage.setItem(
+      windowStoreKey.value,
+      JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }),
+    );
+  } catch {
+    /* 隐私模式 / 配额满：留不下就按默认位置打开 */
+  }
+}
+
+/** 读回窗口几何；脏数据当没存过 */
+function readWindowRect(): { left: number; top: number; width: number; height: number } | null {
+  if (!windowStoreKey.value) return null;
+  try {
+    const raw = localStorage.getItem(windowStoreKey.value);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { left?: unknown; top?: unknown; width?: unknown; height?: unknown };
+    if (
+      typeof parsed?.left === "number" &&
+      typeof parsed?.top === "number" &&
+      typeof parsed?.width === "number" &&
+      typeof parsed?.height === "number"
+    ) {
+      return { left: parsed.left, top: parsed.top, width: parsed.width, height: parsed.height };
+    }
+  } catch {
+    /* 脏数据当没存过 */
+  }
+  return null;
+}
+
+/**
+ * 读取元素当前的 transform 位移。
+ *
+ * <p>el-dialog 的拖拽位移写在 `transform` 上，而自由定位的坐标只认 left/top；
+ * 两者叠加会让弹窗反向漂，所以折算前必须先把它读出来。</p>
+ */
+function readTransform(el: HTMLElement): { x: number; y: number } {
+  const raw = el.style.transform || getComputedStyle(el).transform;
+  const match = /^matrix\(([^)]+)\)$/.exec(raw);
+  if (!match) return { x: 0, y: 0 };
+  const parts = match[1].split(",").map((part) => Number.parseFloat(part.trim()));
+  return { x: parts[4] ?? 0, y: parts[5] ?? 0 };
+}
+
+/**
+ * 把拖拽位移折进自由定位坐标。
+ *
+ * <p>left/top 按「实测矩形减去当前 transform」计算，折算完再调官方 {@code resetPosition}
+ * 清掉 el-dialog 自己的位移记账 —— 清完之后视觉位置不变，下一次拖拽也不会先跳一下。</p>
+ */
+function syncFreeRectFromDom(): void {
+  const el = dialogEl();
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const { x, y } = readTransform(el);
+  freeRect.value = {
+    left: Math.round(rect.left - x),
+    top: Math.round(rect.top - y),
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  };
+  dialogInstance.value?.resetPosition?.();
+}
+
 function saveSize(size: { width: number; height: number }): void {
   if (!resizeStoreKey.value) return;
   try {
@@ -481,6 +660,19 @@ function centerRect(width: number, height: number): { left: number; top: number;
     top: Math.max(0, Math.round((vp.height - height) / 2)),
     width,
     height,
+  };
+}
+
+/** 把自由定位矩形收回视口内（位置持久化且未放开 overflow 时使用） */
+function clampFreeRectIntoView(): void {
+  const rect = freeRect.value;
+  if (!rect) return;
+  const vp = viewportSize();
+  freeRect.value = {
+    width: rect.width,
+    height: rect.height,
+    left: clampValue(rect.left, 0, Math.max(0, vp.width - rect.width)),
+    top: clampValue(rect.top, 0, Math.max(0, vp.height - rect.height)),
   };
 }
 
@@ -566,14 +758,16 @@ function onResizeEnd(): void {
   document.removeEventListener("pointercancel", onResizeEnd);
   if (freeRect.value) {
     saveSize({ width: freeRect.value.width, height: freeRect.value.height });
+    saveWindowRect();
     emit("resize-end", { width: freeRect.value.width, height: freeRect.value.height });
   }
 }
 
-/** 弹窗根元素的自由定位样式（非缩放态返回 undefined，交回 ElDialog 自己管） */
+/** 弹窗根元素的自由定位样式（非缩放/最大化态返回 undefined，交回 ElDialog 自己管） */
 const shellStyle = computed<CSSProperties | undefined>(() => {
-  const rect = freeRect.value;
-  if (!rect || dialogFullscreen.value) return undefined;
+  if (dialogFullscreen.value) return undefined;
+  const rect = maximizeRect.value ?? freeRect.value;
+  if (!rect) return undefined;
   return {
     position: "fixed",
     left: `${rect.left}px`,
@@ -586,14 +780,15 @@ const shellStyle = computed<CSSProperties | undefined>(() => {
   };
 });
 
-/** 内容区：自由尺寸下放开 height 上限，让中间剩余空间自己撑开并内部滚动 */
+/** 内容区：自由尺寸 / 最大化下放开 height 上限，让中间剩余空间自己撑开并内部滚动 */
 const contentWrapperStyle = computed<CSSProperties>(() => {
-  if (freeRect.value && !dialogFullscreen.value) return { maxHeight: "none" };
+  if ((freeRect.value || maximizeRect.value) && !dialogFullscreen.value) return { maxHeight: "none" };
   return dialogFullscreen.value || !height.value ? { height: "auto" } : { maxHeight: `${height.value}px` };
 });
 
 function handleResize() {
   windowWidth.value = window.innerWidth;
+  windowHeight.value = window.innerHeight;
   // 视口变小后把自由尺寸的弹窗拉回可见区（否则会整块落在视口外，再也抓不到）
   const rect = freeRect.value;
   if (!rect) return;
@@ -640,7 +835,26 @@ function koiClose() {
   clearMinimized();
 }
 
+/** 点击窗口即抬到最前（仅开启 windowFront 时生效，未开启不接管层级） */
+function onWindowActivate(): void {
+  if (props.windowFront) front.raise();
+}
+
+/**
+ * 文档捕获阶段的按下监听：点在本弹窗内部才抬层级。
+ *
+ * <p>el-dialog 不对外 emit mousedown，绑定在组件上只会变成 attrs 透传到根元素；
+ * 而弹窗本体可能被别的高层浮层压住，捕获阶段先决策才能「点谁谁上来」。</p>
+ */
+function onDocumentPointerDown(e: PointerEvent): void {
+  if (!props.windowFront || !localOpen.value) return;
+  const el = dialogEl();
+  if (!el) return;
+  if (e.target instanceof Node && el.contains(e.target)) onWindowActivate();
+}
+
 function koiConfirm() {
+  if (confirmBusy.value) return;
   // 通用版 ReDialog 发 ok，koi 版历史只发 confirm：两个都发，页面两种写法才能都生效
   emit("ok");
   emit("confirm");
@@ -668,8 +882,11 @@ function koiQuickClose() {
 /** ElDialog 关闭动画结束：卸载整个弹窗（含遮罩），并把 closed 转发给业务 */
 function handleDialogClosed() {
   if (props.destroyOnClose) elMounted.value = false;
-  // 关掉即回到默认尺寸（要跨开合记忆尺寸请传 resizeStorageKey）
+  // 位置持久化：关闭前最后落一次盘（最小化同样走这条链路）
+  if (props.windowStorageKey) saveWindowRect();
+  // 关掉即回到默认尺寸（要跨开合记忆尺寸请传 resizeStorageKey / windowStorageKey）
   freeRect.value = null;
+  clearMaximized();
   emit("closed");
 }
 
@@ -685,9 +902,15 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :class="{
       'is-headless': headless,
       'koi-dialog-compact': compact,
+      'koi-dialog-header-small': headerSize === 'small',
+      'koi-dialog-header-mini': headerSize === 'mini',
+      'koi-dialog-hide-header-divider': !showHeaderDivider,
+      'koi-dialog-hide-body-divider': !showBodyDivider,
+      [`koi-dialog-footer-${footerSize}`]: true,
       'is-resizing': isResizing,
       'koi-dialog-free': !!freeRect,
-      'koi-dialog--busy': loading,
+      'koi-dialog--maximized': dialogMaximized,
+      'koi-dialog--busy': confirmBusy,
     }"
     :style="shellStyle"
     v-model="localOpen"
@@ -700,12 +923,13 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :close-on-press-escape="closeOnPressEscape"
     append-to-body
     :modal-class="['koi-dialog-modal', modalClass]"
-    :draggable="draggable"
+    :draggable="draggable && !dialogMaximized"
     :overflow="effectiveOverflow"
     :destroy-on-close="destroyOnClose"
     :fullscreen="dialogFullscreen"
-    :z-index="props.zIndex"
+    :z-index="effectiveZIndex"
     :loading="loading"
+    :aria-busy="confirmBusy"
     :show-close="!headless && showClose && (!!$slots.header || !showWindowShell)"
     @open="emit('open')"
     @close="emit('close')"
@@ -732,10 +956,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
           </span>
           <KoiShellHeaderActions
             :is-fullscreen="dialogFullscreen"
-            :enabled="visible"
+            :is-maximized="dialogMaximized"
             :show-minimize="showMinimize"
+            :show-maximize="showMaximize"
             :show-fullscreen="showFullscreen"
             @minimize="minimize"
+            @toggle-maximize="toggleMaximize"
             @toggle-fullscreen="toggleFullscreen"
             @close="koiClose"
           >
@@ -780,9 +1006,9 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
       v-if="footerHidden === false || (footerHidden !== true && !!$slots.footer)"
       #footer
     >
-      <slot name="footer" v-bind="{ confirm: koiConfirm, cancel: koiCancel, loading: confirmLoading }">
+      <slot name="footer" v-bind="{ confirm: koiConfirm, cancel: koiCancel, loading: confirmBusy }">
         <span v-if="footerHidden === false" class="dialog-footer">
-          <el-button class="koi-btn-borderless" type="primary" :loading="confirmLoading" @click="koiConfirm">
+          <el-button class="koi-btn-borderless" type="primary" :loading="confirmBusy" :disabled="confirmBusy" @click="koiConfirm">
             {{ confirmText || "确定" }}
           </el-button>
           <el-button class="koi-btn-borderless" @click="koiCancel">
@@ -934,6 +1160,56 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   margin-bottom: 0;
 }
 
+/* 紧凑标题栏（默认）：只压缩标题栏，不影响正文和底栏。 */
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header {
+  padding: 12px 20px 8px !important;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header .el-dialog__title {
+  font-size: 15px;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header .koi-dialog-header-icon-wrap {
+  width: 24px;
+  height: 24px;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header .koi-dialog-header-icon {
+  font-size: 14px;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header .koi-dialog-subtitle {
+  font-size: 11px;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header .koi-toolbar-btn {
+  width: 28px;
+  height: 28px;
+}
+.koi-dialog-shell.koi-dialog-header-small > .el-dialog__header > .el-dialog__headerbtn {
+  right: 16px;
+}
+
+/* 最小标题栏：适合只需一行标题的轻量弹窗，壳按钮仍保留 24px 可点区域。 */
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header {
+  padding: 8px 16px 6px !important;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header .el-dialog__title {
+  font-size: 14px;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header .koi-dialog-header-icon-wrap {
+  width: 20px;
+  height: 20px;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header .koi-dialog-header-icon {
+  font-size: 12px;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header .koi-dialog-subtitle {
+  font-size: 10px;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header .koi-toolbar-btn {
+  width: 24px;
+  height: 24px;
+}
+.koi-dialog-shell.koi-dialog-header-mini > .el-dialog__header > .el-dialog__headerbtn {
+  right: 12px;
+}
+
 /**
  * 关闭按钮垂直居中（自定义 header 场景）。
  *
@@ -953,6 +1229,10 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 /* 主题层与组件层读取同一正文变量。 */
 .koi-dialog-shell > .el-dialog__body {
   padding: var(--el-dialog-body-padding) !important;
+  border-top: 1px solid var(--rm-border-light);
+}
+.koi-dialog-shell.koi-dialog-hide-body-divider > .el-dialog__body {
+  border-top-color: transparent;
 }
 
 /* 全屏时内容区放开最大高度，允许铺满整个屏幕 */
@@ -986,10 +1266,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 /* 底栏使用浅底分区，compact 保留独立密度。 */
 .koi-dialog-shell > .el-dialog__footer {
-  padding: 16px 24px !important;
+  padding: 8px 24px !important;
   background: var(--rm-bg-subtle);
   border: 0;
 }
+.koi-dialog-shell.koi-dialog-footer-mini > .el-dialog__footer { padding-block: 4px !important; }
+.koi-dialog-shell.koi-dialog-footer-small > .el-dialog__footer { padding-block: 8px !important; }
+.koi-dialog-shell.koi-dialog-footer-normal > .el-dialog__footer { padding-block: 12px !important; }
+.koi-dialog-shell.koi-dialog-footer-large > .el-dialog__footer { padding-block: 16px !important; }
 
 /* footer 内按钮与标准控件使用相同高度和圆角。 */
 .koi-dialog-shell > .el-dialog__footer .el-button {
@@ -1030,6 +1314,9 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 .koi-dialog-shell > .el-dialog__header {
   border-bottom: 1px solid var(--rm-border-light);
+}
+.koi-dialog-shell.koi-dialog-hide-header-divider > .el-dialog__header {
+  border-bottom-color: transparent;
 }
 
 .koi-dialog-shell > .el-dialog__body > .dialog-content-wrapper {
@@ -1185,5 +1472,19 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 /* 缩放中：关掉弹窗自身的过渡，避免尺寸变化比指针慢半拍 */
 .koi-dialog-shell.is-resizing {
   transition: none !important;
+}
+
+/**
+ * 最大化：视口内缩 16px 的自由定位，与 ReFloatWindow 同口径。
+ *
+ * <p>几何由内联 left/top/width/height 给出（见 {@code maximizeRect}），这里只补
+ * 自由定位需要的 margin 归零与 94vh 上限放开；圆角与阴影保留，看得出是窗口。</p>
+ */
+.el-dialog.koi-dialog-shell.koi-dialog--maximized {
+  margin: 0 !important;
+  max-height: none !important;
+}
+.koi-dialog-shell.koi-dialog--maximized > .el-dialog__body > .dialog-content-wrapper {
+  max-height: none;
 }
 </style>

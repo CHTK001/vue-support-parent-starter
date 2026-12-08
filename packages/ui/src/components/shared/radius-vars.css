@@ -29,9 +29,9 @@
 :root {
   /* ── 统一圆角令牌（默认值，与 koi 主题同档）──
      xs    = 4px    局部小件（checkbox / segmented 内部）
-     sm    = 6px    标签（tag / 分页 / 级联菜单）
-     md    = 8px    标准控件（按钮 / 输入框 / 下拉）与面板（popper / popover / alert / 表格）
-     lg    = 12px   卡片（card / notification / message-box）
+     sm    = 6px    迁移 / 级联菜单等局部小件
+     md    = 8px    标准按钮与面板（popper / popover / alert / 表格）、标签、分页
+     lg    = 12px   卡片、默认输入 / 选择、通知、message-box
      xl    = 16px   浮层（dialog）
      full  = 9999px 胶囊（round 按钮 / tag pill） */
   --el-radius-xs: 4px;

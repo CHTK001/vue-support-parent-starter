@@ -147,7 +147,7 @@ function typeHint(name: string): string {
       目标表 {{ table }} 尚不存在：请先用上方的「设计表」创建并配置字段，创建后这里会按真实字段下拉选择。
     </div>
     <div v-else-if="!columnOptions.length" class="mapping-state">
-      该表没有读到列：确认表名正确、数据源可达，或点下方「重新读取表结构」重试；也可用「设计表」调整字段。
+      该表没有读到列：确认表名正确、数据源可达，或点下方的刷新按钮（悬浮提示「重新读取表结构」）重试；也可用「设计表」调整字段。
     </div>
 
     <!-- 表头：写清左右两列各是什么，避免「目标列 ← 值表达式」的对应关系靠猜 -->
@@ -201,7 +201,7 @@ function typeHint(name: string): string {
       <div v-if="!rows.length" class="mapping-empty">
         <div class="mapping-empty-title">还没有字段映射</div>
         <div class="mapping-empty-tip">
-          点下面的「添加字段」新建一行，左边选目标表的列，右边写要写进去的值。
+          点下面的加号按钮（悬浮提示「添加字段」）新建一行，左边选目标表的列，右边写要写进去的值。
           例：目标列 title ← 值表达式 ${title}；也可以直接写固定文本。
         </div>
       </div>
@@ -214,19 +214,18 @@ function typeHint(name: string): string {
 
       <ReButton
         v-if="!creatingTable && columnOptions.length"
-        
-        plain
+        layout="square"
         icon="Refresh"
+        tip="重新读取表结构"
         @click="props.onRefresh?.()"
-      >
-        重新读取表结构
-      </ReButton>
+      />
     <ReButton
       v-if="!creatingTable && columnOptions.length"
-      plain
+      layout="square"
       icon="Plus"
+      tip="添加字段"
       @click="addRow"
-    >添加字段</ReButton>
+    />
   </div>
 </template>
 

@@ -12,6 +12,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { ReRadioButton, ReRadioGroup } from "../../ReKit/index";
+import SwitchLock from "../shared/SwitchLock.vue";
 
 defineOptions({ name: "RadioReSwitch", inheritAttrs: false });
 
@@ -33,6 +34,8 @@ const props = withDefaults(
     preset?: string;
     /** 图标尺寸（px） */
     iconSize?: number;
+    /** 锁定：分段选项不可切换，标题旁显示锁图标；外部仍可通过 v-model 更新 */
+    locked?: boolean;
   }>(),
   {
     title: "",
@@ -43,6 +46,7 @@ const props = withDefaults(
     inactiveIcon: "",
     preset: undefined,
     iconSize: 16,
+    locked: false,
   },
 );
 
@@ -54,15 +58,20 @@ const normalized = computed(() =>
 );
 
 function onUpdate(value: unknown): void {
+  if (props.locked) return;
   modelValue.value = value === true || value === "true" || value === 1 || value === "1";
 }
 </script>
 
 <template>
   <div class="re-switch-radio">
-    <span v-if="props.title" class="re-switch-radio__title">{{ props.title }}</span>
+    <span v-if="props.title || locked" class="re-switch-radio__title">
+      <SwitchLock v-if="locked" :size="12" />
+      {{ props.title }}
+    </span>
     <ReRadioGroup
       :model-value="normalized"
+      :disabled="locked"
       v-bind="$attrs"
       @update:model-value="onUpdate"
     >
@@ -91,6 +100,9 @@ function onUpdate(value: unknown): void {
   gap: 12px;
 
   &__title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     font-size: 14px;
     font-weight: 500;
     color: var(--el-text-color-primary);

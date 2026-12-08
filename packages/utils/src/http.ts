@@ -640,6 +640,17 @@ export function createHttp(options?: HttpOptions): Http {
 export function unwrapResult<T>(res: unknown, successCode: string = "00000"): T {
   // 剥离 AxiosResponse 外壳，得到业务结构
   const body = (res as { data?: unknown })?.data ?? res;
+  const httpStatus = (res as { status?: number })?.status;
+  if (httpStatus !== undefined && httpStatus >= 400) {
+    const err = new Error((body as { msg?: string })?.msg || `请求失败（HTTP ${httpStatus}）`) as Error & {
+      status?: number;
+      data?: unknown;
+    };
+    err.status = httpStatus;
+    const savedData = (body as { data?: unknown })?.data;
+    if (savedData !== undefined) err.data = savedData;
+    throw err;
+  }
   if (Http.isSuccessful(body, successCode)) {
     return ((body as { data?: unknown }).data ?? (body as T)) as T;
   }
@@ -647,7 +658,6 @@ export function unwrapResult<T>(res: unknown, successCode: string = "00000"): T 
   // 把 HTTP 状态码与业务码一并挂到 Error 上：页面要能区分「任务不存在(404)」
   // 与「服务端抖动(5xx)」——前者是终态、该停止重试，后者才值得重试。
   // 只抛裸 Error 的话两者在页面侧完全无法区分。
-  const httpStatus = (res as { status?: number })?.status;
   const bizCode = (body as { code?: string | number })?.code;
   const err = new Error(msg || "请求失败") as Error & {
     status?: number;

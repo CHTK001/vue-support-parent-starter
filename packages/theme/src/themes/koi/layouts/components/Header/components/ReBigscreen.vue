@@ -1,39 +1,80 @@
 <!--
   顶栏大屏入口图标
-  - 显隐由 app.yaml other.bigscreen.enable 控制（不在设置面板暴露，纯 yaml 配置）
-  - 点击在新窗口打开 bigscreen.url（默认 /bigscreen，独立窗口 windowFeatures）
-  - 不挂 popover，纯按钮
+  - 显隐：app.yaml other.bigscreen.enable 且用户具备「监控管理」权限（见 headerItems.ts）
+  - 点击在当前页弹出层内展示大屏展厅（页面由应用入口经 bigscreenRegistry 注册，
+    monitor 注册的是 @pages/bigscreen 的 BigScreenGallery）
+  - 不新开窗口、不跳页；未注册时只显示明确空态
+  - 无边框线图标，悬停浅色底（与顶栏搜索/铃铛/齿轮一致）
 -->
 <template>
   <el-tooltip :content="$t('header.bigscreen')" placement="bottom" :show-after="300">
-    <div class="bigscreen-trigger" :title="$t('header.bigscreen')" @click="openBigscreen">
+    <div
+      class="bigscreen-trigger"
+      role="button"
+      tabindex="0"
+      :aria-label="$t('header.bigscreen')"
+      @click="open"
+      @keydown.enter.prevent="open"
+      @keydown.space.prevent="open"
+    >
       <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
-      <ReIcon name="anim:tabler:layout-grid" :size="18" />
+      <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
     </div>
   </el-tooltip>
+
+  <ReDialog
+    v-model="visible"
+    title="可视化大屏"
+    width="92vw"
+    top="4vh"
+    destroy-on-close
+    :fullscreenable="true"
+  >
+    <div class="bigscreen-stage">
+      <component :is="page" v-if="page" />
+      <div v-else-if="loading" class="bigscreen-stage__state" role="status">正在加载大屏…</div>
+      <div v-else-if="error" class="bigscreen-stage__state bigscreen-stage__state--error" role="alert">
+        {{ error }}
+      </div>
+    </div>
+  </ReDialog>
 </template>
 
 <script setup lang="ts">
-import { getConfig } from "@repo/config";
+import { ref, shallowRef, type Component } from "vue";
+import ReDialog from "@repo/ui/re-dialog";
+import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
 
-const bigscreenUrl = () => getConfig().other.bigscreen.url || "/bigscreen";
-const windowFeatures = () => getConfig().other.bigscreen.windowFeatures || "width=1920,height=1080";
+const visible = ref(false);
+const loading = ref(false);
+const error = ref("");
+const page = shallowRef<Component>();
 
 /**
- * 在新窗口打开大屏路由
- * - 大屏通常独立分辨率（1920×1080），用 window.open 避免影响当前 SPA 布局
- * - noopener 防 window.opener 引用泄漏；noreferrer 同样安全策略
- * - 失败回退：父窗口用 router.push 跳转（保底，避免点击无响应）
+ * 打开大屏弹层。
+ * - 已解析过页面则直接复用（弹层关闭后仍缓存组件定义）；
+ * - 首次打开按注册表懒加载，失败把真实原因显示在弹层里。
  */
-function openBigscreen() {
-  const url = bigscreenUrl();
-  // 拼接绝对地址：相对路径走 window.location.origin
-  const fullUrl = url.startsWith("http") ? url : `${window.location.origin}${url}`;
-  const win = window.open(fullUrl, "_blank", windowFeatures());
-  if (!win) {
-    // 浏览器拦截弹窗：回退到当前窗口跳转
-    window.location.href = fullUrl;
+function open(): void {
+  visible.value = true;
+  if (page.value || loading.value) return;
+  const load = readHeaderBigscreenLoader();
+  if (!load) {
+    error.value = "当前应用未注册大屏页面";
+    return;
   }
+  loading.value = true;
+  error.value = "";
+  load()
+    .then((resolved) => {
+      page.value = resolved;
+    })
+    .catch((reason: unknown) => {
+      error.value = `大屏加载失败：${reason instanceof Error ? reason.message : String(reason)}`;
+    })
+    .finally(() => {
+      loading.value = false;
+    });
 }
 </script>
 
@@ -46,19 +87,38 @@ function openBigscreen() {
   height: 36px;
   margin: 0 2px;
   cursor: pointer;
-  color: var(--el-text-color-regular);
+  color: var(--text-secondary);
   background: transparent;
-  border-radius: 8px;
-  transition: background-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
+  border-radius: var(--radius-md);
+  transition: background-color 0.3s var(--ease-out), color 0.3s var(--ease-out), transform 0.3s var(--ease-out);
 
-  &:hover {
-    color: var(--el-color-primary);
-    background: var(--el-header-icon-hover-bg-color, rgba(0, 0, 0, 0.06));
-    transform: translateY(-1px);
+  &:hover,
+  &:focus-visible {
+    color: var(--brand-500);
+    background: var(--bg-hover);
   }
 
   &:active {
     transform: scale(0.94);
+  }
+}
+
+.bigscreen-stage {
+  height: calc(100vh - 14rem);
+  min-height: 24rem;
+  overflow: auto;
+}
+
+.bigscreen-stage__state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+
+  &--error {
+    color: var(--el-color-danger);
   }
 }
 </style>

@@ -1,7 +1,7 @@
 <!--
   OSGi 架构预览图。
 
-  只读 ReFlowGraph（X6 内核）绘制「Spring 宿主 → Felix 框架 → 插件模块 / 服务登记
+  只读 ReFlowGraph（2.5D 内核）绘制「Spring 宿主 → Felix 框架 → 插件模块 / 服务登记
   → ObjectContext 桥接 → 业务调用」的实时关系：
 
   - 模块节点按运行状态着色，卡片第二行给出 bundleId / 状态 / 版本；
@@ -584,7 +584,8 @@ onMounted(() => {
     if (!engine.value) {
       return;
     }
-    // 先同步图面尺寸（X6 autoResize 可能晚于 CSS 布局），再 fit；延迟补一次
+    // 2.5D 内核自带 ResizeObserver，无需外部 resize；X6 的 autoResize 可能晚于 CSS 布局，
+    // 有 resize 方法时先同步图面尺寸，再 fit；延迟补一次（安全处理布局抖动）
     const fitToContainer = (): void => {
       const el = wrap.value;
       const target = engine.value;
@@ -769,7 +770,7 @@ onBeforeUnmount(() => {
       class="oa__canvas"
       :data="graphData"
       :node-types="NODE_TYPES"
-      engine="x6"
+      engine="25d"
       height="100%"
       :editable="false"
       :readonly="true"

@@ -14,6 +14,7 @@
  * http 层已逐层剥掉信封，所以这里拿到的是分页体本身。
  */
 import { getConfig } from "@repo/config";
+import type { ConsoleRequestOptions } from "@repo/utils/console-http";
 import { get, post, put, del } from "./http";
 import type { JobDurationStats, JobExecutor, JobFailureTopItem, JobLinkMetrics, JobLog, JobLogContent, JobLogQuery, JobLogTrendPoint, JobNode, JobPage, JobQuery, JobRuntime, JobSave, JobSummary } from "../types/job";
 
@@ -38,8 +39,14 @@ export const pageJobs = (query: JobQuery) => get<JobPage<JobRuntime>>(`${apiPref
 /** 按任务键取运行态 */
 export const getJob = (jobKey: string) => get<JobRuntime>(`${apiPrefix()}/detail/${encodeURIComponent(jobKey)}`);
 
-/** 登记或更新任务（调度配置与启停一次写入） */
-export const saveJob = (job: JobSave) => post<boolean>(`${apiPrefix()}/save`, job);
+/** 登记或更新任务；脚本保存包含同步预编译，单次等待上限 60 秒，不自动重试。 */
+export const saveJob = (job: JobSave) => {
+  const glueType = job.glueType?.trim().toUpperCase();
+  const options: ConsoleRequestOptions | undefined = glueType && glueType !== "BEAN"
+    ? { timeoutMs: 60_000 }
+    : undefined;
+  return post<boolean>(`${apiPrefix()}/save`, job, undefined, options);
+};
 
 /** 启停自动调度 */
 export const setJobStatus = (jobKey: string, enabled: boolean) =>

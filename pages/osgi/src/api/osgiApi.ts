@@ -275,6 +275,21 @@ export const uninstallBundle = (symbolicName: string) =>
 export const listJars = () => request<OsgiJar[]>("GET", "/osgi/jars");
 
 /**
+ * 把部署目录里已有的 jar 直接装进框架（不重新上传）。
+ *
+ * <p>覆盖「从回收站恢复」「卸载后残留」「手工放进目录」三类文件，
+ * 免去把同一份文件再从本机选一次的麻烦。</p>
+ *
+ * @param fileName   部署目录中的文件名
+ * @param start      安装后是否立即启动
+ */
+export const installJarFromDeployDir = (fileName: string, start = true) =>
+  request<OsgiBundle>(
+    "POST",
+    `/osgi/jars/${encodeURIComponent(fileName)}/install?start=${start}`,
+  );
+
+/**
  * 删除部署目录中的 jar。
  *
  * <p>只允许删除已不在框架中的文件：bundle 还在时后端会拒绝（409/500），

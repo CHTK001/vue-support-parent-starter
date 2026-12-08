@@ -17,10 +17,12 @@ import {
   UserFilled,
   CollectionTag,
   ArrowRight,
-  ArrowLeft
+  ArrowLeft,
+  StarFilled,
+  Pointer
 } from "@element-plus/icons-vue";
 import { pageForFeedback, issueFeedback, getFeedbackStatistic } from "../api/systemApi";
-import type { SysFeedback, FeedbackStatistic } from "../api/types";
+import type { SysFeedback, FeedbackStatistic, RatingStatistic } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/components/ReTable/ReTable.vue";
 import ReButton from "@repo/ui/components/ReButton/ReButton.vue";
@@ -28,7 +30,10 @@ import ReTag from "@repo/ui/components/ReTag/ReTag.vue";
 import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
 import ReInput from "@repo/ui/components/ReInput/ReInput.vue";
 import ReTime from "@repo/ui/components/ReTime/ReTime.vue";
+import ReProgress from "@repo/ui/components/ReProgress/ReProgress.vue";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReEChart from "./components/ReEChart.vue";
+import { useElColors, withAlpha } from "./monitor/echarts-colors";
 import ReBadge from "@repo/ui/re-badge";
 
 defineOptions({ name: "FeedbackManage" });
@@ -53,6 +58,15 @@ const priorityOptions = [
   { label: "中", value: 1 },
   { label: "高", value: 2 },
   { label: "紧急", value: 3 }
+];
+
+/** 评分筛选项：与后端 sysFeedbackRating 精确匹配（1~5 星） */
+const ratingOptions = [5, 4, 3, 2, 1].map((rating) => ({ label: `${rating} 星`, value: rating }));
+
+/** 评分状态：已评分 / 未评分，对应后端 sysFeedbackRated */
+const ratedOptions = [
+  { label: "已评分", value: true },
+  { label: "未评分", value: false }
 ];
 
 type FeedbackTagType = "primary" | "success" | "warning" | "info" | "danger";
@@ -118,8 +132,23 @@ function rowClassName({ row }: { row: SysFeedback }): string {
   return "";
 }
 
-/* 查询模型（搜索区双向绑定） */
-const query = ref({ page: 1, pageSize: 10 });
+/**
+ * 查询模型（搜索区双向绑定）。
+ *
+ * <p>评分筛选有两处入口：上方评分概览的星级行与搜索区的「评分 / 评分状态」下拉。
+ * 它们共用同一份 query，任何时刻只有一个真值，不会出现两套状态互相打架。</p>
+ */
+interface FeedbackQuery {
+  page: number;
+  pageSize: number;
+  /** 精确星级 1~5 */
+  sysFeedbackRating?: number;
+  /** true 仅已评分、false 仅未评分、undefined 不限制 */
+  sysFeedbackRated?: boolean;
+  [key: string]: unknown;
+}
+
+const query = ref<FeedbackQuery>({ page: 1, pageSize: 10 });
 
 const searchFilters = computed(() => [
   { key: "sysFeedbackType", label: "反馈类型", type: "select" as const, placeholder: "请选择", options: typeOptions },
@@ -127,7 +156,9 @@ const searchFilters = computed(() => [
   { key: "sysFeedbackContent", label: "反馈内容", type: "input" as const, placeholder: "请输入内容关键字" },
   { key: "createTimeRange", label: "提交时间", type: "daterange" as const, placeholder: "开始日期" },
   { key: "recoverTimeRange", label: "处理时间", type: "daterange" as const, placeholder: "开始日期" },
-  { key: "sysFeedbackPriority", label: "优先级", type: "select" as const, placeholder: "请选择", options: priorityOptions }
+  { key: "sysFeedbackPriority", label: "优先级", type: "select" as const, placeholder: "请选择", options: priorityOptions },
+  { key: "sysFeedbackRating", label: "评分", type: "select" as const, placeholder: "请选择", options: ratingOptions },
+  { key: "sysFeedbackRated", label: "评分状态", type: "select" as const, placeholder: "请选择", options: ratedOptions }
 ]);
 
 const columns: ReTableColumn[] = [
@@ -140,6 +171,7 @@ const columns: ReTableColumn[] = [
   { prop: "createTime", label: "提交时间", width: 172, align: "center", slot: "createTime" },
   { prop: "sysFeedbackRecoverTime", label: "处理时间", width: 168, align: "center", slot: "recoverTime", sortable: "custom" },
   { prop: "sysFeedbackPriority", label: "优先级", width: 90, align: "center", slot: "priority", sortable: "custom" },
+  { prop: "sysFeedbackRating", label: "评分", width: 108, align: "center", slot: "rating", sortable: "custom" },
   { prop: "sysFeedbackStatus", label: "状态", width: 90, align: "center", slot: "status" },
   { prop: "action", label: "操作", width: 104, align: "center", fixed: "right", slot: "action" }
 ];
@@ -148,6 +180,8 @@ async function loadFeedback({ page, pageSize, params }: ReTableLoadParams): Prom
   const cr = params.createTimeRange as string[] | undefined;
   const rr = params.recoverTimeRange as string[] | undefined;
   const prio = params.sysFeedbackPriority;
+  const rating = params.sysFeedbackRating;
+  const rated = params.sysFeedbackRated;
   const res = await pageForFeedback({
     page,
     pageSize,
@@ -156,6 +190,9 @@ async function loadFeedback({ page, pageSize, params }: ReTableLoadParams): Prom
     sysFeedbackContent: (params.sysFeedbackContent as string) || undefined,
     sysFeedbackPriority:
       prio === undefined || prio === null || prio === "" ? undefined : Number(prio),
+    sysFeedbackRating:
+      rating === undefined || rating === null || rating === "" ? undefined : Number(rating),
+    sysFeedbackRated: typeof rated === "boolean" ? rated : undefined,
     ...(Array.isArray(cr) && cr.length === 2
       ? { createTimeStart: cr[0], createTimeEnd: cr[1] }
       : {}),
@@ -203,13 +240,112 @@ function onSortChange(payload: { prop: string; order: string | null }) {
   tableRef.value?.reload();
 }
 
+/** 统计接口加载中：动态区各自展示加载态，不把「尚未返回」渲染成 0 */
+const statisticLoading = ref(false);
+
 async function loadStatistic() {
+  statisticLoading.value = true;
   try {
     const res = await getFeedbackStatistic();
     if (res.data) statistic.value = res.data;
   } catch {
     // ignore
+  } finally {
+    statisticLoading.value = false;
   }
+}
+
+/* 评分概览（平均分 + 5★→1★ 分布，点星级行直接筛列表） */
+
+/** 评分分布：后端按 5★→1★ 返回，这里再兜一层排序，避免接口顺序变化影响展示 */
+const ratingRows = computed<RatingStatistic[]>(() =>
+  [...(statistic.value.ratingStatistics ?? [])].sort(
+    (a, b) => (b.rating ?? 0) - (a.rating ?? 0)
+  )
+);
+
+/** 平均分：未评分时显示占位符而不是 0，避免把「没人评分」误读成「0 分」 */
+const averageRatingText = computed(() =>
+  (statistic.value.ratedCount ?? 0) > 0 ? (statistic.value.averageRating ?? 0).toFixed(1) : "—"
+);
+
+/** 平均分对应的整星数（用于点亮概览里的星） */
+const averageRatingStars = computed(() => Math.round(statistic.value.averageRating ?? 0));
+
+/** 百分比文本：后端给两位小数，展示去掉无意义的 .0 */
+function formatPercent(percent?: number): string {
+  const value = Number(percent);
+  if (!Number.isFinite(value)) return "0";
+  return value.toFixed(1).replace(/\.0$/, "");
+}
+
+/** 第 n 颗星是否点亮（评分空 = 全部不亮） */
+function starOn(n: number, rating?: number): boolean {
+  return rating != null && n <= rating;
+}
+
+/** 星级进度条语义色：5★ 绿、4★ 蓝、3★ 灰、2★ 黄、1★ 红 */
+function ratingBarColor(rating: number): "success" | "primary" | "info" | "warning" | "danger" {
+  switch (rating) {
+    case 5:
+      return "success";
+    case 4:
+      return "primary";
+    case 3:
+      return "info";
+    case 2:
+      return "warning";
+    default:
+      return "danger";
+  }
+}
+
+/** 点击星级行切换筛选；再次点击同一行即取消该条件 */
+function toggleRatingFilter(rating: number) {
+  query.value.sysFeedbackRating =
+    query.value.sysFeedbackRating === rating ? undefined : rating;
+  if (query.value.sysFeedbackRating !== undefined) {
+    // 精确星级与「未评分」互斥，避免组合出必然为空的条件
+    query.value.sysFeedbackRated = undefined;
+  }
+  query.value.page = 1;
+  tableRef.value?.reload();
+}
+
+/** 概览里的评分状态分段：全部 / 已评分 / 未评分 */
+const ratedSegmentOptions = [
+  { label: "全部", value: "all" },
+  { label: "已评分", value: true },
+  { label: "未评分", value: false }
+];
+
+const ratedSegmentValue = computed<string | boolean>(() =>
+  query.value.sysFeedbackRated === true
+    ? true
+    : query.value.sysFeedbackRated === false
+      ? false
+      : "all"
+);
+
+function onRatedSegmentChange(value: string | number | boolean) {
+  query.value.sysFeedbackRated = value === true ? true : value === false ? false : undefined;
+  if (value === false) {
+    // 未评分与具体星级互斥，避免组合出必然为空的条件
+    query.value.sysFeedbackRating = undefined;
+  }
+  query.value.page = 1;
+  tableRef.value?.reload();
+}
+
+const hasRatingFilter = computed(
+  () => query.value.sysFeedbackRating != null || query.value.sysFeedbackRated != null
+);
+
+function clearRatingFilter() {
+  query.value.sysFeedbackRating = undefined;
+  query.value.sysFeedbackRated = undefined;
+  query.value.page = 1;
+  tableRef.value?.reload();
 }
 
 /* 详情弹窗 */
@@ -275,17 +411,42 @@ function previewImages(images?: string) {
 /* 处理弹窗 */
 const issueVisible = ref(false);
 const issueLoading = ref(false);
-const issueForm = ref({
+
+interface FeedbackIssueForm {
+  sysFeedbackId: number;
+  sysFeedbackRecoverContent: string;
+  sysFeedbackRecoverImages: string;
+  /** 评分 1~5；undefined = 本次不修改 */
+  sysFeedbackRating?: number;
+  /** 有帮助数；undefined = 本次不修改 */
+  sysFeedbackHelpful?: number;
+}
+
+const issueForm = ref<FeedbackIssueForm>({
   sysFeedbackId: 0,
   sysFeedbackRecoverContent: "",
   sysFeedbackRecoverImages: ""
+});
+
+/**
+ * el-rate 的清空值是 0（不是 undefined），这里包一层：
+ * 0 → undefined，提交时就不会把「清空」误当成「0 分」发给后端。
+ */
+const issueRating = computed({
+  get: () => issueForm.value.sysFeedbackRating ?? 0,
+  set: (value: number) => {
+    issueForm.value.sysFeedbackRating = value > 0 ? value : undefined;
+  }
 });
 
 function showIssue(row: SysFeedback) {
   issueForm.value = {
     sysFeedbackId: row.sysFeedbackId ?? 0,
     sysFeedbackRecoverContent: "",
-    sysFeedbackRecoverImages: ""
+    sysFeedbackRecoverImages: "",
+    // 预填当前评分 / 有帮助数，允许在处理时补录或订正；不改动则保持 undefined（后端不覆盖）
+    sysFeedbackRating: row.sysFeedbackRating ?? undefined,
+    sysFeedbackHelpful: row.sysFeedbackHelpful ?? undefined
   };
   issueVisible.value = true;
 }
@@ -297,7 +458,16 @@ async function submitIssue() {
   }
   issueLoading.value = true;
   try {
-    await issueFeedback({ ...issueForm.value });
+    const rating = issueForm.value.sysFeedbackRating;
+    const helpful = issueForm.value.sysFeedbackHelpful;
+    await issueFeedback({
+      sysFeedbackId: issueForm.value.sysFeedbackId,
+      sysFeedbackRecoverContent: issueForm.value.sysFeedbackRecoverContent,
+      sysFeedbackRecoverImages: issueForm.value.sysFeedbackRecoverImages,
+      // el-rate 清空后是 0、el-input-number 清空后是 undefined/null：都按「本次不修改」处理
+      ...(rating ? { sysFeedbackRating: rating } : {}),
+      ...(helpful != null && helpful >= 0 ? { sysFeedbackHelpful: helpful } : {})
+    });
     message.success("反馈处理成功");
     issueVisible.value = false;
     tableRef.value?.reload();
@@ -310,6 +480,14 @@ async function submitIssue() {
 }
 
 /* 图表 option */
+
+/**
+ * ECharts 渲染到 canvas，无法解析 CSS 变量，必须运行时取实际色值。
+ * useElColors 读取 koi 主题映射后的 --el-*，并监听 <html> class 变化，
+ * 明暗主题切换后 computed 重新求值，图表自动跟随。
+ */
+const chartColors = useElColors();
+
 const pieOption = computed<EChartsOption>(() => {
   const arr = statistic.value.typeStatistics ?? [];
   return {
@@ -321,7 +499,7 @@ const pieOption = computed<EChartsOption>(() => {
       icon: "circle",
       itemWidth: 8,
       itemHeight: 8,
-      textStyle: { color: "#606266", fontSize: 12 }
+      textStyle: { color: chartColors.textSecondary, fontSize: 12 }
     },
     series: [
       {
@@ -329,7 +507,7 @@ const pieOption = computed<EChartsOption>(() => {
         radius: ["46%", "70%"],
         center: ["50%", "44%"],
         avoidLabelOverlap: true,
-        itemStyle: { borderColor: "#fff", borderWidth: 2, borderRadius: 4 },
+        itemStyle: { borderColor: chartColors.bgColor, borderWidth: 2, borderRadius: 4 },
         label: { show: false },
         labelLine: { show: false },
         emphasis: {
@@ -353,7 +531,7 @@ const trendOption = computed<EChartsOption>(() => {
       right: 8,
       itemWidth: 12,
       itemHeight: 8,
-      textStyle: { fontSize: 11, color: "#606266" }
+      textStyle: { fontSize: 11, color: chartColors.textSecondary }
     },
     grid: { left: 8, right: 16, top: 32, bottom: 0, containLabel: true },
     xAxis: {
@@ -362,15 +540,17 @@ const trendOption = computed<EChartsOption>(() => {
       data: arr.map((t) => t.date),
       axisTick: { show: false },
       axisLine: { show: false },
-      axisLabel: { color: "#606266", fontSize: 11 }
+      axisLabel: { color: chartColors.textSecondary, fontSize: 11 }
     },
     yAxis: {
       type: "value",
       minInterval: 1,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: "#606266", fontSize: 11 },
-      splitLine: { lineStyle: { type: "dashed", color: "rgba(0,0,0,0.06)" } }
+      axisLabel: { color: chartColors.textSecondary, fontSize: 11 },
+      splitLine: {
+        lineStyle: { type: "dashed", color: withAlpha(chartColors.textSecondary, 0.12) }
+      }
     },
     series: [
       {
@@ -379,9 +559,9 @@ const trendOption = computed<EChartsOption>(() => {
         smooth: true,
         showSymbol: false,
         stack: "total",
-        lineStyle: { width: 2, color: "#E6A23C" },
-        itemStyle: { color: "#E6A23C" },
-        areaStyle: { color: "rgba(230,162,60,0.28)" },
+        lineStyle: { width: 2, color: chartColors.warning },
+        itemStyle: { color: chartColors.warning },
+        areaStyle: { color: withAlpha(chartColors.warning, 0.28) },
         data: arr.map((t) => t.pendingCount ?? 0)
       },
       {
@@ -390,9 +570,9 @@ const trendOption = computed<EChartsOption>(() => {
         smooth: true,
         showSymbol: false,
         stack: "total",
-        lineStyle: { width: 2, color: "#67C23A" },
-        itemStyle: { color: "#67C23A" },
-        areaStyle: { color: "rgba(103,194,58,0.28)" },
+        lineStyle: { width: 2, color: chartColors.success },
+        itemStyle: { color: chartColors.success },
+        areaStyle: { color: withAlpha(chartColors.success, 0.28) },
         data: arr.map((t) => t.resolvedCount ?? 0)
       }
     ]
@@ -444,6 +624,76 @@ onMounted(() => {
       </div>
     </div>
 
+    <!--
+      评分概览：平均分 + 5★→1★ 分布。
+      分布数据来自 /v2/feedback/statistic 的 ratingStatistics（分母是已评分条数，未评分不计入）。
+      每条星级行就是筛选入口：点一次按该星级筛列表，再点一次取消。
+    -->
+    <div class="rating-summary">
+      <div class="rating-summary__head">
+        <div class="rating-summary__title">
+          <el-icon class="rating-summary__title-icon"><StarFilled /></el-icon>
+          <span>用户评分</span>
+          <span v-if="hasRatingFilter" class="rating-summary__filter-tip">已按评分筛选</span>
+        </div>
+        <div class="rating-summary__actions">
+          <ReSegmented
+            size="small"
+            :model-value="ratedSegmentValue"
+            :options="ratedSegmentOptions"
+            @change="onRatedSegmentChange"
+          />
+          <ReButton v-if="hasRatingFilter" link type="primary" @click="clearRatingFilter">
+            清除评分筛选
+          </ReButton>
+        </div>
+      </div>
+      <div class="rating-summary__body">
+        <div class="rating-summary__score">
+          <div class="rating-summary__average">{{ statisticLoading ? "…" : averageRatingText }}</div>
+          <div class="rating-summary__stars" :aria-label="`平均评分 ${averageRatingText}`">
+            <span
+              v-for="n in 5"
+              :key="n"
+              :class="['rating-summary__star', { 'is-on': starOn(n, averageRatingStars) }]"
+              >★</span
+            >
+          </div>
+          <div class="rating-summary__meta">
+            已评分 {{ statisticLoading ? "…" : (statistic.ratedCount ?? 0) }} 条 / 共
+            {{ statisticLoading ? "…" : (statistic.total ?? 0) }} 条
+          </div>
+          <div v-if="!statisticLoading" class="rating-summary__hint">点击右侧星级查看对应评价</div>
+        </div>
+        <div v-if="statisticLoading" class="rating-summary__bars rating-summary__bars--loading">
+          评分分布加载中…
+        </div>
+        <div v-else class="rating-summary__bars">
+          <ReButton
+            v-for="row in ratingRows"
+            :key="row.rating"
+            link
+            class="rating-bar"
+            :class="{ 'is-active': query.sysFeedbackRating === row.rating }"
+            :aria-pressed="query.sysFeedbackRating === row.rating"
+            :aria-label="`${row.rating} 星评价：${row.count ?? 0} 条，占 ${formatPercent(row.percent)}%`"
+            @click="toggleRatingFilter(row.rating ?? 0)"
+          >
+            <span class="rating-bar__label">{{ row.rating }}★</span>
+            <ReProgress
+              class="rating-bar__track"
+              :progress="(row.percent ?? 0) / 100"
+              :color="ratingBarColor(row.rating ?? 0)"
+              :height="8"
+              :stripe="false"
+            />
+            <span class="rating-bar__count">{{ row.count ?? 0 }} 条</span>
+            <span class="rating-bar__percent">{{ formatPercent(row.percent) }}%</span>
+          </ReButton>
+        </div>
+      </div>
+    </div>
+
     <!-- 图表 -->
     <div class="chart-cards">
       <div class="chart-card">
@@ -451,14 +701,14 @@ onMounted(() => {
           <DataAnalysis class="chart-card__icon" />
           <span>反馈类型占比</span>
         </div>
-        <ReEChart :option="pieOption" height="272px" />
+        <ReEChart :option="pieOption" height="272px" :loading="statisticLoading" />
       </div>
       <div class="chart-card">
         <div class="chart-card__title">
           <TrendCharts class="chart-card__icon" />
           <span>近 30 天反馈趋势</span>
         </div>
-        <ReEChart :option="trendOption" height="272px" />
+        <ReEChart :option="trendOption" height="272px" :loading="statisticLoading" />
       </div>
     </div>
 
@@ -546,6 +796,31 @@ onMounted(() => {
         <ReTag :type="getPriorityTag(row.sysFeedbackPriority).type" effect="plain" dot>
           {{ getPriorityTag(row.sysFeedbackPriority).text }}
         </ReTag>
+      </template>
+
+      <template #rating="{ row }">
+        <div v-if="row.sysFeedbackRating" class="rating-cell">
+          <span
+            class="rating-cell__stars"
+            :aria-label="`${row.sysFeedbackRating} 星`"
+            :title="`${row.sysFeedbackRating} 星`"
+          >
+            <span
+              v-for="n in 5"
+              :key="n"
+              :class="['rating-cell__star', { 'is-on': starOn(n, row.sysFeedbackRating) }]"
+              >★</span
+            >
+          </span>
+          <span
+            v-if="(row.sysFeedbackHelpful ?? 0) > 0"
+            class="rating-cell__helpful"
+            :title="`${row.sysFeedbackHelpful} 人觉得有帮助`"
+          >
+            <el-icon><Pointer /></el-icon>{{ row.sysFeedbackHelpful }}
+          </span>
+        </div>
+        <span v-else class="text-muted">未评分</span>
       </template>
 
       <template #recoverTime="{ row }">
@@ -737,6 +1012,49 @@ onMounted(() => {
               </div>
               <span class="fb-detail__cell-aside">→</span>
             </div>
+            <div class="fb-detail__cell">
+              <span class="fb-detail__cell-icon fb-detail__cell-icon--warning">
+                <el-icon><StarFilled /></el-icon>
+              </span>
+              <div class="fb-detail__cell-body">
+                <span class="fb-detail__cell-label">评分</span>
+                <span class="fb-detail__cell-value">
+                  <template v-if="detailData.sysFeedbackRating">
+                    <span
+                      class="rating-cell__stars"
+                      :aria-label="`${detailData.sysFeedbackRating} 星`"
+                    >
+                      <span
+                        v-for="n in 5"
+                        :key="n"
+                        :class="[
+                          'rating-cell__star',
+                          { 'is-on': starOn(n, detailData.sysFeedbackRating) }
+                        ]"
+                        >★</span
+                      >
+                    </span>
+                    <span class="fb-detail__rating-text">
+                      {{ detailData.sysFeedbackRating }} 星
+                    </span>
+                  </template>
+                  <span v-else>未评分</span>
+                </span>
+              </div>
+              <span class="fb-detail__cell-aside">→</span>
+            </div>
+            <div class="fb-detail__cell">
+              <span class="fb-detail__cell-icon fb-detail__cell-icon--success">
+                <el-icon><Pointer /></el-icon>
+              </span>
+              <div class="fb-detail__cell-body">
+                <span class="fb-detail__cell-label">觉得有帮助</span>
+                <span class="fb-detail__cell-value">
+                  {{ detailData.sysFeedbackHelpful ?? 0 }} 人
+                </span>
+              </div>
+              <span class="fb-detail__cell-aside">—</span>
+            </div>
           </div>
 
           <!-- 处理历史 -->
@@ -788,6 +1106,24 @@ onMounted(() => {
     <!-- 处理弹窗 -->
     <ReDialog v-model="issueVisible" title="处理反馈" width="560px">
       <div class="issue-form">
+        <!-- 补录评分 / 有帮助数：系统暂未提供终端用户评分接口，处理时按用户反馈如实登记，供评分概览与筛选使用 -->
+        <div class="issue-form__field">
+          <span class="issue-form__label">用户评分</span>
+          <el-rate v-model="issueRating" :max="5" clearable />
+          <span class="issue-form__hint">留空表示本次不修改</span>
+        </div>
+        <div class="issue-form__field">
+          <span class="issue-form__label">觉得有帮助</span>
+          <el-input-number
+            v-model="issueForm.sysFeedbackHelpful"
+            :min="0"
+            :max="999999"
+            :step="1"
+            step-strictly
+            controls-position="right"
+          />
+          <span class="issue-form__hint">登记人数，留空表示不修改</span>
+        </div>
         <ReInput
           v-model="issueForm.sysFeedbackRecoverContent"
           type="textarea"
@@ -888,6 +1224,213 @@ onMounted(() => {
   font-size: 13px;
   color: var(--el-text-color-secondary);
   margin-top: 2px;
+}
+
+/* ============ 评分概览 ============ */
+.rating-summary {
+  padding: 16px 20px;
+  margin-bottom: 16px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+}
+
+.rating-summary__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.rating-summary__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.rating-summary__title-icon {
+  color: var(--el-color-warning);
+}
+
+.rating-summary__filter-tip {
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  border-radius: var(--el-radius-round, 999px);
+}
+
+.rating-summary__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rating-summary__body {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+}
+
+.rating-summary__score {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-right: 24px;
+  border-right: 1px solid var(--el-border-color-lighter);
+}
+
+.rating-summary__average {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--el-text-color-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-summary__stars {
+  display: inline-flex;
+  gap: 2px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.rating-summary__star {
+  color: var(--el-text-color-placeholder);
+}
+
+.rating-summary__star.is-on {
+  color: var(--el-color-warning);
+}
+
+.rating-summary__meta {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.rating-summary__hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
+.rating-summary__bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rating-summary__bars--loading {
+  min-height: 150px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
+/* 星级行 = ReButton(link)：整行可点，bar 用 ReProgress 展示占比 */
+.rating-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--el-text-color-regular);
+  border-radius: var(--el-radius-sm, 4px);
+}
+
+.rating-bar:hover,
+.rating-bar:focus-visible {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+/* ElButton 会把默认插槽包进一层 span，需让它撑满整行才能排出 label/bar/count/percent */
+.rating-bar :deep(> span) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.rating-bar.is-active {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 2px 0 0 var(--el-color-primary);
+}
+
+.rating-bar__label {
+  flex: none;
+  width: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-bar__track {
+  flex: 1;
+  min-width: 0;
+}
+
+.rating-bar__count {
+  flex: none;
+  min-width: 52px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rating-bar__percent {
+  flex: none;
+  width: 46px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+}
+
+.rating-bar.is-active .rating-bar__percent {
+  color: var(--el-color-primary);
+}
+
+/* 表格评分列 */
+.rating-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1.2;
+}
+
+.rating-cell__stars {
+  display: inline-flex;
+  gap: 1px;
+  font-size: 12px;
+}
+
+.rating-cell__star {
+  color: var(--el-text-color-placeholder);
+}
+
+.rating-cell__star.is-on {
+  color: var(--el-color-warning);
+}
+
+.rating-cell__helpful {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 /* 图表 */
@@ -1195,6 +1738,13 @@ onMounted(() => {
   padding-right: 2px;
 }
 
+.fb-detail__rating-text {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--el-text-color-secondary);
+}
+
 /* 处理历史 */
 .fb-detail__history {
   margin-top: 16px;
@@ -1358,12 +1908,45 @@ onMounted(() => {
   padding: 4px 0;
 }
 
+/* 评分 / 有帮助数：标签 + 控件 + 提示同一行，窄屏自动换行 */
+.issue-form__field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.issue-form__label {
+  flex: none;
+  width: 76px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.issue-form__hint {
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+}
+
 @media (max-width: 1100px) {
   .stat-cards {
     grid-template-columns: repeat(2, 1fr);
   }
   .chart-cards {
     grid-template-columns: 1fr;
+  }
+  .rating-summary__body {
+    grid-template-columns: 1fr;
+  }
+  .rating-summary__score {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-right: 0;
+    padding-bottom: 12px;
+    border-right: none;
+    border-bottom: 1px solid var(--el-border-color-lighter);
   }
 }
 

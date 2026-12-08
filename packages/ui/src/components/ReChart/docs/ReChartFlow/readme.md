@@ -3,6 +3,10 @@
 通过 [ReChart](../../README.md) 的 `type="flow"` 使用。
 树形节点带读数、进度和涨跌标记，底层固定为 G6，不受 engine 参数影响。
 
+视觉上每张卡片是 12px 圆角 + 左侧状态磁贴 + 右下涨跌胶囊 + 底部圆角进度条，
+颜色全部在绘制时从 koi 令牌（`--bg-container` / `--border-subtle` / `--status-*`）解析；
+画布底色是点阵纸 + 顶部主色柔光。
+
 实时效果见模板应用 `/template/charts` 的 G6 树形流线图。
 
 ```vue

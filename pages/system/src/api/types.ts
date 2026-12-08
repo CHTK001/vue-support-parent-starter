@@ -534,6 +534,10 @@ export interface SysFeedback extends Auditable {
   sysFeedbackPlatform?: string;
   /** 优先级 0低 1中 2高 3紧急 */
   sysFeedbackPriority?: number;
+  /** 评分 1~5，空表示未评分 */
+  sysFeedbackRating?: number;
+  /** 有帮助数 */
+  sysFeedbackHelpful?: number;
 }
 
 /** 反馈处理请求 */
@@ -541,6 +545,20 @@ export interface FeedbackIssue {
   sysFeedbackId?: number;
   sysFeedbackRecoverContent?: string;
   sysFeedbackRecoverImages?: string;
+  /** 评分 1~5；不传表示本次不修改评分 */
+  sysFeedbackRating?: number;
+  /** 有帮助数；不传表示本次不修改 */
+  sysFeedbackHelpful?: number;
+}
+
+/** 评分分布 */
+export interface RatingStatistic {
+  /** 星级 1~5 */
+  rating?: number;
+  /** 该星级反馈数 */
+  count?: number;
+  /** 占已评分反馈的百分比 */
+  percent?: number;
 }
 
 /** 反馈统计 */
@@ -550,6 +568,12 @@ export interface FeedbackStatistic {
   resolved?: number;
   typeStatistics?: Array<{ name?: string; type?: string; value?: number }>;
   trendStatistics?: Array<{ date?: string; count?: number; pendingCount?: number; resolvedCount?: number }>;
+  /** 评分分布，5 星在前 */
+  ratingStatistics?: RatingStatistic[];
+  /** 已评分反馈数 */
+  ratedCount?: number;
+  /** 平均评分（保留两位小数，未评分时为 0） */
+  averageRating?: number;
 }
 
 /* ================== 登录日志 ================== */

@@ -1,15 +1,18 @@
 /**
  * ReDialog —— 弹窗组件（按主题加载）
  *
- * 根据 getConfig().other.themeId 局部加载对应主题实现：
- *  - default：完整实现（el-dialog 封装 + modern / windows 布局）
+ * 产品默认外观统一为 koi：
+ *  - default：也加载 koi 实现（旧 el/modern 实现保留在 ReDialog.vue，仅供直接导入的样式对照页）
  *  - koi：KoiDialog 移植（窗口壳 / 最小化浮标 / 全屏）
  */
 import { defineThemeComponent } from "../../theme";
 
+/** Koi 窗口壳实现；default / koi 两个 themeId 共用，弹窗形态不再由宿主主题配置决定。 */
+const koi = () => import("./theme/koi/ReDialog.vue");
+
 const themed = defineThemeComponent("ReDialog", {
-  default: () => import("./ReDialog.vue"),
-  koi: () => import("./theme/koi/ReDialog.vue"),
+  default: koi,
+  koi,
 });
 
 /** 按当前主题异步解析组件实例 */

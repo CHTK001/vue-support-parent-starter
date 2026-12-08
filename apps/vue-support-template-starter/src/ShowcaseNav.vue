@@ -7,7 +7,7 @@
  * 各自是完整页面，这里只做一层轻量导航，不包裹布局、不影响页面自身样式。</p>
  */
 import { RouterLink } from 'vue-router'
-import { showcaseLinks } from '../router'
+import { showcaseLinks } from './router'
 
 const links = [{ path: '/', label: '组件文档' }, ...showcaseLinks]
 </script>

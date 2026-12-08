@@ -97,6 +97,11 @@ const props = withDefaults(
     circle?: boolean;
     loading?: boolean;
     disabled?: boolean;
+    /**
+     * 方形按钮内部的进度条（0~100）；负数表示不确定进度（动画条纹）。
+     * 仅 square 布局渲染，用于「按钮本身就是任务入口」的场景（如下载）。
+     */
+    progress?: number;
     /** 图标名或图标组件；square 未配置图标及两态来源时显示 MoreFilled，可用 icon 覆盖。 */
     icon?: string | Component;
     link?: boolean;
@@ -170,6 +175,7 @@ const props = withDefaults(
     circle: false,
     loading: false,
     disabled: false,
+    progress: undefined,
     icon: "",
     link: false,
     text: false,
@@ -236,6 +242,23 @@ const labelText = computed<string>(() => {
 });
 
 /**
+ * 状态型 aria 属性必须显式透传到内层 button。
+ *
+ * <p>{@code $attrs} 会被 ElTooltip 截住：tooltip 只把自身需要的属性合并到触发器上，
+ * {@code aria-expanded} / {@code aria-pressed} / {@code aria-haspopup} 这类状态属性
+ * 在 square + tip（有 tooltip 外壳）分支里会丢，DOM 上查不到——开关类按钮因此对
+ * 读屏器永远显示「无展开状态」。这里从 attrs 读出来再显式绑给 SquareLayout。</p>
+ *
+ * <p>用 compute 而不是直接写 {@code $attrs['aria-expanded']}：值可能是字符串
+ * "true"/"false"，也可能是布尔，统一原样透传（Vue 对 aria-* 一律渲染成字符串）。</p>
+ */
+const attrsAny = attrs;
+const ariaExpanded = computed(() => attrsAny['aria-expanded']);
+const ariaPressed = computed(() => attrsAny['aria-pressed']);
+const ariaHaspopup = computed(() => attrsAny['aria-haspopup']);
+const ariaCurrent = computed(() => attrsAny['aria-current']);
+
+/**
  * 纯图标按钮：有 icon 且（无文字内容 或 显式 showText=false）
  * ⚠️ 这里不能用 `!props.showText` —— showText 默认是 undefined（自动），
  *    那样会让所有带 icon 的按钮都变成 icon-only，把插槽文字吞成 tooltip。
@@ -295,8 +318,9 @@ function onClick(e: MouseEvent): void {
     v-if="layout === 'square' && visible && labelText && !decorative"
     class="re-button__tip-wrap"
   >
-    <ElTooltip :content="labelText" placement="top" :trigger-keys="[]">
+    <ElTooltip :content="labelText" placement="top" :trigger-keys="[]" popper-class="re-btn-tip-popper">
       <SquareLayout
+        v-bind="$attrs"
         :type="type"
         :size="size"
         :plain="plain"
@@ -309,8 +333,12 @@ function onClick(e: MouseEvent): void {
         :inactive-icon="inactiveIcon"
         :preset="preset"
         :native-type="nativeType"
+        :progress="progress"
         :aria-label="labelText"
-        v-bind="$attrs"
+        :aria-expanded="ariaExpanded"
+        :aria-pressed="ariaPressed"
+        :aria-haspopup="ariaHaspopup"
+        :aria-current="ariaCurrent"
         @click="onClick"
       />
     </ElTooltip>
@@ -330,6 +358,7 @@ function onClick(e: MouseEvent): void {
     :preset="preset"
     :native-type="nativeType"
     :decorative="decorative"
+    :progress="progress"
     v-bind="$attrs"
     @click="onClick"
   />
@@ -449,6 +478,15 @@ function onClick(e: MouseEvent): void {
   display: inline-flex;
   align-items: center;
 }
+
+/* 悬浮提示不得拦截指针。
+   Element Plus 的 tooltip popper 是 teleport 到 body 的独立层，默认会盖在
+   触发按钮正上方：鼠标移进按钮后 tooltip 弹出并压住按钮本体，后续的
+   click 会落在 popper 上而不是按钮上（Playwright 与真实用户都点不动，
+   表现为「点了没反应」）。纯提示类浮层一律 pointer-events: none。
+   注意：本条必须写在**非 scoped** 样式块里 —— popper teleport 到 body，
+   不在组件作用域内，scoped 选择器命中不到它。 */
+
 .re-button__icon + :slotted(*) {
   margin-left: 0;
 }
@@ -467,5 +505,13 @@ function onClick(e: MouseEvent): void {
 }
 .re-button--icon-only :deep(.el-icon) {
   font-size: 14px;
+}
+</style>
+
+<style>
+/* 非 scoped：tooltip popper 渲染在 body 下，组件作用域的样式命中不到。
+   悬浮提示只做说明，不得吃掉按钮的点击。 */
+.re-btn-tip-popper {
+  pointer-events: none;
 }
 </style>

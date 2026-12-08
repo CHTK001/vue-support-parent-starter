@@ -1,11 +1,15 @@
 <template>
-  <div class="re-timeline" :class="[`re-timeline--${mode}`, `re-timeline--${size}`]">
+  <div class="re-timeline" :class="[`re-timeline--${mode}`, `re-timeline--${size}`]" role="list">
     <div
       v-for="(item, index) in items"
       :key="item.id ?? index"
       class="re-timeline__item"
+      role="listitem"
+      tabindex="0"
       :class="{ 're-timeline__item--active': activeIndex === index }"
       @click="$emit('item-click', item, index)"
+      @keydown.enter.prevent="$emit('item-click', item, index)"
+      @keydown.space.prevent="$emit('item-click', item, index)"
     >
       <div class="re-timeline__dot-wrapper">
         <div
@@ -43,6 +47,11 @@
 </template>
 
 <script setup lang="ts">
+/**
+ * ReTimeline —— 时间线组件
+ *
+ * 条目 role=listitem + tabindex=0，键盘 Enter/Space 与点击同样触发 `item-click`（a11y 定版）
+ */
 export interface ReTimelineItem {
   id?: string | number;
   title: string;
@@ -94,6 +103,13 @@ defineEmits<{
 
 .re-timeline__item:hover {
   background: var(--el-fill-color-light);
+}
+
+/* 条目可 Tab 聚焦（键盘 Enter/Space 触发 item-click，a11y 定版）：
+   焦点环用 inset 令牌，画在条目盒内不外扩（全局焦点环口径） */
+.re-timeline__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .re-timeline__item--active {

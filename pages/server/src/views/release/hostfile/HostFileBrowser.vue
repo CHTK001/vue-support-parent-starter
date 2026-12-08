@@ -76,13 +76,16 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "name", label: "名称", minWidth: 280, sortable: "custom", slot: "name" },
   { prop: "kind", label: "类型", width: 86, slot: "kind" },
   { prop: "size", label: "大小", width: 108, sortable: "custom", formatter: (_r, _c, v) => formatSize(v as number) },
-  { prop: "lastModified", label: "修改时间",  sortable: "custom", formatter: (_r, _c, v) => relativeTime(v as number) },
-  { prop: "md5", label: "MD5",  slot: "md5" },
-  { prop: "actions", label: "操作", slot: "actions", fixed: "right" as const },
+  { prop: "lastModified", label: "修改时间", width: 168, minWidth: 168, sortable: "custom", formatter: (_r, _c, v) => relativeTime(v as number) },
+  { prop: "md5", label: "MD5", minWidth: 232, slot: "md5" },
+  { prop: "actions", label: "操作", width: 120, minWidth: 120, slot: "actions", fixed: "right" as const },
 ]);
 
 /** 类型中文名（行内用） */
 const kindName = (item: ReleaseHostFileItem) => kindLabel(item.kind);
+
+/** 卡片插槽遵循 ReTable 的通用行契约，仅使用本页已提供的文件条目。 */
+const fileItemOf = (row: Record<string, unknown>): ReleaseHostFileItem => row as unknown as ReleaseHostFileItem;
 
 /** 右键菜单：目录与文件给出不同入口；MD5 仅对文件开放 */
 const isDir = (ctx: { row: Record<string, unknown> }) =>
@@ -317,13 +320,13 @@ function onDrop(event: DragEvent): void {
           </template>
         </div>
       </template>
-      <template #card="{ row }: { row: ReleaseHostFileItem }">
-        <button type="button" class="hfb-cell" :disabled="loading" @click.stop="emit('open', row as unknown as ReleaseHostFileItem)">
-          <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${row.directory ? 'folder' : kindTone(row.kind)}`" aria-hidden="true">
-            <ReFileIcon :name="row.name" :ext="row.ext" :directory="row.directory" :kind="row.kind" :size="46" />
+      <template #card="{ row }">
+        <button type="button" class="hfb-cell" :disabled="loading" @click.stop="emit('open', fileItemOf(row))">
+          <span class="host-file-mark hfb-cell-tile" :class="`host-file-type--${fileItemOf(row).directory ? 'folder' : kindTone(fileItemOf(row).kind)}`" aria-hidden="true">
+            <ReFileIcon :name="fileItemOf(row).name" :ext="fileItemOf(row).ext" :directory="fileItemOf(row).directory" :kind="fileItemOf(row).kind" :size="46" />
           </span>
-          <span class="hfb-cell-name" :title="row.name">{{ row.name }}</span>
-          <span class="hfb-cell-meta">{{ row.directory ? "目录" : formatSize(row.size) }}</span>
+          <span class="hfb-cell-name" :title="fileItemOf(row).name">{{ fileItemOf(row).name }}</span>
+          <span class="hfb-cell-meta">{{ fileItemOf(row).directory ? "目录" : formatSize(fileItemOf(row).size) }}</span>
         </button>
       </template>
     </ReTable>

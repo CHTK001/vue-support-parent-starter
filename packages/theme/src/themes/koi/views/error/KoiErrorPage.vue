@@ -86,7 +86,9 @@ const handleBack = () => router.back();
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--el-bg-color);
+  background:
+    radial-gradient(90% 70% at 50% 8%, var(--brand-50) 0%, transparent 62%),
+    var(--bg-container);
 }
 
 .koi-error-page__inner {
@@ -100,6 +102,9 @@ const handleBack = () => router.back();
   max-width: 480px;
   width: 60vw;
   height: auto;
+  border-radius: var(--radius-xl);
+  filter: drop-shadow(0 18px 32px color-mix(in srgb, var(--overlay-bg) 55%, transparent));
+  user-select: none;
 }
 
 .koi-error-page__caption {
@@ -126,13 +131,33 @@ const handleBack = () => router.back();
 }
 
 .koi-error-btn {
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.koi-error-btn:hover {
+  transform: translateY(-1px);
+}
+
+.koi-error-btn:active {
+  transform: translateY(0);
+}
+
+.koi-error-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .koi-error-btn--primary {
   color: var(--text-inverse);
   background: var(--el-color-primary);
   border-color: var(--el-color-primary);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 24%, transparent);
 }
 
 .koi-error-btn--primary:hover,
@@ -140,12 +165,24 @@ const handleBack = () => router.back();
   color: var(--text-inverse);
   background: var(--el-color-primary-dark-2);
   border-color: var(--el-color-primary-dark-2);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--el-color-primary) 32%, transparent);
+}
+
+.koi-error-btn--primary:active {
+  background: var(--el-color-primary-dark-2);
+  border-color: var(--el-color-primary-dark-2);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--el-color-primary) 22%, transparent);
+}
+
+.koi-error-btn--primary:focus-visible {
+  box-shadow: var(--focus-ring), 0 6px 16px color-mix(in srgb, var(--el-color-primary) 24%, transparent);
 }
 
 .koi-error-btn--ghost {
   color: var(--text-primary);
   background: var(--bg-container);
   border: 1px solid var(--border-default);
+  box-shadow: var(--shadow-sm);
 }
 
 .koi-error-btn--ghost:hover,
@@ -153,5 +190,26 @@ const handleBack = () => router.back();
   color: var(--el-color-primary);
   background: var(--el-color-primary-light-9);
   border-color: var(--el-color-primary-light-7);
+  box-shadow: var(--shadow-md);
+}
+
+.koi-error-btn--ghost:active {
+  background: var(--el-color-primary-light-8);
+  border-color: var(--el-color-primary-light-7);
+  box-shadow: var(--shadow-sm);
+}
+
+.koi-error-btn--ghost:focus-visible {
+  box-shadow: var(--focus-ring), var(--shadow-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .koi-error-btn {
+    transition: none;
+  }
+  .koi-error-btn:hover,
+  .koi-error-btn:active {
+    transform: none;
+  }
 }
 </style>

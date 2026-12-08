@@ -202,6 +202,194 @@ export const fetchProcessThreads = (pid: number, hostId?: number) =>
     .query(hostId ? { hostId } : {})
     .then(r => unwrap<ThreadInfo[]>(r));
 
+/** 进程已加载模块（System Informer 通道，仅 Windows 本机支持） */
+export type ProcessModuleInfo = {
+  name: string;
+  path?: string;
+  baseAddress?: string;
+  size?: number;
+  version?: string;
+  company?: string;
+  description?: string;
+};
+
+export const fetchProcessModules = (pid: number, hostId?: number) =>
+  hostId == null
+    ? Promise.resolve<ProcessModuleInfo[]>([])
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/modules`)
+      .then(r => unwrap<ProcessModuleInfo[]>(r));
+
+/** 进程句柄 / 文件描述符（System Informer 通道，仅 Windows 本机支持） */
+export type ProcessHandleInfo = {
+  id: string;
+  kind?: string;
+  name?: string;
+  access?: string;
+  refCount?: number;
+};
+
+export const fetchProcessHandles = (pid: number, hostId?: number) =>
+  hostId == null
+    ? Promise.resolve<ProcessHandleInfo[]>([])
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/handles`)
+      .then(r => unwrap<ProcessHandleInfo[]>(r));
+
+/** 进程内存映射（System Informer 通道，三平台本机可用） */
+export type ProcessMappingInfo = {
+  baseAddress?: string;
+  size?: number;
+  protection?: string;
+  kind?: string;
+  path?: string;
+};
+
+export const fetchProcessMemory = (pid: number, hostId?: number) =>
+  hostId == null
+    ? Promise.resolve<ProcessMappingInfo[]>([])
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/memory`)
+      .then(r => unwrap<ProcessMappingInfo[]>(r));
+
+/** 进程令牌 / 凭据（System Informer 通道，三平台本机可用） */
+export type ProcessCredentialInfo = {
+  owner?: string;
+  tokenType?: string;
+  impersonationLevel?: string;
+  integrityLevel?: string;
+  elevated?: boolean;
+  groups?: string[];
+  privileges?: string[];
+  capabilities?: string[];
+  seccomp?: string;
+  noNewPrivs?: boolean;
+  securityLabel?: string;
+  entitlements?: string[];
+};
+
+export const fetchProcessToken = (pid: number, hostId?: number) =>
+  hostId == null
+    ? Promise.resolve<ProcessCredentialInfo | null>(null)
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/token`)
+      .then(r => unwrap<ProcessCredentialInfo | null>(r));
+
+/**
+ * 进程详情（System Informer 通道）。
+ *
+ * <p>比进程列表多出会话、优先级、内存分项、IO 计数与启动参数。
+ * 通道不支持时后端回错误，调用方按「该通道未提供」降级，不当成进程不存在。</p>
+ */
+export type ProcessDetailInfo = {
+  pid: number;
+  ppid?: number;
+  name?: string;
+  sessionId?: number;
+  user?: string;
+  uid?: number;
+  gid?: number;
+  status?: string;
+  priority?: number;
+  priorityClass?: string;
+  startTimeMs?: number;
+  runTimeSec?: number;
+  wow64?: boolean;
+  elevated?: boolean;
+  protectedProcess?: boolean;
+  cpuUsage?: number;
+  rss?: number;
+  virtualMemory?: number;
+  privateBytes?: number;
+  sharedBytes?: number;
+  threadCount?: number;
+  handleCount?: number;
+  ioReadBytes?: number;
+  ioWrittenBytes?: number;
+  ioReadCount?: number;
+  ioWriteCount?: number;
+  commandLine?: string;
+  args?: string[];
+  exePath?: string;
+  cwd?: string;
+};
+
+export const fetchProcessDetail = (pid: number, hostId?: number) =>
+  hostId == null
+    ? Promise.resolve<ProcessDetailInfo | null>(null)
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/detail`)
+      .then(r => unwrap<ProcessDetailInfo | null>(r));
+
+/** 栈帧：地址 / 模块 / 模块内偏移 / 符号名 */
+export type ProcessStackFrame = {
+  address?: string | null;
+  module?: string | null;
+  moduleOffset?: string | null;
+  symbol?: string | null;
+};
+
+/**
+ * 进程调用栈。
+ *
+ * <p>{@code error} 有值时代表「有能力但取不到」（缺权限、内核态不支持、只支持本进程），
+ * 与「空栈」含义不同，前端必须分开显示。</p>
+ */
+export type ProcessStackInfo = {
+  pid: number;
+  tid?: number | null;
+  kernel?: boolean;
+  frames?: ProcessStackFrame[];
+  error?: string | null;
+};
+
+export const fetchProcessStack = (pid: number, hostId?: number, kernel = false) =>
+  hostId == null
+    ? Promise.resolve<ProcessStackInfo | null>(null)
+    : http()
+      .get(`/ms/server/host/profile/${hostId}/processes/${pid}/stack`)
+      .query({ kernel })
+      // 内核态栈要等目标机读 /proc，给足预算
+      .timeout(40_000)
+      .then(r => unwrap<ProcessStackInfo | null>(r));
+
+/** Find Handles or DLLs 结果行 */export type FindRow = {
+  pid: number;
+  processName?: string;
+  category?: string;
+  type?: string;
+  name?: string;
+  path?: string;
+  handle?: string;
+  size?: number;
+};
+
+/** 全量聚合 process.handles / process.modules 反查 */
+export const findHandlesOrDlls = (
+  hostId: number,
+  keyword: string,
+  kind: 'all' | 'module' | 'handle' = 'all',
+  limit = 200
+) =>
+  http()
+    .get(`/ms/server/host/profile/${hostId}/find`)
+    .query({ keyword, kind, limit })
+    .timeout(120_000)
+    .then(r => unwrap<FindRow[]>(r));
+
+/** 释放内存动作结果 */
+export type HostActionVO = { success: boolean; message: string; newPid?: number | null };
+
+/**
+ * 释放内存：pid 为空或 0 释放全系统工作集，pid>0 释放指定进程工作集。
+ */
+export const releaseMemory = (hostId: number, pid?: number) =>
+  http()
+    .post(`/ms/server/host/profile/${hostId}/release-memory`)
+    .query(pid && pid > 0 ? { pid } : {})
+    .timeout(120_000)
+    .then(r => unwrap<HostActionVO>(r));
+
 /** 进程环境变量（进程属性「环境」页签）：POSIX 读 /proc，Windows 取不到会返回空表 */
 export const fetchProcessEnv = (pid: number, hostId?: number) =>
   http()
@@ -284,6 +472,34 @@ export const fetchDrivers = (hostId?: number) =>
 export const restartHostProcess = (pid: number, hostId?: number) =>
   http().post("/ms/system/process/restart").query({ pid, ...(hostId ? { hostId } : {}) })
     .timeout(60_000)
+    .then(r => unwrap<string>(r));
+
+/**
+ * 挂起 / 恢复进程（只改运行态，不终止进程）。
+ *
+ * @param pid    进程号
+ * @param action suspend / resume
+ * @param hostId 主机 ID，省略表示管控机本机
+ */
+export const controlProcess = (pid: number, action: "suspend" | "resume", hostId?: number) =>
+  http().post(`/ms/system/process/${pid}/suspend-or-resume`)
+    .query({ action, ...(hostId ? { hostId } : {}) })
+    .timeout(40_000)
+    .then(r => unwrap<string>(r));
+
+/** 进程优先级类：与 .NET ProcessPriorityClass 一致，Linux 侧映射为 nice */
+export type ProcessPriority = "Idle" | "BelowNormal" | "Normal" | "AboveNormal" | "High" | "RealTime";
+
+export const setProcessPriority = (pid: number, priority: ProcessPriority, hostId?: number) =>
+  http().post(`/ms/system/process/${pid}/priority`)
+    .query({ priority, ...(hostId ? { hostId } : {}) })
+    .timeout(40_000)
+    .then(r => unwrap<string>(r));
+
+export const setProcessAffinity = (pid: number, cpus: string, hostId?: number) =>
+  http().post(`/ms/system/process/${pid}/affinity`)
+    .query({ cpus, ...(hostId ? { hostId } : {}) })
+    .timeout(40_000)
     .then(r => unwrap<string>(r));
 
 /** 关闭占用端口的进程 */

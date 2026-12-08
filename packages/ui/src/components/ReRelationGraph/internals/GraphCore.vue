@@ -16,13 +16,35 @@
  * 右键浮层、HTML 节点、编辑历史等高级能力仅在 G6 生效，不会以「静默失效」的
  * 形式混进 Lite。</p>
  *
+ * <p>Lite 实现按需加载（动态 import）：只选 G6 的宿主不会把
+ * {@code @antv/g6-lite} / {@code regl} 打进首屏包。这里不用
+ * {@code defineAsyncComponent}，而是显式保存加载后的组件对象 —— 异步组件包装层
+ * 会让模板 ref 指到包装实例，主题层转发的命令式 API 就取不到底层实现了。</p>
+ *
  * @author CH
  * @since 4.0.0.42
  */
-import { computed, ref, useAttrs } from "vue";
+import { computed, ref, shallowRef, useAttrs, watch } from "vue";
+import type { Component } from "vue";
 import G6Graph from "./G6Graph.vue";
-import G6LiteGraph from "./G6LiteGraph.vue";
 import { forwardCore, type CoreHandle } from "./exposeCore";
+
+/** Lite 引擎组件（首次选择 g6-lite 时才拉取 chunk） */
+const LiteGraph = shallowRef<Component>();
+let liteLoading = false;
+
+const ensureLite = () => {
+  if (LiteGraph.value || liteLoading) return;
+  liteLoading = true;
+  void import("./G6LiteGraph.vue")
+    .then((mod) => {
+      LiteGraph.value = mod.default;
+    })
+    .catch((error) => {
+      liteLoading = false;
+      console.error("[ReRelationGraph] g6-lite 引擎加载失败", error);
+    });
+};
 
 /** 渲染引擎：默认 G6；Lite 由调用方显式选择 */
 export type GraphEngine = "g6" | "g6-lite";
@@ -61,7 +83,6 @@ const LITE_PROPS = new Set([
   "edgeWidth",
   "edgeLabel",
   "clickSelect",
-  "brushSelect",
   "highlight",
   "tooltip",
   "nodeTooltip",
@@ -73,7 +94,14 @@ const LITE_PROPS = new Set([
 const liteAttrs = computed<Record<string, unknown>>(() => {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(attrs)) {
-    if (key === "class" || key === "style" || key === "id" || key.startsWith("on")) {
+    if (
+      key === "class" ||
+      key === "style" ||
+      key === "id" ||
+      key.startsWith("on") ||
+      key.startsWith("data-") ||
+      key.startsWith("aria-")
+    ) {
       out[key] = value;
       continue;
     }
@@ -81,6 +109,15 @@ const liteAttrs = computed<Record<string, unknown>>(() => {
   }
   return out;
 });
+
+// 只选 Lite 的宿主才拉取 Lite chunk；G6 宿主首屏不下载 @antv/g6-lite / regl。
+watch(
+  () => props.engine,
+  (value) => {
+    if (value === "g6-lite" && typeof window !== "undefined") ensureLite();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -102,12 +139,12 @@ const liteAttrs = computed<Record<string, unknown>>(() => {
     </template>
   </G6Graph>
 
-  <G6LiteGraph v-else key="g6-lite" ref="core" v-bind="liteAttrs">
+  <component :is="LiteGraph" v-else-if="LiteGraph" key="g6-lite" ref="core" v-bind="liteAttrs">
     <template v-if="$slots['node-tooltip']" #node-tooltip="scope">
       <slot name="node-tooltip" v-bind="scope" />
     </template>
     <template v-if="$slots['edge-tooltip']" #edge-tooltip="scope">
       <slot name="edge-tooltip" v-bind="scope" />
     </template>
-  </G6LiteGraph>
+  </component>
 </template>

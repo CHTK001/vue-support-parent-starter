@@ -21,8 +21,10 @@ export interface ReTableColumn {
   prop: string;
   /** 列标题 */
   label: string;
-  /** 列宽 */
+  /** 列宽；"auto" 表示按内容自适应（需配合 re-table-col-auto 样式） */
   width?: string | number;
+  /** 是否按内容自适应列宽（操作列等按钮组场景，默认 false） */
+  autoWidth?: boolean;
   /** 最小宽度（拖拽列宽时的下限） */
   minWidth?: string | number;
   /** 最大宽度（拖拽列宽时的上限）；不传表示不限 */
@@ -104,9 +106,9 @@ export interface RePageResult<T = Record<string, unknown>> {
 }
 
 /** 远程（后端分页）数据加载器签名：接收分页 + 查询参数，返回分页结果 */
-export type ReTableLoader = (
+export type ReTableLoader<T = Record<string, unknown>> = (
   params: ReTableLoadParams,
-) => RePageResult | Promise<RePageResult>;
+) => RePageResult<T> | Promise<RePageResult<T>>;
 
 export interface ReTableLoadParams {
   /** 当前页码，从 1 开始 */
@@ -140,6 +142,8 @@ export interface ReTableFullState extends ReTableColumnState {
   pageSize?: number;
   /** 分页方式（页码菜单 / 滚动加载；仅 paginationModeSwitch 开启的表会写入） */
   paginationMode?: RePaginationMode;
+  /** 内置搜索区显隐（可折叠且页面未受控时按 tableId 记忆） */
+  searchVisible?: boolean;
   /** 表格设置 */
   settings?: ReTableSettings;
   /** 布局（表格 / 视图 / 卡片） */

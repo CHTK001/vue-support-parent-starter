@@ -27,6 +27,16 @@
       </div>
     </div>
     <div v-if="!normalizedList.length" class="re-image-group__empty">{{ emptyText }}</div>
+
+    <!-- 预览：EP 内置 image-viewer（与 ReImage / ReAlbum 同一套基座，原 viewerjs 已摘除） -->
+    <el-image-viewer
+      v-if="previewVisible"
+      :url-list="previewUrls"
+      :initial-index="previewIndex"
+      :teleported="true"
+      :hide-on-click-modal="false"
+      @close="previewVisible = false"
+    />
   </div>
 </template>
 
@@ -36,10 +46,11 @@
  *
  * - 异步懒加载：图片节点首次进入视口才赋值 src，避免一次性加载全部图片
  * - 布局：grid（等高网格） / masonry（按原图比例瀑布流）
- * - 预览：点击调起 viewerjs，传入全量 src-list 作为可切换图集
+ * - 预览：点击调起 Element Plus 内置 image-viewer（与 ReImage / ReAlbum 同一套基座；
+ *   原 viewerjs 实现已摘除），传入全量 src-list 作为可切换图集
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import Viewer from "viewerjs";
+import { ElImageViewer } from "element-plus";
 
 /** 单个图片项（字符串 = 纯 url；对象 = 带 width/height/alt） */
 export interface ImageGroupItem {
@@ -110,7 +121,10 @@ const loadedMap = reactive<Record<number, boolean>>({});
 const errorMap = reactive<Record<number, boolean>>({});
 
 let observer: IntersectionObserver | null = null;
-let viewerInstance: Viewer | null = null;
+
+/** EP image-viewer 状态：打开标记 + 当前查看索引 */
+const previewVisible = ref(false);
+const previewIndex = ref(0);
 
 /** 统一输出：字符串 -> { src }, 对象 -> 透传 */
 const normalizedList = computed<ImageGroupItem[]>(() => {
@@ -131,6 +145,9 @@ function resolveSrc(item: ImageGroupItem): string {
 function resolveAlt(item: ImageGroupItem): string {
   return item.alt ?? "";
 }
+
+/** 预览查看器图集（全量 src，点哪张从哪张开始看） */
+const previewUrls = computed(() => normalizedList.value.map((item) => item.src));
 
 /** 占位背景色 = 原图比例（masonry） / 固定高宽比（grid） */
 function placeholderStyle(item: ImageGroupItem) {
@@ -218,26 +235,12 @@ function handleError(_e: Event, index: number) {
   loadingMap[index] = false;
 }
 
-/** 点击预览：viewerjs 实例化一次，传全量 url 作为可切换图集 */
+/** 点击预览：调起 EP image-viewer（与 ReImage / ReAlbum 同一套基座），传入全量图集可左右切换 */
 function handlePreview(e: MouseEvent, index: number) {
   if (!props.preview) return;
   e.stopPropagation();
-  if (viewerInstance) {
-    viewerInstance.show();
-    viewerInstance.view(index);
-    return;
-  }
-  if (!root.value) return;
-  const urls = normalizedList.value.map((it) => it.src);
-  viewerInstance = new Viewer(root.value, {
-    url: (img: HTMLImageElement) => img.src,
-    hidden: () => {
-      viewerInstance?.destroy();
-      viewerInstance = null;
-    },
-  });
-  viewerInstance.show();
-  viewerInstance.view(index);
+  previewIndex.value = index;
+  previewVisible.value = true;
 }
 
 onMounted(() => {
@@ -256,10 +259,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   unobserveAll();
-  if (viewerInstance) {
-    viewerInstance.destroy();
-    viewerInstance = null;
-  }
 });
 
 /** 数据变化时重建观察 + 清空旧状态 */

@@ -1,0 +1,4 @@
+/* 共享字段反馈样式占位：原文件在共享工作区清理中丢失，恢复最小可用态。 */
+.re-form-item-feedback { font-size: 12px; color: var(--text-tertiary); }
+.re-form-item-feedback.is-error { color: var(--status-danger, var(--sev-p0-text)); }
+.re-form-item-feedback.is-success { color: var(--status-success); }

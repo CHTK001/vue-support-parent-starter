@@ -11,7 +11,9 @@
 
     <!-- Agent列表：裸 el-table → ReTable（默认引擎已是 vxe；原表带 border 走
          ReTable 默认省略；页面无分页 → :pagination="false"；toolbar 关闭；无 height → minHeight 抑制）。 -->
+    <ReErrorState v-if="agentsError" size="compact" title="Agent 列表读取失败" :description="agentsError" @retry="loadAgents" />
     <ReTable
+      v-else
       :data="agentRows"
       :columns="agentColumns"
       :loading="loading"
@@ -67,7 +69,9 @@
       </ReButton>
     </div>
     <!-- 已安装的智能体包：裸 el-table → ReTable（border 走默认省略；分页/工具栏关闭） -->
+    <ReErrorState v-if="packagesError" size="compact" title="智能体包读取失败" :description="packagesError" @retry="loadPackages" />
     <ReTable
+      v-else
       :data="packageList"
       :columns="packageColumns"
       :loading="loadingPackages"
@@ -104,38 +108,10 @@
     </ReTable>
 
     <!-- 新增/编辑弹窗 -->
-    <ReDialog v-model="editDialogVisible" :title="editingId ? '编辑Agent' : '新增Agent'" width="600px">
-      <el-form :model="editForm" label-width="120px">
-        <ReFormItem label="Agent名称">
-          <el-input v-model="editForm.name" placeholder="请输入Agent名称" />
-        </ReFormItem>
-        <ReFormItem label="描述">
-          <el-input v-model="editForm.description" type="textarea" :rows="2" />
-        </ReFormItem>
-        <ReFormItem label="绑定模型">
-          <el-select :model-value="modelKey(editForm)" filterable clearable :loading="loadingModels"
-            placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(editForm, value)">
-            <ReOption v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
-          </el-select>
-        </ReFormItem>
-        <ReFormItem label="Agent类型">
-          <el-select :model-value="editForm.type" disabled style="width: 100%">
-            <ReOption label="主Agent" value="master" />
-            <ReOption label="子Agent" value="sub" />
-          </el-select>
-          <div class="agent-type-hint">类型由层级（parent_id）决定，新增即主Agent；子Agent 请在工作流配置的「子Agent管理」中维护</div>
-        </ReFormItem>
-        <ReFormItem label="系统提示词">
-          <el-input v-model="editForm.systemPrompt" type="textarea" :rows="3" />
-        </ReFormItem>
-        <ReFormItem label="启用">
-          <el-switch v-model="editForm.enabled" />
-        </ReFormItem>
-      </el-form>
-      <template #footer>
-        <ReButton @click="editDialogVisible = false">取消</ReButton>
-        <ReButton type="primary" @click="saveAgent" :loading="saving">保存</ReButton>
-      </template>
+    <ReDialog v-model="editDialogVisible" :title="editingId ? '编辑Agent' : '新增Agent'" width="min(1280px, 96vw)" top="4vh"
+      :show-close="!editorSaving" :close-on-click-modal="!editorSaving" :close-on-press-escape="!editorSaving">
+      <AgentSettings v-if="editDialogVisible" :key="editingId || 'new-agent'" embedded :agent-id="editingId || undefined"
+        @saving="editorSaving = $event" @saved="handleAgentSaved" />
     </ReDialog>
 
     <!-- 工作流配置弹窗 -->
@@ -205,7 +181,9 @@
             :closable="false"
             style="margin-bottom: 16px"
           />
-          <ReDescriptions :column="1" border v-if="registeredModel">
+          <ReErrorState v-if="registeredModelError" size="compact" title="模型注册状态读取失败" :description="registeredModelError" @retry="loadRegisteredModel" />
+          <p v-else-if="loadingRegisteredModel" role="status">正在读取模型注册状态…</p>
+          <ReDescriptions :column="1" border v-else-if="registeredModel">
             <ReDescriptionsItem label="模型名称">{{ registeredModel.modelName || '-' }}</ReDescriptionsItem>
             <ReDescriptionsItem label="模型编码">{{ registeredModel.modelCode || '-' }}</ReDescriptionsItem>
             <ReDescriptionsItem label="提供商">{{ registeredModel.provider || 'agent' }}</ReDescriptionsItem>
@@ -214,7 +192,7 @@
             </ReDescriptionsItem>
           </ReDescriptions>
           <ReEmpty v-else description="尚未注册为模型" />
-          <div style="margin-top: 20px">
+          <div v-if="!registeredModelError && !loadingRegisteredModel" style="margin-top: 20px">
             <ReButton v-if="!registeredModel" type="primary" @click="registerAsModel" :loading="registering">注册为模型</ReButton>
             <ReButton v-else type="danger" @click="unregisterModel" :loading="unregistering">取消注册</ReButton>
           </div>
@@ -223,31 +201,11 @@
     </ReDialog>
 
     <!-- 子Agent编辑弹窗 -->
-    <ReDialog v-model="subAgentDialogVisible" :title="editingSubId ? '编辑子Agent' : '添加子Agent'" width="500px">
-      <el-form :model="subAgentForm" label-width="100px">
-        <ReFormItem label="子Agent名称">
-          <el-input v-model="subAgentForm.name" placeholder="请输入子Agent名称" />
-        </ReFormItem>
-        <ReFormItem label="绑定模型">
-          <el-select :model-value="modelKey(subAgentForm)" filterable clearable :loading="loadingModels"
-            placeholder="选择渠道与模型" style="width: 100%" @update:model-value="(value: string) => selectModel(subAgentForm, value)">
-            <ReOption v-for="option in modelOptions" :key="option.key" :label="option.label" :value="option.key" />
-          </el-select>
-        </ReFormItem>
-        <ReFormItem label="角色">
-          <el-input v-model="subAgentForm.role" placeholder="如：分析、总结、翻译" />
-        </ReFormItem>
-        <ReFormItem label="执行顺序">
-          <ReNumberInput v-model="subAgentForm.order" :min="1" :max="100" />
-        </ReFormItem>
-        <ReFormItem label="系统提示词">
-          <el-input v-model="subAgentForm.systemPrompt" type="textarea" :rows="3" />
-        </ReFormItem>
-      </el-form>
-      <template #footer>
-        <ReButton @click="subAgentDialogVisible = false">取消</ReButton>
-        <ReButton type="primary" @click="saveSubAgent" :loading="savingSubAgent">保存</ReButton>
-      </template>
+    <ReDialog v-model="subAgentDialogVisible" :title="editingSubId ? '编辑子Agent' : '添加子Agent'" width="min(1280px, 96vw)" top="4vh"
+      :show-close="!subEditorSaving" :close-on-click-modal="!subEditorSaving" :close-on-press-escape="!subEditorSaving">
+      <AgentSettings v-if="subAgentDialogVisible && currentAgent?.id" :key="`${currentAgent.id}:${editingSubId || 'new'}`" embedded
+        :agent-id="editingSubId || undefined" :parent-agent-id="currentAgent.id" :initial-sort-order="subAgentList.length + 1"
+        @saving="subEditorSaving = $event" @saved="handleSubAgentSaved" />
     </ReDialog>
 
     <!-- 安装智能体 -->
@@ -313,16 +271,16 @@ import { ElAutocomplete } from 'element-plus';
 import { Plus, Refresh, Download, Edit, Delete, Share, Promotion } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
-import { adminApi } from '@/framework/context';
 import { agentApi } from '@/services/javaApi';
 import ReDialog from '@repo/ui/re-dialog';
-import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import AgentSettings from '../setting/AgentSettings.vue';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
 import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem, ReDivider } from '@repo/ui/re-kit';
 import ReTag from '@repo/ui/re-tag';
 import ReEmpty from '@repo/ui/re-empty';
-import { runtimeFeatureLabel } from '../setting/agentSettings.config';
+import ReErrorState from '@repo/ui/re-error-state';
+import { boundedAgentRead, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from '../setting/agentSettings.config';
 import type { RuntimeProvider } from '../setting/agentSettings.config';
 
 // 反馈统一入口：toast 走 usePopup（内部已适配 @repo/core 的 (文案, options) 签名）
@@ -377,12 +335,14 @@ const marketColumns: ReTableColumn[] = [
 // ==================== Agent列表 ====================
 const agentList = ref<any[]>([]);
 const loading = ref(false);
+const agentsError = ref('');
 
 /**
  * Agent 引擎目录（含每个引擎支持的能力位）。
  *
  * <p>后端 `/api/agents/runtime/providers` 是能力位的唯一来源；列表页只做展示，
- * 不在前端推断「某引擎支持什么」。取不到时引擎列退化为配置值，不伪造能力。</p>
+ * 不在前端推断「某引擎支持什么」。取不到时引擎列退化为「未知引擎」，
+ * 但仍按策略里的 runtime_provider 显示用户实际选的值，不伪造能力。</p>
  */
 const runtimeProviders = ref<RuntimeProvider[]>([]);
 
@@ -396,8 +356,9 @@ const runtimeById = computed(() => {
 
 const loadRuntimeProviders = async () => {
   try {
-    const res: any = await agentApi.runtimeProviders();
-    runtimeProviders.value = Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
+    runtimeProviders.value = runtimeProvidersFromResponse(
+      await boundedAgentRead(agentApi.runtimeProviders(), 'Agent 引擎目录'),
+    );
   } catch {
     // 目录读不到不阻断列表：引擎列仍显示配置值，只是没有能力位明细。
     runtimeProviders.value = [];
@@ -407,8 +368,8 @@ const loadRuntimeProviders = async () => {
 /**
  * 解析一条 Agent 的引擎展示信息。
  *
- * <p>`runtime_provider` 为空表示「继承平台选择」，显示继承而不是某个具体引擎；
- * 显式指定但目录里不存在（未安装/已下线）时显示「未注册」，提示配置可能失效。</p>
+ * <p>`runtime_provider` 为空表示「继承平台选择」，此时显示继承而不是某个具体引擎；
+ * 显式指定但目录里不存在（未安装/已下线）时显示「未注册」，提示配置可能失效。
  *
  * @param agent 归一化后的 Agent
  * @return 展示文案、能力计数与悬浮明细
@@ -426,7 +387,7 @@ const resolveRuntime = (agent: any) => {
       runtimeDetail: `引擎 ${selected} 未注册（可能未安装或已下线）`,
     };
   }
-  const features = provider.features || [];
+  const features = provider.features;
   const detail = [
     `${provider.name}（${provider.id}）`,
     provider.available ? '可用' : `不可用${provider.reason ? `：${provider.reason}` : ''}`,
@@ -443,56 +404,47 @@ const resolveRuntime = (agent: any) => {
  * 后端 /api/agents/managed 出参是下划线蛇形（agent_id/parent_id/...），
  * 列表与表单用的是驼峰。这里统一归一化，避免字段名不一致导致「建了看不到」。
  */
-const normalizeAgent = (a: any) => ({
-  id: a.agent_id ?? a.id,
-  agentId: a.agent_id ?? a.id,
-  parentId: a.parent_id ?? null,
-  name: a.name,
-  description: a.description,
-  model: a.model,
-  providerId: a.provider_id,
-  // 引擎来自 strategy.runtime_provider（与表单 normalizeForm 同口径）。
-  runtimeProvider: String((a.strategy || {}).runtime_provider || ''),
-  // 有 parent_id 即为子 Agent（后端以层级而非类型字段区分）
-  type: a.parent_id ? 'sub' : 'master',
-  role: a.role,
-  instruction: a.instruction,
-  systemPrompt: a.system_prompt || a.instruction || '',
-  mcpIds: a.mcp_ids || [],
-  skillIds: a.skill_ids || [],
-  strategy: a.strategy || {},
-  enabled: a.enabled !== false,
-  sortOrder: a.sort_order,
-  subAgents: a.sub_agents || [],
-});
+const normalizeAgent = (a: any) => {
+  const strategy = a.strategy || {};
+  return {
+    id: a.agent_id ?? a.id,
+    agentId: a.agent_id ?? a.id,
+    parentId: a.parent_id ?? null,
+    name: a.name,
+    description: a.description,
+    model: a.model,
+    providerId: a.provider_id,
+    // 引擎来自 strategy.runtime_provider（与表单 normalizeForm 同口径）。
+    runtimeProvider: String(strategy.runtime_provider || ''),
+    // 有 parent_id 即为子 Agent（后端以层级而非类型字段区分）
+    type: a.parent_id ? 'sub' : 'master',
+    role: a.role,
+    instruction: a.instruction,
+    systemPrompt: a.system_prompt ?? '',
+    mcpIds: a.mcp_ids ?? null,
+    skillIds: a.skill_ids ?? null,
+    strategy,
+    enabled: a.enabled !== false,
+    sortOrder: a.sort_order,
+    subAgents: a.sub_agents || [],
+  };
+};
 
 // 引擎展示由派生计算得出：引擎目录晚于列表到达时会自动刷新，不会瞬时误判「未注册」。
 const agentRows = computed(() =>
   agentList.value.map((agent) => ({ ...agent, ...resolveRuntime(agent) })),
 );
 
-/** 表单 → 后端请求体（后端只认蛇形键） */
-const toAgentPayload = (f: any) => ({
-  name: f.name,
-  description: f.description,
-  model: f.model,
-  provider_id: f.providerId,
-  instruction: f.instruction,
-  system_prompt: f.systemPrompt,
-  mcp_ids: f.mcpIds,
-  skill_ids: f.skillIds,
-  strategy: f.strategy,
-  enabled: f.enabled,
-});
-
 const loadAgents = async () => {
+  if (loading.value) return;
   loading.value = true;
+  agentsError.value = '';
   try {
-    const res = await agentApi.list();
-    const raw = res?.data || res || [];
-    agentList.value = (Array.isArray(raw) ? raw : []).map(normalizeAgent);
-  } catch (e) {
-    agentList.value = [];
+    const raw = unwrapAgentResponse(await boundedAgentRead(agentApi.list(), 'Agent 列表'));
+    if (!Array.isArray(raw)) throw new Error('Agent 列表响应格式不正确');
+    agentList.value = raw.map(normalizeAgent);
+  } catch (error: any) {
+    agentsError.value = error?.message || 'Agent 列表读取失败';
   } finally {
     loading.value = false;
   }
@@ -501,15 +453,18 @@ const loadAgents = async () => {
 // ==================== 智能体安装包 ====================
 const packageList = ref<any[]>([]);
 const loadingPackages = ref(false);
+const packagesError = ref('');
 
 const loadPackages = async () => {
+  if (loadingPackages.value) return;
   loadingPackages.value = true;
+  packagesError.value = '';
   try {
-    const res = await agentApi.packages();
-    const raw = res?.data || res || [];
-    packageList.value = Array.isArray(raw) ? raw : [];
-  } catch (e) {
-    packageList.value = [];
+    const raw = unwrapAgentResponse(await boundedAgentRead(agentApi.packages(), '智能体包'));
+    if (!Array.isArray(raw)) throw new Error('智能体包响应格式不正确');
+    packageList.value = raw;
+  } catch (error: any) {
+    packagesError.value = error?.message || '智能体包读取失败';
   } finally {
     loadingPackages.value = false;
   }
@@ -534,43 +489,6 @@ const handleUninstallPackage = async (row: any) => {
     await Promise.all([loadPackages(), loadAgents()]);
   } catch (e: any) {
     toast.error('卸载失败: ' + (e?.message || ''));
-  }
-};
-
-// ==================== 绑定模型候选（新增/编辑、子Agent 弹窗共用） ====================
-/** 后端供给目录中的渠道和模型联合标识，同名模型保留各自渠道。 */
-const modelOptions = ref<Array<{ key: string; label: string; providerId: string; model: string }>>([]);
-const loadingModels = ref(false);
-const modelKey = (form: { providerId?: string; model: string }) =>
-  form.providerId && form.model ? JSON.stringify([form.providerId, form.model]) : undefined;
-const selectModel = (form: { providerId?: string; model: string }, value: string | undefined) => {
-  const option = modelOptions.value.find((item) => item.key === value);
-  form.providerId = option?.providerId ?? '';
-  form.model = option?.model ?? '';
-};
-
-const loadModelOptions = async () => {
-  loadingModels.value = true;
-  try {
-    const body: any = await adminApi.get('/api/providers?enabled_only=1');
-    const providers = Array.isArray(body) ? body : body?.data || [];
-    const options: typeof modelOptions.value = [];
-    for (const p of providers) {
-      if (!Array.isArray(p?.models)) continue;
-      for (const m of p.models) {
-        if (!m?.model || !p.provider_id) continue;
-        const providerId = String(p.provider_id);
-        const model = String(m.model);
-        options.push({ key: JSON.stringify([providerId, model]), providerId, model,
-          label: `${p.name || providerId} / ${model}` });
-      }
-    }
-    modelOptions.value = options.sort((a, b) => a.label.localeCompare(b.label));
-  } catch {
-    modelOptions.value = [];
-    toast.error('模型目录加载失败，请稍后重试');
-  } finally {
-    loadingModels.value = false;
   }
 };
 
@@ -674,53 +592,23 @@ const handleZipSelected = async (uploadFile: any) => {
 // ==================== 新增/编辑 ====================
 const editDialogVisible = ref(false);
 const editingId = ref<string | null>(null);
-const saving = ref(false);
-const editForm = ref({
-  name: '',
-  description: '',
-  model: '',
-  providerId: '',
-  type: 'master',
-  systemPrompt: '',
-  enabled: true,
-});
+const editorSaving = ref(false);
 
 const handleAdd = () => {
   editingId.value = null;
-  editForm.value = { name: '', description: '', model: '', providerId: '', type: 'master', systemPrompt: '', enabled: true };
-  void loadModelOptions();
+  editorSaving.value = false;
   editDialogVisible.value = true;
 };
 
 const handleEdit = (row: any) => {
   editingId.value = row.id;
-  editForm.value = { ...row };
-  void loadModelOptions();
+  editorSaving.value = false;
   editDialogVisible.value = true;
 };
 
-const saveAgent = async () => {
-  if (!editForm.value.name) {
-    toast.warning('请输入Agent名称');
-    return;
-  }
-  saving.value = true;
-  try {
-    const payload = toAgentPayload(editForm.value);
-    if (editingId.value) {
-      await agentApi.update(editingId.value, payload);
-      toast.success('更新成功');
-    } else {
-      await agentApi.create(payload);
-      toast.success('创建成功');
-    }
-    editDialogVisible.value = false;
-    await loadAgents();
-  } catch (e: any) {
-    toast.error('保存失败: ' + (e.message || ''));
-  } finally {
-    saving.value = false;
-  }
+const handleAgentSaved = async () => {
+  editDialogVisible.value = false;
+  await loadAgents();
 };
 
 const handleDelete = async (row: any) => {
@@ -745,6 +633,7 @@ const handleConfig = (row: any) => {
   subAgentList.value = [];
   orchestrationConfig.value = '';
   registeredModel.value = null;
+  registeredModelError.value = '';
   configTab.value = 'sub-agents';
   configDialogVisible.value = true;
   loadSubAgents();
@@ -757,22 +646,14 @@ const subAgentList = ref<any[]>([]);
 const loadingSubAgents = ref(false);
 const subAgentDialogVisible = ref(false);
 const editingSubId = ref<string | null>(null);
-const savingSubAgent = ref(false);
-const subAgentForm = ref({
-  name: '',
-  model: '',
-  providerId: '',
-  role: '',
-  order: 1,
-  systemPrompt: '',
-});
+const subEditorSaving = ref(false);
 
 /** 后端 Agent 响应使用 snake_case；表格与表单使用稳定的 camelCase 视图模型。 */
 const normalizeSubAgent = (agent: any) => ({
   ...agent,
   id: agent.agent_id ?? agent.id,
   order: agent.sort_order ?? agent.order ?? 0,
-  systemPrompt: agent.system_prompt ?? agent.systemPrompt ?? agent.instruction ?? '',
+  systemPrompt: agent.system_prompt ?? agent.systemPrompt ?? '',
 });
 
 /**
@@ -802,63 +683,19 @@ const loadSubAgents = async () => {
 
 const handleAddSubAgent = () => {
   editingSubId.value = null;
-  subAgentForm.value = {
-    name: '',
-    model: '',
-    providerId: '',
-    role: '',
-    order: subAgentList.value.length + 1,
-    systemPrompt: '',
-  };
+  subEditorSaving.value = false;
   subAgentDialogVisible.value = true;
-  void loadModelOptions();
 };
 
 const handleEditSubAgent = (row: any) => {
   editingSubId.value = row.id;
-  subAgentForm.value = {
-    name: row.name || '',
-    model: row.model || '',
-    providerId: row.provider_id || row.providerId || '',
-    role: row.role || '',
-    order: row.order ?? 0,
-    systemPrompt: row.systemPrompt || '',
-  };
+  subEditorSaving.value = false;
   subAgentDialogVisible.value = true;
-  void loadModelOptions();
 };
 
-const toSubAgentPayload = () => ({
-  name: subAgentForm.value.name,
-  model: subAgentForm.value.model,
-  provider_id: subAgentForm.value.providerId,
-  role: subAgentForm.value.role,
-  sort_order: Number(subAgentForm.value.order),
-  system_prompt: subAgentForm.value.systemPrompt,
-});
-
-const saveSubAgent = async () => {
-  if (!currentAgent.value?.id || !subAgentForm.value.name) {
-    toast.warning('请输入子Agent名称');
-    return;
-  }
-  savingSubAgent.value = true;
-  try {
-    const payload = toSubAgentPayload();
-    if (editingSubId.value) {
-      await agentApi.updateSubAgent(currentAgent.value.id, editingSubId.value, payload);
-      toast.success('子Agent更新成功');
-    } else {
-      await agentApi.addSubAgent(currentAgent.value.id, payload);
-      toast.success('子Agent添加成功');
-    }
-    subAgentDialogVisible.value = false;
-    await loadSubAgents();
-  } catch (e: any) {
-    toast.error('保存失败: ' + (e.message || ''));
-  } finally {
-    savingSubAgent.value = false;
-  }
+const handleSubAgentSaved = async () => {
+  subAgentDialogVisible.value = false;
+  await Promise.all([loadSubAgents(), loadAgents()]);
 };
 
 const handleDeleteSubAgent = async (row: any) => {
@@ -945,22 +782,29 @@ const runOrchestration = async () => {
 
 // ==================== 注册为模型 ====================
 const registeredModel = ref<any>(null);
+const loadingRegisteredModel = ref(false);
+const registeredModelError = ref('');
 const registering = ref(false);
 const unregistering = ref(false);
 
 const loadRegisteredModel = async () => {
   if (!currentAgent.value?.id) return;
   const agentId = currentAgent.value.id;
+  loadingRegisteredModel.value = true;
+  registeredModelError.value = '';
   try {
-    const res = await agentApi.getRegisteredModel(agentId);
+    const res = await boundedAgentRead(agentApi.getRegisteredModel(agentId), '模型注册状态');
     if (currentAgent.value?.id !== agentId) return;
     // 接口恒返回 { registered, modelName, ... }，未注册时 registered=false。
     // 只按 data 真假赋给 registeredModel 会把「未注册」也当成已注册渲染，
     // 这里必须以 registered 位为准。
-    const data = res?.data ?? res ?? null;
+    const data = unwrapAgentResponse(res) as { registered?: boolean } | null;
+    if (!data || typeof data.registered !== 'boolean') throw new Error('模型注册状态响应格式不正确');
     registeredModel.value = data && data.registered === true ? data : null;
-  } catch (e) {
-    if (currentAgent.value?.id === agentId) registeredModel.value = null;
+  } catch (error: any) {
+    if (currentAgent.value?.id === agentId) registeredModelError.value = error?.message || '模型注册状态读取失败';
+  } finally {
+    if (currentAgent.value?.id === agentId) loadingRegisteredModel.value = false;
   }
 };
 
@@ -1007,7 +851,6 @@ onMounted(() => {
   loadAgents();
   loadPackages();
   loadMarketSources();
-  loadModelOptions();
   loadRuntimeProviders();
 });
 </script>

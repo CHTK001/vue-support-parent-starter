@@ -16,6 +16,7 @@ defineOptions({ name: "ReTags", inheritAttrs: false });
 const props = withDefaults(defineProps<{
   /** stack 为图标叠放；default / idea 兼容工作区页签。传 items 时默认 stack。 */
   layout?: "stack" | "default" | "idea";
+  /** 叠放标签项：每项提供 name / label，icon、active、disabled 可选。 */
   items?: ReTagsIconItem[];
   /** 方块边长，单位 px。 */
   itemSize?: number;
@@ -31,20 +32,35 @@ const props = withDefaults(defineProps<{
   expandDirection?: ReTagsExpandDirection;
   /** 图标容器外形。 */
   shape?: ReTagsShape;
+  /** 标签组的读屏名称。 */
   ariaLabel?: string;
   /** 以下属性兼容原工作区页签，显式声明以保留模板类型检查。 */
+  /** 兼容入口：与 items 互斥的页签数据，传入后按 ReTabs 契约渲染。 */
   tabs?: ReTabsItem[];
+  /** 兼容入口：当前页签名，配合 tabs 使用并随页签切换更新。 */
   modelValue?: string;
+  /** 兼容入口：页签是否可关闭，默认开启。 */
   closable?: boolean;
+  /** 兼容入口：页签右键菜单配置。 */
   contextMenu?: ReTabsContextMenu;
+  /** 兼容入口：只渲染页签栏，不渲染面板区域。 */
   headerOnly?: boolean;
+  /** 兼容入口：页签最小宽度，单位 px。 */
   minTabWidth?: number;
+  /** 兼容入口：在页签栏显示「全部关闭」。 */
   showCloseAll?: boolean;
+  /** 兼容入口：没有页签时的空文案。 */
   emptyText?: string;
+  /** 容器 id，便于样式或测试定位。 */
   id?: string;
+  /** 兼容入口：页签尺寸档位。 */
   size?: "default" | "small" | "mini";
+  /** 兼容入口：页签栏位于内容上方还是下方。 */
   position?: "top" | "bottom";
+  /** 兼容入口：页签过多时是否收进弹出菜单。 */
   poppable?: boolean;
+  /** 处于 Ctrl 多选中的页签名（透传给 ReTabs 画虚线框） */
+  selectedNames?: string[];
 }>(), {
   itemSize: 28,
   iconSize: 14,
@@ -54,10 +70,11 @@ const props = withDefaults(defineProps<{
   expandDirection: "auto",
   shape: "rounded",
   closable: true,
+  selectedNames: () => [],
 });
 
 const emit = defineEmits<{
-  (e: "update:modelValue", name: string): void;
+  (e: "update:modelValue", name: string, event?: MouseEvent): void;
   (e: "close", name: string): void;
   (e: "context-command", payload: { key: string; tab: ReTabsItem }): void;
   (e: "close-all"): void;
@@ -73,6 +90,7 @@ const focused = ref(false);
 const touched = ref(false);
 const dismissed = ref(false);
 const direction = ref<StackDirection>("right");
+let directionFrame = 0;
 const stacked = computed(() => props.layout === "stack" || (props.layout == null && props.items != null));
 const expanded = computed(() => !props.expandOnHover || (!dismissed.value && (hovered.value || focused.value || touched.value)));
 const metrics = computed(() => {
@@ -161,7 +179,11 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 function onViewportChange(): void {
-  if (stacked.value && expanded.value) updateDirection();
+  if (!stacked.value || !expanded.value || directionFrame) return;
+  directionFrame = requestAnimationFrame(() => {
+    directionFrame = 0;
+    if (stacked.value && expanded.value) updateDirection();
+  });
 }
 
 function onOutsidePointerDown(event: PointerEvent): void {
@@ -191,6 +213,8 @@ watch([stacked, expanded, root], ([isStacked, isExpanded, element], _, onCleanup
     window.visualViewport?.removeEventListener("scroll", onViewportChange);
     document.removeEventListener("pointerdown", onOutsidePointerDown, true);
     observer?.disconnect();
+    if (directionFrame) cancelAnimationFrame(directionFrame);
+    directionFrame = 0;
   });
 }, { flush: "post", immediate: true });
 
@@ -198,6 +222,7 @@ const workspaceProps = computed(() => ({
   tabs: props.tabs, modelValue: props.modelValue, closable: props.closable, contextMenu: props.contextMenu,
   headerOnly: props.headerOnly, minTabWidth: props.minTabWidth, showCloseAll: props.showCloseAll,
   emptyText: props.emptyText, id: props.id, size: props.size, position: props.position, poppable: props.poppable,
+  selectedNames: props.selectedNames,
 }));
 
 function forwardContextCommand(payload: { key: string; tab: ReTabsItem }): void {
@@ -252,7 +277,7 @@ defineExpose<ReTabsExpose>({
     v-bind="{ ...$attrs, ...workspaceProps }"
     :layout="layout === 'idea' ? 'idea' : 'default'"
     :aria-label="ariaLabel || '工作区页签'"
-    @update:model-value="(name: string) => emit('update:modelValue', name)"
+    @update:model-value="(name: string, event?: MouseEvent) => emit('update:modelValue', name, event)"
     @close="(name: string) => emit('close', name)"
     @context-command="forwardContextCommand"
     @close-all="emit('close-all')"
@@ -297,6 +322,10 @@ defineExpose<ReTabsExpose>({
 
 .re-tags--shape-circle .re-tags-stack__item { border-radius: 50%; }
 .re-tags--shape-rounded .re-tags-stack__item { border-radius: var(--radius-md); }
+/* ReTable 对表内 .el-tag 统一设了胶囊圆角（--rt-radius-full），
+   这里用双类加权把叠放图标组恢复成自身形状：圆角方形 / 圆形。 */
+.re-tags.re-tags--shape-circle .re-tags-stack__item { border-radius: 50%; }
+.re-tags.re-tags--shape-rounded .re-tags-stack__item { border-radius: var(--radius-md); }
 .re-tags--stack .re-tags-stack__item.is-active { border-color: var(--status-success); background: color-mix(in srgb, var(--status-success) 12%, var(--bg-container)); color: var(--status-success); }
 .re-tags-stack__item.is-active .re-tags-stack__content { opacity: 1; }
 .re-tags-stack__item.is-disabled .re-tags-stack__content { opacity: 0.35; filter: grayscale(1); }

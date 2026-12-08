@@ -12,6 +12,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
+import RePassword from "@repo/ui/re-password";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReSwitch from "@repo/ui/re-switch";
 
@@ -33,19 +34,8 @@ const form = reactive({
 const errors = reactive<Record<string, string>>({});
 const notice = ref("");
 
-/** 本地密码强度：长度 + 大小写 + 数字 + 符号，四项各 1 分 */
-const strength = computed(() => {
-  const value = form.password;
-  let score = 0;
-  if (value.length >= 8) score += 1;
-  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
-  if (/\d/.test(value)) score += 1;
-  if (/[^\w\s]/.test(value)) score += 1;
-  return score;
-});
-const strengthPercent = computed(() => (strength.value / 4) * 100);
-const strengthLabel = computed(() => ["未输入", "弱", "一般", "较强", "很强"][strength.value] ?? "");
-const strengthTone = computed(() => (strength.value >= 3 ? "success" : strength.value === 2 ? "warning" : "error"));
+/** RePassword 下发的「全部规则满足」状态（注册模式用它做提交门禁） */
+const passwordOk = ref(false);
 
 function clearErrors(): void {
   for (const key of Object.keys(errors)) delete errors[key];
@@ -57,7 +47,8 @@ function validate(): boolean {
   if (!account) errors.account = "请输入邮箱或手机号";
   else if (!/^(\S+@\S+\.\S+|1\d{10})$/.test(account)) errors.account = "邮箱或手机号格式不正确";
   if (!form.password) errors.password = "请输入密码";
-  else if (form.password.length < 6) errors.password = "密码至少 6 位";
+  else if (!isLogin.value && !passwordOk.value) errors.password = "请满足密码要求：8 位以上且包含数字与符号";
+  else if (isLogin.value && form.password.length < 6) errors.password = "密码至少 6 位";
   if (!isLogin.value) {
     if (!form.confirm) errors.confirm = "请再次输入密码";
     else if (form.confirm !== form.password) errors.confirm = "两次输入的密码不一致";
@@ -112,18 +103,31 @@ function backToDocs(): void {
         </div>
 
         <div class="login-demo__field">
-          <span class="login-demo__label">密码</span>
-          <ReInput v-model="form.password" type="password" show-password placeholder="至少 6 位" prefix-icon="Lock" aria-label="密码" />
-          <span v-if="!isLogin" class="login-demo__strength" :data-tone="strengthTone">
-            <span class="login-demo__strength-track" aria-hidden="true"><i :style="{ width: `${strengthPercent}%` }"></i></span>
-            <em class="login-demo__strength-label">{{ strengthLabel }}</em>
-          </span>
+          <RePassword
+            v-model="form.password"
+            label="密码"
+            :autocomplete="isLogin ? 'current-password' : 'new-password'"
+            :min-length="isLogin ? 6 : 8"
+            :require-number="!isLogin"
+            :require-symbol="!isLogin"
+            :show-strength="!isLogin"
+            :show-rules="!isLogin"
+            @valid="passwordOk = $event"
+          />
           <span v-if="errors.password" class="login-demo__error">{{ errors.password }}</span>
         </div>
 
         <div v-if="!isLogin" class="login-demo__field">
-          <span class="login-demo__label">确认密码</span>
-          <ReInput v-model="form.confirm" type="password" show-password placeholder="再次输入密码" prefix-icon="Lock" aria-label="确认密码" />
+          <RePassword
+            v-model="form.confirm"
+            label="确认密码"
+            autocomplete="new-password"
+            :min-length="1"
+            :require-number="false"
+            :require-symbol="false"
+            :show-strength="false"
+            :show-rules="false"
+          />
           <span v-if="errors.confirm" class="login-demo__error">{{ errors.confirm }}</span>
         </div>
         <div v-else class="login-demo__field">
@@ -308,46 +312,6 @@ function backToDocs(): void {
   line-height: 1.4;
 }
 
-/* 密码强度：轨道 + 三段色（弱/一般/较强），色值取状态令牌 */
-.login-demo__strength {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.login-demo__strength-track {
-  flex: 1;
-  height: 4px;
-  border-radius: var(--radius-sm);
-  background: var(--bg-fill);
-  overflow: hidden;
-}
-
-.login-demo__strength-track i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--status-error);
-  transition: width 180ms var(--ease-out, ease-out), background-color 180ms var(--ease-out, ease-out);
-}
-
-.login-demo__strength[data-tone="warning"] .login-demo__strength-track i {
-  background: var(--status-warning);
-}
-
-.login-demo__strength[data-tone="success"] .login-demo__strength-track i {
-  background: var(--status-success);
-}
-
-.login-demo__strength-label {
-  flex: none;
-  min-width: 3em;
-  color: var(--text-tertiary);
-  font-size: 11px;
-  font-style: normal;
-  text-align: right;
-}
-
 .login-demo__row {
   display: flex;
   align-items: center;
@@ -417,10 +381,6 @@ function backToDocs(): void {
   .login-demo__blob,
   .login-demo__drop {
     animation: none;
-  }
-
-  .login-demo__strength-track i {
-    transition: none;
   }
 }
 </style>

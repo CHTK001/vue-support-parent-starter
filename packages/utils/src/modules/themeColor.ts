@@ -87,7 +87,8 @@ function buildBrandVars(color: string, isDark: boolean): string {
   const gradient = `linear-gradient(135deg, ${tiers["brand-500"]} 0%, ${tiers["brand-400"]} 100%)`;
   const shadowBrand = `0 2px 8px ${soft(isDark ? 0.4 : 0.25)}`;
   const badgeGlow = `0 0 6px ${soft(isDark ? 0.6 : 0.5)}`;
-  const focusRing = `0 0 0 3px ${soft(isDark ? 0.25 : 0.18)}`;
+  // 焦点环必须落在元素盒子内：外扩阴影会盖到相邻元素，视觉上像边框溢出 DOM
+  const focusRing = `inset 0 0 0 3px ${soft(isDark ? 0.25 : 0.18)}`;
   return [
     ...(Object.keys(tiers) as Array<keyof typeof tiers>).map((k) => `--${k}: ${tiers[k]}`),
     `--brand-gradient: ${gradient}`,

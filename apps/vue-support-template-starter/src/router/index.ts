@@ -22,10 +22,14 @@ export const showcaseLinks: ShowcaseLink[] = [
   { path: '/overview', label: '组件总览', description: '全量组件统计与分组入口卡片。' },
   { path: '/gallery/basic', label: '分组示例', description: '按分组渲染真实组件，可继续切换基础、表单、数据、反馈、布局、图表与 AI 分组。' },
   { path: '/bigscreen', label: '可视化大屏', description: '内置七屏、SciFi 示例屏与自定义大屏，页内目录切换并支持全屏。' },
+  { path: '/request-console', label: '请求调试台', description: '代码页签与请求配置联动，真实发送 HTTP 请求并回显状态码、耗时与响应体。' },
   { path: '/design', label: '组件设计对比', description: '五套设计方向的同屏对照，含明暗主题切换。' },
   { path: '/style', label: '组件统一样式', description: '弹窗、抽屉、表格、输入与加载状态的共享默认样式。' },
   { path: '/charts', label: '图表与骨架屏', description: '聚合图表、路由拓扑与主题骨架插画。' },
   { path: '/table-alignment', label: '表格固定列验证', description: 'ReTable 固定列、虚拟滚动与多行内容的布局核对。' },
+  { path: '/re-table-lab', label: '表格能力验收', description: '远程分页、刷新动画、选择、批量操作与弹窗的真实组件示例。' },
+  { path: '/re-remote-select-lab', label: '远程组件验收', description: '选择器、搜索、过滤与树的异步加载和刷新示例。' },
+  { path: '/re-relation-graph-lab', label: '关系图能力验收', description: '节点、边、布局、交互与动态增删的关系图场景。' },
   { path: '/squirrel', label: '松鼠 SVG 动作', description: '八帧奔跑动画、逐帧下载与拓扑搬运效果。' },
 ]
 
@@ -49,6 +53,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     name: 'showcase-bigscreen',
     component: () => import('@pages/bigscreen/src/components/BigScreenGallery.vue'),
     meta: { title: '可视化大屏', showcase: true },
+  },
+  {
+    path: '/request-console',
+    name: 'showcase-request-console',
+    component: () => import('../views/RequestConsole.vue'),
+    meta: { title: '请求调试台', showcase: true },
   },
   {
     path: '/design',
@@ -80,6 +90,24 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     component: () => import('../views/SquirrelMotion.vue'),
     meta: { title: '松鼠 SVG 动作', showcase: true },
   },
+  {
+    path: '/re-table-lab',
+    name: 'showcase-table-lab',
+    component: () => import('../views/labs/ReTableLab.vue'),
+    meta: { title: '表格能力验收', showcase: true },
+  },
+  {
+    path: '/re-remote-select-lab',
+    name: 'showcase-remote-select-lab',
+    component: () => import('../views/labs/ReRemoteSelectLab.vue'),
+    meta: { title: '远程组件验收', showcase: true },
+  },
+  {
+    path: '/re-relation-graph-lab',
+    name: 'showcase-relation-graph-lab',
+    component: () => import('../views/labs/ReRelationGraphLab.vue'),
+    meta: { title: '关系图能力验收', showcase: true },
+  },
 ]
 
 /** 完整路由表：组件文档为首页，展厅 + 登录页示例，未知路径回落文档。 */
@@ -94,7 +122,8 @@ export const docsRoutes: RouteRecordRaw[] = [
     path: '/login-demo',
     name: 'login-demo',
     component: () => import('../views/demo/LoginDemoPage.vue'),
-    meta: { title: '登录页示例', showcase: true },
+    // 登录示例是整屏页面，自带「返回组件文档」按钮；不挂展厅导航，避免整屏布局多出一条顶栏。
+    meta: { title: '登录页示例' },
   },
   ...showcaseRoutes,
   { path: '/:pathMatch(.*)*', redirect: '/' },

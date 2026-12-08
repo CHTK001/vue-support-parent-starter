@@ -5,7 +5,8 @@
  * 语义连线和同一套节点尺寸/端口/布局规则。这里不包含任何行业设备或业务语义。
  */
 import * as THREE from "three";
-import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
+import { collectTraceEdgeIds, isDagTerminalAllowed } from "./dagRules";
+import { checkFlowStructure } from "./structure";
 import type {
   FlowEdgeCreatePatch,
   FlowEdgeUpdatePatch,
@@ -796,28 +797,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   }
 
   checkStructure(startType = "start", endType = "end"): FlowStructureIssue[] {
-    const issues: FlowStructureIssue[] = [];
-    const { nodes, edges } = this.getData();
-    if (!nodes.length) return [{ level: "error", code: "NO_START", message: "流程为空，请至少添加开始与结束节点" }];
-    const starts = nodes.filter((node) => node.type === startType);
-    const ends = nodes.filter((node) => node.type === endType);
-    if (!starts.length) issues.push({ level: "error", code: "NO_START", message: "缺少开始节点" });
-    if (starts.length > 1) issues.push({ level: "error", code: "MULTI_START", message: `只能有一个开始节点，当前 ${starts.length} 个`, cellId: starts[1].id });
-    if (!ends.length) issues.push({ level: "error", code: "NO_END", message: "缺少结束节点，流程必须结束在「结束」节点" });
-    if (ends.length > 1) issues.push({ level: "warning", code: "MULTI_END", message: `存在 ${ends.length} 个结束节点` });
-    const outgoing = new Map<string, number>(); const incoming = new Map<string, number>();
-    edges.forEach((edge) => {
-      outgoing.set(edge.from, (outgoing.get(edge.from) ?? 0) + 1);
-      incoming.set(edge.to, (incoming.get(edge.to) ?? 0) + 1);
-      if (edge.from === edge.to) issues.push({ level: "error", code: "SELF_LOOP", message: `节点「${edge.from}」存在自环连线`, cellId: edge.from });
-    });
-    const cycle = findFlowCycle(nodes, edges);
-    if (cycle.nodeIds.length) issues.push({ level: "error", code: "CYCLE", message: `流程存在环形依赖：${cycle.nodeIds.join(" → ")}，请调整连线方向`, cellId: cycle.nodeIds[0] });
-    nodes.forEach((node) => {
-      if (!outgoing.get(node.id) && node.type !== endType) issues.push({ level: "error", code: "DANGLING", message: `「${node.label}」没有出边，每条分支都必须收到「结束」节点`, cellId: node.id });
-      if (!incoming.get(node.id) && node.type !== startType && starts.length) issues.push({ level: "error", code: "ISOLATED", message: `「${node.label}」没有入边，永远不会被执行`, cellId: node.id });
-    });
-    return issues;
+    return checkFlowStructure(this.getData(), startType, endType);
   }
 
   undo(): void {
@@ -1162,6 +1142,34 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       if (visual.badges.length) {
         ctx.textAlign = "right"; ctx.fillStyle = muted; ctx.font = `22px ${fontFamily}`;
         ctx.fillText(visual.badges.slice(0, 2).join(" · "), w - 24, h - 25, w * 0.34);
+      }
+      /*
+       * 状态环：执行中 / 回放完成时右上角一枚状态色圆点 + 白色对勾。
+       *
+       * 与 X6 卡片右侧的状态环同一套语言；2.5D 是 Canvas 贴图，画不了 CSS 环，
+       * 所以直接用 arc + 折线。颜色取宿主传的 strokeColor，loop 态回落到品牌色。
+       */
+      const statusColor = visual.strokeColor || (visual.looping ? cssValue(this.container, "--brand-500", "#4f7cff") : "");
+      if (statusColor) {
+        // strokeColor 可能写成 var(--status-success)：Canvas2D 不认 var()，先解析
+        const resolved = statusColor.startsWith("var(")
+          ? cssValue(this.container, statusColor.slice(4, -1).split(",")[0].trim(), "#4f7cff")
+          : statusColor;
+        const cx = w - 46;
+        const cy = 46;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+        ctx.fillStyle = resolved;
+        ctx.fill();
+        ctx.strokeStyle = cssValue(this.container, "--text-inverse", "#ffffff");
+        ctx.lineWidth = 4;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - 7, cy + 1);
+        ctx.lineTo(cx - 1.5, cy + 7);
+        ctx.lineTo(cx + 8, cy - 6);
+        ctx.stroke();
       }
     }
     ctx.restore();

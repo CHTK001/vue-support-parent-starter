@@ -20,6 +20,7 @@
  */
 import { computed, nextTick, ref, watch } from "vue";
 import { message } from "@repo/core";
+import ReButton from "@repo/ui/re-button";
 import ReIcon from "@repo/ui/re-icon";
 import ReFileIcon from "@repo/ui/components/ReFileIcon/ReFileIcon.vue";
 import "./hostFileIcons.css";
@@ -330,32 +331,30 @@ function previewImage(): void {
     <!-- ============ 操作条 ============ -->
     <footer class="hfd-foot">
       <template v-if="!item.directory">
-        <button type="button" class="hfd-btn hfd-btn--primary" @click="download">
-          <ReIcon name="Download" :size="13" />
+        <ReButton icon="Download" type="primary" class="hfd-btn hfd-btn--primary" tip="下载文件" aria-label="下载" @click="download">
           下载
-        </button>
+        </ReButton>
         <!-- 计算 MD5 放这里而不是正文「指纹」区：面板被页面高度压到 ~360px 时，
              正文可视高度只剩 196px，「指纹」区在折叠线以下，按钮用户看不到也点不到（D6）。 -->
-        <button
+        <ReButton
           v-if="local"
-          type="button"
+          icon="Key"
           class="hfd-btn"
+          :loading="md5Loading"
           :disabled="md5Loading"
+          :tip="md5 ? '重新计算 MD5' : '计算 MD5'"
+          :aria-label="md5 ? '重新计算 MD5' : '计算 MD5'"
           @click="computeMd5"
         >
-          <ReIcon :name="md5Loading ? 'Loading' : 'Key'" :size="13" />
           {{ md5Loading ? "计算中…" : md5 ? "重新计算" : "计算 MD5" }}
-        </button>
+        </ReButton>
       </template>
-      <button type="button" class="hfd-btn" @click="emit('rename', item)">
-        <ReIcon name="EditPen" :size="13" />
+      <ReButton icon="EditPen" class="hfd-btn" tip="重命名文件" aria-label="重命名" @click="emit('rename', item)">
         重命名
-      </button>
-      <span class="hfd-grow" />
-      <button type="button" class="hfd-btn hfd-btn--danger" @click="emit('remove', item)">
-        <ReIcon name="Delete" :size="13" />
+      </ReButton>
+      <ReButton icon="Delete" type="danger" plain class="hfd-btn hfd-btn--danger" tip="删除文件" aria-label="删除" @click="emit('remove', item)">
         删除
-      </button>
+      </ReButton>
     </footer>
   </aside>
 </template>
@@ -631,17 +630,21 @@ function previewImage(): void {
 
 /* ==================== 操作条 ==================== */
 .hfd-foot {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 6px;
   padding: 11px 14px;
   border-top: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
 }
-.hfd-grow { flex: 1; }
 .hfd-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 0;
+  margin-left: 0;
+  white-space: nowrap;
   gap: 5px;
   border: 1px solid var(--border-secondary);
   background: var(--bg-container);

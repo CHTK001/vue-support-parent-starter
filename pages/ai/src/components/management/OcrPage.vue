@@ -261,7 +261,7 @@ import { ArrowRight, Check, DocumentCopy, Download, FolderOpened, Picture, Refre
 import { currentToken } from '@/framework/context'
 import { getClientId } from '@/utils/clientId'
 import ReLoader from '@repo/ui/re-loader'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 import { useRouter } from 'vue-router'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import ReSkeleton from '@repo/ui/re-skeleton'

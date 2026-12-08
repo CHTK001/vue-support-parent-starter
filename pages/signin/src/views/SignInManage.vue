@@ -1,12 +1,30 @@
 <script setup lang="ts">
 /**
- * 管理员签到汇总页面
+ * 管理员签到页面
+ *
+ * <p>上半部分为用户签到汇总列表；下半部分为经验等级与签到积分规则设置。
+ * 经验（XP）= 累计签到积分：积分规则决定每次签到获得多少经验，等级规则把累计经验换算成等级。</p>
  */
+import { onMounted, ref } from "vue";
 import ReCard from "@repo/ui/re-card";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
-import { pageUserSummary } from "../api/signinApi";
 import ReTag from "@repo/ui/re-tag";
+import ReSectionHead from "@repo/ui/re-section-head";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReInput from "@repo/ui/re-input";
+import ReInputNumber from "@repo/ui/re-input-number";
+import ReButton from "@repo/ui/re-button";
+import ReErrorState from "@repo/ui/re-error-state";
+import { message } from "@repo/core";
+import {
+  getLevelConfig,
+  getPointsRules,
+  pageUserSummary,
+  saveLevelConfig,
+  updatePointsRule,
+} from "../api/signinApi";
+import type { SignInLevelConfig, SignInLevelRule, SignInPointsRule } from "../api/types";
 
 const columns: ReTableColumn[] = [
   { prop: "userId", label: "User ID", minWidth: 120 },
@@ -17,8 +35,169 @@ const columns: ReTableColumn[] = [
 async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
   const res = await pageUserSummary({ page, pageSize });
   const data = res?.data;
-  return { total: data?.total ?? 0, data: data?.records ?? [] };
+  return {
+    total: data?.total ?? 0,
+    data: (data?.records ?? []) as unknown as Record<string, unknown>[],
+  };
 }
+
+/* ================== 经验等级与积分规则 ================== */
+
+const levelConfig = ref<SignInLevelConfig>({ enabled: true, rules: [] });
+const pointsRules = ref<SignInPointsRule[]>([]);
+const configLoading = ref(false);
+const configError = ref(false);
+const savingLevel = ref(false);
+const savingPoints = ref(false);
+
+const enabledOptions = [
+  { label: "Enabled", value: "on" },
+  { label: "Disabled", value: "off" },
+];
+
+const statusOptions = [
+  { label: "On", value: "on" },
+  { label: "Off", value: "off" },
+];
+
+const pointsTypeLabels: Record<string, string> = {
+  DAILY_SIGN: "Daily sign-in",
+  STREAK_BONUS_3: "3-day streak bonus",
+  STREAK_BONUS_7: "7-day streak bonus",
+  STREAK_BONUS_30: "30-day streak bonus",
+};
+
+function pointsTypeLabel(type: string): string {
+  return pointsTypeLabels[type] ?? type;
+}
+
+/** 统一整理等级规则：按经验门槛升序并重排等级序号 */
+function normalizeRules(rules: SignInLevelRule[]): SignInLevelRule[] {
+  return rules
+    .slice()
+    .sort((a, b) => (a.xpThreshold ?? 0) - (b.xpThreshold ?? 0))
+    .map((rule, index) => ({
+      ...rule,
+      levelNo: index + 1,
+      xpThreshold: rule.xpThreshold ?? 0,
+      title: rule.title ?? "",
+      status: rule.status ?? 1,
+    }));
+}
+
+async function loadLevelSettings() {
+  configLoading.value = true;
+  configError.value = false;
+  try {
+    const [configRes, pointsRes] = await Promise.all([getLevelConfig(), getPointsRules()]);
+    const config = configRes?.data;
+    levelConfig.value = {
+      enabled: config?.enabled ?? true,
+      rules: normalizeRules(config?.rules ?? []),
+    };
+    pointsRules.value = (pointsRes?.data ?? []).map((rule) => ({
+      ...rule,
+      description: rule.description ?? "",
+      status: rule.status ?? 1,
+    }));
+  } catch {
+    configError.value = true;
+  } finally {
+    configLoading.value = false;
+  }
+}
+
+function addLevelRule() {
+  const last = levelConfig.value.rules[levelConfig.value.rules.length - 1];
+  const levelNo = levelConfig.value.rules.length + 1;
+  levelConfig.value.rules.push({
+    id: null,
+    levelNo,
+    xpThreshold: (last?.xpThreshold ?? 0) + 100,
+    title: `Lv.${levelNo}`,
+    status: 1,
+  });
+}
+
+function removeLevelRule(index: number) {
+  if (levelConfig.value.rules.length <= 1) {
+    message.warning("至少保留一个等级");
+    return;
+  }
+  levelConfig.value.rules.splice(index, 1);
+  levelConfig.value.rules.forEach((rule, ruleIndex) => {
+    rule.levelNo = ruleIndex + 1;
+  });
+}
+
+async function handleSaveLevels() {
+  if (savingLevel.value) return;
+  const rules = normalizeRules(levelConfig.value.rules);
+  if (!rules.length) {
+    message.warning("至少保留一个等级");
+    return;
+  }
+  if (rules[0]?.xpThreshold !== 0) {
+    message.warning("第 1 级的经验门槛必须为 0");
+    return;
+  }
+  for (let i = 1; i < rules.length; i++) {
+    if ((rules[i]?.xpThreshold ?? 0) <= (rules[i - 1]?.xpThreshold ?? 0)) {
+      message.warning("等级经验门槛必须严格递增");
+      return;
+    }
+  }
+  savingLevel.value = true;
+  try {
+    const res = await saveLevelConfig({ enabled: levelConfig.value.enabled, rules });
+    const saved = res?.data;
+    levelConfig.value = {
+      enabled: saved?.enabled ?? levelConfig.value.enabled,
+      rules: normalizeRules(saved?.rules ?? rules),
+    };
+    message.success("经验等级设置已保存");
+  } catch (e) {
+    message.error((e as Error)?.message ?? "保存失败");
+  } finally {
+    savingLevel.value = false;
+  }
+}
+
+async function handleSavePoints() {
+  if (savingPoints.value) return;
+  savingPoints.value = true;
+  try {
+    const results = await Promise.all(
+      pointsRules.value.map((rule) => {
+        const payload = {
+          points: rule.points,
+          description: rule.description ?? "",
+          status: rule.status,
+        };
+        return updatePointsRule(rule.id, payload);
+      }),
+    );
+    results.forEach((res, index) => {
+      const updated = res?.data;
+      if (updated && pointsRules.value[index]) {
+        pointsRules.value[index] = {
+          ...pointsRules.value[index],
+          ...updated,
+          description: updated.description ?? "",
+        };
+      }
+    });
+    message.success("积分规则已保存");
+  } catch (e) {
+    message.error((e as Error)?.message ?? "保存失败");
+  } finally {
+    savingPoints.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadLevelSettings();
+});
 </script>
 
 <template>
@@ -29,7 +208,7 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
       description="User-wise sign-in days and points overview"
     />
 
-    <ReCard class="summary-card">
+    <ReCard class="summary-card" :padding="16">
       <ReTable
         table-id="signin-summary"
         :loader="loadSummary"
@@ -44,6 +223,138 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
           <ReTag type="warning" effect="plain" class="metric-tag metric-tag--points">{{ row.totalPoints }}</ReTag>
         </template>
       </ReTable>
+    </ReCard>
+
+    <ReCard class="settings-card" :padding="16">
+      <ReSectionHead
+        title="XP & Level Settings"
+        description="XP equals cumulative sign-in points; levels are derived from the thresholds below."
+      />
+
+      <div v-if="configLoading" class="settings-loading">Loading settings...</div>
+      <ReErrorState
+        v-else-if="configError"
+        class="settings-error"
+        size="compact"
+        title="Settings could not be loaded"
+        description="Check the admin session or retry to load the sign-in settings."
+        retry-text="Retry"
+        @retry="loadLevelSettings"
+      />
+      <div v-else class="settings-body">
+        <section class="settings-section">
+          <div class="settings-row">
+            <div>
+              <p class="settings-label">Experience & levels</p>
+              <p class="settings-hint">When disabled, sign-in points are still granted but the level card is hidden.</p>
+            </div>
+            <ReSegmented
+              :model-value="levelConfig.enabled ? 'on' : 'off'"
+              :options="enabledOptions"
+              @update:model-value="(value: string | number | boolean) => (levelConfig.enabled = value === 'on')"
+            />
+          </div>
+
+          <div class="rule-table">
+            <div class="rule-table__head rule-table__row--levels">
+              <span>Level</span>
+              <span>XP threshold</span>
+              <span>Title</span>
+              <span>Status</span>
+              <span />
+            </div>
+            <div
+              v-for="(rule, index) in levelConfig.rules"
+              :key="`level-${index}`"
+              class="rule-table__row rule-table__row--levels"
+            >
+              <span class="rule-level">Lv.{{ index + 1 }}</span>
+              <ReInputNumber
+                :model-value="rule.xpThreshold"
+                :min="0"
+                :controls="false"
+                @update:model-value="(value: number | null | undefined) => (rule.xpThreshold = value ?? null)"
+              />
+              <ReInput
+                :model-value="rule.title ?? ''"
+                placeholder="Level title"
+                @update:model-value="(value: string | number | null | undefined) => (rule.title = String(value ?? ''))"
+              />
+              <ReSegmented
+                :model-value="rule.status === 1 ? 'on' : 'off'"
+                :options="statusOptions"
+                size="small"
+                @update:model-value="(value: string | number | boolean) => (rule.status = value === 'on' ? 1 : 0)"
+              />
+              <ReButton
+                layout="square"
+                type="danger"
+                icon="Delete"
+                tip="Remove level"
+                aria-label="Remove level"
+                @click="removeLevelRule(index)"
+              />
+            </div>
+          </div>
+
+          <div class="settings-actions">
+            <ReButton icon="Plus" @click="addLevelRule">Add level</ReButton>
+            <ReButton type="primary" icon="Check" :loading="savingLevel" @click="handleSaveLevels">
+              Save level settings
+            </ReButton>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-row">
+            <div>
+              <p class="settings-label">Sign-in XP rules</p>
+              <p class="settings-hint">Only the XP value, description and on/off state are editable.</p>
+            </div>
+          </div>
+
+          <div class="rule-table">
+            <div class="rule-table__head rule-table__row--points">
+              <span>Rule</span>
+              <span>XP</span>
+              <span>Description</span>
+              <span>Status</span>
+            </div>
+            <div v-for="rule in pointsRules" :key="rule.id" class="rule-table__row rule-table__row--points">
+              <span class="rule-name">{{ pointsTypeLabel(rule.type) }}</span>
+              <ReInputNumber
+                :model-value="rule.points"
+                :min="0"
+                :controls="false"
+                @update:model-value="(value: number | null | undefined) => (rule.points = value ?? 0)"
+              />
+              <ReInput
+                :model-value="rule.description ?? ''"
+                placeholder="Rule description"
+                @update:model-value="(value: string | number | null | undefined) => (rule.description = String(value ?? ''))"
+              />
+              <ReSegmented
+                :model-value="rule.status === 1 ? 'on' : 'off'"
+                :options="statusOptions"
+                size="small"
+                @update:model-value="(value: string | number | boolean) => (rule.status = value === 'on' ? 1 : 0)"
+              />
+            </div>
+          </div>
+
+          <div class="settings-actions">
+            <ReButton
+              type="primary"
+              icon="Check"
+              :loading="savingPoints"
+              :disabled="!pointsRules.length"
+              @click="handleSavePoints"
+            >
+              Save XP rules
+            </ReButton>
+          </div>
+        </section>
+      </div>
     </ReCard>
   </div>
 </template>
@@ -60,12 +371,112 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
   margin-bottom: 4px;
 }
 
-.summary-card {
+.summary-card,
+.settings-card {
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
-  padding: 16px;
+}
+
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-loading {
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.settings-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rule-table {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.rule-table__head,
+.rule-table__row {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+  min-width: 640px;
+  padding: 8px 12px;
+}
+
+.rule-table__row--levels {
+  grid-template-columns: 64px 150px minmax(160px, 1fr) 112px 36px;
+}
+
+.rule-table__row--points {
+  grid-template-columns: 180px 130px minmax(200px, 1fr) 112px;
+}
+
+.rule-table__head {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rule-table__row + .rule-table__row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rule-level {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
+}
+
+.rule-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .metric-tag {
@@ -90,14 +501,12 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
   .signin-manage {
     gap: 12px;
   }
-  .summary-card {
-    padding: 12px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .signin-manage,
-  .summary-card {
+  .summary-card,
+  .settings-card {
     transition: none;
     animation: none;
   }

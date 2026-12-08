@@ -17,10 +17,18 @@
  * <p>之所以不直接用 reactive-layout 的 `storageKey`：它只写 localStorage，
  * 满足不了「布局跟着项目走、换机器仍一致」的要求，所以持久化交给业务侧。</p>
  */
-import { defineComponent, provide, useSlots, watch, type PropType } from 'vue';
+import { computed, defineComponent, provide, useSlots, watch, type PropType } from 'vue';
 import { SplitLayout, useLayout, type PanelNode, type PanelTab, type SplitNode } from './vendor';
 
 defineOptions({ name: 'ReSplitLayout', inheritAttrs: true });
+
+/**
+ * 分隔条（handler）形态：
+ * - `ghost`（默认）：无中间小棍——缝隙完全透明，仍可拖拽；悬停 / 拖拽时显 1px 品牌色发丝线提示；
+ * - `bar`：现状的实条小棍（`--border-subtle` 底色 5px 条，悬停 / 拖拽变品牌色）。
+ * 公共类型见本目录 index.ts 的 `SplitLayoutHandler`。
+ */
+type SplitLayoutHandler = 'ghost' | 'bar';
 
 const props = withDefaults(
   defineProps<{
@@ -30,10 +38,13 @@ const props = withDefaults(
     initialLayout?: SplitNode | null;
     /** 可选：同时写入 localStorage 的键（离线兜底），不传则只用业务侧持久化 */
     storageKey?: string;
+    /** 分隔条形态：ghost=无中间小棍（透明缝隙 + 悬停发丝线，默认），bar=实条小棍（现状视觉） */
+    handler?: SplitLayoutHandler;
   }>(),
   {
     initialLayout: null,
     storageKey: undefined,
+    handler: 'ghost',
   },
 );
 
@@ -112,6 +123,8 @@ provide('splitPanel', splitPanel);
 provide('movePanel', movePanel);
 provide('updateSizesForSplit', updateSizesForSplit);
 provide('layoutPanelContent', PanelHost);
+/** 分隔条形态下发给递归 SplitLayout → ResizeHandle */
+provide('split-layout-handler', computed(() => props.handler));
 
 // 服务端布局是异步拿到的：到货后整体替换；只在结构合法时采纳，避免坏数据把页面打空
 watch(
@@ -156,7 +169,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="re-split-layout">
+  <div class="re-split-layout" :class="`re-split-layout--handler-${handler}`">
     <SplitLayout :node="layout" />
   </div>
 </template>
@@ -213,8 +226,9 @@ defineExpose({
   height: 5px;
 }
 
-.re-split-layout :deep(.resize-handle:hover),
-.re-split-layout :deep(.resize-handle.active) {
+/* bar 形态：悬停 / 拖拽整条变品牌色；ghost 形态的悬停提示是 1px 发丝线（ResizeHandle 内联样式） */
+.re-split-layout--handler-bar :deep(.resize-handle:hover),
+.re-split-layout--handler-bar :deep(.resize-handle.active) {
   background: var(--brand-500, #007acc);
 }
 </style>

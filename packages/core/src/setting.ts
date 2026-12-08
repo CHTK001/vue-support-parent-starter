@@ -112,6 +112,9 @@ export function mergeDefaultSetting(items: SettingItem[]): void {
     const loginKey = SETTING_TO_LOGIN_MAP[item.sysSettingName];
     const configPath = SETTING_NAME_TO_CONFIG_PATH[item.sysSettingName];
     if (!loginKey && !configPath) return;
+    // 应用 app.yaml 明确关闭的登录安全能力（例如 slider/captcha）属于部署侧
+    // 能力位，不能在未带点号的旧式设置名路径上被远程默认设置重新打开。
+    if (loginKey && isDeploymentCapabilityOff(`login.${loginKey}`)) return;
     if (configPath) {
       // 修复：水印旧名（WatermarkOpen/WatermarkColor/WatermarkAlpha/WatermarkRotate）
       // 不在 login 子树上，必须落到 security.watermark（waterMarker 的读数路径），

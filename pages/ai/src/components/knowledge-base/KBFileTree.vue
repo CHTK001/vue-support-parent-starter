@@ -230,7 +230,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import ReInput from '@repo/ui/re-input'
 import ReTree from '@repo/ui/re-tree'
 import ReTag from '@/components/ui/ReTag.vue'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 
 // 导入文件图标
 import fileCodeIcon from '@/assets/file_code.svg'

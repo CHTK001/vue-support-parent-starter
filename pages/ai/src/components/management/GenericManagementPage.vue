@@ -167,7 +167,7 @@ import { Search, Plus, Refresh, Edit, Delete } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import ReDialog from '@repo/ui/re-dialog';
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import ReButton from '@repo/ui/re-button'
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import RePagination from '@repo/ui/re-pagination';

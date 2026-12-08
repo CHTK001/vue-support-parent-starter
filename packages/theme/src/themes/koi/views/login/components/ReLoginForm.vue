@@ -407,7 +407,7 @@
 </template>
 
 <script lang="ts" setup>
-import { User, Lock, Postcard, WarningFilled, OfficeBuilding, Iphone, Message } from "@element-plus/icons-vue";
+import { User, Lock, Postcard, WarningFilled, OfficeBuilding, Iphone, Message, Loading } from "@element-plus/icons-vue";
 import { ref, reactive, toRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
 import type { LoginTypeConfig } from "@repo/config";

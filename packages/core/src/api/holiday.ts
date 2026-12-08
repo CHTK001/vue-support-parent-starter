@@ -3,7 +3,7 @@
  *
  * 后台提供两个接口：
  *   - `GET /v2/holiday/get?year=` 取某年节假日（按<b>日期逐行</b>返回）
- *   - `GET /v2/holiday/sync`     从三方同步到本地库（管理员权限，后台目前尚未实现）
+ *   - `GET /v2/holiday-manage/sync` 从公共数据源（datasearch 的 HolidayProvider）同步到本地库（管理员权限）
  *
  * 本模块只负责取数与归一，<b>不缓存、不持有状态</b> —— 归一后的结果交给调用方
  * （home 日历的 remoteHolidays 覆盖层）保存。这样主题层不必反向依赖 core 的实现细节，
@@ -123,10 +123,11 @@ export async function fetchHolidays(year: number): Promise<HolidayRecord[] | nul
 }
 
 /**
- * 触发后台从三方同步节假日（管理员权限）。
+ * 触发后台从公共数据源同步节假日（管理员权限）。
  *
- * <p>后台 {@code SysHolidayServiceImpl#sync()} 目前是返回 {@code false} 的占位实现，
- * 因此这里把 {@code false} 也当作失败，让调用方能提示「后台尚未实现同步」。</p>
+ * <p>后台 {@code SysHolidayServiceImpl#sync()} 按当前年份从 datasearch 的
+ * {@code HolidayDataService} 取数并对齐本地 {@code sys_holiday} 表；数据源不可用或
+ * 没有任何可用数据时返回 {@code false}，调用方据此提示同步失败。</p>
  *
  * @param loading 是否显示全局 loading
  * @returns 同步成功返回 {@code true}

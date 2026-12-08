@@ -435,7 +435,13 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'qwen', name: '通义千问', description: '阿里通义千问大模型（百炼平台）', protocol: 'openai', defaultApiUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', keywords: ['tongyi', 'dashscope', 'bailian', 'aliyun', 'qianwen', 'qianwen'] },
   { id: 'zhipu', name: '智谱 AI', description: '智谱 GLM 系列模型', protocol: 'openai', defaultApiUrl: 'https://open.bigmodel.cn/api/paas/v4', keywords: ['glm', 'chatglm', 'bigmodel', 'bigmodel'] },
   { id: 'moonshot', name: 'Moonshot', description: '月之暗面 Kimi 模型', protocol: 'openai', defaultApiUrl: 'https://api.moonshot.cn/v1', keywords: ['kimi', 'moonshot', 'darkside'] },
-  { id: 'minimax', name: 'MiniMax', description: 'MiniMax 海螺 AI 模型', protocol: 'openai', defaultApiUrl: 'https://api.minimaxi.chat/v1', keywords: ['hailuo', 'minimaxi'] },
+  { id: 'minimax', name: 'MiniMax', description: 'MiniMax 海螺 AI 模型（国内站 OpenAI 兼容端点）', protocol: 'openai', defaultApiUrl: 'https://api.minimax.cn/v1', keywords: ['hailuo', 'minimaxi', 'minimax.cn'] },
+  // MiniMax 国际站：api.minimax.io（国内站 api.minimax.cn 为国内版，两者 Key 不互通）
+  { id: 'minimax-io', name: 'MiniMax（国际站）', description: 'MiniMax 海螺 AI 模型国际站，OpenAI 兼容端点', protocol: 'openai', defaultApiUrl: 'https://api.minimax.io/v1', keywords: ['minimax', 'hailuo', 'minimax.io'] },
+  // MiniMax Token Plan（订阅套餐）：models.dev 记为 Anthropic 兼容端点（@ai-sdk/anthropic），
+  // 与按量付费的 OpenAI 兼容端点 /v1 是两套协议，不可混用。
+  { id: 'minimax-token-plan-cn', name: 'MiniMax Token Plan（国内）', description: 'MiniMax 订阅套餐端点（国内站），Anthropic 兼容', protocol: 'anthropic', defaultApiUrl: 'https://api.minimax.cn/anthropic/v1', keywords: ['minimax', 'token', 'plan', '订阅', 'minimax.cn'] },
+  { id: 'minimax-token-plan-io', name: 'MiniMax Token Plan（国际）', description: 'MiniMax 订阅套餐端点（国际站），Anthropic 兼容', protocol: 'anthropic', defaultApiUrl: 'https://api.minimax.io/anthropic/v1', keywords: ['minimax', 'token', 'plan', '订阅', 'minimax.io'] },
   { id: 'baichuan', name: '百川', description: '百川智能大模型', protocol: 'openai', defaultApiUrl: 'https://api.baichuan-ai.com/v1', keywords: ['baichuan', 'bc'] },
   { id: 'baichuan', name: '百川（国际）', description: '百川国际站大模型', protocol: 'openai', defaultApiUrl: 'https://api.baichuan-intl.com/v1', keywords: [] },
   { id: 'stepfun', name: '阶跃星辰', description: '阶跃星辰 Step 系列模型', protocol: 'openai', defaultApiUrl: 'https://api.stepfun.com/v1', keywords: ['step2', 'steplinear'] },
@@ -463,12 +469,21 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // 蚂蚁百灵（Ant Ling）：蚂蚁集团 Ling / Ming 两个模型家族的官方入口。
   // 地址与控制台取自官方文档 developer.ant-ling.com（OpenAI 兼容，Bearer 鉴权）。
   { id: 'bailing', name: '蚂蚁百灵', description: '蚂蚁集团 Ling / Ming 系列大模型官方 API，OpenAI 兼容接口', protocol: 'openai', defaultApiUrl: 'https://api.ant-ling.com/v1', keywords: ['bailing', '百灵', '蚂蚁百灵', 'ant-ling', 'antling', 'ling', 'ming', 'inclusionai'] },
+  // 零一万物 Yi：官方文档（platform.lingyiwanwu.com/docs）明确 OpenAI 完全兼容，Bearer 鉴权
+  { id: 'yi', name: '零一万物 Yi', description: '零一万物（李开复）Yi 系列大模型官方 API，OpenAI 兼容接口', protocol: 'openai', defaultApiUrl: 'https://api.lingyiwanwu.com/v1', keywords: ['yi', '零一万物', 'lingyi', 'wanwu', 'yi-lightning'] },
+  // 有道智云：网易有道智云大模型网关，官方文档（ai.youdao.com）OpenAI 兼容端点；
+  // Anthropic 兼容端点（/llmgateway/anthropic/v1）作为变体，供 Claude Code 类客户端切换
+  { id: 'youdao', name: '有道智云', description: '网易有道智云大模型网关，OpenAI 兼容接口', protocol: 'openai', defaultApiUrl: 'https://openapi.youdao.com/llmgateway/api/v1', keywords: ['youdao', '有道', '网易', '智云'], variants: [{ id: 'youdao-anthropic', name: 'Anthropic 兼容端点', description: '有道智云 Anthropic 兼容端点（/llmgateway/anthropic/v1），供 Claude Code 类客户端使用', defaultApiUrl: 'https://openapi.youdao.com/llmgateway/anthropic/v1' }] },
+  // 无问芯穹 Infini：官方文档站 docs.infini-ai.com，OpenAI 兼容端点
+  { id: 'infini', name: '无问芯穹 Infini', description: '无问芯穹 Infini-AI 大模型服务平台，OpenAI 兼容接口', protocol: 'openai', defaultApiUrl: 'https://cloud.infini-ai.com/maas/v1', keywords: ['infini', '无问芯穹'] },
+  // PPIO（派欧云）：官方文档站 ppio.com/docs，OpenAI 兼容端点
+  { id: 'ppio', name: 'PPIO', description: 'PPIO 派欧云 AI 模型服务，OpenAI 兼容接口', protocol: 'openai', defaultApiUrl: 'https://api.ppinfra.com/v3/openai', keywords: ['ppio', '派欧'] },
 
   // ===== 国产套餐 / 区域站（地址取自 models.dev 的官方端点，不猜值） =====
   { id: 'alibaba-coding-plan-cn', name: '阿里云百炼 Coding Plan（国内）', description: '阿里云百炼编程套餐端点（国内站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://coding.dashscope.aliyuncs.com/v1', keywords: ['alibaba', 'bailian', '百炼', 'coding', 'plan', 'qwen'] },
   { id: 'alibaba-coding-plan', name: '阿里云百炼 Coding Plan（国际）', description: '阿里云百炼编程套餐端点（国际站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://coding-intl.dashscope.aliyuncs.com/v1', keywords: ['alibaba', 'bailian', '百炼', 'coding', 'plan'] },
-  { id: 'alibaba-token-plan-cn', name: '阿里云百炼 Token 套餐（国内）', description: '阿里云百炼 Token 套餐端点（国内站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1', keywords: ['alibaba', 'bailian', '百炼', 'token', 'plan'] },
-  { id: 'alibaba-token-plan', name: '阿里云百炼 Token 套餐（国际）', description: '阿里云百炼 Token 套餐端点（国际站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1', keywords: ['alibaba', 'bailian', '百炼', 'token', 'plan'] },
+  { id: 'alibaba-token-plan-cn', name: '阿里云百炼 Token 套餐（国内）', description: '阿里云百炼 Token 套餐端点（国内站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1', keywords: ['alibaba', 'bailian', '百炼', 'token', 'plan'] },
+  { id: 'alibaba-token-plan', name: '阿里云百炼 Token 套餐（国际）', description: '阿里云百炼 Token 套餐端点（国际站），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://token-plan.maas.qwencloudapi.com/compatible-mode/v1', keywords: ['alibaba', 'bailian', '百炼', 'token', 'plan'] },
   // Qwen Cloud（百炼国际站）：与国内 dashscope 是同一家、不同站点，地址取自 models.dev 的 alibaba
   { id: 'alibaba', name: 'Qwen Cloud（百炼国际站）', description: '阿里云百炼国际站（DashScope International），Qwen 系列模型，OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1', keywords: ['qwen', 'dashscope', 'alibaba', 'intl', '百炼', '国际站'] },
   { id: 'zhipuai-coding-plan', name: '智谱 Coding Plan', description: '智谱 GLM 编程套餐端点（bigmodel.cn）', protocol: 'openai', defaultApiUrl: 'https://open.bigmodel.cn/api/coding/paas/v4', keywords: ['zhipu', 'glm', '智谱', 'coding', 'plan'] },
@@ -583,7 +598,8 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'stackit', name: 'STACKIT', description: '德国 STACKIT 云的模型服务', protocol: 'openai', defaultApiUrl: 'https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1', keywords: ['stackit'] },
   { id: 'synthetic', name: 'Synthetic', description: 'Synthetic.new 推理服务', protocol: 'openai', defaultApiUrl: 'https://api.synthetic.new/openai/v1', keywords: ['synthetic'] },
   { id: 'tencent-coding-plan', name: 'Tencent Coding Plan (China)', description: '腾讯云编程套餐模型端点', protocol: 'openai', defaultApiUrl: 'https://api.lkeap.cloud.tencent.com/coding/v3', keywords: ['tencent', 'coding', 'plan', 'china'] },
-  { id: 'tencent-token-plan', name: 'Tencent Token Plan', description: '腾讯云 Token 套餐端点', protocol: 'openai', defaultApiUrl: 'https://api.lkeap.cloud.tencent.com/plan/v3', keywords: ['tencent', 'token', 'plan'] },
+  { id: 'tencent-token-plan', name: 'Tencent Token Plan', description: '腾讯云 Token 套餐端点', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/plan/v3', keywords: ['tencent', 'token', 'plan'] },
+  { id: 'tencent-token-plan-intl', name: 'Tencent Token Plan (International)', description: '腾讯云 Token 套餐端点（国际站）', protocol: 'openai', defaultApiUrl: 'https://tokenhub-intl.tencentcloudmaas.com/plan/v3', keywords: ['tencent', 'token', 'plan', 'intl', 'international'] },
   { id: 'tencent-tokenhub', name: 'Tencent TokenHub', description: '腾讯 TokenHub 模型服务（国内广州 / 国际新加坡双站点，Key 与站点绑定不互通）', protocol: 'openai', defaultApiUrl: 'https://tokenhub.tencentmaas.com/v1', keywords: ['tencent', 'tokenhub'], variants: TENCENT_TOKENHUB_VARIANTS },
   { id: 'thinkingmachines', name: 'Thinking Machines', description: 'Thinking Machines 的 Tinker 推理 API', protocol: 'openai', defaultApiUrl: 'https://tinker.thinkingmachines.dev/services/tinker-prod/anthropic/api/v1', keywords: ['thinking', 'machines'] },
   { id: 'tinfoil', name: 'Tinfoil', description: '机密计算推理服务（tinfoil.sh）', protocol: 'openai', defaultApiUrl: 'https://inference.tinfoil.sh/v1', keywords: ['tinfoil'] },
@@ -673,7 +689,12 @@ export const PROVIDER_VENDOR_MAP: Readonly<Record<string, string>> = {
   hunyuan: '腾讯云',
   'tencent-coding-plan': '腾讯云',
   'tencent-token-plan': '腾讯云',
+  'tencent-token-plan-intl': '腾讯云',
   'tencent-tokenhub': '腾讯云',
+  minimax: 'MiniMax',
+  'minimax-io': 'MiniMax',
+  'minimax-token-plan-cn': 'MiniMax',
+  'minimax-token-plan-io': 'MiniMax',
   unisound: '云知声',
   xiaomi: '小米',
   'xiaomi-token-plan-ams': '小米',

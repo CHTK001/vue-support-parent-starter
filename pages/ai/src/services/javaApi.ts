@@ -202,7 +202,7 @@ export const agentApi = {
    * Agent 运行引擎目录（`GET /api/agents/runtime/providers`）。
    *
    * 每项含 `id / name / available / features[] / reason`，与配置页同源。
-   * 列表页用它在 Agent 行上展示所选引擎与能力位，不在前端推断。
+   * 列表页用它在 Agent 行上展示所选引擎与能力位，不再前端推断。
    */
   runtimeProviders: () => apiHttp.get('/api/agents/runtime/providers'),
   /**
@@ -326,6 +326,8 @@ export const serviceApi = {
 // ==================== 用量管理 ====================
 export const usageApi = {
   statistics: (params?: any) => http.get('/usage/statistics', { params }),
+  /** 会话顶部 TPS & Token 面板：服务端强制当前用户，管理员也不跨账号 */
+  currentWidget: () => http.get('/usage/current/widget'),
   /** 按 分组+服务商+模型 聚合（模型/分组分布数据源，只含实际用过的模型） */
   list: (params?: any) => http.get('/usage', { params }),
   /** 分页用量明细（页面下方明细表） */

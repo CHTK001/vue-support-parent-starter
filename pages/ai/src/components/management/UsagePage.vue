@@ -282,7 +282,7 @@
       </header>
       <div class="usage-panel__chart" title="点击某天的柱/点，整页下钻到该日">
         <ReEcharts v-if="showCostOverview && board.trendData.length" :option="chartOption(board.trendOption)" height="260px" notMerge @click="onTrendClick" />
-        <div v-else class="usage-empty"><ReEmpty :text="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'" :image-size="40" /></div>
+        <div v-else class="usage-empty"><ReEmpty :description="board.routeErrors.trend ? '趋势加载失败，点右上角刷新重试' : '暂无趋势数据'" :image-size="40" /></div>
       </div>
     </article>
 
@@ -455,7 +455,7 @@
           />
           <div v-else class="usage-empty usage-empty--sm">
             <ReEmpty
-              :text="board.routeErrors.list ? '模型用量加载失败，点右上角刷新重试' : '暂无模型用量'"
+              :description="board.routeErrors.list ? '模型用量加载失败，点右上角刷新重试' : '暂无模型用量'"
               :image-size="40"
             />
           </div>
@@ -475,7 +475,7 @@
       <div class="usage-panel__chart usage-panel__chart--tight usage-cache__chart">
         <ReEcharts v-if="(activeSection === 'cost' || activeSection === 'quality') && board.trendData.length" :option="chartOption(board.cacheTrendOption)" height="132px" notMerge />
         <div v-else class="usage-empty usage-empty--sm">
-          <ReEmpty text="暂无缓存数据" :image-size="40" />
+          <ReEmpty description="暂无缓存数据" :image-size="40" />
         </div>
       </div>
     </section>
@@ -564,7 +564,7 @@
         <div class="usage-panel__chart usage-panel__chart--tight">
           <ReEcharts v-if="activeSection === 'cost' && board.modelBarDates.length" :option="chartOption(board.modelBarOption)" height="168px" notMerge />
           <div v-else class="usage-empty usage-empty--sm">
-            <ReEmpty text="暂无按天模型用量数据" :image-size="40" />
+            <ReEmpty description="暂无按天模型用量数据" :image-size="40" />
           </div>
         </div>
       </article>
@@ -584,7 +584,7 @@
             notMerge
           />
           <div v-else class="usage-empty usage-empty--sm">
-            <ReEmpty text="暂无延迟数据" :image-size="40" />
+            <ReEmpty description="暂无延迟数据" :image-size="40" />
           </div>
         </div>
       </article>
@@ -734,7 +734,7 @@
       </div>
       <div v-else class="usage-empty usage-empty--sm">
         <ReEmpty
-          :text="board.routeErrors.failures ? '失败分析加载失败，点右上角刷新重试' : '当前区间暂无失败请求'"
+          :description="board.routeErrors.failures ? '失败分析加载失败，点右上角刷新重试' : '当前区间暂无失败请求'"
           :image-size="40"
         />
       </div>
@@ -866,7 +866,7 @@
           </tbody>
         </table>
       </div>
-      <div v-else class="usage-treemap-all--empty"><ReEmpty text="暂无模型数据" :image-size="56" /></div>
+      <div v-else class="usage-treemap-all--empty"><ReEmpty description="暂无模型数据" :image-size="56" /></div>
       <template #footer>
         <ReButton @click="board.treemapMoreVisible = false">关</ReButton>
       </template>
@@ -875,7 +875,7 @@
 
   <!-- 用量是全租户的经营数据：非管理员直接不给看，避免「能进来就能看到别人的花费」 -->
   <div v-else class="usage-page usage-denied" data-page="usage">
-    <ReEmpty text="用量数据仅管理员可见" :image-size="72" />
+    <ReEmpty description="用量数据仅管理员可见" :image-size="72" />
   </div>
 </template>
 <script setup lang="ts">
@@ -889,12 +889,13 @@
  * 刻度标签密度）与派生读数文案。构成图仍用 ECharts treemap 画：切片直接取
  * {@code modelBoard.items}，颜色、占比、排序与分布表完全一致。</p>
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import type { EChartsOption } from 'echarts'
 import ReEcharts from '@repo/ui/re-echarts'
 import ReCharts from '@repo/ui/re-charts'
 import ReDialog from '@repo/ui/re-dialog'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReEmpty from '@repo/ui/re-empty'
 import { isAdmin, message } from '@repo/core'
 import { useUsageBoard } from '@/composables/useUsageBoard'
 import UsageDetailTable from './UsageDetailTable.vue'
@@ -1010,6 +1011,23 @@ async function jumpToDetail(model?: string | null) {
   workspaceRef.value?.focus({ preventScroll: true })
   detailWrapRef.value?.scrollIntoView({ behavior: reduceMotion.value ? 'auto' : 'smooth', block: 'start' })
 }
+
+/**
+ * 外部带 `?model=` 进来时直接落到明细并按该模型过滤。
+ *
+ * <p>会话顶部用量面板的「按模型」行就是这条入口：它只知道模型名，不知道用量页
+ * 的分区与过滤状态，所以约定用查询参数交接。只在有值时才切分区，避免每次进页面
+ * 都被强制跳到明细。</p>
+ */
+const route = useRoute()
+function applyModelFromRoute() {
+  const raw = route.query.model
+  const model = Array.isArray(raw) ? raw[0] : raw
+  if (!model) return
+  void jumpToDetail(String(model))
+}
+watch(() => route.query.model, () => applyModelFromRoute())
+onMounted(applyModelFromRoute)
 
 /** 趋势图的口径（与 composable 的 trendMetric 一一对应）与说明文案 */
 const trendMetrics = [

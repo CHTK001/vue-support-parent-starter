@@ -42,6 +42,19 @@ export default createVite({
         rewrite: (p) => p.replace(/^\/api/, ""),
         ...withoutBrowserOrigin,
       },
+      // 文件回显：商品图片等由 common-service 的本地文件服务返回 /v2/file/view/{bucket}/{name}，
+      // 与 API 同源部署时由 nginx 直转；dev 下必须显式代理，否则 <img> 一律 404（不剥前缀）。
+      "/v2/file": {
+        target: apiTarget,
+        changeOrigin: true,
+        ...withoutBrowserOrigin,
+      },
+      // 支付实时推送：SSE 连接端点（后端 SseSocketController，路径 /sse/connect 不剥前缀）
+      "/sse": {
+        target: apiTarget,
+        changeOrigin: true,
+        ...withoutBrowserOrigin,
+      },
     },
   },
 });

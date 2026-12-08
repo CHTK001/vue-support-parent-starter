@@ -164,7 +164,7 @@
           <div class="dsm-info-row">
             <span class="dsm-info-label">状态</span>
             <div class="dsm-info-status">
-              <ReTag :type="gap ? 'danger' : 'success'" >{{ gap ? "读取失败" : "正常" }}</ReTag>
+              <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
               <span class="dsm-info-sub">服务版本 {{ influxVersion || "未探测" }}</span>
             </div>
           </div>
@@ -579,7 +579,7 @@ import {
 
 import { useInfluxdbQuery, type Column } from "../../composables/useInfluxdbQuery";
 
-const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "InfluxDB 时序数据库"));

@@ -97,6 +97,42 @@
       @select="(p) => emit('select', { type: 'race', ...p })"
     />
 
+    <!-- 内置视图：小型多指标（纵向堆叠的迷你趋势行，共享十字准线 + 对比期 + 事件标） -->
+    <MultiplesChart
+      v-else-if="activeType === 'multiples'"
+      class="re-chart__body"
+      :data="multiplesData"
+      :height="height"
+    />
+
+    <!-- 内置视图 7：矩形树图（面积 = 数值，点击下钻 + 面包屑） -->
+    <TreemapChart
+      v-else-if="activeType === 'treemap'"
+      class="re-chart__body"
+      :data="treemapData"
+      :height="height"
+      @select="(p) => emit('select', { type: 'treemap', ...p })"
+    />
+
+    <!-- 内置视图 8：立体柱图（等距投影的分组柱矩阵 + 口径切换 + 行列联动高亮） -->
+    <IsometricChart
+      v-else-if="activeType === 'isometric'"
+      class="re-chart__body"
+      :data="isometricData"
+      :height="height"
+      :chrome="isometricChrome"
+      @select="onIsometricSelect"
+    />
+
+    <!-- 内置视图 9：集成生态（双向旋转的虚线图标环 + 呼吸渐变核 + 连接辐条） -->
+    <IntegrationsChart
+      v-else-if="activeType === 'integrations'"
+      class="re-chart__body"
+      :data="integrationsData"
+      :height="height"
+      @select="onIntegrationsSelect"
+    />
+
     <template v-else>
       <!-- 引擎切换条（可选） -->
       <div v-if="engineSelector" class="re-chart__selector">
@@ -113,7 +149,7 @@
         </button>
       </div>
 
-      <!-- ECharts 引擎：同步渲染 ReEcharts（option 已由本组件构建并注入主题） -->
+      <!-- ECharts 引擎：渲染 ReEcharts（option 已由本组件构建并注入主题；echarts 整包在首图初始化时按需进入） -->
       <ReEcharts
         v-if="resolvedEngine === 'echarts'"
         ref="echartsRef"
@@ -162,15 +198,17 @@
  * <ReChart type="topology" :topology="{ nodes, edges }" />      <!-- 链路拓扑 -->
  * <ReChart type="context" :context-window="{ used, total, slices }" />
  * <ReChart type="race" :race="{ items, frames }" height="420px" /> <!-- 动态竞速条形 -->
+ * <ReChart type="isometric" :isometric="{ columns, rows, metrics }" /> <!-- 立体柱图 -->
+ * <ReChart type="integrations" :integrations="{ center, rings }" /> <!-- 集成生态 -->
  * ```
  *
  * - {@link type} 决定图类型（line/area/bar/pie/donut/radar/funnel/scatter/gauge/
- *   sankey/heatmap/custom/flow/topology/context/atlas/orbit/matrix/race）；
+ *   sankey/heatmap/custom/flow/topology/context/atlas/orbit/matrix/race/isometric/multiples/integrations）；
  * - {@link engine} 默认 echarts，可切 d3；
  * - {@link type==='flow'} 固定走 G6（复刻官方 fund-flow 资金流向图），engine 被忽略；
- * - {@link type==='topology' | 'context' | 'atlas' | 'orbit' | 'matrix' | 'race'} 走内置自绘面板，engine 被忽略；
+ * - {@link type==='topology' | 'context' | 'atlas' | 'orbit' | 'matrix' | 'race' | 'isometric' | 'multiples'} 走内置自绘面板，engine 被忽略；
  *   race 内部用 ECharts 官方的 bar-race 能力（realtimeSort），面板只负责逐帧推进与配色；
- * - ECharts 是同步轻量路径（复用 ReEcharts 的主题注入 / 暗黑 / resize）；
+ * - ECharts 走 ReEcharts（复用主题注入 / 暗黑 / resize；echarts 整包在首图初始化时按需进入，非首屏立即加载）；
  * - d3 / G6 经 {@link ReAsync} 异步按需 import，带统一骨架与错误重试。
  *
  * 数据与尺寸直接作为 prop 声明（categories/values/series/sankey/data/height/width/
@@ -207,6 +245,10 @@ import AtlasChart from "./AtlasChart.vue";
 import OrbitChart from "./OrbitChart.vue";
 import MatrixChart from "./MatrixChart.vue";
 import RaceChart from "./RaceChart.vue";
+import MultiplesChart from "./MultiplesChart.vue";
+import IsometricChart from "./IsometricChart.vue";
+import TreemapChart from "./TreemapChart.vue";
+import IntegrationsChart from "./IntegrationsChart.vue";
 import { buildEchartsOption } from "./engines/echarts";
 import {
   isAtlasData,
@@ -214,7 +256,11 @@ import {
   isMatrixData,
   isOrbitData,
   isRaceData,
+  isMultiplesData,
   isTopologyData,
+  isTreemapData,
+  isIsometricData,
+  isIntegrationsData,
 } from "./contract";
 import type {
   ReChartType,
@@ -230,6 +276,10 @@ import type {
   ReChartOrbitData,
   ReChartMatrixData,
   ReChartRaceData,
+  ReChartTreemapData,
+  ReChartIsometricData,
+  ReChartMultiplesData,
+  ReChartIntegrationsData,
   ContextViewMode,
 } from "./types";
 const slots = useSlots();
@@ -257,6 +307,7 @@ const props = withDefaults(defineProps<ReChartProps & {
   contextChrome: true,
   raceChrome: true,
   raceAutoplay: true,
+  isometricChrome: true,
 });
 
 const emit = defineEmits<ReChartEmit>();
@@ -339,6 +390,26 @@ function resolvePaneData(pane: ViewPane, type: ReChartType): unknown {
     warnOnce(pane.key, type, "{ items, frames }");
     return null;
   }
+  if (type === "treemap") {
+    if (isTreemapData(raw)) return raw;
+    warnOnce(pane.key, type, "{ nodes }");
+    return null;
+  }
+  if (type === "isometric") {
+    if (isIsometricData(raw)) return raw;
+    warnOnce(pane.key, type, "{ columns, rows, metrics }");
+    return null;
+  }
+  if (type === "multiples") {
+    if (isMultiplesData(raw)) return raw;
+    warnOnce(pane.key, type, "{ labels, series }");
+    return null;
+  }
+  if (type === "integrations") {
+    if (isIntegrationsData(raw)) return raw;
+    warnOnce(pane.key, type, "{ center, rings }");
+    return null;
+  }
   return raw;
 }
 
@@ -410,6 +481,61 @@ const raceData = computed<ReChartRaceData | null>(() => {
   }
   return isRaceData(props.race) ? props.race : null;
 });
+
+/** 矩形树图最终数据 */
+const treemapData = computed<ReChartTreemapData | null>(() => {
+  const pane = activePane.value;
+  if (pane && activeType.value === "treemap") {
+    const resolved = resolvePaneData(pane, "treemap");
+    return isTreemapData(resolved) ? resolved : null;
+  }
+  return isTreemapData(props.treemap) ? props.treemap : null;
+});
+
+/** 立体柱图最终数据 */
+const isometricData = computed<ReChartIsometricData | null>(() => {
+  const pane = activePane.value;
+  if (pane && activeType.value === "isometric") {
+    const resolved = resolvePaneData(pane, "isometric");
+    return isIsometricData(resolved) ? resolved : null;
+  }
+  return isIsometricData(props.isometric) ? props.isometric : null;
+});
+
+/** 小型多指标最终数据 */
+const multiplesData = computed<ReChartMultiplesData | null>(() => {
+  const pane = activePane.value;
+  if (pane && activeType.value === "multiples") {
+    const resolved = resolvePaneData(pane, "multiples");
+    return isMultiplesData(resolved) ? resolved : null;
+  }
+  return isMultiplesData(props.multiples) ? props.multiples : null;
+});
+
+/** 集成生态最终数据 */
+const integrationsData = computed<ReChartIntegrationsData | null>(() => {
+  const pane = activePane.value;
+  if (pane && activeType.value === "integrations") {
+    const resolved = resolvePaneData(pane, "integrations");
+    return isIntegrationsData(resolved) ? resolved : null;
+  }
+  return isIntegrationsData(props.integrations) ? props.integrations : null;
+});
+
+/** 立体柱图选中：转成统一的 select 载荷 */
+function onIsometricSelect(payload: {
+  rowKey: string;
+  columnKey: string;
+  metricKey: string;
+  value: number;
+}) {
+  emit("select", { type: "isometric", ...payload });
+}
+
+/** 集成环选中：转成统一的 select 载荷 */
+function onIntegrationsSelect(payload: { id: string }) {
+  emit("select", { type: "integrations", ...payload });
+}
 
 function switchView(key: string) {
   const pane = viewTabs.value.find((v) => v.key === key);

@@ -8,7 +8,7 @@
         clearable
         prefix-icon="Search"
         class="oplog-search"
-        @keyup.enter="reload"
+        @keyup.enter.stop="reload"
         @clear="reload"
       />
       <el-select v-model="operation" placeholder="全部操作" clearable class="oplog-sel" @change="reload">
@@ -144,6 +144,7 @@ const loading = ref(false);
 const page = ref(1);
 const pageSize = ref(20);
 const total = ref(0);
+let loadSeq = 0;
 /** 实时通道是否在线（显示在筛选条右侧） */
 const online = ref(releaseSse.online);
 
@@ -196,6 +197,7 @@ function statusLabel(value?: string) {
  * @param silent 静默刷新：失败不弹 toast（SSE 触发的刷新用）
  */
 async function load(silent = false) {
+  const seq = ++loadSeq;
   loading.value = true;
   try {
     let request = http()
@@ -207,14 +209,16 @@ async function load(silent = false) {
     if (operation.value) request = request.query({ operation: operation.value });
     if (status.value) request = request.query({ status: status.value });
     const res = await request;
+    if (seq !== loadSeq) return;
     const data = unwrapResult<any>(res);
     rows.value = Array.isArray(data?.records) ? data.records : [];
     total.value = Number(data?.total ?? rows.value.length);
   } catch (e) {
+    if (seq !== loadSeq) return;
     if (!silent) toastError(e, '加载操作日志失败');
     if (!silent) rows.value = [];
   } finally {
-    loading.value = false;
+    if (seq === loadSeq) loading.value = false;
   }
 }
 
@@ -258,6 +262,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  ++loadSeq;
   unsubOpLog();
   unsubStatus();
   releaseSse.close();

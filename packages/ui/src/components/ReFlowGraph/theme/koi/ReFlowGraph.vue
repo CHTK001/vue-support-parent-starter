@@ -25,12 +25,14 @@ defineOptions({ name: "ReFlowGraph" });
 
 const props = withDefaults(
   defineProps<{
-    /** 渲染内核；运行时切换会保留当前 FlowGraphData。 */
+    /** 渲染内核；运行时切换会保留当前 FlowGraphData。缺省 `svg`（SVG.js 自绘）。 */
     engine?: FlowGraphEngineKind;
     data?: FlowGraphData;
     nodeTypes?: FlowNodeTypeDef[];
     height?: string | number;
     width?: string | number;
+    /** 按实际容器收起属性栏，X6 首载与画布缩小时适配视图；默认关闭。 */
+    responsive?: boolean;
     /** 需要现场编排时打开，默认只读 */
     editable?: boolean;
     showToolbar?: boolean;
@@ -59,7 +61,7 @@ const props = withDefaults(
     squirrelAnimation?: boolean;
     /** 右键菜单项，缺省为内置四项 */
     menuItems?: FlowMenuItem[];
-    /** 自定义节点体组件，仅 X6 使用；2.5D 使用内置卡片。 */
+    /** 自定义节点体组件，仅 X6 使用；SVG.js 与 2.5D 使用内置卡片。 */
     nodeComponent?: Component | null;
     /** 选中节点/连线时自动高亮上下游链路，缺省关 */
     traceOnSelect?: boolean;
@@ -68,10 +70,11 @@ const props = withDefaults(
   }>(),
   {
     data: () => ({ nodes: [], edges: [] }),
-    engine: "x6",
+    engine: "svg",
     nodeTypes: () => [],
     height: "100%",
     width: "100%",
+    responsive: false,
     editable: false,
     showToolbar: true,
     startType: "start",
@@ -130,6 +133,7 @@ defineExpose({
     :node-types="nodeTypes"
     :height="height"
     :width="width"
+    :responsive="responsive"
     :show-toolbar="showToolbar"
     :toolbar-visibility="toolbarVisibility"
     :toolbar-position="toolbarPosition"

@@ -37,11 +37,17 @@ import {
   ElRow,
   ElTableColumn,
   ElTreeSelect,
+  useFormItem,
 } from "element-plus";
 import StateIcon from "../ReStateIcon/StateIcon.vue";
 // ReRadioGroup 在渲染函数中使用 ReSegmented，模板按需插件不会为它补入样式。
 // 在组件入口自带依赖，保证直接打开任意表单时选项布局与隐藏的原生 radio 一致。
 import ReSegmented from "../ReSegmented";
+// 字段校验反馈（聚焦光环 / 错误抖动 / 通过态 / 三态状态行）属于 ReFormItem 的默认外观，
+// 由本入口自带，任何直接导入 @repo/ui/re-kit 的页面无需再单独引样式。
+import "../shared/field-feedback.css";
+// ReRadio 的选中 / 按下微交互，随组件入口加载（与 re-kit.css 的旧布局样式互不依赖）。
+import "../shared/re-radio.css";
 
 /**
  * ReRadioGroup 向下提供当前选中值（computed ref），供 ReRadio / ReRadioButton 判断激活态。
@@ -66,6 +72,98 @@ const RE_RADIO_STATE_KEY: InjectionKey<unknown> = Symbol("reRadioState");
 const ReOption = ElOption;
 
 /* ==================== ReFormItem ==================== */
+/**
+ * 字段状态反馈行：提示 / 错误 / 通过三态叠在同一格交叉淡入。
+ *
+ * <p>必须渲染在 ElFormItem 的默认插槽里（也就是 .el-form-item__content 内），
+ * 才能通过 {@code useFormItem()} 拿到当前字段的 validateState / validateMessage。
+ * 没有常态帮助文本时绝对定位，占住 Element Plus 原本给错误文案预留的留白；
+ * 有帮助文本时留在文档流里，保持改造前的高度——两种情况下文案切换都不压住相邻字段。</p>
+ *
+ * <p>文案来源：{@code hint} 是静态帮助文本，{@code successText} 是可选通过文案，
+ * 错误文案直接取表单校验上下文，因此与 rules / 后端回填的 error 完全一致。</p>
+ */
+const FieldFeedback = defineComponent({
+  name: "ReFormItemFeedback",
+  props: {
+    /** 常态帮助文本（无校验态时显示） */
+    hint: { type: String, default: "" },
+    /** 校验通过时显示的文案；不传则只保留一次绿色双圈短闪 */
+    successText: { type: String, default: "" },
+    /** 是否展示错误文案（对应 ElFormItem 的 show-message） */
+    showError: { type: Boolean, default: true },
+  },
+  setup(props) {
+    const { form, formItem } = useFormItem();
+
+    /** 当前生效的状态；formItem 缺失（脱离 el-form 使用）时退化为提示态 */
+    const state = computed<"" | "hint" | "error" | "success">(() => {
+      const raw = formItem?.validateState;
+      if (raw === "error" && props.showError && (form?.showMessage ?? true)) return "error";
+      if (raw === "success" && props.successText) return "success";
+      return props.hint ? "hint" : "";
+    });
+
+    const errorText = computed<string>(() => formItem?.validateMessage ?? "");
+
+    /** 当前状态对应的文案（无状态时为空，读屏占位保持挂载以持续播报后续变化） */
+    const activeText = computed<string>(() => {
+      const current = state.value;
+      return current === "error" ? errorText.value : current === "success" ? props.successText : current === "hint" ? props.hint : "";
+    });
+
+    return () => {
+      const current = state.value;
+      const item = (kind: "hint" | "error" | "success", content: string, withIcon: boolean): VNode =>
+        h("span", { class: ["re-form-item__feedback-item", `is-${kind}`] }, [
+          withIcon ? feedbackIcon(kind === "success") : null,
+          content,
+        ]);
+
+      // 容器与三条文案始终挂载，只切 data-state：这样首次报错也是淡入而不是硬闪，
+      // 三态之间才有交叉过渡。有常态帮助文本时容器留在文档流里（与旧的帮助行占同一块高度），
+      // 没有帮助文本时绝对定位到控件下方，借用 Element Plus 给错误文案预留的留白。
+      return h(
+        "div",
+        {
+          class: "re-form-item__feedback",
+          "data-state": current || "idle",
+          "data-hint": props.hint ? "true" : "false",
+        },
+        [
+          // 读屏只播当前态；视觉三态对辅助技术隐藏，避免一次读出三条。
+          h("span", { class: "re-form-item__feedback-sr", role: "status" }, activeText.value),
+          h("span", { class: "re-form-item__feedback-visual", "aria-hidden": "true" }, [
+            props.hint ? item("hint", props.hint, false) : null,
+            item("error", errorText.value, true),
+            props.successText ? item("success", props.successText, true) : null,
+          ]),
+        ],
+      );
+    };
+  },
+});
+
+/** 状态行图标：描边圆 + 勾 / 感叹号，颜色跟随当前文字色（不写死色值） */
+function feedbackIcon(ok: boolean): VNode {
+  return h(
+    "svg",
+    {
+      class: "re-form-item__feedback-icon",
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+    ok
+      ? [h("circle", { cx: 12, cy: 12, r: 9 }), h("path", { d: "m8.4 12.4 2.4 2.4 4.8-5.2" })]
+      : [h("circle", { cx: 12, cy: 12, r: 9 }), h("path", { d: "M12 7.6v5.2" }), h("path", { d: "M12 16.4h.01" })],
+  );
+}
+
 const ReFormItem = defineComponent({
   name: "ReFormItem",
   inheritAttrs: true,
@@ -82,6 +180,10 @@ const ReFormItem = defineComponent({
     error: { type: String, default: "" },
     showMessage: { type: Boolean, default: true },
     size: { type: String },
+    /** 常态帮助文本：无校验态时显示在控件下方（与错误文案同一行，交叉切换） */
+    help: { type: String, default: "" },
+    /** 校验通过时的文案：不传则只保留一次绿色双圈短闪 */
+    successText: { type: String, default: "" },
   },
   setup(props, { attrs, slots }) {
     return () =>
@@ -94,12 +196,21 @@ const ReFormItem = defineComponent({
           required: props.required,
           labelWidth: props.labelWidth,
           error: props.error,
-          showMessage: props.showMessage,
+          // 错误文案改由 FieldFeedback 统一渲染（同一行三态交叉淡入），
+          // 关掉 ElFormItem 自带的绝对定位错误块，避免两行文案叠在一起。
+          showMessage: false,
           size: props.size,
           class: ["re-form-item", (attrs as any).class],
         } as any,
         {
-          default: () => slots.default?.(),
+          default: () => [
+            slots.default?.(),
+            h(FieldFeedback, {
+              hint: props.help,
+              successText: props.successText,
+              showError: props.showMessage,
+            }),
+          ],
           ...(slots.label ? { label: () => slots.label?.() } : {}),
         },
       );
@@ -508,7 +619,15 @@ const ReRadio = defineComponent({
           };
       return h(
         ElRadio,
-        { ...attrs, value: props.value, label: props.label, disabled: props.disabled, border: props.border, size: props.size } as any,
+        {
+          ...attrs,
+          value: props.value,
+          label: props.label,
+          disabled: props.disabled,
+          border: props.border,
+          size: props.size,
+          class: ["re-radio-item", (attrs as any).class],
+        } as any,
         childSlots,
       );
     };

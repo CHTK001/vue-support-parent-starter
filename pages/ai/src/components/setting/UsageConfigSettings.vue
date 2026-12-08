@@ -114,7 +114,7 @@ import { onClickOutside } from '@vueuse/core';
 import { usageApi } from '@/services/javaApi';
 import SettingsCard from './SettingsCard.vue';
 import SettingsRow from './SettingsRow.vue';
-import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import ReNumberInput from '@repo/ui/re-input-number';
 import { ReAlert, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
 import ReSegmented from '@repo/ui/re-segmented';

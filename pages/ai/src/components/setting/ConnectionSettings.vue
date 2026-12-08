@@ -221,7 +221,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import SegmentedToggle from '../ui/SegmentedToggle.vue'
 import SettingsCard from './SettingsCard.vue'
 import { apiService } from '@/services/ApiService'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 

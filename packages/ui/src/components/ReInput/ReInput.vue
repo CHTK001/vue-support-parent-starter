@@ -8,8 +8,16 @@
  *   - status：success / warning / error，用于表单校验态
  *   - formatter / parser：双向格式化（如金额千分位、trim 等）
  *   - layout：布局变体，"el"（默认，el-input）/ "modern"（现代化扁平输入框，异步加载）
+ *   - autoTextarea：粘贴多行内容时自动切换成 textarea（默认开启，切换后不再退回）
+ *
+ * 属性（attributes）透传口径：本组件与 Modern 布局都 `inheritAttrs: false`，
+ * 属性显式转发到真实控件——el 布局沿用 ElInput 自己的分流（class/style 落根、
+ * 其余落 input/textarea），modern 布局把 class/style 与事件留给包裹层、
+ * 其余（name / autocomplete / inputmode / data-* / aria-* 等）落到 input/textarea。
+ * 早期两层都 `inheritAttrs: true` 又显式 v-bind，会让 `@keyup.enter` 这类原生
+ * 监听随冒泡触发两次（一次回车两个请求），此处一并收口。
  */
-import { computed, defineAsyncComponent, nextTick, ref, useAttrs } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import "../shared/modern-vars.css";
@@ -17,7 +25,7 @@ import "../shared/modern-vars.css";
 /** Modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
 
-defineOptions({ name: "ReInput", inheritAttrs: true });
+defineOptions({ name: "ReInput", inheritAttrs: false });
 
 const emit = defineEmits<{
   (e: "clear"): void;
@@ -26,6 +34,19 @@ const emit = defineEmits<{
 }>();
 
 const model = defineModel<string | number | null | undefined>({ default: "" });
+
+/** 生成随机编号：前缀 + 时间戳 + 随机串，可通过 randomPrefix / randomLength 调整。 */
+function generateRandom(): void {
+  if (props.disabled || props.readonly) return;
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  const bytes = new Uint8Array(Math.max(1, Math.min(64, props.randomLength)));
+  crypto.getRandomValues(bytes);
+  const tail = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
+  const value = `${props.randomPrefix || ""}${tail}`;
+  model.value = value;
+  emit("input", value);
+  emit("change", value);
+}
 
 const props = withDefaults(
   defineProps<{
@@ -41,12 +62,23 @@ const props = withDefaults(
     maxlength?: number | string;
     minlength?: number | string;
     rows?: number;
-    autosize?: boolean | { minRows: number; maxRows: number };
+    autosize?: boolean | { minRows: number; maxRows: number } | undefined;
     size?: "large" | "default" | "small";
-    /** 前缀图标 */
+    /** 前缀图标（Element Plus 图标名，ElInput 解析） */
     prefixIcon?: string;
-    /** 后缀图标 */
+    /** 后缀图标（Element Plus 图标名，ElInput 解析） */
     suffixIcon?: string;
+    /**
+     * 前缀图标组件（Vue Component）：比 prefixIcon 名称更可控，el / modern 两种布局都生效。
+     * 与 prefixIcon 同时存在时优先渲染组件形式。
+     */
+    prefixIconComponent?: Component;
+    /** 后缀图标组件（Vue Component），与 suffixIcon 同时存在时优先渲染组件形式。 */
+    suffixIconComponent?: Component;
+    /** 前缀图标的无障碍说明 */
+    prefixIconLabel?: string;
+    /** 后缀图标的无障碍说明 */
+    suffixIconLabel?: string;
     /** 校验态：success / warning / error */
     status?: "" | "success" | "warning" | "error";
     /** 显示格式化（如千分位） */
@@ -67,8 +99,34 @@ const props = withDefaults(
      * 是否修剪输入值（默认 true）。
      *
      * <p>只修剪 string 值。传 {@code trim: false} 时保留两端空格（适合密码 / IP 等不允许去空的字段）。</p>
+     *
+     * <p>多行态下改为「失焦（change）时修剪一次」：逐字符 trim 会把用户刚敲下的
+     * 行尾换行立刻吃掉，导致 textarea 里永远换不了行。</p>
      */
     trim?: boolean;
+    /**
+     * 粘贴多行内容自动切换成 textarea（默认 true）。
+     *
+     * <p>单行 {@code <input>} 粘贴多行文本时浏览器会静默丢弃换行，数据直接丢失。
+     * 开启后组件接管 paste：剪贴板含换行就按光标位置手工插入，并把渲染切到
+     * textarea；同时 {@code v-model} 里本就有换行（编辑存量多行数据）时直接以
+     * 多行态渲染。</p>
+     *
+     * <p>一旦切到多行就<b>永久保持</b>（即便内容后来被删成单行也不退回），
+     * 避免输入过程中控件类型来回跳导致焦点与光标丢失。</p>
+     *
+     * <p>不参与切换：{@code type="password"} / {@code number} / {@code date} 等
+     * 非自由文本类型（密码切多行等于明文回显）。</p>
+     */
+    autoTextarea?: boolean;
+    /** 后缀随机生成按钮：点击生成编号并写回 v-model（前端生成，不请求后端）。 */
+    random?: boolean;
+    /** 随机编号前缀 */
+    randomPrefix?: string;
+    /** 随机编号长度（不含前缀） */
+    randomLength?: number;
+    /** 随机按钮无障碍说明 */
+    randomLabel?: string;
   }>(),
   {
     layout: "el",
@@ -86,30 +144,125 @@ const props = withDefaults(
     size: undefined as undefined | "large" | "default" | "small",
     prefixIcon: "",
     suffixIcon: "",
+    prefixIconComponent: undefined as undefined | Component,
+    suffixIconComponent: undefined as undefined | Component,
+    prefixIconLabel: "前缀图标",
+    suffixIconLabel: "后缀图标",
     status: undefined as undefined | "success" | "warning" | "error",
     formatter: undefined,
     parser: undefined,
     focusRight: false,
     trim: true,
+    autoTextarea: true,
+    random: false,
+    randomPrefix: "",
+    randomLength: 12,
+    randomLabel: "生成随机编号",
   },
 );
 
+/**
+ * 允许自动切换多行的单行类型。
+ *
+ * <p>密码切多行等于把遮住的字符明文摊开，数字 / 日期等类型的输入本身也不接受换行，
+ * 一律不参与；空串按 text 处理（type 未传时的实际渲染类型）。</p>
+ */
+const AUTO_TEXTAREA_TYPES = ["", "text", "search", "email", "tel", "url"];
+
+/** 当前类型是否允许自动切换多行 */
+const allowsAutoTextarea = computed(() =>
+  AUTO_TEXTAREA_TYPES.includes(String(props.type ?? "").toLowerCase()),
+);
+
+/**
+ * 多行锁存：一旦识别到多行内容就置 true，之后永不回退。
+ *
+ * <p>用户明确要求「变成 textarea 就是永久的」——内容被删回单行也不退回 input。
+ * 输入类型在编辑途中来回切换会重建 DOM 节点，焦点与光标位置随之丢失。</p>
+ */
+const multilineLatched = ref(false);
+
+/** 最终是否以多行渲染：显式 textarea，或自动切换且已锁存 */
+const isMultiline = computed(() => {
+  if (props.type === "textarea") return true;
+  if (!props.autoTextarea || !allowsAutoTextarea.value) return false;
+  return multilineLatched.value;
+});
+
+/** el 布局实际渲染的类型：多行态统一渲染 textarea */
+const elType = computed(() => (isMultiline.value ? "textarea" : props.type));
+
+// 存量多行数据（如编辑一条历史记录）直接以多行态渲染，不必等用户先粘贴
+watch(
+  model,
+  value => {
+    if (multilineLatched.value) return;
+    if (!props.autoTextarea || !allowsAutoTextarea.value) return;
+    if (typeof value === "string" && /[\r\n]/.test(value)) multilineLatched.value = true;
+  },
+  { immediate: true },
+);
+
+/** modern 布局实例：切到多行后把焦点与光标交还给它的 textarea */
+const modernRef = ref<{ focusAt: (position: number) => void } | null>(null);
+
+/**
+ * 粘贴拦截：多行内容按光标位置手工插入，并把控件切到 textarea。
+ *
+ * <p>不 preventDefault 的话单行 input 会把换行吃掉，用户粘进来的数据在
+ * 模型里已经残缺；因此这里必须先拿剪贴板原文，再自己拼值。</p>
+ *
+ * @param e 原生 paste 事件（el 布局由 ElInput 转发到真实 input，modern 由包裹层冒泡）
+ */
+function onPaste(e: ClipboardEvent): void {
+  if (props.disabled || props.readonly) return;
+  if (!props.autoTextarea || isMultiline.value || !allowsAutoTextarea.value) return;
+  const text = e.clipboardData?.getData("text") ?? "";
+  if (!/[\r\n]/.test(text)) return;
+
+  e.preventDefault();
+  const normalized = text.replace(/\r\n?/g, "\n");
+  const target = e.target as HTMLInputElement | null;
+  const current = String(model.value ?? "");
+  const start = typeof target?.selectionStart === "number" ? target.selectionStart : current.length;
+  const end = typeof target?.selectionEnd === "number" ? target.selectionEnd : start;
+  let next = current.slice(0, start) + normalized + current.slice(end);
+  if (props.parser) next = props.parser(next);
+
+  multilineLatched.value = true;
+  model.value = next as never;
+  emit("input", next);
+
+  const caret = Math.min(start + normalized.length, next.length);
+  void nextTick(() => {
+    if (props.layout === "modern") {
+      modernRef.value?.focusAt(caret);
+      return;
+    }
+    const area = (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el?.querySelector(
+      "textarea",
+    ) as HTMLTextAreaElement | null;
+    if (area) {
+      area.focus();
+      area.setSelectionRange(caret, caret);
+    }
+  });
+}
+
 function onInput(value: string | number | null | undefined): void {
-  // trim：只改 string 值（parser 之后），默认开启
-  if (props.trim && typeof value === "string") {
+  // trim：只改 string 值（parser 之后），默认开启；多行态交给 change 统一修剪一次
+  if (props.trim && typeof value === "string" && !isMultiline.value) {
     value = value.trim();
   }
-  if (props.parser) {
-    model.value = props.parser(String(value)) as never;
-  } else {
-    model.value = value as never;
-  }
+  const nextValue = props.parser ? props.parser(String(value)) : value;
+  model.value = nextValue as never;
   // 把 input 一并向外转发。根因（2026-10-10「表单模式没有编辑」）：
   // ReInput 用 defineEmits 声明了 input / change，却只在内部消费、从不 emit——
   // Vue 会把「已声明事件」的监听器从 $attrs 里摘掉（attrs 只收未声明项），
   // 于是父组件的 @input / @change 永远收不到，NginxConfigPanel 的
   // @input="markDirty"、NginxModelForm 的 @change="onHeadArg" 全部哑掉。
-  emit("input", model.value);
+  // defineModel 的父级回写要等下一轮更新；同步 input 必须携带本次值。
+  emit("input", nextValue);
 }
 
 /**
@@ -121,6 +274,11 @@ function onInput(value: string | number | null | undefined): void {
  * @param value ElInput change 携带的原始值
  */
 function onChangeEl(value: string | number | null | undefined): void {
+  // 多行态下逐字符 trim 会吃掉换行，改为失焦（change）时统一修剪一次
+  if (props.trim && isMultiline.value && typeof model.value === "string") {
+    const trimmed = model.value.trim();
+    if (trimmed !== model.value) model.value = trimmed as never;
+  }
   emit("change", model.value ?? value);
 }
 
@@ -185,7 +343,8 @@ function cancelFocusEditor(): void {
 
 /** 确定：把草稿回写成模型值 */
 function applyFocusEditor(): void {
-  onInput(focusDraft.value);
+  const draft = props.trim && isMultiline.value ? focusDraft.value.trim() : focusDraft.value;
+  onInput(draft);
   focusOpen.value = false;
   void nextTick(() => elInputRef.value?.focus());
 }
@@ -220,11 +379,14 @@ function onElBlur(e: FocusEvent): void {
     <!-- Modern 布局（异步加载） -->
     <ModernLayout
       v-if="layout === 'modern'"
+      ref="modernRef"
       :model-value="model"
       @update:model-value="onInput"
       @change="onChangeNative"
+      @paste="onPaste"
       v-bind="$attrs"
       :type="type"
+      :multiline="isMultiline"
       :placeholder="placeholder"
       :clearable="clearable"
       :disabled="disabled"
@@ -244,11 +406,38 @@ function onElBlur(e: FocusEvent): void {
       :focus-right="focusRight"
       :trim="trim"
     >
-      <template v-if="$slots.prefix" #prefix>
+      <template v-if="$slots.prefix || prefixIconComponent" #prefix>
         <slot name="prefix" />
+        <component
+          v-if="prefixIconComponent"
+          :is="prefixIconComponent"
+          class="re-input__icon"
+          role="img"
+          :aria-label="prefixIconLabel"
+        />
       </template>
-      <template v-if="$slots.suffix" #suffix>
+      <template v-if="$slots.suffix || suffixIconComponent || random" #suffix>
         <slot name="suffix" />
+        <button
+          v-if="random && !disabled && !readonly"
+          class="re-input__random"
+          type="button"
+          :aria-label="randomLabel"
+          :title="randomLabel"
+          @mousedown.prevent
+          @click.stop="generateRandom"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 3h5v5" /><path d="M4 20L21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" />
+          </svg>
+        </button>
+        <component
+          v-if="suffixIconComponent"
+          :is="suffixIconComponent"
+          class="re-input__icon"
+          role="img"
+          :aria-label="suffixIconLabel"
+        />
       </template>
       <template v-if="$slots.prepend" #prepend>
         <slot name="prepend" />
@@ -264,7 +453,7 @@ function onElBlur(e: FocusEvent): void {
       ref="elInputRef"
       :model-value="formatter ? formatter(model as never) : (model as never)"
       v-bind="elInputAttrs"
-      :type="type"
+      :type="elType"
       :placeholder="placeholder"
       :clearable="clearable"
       :disabled="disabled"
@@ -283,12 +472,40 @@ function onElBlur(e: FocusEvent): void {
       @change="onChangeEl"
       @clear="onClear"
       @blur="onElBlur"
+      @paste="onPaste"
     >
-      <template v-if="$slots.prefix" #prefix>
+      <template v-if="$slots.prefix || prefixIconComponent" #prefix>
         <slot name="prefix" />
+        <component
+          v-if="prefixIconComponent"
+          :is="prefixIconComponent"
+          class="re-input__icon"
+          role="img"
+          :aria-label="prefixIconLabel"
+        />
       </template>
-      <template v-if="$slots.suffix || $slots.append || focusRight" #suffix>
+      <template v-if="$slots.suffix || suffixIconComponent || $slots.append || focusRight || random" #suffix>
         <slot name="suffix" />
+        <button
+          v-if="random && !disabled && !readonly"
+          class="re-input__random"
+          type="button"
+          :aria-label="randomLabel"
+          :title="randomLabel"
+          @mousedown.prevent
+          @click.stop="generateRandom"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 3h5v5" /><path d="M4 20L21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" />
+          </svg>
+        </button>
+        <component
+          v-if="suffixIconComponent"
+          :is="suffixIconComponent"
+          class="re-input__icon"
+          role="img"
+          :aria-label="suffixIconLabel"
+        />
         <!-- 专注编辑：点图标弹编辑框，输入框自身尺寸/定位不变 -->
         <button
           v-if="focusRight && !disabled && !readonly"
@@ -367,6 +584,14 @@ function onElBlur(e: FocusEvent): void {
 .re-input .el-textarea__inner {
   border-radius: var(--re-input-radius, var(--rm-radius));
 }
+/* 多行态（type=textarea 或 autoTextarea 自动切换）：按内容撑高，可纵向拖拽 */
+.re-input .el-textarea .el-textarea__inner {
+  padding: 6px 11px;
+  font-family: inherit;
+  line-height: 1.6;
+  resize: vertical;
+  box-sizing: border-box;
+}
 .re-input .el-input__wrapper.is-focus {
   box-shadow: 0 0 0 1px var(--el-input-border-color, var(--el-border-color)) inset;
   outline: none;
@@ -390,6 +615,15 @@ function onElBlur(e: FocusEvent): void {
   bottom: 0;
   display: flex;
   align-items: center;
+}
+
+/* 组件式前后缀图标（el / modern 共用，色值走 koi 令牌） */
+.re-input .re-input__icon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  color: var(--text-secondary);
 }
 /* 包裹层不产生盒子，避免影响既有布局（class/style 通过 v-bind="$attrs" 仍落到内部控件） */
 .re-input {
@@ -426,6 +660,25 @@ function onElBlur(e: FocusEvent): void {
   width: 13px;
   height: 13px;
 }
+
+/* 随机编号按钮（suffix）：与专注编辑同尺寸，避免撑高输入框 */
+.re-input .re-input__random {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-left: 2px;
+  cursor: pointer;
+  color: var(--el-text-color-placeholder);
+  border-radius: var(--el-border-radius-small, 4px);
+}
+.re-input .re-input__random:hover { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.re-input .re-input__random:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--el-color-primary-light-8); }
+.re-input .re-input__random svg { width: 13px; height: 13px; }
 
 /* 弹层：挂在 body 上，不受表格单元格裁剪与层级影响 */
 .re-focus-mask {

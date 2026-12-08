@@ -2,13 +2,14 @@
 /**
  * AI 对话设置分区（瘦身版）—— 经 src/koi/contribution.ts 注册进主题配置抽屉。
  *
- * <p>只保留三项用户可操作配置：</p>
+ * <p>只保留四项用户可操作配置：</p>
  * <ul>
  *   <li><b>对话模型</b>：来自模型管理（GET /api/providers，capabilities[].task === 'chat'
  *       过滤）。选中后写入 localStorage（providerId + modelId + platform），
  *       供悬浮球经 chatModelResolver 读取并按 platform 分发本地 / 远端；
  *       会话页仍以模型管理的目录为唯一真相源。</li>
- *   <li><b>助手皮肤</b>：aiChatSkin（default / 预设渐变名 / http(s) 图片地址）。</li>
+ *   <li><b>助手皮肤</b>：aiChatSkin（default / 预设渐变名 / http(s) 图片地址），使用卡片单选。</li>
+ *   <li><b>伙伴形象</b>：aiChatCompanion，使用卡片单选并随 other 配置持久化。</li>
  *   <li><b>悬浮球开关</b>：aiChatEnabled（yaml other.aiChat.enable 已在注册表
  *       visible 里决定「允不允许」，这里只是用户开关）。</li>
  * </ul>
@@ -26,6 +27,8 @@ import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import type { ReOption } from "@repo/ui/re-select";
 import { apiService } from "@/services/ApiService";
+import AiChoiceCardPicker, { type AiChoiceCardOption } from "./AiChoiceCardPicker.vue";
+import AiCompanionPicker from "./AiCompanionPicker.vue";
 
 const { t } = useI18n();
 
@@ -163,14 +166,14 @@ function handleModelChange(val: string | number | (string | number)[] | null) {
 }
 
 /** 助手皮肤预设（与 ReAiCharacter 的 presets 同一套 key） */
-const skinOptions = computed<ReOption[]>(() => [
-  { label: t("aiChat.skin.default"), value: "default" },
-  { label: t("aiChat.skin.cat"), value: "cat" },
-  { label: t("aiChat.skin.ocean"), value: "ocean" },
-  { label: t("aiChat.skin.forest"), value: "forest" },
-  { label: t("aiChat.skin.sunset"), value: "sunset" },
-  { label: t("aiChat.skin.night"), value: "night" },
-]);
+const skinOptions: readonly AiChoiceCardOption[] = [
+  { id: "default", nameKey: "aiChat.skin.default", descriptionKey: "aiChat.skin.defaultDescription", preview: "skin" },
+  { id: "cat", nameKey: "aiChat.skin.cat", descriptionKey: "aiChat.skin.catDescription", preview: "skin" },
+  { id: "ocean", nameKey: "aiChat.skin.ocean", descriptionKey: "aiChat.skin.oceanDescription", preview: "skin" },
+  { id: "forest", nameKey: "aiChat.skin.forest", descriptionKey: "aiChat.skin.forestDescription", preview: "skin" },
+  { id: "sunset", nameKey: "aiChat.skin.sunset", descriptionKey: "aiChat.skin.sunsetDescription", preview: "skin" },
+  { id: "night", nameKey: "aiChat.skin.night", descriptionKey: "aiChat.skin.nightDescription", preview: "skin" },
+];
 
 onMounted(loadModels);
 </script>
@@ -201,14 +204,21 @@ onMounted(loadModels);
         {{ t("aiChat.model.frontendHint") }}
       </div>
 
-      <!-- 助手皮肤：默认 / 预设渐变 / 自定义图片 -->
-      <ReSelect
-        layout="card"
-        :data="skinOptions"
-        v-model="aiChat.aiChatSkin"
-        :placeholder="t('aiChat.skin.placeholder')"
-        :title="t('aiChat.skin.title')"
-      />
+      <!-- 助手皮肤：卡片单选，保持与伙伴形象一致 -->
+      <div class="ai-skin-section">
+        <div class="ai-skin-section__title">{{ t("aiChat.skin.title") }}</div>
+        <AiChoiceCardPicker
+          v-model="aiChat.aiChatSkin"
+          :options="skinOptions"
+          :aria-label="t('aiChat.skin.title')"
+        />
+      </div>
+
+      <!-- 伙伴形象：卡片单选，选择后立即同步悬浮助手 -->
+      <div class="ai-companion-section">
+        <div class="ai-companion-section__title">{{ t("aiChat.companion.title") }}</div>
+        <AiCompanionPicker v-model="aiChat.aiChatCompanion" />
+      </div>
 
       <!-- 悬浮球开关：页面右下角 AI 助手入口 -->
       <ReSwitch
@@ -239,6 +249,30 @@ onMounted(loadModels);
 
   :deep(.re-card-select__trigger:first-child) {
     margin-top: 0;
+  }
+}
+
+.ai-companion-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+
+  &__title {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
+  }
+}
+
+.ai-skin-section {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+
+  &__title {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
   }
 }
 

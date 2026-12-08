@@ -113,8 +113,115 @@ export const unsubscribeHostSummary = (clientId: string) =>
     .timeout(15_000)
     .then(r => unwrap<void>(r));
 
-/* ==================== 系统配置（热更新） ==================== */
+/* ==================== 高亮规则 ==================== */
 
+/** 进程高亮规则 */
+export interface HighlightRule {
+  id?: number;
+  hostId?: number;
+  name?: string;
+  enabled?: number;
+  priority?: number;
+  matchField?: string;
+  matchOp?: string;
+  pattern?: string;
+  fgColor?: string;
+  bgColor?: string;
+  bold?: number;
+  hidden?: number;
+}
+
+/** 读取某台主机的高亮规则（主机级 + 全局合并，主机级优先） */
+export const fetchHighlightRules = (hostId?: number) =>
+  http()
+    .get("/ms/server/host/highlight-rules")
+    .query({ hostId: hostId ?? 0 })
+    .timeout(15_000)
+    .then(r => unwrap<HighlightRule[]>(r));
+
+/** 读取某一归属下的规则（0=全局，其它=主机级），供编辑界面区分归属 */
+export const fetchOwnedHighlightRules = (hostId?: number) =>
+  http()
+    .get("/ms/server/host/highlight-rules/owned")
+    .query({ hostId: hostId ?? 0 })
+    .timeout(15_000)
+    .then(r => unwrap<HighlightRule[]>(r));
+
+/** 新增一条高亮规则 */
+export const createHighlightRule = (rule: HighlightRule) =>
+  http()
+    .post("/ms/server/host/highlight-rules")
+    .data({ ...rule })
+    .timeout(15_000)
+    .then(r => unwrap<HighlightRule>(r));
+
+/** 更新一条高亮规则 */
+export const updateHighlightRule = (id: number, rule: HighlightRule) =>
+  http()
+    .put(`/ms/server/host/highlight-rules/${id}`)
+    .data({ ...rule })
+    .timeout(15_000)
+    .then(r => unwrap<HighlightRule>(r));
+
+/** 删除一条高亮规则 */
+export const deleteHighlightRule = (id: number) =>
+  http()
+    .delete(`/ms/server/host/highlight-rules/${id}`)
+    .timeout(15_000)
+    .then(r => unwrap<void>(r));
+
+/** 高亮规则的可选匹配字段（与后端 match_field 取值一致） */
+export const HIGHLIGHT_MATCH_FIELDS = [
+  { value: "name", label: "进程名" },
+  { value: "cmdline", label: "命令行" },
+  { value: "user", label: "用户" },
+] as const;
+
+/** 高亮规则的可选匹配方式（与后端 match_op 取值一致） */
+export const HIGHLIGHT_MATCH_OPS = [
+  { value: "contains", label: "包含" },
+  { value: "equals", label: "等于" },
+  { value: "regex", label: "正则" },
+] as const;
+
+/** 高亮规则预设配色（作为快捷入口；用户仍可自定义任意色值） */
+export const HIGHLIGHT_COLOR_PRESETS = [
+  { label: "系统进程（蓝）", fg: "", bg: "#e8f0fe" },
+  { label: "服务进程（绿）", fg: "", bg: "#e6f4ea" },
+  { label: "可疑进程（黄）", fg: "", bg: "#fef7e0" },
+  { label: "高危进程（红）", fg: "#b3261e", bg: "#fce8e6" },
+  { label: "调试进程（紫）", fg: "", bg: "#f3e8fd" },
+] as const;
+
+/* ==================== 本机原生能力 ==================== */
+
+/** 本机 System Informer 原生能力快照 */
+export interface SysInformerCapability {
+  /** 原生库是否可用 */
+  available: boolean;
+  /** 平台标识：windows / linux / macos */
+  platform?: string;
+  /** 一次真实调用的输出字节数（证明库真的执行过） */
+  snapshotBytes?: number;
+  /** 不可用原因；可用时为空串 */
+  reason?: string;
+}
+
+/**
+ * 读取后端宿主进程的原生采集能力。
+ *
+ * <p>注意这是**后端所在机器**的能力，不是被管主机的：被管主机要支持 Find，
+ * 需要该主机上的监控客户端自己带 native sysinformer（由客户端 `/health` 上报）。</p>
+ *
+ * @returns 能力快照
+ */
+export const fetchNativeCapability = () =>
+  http()
+    .get("/ms/server/host/profile/native-capability")
+    .timeout(15_000)
+    .then(r => unwrap<SysInformerCapability>(r));
+
+/* ==================== 系统配置（热更新） ==================== */
 /** 系统配置项 */
 export interface SystemConfigItem {
   key: string;
@@ -146,6 +253,55 @@ export const applySystemConfig = (hostId: number, key: string, value: string) =>
   http().post(`/ms/server/host/profile/${hostId}/system-configs`).data({ key, value })
     .timeout(90_000)
     .then(r => unwrap<string>(r));
+
+/* ==================== 实时推送配置 ==================== */
+
+/** 实时推送分区配置 */
+export interface PushSectionConfig {
+  /** 分区名：summary / processes / ports / services / disks / network */
+  section: string;
+  /** 分区展示名 */
+  label: string;
+  /** 是否启用推送 */
+  enabled: boolean;
+  /** 推送间隔（秒，可为小数） */
+  intervalSeconds: number;
+}
+
+/**
+ * 把系统配置行里属于 {@code push.<section>.*} 的项归并成分区配置列表。
+ *
+ * <p>后端不保证行的顺序，且开关与间隔是两个独立行；号码段（summary /
+ * processes / …）以后端实际返回为准，不在前端硬编码分区清单。</p>
+ *
+ * @param rows 系统配置行
+ * @returns 按出现顺序排好的分区配置
+ */
+export function collectPushSections(rows: SystemConfigItem[]): PushSectionConfig[] {
+  const map = new Map<string, PushSectionConfig>();
+  for (const row of rows) {
+    const parts = String(row.key ?? "").split(".");
+    if (parts.length !== 3 || parts[0] !== "push") continue;
+    const section = parts[1];
+    let item = map.get(section);
+    if (!item) {
+      item = {
+        section,
+        label: String(row.label ?? section).replace(/实时推送$|推送间隔$/, ""),
+        enabled: false,
+        intervalSeconds: 30,
+      };
+      map.set(section, item);
+    }
+    if (parts[2] === "enabled") {
+      item.enabled = String(row.value) === "1";
+    } else if (parts[2] === "interval") {
+      const parsed = Number(row.value);
+      item.intervalSeconds = Number.isFinite(parsed) && parsed > 0 ? parsed : 30;
+    }
+  }
+  return [...map.values()];
+}
 
 /* ==================== 已删除但被占用的文件 ==================== */
 

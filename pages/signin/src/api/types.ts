@@ -63,3 +63,49 @@ export interface UserSignInSummary {
   signInDays: number;
   totalPoints: number;
 }
+
+/** Level & XP state (XP = cumulative sign-in points) */
+export interface SignInLevelState {
+  userId: number;
+  enabled: boolean;
+  level: number;
+  title: string;
+  xp: number;
+  levelStartXp: number;
+  nextLevelXp: number | null;
+  nextTitle: string | null;
+  progress: number;
+  maxLevel: boolean;
+  signInXp: number;
+}
+
+/** Level rule (admin) */
+export interface SignInLevelRule {
+  id?: number | null;
+  levelNo: number;
+  xpThreshold: number | null;
+  title?: string | null;
+  status: number;
+}
+
+/** Level configuration (admin) */
+export interface SignInLevelConfig {
+  enabled: boolean;
+  rules: SignInLevelRule[];
+}
+
+/** Sign-in points rule (admin) */
+export interface SignInPointsRule {
+  id: number;
+  type: string;
+  points: number;
+  description?: string | null;
+  status: number;
+}
+
+/** Sign-in points rule update payload (admin) */
+export interface SignInPointsRuleUpdate {
+  points?: number;
+  description?: string | null;
+  status?: number;
+}

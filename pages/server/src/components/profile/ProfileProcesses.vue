@@ -22,9 +22,12 @@ import {
   processTone,
   type Tone,
 } from "../../utils/hostProfileUi";
-import { fetchProcessChildren, fetchProcessParent, fetchProcessThreads, fetchProcesses, type ThreadInfo } from "../../api/hostRuntime";
+import { fetchProcessChildren, fetchProcessParent, fetchProcessThreads, fetchProcesses, releaseMemory, type ThreadInfo } from "../../api/hostRuntime";
+import { fetchHighlightRules, type HighlightRule } from "../../api/hostProfile";
+import { highlightStyleOf, highlightRulesVersion } from "../../utils/hostHighlight";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileProcessProperties from "./ProfileProcessProperties.vue";
+import ProfileProcessTune from "./ProfileProcessTune.vue";
 import type { StripItem } from "./types";
 import { usageColor } from "../../utils/hostMetricUi";
 
@@ -71,11 +74,118 @@ const emit = defineEmits<{
   /** 批量动作：一次选择多行时由父级统一确认一次，避免弹 N 个确认框 */
   (e: "restart-many", rows: Record<string, any>[]): void;
   (e: "kill-many", rows: Record<string, any>[]): void;
+  /** 挂起 / 恢复进程（只改运行态） */
+  (e: "suspend", row: Record<string, any>): void;
+  (e: "resume", row: Record<string, any>): void;
+  /** 优先级 / 亲和设置完成，父级据此提示 */
+  (e: "tuned", message: string): void;
   (e: "analyze"): void;
 }>();
 
 /** 排名依据：CPU 还是内存 */
 const metric = ref<"cpu" | "mem">("cpu");
+
+/* ---------- 可选列（用户可自助开关，设置随本机持久化） ---------- */
+
+/** 可选列标识 */
+type ExtraColumn = "threads" | "handles" | "start";
+
+/** 可选列的宽度（宽档 / 中间档），窄档一律隐藏 */
+const EXTRA_WIDTH: Record<ExtraColumn, { wide: string; mid: string }> = {
+  threads: { wide: "62px", mid: "56px" },
+  handles: { wide: "62px", mid: "56px" },
+  start: { wide: "minmax(72px, 104px)", mid: "72px" },
+};
+
+const EXTRA_COLUMNS: Array<{ key: ExtraColumn; label: string; tip: string }> = [
+  { key: "threads", label: "线程数", tip: "进程当前线程数量" },
+  { key: "handles", label: "句柄数", tip: "仅进程详情端点返回时可用，取不到显示 —" },
+  { key: "start", label: "启动时间", tip: "进程启动时刻" },
+];
+
+/** 列标识 → 显示名，模板里直接查表，避免在模板内写 find 回调（noImplicitAny） */
+const EXTRA_LABEL: Record<ExtraColumn, string> = {
+  threads: "线程数",
+  handles: "句柄数",
+  start: "启动时间",
+};
+
+const COLUMN_STORE_KEY = "monitor:host-profile:process-columns";
+
+/** 列选择浮层是否展开 */
+const columnMenuOpen = ref(false);
+
+/** 已启用的可选列 */
+const extraColumns = ref<ExtraColumn[]>(loadExtraColumns());
+
+/**
+ * 读取本机记住的列配置。
+ *
+ * <p>只接受已知列名：旧版本或被手改过的值不能把栅格拼坏。</p>
+ */
+function loadExtraColumns(): ExtraColumn[] {
+  try {
+    const raw = localStorage.getItem(COLUMN_STORE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((k: unknown): k is ExtraColumn =>
+      typeof k === "string" && EXTRA_COLUMNS.some(c => c.key === k));
+  } catch {
+    return [];
+  }
+}
+
+/** 切换某个可选列并持久化 */
+function toggleExtraColumn(key: ExtraColumn): void {
+  const next = extraColumns.value.includes(key)
+    ? extraColumns.value.filter(k => k !== key)
+    : [...extraColumns.value, key];
+  extraColumns.value = next;
+  try {
+    localStorage.setItem(COLUMN_STORE_KEY, JSON.stringify(next));
+  } catch {
+    // 存储不可用（隐私模式）时本次会话仍生效，不阻断
+  }
+}
+
+/**
+ * 按当前列配置拼出三档栅格。
+ *
+ * <p>固定列：勾选框 / 展开箭头 / 图标 / 进程名 / 占用条 / 数值 / PID / 用户；
+ * 可选列插在「数值」之后、「PID」之前，与表头顺序一一对应——
+ * 表头与行共用同一个 CSS 变量，任一处顺序改动都必须同步这里。</p>
+ */
+const procCols = computed(() => {
+  const wide: string[] = ["18px", "14px", "28px", "minmax(96px, 150px)", "1fr", "82px"];
+  const mid: string[] = ["18px", "12px", "26px", "minmax(90px, 1fr)", "minmax(60px, .8fr)", "62px"];
+  const narrow: string[] = ["18px", "12px", "26px", "minmax(80px, 1fr)", "64px"];
+  for (const key of extraColumns.value) {
+    wide.push(EXTRA_WIDTH[key].wide);
+    mid.push(EXTRA_WIDTH[key].mid);
+  }
+  wide.push("76px", "minmax(60px, 92px)");
+  mid.push("52px");
+  return {
+    "--proc-cols-wide": wide.join(" "),
+    "--proc-cols-mid": mid.join(" "),
+    "--proc-cols-narrow": narrow.join(" "),
+  } as Record<string, string>;
+});
+
+/** 行内某可选列的展示值 */
+function extraCellText(row: Record<string, any>, key: ExtraColumn): string {
+  if (key === "threads") {
+    const v = row.threads ?? row.threadCount;
+    return v == null ? "—" : String(v);
+  }
+  if (key === "handles") {
+    const v = row.handles ?? row.handleCount;
+    return v == null ? "—" : String(v);
+  }
+  const v = row.startTime;
+  return v == null || String(v).trim() === "" ? "—" : String(v);
+}
 
 /** 表头排序键：value 跟随当前指标（CPU/内存），另支持进程名 / PID / 用户 */
 const sortKey = ref<"value" | "name" | "pid" | "user">("value");
@@ -139,6 +249,8 @@ const parentFailed = ref<Set<number>>(new Set());
 const childrenFailed = ref<Set<number>>(new Set());
 /** 线程查询失败的 pid（接口不可达/超时，与「无线程」区分） */
 const threadsFailed = ref<Set<number>>(new Set());
+/** 本次会话内被挂起的 pid：进程列表不返回挂起态，只能记在本地用于切换按钮语义 */
+const pausedPids = ref<Set<number>>(new Set());
 /** 正在拉取详情的 pid（防重复请求） */
 const loadingDetail = ref<number | null>(null);
 
@@ -182,6 +294,36 @@ const view = computed<ProcView[]>(() => {
   return list;
 });
 const inspectedProcess = computed(() => view.value.find(p => p.pid === expandedPid.value) ?? null);
+
+/** 当前检视的进程是否已被本次会话挂起 */
+const inspectedPaused = computed(() => {
+  const pid = inspectedProcess.value?.pid;
+  return pid != null && pausedPids.value.has(pid);
+});
+
+/**
+ * 切换挂起 / 恢复。
+ *
+ * <p>进程列表不返回挂起态，因此「已挂起」只在本组件内记忆；刷新页面后按钮回到「挂起」，
+ * 对已挂起的进程再点一次也只是幂等挂起，不会造成状态错乱。</p>
+ *
+ * @param row 目标进程行
+ */
+function togglePause(row: Record<string, any>): void {
+  const pid = Number(row?.pid ?? 0);
+  if (pid <= 0) return;
+  const next = new Set(pausedPids.value);
+  if (next.has(pid)) {
+    next.delete(pid);
+    pausedPids.value = next;
+    emit("resume", row);
+  } else {
+    next.add(pid);
+    pausedPids.value = next;
+    emit("suspend", row);
+  }
+}
+
 watch(() => props.rows, () => {
   if (expandedPid.value != null && !props.rows.some(r => numOf(r.pid) === expandedPid.value)) expandedPid.value = null;
 });
@@ -464,6 +606,35 @@ function stateLabelOf(row: Record<string, any> | null | undefined): string {
  * <p>用 pid 集合而不是行引用：翻页 / 刷新后行对象会整体换新，持有引用会让
  * 「已选 3 个」停留在上一页的对象上，接着点批量结束就会打到已经不存在的 pid。</p>
  */
+/** 高亮规则（按主机 + 全局） */
+const highlightRules = ref<HighlightRule[]>([]);
+
+async function loadHighlightRules(): Promise<void> {
+  if (props.hostId == null) {
+    highlightRules.value = [];
+    return;
+  }
+  try {
+    highlightRules.value = await fetchHighlightRules(props.hostId);
+  } catch {
+    highlightRules.value = [];
+  }
+}
+
+watch(() => props.hostId, () => { void loadHighlightRules(); }, { immediate: true });
+// 规则编辑器保存后自增版本号：不换主机也要重新拉一次，否则着色要等切分区或刷新
+watch(highlightRulesVersion, () => { void loadHighlightRules(); });
+
+/** 命中第一条启用规则即着色；匹配失败不影响行渲染 */
+function rowHighlightStyle(p: ProcView): Record<string, string> {
+  const raw = p.raw as Record<string, any>;
+  return highlightStyleOf(highlightRules.value, {
+    name: raw.name,
+    cmdline: raw.command ?? raw.cmdline,
+    user: raw.user,
+  });
+}
+
 const selected = ref<Set<number>>(new Set());
 
 /** Shift 区间的锚点（上一次不带修饰键点中的行） */
@@ -610,6 +781,19 @@ const ctxItems = computed<CtxItem[]>(() => {
       action: () => rowCommand("restart"),
     },
     {
+      label: "挂起进程",
+      icon: "VideoPause",
+      hint: "暂停运行，不终止",
+      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText,
+      action: () => rowCommand("suspend"),
+    },
+    {
+      label: "调整优先级 / 亲和",
+      icon: "SetUp",
+      disabled: !row || numOf(row.pid) <= 0,
+      action: () => rowCommand("tune"),
+    },
+    {
       label: multi ? `结束所选 ${n} 个进程` : "结束进程",
       icon: "CircleClose",
       danger: true,
@@ -627,12 +811,23 @@ const ctxItems = computed<CtxItem[]>(() => {
     },
     { label: "", action: () => undefined },
     { label: "内存分析", icon: "DataAnalysis", action: () => rowCommand("analyze") },
+    {
+      label: "释放内存",
+      icon: "MagicStick",
+      hint: "释放工作集，不结束进程",
+      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText,
+      action: () => rowCommand("release-memory"),
+    },
   ];
 });
 
 /** 属性弹框状态：行数据单独存一份，弹框打开期间列表刷新不影响已打开的对象 */
 const propsVisible = ref(false);
 const propsRow = ref<Record<string, any> | null>(null);
+
+/** 优先级 / 亲和调整弹框 */
+const tuneVisible = ref(false);
+const tuneRow = ref<Record<string, any> | null>(null);
 
 function closeRowContextMenu(): void {
   if (!ctxMenu.visible) return;
@@ -653,7 +848,8 @@ function onRowContextMenu(e: MouseEvent, p: ProcView): void {
   ctxMenu.row = p.raw;
 }
 
-type RowCommand = "restart" | "kill" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command";
+type RowCommand = "restart" | "kill" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command"
+  | "suspend" | "tune" | "release-memory";
 
 function rowCommand(cmd: RowCommand): void {
   // 先取出目标行再关菜单：关闭菜单会清空 ctxMenu.row
@@ -671,6 +867,13 @@ function rowCommand(cmd: RowCommand): void {
       if (many) emit("restart-many", rows);
       else emit("restart", row);
       return;
+    case "suspend":
+      emit("suspend", row);
+      return;
+    case "tune":
+      tuneRow.value = row;
+      tuneVisible.value = true;
+      return;
     case "kill":
       if (many) emit("kill-many", rows);
       else emit("kill", row);
@@ -687,10 +890,35 @@ function rowCommand(cmd: RowCommand): void {
     case "copy-command":
       void copyText(String(row.command ?? ""), "命令行");
       return;
+    case "release-memory":
+      void releaseProcessMemory(row);
+      return;
     default:
   }
 }
 
+
+
+/** 释放单个进程工作集：二次确认后调用后端，进程不会被结束 */
+async function releaseProcessMemory(row: Record<string, any>): Promise<void> {
+  const pid = numOf(row.pid);
+  if (pid <= 0 || props.hostId == null) return;
+  try {
+    await message.confirm(
+      `将释放进程「${row.name ?? pid}」(PID ${pid}) 的工作集，进程不会结束。是否继续？`,
+      "释放内存确认",
+    );
+  } catch {
+    return;
+  }
+  try {
+    const res = await releaseMemory(props.hostId, pid);
+    if (res?.success) message.success(res.message || "已释放内存");
+    else message.error(res?.message || "释放内存失败");
+  } catch (e: any) {
+    message.error(e?.message || "释放内存失败");
+  }
+}
 
 const contextMenuItems = computed<ReContextMenuItem[]>(() => ctxItems.value.map((item, index) => ({
   label: item.label, icon: item.icon, danger: item.danger, disabled: item.disabled,
@@ -734,14 +962,22 @@ function onContextMenuSelect(command: string): void {
       <div class="proc-pid-filter">
         <ReInput v-model="pidFilter" placeholder="PID" clearable prefix-icon="Search" style="width: 96px" />
       </div>
+      <ReButton
+        icon="Grid"
+        layout="square"
+        :show-text="false"
+        title="显示列"
+        tip="选择要显示的列"
+        @click="columnMenuOpen = !columnMenuOpen"
+      />
       <ReButton icon="DataAnalysis" layout="square" :show-text="false" title="内存分析" tip="内存分析" @click="emit('analyze')" />
     </template>
 
-    <div class="proc-workspace">
+    <div class="proc-workspace" :style="procCols">
       <aside class="proc-inspector" aria-label="选中进程详情">
         <template v-if="inspectedProcess">
           <div class="proc-inspector__identity">
-            <span class="proc-inspector__eyebrow"><ReIcon name="Cpu" :size="14" />进程详情<button type="button" class="proc-inspector__end" aria-label="结束该进程" title="结束该进程" :disabled="inspectedProcess.pid <= 0 || busyKey === `kill-${inspectedProcess.pid}` || !!busyText" @click="emit('kill', inspectedProcess.raw)"><ReIcon name="SwitchButton" :size="16" /></button><button type="button" aria-label="收起进程详情" title="收起详情" @click="expandedPid = null"><ReIcon name="Close" :size="16" /></button></span>
+            <span class="proc-inspector__eyebrow"><ReIcon name="Cpu" :size="14" />进程详情<button type="button" class="proc-inspector__pause" :aria-label="inspectedPaused ? '恢复该进程' : '挂起该进程'" :title="inspectedPaused ? '恢复该进程' : '挂起该进程'" :disabled="inspectedProcess.pid <= 0 || !!busyText" @click="togglePause(inspectedProcess.raw)"><ReIcon :name="inspectedPaused ? 'VideoPlay' : 'VideoPause'" :size="16" /></button><button type="button" class="proc-inspector__end" aria-label="结束该进程" title="结束该进程" :disabled="inspectedProcess.pid <= 0 || busyKey === `kill-${inspectedProcess.pid}` || !!busyText" @click="emit('kill', inspectedProcess.raw)"><ReIcon name="SwitchButton" :size="16" /></button><button type="button" aria-label="收起进程详情" title="收起详情" @click="expandedPid = null"><ReIcon name="Close" :size="16" /></button></span>
             <strong>{{ inspectedProcess.raw.name || '未命名进程' }}</strong>
             <span class="proc-inspector__meta">PID {{ inspectedProcess.pid }}<span>·</span>{{ stateLabelOf(inspectedProcess.raw) === '—' ? '状态未采集' : stateLabelOf(inspectedProcess.raw) }}</span>
           </div>
@@ -749,6 +985,7 @@ function onContextMenuSelect(command: string): void {
           <dl class="proc-inspector__facts">
             <div><dt>属主</dt><dd>{{ inspectedProcess.raw.user || '—' }}</dd></div>
             <div><dt>父进程</dt><dd :title="parentTitle(inspectedProcess)">{{ parentLabel(inspectedProcess) }}</dd></div>
+            <div><dt>线程数</dt><dd>{{ inspectedProcess.raw.threads ?? '未采集' }}</dd></div>
             <div><dt>启动时间</dt><dd>{{ inspectedProcess.raw.startTime || '—' }}</dd></div>
           </dl>
           <div class="proc-inspector__command"><span>可执行路径</span><p>{{ inspectedProcess.raw.path || '未采集' }}</p><span>命令行</span><p>{{ inspectedProcess.raw.command || '未采集' }}</p></div>
@@ -758,6 +995,25 @@ function onContextMenuSelect(command: string): void {
         <div :id="inspectorId" class="proc-inspector__runtime"></div>
       </aside>
       <div class="proc-list">
+      <!-- 列选择：方形按钮触发，勾选即生效并持久化；点空白处收起 -->
+      <div v-if="columnMenuOpen" class="proc-colmenu" role="dialog" aria-label="选择显示的列">
+        <div class="proc-colmenu__head">
+          <span>显示的列</span>
+          <button type="button" class="proc-colmenu__close" aria-label="关闭列选择" title="关闭" @click="columnMenuOpen = false">
+            <ReIcon name="Close" :size="13" />
+          </button>
+        </div>
+        <label v-for="col in EXTRA_COLUMNS" :key="col.key" class="proc-colmenu__item" :title="col.tip">
+          <input
+            type="checkbox"
+            :checked="extraColumns.includes(col.key)"
+            @change="toggleExtraColumn(col.key)"
+          />
+          <span>{{ col.label }}</span>
+        </label>
+        <p class="proc-colmenu__tip">窄屏（&lt; 901px）自动隐藏扩展列，设置会在下次打开时沿用。</p>
+      </div>
+
       <!-- 表头：全选 + 列名。列顺序与行内栅格一一对应，扫读时不必靠猜 -->
       <div class="proc-head">
         <label class="proc-check" title="全选本页">
@@ -789,6 +1045,12 @@ function onContextMenuSelect(command: string): void {
           :title="metric === 'cpu' ? '按 CPU 占用排序' : '按内存占用排序'"
           @click="sortBy('value')"
         >{{ metric === 'cpu' ? 'CPU%' : '内存' }}<i class="proc-sort__caret">{{ caretOf('value') }}</i></span>
+        <span
+          v-for="col in extraColumns"
+          :key="col"
+          :class="['proc-head__r', `proc-head__${col}`]"
+          :title="EXTRA_LABEL[col]"
+        >{{ EXTRA_LABEL[col] }}</span>
         <span
           class="proc-head__r proc-head__pid proc-sort"
           :class="{ on: sortKey === 'pid' }"
@@ -855,6 +1117,7 @@ function onContextMenuSelect(command: string): void {
         v-for="p in view"
         :key="p.pid"
         :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid), busy: !!busyLabelOf(p) }]"
+        :style="rowHighlightStyle(p)"
         @contextmenu.prevent.stop="onRowContextMenu($event, p)"
       >
             <div class="proc-main" role="button" tabindex="0" :aria-expanded="expandedPid === p.pid" :aria-controls="inspectorId" :aria-label="`查看 ${p.raw.name || '进程'}（PID ${p.pid}）详情`" @keydown.enter.prevent="toggleRow(p.pid)" @keydown.space.prevent="toggleRow(p.pid)" @click="($event.shiftKey ? toggleSelect(p.pid, true) : toggleRow(p.pid))">
@@ -885,6 +1148,11 @@ function onContextMenuSelect(command: string): void {
               </span>
 
               <b class="proc-val pf-mono" :style="{ color: metric === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }">{{ p.valueText }}</b>
+              <span
+                v-for="col in extraColumns"
+                :key="col"
+                :class="['proc-extra', `proc-${col}`, 'pf-mono', 'pf-dim']"
+              >{{ extraCellText(p.raw, col) }}</span>
               <span class="proc-pid pf-mono pf-dim">{{ p.pid }}</span>
               <span class="proc-user pf-dim pf-ellipsis">{{ p.raw.user || "—" }}</span>
             </div>
@@ -994,6 +1262,14 @@ function onContextMenuSelect(command: string): void {
       :host-id="hostId"
       :rows="rows"
     />
+
+    <!-- 优先级 / CPU 亲和调整 -->
+    <ProfileProcessTune
+      v-model="tuneVisible"
+      :row="tuneRow"
+      :host-id="hostId"
+      @applied="(message: string) => { tuneVisible = false; emit('tuned', message); }"
+    />
 </template>
 
 <style scoped lang="scss">
@@ -1039,15 +1315,25 @@ function onContextMenuSelect(command: string): void {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  position: relative;
 }
 .pfs--process :deep(.pfs-body) { container-type: inline-size; }
+/*
+ * 进程行栅格：列配置由脚本按用户选择写入 --proc-cols / --proc-cols-mid / --proc-cols-narrow，
+ * 表头与行共用同一变量，三档宽度各自一套，避免两处硬编码错位。
+ */
+.proc-workspace,
+.proc-head,
+.proc-main { --proc-cols: var(--proc-cols-wide, 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px)); }
 .proc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); gap: var(--space-4); min-height: 0; height: 100%; }
 .proc-workspace > .proc-list { grid-area: 1 / 1; min-width: 0; overflow: auto; padding: 1px; }
 .proc-inspector { grid-area: 1 / 2; min-width: 0; overflow: auto; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
 .proc-inspector__identity { padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .proc-inspector__eyebrow { display: flex; align-items: center; gap: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .proc-inspector__eyebrow button { display: grid; place-items: center; margin-left: 0; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-secondary); background: var(--bg-container); cursor: pointer; }
-.proc-inspector__eyebrow .proc-inspector__end { margin-left: auto; color: var(--status-error-text); }
+.proc-inspector__eyebrow .proc-inspector__pause { margin-left: auto; color: var(--brand-600); }
+.proc-inspector__eyebrow .proc-inspector__pause:disabled { opacity: .5; cursor: not-allowed; }
+.proc-inspector__eyebrow .proc-inspector__end { color: var(--status-error-text); }
 .proc-inspector__eyebrow .proc-inspector__end:disabled { opacity: .5; cursor: not-allowed; }
 .proc-inspector__identity > strong { display: block; margin-top: var(--space-2); font-size: var(--font-size-title); font-weight: 600; overflow-wrap: anywhere; }
 .proc-inspector__meta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--font-size-caption); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
@@ -1072,9 +1358,33 @@ function onContextMenuSelect(command: string): void {
 .proc-inspector__runtime .proc-thread__name { flex-basis: 45%; }
 .proc-inspector__runtime .proc-child { flex-wrap: wrap; }
 .proc-inspector__runtime .proc-acts { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+
+/* 列选择浮层：定位在工具区下方，不改变列表布局 */
+.proc-colmenu {
+  position: absolute;
+  top: var(--control-height-md);
+  right: var(--space-4);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 168px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md, 0 8px 24px var(--border-default));
+}
+.proc-colmenu__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-1) var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.proc-colmenu__close { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-tertiary); background: transparent; cursor: pointer; }
+.proc-colmenu__close:hover { background: var(--bg-hover); color: var(--text-primary); }
+.proc-colmenu__item { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-sm); font-size: var(--font-size-small); color: var(--text-secondary); cursor: pointer; }
+.proc-colmenu__item:hover { background: var(--bg-hover); }
+.proc-colmenu__item input { accent-color: var(--brand-500); }
+.proc-colmenu__tip { margin: 0; padding: var(--space-1) var(--space-2) var(--space-2); font-size: var(--font-size-caption); line-height: 1.6; color: var(--text-tertiary); }
 .proc-main:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; border-radius: var(--radius-sm); }
 @container (min-width: 901px) {
-  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: 18px 12px 26px minmax(90px, 1fr) minmax(60px, .8fr) 62px 52px; gap: var(--space-2); }
+  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: var(--proc-cols-mid, 18px 12px 26px minmax(90px, 1fr) minmax(60px, .8fr) 62px 52px); gap: var(--space-2); }
   .proc-workspace .proc-head__user, .proc-workspace .proc-user { display: none; }
   .proc-workspace .proc-compare-hint { width: 100%; margin-left: 0; }
 }
@@ -1083,14 +1393,15 @@ function onContextMenuSelect(command: string): void {
   .proc-workspace > .proc-list { overflow: visible; }
   .proc-inspector { order: -1; max-height: 420px; overflow: auto; }
   .proc-inspector__empty { min-height: 160px; }
-  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: 18px 12px 26px minmax(80px, 1fr) 64px; gap: var(--space-2); }
-  .proc-workspace :is(.proc-head__bar, .proc-head__pid, .proc-head__user, .proc-bar-wrap, .proc-pid, .proc-user) { display: none; }
+  .proc-workspace .proc-head, .proc-workspace .proc-main { grid-template-columns: var(--proc-cols-narrow, 18px 12px 26px minmax(80px, 1fr) 64px); gap: var(--space-2); }
+  .proc-workspace :is(.proc-head__bar, .proc-head__pid, .proc-head__user, .proc-bar-wrap, .proc-pid, .proc-user,
+    .proc-head__threads, .proc-head__handles, .proc-head__start, .proc-threads, .proc-handles, .proc-start) { display: none; }
 }
 
 /* 表头：与 .proc-main 同一套栅格，列宽必须逐字一致，否则表头会错位 */
 .proc-head {
   display: grid;
-  grid-template-columns: 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px);
+  grid-template-columns: var(--proc-cols);
   gap: 10px;
   align-items: center;
   padding: 2px 8px 4px;
@@ -1365,7 +1676,7 @@ function onContextMenuSelect(command: string): void {
 }
 .proc-main {
   display: grid;
-  grid-template-columns: 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px);
+  grid-template-columns: var(--proc-cols);
   gap: 10px;
   align-items: center;
   padding: 6px 8px;
@@ -1663,10 +1974,10 @@ function onContextMenuSelect(command: string): void {
 
 @media (max-width: 720px) {
   .proc-head {
-    grid-template-columns: 18px 14px 28px 1fr 74px;
+    grid-template-columns: var(--proc-cols-narrow, 18px 14px 28px 1fr 74px);
   }
   .proc-main {
-    grid-template-columns: 18px 14px 28px 1fr 74px;
+    grid-template-columns: var(--proc-cols-narrow, 18px 14px 28px 1fr 74px);
   }
   .proc-head__bar,
   .proc-head__pid,

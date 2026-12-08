@@ -294,6 +294,28 @@ export interface BackupHistoryQuery {
   dbName?: string;
 }
 
+/** 历史分页查询条件 */
+export interface BackupHistoryPageQuery {
+  /** 每页条数（1~500，默认 20） */
+  pageSize?: number;
+  /** 页码，从 1 起（默认 1） */
+  pageNum?: number;
+  /** 数据源中心 ID（可选） */
+  datasourceId?: number | null;
+  /** 数据库名（可选，后端优先于 datasourceId） */
+  dbName?: string;
+  /** 关键字：匹配库名 / 备份目录 / 错误信息 */
+  keyword?: string;
+}
+
+/** 历史分页结果 */
+export interface BackupHistoryPage {
+  records: BackupHistoryRow[];
+  total: number;
+  pageNum: number;
+  pageSize: number;
+}
+
 // ==================== 查询 ====================
 
 /**
@@ -340,6 +362,34 @@ export const fetchBackupHistory = (query: number | BackupHistoryQuery = 50) => {
   if (q.dbName) params.push(`dbName=${encodeURIComponent(q.dbName)}`);
   return http().get(`${B}/history?${params.join("&")}`).then(r => unwrap<BackupHistoryRow[]>(r));
 };
+
+/**
+ * 分页查询备份历史（服务端分页 + 关键字检索）。
+ *
+ * <p>历史随每次备份增长，前端只取固定条数会让超出部分不可见、不可删；
+ * 本方法让页面做真分页，搜索也在服务端完成，避免「搜不到」被误读成「没有」。</p>
+ *
+ * @param query 页码、每页条数、可选过滤与关键字
+ * @returns 当前页记录与过滤后总数
+ */
+export const fetchBackupHistoryPage = (query: BackupHistoryPageQuery = {}) => {
+  const params = [
+    `pageSize=${query.pageSize ?? 20}`,
+    `pageNum=${query.pageNum ?? 1}`,
+  ];
+  if (query.datasourceId != null) params.push(`datasourceId=${query.datasourceId}`);
+  if (query.dbName) params.push(`dbName=${encodeURIComponent(query.dbName)}`);
+  if (query.keyword) params.push(`keyword=${encodeURIComponent(query.keyword)}`);
+  return http().get(`${B}/history/page?${params.join("&")}`).then(r => unwrap<BackupHistoryPage>(r));
+};
+
+/**
+ * 批量清理「产物已不存在」的历史记录。
+ *
+ * @returns 清理条数
+ */
+export const purgeUnavailableBackupHistory = () =>
+  http().delete(`${B}/history/unavailable`).then(r => unwrap<number>(r));
 
 // ==================== 命令 ====================
 
@@ -406,6 +456,17 @@ export interface BackupQueueItem {
  */
 export const fetchBackupQueue = (limit = 20) =>
   http().get(`${B}/queue?limit=${limit}`).then(r => unwrap<BackupQueueItem[]>(r));
+
+/**
+ * 近期失败/取消的队列任务（可重试）。
+ *
+ * <p>失败任务会从队列视图消失、只留一条备份记录，用户因此找不到重试入口；
+ * 这个端点单独返回最近一批终态失败任务，配合 {@link retryDatabaseBackup} 使用。</p>
+ *
+ * @param limit 最多返回条数
+ */
+export const fetchRetryableQueue = (limit = 10) =>
+  http().get(`${B}/queue/retryable?limit=${limit}`).then(r => unwrap<BackupQueueItem[]>(r));
 
 /** 队列调度配置：串行立即执行（默认）或固定间隔执行。 */
 export interface BackupQueueSettings {

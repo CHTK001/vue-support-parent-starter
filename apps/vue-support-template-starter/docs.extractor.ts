@@ -53,12 +53,20 @@ export function createContractReader(repo: string, files: string[]) {
     const file = actual(node.getSourceFile().fileName)
     const relative = path.relative(repo, file).replaceAll('\\', '/')
     // 继承自 node_modules 的声明（如 Element Plus 的 Props）只保留包内路径，避免长串相对路径挤满表格。
-    const readable = relative.startsWith('../') && relative.includes('node_modules/')
-      ? relative.slice(relative.lastIndexOf('node_modules/') + 'node_modules/'.length)
+    const inModules = relative.lastIndexOf('node_modules/')
+    const readable = inModules >= 0
+      ? relative.slice(inModules + 'node_modules/'.length)
       : relative
     return `${readable}:${node.getSourceFile().getLineAndCharacterOfPosition(node.getStart()).line + 1}`
   }
-  const cleanDocumentation = (value: string) => value.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  const cleanDocumentation = (value: string) => value
+    // TS/JSDoc 链接标记在两种取文档方式下写法不同（{@link x} 与已剥掉的 x），
+    // 先统一成纯文本，重复段落才能被识别为同一句。
+    .replace(/\{@(?:link|linkcode|linkplain)\s+([^}|]+)(?:\|[^}]*)?\}/g, '$1')
+    .replace(/\{@(?:code|literal)\s+([^}]+)\}/g, '$1')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
   /**
    * 合并多段说明：JSDoc 正文、@remarks 与 symbol 文档常常是同一句话，
    * 直接拼接会重复。这里去空白、去掉已被包含的片段、用更完整的片段替换其子集。
@@ -93,10 +101,11 @@ export function createContractReader(repo: string, files: string[]) {
     })
     return mergeParts(parts)
   }
-  const docs = (symbol?: ts.Symbol, declaration?: ts.Node) => mergeParts([
-    symbol ? ts.displayPartsToString(symbol.getDocumentationComment(checker)) : '',
-    comment(declaration),
-  ])
+  const docs = (symbol?: ts.Symbol, declaration?: ts.Node) => {
+    // symbol 文档已是完整 JSDoc（链接会渲染成名字）；与声明节点正文拼接会得到两份措辞不同的副本。
+    const symbolText = cleanDocumentation(symbol ? ts.displayPartsToString(symbol.getDocumentationComment(checker)) : '')
+    return symbolText || comment(declaration)
+  }
   const documented = (symbol?: ts.Symbol, declaration?: ts.Node) => docs(symbol, declaration)
   const typeText = (type: ts.Type, node?: ts.Node) => checker.typeToString(type, node, formatFlags)
   const getType = (symbol: ts.Symbol, node: ts.Node) => checker.getTypeOfSymbolAtLocation(symbol, symbol.valueDeclaration || symbol.declarations?.[0] || node)
@@ -326,30 +335,69 @@ export function createContractReader(repo: string, files: string[]) {
       if (declaration && ts.isInterfaceDeclaration(declaration)) {
         for (const field of fields(checker.getTypeAtLocation(declaration), declaration)) {
           const previous = props.get(field.name)
-          props.set(field.name, {...previous,...field,default:previous?.default ?? null,source:field.source})
+          // 接口声明通常没有说明，保留包装组件运行时 props 上的 JSDoc。
+          props.set(field.name, {...previous, ...field, default: previous?.default ?? null, description: field.description || previous?.description || '', source: field.source})
         }
         for (const symbol of checker.getPropertiesOfType(checker.getTypeAtLocation(declaration))) addType(getType(symbol,declaration),declaration,symbol.name)
       }
        // 默认值以 Element Plus 自身的 segmentedProps 声明为准，不在文档侧硬编码；
        // 已由 withDefaults 声明的组件自有默认值不变。
-      const imported = (local: string) => {
+      const runtimeModule = (() => {
         for (const statement of ast.statements) {
           if (!ts.isImportDeclaration(statement)) continue
           const bindings = statement.importClause?.namedBindings
           if (!bindings || !ts.isNamedImports(bindings)) continue
-          const specifier = bindings.elements.find(element => element.name.text === local)
+          const specifier = bindings.elements.find(element => element.name.text === 'segmentedProps')
           if (!specifier) continue
-          const symbol = symbolOf(specifier.name)
-          const value = symbol?.valueDeclaration
-          if (value && ts.isVariableDeclaration(value)) return value.initializer
+          // 用符号的声明位置定位真实模块：直接 resolve 'element-plus' 会落到包根索引，
+          // 那里只有再导出，没有 segmentedProps 的初始值。
+          const declarationFile = symbolOf(specifier.name)?.valueDeclaration?.getSourceFile().fileName
+          if (!declarationFile) continue
+          // 类型声明（.d.ts）不带初始值，取同目录同名运行时模块。
+          const script = declarationFile.replace(/\.d\.ts$/, '.mjs')
+          if (fs.existsSync(script)) return script
         }
         return undefined
-      }
-      const nativeProps = imported('segmentedProps')
-      if (nativeProps) for (const entry of entries(nativeProps)) {
-        const option = entries(entry.value).find(item => item.name === 'default')
-        const prop = props.get(entry.name)
-        if (option && prop && prop.default === null) prop.default = text(option.value)
+      })()
+      if (runtimeModule) {
+        const runtime = ts.createSourceFile(runtimeModule, fs.readFileSync(runtimeModule, 'utf8'), ts.ScriptTarget.ESNext, true, ts.ScriptKind.JS)
+        const findProps = (root: ts.Node): ts.ObjectLiteralExpression | undefined => {
+          let found: ts.ObjectLiteralExpression | undefined
+          const walk = (node: ts.Node) => {
+            if (found) return
+            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'segmentedProps' && node.initializer) {
+              const value = ts.isCallExpression(node.initializer) ? node.initializer.arguments[0] : node.initializer
+              if (value && ts.isObjectLiteralExpression(value)) { found = value; return }
+            }
+            ts.forEachChild(node, walk)
+          }
+          walk(root)
+          return found
+        }
+        const nativeProps = findProps(runtime)
+        for (const member of nativeProps?.properties ?? []) {
+          if (!ts.isPropertyAssignment(member) || !ts.isIdentifier(member.name)) continue
+          const prop = props.get(member.name.text)
+          if (!prop) continue
+          const members = ts.isObjectLiteralExpression(member.initializer) ? member.initializer.properties : []
+          const fallback = members.find(item => ts.isPropertyAssignment(item) && ts.isIdentifier(item.name) && item.name.text === 'default')
+          if (prop.default === null && fallback && ts.isPropertyAssignment(fallback)) {
+            const value = fallback.initializer.getText().trim()
+            // void 0 / undefined 等同「没有显式默认值」，按未声明处理。
+            if (value && value !== 'void 0' && value !== 'undefined') prop.default = value
+          }
+          if (!prop.description) {
+            // createSourceFile 不挂 JSDoc 节点（jsDocParsingMode 对单独解析的 JS 不生效），
+            // 直接读属性前的注释块并去掉 @description 标签。
+            const leading = runtime.text.slice(member.getFullStart(), member.getStart())
+            const blocks = [...leading.matchAll(/\/\*\*([\s\S]*?)\*\//g)]
+            const raw = blocks.length ? blocks[blocks.length - 1][1] : ''
+            const description = cleanDocumentation(
+              raw.replace(/^\s*\*\s?/gm, ' ').replace(/@description\s*/g, ' '),
+            )
+            if (description) prop.description = description
+          }
+        }
       }
        slots.set('default',{name:'default',type:'{ item: ReSegmentedOption }',bindings:[],description:'自定义选项内容；收到原始选项。icon 布局中优先于 icon 插槽。'})
        slots.set('icon',{name:'icon',type:'{ item: ReSegmentedOption }',bindings:[],description:'icon 布局的图标内容，未提供 default 插槽时使用。'})

@@ -1,157 +1,184 @@
 <template>
-  <div class="message-skeleton">
-    <!-- 模拟交错排列的消息：奇数索引为用户消息，偶数索引为 AI 消息 -->
-    <template v-for="i in (count || 3)" :key="i">
-      <!-- 用户消息（奇数） -->
-      <div v-if="i % 2 === 1" class="skeleton-item skeleton-item--user">
-        <div class="skeleton-wrapper">
-          <div class="skeleton-content skeleton-content--user">
-            <div class="skeleton-line skeleton-line--short"></div>
-            <div class="skeleton-line skeleton-line--medium"></div>
-          </div>
-        </div>
-      </div>
+  <!--
+    会话初始化占位（消息还没拉回来 / 正在打开会话时显示）。
 
-      <!-- AI 消息（偶数） -->
-      <div v-else class="skeleton-item skeleton-item--assistant">
-        <div class="skeleton-wrapper">
-          <!-- 模型名称行：头像 + 名称 -->
-          <div class="skeleton-meta">
-            <div class="skeleton-avatar"></div>
-            <div class="skeleton-line skeleton-line--meta"></div>
-          </div>
-          <!-- 消息内容区 -->
-          <div class="skeleton-content">
-            <div class="skeleton-line skeleton-line--long"></div>
-            <div class="skeleton-line"></div>
-            <div class="skeleton-line skeleton-line--medium"></div>
-          </div>
-        </div>
-      </div>
-    </template>
+    视觉上与「思考中」同一套语言：品牌渐变头像块 + 星芒流光状态词 + 三点气泡，
+    取代原先整屏灰条骨架屏。这里不伪造任何消息正文：三点表达「还在加载」，
+    下方的浅色占位条只表示「消息区即将出现」。
+  -->
+  <div class="session-init" role="status">
+    <div class="session-init__head">
+      <span class="session-init__avatar" aria-hidden="true"><i></i></span>
+      <ThinkingLine class="session-init__line" active-text="正在加载会话…" :done="false" aria-hidden="true" />
+    </div>
+
+    <div class="session-init__bubble" aria-hidden="true">
+      <span class="session-init__dots"><i></i><i></i><i></i></span>
+    </div>
+
+    <div class="session-init__ghost" aria-hidden="true">
+      <i v-for="n in lineCount" :key="n" :style="{ width: n % 2 === 1 ? '72%' : '46%' }"></i>
+    </div>
+
+    <span class="sr-only">正在加载会话</span>
   </div>
 </template>
 
 <script setup lang="ts">
-defineProps<{
-  count?: number;
-}>();
+/**
+ * 会话初始化占位。
+ *
+ * <p>{@code count} 保留原骨架屏语义：表示「预计出现的消息行数」，这里换算成
+ * 浅色占位线条数；真正的活动感由星芒 + 三点承担。</p>
+ */
+import { computed } from 'vue'
+import ThinkingLine from './message-item/ThinkingLine.vue'
+
+const props = withDefaults(
+  defineProps<{
+    /** 预计消息行数（页面按历史条数传入），换算成占位线条数 */
+    count?: number
+  }>(),
+  { count: 2 },
+)
+
+const lineCount = computed(() => Math.max(2, Math.min(8, props.count * 2)))
 </script>
 
 <style scoped>
-.message-skeleton {
-  padding: 16px 0;
-}
-
-/* 消息项基础样式，对齐 MessageItem */
-.skeleton-item {
-  display: flex;
-  width: 100%;
-  margin-top: 20px;
-  margin-bottom: 25px;
-  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-}
-
-/* AI 消息布局 */
-.skeleton-item--assistant {
-  justify-content: flex-start;
-}
-
-/* 用户消息布局（右对齐） */
-.skeleton-item--user {
-  justify-content: flex-end;
-}
-
-/* 内容包装器 */
-.skeleton-wrapper {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-}
-
-.skeleton-item--user .skeleton-wrapper {
-  align-items: flex-end;
-}
-
-/* 元信息行（模型名称 + 头像） */
-.skeleton-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-/* 头像占位（仅 AI 消息有，22px 对齐 Avatar 组件） */
-.skeleton-avatar {
-  width: 22px;
-  height: 22px;
-  /* 原值 6px → sm 档 */
-  border-radius: var(--el-radius-sm, 6px);
-  background-color: color-mix(in srgb, var(--el-text-color-primary) 10%, var(--el-bg-color));
-  flex-shrink: 0;
-}
-
-/* 消息内容区 */
-.skeleton-content {
+.session-init {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  width: 85%;
+  padding: 8px 0;
+  animation: session-init-in 0.45s var(--ease-out) backwards;
 }
 
-/* 用户消息内容区（右对齐，宽度更窄） */
-.skeleton-content--user {
-  align-items: flex-end;
-  width: 50%;
+.session-init__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
 }
 
-/* 占位线条 */
-.skeleton-line {
-  height: 16px;
-  /* 原值 4px → xs 档 */
-  border-radius: var(--el-radius-xs, 4px);
-  background-color: color-mix(in srgb, var(--el-text-color-primary) 10%, var(--el-bg-color));
-  width: 100%;
+/* 品牌渐变头像块：与消息头像同尺寸档，角上一个菱形标记 */
+.session-init__avatar {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--brand-gradient);
+  box-shadow: var(--shadow-sm);
+  animation: session-init-glow 1.6s ease-in-out infinite;
 }
 
-.skeleton-line--meta {
-  width: 120px;
-  height: 14px;
+.session-init__avatar i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--text-inverse);
+  transform: rotate(45deg);
 }
 
-.skeleton-line--short {
-  width: 60%;
+.session-init__line {
+  min-width: 0;
 }
 
-.skeleton-line--medium {
-  width: 80%;
+/* 三点气泡：AI 侧内容位的“正在来”表达 */
+.session-init__bubble {
+  display: inline-flex;
+  width: fit-content;
+  margin-left: 40px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--bg-fill);
 }
 
-.skeleton-line--long {
-  width: 100%;
+.session-init__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-@keyframes pulse {
+.session-init__dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+  animation: session-init-bounce 1.1s ease-in-out infinite;
+}
 
+.session-init__dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.session-init__dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* 消息区占位条：低对比，只交代「下面会有内容」 */
+.session-init__ghost {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-left: 40px;
+  padding-top: 2px;
+}
+
+.session-init__ghost i {
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  animation: session-init-breathe 2s ease-in-out infinite;
+}
+
+@keyframes session-init-bounce {
   0%,
+  60%,
   100% {
-    opacity: 1;
+    transform: none;
+    opacity: 0.45;
   }
 
-  50% {
-    opacity: 0.5;
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
   }
 }
 
-/* 动效降级：系统开启「减少动态效果」时，骨架屏停止明暗呼吸。
-   为什么必须显式写 opacity: 1：这条 pulse 是 opacity 1 → 0.5 的无限循环，
-   直接删掉 animation 会让元素回到「未声明 opacity」的默认值 —— 恰好也是 1，
-   但那是隐式依赖。这里显式钉死成 1，让「正在加载」在停掉动画后
-   仍由那几根灰色占位条表达出来，而不是变成一片空白让人以为卡死。 */
+@keyframes session-init-glow {
+  50% {
+    box-shadow: 0 0 0 5px var(--brand-100);
+  }
+}
+
+@keyframes session-init-breathe {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes session-init-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .skeleton-item {
-    opacity: 1;
-    animation: none;
+  .session-init,
+  .session-init *,
+  .session-init *::before,
+  .session-init *::after {
+    animation: none !important;
+    transition-duration: 0.001ms !important;
+  }
+
+  .session-init__ghost i {
+    opacity: 0.8;
   }
 }
 </style>

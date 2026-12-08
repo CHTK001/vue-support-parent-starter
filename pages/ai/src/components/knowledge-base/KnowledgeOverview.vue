@@ -217,7 +217,7 @@
                 </span>
               </div>
             </div>
-            <ReEmpty v-else text="暂无活动，创建知识库、上传文档或生成图谱后会出现在这里" />
+            <ReEmpty v-else description="暂无活动，创建知识库、上传文档或生成图谱后会出现在这里" />
           </section>
         </aside>
       </div>
@@ -296,8 +296,8 @@ import { useI18n } from 'vue-i18n'
 import { Plus, Edit, Delete, Document, Select, Grid, UploadFilled, Search } from '@element-plus/icons-vue'
 import ReDialog from '@repo/ui/re-dialog'
 import ReInput from '@repo/ui/re-input'
-import ReButton from '@/components/ui/ReButton.vue'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 import heroIllustration from '@/assets/kb/kb-empty-hero.png'
 
 /** 最近活动条目 */

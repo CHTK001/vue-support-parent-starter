@@ -20,11 +20,17 @@ const props = defineProps<{ options: { label: string; value: string }[] }>()
 | `layout` | `default` / `modern` / `card` / `table` / `square` 等 |
 | `type` / `size` | 尺寸档位：`mini` / `small` / `default` / `large`，保留原高度 |
 | `multiple` / `filterable` / `clearable` | 多选、搜索与清空 |
+| `fitInputWidth` | 下拉选项面板是否与输入框等宽，默认 `true`；传 `false` 时按选项内容自适应。等宽时选项文案超长会省略号截断，悬停显示完整 tooltip |
 | `disabled` / `loading` | 禁用与远程加载提示 |
 
-标准和 Modern 的 Element 选择器使用单层描边，统一 12px 圆角，小号/mini 为 8px；
-聚焦时保持普通边框，不追加主色描边或光环；错误校验反馈保留。Modern 样式匹配当前 Element 的 `.el-select__wrapper`。
+标准和卡片式的选择器使用 1px `--border-default` 描边 + 12px 圆角（`--radius-lg`），叠顶部内高光与 `--shadow-sm` 微投影；
+悬浮时描边混 34% 品牌色，展开/聚焦时换成 `--brand-500` 描边并追加 `--focus-ring` 光环；禁用态转 `--bg-fill` + `--border-subtle`。
+下拉浮层统一 16px 圆角（`--radius-xl`）+ `--shadow-overlay` + 6px 内边距，选项 40px 高、8px 圆角，悬停 `--bg-hover`，
+选中项为 9% 品牌浅底 + `--brand-600` 文字。卡片式触发栏默认 36px；单选且选项带 `description` 时回显两行（主标题 + 说明）并升到 44px。
+颜色全部取 koi 令牌（`--bg-*` / `--border-*` / `--text-*` / `--brand-*`），`html.dark` 下自动切换，不写死 hex。
 选项、插槽、远程加载与键盘行为保持原实现。实时效果在模板项目 `/template/style`。
 ## 尺寸对齐
 
-默认下拉与 Modern 布局使用 small 28px、default 36px、large 44px，与 ReInput 和 ReDatePicker 一致；多选内容可继续换行增高。card / square 使用各自布局，保持原有交互。可在模板 `/template/style` 查看三档并排的真实控件。
+默认下拉与 Modern 布局使用 small 28px、default 36px、large 44px，与 ReInput 和 ReDatePicker 一致；多选内容可继续换行增高。
+卡片式（`layout="card"`）按卡片高度分档：small 40px、default 52px、large 56px、mini 32px —— 52px 是双行回显（主标题 14px/650 + 说明 11.5px）的基准，与 #430 的卡片式选择器一致；多选标签可换行增高。
+可在模板 `/template/style` 查看三档并排的真实控件。

@@ -1,6 +1,6 @@
 <template>
   <div class="task-list fade-in">
-    <ReSkeleton :loading="loading" :rows="3" :count="1" animated>
+    <ReSkeleton v-if="!loadError" :loading="loading" :rows="3" :count="1" animated>
       <div class="summary-row">
         <ReStatCard
           size="compact"
@@ -19,16 +19,17 @@
     <ReCard layout="simple" :radius="12" :padding="14" shadow="never">
       <div class="filter-bar">
         <ReSelect v-model="filters.monitorId" placeholder="选择资产" class="filter-select" clearable filterable
-          :data="monitors.map(m => ({ label: `${m.monitorName} (${m.monitorHost})`, value: String(m.id) }))" />
+          :data="monitors.map((m: MonitorItem) => ({ label: `${m.monitorName} (${m.monitorHost})`, value: String(m.id) }))" />
         <ReSelect v-model="filters.taskType" placeholder="任务类型" class="filter-select" clearable
           :data="[{ label: '全部', value: '' }, { label: '健康检查', value: 'HEALTH' }, { label: '指标采集', value: 'COLLECT' }, { label: '告警任务', value: 'ALERT' }, { label: '自定义', value: 'CUSTOM' }]" />
         <span class="filter-divider"></span>
         <ReButton show-text icon="RefreshLeft" plain @click="fetchList">刷新</ReButton>
-        <ReButton show-text icon="Plus" type="primary" @click="openAdd">新增任务</ReButton>
+        <ReButton show-text icon="Plus" type="primary" :disabled="loading || !!loadError" @click="openAdd">新增任务</ReButton>
       </div>
     </ReCard>
 
-    <ReTable :data="filtered" :loading="loading" border stripe class="task-table" :config="{ pagination: { enable: false }, toolbar: { enable: false } }" table-id="task-list">
+    <ReErrorState v-if="loadError" :type="loadErrorType" :description="loadError" :loading="loading" @retry="fetchList" />
+    <ReTable v-else :data="filtered" :loading="loading" border stripe class="task-table" :config="{ pagination: { enable: false }, toolbar: { enable: false } }" table-id="task-list">
       <ReTableColumn prop="taskName" label="任务名称" min-width="160">
         <template #default="{ row }"><span class="name-cell">{{ row.taskName }}</span></template>
       </ReTableColumn>
@@ -89,11 +90,18 @@
         <ReFormItem label="任务名称"><ReInput v-model="form.taskName" placeholder="例如：Redis 健康检查" /></ReFormItem>
         <ReFormItem label="所属资产">
           <ReSelect v-model="form.monitorId" style="width:100%" placeholder="请选择资产"
-            :data="monitors.map(m => ({ label: `${m.monitorName} (${m.monitorHost}:${m.monitorPort})`, value: m.id }))" />
+            :data="monitors.map((m: MonitorItem) => ({ label: `${m.monitorName} (${m.monitorHost}:${m.monitorPort})`, value: m.id }))" />
         </ReFormItem>
         <ReFormItem label="任务类型">
           <ReSelect v-model="form.taskType" style="width:100%"
             :data="[{ label: '健康检查 (HEALTH)', value: 'HEALTH' }, { label: '指标采集 (COLLECT)', value: 'COLLECT' }, { label: '告警任务 (ALERT)', value: 'ALERT' }, { label: '自定义 (CUSTOM)', value: 'CUSTOM' }]" />
+        </ReFormItem>
+        <ReFormItem label="采集方式">
+          <ReSelect v-model="form.provider" style="width:100%"
+            :data="[{ label: '本机采集（自动：sysinformer / metrics，不可用回退 OSHI）', value: 'LOCAL' }, { label: '终端命令 (TERMINAL)', value: 'TERMINAL' }, { label: 'HTTP 接口 (HTTP)', value: 'HTTP' }, { label: 'Prometheus (PROMETHEUS)', value: 'PROMETHEUS' }]" />
+        </ReFormItem>
+        <ReFormItem v-if="form.provider === 'HTTP'" label="HTTP 地址">
+          <ReInput v-model="form.httpUrl" placeholder="http://host:port/actuator/prometheus" />
         </ReFormItem>
         <ReFormItem label="任务配置 (JSON)">
           <ReInput v-model="form.collectConfig" type="textarea" :rows="3" placeholder='{"host":"192.168.1.10","port":6379}' />
@@ -110,7 +118,7 @@
       </ReForm>
     </ReDialog>
 
-    <ReCard layout="simple" :radius="14" :padding="0" shadow="never">
+    <ReCard v-if="!loadError" layout="simple" :radius="14" :padding="0" shadow="never">
       <template #header>
         <div class="bars-head">
           <div class="bars-title-wrap">
@@ -134,12 +142,16 @@ import { CronExpressionParser } from 'cron-parser'
 import { message } from '@repo/core'
 import { usePersistentFilters } from '@repo/utils'
 import { getTasks, saveTask, delTask, getMonitors, setTaskEnabled, triggerCollect } from '../../api'
+import type { MonitorItem } from '../../api/monitorApi'
+import ReErrorState, { type ErrorStateType } from '@repo/ui/re-error-state'
 import { useEchart } from '@repo/ui/hooks/useEchart'
 
 const tasks = ref<any[]>([])
 const monitors = ref<any[]>([])
 const monitorMap = ref(new Map<number, any>())
 const loading = ref(false)
+const loadError = ref('')
+const loadErrorType = ref<ErrorStateType>('error')
 const showDialog = ref(false)
 const editId = ref<number | null>(null)
 const form = ref<any>({ taskType: 'COLLECT', taskEnabled: 1 })
@@ -256,11 +268,19 @@ const fetchList = async () => {
     tasks.value = (t || []).map(normalizeTask)
     monitors.value = m
     monitorMap.value = new Map(m.map((x: any) => [x.id, x]))
+    loadError.value = ''
     // 数据变化后重绘分布图（容器 v-if 刚挂载时需等 DOM 更新完成）
     await nextTick()
     renderChart()
   } catch (e: any) {
-    if (requestId === listRequestId) message.error(e.message || '加载失败')
+    if (requestId === listRequestId) {
+      const status = e.response?.status
+      loadErrorType.value = status === 401 || status === 403 ? 'auth'
+        : status === 404 ? 'notFound'
+        : status >= 500 ? 'server'
+        : ['ERR_NETWORK', 'ECONNABORTED', 'ETIMEDOUT'].includes(e.code) ? 'network' : 'error'
+      loadError.value = e.message || '任务数据加载失败，请重新加载。'
+    }
   } finally {
     if (requestId === listRequestId) loading.value = false
   }
@@ -313,18 +333,29 @@ const openAdd = () => { editId.value = null; form.value = { taskType: 'COLLECT',
 const editRow = (row: any) => { editId.value = row.id; form.value = { ...row }; showDialog.value = true; calcCron() }
 
 /** 提交载荷：前端表单字段映射回后端实体列 */
-const toBackendPayload = (f: any) => ({
-  id: f.id,
-  monitorId: f.monitorId,
-  monitorTaskName: f.taskName,
-  serviceType: f.taskType,
-  provider: f.provider,
-  collectConfig: f.collectConfig,
-  monitorTaskCron: f.taskCron,
-  monitorTaskTimeout: f.monitorTaskTimeout,
-  monitorTaskEnabled: f.taskEnabled,
-  monitorTaskRemark: f.taskDescription || f.monitorTaskRemark,
-})
+const toBackendPayload = (f: any) => {
+  // HTTP 采集的地址统一写入 collectConfig.url，与 ServerHttpProvider 的读取口径一致；
+  // 表单单独给一个 URL 框，避免用户手拼 JSON 拼错键名。
+  let collectConfig = f.collectConfig
+  if (f.provider === 'HTTP' && f.httpUrl) {
+    let cfg: Record<string, unknown> = {}
+    try { cfg = JSON.parse((collectConfig || '').trim() || '{}') } catch { cfg = {} }
+    cfg.url = String(f.httpUrl).trim()
+    collectConfig = JSON.stringify(cfg)
+  }
+  return {
+    id: f.id,
+    monitorId: f.monitorId,
+    monitorTaskName: f.taskName,
+    serviceType: f.taskType,
+    provider: f.provider,
+    collectConfig,
+    monitorTaskCron: f.taskCron,
+    monitorTaskTimeout: f.monitorTaskTimeout,
+    monitorTaskEnabled: f.taskEnabled,
+    monitorTaskRemark: f.taskDescription || f.monitorTaskRemark,
+  }
+}
 
 const handleSave = async () => {
   // 保存前同步校验：JSON 合法性 + Cron 必填 + Cron 可解析；失败提示且不关弹窗、不发请求
@@ -378,11 +409,11 @@ onMounted(fetchList)
 .fade-in { animation: fadeIn 0.35s ease both; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 
+.task-list { display: flex; flex-direction: column; gap: 14px; }
 .summary-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 14px;
-  margin-bottom: 14px;
 }
 /* 统计卡视觉（圆角/无边框/双层柔光/悬停上浮）由 ReStatCard 的 re-surface 基线提供，
    此处不再覆写一遍，避免与基线重复且互相打架。 */
@@ -391,14 +422,9 @@ onMounted(fetchList)
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px;
-  background: var(--bg-container-card);
-  border-radius: var(--border-radius);
-  box-shadow: var(--shadow-card);
-  margin-bottom: 14px;
   flex-wrap: wrap;
 }
-.filter-select { width: 200px; }
+.filter-bar :deep(.filter-select) { flex: 0 1 200px; min-width: 160px; }
 .filter-divider {
   width: 1px;
   height: 24px;
@@ -473,7 +499,7 @@ onMounted(fetchList)
 
 @media (max-width: 768px) {
   .summary-row { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  .filter-select { width: 100%; }
+  .filter-bar :deep(.filter-select) { flex-basis: 100%; min-width: 0; }
   .filter-divider { display: none; }
 }
  </style>

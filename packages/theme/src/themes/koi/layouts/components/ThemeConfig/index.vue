@@ -419,8 +419,8 @@
                   </ReRadioGroup>
                 </div>
 
-                <!-- 一级磁贴形态（聚合胶囊条 / 散开卡片） -->
-                <div v-if="globalStore.dockMode !== 'minimal'" class="config-item">
+                <!-- 一级磁贴形态（聚合胶囊条 / 散开卡片）：只对「现有」模式生效 -->
+                <div v-if="globalStore.dockMode === 'existing'" class="config-item">
                   <div class="config-label">{{ t("themeConfig.interface.dockTileStyle.label") }}</div>
                   <ReRadioGroup v-model="dockTileStyle" class="config-input dock-position-group">
                     <ReRadioButton label="aggregate">{{ t("themeConfig.interface.dockTileStyle.aggregate") }}</ReRadioButton>
@@ -1527,7 +1527,7 @@ function applyGlobalPreference(value: unknown): void {
     ["isTabsShown", typeof g.isTabsShown === "boolean" ? g.isTabsShown : undefined],
     ["optimumHeaderStyle", ["card", "standard"].includes(String(g.optimumHeaderStyle)) ? g.optimumHeaderStyle : undefined],
     ["dockShown", typeof g.dockShown === "boolean" ? g.dockShown : undefined],
-    ["dockMode", ["existing", "minimal"].includes(String(g.dockMode)) ? g.dockMode : undefined],
+    ["dockMode", ["existing", "minimal", "island"].includes(String(g.dockMode)) ? g.dockMode : undefined],
     ["dockHeaderShown", typeof g.dockHeaderShown === "boolean" ? g.dockHeaderShown : undefined],
     ["dockTabsShown", typeof g.dockTabsShown === "boolean" ? g.dockTabsShown : undefined],
     ["dockPosition", ["bottom", "top", "left", "right"].includes(String(g.dockPosition)) ? g.dockPosition : undefined],

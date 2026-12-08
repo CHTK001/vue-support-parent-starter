@@ -8,12 +8,26 @@
  *
  * 纯透传 option，自动从 CSS 变量注入主题色（primary/success/warning/danger/info），
  * 适配暗黑模式。ResObserver/ResizeEvent 自动 resize。
+ * echarts 引擎按需加载（首次初始化才拉取整包，与 hooks/useEchart 同口径），
+ * 加载完成前画布空白、`ready` 不发。
  *   <ReEcharts :option="chartOption" />
  */
-import * as echarts from "echarts";
+import type * as echarts from "echarts";
 import type { EChartsOption } from "echarts";
 import { ref, onMounted, onBeforeUnmount, watch, shallowRef } from "vue";
 import { chartPalette } from "./colorSpace";
+
+/**
+ * echarts 引擎按需加载：模块级共享同一个加载 Promise，多个图表实例不重复拉取。
+ * 整包 echarts（dev 预构建后 10MB 量级）只在首次初始化图表时才进入；
+ * 与 hooks/useEchart 的口径一致（此前静态 `import * as echarts` 把整包挂在
+ * 每个 ReEcharts/ReChart 消费方的首屏路径上）。
+ */
+let echartsModule: Promise<typeof import("echarts")> | null = null;
+function loadEcharts(): Promise<typeof import("echarts")> {
+  if (!echartsModule) echartsModule = import("echarts");
+  return echartsModule;
+}
 
 interface Props {
   /** ECharts 配置 */
@@ -59,6 +73,9 @@ const chartRef = ref<HTMLDivElement | null>(null);
 const chartInstance = shallowRef<echarts.ECharts | null>(null);
 let resizeObserver: ResizeObserver | null = null;
 let resizeHandler: (() => void) | null = null;
+/** 引擎加载期间的并发守卫与卸载标记：主题 watch 连发 init 时不重复建实例 */
+let initializing = false;
+let disposed = false;
 
 const readCssVar = (name: string, fallback: string): string => {
   if (typeof window === "undefined") return fallback;
@@ -84,32 +101,40 @@ const injectTheme = (option: EChartsOption): EChartsOption => {
   };
 };
 
-const init = () => {
-  if (!chartRef.value) return;
-  chartInstance.value = echarts.init(chartRef.value, props.theme);
-  chartInstance.value.setOption(injectTheme(props.option), props.notMerge);
-  emit("ready", chartInstance.value);
-  chartInstance.value.on("click", (params) => emit("click", params));
-  // 悬停事件：供页面做「hover 扇区 → 中心数值联动」。ECharts 的 mouseover 在进入
-  // 图形时派发一次，mouseout 在离开时派发；globalout 覆盖「直接从扇区移出画布」。
-  chartInstance.value.on("mouseover", (params) => emit("mouseover", params));
-  chartInstance.value.on("mouseout", (params) => emit("mouseout", params));
-  chartInstance.value.on("globalout", () => emit("globalout"));
+const init = async () => {
+  if (!chartRef.value || chartInstance.value || initializing) return;
+  initializing = true;
+  try {
+    // 引擎在挂载后才进入：加载窗口内画布保持空白，`ready` 在实例创建后才发出
+    const mod = await loadEcharts();
+    if (disposed || !chartRef.value) return;
+    chartInstance.value = mod.init(chartRef.value, props.theme);
+    chartInstance.value.setOption(injectTheme(props.option), props.notMerge);
+    emit("ready", chartInstance.value);
+    chartInstance.value.on("click", (params) => emit("click", params));
+    // 悬停事件：供页面做「hover 扇区 → 中心数值联动」。ECharts 的 mouseover 在进入
+    // 图形时派发一次，mouseout 在离开时派发；globalout 覆盖「直接从扇区移出画布」。
+    chartInstance.value.on("mouseover", (params) => emit("mouseover", params));
+    chartInstance.value.on("mouseout", (params) => emit("mouseout", params));
+    chartInstance.value.on("globalout", () => emit("globalout"));
 
-  if (props.autoResize) {
-    resizeHandler = () => chartInstance.value?.resize();
-    window.addEventListener("resize", resizeHandler);
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(() => {
-        try {
-          chartInstance.value?.resize();
-        } catch {
-          // ignore
-        }
-      });
-      resizeObserver.observe(chartRef.value);
+    if (props.autoResize) {
+      resizeHandler = () => chartInstance.value?.resize();
+      window.addEventListener("resize", resizeHandler);
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          try {
+            chartInstance.value?.resize();
+          } catch {
+            // ignore
+          }
+        });
+        resizeObserver.observe(chartRef.value);
+      }
+      setTimeout(() => chartInstance.value?.resize(), 60);
     }
-    setTimeout(() => chartInstance.value?.resize(), 60);
+  } finally {
+    initializing = false;
   }
 };
 
@@ -132,7 +157,7 @@ watch(
       chartInstance.value.dispose();
       chartInstance.value = null;
     }
-    init();
+    void init();
   },
 );
 
@@ -146,7 +171,7 @@ watch(
 let themeStyleObserver: MutationObserver | null = null;
 
 onMounted(() => {
-  init();
+  void init();
   if (typeof MutationObserver !== "undefined" && typeof document !== "undefined") {
     themeStyleObserver = new MutationObserver(() => updateOption());
     themeStyleObserver.observe(document.documentElement, {
@@ -157,6 +182,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   themeStyleObserver?.disconnect();
   themeStyleObserver = null;
   if (resizeHandler) {

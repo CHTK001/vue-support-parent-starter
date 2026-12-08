@@ -12,34 +12,43 @@
  * 业务差异全部落在 data（flowType / flowLabel / flowColor / flowIcon / flowData）上，
  * **新增节点类型无需注册新图形**。
  */
-import { Graph } from "@antv/x6";
+import { Graph, Registry } from "@antv/x6";
+import type { EdgeView } from "@antv/x6";
 import { register } from "@antv/x6-vue-shape";
 import type { Component } from "vue";
 import { resolveFlowIcon } from "./icons";
 import FlowNodeCard from "./FlowNodeCard.vue";
+import {
+  CARD_PORTS,
+  DEFAULT_DIAMOND_TYPES,
+  DIAMOND_PORTS,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  TIDY_GAP_X,
+  TIDY_GAP_Y,
+  isDiamondType,
+  pickFlowPorts,
+} from "./ports";
 import type { FlowEdgeKind, FlowNodeTypeDef } from "./types";
+
+export {
+  CARD_PORTS,
+  DEFAULT_DIAMOND_TYPES,
+  DIAMOND_PORTS,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  TIDY_GAP_X,
+  TIDY_GAP_Y,
+  isDiamondType,
+  pickFlowPorts,
+} from "./ports";
+export type { FlowPortPickOptions } from "./ports";
 
 /** 卡片节点图形名（vue-shape 注册出来的 shape） */
 export const FLOW_NODE_SHAPE = "flow-card";
 
 /** 连线图形名 */
 export const FLOW_EDGE_SHAPE = "flow-edge";
-
-/**
- * 卡片宽度，为图标、名称、配置摘要和循环标记预留空间。
- */
-export const NODE_WIDTH = 216;
-
-/** 名称与配置摘要两行的卡片高度；执行状态由引擎另加一行。 */
-export const NODE_HEIGHT = 64;
-
-/**
- * 「整理布局」重排时相邻节点之间的净间距（不含卡片自身尺寸）。
- *
- * <p>60px 横距给连线留出走线空间，70px 竖距与实际节点高度相加作为层间步长。</p>
- */
-export const TIDY_GAP_X = 60;
-export const TIDY_GAP_Y = 70;
 
 /** 缺省主色，节点类型未给 color 时兜底 */
 export const DEFAULT_NODE_COLOR = "var(--brand-500)";
@@ -62,10 +71,10 @@ export const FLOW_EDGE_COLORS: Record<FlowEdgeKind, string> = {
  */
 export function flowPortGroups() {
   const circle = {
-    r: 4,
+    r: 4.5,
     magnet: true,
     stroke: "var(--brand-500)",
-    strokeWidth: 1.5,
+    strokeWidth: 1.6,
     fill: "var(--bg-container)",
   };
   return {
@@ -97,32 +106,6 @@ export const FLOW_DIAMOND_SHAPE: string = "flow-diamond";
 
 /** 菱形边长。方形才放得下两行字（节点名 + 类型小字），也符合流程图里判断框的惯例 */
 export const DIAMOND_SIZE = 96;
-
-/**
- * 默认走菱形的节点类型。
- *
- * <p>判断类节点在多数流程工具里都是菱形，这个组件此前对所有类型一律用横向卡片，
- * 判断节点看起来和「抓取」一样，靠外形分不出「这里要选一条路走」。
- * 宿主可用引擎选项 `diamondTypes` 覆盖这份名单。</p>
- */
-export const DEFAULT_DIAMOND_TYPES: readonly string[] = ["condition", "branch", "judge", "decision"];
-
-/** 菱形实际提供的端口：入 = top，出 = right（真）/ bottom（假）。刻意不给 left */
-export const DIAMOND_PORTS: readonly string[] = ["top", "right", "bottom"];
-
-/** 卡片实际提供的端口：四向 */
-export const CARD_PORTS: readonly string[] = ["top", "right", "bottom", "left"];
-
-/**
- * 判断某类型是否该走菱形。
- *
- * @param type 节点类型标识
- * @param diamondTypes 覆盖名单，缺省用 {@link DEFAULT_DIAMOND_TYPES}
- * @returns 命中名单返回 {@code true}
- */
-export function isDiamondType(type: string | undefined, diamondTypes: readonly string[] = DEFAULT_DIAMOND_TYPES): boolean {
-  return !!type && diamondTypes.includes(type);
-}
 
 /**
  * 某类型节点该用的图形与尺寸。
@@ -162,10 +145,10 @@ function diamondPath(size: number): string {
 /** 菱形的端口组：只有 top / right / bottom 三个锚点 */
 function flowDiamondPortGroups() {
   const circle = {
-    r: 4,
+    r: 4.5,
     magnet: true,
     stroke: "var(--brand-500)",
-    strokeWidth: 1.5,
+    strokeWidth: 1.6,
     fill: "var(--bg-container)",
   };
   return {
@@ -183,9 +166,9 @@ function flowDiamondPortItems() {
 /**
  * 菱形的文字 attrs。
  *
- * <p>菱形不走 vue-shape 的 foreignObject：卡片那套「图标块 + 单行标签 + 右侧类型角标」
+ * <p>菱形不走 vue-shape 的 foreignObject：卡片那套「图标磁贴 + 单行标签 + 状态环」
  * 塞进菱形必然溢出（上下两角是空的、左右两角是尖的）。改成 SVG text 两行居中，
- * 字色字号沿用卡片同一套（FlowNodeCard 的 #4e5969 / #a4abb5），两类节点看上去是一套东西。</p>
+ * 字色字号沿用卡片同一套令牌（--text-primary / --text-tertiary），两类节点看上去是一套东西。</p>
  *
  * @param label 节点名
  * @param typeLabel 类型中文名，可为空
@@ -201,7 +184,7 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       d: diamondPath(DIAMOND_SIZE),
       fill: "var(--bg-container)",
       stroke: color || DEFAULT_NODE_COLOR,
-      strokeWidth: 1.5,
+      strokeWidth: 1.6,
       strokeLinejoin: "round",
     },
     label: {
@@ -210,9 +193,10 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       text: label,
       textAnchor: "middle",
       textVerticalAnchor: "middle",
-      fontSize: 13,
+      fontSize: 12.5,
+      fontWeight: "600",
       // UnoCSS attributify 会把 SVG font-size="13" 匹配为 3.25rem，内联样式明确隔离。
-      style: { fontSize: "13px" },
+      style: { fontSize: "12.5px", fontWeight: "600" },
       fill: "var(--text-primary)",
     },
     typeLabel: {
@@ -221,8 +205,8 @@ export function flowDiamondAttrs(label: string, typeLabel: string, color: string
       text: twoLines ? typeLabel : "",
       textAnchor: "middle",
       textVerticalAnchor: "middle",
-      fontSize: 11,
-      style: { fontSize: "11px" },
+      fontSize: 10.5,
+      style: { fontSize: "10.5px" },
       fill: "var(--text-tertiary)",
     },
   };
@@ -279,6 +263,238 @@ export function ensureCustomShape(component: Component): string {
   return shape;
 }
 
+// ------------------------------------------------------------
+// 自适应正交路由
+// ------------------------------------------------------------
+
+/**
+ * 自定义路由器名。
+ *
+ * <p>默认的 {@code manhattan} 用固定 {@code padding}，间隙很小时两端的 rect 点会落进
+ * 对方膨胀后的障碍盒，manhattan 无路可走而回退 orth 绕行，末段从侧面横切进端口，
+ * 箭头朝向看着反了。这里换成自适应的路由器：间隙足够时仍走 manhattan 绕障，
+ * 间隙很小（含贴边/重叠）时直接算一条以端口法向收口的正交路由。</p>
+ */
+export const FLOW_ROUTER = "flow-adaptive-router";
+
+/** 端口名 → 出线方向的单位向量 */
+const PORT_VECTORS: Record<"top" | "right" | "bottom" | "left", { x: number; y: number }> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
+
+/** 端口法向外伸段长度（近距离路由与绕行时使用） */
+const ROUTE_STUB = 12;
+
+/** 两盒贴边/重叠时，绕行走廊离节点盒的距离 */
+const ROUTE_DETOUR = 16;
+
+/** 小于该间隙时放弃 manhattan，直接走自算的近距离路由 */
+export const FLOW_ROUTER_MIN_GAP = 44;
+
+/** 连线路由点（与 X6 的 Point.PointLike 结构兼容） */
+type RoutePoint = { x: number; y: number };
+
+/** 读连线某一端的端口名与出线方向；端点落在节点本体时返回 null */
+function edgePortDir(
+  edgeView: EdgeView,
+  end: "source" | "target",
+): { port: keyof typeof PORT_VECTORS; x: number; y: number } | null {
+  const cell = edgeView.cell;
+  const terminal = end === "source" ? cell.getSource() : cell.getTarget();
+  const port = (terminal as { port?: unknown } | null | undefined)?.port;
+  if (typeof port !== "string") {
+    return null;
+  }
+  const vector = PORT_VECTORS[port as keyof typeof PORT_VECTORS];
+  return vector ? { port: port as keyof typeof PORT_VECTORS, x: vector.x, y: vector.y } : null;
+}
+
+/** 两个盒子在某一轴上的净间隙（负值表示重叠） */
+function boxGap(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+  axis: "x" | "y",
+): number {
+  if (axis === "x") {
+    return Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
+  }
+  return Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
+}
+
+/** 坐标取一位小数，避免浮点噪声产生肉眼可见的斜线 */
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/**
+ * 自算一条以端口法向收口的正交路由。
+ *
+ * <p>规则只有两条，都是为了「末段一定沿目标端口法向的反方向切进端口」：</p>
+ * <ul>
+ *   <li>能直着走（目标端口在出口方向上）就直走或走 Z 形，末段沿出口轴；</li>
+ *   <li>走不过去（贴边、重叠、背向）就绕过两盒并集，从目标端口外侧折回来再切入。</li>
+ * </ul>
+ */
+function buildFlowManualRoute(edgeView: EdgeView): RoutePoint[] {
+  const sBox = edgeView.sourceBBox;
+  const tBox = edgeView.targetBBox;
+  const s = { x: edgeView.sourceAnchor.x, y: edgeView.sourceAnchor.y };
+  const t = { x: edgeView.targetAnchor.x, y: edgeView.targetAnchor.y };
+  const source = edgePortDir(edgeView, "source");
+  const target = edgePortDir(edgeView, "target");
+
+  const route: RoutePoint[] = [];
+  const add = (point: RoutePoint) => {
+    const rounded = { x: round1(point.x), y: round1(point.y) };
+    const last = route[route.length - 1];
+    if (!last || last.x !== rounded.x || last.y !== rounded.y) {
+      route.push(rounded);
+    }
+  };
+
+  if (!source || !target) {
+    // 端点落在节点本体：一次拐弯，避免斜线
+    if (Math.abs(t.x - s.x) > 0.5 && Math.abs(t.y - s.y) > 0.5) {
+      add({ x: t.x, y: s.y });
+    }
+    return route;
+  }
+
+  const horizontalSource = source.y === 0;
+  const horizontalTarget = target.y === 0;
+
+  if (horizontalSource && horizontalTarget) {
+    // 沿 x 轴的净间隙（只在两盒确实左右排布时有意义）
+    const ahead = source.x > 0 ? t.x >= s.x : t.x <= s.x;
+    const xGap = source.x > 0 ? tBox.x - (sBox.x + sBox.width) : sBox.x - (tBox.x + tBox.width);
+    if (ahead && xGap > 1) {
+      if (Math.abs(s.y - t.y) <= 0.5) {
+        // 同一行、目标在前：直接一条直线
+        return route;
+      }
+      const midX = (s.x + t.x) / 2;
+      add({ x: midX, y: s.y });
+      add({ x: midX, y: t.y });
+      return route;
+    }
+    // 贴边/重叠/背向：绕两盒并集上方或下方，再从目标端口外侧水平切入
+    const top = Math.min(sBox.y, tBox.y);
+    const bottom = Math.max(sBox.y + sBox.height, tBox.y + tBox.height);
+    const detourY = s.y <= (top + bottom) / 2 ? top - ROUTE_DETOUR : bottom + ROUTE_DETOUR;
+    const stub = ROUTE_STUB;
+    add({ x: s.x, y: detourY });
+    add({ x: t.x + target.x * stub, y: detourY });
+    add({ x: t.x + target.x * stub, y: t.y });
+    return route;
+  }
+
+  if (!horizontalSource && !horizontalTarget) {
+    const ahead = source.y > 0 ? t.y >= s.y : t.y <= s.y;
+    const yGap = source.y > 0 ? tBox.y - (sBox.y + sBox.height) : sBox.y - (tBox.y + tBox.height);
+    if (ahead && yGap > 1) {
+      if (Math.abs(s.x - t.x) <= 0.5) {
+        return route;
+      }
+      const midY = (s.y + t.y) / 2;
+      add({ x: s.x, y: midY });
+      add({ x: t.x, y: midY });
+      return route;
+    }
+    const left = Math.min(sBox.x, tBox.x);
+    const right = Math.max(sBox.x + sBox.width, tBox.x + tBox.width);
+    const detourX = s.x <= (left + right) / 2 ? left - ROUTE_DETOUR : right + ROUTE_DETOUR;
+    const stub = ROUTE_STUB;
+    add({ x: detourX, y: s.y });
+    add({ x: detourX, y: t.y + target.y * stub });
+    add({ x: t.x, y: t.y + target.y * stub });
+    return route;
+  }
+
+  if (horizontalSource) {
+    // 源横向、目标纵向：先沿出口方向离开源，再走到目标端口的法向支点，最后竖直切入
+    const a = { x: s.x + source.x * ROUTE_STUB, y: s.y };
+    const c = { x: t.x, y: t.y + target.y * ROUTE_STUB };
+    add(a);
+    if (Math.abs(a.y - c.y) > 0.5) {
+      add({ x: a.x, y: c.y });
+    }
+    if (Math.abs(a.x - c.x) > 0.5) {
+      add(c);
+    }
+    return route;
+  }
+
+  // 源纵向、目标横向：先沿出口方向离开源，再走到目标端口的法向支点，最后水平切入
+  const a = { x: s.x, y: s.y + source.y * ROUTE_STUB };
+  const c = { x: t.x + target.x * ROUTE_STUB, y: t.y };
+  add(a);
+  if (Math.abs(a.x - c.x) > 0.5) {
+    add({ x: c.x, y: a.y });
+  }
+  if (Math.abs(a.y - c.y) > 0.5) {
+    add(c);
+  }
+  return route;
+}
+
+/** manhattan 的兜底路由：保证末段沿端口法向切入，箭头不反向 */
+const flowManualRoute: Registry.Router.CommonDefinition = (_vertices, _options, edgeView) =>
+  buildFlowManualRoute(edgeView);
+
+/**
+ * 自适应正交路由。
+ *
+ * <p>间隙足够时沿用 manhattan 绕障，但把 {@code padding} 收敛到真实间隙的一半以内，
+ * 并把起/终方向锁到两端实际端口（如 right→left 的末段必然是从左向右进入目标），
+ * 从根上保证末段垂直于目标端口；间隙不足或 manhattan 无路可走时，回落到
+ * {@link buildFlowManualRoute} 的近距离路由。</p>
+ */
+const flowRouter: Registry.Router.CommonDefinition = (vertices, options, edgeView) => {
+  const step = Number(options?.step) > 0 ? Number(options.step) : 10;
+  const source = edgePortDir(edgeView, "source");
+  const target = edgePortDir(edgeView, "target");
+  if (source && target) {
+    const sBox = edgeView.sourceBBox;
+    const tBox = edgeView.targetBBox;
+    const gap = Math.max(boxGap(sBox, tBox, "x"), boxGap(sBox, tBox, "y"));
+    // 目标是否落在源端口的出口方向上。背向（用户显式把 right 接到左侧的 left）时
+    // manhattan 必然无路可走并打警告，直接走手绘兜底即可，省掉这段无效寻路。
+    const facing =
+      source.y === 0
+        ? source.x > 0
+          ? edgeView.targetAnchor.x >= edgeView.sourceAnchor.x
+          : edgeView.targetAnchor.x <= edgeView.sourceAnchor.x
+        : source.y > 0
+          ? edgeView.targetAnchor.y >= edgeView.sourceAnchor.y
+          : edgeView.targetAnchor.y <= edgeView.sourceAnchor.y;
+    // 用户手工加了折点时不能走自算路由（会把折点丢掉），一律交给 manhattan；
+    // 它走不通时由 fallbackRouter 兜底成近距离路由，同样保证末段不反向。
+    if (vertices.length > 0 || (facing && gap >= FLOW_ROUTER_MIN_GAP)) {
+      const pad = Math.min(12, Math.max(0, gap / 2 - 1));
+      const padding = { top: pad, right: pad, bottom: pad, left: pad };
+      const route = Registry.Router.presets.manhattan.call(
+        edgeView,
+        vertices,
+        {
+          step,
+          padding,
+          startDirections: [source.port],
+          endDirections: [target.port],
+          fallbackRouter: flowManualRoute,
+        },
+        edgeView,
+      );
+      if (route) {
+        return route;
+      }
+    }
+  }
+  return buildFlowManualRoute(edgeView);
+};
+
 /**
  * 注册内置卡片节点与连线图形，幂等。
  *
@@ -328,6 +544,8 @@ export function ensureFlowRegistered(nodeComponent?: Component | null): string {
     true,
   );
 
+  Graph.registerRouter(FLOW_ROUTER, flowRouter, true);
+
   Graph.registerEdge(
     FLOW_EDGE_SHAPE,
     {
@@ -336,9 +554,10 @@ export function ensureFlowRegistered(nodeComponent?: Component | null): string {
       attrs: {
         line: {
           stroke: FLOW_EDGE_COLORS.normal,
-          strokeWidth: 1.8,
+          strokeWidth: 1.6,
           strokeLinecap: "round",
-          targetMarker: { name: "block", width: 9, height: 7 },
+          strokeLinejoin: "round",
+          targetMarker: { name: "block", width: 8, height: 6 },
         },
         label: { fontSize: 11, fill: "var(--text-secondary)" },
       },
@@ -346,12 +565,10 @@ export function ensureFlowRegistered(nodeComponent?: Component | null): string {
       // 业务流程编排，正交折线才是这类工具的通行观感（对齐 spider-flow / 宜搭 / 云效），
       // 换成曲线在多分支时会明显更难读。详见 README 的「与官方实践的差异」一节。
       //
-      // padding 是「连线离节点多远处开始拐弯」。原先 28 是按自上而下的主流程调的，
-      // 但横向布局（内置 GitHub 示例：卡片 180 宽、最小间距只有 20）里 28 > 间隙，
-      // 路由器装不下就绕路 —— 实测连线会从右端口向左、翻过卡片顶、再折回左端口，
-      // 画布上一串「拱门」。8 时最小间隙那条仍会留一个小台阶（20 - 2×8 只剩 4px 直行段），
-      // 4 才能让 20px 间隙也走成直线。
-      router: { name: "manhattan", args: { padding: 12, step: 10 } },
+      // 路由用自适应正交路由（见上方 flowRouter）：manhattan 的固定 padding 在间隙很小时
+      // 会让两端 rect 点落进对方障碍盒，路由退化成 orth 绕行、末段从侧面横切进端口，
+      // 箭头朝向看着反了。这里统一走 FLOW_ROUTER，由它按真实间隙决定留白与方向锁定。
+      router: { name: FLOW_ROUTER, args: { step: 10 } },
       connector: { name: "rounded", args: { radius: 8 } },
     },
     true,
@@ -413,75 +630,6 @@ export function buildFlowNodeMetadata(input: {
 }
 
 /**
- * 按两节点的相对位置挑默认端口。
- *
- * <p>端口默认写死「下→上」是给<b>自上而下</b>的流程图用的。但持久化数据里存在
- * <b>横向一排</b>的布局（内置的 GitHub 示例就是 x=60..910、y 全为 180）。
- * 横向布局配下→上端口时，连线会从左边卡片「底部」出发、贴着右边卡片的下沿走一段、
- * 再拐进它的「顶部」—— 画布上表现为一条贯穿所有卡片底边的绿线，看着像装饰线而不是连接。
- * 实测连线 path 为 {@code M 154.75 216 L 342 216 C ... L 350 186.55}，
- * 其中 {@code y=216} 正是卡片底边、横线覆盖 x=260..440 整段目标卡片。</p>
- *
- * <p>所以按几何自动选向：横向为主走 右→左，纵向为主走 下→上。
- * 数据里显式写了端口的仍以数据为准 —— 用户手绘的连线端口是 X6 给的，不能被这里覆盖。</p>
- *
- * @param from   源节点左上角坐标
- * @param to     目标节点左上角坐标
- * @param fromPort 数据里显式指定的源端口，未指定则为空
- * @param toPort   数据里显式指定的目标端口，未指定则为空
- * @returns 实际要用的源/目标端口
- */
-export function pickFlowPorts(
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  fromPort?: string | null,
-  toPort?: string | null,
-  options?: FlowPortPickOptions,
-): { fromPort: string; toPort: string } {
-  const diamondTypes = options?.diamondTypes ?? DEFAULT_DIAMOND_TYPES;
-  // 两端各自「实际有哪些端口」：菱形没有 left，横向落进菱形时首选的 left 会落空
-  const fromPorts = isDiamondType(options?.fromType, diamondTypes) ? DIAMOND_PORTS : CARD_PORTS;
-  const toPorts = isDiamondType(options?.toType, diamondTypes) ? DIAMOND_PORTS : CARD_PORTS;
-  const fw = options?.fromSize?.width ?? NODE_WIDTH;
-  const fh = options?.fromSize?.height ?? NODE_HEIGHT;
-  const tw = options?.toSize?.width ?? NODE_WIDTH;
-  const th = options?.toSize?.height ?? NODE_HEIGHT;
-  // 用节点中心而不是左上角比较：左上角在纵向布局里会把同列的节点算成「横向」
-  const dx = to.x + tw / 2 - (from.x + fw / 2);
-  const dy = to.y + th / 2 - (from.y + fh / 2);
-  const horizontal = Math.abs(dx) >= Math.abs(dy);
-  /**
-   * 显式端口若该端根本没有，不能照搬。
-   *
-   * <p>X6 接受任意 port 名，连线照样连上，但锚点落在节点盒子外 —— 表现为
-   * 「线接上了却没有连接点」或绕一大圈。所以这里按可用端口夹取，
-   * 落空时退回几何首选方向，再落空就用该端第一个端口。</p>
-   */
-  const pick = (explicit: string | null | undefined, preferred: string, available: readonly string[]) => {
-    if (explicit && available.includes(explicit)) {
-      return explicit;
-    }
-    return available.includes(preferred) ? preferred : available[0];
-  };
-  return {
-    fromPort: pick(fromPort, horizontal ? "right" : "bottom", fromPorts),
-    toPort: pick(toPort, horizontal ? "left" : "top", toPorts),
-  };
-}
-
-/** {@link pickFlowPorts} 的可选参数：两端是什么类型、多大，决定端口可用性与几何比较 */
-export interface FlowPortPickOptions {
-  fromType?: string;
-  toType?: string;
-  /** 覆盖菱形类型名单，缺省用 {@link DEFAULT_DIAMOND_TYPES} */
-  diamondTypes?: readonly string[];
-  /** 源节点尺寸，缺省按卡片 216×64 */
-  fromSize?: { width: number; height: number };
-  /** 目标节点尺寸，缺省按卡片 216×64 */
-  toSize?: { width: number; height: number };
-}
-
-/**
  * 连线样式：语义色 + 不传递变量走虚线。
  *
  * @param kind 连线语义，决定描边色
@@ -493,8 +641,9 @@ export function flowEdgeAttrs(kind: FlowEdgeKind | undefined, transfer: boolean 
   return {
     line: {
       stroke,
-      strokeWidth: 1.8,
+      strokeWidth: 1.6,
       strokeLinecap: "round",
+      strokeLinejoin: "round",
       // 必须给空串而不是 undefined：X6 的 setAttrs 是深合并，值为 undefined 的键
       // **不会**把已有值删掉。拖拽连线的预览边带 strokeDasharray:"5 5"，
       // 若这里返回 undefined，edge:connected 处的整体重绘就把预览虚线留下了 ——
@@ -502,7 +651,7 @@ export function flowEdgeAttrs(kind: FlowEdgeKind | undefined, transfer: boolean 
       // 空串会把 SVG 的 stroke-dasharray 属性置空，即实线。
       // 这条不是推断：pw-dag-practice.mjs 的「松手后预览边已消失」断言实测命中。
       strokeDasharray: transfer === false ? "6 4" : "",
-      targetMarker: { name: "block", width: 9, height: 7, stroke: "none", fill: stroke },
+      targetMarker: { name: "block", width: 8, height: 6, stroke: "none", fill: stroke },
     },
   };
 }

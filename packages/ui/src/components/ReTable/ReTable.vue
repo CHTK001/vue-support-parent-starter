@@ -6,7 +6,7 @@
  *   - 旧：一堆平行 props（pageSize / toolbarConfig / search / showSelection …）
  *   - 新：`config` 分组（pagination / toolbar / search / selection）
  *   说明与迁移对照见 `docs/frontend/re-table.md`；活示例见验收台
- *   `pages/monitor/src/views/ReTableLab.vue`（路由 /re-table-lab，新旧写法各一张表）。
+ *   `apps/vue-support-template-starter/src/views/labs/ReTableLab.vue`（模板应用 /re-table-lab）。
  *
  * 两种数据源（只用这两个，url 形态已移除），语义已原子化：
  *   1) 本地数组：:data="[...]" —— 前端分页，组件按 page / pageSize 切片，total 取数组长度。
@@ -248,7 +248,7 @@ const props = withDefaults(
      * <p><b>是否远程模式只取决于本项</b>：传了函数即远程，data 忽略；
      * 不传即本地（走 {@link data} 数组 + 前端分页）。两者职责互斥、不再互相探测。</p>
      */
-    loader?: ReTableLoader;
+    loader?: ReTableLoader<any>;
     /**
      * 查询参数。**两种数据源都支持**。
      *
@@ -378,9 +378,16 @@ const props = withDefaults(
     layoutCard?: ReCardLayoutProps;
     /** 视图模式专属属性（layout-view-*） */
     layoutView?: ReViewLayoutProps;
+    /**
+     * 是否显示表格顶部标题行（列头）。
+     *
+     * <p>默认 true（显示表头）。传 false 隐藏表头，把垂直空间让给数据行，
+     * 适合信息已在页面上文说明、或列含义不需要重复展示的紧凑列表。
+     * 兼容旧写法 {@code layout-table.showHeader}，显式传值时以本属性为准。</p>
+     */
+    showHeader?: boolean | null;
     /** 默认表格模式专属属性（layout-table-*） */
-    layoutTable?: {
-      /** 是否显示表头 */
+    layoutTable?: {      /** 是否显示表头 */
       showHeader?: boolean;
       /** 表格高度 */
       height?: string | number;
@@ -621,6 +628,10 @@ const props = withDefaults(
     searchVisible?: boolean;
     /** 是否显示搜索区右上角的展开/收起切换按钮 */
     showSearchToggle?: boolean;
+    /** 搜索区是否可折叠：false 时常驻显示，不渲染显隐按钮 */
+    searchCollapsible?: boolean;
+    /** 可折叠时默认是否折叠（默认 true，即筛选区默认收起） */
+    searchDefaultCollapsed?: boolean;
     /**
      * 搜索显隐按钮位置：pagination=分页条，toolbar=表格工具栏，
      * auto=自动（默认）：工具栏行还有其它按钮时并入工具栏，工具栏行只剩它自己时放分页条。
@@ -753,6 +764,7 @@ const props = withDefaults(
     layoutCard: () => ({}),
     layoutView: () => ({}),
     layoutTable: () => ({}),
+    showHeader: null,
     treeProps: undefined,
     rowDraggable: false,
     sortField: "sort",
@@ -783,6 +795,8 @@ const props = withDefaults(
     showSearch: false,
     searchVisible: undefined,
     showSearchToggle: true,
+    searchCollapsible: true,
+    searchDefaultCollapsed: true,
     searchTogglePosition: "auto",
     showSearchTitle: true,
     showSelection: false,
@@ -1278,17 +1292,25 @@ function getBatchEditHandler() {
 }
 
 /** ========== 内置 ReSearch 搜索区 ========== */
-/** 内部兜底状态：父组件未绑定 v-model:search-visible 时本地生效 */
-const localSearchVisible = ref(props.searchVisible ?? true);
+/** 内部兜底状态：父组件未绑定 v-model:search-visible 时本地生效（可折叠时默认按 searchDefaultCollapsed 收起） */
+const localSearchVisible = ref(
+  props.searchVisible ?? (props.searchCollapsible ? !props.searchDefaultCollapsed : true),
+);
 watch(
   () => props.searchVisible,
   (v) => { if (v !== undefined) localSearchVisible.value = v; },
 );
 const searchVisible = computed({
-  get: () => props.searchVisible ?? localSearchVisible.value,
+  get: () => {
+    if (!props.searchCollapsible) return true;
+    return props.searchVisible ?? localSearchVisible.value;
+  },
   set: (v: boolean) => {
+    if (!props.searchCollapsible) return;
     localSearchVisible.value = v;
     emit('update:searchVisible', v);
+    // 搜索显隐属于本表状态，跟列配置/分页一起按 tableId 落盘
+    saveColumnState();
   },
 });
 
@@ -3105,6 +3127,14 @@ function loadColumnState(): void {
         localSettings.value = { ...localSettings.value, ...full.settings };
         emitSettings();
       }
+      // 搜索显隐按 tableId 记忆；页面显式 v-model:searchVisible 时以页面为准
+      if (
+        props.searchCollapsible &&
+        props.searchVisible === undefined &&
+        typeof (full as ReTableFullState).searchVisible === "boolean"
+      ) {
+        localSearchVisible.value = (full as ReTableFullState).searchVisible as boolean;
+      }
       // 筛选条件恢复：仅内置搜索可用、页面没给受控初始值时回填，避免覆盖页面的受控状态
       if (
         searchEnabled.value &&
@@ -3157,6 +3187,10 @@ function saveColumnState(): void {
       : {}),
     settings: localSettings.value,
     layout: activeLayout.value,
+    // 搜索显隐按本表 tableId 存档；受控用法由页面自行决定
+    ...(props.searchCollapsible && props.searchVisible === undefined
+      ? { searchVisible: localSearchVisible.value }
+      : {}),
     // 筛选条件快照：仅内置搜索（配置了 filters）时写入，页面受控值原样存档
     ...(searchEnabled.value && props.searchModel && Object.keys(props.searchModel).length > 0
       ? { searchModel: props.searchModel }
@@ -3175,9 +3209,19 @@ function saveColumnState(): void {
  * 不会让 {@code :width} 重新求值，因而不会在松手后再触发一轮 vxe 列重建
  * （实测那一轮追加约 119ms 的 renderTdColumn + 一次全表重排）。</p>
  */
+function isAutoWidth(col: ReTableColumn): boolean {
+  return col.autoWidth === true || col.width === "auto";
+}
+
 function colWidth(col: ReTableColumn): string | number | undefined {
+  if (isAutoWidth(col)) return "auto";
   const w = dragWidthCache.value[col.prop];
   return typeof w === "number" ? w : col.width;
+}
+
+function colClassName(col: ReTableColumn): string | undefined {
+  const classes = [col.className, isAutoWidth(col) ? "re-table-col-auto" : ""].filter(Boolean);
+  return classes.length ? classes.join(" ") : undefined;
 }
 
 /**
@@ -4740,6 +4784,12 @@ const elementTableSize = computed<"default" | "small">(() =>
 
 /** 空数据状态（用于添加 body 最小高度，避免无行时表格塌陷） */
 const isEmpty = computed(() => !dataList.value || dataList.value.length === 0);
+
+/**
+ * 是否显示表头。顶层 showHeader 优先；未传时兼容 layout-table.showHeader；
+ * 两者都未传时默认显示表头。
+ */
+const showHeaderValue = computed(() => props.showHeader ?? props.layoutTable?.showHeader ?? true);
 
 /**
  * 调用方是否指定了固定高度（layout-table height / max-height）。
@@ -6552,31 +6602,14 @@ const footerToolbarConfig = computed<ReTableToolbarConfig>(() => ({
   ...effectiveToolbarConfig.value,
 }));
 
-const batchDeleteTip = computed(() => {
-  const cfg = mergedToolbarConfig.value?.batchDelete;
-  if (!cfg || cfg === true) return "批量删除";
-  return cfg.tip || "批量删除";
-});
-
-const batchEditTip = computed(() => {
-  const cfg = mergedToolbarConfig.value?.batchEdit;
-  if (!cfg || cfg === true) return "批量修改";
-  return cfg.tip || "批量修改";
-});
-
-/** 工具栏按钮图标（来自 @element-plus/icons-vue）
- *  列设置 / 表格设置 / 刷新已改用 anim: 动画图标（见模板），这里只留还在用的。 */
-const iconDelete = Delete;
-const iconEdit = Edit;
-const iconCheck = Check;
 /**
- * 搜索显隐按钮是否真的会渲染：内置搜索可用，且没有显式关掉开关按钮。
+ * 搜索显隐按钮是否真的会渲染：内置搜索可用、搜索区可折叠、且没有显式关掉开关按钮。
  *
  * <p>工具栏行 / 工具栏右侧 / 分页行三处入口共用这一条判断，避免出现
  * 「行渲染了、按钮却没渲染」的空工具栏行。</p>
  */
 const searchToggleVisible = computed<boolean>(
-  () => searchEnabled.value && (searchConfig.value.showToggle ?? true),
+  () => searchEnabled.value && props.searchCollapsible && (searchConfig.value.showToggle ?? true),
 );
 
 /**
@@ -6615,6 +6648,23 @@ const searchTogglePlacement = computed<"pagination" | "toolbar">(() => {
   return toolbarRowHasOtherContent.value ? "toolbar" : "pagination";
 });
 
+const batchDeleteTip = computed(() => {
+  const cfg = mergedToolbarConfig.value?.batchDelete;
+  if (!cfg || cfg === true) return "批量删除";
+  return cfg.tip || "批量删除";
+});
+
+const batchEditTip = computed(() => {
+  const cfg = mergedToolbarConfig.value?.batchEdit;
+  if (!cfg || cfg === true) return "批量修改";
+  return cfg.tip || "批量修改";
+});
+
+/** 工具栏按钮图标（来自 @element-plus/icons-vue）
+ *  列设置 / 表格设置 / 刷新已改用 anim: 动画图标（见模板），这里只留还在用的。 */
+const iconDelete = Delete;
+const iconEdit = Edit;
+const iconCheck = Check;
 const iconSelect = Select;
 </script>
 
@@ -6651,6 +6701,7 @@ const iconSelect = Select;
          内置搜索模式折整块 ReSearch，#search 插槽模式只折正文、标题行保留（展开/收起按钮在那）。 -->
     <div
       v-if="searchAreaVisible"
+      v-show="!searchEnabled || searchVisible"
       class="re-table__search"
       :style="searchGapStyle"
     >
@@ -6712,7 +6763,7 @@ const iconSelect = Select;
     <div ref="mainRef" class="re-table__main">
     <!-- 工具栏行：左侧 #toolbar 自定义按钮；右侧系统工具组（批量/拖拽/搜索/布局切换/自动刷新/刷新） -->
     <div
-      v-if="$slots.toolbar || $slots['batch-actions'] || (searchToggleVisible && searchTogglePlacement === 'toolbar') || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
+      v-if="$slots.toolbar || $slots['batch-actions'] || (searchToggleVisible && searchTogglePlacement === 'toolbar') || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || topRefreshVisible || showPaginationModeSwitch || showLayoutSwitch || debug || (toolbarEnabled && batchBarVisible && toolbarConfigPosition === 'top')"
       class="re-table__toolbar-row"
     >
       <div v-if="$slots.toolbar" class="re-table__toolbar-left">
@@ -6754,7 +6805,7 @@ const iconSelect = Select;
         />
       </div>
       <div
-        v-if="searchToggleVisible || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || showLayoutSwitch || debug"
+        v-if="searchToggleVisible || showDragToggle || legacyBatchDeleteVisible || editable || autoRefresh || topRefreshVisible || showPaginationModeSwitch || showLayoutSwitch || debug"
         class="re-table__toolbar-right"
       >
         <!-- 批量删除模式：右侧工具栏最左侧出现 取消 / 确认删除（与拖拽的取消/确认同位置，二者互斥） -->
@@ -6947,7 +6998,7 @@ const iconSelect = Select;
       :fit="true"
       :size="elementTableSize"
       :row-key="rowKey"
-      :show-header="layoutTable?.showHeader ?? true"
+      :show-header="showHeaderValue"
       :height="resolvedHeight"
       :max-height="resolvedMaxHeight"
       :style="heightMinStyle"
@@ -7019,7 +7070,7 @@ const iconSelect = Select;
           :sortable="col.sortable"
           :resizable="col.resizable ?? borderResizable"
           :show-overflow-tooltip="col.showOverflowTooltip"
-          :class-name="col.className"
+          :class-name="colClassName(col)"
         >
           <template v-if="hasHeaderSlot(col)" #header>
             <slot :name="col.headerSlot" :column="col" />
@@ -7047,7 +7098,7 @@ const iconSelect = Select;
           :sortable="col.sortable"
           :resizable="col.resizable ?? borderResizable"
           :show-overflow-tooltip="col.showOverflowTooltip"
-          :class-name="col.className"
+          :class-name="colClassName(col)"
         >
           <template v-if="hasHeaderSlot(col)" #header>
             <slot :name="col.headerSlot" :column="col" />
@@ -7123,7 +7174,7 @@ const iconSelect = Select;
       :size="vxeTableSize"
       :height="resolvedHeight"
       :max-height="resolvedMaxHeight"
-      :show-header="layoutTable?.showHeader ?? true"
+      :show-header="showHeaderValue"
       :empty-text="emptyText"
       :style="vxeTableStyle"
       :row-config="vxeRowConfig"
@@ -7205,6 +7256,7 @@ const iconSelect = Select;
         :align="col.align"
         :sortable="Boolean(col.sortable)"
         :show-overflow="vxeShowOverflow(col)"
+        :class-name="colClassName(col)"
         :edit-render="col.editable ? { enabled: true } : undefined"
         :show-header-overflow="headerShowOverflowTooltip ? 'tooltip' : undefined"
       >
@@ -7673,6 +7725,7 @@ const iconSelect = Select;
                 :size="elementTableSize"
                 icon="QuestionFilled"
                 tip="快捷键帮助"
+                aria-label="快捷键帮助"
               />
             </span>
           </template>
@@ -8020,6 +8073,17 @@ const iconSelect = Select;
 .re-table .el-table .el-tag,
 .re-table .vxe-table .vxe-cell .el-tag {
   border-radius: var(--rt-radius-full, 9999px);
+}
+/* auto 列：按内容宽度自适应，按钮组不换行（操作列默认 auto 的插件能力） */
+.re-table .el-table .el-table__cell.re-table-col-auto > .cell,
+.re-table .vxe-table .vxe-body--column.re-table-col-auto .vxe-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+  width: max-content;
+  min-width: 0;
+  white-space: nowrap;
 }
 /* 布局切换：分段控件（segmented），位于自动刷新右侧。
    外层灰底圆角轨道 + 内层浮起白底滑块：选中项主色图标、未选中项常规文字色，

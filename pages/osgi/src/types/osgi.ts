@@ -40,8 +40,16 @@ export interface OsgiJar {
   lastModified: number;
   /** 是否仍是框架中的 bundle */
   installed: boolean;
-  /** 对应 bundle 的符号名，未安装为 null */
+  /**
+   * 符号名。
+   *
+   * <p>已安装时取框架返回值；未安装时由后端回退读取 MANIFEST——
+   * 因此「非 null」表示这是一个合法 bundle，与「当前是否安装」无关。
+   * 只有读不出 MANIFEST 的孤儿文件才是 null。</p>
+   */
   symbolicName: string | null;
+  /** 版本号；未安装时来自 MANIFEST，读不到为 null */
+  version?: string | null;
   /** 对应 bundle 的状态，未安装为 null */
   state: string | null;
 }
@@ -202,6 +210,20 @@ export interface OsgiBundleDetail {
   headers?: Record<string, string>;
   /** 该 bundle 注册到服务注册表的接口类型名 */
   registeredServiceTypes?: string[];
+  /**
+   * 未满足的依赖（后端按 BundleWiring 诊断）。
+   *
+   * <p>只在 bundle 非 ACTIVE 且有 wiring 时可能非空；为空既可能表示「不缺」，
+   * 也可能表示「从未解析过」，页面需结合 state 表述。</p>
+   */
+  unresolvedRequirements?: Array<{
+    /** 需求命名空间，如 osgi.wiring.package / osgi.wiring.bundle / osgi.service */
+    type: string;
+    /** 原始 LDAP 过滤器 */
+    filter: string;
+    /** 人话说明，如「缺少导入包 com.foo」 */
+    reason: string;
+  }>;
   [key: string]: unknown;
 }
 

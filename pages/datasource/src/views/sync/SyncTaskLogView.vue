@@ -840,20 +840,33 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-wrap: wrap;
+  /* 过滤栏固定单行：两个下拉固定 160px、关键词框 flex:1 吃满剩余，
+     空间不足时横向滚动而不是换行或压缩输入框。
+     注意最终生效的是主题 data-workspace.css 的
+     .data-workspace.flow-page .flow-filters 及子元素规则（特异性高于 scoped），改布局要两处同口径。 */
+  flex-wrap: nowrap;
   padding: 10px 14px;
   background: var(--bg-container);
   border: 1px solid var(--border-default);
   border-radius: 12px;
   box-shadow: var(--shadow-sm);
-  overflow: visible;
+  overflow: hidden;
 }
-.flow-filter-task { width: 200px; min-width: 160px; flex: 0 1 200px; }
-.flow-filter-trigger { width: 160px; min-width: 140px; flex: 0 1 160px; }
-.flow-filter-keyword { width: 260px; min-width: 220px; flex: 1 1 260px; }
+.flow-filter-task { flex: 0 0 160px; width: 160px; min-width: 160px; }
+.flow-filter-trigger { flex: 0 0 160px; width: 160px; min-width: 160px; }
+.flow-filter-keyword { flex: 1 1 260px; width: auto; min-width: 240px; }
 .flow-filter-search-btn { height: 100%; }
-.flow-seg { flex: none; }
-.flow-filters-hint { margin-left: auto; flex: none; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+.flow-seg { flex: 0 0 auto; }
+.flow-filters-hint {
+  margin-left: auto;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
 
 /* ---------- 表格 ---------- */
 /* 表格外层「确定高度」盒子：flex 吃掉页面剩余高度 + contain: layout size，
@@ -982,11 +995,11 @@ onMounted(async () => {
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 720px) {
-  .flow-filters { padding-inline: 14px; }
-  .flow-filter-task, .flow-filter-trigger, .flow-filter-keyword { width: auto; min-width: 0; flex: 1 1 calc(50% - 5px); }
-  .flow-seg { flex: 1 1 calc(50% - 5px); }
-  .flow-filters-hint { flex-basis: 100%; }
-  .flow-filters-hint { margin-left: 0; }
+  /* 窄屏同样保持单行：隐藏次要的清库说明，下拉仍固定 160px、关键词框保底 240px，空间不足交给容器横向滚动 */
+  .flow-filter-task, .flow-filter-trigger { flex: 0 0 160px; width: 160px; min-width: 160px; }
+  .flow-filter-keyword { flex: 1 1 260px; width: auto; min-width: 240px; }
+  .flow-seg { flex: 0 0 auto; }
+  .flow-filters-hint { display: none; }
   .flow-health-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .flow-line-row { flex-wrap: wrap; row-gap: 1px; }
   .flow-line-msg { flex: 1 0 100%; }

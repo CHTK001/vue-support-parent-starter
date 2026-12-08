@@ -45,7 +45,24 @@
       "@repo/ui/re-button": ["../../packages/ui/src/components/ReButton/index.ts"],
       "@repo/ui/re-tag": ["../../packages/ui/src/components/ReTag/index.ts"],
       "@repo/ui/re-table": ["../../packages/ui/src/components/ReTable/index.ts"],
+      // @pages/software 用到的 Re* 子入口（app paths 整体覆盖根配置，须逐个补映射）。
+      "@repo/ui/re-dialog": ["../../packages/ui/src/components/ReDialog/index.ts"],
+      "@repo/ui/re-empty": ["../../packages/ui/src/components/ReEmpty/index.ts"],
+      "@repo/ui/re-error-state": ["../../packages/ui/src/components/ReErrorState/index.ts"],
+      "@repo/ui/re-input": ["../../packages/ui/src/components/ReInput/index.ts"],
+      "@repo/ui/re-input-number": ["../../packages/ui/src/components/ReInputNumber/index.ts"],
+      "@repo/ui/re-kit": ["../../packages/ui/src/components/ReKit/index.ts"],
+      "@repo/ui/re-date-picker": ["../../packages/ui/src/components/ReDatePicker/index.ts"],
+      "@repo/ui/re-progress": ["../../packages/ui/src/components/ReProgress/index.ts"],
+      "@repo/ui/re-segmented": ["../../packages/ui/src/components/ReSegmented/index.ts"],
+      "@repo/ui/re-select": ["../../packages/ui/src/components/ReSelect/index.ts"],
+      "@repo/ui/re-skeleton": ["../../packages/ui/src/components/ReSkeleton/index.ts"],
+      "@repo/ui/re-switch": ["../../packages/ui/src/components/ReSwitch/index.ts"],
       "@repo/ui/hooks/*": ["../../packages/ui/src/hooks/*"],
+      // 软件资源维护（@pages/software）：业务深导入写 @pages/software/src/...，
+      // 通配符落在「页面根」，与 monitor 其它 pages 包同口径。
+      "@pages/software/*": ["../../pages/software/*"],
+      "@pages/software": ["../../pages/software/src/index.ts"],
       // P2P 房间（@pages/room）：不占菜单也不占路由，由「服务管理」页内嵌 RoomView。
       // paths 保留给类型解析（monitor 与宿主都可能 import 本包）。
       "@pages/room/*": ["../../pages/room/*"],
@@ -105,12 +122,21 @@
       //（2026-11-19 自后端仓 spring-support-account-starter/web 迁入 pages/account）。
       "@pages/account/*": ["../../pages/account/*"],
       "@pages/account": ["../../pages/account/src/index.ts"],
+      // OAuth 凭据中心（AppKey / AK-SK / 服务端策略）：页面根，业务写 @pages/oauth/src/...
+      "@pages/oauth/*": ["../../pages/oauth/*"],
+      "@pages/oauth": ["../../pages/oauth/src/index.ts"],
+      // ColabBook 门户（@pages/colabbook）：Google Colab 官方托管 MCP 的
+      // 运行时管理 + 代码执行。分组 /grp-colabbook，路由入口 =
+      // @pages/colabbook/src/routes（深导入口径，同其它 pages 包）。
+      "@pages/colabbook/*": ["../../pages/colabbook/*"],
+      "@pages/colabbook": ["../../pages/colabbook/src/index.ts"],
       // ReMap 内部用（workspace 包，pages/device 已声明依赖；此处给 TS 提供解析，
       // 与根 tsconfig 的 "@repo/re-map"、device-starter 同一口径）
       "@repo/re-map": ["../../packages/ui/re-map"],
       // 调试中心（CDP）@pages/debug 需要的 @repo/utils、@repo/core 走 ws 文件：
       // 根 tsconfig 的 paths 在 app tsconfig 下相对 baseUrl 解析，这里给出等价路径
       "@repo/utils": ["../../packages/utils/src"],
+      "@repo/utils/*": ["../../packages/utils/src/*"],
       "@repo/core": ["../../packages/core/src"]
     }
   },
@@ -131,6 +157,8 @@
       "../../pages/screen/src/**/*.d.ts",
       // 账号管理前端（@pages/account）的全局声明：jquery / vue-plugin-hiprint 的 UMD 类型、
       // window.$ / window.hiprint 扩展。缺了它模板设计器与预览页全是 TS7016/TS2551。
-      "../../pages/account/src/**/*.d.ts"
+      "../../pages/account/src/**/*.d.ts",
+      "../../pages/oauth/src/**/*.d.ts",
+      "../../pages/colabbook/src/**/*.d.ts"
   ]
 }

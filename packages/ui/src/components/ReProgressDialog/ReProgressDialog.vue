@@ -11,6 +11,8 @@
  * <ul>
  *   <li><b>不可关闭</b>：没有右上角关闭、点遮罩不关、Esc 不关。任务跑到一半消失，
  *       用户既不知道结果也没法重来；要退出只能走「取消」。</li>
+ *   <li><b>最小化 ≠ 关闭</b>：{@code minimizable} 为真时可在运行中把弹窗收成右下角
+ *       一张进度卡片（点卡片还原），任务继续；关闭按钮仍然只在结束后出现。</li>
  *   <li><b>取消按钮由接口决定</b>：{@code cancellable} 为假（后端没提供取消接口）时
  *       根本不渲染按钮 —— 点了没反应的按钮比没有按钮更糟。</li>
  *   <li><b>结束后才出现「关闭」</b>：跑完了总要能关掉，否则弹窗永远留在屏幕上。</li>
@@ -35,6 +37,7 @@
  * @since 4.0.0.51
  */
 import { computed, ref, watch } from "vue";
+import { Check, Close, Minus } from "@element-plus/icons-vue";
 import type { ProgressSnapshot, ProgressStep } from "./types";
 
 /**
@@ -63,6 +66,11 @@ const props = withDefaults(
     cancelText?: string;
     /** 关闭按钮文案 */
     closeText?: string;
+    /**
+     * 允许最小化：收起弹窗、右下角保留一张进度卡片，任务继续跑；
+     * 最小化不是关闭——结束前仍然只能通过「取消」退出。
+     */
+    minimizable?: boolean;
   }>(),
   {
     title: "正在执行",
@@ -74,6 +82,7 @@ const props = withDefaults(
     errorMessage: "",
     cancelText: "取消创建",
     closeText: "关闭",
+    minimizable: true,
   },
 );
 
@@ -117,6 +126,15 @@ const percentage = computed(() => {
   return Math.max(0, Math.min(100, Math.round(raw)));
 });
 
+/** 是否已有真实百分比（有则用定值填充，否则用不确定动画） */
+const hasPercentage = computed(() => {
+  const raw = props.snapshot?.percentage;
+  return typeof raw === "number" && Number.isFinite(raw);
+});
+
+/** 进度轨道是否进入定值模式：有百分比且（已推进或已结束） */
+const determinate = computed(() => hasPercentage.value && (percentage.value > 0 || finished.value));
+
 /** 任务状态（RUNNING 为兜底：还没收到第一条推送时就是「进行中」） */
 const taskStatus = computed(() => props.snapshot?.status || "RUNNING");
 
@@ -129,22 +147,6 @@ const finished = computed(
 const canCancel = computed(
   () => props.cancellable && props.snapshot?.cancellable !== false && !finished.value,
 );
-
-/** 进度条配色：失败红、取消灰、成功绿、进行中主色 */
-const progressStatus = computed<"" | "success" | "warning" | "exception">(() => {
-  switch (taskStatus.value) {
-    case "SUCCESS":
-      return "success";
-    case "FAILED":
-      return "exception";
-    case "CANCELLED":
-      return "warning";
-    case "UNKNOWN":
-      return "warning";
-    default:
-      return "";
-  }
-});
 
 /** 任务状态中文标签 */
 const statusLabel = computed(() => {
@@ -161,6 +163,39 @@ const statusLabel = computed(() => {
       return "进行中";
   }
 });
+
+/* =========================================================================
+ * 最小化：收起弹窗、右下角保留一张进度卡片（任务继续，不是关闭）
+ * ========================================================================= */
+
+/** 是否已最小化 */
+const minimized = ref(false);
+
+/** 弹窗可见性：最小化时隐藏对话框本体，进度与任务继续 */
+const dialogVisible = computed(() => props.modelValue && !minimized.value);
+
+/** 最小化（结束后不再提供） */
+function minimize(): void {
+  if (!props.minimizable || finished.value) {
+    return;
+  }
+  minimized.value = true;
+}
+
+/** 从右下角卡片还原弹窗 */
+function restore(): void {
+  minimized.value = false;
+}
+
+/** 弹窗整体关闭（结束）后复位最小化态，下次打开回到完整弹窗 */
+watch(
+  () => props.modelValue,
+  (visible) => {
+    if (!visible) {
+      minimized.value = false;
+    }
+  },
+);
 
 /** 副标题：优先外部传入，其次用快照里的租户名/账号拼 */
 const effectiveSubtitle = computed(() => {
@@ -191,23 +226,19 @@ const currentLine = computed(() => {
 /** 全部描述流水（展开详情时逐行显示） */
 const detailLines = computed<string[]>(() => props.snapshot?.details ?? []);
 
-/** 步骤图标：用字符而不是图标组件，避免宿主没注册对应 icon 时空白 */
-function stepIcon(status?: string): string {
+/** 步骤状态归类：决定日志行的图标与色调 */
+function stepTone(status?: string): "ok" | "err" | "run" | "wait" {
   switch (status) {
     case "SUCCESS":
-      return "✓";
     case "SKIPPED":
-      return "⤼";
-    case "ERROR":
-      return "✕";
+      return "ok";
     case "FAILED":
-      return "✕";
-    case "CANCELLED":
-      return "⊘";
+    case "ERROR":
+      return "err";
     case "RUNNING":
-      return "◌";
+      return "run";
     default:
-      return "·";
+      return "wait";
   }
 }
 
@@ -261,7 +292,7 @@ function toggleDetails(): void {
 
 <template>
   <el-dialog
-    :model-value="modelValue"
+    :model-value="dialogVisible"
     :title="title"
     width="640px"
     align-center
@@ -273,6 +304,28 @@ function toggleDetails(): void {
     append-to-body
     @update:model-value="handleDialogVisible"
   >
+    <!-- 头部：图示的部署卡头部（图标 + 标题/副标题 + 状态胶囊 + 最小化） -->
+    <template #header>
+      <div class="rpd-head">
+        <span class="rpd-head__mark" aria-hidden="true"></span>
+        <span class="rpd-head__text">
+          <b class="rpd-head__title" :title="title">{{ title }}</b>
+          <small v-if="effectiveSubtitle" class="rpd-head__sub" data-role="provision-subject" :title="effectiveSubtitle">{{ effectiveSubtitle }}</small>
+          <small v-else class="rpd-head__sub">长任务执行中</small>
+        </span>
+        <span class="rpd-head__pill" :data-state="taskStatus" role="status" aria-live="polite">{{ statusLabel }}</span>
+        <el-button
+          v-if="minimizable && !finished"
+          link
+          class="rpd__min"
+          :icon="Minus"
+          aria-label="最小化"
+          title="最小化"
+          @click="minimize"
+        />
+      </div>
+    </template>
+
     <div
       class="rpd"
       data-page="provision-progress"
@@ -280,38 +333,36 @@ function toggleDetails(): void {
       :data-percent="percentage"
       :data-finished="finished ? '1' : '0'"
     >
-      <!-- 副标题：这次到底在处理谁 -->
-      <div v-if="effectiveSubtitle" class="rpd__subject" data-role="provision-subject">
-        {{ effectiveSubtitle }}
-      </div>
-
       <!-- 启动就失败（连任务都没起来）：只给原因，不假装有进度 -->
       <div v-if="errorMessage" class="rpd__error" data-role="provision-error">
         <span class="rpd__error-icon">!</span>
         <span>{{ errorMessage }}</span>
       </div>
 
-      <!-- 进度条：中间的大进度 -->
-      <div class="rpd__progress">
-        <el-progress
-          :percentage="percentage"
-          :status="progressStatus || undefined"
-          :stroke-width="14"
-          :text-inside="true"
-        />
-        <div class="rpd__progress-meta">
-          <span class="rpd__status" :data-state="taskStatus">{{ statusLabel }}</span>
-          <span class="rpd__counter">
-            步骤 {{ effectiveSteps.filter((s) => s.status === "SUCCESS" || s.status === "SKIPPED").length }}
-            / {{ effectiveSteps.length }}
-          </span>
-        </div>
+      <!-- 进度轨道：运行中且还没有真实进度时为两段不确定动画；有进度后切定值填充 -->
+      <div
+        class="rpd__track"
+        role="progressbar"
+        aria-label="任务进度"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="determinate ? percentage : undefined"
+      >
+        <template v-if="!determinate">
+          <span class="rpd__seg rpd__seg--a" aria-hidden="true"></span>
+          <span class="rpd__seg rpd__seg--b" aria-hidden="true"></span>
+        </template>
+        <span
+          v-else
+          class="rpd__fill"
+          aria-hidden="true"
+          :data-state="taskStatus"
+          :style="{ transform: `scaleX(${percentage / 100})` }"
+        ></span>
       </div>
-
-      <!-- 进度条下方：当前这一步在做什么 -->
-      <div class="rpd__current" data-role="provision-current">
-        <span class="rpd__current-title">{{ snapshot?.currentTitle || title }}</span>
-        <span class="rpd__current-desc" data-role="provision-current-desc">{{ currentLine }}</span>
+      <div class="rpd__meta" data-role="provision-current">
+        <span class="rpd__meta-left" data-role="provision-current-desc">{{ currentLine }}</span>
+        <span class="rpd__meta-right">{{ determinate ? `${percentage}%` : "" }}</span>
       </div>
 
       <!-- 结论（成功/失败/取消的原因） -->
@@ -324,23 +375,25 @@ function toggleDetails(): void {
         {{ snapshot.message }}
       </div>
 
-      <!-- 步骤清单：安装向导式，一眼看到几步、走到第几步 -->
-      <ol v-if="effectiveSteps.length" class="rpd__steps" data-role="provision-steps">
+      <!-- 日志：步骤行（运行中 spinner / 完成对勾 / 失败叉 / 待执行点），保留 data-step-* 钩子 -->
+      <ol v-if="effectiveSteps.length" class="rpd__log" data-role="provision-steps" aria-label="任务步骤">
         <li
           v-for="step in effectiveSteps"
           :key="step.key"
-          class="rpd__step"
+          class="rpd__log-row"
+          :class="`is-${stepTone(step.status)}`"
           :data-step-key="step.key"
           :data-step-status="step.status || 'WAIT'"
         >
-          <span class="rpd__step-dot" :data-state="step.status || 'WAIT'">
-            {{ stepIcon(step.status) }}
+          <span class="rpd__log-state" aria-hidden="true">
+            <el-icon v-if="stepTone(step.status) === 'ok'" :size="12"><Check /></el-icon>
+            <el-icon v-else-if="stepTone(step.status) === 'err'" :size="12"><Close /></el-icon>
+            <i v-else-if="stepTone(step.status) === 'run'" class="rpd__log-spin"></i>
+            <i v-else class="rpd__log-dot"></i>
           </span>
-          <span class="rpd__step-body">
-            <span class="rpd__step-title">{{ step.title }}</span>
-            <span class="rpd__step-state">{{ step.statusLabel || stepStatusLabel(step.status) }}</span>
-            <span v-if="step.detail" class="rpd__step-detail">{{ step.detail }}</span>
-          </span>
+          <span class="rpd__log-text">{{ step.title }}</span>
+          <span v-if="step.detail" class="rpd__log-detail">{{ step.detail }}</span>
+          <span class="rpd__log-note">{{ step.statusLabel || stepStatusLabel(step.status) }}</span>
         </li>
       </ol>
 
@@ -381,6 +434,7 @@ function toggleDetails(): void {
           v-if="canCancel"
           type="danger"
           plain
+          class="rpd__action rpd__action--cancel"
           data-action="provision-cancel"
           :loading="cancelLoading"
           @click="handleCancel"
@@ -390,6 +444,7 @@ function toggleDetails(): void {
         <el-button
           v-if="finished"
           type="primary"
+          class="rpd__action"
           data-action="provision-close"
           @click="handleClose"
         >
@@ -401,6 +456,40 @@ function toggleDetails(): void {
       </div>
     </template>
   </el-dialog>
+
+  <!-- 最小化卡片：图示的堆叠卡片样式（运行中主色、完成绿、失败红），点卡片还原弹窗 -->
+  <Teleport to="body">
+    <div
+      v-if="modelValue && minimized"
+      class="rpd-min"
+      role="status"
+      data-role="provision-minimized"
+      @click="restore"
+    >
+      <span class="rpd-min__state" :data-state="taskStatus">
+        <el-icon v-if="finished && taskStatus === 'SUCCESS'" :size="12"><Check /></el-icon>
+        <el-icon v-else-if="finished" :size="12"><Close /></el-icon>
+        <i v-else class="rpd-min__dot"></i>
+      </span>
+      <span class="rpd-min__body">
+        <span class="rpd-min__title" :title="title">{{ title }}</span>
+        <span class="rpd-min__meta">{{ statusLabel }} · {{ percentage }}%</span>
+      </span>
+      <el-button link class="rpd-min__restore" @click.stop="restore">还原</el-button>
+      <el-button
+        v-if="finished"
+        link
+        class="rpd-min__close"
+        :icon="Close"
+        aria-label="关闭"
+        title="关闭"
+        @click.stop="handleClose"
+      />
+      <span class="rpd-min__bar" aria-hidden="true">
+        <i :style="{ width: percentage + '%' }" :data-state="taskStatus" />
+      </span>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped lang="scss">
@@ -410,9 +499,110 @@ function toggleDetails(): void {
   gap: 12px;
 }
 
-.rpd__subject {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+/* ===== 头部（图示部署卡）：图标 + 标题/副标题 + 状态胶囊 + 最小化 ===== */
+.rpd-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rpd-head__mark {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
+  background: var(--text-primary, var(--el-text-color-primary));
+}
+
+.rpd-head__mark::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 11px;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 14px solid var(--bg-container, var(--el-bg-color));
+}
+
+.rpd-head__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rpd-head__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.rpd-head__sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.rpd-head__pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0 10px;
+  border-radius: var(--el-radius-full, 999px);
+  background: color-mix(in srgb, var(--brand-500, var(--el-color-primary)) 14%, transparent);
+  color: var(--brand-500, var(--el-color-primary));
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rpd-head__pill::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: rpd-pulse 1.2s ease-in-out infinite;
+}
+
+.rpd-head__pill[data-state="SUCCESS"] {
+  background: color-mix(in srgb, var(--status-success, var(--el-color-success)) 14%, transparent);
+  color: var(--status-success, var(--el-color-success));
+}
+
+.rpd-head__pill[data-state="FAILED"] {
+  background: color-mix(in srgb, var(--status-error, var(--el-color-danger)) 14%, transparent);
+  color: var(--status-error, var(--el-color-danger));
+}
+
+.rpd-head__pill[data-state="CANCELLED"],
+.rpd-head__pill[data-state="UNKNOWN"] {
+  background: color-mix(in srgb, var(--status-warning, var(--el-color-warning)) 14%, transparent);
+  color: var(--status-warning, var(--el-color-warning));
+}
+
+.rpd-head__pill[data-state="SUCCESS"]::before,
+.rpd-head__pill[data-state="FAILED"]::before,
+.rpd-head__pill[data-state="CANCELLED"]::before,
+.rpd-head__pill[data-state="UNKNOWN"]::before {
+  animation: none;
+}
+
+.rpd__min {
+  flex: none;
 }
 
 .rpd__error {
@@ -433,52 +623,114 @@ function toggleDetails(): void {
   height: 18px;
   border-radius: 50%;
   background: var(--el-color-danger);
-  color: #fff;
+  color: var(--text-inverse);
   font-size: 12px;
   line-height: 18px;
   text-align: center;
 }
 
-.rpd__progress-meta {
+/* ===== 进度轨道：不确定双段动画 → 定值填充 ===== */
+.rpd__track {
+  position: relative;
+  height: 6px;
+  margin: 18px 0 6px;
+  border-radius: 3px;
+  background: var(--bg-fill, var(--el-fill-color-light));
+  overflow: hidden;
+}
+
+.rpd__seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: inherit;
+  background: var(--brand-500, var(--el-color-primary));
+}
+
+.rpd__seg--a {
+  animation: rpd-seg-a 1.6s cubic-bezier(0.65, 0.05, 0.35, 1) infinite;
+}
+
+.rpd__seg--b {
+  animation: rpd-seg-b 1.6s cubic-bezier(0.25, 0.6, 0.4, 1) 0.55s infinite;
+}
+
+@keyframes rpd-seg-a {
+  0% {
+    left: -35%;
+    right: 100%;
+  }
+  60% {
+    left: 100%;
+    right: -90%;
+  }
+  100% {
+    left: 100%;
+    right: -90%;
+  }
+}
+
+@keyframes rpd-seg-b {
+  0% {
+    left: -200%;
+    right: 100%;
+  }
+  60% {
+    left: 107%;
+    right: -8%;
+  }
+  100% {
+    left: 107%;
+    right: -8%;
+  }
+}
+
+.rpd__fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--brand-500, var(--el-color-primary));
+  transform-origin: 0 50%;
+  transition:
+    transform 0.5s var(--ease-out, ease-out),
+    background-color 0.4s;
+}
+
+.rpd__fill[data-state="SUCCESS"] {
+  background: var(--status-success, var(--el-color-success));
+}
+
+.rpd__fill[data-state="FAILED"] {
+  background: var(--status-error, var(--el-color-danger));
+}
+
+.rpd__fill[data-state="CANCELLED"],
+.rpd__fill[data-state="UNKNOWN"] {
+  background: var(--status-warning, var(--el-color-warning));
+}
+
+.rpd__meta {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  margin-top: 6px;
+  gap: 12px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.rpd__status[data-state="SUCCESS"] {
-  color: var(--el-color-success);
-}
-
-.rpd__status[data-state="FAILED"] {
-  color: var(--el-color-danger);
-}
-
-.rpd__status[data-state="CANCELLED"] {
-  color: var(--el-color-warning);
-}
-
-.rpd__current {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
-}
-
-.rpd__current-title {
-  font-size: 13px;
   font-weight: 600;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+  font-variant-numeric: tabular-nums;
 }
 
-.rpd__current-desc {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
-  word-break: break-word;
+.rpd__meta-left {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpd__meta-right {
+  flex: none;
 }
 
 .rpd__message {
@@ -503,70 +755,94 @@ function toggleDetails(): void {
   background: var(--el-color-warning-light-9);
 }
 
-.rpd__steps {
+/* ===== 日志：步骤行（图示的浅色日志卡，最新的状态一目了然） ===== */
+.rpd__log {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: 7px;
   max-height: 220px;
+  margin: 12px 0 0;
+  padding: 12px;
+  border-radius: var(--radius-lg, var(--el-border-radius-base));
+  background: var(--bg-fill, var(--el-fill-color-light));
+  list-style: none;
   overflow-y: auto;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
-.rpd__step {
+.rpd__log-row {
   display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 6px 4px;
-  border-radius: 6px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-secondary, var(--el-text-color-regular));
 }
 
-.rpd__step[data-step-status="RUNNING"] {
-  background: var(--el-color-primary-light-9);
+.rpd__log-row.is-ok {
+  color: var(--text-tertiary, var(--el-text-color-secondary));
 }
 
-.rpd__step-dot {
+.rpd__log-row.is-run {
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.rpd__log-state {
+  position: relative;
   flex: none;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--status-success, var(--el-color-success));
+}
+
+.rpd__log-row.is-err .rpd__log-state {
+  color: var(--status-error, var(--el-color-danger));
+}
+
+.rpd__log-spin {
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  border: 1px solid var(--el-border-color);
-  color: var(--el-text-color-placeholder);
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
+  border: 2px solid var(--brand-500, var(--el-color-primary));
+  border-right-color: transparent;
+  animation: rpd-spin 0.7s linear infinite;
 }
 
-.rpd__step-dot[data-state="SUCCESS"] {
-  border-color: var(--el-color-success);
-  background: var(--el-color-success);
-  color: #fff;
+.rpd__log-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-default, var(--el-border-color));
 }
 
-.rpd__step-dot[data-state="SKIPPED"] {
-  border-color: var(--el-color-info);
-  background: var(--el-color-info-light-8);
-  color: var(--el-color-info);
+@keyframes rpd-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
-.rpd__step-dot[data-state="ERROR"],
-.rpd__step-dot[data-state="FAILED"] {
-  border-color: var(--el-color-danger);
-  background: var(--el-color-danger);
-  color: #fff;
+.rpd__log-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.rpd__step-dot[data-state="CANCELLED"] {
-  border-color: var(--el-color-warning);
-  color: var(--el-color-warning);
+.rpd__log-detail {
+  flex: 1 1 100%;
+  font-size: 12px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+  word-break: break-word;
 }
 
-.rpd__step-dot[data-state="RUNNING"] {
-  border-color: var(--el-color-primary);
-  color: var(--el-color-primary);
-  animation: rpd-pulse 1.2s ease-in-out infinite;
+.rpd__log-note {
+  flex: none;
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
 }
 
 @keyframes rpd-pulse {
@@ -577,31 +853,6 @@ function toggleDetails(): void {
   50% {
     opacity: 0.35;
   }
-}
-
-.rpd__step-body {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: baseline;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.rpd__step-title {
-  color: var(--el-text-color-primary);
-}
-
-.rpd__step-state {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.rpd__step-detail {
-  flex-basis: 100%;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  word-break: break-word;
 }
 
 .rpd__details-toggle {
@@ -646,9 +897,21 @@ function toggleDetails(): void {
 
 .rpd__footer {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px;
   align-items: center;
+}
+
+/* 底部动作：图示的全宽主按钮（44px / 大圆角 / 粗体） */
+.rpd__action {
+  width: 100%;
+  height: 44px;
+  border-radius: var(--radius-lg, 14px);
+  font-weight: 700;
+}
+
+.rpd__footer :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .rpd__footer-hint {
@@ -656,10 +919,162 @@ function toggleDetails(): void {
   color: var(--el-text-color-secondary);
 }
 
+/* =========================================================================
+ * 最小化卡片（图示堆叠样式，颜色全部取 koi 令牌）
+ * ========================================================================= */
+
+.rpd-min {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px 16px;
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  border-radius: var(--radius-xl, 16px);
+  background: var(--bg-container, var(--el-bg-color));
+  box-shadow: var(--shadow-lg, var(--el-box-shadow));
+  cursor: pointer;
+  animation: rpd-min-in 0.3s var(--ease-out, ease-out);
+  transition:
+    transform 0.2s var(--ease-out, ease-out),
+    box-shadow 0.2s var(--ease-out, ease-out);
+}
+
+.rpd-min:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md, var(--el-box-shadow-light));
+}
+
+.rpd-min__state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--brand-500, var(--el-color-primary)) 14%, transparent);
+  color: var(--brand-500, var(--el-color-primary));
+}
+
+.rpd-min__state[data-state="SUCCESS"] {
+  background: var(--status-success, var(--el-color-success));
+  color: var(--text-inverse);
+}
+
+.rpd-min__state[data-state="FAILED"] {
+  background: var(--status-error, var(--el-color-danger));
+  color: var(--text-inverse);
+}
+
+.rpd-min__state[data-state="CANCELLED"],
+.rpd-min__state[data-state="UNKNOWN"] {
+  background: var(--status-warning, var(--el-color-warning));
+  color: var(--text-inverse);
+}
+
+.rpd-min__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-500, var(--el-color-primary));
+  animation: rpd-pulse 1.2s ease-in-out infinite;
+}
+
+.rpd-min__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rpd-min__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--el-text-color-primary));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rpd-min__meta {
+  font-size: 12px;
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+}
+
+.rpd-min__restore,
+.rpd-min__close {
+  flex: none;
+}
+
+.rpd-min__bar {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--bg-fill, var(--el-fill-color-light));
+  overflow: hidden;
+}
+
+.rpd-min__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500, var(--el-color-primary));
+  transition: width 0.4s var(--ease-out, ease-out);
+}
+
+.rpd-min__bar i[data-state="SUCCESS"] {
+  background: var(--status-success, var(--el-color-success));
+}
+
+.rpd-min__bar i[data-state="FAILED"] {
+  background: var(--status-error, var(--el-color-danger));
+}
+
+.rpd-min__bar i[data-state="CANCELLED"],
+.rpd-min__bar i[data-state="UNKNOWN"] {
+  background: var(--status-warning, var(--el-color-warning));
+}
+
+@keyframes rpd-min-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* 尊重系统「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .rpd__step-dot[data-state="RUNNING"] {
+  .rpd__seg--a,
+  .rpd__seg--b,
+  .rpd__log-spin,
+  .rpd-head__pill::before,
+  .rpd-min__dot {
     animation: none;
+  }
+  .rpd__fill,
+  .rpd-min__bar i {
+    transition: none;
+  }
+  .rpd-min {
+    animation: none;
+    transition: none;
+  }
+  .rpd-min:hover {
+    transform: none;
   }
 }
 </style>

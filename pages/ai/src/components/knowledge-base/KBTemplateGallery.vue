@@ -72,7 +72,7 @@
             </div>
           </article>
         </div>
-        <ReEmpty v-else :text="`没有匹配「${keyword}」的模板`" />
+        <ReEmpty v-else :description="`没有匹配「${keyword}」的模板`" />
       </div>
 
       <!-- 右侧详情 -->
@@ -147,7 +147,7 @@
         </div>
       </ReCard>
       <ReCard v-else>
-        <ReEmpty text="从左侧选择一个模板，这里会显示它的实体类型与关系结构" />
+        <ReEmpty description="从左侧选择一个模板，这里会显示它的实体类型与关系结构" />
       </ReCard>
     </div>
 
@@ -224,8 +224,8 @@ import ReDialog from '@repo/ui/re-dialog'
 import ReInput from '@repo/ui/re-input'
 import ReCard from '@/components/ui/ReCard.vue'
 import ReTag from '@/components/ui/ReTag.vue'
-import ReButton from '@/components/ui/ReButton.vue'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 import ReSquareButton from '@repo/ui/re-button'
 import coverSanguo from '@/assets/kb/tpl-sanguo.png'
 import coverPoem from '@/assets/kb/tpl-poem.png'

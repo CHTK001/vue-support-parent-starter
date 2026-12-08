@@ -32,6 +32,8 @@ const props = withDefaults(
     plain?: boolean;
     loading?: boolean;
     disabled?: boolean;
+    /** 按钮内部进度条：0~100；负数 = 不确定进度（动画条纹）。 */
+    progress?: number;
     /** 图标名或组件；未配置图标及两态来源时显示 MoreFilled。 */
     icon?: string | Component;
     /**
@@ -71,6 +73,7 @@ const props = withDefaults(
     plain: false,
     loading: false,
     disabled: false,
+    progress: undefined,
     icon: "",
     animIconSize: undefined,
     nativeType: "button",
@@ -201,12 +204,23 @@ const iconName = computed<string>(() =>
         <component :is="icon" />
       </ElIcon>
     </template>
+    <span
+      v-if="progress != null"
+      class="rs-btn__progress"
+      :class="{ 'is-indeterminate': progress < 0 }"
+      :style="{ '--rs-progress': Math.max(0, Math.min(100, progress)) + '%' }"
+      aria-hidden="true"
+    >
+      <span class="rs-btn__progress-bar" />
+    </span>
   </component>
 </template>
 
 <style scoped>
 .rs-btn {
   display: inline-flex;
+  position: relative;
+  overflow: hidden;
   align-items: center;
   justify-content: center;
   margin: 0 4px;
@@ -373,6 +387,38 @@ const iconName = computed<string>(() =>
   display: inline-flex;
   flex-shrink: 0;
 }
+/* 按钮内进度条：贴在按钮底部，不改变按钮尺寸；负数 = 不确定进度（动画条纹） */
+.rs-btn__progress {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  left: 3px;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--el-border-color-lighter, #ebeef5);
+  pointer-events: none;
+}
+.rs-btn__progress-bar {
+  display: block;
+  width: var(--rs-progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  transition: width 0.3s var(--ease-out, ease);
+}
+.rs-btn__progress.is-indeterminate .rs-btn__progress-bar {
+  width: 40%;
+  animation: rs-btn-progress 1.1s ease-in-out infinite;
+}
+@keyframes rs-btn-progress {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(360%);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .rs-btn {
     transition: none;
@@ -383,6 +429,10 @@ const iconName = computed<string>(() =>
   /* 旋转动画本身要停：spinner 靠 animation 而非 transition 驱动，
      只写 transition: none 是停不下来的（此前漏了这条，reduced-motion 下仍在转）。 */
   .rs-btn__spinner {
+    animation: none;
+  }
+  .rs-btn__progress.is-indeterminate .rs-btn__progress-bar {
+    width: 100%;
     animation: none;
   }
 }

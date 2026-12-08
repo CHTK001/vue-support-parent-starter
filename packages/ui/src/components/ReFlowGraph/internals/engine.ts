@@ -40,7 +40,8 @@ import type {
   FlowInteractionPatch,
 } from "./engine-types";
 export type { FlowEngineHandlers, FlowEngineOptions, FlowInteractionPatch } from "./engine-types";
-import { collectTraceEdgeIds, findFlowCycle, isDagTerminalAllowed } from "./dagRules";
+import { collectTraceEdgeIds, isDagTerminalAllowed } from "./dagRules";
+import { checkFlowStructure } from "./structure";
 import { flowLayers } from "./layout";
 import { createCourierTrackId, createSquirrelCourier, observeCourierVisibility } from "./squirrelCourier";
 import {
@@ -49,6 +50,7 @@ import {
   FLOW_EDGE_SHAPE,
   FLOW_NODE_SHAPE,
   FLOW_DIAMOND_SHAPE,
+  FLOW_ROUTER,
   NODE_HEIGHT,
   NODE_WIDTH,
   TIDY_GAP_X,
@@ -497,14 +499,16 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
       container: options.container,
       autoResize: true,
       background: { color: "transparent" },
+      // 点阵底纹：细点用最轻的中性线、每 4 格补一个稍重的点，做出参考稿的点阵纸质感。
+      // X6 不认 var()，颜色在建图时从容器现读，明暗主题各自取到对应中性色。
       grid: options.grid === false
         ? false
         : {
             visible: true,
             type: "dot",
             args: [
-              { color: getComputedStyle(options.container).getPropertyValue("--border-default").trim(), thickness: 1 },
-              { color: getComputedStyle(options.container).getPropertyValue("--border-subtle").trim(), thickness: 1, factor: 4 },
+              { color: getComputedStyle(options.container).getPropertyValue("--border-subtle").trim(), thickness: 1 },
+              { color: getComputedStyle(options.container).getPropertyValue("--border-default").trim(), thickness: 1, factor: 4 },
             ],
           },
       // factor 1.1 / 缩放区间取自官方 DAG 示例；modifiers 放宽到 meta 以兼容 mac
@@ -518,7 +522,8 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
       // 拖拽画面：直接左键拖空白区即为平移，不再要求按空格（默认 leftMouseDown）
       panning: { enabled: options.panning !== false },
       connecting: {
-        router: { name: "manhattan", args: { padding: 12, step: 10 } },
+        // 与连线默认保持一致：自适应正交路由，近距离时按真实间隙收口，箭头不反向
+        router: { name: FLOW_ROUTER, args: { step: 10 } },
         connector: { name: "rounded", args: { radius: 8 } },
         anchor: "center",
         connectionPoint: "boundary",
@@ -2139,57 +2144,7 @@ export class FlowGraphEngine implements FlowGraphEngineContract {
    * @returns 问题列表；空数组表示前端口径上通过
    */
   checkStructure(startType = "start", endType = "end"): FlowStructureIssue[] {
-    const issues: FlowStructureIssue[] = [];
-    const { nodes, edges } = this.getData();
-    if (!nodes.length) {
-      issues.push({ level: "error", code: "NO_START", message: "流程为空，请至少添加开始与结束节点" });
-      return issues;
-    }
-    const starts = nodes.filter((n) => n.type === startType);
-    const ends = nodes.filter((n) => n.type === endType);
-    if (starts.length === 0) {
-      issues.push({ level: "error", code: "NO_START", message: "缺少开始节点" });
-    }
-    if (starts.length > 1) {
-      issues.push({ level: "error", code: "MULTI_START", message: `只能有一个开始节点，当前 ${starts.length} 个`, cellId: starts[1].id });
-    }
-    if (ends.length === 0) {
-      issues.push({ level: "error", code: "NO_END", message: "缺少结束节点，流程必须结束在「结束」节点" });
-    }
-    if (ends.length > 1) {
-      issues.push({ level: "warning", code: "MULTI_END", message: `存在 ${ends.length} 个结束节点` });
-    }
-
-    const outgoing = new Map<string, number>();
-    const incoming = new Map<string, number>();
-    edges.forEach((e) => {
-      outgoing.set(e.from, (outgoing.get(e.from) ?? 0) + 1);
-      incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
-      if (e.from === e.to) {
-        issues.push({ level: "error", code: "SELF_LOOP", message: `节点「${e.from}」存在自环连线`, cellId: e.from });
-      }
-    });
-    // 跨节点环（A→B→A）：拓扑上永远跑不完，是保存前必须拦的致命错误。
-    // 自环已由 SELF_LOOP 报过，findFlowCycle 内部会跳过，不会重复计。
-    // cellId 指到环上第一个节点，问题条点击能直接定位过去。
-    const cycle = findFlowCycle(nodes, edges);
-    if (cycle.nodeIds.length) {
-      issues.push({
-        level: "error",
-        code: "CYCLE",
-        message: `流程存在环形依赖：${cycle.nodeIds.join(" → ")}，请调整连线方向`,
-        cellId: cycle.nodeIds[0],
-      });
-    }
-    nodes.forEach((n) => {
-      if (!outgoing.get(n.id) && n.type !== endType) {
-        issues.push({ level: "error", code: "DANGLING", message: `「${n.label}」没有出边，每条分支都必须收到「结束」节点`, cellId: n.id });
-      }
-      if (!incoming.get(n.id) && n.type !== startType && starts.length > 0) {
-        issues.push({ level: "error", code: "ISOLATED", message: `「${n.label}」没有入边，永远不会被执行`, cellId: n.id });
-      }
-    });
-    return issues;
+    return checkFlowStructure(this.getData(), startType, endType);
   }
 
   /** 卸载画布：解绑快捷键并释放 X6 全部内部资源 */

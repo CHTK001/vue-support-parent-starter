@@ -16,7 +16,9 @@ import { computed, onMounted, onBeforeUnmount, ref, reactive, watch, defineAsync
 import type { Component } from "vue";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { useRoute, useRouter } from "vue-router";
-import { queryHosts, saveHost, delHost, switchHost, getGroups, getIdentities, listBoundIdentities, bindIdentity, unbindIdentity, scanPorts } from "../api";/**
+import { queryHosts, saveHost, delHost, switchHost, getGroups, getIdentities, listBoundIdentities, bindIdentity, unbindIdentity, scanPorts } from "../api"
+import { fetchSystemConfigs, applySystemConfig, collectPushSections, fetchNativeCapability, type PushSectionConfig, type SysInformerCapability } from "../api/hostProfile";
+import { bumpHighlightRules } from "../utils/hostHighlight";;/**
  * 以下几屏只在「工作区页签」里按需出现，经 defineAsyncComponent 懒加载：
  *
  * - TerminalView 拉 @novnc/novnc（dev 4MB+）
@@ -66,6 +68,7 @@ const ScHostMetricsBar = defineAsyncComponent(() => import("../components/ScHost
 const HostMetricHistoryDialog = defineAsyncComponent(() => import("../components/HostMetricHistoryDialog.vue"));
 const ScHostSoftwareInstances = defineAsyncComponent(() => import("../components/ScHostSoftwareInstances.vue"));
 const HostImportExportDialog = defineAsyncComponent(() => import("../components/HostImportExportDialog.vue"));
+const HighlightRuleDialog = defineAsyncComponent(() => import("../components/HighlightRuleDialog.vue"));
 import type { MetricRow } from "../components/ScHostMetricsBar.types";
 import type { HostMetricKind } from "../components/HostMetricHistoryDialog.types";
 import type { PaletteItem } from "../components/HostCommandPalette.types";
@@ -1359,6 +1362,7 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "系统日志", icon: "Tickets", command: "open-sys-log" },
       { label: "登录日志", icon: "Unlock", command: "open-user-log" },
       { separator: true },
+      { label: "高亮规则", icon: "Brush", command: "highlight-rules" },
       { label: "系统设置", icon: "Setting", command: "system-settings" },
     ] },
     { label: "复制", icon: "DocumentCopy", children: [
@@ -1377,6 +1381,7 @@ function onHostMenuSelect(command: string): void {
     case "ops-sessions": case "ops-exec": case "ops-snippets": case "ops-maintenance":
     case "host-accounts": case "alarm-policy": ctxOpenTab(command); break;
     case "system-settings": openSystemSettings(); break;
+    case "highlight-rules": openHighlightRules(); break;
     default: void ctxCommand(command);
   }
 }
@@ -1636,13 +1641,126 @@ const systemSettings = reactive({
   refreshSeconds: Number(localStorage.getItem(PREF_REFRESH_SEC_KEY)) || 10,
 });
 
+/** 实时推送分区配置（右键目标主机的推送节奏，存在 ms_server_push_config） */
+const pushSections = ref<PushSectionConfig[]>([]);
+/** 推送配置所属主机（弹窗打开时先把右键目标固定下来：closeCtxMenu 会清空 ctxMenu.host） */
+const pushHostId = ref<number | null>(null);
+const pushHostName = ref("");
+/** 推送配置是否已加载完成（区分「加载中」与「确实没有推送项」） */
+const pushLoaded = ref(false);
+/** 推送配置加载失败原因 */
+const pushError = ref("");
+/** 正在保存的推送配置键（`<section>.enabled` / `<section>.interval`），用于单行 loading */
+const pushBusyKey = ref("");
+
+/** 高亮规则编辑器（右键「系统 → 高亮规则」与系统设置弹窗内的入口共用） */
+const highlightVisible = ref(false);
+useDialogPrerender(highlightVisible);
+
+/** 后端宿主的原生采集能力（System Informer 是否可用） */
+const nativeCapability = ref<SysInformerCapability | null>(null);
+const nativeCapabilityError = ref("");
+
+/**
+ * 加载后端宿主的原生采集能力。
+ *
+ * <p>这是「本进程能不能用 System Informer」的唯一判据：同是 Windows，
+ * 没装 native 库与装了支持的深度能力完全不同，不能靠平台名推断。</p>
+ */
+async function loadNativeCapability(): Promise<void> {
+  nativeCapability.value = null;
+  nativeCapabilityError.value = "";
+  try {
+    nativeCapability.value = await fetchNativeCapability();
+  } catch (e) {
+    nativeCapabilityError.value = String((e as Error)?.message ?? e) || "能力探测失败";
+  }
+}
+
+/** 打开高亮规则编辑器（沿用当前右键目标主机） */
+function openHighlightRules(): void {
+  pushHostId.value = ctxMenu.host?.id ?? pushHostId.value;
+  pushHostName.value = ctxMenu.host?.serverHostName ?? pushHostName.value;
+  closeCtxMenu();
+  highlightVisible.value = true;
+}
+
+/** 规则保存 / 删除后通知已打开的着色分区重新拉取规则 */
+function onHighlightChanged(): void {
+  bumpHighlightRules();
+}
+
+/**
+ * 加载推送配置所属主机的实时推送项。
+ *
+ * <p>推送配置与系统配置同源（{@code GET .../system-configs} 的 {@code push.*} 行），
+ * 单独加载一次而不是在每个画像页签里各配一遍——入口就在右键菜单里，
+ * 用户改完立刻生效，不用再进画像页签找。</p>
+ */
+async function loadPushSections(): Promise<void> {
+  const hostId = pushHostId.value;
+  if (!hostId) {
+    pushLoaded.value = true;
+    return;
+  }
+  try {
+    const rows = await fetchSystemConfigs(hostId);
+    pushSections.value = collectPushSections(rows ?? []);
+    pushError.value = "";
+  } catch (e) {
+    pushSections.value = [];
+    pushError.value = String((e as Error)?.message ?? e) || "推送配置读取失败";
+  } finally {
+    pushLoaded.value = true;
+  }
+}
+
+/**
+ * 保存单个推送分区的一项配置。
+ *
+ * <p>开关与间隔是两个独立配置键，各自提交、各自回读：一次改一项能让失败定位到具体字段，
+ * 也不会因为「间隔非法」把已经点开的开关一起回滚。</p>
+ *
+ * @param section 分区配置
+ * @param field   enabled / interval
+ */
+async function savePushSection(section: PushSectionConfig, field: "enabled" | "interval"): Promise<void> {
+  const hostId = pushHostId.value;
+  if (!hostId) {
+    return;
+  }
+  const value = field === "enabled"
+    ? (section.enabled ? "1" : "0")
+    : String(section.intervalSeconds);
+  pushBusyKey.value = `${section.section}.${field}`;
+  try {
+    await applySystemConfig(hostId, `push.${section.section}.${field}`, value);
+    message.success(`${section.label}${field === "enabled" ? "推送" : "间隔"}已保存，下一轮生效`);
+    await loadPushSections();
+  } catch (e) {
+    // 失败回读真实值，避免界面停在一个没落库的状态上
+    message.error(String((e as Error)?.message ?? e));
+    await loadPushSections();
+  } finally {
+    pushBusyKey.value = "";
+  }
+}
+
 /** 打开「系统设置」弹窗（右键入口，画像偏好 / 自动刷新 / 分页三组统一入到一个弹窗） */
 function openSystemSettings(): void {
+  // closeCtxMenu 会把 ctxMenu.host 置空，先把目标主机固定下来供推送配置使用
+  pushHostId.value = ctxMenu.host?.id ?? null;
+  pushHostName.value = ctxMenu.host?.serverHostName ?? "";
   closeCtxMenu();
   systemSettings.pageSize = Number(localStorage.getItem(PREF_PAGE_SIZE_KEY)) || 50;
   systemSettings.autoRefresh = localStorage.getItem(PREF_AUTO_REFRESH_KEY) === "true";
   systemSettings.refreshSeconds = Number(localStorage.getItem(PREF_REFRESH_SEC_KEY)) || 10;
+  pushSections.value = [];
+  pushLoaded.value = false;
+  pushError.value = "";
   systemSettingsVisible.value = true;
+  void loadPushSections();
+  void loadNativeCapability();
 }
 
 /** 保存系统设置：写 localStorage，已打开的画像页签下次打开/刷新时生效 */
@@ -3313,6 +3431,87 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             ]" />
           </div>
         </section>
+
+        <!-- 实时推送：按主机配置（ms_server_push_config），改完下一轮生效 -->
+        <section class="ss-group">
+          <h5 class="ss-group__title">
+            实时推送
+            <small v-if="pushHostName" class="ss-group__host">{{ pushHostName }}</small>
+          </h5>
+          <p class="ss-group__desc">
+            推送经主机资产页唯一 SSE 长连接下发，间隔最小 3 秒，改动下一轮生效。
+          </p>
+          <div v-if="!pushHostId" class="ss-push-empty">未选中主机，推送配置需从左侧主机右键进入</div>
+          <div v-else-if="pushError" class="ss-push-error" role="alert">
+            <span>{{ pushError }}</span>
+            <ReButton layout="square" icon="Refresh" :show-text="false" tip="重新读取" aria-label="重新读取推送配置" @click="loadPushSections" />
+          </div>
+          <div v-else-if="!pushLoaded" class="ss-push-loading" role="status">正在读取推送配置…</div>
+          <div v-else-if="!pushSections.length" class="ss-push-empty">该主机未返回可配置的推送分区</div>
+          <div v-else class="ss-push-list">
+            <div v-for="section in pushSections" :key="section.section" class="ss-push-row">
+              <span class="ss-push-label">{{ section.label }}</span>
+              <ReSwitch
+                v-model="section.enabled"
+                size="small"
+                :disabled="pushBusyKey === `${section.section}.enabled`"
+                :aria-label="`${section.label}实时推送`"
+                @change="savePushSection(section, 'enabled')"
+              />
+              <ReInputNumber
+                v-model="section.intervalSeconds"
+                :min="3"
+                :max="3600"
+                :step="1"
+                :disabled="!section.enabled || pushBusyKey === `${section.section}.interval`"
+                controls-position="right"
+                style="width:110px"
+                :aria-label="`${section.label}推送间隔（秒）`"
+                @change="savePushSection(section, 'interval')"
+              />
+              <span class="ss-push-unit">秒</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 高亮规则：与右键「系统 → 高亮规则」同一编辑器 -->
+        <section class="ss-group">
+          <h5 class="ss-group__title">高亮规则</h5>
+          <p class="ss-group__desc">
+            按进程名 / 命令行 / 用户给进程行着色，命中第一条启用规则即生效。
+          </p>
+          <div class="ss-row">
+            <span class="ss-row__label">进程高亮</span>
+            <ReButton icon="Brush" :show-text="true" :disabled="!pushHostId" @click="openHighlightRules">编辑规则</ReButton>
+          </div>
+        </section>
+
+        <!-- 本机原生能力：System Informer 是否可用，决定深度能力（Find / 句柄 / 模块）是否开放 -->
+        <section class="ss-group">
+          <h5 class="ss-group__title">本机原生能力</h5>
+          <p class="ss-group__desc">
+            后端宿主进程的采集能力。深度能力（句柄反查 / DLL / 令牌 / 内存映射）只在
+            System Informer 原生库可用时开放，不按平台名推断。
+          </p>
+          <div v-if="nativeCapabilityError" class="ss-push-error" role="alert">
+            <span>{{ nativeCapabilityError }}</span>
+            <ReButton layout="square" icon="Refresh" :show-text="false" tip="重新探测" aria-label="重新探测原生能力" @click="loadNativeCapability" />
+          </div>
+          <div v-else-if="!nativeCapability" class="ss-push-loading" role="status">正在探测原生能力…</div>
+          <div v-else class="ss-native">
+            <span :class="['ss-native__badge', nativeCapability.available ? 'is-ok' : 'is-off']">
+              <i></i>{{ nativeCapability.available ? '可用' : '不可用' }}
+            </span>
+            <div class="ss-native__meta">
+              <span v-if="nativeCapability.available">
+                System Informer · {{ nativeCapability.platform || '未知平台' }}
+                <small v-if="nativeCapability.snapshotBytes">快照 {{ (nativeCapability.snapshotBytes / 1024).toFixed(1) }} KB</small>
+              </span>
+              <span v-else class="is-muted">{{ nativeCapability.reason || '未加载 System Informer 原生库' }}</span>
+            </div>
+            <ReButton layout="square" icon="Refresh" :show-text="false" tip="重新探测" aria-label="重新探测原生能力" @click="loadNativeCapability" />
+          </div>
+        </section>
       </div>
 
       <template #footer>
@@ -3324,6 +3523,14 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     <!-- 协议服务器管理弹窗已移除 -->
 
     <HostConfigDialog v-model="configVisible" :host="configHost" :mode="configMode" @saved="fetchAll" />
+
+    <!-- 高亮规则编辑器：右键「系统 → 高亮规则」与系统设置弹窗内的入口共用 -->
+    <HighlightRuleDialog
+      v-model="highlightVisible"
+      :host-id="pushHostId"
+      :host-name="pushHostName"
+      @changed="onHighlightChanged"
+    />
 
     <!-- 底部条点数字打开的历史曲线（与指标监控页同一数据源） -->
     <HostMetricHistoryDialog
@@ -4578,6 +4785,117 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 .ss-row__hint {
   font-size: 12px;
+  color: var(--text-tertiary);
+}
+/* ---- 实时推送分组（按主机配置，存在 ms_server_push_config） ---- */
+.ss-group__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ss-group__host {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+}
+.ss-group__desc {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-tertiary);
+}
+.ss-push-list {
+  display: flex;
+  flex-direction: column;
+}
+.ss-push-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+}
+.ss-push-row + .ss-push-row {
+  border-top: 1px solid var(--border-subtle);
+}
+.ss-push-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.ss-push-unit {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.ss-push-empty,
+.ss-push-loading {
+  padding: 10px 0;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.ss-push-error {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--status-error-border);
+  border-radius: var(--radius-md);
+  background: var(--status-error-bg);
+  color: var(--status-error-text);
+  font-size: 12px;
+}
+.ss-push-error > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+/* ---- 本机原生能力 ---- */
+.ss-native {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.ss-native__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+}
+.ss-native__badge > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ss-native__badge.is-ok {
+  color: var(--sev-p3-text);
+  background: var(--sev-p3-bg);
+}
+.ss-native__badge.is-off {
+  color: var(--text-tertiary);
+  background: var(--bg-fill);
+}
+.ss-native__meta {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.ss-native__meta small {
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-family: var(--font-family-mono);
+}
+.ss-native__meta .is-muted {
   color: var(--text-tertiary);
 }
 </style>

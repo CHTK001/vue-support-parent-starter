@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 图表和主题骨架屏的集中示例，仅在模板应用使用本地展示数据。 */
 import { ref, watch } from 'vue'
-import ReChart, { ReRouterTopology, ContextModeIcon, type ReChartProps, type ReChartContextData, type ReChartTopologyData, type ViewPane } from '@repo/ui/re-chart'
+import ReChart, { ReRouterTopology, ContextModeIcon, type ReChartProps, type ReChartContextData, type ReChartTopologyData, type ReChartMultiplesData, type ReChartIntegrationsData, type ViewPane } from '@repo/ui/re-chart'
 import RouteSkeletonCritter from '../../../../packages/theme/src/themes/koi/layouts/components/Main/components/RouteSkeletonCritter.vue'
 
 const dark = ref(document.documentElement.classList.contains('dark'))
@@ -51,8 +51,44 @@ const heatOption: ReChartProps['option'] = {
 }
 const atlas = { nodes: [{ id: 'core', label: '管理核心', kind: 'core', weight: 91, state: 'active' as const }, { id: 'content', label: '内容管理', kind: 'biz', weight: 42 }, { id: 'audit', label: '审计查看', kind: 'biz', weight: 26 }], groups: [{ key: 'core', label: '核心' }, { key: 'biz', label: '业务' }], edges: [{ from: 'core', to: 'content', label: '派生' }, { from: 'core', to: 'audit', dashed: true }] }
 const orbit = { center: { label: '内容管理员', detail: '覆盖率' }, rings: [{ key: 'menu', label: '菜单', percent: 46, value: '42 / 91' }, { key: 'data', label: '数据范围', percent: 75, value: '75%' }] }
+/** 集成环示例：中心枢纽 + 内圈 4 / 外圈 6，条目文案为本地演示数据 */
+const integrations: ReChartIntegrationsData = {
+  center: { label: '一键连接 40+ 工具', detail: '统一入口', caption: '已接入 12 个' },
+  rings: [
+    { key: 'core', items: [
+      { id: 'chat', label: '会话', icon: 'carbon:chat', caption: '实时对话' },
+      { id: 'knowledge', label: '知识库', icon: 'carbon:book', caption: '检索召回' },
+      { id: 'workflow', label: '工作流', icon: 'carbon:flow', caption: '编排调度' },
+      { id: 'monitor', label: '监控', icon: 'carbon:chart-line', caption: '指标告警' },
+    ] },
+    { key: 'outer', items: [
+      { id: 'mail', label: '邮件', icon: 'carbon:email', caption: '通知推送' },
+      { id: 'storage', label: '存储', icon: 'carbon:data-base', caption: '文件归档' },
+      { id: 'identity', label: '身份', icon: 'carbon:user-multiple', caption: '单点登录' },
+      { id: 'billing', label: '计费', icon: 'carbon:receipt', caption: '用量结算' },
+      { id: 'device', label: '设备', icon: 'carbon:chip', caption: '接入管理' },
+      { id: 'report', label: '报表', icon: 'carbon:report', caption: '导出分发' },
+    ] },
+  ],
+  note: '内圈为常用集成，外圈为扩展集成；悬停或点击节点可暂停旋转。',
+}
 const matrix = { rows: [{ key: 'admin', label: '管理' }, { key: 'editor', label: '编辑' }, { key: 'reader', label: '查看' }], columns: [{ key: 'content', label: '内容' }, { key: 'monitor', label: '监控' }, { key: 'audit', label: '审计' }], values: [[4, 4, 3], [4, 2, 0], [1, 1, null]], levels: 4 }
 const race = { items: [{ id: 'a', label: '模型 A' }, { id: 'b', label: '模型 B' }, { id: 'c', label: '模型 C' }], frames: [{ label: '第一期', values: { a: 120, b: 80, c: 60 } }, { label: '第二期', values: { a: 130, b: 180, c: 90 } }], title: '调用量', unit: ' 次' }
+/** 模板页本地示例：小型多指标（对比期与事件标都用固定数据，不请求接口） */
+const wave = (base: number, amp: number, trend: number, extra: (i: number) => number = () => 0) => Array.from({ length: 30 }, (_, i) => Math.round(base + trend * i + Math.sin(i / 2.2) * amp + extra(i)))
+const multiples: ReChartMultiplesData = {
+  title: '最近 30 天',
+  subtitle: '演示数据 · 悬停查看同一时刻读数',
+  labels: Array.from({ length: 30 }, (_, i) => `${i + 1}日`),
+  series: [
+    { key: 'visitors', label: '访问量', values: wave(2100, 380, 18, i => (i >= 21 && i <= 25 ? 900 : 0)), previous: wave(1850, 300, 10), kind: 'area', format: 'integer' },
+    { key: 'conversion', label: '转化率', values: wave(2.6, 0.5, 0, i => (i >= 21 && i <= 25 ? 0.7 : 0)).map(v => v / 100), previous: wave(2.4, 0.4, 0).map(v => v / 100), format: 'percent', precision: 1 },
+    { key: 'stay', label: '平均停留', values: wave(160, 26, 0.6), previous: wave(150, 24, 0.2), kind: 'bar', format: 'duration' },
+    { key: 'response', label: '响应时间', values: wave(210, 38, 0, i => (i === 9 ? 230 : i === 10 ? 110 : 0)), previous: wave(240, 36, 0), format: 'ms', goodWhen: 'down', zeroBased: true },
+  ],
+  events: [{ index: 9, label: '发布' }, { index: 21, label: '活动' }],
+  compare: true,
+}
 const sankey = { nodes: [{ name: '入口' }, { name: '主通道' }, { name: '备用通道' }], links: [{ source: '入口', target: '主通道', value: 12 }, { source: '入口', target: '备用通道', value: 5 }] }
 const flow = { id: 'root', name: '预算中心', label: '100000', currency: '元', rate: 0.7, children: [{ id: 'a', name: '研发', label: '60000', rate: 0.6 }, { id: 'b', name: '运营', label: '40000', rate: 0.4 }] }
 const views: ViewPane[] = [{ key: 'bars', type: 'bar', label: '柱状', options: { option: barOption } }, { key: 'matrix', type: 'matrix', label: '矩阵', data: matrix }]
@@ -80,8 +116,10 @@ const courierMotion = ref(true)
       <section id="basic"><h2>ECharts 柱状图</h2><ReChart type="bar" :option="barOption" :theme="dark ? 'dark' : 'light'" height="280px" /></section>
       <section id="atlas"><h2>关系星图</h2><ReChart type="atlas" :atlas="atlas" zoomable height="340px" /></section>
       <section id="orbit"><h2>覆盖率轨道</h2><ReChart type="orbit" :orbit="orbit" height="340px" /></section>
+      <section id="integrations"><h2>集成环 · 双向旋转 / 节点高亮</h2><ReChart type="integrations" :integrations="integrations" height="340px" @select="lastClick = `集成：${$event.id}`" /><output aria-live="polite">{{ lastClick }}</output></section>
       <section id="matrix"><h2>强度矩阵</h2><ReChart type="matrix" :matrix="matrix" height="280px" /></section>
       <section id="race"><h2>动态竞速</h2><ReChart type="race" :race="race" :race-autoplay="false" :theme="dark ? 'dark' : 'light'" height="300px" /></section>
+      <section id="multiples" class="chart-showcase__wide"><h2>小型多指标 · 共享十字准线 / 对比期 / 事件标</h2><ReChart type="multiples" :multiples="multiples" height="420px" /></section>
       <section id="d3"><h2>D3 桑基图</h2><ReChart type="sankey" engine="d3" :sankey="sankey" height="280px" /></section>
       <section id="flow"><h2>G6 树形流线</h2><ReChart type="flow" :data="flow" height="360px" /></section>
       <section id="icons"><h2>上下文模式图标</h2><ContextModeIcon v-for="mode in ['area', 'dots', 'gauge'] as const" :key="mode" :mode="mode" :size="36" /></section>

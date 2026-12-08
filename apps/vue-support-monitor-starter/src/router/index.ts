@@ -10,7 +10,8 @@
  *   <tr><th>能力</th><th>归属包</th></tr>
  *   <tr><td>数据源台账 + 各类数据源管理页</td><td>{@code @pages/datasource}</td></tr>
  *   <tr><td>主机资产 / 远控 / ACME / 会话 / 批量作业 / 片段 / 维护计划 / 发布管理 / 服务管理 / 服务发现</td><td>{@code @pages/server}</td></tr>
- *   <tr><td>Agent 探针 / 在线节点 / 采集调度 / 抓包分析 / 告警 / 概览</td><td>{@code @pages/monitor}</td></tr>
+ *   <tr><td>Agent 探针 / 在线节点 / 采集调度 / 告警 / 概览</td><td>{@code @pages/monitor}</td></tr>
+ *   <tr><td>抓包分析 / CDP 调试</td><td>{@code @pages/debug}</td></tr>
  *   <tr><td>设备资产 / 提供商 / 分组</td><td>{@code @pages/device}</td></tr>
  *   <tr><td>文件资产</td><td>{@code @pages/filesystem}</td></tr>
  *   <tr><td>内网穿透（统一隧道管理，提供方在页内选）</td><td>{@code @pages/tunnel}</td></tr>
@@ -46,6 +47,7 @@ import { createServerHostRoutes, createServerServiceRoutes, createServerDiscover
 import { createDockerRoutes } from "@pages/docker/src/routes";
 // 内网穿透：统一隧道管理页，通过 @pages/tunnel/src/routes 的 createTunnelRoutes 展开。
 import { createTunnelRoutes } from "@pages/tunnel/src/routes";
+import { colabRoutes } from "@pages/colabbook/src/routes";
 // 可视化大屏（@pages/bigscreen）：three-screen-lab 七屏（风电/工厂/人口/巡检/农业/工业/园区）
 // 展厅页。模块求值即自注册大屏目录；默认 showLink:false 不进侧边栏，/bigscreen 直达。
 import { createBigScreenRoutes } from "@pages/bigscreen/src/routes";
@@ -75,6 +77,9 @@ import { actuatorRoutes } from "@pages/actuator/src/routes";
 // 这里只合并它的隐藏子路由（打印机管理 / 调用日志 / 设计器 / 预览），
 // 供模板工作台的 router.push({name}) 命中。
 import { templateChildRoutes } from "@pages/account/src/router";
+// 软件资源维护（@pages/software）：分组「软件资源」+ 六个 /software/* 叶子，
+// 视图 / API / 路由同源，宿主只展开路由常量（后端 = monitor 内的 common-software-starter）。
+import { softwareRoutes } from "@pages/software/src/routes";
 // 采集与调度通过独立 /collect/api 代理访问各自后端，统一归采集管理。
 // 已移除的其它包（留档）：
 //   - achievement / message / signin / task；
@@ -268,6 +273,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // osgiRoutes 是常量无需工厂参数；keepAlive/菜单分组由包内自带的 meta 决定。
   ...osgiRoutes,
 
+  // 软件资源维护（软件目录 / 目录 / 版本 / 提供商 / 配置 / 任务）
+  ...softwareRoutes,
+
   // 可视化大屏展厅：/bigscreen 单页（七屏在页内目录 + 舞台切换），默认不进侧边栏。
   // 纯前端展示模块，无后端接口依赖；屏幕源码与拼装引擎都在 @pages/bigscreen 包内。
   ...createBigScreenRoutes(),
@@ -433,6 +441,14 @@ export const monitorRoutes: RouteConfigsTable[] = [
         component: () => import("@pages/account/src/account/views/SendLogAssets.vue"),
         meta: { title: "发送日志", icon: "Document", showLink: true, rank: 5 },
       },
+      // OAuth 凭据中心：AppKey（直接比对）/ AK-SK（签名验签）/ 服务端策略一页管理。
+      // 页面本体在 @pages/oauth，宿主只挂路由；页面内部不使用页头。
+      {
+        path: "/oauth-center",
+        name: "OAuthCenter",
+        component: () => import("@pages/oauth/src/views/OAuthCenter.vue"),
+        meta: { title: "凭据中心", icon: "Lock", showLink: true, rank: 6 },
+      },
     ],
   },
 
@@ -577,29 +593,6 @@ export const monitorRoutes: RouteConfigsTable[] = [
   //   - job 的调度控制台现走 /collect/api/v2/scheduler，交由独立调度节点提供。
   //
 
-  // ==================== 隐藏路由（不进菜单，仍可访问） ====================
-  {
-    // 关系图组件能力验收台：不挂侧边栏，仅供验收脚本访问
-    path: "/re-relation-graph-lab",
-    name: "ReRelationGraphLab",
-    component: () => import("@pages/monitor/src/views/ReRelationGraphLab.vue"),
-    meta: { title: "关系图验收台", icon: "Share", showLink: false, activeMenu: "/datasource" },
-  },
-  {
-    // 表格组件能力验收台：验证「远程数据异步化 + 按钮动画」，不挂侧边栏
-    path: "/re-table-lab",
-    name: "ReTableLab",
-    component: () => import("@pages/monitor/src/views/ReTableLab.vue"),
-    meta: { title: "表格验收台", icon: "Grid", showLink: false, activeMenu: "/datasource" },
-  },
-  {
-    // 远程选择类组件能力验收台：ReSelect / ReRemoteSelect / ReSearch / ReFilter / ReTree
-    path: "/re-remote-select-lab",
-    name: "ReRemoteSelectLab",
-    component: () => import("@pages/monitor/src/views/ReRemoteSelectLab.vue"),
-    meta: { title: "远程组件验收台", icon: "Select", showLink: false, activeMenu: "/datasource" },
-  },
-
   // ==================== 独立全屏路由（不套 layout，不进菜单） ====================
   {
     // 协同管理分享链接：hash 模式下跳转 #/file-collabs/share/:id，
@@ -616,6 +609,14 @@ export const monitorRoutes: RouteConfigsTable[] = [
     name: "FileCollabEdit",
     component: () => import("@pages/filesystem/src/views/FileCollabEditView.vue"),
     meta: { title: "协同编辑", showLink: false, standalone: true },
+  },
+  {
+    // OSGi 页面版式探索（10 套变体）：不进侧边栏，直达 /osgi-design 或
+    // /osgi-design?variant=n 切换；键盘 1-9/0。仅版式评审用，选定后删除。
+    path: "/osgi-design",
+    name: "OsgiDesignPreview",
+    component: () => import("@pages/osgi/src/design-preview/PreviewShell.vue"),
+    meta: { title: "OSGi 版式探索", showLink: false, standalone: true, keepAlive: false },
   },
   {
     path: "/terminal-standalone",
@@ -648,6 +649,11 @@ export const monitorRoutes: RouteConfigsTable[] = [
     component: () => import("@pages/server/src/views/desktop/DesktopView.vue"),
     meta: { title: "虚拟桌面", showLink: false, standalone: true },
   },
+  // ColabBook 门户（@pages/colabbook）：Google Colab 官方托管 MCP 的运行时管理
+  // 与代码执行。后端 = monitor（194:8082）的
+  // spring-api-support-common-colabbook-starter（/api/colabbook/**）。
+  // 分组 /grp-colabbook 下两个叶子页：运行时管理 / 代码执行。
+  ...colabRoutes,
 ];
 
 export default monitorRoutes;

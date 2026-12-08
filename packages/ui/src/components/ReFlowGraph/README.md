@@ -1,24 +1,45 @@
-# ReFlowGraph 流程设计器组件（X6 / Three.js 2.5D）
+# ReFlowGraph 流程设计器组件（SVG.js / X6 / Three.js 2.5D）
 
 面向"设计器"而非"查看器"的流程编排组件，业务数据与交互由 `FlowGraphData` 和统一 API 驱动，
 组件本身不认识行业业务字段。节点采用 216×64 横向卡片（判断类节点为 96×96 菱形），
-连线按语义着色并正交布线；X6 与 Three.js 2.5D 共用这些数据与规则。
+连线按语义着色并正交布线；四种内核共用这些数据与规则。
 
-- 内核可由 `engine="x6" | "25d"` 选择，默认 `x6`。X6 实现在 `internals/engine.ts`，
-  Three.js 2.5D 实现在 `internals/engine-25d.ts`；两者通过同一 `FlowGraphEngine` 契约提供画布能力。
-  2.5D 内核在选择后才动态加载，不增加默认 X6 页面启动时的 Three.js 模块负担。
-  若 2.5D 模块加载或 WebGL 初始化失败，保留现有内核；首次启动时回退到 X6，并触发 `engine-error` 事件。
-- 节点：X6 使用 `@antv/x6-vue-shape` 与 `internals/FlowNodeCard.vue`；2.5D 使用内置 Canvas 卡片，
-  不依赖 X6 的 Vue 节点渲染。两者都从 `FlowNode` 与 `nodeTypes` 取得共享数据。
-- 连线：X6 注册 `flow-edge` 图形，2.5D 使用 Three.js 几何体；两者共用连线数据、语义颜色、
-  传递状态和端口规则，新增连线语义无需新增图形类型。
+- 内核可由 `engine="svg" | "x6" | "25d" | "baklava"` 选择，**默认 `svg`**。
+  SVG.js 实现在 `internals/engine-svg.ts`（原生 SVG 自绘，不绑第三方主题、体积最轻），
+  X6 在 `internals/engine.ts`，Three.js 2.5D 在 `internals/engine-25d.ts`，
+  BaklavaJS 在 `internals/engine-baklava.ts`；四者通过同一 `FlowGraphEngine` 契约提供画布能力。
+  非缺省内核在选择后才动态加载，不增加默认 SVG 页面启动时的模块负担。
+  若所选内核加载或初始化失败，保留现有内核；首次启动时回退到缺省内核，并触发 `engine-error` 事件。
+- 节点：SVG.js 内核直接绘制 `<rect>` / `<polygon>` + `<text>` + 端口圆点（全走 koi 令牌），
+  X6 使用 `@antv/x6-vue-shape` 与 `internals/FlowNodeCard.vue`，2.5D 使用内置 Canvas 卡片。
+  各内核都从 `FlowNode` 与 `nodeTypes` 取得共享数据。
+- 连线：SVG.js 自绘正交圆角折线与三角箭头，X6 注册 `flow-edge` 图形，2.5D 使用 Three.js 几何体；
+  各内核共用连线数据、语义颜色、传递状态和端口规则，新增连线语义无需新增图形类型。
 - 图标：`internals/icons.ts` 收录采集/调度平台常用语义图标，未命中的 type 走 `DEFAULT_FLOW_ICON`。
-- 方向规则：`internals/dagRules.ts` 的 `isDagTerminalAllowed` 是零 X6 依赖的纯函数
+- 方向规则：`internals/dagRules.ts` 的 `isDagTerminalAllowed` 是零内核依赖的纯函数
   （top 只作入边、bottom 只作出边），`engine.ts` 只做接线，便于脱离画布单测。
+- SVG.js 内核的样式表由 `engine-svg.ts` 在首次实例化时注入（`id="re-flow-svg-engine-style"`），
+  类名统一 `flow-svg-*` 前缀，不自带任何颜色字面量——全部引用 koi 变量，明暗主题自动跟随。
+
+## 视觉规范（koi 令牌）
+
+- 外壳：`--radius-xl` 圆角 + `--shadow-sm`，工具条/对齐条/右键菜单为半透明玻璃底（`color-mix` + `backdrop-filter`）。
+- 画布：点阵底纹由 X6 grid 绘制，细点取 `--border-subtle`、每 4 格补 `--border-default`。
+- 节点卡片（`internals/FlowNodeCard.vue`）：13px 圆角，表面色 + 1px 细环（`box-shadow` 画，不吃盒模型）；
+  左侧 30px 图标磁贴用节点类型色实底 + 白字图标；右上角状态环（待机空心 / 执行中转圈 / 完成对勾 / 异常感叹号），
+  执行中额外一道 `--brand-500` 流光与轻投影。
+- 角标与状态文本：`flowData.presentation.badges` 渲染成 10px 胶囊（最多两个）；`stateText` 走等宽胶囊第二行，
+  卡片高度由引擎自动补 18px。
+- 连线：语义色 + 1.6px 圆头描边；回放命中的边走 `--brand-500` 流动虚线 + 同色柔光，其余边在 `flow-edge-focus` 下压暗。
+- SVG.js 画布：点阵底纹用 `<pattern>`（`--border-subtle`），节点卡片是 `<rect rx=13>` + 图标磁贴 + 两行 `<text>`，
+  菱形判断节点是 `<polygon>`，连线是正交圆角 `<path>` + 三角箭头；全部元素可直接用 `flow-svg-*` 类名覆盖。
+- 2.5D 卡片：同一套圆角、图标磁贴与右上角状态环（Canvas 贴图绘制），切换内核后观感一致。
+- 动效统一吃 `--duration-*` / `--ease-out`，并遵守 `prefers-reduced-motion`（转圈、流光、虚线流动全部停用）。
 
 ## X6 内核与官方 DAG 实践的差异
 
-以下表格说明 X6 的对应实现方式；2.5D 以 Three.js 实现相同的常用交互，不依赖 X6 的端口组、连接器或框选插件。
+以下表格说明 X6 的对应实现方式；SVG.js 与 2.5D 分别以原生 SVG / Three.js 实现相同的常用交互，
+不依赖 X6 的端口组、连接器或框选插件。
 
 对齐的部分：节点走框架组件渲染 + `ports.groups`、216×64 卡片、`mousewheel` 缩放区间
 （0.5–1.5）、`connecting.snap`、拖拽中虚线预览边、`magnetAdsorbed` 高亮
@@ -37,7 +58,7 @@
 | 方向约束      | `validateMagnet` 禁 top 磁吸  | `validateConnection` 调纯函数 | 官方靠 `anchor:'center'` 让连线不落端口，照抄会禁掉 `bottom→top` 的正常落点                 |
 | 平移手势      | `panning.eventTypes:左键`     | 左键拖动空白区               | 不按修饰键即可平移，Shift 框选时平移让位                                                   |
 | 框选修饰键    | `rubberband.modifiers:'shift'` | Shift＋左键拖动框选，只读关闭 | 编辑时 Shift＋左键拖动框选节点与连线，与普通左键平移互斥                                             |
-| 连线连接器    | 自定义贝塞尔 `algo-connector`  | `orth` + `rounded`           | 业务流程编排的通行观感是正交折线（对齐 spider-flow / 宜搭 / 云效），多分支时曲线明显更难读 |
+| 连线路由/连接器 | 自定义贝塞尔 `algo-connector` | 自适应正交路由 + `rounded`   | 业务编排通行观感是正交折线（对齐 spider-flow / 宜搭 / 云效）；自适应路由在间隙足够时用 manhattan 绕障并锁定两端端口方向，间隙很小（含贴边/重叠/背向）时手绘一条以端口法向收口的正交路径，避免近距连线末段横切端口、箭头反向 |
 | 端口组        | 只有 top / bottom             | 四向                          | 持久化数据里 `fromPort` / `toPort` 可能是 left / right，砍掉会让已存流程端点落空             |
 
 ## 主题
@@ -110,10 +131,11 @@ interface FlowNodeTypeDef {
 | 字段               | 类型                | 默认值        | 说明                                     |
 | ------------------ | ------------------- | ------------- | ---------------------------------------- |
 | `data`             | `FlowGraphData`     | 空图          | 整图数据；结构签名变化时才回灌，避免自激 |
-| `engine`           | `"x6" \| "25d"`  | `"x6"`       | 渲染内核；运行时切换保留当前 `FlowGraphData`，并重建画布实例 |
+| `engine`           | `"svg" \| "x6" \| "25d" \| "baklava"`  | `"svg"`       | 渲染内核；运行时切换保留当前 `FlowGraphData`，并重建画布实例 |
 | `nodeTypes`        | `FlowNodeTypeDef[]` | `[]`          | 调色板节点类型，一般由后端 metas 驱动     |
 | `readonly`         | `boolean`           | `false`       | 只读（禁拖拽、禁连线、禁编辑），**运行中可切** |
 | `height` / `width` | `string \| number`  | `"100%"`      | 容器尺寸，数字按 px                      |
+| `responsive`       | `boolean`           | `false`       | 按组件实际空间自动收起属性栏；X6 首次非空载图、画布缩小时适配视图，不改节点坐标或 DSL |
 | `showToolbar`      | `boolean`           | `true`        | 操作栏总开关；false 时优先于其他操作栏配置隐藏 |
 | `toolbarVisibility` | `"always" \| "hover" \| "hidden"` | 编辑 `always`，只读 `hover` | 常显 / 鼠标移入或键盘聚焦显示 / 完全隐藏 |
 | `toolbarPosition` | `"top" \| "bottom"` | 编辑 `top`，只读 `bottom` | 顶部 / 底部悬浮；悬停模式始终悬浮、不挤动画布 |
@@ -143,17 +165,18 @@ interface FlowNodeTypeDef {
 ```
 
 ```ts
-const activeEngine = ref<"x6" | "25d">("x6");
+// 缺省是 "svg"（SVG.js 自绘），需要 X6 / 2.5D / BaklavaJS 时显式指定。
+const activeEngine = ref<"svg" | "x6" | "25d" | "baklava">("svg");
 // 切换时保留当前画布的节点、连线和业务 data；撤销历史与当前选区随实例重建。
-activeEngine.value = activeEngine.value === "x6" ? "25d" : "x6";
+activeEngine.value = activeEngine.value === "svg" ? "x6" : "svg";
 ```
 
-两个引擎共用节点尺寸、类型元信息、端口方向、DAG 检查、拓扑排版与 `FlowGraphData`。
-`nodeComponent` 只由 X6 渲染；2.5D 使用内置卡片。2.5D 的 `toJSON()` / `fromJSON()`
-使用稳定的 `{ nodes, edges }` 业务数据格式，X6 的原生 JSON 仍是 X6 图形快照，不能跨引擎复用；
-跨引擎持久化请使用 `getData()` / `setData()`。2.5D 首次载入（含切换内核后重建实例）会把相机
-对准全图，之后的缩放与平移保持用户操作结果。2.5D 是轻量 2.5D 视图，不提供 X6 的 Vue
-foreignObject 节点、自定义 X6 工具组或 X6 原生 JSON 能力。
+四种内核共用节点尺寸、类型元信息、端口方向、DAG 检查、拓扑排版与 `FlowGraphData`。
+`nodeComponent` 只由 X6 渲染；SVG.js 与 2.5D 使用内置卡片。SVG.js 的 `toJSON()` / `fromJSON()`
+与 2.5D 一样使用稳定的 `{ nodes, edges }` 业务数据格式，X6 的原生 JSON 仍是 X6 图形快照，
+不能跨引擎复用；跨引擎持久化请使用 `getData()` / `setData()`。
+各内核首次载入（含切换内核后重建实例）都会把视图对准全图，之后的缩放与平移保持用户操作结果。
+SVG.js 与 2.5D 是轻量视图，不提供 X6 的 Vue foreignObject 节点、自定义 X6 工具组或 X6 原生 JSON 能力。
 
 ### 预览操作栏
 
@@ -226,7 +249,7 @@ provide / inject 都不跨应用**。需要内容就靠 `node.getData()` 读业�
 | 事件                | 载荷                                  | 触发时机                         |
 | ------------------- | ------------------------------------- | -------------------------------- |
 | `ready`             | `engine: FlowGraphEngine`             | 内核创建并灌入初始 `data` 之后   |
-| `engine-error`      | `(engine: "x6" \| "25d", error: unknown)` | 内核加载 / 初始化失败；2.5D 首次启动会回退 X6 |
+| `engine-error`      | `(engine: "svg" \| "x6" \| "25d" \| "baklava", error: unknown)` | 内核加载 / 初始化失败；非 X6 内核首次启动会回退缺省内核 |
 | `change`            | `data: FlowGraphData`                 | 任何图元增删改、移动、setData 后 |
 | `select`            | `selection: FlowSelection \| null`    | 选中节点/连线/清空               |
 | `node-click`        | `(node, MouseEvent)`                  | 单击节点                         |

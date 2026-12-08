@@ -21,11 +21,12 @@
       class="layout-tabs-bar__tags"
       :model-value="activeTab"
       :tabs="ideaTabs"
+      :selected-names="selectedPaths"
       :min-tab-width="settings.minWidth.value"
       :aria-label="t('tabs.listLabel')"
       layout="idea"
       header-only
-      @update:model-value="handleTabClick"
+      @update:model-value="onTabClick"
       @close="removeTab"
       @tab-contextmenu="onIdeaTabMenu"
     >
@@ -73,13 +74,14 @@
             'is-active': activeTab === item.path,
             'has-close': getClosable(item),
             'is-sleeping': sleep.isSleeping(item.path),
+            'is-multi-selected': splitPane?.isSelected(item.path),
           }"
           :data-tab-index="index"
           :data-tab-path="item.path"
           role="tab"
           :tabindex="activeTab === item.path ? 0 : -1"
           :aria-selected="activeTab === item.path"
-          @click="handleTabClick(item.path)"
+          @click="onTabClick(item.path, $event)"
           @contextmenu.stop.prevent="handleTabsMenuChildren(item.path, $event)"
         >
           <span v-if="tabsStyle === 'google'" class="line" aria-hidden="true"></span>
@@ -101,6 +103,12 @@
               role="img"
             ></span>
           </div>
+          <!-- Ctrl 多选中的页签：虚线框叠在页签最上层，不参与布局 -->
+          <span
+            v-if="splitPane?.isSelected(item.path)"
+            class="layout-tabs-bar__multi-select-ring"
+            aria-hidden="true"
+          ></span>
         </div>
       </div>
       <!--
@@ -148,6 +156,7 @@ import type { ReScrollNavExpose } from "@repo/ui/re-scroll-nav";
 import ReTags from "@repo/ui/re-tabs";
 import type { ReTabsExpose as ReTagsExpose, ReTabsItem as ReTagsItem } from "@repo/ui/re-tabs";
 import { useLayoutTabs } from "@repo/theme/koi/layouts/components/Tabs/useLayoutTabs.ts";
+import { useSplitPane } from "@repo/theme/koi/layouts/components/Main/useSplitPane";
 import { useTabsBarSettings } from "@repo/theme/koi/layouts/components/Tabs/tabsSettings.ts";
 import { useTabsSleep, TABS_SLEEP_KEY } from "@repo/theme/koi/layouts/components/Tabs/useTabsSleep.ts";
 import { useTabsMemory } from "@repo/theme/koi/layouts/components/Tabs/useTabsMemory.ts";
@@ -212,6 +221,30 @@ const {
   handleTabsMenuChildren,
   tabsDrop,
 } = useLayoutTabs(getTrackEl, { tabMenuRef, scrollNavRef: navigationRef });
+
+// 分屏控制器由 Main provide；单独复用页签栏时降级为「没有多选/分屏」
+const splitPane = useSplitPane();
+const selectedPaths = computed(() => splitPane?.selectedPaths.value ?? []);
+
+/**
+ * 页签点击：Ctrl/Cmd 是多选，普通点击仍是导航。
+ *
+ * <p>Ctrl 点击必须拦在导航之前：多选只改变虚线框，不切页面。
+ * 普通点击清空多选，避免用户已经进入某个页面后还留着上一次的选择。</p>
+ *
+ * @param path 页签路径
+ * @param event 原生点击事件（ReTabs 的键盘激活没有事件）
+ */
+function onTabClick(path: string, event?: MouseEvent): void {
+  if (splitPane && (event?.ctrlKey || event?.metaKey)) {
+    event.preventDefault();
+    event.stopPropagation();
+    splitPane.toggleSelection(path);
+    return;
+  }
+  splitPane?.clearSelection();
+  handleTabClick(path);
+}
 
 watch(tabsStyle, async () => {
   await nextTick();
@@ -337,7 +370,7 @@ function handleWheel(event: WheelEvent): void {
   const next = (index + (event.deltaY > 0 ? 1 : -1) + list.length) % list.length;
   const target = list[next];
   if (!target?.path) return;
-  handleTabClick(target.path);
+  onTabClick(target.path);
 }
 
 defineExpose({
@@ -568,6 +601,20 @@ watch(
     opacity 0.15s ease,
     border-color 0.15s ease,
     background-color 0.15s ease;
+}
+
+/*
+ * Ctrl 多选中的页签：虚线框。
+ * 用独立覆盖层而不是 outline：三种 tabsStyle 都有 focus 规则把 outline 清成
+ * none，且 google 的激活态已经占用 ::before/::after 画底部圆角。
+ */
+.layout-tabs-bar__multi-select-ring {
+  position: absolute;
+  inset: 2px;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px dashed var(--el-color-primary);
+  border-radius: inherit;
 }
 
 /*

@@ -8,11 +8,13 @@
       @keydown.enter.prevent="handleToggle"
       @keydown.space.prevent="handleToggle">
       <!-- 折叠箭头不画在这里：折叠入口就是外层时间线左侧的图标位（平时是思考图标，
-           悬停换箭头），与回复正文行同一套逻辑（用户口径 2026-11-16） -->
-      <span class="text-gray-600 dark:text-gray-400 shrink-0">{{ isThinking ? t('chat.turn.thinkingActive') : t('chat.turn.thinkingDone') }}</span>
-      <span v-if="thinkingDuration" class="text-xs text-gray-400 ml-2 shrink-0">
-        {{ formattedDuration }}
-      </span>
+           悬停换箭头），与回复正文行同一套逻辑（用户口径 2026-11-16）。
+           这里只放「星芒 + 状态词 + 耗时」，进行中流光、结束后交叉淡入。 -->
+      <ThinkingLine
+        class="thinking-section__line"
+        :active-text="t('chat.turn.thinkingActive')"
+        :done-text="doneText"
+        :done="!isThinking" />
       <!-- 思考强度徽标（能力 ⑧）：低/中/高三档配色，元数据优先、回退会话设置 -->
       <span v-if="effortLevel" class="thinking-section__effort" :class="`thinking-section__effort--${effortLevel}`">
         {{ effortLabel }}
@@ -39,6 +41,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import MarkdownContent from '../../ui/MarkdownContent.vue';
+import ThinkingLine from './ThinkingLine.vue';
 import { formatDuration } from '../../../utils/messageUtils';
 import { useSessionStore } from '../../../stores/session';
 
@@ -79,6 +82,12 @@ const thinkingDuration = computed(() => {
 
 const formattedDuration = computed(() => {
   return formatDuration(thinkingDuration.value);
+});
+
+/** 结束态文案：「已思考 4s」；没有耗时就只留状态词，不编造时长 */
+const doneText = computed(() => {
+  const label = t('chat.turn.thinkingDone');
+  return formattedDuration.value ? `${label} ${formattedDuration.value}` : label;
 });
 
 /** 思考强度原始档位：消息元数据优先，回退当前会话设置 */
@@ -218,6 +227,41 @@ const contentPreview = computed(() => {
   border-left-color: var(--el-color-warning);
 }
 
+/* 状态行：与外层图标位同一基线，不抢标题的点击区 */
+.thinking-section__line {
+  min-width: 0;
+  flex: none;
+}
+
+/* 正文逐块淡入：流式时新段落一块块出现，展开时也按顺序落位。
+   只给前 10 块错开延迟，长文后续块用同一动画、无延迟，避免等太久。 */
+.thinking-section__content-wrapper :deep(.markdown-text > *) {
+  animation: thinking-block-in 0.45s var(--ease-out) backwards;
+}
+
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(2)) { animation-delay: 0.05s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(3)) { animation-delay: 0.1s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(4)) { animation-delay: 0.15s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(5)) { animation-delay: 0.2s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(6)) { animation-delay: 0.25s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(7)) { animation-delay: 0.3s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(8)) { animation-delay: 0.35s; }
+.thinking-section__content-wrapper :deep(.markdown-text > *:nth-child(n + 9)) { animation-delay: 0.4s; }
+
+@keyframes thinking-block-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateY(5px);
+  }
+
+  to {
+    opacity: 1;
+    filter: none;
+    transform: none;
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -245,6 +289,10 @@ const contentPreview = computed(() => {
 
   .thinking-content {
     transition: none;
+  }
+
+  .thinking-section__content-wrapper :deep(.markdown-text > *) {
+    animation: none;
   }
 }
 

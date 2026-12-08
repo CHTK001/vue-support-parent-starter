@@ -3,141 +3,566 @@
   color: var(--text-primary);
   font-size: var(--font-size-body);
 }
-.as--assets .as-body { border-radius: var(--radius-lg); }
-.as--assets .as-work > .re-tags > .re-tabs__bar { background: var(--bg-elevated); border-color: var(--border-default); }
-.as--assets .as-work__bottom { min-height: var(--control-height-md); background: var(--bg-container); }
-.as--assets .tab-loader :is(.profile.is-embedded, .hd.is-embedded, .we, .wb, .op-page, .ha, .sched, .ap, .lg, .sw, .tu, .dk) {
+.as--assets .as-body {
+  border-radius: var(--radius-lg);
+}
+.as--assets .as-work > .re-tags > .re-tabs__bar {
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+.as--assets .as-work__bottom {
+  min-height: var(--control-height-md);
+  background: var(--bg-container);
+}
+.as--assets
+  .tab-loader
+  :is(
+    .profile.is-embedded,
+    .hd.is-embedded,
+    .we,
+    .wb,
+    .op-page,
+    .ha,
+    .sched,
+    .ap,
+    .lg,
+    .sw,
+    .tu,
+    .dk
+  ) {
   color: var(--text-primary);
   background-color: var(--bg-container);
   font-size: var(--font-size-body);
 }
 
 /* 画像十个分区：聚合、筛选、数据三个层次。 */
-.as--assets .tab-loader .profile.is-embedded .profile-detail { padding: var(--space-4); gap: var(--space-3); }
-.as--assets .tab-loader .profile .profile-head--embedded { padding: 0 0 var(--space-3); border-color: var(--border-default); }
-.as--assets .tab-loader .profile .pill { border-radius: var(--radius-sm); font-size: var(--font-size-caption); }
-.as--assets .tab-loader .profile .pill-ok { color: var(--sev-p3-text); background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }
-.as--assets .tab-loader .profile .pill-bad { color: var(--status-error-text); background: var(--status-error-bg); border-color: var(--status-error-border); }
-.as--assets .tab-loader .profile .pill-warn { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
-.as--assets .tab-loader .profile .pf-strip { min-height: 76px; margin-bottom: var(--space-4); border-color: var(--border-default); border-radius: var(--radius-md); background: var(--border-subtle); }
-.as--assets .tab-loader .profile .pf-stat { min-height: 84px; height: auto; padding: var(--space-3) var(--space-4); gap: var(--space-1); background: linear-gradient(115deg, var(--brand-50), var(--bg-container) 65%); }
-.as--assets .tab-loader .profile .pf-stat-v { color: var(--text-primary); font-size: var(--font-size-heading); font-weight: 600; }
-.as--assets .tab-loader .profile :is(.pf-stat-l, .pf-stat-s) { color: var(--text-tertiary); font-size: var(--font-size-caption); }
-.as--assets .tab-loader .profile .pfs-bar { min-height: var(--control-height-lg); margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
-.as--assets .tab-loader .profile .pfs-search { width: 220px; }
-.as--assets .tab-loader .profile .pf-card { padding: var(--space-4); border-color: var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); box-shadow: none; }
-.as--assets .tab-loader .profile .pf-card:hover { transform: none; box-shadow: var(--shadow-sm); border-color: var(--brand-300); }
-.as--assets .tab-loader .profile :is(.pf-code, .pf-btn) { border-color: var(--border-default); border-radius: var(--radius-sm); }
-.as--assets .tab-loader .profile .pf-pill { border-radius: var(--radius-sm); }
-.as--assets .tab-loader .profile :is(.pf-empty, .pf-loading) { padding: var(--space-8) var(--space-4); color: var(--text-tertiary); }
+.as--assets .tab-loader .profile.is-embedded .profile-detail {
+  padding: var(--space-4);
+  gap: var(--space-3);
+}
+.as--assets .tab-loader .profile .profile-head--embedded {
+  padding: 0 0 var(--space-3);
+  border-color: var(--border-default);
+}
+.as--assets .tab-loader .profile .pill {
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+}
+.as--assets .tab-loader .profile .pill-ok {
+  color: var(--sev-p3-text);
+  background: var(--sev-p3-bg);
+  border-color: var(--sev-p3-border);
+}
+.as--assets .tab-loader .profile .pill-bad {
+  color: var(--status-error-text);
+  background: var(--status-error-bg);
+  border-color: var(--status-error-border);
+}
+.as--assets .tab-loader .profile .pill-warn {
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border-color: var(--sev-p2-border);
+}
+.as--assets .tab-loader .profile .pf-strip {
+  min-height: 76px;
+  margin-bottom: var(--space-4);
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--border-subtle);
+}
+.as--assets .tab-loader .profile .pf-stat {
+  min-height: 84px;
+  height: auto;
+  padding: var(--space-3) var(--space-4);
+  gap: var(--space-1);
+  background: linear-gradient(115deg, var(--brand-50), var(--bg-container) 65%);
+}
+.as--assets .tab-loader .profile .pf-stat-v {
+  color: var(--text-primary);
+  font-size: var(--font-size-heading);
+  font-weight: 600;
+}
+.as--assets .tab-loader .profile :is(.pf-stat-l, .pf-stat-s) {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+.as--assets .tab-loader .profile .pfs-bar {
+  min-height: var(--control-height-lg);
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.as--assets .tab-loader .profile .pfs-search {
+  width: 220px;
+}
+.as--assets .tab-loader .profile .pf-card {
+  padding: var(--space-4);
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+  box-shadow: none;
+}
+.as--assets .tab-loader .profile .pf-card:hover {
+  transform: none;
+  box-shadow: var(--shadow-sm);
+  border-color: var(--brand-300);
+}
+.as--assets .tab-loader .profile :is(.pf-code, .pf-btn) {
+  border-color: var(--border-default);
+  border-radius: var(--radius-sm);
+}
+.as--assets .tab-loader .profile .pf-pill {
+  border-radius: var(--radius-sm);
+}
+.as--assets .tab-loader .profile :is(.pf-empty, .pf-loading) {
+  padding: var(--space-8) var(--space-4);
+  color: var(--text-tertiary);
+}
 
 /* 进程列表与固定详情区：状态底色由业务组件按前三分之一绘制。 */
-.as--assets .tab-loader .profile .proc-metric { gap: var(--space-1); padding: var(--space-1); background: var(--bg-fill); border-radius: var(--radius-md); }
-.as--assets .tab-loader .profile .proc-metric-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); width: auto; min-height: var(--control-height-sm); padding-inline: var(--space-2); color: var(--text-secondary); border-radius: var(--radius-sm); font-size: var(--font-size-caption); }
-.as--assets .tab-loader .profile .proc-metric-btn.on { color: var(--brand-600); background: var(--bg-container); box-shadow: var(--shadow-sm); }
-.as--assets .tab-loader .profile .proc-head { min-height: var(--control-height-md); background: var(--bg-elevated); border-block: 1px solid var(--border-subtle); color: var(--text-tertiary); }
-.as--assets .tab-loader .profile .proc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-block: var(--space-2); }
-.as--assets .tab-loader .profile .proc-compare-hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
-.as--assets .tab-loader .profile :is(.proc-row, .proc-child) { color: var(--text-primary); border-bottom: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
-.as--assets .tab-loader .profile .proc-row:is(.open, .picked) { outline: 1px solid var(--brand-300); outline-offset: -1px; }
-.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar { height: var(--space-2); background: var(--bg-fill); border-radius: var(--el-radius-full); }
-.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i { background: var(--brand-500); border-radius: inherit; transition: width var(--duration-metric) var(--ease-out), background-color var(--duration-metric) var(--ease-out); }
-.as--assets .tab-loader .profile .proc-row.t-dying { color: var(--status-error-text); background: var(--status-error-bg); }
+.as--assets .tab-loader .profile .proc-metric {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--bg-fill);
+  border-radius: var(--radius-md);
+}
+.as--assets .tab-loader .profile .proc-metric-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: auto;
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-2);
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-caption);
+}
+.as--assets .tab-loader .profile .proc-metric-btn.on {
+  color: var(--brand-600);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+}
+.as--assets .tab-loader .profile .proc-head {
+  min-height: var(--control-height-md);
+  background: var(--bg-elevated);
+  border-block: 1px solid var(--border-subtle);
+  color: var(--text-tertiary);
+}
+.as--assets .tab-loader .profile .proc-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+}
+.as--assets .tab-loader .profile .proc-compare-hint {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+.as--assets .tab-loader .profile :is(.proc-row, .proc-child) {
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.as--assets .tab-loader .profile .proc-row:is(.open, .picked) {
+  outline: 1px solid var(--brand-300);
+  outline-offset: -1px;
+}
+.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar {
+  height: var(--space-2);
+  background: var(--bg-fill);
+  border-radius: var(--el-radius-full);
+}
+.as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i {
+  background: var(--brand-500);
+  border-radius: inherit;
+  transition:
+    width var(--duration-metric) var(--ease-out),
+    background-color var(--duration-metric) var(--ease-out);
+}
+.as--assets .tab-loader .profile .proc-row.t-dying {
+  color: var(--status-error-text);
+  background: var(--status-error-bg);
+}
 
 /* 主机遥测：沿用真实仪表与趋势，去除独立的光晕、扫描线和背景网格。 */
-.as--assets .tab-loader .hd.is-embedded { padding: var(--space-4); }
-.as--assets .tab-loader .hd.is-embedded .panel { padding: 0; background: var(--bg-container); color: var(--text-primary); border: 0; border-radius: 0; box-shadow: none; animation: none; }
-.as--assets .tab-loader .hd.is-embedded .panel::before, .as--assets .tab-loader .hd.is-embedded .scanline { display: none; }
-.as--assets .tab-loader .hd.is-embedded .ph { padding: var(--space-2) 0 var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--border-default); }
-.as--assets .tab-loader .hd.is-embedded .ph-title { color: var(--text-primary); font-size: var(--font-size-heading); letter-spacing: 0; }
-.as--assets .tab-loader .hd.is-embedded :is(.ph-idx, .ph-meta, .g-label, .g-sub, .ic-label, .ic-sub, .t-label, .t-foot, .drive-cap, .stat-k, .ph-stat, .tr-hint, .dp-count) { color: var(--text-tertiary); letter-spacing: 0; }
-.as--assets .tab-loader .hd.is-embedded :is(.g-num, .ic-value, .t-now, .drive-name, .stat-v, .io-row b, .net-dir b) { color: var(--text-primary); }
-.as--assets .tab-loader .hd.is-embedded :is(.gauge, .info-card, .trend, .profile-panel, .disk-panel, .drive-tile) { background: var(--bg-container); border-color: var(--border-default); border-radius: var(--radius-md); box-shadow: none; }
-.as--assets .tab-loader .hd.is-embedded :is(.gauge, .info-card, .trend, .drive-tile):hover { transform: none; border-color: var(--brand-300); box-shadow: var(--shadow-sm); }
-.as--assets .tab-loader .hd.is-embedded .ring-fg { filter: none; stroke: var(--metric-cpu); }
-.as--assets .tab-loader .hd.is-embedded .ring-fg.mem { stroke: var(--metric-mem); }
-.as--assets .tab-loader .hd.is-embedded .ring-fg.disk { stroke: var(--metric-disk); }
-.as--assets .tab-loader .hd.is-embedded .ring-fg.jvm { stroke: var(--metric-jvm); }
-.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.ring-fg) { stroke: var(--metric-usage-elevated); }
-.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.ring-fg) { stroke: var(--metric-usage-high); }
-.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.g-num, .g-unit) { color: var(--metric-usage-elevated); }
-.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.g-num, .g-unit) { color: var(--metric-usage-high); }
-.as--assets .tab-loader .hd.is-embedded .ring-bg { stroke: var(--bg-fill); }
-.as--assets .tab-loader .hd.is-embedded .tr-btn.on { background: var(--brand-50); color: var(--brand-600); border-radius: var(--radius-sm); box-shadow: none; }
+.as--assets .tab-loader .hd.is-embedded {
+  padding: var(--space-4);
+}
+.as--assets .tab-loader .hd.is-embedded .panel {
+  padding: 0;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+.as--assets .tab-loader .hd.is-embedded .panel::before,
+.as--assets .tab-loader .hd.is-embedded .scanline {
+  display: none;
+}
+.as--assets .tab-loader .hd.is-embedded .ph {
+  padding: var(--space-2) 0 var(--space-4);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+}
+.as--assets .tab-loader .hd.is-embedded .ph-title {
+  color: var(--text-primary);
+  font-size: var(--font-size-heading);
+  letter-spacing: 0;
+}
+.as--assets
+  .tab-loader
+  .hd.is-embedded
+  :is(
+    .ph-idx,
+    .ph-meta,
+    .g-label,
+    .g-sub,
+    .ic-label,
+    .ic-sub,
+    .t-label,
+    .t-foot,
+    .drive-cap,
+    .stat-k,
+    .ph-stat,
+    .tr-hint,
+    .dp-count
+  ) {
+  color: var(--text-tertiary);
+  letter-spacing: 0;
+}
+.as--assets
+  .tab-loader
+  .hd.is-embedded
+  :is(.g-num, .ic-value, .t-now, .drive-name, .stat-v, .io-row b, .net-dir b) {
+  color: var(--text-primary);
+}
+.as--assets
+  .tab-loader
+  .hd.is-embedded
+  :is(.gauge, .info-card, .trend, .profile-panel, .disk-panel, .drive-tile) {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.as--assets
+  .tab-loader
+  .hd.is-embedded
+  :is(.gauge, .info-card, .trend, .drive-tile):hover {
+  transform: none;
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-sm);
+}
+.as--assets .tab-loader .hd.is-embedded .ring-fg {
+  filter: none;
+  stroke: var(--metric-cpu);
+}
+.as--assets .tab-loader .hd.is-embedded .ring-fg.mem {
+  stroke: var(--metric-mem);
+}
+.as--assets .tab-loader .hd.is-embedded .ring-fg.disk {
+  stroke: var(--metric-disk);
+}
+.as--assets .tab-loader .hd.is-embedded .ring-fg.jvm {
+  stroke: var(--metric-jvm);
+}
+.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.ring-fg) {
+  stroke: var(--metric-usage-elevated);
+}
+.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.ring-fg) {
+  stroke: var(--metric-usage-high);
+}
+.as--assets .tab-loader .hd.is-embedded .gauge.hot :is(.g-num, .g-unit) {
+  color: var(--metric-usage-elevated);
+}
+.as--assets .tab-loader .hd.is-embedded .gauge.danger :is(.g-num, .g-unit) {
+  color: var(--metric-usage-high);
+}
+.as--assets .tab-loader .hd.is-embedded .ring-bg {
+  stroke: var(--bg-fill);
+}
+.as--assets .tab-loader .hd.is-embedded .tr-btn.on {
+  background: var(--brand-50);
+  color: var(--brand-600);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
 
 /* 文件浏览与主机工具：功能工具条沿用相同高度、背景与边界。 */
-.as--assets .tab-loader .we .we-bar { min-height: var(--control-height-lg); background: var(--bg-elevated); border-color: var(--border-default); }
-.as--assets .tab-loader .we :is(.we-address, .we-search) { border-color: var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); }
-.as--assets .tab-loader .we .we-actions { min-height: var(--control-height-lg); background: var(--bg-container); border-color: var(--border-subtle); gap: var(--space-2); }
-.as--assets .tab-loader .we :is(.we-action, .we-btn) { border-radius: var(--radius-sm); color: var(--text-secondary); }
-.as--assets .tab-loader .we :is(.we-action, .we-btn):hover:not(:disabled) { color: var(--brand-600); background: var(--brand-50); }
-.as--assets .tab-loader :is(.ha-head, .sched__head, .ap-head, .lg-head, .sw-head, .tu-head, .dk-head) { min-height: var(--control-height-lg); padding: var(--space-3) var(--space-4); margin: 0; border-bottom: 1px solid var(--border-default); background: var(--bg-container); gap: var(--space-2); }
-.as--assets .tab-loader :is(.ap-title, .lg .lb-title, .sw-title, .tu-title, .dk-title, .sched__head-title) { color: var(--text-primary); font-size: var(--font-size-body); font-weight: 600; }
-.as--assets .tab-loader :is(.lb-pane, .sched__table, .ap-item, .ha-pane) { border-color: var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); box-shadow: none; }
-.as--assets .tab-loader .lb-pane__head { min-height: var(--control-height-lg); padding: var(--space-2) var(--space-3); color: var(--text-secondary); background: var(--bg-elevated); border-color: var(--border-default); font-size: var(--font-size-small); }
-.as--assets .tab-loader :is(.lb-btn, .ha-mode, .ha-chip, .ap-tab) { min-height: var(--control-height-sm); border-radius: var(--radius-sm); font-size: var(--font-size-small); }
-.as--assets .tab-loader .lb-btn { color: var(--text-secondary); border-color: var(--border-default); background: var(--bg-container); }
-.as--assets .tab-loader .lb-btn:hover { color: var(--brand-600); border-color: var(--brand-300); background: var(--brand-50); }
-.as--assets .tab-loader :is(.lb-pill, .lb-flag) { border-radius: var(--radius-sm); }
-.as--assets .tab-loader .lb-empty { color: var(--text-tertiary); padding: var(--space-8) var(--space-4); }
-.as--assets .tab-loader :is(.lg-table th, .sched__row--head, .tu-row--head) { background: var(--bg-elevated); color: var(--text-tertiary); border-color: var(--border-default); font-size: var(--font-size-small); }
-
-/* 运维台四页共用 OpsDesk，在主机内以紧凑操作区接入，不重复大页头。 */
-.as--assets .tab-loader .op-page .op-head { gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-default); background: var(--bg-container); }
-.as--assets .tab-loader .op-page { padding: 0; gap: var(--space-3); }
-.as--assets .tab-loader .op-page .op-body { padding-inline: var(--space-4); padding-bottom: var(--space-4); }
-.as--assets .tab-loader .op-page .op-head__title { color: var(--text-primary); font-size: var(--font-size-body); font-weight: 600; }
-.as--assets .tab-loader .op-page .op-head__desc { display: none; }
-.as--assets .tab-loader .op-page .op-bar { padding: var(--space-3) var(--space-4); border-color: var(--border-subtle); background: var(--bg-elevated); }
-.as--assets .tab-loader .op-page :is(.op-mode, .op-seg__btn) { min-height: var(--control-height-sm); border-radius: var(--radius-sm); font-size: var(--font-size-small); }
-.as--assets .tab-loader .op-page .op-mode.is-active { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-100); box-shadow: none; }
-.as--assets .tab-loader .op-page :is(.op-btn, .op-input) { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: var(--control-height-sm); padding-inline: var(--space-3); color: var(--text-secondary); background: var(--bg-container); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font: inherit; font-size: var(--font-size-small); }
-.as--assets .tab-loader .op-page .op-btn { cursor: pointer; }
-.as--assets .tab-loader .op-page .op-btn:hover { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-300); }
-.as--assets .tab-loader .op-page .op-btn.is-primary { color: var(--text-inverse); background: var(--brand-500); border-color: var(--brand-500); }
-.as--assets .tab-loader .op-page .op-input:focus { outline: 0; border-color: var(--brand-300); box-shadow: var(--focus-ring); }
-.as--assets .tab-loader .op-page :is(.op-pane, .op-facets, .op-detail, .op-kcol) { background: var(--bg-container); border-color: var(--border-default); border-radius: var(--radius-md); }
-.as--assets .tab-loader .op-page :is(.op-pane__head, .op-kcol__head) { min-height: var(--control-height-md); background: var(--bg-elevated); border-color: var(--border-subtle); font-size: var(--font-size-caption); }
-
-/* 深色双栏同层同底：资产壳沿用 koi 中性色，避免 EP 深灰与业务蓝灰拼接。 */
-html.dark .as--assets :is(.as-rail, .rail-foot, .as-work, .asset-overview, .as-work__bottom, .hmb) {
+.as--assets .tab-loader .we .we-bar {
+  min-height: var(--control-height-lg);
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+}
+.as--assets .tab-loader .we :is(.we-address, .we-search) {
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
   background: var(--bg-container);
 }
-html.dark .as--assets :is(.as-rail, .as-work, .rail-head, .rail-foot, .as-work__bottom) {
+.as--assets .tab-loader .we .we-actions {
+  min-height: var(--control-height-lg);
+  background: var(--bg-container);
+  border-color: var(--border-subtle);
+  gap: var(--space-2);
+}
+.as--assets .tab-loader .we :is(.we-action, .we-btn) {
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+}
+.as--assets .tab-loader .we :is(.we-action, .we-btn):hover:not(:disabled) {
+  color: var(--brand-600);
+  background: var(--brand-50);
+}
+.as--assets
+  .tab-loader
+  :is(
+    .ha-head,
+    .sched__head,
+    .ap-head,
+    .lg-head,
+    .sw-head,
+    .tu-head,
+    .dk-head
+  ) {
+  min-height: var(--control-height-lg);
+  padding: var(--space-3) var(--space-4);
+  margin: 0;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-container);
+  gap: var(--space-2);
+}
+.as--assets
+  .tab-loader
+  :is(
+    .ap-title,
+    .lg .lb-title,
+    .sw-title,
+    .tu-title,
+    .dk-title,
+    .sched__head-title
+  ) {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.as--assets .tab-loader :is(.lb-pane, .sched__table, .ap-item, .ha-pane) {
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+  box-shadow: none;
+}
+.as--assets .tab-loader .lb-pane__head {
+  min-height: var(--control-height-lg);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-secondary);
+  background: var(--bg-elevated);
+  border-color: var(--border-default);
+  font-size: var(--font-size-small);
+}
+.as--assets .tab-loader :is(.lb-btn, .ha-mode, .ha-chip, .ap-tab) {
+  min-height: var(--control-height-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-small);
+}
+.as--assets .tab-loader .lb-btn {
+  color: var(--text-secondary);
+  border-color: var(--border-default);
+  background: var(--bg-container);
+}
+.as--assets .tab-loader .lb-btn:hover {
+  color: var(--brand-600);
+  border-color: var(--brand-300);
+  background: var(--brand-50);
+}
+.as--assets .tab-loader :is(.lb-pill, .lb-flag) {
+  border-radius: var(--radius-sm);
+}
+.as--assets .tab-loader .lb-empty {
+  color: var(--text-tertiary);
+  padding: var(--space-8) var(--space-4);
+}
+.as--assets .tab-loader :is(.lg-table th, .sched__row--head, .tu-row--head) {
+  background: var(--bg-elevated);
+  color: var(--text-tertiary);
+  border-color: var(--border-default);
+  font-size: var(--font-size-small);
+}
+
+/* 运维台四页共用 OpsDesk，在主机内以紧凑操作区接入，不重复大页头。 */
+.as--assets .tab-loader .op-page .op-head {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-container);
+}
+.as--assets .tab-loader .op-page {
+  padding: 0;
+  gap: var(--space-3);
+}
+.as--assets .tab-loader .op-page .op-body {
+  padding-inline: var(--space-4);
+  padding-bottom: var(--space-4);
+}
+.as--assets .tab-loader .op-page .op-head__title {
+  color: var(--text-primary);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.as--assets .tab-loader .op-page .op-head__desc {
+  display: none;
+}
+.as--assets .tab-loader .op-page .op-bar {
+  padding: var(--space-3) var(--space-4);
+  border-color: var(--border-subtle);
+  background: var(--bg-elevated);
+}
+.as--assets .tab-loader .op-page :is(.op-mode, .op-seg__btn) {
+  min-height: var(--control-height-sm);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-small);
+}
+.as--assets .tab-loader .op-page .op-mode.is-active {
+  color: var(--brand-600);
+  background: var(--brand-50);
+  border-color: var(--brand-100);
+  box-shadow: none;
+}
+.as--assets .tab-loader .op-page :is(.op-btn, .op-input) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--control-height-sm);
+  padding-inline: var(--space-3);
+  color: var(--text-secondary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--font-size-small);
+}
+.as--assets .tab-loader .op-page .op-btn {
+  cursor: pointer;
+}
+.as--assets .tab-loader .op-page .op-btn:hover {
+  color: var(--brand-600);
+  background: var(--brand-50);
+  border-color: var(--brand-300);
+}
+.as--assets .tab-loader .op-page .op-btn.is-primary {
+  color: var(--text-inverse);
+  background: var(--brand-500);
+  border-color: var(--brand-500);
+}
+.as--assets .tab-loader .op-page .op-input:focus {
+  outline: 0;
+  border-color: var(--brand-300);
+  box-shadow: var(--focus-ring);
+}
+.as--assets
+  .tab-loader
+  .op-page
+  :is(.op-pane, .op-facets, .op-detail, .op-kcol) {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+  border-radius: var(--radius-md);
+}
+.as--assets .tab-loader .op-page :is(.op-pane__head, .op-kcol__head) {
+  min-height: var(--control-height-md);
+  background: var(--bg-elevated);
+  border-color: var(--border-subtle);
+  font-size: var(--font-size-caption);
+}
+
+/* 深色双栏同层同底：资产壳沿用 koi 中性色，避免 EP 深灰与业务蓝灰拼接。 */
+html.dark
+  .as--assets
+  :is(.as-rail, .rail-foot, .as-work, .asset-overview, .as-work__bottom, .hmb) {
+  background: var(--bg-container);
+}
+html.dark
+  .as--assets
+  :is(.as-rail, .as-work, .rail-head, .rail-foot, .as-work__bottom) {
   border-color: var(--border-default);
 }
 html.dark .as--assets :is(.rail-head, .as-work > .re-tabs > .re-tabs__bar) {
   background: var(--bg-elevated);
 }
 html.dark .as--assets .host-records :is(.pk-rail, .pk-detail),
-html.dark .as--assets :is(.cfg-sidebar, .cfg-main, .tu-pane, .tu-inspector, .proc-list, .proc-inspector) {
+html.dark
+  .as--assets
+  :is(
+    .cfg-sidebar,
+    .cfg-main,
+    .tu-pane,
+    .tu-inspector,
+    .proc-list,
+    .proc-inspector
+  ) {
   background: var(--bg-container);
   border-color: var(--border-default);
 }
 html.dark .as--assets .host-records :is(.pk-rail__head, .pk-detail__head),
-html.dark .as--assets :is(.cfg-sidebar__label, .cfg-group-head, .tu-list-caption, .tu-inspector__head, .proc-inspector__identity) {
+html.dark
+  .as--assets
+  :is(
+    .cfg-sidebar__label,
+    .cfg-group-head,
+    .tu-list-caption,
+    .tu-inspector__head,
+    .proc-inspector__identity
+  ) {
   background: var(--bg-elevated);
   border-color: var(--border-default);
 }
 html.dark .as--assets .host-records :is(.pk-rail__foot, .pk-detail__foot),
-html.dark .as--assets :is(.cfg-sidebar__note, .cfg-main__foot, .tu-list-foot, .tu-inspector__foot) {
+html.dark
+  .as--assets
+  :is(.cfg-sidebar__note, .cfg-main__foot, .tu-list-foot, .tu-inspector__foot) {
   background: var(--bg-container);
   border-color: var(--border-default);
 }
 
 @media (max-width: 1000px) {
-  .as--assets .tab-loader .profile .pfs-bar { flex-wrap: wrap; }
-  .as--assets .tab-loader .profile .pfs-tools { flex-wrap: wrap; }
-  .as--assets .tab-loader .profile .pfs-search { width: 170px; }
+  .as--assets .tab-loader .profile .pfs-bar {
+    flex-wrap: wrap;
+  }
+  .as--assets .tab-loader .profile .pfs-tools {
+    flex-wrap: wrap;
+  }
+  .as--assets .tab-loader .profile .pfs-search {
+    width: 170px;
+  }
 }
 @media (max-width: 600px) {
-  .as--assets .tab-loader .profile.is-embedded .profile-detail { overflow: auto; }
-  .as--assets .tab-loader .profile .pfs--process { flex: none; }
-  .as--assets .tab-loader .profile .pfs--process .pf-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .as--assets .tab-loader .profile .pfs--process .pfs-tools { width: 100%; margin-left: 0; }
-  .as--assets .tab-loader .profile .pfs--process .pfs-body { flex: none; overflow: visible; }
+  .as--assets .tab-loader .profile.is-embedded .profile-detail {
+    overflow: auto;
+  }
+  .as--assets .tab-loader .profile .pfs--process {
+    flex: none;
+  }
+  .as--assets .tab-loader .profile .pfs--process .pf-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .as--assets .tab-loader .profile .pfs--process .pfs-tools {
+    width: 100%;
+    margin-left: 0;
+  }
+  .as--assets .tab-loader .profile .pfs--process .pfs-body {
+    flex: none;
+    overflow: visible;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  .as--assets .tab-loader .pf-card { transition: none; }
-  .as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i { transition: none; }
+  .as--assets .tab-loader .pf-card {
+    transition: none;
+  }
+  .as--assets .tab-loader .profile .proc-bar-wrap .pf-bar i {
+    transition: none;
+  }
 }

@@ -167,9 +167,9 @@ import ReDialog from '@repo/ui/re-dialog'
 import ReSquareButton from '@repo/ui/re-button'
 import ReInput from '@repo/ui/re-input'
 import ReBadge from '@repo/ui/re-badge'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 import { knowledgeBaseApi } from '@/services/modules/knowledge-base.api'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReRadioGroup, ReRadio } from '@repo/ui/re-kit'
 
 /**

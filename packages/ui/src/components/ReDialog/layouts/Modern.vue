@@ -51,6 +51,14 @@ const props = withDefaults(
     mobileBreakpoint?: number;
     /** 紧凑模式：减小 body/header/footer 内边距 */
     compact?: boolean;
+    /** 标题栏尺寸：normal（默认，原尺寸）| small（紧凑）| mini（最小） */
+    headerSize?: "small" | "mini" | "normal";
+    /** 是否显示标题栏与正文之间的分割线（默认显示）。 */
+    showHeaderDivider?: boolean;
+    /** 是否显示正文与页脚之间的分割线（默认显示）。 */
+    showBodyDivider?: boolean;
+    /** 页脚密度：四档高度，默认 small。 */
+    footerSize?: "mini" | "small" | "normal" | "large";
     /** 弹窗距顶部偏移 */
     top?: string;
   }>(),
@@ -78,9 +86,13 @@ const props = withDefaults(
     showFooter: undefined,
     headless: false,
     responsive: false,
+    headerSize: "normal",
     mobileBreakpoint: 768,
     compact: false,
     top: "15vh",
+    showHeaderDivider: true,
+    showBodyDivider: true,
+    footerSize: "small",
   },
 );
 
@@ -199,7 +211,15 @@ if (typeof document !== "undefined") {
     <Transition name="rm-dialog-fade">
       <div v-if="visible" class="rm-dialog-overlay" @click.self="onMaskClick">
         <div
-          :class="['rm-dialog', { 'rm-dialog--fullscreen': isFullscreen, 'rm-dialog--compact': compact }]"
+          :class="['rm-dialog', {
+            'rm-dialog--fullscreen': isFullscreen,
+            'rm-dialog--compact': compact,
+            'rm-dialog--header-small': headerSize === 'small',
+            'rm-dialog--header-mini': headerSize === 'mini',
+            'rm-dialog--hide-header-divider': !showHeaderDivider,
+            'rm-dialog--hide-body-divider': !showBodyDivider,
+            [`rm-dialog--footer-${footerSize}`]: true,
+          }]"
           :style="{ ...mergedStyle, width: isFullscreen ? undefined : widthStyle }"
           v-bind="$attrs"
         >
@@ -299,8 +319,27 @@ if (typeof document !== "undefined") {
   gap: 16px;
   user-select: none;
 }
+.rm-dialog__header { border-bottom: 1px solid var(--rm-border-light); }
+.rm-dialog--hide-header-divider .rm-dialog__header { border-bottom-color: transparent; }
 .rm-dialog--compact .rm-dialog__header {
   padding: var(--rm-compact-header-padding);
+}
+.rm-dialog--header-small .rm-dialog__header {
+  padding: 14px 20px 8px;
+}
+.rm-dialog--header-small .rm-dialog__title {
+  font-size: 15px;
+}
+.rm-dialog--header-mini .rm-dialog__header {
+  padding: 8px 16px 4px;
+}
+.rm-dialog--header-mini .rm-dialog__title {
+  font-size: 14px;
+}
+.rm-dialog--header-mini .rm-dialog__header-btn,
+.rm-dialog--header-mini .rm-dialog__close {
+  width: 24px;
+  height: 24px;
 }
 .rm-dialog__title {
   font-size: 16px;
@@ -344,6 +383,8 @@ if (typeof document !== "undefined") {
   font-size: var(--rm-font-md);
   line-height: 1.6;
 }
+.rm-dialog__body { border-top: 1px solid var(--rm-border-light); }
+.rm-dialog--hide-body-divider .rm-dialog__body { border-top-color: transparent; }
 .rm-dialog--compact .rm-dialog__body {
   padding: var(--rm-compact-body-padding);
 }
@@ -360,10 +401,14 @@ if (typeof document !== "undefined") {
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 16px 24px;
+  padding: 8px 24px;
   flex-shrink: 0;
   background: var(--rm-bg-subtle);
 }
+.rm-dialog--footer-mini .rm-dialog__footer { padding-block: 4px; }
+.rm-dialog--footer-small .rm-dialog__footer { padding-block: 8px; }
+.rm-dialog--footer-normal .rm-dialog__footer { padding-block: 12px; }
+.rm-dialog--footer-large .rm-dialog__footer { padding-block: 16px; }
 .rm-dialog--compact .rm-dialog__footer {
   padding: var(--rm-compact-footer-padding);
 }

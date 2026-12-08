@@ -14,10 +14,14 @@ import type {
   ContextSliceKind,
   ReChartAtlasData,
   ReChartContextData,
+  ReChartIntegrationsData,
+  ReChartIsometricData,
   ReChartMatrixData,
+  ReChartMultiplesData,
   ReChartOrbitData,
   ReChartRaceData,
   ReChartTopologyData,
+  ReChartTreemapData,
 } from "./types";
 
 /**
@@ -101,6 +105,72 @@ export function isRaceData(raw: unknown): raw is ReChartRaceData {
     Array.isArray(d.frames) &&
     d.frames.every((frame) => !!frame && typeof frame === "object" && !!frame.values && typeof frame.values === "object")
   );
+}
+
+/**
+ * 矩形树图形状判定。
+ *
+ * 只认根层 `nodes` 数组，且每个节点至少要有 `key` 与 `label`；
+ * 数值是否由 children 累加、面积怎么切由面板负责，这里只校验顶层形状。
+ */
+export function isTreemapData(raw: unknown): raw is ReChartTreemapData {
+  if (!raw || typeof raw !== "object") return false;
+  const d = raw as ReChartTreemapData;
+  return (
+    Array.isArray(d.nodes) &&
+    d.nodes.length > 0 &&
+    d.nodes.every((n) => !!n && typeof n === "object" && typeof n.key === "string" && typeof n.label === "string")
+  );
+}
+
+/**
+ * 立体柱图形状判定。
+ *
+ * 要求 `columns` / `rows` / `metrics` 三个数组都存在且至少一个口径；
+ * 每个口径的 `values` 必须也是数组，行列是否对齐由面板按 0 补齐，
+ * 这里只认「有轴、有口径」这一层形状。
+ */
+export function isIsometricData(raw: unknown): raw is ReChartIsometricData {
+  if (!raw || typeof raw !== "object") return false;
+  const d = raw as ReChartIsometricData;
+  return (
+    Array.isArray(d.columns) &&
+    Array.isArray(d.rows) &&
+    Array.isArray(d.metrics) &&
+    d.metrics.length > 0 &&
+    d.metrics.every((metric) => !!metric && typeof metric === "object" && Array.isArray(metric.values))
+  );
+}
+
+/**
+ * 小型多指标形状判定。
+ *
+ * 要求 `labels` 与 `series` 都是数组、至少一行指标，且每行 `values` 也是数组；
+ * 数值长度与 labels 是否一致由面板按较短者裁剪，这里只认「有刻度、有指标行」。
+ */
+export function isMultiplesData(raw: unknown): raw is ReChartMultiplesData {
+  if (!raw || typeof raw !== "object") return false;
+  const d = raw as ReChartMultiplesData;
+  return (
+    Array.isArray(d.labels) &&
+    d.labels.length > 0 &&
+    Array.isArray(d.series) &&
+    d.series.length > 0 &&
+    d.series.every((s) => !!s && typeof s === "object" && Array.isArray((s as { values?: unknown }).values))
+  );
+}
+
+/**
+ * 集成生态形状判定。
+ *
+ * 与 {@link isOrbitData} 同口径：要求 `center` 为对象且 `rings` 为数组；
+ * 环内条目由面板按顺序落位，环数超过两圈时只取前两圈（内圈 + 外圈），
+ * 这里只认「有中心、有环」这一层形状。
+ */
+export function isIntegrationsData(raw: unknown): raw is ReChartIntegrationsData {
+  if (!raw || typeof raw !== "object") return false;
+  const d = raw as ReChartIntegrationsData;
+  return !!d.center && typeof d.center === "object" && Array.isArray(d.rings);
 }
 
 /* ==================== 配色 ==================== */
@@ -243,6 +313,76 @@ function place(
     const cut = h * firstShare;
     place(head, x, y, w, cut, !splitVertical, out);
     place(tail, x, y + cut, w, h - cut, !splitVertical, out);
+  }
+}
+
+/* ==================== 矩形树图（通用，按数值分配面积） ==================== */
+
+/** 通用树图单元格：坐标单位为 px */
+export interface TreemapCell {
+  key: string;
+  value: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * 按数值分配面积的 slice & dice 布局（大块在左上）。
+ *
+ * 与 {@link layoutTreemap} 同一套切分逻辑（按累计半数切分、宽矩形竖切、高矩形横切），
+ * 区别只在这里用「任意 key + 数值」而不是上下文切片，供 type="treemap" 复用。
+ * 传入前按 value 降序排好，最大的块才会落在左上角。
+ */
+export function layoutTreemapCells(
+  items: { key: string; value: number }[],
+  width: number,
+  height: number,
+): TreemapCell[] {
+  const out: TreemapCell[] = [];
+  const usable = items.filter((it) => it.value > 0);
+  if (!usable.length || width <= 0 || height <= 0) return out;
+  splitCells(usable, 0, 0, width, height, width >= height, out);
+  return out;
+}
+
+function splitCells(
+  items: { key: string; value: number }[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  splitVertical: boolean,
+  out: TreemapCell[],
+): void {
+  if (!items.length) return;
+  if (items.length === 1 || w <= 0 || h <= 0) {
+    const it = items[0];
+    if (it) out.push({ key: it.key, value: it.value, x, y, w, h });
+    return;
+  }
+  const total = items.reduce((acc, s) => acc + s.value, 0);
+  if (total <= 0) return;
+  const half = total / 2;
+  let acc = 0;
+  let k = 1;
+  for (let i = 0; i < items.length - 1; i++) {
+    acc += items[i].value;
+    k = i + 1;
+    if (acc >= half) break;
+  }
+  const firstShare = acc / total;
+  const head = items.slice(0, k);
+  const tail = items.slice(k);
+  if (splitVertical) {
+    const cut = w * firstShare;
+    splitCells(head, x, y, cut, h, !splitVertical, out);
+    splitCells(tail, x + cut, y, w - cut, h, !splitVertical, out);
+  } else {
+    const cut = h * firstShare;
+    splitCells(head, x, y, w, cut, !splitVertical, out);
+    splitCells(tail, x, y + cut, w, h - cut, !splitVertical, out);
   }
 }
 

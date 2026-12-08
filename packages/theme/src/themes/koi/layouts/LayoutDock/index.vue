@@ -1,7 +1,7 @@
 <template>
   <!-- 悬浮 Dock 布局：内容整页铺满，一级菜单收进底部悬浮玻璃 Dock；
        二级为 Dock 上方竖列方形卡片，三级及以上为横排小卡片（见 DockCards.vue） -->
-  <div class="layout-dock-host" :class="{ 'is-minimal': dockMode === 'minimal' }">
+  <div class="layout-dock-host" :class="{ 'is-minimal': dockMode === 'minimal', 'is-island': isIsland }">
     <div class="layout-dock-body">
       <el-header v-if="dockHeaderShown" class="layout-header">
         <Logo :layout="globalStore.layout" class="flex-shrink-0" />
@@ -46,10 +46,17 @@
         </div>
       </transition>
 
+      <!-- 岛式气泡：磁贴条带缺口遮罩，气泡必须与条同级（放条内会被遮罩裁掉）；x 由脚本按当前项测量 -->
+      <transition name="dock-bubble">
+        <span v-if="islandBubbleVisible && dockVisible" class="dock-bubble" aria-hidden="true">
+          <ReIcon :name="bubbleIcon" size="24" />
+        </span>
+      </transition>
+
       <!-- 磁贴条折叠/展开动画：收起时向所在边缘滑出消隐，恢复时滑回；把手弹出/缩回 -->
       <transition name="dock-bar">
-        <div v-show="dockVisible" class="dock-bar" :class="{ 'is-scatter': dockMode === 'existing' && globalStore.dockTileStyle === 'scatter', 'is-peek': isPeekPreview }">
-          <div class="dock-items">
+        <div v-show="dockVisible" ref="barRef" class="dock-bar" :class="{ 'is-scatter': dockMode === 'existing' && globalStore.dockTileStyle === 'scatter', 'is-island': isIsland, 'has-bubble': islandBubbleVisible && dockVisible, 'is-peek': isPeekPreview }">
+          <div class="dock-items" @scroll.passive="onItemsScroll">
             <el-tooltip
               v-for="item in topLevelMenus"
               :key="item.path"
@@ -67,7 +74,7 @@
                 @mouseenter="handleTileHover(item)"
               >
                 <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
-                <span v-if="dockMode === 'minimal'" class="dock-tile-label">{{ titleOf(item) }}</span>
+                <span v-if="dockMode === 'minimal' || isIsland" class="dock-tile-label">{{ titleOf(item) }}</span>
               </button>
             </el-tooltip>
           </div>
@@ -236,6 +243,93 @@ const setTileRef = (path: unknown, el: Element | ComponentPublicInstance | null)
 };
 
 const isVerticalDock = () => globalStore.dockPosition === "left" || globalStore.dockPosition === "right";
+
+// ==================== 岛式模式：跟随当前项的气泡 + 条上缺口 ====================
+
+/** 岛式布局：条上沿按当前项开缺口，气泡抬到缺口里；左右坞不显示气泡，用渐变激活卡代替 */
+const isIsland = computed(() => dockMode.value === "island");
+const verticalDock = computed(() => isVerticalDock());
+/** 气泡跟随项：优先弹层打开项，其次当前路由所在顶级菜单 */
+const bubblePath = computed(() => openMenuPath.value ?? activeTopPath.value ?? "");
+const bubbleItem = computed(
+  () => topLevelMenus.value.find((item: any) => String(item.path) === bubblePath.value) || null
+);
+const bubbleIcon = computed(() => bubbleItem.value?.meta?.icon || menuDefaultIcon);
+const islandBubbleVisible = computed(() => isIsland.value && !verticalDock.value && !!bubbleItem.value);
+
+/** 气泡中心相对坞区左缘的像素位置：直接写到 CSS 变量，避免逐帧触发组件重渲染。
+ *  坞区（底/顶）铺满视口、磁贴条居中，两者左缘不一致：气泡用坞区坐标，缺口用磁贴条坐标。 */
+const barRef = ref<HTMLElement | null>(null);
+let barOffset = 0;
+const setBubbleX = (value: number) => {
+  dockRootRef.value?.style.setProperty("--dock-bubble-x", `${value}px`);
+  barRef.value?.style.setProperty("--dock-notch-x", `${value - barOffset}px`);
+};
+let bubbleRaf = 0;
+let bubbleCurrent = 0;
+let bubbleTarget = 0;
+let bubbleVelocity = 0;
+
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+const stopBubble = () => {
+  if (bubbleRaf) cancelAnimationFrame(bubbleRaf);
+  bubbleRaf = 0;
+};
+
+/** 弹簧跟随：气泡与缺口用同一个变量，逐帧更新才能同步滑动（CSS 变量本身不可过渡） */
+const runBubble = () => {
+  const step = () => {
+    const accel = (bubbleTarget - bubbleCurrent) * 0.16 - bubbleVelocity * 0.42;
+    bubbleVelocity += accel;
+    bubbleCurrent += bubbleVelocity;
+    setBubbleX(bubbleCurrent);
+    if (Math.abs(bubbleTarget - bubbleCurrent) > 0.3 || Math.abs(bubbleVelocity) > 0.3) {
+      bubbleRaf = requestAnimationFrame(step);
+      return;
+    }
+    bubbleCurrent = bubbleTarget;
+    bubbleVelocity = 0;
+    setBubbleX(bubbleCurrent);
+    bubbleRaf = 0;
+  };
+  bubbleRaf = requestAnimationFrame(step);
+};
+
+let bubbleWasVisible = false;
+
+/** 测量当前项中心并驱动气泡；切换布局/位置/显隐时重新对位 */
+const syncBubble = (animate = true) => {
+  if (!islandBubbleVisible.value || !dockVisible.value) {
+    bubbleWasVisible = false;
+    return;
+  }
+  const root = dockRootRef.value;
+  const tile = bubblePath.value ? tileEls.get(bubblePath.value) : undefined;
+  if (!root || !tile || !root.offsetWidth) return;
+  const rootRect = root.getBoundingClientRect();
+  const tileRect = tile.getBoundingClientRect();
+  const barRect = barRef.value?.getBoundingClientRect();
+  barOffset = barRect ? barRect.left - rootRect.left : 0;
+  bubbleTarget = tileRect.left + tileRect.width / 2 - rootRect.left;
+  // 刚进入岛式（气泡从无到有）直接落在目标位，不从左缘滑入
+  const shouldAnimate = animate && bubbleWasVisible;
+  bubbleWasVisible = true;
+  if (!shouldAnimate || prefersReducedMotion()) {
+    stopBubble();
+    bubbleCurrent = bubbleTarget;
+    bubbleVelocity = 0;
+    setBubbleX(bubbleCurrent);
+    return;
+  }
+  if (!bubbleRaf) runBubble();
+};
+
+/** 岛式：磁贴条横向滚动时让气泡与缺口跟随当前项（滚动中直接对齐，不做弹簧） */
+const onItemsScroll = () => {
+  if (isIsland.value) syncBubble(false);
+};
 
 /** 弹层相对居中位的偏移：底/顶坞走横向（left），左右坞走纵向（top） */
 const popupShift = ref(0);
@@ -481,6 +575,12 @@ const dockVisible = computed(() => !globalStore.dockCollapsed || peek.value);
 /** 折叠预览态：折叠期间悬停显出的导航仅作预览，磁贴/卡片不可点击（要用导航先点把手恢复常驻） */
 const isPeekPreview = computed(() => globalStore.dockCollapsed && peek.value);
 
+// 岛式气泡对位：当前项、坞显隐、位置或菜单数量变化后重新测量（弹簧动画由 syncBubble 驱动）
+watch(
+  [bubblePath, islandBubbleVisible, () => globalStore.dockPosition, () => globalStore.dockShown, () => topLevelMenus.value.length, dockVisible],
+  () => nextTick(() => syncBubble(true))
+);
+
 /** 悬停显出（peek）：受「折叠悬停预览」配置控制，关闭后折叠态不随悬停展开，仅点击把手恢复 */
 const enterDock = () => {
   if (globalStore.dockHoverPeek) peek.value = true;
@@ -559,18 +659,22 @@ const onKeydown = (e: KeyboardEvent) => {
 
 const onWindowResize = () => {
   if (openMenuPath.value) updatePopupShift();
+  syncBubble(false);
 };
 
 onMounted(() => {
   document.addEventListener("mousedown", onDocMouseDown);
   document.addEventListener("keydown", onKeydown);
   window.addEventListener("resize", onWindowResize);
+  // 首帧磁贴宽度就位后再对位，避免气泡从坞区左缘滑入
+  nextTick(() => syncBubble(false));
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener("mousedown", onDocMouseDown);
   document.removeEventListener("keydown", onKeydown);
   window.removeEventListener("resize", onWindowResize);
+  stopBubble();
 });
 </script>
 
@@ -1243,11 +1347,283 @@ onBeforeUnmount(() => {
   }
 }
 
+/* ===== 岛式模式（dockMode=island）：条上沿按当前项开缺口，气泡抬进缺口 =====
+   缺口与气泡共用 --dock-bubble-x（脚本逐帧弹簧更新）；气泡与条同级，
+   放进条内会被缺口遮罩一起裁掉。左右坞不显示气泡，用渐变激活卡代替。 */
+.is-island {
+  --dock-island-height: 74px;
+  --dock-island-bubble: 58px;
+  --dock-island-overlap: 26px;
+
+  /* 气泡凸出条外，弹层与条之间让出它的高度，悬停展开时不被压住 */
+  .dock-root.is-bottom,
+  .dock-root.is-top {
+    gap: 42px;
+  }
+
+  .dock-bar.is-island {
+    position: relative;
+    gap: 2px;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    height: var(--dock-island-height);
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, var(--border-default) 72%, transparent);
+    border-radius: 28px;
+    background: color-mix(in srgb, var(--bg-container) 90%, transparent);
+    backdrop-filter: blur(22px) saturate(1.15);
+    -webkit-backdrop-filter: blur(22px) saturate(1.15);
+    /* 条本体被缺口遮罩裁切，外侧阴影会一起被裁掉，只保留内侧高光 */
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--bg-elevated) 82%, transparent);
+  }
+
+  /* 缺口：半径 40px、圆心在条上沿外侧 3px，裁出比气泡略宽的凹槽。
+     变量由脚本写在磁贴条上（条内坐标），气泡则写在坞区上（坞区坐标）。 */
+  .dock-bar.is-island.has-bubble {
+    mask: radial-gradient(circle 40px at var(--dock-notch-x, 50%) -3px, transparent 98%, currentColor 100%);
+    -webkit-mask: radial-gradient(circle 40px at var(--dock-notch-x, 50%) -3px, transparent 98%, currentColor 100%);
+  }
+
+  .dock-root.is-top .dock-bar.is-island.has-bubble {
+    mask: radial-gradient(circle 40px at var(--dock-notch-x, 50%) calc(100% + 3px), transparent 98%, currentColor 100%);
+    -webkit-mask: radial-gradient(circle 40px at var(--dock-notch-x, 50%) calc(100% + 3px), transparent 98%, currentColor 100%);
+  }
+
+  .dock-bar.is-island .dock-items {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .dock-bar.is-island .dock-tile {
+    position: relative;
+    flex: none;
+    flex-direction: column;
+    width: 62px;
+    height: 100%;
+    border-radius: 18px;
+    background: transparent;
+    color: var(--text-tertiary);
+    transform: none;
+    transition: color 0.2s ease, background-color 0.2s ease;
+
+    &:hover {
+      background: transparent;
+      color: var(--text-primary);
+      transform: none;
+    }
+
+    /* 导航全局激活态用 !important（koi/styles/navigation.scss），岛式必须同权重覆盖：
+       横向激活项的图标已交给气泡，磁贴本身不画底色，同时隐藏全局的左缘竖条与圆角 */
+    &.is-active {
+      background: transparent !important;
+      color: var(--text-primary) !important;
+      border-radius: 18px !important;
+      box-shadow: none !important;
+      transform: none !important;
+
+      &::after {
+        content: none !important;
+      }
+    }
+
+    > .re-icon {
+      transform: translateY(-6px);
+      transition: transform 0.55s var(--ease-spring), opacity 0.25s ease;
+    }
+
+    /* 激活图标抬进气泡：磁贴内的图标淡出，气泡里显示同一图标 */
+    &.is-active > .re-icon {
+      opacity: 0;
+      transform: translateY(-24px) scale(0.72);
+    }
+  }
+
+  .dock-bar.is-island .dock-tile-label {
+    position: absolute;
+    right: 2px;
+    bottom: 10px;
+    left: 2px;
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 15px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(6px);
+    pointer-events: none;
+    transition: opacity 0.28s ease, transform 0.45s var(--ease-spring);
+  }
+
+  .dock-bar.is-island .dock-tile.is-active .dock-tile-label {
+    opacity: 1;
+    transform: none;
+  }
+
+  .dock-bar.is-island .dock-config,
+  .dock-bar.is-island .dock-fold {
+    width: 32px;
+    height: 32px;
+    color: var(--text-tertiary);
+  }
+
+  .dock-bar.is-island .dock-config:hover,
+  .dock-bar.is-island .dock-fold:hover {
+    background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+    color: var(--brand-500);
+  }
+
+  /* 气泡：渐变圆 + 品牌阴影，圆心 = 当前磁贴中心 */
+  .dock-bubble {
+    position: absolute;
+    bottom: calc(var(--dock-island-height) - var(--dock-island-overlap));
+    left: var(--dock-bubble-x, 50%);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--dock-island-bubble);
+    height: var(--dock-island-bubble);
+    margin-left: calc(var(--dock-island-bubble) / -2);
+    border-radius: 50%;
+    background: var(--brand-gradient);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-brand);
+    pointer-events: none;
+  }
+
+  .dock-root.is-top .dock-bubble {
+    top: calc(var(--dock-island-height) - var(--dock-island-overlap));
+    bottom: auto;
+  }
+
+  /* 顶部坞整体镜像：图标靠下（朝气泡），标签落在条上沿 */
+  .dock-root.is-top .dock-bar.is-island .dock-tile-label {
+    top: 10px;
+    bottom: auto;
+    transform: translateY(-6px);
+  }
+
+  .dock-root.is-top .dock-bar.is-island .dock-tile.is-active .dock-tile-label {
+    transform: none;
+  }
+
+  .dock-root.is-top .dock-bar.is-island .dock-tile > .re-icon {
+    transform: translateY(6px);
+  }
+
+  .dock-root.is-top .dock-bar.is-island .dock-tile.is-active > .re-icon {
+    transform: translateY(24px) scale(0.72);
+  }
+
+  /* 左右坞：竖排岛式，不显示气泡与缺口，激活项用渐变圆角卡 */
+  .dock-root.is-left .dock-bar.is-island,
+  .dock-root.is-right .dock-bar.is-island {
+    flex-direction: column;
+    width: 76px;
+    height: auto;
+    max-height: calc(100vh - 120px);
+    padding: 10px 0;
+    gap: 6px;
+    overflow-y: auto;
+    mask: none;
+    -webkit-mask: none;
+
+    &::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      border-radius: 4px;
+      background: var(--border-default);
+    }
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-items,
+  .dock-root.is-right .dock-bar.is-island .dock-items {
+    flex-direction: column;
+    gap: 6px;
+    overflow: visible;
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile,
+  .dock-root.is-right .dock-bar.is-island .dock-tile {
+    width: 58px;
+    height: 58px;
+    border-radius: 18px;
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile:hover,
+  .dock-root.is-right .dock-bar.is-island .dock-tile:hover {
+    transform: none;
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile.is-active,
+  .dock-root.is-right .dock-bar.is-island .dock-tile.is-active {
+    background: var(--brand-gradient) !important;
+    color: var(--text-inverse) !important;
+    border-radius: 18px !important;
+    box-shadow: var(--shadow-brand) !important;
+    transform: none !important;
+
+    &::after {
+      content: none !important;
+    }
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile.is-active > .re-icon,
+  .dock-root.is-right .dock-bar.is-island .dock-tile.is-active > .re-icon {
+    opacity: 1;
+    transform: translateY(-7px);
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile-label,
+  .dock-root.is-right .dock-bar.is-island .dock-tile-label {
+    bottom: 6px;
+    color: inherit;
+    font-size: 10px;
+    line-height: 14px;
+  }
+
+  .dock-root.is-left .dock-bar.is-island .dock-tile.is-active .dock-tile-label,
+  .dock-root.is-right .dock-bar.is-island .dock-tile.is-active .dock-tile-label {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 气泡进出场跟随坞体：淡入 + 轻微弹出 */
+.dock-bubble-enter-active,
+.dock-bubble-leave-active {
+  transition:
+    opacity 0.24s ease,
+    transform 0.3s var(--ease-spring);
+}
+
+.dock-bubble-enter-from,
+.dock-bubble-leave-to {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dock-tile,
   .dock-popup,
   .dock-col .dock-card,
-  .dock-handle {
+  .dock-handle,
+  .dock-bubble,
+  .dock-tile-label,
+  .dock-tile > .re-icon {
     transition: none;
   }
 }

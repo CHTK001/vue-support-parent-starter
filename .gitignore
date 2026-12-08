@@ -3,22 +3,13 @@ node_modules/
 .pnpm-store/
 
 # 构建产物
-dist/
-dist-ssr/
 # node 服务端打包产物与验收快照目录（dist-node / dist-node2 / dist-verify2）。
 # 这三个目录此前没被忽略，导致 git 每次 status/merge 都要遍历它们；
 # 其中 vendor/ 与 wasm/ 子目录曾因权限问题报 "cannot stat ... Permission denied"，
 # 直接把 merge / add 整个打断。它们只是构建输出，一律不入库。
-dist-node*/
-dist-node2/
-dist-final-new3/
-dist-final-new4/
-dist-final-new5/
-dist-verify2/
 # Playwright 批量验收报告输出目录（同样是产物，且曾被 ACL 锁住打断 git 遍历）
 playwright-bulk-report/
 # 交付部署目录（rsync/发布产物，20MB+，不入库）
-dist-deploy/
 # 打包体积报告（rollup-plugin-visualizer 产物，几百 KB 的纯生成文件）。
 # 曾经入库过，每次 build 都产生 diff，属于「临时文件必须放仓库外」的典型。
 stats.html
@@ -30,7 +21,6 @@ package-lock.json
 *.orig
 *.rej
 .turbo/
-.turbo/**/
 coverage/
 *.local
 
@@ -44,14 +34,12 @@ apps/*/index.html
 
 # 环境变量
 .env
-.env.local
-.env.*.local
-.env.production.local
 
 # 日志
 *.tgz
 *.log
 *.mjs
+!apps/vue-support-template-starter/scripts/check-docs.mjs
 *.cjs
 *.ps1
 dump*.js
@@ -80,13 +68,9 @@ dist*/
 *.sw?
 
 # 编辑器
-*.tmp
 *.temp
 
 # Rust / WASM 编译产物
-target/
-**/target/
-packages/core/rust/**/target/
 packages/core/rust/**/pkg/
 packages/core/rust/**/wasm-pack/
 *.wasm
@@ -105,15 +89,9 @@ Cargo.lock
 # 调试 / 测试临时文件（避免污染仓库）
 # =====================================================
 # 启动日志与错误输出
-dev-start.err
-dev-start.out
-dev-start*.log
-*.err.log
-*.out.log
 
 # E2E 调试脚本与产物
 e2e-*.js
-e2e-*.mjs
 e2e-*.spec.ts
 e2e-screenshots/
 e2e-screenshots-*/
@@ -122,32 +100,20 @@ e2e-black-*/
 e2e-*.png
 
 # 临时测试脚本
-test-*.mjs
 test-*.js
 test-*.ts
-verify-*.js
-verify-*.mjs
 verify*.js
-probe.*
-final-check.mjs
 shot.js
-verify.js
 
 # Playwright 报告
 playwright-report/
 test-results/
-.playwright/
-.playwright-cache/
 
 # 截图与录制
 screenshots/
-*.png.tmp
-*.gif.tmp
 
 # 临时调试文件
-*.tmp.json
 *.debug.yaml
-*.debug.log
 debug-*.txt
 log-tsc*.txt
 rfb-test.js
@@ -156,8 +122,6 @@ rfb-test.js
 *remote-inspect*
 inspect-remote*
 start-dev*.bat
-run-dev*.ps1
-start-be*.ps1
 *.jpg
 # 上面那条只该挡调试截图：各 app public 下是随包发布的图片资源，
 # 必须能提交（2026-11-12：生图页风格缩略图 *.jpg 被这条规则挡在版本库外，
@@ -168,16 +132,13 @@ start-be*.ps1
 **/null
 
 
+
 e2e-tshark*
 
 _deleted_*
 _type-check-out.txt
-proj-debug.cjs
 
-kodcloud-*.cjs
-debug-*.cjs
 
-start-vite-ps.ps1
 vite.pid
 
 # 崩溃/回放/JVM dump 与运行时数据残留
@@ -190,18 +151,11 @@ __pycache__/
 # 临时工作区（Agent 脚本、备份、探针产物等，不属于源码）
 Temp/
 .run/
-.tmp/
 
 # Agent 一次性探针 / 验收脚本：文件保留在工作区可继续用，但不入库。
 # 原因：这类脚本此前被成批提交进仓库，于是「临时文件不入库」的口径被它们持续破坏
 # （提交时 git add -u 会把它们自身的改动一并带上）。放进忽略清单后，
 # 后续任何 git add -A 都不会再把它们收回来。
-/acc-*.mjs
-/probe-*.mjs
-/pw-*.mjs
-**/_probe-*.mjs
-/__probe_*.mjs
-**/__probe_*.mjs
 
 # 验收截图与快照目录（单页验收时随手落盘，不属于源码）
 *-state.png
@@ -209,7 +163,6 @@ Temp/
 **/logs-snap/
 **/dummy-non-existing-folder/
 edge-labels.png
-hmr-state.png
 # 文档
 **/docs/
 # 组件文档站的 docs 是应用源码目录。
@@ -220,22 +173,14 @@ hmr-state.png
 
 # UI 点击验收的工作区（.ui-click-sweep / 备份目录）
 **/.ui-click-sweep/
-**/.ui-click-sweep-backup/
 
 # 本地验收脚本区（探针、诊断、快照库；测试资产 tests/e2e 除外）
 .collect-ops-backup/
 collect-ops/acceptance/
-collect-ops/probes/
 .local-run/
 backups/
 
 # 临时探针/部署产物（按名精确忽略，不误伤源码）
-.tmp-probe/
-**/.ui-click-sweep-chunks/
-zz-*.mjs
-zz-probe-*.png
-eduai-web-*.tar.gz
-**/*-probe.*.mjs
 apps/vue-support-collect-scheduler-starter/scripts/
 
 eduai-web*.tar.gz
@@ -246,33 +191,25 @@ parser-trim.png
 # 临时构建校验脚手架（vite 临时入口 + 其产物，验证完即删，不属于源码）
 **/tmp-*.html
 **/tmp-*.ts
-**/tmp-*.mjs
 **/tmp-*.js
 **/tmp-*.py
 **/tmp-dist/
 **/tmp-fixtures/
 
 # 冒烟构建产物与格式夹具（构建输出 + 造样本用的小文件，均非源码）
-**/dist-smoke/
 **/tmp-smoke-public/
 **/tmp-fx/
 **/tmp-fx2/
 
 # Rust 编译产物（wasm 本身不忽略：crates/*/src/wasm 下的产物要随包提交）
-**/target/
-**/crates/*/target/
 
 # xls2xlsx 的 Cargo.lock 必须入库：wasm-bindgen 的版本要与 wasm-bindgen-cli
 # 完全一致（schema version 不匹配会直接构建失败），锁不住就无法复现构建。
 # 放在 `**/Cargo.lock` 之后才生效 —— 同一文件里后面的规则优先。
 !pages/filesystem/crates/**/Cargo.lock
 
-dist-verify/
-**/.tmp-probe-*.mjs
-**/dbg-*.mjs
 
 # dist-dsh：构建产物目录（vite build 输出，不属于源码）
-apps/*/dist-dsh/
 
 **/_ofdtest/
 
@@ -282,66 +219,48 @@ apps/*/dist-dsh/
 **/flyfish-viewer-assets.json
 
 **/.kb-ui-accept/
-**/dcm-probe*.mjs
 **/tmp-sync-*.png
-**/_tmp-*.mjs
-prom-embed-probe.mjs
 
-**/*-probe.mjs
 
 # temp e2e vite config + api-accept run artifacts
-**/vite.e2e.tmp.mts
 **/.api-accept/
 
 # 274 格式验收 spec 的实测报告（spec 每跑一次就重写 data/acceptance-report.json，属运行产物）
 **/tests/e2e/data/acceptance-report.json
 
 # temp ratio probe html
-**/__*probe*.html
 
 # 2026-11-04: 采集/探针页面产物（Agent 验收探针，来源可追溯，跑完即弃）
-**/cardprobe.*
 **/tunnel-lab.*
 
 # temp debug scripts + e2e caches
-**/.tmp-*.mjs
 **/tests/e2e/.cache/
 **/scripts/.cache/
 
 # 一次性取证/汇总脚本与开发服务器日志、预览截图
-**/*.tmp.mjs
-**/summarize-274.mjs
 **/debug-preview-*
-**/dev-*.err
 **/acceptance-report.prev.json
 
 # 一次性取证/探测/复现脚本及其快照（probe- 前缀、diag- 前缀、repro- 前缀）
-**/probe-*.mjs
-**/diag-*.mjs
 **/ds-layout-check.*
-**/pw-edge-patch.mjs
 **/repro-*
-**/shots-*.mjs
 **/shots-evidence/
 **/fv-table.json
-**/fill-audit-274.mjs
 **/clean-default-files.png
-**/dbdoc-export-probe.png
 **/acceptance-report.failed*.json
-**/__*.mjs
 **/__*.mts
-crud-ui-test.mjs
 
 # UI 点击扫掠批次/运行产物（按批次与日期命名的扫掠快照，非源码）
 **/.ui-click-sweep-*/
 **/.e2e-preview/
+**/AI生成页四项增强验收报告/
+/design/
+
+**/.playwright*
 **/playwright-report-accept/
 **/playwright-repicker-report/
 **/accept-vite-*.config.mts
 **/func-spot*
-**/func-restore.mjs
-**/sweep-analyze.cjs
-**/sweep-disabled.cjs
 
 # 验收运行产物目录（含被进程占用暂时无法删除的目录）
 **/artifacts-*/
@@ -349,9 +268,6 @@ crud-ui-test.mjs
 **/test-results-*/
 **/upload2-*/
 **/trace-out/
-**/trace-actions.mjs
-**/debug-*.mjs
-**/debug-*.log
 
 # --- 2026-10-24 补充：dev 缓存 / 空文件残留 / 一次性交付脚本 ---
 # vite dev 依赖预构建缓存（app 内 .vite-cache 及其所有版本名，随 node_modules 清理重建）
@@ -362,10 +278,6 @@ crud-ui-test.mjs
 apps/*/pnpm
 apps/*/@*
 # 并发会话的一次性交付/验证脚本（_deliver-* / _assets-* / _deliver-*.cjs）
-/_deliver-*.cjs
-/_assets-*.cjs
-/_deliver-*.mjs
-/_assets-*.mjs
 
 *.chg
 *.cmd
@@ -373,13 +285,7 @@ apps/*/@*
 
 # --- 2026-10-26 补充：构建/部署产物与一次性诊断脚本（非源码，勿入库） ---
 # 前端已构建的打包产物（部署上传用，每个 110MB+；源码才是真身）
-dist.tgz
-**/dist.tgz
-apps/*/dist.tgz
 # 一次性浏览器诊断/探针脚本（playwright 直连验证，跑完即弃）
-/_diag*.mjs
-**/_diag*.mjs
-/.wb-splitpatch.mjs
 # 本地技能目录 / 端侧 OAuth 白名单配置（非本仓库代码）
 /skills/
 /config/
@@ -388,7 +294,6 @@ apps/*/dist.tgz
 
 # 设计变体验收截图/一次性验收脚本（非源码）
 **/pv-shots/
-**/page-variants-shots.mjs
 **/variants-shots/pages/
 # 但 pv-gallery.html（ai 变体展示页）引用了 /pv-shots/ 配图，属正式交付物，逐级放行
 !apps/vue-support-ai-starter/public/pv-shots/
@@ -398,13 +303,8 @@ apps/*/dist.tgz
 apps/vue-support-monitor-starter/public/temp-accounts-lab.html
 
 # 一次性 Playwright 验收/取证脚本（并行会话产物，跑完即弃）
-**/accept-fm*.mjs
-**/_verifyfix*.mjs
 # apps 下同类的 .cjs 探针（measure-*/probe-*/shot-*）：都是跑完即弃的取证脚本，
 # 留在工作区可复用，但不入库 —— 否则每次 git status 都要眼过一遍噪声。
-apps/*/measure-*.cjs
-apps/*/probe-*.cjs
-apps/*/shot-*.cjs
 
 # block: added by cleanup script 2026-11-04 10:30
 # ===== exceptions: dev snapshot / build / runtime junk must never enter git history =====
@@ -412,14 +312,9 @@ apps/*/shot-*.cjs
 *.err
 *.err.txt
 *.jsonl
-*.tmp
 *.tmp.*
 **/.agentscope/**
 **/.tmp-*
-**/mft-*.out
-**/mft-*.err
-**/build0*.out
-**/build*.err.log
 **/heapdump*
 **/*_dump*
 **/*.md5
@@ -427,7 +322,6 @@ apps/*/shot-*.cjs
 **/_sweep.marker
 site-builder/
 pmt_proxy/
-node_modules/.tmp/
 
 #
 # =================================================
@@ -461,8 +355,6 @@ test/
 *.trace.db
 *.lock.db
 *.db.old
-*.db.bak
-*.db.tmp
 *.db.corrupt
 
 #
@@ -472,7 +364,6 @@ test/
 # @file-viewer 渲染器资产（worker / wasm / 字体）与清单由 @file-viewer/vite-plugin
 # 在每次 dev 启动和 build 时重建，属构建产物；共享副本维护在根 public/vendor。
 apps/vue-support-ai-starter/public/vendor/
-apps/vue-support-ai-starter/public/flyfish-viewer-assets.json
 
 # 一次性 CDP / 性能调试探针（历次拖拽、暗色切换排查遗留）。
 # 验收脚本统一放 test/<领域>/<需求>，见上面 test/ 规则。
@@ -488,3 +379,4 @@ apps/vue-support-ai-starter/public/images/boy_book_512.webp
 apps/vue-support-ai-starter/public/images/girl_book_512.webp
 apps/vue-support-ai-starter/public/images/chat_banner.webp
 apps/vue-support-ai-starter/public/vite.svg
+

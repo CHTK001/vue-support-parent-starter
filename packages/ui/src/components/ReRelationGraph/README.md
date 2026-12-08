@@ -35,6 +35,16 @@
   对应命令式 API 返回空结果或 no-op。
 - **Lite 配色**：分组色从 koi 令牌 `--graph-group-1..6` 运行时解析（`resolveGroupPalette`），
   文字 / 边框 / 背景同样取 `--text-*` / `--border-*` / `--bg-*`；明暗切换时自动重读并刷新。
+- **Lite 渲染依赖 WebGL**（`regl`）：浏览器禁用 WebGL 时画布显示
+  「当前环境不支持 WebGL，无法使用 g6-lite 引擎」，不会静默回退 G6；需要 G6 请显式改回 `engine="g6"`。
+- **`ready` / `graph` 的实例类型随引擎不同**：G6 返回 G6 `Graph`，Lite 返回 `@antv/g6-lite` 的 `Graph`，
+  两者 API 不通用；跨引擎的业务逻辑请只用本组件的公开方法（`fitView` / `select` / `addNode` 等）。
+- **Lite 节点统一圆形**：`node.type`（rect / html 等）与 `size: [宽, 高]` 不生效，
+  尺寸取数字 `size` 或组件级 `nodeSize`；`image` 以圆形内图标绘制，`badge` 徽标不渲染。
+- **Lite 最短路径以高亮呈现**：只给路径上的节点/边加高亮态，不隐藏其余元素；
+  `pathInfo` / `path-change` 与 G6 同口径。
+- **Lite 的 `tooltipOptions` 只支持 `offset` 与 `delay`**；`position` / `enterable` 等
+  G6 插件专属参数不生效。`#node-tooltip` / `#edge-tooltip` 插槽可用（同步渲染）。
 
 ---
 

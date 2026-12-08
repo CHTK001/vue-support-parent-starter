@@ -31,6 +31,13 @@ const props = withDefaults(
     tip?: string;
     /** 副标题说明（通用） */
     description?: string;
+    /**
+     * 锁定（通用）：用户不能切换/选择，控件内显示锁图标。
+     *
+     * <p>与 `disabled` 的区别：锁定保留当前开/关配色（仍能读出状态），只是不可操作；
+     * 外部仍可通过 v-model 改值（例如权限变化时由业务写入）。</p>
+     */
+    locked?: boolean;
     /** card 布局：隐藏内部 el-switch（默认 true） */
     cardHideSwitch?: boolean;
     /** card 布局：以 radio 样式展示（隐藏 el-switch，仅靠边框/背景表示状态，默认 false） */
@@ -52,6 +59,7 @@ const props = withDefaults(
   }>(),
   {
     layout: "default",
+    locked: false,
     cardHideSwitch: true,
     cardShowRadio: false,
     icon: "",
@@ -114,6 +122,7 @@ watch(
     :sub="sub"
     :tip="tip"
     :description="description"
+    :locked="locked"
     :card-hide-switch="cardHideSwitch"
     :card-show-radio="cardShowRadio"
     :icon="icon"

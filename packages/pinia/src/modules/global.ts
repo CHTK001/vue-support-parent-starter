@@ -81,8 +81,8 @@ const globalStore = defineStore("global", {
       optimumHeaderStyle: "card" as "card" | "standard",
       /** 是否显示悬浮导航（Dock 布局）：false=隐藏悬浮坞及其二级弹层 */
       dockShown: true,
-      /** 悬浮导航模式：默认保留现有磁贴，minimal 为图标文字与列表面板。 */
-      dockMode: "existing" as "existing" | "minimal",
+      /** 悬浮导航模式：existing=磁贴（默认）、minimal=图标文字与列表面板、island=岛式气泡条（缺口随当前项移动）。 */
+      dockMode: "existing" as "existing" | "minimal" | "island",
       /** 悬浮布局独立显隐偏好：未设置时沿用通用设置。 */
       dockHeaderShown: undefined as boolean | undefined,
       dockTabsShown: undefined as boolean | undefined,

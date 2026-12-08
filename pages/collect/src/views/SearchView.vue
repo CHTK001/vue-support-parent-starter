@@ -15,6 +15,7 @@ import ReTable from "@repo/ui/re-table";
 import { deleteRecord, listFlows, rebuildSearchIndex, searchRecords } from "../api/collectApi";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
+import { TASK_NO_PLACEHOLDER, ensureTaskNos, taskNoOf } from "../utils/taskLabel";
 import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";
 import type { CollectFlow, CollectRecord } from "../types/collect";
 
@@ -64,6 +65,42 @@ const flowOptions = computed(() =>
   })),
 );
 
+/** 流程名：取不到时明确占位，不把流程 ID 当名称显示 */
+function flowNameOf(flowId: unknown): string {
+  const id = String(flowId ?? "");
+  if (!id) {
+    return "—";
+  }
+  return flows.value.find(item => String(item.collectFlowId) === id)?.collectFlowName || "流程信息不可用";
+}
+
+/** 运行编号映射：检索结果同样只下发 taskId，按页补成业务编号 */
+const taskNos = ref<Record<string, string>>({});
+
+async function refreshTaskNos(rows: unknown[]): Promise<void> {
+  const ids = [...new Set(rows
+    .map(row => Number((row as CollectRecord | null)?.collectRecordTaskId))
+    .filter(id => Number.isFinite(id) && id > 0))];
+  const missing = ids.filter(id => !taskNos.value[String(id)]);
+  if (!missing.length) {
+    return;
+  }
+  await ensureTaskNos(missing).catch(() => undefined);
+  const next = { ...taskNos.value };
+  for (const id of missing) {
+    const no = taskNoOf(id);
+    if (no) {
+      next[String(id)] = no;
+    }
+  }
+  taskNos.value = next;
+}
+
+/** 运行编号：没映射到就显示占位文案 */
+function taskNoLabel(taskId: unknown): string {
+  return taskNos.value[String(taskId ?? "")] || TASK_NO_PLACEHOLDER;
+}
+
 /** 内置搜索区：必须是 computed，流程下拉的选项要跟着流程列表刷新 */
 const SEARCH = computed<ReTableSearchConfig>(() => ({
   title: "全文检索采集结果",
@@ -88,9 +125,9 @@ const SEARCH = computed<ReTableSearchConfig>(() => ({
 
 /** 固定列：检索可跨流程命中，没有稳定 schema，动态字段进详情看 */
 const columns = computed<ReTableColumn[]>(() => [
-  { prop: "collectRecordId", label: "ID", width: 80 },
-  { prop: "collectRecordFlowId", label: "流程", width: 80 },
-  { prop: "collectRecordTaskId", label: "任务", width: 80 },
+  { prop: "collectRecordId", label: "记录 ID", width: 90 },
+  { prop: "collectRecordFlowId", label: "流程", width: 140, slot: "flow" },
+  { prop: "collectRecordTaskId", label: "运行", width: 190, slot: "task" },
   { prop: "collectRecordNodeId", label: "节点", width: 90, showOverflowTooltip: true },
   { prop: "collectRecordKey", label: "业务主键", width: 150, showOverflowTooltip: true },
   { prop: "collectRecordUrl", label: "来源地址", minWidth: 200, showOverflowTooltip: true },
@@ -120,7 +157,9 @@ async function loadResults({ page, pageSize, params }: ReTableLoadParams): Promi
     lastKeyword.value = keyword;
     emptyHint.value = "没有命中的采集结果";
   }
-  return { total: result.total, data: result.rows as unknown as Record<string, unknown>[] };
+  const rows = (result.rows ?? []) as unknown as Record<string, unknown>[];
+  await refreshTaskNos(rows).catch(() => undefined);
+  return { total: result.total, data: rows };
 }
 
 /** 点「查询」：ReTable 自己会带新条件重载，本页只负责不在第一页时跳回去 */
@@ -217,6 +256,19 @@ async function rebuild(): Promise<void> {
           @click="rebuild"/>
       </template>
 
+      <template #flow="{ row }">
+        <span class="collect-cell-text" :title="flowNameOf((row as unknown as CollectRecord).collectRecordFlowId)">
+          {{ flowNameOf((row as unknown as CollectRecord).collectRecordFlowId) }}
+        </span>
+      </template>
+      <template #task="{ row }">
+        <span
+          class="collect-cell-mono"
+          :class="{ 'is-unavailable': !taskNos[String((row as unknown as CollectRecord).collectRecordTaskId ?? '')] }"
+          :title="taskNoLabel((row as unknown as CollectRecord).collectRecordTaskId)"
+        >{{ taskNoLabel((row as unknown as CollectRecord).collectRecordTaskId) }}</span>
+      </template>
+
       <template #action="{ row }">
         <ReButton v-bind="COLLECT_ACTIONS.viewResult" layout="square" size="small" @click="showDetail(row)"/>
         <ReButton v-bind="COLLECT_ACTIONS.deleteRecord" layout="square" size="small" @click="removeOne(row)"/>
@@ -230,13 +282,14 @@ async function rebuild(): Promise<void> {
 
     <ReDialog class="collect-result-shell" v-model="detailVisible" title="采集结果详情" width="720px" top="8vh" footer-hidden>
       <dl v-if="detail" class="collect-kv">
-        <dt>ID</dt>
+        <dt>记录 ID</dt>
         <dd>{{ detail.collectRecordId }}</dd>
-        <dt>流程 / 任务 / 节点</dt>
-        <dd>
-          {{ detail.collectRecordFlowId }} / {{ detail.collectRecordTaskId }} /
-          {{ detail.collectRecordNodeId || "—" }}
-        </dd>
+        <dt>流程</dt>
+        <dd>{{ flowNameOf(detail.collectRecordFlowId) }}</dd>
+        <dt>运行</dt>
+        <dd><span class="collect-cell-mono">{{ taskNoLabel(detail.collectRecordTaskId) }}</span></dd>
+        <dt>节点</dt>
+        <dd>{{ detail.collectRecordNodeId || "—" }}</dd>
         <dt>业务主键</dt>
         <dd>{{ detail.collectRecordKey || "—" }}</dd>
         <dt>来源地址</dt>

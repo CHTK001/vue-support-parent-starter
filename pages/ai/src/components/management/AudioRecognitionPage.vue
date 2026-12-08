@@ -85,8 +85,8 @@
             </span>
           </header>
 
-          <ReEmpty v-if="error" :text="error" />
-          <ReEmpty v-else-if="!result" text="载入音频后点击「开始识别」，转写结果会显示在这里" />
+          <ReEmpty v-if="error" :description="error" />
+          <ReEmpty v-else-if="!result" description="载入音频后点击「开始识别」，转写结果会显示在这里" />
 
           <div v-else class="asr-result-body">
             <p class="asr-text">{{ result.text }}</p>
@@ -129,8 +129,8 @@ import {
 } from '@vicons/material'
 import { WarningFilled } from '@element-plus/icons-vue'
 import ReCard from '@/components/ui/ReCard.vue'
-import ReButton from '@/components/ui/ReButton.vue'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 import { apiService } from '@/services/ApiService'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import { message } from '@repo/core'

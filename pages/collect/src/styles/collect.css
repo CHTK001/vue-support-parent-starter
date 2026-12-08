@@ -406,6 +406,22 @@
   font-size: 12px;
 }
 
+/* 名称型单元格：单行截断，完整内容走 title 悬停；与来源地址列同一套省略口径 */
+.collect-cell-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+/* 关联信息缺失（如运行编号映射不到）：弱化为次要色 + 斜体，提示这是占位而不是真实值 */
+.collect-cell-mono.is-unavailable {
+  color: var(--el-text-color-placeholder);
+  font-style: italic;
+}
+
 /* 多行正文（执行日志消息里的重试轨迹/回调记录/脚本输出）：保留换行、长词可断 */
 .collect-cell-prewrap {
   white-space: pre-wrap;

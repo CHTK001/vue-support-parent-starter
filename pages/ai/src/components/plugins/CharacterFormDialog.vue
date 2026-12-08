@@ -140,7 +140,7 @@ import {
   Info24Regular, Edit24Regular, Image24Regular, WrenchScrewdriver24Regular,
 } from '@vicons/fluent'
 import { apiService } from '@/services/ApiService'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReFormItem, ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 
@@ -159,6 +159,7 @@ const editingId = ref<string | null>(null)
 const formRef = ref<any>(null)
 
 const form = ref<any>(emptyForm())
+const originalSettings = ref<Record<string, any>>({})
 
 function emptyForm() {
   return {
@@ -208,6 +209,7 @@ function openAdd() {
   isEdit.value = false
   editingId.value = null
   form.value = emptyForm()
+  originalSettings.value = {}
   formRef.value?.clearValidate?.()
   loadModelGroups()
   visible.value = true
@@ -217,6 +219,7 @@ function openEdit(role: any) {
   isEdit.value = true
   // 自定义卡片 id 形如 custom-2466，真正的数字主键在 roleId
   editingId.value = String(role.roleId ?? role.id)
+  originalSettings.value = JSON.parse(JSON.stringify(role.settings || {}))
   form.value = {
     title: role.title || role.name || '',
     code: role.code || '',
@@ -251,7 +254,7 @@ async function handleSave() {
       avatar: form.value.avatar || '',
       modelId: form.value.modelId ?? null,
       temperature: form.value.temperature ?? null,
-      settings: { systemPrompt: form.value.systemPrompt },
+      settings: { ...originalSettings.value, systemPrompt: form.value.systemPrompt },
     }
     if (isEdit.value && editingId.value) {
       await apiService.updateCharacter(editingId.value, payload)

@@ -76,7 +76,7 @@
  */
 import { OpenAI } from "@/components/icons"
 import { ArrowDown, WarningFilled } from "@element-plus/icons-vue"
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import ModelRowLogo from '@/components/models/ModelRowLogo.vue'
 
 import { enumLabel } from './enumLabels'

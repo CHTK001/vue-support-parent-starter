@@ -158,19 +158,29 @@ html.dark {
   font-weight: 500;
 }
 
-/* el-card 圆角 / 阴影 / 边框 */
+/* el-card 圆角 / 阴影 / 边框：always 用轻浮光，hover 用中浮光；never 保持扁平 */
 .el-card {
   border-radius: var(--el-card-border-radius);
   border: 1px solid var(--el-border-color-lighter);
   box-shadow: none;
 }
-.el-card.is-always-shadow,
-.el-card.is-hover-shadow:hover {
-  box-shadow: none;
+.el-card.is-always-shadow {
+  box-shadow: var(--shadow-sm);
 }
-html.dark .el-card.is-always-shadow,
-html.dark .el-card.is-hover-shadow:hover {
-  box-shadow: none;
+.el-card.is-hover-shadow:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* 主按钮悬停柔光：只加视觉层次，不改尺寸 / 内边距 / 字号 */
+.el-button {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+.el-button--primary:hover:where(:not(.is-text)):where(:not(.is-link)):where(:not(.is-disabled)):where(:not(.is-plain)) {
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--el-color-primary) 22%, transparent);
 }
 
 /* el-pagination 简洁样式 */

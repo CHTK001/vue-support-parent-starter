@@ -144,6 +144,7 @@ function startRemove(): void {
   removeDlg.failed = false;
   removeLines.value = [];
   removeSse = openDockerSse(
+    props.hostId,
     removeContainerStreamUrl(props.hostId, props.container.id, true),
     { method: "POST" },
     {
@@ -222,6 +223,7 @@ function startLogs(): void {
   logLines.value = [];
   logState.value = "connecting";
   logSse = openDockerSse(
+    props.hostId,
     containerLogsStreamUrl(props.hostId, props.container.id, 300),
     { method: "GET" },
     {
@@ -314,6 +316,7 @@ function startTerminal(): void {
   terminalState.value = "connecting";
   void nextTick(() => terminalConsole.value?.focus());
   terminalSse = openDockerSse(
+    props.hostId,
     containerExecUrl(props.hostId, props.container.id),
     { method: "POST", body: { command: "/bin/sh" } },
     {

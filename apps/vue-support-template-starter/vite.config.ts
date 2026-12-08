@@ -48,7 +48,7 @@ config.optimizeDeps = {
     'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue',
     '@repo/core > nprogress', '@repo/core > devtools-detector', '@repo/core > secure-render-text', '@repo/core > socket.io-client',
     '@repo/utils > dexie', '@repo/utils > mitt', '@repo/pinia > pinia-plugin-persistedstate', '@repo/theme > qrcode',
-    '@repo/ui > cropperjs', '@repo/ui > viewerjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard',
+    '@repo/ui > cropperjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard',
   ],
 };
 export default config;

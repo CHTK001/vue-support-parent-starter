@@ -34,7 +34,6 @@
             <span class="roster__name-text">{{ c.title }}</span>
             <span v-if="isGenericAssistant(c)" class="ax-pill"
               :title="t('characters.list.genericProtectedHint')">{{ t('characters.wb.builtin') }}</span>
-            <span class="ax-pill ax-pill--soft">{{ c.isPublic ? t('characters.list.sharedTemplate') : t('characters.list.myTemplate') }}</span>
           </span>
           <span class="roster__desc">{{ c.description || t('characters.list.noDescription') }}</span>
         </span>

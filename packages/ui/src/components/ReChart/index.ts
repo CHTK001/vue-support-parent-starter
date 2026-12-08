@@ -62,6 +62,16 @@ export type {
   RaceItem,
   RaceFrame,
   ReChartRaceData,
+  IsometricAxisItem,
+  IsometricMetric,
+  ReChartIsometricData,
+  TreemapNode,
+  ReChartTreemapData,
+  MultiplesValueFormat,
+  MultiplesSeries,
+  MultiplesEvent,
+  ReChartMultiplesData,
+  ReChartIntegrationsData,
   ReChartSelectPayload,
 } from "./types";
 export {
@@ -71,14 +81,19 @@ export {
   isOrbitData,
   isMatrixData,
   isRaceData,
+  isTreemapData,
+  isIsometricData,
+  isMultiplesData,
+  isIntegrationsData,
   normalizeContextWindow,
   formatTokens,
   sliceColor,
   sliceKindLabel,
   layoutTreemap,
+  layoutTreemapCells,
   assignDots,
 } from "./contract";
-export type { TreemapRect } from "./contract";
+export type { TreemapRect, TreemapCell } from "./contract";
 export type {
   ChartSimpleData,
   ChartSimpleSeries,

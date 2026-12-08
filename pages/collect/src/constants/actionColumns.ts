@@ -36,6 +36,7 @@ export type CollectActionKey =
   | "records"
   | "logs"
   | "deleteRun"
+  | "stopRun"
   | "rerunTask"
   | "viewResult"
   | "deleteRecord"
@@ -72,6 +73,11 @@ export const COLLECT_ACTIONS: Record<CollectActionKey, CollectActionMeta> = {
     icon: "RefreshRight",
     type: "warning",
     tip: "按采集器当前配置重新运行一次（生成新的运行ID，不是断点续跑）",
+  },
+  stopRun: {
+    icon: "VideoPause",
+    type: "danger",
+    tip: "停止这次运行（已产出的结果保留，未执行的节点不再调度）",
   },
 
   // 采集结果（RecordView）

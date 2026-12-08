@@ -1,8 +1,8 @@
 <template>
   <!-- 每个 Agent 独立持久化；能力地图与工作簿编辑当前选中记录。 -->
   <div class="agent-settings-panel">
-    <div class="agent-layout">
-    <nav class="agent-catalog" aria-label="选择 Agent">
+    <div class="agent-layout" :class="{ 'agent-layout--embedded': embedded }">
+    <nav v-if="!embedded" class="agent-catalog" aria-label="选择 Agent">
       <p class="agent-section-label">Agent 目录 · {{ settingsState === 'loading' ? '读取中' : settingsState === 'error' ? agents.length ? `${agents.length}（上次读取）` : '未读取' : agents.length }}</p>
       <button v-for="item in agents" :key="item.agent_id" type="button" class="agent-catalog-item"
         :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
@@ -115,7 +115,7 @@
                 <span v-for="feature in selectedRuntime.features" :key="feature">{{ runtimeFeatureLabel(feature) }}</span>
                 <span v-if="!selectedRuntime.features.length">引擎未声明能力</span>
               </div>
-              <p v-if="readOnlyRuntime" class="agent-runtime-note" role="status">当前引擎提供原生只读执行。请在工具接入中禁用 Shell；平台 MCP、技能、决策、规划、预算、重试和压缩配置以能力清单为准。引擎和模型品牌可独立选择。</p>
+              <p v-if="readOnlyRuntime" class="agent-runtime-note" role="status">原生只读限制始终生效，平台 Shell 设置不会开启原生写入能力。其它配置的支持范围以能力清单为准；引擎和模型品牌可独立选择。</p>
             </SettingsRow>
             <SettingsRow stack label="绑定模型" description="选择渠道和模型。同名模型按渠道分别列出；启用前必须完成绑定。">
               <el-select v-model="selectedModelKey" filterable clearable class="agent-wide-select" aria-label="绑定模型"
@@ -126,7 +126,10 @@
               <p v-if="modelsError" class="agent-field-error" role="status">{{ modelsError }} <ReButton size="small" @click="loadModels">重试</ReButton></p>
             </SettingsRow>
             <SettingsRow stack label="启用 Agent" description="启用后注册独立实例；停用后保留配置并释放该实例的私有连接。">
-              <div class="agent-switch-control"><el-switch v-model="form.enabled" :disabled="saving" aria-label="启用 Agent" /><span>{{ form.enabled ? '启用' : '停用' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.enabled" :options="booleanOptions" :disabled="saving" aria-label="启用 Agent" /></div>
+            </SettingsRow>
+            <SettingsRow v-if="parentAgentId || currentRecord?.parent_id" stack label="执行顺序" description="子 Agent 在父级清单中的顺序，由后端保存与排序。">
+              <ReInputNumber layout="default" v-model="form.sortOrder" :disabled="saving" aria-label="子 Agent 执行顺序" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <div v-if="testResult" class="agent-test" :class="testResult.ok ? 'is-ok' : 'is-fail'" role="status" aria-live="polite">
               <el-icon :size="14" aria-hidden="true"><component :is="testResult.ok ? CircleCheckFilled : CircleCloseFilled" /></el-icon>
@@ -151,8 +154,8 @@
 
           <div v-show="settingsState === 'ready' && activeGroup === 'tools'" class="agent-chapter-fields">
             <SettingsRow stack label="Shell 工具" description="允许使用命令工具，仍受账号权限和审批约束。引擎无法表达禁用限制时，后端会拒绝执行。">
-              <div class="agent-switch-control"><el-switch v-model="form.shellTool" :disabled="saving" aria-label="Shell 工具" /><span>{{ form.shellTool ? '允许' : '禁用' }}</span></div>
-              <p v-if="readOnlyRuntime && form.shellTool" class="agent-field-error" role="status">当前引擎仅支持只读执行，须先关闭 Shell。<ReButton size="small" :disabled="saving" @click="form.shellTool = false">禁用 Shell</ReButton></p>
+              <div class="agent-switch-control"><ReSegmented v-model="form.shellTool" :options="booleanOptions" :disabled="saving" aria-label="Shell 工具" /></div>
+              <p v-if="readOnlyRuntime" class="agent-runtime-note" role="status">原生只读限制始终生效；开启平台 Shell 不会赋予原生写入能力，实际支持范围以引擎能力清单为准。</p>
             </SettingsRow>
             <SettingsRow stack label="MCP 工具" description="独立控制这个 Agent 的 MCP 能力；继承运行时默认当前为关闭。">
               <el-select v-model="form.mcpMode" :disabled="saving" class="agent-mode-select" aria-label="MCP 工具">
@@ -247,41 +250,40 @@
           </div>
 
           <div v-show="settingsState === 'ready' && activeGroup === 'thinking'" class="agent-chapter-fields">
-            <SettingsRow stack label="记忆体" description="由所选引擎管理会话记忆。原生 CLI 通常自管记忆，关闭记忆需引擎明确支持。">
+            <SettingsRow stack label="记忆体" description="默认在当前 Agent 实例内保留会话上下文；长期保存由 AI 业务后端管理。关闭记忆需所选引擎支持。">
               <div class="agent-switch-control">
-                <el-switch v-model="form.memory" :disabled="saving" aria-label="记忆体" />
-                <span>{{ form.memory ? '开启' : '关闭' }}</span>
+                <ReSegmented v-model="form.memory" :options="booleanOptions" :disabled="saving" aria-label="记忆体" />
               </div>
             </SettingsRow>
             <SettingsRow stack label="允许规划" description="控制这个 Agent 的规划能力，具体执行方式由所选运行时提供。">
               <div class="agent-switch-control">
-                <el-switch v-model="form.planning" :disabled="saving" aria-label="允许规划" />
-                <span>{{ form.planning ? '允许' : '不允许' }}</span>
+                <ReSegmented v-model="form.planning" :options="booleanOptions" :disabled="saving" aria-label="允许规划" />
               </div>
             </SettingsRow>
             <SettingsRow stack label="规划子任务上限" description="0 表示沿用运行时默认值。">
-              <el-input-number v-model="form.planMaxTask" :disabled="saving" aria-label="规划子任务上限" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.planMaxTask" :disabled="saving" aria-label="规划子任务上限" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="上下文压缩" description="按消息数量压缩上下文；原生 CLI 可能自行管理压缩，以引擎能力为准。">
-              <div class="agent-switch-control"><el-switch v-model="form.compressionEnabled" :disabled="saving" aria-label="Agent 上下文压缩" /><span>{{ form.compressionEnabled ? '开启' : '关闭' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.compressionEnabled" :options="booleanOptions" :disabled="saving" aria-label="Agent 上下文压缩" /></div>
             </SettingsRow>
             <SettingsRow stack label="压缩触发消息数" :disabled="!form.compressionEnabled">
-              <el-input-number v-model="form.compressionThreshold" :disabled="saving || !form.compressionEnabled" aria-label="压缩触发消息数" :min="2" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.compressionThreshold" :disabled="saving || !form.compressionEnabled" aria-label="压缩触发消息数" :min="2" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="偏差纠正轮数" :disabled="!form.compressionEnabled">
-              <el-input-number v-model="form.deviationThreshold" :disabled="saving || !form.compressionEnabled" aria-label="偏差纠正轮数" :min="1" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.deviationThreshold" :disabled="saving || !form.compressionEnabled" aria-label="偏差纠正轮数" :min="1" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="压缩时保留消息数" description="保留最近消息；须小于压缩触发消息数。" :disabled="!form.compressionEnabled">
-              <el-input-number v-model="form.retainMessages" :disabled="saving || !form.compressionEnabled" aria-label="压缩时保留消息数" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.retainMessages" :disabled="saving || !form.compressionEnabled" aria-label="压缩时保留消息数" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
           </div>
 
           <div v-show="settingsState === 'ready' && activeGroup === 'decision'" class="agent-chapter-fields">
+            <p v-if="decisionRuntimeWarning" class="agent-chapter-note" role="status">{{ decisionRuntimeWarning }}</p>
             <SettingsRow stack label="AI 决策" description="为这个 Agent 配置独立决策客户端。关闭时沿用基础审批规则；开启后由配置的决策模型提供能力。">
-              <div class="agent-switch-control"><el-switch v-model="form.decisionEnabled" :disabled="saving" aria-label="启用 AI 决策" /><span>{{ form.decisionEnabled ? '开启' : '关闭' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.decisionEnabled" :options="booleanOptions" :disabled="saving" aria-label="启用 AI 决策" /></div>
             </SettingsRow>
             <SettingsRow stack label="决策供应商" description="决策协议独立于对话模型，候选来自已启用的渠道目录。" :disabled="!form.decisionEnabled">
-              <el-select v-model="form.decisionProviderId" filterable clearable class="agent-wide-select" :disabled="saving || !form.decisionEnabled" :loading="decisionsLoading" aria-label="决策供应商" placeholder="选择决策供应商">
+              <el-select v-model="form.decisionProviderId" filterable clearable class="agent-wide-select" :disabled="saving || !form.decisionEnabled" :loading="decisionsLoading" aria-label="决策供应商" placeholder="选择决策供应商" @change="form.decisionModel = ''">
                 <ReOption v-if="unlistedDecision" :value="unlistedDecision" :label="`${unlistedDecision}（目录暂不可选）`" disabled />
                 <ReOption v-for="item in decisionProviders" :key="item.provider_id" :value="item.provider_id || ''" :label="`${item.name || item.provider_id}${item.model ? ` / ${item.model}` : ''}`" />
               </el-select>
@@ -295,22 +297,22 @@
               </el-select>
             </SettingsRow>
             <SettingsRow stack label="风险裁决" description="使用决策模型辅助评估工具调用；硬性拒绝及必须人工批准的规则仍生效。" :disabled="!form.decisionEnabled">
-              <div class="agent-switch-control"><el-switch v-model="form.decisionRiskAssessment" :disabled="saving || !form.decisionEnabled" aria-label="AI 风险裁决" /><span>{{ form.decisionRiskAssessment ? '开启' : '关闭' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.decisionRiskAssessment" :options="booleanOptions" :disabled="saving || !form.decisionEnabled" aria-label="AI 风险裁决" /></div>
             </SettingsRow>
             <SettingsRow stack label="决策工具" description="允许 Agent 通过决策工具调用该客户端。引擎不支持时，后端会明确提示。" :disabled="!form.decisionEnabled">
-              <div class="agent-switch-control"><el-switch v-model="form.decisionTool" :disabled="saving || !form.decisionEnabled" aria-label="AI 决策工具" /><span>{{ form.decisionTool ? '开启' : '关闭' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.decisionTool" :options="booleanOptions" :disabled="saving || !form.decisionEnabled" aria-label="AI 决策工具" /></div>
             </SettingsRow>
             <SettingsRow stack label="高风险 AI 辅助批准" description="默认关闭。开启后高风险调用可交由 AI 评估；危险操作及硬性人工审批规则仍不会被绕过。" :disabled="!form.decisionEnabled || !form.decisionRiskAssessment">
-              <div class="agent-switch-control"><el-switch v-model="form.decisionHighRisk" :disabled="saving || !form.decisionEnabled || !form.decisionRiskAssessment" aria-label="高风险 AI 辅助批准" /><span>{{ form.decisionHighRisk ? '开启' : '关闭' }}</span></div>
+              <div class="agent-switch-control"><ReSegmented v-model="form.decisionHighRisk" :options="booleanOptions" :disabled="saving || !form.decisionEnabled || !form.decisionRiskAssessment" aria-label="高风险 AI 辅助批准" /></div>
             </SettingsRow>
             <SettingsRow stack label="最低决策置信度" description="低于该值、结论不明确或客户端不可用时转人工确认。" :disabled="!form.decisionEnabled || !form.decisionRiskAssessment">
-              <el-input-number v-model="form.decisionConfidence" :disabled="saving || !form.decisionEnabled || !form.decisionRiskAssessment" aria-label="最低决策置信度" :min="0" :max="1" :step="0.05" :precision="2" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.decisionConfidence" :disabled="saving || !form.decisionEnabled || !form.decisionRiskAssessment" aria-label="最低决策置信度" :min="0" :max="1" :step="0.05" :precision="2" controls-position="right" />
             </SettingsRow>
           </div>
 
           <div v-show="settingsState === 'ready' && activeGroup === 'limits'" class="agent-chapter-fields">
             <SettingsRow stack label="工具循环轮数上限" description="0=沿用运行时默认。数值越大，耗时与费用也越高。">
-              <el-input-number v-model="form.maxToolIterations" :disabled="saving" aria-label="工具循环轮数上限" :min="0" :max="2147483647" :step="1" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.maxToolIterations" :disabled="saving" aria-label="工具循环轮数上限" :min="0" :max="2147483647" :step="1" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="Token 预算上限" description="0=不设预算；支持 0 至 9223372036854775807 的整数。由所选运行时执行预算限制。">
               <el-input
@@ -324,7 +326,7 @@
               <p v-if="budgetError" id="agent-budget-error" class="agent-field-error" role="status">{{ budgetError }}</p>
             </SettingsRow>
             <SettingsRow stack label="失败重试次数" description="0 表示不自动重试；会产生副作用的操作请谨慎设置。">
-              <el-input-number v-model="form.maxRetries" :disabled="saving" aria-label="失败重试次数" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.maxRetries" :disabled="saving" aria-label="失败重试次数" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="重试退避方式">
               <el-select v-model="form.retryBackoff" class="agent-wide-select" :disabled="saving || !form.maxRetries" aria-label="重试退避方式">
@@ -332,10 +334,10 @@
               </el-select>
             </SettingsRow>
             <SettingsRow stack label="基础等待时间（毫秒）">
-              <el-input-number v-model="form.retryBaseDelay" :disabled="saving || !form.maxRetries" aria-label="重试基础等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.retryBaseDelay" :disabled="saving || !form.maxRetries" aria-label="重试基础等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
             <SettingsRow stack label="最大等待时间（毫秒）" description="不得小于基础等待时间。">
-              <el-input-number v-model="form.retryMaxDelay" :disabled="saving || !form.maxRetries" aria-label="重试最大等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.retryMaxDelay" :disabled="saving || !form.maxRetries" aria-label="重试最大等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
             </SettingsRow>
           </div>
 
@@ -360,7 +362,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { message } from '@repo/core'
 import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Plus, Share } from '@element-plus/icons-vue'
@@ -372,6 +374,8 @@ import SettingsRow from './SettingsRow.vue'
 import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReErrorState from '@repo/ui/re-error-state'
+import ReInputNumber from '@repo/ui/re-input-number'
+import ReSegmented from '@repo/ui/re-segmented'
 import { agentPayload, asSwitch, boundedAgentRead, cloneForm, createForm, decimalText, normalizeForm, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from './agentSettings.config'
 import type { AgentForm, CapabilitySwitch, ManagedAgent, RuntimeProvider } from './agentSettings.config'
 import type { DecisionProvider } from '@/services/modules/decision.api'
@@ -420,7 +424,20 @@ const EMPTY_BASELINE: RuntimeBaseline = {
   extended: createForm(),
 }
 
+const props = withDefaults(defineProps<{
+  embedded?: boolean
+  agentId?: string
+  parentAgentId?: string
+  initialSortOrder?: number
+}>(), { embedded: false, agentId: '', parentAgentId: '', initialSortOrder: 0 })
+const emit = defineEmits<{ saved: [record: ManagedAgent]; saving: [busy: boolean] }>()
+let disposed = false
+
 const form = reactive<AgentForm>(createForm())
+const booleanOptions: Array<{ label: string; value: boolean }> = [
+  { label: '开启', value: true },
+  { label: '关闭', value: false },
+]
 /** 保存基线：用于 dirty 判定与「撤销改动」 */
 const saved = ref<AgentForm>(createForm())
 
@@ -438,7 +455,9 @@ const draftChanged = (id: string): boolean => {
 }
 
 function rememberDraft(): void {
-  if (selectedId.value) drafts[selectedId.value] = cloneForm(form)
+  if (!selectedId.value) return
+  if (dirty.value) drafts[selectedId.value] = cloneForm(form)
+  else delete drafts[selectedId.value]
 }
 
 function selectAgent(id: string): void {
@@ -482,6 +501,15 @@ const decisionsLoading = ref(false)
 const decisionsError = ref('')
 const selectedRuntime = computed(() => runtimeProviders.value.find((item) => item.id === form.runtimeProvider))
 const readOnlyRuntime = computed(() => selectedRuntime.value?.features.includes('native-read-only') === true)
+const decisionRuntimeWarning = computed(() => {
+  const runtime = selectedRuntime.value
+  if (!runtime || !form.decisionEnabled) return ''
+  const missing = [
+    form.decisionRiskAssessment && !runtime.features.includes('decision-risk') ? '风险裁决' : '',
+    form.decisionTool && !runtime.features.includes('decision-tool') ? '决策工具' : '',
+  ].filter(Boolean)
+  return missing.length ? `${runtime.name} 未声明${missing.join('、')}能力，后端会校验该组合。可调整能力配置或另选引擎；渠道和模型选择不会被自动修改。` : ''
+})
 const unlistedRuntime = computed(() => form.runtimeProvider && !selectedRuntime.value ? form.runtimeProvider : '')
 const decisionModels = computed(() => decisionProviders.value.find((item) => item.provider_id === form.decisionProviderId)?.models ?? [])
 const unlistedDecisionModel = computed(() => form.decisionModel && !decisionModels.value.includes(form.decisionModel)
@@ -507,7 +535,6 @@ const budgetError = computed(() => {
 })
 const formatTokens = (value: string): string => value.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const executionError = computed(() => {
-  if (readOnlyRuntime.value && form.shellTool) return '所选引擎仅支持只读执行，请在工具接入中禁用 Shell'
   if (form.decisionEnabled && !form.decisionProviderId) return '启用 AI 决策前请选择决策供应商'
   if (form.decisionEnabled && !form.decisionRiskAssessment && !form.decisionTool) return '启用 AI 决策后，至少开启风险评估或决策工具之一'
   if (form.decisionEnabled && (!Number.isFinite(form.decisionConfidence) || form.decisionConfidence < 0 || form.decisionConfidence > 1)) return '决策最低置信度须在 0 到 1 之间'
@@ -525,6 +552,7 @@ const settingsError = ref('')
 const statusLoading = ref(false)
 const testing = ref(false)
 const saving = ref(false)
+watch(saving, (busy) => emit('saving', busy), { flush: 'sync' })
 const statusState = ref<StatusState>('loading')
 const statusLabel = ref('检测中…')
 const statusDetail = ref('')
@@ -552,7 +580,7 @@ const editorGroups: {
   icon: Component
   keys: (keyof AgentForm)[]
 }[] = [
-  { id: 'identity', label: '运行时身份', description: '引擎与模型分别选择，组合能否执行以运行时能力和上游协议为准。', icon: Cpu, keys: ['agentName', 'providerId', 'model', 'runtimeProvider', 'enabled'] },
+  { id: 'identity', label: '运行时身份', description: '引擎与模型分别选择，组合能否执行以运行时能力和上游协议为准。', icon: Cpu, keys: ['agentName', 'providerId', 'model', 'runtimeProvider', 'sortOrder', 'enabled'] },
   { id: 'prompts', label: '角色与指令', description: '维护 Agent 的描述、职责和完整系统提示词。', icon: Collection, keys: ['description', 'role', 'instruction', 'systemPrompt'] },
   { id: 'tools', label: '工具接入', description: '独立控制 MCP 能力、服务器清单与 Shell 工具。', icon: Connection, keys: ['mcpMode', 'mcpInherit', 'mcpServers', 'shellTool'] },
   { id: 'collaboration', label: '协作与技能', description: '设置编排模式、子代理委派与技能清单。', icon: Share, keys: ['subAgentMode', 'skillsInherit', 'defaultSkills', 'mode'] },
@@ -833,7 +861,10 @@ async function save(): Promise<void> {
     if (executionError.value) throw new Error(executionError.value)
     if (form.enabled && (!form.providerId || !form.model)) throw new Error('启用前请选择渠道和模型')
     const payload = agentPayload(form, currentRecord.value)
-    const response = id === NEW_ID ? await agentApi.create(payload) : await agentApi.update(id, payload)
+    const parentId = props.parentAgentId || currentRecord.value?.parent_id
+    const response = parentId
+      ? id === NEW_ID ? await agentApi.addSubAgent(parentId, payload) : await agentApi.updateSubAgent(parentId, id, payload)
+      : id === NEW_ID ? await agentApi.create(payload) : await agentApi.update(id, payload)
     const record = unwrap(response) as ManagedAgent
     if (!record?.agent_id) throw new Error('保存响应缺少 Agent 标识，请重新加载核对')
     agents.value = id === NEW_ID ? [...agents.value, record] : agents.value.map((item) => item.agent_id === id ? record : item)
@@ -846,6 +877,8 @@ async function save(): Promise<void> {
     Object.assign(form, cloneForm(next))
     testResult.value = null
     message.success(id === NEW_ID ? 'Agent 已创建' : '当前 Agent 配置已保存')
+    emit('saved', record)
+    if (props.embedded) return
     // 保存后重读：以服务端解析结果为准，避免「界面值」与「生效值」两处真相
     await Promise.all([refreshStatus(), loadBaseline()])
   } catch (e: any) {
@@ -863,12 +896,19 @@ async function loadSettings(): Promise<void> {
   settingsState.value = 'loading'
   settingsError.value = ''
   try {
-    const raw = unwrap(await boundedAgentRead(agentApi.list(), 'Agent 列表'))
+    const raw = props.embedded
+      ? props.agentId ? [unwrap(await boundedAgentRead(agentApi.get(props.agentId), 'Agent 配置'))] : []
+      : unwrap(await boundedAgentRead(agentApi.list(), 'Agent 列表'))
     if (revision !== settingsRevision) return
     if (!Array.isArray(raw)) throw new Error('Agent 列表响应格式不正确')
     agents.value = raw
     settingsState.value = 'ready'
-    if (previousId === NEW_ID || agents.value.some((item) => item.agent_id === previousId)) selectAgent(previousId)
+    if (props.embedded) activeGroup.value = 'identity'
+    if (props.embedded && !props.agentId) {
+      selectAgent(NEW_ID)
+      form.sortOrder = props.initialSortOrder
+      activeGroup.value = 'identity'
+    } else if (previousId === NEW_ID || agents.value.some((item) => item.agent_id === previousId)) selectAgent(previousId)
     else if (agents.value.length) selectAgent(agents.value[0]!.agent_id)
     else selectedId.value = ''
   } catch (error: any) {
@@ -883,17 +923,27 @@ onMounted(async () => {
   // 表现为「全部读取超时」并连带挡住模型绑定。逐个加载时每项都落在预算内。
   void (async () => {
     await loadRuntimeProviders()
+    if (disposed) return
     await loadModels()
+    if (disposed) return
     await loadMcpServers()
+    if (disposed) return
     await loadSkills()
+    if (disposed) return
     await loadDecisionProviders()
   })()
   await loadSettings()
+})
+onBeforeUnmount(() => {
+  disposed = true
+  selectionRevision++
+  settingsRevision++
 })
 </script>
 
 <style scoped>
 .agent-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: start; gap: var(--space-4); }
+.agent-layout--embedded { grid-template-columns: minmax(0, 1fr); }
 .agent-detail { min-width: 0; container: agent-workbook / inline-size; }
 .agent-catalog { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .agent-catalog-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); color: var(--text-secondary); font: inherit; cursor: pointer; }

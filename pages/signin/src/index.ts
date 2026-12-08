@@ -2,9 +2,12 @@
  * @pages/signin - Sign-in shared package
  *
  * Provides:
- *   - SignInMine.vue: User sign-in page (calendar grid + streak + points + socket push)
- *   - SignInManage.vue: Admin summary page (user / days / points)
- *   - API: /signin/do, /signin/today, /signin/calendar, /signin/stats, /signin/users/page
+ *   - SignInMine.vue: User sign-in page (calendar grid + streak + points + XP level card + socket push)
+ *   - SignInManage.vue: Admin page (user summary + XP/level settings + sign-in XP rules)
+ *   - ReSignInLevelCard.vue: Level card (level, XP progress, level-up feedback, check-in action)
+ *   - API: /signin/do, /signin/today, /signin/calendar, /signin/stats,
+ *          /signin/level/{userId}, /signin/users/page,
+ *          /signin/level-config, /signin/points-rules
  *   - Socket: signin:done event listener
  */
 import { registerMenuViewModules } from "@repo/core";

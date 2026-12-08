@@ -11,7 +11,7 @@
 import { ref, computed, useAttrs, nextTick } from "vue";
 import "../../shared/modern-vars.css";
 
-defineOptions({ name: "ReInputModern", inheritAttrs: true });
+defineOptions({ name: "ReInputModern", inheritAttrs: false });
 
 const emit = defineEmits<{
   (e: "clear"): void;
@@ -20,25 +20,38 @@ const emit = defineEmits<{
 const model = defineModel<string | number | null | undefined>({ default: "" });
 
 /**
- * 只把 {@code aria-*} 属性摘出来，单独透传给内层真正的 input / textarea。
+ * 属性分流：包裹层只留 class / style 与事件监听，其余属性下发给真实控件。
  *
- * <p>为什么需要：{@code v-bind="$attrs"} 挂在包裹层 {@code .rm-input-wrap} 上，
- * 于是 {@code aria-label} 落在 div 上 —— 而可访问名只认**表单控件自身**，
- * 落在 div 上对读屏没有任何作用。实测 {@code PolicyRouteTab.vue} 明明写了
- * {@code :aria-label="t('policy.route.filterAria')"}，浏览器仍报
- * {@code missingAccessibleName: true}。</p>
+ * <p>为什么需要分开：{@code v-bind="$attrs"} 若整体挂在包裹层 {@code .rm-input-wrap}
+ * 上，{@code name} / {@code autocomplete} / {@code inputmode} / {@code data-*} 都会落在
+ * div 上——表单提交拿不到 name、浏览器自动填充不认、自动化也定位不到控件。
+ * 而 `el` 布局的 ElInput 本身把 class/style 留根、其余合并到内层 input/textarea，
+ * 这里与它对齐，两种布局的属性落点一致。</p>
  *
- * <p>为什么只摘 aria-* 而不是把 $attrs 整体再绑一次：class / style 绑两处会重复，
- * 而事件监听器绑两处会**触发两次**（input 上的 keyup 会冒泡到包裹层，
- * 同一个 handler 被调两遍）。aria-* 没有这两类副作用。</p>
+ * <p>事件监听留在包裹层：input / keyup / paste / change 都会冒泡上来，
+ * 挂在包裹层同样只触发一次，且点击包裹层留白区也能命中；唯独 focus / blur
+ * 不冒泡，必须单独下发到控件，否则 {@code @blur} 永远不会触发。</p>
  */
 const attrs = useAttrs();
-const ariaAttrs = computed<Record<string, unknown>>(() => {
+
+const wrapperAttrs = computed<Record<string, unknown>>(() => {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(attrs)) {
-    if (key.startsWith("aria-") && attrs[key] != null) {
+    if (key === "class" || key === "style") {
+      out[key] = attrs[key];
+    } else if (key.startsWith("on") && key !== "onFocus" && key !== "onBlur") {
       out[key] = attrs[key];
     }
+  }
+  return out;
+});
+
+const controlAttrs = computed<Record<string, unknown>>(() => {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(attrs)) {
+    if (key === "class" || key === "style") continue;
+    if (key.startsWith("on") && key !== "onFocus" && key !== "onBlur") continue;
+    out[key] = attrs[key];
   }
   return out;
 });
@@ -81,6 +94,13 @@ const props = withDefaults(
      * <p>只修剪 string 值。传 {@code trim: false} 时保留两端空格（适合密码 / IP 等不允许去空的字段）。</p>
      */
     trim?: boolean;
+    /**
+     * 多行锁存态（由 ReInput 的 autoTextarea 推导后传入）。
+     *
+     * <p>与 {@code type="textarea"} 等价：都渲染 textarea；区别只是它由
+     * 「粘贴多行」触发，且一旦为 true 不再退回，避免编辑途中控件重建丢焦点。</p>
+     */
+    multiline?: boolean;
   }>(),
   {
     type: "text",
@@ -102,6 +122,7 @@ const props = withDefaults(
     parser: undefined,
     focusRight: false,
     trim: true,
+    multiline: false,
   },
 );
 
@@ -155,7 +176,7 @@ function onFocusKeydown(e: KeyboardEvent): void {
   }
 }
 
-const isTextarea = computed(() => props.type === "textarea");
+const isTextarea = computed(() => props.type === "textarea" || props.multiline);
 const inputType = computed(() => {
   if (props.type === "password" && passwordVisible.value) return "text";
   return props.type;
@@ -170,8 +191,8 @@ function onInput(e: Event): void {
   const target = e.target as HTMLInputElement | HTMLTextAreaElement;
   let val: string = target.value;
   if (props.parser) val = props.parser(val);
-  // trim：只改 string 值，默认开启
-  if (props.trim && typeof val === "string") val = val.trim();
+  // trim：只改 string 值，默认开启；多行态交给失焦统一修剪，否则行尾换行会被逐字符吃掉
+  if (props.trim && typeof val === "string" && !isTextarea.value) val = val.trim();
   model.value = val as never;
 }
 
@@ -183,6 +204,27 @@ function onClear(): void {
 function togglePassword(): void {
   passwordVisible.value = !passwordVisible.value;
 }
+
+/** 多行 textarea 元素：切到多行后由 ReInput 把焦点与光标归还给它 */
+const textareaElRef = ref<HTMLTextAreaElement | null>(null);
+
+/**
+ * 聚焦并把光标放到指定位置（越界自动夹到末尾）。
+ *
+ * <p>单行 input 切成 textarea 会重建 DOM 节点，浏览器焦点与插入点都会丢；
+ * ReInput 插入粘贴内容后调用本方法，让人能接着往下打字。</p>
+ *
+ * @param position 期望的光标偏移
+ */
+function focusAt(position: number): void {
+  const el = textareaElRef.value;
+  if (!el) return;
+  el.focus();
+  const pos = Math.max(0, Math.min(position, el.value.length));
+  el.setSelectionRange(pos, pos);
+}
+
+defineExpose({ focusAt });
 </script>
 
 <template>
@@ -198,7 +240,7 @@ function togglePassword(): void {
         'rm-input-wrap--textarea': isTextarea,
       },
     ]"
-    v-bind="$attrs"
+    v-bind="wrapperAttrs"
   >
     <div v-if="$slots.prefix || prefixIcon" class="rm-input__prefix">
       <slot name="prefix">
@@ -208,6 +250,7 @@ function togglePassword(): void {
 
     <textarea
       v-if="isTextarea"
+      ref="textareaElRef"
       :value="displayValue"
       :placeholder="placeholder"
       :disabled="disabled"
@@ -216,7 +259,7 @@ function togglePassword(): void {
       :maxlength="maxlength as any"
       :minlength="minlength as any"
       class="rm-input__textarea"
-      v-bind="ariaAttrs"
+      v-bind="controlAttrs"
       @input="onInput"
       @focus="onFocus"
       @blur="onBlur"
@@ -231,7 +274,7 @@ function togglePassword(): void {
       :maxlength="maxlength as any"
       :minlength="minlength as any"
       class="rm-input__inner"
-      v-bind="ariaAttrs"
+      v-bind="controlAttrs"
       @input="onInput"
       @focus="onFocus"
       @blur="onBlur"
@@ -328,11 +371,13 @@ function togglePassword(): void {
   height: auto;
   align-items: flex-start;
   padding: 8px 12px;
+  /* textarea 的 focus 描边由外层承载，避免内层内容把左侧边线裁掉。 */
+  overflow: visible;
 }
 
 /* Focus */
 .rm-input-wrap--focused {
-  box-shadow: 0 0 0 1px var(--rm-border) inset;
+  box-shadow: 0 0 0 1px var(--rm-border-focus) inset;
 }
 .rm-input-wrap:hover:not(.rm-input-wrap--disabled):not(.rm-input-wrap--focused):not(.rm-input-wrap--error):not(.rm-input-wrap--warning):not(.rm-input-wrap--success) {
   box-shadow: 0 0 0 1px var(--rm-border-hover) inset;
@@ -368,6 +413,12 @@ function togglePassword(): void {
   width: 100%;
   padding: 0;
 }
+/* 聚焦边框只由外层 rm-input-wrap 承载，禁止全局 :focus-visible 在内层原生控件上再画一圈。 */
+.rm-input__inner:focus-visible,
+.rm-input__textarea:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+}
 
 /* 多行文本：可拖拽缩放，视觉自成一格（textarea 留足够内边距，减少对齐） */
 .rm-input__textarea {
@@ -382,6 +433,7 @@ function togglePassword(): void {
   line-height: 1.6;
   width: 100%;
   resize: vertical;
+  box-sizing: border-box;
 }
 .rm-input__textarea::placeholder {
   color: var(--rm-text-disabled);

@@ -8,6 +8,10 @@ import type {
   ApiResult,
   PageResult,
   SignInDay,
+  SignInLevelConfig,
+  SignInLevelState,
+  SignInPointsRule,
+  SignInPointsRuleUpdate,
   SignInResult,
   SignInStats,
   TodayStatus,
@@ -15,6 +19,12 @@ import type {
 } from "./types";
 
 const B = "/signin";
+
+/**
+ * 提交体转换：http().data() 要求可序列化对象，业务接口类型没有索引签名，
+ * 这里做一次显式转换，不改接口定义。
+ */
+const body = (payload: object): Record<string, unknown> => payload as unknown as Record<string, unknown>;
 
 /* ================== User side ================== */
 
@@ -47,6 +57,13 @@ export function getStats(userId: number | string) {
     .then<ApiResult<SignInStats>>((r) => r.data);
 }
 
+/** Get current level & XP state (XP = cumulative sign-in points) */
+export function getLevelState(userId: number | string) {
+  return http()
+    .get(`${B}/level/${userId}`)
+    .then<ApiResult<SignInLevelState>>((r) => r.data);
+}
+
 /* ================== Admin ================== */
 
 /** Get user sign-in summary page (admin) */
@@ -55,4 +72,34 @@ export function pageUserSummary(params: { page?: number; pageSize?: number }) {
     .get(`${B}/users/page`)
     .query(params as Record<string, unknown>)
     .then<ApiResult<PageResult<UserSignInSummary>>>((r) => r.data);
+}
+
+/** Get level configuration (admin) */
+export function getLevelConfig() {
+  return http()
+    .get(`${B}/level-config`)
+    .then<ApiResult<SignInLevelConfig>>((r) => r.data);
+}
+
+/** Save level configuration (admin) */
+export function saveLevelConfig(payload: SignInLevelConfig) {
+  return http()
+    .put(`${B}/level-config`)
+    .data(body(payload))
+    .then<ApiResult<SignInLevelConfig>>((r) => r.data);
+}
+
+/** Get sign-in points rules (admin) */
+export function getPointsRules() {
+  return http()
+    .get(`${B}/points-rules`)
+    .then<ApiResult<SignInPointsRule[]>>((r) => r.data);
+}
+
+/** Update one sign-in points rule (admin) */
+export function updatePointsRule(id: number, payload: SignInPointsRuleUpdate) {
+  return http()
+    .put(`${B}/points-rules/${id}`)
+    .data(body(payload))
+    .then<ApiResult<SignInPointsRule>>((r) => r.data);
 }

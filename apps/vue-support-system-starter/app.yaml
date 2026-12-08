@@ -75,6 +75,8 @@ otherConfig:
   toolbar:
     # 用户信息下拉
     user: true
+    # 主题配置抽屉：承载各业务模块注册的配置分区（含 pages/ai 的 AI 对话配置）
+    themeSetting: true
     # 顶栏天气：后台 /v2/weather/overview 优先，未实现时回落三方数据源
     weather: true
     # 顶栏台风：后台 /v2/typhoon/active 优先，未实现时回落三方数据源

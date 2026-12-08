@@ -33,6 +33,10 @@
         「无可用天气数据源」弹成全局 toast。该组件已删除，需要时从 git 历史取回。
       -->
       <slot name="actions" />
+      <!-- TPS & Token：当前用户实时吞吐与今日用量面板（服务端强制按登录用户过滤） -->
+      <SessionUsageWidget />
+      <!-- 今日待办：与站内消息铃铛并列的顶栏入口，点击弹出卡片（添加 / 勾选 / 删除） -->
+      <TodayTodo />
       <!-- 站内消息顶栏铃铛：message.toolbarEnabled（默认开启），与右下角浮窗（floatingEnabled）功能一致 -->
       <ReStationMessage v-if="showStationToolbar" mode="toolbar" />
     </div>
@@ -47,6 +51,8 @@ import { useLayoutStore } from '@/stores/layout'
 import { useI18n } from 'vue-i18n'
 import { resolveMessageDisplay } from '@repo/config'
 import ReStationMessage from '@repo/ui/re-station-message'
+import SessionUsageWidget from './chat/SessionUsageWidget.vue'
+import TodayTodo from './TodayTodo.vue'
 import LeftBarIcon from './icons/LeftBarIcon.vue'
 import WindowControls from '@/components/WindowControls.vue'
 import LTooltip from '@/components/ui/LTooltip.vue'

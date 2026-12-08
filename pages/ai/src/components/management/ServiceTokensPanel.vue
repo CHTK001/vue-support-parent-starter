@@ -108,7 +108,7 @@ import ReButton from '@repo/ui/re-button'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReRadioGroup, ReRadio, ReFormItem } from "@repo/ui/re-kit";
 import ReTag from '@repo/ui/re-tag'
 import ReDatePicker from '@repo/ui/re-date-picker'

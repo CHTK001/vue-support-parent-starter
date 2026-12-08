@@ -57,6 +57,10 @@ export default {
     // 提示词形态（角色配置里可自定义，build 恒存）
     runModeFormBuild: '构建',
     runModeFormBuildDesc: '直接执行，边做边确认',
+    runModeFormPlan: '规划',
+    runModeFormPlanDesc: '先出方案再动手，批准后才执行',
+    runModeFormBuildx: '构建 X',
+    runModeFormBuildxDesc: 'Codex CLI 系统提示词，按终端编码代理的方式执行',
     runModeFormEmpty: '暂无可切换的形态',
 
     // AttachmentPopover.vue
@@ -415,6 +419,23 @@ export default {
     executingSteps: '正在执行{n}个步骤',
     executingStepsWithCompleted: '正在执行{n}个步骤,已完成{m}个步骤',
     executedSteps: '已执行{n}个步骤',
+  },
+
+  // ── 并排生成（P1-3）：同一 prompt 用 2~3 个模型并发生成，各占一列 ──
+  compare: {
+    title: '并排生成',
+    pickModels: '选择模型（2~3 个）',
+    prompt: '提示词',
+    promptPlaceholder: '输入要并排生成的内容…',
+    generate: '并排生成',
+    stop: '停止',
+    emptyHint: '选 2~3 个模型并填写提示词后点击「并排生成」',
+    running: '生成中',
+    done: '完成',
+    failed: '失败',
+    waiting: '等待',
+    laneFailed: '该模型生成失败',
+    laneEmpty: '（无内容）',
   },
 
   // ── 消息操作 ──

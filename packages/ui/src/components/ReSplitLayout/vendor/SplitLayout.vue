@@ -6,7 +6,7 @@
  * `panel` 节点交给 LayoutPanel 渲染。拖动分隔条只调整相邻两项，并保证每项
  * 不小于 5%，避免拖出「看不见但关不掉」的面板。</p>
  */
-import { ref, inject } from 'vue';
+import { computed, inject, ref, unref, type ComputedRef } from 'vue';
 import type { LayoutNode, SplitNode } from './useLayout';
 import ResizeHandle from './ResizeHandle.vue';
 import LayoutPanel from './LayoutPanel.vue';
@@ -16,6 +16,9 @@ const props = defineProps<{
 }>();
 
 const updateSizesForSplit = inject<(split: SplitNode, sizes: number[]) => void>('updateSizesForSplit')!;
+/** 手柄形态由 ReSplitLayout 的 `handler` 属性注入（递归层逐级透传）；缺省 bar，直用方视觉不变 */
+const handlerVariant = inject<ComputedRef<'bar' | 'ghost'>>('split-layout-handler');
+const resizeVariant = computed<'bar' | 'ghost'>(() => unref(handlerVariant) ?? 'bar');
 
 const containerEl = ref<HTMLElement | null>(null);
 
@@ -56,6 +59,7 @@ function nodeKey(node: LayoutNode): string {
       <ResizeHandle
         v-if="i > 0"
         :direction="node.direction"
+        :variant="resizeVariant"
         @resize="(delta: number) => onResize(node as SplitNode, i - 1, delta)"
       />
       <div

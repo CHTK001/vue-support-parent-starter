@@ -1,65 +1,85 @@
 <template>
   <div class="user-container">
     <el-popover
+      v-model:visible="menuOpen"
       placement="bottom-end"
-      :width="240"
-      trigger="hover"
+      :width="288"
+      trigger="click"
       :show-arrow="false"
-      :offset="2"
-      popper-style="border-radius: 10px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);"
+      :offset="8"
+      popper-class="koi-user-popover"
+      role="menu"
+      @hide="clearHighlights"
     >
       <template #reference>
-        <div class="user-avatar-ring" :style="{ padding: `${Math.min(frameSpill(32), 8)}px ${frameSpill(32)}px` }">
-          <div class="user-avatar-frame" :style="{ top: Math.min(3, Math.max(0, frameSpill(32) - 8)) + 'px' }">
-            <div v-if="avatarFrameVisible" class="user-avatar-frame-layer" :style="avatarFrameStyle(32)"></div>
+        <button
+          type="button"
+          class="user-avatar-ring"
+          :aria-label="`${userName} 账户菜单`"
+          :style="{ padding: `${Math.min(frameSpill(32), 8)}px ${frameSpill(32)}px` }"
+        >
+          <span class="user-avatar-frame" :style="{ top: Math.min(3, Math.max(0, frameSpill(32) - 8)) + 'px' }">
+            <span v-if="avatarFrameVisible" class="user-avatar-frame-layer" :style="avatarFrameStyle(32)"></span>
             <span v-else class="koi-avatar-default-frame" :style="defaultAvatarFrame(32)"></span>
             <!-- alt：el-image 内部渲染 <img> 但不自带 alt，缺了会命中 axe image-alt -->
             <el-image class="user-avatar" fit="cover" :src="avatar" :alt="userName"></el-image>
             <OrnamentBadge :size="12" />
-          </div>
-        </div>
+          </span>
+        </button>
       </template>
 
-      <!-- 用户信息卡片内容 -->
-      <div class="user-card-content">
-        <div class="user-card-header">
-          <div class="user-avatar-card-wrap" :style="{ padding: frameSpill(36) + 'px' }">
-            <div v-if="avatarFrameVisible" class="user-avatar-card-layer" :style="avatarFrameStyle(36)"></div>
-            <span v-else class="koi-avatar-default-frame" :style="defaultAvatarFrame(36)"></span>
-            <el-image class="user-avatar-card" fit="cover" :src="avatar" :alt="userName"></el-image>
-            <OrnamentBadge :size="14" />
-          </div>
-          <div class="user-info">
-            <div class="user-name" :style="nameplateStyle()">{{ userName }}</div>
-            <div class="user-phone">{{ userPhone }}</div>
-          </div>
-        </div>
-        <div class="user-card-menu">
-          <div
-            v-if="isLoggedIn && toolbarConfig.userMenu.personalCenter"
-            class="user-menu-item"
-            @click="handleCommand('koiMine')"
+      <div class="user-menu" role="menu" aria-label="账户菜单" @pointerleave="clearHighlights">
+        <p class="user-menu__section">账户</p>
+        <div class="user-menu__list">
+          <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('account')"></span>
+          <button
+            type="button"
+            class="user-menu__item user-menu__item--account"
+            :class="{ 'is-static': !canOpenProfile }"
+            role="menuitemradio"
+            aria-checked="true"
+            :aria-disabled="!canOpenProfile || undefined"
+            @pointerenter="setHighlight('account', $event)"
+            @focus="setHighlight('account', $event)"
+            @click="openProfile"
           >
-            <el-icon :size="15"><User /></el-icon>
-            <span>{{ $t("header.personalCenter") }}</span>
-          </div>
-          <div
-            v-if="isLoggedIn && toolbarConfig.userMenu.lock"
-            class="user-menu-item"
-            @click="handleCommand('lock')"
-          >
-            <el-icon :size="15"><Lock /></el-icon>
-            <span>锁屏</span>
-          </div>
-          <div v-if="isLoggedIn" class="user-menu-item" @click="handleClearCache">
-            <el-icon :size="15"><RefreshRight /></el-icon>
-            <span>清除缓存</span>
-          </div>
+            <span class="user-menu__avatar" :style="{ padding: frameSpill(36) + 'px' }">
+              <span v-if="avatarFrameVisible" class="user-avatar-card-layer" :style="avatarFrameStyle(36)"></span>
+              <span v-else class="koi-avatar-default-frame" :style="defaultAvatarFrame(36)"></span>
+              <el-image class="user-avatar-card" fit="cover" :src="avatar" :alt="userName"></el-image>
+              <OrnamentBadge :size="14" />
+            </span>
+            <span class="user-menu__text">
+              <b class="user-name" :style="nameplateStyle()">{{ userName }}</b>
+              <small>{{ userPhone || "当前账号" }}</small>
+            </span>
+            <svg class="user-menu__check" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M4 9.5l3.5 3.5L14 6" />
+            </svg>
+          </button>
         </div>
-        <div class="user-card-footer">
-          <el-button icon="SwitchButton" plain @click="handleCommand('logout')">
-            {{ $t("header.logout") }}
-          </el-button>
+
+        <div class="user-menu__sep" role="separator"></div>
+        <p class="user-menu__section">操作</p>
+        <div class="user-menu__list">
+          <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('actions')"></span>
+          <button
+            v-for="action in actions"
+            :key="action.command"
+            type="button"
+            class="user-menu__item"
+            :class="{ 'user-menu__item--danger': action.danger }"
+            :disabled="action.disabled"
+            role="menuitem"
+            @pointerenter="setHighlight('actions', $event)"
+            @focus="setHighlight('actions', $event)"
+            @click="runAction(action.command)"
+          >
+            <span class="user-menu__icon">
+              <el-icon :size="19"><component :is="action.icon" /></el-icon>
+            </span>
+            <span class="user-menu__label">{{ action.label }}</span>
+          </button>
         </div>
       </div>
     </el-popover>
@@ -68,9 +88,10 @@
 
 <script setup lang="ts">
 import { message, hasRouter, getRouter } from "@repo/core";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, reactive, ref, type Component } from "vue";
+import { useI18n } from "vue-i18n";
 
-import { User, Lock, RefreshRight } from "@element-plus/icons-vue";
+import { User, Lock, RefreshRight, SwitchButton } from "@element-plus/icons-vue";
 import {
   clearSessionStorage,
   resolveUserDisplayInfo,
@@ -91,8 +112,12 @@ import OrnamentBadge from "@repo/theme/koi/components/ornaments/OrnamentBadge.vu
 import { nameplateStyle, syncOrnaments } from "@repo/theme/koi/components/ornaments/store";
 
 const lockScreenRef = ref<InstanceType<typeof KoiLockScreen> | null>(null);
+const { t } = useI18n();
 
 const toolbarConfig = computed(() => getConfig().other.toolbar);
+
+/** 头像菜单显隐（点击打开，与设计稿的账户菜单一致） */
+const menuOpen = ref(false);
 
 const authStore = useAuthStore();
 const userStore = useUserStore();
@@ -131,6 +156,45 @@ const {
 } = useWornAvatarFrame();
 // 是否已登录：accessToken 存在即视为登录态（应对 token 过期但路由未拦截的边界场景）
 const isLoggedIn = computed(() => Boolean(userStore.accessToken || userStore.token || getAccessToken()));
+
+/** 账户行是否可进入个人中心（未登录或个人中心被关闭时只展示当前账号） */
+const canOpenProfile = computed(() => isLoggedIn.value && Boolean(toolbarConfig.value.userMenu.personalCenter));
+
+/** 鼠标/焦点所在行的滑动高亮；两个列表各自维护一条高亮条 */
+type MenuHighlight = { top: number; height: number } | null;
+const highlights = reactive<{ account: MenuHighlight; actions: MenuHighlight }>({
+  account: null,
+  actions: null,
+});
+
+/**
+ * 记录当前行位置，驱动列表内的滑动高亮条。
+ *
+ * <p>用 offsetTop 而不是 getBoundingClientRect：高亮条绝对定位在列表内，
+ * 行相对列表的偏移不受浮层滚动/缩放影响。</p>
+ */
+function setHighlight(section: "account" | "actions", event: Event): void {
+  const item = event.currentTarget as HTMLElement | null;
+  if (!item) return;
+  // 两个列表各自只有一条高亮：进入一个列表时清掉另一个，避免两条同时亮。
+  if (section === "account") highlights.actions = null;
+  else highlights.account = null;
+  highlights[section] = { top: item.offsetTop, height: item.offsetHeight };
+}
+
+function clearHighlights(): void {
+  highlights.account = null;
+  highlights.actions = null;
+}
+
+function highlightStyle(section: "account" | "actions"): Record<string, string> {
+  const current = highlights[section];
+  return {
+    transform: `translateY(${current?.top ?? 0}px)`,
+    height: `${current?.height ?? 0}px`,
+    opacity: current ? "1" : "0",
+  };
+}
 
 // 登录后的全局入口：拉一次饰品目录与我佩戴（开关关闭时内部直接早退，不发请求）
 onMounted(() => {
@@ -212,6 +276,48 @@ const handleClearCache = async () => {
   }
 };
 
+/** 账户菜单操作项（按配置与登录态生成，图标与设计稿的操作区一致） */
+type UserMenuAction = {
+  command: "koiMine" | "lock" | "clearCache" | "logout";
+  label: string;
+  icon: Component;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+const actions = computed<UserMenuAction[]>(() => {
+  const list: UserMenuAction[] = [];
+  if (isLoggedIn.value && toolbarConfig.value.userMenu.personalCenter) {
+    list.push({ command: "koiMine", label: t("header.personalCenter"), icon: User });
+  }
+  if (isLoggedIn.value && toolbarConfig.value.userMenu.lock) {
+    list.push({ command: "lock", label: "锁屏", icon: Lock });
+  }
+  if (isLoggedIn.value) {
+    list.push({ command: "clearCache", label: "清除缓存", icon: RefreshRight, disabled: clearingCache.value });
+  }
+  list.push({ command: "logout", label: t("header.logout"), icon: SwitchButton, danger: true });
+  return list;
+});
+
+/** 当前账号行：进入个人中心并收起菜单 */
+function openProfile(): void {
+  if (!canOpenProfile.value) return;
+  menuOpen.value = false;
+  handleCommand("koiMine");
+}
+
+/** 操作行：先收起菜单，再执行原有命令 */
+async function runAction(command: UserMenuAction["command"]): Promise<void> {
+  if (command === "clearCache") {
+    await handleClearCache();
+    menuOpen.value = false;
+    return;
+  }
+  menuOpen.value = false;
+  handleCommand(command);
+}
+
 // 下拉折叠
 const handleCommand = (command: string | number) => {
   switch (command) {
@@ -243,10 +349,25 @@ const handleCommand = (command: string | number) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 9999px;
-  // ===== 边框占位（默认关闭，预留后续开启）=====
+  padding: 0;
   border: 1px solid transparent;
-  transition: border-color 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.3s var(--ease-out),
+    box-shadow 0.3s var(--ease-out);
+
+  &:hover {
+    border-color: var(--border-default);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+  }
 }
 
 // 用户头像
@@ -255,8 +376,8 @@ const handleCommand = (command: string | number) => {
   height: 32px;
   border-radius: 9999px;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-shrink: 0;
+  transition: transform 0.3s var(--ease-out);
 
   &:hover {
     transform: scale(1.05);
@@ -289,14 +410,6 @@ const handleCommand = (command: string | number) => {
   flex-shrink: 0;
 }
 
-.user-avatar-card-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
 .user-avatar-card-layer {
   position: absolute;
   left: 50%;
@@ -308,138 +421,181 @@ const handleCommand = (command: string | number) => {
   pointer-events: none;
 }
 
-// 卡片内容容器
-.user-card-content {
-  padding: 0px;
-}
-
-// 卡片头部
-.user-card-header {
-  display: flex;
-  align-items: center;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-  margin-bottom: 10px;
-}
-
-.user-info {
-  margin-left: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.user-name {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
-  margin-bottom: 3px;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-
-.user-phone {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
-}
-
-// 卡片菜单
-.user-card-menu {
+// ===== 账户菜单（点击头像弹出） =====
+.user-menu {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  color: var(--text-primary);
 }
 
-.user-menu-item {
+.user-menu__section {
+  margin: 6px 10px;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.user-menu__list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* 跟随指针/焦点的滑动高亮条：位置由行 offsetTop 计算，切换时不整块重绘 */
+.user-menu__highlight {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+  border-radius: var(--radius-lg);
+  background: var(--bg-fill);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.3s var(--ease-spring),
+    height 0.3s var(--ease-spring),
+    opacity 0.2s var(--ease-out);
+}
+
+.user-menu__item {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
-  width: auto;
-  height: 36px;
-  padding: 8px 10px;
-  font-size: 13px;
-  user-select: none;
-  background-color: transparent;
-  border-radius: 6px;
-  transition: all 0.3s ease;
+  gap: 12px;
+  width: 100%;
+  height: 52px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 630;
+  line-height: 1.2;
+  text-align: left;
   cursor: pointer;
-  line-height: 1;
-  font-display: swap;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  transition: color 0.2s var(--ease-out);
 
-  &:hover {
-    color: var(--el-color-primary);
-    background-color: var(--el-color-primary-light-9);
+  &:focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: -2px;
   }
 
-  .el-icon {
-    margin-right: 8px;
-    font-size: 14px;
-    flex-shrink: 0;
-  }
+  &:disabled {
+    color: var(--text-tertiary);
+    cursor: not-allowed;
 
-  span {
-    font-size: 13px;
-    white-space: nowrap;
+    .user-menu__icon {
+      color: var(--text-tertiary);
+    }
+  }
+}
+
+.user-menu__item--account {
+  height: 56px;
+
+  &.is-static {
+    cursor: default;
+  }
+}
+
+.user-menu__item--danger {
+  color: var(--status-error);
+
+  .user-menu__icon {
+    color: var(--status-error);
+  }
+}
+
+.user-menu__icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.user-menu__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+
+  b {
     overflow: hidden;
+    color: var(--text-primary);
+    font-size: 14.5px;
+    font-weight: 700;
     text-overflow: ellipsis;
-    flex: 1;
-    line-height: 1;
-    font-display: swap;
-    text-rendering: optimizeLegibility;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
+    white-space: nowrap;
+  }
+
+  small {
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 
-.user-menu-item:hover .el-icon {
-  animation: koi-jelly 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+.user-menu__check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--brand-500);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-@keyframes koi-jelly {
-  0% {
-    transform: scale(1, 1) rotate(0deg);
-    transform-origin: center;
-  }
-  15% {
-    transform: scale(1.25, 0.8) rotate(0deg);
-  }
-  30% {
-    transform: scale(0.85, 1.1) rotate(-2deg);
-  }
-  45% {
-    transform: scale(1.05, 0.95) rotate(1deg);
-  }
-  60% {
-    transform: scale(0.95, 1.02) rotate(-1deg);
-  }
-  75% {
-    transform: scale(1.02, 0.98) rotate(0.5deg);
-  }
-  90% {
-    transform: scale(0.98, 1.01) rotate(-0.3deg);
-  }
-  100% {
-    transform: scale(1, 1) rotate(0deg);
-  }
-}
-
-.user-card-footer {
+.user-menu__avatar {
+  position: relative;
   display: flex;
   align-items: center;
-  padding-top: 12px;
-  border-top: 1px solid var(--el-border-color-lighter);
-  margin-top: 10px;
-  .el-button {
-    width: 100%;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.user-menu__sep {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--border-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-avatar,
+  .user-menu__highlight,
+  .user-menu__item {
+    transition: none;
   }
+}
+</style>
+
+<!-- 浮层外壳 teleport 到 body，样式不能挂在 scoped 块里 -->
+<style lang="scss">
+.koi-user-popover.el-popover.el-popper {
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-overlay);
+  color: var(--text-primary);
 }
 </style>

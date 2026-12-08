@@ -1,394 +1,446 @@
 <template>
+  <!--
+    触发字符选择器（/ 命令、@ 提及、$ 技能）。
+    ── 贴光标弹出的紧凑列表：光标坐标由 ChatInput 用 Tiptap coordsAtPos 计算后传入，
+       本组件只负责在视口内定位（position: fixed），不依赖输入卡布局，也不会被卡片裁切。
+    ── 选中指示是一条会滑动的 pill（键盘上下键 / 悬停同一套），与 Lucian #451 一致。
+    ── 条目：首字头像 + 名称（命中片段加粗）+ 类型标签；查询就是触发字符后面已经输入的文本。
+  -->
   <div
     v-if="visible"
     ref="pickerRef"
-    class="command-picker"
+    class="cmd-pop"
+    :class="[
+      `cmd-pop--${trigger}`,
+      anchor ? `cmd-pop--${anchor.placement || 'bottom'}` : 'cmd-pop--legacy',
+    ]"
+    :style="popStyle"
   >
-    <!-- 技能列表 -->
-    <div class="picker-list">
-      <div
+    <div
+      ref="listRef"
+      class="cmd-pop__list"
+      role="listbox"
+      :aria-label="listLabel"
+    >
+      <i class="cmd-pop__pill" aria-hidden="true" :style="pillStyle"></i>
+
+      <button
         v-for="(item, index) in filteredCommands"
-        :key="item.name + index"
-        class="picker-item"
-        :class="{ active: index === selectedIndex }"
+        :key="`${item?.providerId || 'item'}-${item?.name || index}`"
+        type="button"
+        class="cmd-pop__opt"
+        role="option"
+        :aria-selected="index === localSelectedIndex"
+        :class="{ 'is-active': index === localSelectedIndex }"
+        @mouseenter="hover(index)"
+        @mousedown.prevent
         @click="handleSelect(item)"
-        @mouseenter="handleMouseEnter(index)"
       >
-        <div class="item-icon" :class="`item-icon--${iconKind(item)}`">
-          <svg class="item-glyph" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path :d="iconPath(iconKind(item))" />
-          </svg>
-        </div>
-        <div class="item-content">
-          <div class="item-name-row">
-            <span class="item-name">{{ item.label || item.name }}</span>
-            <span class="item-tag" v-if="item.providerId">本地</span>
-          </div>
-          <div class="item-desc">{{ item.description || '' }}</div>
-        </div>
-      </div>
+        <span class="cmd-pop__avatar" aria-hidden="true" :style="avatarStyle(item)">
+          {{ initialOf(item) }}
+        </span>
+        <span class="cmd-pop__name">
+          <template v-for="(seg, si) in segments(item)" :key="si">
+            <mark v-if="seg.hit">{{ seg.text }}</mark>
+            <template v-else>{{ seg.text }}</template>
+          </template>
+        </span>
+        <span class="cmd-pop__kind">{{ kindLabel(item) }}</span>
+      </button>
+
+      <p v-if="!loading && filteredCommands.length === 0" class="cmd-pop__empty">
+        {{ t('chat.input.noMatchCommand') }}
+      </p>
+      <p v-else-if="loading && filteredCommands.length === 0" class="cmd-pop__empty">
+        {{ t('chat.input.menuLoading') }}
+      </p>
     </div>
 
-    <!-- 空状态 -->
-    <div v-if="!loading && filteredCommands.length === 0" class="picker-empty">
-      {{ t('chat.input.noMatchCommand') }}
-    </div>
-    <div v-else-if="loading && filteredCommands.length === 0" class="picker-empty">
-      {{ t('chat.input.menuLoading') }}
-    </div>
-
-    <!-- 底部搜索框 -->
-    <div class="picker-search">
-      <el-icon size="14" class="search-icon">
-        <Search24Regular />
-      </el-icon>
-      <input
-        v-model="searchQuery"
-        type="text"
-        placeholder="搜索技能..."
-        class="search-input"
-      />
-    </div>
+    <p class="cmd-pop__live" role="status" aria-live="polite">{{ liveText }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue';
-import { useI18n } from 'vue-i18n';
-import { Search24Regular } from '@vicons/fluent';
-import { COMMAND_ICON_PATHS, resolveCommandIconKind, type CommandIconKind } from './commandIcons';
-
-const { t } = useI18n();
-
-const props = defineProps<{
-  visible: boolean;
-  items: any[];
-  query: string;
-  selectedIndex: number;
-  trigger: 'slash' | 'mention' | 'skill';
-  /** 候选集还在加载：空列表时显示「加载中」而不是「未找到」 */
-  loading?: boolean;
-}>();
-
-const emit = defineEmits<{
-  'update:visible': [value: boolean];
-  'update:selected-index': [value: number];
-  select: [item: any];
-  close: [];
-}>();
-
-const pickerRef = ref<HTMLElement | null>(null);
-const localSelectedIndex = ref(0);
-const searchQuery = ref('');
-
 /**
- * 指令栏条目图标：按「这条指令会打开什么」分类，而不是所有行共用同一个九宫格。
+ * 光标锚定的触发选择器。
  *
- * 用户报障「输入库的图标显示还是不对」：原实现每一行都渲染 Apps20Regular，
- * 底色由 item.name 哈希到 8 个写死的 hex（换肤后是一排不跟随主题的彩色块）。
- * 这里改成语义图标 + --el-* 主题色，附件 / 知识库 / 技能 / 模型 / 会话动作
- * 一眼能分开；映射表与 + 弹层共用（见 commandIcons.ts）。
+ * <p>键盘交互仍由 ChatInput 处理（编辑器保持焦点，方向键/回车/ Esc 转发到
+ * {@code moveDown} / {@code moveUp} / {@code confirmSelection} / {@code close}），
+ * 本组件只维护「本地选中项 + 滚动可见 + 播报」。</p>
  */
-const iconKind = resolveCommandIconKind;
+import { computed, nextTick, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
-function iconPath(kind: CommandIconKind): string {
-  return COMMAND_ICON_PATHS[kind];
+const { t } = useI18n()
+
+/** 视口锚点：left/top 为 client 坐标，placement 决定向上还是向下展开 */
+interface CommandPickerAnchor {
+  left: number
+  top: number
+  placement: 'top' | 'bottom'
 }
 
-// 同步外部 selectedIndex → 内部
-watch(() => props.selectedIndex, (val) => {
-  localSelectedIndex.value = val;
-}, { immediate: true });
+const props = withDefaults(
+  defineProps<{
+    visible: boolean
+    items: any[]
+    query: string
+    selectedIndex: number
+    trigger: 'slash' | 'mention' | 'skill'
+    /** 候选集还在加载：空列表时显示「加载中」而不是「未找到」 */
+    loading?: boolean
+    /** 光标锚点；缺失时退化为视口居中偏下 */
+    anchor?: CommandPickerAnchor | null
+  }>(),
+  { loading: false, anchor: null },
+)
 
-// 同步内部 → 外部
+const emit = defineEmits<{
+  'update:visible': [value: boolean]
+  'update:selected-index': [value: number]
+  select: [item: any]
+  close: []
+}>()
+
+/** 单行高度：pill 位移与滚动定位共用同一常量 */
+const ROW = 38
+/** pill 相对列表内容顶部的偏移（列表 5px 内边距） */
+const PILL_TOP = 5
+
+const pickerRef = ref<HTMLElement | null>(null)
+const listRef = ref<HTMLElement | null>(null)
+const localSelectedIndex = ref(0)
+
+const popStyle = computed(() => {
+  const anchor = props.anchor
+  // 没有锚点（例如生成页的 composer 仍按旧口径挂载）时不写内联定位，
+  // 由 .cmd-pop--legacy 回到「贴在输入卡上方、与卡片同宽」的绝对定位
+  if (!anchor) return {}
+  return {
+    left: `${Math.round(anchor.left)}px`,
+    top: `${Math.round(anchor.top)}px`,
+  }
+})
+
+const pillStyle = computed(() => ({
+  transform: `translateY(${localSelectedIndex.value * ROW}px)`,
+}))
+
+const listLabel = computed(() => {
+  if (props.trigger === 'skill') return '技能选择'
+  return props.trigger === 'mention' ? '提及选择' : '命令选择'
+})
+
+const liveText = computed(() => {
+  const list = filteredCommands.value
+  if (!list.length) return props.loading ? '正在加载候选' : '没有匹配项'
+  const active = list[localSelectedIndex.value]
+  const name = active?.label || active?.name || ''
+  return `已选 ${name}，第 ${localSelectedIndex.value + 1} 项，共 ${list.length} 项`
+})
+
+// 外部 selectedIndex → 内部
+watch(
+  () => props.selectedIndex,
+  (val) => {
+    localSelectedIndex.value = val
+  },
+  { immediate: true },
+)
+
+// 内部 → 外部
 watch(localSelectedIndex, (val) => {
-  emit('update:selected-index', val);
-});
+  emit('update:selected-index', val)
+})
 
-// 弹窗打开 / query 变化时重置选中
-watch(() => props.visible, (val) => {
-  if (val) localSelectedIndex.value = 0;
-});
-watch(() => props.query, () => {
-  localSelectedIndex.value = 0;
-});
+// 打开 / 查询变化时重置选中
+watch(
+  () => props.visible,
+  (val) => {
+    if (val) localSelectedIndex.value = 0
+  },
+)
+watch(
+  () => props.query,
+  () => {
+    localSelectedIndex.value = 0
+  },
+)
 
-// 选中项改变时滚动到可见区
+// 选中项变化时滚入可见区
 watch(localSelectedIndex, () => {
-  scrollToSelectedItem();
-});
+  scrollToSelectedItem()
+})
 
 const filteredCommands = computed(() => {
-  const q = searchQuery.value || props.query;
-  if (!q) return props.items;
-  const lower = q.toLowerCase();
-  return props.items.filter((s: any) => {
-    const name = s.name || '';
-    const desc = s.description || '';
-    return name.toLowerCase().includes(lower) || desc.toLowerCase().includes(lower);
-  });
-});
+  const q = (props.query || '').trim().toLowerCase()
+  if (!q) return props.items
+  return props.items.filter((item: any) => {
+    const name = String(item?.name || '').toLowerCase()
+    const label = String(item?.label || '').toLowerCase()
+    const desc = String(item?.description || '').toLowerCase()
+    return name.includes(q) || label.includes(q) || desc.includes(q)
+  })
+})
 
-const scrollToSelectedItem = () => {
-  nextTick(() => {
-    const listEl = pickerRef.value?.querySelector('.command-picker-list');
-    const items = pickerRef.value?.querySelectorAll('.command-picker-item');
-    if (!listEl || !items) return;
-    const selectedEl = items[localSelectedIndex.value] as HTMLElement | undefined;
-    if (!selectedEl) return;
+/** 名称命中片段：前 / 中 / 后三段，中间标红加粗 */
+function segments(item: any): Array<{ text: string; hit: boolean }> {
+  const text = String(item?.label || item?.name || '')
+  const q = (props.query || '').trim()
+  if (!q || !text) return [{ text, hit: false }]
+  const index = text.toLowerCase().indexOf(q.toLowerCase())
+  if (index < 0) return [{ text, hit: false }]
+  return [
+    { text: text.slice(0, index), hit: false },
+    { text: text.slice(index, index + q.length), hit: true },
+    { text: text.slice(index + q.length), hit: false },
+  ].filter((seg) => seg.text.length > 0)
+}
 
-    const listRect = listEl.getBoundingClientRect();
-    const selectedRect = selectedEl.getBoundingClientRect();
+/** 首字头像 */
+function initialOf(item: any): string {
+  const text = String(item?.label || item?.name || '?').trim()
+  return (text.charAt(0) || '?').toUpperCase()
+}
 
-    if (selectedRect.top < listRect.top) {
-      listEl.scrollTop -= listRect.top - selectedRect.top;
-    } else if (selectedRect.bottom > listRect.bottom) {
-      listEl.scrollTop += selectedRect.bottom - listRect.bottom;
+/**
+ * 头像色相：品牌渐变做基底，按名称哈希做 hue-rotate。
+ *
+ * <p>这样既只依赖 koi 令牌（不写死每种颜色），又能让相邻条目的头像可区分。</p>
+ */
+function avatarStyle(item: any): Record<string, string> {
+  const text = String(item?.name || item?.label || '')
+  let hash = 0
+  for (let i = 0; i < text.length; i += 1) {
+    hash = (hash * 31 + text.charCodeAt(i)) % 360
+  }
+  return { filter: `hue-rotate(${hash}deg)` }
+}
+
+/** 右侧类型标签：按 providerId 归类，未知回落触发字符 */
+function kindLabel(item: any): string {
+  const provider = String(item?.providerId || '').toLowerCase()
+  if (provider === 'skill') return '技能'
+  if (provider === 'mcp') return 'MCP'
+  if (provider === 'file') return '文件'
+  if (provider === 'image') return '图片'
+  if (provider === 'knowledge') return '知识库'
+  if (item?.builtin) return '内置'
+  return props.trigger === 'mention' ? '提及' : '命令'
+}
+
+function scrollToSelectedItem() {
+  void nextTick(() => {
+    const list = listRef.value
+    if (!list) return
+    const option = list.querySelectorAll<HTMLElement>('.cmd-pop__opt')[localSelectedIndex.value]
+    if (!option) return
+    const top = option.offsetTop - PILL_TOP
+    const bottom = top + option.offsetHeight
+    if (top < list.scrollTop) {
+      list.scrollTop = top
+    } else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight
     }
-  });
-};
+  })
+}
+
+function hover(index: number) {
+  if (index === localSelectedIndex.value) return
+  localSelectedIndex.value = index
+}
 
 const handleSelect = (item: any) => {
-  emit('select', item);
-};
-
-const handleMouseEnter = (index: number) => {
-  localSelectedIndex.value = index;
-};
+  emit('select', item)
+}
 
 const moveDown = () => {
-  if (filteredCommands.value.length === 0) return;
-  localSelectedIndex.value = (localSelectedIndex.value + 1) % filteredCommands.value.length;
-};
+  if (filteredCommands.value.length === 0) return
+  localSelectedIndex.value = (localSelectedIndex.value + 1) % filteredCommands.value.length
+}
 
 const moveUp = () => {
-  if (filteredCommands.value.length === 0) return;
-  localSelectedIndex.value = (localSelectedIndex.value - 1 + filteredCommands.value.length) % filteredCommands.value.length;
-};
+  if (filteredCommands.value.length === 0) return
+  localSelectedIndex.value =
+    (localSelectedIndex.value - 1 + filteredCommands.value.length) % filteredCommands.value.length
+}
 
 const confirmSelection = () => {
-  const item = filteredCommands.value[localSelectedIndex.value];
-  if (item) {
-    emit('select', item);
-  }
-};
+  const item = filteredCommands.value[localSelectedIndex.value]
+  if (item) emit('select', item)
+}
 
 const close = () => {
-  emit('close');
-};
+  emit('close')
+}
 
 defineExpose({
   moveDown,
   moveUp,
   confirmSelection,
   close,
-});
+})
 </script>
 
 <style scoped>
-/* ============================================================================
-   令牌口径（与本批 8 个聊天组件统一）：
-   1. 颜色走 --el-*。refactor.css 已把 --el-* 映射到 --color-* 主题层，
-      9 套配色换肤时自动跟随；原先成套的 .dark 硬编码色已被令牌吞掉，
-      .dark 规则保留仅为可读性与后续按主题微调。
-   2. 阴影取舍：技能弹层是浮在输入框上方的 popover，「浮起」是功能必需的，
-      故保留 --el-box-shadow 系列；弹层内部的列表项 / 标签不加投影。
-   3. 圆角、过渡时长统一取 --el-radius-* / --el-transition-duration 令牌。
-   ============================================================================ */
+/* 浮层：贴光标、视口内定位；颜色/圆角/阴影/缓动全部取 koi 令牌 */
+.cmd-pop {
+  position: fixed;
+  z-index: 2000;
+  width: 232px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-overlay-soft);
+  transform-origin: 12px 0;
+}
 
-.command-picker {
+/* 向上展开：以底边为锚，避免遮挡光标所在行 */
+.cmd-pop--top {
+  transform: translateY(-100%);
+  transform-origin: 12px 100%;
+}
+
+/* 旧口径（无光标锚点）：贴在输入卡上方、与卡片同宽。
+   生成页 composer 仍用这个形态，改版不影响它。 */
+.cmd-pop--legacy {
   position: absolute;
-  /* 锚点 = .input-area（整张输入卡）：左右各 −1px 抵掉卡片 1px 边框，
-     弹框宽度与输入框外框完全一致（用户口径 2026-11-12）。 */
+  right: -1px;
   bottom: calc(100% + 8px);
   left: -1px;
-  right: -1px;
-  z-index: 1000;
-  /* 原值 16px → xl 档 */
-  border-radius: var(--el-radius-xl, 16px);
-  /* 弹层用 overlay 底色令牌（--el-bg-color 是页面底色，层级不对） */
-  background: var(--el-bg-color-overlay);
-  border: 1px solid var(--el-border-color);
-  /* 浮起反馈：popover 必须与下层输入区拉开距离，原值 0 -8px 32px rgba(0,0,0,.08) */
-  box-shadow: var(--el-box-shadow-light);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+  width: auto;
 }
 
-.dark .command-picker {
-  background: var(--el-bg-color-overlay);
-  border-color: var(--el-border-color);
-  box-shadow: var(--el-box-shadow);
-}
-
-/* 技能列表 */
-.picker-list {
-  max-height: 300px;
+.cmd-pop__list {
+  position: relative;
+  max-height: 244px;
+  padding: 5px;
   overflow-y: auto;
-  padding: 8px;
+  overscroll-behavior: contain;
 }
 
-.picker-item {
+/* 选中指示：一条随键盘/悬停滑动的 pill */
+.cmd-pop__pill {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  left: 5px;
+  height: 38px;
+  border-radius: calc(var(--radius-md) + 2px);
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  transition: transform 0.42s var(--ease-out);
+  pointer-events: none;
+}
+
+.cmd-pop__opt {
+  position: relative;
   display: flex;
-  align-items: flex-start;
+  width: 100%;
+  align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  height: 38px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: calc(var(--radius-md) + 2px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+
+.cmd-pop__opt:focus-visible {
   outline: none;
-  transition: background-color var(--el-transition-duration-fast, 0.2s) ease;
-  /* 原值 10px，最近的档位是 lg 12px */
-  border-radius: var(--el-radius-lg, 12px);
+  box-shadow: var(--focus-ring);
 }
 
-/* 键盘焦点环：列表项是 div + @click，键盘可达性靠 ChatInput 的上下键
-   （moveUp / moveDown）+ .active 态；这里补上可见焦点环，双通道不冲突 */
-.picker-item:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+.cmd-pop__avatar {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--brand-400), var(--brand-600));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--text-inverse) 22%, transparent),
+    inset 0 -3px 6px color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-inverse);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0;
 }
 
-.picker-item:hover,
-.picker-item.active {
-  background: var(--el-fill-color-light);
-}
-
-.dark .picker-item:hover,
-.dark .picker-item.active {
-  background: var(--el-fill-color);
-}
-
-.item-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  /* 原值 8px → md 档 */
-  border-radius: var(--el-radius-md, 8px);
-  flex-shrink: 0;
-  margin-top: 2px;
-  /* 图标与底色同源：默认主色，按类型覆盖。全部走 --el-* 令牌，换肤自动跟随 */
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-.item-glyph {
-  width: 16px;
-  height: 16px;
-}
-
-.item-icon--image { color: var(--el-color-success); background: var(--el-color-success-light-9); }
-.item-icon--knowledge { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
-.item-icon--model { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
-.item-icon--skill { color: var(--el-color-info); background: var(--el-color-info-light-9); }
-.item-icon--session { color: var(--el-color-success); background: var(--el-color-success-light-9); }
-.item-icon--compress { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
-
-.item-content {
-  flex: 1;
+.cmd-pop__name {
   min-width: 0;
-}
-
-.item-name-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.item-name {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--el-color-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.item-tag {
-  font-size: 11px;
-  padding: 2px 8px;
-  /* 原值 4px → xs 档 */
-  border-radius: var(--el-radius-xs, 4px);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.item-desc {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* 空状态 */
-.picker-empty {
-  padding: 40px 20px;
-  text-align: center;
-  font-size: 14px;
-  color: var(--el-text-color-secondary);
-}
-
-/* 底部搜索框 */
-.picker-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--el-border-color-light);
-  background: var(--el-bg-color-page);
-}
-
-.dark .picker-search {
-  border-top-color: var(--el-border-color);
-  background: var(--el-bg-color-page);
-}
-
-.search-icon {
-  color: var(--el-text-color-secondary);
-  flex-shrink: 0;
-}
-
-.search-input {
   flex: 1;
-  border: none;
-  outline: none;
-  background: transparent;
-  font-size: 14px;
-  color: var(--el-text-color-primary);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s var(--ease-out);
 }
 
-/* 输入框有 outline: none，必须补可见焦点指示，否则键盘用户看不出焦点在哪 */
-.search-input:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+.cmd-pop__name mark {
+  background: none;
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
-.search-input::placeholder {
-  color: var(--el-text-color-placeholder);
+.cmd-pop__opt.is-active .cmd-pop__name {
+  color: var(--text-primary);
 }
 
-/* 滚动条 */
-.picker-list::-webkit-scrollbar {
+.cmd-pop__kind {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+
+.cmd-pop__empty {
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--text-tertiary);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.cmd-pop__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 滚动条：细、低对比，不打断列表节奏 */
+.cmd-pop__list::-webkit-scrollbar {
   width: 6px;
 }
 
-.picker-list::-webkit-scrollbar-track {
+.cmd-pop__list::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.picker-list::-webkit-scrollbar-thumb {
-  background: var(--el-border-color);
-  /* 原值 3px，恰为 6px 滚动条宽的一半即胶囊；用 full 令牌表达同一种形状 */
-  border-radius: var(--el-radius-full, 9999px);
+.cmd-pop__list::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
-/* 尊重系统「减少动态效果」偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .picker-item {
-    transition: none;
+  .cmd-pop,
+  .cmd-pop *,
+  .cmd-pop *::before,
+  .cmd-pop *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
 </style>

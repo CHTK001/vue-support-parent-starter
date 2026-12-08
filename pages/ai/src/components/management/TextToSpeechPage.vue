@@ -58,8 +58,8 @@
           <header class="tts-result-head">
             <h3 class="tts-result-title">合成结果</h3>
           </header>
-          <ReEmpty v-if="error" :text="error" />
-          <ReEmpty v-else-if="!audioUrl" text="输入文本后点击「合成语音」，音频会显示在这里" />
+          <ReEmpty v-if="error" :description="error" />
+          <ReEmpty v-else-if="!audioUrl" description="输入文本后点击「合成语音」，音频会显示在这里" />
           <div v-else class="tts-result-body">
             <audio :src="audioUrl" controls class="tts-audio" />
             <div class="tts-result-actions">
@@ -81,8 +81,8 @@ import { useRouter } from 'vue-router'
 import { WarningFilled } from '@element-plus/icons-vue'
 import { PlayArrowOutlined as Play, DownloadOutlined as Download } from '@vicons/material'
 import ReCard from '@/components/ui/ReCard.vue'
-import ReButton from '@/components/ui/ReButton.vue'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 import { apiService } from '@/services/ApiService'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import { message } from '@repo/core'

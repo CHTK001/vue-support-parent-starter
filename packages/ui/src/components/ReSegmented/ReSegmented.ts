@@ -12,8 +12,11 @@ export default defineComponent({
   inheritAttrs: false,
   props: {
     ...segmentedProps,
+    /** 布局：el 直接使用 Element Plus 分段控件；icon 以图标 + 悬浮提示呈现选项。 */
     layout: { type: String as PropType<ReSegmentedProps["layout"]>, default: "el" },
+    /** icon 布局下的图标边长，数字按 px 处理。 */
     iconSize: { type: [Number, String], default: 18 },
+    /** icon 布局的提示浮层参数，直接透传给 ElTooltip（如 placement、disabled）。 */
     tooltipProps: { type: Object as PropType<ReSegmentedProps["tooltipProps"]>, default: () => ({}) },
   },
   emits: segmentedEmits,

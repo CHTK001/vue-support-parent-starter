@@ -13,6 +13,7 @@
       "@pages/bigscreen/*": ["pages/screen/*"],
       "@pages/datasource": ["pages/datasource/src/index.ts"],
       "@pages/datasource/*": ["pages/datasource/*"],
+      "@repo/languages": ["packages/languages/src/index.ts"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
       "@repo/ui/re-button": ["packages/ui/src/components/ReButton/index.ts"],
       "@repo/ui/re-kit": ["packages/ui/src/components/ReKit/index.ts"],

@@ -52,6 +52,8 @@ const props = withDefaults(
     label?: string
     /** 手柄的 hover 提示 */
     title?: string
+    /** 反向手柄用于调整右侧面板宽度。 */
+    reverse?: boolean
   }>(),
   {
     min: 200,
@@ -60,11 +62,16 @@ const props = withDefaults(
     storageKey: '',
     rightMin: 360,
     label: '拖拽调整左栏宽度',
-    title: '拖拽调整左栏宽度（双击复位）'
+    title: '拖拽调整左栏宽度（双击复位）',
+    reverse: false
   }
 )
 
-const emit = defineEmits<{ (e: 'update:width', value: number): void }>()
+const emit = defineEmits<{
+  (e: 'update:width', value: number): void
+  (e: 'resize-start'): void
+  (e: 'resize-end', value: number): void
+}>()
 
 /** 是否正在拖拽（用于把握把加深） */
 const dragging = ref(false)
@@ -84,10 +91,19 @@ let startX = 0
 let startWidth = 0
 /** 最近一次下发的宽度（松手时 props 还没回写，用它落盘） */
 let lastWidth = 0
+/** 活跃指针与拖动前的页面状态，避免多点触控和结束清理污染宿主。 */
+let activePointerId: number | null = null
+let priorUserSelect = ''
+let priorCursor = ''
 
 function onMove(e: PointerEvent): void {
-  lastWidth = clamp(startWidth + (e.clientX - startX))
+  if (e.pointerId !== activePointerId) return
+  lastWidth = clamp(startWidth + (e.clientX - startX) * (props.reverse ? -1 : 1))
   emit('update:width', lastWidth)
+}
+
+function onPointerEnd(e: PointerEvent): void {
+  if (e.pointerId === activePointerId) stop()
 }
 
 function persist(value: number): void {
@@ -100,23 +116,33 @@ function persist(value: number): void {
 }
 
 function stop(): void {
+  if (!dragging.value) return
   document.removeEventListener('pointermove', onMove)
-  document.removeEventListener('pointerup', stop)
-  document.removeEventListener('pointercancel', stop)
-  document.body.style.userSelect = ''
-  document.body.style.cursor = ''
+  document.removeEventListener('pointerup', onPointerEnd)
+  document.removeEventListener('pointercancel', onPointerEnd)
+  document.body.style.userSelect = priorUserSelect
+  document.body.style.cursor = priorCursor
   dragging.value = false
-  persist(lastWidth || props.width)
+  activePointerId = null
+  persist(lastWidth)
+  emit('resize-end', lastWidth)
 }
 
 function start(e: PointerEvent): void {
+  if (dragging.value || e.button !== 0 || e.isPrimary === false) return
+  activePointerId = e.pointerId
+  const handle = e.currentTarget as HTMLElement | null
+  handle?.focus({ preventScroll: true })
   startX = e.clientX
   startWidth = props.width
   lastWidth = props.width
+  priorUserSelect = document.body.style.userSelect
+  priorCursor = document.body.style.cursor
   dragging.value = true
+  emit('resize-start')
   document.addEventListener('pointermove', onMove)
-  document.addEventListener('pointerup', stop)
-  document.addEventListener('pointercancel', stop)
+  document.addEventListener('pointerup', onPointerEnd)
+  document.addEventListener('pointercancel', onPointerEnd)
   document.body.style.userSelect = 'none'
   document.body.style.cursor = 'col-resize'
 }
@@ -130,7 +156,7 @@ function reset(): void {
 
 /** 键盘微调（手柄可聚焦，←/→ 每次 ±16px） */
 function nudge(delta: number): void {
-  const value = clamp(props.width + delta)
+  const value = clamp(props.width + delta * (props.reverse ? -1 : 1))
   emit('update:width', value)
   persist(value)
 }

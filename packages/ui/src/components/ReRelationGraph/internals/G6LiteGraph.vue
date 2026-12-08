@@ -149,6 +149,8 @@ const pathToState = ref("");
 const pathModeState = ref(false);
 const pathNodesState = ref<string[]>([]);
 const pathEdgesState = ref<string[]>([]);
+/** 渲染失败 / 环境不支持时的占位文案（不伪装成「暂无数据」） */
+const errorText = ref("");
 
 /* ---------------- 主题色（koi 令牌，运行时解析） ---------------- */
 
@@ -196,6 +198,17 @@ let colors: GraphColors = {
 
 const isDark = (): boolean =>
   typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+
+/** G6 Lite 走 regl（WebGL）；无 WebGL 的环境要明确提示，而不是留一块黑画布 */
+const supportsWebgl = (): boolean => {
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+};
 
 /* ---------------- 业务数据索引 ---------------- */
 
@@ -291,7 +304,7 @@ const edgeLabelOf = (edge: GraphEdge): string | false => {
 };
 
 const buildEdgeConfig = (): EdgeConfig => ({
-  type: "line",
+  type: "cubic",
   style: {
     stroke: (_source, _target, edge) => edgeColorOf(edge),
     lineWidth: (_source, _target, edge) => edgeWidthOf(edge),
@@ -458,6 +471,13 @@ const hoverActive = new Set<string>();
 const hoverInactive = new Set<string>();
 let hoveredId = "";
 
+/** 丢弃悬停记账（数据整体替换 / 删除元素后，旧 id 已不存在，不能再拿去 setState） */
+const resetHoverTracking = () => {
+  hoveredId = "";
+  hoverActive.clear();
+  hoverInactive.clear();
+};
+
 const clearHover = () => {
   hoveredId = "";
   if (!graph || !alive) {
@@ -575,6 +595,8 @@ const clearPath = (): boolean => {
   pathFromState.value = "";
   pathToState.value = "";
   pathInfoState.value = "";
+  // 清路径状态时不能把用户已有的选中态一并抹掉
+  applySelectionStates();
   return wasActive;
 };
 
@@ -741,6 +763,7 @@ const bindEvents = (instance: Graph) => {
 
 const pushFullData = async (fit = false) => {
   if (!graph || !alive) return;
+  resetHoverTracking();
   const built = syncData();
   await graph.setData(built.data, { fitView: fit });
   if (!graph || !alive) return;
@@ -827,6 +850,7 @@ const removeNodes = (id: string | string[]) => {
   const removedNodes = nodesState.value.filter((node) => ids.has(String(node.id)));
   if (!removedNodes.length) return;
   if (pathModeState.value) clearPath();
+  resetHoverTracking();
   const removedEdges = edgesState.value.filter(
     (edge) => ids.has(String(edge.source)) || ids.has(String(edge.target)),
   );
@@ -911,6 +935,7 @@ const removeEdges = (
   const removed = edgesState.value.filter((edge) => keys.has(edgeIdOf(edge)));
   if (!removed.length) return;
   if (pathModeState.value) clearPath();
+  resetHoverTracking();
   edgesState.value = edgesState.value.filter((edge) => !keys.has(edgeIdOf(edge)));
   if (graph && alive) {
     const renderIds: string[] = [];
@@ -946,6 +971,7 @@ const updateEdge = (
 };
 
 const clear = () => {
+  resetHoverTracking();
   nodesState.value = [];
   edgesState.value = [];
   edgeLookup = new Map();
@@ -1194,29 +1220,44 @@ const initGraph = async () => {
       '[ReRelationGraph] engine="g6-lite" 不支持右键浮层 #context-menu，该插槽仅在 engine="g6" 生效。',
     );
   }
+  if (!supportsWebgl()) {
+    errorText.value = "当前环境不支持 WebGL，无法使用 g6-lite 引擎";
+    console.error("[ReRelationGraph] g6-lite 需要 WebGL，当前环境不可用");
+    return;
+  }
+  errorText.value = "";
   colors = readColors();
   const built = syncData();
-  const instance = new Graph({
-    container: element,
-    data: built.data,
-    autoFit: false,
-    node: buildNodeConfig(),
-    edge: buildEdgeConfig(),
-    layout: resolveLiteLayout(layoutState.value, layoutOptionsState.value, props.nodeSize),
-    behaviors: buildBehaviors(),
-    theme: buildTheme(),
-    label: { hideOnCollision: false },
-  });
+  let instance: Graph;
+  try {
+    instance = new Graph({
+      container: element,
+      data: built.data,
+      autoFit: false,
+      node: buildNodeConfig(),
+      edge: buildEdgeConfig(),
+      layout: resolveLiteLayout(layoutState.value, layoutOptionsState.value, props.nodeSize),
+      behaviors: buildBehaviors(),
+      theme: buildTheme(),
+      label: { hideOnCollision: false },
+    });
+  } catch (error) {
+    errorText.value = "g6-lite 初始化失败";
+    console.error("[ReRelationGraph] g6-lite 初始化失败", error);
+    return;
+  }
   graph = instance;
   alive = true;
   bindEvents(instance);
   try {
     await instance.render();
   } catch (error) {
+    errorText.value = "g6-lite 渲染失败";
     console.error("[ReRelationGraph] g6-lite 渲染失败", error);
     return;
   }
   if (!alive || graph !== instance) return;
+  errorText.value = "";
   fitView();
   emit("ready", instance);
 };
@@ -1500,11 +1541,12 @@ defineExpose({
     :style="{ height: typeof height === 'number' ? height + 'px' : height }"
   >
     <div ref="containerRef" class="rrg-lite__canvas"></div>
-    <div v-if="!nodesState.length" class="rrg-lite__empty">{{ emptyText }}</div>
+    <div v-if="errorText" class="rrg-lite__empty">{{ errorText }}</div>
+    <div v-else-if="!nodesState.length" class="rrg-lite__empty">{{ emptyText }}</div>
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .rrg-lite {
   position: relative;
   width: 100%;

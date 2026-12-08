@@ -592,13 +592,13 @@ other:
     longitude: 0
     # 城市名称显示（默认 "本地"）
     city: ""
-  # 大屏配置（顶栏入口 + 独立路由 URL，开启后顶栏显示大屏图标、菜单注入大屏路由）
+  # 大屏配置（顶栏入口；开启后在具备「监控管理」权限时显示大屏图标，点击弹层展示）
   bigscreen:
-    # 是否启用大屏功能（false=完全隐藏入口和路由）
+    # 是否启用大屏功能（false=完全隐藏入口）
     enable: false
-    # 大屏路由路径（默认 /bigscreen；可改为子路径如 /datav/main）
+    # 大屏路由路径（默认 /bigscreen；保留给按路由集成大屏的外部应用）
     url: "/bigscreen"
-    # 新窗口打开大屏时的 windowFeatures
+    # 新窗口 windowFeatures（保留给按新窗口集成大屏的外部应用）
     windowFeatures: "width=1920,height=1080"
   # 无障碍配置（读屏优化 / 高对比度 / 语音朗读）
   accessibility:

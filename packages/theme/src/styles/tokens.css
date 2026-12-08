@@ -11,7 +11,11 @@
   --brand-300: #b3a9fe;
   --brand-100: #ece9ff;
   --brand-50: #f6f4ff;
-  --brand-gradient: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-400) 100%);
+  --brand-gradient: linear-gradient(
+    135deg,
+    var(--brand-500) 0%,
+    var(--brand-400) 100%
+  );
 
   /* 上下文图表分类色：点阵、面积图、图例共用，保持类别辨识。 */
   --chart-context-prompt: #8b5cf6;
@@ -32,20 +36,20 @@
   --critter-squirrel-cream: #f5e7cd;
   --critter-squirrel-outline: #211a13;
 
-   /* 中性色（light） */
-   --bg-page: #f6f7fb;
-   --bg-container: #ffffff;
-   --bg-elevated: #fbfbff;
-   --bg-fill: #f5f7fa;
-   --border-subtle: #eef0f6;
-   --border-default: #e3e6ef;
-   --text-primary: #1f2430;
-   --text-secondary: #5c6270;
-   --text-tertiary: #6b7280;
-   /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
-   --text-inverse: #ffffff;
-   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
-   --text-on-warning: #1f2430;
+  /* 中性色（light） */
+  --bg-page: #f6f7fb;
+  --bg-container: #ffffff;
+  --bg-elevated: #fbfbff;
+  --bg-fill: #f5f7fa;
+  --border-subtle: #eef0f6;
+  --border-default: #e3e6ef;
+  --text-primary: #1f2430;
+  --text-secondary: #5c6270;
+  --text-tertiary: #6b7280;
+  /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
+  --text-inverse: #ffffff;
+  /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
+  --text-on-warning: #1f2430;
 
   /* 监控域语义色（cpu/mem/disk 与 --proto-ssh/vnc/rdp 同值，改引用协议色，消除重复字面量——见 docs/tokens-收敛方案.md Step 4） */
   --metric-cpu: var(--proto-ssh);
@@ -146,8 +150,10 @@
   --shadow-sm: 0 1px 2px rgba(15, 18, 33, 0.04);
   --shadow-md: 0 4px 12px rgba(15, 18, 33, 0.06);
   --shadow-lg: 0 8px 24px rgba(15, 18, 33, 0.08);
-  --shadow-overlay: 0 12px 32px -12px rgba(15, 18, 33, 0.24), 0 2px 8px rgba(15, 18, 33, 0.08);
-  --shadow-overlay-soft: 0 8px 24px -8px rgba(15, 18, 33, 0.18), 0 2px 6px rgba(15, 18, 33, 0.06);
+  --shadow-overlay:
+    0 12px 32px -12px rgba(15, 18, 33, 0.24), 0 2px 8px rgba(15, 18, 33, 0.08);
+  --shadow-overlay-soft:
+    0 8px 24px -8px rgba(15, 18, 33, 0.18), 0 2px 6px rgba(15, 18, 33, 0.06);
   --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.25);
   --badge-glow: 0 0 6px rgba(109, 93, 252, 0.5);
   --alarm-glow-in: 0 0 0 0 rgba(240, 74, 93, 0.4);
@@ -161,16 +167,37 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
   /* 天气插画与实况卡片，共享中性色和语义色，随 koi 明暗主题变化。 */
-  --weather-clear-surface: color-mix(in srgb, var(--proto-ssh) 12%, var(--bg-container));
-  --weather-cloud-surface: color-mix(in srgb, var(--text-tertiary) 13%, var(--bg-container));
-  --weather-rain-surface: color-mix(in srgb, var(--metric-net) 12%, var(--bg-container));
-  --weather-storm-surface: color-mix(in srgb, var(--proto-vnc) 16%, var(--bg-container));
+  --weather-clear-surface: color-mix(
+    in srgb,
+    var(--proto-ssh) 12%,
+    var(--bg-container)
+  );
+  --weather-cloud-surface: color-mix(
+    in srgb,
+    var(--text-tertiary) 13%,
+    var(--bg-container)
+  );
+  --weather-rain-surface: color-mix(
+    in srgb,
+    var(--metric-net) 12%,
+    var(--bg-container)
+  );
+  --weather-storm-surface: color-mix(
+    in srgb,
+    var(--proto-vnc) 16%,
+    var(--bg-container)
+  );
   --weather-cloud-ink: var(--proto-ssh);
   --weather-sun: var(--status-warning);
   /* 浮层圆角：弹窗/抽屉/消息框统一 8px（框架级默认，可用变量覆盖） */
   --radius-dialog: var(--radius-md);
-  --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.18);
+  /* 焦点环必须落在元素盒子内部：外扩阴影会让描边盖到相邻元素，
+     视觉上就是「边框跑出 DOM」。统一用 inset，宽度不变。 */
+  --focus-ring: inset 0 0 0 3px rgba(109, 93, 252, 0.18);
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 轻微回弹：字段校验通过/错误图标、状态行切换等「出现」类动效用。
+     与 --ease-out 同属缓动令牌，只影响节奏，不随主题变化。 */
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
 
   /* 工作区尺寸与排版：主机及其嵌入面板共用，不在页面另设主题。 */
   --space-1: 4px;
@@ -197,11 +224,31 @@
 }
 
 /* 告警级别色（P0~P4） — 快捷类使用语义 token，与 --sev-p* 保持一致 */
-.lv-p0 { color: var(--sev-p0-text); background: var(--sev-p0-bg); border-color: var(--sev-p0-border); }
-.lv-p1 { color: var(--sev-p1-text); background: var(--sev-p1-bg); border-color: var(--sev-p1-border); }
-.lv-p2 { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
-.lv-p3 { color: var(--sev-p3-text); background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }
-.lv-p4 { color: var(--sev-p4-text); background: var(--sev-p4-bg); border-color: var(--sev-p4-border); }
+.lv-p0 {
+  color: var(--sev-p0-text);
+  background: var(--sev-p0-bg);
+  border-color: var(--sev-p0-border);
+}
+.lv-p1 {
+  color: var(--sev-p1-text);
+  background: var(--sev-p1-bg);
+  border-color: var(--sev-p1-border);
+}
+.lv-p2 {
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border-color: var(--sev-p2-border);
+}
+.lv-p3 {
+  color: var(--sev-p3-text);
+  background: var(--sev-p3-bg);
+  border-color: var(--sev-p3-border);
+}
+.lv-p4 {
+  color: var(--sev-p4-text);
+  background: var(--sev-p4-bg);
+  border-color: var(--sev-p4-border);
+}
 
 /* 状态点（在线呼吸 1.6s / 告警闪烁 0.8s / 其余静止） */
 .pdot {
@@ -215,48 +262,82 @@
   background: var(--pulse-online);
   animation: pdot-breathe 1.6s ease-in-out infinite;
 }
-.pdot-offline { background: var(--pulse-offline); }
-.pdot-unknown { background: var(--pulse-unknown); }
+.pdot-offline {
+  background: var(--pulse-offline);
+}
+.pdot-unknown {
+  background: var(--pulse-unknown);
+}
 .pdot-alarm {
   background: var(--pulse-alarm);
   animation: pdot-blink 0.8s step-start infinite;
 }
 @keyframes pdot-breathe {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(47, 191, 113, 0.35); }
-  50% { box-shadow: 0 0 0 4px rgba(47, 191, 113, 0.12); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(47, 191, 113, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(47, 191, 113, 0.12);
+  }
 }
 @keyframes pdot-blink {
-  50% { opacity: 0.35; }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 /* ============================================================
    全局打磨：字体渲染 / 选区 / 焦点环 / 滚动条
    ============================================================ */
-html, body {
+html,
+body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
     "Microsoft YaHei", system-ui, sans-serif;
 }
-::selection { background: var(--selection-bg); }
+::selection {
+  background: var(--selection-bg);
+}
+/* 全局焦点环：一律画在元素盒内（负 offset），避免描边跑到 DOM 盒子之外，
+ * 视觉上像「边框溢出」。需要外部间距的组件自行给容器留白。 */
 :focus-visible {
   outline: 2px solid var(--brand-500);
-  outline-offset: 2px;
+  outline-offset: -2px;
   border-radius: 4px;
 }
-* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
+/* 组件里为观感写过 outline-offset 正值的（会画到盒子外），统一收回到盒内。
+ * 这条必须 !important：组件选择器特异性普遍高于 :focus-visible。 */
+:focus-visible {
+  outline-offset: -2px !important;
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
 *::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
-*::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); }
-*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scroll-thumb-hover);
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
@@ -301,14 +382,20 @@ html.dark {
   --brand-400: #8f83fd;
   --brand-500: #6d5dfc;
   --brand-600: #7c6cf0;
-  --brand-gradient: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-400) 100%);
+  --brand-gradient: linear-gradient(
+    135deg,
+    var(--brand-500) 0%,
+    var(--brand-400) 100%
+  );
 
   /* 阴影（dark 下更深更柔） */
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.35);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
-  --shadow-overlay: 0 16px 40px -12px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
-  --shadow-overlay-soft: 0 10px 28px -10px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --shadow-overlay:
+    0 16px 40px -12px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-overlay-soft:
+    0 10px 28px -10px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
   --shadow-brand: 0 2px 8px rgba(109, 93, 252, 0.4);
   --badge-glow: 0 0 6px rgba(109, 93, 252, 0.6);
 
@@ -348,5 +435,5 @@ html.dark {
   --status-error: #ff6b6b;
 
   --empty-bg-gradient: rgba(109, 93, 252, 0.08);
-  --focus-ring: 0 0 0 3px rgba(109, 93, 252, 0.25);
+  --focus-ring: inset 0 0 0 3px rgba(109, 93, 252, 0.25);
 }

@@ -31,7 +31,11 @@ export type ReChartType =
   | "atlas" // 关系星图（自绘：分组聚簇 + 连线，节点大小 = 权重）
   | "orbit" // 权限轨道（自绘：同心弧量表，弧长 = 覆盖率）
   | "matrix" // 热力矩阵（自绘：行 × 列 的强度分档网格）
-  | "race"; // 动态竞速条形（Bar Chart Race：多帧快照逐帧推进，条长插值 + 名次换位）
+  | "race" // 动态竞速条形（Bar Chart Race：多帧快照逐帧推进，条长插值 + 名次换位）
+  | "treemap" // 矩形树图（自绘：面积 = 数值，点击下钻 + 面包屑 + 圆角块）
+  | "isometric" // 立体柱图（自绘 SVG：等距投影的分组柱矩阵 + 口径切换 + 行列联动高亮）
+  | "multiples" // 小型多指标（自绘：纵向堆叠的迷你趋势行，共享十字准线 + 对比期 + 事件标）
+  | "integrations"; // 集成轨道（自绘：内外双环反向自转 + 中心脉冲，选中节点牵引高亮）
 
 /** 聚合面板使用的渲染引擎 */
 export type ReChartEngine = "echarts" | "d3";
@@ -114,12 +118,22 @@ export interface ReChartProps {
   orbit?: ReChartOrbitData;
   matrix?: ReChartMatrixData;
   race?: ReChartRaceData;
+  /** 矩形树图（面积 = 数值，可下钻） */
+  treemap?: ReChartTreemapData;
+  /** 立体柱图（等距投影的行 × 列柱矩阵） */
+  isometric?: ReChartIsometricData;
+  /** 小型多指标（纵向堆叠的迷你趋势行） */
+  multiples?: ReChartMultiplesData;
+  /** 集成轨道（内外双环反向自转 + 中心脉冲） */
+  integrations?: ReChartIntegrationsData;
   /** 星图是否显示缩放控件，默认 false */
   zoomable?: boolean;
   /** 竞速图是否渲染自带头部 / 进度条，默认 true */
   raceChrome?: boolean;
   /** 竞速图挂载后是否自动播放，默认 true */
   raceAutoplay?: boolean;
+  /** 立体柱图是否渲染自带的口径切换 / 图例，默认 true（宿主自带抬头时置 false） */
+  isometricChrome?: boolean;
   /** 多视图；每项 data 必须符合各自 type 的契约 */
   views?: ViewPane[];
   /** 初始激活视图；外部更新时同步，未指定取第一项 */
@@ -431,6 +445,41 @@ export interface ReChartMatrixData {
   note?: string;
 }
 
+/* ==================== 矩形树图（treemap） ==================== */
+
+/** 树图节点：有 children 时可继续下钻，value 缺省取子节点之和 */
+export interface TreemapNode {
+  /** 稳定 id（下钻路径与配色都跟着它走） */
+  key: string;
+  /** 块内主标签 */
+  label: string;
+  /** 数值：面积按它分配；含 children 时可省略，由子节点累加 */
+  value?: number;
+  /** 块内副标题（已格式化好的文本，如 "12 GB"）；缺省用 value + unit 生成 */
+  detail?: string;
+  /** 块色：CSS 变量或色值；缺省按顶层分支取 koi 调色 */
+  color?: string;
+  /** 子节点：非空则点击下钻 */
+  children?: TreemapNode[];
+}
+
+/**
+ * 矩形树图数据（type="treemap" 的唯一合法形状）。
+ *
+ * 面积严格按 value 分配（slice & dice，大块落在左上），有 children 的块可点击
+ * 下钻一层，顶部面包屑 + 返回按钮回到上一级。
+ */
+export interface ReChartTreemapData {
+  /** 根层节点 */
+  nodes: TreemapNode[];
+  /** 面包屑根名，默认「全部」 */
+  rootLabel?: string;
+  /** 数值后缀（如 GB / 人 / 次），与 value 拼成块内副标题 */
+  unit?: string;
+  /** 右上角补充说明（如统计口径） */
+  note?: string;
+}
+
 /* ==================== 动态竞速条形（race） ==================== */
 
 /** 竞速图的一个参赛条目 */
@@ -481,18 +530,205 @@ export interface ReChartRaceData {
   unit?: string;
 }
 
-/** 内置图形（星图 / 轨道 / 矩阵 / 竞速）选中事件载荷 */
+/* ==================== 立体柱图（isometric） ==================== */
+
+/** 立体柱图的一个轴向项（横向轴的一列 / 深度轴的一组） */
+export interface IsometricAxisItem {
+  /** 稳定键：选中事件与数值矩阵都按它取数 */
+  key: string;
+  /** 轴标签（列显示在轴下，行显示在图例） */
+  label: string;
+  /**
+   * 柱色：hex / rgb / CSS 变量（如 `var(--graph-group-1)`）。
+   * 不填时按行序取 koi 分类令牌，行数超过令牌数时循环取用。
+   */
+  color?: string;
+  /** 图例第二行（如「12 人」这类口径说明），可选 */
+  meta?: string;
+}
+
+/**
+ * 立体柱图的一个数值口径。
+ *
+ * <p>同一份「行 × 列」上可以有多个口径（登录次数 / 成功 / 失败），
+ * 面板顶部渲染切换条，切换时柱高按新口径重算并做高度插值；
+ * 只有 1 个口径时不渲染切换条。</p>
+ */
+export interface IsometricMetric {
+  /** 口径键（切换与选中事件用） */
+  key: string;
+  /** 切换条文案 */
+  label: string;
+  /** `values[行下标][列下标]`；越界或非数字按 0 处理 */
+  values: number[][];
+}
+
+/**
+ * 立体柱图数据（type="isometric" 的唯一合法形状）。
+ *
+ * <p>等距投影（isometric）的分组柱矩阵：横向轴是时间 / 类目，深度轴是分组，
+ * 每根柱子是「某组 × 某列」的一个值。悬停时整行整列联动高亮并浮出读数，
+ * 适合「多个分组 × 多个时间点」的横向比较（比堆叠柱更容易看出行内趋势）。</p>
+ */
+export interface ReChartIsometricData {
+  /** 横向轴（时间 / 类目），建议 4~10 列 */
+  columns: IsometricAxisItem[];
+  /** 深度轴（分组 / 系列），建议不超过 6 行 */
+  rows: IsometricAxisItem[];
+  /** 可切换口径，首项为默认；至少 1 项 */
+  metrics: IsometricMetric[];
+  /** 数值单位（悬停读数用），如「次」 */
+  unit?: string;
+  /** 图例下方一行说明（统计口径、数据来源） */
+  note?: string;
+}
+
+/* ==================== 小型多指标（multiples） ==================== */
+
+/** 指标行的读数格式（决定右侧数值与悬停提示的写法） */
+export type MultiplesValueFormat =
+  | "number" // 千分位
+  | "integer" // 整数
+  | "decimal" // 固定小数位
+  | "percent" // 0~1 的比例 → 百分比
+  | "ms" // 毫秒
+  | "duration" // 秒 → m:ss
+  | "bytes";
+
+/**
+ * 小型多指标的一行。
+ *
+ * 一行只描述「同一个指标随时间怎么变」：数值序列、画法、好坏方向与读数格式。
+ * 面板不猜单位，也不把缺失值补 0 —— `null` 在折线上是断点、在柱图上是缺格，
+ * 悬停提示显示 `nullLabel`，与「真的是 0」区分开。
+ */
+export interface MultiplesSeries {
+  /** 稳定键（选中事件与图例都用它） */
+  key: string;
+  /** 行名（左上角） */
+  label: string;
+  /** 当前期数值，长度应与 {@link ReChartMultiplesData.labels} 一致；null = 缺测 */
+  values: (number | null)[];
+  /** 对比期数值（同一时间刻度）；给了才允许打开对比 */
+  previous?: (number | null)[];
+  /** 线色：hex / rgb / CSS 变量；不填按行序取 koi 令牌 */
+  color?: string;
+  /** 画法：面积 / 折线 / 柱（默认 line） */
+  kind?: "line" | "area" | "bar";
+  /** 数值变大的含义："up" = 越大越好（默认），"down" = 越小越好（延迟类） */
+  goodWhen?: "up" | "down";
+  /** 读数格式，默认 number */
+  format?: MultiplesValueFormat;
+  /** decimal / percent 的小数位，默认 0 / 1 */
+  precision?: number;
+  /** 读数后缀（如 " 个" / " %"），在 format 之后追加 */
+  unit?: string;
+  /** 缺测时悬停提示的文案，默认「未采集」 */
+  nullLabel?: string;
+  /** 纵轴从 0 起（柱图恒为 true）；延迟这类「0 有意义」的量建议打开，避免截断轴夸大波动 */
+  zeroBased?: boolean;
+}
+
+/** 事件标：某一时刻发生过的事（发布、故障、切换），画一条贯穿所有行的虚线 */
+export interface MultiplesEvent {
+  /** 时间刻度下标（对应 labels 的第几项） */
+  index: number;
+  /** 标记文案 */
+  label: string;
+  /** 标记颜色；不填用 --status-warning */
+  color?: string;
+}
+
+/**
+ * 小型多指标数据（type="multiples" 的唯一合法形状）。
+ *
+ * 适合「一屏看多个相关指标」：每行一个迷你趋势，共享同一条悬停十字准线，
+ * 读数与涨跌集中在行首，事件以竖线贯穿，避免多张图各自一套坐标轴。
+ */
+export interface ReChartMultiplesData {
+  /** 标题（面板左上角），不填显示「最近 N 项」 */
+  title?: string;
+  /** 标题下的副标题；不填时悬停显示当前时刻标签 */
+  subtitle?: string;
+  /** 时间刻度：与每行 values 等长，悬停时显示对应项 */
+  labels: string[];
+  /** 指标行（至少 1 行） */
+  series: MultiplesSeries[];
+  /** 事件标 */
+  events?: MultiplesEvent[];
+  /** 对比开关的初始状态（存在至少一行 previous 时才生效） */
+  compare?: boolean;
+  /** 对比开关文案，默认「对比」 */
+  compareLabel?: string;
+  /** 无对比数据时悬停提示的兜底文案 */
+  emptyText?: string;
+}
+
+/**
+ * 集成生态数据（type="integrations" 的唯一合法形状）。
+ *
+ * 适合「一屏看集成枢纽」：中心为脉冲渐变核心，内外两圈图标反向自转，
+ * 悬停/选中时以虚线辐条动画连向中心；环内条目按顺序落位，超过两圈只取前两圈。
+ */
+export interface ReChartIntegrationsData {
+  /** 中心核心：标题 + 可选说明/角标 */
+  center: {
+    /** 中心主文案，默认「一键连接 40+ 工具」 */
+    label?: string;
+    /** 中心副文案 */
+    detail?: string;
+    /** 中心底部角标 */
+    caption?: string;
+    /** 中心图标名（Iconify）；缺省用主文案首字兜底 */
+    icon?: string;
+  };
+  /** 环：第一个为内圈、第二个为外圈，环内条目按顺序排布 */
+  rings: Array<{
+    /** 环标识，缺省按圈序生成 */
+    key?: string;
+    /** 环内条目（至少 1 个） */
+    items: IntegrationsItem[];
+  }>;
+  /** 底部说明文案 */
+  note?: string;
+}
+
+/** 集成环上的单个条目 */
+export interface IntegrationsItem {
+  /** 条目唯一标识，选中事件以此为准 */
+  id: string;
+  /** 条目名称 */
+  label: string;
+  /** 图标名（Iconify 图标集内的名称） */
+  icon?: string;
+  /** 条目副文案 */
+  caption?: string;
+  /** 条目强调色（koi 令牌名或 CSS 色值），缺省按环序分色 */
+  color?: string;
+}
+
+/** 内置图形（星图 / 轨道 / 矩阵 / 竞速 / 集成 / 树图）选中事件载荷 */
 export interface ReChartSelectPayload {
   /** 来自哪个内置图形 */
-  type: "atlas" | "orbit" | "matrix" | "race";
-  /** 星图节点 id / 轨道环 key / 竞速条目 id */
+  type: "atlas" | "orbit" | "matrix" | "race" | "isometric" | "integrations" | "treemap";
+  /** 星图节点 id / 轨道环 key / 竞速条目 id / 树图节点 key */
   id?: string;
-  /** 矩阵命中的行 key */
+  /** 矩阵命中的行 key / 立体柱命中的分组 key */
   rowKey?: string;
-  /** 矩阵命中的列 key */
+  /** 矩阵命中的列 key / 立体柱命中的列 key */
   columnKey?: string;
-  /** 竞速条目名称 */
+  /** 竞速条目名称 / 立体柱命中的分组名 / 树图节点标签 */
   label?: string;
-  /** 竞速条目当前帧数值 */
+  /** 竞速条目当前帧数值 / 立体柱命中格的数值 / 树图节点数值 */
   value?: number;
+  /** 立体柱命中格所属口径 key */
+  metricKey?: string;
+  /** 树图：命中的节点（含 children 时可用于继续下钻） */
+  node?: TreemapNode;
+  /** 树图：从根到该节点的 key 路径 */
+  path?: string[];
+  /** 树图：命中所在层级（0 = 根层） */
+  depth?: number;
+  /** 树图：本次点击是否触发了下钻（true 表示只是钻进子层，不是最终选择） */
+  drill?: boolean;
 }

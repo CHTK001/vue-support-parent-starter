@@ -14,7 +14,7 @@ import { computed, ref } from "vue";
 import "../../shared/modern-vars.css";
 import type { ReInputNumberControlsPosition, ReInputNumberSize } from "../types";
 
-defineOptions({ name: "ReInputNumberModern", inheritAttrs: true });
+defineOptions({ name: "ReInputNumberModern", inheritAttrs: false });
 
 /**
  * 数字模型。
@@ -88,15 +88,15 @@ const display = computed<string>(() => {
 });
 
 const canMinus = computed(() => {
-  if (props.disabled || props.readonly || !hasValue.value) return false;
-  const next = (model.value as number) - props.step;
-  return props.min === undefined || next >= props.min;
+  if (props.disabled || props.readonly) return false;
+  if (!hasValue.value) return true;
+  return props.min === undefined || (model.value as number) > props.min;
 });
 
 const canPlus = computed(() => {
-  if (props.disabled || props.readonly || !hasValue.value) return false;
-  const next = (model.value as number) + props.step;
-  return props.max === undefined || next <= props.max;
+  if (props.disabled || props.readonly) return false;
+  if (!hasValue.value) return true;
+  return props.max === undefined || (model.value as number) < props.max;
 });
 
 /** 提交草稿：清空回写未填写，合法数字回写 model，非法则回显原值 */
@@ -109,7 +109,7 @@ function commit(): void {
     return;
   }
   const n = Number(raw);
-  if (Number.isNaN(n)) return;
+  if (!Number.isFinite(n)) return;
   model.value = roundPrecision(clamp(n));
 }
 
@@ -130,8 +130,9 @@ function onKeydown(e: KeyboardEvent): void {
   if (props.disabled || props.readonly) return;
   const raw = draft.value !== undefined ? draft.value : "";
   const base = raw === "" ? (model.value ?? 0) : Number(raw);
+  if (!Number.isFinite(base)) return;
   const dir = e.key === "ArrowUp" ? 1 : -1;
-  const next = roundPrecision(clamp((Number.isNaN(base) ? 0 : base) + dir * props.step));
+  const next = roundPrecision(clamp(base + dir * props.step));
   model.value = props.stepStrictly ? Math.round(next / props.step) * props.step : next;
   draft.value = undefined;
 }
@@ -147,6 +148,8 @@ function onKeydown(e: KeyboardEvent): void {
         'rm-number--disabled': disabled,
         'rm-number--readonly': readonly,
         'rm-number--no-controls': !controls,
+        'rm-number--controls-right': controls && controlsPosition === 'right',
+        'rm-number--controls-left': controls && controlsPosition === 'left',
         'rm-number--has-prefix': !!prefix,
         'rm-number--has-suffix': !!suffix,
       },
@@ -319,6 +322,19 @@ function onKeydown(e: KeyboardEvent): void {
   height: 14px;
   transition: transform var(--rm-transition);
 }
+/* 保留原生数字框的controls-position语义，窄列只占用一侧按钮宽度。 */
+.rm-number--controls-right { padding-right: 32px; }
+.rm-number--controls-left { padding-left: 32px; }
+:is(.rm-number--controls-right, .rm-number--controls-left) .rm-number__step {
+  position: absolute;
+  width: 24px;
+  height: calc(50% - 2px);
+}
+.rm-number--controls-right .rm-number__step { right: 4px; }
+.rm-number--controls-left .rm-number__step { left: 4px; }
+:is(.rm-number--controls-right, .rm-number--controls-left) .rm-number__step--plus { top: 1px; }
+:is(.rm-number--controls-right, .rm-number--controls-left) .rm-number__step--minus { bottom: 1px; }
+:is(.rm-number--controls-right, .rm-number--controls-left) .rm-number__icon { width: 10px; height: 10px; }
 .rm-number__step:hover:not(:disabled) {
   background: var(--rm-primary-light-9);
   border-color: color-mix(in srgb, var(--rm-primary) 22%, transparent);

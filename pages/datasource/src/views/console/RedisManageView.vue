@@ -176,7 +176,7 @@
           <div class="dsm-info-row"><span class="dsm-info-label">本批键数</span><span class="dsm-info-value mono">{{ keys.length }}{{ nextCursor !== "0" ? "（还有更多）" : "" }}</span></div>
           <div class="dsm-info-row">
             <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : 'success'">{{ gap ? "读取失败" : "正常" }}</ReTag>
+            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
           </div>
           <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ info.redis_version || "未探测" }}</span></div>
         </div>
@@ -475,7 +475,7 @@ import {
 
 defineOptions({ name: "RedisManageView" });
 
-const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 
 /** 可新建的键类型（STREAM 需先有键，不提供空建） */
 const KEY_TYPES = ["STRING", "HASH", "LIST", "SET", "ZSET"];
@@ -1468,6 +1468,9 @@ async function confirmDeleteKey(key: string) {
     message.success("键已删除");
     activeKey.value = "";
     detail.value = null;
+    // 先从当前树移除已确认删除的键，再回源刷新；这样不会在删除接口成功后
+    // 因后端扫描响应短暂滞后而继续展示已经不存在的条目。
+    keys.value = keys.value.filter(item => item.key !== key);
     ready();
     await loadSideData();
     await scanKeys(true);

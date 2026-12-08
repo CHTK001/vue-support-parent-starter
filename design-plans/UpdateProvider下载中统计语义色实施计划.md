@@ -1,5 +1,11 @@
 # UpdateProvider 下载中统计语义色实施计划
 
+> 历史设计计划：目标应用 `apps/vue-support-update-starter` 已整体退役，本文中的
+> `SoftwareCatalog.vue` / `common.css` / 构建命令路径均为当时的历史记录，现已不存在，
+> 不作为当前代码索引。软件资源维护已迁移到 `@pages/software`（后端
+> `spring-api-support-common-software-starter`），统计与语义色口径以新模块为准。
+> 保留本文仅作历史证据，不据此修改当前实现。
+
 Written against: `7c339ffb114247fac008b71e0decf148bc3fb8a8`
 
 ## Evidence chain

@@ -15,7 +15,7 @@
             <h2 class="text-base font-semibold text-gray-800 dark:text-gray-100 m-0 truncate">{{ title }}</h2>
         </div>
 
-        <!-- 右侧：更多操作下拉菜单 -->
+        <!-- 右侧：当前用户 TPS & Token 面板 + 更多操作 -->
         <div class="flex items-center justify-end min-w-10 gap-2">
             <div v-if="sessionId"
                 class="cursor-pointer p-1 rounded-lg text-gray-600 dark:text-gray-400 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-[#2a2c30] hover:text-gray-900 dark:hover:text-[#e8e9ed] flex items-center justify-center"

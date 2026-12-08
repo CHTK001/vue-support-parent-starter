@@ -30,7 +30,7 @@
  *   显式 reload() 绕过缓存一次并顺手写回，暴露 clearCache() 供增删改后主动失效。
  */
 import { computed, onMounted, ref, useAttrs, watch } from "vue";
-import { ElSelect, ElOption, ElCheckbox } from "element-plus";
+import { ElSelect, ElOption, ElCheckbox, ElTooltip } from "element-plus";
 import { getApiHttp, useDataSource, type ReDataSource } from "@repo/core";
 import type { ReOption, ReSelectCacheStorage, ReSelectLayout, ReSelectLoader, ReSelectSize } from "./types";
 import { debounce, createStorage, browserLocalStorage, browserSessionStorage, yieldToMain, type StorageWrapper } from "@repo/utils";
@@ -93,6 +93,8 @@ const props = withDefaults(
     clearable?: boolean;
     /** 是否可搜索 */
     filterable?: boolean;
+    /** 下拉选项面板是否与输入框等宽（默认 true；false 时按选项内容自适应） */
+    fitInputWidth?: boolean;
     /**
      * 允许把「输入框里敲的、选项里没有的文本」直接当作一个新选项选中。
      *
@@ -161,6 +163,7 @@ const props = withDefaults(
     placeholder: "请选择",
     clearable: false,
     filterable: false,
+    fitInputWidth: true,
     allowCreate: false,
     multiple: false,
     collapseTags: false,
@@ -578,6 +581,7 @@ defineExpose({
     :placeholder="placeholder"
     :clearable="clearable"
     :filterable="filterable"
+    :fit-input-width="fitInputWidth"
     :allow-create="allowCreate"
     :default-first-option="allowCreate"
     :multiple="multiple"
@@ -609,7 +613,12 @@ defineExpose({
         :label="opt.label"
         :value="opt.value"
         :disabled="opt.disabled"
-      />
+      >
+        <!-- 等宽面板下长选项会被截断，悬停用 tooltip 显示完整文案 -->
+        <ElTooltip :content="String(opt.label ?? '')" placement="right" :show-after="300">
+          <span class="re-select__option-text">{{ opt.label }}</span>
+        </ElTooltip>
+      </ElOption>
     </template>
 
     <!-- table 布局 -->
@@ -667,75 +676,84 @@ defineExpose({
    共享样式 shared/re-inputs.css 只在页面显式 import 时才加载，未引入的应用
    （如采集调度）拿不到，所以组件自身必须自成一套。 */
 .re-select :deep(.el-select__wrapper) {
-  background: var(--rm-bg);
-  border: 1px solid var(--rm-border);
-  border-radius: var(--rm-radius);
-  box-shadow: none;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  /* 顶部内高光 + 极淡外投影：与卡片式下拉（CardDropdown）同一体积感 */
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 6%, transparent),
+    var(--shadow-sm);
   transition:
-    border-color var(--rm-transition),
-    box-shadow var(--rm-transition-slow),
-    background var(--rm-transition);
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 .re-select :deep(.el-select__wrapper:hover:not(.is-disabled)) {
-  border-color: var(--rm-border-hover);
+  border-color: color-mix(in srgb, var(--brand-500) 34%, var(--border-default));
 }
 .re-select :deep(.el-select__wrapper.is-focused) {
-  border-color: var(--rm-border);
-  box-shadow: none;
+  border-color: var(--brand-500);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 6%, transparent),
+    var(--focus-ring);
 }
 :global(.el-form-item.is-error) .re-select :deep(.el-select__wrapper) {
-  border-color: var(--el-color-danger);
+  border-color: var(--status-error);
 }
 .re-select :deep(.el-select__wrapper.is-disabled) {
-  background: var(--rm-bg-disabled);
-  border-color: var(--rm-border-light);
+  background: var(--bg-fill);
+  border-color: var(--border-subtle);
   box-shadow: none;
 }
 .re-select :deep(.el-select__placeholder) {
-  color: var(--rm-text-disabled);
+  color: var(--text-tertiary);
+  /* 占位提示只表达“尚未选择”，与输入框 placeholder 使用同一普通字重。 */
   font-weight: 400;
 }
 .re-select :deep(.el-select__selected-item) {
-  font-weight: 500;
-  color: var(--rm-text);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 .re-select :deep(.el-select__suffix) {
-  color: var(--rm-text-secondary);
+  color: var(--text-tertiary);
 }
 
-/* Popper dropdown 扁平卡片 */
+/* Popper dropdown：与卡片式下拉同壳（16 圆角 + 浮层阴影 + 6 内边距） */
 .re-select :deep(.el-select-dropdown) {
-  border: 1px solid var(--rm-border);
-  border-radius: var(--rm-radius);
-  box-shadow:
-    0 2px 8px rgba(15, 23, 42, 0.06);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-overlay);
+  padding: 6px;
   overflow: hidden;
 }
 .re-select :deep(.el-select-dropdown__item) {
-  border-radius: var(--rm-radius-sm);
-  margin: 2px 6px;
+  border-radius: var(--radius-md);
+  margin: 3px 0;
   padding: 0 10px;
-  min-height: 32px;
-  font-size: var(--rm-font-md);
+  min-height: 40px;
+  line-height: 40px;
+  font-size: var(--font-size-body);
   font-weight: 500;
-  color: var(--rm-text);
-  transition: background var(--rm-transition), color var(--rm-transition);
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .re-select :deep(.el-select-dropdown__item:hover) {
-  background: var(--rm-bg-hover);
-  color: var(--rm-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .re-select :deep(.el-select-dropdown__item.is-hovering:not(.is-disabled)) {
-  background: var(--rm-bg-hover);
-  color: var(--rm-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 .re-select :deep(.el-select-dropdown__item.selected) {
-  color: var(--rm-primary);
-  font-weight: 600;
-  background: var(--rm-primary-light-9);
+  color: var(--brand-600);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
 }
 .re-select :deep(.el-select-dropdown__item.is-disabled) {
-  color: var(--rm-text-disabled);
+  color: var(--text-tertiary);
   cursor: not-allowed;
 }
 
@@ -757,53 +775,53 @@ defineExpose({
  * 与 Element Plus 自带的尺寸规则；三档与输入和日期共用 --rm-height* 令牌。
  * card / square 布局的触发栏由各自布局文件按 controlSize 处理，不受这里影响。 */
 .re-select.re-select--default :deep(.el-select__wrapper) {
-  min-height: var(--rm-height);
+  min-height: var(--control-height-md);
   padding: 4px 12px;
 }
 .re-select.re-select--small :deep(.el-select__wrapper) {
-  min-height: var(--rm-height-sm);
+  min-height: var(--control-height-sm);
   padding: 2px 10px;
-  font-size: var(--rm-font-sm);
-  border-radius: var(--rm-radius-sm);
+  font-size: var(--font-size-small);
+  border-radius: var(--radius-md);
 }
 /* mini 档：比 small 再压薄（element 原生无 mini，复用 small 的 :size + 这里压高度） */
 .re-select.re-select--mini :deep(.el-select__wrapper) {
   min-height: 24px;
   padding: 0 8px;
   font-size: 12px;
-  border-radius: var(--rm-radius-sm);
+  border-radius: var(--radius-sm);
 }
 .re-select.re-select--mini :deep(.el-select__placeholder),
 .re-select.re-select--mini :deep(.el-select__selected-item) {
   font-size: 12px;
 }
 .re-select.re-select--large :deep(.el-select__wrapper) {
-  min-height: var(--rm-height-lg);
+  min-height: var(--control-height-lg);
   padding: 6px 14px;
-  font-size: var(--rm-font-lg);
+  font-size: var(--font-size-title);
 }
 
 /* table 模式 */
 .re-select__table-head {
   display: flex;
   padding: 6px 12px;
-  background: var(--el-fill-color-light);
+  background: var(--bg-fill);
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-tertiary);
   font-weight: 600;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .re-select__table-row {
   display: flex;
   padding: 6px 12px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 .re-select__table-row:hover {
-  background: var(--el-fill-color-light);
+  background: var(--bg-hover);
 }
 .re-select__table-row--checked {
-  background: var(--el-color-primary-light-9);
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
 }
 .re-select__table-check {
   flex: 0 0 60px;
@@ -815,13 +833,14 @@ defineExpose({
   display: flex;
   gap: 12px;
   padding: 6px 12px;
-  border-bottom: 1px solid var(--el-border-color-lighter, #e4e7ed);
+  border-bottom: 1px solid var(--border-subtle);
 }
 .re-select__bulk-btn {
   font-size: 12px;
-  color: var(--el-color-primary, #409eff);
+  font-weight: 600;
+  color: var(--brand-600);
   cursor: pointer;
-  transition: opacity 0.15s;
+  transition: opacity var(--duration-fast) var(--ease-out);
   user-select: none;
 }
 .re-select__bulk-btn:hover {
@@ -840,16 +859,56 @@ defineExpose({
 <style>
 /* 下拉浮层 teleport 到 body，不能使用控件根下的 scoped 后代选择器。 */
 .el-popper.re-select__popper {
-  border-color: var(--rm-border-light);
-  border-radius: var(--rm-radius);
-  box-shadow: var(--rm-shadow-lg);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-overlay);
+  padding: 6px;
+}
+/* 下拉面板本体（teleport 后不在 .re-select 子树里，必须在这里落样式） */
+.re-select__popper .el-select-dropdown {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.re-select__popper .el-select-dropdown__wrap {
+  max-height: 320px;
+}
+.re-select__popper .el-select-dropdown__list {
+  padding: 0;
 }
 .re-select__popper .el-select-dropdown__item {
-  border-radius: var(--rm-radius-sm);
-  margin: 2px 6px;
+  border-radius: var(--radius-md);
+  margin: 3px 0;
   padding: 0 10px;
+  min-height: 40px;
+  line-height: 40px;
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  color: var(--text-primary);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
-.re-select__popper .el-select-dropdown__item.is-hovering:not(.is-disabled) { background: var(--rm-bg-hover); }
+/* 等宽下拉里长文案截断，完整内容由悬停 tooltip 补足 */
+.re-select__popper .re-select__option-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-select__popper .el-select-dropdown__item.is-hovering:not(.is-disabled),
+.re-select__popper .el-select-dropdown__item:hover:not(.is-disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.re-select__popper .el-select-dropdown__item.selected {
+  color: var(--brand-600);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
+}
+.re-select__popper .el-select-dropdown__item.is-disabled {
+  color: var(--text-tertiary);
+}
 /* popper 内的 option 默认样式重置 */
 .re-select__popper--rich .el-select-dropdown__item {
   padding: 0 !important;

@@ -1,6 +1,7 @@
 import { demoGroups, DEMO_IMAGES, type DemoNode } from '../../demos'
 import { h } from 'vue'
 import type { ReThreeContext } from '@repo/ui/re-three'
+import { kitComponentNames, localDateTime, parseSlotDraft } from './drafts'
 /** 示例在本地运行；不设置业务 URL 或调用外部服务。 */
 export const examples = new Map<string, DemoNode>()
 export const categories = new Map<string, string>()
@@ -39,15 +40,6 @@ for (const group of demoGroups) for (const item of group.items) {
   if (!examples.has(item.name)) examples.set(item.name, item)
   categories.set(item.name, group.title)
 }
-const documentedComponentNames = new Set<string>()
-function collectDocumentedNames(nodes: DemoNode[]) {
-  for (const node of nodes) {
-    documentedComponentNames.add(node.name)
-    if (node.children) collectDocumentedNames(node.children)
-  }
-}
-for (const group of demoGroups) collectDocumentedNames(group.items)
-for (const name of ['ReCharts', 'ReRouterTopology']) documentedComponentNames.add(name)
 /** 覆盖预览参数时保留分组里的说明文字，并保留可编辑的组合示例子节点。 */
 const set = (name: string, props: Record<string, unknown>, slot?: string) => {
   const previous = examples.get(name)
@@ -121,6 +113,16 @@ function renderThree({ scene, THREE }: ReThreeContext) {
   scene.add(new THREE.Mesh(geometry, material))
 }
 set('ReThree', { height: '300px', autoRotate: true, render: renderThree })
+/** 示例回调的可复制源码不依赖构建器重命名后的函数闭包。 */
+export const exampleFunctionSources: Record<string, Record<string, string>> = {
+  ReAsync: { loader: "async () => ({ default: { render: () => h('p', '异步组件已加载') } })" },
+  ReThree: { render: `({ scene, THREE }: import('@repo/ui/re-three').ReThreeContext) => {
+  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand-500').trim()
+  const geometry = new THREE.TorusKnotGeometry(42, 12, 96, 12)
+  const material = new THREE.MeshStandardMaterial({ color: brand, metalness: .15, roughness: .4 })
+  scene.add(new THREE.Mesh(geometry, material))
+}` },
+}
 set('ReSplitLayout', { defaultLayout: { type: 'split', direction: 'horizontal', sizes: [50, 50], children: [{ type: 'panel', id: 'left', tabs: [{ id: 'overview', label: '概览', closable: false }], activeTabId: 'overview' }, { type: 'panel', id: 'right', tabs: [{ id: 'settings', label: '配置', closable: false }], activeTabId: 'settings' }] } })
 examples.get('ReSplitLayout')!.children = undefined
 set('ReRailSplit', { width: 240, min: 160, rightMin: 100 })
@@ -129,7 +131,7 @@ set('ReIconSelect', { modelValue: 'HomeFilled' })
 examples.set('ReScrollNav', { name: 'ReScrollNav', props: { height: '44px', alwaysShowButtons: true }, children: ['概览', '组件', '参数', '事件', '插槽', '代码', '接入'].map(label => ({ name: 'button', slot: label })) })
 set('ReFlowGraph', {
   height: '400px',
-  engine: 'x6',
+  engine: 'svg',
   showToolbar: false,
   showPalette: false,
   showProperties: false,
@@ -144,14 +146,20 @@ set('ReFlowGraph', {
       { id: 'start', type: 'start', label: '开始', x: 150, y: 16 },
       { id: 'load', type: 'task', label: '读取数据', x: 150, y: 100 },
       { id: 'check', type: 'condition', label: '校验通过？', x: 210, y: 184 },
-      { id: 'ok', type: 'task', label: '写入结果', x: 20, y: 304 },
-      { id: 'fail', type: 'task', label: '记录异常', x: 300, y: 304 },
+      { id: 'ok', type: 'task', label: '写入结果', x: 20, y: 296 },
+      { id: 'fail', type: 'task', label: '记录异常', x: 300, y: 296 },
+      // 结构校验要求「每条分支都收束到 end 类型节点」：两个分支各接一个结束节点，
+      // 否则示例一跑「结构校验」就报 3 条错误（缺结束节点 + 两条悬空）。
+      { id: 'end-ok', type: 'end', label: '结束', x: 20, y: 400 },
+      { id: 'end-fail', type: 'end', label: '结束', x: 300, y: 400 },
     ],
     edges: [
       { id: 'edge-start', from: 'start', to: 'load', fromPort: 'bottom', toPort: 'top' },
       { id: 'edge-load', from: 'load', to: 'check', fromPort: 'bottom', toPort: 'top' },
       { id: 'edge-ok', from: 'check', to: 'ok', fromPort: 'bottom', toPort: 'top', label: '通过' },
       { id: 'edge-fail', from: 'check', to: 'fail', fromPort: 'right', toPort: 'top', label: '异常', transfer: false },
+      { id: 'edge-ok-end', from: 'ok', to: 'end-ok', fromPort: 'bottom', toPort: 'top' },
+      { id: 'edge-fail-end', from: 'fail', to: 'end-fail', fromPort: 'bottom', toPort: 'top' },
     ],
   },
 })
@@ -210,15 +218,18 @@ requirements.ReCanvasUi = '流体组件依赖浏览器实验性 html-in-canvas �
 requirements.ReAvatar3D = '3D 头像需要宿主提供 modelUrl（GLB 模型）。配置自己的模型资源后即可预览；通用 3D 渲染效果可查看 ReThree。'
 /** 防止组件内部编辑数组/对象后污染目录里的初始示例。 */
 export function cloneExample(value: unknown): unknown {
+  if (value instanceof Date) return new Date(value.getTime())
   if (Array.isArray(value)) return value.map(cloneExample)
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneExample(child)]))
   return value
 }
 export function entryPath(name: string) {
-  if (['ReFormItem', 'ReRadio', 'ReRadioGroup', 'ReAvatar', 'ReRow', 'ReCol'].includes(name)) return '@repo/ui/re-kit'
+  if (kitComponentNames.has(name)) return '@repo/ui/re-kit'
   if (name === 'ReCountup') return '@repo/ui/re-countup'
   if (name === 'ReCountdown') return '@repo/ui/re-countdown'
   if (name === 'ReCanvasUi') return '@repo/ui/re-canvas-ui'
+  if (name === 'ReAvatar3D') return '@repo/ui/re-avatar3d'
+  if (name === 'ReMap3D') return '@repo/ui/re-map3d'
   return '@repo/ui/' + name.replace(/^Re/, 're').replace(/[A-Z]/g, s => '-' + s.toLowerCase())
 }
 function kebabCase(value: string) {
@@ -230,37 +241,22 @@ function safeIdentifier(value: string) {
 }
 
 function serializeValue(value: unknown): string {
-  if (value instanceof Date) return `new Date(${JSON.stringify(value.toISOString())})`
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? 'new Date(NaN)' : `new Date(${JSON.stringify(localDateTime(value))})`
   if (Array.isArray(value)) return `[${value.map(serializeValue).join(', ')}]`
   if (value && typeof value === 'object') {
     return `{ ${Object.entries(value).map(([key, entry]) => `${JSON.stringify(key)}: ${serializeValue(entry)}`).join(', ')} }`
   }
-  return JSON.stringify(value) ?? 'undefined'
+  return JSON.stringify(value)?.replaceAll('<', '\\u003c') ?? 'undefined'
 }
 
 function escapeTemplateText(value: string) {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
-}
-
-function renderScopedText(value: string, allowed: Set<string>) {
-  const pattern = /{{\s*([\w.]+)\s*}}/g
-  let cursor = 0
-  let output = ''
-  for (const match of value.matchAll(pattern)) {
-    const index = match.index ?? cursor
-    output += escapeTemplateText(value.slice(cursor, index))
-    const expression = match[1]
-    output += allowed.has(expression) ? `{{ ${expression} }}` : escapeTemplateText(match[0])
-    cursor = index + match[0].length
-  }
-  return output + escapeTemplateText(value.slice(cursor))
+  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('{', '&#123;').replaceAll('}', '&#125;')
 }
 
 function renderChild(node: DemoNode, imports: Set<string>, definitions: Map<string, string>): string {
   if (!node || typeof node.name !== 'string' || !/^(?:[A-Z][A-Za-z0-9]*|div|span|p|button|label|input)$/.test(node.name)) {
     return escapeTemplateText(node?.slot || '')
   }
-  if (/^[A-Z]/.test(node.name) && !documentedComponentNames.has(node.name)) return escapeTemplateText(node.slot || '')
   if (/^[A-Z]/.test(node.name)) imports.add(node.name)
   const props = Object.entries(node.props || {}).map(([key, value]) => {
     if (!/^[A-Za-z][A-Za-z0-9-]*$/.test(key) || /^on/i.test(key)) return ''
@@ -270,6 +266,7 @@ function renderChild(node: DemoNode, imports: Set<string>, definitions: Map<stri
     if (model) return ` v-model="${identifier}"`
     return ` :${kebabCase(key)}="${identifier}"`
   }).join('')
+  if (node.name === 'input') return `<input${props} />`
   const content = node.children?.map(child => renderChild(child, imports, definitions)).join('\n') || escapeTemplateText(node.slot || '')
   return `<${node.name}${props}>${content}</${node.name}>`
 }
@@ -300,7 +297,7 @@ export function exampleCode(
     if (value === undefined) continue
     const identifier = safeIdentifier(key)
     if (typeof value === 'function') {
-      definitions.set(identifier, `const ${identifier} = ${functionSources[key] || value.toString()}`)
+      definitions.set(identifier, `const ${identifier} = ${functionSources[key]?.trim() || exampleFunctionSources[name]?.[key] || value.toString()}`)
     } else {
       definitions.set(identifier, `const ${identifier} = ${serializeValue(value)}`)
     }
@@ -315,12 +312,21 @@ export function exampleCode(
     }
   }
 
+  // 函数型参数可能没有示例值；参数栏里编辑的源码草稿仍需进入生成结果。
+  for (const [key, source] of Object.entries(functionSources)) {
+    if (values[key] !== undefined || !source.trim()) continue
+    const identifier = safeIdentifier(key)
+    definitions.set(identifier, `const ${identifier} = ${source}`)
+    attributes.push(`:${kebabCase(key)}="${identifier}"`)
+  }
+
   const listeners: string[] = []
   for (const event of events) {
     const modelKey = updateEvents.get(event.name)
     if (modelKey && modelKeys.has(modelKey)) continue
     const handler = safeIdentifier(`on_${event.name}`)
-    if (!definitions.has(handler)) definitions.set(handler, `function ${handler}(...args: unknown[]) {\n  console.log(${JSON.stringify(event.name)}, ...args)\n}`)
+    const closeOverlay = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name) && ['confirm', 'ok', 'cancel', 'close'].includes(event.name) && modelKeys.has('modelValue')
+    if (!definitions.has(handler)) definitions.set(handler, `function ${handler}(...args: unknown[]) {\n${closeOverlay ? `  ${safeIdentifier('modelValue')}.value = false\n` : ''}  console.log(${JSON.stringify(event.name)}, ...args)\n}`)
     listeners.push(`@${event.name}="${handler}"`)
   }
 
@@ -328,55 +334,70 @@ export function exampleCode(
   const childDefinitions = new Map<string, string>()
   let defaultContent = ''
   const defaultDraft = slots.default || ''
-  try {
-    const nodes: unknown = JSON.parse(defaultDraft)
-    if (Array.isArray(nodes)) defaultContent = nodes.map(node => renderChild(node as DemoNode, childImportNames, childDefinitions)).join('\n    ')
-    else defaultContent = escapeTemplateText(defaultDraft)
-  } catch {
-    defaultContent = escapeTemplateText(defaultDraft)
+  const parsedSlot = parseSlotDraft(defaultDraft)
+  defaultContent = parsedSlot.children ? parsedSlot.children.map(node => renderChild(node, childImportNames, childDefinitions)).join('\n    ') : escapeTemplateText(defaultDraft)
+
+  function scopedTemplate(slotName: string, text: string, tag = 'span') {
+    const identifier = safeIdentifier(`slot_${slotName}`)
+    definitions.set(identifier, `const ${identifier} = ${serializeValue(text)}`)
+    definitions.set('previewSlotText', `function previewSlotText(text: string, scope: unknown = {}): string {
+  return text.replace(/{{\\s*([\\w.]+)\\s*}}/g, (_match, path: string) => {
+    const value = path.split('.').reduce<unknown>((current, key) => current !== null && typeof current === 'object' && Object.prototype.hasOwnProperty.call(current, key) ? (current as Record<string, unknown>)[key] : undefined, scope)
+    return value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+  })
+}`)
+    return `  <template #${slotName}="slotScope"><${tag}>{{ previewSlotText(${identifier}, slotScope) }}</${tag}></template>`
   }
 
   const slotTemplates = Object.entries(slots)
-    .filter(([slotName, value]) => slotName !== 'default' && Boolean(slotName) && Boolean(value.trim()))
+    .filter(([slotName, value]) => slotName !== 'default' && /^[A-Za-z][\w-]*$/.test(slotName) && Boolean(value.trim()))
     .map(([slotName, text]) => {
-      if (name === 'ReSplitLayout' && slotName === 'panel') return `  <template #panel="{ activeTab, panel }"><p>${renderScopedText(text, new Set(['activeTab.label', 'activeTab.id', 'panel.id']))}</p></template>`
-      return `  <template #${slotName}>${escapeTemplateText(text)}</template>`
+      const tag = name === 'ReRouterTopology' && ['courier', 'packet', 'edge-label'].includes(slotName) ? 'text' : 'span'
+      return scopedTemplate(slotName, text, tag)
     })
-  if (name === 'ReTabs') {
+  if (name === 'ReTabs' && parsedSlot.children === undefined) {
     defaultContent = ''
-    slotTemplates.unshift(`  <template #default="{ tab }"><p>${renderScopedText(slots.default || '', new Set(['tab.label', 'tab.name']))}</p></template>`)
-  } else if (name === 'ReCarousel') {
+    if (slots.default) slotTemplates.unshift(scopedTemplate('default', slots.default, 'p'))
+  } else if (name === 'ReCarousel' && parsedSlot.children === undefined) {
     defaultContent = ''
-    slotTemplates.unshift(`  <template #default="{ item, index, active }"><span>${renderScopedText(slots.default || '', new Set(['item', 'index', 'active']))}</span></template>`)
+    if (slots.default) slotTemplates.unshift(scopedTemplate('default', slots.default))
   }
+  // 显式空数组表示空插槽，不能丢掉后又露出组件自己的 fallback。
+  if (parsedSlot.children?.length === 0) slotTemplates.unshift('  <template #default></template>')
   const hasDefaultSlot = Boolean(defaultContent)
   const componentAttrs = [...attributes, ...listeners]
   let element = `<${name}${componentAttrs.length ? `\n  ${componentAttrs.join('\n  ')}\n` : ''}${hasDefaultSlot || slotTemplates.length ? `>\n  ${hasDefaultSlot ? `  ${defaultContent}\n` : ''}${slotTemplates.length ? `${slotTemplates.join('\n')}\n` : ''}</${name}>` : ' />'}`
   const wrappers: string[] = []
   const needsOverlayTrigger = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name)
-  if (needsOverlayTrigger && modelKeys.has('modelValue')) wrappers.push(`  <button @click="${safeIdentifier('modelValue')} = true">打开示例</button>`)
+  if (needsOverlayTrigger && modelKeys.has('modelValue')) {
+    importedComponents.add('ReButton')
+    wrappers.push(`  <ReButton @click="${safeIdentifier('modelValue')} = true">打开示例</ReButton>`)
+  }
+
+  if (name === 'ReContextMenu') {
+    importedComponents.add('ReButton')
+    definitions.set('previewMenu', 'const previewMenu = ref()')
+    wrappers.unshift('  <ReButton @click="previewMenu?.open?.($event.clientX, $event.clientY)">打开右键菜单</ReButton>')
+    element = element.replace(`<${name}`, `<${name} ref="previewMenu"`)
+  }
 
   for (const childName of childImportNames) importedComponents.add(childName)
   const imports = [...importedComponents].map(componentName => {
     if (componentName === 'ReRouterTopology') return "import { ReRouterTopology } from '@repo/ui/re-chart'"
     if (componentName === 'ReKit') return "import ReKit from '@repo/ui/re-kit'"
-    const exported = componentName === 'ReFormItem' || componentName === 'ReRadio' || componentName === 'ReRadioGroup' || componentName === 'ReAvatar' || componentName === 'ReRow' || componentName === 'ReCol'
+    const exported = kitComponentNames.has(componentName)
       ? `{ ${componentName} }`
       : componentName
     return `import ${exported} from '${entryPath(componentName)}'`
   })
 
-  if (name === 'ReContextMenu') {
-    definitions.set('previewMenu', 'const previewMenu = ref()')
-    wrappers.unshift('  <button @click="previewMenu?.open?.($event.clientX, $event.clientY)">打开右键菜单</button>')
-    element = element.replace(`<${name}`, `<${name} ref="previewMenu"`)
-  }
   if (name === 'ReRailSplit') element = `<div style="display: flex; height: 160px">\n  <div :style="{ width: ${safeIdentifier('width')} + 'px' }">左侧内容</div>\n  ${element}\n  <div>右侧内容</div>\n</div>`
   if (name === 'ReSplitLayout') element = `<div style="height: 240px">\n  ${element}\n</div>`
   if (name === 'ReCarousel') element = `<div style="width: 100%; height: 220px">\n  ${element}\n</div>`
 
-  const hasRefs = definitions.size > 0 && [...definitions.values()].some(definition => definition.startsWith('const ') && /ref\(/.test(definition))
+  const hasRefs = [...definitions.values(), ...childDefinitions.values()].some(definition => definition.startsWith('const ') && /ref\(/.test(definition))
   const body = [...definitions.values(), ...childDefinitions.values()].join('\n\n')
-  const refImport = hasRefs ? "import { ref } from 'vue'\n" : ''
-  return `<script setup lang="ts">\n${refImport}${imports.join('\n')}\n\n${body}\n</script>\n\n<template>\n${[...wrappers, `  ${element}`].join('\n')}\n</template>`
+  const vueHelpers = [hasRefs ? 'ref' : '', /\bh\s*\(/.test(body) ? 'h' : ''].filter(Boolean)
+  const vueImport = vueHelpers.length ? `import { ${vueHelpers.join(', ')} } from 'vue'\n` : ''
+  return `<script setup lang="ts">\n${vueImport}${imports.join('\n')}\n\n${body}\n</script>\n\n<template>\n${[...wrappers, `  ${element}`].join('\n')}\n</template>`
 }

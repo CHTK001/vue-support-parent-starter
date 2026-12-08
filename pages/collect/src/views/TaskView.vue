@@ -11,17 +11,18 @@
 -->
 <script setup lang="ts">
 import { computed, onActivated, ref } from "vue";
-import { getRouter, msgError, msgInfo, msgSuccess } from "@repo/core";
+import { getRouter, msgError, msgInfo, msgSuccess, msgWarning } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
+import { useTableExport } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReCostText from "@repo/ui/re-cost-text";
 import LogFullTextDialog from "../components/LogFullTextDialog.vue";
 import RunReplayDialog from "../components/RunReplayDialog.vue";
 import TaskQualityDialog from "../components/TaskQualityDialog.vue";
 import TaskStatsDrawer from "../components/TaskStatsDrawer.vue";
-import { cleanTasks, deleteTask, fetchTaskLogs, listFlows, pageTasks, runFlow } from "../api/collectApi";
+import { cleanTasks, deleteTask, fetchTaskLogs, listFlows, pageTasks, runFlow, stopTask } from "../api/collectApi";
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
 import { costMs, statusTagType, statusText, triggerText } from "../constants/taskStatus";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
@@ -146,7 +147,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectTaskNodeCount", label: "节点/请求/结果", width: 126, slot: "counts", align: "center" },
   { prop: "collectTaskExecutorId", label: "执行器", width: 200, showOverflowTooltip: true },
   { prop: "collectTaskError", label: "错误", minWidth: 160, slot: "error", showOverflowTooltip: true },
-  { prop: "action", label: "操作", width: 250, slot: "action", fixed: "right" },
+  { prop: "action", label: "操作", width: 290, slot: "action", fixed: "right" },
 ]);
 
 const logColumns = computed<ReTableColumn[]>(() => [
@@ -178,8 +179,19 @@ function showLogFull(input: Record<string, unknown>): void {
   logFullVisible.value = true;
 }
 
+/** 导出上限：与采集结果页同口径（纯前端分页拉全，更大体量应由后端流式导出） */
+const EXPORT_CAP = 5000;
+/** 导出中的占位：防止连续点击导出多份 */
+const exporting = ref(false);
+/** 最近一次取数真正用到的筛选（导出与页面同一口径，草稿值不算数） */
+const lastParams = ref<Record<string, unknown>>({});
+/** 当前筛选下的总条数（导出前置判断与提示用） */
+const countAll = ref(0);
+const { exportToCsv } = useTableExport({ enabled: true });
+
 async function loadTasks({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   activeFlowId.value = params.collectTaskFlowId ? String(params.collectTaskFlowId) : "";
+  lastParams.value = { ...params };
   const page1 = await pageTasks({
     page,
     pageSize,
@@ -188,7 +200,70 @@ async function loadTasks({ page, pageSize, params }: ReTableLoadParams): Promise
     collectTaskTriggerType: params.collectTaskTriggerType as string | undefined,
     collectTaskNo: params.collectTaskNo as string | undefined,
   });
+  countAll.value = Number(page1.total ?? 0);
   return { total: page1.total, data: page1.rows as unknown as Record<string, unknown>[] };
+}
+
+/**
+ * 导出当前筛选的运行记录为 CSV。
+ *
+ * <p>列与列表一致，但状态 / 触发方式 / 耗时 / 节点计数都换成**人能读的文本**：
+ * 直接把 `SUCCESS`、毫秒数、`3 / 12 / 100` 导出去，拿到表格的人还得再翻译一遍。
+ * 用与列表相同的筛选条件分页拉全，不新开后端口子。</p>
+ */
+async function exportCsv(): Promise<void> {
+  if (exporting.value) {
+    return;
+  }
+  if (!countAll.value) {
+    msgInfo("当前筛选下没有可导出的运行记录");
+    return;
+  }
+  if (countAll.value > EXPORT_CAP) {
+    msgWarning(`当前筛选共 ${countAll.value} 条，超过前端导出上限 ${EXPORT_CAP} 条，请用流程 / 状态等缩小范围`);
+    return;
+  }
+  exporting.value = true;
+  try {
+    const rows: CollectTask[] = [];
+    const pageSize = 200;
+    for (let pageNo = 1; rows.length < countAll.value; pageNo += 1) {
+      const page1 = await pageTasks({
+        page: pageNo,
+        pageSize,
+        collectTaskFlowId: lastParams.value.collectTaskFlowId as string | undefined,
+        collectTaskStatus: lastParams.value.collectTaskStatus as string | undefined,
+        collectTaskTriggerType: lastParams.value.collectTaskTriggerType as string | undefined,
+        collectTaskNo: lastParams.value.collectTaskNo as string | undefined,
+      });
+      const batch = (page1.rows ?? []) as unknown as CollectTask[];
+      rows.push(...batch);
+      if (!batch.length) {
+        break;
+      }
+    }
+    await exportToCsv(rows.map(row => ({
+      运行ID: row.collectTaskNo,
+      采集器: row.collectTaskFlowName || flowOptions.value.find(item => item.value === String(row.collectTaskFlowId))?.label || "流程信息不可用",
+      状态: statusText(row.collectTaskStatus),
+      触发方式: triggerText(row.collectTaskTriggerType),
+      开始时间: row.collectTaskBeginTime || "",
+      结束时间: row.collectTaskEndTime || "",
+      耗时: row.collectTaskCost == null ? "" : `${Math.round(Number(row.collectTaskCost) / 1000)} 秒`,
+      节点数: row.collectTaskNodeCount ?? 0,
+      请求数: row.collectTaskRequestCount ?? 0,
+      结果数: row.collectTaskRecordCount ?? 0,
+      执行器: row.collectTaskExecutorId || "",
+      错误: row.collectTaskError || "",
+    })), {
+      filename: `运行记录_${flowOptions.value.find(item => item.value === activeFlowId.value)?.label || "全部流程"}_${Date.now()}`,
+    });
+    msgSuccess(`已导出 ${rows.length} 条运行记录`);
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    exporting.value = false;
+  }
 }
 
 /** 点「查询」：ReTable 自己会带新条件重载，本页只负责不在第一页时跳回去 */
@@ -268,6 +343,9 @@ async function removeTask(input: Record<string, unknown>): Promise<void> {
 /** 正在重新运行的运行ID（防重复点击） */
 const rerunningIds = ref<Record<number, boolean>>({});
 
+/** 正在停止的运行ID（防重复点击） */
+const stoppingIds = ref<Record<number, boolean>>({});
+
 /**
  * 失败重跑：按采集器当前配置发起一次新运行（生成新的运行ID）。
  * 只对失败行开放——成功/运行中的行重跑意义不大，需要时用采集器管理页的「运行」。
@@ -301,6 +379,46 @@ async function rerunTask(input: Record<string, unknown>): Promise<void> {
 /** ReTable 勾选列回传：跨页保持，翻页/筛选变化时由 ReTable 重新回传 */
 function pickSelection(rows: Record<string, unknown>[]): void {
   selected.value = rows as unknown as CollectTask[];
+}
+
+/**
+ * 停止一次运行中的任务。
+ *
+ * <p>运行记录的读数是「这件事跑成什么样」，卡住的运行如果只能去设计器里停，
+ * 人就得多切一次页面才能止损。这里按行给停止入口（只对 RUNNING 行渲染），
+ * 二次确认里写明「已产出的结果保留」，避免被当成回滚。</p>
+ */
+async function stopRunning(input: Record<string, unknown>): Promise<void> {
+  const task = input as unknown as CollectTask;
+  if (stoppingIds.value[task.collectTaskId]) {
+    return;
+  }
+  const flowName =
+    task.collectTaskFlowName ||
+    flowOptions.value.find(item => item.value === String(task.collectTaskFlowId))?.label ||
+    "该运行";
+  if (!(await confirmAction(
+    `确认停止「${flowName}」这次运行（${task.collectTaskNo}）？已产出的采集结果保留，未执行的节点不再调度。`,
+    "停止运行",
+  ))) {
+    return;
+  }
+  stoppingIds.value = { ...stoppingIds.value, [task.collectTaskId]: true };
+  try {
+    const stopped = await stopTask(task.collectTaskId);
+    if (stopped) {
+      msgSuccess("已请求停止，状态以列表刷新结果为准");
+    } else {
+      msgError("停止未被受理，请刷新核对运行状态后再试");
+    }
+    tableRef.value?.reload();
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    const next = { ...stoppingIds.value };
+    delete next[task.collectTaskId];
+    stoppingIds.value = next;
+  }
 }
 
 /**
@@ -394,6 +512,13 @@ onActivated(() => {
       <template #toolbar>
         <ReButton icon="DataAnalysis" tip="执行统计：成功率 / 趋势 / 节点耗时" @click="statsVisible = true">统计</ReButton>
         <ReButton
+          icon="Download"
+          layout="square"
+          :loading="exporting"
+          :disabled="!countAll || exporting"
+          tip="导出当前筛选的全部运行记录为 CSV（最多 5000 条）"
+          @click="exportCsv"/>
+        <ReButton
           icon="Delete"
           type="danger"
           layout="square"
@@ -441,6 +566,13 @@ onActivated(() => {
         />
         <ReButton v-bind="COLLECT_ACTIONS.records" layout="square" @click="gotoRecords(row)"/>
         <ReButton v-bind="COLLECT_ACTIONS.logs" layout="square" @click="showLogs(row)"/>
+        <ReButton
+          v-if="row.collectTaskStatus === 'RUNNING'"
+          v-bind="COLLECT_ACTIONS.stopRun"
+          layout="square"
+          :loading="stoppingIds[row.collectTaskId]"
+          @click="stopRunning(row)"
+        />
         <ReButton
           v-if="row.collectTaskStatus === 'FAILURE'"
           v-bind="COLLECT_ACTIONS.rerunTask"

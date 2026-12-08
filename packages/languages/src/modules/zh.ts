@@ -387,6 +387,12 @@ export default {
     sleepNow: "立即休眠",
     /** 悬浮提示：不支持内存采样（非 Chromium） */
     memoryUnsupported: "当前浏览器不支持内存采样",
+    /** 页签多选：右键「分屏显示」 */
+    splitView: "分屏显示",
+    /** 右键「退出分屏」 */
+    exitSplitView: "退出分屏",
+    /** 分屏分隔条的悬浮提示 */
+    splitHandleHint: "拖动调整宽度，双击退出分屏",
   },
   themeConfig: {
     title: "主题配置",
@@ -522,7 +528,7 @@ export default {
       },
       dockSection: "悬浮坞专属配置",
       dockConfig: "悬浮导航配置",
-      dockMode: { label: "模式", existing: "现有", minimal: "简约" },
+      dockMode: { label: "模式", existing: "现有", minimal: "简约", island: "岛式" },
       dockHeader: "显示顶部 Header",
       dockFocusEnter: "一键专注",
       dockFocusExit: "退出专注",
@@ -804,8 +810,8 @@ export default {
       bigscreen: {
         label: "大屏入口",
         sub: "大屏",
-        tip: "顶栏显示大屏图标，点击在新窗口打开大屏路由",
-        description: "顶栏显示大屏入口图标，开启后注入独立大屏路由",
+        tip: "顶栏显示大屏图标（需监控管理权限），点击在弹层内展示大屏",
+        description: "顶栏显示大屏入口图标（需监控管理权限），点击弹层展示大屏",
       },
       typhoon: {
         label: "台风监测",
@@ -847,11 +853,34 @@ export default {
       title: "助手皮肤",
       placeholder: "选择助手皮肤",
       default: "默认",
+      defaultDescription: "标准助手外观",
       cat: "樱花粉",
+      catDescription: "温暖的粉色助手",
       ocean: "海洋蓝",
+      oceanDescription: "平静的蓝色渐变",
       forest: "森林绿",
+      forestDescription: "清新的绿色渐变",
       sunset: "落日橙",
+      sunsetDescription: "明亮的落日渐变",
       night: "深邃夜",
+      nightDescription: "专注的深色渐变",
+    },
+    companion: {
+      title: "助手伙伴",
+      none: "不选择伙伴",
+      noneDescription: "轻量的 Codex 助手",
+      items: {
+        none: { name: "无", description: "轻量的 Codex 助手" },
+        codex: { name: "Codex", description: "经典的 Codex 助手" },
+        dewey: { name: "Dewey", description: "适合专注工作日的安静伙伴" },
+        fireball: { name: "Fireball", description: "为快速迭代注入热力" },
+        hoots: { name: "Hoots", description: "帮助打磨工作的敏锐猫头鹰" },
+        rocky: { name: "Rocky", description: "面对大型差异时的可靠伙伴" },
+        seedy: { name: "Seedy", description: "为新想法长出嫩芽" },
+        stacky: { name: "Stacky", description: "适合深度工作的平衡堆叠" },
+        bsod: { name: "BSOD", description: "小巧的蓝屏小精灵" },
+        nullSignal: { name: "Null Signal", description: "来自虚空的安静信号" },
+      },
     },
     webllmModelRecommend: "(推荐·轻量)",
     modelLight: "超轻",

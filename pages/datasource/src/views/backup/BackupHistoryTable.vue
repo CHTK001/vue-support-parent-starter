@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onErrorCaptured, ref } from "vue";
 import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
+import ReSkeleton from "@repo/ui/re-skeleton";
 
 defineOptions({ inheritAttrs: false });
 
@@ -44,7 +45,11 @@ onBeforeUnmount(clearTimer);
       </template>
     </ReTable>
     <template #fallback>
-      <div class="dbb-table-feedback dbb-table-feedback--loading" role="status" aria-busy="true">正在加载历史表格…</div>
+      <div class="dbb-table-feedback dbb-table-feedback--loading" role="status" aria-busy="true" aria-label="正在加载历史表格">
+        <div class="dbb-table-feedback__rows">
+          <ReSkeleton loading animated :rows="5" />
+        </div>
+      </div>
     </template>
   </Suspense>
 </template>
@@ -59,7 +64,22 @@ onBeforeUnmount(clearTimer);
   color: var(--el-text-color-secondary);
 }
 .dbb-table-feedback p { margin: 0; }
-.dbb-table-feedback--loading { animation: dbb-table-loading 1.4s var(--ease-out) infinite alternate; }
-@keyframes dbb-table-loading { from { opacity: 0.45; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .dbb-table-feedback--loading { animation: none; } }
+/* 表格异步加载占位：骨架铺满卡片宽度，只让骨架自身呼吸，不再整块文字闪烁 */
+.dbb-table-feedback--loading {
+  justify-items: stretch;
+  width: 100%;
+  min-height: 0;
+}
+.dbb-table-feedback__rows {
+  width: 100%;
+  padding: 4px 8px 8px;
+}
+.dbb-table-feedback__rows :deep(.el-skeleton) {
+  --el-skeleton-animation-bg-color: var(--bg-fill);
+  --el-skeleton-animation-to-color: var(--bg-hover);
+}
+.dbb-table-feedback__rows :deep(.el-skeleton__p) {
+  height: 14px;
+  margin-top: 16px;
+}
 </style>

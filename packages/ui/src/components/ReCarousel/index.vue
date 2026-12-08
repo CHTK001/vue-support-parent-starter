@@ -2,9 +2,15 @@
   <div
     ref="rootRef"
     class="re-carousel"
+    role="region"
+    aria-roledescription="carousel"
+    :aria-label="label || '轮播'"
     :class="[`re-carousel--${direction}`, { 'is-hover': isHovering }]"
     @mouseenter="handleMouseEnter"
     @mouseleave="handleMouseLeave"
+    @keydown="handleKeydown"
+    @touchstart.passive="handleTouchStart"
+    @touchend.passive="handleTouchEnd"
   >
     <div
       class="re-carousel__track"
@@ -15,6 +21,10 @@
         v-for="(item, index) in displayItems"
         :key="getItemKey(item, index)"
         class="re-carousel__item"
+        role="group"
+        aria-roledescription="slide"
+        :aria-label="`${slideOrdinal(index)} / ${items.length}`"
+        :aria-hidden="isCloneSlot(index) ? 'true' : undefined"
         :style="itemStyle"
         @click="handleItemClick(item, index)"
       >
@@ -30,37 +40,46 @@
       <button
         v-if="arrow === 'always' || isHovering"
         class="re-carousel__arrow re-carousel__arrow--left"
+        aria-label="上一张"
         @click="handlePrev"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
       <button
         v-if="arrow === 'always' || isHovering"
         class="re-carousel__arrow re-carousel__arrow--right"
+        aria-label="下一张"
         @click="handleNext"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
     </template>
 
-    <!-- 指示器 -->
-    <div v-if="indicator !== 'never' && items.length > 0" class="re-carousel__indicators">
+    <!-- 指示器（按真实 items 索引定位；loop 克隆位不占指示器） -->
+    <div v-if="indicator !== 'never' && items.length > 0" class="re-carousel__indicators" role="group" aria-label="选择幻灯片">
       <button
         v-for="(item, index) in items"
         :key="`ind-${getItemKey(item, index)}`"
         class="re-carousel__indicator"
-        :class="{ 'is-active': realIndex(index) === activeIndex }"
+        :class="{ 'is-active': index === activeIndex }"
         :style="indicatorStyle"
-        @click="setActive(realIndex(index))"
+        :aria-label="`跳转到第 ${index + 1} 张`"
+        :aria-current="index === activeIndex ? 'true' : undefined"
+        @click="setActive(index)"
       >
-        <slot name="indicator" :item="item" :index="index" :active="realIndex(index) === activeIndex">
+        <slot name="indicator" :item="item" :index="index" :active="index === activeIndex">
           <span class="re-carousel__indicator-dot" />
         </slot>
       </button>
+    </div>
+
+    <!-- 幻灯片切换播报（自动播放期间置 off，避免读屏与轮播互相干扰，APG 口径） -->
+    <div v-if="items.length > 0" class="re-carousel__live" :aria-live="liveRegion" :aria-atomic="true">
+      第 {{ activeIndex + 1 }} 张，共 {{ items.length }} 张
     </div>
   </div>
 </template>
@@ -71,7 +90,14 @@
  *
  * 自实现 CSS transform + transition，无外部依赖
  * 支持自动播放、循环、垂直/水平、箭头/指示器
- *   <ReCarousel :items="images" :interval="3000" />
+ * 无障碍：区域 role=region + aria-roledescription=carousel、幻灯片 role=group[aria-roledescription=slide]
+ * 与 aria-label（N / M）、克隆位 aria-hidden、箭头/指示器 aria-label + aria-current、
+ * 切换播报区（自动播放期间 aria-live=off，APG 口径）、方向键切页、触摸滑动、
+ * prefers-reduced-motion 命中时停用自动播放与滑动过渡
+ * 切换 API 统一为 v-model（modelValue / update:modelValue）+ `change` 事件；
+ * 原 `onChange` 回调 prop 与 `change` 事件 100% 冗余，已移除（全库唯一回调 prop，
+ * 与其余组件的 v-model + 事件口径对齐）
+ *   <ReCarousel :items="images" :interval="3000" @change="onSwitch" />
  */
 import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 
@@ -98,10 +124,10 @@ interface Props {
   indicatorPosition?: "inside" | "outside" | "none";
   /** 自定义键名 */
   itemKey?: string;
-  /** 切换时回调 */
-  onChange?: (index: number) => void;
   /** 切换前钩子（返回 false 阻止） */
   beforeChange?: (newIndex: number, oldIndex: number) => boolean | Promise<boolean>;
+  /** 轮播区域无障碍名称（aria-label，缺省「轮播」） */
+  label?: string;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -127,6 +153,22 @@ const isHovering = ref(false);
 const slideTransition = ref(true);
 let timer: number | null = null;
 
+/** 系统「减弱动态效果」偏好：命中时停用自动播放与滑动过渡（a11y 定版） */
+const reducedMotion = ref(false);
+let motionMedia: MediaQueryList | null = null;
+
+/** 展示位序的 1-based 序号（读屏播报 / aria-label 用） */
+const slideOrdinal = (displayIndex: number): number => realIndex(displayIndex) + 1;
+
+/** 循环模式首尾克隆位（屏读应跳过，避免重复朗读同一张） */
+const isCloneSlot = (displayIndex: number): boolean =>
+  props.loop && itemsCount.value > 1 && (displayIndex === 0 || displayIndex === itemsCount.value + 1);
+
+/** 自动播放进行中关闭播报区（APG 口径：避免读屏与自动轮播互相干扰） */
+const liveRegion = computed<"off" | "polite">(() =>
+  props.interval > 0 && itemsCount.value > 1 && !reducedMotion.value ? "off" : "polite",
+);
+
 const itemsCount = computed(() => props.items.length);
 
 const displayItems = computed(() => {
@@ -139,14 +181,16 @@ const displayItems = computed(() => {
   ];
 });
 
-const indicatorOffset = computed(() => (props.loop ? 1 : 0));
-
 const trackOffset = computed(() =>
   props.loop ? -(activeIndex.value + 1) * 100 : -activeIndex.value * 100,
 );
 
 const trackStyle = computed<Record<string, string>>(() => {
-  const transition = slideTransition.value ? `transform ${props.interval && props.interval > 0 ? 500 : 350}ms ease-in-out` : "none";
+  // 系统减弱动态效果时不做滑动过渡（直接换帧，a11y 口径）
+  const transition =
+    slideTransition.value && !reducedMotion.value
+      ? `transform ${props.interval && props.interval > 0 ? 500 : 350}ms ease-in-out`
+      : "none";
   return {
     transform:
       props.direction === "horizontal"
@@ -207,7 +251,6 @@ const goTo = async (targetIndex: number) => {
   activeIndex.value = targetIndex;
   emit("update:modelValue", targetIndex);
   emit("change", targetIndex);
-  props.onChange?.(targetIndex);
 };
 
 const setActive = (index: number) => {
@@ -260,7 +303,7 @@ const handleTransitionEnd = () => {
 };
 
 const startTimer = () => {
-  if (props.interval <= 0 || itemsCount.value <= 1) return;
+  if (props.interval <= 0 || itemsCount.value <= 1 || reducedMotion.value) return;
   stopTimer();
   timer = window.setInterval(() => {
     if (props.pauseOnHover && isHovering.value) return;
@@ -283,6 +326,57 @@ const handleMouseLeave = () => {
   isHovering.value = false;
 };
 
+/** 键盘：方向键切页（APG 轮播口径）。焦点在轮播内（含箭头/指示器）时生效；
+ *  焦点落在输入类控件上时不劫持方向键（自定义插槽内嵌表单的场景） */
+const handleKeydown = (e: KeyboardEvent) => {
+  if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+  const horizontal = props.direction === "horizontal";
+  let handled = false;
+  if (horizontal && (e.key === "ArrowLeft" || e.key === "ArrowUp")) {
+    handlePrev();
+    handled = true;
+  } else if (horizontal && (e.key === "ArrowRight" || e.key === "ArrowDown")) {
+    handleNext();
+    handled = true;
+  } else if (!horizontal && (e.key === "ArrowUp" || e.key === "ArrowLeft")) {
+    handlePrev();
+    handled = true;
+  } else if (!horizontal && (e.key === "ArrowDown" || e.key === "ArrowRight")) {
+    handleNext();
+    handled = true;
+  }
+  if (handled) e.preventDefault();
+};
+
+/** 触摸滑动切页：记录起点，位移超过阈值且主方向匹配时切页 */
+let touchStartX = 0;
+let touchStartY = 0;
+let touchTracking = false;
+const SWIPE_THRESHOLD = 40;
+
+const handleTouchStart = (e: TouchEvent) => {
+  const t = e.touches[0];
+  if (!t) return;
+  touchStartX = t.clientX;
+  touchStartY = t.clientY;
+  touchTracking = true;
+};
+
+const handleTouchEnd = (e: TouchEvent) => {
+  if (!touchTracking) return;
+  touchTracking = false;
+  const t = e.changedTouches[0];
+  if (!t) return;
+  const dx = t.clientX - touchStartX;
+  const dy = t.clientY - touchStartY;
+  const horizontal = props.direction === "horizontal";
+  const main = horizontal ? dx : dy;
+  const cross = horizontal ? dy : dx;
+  if (Math.abs(main) < SWIPE_THRESHOLD || Math.abs(cross) > Math.abs(main)) return;
+  if (main < 0) handleNext();
+  else handlePrev();
+};
+
 const handleVisibilityChange = () => {
   if (document.hidden) {
     stopTimer();
@@ -301,6 +395,15 @@ watch(
   },
 );
 
+// 间隔动态变化（宿主/面板改 interval）需重启定时器：停旧表、按新间隔起（0/reduced-motion 自动不起）
+watch(
+  () => props.interval,
+  () => {
+    stopTimer();
+    startTimer();
+  },
+);
+
 watch(
   () => props.items,
   () => {
@@ -313,7 +416,19 @@ watch(
   { deep: true },
 );
 
+/** 系统「减弱动态效果」：监听变化，命中时停播并关过渡（a11y） */
+const syncMotionPreference = () => {
+  reducedMotion.value = motionMedia?.matches ?? false;
+  if (reducedMotion.value) stopTimer();
+  else startTimer();
+};
+
 onMounted(() => {
+  if (typeof matchMedia !== "undefined") {
+    motionMedia = matchMedia("(prefers-reduced-motion: reduce)");
+    motionMedia.addEventListener?.("change", syncMotionPreference);
+    syncMotionPreference();
+  }
   startTimer();
   document.addEventListener("visibilitychange", handleVisibilityChange);
 });
@@ -321,6 +436,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopTimer();
   document.removeEventListener("visibilitychange", handleVisibilityChange);
+  motionMedia?.removeEventListener?.("change", syncMotionPreference);
+  motionMedia = null;
 });
 
 defineExpose({ setActive, next: handleNext, prev: handlePrev });
@@ -469,5 +586,18 @@ defineExpose({ setActive, next: handleNext, prev: handlePrev });
 
 .re-carousel__indicator.is-active .re-carousel__indicator-dot {
   background: var(--el-color-primary);
+}
+
+/* 屏幕阅读器播报区：视觉隐藏、读屏可读（自动播放期间 aria-live=off） */
+.re-carousel__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 </style>

@@ -202,7 +202,7 @@ import RePage from '@/components/ui/RePage.vue';
 import { Checkmark20Regular } from '@vicons/fluent';
 import { settingsApi, usageApi, modelMetricsApi } from '@/services/javaApi';
 import ModelMetricsSettings from '@/components/setting/ModelMetricsSettings.vue';
-import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import ReNumberInput from '@repo/ui/re-input-number';
 import { ReAlert, ReFormItem, ReDivider } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
 

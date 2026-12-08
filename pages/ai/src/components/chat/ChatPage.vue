@@ -20,10 +20,9 @@
     </Transition>
     <template v-if="sessionStore.activeSessionId !== 'new-session'">
       <!-- 可拖拽分割区域 -->
-      <div class="flex-1 overflow-hidden">
-        <LiteSplitpanes :split-size="layoutStore.workspaceFullscreen ? 0 : (layoutStore.workspaceVisible ? workspaceSize : 100)"
-          :min-size="layoutStore.workspaceFullscreen ? 0 : 30" :max-size="85" :min-pane2-size="320" @resize="onPaneResize" @resized="onPaneResized">
-          <template #pane1>
+      <div ref="splitContainer" class="flex flex-1 min-h-0 overflow-hidden">
+          <div v-show="!layoutStore.workspaceFullscreen" class="min-w-0 overflow-hidden"
+            :style="{ flex: layoutStore.workspaceVisible ? `0 0 ${chatPaneWidth}px` : '1 1 0%' }">
             <div ref="paneContentRef" class="chat-pane-content" :style="paneContentStyle">
               <!-- 页面标题栏 -->
               <PageHeader :hide-window-controls="layoutStore.workspaceVisible">
@@ -138,9 +137,15 @@
 
                 <!-- 右侧栏（用户口径 2026-11-13）：执行轨迹与会话状态可以同时打开，
                      竖向排布（轨迹在上、状态在下），左边缘可拖拽调宽。 -->
+                  <ReRailSplit v-if="showTracePanel || showStatusPanel" :width="effectiveRailWidth"
+                    :min="railMinWidth" :max="railMaxWidth" :right-min="0" reverse
+                    :default-width="RAIL_DEFAULT_WIDTH" :storage-key="RAIL_WIDTH_KEY"
+                    @update:width="(width: number) => railWidth = width"
+                    @resize-start="() => browserWebviewStore.setDragging(true)"
+                    @resize-end="() => browserWebviewStore.setDragging(false)"
+                    label="调整执行轨迹与会话状态宽度" title="拖拽调整宽度（双击复位，方向键微调）" />
                 <div v-if="showTracePanel || showStatusPanel" class="chat-side-rail"
-                  :style="{ width: railWidth + 'px' }">
-                  <div class="chat-side-rail__splitter" title="拖动调整宽度" @mousedown.prevent="startRailDrag" />
+                  :style="{ width: effectiveRailWidth + 'px' }">
                   <!-- 执行轨迹 -->
                   <div v-if="showTracePanel && mainSession" class="chat-side-panel chat-side-panel--trace">
                     <TracePanel :key="tracePanelKey" :session-id="mainSession.id" @close="showTracePanel = false" />
@@ -153,13 +158,15 @@
                 </div>
               </div>
             </div>
-          </template>
-
-          <template #pane2>
+          </div>
+          <ReRailSplit v-if="layoutStore.workspaceVisible && !layoutStore.workspaceFullscreen"
+            :width="chatPaneWidth" :min="workspaceChatMinWidth" :max="workspaceChatMaxWidth" :right-min="0"
+            :default-width="splitWidth * 0.75" label="调整会话与工作目录宽度"
+            @update:width="updateChatPaneWidth" @resize-start="onPaneResize" @resize-end="onPaneResizeEnd" />
+          <div v-show="layoutStore.workspaceVisible" class="flex-1 min-w-0 overflow-hidden">
             <WorkspaceSidebar v-if="layoutStore.workspaceVisible && mainSession" :session-id="mainSession.id"
               @insert-to-input="handleInsertToInput" @insert-snip="handleInsertSnip" />
-          </template>
-        </LiteSplitpanes>
+          </div>
       </div>
     </template>
     <template v-else>
@@ -189,7 +196,8 @@ import { useTabStore } from "@/stores/tab";
 import { useTitle } from '@/composables/useTitle';
 import type { Session } from '@/types/session';
 import type { Character } from '@/types/character';
-import { LiteSplitpanes } from "../ui";
+import ReRailSplit from '@repo/ui/re-rail-split';
+import { useElementSize } from '@vueuse/core';
 import ChatPanel from "./ChatPanel.vue";
 import CreateSessionChatPanel from "./CreateSessionChatPanel.vue";
 /**
@@ -357,7 +365,6 @@ const railWidth = ref<number>((() => {
     return RAIL_DEFAULT_WIDTH;
   }
 })());
-let railDragStart: { x: number; width: number } | null = null;
 
 /**
  * 右侧栏是否占位（轨迹 / 会话状态任一打开）。
@@ -372,37 +379,9 @@ const paneContentStyle = computed(() => ({
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
-  '--chat-side-rail-width': sideRailVisible.value ? `${railWidth.value}px` : '0px',
+  '--chat-side-rail-width': sideRailVisible.value ? `${effectiveRailWidth.value + 11}px` : '0px',
 }));
 
-function onRailDrag(event: MouseEvent): void {
-  if (!railDragStart) return;
-  const max = Math.max(320, window.innerWidth - 480);
-  const next = railDragStart.width + (railDragStart.x - event.clientX);
-  railWidth.value = Math.min(max, Math.max(280, next));
-}
-
-function stopRailDrag(): void {
-  if (!railDragStart) return;
-  railDragStart = null;
-  window.removeEventListener('mousemove', onRailDrag);
-  window.removeEventListener('mouseup', stopRailDrag);
-  document.body.style.cursor = '';
-  try {
-    localStorage.setItem(RAIL_WIDTH_KEY, String(Math.round(railWidth.value)));
-  } catch {
-    // 写失败只是少一条宽度记忆
-  }
-}
-
-function startRailDrag(event: MouseEvent): void {
-  railDragStart = { x: event.clientX, width: railWidth.value };
-  window.addEventListener('mousemove', onRailDrag);
-  window.addEventListener('mouseup', stopRailDrag);
-  document.body.style.cursor = 'col-resize';
-}
-
-onBeforeUnmount(stopRailDrag);
 
 /**
  * 切换会话工作状态面板，并把新状态记到后台会话
@@ -764,10 +743,42 @@ const isElectron = typeof window !== 'undefined' && !!window.electronAPI;
 // ChatPanel 组件引用，用于调用组件内部方法
 const chatPanelRef = ref<InstanceType<typeof ChatPanel> | null>(null);
 const paneContentRef = ref<HTMLElement | null>(null);
+const splitContainer = ref<HTMLElement | null>(null);
+const { width: splitWidth } = useElementSize(splitContainer);
+const { width: paneContentWidth } = useElementSize(paneContentRef);
+// 内部轨迹栏只使用当前聊天栏的空间，不能用整窗宽度挤占相邻工作目录。
+const railMaxWidth = computed(() => Math.min(900, Math.max(0,
+  paneContentWidth.value - Math.min(480, paneContentWidth.value / 2) - 11)));
+const railMinWidth = computed(() => Math.min(280, railMaxWidth.value));
+const effectiveRailWidth = computed(() => Math.min(railMaxWidth.value,
+  Math.max(railMinWidth.value, railWidth.value)));
 // 根据当前模式计算工作目录分割比例
 const workspaceSize = computed(() =>
   layoutStore.workspacePreviewMode ? layoutStore.workspacePreviewSplitSize : layoutStore.workspaceSplitSize,
 );
+const workspaceAvailableWidth = computed(() => Math.max(0, splitWidth.value - 11));
+const workspaceChatMaxWidth = computed(() => Math.min(splitWidth.value * 0.85,
+  workspaceAvailableWidth.value - Math.min(320, workspaceAvailableWidth.value / 2)));
+const workspaceChatMinWidth = computed(() => Math.min(splitWidth.value * 0.3, workspaceChatMaxWidth.value));
+const workspaceDragging = ref(false);
+const workspaceDraftWidth = ref<number | null>(null);
+let paneDragSessionId: string | number | null = null;
+let paneDragPreview = false;
+let paneUnmounting = false;
+function clampWorkspaceWidth(width: number): number {
+  return Math.min(workspaceChatMaxWidth.value, Math.max(workspaceChatMinWidth.value, width));
+}
+const chatPaneWidth = computed(() => clampWorkspaceWidth(workspaceDragging.value && workspaceDraftWidth.value !== null
+  ? workspaceDraftWidth.value : splitWidth.value * workspaceSize.value / 100));
+function updateChatPaneWidth(width: number): void {
+  if (splitWidth.value <= 0) return;
+  if (workspaceDragging.value) workspaceDraftWidth.value = clampWorkspaceWidth(width);
+  else commitWorkspaceWidth(width);
+}
+onBeforeUnmount(() => {
+  paneUnmounting = true;
+  browserWebviewStore.setDragging(false);
+});
 
 /**
  * 工作区分割宽度的「按会话记忆」。
@@ -947,30 +958,36 @@ const handleOpenSession = async (sessionId: string) => {
 
 
 function onPaneResize() {
-  // 拖拽开始时屏蔽 webview 指针事件（webview 在 MainLayout 层，不在 splitpanes scoped CSS 范围内）
+  workspaceDraftWidth.value = chatPaneWidth.value;
+  workspaceDragging.value = true;
+  paneDragSessionId = mainSession.value?.id ?? null;
+  paneDragPreview = layoutStore.workspacePreviewMode;
+  // webview 位于 MainLayout，拖动期间同步关闭其指针捕获。
   browserWebviewStore.setDragging(true);
 }
 
-function onPaneResized(size: number) {
-  // 拖拽结束，恢复 webview 指针事件
-  browserWebviewStore.setDragging(false);
-
-  const el = paneContentRef.value;
-  if (el) {
-    el.style.width = '';
+function onPaneResizeEnd(width: number): void {
+  try {
+    // 使用手柄传出的最后宽度，不能依赖尚未完成下一帧更新的props。
+    if (!paneUnmounting) commitWorkspaceWidth(width, paneDragSessionId, paneDragPreview);
+  } finally {
+    workspaceDragging.value = false;
+    workspaceDraftWidth.value = null;
+    paneDragSessionId = null;
+    browserWebviewStore.setDragging(false);
   }
+}
 
-  // 保存工作目录分割位置（根据当前模式分别保存）
-  if (layoutStore.workspaceVisible && isElectron) {
-    if (layoutStore.workspacePreviewMode) {
-      layoutStore.setWorkspacePreviewSplitSize(size);
-    } else {
-      layoutStore.setWorkspaceSplitSize(size);
-    }
-    // 用户口径 2026-11-12：拖拽宽度按会话记忆，切回该会话时恢复
-    saveSplitMemory(mainSession.value?.id, size);
+function commitWorkspaceWidth(width: number, sessionId: string | number | null = mainSession.value?.id ?? null,
+  preview = layoutStore.workspacePreviewMode): void {
+  if (splitWidth.value <= 0 || !layoutStore.workspaceVisible) return;
+  const size = clampWorkspaceWidth(width) / splitWidth.value * 100;
+  if (preview) {
+    layoutStore.setWorkspacePreviewSplitSize(size);
+  } else {
+    saveSplitMemory(sessionId, size);
+    if (String(sessionId) === String(mainSession.value?.id ?? null)) layoutStore.setWorkspaceSplitSize(size);
   }
-  console.log('onPaneResized', size);
 }
 
 /**
@@ -1449,35 +1466,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-width: 280px;
+  min-width: 0;
   overflow: hidden;
   border-left: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color-overlay);
-}
-
-.chat-side-rail__splitter {
-  position: absolute;
-  left: -3px;
-  top: 0;
-  bottom: 0;
-  width: 7px;
-  z-index: 6;
-  cursor: col-resize;
-}
-
-.chat-side-rail__splitter::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: transparent;
-  transition: background-color 0.15s ease;
-}
-
-.chat-side-rail__splitter:hover::after {
-  background: var(--el-color-primary);
 }
 
 /* 轨迹占上半区；状态面板占下半区，各自滚动，不互相撑高 */

@@ -16,7 +16,7 @@
 import { onMounted, onBeforeUnmount, watch, ref } from "vue";
 import { Graph, treeToGraphData } from "@antv/g6";
 import type { ReChartFlowNode } from "../types";
-import { ensureIconFont, FLOW_GREY, registerTreeNode } from "./treeNode";
+import { FLOW_GREY, registerTreeNode } from "./treeNode";
 
 interface Props {
   data?: ReChartFlowNode | { root?: ReChartFlowNode };
@@ -71,7 +71,6 @@ function normalizeData(): ReChartFlowNode | null {
 
 function wireGraph(root: ReChartFlowNode | null) {
   if (!container.value) return;
-  ensureIconFont();
   registerTreeNode();
 
   graphInstance?.destroy();
@@ -96,18 +95,28 @@ function wireGraph(root: ReChartFlowNode | null) {
     node: {
       type: "tree-node",
       style: {
-        size: [202, 60],
+        size: [202, 64],
         ports: [{ placement: "left" }, { placement: "right" }],
-        radius: 4,
+        radius: 12,
       },
     },
-    edge: { type: "cubic-horizontal", style: { stroke: readCssVar("--border-default", FLOW_GREY) } },
+    edge: {
+      type: "cubic-horizontal",
+      style: {
+        stroke: readCssVar("--border-default", FLOW_GREY),
+        lineWidth: 1.6,
+        lineCap: "round",
+        endArrow: false,
+      },
+    },
+    // 展开 / 折叠、数据刷新时节点与连线做一次轻量过渡，避免"位置瞬移"。
+    animation: { duration: 420, easing: "ease-out" },
     layout: {
       type: "indented",
       direction: "LR",
       dropCap: false,
       indent: props.indent,
-      getHeight: () => 60,
+      getHeight: () => 64,
       preLayout: false,
     },
     behaviors: [
@@ -149,10 +158,45 @@ watch(themeTick, () => wireGraph(normalizeData()));
 </script>
 
 <style scoped>
+/*
+ * 画布底色：点阵纸 + 顶部一层极淡的主色柔光。
+ * 点阵画在容器上而不是 canvas 里：Canvas2D 不认 color-mix()，写在 CSS 里
+ * 明暗两套主题各取各的令牌值更省心。
+ */
 .re-chart-flow {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+        circle at 1px 1px,
+        color-mix(in srgb, var(--text-primary) 9%, transparent) 1px,
+        transparent 0
+      )
+      0 0 / 14px 14px,
+    radial-gradient(
+      120% 80% at 50% 0%,
+      color-mix(in srgb, var(--brand-500) 5%, transparent),
+      transparent 62%
+    ),
+    var(--bg-container);
+  animation: re-chart-flow-in 320ms var(--ease-out);
+}
+@keyframes re-chart-flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-chart-flow {
+    animation: none;
+  }
 }
 </style>

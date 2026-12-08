@@ -134,6 +134,11 @@
   margin-top: 18px;
 }
 
+/* ReKit 示例外层只是把组合件拼在一起，不参与布局盒模型。 */
+.tpl-kit-inline {
+  display: contents;
+}
+
 .tpl-demo-card {
   border: 1px solid var(--el-border-color-lighter, #ebeef5);
   border-radius: 10px;

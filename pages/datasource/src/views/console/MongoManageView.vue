@@ -15,6 +15,7 @@
           />
         </div>
         <ReButton size="small" icon="Connection" tip="测试连接" show-text data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection">测试连接</ReButton>
+        <ReButton size="small" icon="EditPen" tip="写入操作" show-text data-testid="dsm-btn-write" :disabled="!source" @click="openWrite">写入操作</ReButton>
         <ReButton size="small" icon="Refresh" tip="刷新" show-text data-testid="dsm-btn-refresh" :loading="loading" @click="refresh">刷新</ReButton>
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
       </div>
@@ -135,6 +136,38 @@
       <pre v-if="docText" class="dsm-doc-json" data-testid="dsm-doc-json">{{ docText }}</pre>
       <div v-else class="dsm-empty-inline">正在读取…</div>
     </ReDialog>
+
+    <!-- 写入操作：建库/集合、插入/更新/删除文档、删集合/库 -->
+    <ReDialog v-model="writeVisible" title="MongoDB 写入操作" width="760px">
+      <div class="dsm-write-form">
+        <div class="dsm-form-item">
+          <label>操作</label>
+          <ReSelect v-model="writeForm.action" :options="writeActions" data-testid="dsm-write-action" />
+        </div>
+        <div class="dsm-form-item">
+          <label>逻辑库</label>
+          <ReInput v-model="writeForm.database" placeholder="留空使用数据源默认库" data-testid="dsm-write-database" />
+        </div>
+        <div class="dsm-form-item" v-if="writeForm.action !== 'dropDatabase'">
+          <label>集合</label>
+          <ReInput v-model="writeForm.collection" placeholder="集合名" data-testid="dsm-write-collection" />
+        </div>
+        <div class="dsm-form-item" v-if="writeForm.action === 'update' || writeForm.action === 'delete'">
+          <label>文档 _id</label>
+          <ReInput v-model="writeForm.id" placeholder="ObjectId 或字符串主键" data-testid="dsm-write-id" />
+        </div>
+        <div class="dsm-form-item" v-if="writeForm.action === 'insert' || writeForm.action === 'update'">
+          <label>文档 JSON</label>
+          <textarea v-model="writeForm.document" class="dsm-write-json" rows="10" placeholder='{"name":"demo","status":"ACTIVE"}' data-testid="dsm-write-document" />
+        </div>
+        <div v-if="writeError" class="dsm-query-error" data-testid="dsm-write-error">{{ writeError }}</div>
+        <pre v-if="writeResult" class="dsm-write-result" data-testid="dsm-write-result">{{ JSON.stringify(writeResult, null, 2) }}</pre>
+      </div>
+      <template #footer>
+        <ReButton @click="writeVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="writeSaving" data-testid="dsm-write-submit" @click="submitWrite">执行</ReButton>
+      </template>
+    </ReDialog>
   </div>
 </template>
 
@@ -155,7 +188,7 @@
  */
 import "@repo/ui/surface";
 import { message } from "@repo/core";
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
@@ -176,6 +209,7 @@ import {
   fetchMongoDatabases,
   fetchMongoDocument,
   testMongoConnection,
+  writeMongo,
   type MongoCollection,
   type MongoDatabase,
   type MongoQueryResult as MongoQueryResultShape,
@@ -281,6 +315,27 @@ const queryResult = ref<{
 const docVisible = ref(false);
 /** 文档 JSON 文本 */
 const docText = ref("");
+
+// ==================== 写入操作 ====================
+/** 写入弹窗 */
+const writeVisible = ref(false);
+/** 写入执行中 */
+const writeSaving = ref(false);
+/** 写入错误 */
+const writeError = ref("");
+/** 写入结果 */
+const writeResult = ref<Record<string, unknown> | null>(null);
+/** 写入表单 */
+const writeForm = reactive({ action: "createCollection", database: "", collection: "", id: "", document: "" });
+/** 写入动作选项 */
+const writeActions = [
+  { label: "建库/建集合", value: "createCollection" },
+  { label: "插入文档", value: "insert" },
+  { label: "更新文档", value: "update" },
+  { label: "删除文档", value: "delete" },
+  { label: "删除集合", value: "dropCollection" },
+  { label: "删除库", value: "dropDatabase" },
+];
 
 /**
  * 把返回行里的对象/数组值转成 JSON 文本，便于表格展示
@@ -492,6 +547,63 @@ async function refresh(): Promise<void> {
   }
 }
 
+/**
+ * 打开写入弹窗：默认带当前库/集合，避免重复输入。
+ */
+function openWrite(): void {
+  writeForm.action = "createCollection";
+  writeForm.database = activeDatabase.value || "";
+  writeForm.collection = activeCollection.value || "";
+  writeForm.id = "";
+  writeForm.document = "";
+  writeError.value = "";
+  writeResult.value = null;
+  writeVisible.value = true;
+}
+
+/**
+ * 提交写入操作。
+ */
+async function submitWrite(): Promise<void> {
+  writeError.value = "";
+  writeResult.value = null;
+  if (!writeForm.database.trim()) {
+    writeError.value = "逻辑库不能为空";
+    return;
+  }
+  if (writeForm.action !== "dropDatabase" && !writeForm.collection.trim()) {
+    writeError.value = "集合不能为空";
+    return;
+  }
+  if ((writeForm.action === "update" || writeForm.action === "delete") && !writeForm.id.trim()) {
+    writeError.value = "文档 _id 不能为空";
+    return;
+  }
+  if ((writeForm.action === "insert" || writeForm.action === "update") && !writeForm.document.trim()) {
+    writeError.value = "文档 JSON 不能为空";
+    return;
+  }
+  writeSaving.value = true;
+  try {
+    const result = await writeMongo({
+      datasourceId: datasourceId.value,
+      action: writeForm.action,
+      database: writeForm.database.trim(),
+      collection: writeForm.collection.trim(),
+      id: writeForm.id.trim(),
+      document: writeForm.document,
+    });
+    writeResult.value = result;
+    message.success("写入操作已完成");
+    // 异步刷新：连续写操作时不要在弹窗内 await 整页重载，否则后续控件会被重建/卡住。
+    void refresh();
+  } catch (e) {
+    writeError.value = (e as Error)?.message || String(e);
+  } finally {
+    writeSaving.value = false;
+  }
+}
+
 onMounted(() => {
   void refresh();
 });
@@ -591,6 +703,11 @@ onBeforeUnmount(() => {
 .dsm-query-meta { font-size: 12px; font-weight: 400; color: var(--text-tertiary, var(--apm-muted)); }
 /* 文档查看：美化 JSON */
 .dsm-doc-json { margin: 0; padding: 12px; background: var(--bg-fill, var(--apm-neutral-bg)); border-radius: var(--radius-sm, var(--apm-radius-sm)); font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; line-height: 1.6; color: var(--text-primary, var(--apm-fg)); white-space: pre-wrap; word-break: break-all; overflow: auto; max-height: 60vh; }
+.dsm-write-form { display: flex; flex-direction: column; gap: 12px; }
+.dsm-write-form .dsm-form-item { display: flex; flex-direction: column; gap: 6px; }
+.dsm-write-form label { font-size: 13px; color: var(--text-secondary, var(--apm-fg-regular)); }
+.dsm-write-json { width: 100%; min-height: 160px; resize: vertical; padding: 10px 12px; border: 1px solid var(--border-subtle, var(--apm-border-soft)); border-radius: var(--radius-sm, var(--apm-radius-sm)); background: var(--bg-fill, var(--apm-neutral-bg)); color: var(--text-primary, var(--apm-fg)); font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; line-height: 1.6; box-sizing: border-box; }
+.dsm-write-result { margin: 0; padding: 12px; background: var(--bg-fill, var(--apm-neutral-bg)); border-radius: var(--radius-sm, var(--apm-radius-sm)); font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; line-height: 1.6; color: var(--text-primary, var(--apm-fg)); white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; }
 .dsm-empty-inline { padding: 16px; color: var(--text-tertiary, var(--apm-muted)); font-size: 13px; }
 .mono { font-family: "JetBrains Mono", "Consolas", monospace; }
 

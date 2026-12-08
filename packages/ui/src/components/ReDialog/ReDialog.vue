@@ -101,6 +101,17 @@ const props = withDefaults(
     mobileFullscreen?: boolean;
     /** 紧凑模式：减小弹窗内边距 */
     compact?: boolean;
+    /**
+     * 标题栏尺寸：`normal`（默认，原尺寸）| `small`（紧凑省空间）| `mini`（最小）。
+     * 只影响标题栏高度与标题字号，不动正文和底栏。
+     */
+    headerSize?: "small" | "mini" | "normal";
+    /** 是否显示标题栏与正文之间的分割线（默认显示）。 */
+    showHeaderDivider?: boolean;
+    /** 是否显示正文与页脚之间的分割线（默认显示）。 */
+    showBodyDivider?: boolean;
+    /** 页脚密度：四档高度，默认 small。 */
+    footerSize?: "mini" | "small" | "normal" | "large";
   }>(),
   {
     layout: "el",
@@ -139,6 +150,10 @@ const props = withDefaults(
     mobileBreakpoint: 768,
     mobileFullscreen: true,
     compact: false,
+    headerSize: "normal",
+    showHeaderDivider: true,
+    showBodyDivider: true,
+    footerSize: "small",
   },
 );
 
@@ -374,6 +389,10 @@ const showCloseFab = computed(() => props.headless);
     :headless="headless"
     :mobile-breakpoint="mobileBreakpoint"
     :compact="compact"
+    :header-size="headerSize"
+    :show-header-divider="showHeaderDivider"
+    :show-body-divider="showBodyDivider"
+    :footer-size="footerSize"
     v-bind="$attrs"
     @update:model-value="onModernModelValue"
     @ok="onOk"
@@ -417,6 +436,11 @@ const showCloseFab = computed(() => props.headless);
       're-dialog--headless': headless,
       're-dialog--responsive': responsive,
       're-dialog--compact': compact,
+      're-dialog--header-small': headerSize === 'small',
+      're-dialog--header-mini': headerSize === 'mini',
+      're-dialog--hide-header-divider': !showHeaderDivider,
+      're-dialog--hide-body-divider': !showBodyDivider,
+      [`re-dialog--footer-${footerSize}`]: true,
       're-dialog--busy': confirmLoading,
     }"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
@@ -530,8 +554,31 @@ const showCloseFab = computed(() => props.headless);
   margin-right: 0 !important;
   border: 0;
   background: transparent;
+  border-bottom: 1px solid var(--rm-border-light);
 }
-.re-dialog > .el-dialog__body { padding: var(--el-dialog-body-padding); min-height: 0; }
+.re-dialog--hide-header-divider > .el-dialog__header { border-bottom-color: transparent; }
+/* 紧凑标题栏（默认）：只压缩标题栏，不影响正文和底栏。 */
+.el-dialog.re-dialog.re-dialog--header-small > .el-dialog__header {
+  padding: 14px 20px 8px !important;
+}
+.re-dialog--header-small > .el-dialog__header .re-dialog__title {
+  font-size: 15px;
+}
+.re-dialog--header-small > .el-dialog__header > .el-dialog__headerbtn {
+  right: 16px;
+}
+/* 最小标题栏：一行标题的轻量弹窗。 */
+.el-dialog.re-dialog.re-dialog--header-mini > .el-dialog__header {
+  padding: 8px 16px 4px !important;
+}
+.re-dialog--header-mini > .el-dialog__header .re-dialog__title {
+  font-size: 14px;
+}
+.re-dialog--header-mini > .el-dialog__header > .el-dialog__headerbtn {
+  right: 12px;
+}
+.re-dialog > .el-dialog__body { padding: var(--el-dialog-body-padding); min-height: 0; border-top: 1px solid var(--rm-border-light); }
+.re-dialog--hide-body-divider > .el-dialog__body { border-top-color: transparent; }
 /* 可拖拽时 header 是原生手柄，给出 move 光标（原生 draggable 自身不设样式） */
 .re-dialog--draggable:not(.re-dialog--fullscreen) > .el-dialog__header {
   cursor: move;
@@ -573,10 +620,14 @@ const showCloseFab = computed(() => props.headless);
 
 /* footer 使用浅底分区，不增加叠加描边。 */
 .re-dialog > .el-dialog__footer {
-  padding: 16px 24px;
+  padding: 8px 24px;
   background: var(--rm-bg-subtle);
   border: 0;
 }
+.re-dialog--footer-mini > .el-dialog__footer { padding-block: 4px; }
+.re-dialog--footer-small > .el-dialog__footer { padding-block: 8px; }
+.re-dialog--footer-normal > .el-dialog__footer { padding-block: 12px; }
+.re-dialog--footer-large > .el-dialog__footer { padding-block: 16px; }
 .el-dialog.re-dialog--compact { --el-dialog-body-padding: var(--rm-compact-body-padding); }
 .re-dialog--compact > .el-dialog__header { padding: var(--rm-compact-header-padding) !important; }
 .re-dialog--compact > .el-dialog__footer { padding: var(--rm-compact-footer-padding); }

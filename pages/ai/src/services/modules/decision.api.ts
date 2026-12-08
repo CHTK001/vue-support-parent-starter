@@ -41,7 +41,10 @@ function decisionData(response: any): any {
 
 export const decisionApi: DecisionApi = {
   async fetchGlobalDecisionSettings(this: ApiContext) {
-    const response = await this._request<any>('/decision-providers/settings/global', { timeout: 15000, noToast: true });
+    // 决策配置读取会与模型目录快照共享后端锁。194 高负载时真实响应
+    // 已观察到超过 15 秒；给纯读请求更宽的预算，避免页面把可用候选误判为
+    // 不可用。失败仍由组件显示可重试的明确错误。
+    const response = await this._request<any>('/decision-providers/settings/global', { timeout: 30000, noToast: true });
     const data = decisionData(response);
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('决策配置响应格式不正确');
     return data;
@@ -52,7 +55,7 @@ export const decisionApi: DecisionApi = {
     }));
   },
   async listDecisionProviders(this: ApiContext): Promise<DecisionProvider[]> {
-    const res = await this._request<any>(`/decision-providers`, { timeout: 15000, noToast: true });
+    const res = await this._request<any>(`/decision-providers`, { timeout: 30000, noToast: true });
     const data = decisionData(res);
     if (!Array.isArray(data)) throw new Error('决策供应商目录响应格式不正确');
     return data as DecisionProvider[];

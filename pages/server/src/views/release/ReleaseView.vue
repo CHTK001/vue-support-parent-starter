@@ -10,8 +10,14 @@
       </template>
     </ReSectionHead>
 
-    <div class="release-wrap">
-      <ReEmpty v-if="!list.length" description="点击右上角「新增发布」创建发布" :image-size="80" style="padding: 56px 0" />
+    <div class="release-wrap" :class="{ 'is-empty': !list.length }">
+      <ReleaseEmptyState
+        v-if="!list.length"
+        ref="emptyStateRef"
+        title="还没有发布"
+        action-text="创建第一个发布"
+        @create="openCreateDialog"
+      />
       <div v-else class="card-grid">
         <div v-for="item in list" :key="item.id" class="release-card" @click="goToProjects(item)">
           <!-- 左侧：服务器背景图 / 平台图标（按服务器平台着色） -->
@@ -362,7 +368,7 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { ElMessageBox } from 'element-plus';
 import { Files, Box, ArrowRight, EditPen, Delete, InfoFilled, Top, Monitor } from '@element-plus/icons-vue';
@@ -377,7 +383,7 @@ import HostFilePicker from '../../components/HostFilePicker.vue';
 import { upgradeFromHostFile, uploadReleaseHostFile } from '../../api/releaseHostFile';
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
-import ReEmpty from '@repo/ui/re-empty';
+import ReleaseEmptyState from '../../components/release/ReleaseEmptyState.vue';
 
 const BASE = '/ms/server/release';
 
@@ -427,6 +433,7 @@ const list = ref<Release[]>([]);
 const hosts = ref<Host[]>([]);
 const counts = ref<Record<number, number>>({});
 const dialogVisible = ref(false);
+const emptyStateRef = ref<InstanceType<typeof ReleaseEmptyState> | null>(null);
 const editingId = ref<number | null>(null);
 const globalApmVisible = ref(false);
 const globalApmSaving = ref(false);
@@ -1029,6 +1036,13 @@ async function submitBatchUpgrade() {
   }
 }
 
+watch(dialogVisible, (visible, prev) => {
+  // 取消新建（对话框关闭但列表仍为空）时把文档从文件夹里复位，不显示假的「已创建」
+  if (prev && !visible && !list.value.length) {
+    emptyStateRef.value?.reset();
+  }
+});
+
 onMounted(() => {
   // 发布管理全局 SSE（与主机资产独立）：任务进度 / 实时日志 / 操作日志共用
   releaseSse.open();
@@ -1051,6 +1065,13 @@ onBeforeUnmount(() => {
 }
 .release-page :deep(.re-section-head) {
   margin-bottom: 18px;
+}
+
+.release-wrap.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100vh - 220px);
 }
 
 .card-grid {

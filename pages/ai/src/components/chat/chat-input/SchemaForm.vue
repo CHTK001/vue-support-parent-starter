@@ -59,7 +59,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ConfigField } from '@/services/modules/plugin.api'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReOption } from '@repo/ui/re-kit'
 
 const props = defineProps<{

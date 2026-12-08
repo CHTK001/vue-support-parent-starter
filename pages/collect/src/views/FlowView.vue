@@ -44,6 +44,7 @@ import {
   listFlows,
   listFunctions,
   listVariables,
+  pageTasks,
   runFlow,
   saveFlow,
   setFlowStatus,
@@ -495,8 +496,44 @@ async function selectFlow(flowId: unknown): Promise<void> {
     activeTask.value = null;
     executionFeedback.value = null;
     ++taskReadSequence;
+    await attachRunningTask(id);
   } catch (error) {
     msgError(errText(error));
+  }
+}
+
+/**
+ * 设计器可以从采集器列表随时打开，而运行任务是由列表页提交的。
+ *
+ * 以前 FlowView 只在本组件内点击「运行」后才设置 activeTaskId，导致从列表
+ * 打开一个仍在执行的流程时看不到「停止运行」，用户只能绕到运行记录页。
+ * 读取当前流程最近的 RUNNING 任务并复用既有 startPolling()，让停止、节点状态
+ * 和终态反馈都走同一条真实任务链；读取失败不阻断流程设计器本身。
+ */
+async function attachRunningTask(flowId: number): Promise<void> {
+  const epoch = flowViewEpoch;
+  try {
+    const page = await pageTasks({
+      page: 1,
+      pageSize: 20,
+      collectTaskFlowId: flowId,
+      collectTaskStatus: "RUNNING",
+    });
+    if (epoch !== flowViewEpoch || currentId.value !== flowId) {
+      return;
+    }
+    const task = page.rows.find(
+      item =>
+        item.collectTaskFlowId === flowId &&
+        (item.collectTaskStatus === "RUNNING" || item.running),
+    );
+    if (!task || task.collectTaskStatus !== "RUNNING") {
+      return;
+    }
+    startPolling(task.collectTaskId);
+    showExecutionFeedback("info", "已接入执行中的任务", `任务 ${task.collectTaskNo} 正在执行，可随时停止。`);
+  } catch {
+    // 任务状态只是设计器的辅助信息；服务端暂时不可读时仍允许编辑流程。
   }
 }
 
@@ -875,9 +912,9 @@ function moreAction(command: string): void {
       <ReTag v-else-if="currentId"  type="success">已保存</ReTag>
       <ReTag v-if="currentId" type="info">在途 {{ inflight }}</ReTag>
       <span class="tb-sep"/>
-      <ReButton type="primary" icon="Check" :loading="saving" @click="save">保存</ReButton>
-      <ReButton icon="VideoPlay" @click="doDryRun">试运行</ReButton>
-      <ReButton icon="Promotion" :disabled="!currentId || dirty" :title="dirty ? '先保存改动再运行' : '运行已保存的流程'" @click="doRun">运行</ReButton>
+      <ReButton layout="square" type="primary" icon="Check" tip="保存" :loading="saving" @click="save" />
+      <ReButton layout="square" icon="VideoPlay" tip="试运行" @click="doDryRun" />
+      <ReButton layout="square" icon="Promotion" :tip="dirty ? '先保存改动再运行' : '运行已保存的流程'" :title="dirty ? '先保存改动再运行' : '运行已保存的流程'" :disabled="!currentId || dirty" @click="doRun" />
       <ReButton
         layout="square"
         type="danger"
@@ -888,7 +925,7 @@ function moreAction(command: string): void {
         @click="doStop"
       />
       <span class="tb-sep"/>
-      <ReButton icon="Setting" @click="openProps">属性与调度</ReButton>
+      <ReButton layout="square" icon="Setting" tip="属性与调度" @click="openProps" />
       <ElDropdown trigger="click" @command="moreAction"><ReButton icon="MoreFilled">更多</ReButton><template #dropdown><ElDropdownMenu>
         <ElDropdownItem command="validate">服务端校验</ElDropdownItem><ElDropdownItem command="ai">AI 生成流程</ElDropdownItem>
         <ElDropdownItem command="version" :disabled="!currentId || dirty">版本历史</ElDropdownItem><ElDropdownItem command="states">刷新节点状态</ElDropdownItem>
@@ -903,7 +940,7 @@ function moreAction(command: string): void {
         @update:model-value="toggleSchedule"
       />
       <ReButton v-if="!embedded" layout="square" icon="Refresh" tip="刷新列表" @click="reload" />
-      <ReButton v-else icon="Close" aria-label="退出流程设计" @click="closeDesigner">退出</ReButton>
+      <ReButton v-else layout="square" icon="Close" tip="退出流程设计" @click="closeDesigner" />
     </div>
 
     <section

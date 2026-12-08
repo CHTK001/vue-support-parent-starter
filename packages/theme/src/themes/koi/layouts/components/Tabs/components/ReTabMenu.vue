@@ -9,6 +9,13 @@
         <div @click="handleMaximize()" class="tab-menu-item">
           <el-icon size="15" class="m-r-5px"><ReFullScreen class="icon-bounce" /></el-icon>{{ $t("tabs.maximize") }}
         </div>
+        <!-- 分屏：先在页签栏 Ctrl 选中两个页签，再在其中一个上右键 -->
+        <div @click="handleSplit()" class="tab-menu-item" v-if="canSplitSelected">
+          <el-icon size="16" class="m-r-5px"><Grid class="icon-bounce" /></el-icon>{{ $t("tabs.splitView") }}
+        </div>
+        <div @click="handleExitSplit()" class="tab-menu-item" v-if="isSplitActive">
+          <el-icon size="16" class="m-r-5px"><CopyDocument class="icon-bounce" /></el-icon>{{ $t("tabs.exitSplitView") }}
+        </div>
         <!-- 定位菜单：把左侧菜单平滑滚动到当前页签对应的菜单项（垂直导航 / 分组 / 经典布局） -->
         <div @click="handleLocateMenu()" class="tab-menu-item" v-if="canLocateMenu">
           <el-icon size="16" class="m-r-5px"><Aim class="icon-bounce" /></el-icon>{{ $t("tabs.locateMenu") }}
@@ -48,9 +55,10 @@
 <script setup lang="ts">
 import { inject, nextTick, ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Aim, Moon, Remove } from "@element-plus/icons-vue";
+import { Aim, Moon, Remove, Grid, CopyDocument } from "@element-plus/icons-vue";
 import ReIcon from "@repo/ui/components/ReIcon/theme/koi/ReIcon.vue";
 import ReFullScreen from "@repo/theme/koi/layouts/components/Header/components/ReFullScreen.vue";
+import { useSplitPane } from "@repo/theme/koi/layouts/components/Main/useSplitPane";
 import useTabsStore from "@repo/pinia/modules/tabs";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
 import { isRouteKeepAlive, resolveKeepAliveName } from "../keepAliveName";
@@ -81,6 +89,23 @@ const isCurrent = ref();
 const isAlone = ref();
 const hasLeft = ref();
 const hasRight = ref();
+
+// 分屏入口：多选状态由 Main provide，菜单只负责触发
+const splitPane = useSplitPane();
+const canSplitSelected = computed(() => {
+  if (!splitPane || !choosePath.value) return false;
+  return splitPane.canSplit.value && splitPane.selectedPaths.value.includes(choosePath.value);
+});
+const isSplitActive = computed(() => splitPane?.splitActive.value ?? false);
+
+/** 进入分屏：左右顺序沿用 Ctrl 选择的先后顺序 */
+const handleSplit = () => {
+  splitPane?.enterSplitFromSelection();
+};
+
+const handleExitSplit = () => {
+  splitPane?.exitSplit();
+};
 
 /** 判断当前标签是否已固定 */
 const isAffixed = computed(() => {

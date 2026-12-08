@@ -10,12 +10,13 @@
  * 「最近 30 天登录情况」；点击稀疏条/操作列时钟按钮再拉完整时间轴。
  */
 import { message } from "@repo/core";
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import { countOnline, getOnlineLoginHistory, kickUser, listOnline } from "../api/systemApi";
 import type { OnlineLoginDay, OnlineLoginHistory, OnlineLoginIp, OnlineUser } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/re-table";
+import OnlineUserStats from "./components/OnlineUserStats.vue";
 
 /** IP 折叠阈值：超过这个数量用「+N」收进 popover */
 const IP_PREVIEW_COUNT = 2;
@@ -50,6 +51,37 @@ async function refreshTotal() {
   }
 }
 
+/* ==================== 顶部统计 ==================== */
+
+/**
+ * 统计口径 = 全量在线名单（不带表格筛选）。
+ *
+ * 与表格的 loader 分开请求：表格受用户名 / IP 筛选影响，而顶部统计是页面级概览，
+ * 切筛选不应让统计跟着变；两者同源接口、并发发起，互不阻塞。
+ */
+const statsUsers = ref<OnlineUser[]>([]);
+const statsLoading = ref(false);
+const statsError = ref<string | null>(null);
+
+async function loadStats() {
+  statsLoading.value = true;
+  statsError.value = null;
+  try {
+    const res = await listOnline();
+    statsUsers.value = (res?.data ?? []) as OnlineUser[];
+  } catch (e) {
+    // 保留上一次成功的数据：刷新失败只提示，不清空图表
+    statsError.value = (e as Error)?.message ?? "在线统计加载失败";
+  } finally {
+    statsLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadStats();
+  void refreshTotal();
+});
+
 async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   const username = (params.username as string)?.trim() || undefined;
   const ip = (params.ip as string)?.trim() || undefined;
@@ -66,9 +98,12 @@ async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promis
 
 const tableRef = ref();
 
-/** 空态「刷新」：只重取当前页，不清空筛选条件 */
+/** 刷新：表格 + 顶部统计 + 在线总数一起重取（保留筛选条件） */
 function reload() {
   tableRef.value?.reload();
+  // 统计与顶部在线数属页面级概览，跟着刷新按钮一起更新
+  void loadStats();
+  void refreshTotal();
 }
 
 /** 强制下线单个用户（仅管理员及以上可调用，后端 @Permission 兜底） */
@@ -93,6 +128,7 @@ async function handleKick(row: OnlineUser) {
     message.success("已强制下线");
     tableRef.value?.reload();
     refreshTotal();
+    void loadStats();
   } catch (e) {
     message.error((e as Error)?.message ?? "强制下线失败");
   }
@@ -288,7 +324,16 @@ const columns: ReTableColumn[] = [
 </script>
 
 <template>
-  <div class="system-page">
+  <div class="system-page online-page">
+    <!-- 顶部统计：KPI + 登录热度立体柱图 + 近 30 天登录趋势（ReChart 内置视图） -->
+    <OnlineUserStats
+      :users="statsUsers"
+      :total="onlineTotal"
+      :loading="statsLoading"
+      :error="statsError"
+      @retry="loadStats"
+    />
+
     <ReTable
       ref="tableRef"
       table-id="system-online"
@@ -299,6 +344,7 @@ const columns: ReTableColumn[] = [
       :columns="columns"
       :pagination="true"
       :params="query"
+      :layout-table="{ fill: false, minHeight: 420 }"
       row-key="_rowKey"
       v-model:page="query.page"
       v-model:page-size="query.pageSize"
@@ -487,6 +533,12 @@ const columns: ReTableColumn[] = [
 </template>
 
 <style scoped>
+/* 顶部有统计区：页面改成自然流（表格同时 fill:false），内容超出由 el-main 滚动，
+   避免把表格压进半屏高度里 */
+.online-page {
+  height: auto;
+  min-height: 100%;
+}
 .online-total {
   display: inline-flex;
   align-items: center;

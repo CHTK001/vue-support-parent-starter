@@ -57,6 +57,10 @@ export default {
     // Prompt forms (user-definable in role settings; build always exists)
     runModeFormBuild: 'Build',
     runModeFormBuildDesc: 'Execute directly, confirm as you go',
+    runModeFormPlan: 'Plan',
+    runModeFormPlanDesc: 'Propose a plan first, execute after approval',
+    runModeFormBuildx: 'Build X',
+    runModeFormBuildxDesc: 'Codex CLI system prompt, works as a terminal coding agent',
     runModeFormEmpty: 'No prompt form available',
 
     // AttachmentPopover.vue
@@ -407,6 +411,23 @@ export default {
     executingSteps: 'Executing {n} steps',
     executingStepsWithCompleted: 'Executing {n} steps, {m} completed',
     executedSteps: '{n} steps executed',
+  },
+
+  // ── 并排生成 (P1-3): run the same prompt across 2~3 models in parallel ──
+  compare: {
+    title: 'Side-by-side',
+    pickModels: 'Pick models (2~3)',
+    prompt: 'Prompt',
+    promptPlaceholder: 'Enter the content to generate…',
+    generate: 'Generate side by side',
+    stop: 'Stop',
+    emptyHint: 'Pick 2~3 models and a prompt, then click Generate',
+    running: 'Running',
+    done: 'Done',
+    failed: 'Failed',
+    waiting: 'Waiting',
+    laneFailed: 'This model failed',
+    laneEmpty: '(no content)',
   },
 
   // ── 消息操作 ──

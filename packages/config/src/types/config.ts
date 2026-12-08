@@ -1057,12 +1057,14 @@ export interface MetalsConfig {
  * 大屏配置（DataV / 业务自建大屏）
  *
  * 开启后：
- *   - 顶栏 Header 显示大屏图标入口
- *   - 路由表注入独立大屏路由（默认 /bigscreen，独立窗口打开）
- *   - 大屏页面鉴权遵循路由白名单（routeConfig.whiteList）
+ *   - 顶栏 Header 在用户具备「监控管理」权限时显示大屏图标入口
+ *   - 点击在弹出层内展示应用注册的大屏页面（见 theme 的 bigscreenRegistry）
+ *
+ * <p>`url` / `windowFeatures` 保留给仍按路由 / 新窗口方式集成大屏的外部应用；
+ * 顶栏入口本身不再新开窗口或跳页。</p>
  */
 export interface BigscreenConfig {
-  /** 是否启用大屏功能（顶栏入口 + 路由注入） */
+  /** 是否启用大屏功能（顶栏入口；还需用户具备「监控管理」权限） */
   enable: boolean;
   /** 大屏路由路径（默认 /bigscreen；可改为子路径如 /datav/main） */
   url: string;
@@ -1150,8 +1152,8 @@ export interface PerformanceConfig {
  * 前端写死导出。模型与凭据的唯一真相源是「模型管理」；当前选中的对话模型持久化在
  * localStorage（{@code ai-chat-selected-model}），不在本配置里。</p>
  *
- * <p>以下字段中，仅 enable / aiChatEnabled / aiChatCharacter / aiChatModelUrl /
- * aiChatCharacterSize / aiChatSkin 仍生效；其余已废弃（保留仅为兼容已发布的
+ * <p>以下字段中，仅 enable / aiChatEnabled / aiChatCharacter / aiChatCompanion /
+ * aiChatModelUrl / aiChatCharacterSize / aiChatSkin 仍生效；其余已废弃（保留仅为兼容已发布的
  * app.yaml，运行时不再读取或仅作兜底）。</p>
  */
 export interface AiChatConfig {
@@ -1185,6 +1187,8 @@ export interface AiChatConfig {
   aiChatSummaryRetainRounds: number;
   /** AI 助手形象：2d=图标/渐变皮肤，3d=GLB 模型 */
   aiChatCharacter: "2d" | "3d";
+  /** AI 悬浮助手伙伴：由 pages/ai 的伙伴卡片选择并持久化 */
+  aiChatCompanion?: string;
   /** 3D 形象 GLB 模型地址 */
   aiChatModelUrl: string;
   /** AI 助手形象尺寸（px） */

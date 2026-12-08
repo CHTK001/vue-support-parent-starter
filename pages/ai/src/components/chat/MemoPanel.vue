@@ -71,7 +71,7 @@
       </div>
     </template>
     <template v-else>
-      <ReEmpty :text="t('chat.memo.loading')" :image-size="60" />
+      <ReEmpty :description="t('chat.memo.loading')" :image-size="60" />
     </template>
 
     <!-- ============ 最新压缩状态 ============ -->
@@ -167,7 +167,7 @@
         </div>
       </template>
       <template v-else>
-        <ReEmpty :text="t('chat.memo.noCompressRecords')" :image-size="60" />
+        <ReEmpty :description="t('chat.memo.noCompressRecords')" :image-size="60" />
       </template>
     </div>
 
@@ -277,7 +277,7 @@
         </div>
       </template>
       <template v-else>
-        <ReEmpty :text="t('chat.memo.noCompressRecords')" :image-size="80" />
+        <ReEmpty :description="t('chat.memo.noCompressRecords')" :image-size="80" />
       </template>
       <template #footer>
         <span class="dialog-footer">
@@ -300,7 +300,7 @@ import { usePopup } from '@/composables/usePopup';
 import { Close, Edit, Delete, Refresh, MagicStick, QuestionFilled, List } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
 import LTooltip from '@/components/ui/LTooltip.vue';
-import ReEmpty from '@/components/ui/ReEmpty.vue';
+import ReEmpty from '@repo/ui/re-empty';
 import ReButton from '@repo/ui/re-button';
 import ReTag from '@repo/ui/re-tag';
 

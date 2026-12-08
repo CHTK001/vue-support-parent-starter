@@ -49,8 +49,12 @@ await installUi(app, { components: ['ReCharts'] })
 | [ECharts 图表](./docs/ECharts/readme.md) | `line/area/bar/pie/donut/radar/funnel/scatter/gauge/sankey/custom` | 通用数值图表 |
 | [AtlasChart](./docs/AtlasChart/readme.md) | `type="atlas"` | 关系星图 |
 | [OrbitChart](./docs/OrbitChart/readme.md) | `type="orbit"` | 覆盖率轨道 |
+| [IntegrationsChart](./docs/IntegrationsChart/readme.md) | `type="integrations"` | 集成环：双向旋转的图标轨道 + 中心脉冲，悬停/选中牵连线 |
 | [MatrixChart](./docs/MatrixChart/readme.md) | `type="matrix"` | 行列强度矩阵 |
 | [RaceChart](./docs/RaceChart/readme.md) | `type="race"` | 多帧条形竞速 |
+| [MultiplesChart](./docs/MultiplesChart/readme.md) | `type="multiples"` | 小型多指标：共享十字准线的纵向迷你趋势行 |
+| [TreemapChart](./TreemapChart.vue) | `type="treemap"` | 矩形树图：面积 = 数值，点击下钻 + 面包屑 |
+| [IsometricChart](./docs/IsometricChart/readme.md) | `type="isometric"` | 立体柱图：等距投影的行 × 列柱矩阵，口径切换 + 行列联动 |
 | [D3Chart](./docs/D3Chart/readme.md) | `type="sankey" engine="d3"` | SVG 桑基图 |
 | [ReChartFlow](./docs/ReChartFlow/readme.md) | `type="flow"` | G6 树形流线图 |
 | [ContextModeIcon](./docs/ContextModeIcon/readme.md) | 命名导出 | 上下文切换图标 |
@@ -83,7 +87,7 @@ await installUi(app, { components: ['ReCharts'] })
 | `contextMode` | `area \| dots \| gauge` | `area`；heatmap 分类模式强制 `dots` |
 | `contextChrome` | `boolean` | `true`，显示上下文头部、统计、图例 |
 | `contextClickToExpand` | `boolean` | `true`，点击切片展开明细；关闭后切片不触发点击事件 |
-| `atlas` / `orbit` / `matrix` / `race` | 对应 `ReChart*Data` | 无，各自类型的数据 |
+| `atlas` / `orbit` / `matrix` / `race` / `treemap` / `integrations` | 对应 `ReChart*Data` | 无，各自类型的数据 |
 | `zoomable` | `boolean` | `false`，星图缩放控件 |
 | `raceChrome` / `raceAutoplay` | `boolean` | 均为 `true`，竞速控制条和自动播放 |
 | `views` | `ViewPane[]` | `[]`，多视图配置 |
@@ -101,7 +105,7 @@ await installUi(app, { components: ['ReCharts'] })
 | `context-mode-change` | `ContextViewMode` | 上下文内部切换画法，可用于写回 `contextMode` |
 | `context-click` | `ContextSlice` | 上下文切片点击 |
 | `view-change` | `{ key, type }` | 多视图切换 |
-| `select` | `ReChartSelectPayload` | atlas/orbit/matrix/race；带 `type` 和对应 id 或行列 key |
+| `select` | `ReChartSelectPayload` | atlas/orbit/integrations/matrix/race/treemap；带 `type` 和对应 id、行列 key，树图另带 `node` / `path` / `depth` / `drill` |
 
 | 插槽 | 参数 | 作用 |
 | --- | --- | --- |

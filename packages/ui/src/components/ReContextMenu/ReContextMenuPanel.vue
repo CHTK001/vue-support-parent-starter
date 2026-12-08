@@ -178,7 +178,7 @@ defineExpose({ id: panelId, focus, contains });
 .re-ctx-item > svg, .re-ctx-item > .re-icon, .re-ctx-item > .el-icon { flex: none; width: 15px; height: 15px; font-size: 15px; }
 .re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .re-ctx-item:hover:not(.is-disabled), .re-ctx-item:focus-visible, .re-ctx-item.is-open { background: var(--bg-elevated); color: var(--brand-700); }
-.re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--brand-500), var(--focus-ring); }
+.re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--brand-500); }
 .re-ctx-item.is-danger { color: var(--el-color-danger); }
 .re-ctx-item.is-danger:hover:not(.is-disabled) { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
 .re-ctx-item.is-warning { color: var(--el-color-warning); }

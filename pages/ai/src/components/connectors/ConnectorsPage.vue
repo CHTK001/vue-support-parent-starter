@@ -208,7 +208,7 @@ import QqBindForm from './bind-forms/QqBindForm.vue'
 
 
 import ReDialog from '@repo/ui/re-dialog';
-import ReNumberInput from '@/components/ui/ReNumberInput.vue';
+import ReNumberInput from '@repo/ui/re-input-number';
 import { ReFormItem, ReOption, ReDivider } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 

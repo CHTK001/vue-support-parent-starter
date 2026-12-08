@@ -12,6 +12,8 @@ export interface RuntimeProvider {
 
 export interface ManagedAgent {
   agent_id: string
+  parent_id?: string | null
+  sort_order?: number | null
   name: string
   description?: string | null
   role?: string | null
@@ -34,6 +36,7 @@ export interface AgentForm {
   providerId: string
   model: string
   runtimeProvider: string
+  sortOrder: number
   enabled: boolean
   mcpMode: CapabilitySwitch
   mcpInherit: boolean
@@ -67,7 +70,7 @@ export interface AgentForm {
 
 export const createForm = (): AgentForm => ({
   agentName: '', description: '', role: '', instruction: '', systemPrompt: '',
-  providerId: '', model: '', runtimeProvider: '', enabled: true,
+  providerId: '', model: '', runtimeProvider: '', sortOrder: 0, enabled: true,
   mcpMode: 'inherit', mcpInherit: true, mcpServers: [], subAgentMode: 'inherit',
   skillsInherit: true, defaultSkills: [], memory: true, planning: false,
   mode: '', shellTool: true, planMaxTask: 0, maxToolIterations: 0, maxTotalTokens: '0',
@@ -117,7 +120,7 @@ export function normalizeForm(source?: ManagedAgent | Record<string, unknown>): 
     agentName: asText(source.name), description: asText(source.description), role: asText(source.role),
     instruction: asText(source.instruction), systemPrompt: asText(source.system_prompt),
     providerId: asText(source.provider_id), model: asText(source.model),
-    runtimeProvider: asText(strategy.runtime_provider), enabled: source.enabled !== false,
+    runtimeProvider: asText(strategy.runtime_provider), sortOrder: asInt(source.sort_order), enabled: source.enabled !== false,
     mcpMode: asSwitch(strategy.mcp_mode ?? (strategy.mcp === undefined ? 'inherit' : asBool(strategy.mcp, true) ? 'on' : 'off')),
     mcpInherit: source.mcp_ids == null, mcpServers: asList(source.mcp_ids),
     subAgentMode: asSwitch(strategy.sub_agent_mode), skillsInherit: source.skill_ids == null,
@@ -144,7 +147,7 @@ export function agentPayload(form: AgentForm, previous?: ManagedAgent): Record<s
   return {
     name: form.agentName.trim(), description: form.description, role: form.role,
     instruction: form.instruction, system_prompt: form.systemPrompt,
-    provider_id: form.providerId || null, model: form.model || null, enabled: form.enabled,
+    provider_id: form.providerId || null, model: form.model || null, enabled: form.enabled, sort_order: form.sortOrder,
     mcp_ids: form.mcpInherit ? null : [...form.mcpServers], skill_ids: form.skillsInherit ? null : [...form.defaultSkills],
     strategy: {
       ...strategy, runtime_provider: form.runtimeProvider || null, mode: form.mode || null,
@@ -171,6 +174,7 @@ export function agentPayload(form: AgentForm, previous?: ManagedAgent): Record<s
 
 const RUNTIME_FEATURE_LABELS: Record<string, string> = {
   mcp: 'MCP', skills: '技能', memory: '记忆体', planning: '规划', 'shell-control': 'Shell 控制',
+  'plan-task-limit': '规划任务上限', 'tool-iterations': '工具循环轮数',
   'decision-risk': '风险决策', 'decision-tool': '决策工具', retry: '重试', compression: '上下文压缩',
   budget: '预算', stream: '流式输出', resume: '暂停恢复', 'native-read-only': '原生只读',
 }

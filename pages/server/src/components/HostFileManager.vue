@@ -164,7 +164,7 @@
               <div v-else-if="!col.loading && !col.files.length" class="we-col-empty">空文件夹</div>
             </div>
             <!-- 预览列（文件） -->
-            <div v-else v-loading="col.previewLoading" class="we-col-preview">
+            <div v-else v-loading="!!col.previewLoading" class="we-col-preview">
               <img v-if="col.previewUrl" :src="col.previewUrl" class="we-col-preview-img" />
               <span v-else class="we-col-preview-icon" v-html="iconSvg(col.file, 72)"></span>
               <b class="we-col-preview-name">{{ col.file.name }}</b>

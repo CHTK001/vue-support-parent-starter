@@ -57,10 +57,13 @@ function warnRejectedRemoteKey(path: string, reason: string): void {
  * 不得把它重新打开，否则前端会去请求本应用后端根本没实现的接口（404），
  * 与「开关没开时一个请求都不发」的口径相悖。</p>
  *
- * <p>只保护这一小组能力位，不改动通用优先级（远程仍可调品牌、登录、菜单等）；
- * 应用不写 {@code false} 时完全保持原行为（远程为主）。</p>
+ * <p>只保护部署侧明确关闭的能力位，不改动通用优先级（远程仍可调品牌、登录文案、菜单等）；
+ * 应用不写 {@code false} 时完全保持原行为（远程为主）。登录验证码／滑块也属于
+ * 部署侧能力：本地验收宿主明确关闭后，远程默认设置不能把它重新打开。</p>
  */
 const DEPLOYMENT_CAPABILITY_PATHS = [
+  "login.captcha",
+  "login.slider",
   "other.avatarFrame.enable",
   "other.wallpaper.enable",
   "other.ornament.enable",

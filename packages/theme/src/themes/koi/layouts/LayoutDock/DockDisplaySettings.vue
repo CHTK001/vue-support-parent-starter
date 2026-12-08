@@ -9,6 +9,7 @@
         :options="[
           { label: t('themeConfig.interface.dockMode.existing'), value: 'existing' },
           { label: t('themeConfig.interface.dockMode.minimal'), value: 'minimal' },
+          { label: t('themeConfig.interface.dockMode.island'), value: 'island' },
         ]"
       />
     </div>

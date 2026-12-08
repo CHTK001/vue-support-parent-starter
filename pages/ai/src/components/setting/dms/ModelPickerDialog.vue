@@ -78,7 +78,7 @@ import {
   Folder24Regular, DocumentText24Regular, ArrowRight24Regular,
 } from "@vicons/fluent"
 import ReDialog from '@repo/ui/re-dialog'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 import ReTag from '@/components/ui/ReTag.vue'
 import ModelRowLogo from '@/components/models/ModelRowLogo.vue'
 

@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import { defineComponent, h, onErrorCaptured, ref, resolveComponent, type Component, type PropType, type VNode } from 'vue'
+import { defineComponent, h, onErrorCaptured, ref, watch, withDirectives, vModelDynamic, type Component, type PropType, type VNode } from 'vue'
 import type { DemoNode } from '../../demos'
+import { previewComponent } from '../../preview-components'
+import { scopedText } from './drafts'
+import ReButton from '@repo/ui/re-button'
 
 /** 事件负载可能带 echarts / THREE 实例等不可序列化对象，序列化失败时退回 String()，避免拖垮整块预览。 */
 function safeSerialize(value: unknown) {
@@ -16,13 +19,7 @@ const emit = defineEmits<{ update: [key: string, value: unknown]; activity: [mes
 const error = ref('')
 const contextMenu = ref<{ open: (x: number, y: number) => void }>()
 onErrorCaptured((e: Error) => { error.value = e.message; return false })
-function scopedText(text: string, scope: Record<string, unknown>) {
-  return text.replace(/{{\s*([\w.]+)\s*}}/g, (_match, path: string) => {
-    const value = path.split('.').reduce<unknown>((current, key) => current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined, scope)
-    if (value == null) return ''
-    return typeof value === 'object' ? JSON.stringify(value) : String(value)
-  })
-}
+watch([() => props.values, () => props.slots], () => { if (error.value) error.value = '' }, { deep: true })
 const ActualExample = defineComponent({
   props: { target: { type: [Object, Function] as PropType<Component>, required: true } },
   setup(p) {
@@ -35,7 +32,14 @@ const ActualExample = defineComponent({
           emit('activity', `${node.name}.modelValue = ${safeSerialize(value)}`)
         }
       }
-      return h(/^[a-z]/.test(node.name) ? node.name : resolveComponent(node.name), componentProps, children ? { default: () => children } : undefined)
+      const target = previewComponent(node.name)
+      if (node.name === 'input' && node.props && Object.prototype.hasOwnProperty.call(node.props, 'modelValue')) {
+        delete componentProps.modelValue
+        return withDirectives(h('input', componentProps), [[vModelDynamic, node.props.modelValue]])
+      }
+      return typeof target === 'string'
+        ? h(target, componentProps, children)
+        : h(target, componentProps, children ? { default: () => children } : undefined)
     }
     return () => {
       const events: Record<string, unknown> = {}
@@ -75,18 +79,18 @@ const ActualExample = defineComponent({
       events.onSelect ||= (value: unknown) => emit('activity', `select: ${safeSerialize(value)}`)
       // 空草稿不能覆盖组件自身的 fallback（拓扑 courier/packet、节点、图例等）。
       const slots: Record<string, (scope?: Record<string, unknown>) => unknown> = Object.fromEntries(Object.entries(props.slots).filter(([key, value]) => key !== 'default' && value.trim()).map(([key, value]) => [key, (scope = {}) => h(props.name === 'ReRouterTopology' && ['courier', 'packet', 'edge-label'].includes(key) ? 'text' : 'span', scopedText(value, scope))]))
-      if (props.slots.default || props.children?.length) slots.default = () => props.children?.map((entry, index) => child(entry, [index])) || props.slots.default
+      if (props.children !== undefined || props.slots.default) slots.default = () => props.children?.map((entry, index) => child(entry, [index])) || props.slots.default
       if (props.name === 'ReTab') {
         if (!Object.prototype.hasOwnProperty.call(props.slots, 'overview')) slots.overview = () => h('p', '这里是概览内容，点击设置切换页签。')
         if (!Object.prototype.hasOwnProperty.call(props.slots, 'settings')) slots.settings = () => h('p', '这里是设置内容。')
       }
-      if (props.name === 'ReTabs') return h(p.target, { ...props.values, ...events }, { default: ({ tab }: { tab: { label: string } }) => h('p', scopedText(props.slots.default || '', { tab })) })
-      if (props.name === 'ReSplitLayout') return h('div', { style: { height: '240px', width: '100%' } }, [h(p.target, { ...props.values, ...events }, { panel: ({ activeTab }: { activeTab: { label: string } }) => h('p', scopedText(props.slots.panel || '', { activeTab })) })])
-      if (props.name === 'ReContextMenu') return h('div', { style: { width: '100%' } }, [h('button', { class: 'docs-button', onClick: (event: MouseEvent) => contextMenu.value?.open(event.clientX, event.clientY) }, '打开右键菜单'), h(p.target, { ...props.values, ...events, ref: contextMenu })])
+      if (props.name === 'ReTabs') return h(p.target, { ...props.values, ...events }, { ...slots, ...(props.children === undefined && props.slots.default ? { default: (scope: Record<string, unknown>) => h('p', scopedText(props.slots.default, scope)) } : {}) })
+      if (props.name === 'ReSplitLayout') return h('div', { style: { height: '240px', width: '100%' } }, [h(p.target, { ...props.values, ...events }, slots)])
+      if (props.name === 'ReContextMenu') return h('div', { style: { width: '100%' } }, [h(ReButton, { onClick: (event: MouseEvent) => contextMenu.value?.open(event.clientX, event.clientY) }, () => '打开右键菜单'), h(p.target, { ...props.values, ...events, ref: contextMenu })])
       if (props.name === 'ReRailSplit') return h('div', { style: { display: 'flex', width: '100%', height: '160px' } }, [h('div', { style: { width: `${props.values.width}px`, background: 'var(--bg-fill)' } }, '左侧内容'), h(p.target, { ...props.values, ...events }), h('div', { style: { flex: 1 } }, '拖动分隔条调整宽度')])
-      if (props.name === 'ReProcessTask') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events })])
+      if (props.name === 'ReProcessTask') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events }, slots)])
       // ReCarousel 根节点是 height:100%，必须有确定高度的容器才能看到画面
-      if (props.name === 'ReCarousel') return h('div', { style: { width: '100%', height: '220px' } }, [h(p.target, { ...props.values, ...events }, { ...slots, default: ({ item, index, active }: { item: unknown; index: number; active: boolean }) => h('span', scopedText(props.slots.default || '', { item, index, active })) })])
+      if (props.name === 'ReCarousel') return h('div', { style: { width: '100%', height: '220px' } }, [h(p.target, { ...props.values, ...events }, { ...slots, ...(props.children === undefined && props.slots.default ? { default: (scope: Record<string, unknown>) => h('span', scopedText(props.slots.default, scope)) } : {}) })])
       return h(p.target, { ...props.values, ...events }, slots)
     }
   },

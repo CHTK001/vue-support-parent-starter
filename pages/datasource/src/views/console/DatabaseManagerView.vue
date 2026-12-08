@@ -13290,6 +13290,9 @@ onBeforeUnmount(() => {
 .dbm :deep(.vxe-table--striped tr.vxe-body--row:nth-child(even) > .vxe-body--column) {
   background-color: var(--bg-fill);
 }
+.dbm :deep(.vxe-table--striped tr.vxe-body--row.row--hover > .vxe-body--column) {
+  background-color: var(--bg-hover);
+}
 .dbm :deep(.vxe-table--render-default .vxe-table--border-line) {
   border-color: var(--border-default);
 }
@@ -13329,7 +13332,11 @@ onBeforeUnmount(() => {
   .dbm-toolbar :deep(.rs-btn),
   .dbm-ide-actions :deep(.rs-btn),
   .dbm-explorer-actions :deep(.rs-btn),
-  .dbm-tab { transition: none; }
+  .dbm-tab {
+    transition: none;
+    transition-duration: 0ms !important;
+    animation: none;
+  }
 }
 </style>
 

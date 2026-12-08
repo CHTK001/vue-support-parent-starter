@@ -165,7 +165,7 @@ function runProgress(
     after();
   };
 
-  sse = openDockerSse(url, { method, body }, {
+  sse = openDockerSse(props.hostId, url, { method, body }, {
     onEvent: (event, data) => {
       if (event === "step") prog.lines.push(`▶ ${data}`);
       else if (event === "log") prog.lines.push(data);

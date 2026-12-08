@@ -530,7 +530,7 @@ import {
   deriveCapabilitySwitches,
   deriveFetchedModelConfig,
 } from './model.utils'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'

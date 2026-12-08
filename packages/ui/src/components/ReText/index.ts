@@ -4,6 +4,8 @@
  * 在 el-text 全部能力的基础上，叠加两项防抓取能力：
  *  - ocr：canvas 防 OCR 渲染（secure-render-text）
  *  - obfuscate：动态字体混淆（字符位图 + PUA 乱码文本）
+ * 另有一项阅读辅助（与上面两项互斥，优先级 ocr > focus > obfuscate）：
+ *  - focus：逐句聚焦阅读（当前句清晰、其余模糊 + 指示条）
  *
  * 按需引入：import ReText from "@repo/ui/re-text";
  */

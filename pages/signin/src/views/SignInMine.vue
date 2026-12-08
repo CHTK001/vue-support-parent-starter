@@ -1,25 +1,36 @@
 <script setup lang="ts">
 /**
  * 用户签到页面
+ *
+ * <p>展示签到统计、月度日历与经验等级卡片。经验等级开启时由等级卡片承担签到动作，
+ * 经验等级关闭或等级服务不可用时回退到原有签到动作卡片，签到与积分链路保持不变。</p>
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
 
-import {useSocketService, message} from "@repo/core";
+import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
-import { checkToday, doSignIn, getCalendar, getStats } from "../api/signinApi";
+import { checkToday, doSignIn, getCalendar, getLevelState, getStats } from "../api/signinApi";
 import ReSignInStatCard from "../components/ReSignInStatCard.vue";
 import ReSignInCalendar from "../components/ReSignInCalendar.vue";
 import ReSignInActionCard from "../components/ReSignInActionCard.vue";
-import type { SignInDay, SignInResult, SignInStats } from "../api/types";
+import ReSignInLevelCard from "../components/ReSignInLevelCard.vue";
+import type { SignInDay, SignInLevelState, SignInResult, SignInStats } from "../api/types";
 
 const userStore = useUserStore();
 const userId = computed(() => userStore.userInfo?.userId ?? userStore.userId);
+const userName = computed(() => userStore.nickname || userStore.userInfo?.nickname || userStore.username || "");
+const avatar = computed(() => userStore.avatar || userStore.userInfo?.avatar || "");
 
-const stats = ref<SignInStats>({});
+const stats = ref<Partial<SignInStats>>({});
 const signing = ref(false);
 const signed = ref(false);
 const calendarDays = ref<(SignInDay | null)[]>([]);
 const currentMonth = ref("");
+const levelState = ref<SignInLevelState | null>(null);
+const levelUp = ref(false);
+const gainedXp = ref(0);
+
+let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -47,18 +58,58 @@ function buildCalendar(days: SignInDay[]) {
 
 async function loadData() {
   if (!userId.value) return;
-  try {
-    const [statsRes, todayRes, calRes] = await Promise.all([
-      getStats(userId.value),
-      checkToday(userId.value),
-      getCalendar(userId.value),
-    ]);
-    stats.value = (statsRes?.data ?? {}) as SignInStats;
-    signed.value = !!todayRes?.data?.signed;
-    buildCalendar((calRes?.data ?? []) as SignInDay[]);
-  } catch (e) {
-    message.error((e as Error)?.message ?? "加载签到数据失败");
+  const [statsRes, todayRes, calRes, levelRes] = await Promise.allSettled([
+    getStats(userId.value),
+    checkToday(userId.value),
+    getCalendar(userId.value),
+    getLevelState(userId.value),
+  ]);
+  let failed = false;
+  if (statsRes.status === "fulfilled") {
+    stats.value = (statsRes.value?.data ?? {}) as SignInStats;
+  } else {
+    failed = true;
   }
+  if (todayRes.status === "fulfilled") {
+    signed.value = !!todayRes.value?.data?.signed;
+  } else {
+    failed = true;
+  }
+  if (calRes.status === "fulfilled") {
+    buildCalendar((calRes.value?.data ?? []) as SignInDay[]);
+  } else {
+    failed = true;
+  }
+  // 等级服务不可用时隐藏等级卡片并回退普通签到卡片，不影响签到主链路
+  levelState.value = levelRes.status === "fulfilled"
+    ? ((levelRes.value?.data ?? null) as SignInLevelState | null)
+    : null;
+  if (failed) {
+    message.error("加载签到数据失败");
+  }
+}
+
+/** 展示本次签到获得的经验飘字，并按时收起升级反馈 */
+function flashFeedback(gained: number, leveledUp: boolean) {
+  gainedXp.value = gained > 0 ? gained : 0;
+  levelUp.value = leveledUp;
+  if (feedbackTimer) {
+    clearTimeout(feedbackTimer);
+  }
+  feedbackTimer = setTimeout(() => {
+    gainedXp.value = 0;
+    levelUp.value = false;
+  }, 2400);
+}
+
+/** 重新加载数据并对比等级，返回是否升级以及最新的等级快照 */
+async function refreshWithLevelFeedback(gained: number) {
+  const beforeLevel = levelState.value?.enabled ? (levelState.value.level ?? 0) : 0;
+  await loadData();
+  const after = levelState.value;
+  const leveledUp = !!after?.enabled && beforeLevel > 0 && (after.level ?? 0) > beforeLevel;
+  flashFeedback(gained, leveledUp);
+  return { leveledUp, after };
 }
 
 async function handleSignIn() {
@@ -69,8 +120,12 @@ async function handleSignIn() {
     const result = res?.data as SignInResult;
     if (result?.success) {
       signed.value = true;
-      message.success(`签到成功！获得 ${result.todayPoints} 积分，连续 ${result.streak} 天`);
-      await loadData();
+      const { leveledUp, after } = await refreshWithLevelFeedback(result.todayPoints ?? 0);
+      if (leveledUp && after) {
+        message.success(`签到成功！获得 ${result.todayPoints} 积分，升到 Lv.${after.level} ${after.title ?? ""}`.trim());
+      } else {
+        message.success(`签到成功！获得 ${result.todayPoints} 积分，连续 ${result.streak} 天`);
+      }
     } else {
       message.warning(result?.msg ?? "签到失败");
       if (result?.alreadySigned) signed.value = true;
@@ -89,24 +144,26 @@ function bindSocket() {
   if (!service) return;
   unsub = service.subscribe("signin", "done", (msg) => {
     const payload = msg.data as Record<string, unknown> | undefined;
-    if (payload) {
-      const result = payload.result as SignInResult | undefined;
-      if (result && !result.alreadySigned) {
-        signed.value = true;
-        message.success(`签到成功！获得 ${result.todayPoints} 积分`);
-        loadData();
-      }
+    if (!payload) return;
+    const result = payload.result as SignInResult | undefined;
+    if (result && !result.alreadySigned) {
+      signed.value = true;
+      message.success(`签到成功！获得 ${result.todayPoints} 积分`);
+      void refreshWithLevelFeedback(result.todayPoints ?? 0);
     }
   });
 }
 
 onMounted(() => {
-  if (userId.value) loadData();
+  if (userId.value) void loadData();
   bindSocket();
 });
 
 onUnmounted(() => {
   unsub?.();
+  if (feedbackTimer) {
+    clearTimeout(feedbackTimer);
+  }
 });
 </script>
 
@@ -129,7 +186,19 @@ onUnmounted(() => {
 
       <div class="grid gap-6 lg:grid-cols-3">
         <ReSignInCalendar :days="calendarDays" :current-month="currentMonth" :signed="signed" />
+        <ReSignInLevelCard
+          v-if="levelState && levelState.enabled"
+          :state="levelState"
+          :signed="signed"
+          :signing="signing"
+          :avatar="avatar"
+          :user-name="userName"
+          :level-up="levelUp"
+          :gained-xp="gainedXp"
+          @sign-in="handleSignIn"
+        />
         <ReSignInActionCard
+          v-else
           :signed="signed"
           :signing="signing"
           :current-streak="stats.currentStreak ?? 0"

@@ -18,7 +18,6 @@ import { ElDropdown, ElDropdownItem, ElDropdownMenu } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReInput from "@repo/ui/re-input";
-import ReSegmented from "@repo/ui/re-segmented";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
 import { formatDuration } from "@repo/ui/re-time";
@@ -228,18 +227,15 @@ const graphVersion = ref(0);
 const flow = ref<FlowLevel>(emptyDsl());
 const engine = shallowRef<FlowGraphEngine | null>(null);
 /**
- * 渲染内核：默认 X6 平面，可在画布工具条切到 Three.js 2.5D。
+ * 渲染内核：默认 SVG.js 自绘（最轻、完全走 koi 令牌），可在画布工具条切到
+ * X6 平面或 Three.js 2.5D。
  *
  * <p>切换只换渲染实例，节点与连线的业务数据由 ReFlowGraph 内部交接；
  * 选区、撤销历史与临时菜单随实例重建清空。</p>
  */
-const engineKind = ref<FlowGraphEngineKind>("x6");
-const engineOptions = [
-  { label: "平面", value: "x6" },
-  { label: "2.5D", value: "25d" },
-];
+const engineKind = ref<FlowGraphEngineKind>("svg");
 function changeEngine(value: string | number | boolean) {
-  engineKind.value = value === "25d" ? "25d" : "x6";
+  engineKind.value = value === "25d" ? "25d" : value === "x6" ? "x6" : "svg";
 }
 /**
  * ReFlowGraph 组件实例。
@@ -1647,6 +1643,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
     <ReFlowGraph
       ref="graphRef"
       :data="graphData"
+      responsive
       :engine="engineKind"
       :node-types="nodeTypes"
       :properties-title="panelTitle"
@@ -1663,13 +1660,33 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
       @edge-connected="onEdgeConnected"
     >
       <template #toolbar>
-        <!-- 渲染内核切换：数据与业务规则不变，只换画布实现 -->
-        <ReSegmented
-          :model-value="engineKind"
-          :options="engineOptions"
-          size="small"
-          aria-label="画布内核"
-          @update:model-value="changeEngine"
+        <!-- 渲染内核切换：与工具条其余操作同一套方形图标 + tip，不再用文字分段 -->
+        <ReButton
+          layout="square"
+          :type="engineKind === 'svg' ? 'primary' : undefined"
+          :plain="engineKind === 'svg'"
+          icon="Connection"
+          tip="SVG 画布（缺省，SVG.js 自绘）"
+          :aria-pressed="engineKind === 'svg'"
+          @click="changeEngine('svg')"
+        />
+        <ReButton
+          layout="square"
+          :type="engineKind === 'x6' ? 'primary' : undefined"
+          :plain="engineKind === 'x6'"
+          icon="Grid"
+          tip="平面画布（X6）"
+          :aria-pressed="engineKind === 'x6'"
+          @click="changeEngine('x6')"
+        />
+        <ReButton
+          layout="square"
+          :type="engineKind === '25d' ? 'primary' : undefined"
+          :plain="engineKind === '25d'"
+          icon="Box"
+          tip="2.5D 画布（Three.js）"
+          :aria-pressed="engineKind === '25d'"
+          @click="changeEngine('25d')"
         />
       </template>
       <template #properties>
@@ -1691,8 +1708,8 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
         <template v-if="nodeForm && selectedMeta">
           <div v-if="nodeForm.shape !== 'end'" class="step-actions">
             <ElDropdown trigger="click" @command="(shape: string) => appendStep(shape)"><ReButton icon="Plus">添加分支步骤</ReButton><template #dropdown><ElDropdownMenu><ElDropdownItem v-for="meta in appendOptions" :key="meta.shape" :command="meta.shape">{{ meta.label }}</ElDropdownItem></ElDropdownMenu></template></ElDropdown>
-            <ReButton v-if="metaMap.condition && metaMap.end" @click="appendStep('condition', 'branch')">条件分支</ReButton>
-            <ReButton v-if="metaMap.end" @click="appendStep('end', 'exception')">异常路径</ReButton>
+            <ReButton v-if="metaMap.condition && metaMap.end" layout="square" icon="Share" tip="条件分支" @click="appendStep('condition', 'branch')" />
+            <ReButton v-if="metaMap.end" layout="square" icon="Warning" tip="异常路径" @click="appendStep('end', 'exception')" />
           </div>
           <p v-if="incomingCount > 1" class="field-tip">此节点有 {{ incomingCount }} 条入线，每次到达分别执行；如需处理一批数据，请在上游组织集合，再配置循环或子流程。</p>
           <!--
@@ -1771,9 +1788,7 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
               </div>
               <div class="field">
                 <div class="field-label">连线操作</div>
-                <ReButton  type="danger" plain @click="removeSelectedEdge">
-                  删除这条连线
-                </ReButton>
+                <ReButton layout="square" type="danger" plain icon="Delete" tip="删除这条连线" @click="removeSelectedEdge" />
               </div>
             </div>
 
@@ -1902,6 +1917,12 @@ defineExpose({ load, getGraph, addNode, startWith, shapeIssues, autoOptimize, fo
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 10px 14px;
   align-content: start;
+}
+
+/* 流程属性只有一个「运行超时」字段：auto-fill 会把它塞进第一列，
+   宽面板里控件仍是 230px、右侧留一大片空白；这里固定单列占满。 */
+.pane-grid--flow {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* 状态条（UI 稿底栏）：跨满整行，上分隔线；绿＝体检通过，橙＝首个问题 */

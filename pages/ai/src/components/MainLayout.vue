@@ -105,9 +105,15 @@ const pollStationMessages = async () => {
   try {
     const unread = await messageStore.refreshUnread()
     if (lastKnownUnread !== null && unread > lastKnownUnread) {
-      await messageStore.loadHistory(1, 20)
+      // loadHistory 单飞：若本次被跳过或失败（返回 false），不推进基线，
+      // 下一轮轮询会继续尝试，避免新消息永远拉不到。
+      const loaded = await messageStore.loadHistory(1, 20)
+      if (loaded) {
+        lastKnownUnread = unread
+      }
+    } else {
+      lastKnownUnread = unread
     }
-    lastKnownUnread = unread
   } catch {
     // 消息接口未就绪时静默跳过，不影响主流程
   }

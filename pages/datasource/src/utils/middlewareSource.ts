@@ -48,6 +48,14 @@ export interface MiddlewareSourceState {
   /** 非空即「读不到真实数据」的原因，页面据此提示 */
   gap: Ref<string>;
   /**
+   * 是否已完成至少一次真实探测。
+   *
+   * <p>状态标签不能默认「正常」：页面刚挂载、首个接口还没回来时，
+   * 「正常」只是初始值而不是探测结论。只有 ready/fail 落定后才允许显示
+   * 正常/读取失败，之前一律显示「检测中」。</p>
+   */
+  probed: Ref<boolean>;
+  /**
    * 解析数据源：优先路由参数 datasourceId，宽松模式下缺省取该类型的第一个数据源。
    *
    * @param preloaded 页面已经拉到的数据源列表。Nginx / Prometheus 进页面时要先用列表填下拉，
@@ -95,6 +103,7 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
   const datasourceId = ref<number | undefined>(Number.isFinite(queryId) && queryId > 0 ? queryId : undefined);
   const source = ref<DataSourceInfo | null>(null);
   const gap = ref("");
+  const probed = ref(false);
   /** 当前页的数据源类型，只用于把「连不上」的提示写具体（Neo4j / Nacos …） */
   let sourceType = "";
   /**
@@ -172,6 +181,7 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
 
   const bind = async (type: string, preloaded?: DataSourceInfo[]) => {
     sourceType = type;
+    probed.value = false;
     try {
       if (datasourceId.value) {
         const found = await fetchDataSource(datasourceId.value);
@@ -202,6 +212,7 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
   };
 
   const fail = (error: unknown, api: string) => {
+    probed.value = true;
     const msg = String((error as Error)?.message ?? error ?? "").trim();
     // 目标实例压根连不上：这类原因跟「接口不存在」「业务报错」的处理方式完全不同，
     // 必须单独说清是哪个地址连不上，使用者才知道该去看实例还是看后端
@@ -224,6 +235,7 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
   };
 
   const ready = (api?: string) => {
+    probed.value = true;
     if (!api) {
       clearGap();
       return;
@@ -232,7 +244,7 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
     if (failures.delete(api)) renderGap();
   };
 
-  return { datasourceId, source, gap, bind, fail, ready, readField };
+  return { datasourceId, source, gap, probed, bind, fail, ready, readField };
 }
 
 /**

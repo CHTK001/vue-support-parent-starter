@@ -110,7 +110,7 @@
            挂到输入卡这一层后，宽度与 + 弹层同口径（整张输入卡），位置在卡片上方。 -->
       <CommandPicker v-if="commandPickerVisible" ref="commandPickerRef" :visible="commandPickerVisible"
         :items="pickerItems" :query="pickerQuery" :selected-index="selectedIndex" :loading="commandsLoading"
-        :trigger="commandTrigger" @select="selectCommand" @close="closeCommandPicker"
+        :trigger="commandTrigger" :anchor="pickerAnchor" @select="selectCommand" @close="closeCommandPicker"
         @update:selected-index="selectedIndex = $event" />
 
       <!-- 隐藏的文件输入框 -->
@@ -216,6 +216,19 @@
               </LTooltip>
             </template>
           </div>
+
+          <!-- 并排生成（P1-3）：与模型选择器同组，同一 prompt 并发跑 2~3 个模型 -->
+          <LTooltip :content="t('chat.compare.title')" placement="top">
+            <button ref="compareButtonRef" class="compare-chip" :class="{ 'is-open': compareVisible }"
+              :aria-label="t('chat.compare.title')" @click.stop="openModelCompare">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4"
+                aria-hidden="true">
+                <rect x="1.5" y="3" width="5.4" height="10" rx="1" />
+                <rect x="9.1" y="3" width="5.4" height="10" rx="1" />
+              </svg>
+            </button>
+          </LTooltip>
+
           <ThinkingEffortPopover v-if="modelReasoningVisible" v-model:visible="thinkingLevelPopoverVisible"
             :anchor-el="thinkingLevelButtonRef" :options="thinkingLevelOptions" :current-value="currentThinkingValue"
             @select="handleThinkingLevelSelect" />
@@ -290,6 +303,12 @@
         :providers="providers" :current-model-id="props.config?.modelId || null"
         @select="handleModelSelect" @favorite-changed="handleFavoriteChanged" />
 
+      <!-- 并排生成（P1-3）：面板惰性加载，prefill 输入框当前草稿 -->
+      <ReDialog v-model="compareVisible" :title="t('chat.compare.title')" width="960px" class="mcg-dialog"
+        :close-on-click-modal="false">
+        <ModelCompareGenerate v-if="compareVisible" :models="models" :initial-prompt="inputContent" />
+      </ReDialog>
+
       <!-- 粘贴文本预览弹窗（利用 el-dialog 原生滚动） -->
       <ReDialog v-model="previewDialogVisible" :title="t('chat.input.previewTitle', { name: previewFileName })"
         width="640px" :close-on-click-modal="false" destroy-on-close class="pasted-preview-dialog"
@@ -310,6 +329,7 @@ import {
   onUnmounted,
   onMounted,
   reactive,
+  defineAsyncComponent,
   type PropType } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElIcon, ElButton, ElTag, ElMessageBox, ElMessage } from "element-plus";
@@ -327,11 +347,17 @@ import { isChatCapableModel } from '@repo/utils/modules/modelCapability';
 
 /** 内置兜底形态标识：build 恒存，形态列表取不到时也要有东西可选 */
 const FORM_KEY_BUILD = 'build';
+/** 第二个内置形态：先出方案再执行 */
+const FORM_KEY_PLAN = 'plan';
+/** 第二个默认 build 形态：承载原 Codex CLI 系统提示词 */
+const FORM_KEY_BUILDX = 'buildx';
 /** 历史默认形态值：不是合法形态 key，读取时一律按 build 归一 */
 const LEGACY_RUN_MODE_NORMAL = 'normal';
 import ThinkingEffortPopover from './chat-input/ThinkingEffortPopover.vue';
 import GoalDialog from './chat-input/GoalDialog.vue';
 import ModelSelectorPanel from './chat-input/ModelSelectorPanel.vue';
+// 并排生成（P1-3）面板：惰性加载，只有打开对话框时才拉取该 chunk（ReDialog 用下方既有 import）
+const ModelCompareGenerate = defineAsyncComponent(() => import('./ModelCompareGenerate.vue'));
 import GoalBar from './GoalBar.vue';
 import AiNextTaskPanel from './AiNextTaskPanel.vue';
 import InputMenuPanel from './chat-input/InputMenuPanel.vue';
@@ -729,6 +755,15 @@ const commandPickerRef = ref<any>();
 const modelPanelVisible = ref(false)
 const modelButtonExpanded = ref(false)
 const modelButtonWidth = ref<string | undefined>()
+// 并排生成（P1-3）：同一 prompt 用 2~3 个模型并发跑，各占一列；需模型清单已就绪
+const compareVisible = ref(false)
+const compareButtonRef = ref<HTMLButtonElement | null>(null)
+
+/** 打开并排生成面板：候选模型不足 2 个时不开放（2~3 个才有意义） */
+function openModelCompare() {
+  if (!modelsLoaded.value || models.value.length < 2) return
+  compareVisible.value = true
+}
 // 输入区统一弹层（指令 / 附件 / MCP）：锚点是输入卡本身，宽度与卡片对齐
 const inputAreaRef = ref<HTMLElement | null>(null)
 const plusButtonRef = ref<any>(null)
@@ -1142,13 +1177,18 @@ const currentRunMode = computed(() => {
  * <p>原先这里是写死的 build/plan 两项。现在形态可由用户自定义，切换器必须渲染
  * 后端给的列表，否则用户在角色里新增的形态在这里选不到。</p>
  *
- * <p>取不到时降级为「只有 build」：build 恒存，会话始终有兜底形态可选。</p>
+ * <p>取不到时降级为「build + plan + buildx」：build 恒存，会话始终有兜底形态可选；
+ * buildx 是第二个默认 build（原 Codex CLI 系统提示词），接口不可用时同样要能选到。</p>
  */
 const promptForms = ref<PromptForm[]>([]);
 const runModeOptions = computed(() => {
   const list = promptForms.value.length
     ? promptForms.value
-    : [{ formKey: FORM_KEY_BUILD, formName: t('chat.input.runModeFormBuild'), formIcon: 'flash', formDescription: t('chat.input.runModeFormBuildDesc') } as PromptForm];
+    : [
+        { formKey: FORM_KEY_BUILD, formName: t('chat.input.runModeFormBuild'), formIcon: 'flash', formDescription: t('chat.input.runModeFormBuildDesc') },
+        { formKey: FORM_KEY_PLAN, formName: t('chat.input.runModeFormPlan'), formIcon: 'clipboard', formDescription: t('chat.input.runModeFormPlanDesc') },
+        { formKey: FORM_KEY_BUILDX, formName: t('chat.input.runModeFormBuildx'), formIcon: 'ep:Monitor', formDescription: t('chat.input.runModeFormBuildxDesc') },
+      ] as PromptForm[];
   return list.map(f => ({
     value: f.formKey,
     label: f.formName || f.formKey,
@@ -2561,6 +2601,40 @@ const abortResponse = () => {
 
 // ==================== 命令选择弹窗（斜杠/艾特） ====================
 /**
+ * 触发选择器的光标锚点（视口坐标）。
+ *
+ * <p>用 Tiptap 的 {@code coordsAtPos} 取当前选区位置，弹层才会贴在正在输入的地方
+ * 出现（多行输入时尤其明显）；取不到时回落到输入卡左上角。向上还是向下展开由
+ * 光标下方的可用空间决定。</p>
+ */
+const pickerAnchor = ref<{ left: number; top: number; placement: 'top' | 'bottom' } | null>(null);
+
+const updatePickerAnchor = (): void => {
+  const view = editor.value?.view;
+  const area = inputAreaRef.value?.getBoundingClientRect();
+  let rect: { left: number; top: number; bottom: number } | null = null;
+  if (view) {
+    try {
+      const coords = view.coordsAtPos(view.state.selection.from);
+      rect = { left: coords.left, top: coords.top, bottom: coords.bottom };
+    } catch {
+      rect = null;
+    }
+  }
+  if (!rect && area) {
+    rect = { left: area.left + 16, top: area.top, bottom: area.top };
+  }
+  if (!rect) return;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const placement: 'top' | 'bottom' = spaceBelow < 260 && rect.top > 260 ? 'top' : 'bottom';
+  pickerAnchor.value = {
+    left: Math.max(8, Math.min(rect.left, window.innerWidth - 240)),
+    top: placement === 'bottom' ? rect.bottom + 6 : rect.top - 6,
+    placement,
+  };
+};
+
+/**
  * 在编辑器里敲 / 、@ 时打开候选弹层。
  *
  * <p>不再 await 网络：旧实现先拉完命令列表才把弹层显示出来，冷缓存时
@@ -2571,6 +2645,7 @@ const openCommandPicker = (query: string = '', trigger: CommandTrigger = 'slash'
   pickerQuery.value = query;
   selectedIndex.value = 0;
   commandTrigger.value = trigger;
+  updatePickerAnchor();
   commandPickerVisible.value = true;
   // $ 技能与 / 命令共用后端的技能清单（slash 缓存），别为同一个列表再开一条请求
   if (trigger === 'skill') {
@@ -3490,19 +3565,32 @@ html.dark .input-area--continues-banner {
 }
 
 /* 命令徽标样式。可点但不可 Tab 聚焦（contenteditable="false"），
-   故只给指针与悬停反馈，不挂焦点环 */
+   故只给指针与悬停反馈，不挂焦点环。
+   视觉与触发选择器同一套：柔和主色底 + 主色文字 + 细边。
+   颜色走 Element Plus 的 koi 映射变量（--el-color-primary*），
+   明暗主题由主题层统一给值，不写死色值。 */
 :deep(.command-badge) {
   display: inline;
   font-size: 12px;
+  font-weight: 500;
   line-height: inherit;
   cursor: pointer;
   user-select: none;
-  background: var(--el-fill-color-light);
-  color: var(--color-text);
-  padding: 0 8px;
-  /* 原值 4px → xs 档 */
-  border-radius: var(--el-radius-xs, 4px);
+  white-space: nowrap;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  padding: 1px 6px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--el-color-primary-light-8);
   margin-right: 4px;
+  transition:
+    background-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out);
+}
+
+:deep(.command-badge:hover) {
+  background: var(--el-color-primary-light-8);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary-light-7);
 }
 
 /* 保留旧样式兼容 */
@@ -3766,6 +3854,40 @@ html.dark .input-area--continues-banner {
 
 .model-chip__name:focus-visible,
 .model-chip__effort:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+/* 并排生成（P1-3）入口：与模型选择器同组的方形图标钮，默认透明、悬停浅底（与工具条一致） */
+.compare-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 28px;
+  width: 28px;
+  padding: 0;
+  margin-left: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, var(--color-text));
+  cursor: pointer;
+  outline: none;
+  border-radius: var(--radius-md, 8px);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.compare-chip:hover {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-color-primary);
+}
+
+.compare-chip.is-open,
+.compare-chip:focus-visible {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  color: var(--el-color-primary);
+}
+
+.compare-chip:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
 

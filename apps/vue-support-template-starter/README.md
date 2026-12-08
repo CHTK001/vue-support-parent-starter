@@ -13,16 +13,24 @@
 | 组件总览（分组入口 + 专项展厅入口） | `/overview` |
 | 分组示例（`basic` / `form` / `data` / `feedback` / `layout` / `visual` / `ai`） | `/gallery/:groupKey` |
 | 可视化大屏（内置七屏 + SciFi 示例屏 + 自定义大屏） | `/bigscreen` |
+| 请求调试台（代码页签 / 复制 / 真实发送 / 响应回显） | `/request-console` |
 | 组件设计对比（五套设计方向） | `/design` |
 | 组件统一样式（弹窗 / 抽屉 / 表格 / 输入 / 加载） | `/style` |
 | 图表与骨架屏 | `/charts` |
 | ReTable 固定列与虚拟滚动验证 | `/table-alignment` |
+| ReTable 远程分页、异步刷新与浮层能力验收 | `/re-table-lab` |
+| 远程选择、搜索、过滤与树组件能力验收 | `/re-remote-select-lab` |
+| 关系图节点、边、布局与动态交互验收 | `/re-relation-graph-lab` |
 | 参考图松鼠 SVG 动作与拓扑搬运 | `/squirrel` |
 | 登录页示例 | `/login-demo` |
 
 展厅路由全部懒加载，只有访问时才拉取对应 chunk；`/bigscreen` 直接复用
 `@pages/bigscreen`（源码目录 `pages/screen`）的真实实现，不复制一份大屏页面。
 展厅页顶部有一条轻量导航（`src/ShowcaseNav.vue`），组件文档页不显示它，保持原版式。
+
+`/request-console` 是请求调试台：请求方法、地址、请求头与请求体可编辑，代码页签（cURL /
+JavaScript / Python）与复制随配置联动；点「发送请求」会真实 `fetch` 目标地址并回显状态码、
+耗时与响应体。不内置示例响应，跨域、证书或网络失败按真实错误展示，地址仅允许 http/https。
 
 ## 入口与装配
 
@@ -65,8 +73,21 @@ pnpm --dir apps/vue-support-template-starter dev
 ## 文档交互
 
 `src/views/docs/catalog.ts` 维护本地示例数据（不发业务写入请求）。所有已提取 Props 都有对应编辑器：基础值、保留原始类型的字面量、JSON、日期和函数源码；JSON 插槽与组合示例会同步到预览和代码草稿，函数源码只写入生成结果、不在文档页执行。
+联合类型参数可切换「JSON 编辑」来输入不同类型的值，失焦后提交；切回表单时按当前值选择控件，不把字符串与布尔值混为同一类型。无效 JSON 保留上次有效的预览与代码值，并就地提示错误。
 组件真实事件记入事件日志；参数与预览分栏用 `ReRailSplit`（宽度持久化、键盘微调、双击复位），预览背景可在容器 / 页面 / 填充之间切换。
 `ReKit` 是安装插件、`ReElementPicker` 会捕获页面点击、需要宿主服务的组件只展示契约与接入前提，不伪造数据。
+
+组合插槽的预览与代码共用节点校验：`name` 使用已登记的公共组件 / ReKit 组合件，或
+`div`、`span`、`p`、`button`、`label`、`input`；`props` 必须是对象，`slot` 是文本，
+`children` 是节点数组。最多 20 层、300 个节点，不接受事件源码或 HTML 注入属性；
+无效 JSON 整体按文本显示，不会挂载部分组件树。组合节点中的 `modelValue` 可交互，
+修改后同步回 JSON 与生成代码，组件按需加载。
+JSON 组件树用于默认插槽，ReTabs / ReCarousel 同样支持；具名插槽使用下述作用域文本。
+
+命名插槽支持 `{{ node.label }}` 一类点路径，预览和生成结果均按同一规则取值，
+不执行 JavaScript 表达式；普通默认插槽里的花括号保留为文本。
+日期编辑器与生成代码按本地时间处理，Date 克隆保留时间与毫秒。
+ReAsync / ReThree 的示例回调保留独立可复制源码，避免生产压缩后的变量名泄漏进示例。
 
 ## 目录
 
@@ -76,6 +97,7 @@ src/DocsApp.vue             locale + 展厅导航
 src/ShowcaseNav.vue         展厅顶部导航
 src/router/index.ts         路由表与展厅清单（单一来源）
 src/views/docs/             组件文档、预览、API 展示、契约类型与示例目录
+src/preview-components.ts  文档与分组示例共用的按需组件解析器
 src/views/Gallery.vue       分组示例渲染器（按需组件 + 错误边界）
 src/views/Overview.vue      组件总览
 src/previews/re-components  设计对比与表格固定列验证
@@ -92,6 +114,9 @@ docs.extractor.ts           构建期契约读取器
 ```sh
 # 类型 + 生产构建（同时校验文档虚拟模块与清单一致性）
 pnpm --dir apps/vue-support-template-starter build
+
+# 生成代码回归：安装清单、公共导入路径、SFC/模板编译与关键草稿行为
+pnpm --dir apps/vue-support-template-starter test:docs
 ```
 
 只做静态检查时也可单独跑 `vue-tsc --noEmit`（与 build 的第一步相同）。

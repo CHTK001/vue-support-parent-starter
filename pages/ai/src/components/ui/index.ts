@@ -9,12 +9,9 @@ export { default as ScrollToBottomButton } from './ScrollToBottomButton.vue'
 export { default as SidebarLayout } from './SidebarLayout.vue'
 export { default as AvatarPreview } from './AvatarPreview.vue'
 export { default as Avatar } from './Avatar.vue'
-export { default as UiButton } from './UiButton.vue'
 export { default as ElSliderOptional } from './ElSliderOptional.vue'
 export { default as SegmentedToggle } from './SegmentedToggle.vue'
 export { default as MarkdownContent } from './MarkdownContent.vue'
-export { default as LiteSplitpanes } from './LiteSplitpanes.vue'
-export { default as LitePane } from './LitePane.vue'
 
 // 异步组件版本，用于路由级别或条件渲染
 // import { defineAsyncComponent, DefineComponent } from 'vue'
@@ -25,4 +22,3 @@ export { default as LitePane } from './LitePane.vue'
 // export const AsyncSidebarLayout = defineAsyncComponent(() => import('./SidebarLayout.vue'))
 // export const AsyncAvatarPreview = defineAsyncComponent(() => import('./AvatarPreview.vue'))
 // export const AsyncAvatar = defineAsyncComponent(() => import('./Avatar.vue'))
-// export const AsyncUiButton = defineAsyncComponent(() => import('./UiButton.vue'))

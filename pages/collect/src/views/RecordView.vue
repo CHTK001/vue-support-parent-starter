@@ -18,6 +18,7 @@ import { clearRecords, deleteRecord, deleteRecords, fetchFields, getFlow, listFl
 import { COLLECT_ACTIONS } from "../constants/actionColumns";
 import { confirmAction, errText, useCollectView } from "../composables/useCollectView";
 import { loadStrokeData } from "../utils/strokeData";
+import { TASK_NO_PLACEHOLDER, ensureTaskNos, taskNoOf } from "../utils/taskLabel";
 import FieldDefDialog from "../components/FieldDefDialog.vue";
 import HanziStrokeDialog from "../components/HanziStrokeDialog.vue";
 import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";
@@ -84,6 +85,41 @@ const flowOptions = computed(() =>
   })),
 );
 
+/** 流程名：取不到时明确占位，不把流程 ID 当名称显示 */
+function flowNameOf(flowId: unknown): string {
+  const id = String(flowId ?? "");
+  if (!id) {
+    return "—";
+  }
+  return flows.value.find(item => String(item.collectFlowId) === id)?.collectFlowName || "流程信息不可用";
+}
+
+/** 运行编号映射（结果表只下发 taskId，这里按页补成业务编号） */
+const taskNos = ref<Record<string, string>>({});
+
+/** 补齐当前页的运行编号；取不到的行由列表显示占位，不显示裸 ID */
+async function refreshTaskNos(rows: Record<string, unknown>[]): Promise<void> {
+  const ids = [...new Set(rows.map(row => Number(row.collectRecordTaskId)).filter(id => Number.isFinite(id) && id > 0))];
+  const missing = ids.filter(id => !taskNos.value[String(id)]);
+  if (!missing.length) {
+    return;
+  }
+  await ensureTaskNos(missing).catch(() => undefined);
+  const next = { ...taskNos.value };
+  for (const id of missing) {
+    const no = taskNoOf(id);
+    if (no) {
+      next[String(id)] = no;
+    }
+  }
+  taskNos.value = next;
+}
+
+/** 运行编号：没映射到就显示占位文案 */
+function taskNoLabel(taskId: unknown): string {
+  return taskNos.value[String(taskId ?? "")] || TASK_NO_PLACEHOLDER;
+}
+
 /** 最近一次取数真正用到的流程：搜索框里的值只是草稿，改了没查之前不作数 */
 const activeFlowId = ref("");
 
@@ -114,11 +150,11 @@ function cellOf(record: unknown, name: string): string {
 /** 固定列 + 字段驱动的动态列 */
 const columns = computed<ReTableColumn[]>(() => {
   const base: ReTableColumn[] = [
-    { prop: "collectRecordId", label: "ID", width: 80 },
+    { prop: "collectRecordId", label: "记录 ID", width: 90 },
     ...(activeFlowId.value
       ? []
-      : [{ prop: "collectRecordFlowId", label: "流程", width: 80 } as ReTableColumn]),
-    { prop: "collectRecordTaskId", label: "任务", width: 80 },
+      : [{ prop: "collectRecordFlowId", label: "流程", width: 140, slot: "flow" } as ReTableColumn]),
+    { prop: "collectRecordTaskId", label: "运行", width: 190, slot: "task" },
     { prop: "collectRecordNodeId", label: "节点", width: 90, showOverflowTooltip: true },
     { prop: "collectRecordKey", label: "业务主键", width: 150, showOverflowTooltip: true },
     { prop: "collectRecordUrl", label: "来源地址", minWidth: 200, showOverflowTooltip: true },
@@ -170,7 +206,10 @@ async function loadRecords({ page, pageSize, params }: ReTableLoadParams): Promi
     countAll.value = Number(page1.total ?? 0);
     emptyHint.value = explanation;
   }
-  return { total: page1.total, data: page1.rows as unknown as Record<string, unknown>[] };
+  const rows = (page1.rows ?? []) as unknown as Record<string, unknown>[];
+  /** 补运行编号放在返回前：先让列表拿到名字，避免首帧闪出「运行信息不可用」 */
+  await refreshTaskNos(rows).catch(() => undefined);
+  return { total: page1.total, data: rows };
 }
 
 /**
@@ -271,6 +310,13 @@ function columnValueOf(row: Record<string, unknown>, prop: string): string {
   if (prop.startsWith("cell:")) {
     return cellOf(row, prop.slice(5));
   }
+  /** 导出与列表同一口径：流程/运行导出名称，不导出裸 ID */
+  if (prop === "collectRecordFlowId") {
+    return flowNameOf(row[prop]);
+  }
+  if (prop === "collectRecordTaskId") {
+    return taskNoLabel(row[prop]);
+  }
   const value = row[prop];
   return value === null || value === undefined ? "" : String(value);
 }
@@ -370,8 +416,10 @@ async function copyText(text: string): Promise<boolean> {
 async function copyRecord(input: Record<string, unknown>): Promise<void> {
   const record = input as unknown as CollectRecord;
   const lines = [
-    `ID: ${record.collectRecordId}`,
-    `流程/任务/节点: ${record.collectRecordFlowId} / ${record.collectRecordTaskId} / ${record.collectRecordNodeId || "—"}`,
+    `记录 ID: ${record.collectRecordId}`,
+    `流程: ${flowNameOf(record.collectRecordFlowId)}`,
+    `运行: ${taskNoLabel(record.collectRecordTaskId)}`,
+    `节点: ${record.collectRecordNodeId || "—"}`,
     `业务主键: ${record.collectRecordKey || "—"}`,
     `来源地址: ${record.collectRecordUrl || "—"}`,
     ...(record.cells ?? []).map(cell => `${cell.name}: ${cell.value ?? ""}`),
@@ -479,6 +527,19 @@ function reloadAfterFieldSave(): void {
           @click="clearFlowRecords"/>
       </template>
 
+      <template #flow="{ row }">
+        <span class="collect-cell-text" :title="flowNameOf((row as unknown as CollectRecord).collectRecordFlowId)">
+          {{ flowNameOf((row as unknown as CollectRecord).collectRecordFlowId) }}
+        </span>
+      </template>
+      <template #task="{ row }">
+        <span
+          class="collect-cell-mono"
+          :class="{ 'is-unavailable': !taskNos[String((row as unknown as CollectRecord).collectRecordTaskId ?? '')] }"
+          :title="taskNoLabel((row as unknown as CollectRecord).collectRecordTaskId)"
+        >{{ taskNoLabel((row as unknown as CollectRecord).collectRecordTaskId) }}</span>
+      </template>
+
       <template #action="{ row }">
         <ReButton v-if="isHanziRecord(row)" icon="EditPen" layout="square" size="small" tip="查看汉字笔顺" @click="openStroke(row)"/>
         <ReButton v-bind="COLLECT_ACTIONS.viewResult" layout="square" size="small" @click="showDetail(row)"/>
@@ -503,13 +564,16 @@ function reloadAfterFieldSave(): void {
 
     <ReDialog class="collect-result-shell" v-model="detailVisible" title="采集结果详情" width="720px" top="8vh" footer-hidden>
       <dl v-if="detail" class="collect-kv">
-        <dt>ID</dt>
+        <dt>记录 ID</dt>
         <dd>{{ detail.collectRecordId }}</dd>
-        <dt>流程 / 任务 / 节点</dt>
+        <dt>流程</dt>
+        <dd>{{ flowNameOf(detail.collectRecordFlowId) }}</dd>
+        <dt>运行</dt>
         <dd>
-          {{ detail.collectRecordFlowId }} / {{ detail.collectRecordTaskId }} /
-          {{ detail.collectRecordNodeId || "—" }}
+          <span class="collect-cell-mono">{{ taskNoLabel(detail.collectRecordTaskId) }}</span>
         </dd>
+        <dt>节点</dt>
+        <dd>{{ detail.collectRecordNodeId || "—" }}</dd>
         <dt>业务主键</dt>
         <dd>{{ detail.collectRecordKey || "—" }}</dd>
         <dt>来源地址</dt>

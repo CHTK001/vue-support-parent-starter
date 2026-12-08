@@ -6,12 +6,12 @@
  * 使用方式与 default 主题对齐（v-model 控制显隐）。
  */
 import { message } from "@repo/core";
-import { ref, toRefs, computed, onMounted, onUnmounted, type Component } from "vue";
+import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component } from "vue";
 import { ElDrawer, ElButton, ElMessageBox } from "element-plus";
 import { Aim } from "@element-plus/icons-vue";
-import { useKoiWindowShell } from "./useKoiWindowShell";
-import KoiShellHeaderActions from "./KoiShellHeaderActions.vue";
-import KoiShellMinimizedDock from "./KoiShellMinimizedDock.vue";
+import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
+import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
+import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import "../../../shared/modern-vars.css";
 import "../../../shared/overlay-shell.css";
 
@@ -43,8 +43,17 @@ const props = withDefaults(
     drawerClass?: string;
     /** 关闭是否二次确认（默认 false 直接关闭） */
     closeConfirm?: boolean;
-    /** 仅保留关闭按钮（隐藏最小化/全屏），设置类抽屉使用 */
+    /** 仅保留关闭按钮（隐藏最小化/最大化/全屏），设置类抽屉使用 */
     closeOnly?: boolean;
+    /** 最大化按钮是否显示（默认不显示，业务显式开启） */
+    showMaximize?: boolean;
+    /** 打开时是否直接最大化（与全屏互斥） */
+    maximize?: boolean;
+    /**
+     * 多实例置顶：开启后本抽屉自己管理层级，打开与点击时抬到页面所有浮层之上。
+     * 不开启时层级仍由 Element Plus 自动分配，与开启前完全一致。
+     */
+    windowFront?: boolean;
   }>(),
   {
     title: "ReDrawer",
@@ -66,6 +75,9 @@ const props = withDefaults(
     drawerClass: "",
     closeConfirm: false,
     closeOnly: false,
+    showMaximize: false,
+    maximize: false,
+    windowFront: false,
   },
 );
 
@@ -77,12 +89,34 @@ const confirmLoading = ref(loading);
 const {
   minimized,
   fullscreen: windowFullscreen,
+  maximized: windowMaximized,
   minimize,
   restoreFromDock,
   toggleFullscreen,
+  toggleMaximize,
   clearMinimized,
+  clearMaximized,
   dockStackIndex,
-} = useKoiWindowShell(visible);
+} = useKoiWindowShell(visible, undefined, () => props.maximize);
+
+/** 多实例置顶：开启后才由本抽屉管理层级 */
+const front = createKoiWindowFront();
+
+/** 传给抽屉的层级：显式传了 zIndex 用它，开启置顶时用抬升后的层级，其余交自动分配 */
+const effectiveZIndex = computed<number | undefined>(() => {
+  if (props.zIndex !== undefined) return props.zIndex;
+  return props.windowFront ? (front.z.value ?? undefined) : undefined;
+});
+
+/** 抽屉根元素（.el-drawer）；关闭态下没有 DOM，返回 null */
+const drawerInstance = ref<{ $el?: HTMLElement } | null>(null);
+
+function drawerEl(): HTMLElement | null {
+  return drawerInstance.value?.$el ?? null;
+}
+
+/** 最大化生效态：全屏优先，两者互斥 */
+const drawerMaximized = computed(() => windowMaximized.value && !windowFullscreen.value);
 
 const windowWidth = ref(window.innerWidth);
 
@@ -105,8 +139,36 @@ const baseDrawerSize = computed(() => {
 
 const mergedDrawerSize = computed(() => (windowFullscreen.value ? "100%" : baseDrawerSize.value));
 
+/**
+ * 点击抽屉即抬到最前（仅开启 windowFront 时生效）。
+ *
+ * <p>el-drawer 不对外 emit mousedown，所以用文档捕获阶段的 pointerdown 判断点击是否落在
+ * 本抽屉内部；抽屉被别的高层浮层压住时，捕获阶段先决策才能「点谁谁上来」。</p>
+ */
+function onDocumentPointerDown(e: PointerEvent): void {
+  if (!props.windowFront || !visible.value) return;
+  const el = drawerEl();
+  if (!el) return;
+  if (e.target instanceof Node && el.contains(e.target)) front.raise();
+}
+
 onMounted(() => window.addEventListener("resize", handleResize));
 onUnmounted(() => window.removeEventListener("resize", handleResize));
+
+/** 置顶：打开时抬层级 + 挂捕获监听；关闭时摘监听（避免常驻全局监听） */
+watch(visible, (open) => {
+  if (typeof document === "undefined") return;
+  if (open) {
+    if (props.windowFront) front.raise();
+    document.addEventListener("pointerdown", onDocumentPointerDown, true);
+  } else {
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+  }
+}, { immediate: true });
+
+onBeforeUnmount(() => {
+  if (typeof document !== "undefined") document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+});
 
 const emit = defineEmits<{
   (e: "confirm"): void;
@@ -123,6 +185,7 @@ function koiClose() {
       .then(() => {
         visible.value = false;
         clearMinimized();
+        clearMaximized();
         message.warning("已关闭");
       })
       .catch(() => {
@@ -131,6 +194,7 @@ function koiClose() {
   } else {
     visible.value = false;
     clearMinimized();
+    clearMaximized();
   }
 }
 
@@ -145,6 +209,7 @@ function koiCancel() {
   // 「取消」点了没有任何反应 —— 看起来就是「按钮点不动」。
   visible.value = false;
   clearMinimized();
+  clearMaximized();
 }
 
 function koiOpen() {
@@ -153,6 +218,7 @@ function koiOpen() {
 
 function koiQuickClose() {
   clearMinimized();
+  clearMaximized();
   visible.value = false;
 }
 
@@ -161,13 +227,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 <template>
   <ElDrawer
-    :class="['koi-drawer-shell', drawerClass, { 'is-window-fullscreen': windowFullscreen }]"
+    ref="drawerInstance"
+    :class="['koi-drawer-shell', drawerClass, { 'is-window-fullscreen': windowFullscreen, 'is-window-maximized': drawerMaximized }]"
     v-model="visible"
     :title="title"
     :size="mergedDrawerSize"
     :direction="direction"
     :append-to-body="appendToBody"
-    :z-index="zIndex"
+    :z-index="effectiveZIndex"
     :close-on-click-modal="closeOnClickModal"
     :destroy-on-close="destroyOnClose"
     :before-close="koiClose"
@@ -186,11 +253,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
         </span>
         <KoiShellHeaderActions
           :is-fullscreen="windowFullscreen"
-          :enabled="visible"
-          :show-minimize="showMinimize && !closeOnly"
-          :show-fullscreen="showFullscreen && !closeOnly"
+          :is-maximized="drawerMaximized"
+          size="md"
+          :show-minimize="!closeOnly"
+          :show-maximize="!closeOnly && showMaximize"
+          :show-fullscreen="!closeOnly"
           :close-only="closeOnly"
           @minimize="minimize"
+          @toggle-maximize="toggleMaximize"
           @toggle-fullscreen="toggleFullscreen"
           @close="koiClose"
         />
@@ -338,5 +408,25 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 .el-drawer.koi-drawer-shell .el-drawer__body {
   padding: 0;
+}
+
+/**
+ * 最大化：抽屉脱离贴边尺寸，改为视口内缩 16px 的浮动窗口。
+ *
+ * <p>Element Plus 把宽度写在内联 `style.width` 上（{@code useResizable} 的 size），
+ * 内联样式无法用普通类选择器覆盖，所以这里用 `!important` 抢下来。`position` 也显式
+ * 写成 fixed：宿主可能只按需引入了部分组件样式（文档站就没引 drawer 的
+ * `position: absolute`），不写死定位时 left/top 在 `position: static` 下完全不生效。</p>
+ */
+.el-drawer.koi-drawer-shell.is-window-maximized {
+  position: fixed !important;
+  top: 16px !important;
+  left: 16px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: calc(100vw - 32px) !important;
+  height: calc(100vh - 32px) !important;
+  border-radius: var(--rm-radius-xl);
+  overflow: hidden;
 }
 </style>

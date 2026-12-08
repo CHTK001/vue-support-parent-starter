@@ -55,6 +55,7 @@ import {
   getBundleDetail,
   getSnapshot,
   installBundle,
+  installJarFromDeployDir,
   listActionStats,
   listBundles,
   listJars,
@@ -1024,6 +1025,36 @@ function jarFlag(jar: OsgiJar): { text: string; tone: "warning" | "danger" | "in
   return null;
 }
 
+/** 正在安装的部署目录文件名（"" 空闲） */
+const installingJar = ref("");
+
+/**
+ * 把部署目录里已有的 jar 直接装进框架。
+ *
+ * <p>覆盖「从回收站恢复」「卸载后残留」「手工放进目录」三类文件：这些文件已经在
+ * 部署目录里，再让用户从本机选一次是多余操作。安装后按「安装后立即启动」开关决定
+ * 是否启动，并整体刷新清单。</p>
+ *
+ * @param jar 部署目录文件
+ */
+async function installJar(jar: OsgiJar): Promise<void> {
+  if (installingJar.value) {
+    return;
+  }
+  installingJar.value = jar.fileName;
+  try {
+    const bundle = await installJarFromDeployDir(jar.fileName, installStart.value);
+    msgSuccess(
+      `已安装${installStart.value ? "并启动" : ""} ${bundle.symbolicName}:${bundle.version}`,
+    );
+    await reloadAll();
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    installingJar.value = "";
+  }
+}
+
 /**
  * 服务登记视图：标注每条服务是否为「同类型中 ranking 最高」的当前生效项。
  *
@@ -1047,6 +1078,60 @@ const serviceRows = computed(() => {
     return { svc, effective };
   });
 });
+
+/** 服务总线搜索词（匹配接口全名、实现类、PID） */
+const serviceSearch = ref("");
+/** 服务总线按包分组：接口一多必须分组才能定位 */
+const serviceGrouped = computed(() => {
+  const kw = serviceSearch.value.trim().toLowerCase();
+  const hit = kw
+    ? serviceRows.value.filter(
+        ({ svc }) =>
+          svc.type.toLowerCase().includes(kw) ||
+          (svc.implClass ?? "").toLowerCase().includes(kw) ||
+          (svc.pid ?? "").toLowerCase().includes(kw),
+      )
+    : serviceRows.value;
+  const map = new Map<string, typeof hit>();
+  for (const row of hit) {
+    const idx = row.svc.type.lastIndexOf(".");
+    const pkg = idx > 0 ? row.svc.type.slice(0, idx) : "（默认包）";
+    const list = map.get(pkg);
+    if (list) list.push(row);
+    else map.set(pkg, [row]);
+  }
+  return [...map.entries()]
+    .map(([pkg, rows]) => ({ pkg, rows }))
+    .sort((a, b) => b.rows.length - a.rows.length || a.pkg.localeCompare(b.pkg));
+});
+
+/**
+ * 复制服务接口全名到剪贴板（排查时高频动作）。
+ *
+ * @param type 接口 FQN
+ */
+async function copyServiceType(type: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(type);
+    msgSuccess("已复制接口全名");
+    return;
+  } catch {
+    // 退回隐藏 textarea
+  }
+  const helper = document.createElement("textarea");
+  helper.value = type;
+  helper.style.position = "fixed";
+  helper.style.opacity = "0";
+  document.body.appendChild(helper);
+  helper.select();
+  try {
+    document.execCommand("copy") ? msgSuccess("已复制接口全名") : msgError("复制失败，请手动选择");
+  } catch {
+    msgError("复制失败，请手动选择");
+  } finally {
+    helper.remove();
+  }
+}
 
 /** 当前展开详情的服务 ID（服务总线接驳线点击展开） */
 const serviceOpenId = ref<number | null>(null);
@@ -1092,6 +1177,61 @@ const registeredServiceTypes = computed(() => stats.value?.registeredServiceType
  */
 function isSystem(row: OsgiBundle): boolean {
   return row.bundleId === 0;
+}
+
+/**
+ * 基础设施 bundle 的符号名（精确匹配）。
+ *
+ * <p>这些 bundle 提供 OSGi shell、SSH 通道或 native 能力，批量启停/卸载
+ * 一旦误选会直接让插件运行时或远程运维通道失效，因此不进入批量选择集合。</p>
+ */
+const INFRASTRUCTURE_SYMBOLIC_NAMES = new Set(["native-rdp-spi"]);
+
+/**
+ * 基础设施 bundle 的符号名前缀（Gogo / SSHD / native 等）。
+ */
+const INFRASTRUCTURE_SYMBOLIC_PREFIXES = [
+  "org.apache.felix.framework",
+  "org.apache.felix.gogo.",
+  "org.apache.sshd.",
+  "native-",
+];
+
+/**
+ * 按符号名判断是否为基础设施 bundle。
+ *
+ * @param symbolicName bundle 符号名
+ * @return 基础设施 bundle 返回 true
+ */
+function isInfrastructureName(symbolicName: string): boolean {
+  const name = (symbolicName || "").toLowerCase();
+  if (!name) {
+    return false;
+  }
+  if (INFRASTRUCTURE_SYMBOLIC_NAMES.has(name)) {
+    return true;
+  }
+  return INFRASTRUCTURE_SYMBOLIC_PREFIXES.some(prefix => name === prefix || name.startsWith(prefix));
+}
+
+/**
+ * 是否为基础设施 bundle。
+ *
+ * @param row bundle
+ * @return 基础设施 bundle 返回 true
+ */
+function isInfrastructure(row: OsgiBundle): boolean {
+  return isInfrastructureName(row.symbolicName);
+}
+
+/**
+ * 是否禁止进入批量操作集合（系统 bundle + 基础设施 bundle）。
+ *
+ * @param row bundle
+ * @return 禁止批量操作返回 true
+ */
+function isBatchProtected(row: OsgiBundle): boolean {
+  return isSystem(row) || isInfrastructure(row);
 }
 
 /**
@@ -1195,6 +1335,30 @@ const inspectRow = computed(() => rows.value.find(row => row.symbolicName === in
 /** 抽屉当前模块是否系统 bundle（系统模块禁止启停/升级/卸载） */
 const inspectIsSystem = computed(() => (inspectRow.value ? isSystem(inspectRow.value) : false));
 
+/** 抽屉内启停的禁用条件：系统 bundle 与基础设施 bundle 都不允许（与列表侧同口径） */
+const inspectToggleBlocked = computed(() => (inspectRow.value ? isBatchProtected(inspectRow.value) : true));
+
+/** 抽屉内启停被拦截的原因文案（用作按钮 tip） */
+const inspectToggleTip = computed(() => {
+  const row = inspectRow.value;
+  if (!row) return "模块未在列表中，无法启停";
+  if (isInfrastructure(row)) return "基础设施 bundle（Gogo / SSHD / native 通道），不参与启停";
+  if (isSystem(row)) return "系统 bundle（framework 本体），不参与启停";
+  return row.state === "ACTIVE" ? "停止" : "启动";
+});
+
+/** 抽屉内是否为基础设施 bundle（升级/卸载同样要拦） */
+const inspectIsInfrastructure = computed(() => (inspectRow.value ? isInfrastructure(inspectRow.value) : false));
+
+/** 升级/卸载被拦截时的说明（无拦截返回 undefined，让 tooltip 落默认文案） */
+const inspectProtectedContext = computed(() => {
+  const row = inspectRow.value;
+  if (!row) return "模块未在列表中";
+  if (isInfrastructure(row)) return "基础设施 bundle（Gogo / SSHD / native 通道），不参与升级或卸载";
+  if (isSystem(row)) return "系统 bundle（framework 本体），不参与升级或卸载";
+  return undefined;
+});
+
 /** 操作后同步刷新抽屉详情（列表已由各操作内部的 reloadAll 刷新） */
 async function refreshInspectDetail(): Promise<void> {
   if (inspectOpen.value && inspectName.value) {
@@ -1205,7 +1369,7 @@ async function refreshInspectDetail(): Promise<void> {
 /** 抽屉内启动/停止：复用列表侧行为，完成后刷新抽屉 */
 async function inspectToggle(): Promise<void> {
   const row = inspectRow.value;
-  if (!row || isSystem(row)) {
+  if (!row || isBatchProtected(row)) {
     return;
   }
   await toggle(row);
@@ -1215,7 +1379,7 @@ async function inspectToggle(): Promise<void> {
 /** 抽屉内卸载：成功后模块离场，收起抽屉避免详情 404 报错 */
 async function inspectUninstall(): Promise<void> {
   const row = inspectRow.value;
-  if (!row || isSystem(row)) {
+  if (!row || isBatchProtected(row)) {
     return;
   }
   const name = row.symbolicName;
@@ -1230,6 +1394,13 @@ async function inspectUninstall(): Promise<void> {
 
 /** 抽屉内升级：复用隐藏文件入口与升级确认链 */
 function inspectUpgrade(): void {
+  const row = inspectRow.value;
+  if (!row) return;
+  // 基础设施 bundle 的升级会替换掉运行时/运维通道自身，与列表侧同口径拦截
+  if (isBatchProtected(row)) {
+    msgError(`${isInfrastructure(row) ? "基础设施" : "系统"} bundle 不支持原地升级：${row.symbolicName}`);
+    return;
+  }
   if (inspectName.value) {
     pickUpgrade(inspectName.value);
   }
@@ -1356,6 +1527,8 @@ const manifestGroups = computed(() => {
 
 /** 详情抽屉的已注册服务类型清单 */
 const inspectServiceTypes = computed(() => inspectDetail.value?.registeredServiceTypes ?? []);
+/** 详情抽屉的未满足依赖（后端 BundleWiring 诊断） */
+const inspectUnresolved = computed(() => inspectDetail.value?.unresolvedRequirements ?? []);
 
 /** 详情抽屉对应的部署 jar（不在部署目录时为 undefined） */
 const inspectJar = computed(() => (inspectName.value ? jarOf(inspectName.value) : undefined));
@@ -1427,24 +1600,71 @@ async function reload(): Promise<boolean> {
  * <p>与 bundle 清单分开请求：bundle 列表在运行时一直在变，而 jar 列表只在
  * 上传/删除后变化。两个请求任一失败都不该让另一块显示成空。</p>
  */
-async function reloadJars(): Promise<boolean> {
+async function reloadJars(force = false): Promise<boolean> {
   if (!viewActive) return false;
   const seq = beginRead("jars");
   jarLoading.value = true;
   try {
     const next = (await listJars()) ?? [];
-    if (!isCurrentRead("jars", seq)) return false;
+    if (!viewActive || seq !== readSequences.jars) return false;
+    // 强制对账（批量卸载后的删除追问）：Socket 事件版本变化不得丢弃这次最新结果。
+    // 事件触发的常规对账仍以 isCurrentRead 为准，避免旧响应覆盖实时事件。
+    if (!force && !isCurrentRead("jars", seq)) return false;
     jars.value = next;
-    completeRead("jars", seq);
+    if (force) {
+      readStates.jars.loading = false;
+      readStates.jars.error = "";
+      readStates.jars.updatedAt = Date.now();
+    } else {
+      completeRead("jars", seq);
+    }
     return true;
   } catch (error) {
-    failRead("jars", seq, error);
+    if (force) {
+      if (seq === readSequences.jars) {
+        readStates.jars.loading = false;
+        readStates.jars.error = errText(error);
+      }
+    } else {
+      failRead("jars", seq, error);
+    }
     return false;
   } finally {
     if (viewActive && seq === readSequences.jars) {
       jarLoading.value = false;
     }
     finishRead("jars", seq);
+  }
+}
+
+/**
+ * 批量卸载成功后强制刷新部署目录，直到目标符号名不再被框架持有。
+ *
+ * <p>批量卸载期间 Socket 会推送 bundle-state 事件，使常规读取的事件版本校验失效、
+ * 结果被丢弃；此时 `jars` 缓存仍停在 `installed=true`，“同时删除 jar”追问被误判成
+ * “文件仍被框架持有”而不再弹出。这里用强制读取 + 有界重试做一次确定性对账，
+ * 既覆盖事件失效，也覆盖后端状态落盘延迟。
+ *
+ * <p>注意：卸载后后端不再返回该 jar 的 symbolicName，判断「是否仍被框架持有」必须按
+ * 卸载前记录的 符号名 → 文件名 映射查，不能再按 symbolicName 匹配。</p>
+ *
+ * @param names 已成功卸载的符号名
+ * @param jarNames 卸载前记录的 符号名 → 文件名 映射
+ */
+async function refreshJarsAfterUninstall(names: string[], jarNames: Map<string, string>): Promise<void> {
+  const held = (list: OsgiJar[]): string[] =>
+    names.filter(name => {
+      const fileName = jarNames.get(name);
+      const jar = fileName
+        ? list.find(item => item.fileName === fileName)
+        : list.find(item => item.symbolicName === name);
+      return !!jar && jar.installed;
+    });
+  for (let attempt = 0; attempt < 8 && viewActive; attempt += 1) {
+    await reloadJars(true);
+    if (!viewActive) return;
+    if (!held(jars.value).length) return;
+    await new Promise<void>(resolve => window.setTimeout(resolve, 400));
   }
 }
 
@@ -1757,18 +1977,26 @@ async function clearAbnormalJars(): Promise<void> {
 /**
  * 批量卸载后删除已卸载插件对应的磁盘 jar 文件。
  *
- * <p>卸载只把插件摘出框架，jar 仍留在部署目录；这里按符号名找到对应文件，
- * 整批二次确认后逐个删除，单个失败不中断其余清理。部署目录里找不到文件、
- * 或文件仍被框架持有的符号名不计入删除，并在结果里说明去向。</p>
+ * <p>卸载只把插件摘出框架，jar 仍留在部署目录。**卸载后后端不再为该 jar 返回
+ * symbolicName（`/osgi/jars` 里变成「无法识别」）**，因此不能拿卸载后的清单按
+ * 符号名反查——必须用卸载前记录的 符号名 → 文件名 映射。这里先强制对账一次部署
+ * 目录（绕过 Socket 事件对在途读取的作废），再按映射提交整批二次确认。</p>
  *
  * @param names 已成功卸载的符号名
+ * @param jarNames 卸载前记录的 符号名 → 文件名 映射
  */
-async function sweepUninstalledJars(names: string[]): Promise<void> {
+async function sweepUninstalledJars(names: string[], jarNames: Map<string, string>): Promise<void> {
+  await refreshJarsAfterUninstall(names, jarNames);
   const targets: OsgiJar[] = [];
   const unavailable: string[] = [];
   for (const name of names) {
-    const jar = jarOf(name);
-    if (!jar) {
+    const fileName = jarNames.get(name);
+    const jar = fileName
+      ? jars.value.find(item => item.fileName === fileName)
+      : jars.value.find(item => item.symbolicName === name);
+    if (fileName && !jar) {
+      unavailable.push(`${name}（文件 ${fileName} 已不在部署目录）`);
+    } else if (!jar) {
       unavailable.push(`${name}（部署目录无对应文件）`);
     } else if (jar.installed) {
       unavailable.push(`${name}（文件仍被框架持有）`);
@@ -1823,11 +2051,11 @@ async function sweepUninstalledJars(names: string[]): Promise<void> {
 
 /** 批量结果面板里的「同时删除 jar」：对成功卸载的符号名执行删除，完成后收敛按钮 */
 async function deleteReportedJars(): Promise<void> {
-  const names = batchReport.value?.successes ?? [];
-  if (!names.length) {
+  const report = batchReport.value;
+  if (!report || !report.successes.length) {
     return;
   }
-  await sweepUninstalledJars(names);
+  await sweepUninstalledJars(report.successes, report.jarNames);
   if (batchReport.value) {
     batchReport.value = { ...batchReport.value, successes: [] };
   }
@@ -1855,7 +2083,93 @@ async function loadRecycleJars(): Promise<void> {
 /** 打开回收站弹窗（每次打开拉取最新清单；关闭由 v-model 负责） */
 async function toggleRecycle(): Promise<void> {
   recycleOpen.value = true;
+  selectedRecycle.value = new Set();
+  recycleSearch.value = "";
   await loadRecycleJars();
+}
+
+/** 回收站搜索词（匹配原文件名、实际文件名、符号名） */
+const recycleSearch = ref("");
+/** 回收站多选：用于批量彻底删除 */
+const selectedRecycle = ref(new Set<string>());
+
+/** 按搜索词过滤后的回收站条目 */
+const filteredRecycleItems = computed(() => {
+  const kw = recycleSearch.value.trim().toLowerCase();
+  if (!kw) {
+    return recycleItems.value;
+  }
+  return recycleItems.value.filter(
+    item =>
+      item.originalName.toLowerCase().includes(kw) ||
+      item.fileName.toLowerCase().includes(kw) ||
+      (item.symbolicName ?? "").toLowerCase().includes(kw),
+  );
+});
+
+/**
+ * 勾选 / 取消勾选回收站条目。
+ *
+ * @param item 回收站条目
+ */
+function toggleRecyclePick(item: OsgiRecycleItem): void {
+  const next = new Set(selectedRecycle.value);
+  if (next.has(item.fileName)) {
+    next.delete(item.fileName);
+  } else {
+    next.add(item.fileName);
+  }
+  selectedRecycle.value = next;
+}
+
+/**
+ * 批量彻底删除所选回收站条目。
+ *
+ * <p>彻底删除不可恢复，确认框里逐条列出文件名；单个失败不中断其余，
+ * 最后汇总成功与失败。删除完成后同步清理勾选集合。</p>
+ */
+async function purgeSelectedRecycle(): Promise<void> {
+  const names = [...selectedRecycle.value];
+  if (!names.length || recycleBusy.value) {
+    return;
+  }
+  try {
+    await message.confirm(
+      `确认彻底删除 ${names.length} 个文件？该操作不可恢复。\n${names.join("、")}`,
+      "彻底删除所选 jar",
+      "彻底删除",
+      "取消",
+      "warning",
+    );
+  } catch {
+    return;
+  }
+  recycleBusy.value = "__purge__";
+  let deleted = 0;
+  const failed: string[] = [];
+  try {
+    for (const name of names) {
+      try {
+        const result = await purgeRecycleJar(name);
+        if (result?.deleted) {
+          deleted++;
+        } else {
+          failed.push(name);
+        }
+      } catch {
+        failed.push(name);
+      }
+    }
+    await loadRecycleJars();
+    selectedRecycle.value = new Set();
+    if (failed.length) {
+      msgError(`已彻底删除 ${deleted} 个，失败 ${failed.length} 个：${failed.join("、")}`);
+    } else {
+      msgSuccess(`已彻底删除 ${deleted} 个文件`);
+    }
+  } finally {
+    recycleBusy.value = "";
+  }
 }
 
 /**
@@ -2448,7 +2762,11 @@ async function onUpgradeFile(event: Event): Promise<void> {
 }
 
 async function toggle(row: OsgiBundle): Promise<void> {
-  if (isSystem(row)) {
+  // 系统 bundle（framework 本体）与基础设施 bundle（Gogo shell / SSHD / native 通道）
+  // 都不能从这里启停：停掉它们会直接让插件运行时或远程运维通道失效。
+  // 批量入口已按同一口径拦截（isBatchProtected），单个入口同样必须拦。
+  if (isBatchProtected(row)) {
+    msgError(`${isInfrastructure(row) ? "基础设施" : "系统"} bundle 不参与启停：${row.symbolicName}`);
     return;
   }
   beginBusy(row.symbolicName);
@@ -2469,7 +2787,10 @@ async function toggle(row: OsgiBundle): Promise<void> {
 }
 
 async function remove(row: OsgiBundle): Promise<void> {
-  if (isSystem(row)) {
+  // 卸载基础设施 bundle（Gogo shell / SSHD / native 通道）会直接让插件运行时或远程运维通道失效，
+  // 与批量入口同口径拦截，不只依赖按钮 disabled。
+  if (isBatchProtected(row)) {
+    msgError(`${isInfrastructure(row) ? "基础设施" : "系统"} bundle 不参与卸载：${row.symbolicName}`);
     return;
   }
   try {
@@ -2517,10 +2838,12 @@ const batchReport = ref<{
   failures: Array<{ symbolicName: string; error: string }>;
   /** 本批操作成功的符号名（批量卸载后用于追问删除对应 jar 文件） */
   successes: string[];
+  /** 卸载前记录的 符号名 → 文件名（卸载后后端不再返回 symbolicName，必须靠它定位 jar） */
+  jarNames: Map<string, string>;
 } | null>(null);
 
-/** 当前筛选结果里可勾选的模块（排除系统 bundle） */
-const selectableRows = computed(() => filteredRows.value.filter(row => !isSystem(row)));
+/** 当前筛选结果里可勾选的模块（排除系统 bundle 与基础设施 bundle） */
+const selectableRows = computed(() => filteredRows.value.filter(row => !isBatchProtected(row)));
 
 /** 是否全选（可选项非空且全部勾中） */
 const allPicked = computed(
@@ -2533,6 +2856,9 @@ const allPicked = computed(
  * @param row bundle
  */
 function togglePick(row: OsgiBundle): void {
+  if (isBatchProtected(row)) {
+    return;
+  }
   const next = new Set(selected.value);
   if (next.has(row.symbolicName)) {
     next.delete(row.symbolicName);
@@ -2568,6 +2894,16 @@ async function runBatch(kind: "start" | "stop" | "uninstall"): Promise<void> {
     return;
   }
   const label = kind === "start" ? "启动" : kind === "stop" ? "停止" : "卸载";
+  // 防御性拦截：即使选择集被旧状态/外部事件污染，也不允许批量操作基础设施 bundle
+  const blocked = names.filter(name => {
+    const row = rows.value.find(item => item.symbolicName === name);
+    return row ? isBatchProtected(row) : isInfrastructureName(name);
+  });
+  if (blocked.length > 0) {
+    msgError(`基础设施 bundle 不允许批量${label}：${blocked.join("、")}`);
+    clearPicks();
+    return;
+  }
   try {
     await message.confirm(
       `确认对 ${names.length} 个插件执行批量${label}？${
@@ -2586,6 +2922,14 @@ async function runBatch(kind: "start" | "stop" | "uninstall"): Promise<void> {
   try {
     const submit =
       kind === "start" ? batchStartBundles : kind === "stop" ? batchStopBundles : batchUninstallBundles;
+    // 卸载会让后端丢失 jar 的 symbolicName（清单里变「无法识别」），
+    // 删除追问必须用卸载前的 符号名 → 文件名 映射定位文件。
+    const jarNames = new Map<string, string>();
+    if (kind === "uninstall") {
+      for (const jar of jars.value) {
+        if (jar.symbolicName) jarNames.set(jar.symbolicName, jar.fileName);
+      }
+    }
     const result = await submit(names);
     const ok = result?.successCount ?? 0;
     const failures = (result?.items ?? []).filter(item => item.success === false);
@@ -2597,7 +2941,7 @@ async function runBatch(kind: "start" | "stop" | "uninstall"): Promise<void> {
       msgSuccess(`批量${label}完成：${ok} 个`);
       if (kind === "uninstall" && successes.length) {
         // 卸载只把插件摘出框架，jar 仍留在部署目录；追问是否顺手删掉文件
-        await sweepUninstalledJars(successes);
+        await sweepUninstalledJars(successes, jarNames);
       }
     } else {
       batchReport.value = {
@@ -2606,6 +2950,7 @@ async function runBatch(kind: "start" | "stop" | "uninstall"): Promise<void> {
         ok,
         failures: failures.map(item => ({ symbolicName: item.symbolicName, error: item.error || "失败" })),
         successes,
+        jarNames,
       };
       batchReportOpen.value = true;
       msgError(`批量${label}：成功 ${ok} 个，失败 ${failures.length} 个，详见结果面板`);
@@ -3008,20 +3353,45 @@ onBeforeUnmount(() => {
           <ul v-if="filteredJars.length > 0" class="cr-jars">
             <li v-for="jar in filteredJars" :key="jar.fileName" class="cr-jar">
               <i class="cr-led" :style="{ background: jar.installed ? 'var(--status-success)' : 'var(--border-default)' }"></i>
-              <span class="cr-jar__name cr-mono" :title="jar.fileName">{{ jar.fileName }}</span>
+              <span class="cr-jar__name cr-mono" :title="jar.symbolicName ? `${jar.fileName} — ${jar.symbolicName}` : jar.fileName">{{ jar.fileName }}</span>
+              <!-- 版本与状态：部署目录常并存多个版本，必须能直接分辨 -->
+              <span v-if="jar.version" class="cr-jar__ver cr-mono" :title="`版本 ${jar.version}`">v{{ jar.version }}</span>
               <span class="cr-jar__size cr-mono">{{ formatSize(jar.size) }}</span>
+              <span
+                v-if="jar.installed && jar.state"
+                class="cr-jar__state cr-mono"
+                :style="{ color: stateColor(jar.state) }"
+                :title="`框架内状态：${stateText(jar.state)}`"
+              >{{ stateText(jar.state) }}</span>
+              <span
+                v-else-if="jar.symbolicName"
+                class="cr-jar__state cr-mono is-idle"
+                title="文件合法但当前未安装，可直接点「安装」装进框架"
+              >未安装</span>
               <span
                 v-if="jarFlag(jar)"
                 class="cr-jar__flag"
                 :class="`is-${jarFlag(jar)!.tone}`"
                 :title="jarFlag(jar)!.tip"
               >{{ jarFlag(jar)!.text }}</span>
+              <!-- 已在部署目录的合法 jar 直接安装，免去重新上传 -->
+              <ReButton
+                v-if="!jar.installed && jar.symbolicName"
+                layout="square"
+                size="mini"
+                icon="VideoPlay"
+                type="primary"
+                :tip="`把 ${jar.fileName} 装进框架（不重新上传）`"
+                :loading="installingJar === jar.fileName"
+                :disabled="installingJar !== '' || jarBusy === jar.fileName"
+                @click="installJar(jar)"
+              />
               <ReButton
                 layout="square"
                 size="mini"
                 icon="Download"
                 tip="下载备份该 jar 文件"
-                :disabled="jarBusy === jar.fileName"
+                :disabled="jarBusy === jar.fileName || installingJar === jar.fileName"
                 @click="backupJar(jar)"
               />
               <ReButton
@@ -3030,7 +3400,7 @@ onBeforeUnmount(() => {
                 icon="Delete"
                 type="danger"
                 tip="删除 jar 文件（可先下载备份；须先卸载对应插件）"
-                :disabled="jar.installed || jarBusy === jar.fileName"
+                :disabled="jar.installed || jarBusy === jar.fileName || installingJar === jar.fileName"
                 @click="removeJar(jar)"
               />
             </li>
@@ -3209,7 +3579,19 @@ onBeforeUnmount(() => {
 
         <div class="cr-head">
           <span class="cr-cb">
-            <input type="checkbox" :checked="allPicked" aria-label="全选模块" @change="togglePickAll()" />
+            <!-- 无可勾选模块时禁用并说明原因：此前点了无任何反应，像页面卡死 -->
+            <el-tooltip
+              :content="selectableRows.length ? '全选当前筛选结果里的可批量模块' : '当前筛选结果里没有可批量操作的模块（系统与基础设施 bundle 不参与批量）'"
+              placement="top"
+            >
+              <input
+                type="checkbox"
+                :checked="allPicked"
+                :disabled="selectableRows.length === 0"
+                aria-label="全选模块"
+                @change="togglePickAll()"
+              />
+            </el-tooltip>
           </span>
           <span class="cr-id">ID</span>
           <span class="cr-name">符号名</span>
@@ -3245,11 +3627,16 @@ onBeforeUnmount(() => {
               :key="row.bundleId"
               :id="`osgi-ch-${row.bundleId}`"
               class="cr-row"
-              :class="{ 'is-system': isSystem(row), 'is-changed': changedIds.has(row.bundleId) }"
+              :class="{ 'is-system': isSystem(row), 'is-infra': isInfrastructure(row), 'is-changed': changedIds.has(row.bundleId) }"
+              tabindex="0"
+              role="button"
+              :aria-label="`${row.symbolicName} 版本 ${row.version}，状态 ${stateText(row.state)}，回车打开模块档案`"
+              @keydown.enter.prevent="openInspect(row)"
+              @keydown.space.prevent="openInspect(row)"
             >
               <span class="cr-cb">
                 <input
-                  v-if="!isSystem(row)"
+                  v-if="!isBatchProtected(row)"
                   type="checkbox"
                   :checked="selected.has(row.symbolicName)"
                   :aria-label="`勾选 ${row.symbolicName}`"
@@ -3276,6 +3663,11 @@ onBeforeUnmount(() => {
                       @click.stop="focusModuleLogs(row.symbolicName)"
                     >!</i>
                   </el-tooltip>
+                  <span
+                    v-if="isInfrastructure(row) && !isSystem(row)"
+                    class="cr-name__infra"
+                    title="基础设施 bundle，不参与批量操作"
+                  >基础设施</span>
                 </span>
                 <span
                   v-if="failedStarts.has(row.symbolicName)"
@@ -3293,16 +3685,16 @@ onBeforeUnmount(() => {
                   layout="square"
                   size="mini"
                   :icon="row.state === 'ACTIVE' ? 'VideoPause' : 'VideoPlay'"
-                  :tip="row.state === 'ACTIVE' ? '停止' : '启动'"
-                  :disabled="isBusy(row.symbolicName)"
+                  :tip="isInfrastructure(row) ? '基础设施 bundle，不参与启停' : (row.state === 'ACTIVE' ? '停止' : '启动')"
+                  :disabled="isBusy(row.symbolicName) || isInfrastructure(row)"
                   @click="toggle(row)"
                 />
                 <ReButton
                   layout="square"
                   size="mini"
                   icon="UploadFilled"
-                  tip="原地升级（选择新版本 jar）"
-                  :disabled="isBusy(row.symbolicName) || isSystem(row)"
+                  :tip="isInfrastructure(row) ? '基础设施 bundle，不参与原地升级' : '原地升级（选择新版本 jar）'"
+                  :disabled="isBusy(row.symbolicName) || isSystem(row) || isInfrastructure(row)"
                   @click="pickUpgrade(row.symbolicName)"
                 />
                 <ReButton
@@ -3318,8 +3710,8 @@ onBeforeUnmount(() => {
                   size="mini"
                   icon="Delete"
                   type="danger"
-                  tip="卸载（jar 保留在部署目录）"
-                  :disabled="isBusy(row.symbolicName) || isSystem(row)"
+                  :tip="isInfrastructure(row) ? '基础设施 bundle，不参与卸载' : '卸载（jar 保留在部署目录）'"
+                  :disabled="isBusy(row.symbolicName) || isSystem(row) || isInfrastructure(row)"
                   @click="remove(row)"
                 />
               </span>
@@ -3359,6 +3751,20 @@ onBeforeUnmount(() => {
             @dblclick="resetSvcHeight"
           ></div>
           <div v-if="servicesOpen" class="cr-services__body" :style="{ height: `${svcHeight}px` }">
+            <div class="cr-services__tools">
+              <el-input
+                v-model="serviceSearch"
+                size="small"
+                class="cr-services__search"
+                placeholder="搜索接口 / 实现类 / PID"
+                clearable
+                aria-label="搜索服务登记"
+                :prefix-icon="Search"
+              />
+              <span class="cr-services__count cr-mono">
+                {{ serviceSearch.trim() ? `${serviceGrouped.reduce((n, g) => n + g.rows.length, 0)} / ${serviceRows.length}` : serviceRows.length }} 条
+              </span>
+            </div>
             <ReErrorState
               v-if="readStates.services.error" size="compact" title="服务登记读取失败"
               :description="readErrorDescription('services')" :loading="readStates.services.loading"
@@ -3367,23 +3773,38 @@ onBeforeUnmount(() => {
             <div v-else class="cr-read-note" role="status">{{ readStateText('services') }}</div>
             <div v-if="servicesReady && !readStates.services.error && serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
             <div
-              v-for="item in serviceRows"
-              :key="item.svc.osgiServiceId"
-              class="cr-svc"
-              :class="{ 'is-open': serviceOpenId === item.svc.osgiServiceId }"
-              :data-osgi-svc="item.svc.osgiServiceId"
-            >
-              <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
-                <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
-                <span class="cr-svc__type cr-mono">{{ item.svc.type }}</span>
-                <span v-if="item.effective" class="cr-badge is-on">生效</span>
-                <span class="cr-svc__rank cr-mono">rank {{ item.svc.ranking }}</span>
-              </button>
-              <div v-if="serviceOpenId === item.svc.osgiServiceId" class="cr-svc__detail">
-                <div class="cr-svc__kv"><span>实现类</span><code class="cr-mono">{{ item.svc.implClass }}</code></div>
-                <div class="cr-svc__kv"><span>稳定标识</span><code class="cr-mono">{{ item.svc.stableId }}</code></div>
-                <div class="cr-svc__kv"><span>服务 PID</span><code class="cr-mono">{{ item.svc.pid }}</code></div>
-                <pre class="cr-svc__props cr-mono">{{ formatProps(item.svc.properties) }}</pre>
+              v-else-if="servicesReady && !readStates.services.error && serviceGrouped.length === 0"
+              class="cr-none"
+            >没有匹配的服务，请调整搜索词</div>
+            <!-- 按包分组：接口多时先定位包，再看具体接口 -->
+            <div v-for="group in serviceGrouped" :key="group.pkg" class="cr-svc-group">
+              <div class="cr-svc-group__head" :title="group.pkg">
+                <span class="cr-svc-group__pkg cr-mono">{{ group.pkg }}</span>
+                <span class="cr-svc-group__n cr-mono">{{ group.rows.length }}</span>
+              </div>
+              <div
+                v-for="item in group.rows"
+                :key="item.svc.osgiServiceId"
+                class="cr-svc"
+                :class="{ 'is-open': serviceOpenId === item.svc.osgiServiceId }"
+                :data-osgi-svc="item.svc.osgiServiceId"
+              >
+                <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
+                  <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
+                  <span class="cr-svc__type cr-mono" :title="item.svc.type">{{ item.svc.type }}</span>
+                  <span v-if="item.effective" class="cr-badge is-on">生效</span>
+                  <span class="cr-svc__rank cr-mono">rank {{ item.svc.ranking }}</span>
+                </button>
+                <div v-if="serviceOpenId === item.svc.osgiServiceId" class="cr-svc__detail">
+                  <div class="cr-svc__kv"><span>接口全名</span><code class="cr-mono">{{ item.svc.type }}</code></div>
+                  <div class="cr-svc__kv"><span>实现类</span><code class="cr-mono">{{ item.svc.implClass || "—" }}</code></div>
+                  <div class="cr-svc__kv"><span>稳定标识</span><code class="cr-mono">{{ item.svc.stableId || "—" }}</code></div>
+                  <div class="cr-svc__kv"><span>服务 PID</span><code class="cr-mono">{{ item.svc.pid || "—" }}</code></div>
+                  <pre class="cr-svc__props cr-mono">{{ formatProps(item.svc.properties) }}</pre>
+                  <div class="cr-svc__actions">
+                    <ReButton size="mini" icon="CopyDocument" @click="copyServiceType(item.svc.type)">复制接口名</ReButton>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -3419,6 +3840,10 @@ onBeforeUnmount(() => {
         <template v-else>
           <div v-if="logChannelConnected === false" class="cr-log__offline" role="alert">
             日志通道已断开，正在尝试重连；断开期间的新日志暂无法接收
+          </div>
+          <!-- 从未接入通道：必须显式说明，否则「0 条」会被误读成后端没推送 -->
+          <div v-else-if="!logChannelReady" class="cr-log__offline cr-log__offline--info" role="status">
+            当前宿主未接入实时日志通道，操作日志不会自动推送；启停 / 安装等操作仍会真实执行并计入「操作统计」
           </div>
           <div class="cr-log__head">
             <span class="cr-log__title">操作日志</span>
@@ -3520,18 +3945,29 @@ onBeforeUnmount(() => {
           <ReButton
             size="small"
             :icon="inspectRow?.state === 'ACTIVE' ? 'VideoPause' : 'VideoPlay'"
-            :disabled="!inspectRow || inspectIsSystem || isBusy(inspectName)"
+            :tip="inspectToggleTip"
+            :disabled="inspectToggleBlocked || isBusy(inspectName)"
             @click="inspectToggle"
           >
             {{ inspectRow?.state === 'ACTIVE' ? '停止' : '启动' }}
           </ReButton>
-          <ReButton size="small" icon="UploadFilled" :disabled="!inspectRow || inspectIsSystem || isBusy(inspectName)" @click="inspectUpgrade">
+          <ReButton
+            size="small" icon="UploadFilled"
+            :tip="inspectProtectedContext"
+            :disabled="!inspectRow || inspectIsSystem || inspectIsInfrastructure || isBusy(inspectName)"
+            @click="inspectUpgrade"
+          >
             升级
           </ReButton>
           <ReButton size="small" icon="Download" :disabled="!inspectRow" @click="inspectDownload">
             下载备份
           </ReButton>
-          <ReButton size="small" icon="Delete" type="danger" :disabled="!inspectRow || inspectIsSystem || isBusy(inspectName)" @click="inspectUninstall">
+          <ReButton
+            size="small" icon="Delete" type="danger"
+            :tip="inspectProtectedContext"
+            :disabled="!inspectRow || inspectIsSystem || inspectIsInfrastructure || isBusy(inspectName)"
+            @click="inspectUninstall"
+          >
             卸载
           </ReButton>
         </div>
@@ -3545,6 +3981,23 @@ onBeforeUnmount(() => {
             <ReTag :type="stateTagType(inspectDetail.state ?? '')" size="small">{{ stateText(inspectDetail.state ?? "") }}</ReTag>
           </div>
           <div class="cr-kv"><span>安装位置</span><code class="cr-mono cr-kv__wrap">{{ inspectDetail.location || '—' }}</code></div>
+        </div>
+        <div class="cr-drawer__section">
+          <div class="cr-drawer__title">
+            未满足依赖
+            <template v-if="inspectUnresolved.length">（{{ inspectUnresolved.length }}）</template>
+          </div>
+          <!-- 诊断：state 只说明「没起来」，这里说明「缺什么」 -->
+          <div v-if="inspectDetail.state === 'ACTIVE'" class="cr-none">模块运行中，依赖均已满足</div>
+          <div v-else-if="!inspectUnresolved.length" class="cr-none">
+            未检测到未满足的依赖（可能从未解析，或依赖由宿主类加载提供）
+          </div>
+          <ul v-else class="cr-unresolved">
+            <li v-for="(req, i) in inspectUnresolved" :key="`${req.type}-${i}`">
+              <span class="cr-unresolved__why">{{ req.reason }}</span>
+              <code class="cr-unresolved__ns cr-mono" :title="req.filter">{{ req.type }}</code>
+            </li>
+          </ul>
         </div>
         <div class="cr-drawer__section">
           <div class="cr-drawer__title">部署目录 jar</div>
@@ -3641,15 +4094,41 @@ onBeforeUnmount(() => {
         <div class="cr-recycle__head">
           <span class="cr-recycle__title">已删除的 jar（{{ recycleItems.length }}）</span>
           <span class="cr-recycle__hint">恢复后重新进入热部署扫描；彻底删除不可恢复</span>
-          <ReButton
-            size="mini"
-            icon="Refresh"
-            :loading="recycleLoading"
-            :disabled="recycleLoading || recycleBusy !== ''"
-            @click="loadRecycleJars"
-          >
-            刷新
-          </ReButton>
+          <!-- 操作按钮统一右对齐（AGENTS.md 十六） -->
+          <div class="cr-recycle__actions">
+            <ReButton
+              v-if="selectedRecycle.size > 0"
+              size="mini"
+              type="danger"
+              icon="Delete"
+              :disabled="recycleBusy !== ''"
+              @click="purgeSelectedRecycle"
+            >
+              彻底删除所选（{{ selectedRecycle.size }}）
+            </ReButton>
+            <ReButton
+              size="mini"
+              icon="Refresh"
+              :loading="recycleLoading"
+              :disabled="recycleLoading || recycleBusy !== ''"
+              @click="loadRecycleJars"
+            >
+              刷新
+            </ReButton>
+          </div>
+        </div>
+        <div class="cr-recycle__search">
+          <el-input
+            v-model="recycleSearch"
+            size="small"
+            placeholder="搜索文件名 / 符号名"
+            clearable
+            aria-label="搜索回收站"
+            :prefix-icon="Search"
+          />
+          <span class="cr-recycle__count cr-mono">
+            {{ filteredRecycleItems.length }} / {{ recycleItems.length }}
+          </span>
         </div>
         <div v-if="recycleLoading && recycleItems.length === 0" class="cr-recycle__loading">
           <i v-for="n in 3" :key="n" class="cr-skel" style="height: 34px"></i>
@@ -3657,8 +4136,18 @@ onBeforeUnmount(() => {
         <div v-else-if="recycleItems.length === 0" class="cr-none">
           回收站是空的。删除部署目录里的 jar 时会先移入 .recycle，可在这里恢复。
         </div>
+        <div v-else-if="filteredRecycleItems.length === 0" class="cr-none">
+          没有匹配的文件，请调整搜索词
+        </div>
         <ul v-else class="cr-recycle__list">
-          <li v-for="item in recycleItems" :key="item.fileName" class="cr-recycle__item">
+          <li v-for="item in filteredRecycleItems" :key="item.fileName" class="cr-recycle__item">
+            <input
+              type="checkbox"
+              class="cr-recycle__cb"
+              :checked="selectedRecycle.has(item.fileName)"
+              :aria-label="`选择 ${item.originalName}`"
+              @change="toggleRecyclePick(item)"
+            />
             <i class="cr-led" :style="{ background: 'var(--status-warning)' }"></i>
             <span class="cr-jar__name cr-mono" :title="item.fileName">{{ item.originalName }}</span>
             <span class="cr-jar__size cr-mono">{{ formatSize(item.size) }}</span>
@@ -4214,6 +4703,7 @@ demo.impl.DefaultGreetingService</pre>
 .cr-drawer__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
   margin-bottom: 18px;
   padding-bottom: 12px;
@@ -4253,6 +4743,10 @@ demo.impl.DefaultGreetingService</pre>
 
 /* 车辆段（拖拽投放下通电高亮） */
 .cr-depot {
+  /* 左栏是 flex 列 + overflow:auto，本区块必须禁止被压缩：
+     min-height:0 + flex-shrink:1 会在上方区块占满高度时把整块压成 0px，
+     部署目录连标题都看不见（实测 rail 677px 时 height=0）。 */
+  flex: 0 0 auto;
   min-height: 0;
 }
 .cr-depot.is-dock {
@@ -4263,12 +4757,13 @@ demo.impl.DefaultGreetingService</pre>
 }
 .cr-depot__tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
 }
 .cr-depot__tools .el-input {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
 }
 .cr-depot__progress {
@@ -4327,6 +4822,22 @@ demo.impl.DefaultGreetingService</pre>
   font-size: 10px;
   color: var(--text-tertiary);
 }
+/* 版本：部署目录常并存多版本，留出固定宽度避免行内跳动 */
+.cr-jar__ver {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* 状态：已安装按生命周期配色，未安装用弱化色 */
+.cr-jar__state {
+  flex-shrink: 0;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.cr-jar__state.is-idle {
+  color: var(--text-tertiary);
+}
 .cr-jar__flag {
   flex-shrink: 0;
   font-size: 10px;
@@ -4358,6 +4869,28 @@ demo.impl.DefaultGreetingService</pre>
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* 操作按钮统一右对齐（AGENTS.md 十六） */
+.cr-recycle__actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.cr-recycle__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cr-recycle__count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+.cr-recycle__cb {
+  flex-shrink: 0;
+  margin: 0;
 }
 .cr-recycle__title {
   font-size: 12px;
@@ -4483,7 +5016,10 @@ demo.impl.DefaultGreetingService</pre>
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;
+  /* 高度不足（如 1600×900 笔记本上架构预览占 340px）时，中舱整体滚动而不是把
+     模块清单压成 0 高——压扁会让模块行与批量工具条一起消失。 */
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .cr-focus {
   display: grid;
@@ -4743,7 +5279,10 @@ demo.impl.DefaultGreetingService</pre>
   background: var(--bg-elevated);
 }
 .cr-body {
-  flex: 1;
+  flex: 1 1 auto;
+  /* 空间被上方区块挤占时保底显示若干行，超出由自身滚动；配合 .cr-main 的整舱滚动，
+     模块清单在小视口下也不会塌成 0 高（实测 1584×849 时曾被压成 0）。 */
+  min-height: 180px;
   overflow-y: auto;
 }
 .cr-row {
@@ -4816,6 +5355,16 @@ demo.impl.DefaultGreetingService</pre>
 .cr-name__text.is-link:hover {
   color: var(--brand-500);
   text-decoration: underline;
+}
+.cr-name__infra {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
 }
 .cr-name__fail {
   flex-shrink: 0;
@@ -4978,6 +5527,81 @@ demo.impl.DefaultGreetingService</pre>
   max-height: 120px;
   overflow-y: auto;
 }
+/* 服务总线工具栏：搜索在左、计数在右，操作按钮右对齐 */
+.cr-services__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px 6px;
+}
+.cr-services__search {
+  flex: 1;
+  min-width: 0;
+}
+.cr-services__count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+}
+/* 服务按包分组：包头吸顶，便于长列表里定位 */
+.cr-svc-group + .cr-svc-group {
+  margin-top: 4px;
+}
+.cr-svc-group__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 2px;
+  border-bottom: 1px dashed var(--border-subtle);
+  color: var(--text-tertiary);
+}
+.cr-svc-group__pkg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+.cr-svc-group__n {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 10px;
+}
+/* 详情底部操作：统一右对齐（AGENTS.md 十六） */
+.cr-svc__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+/* 未满足依赖：说明在前、命名空间在后 */
+.cr-unresolved {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cr-unresolved li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-sm);
+  background: var(--sev-p2-bg);
+}
+.cr-unresolved__why {
+  font-size: 12px;
+  color: var(--sev-p2-text);
+}
+.cr-unresolved__ns {
+  font-size: 10.5px;
+  color: var(--text-tertiary);
+  word-break: break-all;
+}
 
 /* ===== 右舱 ===== */
 .cr-log {
@@ -5070,6 +5694,12 @@ demo.impl.DefaultGreetingService</pre>
   color: var(--status-warning);
   background: var(--sev-p2-bg);
   border-bottom: 1px solid var(--border-subtle);
+}
+/* 从未接入通道：属「能力未开启」而非故障，用中性信息色，不与断线告警混色 */
+.cr-log__offline--info {
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  line-height: 1.5;
 }
 .cr-log__filters {
   display: grid;

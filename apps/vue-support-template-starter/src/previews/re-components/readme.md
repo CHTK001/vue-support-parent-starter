@@ -4,13 +4,13 @@
 
 ## 打开预览
 
-从 vue-support-template-starter 的菜单进入：
+从 vue-support-template-starter 的展厅导航进入（组件文档页侧栏与 `/overview` 也有入口）：
 
-- 设计对比：`/template/design`
-- 共享组件默认样式：`/template/style`
-- 图表与骨架屏：`/template/charts`
-- 固定列验收：`/template/table-alignment`
-- 参数与源码：`/template/docs`
+- 设计对比：`/design`
+- 共享组件默认样式：`/style`
+- 图表与骨架屏：`/charts`
+- 固定列验收：`/table-alignment`
+- 参数与源码：`/`
 
 顶部按钮切换五套方向，月亮按钮切换明暗主题；左侧可以搜索和筛选组件。查询参数 `style` 支持 `open`、`soft`、`compact`、`rows`、`split`，`theme` 支持 `light`、`dark`。
 
@@ -36,7 +36,7 @@
 - `../main.ts`：模板应用轻量预览入口，与主应用共享相同的专项页面。
 
 本页保留五种布局组织方式的对比。ReDialog、ReDrawer、ReTable、ReInput、ReSelect
-和加载状态的统一样式已落入共享组件；`/template/style` 不加载本页覆盖 CSS，用于查看真实默认效果。
+和加载状态的统一样式已落入共享组件；`/style` 不加载本页覆盖 CSS，用于查看真实默认效果。
 
 ## ReTable 样式约束
 

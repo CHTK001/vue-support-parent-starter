@@ -1,0 +1,3 @@
+/* 共享 ReRadio 微交互样式占位：原文件在共享工作区清理中丢失。 */
+.re-radio__inner { transition: box-shadow 0.16s var(--ease-out, ease), transform 0.16s var(--ease-out, ease); }
+.re-radio.is-checked .re-radio__inner { transform: scale(1.04); }

@@ -696,6 +696,10 @@ export function pageForFeedback(params: {
   sysFeedbackPlatform?: string;
   sysFeedbackContent?: string;
   sysFeedbackPriority?: number;
+  /** 精确评分筛选 1~5 */
+  sysFeedbackRating?: number;
+  /** 评分状态筛选：true 仅已评分，false 仅未评分，不传不限制 */
+  sysFeedbackRated?: boolean;
   createTimeStart?: string;
   createTimeEnd?: string;
   recoverTimeStart?: string;
@@ -1244,10 +1248,10 @@ export function pageForIp(params: {
   sysIpType?: number;
   sysIpStatus?: number;
 }) {
-  // 返回类型是 PageResult：/v2/ip/page 原始响应多一层 {code:0,msg,data:{...}}，
+  // 返回类型是 PageResult：/v2/policy/ip-bw/page 原始响应多一层 {code:0,msg,data:{...}}，
   // 但 http 响应拦截器（checkApiResponse）已展平，业务侧直接就是分页体
   return http()
-    .get("/v2/ip/page")
+    .get("/v2/policy/ip-bw/page")
     .query(params as Record<string, unknown>)
     .then<ApiResult<PageResult<SysIpBlackwhite>>>((r) => r.data);
 }
@@ -1255,7 +1259,7 @@ export function pageForIp(params: {
 /** 新增 IP 名单 */
 export function saveIp(data: SysIpBlackwhite) {
   return http()
-    .post("/v2/ip/save")
+    .post("/v2/policy/ip-bw/save")
     .data(data as Record<string, unknown>)
     .then<ApiResult<SysIpBlackwhite>>((r) => r.data);
 }
@@ -1263,7 +1267,7 @@ export function saveIp(data: SysIpBlackwhite) {
 /** 更新 IP 名单 */
 export function updateIp(data: SysIpBlackwhite) {
   return http()
-    .put("/v2/ip/update")
+    .put("/v2/policy/ip-bw/update")
     .data(data as Record<string, unknown>)
     .then<ApiResult<boolean>>((r) => r.data);
 }
@@ -1271,7 +1275,7 @@ export function updateIp(data: SysIpBlackwhite) {
 /** 删除 IP 名单 */
 export function deleteIp(sysIpId: number) {
   return http()
-    .delete("/v2/ip/delete")
+    .delete("/v2/policy/ip-bw/delete")
     .query({ sysIpId })
     .then<ApiResult<boolean>>((r) => r.data);
 }

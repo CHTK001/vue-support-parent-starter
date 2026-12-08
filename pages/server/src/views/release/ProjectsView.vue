@@ -137,11 +137,13 @@
                 </template>
               </div>
 
-              <div v-if="!list.length" class="rail-empty">
-                <ReIcon name="Files" :size="22" />
-                <span>暂无项目，点击右上角「新增项目」创建</span>
-                <ReButton type="primary" icon="Plus" :show-text="true" @click="openCreateDialog">新增项目</ReButton>
-              </div>
+              <ReleaseEmptyState
+                v-if="!list.length"
+                ref="emptyStateRef"
+                title="还没有项目"
+                action-text="新增项目"
+                @create="openCreateDialog"
+              />
               <div v-else-if="!visibleCount" class="rail-empty">
                 <ReIcon name="Search" :size="22" />
                 <span>没有符合筛选条件的项目，换个关键词或状态</span>
@@ -944,7 +946,7 @@
       </ReTab>
       <template #footer>
         <ReButton @click="dialogVisible = false">取消</ReButton>
-        <ReButton type="primary" @click="handleSave">保存</ReButton>
+        <ReButton type="primary" :loading="saving" @click="handleSave">保存</ReButton>
       </template>
     </ReDialog>
 
@@ -1506,6 +1508,7 @@ import GitRepositoryDialog from '../../components/GitRepositoryDialog.vue';
 import AgentArtifactDialog from '../../components/AgentArtifactDialog.vue';
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
+import ReleaseEmptyState from '../../components/release/ReleaseEmptyState.vue';
 import ReContextMenu from '@repo/ui/re-context-menu';
 import type { ReContextMenuItem } from '@repo/ui/re-context-menu';
 import ReTag from '@repo/ui/re-tag';
@@ -1583,7 +1586,10 @@ interface Project {
 const list = ref<Project[]>([]);
 const libCountMap = ref<Record<number, number>>({});
 const loading = ref(false);
+let listLoadSeq = 0;
+const saving = ref(false);
 const dialogVisible = ref(false);
+const emptyStateRef = ref<InstanceType<typeof ReleaseEmptyState> | null>(null);
 const editingId = ref<number | null>(null);
 const releaseId = ref(Number(route.query.releaseId) || 0);
 const activeTab = ref('basic');
@@ -2018,15 +2024,17 @@ function displayIcon(item: Project) {
 }
 
 async function loadList() {
+  const seq = ++listLoadSeq;
   loading.value = true;
   try {
     const res = await http().get(`${BASE}/${releaseId.value}/projects`);
+    if (seq !== listLoadSeq) return;
     list.value = unwrapResult<Project[]>(res) || [];
     fetchLibCounts();
   } catch (e) {
-    message.error('加载项目列表失败');
+    if (seq === listLoadSeq) message.error('加载项目列表失败');
   } finally {
-    loading.value = false;
+    if (seq === listLoadSeq) loading.value = false;
   }
 }
 
@@ -2745,6 +2753,8 @@ watch(dialogVisible, (v) => {
     aiRunSeq += 1;
     aiGenerating.value = false;
     aiStage.value = '';
+    // 取消新建（列表仍为空）时复位空态动画，避免文档停在文件夹里
+    if (!list.value.length) emptyStateRef.value?.reset();
   }
 });
 
@@ -2872,6 +2882,7 @@ watch(
 );
 
 async function handleSave() {
+  if (saving.value) return;
   if (!form.value.projectName.trim()) {
     message.error('请填写「项目名称」');
     return;
@@ -2906,6 +2917,7 @@ async function handleSave() {
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '-')
     .replace(/(^-|-$)/g, '');
+  saving.value = true;
   try {
     // 先算 APM，再生成/刷新脚本。脚本里的 VARS 块由 materializeVars() 从当前 jvmArgs 重建；
     // 若顺序反过来，关闭 APM 时只会清掉 jvmArgs，自定义脚本仍保留旧的 -javaagent，
@@ -2953,17 +2965,31 @@ async function handleSave() {
           ? JSON.stringify(form.value.docker)
           : JSON.stringify(form.value.appConfig),
     };
-    if (editingId.value != null) {
-      await http().put(`${BASE}/project/${editingId.value}`).data(payload);
+    const updating = editingId.value != null;
+    const saved = unwrapResult<Project>(updating
+      ? await http().put(`${BASE}/project/${editingId.value}`).data(payload)
+      : await http().post(`${BASE}/project`).data({ ...payload, releaseId: releaseId.value }));
+    // 服务端已确认的实体先同步到行和详情；失效保存前的列表请求，避免立即重开仍读旧数据。
+    ++listLoadSeq;
+    if (saved?.id != null) {
+      const index = list.value.findIndex(item => item.id === saved.id);
+      if (index >= 0) list.value.splice(index, 1, saved);
+      else list.value.unshift(saved);
+      if (selectedProject.value?.id === saved.id) selectedProject.value = saved;
+    } else {
+      await loadList();
+    }
+    if (updating) {
       message.success('更新成功');
     } else {
-      await http().post(`${BASE}/project`).data({ ...payload, releaseId: releaseId.value });
       message.success('创建成功');
     }
     dialogVisible.value = false;
     loadList();
   } catch (e: any) {
     toastError(e, '保存失败');
+  } finally {
+    saving.value = false;
   }
 }
 
@@ -4539,6 +4565,7 @@ async function loadLogTail(session: LogSession) {
   if (session.stopped) return;
   try {
     const res = await http().get(`${BASE}/project/${session.projectId}/log`);
+    if (session.stopped || session.mode === 'sse') return;
     const text = unwrapResult<string>(res);
     if (typeof text !== 'string') return;
     const lines = text.replace(/\r\n/g, '\n').split('\n');
@@ -4557,22 +4584,38 @@ async function loadLogTail(session: LogSession) {
  *
  * @param session 日志会话
  */
+const logStartInFlight = new WeakMap<LogSession, Promise<void>>();
+
 async function ensureLogStream(session: LogSession) {
   if (session.stopped || session.sessionId) return;
+  const pending = logStartInFlight.get(session);
+  if (pending) return pending;
   if (!releaseSse.online) {
     session.notice = '等待实时通道连接…';
     return;
   }
-  try {
-    const res = await http().post(
-      `${BASE}/project/${session.projectId}/log/start?clientId=${encodeURIComponent(releaseSse.getClientId())}`,
-    );
-    if (!session.stopped) {
-      session.sessionId = unwrapResult<string>(res);
+  const start = (async () => {
+    try {
+      const res = await http().post(
+        `${BASE}/project/${session.projectId}/log/start?clientId=${encodeURIComponent(releaseSse.getClientId())}`,
+      );
+      const sessionId = unwrapResult<string>(res);
+      if (session.stopped) {
+        // 创建请求返回前用户已关闭页签，回收刚创建的服务端跟随。
+        if (sessionId) await http().post(`${BASE}/project/log/${sessionId}/stop`).catch(() => {});
+        return;
+      }
+      session.sessionId = sessionId;
       session.notice = '';
+    } catch (e) {
+      if (!session.stopped) session.notice = errorText(e, '无法启动实时日志采集');
     }
-  } catch (e) {
-    session.notice = errorText(e, '无法启动实时日志采集');
+  })();
+  logStartInFlight.set(session, start);
+  try {
+    await start;
+  } finally {
+    if (logStartInFlight.get(session) === start) logStartInFlight.delete(session);
   }
 }
 
@@ -4907,6 +4950,10 @@ const workspaceTabMenu = computed<ReTabsContextItem[]>(() => {
  * @param name 页签 name（`kind:projectId`）
  */
 function refreshWorkspaceTab(name: string) {
+  if (name === 'topo') {
+    void loadList();
+    return;
+  }
   const id = Number(name.slice(name.indexOf(':') + 1));
   const item = list.value.find((p) => p.id === id);
   if (name.startsWith('log:')) {
@@ -5908,6 +5955,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  ++listLoadSeq;
   cleanupAllLogSessions();
   unsubTaskRefresh?.();
   unsubProjectEndpoints?.();

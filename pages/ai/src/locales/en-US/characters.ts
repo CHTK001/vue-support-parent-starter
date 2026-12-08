@@ -1,4 +1,10 @@
 export default {
+  agentConfig: {
+    type: 'Agent role', main: 'Main agent (orchestrates child agents)', sub: 'Child agent (independent execution)',
+    name: 'Main agent (registered name)', namePlaceholder: 'Inherit the configuration center, or enter a registered agent name',
+    mode: 'Orchestration mode', inherit: 'Inherit main agent settings', single: 'Single agent', router: 'RouterAgent routing',
+    auto: 'Automatic delegation', pipeline: 'Sequential child agents', fanOut: 'Parallel child agents', plan: 'Plan and execute',
+  },
   // ── 页面 (CharactersPage.vue) ──
   page: {
     title: 'Assistants',
@@ -156,6 +162,8 @@ export default {
     // Prompt forms (user-definable in role settings; build always exists)
     formBuildName: 'Build',
     formBuildDesc: 'Execute directly, confirm as you go',
+    formBuildxName: 'Build X',
+    formBuildxDesc: 'Codex CLI system prompt, works as a terminal coding agent',
     formPlanName: 'Plan',
     formPlanDesc: 'Propose a plan first, execute after approval',
     formNoDesc: 'No description',

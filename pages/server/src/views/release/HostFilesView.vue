@@ -637,7 +637,7 @@ async function onMenuSelect(command: string, item: ReleaseHostFileItem): Promise
 
 /* ==================== 上传 ==================== */
 
-type UploadState = "hashing" | "uploading" | "merging" | "done" | "error";
+type UploadState = "hashing" | "uploading" | "merging" | "verifying" | "done" | "error";
 
 /** 上传任务行 */
 interface UploadJob {
@@ -650,6 +650,13 @@ interface UploadJob {
   state: UploadState;
   error: string;
   dir: string;
+  /** 入队时固定提供者，切换浏览位置不会改变上传或登记目标。 */
+  bucket: string;
+  md5: string;
+  /** 重试立即递增，隔离上一次尝试的迟到响应。 */
+  attempt: number;
+  /** 三种完成信号共享一次登记；失败后只允许显式重试。 */
+  confirmation: Promise<void> | null;
 }
 
 const uploads = ref<UploadJob[]>([]);
@@ -657,6 +664,11 @@ const fileInput = ref<HTMLInputElement | null>(null);
 let uploadSse: { close(): void } | null = null;
 let uploadRunning = false;
 let uploadSeq = 0;
+let uploadsDisposed = false;
+
+onBeforeUnmount(() => {
+  uploadsDisposed = true;
+});
 
 /** 有任务的「进行中」数量：驱动左栏小标题 */
 const activeUploads = computed(() => uploads.value.filter(it => it.state !== "done" && it.state !== "error").length);
@@ -700,6 +712,10 @@ function enqueue(files: File[], dir: string): void {
       state: "hashing",
       error: "",
       dir,
+      bucket: bucket.value,
+      md5: "",
+      attempt: 0,
+      confirmation: null,
     });
   }
   void runQueue();
@@ -707,13 +723,13 @@ function enqueue(files: File[], dir: string): void {
 
 /** 顺序执行队列：并发上传只会在同一网卡上互相抢带宽，进度还看不清 */
 async function runQueue(): Promise<void> {
-  if (uploadRunning) {
+  if (uploadRunning || uploadsDisposed) {
     return;
   }
   uploadRunning = true;
-  ensureUploadSse();
   try {
-    for (;;) {
+    ensureUploadSse();
+    while (!uploadsDisposed) {
       const job = uploads.value.find(it => it.state === "hashing");
       if (!job) {
         break;
@@ -736,20 +752,32 @@ async function runQueue(): Promise<void> {
  * @param job 任务行
  */
 async function uploadOne(job: UploadJob): Promise<void> {
+  const attempt = ++job.attempt;
   job.state = "uploading";
   job.progress = 0;
   job.error = "";
+  job.md5 = "";
+  job.confirmation = null;
   try {
     const md5 = await md5OfBlob(job.file, percent => {
       // 本地计算本身也是几秒级的大文件 IO：把进度映射到 0~70%，
       // 让「卡住不动」和「正在读文件」一眼能分
-      job.progress = Math.round((percent / 100) * 70);
+      if (isCurrentUpload(job, attempt)) {
+        job.progress = Math.round((percent / 100) * 70);
+      }
     });
+    if (!isCurrentUpload(job, attempt)) {
+      return;
+    }
     job.progress = 70;
     if (md5.length !== 32) {
       throw new Error("本地 MD5 计算异常");
     }
-    const task = await createUploadTask(job.file.name, job.file.size, CHUNK_SIZE, job.dir, bucket.value, md5);
+    job.md5 = md5;
+    const task = await createUploadTask(job.file.name, job.file.size, CHUNK_SIZE, job.dir, job.bucket, md5);
+    if (!isCurrentUpload(job, attempt)) {
+      return;
+    }
     job.taskId = String(task?.taskId || "");
     if (!job.taskId) {
       throw new Error("上传任务未返回 taskId");
@@ -758,25 +786,72 @@ async function uploadOne(job: UploadJob): Promise<void> {
     for (let index = 0; index < totalChunks; index += 1) {
       const chunk = job.file.slice(index * CHUNK_SIZE, Math.min(job.file.size, (index + 1) * CHUNK_SIZE));
       const snapshot = await uploadTaskChunk(job.taskId, index, chunk);
+      if (!isCurrentUpload(job, attempt)) {
+        return;
+      }
       if (snapshot) {
-        applyProgress(job, snapshot);
+        await receiveUploadSnapshot(job, snapshot, attempt);
       } else {
         job.progress = Math.round(70 + ((index + 1) / totalChunks) * 29);
+      }
+      if (uploadSettled(job)) {
+        return;
+      }
+      if (job.confirmation) {
+        await job.confirmation;
+        return;
       }
     }
     job.state = "merging";
     job.progress = 99;
-    const done = await completeUploadTask(job.taskId);
-    if (done && String(done.state || "").toUpperCase() === "COMPLETED") {
-      await confirmJob(job, md5);
-    } else {
-      // 合并是后台任务：SSE 正常会推 COMPLETED，这里再挂一个兜底轮询，
-      // 避免进度流被代理掐断后这一行永远停在「合并中」
-      void pollJob(job, md5);
+    try {
+      const done = await completeUploadTask(job.taskId);
+      if (done) {
+        await receiveUploadSnapshot(job, done, attempt);
+      }
+    } catch {
+      // 合并受理响应丢失不代表服务端失败；通过任务查询确认最终结果。
+    }
+    if (isCurrentUpload(job, attempt) && !uploadSettled(job)) {
+      // 必须等待轮询/登记收敛，队列结束前保留 SSE，不让下一轮重试抢跑。
+      await pollJob(job, attempt);
     }
   } catch (e) {
-    job.state = "error";
-    job.error = errorText(e, "上传失败");
+    if (isCurrentUpload(job, attempt) && !uploadSettled(job)) {
+      if (job.confirmation) {
+        await job.confirmation;
+      } else {
+        job.state = "error";
+        job.error = errorText(e, "上传失败");
+      }
+    }
+  }
+}
+
+/** 所有 await 与进度事件都核对所属尝试，离页后不再登记或更新页面。 */
+function isCurrentUpload(job: UploadJob, attempt: number): boolean {
+  return !uploadsDisposed && job.attempt === attempt;
+}
+
+function uploadSettled(job: UploadJob): boolean {
+  return job.state === "done" || job.state === "error";
+}
+
+/** SSE、合并响应及查询快照统一交给同一登记入口。 */
+async function receiveUploadSnapshot(job: UploadJob, task: ReleaseUploadTask, attempt: number): Promise<void> {
+  if (!isCurrentUpload(job, attempt) || uploadSettled(job)) {
+    return;
+  }
+  const state = String(task.state || "").toUpperCase();
+  if (state === "COMPLETED") {
+    await confirmJob(job, attempt);
+  } else if (!job.confirmation) {
+    if (state === "FAILED") {
+      job.state = "error";
+      job.error = (task as { message?: string }).message || "服务端合并失败";
+    } else {
+      applyProgress(job, task);
+    }
   }
 }
 
@@ -787,44 +862,78 @@ async function uploadOne(job: UploadJob): Promise<void> {
  * 拼接规则一致，上传任务的 objectKey 要等合并后才回填，不能在这里依赖它）。</p>
  *
  * @param job 任务行
- * @param md5 本地算出的整文件 MD5
+ * @param attempt 本次上传尝试序号
  */
-async function confirmJob(job: UploadJob, md5: string): Promise<void> {
-  const key = job.dir ? `${job.dir}/${job.name}` : job.name;
-  try {
-    await confirmReleaseHostFileMd5(key, md5, bucket.value);
-    finishJob(job);
-  } catch (e) {
-    job.state = "error";
-    job.error = `${errorText(e, "指纹登记失败")}（文件已落盘，可先下载校验）`;
+function confirmJob(job: UploadJob, attempt: number): Promise<void> {
+  if (!isCurrentUpload(job, attempt) || uploadSettled(job)) {
+    return Promise.resolve();
   }
+  if (job.confirmation) {
+    return job.confirmation;
+  }
+  const key = job.dir ? `${job.dir}/${job.name}` : job.name;
+  const md5 = job.md5;
+  const provider = job.bucket;
+  job.state = "verifying";
+  job.progress = 99;
+  // 先缓存 Promise 再发请求：同一轮 SSE/响应/查询重入只会等待这一份结果。
+  job.confirmation = Promise.resolve().then(async () => {
+    if (!isCurrentUpload(job, attempt)) {
+      return;
+    }
+    try {
+      await confirmReleaseHostFileMd5(key, md5, provider);
+      if (isCurrentUpload(job, attempt)) {
+        finishJob(job);
+      }
+    } catch (e) {
+      if (isCurrentUpload(job, attempt)) {
+        job.state = "error";
+        job.error = `${errorText(e, "指纹登记失败")}（文件已落盘，可先下载校验）`;
+      }
+    }
+  });
+  return job.confirmation;
 }
 
 /**
  * 兜底轮询任务状态。
  *
  * @param job 任务行
- * @param md5 本地算出的整文件 MD5
+ * @param attempt 本次上传尝试序号
  */
-async function pollJob(job: UploadJob, md5: string): Promise<void> {
+async function pollJob(job: UploadJob, attempt: number): Promise<void> {
   for (let i = 0; i < 40; i += 1) {
+    if (!isCurrentUpload(job, attempt) || uploadSettled(job)) {
+      return;
+    }
+    if (job.confirmation) {
+      await job.confirmation;
+      return;
+    }
     await new Promise(resolve => setTimeout(resolve, 1500));
-    if (job.state !== "merging") {
+    if (!isCurrentUpload(job, attempt) || uploadSettled(job)) {
+      return;
+    }
+    if (job.confirmation) {
+      await job.confirmation;
       return;
     }
     try {
       const snapshot = await getUploadTask(job.taskId);
-      if (String(snapshot?.state || "").toUpperCase() === "COMPLETED") {
-        await confirmJob(job, md5);
-        return;
-      }
-      if (String(snapshot?.state || "").toUpperCase() === "FAILED") {
-        job.state = "error";
-        job.error = (snapshot as { message?: string })?.message || "服务端合并失败";
-        return;
+      if (snapshot) {
+        await receiveUploadSnapshot(job, snapshot, attempt);
       }
     } catch {
       // 轮询失败不打断：下一次再试
+    }
+  }
+  if (isCurrentUpload(job, attempt) && !uploadSettled(job)) {
+    if (job.confirmation) {
+      await job.confirmation;
+    } else {
+      job.state = "error";
+      job.error = "等待上传完成超时，请重试或下载校验";
     }
   }
 }
@@ -837,7 +946,7 @@ async function pollJob(job: UploadJob, md5: string): Promise<void> {
 function finishJob(job: UploadJob): void {
   job.state = "done";
   job.progress = 100;
-  if (job.dir === path.value) {
+  if (job.bucket === bucket.value && job.dir === path.value) {
     void load(true);
   }
 }
@@ -861,24 +970,19 @@ function ensureUploadSse(): void {
   if (uploadSse) {
     return;
   }
-  uploadSse = subscribeUploadTasks(task => {
-    if (!task.taskId) {
-      return;
-    }
-    const job = uploads.value.find(it => it.taskId === task.taskId);
-    if (!job) {
-      return;
-    }
-    const state = String(task.state || "").toUpperCase();
-    if (state === "COMPLETED") {
-      finishJob(job);
-    } else if (state === "FAILED") {
-      job.state = "error";
-      job.error = "服务端合并失败";
-    } else {
-      applyProgress(job, task);
-    }
-  });
+  try {
+    uploadSse = subscribeUploadTasks(task => {
+      if (!task.taskId) {
+        return;
+      }
+      const job = uploads.value.find(it => it.taskId === task.taskId);
+      if (job) {
+        void receiveUploadSnapshot(job, task, job.attempt);
+      }
+    });
+  } catch {
+    // 进度订阅不可用时仍由任务查询收敛，不能卡住整个上传队列。
+  }
 }
 
 /** 关掉进度流 */
@@ -898,10 +1002,16 @@ function clearFinishedUploads(): void {
  * @param job 任务行
  */
 function retryUpload(job: UploadJob): void {
+  if (job.state !== "error" || uploadsDisposed) {
+    return;
+  }
+  job.attempt += 1;
   job.state = "hashing";
   job.progress = 0;
   job.error = "";
   job.taskId = "";
+  job.md5 = "";
+  job.confirmation = null;
   void runQueue();
 }
 
@@ -1103,6 +1213,7 @@ onBeforeUnmount(() => {
                 <span v-if="job.state === 'hashing'">本地指纹 {{ job.progress }}%</span>
                 <span v-else-if="job.state === 'uploading'">上传 {{ job.progress }}%</span>
                 <span v-else-if="job.state === 'merging'">合并中…</span>
+                <span v-else-if="job.state === 'verifying'">校验并登记指纹…</span>
                 <span v-else-if="job.state === 'done'">已完成</span>
                 <span v-else class="hf-up-error" :title="job.error">{{ job.error }}</span>
                 <button v-if="job.state === 'error'" type="button" class="hf-up-retry" @click="retryUpload(job)">

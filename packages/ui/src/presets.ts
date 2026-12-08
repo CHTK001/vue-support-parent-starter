@@ -14,8 +14,6 @@
  * {@link resolveUiPreset} 展开后交给 {@link installUi} 的 {@code componentLoaders}
  * 逐个动态 import —— 未被 preset 引用的组件不会进入产物。</p>
  */
-import { resolveThemeId } from "./theme";
-
 /** 预设中声明的组件加载器子路径（与 install.ts 的 componentLoaders 键一一对应） */
 export type UiPreset = readonly string[];
 
@@ -37,6 +35,7 @@ export const CORE_PRESET: UiPreset = [
   "ReBadge",
   "ReInput",
   "ReInputNumber",
+  "RePassword",
   "ReSelect",
   "ReSegmented",
   "ReDatePicker",
@@ -127,8 +126,8 @@ export function resolveUiPreset(name: string): UiPreset {
  * <p>这些布局与业务无关，属于组件自身的实现细节，因此由组件库自己声明，
  * 而不是让每个 app 在 {@code main.ts} 里各写一遍 {@code void import(...)}。</p>
  *
- * <p>ReDialog 的预热按当前 themeId 选择实现（koi 主题走 {@code theme/koi/ReDialog.vue}，
- * 其它主题走组件根实现）—— 组件库不与具体主题焊死。</p>
+ * <p>ReDialog 的公共入口已统一为 koi 窗口壳（见 {@code components/ReDialog/index.ts}），
+ * 预热直接加载同一实现；旧 el/modern 实现只供直接导入的样式对照页使用。</p>
  */
 export function preloadUiLayouts(): void {
   // ReSelect / ReSwitch / ReDrawer 的布局与主题无关，各主题共用同一份。
@@ -138,10 +137,6 @@ export function preloadUiLayouts(): void {
   void import("./components/ReSwitch/layouts/CardReSwitch.vue");
   void import("./components/ReDrawer");
 
-  // ReDialog 的主题实现按 themeId 分流（与 theme.ts 的 componentLoaders 同构）。
-  if (resolveThemeId() === "koi") {
-    void import("./components/ReDialog/theme/koi/ReDialog.vue");
-  } else {
-    void import("./components/ReDialog/ReDialog.vue");
-  }
+  // ReDialog 的 default / koi 两个主题都加载 koi 实现，预热不再按 themeId 分流。
+  void import("./components/ReDialog/theme/koi/ReDialog.vue");
 }

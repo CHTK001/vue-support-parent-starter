@@ -57,7 +57,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import ReButton from '@repo/ui/re-button'
 import {
   Send24Regular, Sparkle24Regular, History24Regular,

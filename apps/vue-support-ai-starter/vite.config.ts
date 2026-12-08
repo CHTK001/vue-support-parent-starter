@@ -5,7 +5,6 @@ import path from 'path'
 import { createRequire } from 'node:module'
 import tailwindcss from '@tailwindcss/vite'
 import { visualizer } from 'rollup-plugin-visualizer'
-import clean from 'vite-plugin-clean'
 import { fileViewerRenderers } from '@file-viewer/vite-plugin'
 
 import AutoImport from 'unplugin-auto-import/vite'
@@ -261,8 +260,15 @@ function resolveSharedAsset(url: string): string | null {
  * （`/images/**` 不走这里：它是本应用 publicDir 的原生内容。）
  */
 function frameworkSharedAssets(): PluginOption {
+  // closeBundle runs after Vite resolves `build.outDir`. Keep the resolved
+  // directory so acceptance builds using `--outDir` do not copy shared assets
+  // into the checked-in/default dist directory.
+  let resolvedOutDir = path.join(__dirname, 'dist')
   return {
     name: 'framework-shared-assets',
+    configResolved(config) {
+      resolvedOutDir = config.build.outDir
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const file = req.url ? resolveSharedAsset(req.url) : null
@@ -274,13 +280,13 @@ function frameworkSharedAssets(): PluginOption {
     closeBundle() {
       for (const [url, source] of Object.entries(EXACT_ASSETS)) {
         if (!fs.existsSync(source)) continue
-        const dest = path.join(__dirname, 'dist', url)
+        const dest = path.join(resolvedOutDir, url)
         fs.mkdirSync(path.dirname(dest), { recursive: true })
         fs.copyFileSync(source, dest)
       }
       for (const [prefix, dir] of PREFIX_ASSETS) {
         if (!fs.existsSync(dir)) continue
-        const destDir = path.join(__dirname, 'dist', prefix)
+        const destDir = path.join(resolvedOutDir, prefix)
         fs.mkdirSync(destDir, { recursive: true })
         for (const entry of fs.readdirSync(dir)) {
           const source = path.join(dir, entry)
@@ -367,8 +373,12 @@ function appIndexHtml(): PluginOption {
  */
 function webChatScripts(): PluginOption {
   const webChatDir = path.resolve(WORKSPACE_ROOT, 'pages/ai/public/web-chat')
+  let resolvedOutDir = path.join(__dirname, 'dist')
   return {
     name: 'web-chat-scripts',
+    configResolved(config) {
+      resolvedOutDir = config.build.outDir
+    },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = req.url?.split('?')[0] ?? ''
@@ -383,10 +393,35 @@ function webChatScripts(): PluginOption {
     },
     closeBundle() {
       if (!fs.existsSync(webChatDir)) return
-      const destDir = path.join(__dirname, 'dist', 'web-chat')
+      const destDir = path.join(resolvedOutDir, 'web-chat')
       fs.mkdirSync(destDir, { recursive: true })
       for (const entry of fs.readdirSync(webChatDir)) {
         fs.cpSync(path.join(webChatDir, entry), path.join(destDir, entry), { recursive: true })
+      }
+    },
+  }
+}
+
+/**
+ * 清理本次 Vite 构建的实际输出目录。
+ *
+ * `vite-plugin-clean` 以 cwd/dist 为固定目标，即使命令通过 `--outDir`
+ * 指定了验收输出目录也会先清空正式 dist，导致隔离构建破坏正在使用的产物。
+ * 这里在 configResolved 后读取 Vite 的绝对 outDir，只清理本次构建目标。
+ */
+function cleanResolvedOutput(): PluginOption {
+  let resolvedOutDir = path.join(__dirname, 'dist')
+  return {
+    name: 'ai-clean-resolved-output',
+    enforce: 'pre',
+    configResolved(config) {
+      resolvedOutDir = config.build.outDir
+    },
+    buildStart() {
+      if (!fs.existsSync(resolvedOutDir)) return
+      for (const entry of fs.readdirSync(resolvedOutDir)) {
+        if (entry === 'some-important-file.txt') continue
+        fs.rmSync(path.join(resolvedOutDir, entry), { recursive: true, force: true, maxRetries: 3 })
       }
     },
   }
@@ -396,6 +431,14 @@ function webChatScripts(): PluginOption {
 export default defineConfig({
   // Electron 环境使用相对路径，Web 环境使用根路径
   base: process.env.ELECTRON === 'true' ? './' : '/',
+  // The standalone AI app owns app.yaml but has no environment override files.
+  // Tell the config loader that explicitly so development and production do not
+  // probe a missing app.dev.yaml/app.prod.yaml and leave a false 404 in the
+  // browser acceptance console.
+  define: {
+    'import.meta.env.VITE_APP_NAME': JSON.stringify(APP_NAME),
+    'import.meta.env.VITE_APP_ENV_CONFIGS': JSON.stringify(''),
+  },
   /**
    * 生产构建必须用 ES 格式的 worker。
    *
@@ -453,7 +496,7 @@ export default defineConfig({
       brotliSize: true,
       filename: 'stats.html'
     }) as PluginOption,
-    clean({ cleanOnceBeforeBuildPatterns: ['**/*', '!some-important-file.txt'] }) as PluginOption,
+    cleanResolvedOutput(),
     // 入口 index.html（dev 由中间件直出、build 落临时文件后删除）：必须排在上面的 clean 之后
     appIndexHtml(),
     AutoImport({

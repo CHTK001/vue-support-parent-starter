@@ -22,7 +22,7 @@ import { apiService } from '@/services/ApiService'
 import ReDialog from '@repo/ui/re-dialog'
 import { ReAlert } from '@repo/ui/re-kit'
 import ReTag from '@/components/ui/ReTag.vue'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 
 /**
  * 原文预览的定位方式有两种，二选一即可：

@@ -168,7 +168,7 @@ const accColumns = computed<ReTableColumn[]>(() => [
  * 加载 IP 名单分页
  *
  * <p>注意：这里读 {@code res.data.total} / {@code res.data.data} 就是对的。
- * /v2/ip/page 原始响应确实多一层 {@code {code:0,msg,data:{...}}}，但 http 响应拦截器
+ * /v2/policy/ip-bw/page 原始响应确实多一层 {@code {code:0,msg,data:{...}}}，但 http 响应拦截器
  * （packages/core/src/httpCrypto.ts checkApiResponse）已把内层展平，
  * 业务侧拿到的是 {@code {code:"00000", data:{total, data:[...]}}}。
  * 别再手工多剥一层 —— 那会把本来正确的读法改坏。</p>

@@ -8,7 +8,7 @@
  * 多个任务只渲染「一个」浮层：
  * - 标题栏可左右切换任务（显示 当前/总数），新任务产生时自动切到最新
  * - 标题栏下方任务条按任务显示状态色（运行中呼吸 / 成功 / 失败），点击即切换
- * - 可最小化为小条（显示 进行中/总数），默认停靠右下角
+ * - 可最小化为图示的堆叠卡片（最新一张完整、旧的向上露出边，悬停展开完整列表），默认停靠右下角
  * - 标题栏可拖拽，自动限制在视口内
  * - 纯展示组件：任务数据通过 tasks 传入，关闭通过事件回调（通用、不绑定业务）
  * - 底部可选动作插槽 {@code #actions}：取消 / 重试 / 定位等业务按钮由使用方提供
@@ -278,23 +278,51 @@ function onStackLeave(): void {
   }, 200);
 }
 
-/** 是否处于「折叠为单个胶囊」态 */
-const stackCollapsed = computed(
-  () =>
-    minimized.value &&
-    props.autoCollapse &&
-    props.tasks.length > 1 &&
-    !stackHovered.value,
-);
+/* =========================================================================
+ * 最小化堆叠（图示）：最新一张完整显示，旧的向上露出边；悬停展开为完整列表
+ * ========================================================================= */
 
-/** 折叠态只渲染最新胶囊；展开态渲染可见胶囊（受 MAX_PILLS 限制） */
-const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
-  if (stackCollapsed.value) {
-    const last = props.tasks.length - 1;
-    return [{ t: props.tasks[last], i: last }];
+/** 旧卡片每张向上露出的高度 */
+const DECK_PEEK = 11;
+/** 堆叠态最多露出几张，更早的用角标计数 */
+const DECK_MAX = 3;
+/** 卡片高度（与 .rp-pill 实际高度一致；进度条内嵌在卡片底部） */
+const PILL_H = 58;
+
+/** 堆叠态 = 最小化 + 允许自动折叠 + 未悬停 */
+const deckMode = computed(() => minimized.value && props.autoCollapse && !stackHovered.value);
+
+/** 堆叠态渲染的卡片：最新的在最前（bottom:0），最多 DECK_MAX 张 */
+const deckPills = computed(() => {
+  const n = props.tasks.length;
+  const start = Math.max(0, n - DECK_MAX);
+  const out: { t: ProcessTaskData; i: number }[] = [];
+  for (let i = start; i < n; i++) {
+    out.push({ t: props.tasks[i], i });
   }
-  return visiblePills.value;
+  return out;
 });
+
+/** 堆叠态被收起的更早任务数（右下角 +N 角标） */
+const deckHiddenCount = computed(() => Math.max(0, props.tasks.length - DECK_MAX));
+
+/** 堆叠容器高度：一张完整卡片 + 旧卡片露出的边 */
+const deckHeight = computed(() => PILL_H + Math.max(0, deckPills.value.length - 1) * DECK_PEEK);
+
+/** 单张卡片的堆叠位移/缩放（pos 越大越靠前；depth=0 是最新一张） */
+function deckStyle(pos: number): Record<string, string> {
+  const depth = deckPills.value.length - 1 - pos;
+  return {
+    "--deck-y": String(depth * DECK_PEEK),
+    "--deck-s": String(1 - depth * 0.055),
+    zIndex: String(20 - depth),
+  };
+}
+
+/** 卡片底部进度条宽度 */
+function pillProgress(t: ProcessTaskData): number {
+  return Math.max(0, Math.min(100, t.progress ?? 0));
+}
 </script>
 
 <template>
@@ -356,16 +384,17 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
       </button>
     </div>
 
-    <!-- 最小化态：每个任务一个胶囊，纵向堆叠（锚定右下角，自下而上生长） -->
+    <!-- 最小化态：图示的堆叠卡片（最新一张完整、旧的向上露出边），悬停展开为完整列表 -->
     <div
       v-if="minimized"
       class="re-process__stack"
-      :class="{ 're-process__stack--collapsed': stackCollapsed }"
+      :class="{ 're-process__stack--deck': deckMode }"
+      :style="deckMode ? { height: deckHeight + 'px' } : undefined"
       @mouseenter="onStackEnter"
       @mouseleave="onStackLeave"
     >
       <!-- 超出最大显示数量：折叠为「+N 个更早」，点击展开面板（仅展开态显示） -->
-      <button v-if="!stackCollapsed && hiddenCount > 0" class="rp-pill rp-pill--more" type="button"
+      <button v-if="!deckMode && hiddenCount > 0" class="rp-pill rp-pill--more" type="button"
         :title="'还有 ' + hiddenCount + ' 个更早任务'" @click="showOldest">
         <span class="rp-pill__state rp-pill__state--muted">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M13 6l-6 6 6 6M20 6l-6 6 6 6" /></svg>
@@ -377,13 +406,13 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
       </button>
 
       <div
-        v-for="entry in renderPills"
+        v-for="(entry, pos) in deckMode ? deckPills : visiblePills"
         :key="entry.t.taskId"
-        :class="['rp-pill', { 'rp-pill--stacktop': stackCollapsed,
-          'is-run': !entry.t.finished, 'is-ok': entry.t.finished && entry.t.success, 'is-err': entry.t.finished && !entry.t.success }]"
+        :class="['rp-pill', { 'is-run': !entry.t.finished, 'is-ok': entry.t.finished && entry.t.success, 'is-err': entry.t.finished && !entry.t.success }]"
+        :style="deckMode ? deckStyle(pos) : undefined"
       >
-        <!-- 折叠态：数量角标，提示还有 N 个任务 -->
-        <span v-if="stackCollapsed" class="rp-pill__count-badge">+{{ tasks.length - 1 }}</span>
+        <!-- 堆叠态：更早任务的角标，提示还有 N 个 -->
+        <span v-if="deckMode && pos === deckPills.length - 1 && deckHiddenCount > 0" class="rp-pill__count-badge">+{{ deckHiddenCount }}</span>
         <span class="rp-pill__state">
           <svg v-if="!entry.t.finished" class="ic-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55" /></svg>
           <svg v-else-if="entry.t.success" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5" /></svg>
@@ -399,6 +428,12 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
         <button class="rp-pill__close" type="button" title="关闭" @click.stop="closeTask(entry.t.taskId)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12" /></svg>
         </button>
+
+        <!-- 卡片底部细进度条：与图示一致，运行中主色、完成绿、失败红 -->
+        <span class="rp-pill__bar" aria-hidden="true">
+          <i :style="{ width: pillProgress(entry.t) + '%' }"
+            :data-tone="entry.t.finished ? (entry.t.success ? 'ok' : 'err') : 'run'" />
+        </span>
       </div>
     </div>
 
@@ -592,15 +627,28 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
   padding-right: 2px;
   background: transparent;
 }
-/**
- * 折叠态（多任务只显示最新一个 + 右上角「+N」角标）：
- * 角标是 `top: -8px; right: -6px` 的绝对定位元素，背后还有两层
- * `translateY(-13px)` 的堆叠卡片 —— 它们都超出胶囊边界。滚动容器
- * （overflow 非 visible）会把它们直接裁掉，角标只剩下半截贴在卡片上，
- * 看起来像 z-index 被压到了卡片后面。这里给溢出部分留出内边距。
- */
-.re-process__stack--collapsed {
-  padding: 10px 8px 6px 0;
+/* 堆叠态（图示）：卡片重叠摆放，最新一张在底部，旧的向上露出边；
+   悬停（stackHovered）后回到上面的纵向列表。 */
+.re-process__stack--deck {
+  position: relative;
+  width: 330px;
+  padding: 0;
+  overflow: visible;
+}
+.re-process__stack--deck .rp-pill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  transform: translate3d(0, calc(var(--deck-y, 0) * -1px), 0) scale(var(--deck-s, 1));
+  transform-origin: 50% 100%;
+  transition:
+    transform 0.5s var(--ease-out, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    box-shadow 0.2s var(--ease-out, ease-out);
+}
+.re-process__stack--deck .rp-pill:hover {
+  box-shadow: var(--shadow-md, var(--el-box-shadow-light));
 }
 .re-process__stack::-webkit-scrollbar { width: 6px; }
 .re-process__stack::-webkit-scrollbar-thumb { background: var(--border-default, #dcdfe6); border-radius: 3px; }
@@ -609,11 +657,30 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
 .rp-pill--more { cursor: pointer; }
 .rp-pill__state--muted { background: var(--bg-fill, #f3f4f8); color: var(--el-text-color-secondary, #909399); }
 
-/* 自动折叠态：只渲染最新一个胶囊，靠右上角「+N」角标提示还有几个任务。
-   早先版本在胶囊背后画两层伪元素卡片暗示「堆叠」，但那些伪元素是
-   `inset: 0` + 负向位移，超出胶囊边界会被滚动容器裁掉一半，视觉上更像
-   「被外层卡片压住」；改成不再画，任务卡片彼此独立。 */
-.rp-pill--stacktop { position: relative; }
+/* 卡片底部细进度条（图示）：运行中主色、完成绿、失败红 */
+.rp-pill__bar {
+  position: absolute;
+  left: 12px;
+  right: 8px;
+  bottom: 5px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--bg-fill, var(--el-fill-color-light));
+  overflow: hidden;
+}
+.rp-pill__bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500, var(--el-color-primary));
+  transition: width 0.4s var(--ease-out, ease-out);
+}
+.rp-pill__bar i[data-tone="ok"] {
+  background: var(--status-success, var(--el-color-success));
+}
+.rp-pill__bar i[data-tone="err"] {
+  background: var(--status-error, var(--el-color-danger));
+}
 
 /* 折叠顶胶囊数量角标 */
 .rp-pill__count-badge {
@@ -643,7 +710,7 @@ const renderPills = computed<{ t: ProcessTaskData; i: number }[]>(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 8px 10px 12px;
+  padding: 10px 8px 14px 12px;
   background: var(--bg-container, #fff);
   border: 1px solid var(--border-subtle, #eef0f6);
   border-radius: 12px;

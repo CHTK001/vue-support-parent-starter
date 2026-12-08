@@ -61,6 +61,8 @@ const props = withDefaults(
     position?: "top" | "bottom";
     /** 是否允许把页签弹到独立窗口：组件只发 popout 事件，地址由父级决定 */
     poppable?: boolean;
+    /** 处于 Ctrl 多选中的页签名（最多两个），用于画虚线框 */
+    selectedNames?: string[];
   }>(),
   {
     tabs: () => [],
@@ -77,11 +79,12 @@ const props = withDefaults(
     size: "default",
     position: "top",
     poppable: false,
+    selectedNames: () => [],
   },
 );
 
 const emit = defineEmits<{
-  (e: "update:modelValue", name: string): void;
+  (e: "update:modelValue", name: string, event?: MouseEvent): void;
   /** 点击关闭按钮 */
   (e: "close", name: string): void;
   /** 右键菜单命令：payload.tab 是触发菜单的页签 */
@@ -199,13 +202,16 @@ watch(active, (name) => storeActive(name));
 /**
  * 激活页签。
  *
- * <p>只在 name 变化时回传，避免重复点击同一页签触发父级重建内容。</p>
+ * <p>只在 name 变化时回传，避免重复点击同一页签触发父级重建内容；
+ * Ctrl/Cmd 点击是例外——父级要用这次点击切换多选，即使点的正是当前页签。</p>
  *
  * @param tab 目标页签
+ * @param event 原生点击事件（键盘激活没有）
  */
-function activate(tab: ReTabsItem): void {
-  if (tab.disabled || tab.name === active.value) return;
-  emit("update:modelValue", tab.name);
+function activate(tab: ReTabsItem, event?: MouseEvent): void {
+  if (tab.disabled) return;
+  if (tab.name === active.value && !(event?.ctrlKey || event?.metaKey)) return;
+  emit("update:modelValue", tab.name, event);
 }
 
 /** roving tabindex：始终保留一个可键盘进入的页签。 */
@@ -446,6 +452,7 @@ function statusClass(status?: string | null): string {
           :class="{
             'is-active': active === tab.name,
             'is-disabled': tab.disabled,
+            'is-multi-selected': selectedNames.includes(tab.name),
           }"
           :data-tab-index="index"
           :data-tab-name="tab.name"
@@ -459,7 +466,7 @@ function statusClass(status?: string | null): string {
             :disabled="tab.disabled"
             :aria-pressed="active === tab.name"
             :tabindex="tabTabindex(tab)"
-            @click="activate(tab)"
+            @click="activate(tab, $event)"
             @keydown="onTabKeydown($event, tab)"
           >
           <slot name="tab" :tab="tab" :active="active === tab.name">
@@ -664,6 +671,12 @@ function statusClass(status?: string | null): string {
   color: var(--el-color-primary);
 }
 
+/* Ctrl 多选：虚线框。聚焦环画在 trigger 上，不会与这里冲突 */
+.re-tabs__tab.is-multi-selected {
+  outline: 1px dashed var(--el-color-primary);
+  outline-offset: -3px;
+}
+
 .re-tabs__tab.is-disabled {
   cursor: not-allowed;
   opacity: 0.45;
@@ -704,7 +717,11 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--mini .re-tabs__trigger { padding-left: 7px; }
 
-/* IDEA：普通透明、悬停浅灰、选中浅主色底与边框；三态尺寸保持一致。
+/* IDEA：普通透明、悬停浅灰、选中浅主色底与主色文字；三态尺寸保持一致。
+   选中态只认主题色 --el-color-primary（themeColor.ts 运行时写入，应用也可用品牌种子色覆写）：
+   文字不能回落到 --el-text-color-primary，否则会盖掉基类的主色，看起来「没拿到主题色」；
+   底色/描边用 color-mix 以主题色为基准，避免 light-9/light-5 在暗色下压向纯黑后，
+   选中态糊成一块比容器还暗的底。
    左右各留 6px：页签与关闭按钮不能贴到卡片边沿，否则会被圆角切掉一角。 */
 .re-tags--idea .re-tabs__bar { padding-inline: 6px; }
 .re-tags--idea .re-tabs__nav { padding-block: 5px; }
@@ -721,9 +738,9 @@ function statusClass(status?: string | null): string {
 }
 .re-tags--idea .re-tabs__tab:hover:not(.is-disabled):not(.is-active) { background: var(--el-fill-color); }
 .re-tags--idea .re-tabs__tab.is-active {
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-text-color-primary);
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  color: var(--el-color-primary);
 }
 .re-tags--idea .re-tabs__trigger { padding-inline: 8px 3px; }
 .re-tags--idea .re-tabs__text { flex-direction: row; align-items: center; gap: 5px; }

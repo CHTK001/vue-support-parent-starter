@@ -210,21 +210,25 @@ export const useTheme = () => {
     }
 
     void transition.ready.then(() => {
+      /*
+       * 半圆揭幕：圆心压在顶条右端（与主题设置入口同一侧），y=0 让视口内
+       * 可见区域是一块半圆而不是四分之一圆。暗色由半圆边界从右上向左下铺开；
+       * 明亮用同一条边界反向收回（暗色向顶右收，浅色从底左露出来）。
+       */
+      const revealCenter = "calc(100% - 24px) 0";
       const darkClipPath = [
-        "polygon(100% 0, 100% 0, 100% 0, 100% 0)",
-        "polygon(100% 0, 100% 100%, 0 100%, 0 100%)",
-        "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
+        `circle(0px at ${revealCenter})`,
+        `circle(150vmax at ${revealCenter})`,
       ];
       const lightClipPath = [
-        "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
-        "polygon(0 0, 0 0, 100% 0, 0 100%)",
-        "polygon(0 100%, 0 100%, 0 100%, 0 100%)",
+        `circle(150vmax at ${revealCenter})`,
+        `circle(0px at ${revealCenter})`,
       ];
       document.documentElement.animate(
         { clipPath: effectiveDark ? darkClipPath : lightClipPath },
         {
-          duration: 300,
-          easing: "ease-in-out",
+          duration: 420,
+          easing: "cubic-bezier(0.4, 0, 0.2, 1)",
           fill: "both",
           pseudoElement: effectiveDark ? "::view-transition-new(root)" : "::view-transition-old(root)",
         },

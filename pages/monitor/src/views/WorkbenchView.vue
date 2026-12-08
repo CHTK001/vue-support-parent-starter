@@ -101,6 +101,7 @@ interface DiagCheck {
   to?: string;
 }
 
+type HostMetric = ReturnType<typeof metricItems>[number];
 type CapStatus = "ok" | "warn" | "error" | "unknown";
 interface CapabilityChip {
   key: string;
@@ -1208,7 +1209,7 @@ onBeforeUnmount(() => {
               </span>
               <span class="host-remote" :class="{ on: isHostRemote(h) }">{{ isHostRemote(h) ? "远控开" : "远控关" }}</span>
               <span class="host-metrics">
-                <template v-if="metricItems(h).some(m => m.has)">
+                <template v-if="metricItems(h).some((m: HostMetric) => m.has)">
                   <span
                     v-for="m in metricItems(h)"
                     :key="m.key"
@@ -1416,12 +1417,12 @@ onBeforeUnmount(() => {
         </header>
         <div class="diag-mini">
           <template v-if="diagChecks.length">
-            <div v-for="c in diagChecks.filter(x => !x.ok).slice(0, 3)" :key="c.key" class="diag-item is-fail">
+            <div v-for="c in diagChecks.filter((x: DiagCheck) => !x.ok).slice(0, 3)" :key="c.key" class="diag-item is-fail">
               <span class="diag-dot is-fail" />
               <span class="diag-mini-label">{{ c.label }}</span>
               <span class="diag-mini-detail">{{ c.detail }}</span>
             </div>
-            <div v-if="diagChecks.every(c => c.ok)" class="diag-hint is-ok">全部检查正常。</div>
+            <div v-if="diagChecks.every((c: DiagCheck) => c.ok)" class="diag-hint is-ok">全部检查正常。</div>
           </template>
           <div v-else class="diag-hint">运行一次诊断，确认实时通道、远控、抓包、文件存储是否可用。</div>
         </div>

@@ -4,9 +4,9 @@
  * 建立一套圆角令牌，Element Plus 组件变量（--el-border-radius-* / --el-*-border-radius）
  * 与 ReXxx 组件的 --rm-radius-* 全部引用同一套值，保证整个界面圆角统一、有层级：
  *   xs    = 4px    局部小件（checkbox / segmented 内部）
- *   sm    = 6px    标签（tag / 分页 / 级联菜单）
- *   md    = 8px    标准控件（按钮 / 输入框 / 下拉）与面板（popper / popover / alert / 表格）
- *   lg    = 12px   卡片（card / notification / message-box）
+ *   sm    = 6px    迁移 / 级联菜单等局部小件
+ *   md    = 8px    标准按钮与面板（popper / popover / alert / 表格）、标签、分页
+ *   lg    = 12px   卡片、默认输入 / 选择、通知、message-box
  *   xl    = 16px   浮层（dialog）
  *   full  = 9999px 胶囊（round 按钮 / tag pill）
  *
@@ -46,15 +46,37 @@
   --el-popover-border-radius: var(--el-radius-md);
   --el-popper-border-radius: var(--el-radius-md);
   --el-notification-radius: var(--el-radius-lg);
-  --el-pagination-border-radius: var(--el-radius-sm);
-  --el-tag-border-radius: var(--el-radius-sm);
+  --el-pagination-border-radius: var(--el-radius-md);
+  --el-tag-border-radius: var(--el-radius-md);
   --el-alert-border-radius-base: var(--el-radius-md);
   --el-tour-border-radius: var(--el-radius-lg);
   --el-transfer-border-radius: var(--el-radius-sm);
   --el-cascader-menu-radius: var(--el-radius-sm);
   --el-checkbox-border-radius: var(--el-radius-xs);
-  --el-input-border-radius: var(--el-radius-md);
+  --el-input-border-radius: var(--el-radius-lg);
   --el-avatar-border-radius: 50%;
+}
+
+/* MessageBox 的 Element 默认样式在实例上重新声明了半径；双类选择器确保删除确认、
+ * 清理确认等全局确认框继续读取与下拉/输入框同一套圆角令牌。 */
+.el-message-box.el-message-box {
+  --el-messagebox-border-radius: var(--el-radius-lg, 12px);
+  border-radius: var(--el-messagebox-border-radius);
+  overflow: hidden;
+}
+
+/*
+ * 输入 / 选择：默认 12px；small 保持 8px，避免 24px 高的控件被 12px 圆角做成胶囊。
+ * select 的 wrapper 在 Element 里读 --el-border-radius-base（按钮同源 8px），
+ * 因此单独提升；ReSelect 的 modern 布局仍走自己的 --rm-radius，不受影响。
+ */
+.el-select__wrapper {
+  border-radius: var(--el-radius-lg);
+}
+
+.el-input--small .el-input__wrapper,
+.el-select--small .el-select__wrapper {
+  border-radius: var(--el-radius-md);
 }
 
 /*

@@ -40,9 +40,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
+import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessageBox } from 'element-plus'
 import { InfoCircleOutlined } from '@vicons/antd'
 
@@ -81,11 +81,42 @@ let detailRequestRevision = 0
 
 const hasSelection = computed(() => isNew.value || !!current.value?.id)
 
-/** 面板存在未保存修改时，离开前确认（点其它角色 / 新建时触发） */
+/** 面板存在未保存修改时，离开前确认（点其它角色 / 新建 / 切换分组时触发） */
 const confirmDiscardIfDirty = async (): Promise<boolean> => {
   if (!settingPanelRef.value?.hasChanges) return true
   const ok = await confirm(t('characters.wb.switchDirtyTitle'), t('characters.wb.switchDirtyConfirm'))
   return !!ok
+}
+
+/** 当前是否有未保存修改（离开拦截、快捷键保存共用同一判定） */
+const isDirty = computed<boolean>(() => !!settingPanelRef.value?.hasChanges)
+
+/**
+ * 离开拦截：路由离开 / 关闭或刷新页面前确认。
+ *
+ * <p>编辑区承载系统提示词与能力开关，误关即丢稿，且页面本身没有草稿留存，
+ * 所以两处都要拦。`beforeunload` 只能给浏览器原生提示，文案不可定制。</p>
+ */
+const handleBeforeUnload = (event: BeforeUnloadEvent): void => {
+  if (!isDirty.value) return
+  event.preventDefault()
+  // 兼容旧浏览器：部分实现仍需给 returnValue 赋值才会弹确认
+  event.returnValue = ''
+}
+
+onBeforeRouteLeave(async (): Promise<boolean> => {
+  if (!isDirty.value) return true
+  return await confirmDiscardIfDirty()
+})
+
+/** 保存快捷键：Ctrl/Cmd+S 直接走页面同一条保存链路 */
+const handleSaveShortcut = (event: KeyboardEvent): void => {
+  if (event.isComposing || event.altKey || event.shiftKey) return
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return
+  if (!hasSelection.value) return
+  event.preventDefault()
+  if (saving.value) return
+  void handleSave()
 }
 
 const loadGroups = async (): Promise<void> => {
@@ -254,7 +285,9 @@ const startNewChat = (character: any): void => {
 }
 
 // ========== 分组 ==========
-const selectGroup = (groupId: string | null): void => {
+const selectGroup = async (groupId: string | null): Promise<void> => {
+  if (String(currentGroupId.value) === String(groupId)) return
+  if (!(await confirmDiscardIfDirty())) return
   currentGroupId.value = groupId
   loadCharacters(groupId || undefined)
 }
@@ -332,6 +365,8 @@ const openMarket = (): void => {
 
 // ========== 生命周期 ==========
 onMounted(async (): Promise<void> => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('keydown', handleSaveShortcut)
   const initialRevision = selectionRevision
   await loadGroups()
   await loadCharacters()
@@ -339,6 +374,11 @@ onMounted(async (): Promise<void> => {
   if (selectionRevision === initialRevision && !selectedId.value && !isNew.value && characters.value.length > 0) {
     await selectCharacter(characters.value[0])
   }
+})
+
+onBeforeUnmount((): void => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('keydown', handleSaveShortcut)
 })
 </script>
 

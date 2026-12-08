@@ -16,10 +16,12 @@
 | `context` | 自绘 | 上下文窗口：面积 / 点阵 / 水位三种画法 |
 | `atlas` | 自绘 | 关系星图：分组聚簇 + 连线，节点大小 = 权重 |
 | `orbit` | 自绘 SVG | 权限轨道：同心弧量表，弧长 = 覆盖率 |
+| `integrations` | 自绘 | 集成环：双向旋转的图标轨道 + 中心脉冲，悬停/选中牵出虚线连线 |
 | `matrix` | 自绘 | 热力矩阵：行 × 列 的强度分档网格 |
 | `race` | echarts（官方 bar-race） | 动态竞速条形：多帧快照逐帧推进，条长插值 + 名次换位 |
+| `isometric` | 自绘 SVG | 立体柱图：等距投影的行 × 列柱矩阵，口径切换 + 行列联动高亮 |
 
-> 自绘类型（topology / context / atlas / orbit / matrix / race）的配色全部取 koi 令牌
+> 自绘类型（topology / context / atlas / orbit / integrations / matrix / race / isometric）的配色全部取 koi 令牌
 > （`--brand-*` / `--bg-*` / `--text-*` / `--status-*`），亮暗主题自动跟随，不写死色值。
 > canvas 不认 `var(--x)`，race 会先用 `normalizeColor` 解析成 sRGB 再交给 ECharts。
 
@@ -99,7 +101,69 @@
   top: 10,
   unit: ' 次',
 }" />
+
+<!-- 立体柱图：columns × rows 的柱矩阵，metrics 是可切换口径 -->
+<ReChart type="isometric" height="360px" :isometric="{
+  columns: ['12-01', '12-02', '12-03', '12-04', '12-05', '12-06', '12-07'].map((label) => ({ key: label, label })),
+  rows: [
+    { key: 'web', label: '网页', meta: '12 人' },
+    { key: 'app', label: '应用', meta: '4 人' },
+  ],
+  metrics: [
+    { key: 'total', label: '登录次数', values: [[8, 6, 9, 4, 7, 5, 10], [2, 3, 1, 4, 2, 1, 3]] },
+    { key: 'success', label: '成功', values: [[7, 6, 8, 4, 6, 5, 9], [2, 2, 1, 4, 2, 1, 3]] },
+  ],
+  unit: '次',
+}" />
+
+<!-- 集成环：内外两圈反向旋转的图标轨道，悬停 / 选中牵出脉冲虚线 -->
+<ReChart type="integrations" height="420px" :integrations="{
+  center: { label: 'ReChart', detail: '统一图表入口', caption: '一站式' },
+  rings: [
+    {
+      key: 'inner',
+      items: [
+        { id: 'figma', label: 'Figma', icon: 'simple-icons:figma' },
+        { id: 'notion', label: 'Notion', icon: 'simple-icons:notion' },
+        { id: 'slack', label: 'Slack', icon: 'simple-icons:slack' },
+        { id: 'jira', label: 'Jira', icon: 'simple-icons:jira' },
+      ],
+    },
+    {
+      key: 'outer',
+      items: [
+        { id: 'github', label: 'GitHub', icon: 'simple-icons:github' },
+        { id: 'gitlab', label: 'GitLab', icon: 'simple-icons:gitlab' },
+        { id: 'docker', label: 'Docker', icon: 'simple-icons:docker' },
+        { id: 'aws', label: 'AWS', icon: 'simple-icons:amazonaws' },
+        { id: 'gcp', label: 'GCP', icon: 'simple-icons:googlecloud' },
+        { id: 'azure', label: 'Azure', icon: 'simple-icons:microsoftazure' },
+      ],
+    },
+  ],
+}" />
 ```
+
+### 集成环（type="integrations"）
+
+两圈图标轨道围绕中心核反向旋转，悬停或点击节点时整块暂停、节点放大发光并牵出一条
+指向中心的流动虚线；被点中的节点会用自身标签接管标题区。只渲染 `rings[0]`（内圈）
+与 `rings[1]`（外圈），多余环忽略。
+
+| 字段 | 说明 |
+|------|------|
+| `center.label` | 中心主标签，必填 |
+| `center.detail` / `center.caption` | 中心副标签 / 角标（如版本号、状态文案） |
+| `rings[].key` | 环标识，仅作区分（最多取前两环） |
+| `rings[].items[].id` | 稳定 id，选中态与 `@select` 都用它 |
+| `rings[].items[].label` | 图标下方的提示名（悬停浮层 / 标题切换） |
+| `rings[].items[].icon` | Iconify 图标名（如 `simple-icons:github`），同一套用法见 `ReButton` 的 `icon` |
+| `rings[].items[].caption` | 可选补充说明，进悬停浮层 |
+| `rings[].items[].color` | 可选，hex / rgb / `var(--token)`；不填按序取 koi 令牌 |
+| `note` | 可选底部脚注 |
+
+节点没给 `icon` 时退化成标签首字母的字母牌（`monogram`），不会出现空图标位。
+系统开启「减少动态效果」时两圈停转、中心不呼吸，但悬停高亮与连线仍然保留。
 
 ### 动态竞速条形（type="race"）
 
@@ -172,8 +236,12 @@ components/ReChart/
 ├── ContextWindowChart.vue   # 内置：上下文窗口
 ├── AtlasChart.vue           # 内置：关系星图
 ├── OrbitChart.vue           # 内置：权限轨道
+├── IntegrationsChart.vue    # 内置：集成环（双向旋转轨道 + 中心脉冲）
 ├── MatrixChart.vue          # 内置：热力矩阵
 ├── RaceChart.vue            # 内置：动态竞速条形（官方 realtimeSort）
+├── TreemapChart.vue         # 内置：矩形树图（可下钻 / 面包屑返回）
+├── IsometricChart.vue       # 内置：立体柱图（等距投影 + 口径切换）
+├── MultiplesChart.vue       # 内置：小多图（指标行 sparkline + 对比）
 ├── engines/
 │   ├── echarts.ts           # 通用 type → EChartsOption 构建
 │   └── D3Chart.vue          # d3-sankey 渲染引擎
@@ -186,7 +254,7 @@ components/ReChart/
 
 - `@ready="{ engine, instance }"`（echarts 引擎就绪）
 - `@click` / `@mouseover` / `@mouseout`（echarts 引擎转发）
-- `@select="{ type, id?, rowKey?, columnKey? }"`（星图节点 / 轨道环 / 矩阵行·列·单元格 / 竞速条目）
+- `@select="{ type, id?, rowKey?, columnKey? }"`（星图节点 / 轨道环 / 矩阵行·列·单元格 / 竞速条目 / 集成环节点）
 
 ## 安装与验证
 

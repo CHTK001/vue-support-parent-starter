@@ -17,6 +17,90 @@ import type { SseClient } from "@repo/utils";
 /** 统一前缀 */
 const B = "/ms/server/docker";
 
+/** 主机上下文令牌请求头（与后端 DockerHostContextCodec.HEADER 一致） */
+const HOST_TOKEN_HEADER = "X-Docker-Host-Token";
+
+/** 令牌提前刷新窗口（毫秒）：留出网络往返，避免临界点请求被拒 */
+const TOKEN_REFRESH_AHEAD = 30_000;
+
+/** 主机上下文令牌（只在内存缓存，不落 localStorage） */
+interface DockerHostToken {
+  token: string;
+  expiresAt: number;
+}
+
+/** hostId → 令牌 */
+const hostTokens = new Map<number, DockerHostToken>();
+
+/** hostId → 正在进行的申请（并发请求共用一次网络往返） */
+const hostTokenPending = new Map<number, Promise<string>>();
+
+/**
+ * 向主机台账申请主机上下文令牌。
+ *
+ * <p>令牌携带主机地址、SSH 端口与凭据（密文），Docker 接口据此执行命令；
+ * 浏览器只保存密文，明文凭据从不下发。</p>
+ *
+ * @param hostId 主机标识
+ * @returns 令牌（含过期时间）
+ */
+async function fetchHostToken(hostId: number): Promise<DockerHostToken> {
+  const res = await http()
+    .post(`/ms/server/host/${hostId}/docker-context`)
+    .then((r) => unwrapResult<{ token: string; expiresAt: number }>(r));
+  if (!res?.token) {
+    throw new Error("主机上下文签发失败：未返回令牌");
+  }
+  return { token: res.token, expiresAt: Number(res.expiresAt ?? 0) };
+}
+
+/**
+ * 取可用的主机上下文令牌（过期前 30 秒自动续期）。
+ *
+ * @param hostId 主机标识
+ * @param force  强制重新申请（收到 401/403 后重试用）
+ * @returns 密文令牌
+ */
+export async function ensureHostToken(hostId: number, force = false): Promise<string> {
+  const cached = hostTokens.get(hostId);
+  if (!force && cached && cached.expiresAt - TOKEN_REFRESH_AHEAD > Date.now()) {
+    return cached.token;
+  }
+  const pending = hostTokenPending.get(hostId);
+  if (pending) {
+    return pending;
+  }
+  const task = fetchHostToken(hostId)
+    .then((fresh) => {
+      hostTokens.set(hostId, fresh);
+      return fresh.token;
+    })
+    .finally(() => {
+      hostTokenPending.delete(hostId);
+    });
+  hostTokenPending.set(hostId, task);
+  return task;
+}
+
+/** 清除某主机的令牌缓存（切换主机或退出登录时调用） */
+export function clearHostToken(hostId?: number) {
+  if (hostId == null) {
+    hostTokens.clear();
+    return;
+  }
+  hostTokens.delete(hostId);
+}
+
+/**
+ * 带主机上下文的请求实例。
+ *
+ * @param hostId 主机标识
+ * @returns 已注入令牌请求头的 http 实例
+ */
+async function api(hostId: number) {
+  return http({ headers: { [HOST_TOKEN_HEADER]: await ensureHostToken(hostId) } });
+}
+
 /** 主机精简信息（来自 /ms/server/host，避免依赖 @pages/server 包） */
 export interface DockerHost {
   id: number;
@@ -215,19 +299,37 @@ export interface DockerSseHandlers {
  * @returns SSE 客户端（调用 close 终止）
  */
 export function openDockerSse(
+  hostId: number,
   url: string,
   init: { method?: "GET" | "POST"; body?: unknown } = {},
   handlers: DockerSseHandlers = {},
 ): SseClient {
-  return http().createSse(url, {
-    method: init.method ?? "POST",
-    body: init.body,
-    reconnect: false,
-    parseData: (raw) => raw,
-    onMessage: (e) => handlers.onEvent?.(String(e.event || "message"), String(e.data ?? "")),
-    onError: (err) => handlers.onError?.(err),
-    onClose: () => handlers.onClose?.(),
-  });
+  let client: SseClient | null = null;
+  let closed = false;
+  ensureHostToken(hostId)
+    .then((token) => {
+      if (closed) {
+        return;
+      }
+      client = http().createSse(url, {
+        method: init.method ?? "POST",
+        body: init.body,
+        headers: { [HOST_TOKEN_HEADER]: token },
+        reconnect: false,
+        parseData: (raw) => raw,
+        onMessage: (e) => handlers.onEvent?.(String(e.event || "message"), String(e.data ?? "")),
+        onError: (err) => handlers.onError?.(err),
+        onClose: () => handlers.onClose?.(),
+      });
+    })
+    .catch((err) => handlers.onError?.(err));
+  return {
+    close() {
+      closed = true;
+      client?.close();
+      client = null;
+    },
+  };
 }
 
 /* ==================== 主机 ==================== */
@@ -239,26 +341,26 @@ export const listHosts = () =>
 /* ==================== 容器 ==================== */
 
 /** 能力探测 */
-export const dockerCapability = (hostId: number) =>
-  http().get(`${B}/${hostId}/capability`).then((r) => unwrapResult<DockerCapability>(r));
+export const dockerCapability = async (hostId: number) =>
+  (await api(hostId)).get(`${B}/${hostId}/capability`).then((r) => unwrapResult<DockerCapability>(r));
 
 /** 容器清单 */
-export const listContainers = (hostId: number, all = true) =>
-  http().get(`${B}/${hostId}/containers`).query({ all }).then((r) => unwrapResult<DockerContainer[]>(r));
+export const listContainers = async (hostId: number, all = true) =>
+  (await api(hostId)).get(`${B}/${hostId}/containers`).query({ all }).then((r) => unwrapResult<DockerContainer[]>(r));
 
 /** 容器详情 */
-export const getContainer = (hostId: number, containerId: string) =>
-  http().get(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}`).then((r) => unwrapResult<DockerContainerDetail>(r));
+export const getContainer = async (hostId: number, containerId: string) =>
+  (await api(hostId)).get(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}`).then((r) => unwrapResult<DockerContainerDetail>(r));
 
 /** 容器启停（start / stop / restart / pause / unpause / kill） */
-export const containerAction = (hostId: number, containerId: string, action: string) =>
-  http()
+export const containerAction = async (hostId: number, containerId: string, action: string) =>
+  (await api(hostId))
     .post(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}/${action}`)
     .then((r) => unwrapResult<boolean>(r));
 
 /** 删除容器（同步版，程序调用保留；页面用 SSE 版） */
-export const removeContainer = (hostId: number, containerId: string, force = false) =>
-  http()
+export const removeContainer = async (hostId: number, containerId: string, force = false) =>
+  (await api(hostId))
     .delete(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}`)
     .query({ force })
     .then((r) => unwrapResult<boolean>(r));
@@ -271,8 +373,8 @@ export const removeContainerStreamUrl = (hostId: number, containerId: string, fo
 export const runContainerUrl = (hostId: number) => `${B}/${hostId}/containers/run`;
 
 /** 容器静态日志（非流式，调试/导出兜底） */
-export const containerLogs = (hostId: number, containerId: string, tail = 200) =>
-  http()
+export const containerLogs = async (hostId: number, containerId: string, tail = 200) =>
+  (await api(hostId))
     .get(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}/logs`)
     .query({ tail })
     .then((r) => unwrapResult<string>(r));
@@ -286,15 +388,15 @@ export const containerExecUrl = (hostId: number, containerId: string) =>
   `${B}/${hostId}/containers/${encodeURIComponent(containerId)}/exec`;
 
 /** 终端输入 */
-export const containerExecInput = (hostId: number, containerId: string, sessionId: string, input: string) =>
-  http()
+export const containerExecInput = async (hostId: number, containerId: string, sessionId: string, input: string) =>
+  (await api(hostId))
     .post(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}/exec/input`)
     .data({ sessionId, input })
     .then((r) => unwrapResult<void>(r));
 
 /** 关闭终端会话 */
-export const containerExecClose = (hostId: number, containerId: string, sessionId: string) =>
-  http()
+export const containerExecClose = async (hostId: number, containerId: string, sessionId: string) =>
+  (await api(hostId))
     .post(`${B}/${hostId}/containers/${encodeURIComponent(containerId)}/exec/close`)
     .data({ sessionId })
     .then((r) => unwrapResult<void>(r));
@@ -302,8 +404,8 @@ export const containerExecClose = (hostId: number, containerId: string, sessionI
 /* ==================== 镜像 / 网络 / 卷 ==================== */
 
 /** 镜像清单 */
-export const listImages = (hostId: number) =>
-  http().get(`${B}/${hostId}/images`).then((r) => unwrapResult<DockerImage[]>(r));
+export const listImages = async (hostId: number) =>
+  (await api(hostId)).get(`${B}/${hostId}/images`).then((r) => unwrapResult<DockerImage[]>(r));
 
 /** 下载镜像 SSE 地址（事件 step|log|error|done） */
 export const pullImageUrl = (hostId: number, image: string, registryId?: string) => {
@@ -313,8 +415,8 @@ export const pullImageUrl = (hostId: number, image: string, registryId?: string)
 };
 
 /** 删除镜像（同步版，程序调用保留；页面用 SSE 版） */
-export const removeImage = (hostId: number, imageId: string, force = false) =>
-  http()
+export const removeImage = async (hostId: number, imageId: string, force = false) =>
+  (await api(hostId))
     .delete(`${B}/${hostId}/images/${encodeURIComponent(imageId)}`)
     .query({ force })
     .then((r) => unwrapResult<boolean>(r));
@@ -324,8 +426,8 @@ export const removeImageStreamUrl = (hostId: number, imageId: string, force = fa
   `${B}/${hostId}/images/${encodeURIComponent(imageId)}/remove-stream?force=${force}`;
 
 /** 网络清单 */
-export const listNetworks = (hostId: number) =>
-  http().get(`${B}/${hostId}/networks`).then((r) => unwrapResult<DockerNetwork[]>(r));
+export const listNetworks = async (hostId: number) =>
+  (await api(hostId)).get(`${B}/${hostId}/networks`).then((r) => unwrapResult<DockerNetwork[]>(r));
 
 /** 网络创建请求 */
 export interface DockerNetworkRequest {
@@ -338,15 +440,15 @@ export interface DockerNetworkRequest {
 }
 
 /** 创建网络（SSE 实时回显） */
-export const createNetwork = (hostId: number, request: DockerNetworkRequest) =>
-  http()
+export const createNetwork = async (hostId: number, request: DockerNetworkRequest) =>
+  (await api(hostId))
     .post(`${B}/${hostId}/networks`)
     .data(request as unknown as Record<string, unknown>)
     .then((r) => unwrapResult<DockerNetwork>(r));
 
 /** 删除网络（docker network rm；内置 bridge/host/none 由后端与页面共同拦截） */
-export const removeNetwork = (hostId: number, id: string) =>
-  http()
+export const removeNetwork = async (hostId: number, id: string) =>
+  (await api(hostId))
     .delete(`${B}/${hostId}/networks/${encodeURIComponent(id)}`)
     .then((r) => unwrapResult<boolean>(r));
 
@@ -361,25 +463,25 @@ export interface DockerVolumeRequest {
 }
 
 /** 创建卷（docker volume create） */
-export const createVolume = (hostId: number, request: DockerVolumeRequest) =>
-  http()
+export const createVolume = async (hostId: number, request: DockerVolumeRequest) =>
+  (await api(hostId))
     .post(`${B}/${hostId}/volumes`)
     .data(request as unknown as Record<string, unknown>)
     .then((r) => unwrapResult<DockerVolume>(r));
 
 /** 删除卷（docker volume rm） */
-export const removeVolume = (hostId: number, name: string) =>
-  http()
+export const removeVolume = async (hostId: number, name: string) =>
+  (await api(hostId))
     .delete(`${B}/${hostId}/volumes/${encodeURIComponent(name)}`)
     .then((r) => unwrapResult<boolean>(r));
 
 /** 卷清单 */
-export const listVolumes = (hostId: number) =>
-  http().get(`${B}/${hostId}/volumes`).then((r) => unwrapResult<DockerVolume[]>(r));
+export const listVolumes = async (hostId: number) =>
+  (await api(hostId)).get(`${B}/${hostId}/volumes`).then((r) => unwrapResult<DockerVolume[]>(r));
 
 /** 清理（悬空镜像 / 停止容器 / 未使用网络与卷） */
-export const dockerPrune = (hostId: number) =>
-  http().post(`${B}/${hostId}/prune`).then((r) => unwrapResult<Record<string, unknown>>(r));
+export const dockerPrune = async (hostId: number) =>
+  (await api(hostId)).post(`${B}/${hostId}/prune`).then((r) => unwrapResult<Record<string, unknown>>(r));
 
 /* ==================== 镜像库（全局） ==================== */
 

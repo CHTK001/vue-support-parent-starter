@@ -88,12 +88,12 @@ function removeRow(index: number): void {
     <div v-if="!rows.length" class="pair-empty">
       <div class="pair-empty-title">还没有配置</div>
       <div class="pair-empty-tip">
-        点下面的「添加一项」开始：左列填名称（键），右列填值。
+        点下面的加号按钮（悬浮提示「添加一项」）开始：左列填名称（键），右列填值。
         右列可直接写常量，也可写 ${表达式} 引用上游变量，例：token ← ${resp.selector('.token').text()}。
       </div>
     </div>
 
-    <ReButton plain icon="Plus" @click="addRow">添加一项</ReButton>
+    <ReButton layout="square" icon="Plus" tip="添加一项" @click="addRow" />
   </div>
 </template>
 

@@ -98,6 +98,11 @@ otherConfig:
   toolbar:
     # 平台公告接口属 system 服务，监控后端未实现（同 collect 应用）
     announcement: false
+  # 大屏：/bigscreen 路由已由 src/router/index.ts 的 createBigScreenRoutes 注册。
+  # 顶栏入口只在用户具备「监控管理」权限（SUPER_ADMIN / ADMIN）时显示，
+  # 点击在弹出层内展示 @pages/bigscreen 展厅（不新开窗口、不跳页）。
+  bigscreen:
+    enable: true
   # 文件资产（pages/filesystem / FileStorageManage）指向的文件服务器。
   #
   # 它是**后端进程内的一个 HTTP 服务**（FileStorageServerFilter），监听在后端所在机器。

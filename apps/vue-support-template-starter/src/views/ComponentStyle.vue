@@ -3,8 +3,11 @@ import { onBeforeUnmount, ref } from 'vue'
 import { Folder, Plus, Refresh } from '@element-plus/icons-vue'
 import ReButton from '@repo/ui/re-button'
 import ReInput from '@repo/ui/re-input'
+import ReForm from '@repo/ui/re-form'
+import type { ReFormField } from '@repo/ui/re-form'
 import ReSelect from '@repo/ui/re-select'
 import ReDatePicker from '@repo/ui/components/ReDatePicker/ReDatePicker.vue'
+import { ReRadio, ReRadioGroup } from '@repo/ui/re-kit'
 import type { ReTableLoader } from '@repo/ui/components/ReTable/types'
 import ReTable from '@repo/ui/components/ReTable/ReTable.vue'
 import ReDialog from '@repo/ui/components/ReDialog/ReDialog.vue'
@@ -28,8 +31,48 @@ const demoLoader: ReTableLoader = ({ page, pageSize }) => {
   return { records: pagingRows.slice((page - 1) * pageSize, page * pageSize), total: pagingRows.length }
 }
 const workspace = ref('团队工作区')
+// 单选演示：选中时圆点回弹、按下回缩（见 @repo/ui 的 shared/re-radio.css）。
+const radioPick = ref('daily')
 const environment = ref<string | number | (string | number)[] | null>('production')
 const options = [{ label: '生产环境', value: 'production' }, { label: '测试环境', value: 'test' }, { label: '开发环境', value: 'dev' }]
+// 校验反馈演示：schema 字段 + 失焦校验，展示提示 / 错误 / 通过三态状态行。
+const demoForm = ref<Record<string, unknown>>({ workspaceName: '', contactEmail: '' })
+const demoFormRef = ref<InstanceType<typeof ReForm> | null>(null)
+const demoResult = ref('')
+const demoFields: ReFormField[] = [
+  {
+    prop: 'workspaceName',
+    label: '工作区名称',
+    component: 'input',
+    span: 12,
+    placeholder: '2~12 个字符',
+    help: '用于侧栏与成员邀请，失焦时校验',
+    successText: '名称可用',
+    rules: [
+      { required: true, message: '请输入工作区名称', trigger: 'blur' },
+      { min: 2, max: 12, message: '名称长度需在 2 到 12 个字符之间', trigger: 'blur' },
+    ],
+  },
+  {
+    prop: 'contactEmail',
+    label: '联系邮箱',
+    component: 'input',
+    span: 12,
+    placeholder: 'name@company.com',
+    help: '接收发布与告警通知',
+    successText: '邮箱格式正确',
+    rules: [{ type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }],
+  },
+]
+async function validateDemo() {
+  const ok = await demoFormRef.value?.validate()
+  demoResult.value = ok ? '校验通过' : '请先修正标红字段'
+}
+function resetDemo() {
+  demoFormRef.value?.resetFields()
+  demoForm.value = { workspaceName: '', contactEmail: '' }
+  demoResult.value = ''
+}
 const dialog = ref(false)
 const koiDialog = ref(false)
 const drawer = ref(false)
@@ -85,6 +128,13 @@ const columns = [
         <label>Modern 输入<ReInput v-model="workspace" layout="modern" aria-label="Modern 输入框" /></label>
         <label>Modern 选择<ReSelect v-model="environment" layout="modern" :options="options" aria-label="Modern 选择器" /></label>
         <label>开始日期<ReDatePicker v-model="startDate" placeholder="选择开始日期" aria-label="开始日期" value-format="YYYY-MM-DD" clearable /></label>
+        <label>单选
+          <ReRadioGroup v-model="radioPick" layout="el">
+            <ReRadio value="daily">每日</ReRadio>
+            <ReRadio value="weekly">每周</ReRadio>
+            <ReRadio value="monthly">每月</ReRadio>
+          </ReRadioGroup>
+        </label>
       </div>
       <div v-for="size in sizes" :key="size" class="component-style__size-row" :data-control-size="size">
         <span>{{ size }} · {{ size === 'small' ? 28 : size === 'large' ? 44 : 36 }}px</span>
@@ -92,6 +142,21 @@ const columns = [
         <ReSelect v-model="environment" :size="size" :options="options" :aria-label="`${size} 选择器`" />
         <ReDatePicker v-model="startDate" :size="size" placeholder="选择日期" :aria-label="`${size} 日期`" value-format="YYYY-MM-DD" clearable />
         <ReDatePicker v-model="dateRange" :size="size" type="daterange" start-placeholder="开始日期" end-placeholder="结束日期" :aria-label="`${size} 日期范围`" value-format="YYYY-MM-DD" clearable />
+      </div>
+    </section>
+    <section aria-labelledby="style-validation">
+      <header class="component-style__section"><h2 id="style-validation">校验反馈</h2><p>聚焦时品牌光环；失焦校验失败转红色双圈并抖动，通过时绿色双圈短闪一次。提示、错误与通过文案共用控件下方同一行交叉切换，不推动其它字段。</p></header>
+      <ReForm
+        ref="demoFormRef"
+        v-model="demoForm"
+        :fields="demoFields"
+        label-position="top"
+        class="component-style__validation"
+      />
+      <div class="component-style__actions">
+        <ReButton layout="modern" type="primary" @click="validateDemo">立即校验</ReButton>
+        <ReButton layout="modern" @click="resetDemo">重置</ReButton>
+        <output class="component-style__note" aria-live="polite">{{ demoResult }}</output>
       </div>
     </section>
     <section id="pagination-demo" aria-labelledby="style-pagination">
@@ -158,6 +223,7 @@ const columns = [
 .component-style__size-row .re-date-picker { width: 100%; min-width: 0; }
 @media (max-width: 950px) { .component-style__size-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }.component-style__size-row > span { grid-column: 1 / -1; } }
 .component-style__intro { margin: 0 0 24px; color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+.component-style__validation { padding: 20px 24px 4px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-container); }
 .component-style__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .component-style__name { display: grid; gap: 2px; }
 .component-style__name strong { font-weight: 500; }

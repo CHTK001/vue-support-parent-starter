@@ -81,7 +81,14 @@ export default i18n;
 /** i18n 语言切换菜单标题：title 以 "menu." 开头时走翻译，否则原样返回 */
 export const getMenuLanguage = (title: string): string => {
   if (!title) return "";
-  return title.startsWith("menu.") ? i18n.global.t(title) : title;
+  if (!title.startsWith("menu.")) return title;
+  // 语言包是懒加载的，且历史上出现过「预构建副本 / 源码实例」两份 module 的情况：
+  // 没装载到词条时 t() 会把 key 原样返回，直接写进 document.title 就是
+  // 「menu.home.work.name - 站点名」。这里统一吞掉未翻译的 key，让调用方回退站点名，
+  // 绝不把内部 key 暴露给用户。
+  if (!i18n.global.te(title)) return "";
+  const translated = i18n.global.t(title);
+  return translated === title ? "" : translated;
 };
 
 /**
@@ -93,5 +100,8 @@ export const getMenuLanguage = (title: string): string => {
  */
 export const translateConfigText = (value: string | undefined): string => {
   if (!value) return "";
-  return value.startsWith("menu.") ? i18n.global.t(value) : value;
+  if (!value.startsWith("menu.")) return value;
+  if (!i18n.global.te(value)) return "";
+  const translated = i18n.global.t(value);
+  return translated === value ? "" : translated;
 };

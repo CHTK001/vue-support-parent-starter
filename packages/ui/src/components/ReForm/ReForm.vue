@@ -14,14 +14,14 @@
  *   - 默认值：field.defaultValue 在挂载时自动写入 model
  *   - 内置 validate() / resetFields() / clearValidate() 暴露给父组件
  *   - actions 插槽：底部操作区（确定/取消等）
- *   - help：字段下方帮助文本
+ *   - help / successText：字段下方状态行（常态提示 / 校验错误 / 校验通过三态交叉切换）
+ *   - 校验外观：聚焦品牌光环、错误红圈 + 抖动、通过绿圈（由 ReFormItem 统一提供）
  *   - 支持更多控件类型：slider / rate / color-picker / cascader / tree-select / icon-select
  */
 import { computed, defineAsyncComponent, onMounted, reactive, ref, useTemplateRef } from "vue";
 import { defineComponent, h } from "vue";
 import {
   ElForm,
-  ElFormItem,
   ElInput,
   ElInputNumber,
   ElSelect,
@@ -41,7 +41,7 @@ import {
   ElCol,
 } from "element-plus";
 import { useDataSource, type ReDataSource } from "@repo/core";
-import { ReRadioButton, ReRadioGroup } from "../ReKit/index";
+import { ReFormItem, ReRadioButton, ReRadioGroup } from "../ReKit/index";
 import ReIconSelect from "../ReIconSelect/theme/default/ReIconSelect.vue";
 import type { ReFieldOption, ReFormField } from "./types";
 
@@ -402,17 +402,27 @@ defineExpose({
       <template v-if="fields.length">
         <ElRow v-if="useGrid" :gutter="gutter">
           <ElCol v-for="field in fields.filter((f) => !f.hidden)" :key="field.prop" :span="field.span ?? 24">
-            <ElFormItem :prop="field.prop" :label="field.label">
+            <ReFormItem
+              :prop="field.prop"
+              :label="field.label"
+              :help="field.help"
+              :success-text="field.successText"
+            >
               <component :is="renderField(field)" />
-              <div v-if="field.help" class="re-form__help">{{ field.help }}</div>
-            </ElFormItem>
+            </ReFormItem>
           </ElCol>
         </ElRow>
         <template v-else>
-          <ElFormItem v-for="field in fields.filter((f) => !f.hidden)" :key="field.prop" :prop="field.prop" :label="field.label">
+          <ReFormItem
+            v-for="field in fields.filter((f) => !f.hidden)"
+            :key="field.prop"
+            :prop="field.prop"
+            :label="field.label"
+            :help="field.help"
+            :success-text="field.successText"
+          >
             <component :is="renderField(field)" />
-            <div v-if="field.help" class="re-form__help">{{ field.help }}</div>
-          </ElFormItem>
+          </ReFormItem>
         </template>
       </template>
       <slot />
@@ -441,25 +451,27 @@ defineExpose({
           :key="field.prop"
           :span="field.span ?? 24"
         >
-          <ElFormItem
+          <ReFormItem
             :prop="field.prop"
             :label="field.label"
+            :help="field.help"
+            :success-text="field.successText"
           >
             <component :is="renderField(field)" />
-            <div v-if="field.help" class="re-form__help">{{ field.help }}</div>
-          </ElFormItem>
+          </ReFormItem>
         </ElCol>
       </ElRow>
       <template v-else>
-        <ElFormItem
+        <ReFormItem
           v-for="field in fields.filter((f) => !f.hidden)"
           :key="field.prop"
           :prop="field.prop"
           :label="field.label"
+          :help="field.help"
+          :success-text="field.successText"
         >
           <component :is="renderField(field)" />
-          <div v-if="field.help" class="re-form__help">{{ field.help }}</div>
-        </ElFormItem>
+        </ReFormItem>
       </template>
     </template>
 
@@ -469,15 +481,6 @@ defineExpose({
     <slot name="actions" :submit="() => emit('submit')" :cancel="() => emit('cancel')" />
   </ElForm>
 </template>
-
-<style scoped>
-.re-form__help {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
-  margin-top: 4px;
-}
-</style>
 
 <style>
 /* 全局样式：分段控件（ReRadioGroup）比默认档再大一号，和表单其它控件对齐 */

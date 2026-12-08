@@ -454,7 +454,7 @@ async function install(): Promise<void> {
   if (req.name) pushLine(`▶ 容器名 ${req.name}`);
 
   sse?.close();
-  sse = openDockerSse(runContainerUrl(props.hostId), { method: "POST", body: req }, {
+  sse = openDockerSse(props.hostId, runContainerUrl(props.hostId), { method: "POST", body: req }, {
     onEvent: (event, data) => {
       if (event === "step") pushLine(`▶ ${data}`);
       else if (event === "log") pushLine(data);

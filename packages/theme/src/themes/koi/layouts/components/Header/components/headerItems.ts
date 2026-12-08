@@ -20,6 +20,7 @@
  * 业务条件（天气是否启用、能力是否部署、计时器/大屏开关、汇率/台风等后台能力）由 `enabled` 表达。</p>
  */
 import { defineAsyncComponent, type Component } from "vue";
+import { isAdmin } from "@repo/core";
 import type { AppConfig } from "@repo/config";
 import type { HeaderFlagKey } from "./headerKeys";
 
@@ -122,7 +123,11 @@ export const HEADER_ITEMS: readonly HeaderItemDef[] = [
     key: "bigscreen",
     component: ReBigscreen,
     collapsible: false,
-    enabled: (ctx) => !!ctx.bigscreen?.enable,
+    // 两层条件：部署侧 other.bigscreen.enable 决定是否有大屏能力；
+    // 用户侧还要具备「监控管理」权限才显示入口。
+    // 权限口径取真实登录角色：sys_menu 里「监控管理」分组（id=100）及子菜单
+    // 播种的可访问角色就是 SUPER_ADMIN、ADMIN，isAdmin() 正好覆盖两者。
+    enabled: (ctx) => !!ctx.bigscreen?.enable && isAdmin(),
   },
   {
     key: "timer",

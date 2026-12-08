@@ -126,17 +126,8 @@ withDefaults(
   border-radius: var(--rm-radius-sm);
 }
 
-.rm-form :deep(.el-form-item__error) {
-  font-size: var(--rm-font-xs);
-  font-weight: 500;
-  color: var(--rm-danger);
-  background: var(--rm-danger-light);
-  padding: 4px 8px;
-  margin-top: 4px;
-  border-radius: var(--rm-radius-xs);
-  letter-spacing: 0.01em;
-  line-height: 1.4;
-}
+/* 错误 / 提示 / 通过文案统一由 shared/field-feedback.css 的三态状态行渲染，
+ * 这里不再单独给 .el-form-item__error 画底色气泡，避免两套错误样式并存。 */
 
 /* success 态 */
 .rm-form :deep(.el-form-item.is-success .el-form-item__content) {

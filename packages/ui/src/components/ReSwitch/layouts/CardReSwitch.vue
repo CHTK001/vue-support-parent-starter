@@ -5,7 +5,8 @@
       {
         're-switch-card--active': isActive,
         're-switch-card--hidden': cardHideSwitch,
-        're-switch-card--clickable': !cardShowRadio,
+        're-switch-card--clickable': !cardShowRadio && !locked,
+        're-switch-card--locked': locked,
       },
     ]"
     @click="handleCardClick"
@@ -21,14 +22,25 @@
       <p v-if="description" class="re-switch-card__desc">{{ description }}</p>
     </div>
     <div v-if="!cardHideSwitch" class="re-switch-card__switch" @click.stop>
-      <ElSwitch v-bind="$attrs" v-model="modelValue" />
+      <ElSwitch v-bind="$attrs" v-model="modelValue" :disabled="locked">
+        <template v-if="locked" #active-action>
+          <SwitchLock />
+        </template>
+        <template v-if="locked" #inactive-action>
+          <SwitchLock />
+        </template>
+      </ElSwitch>
     </div>
+    <span v-else-if="locked" class="re-switch-card__lock" aria-hidden="true">
+      <SwitchLock :size="12" />
+    </span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ElSwitch } from "element-plus";
 import { computed, toRefs } from "vue";
+import SwitchLock from "../shared/SwitchLock.vue";
 import "../../shared/modern-vars.css";
 
 defineOptions({ name: "CardReSwitch", inheritAttrs: true });
@@ -40,6 +52,8 @@ const props = defineProps<{
   description?: string;
   cardHideSwitch?: boolean;
   cardShowRadio?: boolean;
+  /** 锁定：用户不能点击卡片或开关切换，控件内显示锁图标 */
+  locked?: boolean;
 }>();
 
 const { cardHideSwitch, cardShowRadio } = toRefs(props);
@@ -53,6 +67,7 @@ const isActive = computed(() => Boolean(modelValue.value));
  *  - radio 模式（cardShowRadio=true）：点击卡片仅设置为激活状态，不再 toggle off
  */
 function handleCardClick() {
+  if (props.locked) return;
   if (cardShowRadio.value) {
     modelValue.value = true;
   } else {
@@ -86,6 +101,22 @@ function handleCardClick() {
   &--clickable {
     cursor: pointer;
     user-select: none;
+  }
+
+  &--locked {
+    cursor: not-allowed;
+
+    :deep(.el-switch.is-disabled) {
+      opacity: 1;
+    }
+  }
+
+  &__lock {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    color: var(--rm-text-secondary);
   }
 
   &:hover:not(.re-switch-card--active) {

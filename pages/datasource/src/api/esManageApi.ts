@@ -319,7 +319,12 @@ export const fetchEsGraph = (datasourceId?: number) =>
 export const fetchEsRawQuery = (method: string, path: string, body: string, datasourceId: number) =>
   http()
     .post(`${ES_BASE}/raw`)
-    .query({ method, path, datasourceId })
+    // 后端以 base + path 直接拼 URL；DevTools 的索引选择器给的是 index / index/_doc/1，
+    // 不带前导 / 会拼成 http://host:9200index。这里统一归一化，用户无需手写斜杠。
+    .query({ method, path: path?.startsWith("/") ? path : `/${path ?? ""}`, datasourceId })
+    // 后端以 @RequestBody String 接收原始 ES 报文，只接受 text/plain；
+    // axios 对字符串默认不是 text/plain，会触发 415「不支持的请求格式」。
+    .headers({ "Content-Type": "text/plain;charset=UTF-8" })
     .data(body || "")
     .noToast(true)
     .then(r => unwrap<string>(r));

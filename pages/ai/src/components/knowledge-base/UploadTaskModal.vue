@@ -46,7 +46,7 @@
     </div>
 
     <!-- 空状态 -->
-    <ReEmpty v-else :text="t('knowledge.uploadTask.empty')" />
+    <ReEmpty v-else :description="t('knowledge.uploadTask.empty')" />
   </ReDialog>
 </template>
 
@@ -68,8 +68,8 @@ import type { KBFile } from '@/stores/knowledgeBase'
 import ReDialog from '@repo/ui/re-dialog'
 import ReProgress from '@repo/ui/re-progress'
 import ReTag from '@/components/ui/ReTag.vue'
-import ReButton from '@/components/ui/ReButton.vue'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReButton from '@repo/ui/re-button'
+import ReEmpty from '@repo/ui/re-empty'
 
 /** 组件属性 */
 interface Props {

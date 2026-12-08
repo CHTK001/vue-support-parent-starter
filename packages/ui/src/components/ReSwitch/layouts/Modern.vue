@@ -11,6 +11,7 @@
  */
 import { computed } from "vue";
 import "../../shared/modern-vars.css";
+import SwitchLock from "../shared/SwitchLock.vue";
 
 defineOptions({ name: "ReSwitchModern", inheritAttrs: true });
 
@@ -21,6 +22,8 @@ const props = withDefaults(
     tip?: string;
     description?: string;
     disabled?: boolean;
+    /** 锁定：用户不能切换，滑块内显示锁图标；外部仍可通过 v-model 更新 */
+    locked?: boolean;
   }>(),
   {
     title: "",
@@ -28,6 +31,7 @@ const props = withDefaults(
     tip: "",
     description: "",
     disabled: false,
+    locked: false,
   },
 );
 
@@ -36,14 +40,18 @@ const modelValue = defineModel<boolean | string | number>({ default: false });
 const isActive = computed(() => Boolean(modelValue.value));
 
 function toggle(): void {
-  if (props.disabled) return;
+  if (props.disabled || props.locked) return;
   modelValue.value = !modelValue.value;
 }
 </script>
 
 <template>
   <div
-    :class="['rm-switch', { 'rm-switch--active': isActive, 'rm-switch--disabled': disabled }]"
+    :class="['rm-switch', {
+      'rm-switch--active': isActive,
+      'rm-switch--disabled': disabled,
+      'rm-switch--locked': locked,
+    }]"
     v-bind="$attrs"
   >
     <div v-if="title || sub || description" class="rm-switch__info" @click="toggle">
@@ -54,11 +62,14 @@ function toggle(): void {
     <button
       type="button"
       class="rm-switch__track"
-      :disabled="disabled"
+      :disabled="disabled || locked"
       :aria-pressed="isActive"
+      :aria-disabled="locked || undefined"
       @click="toggle"
     >
-      <span class="rm-switch__thumb" />
+      <span class="rm-switch__thumb">
+        <SwitchLock v-if="locked" :size="10" />
+      </span>
     </button>
   </div>
 </template>
@@ -76,6 +87,13 @@ function toggle(): void {
   opacity: 0.5;
   cursor: not-allowed;
   pointer-events: none;
+}
+
+/* 锁定不等于禁用：保留当前开/关配色，明确告知不可操作。 */
+.rm-switch--locked,
+.rm-switch--locked .rm-switch__info,
+.rm-switch--locked .rm-switch__track {
+  cursor: not-allowed;
 }
 
 .rm-switch__info {
@@ -143,6 +161,9 @@ function toggle(): void {
   position: absolute;
   top: 2px;
   left: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 18px;
   height: 18px;
   border-radius: 50%;

@@ -12,7 +12,7 @@
  * @author CH
  * @since 4.0.0.42
  */
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import HostRecordWorkspace from "../HostRecordWorkspace.vue";
 import type { HostRecord } from "../HostRecordWorkspace.types";
 import {
@@ -21,6 +21,8 @@ import {
   portOpen,
   stateTone,
 } from "../../utils/hostProfileUi";
+import { fetchHighlightRules, type HighlightRule } from "../../api/hostProfile";
+import { highlightStyleOf, highlightRulesVersion } from "../../utils/hostHighlight";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
 import type { StripItem } from "./types";
@@ -39,6 +41,8 @@ interface Props {
   total?: number;
   truncated?: boolean;
   busyKey?: string;
+  /** 目标主机 id：用于加载该主机的进程高亮规则（端口行按归属进程名着色） */
+  hostId?: number;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -51,6 +55,7 @@ const props = withDefaults(defineProps<Props>(), {
   total: 0,
   truncated: false,
   busyKey: "",
+  hostId: undefined as number | undefined,
 });
 
 const emit = defineEmits<{
@@ -60,6 +65,40 @@ const emit = defineEmits<{
   (e: "refresh"): void;
   (e: "close", row: Record<string, any>): void;
 }>();
+
+/**
+ * 进程高亮规则（主机级 + 全局合并）。
+ *
+ * <p>端口行没有命令行与属主用户，只用归属进程名参与 `name` 字段匹配；
+ * 规则里按 cmdline / user 匹配的条目对端口表自然不命中，不做降级猜测。</p>
+ */
+const highlightRules = ref<HighlightRule[]>([]);
+
+async function loadHighlightRules(): Promise<void> {
+  if (props.hostId == null) {
+    highlightRules.value = [];
+    return;
+  }
+  try {
+    highlightRules.value = await fetchHighlightRules(props.hostId);
+  } catch {
+    highlightRules.value = [];
+  }
+}
+
+watch(() => props.hostId, () => { void loadHighlightRules(); }, { immediate: true });
+// 规则编辑器保存后自增版本号：不换主机也要重新拉一次，否则端口着色要等刷新
+watch(highlightRulesVersion, () => { void loadHighlightRules(); });
+
+/**
+ * 端口行的内联高亮样式：按归属进程名匹配规则。
+ *
+ * @param p 端口视图行
+ * @returns 可直接绑到 `:style` 的对象
+ */
+function rowHighlightStyle(p: PortView): Record<string, string> {
+  return highlightStyleOf(highlightRules.value, { name: p.process });
+}
 
 /** 端口视图行 */
 interface PortView {
@@ -446,6 +485,7 @@ function selectSort(value: unknown): void {
             v-for="p in g.list"
             :key="`${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}`"
             :class="['port-chip', p.open === false ? 'is-closed' : '']"
+            :style="rowHighlightStyle(p)"
           >
             <div class="port-chip-top">
               <b class="port-no pf-mono">{{ p.port }}</b>
@@ -577,6 +617,7 @@ function selectSort(value: unknown): void {
           v-for="p in listView"
           :key="`${p.proto}-${p.localAddr}-${p.port}-${p.remoteText}`"
           :class="['port-list-row', p.open === false ? 'is-closed' : '']"
+          :style="rowHighlightStyle(p)"
         >
           <span class="plh-proc" :title="p.process || '无归属进程'">
             <span

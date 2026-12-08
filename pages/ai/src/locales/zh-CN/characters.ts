@@ -1,4 +1,10 @@
 export default {
+  agentConfig: {
+    type: 'Agent 角色', main: '主 Agent（编排子 Agent）', sub: '子 Agent（独立执行任务）',
+    name: '主 Agent（注册名称）', namePlaceholder: '留空继承配置中心，或填写已注册 Agent 的唯一名称',
+    mode: '编排模式', inherit: '继承主 Agent 配置', single: '单 Agent 直答', router: 'RouterAgent 智能路由',
+    auto: '自动委派', pipeline: '按顺序执行子 Agent', fanOut: '并行执行子 Agent', plan: '规划后执行',
+  },
   // ── 页面 (CharactersPage.vue) ──
   page: {
     title: '助手',
@@ -156,6 +162,8 @@ export default {
     // 提示词形态（角色配置里可自定义；build 恒存）
     formBuildName: '构建',
     formBuildDesc: '直接执行，边做边确认',
+    formBuildxName: '构建 X',
+    formBuildxDesc: 'Codex CLI 系统提示词，按终端编码代理的方式执行',
     formPlanName: '规划',
     formPlanDesc: '先出方案再动手，批准后才执行',
     formNoDesc: '暂无说明',

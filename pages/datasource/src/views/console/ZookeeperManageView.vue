@@ -88,7 +88,7 @@
           <div class="dsm-info-row"><span class="dsm-info-label">当前路径</span><span class="dsm-info-value mono">{{ activePath || "—" }}</span></div>
           <div class="dsm-info-row">
             <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : 'success'" >{{ gap ? "读取失败" : "正常" }}</ReTag>
+            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
           </div>
           <div class="dsm-info-row">
             <span class="dsm-info-label">服务端版本</span>
@@ -356,7 +356,7 @@ interface FlatNode {
   loaded: boolean;
 }
 
-const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 
 const rootExpanded = ref(false);
 const treeNodes = ref<FlatNode[]>([]);

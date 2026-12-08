@@ -49,7 +49,7 @@ export interface DemoNode {
   children?: DemoNode[];
 }
 
-/** 示例分组：与路由一一对应（/template/<key>） */
+/** 示例分组：与路由一一对应（/gallery/<key>） */
 export interface DemoGroup {
   key: string;
   title: string;
@@ -82,7 +82,9 @@ export const demoGroups: DemoGroup[] = [
       },
       { name: "ReInput", props: { modelValue: "", placeholder: "请输入内容" } },
       { name: "ReInputNumber", props: { modelValue: 42, min: 0, max: 100 } },
+      { name: "RePassword", props: { modelValue: "", placeholder: "输入演示密码" }, note: "密码输入与强度提示" },
       { name: "ReCostText", props: { cost: 128 }, note: "请求耗时" },
+      { name: "ReQrcode", props: { value: "Vue 组件文档", size: 180, scanning: true, copyable: true }, note: "本地生成二维码，支持复制与扫描动效" },
       {
         name: "ReSelect",
         props: {
@@ -94,6 +96,7 @@ export const demoGroups: DemoGroup[] = [
         },
       },
       { name: "ReDatePicker", note: "日期选择（默认单日）" },
+      { name: "ReSegmented", props: { modelValue: "vue", options: [{ label: "Vue", value: "vue" }, { label: "React", value: "react" }] }, note: "分段选择（二态开关统一用此组件）" },
       { name: "ReSwitch", props: { modelValue: true } },
       { name: "ReTag", slot: "标签" },
       { name: "ReBadge", props: { value: 5 }, slot: "消息" },
@@ -165,6 +168,7 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReUploadChunk", note: "分片上传" },
       { name: "ReFilePicker", note: "文件选择器" },
       { name: "ReCardTextarea", props: { modelValue: "组件示例", placeholder: "输入说明" }, note: "卡片式多行输入" },
+      { name: "ReSignature", props: { modelValue: "", height: 180, seal: true }, note: "手写签名，确认后输出本地 PNG data URL" },
       { name: "RePlaceholderPicker", props: { groups: [{ label: "示例字段", items: [{ name: "title", description: "标题" }] }] }, note: "占位字段选择" },
       { name: "ReElementPicker", props: { visible: false }, note: "元素选择器（查看完整示例请进入组件参数与源码）" },
       { name: "ReCropper", props: { src: DEMO_IMG_A }, note: "图片裁剪（Cropperjs）" },
@@ -321,6 +325,11 @@ export const demoGroups: DemoGroup[] = [
           { name: "ReTab", props: { label: "页签一" }, slot: "页签一内容" },
           { name: "ReTab", props: { label: "页签二" }, slot: "页签二内容" },
         ],
+      },
+      {
+        name: "ReTab",
+        props: { modelValue: "overview", tabs: [{ name: "overview", label: "概览" }, { name: "settings", label: "设置" }] },
+        note: "单页签（ReTabs 的条目组件）",
       },
       {
         name: "ReTags",

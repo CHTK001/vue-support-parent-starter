@@ -27,8 +27,16 @@ import {
   aiAnalyzeHost, fetchAiStatus,
   type AssetMonitorRef, type SoftwareInstance,
 } from "@pages/monitor/src/api";
-import { getHost, fetchHostProfile, fetchHostProfileSection, closeNetProcess, killProcess, restartHostProcess, startService, stopService, restartService, setHostEnvVar, deleteHostEnvVar, fetchFirewallRules, applySystemConfig, type HostProfile } from "../api";
+import { getHost, fetchHostProfile, fetchHostProfileSection, fetchSystemConfigs, closeNetProcess, killProcess, controlProcess, restartHostProcess, startService, stopService, restartService, setHostEnvVar, deleteHostEnvVar, fetchFirewallRules, applySystemConfig, type HostProfile } from "../api";
+import { releaseMemory } from "../api/hostRuntime";
 import ProfileDisks from "../components/profile/ProfileDisks.vue";
+import ProfileGpus from "../components/profile/ProfileGpus.vue";
+import ProfileSensors from "../components/profile/ProfileSensors.vue";
+import ProfileMemoryModules from "../components/profile/ProfileMemoryModules.vue";
+import ProfileDiskIo from "../components/profile/ProfileDiskIo.vue";
+import ProfileBatteries from "../components/profile/ProfileBatteries.vue";
+import { hostAssetsSse, type HostSectionPush } from "../services/realtime";
+import HostFindDialog from "../components/HostFindDialog.vue";
 import ProfileProcesses from "../components/profile/ProfileProcesses.vue";
 import ProfileServices from "../components/profile/ProfileServices.vue";
 import ProfilePorts from "../components/profile/ProfilePorts.vue";
@@ -1015,7 +1023,7 @@ function onSwCounts(c: { instanceCount: number; typeCount: number }): void {
 
 // ---------------- 画像分区（与 HostProfileView 同口径：ports/processes/services/disks/network/env/firewall） ----------------
 /** 分区定义：单主机详情无需左侧列表，直接沿用画像分区的列与动作 */
-type ProfileSection = "ports" | "processes" | "services" | "disks" | "network" | "env" | "firewall" | "sysconfig";
+type ProfileSection = "ports" | "processes" | "services" | "disks" | "network" | "env" | "firewall" | "sysconfig" | "gpus" | "sensors" | "memory-modules" | "disk-io" | "batteries";
 const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
   { name: "ports", label: "监听端口" },
   { name: "processes", label: "进程" },
@@ -1025,6 +1033,11 @@ const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
   { name: "env", label: "环境变量" },
   { name: "firewall", label: "防火墙" },
   { name: "sysconfig", label: "主机配置" },
+  { name: "gpus", label: "GPU" },
+  { name: "sensors", label: "传感器" },
+  { name: "memory-modules", label: "内存条" },
+  { name: "disk-io", label: "磁盘 IO" },
+  { name: "batteries", label: "电池" },
 ];
 /** 当前分区 */
 const profileTab = ref<ProfileSection>("disks");
@@ -1039,6 +1052,10 @@ const profileTotal = ref(0);
 /** 后端是否已达到 500 条采集上限 */
 const profileTruncated = ref(false);
 const profileLoading = ref(false);
+/** 推送序号：每次 host-section 应用后自增，供 UI/验收观察 */
+const pushSeq = ref(0);
+const showFind = ref(false);
+const pushUpdatedAt = ref("");
 const profileError = ref("");
 let profileReq = 0;
 /** 进程/服务/监听端口/防火墙由后端分页（后台只回当前页） */
@@ -1069,6 +1086,13 @@ async function loadProfileSection(): Promise<void> {
   profileError.value = "";
   try {
     const sec = profileTab.value;
+    if (sec === "sysconfig") {
+      const cfg = await fetchSystemConfigs(hid);
+      if (req !== profileReq || hid !== hostId.value) return;
+      profileRows.value = Array.isArray(cfg) ? cfg : [];
+      profileTotal.value = profileRows.value.length;
+      return;
+    }
     const res = await fetchHostProfileSection(hid, sec,
       profilePaged.value ? profilePage.value : undefined,
       profilePaged.value ? profilePageSize.value : undefined,
@@ -1242,6 +1266,24 @@ async function onProfileRestart(row: Record<string, any>): Promise<void> {
   await runProfileAction(`restart-${row.pid}`, restartHostProcess(Number(row.pid), hostId.value));
 }
 
+/** 挂起进程（ProfileProcesses @suspend）：只改运行态，可恢复 */
+async function onProfileSuspend(row: Record<string, any>): Promise<void> {
+  const pid = Number(row.pid);
+  if (!await confirmProfileAction(`挂起进程 ${row.name ?? ""}（PID ${pid}）？挂起后停止运行，可随时恢复。`)) return;
+  await runProfileAction(`suspend-${pid}`, controlProcess(pid, "suspend", hostId.value));
+}
+
+/** 优先级 / 亲和设置完成（ProfileProcesses @tuned） */
+function onProfileTuned(message_: string): void {
+  message.success(message_ || "已应用进程设置");
+}
+
+/** 恢复进程（ProfileProcesses @resume）：与挂起对称 */
+async function onProfileResume(row: Record<string, any>): Promise<void> {
+  const pid = Number(row.pid);
+  await runProfileAction(`resume-${pid}`, controlProcess(pid, "resume", hostId.value));
+}
+
 /**
  * 批量结束进程（ProfileProcesses @kill-many）。
  *
@@ -1331,6 +1373,58 @@ function onProfileCommit(kw: string): void {
   profileKeyword.value = kw;
   profilePage.value = 1;
   void loadProfileSection();
+}
+
+/** 分区增量推送：只更新当前分区；分页分区仅第一页且无关键字时覆盖 */
+let offHostSection: (() => void) | null = null;
+onMounted(() => {
+  offHostSection = hostAssetsSse.onHostSection((push: HostSectionPush) => {
+    if (push.hostId !== hostId.value || push.section !== profileTab.value) return;
+    if (profilePaged.value && (profilePage.value !== 1 || profileKeyword.value.trim() !== "")) return;
+    const data: any = push.data;
+    if (Array.isArray(data)) {
+      profileRows.value = data;
+      profileTotal.value = typeof push.total === "number" ? push.total : data.length;
+    } else if (data && Array.isArray(data.rows)) {
+      profileRows.value = data.rows;
+      profileTotal.value = typeof push.total === "number" ? push.total
+        : typeof data.total === "number" ? data.total : data.rows.length;
+    } else {
+      return;
+    }
+    // 推送只带首页：截断标记要跟着更新，否则页脚会误报「全部已加载」
+    profileTruncated.value = push.truncated === true;
+    pushSeq.value += 1;
+    pushUpdatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  });
+});
+onBeforeUnmount(() => {
+  offHostSection?.();
+  offHostSection = null;
+});
+
+
+/** 释放本机全系统工作集：二次确认后调用后端 */
+const memoryBusy = ref(false);
+async function releaseHostMemory(): Promise<void> {
+  try {
+    await message.confirm(
+      "将释放本机所有进程的工作集（系统级），可能造成短暂卡顿。是否继续？",
+      "释放内存确认",
+    );
+  } catch {
+    return;
+  }
+  memoryBusy.value = true;
+  try {
+    const res = await releaseMemory(hostId.value, 0);
+    if (res?.success) message.success(res.message || "已请求释放全系统工作集");
+    else message.error(res?.message || "释放内存失败");
+  } catch (e: any) {
+    message.error(e?.message || "释放内存失败");
+  } finally {
+    memoryBusy.value = false;
+  }
 }
 </script>
 
@@ -1705,6 +1799,17 @@ function onProfileCommit(kw: string): void {
       <section class="profile-panel">
         <div class="pp-head">
           <span class="pp-title">画像分区</span>
+<span v-if="pushSeq" class="pp-push" :data-push-seq="pushSeq">推送 #{{ pushSeq }} · {{ pushUpdatedAt }}</span>
+            <ReButton icon="MagicStick" :show-text="true" :loading="memoryBusy" @click="releaseHostMemory">释放内存</ReButton>
+          <ReButton
+            layout="square"
+            icon="Search"
+            :show-text="true"
+            tip="查找句柄或 DLL"
+            aria-label="查找句柄或 DLL"
+            class="pp-find"
+            @click="showFind = true"
+          >查找句柄/DLL</ReButton>
           <div class="pp-tabs">
             <button
               v-for="s in PROFILE_SECTIONS" :key="s.name"
@@ -1727,9 +1832,70 @@ function onProfileCommit(kw: string): void {
           @refresh="loadProfileSection"
         />
 
+        <!-- GPU：System Informer 显卡台账 -->
+        <ProfileGpus
+          v-else-if="profileTab === 'gpus'"
+          :rows="profileVisibleRows"
+          :keyword="profileKeyword"
+          :loading="profileLoading"
+          :error="profileError"
+          @search="onProfileSearch"
+          @commit="onProfileCommit"
+          @refresh="loadProfileSection"
+        />
+
+        <!-- 传感器：System Informer 温度 / 风扇 / 电压 -->
+        <ProfileSensors
+          v-else-if="profileTab === 'sensors'"
+          :rows="profileVisibleRows"
+          :keyword="profileKeyword"
+          :loading="profileLoading"
+          :error="profileError"
+          @search="onProfileSearch"
+          @commit="onProfileCommit"
+          @refresh="loadProfileSection"
+        />
+
+        <!-- 内存条：SMBIOS 物理插槽台账 -->
+        <ProfileMemoryModules
+          v-else-if="profileTab === 'memory-modules'"
+          :rows="profileVisibleRows"
+          :keyword="profileKeyword"
+          :loading="profileLoading"
+          :error="profileError"
+          @search="onProfileSearch"
+          @commit="onProfileCommit"
+          @refresh="loadProfileSection"
+        />
+
+        <!-- 磁盘 IO：设备级累计读写计数 -->
+        <ProfileDiskIo
+          v-else-if="profileTab === 'disk-io'"
+          :rows="profileVisibleRows"
+          :keyword="profileKeyword"
+          :loading="profileLoading"
+          :error="profileError"
+          @search="onProfileSearch"
+          @commit="onProfileCommit"
+          @refresh="loadProfileSection"
+        />
+
+        <!-- 电池：笔记本 / UPS 才有 -->
+        <ProfileBatteries
+          v-else-if="profileTab === 'batteries'"
+          :rows="profileVisibleRows"
+          :keyword="profileKeyword"
+          :loading="profileLoading"
+          :error="profileError"
+          @search="onProfileSearch"
+          @commit="onProfileCommit"
+          @refresh="loadProfileSection"
+        />
+
         <!-- 进程：排名条 + 展开详情 -->
         <ProfileProcesses
           v-else-if="profileTab === 'processes'"
+          :host-id="hostId"
           :rows="profileVisibleRows"
           :keyword="profileKeyword"
           :loading="profileLoading"
@@ -1749,6 +1915,9 @@ function onProfileCommit(kw: string): void {
           @kill="onProfileKill"
           @restart-many="onProfileRestartMany"
           @kill-many="onProfileKillMany"
+          @suspend="onProfileSuspend"
+          @resume="onProfileResume"
+          @tuned="onProfileTuned"
         />
 
         <!-- 服务：运行中 / 已停止 双列 -->
@@ -1787,6 +1956,7 @@ function onProfileCommit(kw: string): void {
           :total="profileTotal"
           :truncated="profileTruncated"
           :busy-key="profileBusyRow"
+          :host-id="hostId"
           @search="onProfileSearch"
           @commit="onProfileCommit"
           @page="changeProfilePage"
@@ -1949,6 +2119,8 @@ function onProfileCommit(kw: string): void {
       </template>
     </ReDialog>
   </div>
+
+  <HostFindDialog v-model="showFind" :host-id="hostId" />
 </template>
 
 <style scoped lang="scss">

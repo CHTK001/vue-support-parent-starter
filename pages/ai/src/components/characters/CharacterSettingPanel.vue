@@ -12,9 +12,6 @@
               {{ characterForm.title || t('characters.wb.untitled') }}
               <span v-if="isGenericAssistant" class="ax-pill"
                 :title="t('characters.list.genericProtectedHint')">{{ t('characters.wb.builtin') }}</span>
-              <span v-if="data?.isPublic" class="ax-pill ax-pill--soft">
-                {{ t('characters.list.sharedTemplate') }}
-              </span>
             </div>
             <div class="cwb-head__desc">{{ characterForm.description || t('characters.list.noDescription') }}</div>
           </div>
@@ -513,6 +510,28 @@
                 <el-switch :model-value="!allAgentsDisabled" @update:model-value="(v) => handleAllAgentsDisabledToggle(!v)" />
               </div>
             </div>
+            <el-form label-position="top">
+              <ReFormItem :label="t('characters.agentConfig.type')">
+                <el-select v-model="characterForm.agentType" :aria-label="t('characters.agentConfig.type')">
+                  <ReOption :label="t('characters.agentConfig.main')" value="main" />
+                  <ReOption :label="t('characters.agentConfig.sub')" value="sub" />
+                </el-select>
+              </ReFormItem>
+              <ReFormItem :label="t('characters.agentConfig.name')">
+                <el-input v-model="characterForm.agentName" clearable :aria-label="t('characters.agentConfig.name')" :placeholder="t('characters.agentConfig.namePlaceholder')" />
+              </ReFormItem>
+              <ReFormItem :label="t('characters.agentConfig.mode')">
+                <el-select v-model="characterForm.agentMode" :aria-label="t('characters.agentConfig.mode')">
+                  <ReOption :label="t('characters.agentConfig.inherit')" value="" />
+                  <ReOption :label="t('characters.agentConfig.single')" value="SINGLE" />
+                  <ReOption :label="t('characters.agentConfig.router')" value="ROUTER" />
+                  <ReOption :label="t('characters.agentConfig.auto')" value="AUTO" />
+                  <ReOption :label="t('characters.agentConfig.pipeline')" value="PIPELINE" />
+                  <ReOption :label="t('characters.agentConfig.fanOut')" value="FAN_OUT" />
+                  <ReOption :label="t('characters.agentConfig.plan')" value="PLAN_AND_EXECUTE" />
+                </el-select>
+              </ReFormItem>
+            </el-form>
             <div v-if="loadingAgents" class="ax-empty">
               <el-icon class="is-loading" size="24"><LoadingOutlined /></el-icon>
               <p>{{ t('characters.setting.loadingAgents') }}</p>
@@ -795,10 +814,13 @@ const _initialRawData = ref<any>(null)
 // 因此存量角色无需迁移即可工作；其余形态落在 sys_ai_role_prompt 表。
 const FORM_KEY_BUILD = 'build'
 const FORM_KEY_PLAN = 'plan'
+/** 第二个默认 build 形态：承载原 Codex CLI 系统提示词 */
+const FORM_KEY_BUILDX = 'buildx'
 
 /** 内置兜底形态：接口不可用时也要能编辑，别把用户挡在门外。
- *  通用助手（id=1）固定提供 build + plan（用户原话），与后端种子同口径：
- *  V4.0.0.49 build/构建/flash/直接执行 + plan/规划/clipboard/先出方案。 */
+ *  通用助手（id=1）固定提供 build + plan + buildx，与后端种子同口径（form_sort 与之一致）：
+ *  V4.0.0.49 build/构建/flash/直接执行、plan/规划/clipboard/先出方案，
+ *  V7.8 追加 buildx/构建 X/ep:Monitor/Codex CLI 系统提示词（排序 3，排在 plan 之后）。 */
 const FALLBACK_FORMS: PromptForm[] = [{
   formKey: FORM_KEY_BUILD,
   formName: t('characters.setting.formBuildName'),
@@ -813,6 +835,13 @@ const FALLBACK_FORMS: PromptForm[] = [{
   formDescription: t('characters.setting.formPlanDesc'),
   builtin: 1,
   formSort: 2,
+}, {
+  formKey: FORM_KEY_BUILDX,
+  formName: t('characters.setting.formBuildxName'),
+  formIcon: 'ep:Monitor',
+  formDescription: t('characters.setting.formBuildxDesc'),
+  builtin: 1,
+  formSort: 3,
 }]
 
 /** 形态定义列表 */
@@ -1096,6 +1125,9 @@ const characterForm = reactive({
   summaryMode: DEFAULT_SUMMARY_MODE, // 摘要模式：'disabled' | 'fast' | 'memory_sync'
   defaultThink: false, // 默认开启深度思考
   defaultSearch: false, // 默认开启在线检索
+  agentType: 'main',
+  agentName: '',
+  agentMode: '',
 })
 
 // 验证规则
@@ -1340,6 +1372,9 @@ const applyCharacterData = (newVal: any, oldVal?: any) => {
   // groupId: null 或 undefined 转换为空字符串，以便 el-select 正确显示
   characterForm.groupId = newVal.groupId || '';  // 加载分组 ID
   characterForm.modelId = newVal.modelId || '';
+  characterForm.agentType = newVal.settings?.agent?.type || 'main';
+  characterForm.agentName = newVal.settings?.agent?.name || '';
+  characterForm.agentMode = newVal.settings?.agent?.mode || '';
 
   characterForm.assistantName = newVal.settings?.assistantName || '';
   characterForm.assistantIdentity = newVal.settings?.assistantIdentity || '';
@@ -1786,6 +1821,8 @@ const getFormData = () => {
     'identity': characterForm.identity,
     'modelId': characterForm.modelId === '' ? null : characterForm.modelId,
     'settings': {
+      ...props.data?.settings,
+      agent: { type: characterForm.agentType, name: characterForm.agentName.trim(), mode: characterForm.agentMode },
       'assistantName': characterForm.assistantName,
       'assistantIdentity': characterForm.assistantIdentity,
       'systemPrompt': characterForm.systemPrompt,

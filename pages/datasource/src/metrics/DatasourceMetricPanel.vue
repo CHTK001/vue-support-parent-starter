@@ -37,7 +37,12 @@
     <p v-if="hint" class="ds-metrics__hint">{{ hint }}</p>
 
     <div v-if="points.length" class="ds-metrics__chart">
-      <DatasourceMetricChart :points="points" :fill="embedded" />
+      <ReCharts
+        class="ds-metrics__multiples"
+        type="multiples"
+        :multiples="multiples ?? undefined"
+        :height="embedded ? '100%' : '360px'"
+      />
       <p v-if="!embedded" class="ds-metrics__foot">
         共 {{ points.length }} 个采样点<span v-if="intervalSec">
           · 采样间隔约 {{ Math.round(intervalSec) }}s</span
@@ -54,7 +59,11 @@
 
 <script setup lang="ts">
 /**
- * 数据源监控指标面板：状态胶囊 + 延迟/连通性趋势图。
+ * 数据源监控指标面板：状态胶囊 + 延迟/连接数/连通性的多指标趋势。
+ *
+ * <p>趋势图走 ReChart 的 <code>multiples</code> 面板：四行共享同一条时间轴与
+ * 十字准线，悬停一次就能读到同一时刻的建连延迟、会话延迟、连接数与连通性；
+ * 失败采样以事件标贯穿所有行。相比两张各自坐标轴的图，读数不再需要来回对。</p>
  *
  * <p><strong>采集是「有人看才采」</strong>，这一点必须让用户看得见，
  * 否则「打开页面图是空的」会被当成故障。所以无数据时显示的是后端给的
@@ -69,7 +78,8 @@
  */
 import { computed, onMounted, ref, toRef, watch } from "vue";
 import ReEmpty from "@repo/ui/re-empty";
-import DatasourceMetricChart from "./DatasourceMetricChart.vue";
+import ReCharts from "@repo/ui/re-charts";
+import type { MultiplesEvent, MultiplesSeries, ReChartMultiplesData } from "@repo/ui/re-charts";
 import { useDatasourceMetricStream, type MetricStreamState } from "./useDatasourceMetricStream";
 import { formatBytes } from "@repo/utils";
 import {
@@ -277,6 +287,102 @@ const emptyText = computed(() => {
   return "正在等待第一次采集（约 1 分钟内）";
 });
 
+/** 采样时刻 → HH:mm / HH:mm:ss（刻度与悬停标题共用；解析不了原样返回，不吞成 —） */
+function formatClock(time: string, withSeconds = false): string {
+  const v = Date.parse(time);
+  if (Number.isNaN(v)) {
+    return time;
+  }
+  const d = new Date(v);
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return withSeconds ? `${hm}:${String(d.getSeconds()).padStart(2, "0")}` : hm;
+}
+
+/** 窗口内出现同一分钟的多个采样点时，刻度精确到秒，避免重复标签 */
+function metricLabels(pts: DatasourceMetricPoint[]): string[] {
+  const minuteLabels = pts.map((p) => formatClock(p.time));
+  if (new Set(minuteLabels).size === minuteLabels.length) {
+    return minuteLabels;
+  }
+  return pts.map((p) => formatClock(p.time, true));
+}
+
+/** 数值只认真实数字；null / NaN 一律当缺测，交给图表断线或显示「—」 */
+function metricValue(v: number | null | undefined): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/**
+ * 指标点 → ReChart「小型多指标」契约。
+ *
+ * <p>四行分别是建连延迟、会话延迟、连接数、连通性：前三行是连续量，连通性是
+ * 0/1 的二值量，用柱行表示「这一格测得通/不通」，`success === null`（未判定）
+ * 保持缺口，不画成失败。失败采样另以事件标贯穿所有行，能与延迟曲线对齐着看。</p>
+ *
+ * <p>对比期：趋势接口只给「近 N 小时」，没有上一窗口的数据，因此不给
+ * `previous` —— 组件据此隐藏对比开关，不拿本期的前半段冒充对比期。</p>
+ */
+const multiples = computed<ReChartMultiplesData | null>(() => {
+  const pts = points.value;
+  if (!pts.length) {
+    return null;
+  }
+  const events: MultiplesEvent[] = [];
+  pts.forEach((p, index) => {
+    if (p.success === false) {
+      events.push({ index, label: "失败", color: "var(--status-error)" });
+    }
+  });
+  const series: MultiplesSeries[] = [
+    {
+      key: "connect",
+      label: "建连延迟",
+      values: pts.map((p) => metricValue(p.connectLatencyMs)),
+      kind: "area",
+      format: "ms",
+      goodWhen: "down",
+      zeroBased: true,
+      color: "var(--metric-db)",
+    },
+    {
+      key: "session",
+      label: "会话延迟",
+      values: pts.map((p) => metricValue(p.sessionLatencyMs)),
+      kind: "line",
+      format: "ms",
+      goodWhen: "down",
+      zeroBased: true,
+      color: "var(--metric-net)",
+    },
+    {
+      key: "connections",
+      label: "连接数",
+      values: pts.map((p) => metricValue(p.connectionCount)),
+      kind: "line",
+      format: "integer",
+      goodWhen: "up",
+      zeroBased: true,
+      color: "var(--metric-redis)",
+    },
+    {
+      key: "health",
+      label: "连通性",
+      values: pts.map((p) => (p.success === null ? null : p.success ? 1 : 0)),
+      kind: "bar",
+      format: "percent",
+      goodWhen: "up",
+      color: "var(--status-success)",
+    },
+  ];
+  return {
+    title: "指标趋势",
+    subtitle: `共 ${pts.length} 个采样点${intervalSec.value ? ` · 约 ${Math.round(intervalSec.value)}s 一次` : ""}`,
+    labels: metricLabels(pts),
+    series,
+    events,
+  };
+});
+
 defineExpose({ close });
 </script>
 
@@ -395,6 +501,13 @@ defineExpose({ close });
 .ds-metrics__chart {
   margin-top: 8px;
   min-height: 0;
+}
+
+/* 嵌入概览时图表吃满剩余高度：ReChart 根节点按 100% 高度渲染，外层必须给出确定高度 */
+.ds-metrics__multiples {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
 }
 
 /* 嵌入模式：图占满面板剩余高度，而不是固定 200px 后底下留白 */

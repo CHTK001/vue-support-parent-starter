@@ -16,6 +16,7 @@ import ReButton from "@repo/ui/re-button";
 import ReCron from "@repo/ui/re-cron";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReEmpty from "@repo/ui/re-empty";
+import ReErrorState from "@repo/ui/re-error-state";
 import ReIcon from "@repo/ui/re-icon";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -87,6 +88,11 @@ const searchModel = ref<Record<string, unknown>>({
   lastRunStatus: "",
 });
 const loadError = ref("");
+const collectorsLoading = ref(false);
+const reloadPending = ref(false);
+const hasLoadedCollectors = ref(false);
+const retryLoading = computed(() => collectorsLoading.value || reloadPending.value);
+let collectorRequest = 0;
 const legacyBackend = ref(false);
 const total = ref(0);
 const activeTab = ref("概览");
@@ -201,6 +207,8 @@ async function loadCollectors({
   pageSize,
   params,
 }: ReTableLoadParams): Promise<RePageResult> {
+  const request = ++collectorRequest;
+  collectorsLoading.value = true;
   try {
     let result;
     if (!legacyBackend.value) {
@@ -262,25 +270,40 @@ async function loadCollectors({
         })),
       };
     }
-    rows.value = result.rows.map((item) => ({
+    const nextRows = result.rows.map((item) => ({
       ...item.flow,
       recentTasks: item.recentTasks ?? [],
     }));
-    total.value = result.total;
-    if (!rows.value.some((row) => row.collectFlowId === selectedId.value))
-      selectedId.value = rows.value[0]?.collectFlowId ?? null;
-    loadError.value = "";
+    if (request === collectorRequest) {
+      rows.value = nextRows;
+      total.value = result.total;
+      hasLoadedCollectors.value = true;
+      if (!rows.value.some((row) => row.collectFlowId === selectedId.value))
+        selectedId.value = rows.value[0]?.collectFlowId ?? null;
+      loadError.value = "";
+    }
     return {
       total: result.total,
-      data: rows.value as unknown as Record<string, unknown>[],
+      data: nextRows as unknown as Record<string, unknown>[],
     };
   } catch (error) {
-    loadError.value = errText(error);
+    if (request === collectorRequest) loadError.value = errText(error);
     throw error;
+  } finally {
+    if (request === collectorRequest) collectorsLoading.value = false;
   }
 }
-function reload(): void {
-  void tableRef.value?.reload();
+async function reload(): Promise<void> {
+  if (retryLoading.value || !tableRef.value) return;
+  // ReTable 会先让帧再取数；同步锁住重试，避免这一帧内重复点击发出两次请求。
+  reloadPending.value = true;
+  try {
+    await tableRef.value.reload();
+  } catch (error) {
+    loadError.value = errText(error);
+  } finally {
+    reloadPending.value = false;
+  }
 }
 function select(flow: CollectorRow): void {
   selectedId.value = flow.collectFlowId;
@@ -515,10 +538,15 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
 
 <template>
   <div class="collector-workbench">
-    <div v-if="loadError" class="workbench-error" role="alert">
-      <span>采集器加载失败：{{ loadError }}</span
-      ><ReButton @click="reload">重试</ReButton>
-    </div>
+    <ReErrorState
+      v-if="loadError && rows.length"
+      size="compact"
+      title="采集器加载失败，当前显示上次成功结果"
+      :description="loadError"
+      :loading="retryLoading"
+      retry-text="重试"
+      @retry="reload"
+    />
     <p v-if="legacyBackend" class="compatibility-note">
       当前服务暂不支持按最近运行筛选。采集器与运行记录均来自实际数据，可按名称、分类与调度状态查询。
     </p>
@@ -534,14 +562,15 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
         :toolbar-config="toolbarConfig"
         :page-size="20"
         :page-sizes="[10, 20, 50, 100]"
+        :pagination="hasLoadedCollectors && !loadError"
         :layout-table="{ fill: true }"
         row-key="collectFlowId"
         :stripe="false"
         @search-reset="tableRef?.goto(1)"
       >
         <template #toolbar>
-          <span class="list-caption">共 {{ total }} 个采集器</span>
-          <ReButton icon="Refresh" @click="reload">刷新</ReButton>
+          <span class="list-caption">{{ loadError ? "加载失败，数量未更新" : hasLoadedCollectors ? `共 ${total} 个采集器` : "正在加载采集器" }}</span>
+          <ReButton icon="Refresh" :loading="retryLoading" :disabled="retryLoading" @click="reload">刷新</ReButton>
           <ElDropdown
             trigger="click"
             @command="(command: string) => requestConfig(command)"
@@ -565,9 +594,17 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
             >新建采集器</ReButton
           >
         </template>
-        <template #empty
-          ><ReEmpty description="没有匹配的采集器，可调整筛选或新建一个流程"
-        /></template>
+        <template #empty>
+          <ReErrorState
+            v-if="loadError"
+            title="采集器加载失败"
+            :description="loadError"
+            :loading="retryLoading"
+            retry-text="重试"
+            @retry="reload"
+          />
+          <ReEmpty v-else-if="hasLoadedCollectors" description="没有匹配的采集器，可调整筛选或新建一个流程" />
+        </template>
         <template #name="{ row }"
           ><button
             class="collector-name"
@@ -1196,8 +1233,7 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
   grid-template-columns: 110px minmax(0, 1fr);
   gap: var(--space-4);
 }
-.failure-note,
-.workbench-error {
+.failure-note {
   display: flex;
   gap: var(--space-2);
   align-items: center;
@@ -1211,9 +1247,6 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
 }
 .failure-note span {
   overflow-wrap: anywhere;
-}
-.workbench-error span {
-  flex: 1;
 }
 .recent-run {
   display: flex;

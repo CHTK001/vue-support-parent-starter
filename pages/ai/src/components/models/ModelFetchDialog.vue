@@ -229,15 +229,15 @@
           @retry="retryFetch"
         />
         <!-- 无模型不是「操作成功」：统一 ReEmpty，保留明确的重新拉取动作 -->
-        <ReEmpty v-else-if="hasFetched && routeHint" :text="routeHint">
+        <ReEmpty v-else-if="hasFetched && routeHint" :description="routeHint">
           <ReButton type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</ReButton>
         </ReEmpty>
         <!-- 只有真正拉取过且无数据时才显示空状态；初始未拉取时不显示任何列表内容 -->
-        <ReEmpty v-else-if="hasFetched && fetched.length === 0" :text="t('settings.providerDetail.noModelsReturned')">
+        <ReEmpty v-else-if="hasFetched && fetched.length === 0" :description="t('settings.providerDetail.noModelsReturned')">
           <ReButton type="primary" @click="retryFetch">{{ t('settings.providerDetail.retryFetch') }}</ReButton>
         </ReEmpty>
         <!-- 有数据但当前搜索词筛不出结果 -->
-        <ReEmpty v-else-if="hasFetched" :text="t('settings.providerDetail.noMatchFound')" />
+        <ReEmpty v-else-if="hasFetched" :description="t('settings.providerDetail.noMatchFound')" />
       </div>
 
       <!-- 逐条挑完就走；只想手工建一个（或供应商还没配好地址/Key）时走这里 -->
@@ -256,7 +256,7 @@ import { useI18n } from 'vue-i18n'
 import type { Model } from '@/types/api'
 import ReDialog from '@repo/ui/re-dialog'
 import ReErrorBar from '@repo/ui/re-error-bar'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReEmpty from '@repo/ui/re-empty'
 import {
   describeFetchRow, sourceBadgeFor, taskHintForName,
   deriveFetchedModelConfig, modelPriceOf, inferModelType,

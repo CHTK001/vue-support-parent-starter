@@ -254,7 +254,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { message } from '@repo/core'
-import ReButton from '@/components/ui/ReButton.vue'
+import ReButton from '@repo/ui/re-button'
 import { detectApi } from '@/services/javaApi'
 import type { DetectImageResult, DetectTextResult } from '@/services/javaApi'
 

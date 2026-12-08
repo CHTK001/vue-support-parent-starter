@@ -547,8 +547,10 @@ export const defaultAppConfig: AppConfig = {
       aiChatSummaryEnabled: true,
       aiChatSummaryRetainRounds: 6,
       aiChatCharacter: "3d",
+      aiChatCompanion: "none",
       aiChatModelUrl: asset("/assets/models/ai-character.glb"),
       aiChatCharacterSize: 72,
+      aiChatSkin: "default",
     },
     home: {
       customLayoutButton: true,

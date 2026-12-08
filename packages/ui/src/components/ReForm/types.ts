@@ -60,8 +60,10 @@ export interface ReFormField {
   attrs?: Record<string, unknown>;
   /** 渲染子组件前格式化 */
   format?: (value: unknown) => unknown;
-  /** 帮助文本（显示在字段下方） */
+  /** 帮助文本（显示在字段下方，与错误/通过文案同一行交叉切换） */
   help?: string;
+  /** 校验通过文案；不传则只保留一次绿色双圈短闪 */
+  successText?: string;
   /** 字段默认值 */
   defaultValue?: unknown;
 }

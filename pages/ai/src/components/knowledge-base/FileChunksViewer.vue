@@ -10,7 +10,7 @@
       <p class="mt-2 text-sm">{{ t('knowledge.chunks.loading') }}</p>
     </div>
 
-    <ReEmpty v-else-if="chunks.length === 0" :text="t('knowledge.chunks.empty')" />
+    <ReEmpty v-else-if="chunks.length === 0" :description="t('knowledge.chunks.empty')" />
 
     <div v-else class="flex flex-col gap-3">
       <div
@@ -72,7 +72,7 @@ import { usePopup } from '@/composables/usePopup'
 import { apiService } from '@/services/ApiService'
 import ReDialog from '@repo/ui/re-dialog'
 import RePagination from '@repo/ui/re-pagination'
-import ReEmpty from '@/components/ui/ReEmpty.vue'
+import ReEmpty from '@repo/ui/re-empty'
 
 /** 组件属性 */
 interface Props {

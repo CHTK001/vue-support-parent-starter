@@ -1,19 +1,21 @@
 /**
  * ReFlowGraph 图引擎共享接口
  *
- * 内核是插拔式的：`internals/engine.ts` 是 X6 内核（默认），`internals/engine-25d.ts`
- * 是 Three.js 2.5D 内核。两种内核都必须完整实现本文件里的协定——
+ * 内核是插拔式的：`internals/engine-svg.ts` 是 SVG.js 内核（缺省，自绘原生 SVG，
+ * 体积最轻且不绑第三方主题），`internals/engine.ts` 是 X6 内核，
+ * `internals/engine-baklava.ts` 是 BaklavaJS 内核，`internals/engine-25d.ts` 是 Three.js 2.5D 内核。
+ * 各内核都必须完整实现本文件里的协定——
  * 主题组件与宿主页面只写一份代码，不感知内核是哪家。
  *
  * 标准分为三层：
  *
- * 1. `FlowGraphEngine`：引擎对外暴露的全部能力。两种内核都叫 `FlowGraphEngine`，
+ * 1. `FlowGraphEngine`：引擎对外暴露的全部能力。各内核都暴露同一份类型，
  *    宿主用一份类型，`import type { FlowGraphEngine } from "@repo/ui/re-flow-graph"`
  *    的页面不需要因为换内核改一行代码。
  * 2. `FlowEngineGraph`：引擎的 `graph` 属性，即跨内核图面操作接口。X6 内核仍持有
- *    原生 `Graph`，2.5D 内核暴露轻量事件适配对象；公开契约只保证这里声明的通用方法。
+ *    原生 `Graph`，SVG.js / 2.5D 内核暴露轻量事件适配对象；公开契约只保证这里声明的通用方法。
  * 3. `FlowEngineOptions` / `FlowEngineHandlers` / `FlowInteractionPatch`：建图参数、
- *    事件回调与交互补丁，两种内核接受同一份结构。
+ *    事件回调与交互补丁，各内核接受同一份结构。
  */
 import type { Component } from "vue";
 import type {
@@ -28,8 +30,8 @@ import type {
   FlowStructureIssue,
 } from "./types";
 
-/** 可在运行时切换的图引擎标识。 */
-export type FlowGraphEngineKind = "x6" | "25d";
+/** 可在运行时切换的图引擎标识；`svg` 为缺省内核（SVG.js 自绘）。 */
+export type FlowGraphEngineKind = "svg" | "x6" | "25d" | "baklava";
 
 /** 画布事件回调；事件载荷由具体事件名决定。 */
 export type FlowEngineHandler = (...args: any[]) => void;

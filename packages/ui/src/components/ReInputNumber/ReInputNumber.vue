@@ -10,16 +10,28 @@
  *   <ReInputNumber v-model="num" />                              <!-- modern（默认） -->
  *   <ReInputNumber layout="default" v-model="num" :min="0" />     <!-- 原生 -->
  */
-import { computed, defineAsyncComponent } from "vue";
+import { computed, defineAsyncComponent, type VNode } from "vue";
 import { ElInputNumber } from "element-plus";
 import type { ReInputNumberControlsPosition, ReInputNumberLayout, ReInputNumberSize } from "./types";
 
 /** modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
 
-defineOptions({ name: "ReInputNumber", inheritAttrs: true });
+defineOptions({ name: "ReInputNumber", inheritAttrs: false });
 
 const model = defineModel<number | null | undefined>({ default: undefined });
+
+/** 兼容配置接口中的数值字符串；只在用户修改后回写数字，不在挂载时改动业务数据。 */
+const numericModel = computed<number | null | undefined>({
+  get: () => {
+    const raw: unknown = model.value;
+    if (raw === null || raw === undefined) return raw;
+    if (raw === "") return undefined;
+    const value = typeof raw === "number" ? raw : Number(raw);
+    return Number.isFinite(value) ? value : undefined;
+  },
+  set: (value) => { model.value = value; },
+});
 
 /** 真正提交后的值变化（业务侧用 @change 做「保存/校验」，不要再落到原生 change 事件上） */
 const emit = defineEmits<{ change: [value: number | undefined] }>();
@@ -69,7 +81,7 @@ const props = withDefaults(
     stepStrictly: false,
     precision: undefined,
     placeholder: "",
-    disabled: false,
+    disabled: undefined,
     readonly: false,
     controls: true,
     controlsPosition: "",
@@ -85,13 +97,21 @@ const resolvedLayout = computed<ReInputNumberLayout>(() => {
   if (l === "card") return "modern";
   return l ?? "modern";
 });
+
+/** 跟随原生输入的实际禁用状态，覆盖表单上下文仅触发子组件更新的情况。 */
+function syncNativeDisabled(vnode: VNode): void {
+  const root = vnode.component?.subTree.el ?? vnode.el;
+  if (!(root instanceof Element)) return;
+  const input = root.querySelector("input");
+  if (input) input.setAttribute("aria-disabled", String(input.disabled));
+}
 </script>
 
 <template>
   <!-- modern / card 布局：现代化扁平数字输入框（异步加载） -->
   <ModernLayout
     v-if="resolvedLayout === 'modern'"
-    :model-value="model"
+    :model-value="numericModel"
     @update:model-value="(v: any) => applyValue(v)"
     v-bind="$attrs"
     :min="min"
@@ -112,8 +132,10 @@ const resolvedLayout = computed<ReInputNumberLayout>(() => {
   <!-- 默认：原生 el-input-number -->
   <ElInputNumber
     v-else
-    v-model="model"
+    v-model="numericModel"
     v-bind="$attrs"
+    @vue:mounted="syncNativeDisabled"
+    @vue:updated="syncNativeDisabled"
     @change="(v: number | undefined) => emit('change', v)"
     :min="min"
     :max="max"

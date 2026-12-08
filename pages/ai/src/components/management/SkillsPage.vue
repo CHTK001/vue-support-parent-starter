@@ -84,7 +84,7 @@
             </h3>
             <span class="text-xs text-gray-400">停用后不再注入对话</span>
           </div>
-          <ReEmpty v-if="!installed.length" text="尚未安装技能" :image-size="60" />
+          <ReEmpty v-if="!installed.length" description="尚未安装技能" :image-size="60" />
           <div v-else class="space-y-2">
             <div v-for="row in installed" :key="keyOf(row)" class="installed-row">
               <div class="flex-1 min-w-0">
@@ -123,7 +123,7 @@
           />
           <ReEmpty
             v-else-if="!marketList.length && !marketLoading"
-            text="市场未返回技能（详见上方源状态）"
+            description="市场未返回技能（详见上方源状态）"
             :image-size="60"
           />
           <div v-else class="grid grid-cols-2 gap-3">
@@ -178,7 +178,7 @@ import { ArrowBackIosFilled } from '@vicons/material';
 import { skillsApi } from '@/services/javaApi';
 import PluginIcon from '@/components/ui/PluginIcon.vue';
 import RePage from '@/components/ui/RePage.vue';
-import ReEmpty from '@/components/ui/ReEmpty.vue';
+import ReEmpty from '@repo/ui/re-empty';
 import SkillDetailDialog from '@/components/plugins/SkillDetailDialog.vue';
 import ReDialog from '@repo/ui/re-dialog';
 import { ReOption, ReAlert } from '@repo/ui/re-kit';

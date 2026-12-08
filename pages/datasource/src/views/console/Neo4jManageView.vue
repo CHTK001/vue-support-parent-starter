@@ -96,7 +96,7 @@
           <div class="dsm-info-row"><span class="dsm-info-label">版本类型</span><span class="dsm-info-value mono">{{ neo4jEdition || "未探测" }}</span></div>
           <div class="dsm-info-row">
             <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : 'success'" >{{ gap ? "读取失败" : "正常" }}</ReTag>
+            <ReTag :type="gap ? 'danger' : (probed ? 'success' : 'info')">{{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}</ReTag>
           </div>
         </div>
 
@@ -367,7 +367,7 @@ interface GraphEdge {
   type: string;
 }
 
-const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 
 /** 侧栏根节点名称：真实数据源名 */
 const connectionName = computed(() => (source.value ? source.value.name : "Neo4j 图数据库"));

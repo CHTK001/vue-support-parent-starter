@@ -77,6 +77,8 @@ const props = withDefaults(
     padding?: string;
     /** 顶部徽标文案（默认"搜索"） */
     title?: string;
+    /** 是否显示顶部标题行；默认 false，隐藏后过滤区直接贴顶，节省垂直空间 */
+    showTitle?: boolean;
     /** 过滤区当前是否可见（v-model 双向绑定） */
     filterVisible?: boolean;
     /** 工具栏按钮模式：icon=图标+tooltip，text=图标+文字 */
@@ -116,6 +118,7 @@ const props = withDefaults(
     tooltipText: "搜索",
     padding: "12px 16px",
     title: "搜索",
+    showTitle: false,
     filterVisible: true,
     btnMode: "icon",
     showSearchBtn: true,
@@ -406,13 +409,16 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
     :style="containerStyle"
   >
     <!-- 顶部条：左侧（导航 slot + 标题色条 slot + 徽标）+ 右侧（口径 slot + 折叠切换） -->
-    <div class="koi-search__topbar">
+    <div
+      v-if="showTitle || $slots.nav || $slots['title-prefix'] || $slots['title-extra']"
+      class="koi-search__topbar"
+    >
       <div class="koi-search__topbar-left">
         <!-- 左侧导航插槽：调用方把页签 / 切换菜单放进来，与「搜索」徽标并排 -->
         <slot name="nav" />
         <!-- 「搜索」徽标左侧插槽：调用方放标题色条之类的装饰 -->
         <slot name="title-prefix" />
-        <div class="koi-search__badge">
+        <div v-if="showTitle" class="koi-search__badge">
           <span class="koi-search__badge-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14">
               <circle cx="11" cy="11" r="7" />
@@ -576,6 +582,18 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
           @click="resetForm"
         >{{ resetText }}</ReButton>
         <span v-show="!localFilterVisible" class="koi-search__hint">{{ title }}已收起</span>
+        <button
+          v-if="!showTitle && hasOverflow"
+          type="button"
+          class="koi-search__expand"
+          :class="{ 'koi-search__expand--expanded': localExpanded }"
+          @click="localExpanded = !localExpanded"
+        >
+          <span>{{ localExpanded ? "收起" : "展开" }}</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
         <slot name="actions" />
         <!-- 批量按钮 / footer 插槽走 ReSearchToolbar（无 新增/刷新/隐藏） -->
         <ReSearchToolbar

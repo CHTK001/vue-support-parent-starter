@@ -14,7 +14,6 @@
     :initialIndex="0"
     :indicatorPosition="'inside'"
     itemKey="示例"
-    :onChange="onChange"
     :beforeChange="beforeChange"
   />
 </template>
@@ -29,6 +28,5 @@ type PropOf<T, K extends string> = T extends new (...args: any) => any
   : any;
 
 const items = ref<PropOf<typeof ReCarousel, 'items'>>([]);
-const onChange = ref<PropOf<typeof ReCarousel, 'onChange'>>((index: any) => undefined);
 const beforeChange = ref<PropOf<typeof ReCarousel, 'beforeChange'>>((newIndex: any, oldIndex: any) => Promise.resolve(false));
 </script>

@@ -153,7 +153,7 @@ import type { Model, ModelProvider } from '../../types/api'
 import { apiService } from '../../services/ApiService'
 import { agentApi } from '@/services/javaApi'
 import ReDialog from '@repo/ui/re-dialog'
-import ReNumberInput from '@/components/ui/ReNumberInput.vue'
+import ReNumberInput from '@repo/ui/re-input-number'
 import { ReRadioGroup, ReRadioButton, ReFormItem, ReOption, ReDivider } from "@repo/ui/re-kit";
 import ReButton from '@repo/ui/re-button'
 

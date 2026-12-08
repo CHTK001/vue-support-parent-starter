@@ -29,7 +29,8 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 | `rowKey` | 唯一行主键，默认 `id` |
 | `engine` | 默认 `vxe`；`element` 为兼容引擎 |
 | `size` | `default` / `small` / `mini`，映射到引擎原生密度 |
-| `layoutTable` | `fill`、`height`、`maxHeight`、`minHeight`、`showHeader` |
+| `layoutTable` | `fill`、`height`、`maxHeight`、`minHeight`、`showHeader`（旧写法，兼容） |
+| `showHeader` | 是否显示表头，**默认 `true`（显示）**；传 `false` 隐藏表头，把空间让给数据行 |
 | `pagination` | 是否分页；`page` / `pageSize` 支持双向绑定 |
 | `config.selection` | `enable` 控制勾选列，`dragSelect` 控制拖框复选（多选开启后也可在表格设置面板里切换） |
 | `searchTogglePosition` | 搜索显隐按钮位置：`auto`（默认，工具栏有其它按钮时并入工具栏，否则放分页条）/ `pagination` / `toolbar` |

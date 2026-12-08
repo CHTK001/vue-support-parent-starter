@@ -18,6 +18,7 @@
  * @since 4.0.0
  */
 import { message } from "@repo/core";
+import { downloadCsv, fileTimestamp } from "@repo/utils";
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   applySystemConfig,
@@ -29,6 +30,7 @@ import {
   fetchMounts,
   fetchSystemConfigs,
   killProcess,
+  controlProcess,
   mountDevice,
   releaseDeletedFile,
   restartHostProcess,
@@ -42,6 +44,7 @@ import { osIconSvg } from "../utils/osIcon";
 import { privateIpTextOf } from "../utils/hostProfileUi";
 import * as echarts from "echarts";
 import HostFileManager from "../components/HostFileManager.vue";
+import { hostAssetsSse, type HostSectionPush } from "../services/realtime";
 
 /**
  * 画像分区全部异步化。
@@ -55,6 +58,12 @@ const ProfileServices = defineAsyncComponent(() => import("../components/profile
 const ProfilePorts = defineAsyncComponent(() => import("../components/profile/ProfilePorts.vue"));
 const ProfileNetwork = defineAsyncComponent(() => import("../components/profile/ProfileNetwork.vue"));
 const ProfileEnv = defineAsyncComponent(() => import("../components/profile/ProfileEnv.vue"));
+const ProfileGpus = defineAsyncComponent(() => import("../components/profile/ProfileGpus.vue"));
+const ProfileSensors = defineAsyncComponent(() => import("../components/profile/ProfileSensors.vue"));
+const ProfileMemoryModules = defineAsyncComponent(() => import("../components/profile/ProfileMemoryModules.vue"));
+const ProfileDiskIo = defineAsyncComponent(() => import("../components/profile/ProfileDiskIo.vue"));
+const ProfileBatteries = defineAsyncComponent(() => import("../components/profile/ProfileBatteries.vue"));
+const HostFindDialog = defineAsyncComponent(() => import("../components/HostFindDialog.vue"));
 const ProfileFirewall = defineAsyncComponent(() => import("../components/profile/ProfileFirewall.vue"));
 const ProfileMounts = defineAsyncComponent(() => import("../components/profile/ProfileMounts.vue"));
 const ProfileSystemConfig = defineAsyncComponent(() => import("../components/profile/ProfileSystemConfig.vue"));
@@ -125,6 +134,11 @@ type SectionKey =
   | "firewall"
   | "mounts"
   | "sysconfig"
+  | "gpus"
+  | "sensors"
+  | "memory-modules"
+  | "disk-io"
+  | "batteries"
   | "deleted";
 
 /** 分区定义（各分区走对应采集端点） */
@@ -138,6 +152,11 @@ const sections: Array<{ name: SectionKey; label: string }> = [
   { name: "env", label: "环境变量" },
   { name: "firewall", label: "防火墙" },
   { name: "sysconfig", label: "主机配置" },
+  { name: "gpus", label: "GPU" },
+  { name: "sensors", label: "传感器" },
+  { name: "memory-modules", label: "内存条" },
+  { name: "disk-io", label: "磁盘 IO" },
+  { name: "batteries", label: "电池" },
   { name: "deleted", label: "已删除文件" },
 ];
 
@@ -171,6 +190,7 @@ const active = ref<SectionKey>(props.embedded ? (mapTab(props.section) ?? "disks
 const page = ref(1);
 /** 检索关键字：后端分页分区由后端跨页匹配，非分页分区在前端过滤 */
 const sectionKeyword = ref("");
+const showFind = ref(false);
 /** 后端返回当前分区过滤后总行数（分页分区为 total，非分页分区为 rows.length） */
 const sectionTotal = ref(0);
 /** 后端是否因达到采集上限而截断（仅分页分区） */
@@ -246,6 +266,7 @@ const persistedHostId = ref<number | null>(null);
 const agentPort = ref(0);
 const osMismatch = ref("");
 const rows = ref<Record<string, any>[]>([]);
+const sectionUpdatedAt = ref("");
 
 const loadingProfile = ref(false);
 const loadingSection = ref(false);
@@ -566,6 +587,40 @@ function changePage(delta: number): void {
   loadSection();
 }
 
+/* ================== 导出 ================== */
+
+/**
+ * 导出当前分区为 CSV。
+ *
+ * <p>导出的是<b>界面上看到的这份数据</b>（当前页 / 当前关键字过滤后的行），
+ * 不是整库——分页分区一次只取一页，静默导出「全部」会给出与屏幕不符的文件。</p>
+ *
+ * <p>列名取首行对象的键；不同行字段不一致时按并集补空，避免 Excel 里错列。</p>
+ */
+function exportSection(): void {
+  const list = clientRows.value;
+  if (!list.length) {
+    message.warning("当前分区没有可导出的数据");
+    return;
+  }
+  const columns: string[] = [];
+  for (const row of list) {
+    for (const key of Object.keys(row)) {
+      if (!columns.includes(key)) columns.push(key);
+    }
+  }
+  const header = columns;
+  const body = list.map(row => columns.map(c => row[c]));
+  const label = sections.find(s => s.name === active.value)?.label ?? active.value;
+  const host = selectedHost.value;
+  const hostTag = host ? `${host.serverHostName || host.serverHostAddress || host.id}` : "host";
+  downloadCsv(
+    `${hostTag}-${label}-${fileTimestamp()}.csv`,
+    [header, ...body],
+  );
+  message.success(`已导出 ${list.length} 行`);
+}
+
 /* ================== 分区动作 ================== */
 
 /** 正在执行动作的行键，用于禁用同行按钮（同一时刻只允许一个远端写操作） */
@@ -652,6 +707,29 @@ async function onKillProcess(row: Record<string, any>): Promise<void> {
 async function onRestartProcess(row: Record<string, any>): Promise<void> {
   if (!await confirmAction(`确定重启进程 ${row.name ?? ""}（PID ${row.pid}）？`)) return;
   await runAction(`restart-${row.pid}`, restartHostProcess(Number(row.pid), actionHostId()));
+}
+
+/**
+ * 挂起进程：只改运行态、不终止，因此不弹「不可恢复」级别的确认框。
+ *
+ * <p>挂起的进程会停止响应；若它是远程访问或业务入口，可能造成短时不可用，
+ * 所以仍给一次轻确认，并在成功提示里说明如何恢复。</p>
+ */
+async function onSuspendProcess(row: Record<string, any>): Promise<void> {
+  const pid = Number(row.pid);
+  if (!await confirmAction(`挂起进程 ${row.name ?? ""}（PID ${pid}）？挂起后该进程停止运行，可随时恢复。`)) return;
+  await runAction(`suspend-${pid}`, controlProcess(pid, "suspend", actionHostId()));
+}
+
+/** 优先级 / 亲和设置完成后的提示 */
+function onProcessTuned(message_: string): void {
+  message.success(message_ || "已应用进程设置");
+}
+
+/** 恢复进程：与挂起对称，成功后提示已恢复 */
+async function onResumeProcess(row: Record<string, any>): Promise<void> {
+  const pid = Number(row.pid);
+  await runAction(`resume-${pid}`, controlProcess(pid, "resume", actionHostId()));
 }
 
 /**
@@ -1094,6 +1172,38 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
     { label: "备注", value: show(h?.serverHostDescription ?? p.serverHostDescription) },
   ];
 });
+
+/** 分区增量推送：只认当前主机 + 当前分区；分页分区只在第一页且无关键字时覆盖 */
+let offHostSection: (() => void) | null = null;
+onMounted(() => {
+  offHostSection = hostAssetsSse.onHostSection((push: HostSectionPush) => {
+    if (push.hostId !== selectedId.value || push.section !== active.value) {
+      return;
+    }
+    if (pagedSection.value && (page.value !== 1 || sectionKeyword.value.trim() !== "")) {
+      return;
+    }
+    const data: any = push.data;
+    if (Array.isArray(data)) {
+      rows.value = data;
+      sectionTotal.value = typeof push.total === "number" ? push.total : data.length;
+    } else if (data && Array.isArray(data.rows)) {
+      rows.value = data.rows;
+      sectionTotal.value = typeof push.total === "number" ? push.total
+        : typeof data.total === "number" ? data.total : data.rows.length;
+    } else {
+      return;
+    }
+    // 推送只带首页：服务端截断标记要跟着更新，否则底部会显示「全部已加载」
+    sectionTruncated.value = push.truncated === true;
+    sectionUpdatedAt.value = push.collectedAt
+      || new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  });
+});
+onBeforeUnmount(() => {
+  offHostSection?.();
+  offHostSection = null;
+});
 </script>
 
 <template>
@@ -1186,6 +1296,14 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             </template>
           </div>
           <div class="ph-actions">
+            <ReButton icon="Search" layout="square" :disabled="!selectedId" @click="showFind = true">查找句柄/DLL</ReButton>
+            <ReButton
+              icon="Download"
+              layout="square"
+              :disabled="!selectedId || !clientRows.length"
+              :title="clientRows.length ? `导出当前分区 ${clientRows.length} 行为 CSV` : '当前分区没有可导出的数据'"
+              @click="exportSection"
+            >导出</ReButton>
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新主机</ReButton>
             <ReButton v-if="selectedHost?.serverHostRemoteEnabled === 1" :disabled="selectedHost?.serverHostStatus !== 1" :title="selectedHost?.serverHostStatus !== 1 ? '主机已禁用，启用后才能远控' : '连接'" icon="Connection" layout="square" @click="emit('connect', selectedHost)">连接</ReButton>
@@ -1214,6 +1332,14 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             </template>
           </div>
           <div class="ph-actions">
+            <ReButton icon="Search" layout="square" :disabled="!selectedId" @click="showFind = true">查找</ReButton>
+            <ReButton
+              icon="Download"
+              layout="square"
+              :disabled="!selectedId || !clientRows.length"
+              :title="clientRows.length ? `导出当前分区 ${clientRows.length} 行为 CSV` : '当前分区没有可导出的数据'"
+              @click="exportSection"
+            >导出</ReButton>
             <ReButton icon="Refresh" layout="square" type="primary" :loading="loadingProfile"
               @click="refreshCurrent">刷新</ReButton>
             <label class="auto-switch" :title="autoRefresh ? '自动刷新中；可在右键菜单 → 系统 → 系统设置中调整间隔' : '自动刷新已关闭；可在右键菜单 → 系统 → 系统设置中开启'">
@@ -1242,6 +1368,8 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             @click="pickSection(s.name)"
           >{{ s.label }}</button>
         </div>
+
+        <HostFindDialog v-model="showFind" :host-id="selectedId ?? undefined" />
 
         <div class="seg-body">
           <!-- 磁盘：进程磁盘活动表（缺活动字段时降级为分区容量表） -->
@@ -1281,6 +1409,9 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             @kill="onKillProcess"
             @restart-many="onRestartProcessMany"
             @kill-many="onKillProcessMany"
+            @suspend="onSuspendProcess"
+            @resume="onResumeProcess"
+            @tuned="onProcessTuned"
             @analyze="toggleAnalyze"
           />
 
@@ -1320,6 +1451,7 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             :total="sectionTotal"
             :truncated="sectionTruncated"
             :busy-key="busyRow"
+            :host-id="selectedId ?? undefined"
             @search="onSearch"
             @commit="onCommit"
             @page="changePage"
@@ -1352,6 +1484,66 @@ const overviewRows = computed<Array<{ label: string; value: string; mono?: boole
             :error="sectionError"
             @refresh="loadSection"
             @applied="onNetworkApplied"
+          />
+
+          <!-- GPU：System Informer 显卡台账 -->
+          <ProfileGpus
+            v-else-if="active === 'gpus'"
+            :rows="clientRows"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @search="onSearch"
+            @commit="onCommit"
+            @refresh="loadSection"
+          />
+
+          <!-- 传感器：System Informer 温度 / 风扇 / 电压 -->
+          <ProfileSensors
+            v-else-if="active === 'sensors'"
+            :rows="clientRows"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @search="onSearch"
+            @commit="onCommit"
+            @refresh="loadSection"
+          />
+
+          <!-- 内存条：SMBIOS 物理插槽台账 -->
+          <ProfileMemoryModules
+            v-else-if="active === 'memory-modules'"
+            :rows="clientRows"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @search="onSearch"
+            @commit="onCommit"
+            @refresh="loadSection"
+          />
+
+          <!-- 磁盘 IO：设备级累计读写计数 -->
+          <ProfileDiskIo
+            v-else-if="active === 'disk-io'"
+            :rows="clientRows"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @search="onSearch"
+            @commit="onCommit"
+            @refresh="loadSection"
+          />
+
+          <!-- 电池：笔记本 / UPS 才有 -->
+          <ProfileBatteries
+            v-else-if="active === 'batteries'"
+            :rows="clientRows"
+            :keyword="sectionKeyword"
+            :loading="loadingSection"
+            :error="sectionError"
+            @search="onSearch"
+            @commit="onCommit"
+            @refresh="loadSection"
           />
 
           <!-- 环境变量：键值台账 -->

@@ -263,10 +263,12 @@ function addField(): void {
       <div class="cell cell-ops" data-label="操作">
         <ReButton
           v-if="canPick(field)"
-          text
+          layout="square"
+          size="small"
           icon="Pointer"
+          tip="选取页面元素"
           @click="pickingIndex = index"
-        >选取页面元素</ReButton>
+        />
         <ReButton
           text
           type="danger"
@@ -287,12 +289,12 @@ function addField(): void {
     <div v-if="!fields.length" class="collect-empty">
       <div class="collect-empty-title">还没有抽取字段</div>
       <div class="collect-empty-tip">
-        点下面的「添加字段」新建一行；把该行解析器设为 CSS 后，可点「选取页面元素」从页面上直接点选要抽取的内容。
+        点下面的加号按钮（悬浮提示「添加字段」）新建一行；把该行解析器设为 CSS 后，可点行内的选取按钮从页面上直接点选要抽取的内容。
         例：字段名 title、表达式 h1.title、取值方式 文本 text。
       </div>
     </div>
 
-    <ReButton plain icon="Plus" @click="addField">添加字段</ReButton>
+    <ReButton layout="square" icon="Plus" tip="添加字段" @click="addField" />
   </div>
 
   <!--

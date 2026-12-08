@@ -48,7 +48,7 @@ export const HOLIDAY_LIST_PATH = "/v2/holiday/get";
  * <p>取自 {@code SysHolidayController#sync}。后台当前是返回 {@code false} 的占位实现，
  * 前端据返回值提示「尚未实现」，不静默当成功。</p>
  */
-export const HOLIDAY_SYNC_PATH = "/v2/holiday/sync";
+export const HOLIDAY_SYNC_PATH = "/v2/holiday-manage/sync";
 
 /** 业务能力登记项 */
 export interface BackendCapability {

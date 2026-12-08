@@ -36,6 +36,9 @@
       </div>
     </SettingsRow>
     <p v-if="loadError" role="alert" class="decision-settings__message is-error">{{ loadError }}</p>
+    <p v-else-if="settingsWarning" role="status" class="decision-settings__message is-warning">
+      {{ settingsWarning }}
+    </p>
     <p v-else-if="!loading && !providers.length" role="status" class="decision-settings__message">
       暂无可用决策模型，请在渠道管理中配置并启用决策供应商，然后点击刷新。
     </p>
@@ -65,6 +68,7 @@ const overridden = ref(false)
 const loading = ref(false)
 const saving = ref(false)
 const loadError = ref('')
+const settingsWarning = ref('')
 const missingValue = computed(() => !!value.value && !providers.value.some(p => p.provider_id === value.value))
 const sourceLabel = computed(() => loading.value ? '正在读取配置' : props.globalSave
   ? '全局默认 · 用户可在会话配置中覆盖'
@@ -83,23 +87,51 @@ function itemsOf(response: any): any[] {
 async function load(): Promise<void> {
   loading.value = true
   loadError.value = ''
-  try {
-    const [settings, candidates] = await Promise.all([
-      props.globalSave ? apiService.fetchGlobalDecisionSettings() : apiService.fetchMergedGroupSettings(group),
-      apiService.listDecisionProviders(),
-    ])
+  settingsWarning.value = ''
+
+  // 配置值与候选目录是两个独立的读取链路。旧实现用 Promise.all：在 194
+  // 负载较高时 merged 配置超时会把已经成功返回的候选一起丢掉，导致下拉
+  // 永久 disabled，用户无法刷新或选择。候选请求现在单独决定控件何时可用；
+  // 配置值读取慢时保留 warning，但不阻塞候选选择与保存。
+  const settingsTask = props.globalSave
+    ? apiService.fetchGlobalDecisionSettings()
+    : apiService.fetchMergedGroupSettings(group)
+  const candidatesTask = apiService.listDecisionProviders()
+
+  const settingsHandled = settingsTask
+    .then(settings => {
     const item = props.globalSave
       ? { value: settings.decision_provider_id, overridden: false }
       : itemsOf(settings).find(item => item.field === field)
-    if (!item) throw new Error('服务端尚未提供决策模型配置，请更新服务端后刷新。')
-    providers.value = candidates
-    value.value = String(item.value ?? '')
-    overridden.value = item.overridden === true
-  } catch (error) {
-    loadError.value = error instanceof Error ? error.message : '读取决策模型失败，请点击刷新重试。'
-  } finally {
-    loading.value = false
-  }
+    if (item) {
+      value.value = String(item.value ?? '')
+      overridden.value = item.overridden === true
+    } else {
+      settingsWarning.value = '服务端尚未提供当前决策模型配置，可先选择候选并保存。'
+    }
+    })
+    .catch(error => {
+      settingsWarning.value = error instanceof Error
+        ? `当前配置读取失败，可先选择候选并保存：${error.message}`
+        : '当前配置读取失败，可先选择候选并保存。'
+    })
+
+  const candidatesHandled = candidatesTask
+    .then(candidates => {
+      providers.value = candidates
+    })
+    .catch(error => {
+      providers.value = []
+      loadError.value = error instanceof Error
+        ? error.message
+        : '读取决策模型候选失败，请点击刷新重试。'
+    })
+    .finally(() => {
+      // 候选已定案即可让用户操作；配置值请求可以继续在后台收口。
+      loading.value = false
+    })
+
+  await Promise.all([settingsHandled, candidatesHandled])
 }
 
 async function persist(next: string | null): Promise<void> {
@@ -143,4 +175,5 @@ onMounted(load)
   line-height: 1.6;
 }
 .decision-settings__message.is-error { color: var(--el-color-danger); }
+.decision-settings__message.is-warning { color: var(--el-color-warning); }
 </style>

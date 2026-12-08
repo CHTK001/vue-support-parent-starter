@@ -9,39 +9,15 @@
  * 小写名按原生标签处理。每个示例外层套独立错误边界，单个组件渲染失败只影响自己。</p>
  */
 import {
-  Fragment,
   computed,
-  defineAsyncComponent,
   defineComponent,
   h,
   onErrorCaptured,
   ref,
-  resolveComponent,
-  type Component,
   type PropType,
   type VNode,
 } from "vue";
-import { components } from "virtual:re-component-docs";
-import {
-  ReAlert,
-  ReAvatar,
-  ReCol,
-  ReDescriptions,
-  ReDescriptionsItem,
-  ReDivider,
-  ReDropdown,
-  ReDropdownItem,
-  ReDropdownMenu,
-  ReFormItem,
-  ReLink,
-  ReOption,
-  ReRadio,
-  ReRadioButton,
-  ReRadioGroup,
-  ReRow,
-  ReTableColumn,
-  ReTreeSelect,
-} from "@repo/ui/re-kit";
+import { previewComponent as componentFor } from '../preview-components';
 import { demoGroups, type DemoNode } from "../demos";
 // 需要宿主服务的组件在文档页与分组示例页统一改为「接入说明」文案：本应用无后端，
 // 直接挂载会只留下 404 与空壳，既误导读者又污染控制台。两份页面共用同一份文案。
@@ -53,32 +29,6 @@ const group = computed(
   () => demoGroups.find((item) => item.key === props.groupKey) ?? demoGroups[0],
 );
 
-/** ReKit 组合件：不是独立安装入口，直接取源码实现。 */
-const kitComponents: Record<string, Component> = {
-  ReOption, ReFormItem, ReRow, ReCol, ReRadioGroup, ReRadio, ReRadioButton, ReTreeSelect,
-  ReTableColumn, ReDropdown, ReDropdownMenu, ReDropdownItem, ReDescriptions,
-  ReDescriptionsItem, ReAlert, ReDivider, ReLink, ReAvatar,
-};
-
-/**
- * 按安装入口名取组件：首次渲染时创建异步组件并缓存，
- * 同一示例重复渲染不会重复包装，也不会重复请求同一 chunk。
- */
-const loaded = new Map<string, Component>();
-function componentFor(name: string): Component | string {
-  if (kitComponents[name]) return kitComponents[name];
-  const cached = loaded.get(name);
-  if (cached) return cached;
-  const load = components[name];
-  if (!load) return /^[a-z]/.test(name) ? name : resolveComponent(name);
-  const asyncComponent = defineAsyncComponent({
-    loader: () => load().then((module) => module.default),
-    suspensible: false,
-  });
-  loaded.set(name, asyncComponent);
-  return asyncComponent;
-}
-
 /** 递归渲染一个示例节点：Re* 解析为按需组件，小写名按原生标签处理 */
 const NodeRenderer = defineComponent({
   name: "TplNodeRenderer",
@@ -89,7 +39,7 @@ const NodeRenderer = defineComponent({
       const childNodes: VNode[] = (node.children ?? []).map((child) => renderNode(child));
       const content: string | VNode[] | undefined = childNodes.length ? childNodes : node.slot;
       // ReKit 是安装插件而不是页面组件：直接渲染它的组合示例子节点。
-      if (node.name === "ReKit") return h(Fragment, null, childNodes.length ? childNodes : node.slot);
+      if (node.name === "ReKit") return h("div", { class: "tpl-kit-inline" }, childNodes.length ? childNodes : node.slot);
       return h(componentFor(node.name), node.props ?? {}, content);
     };
     return () => renderNode(nodeProps.node);

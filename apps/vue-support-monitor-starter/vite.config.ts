@@ -392,6 +392,9 @@ function dropProxyOrigin(): PluginOption {
           // Origin: http://127.0.0.1:<dev端口>，后端 CORS 白名单里没有 dev 端口 →
           // 403 Invalid CORS request，与 /control、/actuator 同一堵墙，故一并摘掉 Origin。
           url.startsWith("/osgi") ||
+          // OAuth 管理控制台（/oauth/admin/**）同上：POST 写接口带 dev 端口 Origin
+          // 会被 CORS 拦成 403，统一在代理前摘掉。
+          url.startsWith("/oauth") ||
           /^\/(fs|default|local|ot|config|recycle|assets|static)(\/|$|\?)/.test(url)
         ) {
           delete req.headers.origin;
@@ -520,6 +523,10 @@ export default createVite({
     "@pages/server": "pages/server",
     // 网络测速（@pages/speedtest）：页面根，业务深导入写 @pages/speedtest/src/...
     "@pages/speedtest": "pages/speedtest",
+    // 软件资源维护（@pages/software）：页面根，业务深导入写 @pages/software/src/...
+    "@pages/software": "pages/software",
+    // Colab 运行时门户（@pages/colabbook）：页面根，业务深导入写 @pages/colabbook/src/...
+    "@pages/colabbook": "pages/colabbook",
     "@pages/system": "pages/system",
     "@pages/monitor": "pages/monitor",
     "@pages/collect": "pages/collect",
@@ -555,6 +562,8 @@ export default createVite({
     // spring-support-account-starter/web 迁入 pages/account）；宿主只挂路由，
     // 页面本体、API、路由声明都在该包里。
     "@pages/account": "pages/account",
+    // OAuth 凭据中心（AppKey / AK-SK / 服务端策略）：页面根，业务写 @pages/oauth/src/...
+    "@pages/oauth": "pages/oauth",
     // APM 观测台：页面根（业务以 "@pages/apm/src/..." 引用，alias 必须指向 pages/apm）
     "@pages/apm": "pages/apm",
     // Actuator 观测（@pages/actuator）：独立 /actuator 页面（11 端点页签）+ 大屏卡片，
@@ -764,6 +773,13 @@ export default createVite({
           });
         },
       },
+      // 软件资源维护（spring-api-support-common-software-starter）：软件目录 /
+      // 版本 / 目录 / 提供商 / 配置 / 任务与全模块唯一 SSE（/ms/software/events）。
+      // 缺这一条时请求会落到 Vite 自身 → 404，页面表现为所有列表为空。
+      "/ms/software": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       "/ms/server": {
         target: apiTarget,
         changeOrigin: true,
@@ -841,6 +857,13 @@ export default createVite({
         target: apiTarget,
         changeOrigin: true,
       },
+      // OAuth 服务端管理控制台（/oauth/admin/**）：签名校验 / 在线模式 / 令牌 TTL /
+      // 续期 / RT 轮换 / 限流都是真实热更新端点。缺这条时代理会落到 Vite 兜底，
+      // 返回整页 index.html，前端 JSON 解析失败。
+      "/oauth": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       // 渠道管理（/api/channels，spring-support-account-starter 的渠道控制器）同样在
       // monitor 后端自身。**必须显式声明**：下面 /api 的缺省目标是 127.0.0.1:8080
       // （本机没有进程），漏了这条渠道页一打开就是 502、渠道清单全空 —— 页面本身
@@ -861,6 +884,10 @@ export default createVite({
       // 必须显式声明：下面 /api 的缺省目标是 127.0.0.1:8080（本机没有进程），
       // 漏了这条时插件中心页一打开就是 502、bundle 清单全空。
       "/osgi": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      "/api/colabbook": {
         target: apiTarget,
         changeOrigin: true,
       },
@@ -940,10 +967,14 @@ export default createVite({
       // 标签页固定(pin)图标全部空白（而 element-plus 图标、Iconify 图标正常）。
       // @repo/theme 也在 include 里且会内联 assets，故一并排除，确保 framework → assets
       // 整条链都走源码、glob 才能正常展开。
+      // @repo/languages 同理且更隐蔽：预构建 @repo/theme 会把语言包模块**内联成另一份实例**，
+      // createVueApp 的 ensureLocaleMessages 只装载源码那一份，主题层 getMenuLanguage()
+      // 拿到的预构建副本仍是空 messages → 刷新首页时标题直接显示 "menu.home.work.name"。
+      // 排除后主题与入口共享同一份 @repo/languages，语言包装载一次即全局可见。
       // @techui/scifi 内含 wasm-bindgen 胶水（index.js → core/core.js → core_bg.wasm，
       // 经 new URL(..., import.meta.url) 按模块地址取 wasm）：一旦被预打包，wasm 地址
       // 会落到 .vite-cache/deps/ 之下而 404。排除后按真实 node_modules 路径按需加载。
-      exclude: ["@repo/assets", "@techui/scifi"],
+      exclude: ["@repo/assets", "@repo/languages", "@techui/scifi"],
       include: [
       "element-plus",
       "@repo/theme",

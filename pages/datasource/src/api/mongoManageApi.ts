@@ -186,3 +186,24 @@ export const executeMongoQuery = (payload: MongoQueryPayload) =>
  */
 export const fetchMongoDocument = (payload: MongoDocumentPayload) =>
   http().post("/ms/monitor/mongodb/document").data(payload).then(r => unwrap<MongoRow>(r));
+
+/**
+ * MongoDB 写入/管理操作入参
+ *
+ * action：createCollection / insert / update / delete / dropCollection / dropDatabase
+ */
+export interface MongoWritePayload {
+  [key: string]: unknown;
+  datasourceId?: number;
+  action: string;
+  database?: string;
+  collection?: string;
+  id?: string;
+  document?: string;
+}
+
+/**
+ * 执行 MongoDB 写入/管理操作。
+ */
+export const writeMongo = (payload: MongoWritePayload) =>
+  http().post("/ms/monitor/mongodb/write").data(payload).then(r => unwrap<Record<string, unknown>>(r));

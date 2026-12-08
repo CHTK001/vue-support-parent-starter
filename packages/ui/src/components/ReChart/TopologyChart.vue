@@ -585,8 +585,36 @@ watch(nodeIndex, index => {
   pointer-events: none;
   overflow: visible;
 }
-.re-chart-topology__group-actions { display: flex; justify-content: flex-end; margin-top: 6px; }
-.re-chart-topology__group-count { margin-left: 2px; color: var(--text-tertiary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.re-chart-topology__group-count {
+  margin-left: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* 整卡可点击：chevron 贴右侧，展开时旋转 180°，只走 currentColor（KOI 令牌色）。 */
+.re-chart-topology__group-chevron {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+  color: var(--text-tertiary);
+  transform: translateY(-50%);
+  transition: transform 0.2s var(--ease-out), color 0.2s var(--ease-out);
+  pointer-events: none;
+}
+.re-chart-topology__group-chevron.is-expanded { transform: translateY(-50%) rotate(180deg); }
+.re-chart-topology__node.is-toggleable { cursor: pointer; }
+.re-chart-topology__node.is-toggleable:hover .re-chart-topology__group-chevron,
+.re-chart-topology__node.is-toggleable:focus-visible .re-chart-topology__group-chevron { color: var(--brand-500); }
 .re-chart-topology__icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .re-chart-topology__status { font-size: 11px; color: var(--text-secondary); text-align: right; }
 .re-chart-topology__children {
@@ -602,7 +630,15 @@ watch(nodeIndex, index => {
   border-color: color-mix(in srgb, var(--topology-node-color) 38%, var(--border-default));
   background: var(--bg-container);
   box-shadow: var(--shadow-sm);
-  padding: 12px 14px;
+  padding: 12px 32px 12px 14px;
+}
+.re-chart-topology__node.is-group-head:hover {
+  border-color: color-mix(in srgb, var(--topology-node-color) 60%, var(--border-default));
+  box-shadow: var(--shadow-md, var(--shadow-sm));
+}
+.re-chart-topology__node.is-group-head:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
 }
 .re-chart-topology__item.is-group > .re-chart-topology__children {
   position: relative;

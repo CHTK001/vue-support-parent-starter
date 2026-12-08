@@ -1,40 +1,51 @@
 <template>
   <div ref="root" class="re-image" :class="{ 'is-loaded': loaded, 'is-error': error }">
-    <img
-      v-if="!error"
+    <el-image
+      class="re-image__img"
+      :class="{ 'is-clickable': preview }"
+      :style="imgStyle"
       :src="src"
       :alt="alt"
-      :style="imgStyle"
-      :class="['re-image__img', { 'is-clickable': preview }]"
+      :fit="fit"
+      :lazy="lazy"
+      :preview-src-list="preview ? previewSrcList : []"
+      :preview-teleported="true"
+      :hide-on-click-modal="false"
       @load="handleLoad"
       @error="handleError"
-      @click="handlePreview"
-    />
-    <div v-else class="re-image__error">
-      <span class="re-image__error-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M2 25V3h20v22H2zm2-2h16V5H4v18z" />
-          <path d="M7.5 11.5l3-3 3 3 3-3 3 3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
-        </svg>
-      </span>
-      <span class="re-image__error-text">{{ fallbackText }}</span>
-    </div>
-    <div v-if="loading && !loaded && !error" class="re-image__loading">
-      <div class="re-image__spinner" />
-    </div>
+    >
+      <template #placeholder>
+        <div v-if="loading" class="re-image__loading">
+          <div class="re-image__spinner" />
+        </div>
+      </template>
+      <template #error>
+        <div class="re-image__error">
+          <span class="re-image__error-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M2 25V3h20v22H2zm2-2h16V5H4v18z" />
+              <path d="M7.5 11.5l3-3 3 3 3-3 3 3" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="re-image__error-text">{{ fallbackText }}</span>
+        </div>
+      </template>
+    </el-image>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * ReImage —— 图片组件
+ * ReImage —— 图片组件（基于 el-image 基座）
  *
- * 基于 viewerjs，支持预览、懒加载、错误处理、加载占位
- *   <ReImage src="url" :preview="true" />
+ * 预览改用 Element Plus 内置 image-viewer（原 viewerjs）：
+ *   - preview=true 时点击打开全屏查看器；previewList 提供多图预览（此前声明未生效，现真实可用）
+ *   - 加载占位 / 失败回退语义不变（#placeholder / #error 插槽）
+ *   <ReImage src="url" :preview="true" :previewList="[]" />
  */
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
-import Viewer from "viewerjs";
+import { ref, computed, watch } from "vue";
+import { ElImage } from "element-plus";
 
 interface Props {
   /** 图片地址 */
@@ -51,7 +62,7 @@ interface Props {
   fit?: "fill" | "contain" | "cover" | "none" | "scale-down";
   /** 是否可点击预览 */
   preview?: boolean;
-  /** 预览图片列表（多图预览） */
+  /** 预览图片列表（多图预览，el-image viewer 支持切换） */
   previewList?: string[];
   /** 是否懒加载 */
   lazy?: boolean;
@@ -65,6 +76,7 @@ const props = withDefaults(defineProps<Props>(), {
   alt: "",
   fit: "cover",
   preview: true,
+  previewList: () => [],
   lazy: false,
   loading: true,
   fallbackText: "加载失败",
@@ -73,13 +85,18 @@ const props = withDefaults(defineProps<Props>(), {
 const root = ref<HTMLElement | null>(null);
 const loaded = ref(false);
 const error = ref(false);
-let viewerInstance: Viewer | null = null;
+
+/** 预览列表：当前图 + 额外列表（去重），preview=false 时不挂查看器 */
+const previewSrcList = computed(() => {
+  const list = [...props.previewList];
+  if (!list.includes(props.src)) list.push(props.src);
+  return list;
+});
 
 const imgStyle = computed(() => ({
-  width: typeof props.width === "number" ? `${props.width}px` : props.width ?? "100%",
-  height: typeof props.height === "number" ? `${props.height}px` : props.height ?? "auto",
-  borderRadius: typeof props.radius === "number" ? `${props.radius}px` : props.radius,
-  objectFit: props.fit,
+  width: typeof props.width === "number" ? `${props.width}px` : props.width || "100%",
+  height: typeof props.height === "number" ? `${props.height}px` : props.height || "auto",
+  borderRadius: props.radius != null ? (typeof props.radius === "number" ? `${props.radius}px` : props.radius) : undefined,
 }));
 
 const handleLoad = () => {
@@ -91,38 +108,6 @@ const handleError = () => {
   loaded.value = false;
   error.value = true;
 };
-
-const handlePreview = () => {
-  if (!props.preview || !root.value) return;
-  if (viewerInstance) {
-    viewerInstance.show();
-    return;
-  }
-  viewerInstance = new Viewer(root.value, {
-    url: (img: HTMLImageElement) => img.src,
-    hidden: () => {
-      viewerInstance?.destroy();
-      viewerInstance = null;
-    },
-  });
-  viewerInstance.show();
-};
-
-onMounted(() => {
-  if (props.lazy && "loading" in HTMLImageElement.prototype) {
-    const img = root.value?.querySelector("img");
-    if (img) {
-      img.loading = "lazy";
-    }
-  }
-});
-
-onBeforeUnmount(() => {
-  if (viewerInstance) {
-    viewerInstance.destroy();
-    viewerInstance = null;
-  }
-});
 
 watch(
   () => props.src,
@@ -143,12 +128,14 @@ watch(
 
 .re-image__img {
   display: block;
-  transition: opacity 0.3s ease;
-  opacity: 0;
 }
 
-.re-image.is-loaded .re-image__img {
-  opacity: 1;
+/* el-image 内部 img 淡入：对齐原 is-loaded 语义 */
+.re-image :deep(.el-image__inner) {
+  transition: opacity 0.3s ease;
+}
+.re-image:not(.is-loaded) :deep(.el-image__inner) {
+  opacity: 0;
 }
 
 .re-image__img.is-clickable {

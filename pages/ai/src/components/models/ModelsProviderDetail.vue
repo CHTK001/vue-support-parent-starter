@@ -259,18 +259,6 @@
             <div v-if="canWrite && selected.length > 0" class="batch-toolbar">
               <span class="batch-count">已选 {{ selected.length }} 个</span>
               <!--
-                模型对比：勾中 2~4 个后可并排比较指标 / 能力 / 价格。
-                纯前端只读、不调接口；入口挂在批量工具栏，复用同一套勾选状态。
-              -->
-              <ReButton
-                size="small"
-                type="primary"
-                plain
-                :disabled="compareDisabled"
-                :title="compareTip"
-                @click="openCompare"
-              >对比</ReButton>
-              <!--
                 批量测延迟：勾中的模型分小批并发探测（每批 4 个，避免打爆探活端点），
                 结果回填到卡片延迟展示与「+N」明细；静默跑，结束一次性汇总。
               -->
@@ -411,11 +399,12 @@
             :class="{ 'is-selected': selected.includes(getModelId(model)), 'is-off': !model.isActive }"
           >
             <span class="ml-c-check">
+              <!-- 列表复选框：管理员是「批量选择」（不限量），只读账号是「加入对比」（上限 3）。
+                   两者共用同一份已选集合，由 toggleRowSelect 按权限分流。 -->
               <el-checkbox
-                v-if="canWrite"
                 :model-value="selected.includes(getModelId(model))"
-                title="选择该模型"
-                @change="toggleSelect(model)"
+                :title="canWrite ? '选择该模型' : '加入模型对比'"
+                @change="toggleRowSelect(model)"
               />
             </span>
 
@@ -631,13 +620,26 @@
                   :max="2"
                 />
               </div>
-              <!-- 批量选择 checkbox：固定在头部右侧，不单独占行（只读账号无批量动作，不显示） -->
-              <span v-if="canWrite" class="mc-check" title="选择该模型">
-                <el-checkbox
-                  :model-value="selected.includes(getModelId(model))"
-                  @change="toggleSelect(model)"
-                />
-              </span>
+              <!--
+                加入对比：卡片右上角的胶囊开关（交互参照 Lucian UX #293 的 compare pill）。
+                勾选态 = 已进入底部对比托盘；对比是只读能力，所有账号可用。
+                胶囊只服务「对比」（上限 3 个，超出时托盘抖动提示），
+                批量勾选仍走列表视图的复选框——两处共用同一份已选集合。
+              -->
+              <button
+                type="button"
+                class="mc-cmp"
+                :class="{ 'is-on': selected.includes(getModelId(model)) }"
+                :aria-pressed="selected.includes(getModelId(model))"
+                :aria-label="selected.includes(getModelId(model))
+                  ? `从对比中移除 ${getModelDisplayName(model.modelName)}`
+                  : `把 ${getModelDisplayName(model.modelName)} 加入对比`"
+                :title="selected.includes(getModelId(model)) ? '从对比中移除' : '加入对比'"
+                @click="toggleCompare(model)"
+              >
+                <i aria-hidden="true" />
+                <span>对比</span>
+              </button>
             </div>
 
             <!--
@@ -748,6 +750,57 @@
     </div>
     </div>
 
+    <!--
+      模型对比托盘：选中 1 个即出现，最多放 3 个模型（第 4 个被胶囊拒绝时整条抖动）。
+      与批量工具栏分工：这里只做只读对比（所有账号可用），批量启停/删除仍在管理员工具栏。
+      选中数超过对比上限时整条隐藏——那是批量操作的选择集，不是对比集，不该出现「最多对比 3 个」的噪音。
+    -->
+    <Transition name="cmp-tray">
+      <div
+        v-if="selected.length > 0 && selected.length <= COMPARE_MAX"
+        class="cmp-tray"
+        :class="{ 'is-shake': compareShake }"
+        role="region"
+        aria-label="模型对比"
+      >
+        <div class="cmp-tray-slots">
+          <span
+            v-for="n in COMPARE_MAX"
+            :key="n"
+            class="cmp-tray-slot"
+            :class="{ 'is-on': !!trayModels[n - 1] }"
+          >
+            <template v-if="trayModels[n - 1]">
+              <!-- 槽位优先显示别名（用户自己起的短名），没有别名才退回去掉命名空间的模型名 -->
+              <span
+                class="cmp-tray-name"
+                :title="trayModels[n - 1].alias || trayModels[n - 1].modelName"
+              >{{ trayModels[n - 1].alias || getModelDisplayName(trayModels[n - 1].modelName) }}</span>
+              <button
+                type="button"
+                class="cmp-tray-remove"
+                :aria-label="`从对比中移除 ${trayModels[n - 1].modelName}`"
+                title="从对比中移除"
+                @click="toggleSelect(trayModels[n - 1])"
+              >×</button>
+            </template>
+            <span v-else class="cmp-tray-empty" aria-hidden="true">+</span>
+          </span>
+        </div>
+        <span class="cmp-tray-text" aria-live="polite">
+          已选 {{ selected.length }} 个<template v-if="selected.length < 2">（再选 1 个即可对比）</template>
+        </span>
+        <ReButton
+          size="small"
+          type="primary"
+          :disabled="compareDisabled"
+          :title="compareTip"
+          @click="openCompare"
+        >对比</ReButton>
+        <ReButton size="small" link @click="clearSelection">清空</ReButton>
+      </div>
+    </Transition>
+
     <ProviderCreditPanel
       v-if="showCreditPanel && provider?.providerId"
       compact
@@ -801,7 +854,7 @@
     </el-dialog>
 
     <!--
-      模型对比：把勾中的 2~4 个模型并排成一张表。
+      模型对比：把勾中的 2~3 个模型并排成一张表。
       维度行 = 类型 / 状态 / cardMeta 的恒定指标格（输入·输出·价格·速度·RPM）/ 能力；
       价格、速度、RPM 三行自动把最优值标绿（价格低者优、速度与 RPM 高者优），
       缺数据的模型不参与该行的「最优」判定，也不冒充最优。
@@ -2398,7 +2451,8 @@ const syncSections = computed(() => {
   if (pricing.upstream) {
     pricingLines.push(
       `上游目录：更新 ${pricing.upstream.updated ?? 0} 条，新增 ${pricing.upstream.inserted ?? 0} 条，`
-      + `回写模型 ${pricing.upstream.provider_models ?? 0} 行`,
+      + `回写模型 ${pricing.upstream.provider_models ?? 0} 行`
+      + (pricing.upstream.review_required ? `，价格待确认 ${pricing.upstream.review_required} 条` : ''),
     )
   }
   sections.push({ title: '计费标准', lines: pricingLines })
@@ -2434,7 +2488,8 @@ const syncSections = computed(() => {
       lines: [
         `来源：${catalog.source ?? 'models.dev'}，${catalog.models ?? 0} 个模型`,
         `说明补全：${catalogDesc.updated ?? 0} 行，未变 ${catalogDesc.unchanged ?? 0} 行，本地未配置 ${catalogDesc.missing ?? 0} 个`,
-        `计费写入：更新 ${catalogPricing.updated ?? 0} 条，新增 ${catalogPricing.inserted ?? 0} 条，回写模型 ${catalogPricing.provider_models ?? 0} 行`,
+        `计费写入：更新 ${catalogPricing.updated ?? 0} 条，新增 ${catalogPricing.inserted ?? 0} 条，回写模型 ${catalogPricing.provider_models ?? 0} 行`
+        + (catalogPricing.review_required ? `，价格待确认 ${catalogPricing.review_required} 条` : ''),
         `峰谷 / 按次规则：${catalogPricing.rules_count ?? catalog.pricing_rules ?? 0} 条`,
         catalog.pricing_live
           ? `实时价格：官方页面抓取成功${catalog.pricing_fetched_at ? `（${catalog.pricing_fetched_at}）` : ''}`
@@ -2662,21 +2717,90 @@ const toggleSelectAllFiltered = () => {
 
 const findModel = (id: string) => props.models.find((m: any) => getModelId(m) === id)
 
-/* ---------- 模型对比：勾选 2~4 个并排比较（纯前端，不调接口） ----------
+/* ---------- 模型对比：勾选 2~3 个并排比较（纯前端，不调接口） ----------
  * 数据全部复用卡片的取数口径（cardMeta / capabilityItems / sortValueOf），
  * 保证「卡片上看到什么，对比表里就是什么」，不另派生一套展示值。 */
 const compareVisible = ref(false)
-/** 对比上限：超过 4 列后常规屏宽要横向滚动，逐列扫读反而变难 */
-const COMPARE_MAX = 4
+/** 对比上限：3 列并排适合模型管理的右栏宽度；超过 3 个请分批比较 */
+const COMPARE_MAX = 3
+/** 托盘抖动：第 4 个被拒绝时给一次物理反馈，避免「点了没反应」 */
+const compareShake = ref(false)
+let compareShakeTimer: ReturnType<typeof setTimeout> | undefined
+const shakeTray = () => {
+  compareShake.value = false
+  if (compareShakeTimer) clearTimeout(compareShakeTimer)
+  // 先落一帧再置回，保证连续触发也能重放动画
+  requestAnimationFrame(() => {
+    compareShake.value = true
+    compareShakeTimer = setTimeout(() => {
+      compareShake.value = false
+    }, 460)
+  })
+}
 
 const compareDisabled = computed(() =>
   selected.value.length < 2 || selected.value.length > COMPARE_MAX,
 )
 const compareTip = computed(() => {
-  if (selected.value.length < 2) return '勾选 2~4 个模型后可对比'
+  if (selected.value.length < 2) return '勾选 2~3 个模型后可对比'
   if (selected.value.length > COMPARE_MAX) return `最多同时对比 ${COMPARE_MAX} 个模型`
   return '并排比较已选模型的指标 / 能力 / 价格'
 })
+
+/** 对比托盘的前 3 个槽位（托盘在超出上限时整条隐藏，这里的 slice 只是兜底） */
+const trayModels = computed(() =>
+  selected.value
+    .map((id) => findModel(id))
+    .filter((m: any) => !!m)
+    .slice(0, COMPARE_MAX),
+)
+
+/**
+ * 列表复选框的分流：管理员用它做批量选择（不限量），
+ * 只读账号没有批量写动作，复选框唯一用途就是加入对比，因此按对比上限约束。
+ */
+const toggleRowSelect = (m: any) => {
+  if (canWrite.value) toggleSelect(m)
+  else toggleCompare(m)
+}
+
+/**
+ * 卡片胶囊的加入 / 移除对比。
+ *
+ * <p>对比表最多并排 3 列，所以这里对「新增」做硬上限：满了就抖动托盘并提示，
+ * 而不是静默丢弃；移除始终允许。列表视图里管理员的复选框不走这里——批量操作不受此限。</p>
+ */
+const toggleCompare = (m: any) => {
+  if (selected.value.includes(getModelId(m))) {
+    toggleSelect(m)
+    return
+  }
+  if (selected.value.length >= COMPARE_MAX) {
+    shakeTray()
+    message.warning(
+      selected.value.length > COMPARE_MAX
+        ? `当前已选 ${selected.value.length} 个（用于批量操作），对比最多 ${COMPARE_MAX} 个`
+        : `最多同时对比 ${COMPARE_MAX} 个模型，可先移除一个再加`,
+    )
+    return
+  }
+  toggleSelect(m)
+}
+
+/**
+ * 切换供应商时清空已选。
+ *
+ * <p>组件实例在供应商之间是复用的（父级没有按 id 加 key），不清空的话
+ * 对比托盘会残留上一个供应商的计数（槽位因 findModel 取不到而全空），
+ * 批量操作也会带上不属于当前供应商的 id。</p>
+ */
+watch(
+  () => props.provider?.id ?? (props.provider as any)?.provider_id,
+  () => {
+    clearSelection()
+    compareVisible.value = false
+  },
+)
 
 const openCompare = () => {
   if (selected.value.length < 2) {
@@ -3240,6 +3364,103 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   border-radius: 4px;
 }
 
+/* 对比托盘：只读选择条，和吸底余额条一样是详情壳的固定段，不随模型列表滚动。
+   交互参照 Lucian UX #293：3 个槽位 + 「N selected」+ 主按钮，
+   第 4 个被拒绝时整条抖动一次（.is-shake）。 */
+.cmp-tray {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin: 8px 12px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-elevated, var(--el-bg-color));
+  box-shadow: var(--shadow-sm, 0 1px 2px var(--el-box-shadow-light));
+}
+/* 入场/退场用 Vue Transition（不是常驻 animation）：抖动结束后不会把入场动画重放一遍 */
+.cmp-tray-enter-from,
+.cmp-tray-leave-to { opacity: 0; transform: translateY(14px); }
+.cmp-tray-enter-active,
+.cmp-tray-leave-active { transition: opacity 0.22s var(--ease-out, ease-out), transform 0.22s var(--ease-out, ease-out); }
+.cmp-tray.is-shake { animation: cmp-tray-shake 0.44s var(--ease-out, ease-out); }
+@keyframes cmp-tray-shake {
+  20%, 60% { transform: translateX(-6px); }
+  40%, 80% { transform: translateX(6px); }
+}
+.cmp-tray-slots { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+/* 槽位放模型名而不是供应商 logo：同一供应商下的模型 logo 完全相同，
+   三个一样的图标分不清谁是谁，文字胶囊才有辨识度。 */
+.cmp-tray-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 36px;
+  max-width: 112px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px dashed var(--border-default, var(--el-border-color));
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  overflow: hidden;
+}
+.cmp-tray-slot.is-on {
+  padding-right: 20px;
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--color-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--bg-elevated, var(--el-bg-color)));
+}
+.cmp-tray-name {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-tray-empty { color: var(--color-text-disabled); font-size: 14px; line-height: 1; }
+.cmp-tray-remove {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-gray);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+.cmp-tray-remove:hover { color: var(--el-color-danger); background: var(--el-fill-color); }
+.cmp-tray-remove:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.cmp-tray-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--color-text-gray);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 767px) {
+  .cmp-tray { margin: 6px 8px 0; gap: 6px; padding: 6px 8px; }
+  .cmp-tray-slot { max-width: 72px; }
+  .cmp-tray-text { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cmp-tray.is-shake { animation: none; }
+  .cmp-tray-enter-active,
+  .cmp-tray-leave-active { transition: none; }
+}
+
 /* 模型对比弹层：第一列维度固定宽，模型列等宽并排；最优值高亮 */
 .cmp-scroll { overflow-x: auto; }
 .cmp-table {
@@ -3265,7 +3486,7 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   color: var(--el-text-color-secondary);
   font-size: 12px;
   white-space: nowrap;
-  /* 横向滚动时维度列钉在左侧：4 列并排在窄屏下不用来回扫读 */
+  /* 横向滚动时维度列钉在左侧：窄屏下并排 3 列也不用来回扫读 */
   position: sticky;
   left: 0;
   z-index: 1;
@@ -3694,53 +3915,63 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   background: color-mix(in srgb, var(--color-primary) 3%, var(--color-surface));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
-/* 批量选择 checkbox：放在头部右侧，小圆底背景让元素看起来像可控件而非占位 */
-.mc-check {
-  margin-left: auto;
+/* 加入对比胶囊（Lucian UX #293 的 compare pill）：位于卡片头部右侧。
+   未选：发丝描边 + 素底；已选：品牌色实底 + 白色对勾块。
+   只用内阴影表达选中，不用外扩散阴影，避免点击时卡片视觉位置跳动。 */
+.mc-cmp {
+  flex: none;
   align-self: flex-start;
+  margin-left: auto;
+  margin-top: -2px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
+  gap: 4px;
   height: 24px;
-  margin-top: -2px;
-  border-radius: var(--el-radius-full, 9999px);
-  color: var(--el-text-color-placeholder);
-  background: var(--el-fill-color-light);
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  border-radius: 999px;
+  background: var(--bg-elevated, var(--el-fill-color-light));
+  color: var(--color-text-gray);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
   cursor: pointer;
-  /* 只用内阴影表达选中，不用外扩散阴影，避免点击时卡片视觉位置跳动 */
-  transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
 }
-.mc:hover .mc-check { background: var(--el-fill-color-dark); }
-.mc.is-selected .mc-check {
-  color: var(--el-color-white, #ffffff);
-  background: var(--color-primary);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 55%, var(--el-color-white, #ffffff));
-}
-.mc.is-selected .mc-check:hover {
-  background: color-mix(in srgb, var(--color-primary) 88%, var(--color-surface));
-}
-.mc-check :deep(.el-checkbox) {
-  height: auto;
-  margin-right: 0;
-  line-height: 0;
-}
-.mc-check :deep(.el-checkbox__inner) {
-  width: 14px;
-  height: 14px;
+.mc-cmp > i {
+  width: 12px;
+  height: 12px;
   border-radius: 4px;
-  /* 去掉 Element Plus 自带动画：选中/取消时不缩放、不旋转、不移动 */
-  transition: none;
-  animation: none;
+  box-shadow: inset 0 0 0 1.5px var(--border-strong, var(--el-border-color));
+  display: grid;
+  place-items: center;
+  transition: background 0.18s ease, box-shadow 0.18s ease;
 }
-.mc-check :deep(.el-checkbox__inner::after) { transition: none; }
-.mc-check :deep(.el-checkbox.is-checked .el-checkbox__inner) {
-  background-color: transparent;
-  border-color: var(--el-color-white, #ffffff);
+.mc-cmp:hover {
+  color: var(--color-text);
+  border-color: var(--border-default, var(--el-border-color));
 }
-.mc-check :deep(.el-checkbox.is-checked .el-checkbox__inner::after) {
-  border-color: var(--el-color-white, #ffffff);
-  transform: rotate(45deg) scale(1);
+.mc-cmp:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.mc-cmp.is-on {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 42%, transparent);
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--bg-elevated, var(--el-bg-color)));
+}
+.mc-cmp.is-on > i {
+  background: var(--color-primary);
+  box-shadow: none;
+}
+.mc-cmp.is-on > i::after {
+  content: '';
+  width: 3px;
+  height: 6px;
+  margin-top: -2px;
+  border: solid var(--el-color-white, #ffffff);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
 }
 .mc-head { display: flex; align-items: flex-start; margin-bottom: 12px; }
 .mc-head-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; flex: 1; }

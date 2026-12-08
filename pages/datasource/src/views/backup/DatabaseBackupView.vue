@@ -49,14 +49,18 @@ import {
   enqueueDatabaseBackup,
   fetchBackupConfig,
   fetchBackupHistory,
+  fetchBackupHistoryPage,
+  purgeUnavailableBackupHistory,
   fetchBackupQueue,
   fetchBackupQueueSettings,
   fetchBackupTargets,
   fetchBackupStatus,
   fetchDatabaseToolDownload,
   fetchDatabaseTools,
+  fetchRetryableQueue,
   mergeDatabaseBackup,
   preflightDatabaseRestore,
+  retryDatabaseBackup,
   saveBackupQueueSettings,
   saveDatabaseTool,
   subscribeBackupStream,
@@ -127,6 +131,10 @@ const RESUME_OPTIONS = [
 /** 备份队列 */
 const queue = ref<BackupQueueItem[]>([]);
 const queueLoading = ref(false);
+/** 近期失败/取消的队列任务：从队列视图消失后仍可在此重试 */
+const retryQueue = ref<BackupQueueItem[]>([]);
+/** 正在重试的任务 ID（防重复点击） */
+const retryingTaskId = ref<number | null>(null);
 /** 队列抽屉：入口是备份记录标题栏的图标按钮（含排队/执行中数量徽标） */
 const queueDrawerVisible = ref(false);
 /**
@@ -206,20 +214,32 @@ function replaceTool(next: DatabaseToolView): void {
   syncToolDrafts(tools.value);
 }
 
-/** 保存工具配置。 */
+/**
+ * 保存工具配置。
+ *
+ * <p>只提交可编辑字段（bin 目录 / 下载地址 / 版本）；{@code toolMode} 是服务端
+ * 推导的能力位，不随保存提交。保存后以接口回读结果重新渲染，并校验能力位
+ * 没被破坏——避免「界面提示已保存、实际 downloadable 已丢失」的静默降级。</p>
+ *
+ * @param tool 工具行
+ */
 async function saveTool(tool: DatabaseToolView): Promise<void> {
   const draft = toolDrafts[tool.product];
   if (!draft) return;
   toolBusy[tool.product] = true;
   try {
+    const before = tool.downloadable === true;
     const saved = await saveDatabaseTool(tool.product, {
       binDir: draft.binDir.trim(),
       downloadUrl: draft.downloadUrl.trim(),
-      toolMode: tool.toolMode,
       version: tool.version,
     });
     replaceTool(saved);
-    message.success(`${tool.label} 工具配置已保存`);
+    if (before && saved.downloadable === false) {
+      message.warning(`${tool.label} 工具配置已保存，但能力矩阵异常（在线下载不可用），请检查服务端配置`);
+    } else {
+      message.success(`${tool.label} 工具配置已保存`);
+    }
   } catch (e) {
     message.error(`保存工具配置失败: ${errText(e)}`);
   } finally {
@@ -399,25 +419,28 @@ function isSuccess(row: BackupHistoryRow): boolean {
 
 // ==================== 历史筛选 / 排序 / 导出 ====================
 
+/** 历史分页：当前页（从 1 起） */
+const historyPageNum = ref(1);
+/** 历史分页：每页条数 */
+const historyPageSize = ref(20);
+/** 历史过滤后的总条数（服务端返回，用于分页器） */
+const historyTotal = ref(0);
+/** 历史关键字（服务端检索：库名 / 备份目录 / 错误信息） */
+const historyKeyword = ref("");
+/** 批量清理失效记录进行中 */
+const purgingStale = ref(false);
 /** 历史表筛选：状态 */
 const filterStatus = ref<"all" | "success" | "failure">("all");
 /** 历史表排序：最新 / 最久 / 耗时最长 */
 const filterOrder = ref<"timeDesc" | "timeAsc" | "costDesc">("timeDesc");
-/** 历史表关键字：匹配库名 / 备份目录 / 错误信息 */
-const filterKeyword = ref("");
-
-/** 筛选排序后的历史数据（纯前端加工，只消费已加载的真实记录） */
+/** 当前页中产物已不存在（available=false）的记录数：决定「清理失效记录」是否可点 */
+const unavailableCount = computed(() => history.value.filter((r) => r.available === false).length);
+/** 筛选排序后的历史数据（状态与排序在当前页内生效；关键字由服务端处理） */
 const filteredHistory = computed<BackupHistoryRow[]>(() => {
-  const kw = filterKeyword.value.trim().toLowerCase();
   const rows = history.value.filter((r) => {
     if (filterStatus.value === "success" && !isSuccess(r)) return false;
     if (filterStatus.value === "failure" && isSuccess(r)) return false;
-    if (!kw) return true;
-    return (
-      (r.dbName || "").toLowerCase().includes(kw) ||
-      (r.backupPath || "").toLowerCase().includes(kw) ||
-      (r.errorMessage || "").toLowerCase().includes(kw)
-    );
+    return true;
   });
   const sorted = [...rows];
   if (filterOrder.value === "timeAsc") sorted.reverse();
@@ -427,8 +450,7 @@ const filteredHistory = computed<BackupHistoryRow[]>(() => {
 });
 
 /** 导出当前筛选结果为 CSV（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
-function exportHistoryCsv(): void {
-  const rows = filteredHistory.value;
+function exportHistoryCsv(): void {  const rows = filteredHistory.value;
   if (!rows.length) {
     message.warning("当前筛选结果为空，无可导出数据");
     return;
@@ -462,6 +484,49 @@ function exportHistoryCsv(): void {
   a.click();
   URL.revokeObjectURL(url);
   message.success(`已导出 ${rows.length} 条备份记录`);
+}
+
+/** 关键字检索（服务端）：重置到第一页再查 */
+function applyHistorySearch(): void {
+  historyPageNum.value = 1;
+  void loadHistory();
+}
+
+/** 切换页码 */
+function onHistoryPageChange(page: number): void {
+  historyPageNum.value = page;
+  void loadHistory();
+}
+
+/** 切换每页条数：回到第一页 */
+function onHistorySizeChange(size: number): void {
+  historyPageSize.value = size;
+  historyPageNum.value = 1;
+  void loadHistory();
+}
+
+/** 批量清理失效记录（产物已不存在） */
+async function purgeStale(): Promise<void> {
+  if (purgingStale.value) return;
+  try {
+    await message.confirm(
+      `将删除所有「产物已不存在」的历史记录（只删记录，不动磁盘上仍存在的产物）。是否继续？`,
+      "清理失效记录",
+    );
+  } catch {
+    return;
+  }
+  purgingStale.value = true;
+  try {
+    const removed = await purgeUnavailableBackupHistory();
+    message.success(`已清理 ${removed ?? 0} 条失效记录`);
+    historyPageNum.value = 1;
+    await loadHistory();
+  } catch (e) {
+    message.error(`清理失败: ${errText(e)}`);
+  } finally {
+    purgingStale.value = false;
+  }
 }
 
 /**
@@ -842,21 +907,27 @@ async function loadHistory(): Promise<void> {
   historyError.value = "";
   if (!(datasourceId != null && datasourceId > 0) && !dbName) {
     history.value = [];
+    historyTotal.value = 0;
     historyLoading.value = false;
     return;
   }
   try {
-    const rows = await fetchBackupHistory({
-      limit: 50,
+    // 服务端分页 + 服务端关键字检索：历史表随备份增长，固定取 50 条会让
+    // 超出的记录不可见也不可删，且前端过滤在未加载数据上会给出错误的「没有」。
+    const page = await fetchBackupHistoryPage({
+      pageSize: historyPageSize.value,
+      pageNum: historyPageNum.value,
       datasourceId,
       dbName: dbName || undefined,
+      keyword: historyKeyword.value.trim() || undefined,
     });
     if (
       viewAlive && requestId === historyRequestId &&
       requestVersion === targetRequestId &&
       requestTargetId === selectedTargetId.value
     ) {
-      history.value = rows ?? [];
+      history.value = page?.records ?? [];
+      historyTotal.value = Number(page?.total ?? 0);
     }
   } catch (e) {
     if (
@@ -979,13 +1050,17 @@ watch(rangeMode, (mode, previous) => {
   }
 });
 
-/** 切换目标后清空选表：不同库的表清单不能沿用 */
+/** 切换目标后清空选表与分页：不同库的表清单/历史不能沿用 */
 watch(selectedTargetId, () => {
   selectedTables.value = [];
   rememberedTables.value = [];
   tableOptions.value = [];
   tablesVisible.value = false;
   tableKeyword.value = "";
+  // 换目标后历史是另一批记录，必须回到第一页并清空关键字
+  historyPageNum.value = 1;
+  historyKeyword.value = "";
+  filterStatus.value = "all";
 });
 
 /** 打开选表弹窗，按真实数据源拉取表清单（含表注释与表类型） */
@@ -1036,6 +1111,8 @@ function queueStatusText(status?: string | null): string {
   const map: Record<string, string> = {
     PENDING: "未开始",
     RUNNING: "进行中",
+    FAILED: "失败",
+    CANCELLED: "已取消",
   };
   return (status && map[status]) || status || "—";
 }
@@ -1043,6 +1120,7 @@ function queueStatusText(status?: string | null): string {
 /** 队列状态色 */
 function queueStatusType(status?: string | null): "success" | "warning" | "danger" | "info" {
   if (status === "RUNNING") return "warning";
+  if (status === "FAILED" || status === "CANCELLED") return "danger";
   return "info";
 }
 
@@ -1071,11 +1149,40 @@ const activeQueueCount = computed(
 async function loadQueue(): Promise<void> {
   queueLoading.value = true;
   try {
-    queue.value = await fetchBackupQueue(20);
+    // 未完成任务与「可重试的失败任务」一起拉，抽屉同时展示两段
+    const [active, retryable] = await Promise.all([
+      fetchBackupQueue(20),
+      fetchRetryableQueue(10).catch(() => [] as BackupQueueItem[]),
+    ]);
+    queue.value = active ?? [];
+    retryQueue.value = retryable ?? [];
   } catch {
     // 队列是辅助信息，失败时不弹错打断主流程
   } finally {
     queueLoading.value = false;
+  }
+}
+
+/**
+ * 重试失败/取消的队列任务（按任务自身的续跑/重跑策略重置）。
+ *
+ * @param id 任务 ID
+ */
+async function retryQueueTask(id: number): Promise<void> {
+  if (retryingTaskId.value === id) return;
+  retryingTaskId.value = id;
+  try {
+    const ok = await retryDatabaseBackup(id);
+    if (!ok) {
+      message.warning("该任务当前不可重试（可能已在执行或已成功）");
+      return;
+    }
+    message.success("已重新加入队列");
+    await Promise.all([loadQueue(), loadHistory()]);
+  } catch (e) {
+    message.error(`重试失败: ${errText(e)}`);
+  } finally {
+    retryingTaskId.value = null;
   }
 }
 
@@ -1809,8 +1916,13 @@ onBeforeUnmount(() => {
               </ReBadge>
             </div>
           </div>
-          <!-- 历史工具条：筛选排序 + 关键字搜索 + CSV 导出（纯前端加工已加载的真实数据） -->
-          <div v-if="!historyLoading && !historyError && history.length" class="dbb-toolbar">
+          <!-- 历史工具条：状态筛选/排序（当前页内）+ 服务端关键字检索 + 批量清理 + CSV 导出
+               检索无命中时 history/total 都为 0，但工具条必须保留（否则用户无法清空关键字恢复，
+               只能刷新页面）；有失效记录时也保留（此时才能点「清理失效记录」） -->
+          <div
+            v-if="!historyLoading && !historyError && (history.length || historyTotal || historyKeyword.trim() || unavailableCount > 0)"
+            class="dbb-toolbar"
+          >
             <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选">
               <ReOption label="全部状态" value="all" />
               <ReOption label="仅成功" value="success" />
@@ -1821,7 +1933,24 @@ onBeforeUnmount(() => {
               <ReOption label="最久优先" value="timeAsc" />
               <ReOption label="耗时最长" value="costDesc" />
             </el-select>
-            <ReInput v-model="filterKeyword" class="dbb-toolbar__search" placeholder="搜索库名 / 备份目录 / 错误" clearable />
+            <ReInput
+              v-model="historyKeyword"
+              class="dbb-toolbar__search"
+              placeholder="搜索库名 / 备份目录 / 错误（服务端检索）"
+              clearable
+              @keyup.enter="applyHistorySearch"
+              @clear="applyHistorySearch"
+            />
+            <ReButton icon="Search" @click="applyHistorySearch">搜索</ReButton>
+            <ReButton
+              icon="Delete"
+              type="danger"
+              plain
+              :loading="purgingStale"
+              :disabled="unavailableCount === 0"
+              :tip="unavailableCount === 0 ? '当前页没有产物已不存在的记录' : `清理 ${unavailableCount} 条失效记录（只删记录，不动磁盘产物）`"
+              @click="purgeStale"
+            >清理失效记录</ReButton>
             <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
           </div>
           <!-- 历史首次加载：骨架行占住表格区域，避免空态/表头闪烁 -->
@@ -1916,6 +2045,19 @@ onBeforeUnmount(() => {
               </div>
             </template>
           </BackupHistoryTable>
+          <!-- 服务端分页器：历史可能远超单页，必须能翻页 -->
+          <div v-if="historyTotal > historyPageSize" class="dbb-pager">
+            <el-pagination
+              background
+              layout="total, sizes, prev, pager, next"
+              :total="historyTotal"
+              :current-page="historyPageNum"
+              :page-size="historyPageSize"
+              :page-sizes="[20, 50, 100]"
+              @current-change="onHistoryPageChange"
+              @size-change="onHistorySizeChange"
+            />
+          </div>
         </section>
       </div>
     </div>
@@ -2236,6 +2378,45 @@ onBeforeUnmount(() => {
             </template>
           </el-table-column>
         </el-table>
+
+        <!-- 失败 / 取消的任务已退出队列视图，只留一条备份记录；这里单独列出并给出重试入口，
+             否则用户找不到「重试」，只能整条重来。 -->
+        <div v-if="retryQueue.length" class="dbb-queue-panel__retry">
+          <p class="dbb-queue-panel__sub">最近失败 / 已取消（{{ retryQueue.length }}）· 可重试，按任务自身的续跑或重跑策略重置</p>
+          <el-table :data="retryQueue" size="small" class="dbb-queue-table dbb-queue-table--retry">
+            <el-table-column label="#" width="64">
+              <template #default="{ row }">{{ row.task.id }}</template>
+            </el-table-column>
+            <el-table-column label="状态" width="96">
+              <template #default="{ row }">
+                <ReTag size="small" type="danger" effect="plain">{{ queueStatusText(row.task.taskStatus) }}</ReTag>
+              </template>
+            </el-table-column>
+            <el-table-column label="范围" min-width="130">
+              <template #default="{ row }">{{ queueScope(row.task) }}</template>
+            </el-table-column>
+            <el-table-column label="进度" width="110">
+              <template #default="{ row }">{{ row.done }}/{{ row.total }}</template>
+            </el-table-column>
+            <el-table-column label="错误" min-width="160">
+              <template #default="{ row }">
+                <span v-if="row.task.taskError" class="dbb-error dbb-error--cell" :title="row.task.taskError">{{ row.task.taskError }}</span>
+                <span v-else class="dbb-dash">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <ReButton
+                  size="small"
+                  type="primary"
+                  icon="RefreshRight"
+                  :loading="retryingTaskId === row.task.id"
+                  @click="retryQueueTask(row.task.id)"
+                >重试</ReButton>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
       </div>
     </ReDrawer>
   </div>
@@ -2508,6 +2689,24 @@ onBeforeUnmount(() => {
 .dbb-queue-table {
   margin-top: 8px;
 }
+/* 失败/取消任务段：与主队列拉开，标题比正文弱一级 */
+.dbb-queue-panel__retry {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.dbb-queue-panel__sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.dbb-queue-table--retry {
+  margin-top: 2px;
+}
 /* 队列抽屉：说明、调度配置与表格从上到下排，表格占满剩余高度 */
 .dbb-queue-panel {
   display: flex;
@@ -2722,6 +2921,12 @@ onBeforeUnmount(() => {
 .dbb-path-gone {
   margin-left: 6px;
   vertical-align: middle;
+}
+/* 历史分页器：右对齐，与表格留白一致 */
+.dbb-pager {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 4px 2px;
 }
 .dbb-time {
   display: flex;

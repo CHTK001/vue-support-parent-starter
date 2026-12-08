@@ -51,6 +51,7 @@ import ReSelect from "@repo/ui/re-select";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReTable from "@repo/ui/re-table";
+import { useTableExport } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import type { ReOption } from "@repo/ui/re-select";
@@ -168,10 +169,78 @@ function selectQuickStatus(value: string | number | boolean): void {
   tableRef.value?.goto(1);
 }
 
+/** 导出中的占位：与台账刷新互不影响，只防连点导出多份 */
+const exporting = ref(false);
+/** 最近一次成功取数的总条数（导出前置判断与提示用） */
+const jobsTotal = ref(0);
+const { exportToCsv } = useTableExport({ enabled: true });
+
+/**
+ * 导出当前筛选的调度台账为 CSV。
+ *
+ * <p>台账是「哪些任务在被调度」的清单，交接、巡检、比对时必须能带走。
+ * 列与列表同口径，但状态 / 调度 / 分发都换成可读文本；按当前筛选分页拉全，
+ * 上限与其它表格一致（纯前端导出，超过上限提示缩小范围）。</p>
+ */
+async function exportJobs(): Promise<void> {
+  if (exporting.value) {
+    return;
+  }
+  if (!jobsTotal.value) {
+    msgInfo("当前筛选下没有可导出的调度任务");
+    return;
+  }
+  const CAP = 5000;
+  if (jobsTotal.value > CAP) {
+    msgWarning(`当前筛选共 ${jobsTotal.value} 条，超过前端导出上限 ${CAP} 条，请用关键字 / 状态缩小范围`);
+    return;
+  }
+  exporting.value = true;
+  try {
+    const rows: JobRuntime[] = [];
+    const pageSize = 200;
+    for (let pageNo = 1; rows.length < jobsTotal.value; pageNo += 1) {
+      const pageResult = await pageJobs({
+        pageNum: pageNo,
+        pageSize,
+        keyword: searchModel.value.keyword as string | undefined,
+        status: (searchModel.value.status === "" ? undefined : searchModel.value.status) as number | undefined,
+        dispatchMode: (searchModel.value.dispatchMode === "" ? undefined : searchModel.value.dispatchMode) as string | undefined,
+      });
+      const batch = Array.isArray(pageResult?.data) ? pageResult.data : [];
+      rows.push(...batch);
+      if (!batch.length) {
+        break;
+      }
+    }
+    await exportToCsv(rows.map(row => ({
+      任务名: row.jobName || row.jobKey,
+      任务键: row.jobKey,
+      分组: groupLabelOf(row),
+      调度: scheduleText(row),
+      执行类型: glueKindLabel(row),
+      引擎: glueEngineLabel(engineOfGlueType(row.glueType)),
+      状态: row.enabled ? "启用" : "停用",
+      分发: row.dispatchMode === "REMOTE" ? "远程" : "本地",
+      下次触发: row.nextFireTime ? new Date(Number(row.nextFireTime)).toLocaleString("zh-CN") : "",
+      最近触发: row.lastFireTime ? new Date(Number(row.lastFireTime)).toLocaleString("zh-CN") : "",
+      负责人: row.author || "",
+      失败重试: row.failRetry ?? "",
+      超时秒: row.executeTimeout ?? "",
+    })), {
+      filename: `调度台账_${Date.now()}`,
+    });
+    msgSuccess(`已导出 ${rows.length} 条调度任务`);
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    exporting.value = false;
+  }
+}
+
 /** 取数状态与表格数据分开：失败不代表空台账，刷新失败时继续展示上次成功结果。 */
 const jobsLoading = ref(true);
-const jobsError = ref("");
-const jobsLastLoadedAt = ref<number | null>(null);
+const jobsError = ref("");const jobsLastLoadedAt = ref<number | null>(null);
 let jobsLoadGeneration = 0;
 
 /** 两个自取数的弹层组件：详情自己拉 /detail，预览自己算 cron 后续时间 */
@@ -327,6 +396,7 @@ async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<
     }
     // 启用优先：同一页内后端激活的行排在前面，停用行靠后，方便一眼看到当前可跑的作业
     const rows = [...result.data].sort((a, b) => Number(b.enabled === true) - Number(a.enabled === true));
+    jobsTotal.value = result.total;
     return { total: result.total, data: rows as unknown as Record<string, unknown>[] };
   } catch (error) {
     if (generation === jobsLoadGeneration) {
@@ -1372,6 +1442,13 @@ function onFormClosed(): void {
       >
         <template #toolbar>
           <ReSegmented :model-value="quickStatus" :options="[{ label: '全部', value: 'all' }, { label: '启用', value: 'enabled' }, { label: '停用', value: 'disabled' }]" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus" />
+          <ReButton
+            icon="Download"
+            layout="square"
+            :loading="exporting"
+            :disabled="!jobsTotal || exporting"
+            tip="导出当前筛选的全部调度台账为 CSV（最多 5000 条）"
+            @click="exportJobs"/>
           <ReButton text type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
           <template v-if="selectedCount">
             <span class="job-toolbar-selected">已选 {{ selectedCount }} 项</span>

@@ -15,7 +15,7 @@ import { getClientId } from "@/utils/clientId";
 import { t } from "@/locales";
 import { createClient, httpAt } from "@/framework/context";
 import type { HttpClient } from "@/framework/context";
-import { platformKeyHeadersForUrl } from "@/services/platformKey";
+import { getStoredPlatformKey, platformKeyHeadersForUrl } from "@/services/platformKey";
 import { chatSocketManager } from "./ChatSocketManager";
 
 /**
@@ -146,6 +146,9 @@ export class ChatStreamService {
       // 思考强度档位：'default'/空 = 不传（后端仅在非空且非 default 时写 parameters.thinking_effort）
       thinkingEffort: thinkingEffort && thinkingEffort !== "default" ? thinkingEffort : undefined,
       chatRequestId,
+      // WebSocket 无法设置自定义请求头；服务端只在受限模型上读取对应字段。
+      onnxAppKey: getStoredPlatformKey("onnx") || undefined,
+      webAppKey: getStoredPlatformKey("web") || undefined,
     };
 
     let cleanup: () => void = () => {};

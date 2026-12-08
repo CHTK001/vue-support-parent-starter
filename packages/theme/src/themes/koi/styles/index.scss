@@ -85,6 +85,14 @@
     box-shadow var(--el-transition-duration, 0.3s) ease-in;
 }
 
+/* 弹层打开时把主内容区抬到顶栏之上。
+   route-viewport 的 isolation:isolate 与 main-content 的 z-index:0 构成独立层叠上下文，
+   内部 .el-overlay 的 2012 只在主内容区内有效，而顶栏 .header-right 的 z-index:10 位于根层叠上下文，
+   结果头像/折叠按钮盖在弹窗遮罩上。仅当主内容区内确有 .el-overlay 时抬升，常态层级不变。 */
+.route-viewport:has(.el-overlay) {
+  z-index: 11;
+}
+
 /* ==================== 全局表格体验增强 ==================== */
 
 /* 表格行悬停高亮（全局生效，不需要每个页面单独写） */

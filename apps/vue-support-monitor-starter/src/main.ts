@@ -60,6 +60,8 @@ import "@pages/control/src/styles/control.css";
 // 作用域（见包内 styles），不会覆盖本应用的主题变量（含暗色）。
 import "@pages/logger/src/styles/tokens.css";
 import "@pages/logger/src/styles/logger.css";
+// 软件资源维护（@pages/software）共享样式：过滤栏 / 卡片 / 进度等版式类。
+import "@pages/software/src/styles/software.css";
 // 日志中心鉴权桥接：包内 http/SSE 自身不带登录态，由宿主注入令牌提供器 ——
 // REST 走 Authorization 头，SSE（EventSource 带不了头）走 x-oauth-token 查询参数。
 import { setLoggerTokenProvider, setLoggerTransportAdapter } from "@pages/logger/src/api/http";
@@ -68,6 +70,7 @@ import { getAccessToken } from "@repo/utils";
 import type { AxiosRequestConfig } from "axios";
 // 顶栏告警角标数据源：业务只提供「取数 + 归一化」，UI/轮询/挂载由 koi ReAlerts 封装
 import { registerHeaderAlertSource } from "@repo/theme/koi/layouts/components/Header/components/alertSourceRegistry";
+import { registerHeaderBigscreen } from "@repo/theme/koi/layouts/components/Header/components/bigscreenRegistry";
 import { monitorAlertSource } from "./alerts/monitorAlertSource";
 import ProcessHost from "./components/ProcessHost.vue";
 import monitorRoutes from "./router";
@@ -95,12 +98,14 @@ import installDatasourceHubCommands from "@pages/datasource-hub/src/install";
 import installDebugCommands from "@pages/debug/src/install";
 import installDeviceCommands from "@pages/device/src/install";
 import installDockerCommands from "@pages/docker/src/install";
+import installColabbookCommands from "@pages/colabbook/src/install";
 import installFilesystemCommands from "@pages/filesystem/src/install";
 import installLoggerCommands from "@pages/logger/src/install";
 import installMonitorCommands from "@pages/monitor/src/install";
 import installOsgiCommands from "@pages/osgi/src/install";
 import installScreenCommands from "@pages/bigscreen/src/install";
 import installServerCommands from "@pages/server/src/install";
+import installSoftwareCommands from "@pages/software/src/install";
 import installSystemCommands from "@pages/system/src/install";
 import installTunnelCommands from "@pages/tunnel/src/install";
 
@@ -110,6 +115,10 @@ setLoggerTokenProvider(() => getAccessToken() || undefined);
 // 顶栏告警角标：注册 monitor 告警数据源后，koi ReAlerts 自动挂到顶栏
 // （无需 app.yaml 声明，也不写任何组件/Teleport/轮询代码）。
 registerHeaderAlertSource(monitorAlertSource);
+
+// 顶栏大屏入口：注册 @pages/bigscreen 的展厅组件（懒加载，点开才拉取）。
+// ReBigscreen 在弹出层里渲染它，不再新开窗口或跳页。
+registerHeaderBigscreen(() => import("@pages/bigscreen").then((m) => m.BigScreenGallery));
 
 // F2 命令面板权限联动：把 @repo/core 的 hasPerm 注入为页面命令权限校验器。
 // 契约层（theme/paletteRegistry）不依赖鉴权实现；未声明 permission 的命令始终可见。
@@ -167,6 +176,7 @@ const app = await createContextApp({
     installActuatorCommands,
     installApmCommands,
     installChannelCommands,
+    installColabbookCommands,
     installControlCommands,
     installDatasourceCommands,
     installDatasourceHubCommands,
@@ -179,6 +189,7 @@ const app = await createContextApp({
     installOsgiCommands,
     installScreenCommands,
     installServerCommands,
+    installSoftwareCommands,
     installSystemCommands,
     installTunnelCommands,
   ])

@@ -34,15 +34,13 @@
           <p v-if="runtimeProvidersError" class="agent-runtime-error" role="status">{{ runtimeProvidersError }} <ReButton size="small" @click="loadRuntimeProviders">重试</ReButton></p>
           <p v-if="runtimeSettingsError" class="agent-runtime-error" role="status">{{ runtimeSettingsError }} <ReButton size="small" @click="loadRuntimeSettings">重试配置</ReButton></p>
           <p v-if="selectedRuntime?.reason" class="agent-runtime-note" role="status">{{ selectedRuntime.reason }}</p>
-          <p v-if="selectedRuntime?.features.includes('native-read-only')" class="agent-runtime-note" role="status">此引擎仅支持原生只读执行；使用该引擎的 Agent 需禁用 Shell 工具。</p>
+          <p v-if="selectedRuntime?.features.includes('native-read-only')" class="agent-runtime-note" role="status">原生只读限制始终生效，平台 Shell 设置不会开启原生写入能力；实际支持范围以引擎能力清单为准。</p>
           <div v-if="selectedRuntime" class="agent-runtime-features" aria-label="全局引擎声明的能力">
             <span v-for="feature in selectedRuntime.features" :key="feature">{{ runtimeFeatureLabel(feature) }}</span>
           </div>
         </div>
       </SettingsRow>
-      <!-- opencode-server 由本机常驻的 opencode serve 单实例承载（127.0.0.1 HTTP + SSE）。
-           首次使用会自动下载并启动；下载/启动失败时后端自动降级到 agentscope，
-           这里把「装没装、起没起、降到哪、为什么」直接摊给管理员看。 -->
+      <!-- 全局准备状态只表示运行时程序是否可用；会话使用时再启动各自的运行时。 -->
       <div v-if="agentImpl === 'opencode-server'" class="agent-impl-warning" role="note">
         <el-icon><WarningFilled /></el-icon>
         <span>{{ t('settings.general.agentImplWarning') }}</span>
@@ -210,7 +208,7 @@ const { locale: currentLocale, setLanguage } = useLanguage()
 const selectedLanguage = ref(currentLocale.value)
 
 // Agent 引擎实现：管理员在「Agent 设置」里切换，保存到 runtime.agent_impl
-// 默认 opencode-server（本机常驻 opencode serve）；不可用时后端自动降级 agentscope
+// 默认 opencode-server；全局准备安装程序，会话运行时按需启动。
 const agentImpl = ref('opencode-server')
 const agentRuntimeLoaded = ref(false)
 const agentRuntimeSaving = ref(false)
@@ -267,7 +265,7 @@ let enginePollTimer: ReturnType<typeof setInterval> | null = null
 const engineFallbackLabel = computed(() =>
   engineStatus.value?.fallback === 'agentscope' ? 'AgentScope' : (engineStatus.value?.fallback || 'AgentScope'))
 
-/** 当前是否正在下载/启动 */
+/** 当前是否正在准备运行时程序 */
 const engineWorking = computed(() => Boolean(
   engineStatus.value?.preparing || engineStatus.value?.opencode?.preparing || enginePreparing.value))
 
@@ -275,7 +273,7 @@ const engineWorking = computed(() => Boolean(
 const engineStateText = computed(() => {
   if (engineStatus.value?.opencode?.serverReady) return t('settings.general.engineReady')
   if (engineWorking.value) return t('settings.general.enginePreparing')
-  if (engineStatus.value?.opencode?.installed) return t('settings.general.engineNotReady')
+  if (engineStatus.value?.opencode?.installed) return t('settings.general.engineStartsWithSession')
   return t('settings.general.engineNotInstalled')
 })
 
@@ -310,7 +308,7 @@ async function loadEngineStatus() {
   }
 }
 
-/** 保存「自动下载并启动」开关到 runtime 分组 */
+/** 保存「自动准备运行时」开关到 runtime 分组 */
 async function handleAutoInstallChange(value: boolean | string | number) {
   const enabled = value === true || value === 'true'
   try {
@@ -326,7 +324,7 @@ async function handleAutoInstallChange(value: boolean | string | number) {
   }
 }
 
-/** 管理员手动触发一次下载 + 启动 */
+/** 管理员手动准备运行时程序 */
 async function prepareOpencode() {
   enginePreparing.value = true
   try {

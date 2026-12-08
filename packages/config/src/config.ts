@@ -21,6 +21,7 @@ import {
   deepMerge,
   getStorageKey as sharedGetStorageKey,
   mergeAppConfig as sharedMergeAppConfig,
+  isDeploymentCapabilityOff,
 } from "./shared";
 import { DEFAULT_MENU_ICON } from "./constants";
 
@@ -833,7 +834,23 @@ export async function restoreUserConfig(): Promise<void> {
         filtered.other = restoredOther as unknown as AppConfig["other"];
       }
       if (menu) filtered.menu = menu as AppConfig["menu"];
-      if (login) filtered.login = login as AppConfig["login"];
+      if (login && typeof login === "object" && !Array.isArray(login)) {
+        // 部署侧显式关闭的登录安全能力优先于历史用户快照。
+        // 旧匿名快照可能包含 login.slider/captcha=true；直接恢复会绕过
+        // loader/core 对远程设置的保护，让已关闭的滑块或图形验证码重新出现。
+        const restoredLogin = {
+          ...(login as unknown as Record<string, unknown>),
+        };
+        if (isDeploymentCapabilityOff("login.captcha")) {
+          delete restoredLogin.captcha;
+        }
+        if (isDeploymentCapabilityOff("login.slider")) {
+          delete restoredLogin.slider;
+        }
+        if (Object.keys(restoredLogin).length > 0) {
+          filtered.login = restoredLogin as unknown as AppConfig["login"];
+        }
+      }
       // message：设置抽屉可调的展示位置 / 推送开关 / 未读数上限，与上方 watch 写入的切片对齐，
       // 漏掉这一片会导致刷新后消息通知的改动全部回落到 app.yaml 默认值。
       if (message) filtered.message = message as AppConfig["message"];

@@ -1,10 +1,10 @@
 /**
  * ReFlowGraph —— 可视化流程设计器（按主题加载）
  *
- * 支持 X6 与 Three.js 2.5D 两种可运行时切换的渲染内核
+ * 支持 SVG.js（缺省，自绘原生 SVG）、BaklavaJS、X6 与 Three.js 2.5D 四种可运行时切换的渲染内核
  * （https://x6.antv.antgroup.com/examples/showcase/practices/#dag）：
- *   - 216×64 横向卡片节点（白底 + 左侧主色竖条 + 图标 + 标签），节点体由 Vue 组件
- *     经 `@antv/x6-vue-shape` 渲染，与官方用 `@antv/x6-react-shape` 的做法对应
+ *   - 216×64 横向卡片节点（表面色 + 图标磁贴 + 状态环 + 角标），SVG.js 内核直接绘制 SVG，
+ *     X6 内核由 Vue 组件经 `@antv/x6-vue-shape` 渲染
  *   - 四向磁吸端口，连线按语义着色：正常绿 / 异常红 / 条件蓝 / 其余灰，不传递变量转虚线
  *   - 左侧调色板（点击或 HTML5 拖拽入板）、右侧可拖宽停靠属性面板（表单由插槽提供）
  *   - 就地改名、右键菜单、框选、复制粘贴、辅助线、撤销重做、快捷键

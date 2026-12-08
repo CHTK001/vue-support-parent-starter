@@ -79,6 +79,22 @@ const visible = computed(() => aiChat.value.aiChatEnabled);
 const popoverVisible = ref(false);
 const charMode = computed(() => aiChat.value.aiChatCharacter || "3d");
 const modelUrl = computed(() => aiChat.value.aiChatModelUrl || "/assets/models/ai-character.glb");
+const companionImages: Record<string, string> = {
+  codex: "codex.png",
+  dewey: "dewey.png",
+  fireball: "fireball.png",
+  hoots: "hoots.png",
+  rocky: "rocky.png",
+  seedy: "seedy.png",
+  stacky: "stacky.png",
+  bsod: "bsod.png",
+  "null-signal": "null-signal.png",
+};
+const companionImage = computed(() => {
+  const file = companionImages[String(aiChat.value.aiChatCompanion || "")];
+  if (!file) return "";
+  return `/images/companions/${file}`;
+});
 
 /* ---------------- 对话引擎：按当前模型持有，模型变化时重建 ---------------- */
 
@@ -307,7 +323,10 @@ function handleClear() {
       @pointercancel="onDragEnd"
       @click="onClick"
     >
-      <div v-if="charMode === '3d'" class="ai-character__avatar ai-character__avatar--3d">
+      <div v-if="companionImage" class="ai-character__avatar ai-character__avatar--companion">
+        <img :src="companionImage" alt="" draggable="false" />
+      </div>
+      <div v-else-if="charMode === '3d'" class="ai-character__avatar ai-character__avatar--3d">
         <ReAvatar3D :model-url="modelUrl" :width="charSize" :height="charSize" :auto-rotate-speed="0" interactive />
       </div>
       <div v-else class="ai-character__avatar" :style="avatarStyle">
@@ -399,6 +418,20 @@ function handleClear() {
       background: transparent;
       box-shadow: none;
       border-radius: 50%;
+    }
+
+    &--companion {
+      background: transparent;
+      border-radius: 0;
+      box-shadow: none;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        image-rendering: pixelated;
+        pointer-events: none;
+      }
     }
   }
 

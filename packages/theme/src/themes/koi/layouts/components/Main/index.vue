@@ -10,19 +10,52 @@
     <Tabs v-if="tabsVisible && showTabs" />
     <AnnouncementBar position="default" load-mode="single" />
     <div class="route-viewport">
-      <el-main class="main-content">
-        <router-view v-slot="{ Component, route }">
-          <template v-if="isNoneTransition">
-            <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-              <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
-            </keep-alive>
-          </template>
-          <transition v-else :name="transition" mode="out-in" appear>
-            <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
-              <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
-            </keep-alive>
-          </transition>
-        </router-view>
+      <el-main class="main-content" :class="{ 'is-split': splitActive }">
+        <!--
+          主面板：无论是否分屏都保留同一个 router-view 实例，进入/退出分屏
+          只改 class 与 flex-basis，当前页面不会被重挂、keep-alive 缓存不丢。
+        -->
+        <div
+          ref="primaryPaneRef"
+          class="main-pane main-pane--primary"
+          :style="splitActive ? { flexBasis: `${splitRatio}%` } : undefined"
+        >
+          <router-view v-slot="{ Component, route }">
+            <template v-if="isNoneTransition">
+              <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
+                <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
+              </keep-alive>
+            </template>
+            <transition v-else :name="transition" mode="out-in" appear>
+              <keep-alive :max="16" :include="keepAliveStore.keepAliveName">
+                <component :is="Component" :key="route.meta.reuseOnQueryChange ? route.path : route.fullPath" v-if="isRouterShow" />
+              </keep-alive>
+            </transition>
+          </router-view>
+        </div>
+        <!--
+          副面板：按页签路径直接渲染叶子路由组件（SplitPaneView 内补路由上下文）。
+          分隔条复用 @repo/ui 的 ResizeHandle；双击直接退出分屏。
+        -->
+        <template v-if="splitActive">
+          <ResizeHandle
+            class="main-split-handle"
+            direction="horizontal"
+            role="separator"
+            aria-orientation="vertical"
+            :title="t('tabs.splitHandleHint')"
+            @resize="handleSplitResize"
+            @resize-end="splitPane.persistRatio()"
+            @dblclick="splitPane.exitSplit()"
+          />
+          <div class="main-pane main-pane--secondary">
+            <SplitPaneView
+              v-if="splitPair"
+              :key="splitPair.secondary"
+              :path="splitPair.secondary"
+            />
+          </div>
+        </template>
       </el-main>
       <!--
         路由切换骨架：先出内容骨架（两张堆叠的信息卡），再等页面 chunk 就绪后替换成真实页面。
@@ -72,8 +105,12 @@
 <script setup lang="ts">
 import { ref, watch, provide, onBeforeUnmount, computed } from "vue";
 import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import ReMaximize from "@repo/theme/koi/layouts/components/Main/components/ReMaximize.vue";
 import RouteSkeletonCritter from "@repo/theme/koi/layouts/components/Main/components/RouteSkeletonCritter.vue";
+import SplitPaneView from "./SplitPaneView.vue";
+import { provideSplitPane } from "./useSplitPane";
+import { ResizeHandle } from "@repo/ui/re-split-layout";
 import { useDebounceFn } from "@vueuse/core";
 import Tabs from "@repo/theme/koi/layouts/components/Tabs/index.vue";
 import AnnouncementBar from "@repo/theme/koi/layouts/components/AnnouncementBar/index.vue";
@@ -104,6 +141,25 @@ const isRouterShow = ref(true);
 const refreshCurrentPage = (val: boolean) => (isRouterShow.value = val);
 
 provide("refresh", refreshCurrentPage);
+
+// 分屏控制器：Main 负责渲染与拖拽，Tabs 负责多选与右键菜单入口
+const splitPane = provideSplitPane();
+const splitActive = splitPane.splitActive;
+const splitRatio = splitPane.ratio;
+const splitPair = splitPane.split;
+const primaryPaneRef = ref<HTMLElement | null>(null);
+const { t } = useI18n();
+
+/**
+ * 拖动分隔条：按内容区实际宽度折算成百分比，比例跨窗口尺寸仍成立。
+ *
+ * @param delta 本次鼠标移动的横向位移（px）
+ */
+function handleSplitResize(delta: number): void {
+  const width = primaryPaneRef.value?.parentElement?.clientWidth ?? 0;
+  if (width <= 0) return;
+  splitPane.setRatio(splitRatio.value + (delta / width) * 100);
+}
 
 /**
  * 路由切换骨架的显隐。
@@ -270,6 +326,41 @@ onBeforeUnmount(() => {
   .dark & {
     background-color: var(--koi-surface-page);
   }
+}
+
+/* ===== 页签分屏 ===== */
+/* 单面板：包裹层不生成盒子，页面根仍是 el-main 的直接子元素，
+   百分比高度、滚动容器与改造前完全一致。 */
+.main-pane {
+  min-width: 0;
+}
+
+.main-content:not(.is-split) .main-pane {
+  display: contents;
+}
+
+/* 分屏：内边距从 el-main 挪到两栏，页面左右两侧的 8px 留白保持一致 */
+.main-content.is-split {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+/* 两栏各自滚动，互不影响 */
+.main-content.is-split .main-pane {
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 8px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+/* 主面板宽度由 ratio 内联 flex-basis 给出，副面板吃掉剩余宽度 */
+.main-content.is-split .main-pane--primary {
+  flex: 0 0 auto;
 }
 
 /* ===== 路由切换骨架 ===== */

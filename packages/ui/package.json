@@ -31,6 +31,10 @@
       "types": "./src/components/ReInputNumber/index.ts",
       "default": "./src/components/ReInputNumber/index.ts"
     },
+    "./re-password": {
+      "types": "./src/components/RePassword/index.ts",
+      "default": "./src/components/RePassword/index.ts"
+    },
     "./re-select": {
       "types": "./src/components/ReSelect/index.ts",
       "default": "./src/components/ReSelect/index.ts"
@@ -38,6 +42,10 @@
     "./re-segmented": {
       "types": "./src/components/ReSegmented/index.ts",
       "default": "./src/components/ReSegmented/index.ts"
+    },
+    "./re-signature": {
+      "types": "./src/components/ReSignature/index.ts",
+      "default": "./src/components/ReSignature/index.ts"
     },
     "./re-date-picker": {
       "types": "./src/components/ReDatePicker/index.ts",
@@ -67,6 +75,10 @@
       "types": "./src/components/ReProgressDialog/index.ts",
       "default": "./src/components/ReProgressDialog/index.ts"
     },
+    "./re-qrcode": {
+      "types": "./src/components/ReQrcode/index.ts",
+      "default": "./src/components/ReQrcode/index.ts"
+    },
     "./re-table": {
       "types": "./src/components/ReTable/index.ts",
       "default": "./src/components/ReTable/index.ts"
@@ -94,6 +106,10 @@
     "./re-cost-text": {
       "types": "./src/components/ReCostText/index.ts",
       "default": "./src/components/ReCostText/index.ts"
+    },
+    "./re-money": {
+      "types": "./src/components/ReMoney/index.ts",
+      "default": "./src/components/ReMoney/index.ts"
     },
     "./re-time": {
       "types": "./src/components/ReTime/index.ts",
@@ -367,6 +383,10 @@
       "types": "./src/components/ReTags/index.ts",
       "default": "./src/components/ReTags/index.ts"
     },
+    "./re-coupon-ticket": {
+      "types": "./src/components/ReCouponTicket/index.ts",
+      "default": "./src/components/ReCouponTicket/index.ts"
+    },
     "./re-switch": {
       "types": "./src/components/ReSwitch/index.ts",
       "default": "./src/components/ReSwitch/index.ts"
@@ -465,12 +485,14 @@
     "@antv/x6-plugin-snapline": "^2.1.7",
     "@antv/x6-plugin-stencil": "^2.1.5",
     "@antv/x6-vue-shape": "^2.1.2",
+    "@baklavajs/renderer-vue": "^2.8.1",
+    "@baklavajs/themes": "^2.8.1",
     "@element-plus/icons-vue": "catalog:",
     "@iconify/vue": "catalog:",
-    "@lucasmarkes/hairline": "^0.5.1",
-    "@medv/finder": "^4.0.2",
     "@logicflow/core": "^2.2.5",
     "@logicflow/extension": "^2.3.1",
+    "@lucasmarkes/hairline": "^0.5.1",
+    "@medv/finder": "^4.0.2",
     "@microsoft/fetch-event-source": "catalog:",
     "@repo/config": "workspace:*",
     "@repo/core": "workspace:*",
@@ -478,6 +500,7 @@
     "@repo/pinia": "workspace:*",
     "@repo/utils": "workspace:*",
     "@repo/work": "workspace:*",
+    "@svgdotjs/svg.js": "^3.2.8",
     "@tanstack/vue-virtual": "^3.13.58",
     "@tiptap/core": "^3.26.0",
     "@tiptap/extension-blockquote": "^3.26.0",
@@ -505,6 +528,7 @@
     "@vxe-ui/core": "4.5.6",
     "ag-grid-community": "^36.3.0",
     "ag-grid-vue3": "^36.3.0",
+    "baklavajs": "^2.8.1",
     "cropperjs": "catalog:",
     "d3-force": "^3.0.0",
     "d3-sankey": "^0.12.3",

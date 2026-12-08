@@ -43,6 +43,25 @@ export interface HostSummaryPush {
 /** 摘要处理器 */
 export type HostSummaryHandler = (summary: HostSummaryPush) => void;
 
+/** 分区推送负载（data 为数组或 {rows,total}） */
+export interface HostSectionPush {
+  hostId: number;
+  section: string;
+  data: any;
+  /** 分页分区：本次推送的是第几页（服务端固定推第 1 页） */
+  page?: number;
+  /** 分页分区：每页条数 */
+  pageSize?: number;
+  /** 分页分区：服务端统计的总条数（推送只带首页，不能拿首页长度当总数） */
+  total?: number;
+  /** 分页分区：服务端是否已达到采集上限被截断 */
+  truncated?: boolean;
+  collectedAt?: string;
+}
+
+/** 分区推送处理器 */
+export type HostSectionHandler = (push: HostSectionPush) => void;
+
 /** 新邮件处理器 */
 export type MailboxHandler = (emails: any[]) => void;
 
@@ -57,6 +76,9 @@ const EVENT_SUMMARY = "host-summary";
 
 /** 新邮件事件名 */
 const EVENT_MAILBOX = "mailbox";
+
+/** 分区增量推送事件名 */
+const EVENT_SECTION = "host-section";
 
 /** 采不到值时的占位（与服务端一致：-1 显示为「—」） */
 const UNKNOWN = -1;
@@ -142,6 +164,8 @@ class HostAssetsSse {
   private mailboxIdentityId: number | null = null;
   /** 摘要处理器 */
   private readonly summaryHandlers = new Set<HostSummaryHandler>();
+  /** 分区推送处理器 */
+  private readonly sectionHandlers = new Set<HostSectionHandler>();
   /** 新邮件处理器 */
   private readonly mailboxHandlers = new Set<MailboxHandler>();
   /** 状态处理器 */
@@ -284,6 +308,19 @@ class HostAssetsSse {
   }
 
   /**
+   * 订阅分区增量事件。
+   *
+   * @param handler 处理器
+   * @returns 取消订阅
+   */
+  onHostSection(handler: HostSectionHandler): () => void {
+    this.sectionHandlers.add(handler);
+    return () => {
+      this.sectionHandlers.delete(handler);
+    };
+  }
+
+  /**
    * 订阅新邮件事件。
    *
    * @param handler 处理器
@@ -357,9 +394,48 @@ class HostAssetsSse {
       this.summaryHandlers.forEach((handler) => safeCall(handler, summary));
       return;
     }
+    if (event === EVENT_SECTION) {
+      const record = asRecord(data);
+      if (!record) {
+        return;
+      }
+      const hostId = Number(record.hostId);
+      const section = String(record.section ?? "");
+      if (!Number.isFinite(hostId) || !section) {
+        return;
+      }
+      this.sectionHandlers.forEach((handler) => safeCall(handler, {
+        hostId,
+        section,
+        data: this.parseSectionData(record.data),
+        page: record.page == null ? undefined : Number(record.page),
+        pageSize: record.pageSize == null ? undefined : Number(record.pageSize),
+        total: record.total == null ? undefined : Number(record.total),
+        truncated: record.truncated == null ? undefined : record.truncated === true || record.truncated === "true",
+        collectedAt: record.collectedAt == null ? "" : String(record.collectedAt),
+      }));
+      return;
+    }
     if (event === EVENT_MAILBOX) {
       const emails = asEmailList(data);
       this.mailboxHandlers.forEach((handler) => safeCall(handler, emails));
+    }
+  }
+
+  /**
+   * 兼容后端历史版本的双重编码：data 可能是 JSON 字符串，再解析一次。
+   *
+   * @param raw 原始 data
+   * @returns 对象/数组；不是 JSON 时原样返回
+   */
+  private parseSectionData(raw: unknown): any {
+    if (typeof raw !== "string") {
+      return raw;
+    }
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
     }
   }
 

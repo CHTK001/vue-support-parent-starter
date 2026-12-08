@@ -89,7 +89,7 @@
           <div class="dsm-info-row"><span class="dsm-info-label">当前前缀</span><span class="dsm-info-value mono">{{ activePrefix || "/" }}</span></div>
           <div class="dsm-info-row">
             <span class="dsm-info-label">状态</span>
-            <ReTag :type="gap ? 'danger' : 'success'">{{ gap ? "读取失败" : "正常" }}</ReTag>
+            <ReTag :type="!source ? 'info' : (gap ? 'danger' : (probed ? 'success' : 'info'))">{{ !source ? "未选择" : (gap ? "读取失败" : (probed ? "正常" : "检测中")) }}</ReTag>
           </div>
           <div class="dsm-info-row"><span class="dsm-info-label">服务端版本</span><span class="dsm-info-value mono">{{ status.version || "未探测" }}</span></div>
           <div class="dsm-info-row"><span class="dsm-info-label">当前 revision</span><span class="dsm-info-value mono">{{ status.revision ?? "—" }}</span></div>
@@ -310,7 +310,7 @@ import {
 
 defineOptions({ name: "EtcdManageView" });
 
-const { datasourceId, source, gap, bind, fail, ready } = useMiddlewareSource();
+const { datasourceId, source, gap, probed, bind, fail, ready } = useMiddlewareSource();
 
 /** 键列表行（附推导出的显示名） */
 interface EtcdKeyRow extends EtcdKey {

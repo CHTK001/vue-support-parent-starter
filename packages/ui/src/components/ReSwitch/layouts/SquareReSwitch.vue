@@ -9,9 +9,13 @@
         :class="[
           're-switch-square',
           `re-switch-square--${size}`,
-          { 're-switch-square--active': isActive, 're-switch-square--disabled': disabled },
+          {
+            're-switch-square--active': isActive,
+            're-switch-square--disabled': disabled,
+            're-switch-square--locked': locked,
+          },
         ]"
-        :disabled="disabled"
+        :disabled="disabled || locked"
         type="button"
         role="switch"
         :aria-checked="isActive"
@@ -19,7 +23,8 @@
         @click="toggle"
       >
         <span class="re-switch-square__label">
-          <slot v-if="useNamedSlot" :name="isActive ? 'active' : 'inactive'" />
+          <SwitchLock v-if="locked" :size="Math.round(iconSize * 0.8)" />
+          <slot v-else-if="useNamedSlot" :name="isActive ? 'active' : 'inactive'" />
           <StateIcon
             v-else-if="hasIconConfig"
             :active="isActive"
@@ -37,7 +42,7 @@
                灯泡用的是同一张图 + 点亮/熄灭，不做交叉淡入，故无中间态。 -->
           <StateIcon v-else :active="isActive" preset="bulb" :size="iconSize" />
         </span>
-        <span v-if="isActive" class="re-switch-square__check">
+        <span v-if="isActive && !locked" class="re-switch-square__check">
           <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 5 9 10 3" />
           </svg>
@@ -82,6 +87,7 @@ import { computed, useSlots } from "vue";
 import { ElTooltip } from "element-plus";
 import StateIcon from "../../ReStateIcon/StateIcon.vue";
 import SwitchLabel from "../shared/SwitchLabel.vue";
+import SwitchLock from "../shared/SwitchLock.vue";
 
 defineOptions({ name: "SquareReSwitch", inheritAttrs: false });
 
@@ -124,6 +130,8 @@ const props = withDefaults(
     ariaLabel?: string;
     /** 是否禁用 */
     disabled?: boolean;
+    /** 锁定：用户不能切换，中心图标替换为锁；外部仍可通过 v-model 更新 */
+    locked?: boolean;
     /** 尺寸 */
     size?: "small" | "default" | "large";
     /** 激活值 */
@@ -148,6 +156,7 @@ const props = withDefaults(
     description: "",
     ariaLabel: "",
     disabled: false,
+    locked: false,
     size: "default",
     activeValue: true,
     inactiveValue: false,
@@ -188,7 +197,7 @@ const useNamedSlot = computed(() =>
 );
 
 function toggle() {
-  if (props.disabled) return;
+  if (props.disabled || props.locked) return;
   modelValue.value = isActive.value ? props.inactiveValue : props.activeValue;
 }
 </script>
@@ -265,6 +274,14 @@ function toggle() {
 }
 
 /* 交互 */
+.re-switch-square--locked {
+  cursor: not-allowed;
+}
+
+.re-switch-square--locked:hover {
+  border-color: var(--el-border-color, #dcdfe6);
+}
+
 .re-switch-square:hover:not(.re-switch-square--disabled) {
   border-color: var(--el-color-primary-light-3, #a0cfff);
   color: var(--el-color-primary, #409eff);

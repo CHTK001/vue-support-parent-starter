@@ -3,7 +3,7 @@
     :visible="visible"
     :placement="placement"
     :width="popoverWidth"
-    :trigger="disabled ? [] : 'click'"
+    :trigger="disabled || locked ? [] : 'click'"
     :persistent="false"
     popper-class="re-switch-popover"
     :popper-style="popperStyle"
@@ -13,22 +13,22 @@
       <span class="re-switch-popover__trigger">
         <ReButton
           layout="square"
-          :icon="icon"
+          :icon="locked ? Lock : icon"
           :active-icon="activeIcon"
           :inactive-icon="inactiveIcon"
           :preset="preset"
-          :active="isActive"
+          :active="isActive && !locked"
           :tip="title"
-          :type="isActive ? 'primary' : ''"
+          :type="isActive && !locked ? 'primary' : ''"
           :size="size"
-          :disabled="disabled"
+          :disabled="disabled || locked"
         />
         <!-- 状态角标：视觉复刻 square 布局的右上角打勾，让本布局与 ReSwitch layout="square"
              读起来是同一族；语义由 ReButton 的 aria-label（title 里的状态文案）承担，故 aria-hidden。
              亮灭有两个信号：type="primary" 让方块按钮转主色（实测 2026-09-28 确认生效：
              关闭态 rs-btn--default / rgb(92,98,112)，点亮态 rs-btn--primary / rgb(41,146,255)），
              角标再补一个显式打勾。 -->
-        <span v-if="isActive" class="re-switch-popover__check" aria-hidden="true">
+        <span v-if="isActive && !locked" class="re-switch-popover__check" aria-hidden="true">
           <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="2 6 5 9 10 3" />
           </svg>
@@ -85,6 +85,7 @@
  */
 import { computed, ref, watch } from "vue";
 import { ElPopover } from "element-plus";
+import { Lock } from "@element-plus/icons-vue";
 import ReButton from "../../ReButton/ReButton.vue";
 
 defineOptions({ name: "PopoverReSwitch", inheritAttrs: true });
@@ -103,6 +104,8 @@ const props = withDefaults(
     preset?: string;
     /** 是否禁用 */
     disabled?: boolean;
+    /** 锁定：触发器显示锁且不能打开浮层；外部仍可通过 v-model 更新值 */
+    locked?: boolean;
     /** 触发器尺寸（与工具栏其它方块按钮对齐，默认 30px） */
     size?: "large" | "default" | "small";
     /** 浮层弹出方位 */
@@ -128,6 +131,7 @@ const props = withDefaults(
     inactiveIcon: "",
     preset: undefined,
     disabled: false,
+    locked: false,
     size: "default",
     placement: "bottom-end",
     popoverWidth: 196,
@@ -182,6 +186,10 @@ function close(): void {
  * @param v Element Plus 抛出的目标显隐态
  */
 function onVisibleChange(v: boolean): void {
+  if (props.locked) {
+    visible.value = false;
+    return;
+  }
   visible.value = v;
 }
 

@@ -4,6 +4,7 @@
     :width="popoverWidthReal"
     popper-class="re-card-select__popper"
     placement="bottom-start"
+    :offset="8"
     :fallback-placements="['top-start', 'top-end', 'bottom-end']"
     :persistent="false"
     :disabled="disabled"
@@ -34,10 +35,13 @@
           v-else-if="triggerIconName"
           :name="triggerIconName"
           :size="triggerIconSize"
-          class="re-card-select__trigger-leading"
+          class="re-card-select__trigger-avatar"
         />
-        <span class="re-card-select__trigger-label" :class="{ 'is-placeholder': !hasSelection }">
-          {{ triggerLabel || placeholder }}
+        <span class="re-card-select__trigger-text">
+          <span class="re-card-select__trigger-label" :class="{ 'is-placeholder': !hasSelection }">
+            {{ triggerLabel || placeholder }}
+          </span>
+          <span v-if="triggerDescription" class="re-card-select__trigger-desc">{{ triggerDescription }}</span>
         </span>
         <svg
           class="re-card-select__arrow"
@@ -98,6 +102,7 @@
               'is-disabled': opt.disabled,
               'is-premium': Boolean(opt.premium),
             }"
+            :style="{ '--i': optionIndexMap.get(opt.value) ?? 0 }"
             :title="opt.tip"
             @click="toggle(opt)"
           >
@@ -167,11 +172,14 @@
  * 结构：底部固定触发栏（圆角描边控件）+ 点击后浮出的卡片面板。
  * 面板内纵向排列选项条目：图标 / 标签 / 标签 chip / 描述 / 消耗 / 对勾。
  *
- * 视觉口径（与库内 Modern 族 / surface 基线一致）：
- *   - 颜色只走 {@code --el-*} 与 {@code --re-surface-*} 令牌，不写死 hex / rgb；
- *   - 圆角走 {@code --el-radius-*}（触发栏）与 {@code --re-surface-radius}（面板）；
- *   - 悬停用条目自身底色（不靠负 margin 制造内缩），选中态主色浅底 + 主色对勾；
- *   - 图标位统一为圆角方块，选中后转主色浅底，与 square 布局同一语言。
+ * 视觉口径（koi 令牌，随 html.dark 自动切换）：
+ *   - 颜色只走 {@code --bg-*} / {@code --border-*} / {@code --text-*} / {@code --brand-*} / {@code --status-*}，
+ *     不写死 hex / rgb；品牌浅底用 {@code color-mix(--brand-500 n%, transparent)} 派生；
+ *   - 圆角走 {@code --radius-lg}（触发栏）与 {@code --radius-xl}（面板），阴影走 {@code --shadow-sm} / {@code --shadow-overlay}；
+ *   - 触发栏为「卡片式」：1px 描边 + 顶部内高光 + 极淡投影，展开/聚焦换品牌描边 + {@code --focus-ring}；
+ *     单选且选项带 description 时回显两行（主标题 + 说明），高度升到 {@code --control-height-lg}；
+ *   - 悬停用条目自身底色 {@code --bg-hover}，选中态 9% 品牌浅底 + 品牌色文字 + 右侧对勾；
+ *   - 图标位统一为圆角方块 {@code --radius-md}，选中后转 {@code --brand-100} 底，与 square 布局同一语言。
  *
  * 选项支持「两态图标」：{@code activeIcon} / {@code inactiveIcon} / {@code preset}
  * 任一非空即走 {@link ReStateIcon} 的动画切换，{@code icon} 作为兜底。
@@ -415,6 +423,21 @@ const groupedOptions = computed(() => {
   return order.map((g) => ({ label: g, items: map.get(g)! }));
 });
 
+/**
+ * 选项的扁平序号：翻卡入场动画用它做 40ms 步进延迟（--i）。
+ *
+ * 分组渲染下 v-for 的内层下标会在每组重置，直接用会一口气全弹出来；
+ * 这里按最终渲染顺序铺平，保证跨分组也是连续阶梯。
+ */
+const optionIndexMap = computed<Map<string | number, number>>(() => {
+  const m = new Map<string | number, number>();
+  let i = 0;
+  for (const g of groupedOptions.value) {
+    for (const o of g.items) m.set(o.value, i++);
+  }
+  return m;
+});
+
 /* ===== 触发栏回显 ===== */
 const triggerLabel = computed(() => {
   const list = props.options;
@@ -429,6 +452,18 @@ const triggerLabel = computed(() => {
   const found = list.find((o) => o.value === v);
   return found ? found.label : "";
 });
+
+/**
+ * 触发栏副标题：单选时取选中项的 description（卡片式两行回显）。
+ *
+ * 只在非 small/mini 档显示 —— 小尺寸控件的行高容不下第二行，
+ * 而 description 属于「富选项」数据，本来就只出现在 card 场景。
+ */
+const triggerDescription = computed<string>(() => {
+  if (props.multiple) return "";
+  if (props.controlSize === "small" || props.controlSize === "mini") return "";
+  return (selectedOption.value?.description as string | undefined) ?? "";
+});
 </script>
 
 <style scoped>
@@ -438,53 +473,61 @@ const triggerLabel = computed(() => {
 .re-card-select__trigger {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 11px;
   width: 100%;
   box-sizing: border-box;
-  padding: 0 12px;
-  min-height: 34px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-md, 8px);
-  background: var(--el-bg-color);
-  color: var(--el-text-color-regular);
+  padding: 0 14px 0 10px;
+  min-height: 52px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
   outline: none;
-  /* 顶部高光 + 极淡投影，让控件有"浮在纸面"的体积感，不靠实色边框划界 */
+  /* 顶部内高光 + 外投影：卡片浮在页面上的体积感，不靠实色边框划界 */
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--el-bg-color) 55%, transparent),
-    0 1px 2px color-mix(in srgb, var(--el-color-black) 4%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 6%, transparent),
+    var(--shadow-sm);
+  /* 按下回弹走 spring 曲线（与 #430 的 .u430-tr 同参数），其余状态走 --ease-out */
   transition:
-    border-color var(--el-transition-duration, 0.2s) ease,
-    background-color var(--el-transition-duration, 0.2s) ease,
-    box-shadow var(--el-transition-duration, 0.2s) ease,
-    color var(--el-transition-duration, 0.2s) ease;
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+.re-card-select__trigger:active:not(.is-disabled) {
+  transform: scale(0.96);
+  transition: transform 0.1s var(--ease-out);
 }
 
-/* 尺寸档：对齐 Element 控件基线 28 / 34 / 40（mini 为库内扩展档） */
+/* 尺寸档：card 布局按卡片高度分档（52 / 40 / 56 / 32），与 #430 的五十二基准对齐 */
 .re-card-select__trigger--small {
-  min-height: 28px;
-  padding: 0 10px;
-  font-size: 12px;
-  border-radius: var(--el-radius-sm, 6px);
+  min-height: 40px;
+  padding: 0 10px 0 8px;
+  font-size: var(--font-size-small);
+  border-radius: var(--radius-md);
+  gap: 9px;
 }
 .re-card-select__trigger--default {
-  min-height: 34px;
+  min-height: 52px;
 }
 .re-card-select__trigger--large {
-  min-height: 40px;
-  padding: 0 14px;
-  font-size: 14px;
-  border-radius: var(--el-radius-lg, 12px);
+  min-height: 56px;
+  padding: 0 16px 0 12px;
+  font-size: 15px;
+  border-radius: var(--radius-lg);
 }
 .re-card-select__trigger--mini {
-  min-height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
-  border-radius: var(--el-radius-xs, 4px);
+  min-height: 32px;
+  padding: 0 8px 0 6px;
+  font-size: var(--font-size-small);
+  border-radius: var(--radius-sm);
+  gap: 7px;
 }
 
 .re-card-select__trigger.is-compact {
@@ -493,31 +536,26 @@ const triggerLabel = computed(() => {
 }
 
 .re-card-select__trigger:hover:not(.is-disabled) {
-  border-color: var(--el-color-primary-light-5, var(--el-color-primary));
-  background: var(--el-fill-color-lighter);
+  border-color: color-mix(in srgb, var(--brand-500) 34%, var(--border-default));
 }
 
-.re-card-select__trigger.is-open {
-  border-color: var(--el-color-primary);
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--el-bg-color) 55%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
-}
-
+.re-card-select__trigger.is-open,
 .re-card-select__trigger:focus-visible {
-  border-color: var(--el-color-primary);
+  border-color: var(--brand-500);
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--el-bg-color) 55%, transparent),
-    0 0 0 3px color-mix(in srgb, var(--el-color-primary) 20%, transparent);
+    inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 6%, transparent),
+    var(--focus-ring);
 }
 
 .re-card-select__trigger.is-selected {
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
 }
 
 .re-card-select__trigger.is-disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  background: var(--bg-fill);
+  border-color: var(--border-subtle);
+  color: var(--text-tertiary);
   box-shadow: none;
 }
 
@@ -526,26 +564,75 @@ const triggerLabel = computed(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--el-text-color-secondary);
+  color: var(--text-tertiary);
+}
+
+/* 触发栏图标位：30px 圆形品牌浅底（与 #430 的头像位同规格） */
+.re-card-select__trigger-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--brand-100);
+  color: var(--brand-600);
+}
+.re-card-select__trigger--small .re-card-select__trigger-avatar,
+.re-card-select__trigger--mini .re-card-select__trigger-avatar {
+  width: 24px;
+  height: 24px;
+}
+.re-card-select__trigger--large .re-card-select__trigger-avatar {
+  width: 34px;
+  height: 34px;
+}
+
+.re-card-select__trigger-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .re-card-select__trigger-label {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.re-card-select__trigger--small .re-card-select__trigger-label,
+.re-card-select__trigger--mini .re-card-select__trigger-label {
+  font-size: var(--font-size-small);
 }
 .re-card-select__trigger-label.is-placeholder {
-  color: var(--el-text-color-placeholder);
+  color: var(--text-tertiary);
+  /* 角色、岗位等空选择器的提示不应与已选数据争夺视觉层级。 */
   font-weight: 400;
+}
+
+.re-card-select__trigger-desc {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .re-card-select__arrow {
   flex: none;
-  color: var(--el-text-color-secondary);
-  transition: transform var(--el-transition-duration, 0.2s) cubic-bezier(0.22, 1, 0.36, 1);
+  color: var(--text-tertiary);
+  /* 箭头翻转带一点过冲回弹，和卡片的按下回弹同一手感 */
+  transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 .re-card-select__arrow.is-up {
   transform: rotate(180deg);
@@ -558,7 +645,7 @@ const triggerLabel = computed(() => {
   display: flex;
   flex-direction: column;
   max-height: 420px;
-  background: var(--re-surface-bg, var(--el-bg-color-overlay));
+  background: var(--bg-container);
   overflow: hidden;
 }
 
@@ -568,13 +655,13 @@ const triggerLabel = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 16px 18px 10px;
+  padding: 14px 14px 8px;
   flex-shrink: 0;
 }
 .re-card-select__title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   letter-spacing: 0.2px;
 }
 .re-card-select__count {
@@ -587,8 +674,8 @@ const triggerLabel = computed(() => {
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  color: var(--el-color-white);
-  background: var(--el-color-primary);
+  color: var(--text-inverse);
+  background: var(--brand-500);
   border-radius: 9999px;
 }
 
@@ -597,8 +684,8 @@ const triggerLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 18px 10px;
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: 6px 14px 8px;
+  border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 .re-card-select__bulk-btn {
@@ -607,11 +694,11 @@ const triggerLabel = computed(() => {
   background: transparent;
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
-  color: var(--el-color-primary);
+  font-weight: 600;
+  color: var(--brand-600);
   cursor: pointer;
   user-select: none;
-  transition: opacity var(--el-transition-duration-fast, 0.15s) ease;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
 .re-card-select__bulk-btn:hover {
   opacity: 0.75;
@@ -619,45 +706,43 @@ const triggerLabel = computed(() => {
 .re-card-select__bulk-sep {
   width: 1px;
   height: 12px;
-  background: var(--el-border-color);
+  background: var(--border-default);
 }
 
-/* 搜索 */
+/* 搜索：整行浅底容器，图标与输入框同处一块（对齐卡片式下拉的搜索条） */
 .re-card-select__search {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 18px;
+  height: var(--control-height-md);
+  margin: 2px 2px 4px;
+  padding: 0 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
   flex-shrink: 0;
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+.re-card-select__search:focus-within {
+  box-shadow: var(--focus-ring);
 }
 .re-card-select__search-icon {
   flex: none;
-  color: var(--el-text-color-placeholder);
+  color: var(--text-tertiary);
 }
 .re-card-select__search-input {
   flex: 1;
   min-width: 0;
+  height: 100%;
   box-sizing: border-box;
-  padding: 7px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-sm, 6px);
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-primary);
+  border: 0;
+  background: none;
+  color: var(--text-primary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-small);
   outline: none;
-  transition:
-    border-color var(--el-transition-duration, 0.2s) ease,
-    background-color var(--el-transition-duration, 0.2s) ease,
-    box-shadow var(--el-transition-duration, 0.2s) ease;
 }
 .re-card-select__search-input::placeholder {
-  color: var(--el-text-color-placeholder);
-}
-.re-card-select__search-input:focus {
-  border-color: var(--el-color-primary);
-  background: var(--el-bg-color);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+  color: var(--text-tertiary);
 }
 
 /* Loading */
@@ -666,15 +751,15 @@ const triggerLabel = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 32px 18px;
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+  padding: 30px 16px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-small);
 }
 .re-card-select__spinner {
   width: 18px;
   height: 18px;
-  border: 2px solid color-mix(in srgb, var(--el-color-primary) 25%, transparent);
-  border-top-color: var(--el-color-primary);
+  border: 2px solid color-mix(in srgb, var(--brand-500) 25%, transparent);
+  border-top-color: var(--brand-500);
   border-radius: 50%;
   animation: re-card-select-spin 0.8s linear infinite;
 }
@@ -687,64 +772,75 @@ const triggerLabel = computed(() => {
 /* 选项列表 */
 .re-card-select__list {
   overflow-y: auto;
-  padding: 6px 12px 12px;
+  padding: 0;
   flex: 1;
   min-height: 0;
 }
 
 /* 分组标题 */
 .re-card-select__group-title {
-  padding: 10px 6px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--el-text-color-placeholder);
-  letter-spacing: 0.6px;
+  padding: 8px 10px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-tertiary);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 /* ================== 选项条目 ================== */
 .re-card-select__option {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border-radius: var(--el-radius-md, 8px);
+  min-height: 44px;
+  margin: 3px 0;
+  padding: 4px 10px 4px 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
   user-select: none;
+  /* 翻卡入场：按扁平序号 40ms 步进；列表很长时最多叠到第 6 项，避免末项等太久 */
+  animation: re-card-select-row 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation-delay: calc(min(var(--i, 0), 6) * 40ms + 60ms);
   transition:
-    background-color var(--el-transition-duration-fast, 0.15s) ease,
-    box-shadow var(--el-transition-duration-fast, 0.15s) ease;
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
-.re-card-select__option:hover:not(.is-disabled):not(.is-selected) {
-  background: var(--el-fill-color-lighter);
+@keyframes re-card-select-row {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+.re-card-select__option:hover:not(.is-disabled) {
+  background: var(--bg-hover);
 }
 .re-card-select__option.is-selected {
-  background: var(--el-color-primary-light-9);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 34%, transparent);
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
+  box-shadow: none;
 }
 .re-card-select__option.is-premium {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-warning) 40%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 40%, transparent);
 }
 .re-card-select__option.is-premium.is-selected {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 55%, var(--el-color-warning) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 45%, transparent);
 }
 .re-card-select__option.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* 图标位：圆角方块，选中后转主色浅底（与 square 布局同一语言） */
+/* 图标位：26px 圆形，选中后转品牌浅底（与 square 布局同一语言） */
 .re-card-select__option-icon {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--el-radius-md, 8px);
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-secondary);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
   overflow: hidden;
 }
 .re-card-select__option-icon :deep(img) {
@@ -753,8 +849,8 @@ const triggerLabel = computed(() => {
   object-fit: cover;
 }
 .re-card-select__option.is-selected .re-card-select__option-icon {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--brand-100);
+  color: var(--brand-600);
 }
 
 /* 选项主体 */
@@ -770,36 +866,38 @@ const triggerLabel = computed(() => {
 }
 .re-card-select__option-label {
   font-size: 13px;
-  font-weight: 500;
-  color: var(--el-text-color-primary);
-  line-height: 1.4;
+  font-weight: 550;
+  color: var(--text-primary);
+  line-height: 1.25;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .re-card-select__option.is-selected .re-card-select__option-label {
-  color: var(--el-color-primary);
+  color: var(--brand-600);
+  font-weight: 650;
 }
 
-/* 标签 chip：默认主色浅底，显式 tagColor 时由内联 style 覆盖 */
+/* 标签 chip：默认品牌浅底，显式 tagColor 时由内联 style 覆盖 */
 .re-card-select__option-tag {
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: var(--el-radius-xs, 4px);
-  border: 1px solid color-mix(in srgb, var(--el-color-primary) 26%, transparent);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.5;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+  color: var(--brand-600);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
 }
 .re-card-select__option-tag--premium {
-  border-color: color-mix(in srgb, var(--el-color-warning) 40%, transparent);
-  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
-  color: var(--el-color-warning);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--status-warning) 16%, transparent);
+  color: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
 }
 
 /* 次级信息行：描述 + 消耗 */
@@ -807,44 +905,54 @@ const triggerLabel = computed(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 3px;
+  margin-top: 1px;
   min-width: 0;
 }
 .re-card-select__option-desc {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  line-height: 1.4;
+  font-size: var(--font-size-small);
+  color: var(--text-tertiary);
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .re-card-select__option-consumption {
   flex: none;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
-  color: var(--el-color-warning);
+  color: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
   font-variant-numeric: tabular-nums;
 }
 
-/* 选中对勾：主色圆底 + 白勾，与 square 布局同一规格 */
+/* 选中对勾：品牌色描边对勾，出现时缩放弹入（#430 的 .u430-ck 同参数） */
 .re-card-select__check {
   flex: none;
   margin-left: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--el-color-primary) 88%, var(--el-color-black));
-  color: var(--el-color-white);
-  box-shadow: 0 1px 4px color-mix(in srgb, var(--el-color-primary) 45%, transparent);
+  width: 18px;
+  height: 18px;
+  color: var(--brand-500);
+  opacity: 0;
+  transform: scale(0.2) rotate(-30deg);
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform 0.2s var(--ease-out);
+}
+.re-card-select__option.is-selected .re-card-select__check {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    transform 0.55s cubic-bezier(0.3, 1.9, 0.5, 1);
 }
 .re-card-select__check svg {
-  width: 11px;
-  height: 11px;
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
 }
 
 /* 空状态 */
@@ -852,10 +960,10 @@ const triggerLabel = computed(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 36px 18px;
-  color: var(--el-text-color-placeholder);
-  font-size: 13px;
+  gap: 8px;
+  padding: 30px 16px 34px;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-small);
 }
 
 /* 滚动条 */
@@ -866,20 +974,26 @@ const triggerLabel = computed(() => {
   background: transparent;
 }
 .re-card-select__list::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--el-text-color-secondary) 30%, transparent);
+  background: var(--scroll-thumb);
   border-radius: 3px;
 }
 .re-card-select__list::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--el-text-color-secondary) 55%, transparent);
+  background: var(--scroll-thumb-hover);
 }
 
 /* ================== 减少动效 ================== */
 @media (prefers-reduced-motion: reduce) {
   .re-card-select__trigger,
   .re-card-select__arrow,
-  .re-card-select__option,
-  .re-card-select__search-input {
+  .re-card-select__search-input,
+  .re-card-select__check {
     transition: none;
+  }
+  .re-card-select__trigger:active:not(.is-disabled) {
+    transform: none;
+  }
+  .re-card-select__option {
+    animation: none;
   }
   .re-card-select__spinner {
     animation-duration: 1.6s;
@@ -889,16 +1003,14 @@ const triggerLabel = computed(() => {
 
 <style>
 /* ===== Popover 弹窗（teleport 到 body，必须非 scoped） =====
-   外壳只定圆角 + 投影，颜色全部走 surface 基线令牌（--re-surface-shadow
-   由本组件 import 的 re-surface.css 定义在 :root，teleport 后依然可解析）。 */
+   外壳只定圆角 + 边框 + 投影，全部走 koi 令牌（--radius-xl / --border-default /
+   --shadow-overlay 均定义在 :root / html.dark，teleport 后依然可解析）。 */
 .re-card-select__popper {
   padding: 0 !important;
-  border-radius: var(--re-surface-radius, 16px) !important;
-  border: 1px solid transparent !important;
+  border-radius: var(--radius-xl) !important;
+  border: 1px solid var(--border-default) !important;
   max-width: calc(100vw - 32px);
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--el-color-black) 4%, transparent),
-    0 18px 36px -14px color-mix(in srgb, var(--el-color-primary) 30%, transparent) !important;
+  box-shadow: var(--shadow-overlay) !important;
   overflow: hidden;
 }
 .re-card-select__popper .el-popover__title {
