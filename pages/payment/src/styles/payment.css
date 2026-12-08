@@ -1196,6 +1196,10 @@
 .pay-desc {
   margin-top: 4px;
 }
+/* el-descriptions 原生表格默认按内容收缩，抽屉内占不满容器宽度 */
+.pay-desc .el-descriptions__table {
+  width: 100%;
+}
 .pay-desc--bordered .el-descriptions__table {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);

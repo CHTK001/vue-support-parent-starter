@@ -321,6 +321,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     display: inline-flex;
     align-items: center;
     gap: 8px;
+    flex: 1;
     min-width: 0;
   }
 
@@ -342,7 +343,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     flex-shrink: 0;
   }
 
-  > span {
+  /* 只约束标题，不能误命中右侧操作区（含 KoiShellHeaderActions） */
+  > .koi-drawer-header-left > .el-drawer__title {
     flex: 1;
     min-width: 0;
     overflow: hidden;

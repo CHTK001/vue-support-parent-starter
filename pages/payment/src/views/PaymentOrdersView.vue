@@ -9,7 +9,11 @@
   状态规则唯一来源仍是后端 Spring StateMachine，前端只做展示翻译与菜单门禁。</p>
 -->
 <script setup lang="ts">
-import { ElMessage } from "element-plus";
+import {
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElMessage,
+} from "element-plus";
 import {
   computed,
   defineAsyncComponent,
@@ -50,8 +54,6 @@ import {
   ReDropdown,
   ReDropdownMenu,
   ReDropdownItem,
-  ReDescriptions,
-  ReDescriptionsItem,
 } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import {
@@ -823,51 +825,51 @@ function onCommand(command: string, row: OrderVO): void {
               </template>
               <div class="pay-order-popover">
                 <div class="pay-order-popover__title">订单预览</div>
-                <ReDescriptions :column="1" size="small">
-                  <ReDescriptionsItem label="订单号" :span="1">{{
+                <ElDescriptions :column="1" size="small">
+                  <ElDescriptionsItem label="订单号" :span="1">{{
                     row.orderNo
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="支付方">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="支付方">{{
                     displayName(row.userName, NAME_PLACEHOLDERS.user)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="商户">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="商户">{{
                     displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="渠道">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="渠道">{{
                     channelDisplay(row)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="币种">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="币种">{{
                     currencyLabel(currencyOf(row))
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="订单金额">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="订单金额">{{
                     moneySymbol(row) + fmtAmount(row.orderAmount)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="已付 / 退款">
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="已付 / 退款">
                     {{ moneySymbol(row) + fmtAmount(row.paidAmount) }} /
                     {{ moneySymbol(row) + fmtAmount(row.refundAmount) }}
-                  </ReDescriptionsItem>
-                  <ReDescriptionsItem v-if="hasRefund(row)" label="实收">
+                  </ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="hasRefund(row)" label="实收">
                     {{ moneySymbol(row) + fmtAmount(netIncome(row)) }}
                     <ReTag v-if="isPartialRefund(row)" type="warning" size="small">部分退款</ReTag>
-                  </ReDescriptionsItem>
-                  <ReDescriptionsItem label="优惠金额">{{
+                  </ElDescriptionsItem>
+                  <ElDescriptionsItem label="优惠金额">{{
                     fmtAmount(row.discountAmount)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="状态">
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="状态">
                     <ReTag :type="statusTag(row.status)" size="small">
                       {{ row.statusDesc ?? stateLabel(row.status) }}
                     </ReTag>
-                  </ReDescriptionsItem>
-                  <ReDescriptionsItem label="支付开始">{{
+                  </ElDescriptionsItem>
+                  <ElDescriptionsItem label="支付开始">{{
                     fmtTime(row.payTime)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem label="完成">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="完成">{{
                     fmtTime(row.completeTime)
-                  }}</ReDescriptionsItem>
-                  <ReDescriptionsItem v-if="hasRefund(row)" label="退款">{{
+                  }}</ElDescriptionsItem>
+                  <ElDescriptionsItem v-if="hasRefund(row)" label="退款">{{
                     fmtTime(row.refundTime)
-                  }}</ReDescriptionsItem>
-                </ReDescriptions>
+                  }}</ElDescriptionsItem>
+                </ElDescriptions>
               </div>
             </el-popover>
           </template>
@@ -1038,103 +1040,104 @@ function onCommand(command: string, row: OrderVO): void {
       class="pay-drawer"
       destroy-on-close
       close-only
+      footer-hidden
     >
       <div v-loading="detailLoading" class="pay-detail">
-        <ReDescriptions
+        <ElDescriptions
           v-if="detailRow"
           :column="2"
           border
           size="small"
           class="pay-desc"
         >
-          <ReDescriptionsItem label="订单号">{{
+          <ElDescriptionsItem label="订单号">{{
             detailRow.orderNo
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="商户订单号">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="商户订单号">{{
             detailRow.businessOrderNo ?? "-"
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="商户">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="商户">{{
             displayName(detailRow.merchantName, NAME_PLACEHOLDERS.merchant)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="支付方">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="支付方">{{
             displayName(detailRow.userName, NAME_PLACEHOLDERS.user)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="渠道">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="渠道">{{
             displayName(detailRow.channelName, NAME_PLACEHOLDERS.channel)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="渠道类型">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="渠道类型">{{
             enumLabel(CHANNEL_TYPES, detailRow.channelType)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="订单金额">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="订单金额">{{
             fmtAmount(detailRow.orderAmount)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="已付金额">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="已付金额">{{
             fmtAmount(detailRow.paidAmount)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="退款金额">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="退款金额">{{
             fmtAmount(detailRow.refundAmount)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="优惠金额">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="优惠金额">{{
             fmtAmount(detailRow.discountAmount)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="币种">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="币种">{{
             detailRow.currency ?? "-"
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="状态">
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="状态">
             <ReTag :type="statusTag(detailRow.status)" size="small">
               {{ detailRow.statusDesc ?? stateLabel(detailRow.status) }}
             </ReTag>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="商品摘要" :span="2">{{
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="商品摘要" :span="2">{{
             detailRow.subject ?? "-"
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="第三方单号">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="第三方单号">{{
             detailRow.thirdPartyOrderNo ?? "-"
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="创建时间">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="创建时间">{{
             fmtTime(detailRow.createdAt)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="回调地址" :span="2">
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="回调地址" :span="2">
             <PayLinkTip :value="detailRow.notifyUrl" label="回调地址" />
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="返回地址" :span="2">
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="返回地址" :span="2">
             <PayLinkTip :value="detailRow.returnUrl" label="返回地址" />
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="过期时间">{{
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="过期时间">{{
             fmtTime(detailRow.expireTime)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="支付开始">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="支付开始">{{
             fmtTime(detailRow.payStartTime ?? detailRow.createdAt)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="支付完成">
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="支付完成">
             {{ fmtTime(detailRow.payTime) }}
             <em v-if="payDuration(detailRow)" class="pay-duration-hint">
               耗时 {{ payDuration(detailRow) }}
             </em>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="完成时间">{{
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="完成时间">{{
             fmtTime(detailRow.completeTime)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="退款开始">{{
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="退款开始">{{
             fmtTime(detailRow.refundStartTime ?? detailRow.refundTime)
-          }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="退款完成">
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="退款完成">
             {{ fmtTime(detailRow.refundTime) }}
             <em v-if="refundDuration(detailRow)" class="pay-duration-hint">
               耗时 {{ refundDuration(detailRow) }}
             </em>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消时间">
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消时间">
             {{ fmtTime(detailRow.cancelTime ?? detailRow.updatedAt) }}
             <em class="pay-duration-hint">{{ cancelTypeLabel(detailRow) }}</em>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消原因" :span="2">
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消原因" :span="2">
             {{ detailRow.cancelReason || "无取消原因记录" }}
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="备注" :span="2">{{
+          </ElDescriptionsItem>
+          <ElDescriptionsItem label="备注" :span="2">{{
             detailRow.remark ?? "-"
-          }}</ReDescriptionsItem>
-        </ReDescriptions>
+          }}</ElDescriptionsItem>
+        </ElDescriptions>
 
         <div class="pay-toolbar">
           <span class="pay-toolbar-title">商品明细</span>
@@ -1255,24 +1258,24 @@ function onCommand(command: string, row: OrderVO): void {
               />
             </div>
             <div v-if="selectedLog" class="pay-flow-log">
-              <ReDescriptions :column="2" size="small" border>
-                <ReDescriptionsItem label="时间">{{
+              <ElDescriptions :column="2" size="small" border>
+                <ElDescriptionsItem label="时间">{{
                   fmtTime(selectedLog.createdAt)
-                }}</ReDescriptionsItem>
-                <ReDescriptionsItem label="事件">{{
+                }}</ElDescriptionsItem>
+                <ElDescriptionsItem label="事件">{{
                   eventLabel(selectedLog.event)
-                }}</ReDescriptionsItem>
-                <ReDescriptionsItem label="状态流转">
+                }}</ElDescriptionsItem>
+                <ElDescriptionsItem label="状态流转">
                   {{ stateLabel(selectedLog.fromState) }} →
                   {{ stateLabel(selectedLog.toState) }}
-                </ReDescriptionsItem>
-                <ReDescriptionsItem label="操作人">{{
+                </ElDescriptionsItem>
+                <ElDescriptionsItem label="操作人">{{
                   selectedLog.operator || "-"
-                }}</ReDescriptionsItem>
-                <ReDescriptionsItem label="备注" :span="2">{{
+                }}</ElDescriptionsItem>
+                <ElDescriptionsItem label="备注" :span="2">{{
                   selectedLog.remark || "-"
-                }}</ReDescriptionsItem>
-              </ReDescriptions>
+                }}</ElDescriptionsItem>
+              </ElDescriptions>
             </div>
             <div v-else class="pay-form-tip">
               点击状态图节点查看该条日志详情
