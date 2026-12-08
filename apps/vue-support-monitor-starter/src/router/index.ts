@@ -80,6 +80,8 @@ import { templateChildRoutes } from "@pages/account/src/router";
 // 软件资源维护（@pages/software）：分组「软件资源」+ 六个 /software/* 叶子，
 // 视图 / API / 路由同源，宿主只展开路由常量（后端 = monitor 内的 common-software-starter）。
 import { softwareRoutes } from "@pages/software/src/routes";
+// 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
+import { speedTestRoutes } from "@pages/speedtest/src/routes";
 // 采集与调度通过独立 /collect/api 代理访问各自后端，统一归采集管理。
 // 已移除的其它包（留档）：
 //   - achievement / message / signin / task；
@@ -256,6 +258,17 @@ export const monitorRoutes: RouteConfigsTable[] = [
         meta: { title: "协同管理", icon: "Grid", showLink: true, rank: 4 },
       },
     ],
+  },
+
+  // ==================== 网络诊断 ====================
+  // 网络测速（@pages/speedtest）：原生 iperf3 测速，一键内网/互联网测速并出报告。
+  // 能力摘要、目标清单与结果报告全部走 monitor 后端 /ms/monitor/speedtest/**，
+  // 视图 / API / 路由同源，宿主只负责挂路由。
+  {
+    path: "/grp-network",
+    name: "GroupNetwork",
+    meta: { title: "网络诊断", icon: "DataLine", showLink: true, rank: 13 },
+    children: [...speedTestRoutes],
   },
 
   // ==================== Docker ====================
