@@ -66,7 +66,30 @@ const editForm = reactive({
   remark: "",
 });
 
+/** 必填项的内联校验提示（对应 ReFormItem 的 error） */
+const formErrors = reactive({
+  sourceTable: "",
+  partitionPrefix: "",
+  tableTimeColumn: "",
+  tableIdColumn: "",
+  retentionDays: "",
+  createAheadDays: "",
+  migrateBeforeDays: "",
+});
+
+/** 清空内联校验提示 */
+function clearFormErrors(): void {
+  formErrors.sourceTable = "";
+  formErrors.partitionPrefix = "";
+  formErrors.tableTimeColumn = "";
+  formErrors.tableIdColumn = "";
+  formErrors.retentionDays = "";
+  formErrors.createAheadDays = "";
+  formErrors.migrateBeforeDays = "";
+}
+
 function openEdit(row: OrderPartitionConfigVO): void {
+  clearFormErrors();
   editBusinessType.value = row.businessType;
   editForm.sourceTable = row.sourceTable ?? "";
   editForm.partitionPrefix = row.partitionPrefix ?? "";
@@ -84,23 +107,46 @@ function openEdit(row: OrderPartitionConfigVO): void {
   editVisible.value = true;
 }
 
-function toPositiveInt(value: string, label: string): number | undefined | null {
+/** 必填整数字段：空值 / 非法值写入内联提示并返回 null */
+type RequiredIntKey = "retentionDays" | "createAheadDays" | "migrateBeforeDays";
+
+function parseRequiredInt(value: string, label: string, key: RequiredIntKey): number | null {
   const text = value.trim();
-  if (!text) return undefined;
+  if (!text) {
+    formErrors[key] = `请填写${label}`;
+    return null;
+  }
   const parsed = Number(text);
   if (!Number.isInteger(parsed) || parsed < 0) {
-    ElMessage.warning(`${label}需为不小于 0 的整数`);
+    formErrors[key] = `${label}需为不小于 0 的整数`;
     return null;
   }
   return parsed;
 }
 
 async function submitEdit(): Promise<void> {
-  const retentionDays = toPositiveInt(editForm.retentionDays, "保留天数");
+  clearFormErrors();
+  if (!editForm.sourceTable.trim()) {
+    formErrors.sourceTable = "请填写源表";
+    return;
+  }
+  if (!editForm.partitionPrefix.trim()) {
+    formErrors.partitionPrefix = "请填写分表前缀";
+    return;
+  }
+  if (!editForm.tableTimeColumn.trim()) {
+    formErrors.tableTimeColumn = "请填写时间列";
+    return;
+  }
+  if (!editForm.tableIdColumn.trim()) {
+    formErrors.tableIdColumn = "请填写主键列";
+    return;
+  }
+  const retentionDays = parseRequiredInt(editForm.retentionDays, "保留天数", "retentionDays");
   if (retentionDays === null) return;
-  const createAheadDays = toPositiveInt(editForm.createAheadDays, "提前建表天数");
+  const createAheadDays = parseRequiredInt(editForm.createAheadDays, "提前建表天数", "createAheadDays");
   if (createAheadDays === null) return;
-  const migrateBeforeDays = toPositiveInt(editForm.migrateBeforeDays, "迁移截止天数");
+  const migrateBeforeDays = parseRequiredInt(editForm.migrateBeforeDays, "迁移截止天数", "migrateBeforeDays");
   if (migrateBeforeDays === null) return;
   const body: OrderPartitionConfigDTO = {
     sourceTable: editForm.sourceTable.trim() || undefined,
@@ -204,21 +250,21 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="pay-page">
+  <div class="pay-page pay-page--partition">
     <PaymentSummary scope="全部业务分表策略 · 以服务端当前配置为准" :loading="loading" :items="[
       { label: '业务策略', value: rows.length, unit: '项' },
       { label: '自动建表', value: rows.filter((row: OrderPartitionConfigVO) => row.autoCreateEnabled === true).length, unit: '项', tone: 'brand' },
       { label: '自动迁移', value: rows.filter((row: OrderPartitionConfigVO) => row.autoMigrateEnabled === true).length, unit: '项' },
       { label: '迁移演练', value: rows.filter((row: OrderPartitionConfigVO) => row.migrationDryRun === true).length, unit: '项' },
     ]" />
-    <div class="pay-card">
+    <div class="pay-card pay-card--partition">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">订单分表配置</span>
         <span class="pay-toolbar-tip">
           共 {{ rows.length }} 个业务 · 建表/迁移由后端定时任务与手动触发共同驱动
         </span>
       </div>
-      <ReTable :data="rows" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+      <ReTable :data="rows" table-id="payment-order-partitions" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: true }" :config="{ selection: { enable: false } }">
         <el-table-column label="业务类型" width="150" fixed="left">
           <template #default="{ row }">
             <ReTag size="small" type="info">{{ row.businessType }}</ReTag>
@@ -307,13 +353,13 @@ onMounted(() => {
     <!-- 编辑 -->
     <ReDialog v-model="editVisible" :title="`编辑分表配置：${editBusinessType}`" width="660px" destroy-on-close>
       <el-form label-width="130px">
-        <ReFormItem label="源表">
+        <ReFormItem label="源表" required :error="formErrors.sourceTable">
           <el-input v-model="editForm.sourceTable" placeholder="源表名" style="width: 280px" />
         </ReFormItem>
-        <ReFormItem label="分表前缀">
+        <ReFormItem label="分表前缀" required :error="formErrors.partitionPrefix">
           <el-input v-model="editForm.partitionPrefix" placeholder="如 pay_order_2" style="width: 280px" />
         </ReFormItem>
-        <ReFormItem label="分表粒度">
+        <ReFormItem label="分表粒度" required>
           <el-select v-model="editForm.partitionGranularity" style="width: 160px">
             <ReOption
               v-for="item in GRANULARITIES"
@@ -324,19 +370,19 @@ onMounted(() => {
           </el-select>
         </ReFormItem>
         <ReDivider content-position="left">保留与迁移周期</ReDivider>
-        <ReFormItem label="保留天数">
+        <ReFormItem label="保留天数" required :error="formErrors.retentionDays">
           <el-input v-model="editForm.retentionDays" placeholder="如 365" style="width: 160px" />
         </ReFormItem>
-        <ReFormItem label="提前建表天数">
+        <ReFormItem label="提前建表天数" required :error="formErrors.createAheadDays">
           <el-input v-model="editForm.createAheadDays" placeholder="如 7" style="width: 160px" />
         </ReFormItem>
-        <ReFormItem label="迁移截止天数">
+        <ReFormItem label="迁移截止天数" required :error="formErrors.migrateBeforeDays">
           <el-input v-model="editForm.migrateBeforeDays" placeholder="如 90" style="width: 160px" />
         </ReFormItem>
-        <ReFormItem label="时间列">
+        <ReFormItem label="时间列" required :error="formErrors.tableTimeColumn">
           <el-input v-model="editForm.tableTimeColumn" placeholder="分表时间字段" style="width: 280px" />
         </ReFormItem>
-        <ReFormItem label="主键列">
+        <ReFormItem label="主键列" required :error="formErrors.tableIdColumn">
           <el-input v-model="editForm.tableIdColumn" placeholder="分表主键字段" style="width: 280px" />
         </ReFormItem>
         <ReDivider content-position="left">执行与数据保留</ReDivider>

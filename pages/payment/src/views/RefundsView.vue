@@ -5,13 +5,18 @@
   标记成功/失败走表单确认，写入后刷新列表。</p>
 -->
 <script setup lang="ts">
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
+import { useRouter } from "vue-router";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
-import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
-import PaymentSummary from "../components/PaymentSummary.vue";
+import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import PaymentStatSummary from "../components/PaymentStatSummary.vue";
+import PayTableState from "../components/PayTableState.vue";
+import { DATE_RANGE_SHORTCUTS, dateRangeParams } from "../components/payDateRange";
+import { loadMerchantSelectOptions } from "../components/payOptions";
+import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
   REFUND_STATUSES,
   type RefundOrderVO,
@@ -21,38 +26,63 @@ import {
   operateRefund,
 } from "../api/paymentApi";
 import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, sumDecimalStrings } from "./payCommon";
-import { ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import { collectAll, downloadCsv, stampSuffix } from "./payExport";
+import { useSearchUrlSync } from "./useSearchUrlSync";
+import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 
-const filters = reactive({
+/** 列表查询条件（ReTable 自带 ReSearch 的双向模型） */
+const router = useRouter();
+const searchModel = ref<Record<string, unknown>>({
   merchantId: "",
   orderNo: "",
   refundNo: "",
   status: "",
+  dateRange: null,
 });
+useSearchUrlSync(searchModel);
+
+/** ReTable 自带 ReSearch 的过滤项配置 */
+const SEARCH: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    { key: "merchantId", label: "商户", type: "select", loader: loadMerchantSelectOptions, placeholder: "搜索商户名称或编号" },
+    { key: "orderNo", label: "订单号", type: "input", placeholder: "订单号" },
+    { key: "refundNo", label: "退款单号", type: "input", placeholder: "退款单号" },
+    { key: "status", label: "状态", type: "select", options: REFUND_STATUSES.map((s) => ({ label: s.label, value: s.value })), placeholder: "全部" },
+    { key: "dateRange", label: "创建时间", type: "daterange", span: 2, attrs: { shortcuts: DATE_RANGE_SHORTCUTS } },
+  ],
+};
 const rows = ref<RefundOrderVO[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+const bootstrapped = ref(false);
+const loadError = ref("");
 const refundTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
 async function loadPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<RefundOrderVO>> {
   loading.value = true;
+  loadError.value = "";
   try {
+    const model = searchModel.value;
+    const range = Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null;
     const result = await fetchRefundPage({
       pageNum: page,
       pageSize: size,
-      merchantId: filters.merchantId ? Number(filters.merchantId) : undefined,
-      orderNo: filters.orderNo.trim() || undefined,
-      refundNo: filters.refundNo.trim() || undefined,
-      status: filters.status || undefined,
+      merchantId: model.merchantId ? Number(model.merchantId) : undefined,
+      orderNo: String(model.orderNo ?? "").trim() || undefined,
+      refundNo: String(model.refundNo ?? "").trim() || undefined,
+      status: String(model.status ?? "") || undefined,
+      ...dateRangeParams(range),
     });
     return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载退款单失败");
+    loadError.value = error instanceof Error ? error.message : "加载退款单失败";
     return { data: [], total: 0 };
   } finally {
+    bootstrapped.value = true;
     loading.value = false;
   }
 }
@@ -66,15 +96,116 @@ async function load(page = pageNum.value): Promise<void> {
   await refundTable.value?.goto(page, pageSize.value);
 }
 
-function resetFilters(): void {
-  filters.merchantId = "";
-  filters.orderNo = "";
-  filters.refundNo = "";
-  filters.status = "";
-  void load(1);
+// 实时：有新退款或退款状态变化时静默刷新当前页
+usePaymentRealtimeRefresh(["refunds"], () => {
+  void load();
+});
+
+
+
+// ---------- 批量与导出 ----------
+const batchRunning = ref(false);
+const batchProgress = ref("");
+const selectedRows = ref<RefundOrderVO[]>([]);
+
+function onSelectionChange(selection: RefundOrderVO[]): void {
+  selectedRows.value = selection;
 }
 
-// ---------- 退款单操作 ----------
+/** 只有处理中的退款单可批量标记成功；已成功/已失败的跳过 */
+function batchApplicable(): RefundOrderVO[] {
+  return selectedRows.value.filter((row) => row.status === "PROCESSING");
+}
+
+async function batchMarkSuccess(): Promise<void> {
+  const targets = batchApplicable();
+  if (!targets.length) {
+    ElMessage.warning("请选择处理中的退款单（已成功/已失败的不能重复标记）");
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      `将对选中的 ${targets.length} 笔退款单标记为「退款成功」，金额按各单原值、不可撤销。确认继续？`,
+      "批量标记退款成功",
+      { type: "warning", confirmButtonText: "确认标记", cancelButtonText: "取消" },
+    );
+  } catch {
+    return;
+  }
+  batchRunning.value = true;
+  let ok = 0;
+  const failed: string[] = [];
+  try {
+    for (let i = 0; i < targets.length; i += 1) {
+      const row = targets[i];
+      batchProgress.value = `${i + 1}/${targets.length}`;
+      try {
+        await operateRefund(row.id, "success", {
+          operator: "admin",
+          remark: "批量标记成功",
+          refundAmount: row.refundAmount == null ? undefined : String(row.refundAmount),
+          thirdPartyRefundNo: row.thirdPartyRefundNo || undefined,
+        });
+        ok += 1;
+      } catch (error) {
+        failed.push(`${row.refundNo}：${error instanceof Error ? error.message : "失败"}`);
+      }
+    }
+    const skipped = selectedRows.value.length - targets.length;
+    if (failed.length) {
+      ElMessage.warning(`成功 ${ok} 笔，失败 ${failed.length} 笔${skipped ? `，跳过 ${skipped} 笔非处理中` : ""}；首个失败：${failed[0]}`);
+    } else {
+      ElMessage.success(`已标记 ${ok} 笔退款成功${skipped ? `，跳过 ${skipped} 笔非处理中` : ""}`);
+    }
+    await load();
+  } finally {
+    batchRunning.value = false;
+    batchProgress.value = "";
+  }
+}
+
+/** 导出当前筛选下的全部退款单（分页拉全量，不是当前页） */
+const exporting = ref(false);
+async function exportRefunds(): Promise<void> {
+  exporting.value = true;
+  try {
+    const model = searchModel.value;
+    const range = Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null;
+    const { rows: all, total: allTotal, truncated } = await collectAll<RefundOrderVO>((page, size) =>
+      fetchRefundPage({
+        pageNum: page,
+        pageSize: size,
+        merchantId: model.merchantId ? Number(model.merchantId) : undefined,
+        orderNo: String(model.orderNo ?? "").trim() || undefined,
+        refundNo: String(model.refundNo ?? "").trim() || undefined,
+        status: String(model.status ?? "") || undefined,
+        ...dateRangeParams(range),
+      }),
+    );
+    if (!all.length) {
+      ElMessage.warning("当前筛选没有可导出的退款单");
+      return;
+    }
+    downloadCsv(`退款单-${stampSuffix()}`, [
+      { title: "退款单号", value: (r) => r.refundNo },
+      { title: "订单号", value: (r) => r.orderNo },
+      { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
+      { title: "退款金额", value: (r) => r.refundAmount },
+      { title: "状态", value: (r) => r.statusDesc ?? r.status },
+      { title: "退款原因", value: (r) => r.reason },
+      { title: "操作人", value: (r) => r.operator },
+      { title: "第三方退款单号", value: (r) => r.thirdPartyRefundNo },
+      { title: "创建时间", value: (r) => fmtTime(r.createdAt) },
+    ], all);
+    ElMessage.success(truncated ? `已导出前 ${all.length} 笔（共 ${allTotal} 笔，超出上限请缩小筛选）` : `已导出 ${all.length} 笔退款单`);
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "导出失败");
+  } finally {
+    exporting.value = false;
+  }
+}
+
+
 const opVisible = ref(false);
 const opAction = ref<"success" | "fail">("success");
 const opRow = ref<RefundOrderVO | null>(null);
@@ -149,70 +280,36 @@ function statusTag(status: string): TagType {
 </script>
 
 <template>
-  <div class="pay-page">
-    <PaymentSummary scope="当前查询 · 退款金额仅汇总本页" :loading="loading" :items="[
+  <div class="pay-page pay-page--refunds">
+    <PaymentStatSummary menu="refunds" scope="当前查询 · 退款金额仅汇总本页" :loading="loading" :fallback-items="[
       { label: '匹配退款单', value: total, unit: '笔' },
       { label: '本页退款金额', value: sumDecimalStrings(rows.map((row: RefundOrderVO) => row.refundAmount)), unit: '元', tone: 'brand' },
       { label: '本页处理中', value: rows.filter((row: RefundOrderVO) => row.status === 'PROCESSING').length, unit: '笔' },
       { label: '本页失败', value: rows.filter((row: RefundOrderVO) => row.status === 'FAILED').length, unit: '笔', tone: 'danger' },
     ]" />
-    <div class="pay-filter">
-      <nav class="pay-queue" aria-label="退款状态快捷筛选">
-        <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部退款</button>
-        <button v-for="s in REFUND_STATUSES" :key="s.value" type="button" :aria-pressed="filters.status === s.value" @click="filters.status = s.value; load(1)">{{ s.label }}</button>
-      </nav>
-      <el-form inline :model="filters" @submit.prevent>
-        <ReFormItem label="退款单号">
-          <el-input
-            v-model="filters.refundNo"
-            placeholder="退款单号"
-            clearable
-            style="width: 220px"
-            @keyup.enter="load(1)"
-          />
-        </ReFormItem>
-        <ReFormItem label="订单号">
-          <el-input
-            v-model="filters.orderNo"
-            placeholder="订单号"
-            clearable
-            style="width: 220px"
-            @keyup.enter="load(1)"
-          />
-        </ReFormItem>
-        <ReFormItem label="商户ID">
-          <el-input
-            v-model="filters.merchantId"
-            placeholder="商户ID"
-            clearable
-            style="width: 140px"
-            @keyup.enter="load(1)"
-          />
-        </ReFormItem>
-        <ReFormItem label="状态">
-          <el-select v-model="filters.status" placeholder="全部" clearable style="width: 150px">
-            <ReOption
-              v-for="s in REFUND_STATUSES"
-              :key="s.value"
-              :label="s.label"
-              :value="s.value"
-            />
-          </el-select>
-        </ReFormItem>
-        <div class="pay-filter-actions">
-          <ReButton type="primary" :loading="loading" @click="load(1)">查询</ReButton>
-          <ReButton @click="resetFilters">重置</ReButton>
-        </div>
-      </el-form>
-    </div>
-
-    <div class="pay-card">
+    <div class="pay-card pay-card--refunds">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">退款管理</span>
-        <span class="pay-toolbar-tip">共 {{ total }} 条</span>
+        <span class="pay-toolbar-tip" v-if="selectedRows.length">
+          已选 {{ selectedRows.length }} 笔 · 可批量标记 {{ batchApplicable().length }} 笔
+        </span>
+        <div class="pay-toolbar-actions">
+          <ReButton
+            size="small"
+            type="success"
+            :loading="batchRunning"
+            :disabled="!selectedRows.length"
+            @click="batchMarkSuccess"
+          >
+            {{ batchRunning ? `批量处理中 ${batchProgress}` : "批量标记成功" }}
+          </ReButton>
+          <ReButton size="small" :loading="exporting" @click="exportRefunds">导出 CSV</ReButton>
+        </div>
       </div>
+      <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="load(1)">
       <ReTable
         ref="refundTable"
+        table-id="payment-refunds"
         :loader="loadPage"
         :loading="loading"
         v-model:page="pageNum"
@@ -220,11 +317,21 @@ function statusTag(status: string): TagType {
         :page-sizes="[10, 20, 50]"
         engine="element"
         class="pay-table"
-        :toolbar="false"
-        :layout-table="{ fill: false, minHeight: 0 }"
-        :config="{ selection: { enable: false } }"
+        :toolbar="true"
+        v-model:search-model="searchModel"
+        :search="SEARCH"
+        :layout-table="{ fill: true }"
+        :config="{ selection: { enable: true, dragSelect: false } }"
+        @search="load(1)"
+        @search-reset="load(1)"
         @load="onRowsLoaded"
+        @selection-change="onSelectionChange"
       >
+        <template #toolbar>
+          <div class="pay-toolbar-actions">
+            <ReButton layout="square" icon="DataAnalysis" tip="查看退款趋势图" aria-label="查看退款趋势图" @click="router.push({ path: '/stats', query: { tab: 'refunds' } })" />
+          </div>
+        </template>
         <el-table-column label="退款单号" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="pay-no">{{ row.refundNo }}</span>
@@ -270,6 +377,7 @@ function statusTag(status: string): TagType {
           <div class="pay-empty">暂无退款单</div>
         </template>
       </ReTable>
+      </PayTableState>
     </div>
 
     <!-- 退款单操作对话框 -->

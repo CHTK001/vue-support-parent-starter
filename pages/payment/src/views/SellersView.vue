@@ -1,0 +1,163 @@
+<!-- 销售商管理：复用商户真实台账，销售商扩展字段落在 remark（JSON），不新建冲突实体。 -->
+<script setup lang="ts">
+import { onMounted, reactive, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import ReButton from "@repo/ui/re-button";
+import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import ReTag from "@repo/ui/re-tag";
+import PayTableState from "../components/PayTableState.vue";
+import {
+  createMerchant, deleteMerchant, fetchMerchantPage, operateMerchant, updateMerchant,
+  type MerchantDTO, type MerchantVO,
+} from "../api/paymentApi";
+import { MERCHANT_STATUS_TAG, displayName, fmtTime } from "./payCommon";
+
+interface SellerExtra { location?: string; businessHours?: string; qualification?: string }
+function extraOf(remark: string | null | undefined): SellerExtra {
+  try { const parsed = JSON.parse(remark || "{}"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; }
+}
+
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+const SEARCH: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    { key: "keyword", label: "关键词", type: "input", placeholder: "销售商名称 / 编号" },
+    { key: "status", label: "状态", type: "select", placeholder: "全部", options: [
+      { label: "启用", value: "1" }, { label: "停用", value: "0" },
+    ] },
+  ],
+};
+const rows = ref<MerchantVO[]>([]);
+const total = ref(0);
+const pageNo = ref(1);
+const pageSize = ref(10);
+const loading = ref(false);
+const bootstrapped = ref(false);
+const loadError = ref("");
+const table = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+
+async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<MerchantVO>> {
+  loading.value = true; loadError.value = "";
+  try {
+    const keyword = String(searchModel.value.keyword ?? "").trim() || undefined;
+    const result = await fetchMerchantPage({ page, size: size || pageSize.value, merchantName: keyword });
+    let list = result.data ?? [];
+    const status = String(searchModel.value.status ?? "");
+    if (status) list = list.filter((row) => String(row.status) === status);
+    rows.value = list; total.value = result.total ?? 0;
+    return { data: list, total: total.value };
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : "加载销售商失败";
+    rows.value = []; total.value = 0; return { data: [], total: 0 };
+  } finally { bootstrapped.value = true; loading.value = false; }
+}
+async function reload(page = pageNo.value): Promise<void> { await table.value?.goto(page, pageSize.value); }
+
+const dialogVisible = ref(false); const submitting = ref(false); const editingId = ref<number | null>(null);
+const form = reactive({
+  merchantName: "", merchantNo: "", contactName: "", contactPhone: "", contactEmail: "",
+  businessLicense: "", legalPerson: "", location: "", businessHours: "", qualification: "", remark: "",
+});
+function reset(): void {
+  Object.assign(form, { merchantName: "", merchantNo: "", contactName: "", contactPhone: "", contactEmail: "", businessLicense: "", legalPerson: "", location: "", businessHours: "", qualification: "", remark: "" });
+}
+function openCreate(): void { editingId.value = null; reset(); dialogVisible.value = true; }
+function openEdit(row: MerchantVO): void {
+  editingId.value = row.id; reset();
+  const extra = extraOf(row.remark);
+  Object.assign(form, {
+    merchantName: row.merchantName ?? "", merchantNo: row.merchantNo ?? "", contactName: row.contactName ?? "",
+    contactPhone: row.contactPhone ?? "", contactEmail: row.contactEmail ?? "", businessLicense: row.businessLicense ?? "",
+    legalPerson: row.legalPerson ?? "", location: extra.location ?? "", businessHours: extra.businessHours ?? "",
+    qualification: extra.qualification ?? "", remark: row.remark ?? "",
+  });
+  dialogVisible.value = true;
+}
+async function submit(): Promise<void> {
+  if (!form.merchantName.trim()) { ElMessage.warning("请输入销售商名称"); return; }
+  const extra: SellerExtra = { location: form.location.trim(), businessHours: form.businessHours.trim(), qualification: form.qualification.trim() };
+  const body: MerchantDTO = {
+    merchantName: form.merchantName.trim(), contactName: form.contactName.trim() || undefined,
+    contactPhone: form.contactPhone.trim() || undefined, contactEmail: form.contactEmail.trim() || undefined,
+    businessLicense: form.businessLicense.trim() || undefined, legalPerson: form.legalPerson.trim() || undefined,
+    remark: JSON.stringify(extra),
+  };
+  submitting.value = true;
+  try {
+    if (editingId.value == null) await createMerchant(body); else await updateMerchant(editingId.value, body);
+    ElMessage.success("已保存"); dialogVisible.value = false; await reload(pageNo.value);
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "保存失败"); } finally { submitting.value = false; }
+}
+async function toggle(row: MerchantVO): Promise<void> {
+  try {
+    await operateMerchant(row.id, row.status === 1 ? "deactivate" : "activate");
+    ElMessage.success(row.status === 1 ? "已停用" : "已启用"); await reload(pageNo.value);
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "操作失败"); }
+}
+async function remove(row: MerchantVO): Promise<void> {
+  try { await ElMessageBox.confirm(`确认删除销售商「${row.merchantName}」？`, "删除确认", { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }); } catch { return; }
+  try { await deleteMerchant(row.id); ElMessage.success("已删除"); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); }
+}
+onMounted(() => { void reload(1); });
+</script>
+
+<template>
+  <div class="pay-page pay-page--sellers">
+    <div class="pay-card pay-card--sellers">
+      <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="reload(1)">
+        <ReTable ref="table" table-id="payment-sellers" class="pay-table" :loader="load" :loading="loading"
+          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
+          :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
+          :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="reload(1)">
+          <template #toolbar>
+            <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><span class="seller-tip">销售商即商户台账；商品页「关联商户」支持多选销售商</span><ReButton type="primary" icon="Plus" @click="openCreate">新增销售商</ReButton></div>
+          </template>
+          <el-table-column label="销售商" min-width="200"><template #default="{ row }"><b>{{ row.merchantName }}</b><div class="seller-no">{{ row.merchantNo || "—" }}</div></template></el-table-column>
+          <el-table-column label="地点" min-width="160"><template #default="{ row }">{{ extraOf(row.remark).location || "-" }}</template></el-table-column>
+          <el-table-column label="负责人" width="110"><template #default="{ row }">{{ displayName(row.contactName, "负责人信息不可用") }}</template></el-table-column>
+          <el-table-column label="联系方式" width="170"><template #default="{ row }">{{ row.contactPhone || row.contactEmail || "-" }}</template></el-table-column>
+          <el-table-column label="资质证书" min-width="150"><template #default="{ row }">{{ row.businessLicense || extraOf(row.remark).qualification || "-" }}</template></el-table-column>
+          <el-table-column label="营业时间" width="140"><template #default="{ row }">{{ extraOf(row.remark).businessHours || "-" }}</template></el-table-column>
+          <el-table-column label="状态" width="100"><template #default="{ row }"><ReTag :type="MERCHANT_STATUS_TAG[row.status] || 'info'" size="small">{{ row.statusDesc || (row.status === 1 ? "启用" : "停用") }}</ReTag></template></el-table-column>
+          <el-table-column label="创建时间" width="160"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <div class="seller-actions">
+                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
+                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'Close' : 'Check'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" @click="toggle(row)" />
+                <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="remove(row)" />
+              </div>
+            </template>
+          </el-table-column>
+        </ReTable>
+      </PayTableState>
+    </div>
+
+    <el-dialog v-model="dialogVisible" title="销售商" width="640px" destroy-on-close>
+      <el-form :model="form" label-width="96px">
+        <el-form-item label="名称" required><el-input v-model="form.merchantName" /></el-form-item>
+        <el-form-item label="编号"><el-input v-model="form.merchantNo" /></el-form-item>
+        <el-form-item label="地点"><el-input v-model="form.location" /></el-form-item>
+        <el-form-item label="负责人"><el-input v-model="form.contactName" /></el-form-item>
+        <el-form-item label="联系电话"><el-input v-model="form.contactPhone" /></el-form-item>
+        <el-form-item label="邮箱"><el-input v-model="form.contactEmail" /></el-form-item>
+        <el-form-item label="资质证书"><el-input v-model="form.businessLicense" /></el-form-item>
+        <el-form-item label="营业时间"><el-input v-model="form.businessHours" placeholder="如 09:00-18:00" /></el-form-item>
+        <el-form-item label="补充资质"><el-input v-model="form.qualification" /></el-form-item>
+        <el-form-item label="法人"><el-input v-model="form.legalPerson" /></el-form-item>
+      </el-form>
+      <template #footer><ReButton @click="dialogVisible = false">取消</ReButton><ReButton type="primary" :loading="submitting" @click="submit">保存</ReButton></template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.pay-page--sellers { height: 100%; min-height: 0; }
+.pay-card--sellers { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
+.pay-card--sellers > .pay-table { flex: 1 1 0; min-height: 0; }
+.seller-toolbar { display: flex; gap: 12px; align-items: center; width: 100%; justify-content: flex-end; }
+.seller-toolbar__spacer { flex: 1 1 auto; }
+.seller-tip { font-size: 12px; color: var(--text-tertiary); }
+.seller-no { font-size: 11px; color: var(--text-tertiary); }
+.seller-actions { display: flex; gap: 4px; justify-content: flex-end; }
+</style>

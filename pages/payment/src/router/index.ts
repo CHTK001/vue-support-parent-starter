@@ -17,9 +17,13 @@ import ReconciliationView from "../views/ReconciliationView.vue";
 import CouponsView from "../views/CouponsView.vue";
 import CouponTemplatesView from "../views/CouponTemplatesView.vue";
 import ProfitSharingView from "../views/ProfitSharingView.vue";
-import PayScoreOrdersView from "../views/PayScoreOrdersView.vue";
 import OrderPartitionConfigView from "../views/OrderPartitionConfigView.vue";
 import OpsDashboardView from "../views/OpsDashboardView.vue";
+import StatConfigView from "../views/StatConfigView.vue";
+import ProductsView from "../views/ProductsView.vue";
+import StockView from "../views/StockView.vue";
+import StatsView from "../views/StatsView.vue";
+import SellersView from "../views/SellersView.vue";
 
 export const paymentRoutes: RouteConfigsTable[] = [
   group("/grp-payment-trade", "GroupPaymentTrade", "交易管理", "Tickets", [
@@ -40,12 +44,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
       name: "PaymentRefunds",
       component: RefundsView,
       meta: { title: "退款管理", icon: "Coin", showLink: true, rank: 3 },
-    },
-    {
-      path: "/payscore-orders",
-      name: "PaymentPayScoreOrders",
-      component: PayScoreOrdersView,
-      meta: { title: "支付分订单", icon: "Stopwatch", showLink: true, rank: 4 },
     },
   ]),
   group("/grp-payment-funds", "GroupPaymentFunds", "资金管理", "Wallet", [
@@ -89,25 +87,55 @@ export const paymentRoutes: RouteConfigsTable[] = [
       component: CouponTemplatesView,
       meta: { title: "优惠券模板", icon: "Ticket", showLink: true, rank: 10 },
     },
+    {
+      path: "/products",
+      name: "PaymentProducts",
+      component: ProductsView,
+      meta: { title: "商品管理", icon: "Goods", showLink: true, rank: 15 },
+    },
+    {
+      path: "/stock",
+      name: "PaymentStock",
+      component: StockView,
+      meta: { title: "库存管理", icon: "Box", showLink: true, rank: 16 },
+    },
+    {
+      path: "/sellers",
+      name: "PaymentSellers",
+      component: SellersView,
+      meta: { title: "销售商管理", icon: "Shop", showLink: true, rank: 17 },
+    },
+    {
+      path: "/stats",
+      name: "PaymentStats",
+      component: StatsView,
+      meta: { title: "统计中心", icon: "DataAnalysis", showLink: true, rank: 18 },
+    },
   ]),
   group("/grp-payment-settings", "GroupPaymentSettings", "配置与运维", "Setting", [
     {
       path: "/global-config",
       name: "PaymentGlobalConfig",
       component: GlobalConfigView,
-      meta: { title: "全局配置", icon: "Setting", showLink: true, rank: 11 },
+      meta: { title: "支付配置", icon: "Setting", showLink: true, rank: 11 },
     },
     {
       path: "/order-partitions",
       name: "PaymentOrderPartitions",
       component: OrderPartitionConfigView,
-      meta: { title: "订单分表", icon: "Grid", showLink: true, rank: 12 },
+      meta: { title: "订单分表配置", icon: "Grid", showLink: true, rank: 12 },
     },
     {
       path: "/ops-dashboard",
       name: "PaymentOpsDashboard",
       component: OpsDashboardView,
       meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
+    },
+    {
+      path: "/stat-config",
+      name: "PaymentStatConfig",
+      component: StatConfigView,
+      meta: { title: "统计配置", icon: "DataAnalysis", showLink: true, rank: 16 },
     },
   ]),
   {

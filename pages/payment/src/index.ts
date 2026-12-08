@@ -2,8 +2,8 @@
  * @pages/payment —— 支付管理控制台包。
  *
  * <p>13 个管理页面：支付订单 / 交易流水 / 退款管理 / 提现审核 / 钱包管理 /
- * 商户配置 / 全局配置 / 渠道对账 / 优惠券 / 分账管理 / 支付分订单 /
- * 分表配置 / 运维看板。数据全部来自真实后端
+ * 商户配置 / 全局配置 / 渠道对账 / 优惠券 / 分账管理 /
+ * 分表配置 / 运维看板 / 统计配置。数据全部来自真实后端
  * spring-support-payment-starter 管理端点（19127 宿主），无 mock 数据。</p>
  *
  * <p>对外导出：页面组件与 API（API 一并导出，避免调用方再拼一遍路径）。
@@ -22,8 +22,8 @@ export { default as GlobalConfigView } from "./views/GlobalConfigView.vue";
 export { default as ReconciliationView } from "./views/ReconciliationView.vue";
 export { default as CouponsView } from "./views/CouponsView.vue";
 export { default as ProfitSharingView } from "./views/ProfitSharingView.vue";
-export { default as PayScoreOrdersView } from "./views/PayScoreOrdersView.vue";
 export { default as OrderPartitionConfigView } from "./views/OrderPartitionConfigView.vue";
 export { default as OpsDashboardView } from "./views/OpsDashboardView.vue";
+export { default as StatConfigView } from "./views/StatConfigView.vue";
 
 export * from "./api/paymentApi";

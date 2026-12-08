@@ -11,8 +11,15 @@ import { computed, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
-import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
+import ReTable, {
+  type RePageResult,
+  type ReTableLoadParams,
+  type ReTableSearchConfig,
+} from "@repo/ui/re-table";
+import PayMerchantSelect from "../components/PayMerchantSelect.vue";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import PaymentStatSummary from "../components/PaymentStatSummary.vue";
+import { loadMerchantSelectOptions } from "../components/payOptions";
 import {
   type ReconciliationDiffVO,
   type ReconciliationStatementVO,
@@ -21,35 +28,113 @@ import {
   fetchStatementDiffs,
   fetchStatementDetail,
   fetchStatementPage,
+  fetchChannelList,
   runReconciliation,
 } from "../api/paymentApi";
-import { CHANNEL_TYPES, RECON_DIFF_TYPES, RECON_DIFF_TAG, RECON_STATUSES, RECON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, sumDecimalStrings, subtractDecimalStrings, type TagType } from "./payCommon";
-import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import {
+  CHANNEL_TYPES,
+  RECON_DIFF_TYPES,
+  RECON_DIFF_TAG,
+  RECON_STATUSES,
+  RECON_STATUS_TAG,
+  enumLabel,
+  fmtAmount,
+  fmtTime,
+  sumDecimalStrings,
+  subtractDecimalStrings,
+  type TagType,
+} from "./payCommon";
+import {
+  ReFormItem,
+  ReOption,
+  ReAlert,
+  ReDescriptions,
+  ReDescriptionsItem,
+} from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 
 const activeTab = ref("statements");
 
 // ==================== 对账单 ====================
-const filters = reactive({ merchantId: "", channelType: "", billDateFrom: "", billDateTo: "", status: "" });
+/** 对账单筛选（ReTable 自带 ReSearch 的双向模型） */
+const statementSearch = ref<Record<string, unknown>>({
+  merchantId: "",
+  channelType: "",
+  billDateFrom: "",
+  billDateTo: "",
+  status: "",
+});
+const SEARCH_STATEMENT: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    {
+      key: "merchantId",
+      label: "商户",
+      type: "select",
+      loader: loadMerchantSelectOptions,
+      placeholder: "搜索商户名称或编号",
+    },
+    {
+      key: "channelType",
+      label: "渠道类型",
+      type: "select",
+      options: CHANNEL_TYPES.map((t) => ({ label: t.label, value: t.value })),
+      placeholder: "全部",
+    },
+    {
+      key: "billDateFrom",
+      label: "账期起",
+      type: "date",
+      attrs: {
+        type: "date",
+        valueFormat: "YYYY-MM-DD",
+        placeholder: "开始日期",
+      },
+    },
+    {
+      key: "billDateTo",
+      label: "账期止",
+      type: "date",
+      attrs: {
+        type: "date",
+        valueFormat: "YYYY-MM-DD",
+        placeholder: "结束日期",
+      },
+    },
+    {
+      key: "status",
+      label: "状态",
+      type: "select",
+      options: RECON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+      placeholder: "全部",
+    },
+  ],
+};
 const rows = ref<ReconciliationStatementVO[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
-const statementTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const statementTable = ref<{
+  goto: (page?: number, size?: number) => Promise<void>;
+} | null>(null);
 
-async function loadStatementPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ReconciliationStatementVO>> {
+async function loadStatementPage({
+  page,
+  pageSize: size,
+}: ReTableLoadParams): Promise<RePageResult<ReconciliationStatementVO>> {
   loading.value = true;
   try {
+    const model = statementSearch.value;
     const result = await fetchStatementPage({
       pageNum: page,
       pageSize: size,
-      merchantId: filters.merchantId ? Number(filters.merchantId) : undefined,
-      channelType: filters.channelType || undefined,
-      billDateFrom: filters.billDateFrom || undefined,
-      billDateTo: filters.billDateTo || undefined,
-      status: filters.status || undefined,
+      merchantId: model.merchantId ? Number(model.merchantId) : undefined,
+      channelType: String(model.channelType ?? "") || undefined,
+      billDateFrom: String(model.billDateFrom ?? "") || undefined,
+      billDateTo: String(model.billDateTo ?? "") || undefined,
+      status: String(model.status ?? "") || undefined,
     });
     return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
@@ -60,22 +145,15 @@ async function loadStatementPage({ page, pageSize: size }: ReTableLoadParams): P
   }
 }
 
-function onStatementsLoaded(result: RePageResult<ReconciliationStatementVO>): void {
+function onStatementsLoaded(
+  result: RePageResult<ReconciliationStatementVO>,
+): void {
   rows.value = result.data ?? result.records ?? [];
   total.value = result.total ?? 0;
 }
 
 async function load(page = pageNum.value): Promise<void> {
   await statementTable.value?.goto(page, pageSize.value);
-}
-
-function resetFilters(): void {
-  filters.merchantId = "";
-  filters.channelType = "";
-  filters.billDateFrom = "";
-  filters.billDateTo = "";
-  filters.status = "";
-  void load(1);
 }
 
 function statusTag(status: string): TagType {
@@ -88,8 +166,12 @@ const pageSummary = computed(() => {
   for (const row of rows.value) {
     diffCount += row.diffCount ?? 0;
   }
-  const channelAmount = sumDecimalStrings(rows.value.map((row) => row.channelAmount));
-  const localAmount = sumDecimalStrings(rows.value.map((row) => row.localAmount));
+  const channelAmount = sumDecimalStrings(
+    rows.value.map((row) => row.channelAmount),
+  );
+  const localAmount = sumDecimalStrings(
+    rows.value.map((row) => row.localAmount),
+  );
   return {
     channelAmount,
     localAmount,
@@ -101,10 +183,10 @@ const pageSummary = computed(() => {
 
 /** 从对账单直接跳到差异列表并按该单据过滤（复现真实排查路径） */
 function jumpToDiffs(row: ReconciliationStatementVO): void {
-  dFilters.statementNo = row.statementNo;
-  dFilters.merchantId = "";
-  dFilters.channelType = row.channelType ?? "";
-  dFilters.diffType = "";
+  diffSearch.value.statementNo = row.statementNo;
+  diffSearch.value.merchantId = "";
+  diffSearch.value.channelType = row.channelType ?? "";
+  diffSearch.value.diffType = "";
   activeTab.value = "diffs";
   void loadDiffs(1);
 }
@@ -113,15 +195,29 @@ function jumpToDiffs(row: ReconciliationStatementVO): void {
 const runVisible = ref(false);
 const runSubmitting = ref(false);
 const runForm = reactive({ merchantId: "", channelType: "", billDate: "" });
+const reconChannelCount = ref<number | null>(null);
 
 function openRun(): void {
   runForm.merchantId = "";
   runForm.channelType = "";
   runForm.billDate = "";
   runVisible.value = true;
+  void fetchChannelList({ status: 1 })
+    .then((channels) => {
+      reconChannelCount.value = channels.filter((channel) =>
+        ["WECHAT", "ALIPAY"].includes(channel.channelType),
+      ).length;
+    })
+    .catch(() => {
+      reconChannelCount.value = null;
+    });
 }
 
 async function submitRun(): Promise<void> {
+  if (reconChannelCount.value === 0) {
+    ElMessage.warning("当前没有启用的微信/支付宝渠道，无法触发对账");
+    return;
+  }
   const scope =
     runForm.merchantId || runForm.channelType || runForm.billDate
       ? `商户=${runForm.merchantId || "全部"}、渠道=${runForm.channelType || "全部"}、账期=${runForm.billDate || "最近账期"}`
@@ -130,7 +226,11 @@ async function submitRun(): Promise<void> {
     await ElMessageBox.confirm(
       `将按「${scope}」重新执行对账并生成对账单，已有同账期对账单可能被覆盖，确认执行？`,
       "触发对账",
-      { type: "warning", confirmButtonText: "执行对账", cancelButtonText: "取消" },
+      {
+        type: "warning",
+        confirmButtonText: "执行对账",
+        cancelButtonText: "取消",
+      },
     );
   } catch {
     return; // 用户取消
@@ -163,7 +263,9 @@ const statementDiffsLoading = ref(false);
 const statementDetailError = ref("");
 const statementDiffsError = ref("");
 
-async function openStatementDetail(row: ReconciliationStatementVO): Promise<void> {
+async function openStatementDetail(
+  row: ReconciliationStatementVO,
+): Promise<void> {
   statementDetail.value = null;
   statementDiffs.value = [];
   statementDetailError.value = "";
@@ -174,10 +276,20 @@ async function openStatementDetail(row: ReconciliationStatementVO): Promise<void
     fetchStatementDetail(row.statementNo),
     fetchStatementDiffs(row.statementNo),
   ]);
-  if (statementResult.status === "fulfilled") statementDetail.value = statementResult.value;
-  else statementDetailError.value = statementResult.reason instanceof Error ? statementResult.reason.message : "加载对账单详情失败";
-  if (diffsResult.status === "fulfilled") statementDiffs.value = diffsResult.value;
-  else statementDiffsError.value = diffsResult.reason instanceof Error ? diffsResult.reason.message : "加载单据差异失败";
+  if (statementResult.status === "fulfilled")
+    statementDetail.value = statementResult.value;
+  else
+    statementDetailError.value =
+      statementResult.reason instanceof Error
+        ? statementResult.reason.message
+        : "加载对账单详情失败";
+  if (diffsResult.status === "fulfilled")
+    statementDiffs.value = diffsResult.value;
+  else
+    statementDiffsError.value =
+      diffsResult.reason instanceof Error
+        ? diffsResult.reason.message
+        : "加载单据差异失败";
   statementDiffsLoading.value = false;
 }
 
@@ -198,7 +310,8 @@ async function openDetail(row: ReconciliationStatementVO): Promise<void> {
     detailRows.value = await fetchStatementDiffs(row.statementNo);
   } catch (error) {
     detailRows.value = [];
-    detailError.value = error instanceof Error ? error.message : "加载差异明细失败";
+    detailError.value =
+      error instanceof Error ? error.message : "加载差异明细失败";
   } finally {
     detailLoading.value = false;
   }
@@ -209,28 +322,77 @@ function diffTag(type: string): TagType {
 }
 
 // ==================== 差异列表 ====================
-const dFilters = reactive({ statementNo: "", merchantId: "", channelType: "", diffType: "" });
+/** 差异筛选（ReTable 自带 ReSearch 的双向模型） */
+const diffSearch = ref<Record<string, unknown>>({
+  statementNo: "",
+  merchantId: "",
+  channelType: "",
+  diffType: "",
+});
+const SEARCH_DIFF: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    {
+      key: "statementNo",
+      label: "对账单号",
+      type: "input",
+      placeholder: "对账单号",
+    },
+    {
+      key: "merchantId",
+      label: "商户",
+      type: "select",
+      loader: loadMerchantSelectOptions,
+      placeholder: "搜索商户名称或编号",
+    },
+    {
+      key: "channelType",
+      label: "渠道类型",
+      type: "select",
+      options: CHANNEL_TYPES.map((t) => ({ label: t.label, value: t.value })),
+      placeholder: "全部",
+    },
+    {
+      key: "diffType",
+      label: "差异类型",
+      type: "select",
+      options: RECON_DIFF_TYPES.map((t) => ({
+        label: t.label,
+        value: t.value,
+      })),
+      placeholder: "全部",
+    },
+  ],
+};
 const dRows = ref<ReconciliationDiffVO[]>([]);
 const dTotal = ref(0);
 const dPageNum = ref(1);
 const dPageSize = ref(10);
 const dLoading = ref(false);
-const diffTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const diffTable = ref<{
+  goto: (page?: number, size?: number) => Promise<void>;
+} | null>(null);
 
-async function loadDiffPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ReconciliationDiffVO>> {
+async function loadDiffPage({
+  page,
+  pageSize: size,
+}: ReTableLoadParams): Promise<RePageResult<ReconciliationDiffVO>> {
   dLoading.value = true;
   try {
+    const model = diffSearch.value;
     const result = await fetchDiffPage({
       pageNum: page,
       pageSize: size,
-      statementNo: dFilters.statementNo.trim() || undefined,
-      merchantId: dFilters.merchantId ? Number(dFilters.merchantId) : undefined,
-      channelType: dFilters.channelType || undefined,
-      diffType: dFilters.diffType || undefined,
+      statementNo: String(model.statementNo ?? "").trim() || undefined,
+      merchantId: model.merchantId ? Number(model.merchantId) : undefined,
+      channelType: String(model.channelType ?? "") || undefined,
+      diffType: String(model.diffType ?? "") || undefined,
     });
     return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载对账差异失败");
+    ElMessage.error(
+      error instanceof Error ? error.message : "加载对账差异失败",
+    );
     return { data: [], total: 0 };
   } finally {
     dLoading.value = false;
@@ -245,131 +407,168 @@ function onDiffsLoaded(result: RePageResult<ReconciliationDiffVO>): void {
 async function loadDiffs(page = dPageNum.value): Promise<void> {
   await diffTable.value?.goto(page, dPageSize.value);
 }
-
-function resetDiffFilters(): void {
-  dFilters.statementNo = "";
-  dFilters.merchantId = "";
-  dFilters.channelType = "";
-  dFilters.diffType = "";
-  void loadDiffs(1);
-}
-
 </script>
 
 <template>
-  <div class="pay-page">
-    <PaymentSummary v-if="activeTab === 'statements'" scope="匹配对账单为分页总数 · 金额与差异数仅汇总本页" :loading="loading" :items="[
-      { label: '匹配对账单', value: total, unit: '张' },
-      { label: '本页渠道金额', value: pageSummary.channelAmount, unit: '元', tone: 'brand' },
-      { label: '本页本地金额', value: pageSummary.localAmount, unit: '元' },
-      { label: '本页金额差额', value: pageSummary.balance, unit: '元' },
-      { label: '本页差异', value: pageSummary.diffCount, unit: '条', tone: 'danger' },
-    ]" />
-    <PaymentSummary v-else scope="匹配差异为分页总数 · 差额合计仅统计本页差异行" :loading="dLoading" :items="[
-      { label: '匹配差异', value: dTotal, unit: '条' },
-      { label: '本页差额合计', value: sumDecimalStrings(dRows.map((row: ReconciliationDiffVO) => row.diffAmount)), unit: '元', tone: 'danger' },
-    ]" />
-    <div class="pay-card">
-      <div class="pay-toolbar">
-        <span class="pay-toolbar-title">渠道对账</span>
-        <span class="pay-toolbar-tip">
-          {{ activeTab === 'statements' ? '对账单与差异联动查询' : `当前差异查询共 ${dTotal} 条` }}
-        </span>
-         <ReButton type="primary" icon="RefreshRight" @click="openRun">触发对账</ReButton>
-      </div>
-
+  <div class="pay-page pay-page--recon">
+    <PaymentStatSummary
+      v-if="activeTab === 'statements'"
+      menu="reconciliation"
+      scope="匹配对账单为分页总数 · 金额与差异数仅汇总本页"
+      :loading="loading"
+      :fallback-items="[
+        { label: '匹配对账单', value: total, unit: '张' },
+        {
+          label: '本页渠道金额',
+          value: pageSummary.channelAmount,
+          unit: '元',
+          tone: 'brand',
+        },
+        { label: '本页本地金额', value: pageSummary.localAmount, unit: '元' },
+        { label: '本页金额差额', value: pageSummary.balance, unit: '元' },
+        {
+          label: '本页差异',
+          value: pageSummary.diffCount,
+          unit: '条',
+          tone: 'danger',
+        },
+      ]"
+    />
+    <PaymentSummary
+      v-else
+      scope="匹配差异为分页总数 · 差额合计仅统计本页差异行"
+      :loading="dLoading"
+      :items="[
+        { label: '匹配差异', value: dTotal, unit: '条' },
+        {
+          label: '本页差额合计',
+          value: sumDecimalStrings(
+            dRows.map((row: ReconciliationDiffVO) => row.diffAmount),
+          ),
+          unit: '元',
+          tone: 'danger',
+        },
+      ]"
+    />
+    <div class="pay-card pay-card--recon">
       <el-tabs v-model="activeTab">
         <!-- 对账单 -->
         <el-tab-pane label="对账单" name="statements">
-          <nav class="pay-queue" aria-label="对账单状态快捷筛选">
-            <button type="button" :aria-pressed="!filters.status" @click="filters.status = ''; load(1)">全部对账单</button>
-            <button v-for="state in RECON_STATUSES" :key="state.value" type="button" :aria-pressed="filters.status === state.value" @click="filters.status = state.value; load(1)">{{ state.label }}</button>
-          </nav>
-          <el-form inline :model="filters" @submit.prevent>
-            <ReFormItem label="商户ID">
-              <el-input v-model="filters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="load(1)" />
-            </ReFormItem>
-            <ReFormItem label="渠道类型">
-              <el-select v-model="filters.channelType" placeholder="全部" clearable style="width: 140px">
-                <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
-              </el-select>
-            </ReFormItem>
-            <ReFormItem label="账期起">
-              <ReDatePicker
-                v-model="filters.billDateFrom"
-                type="date"
-                placeholder="开始日期"
-                value-format="YYYY-MM-DD"
-                style="width: 150px"
-              />
-            </ReFormItem>
-            <ReFormItem label="账期止">
-              <ReDatePicker
-                v-model="filters.billDateTo"
-                type="date"
-                placeholder="结束日期"
-                value-format="YYYY-MM-DD"
-                style="width: 150px"
-              />
-            </ReFormItem>
-            <ReFormItem label="状态">
-              <el-select v-model="filters.status" placeholder="全部" clearable style="width: 130px">
-                <ReOption v-for="s in RECON_STATUSES" :key="s.value" :label="s.label" :value="s.value" />
-              </el-select>
-            </ReFormItem>
-            <ReFormItem>
-              <ReButton type="primary" :loading="loading" @click="load(1)">查询</ReButton>
-              <ReButton @click="resetFilters">重置</ReButton>
-            </ReFormItem>
-          </el-form>
-
-          <ReTable ref="statementTable" :loader="loadStatementPage" :loading="loading" v-model:page="pageNum" v-model:page-size="pageSize" :page-sizes="[10, 20, 50]" engine="element" class="pay-table" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" @load="onStatementsLoaded">
-            <el-table-column label="对账单号" min-width="190" show-overflow-tooltip>
-              <template #default="{ row }"><span class="pay-no">{{ row.statementNo }}</span></template>
+          <ReTable
+            ref="statementTable"
+            table-id="payment-reconciliation-statements"
+            :loader="loadStatementPage"
+            :loading="loading"
+            v-model:page="pageNum"
+            v-model:page-size="pageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="true"
+            v-model:search-model="statementSearch"
+            :search="SEARCH_STATEMENT"
+            :layout-table="{ fill: true }"
+            :config="{ selection: { enable: false } }"
+            @search="load(1)"
+            @search-reset="load(1)"
+            @load="onStatementsLoaded"
+          >
+            <template #toolbar>
+              <div class="pay-toolbar-actions pay-recon-actions">
+                <span class="pay-toolbar-tip">对账单与差异联动查询</span>
+                <ReButton type="primary" icon="RefreshRight" @click="openRun"
+                  >触发对账</ReButton
+                >
+              </div>
+            </template>
+            <el-table-column
+              label="对账单号"
+              min-width="190"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }"
+                ><span class="pay-no">{{ row.statementNo }}</span></template
+              >
             </el-table-column>
             <el-table-column label="商户ID" width="90" align="center">
               <template #default="{ row }">{{ row.merchantId }}</template>
             </el-table-column>
             <el-table-column label="渠道类型" width="110">
-              <template #default="{ row }">{{ enumLabel(CHANNEL_TYPES, row.channelType) }}</template>
+              <template #default="{ row }">{{
+                enumLabel(CHANNEL_TYPES, row.channelType)
+              }}</template>
             </el-table-column>
             <el-table-column label="账期" width="110">
               <template #default="{ row }">{{ row.billDate ?? "-" }}</template>
             </el-table-column>
             <el-table-column label="渠道笔数" width="100" align="right">
-              <template #default="{ row }">{{ row.channelCount ?? 0 }}</template>
+              <template #default="{ row }">{{
+                row.channelCount ?? 0
+              }}</template>
             </el-table-column>
             <el-table-column label="渠道金额" width="120" align="right">
-              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.channelAmount) }}</span></template>
+              <template #default="{ row }"
+                ><span class="pay-amount">{{
+                  fmtAmount(row.channelAmount)
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="本地笔数" width="100" align="right">
               <template #default="{ row }">{{ row.localCount ?? 0 }}</template>
             </el-table-column>
             <el-table-column label="本地金额" width="120" align="right">
-              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.localAmount) }}</span></template>
+              <template #default="{ row }"
+                ><span class="pay-amount">{{
+                  fmtAmount(row.localAmount)
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="差异数" width="90" align="center">
               <template #default="{ row }">
-                <ReTag :type="(row.diffCount ?? 0) > 0 ? 'danger' : 'success'" size="small">
+                <ReTag
+                  :type="(row.diffCount ?? 0) > 0 ? 'danger' : 'success'"
+                  size="small"
+                >
                   {{ row.diffCount ?? 0 }}
                 </ReTag>
               </template>
             </el-table-column>
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
-                <ReTag :type="statusTag(row.status)" size="small">{{ row.statusDesc ?? row.status }}</ReTag>
+                <ReTag :type="statusTag(row.status)" size="small">{{
+                  row.statusDesc ?? row.status
+                }}</ReTag>
               </template>
             </el-table-column>
-            <el-table-column label="失败原因" min-width="140" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.failReason ?? "-" }}</template>
+            <el-table-column
+              label="失败原因"
+              min-width="140"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">{{
+                row.failReason ?? "-"
+              }}</template>
             </el-table-column>
             <el-table-column label="生成时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+              <template #default="{ row }">{{
+                fmtTime(row.createdAt)
+              }}</template>
             </el-table-column>
             <el-table-column label="操作" width="250" fixed="right">
               <template #default="{ row }">
-                <ReButton layout="square" icon="View" tip="详情" @click="openStatementDetail(row)" />
-                <ReButton layout="square" type="primary" icon="Document" tip="差异明细" @click="openDetail(row)" />
+                <ReButton
+                  layout="square"
+                  icon="View"
+                  tip="详情"
+                  @click="openStatementDetail(row)"
+                />
+                <ReButton
+                  layout="square"
+                  type="primary"
+                  icon="Document"
+                  tip="差异明细"
+                  @click="openDetail(row)"
+                />
                 <ReButton
                   layout="square"
                   icon="Position"
@@ -387,58 +586,93 @@ function resetDiffFilters(): void {
 
         <!-- 差异列表 -->
         <el-tab-pane label="对账差异" name="diffs">
-          <nav class="pay-queue" aria-label="对账差异类型快捷筛选">
-            <button type="button" :aria-pressed="!dFilters.diffType" @click="dFilters.diffType = ''; loadDiffs(1)">全部差异</button>
-            <button v-for="kind in RECON_DIFF_TYPES" :key="kind.value" type="button" :aria-pressed="dFilters.diffType === kind.value" @click="dFilters.diffType = kind.value; loadDiffs(1)">{{ kind.label }}</button>
-          </nav>
-          <el-form inline :model="dFilters" @submit.prevent>
-            <ReFormItem label="对账单号">
-              <el-input v-model="dFilters.statementNo" placeholder="对账单号" clearable style="width: 200px" @keyup.enter="loadDiffs(1)" />
-            </ReFormItem>
-            <ReFormItem label="商户ID">
-              <el-input v-model="dFilters.merchantId" placeholder="商户ID" clearable style="width: 130px" @keyup.enter="loadDiffs(1)" />
-            </ReFormItem>
-            <ReFormItem label="渠道类型">
-              <el-select v-model="dFilters.channelType" placeholder="全部" clearable style="width: 140px">
-                <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
-              </el-select>
-            </ReFormItem>
-            <ReFormItem label="差异类型">
-              <el-select v-model="dFilters.diffType" placeholder="全部" clearable style="width: 170px">
-                <ReOption v-for="t in RECON_DIFF_TYPES" :key="t.value" :label="t.label" :value="t.value" />
-              </el-select>
-            </ReFormItem>
-            <ReFormItem>
-              <ReButton type="primary" :loading="dLoading" @click="loadDiffs(1)">查询</ReButton>
-              <ReButton @click="resetDiffFilters">重置</ReButton>
-            </ReFormItem>
-          </el-form>
-          <ReTable ref="diffTable" :loader="loadDiffPage" :loading="dLoading" v-model:page="dPageNum" v-model:page-size="dPageSize" :page-sizes="[10, 20, 50]" engine="element" class="pay-table" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" @load="onDiffsLoaded">
-            <el-table-column label="对账单号" min-width="190" show-overflow-tooltip>
-              <template #default="{ row }"><span class="pay-no">{{ row.statementNo ?? "-" }}</span></template>
+          <ReTable
+            ref="diffTable"
+            table-id="payment-reconciliation-diffs"
+            :loader="loadDiffPage"
+            :loading="dLoading"
+            v-model:page="dPageNum"
+            v-model:page-size="dPageSize"
+            :page-sizes="[10, 20, 50]"
+            engine="element"
+            class="pay-table"
+            :toolbar="true"
+            v-model:search-model="diffSearch"
+            :search="SEARCH_DIFF"
+            :layout-table="{ fill: true }"
+            :config="{ selection: { enable: false } }"
+            @search="loadDiffs(1)"
+            @search-reset="loadDiffs(1)"
+            @load="onDiffsLoaded"
+          >
+            <template #toolbar>
+              <div class="pay-toolbar-actions pay-recon-actions">
+                <span class="pay-toolbar-tip">对账单与差异联动查询</span>
+                <ReButton type="primary" icon="RefreshRight" @click="openRun"
+                  >触发对账</ReButton
+                >
+              </div>
+            </template>
+            <el-table-column
+              label="对账单号"
+              min-width="190"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }"
+                ><span class="pay-no">{{
+                  row.statementNo ?? "-"
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="差异类型" width="140">
               <template #default="{ row }">
                 <ReTag :type="diffTag(row.diffType)" size="small">
-                  {{ row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType) }}
+                  {{
+                    row.diffTypeDesc ??
+                    enumLabel(RECON_DIFF_TYPES, row.diffType)
+                  }}
                 </ReTag>
               </template>
             </el-table-column>
-            <el-table-column label="本地订单号" min-width="170" show-overflow-tooltip>
-              <template #default="{ row }"><span class="pay-no">{{ row.orderNo ?? "-" }}</span></template>
+            <el-table-column
+              label="本地订单号"
+              min-width="170"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }"
+                ><span class="pay-no">{{ row.orderNo ?? "-" }}</span></template
+              >
             </el-table-column>
-            <el-table-column label="渠道单号" min-width="170" show-overflow-tooltip>
-              <template #default="{ row }"><span class="pay-no">{{ row.thirdPartyNo ?? "-" }}</span></template>
+            <el-table-column
+              label="渠道单号"
+              min-width="170"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }"
+                ><span class="pay-no">{{
+                  row.thirdPartyNo ?? "-"
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="渠道金额" width="120" align="right">
-              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.channelAmount) }}</span></template>
+              <template #default="{ row }"
+                ><span class="pay-amount">{{
+                  fmtAmount(row.channelAmount)
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="本地金额" width="120" align="right">
-              <template #default="{ row }"><span class="pay-amount">{{ fmtAmount(row.localAmount) }}</span></template>
+              <template #default="{ row }"
+                ><span class="pay-amount">{{
+                  fmtAmount(row.localAmount)
+                }}</span></template
+              >
             </el-table-column>
             <el-table-column label="差额" width="110" align="right">
               <template #default="{ row }">
-                <span class="pay-amount pay-amount--out">{{ fmtAmount(row.diffAmount) }}</span>
+                <span class="pay-amount pay-amount--out">{{
+                  fmtAmount(row.diffAmount)
+                }}</span>
               </template>
             </el-table-column>
             <el-table-column label="备注" min-width="140" show-overflow-tooltip>
@@ -448,7 +682,9 @@ function resetDiffFilters(): void {
               <template #default="{ row }">{{ row.billDate ?? "-" }}</template>
             </el-table-column>
             <el-table-column label="发现时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+              <template #default="{ row }">{{
+                fmtTime(row.createdAt)
+              }}</template>
             </el-table-column>
             <template #empty>
               <div class="pay-empty">暂无对账差异</div>
@@ -459,14 +695,42 @@ function resetDiffFilters(): void {
     </div>
 
     <!-- 触发对账对话框 -->
-    <ReDialog v-model="runVisible" title="触发对账" width="480px" destroy-on-close>
-      <el-form label-width="120px">
-        <ReFormItem label="商户ID">
-          <el-input v-model="runForm.merchantId" placeholder="留空为全部商户" style="width: 240px" />
+    <ReDialog
+      v-model="runVisible"
+      title="触发对账"
+      width="480px"
+      destroy-on-close
+      class="pay-recon-run"
+    >
+      <el-form label-width="120px" class="pay-recon-run__form">
+        <ReAlert
+          v-if="reconChannelCount === 0"
+          title="当前没有启用的微信/支付宝渠道，无法触发对账"
+          type="warning"
+          show-icon
+          :closable="false"
+        />
+        <ReFormItem label="商户">
+          <PayMerchantSelect
+            v-model="runForm.merchantId"
+            width="240px"
+            placeholder="留空为全部商户"
+            aria-label="选择对账商户"
+          />
         </ReFormItem>
         <ReFormItem label="渠道类型">
-          <el-select v-model="runForm.channelType" placeholder="全部渠道" clearable style="width: 240px">
-            <ReOption v-for="t in CHANNEL_TYPES" :key="t.value" :label="t.label" :value="t.value" />
+          <el-select
+            v-model="runForm.channelType"
+            placeholder="全部渠道"
+            clearable
+            style="width: 240px"
+          >
+            <ReOption
+              v-for="t in CHANNEL_TYPES"
+              :key="t.value"
+              :label="t.label"
+              :value="t.value"
+            />
           </el-select>
         </ReFormItem>
         <ReFormItem label="账期日期">
@@ -481,7 +745,13 @@ function resetDiffFilters(): void {
       </el-form>
       <template #footer>
         <ReButton @click="runVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="runSubmitting" @click="submitRun">执行对账</ReButton>
+        <ReButton
+          type="primary"
+          :loading="runSubmitting"
+          :disabled="reconChannelCount === 0"
+          @click="submitRun"
+          >执行对账</ReButton
+        >
       </template>
     </ReDialog>
 
@@ -494,47 +764,99 @@ function resetDiffFilters(): void {
       destroy-on-close
       close-only
     >
-      <p class="pay-form-tip">账单摘要为当前列表快照，以下差异明细在打开时重新查询。</p>
-      <ReAlert v-if="detailError" :title="detailError" type="error" show-icon :closable="false" />
-      <ReDescriptions v-if="detailStatement" :column="3" border size="small" class="pay-desc">
-        <ReDescriptionsItem label="账期">{{ detailStatement.billDate ?? "-" }}</ReDescriptionsItem>
-        <ReDescriptionsItem label="商户ID">{{ detailStatement.merchantId }}</ReDescriptionsItem>
-        <ReDescriptionsItem label="渠道">{{ enumLabel(CHANNEL_TYPES, detailStatement.channelType) }}</ReDescriptionsItem>
+      <p class="pay-form-tip">
+        账单摘要为当前列表快照，以下差异明细在打开时重新查询。
+      </p>
+      <ReAlert
+        v-if="detailError"
+        :title="detailError"
+        type="error"
+        show-icon
+        :closable="false"
+      />
+      <ReDescriptions
+        v-if="detailStatement"
+        :column="3"
+        border
+        size="small"
+        class="pay-desc"
+      >
+        <ReDescriptionsItem label="账期">{{
+          detailStatement.billDate ?? "-"
+        }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户ID">{{
+          detailStatement.merchantId
+        }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="渠道">{{
+          enumLabel(CHANNEL_TYPES, detailStatement.channelType)
+        }}</ReDescriptionsItem>
         <ReDescriptionsItem label="渠道笔数/金额">
-          {{ detailStatement.channelCount ?? 0 }} / {{ fmtAmount(detailStatement.channelAmount) }}
+          {{ detailStatement.channelCount ?? 0 }} /
+          {{ fmtAmount(detailStatement.channelAmount) }}
         </ReDescriptionsItem>
         <ReDescriptionsItem label="本地笔数/金额">
-          {{ detailStatement.localCount ?? 0 }} / {{ fmtAmount(detailStatement.localAmount) }}
+          {{ detailStatement.localCount ?? 0 }} /
+          {{ fmtAmount(detailStatement.localAmount) }}
         </ReDescriptionsItem>
         <ReDescriptionsItem label="状态">
           {{ detailStatement.statusDesc ?? detailStatement.status }}
         </ReDescriptionsItem>
       </ReDescriptions>
-      <ReTable :data="detailRows" :loading="detailLoading" engine="element" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }" style="margin-top: 4px">
+      <ReTable
+        :data="detailRows"
+        :loading="detailLoading"
+        engine="element"
+        class="pay-table"
+        size="small"
+        :toolbar="false"
+        :layout-table="{ fill: false, minHeight: 0 }"
+        :config="{ selection: { enable: false } }"
+        style="margin-top: 4px"
+      >
         <el-table-column label="差异类型" width="140">
           <template #default="{ row }">
             <ReTag :type="diffTag(row.diffType)" size="small">
-              {{ row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType) }}
+              {{
+                row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType)
+              }}
             </ReTag>
           </template>
         </el-table-column>
-        <el-table-column label="本地订单号" min-width="160" show-overflow-tooltip>
+        <el-table-column
+          label="本地订单号"
+          min-width="160"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
         </el-table-column>
         <el-table-column label="渠道单号" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">{{ row.thirdPartyNo ?? "-" }}</template>
         </el-table-column>
         <el-table-column label="渠道金额" width="110" align="right">
-          <template #default="{ row }">{{ fmtAmount(row.channelAmount) }}</template>
+          <template #default="{ row }">{{
+            fmtAmount(row.channelAmount)
+          }}</template>
         </el-table-column>
         <el-table-column label="本地金额" width="110" align="right">
-          <template #default="{ row }">{{ fmtAmount(row.localAmount) }}</template>
+          <template #default="{ row }">{{
+            fmtAmount(row.localAmount)
+          }}</template>
         </el-table-column>
         <el-table-column label="差额" width="100" align="right">
-          <template #default="{ row }">{{ fmtAmount(row.diffAmount) }}</template>
+          <template #default="{ row }">{{
+            fmtAmount(row.diffAmount)
+          }}</template>
         </el-table-column>
         <template #empty>
-          <div class="pay-empty">{{ detailLoading ? '正在查询差异' : detailError ? '差异加载失败' : '该对账单无差异' }}</div>
+          <div class="pay-empty">
+            {{
+              detailLoading
+                ? "正在查询差异"
+                : detailError
+                  ? "差异加载失败"
+                  : "该对账单无差异"
+            }}
+          </div>
         </template>
       </ReTable>
       <template #footer>
@@ -551,84 +873,150 @@ function resetDiffFilters(): void {
       destroy-on-close
       close-only
     >
-      <ReAlert v-if="statementDetailError" :title="statementDetailError" type="error" show-icon :closable="false" />
+      <ReAlert
+        v-if="statementDetailError"
+        :title="statementDetailError"
+        type="error"
+        show-icon
+        :closable="false"
+      />
       <div v-loading="statementDiffsLoading" class="pay-detail">
-      <div v-if="statementDetail">
-        <ReDescriptions :column="2" border size="small" class="pay-desc">
-          <ReDescriptionsItem label="对账单号">
-            <span class="pay-no">{{ statementDetail.statementNo }}</span>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="状态">
-            <ReTag :type="statusTag(statementDetail.status)" size="small">
-              {{ statementDetail.statusDesc ?? statementDetail.status }}
-            </ReTag>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="商户ID">{{ statementDetail.merchantId }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="渠道ID">{{ statementDetail.channelId ?? "-" }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="渠道类型">
-            {{ enumLabel(CHANNEL_TYPES, statementDetail.channelType) }}
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="账期">{{ statementDetail.billDate ?? "-" }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="渠道笔数/金额">
-            {{ statementDetail.channelCount ?? 0 }} 笔 / {{ fmtAmount(statementDetail.channelAmount) }}
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="本地笔数/金额">
-            {{ statementDetail.localCount ?? 0 }} 笔 / {{ fmtAmount(statementDetail.localAmount) }}
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="差异笔数">
-            <ReTag :type="(statementDetail.diffCount ?? 0) > 0 ? 'danger' : 'success'" size="small">
-              {{ statementDetail.diffCount ?? 0 }}
-            </ReTag>
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="金额差额">
-            {{
-              subtractDecimalStrings(statementDetail.channelAmount, statementDetail.localAmount) ?? '—'
-            }}
-          </ReDescriptionsItem>
-          <ReDescriptionsItem label="生成时间">{{ fmtTime(statementDetail.createdAt) }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="更新时间">{{ fmtTime(statementDetail.updatedAt) }}</ReDescriptionsItem>
-          <ReDescriptionsItem label="失败原因" :span="2">
-            {{ statementDetail.failReason ?? "-" }}
-          </ReDescriptionsItem>
-        </ReDescriptions>
+        <div v-if="statementDetail">
+          <ReDescriptions :column="2" border size="small" class="pay-desc">
+            <ReDescriptionsItem label="对账单号">
+              <span class="pay-no">{{ statementDetail.statementNo }}</span>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="状态">
+              <ReTag :type="statusTag(statementDetail.status)" size="small">
+                {{ statementDetail.statusDesc ?? statementDetail.status }}
+              </ReTag>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="商户ID">{{
+              statementDetail.merchantId
+            }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="渠道ID">{{
+              statementDetail.channelId ?? "-"
+            }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="渠道类型">
+              {{ enumLabel(CHANNEL_TYPES, statementDetail.channelType) }}
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="账期">{{
+              statementDetail.billDate ?? "-"
+            }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="渠道笔数/金额">
+              {{ statementDetail.channelCount ?? 0 }} 笔 /
+              {{ fmtAmount(statementDetail.channelAmount) }}
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="本地笔数/金额">
+              {{ statementDetail.localCount ?? 0 }} 笔 /
+              {{ fmtAmount(statementDetail.localAmount) }}
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="差异笔数">
+              <ReTag
+                :type="
+                  (statementDetail.diffCount ?? 0) > 0 ? 'danger' : 'success'
+                "
+                size="small"
+              >
+                {{ statementDetail.diffCount ?? 0 }}
+              </ReTag>
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="金额差额">
+              {{
+                subtractDecimalStrings(
+                  statementDetail.channelAmount,
+                  statementDetail.localAmount,
+                ) ?? "—"
+              }}
+            </ReDescriptionsItem>
+            <ReDescriptionsItem label="生成时间">{{
+              fmtTime(statementDetail.createdAt)
+            }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="更新时间">{{
+              fmtTime(statementDetail.updatedAt)
+            }}</ReDescriptionsItem>
+            <ReDescriptionsItem label="失败原因" :span="2">
+              {{ statementDetail.failReason ?? "-" }}
+            </ReDescriptionsItem>
+          </ReDescriptions>
 
-        <div class="pay-toolbar" style="margin-top: 4px">
-          <span class="pay-toolbar-title">差异明细</span>
-          <ReButton
-            v-if="statementDiffs.length"
-            layout="square"
-            icon="Position"
-            tip="去差异列表处理"
-            @click="jumpToDiffs(statementDetail)"
-          />
+          <div class="pay-toolbar" style="margin-top: 4px">
+            <span class="pay-toolbar-title">差异明细</span>
+            <ReButton
+              v-if="statementDiffs.length"
+              layout="square"
+              icon="Position"
+              tip="去差异列表处理"
+              @click="jumpToDiffs(statementDetail)"
+            />
+          </div>
         </div>
-      </div>
-      <ReAlert v-if="statementDiffsError" :title="statementDiffsError" type="error" show-icon :closable="false" />
-        <ReTable :data="statementDiffs" engine="element" class="pay-table" size="small" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+        <ReAlert
+          v-if="statementDiffsError"
+          :title="statementDiffsError"
+          type="error"
+          show-icon
+          :closable="false"
+        />
+        <ReTable
+          :data="statementDiffs"
+          engine="element"
+          class="pay-table"
+          size="small"
+          :toolbar="false"
+          :layout-table="{ fill: false, minHeight: 0 }"
+          :config="{ selection: { enable: false } }"
+        >
           <el-table-column label="差异类型" width="140">
             <template #default="{ row }">
               <ReTag :type="diffTag(row.diffType)" size="small">
-                {{ row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType) }}
+                {{
+                  row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType)
+                }}
               </ReTag>
             </template>
           </el-table-column>
-          <el-table-column label="本地订单号" min-width="170" show-overflow-tooltip>
+          <el-table-column
+            label="本地订单号"
+            min-width="170"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
           </el-table-column>
-          <el-table-column label="渠道单号" min-width="170" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.thirdPartyNo ?? "-" }}</template>
+          <el-table-column
+            label="渠道单号"
+            min-width="170"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{
+              row.thirdPartyNo ?? "-"
+            }}</template>
           </el-table-column>
           <el-table-column label="渠道金额" width="110" align="right">
-            <template #default="{ row }">{{ fmtAmount(row.channelAmount) }}</template>
+            <template #default="{ row }">{{
+              fmtAmount(row.channelAmount)
+            }}</template>
           </el-table-column>
           <el-table-column label="本地金额" width="110" align="right">
-            <template #default="{ row }">{{ fmtAmount(row.localAmount) }}</template>
+            <template #default="{ row }">{{
+              fmtAmount(row.localAmount)
+            }}</template>
           </el-table-column>
           <el-table-column label="差额" width="100" align="right">
-            <template #default="{ row }">{{ fmtAmount(row.diffAmount) }}</template>
+            <template #default="{ row }">{{
+              fmtAmount(row.diffAmount)
+            }}</template>
           </el-table-column>
           <template #empty>
-            <div class="pay-empty">{{ statementDiffsLoading ? '正在查询差异' : statementDiffsError ? '差异加载失败' : '该对账单无差异' }}</div>
+            <div class="pay-empty">
+              {{
+                statementDiffsLoading
+                  ? "正在查询差异"
+                  : statementDiffsError
+                    ? "差异加载失败"
+                    : "该对账单无差异"
+              }}
+            </div>
           </template>
         </ReTable>
       </div>

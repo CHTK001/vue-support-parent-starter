@@ -37,6 +37,113 @@
   padding-bottom: 4px;
 }
 
+/* ReTable 自带 ReSearch：与表格贴合（去外边距/自带底色），控件统一 36px 高度与边框 */
+.pay-page .koi-search.koi-search {
+  margin: 0;
+  background: transparent;
+  border-radius: 0;
+}
+.pay-page .koi-search .el-input__wrapper,
+.pay-page .koi-search .el-select__wrapper,
+.pay-page .koi-search .el-range-editor {
+  min-height: 36px;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  background: var(--bg-container);
+}
+.pay-page .koi-search .el-input__wrapper.is-focus,
+.pay-page .koi-search .el-select__wrapper.is-focused,
+.pay-page .koi-search .el-range-editor.is-active {
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.pay-page .koi-search .el-range-input {
+  height: 34px;
+}
+/* 卡片间距收紧到 4px（与 ReTable 内部间距一致），避免大片留白 */
+.pay-page.pay-page { gap: 4px; }
+
+/* 钱包订单创建按钮单独成一条卡片操作行，不再裸露在页面底色上 */
+.pay-order-actions {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+/* 钱包管理按业务保留一整张大卡：内部搜索/表格不再各自成卡 */
+.pay-page .pay-card.pay-card--wallet.pay-card--wallet {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.pay-page .pay-card--wallet .re-table__search.re-table__search {
+  margin-bottom: 0;
+  padding: 12px 16px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pay-page .pay-card--wallet .re-table__main.re-table__main {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 每个模块独立卡片：外层 pay-card 只作容器，搜索区与表格各自成卡，间距露出页面底色 */
+.pay-page .pay-card:has(.re-table) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.pay-page .re-table__search.re-table__search {
+  margin-bottom: 4px;
+  padding: 12px 16px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.pay-page .re-table__main.re-table__main,
+.pay-page .re-table__view.re-table__view {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+/* 占位文案不做加粗（下拉/输入统一常规字重） */
+.pay-page .el-select__placeholder.el-select__placeholder,
+.pay-page .el-select__placeholder.el-select__placeholder span {
+  font-weight: 400;
+}
+
+/* 时间段快捷日期：Element Plus shortcuts 只有纯文本，图标由 PayDateRange 注入到按钮内 */
+.el-picker-panel__shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.el-picker-panel__shortcut .pay-date-shortcut-icon {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  position: relative;
+  top: 2px;
+  right: 1px;
+}
+
 /* ---------- 表格卡片 ---------- */
 .pay-card {
   background: var(--bg-container);
@@ -63,14 +170,247 @@
   min-height: 0;
 }
 
-.pay-page--config { height: 100%; min-height: 0; }
-.pay-card--config { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-.pay-card--config > .pay-global-form { flex: 1 1 0; overflow: auto; width: 100%; max-width: 100%; min-height: 0; box-sizing: border-box; }
-.pay-global-form .el-input, .pay-global-form .el-textarea { max-width: 640px; }
-.pay-global-form .el-form-item__content { gap: 8px; }
-.pay-merchant-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pay-merchant-methods .pay-method-logo { width: 14px; height: 14px; flex-basis: 14px; color: inherit; }
-.pay-merchant-methods .pay-method-logo svg { width: 14px; height: 14px; }
+.pay-page--partition {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--partition {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-card--partition > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 钱包管理：账户主面（无页签），页/卡片/表格逐层吃满高度，卡片内左右留 12px 边距。 */
+.pay-page--wallet {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--wallet {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.pay-card--wallet > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+/* 账户主面工具栏：余额显隐 + 账户口径说明 */
+.pay-wallet-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pay-wallet-toolbar__hint {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+/* 账户详情：余额概览 + 分区（消费订单 / 钱包流水） */
+.pay-wallet-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pay-wallet-detail__balances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.pay-wallet-detail__balance {
+  background: var(--bg-fill);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+}
+.pay-wallet-detail__balance dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.pay-wallet-detail__balance dd {
+  margin: 4px 0 0;
+  font: 600 18px var(--font-mono, ui-monospace, monospace);
+  color: var(--text-primary);
+}
+.pay-wallet-detail__section .pay-toolbar {
+  padding-left: 0;
+  padding-right: 0;
+}
+.pay-amount--masked {
+  letter-spacing: 2px;
+  color: var(--text-tertiary);
+}
+
+/* 提现审核：状态筛选已并入过滤栏；页/卡片/表格逐层吃满高度，卡片内左右留 12px 边距。 */
+.pay-page--withdrawal {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--withdrawal {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.pay-card--withdrawal > .pay-toolbar {
+  flex: 0 0 auto;
+}
+.pay-card--withdrawal > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 支付订单 / 交易流水 / 退款管理：页/卡片/表格逐层吃满高度。 */
+.pay-page--orders,
+.pay-page--transactions,
+.pay-page--refunds {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--orders,
+.pay-card--transactions,
+.pay-card--refunds {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-card--orders > .pay-toolbar,
+.pay-card--transactions > .pay-toolbar,
+.pay-card--refunds > .pay-toolbar {
+  flex: 0 0 auto;
+}
+.pay-card--orders > .pay-table,
+.pay-card--transactions > .pay-table,
+.pay-card--refunds > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 商品管理：统计表固定高度，卡片与表格逐层吃满剩余高度（与订单/流水页同口径）。 */
+.pay-page--products {
+  height: 100%;
+  min-height: 0;
+}
+.pay-page--products > .prod-stats {
+  flex: 0 0 auto;
+}
+.pay-page--products > .pay-card--products {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-page--products > .pay-card--products > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.pay-page--recon {
+  height: 100%;
+  min-height: 0;
+}
+.pay-page--recon > .pay-card--recon {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-page--recon > .pay-card--recon > .el-tabs {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-page--recon > .pay-card--recon > .el-tabs > .el-tabs__content {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.pay-page--recon .el-tabs__content .el-tab-pane {
+  height: 100%;
+  min-height: 0;
+}
+/* 触发对账按钮随表进入 ReTable 工具行，右对齐；页签栏与表格用不同底色拉开层级 */
+.pay-recon-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+.pay-page--recon > .pay-card--recon > .el-tabs > .el-tabs__header {
+  margin: 0;
+  padding: 2px 16px 0;
+  background: var(--bg-fill);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pay-page--recon > .pay-card--recon > .el-tabs > .el-tabs__content {
+  padding: 0 6px 6px;
+}
+/* ReSelect 的 placeholder 同时带 selected-item 类，后续 600 字重规则会覆盖 400；此处显式压回普通字重 */
+.pay-recon-run .el-select__placeholder,
+.pay-recon-run .el-select__selected-item.is-transparent {
+  font-weight: 400 !important;
+  color: var(--text-tertiary) !important;
+}
+
+.pay-lifecycle {
+  height: 320px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  overflow: hidden;
+}
+
+.pay-page--config {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--config {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-card--config > .pay-global-form {
+  flex: 1 1 0;
+  overflow: auto;
+  width: 100%;
+  max-width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.pay-global-form .el-input,
+.pay-global-form .el-textarea {
+  max-width: 640px;
+}
+.pay-global-form .el-form-item__content {
+  gap: 8px;
+}
+.pay-merchant-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pay-merchant-methods .pay-method-logo {
+  width: 14px;
+  height: 14px;
+  flex-basis: 14px;
+  color: inherit;
+}
+.pay-merchant-methods .pay-method-logo svg {
+  width: 14px;
+  height: 14px;
+}
 
 .pay-toolbar {
   display: flex;
@@ -97,35 +437,112 @@
   width: 100%;
 }
 
-.pay-card > .pay-table { border-radius: 0; }
-.pay-card > .pay-toolbar + .pay-table { border-top: 1px solid var(--border-subtle); }
-.pay-card > .pay-pagination { padding: 8px 12px; border-top: 1px solid var(--border-subtle); }
-.pay-card > .pay-toolbar + .el-tabs { padding: 0 6px; }
-.pay-card > .el-tabs { padding: 0 6px; }
-.pay-card .el-tabs__header { margin-bottom: 4px; }
-.pay-card > .el-form { padding: 8px 16px 0; }
-.pay-card .el-tabs .pay-toolbar { padding-right: 0; padding-left: 0; }
-.pay-card > .pay-toolbar:last-child { justify-content: flex-start; flex-wrap: wrap; }
+.pay-card > .pay-table {
+  border-radius: 0;
+}
+.pay-card > .pay-toolbar + .pay-table {
+  border-top: 1px solid var(--border-subtle);
+}
+.pay-card > .pay-pagination {
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.pay-card > .pay-toolbar + .el-tabs {
+  padding: 0 6px;
+}
+.pay-card > .el-tabs {
+  padding: 0 6px;
+}
+.pay-card .el-tabs__header {
+  margin-bottom: 4px;
+}
+.pay-card > .el-form {
+  padding: 8px 16px 0;
+}
+.pay-card .el-tabs .pay-toolbar {
+  padding-right: 0;
+  padding-left: 0;
+}
+.pay-card > .pay-toolbar:last-child:not(.pay-form-actions) {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
 
-/* 清算摘要与队列切换；所有值由当前接口响应提供。 */
-.pay-summary { background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
-.pay-summary__scope { padding: 8px 16px 0; color: var(--text-tertiary); font-size: 12px; }
-.pay-summary__items { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0; }
-.pay-summary__item { padding: 8px 16px 12px; min-width: 0; }
-.pay-summary__item dt { color: var(--text-secondary); font-size: 12px; }
-.pay-summary__item dd { margin: 4px 0 0; font: 600 20px var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
-.pay-summary__item small { margin-left: 4px; font: 400 12px var(--font-family); color: var(--text-tertiary); }
-.pay-queue { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
-.pay-queue button { appearance: none; cursor: pointer; border: 0; border-radius: var(--radius-md); padding: 4px 8px; font: inherit; font-size: 13px; background: var(--bg-fill); color: var(--text-secondary); }
-.pay-queue button[aria-pressed="true"] { background: var(--el-color-primary-light-9); color: var(--brand-500); font-weight: 600; }
-.pay-queue button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
-.pay-section-title { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
-.pay-form .pay-section-title { border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; }
-.pay-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.pay-workspace > * { min-width: 0; }
-.pay-drawer { max-width: 100%; }
-.pay-drawer .el-drawer__header { color: var(--text-primary); margin-bottom: 4px; }
-.pay-drawer .el-descriptions__cell { overflow-wrap: anywhere; }
+/* 清算摘要：外层只做「口径说明 + 卡片组间距」，卡片表面完全由 ReStatsCard / ReStatCard 提供，
+   避免出现「卡片里再套卡片」的双层底色。 */
+.pay-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.pay-summary__scope {
+  padding: 0 2px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pay-summary .re-stats-card {
+  margin: 0;
+}
+.pay-queue {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pay-queue button {
+  appearance: none;
+  cursor: pointer;
+  border: 0;
+  border-radius: var(--radius-md);
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+}
+.pay-queue button[aria-pressed="true"] {
+  background: var(--el-color-primary-light-9);
+  color: var(--brand-500);
+  font-weight: 600;
+}
+.pay-queue button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.pay-section-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.pay-form .pay-section-title {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 4px;
+}
+.pay-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.pay-workspace > * {
+  min-width: 0;
+}
+.pay-drawer {
+  max-width: 100%;
+}
+.pay-drawer .el-drawer__header {
+  color: var(--text-primary);
+  margin-bottom: 4px;
+}
+.pay-drawer .el-descriptions__cell {
+  overflow-wrap: anywhere;
+}
 
 .pay-config-stack {
   display: flex;
@@ -142,10 +559,14 @@
   overflow: hidden;
 }
 
-.pay-config-section > .el-form { padding: 8px 16px 0; }
+.pay-config-section > .el-form {
+  padding: 8px 16px 0;
+}
 
 .pay-config-section .el-input,
-.pay-config-section .el-input-number { max-width: 100%; }
+.pay-config-section .el-input-number {
+  max-width: 100%;
+}
 
 .pay-config-hint {
   margin: 0;
@@ -164,117 +585,541 @@
 }
 
 /* 支付方式卡片沿用 koi 色彩与组件留白。 */
-.pay-methods, .pay-method-card { display: flex; flex-direction: column; gap: 16px; }
-.pay-methods-context, .pay-method-card__head, .pay-method-unconfigured,
-.pay-method-channel__name, .pay-method-channel__actions, .pay-channel-context {
-  display: flex; align-items: center; gap: 8px;
+.pay-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
-.pay-methods-context, .pay-method-unconfigured { justify-content: space-between; }
-.pay-methods-context > div, .pay-method-card__heading { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pay-method-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.pay-method-card { min-width: 0; padding: 16px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
-.pay-method-card.is-active { border-color: var(--status-success); background: color-mix(in srgb, var(--status-success) 8%, var(--bg-container)); }
-.pay-method-card.is-active > .pay-method-card__head > .pay-method-logo { color: var(--status-success); }
-.pay-method-card.is-disabled > .pay-method-card__head > .pay-method-logo { filter: grayscale(1); opacity: 0.5; }
-.pay-method-card__heading { flex: 1; }
-.pay-method-card__heading > .re-tag { align-self: flex-start; }
-.pay-method-card > .el-button { align-self: flex-start; }
-.pay-method-logo { display: inline-flex; width: 36px; height: 36px; flex: 0 0 36px; align-items: center; justify-content: center; color: var(--el-color-primary); }
-.pay-method-logo svg { width: 28px; height: 28px; }
-.pay-method-channel { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 12px; }
-.pay-method-channel__name { flex-wrap: wrap; overflow-wrap: anywhere; }
-.pay-method-channel__actions .el-segmented { margin-right: auto; }
-.pay-method-channel__actions { flex-wrap: wrap; }
-.pay-channel-context { margin-bottom: 16px; color: var(--text-primary); }
-.pay-channel-form .el-select { flex: 1; min-width: 0; }
-.pay-channel-form .el-form-item__content { gap: 6px; }
-.pay-channel-form .pay-form-tip { margin-top: 0; }
-.pay-merchant-form .el-input { width: 100%; max-width: 320px; }
-.pay-input-tip.el-icon { display: inline-flex; flex: 0 0 16px; width: 16px; height: 16px; padding: 0; color: var(--text-secondary); cursor: help; font-size: 14px; line-height: 1; }
-.pay-input-tip:hover { color: var(--brand-500); }
-.pay-input-tip:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
-.pay-textarea-tip { position: relative; width: 100%; min-width: 0; }
-.pay-textarea-tip > .pay-input-tip { position: absolute; top: 6px; right: 8px; }
-.pay-textarea-tip .el-textarea__inner { padding-right: 38px; }
-.pay-select-tip { position: relative; width: 100%; min-width: 0; }
-.pay-select-tip > .pay-input-tip { position: absolute; inset-inline-end: 34px; top: 50%; transform: translateY(-50%); }
-.pay-select-tip .el-select__suffix { padding-inline-start: 24px; }
+.pay-method-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pay-methods-context,
+.pay-method-card__head,
+.pay-method-unconfigured,
+.pay-method-channel__name,
+.pay-method-channel__actions,
+.pay-channel-context {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pay-methods-context,
+.pay-method-unconfigured {
+  justify-content: space-between;
+}
+.pay-methods-context > div,
+.pay-method-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pay-method-card-shell {
+  min-width: 0;
+  border-radius: var(--radius-md);
+}
+.pay-method-card-shell > .pay-method-card {
+  height: 100%;
+}
+.pay-method-card[data-method="WALLET"] > .pay-method-channel__actions {
+  margin-top: auto;
+}
+.pay-method-card-shell .re-ribbon--top-right {
+  top: calc(var(--ribbon-offset) + 7px);
+}
+.pay-method-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+}
+.pay-method-card.is-disabled > .pay-method-card__head > .pay-method-logo {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+.pay-method-card__heading {
+  flex: 1;
+}
+.pay-method-card__heading > .re-tag {
+  align-self: flex-start;
+}
+.pay-method-card > .el-button {
+  align-self: flex-start;
+}
+.pay-method-logo {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-color-primary);
+}
+.pay-method-logo svg {
+  width: 28px;
+  height: 28px;
+}
+.pay-method-channel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 12px;
+}
+.pay-method-channel__name {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.pay-method-channel__actions .el-segmented {
+  margin-right: auto;
+}
+.pay-method-channel__actions {
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.pay-channel-context {
+  margin-bottom: 16px;
+  color: var(--text-primary);
+}
+.pay-channel-form .el-select {
+  flex: 1;
+  min-width: 0;
+}
+.pay-channel-form .el-form-item__content {
+  gap: 6px;
+}
+.pay-channel-form .pay-form-tip {
+  margin-top: 0;
+}
+.pay-merchant-form .el-input {
+  width: 100%;
+  max-width: 320px;
+}
+.pay-input-tip.el-icon {
+  display: inline-flex;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--text-secondary);
+  cursor: help;
+  font-size: 14px;
+  line-height: 1;
+}
+.pay-input-tip:hover {
+  color: var(--brand-500);
+}
+.pay-input-tip:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+.pay-textarea-tip {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.pay-textarea-tip > .pay-input-tip {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+}
+.pay-textarea-tip .el-textarea__inner {
+  padding-right: 38px;
+}
+.pay-select-tip {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.pay-select-tip > .pay-input-tip {
+  position: absolute;
+  inset-inline-end: 34px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pay-select-tip .el-select__suffix {
+  padding-inline-start: 24px;
+}
 
 /* 优惠券券面列表：分页与加载仍由 ReTable 管理。 */
-.pay-card--coupons { position: relative; overflow: visible; border: 0; background: transparent; box-shadow: none; }
-.pay-page--coupons { height: 100%; min-height: 0; }
-.pay-card--coupons { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-.pay-card--coupons > section { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
-.pay-card--coupons > section > .pay-table { flex: 1 1 0; min-height: 0; }
-.pay-coupons-filter-panel { flex: 0 0 auto; overflow: hidden; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
-.pay-coupons-toolbar { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
-.pay-coupons-toolbar__heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; min-width: 0; }
-.pay-coupons-toolbar__heading strong { color: var(--text-primary); font-size: 14px; }
-.pay-coupons-toolbar__heading span { color: var(--text-tertiary); font-size: 12px; }
-.pay-coupons-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px 4px; background: transparent; }
-.pay-coupons-filters .el-form-item { margin: 0; }
-.pay-coupons-filters .pay-filter-actions { padding: 0; }
-.pay-coupons-filter-panel > .pay-queue { flex: 0 0 auto; border: 0; border-top: 1px solid var(--border-subtle); border-radius: 0; }
-.pay-field-with-tip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
-.pay-coupons-result { margin-left: auto; color: var(--text-tertiary); font-size: 12px; }
-.pay-coupon-list.re-table { background: transparent; border: 0; }
-.pay-coupon-list .re-table__view-item { padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg) !important; box-shadow: var(--shadow-sm); transition: none; }
-.pay-coupon-list .re-table__view-item:hover { transform: none; background: var(--bg-container); }
-.pay-coupon-list .re-table__view-body { min-width: 0; }
-.pay-coupon-ticket { display: grid; grid-template-columns: 132px minmax(170px, 1fr) 116px minmax(164px, .55fr) auto; align-items: stretch; gap: 16px; font-size: 12px; line-height: 1.55; min-width: 0; }
-.pay-coupon-ticket > * { min-width: 0; }
-.pay-coupon-ticket p { margin: 0; }
-.pay-coupon-ticket__amount { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; background: var(--el-color-primary-light-9); color: var(--text-secondary); border-right: 1px dashed var(--border-subtle); }
-.pay-coupon-ticket__amount strong { color: var(--brand-500); font-size: 26px; line-height: 1.2; white-space: nowrap; }
-.pay-coupon-ticket__amount small { font-size: 12px; margin-right: 3px; }
-.pay-coupon-ticket__identity, .pay-coupon-ticket__quota, .pay-coupon-ticket__validity, .pay-coupon-ticket__actions { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-block: 10px; }
-.pay-coupon-ticket__identity h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
-.pay-coupon-ticket__identity p { display: flex; flex-wrap: wrap; gap: 0 12px; color: var(--text-secondary); }
-.pay-coupon-ticket__identity .pay-coupon-ticket__meta, .pay-coupon-ticket__label { font-size: 11px; color: var(--text-tertiary); }
-.pay-coupon-ticket__identity .pay-coupon-ticket__remark { overflow-wrap: anywhere; }
-.pay-coupon-ticket__quota .pay-amount { font-size: 14px; }
-.pay-coupon-ticket__quota .pay-amount span { color: var(--text-tertiary); }
-.pay-coupon-ticket__progress { height: 4px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-fill); }
-.pay-coupon-ticket__progress span { display: block; height: 100%; background: var(--brand-500); }
-.pay-coupon-ticket__progress.is-exhausted span { background: var(--status-warning); }
-.pay-coupon-ticket__validity p { display: flex; flex-direction: column; overflow-wrap: anywhere; }
-.pay-coupon-ticket__actions { align-items: flex-start; padding-right: 16px; }
-.pay-coupon-ticket__actions > div { display: flex; gap: 6px; align-items: center; }
-.pay-coupon-ticket--disabled .pay-coupon-ticket__amount { background: var(--bg-fill); }
-.pay-coupon-ticket--disabled .pay-coupon-ticket__amount strong { color: var(--text-secondary); }
-.pay-coupon-form .el-form-item__content { min-width: 0; }
-.pay-coupon-form .el-input, .pay-coupon-form .el-select, .pay-coupon-form .el-textarea { width: 100%; min-width: 0; }
-.pay-coupon-validity { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; align-items: center; width: 100%; }
-.pay-coupon-validity .el-date-editor { width: 100%; min-width: 0; }
-.pay-coupon-dialog .el-descriptions__cell { overflow-wrap: anywhere; }
+.pay-card--coupons {
+  position: relative;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.pay-page--coupons {
+  height: 100%;
+  min-height: 0;
+}
+.pay-card--coupons {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-card--coupons > section {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+.pay-card--coupons > section > .pay-table {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.pay-coupons-filter-panel {
+  flex: 0 0 auto;
+  overflow: hidden;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.pay-coupons-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pay-coupons-toolbar__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.pay-coupons-toolbar__heading strong {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+.pay-coupons-toolbar__heading span {
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pay-coupons-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px 4px;
+  background: transparent;
+}
+.pay-coupons-filters .el-form-item {
+  margin: 0;
+}
+/* 优惠券过滤栏是 flex 容器：按钮容器需 margin-left:auto 才能与其他页面一样靠右 */
+.pay-coupons-filters .pay-filter-actions {
+  padding: 0;
+  margin-left: auto;
+}
+.pay-coupons-filter-panel > .pay-queue {
+  flex: 0 0 auto;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  border-radius: 0;
+}
+.pay-field-with-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.pay-coupons-result {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.pay-coupon-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  vertical-align: middle;
+}
+.pay-coupon-cell .pay-no {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pay-coupon-list.re-table {
+  background: transparent;
+  border: 0;
+}
+.pay-coupon-list .re-table__view-item {
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg) !important;
+  box-shadow: var(--shadow-sm);
+  transition: none;
+}
+.pay-coupon-list .re-table__view-item:hover {
+  transform: none;
+  background: var(--bg-container);
+}
+.pay-coupon-list .re-table__view-body {
+  min-width: 0;
+}
+.pay-coupon-ticket {
+  display: grid;
+  grid-template-columns: 132px minmax(170px, 1fr) 116px minmax(
+      164px,
+      0.55fr
+    ) auto;
+  align-items: stretch;
+  gap: 16px;
+  font-size: 12px;
+  line-height: 1.55;
+  min-width: 0;
+}
+.pay-coupon-ticket > * {
+  min-width: 0;
+}
+.pay-coupon-ticket p {
+  margin: 0;
+}
+.pay-coupon-ticket__amount {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  background: var(--el-color-primary-light-9);
+  color: var(--text-secondary);
+  border-right: 1px dashed var(--border-subtle);
+}
+.pay-coupon-ticket__amount strong {
+  color: var(--brand-500);
+  font-size: 26px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.pay-coupon-ticket__amount small {
+  font-size: 12px;
+  margin-right: 3px;
+}
+.pay-coupon-ticket__identity,
+.pay-coupon-ticket__quota,
+.pay-coupon-ticket__validity,
+.pay-coupon-ticket__actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding-block: 10px;
+}
+.pay-coupon-ticket__identity h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.pay-coupon-ticket__identity p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  color: var(--text-secondary);
+}
+.pay-coupon-ticket__identity .pay-coupon-ticket__meta,
+.pay-coupon-ticket__label {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.pay-coupon-ticket__identity .pay-coupon-ticket__remark {
+  overflow-wrap: anywhere;
+}
+.pay-coupon-ticket__quota .pay-amount {
+  font-size: 14px;
+}
+.pay-coupon-ticket__quota .pay-amount span {
+  color: var(--text-tertiary);
+}
+.pay-coupon-ticket__progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+}
+.pay-coupon-ticket__progress span {
+  display: block;
+  height: 100%;
+  background: var(--brand-500);
+}
+.pay-coupon-ticket__progress.is-exhausted span {
+  background: var(--status-warning);
+}
+.pay-coupon-ticket__validity p {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.pay-coupon-ticket__actions {
+  align-items: flex-start;
+  padding-right: 16px;
+}
+.pay-coupon-ticket__actions > div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pay-coupon-ticket--disabled .pay-coupon-ticket__amount {
+  background: var(--bg-fill);
+}
+.pay-coupon-ticket--disabled .pay-coupon-ticket__amount strong {
+  color: var(--text-secondary);
+}
+.pay-coupon-form .el-form-item__content {
+  min-width: 0;
+}
+.pay-coupon-form .el-input,
+.pay-coupon-form .el-select,
+.pay-coupon-form .el-textarea {
+  width: 100%;
+  min-width: 0;
+}
+.pay-coupon-validity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+}
+.pay-coupon-validity .el-date-editor {
+  width: 100%;
+  min-width: 0;
+}
+.pay-coupon-dialog .el-descriptions__cell {
+  overflow-wrap: anywhere;
+}
+.el-dialog.pay-coupon-dialog > .el-dialog__body {
+  padding-top: 16px !important;
+}
 @media (max-width: 1100px) {
-  .pay-coupon-ticket { grid-template-columns: 116px minmax(0, 1fr) 112px auto; gap: 12px; }
-  .pay-coupon-ticket__amount { grid-row: span 2; }
-  .pay-coupon-ticket__identity, .pay-coupon-ticket__quota { padding-bottom: 0; }
-  .pay-coupon-ticket__validity { grid-column: 2 / 4; grid-row: 2; padding-top: 0; }
-  .pay-coupon-ticket__validity p { flex-direction: row; flex-wrap: wrap; gap: 0 6px; }
-  .pay-coupon-ticket__actions { grid-column: 4; grid-row: 1 / 3; }
+  .pay-coupon-ticket {
+    grid-template-columns: 116px minmax(0, 1fr) 112px auto;
+    gap: 12px;
+  }
+  .pay-coupon-ticket__amount {
+    grid-row: span 2;
+  }
+  .pay-coupon-ticket__identity,
+  .pay-coupon-ticket__quota {
+    padding-bottom: 0;
+  }
+  .pay-coupon-ticket__validity {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    padding-top: 0;
+  }
+  .pay-coupon-ticket__validity p {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0 6px;
+  }
+  .pay-coupon-ticket__actions {
+    grid-column: 4;
+    grid-row: 1 / 3;
+  }
 }
 @media (max-width: 600px) {
-  .pay-page--coupons { height: auto; min-height: 100%; }
-  .pay-page--coupons .pay-card--coupons { flex: 0 0 auto; min-height: 500px; }
-  .pay-page--coupons .pay-card--coupons > section > .pay-table { min-height: 300px; }
-  .pay-coupons-toolbar { align-items: flex-start; }
-  .pay-coupons-toolbar__heading { flex-direction: column; gap: 2px; }
-  .pay-coupons-filters .el-form-item { width: 100%; }
-  .pay-coupons-filters .el-form-item__content > .el-input, .pay-coupons-filters .el-select { width: 100% !important; }
-  .pay-coupon-ticket { grid-template-columns: 96px minmax(0, 1fr); gap: 0 12px; }
-  .pay-coupon-ticket__amount { grid-column: 1; grid-row: 1 / 4; }
-  .pay-coupon-ticket__amount strong { font-size: 20px; }
-  .pay-coupon-ticket__identity { padding-right: 10px; }
-  .pay-coupon-ticket__quota { grid-column: 2; padding-top: 6px; padding-right: 12px; }
-  .pay-coupon-ticket__validity { grid-column: 2; grid-row: 3; padding-top: 6px; padding-right: 10px; }
-  .pay-coupon-ticket__actions { grid-column: 1 / -1; grid-row: 4; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 12px; border-top: 1px solid var(--border-subtle); }
-  .pay-coupons-result { width: 100%; margin-left: 0; }
-  .pay-coupon-form .el-form-item { display: block; }
-  .pay-coupon-form .el-form-item__label { float: none; justify-content: flex-start; width: auto !important; height: auto; line-height: 1.5; margin-bottom: 6px; }
-  .pay-coupon-form .el-form-item__content { margin-left: 0 !important; }
-  .pay-coupon-validity { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .pay-page--coupons {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-page--coupons .pay-card--coupons {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-page--coupons .pay-card--coupons > section > .pay-table {
+    min-height: 300px;
+  }
+  .pay-coupons-toolbar {
+    align-items: flex-start;
+  }
+  .pay-coupons-toolbar__heading {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pay-coupons-filters .el-form-item {
+    width: 100%;
+  }
+  .pay-coupons-filters .el-form-item__content > .el-input,
+  .pay-coupons-filters .el-select {
+    width: 100% !important;
+  }
+  .pay-coupon-ticket {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 0 12px;
+  }
+  .pay-coupon-ticket__amount {
+    grid-column: 1;
+    grid-row: 1 / 4;
+  }
+  .pay-coupon-ticket__amount strong {
+    font-size: 20px;
+  }
+  .pay-coupon-ticket__identity {
+    padding-right: 10px;
+  }
+  .pay-coupon-ticket__quota {
+    grid-column: 2;
+    padding-top: 6px;
+    padding-right: 12px;
+  }
+  .pay-coupon-ticket__validity {
+    grid-column: 2;
+    grid-row: 3;
+    padding-top: 6px;
+    padding-right: 10px;
+  }
+  .pay-coupon-ticket__actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .pay-coupons-result {
+    width: 100%;
+    margin-left: 0;
+  }
+  .pay-coupon-form .el-form-item {
+    display: block;
+  }
+  .pay-coupon-form .el-form-item__label {
+    float: none;
+    justify-content: flex-start;
+    width: auto !important;
+    height: auto;
+    line-height: 1.5;
+    margin-bottom: 6px;
+  }
+  .pay-coupon-form .el-form-item__content {
+    margin-left: 0 !important;
+  }
+  .pay-coupon-validity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
 }
 
 /* ---------- 分页 ---------- */
@@ -351,10 +1196,301 @@
 .pay-desc {
   margin-top: 4px;
 }
+.pay-desc--bordered .el-descriptions__table {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.pay-desc--bordered .el-descriptions__cell {
+  border: 1px solid var(--border-subtle) !important;
+}
 
 /* 详情弹窗内容：不加内边距（弹窗 body 自带），只保证最小高度与加载遮罩可感知 */
 .pay-detail {
   min-height: 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ---------- 订单状态日志（ReFlowGraph 2.5D） ---------- */
+.pay-flow {
+  height: 320px;
+  min-height: 240px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  overflow: hidden;
+}
+.pay-flow-log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pay-flow-log .re-descriptions {
+  margin-top: 0;
+}
+
+/* ---------- 地址 tip（回调/返回地址） ---------- */
+.pay-link-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+.pay-link-tip__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pay-link-tip__trigger {
+  display: inline-flex;
+  align-items: center;
+  color: var(--brand-500);
+  cursor: pointer;
+}
+.pay-link-tip__popover {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.pay-link-tip__full {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+.pay-link-tip__empty {
+  color: var(--text-tertiary);
+}
+
+/* ---------- 支付时间多行（列表列 / 抽屉） ---------- */
+.pay-time-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.5;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.pay-time-lines__label {
+  color: var(--text-tertiary);
+}
+.pay-time-lines__empty {
+  color: var(--text-tertiary);
+}
+.pay-time-lines > span {
+  white-space: nowrap;
+}
+.pay-time-lines__dur {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-style: normal;
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
+}
+.pay-time-lines__sub {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* ---------- 待支付环状倒计时（超时时间前端实时计算） ---------- */
+.pay-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pay-countdown__ring {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  transform: rotate(-90deg);
+}
+.pay-countdown__track {
+  fill: none;
+  stroke: var(--border-subtle);
+  stroke-width: 3;
+}
+.pay-countdown__bar {
+  fill: none;
+  stroke: var(--brand-600);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.6s linear;
+}
+.pay-countdown__text {
+  font-variant-numeric: tabular-nums;
+  color: var(--brand-600);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.pay-countdown.is-urgent .pay-countdown__bar {
+  stroke: var(--status-warning, var(--sev-p2, var(--brand-600)));
+}
+.pay-countdown.is-urgent .pay-countdown__text {
+  color: var(--status-warning, var(--sev-p2, var(--brand-600)));
+}
+
+/* ---------- 金额合并列：订单金额 + 已付 + 退款（有退款才显示） ---------- */
+.pay-amount-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-end;
+}
+.pay-amount-cell__main {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.pay-amount-cell__qty {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.pay-amount-cell__cur {
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+  padding: 0 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  line-height: 15px;
+}
+.pay-amount-cell__sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.pay-amount-cell__refund {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sev-p1-text);
+}
+.pay-amount-cell__net {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--status-success);
+  font-variant-numeric: tabular-nums;
+}
+/* 部分退款：实收行标注，避免把「实收」误读成全额到账 */
+.pay-amount-cell__net-tag {
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+}
+/* 金额符号：只做弱化，不与数字抢视线 */
+.pay-amount__icon {
+  display: inline-flex;
+  align-items: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 3px;
+  vertical-align: -2px;
+}
+.pay-amount__icon > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pay-amount__sym {
+  font-style: normal;
+  margin-right: 1px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.pay-duration-hint {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  font-style: normal;
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--brand-600);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 订单行悬停预览 ---------- */
+.pay-order-popover {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pay-order-popover__title {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  margin-bottom: 2px;
+}
+.pay-order-popover .re-descriptions {
+  margin: 0;
+}
+.pay-order-preview-trigger {
+  cursor: default;
+}
+
+/* ---------- 报文折叠查看 ---------- */
+.pay-payload-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pay-payload-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pay-payload-head__tip {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* ---------- 商品管理 ---------- */
+.pay-product-merchants {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.pay-product-purchase {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pay-product-items {
+  border-radius: var(--radius-md);
+}
+.pay-toolbar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* 所有表单/弹层/抽屉底部操作按钮统一右对齐（全局规则，支付页先落地） */
+.pay-form-actions,
+.pay-page .el-dialog__footer,
+.pay-page .el-drawer__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* 全局配置表单：表单自带项间距，这里只约束最大宽度避免字段拉满整屏 */
@@ -409,6 +1545,14 @@
 
 .pay-page .el-dialog {
   --el-dialog-border-radius: var(--radius-lg);
+  /* 移动端兜底：弹窗声明了固定像素宽度（520/560/600px）时，窄屏会右侧溢出视口。
+     max-width 用视口宽度回压，桌面端不受影响。 */
+  max-width: calc(100vw - 32px);
+}
+
+/* 覆盖层里的弹窗不在 .pay-page 作用域内时同样需要兜底（ElDialog 默认 teleport 到 body） */
+.el-overlay .el-dialog:not(.is-fullscreen) {
+  max-width: calc(100vw - 32px);
 }
 
 .pay-page .el-button--primary {
@@ -425,21 +1569,108 @@
 }
 
 @media (max-width: 760px) {
-  .pay-page--config { height: auto; min-height: 100%; }
-  .pay-card--config > .pay-global-form { flex: 0 0 auto; }
-  .pay-method-grid { grid-template-columns: minmax(0, 1fr); }
-  .pay-page { gap: 8px; }
-  .pay-filter { padding: 8px 12px 0; }
-  .pay-toolbar { align-items: flex-start; flex-wrap: wrap; }
-  .pay-toolbar-tip { max-width: 100%; }
-  .pay-workspace { grid-template-columns: minmax(0, 1fr); }
-  .pay-summary__items { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pay-form .el-input, .pay-form .el-textarea { max-width: 100%; }
+  .pay-page--config {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--config > .pay-global-form {
+    flex: 0 0 auto;
+  }
+  .pay-method-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-page {
+    gap: 8px;
+  }
+  .pay-filter {
+    padding: 8px 12px 0;
+  }
+  .pay-toolbar {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .pay-toolbar-tip {
+    max-width: 100%;
+  }
+  .pay-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pay-form .el-input,
+  .pay-form .el-textarea {
+    max-width: 100%;
+  }
   .pay-card > .el-tabs,
-  .pay-card > .pay-toolbar + .el-tabs { padding: 0 8px; }
-  .pay-page--merchant { height: auto; min-height: 100%; }
-  .pay-card--merchant { flex: 0 0 auto; min-height: 500px; }
-  .pay-config-section > .el-form { padding-right: 8px; padding-left: 8px; }
-  .pay-config-hint { padding-right: 12px; padding-left: 12px; }
-  .pay-config-actions { padding-right: 12px; padding-left: 12px; }
+  .pay-card > .pay-toolbar + .el-tabs {
+    padding: 0 8px;
+  }
+  .pay-page--merchant {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--merchant {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-page--partition {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--partition {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-page--wallet {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--wallet {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-card--wallet > .pay-table {
+    flex: 0 0 auto;
+    min-height: 300px;
+  }
+  .pay-page--withdrawal {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--withdrawal {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-card--withdrawal > .pay-table {
+    flex: 0 0 auto;
+    min-height: 300px;
+  }
+  .pay-page--orders,
+  .pay-page--transactions,
+  .pay-page--refunds {
+    height: auto;
+    min-height: 100%;
+  }
+  .pay-card--orders,
+  .pay-card--transactions,
+  .pay-card--refunds {
+    flex: 0 0 auto;
+    min-height: 500px;
+  }
+  .pay-card--orders > .pay-table,
+  .pay-card--transactions > .pay-table,
+  .pay-card--refunds > .pay-table {
+    flex: 0 0 auto;
+    min-height: 300px;
+  }
+  .pay-config-section > .el-form {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .pay-config-hint {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+  .pay-config-actions {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
 }

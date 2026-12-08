@@ -294,9 +294,8 @@ onMounted(() => {
           <div v-loading="overviewLoading">
             <div class="pay-toolbar">
               <span class="pay-toolbar-title">回调入口审计</span>
-              <span class="pay-toolbar-tip">共 {{ callbackAudits.length }} 项</span>
             </div>
-            <ReTable :data="callbackAudits" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+            <ReTable :data="callbackAudits" table-id="payment-ops-callback-audits" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="callbackType" label="回调类型" min-width="130" show-overflow-tooltip />
               <el-table-column prop="callbackName" label="名称" min-width="150" show-overflow-tooltip />
               <el-table-column prop="recommendedPattern" label="推荐匹配" min-width="200" show-overflow-tooltip />
@@ -317,9 +316,8 @@ onMounted(() => {
 
             <div class="pay-toolbar" style="margin-top: 4px">
               <span class="pay-toolbar-title">订单号生成策略</span>
-              <span class="pay-toolbar-tip">共 {{ orderNumberStrategies.length }} 项</span>
             </div>
-            <ReTable :data="orderNumberStrategies" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
+            <ReTable :data="orderNumberStrategies" table-id="payment-ops-order-number-strategies" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
               <el-table-column prop="businessType" label="业务类型" min-width="140" show-overflow-tooltip />
               <el-table-column prop="fieldName" label="字段" min-width="120" show-overflow-tooltip />
               <el-table-column prop="generationRule" label="生成规则" min-width="220" show-overflow-tooltip />
@@ -386,10 +384,10 @@ onMounted(() => {
 
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">回调日志</span>
-            <span class="pay-toolbar-tip">共 {{ logTotal }} 条</span>
           </div>
           <ReTable
             ref="logTable"
+            table-id="payment-ops-callback-logs"
             :loader="loadLogPage"
             :loading="logLoading"
             v-model:page="logPageNo"
@@ -505,10 +503,10 @@ onMounted(() => {
 
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">失败回调</span>
-            <span class="pay-toolbar-tip">共 {{ errorTotal }} 条</span>
           </div>
           <ReTable
             ref="errorTable"
+            table-id="payment-ops-callback-errors"
             :loader="loadErrorPage"
             :loading="errorLoading"
             v-model:page="errorPageNo"

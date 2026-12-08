@@ -33,10 +33,10 @@ const issueDisabled = computed(() => props.template.status !== "ENABLED"
       <p>
         <span v-if="Number(template.minOrderAmount) > 0">满 {{ fmtAmount(template.minOrderAmount) }} 元可用</span>
         <span v-else>无门槛使用</span>
-        <span>每人限领 {{ template.perUserLimit > 0 ? template.perUserLimit : 1 }} 张</span>
+        <span>每人限领 {{ Number(template.perUserLimit ?? 0) > 0 ? template.perUserLimit : 1 }} 张</span>
       </p>
       <p class="pay-coupon-ticket__meta">
-        <span>商户 {{ template.merchantId ?? '—' }}</span>
+        <span>商户 {{ template.merchantName || '商户信息不可用' }}</span>
         <span>创建 {{ fmtTime(template.createdAt) }}</span>
       </p>
       <p v-if="template.remark" class="pay-coupon-ticket__remark">{{ template.remark }}</p>
@@ -62,7 +62,7 @@ const issueDisabled = computed(() => props.template.status !== "ENABLED"
       <div>
         <ReButton layout="square" icon="Edit" :tip="`编辑模板${template.name}`" :aria-label="`编辑模板${template.name}`" @click="$emit('edit', template)" />
         <ReButton layout="square" type="primary" icon="Promotion" :disabled="issueDisabled" :tip="issueDisabled ? '当前模板不可发放' : '向用户发放优惠券'" :aria-label="`向用户发放${template.name}`" @click="$emit('issue', template)" />
-        <ReButton layout="square" type="danger" icon="Delete" :tip="template.issuedCount > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${template.name}`" :disabled="template.issuedCount > 0" @click="$emit('delete', template)" />
+        <ReButton layout="square" type="danger" icon="Delete" :tip="Number(template.issuedCount ?? 0) > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${template.name}`" :disabled="Number(template.issuedCount ?? 0) > 0" @click="$emit('delete', template)" />
       </div>
     </div>
   </article>

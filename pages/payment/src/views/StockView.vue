@@ -1,0 +1,281 @@
+<!-- 商品库存：真实库存接口 + 商品台账合并展示，SSE 实时刷新。 -->
+<script setup lang="ts">
+import { computed, onMounted, reactive, ref } from "vue";
+import { ElMessage } from "element-plus";
+import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import ReTag from "@repo/ui/re-tag";
+import PayTableState from "../components/PayTableState.vue";
+import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import {
+  adjustProductStock, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
+  initMissingProductStocks, setProductStock, type ProductStockLogVO, type ProductStockVO,
+} from "../api/paymentApi";
+import { displayName, fmtTime, NAME_PLACEHOLDERS, type TagType } from "./payCommon";
+
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" }, { label: "缺货", value: "OUT" },
+  { label: "低库存", value: "LOW" }, { label: "充足", value: "NORMAL" }, { label: "未初始化", value: "MISSING" },
+];
+const STOCK_TAG: Record<string, TagType> = { OUT: "danger", LOW: "warning", NORMAL: "success", MISSING: "info" };
+const ADJUST_OPTIONS: Array<{ label: string; value: string }> = [{ label: "入库", value: "in" }, { label: "出库", value: "out" }];
+
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+const SEARCH: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    { key: "keyword", label: "关键词", type: "input", placeholder: "商品名称或编码" },
+    { key: "status", label: "库存状态", type: "select", placeholder: "全部", options: STATUS_OPTIONS.map((i) => ({ label: i.label, value: i.value })) },
+  ],
+};
+
+const rows = ref<ProductStockVO[]>([]);
+const total = ref(0);
+const pageNo = ref(1);
+const pageSize = ref(10);
+const loading = ref(false);
+const bootstrapped = ref(false);
+const loadError = ref("");
+const table = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const alerts = ref<ProductStockVO[]>([]);
+const initializing = ref(false);
+
+function statusTag(status: string | null | undefined): TagType { return STOCK_TAG[String(status ?? "")] ?? "info"; }
+function statusLabel(status: string | null | undefined): string { return STATUS_OPTIONS.find((i) => i.value === status)?.label ?? "-"; }
+
+async function loadAlerts(): Promise<void> {
+  try { alerts.value = await fetchStockAlerts(); } catch { alerts.value = []; }
+}
+
+const CHANGE_TYPE_TAG: Record<string, TagType> = { IN: "success", OUT: "danger", SET: "warning" };
+const CHANGE_TYPE_LABEL: Record<string, string> = { IN: "入库", OUT: "出库", SET: "设置" };
+
+const logsRows = ref<ProductStockLogVO[]>([]);
+const logsTotal = ref(0);
+const logsPageNo = ref(1);
+const logsPageSize = ref(10);
+const logsLoading = ref(false);
+const logsProductId = ref<number | null>(null);
+const logsTable = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+
+async function loadLogs({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ProductStockLogVO>> {
+  logsLoading.value = true;
+  try {
+    const res = await fetchStockLogs({ productId: logsProductId.value ?? undefined, page, size });
+    logsRows.value = res.data ?? [];
+    logsTotal.value = res.total ?? 0;
+    return res;
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "记录加载失败");
+    return { data: [], total: 0 };
+  } finally { logsLoading.value = false; }
+}
+
+function changeTypeLabel(t: string | null | undefined): string { return CHANGE_TYPE_LABEL[String(t ?? "")] ?? "-"; }
+function changeTypeTag(t: string | null | undefined): TagType { return CHANGE_TYPE_TAG[String(t ?? "")] ?? "info"; }
+function deltaText(d: string | number | null): string {
+  if (d === null || d === undefined || d === "") return "-";
+  const n = Number(d);
+  if (!Number.isFinite(n)) return "-";
+  return (n > 0 ? "+" : "") + n;
+}
+function operatorText(o: string | null | undefined): string { return o ? (o === "system" ? "系统" : o) : "-"; }
+
+function openLogsFor(row: ProductStockVO): void {
+  logsProductId.value = row.productId;
+  logsPageNo.value = 1;
+  void logsTable.value?.reload();
+}
+
+async function loadAll(): Promise<ProductStockVO[]> {
+  const [stock, products] = await Promise.all([
+    fetchStockPage({ page: 1, size: 200 }),
+    fetchProductPage({ page: 1, size: 200 }),
+  ]);
+  const byProduct = new Map((stock.data ?? []).map((row) => [row.productId, row]));
+  return (products.data ?? []).map((product) => byProduct.get(product.id) ?? ({
+    id: 0, productId: product.id, productName: product.name, productNo: product.productNo,
+    quantity: 0, safetyStock: 0, status: "MISSING", updatedAt: null,
+  } as ProductStockVO));
+}
+
+async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ProductStockVO>> {
+  loading.value = true; loadError.value = "";
+  try {
+    let all = await loadAll();
+    const keyword = String(searchModel.value.keyword ?? "").trim().toLowerCase();
+    const status = String(searchModel.value.status ?? "");
+    if (keyword) all = all.filter((row) => `${row.productName ?? ""}${row.productNo ?? ""}`.toLowerCase().includes(keyword));
+    if (status) all = all.filter((row) => row.status === status);
+    total.value = all.length;
+    const from = ((page || 1) - 1) * (size || pageSize.value);
+    const data = all.slice(from, from + (size || pageSize.value));
+    rows.value = data;
+    return { data, total: total.value };
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : "加载库存失败";
+    rows.value = []; total.value = 0;
+    return { data: [], total: 0 };
+  } finally { bootstrapped.value = true; loading.value = false; }
+}
+
+async function reloadLogs(): Promise<void> { await logsTable.value?.reload(); }
+
+async function reload(page = pageNo.value): Promise<void> { await table.value?.goto(page, pageSize.value); }
+usePaymentRealtimeRefresh(["stocks"], () => { void table.value?.reload(); void loadAlerts(); });
+
+const setVisible = ref(false); const setSubmitting = ref(false); const setRow = ref<ProductStockVO | null>(null);
+const setForm = reactive({ quantity: "", safetyStock: "", reason: "" });
+function openSet(row: ProductStockVO): void {
+  setRow.value = row; setForm.quantity = String(row.quantity ?? 0); setForm.safetyStock = String(row.safetyStock ?? 0); setForm.reason = ""; setVisible.value = true;
+}
+async function submitSet(): Promise<void> {
+  if (!setRow.value) return;
+  if (!Number.isFinite(Number(setForm.quantity))) { ElMessage.warning("请输入有效库存数量"); return; }
+  if (!Number.isFinite(Number(setForm.safetyStock || "0"))) { ElMessage.warning("请输入有效安全库存"); return; }
+  setSubmitting.value = true;
+  try {
+    await setProductStock(setRow.value.productId, {
+      quantity: setForm.quantity, safetyStock: setForm.safetyStock || "0", reason: setForm.reason || undefined,
+    });
+    ElMessage.success("库存已更新"); setVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "设置失败"); } finally { setSubmitting.value = false; }
+}
+
+const adjustVisible = ref(false); const adjustSubmitting = ref(false); const adjustRow = ref<ProductStockVO | null>(null);
+const adjustMode = ref("in"); const adjustForm = reactive({ amount: "", reason: "" });
+function openAdjust(row: ProductStockVO): void { adjustRow.value = row; adjustMode.value = "in"; adjustForm.amount = ""; adjustForm.reason = ""; adjustVisible.value = true; }
+async function submitAdjust(): Promise<void> {
+  if (!adjustRow.value) return;
+  const amount = Number(adjustForm.amount);
+  if (!Number.isFinite(amount) || amount <= 0) { ElMessage.warning("请输入大于零的数量"); return; }
+  adjustSubmitting.value = true;
+  try {
+    await adjustProductStock(adjustRow.value.productId, { delta: `${adjustMode.value === "in" ? "" : "-"}${adjustForm.amount}`, reason: `${adjustMode.value === "in" ? "入库" : "出库"}：${adjustForm.reason || "手工调整"}` });
+    ElMessage.success("库存已调整"); adjustVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "调整失败"); } finally { adjustSubmitting.value = false; }
+}
+
+async function initOne(row: ProductStockVO): Promise<void> {
+  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
+}
+async function initMissing(): Promise<void> {
+  initializing.value = true;
+  try {
+    const count = await initMissingProductStocks();
+    ElMessage.success(count > 0 ? `已初始化 ${count} 件商品库存` : "没有待初始化的商品");
+    await reload(pageNo.value); void loadAlerts(); await reloadLogs();
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); } finally { initializing.value = false; }
+}
+onMounted(() => { void loadAlerts(); });
+</script>
+
+<template>
+  <div class="pay-page pay-page--stock">
+    <section class="stock-alerts">
+      <header><h2>库存告警</h2><span>缺货 / 低库存商品，SSE 实时刷新</span></header>
+      <div v-if="alerts.length" class="stock-alerts__list">
+        <div v-for="item in alerts" :key="item.id" class="stock-alerts__item">
+          <ReTag :type="statusTag(item.status)" size="small">{{ statusLabel(item.status) }}</ReTag>
+          <span>{{ displayName(item.productName, NAME_PLACEHOLDERS.product) }}</span>
+          <span>库存 {{ item.quantity }} / 安全 {{ item.safetyStock }}</span>
+        </div>
+      </div>
+      <div v-else class="stock-empty">当前没有缺货或低库存商品</div>
+    </section>
+    <div class="pay-card pay-card--stock">
+      <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="reload(1)">
+        <ReTable ref="table" table-id="payment-stock" class="pay-table" :loader="load" :loading="loading"
+          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
+          :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
+          :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="reload(1)">
+          <template #toolbar>
+            <div class="stock-toolbar">
+              <span class="stock-toolbar__spacer" />
+              <ReButton :loading="initializing" icon="Plus" @click="initMissing">初始化缺失库存</ReButton>
+            </div>
+          </template>
+          <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
+          <el-table-column label="实时数量" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.quantity }}</span></template></el-table-column>
+          <el-table-column label="安全库存" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.safetyStock }}</span></template></el-table-column>
+          <el-table-column label="状态" width="110"><template #default="{ row }"><ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag></template></el-table-column>
+          <el-table-column label="更新时间" width="165"><template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template></el-table-column>
+          <el-table-column label="操作" width="150" fixed="right">
+            <template #default="{ row }">
+              <div class="stock-actions">
+                <ReButton v-if="row.status === 'MISSING'" layout="square" icon="Plus" tip="初始化" aria-label="初始化" @click="initOne(row)" />
+                <template v-else>
+                  <ReButton layout="square" icon="Setting" tip="设置库存" aria-label="设置库存" @click="openSet(row)" />
+                  <ReButton layout="square" type="primary" icon="RefreshRight" tip="调整库存" aria-label="调整库存" @click="openAdjust(row)" />
+                  <ReButton layout="square" icon="Document" tip="出入库记录" aria-label="出入库记录" @click="openLogsFor(row)" />
+                </template>
+              </div>
+            </template>
+          </el-table-column>
+        </ReTable>
+      </PayTableState>
+    </div>
+
+    <div class="pay-card pay-card--stock-logs">
+      <header class="stock-logs__head">
+        <h2>出入库记录</h2>
+        <span v-if="logsProductId" class="stock-logs__filter">已按商品筛选</span>
+        <ReButton v-if="logsProductId" layout="square" icon="Close" tip="查看全部记录" aria-label="查看全部记录" @click="() => { logsProductId = null; logsPageNo = 1; void logsTable?.reload(); }" />
+      </header>
+      <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
+        v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
+        :config="{ selection: { enable: false } }">
+        <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
+        <el-table-column label="类型" width="90"><template #default="{ row }"><ReTag :type="changeTypeTag(row.changeType)" size="small">{{ changeTypeLabel(row.changeType) }}</ReTag></template></el-table-column>
+        <el-table-column label="增减" width="90" align="right"><template #default="{ row }"><span class="num">{{ deltaText(row.delta) }}</span></template></el-table-column>
+        <el-table-column label="变更前 → 变更后" min-width="140" align="right"><template #default="{ row }"><span class="num">{{ row.beforeQuantity ?? "-" }} → {{ row.afterQuantity ?? "-" }}</span></template></el-table-column>
+        <el-table-column label="操作人" width="120"><template #default="{ row }">{{ operatorText(row.operator) }}</template></el-table-column>
+        <el-table-column label="时间" width="165"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
+        <el-table-column label="原因" min-width="160" show-overflow-tooltip><template #default="{ row }">{{ row.reason || "—" }}</template></el-table-column>
+      </ReTable>
+    </div>
+
+    <el-dialog v-model="setVisible" title="设置库存" width="460px" destroy-on-close>
+      <el-form :model="setForm" label-width="96px">
+        <el-form-item label="商品"><span>{{ displayName(setRow?.productName, NAME_PLACEHOLDERS.product) }}</span></el-form-item>
+        <el-form-item label="库存数量"><el-input v-model="setForm.quantity" /></el-form-item>
+        <el-form-item label="安全库存"><el-input v-model="setForm.safetyStock" /></el-form-item>
+        <el-form-item label="原因"><el-input v-model="setForm.reason" /></el-form-item>
+      </el-form>
+      <template #footer><ReButton @click="setVisible = false">取消</ReButton><ReButton type="primary" :loading="setSubmitting" @click="submitSet">保存</ReButton></template>
+    </el-dialog>
+    <el-dialog v-model="adjustVisible" title="调整库存" width="460px" destroy-on-close>
+      <el-form :model="adjustForm" label-width="96px">
+        <el-form-item label="方向"><ReSegmented :model-value="adjustMode" :options="ADJUST_OPTIONS" @change="(v: string | number | boolean) => adjustMode = String(v) === 'out' ? 'out' : 'in'" /></el-form-item>
+        <el-form-item label="数量"><el-input v-model="adjustForm.amount" /></el-form-item>
+        <el-form-item label="原因"><el-input v-model="adjustForm.reason" /></el-form-item>
+      </el-form>
+      <template #footer><ReButton @click="adjustVisible = false">取消</ReButton><ReButton type="primary" :loading="adjustSubmitting" @click="submitAdjust">确认</ReButton></template>
+    </el-dialog>
+  </div>
+</template>
+
+<style scoped>
+.pay-page--stock { height: 100%; min-height: 0; overflow-y: auto; }
+.stock-alerts { flex: 0 0 auto; padding: 10px 14px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.stock-alerts header { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+.stock-alerts h2 { margin: 0; font-size: 15px; }
+.stock-alerts header span, .stock-empty { font-size: 12px; color: var(--text-tertiary); }
+.stock-alerts__list { display: flex; gap: 8px; flex-wrap: wrap; }
+.stock-alerts__item { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font-size: 12px; }
+.pay-card--stock { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 300px; }
+.pay-card--stock > .pay-table { flex: 1 1 0; min-height: 0; }
+.stock-toolbar { width: 100%; display: flex; justify-content: flex-end; }
+.stock-toolbar__spacer { flex: 1 1 auto; }
+.stock-name { display: flex; flex-direction: column; }
+.stock-name b { font-size: 13px; }
+.stock-name span { font-size: 11px; color: var(--text-tertiary); }
+.stock-actions { display: flex; gap: 4px; justify-content: flex-end; }
+.num { font-variant-numeric: tabular-nums; }
+.stock-logs__head { display: flex; gap: 10px; align-items: center; padding: 10px 14px 0; }
+.stock-logs__head h2 { margin: 0; font-size: 15px; }
+.stock-logs__filter { font-size: 12px; color: var(--text-tertiary); }
+.pay-card--stock-logs { display: flex; flex-direction: column; }
+.pay-card--stock-logs > .pay-table { max-height: 300px; }
+</style>

@@ -8,16 +8,44 @@
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
-import { computed, defineAsyncComponent, onUnmounted, reactive, ref } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onUnmounted,
+  reactive,
+  ref,
+} from "vue";
+import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
-import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
+import ReTable, {
+  type RePageResult,
+  type ReTableLoadParams,
+  type ReTableSearchConfig,
+} from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import PaymentStatSummary from "../components/PaymentStatSummary.vue";
 import CouponTemplateTicket from "../components/CouponTemplateTicket.vue";
-import { ReAlert, ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import {
+  loadMerchantSelectOptions,
+  loadUserSelectOptions,
+} from "../components/payOptions";
+import {
+  DATE_RANGE_SHORTCUTS,
+  dateRangeParams,
+} from "../components/payDateRange";
+import {
+  ReAlert,
+  ReFormItem,
+  ReOption,
+  ReDescriptions,
+  ReDescriptionsItem,
+} from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReSelect from "@repo/ui/re-select";
 import {
   COUPON_STATUSES,
   COUPON_TEMPLATE_STATUSES,
@@ -28,56 +56,204 @@ import {
   fetchCouponTemplatePage,
   fetchMerchantPage,
   fetchMerchantDetail,
+  fetchProductPage,
+  fetchUserOptions,
   issueCoupon,
   updateCouponTemplate,
   type CouponTemplateDTO,
   type CouponTemplateVO,
   type CouponVO,
   type MerchantVO,
+  type UserOption,
 } from "../api/paymentApi";
-import {
-  COUPON_STATUS_TAG,
-  enumLabel,
-  fmtAmount,
-  fmtTime,
-} from "./payCommon";
+import { COUPON_STATUS_TAG, enumLabel, fmtAmount, fmtTime } from "./payCommon";
+
+// 适用范围-商户下拉直接复用商户 options 加载器（与同页商户台账查询区分命名）
+const loadScopeMerchantOptions = loadMerchantSelectOptions;
 
 const ReDialog = defineAsyncComponent(() => import("@repo/ui/re-dialog"));
-const props = withDefaults(defineProps<{ view?: "templates" | "coupons" }>(), { view: "coupons" });
+const router = useRouter();
+
+/** 适用范围-商品下拉：走商品分页接口，选中回显商品名（UI 不显示商品 ID） */
+async function loadProductOptions(params: { page?: number; pageSize?: number; keyword?: string } = {}) {
+  const result = await fetchProductPage({
+    page: params.page ?? 1,
+    size: params.pageSize ?? 50,
+    keyword: params.keyword || undefined,
+  });
+  return (result.data ?? []).map((p) => ({
+    label: p.name || "商品信息不可用",
+    value: p.id,
+  }));
+}
+const props = withDefaults(defineProps<{ view?: "templates" | "coupons" }>(), {
+  view: "coupons",
+});
 const templateAccessMessage = ref("");
 const couponAccessMessage = ref("");
 let templateRequest = 0;
 let couponRequest = 0;
-onUnmounted(() => { templateRequest++; couponRequest++; });
+onUnmounted(() => {
+  templateRequest++;
+  couponRequest++;
+});
 
-function integerValue(input: string, label: string, min = 1, max = Number.MAX_SAFE_INTEGER): number {
+function integerValue(
+  input: string,
+  label: string,
+  min = 1,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
   const text = input.trim();
   const value = Number(text);
-  if (!/^\d+$/.test(text) || !Number.isSafeInteger(value) || value < min || value > max) {
+  if (
+    !/^\d+$/.test(text) ||
+    !Number.isSafeInteger(value) ||
+    value < min ||
+    value > max
+  ) {
     throw new Error(`${label}须为 ${min} 至 ${max} 之间的整数`);
   }
   return value;
 }
 
+/** 金额输入只保留数字与最多两位小数，避免把字母/符号提交到后端。 */
+function sanitizeDecimalInput(value: string): string {
+  const raw = value.replace(/[^\d.]/g, "");
+  const [integer = "", ...rest] = raw.split(".");
+  if (!raw.includes(".")) return integer;
+  return `${integer}.${rest.join("").slice(0, 2)}`;
+}
+
+/** 整数输入只保留数字。 */
+function sanitizeIntegerInput(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
 function permissionMessage(error: unknown): string | null {
-  const value = error as { status?: unknown; code?: unknown; response?: { status?: unknown }; message?: unknown } | null;
-  const status = Number(value?.status ?? value?.response?.status ?? value?.code);
+  const value = error as {
+    status?: unknown;
+    code?: unknown;
+    response?: { status?: unknown };
+    message?: unknown;
+  } | null;
+  const status = Number(
+    value?.status ?? value?.response?.status ?? value?.code,
+  );
   if (status === 401) return "登录状态已失效，请重新登录后访问优惠券管理。";
-  if (status === 403) return "当前账号无权访问此优惠券功能，请联系管理员确认权限。";
+  if (status === 403)
+    return "当前账号无权访问此优惠券功能，请联系管理员确认权限。";
   return null;
 }
 
+/** 复制券号 / 关联订单号；剪贴板不可用时明确提示，不用静默失败冒充成功。 */
+async function copyText(
+  text: string | null | undefined,
+  label: string,
+): Promise<void> {
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    ElMessage.success(`${label}已复制`);
+  } catch {
+    ElMessage.warning("浏览器不允许访问剪贴板，请手动选择复制");
+  }
+}
+
+/** 关联订单跳到支付订单页，订单号经 query 预置到订单号筛选框。 */
+function goOrder(orderNo: string | null): void {
+  if (!orderNo) return;
+  void router
+    .push({ path: "/orders", query: { orderNo } })
+    .catch(() => undefined);
+}
+
 // ---------- 模板列表 ----------
-const templateFilters = reactive({ merchantId: "", name: "", status: "" });
+/** 模板筛选（ReTable 自带 ReSearch 的双向模型） */
+const templateSearch = ref<Record<string, unknown>>({
+  merchantId: "",
+  name: "",
+  status: "",
+});
+const SEARCH_TEMPLATE: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    {
+      key: "merchantId",
+      label: "商户",
+      type: "select",
+      loader: loadMerchantSelectOptions,
+      placeholder: "搜索商户名称或编号",
+    },
+    { key: "name", label: "名称", type: "input", placeholder: "模板名称" },
+    {
+      key: "status",
+      label: "状态",
+      type: "select",
+      options: COUPON_TEMPLATE_STATUSES.map((s) => ({
+        label: s.label,
+        value: s.value,
+      })),
+      placeholder: "全部",
+    },
+  ],
+};
+/** 用户优惠券筛选（ReTable 自带 ReSearch 的双向模型） */
+const couponSearch = ref<Record<string, unknown>>({
+  merchantId: "",
+  userId: "",
+  status: "",
+  couponNo: "",
+  dateRange: null,
+});
+const SEARCH_COUPON: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    {
+      key: "merchantId",
+      label: "商户",
+      type: "select",
+      loader: loadMerchantSelectOptions,
+      placeholder: "搜索商户名称或编号",
+    },
+    {
+      key: "userId",
+      label: "用户",
+      type: "select",
+      loader: loadUserSelectOptions,
+      placeholder: "搜索账号或昵称",
+    },
+    { key: "couponNo", label: "券号", type: "input", placeholder: "优惠券号" },
+    {
+      key: "status",
+      label: "状态",
+      type: "select",
+      options: COUPON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+      placeholder: "全部",
+    },
+    {
+      key: "dateRange",
+      label: "领取时间",
+      type: "daterange",
+      span: 2,
+      attrs: { shortcuts: DATE_RANGE_SHORTCUTS },
+    },
+  ],
+};
 const templateRows = ref<CouponTemplateVO[]>([]);
 const templateTotal = ref(0);
 const templatePageNo = ref(1);
 const templatePageSize = ref(10);
 const templateLoading = ref(false);
 const templateReady = ref(false);
-const templateTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const templateTable = ref<{
+  goto: (page?: number, size?: number) => Promise<void>;
+} | null>(null);
 
-async function loadTemplatePage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<CouponTemplateVO>> {
+async function loadTemplatePage({
+  page,
+  pageSize,
+}: ReTableLoadParams): Promise<RePageResult<CouponTemplateVO>> {
   const request = ++templateRequest;
   templateLoading.value = true;
   templateAccessMessage.value = "";
@@ -85,9 +261,11 @@ async function loadTemplatePage({ page, pageSize }: ReTableLoadParams): Promise<
     const result = await fetchCouponTemplatePage({
       pageNum: page,
       pageSize,
-      merchantId: templateFilters.merchantId.trim() ? integerValue(templateFilters.merchantId, "商户ID") : undefined,
-      name: templateFilters.name.trim() || undefined,
-      status: templateFilters.status || undefined,
+      merchantId: String(templateSearch.value.merchantId ?? "").trim()
+        ? integerValue(String(templateSearch.value.merchantId), "商户ID")
+        : undefined,
+      name: String(templateSearch.value.name ?? "").trim() || undefined,
+      status: String(templateSearch.value.status ?? "") || undefined,
     });
     if (request === templateRequest) {
       templateRows.value = result.data ?? [];
@@ -97,7 +275,9 @@ async function loadTemplatePage({ page, pageSize }: ReTableLoadParams): Promise<
     return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     if (request === templateRequest) {
-      templateAccessMessage.value = permissionMessage(error) ?? (error instanceof Error ? error.message : "加载优惠券模板失败");
+      templateAccessMessage.value =
+        permissionMessage(error) ??
+        (error instanceof Error ? error.message : "加载优惠券模板失败");
     }
     throw error;
   } finally {
@@ -113,33 +293,27 @@ function retryTemplates(): void {
   void loadTemplates();
 }
 
-function resetTemplateFilters(): void {
-  templateFilters.merchantId = "";
-  templateFilters.name = "";
-  templateFilters.status = "";
-  void loadTemplates(1);
-}
-
-function selectTemplateStatus(status: string): void {
-  if (templateFilters.status === status && (templateLoading.value || templateReady.value)) return;
-  templateFilters.status = status;
-  void loadTemplates(1);
-}
-
 // ---------- 模板表单 ----------
 const templateDialogVisible = ref(false);
 const templateSubmitting = ref(false);
 const editingTemplateId = ref<number | null>(null);
 const editingIssuedCount = ref(0);
-const templateRulesLocked = computed(() => editingTemplateId.value != null && editingIssuedCount.value > 0);
+const templateRulesLocked = computed(
+  () => editingTemplateId.value != null && editingIssuedCount.value > 0,
+);
 const validityMode = ref("days");
-const validityOptions = [{ label: "领取后天数", value: "days" }, { label: "固定时间窗", value: "fixed" }];
+const validityOptions = [
+  { label: "领取后天数", value: "days" },
+  { label: "固定时间窗", value: "fixed" },
+];
 const templateErrors = ref<Record<string, string>>({});
 const merchantOptions = ref<MerchantVO[]>([]);
 const merchantOptionsLoading = ref(false);
 const merchantOptionsError = ref("");
 let merchantOptionsRequest = 0;
-onUnmounted(() => { merchantOptionsRequest++; });
+onUnmounted(() => {
+  merchantOptionsRequest++;
+});
 
 async function loadMerchantOptions(keyword = ""): Promise<void> {
   const request = ++merchantOptionsRequest;
@@ -147,19 +321,31 @@ async function loadMerchantOptions(keyword = ""): Promise<void> {
   merchantOptionsError.value = "";
   try {
     const [page, selected] = await Promise.all([
-      fetchMerchantPage({ page: 1, size: 50, merchantName: keyword.trim() || undefined }),
-      templateForm.merchantId ? fetchMerchantDetail(Number(templateForm.merchantId)) : Promise.resolve(null),
+      fetchMerchantPage({
+        page: 1,
+        size: 50,
+        merchantName: keyword.trim() || undefined,
+      }),
+      templateForm.merchantId
+        ? fetchMerchantDetail(Number(templateForm.merchantId))
+        : Promise.resolve(null),
     ]);
     if (request !== merchantOptionsRequest) return;
     const options = page.data ?? [];
-    merchantOptions.value = selected && !options.some(merchant => merchant.id === selected.id) ? [selected, ...options] : options;
-    if (!templateForm.merchantId && page.total === 1 && options[0]) templateForm.merchantId = String(options[0].id);
+    merchantOptions.value =
+      selected && !options.some((merchant) => merchant.id === selected.id)
+        ? [selected, ...options]
+        : options;
+    if (!templateForm.merchantId && page.total === 1 && options[0])
+      templateForm.merchantId = String(options[0].id);
   } catch (error) {
     if (request !== merchantOptionsRequest) return;
     merchantOptions.value = [];
-    merchantOptionsError.value = error instanceof Error ? error.message : "读取商户失败";
+    merchantOptionsError.value =
+      error instanceof Error ? error.message : "读取商户失败";
   } finally {
-    if (request === merchantOptionsRequest) merchantOptionsLoading.value = false;
+    if (request === merchantOptionsRequest)
+      merchantOptionsLoading.value = false;
   }
 }
 const issueError = ref("");
@@ -176,7 +362,35 @@ const templateForm = reactive({
   validEndAt: "",
   status: "ENABLED",
   remark: "",
+  stackable: false,
+  stackCount: "1",
+  scopeType: "ALL",
+  scopeIds: [] as string[],
 });
+
+/** 叠加开关的布尔分段选项 */
+const stackableOptions = [
+  { label: "关闭", value: false },
+  { label: "开启", value: true },
+];
+
+/** 适用范围选项（与后端 scopeType 对齐） */
+const scopeTypeOptions = [
+  { label: "全部", value: "ALL" },
+  { label: "指定商品", value: "PRODUCT" },
+  { label: "指定商户", value: "MERCHANT" },
+];
+
+type DecimalField = "amount" | "minOrderAmount";
+type IntegerField = "totalCount" | "perUserLimit" | "validDays" | "stackCount";
+
+function setDecimalField(field: DecimalField, value: string): void {
+  templateForm[field] = sanitizeDecimalInput(value);
+}
+
+function setIntegerField(field: IntegerField, value: string): void {
+  templateForm[field] = sanitizeIntegerInput(value);
+}
 
 function resetTemplateForm(): void {
   templateForm.merchantId = "";
@@ -191,6 +405,10 @@ function resetTemplateForm(): void {
   templateForm.validEndAt = "";
   templateForm.status = "ENABLED";
   templateForm.remark = "";
+  templateForm.stackable = false;
+  templateForm.stackCount = "1";
+  templateForm.scopeType = "ALL";
+  templateForm.scopeIds = [];
   templateErrors.value = {};
   editingIssuedCount.value = 0;
   validityMode.value = "days";
@@ -200,7 +418,9 @@ function openCreateTemplate(): void {
   editingTemplateId.value = null;
   resetTemplateForm();
   templateDialogVisible.value = true;
-  if (templateFilters.merchantId.trim()) templateForm.merchantId = templateFilters.merchantId.trim();
+  if (String(templateSearch.value.merchantId ?? "").trim()) {
+    templateForm.merchantId = String(templateSearch.value.merchantId).trim();
+  }
   void loadMerchantOptions();
 }
 
@@ -208,19 +428,33 @@ function openEditTemplate(row: CouponTemplateVO): void {
   resetTemplateForm();
   editingTemplateId.value = row.id;
   editingIssuedCount.value = row.issuedCount ?? 0;
-  templateForm.merchantId = row.merchantId == null ? "" : String(row.merchantId);
+  templateForm.merchantId =
+    row.merchantId == null ? "" : String(row.merchantId);
   templateForm.name = row.name ?? "";
   templateForm.type = row.type ?? "CASH";
   templateForm.amount = row.amount == null ? "" : String(row.amount);
-  templateForm.minOrderAmount = row.minOrderAmount == null ? "" : String(row.minOrderAmount);
-  templateForm.totalCount = row.totalCount == null ? "" : String(row.totalCount);
-  templateForm.perUserLimit = String(row.perUserLimit != null && row.perUserLimit > 0 ? row.perUserLimit : 1);
+  templateForm.minOrderAmount =
+    row.minOrderAmount == null ? "" : String(row.minOrderAmount);
+  templateForm.totalCount =
+    row.totalCount == null ? "" : String(row.totalCount);
+  templateForm.perUserLimit = String(
+    row.perUserLimit != null && row.perUserLimit > 0 ? row.perUserLimit : 1,
+  );
   templateForm.validDays = row.validDays == null ? "" : String(row.validDays);
-  templateForm.validStartAt = row.validStartAt ? row.validStartAt.slice(0, 19) : "";
+  templateForm.validStartAt = row.validStartAt
+    ? row.validStartAt.slice(0, 19)
+    : "";
   templateForm.validEndAt = row.validEndAt ? row.validEndAt.slice(0, 19) : "";
   validityMode.value = row.validDays ? "days" : "fixed";
   templateForm.status = row.status ?? "ENABLED";
   templateForm.remark = row.remark ?? "";
+  templateForm.stackable = row.stackable === true;
+  templateForm.stackCount = String(
+    row.stackCount != null && row.stackCount > 0 ? row.stackCount : 1,
+  );
+  templateForm.scopeType = row.scopeType ?? "ALL";
+  // 列表只回了 range 名称，ID 需要走接口回填；这里先清空，避免把名称当 ID 提交
+  templateForm.scopeIds = [];
   templateDialogVisible.value = true;
   void loadMerchantOptions();
 }
@@ -241,13 +475,31 @@ function buildTemplateDTO(): CouponTemplateDTO {
     type: templateForm.type,
     amount: templateForm.amount.trim(),
     minOrderAmount: templateForm.minOrderAmount.trim() || undefined,
-    totalCount: templateForm.totalCount.trim() ? integerValue(templateForm.totalCount, "发放总量", 0, 2147483647) : 0,
-    perUserLimit: templateForm.perUserLimit.trim() ? integerValue(templateForm.perUserLimit, "每人限领", 1, 2147483647) : 1,
-    validDays: validityMode.value === "days" ? integerValue(templateForm.validDays, "有效天数", 1, 36500) : undefined,
-    validStartAt: validityMode.value === "fixed" ? templateForm.validStartAt : undefined,
-    validEndAt: validityMode.value === "fixed" ? templateForm.validEndAt : undefined,
+    totalCount: templateForm.totalCount.trim()
+      ? integerValue(templateForm.totalCount, "发放总量", 0, 2147483647)
+      : 0,
+    perUserLimit: templateForm.perUserLimit.trim()
+      ? integerValue(templateForm.perUserLimit, "每人限领", 1, 2147483647)
+      : 1,
+    validDays:
+      validityMode.value === "days"
+        ? integerValue(templateForm.validDays, "有效天数", 1, 36500)
+        : undefined,
+    validStartAt:
+      validityMode.value === "fixed" ? templateForm.validStartAt : undefined,
+    validEndAt:
+      validityMode.value === "fixed" ? templateForm.validEndAt : undefined,
     status: templateForm.status,
     remark: templateForm.remark.trim() || undefined,
+    stackable: templateForm.stackable,
+    stackCount: templateForm.stackable
+      ? integerValue(templateForm.stackCount || "1", "叠加张数", 1, 3)
+      : 1,
+    scopeType: templateForm.scopeType,
+    scopeIds:
+      templateForm.scopeType === "ALL"
+        ? []
+        : templateForm.scopeIds.map(Number).filter((id) => Number.isFinite(id)),
   };
 }
 
@@ -258,27 +510,50 @@ async function submitTemplate(): Promise<void> {
     ["merchantId", "所属商户", 1, Number.MAX_SAFE_INTEGER],
     ["totalCount", "发放总量", 0, 2147483647],
     ["perUserLimit", "每人限领", 1, 2147483647],
-    ...(validityMode.value === "days" ? [["validDays", "有效天数", 1, 36500]] : []),
+    ...(validityMode.value === "days"
+      ? [["validDays", "有效天数", 1, 36500]]
+      : []),
   ] as [keyof typeof templateForm, string, number, number][]) {
-    if ((field === "totalCount" || field === "perUserLimit") && !templateForm[field].trim()) continue;
-    try { integerValue(templateForm[field], label, min, max); }
-    catch (error) { errors[field] = (error as Error).message; }
+    if (
+      (field === "totalCount" || field === "perUserLimit") &&
+      !templateForm[field].trim()
+    )
+      continue;
+    try {
+      integerValue(String(templateForm[field]), label, min, max);
+    } catch (error) {
+      errors[field] = (error as Error).message;
+    }
   }
   if (!templateForm.name.trim()) errors.name = "请填写模板名称";
-  if (!editingTemplateId.value && !merchantOptions.value.some(merchant => String(merchant.id) === templateForm.merchantId)) errors.merchantId = "请选择已读取的真实商户";
+  if (
+    !editingTemplateId.value &&
+    !merchantOptions.value.some(
+      (merchant) => String(merchant.id) === templateForm.merchantId,
+    )
+  )
+    errors.merchantId = "请选择已读取的真实商户";
   if (!templateForm.type) errors.type = "请选择优惠券类型";
   for (const field of ["amount", "minOrderAmount"] as const) {
     const text = templateForm[field].trim();
     if (field === "minOrderAmount" && !text) continue;
-    if (!/^\d{1,16}(\.\d{1,2})?$/.test(text) || (field === "amount" && Number(text) <= 0)) {
-      errors[field] = field === "amount" ? "优惠金额须大于0，最多两位小数" : "最低订单金额须为非负金额，最多两位小数";
+    if (
+      !/^\d{1,16}(\.\d{1,2})?$/.test(text) ||
+      (field === "amount" && Number(text) <= 0)
+    ) {
+      errors[field] =
+        field === "amount"
+          ? "优惠金额须大于0，最多两位小数"
+          : "最低订单金额须为非负金额，最多两位小数";
     }
   }
   if (validityMode.value === "fixed") {
     const start = new Date(templateForm.validStartAt).getTime();
     const end = new Date(templateForm.validEndAt).getTime();
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) errors.validity = "请填写完整时间窗，开始须早于结束";
-    else if (!templateRulesLocked.value && end <= Date.now()) errors.validity = "结束时间须晚于当前时间";
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end)
+      errors.validity = "请填写完整时间窗，开始须早于结束";
+    else if (!templateRulesLocked.value && end <= Date.now())
+      errors.validity = "结束时间须晚于当前时间";
   }
   templateErrors.value = errors;
   if (Object.keys(errors).length) return;
@@ -293,16 +568,23 @@ async function submitTemplate(): Promise<void> {
       ElMessage.success("优惠券模板已保存");
     }
     templateDialogVisible.value = false;
-    await loadTemplates(editingTemplateId.value == null ? 1 : templatePageNo.value);
+    await loadTemplates(
+      editingTemplateId.value == null ? 1 : templatePageNo.value,
+    );
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "保存优惠券模板失败");
+    ElMessage.error(
+      error instanceof Error ? error.message : "保存优惠券模板失败",
+    );
   } finally {
     templateSubmitting.value = false;
   }
 }
 
 async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
-  if ((row.issuedCount ?? 0) > 0) { ElMessage.warning("模板已发放，不允许删除，可编辑为停用"); return; }
+  if ((row.issuedCount ?? 0) > 0) {
+    ElMessage.warning("模板已发放，不允许删除，可编辑为停用");
+    return;
+  }
   try {
     await ElMessageBox.confirm(
       `确认删除尚未发放的优惠券模板「${row.name}」？删除后不可恢复。`,
@@ -317,7 +599,9 @@ async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
     ElMessage.success("优惠券模板已删除");
     await loadTemplates();
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "删除优惠券模板失败");
+    ElMessage.error(
+      error instanceof Error ? error.message : "删除优惠券模板失败",
+    );
   }
 }
 
@@ -325,33 +609,69 @@ async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
 const issueVisible = ref(false);
 const issueSubmitting = ref(false);
 const issueTemplate = ref<CouponTemplateVO | null>(null);
-const issueForm = reactive({ userIds: "", operator: "", remark: "" });
+/** 发券弹窗的商户展示名，优先用已读取的商户选项，否则按 ID 查真实商户台账。 */
+const issueMerchantName = ref("");
+const issueForm = reactive<{
+  userIds: Array<string | number>;
+  operator: string;
+  remark: string;
+}>({
+  userIds: [],
+  operator: "",
+  remark: "",
+});
+
+async function loadIssueUserOptions(
+  params?: Record<string, unknown>,
+): Promise<Array<{ label: string; value: number }>> {
+  const keyword = typeof params?.keyword === "string" ? params.keyword : "";
+  const users: UserOption[] = await fetchUserOptions({ keyword, limit: 50 });
+  return users.map((user) => ({
+    label: `${user.nickname || user.username} (${user.username} #${user.userId})`,
+    value: user.userId,
+  }));
+}
 
 function openIssue(row: CouponTemplateVO): void {
   issueTemplate.value = row;
-  issueForm.userIds = "";
+  issueMerchantName.value =
+    merchantOptions.value.find((merchant) => merchant.id === row.merchantId)
+      ?.merchantName ?? "";
+  if (!issueMerchantName.value && row.merchantId != null) {
+    void fetchMerchantDetail(row.merchantId)
+      .then((merchant) => {
+        issueMerchantName.value = merchant.merchantName ?? "";
+      })
+      .catch(() => {
+        issueMerchantName.value = "";
+      });
+  }
+  issueForm.userIds = [];
   issueForm.operator = "";
   issueForm.remark = "";
   issueError.value = "";
   issueVisible.value = true;
 }
 
-function parseUserIds(input: string): number[] {
-  const entries = input
-    .split(/[\s,，;；]+/)
-    .filter(Boolean);
-  if (!entries.length) throw new Error("请填写至少一个用户ID");
-  if (entries.length > 1000) throw new Error("每批最多填写1000个用户ID");
-  return [...new Set(entries.map((item) => integerValue(item, "用户ID")))];
-}
-
 async function submitIssue(): Promise<void> {
   const template = issueTemplate.value;
   if (!template || issueSubmitting.value) return;
   issueError.value = "";
-  let userIds: number[];
-  try { userIds = parseUserIds(issueForm.userIds); }
-  catch (error) { issueError.value = (error as Error).message; return; }
+  const userIds = [
+    ...new Set(
+      issueForm.userIds
+        .map((value) => Number(value))
+        .filter((value) => Number.isSafeInteger(value) && value > 0),
+    ),
+  ];
+  if (!userIds.length) {
+    issueError.value = "请选择至少一个用户";
+    return;
+  }
+  if (userIds.length > 1000) {
+    issueError.value = "每批最多选择1000个用户";
+    return;
+  }
   issueSubmitting.value = true;
   try {
     const issued = await issueCoupon({
@@ -363,7 +683,10 @@ async function submitIssue(): Promise<void> {
     });
     ElMessage.success(`已发放 ${issued.length} 张优惠券`);
     issueVisible.value = false;
-    await Promise.all([loadTemplates(), ...(couponReady.value ? [loadCoupons(1)] : [])]);
+    await Promise.all([
+      loadTemplates(),
+      ...(couponReady.value ? [loadCoupons(1)] : []),
+    ]);
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "发放优惠券失败");
   } finally {
@@ -372,16 +695,20 @@ async function submitIssue(): Promise<void> {
 }
 
 // ---------- 用户优惠券 ----------
-const couponFilters = reactive({ merchantId: "", userId: "", status: "", couponNo: "" });
 const couponRows = ref<CouponVO[]>([]);
 const couponTotal = ref(0);
 const couponPageNo = ref(1);
 const couponPageSize = ref(10);
 const couponLoading = ref(false);
 const couponReady = ref(false);
-const couponTable = ref<{ goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const couponTable = ref<{
+  goto: (page?: number, size?: number) => Promise<void>;
+} | null>(null);
 
-async function loadCouponPage({ page, pageSize }: ReTableLoadParams): Promise<RePageResult<CouponVO>> {
+async function loadCouponPage({
+  page,
+  pageSize,
+}: ReTableLoadParams): Promise<RePageResult<CouponVO>> {
   const request = ++couponRequest;
   couponLoading.value = true;
   couponAccessMessage.value = "";
@@ -389,10 +716,19 @@ async function loadCouponPage({ page, pageSize }: ReTableLoadParams): Promise<Re
     const result = await fetchCouponPage({
       pageNum: page,
       pageSize,
-      merchantId: couponFilters.merchantId.trim() ? integerValue(couponFilters.merchantId, "商户ID") : undefined,
-      userId: couponFilters.userId.trim() ? integerValue(couponFilters.userId, "用户ID") : undefined,
-      status: couponFilters.status || undefined,
-      couponNo: couponFilters.couponNo.trim() || undefined,
+      merchantId: String(couponSearch.value.merchantId ?? "").trim()
+        ? integerValue(String(couponSearch.value.merchantId), "商户ID")
+        : undefined,
+      userId: String(couponSearch.value.userId ?? "").trim()
+        ? integerValue(String(couponSearch.value.userId), "用户ID")
+        : undefined,
+      status: String(couponSearch.value.status ?? "") || undefined,
+      couponNo: String(couponSearch.value.couponNo ?? "").trim() || undefined,
+      ...dateRangeParams(
+        Array.isArray(couponSearch.value.dateRange)
+          ? (couponSearch.value.dateRange as string[])
+          : null,
+      ),
     });
     if (request === couponRequest) {
       couponRows.value = result.data ?? [];
@@ -402,7 +738,9 @@ async function loadCouponPage({ page, pageSize }: ReTableLoadParams): Promise<Re
     return { data: result.data ?? [], total: result.total ?? 0 };
   } catch (error) {
     if (request === couponRequest) {
-      couponAccessMessage.value = permissionMessage(error) ?? (error instanceof Error ? error.message : "加载用户优惠券失败");
+      couponAccessMessage.value =
+        permissionMessage(error) ??
+        (error instanceof Error ? error.message : "加载用户优惠券失败");
     }
     throw error;
   } finally {
@@ -414,236 +752,285 @@ async function loadCoupons(page = couponPageNo.value): Promise<void> {
   await couponTable.value?.goto(page, couponPageSize.value);
 }
 
+// 实时：有用户优惠券发放或状态变化时静默刷新当前页
+usePaymentRealtimeRefresh(["coupons"], () => {
+  void loadCoupons();
+});
+
 function retryCoupons(): void {
   void loadCoupons();
 }
-
-function resetCouponFilters(): void {
-  couponFilters.merchantId = "";
-  couponFilters.userId = "";
-  couponFilters.status = "";
-  couponFilters.couponNo = "";
-  void loadCoupons(1);
-}
-
-function selectCouponStatus(status: string): void {
-  if (couponFilters.status === status && (couponLoading.value || couponReady.value)) return;
-  couponFilters.status = status;
-  void loadCoupons(1);
-}
-
 </script>
 
 <template>
   <div class="pay-page pay-page--coupons">
-    <PaymentSummary v-if="props.view === 'templates'" scope="模板总数为当前查询结果 · 状态数量仅统计本页" :loading="templateLoading" :items="[
-      { label: '匹配模板', value: templateReady ? templateTotal : null, unit: '个' },
-      { label: '本页已启用', value: templateReady ? templateRows.filter((row: CouponTemplateVO) => row.status === 'ENABLED').length : null, unit: '个', tone: 'brand' },
-      { label: '本页已停用', value: templateReady ? templateRows.filter((row: CouponTemplateVO) => row.status === 'DISABLED').length : null, unit: '个' },
-    ]" />
-    <PaymentSummary v-else scope="优惠券总数为当前查询结果 · 状态计数仅统计本页" :loading="couponLoading" :items="[
-      { label: '匹配优惠券', value: couponReady ? couponTotal : null, unit: '张' },
-      { label: '本页未使用', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'UNUSED').length : null, unit: '张', tone: 'brand' },
-      { label: '本页已使用', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'USED').length : null, unit: '张', tone: 'success' },
-      { label: '本页已过期', value: couponReady ? couponRows.filter((row: CouponVO) => row.status === 'EXPIRED').length : null, unit: '张' },
-    ]" />
+    <PaymentSummary
+      v-if="props.view === 'templates'"
+      scope="模板总数为当前查询结果 · 状态数量仅统计本页"
+      :loading="templateLoading"
+      :items="[
+        {
+          label: '匹配模板',
+          value: templateReady ? templateTotal : null,
+          unit: '个',
+        },
+        {
+          label: '本页已启用',
+          value: templateReady
+            ? templateRows.filter(
+                (row: CouponTemplateVO) => row.status === 'ENABLED',
+              ).length
+            : null,
+          unit: '个',
+          tone: 'brand',
+        },
+        {
+          label: '本页已停用',
+          value: templateReady
+            ? templateRows.filter(
+                (row: CouponTemplateVO) => row.status === 'DISABLED',
+              ).length
+            : null,
+          unit: '个',
+        },
+      ]"
+    />
+    <PaymentStatSummary
+      v-else
+      menu="coupons"
+      scope="优惠券总数为当前查询结果 · 状态计数仅统计本页"
+      :loading="couponLoading"
+      :fallback-items="[
+        {
+          label: '匹配优惠券',
+          value: couponReady ? couponTotal : null,
+          unit: '张',
+        },
+        {
+          label: '本页未使用',
+          value: couponReady
+            ? couponRows.filter((row: CouponVO) => row.status === 'UNUSED')
+                .length
+            : null,
+          unit: '张',
+          tone: 'brand',
+        },
+        {
+          label: '本页已使用',
+          value: couponReady
+            ? couponRows.filter((row: CouponVO) => row.status === 'USED').length
+            : null,
+          unit: '张',
+          tone: 'success',
+        },
+        {
+          label: '本页已过期',
+          value: couponReady
+            ? couponRows.filter((row: CouponVO) => row.status === 'EXPIRED')
+                .length
+            : null,
+          unit: '张',
+        },
+      ]"
+    />
     <div class="pay-card pay-card--coupons">
-       <section v-if="props.view === 'templates'" aria-label="优惠券模板">
-          <ReAlert v-if="templateAccessMessage" :title="templateAccessMessage" type="warning" show-icon :closable="false">
-            <template #default><ReButton type="primary" :loading="templateLoading" @click="retryTemplates">重试</ReButton></template>
-          </ReAlert>
-          <div class="pay-coupons-filter-panel">
-            <div class="pay-coupons-toolbar">
-              <div class="pay-coupons-toolbar__heading">
-                <strong>模板筛选</strong>
-                <span>按商户、名称和状态查找模板</span>
-              </div>
-              <ReButton type="primary" @click="openCreateTemplate">新建模板</ReButton>
-            </div>
-            <el-form inline class="pay-coupons-filters" :model="templateFilters" @submit.prevent>
-              <ReFormItem label="商户ID">
-                <el-input
-                  v-model="templateFilters.merchantId"
-                  placeholder="商户ID"
-                  clearable
-                  style="width: 130px"
-                  @keyup.enter="loadTemplates(1)"
-                />
-              </ReFormItem>
-              <ReFormItem label="名称">
-                <el-input
-                  v-model="templateFilters.name"
-                  placeholder="模板名称"
-                  clearable
-                  style="width: 180px"
-                  @keyup.enter="loadTemplates(1)"
-                />
-              </ReFormItem>
-              <ReFormItem label="状态">
-                <el-select v-model="templateFilters.status" placeholder="全部" clearable style="width: 140px">
-                  <ReOption
-                    v-for="item in COUPON_TEMPLATE_STATUSES"
-                    :key="item.value"
-                    :label="item.label"
-                    :value="item.value"
-                  />
-                </el-select>
-              </ReFormItem>
-              <div class="pay-filter-actions">
-                <ReButton type="primary" :loading="templateLoading" @click="loadTemplates(1)">查询</ReButton>
-                <ReButton @click="resetTemplateFilters">重置</ReButton>
-              </div>
-            </el-form>
-            <nav class="pay-queue" aria-label="优惠券模板状态快捷筛选">
-              <button type="button" :aria-pressed="!templateFilters.status" @click="selectTemplateStatus('')">全部模板</button>
-              <button v-for="state in COUPON_TEMPLATE_STATUSES" :key="state.value" type="button" :aria-pressed="templateFilters.status === state.value" @click="selectTemplateStatus(state.value)">{{ state.label }}</button>
-              <span class="pay-coupons-result" role="status">{{ templateLoading ? '查询中…' : (templateReady ? `共 ${templateTotal} 条` : '未取得查询结果') }}</span>
-            </nav>
-          </div>
-          <ReTable
-            ref="templateTable"
-            :loader="loadTemplatePage"
-            :loading="templateLoading"
-            v-model:page="templatePageNo"
-            v-model:page-size="templatePageSize"
-            :page-sizes="[10, 20, 50]"
-            layout="view"
-            row-key="id"
-            :layout-view="{ showIndex: false, hoverable: false, gap: 8 }"
-            :empty-text="templateAccessMessage ? '查询失败，请重新检查' : (templateLoading ? '正在加载模板…' : '暂无优惠券模板')"
-            :aria-busy="templateLoading"
-            aria-label="优惠券模板列表"
-            class="pay-table pay-coupon-list"
-            :toolbar="false"
-            :layout-table="{ fill: true }"
-            :config="{ selection: { enable: false } }"
+      <section v-if="props.view === 'templates'" aria-label="优惠券模板">
+        <ReAlert
+          v-if="templateAccessMessage"
+          :title="templateAccessMessage"
+          type="warning"
+          show-icon
+          :closable="false"
+        >
+          <template #default
+            ><ReButton
+              type="primary"
+              :loading="templateLoading"
+              @click="retryTemplates"
+              >重试</ReButton
+            ></template
           >
-            <template #view="{ row }">
-              <CouponTemplateTicket
-                :template="row as unknown as CouponTemplateVO"
-                @edit="openEditTemplate"
-                @issue="openIssue"
-                @delete="onDeleteTemplate"
-              />
-            </template>
-          </ReTable>
+        </ReAlert>
+        <div class="pay-toolbar">
+          <span class="pay-toolbar-title">优惠券模板</span>
+          <ReButton type="primary" @click="openCreateTemplate"
+            >新建模板</ReButton
+          >
+        </div>
+        <ReTable
+          ref="templateTable"
+          table-id="payment-coupon-templates"
+          :loader="loadTemplatePage"
+          :loading="templateLoading"
+          v-model:page="templatePageNo"
+          v-model:page-size="templatePageSize"
+          :page-sizes="[10, 20, 50]"
+          layout="view"
+          row-key="id"
+          :layout-view="{ showIndex: false, hoverable: false, gap: 8 }"
+          :empty-text="
+            templateAccessMessage
+              ? '查询失败，请重新检查'
+              : templateLoading
+                ? '正在加载模板…'
+                : '暂无优惠券模板'
+          "
+          :aria-busy="templateLoading"
+          aria-label="优惠券模板列表"
+          class="pay-table pay-coupon-list"
+          :toolbar="false"
+          v-model:search-model="templateSearch"
+          :search="SEARCH_TEMPLATE"
+          :layout-table="{ fill: true }"
+          :config="{ selection: { enable: false } }"
+          @search="loadTemplates(1)"
+          @search-reset="loadTemplates(1)"
+        >
+          <template #view="{ row }">
+            <CouponTemplateTicket
+              :template="row as unknown as CouponTemplateVO"
+              @edit="openEditTemplate"
+              @issue="openIssue"
+              @delete="onDeleteTemplate"
+            />
+          </template>
+        </ReTable>
       </section>
 
       <!-- 用户优惠券 -->
-       <section v-else aria-label="用户优惠券">
-           <ReAlert v-if="couponAccessMessage" :title="couponAccessMessage" type="warning" show-icon :closable="false">
-             <template #default><ReButton type="primary" :loading="couponLoading" @click="retryCoupons">重试</ReButton></template>
-           </ReAlert>
-          <div class="pay-coupons-filter-panel">
-            <el-form inline class="pay-coupons-filters" :model="couponFilters" @submit.prevent>
-              <ReFormItem label="商户ID">
-                <el-input
-                  v-model="couponFilters.merchantId"
-                  placeholder="商户ID"
-                  clearable
-                  style="width: 130px"
-                  @keyup.enter="loadCoupons(1)"
-                />
-              </ReFormItem>
-              <ReFormItem label="用户ID">
-                <el-input
-                  v-model="couponFilters.userId"
-                  placeholder="用户ID"
-                  clearable
-                  style="width: 130px"
-                  @keyup.enter="loadCoupons(1)"
-                />
-              </ReFormItem>
-              <ReFormItem label="券号">
-                <el-input
-                  v-model="couponFilters.couponNo"
-                  placeholder="优惠券号"
-                  clearable
-                  style="width: 190px"
-                  @keyup.enter="loadCoupons(1)"
-                />
-              </ReFormItem>
-              <ReFormItem label="状态">
-                <el-select v-model="couponFilters.status" placeholder="全部" clearable style="width: 140px">
-                  <ReOption
-                    v-for="item in COUPON_STATUSES"
-                    :key="item.value"
-                    :label="item.label"
-                    :value="item.value"
-                  />
-                </el-select>
-              </ReFormItem>
-              <div class="pay-filter-actions">
-                <ReButton type="primary" :loading="couponLoading" @click="loadCoupons(1)">查询</ReButton>
-                <ReButton @click="resetCouponFilters">重置</ReButton>
-              </div>
-            </el-form>
-            <nav class="pay-queue" aria-label="用户优惠券状态快捷筛选">
-              <button type="button" :aria-pressed="!couponFilters.status" @click="selectCouponStatus('')">全部优惠券</button>
-              <button v-for="state in COUPON_STATUSES" :key="state.value" type="button" :aria-pressed="couponFilters.status === state.value" @click="selectCouponStatus(state.value)">{{ state.label }}</button>
-              <span class="pay-coupons-result" role="status">{{ couponLoading ? '查询中…' : (couponReady ? `共 ${couponTotal} 条` : '未取得查询结果') }}</span>
-            </nav>
-          </div>
-          <ReTable
-            ref="couponTable"
-            :loader="loadCouponPage"
-            :loading="couponLoading"
-            v-model:page="couponPageNo"
-            v-model:page-size="couponPageSize"
-            :page-sizes="[10, 20, 50]"
-            engine="element"
-            class="pay-table"
-            :toolbar="false"
-            :layout-table="{ fill: true }"
-            :config="{ selection: { enable: false } }"
+      <section v-else aria-label="用户优惠券">
+        <ReAlert
+          v-if="couponAccessMessage"
+          :title="couponAccessMessage"
+          type="warning"
+          show-icon
+          :closable="false"
+        >
+          <template #default
+            ><ReButton
+              type="primary"
+              :loading="couponLoading"
+              @click="retryCoupons"
+              >重试</ReButton
+            ></template
           >
-            <el-table-column label="券号" min-width="190" show-overflow-tooltip>
-              <template #default="{ row }">
+        </ReAlert>
+        <ReTable
+          ref="couponTable"
+          table-id="payment-user-coupons"
+          :loader="loadCouponPage"
+          :loading="couponLoading"
+          v-model:page="couponPageNo"
+          v-model:page-size="couponPageSize"
+          :page-sizes="[10, 20, 50]"
+          engine="element"
+          class="pay-table"
+          :toolbar="false"
+          v-model:search-model="couponSearch"
+          :search="SEARCH_COUPON"
+          :layout-table="{ fill: true }"
+          :config="{ selection: { enable: false } }"
+          @search="loadCoupons(1)"
+          @search-reset="loadCoupons(1)"
+        >
+          <el-table-column label="券号" min-width="240">
+            <template #default="{ row }">
+              <span class="pay-coupon-cell">
                 <span class="pay-no">{{ row.couponNo }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="name" label="券名称" min-width="150" show-overflow-tooltip />
-            <el-table-column label="类型" width="100">
-              <template #default="{ row }">
-                {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
-              </template>
-            </el-table-column>
-            <el-table-column label="优惠金额" width="110" align="right">
-              <template #default="{ row }">
-                <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="最低订单额" width="120" align="right">
-              <template #default="{ row }">
-                <span class="pay-amount">{{ fmtAmount(row.minOrderAmount) }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="商户" width="90">
-              <template #default="{ row }">{{ row.merchantId ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="用户" width="90">
-              <template #default="{ row }">{{ row.userId ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="110">
-              <template #default="{ row }">
-                <ReTag :type="COUPON_STATUS_TAG[row.status] ?? 'info'" size="small">
-                  {{ row.statusDesc ?? enumLabel(COUPON_STATUSES, row.status) }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="关联订单" min-width="180" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="过期时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.expireAt) }}</template>
-            </el-table-column>
-            <el-table-column label="使用时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.usedAt) }}</template>
-            </el-table-column>
-            <template #empty>
-              <div class="pay-empty">{{ couponAccessMessage ? '查询失败，请重新检查' : (couponLoading ? '正在加载优惠券…' : '暂无用户优惠券') }}</div>
+                <ReButton
+                  layout="square"
+                  size="mini"
+                  icon="CopyDocument"
+                  tip="复制券号"
+                  aria-label="复制券号"
+                  @click="copyText(row.couponNo, '券号')"
+                />
+              </span>
             </template>
-          </ReTable>
+          </el-table-column>
+          <el-table-column
+            prop="name"
+            label="券名称"
+            min-width="150"
+            show-overflow-tooltip
+          />
+          <el-table-column label="类型" width="100">
+            <template #default="{ row }">
+              {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="优惠金额" width="110" align="right">
+            <template #default="{ row }">
+              <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="最低订单额" width="120" align="right">
+            <template #default="{ row }">
+              <span class="pay-amount">{{
+                fmtAmount(row.minOrderAmount)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="商户" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">{{
+              row.merchantName || "商户信息不可用"
+            }}</template>
+          </el-table-column>
+          <el-table-column label="用户" min-width="160" show-overflow-tooltip>
+            <template #default="{ row }">{{
+              row.userName || "用户信息不可用"
+            }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="110">
+            <template #default="{ row }">
+              <ReTag
+                :type="COUPON_STATUS_TAG[row.status] ?? 'info'"
+                size="small"
+              >
+                {{ row.statusDesc ?? enumLabel(COUPON_STATUSES, row.status) }}
+              </ReTag>
+            </template>
+          </el-table-column>
+          <el-table-column label="关联订单" min-width="240">
+            <template #default="{ row }">
+              <span v-if="row.orderNo" class="pay-coupon-cell">
+                <ReButton
+                  link
+                  type="primary"
+                  :title="`查看订单 ${row.orderNo}`"
+                  @click="goOrder(row.orderNo)"
+                  >{{ row.orderNo }}</ReButton
+                >
+                <ReButton
+                  layout="square"
+                  size="mini"
+                  icon="CopyDocument"
+                  tip="复制关联订单号"
+                  aria-label="复制关联订单号"
+                  @click="copyText(row.orderNo, '关联订单号')"
+                />
+              </span>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="过期时间" width="170">
+            <template #default="{ row }">{{ fmtTime(row.expireAt) }}</template>
+          </el-table-column>
+          <el-table-column label="使用时间" width="170">
+            <template #default="{ row }">{{ fmtTime(row.usedAt) }}</template>
+          </el-table-column>
+          <template #empty>
+            <div class="pay-empty">
+              {{
+                couponAccessMessage
+                  ? "查询失败，请重新检查"
+                  : couponLoading
+                    ? "正在加载优惠券…"
+                    : "暂无用户优惠券"
+              }}
+            </div>
+          </template>
+        </ReTable>
       </section>
     </div>
 
@@ -660,19 +1047,60 @@ function selectCouponStatus(status: string): void {
       :close-on-press-escape="!templateSubmitting"
       :show-close="!templateSubmitting"
     >
-      <ReAlert v-if="templateRulesLocked" title="此模板已发放，仅可修改名称、备注和启停状态。" type="info" :closable="false" show-icon />
-      <el-form class="pay-coupon-form" :model="templateForm" :disabled="templateSubmitting" label-width="140px" @submit.prevent="submitTemplate">
-        <ReFormItem label="所属商户" required :error="templateErrors.merchantId">
-          <el-select v-model="templateForm.merchantId" filterable remote :remote-method="loadMerchantOptions" :loading="merchantOptionsLoading" placeholder="选择商户，可按名称搜索" :disabled="!!editingTemplateId || merchantOptionsLoading" :aria-invalid="!!templateErrors.merchantId">
-            <ReOption v-for="merchant in merchantOptions" :key="merchant.id" :label="`${merchant.merchantName}${merchant.merchantNo ? ' · ' + merchant.merchantNo : ''}`" :value="String(merchant.id)" />
+      <ReAlert
+        v-if="templateRulesLocked"
+        title="此模板已发放，仅可修改名称、备注和启停状态。"
+        type="info"
+        :closable="false"
+        show-icon
+      />
+      <el-form
+        class="pay-coupon-form"
+        :model="templateForm"
+        :disabled="templateSubmitting"
+        label-width="140px"
+        @submit.prevent="submitTemplate"
+      >
+        <ReFormItem
+          label="所属商户"
+          required
+          :error="templateErrors.merchantId"
+        >
+          <el-select
+            v-model="templateForm.merchantId"
+            filterable
+            remote
+            :remote-method="loadMerchantOptions"
+            :loading="merchantOptionsLoading"
+            placeholder="选择商户，可按名称搜索"
+            :disabled="!!editingTemplateId || merchantOptionsLoading"
+            :aria-invalid="!!templateErrors.merchantId"
+          >
+            <ReOption
+              v-for="merchant in merchantOptions"
+              :key="merchant.id"
+              :label="`${merchant.merchantName}${merchant.merchantNo ? ' · ' + merchant.merchantNo : ''}`"
+              :value="String(merchant.id)"
+            />
           </el-select>
-          <ReErrorState v-if="merchantOptionsError" :description="merchantOptionsError" @retry="loadMerchantOptions()" />
+          <ReErrorState
+            v-if="merchantOptionsError"
+            :description="merchantOptionsError"
+            @retry="loadMerchantOptions()"
+          />
         </ReFormItem>
         <ReFormItem label="模板名称" required :error="templateErrors.name">
-          <el-input v-model="templateForm.name" placeholder="如：双十一满减券" :aria-invalid="!!templateErrors.name" />
+          <el-input
+            v-model="templateForm.name"
+            placeholder="如：双十一满减券"
+            :aria-invalid="!!templateErrors.name"
+          />
         </ReFormItem>
         <ReFormItem label="优惠券类型" required :error="templateErrors.type">
-          <el-select v-model="templateForm.type" :disabled="templateRulesLocked">
+          <el-select
+            v-model="templateForm.type"
+            :disabled="templateRulesLocked"
+          >
             <ReOption
               v-for="item in COUPON_TYPES"
               :key="item.value"
@@ -682,79 +1110,287 @@ function selectCouponStatus(status: string): void {
           </el-select>
         </ReFormItem>
         <ReFormItem label="优惠金额" required :error="templateErrors.amount">
-          <el-input v-model="templateForm.amount" inputmode="decimal" placeholder="如 10.00" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.amount" />
+          <el-input
+            v-model="templateForm.amount"
+            inputmode="decimal"
+            placeholder="如 10.00"
+            :disabled="templateRulesLocked"
+            :aria-invalid="!!templateErrors.amount"
+            @input="(value: string) => setDecimalField('amount', value)"
+          />
         </ReFormItem>
         <ReFormItem label="最低订单金额" :error="templateErrors.minOrderAmount">
-          <el-input v-model="templateForm.minOrderAmount" inputmode="decimal" placeholder="使用门槛" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.minOrderAmount">
-            <template #suffix><el-tooltip content="留空表示无最低订单金额限制。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="最低订单金额说明"><InfoFilled /></el-icon></el-tooltip></template>
+          <el-input
+            v-model="templateForm.minOrderAmount"
+            inputmode="decimal"
+            placeholder="使用门槛"
+            :disabled="templateRulesLocked"
+            :aria-invalid="!!templateErrors.minOrderAmount"
+            @input="(value: string) => setDecimalField('minOrderAmount', value)"
+          >
+            <template #suffix
+              ><el-tooltip
+                content="留空表示无最低订单金额限制。"
+                :trigger="['hover', 'focus', 'click']"
+                ><el-icon
+                  class="pay-input-tip"
+                  tabindex="0"
+                  aria-label="最低订单金额说明"
+                  ><InfoFilled /></el-icon></el-tooltip
+            ></template>
           </el-input>
         </ReFormItem>
         <ReFormItem label="发放总量" :error="templateErrors.totalCount">
-          <el-input v-model="templateForm.totalCount" inputmode="numeric" placeholder="总量" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.totalCount">
-            <template #suffix><el-tooltip content="留空或0表示不限总量；已发放数量仍会累计。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="发放总量说明"><InfoFilled /></el-icon></el-tooltip></template>
+          <el-input
+            v-model="templateForm.totalCount"
+            inputmode="numeric"
+            placeholder="总量"
+            :disabled="templateRulesLocked"
+            :aria-invalid="!!templateErrors.totalCount"
+            @input="(value: string) => setIntegerField('totalCount', value)"
+          >
+            <template #suffix
+              ><el-tooltip
+                content="留空或0表示不限总量；已发放数量仍会累计。"
+                :trigger="['hover', 'focus', 'click']"
+                ><el-icon
+                  class="pay-input-tip"
+                  tabindex="0"
+                  aria-label="发放总量说明"
+                  ><InfoFilled /></el-icon></el-tooltip
+            ></template>
           </el-input>
         </ReFormItem>
-        <ReFormItem label="每人限领" :error="templateErrors.perUserLimit">
-          <el-input v-model="templateForm.perUserLimit" inputmode="numeric" placeholder="默认1张" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.perUserLimit">
-            <template #suffix><el-tooltip content="正整数，留空按每人限领1张；已过期或已使用的历史发放同样计入限领。" :trigger="['hover', 'focus', 'click']"><el-icon class="pay-input-tip" tabindex="0" aria-label="每人限领说明"><InfoFilled /></el-icon></el-tooltip></template>
+        <ReFormItem label="每人最多领取" :error="templateErrors.perUserLimit">
+          <el-input
+            v-model="templateForm.perUserLimit"
+            inputmode="numeric"
+            placeholder="默认1张"
+            :disabled="templateRulesLocked"
+            :aria-invalid="!!templateErrors.perUserLimit"
+            @input="(value: string) => setIntegerField('perUserLimit', value)"
+          >
+            <template #suffix
+              ><el-tooltip
+                content="正整数，留空或0按每人最多领取1张；已过期或已使用的历史发放同样计入名额。"
+                :trigger="['hover', 'focus', 'click']"
+                ><el-icon
+                  class="pay-input-tip"
+                  tabindex="0"
+                  aria-label="每人最多领取说明"
+                  ><InfoFilled /></el-icon></el-tooltip
+            ></template>
           </el-input>
+        </ReFormItem>
+        <ReFormItem label="可与其他券叠加">
+          <ReSegmented
+            :model-value="templateForm.stackable"
+            :options="stackableOptions"
+            :disabled="templateRulesLocked || templateSubmitting"
+            aria-label="优惠券是否可叠加"
+            @change="(value: string | number | boolean) => (templateForm.stackable = value === true || value === 'true')"
+          />
+          <el-tooltip
+            content="开启后允许与其他券同单使用；多券同用时每张券都必须开启该开关。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon class="pay-input-tip" tabindex="0" aria-label="叠加使用说明"
+              ><InfoFilled /></el-icon></el-tooltip>
+        </ReFormItem>
+        <ReFormItem v-if="templateForm.stackable" label="单笔最多叠加张数">
+          <el-input
+            v-model="templateForm.stackCount"
+            inputmode="numeric"
+            placeholder="最多 3 张"
+            :disabled="templateRulesLocked"
+            @input="(value: string) => setIntegerField('stackCount', value)"
+          >
+            <template #suffix
+              ><el-tooltip
+                content="1~3 张，后端硬上限 3；超出会被拒绝。"
+                :trigger="['hover', 'focus', 'click']"
+                ><el-icon class="pay-input-tip" tabindex="0" aria-label="叠加张数说明"
+                  ><InfoFilled /></el-icon></el-tooltip
+            ></template>
+          </el-input>
+        </ReFormItem>
+        <ReFormItem label="适用范围">
+          <ReSegmented
+            :model-value="templateForm.scopeType"
+            :options="scopeTypeOptions"
+            :disabled="templateRulesLocked || templateSubmitting"
+            aria-label="优惠券适用范围"
+            @change="(value: string | number | boolean) => (templateForm.scopeType = String(value))"
+          />
+          <el-tooltip
+            content="全部：该商户所有订单可用；指定商品：仅限所选商品；指定商户：仅限所选商户。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon class="pay-input-tip" tabindex="0" aria-label="适用范围说明"
+              ><InfoFilled /></el-icon></el-tooltip>
+        </ReFormItem>
+        <ReFormItem
+          v-if="templateForm.scopeType === 'PRODUCT'"
+          label="适用商品"
+        >
+          <ReSelect
+            v-model="templateForm.scopeIds"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="选择商品（可多选）"
+            :loader="loadProductOptions"
+            style="width: 100%"
+            aria-label="适用商品"
+          />
+        </ReFormItem>
+        <ReFormItem
+          v-if="templateForm.scopeType === 'MERCHANT'"
+          label="适用商户"
+        >
+          <ReSelect
+            v-model="templateForm.scopeIds"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="选择商户（可多选）"
+            :loader="loadScopeMerchantOptions"
+            style="width: 100%"
+            aria-label="适用商户"
+          />
         </ReFormItem>
         <ReFormItem label="有效期方式" required>
-          <ReSegmented :model-value="validityMode" :options="validityOptions" :disabled="templateRulesLocked || templateSubmitting" aria-label="优惠券有效期方式" @change="changeValidityMode" />
+          <ReSegmented
+            :model-value="validityMode"
+            :options="validityOptions"
+            :disabled="templateRulesLocked || templateSubmitting"
+            aria-label="优惠券有效期方式"
+            @change="changeValidityMode"
+          />
         </ReFormItem>
-        <ReFormItem v-if="validityMode === 'days'" label="领取后有效天数" required :error="templateErrors.validDays">
-          <el-input v-model="templateForm.validDays" inputmode="numeric" placeholder="1至36500天" :disabled="templateRulesLocked" :aria-invalid="!!templateErrors.validDays" />
+        <ReFormItem
+          v-if="validityMode === 'days'"
+          label="领取后有效天数"
+          required
+          :error="templateErrors.validDays"
+        >
+          <el-input
+            v-model="templateForm.validDays"
+            inputmode="numeric"
+            placeholder="1至36500天"
+            :disabled="templateRulesLocked"
+            :aria-invalid="!!templateErrors.validDays"
+            @input="(value: string) => setIntegerField('validDays', value)"
+          />
         </ReFormItem>
-        <ReFormItem v-else label="固定有效期" required :error="templateErrors.validity">
+        <ReFormItem
+          v-else
+          label="固定有效期"
+          required
+          :error="templateErrors.validity"
+        >
           <div class="pay-coupon-validity">
-          <ReDatePicker
-            v-model="templateForm.validStartAt"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            placeholder="开始时间"
-            :disabled="templateRulesLocked"
-          />
-          <span>至</span>
-          <ReDatePicker
-            v-model="templateForm.validEndAt"
-            type="datetime"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            placeholder="结束时间"
-            :disabled="templateRulesLocked"
-          />
+            <ReDatePicker
+              v-model="templateForm.validStartAt"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              placeholder="开始时间"
+              :disabled="templateRulesLocked"
+            />
+            <span>至</span>
+            <ReDatePicker
+              v-model="templateForm.validEndAt"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              placeholder="结束时间"
+              :disabled="templateRulesLocked"
+            />
           </div>
         </ReFormItem>
         <ReFormItem label="状态">
-          <ReSegmented v-model="templateForm.status" :options="COUPON_TEMPLATE_STATUSES" :disabled="templateSubmitting" aria-label="优惠券模板状态" />
+          <ReSegmented
+            v-model="templateForm.status"
+            :options="[...COUPON_TEMPLATE_STATUSES]"
+            :disabled="templateSubmitting"
+            aria-label="优惠券模板状态"
+          />
         </ReFormItem>
         <ReFormItem label="备注">
           <el-input v-model="templateForm.remark" type="textarea" :rows="2" />
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton :disabled="templateSubmitting" @click="templateDialogVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="templateSubmitting" @click="submitTemplate">保存</ReButton>
+        <ReButton
+          :disabled="templateSubmitting"
+          @click="templateDialogVisible = false"
+          >取消</ReButton
+        >
+        <ReButton
+          type="primary"
+          :loading="templateSubmitting"
+          @click="submitTemplate"
+          >保存</ReButton
+        >
       </template>
     </ReDialog>
 
     <!-- 发券 -->
-    <ReDialog v-if="issueVisible" v-model="issueVisible" title="发放优惠券" width="min(560px, calc(100vw - 24px))" class="pay-coupon-dialog" responsive destroy-on-close :close-on-click-modal="!issueSubmitting" :close-on-press-escape="!issueSubmitting" :show-close="!issueSubmitting">
-      <ReDescriptions v-if="issueTemplate" :column="2" border size="small" class="pay-desc">
-        <ReDescriptionsItem label="模板">{{ issueTemplate.name }}</ReDescriptionsItem>
-        <ReDescriptionsItem label="优惠金额">{{ fmtAmount(issueTemplate.amount) }}</ReDescriptionsItem>
-        <ReDescriptionsItem label="商户">{{ issueTemplate.merchantId ?? "-" }}</ReDescriptionsItem>
+    <ReDialog
+      v-if="issueVisible"
+      v-model="issueVisible"
+      title="发放优惠券"
+      width="min(560px, calc(100vw - 24px))"
+      class="pay-coupon-dialog"
+      responsive
+      destroy-on-close
+      :close-on-click-modal="!issueSubmitting"
+      :close-on-press-escape="!issueSubmitting"
+      :show-close="!issueSubmitting"
+    >
+      <ReDescriptions
+        v-if="issueTemplate"
+        :column="2"
+        border
+        size="small"
+        class="pay-desc"
+      >
+        <ReDescriptionsItem label="模板">{{
+          issueTemplate.name
+        }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="优惠金额">{{
+          fmtAmount(issueTemplate.amount)
+        }}</ReDescriptionsItem>
+        <ReDescriptionsItem label="商户">{{
+          issueMerchantName || "商户信息不可用"
+        }}</ReDescriptionsItem>
         <ReDescriptionsItem label="剩余数量">
-          {{ issueTemplate.totalCount ? Math.max(issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0), 0) : "不限" }}
+          {{
+            issueTemplate.totalCount
+              ? Math.max(
+                  issueTemplate.totalCount - (issueTemplate.issuedCount ?? 0),
+                  0,
+                )
+              : "不限"
+          }}
         </ReDescriptionsItem>
       </ReDescriptions>
-      <el-form class="pay-coupon-form" :model="issueForm" :disabled="issueSubmitting" label-width="100px" @submit.prevent="submitIssue">
-        <ReFormItem label="用户ID" required :error="issueError">
-          <el-input
+      <el-form
+        class="pay-coupon-form"
+        :model="issueForm"
+        :disabled="issueSubmitting"
+        label-width="100px"
+        @submit.prevent="submitIssue"
+      >
+        <ReFormItem label="用户" required :error="issueError">
+          <ReSelect
             v-model="issueForm.userIds"
-            type="textarea"
-            :rows="2"
-            placeholder="多个用户ID用逗号或空格分隔，如 1,2,3"
-            :aria-invalid="!!issueError"
+            multiple
+            filterable
+            clearable
+            :loader="loadIssueUserOptions"
+            placeholder="搜索账号或昵称，可多选"
+            style="width: 100%"
+            aria-label="选择发券用户"
           />
         </ReFormItem>
         <ReFormItem label="操作人">
@@ -765,8 +1401,12 @@ function selectCouponStatus(status: string): void {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton :disabled="issueSubmitting" @click="issueVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="issueSubmitting" @click="submitIssue">确认发放</ReButton>
+        <ReButton :disabled="issueSubmitting" @click="issueVisible = false"
+          >取消</ReButton
+        >
+        <ReButton type="primary" :loading="issueSubmitting" @click="submitIssue"
+          >确认发放</ReButton
+        >
       </template>
     </ReDialog>
   </div>
