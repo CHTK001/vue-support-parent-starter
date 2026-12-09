@@ -427,6 +427,8 @@ const historyPageSize = ref(20);
 const historyTotal = ref(0);
 /** 历史关键字（服务端检索：库名 / 备份目录 / 错误信息） */
 const historyKeyword = ref("");
+/** 最近一次真正用于查询的关键字：清空输入框后工具条据此继续显示，避免搜索入口消失 */
+const historyAppliedKeyword = ref("");
 /** 批量清理失效记录进行中 */
 const purgingStale = ref(false);
 /** 历史表筛选：状态 */
@@ -908,18 +910,24 @@ async function loadHistory(): Promise<void> {
   if (!(datasourceId != null && datasourceId > 0) && !dbName) {
     history.value = [];
     historyTotal.value = 0;
+    historyAppliedKeyword.value = "";
     historyLoading.value = false;
     return;
   }
   try {
     // 服务端分页 + 服务端关键字检索：历史表随备份增长，固定取 50 条会让
     // 超出的记录不可见也不可删，且前端过滤在未加载数据上会给出错误的「没有」。
+    const keyword = historyKeyword.value.trim();
+    // 记录「本次查询真正用到的关键字」：清空输入框后工具条仍要留在屏幕上（否则搜索框和
+    // 「搜索」按钮一起消失，用户只能刷新页面才能恢复全部记录）。工具条的 v-if 读它，
+    // 而不是读输入框的实时值。
+    historyAppliedKeyword.value = keyword;
     const page = await fetchBackupHistoryPage({
       pageSize: historyPageSize.value,
       pageNum: historyPageNum.value,
       datasourceId,
       dbName: dbName || undefined,
-      keyword: historyKeyword.value.trim() || undefined,
+      keyword: keyword || undefined,
     });
     if (
       viewAlive && requestId === historyRequestId &&
@@ -1060,6 +1068,7 @@ watch(selectedTargetId, () => {
   // 换目标后历史是另一批记录，必须回到第一页并清空关键字
   historyPageNum.value = 1;
   historyKeyword.value = "";
+  historyAppliedKeyword.value = "";
   filterStatus.value = "all";
 });
 
@@ -1920,7 +1929,7 @@ onBeforeUnmount(() => {
                检索无命中时 history/total 都为 0，但工具条必须保留（否则用户无法清空关键字恢复，
                只能刷新页面）；有失效记录时也保留（此时才能点「清理失效记录」） -->
           <div
-            v-if="!historyLoading && !historyError && (history.length || historyTotal || historyKeyword.trim() || unavailableCount > 0)"
+            v-if="!historyLoading && !historyError && (history.length || historyTotal || historyKeyword.trim() || historyAppliedKeyword || unavailableCount > 0)"
             class="dbb-toolbar"
           >
             <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选">
