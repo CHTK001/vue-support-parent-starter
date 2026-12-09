@@ -12,6 +12,7 @@ import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
+import PayTableState from "../components/PayTableState.vue";
 import {
   fetchOrderPartitionConfigs,
   previewOrderPartition,
@@ -34,15 +35,20 @@ const GRANULARITIES = [
 
 const rows = ref<OrderPartitionConfigVO[]>([]);
 const loading = ref(false);
+/** 首载完成标志（含失败），驱动骨架屏 */
+const ready = ref(false);
+const loadError = ref("");
 
 async function load(): Promise<void> {
   loading.value = true;
+  loadError.value = "";
   try {
     rows.value = await fetchOrderPartitionConfigs();
   } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "加载分表配置失败");
+    loadError.value = error instanceof Error ? error.message : "加载分表配置失败";
   } finally {
     loading.value = false;
+    ready.value = true;
   }
 }
 
@@ -264,6 +270,7 @@ onMounted(() => {
           共 {{ rows.length }} 个业务 · 建表/迁移由后端定时任务与手动触发共同驱动
         </span>
       </div>
+      <PayTableState :bootstrapped="ready" :error="loadError" @retry="load">
       <ReTable :data="rows" table-id="payment-order-partitions" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: true }" :config="{ selection: { enable: false } }">
         <el-table-column label="业务类型" width="150" fixed="left">
           <template #default="{ row }">
@@ -348,6 +355,7 @@ onMounted(() => {
           <div class="pay-empty">暂无分表配置（后端按业务类型内置默认，只在保存后出现在本表）</div>
         </template>
       </ReTable>
+      </PayTableState>
     </div>
 
     <!-- 编辑 -->

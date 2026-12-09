@@ -19,6 +19,7 @@ import ReTable, {
 import PayMerchantSelect from "../components/PayMerchantSelect.vue";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import PaymentStatSummary from "../components/PaymentStatSummary.vue";
+import PayTableState from "../components/PayTableState.vue";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import {
   type ReconciliationDiffVO,
@@ -116,6 +117,8 @@ const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
 const loading = ref(false);
+/** 对账单首载完成标志：骨架屏只在首次取数完成前显示 */
+const statementsReady = ref(false);
 const statementTable = ref<{
   goto: (page?: number, size?: number) => Promise<void>;
 } | null>(null);
@@ -142,6 +145,7 @@ async function loadStatementPage({
     return { data: [], total: 0 };
   } finally {
     loading.value = false;
+    statementsReady.value = true;
   }
 }
 
@@ -454,6 +458,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
       <el-tabs v-model="activeTab">
         <!-- 对账单 -->
         <el-tab-pane label="对账单" name="statements">
+          <PayTableState :bootstrapped="statementsReady" @retry="load(1)">
           <ReTable
             ref="statementTable"
             table-id="payment-reconciliation-statements"
@@ -582,6 +587,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
               <div class="pay-empty">暂无对账单</div>
             </template>
           </ReTable>
+          </PayTableState>
         </el-tab-pane>
 
         <!-- 差异列表 -->

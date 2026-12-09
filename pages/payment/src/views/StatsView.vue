@@ -206,12 +206,21 @@ onMounted(() => { void load(); });
       </div>
     </header>
 
-    <section class="dash-kpis" aria-label="核心指标">
+    <section class="dash-kpis" aria-label="核心指标" :aria-busy="!bootstrapped">
+      <template v-if="bootstrapped">
         <article v-for="item in kpis" :key="item.label" class="dash-kpi" :class="{ 'dash-kpi--warn': item.tone === 'warn' }">
           <span class="dash-kpi__label">{{ item.label }}</span>
           <b class="dash-kpi__value">{{ item.value }}</b>
           <span class="dash-kpi__hint">{{ item.hint }}</span>
         </article>
+      </template>
+      <!-- 首载骨架：数值未到前不显示 0，避免把「没取到」当成「确实是 0」 -->
+      <template v-else>
+        <article v-for="n in 8" :key="`sk-${n}`" class="dash-kpi dash-kpi--skeleton">
+          <span class="dash-kpi__sk dash-kpi__sk--label" />
+          <span class="dash-kpi__sk dash-kpi__sk--value" />
+        </article>
+      </template>
     </section>
 
     <ReErrorState
@@ -306,6 +315,23 @@ onMounted(() => { void load(); });
 .dash-kpi__label { font-size: 12px; color: var(--text-tertiary); }
 .dash-kpi__value { font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dash-kpi__hint { font-size: 11px; color: var(--text-tertiary); }
+/* KPI 首载骨架：与真实卡同盒，仅数值区占位 */
+.dash-kpi--skeleton::before { opacity: 0.3; }
+.dash-kpi__sk {
+  display: block;
+  height: 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-fill) 0%, var(--bg-container) 40%, var(--bg-fill) 80%);
+  background-size: 220% 100%;
+  animation: dash-sk-shimmer 1.3s var(--ease-out, ease-in-out) infinite;
+}
+.dash-kpi__sk--label { width: 42%; }
+.dash-kpi__sk--value { width: 62%; height: 22px; margin-top: 6px; }
+@keyframes dash-sk-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -20% 0; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-kpi__sk { animation: none; } }
 .dash-error { flex: 1 1 auto; min-height: 260px; display: grid; place-items: center; }
 .dash-skeleton { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .dash-skeleton__panel {

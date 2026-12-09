@@ -33,6 +33,7 @@ import { message as appMessage, confirmThen } from "@repo/core/msg";
 import PayMerchantSelect from "../components/PayMerchantSelect.vue";
 import PayUserSelect from "../components/PayUserSelect.vue";
 import PaymentStatSummary from "../components/PaymentStatSummary.vue";
+import PayTableState from "../components/PayTableState.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
   ReAlert,
@@ -122,6 +123,8 @@ const visibleAmount = computed(() => amountAlwaysVisible.value || balanceVisible
 /** 分页端点未部署（404）时置位，空态文案与普通「暂无账户」区分 */
 const accountsUnsupported = ref(false);
 const loadError = ref("");
+/** 首载完成标志：骨架屏只在首次取数完成前显示 */
+const accountsReady = ref(false);
 
 function isUnsupportedEndpoint(error: unknown): boolean {
   const err = error as {
@@ -161,6 +164,7 @@ async function loadPage({
     return { data: [], total: 0 };
   } finally {
     loading.value = false;
+    accountsReady.value = true;
   }
 }
 
@@ -614,6 +618,7 @@ const detailAccountName = computed(() => {
         <ReButton size="small" @click="loadAccounts(1)">重试</ReButton>
       </ReAlert>
 
+      <PayTableState :bootstrapped="accountsReady" @retry="loadAccounts(1)">
       <ReTable
         ref="accountTable"
         table-id="payment-wallet-accounts"
@@ -709,6 +714,7 @@ const detailAccountName = computed(() => {
           </div>
         </template>
       </ReTable>
+      </PayTableState>
     </div>
 
     <!-- 账户详情：余额概览 + 消费订单/钱包流水 + 资金操作 -->

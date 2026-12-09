@@ -24,6 +24,7 @@ import ReTable, {
 } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import PaymentStatSummary from "../components/PaymentStatSummary.vue";
+import PayTableState from "../components/PayTableState.vue";
 import CouponTemplateTicket from "../components/CouponTemplateTicket.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
@@ -857,12 +858,12 @@ function retryCoupons(): void {
             >新建模板</ReButton
           >
         </div>
+        <PayTableState :bootstrapped="templateReady" @retry="retryTemplates">
         <ReTable
           ref="templateTable"
           table-id="payment-coupon-templates"
           :loader="loadTemplatePage"
-          :loading="templateLoading"
-          v-model:page="templatePageNo"
+          :loading="templateLoading"          v-model:page="templatePageNo"
           v-model:page-size="templatePageSize"
           :page-sizes="[10, 20, 50]"
           layout="view"
@@ -895,6 +896,7 @@ function retryCoupons(): void {
             />
           </template>
         </ReTable>
+        </PayTableState>
       </section>
 
       <!-- 用户优惠券 -->
@@ -915,6 +917,7 @@ function retryCoupons(): void {
             ></template
           >
         </ReAlert>
+        <PayTableState :bootstrapped="couponReady" @retry="retryCoupons">
         <ReTable
           ref="couponTable"
           table-id="payment-user-coupons"
@@ -1031,6 +1034,7 @@ function retryCoupons(): void {
             </div>
           </template>
         </ReTable>
+        </PayTableState>
       </section>
     </div>
 

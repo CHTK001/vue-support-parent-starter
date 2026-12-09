@@ -1,6 +1,7 @@
 <template>
   <div class="pay-page pay-page--stat-config">
     <div class="pay-card">
+      <PayTableState :bootstrapped="ready" :error="loadError" @retry="load">
       <ReTable
         table-id="payment-stat-config"
         :data="viewRows"
@@ -19,6 +20,7 @@
           <ReButton layout="square" :icon="row.enabled ? 'Close' : 'Check'" :tip="row.enabled ? '停用' : '启用'" :aria-label="row.enabled ? '停用' : '启用'" @click="toggle(row)" />
         </template>
       </ReTable>
+      </PayTableState>
     </div>
   </div>
 </template>
@@ -29,10 +31,14 @@ import ReButton from "@repo/ui/re-button";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ElMessage } from "element-plus";
+import PayTableState from "../components/PayTableState.vue";
 import { fetchPaymentStatConfigs, savePaymentStatConfig, type PaymentStatConfigVO } from "../api/paymentApi";
 
 const rows = ref<PaymentStatConfigVO[]>([]);
 const loading = ref(false);
+/** 首载完成标志（含失败），用于骨架屏与错误态 */
+const ready = ref(false);
+const loadError = ref("");
 
 /** 菜单键 → 中文名（后端配置只回菜单键，页面按名称展示，未命中回落键本身）。 */
 const MENU_LABELS: Record<string, string> = {
@@ -76,7 +82,16 @@ const columns = [
 
 async function load(): Promise<void> {
   loading.value = true;
-  try { rows.value = await fetchPaymentStatConfigs(); } finally { loading.value = false; }
+  loadError.value = "";
+  try {
+    rows.value = await fetchPaymentStatConfigs();
+  } catch (error) {
+    rows.value = [];
+    loadError.value = error instanceof Error ? error.message : "统计配置加载失败";
+  } finally {
+    loading.value = false;
+    ready.value = true;
+  }
 }
 
 async function toggle(row: PaymentStatConfigVO): Promise<void> {

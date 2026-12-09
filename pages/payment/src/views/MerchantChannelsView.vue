@@ -19,6 +19,7 @@ import ReTable, {
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import PayTableState from "../components/PayTableState.vue";
 import ReTag from "@repo/ui/re-tag";
 import ReRibbon from "@repo/ui/re-ribbon";
 import ReTags, { type ReTagsIconItem } from "@repo/ui/re-tags";
@@ -86,6 +87,8 @@ const SEARCH_MERCHANT: ReTableSearchConfig = {
 const mPage = ref(1);
 const mSize = ref(10);
 const mLoading = ref(false);
+/** 商户列表首载完成标志：骨架屏只在首次取数完成前显示 */
+const merchantsReady = ref(false);
 const merchantTable = ref<{
   goto: (page?: number, size?: number) => Promise<void>;
 } | null>(null);
@@ -134,6 +137,7 @@ async function loadMerchantPage({
     return { data: [], total: 0 };
   } finally {
     mLoading.value = false;
+    merchantsReady.value = true;
   }
 }
 
@@ -1255,6 +1259,7 @@ onMounted(() => {
   <div class="pay-page pay-page--merchant">
     <!-- 商户列表 -->
     <div class="pay-card pay-card--merchant">
+      <PayTableState :bootstrapped="merchantsReady" @retry="loadMerchants(1)">
       <ReTable
         ref="merchantTable"
         table-id="payment-merchants"
@@ -1392,6 +1397,7 @@ onMounted(() => {
           <div class="pay-empty">暂无商户</div>
         </template>
       </ReTable>
+      </PayTableState>
     </div>
 
     <!-- 支付方式始终归属于当前商户，不提供可修改的商户 ID。 -->

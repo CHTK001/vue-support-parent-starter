@@ -39,13 +39,15 @@ const bootstrapped = ref(false);
 const loadError = ref("");
 const table = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 const alerts = ref<ProductStockVO[]>([]);
+/** 库存告警首载完成标志 */
+const alertsReady = ref(false);
 const initializing = ref(false);
 
 function statusTag(status: string | null | undefined): TagType { return STOCK_TAG[String(status ?? "")] ?? "info"; }
 function statusLabel(status: string | null | undefined): string { return STATUS_OPTIONS.find((i) => i.value === status)?.label ?? "-"; }
 
 async function loadAlerts(): Promise<void> {
-  try { alerts.value = await fetchStockAlerts(); } catch { alerts.value = []; }
+  try { alerts.value = await fetchStockAlerts(); } catch { alerts.value = []; } finally { alertsReady.value = true; }
 }
 
 const CHANGE_TYPE_TAG: Record<string, TagType> = { IN: "success", OUT: "danger", SET: "warning" };
@@ -56,6 +58,8 @@ const logsTotal = ref(0);
 const logsPageNo = ref(1);
 const logsPageSize = ref(10);
 const logsLoading = ref(false);
+/** 出入库台账首载完成标志：骨架屏只在首次取数完成前显示 */
+const logsReady = ref(false);
 const logsProductId = ref<number | null>(null);
 const logsTable = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
@@ -69,7 +73,7 @@ async function loadLogs({ page, pageSize: size }: ReTableLoadParams): Promise<Re
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "记录加载失败");
     return { data: [], total: 0 };
-  } finally { logsLoading.value = false; }
+  } finally { logsLoading.value = false; logsReady.value = true; }
 }
 
 function changeTypeLabel(t: string | null | undefined): string { return CHANGE_TYPE_LABEL[String(t ?? "")] ?? "-"; }
@@ -196,7 +200,10 @@ onMounted(() => { void loadAlerts(); });
   <div class="pay-page pay-page--stock">
     <section class="stock-alerts">
       <header><h2>库存告警</h2><span>缺货 / 低库存商品，SSE 实时刷新</span></header>
-      <div v-if="alerts.length" class="stock-alerts__list">
+      <div v-if="!alertsReady" class="stock-alerts__skeleton" role="status" aria-label="库存告警加载中">
+        <span v-for="n in 6" :key="n" class="stock-alerts__sk" />
+      </div>
+      <div v-else-if="alerts.length" class="stock-alerts__list">
         <div v-for="item in alerts" :key="item.id" class="stock-alerts__item">
           <ReTag :type="statusTag(item.status)" size="small">{{ statusLabel(item.status) }}</ReTag>
           <span>{{ displayName(item.productName, NAME_PLACEHOLDERS.product) }}</span>
@@ -245,6 +252,7 @@ onMounted(() => { void loadAlerts(); });
         <span v-if="logsProductId" class="stock-logs__filter">已按商品筛选</span>
         <ReButton v-if="logsProductId" layout="square" icon="Close" tip="查看全部记录" aria-label="查看全部记录" @click="() => { logsProductId = null; logsPageNo = 1; void logsTable?.reload(); }" />
       </header>
+      <PayTableState :bootstrapped="logsReady" @retry="reloadLogs">
       <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
         v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
         :config="{ selection: { enable: false } }">
@@ -256,6 +264,7 @@ onMounted(() => { void loadAlerts(); });
         <el-table-column label="时间" width="165"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
         <el-table-column label="原因" min-width="160" show-overflow-tooltip><template #default="{ row }">{{ row.reason || "—" }}</template></el-table-column>
       </ReTable>
+      </PayTableState>
     </div>
 
     <el-dialog v-model="setVisible" title="设置库存" width="460px" destroy-on-close>
@@ -286,6 +295,17 @@ onMounted(() => { void loadAlerts(); });
 .stock-alerts header span, .stock-empty { font-size: 12px; color: var(--text-tertiary); }
 .stock-alerts__list { display: flex; gap: 8px; flex-wrap: wrap; }
 .stock-alerts__item { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font-size: 12px; }
+.stock-alerts__skeleton { display: flex; gap: 8px; flex-wrap: wrap; }
+.stock-alerts__sk {
+  width: 132px;
+  height: 24px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-fill) 0%, var(--bg-container) 40%, var(--bg-fill) 80%);
+  background-size: 220% 100%;
+  animation: stock-alert-shimmer 1.3s var(--ease-out, ease-in-out) infinite;
+}
+@keyframes stock-alert-shimmer { 0% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
+@media (prefers-reduced-motion: reduce) { .stock-alerts__sk { animation: none; } }
 .pay-card--stock { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 300px; }
 .pay-card--stock > .pay-table { flex: 1 1 0; min-height: 0; }
 .stock-toolbar { width: 100%; display: flex; justify-content: flex-end; }
