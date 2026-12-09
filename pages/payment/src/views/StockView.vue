@@ -1,15 +1,16 @@
 <!-- 商品库存：真实库存接口 + 商品台账合并展示，SSE 实时刷新。 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { ElMessage, ElMessageBox } from "element-plus";
+import { ElMessage } from "element-plus";
 import ReButton from "@repo/ui/re-button";
+import ReDrawer from "@repo/ui/re-drawer";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import PayTableState from "../components/PayTableState.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
-  adjustProductStock, deleteProduct, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
+  adjustProductStock, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
   initMissingProductStocks, setProductStock, type ProductStockLogVO, type ProductStockVO,
 } from "../api/paymentApi";
 import { displayName, fmtTime, NAME_PLACEHOLDERS, type TagType } from "./payCommon";
@@ -61,6 +62,8 @@ const logsLoading = ref(false);
 /** 出入库台账首载完成标志：骨架屏只在首次取数完成前显示 */
 const logsReady = ref(false);
 const logsProductId = ref<number | null>(null);
+const logsProductName = ref("");
+const logsVisible = ref(false);
 const logsTable = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
 
 async function loadLogs({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<ProductStockLogVO>> {
@@ -88,7 +91,9 @@ function operatorText(o: string | null | undefined): string { return o ? (o === 
 
 function openLogsFor(row: ProductStockVO): void {
   logsProductId.value = row.productId;
+  logsProductName.value = row.productName ?? "";
   logsPageNo.value = 1;
+  logsVisible.value = true;
   void logsTable.value?.reload();
 }
 
@@ -161,28 +166,6 @@ async function submitAdjust(): Promise<void> {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "调整失败"); } finally { adjustSubmitting.value = false; }
 }
 
-/** 删除商品：库存行随商品一并清理，出入库台账保留用于追溯。 */
-async function onDelete(row: ProductStockVO): Promise<void> {
-  const label = displayName(row.productName, NAME_PLACEHOLDERS.product);
-  try {
-    await ElMessageBox.confirm(
-      `确认删除商品「${label}」？删除后该商品的库存记录会被清理，出入库台账保留用于追溯，操作不可撤销。`,
-      "删除确认",
-      { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" },
-    );
-  } catch { return; }
-  try {
-    await deleteProduct(row.productId);
-    ElMessage.success("商品已删除");
-    if (logsProductId.value === row.productId) { logsProductId.value = null; logsPageNo.value = 1; }
-    void loadAlerts();
-    await reload(1);
-    await reloadLogs();
-  } catch (error) {
-    ElMessage.error(error instanceof Error ? error.message : "删除失败");
-  }
-}
-
 async function initOne(row: ProductStockVO): Promise<void> {  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
 }
 async function initMissing(): Promise<void> {
@@ -224,12 +207,12 @@ onMounted(() => { void loadAlerts(); });
               <ReButton :loading="initializing" icon="Plus" @click="initMissing">初始化缺失库存</ReButton>
             </div>
           </template>
-          <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
+          <el-table-column label="商品" min-width="220"><template #default="{ row }"><button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName(row.productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row)"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></button></template></el-table-column>
           <el-table-column label="实时数量" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.quantity }}</span></template></el-table-column>
           <el-table-column label="安全库存" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.safetyStock }}</span></template></el-table-column>
           <el-table-column label="状态" width="110"><template #default="{ row }"><ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag></template></el-table-column>
           <el-table-column label="更新时间" width="165"><template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template></el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
+          <el-table-column label="操作" width="150" fixed="right">
             <template #default="{ row }">
               <div class="stock-actions">
                 <ReButton v-if="row.status === 'MISSING'" layout="square" icon="Plus" tip="初始化" aria-label="初始化" @click="initOne(row)" />
@@ -238,7 +221,6 @@ onMounted(() => { void loadAlerts(); });
                   <ReButton layout="square" type="primary" icon="RefreshRight" tip="调整库存" aria-label="调整库存" @click="openAdjust(row)" />
                   <ReButton layout="square" icon="Document" tip="出入库记录" aria-label="出入库记录" @click="openLogsFor(row)" />
                 </template>
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除商品" aria-label="删除商品" @click="onDelete(row)" />
               </div>
             </template>
           </el-table-column>
@@ -246,26 +228,22 @@ onMounted(() => { void loadAlerts(); });
       </PayTableState>
     </div>
 
-    <div class="pay-card pay-card--stock-logs">
-      <header class="stock-logs__head">
-        <h2>出入库记录</h2>
-        <span v-if="logsProductId" class="stock-logs__filter">已按商品筛选</span>
-        <ReButton v-if="logsProductId" layout="square" icon="Close" tip="查看全部记录" aria-label="查看全部记录" @click="() => { logsProductId = null; logsPageNo = 1; void logsTable?.reload(); }" />
-      </header>
+    <ReDrawer v-model="logsVisible" :title="`出入库记录 - ${displayName(logsProductName, NAME_PLACEHOLDERS.product)}`" size="900px" class="pay-drawer" destroy-on-close close-only footer-hidden>
       <PayTableState :bootstrapped="logsReady" @retry="reloadLogs">
-      <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
-        v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
-        :config="{ selection: { enable: false } }">
-        <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
-        <el-table-column label="类型" width="90"><template #default="{ row }"><ReTag :type="changeTypeTag(row.changeType)" size="small">{{ changeTypeLabel(row.changeType) }}</ReTag></template></el-table-column>
-        <el-table-column label="增减" width="90" align="right"><template #default="{ row }"><span class="num">{{ deltaText(row.delta) }}</span></template></el-table-column>
-        <el-table-column label="变更前 → 变更后" min-width="140" align="right"><template #default="{ row }"><span class="num">{{ row.beforeQuantity ?? "-" }} → {{ row.afterQuantity ?? "-" }}</span></template></el-table-column>
-        <el-table-column label="操作人" width="120"><template #default="{ row }">{{ operatorText(row.operator) }}</template></el-table-column>
-        <el-table-column label="时间" width="165"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
-        <el-table-column label="原因" min-width="160" show-overflow-tooltip><template #default="{ row }">{{ row.reason || "—" }}</template></el-table-column>
-      </ReTable>
+        <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
+          v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
+          :config="{ selection: { enable: false } }">
+          <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
+          <el-table-column label="类型" width="90"><template #default="{ row }"><ReTag :type="changeTypeTag(row.changeType)" size="small">{{ changeTypeLabel(row.changeType) }}</ReTag></template></el-table-column>
+          <el-table-column label="增减" width="90" align="right"><template #default="{ row }"><span class="num">{{ deltaText(row.delta) }}</span></template></el-table-column>
+          <el-table-column label="变更前 → 变更后" min-width="140" align="right"><template #default="{ row }"><span class="num">{{ row.beforeQuantity ?? "-" }} → {{ row.afterQuantity ?? "-" }}</span></template></el-table-column>
+          <el-table-column label="操作人" width="120"><template #default="{ row }">{{ operatorText(row.operator) }}</template></el-table-column>
+          <el-table-column label="时间" width="165"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
+          <el-table-column label="原因" min-width="160" show-overflow-tooltip><template #default="{ row }">{{ row.reason || "—" }}</template></el-table-column>
+          <template #empty><div class="pay-empty">该商品暂无出入库记录</div></template>
+        </ReTable>
       </PayTableState>
-    </div>
+    </ReDrawer>
 
     <el-dialog v-model="setVisible" title="设置库存" width="460px" destroy-on-close>
       <el-form :model="setForm" label-width="96px">
@@ -311,6 +289,16 @@ onMounted(() => { void loadAlerts(); });
 .stock-toolbar { width: 100%; display: flex; justify-content: flex-end; }
 .stock-toolbar__spacer { flex: 1 1 auto; }
 .stock-name { display: flex; flex-direction: column; }
+.stock-name--link {
+  align-items: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.stock-name--link:hover b { color: var(--brand-500); }
 .stock-name b { font-size: 13px; }
 .stock-name span { font-size: 11px; color: var(--text-tertiary); }
 .stock-actions { display: flex; gap: 4px; justify-content: flex-end; }

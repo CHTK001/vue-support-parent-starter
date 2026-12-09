@@ -9,11 +9,7 @@
   状态规则唯一来源仍是后端 Spring StateMachine，前端只做展示翻译与菜单门禁。</p>
 -->
 <script setup lang="ts">
-import {
-  ElDescriptions,
-  ElDescriptionsItem,
-  ElMessage,
-} from "element-plus";
+import { ElDescriptions, ElDescriptionsItem, ElMessage } from "element-plus";
 import {
   computed,
   defineAsyncComponent,
@@ -92,11 +88,54 @@ import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 
 const router = useRouter();
 const ORDER_COLUMN_PRESETS = [
-  { label: "完整", value: "all", columns: ["orderNo", "user", "merchant", "channel", "subject", "quantityAmount", "status", "payTime", "actions"] },
-  { label: "财务对账", value: "finance", columns: ["orderNo", "merchant", "quantityAmount", "status", "payTime", "createdAt", "actions"] },
-  { label: "客服简洁", value: "service", columns: ["orderNo", "user", "merchant", "subject", "quantityAmount", "status", "payTime", "actions"] },
+  {
+    label: "完整",
+    value: "all",
+    columns: [
+      "orderNo",
+      "user",
+      "merchant",
+      "channel",
+      "subject",
+      "quantityAmount",
+      "status",
+      "payTime",
+      "actions",
+    ],
+  },
+  {
+    label: "财务对账",
+    value: "finance",
+    columns: [
+      "orderNo",
+      "merchant",
+      "quantityAmount",
+      "status",
+      "payTime",
+      "createdAt",
+      "actions",
+    ],
+  },
+  {
+    label: "客服简洁",
+    value: "service",
+    columns: [
+      "orderNo",
+      "user",
+      "merchant",
+      "subject",
+      "quantityAmount",
+      "status",
+      "payTime",
+      "actions",
+    ],
+  },
 ] as const;
-const { preset: orderPreset, options: orderPresetOptions, visible: orderColumnVisible } = useColumnPreset("payment:orders:column-preset", ORDER_COLUMN_PRESETS);
+const {
+  preset: orderPreset,
+  options: orderPresetOptions,
+  visible: orderColumnVisible,
+} = useColumnPreset("payment:orders:column-preset", ORDER_COLUMN_PRESETS);
 
 /** ReFlowGraph 体积较大（含 Three.js 2.5D 内核），抽屉打开时才异步加载 */
 const ReFlowGraph = defineAsyncComponent({
@@ -123,7 +162,12 @@ const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
     { key: "orderNo", label: "订单号", type: "input", placeholder: "订单号" },
-    { key: "productKeyword", label: "商品", type: "input", placeholder: "商品名称或摘要关键词" },
+    {
+      key: "productKeyword",
+      label: "商品",
+      type: "input",
+      placeholder: "商品名称或摘要关键词",
+    },
     {
       key: "merchantId",
       label: "商户",
@@ -208,8 +252,14 @@ async function exportOrders(): Promise<void> {
   exporting.value = true;
   try {
     const model = searchModel.value;
-    const range = Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null;
-    const { rows: all, total: allTotal, truncated } = await collectAll<OrderVO>((page, size) =>
+    const range = Array.isArray(model.dateRange)
+      ? (model.dateRange as string[])
+      : null;
+    const {
+      rows: all,
+      total: allTotal,
+      truncated,
+    } = await collectAll<OrderVO>((page, size) =>
       fetchOrderPage({
         page,
         size,
@@ -223,33 +273,67 @@ async function exportOrders(): Promise<void> {
       ElMessage.warning("当前筛选没有可导出的订单");
       return;
     }
-    downloadCsv(`支付订单-${stampSuffix()}`, [
-      { title: "订单号", value: (r) => r.orderNo },
-      { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
-      { title: "支付方", value: (r) => r.userName || "用户信息不可用" },
-      { title: "渠道", value: (r) => channelDisplay(r) },
-      { title: "币种", value: (r) => currencyOf(r) },
-      // 与列表「数量 / 金额」合并列同源：同一套 orderQuantity/orderUnit/moneySymbol/fmtAmount 口径
-      { title: "数量", value: (r) => (orderQuantity(r) === "-" ? "-" : `${orderQuantity(r)} ${orderUnit(r)}`) },
-      { title: "订单金额", value: (r) => moneySymbol(r) + fmtAmount(r.orderAmount) },
-      { title: "已付金额", value: (r) => moneySymbol(r) + fmtAmount(r.paidAmount) },
-      { title: "退款金额", value: (r) => (hasRefund(r) ? moneySymbol(r) + fmtAmount(r.refundAmount) : "") },
-      { title: "实收金额", value: (r) => (hasRefund(r) ? moneySymbol(r) + fmtAmount(netIncome(r)) : "") },
-      {
-        title: "状态",
-        value: (r) => {
-          const label = r.statusDesc ?? stateLabel(r.status);
-          return isPartialRefund(r) ? `${label}（部分退款）` : label;
+    downloadCsv(
+      `支付订单-${stampSuffix()}`,
+      [
+        { title: "订单号", value: (r) => r.orderNo },
+        { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
+        { title: "支付方", value: (r) => r.userName || "用户信息不可用" },
+        { title: "渠道", value: (r) => channelDisplay(r) },
+        { title: "币种", value: (r) => currencyOf(r) },
+        // 与列表「数量 / 金额」合并列同源：同一套 orderQuantity/orderUnit/moneySymbol/fmtAmount 口径
+        {
+          title: "数量",
+          value: (r) =>
+            orderQuantity(r) === "-"
+              ? "-"
+              : `${orderQuantity(r)} ${orderUnit(r)}`,
         },
-      },
-      { title: "商品摘要", value: (r) => r.subject },
-      { title: "第三方订单号", value: (r) => r.thirdPartyOrderNo },
-      { title: "支付开始", value: (r) => fmtTime(r.payStartTime ?? r.createdAt) },
-      { title: "支付完成", value: (r) => fmtTime(r.payTime) },
-      { title: "退款完成", value: (r) => (hasRefund(r) ? fmtTime(r.refundTime) : "") },
-      { title: "创建时间", value: (r) => fmtTime(r.createdAt) },
-    ], all);
-    ElMessage.success(truncated ? `已导出前 ${all.length} 笔（共 ${allTotal} 笔，超出上限请缩小筛选）` : `已导出 ${all.length} 笔订单`);
+        {
+          title: "订单金额",
+          value: (r) => moneySymbol(r) + fmtAmount(r.orderAmount),
+        },
+        {
+          title: "已付金额",
+          value: (r) => moneySymbol(r) + fmtAmount(r.paidAmount),
+        },
+        {
+          title: "退款金额",
+          value: (r) =>
+            hasRefund(r) ? moneySymbol(r) + fmtAmount(r.refundAmount) : "",
+        },
+        {
+          title: "实收金额",
+          value: (r) =>
+            hasRefund(r) ? moneySymbol(r) + fmtAmount(netIncome(r)) : "",
+        },
+        {
+          title: "状态",
+          value: (r) => {
+            const label = r.statusDesc ?? stateLabel(r.status);
+            return isPartialRefund(r) ? `${label}（部分退款）` : label;
+          },
+        },
+        { title: "商品摘要", value: (r) => r.subject },
+        { title: "第三方订单号", value: (r) => r.thirdPartyOrderNo },
+        {
+          title: "支付开始",
+          value: (r) => fmtTime(r.payStartTime ?? r.createdAt),
+        },
+        { title: "支付完成", value: (r) => fmtTime(r.payTime) },
+        {
+          title: "退款完成",
+          value: (r) => (hasRefund(r) ? fmtTime(r.refundTime) : ""),
+        },
+        { title: "创建时间", value: (r) => fmtTime(r.createdAt) },
+      ],
+      all,
+    );
+    ElMessage.success(
+      truncated
+        ? `已导出前 ${all.length} 笔（共 ${allTotal} 笔，超出上限请缩小筛选）`
+        : `已导出 ${all.length} 笔订单`,
+    );
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "导出失败");
   } finally {
@@ -308,8 +392,13 @@ function netIncome(row: OrderVO): number {
 function orderQuantity(row: OrderVO): string {
   const quantities = (row.items ?? [])
     .map((item) => item.quantity)
-    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
-  return quantities.length ? String(quantities.reduce((sum, value) => sum + value, 0)) : "-";
+    .filter(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value),
+    );
+  return quantities.length
+    ? String(quantities.reduce((sum, value) => sum + value, 0))
+    : "-";
 }
 
 /** 数量单位：取商品扩展表单位；无明细或缺失时回落「件」 */
@@ -318,6 +407,20 @@ function orderUnit(row: OrderVO): string {
     .map((item) => (item.unit ?? "").trim())
     .filter((unit): unit is string => !!unit);
   return units[0] || "件";
+}
+
+/** 单价：优先取订单明细 unitPrice；无明细时按订单金额 / 数量反推 */
+function orderUnitPrice(row: OrderVO): number {
+  const unit = (row.items ?? [])
+    .map((item) => Number(item.unitPrice))
+    .find((value) => Number.isFinite(value) && value > 0);
+  if (unit !== undefined) return unit;
+  const qty = Number(orderQuantity(row));
+  const total = Number(row.orderAmount);
+  if (Number.isFinite(qty) && qty > 0 && Number.isFinite(total) && total > 0) {
+    return Math.round((total / qty) * 100) / 100;
+  }
+  return Number.isFinite(total) ? total : 0;
 }
 
 /** 每秒刷新的当前时间，用于待支付订单的前端实时倒计时 */
@@ -351,8 +454,12 @@ function remainingMs(row: OrderVO): number {
 function expireTotalMs(row: OrderVO): number {
   if (!row.expireTime) return 0;
   const end = new Date(row.expireTime).getTime();
-  const start = row.createdAt ? new Date(row.createdAt).getTime() : end - 15 * 60 * 1000;
-  return Number.isFinite(end) && Number.isFinite(start) ? Math.max(1, end - start) : 0;
+  const start = row.createdAt
+    ? new Date(row.createdAt).getTime()
+    : end - 15 * 60 * 1000;
+  return Number.isFinite(end) && Number.isFinite(start)
+    ? Math.max(1, end - start)
+    : 0;
 }
 
 /** 环状进度：剩余比例（0~1） */
@@ -384,7 +491,10 @@ function countdownUrgent(row: OrderVO): boolean {
 
 /** 支付耗时：支付开始 → 支付完成；老订单无开始时间时以创建时间兜底 */
 function payDuration(row: OrderVO): string {
-  return durationBetween(row.payStartTime ?? row.createdAt, row.payTime ?? row.completeTime);
+  return durationBetween(
+    row.payStartTime ?? row.createdAt,
+    row.payTime ?? row.completeTime,
+  );
 }
 
 /** 退款耗时：首次发起退款 → 退款完成 */
@@ -393,7 +503,10 @@ function refundDuration(row: OrderVO): string {
 }
 
 /** 时长文案：秒 / 分秒 / 时分 */
-function durationBetween(start: string | null | undefined, end: string | null | undefined): string {
+function durationBetween(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string {
   if (!start || !end) return "";
   const from = new Date(start).getTime();
   const to = new Date(end).getTime();
@@ -419,13 +532,16 @@ function cancelTypeLabel(row: OrderVO): string {
  */
 function cancelTip(row: OrderVO): string {
   const reason = (row.cancelReason ?? "").trim();
-  const source = row.cancelType === "USER"
-    ? "由用户发起取消"
-    : row.cancelType === "SERVICE"
-      ? "由客服发起取消"
-      : "取消来源未记录";
+  const source =
+    row.cancelType === "USER"
+      ? "由用户发起取消"
+      : row.cancelType === "SERVICE"
+        ? "由客服发起取消"
+        : "取消来源未记录";
   const time = fmtTime(row.cancelTime ?? row.updatedAt);
-  return reason ? `原因：${reason}（${source}）` : `${source} · 取消时间 ${time}`;
+  return reason
+    ? `原因：${reason}（${source}）`
+    : `${source} · 取消时间 ${time}`;
 }
 
 function statusTag(status: string): TagType {
@@ -777,258 +893,363 @@ function onCommand(command: string, row: OrderVO): void {
     <div class="pay-card pay-card--orders">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">支付订单</span>
-        <span class="pay-toolbar-tip">导出为当前筛选全量，含金额与时间口径</span>
+        <span class="pay-toolbar-tip"
+          >导出为当前筛选全量，含金额与时间口径</span
+        >
         <div class="pay-toolbar-actions">
-          <ReSegmented v-model="orderPreset" :options="orderPresetOptions" size="small" aria-label="订单列集" />
-          <ReButton size="small" :loading="exporting" @click="exportOrders">导出 CSV</ReButton>
+          <ReSegmented
+            v-model="orderPreset"
+            :options="orderPresetOptions"
+            size="small"
+            aria-label="订单列集"
+          />
+          <ReButton size="small" :loading="exporting" @click="exportOrders"
+            >导出 CSV</ReButton
+          >
         </div>
       </div>
-      <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="load(1)">
-      <ReTable
-        ref="orderTable"
-        table-id="payment-orders"
-        :loader="loadPage"
-        :loading="loading"
-        v-model:page="pageNo"
-        v-model:page-size="pageSize"
-        :page-sizes="[10, 20, 50]"
-        engine="element"
-        class="pay-table"
-        :toolbar="true"
-        v-model:search-model="searchModel"
-        :search="SEARCH"
-        :layout-table="{ fill: true }"
-        :config="{ selection: { enable: false } }"
-        @search="load(1)"
-        @search-reset="load(1)"
-        @load="onRowsLoaded"
+      <PayTableState
+        :bootstrapped="bootstrapped"
+        :error="loadError"
+        @retry="load(1)"
       >
-        <template #toolbar>
-          <div class="pay-toolbar-actions">
-            <ReButton layout="square" icon="DataAnalysis" tip="查看订单趋势图" aria-label="查看订单趋势图" @click="router.push({ path: '/stats', query: { tab: 'orders' } })" />
-          </div>
-        </template>
-        <el-table-column v-if="orderColumnVisible('orderNo')" label="订单号" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">
-            <!-- 行悬停预览：只挂在订单号单元格，避免固定操作列误触 -->
-            <el-popover
-              trigger="hover"
-              placement="right-start"
-              :width="320"
-              :show-after="150"
-              :hide-after="80"
-            >
-              <template #reference>
-                <span class="pay-no pay-order-preview-trigger">{{
-                  row.orderNo
-                }}</span>
-              </template>
-              <div class="pay-order-popover">
-                <div class="pay-order-popover__title">订单预览</div>
-                <ElDescriptions :column="1" size="small">
-                  <ElDescriptionsItem label="订单号" :span="1">{{
-                    row.orderNo
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="支付方">{{
-                    displayName(row.userName, NAME_PLACEHOLDERS.user)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="商户">{{
-                    displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="渠道">{{
-                    channelDisplay(row)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="币种">{{
-                    currencyLabel(currencyOf(row))
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="订单金额">{{
-                    moneySymbol(row) + fmtAmount(row.orderAmount)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="已付 / 退款">
-                    {{ moneySymbol(row) + fmtAmount(row.paidAmount) }} /
-                    {{ moneySymbol(row) + fmtAmount(row.refundAmount) }}
-                  </ElDescriptionsItem>
-                  <ElDescriptionsItem v-if="hasRefund(row)" label="实收">
-                    {{ moneySymbol(row) + fmtAmount(netIncome(row)) }}
-                    <ReTag v-if="isPartialRefund(row)" type="warning" size="small">部分退款</ReTag>
-                  </ElDescriptionsItem>
-                  <ElDescriptionsItem label="优惠金额">{{
-                    fmtAmount(row.discountAmount)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="状态">
-                    <ReTag :type="statusTag(row.status)" size="small">
-                      {{ row.statusDesc ?? stateLabel(row.status) }}
-                    </ReTag>
-                  </ElDescriptionsItem>
-                  <ElDescriptionsItem label="支付开始">{{
-                    fmtTime(row.payTime)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="完成">{{
-                    fmtTime(row.completeTime)
-                  }}</ElDescriptionsItem>
-                  <ElDescriptionsItem v-if="hasRefund(row)" label="退款">{{
-                    fmtTime(row.refundTime)
-                  }}</ElDescriptionsItem>
-                </ElDescriptions>
-              </div>
-            </el-popover>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('user')" label="支付方" min-width="90" show-overflow-tooltip>
-          <template #default="{ row }">{{
-            displayName(row.userName, NAME_PLACEHOLDERS.user)
-          }}</template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('merchant')" label="商户" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">{{
-            displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
-          }}</template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('channel')" label="渠道" min-width="80" show-overflow-tooltip>
-          <template #default="{ row }">
-            <ReTag
-              v-if="row.channelType"
-              :type="CHANNEL_TYPE_TAG[row.channelType] ?? 'info'"
-              size="small"
-            >
-              {{ enumLabel(CHANNEL_TYPES, row.channelType) }}
-            </ReTag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="orderColumnVisible('subject')"
-          prop="subject"
-          label="商品摘要"
-          min-width="120"
-          show-overflow-tooltip
-        />
-        <el-table-column v-if="orderColumnVisible('quantityAmount')" label="数量 / 金额" min-width="170" align="right" show-overflow-tooltip>
-          <template #default="{ row }">
-            <div class="pay-amount-cell">
-              <div class="pay-amount-cell__main">
-                <span v-if="orderQuantity(row) !== '-'" class="pay-amount-cell__qty">{{ orderQuantity(row) }} {{ orderUnit(row) }}</span>
-                <span class="pay-amount-cell__cur">{{ currencyOf(row) }}</span>
-                <span class="pay-amount">
-                  <i class="pay-amount__sym">{{ moneySymbol(row) }}</i>{{ fmtAmount(row.orderAmount) }}
-                </span>
-              </div>
-              <div class="pay-amount-cell__sub">
-                <span>已付 {{ moneySymbol(row) }}{{ fmtAmount(row.paidAmount) }}</span>
-                <span v-if="hasRefund(row)" class="pay-amount-cell__refund">
-                  退款 {{ moneySymbol(row) }}{{ fmtAmount(row.refundAmount) }}
-                  <ReTag v-if="isPartialRefund(row)" type="warning" size="small">部分退款</ReTag>
-                </span>
-              </div>
-              <div v-if="hasRefund(row)" class="pay-amount-cell__net">
-                实收 {{ moneySymbol(row) }}{{ fmtAmount(netIncome(row)) }}
-                <span v-if="isPartialRefund(row)" class="pay-amount-cell__net-tag">部分退款后</span>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('status')" label="状态" min-width="100" show-overflow-tooltip>
-          <template #default="{ row }">
-            <template v-if="row.status === 'CANCELLED'">
-              <el-tooltip placement="top" :content="cancelTip(row)">
-                <ReTag type="warning" size="small">{{ cancelTypeLabel(row) }}</ReTag>
-              </el-tooltip>
-            </template>
-            <ReTag v-else :type="statusTag(row.status)" size="small">
-              {{ row.statusDesc ?? stateLabel(row.status) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('payTime')" label="时间" width="170">
-          <template #default="{ row }">
-            <div v-if="row.status === 'CANCELLED'" class="pay-time-lines">
-              <span>
-                <span class="pay-time-lines__label">取消</span>
-                {{ fmtTime(row.cancelTime ?? row.updatedAt) }}
-              </span>
-            </div>
-            <div v-else-if="isPendingCountdown(row)" class="pay-time-lines">
-              <div class="pay-countdown" :class="{ 'is-urgent': countdownUrgent(row) }">
-                <svg class="pay-countdown__ring" viewBox="0 0 36 36" aria-hidden="true">
-                  <circle class="pay-countdown__track" cx="18" cy="18" r="15.5" />
-                  <circle
-                    class="pay-countdown__bar"
-                    cx="18"
-                    cy="18"
-                    r="15.5"
-                    :stroke-dasharray="97.39"
-                    :stroke-dashoffset="97.39 * (1 - countdownRatio(row))"
-                  />
-                </svg>
-                <span class="pay-countdown__text">{{ countdownText(row) }}</span>
-              </div>
-              <span class="pay-time-lines__sub">到期 {{ fmtTime(row.expireTime) }}</span>
-            </div>
-            <div v-else class="pay-time-lines">
-              <span>
-                <span class="pay-time-lines__label">支付开始</span>
-                {{ fmtTime(row.payStartTime ?? row.createdAt) }}
-              </span>
-              <span v-if="row.payTime">
-                <span class="pay-time-lines__label">支付完成</span>
-                {{ fmtTime(row.payTime) }}
-              </span>
-              <span v-if="hasRefund(row)">
-                <span class="pay-time-lines__label">退款完成</span>
-                {{ fmtTime(row.refundTime) }}
-              </span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="orderColumnVisible('createdAt')" label="创建时间" min-width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column
-          v-if="orderColumnVisible('actions')"
-          label="操作"
-          width="92"
-          class-name="pay-order-actions"
-          fixed="right"
+        <ReTable
+          ref="orderTable"
+          table-id="payment-orders"
+          :loader="loadPage"
+          :loading="loading"
+          v-model:page="pageNo"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50]"
+          engine="element"
+          class="pay-table"
+          :toolbar="true"
+          v-model:search-model="searchModel"
+          :search="SEARCH"
+          :layout-table="{ fill: true }"
+          :config="{ selection: { enable: false } }"
+          @search="load(1)"
+          @search-reset="load(1)"
+          @load="onRowsLoaded"
         >
-          <template #default="{ row }">
-            <ReButton
-              layout="square"
-              icon="View"
-              tip="详情"
-              @click="openDetail(row)"
-            />
-            <ReDropdown
-              v-if="hasServiceAction(row)"
-              trigger="click"
-              @command="(cmd: string) => onCommand(cmd, row)"
-            >
+          <template #toolbar>
+            <div class="pay-toolbar-actions">
               <ReButton
                 layout="square"
-                icon="Service"
-                tip="客服操作"
-                aria-label="客服操作"
+                icon="DataAnalysis"
+                tip="查看订单趋势图"
+                aria-label="查看订单趋势图"
+                @click="
+                  router.push({ path: '/stats', query: { tab: 'orders' } })
+                "
               />
-              <template #dropdown>
-                <ReDropdownMenu>
-                  <ReDropdownItem
-                    v-if="canServiceCancel(row)"
-                    command="service-cancel"
-                    >客服取消订单</ReDropdownItem
-                  >
-                  <ReDropdownItem
-                    v-if="canServiceClose(row)"
-                    command="service-close"
-                    >关闭订单（人工关闭）</ReDropdownItem
-                  >
-                </ReDropdownMenu>
-              </template>
-            </ReDropdown>
+            </div>
           </template>
-        </el-table-column>
-        <template #empty>
-          <div class="pay-empty">暂无订单数据</div>
-        </template>
-      </ReTable>
+          <el-table-column
+            v-if="orderColumnVisible('orderNo')"
+            label="订单号"
+            min-width="150"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <!-- 行悬停预览：只挂在订单号单元格，避免固定操作列误触 -->
+              <el-popover
+                trigger="hover"
+                placement="right-start"
+                :width="320"
+                :show-after="150"
+                :hide-after="80"
+              >
+                <template #reference>
+                  <span class="pay-no pay-order-preview-trigger">{{
+                    row.orderNo
+                  }}</span>
+                </template>
+                <div class="pay-order-popover">
+                  <div class="pay-order-popover__title">订单预览</div>
+                  <ElDescriptions :column="1" size="small">
+                    <ElDescriptionsItem label="订单号" :span="1">{{
+                      row.orderNo
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="支付方">{{
+                      displayName(row.userName, NAME_PLACEHOLDERS.user)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="商户">{{
+                      displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="渠道">{{
+                      channelDisplay(row)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="币种">{{
+                      currencyLabel(currencyOf(row))
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="订单金额">{{
+                      moneySymbol(row) + fmtAmount(row.orderAmount)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="已付 / 退款">
+                      {{ moneySymbol(row) + fmtAmount(row.paidAmount) }} /
+                      {{ moneySymbol(row) + fmtAmount(row.refundAmount) }}
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem v-if="hasRefund(row)" label="实收">
+                      {{ moneySymbol(row) + fmtAmount(netIncome(row)) }}
+                      <ReTag
+                        v-if="isPartialRefund(row)"
+                        type="warning"
+                        size="small"
+                        >部分退款</ReTag
+                      >
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem label="优惠金额">{{
+                      fmtAmount(row.discountAmount)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="状态">
+                      <ReTag :type="statusTag(row.status)" size="small">
+                        {{ row.statusDesc ?? stateLabel(row.status) }}
+                      </ReTag>
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem label="支付开始">{{
+                      fmtTime(row.payTime)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="完成">{{
+                      fmtTime(row.completeTime)
+                    }}</ElDescriptionsItem>
+                    <ElDescriptionsItem v-if="hasRefund(row)" label="退款">{{
+                      fmtTime(row.refundTime)
+                    }}</ElDescriptionsItem>
+                  </ElDescriptions>
+                </div>
+              </el-popover>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('user')"
+            label="支付方"
+            min-width="90"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{
+              displayName(row.userName, NAME_PLACEHOLDERS.user)
+            }}</template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('merchant')"
+            label="商户"
+            min-width="120"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{
+              displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
+            }}</template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('channel')"
+            label="渠道"
+            min-width="80"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <ReTag
+                v-if="row.channelType"
+                :type="CHANNEL_TYPE_TAG[row.channelType] ?? 'info'"
+                size="small"
+              >
+                {{ enumLabel(CHANNEL_TYPES, row.channelType) }}
+              </ReTag>
+              <span v-else>-</span>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('subject')"
+            prop="subject"
+            label="商品摘要"
+            min-width="120"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            v-if="orderColumnVisible('quantityAmount')"
+            label="数量 / 金额"
+            min-width="170"
+            align="right"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <div class="pay-amount-cell">
+                <div class="pay-amount-cell__main">
+                  <span
+                    v-if="orderQuantity(row) !== '-'"
+                    class="pay-amount-cell__qty"
+                  >
+                    <i class="pay-amount__sym">{{ moneySymbol(row) }}</i>{{ fmtAmount(orderUnitPrice(row)) }} × {{ orderQuantity(row) }} {{ orderUnit(row) }}
+                  </span>
+                  <span class="pay-amount-cell__cur">{{
+                    currencyOf(row)
+                  }}</span>
+                  <span class="pay-amount">
+                    <i class="pay-amount__sym">{{ moneySymbol(row) }}</i>{{
+                      fmtAmount(row.orderAmount)
+                    }}
+                  </span>
+                </div>
+                <div class="pay-amount-cell__sub">
+                  <span
+                    >已付 {{ moneySymbol(row)
+                    }}{{ fmtAmount(row.paidAmount) }}</span
+                  >
+                  <span v-if="hasRefund(row)" class="pay-amount-cell__refund">
+                    退款 {{ moneySymbol(row) }}{{ fmtAmount(row.refundAmount) }}
+                    <ReTag
+                      v-if="isPartialRefund(row)"
+                      type="warning"
+                      size="small"
+                      >部分退款</ReTag
+                    >
+                  </span>
+                </div>
+                <div v-if="hasRefund(row)" class="pay-amount-cell__net">
+                  实收 {{ moneySymbol(row) }}{{ fmtAmount(netIncome(row)) }}
+                  <span
+                    v-if="isPartialRefund(row)"
+                    class="pay-amount-cell__net-tag"
+                    >部分退款后</span
+                  >
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('status')"
+            label="状态"
+            min-width="100"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <template v-if="row.status === 'CANCELLED'">
+                <el-tooltip placement="top" :content="cancelTip(row)">
+                  <ReTag type="warning" size="small">{{
+                    cancelTypeLabel(row)
+                  }}</ReTag>
+                </el-tooltip>
+              </template>
+              <ReTag v-else :type="statusTag(row.status)" size="small">
+                {{ row.statusDesc ?? stateLabel(row.status) }}
+              </ReTag>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('payTime')"
+            label="时间"
+            width="170"
+          >
+            <template #default="{ row }">
+              <div v-if="row.status === 'CANCELLED'" class="pay-time-lines">
+                <span>
+                  <span class="pay-time-lines__label">取消</span>
+                  {{ fmtTime(row.cancelTime ?? row.updatedAt) }}
+                </span>
+              </div>
+              <div v-else-if="isPendingCountdown(row)" class="pay-time-lines">
+                <div
+                  class="pay-countdown"
+                  :class="{ 'is-urgent': countdownUrgent(row) }"
+                >
+                  <svg
+                    class="pay-countdown__ring"
+                    viewBox="0 0 36 36"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      class="pay-countdown__track"
+                      cx="18"
+                      cy="18"
+                      r="15.5"
+                    />
+                    <circle
+                      class="pay-countdown__bar"
+                      cx="18"
+                      cy="18"
+                      r="15.5"
+                      :stroke-dasharray="97.39"
+                      :stroke-dashoffset="97.39 * (1 - countdownRatio(row))"
+                    />
+                  </svg>
+                  <span class="pay-countdown__text">{{
+                    countdownText(row)
+                  }}</span>
+                </div>
+                <span class="pay-time-lines__sub"
+                  >到期 {{ fmtTime(row.expireTime) }}</span
+                >
+              </div>
+              <div v-else class="pay-time-lines">
+                <span>
+                  <span class="pay-time-lines__label">支付开始</span>
+                  {{ fmtTime(row.payStartTime ?? row.createdAt) }}
+                </span>
+                <span v-if="row.payTime">
+                  <span class="pay-time-lines__label">支付完成</span>
+                  {{ fmtTime(row.payTime) }}
+                </span>
+                <span v-if="hasRefund(row)">
+                  <span class="pay-time-lines__label">退款完成</span>
+                  {{ fmtTime(row.refundTime) }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('createdAt')"
+            label="创建时间"
+            min-width="130"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column
+            v-if="orderColumnVisible('actions')"
+            label="操作"
+            width="144"
+            class-name="pay-order-actions"
+            fixed="right"
+          >
+            <template #default="{ row }">
+              <ReButton
+                layout="square"
+                icon="View"
+                tip="详情"
+                @click="openDetail(row)"
+              />
+              <ReDropdown
+                v-if="hasServiceAction(row)"
+                trigger="click"
+                @command="(cmd: string) => onCommand(cmd, row)"
+              >
+                <ReButton
+                  layout="square"
+                  icon="Service"
+                  tip="客服操作"
+                  aria-label="客服操作"
+                />
+                <template #dropdown>
+                  <ReDropdownMenu>
+                    <ReDropdownItem
+                      v-if="canServiceCancel(row)"
+                      command="service-cancel"
+                      >客服取消订单</ReDropdownItem
+                    >
+                    <ReDropdownItem
+                      v-if="canServiceClose(row)"
+                      command="service-close"
+                      >关闭订单（人工关闭）</ReDropdownItem
+                    >
+                  </ReDropdownMenu>
+                </template>
+              </ReDropdown>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <div class="pay-empty">暂无订单数据</div>
+          </template>
+        </ReTable>
       </PayTableState>
     </div>
 
@@ -1127,11 +1348,18 @@ function onCommand(command: string, row: OrderVO): void {
               耗时 {{ refundDuration(detailRow) }}
             </em>
           </ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消时间">
+          <ElDescriptionsItem
+            v-if="detailRow.status === 'CANCELLED'"
+            label="取消时间"
+          >
             {{ fmtTime(detailRow.cancelTime ?? detailRow.updatedAt) }}
             <em class="pay-duration-hint">{{ cancelTypeLabel(detailRow) }}</em>
           </ElDescriptionsItem>
-          <ElDescriptionsItem v-if="detailRow.status === 'CANCELLED'" label="取消原因" :span="2">
+          <ElDescriptionsItem
+            v-if="detailRow.status === 'CANCELLED'"
+            label="取消原因"
+            :span="2"
+          >
             {{ detailRow.cancelReason || "无取消原因记录" }}
           </ElDescriptionsItem>
           <ElDescriptionsItem label="备注" :span="2">{{
@@ -1155,7 +1383,9 @@ function onCommand(command: string, row: OrderVO): void {
             }}</template>
           </el-table-column>
           <el-table-column label="单价" width="100" align="right">
-            <template #default="{ row }">{{ fmtAmount(row.unitPrice) }}</template>
+            <template #default="{ row }">{{
+              fmtAmount(row.unitPrice)
+            }}</template>
           </el-table-column>
           <el-table-column label="数量" width="70" align="right">
             <template #default="{ row }">{{ row.quantity ?? "-" }}</template>

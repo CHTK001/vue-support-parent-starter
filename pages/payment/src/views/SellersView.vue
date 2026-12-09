@@ -124,7 +124,7 @@ onMounted(() => { void reload(1); });
             <template #default="{ row }">
               <div class="seller-actions">
                 <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
-                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'Close' : 'Check'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" @click="toggle(row)" />
+                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'SwitchButton' : 'CircleCheck'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" @click="toggle(row)" />
                 <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="remove(row)" />
               </div>
             </template>

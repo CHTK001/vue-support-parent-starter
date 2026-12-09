@@ -113,13 +113,10 @@ const loading = ref(false);
 const accountTable = ref<{
   goto: (page?: number, size?: number) => Promise<void>;
 } | null>(null);
-/** 余额默认脱敏，眼睛图标切换明文（主表与详情共用同一开关） */
-const balanceVisible = ref(false);
-/** 全局配置：金额是否始终显示（开启时眼睛图标不再生效） */
+/** 余额展示：仅由全局配置 paymentAmountAlwaysVisible 控制，不提供本地显隐开关 */
+const visibleAmount = computed(() => amountAlwaysVisible.value);
+/** 全局配置：金额是否展示明文；关闭时所有余额列统一脱敏，不提供本地开关 */
 const amountAlwaysVisible = ref(false);
-/** 用户显隐偏好按浏览器持久化，避免刷新后又变回隐藏 */
-const BALANCE_VISIBLE_KEY = "payment:wallet-amount-visible";
-const visibleAmount = computed(() => amountAlwaysVisible.value || balanceVisible.value);
 /** 分页端点未部署（404）时置位，空态文案与普通「暂无账户」区分 */
 const accountsUnsupported = ref(false);
 const loadError = ref("");
@@ -213,25 +210,7 @@ async function exportAccounts(): Promise<void> {
   }
 }
 
-function toggleBalance(): void {
-  if (amountAlwaysVisible.value) {
-    appMessage.info("全局配置已开启金额始终显示");
-    return;
-  }
-  balanceVisible.value = !balanceVisible.value;
-  try {
-    localStorage.setItem(BALANCE_VISIBLE_KEY, balanceVisible.value ? "1" : "0");
-  } catch {
-    // 隐私模式下不持久化，仅保留本次会话状态
-  }
-}
-
 onMounted(async () => {
-  try {
-    balanceVisible.value = localStorage.getItem(BALANCE_VISIBLE_KEY) === "1";
-  } catch {
-    balanceVisible.value = false;
-  }
   try {
     const cfg = await fetchGlobalConfig();
     amountAlwaysVisible.value = cfg.paymentAmountAlwaysVisible === true;
@@ -596,14 +575,6 @@ const detailAccountName = computed(() => {
         <div class="pay-toolbar-actions">
           <ReSegmented v-model="accountPreset" :options="accountPresetOptions" size="small" aria-label="钱包账户列集" />
           <ReButton size="small" :loading="exporting" @click="exportAccounts">导出 CSV</ReButton>
-          <ReButton
-            layout="square"
-            :icon="visibleAmount ? 'Hide' : 'View'"
-            :tip="amountAlwaysVisible ? '全局配置已开启金额始终显示' : (visibleAmount ? '隐藏余额' : '显示余额')"
-            :aria-label="amountAlwaysVisible ? '金额始终显示' : (visibleAmount ? '隐藏余额' : '显示余额')"
-            :disabled="amountAlwaysVisible"
-            @click="toggleBalance"
-          />
         </div>
       </div>
 

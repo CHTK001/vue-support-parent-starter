@@ -1377,7 +1377,7 @@ onMounted(() => {
             <ReButton
               v-if="row.status === 1"
               layout="square"
-              icon="Remove"
+              icon="SwitchButton"
               type="warning"
               aria-label="停用商户"
               tip="停用商户"

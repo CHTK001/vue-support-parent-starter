@@ -17,7 +17,7 @@
           </ReTag>
         </template>
         <template #actions="{ row }">
-          <ReButton layout="square" :icon="row.enabled ? 'Close' : 'Check'" :tip="row.enabled ? '停用' : '启用'" :aria-label="row.enabled ? '停用' : '启用'" @click="toggle(row)" />
+          <ReButton layout="square" :type="row.enabled ? 'warning' : 'success'" :icon="row.enabled ? 'SwitchButton' : 'CircleCheck'" :tip="row.enabled ? '停用' : '启用'" :aria-label="row.enabled ? '停用' : '启用'" @click="toggle(row)" />
         </template>
       </ReTable>
       </PayTableState>
