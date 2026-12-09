@@ -3,12 +3,13 @@
     <div class="pay-card">
       <ReTable
         table-id="payment-stat-config"
-        :data="rows"
+        :data="viewRows"
         :columns="columns"
         :loading="loading"
         :toolbar="false"
         :search="false"
       >
+        <template #metrics="{ row }">{{ row.metricCount }}</template>
         <template #enabled="{ row }">
           <ReTag :type="row.enabled ? 'success' : 'info'" size="small">
             {{ row.enabled ? "启用" : "停用" }}
@@ -23,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -32,11 +33,43 @@ import { fetchPaymentStatConfigs, savePaymentStatConfig, type PaymentStatConfigV
 
 const rows = ref<PaymentStatConfigVO[]>([]);
 const loading = ref(false);
+
+/** 菜单键 → 中文名（后端配置只回菜单键，页面按名称展示，未命中回落键本身）。 */
+const MENU_LABELS: Record<string, string> = {
+  coupons: "用户优惠券",
+  merchant: "商户配置",
+  "payment-orders": "支付订单",
+  products: "商品管理",
+  "profit-sharing": "分账管理",
+  reconciliation: "渠道对账",
+  refunds: "退款管理",
+  transactions: "交易流水",
+  "wallet-accounts": "钱包管理",
+  "wallet-logs": "钱包流水",
+  "wallet-orders": "钱包订单",
+  withdrawals: "提现审核",
+};
+const WINDOW_LABELS: Record<string, string> = {
+  TODAY: "今日",
+  YESTERDAY: "昨日",
+  WEEK: "近 7 天",
+  MONTH: "近 30 天",
+  ALL: "全部",
+};
+
+/** 展示行：补中文名、窗口文案与指标数，界面不直接暴露内部键。 */
+const viewRows = computed(() => rows.value.map((row) => ({
+  ...row,
+  label: row.menuLabel || MENU_LABELS[row.menuKey] || row.menuKey,
+  windowLabel: WINDOW_LABELS[String(row.windowType ?? "")] || row.windowType || "—",
+  metricCount: row.metricKeys?.length ?? 0,
+})));
+
 const columns = [
-  { prop: "menuKey", label: "菜单键", minWidth: 180 },
-  { prop: "menuLabel", label: "名称", minWidth: 180 },
-  { prop: "windowType", label: "窗口", width: 120 },
+  { prop: "label", label: "菜单", minWidth: 160 },
+  { prop: "windowLabel", label: "窗口", width: 110 },
   { prop: "intervalSeconds", label: "间隔(秒)", width: 110 },
+  { prop: "metricCount", label: "指标数", width: 100, slot: "metrics" },
   { prop: "enabled", label: "状态", width: 100, slot: "enabled" },
   { prop: "actions", label: "操作", width: 90, slot: "actions" },
 ];

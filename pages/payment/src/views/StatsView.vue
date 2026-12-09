@@ -9,6 +9,7 @@ import {
   aggregateByDay, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, topNWithOther,
 } from "./chartOptions";
 import {
+  ORDER_STATES, enumLabel,
   fetchOrderPage, fetchProductPage, fetchRefundPage, fetchTransactionPage, fetchWalletAccountPage,
   type OrderVO,
 } from "../api/paymentApi";
@@ -19,6 +20,8 @@ interface Panel {
   title: string;
   caption: string;
   wide?: boolean;
+  /** 数据源是否有有效数值；false 时展示空态而不是空坐标轴 */
+  hasData: boolean;
   option: Record<string, unknown>;
 }
 
@@ -105,15 +108,17 @@ const metrics = computed(() => {
   const orderTotal = list.reduce((sum, row) => sum + num(row.orderAmount), 0);
   const paidTotal = list.reduce((sum, row) => sum + num(row.paidAmount), 0);
   const refundTotal = list.reduce((sum, row) => sum + num(row.refundAmount), 0);
-  const paidOrders = list.filter((row) => num(row.paidAmount) > 0 || num(row.orderAmount) > 0);
-  const paidCount = paidOrders.length;
+  // 已付订单只认实付金额 > 0，不能把「有订单金额」当成已支付
+  const paidCount = list.filter((row) => num(row.paidAmount) > 0).length;
   const productSales = products.value.reduce((sum, row) => sum + num(row.saleAmount), 0);
-  const walletBalance = wallets.value.reduce((sum, row) => sum + num(row.balance), 0);
+  // 钱包账户分页返回 availableBalance；兼容历史 balance 字段
+  const walletBalance = wallets.value.reduce((sum, row) => sum + num(row.availableBalance ?? row.balance), 0);
   return {
     orderCount: list.length,
     orderTotal,
     paidTotal,
     refundTotal,
+    paidCount,
     successRate: list.length ? paidCount / list.length : 0,
     averageOrder: paidCount ? paidTotal / paidCount : 0,
     productSales,
@@ -125,37 +130,45 @@ const metrics = computed(() => {
 const kpis = computed(() => [
   { label: "订单数", value: String(metrics.value.orderCount), hint: "数据窗口内订单" },
   { label: "订单总额", value: money(metrics.value.orderTotal), hint: "订单金额合计" },
-  { label: "已付金额", value: money(metrics.value.paidTotal), hint: "实收合计" },
+  { label: "已付金额", value: money(metrics.value.paidTotal), hint: `${metrics.value.paidCount} 笔已支付` },
   { label: "支付成功率", value: rate(metrics.value.successRate), hint: "已付订单 / 全部订单" },
   { label: "客单价", value: money(metrics.value.averageOrder), hint: "已付金额 / 已付订单" },
-  { label: "退款金额", value: money(metrics.value.refundTotal), hint: `${metrics.value.refundCount} 笔退款` },
+  { label: "退款金额", value: money(metrics.value.refundTotal), hint: `${metrics.value.refundCount} 笔退款`, tone: metrics.value.refundTotal > 0 ? "warn" : "" },
   { label: "商品销售额", value: money(metrics.value.productSales), hint: "按商品售卖统计" },
   {
     label: "钱包余额",
     value: walletUnavailable.value ? "—" : money(metrics.value.walletBalance),
-    hint: walletUnavailable.value ? "钱包账户接口未开放" : "账户余额合计",
+    hint: walletUnavailable.value ? "钱包账户接口未开放" : "账户可用余额合计",
   },
 ]);
+
+/** 一组数值里是否有非零数据；空数据不画空坐标轴。 */
+function hasValues(values: number[]): boolean {
+  return values.some((value) => Math.abs(value) > 0);
+}
 
 const panels = computed<Panel[]>(() => {
   const orderTrend = aggregateByDay(orders.value, (row) => row.payTime ?? row.createdAt, (row) => num(row.paidAmount ?? row.orderAmount));
   const refundTrend = aggregateByDay(refunds.value, (row) => String(row.refundTime ?? row.createdAt ?? ""), (row) => num(row.refundAmount));
   const flowTrend = aggregateByDay(transactions.value, (row) => String(row.createdAt ?? ""), (row) => num(row.amount));
-  const byStatus = groupByName(orders.value, (row) => row.statusDesc ?? String(row.status ?? "未知"), () => 1);
+  const byStatus = groupByName(orders.value, (row) => {
+    const label = row.statusDesc || enumLabel(ORDER_STATES, row.status);
+    return !label || label === "-" ? "未知状态" : label;
+  }, () => 1);
   const byProduct = groupByName(products.value, (row) => String(row.name ?? "未命名"), (row) => num(row.saleAmount));
-  const byUser = groupByName(orders.value, (row) => displayName(row.userName, NAME_PLACEHOLDERS.user), (row) => num(row.paidAmount ?? row.orderAmount));
+  const byMerchant = groupByName(orders.value, (row) => displayName(row.merchantName, NAME_PLACEHOLDERS.merchant), (row) => num(row.paidAmount ?? row.orderAmount));
   const topProducts = byProduct.slice(0, 8);
-  const topUsers = byUser.slice(0, 8);
+  const topMerchants = byMerchant.slice(0, 8);
   return [
-    { key: "order-trend", title: "每日订单金额趋势", caption: "按支付/创建日期聚合", wide: true, option: stripTitle(lineOption(orderTrend.dates, orderTrend.values, "金额", "每日订单金额")) },
-    { key: "status", title: "订单状态分布", caption: "状态机实时分布", option: stripTitle(pieOption(topNWithOther(byStatus), "订单状态")) },
-    { key: "refund", title: "退款金额趋势", caption: "按退款时间聚合", option: stripTitle(lineOption(refundTrend.dates, refundTrend.values, "退款金额", "退款趋势")) },
-    { key: "product-sales", title: "商品销售额 Top 8", caption: "按商品售卖金额", option: stripTitle(barOption(topProducts.map((i) => i.name), topProducts.map((i) => i.value), "商品销售额")) },
-    { key: "forecast", title: "订单金额预测", caption: "移动平均窗口 3 · 未来 7 天", option: stripTitle(forecastOption(orderTrend.dates, orderTrend.values, forecast(orderTrend.values), "金额预测")) },
-    { key: "wallet-flow", title: "钱包流水趋势", caption: "按流水创建时间聚合", option: stripTitle(lineOption(flowTrend.dates, flowTrend.values, "流水", "钱包流水")) },
-    { key: "user-rank", title: "用户支付排行 Top 8", caption: "按用户支付金额", option: stripTitle(pieOption(topNWithOther(topUsers, 8), "用户支付")) },
+    { key: "order-trend", title: "每日订单金额趋势", caption: "按支付/创建日期聚合", wide: true, hasData: hasValues(orderTrend.values), option: stripTitle(lineOption(orderTrend.dates, orderTrend.values, "金额", "每日订单金额")) },
+    { key: "status", title: "订单状态分布", caption: "状态机实时分布", hasData: byStatus.length > 0, option: stripTitle(pieOption(topNWithOther(byStatus), "订单状态")) },
+    { key: "refund", title: "退款金额趋势", caption: "按退款时间聚合", hasData: hasValues(refundTrend.values), option: stripTitle(lineOption(refundTrend.dates, refundTrend.values, "退款金额", "退款趋势")) },
+    { key: "product-sales", title: "商品销售额 Top 8", caption: "按商品售卖金额", hasData: hasValues(topProducts.map((i) => i.value)), option: stripTitle(barOption(topProducts.map((i) => i.name), topProducts.map((i) => i.value), "商品销售额")) },
+    { key: "forecast", title: "订单金额预测", caption: "移动平均窗口 3 · 未来 7 天", hasData: hasValues(orderTrend.values), option: stripTitle(forecastOption(orderTrend.dates, orderTrend.values, forecast(orderTrend.values), "金额预测")) },
+    { key: "wallet-flow", title: "钱包流水趋势", caption: "按流水创建时间聚合", hasData: hasValues(flowTrend.values), option: stripTitle(lineOption(flowTrend.dates, flowTrend.values, "流水", "钱包流水")) },
+    { key: "merchant-rank", title: "商户支付排行 Top 8", caption: "按商户实付金额", hasData: hasValues(topMerchants.map((i) => i.value)), option: stripTitle(pieOption(topNWithOther(topMerchants, 8), "商户支付")) },
     {
-      key: "product-radar", title: "商品经营画像", caption: "售价 / 销量 / 销售额 / 库存 / 折扣",
+      key: "product-radar", title: "商品经营画像", caption: "当前页首个商品：售价 / 销量 / 销售额 / 库存 / 折扣", hasData: products.value.length > 0,
       option: stripTitle(radarOption([
         { name: "售价", max: Math.max(...products.value.map((p) => num(p.unitPrice)), 1) },
         { name: "销量", max: Math.max(...products.value.map((p) => num(p.saleCount)), 1) },
@@ -167,6 +180,18 @@ const panels = computed<Panel[]>(() => {
   ];
 });
 
+/** 空态文案：说明该面板缺什么数据，避免只显示空坐标轴。 */
+const EMPTY_TEXT: Record<string, string> = {
+  "order-trend": "窗口内暂无订单",
+  status: "窗口内暂无订单",
+  refund: "窗口内暂无退款",
+  "product-sales": "商品暂无销售记录",
+  forecast: "订单数据不足，暂无法预测",
+  "wallet-flow": "窗口内暂无钱包流水",
+  "merchant-rank": "窗口内暂无已支付商户",
+  "product-radar": "暂无商品数据",
+};
+
 usePaymentRealtimeRefresh(["orders", "orderStates", "refunds", "walletOrders", "stocks"], () => { if (bootstrapped.value) void load(); });
 onMounted(() => { void load(); });
 </script>
@@ -177,20 +202,21 @@ onMounted(() => { void load(); });
       <div class="dash-title">
         <h1>支付统计中心</h1>
         <p>订单 / 商品 / 退款 / 流水 / 钱包 · 真实接口数据 · 实时刷新</p>
+        <p class="dash-title__scope">统计窗口：各数据源最近 200 条记录</p>
       </div>
       <div class="dash-head__meta">
         <span v-if="degraded.length">部分数据源不可用：{{ degraded.join("、") }}</span>
-        <span v-else-if="updatedAt">更新于 {{ updatedAt }}</span>
+        <span v-else-if="updatedAt" class="dash-live"><i aria-hidden="true" />更新于 {{ updatedAt }}</span>
         <ReButton :loading="loading" icon="RefreshRight" tip="刷新统计" aria-label="刷新统计" @click="load">刷新</ReButton>
       </div>
     </header>
 
     <section class="dash-kpis" aria-label="核心指标">
-      <article v-for="item in kpis" :key="item.label" class="dash-kpi">
-        <span class="dash-kpi__label">{{ item.label }}</span>
-        <b class="dash-kpi__value">{{ item.value }}</b>
-        <span class="dash-kpi__hint">{{ item.hint }}</span>
-      </article>
+        <article v-for="item in kpis" :key="item.label" class="dash-kpi" :class="{ 'dash-kpi--warn': item.tone === 'warn' }">
+          <span class="dash-kpi__label">{{ item.label }}</span>
+          <b class="dash-kpi__value">{{ item.value }}</b>
+          <span class="dash-kpi__hint">{{ item.hint }}</span>
+        </article>
     </section>
 
     <ReErrorState
@@ -220,7 +246,8 @@ onMounted(() => { void load(); });
           </div>
         </header>
         <div class="dash-panel__body">
-          <ReEcharts :option="panel.option" height="100%" />
+          <ReEcharts v-if="panel.hasData" :option="panel.option" height="100%" />
+          <div v-else class="dash-panel__empty">{{ EMPTY_TEXT[panel.key] || "暂无数据" }}</div>
         </div>
       </article>
     </section>
@@ -248,19 +275,41 @@ onMounted(() => { void load(); });
 }
 .dash-title h1 { margin: 0; font-size: 20px; font-weight: 700; color: var(--text-primary); }
 .dash-title p { margin: 4px 0 0; font-size: 12px; color: var(--text-tertiary); }
+.dash-title p.dash-title__scope { font-size: 11px; }
 .dash-head__meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
+.dash-live { display: inline-flex; align-items: center; gap: 6px; }
+.dash-live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pulse-online);
+  animation: dash-live 2s ease-in-out infinite;
+}
+@keyframes dash-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dash-live i { animation: none; } }
 .dash-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .dash-kpi {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 14px;
+  padding: 12px 14px 12px 16px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-container);
 }
+.dash-kpi::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--brand-500);
+  opacity: 0.85;
+}
+.dash-kpi--warn::before { background: var(--sev-p2-border); }
 .dash-kpi__label { font-size: 12px; color: var(--text-tertiary); }
-.dash-kpi__value { font-size: 20px; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dash-kpi__value { font-size: 22px; font-weight: 700; line-height: 1.25; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dash-kpi__hint { font-size: 11px; color: var(--text-tertiary); }
 .dash-error { flex: 1 1 auto; min-height: 260px; display: grid; place-items: center; }
 .dash-skeleton { flex: 1 1 auto; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -291,9 +340,29 @@ onMounted(() => { void load(); });
 .dash-panel--wide { grid-column: span 2; }
 .dash-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .dash-panel__head h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.dash-panel__head h2::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  margin-right: 7px;
+  border-radius: 2px;
+  background: var(--brand-500);
+  vertical-align: -1px;
+}
 .dash-panel__head span { display: block; margin-top: 2px; font-size: 11px; color: var(--text-tertiary); }
 .dash-panel__body { min-height: 220px; height: 220px; margin-top: 6px; }
 .dash-panel--wide .dash-panel__body { height: 240px; }
+.dash-panel__empty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+}
 @media (max-width: 1200px) {
   .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
