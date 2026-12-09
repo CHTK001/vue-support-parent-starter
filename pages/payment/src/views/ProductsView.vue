@@ -29,7 +29,7 @@ import {
   type OrderVO, type ProductDTO, type ProductDiscountRuleDTO, type ProductStatsVO, type ProductVO, type UserOption,
 } from "../api/paymentApi";
 import {
-  NAME_PLACEHOLDERS, PRODUCT_STATUS_TAG, displayName, enumLabel, fmtDiscountRate, fmtTime, sumDecimalStrings, type TagType,
+  NAME_PLACEHOLDERS, PRODUCT_STATUS_TAG, displayName, enumLabel, fmtDiscountRate, fmtTime, statusText, sumDecimalStrings, type TagType,
 } from "./payCommon";
 
 const router = useRouter();
@@ -209,7 +209,7 @@ const charts = computed(() => {
     const pageTrend = pageItems.length
       ? aggregateByDay(pageItems, (row) => row.date, (row) => row.amount)
       : aggregateByDay(list, orderDate, orderAmount);
-    const byStatus = groupByName(list, (row) => String(row.statusDesc ?? row.status ?? "未知"), () => 1);
+    const byStatus = groupByName(list, (row) => statusText(row.statusDesc, row.status), () => 1);
     return [
       { title: "本页商品销售额占比", option: stripTitle(pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额")) },
       { title: "本页商品销售趋势", option: stripTitle(lineOption(pageTrend.dates, pageTrend.values, "销售额", "本页商品销售趋势")) },

@@ -56,6 +56,7 @@ import {
   type TagType,
   enumLabel,
   fmtTime,
+  statusText,
 } from "./payCommon";
 
 // ==================== 商户列表 ====================
@@ -1335,7 +1336,7 @@ onMounted(() => {
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <ReTag :type="merchantStatusTag(row.status)" size="small">
-              {{ row.statusDesc ?? enumLabel(MERCHANT_STATUSES, row.status) }}
+              {{ statusText(row.statusDesc, row.status, MERCHANT_STATUSES) }}
             </ReTag>
           </template>
         </el-table-column>

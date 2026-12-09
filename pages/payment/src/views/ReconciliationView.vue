@@ -41,6 +41,7 @@ import {
   enumLabel,
   fmtAmount,
   fmtTime,
+  statusText,
   sumDecimalStrings,
   subtractDecimalStrings,
   type TagType,
@@ -541,7 +542,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             <el-table-column label="状态" width="100">
               <template #default="{ row }">
                 <ReTag :type="statusTag(row.status)" size="small">{{
-                  row.statusDesc ?? row.status
+                  statusText(row.statusDesc, row.status, RECON_STATUSES)
                 }}</ReTag>
               </template>
             </el-table-column>
@@ -805,7 +806,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
           {{ fmtAmount(detailStatement.localAmount) }}
         </ReDescriptionsItem>
         <ReDescriptionsItem label="状态">
-          {{ detailStatement.statusDesc ?? detailStatement.status }}
+          {{ statusText(detailStatement.statusDesc, detailStatement.status, RECON_STATUSES) }}
         </ReDescriptionsItem>
       </ReDescriptions>
       <ReTable
@@ -894,7 +895,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             </ReDescriptionsItem>
             <ReDescriptionsItem label="状态">
               <ReTag :type="statusTag(statementDetail.status)" size="small">
-                {{ statementDetail.statusDesc ?? statementDetail.status }}
+                {{ statusText(statementDetail.statusDesc, statementDetail.status, RECON_STATUSES) }}
               </ReTag>
             </ReDescriptionsItem>
             <ReDescriptionsItem label="商户ID">{{

@@ -67,7 +67,7 @@ import {
   type MerchantVO,
   type UserOption,
 } from "../api/paymentApi";
-import { COUPON_STATUS_TAG, enumLabel, fmtAmount, fmtTime } from "./payCommon";
+import { COUPON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, statusText } from "./payCommon";
 
 // 适用范围-商户下拉直接复用商户 options 加载器（与同页商户台账查询区分命名）
 const loadScopeMerchantOptions = loadMerchantSelectOptions;
@@ -990,7 +990,7 @@ function retryCoupons(): void {
                 :type="COUPON_STATUS_TAG[row.status] ?? 'info'"
                 size="small"
               >
-                {{ row.statusDesc ?? enumLabel(COUPON_STATUSES, row.status) }}
+                {{ statusText(row.statusDesc, row.status, COUPON_STATUSES) }}
               </ReTag>
             </template>
           </el-table-column>

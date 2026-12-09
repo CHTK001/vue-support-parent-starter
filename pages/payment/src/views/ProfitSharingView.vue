@@ -49,6 +49,7 @@ import {
   enumLabel,
   fmtAmount,
   fmtTime,
+  statusText,
   sumDecimalStrings,
 } from "./payCommon";
 
@@ -544,8 +545,7 @@ onMounted(() => {
                   size="small"
                 >
                   {{
-                    row.statusDesc ??
-                    enumLabel(PROFIT_SHARING_ORDER_STATUSES, row.status)
+                    statusText(row.statusDesc, row.status, PROFIT_SHARING_ORDER_STATUSES)
                   }}
                 </ReTag>
               </template>
@@ -717,8 +717,7 @@ onMounted(() => {
                   size="small"
                 >
                   {{
-                    row.statusDesc ??
-                    enumLabel(PROFIT_SHARING_RECEIVER_STATUSES, row.status)
+                    statusText(row.statusDesc, row.status, PROFIT_SHARING_RECEIVER_STATUSES)
                   }}
                 </ReTag>
               </template>
@@ -813,8 +812,7 @@ onMounted(() => {
               size="small"
             >
               {{
-                detail.statusDesc ??
-                enumLabel(PROFIT_SHARING_ORDER_STATUSES, detail.status)
+                statusText(detail.statusDesc, detail.status, PROFIT_SHARING_ORDER_STATUSES)
               }}
             </ReTag>
           </ReDescriptionsItem>
@@ -879,8 +877,7 @@ onMounted(() => {
                 size="small"
               >
                 {{
-                  row.statusDesc ??
-                  enumLabel(PROFIT_SHARING_ORDER_STATUSES, row.status)
+                  statusText(row.statusDesc, row.status, PROFIT_SHARING_ORDER_STATUSES)
                 }}
               </ReTag>
             </template>
@@ -927,8 +924,7 @@ onMounted(() => {
         }}</ReDescriptionsItem>
         <ReDescriptionsItem label="状态">
           {{
-            returnTarget.statusDesc ??
-            enumLabel(PROFIT_SHARING_ORDER_STATUSES, returnTarget.status)
+            statusText(returnTarget.statusDesc, returnTarget.status, PROFIT_SHARING_ORDER_STATUSES)
           }}
         </ReDescriptionsItem>
       </ReDescriptions>

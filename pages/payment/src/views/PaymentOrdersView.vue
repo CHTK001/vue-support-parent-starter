@@ -74,6 +74,7 @@ import {
   NAME_PLACEHOLDERS,
   ORDER_STATE_TAG,
   displayName,
+  statusText as displayStatusText,
   sumDecimalStrings,
   type TagType,
   fmtAmount,
@@ -310,7 +311,7 @@ async function exportOrders(): Promise<void> {
         {
           title: "状态",
           value: (r) => {
-            const label = r.statusDesc ?? stateLabel(r.status);
+            const label = displayStatusText(r.statusDesc, r.status, ORDER_STATES);
             return isPartialRefund(r) ? `${label}（部分退款）` : label;
           },
         },
@@ -1004,7 +1005,7 @@ function onCommand(command: string, row: OrderVO): void {
                     }}</ElDescriptionsItem>
                     <ElDescriptionsItem label="状态">
                       <ReTag :type="statusTag(row.status)" size="small">
-                        {{ row.statusDesc ?? stateLabel(row.status) }}
+                        {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
                       </ReTag>
                     </ElDescriptionsItem>
                     <ElDescriptionsItem label="支付开始">{{
@@ -1131,7 +1132,7 @@ function onCommand(command: string, row: OrderVO): void {
                 </el-tooltip>
               </template>
               <ReTag v-else :type="statusTag(row.status)" size="small">
-                {{ row.statusDesc ?? stateLabel(row.status) }}
+                {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
               </ReTag>
             </template>
           </el-table-column>
@@ -1306,7 +1307,7 @@ function onCommand(command: string, row: OrderVO): void {
           }}</ElDescriptionsItem>
           <ElDescriptionsItem label="状态">
             <ReTag :type="statusTag(detailRow.status)" size="small">
-              {{ detailRow.statusDesc ?? stateLabel(detailRow.status) }}
+              {{ displayStatusText(detailRow.statusDesc, detailRow.status, ORDER_STATES) }}
             </ReTag>
           </ElDescriptionsItem>
           <ElDescriptionsItem label="商品摘要" :span="2">{{

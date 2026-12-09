@@ -25,7 +25,7 @@ import {
   fetchRefundPage,
   operateRefund,
 } from "../api/paymentApi";
-import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, sumDecimalStrings } from "./payCommon";
+import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, statusText, sumDecimalStrings } from "./payCommon";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
 import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
@@ -191,7 +191,7 @@ async function exportRefunds(): Promise<void> {
       { title: "订单号", value: (r) => r.orderNo },
       { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
       { title: "退款金额", value: (r) => r.refundAmount },
-      { title: "状态", value: (r) => r.statusDesc ?? r.status },
+      { title: "状态", value: (r) => statusText(r.statusDesc, r.status, REFUND_STATUSES) },
       { title: "退款原因", value: (r) => r.reason },
       { title: "操作人", value: (r) => r.operator },
       { title: "第三方退款单号", value: (r) => r.thirdPartyRefundNo },
@@ -353,7 +353,7 @@ function statusTag(status: string): TagType {
         <el-table-column label="状态" width="110">
           <template #default="{ row }">
             <ReTag :type="statusTag(row.status)" size="small">
-              {{ row.statusDesc ?? row.status }}
+              {{ statusText(row.statusDesc, row.status, REFUND_STATUSES) }}
             </ReTag>
           </template>
         </el-table-column>
@@ -425,7 +425,7 @@ function statusTag(status: string): TagType {
             </ReDescriptionsItem>
             <ReDescriptionsItem label="状态">
               <ReTag :type="statusTag(detail.status)" size="small">
-                {{ detail.statusDesc ?? detail.status }}
+                {{ statusText(detail.statusDesc, detail.status, REFUND_STATUSES) }}
               </ReTag>
             </ReDescriptionsItem>
             <ReDescriptionsItem label="退款金额">

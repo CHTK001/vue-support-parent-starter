@@ -371,6 +371,21 @@ export function displayName(
 }
 
 /**
+ * 状态文案：后端 statusDesc 可能是空串，空串必须回落枚举/状态值，不能渲染成空白。
+ */
+export function statusText(
+  desc: string | null | undefined,
+  status: string | number | null | undefined,
+  dict?: ReadonlyArray<{ value: string | number; label: string }>,
+): string {
+  const text = typeof desc === "string" ? desc.trim() : "";
+  if (text) return text;
+  if (dict) return enumLabel(dict, status);
+  if (status === null || status === undefined || status === "") return "-";
+  return String(status);
+}
+
+/**
  * 报文脱敏（前端最小掩码，仅用于展示）。
  *
  * <p>敏感键清单按常见凭据形态给出，需与后端契约最终确认；JSON 命中键时值保留前 4 + 后 2 位，
