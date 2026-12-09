@@ -401,7 +401,7 @@ onMounted(() => {
           <span class="pay-form-tip" style="margin-left: 4px">关闭后迁移会真实搬数据</span>
         </ReFormItem>
         <ReFormItem label="备注">
-          <el-input v-model="editForm.remark" type="textarea" :rows="2" style="width: 340px" />
+          <el-input v-model="editForm.remark" type="textarea" :rows="2" placeholder="请输入备注（选填）" maxlength="500" show-word-limit style="width: 340px" />
         </ReFormItem>
       </el-form>
       <div class="pay-form-tip">

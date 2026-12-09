@@ -437,10 +437,10 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
             maxlength="64"
           />
         </el-form-item>
-        <el-form-item label="商品名称" required><el-input v-model="form.name" placeholder="请输入商品名称" /></el-form-item>
-        <el-form-item label="单价" :error="formErrors.unitPrice" required><el-input v-model="form.unitPrice" @input="form.unitPrice = sanitizeAmount(String(form.unitPrice))" /></el-form-item>
-        <el-form-item label="折扣率"><el-input v-model="form.discountRate" @input="form.discountRate = sanitizeRate(String(form.discountRate))" /></el-form-item>
-        <el-form-item label="单位"><el-input v-model="form.unit" maxlength="16" /></el-form-item>
+        <el-form-item label="商品名称" required><el-input v-model="form.name" placeholder="请输入商品名称" maxlength="100" /></el-form-item>
+        <el-form-item label="单价" :error="formErrors.unitPrice" required><el-input v-model="form.unitPrice" placeholder="请输入单价" maxlength="12" inputmode="decimal" @input="form.unitPrice = sanitizeAmount(String(form.unitPrice))" /></el-form-item>
+        <el-form-item label="折扣率"><el-input v-model="form.discountRate" placeholder="0~1，如 0.9" maxlength="6" @input="form.discountRate = sanitizeRate(String(form.discountRate))" /></el-form-item>
+        <el-form-item label="单位"><el-input v-model="form.unit" placeholder="请输入单位，如 件" maxlength="16" /></el-form-item>
         <el-form-item label="关联商户" v-if="mode === 'all'">
           <el-select v-model="form.merchantIds" multiple filterable collapse-tags style="width:100%">
             <el-option v-for="merchant in merchantOptions" :key="merchant.id" :label="merchant.merchantName || NAME_PLACEHOLDERS.merchant" :value="String(merchant.id)" />

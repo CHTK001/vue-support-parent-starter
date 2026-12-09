@@ -135,16 +135,16 @@ onMounted(() => { void reload(1); });
 
     <el-dialog v-model="dialogVisible" title="销售商" width="640px" destroy-on-close>
       <el-form :model="form" label-width="96px">
-        <el-form-item label="名称" required><el-input v-model="form.merchantName" /></el-form-item>
-        <el-form-item label="编号"><el-input v-model="form.merchantNo" /></el-form-item>
-        <el-form-item label="地点"><el-input v-model="form.location" /></el-form-item>
-        <el-form-item label="负责人"><el-input v-model="form.contactName" /></el-form-item>
-        <el-form-item label="联系电话"><el-input v-model="form.contactPhone" /></el-form-item>
-        <el-form-item label="邮箱"><el-input v-model="form.contactEmail" /></el-form-item>
-        <el-form-item label="资质证书"><el-input v-model="form.businessLicense" /></el-form-item>
-        <el-form-item label="营业时间"><el-input v-model="form.businessHours" placeholder="如 09:00-18:00" /></el-form-item>
-        <el-form-item label="补充资质"><el-input v-model="form.qualification" /></el-form-item>
-        <el-form-item label="法人"><el-input v-model="form.legalPerson" /></el-form-item>
+        <el-form-item label="名称" required><el-input v-model="form.merchantName" placeholder="请输入销售商名称" maxlength="100" /></el-form-item>
+        <el-form-item label="编号"><el-input v-model="form.merchantNo" placeholder="请输入销售商编号" maxlength="64" /></el-form-item>
+        <el-form-item label="地点"><el-input v-model="form.location" placeholder="请输入经营地点" maxlength="200" /></el-form-item>
+        <el-form-item label="负责人"><el-input v-model="form.contactName" placeholder="请输入负责人姓名" maxlength="50" /></el-form-item>
+        <el-form-item label="联系电话"><el-input v-model="form.contactPhone" placeholder="请输入联系电话" maxlength="30" /></el-form-item>
+        <el-form-item label="邮箱"><el-input v-model="form.contactEmail" placeholder="请输入邮箱地址" maxlength="100" /></el-form-item>
+        <el-form-item label="资质证书"><el-input v-model="form.businessLicense" placeholder="请输入资质证书编号或说明" maxlength="200" /></el-form-item>
+        <el-form-item label="营业时间"><el-input v-model="form.businessHours" placeholder="如 09:00-18:00" maxlength="100" /></el-form-item>
+        <el-form-item label="补充资质"><el-input v-model="form.qualification" placeholder="请输入补充资质说明" maxlength="500" /></el-form-item>
+        <el-form-item label="法人"><el-input v-model="form.legalPerson" placeholder="请输入法人姓名" maxlength="50" /></el-form-item>
       </el-form>
       <template #footer><ReButton @click="dialogVisible = false">取消</ReButton><ReButton type="primary" :loading="submitting" @click="submit">保存</ReButton></template>
     </el-dialog>

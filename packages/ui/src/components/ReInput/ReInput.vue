@@ -127,6 +127,8 @@ const props = withDefaults(
     randomLength?: number;
     /** 随机按钮无障碍说明 */
     randomLabel?: string;
+    /** 浏览器自动填充提示，默认关闭（表单多为业务录入，避免命中历史值） */
+    autocomplete?: string;
   }>(),
   {
     layout: "el",
@@ -158,8 +160,42 @@ const props = withDefaults(
     randomPrefix: "",
     randomLength: 12,
     randomLabel: "生成随机编号",
+    autocomplete: "off",
   },
 );
+
+/**
+ * 默认占位提示：未显式传 placeholder 时按输入类型给一句业务无关的提示，
+ * 避免表单出现「空输入框无法判断填什么」。显式传 placeholder 时原样生效。
+ */
+const resolvedPlaceholder = computed(() => {
+  if (props.placeholder) return props.placeholder;
+  switch (String(props.type ?? "text").toLowerCase()) {
+    case "password": return "请输入密码";
+    case "number": return "请输入数字";
+    case "email": return "请输入邮箱";
+    case "tel": return "请输入手机号";
+    case "url": return "请输入链接";
+    case "search": return "请输入关键词";
+    case "date": return "请选择日期";
+    case "datetime-local": return "请选择日期时间";
+    case "textarea": return "请输入内容";
+    default: return "请输入";
+  }
+});
+
+/**
+ * 默认输入长度限制：文本类 255、多行 2000；数字 / 日期等不适用 maxlength 的类型不设。
+ * 显式传 maxlength 时以调用方为准（含传 0 表示不限制）。
+ */
+const effectiveMaxlength = computed<string | number | undefined>(() => {
+  if (props.maxlength !== undefined && props.maxlength !== null && String(props.maxlength) !== "") {
+    return props.maxlength;
+  }
+  const type = String(props.type ?? "").toLowerCase();
+  if (type === "number" || type === "date" || type === "datetime-local") return undefined;
+  return isMultiline.value ? 2000 : 255;
+});
 
 /**
  * 允许自动切换多行的单行类型。
@@ -387,13 +423,14 @@ function onElBlur(e: FocusEvent): void {
       v-bind="$attrs"
       :type="type"
       :multiline="isMultiline"
-      :placeholder="placeholder"
+      :placeholder="resolvedPlaceholder"
+      :autocomplete="autocomplete"
       :clearable="clearable"
       :disabled="disabled"
       :readonly="readonly"
       :show-password="showPassword"
       :show-word-limit="showWordLimit"
-      :maxlength="maxlength"
+      :maxlength="effectiveMaxlength"
       :minlength="minlength"
       :rows="rows"
       :autosize="autosize"
@@ -454,13 +491,14 @@ function onElBlur(e: FocusEvent): void {
       :model-value="formatter ? formatter(model as never) : (model as never)"
       v-bind="elInputAttrs"
       :type="elType"
-      :placeholder="placeholder"
+      :placeholder="resolvedPlaceholder"
+      :autocomplete="autocomplete"
       :clearable="clearable"
       :disabled="disabled"
       :readonly="readonly"
       :show-password="showPassword"
       :show-word-limit="showWordLimit"
-      :maxlength="maxlength"
+      :maxlength="effectiveMaxlength"
       :minlength="minlength"
       :rows="rows"
       :autosize="autosize"
@@ -545,7 +583,7 @@ function onElBlur(e: FocusEvent): void {
             v-model="focusDraft"
             class="re-focus-textarea"
             rows="10"
-            :placeholder="placeholder || '请输入内容'"
+            :placeholder="resolvedPlaceholder"
             @keydown="onFocusKeydown"
           />
           <div class="re-focus-foot">

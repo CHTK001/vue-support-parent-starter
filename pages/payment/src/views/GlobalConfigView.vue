@@ -254,6 +254,7 @@ onMounted(() => {
         <ReFormItem label="支付页自动刷新间隔（秒）">
           <el-input-number
             v-model="form.paymentAutoRefreshSeconds"
+            placeholder="请输入秒数"
             :min="1"
             :max="600"
             style="width: 160px"

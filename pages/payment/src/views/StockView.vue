@@ -239,17 +239,17 @@ onMounted(() => { void loadAlerts(); });
     <el-dialog v-model="setVisible" title="设置库存" width="460px" destroy-on-close>
       <el-form :model="setForm" label-width="96px">
         <el-form-item label="商品"><span>{{ displayName(setRow?.productName, NAME_PLACEHOLDERS.product) }}</span></el-form-item>
-        <el-form-item label="库存数量"><el-input v-model="setForm.quantity" /></el-form-item>
-        <el-form-item label="安全库存"><el-input v-model="setForm.safetyStock" /></el-form-item>
-        <el-form-item label="原因"><el-input v-model="setForm.reason" /></el-form-item>
+        <el-form-item label="库存数量"><el-input v-model="setForm.quantity" placeholder="请输入库存数量" maxlength="12" inputmode="decimal" /></el-form-item>
+        <el-form-item label="安全库存"><el-input v-model="setForm.safetyStock" placeholder="请输入安全库存" maxlength="12" inputmode="decimal" /></el-form-item>
+        <el-form-item label="原因"><el-input v-model="setForm.reason" placeholder="请输入调整原因" maxlength="255" /></el-form-item>
       </el-form>
       <template #footer><ReButton @click="setVisible = false">取消</ReButton><ReButton type="primary" :loading="setSubmitting" @click="submitSet">保存</ReButton></template>
     </el-dialog>
     <el-dialog v-model="adjustVisible" title="调整库存" width="460px" destroy-on-close>
       <el-form :model="adjustForm" label-width="96px">
         <el-form-item label="方向"><ReSegmented :model-value="adjustMode" :options="ADJUST_OPTIONS" @change="(v: string | number | boolean) => adjustMode = String(v) === 'out' ? 'out' : 'in'" /></el-form-item>
-        <el-form-item label="数量"><el-input v-model="adjustForm.amount" /></el-form-item>
-        <el-form-item label="原因"><el-input v-model="adjustForm.reason" /></el-form-item>
+        <el-form-item label="数量"><el-input v-model="adjustForm.amount" placeholder="请输入数量" maxlength="12" inputmode="decimal" /></el-form-item>
+        <el-form-item label="原因"><el-input v-model="adjustForm.reason" placeholder="请输入出入库原因" maxlength="255" /></el-form-item>
       </el-form>
       <template #footer><ReButton @click="adjustVisible = false">取消</ReButton><ReButton type="primary" :loading="adjustSubmitting" @click="submitAdjust">确认</ReButton></template>
     </el-dialog>

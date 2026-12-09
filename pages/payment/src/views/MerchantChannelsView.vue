@@ -1783,6 +1783,7 @@ onMounted(() => {
             <ReFormItem label="订单超时时间（分钟）">
               <el-input-number
                 v-model="payCfgForm.orderTimeoutMinutes"
+                placeholder="分钟"
                 :min="1"
                 :max="1440"
                 :disabled="!payCfgLoaded"
@@ -1791,6 +1792,7 @@ onMounted(() => {
             <ReFormItem label="待支付订单上限">
               <el-input-number
                 v-model="payCfgForm.pendingOrderLimit"
+                placeholder="笔"
                 :min="0"
                 :max="9999"
                 :disabled="!payCfgLoaded"

@@ -1316,7 +1316,7 @@ function retryCoupons(): void {
           />
         </ReFormItem>
         <ReFormItem label="备注">
-          <el-input v-model="templateForm.remark" type="textarea" :rows="2" />
+          <el-input v-model="templateForm.remark" type="textarea" :rows="2" placeholder="请输入模板备注（选填）" maxlength="500" show-word-limit />
         </ReFormItem>
       </el-form>
       <template #footer>

@@ -1046,6 +1046,9 @@ onMounted(() => {
             v-model="receiverForm.remark"
             type="textarea"
             :rows="2"
+            placeholder="请输入备注（选填）"
+            maxlength="500"
+            show-word-limit
             style="width: 300px"
           />
         </ReFormItem>
