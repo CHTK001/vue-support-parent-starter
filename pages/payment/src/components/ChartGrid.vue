@@ -1,7 +1,10 @@
 <template>
   <div class="chart-grid">
-    <section v-for="chart in charts" :key="chart.title" class="chart-grid__item">
-      <ReEcharts :option="chart.option" height="100%" />
+    <section v-for="chart in charts" :key="chart.title" class="chart-grid__item" :data-chart="chart.title">
+      <h3 class="chart-grid__title">{{ chart.title }}</h3>
+      <div class="chart-grid__body">
+        <ReEcharts :option="chart.option" height="100%" />
+      </div>
     </section>
   </div>
 </template>
@@ -24,6 +27,8 @@ defineProps<{ charts: Array<{ title: string; option: Record<string, unknown> }> 
   overflow-y: auto;
 }
 .chart-grid__item {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   min-height: 240px;
   padding: 8px;
@@ -31,6 +36,16 @@ defineProps<{ charts: Array<{ title: string; option: Record<string, unknown> }> 
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
 }
+.chart-grid__title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chart-grid__body { flex: 1 1 0; min-height: 0; }
 @media (max-width: 1100px) {
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
 }

@@ -20,7 +20,7 @@ import PaymentStatSummary from "../components/PaymentStatSummary.vue";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
-  aggregateByDay, barLineOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, round2, topNWithOther,
+  aggregateByDay, barLineOption, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, round2, stripTitle, topNWithOther,
 } from "./chartOptions";
 import {
   PRODUCT_STATUSES, auditProduct, createProduct, deleteMyProduct, deleteProduct,
@@ -153,7 +153,8 @@ async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePage
         });
     rows.value = result.data ?? [];
     total.value = result.total ?? 0;
-    if (!selectedRow.value || !rows.value.some((r) => r.id === selectedRow.value?.id)) selectedRow.value = rows.value[0] ?? null;
+    // 选中的商品不在当前页/筛选结果里就清空选择，回到本页汇总图表；不再默认选中第一行
+    if (selectedRow.value && !rows.value.some((r) => r.id === selectedRow.value?.id)) selectedRow.value = null;
     return { data: rows.value, total: total.value };
   } catch (error) {
     loadError.value = error instanceof Error ? error.message : "加载商品失败";
@@ -196,57 +197,57 @@ function itemDate(order: unknown): string {
 }
 const charts = computed(() => {
   const list = orderRows.value;
-  const pageIds = new Set(rows.value.map((row) => Number(row.id)));
-  // 当前页商品的真实明细趋势（按 productId 关联，不用摘要文本猜）
-  const pageItems = list.flatMap((order) =>
+  const selected = selectedRow.value;
+  if (!selected) {
+    const pageIds = new Set(rows.value.map((row) => Number(row.id)));
+    // 本页商品的真实明细趋势（按 productId 关联，不用摘要文本猜）
+    const pageItems = list.flatMap((order) =>
+      (order.items ?? [])
+        .filter((item) => pageIds.has(Number(item.productId)))
+        .map((item) => ({ date: itemDate(order), amount: itemAmount(item) })),
+    );
+    const pageTrend = pageItems.length
+      ? aggregateByDay(pageItems, (row) => row.date, (row) => row.amount)
+      : aggregateByDay(list, orderDate, orderAmount);
+    const byStatus = groupByName(list, (row) => String(row.statusDesc ?? row.status ?? "未知"), () => 1);
+    return [
+      { title: "本页商品销售额占比", option: stripTitle(pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额")) },
+      { title: "本页商品销售趋势", option: stripTitle(lineOption(pageTrend.dates, pageTrend.values, "销售额", "本页商品销售趋势")) },
+      { title: "订单状态分类", option: stripTitle(barLineOption(byStatus.map((i) => i.name), byStatus.map((i) => i.value), byStatus.map((i) => i.value), "订单状态数量")) },
+      { title: "本页销售预测", option: stripTitle(forecastOption(pageTrend.dates, pageTrend.values, forecast(pageTrend.values), "销售额预测")) },
+    ];
+  }
+  const selectedItems = list.flatMap((order) =>
     (order.items ?? [])
-      .filter((item) => pageIds.has(Number(item.productId)))
+      .filter((item) => Number(item.productId) === Number(selected.id))
       .map((item) => ({ date: itemDate(order), amount: itemAmount(item) })),
   );
-  const pageTrend = pageItems.length
-    ? aggregateByDay(pageItems, (row) => row.date, (row) => row.amount)
-    : aggregateByDay(list, orderDate, orderAmount);
-  const selected = selectedRow.value;
-  const selectedItems = selected
-    ? list.flatMap((order) =>
-        (order.items ?? [])
-          .filter((item) => Number(item.productId) === Number(selected.id))
-          .map((item) => ({ date: itemDate(order), amount: itemAmount(item) })),
-      )
-    : [];
   // 明细缺失时回落摘要文本匹配（历史订单可能没有明细行）
-  const subjectScoped = selected ? list.filter((order) => String(order.subject ?? "").includes(selected.name ?? "")) : list;
+  const subjectScoped = list.filter((order) => String(order.subject ?? "").includes(selected.name ?? ""));
   const scopedTrend = selectedItems.length
     ? aggregateByDay(selectedItems, (row) => row.date, (row) => row.amount)
     : aggregateByDay(subjectScoped, orderDate, orderAmount);
-  const result: Array<{ title: string; option: Record<string, unknown> }> = [
-    { title: "本页商品销售额占比", option: pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额") },
-    { title: "本页商品销售趋势", option: lineOption(pageTrend.dates, pageTrend.values, "销售额", "本页商品销售趋势") },
+  const values = scopedTrend.values.length ? scopedTrend.values : [num(selected.saleAmount)];
+  const selectedSale = num(selected.saleAmount);
+  const pageSale = rows.value.reduce((sum, row) => sum + num(row.saleAmount), 0);
+  return [
+    {
+      title: "所选商品销售额对比（本页）",
+      option: stripTitle(barOption(["所选商品", "本页其他商品"], [selectedSale, Math.max(pageSale - selectedSale, 0)], "所选商品销售额（本页对比）", "销售额")),
+    },
+    { title: "该商品销售趋势", option: stripTitle(lineOption(scopedTrend.dates, values, "销售额", `${selected.name} 销售趋势`)) },
+    { title: "该商品预测", option: stripTitle(forecastOption(scopedTrend.dates, values, forecast(values), `${selected.name} 预测`)) },
+    {
+      title: "商品雷达",
+      option: stripTitle(radarOption([
+        { name: "售价", max: Math.max(num(selected.unitPrice), 1) },
+        { name: "销量", max: Math.max(num(selected.saleCount), 1) },
+        { name: "销售额", max: Math.max(num(selected.saleAmount), 1) },
+        { name: "库存", max: Math.max(num(selected.stockQuantity), 1) },
+        { name: "折扣", max: 1 },
+      ], [num(selected.unitPrice), num(selected.saleCount), num(selected.saleAmount), num(selected.stockQuantity), num(selected.discountRate)], `${selected.name} 画像`)),
+    },
   ];
-  if (selected) {
-    const values = scopedTrend.values.length ? scopedTrend.values : [num(selected.saleAmount)];
-    result.push(
-      { title: "该商品销售趋势", option: lineOption(scopedTrend.dates, values, "销售额", `${selected.name} 销售趋势`) },
-      { title: "该商品预测", option: forecastOption(scopedTrend.dates, values, forecast(values), `${selected.name} 预测`) },
-      {
-        title: "商品雷达",
-        option: radarOption([
-          { name: "售价", max: Math.max(num(selected.unitPrice), 1) },
-          { name: "销量", max: Math.max(num(selected.saleCount), 1) },
-          { name: "销售额", max: Math.max(num(selected.saleAmount), 1) },
-          { name: "库存", max: Math.max(num(selected.stockQuantity), 1) },
-          { name: "折扣", max: 1 },
-        ], [num(selected.unitPrice), num(selected.saleCount), num(selected.saleAmount), num(selected.stockQuantity), num(selected.discountRate)], `${selected.name} 画像`),
-      },
-    );
-  } else {
-    const byStatus = groupByName(list, (row) => String(row.statusDesc ?? row.status ?? "未知"), () => 1);
-    result.push(
-      { title: "订单状态分类", option: barLineOption(byStatus.map((i) => i.name), byStatus.map((i) => i.value), byStatus.map((i) => i.value), "订单状态数量") },
-      { title: "本页销售预测", option: forecastOption(pageTrend.dates, pageTrend.values, forecast(pageTrend.values), "销售额预测") },
-    );
-  }
-  return result;
 });
 
 // ---------- 新增 / 编辑 ----------
@@ -397,7 +398,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
       <div v-else-if="stats" class="prod-stats__row">
         <span>商品总数 <b class="num">{{ stats.total }}</b></span><span>在售 <b class="num">{{ stats.enabledCount }}</b></span>
         <span>待审核 <b class="num">{{ stats.pendingCount }}</b></span><span>平均折扣 <b class="num">{{ averageDiscountText }}</b></span>
-        <span>累计售卖 <b class="num">{{ stats.saleCount }}</b></span><span>销售额 <b class="num">¥{{ fmtAmount(stats.saleAmount) }}</b></span>
+        <span>累计售卖 <b class="num">{{ stats.saleCount }}</b></span><span>累计销售额 <b class="num">¥{{ fmtAmount(stats.saleAmount) }}</b></span>
       </div>
       <div v-else class="prod-stats__error">尚未成功加载统计</div>
     </section>
@@ -465,7 +466,10 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
         </ReTable>
       </PayTableState>
       <aside v-if="viewMode === 'chart'" class="prod-charts">
-        <div class="prod-charts__hint">{{ selectedRow ? `已选：${selectedRow.name}` : "点击表格行查看该商品趋势 / 预测 / 雷达" }}</div>
+        <div class="prod-charts__hint">
+          <span>{{ selectedRow ? `已选：${displayName(selectedRow.name, NAME_PLACEHOLDERS.product)}` : "点击表格行查看该商品趋势 / 预测 / 雷达" }}</span>
+          <ReButton v-if="selectedRow" layout="square" icon="Back" tip="返回本页汇总图表" aria-label="返回本页汇总图表" @click="selectedRow = null" />
+        </div>
         <ChartGrid :charts="charts" />
       </aside>
     </div>
@@ -548,7 +552,7 @@ export default { name: "ProductsView" };
 /* 表格与图表各占一半 */
 .pay-card--products.is-chart .pay-table { flex: 1 1 0; min-width: 0; }
 .prod-charts { flex: 1 1 0; min-width: 0; min-height: 0; padding: 8px; border-left: 1px solid var(--border-subtle); }
-.prod-charts__hint { font-size: 12px; color: var(--text-tertiary); margin-bottom: 6px; }
+.prod-charts__hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-tertiary); margin-bottom: 6px; }
 .prod-toolbar { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-end; }
 .prod-toolbar__spacer { flex: 1 1 auto; }
 .prod-toolbar__stat { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }

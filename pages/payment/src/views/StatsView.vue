@@ -6,7 +6,7 @@ import ReEcharts from "@repo/ui/re-echarts";
 import ReErrorState from "@repo/ui/re-error-state";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
-  aggregateByDay, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, topNWithOther,
+  aggregateByDay, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, stripTitle, topNWithOther,
 } from "./chartOptions";
 import {
   ORDER_STATES, enumLabel,
@@ -48,11 +48,6 @@ function money(value: number): string {
 }
 function rate(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
-}
-function stripTitle(option: Record<string, unknown>): Record<string, unknown> {
-  const rest: Record<string, unknown> = { ...option };
-  delete rest.title;
-  return rest;
 }
 
 interface SourceResult<T> {

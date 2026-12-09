@@ -9,6 +9,13 @@ export function round2(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** 去掉 ECharts 内置标题：面板标题由 ChartGrid 统一渲染，避免窄容器下与轴名重叠。 */
+export function stripTitle(option: Record<string, unknown>): Record<string, unknown> {
+  const rest: Record<string, unknown> = { ...option };
+  delete rest.title;
+  return rest;
+}
+
 export function aggregateByDay<T>(
   rows: T[],
   dateGetter: (row: T) => string | null | undefined,
@@ -71,11 +78,21 @@ export function pieOption(items: NamedValue[], title = "占比"): Record<string,
   return {
     title: { text: title, left: "center", textStyle: { fontSize: 14 } },
     tooltip: { trigger: "item", formatter: "{b}<br/>{c} ({d}%)" },
-    legend: { type: "scroll", orient: "vertical", right: 8, top: 30 },
+    // 窄面板下长名称会压到饼图上：图例限定宽度并截断，完整名称走 tooltip
+    legend: {
+      type: "scroll",
+      orient: "vertical",
+      right: 6,
+      top: 34,
+      itemWidth: 10,
+      itemHeight: 10,
+      itemGap: 8,
+      textStyle: { fontSize: 10, width: 88, overflow: "truncate" },
+    },
     series: [{
       type: "pie",
-      radius: ["35%", "68%"],
-      center: ["40%", "55%"],
+      radius: ["32%", "60%"],
+      center: ["34%", "54%"],
       data: items,
       // 窄容器下外部标签会互相遮挡，默认只留图例，悬停时再显示单项标签
       label: { show: false },
