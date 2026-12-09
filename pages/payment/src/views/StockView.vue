@@ -1,7 +1,7 @@
 <!-- 商品库存：真实库存接口 + 商品台账合并展示，SSE 实时刷新。 -->
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
@@ -9,7 +9,7 @@ import ReTag from "@repo/ui/re-tag";
 import PayTableState from "../components/PayTableState.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
-  adjustProductStock, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
+  adjustProductStock, deleteProduct, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
   initMissingProductStocks, setProductStock, type ProductStockLogVO, type ProductStockVO,
 } from "../api/paymentApi";
 import { displayName, fmtTime, NAME_PLACEHOLDERS, type TagType } from "./payCommon";
@@ -157,8 +157,29 @@ async function submitAdjust(): Promise<void> {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "调整失败"); } finally { adjustSubmitting.value = false; }
 }
 
-async function initOne(row: ProductStockVO): Promise<void> {
-  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
+/** 删除商品：库存行随商品一并清理，出入库台账保留用于追溯。 */
+async function onDelete(row: ProductStockVO): Promise<void> {
+  const label = displayName(row.productName, NAME_PLACEHOLDERS.product);
+  try {
+    await ElMessageBox.confirm(
+      `确认删除商品「${label}」？删除后该商品的库存记录会被清理，出入库台账保留用于追溯，操作不可撤销。`,
+      "删除确认",
+      { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" },
+    );
+  } catch { return; }
+  try {
+    await deleteProduct(row.productId);
+    ElMessage.success("商品已删除");
+    if (logsProductId.value === row.productId) { logsProductId.value = null; logsPageNo.value = 1; }
+    void loadAlerts();
+    await reload(1);
+    await reloadLogs();
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "删除失败");
+  }
+}
+
+async function initOne(row: ProductStockVO): Promise<void> {  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
 }
 async function initMissing(): Promise<void> {
   initializing.value = true;
@@ -201,7 +222,7 @@ onMounted(() => { void loadAlerts(); });
           <el-table-column label="安全库存" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.safetyStock }}</span></template></el-table-column>
           <el-table-column label="状态" width="110"><template #default="{ row }"><ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag></template></el-table-column>
           <el-table-column label="更新时间" width="165"><template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template></el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
+          <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
               <div class="stock-actions">
                 <ReButton v-if="row.status === 'MISSING'" layout="square" icon="Plus" tip="初始化" aria-label="初始化" @click="initOne(row)" />
@@ -210,6 +231,7 @@ onMounted(() => { void loadAlerts(); });
                   <ReButton layout="square" type="primary" icon="RefreshRight" tip="调整库存" aria-label="调整库存" @click="openAdjust(row)" />
                   <ReButton layout="square" icon="Document" tip="出入库记录" aria-label="出入库记录" @click="openLogsFor(row)" />
                 </template>
+                <ReButton layout="square" type="danger" icon="Delete" tip="删除商品" aria-label="删除商品" @click="onDelete(row)" />
               </div>
             </template>
           </el-table-column>
