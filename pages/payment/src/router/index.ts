@@ -87,18 +87,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
       component: CouponTemplatesView,
       meta: { title: "优惠券模板", icon: "Ticket", showLink: true, rank: 10 },
     },
-    {
-      path: "/sellers",
-      name: "PaymentSellers",
-      component: SellersView,
-      meta: { title: "销售商管理", icon: "Shop", showLink: true, rank: 17 },
-    },
-    {
-      path: "/stats",
-      name: "PaymentStats",
-      component: StatsView,
-      meta: { title: "统计中心", icon: "DataAnalysis", showLink: true, rank: 18 },
-    },
   ]),
   group("/grp-payment-goods", "GroupPaymentGoods", "商品与库存", "Goods", [
     {
@@ -108,10 +96,30 @@ export const paymentRoutes: RouteConfigsTable[] = [
       meta: { title: "商品管理", icon: "Goods", showLink: true, rank: 15 },
     },
     {
+      path: "/sellers",
+      name: "PaymentSellers",
+      component: SellersView,
+      meta: { title: "销售商管理", icon: "Shop", showLink: true, rank: 16 },
+    },
+    {
       path: "/stock",
       name: "PaymentStock",
       component: StockView,
-      meta: { title: "库存管理", icon: "Box", showLink: true, rank: 16 },
+      meta: { title: "库存管理", icon: "Box", showLink: true, rank: 17 },
+    },
+  ]),
+  group("/grp-payment-stats", "GroupPaymentStats", "统计管理", "DataAnalysis", [
+    {
+      path: "/stats",
+      name: "PaymentStats",
+      component: StatsView,
+      meta: { title: "统计中心", icon: "DataAnalysis", showLink: true, rank: 18 },
+    },
+    {
+      path: "/stat-config",
+      name: "PaymentStatConfig",
+      component: StatConfigView,
+      meta: { title: "统计配置", icon: "Setting", showLink: true, rank: 19 },
     },
   ]),
   group("/grp-payment-settings", "GroupPaymentSettings", "配置与运维", "Setting", [
@@ -132,12 +140,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
       name: "PaymentOpsDashboard",
       component: OpsDashboardView,
       meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
-    },
-    {
-      path: "/stat-config",
-      name: "PaymentStatConfig",
-      component: StatConfigView,
-      meta: { title: "统计配置", icon: "DataAnalysis", showLink: true, rank: 16 },
     },
   ]),
   {

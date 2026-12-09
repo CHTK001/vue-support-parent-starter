@@ -183,15 +183,45 @@ function orderDate(row: unknown): string | null {
   const value = row as Record<string, unknown>;
   return (value.payTime ?? value.createdAt ?? null) as string | null;
 }
+/** 订单明细行金额：优先行金额，缺失时按单价 × 数量。 */
+function itemAmount(item: unknown): number {
+  const value = item as Record<string, unknown>;
+  const line = num(value.lineAmount);
+  return line !== 0 ? line : num(value.unitPrice) * num(value.quantity);
+}
+/** 订单明细所属日期：支付时间优先，回落创建时间。 */
+function itemDate(order: unknown): string {
+  const value = order as Record<string, unknown>;
+  return String(value.payTime ?? value.createdAt ?? "");
+}
 const charts = computed(() => {
   const list = orderRows.value;
-  const trend = aggregateByDay(list, orderDate, orderAmount);
+  const pageIds = new Set(rows.value.map((row) => Number(row.id)));
+  // 当前页商品的真实明细趋势（按 productId 关联，不用摘要文本猜）
+  const pageItems = list.flatMap((order) =>
+    (order.items ?? [])
+      .filter((item) => pageIds.has(Number(item.productId)))
+      .map((item) => ({ date: itemDate(order), amount: itemAmount(item) })),
+  );
+  const pageTrend = pageItems.length
+    ? aggregateByDay(pageItems, (row) => row.date, (row) => row.amount)
+    : aggregateByDay(list, orderDate, orderAmount);
   const selected = selectedRow.value;
-  const scoped = selected ? list.filter((row) => String(row.subject ?? "").includes(selected.name ?? "")) : list;
-  const scopedTrend = aggregateByDay(scoped, orderDate, orderAmount);
+  const selectedItems = selected
+    ? list.flatMap((order) =>
+        (order.items ?? [])
+          .filter((item) => Number(item.productId) === Number(selected.id))
+          .map((item) => ({ date: itemDate(order), amount: itemAmount(item) })),
+      )
+    : [];
+  // 明细缺失时回落摘要文本匹配（历史订单可能没有明细行）
+  const subjectScoped = selected ? list.filter((order) => String(order.subject ?? "").includes(selected.name ?? "")) : list;
+  const scopedTrend = selectedItems.length
+    ? aggregateByDay(selectedItems, (row) => row.date, (row) => row.amount)
+    : aggregateByDay(subjectScoped, orderDate, orderAmount);
   const result: Array<{ title: string; option: Record<string, unknown> }> = [
-    { title: "商品销售额占比", option: pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额") },
-    { title: "订单金额趋势", option: lineOption(trend.dates, trend.values, "金额", "每日订单金额") },
+    { title: "本页商品销售额占比", option: pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额") },
+    { title: "本页商品销售趋势", option: lineOption(pageTrend.dates, pageTrend.values, "销售额", "本页商品销售趋势") },
   ];
   if (selected) {
     const values = scopedTrend.values.length ? scopedTrend.values : [num(selected.saleAmount)];
@@ -213,7 +243,7 @@ const charts = computed(() => {
     const byStatus = groupByName(list, (row) => String(row.statusDesc ?? row.status ?? "未知"), () => 1);
     result.push(
       { title: "订单状态分类", option: barLineOption(byStatus.map((i) => i.name), byStatus.map((i) => i.value), byStatus.map((i) => i.value), "订单状态数量") },
-      { title: "全量销售预测", option: forecastOption(trend.dates, trend.values, forecast(trend.values), "销售额预测") },
+      { title: "本页销售预测", option: forecastOption(pageTrend.dates, pageTrend.values, forecast(pageTrend.values), "销售额预测") },
     );
   }
   return result;
@@ -311,12 +341,28 @@ async function onAudit(row: ProductVO, status: "APPROVED" | "REJECTED"): Promise
   }
   try { await auditProduct(row.id, { status, remark }); ElMessage.success("审核完成"); void loadStats(); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "审核失败"); }
 }
-async function onDelete(row: ProductVO): Promise<void> {
-  try { await ElMessageBox.confirm(`确认删除「${row.name || NAME_PLACEHOLDERS.product}」？`, "删除确认", { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }); } catch { return; }
+/**
+ * 删除商品。删除属商品生命周期操作，放在编辑弹窗而不是库存/出库操作行里，
+ * 避免与「库存」「出入库记录」等库存动作混排。
+ *
+ * @param row 待删除商品
+ * @return 删除成功返回 true
+ */
+async function onDelete(row: ProductVO): Promise<boolean> {
+  try { await ElMessageBox.confirm(`确认删除「${row.name || NAME_PLACEHOLDERS.product}」？`, "删除确认", { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }); } catch { return false; }
   try {
     if (mode.value === "mine") await deleteMyProduct(row.id); else await deleteProduct(row.id);
     ElMessage.success("已删除"); void loadStats(); await reload(pageNo.value);
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); }
+    return true;
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); return false; }
+}
+
+/** 编辑弹窗内删除当前商品。 */
+async function deleteEditing(): Promise<void> {
+  const row = rows.value.find((item) => item.id === editingId.value)
+    ?? (selectedRow.value?.id === editingId.value ? selectedRow.value : null);
+  if (!row) { ElMessage.warning("未找到待删除商品，请刷新后重试"); return; }
+  if (await onDelete(row)) dialogVisible.value = false;
 }
 function onRowClick(row: Record<string, unknown>): void { selectedRow.value = row as unknown as ProductVO; }
 function openStock(row: ProductVO): void { void router.push({ path: "/stock", query: { productId: String(row.id) } }); }
@@ -403,7 +449,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           <el-table-column v-if="!compactTable" label="添加时间" width="155"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
           <el-table-column v-if="!compactTable" label="审核" width="100"><template #default="{ row }"><ReTag :type="auditTag(row.auditStatus)" size="small">{{ auditLabel(row.auditStatus) }}</ReTag></template></el-table-column>
           <el-table-column v-if="!compactTable" label="状态" width="100"><template #default="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[row.status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, row.status) }}</ReTag></template></el-table-column>
-          <el-table-column label="操作" :width="compactTable ? 150 : 260" fixed="right">
+          <el-table-column label="操作" :width="compactTable ? 100 : 220" fixed="right">
             <template #default="{ row }">
               <div class="prod-actions">
                 <ReButton layout="square" icon="Box" tip="库存" aria-label="库存" @click="openStock(row)" />
@@ -413,7 +459,6 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
                   <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" @click="onAudit(row, 'APPROVED')" />
                   <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" @click="onAudit(row, 'REJECTED')" />
                 </template>
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="onDelete(row)" />
               </div>
             </template>
           </el-table-column>
@@ -471,7 +516,11 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           </div>
         </el-form-item>
       </el-form>
-      <template #footer><ReButton @click="dialogVisible = false">取消</ReButton><ReButton type="primary" :loading="submitting" @click="submitForm">保存</ReButton></template>
+      <template #footer>
+        <ReButton v-if="editingId != null" type="danger" icon="Delete" @click="deleteEditing">删除商品</ReButton>
+        <ReButton @click="dialogVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="submitting" @click="submitForm">保存</ReButton>
+      </template>
     </el-dialog>
 
     <el-dialog v-model="viewerVisible" title="商品 3D 查看" width="720px" destroy-on-close>

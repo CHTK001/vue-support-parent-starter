@@ -75,9 +75,12 @@ export function pieOption(items: NamedValue[], title = "占比"): Record<string,
     series: [{
       type: "pie",
       radius: ["35%", "68%"],
-      center: ["42%", "55%"],
+      center: ["40%", "55%"],
       data: items,
-      emphasis: { label: { show: true, fontSize: 13 } },
+      // 窄容器下外部标签会互相遮挡，默认只留图例，悬停时再显示单项标签
+      label: { show: false },
+      labelLine: { show: false },
+      emphasis: { label: { show: true, fontSize: 12 } },
     }],
   };
 }
