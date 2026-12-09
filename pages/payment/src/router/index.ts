@@ -88,18 +88,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
       meta: { title: "优惠券模板", icon: "Ticket", showLink: true, rank: 10 },
     },
     {
-      path: "/products",
-      name: "PaymentProducts",
-      component: ProductsView,
-      meta: { title: "商品管理", icon: "Goods", showLink: true, rank: 15 },
-    },
-    {
-      path: "/stock",
-      name: "PaymentStock",
-      component: StockView,
-      meta: { title: "库存管理", icon: "Box", showLink: true, rank: 16 },
-    },
-    {
       path: "/sellers",
       name: "PaymentSellers",
       component: SellersView,
@@ -110,6 +98,20 @@ export const paymentRoutes: RouteConfigsTable[] = [
       name: "PaymentStats",
       component: StatsView,
       meta: { title: "统计中心", icon: "DataAnalysis", showLink: true, rank: 18 },
+    },
+  ]),
+  group("/grp-payment-goods", "GroupPaymentGoods", "商品与库存", "Goods", [
+    {
+      path: "/products",
+      name: "PaymentProducts",
+      component: ProductsView,
+      meta: { title: "商品管理", icon: "Goods", showLink: true, rank: 15 },
+    },
+    {
+      path: "/stock",
+      name: "PaymentStock",
+      component: StockView,
+      meta: { title: "库存管理", icon: "Box", showLink: true, rank: 16 },
     },
   ]),
   group("/grp-payment-settings", "GroupPaymentSettings", "配置与运维", "Setting", [

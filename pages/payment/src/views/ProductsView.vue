@@ -20,7 +20,7 @@ import PaymentStatSummary from "../components/PaymentStatSummary.vue";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
-  aggregateByDay, barLineOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, round2,
+  aggregateByDay, barLineOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, round2, topNWithOther,
 } from "./chartOptions";
 import {
   PRODUCT_STATUSES, auditProduct, createProduct, deleteMyProduct, deleteProduct,
@@ -51,6 +51,8 @@ const VIEW_OPTIONS: Array<{ label: string; value: string }> = [
 
 const mode = ref<"all" | "mine">("all");
 const viewMode = ref<"table" | "chart">("table");
+/** 图表态表格只保留关键列，避免半屏宽度下被横向滚动吞掉 */
+const compactTable = computed(() => viewMode.value === "chart");
 const rows = ref<ProductVO[]>([]);
 const total = ref(0);
 const pageNo = ref(1);
@@ -188,7 +190,7 @@ const charts = computed(() => {
   const scoped = selected ? list.filter((row) => String(row.subject ?? "").includes(selected.name ?? "")) : list;
   const scopedTrend = aggregateByDay(scoped, orderDate, orderAmount);
   const result: Array<{ title: string; option: Record<string, unknown> }> = [
-    { title: "商品销售额占比", option: pieOption(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount)), "商品销售额") },
+    { title: "商品销售额占比", option: pieOption(topNWithOther(groupByName(rows.value, (row) => row.name ?? "未命名", (row) => num(row.saleAmount))), "商品销售额") },
     { title: "订单金额趋势", option: lineOption(trend.dates, trend.values, "金额", "每日订单金额") },
   ];
   if (selected) {
@@ -316,6 +318,7 @@ async function onDelete(row: ProductVO): Promise<void> {
     ElMessage.success("已删除"); void loadStats(); await reload(pageNo.value);
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); }
 }
+function onRowClick(row: Record<string, unknown>): void { selectedRow.value = row as unknown as ProductVO; }
 function openStock(row: ProductVO): void { void router.push({ path: "/stock", query: { productId: String(row.id) } }); }
 onMounted(() => { void loadStats(); void loadOrders(); });
 function open3d(row: ProductVO): void {
@@ -362,6 +365,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }"
           @search="reload(1)" @search-reset="reload(1)"
+          @row-click="onRowClick"
         >
           <template #toolbar>
             <div class="prod-toolbar">
@@ -375,7 +379,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               <ReButton type="primary" icon="Plus" @click="openCreate">{{ mode === 'mine' ? '提交商品' : '新增商品' }}</ReButton>
             </div>
           </template>
-          <el-table-column label="商品" min-width="220">
+          <el-table-column label="商品" :min-width="compactTable ? 180 : 220">
             <template #default="{ row }">
               <div class="prod-name" @click="selectedRow = row">
                 <div class="prod-name__images">
@@ -386,26 +390,26 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="售价" width="130" align="right"><template #default="{ row }"><b class="num">¥{{ discountedPrice(row) }}</b></template></el-table-column>
-          <el-table-column label="折扣" width="110"><template #default="{ row }"><ReTag :type="discountPercent(row) < 100 ? 'warning' : 'info'" size="small">{{ fmtDiscountRate(row.discountRate) }}</ReTag></template></el-table-column>
-          <el-table-column label="单位" width="70"><template #default="{ row }">{{ row.unit || "件" }}</template></el-table-column>
-          <el-table-column label="销量" width="90" align="right"><template #default="{ row }"><span class="num">{{ row.saleCount ?? 0 }}</span></template></el-table-column>
-          <el-table-column label="销售额" width="110" align="right"><template #default="{ row }"><span class="num">¥{{ fmtAmount(row.saleAmount) }}</span></template></el-table-column>
-          <el-table-column label="库存" width="100" align="right"><template #default="{ row }"><span class="num">{{ fmtAmount(row.stockQuantity) }}</span></template></el-table-column>
-          <el-table-column label="库存状态" width="100"><template #default="{ row }"><ReTag :type="stockTag(row.stockStatus)" size="small">{{ stockLabel(row.stockStatus) }}</ReTag></template></el-table-column>
-          <el-table-column label="商户" min-width="130"><template #default="{ row }"><span v-if="(row.merchantNames || []).length">{{ (row.merchantNames || []).join("、") }}</span><span v-else class="lg-muted">未关联商户</span></template></el-table-column>
-          <el-table-column label="添加人" width="100"><template #default="{ row }">{{ displayName(row.creatorName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
-          <el-table-column label="负责人" width="100"><template #default="{ row }">{{ displayName(row.ownerName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
-          <el-table-column label="添加时间" width="155"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
-          <el-table-column label="审核" width="100"><template #default="{ row }"><ReTag :type="auditTag(row.auditStatus)" size="small">{{ auditLabel(row.auditStatus) }}</ReTag></template></el-table-column>
-          <el-table-column label="状态" width="100"><template #default="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[row.status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, row.status) }}</ReTag></template></el-table-column>
-          <el-table-column label="操作" width="260" fixed="right">
+          <el-table-column label="售价" :width="compactTable ? 90 : 130" align="right"><template #default="{ row }"><b class="num">¥{{ discountedPrice(row) }}</b></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="折扣" width="110"><template #default="{ row }"><ReTag :type="discountPercent(row) < 100 ? 'warning' : 'info'" size="small">{{ fmtDiscountRate(row.discountRate) }}</ReTag></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="单位" width="70"><template #default="{ row }">{{ row.unit || "件" }}</template></el-table-column>
+          <el-table-column label="销量" :width="compactTable ? 70 : 90" align="right"><template #default="{ row }"><span class="num">{{ row.saleCount ?? 0 }}</span></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="销售额" width="110" align="right"><template #default="{ row }"><span class="num">¥{{ fmtAmount(row.saleAmount) }}</span></template></el-table-column>
+          <el-table-column label="库存" :width="compactTable ? 80 : 100" align="right"><template #default="{ row }"><span class="num">{{ fmtAmount(row.stockQuantity) }}</span></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="库存状态" width="100"><template #default="{ row }"><ReTag :type="stockTag(row.stockStatus)" size="small">{{ stockLabel(row.stockStatus) }}</ReTag></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="商户" min-width="130"><template #default="{ row }"><span v-if="(row.merchantNames || []).length">{{ (row.merchantNames || []).join("、") }}</span><span v-else class="lg-muted">未关联商户</span></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="添加人" width="100"><template #default="{ row }">{{ displayName(row.creatorName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
+          <el-table-column v-if="!compactTable" label="负责人" width="100"><template #default="{ row }">{{ displayName(row.ownerName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
+          <el-table-column v-if="!compactTable" label="添加时间" width="155"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
+          <el-table-column v-if="!compactTable" label="审核" width="100"><template #default="{ row }"><ReTag :type="auditTag(row.auditStatus)" size="small">{{ auditLabel(row.auditStatus) }}</ReTag></template></el-table-column>
+          <el-table-column v-if="!compactTable" label="状态" width="100"><template #default="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[row.status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, row.status) }}</ReTag></template></el-table-column>
+          <el-table-column label="操作" :width="compactTable ? 150 : 260" fixed="right">
             <template #default="{ row }">
               <div class="prod-actions">
                 <ReButton layout="square" icon="Box" tip="库存" aria-label="库存" @click="openStock(row)" />
-                <ReButton layout="square" icon="MagicStick" tip="3D 查看" aria-label="3D 查看" @click="open3d(row)" />
+                <ReButton v-if="!compactTable" layout="square" icon="MagicStick" tip="3D 查看" aria-label="3D 查看" @click="open3d(row)" />
                 <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
-                <template v-if="mode === 'all' && row.auditStatus === 'PENDING'">
+                <template v-if="!compactTable && mode === 'all' && row.auditStatus === 'PENDING'">
                   <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" @click="onAudit(row, 'APPROVED')" />
                   <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" @click="onAudit(row, 'REJECTED')" />
                 </template>
@@ -492,8 +496,9 @@ export default { name: "ProductsView" };
 .pay-card--products { display: flex; flex: 1 1 0; flex-direction: column; min-height: 0; }
 .pay-card--products .pay-table { flex: 1 1 0; min-height: 0; min-width: 0; }
 .pay-card--products.is-chart { flex-direction: row; }
-.pay-card--products.is-chart .pay-table { flex: 0 0 58%; min-width: 0; }
-.prod-charts { flex: 1 1 0; min-width: 320px; min-height: 0; padding: 8px; border-left: 1px solid var(--border-subtle); }
+/* 表格与图表各占一半 */
+.pay-card--products.is-chart .pay-table { flex: 1 1 0; min-width: 0; }
+.prod-charts { flex: 1 1 0; min-width: 0; min-height: 0; padding: 8px; border-left: 1px solid var(--border-subtle); }
 .prod-charts__hint { font-size: 12px; color: var(--text-tertiary); margin-bottom: 6px; }
 .prod-toolbar { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-end; }
 .prod-toolbar__spacer { flex: 1 1 auto; }

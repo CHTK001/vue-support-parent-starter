@@ -48,6 +48,25 @@ export function forecast(values: number[], days = 7, window = 3): number[] {
   return Array.from({ length: days }, (_, index) => round2(base * (1 + index * 0.01)));
 }
 
+/** 只保留前 N 项，其余合并为「其他」，避免小图饼图标签重叠。 */
+export function topNWithOther(items: NamedValue[], n = 8): NamedValue[] {
+  if (items.length <= n) return items;
+  const top = items.slice(0, n);
+  const other = round2(items.slice(n).reduce((sum, item) => sum + item.value, 0));
+  return other > 0 ? [...top, { name: "其他", value: other }] : top;
+}
+
+export function barOption(categories: string[], values: number[], title = "排行", name = "金额"): Record<string, unknown> {
+  return {
+    title: { text: title, left: "center", textStyle: { fontSize: 14 } },
+    tooltip: { trigger: "axis" },
+    grid: { left: 48, right: 20, bottom: 40, top: 32 },
+    xAxis: { type: "category", data: categories, axisLabel: { rotate: 30, interval: 0, fontSize: 10 } },
+    yAxis: { type: "value", name },
+    series: [{ name, type: "bar", barMaxWidth: 26, data: values }],
+  };
+}
+
 export function pieOption(items: NamedValue[], title = "占比"): Record<string, unknown> {
   return {
     title: { text: title, left: "center", textStyle: { fontSize: 14 } },
