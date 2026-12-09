@@ -1383,8 +1383,8 @@ type TargetForm = {
   targetDatasourceId: number | null;
   targetTable: string;
   writeMode: string;
-  /** 同步模式：FULL 全量 / INCREMENTAL 增量 */
-  syncMode: "FULL" | "INCREMENTAL";
+  /** 同步模式：FULL 全量 / INCREMENTAL 增量 / CDC 变更捕获 */
+  syncMode: "FULL" | "INCREMENTAL" | "CDC";
   /** 增量字段（源结果集里存在的列名；多选时按选择顺序构成复合水位） */
   incFields: string[];
   /** 增量每批数量（单次执行最多同步条数），null=不限 */
@@ -1699,6 +1699,19 @@ const onSourceTypeChange = (type: string | number | boolean | undefined) => {
       message.info("文件 / 文件夹输入源不支持增量模式，已切换为全量");
     }
   }
+  // CDC 依赖源库 binlog，只有 JDBC 源成立；换成其它源时把 CDC 目标降回全量
+  if (type !== "JDBC") {
+    let cdcDowngraded = false;
+    for (const target of form.targets) {
+      if (target.syncMode === "CDC") {
+        target.syncMode = "FULL";
+        cdcDowngraded = true;
+      }
+    }
+    if (cdcDowngraded) {
+      message.info("CDC 变更捕获仅支持 JDBC 输入源，已切换为全量");
+    }
+  }
   // 换了源类型，上一次预览到的源列与各目标列都不再可信
   previewSourceColumns.value = [];
   for (const target of form.targets) {
@@ -1796,6 +1809,10 @@ const onSyncModeChange = (mode: string | number | boolean | undefined) => {
       target.syncMode = "FULL";
       message.warning(cdcCapability.value?.detail || "源库未通过 CDC 能力检测，已切回全量");
     }
+    if (target.writeMode !== "UPSERT" && target.writeMode !== "REPLACE") {
+      target.writeMode = "UPSERT";
+      message.info("CDC 模式已将写入模式调整为「存在即更新」——变更日志至少一次投递，靠目标端幂等去重");
+    }
     return;
   }
   if (mode !== "INCREMENTAL") {
@@ -1822,6 +1839,17 @@ const onSyncModeChange = (mode: string | number | boolean | undefined) => {
  * @param row 任务
  */
 const effectiveSyncMode = (row: SyncTask): string => row.syncTaskSyncMode || "FULL";
+
+/**
+ * 归一化同步模式：只认三个合法取值，未知/空按全量。
+ *
+ * <p>编辑回填必须显式认 CDC——早先只认 INCREMENTAL，存量 CDC 任务打开编辑会显示成
+ * 「全量」，保存时把模式改掉，等于悄悄停掉捕获。</p>
+ *
+ * @param value 存储值
+ */
+const normalizeSyncMode = (value?: string | null): TargetForm["syncMode"] =>
+  value === "INCREMENTAL" || value === "CDC" ? value : "FULL";
 
 /**
  * 任务的输出目标个数
@@ -2027,10 +2055,16 @@ const refreshedText = computed(() => {
  *
  * @param target 目标草稿
  */
-const writeModesFor = (target: TargetForm): SyncWriteMode[] =>
-  target.syncMode === "INCREMENTAL"
-    ? writeModes.value.filter(m => m.code !== "OVERWRITE")
-    : writeModes.value;
+const writeModesFor = (target: TargetForm): SyncWriteMode[] => {
+  if (target.syncMode === "INCREMENTAL") {
+    return writeModes.value.filter(m => m.code !== "OVERWRITE");
+  }
+  if (target.syncMode === "CDC") {
+    // CDC 是至少一次投递，重放靠目标端幂等；追加插入会写重复行，先清空会毁数据，都不成立
+    return writeModes.value.filter(m => m.code === "UPSERT" || m.code === "REPLACE");
+  }
+  return writeModes.value;
+};
 /** 运行中的任务：本地点击「立即执行」期间标记，后端无 RUNNING 状态字段 */
 const runningIds = ref<Set<number>>(new Set());
 /** 任务状态归类 */
@@ -2747,6 +2781,18 @@ const stepIssue = (index: number): string | null => {
       const key = `${target.targetDatasourceId}#${target.targetTable.trim().toLowerCase()}`;
       if (seen.has(key)) return `${prefix}与前面的目标写入了同一张表（${target.targetTable.trim()}）`;
       seen.add(key);
+      if (target.syncMode === "CDC") {
+        if (form.sourceType !== "JDBC") {
+          return `${prefix}CDC 变更捕获仅支持 JDBC 输入源`;
+        }
+        if (target.writeMode !== "UPSERT" && target.writeMode !== "REPLACE") {
+          return `${prefix}CDC 必须使用「存在即更新」或「存在即替换」写入模式`;
+        }
+        if (!cdcSelectable.value) {
+          return `${prefix}请先通过「CDC 能力检测」再保存 CDC 任务`;
+        }
+        continue;
+      }
       if (target.syncMode === "INCREMENTAL") {
         if (!incrementalSourceSupported.value) {
           return `${prefix}增量模式仅支持 JDBC / HTTP 输入源，文件/目录请用全量`;
@@ -2951,7 +2997,7 @@ const openEdit = (row: SyncTask) => {
         targetDatasourceId: row.syncTaskTargetDatasourceId ?? null,
         targetTable: row.syncTaskTargetTable || "",
         writeMode: row.syncTaskWriteMode || "INSERT",
-        syncMode: row.syncTaskSyncMode === "INCREMENTAL" ? "INCREMENTAL" : "FULL",
+        syncMode: normalizeSyncMode(row.syncTaskSyncMode),
         incFields: (row.syncTaskIncField || "")
           .split(",")
           .map(field => field.trim())
@@ -3040,7 +3086,7 @@ const parseTargetJson = (json?: string | null, seqsJson?: string | null): Target
       targetDatasourceId: typeof datasourceId === "number" ? datasourceId : null,
       targetTable: table,
       writeMode: typeof item.writeMode === "string" && item.writeMode ? item.writeMode : "INSERT",
-      syncMode: item.syncMode === "INCREMENTAL" ? "INCREMENTAL" : "FULL",
+      syncMode: normalizeSyncMode(typeof item.syncMode === "string" ? item.syncMode : null),
       incFields: Array.isArray(item.incFields)
         ? item.incFields.filter((field): field is string => typeof field === "string")
         : [],
