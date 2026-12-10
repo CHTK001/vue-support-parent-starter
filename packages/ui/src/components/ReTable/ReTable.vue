@@ -269,6 +269,17 @@ const props = withDefaults(
     columns?: ReTableColumn[];
     /** 加载状态（外部控制） */
     loading?: boolean;
+    /**
+     * 「取数瞬间完成」时的最短加载时长（毫秒），默认 0 = 关闭。
+     *
+     * <p>本地 {@link data} 数组与<b>同步返回</b>的 loader 都在同一轮任务里就拿到结果，
+     * 表格壳（表头 / 工具栏 / 空表体）和数据行会被压进相邻帧甚至同一帧，看起来就是
+     * 「表格和数据一起蹦出来」。设为 &gt; 0 时组件按实际取数方式判断：同步取数补足
+     * 差额、异步 loader 原样放行 —— 表格先出来、数据后到，切换过程可见。</p>
+     *
+     * <p>列表缓存命中同样按同步取数处理；要保留「秒开」语义就别开这个开关。</p>
+     */
+    minLoadingTime?: number;
     /** 表格外观设置（受控，可被工具栏修改） */
     settings?: ReTableSettings;
     /** 斑马纹外观默认值；无默认值以便区分「未传」与「传 false」，被 settings / 表格设置覆盖 */
@@ -734,6 +745,7 @@ const props = withDefaults(
     params: () => ({}),
     columns: () => [],
     loading: false,
+    minLoadingTime: 0,
     settings: () => ({}),
     rowKey: "id",
     engine: "vxe",
@@ -4179,6 +4191,32 @@ onMounted(() => {
   }
 });
 
+/** 高精度当前时间（毫秒）；无 performance 的环境退化 Date.now */
+function nowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+/** 是否 thenable（Promise / async 返回值）。loader 同步返回时补时长、异步时原样放行。 */
+function isThenable(value: unknown): boolean {
+  return !!value && typeof (value as { then?: unknown }).then === "function";
+}
+
+/**
+ * 「同步取数」的最短加载时长门闸（{@link minLoadingTime}）。
+ *
+ * <p>只有<b>本次取数没有真实等待</b>时才补差额：异步 loader 走真实网络 / 业务等待，
+ * 窗口本来就在，再加时长只会白等。补的是「从发起到现在」的差额，不会把已经
+ * 耗掉的时间重复叠加。</p>
+ */
+async function gateSyncLoading(startedAt: number, isAsync: boolean): Promise<void> {
+  const min = Number(props.minLoadingTime) || 0;
+  if (isAsync || min <= 0) return;
+  const remain = min - (nowMs() - startedAt);
+  if (remain > 0) await new Promise<void>((resolve) => { setTimeout(resolve, remain); });
+}
+
 /**
  * 远程 loader 的最小调用封装：合并 params + page/pageSize → 调 fn → 解出记录与 total。
  *
@@ -4196,6 +4234,8 @@ async function callLoader(
   page: number,
   size: number,
 ): Promise<{ result: RePageResult; records: Array<Record<string, unknown>>; total: number }> {
+  /** 门闸计时起点：从进入取数到结果可提交的总时长，用于补足 minLoadingTime */
+  const startedAt = nowMs();
   /** params 是页面显式声明的查询对象（提交快照），优先级高于搜索区的实时草稿值 */
   const paramObj = { ...(props.searchModel ?? {}), ...(props.params ?? {}) };
   const loadParams: ReTableLoadParams = {
@@ -4215,14 +4255,22 @@ async function callLoader(
   const entryKey = cacheEnabled.value ? buildCacheEntryKey(paramObj, page, size) : "";
   if (entryKey && !bypass) {
     const cached = readCachedResult(entryKey);
-    if (cached) return cached;
+    if (cached) {
+      // 缓存命中没有任何真实等待，按同步取数处理（minLoadingTime 开启时同样先出表格壳）
+      await gateSyncLoading(startedAt, false);
+      return cached;
+    }
   }
 
-  const result = await loader(loadParams);
+  const pending = loader(loadParams);
+  const asyncLoader = isThenable(pending);
+  const result = await pending;
   if (!result) throw new Error("未获取到分页数据");
   // 写回存档：reload / goto / 自动刷新是绕过读缓存走过来的，照常写回，
   // 于是「显式刷新」既拿到新数据也顺手把缓存更新了
   if (entryKey) writeCachedResult(entryKey, result);
+  // 按取数方式收口：同步返回补足最短加载时长，异步返回原样放行
+  await gateSyncLoading(startedAt, asyncLoader);
   return {
     result,
     records: extractRecords(result),
@@ -4372,7 +4420,16 @@ function onVxeScrollBoundary(params: { isBottom?: boolean; isTop?: boolean }): v
 
 const sourceRef = computed<ReDataSource<Array<Record<string, unknown>>>>(() => {
   if (isRemote.value) return buildRemoteSource();
-  return localRows.value;
+  // 本地数组：包成异步函数并走同一道「同步取数」门闸 —— 数组是立即拿到的，
+  // 不补时长就会和表格壳挤在同一帧，看起来像「表格和数据一起蹦出来」。
+  // ⚠ 在 computed 体内先取 localRows.value：只有在这里读，props.data 变化才会被
+  // 采集为依赖并触发重新取数；放进返回的函数里读则不会建立追踪。
+  const rows = localRows.value;
+  return async () => {
+    const startedAt = nowMs();
+    await gateSyncLoading(startedAt, false);
+    return rows;
+  };
 });
 
 const { loading: dataLoading, data: dataList, reload: dsReload, invalidate: invalidateDataSource } = useDataSource<Array<Record<string, unknown>>>(

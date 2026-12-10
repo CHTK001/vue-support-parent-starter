@@ -32,6 +32,7 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 | `layoutTable` | `fill`、`height`、`maxHeight`、`minHeight`、`showHeader`（旧写法，兼容） |
 | `showHeader` | 是否显示表头，**默认 `true`（显示）**；传 `false` 隐藏表头，把空间让给数据行 |
 | `pagination` | 是否分页；`page` / `pageSize` 支持双向绑定 |
+| `minLoadingTime` | 「同步取数」的最短加载时长（毫秒，默认 `0` 关闭）：本地 `data`、同步返回的 loader、缓存命中都会补足该时长，让表格壳先出、数据后到；异步 loader 不受影响 |
 | `config.selection` | `enable` 控制勾选列，`dragSelect` 控制拖框复选（多选开启后也可在表格设置面板里切换） |
 | `searchTogglePosition` | 搜索显隐按钮位置：`auto`（默认，工具栏有其它按钮时并入工具栏，否则放分页条）/ `pagination` / `toolbar` |
 | `virtualScroll` / `virtualScrollX` | 纵向 / 横向虚拟滚动，需要确定的可用高度 |
@@ -42,6 +43,7 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 
 统一样式采用单层内边距，外层无叠加描边；表格网格线继续由 `settings.border` 与引擎绘制。
 `loading` 或远程数据加载时显示表体居中的旋转与「正在加载」，系统减少动画偏好下保留静态状态。
+本地数组与同步 loader 的结果在同一轮任务里就可用，表格壳（表头 / 工具栏 / 空表体）和数据行会挤进同一帧。需要「表格先出来、数据后到」时传 `:min-loading-time="200"`：组件按实际取数方式判断，只给同步取数补足时长，异步 loader 原样放行。
 实时效果在模板项目 `/template/style`；完整固定列回归入口 `/template/table-alignment`。
 
 ## 三种分页用法
