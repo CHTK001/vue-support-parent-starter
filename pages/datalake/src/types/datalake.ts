@@ -58,3 +58,30 @@ export interface DatalakeSink {
   /** Sink 是否提供可查询的 EngineDataSource；不代表写入连接已配置或健康 */
   hasDataSource: boolean;
 }
+
+/** 可用处理段（GET /v2/datalake/stages） */
+export interface DatalakeStage {
+  /** 注册键，形如 `filter-null`（段名-实现名） */
+  key: string;
+  /** 所属段：filter / parser / cleaner / standardizer */
+  stage: string;
+  /** 实现名，DSL 里写 `{"name": 实现名}` */
+  type: string;
+  /** 实现类全限定名（排障用） */
+  impl?: string;
+}
+
+/** 被动采集器（GET /v2/datalake/collectors） */
+export interface DatalakeCollector {
+  /** 协议名，如 HTTP / MYSQL-BINLOG */
+  protocol: string;
+  /** 底层连接/订阅是否真的在运行 */
+  running: boolean;
+  /** 源标识 → 管线标识 */
+  mappings?: Record<string, string> | null;
+  /** 已订阅的源集合 */
+  sources?: string[] | null;
+  /** 实现自报状态（接收/投递/失败/丢弃计数等） */
+  status?: Record<string, unknown> | null;
+}
+

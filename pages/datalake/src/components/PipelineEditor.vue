@@ -1,13 +1,24 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ElAlert, ElButton, ElDialog, ElInput, ElOption, ElSelect } from "element-plus";
+import { ElAlert, ElButton, ElDialog, ElInput, ElOption, ElSelect, ElTag } from "element-plus";
 import { Delete, Plus } from "@element-plus/icons-vue";
-import { readPipelineSinks, writePipelineSinks } from "../utils/pipelineForm";
-import type { PipelineSinkForm } from "../utils/pipelineForm";
-import type { DatalakePipeline, DatalakeSink } from "../types/datalake";
+import {
+  PIPELINE_STAGES,
+  STAGE_LABELS,
+  readPipelineSinks,
+  readPipelineStages,
+  writePipelineStages,
+} from "../utils/pipelineForm";
+import type { PipelineProcessorForm, PipelineSinkForm } from "../utils/pipelineForm";
+import type { DatalakePipeline, DatalakeSink, DatalakeStage } from "../types/datalake";
 import "../styles/controls.css";
 
-const props = defineProps<{ sinks: DatalakeSink[]; pipelines: DatalakePipeline[]; saving: boolean }>();
+const props = defineProps<{
+  sinks: DatalakeSink[];
+  stages: DatalakeStage[];
+  pipelines: DatalakePipeline[];
+  saving: boolean;
+}>();
 const emit = defineEmits<{ save: [id: string, dsl: string, overwrite: boolean] }>();
 const visible = ref(false);
 const editing = ref(false);
@@ -16,12 +27,14 @@ const mode = ref<"form" | "json">("form");
 const dsl = ref("");
 const base = ref<Record<string, unknown> | null>({});
 const targets = ref<PipelineSinkForm[]>([]);
+const processors = ref<Record<string, PipelineProcessorForm[]>>({});
 const template = ref("");
 const templates = [
-  { key: "blank", label: "空白配置", types: [] },
-  { key: "jdbc", label: "写入数据库", types: ["jdbc"] },
-  { key: "realtime", label: "实时与统计", types: ["realtime", "statistic"] },
-  { key: "log", label: "日志投递", types: ["log"] },
+  { key: "blank", label: "空白配置", stages: {}, types: [] },
+  { key: "clean", label: "清洗后入库", stages: { filter: ["null"], parser: ["json"], cleaner: ["trim", "drop-empty"] }, types: ["jdbc"] },
+  { key: "jdbc", label: "写入数据库", stages: {}, types: ["jdbc"] },
+  { key: "realtime", label: "实时与统计", stages: {}, types: ["realtime", "statistic"] },
+  { key: "log", label: "日志投递", stages: {}, types: ["log"] },
 ];
 const conflict = computed(() => !editing.value && props.pipelines.some(row => row.id === id.value.trim()));
 const error = computed(() => {
@@ -30,7 +43,10 @@ const error = computed(() => {
     return value === null || typeof value !== "object" || Array.isArray(value) ? "配置必须是 JSON 对象" : "";
   } catch { return "JSON 格式有误，请检查配置"; }
 });
-const incomplete = computed(() => mode.value === "form" && targets.value.some(target => !target.type));
+const incomplete = computed(() => mode.value === "form" && (
+  targets.value.some(target => !target.type)
+  || PIPELINE_STAGES.some(stage => (processors.value[stage] ?? []).some(item => !item.type))
+));
 const warning = computed(() => {
   if (error.value) return "";
   const list = readPipelineSinks(JSON.parse(dsl.value));
@@ -38,7 +54,23 @@ const warning = computed(() => {
   const unknown = list.filter(target => !props.sinks.some(sink => sink.type === target.type));
   return unknown.length ? `以下目标未注册：${[...new Set(unknown.map(target => target.type))].join("、")}` : "";
 });
+const stageWarning = computed(() => {
+  if (error.value) return "";
+  const declared = readPipelineStages(JSON.parse(dsl.value));
+  const missing: string[] = [];
+  for (const stage of PIPELINE_STAGES) {
+    for (const item of declared[stage] ?? []) {
+      const known = props.stages.some(row => row.stage === stage && row.type === item.type);
+      if (item.type && !known) missing.push(`${STAGE_LABELS[stage] ?? stage}:${item.type}`);
+    }
+  }
+  return missing.length ? `以下处理段未注册，含它们的管线会被丢弃：${[...new Set(missing)].join("、")}` : "";
+});
 const sinkOptions = computed(() => [...new Set([...props.sinks.map(sink => sink.type), ...targets.value.map(target => target.type).filter(Boolean)])]);
+/** 某个段可选的实现名（来自服务端注册的处理段） */
+function stageOptions(stage: string): string[] {
+  return [...new Set(props.stages.filter(row => row.stage === stage).map(row => row.type))];
+}
 
 function syncForm(): void {
   try {
@@ -46,9 +78,10 @@ function syncForm(): void {
     base.value = value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch { base.value = null; }
   targets.value = base.value ? readPipelineSinks(base.value) : [];
+  processors.value = base.value ? readPipelineStages(base.value) : {};
 }
 function updateDsl(): void {
-  if (base.value) dsl.value = writePipelineSinks(base.value, targets.value);
+  if (base.value) dsl.value = writePipelineStages(base.value, processors.value, targets.value);
 }
 function changeMode(value: "form" | "json"): void {
   if (value === mode.value) return;
@@ -60,7 +93,11 @@ function applyTemplate(key: string): void {
   const selected = templates.find(item => item.key === key);
   if (!selected) return;
   template.value = key;
-  base.value = { stages: { default: { sink: selected.types.map(type => ({ type })) } } };
+  const defaultStage: Record<string, unknown> = { sink: selected.types.map(type => ({ type })) };
+  for (const [stage, names] of Object.entries(selected.stages)) {
+    defaultStage[stage] = names.map(name => ({ name }));
+  }
+  base.value = { stages: { default: defaultStage } };
   dsl.value = JSON.stringify(base.value, null, 2);
   syncForm();
 }
@@ -88,6 +125,30 @@ function move(index: number, delta: number): void {
 }
 function remove(index: number): void { targets.value.splice(index, 1); updateDsl(); }
 function add(): void { targets.value.push({ type: "", config: {} }); updateDsl(); }
+function addProcessor(stage: string): void {
+  const list = processors.value[stage] ?? (processors.value[stage] = []);
+  list.push({ type: "", config: {} });
+  updateDsl();
+}
+function removeProcessor(stage: string, index: number): void {
+  processors.value[stage]?.splice(index, 1);
+  updateDsl();
+}
+function moveProcessor(stage: string, index: number, delta: number): void {
+  const list = processors.value[stage];
+  if (!list) return;
+  const next = index + delta;
+  if (next < 0 || next >= list.length) return;
+  const [item] = list.splice(index, 1);
+  list.splice(next, 0, item);
+  updateDsl();
+}
+function setProcessorType(stage: string, index: number, value: string): void {
+  const item = processors.value[stage]?.[index];
+  if (!item) return;
+  item.type = value;
+  updateDsl();
+}
 function format(): void { if (!error.value) dsl.value = JSON.stringify(JSON.parse(dsl.value), null, 2); }
 function save(): void {
   if (mode.value === "form") updateDsl();
@@ -97,7 +158,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
 </script>
 
 <template>
-  <ElDialog v-model="visible" :title="editing ? '编辑投递配置' : '新建投递配置'" width="760px" class="pipeline-editor" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" append-to-body>
+  <ElDialog v-model="visible" :title="editing ? '编辑投递配置' : '新建投递配置'" width="800px" class="pipeline-editor" :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" append-to-body>
     <div class="pe-content">
       <div class="pe-field">
         <label for="pipeline-id">配置标识</label>
@@ -120,21 +181,59 @@ defineExpose({ open, close: () => { visible.value = false; } });
       <template v-if="mode === 'form'">
         <ElAlert v-if="base === null" title="请切换 JSON 修复配置后再使用可视配置" type="warning" :closable="false" />
         <template v-else>
-          <div v-for="(target, index) in targets" :key="index" class="pe-target">
-            <div class="pe-target-head"><span class="pe-index">{{ index + 1 }}</span><strong>投递目标</strong><div class="pe-target-actions">
-              <ElButton link :disabled="index === 0 || saving" @click="move(index, -1)">上移</ElButton>
-              <ElButton link :disabled="index === targets.length - 1 || saving" @click="move(index, 1)">下移</ElButton>
-              <ElButton link type="danger" :icon="Delete" :disabled="saving" :aria-label="`移除目标 ${index + 1}`" @click="remove(index)">移除</ElButton>
-            </div></div>
-            <ElSelect v-model="target.type" filterable placeholder="选择已注册的 Sink" :aria-label="`目标 ${index + 1} 类型`" :disabled="saving" @change="updateDsl">
-              <ElOption v-for="type in sinkOptions" :key="type" :value="type" :label="type" />
-            </ElSelect>
-            <ElInput v-if="target.type === 'jdbc'" v-model="target.config.table" placeholder="目标表（使用已绑定的数据源）" aria-label="JDBC 目标表" :disabled="saving" @input="updateDsl" />
-          </div>
-          <div v-if="!targets.length" class="pe-empty">添加目标，定义数据要投递到哪里。</div>
-          <ElButton :icon="Plus" :disabled="saving" @click="add">添加投递目标</ElButton>
-          <span v-if="incomplete" class="pe-warning">请选择目标类型，或移除未配置的目标。</span>
-          <p class="pe-help">按列表顺序投递；已有扩展参数完整保留，更多参数可在 JSON 中编辑。</p>
+          <section v-for="stage in PIPELINE_STAGES" :key="stage" class="pe-stage">
+            <div class="pe-stage-head">
+              <span class="pe-stage-name">{{ STAGE_LABELS[stage] }}</span>
+              <span class="pe-stage-note">
+                <template v-if="stage === 'filter'">不通过即丢弃，不写入任何目标</template>
+                <template v-else-if="stage === 'parser'">把原始内容解析成结构化字段</template>
+                <template v-else-if="stage === 'cleaner'">去空白、删空值等噪声清理</template>
+                <template v-else>统一字段名与命名风格</template>
+              </span>
+              <ElButton class="pe-stage-add" :icon="Plus" :disabled="saving || !stageOptions(stage).length" :aria-label="`添加${STAGE_LABELS[stage]}处理段`" @click="addProcessor(stage)">添加</ElButton>
+            </div>
+            <p v-if="!stageOptions(stage).length" class="pe-help pe-stage-empty">服务端未注册该段的实现，当前无法添加。</p>
+            <div v-for="(item, index) in (processors[stage] ?? [])" :key="index" class="pe-processor">
+              <span class="pe-index">{{ index + 1 }}</span>
+              <ElSelect
+                :model-value="item.type"
+                filterable
+                placeholder="选择实现"
+                :aria-label="`${STAGE_LABELS[stage]} ${index + 1} 实现`"
+                :disabled="saving"
+                @update:model-value="(value: string) => setProcessorType(stage, index, value)"
+              >
+                <ElOption v-for="name in stageOptions(stage)" :key="name" :value="name" :label="name" />
+              </ElSelect>
+              <div class="pe-processor-actions">
+                <ElButton link :disabled="index === 0 || saving" @click="moveProcessor(stage, index, -1)">上移</ElButton>
+                <ElButton link :disabled="index === (processors[stage]?.length ?? 0) - 1 || saving" @click="moveProcessor(stage, index, 1)">下移</ElButton>
+                <ElButton link type="danger" :icon="Delete" :disabled="saving" :aria-label="`移除${STAGE_LABELS[stage]} ${index + 1}`" @click="removeProcessor(stage, index)">移除</ElButton>
+              </div>
+            </div>
+          </section>
+
+          <section class="pe-stage pe-stage--sink">
+            <div class="pe-stage-head">
+              <span class="pe-stage-name">投递目标</span>
+              <span class="pe-stage-note">处理完成后按顺序写入每个目标</span>
+              <ElButton class="pe-stage-add" :icon="Plus" :disabled="saving" @click="add">添加</ElButton>
+            </div>
+            <div v-for="(target, index) in targets" :key="index" class="pe-target">
+              <div class="pe-target-head"><span class="pe-index">{{ index + 1 }}</span><strong>投递目标</strong><div class="pe-target-actions">
+                <ElButton link :disabled="index === 0 || saving" @click="move(index, -1)">上移</ElButton>
+                <ElButton link :disabled="index === targets.length - 1 || saving" @click="move(index, 1)">下移</ElButton>
+                <ElButton link type="danger" :icon="Delete" :disabled="saving" :aria-label="`移除目标 ${index + 1}`" @click="remove(index)">移除</ElButton>
+              </div></div>
+              <ElSelect v-model="target.type" filterable placeholder="选择已注册的 Sink" :aria-label="`目标 ${index + 1} 类型`" :disabled="saving" @change="updateDsl">
+                <ElOption v-for="type in sinkOptions" :key="type" :value="type" :label="type" />
+              </ElSelect>
+              <ElInput v-if="target.type === 'jdbc'" v-model="target.config.table" placeholder="目标表（使用已绑定的数据源）" aria-label="JDBC 目标表" :disabled="saving" @input="updateDsl" />
+            </div>
+            <div v-if="!targets.length" class="pe-empty">添加目标，定义数据要投递到哪里。</div>
+            <span v-if="incomplete" class="pe-warning">请为每个处理段与目标选择实现，或移除未配置的条目。</span>
+            <p class="pe-help">处理段按 过滤 → 解析 → 清洗 → 标准化 顺序执行；已注册的段会真实执行，未注册的条目会让该条数据被丢弃。更多参数可在 JSON 中编辑。</p>
+          </section>
         </template>
       </template>
       <template v-else>
@@ -142,7 +241,11 @@ defineExpose({ open, close: () => { visible.value = false; } });
         <div class="pe-mode"><span :class="error ? 'pe-warning' : 'pe-help'">{{ error || 'JSON 格式正确' }}</span><ElButton link type="primary" :disabled="!!error || saving" @click="format">格式化 JSON</ElButton></div>
       </template>
       <ElAlert v-if="warning" :title="warning" type="warning" :closable="false" show-icon />
-      <p class="pe-help">这里配置数据投递目标。抓取、清洗、分支与 AI 处理在采集器的处理流程中配置；底层投递引擎暂不执行中间处理阶段。</p>
+      <ElAlert v-if="stageWarning" :title="stageWarning" type="error" :closable="false" show-icon />
+      <p class="pe-help">
+        <ElTag size="small" type="info">编排在数据湖内执行</ElTag>
+        数据抓取侧只负责投递到本管线；清洗、解析、标准化与落地都在这里完成。
+      </p>
     </div>
     <template #footer><ElButton :disabled="saving" @click="visible = false">取消</ElButton><ElButton type="primary" :loading="saving" :disabled="!id.trim() || !!error || incomplete" @click="save">保存配置</ElButton></template>
   </ElDialog>
@@ -152,18 +255,28 @@ defineExpose({ open, close: () => { visible.value = false; } });
 .pe-content, .pe-field { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .pe-content { gap: var(--space-5); }
 .pe-field > label, .pe-label { font-size: var(--font-size-body); color: var(--text-secondary); font-weight: 600; }
-.pe-mode, .pe-target-head, .pe-target-actions, .pe-templates { display: flex; align-items: center; gap: var(--space-2); }
+.pe-mode, .pe-target-head, .pe-target-actions, .pe-templates, .pe-stage-head, .pe-processor, .pe-processor-actions { display: flex; align-items: center; gap: var(--space-2); }
 .pe-mode { justify-content: space-between; }
 .pe-mode-buttons { display: flex; gap: var(--space-1); }
 .pe-mode-buttons :deep(.el-button + .el-button) { margin-left: 0; }
 .pe-templates { flex-wrap: wrap; }
 .pe-templates button { padding: var(--space-2) var(--space-3); background: var(--bg-container); color: var(--text-secondary); border: 1px solid var(--border-default); border-radius: var(--radius-md); cursor: pointer; font: inherit; }
 .pe-templates button.active { color: var(--brand-600); border-color: var(--brand-500); background: var(--brand-50); }
+.pe-stage { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
+.pe-stage-head { min-width: 0; flex-wrap: wrap; }
+.pe-stage-name { font-size: var(--font-size-body); font-weight: 600; color: var(--text-primary); min-width: 3.5em; }
+.pe-stage-note { font-size: var(--font-size-small); color: var(--text-tertiary); flex: 1; min-width: 0; }
+.pe-stage-add { margin-left: auto; }
+.pe-stage-empty { margin: 0; }
+.pe-processor { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
+.pe-processor :deep(.el-select) { flex: 1; min-width: 0; }
+.pe-processor-actions { margin-left: auto; }
+.pe-processor-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .pe-target { display: grid; gap: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--space-4); }
 .pe-target-head { min-width: 0; }
 .pe-target-actions { margin-left: auto; }
 .pe-target-actions :deep(.el-button + .el-button) { margin-left: 0; }
-.pe-index { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-sm); background: var(--brand-50); color: var(--brand-600); font-variant-numeric: tabular-nums; }
+.pe-index { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; border-radius: var(--radius-sm); background: var(--brand-50); color: var(--brand-600); font-variant-numeric: tabular-nums; }
 .pe-help, .pe-empty { font-size: var(--font-size-small); color: var(--text-tertiary); line-height: 1.7; margin: 0; }
 .pe-empty { padding: var(--space-6); text-align: center; background: var(--bg-fill); border-radius: var(--radius-md); }
 .pe-warning { color: var(--sev-p2-text); font-size: var(--font-size-small); }

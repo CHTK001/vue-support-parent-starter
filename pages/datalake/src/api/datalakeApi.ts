@@ -14,9 +14,11 @@
 import { getRouter } from "@repo/core";
 import { clearAllAuthData, getAccessToken } from "@repo/utils";
 import type {
+  DatalakeCollector,
   DatalakePipeline,
   DatalakePipelineDetail,
   DatalakeSink,
+  DatalakeStage,
   DatalakeStats,
   DatalakeSubscriber,
 } from "../types/datalake";
@@ -155,6 +157,17 @@ export function createDatalakeApi(apiBase = "") {
     getStats: () => request<DatalakeStats>("GET", "/stats", undefined, apiBase),
     listSubscribers: () => request<DatalakeSubscriber[]>("GET", "/subscribers", undefined, apiBase),
     listSinks: () => request<DatalakeSink[]>("GET", "/sinks", undefined, apiBase),
+    listStages: () => request<DatalakeStage[]>("GET", "/stages", undefined, apiBase),
+    listCollectors: () => request<DatalakeCollector[]>("GET", "/collectors", undefined, apiBase),
+    bindCollector: (protocol: string, source: string, pipelineId: string) =>
+      request<{ protocol: string; source: string; pipelineId: string }>("POST", `/collectors/${encodeURIComponent(protocol)}/bindings`, { source, pipelineId }, apiBase),
+    unbindCollector: (protocol: string, source: string) =>
+      request<{ protocol: string; source: string }>("DELETE", `/collectors/${encodeURIComponent(protocol)}/bindings?source=${encodeURIComponent(source)}`, undefined, apiBase),
+    refreshCollectors: () => request<{ count: number; protocols: string[] }>("POST", "/collectors/refresh", undefined, apiBase),
+    createSubscriber: (body: { id: string; url: string; topics?: string[]; secret?: string; timeoutMillis?: number }) =>
+      request<{ subscriberId: string; url: string; topics: string[] }>("POST", "/subscribers", body, apiBase),
+    deleteSubscriber: (id: string) =>
+      request<{ subscriberId: string; deleted: boolean }>("DELETE", `/subscribers/${encodeURIComponent(id)}`, undefined, apiBase),
   };
 }
 
@@ -194,3 +207,9 @@ export const listSubscribers = () => request<DatalakeSubscriber[]>("GET", "/subs
 
 /** 已注册 Sink 清单（类型 + 是否带数据源） */
 export const listSinks = () => request<DatalakeSink[]>("GET", "/sinks");
+
+/** 可用处理段清单（filter/parser/cleaner/standardizer 的可选实现） */
+export const listStages = () => request<DatalakeStage[]>("GET", "/stages");
+
+/** 被动采集器清单（协议、运行态、源映射） */
+export const listCollectors = () => request<DatalakeCollector[]>("GET", "/collectors");
