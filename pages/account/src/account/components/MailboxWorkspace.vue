@@ -27,7 +27,11 @@
         <!-- 文件夹由外层侧栏承载（Flectar 版式），工作台内只保留列表 + 阅读区 -->
         <div class="mb-body">
           <!-- 第二栏：列表（写信时整列让给阅读区） -->
-          <section class="mb-list" v-show="!dense || mode === 'list'">
+          <section
+            class="mb-list"
+            :class="['is-' + viewDensity, { 'has-preview': previewLines > 0 }]"
+            v-show="!dense || mode === 'list'"
+          >
             <!-- ==================== 列表 ==================== -->
             <template v-if="mode !== 'compose'">
               <div class="mb-toolbar">
@@ -93,6 +97,39 @@
                   :loading="markingAll"
                   @click="markAllRead"
                 />
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="Setting"
+                  tip="列表视图（密度 / 预览行数）"
+                  aria-label="列表视图设置"
+                  :aria-expanded="viewPanelOpen"
+                  @click="viewPanelOpen = !viewPanelOpen"
+                />
+              </div>
+
+              <!-- 视图设置：密度与预览行数（对齐 Flectar 的列表密度/预览偏好，仅本页生效并记忆） -->
+              <div v-if="viewPanelOpen" class="mb-view-panel">
+                <label class="mb-view-panel__field">
+                  <span class="mb-view-panel__label">密度</span>
+                  <ReSegmented
+                    :model-value="viewDensity"
+                    :options="densityOptions"
+                    size="small"
+                    aria-label="列表密度"
+                    @update:model-value="setDensity"
+                  />
+                </label>
+                <label class="mb-view-panel__field">
+                  <span class="mb-view-panel__label">预览行数</span>
+                  <ReSegmented
+                    :model-value="previewLines"
+                    :options="previewLineOptions"
+                    size="small"
+                    aria-label="预览行数"
+                    @update:model-value="setPreviewLines"
+                  />
+                </label>
               </div>
 
               <RailScrollList
@@ -178,7 +215,12 @@
                         {{ threadCountOf(row) }}
                       </em>
                     </div>
-                    <div class="mb-preview ellipsis">{{ row.preview || '—' }}</div>
+                    <div
+                      v-if="previewLines > 0"
+                      class="mb-preview"
+                      :class="'is-lines-' + previewLines"
+                      :style="{ '-webkit-line-clamp': String(previewLines) }"
+                    >{{ row.preview || '—' }}</div>
                     <!-- 验证码胶囊：列表里一眼看到码，点一下即复制（stop 防止触发行点击进详情） -->
                     <button
                       v-if="codeOf(row)"
