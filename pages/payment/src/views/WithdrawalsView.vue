@@ -27,6 +27,7 @@ import {
   ReDescriptionsItem,
 } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
+import ReTimeline, { type ReTimelineItem } from "@repo/ui/re-timeline";
 import {
   type WalletWithdrawApproval,
   approveWithdraw,
@@ -269,6 +270,43 @@ function statusTag(status: string | null): TagType {
   return WITHDRAW_APPROVAL_TAG[status ?? ""] ?? "info";
 }
 
+/** 提现流程：申请 → 审批 → 打款，按当前状态推导每一步的完成/进行/未达成。 */
+function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
+  const st = String(row.status ?? "");
+  const applied = fmtTime(row.createdAt);
+  const approved = st === "APPROVED";
+  const rejected = st === "REJECTED";
+  const approveTime = fmtTime(row.approveTime);
+  return [
+    {
+      title: "提交提现申请",
+      description: `${fmtAmount(row.amount)} 元 · ${row.accountName || "收款人信息不可用"}`,
+      time: applied,
+      dotType: "success",
+    },
+    {
+      title: rejected ? "审批已拒绝" : approved ? "审批已通过" : "等待审批",
+      description: rejected
+        ? `审批人：${operatorLabel(row.operator)}`
+        : approved
+          ? `审批人：${operatorLabel(row.operator)} · 已创建提现单`
+          : "待财务审批",
+      time: approved || rejected ? approveTime : "",
+      dotType: rejected ? "danger" : approved ? "success" : "warning",
+    },
+    {
+      title: approved ? "等待打款到账" : rejected ? "流程终止" : "尚未进入打款",
+      description: approved
+        ? "审批通过后由财务打款，到账后确认为成功"
+        : rejected
+          ? "申请被拒绝，资金不解冻"
+          : "审批通过后进入打款环节",
+      time: "",
+      dotType: approved ? "info" : rejected ? "info" : "info",
+    },
+  ];
+}
+
 /** 审批通过（二次确认） */
 async function onApprove(row: WalletWithdrawApproval): Promise<void> {
   try {
@@ -400,7 +438,25 @@ async function submitOperate(): Promise<void> {
       >
         <el-table-column label="提现单号" min-width="190" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="pay-no">{{ row.withdrawNo ?? "-" }}</span>
+            <el-popover
+              placement="right-start"
+              :width="360"
+              trigger="hover"
+              :show-after="120"
+              :hide-after="200"
+              popper-class="pay-withdraw-flow-popover"
+              :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
+            >
+              <template #reference>
+                <span class="pay-no pay-no--popover">{{ row.withdrawNo ?? "-" }}</span>
+              </template>
+              <div class="pay-withdraw-flow">
+                <div class="pay-toolbar">
+                  <span class="pay-toolbar-title">提现流程 · {{ row.withdrawNo ?? "-" }}</span>
+                </div>
+                <ReTimeline :items="flowItems(row)" size="small" mode="left" />
+              </div>
+            </el-popover>
           </template>
         </el-table-column>
         <el-table-column label="商户" min-width="150" show-overflow-tooltip>

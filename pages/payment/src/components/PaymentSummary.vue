@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { computed } from "vue";
+import ReSkeleton from "@repo/ui/re-skeleton";
 import ReStatsCard, { type ReStatsCardItem } from "@repo/ui/re-stats-card";
 
 const props = defineProps<{
@@ -49,42 +50,17 @@ const showSkeleton = computed(() => props.loading && !hasValue.value && props.it
 
 <template>
   <section class="pay-summary" :aria-label="scope" :aria-busy="loading">
-    <!-- 首载骨架：接口未回前不显示 0/—，用同盒形流光占位等待数据 -->
-    <div
-      v-if="showSkeleton"
-      class="pay-summary__skeleton"
-      :style="{ gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))` }"
-      role="status"
-      aria-label="统计加载中"
-    >
-      <span v-for="(item, index) in items" :key="`sk-${item.label}-${index}`" class="pay-summary__sk" />
+    <!-- 首载骨架：复用现有 ReSkeleton（显式 :loading="true"，其默认 false 不渲染占位） -->
+    <div v-if="showSkeleton" class="pay-summary__skeleton" role="status" aria-label="统计加载中">
+      <ReSkeleton :loading="true" :rows="2" animated />
     </div>
     <ReStatsCard v-else :list="cards" :clickable="false" :duration="400" />
   </section>
 </template>
 
 <style scoped>
-/* 骨架盒：与 ReStatCard 同高同圆角，只做灰条占位 */
+/* 骨架盒：ReSkeleton 本体负责流光动画与 reduce-motion 静止 */
 .pay-summary__skeleton {
-  display: grid;
-  gap: 14px;
-}
-.pay-summary__sk {
   display: block;
-  min-height: 92px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background:
-    linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--bg-container) 70%, var(--brand-100)) 45%, transparent 90%),
-    var(--bg-fill);
-  background-size: 220% 100%, 100% 100%;
-  animation: pay-summary-shimmer 1.3s var(--ease-out, ease-in-out) infinite;
-}
-@keyframes pay-summary-shimmer {
-  0% { background-position: 120% 0, 0 0; }
-  100% { background-position: -20% 0, 0 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pay-summary__sk { animation: none; }
 }
 </style>

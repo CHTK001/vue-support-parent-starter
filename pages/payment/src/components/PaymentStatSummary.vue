@@ -17,7 +17,11 @@ const props = withDefaults(defineProps<{
   fallbackItems?: ReadonlyArray<SummaryItem>;
   scope?: string;
   loading?: boolean;
-}>(), { fallbackItems: () => [], scope: "统计概览", loading: false });
+  /** 展示形态：cards=统计卡（默认） / band=商品页同款内联统计带 */
+  variant?: "cards" | "band";
+  /** band 形态的标题（默认取 scope） */
+  title?: string;
+}>(), { fallbackItems: () => [], scope: "统计概览", loading: false, variant: "cards", title: "" });
 
 const stats = ref<SummaryItem[] | null>(null);
 const computedAt = ref<string | null>(null);
@@ -58,5 +62,53 @@ defineExpose({ reload });
 </script>
 
 <template>
-  <PaymentSummary :loading="busy" :items="items" :scope="usingStat ? '后台统计口径' : scope" />
+  <!-- band 形态：与商品页 .prod-stats 同款内联统计带 -->
+  <section
+    v-if="variant === 'band'"
+    class="pay-band-stats"
+    :class="{ 'is-loading': busy }"
+    :aria-busy="busy"
+    :aria-label="usingStat ? '后台统计口径' : scope"
+  >
+    <header class="pay-band-stats__head">
+      <h2>{{ title || scope }}</h2>
+      <span class="pay-band-stats__scope">{{ usingStat ? '后台统计口径' : scope }}</span>
+    </header>
+    <div v-if="items.length" class="pay-band-stats__row">
+      <span v-for="item in items" :key="item.label" class="pay-band-stats__item" :class="item.tone ? `is-${item.tone}` : ''">
+        {{ item.label }}
+        <b class="num">{{ busy ? '—' : (item.value ?? '—') }}{{ busy || !item.unit ? '' : item.unit }}</b>
+      </span>
+    </div>
+    <div v-else class="pay-band-stats__empty">尚未成功加载统计</div>
+  </section>
+  <PaymentSummary v-else :loading="busy" :items="items" :scope="usingStat ? '后台统计口径' : scope" />
 </template>
+
+<style scoped>
+/* 内联统计带：与商品页 .prod-stats 同盒形（同 padding / 圆角 / 描边 / 字级） */
+.pay-band-stats {
+  flex: 0 0 auto;
+  padding: 10px 14px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+.pay-band-stats__head {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin-bottom: 6px;
+}
+.pay-band-stats__head h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
+.pay-band-stats__scope,
+.pay-band-stats__empty { font-size: 12px; color: var(--text-tertiary); }
+.pay-band-stats__row { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); }
+.pay-band-stats__item b { margin-left: 4px; color: var(--text-primary); }
+.pay-band-stats__item.is-brand b,
+.pay-band-stats__item.is-primary b { color: var(--brand-500); }
+.pay-band-stats__item.is-success b { color: var(--status-success); }
+.pay-band-stats__item.is-warning b { color: var(--el-color-warning); }
+.pay-band-stats__item.is-danger b { color: var(--sev-p0-text); }
+.pay-band-stats.is-loading { opacity: 0.85; }
+</style>

@@ -277,6 +277,13 @@ function statusTag(status: string): TagType {
   return REFUND_STATUS_TAG[status] ?? "info";
 }
 
+/** 订单号跳转到订单管理并预置该单号筛选（与流水页同口径） */
+function goOrder(orderNo: string | null | undefined): void {
+  const no = String(orderNo ?? "").trim();
+  if (!no) return;
+  void router.push({ path: "/orders", query: { orderNo: no } });
+}
+
 </script>
 
 <template>
@@ -339,7 +346,15 @@ function statusTag(status: string): TagType {
         </el-table-column>
         <el-table-column label="订单号" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="pay-no">{{ row.orderNo }}</span>
+            <ReButton
+              v-if="row.orderNo"
+              link
+              type="primary"
+              :title="`查看订单 ${row.orderNo}`"
+              @click="goOrder(row.orderNo)"
+              >{{ row.orderNo }}</ReButton
+            >
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column label="商户" min-width="140" show-overflow-tooltip>

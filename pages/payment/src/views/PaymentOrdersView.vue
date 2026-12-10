@@ -886,6 +886,8 @@ function onCommand(command: string, row: OrderVO): void {
   <div class="pay-page pay-page--orders">
     <PaymentStatSummary
       menu="payment-orders"
+      variant="band"
+      title="订单统计"
       scope="当前查询 · 金额仅汇总本页订单"
       :loading="loading"
       :fallback-items="[
@@ -909,23 +911,6 @@ function onCommand(command: string, row: OrderVO): void {
       ]"
     />
     <div class="pay-card pay-card--orders">
-      <div class="pay-toolbar">
-        <span class="pay-toolbar-title">支付订单</span>
-        <span class="pay-toolbar-tip"
-          >导出为当前筛选全量，含金额与时间口径</span
-        >
-        <div class="pay-toolbar-actions">
-          <ReSegmented
-            v-model="orderPreset"
-            :options="orderPresetOptions"
-            size="small"
-            aria-label="订单列集"
-          />
-          <ReButton size="small" :loading="exporting" @click="exportOrders"
-            >导出 CSV</ReButton
-          >
-        </div>
-      </div>
       <PayTableState
         :bootstrapped="bootstrapped"
         :error="loadError"
@@ -951,7 +936,17 @@ function onCommand(command: string, row: OrderVO): void {
           @load="onRowsLoaded"
         >
           <template #toolbar>
-            <div class="pay-toolbar-actions">
+            <div class="order-toolbar">
+              <ReSegmented
+                v-model="orderPreset"
+                :options="orderPresetOptions"
+                size="small"
+                aria-label="订单列集"
+              />
+              <span class="order-toolbar__spacer" />
+              <span class="order-toolbar__stat"
+                >导出为当前筛选全量，含金额与时间口径</span
+              >
               <ReButton
                 layout="square"
                 icon="DataAnalysis"
@@ -961,6 +956,9 @@ function onCommand(command: string, row: OrderVO): void {
                   router.push({ path: '/stats', query: { tab: 'orders' } })
                 "
               />
+              <ReButton size="small" :loading="exporting" @click="exportOrders"
+                >导出 CSV</ReButton
+              >
             </div>
           </template>
           <el-table-column

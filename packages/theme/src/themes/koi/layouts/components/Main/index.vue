@@ -81,14 +81,13 @@
             :leaving="skeletonLeaving"
             class="rs-critter"
           />
+          <!-- 内容骨架复用 ReSkeleton（el-skeleton）：小动物以每根加载条为栖木，
+               所以 el-skeleton 的行元素同时带 rs-bone 类，供 RouteSkeletonCritter 落位。 -->
           <div class="rs-card">
-            <span class="rs-bone rs-line"></span>
-            <span class="rs-bone rs-line"></span>
-            <span class="rs-bone rs-line is-short"></span>
+            <ReSkeleton :loading="true" :rows="3" animated class="rs-skel rs-skel--lines" />
           </div>
           <div class="rs-card rs-table">
-            <span class="rs-bone rs-row is-head"></span>
-            <span v-for="n in 6" :key="n" class="rs-bone rs-row"></span>
+            <ReSkeleton :loading="true" :rows="7" animated class="rs-skel rs-skel--table" />
             <!-- 页脚 + 分页：真实页面在这里有内容，留空会显得骨架没吃满 -->
             <div class="rs-footer">
               <span class="rs-bone rs-foot-btn"></span>
@@ -107,6 +106,7 @@ import { ref, watch, provide, onBeforeUnmount, computed } from "vue";
 import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import ReMaximize from "@repo/theme/koi/layouts/components/Main/components/ReMaximize.vue";
+import ReSkeleton from "@repo/ui/re-skeleton";
 import RouteSkeletonCritter from "@repo/theme/koi/layouts/components/Main/components/RouteSkeletonCritter.vue";
 import SplitPaneView from "./SplitPaneView.vue";
 import { provideSplitPane } from "./useSplitPane";
@@ -452,23 +452,41 @@ onBeforeUnmount(() => {
   animation: rs-shimmer 1.4s ease-in-out infinite;
 }
 
-.rs-line {
-  height: 14px;
-
-  &.is-short {
-    width: 46%;
-  }
+/* ReSkeleton（el-skeleton）内容骨架：把默认行改成表头/表格行条，行条同时也是小动物的栖木。
+   统一走 fill 令牌与圆角，与页面既有骨架观感一致。 */
+.rs-skel {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
 }
-
-.rs-row {
-  height: 34px;
+.rs-skel--lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rs-skel--table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rs-skel :deep(.el-skeleton__item) {
   border-radius: 4px;
-
-  &.is-head {
-    height: 26px;
-    background: var(--el-fill-color);
-    animation: none;
-  }
+  height: 34px;
+  margin: 0;
+  background: var(--el-fill-color);
+}
+.rs-skel--lines :deep(.el-skeleton__item) {
+  height: 14px;
+}
+.rs-skel--lines :deep(.el-skeleton__item:last-child) {
+  width: 46%;
+}
+.rs-skel--table :deep(.el-skeleton__item:first-child) {
+  height: 26px;
+  background: var(--el-fill-color);
+}
+.rs-skel :deep(.el-skeleton__paragraph) {
+  margin: 0;
 }
 
 @keyframes rs-shimmer {

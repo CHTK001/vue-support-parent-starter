@@ -269,6 +269,22 @@
   min-height: 0;
 }
 
+/* 订单页统计带（与商品页 .prod-stats 同盒形）：固定高度，卡片吃满剩余高度。 */
+.pay-page--orders > .pay-band-stats {
+  flex: 0 0 auto;
+}
+
+/* 订单表格内工具栏（与商品页 .prod-toolbar 同口径：整体右对齐，可伸缩占位在中间）。 */
+.order-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  justify-content: flex-end;
+}
+.order-toolbar__spacer { flex: 1 1 auto; }
+.order-toolbar__stat { font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+
 /* 支付订单 / 交易流水 / 退款管理：页/卡片/表格逐层吃满高度。 */
 .pay-page--orders,
 .pay-page--transactions,
@@ -401,6 +417,39 @@
 .stock-hover {
   max-height: 300px;
   overflow-y: auto;
+}
+
+/* 提现流程浮层（ReTimeline 三阶段） */
+.pay-withdraw-flow {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* 钱包「最近消费」浮层 */
+.pay-wallet-recent {
+  min-height: 60px;
+}
+.pay-wallet-recent__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.pay-wallet-recent__row {
+  display: grid;
+  grid-template-columns: 54px 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.pay-wallet-recent__row:last-child { border-bottom: none; }
+.pay-wallet-recent__type { color: var(--text-secondary); }
+.pay-wallet-recent__amount { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.pay-wallet-recent__time { color: var(--text-tertiary); white-space: nowrap; }
+.pay-link-text {
+  cursor: help;
+  border-bottom: 1px dashed var(--border-subtle);
 }
 
 .pay-page--config {

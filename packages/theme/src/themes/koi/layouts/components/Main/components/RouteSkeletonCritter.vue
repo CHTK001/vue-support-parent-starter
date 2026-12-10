@@ -58,8 +58,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 defineOptions({ name: "RouteSkeletonCritter" });
 
-/** 栖木选择器：骨架里所有加载条 */
-const PERCH_SELECTOR = ".rs-bone";
+/** 栖木选择器：骨架里所有加载条（含 ReSkeleton 渲染出的 el-skeleton 行） */
+const PERCH_SELECTOR = ".rs-bone, .el-skeleton__item";
 
 /**
  * 跳的固定高度（px）。

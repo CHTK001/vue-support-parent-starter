@@ -236,6 +236,31 @@ function lastTradeLabel(row: WalletAccountVO): string {
   return fmtTime(row.lastTradeTime ?? row.updatedAt);
 }
 
+/** 钱包账户「最近消费」悬停浮层：按账户取最近 5 笔钱包订单，离开即清空避免残留 */
+const recentOrders = ref<WalletOrderVO[]>([]);
+const recentLoading = ref(false);
+async function loadRecentOrders(row: WalletAccountVO): Promise<void> {
+  recentLoading.value = true;
+  recentOrders.value = [];
+  try {
+    const res = await fetchWalletOrderPage({
+      pageNum: 1,
+      pageSize: 5,
+      merchantId: row.merchantId,
+      userId: row.userId ?? undefined,
+    });
+    recentOrders.value = res.data ?? [];
+  } catch {
+    recentOrders.value = [];
+  } finally {
+    recentLoading.value = false;
+  }
+}
+function clearRecentOrders(): void { recentOrders.value = []; }
+function walletOrderTypeLabel(t: string | null): string {
+  return enumLabel(WALLET_ORDER_TYPES, t);
+}
+
 // ---------- 账户详情（消费订单 + 钱包流水 + 充值/转账/提现） ----------
 type DetailSection = "orders" | "logs";
 const detailVisible = ref(false);
@@ -621,9 +646,37 @@ const detailAccountName = computed(() => {
           }}</template>
         </el-table-column>
         <el-table-column v-if="accountColumnVisible('user')" label="用户" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{
-            displayName(row.userName, NAME_PLACEHOLDERS.user)
-          }}</template>
+          <template #default="{ row }">
+            <el-popover
+              placement="right-start"
+              :width="380"
+              trigger="hover"
+              :show-after="120"
+              :hide-after="200"
+              popper-class="pay-wallet-recent-popover"
+              :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
+              @show="loadRecentOrders(row)"
+              @hide="clearRecentOrders"
+            >
+              <template #reference>
+                <span class="pay-link-text">{{ displayName(row.userName, NAME_PLACEHOLDERS.user) }}</span>
+              </template>
+              <div class="pay-wallet-recent" v-loading="recentLoading">
+                <div class="pay-toolbar">
+                  <span class="pay-toolbar-title">最近消费 · {{ displayName(row.userName, NAME_PLACEHOLDERS.user) }}</span>
+                </div>
+                <div v-if="recentOrders.length" class="pay-wallet-recent__list">
+                  <div v-for="o in recentOrders" :key="o.id" class="pay-wallet-recent__row">
+                    <span class="pay-wallet-recent__type">{{ walletOrderTypeLabel(o.orderType) }}</span>
+                    <span class="pay-wallet-recent__amount">{{ fmtAmount(o.amount) }}</span>
+                    <ReTag :type="WALLET_ORDER_STATUS_TAG[o.status ?? ''] ?? 'info'" size="small">{{ enumLabel(WALLET_ORDER_STATUSES, o.status) }}</ReTag>
+                    <span class="pay-wallet-recent__time">{{ fmtTime(o.createTime) }}</span>
+                  </div>
+                </div>
+                <div v-else-if="!recentLoading" class="pay-empty">该账户暂无消费订单</div>
+              </div>
+            </el-popover>
+          </template>
         </el-table-column>
         <el-table-column v-if="accountColumnVisible('available')" label="可用余额" width="130" align="right">
           <template #default="{ row }">
