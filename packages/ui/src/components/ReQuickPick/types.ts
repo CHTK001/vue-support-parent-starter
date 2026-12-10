@@ -32,7 +32,14 @@ export interface ReQuickPickGroup {
   label: string;
   /** 右侧计数（不传则不显示） */
   count?: number;
-  /** 是否隐藏 */
+  /**
+   * 可折叠：标题行变成按钮，点一下收起/展开该组（默认收起，与 Winc 的分支面板一致）。
+   *
+   * <p>折叠状态是组件内部 UI 状态，不通过事件外抛 —— 数据集变化时保持用户在
+   * 本次打开里的展开选择。</p>
+   */
+  collapsible?: boolean;
+  /** 是否显示 */
   visible?: boolean;
 }
 

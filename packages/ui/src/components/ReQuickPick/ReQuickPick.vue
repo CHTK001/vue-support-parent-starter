@@ -133,6 +133,16 @@ function itemMatches(item: ReQuickPickItem): boolean {
 /** 过滤后的条目（visible !== false 且命中搜索词） */
 const filteredItems = computed(() => props.items.filter((item) => item.visible !== false && itemMatches(item)));
 
+/** 折叠态 UI 状态：分组 id → 是否收起（collapsible 分组有效） */
+const collapsedGroups = ref(new Set<string>());
+
+function toggleGroup(id: string): void {
+  const next = new Set(collapsedGroups.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  collapsedGroups.value = next;
+}
+
 /** 分组渲染视图：未归组条目在最前（无标题），其余按 groups 声明顺序 */
 const segments = computed(() => {
   const byGroup = new Map<string, ReQuickPickItem[]>();
@@ -158,7 +168,7 @@ const segments = computed(() => {
     const list = byGroup.get(group.id);
     if (!list?.length) continue;
     emitted.add(group.id);
-    result.push({ key: group.id, group, items: list });
+    result.push({ key: group.id, group, items: group.collapsible && collapsedGroups.value.has(group.id) ? [] : list });
   }
   // 未在 groups 里声明的分组也要显示：用分组 id 当标题，避免候选被静默吞掉
   for (const [id, list] of byGroup) {
@@ -364,32 +374,57 @@ onBeforeUnmount(() => {
             :aria-label="segment.group?.label"
           >
             <div v-if="segment.group" class="re-quick-pick__group" role="presentation">
-              <span class="re-quick-pick__group-label">{{ segment.group.label }}</span>
-              <span v-if="segment.group.count !== undefined" class="re-quick-pick__group-count">{{ segment.group.count }}</span>
+              <button
+                v-if="segment.group.collapsible"
+                type="button"
+                class="re-quick-pick__group-toggle"
+                :aria-expanded="!collapsedGroups.has(segment.group.id)"
+                :aria-controls="`re-quick-pick-group-${segment.group.id}`"
+                :title="collapsedGroups.has(segment.group.id) ? '展开分组' : '收起分组'"
+                @click="toggleGroup(segment.group.id)"
+              >
+                <ReIcon
+                  :name="collapsedGroups.has(segment.group.id) ? 'ArrowRight' : 'ArrowDown'"
+                  :size="11"
+                  class="re-quick-pick__group-chevron"
+                />
+                <span class="re-quick-pick__group-label">{{ segment.group.label }}</span>
+                <span v-if="segment.group.count !== undefined" class="re-quick-pick__group-count">{{ segment.group.count }}</span>
+              </button>
+              <template v-else>
+                <span class="re-quick-pick__group-label">{{ segment.group.label }}</span>
+                <span v-if="segment.group.count !== undefined" class="re-quick-pick__group-count">{{ segment.group.count }}</span>
+              </template>
             </div>
-            <button
-              v-for="(item, itemIndex) in segment.items"
-              :key="`${segment.key}:${item.id ?? itemIndex}`"
-              type="button"
-              role="option"
-              class="re-quick-pick__item"
-              :class="{ 'is-active': item === activeItem, 'is-disabled': item.disabled, 'is-selected': item.active }"
-              :aria-selected="item === activeItem"
-              :aria-disabled="item.disabled || undefined"
-              :disabled="item.disabled"
-              :title="item.description"
-              @mouseenter="hoverItem(item)"
-              @click="pickItem(item)"
+            <div
+              v-if="segment.items.length || !segment.group?.collapsible"
+              :id="segment.group ? `re-quick-pick-group-${segment.group.id}` : undefined"
+              class="re-quick-pick__group-body"
             >
-              <span class="re-quick-pick__check" aria-hidden="true">
-                <ReIcon v-if="item.active" name="Check" :size="13" />
-              </span>
-              <ReIcon v-if="item.icon" :name="item.icon" :size="15" class="re-quick-pick__icon" />
-              <span class="re-quick-pick__label">{{ item.label }}</span>
-              <span v-if="item.description" class="re-quick-pick__desc">{{ item.description }}</span>
-              <span v-if="item.shortcut" class="re-quick-pick__shortcut">{{ item.shortcut }}</span>
-              <span v-if="item.detail" class="re-quick-pick__detail">{{ item.detail }}</span>
-            </button>
+              <button
+                v-for="(item, itemIndex) in segment.items"
+                :key="`${segment.key}:${item.id ?? itemIndex}`"
+                type="button"
+                role="option"
+                class="re-quick-pick__item"
+                :class="{ 'is-active': item === activeItem, 'is-disabled': item.disabled, 'is-selected': item.active }"
+                :aria-selected="item === activeItem"
+                :aria-disabled="item.disabled || undefined"
+                :disabled="item.disabled"
+                :title="item.description"
+                @mouseenter="hoverItem(item)"
+                @click="pickItem(item)"
+              >
+                <span class="re-quick-pick__check" aria-hidden="true">
+                  <ReIcon v-if="item.active" name="Check" :size="13" />
+                </span>
+                <ReIcon v-if="item.icon" :name="item.icon" :size="15" class="re-quick-pick__icon" />
+                <span class="re-quick-pick__label">{{ item.label }}</span>
+                <span v-if="item.description" class="re-quick-pick__desc">{{ item.description }}</span>
+                <span v-if="item.shortcut" class="re-quick-pick__shortcut">{{ item.shortcut }}</span>
+                <span v-if="item.detail" class="re-quick-pick__detail">{{ item.detail }}</span>
+              </button>
+            </div>
           </div>
         </template>
         <p v-else class="re-quick-pick__empty">{{ emptyText }}</p>
