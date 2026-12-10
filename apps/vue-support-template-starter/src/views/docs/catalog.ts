@@ -381,6 +381,14 @@ export function exampleCode(
     element = element.replace(`<${name}`, `<${name} ref="previewMenu"`)
   }
 
+  // ReQuickPick 必须有 anchor 才会真正出现在视口里；默认给它一个按钮做锚点
+  if (name === 'ReQuickPick') {
+    importedComponents.add('ReButton')
+    definitions.set('anchor', 'const anchor = ref<HTMLElement | null>(null)')
+    wrappers.unshift('  <ReButton ref="anchor" @click="values.visible = true">打开快速选择</ReButton>')
+    element = element.replace(`<${name}`, `<${name} :anchor="anchor"`)
+  }
+
   for (const childName of childImportNames) importedComponents.add(childName)
   const imports = [...importedComponents].map(componentName => {
     if (componentName === 'ReRouterTopology') return "import { ReRouterTopology } from '@repo/ui/re-chart'"

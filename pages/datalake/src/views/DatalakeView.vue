@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
-import { ElAlert, ElButton, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { ElAlert, ElButton, ElDialog, ElDropdown, ElDropdownItem, ElDropdownMenu, ElEmpty, ElInput, ElOption, ElPagination, ElSelect, ElTable, ElTableColumn, ElTag } from "element-plus";
 import { ArrowRight, Coin, CopyDocument, Delete, Download, Edit, MoreFilled, Plus, Refresh, Search, Upload } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
@@ -310,6 +310,18 @@ async function removeSubscriber(row: DatalakeSubscriber): Promise<void> {
 
 const creating = ref(false);
 const deletingSubscriber = ref(false);
+
+/** 触发采集器重新发现 */
+async function refreshCollectors(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    await api.refreshCollectors();
+    await loadAll();
+    msgSuccess("已重新发现采集器");
+  } catch (error) { msgError(errorText(error)); }
+  finally { loading.value = false; }
+}
 </script>
 
 <template>
@@ -365,6 +377,19 @@ const deletingSubscriber = ref(false);
             <ElAlert v-if="detailError" :title="detailError" type="warning" :closable="false" />
             <div v-if="detailTab === 'overview'" class="dl-detail-scroll">
               <div class="dl-detail-metrics"><div><span>累计投递</span><strong>{{ count(selected.count) }}</strong></div><div><span>投递目标</span><strong>{{ selectedTargets.length }}</strong></div></div>
+              <div v-if="selectedStageChains.length" class="dl-stage-chain" aria-label="当前配置的编排链">
+                <span class="dl-stage-chain-label">编排链</span>
+                <div class="dl-stage-chain-items">
+                  <div v-for="chain in selectedStageChains" :key="chain.stage" class="dl-stage-chip">
+                    <span>{{ STAGE_LABELS[chain.stage] ?? chain.stage }}</span>
+                    <ElTag v-for="type in chain.types" :key="type" size="small">{{ type }}</ElTag>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="dl-stage-chain dl-stage-chain--empty">
+                <span class="dl-stage-chain-label">编排链</span>
+                <span class="dl-stage-chain-hint">未配置处理段，数据直接投递到目标。</span>
+              </div>
               <div class="dl-flow" aria-label="当前配置的投递关系">
                 <div class="dl-source-node"><span class="dl-node-icon"><Coin /></span><div><strong>上游处理结果</strong><span>{{ selected.id }}</span></div><ElTag size="small" type="info">source</ElTag></div>
                 <div class="dl-targets">
@@ -374,7 +399,7 @@ const deletingSubscriber = ref(false);
               </div>
               <p class="dl-flow-note">目标编号表示投递顺序，每个目标接收上游数据。类型已注册不代表存储连接已配置可用。</p>
               <dl class="dl-audit"><div><dt>创建时间</dt><dd><ReTime :value="selectedRow?.gmtCreate" /></dd></div><div><dt>最近修改</dt><dd><ReTime :value="selectedRow?.gmtModified" /></dd></div></dl>
-              <details class="dl-engine-note"><summary>执行能力与计数说明</summary><p>采集器内的流程负责抓取和处理，这里配置底层 Sink 投递。投递引擎暂不执行 filter、parser、cleaner、standardizer 等中间阶段。累计投递来自 StatisticSink，未配置统计目标时为 0，不代表没有数据。</p></details>
+              <details class="dl-engine-note"><summary>执行能力与计数说明</summary><p>数据湖按 过滤 → 解析 → 清洗 → 标准化 串行执行处理段，再按顺序写入每个投递目标；任一处理段丢弃该条数据时不再投递。累计投递来自 StatisticSink，未配置统计目标时为 0，不代表没有数据。</p></details>
             </div>
             <div v-else class="dl-json-pane"><div class="dl-json-tools"><span>完整投递配置</span><ElButton :icon="CopyDocument" link type="primary" @click="copyDsl">复制 JSON</ElButton></div><pre tabindex="0" aria-label="完整投递 JSON">{{ prettyDsl || '（空配置）' }}</pre></div>
           </template>
@@ -428,7 +453,7 @@ const deletingSubscriber = ref(false);
         <ElTable :data="filteredSubscribers" height="100%" class="dl-registry-table">
           <ElTableColumn prop="subscriberId" label="订阅器标识" min-width="240" show-overflow-tooltip />
           <ElTableColumn label="接收主题" min-width="300"><template #default="{ row }"><div class="dl-topic-list"><ElTag v-if="!row.topics?.length" type="info" size="small">全部主题</ElTag><ElTag v-for="topic in row.topics" :key="topic" size="small">{{ topic }}</ElTag></div></template></ElTableColumn>
-          <ElTableColumn label="操作" width="120"><template #default="{ row }"><ElButton link type="danger" :icon="Delete" :loading="deletingSubscriber" :aria-label="`删除订阅器 ${row.subscriberId}`" @click="removeSubscriber(row)">删除</ElButton></template></ElTableColumn>
+          <ElTableColumn label="操作" width="120"><template #default="{ row }"><ElButton link type="danger" :icon="Delete" :loading="deletingSubscriber" :aria-label="`删除订阅器 ${row.subscriberId}`" @click="removeSubscriber(row as DatalakeSubscriber)">删除</ElButton></template></ElTableColumn>
           <template #empty><ElEmpty :description="loading ? '正在读取订阅器…' : '还没有订阅器'" :image-size="64" /></template>
         </ElTable>
         <div class="dl-registry-footer">共 {{ filteredSubscribers.length }} 个订阅器 · 新建后按 webhook 推送 JSON</div>
@@ -552,6 +577,27 @@ const deletingSubscriber = ref(false);
 .dl-registry-table :deep(.el-table__cell) { padding-block: var(--space-3); }
 .dl-registry-footer { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-topic-list { flex-wrap: wrap; }
+.dl-stage-chain { display: flex; align-items: flex-start; gap: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-3); flex-wrap: wrap; }
+.dl-stage-chain-label { font-size: var(--font-size-small); color: var(--text-tertiary); flex: 0 0 auto; padding-top: 2px; }
+.dl-stage-chain-items { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; flex: 1; min-width: 0; }
+.dl-stage-chip { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2); background: var(--bg-fill); border-radius: var(--radius-sm); font-size: var(--font-size-small); color: var(--text-secondary); }
+.dl-stage-chain--empty { align-items: center; }
+.dl-stage-chain-hint { font-size: var(--font-size-small); color: var(--text-tertiary); }
+.dl-collector-list { flex: 1; min-height: 0; overflow: auto; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.dl-collector { border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.dl-collector-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dl-collector-head strong { font-size: var(--font-size-body); }
+.dl-collector-meta { color: var(--text-tertiary); font-size: var(--font-size-small); margin-left: auto; font-variant-numeric: tabular-nums; }
+.dl-collector-mappings { display: flex; flex-direction: column; gap: var(--space-2); }
+.dl-mapping-row { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); background: var(--bg-fill); border-radius: var(--radius-sm); }
+.dl-mapping-source { font-family: var(--font-family-mono); font-size: var(--font-size-small); color: var(--text-primary); }
+.dl-mapping-arrow { color: var(--text-tertiary); }
+.dl-mapping-unbind { margin-left: auto; }
+.dl-collector-bind { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dl-collector-bind > :first-child { flex: 1 1 200px; }
+.dl-collector-bind > .el-select { flex: 0 1 200px; }
+.dl-subscriber-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.dl-subscriber-actions > .el-input { width: 240px; }
 .dl-mobile-back { display: none; }
 button:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 @media (max-width: 1150px) { .dl-pipeline-layout { grid-template-columns: minmax(340px, 1.1fr) minmax(300px, 1fr); } .dl-stat-note { display: none; } .dl-filters > :first-child { flex-basis: 100%; } .dl-filters > :nth-child(2), .dl-filters > :nth-child(3) { flex: 1; } }

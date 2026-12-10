@@ -29,7 +29,13 @@ const base = ref<Record<string, unknown> | null>({});
 const targets = ref<PipelineSinkForm[]>([]);
 const processors = ref<Record<string, PipelineProcessorForm[]>>({});
 const template = ref("");
-const templates = [
+interface EditorTemplate {
+  key: string;
+  label: string;
+  stages: Record<string, string[]>;
+  types: string[];
+}
+const templates: EditorTemplate[] = [
   { key: "blank", label: "空白配置", stages: {}, types: [] },
   { key: "clean", label: "清洗后入库", stages: { filter: ["null"], parser: ["json"], cleaner: ["trim", "drop-empty"] }, types: ["jdbc"] },
   { key: "jdbc", label: "写入数据库", stages: {}, types: ["jdbc"] },
@@ -94,7 +100,7 @@ function applyTemplate(key: string): void {
   if (!selected) return;
   template.value = key;
   const defaultStage: Record<string, unknown> = { sink: selected.types.map(type => ({ type })) };
-  for (const [stage, names] of Object.entries(selected.stages)) {
+  for (const [stage, names] of Object.entries(selected.stages) as Array<[string, string[]]>) {
     defaultStage[stage] = names.map(name => ({ name }));
   }
   base.value = { stages: { default: defaultStage } };
@@ -228,7 +234,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
               <ElSelect v-model="target.type" filterable placeholder="选择已注册的 Sink" :aria-label="`目标 ${index + 1} 类型`" :disabled="saving" @change="updateDsl">
                 <ElOption v-for="type in sinkOptions" :key="type" :value="type" :label="type" />
               </ElSelect>
-              <ElInput v-if="target.type === 'jdbc'" v-model="target.config.table" placeholder="目标表（使用已绑定的数据源）" aria-label="JDBC 目标表" :disabled="saving" @input="updateDsl" />
+              <ElInput v-if="target.type === 'jdbc'" :model-value="String(target.config.table ?? '')" placeholder="目标表（使用已绑定的数据源）" aria-label="JDBC 目标表" :disabled="saving" @update:model-value="(value: string) => { target.config.table = value; updateDsl(); }" />
             </div>
             <div v-if="!targets.length" class="pe-empty">添加目标，定义数据要投递到哪里。</div>
             <span v-if="incomplete" class="pe-warning">请为每个处理段与目标选择实现，或移除未配置的条目。</span>

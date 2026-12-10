@@ -38,7 +38,6 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import ReIcon from "@repo/ui/re-icon";
 import { badgeOf, remainText } from "../utils/credential";
 import type { CredentialRow } from "../api/oauthApi";
 
@@ -83,7 +82,7 @@ function onClick(): void {
   padding: 10px 12px 10px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  background: var(--bg-surface);
+  background: var(--bg-container);
   cursor: pointer;
   transition: border-color var(--ease-out), background var(--ease-out);
 }
@@ -132,14 +131,18 @@ function onClick(): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  color: var(--text-tertiary);
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--bg-container);
 }
 
 .crow__check.is-on {
-  color: var(--brand-500);
+  border-color: var(--brand-500);
+  background: var(--brand-500);
+  box-shadow: inset 0 0 0 2px var(--bg-container);
 }
 
 .crow__body {
@@ -173,8 +176,8 @@ function onClick(): void {
 }
 
 .crow__tag--ok {
-  color: var(--pulse-online);
-  background: var(--status-success-bg);
+  color: var(--status-online);
+  background: var(--bg-fill);
 }
 
 .crow__tag--soon {
@@ -207,12 +210,12 @@ function onClick(): void {
 }
 
 .crow__kind {
-  font-family: var(--font-mono);
+  font-family: var(--font-family-mono);
   letter-spacing: 0.4px;
 }
 
 .crow__ident {
-  font-family: var(--font-mono);
+  font-family: var(--font-family-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
