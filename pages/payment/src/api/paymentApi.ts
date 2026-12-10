@@ -477,6 +477,36 @@ export interface MerchantWalletLimitVO {
   balanceLimit: MoneyValue;
 }
 
+/** 支付宝接入参数（平台默认值，回流时不回传应用私钥） */
+export interface AlipaySettingsVO {
+  appId: string | null;
+  privateKeyConfigured: boolean;
+  publicKey: string | null;
+  sandbox: boolean;
+  serverUrl: string | null;
+  signType: string | null;
+  charset: string | null;
+  format: string | null;
+  connectTimeout: number | null;
+  readTimeout: number | null;
+  keepAliveDuration: number | null;
+}
+
+/** 支付宝接入参数入参（privateKey：null=不改动，空串=清空） */
+export interface AlipaySettingsDTO {
+  appId?: string;
+  privateKey?: string;
+  publicKey?: string;
+  sandbox?: boolean;
+  serverUrl?: string;
+  signType?: string;
+  charset?: string;
+  format?: string;
+  connectTimeout?: number;
+  readTimeout?: number;
+  keepAliveDuration?: number;
+}
+
 /** 支付全局配置 */
 export interface PaymentGlobalConfigVO {
   configKey: string | null;
@@ -489,6 +519,7 @@ export interface PaymentGlobalConfigVO {
   paymentSampleRefundNotifyUrl: string | null;
   couponDeductWithdrawable: boolean | null;
   paymentAmountAlwaysVisible: boolean | null;
+  alipay: AlipaySettingsVO | null;
   updatedAt: string | null;
 }
 
@@ -765,6 +796,7 @@ export interface PaymentGlobalConfigDTO {
   paymentAutoRefreshSeconds?: number;
   couponDeductWithdrawable?: boolean;
   paymentAmountAlwaysVisible?: boolean;
+  alipay?: AlipaySettingsDTO;
   remark?: string;
 }
 
