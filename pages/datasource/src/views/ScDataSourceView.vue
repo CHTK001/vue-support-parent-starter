@@ -166,6 +166,11 @@ const sharedCollectSupported = computed(() =>
   list.value.some(item => Object.prototype.hasOwnProperty.call(item, "sharedCollect")),
 );
 
+/** 后端是否提供「支持 CDC 变更捕获」能力（同 sharedCollect 判定口径：列表任一行带字段即支持） */
+const cdcSupportedSupported = computed(() =>
+  list.value.some(item => Object.prototype.hasOwnProperty.call(item, "cdcSupported")),
+);
+
 /** 系统数据源伪条目：应用主库（app）不是台账里的行，始终固定在左栏首位 */
 const SYSTEM_DATASOURCE: DataSourceInfo = {
   name: "应用主库",
@@ -1010,8 +1015,8 @@ const dialogTestResult = ref<DataSourceTestResult | null>(null);
 const dialogFormDirty = computed(() => {
   const saved = editing.value;
   if (!saved) return false;
-  const current = { ...form.value, sharedCollect: form.value.sharedCollect === 1 ? 1 : 0 };
-  const original = { ...saved, sharedCollect: saved.sharedCollect === 1 ? 1 : 0 };
+  const current = { ...form.value, sharedCollect: form.value.sharedCollect === 1 ? 1 : 0, cdcSupported: form.value.cdcSupported === 1 ? 1 : 0 };
+  const original = { ...saved, sharedCollect: saved.sharedCollect === 1 ? 1 : 0, cdcSupported: saved.cdcSupported === 1 ? 1 : 0 };
   const keys = new Set([...Object.keys(current), ...Object.keys(original)]);
   if ([...keys].some(key => JSON.stringify(current[key as keyof typeof current]) !== JSON.stringify(original[key as keyof typeof original]))) {
     return true;
@@ -1111,7 +1116,9 @@ const openCreate = () => {
     controlMode: "",
     controlTarget: "",
     // 新增默认不共享：要不要开放给采集平台由用户显式打开
-    sharedCollect: 0
+    sharedCollect: 0,
+    // 新增默认未开启 CDC：让不让读变更日志由数据源负责人显式勾选
+    cdcSupported: 0
   };
   extraParams.value = [];
   advancedOpen.value = false;
@@ -1137,7 +1144,11 @@ const openEdit = (item: DataSourceInfo) => {
   }
   editing.value = item;
   // sharedCollect 归一为 0/1：老数据没有该字段（undefined），开关需要确定的开/关值
-  form.value = { ...item, sharedCollect: item.sharedCollect === 1 ? 1 : 0 };
+  form.value = {
+    ...item,
+    sharedCollect: item.sharedCollect === 1 ? 1 : 0,
+    cdcSupported: item.cdcSupported === 1 ? 1 : 0
+  };
   // 整串 URL 形态的数据源：把已有 query 参数回显成可编辑行
   const dbText = typeof item.database === "string" ? item.database.trim() : "";
   extraParams.value = item.type === "jdbc" && dbText.toLowerCase().startsWith("jdbc:")
@@ -2358,11 +2369,6 @@ const openManager = (item: DataSourceInfo) => {
   /** 共享页（如 /apm 控制中心）不认 datasourceId，塞进去只会变成一条无意义参数 */
   const carriesDatasourceId = !system && !SHARED_MANAGER_ROUTE_PATHS.includes(route);
 
-  /** 目标地址（失败恢复时整页刷新直接落到它） */
-  const target = carriesDatasourceId
-    ? `${route}?datasourceId=${encodeURIComponent(String(item.id))}`
-    : route;
-
   /**
    * 一次完整的「取包 → 跳转 → 等新页渲染」。
    */
@@ -2389,13 +2395,16 @@ const openManager = (item: DataSourceInfo) => {
    * 否则发版后旧 chunk 变 404 的用户会卡在一个永远重试失败的按钮上。</p>
    *
    * <p>刷新前先把目标地址写进 hash：刷新完直接落在用户想去的那一页，
-   * 不用回到列表再点一次。</p>
+   * 不用回到列表再点一次。<b>地址必须由路由层生成</b>（{@code router.resolve}），
+   * 不能手工拼 {@code ?datasourceId=5}——那样会绕过 stringifyQuery 把明文写进地址栏。</p>
    */
   const recover = (): void => {
-    const url = new URL(location.href);
-    if (url.hash !== `#${target}`) {
-      url.hash = target;
-      location.replace(url.toString());
+    const resolved = router.resolve({ path: route, query: carriesDatasourceId ? { datasourceId: item.id } : {} });
+    // resolved.fullPath 已带 base（hash 模式下形如 /#/redis?datasourceId=enc1~...），
+    // 直接用它替换整段 hash，加密由路由层保证。
+    const nextHash = resolved.fullPath.startsWith("#") ? resolved.fullPath : `#${resolved.fullPath}`;
+    if (location.hash !== nextHash) {
+      location.replace(`${location.pathname}${location.search}${nextHash}`);
     }
     location.reload();
   };
@@ -4056,6 +4065,17 @@ onMounted(load);
                     inactive-text="未注册"
                     aria-label="共享给采集平台"
                     @update:model-value="(value: string | number | boolean) => { form.sharedCollect = value === 1 || value === true ? 1 : 0; }"
+                  />
+                </ReFormItem>
+                <ReFormItem v-if="cdcSupportedSupported" label="支持 CDC 变更捕获" class="is-full">
+                  <ReSwitch
+                    :model-value="form.cdcSupported ?? 0"
+                    :active-value="1"
+                    :inactive-value="0"
+                    active-text="已开启：允许同步向导对该库配置 CDC 变更捕获"
+                    inactive-text="未开启：同步向导不可对它配 CDC"
+                    aria-label="支持 CDC 变更捕获"
+                    @update:model-value="(value: string | number | boolean) => { form.cdcSupported = value === 1 || value === true ? 1 : 0; }"
                   />
                 </ReFormItem>
               </ReForm>

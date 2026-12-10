@@ -156,6 +156,14 @@
           data-testid="dbm-toggle-sidebar"
           @click="showSidebar = !showSidebar"
         />
+        <ReButton
+          layout="square"
+          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+          aria-label="切换左右或上下排布"
+          data-testid="dbm-layout-toggle"
+          @click="toggleLayoutOrientation"
+        />
         <!-- 单元格编辑撤销 / 重做：只对当前页签生效（切页签即清栈）。
              键盘 Ctrl+Z / Ctrl+Y 走同一个入口，按钮是为了可发现。 -->
         <span v-if="activeTabObj && activeTabObj.type === 'table'" class="dbm-toolbar-sep" />
@@ -280,10 +288,23 @@
       </div>
     </div>
 
-    <div class="dbm-body">
+    <!-- VS Code 式工作区：ReLayout 承担「资源管理器 | 编辑区」分栏，页签与状态栏仍由本页提供 -->
+    <ReLayout
+      v-model:orientation="layoutOrientation"
+      class="dbm-body"
+      :show-sidebar="showSidebar"
+      :show-tabs="false"
+      :show-statusbar="false"
+      :show-explorer-head="false"
+      :sidebar-width="300"
+      :min-width="240"
+      :max-width="560"
+      storage-key="dbm.explorer.width.v1"
+    >
+      <template #sidebar>
       <!-- 左侧连接树 -->
       <!-- v-show 而非 v-if：保留树的展开状态与滚动位置，切回来不用重新点开 -->
-      <div v-show="showSidebar" class="dbm-sidebar" @contextmenu.prevent="onSidebarContextMenu">
+      <div class="dbm-sidebar" @contextmenu.prevent="onSidebarContextMenu">
         <!-- 资源管理器标题行：与 VSCode 的 EXPLORER 标题同位置，
              右侧动作只在 hover 时显形，避免和树里的图标抢注意力。 -->
         <div class="dbm-explorer-head">
@@ -530,7 +551,9 @@
           </template>
         </div>
       </div>
+      </template>
 
+      <template #default>
       <!-- 右侧内容区 -->
       <div class="dbm-content" @contextmenu="onContentBlankContextMenu">
         <!-- 标签页（第九批：支持右键关闭当前/其他/全部） -->
@@ -1209,7 +1232,8 @@
           <p class="dbm-empty-text">从左侧选择表查看数据，或点击"新建查询"执行 SQL</p>
         </div>
       </div>
-    </div>
+      </template>
+    </ReLayout>
 
     <!-- IDE 状态栏：与 VSCode 同位置；只展示真实状态，不伪造统计 -->
     <div class="dbm-statusbar" data-testid="dbm-statusbar">
@@ -2514,6 +2538,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import RePagination from "@repo/ui/re-pagination";
 import ReSearch from "@repo/ui/re-search";
 import ReSelect from "@repo/ui/re-select";
+import ReLayout from "@repo/ui/re-layout";
 import ReSwitch from "../../components/console/ConsoleSwitch.vue";
 import BooleanSegmented from "../../components/console/BooleanSegmented.vue";
 import DesignColumnGrid from "../../components/console/DesignColumnGrid.vue";
@@ -2544,7 +2569,7 @@ import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.
 // 数据源下拉走共享件：中文口径与停用项剔除规则全站一份
 import { DatasourceSelect } from "@pages/datasource";
 import type { CollectOption } from "@pages/datasource";
-import { useRoute, onBeforeRouteLeave } from "vue-router";
+import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import {
   fetchDbDatabases,
@@ -2715,6 +2740,7 @@ import {
 } from "../../api/dbQueryApi";
 
 const route = useRoute();
+const router = useRouter();
 
 /**
  * 组件属性。
@@ -2771,7 +2797,28 @@ function onDatasourcePick(value: string): void {
       .map(tab => tab.id);
     if (!await guardObjectDefinitions(objectTabs, "切换数据源前，请先处理未保存的定义。")) return;
     currentDatasourceId.value = datasourceId;
+    syncDatasourceToUrl(datasourceId);
   })();
+}
+
+/**
+ * 把当前选中的数据源写回地址栏（standalone 模式且非内嵌时）。
+ *
+ * <p>刷新后地址栏上的 datasourceId 仍在，直接从 URL 还原选中项 —— 不用重新点一次。
+ * 走 router.replace 让路由层的 stringifyQuery 加密，地址栏里只见密文。
+ * 内嵌模式下 URL 归宿主持有，这里不写。</p>
+ */
+function syncDatasourceToUrl(datasourceId: number): void {
+  if (embedded) return;
+  const target = Number(datasourceId) || 0;
+  const existing = Number(route.query.datasourceId) || 0;
+  if (target === existing) return;
+  void router.replace({
+    path: route.path,
+    query: { ...(route.query ?? {}), datasourceId: target },
+  }).catch(() => {
+    // 地址栏回写失败（如浏览器历史已关）不影响页面继续工作
+  });
 }
 
 // 连接树
@@ -3469,6 +3516,13 @@ const showRowComments = ref(viewPref.showRowComments);
  * 需要看树时再点回来。状态落在 dbViewPref 里，F5 后保持。</p>
  */
 const showSidebar = ref(viewPref.showSidebar);
+/** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
+const layoutOrientation = ref<'horizontal' | 'vertical'>('horizontal');
+
+/** 切换资源管理器与编辑区的相对位置 */
+function toggleLayoutOrientation(): void {
+  layoutOrientation.value = layoutOrientation.value === 'horizontal' ? 'vertical' : 'horizontal';
+}
 
 /** 是否统计总数（关闭后跳过 COUNT，走「上一页/下一页」模式） */
 const showTotal = ref(viewPref.showTotal);
@@ -11039,11 +11093,11 @@ onBeforeUnmount(() => {
 
 /* 主体：列间距与画布 gap 同为 12px，三层留白（画布→工具条→双卡、双卡之间）走同一个节奏，
    不再出现「上下 12、左右 16」的错位。 */
-.dbm-body { display: flex; gap: 12px; flex: 1; min-height: 0; }
+.dbm-body { flex: 1; min-height: 0; }
 
 /* 左侧连接树卡 */
 .dbm-sidebar {
-  width: 300px;
+  width: 100%;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -11263,6 +11317,7 @@ onBeforeUnmount(() => {
 /* 右侧内容卡 */
 .dbm-content {
   flex: 1;
+  height: 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -13102,12 +13157,14 @@ onBeforeUnmount(() => {
 /* ---------- 左侧资源管理器 ---------- */
 .dbm-body { gap: 0; }
 .dbm-sidebar {
-  width: 300px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
   border: 0;
-  border-right: 1px solid var(--border-default);
+  border-right: 0;
   border-radius: 0;
   box-shadow: none;
-  background: var(--bg-container);
+  background: var(--bg-fill);
 }
 .dbm-explorer-head {
   display: flex;
@@ -13212,7 +13269,7 @@ onBeforeUnmount(() => {
   height: 35px;
   padding: 0;
   border-bottom: 1px solid var(--border-default);
-  background: var(--bg-container);
+  background: var(--bg-fill);
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -13223,7 +13280,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-right: 1px solid var(--border-default);
   border-radius: 0;
-  background: var(--bg-container);
+  background: transparent;
   color: var(--text-secondary);
   font-size: 13px;
 }
