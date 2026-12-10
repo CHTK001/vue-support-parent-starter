@@ -150,12 +150,13 @@ defineExpose({ id: panelId, focus, contains });
       <div v-else-if="item.group" class="re-ctx-group">{{ item.group }}</div>
       <div v-else-if="item.note" class="re-ctx-note">{{ item.note }}</div>
       <button v-else type="button" class="re-ctx-item" :data-index="index" :data-command="item.command" :data-action="item.command"
-        :title="item.title" :class="{ 'is-danger': item.danger, 'is-warning': item.warning, 'is-disabled': item.disabled, 'is-muted': item.muted, 'is-open': openIndex === index }"
-        :role="item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'" :aria-checked="item.checked"
+        :title="item.title" :class="{ 'is-danger': item.danger, 'is-warning': item.warning, 'is-disabled': item.disabled, 'is-muted': item.muted, 'is-open': openIndex === index, 'is-radio': !!item.radio }"
+        :role="item.radio && item.checked !== undefined ? 'menuitemradio' : item.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'" :aria-checked="item.checked"
         :disabled="item.disabled" :aria-disabled="item.disabled || undefined" :aria-haspopup="item.children?.length ? 'menu' : undefined"
         :aria-expanded="item.children?.length ? openIndex === index : undefined" :aria-controls="openIndex === index ? childPanel?.id : undefined" :tabindex="activeIndex === index ? 0 : -1"
         @focus="activeIndex = index" @mouseenter="hover(index)" @click="activate(index)">
-        <span v-if="item.checked !== undefined" class="re-ctx-check" aria-hidden="true">{{ item.checked ? '✓' : '' }}</span>
+        <span v-if="item.checked !== undefined" class="re-ctx-check" :class="{ 're-ctx-check--radio': !!item.radio }" aria-hidden="true"><template v-if="item.checked">{{ item.radio ? "●" : "✓" }}</template></span>
+        <span v-else-if="item.number !== undefined" class="re-ctx-num" aria-hidden="true">{{ item.number }}</span>
         <ReIcon v-if="typeof item.icon === 'string'" :name="item.icon" aria-hidden="true" />
         <component :is="item.icon" v-else-if="item.icon" aria-hidden="true" />
         <span class="re-ctx-label">{{ item.label }}</span>
@@ -189,6 +190,10 @@ defineExpose({ id: panelId, focus, contains });
 .re-ctx-hint { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 .re-ctx-arrow { margin-left: auto; color: var(--el-text-color-placeholder); }
 .re-ctx-check { flex: none; width: 12px; color: var(--el-color-primary); }
+/* 单选组（radio）：勾选列画圆点，与 checkbox 的对勾区分 */
+.re-ctx-check--radio { width: 12px; font-size: 9px; line-height: 1; text-align: center; }
+/* 快速访问编号：左侧 12px 宽数字徽标，与勾选列同位（两者互斥渲染） */
+.re-ctx-num { flex: none; width: 12px; color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 .re-ctx-sep { height: 1px; margin: 6px 8px; background: var(--border-subtle); }
 .re-ctx-head { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 9px; margin-bottom: 3px; border-bottom: 1px solid var(--border-subtle); }
 .re-ctx-head b, .re-ctx-head span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

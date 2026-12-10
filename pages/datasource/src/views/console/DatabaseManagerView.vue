@@ -3741,7 +3741,8 @@ async function deleteSelectedRows(): Promise<void> {
       message.success(`已删除 ${affected} 行`);
     }
     selection.value = [];
-    await refreshTableData();
+    // 静默刷新：批量删除后不亮整表 loading 遮罩
+    await silentRefreshTableData(tab);
   } catch (e) {
     message.error(`批量删除失败: ${String((e as Error)?.message ?? e)}`);
   }
@@ -4292,7 +4293,8 @@ const deleteRow = async (row: Record<string, any>) => {
     } else {
       message.success('删除行成功');
     }
-    await refreshTableData();
+    // 静默刷新：删除后不亮整表 loading 遮罩（切表竞态由 silentRefreshTableData 的序号守卫处理）
+    await silentRefreshTableData(activeTabObj.value);
   } catch (e) {
     message.error(`删除失败: ${String((e as Error)?.message ?? e)}`);
   }

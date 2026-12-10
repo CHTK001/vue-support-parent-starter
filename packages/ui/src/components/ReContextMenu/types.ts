@@ -58,6 +58,14 @@ export interface ReContextMenuItem {
    */
   radio?: string;
   /**
+   * 快捷编号：在标签左侧渲染一个数字徽标，用于快速访问（如「最近打开」列表的 1–9）。
+   *
+   * <p>只影响渲染，键盘快捷键由业务自己接（组件不消费 1–9 键，避免与业务列表的
+   * 快捷键处理器抢）。同 {@link shortcut} 的区别：shortcut 是右侧 kbd 提示
+   * （Ctrl+C 这类），number 是左侧的数字徽标。</p>
+   */
+  number?: number;
+  /**
    * 分组小标题（渲染为不可点的灰字行）。
    *
    * <p>与 {@link note} 的区别：{@code group} 是「下面这几项属于哪一组」的标题，
