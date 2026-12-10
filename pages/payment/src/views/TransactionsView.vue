@@ -297,7 +297,10 @@ function goOrder(orderNo: string | null): void {
 
 // ---------- 详情（报文默认折叠 + 脱敏，原文可复制） ----------
 const detailVisible = ref(false);
+/** 详情补充块（报文等）加载中：描述区用列表行即时渲染，不再整抽屉阻塞 */
 const detailLoading = ref(false);
+/** 生命周期（关联订单状态日志）加载中：单独分块，慢查询不拖住描述与报文 */
+const logsLoading = ref(false);
 const detail = ref<TransactionRecord | null>(null);
 const orderLogs = ref<OrderStateLogVO[]>([]);
 const showRequestPayload = ref(false);
@@ -445,29 +448,43 @@ async function loadPreview(row: TransactionRecord): Promise<void> {
 }
 
 async function openDetail(row: TransactionRecord): Promise<void> {
+  // 分块异步：① 先用列表行即时填满描述区（无需等待任何接口）；② 详情补充块单独拉；
+  // ③ 生命周期依赖的订单状态日志慢查询独立加载，不阻塞描述/报文。
   detail.value = row;
   orderLogs.value = [];
   showRequestPayload.value = false;
   showResponsePayload.value = false;
   detailVisible.value = true;
+
+  // ② 详情补充块（报文等）——只覆盖自身区域
   detailLoading.value = true;
-  try {
-    detail.value = await fetchTransactionDetail(row.id);
-    const loaded = detail.value;
-    if (loaded?.orderId) {
-      try {
-        orderLogs.value = await fetchOrderLogs(loaded.orderId);
-      } catch {
-        // 关联订单日志不可用时保留流水自身阶段，不伪造生命周期
-      }
+  void (async () => {
+    try {
+      detail.value = await fetchTransactionDetail(row.id);
+    } catch (error) {
+      ElMessage.error(
+        error instanceof Error ? error.message : "加载流水详情失败",
+      );
+    } finally {
+      detailLoading.value = false;
     }
-  } catch (error) {
-    ElMessage.error(
-      error instanceof Error ? error.message : "加载流水详情失败",
-    );
-  } finally {
-    detailLoading.value = false;
-  }
+  })();
+
+  // ③ 生命周期（订单状态日志）——独立 loading，慢也不拖住上面的两个块；列表行自带 orderId
+  logsLoading.value = true;
+  void (async () => {
+    try {
+      if (row.orderId) {
+        try {
+          orderLogs.value = await fetchOrderLogs(row.orderId);
+        } catch {
+          // 关联订单日志不可用时保留流水自身阶段，不伪造生命周期
+        }
+      }
+    } finally {
+      logsLoading.value = false;
+    }
+  })();
 }
 
 async function copyPayload(
@@ -680,7 +697,7 @@ function statusTag(status: number | null): TagType {
       destroy-on-close
       close-only
     >
-      <div v-loading="detailLoading" class="pay-detail">
+      <div class="pay-detail">
         <ReDescriptions
           v-if="detail"
           :column="2"
@@ -755,21 +772,24 @@ function statusTag(status: number | null): TagType {
             >默认展示 · 节点数据来自真实订单状态日志或流水字段</span
           >
         </div>
-        <div v-if="lifecycleData.nodes.length" class="pay-lifecycle">
-          <ReFlowGraph
-            :data="lifecycleData"
-            :node-types="LIFECYCLE_NODE_TYPES"
-            readonly
-            :show-toolbar="false"
-            :show-palette="false"
-            :show-properties="false"
-            :zoom="true"
-            :wheel-zoom-requires-modifier="false"
-            :panning="true"
-            height="320px"
-          />
+        <div v-loading="logsLoading" class="pay-lifecycle-wrap">
+          <div v-if="lifecycleData.nodes.length" class="pay-lifecycle">
+            <ReFlowGraph
+              :data="lifecycleData"
+              :node-types="LIFECYCLE_NODE_TYPES"
+              readonly
+              :show-toolbar="false"
+              :show-palette="false"
+              :show-properties="false"
+              :zoom="true"
+              :wheel-zoom-requires-modifier="false"
+              :panning="true"
+              height="320px"
+            />
+          </div>
+          <div v-else-if="!logsLoading" class="pay-empty">暂无生命周期数据</div>
+          <div v-else class="pay-empty">正在加载状态日志…</div>
         </div>
-        <div v-else class="pay-empty">暂无生命周期数据</div>
 
         <div class="pay-toolbar">
           <span class="pay-toolbar-title">报文</span>
@@ -777,6 +797,7 @@ function statusTag(status: number | null): TagType {
             >默认折叠 · 展开内容已脱敏；需要原文请使用「复制完整报文」</span
           >
         </div>
+        <div v-loading="detailLoading" class="pay-payload-wrap">
         <div class="pay-payload-toggle">
           <ReButton
             size="small"
@@ -834,6 +855,7 @@ function statusTag(status: number | null): TagType {
           </div>
         </template>
         <div v-else class="pay-empty">暂无详情</div>
+        </div>
       </div>
       <template #footer>
         <ReButton @click="detailVisible = false">关闭</ReButton>

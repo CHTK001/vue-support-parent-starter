@@ -1280,7 +1280,7 @@ function onCommand(command: string, row: OrderVO): void {
           :column="2"
           border
           size="small"
-          class="pay-desc"
+          class="pay-desc pay-desc--bordered"
         >
           <ElDescriptionsItem label="订单号">{{
             detailRow.orderNo
@@ -1499,7 +1499,7 @@ function onCommand(command: string, row: OrderVO): void {
               />
             </div>
             <div v-if="selectedLog" class="pay-flow-log">
-              <ElDescriptions :column="2" size="small" border>
+              <ElDescriptions :column="2" size="small" border class="pay-desc pay-desc--bordered">
                 <ElDescriptionsItem label="时间">{{
                   fmtTime(selectedLog.createdAt)
                 }}</ElDescriptionsItem>

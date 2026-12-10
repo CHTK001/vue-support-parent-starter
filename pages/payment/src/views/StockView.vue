@@ -4,10 +4,12 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
+import ReInputNumber from "@repo/ui/re-input-number";
 import ReTimeline, { type ReTimelineItem } from "@repo/ui/re-timeline";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
+import { ReFormItem } from "@repo/ui/re-kit";
 import PayTableState from "../components/PayTableState.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 import {
@@ -167,33 +169,37 @@ async function reload(page = pageNo.value): Promise<void> { await table.value?.g
 usePaymentRealtimeRefresh(["stocks"], () => { void table.value?.reload(); void loadAlerts(); });
 
 const setVisible = ref(false); const setSubmitting = ref(false); const setRow = ref<ProductStockVO | null>(null);
-const setForm = reactive({ quantity: "", safetyStock: "", reason: "" });
+const setForm = reactive<{ quantity: number | null; safetyStock: number | null; reason: string }>({ quantity: null, safetyStock: null, reason: "" });
 function openSet(row: ProductStockVO): void {
-  setRow.value = row; setForm.quantity = String(row.quantity ?? 0); setForm.safetyStock = String(row.safetyStock ?? 0); setForm.reason = ""; setVisible.value = true;
+  setRow.value = row;
+  setForm.quantity = row.quantity == null || row.quantity === "" ? null : Number(row.quantity);
+  setForm.safetyStock = row.safetyStock == null || row.safetyStock === "" ? null : Number(row.safetyStock);
+  setForm.reason = ""; setVisible.value = true;
 }
 async function submitSet(): Promise<void> {
   if (!setRow.value) return;
-  if (!Number.isFinite(Number(setForm.quantity))) { ElMessage.warning("请输入有效库存数量"); return; }
-  if (!Number.isFinite(Number(setForm.safetyStock || "0"))) { ElMessage.warning("请输入有效安全库存"); return; }
+  if (setForm.quantity == null || !Number.isFinite(Number(setForm.quantity)) || Number(setForm.quantity) < 0) { ElMessage.warning("请输入有效的库存数量（≥0）"); return; }
+  const safety = setForm.safetyStock == null ? 0 : Number(setForm.safetyStock);
+  if (!Number.isFinite(safety) || safety < 0) { ElMessage.warning("请输入有效的安全库存（≥0）"); return; }
   setSubmitting.value = true;
   try {
     await setProductStock(setRow.value.productId, {
-      quantity: setForm.quantity, safetyStock: setForm.safetyStock || "0", reason: setForm.reason || undefined,
+      quantity: String(setForm.quantity), safetyStock: String(safety), reason: setForm.reason || undefined,
     });
     ElMessage.success("库存已更新"); setVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "设置失败"); } finally { setSubmitting.value = false; }
 }
 
 const adjustVisible = ref(false); const adjustSubmitting = ref(false); const adjustRow = ref<ProductStockVO | null>(null);
-const adjustMode = ref("in"); const adjustForm = reactive({ amount: "", reason: "" });
-function openAdjust(row: ProductStockVO): void { adjustRow.value = row; adjustMode.value = "in"; adjustForm.amount = ""; adjustForm.reason = ""; adjustVisible.value = true; }
+const adjustMode = ref("in"); const adjustForm = reactive<{ amount: number | null; reason: string }>({ amount: null, reason: "" });
+function openAdjust(row: ProductStockVO): void { adjustRow.value = row; adjustMode.value = "in"; adjustForm.amount = null; adjustForm.reason = ""; adjustVisible.value = true; }
 async function submitAdjust(): Promise<void> {
   if (!adjustRow.value) return;
   const amount = Number(adjustForm.amount);
-  if (!Number.isFinite(amount) || amount <= 0) { ElMessage.warning("请输入大于零的数量"); return; }
+  if (adjustForm.amount == null || !Number.isFinite(amount) || amount <= 0) { ElMessage.warning("请输入大于零的数量"); return; }
   adjustSubmitting.value = true;
   try {
-    await adjustProductStock(adjustRow.value.productId, { delta: `${adjustMode.value === "in" ? "" : "-"}${adjustForm.amount}`, reason: `${adjustMode.value === "in" ? "入库" : "出库"}：${adjustForm.reason || "手工调整"}` });
+    await adjustProductStock(adjustRow.value.productId, { delta: `${adjustMode.value === "in" ? "" : "-"}${amount}`, reason: `${adjustMode.value === "in" ? "入库" : "出库"}：${adjustForm.reason || "手工调整"}` });
     ElMessage.success("库存已调整"); adjustVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "调整失败"); } finally { adjustSubmitting.value = false; }
 }
@@ -318,8 +324,12 @@ onMounted(() => { void loadAlerts(); });
     <el-dialog v-model="setVisible" title="设置库存" width="460px" destroy-on-close>
       <el-form :model="setForm" label-width="96px">
         <el-form-item label="商品"><span>{{ displayName(setRow?.productName, NAME_PLACEHOLDERS.product) }}</span></el-form-item>
-        <el-form-item label="库存数量"><el-input v-model="setForm.quantity" placeholder="请输入库存数量" maxlength="12" inputmode="decimal" /></el-form-item>
-        <el-form-item label="安全库存"><el-input v-model="setForm.safetyStock" placeholder="请输入安全库存" maxlength="12" inputmode="decimal" /></el-form-item>
+        <ReFormItem label="库存数量" required>
+          <ReInputNumber v-model="setForm.quantity" :min="0" :step="1" :precision="0" placeholder="请输入库存数量" />
+        </ReFormItem>
+        <ReFormItem label="安全库存" required>
+          <ReInputNumber v-model="setForm.safetyStock" :min="0" :step="1" :precision="0" placeholder="请输入安全库存" />
+        </ReFormItem>
         <el-form-item label="原因"><el-input v-model="setForm.reason" placeholder="请输入调整原因" maxlength="255" /></el-form-item>
       </el-form>
       <template #footer><ReButton @click="setVisible = false">取消</ReButton><ReButton type="primary" :loading="setSubmitting" @click="submitSet">保存</ReButton></template>
@@ -327,7 +337,9 @@ onMounted(() => { void loadAlerts(); });
     <el-dialog v-model="adjustVisible" title="调整库存" width="460px" destroy-on-close>
       <el-form :model="adjustForm" label-width="96px">
         <el-form-item label="方向"><ReSegmented :model-value="adjustMode" :options="ADJUST_OPTIONS" @change="(v: string | number | boolean) => adjustMode = String(v) === 'out' ? 'out' : 'in'" /></el-form-item>
-        <el-form-item label="数量"><el-input v-model="adjustForm.amount" placeholder="请输入数量" maxlength="12" inputmode="decimal" /></el-form-item>
+        <ReFormItem label="数量" required>
+          <ReInputNumber v-model="adjustForm.amount" :min="0" :step="1" :precision="0" placeholder="请输入数量" />
+        </ReFormItem>
         <el-form-item label="原因"><el-input v-model="adjustForm.reason" placeholder="请输入出入库原因" maxlength="255" /></el-form-item>
       </el-form>
       <template #footer><ReButton @click="adjustVisible = false">取消</ReButton><ReButton type="primary" :loading="adjustSubmitting" @click="submitAdjust">确认</ReButton></template>

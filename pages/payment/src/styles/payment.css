@@ -1312,6 +1312,17 @@
   flex-direction: column;
   gap: 4px;
 }
+/* 分块异步的加载容器：给 v-loading 遮罩提供定位上下文与最小高度 */
+.pay-lifecycle-wrap,
+.pay-payload-wrap {
+  position: relative;
+}
+.pay-lifecycle-wrap {
+  min-height: 120px;
+}
+.pay-payload-wrap {
+  min-height: 48px;
+}
 .pay-flow-log .re-descriptions {
   margin-top: 0;
 }
