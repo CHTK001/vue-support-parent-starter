@@ -71,7 +71,6 @@
   padding: 8px 12px;
   background: var(--bg-container);
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
 }
 
@@ -1430,12 +1429,21 @@
 }
 
 /* ---------- 订单行悬停预览 ---------- */
+.pay-order-no {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .pay-order-popover {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .pay-order-popover__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 12px;
   color: var(--text-tertiary);
   margin-bottom: 2px;
@@ -1443,8 +1451,8 @@
 .pay-order-popover .re-descriptions {
   margin: 0;
 }
-.pay-order-preview-trigger {
-  cursor: default;
+.pay-order-popover .el-descriptions__label {
+  width: 76px;
 }
 
 /* ---------- 报文折叠查看 ---------- */
