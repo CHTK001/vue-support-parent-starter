@@ -61,7 +61,7 @@ export interface RawAkSk {
 }
 
 /** 创建 / 编辑共用载荷（后端 update 语义：null=不改，空串=清空） */
-export interface CredentialPayload {
+export interface CredentialPayload extends Record<string, unknown> {
   name: string;
   status: number;
   expireAt?: number | null;

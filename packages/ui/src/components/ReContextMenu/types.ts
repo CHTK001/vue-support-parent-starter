@@ -74,4 +74,13 @@ export interface ReContextMenuItem {
   group?: string;
   /** 纯说明行（不可点、不响应悬停），用来解释紧邻的那组菜单项 */
   note?: string;
+  /**
+   * 卡片网格分组名。
+   *
+   * <p>相邻且 {@code cardGroup} 相同的条目渲染成 2 列卡片网格（不是普通菜单行）：
+   * 图标在上、文字在下，适合动作少而重的场景（如进程右键的「属性 / 重启 / 挂起 / 恢复」）。
+   * 同组条目必须相邻，否则按出现顺序各自成网格；卡片仍走同一套 {@code command} /
+   * {@code disabled} / {@code danger} 与键盘导航，交互与普通菜单项完全一致。</p>
+   */
+  cardGroup?: string;
 }

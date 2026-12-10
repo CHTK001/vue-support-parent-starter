@@ -941,6 +941,8 @@ interface CtxItem {
   disabled?: boolean;
   /** 右侧键位提示（只是说明，实际由宿主/键盘处理） */
   hint?: string;
+  /** 卡片网格分组：相邻同组渲染成 2 列卡片（透传给 ReContextMenuItem） */
+  cardGroup?: string;
   action: () => void;
 }
 
@@ -957,10 +959,12 @@ const ctxItems = computed<CtxItem[]>(() => {
   const n = multi ? selected.value.size : 1;
   const childCount = row ? childrenOf(numOf(row.pid)).length : 0;
   return [
-    { label: "显示属性", icon: "View", hint: "双击", action: () => rowCommand("props") },
+    // 顶部五个常用动作按 2×2 卡片网格呈现（cardGroup 相邻同组即成一个网格），其余保持普通菜单行
+    { label: "显示属性", icon: "View", hint: "双击", cardGroup: "primary", action: () => rowCommand("props") },
     {
       label: "重启进程",
       icon: "RefreshRight",
+      cardGroup: "primary",
       disabled: !row || !canRestart(row) || !!props.busyKey || !!props.busyText,
       action: () => rowCommand("restart"),
     },
@@ -968,21 +972,23 @@ const ctxItems = computed<CtxItem[]>(() => {
       label: "挂起进程",
       icon: "VideoPause",
       hint: "暂停运行，不终止",
-      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText,
+      cardGroup: "primary",
+      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText || pausedPids.value.has(numOf(row.pid)),
       action: () => rowCommand("suspend"),
     },
     {
       label: "恢复进程",
       icon: "VideoPlay",
       hint: "已被本会话挂起的进程",
+      cardGroup: "primary",
       disabled: !row || numOf(row.pid) <= 0 || !pausedPids.value.has(numOf(row.pid)) || !!props.busyKey || !!props.busyText,
       action: () => rowCommand("resume"),
     },
     {
-      label: "调整优先级 / 亲和",
+      label: "优先级 / 亲和",
       icon: "SetUp",
-      disabled: !row || numOf(row.pid) <= 0,
       action: () => rowCommand("tune"),
+      disabled: !row || numOf(row.pid) <= 0,
     },
     { label: "", action: () => undefined },
     {
@@ -1137,7 +1143,7 @@ async function releaseProcessMemory(row: Record<string, any>): Promise<void> {
 
 const contextMenuItems = computed<ReContextMenuItem[]>(() => ctxItems.value.map((item, index) => ({
   label: item.label, icon: item.icon, danger: item.danger, disabled: item.disabled,
-  hint: item.hint, separator: !item.label, command: String(index),
+  hint: item.hint, separator: !item.label, command: String(index), cardGroup: item.cardGroup,
 })));
 function onContextMenuSelect(command: string): void {
   ctxItems.value[Number(command)]?.action();

@@ -78,7 +78,7 @@ const copied = ref(false)
 const eventHistory = ref<Array<{ name: string; detail: string }>>([])
 const previewRevision = ref(0)
 const previewBlocked = computed(() => selected.value.name === 'ReKit' || selected.value.name === 'ReElementPicker' || Boolean(requirements[selected.value.name]))
-const overlay = computed(() => ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker', 'ReSettingsDialog', 'ReQuickPick'].includes(selected.value.name))
+const overlay = computed(() => ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker', 'ReSettingsDialog'].includes(selected.value.name))
 const slotDraft = computed(() => parseSlotDraft(slots.default || ''))
 const slotChildren = computed(() => slotDraft.value.children)
 const slotJsonError = computed(() => slotDraft.value.error)
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
           </header>
           <p v-if="guide" class="docs-api-note">{{ guide.selection }}</p>
           <div v-if="overlay || selected.name === 'ReLoading'" class="docs-preview-actions">
-            <ReButton layout="el" type="primary" @click="overlay ? update(selected.name === 'ReQuickPick' ? 'visible' : 'modelValue', true) : showLoading()">{{ overlay ? '打开示例' : '展示加载' }}</ReButton>
+            <ReButton layout="el" type="primary" @click="overlay ? update('modelValue', true) : showLoading()">{{ overlay ? '打开示例' : '展示加载' }}</ReButton>
             <span class="docs-muted">使用实际组件，可以反复打开与关闭</span>
           </div>
           <p v-if="requirements[selected.name]" class="docs-requirement" role="note">{{ requirements[selected.name] }}</p>

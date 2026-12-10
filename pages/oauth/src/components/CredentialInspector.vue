@@ -15,7 +15,7 @@
       </header>
 
       <!-- 一次性明文：只在刚签发 / 轮换后出现 -->
-      <section v-if="revealLive" class="insp__reveal" role="note">
+      <section v-if="revealLive" class="insp__reveal reveal" role="note">
         <div class="insp__reveal-head">
           <span class="insp__reveal-badge">仅显示一次</span>
           <span class="insp__reveal-label">{{ revealed?.label }}</span>
@@ -231,7 +231,7 @@ const copySample = (): void => void copy(sampleText.value, "接入示例");
 }
 
 .insp__kind--aksk {
-  color: var(--proto-grpc);
+  color: var(--text-secondary);
   background: var(--bg-fill);
 }
 

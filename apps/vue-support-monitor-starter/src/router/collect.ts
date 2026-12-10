@@ -2,6 +2,7 @@
 import type { RouteConfigsTable } from "@repo/core";
 import { collectRoutes } from "../../../../pages/collect/src/routes";
 import { jobRoutes } from "../../../../pages/job/src/routes";
+import { datalakeRoutes } from "../../../../pages/datalake/src/routes";
 
 function leaves(routes: RouteConfigsTable[]): RouteConfigsTable[] {
   return routes.flatMap(route => route.children?.length
@@ -70,11 +71,16 @@ export const collectManagementRoutes: RouteConfigsTable[] = [
     meta: { title: "调度注册", icon: "Timer", showLink: true, rank: 8 },
     children: routes.filter(route => entries[route.path] && SCHEDULE_PATHS.has(route.path)),
   },
-  ...routes.filter(route => !entries[route.path]),
+  /* 数据湖：编排 / 投递目标 / 采集器 / 订阅自成一套业务，与抓取分进程部署，
+     因此单独一级菜单而不是挂在采集器里的一个面板。 */
   {
-    path: "/datalake/console",
-    name: "DatalakeConsole",
-    redirect: { path: "/collect/collector", query: { panel: "delivery" } },
-    meta: { title: "投递与订阅配置", showLink: false, isVisible: "0", activeMenu: "/collect/collector" },
+    path: "/grp-datalake",
+    name: "GroupDatalake",
+    meta: { title: "数据湖", icon: "Coin", showLink: true, rank: 9 },
+    children: datalakeRoutes.map(route => ({
+      ...route,
+      meta: { ...route.meta, showLink: true, isVisible: "1" },
+    })) as RouteConfigsTable[],
   },
+  ...routes.filter(route => !entries[route.path]),
 ];

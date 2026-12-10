@@ -511,6 +511,10 @@ function handleSubAgentClosed(event: any) {
 function handleSubAgentStatus(event: any) {
   const payload = event.payload || {};
   const run = subSessions.value.find(item => item.id === payload.subSessionId);
+  if (payload.status === 'CLOSED') {
+    closeSubAgentTab(payload.subSessionId);
+    return;
+  }
   if (!run) return;
   Object.assign(run, payload);
   const tab = agentTabs.value.find(item => item.id === payload.subSessionId);

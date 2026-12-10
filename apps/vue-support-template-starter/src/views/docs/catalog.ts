@@ -59,6 +59,59 @@ set('ReDrawer', { modelValue: false, title: '组件配置', size: 480, appendToB
 set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，查看组件交互。')
 set('ReProgressDialog', { modelValue: false, title: '处理进度', snapshot: { percentage: 64, currentTitle: '处理本地演示数据', currentDescription: '这是本地文档快照，可点击取消关闭。', status: 'RUNNING', cancellable: true }, cancellable: true, cancelText: '取消演示' })
 set('ReLoading', { loading: false, text: '正在加载组件…' }, '点击「展示加载」查看实际动画，2 秒后自动结束。')
+set('ReSettingsDialog', {
+  modelValue: false,
+  title: '设置',
+  active: 'general',
+  sections: [
+    { id: 'general', label: '通用', icon: 'Setting', groups: [
+      { title: '启动', rows: [
+        { id: 'restore', label: '恢复上次的目录', description: '打开时重新打开上次关闭时的目录和标签页', control: 'switch', value: true },
+        { id: 'newFile', label: '启动时新建文件', description: '启动时没有可恢复的目录和标签页时，新建一个空白文件', control: 'switch', value: false },
+      ] },
+      { title: '保存与退出', rows: [
+        { id: 'autoSave', label: '自动保存', description: '切换标签页、窗口或会话时保存修改', control: 'select', value: 'idle', options: [{ value: 'idle', label: '停止输入 1 秒后' }, { value: 'blur', label: '失焦时' }], resettable: true },
+        { id: 'confirm', label: '关闭前确认', description: '关闭窗口或文档前先确认', control: 'switch', value: true, resettable: true },
+      ] },
+    ] },
+    { id: 'appearance', label: '外观', icon: 'Brush', groups: [
+      { title: '主题', rows: [
+        { id: 'theme', label: '主题', description: '界面配色跟随系统或指定明暗', control: 'select', value: 'system', options: [{ value: 'system', label: '跟随系统' }, { value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }] },
+        { id: 'zoom', label: '缩放比例', description: '界面与编辑区的整体缩放（百分比）', control: 'number', value: 100, min: 50, max: 200, step: 10 },
+      ] },
+    ] },
+    { id: 'files', label: '文件', icon: 'Document', groups: [
+      { title: '文件树', rows: [
+        { id: 'sort', label: '排序方式', description: '文件树按名称或修改时间排序', control: 'select', value: 'name', options: [{ value: 'name', label: '按名称' }, { value: 'mtime', label: '按修改时间' }] },
+        { id: 'autoReveal', label: '自动定位当前文件', description: '切换标签页时在文件树中展开并选中当前文件', control: 'switch', value: true },
+      ] },
+    ] },
+  ],
+}, '左导航 + 分组设置行：开关 / 下拉 / 数字控件都由宿主数据驱动。')
+set('ReQuickPick', {
+  placeholder: '搜索或新建分支',
+  actionsPlacement: 'top',
+  width: 420,
+  actions: [
+    { id: 'pull', label: '拉取', icon: 'Download' },
+    { id: 'push', label: '推送', icon: 'Upload', description: '↑21' },
+    { id: 'fetch', label: '获取', icon: 'Refresh' },
+    { id: 'new-branch', label: '新建分支', icon: 'Plus' },
+    { id: 'new-worktree', label: '新建工作树', icon: 'Share' },
+  ],
+  groups: [
+    { id: 'local', label: '本地', count: 2, collapsible: true },
+    { id: 'remote', label: '远程', count: 1, collapsible: true },
+    { id: 'tags', label: '标签', count: 18, collapsible: true },
+  ],
+  items: [
+    { id: 'master', group: 'local', label: 'master', active: true, detail: '↑21', moreable: true, icon: 'Share' },
+    { id: 'trial', group: 'local', label: 'trial', icon: 'Share' },
+    { id: 'origin-main', group: 'remote', label: 'origin/main', icon: 'Connection' },
+    { id: 'v1', group: 'tags', label: 'v1.0.0', icon: 'CollectionTag' },
+    { id: 'v2', group: 'tags', label: 'v1.1.0', icon: 'CollectionTag' },
+  ],
+}, '点击「打开示例」在按钮下方展开：顶部动作行 + 可折叠分组 + 键盘 ↑/↓ Enter。')
 set('ReLoader', { loading: true, variant: 'rings', mode: 'overlay', text: '正在加载', fullscreen: false, minDuration: 0, delay: 0 }, '加载容器')
 set('ReTimeline', { items: [{ id: 1, title: '安装组件', description: '通过 install 接入组件库', time: '09:00' }, { id: 2, title: '准备完成', description: '在页面中使用组件', time: '09:05' }] })
 set('ReCountup', { value: 2026, duration: 1200 })
@@ -381,12 +434,12 @@ export function exampleCode(
     element = element.replace(`<${name}`, `<${name} ref="previewMenu"`)
   }
 
-  // ReQuickPick 必须有 anchor 才会真正出现在视口里；默认给它一个按钮做锚点
+  // ReQuickPick 靠 ref 调 open(anchor) 打开：用按钮当锚点，避免文档页一进来就弹浮层
   if (name === 'ReQuickPick') {
     importedComponents.add('ReButton')
-    definitions.set('anchor', 'const anchor = ref<HTMLElement | null>(null)')
-    wrappers.unshift('  <ReButton ref="anchor" @click="values.visible = true">打开快速选择</ReButton>')
-    element = element.replace(`<${name}`, `<${name} :anchor="anchor"`)
+    definitions.set('quickPickRef', 'const quickPickRef = ref()')
+    wrappers.unshift('  <ReButton @click="quickPickRef?.open?.($event.currentTarget)">打开快速选择</ReButton>')
+    element = element.replace(`<${name}`, `<${name} ref="quickPickRef"`)
   }
 
   for (const childName of childImportNames) importedComponents.add(childName)

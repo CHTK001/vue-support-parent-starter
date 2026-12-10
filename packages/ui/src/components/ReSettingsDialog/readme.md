@@ -65,6 +65,8 @@ function onRow({ sectionId, rowId, value }: { sectionId: string; rowId: string; 
 
 事件：`update:row`（`{ sectionId, rowId, value }`）、`reset-row`（`{ sectionId, rowId }`）、`update:active`。
 
+值由组件本地草稿即时反映，同时通过事件上报给宿主持久化：没接事件时界面照样能切换；`sections` 整体变化（重新拉取配置）时草稿清空，以新数据为准。
+
 插槽：`#row`（`{ row, section, update, reset }`，整行接管）、`#nav-extra`（导航底部）、`#footer`（传给 ReDialog，传了才渲染底栏）。
 
 搜索按「分区名 / 行标题 / 行说明 / 行提示」过滤：分区命中时保留其全部行，否则只留有命中的行；导航里只显示仍有命中的分区。

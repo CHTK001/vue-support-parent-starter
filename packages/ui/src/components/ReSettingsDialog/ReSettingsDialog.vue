@@ -161,11 +161,38 @@ function onNavKeydown(event: KeyboardEvent, index: number): void {
 
 /* ---------- 行事件 ---------- */
 
+/**
+ * 本地草稿值。
+ *
+ * <p>宿主接了 `update:row` 时由宿主持久化；没接时点击也应立即反映在界面上，
+ * 所以改动先落在本地草稿。`sections` 整体变化（重新拉取配置）时草稿清空，
+ * 以新的数据为准。</p>
+ */
+const rowOverrides = ref(new Map<string, boolean | string | number>());
+
+watch(
+  () => props.sections,
+  () => {
+    rowOverrides.value = new Map();
+  },
+);
+
+/** 行的当前生效值：草稿优先，否则用数据里的 value */
+function rowValue(row: ReSettingRowItem): boolean | string | number | undefined {
+  return rowOverrides.value.has(row.id) ? rowOverrides.value.get(row.id) : row.value;
+}
+
 function onRowUpdate(row: ReSettingRowItem, value: boolean | string | number): void {
+  const next = new Map(rowOverrides.value);
+  next.set(row.id, value);
+  rowOverrides.value = next;
   emit("update:row", { sectionId: activeId.value, rowId: row.id, value });
 }
 
 function onRowReset(row: ReSettingRowItem): void {
+  const next = new Map(rowOverrides.value);
+  next.delete(row.id);
+  rowOverrides.value = next;
   emit("reset-row", { sectionId: activeId.value, rowId: row.id });
 }
 </script>
@@ -254,7 +281,7 @@ function onRowReset(row: ReSettingRowItem): void {
                       :description="row.description"
                       :tip="row.tip"
                       :control="row.control"
-                      :model-value="row.value"
+                      :model-value="rowValue(row)"
                       :options="row.options"
                       :placeholder="row.placeholder"
                       :clearable="row.clearable"

@@ -1,7 +1,856 @@
-<!-- 临时验收占位（2026-12-09）：pages/oauth 的凭据中心页面源码被 git clean 事故删除，最小空页面；验收后删除。 -->
+<!--
+  OAuth 凭据中心（页面包 @pages/oauth）
+
+  左：卡组列表（种类页签 + 状态筛选 + 排序 + 关键词 + 批量）
+  中：三视图（总览便当 / 轨道 / 时间轴）
+  右：检视
+
+  三视图共用 utils/credential.ts 的状态推导（badgeOf / summarize），不各算一套。
+-->
 <template>
-  <div class="oauth-center-shim"></div>
+  <div class="oc-wrap">
+    <!-- 顶部数字带（唯一顶条，无页头） -->
+    <div class="oc-band" role="status" aria-live="polite">
+      <div class="oc-band__counts">
+        <span class="oc-band__item oc-band__item--total">
+          <strong>{{ counts.total }}</strong> 条凭据
+        </span>
+        <span class="oc-band__item"><strong>{{ counts.ok }}</strong> 可用</span>
+        <span class="oc-band__item oc-band__item--soon"><strong>{{ counts.soon }}</strong> 即将到期</span>
+        <span class="oc-band__item oc-band__item--expired"><strong>{{ counts.expired }}</strong> 已过期</span>
+        <span class="oc-band__item oc-band__item--quota"><strong>{{ counts.quota }}</strong> 额度用尽</span>
+        <span class="oc-band__item oc-band__item--off"><strong>{{ counts.off }}</strong> 已停用</span>
+      </div>
+      <div class="oc-band__right">
+        <span class="oc-band__time">{{ loadedText }}</span>
+        <button type="button" class="oc-band__refresh" aria-label="刷新凭据列表" @click="reload">
+          <span aria-hidden="true">{{ refreshing ? "刷新中…" : "刷新" }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="oc">
+      <!-- 左：卡组 -->
+      <section class="oc__rail" aria-label="凭据列表">
+        <div class="oc__tabs" role="tablist">
+          <button
+            v-for="t in KIND_TABS"
+            :key="t.value"
+            type="button"
+            role="tab"
+            class="oc__tab"
+            :class="{ 'is-on': filter.kind === t.value }"
+            :aria-selected="filter.kind === t.value ? 'true' : 'false'"
+            @click="switchKind(t.value)"
+          >
+            {{ t.label }}<span class="oc__tab-num">{{ kindCounts[t.value] }}</span>
+          </button>
+        </div>
+
+        <div class="oc__tools">
+          <div class="oc__search">
+            <input v-model="filter.keyword" type="search" placeholder="搜索名称 / Key / 备注" aria-label="搜索凭据" />
+          </div>
+          <select v-model="sortBy" class="oc__sort" aria-label="排序方式">
+            <option v-for="s in SORT_OPTIONS" :key="s.value" :value="s.value">{{ s.label }}</option>
+          </select>
+          <button type="button" class="oc__tool" @click="toggleMultiMode">
+            {{ multiMode ? "退出多选" : "批量操作" }}
+          </button>
+        </div>
+
+        <div class="oc__filters" role="group" aria-label="状态筛选">
+          <button
+            v-for="s in STATUS_OPTIONS"
+            :key="s.value"
+            type="button"
+            class="oc__sf"
+            :class="{ 'is-on': filter.status === s.value }"
+            :aria-pressed="filter.status === s.value ? 'true' : 'false'"
+            @click="filter.status = s.value; clearRevealed()"
+          >
+            {{ s.label }}
+          </button>
+        </div>
+
+        <!-- 批量操作条（多选态才出现） -->
+        <div v-if="multiMode" class="oc__bulk" role="toolbar" aria-label="批量操作">
+          <span class="oc__bulk-count">已选 {{ picked.size }} 条</span>
+          <button type="button" class="oc__bulk-btn" @click="runBulk('disable')">停用</button>
+          <button type="button" class="oc__bulk-btn" @click="runBulk('reset')">重置额度</button>
+          <button type="button" class="oc__bulk-btn oc__bulk-btn--danger" @click="runBulk('delete')">删除</button>
+          <button type="button" class="oc__bulk-btn oc__bulk-btn--ghost" @click="clearPicked">清空</button>
+        </div>
+
+        <!-- 单类失败提示 -->
+        <div v-if="partialErrors.length" class="oc__partial">
+          <span>{{ failedKindText }} 加载失败</span>
+          <button type="button" class="oc__partial-retry" @click="retryFailed">重试</button>
+        </div>
+
+        <!-- 列表主体：骨架 / 失败 / 空态 / 真实行 -->
+        <div class="oc__list">
+          <template v-if="!bootstrapped">
+            <div v-for="i in 5" :key="i" class="oc__skrow" aria-hidden="true">
+              <span class="oc__skbar" />
+              <span class="oc__skbar oc__skbar--short" />
+            </div>
+          </template>
+          <div v-else-if="listError && !rows.length" class="oc__empty"><p>{{ listError }}</p><button type="button" @click="reload">重试</button></div>
+          <div v-else-if="!rows.length" class="oc__empty">
+            <p>还没有凭据</p>
+            <p class="oc__empty-sub">点击下方「签发凭据」创建第一个 AppKey 或 AK/SK</p>
+          </div>
+          <div v-else-if="!visibleRows.length" class="oc__empty">
+            <p>没有匹配的凭据</p>
+            <p class="oc__empty-sub">试试调整筛选条件或搜索关键词</p>
+          </div>
+          <template v-else>
+            <CredentialRowItem
+              v-for="row in visibleRows"
+              :key="row.id"
+              :row="row"
+              :active="row.id === activeId"
+              :multi-mode="multiMode"
+              :picked="picked.has(row.id)"
+              @pick="onPick"
+            />
+          </template>
+        </div>
+
+        <button type="button" class="oc__create" @click="openCreate">签发凭据</button>
+      </section>
+
+      <!-- 中：三视图 -->
+      <section class="oc__main" aria-label="凭据总览">
+        <div class="oc__switch" role="tablist" aria-label="视图切换" @keydown="onSwitchKey">
+          <button
+            v-for="(v, i) in VIEWS"
+            :key="v.value"
+            type="button"
+            role="tab"
+            class="oc__switch-btn"
+            :class="{ 'is-on': currentView === v.value }"
+            :aria-selected="currentView === v.value ? 'true' : 'false'"
+            :tabindex="currentView === v.value ? 0 : -1"
+            @click="currentView = v.value"
+          >
+            {{ v.label }}
+          </button>
+        </div>
+
+        <div class="oc__view">
+          <!-- 总览便当 -->
+          <template v-if="currentView === 'overview'">
+            <div class="oc__bento">
+              <CredentialHealth :counts="counts" />
+              <ExpiryWindow :rows="rows" @pick="onPick" />
+            </div>
+            <div class="oc__policy">
+              <div class="oc__policy-head">
+                <span class="oc__policy-title">服务端策略</span>
+                <span class="oc__policy-off">服务端策略未解锁</span>
+              </div>
+              <div class="oc__policy-line">
+                <input v-model="adminToken" type="password" class="oc__policy-token" placeholder="X-OAuth-Admin-Token" aria-label="OAuth 管理令牌" />
+                <button type="button" class="oc__policy-read" @click="readPolicy">读取策略</button>
+              </div>
+              <p v-if="policyError" class="oc__policy-err">{{ policyError }}</p>
+            </div>
+          </template>
+
+          <!-- 轨道：降级占位（源码事故后最小重建，轨道视图待恢复） -->
+          <template v-else-if="currentView === 'orbit'">
+            <OrbitView :rows="rows" :active-id="activeId" @pick="onPick" />
+          </template>
+
+          <!-- 时间轴 -->
+          <template v-else>
+            <TimelineView :rows="rows" :active-id="activeId" @pick="onPick" />
+          </template>
+        </div>
+      </section>
+
+      <!-- 右：检视 -->
+      <CredentialInspector
+        :row="activeRow"
+        :revealed="revealed"
+        @rotate="askRotate"
+        @edit="openEdit"
+        @remove="askRemove"
+        @reset-quota="askResetQuota"
+      />
+    </div>
+
+    <CredentialFormDialog
+      v-model="formVisible"
+      :source="editing"
+      :submitting="submitting"
+      @submit="onSubmit"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { confirmThen, message } from "@repo/core";
+
+import CredentialRowItem from "./../components/CredentialRowItem.vue";
+import CredentialInspector from "./../components/CredentialInspector.vue";
+import CredentialFormDialog from "./../components/CredentialFormDialog.vue";
+import CredentialHealth from "./../components/CredentialHealth.vue";
+import ExpiryWindow from "./../components/ExpiryWindow.vue";
+import OrbitView from "./../components/OrbitView.vue";
+import TimelineView from "./../components/TimelineView.vue";
+import {
+  STATUS_OPTIONS,
+  SORT_OPTIONS,
+  KIND_TABS,
+  useCredentials,
+  errorText,
+  type KindFilter,
+} from "./../composables/useCredentials";
+import { relativeTime } from "./../utils/credential";
+import { adminRequest, type CredentialKind, type CredentialPayload, type CredentialRow } from "./../api/oauthApi";
+
+const {
+  rows,
+  visibleRows,
+  counts,
+  kindCounts,
+  loading,
+  bootstrapped,
+  loadedAt,
+  listError,
+  partialErrors,
+  filter,
+  sortBy,
+  revealed,
+  reload,
+  retryFailed,
+  clearRevealed,
+  create,
+  update,
+  rotate,
+  remove,
+  resetCallCount,
+  runBatch,
+} = useCredentials();
+
+const refreshing = computed(() => loading.value);
+
+/** 单类失败提示文案（AppKey / AK/SK 中文名） */
+const failedKindText = computed(() =>
+  partialErrors.value
+    .map((e) => (e.kind === "APPKEY" ? "AppKey" : "AK/SK"))
+    .join(" / "),
+);
+
+const loadedText = computed(() => {
+  if (!loadedAt.value) return bootstrapped.value ? "尚未成功加载" : "加载中…";
+  return `更新于 ${relativeTime(loadedAt.value)}`;
+});
+
+/** 视图页签 */
+const VIEWS = [
+  { value: "overview", label: "总览" },
+  { value: "orbit", label: "轨道" },
+  { value: "timeline", label: "时间轴" },
+] as const;
+
+const currentView = ref<(typeof VIEWS)[number]["value"]>("overview");
+
+const switchRef = ref<HTMLElement | null>(null);
+function onSwitchKey(e: KeyboardEvent): void {
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!keys.includes(e.key)) return;
+  e.preventDefault();
+  const idx = VIEWS.findIndex((v) => v.value === currentView.value);
+  let next = idx;
+  if (e.key === "ArrowLeft") next = (idx + VIEWS.length - 1) % VIEWS.length;
+  else if (e.key === "ArrowRight") next = (idx + 1) % VIEWS.length;
+  else if (e.key === "Home") next = 0;
+  else next = VIEWS.length - 1;
+  currentView.value = VIEWS[next].value;
+}
+
+/** 选中行（按 id 从 rows 实时查，改名 / 刷新自动同步） */
+const activeId = ref("");
+const activeRow = computed<CredentialRow | null>(() => rows.value.find((r) => r.id === activeId.value) ?? null);
+
+/** 每次选中都清空一次性明文：即使点回同一条也不能让明文复活 */
+function onPick(row: CredentialRow): void {
+  if (multiMode.value) {
+    togglePicked(row.id);
+    return;
+  }
+  clearRevealed();
+  activeId.value = row.id;
+}
+
+/** 种类切换 */
+function switchKind(kind: KindFilter): void {
+  filter.kind = kind;
+  clearRevealed();
+}
+
+/** 多选与批量 */
+const multiMode = ref(false);
+const picked = reactive(new Set<string>());
+
+function toggleMultiMode(): void {
+  multiMode.value = !multiMode.value;
+  if (!multiMode.value) picked.clear();
+}
+function togglePicked(id: string): void {
+  if (picked.has(id)) picked.delete(id);
+  else picked.add(id);
+}
+function clearPicked(): void {
+  picked.clear();
+}
+
+async function runBulk(action: "disable" | "reset" | "delete"): Promise<void> {
+  const targets = visibleRows.value.filter((r) => picked.has(r.id));
+  if (!targets.length) {
+    message.info("请先勾选要处理的凭据");
+    return;
+  }
+  const label = action === "disable" ? "停用" : action === "reset" ? "重置额度" : "删除";
+  const ok = await confirmThen(message.confirm, `确定对选中的 ${targets.length} 条凭据执行「${label}」？`, `批量${label}`);
+  if (!ok) return;
+  await runBatch(targets, action, async (row) => {
+    if (action === "delete") await remove(row);
+  });
+  picked.clear();
+  multiMode.value = false;
+}
+
+/** 表单弹窗 */
+const formVisible = ref(false);
+const editing = ref<CredentialRow | null>(null);
+const submitting = ref(false);
+
+function openCreate(): void {
+  editing.value = null;
+  formVisible.value = true;
+}
+function openEdit(row: CredentialRow): void {
+  editing.value = row;
+  formVisible.value = true;
+}
+
+async function onSubmit(payload: { kind: CredentialKind; data: CredentialPayload }): Promise<void> {
+  if (submitting.value) return;
+  submitting.value = true;
+  try {
+    if (editing.value) {
+      await update(editing.value.id, editing.value.kind, payload.data);
+      message.success("凭据已更新");
+    } else {
+      const result = await create(payload.kind, payload.data);
+      activeId.value = result.id;
+      message.success(`${payload.kind === "APPKEY" ? "AppKey" : "AK/SK"} 已签发，密钥只显示这一次`);
+    }
+    formVisible.value = false;
+  } catch (e) {
+    message.error(errorText(e, "保存失败"));
+  } finally {
+    submitting.value = false;
+  }
+}
+
+async function askRotate(row: CredentialRow): Promise<void> {
+  const ok = await confirmThen(
+    message.confirm,
+    `轮换后旧的 ${row.kind === "APPKEY" ? "Secret" : "SK"} 立即失效，调用方需要同步更新。确定轮换「${row.name || "未命名凭据"}」？`,
+    "轮换确认",
+  );
+  if (!ok) return;
+  try {
+    await rotate(row);
+    activeId.value = row.id;
+    message.success("已轮换，新密钥只显示这一次");
+  } catch (e) {
+    message.error(errorText(e, "轮换失败"));
+  }
+}
+
+async function askResetQuota(row: CredentialRow): Promise<void> {
+  const ok = await confirmThen(
+    message.confirm,
+    `将「${row.name || "未命名凭据"}」的已用调用次数清零？上限与密钥不变。`,
+    "重置额度",
+  );
+  if (!ok) return;
+  try {
+    await resetCallCount(row);
+    message.success("已重置调用次数");
+  } catch (e) {
+    message.error(errorText(e, "重置失败"));
+  }
+}
+
+async function askRemove(row: CredentialRow): Promise<void> {
+  const ok = await confirmThen(
+    message.confirm,
+    `删除为逻辑删除，该凭据立即不可用。「${row.name || "未命名凭据"}」确定删除？`,
+    "删除确认",
+  );
+  if (!ok) return;
+  try {
+    await remove(row);
+    if (activeId.value === row.id) activeId.value = "";
+    message.success("已删除");
+  } catch (e) {
+    message.error(errorText(e, "删除失败"));
+  }
+}
+
+/** 服务端策略（管理令牌，原生 fetch） */
+const adminToken = ref("");
+const policyError = ref("");
+async function readPolicy(): Promise<void> {
+  policyError.value = "";
+  if (!adminToken.value.trim()) {
+    policyError.value = "请先填写管理令牌";
+    return;
+  }
+  try {
+    await adminRequest("/status", adminToken.value.trim());
+  } catch (e) {
+    policyError.value = errorText(e, "服务端策略读取失败");
+  }
+}
+
+/** 筛选（含状态）变化即收起一次性明文 */
+watch(
+  () => [filter.kind, filter.status, filter.keyword, sortBy.value],
+  () => clearRevealed(),
+);
+
+onMounted(() => {
+  void reload();
+});
 </script>
+
+<style scoped>
+.oc-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+}
+
+.oc-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+
+.oc-band__counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.oc-band__item--total strong {
+  font-size: 18px;
+  color: var(--text-primary);
+}
+
+.oc-band__item strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.oc-band__item--soon strong {
+  color: var(--sev-p3-text);
+}
+
+.oc-band__item--expired strong {
+  color: var(--sev-p1-text);
+}
+
+.oc-band__item--quota strong {
+  color: var(--sev-p2-text);
+}
+
+.oc-band__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.oc-band__time {
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.oc-band__refresh {
+  padding: 3px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc-band__refresh:hover {
+  border-color: var(--brand-500);
+  color: var(--brand-600);
+}
+
+.oc {
+  display: grid;
+  grid-template-columns: 320px 1fr 360px;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+}
+
+.oc__rail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+
+.oc__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.oc__tab {
+  flex: 1;
+  padding: 5px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__tab.is-on {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+
+}
+
+.oc__tab-num {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.oc__tools {
+  display: flex;
+  gap: 6px;
+}
+
+.oc__search {
+  flex: 1;
+  min-width: 0;
+}
+
+.oc__search input {
+  width: 100%;
+  padding: 5px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.oc__search input:focus-visible {
+  outline: none;
+  border-color: var(--brand-500);
+}
+
+.oc__sort {
+  flex: 0 0 auto;
+  padding: 5px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.oc__tool {
+  flex: 0 0 auto;
+  padding: 5px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.oc__sf {
+  padding: 2px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.oc__sf.is-on {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.oc__bulk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.oc__bulk-count {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.oc__bulk-btn {
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 11px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__bulk-btn--danger {
+  color: var(--sev-p1-text);
+  border-color: var(--sev-p1-border);
+}
+
+.oc__bulk-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.oc__partial {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid var(--sev-p3-border);
+  border-radius: var(--radius-sm);
+  background: var(--sev-p3-bg);
+  font-size: 11px;
+  color: var(--sev-p3-text);
+}
+
+.oc__partial-retry {
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--sev-p3-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 11px;
+  color: var(--sev-p3-text);
+  cursor: pointer;
+}
+
+.oc__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.oc__skrow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.oc__skbar {
+  height: 10px;
+  border-radius: 4px;
+  background: var(--bg-fill);
+}
+
+.oc__skbar--short {
+  width: 55%;
+}
+
+.oc__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: 1;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.oc__empty-sub {
+  margin: 0;
+  font-size: 11px;
+}
+
+.oc__create {
+  flex: 0 0 auto;
+  padding: 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__create:hover {
+  border-color: var(--brand-500);
+  color: var(--brand-600);
+}
+
+.oc__main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+
+.oc__switch {
+  display: flex;
+  gap: 3px;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.oc__switch-btn {
+  padding: 4px 14px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__switch-btn.is-on {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.oc__view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.oc__bento {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.oc__policy {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+
+.oc__policy-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.oc__policy-title {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.oc__policy-off {
+  font-size: 11px;
+  color: var(--sev-p3-text);
+}
+
+.oc__policy-line {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.oc__policy-token {
+  flex: 1;
+  padding: 5px 9px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+.oc__policy-read {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.oc__policy-err {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--sev-p1-text);
+}
+</style>
