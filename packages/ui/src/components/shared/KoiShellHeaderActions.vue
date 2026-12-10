@@ -1,25 +1,152 @@
 <template>
-  <div class="koi-shell-header-actions">
+  <div class="koi-shell-header-actions" :class="`koi-shell-header-actions--${size}`">
+    <!-- 业务自定义操作（ReDialog #header-actions 插槽透传），排在内置壳按钮左侧；
+         抽屉不传插槽时这里没有内容，不产生额外节点 -->
     <slot />
-    <button v-if="showMinimize" type="button" class="koi-toolbar-btn" aria-label="收起" @click="emit('minimize')">—</button>
-    <button v-if="showMaximize" type="button" class="koi-toolbar-btn" :aria-label="isMaximized ? '还原' : '最大化'" @click="emit('toggle-maximize')">{{ isMaximized ? '❐' : '□' }}</button>
-    <button v-if="showFullscreen" type="button" class="koi-toolbar-btn" :aria-label="isFullscreen ? '退出全屏' : '全屏'" @click="emit('toggle-fullscreen')">⛶</button>
-    <button type="button" class="koi-toolbar-btn koi-toolbar-btn--close" aria-label="关闭此对话框" @click="emit('close')">×</button>
+    <el-tooltip v-if="!closeOnly && showMinimize" content="最小化" placement="bottom">
+      <button type="button" class="koi-toolbar-btn" aria-label="最小化" @click="$emit('minimize')">
+        <el-icon :size="iconSize"><Minus /></el-icon>
+      </button>
+    </el-tooltip>
+    <el-tooltip
+      v-if="!closeOnly && showMaximize"
+      :content="isMaximized ? '还原' : '最大化'"
+      placement="bottom"
+    >
+      <button
+        type="button"
+        class="koi-toolbar-btn"
+        :aria-label="isMaximized ? '还原' : '最大化'"
+        @click="$emit('toggleMaximize')"
+      >
+        <el-icon :size="iconSize" v-if="!isMaximized"><Expand /></el-icon>
+        <el-icon :size="iconSize" v-else><ScaleToOriginal /></el-icon>
+      </button>
+    </el-tooltip>
+    <el-tooltip
+      v-if="!closeOnly && showFullscreen"
+      :content="isFullscreen ? '退出全屏' : '全屏'"
+      placement="bottom"
+    >
+      <button
+        type="button"
+        class="koi-toolbar-btn"
+        :aria-label="isFullscreen ? '退出全屏' : '全屏'"
+        @click="$emit('toggleFullscreen')"
+      >
+        <el-icon :size="iconSize" v-if="!isFullscreen"><FullScreen /></el-icon>
+        <el-icon :size="iconSize" v-else><Aim /></el-icon>
+      </button>
+    </el-tooltip>
+    <el-tooltip content="关闭" placement="bottom">
+      <button type="button" class="koi-toolbar-btn koi-toolbar-btn--close" aria-label="关闭" @click="$emit('close')">
+        <el-icon :size="iconSize"><Close /></el-icon>
+      </button>
+    </el-tooltip>
   </div>
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{
-  isFullscreen?: boolean; isMaximized?: boolean;
-  showMinimize?: boolean; showMaximize?: boolean; showFullscreen?: boolean;
-  /** 仅声明以拦截属性透传：size/closeOnly 不被消费，落到 DOM 会被 UnoCSS [size~="md"] 命中成 28rem 方块 */
-  size?: string; closeOnly?: boolean;
-}>(), { isFullscreen: false, isMaximized: false, showMinimize: true, showMaximize: true, showFullscreen: true });
-const emit = defineEmits<{ minimize: []; "toggle-maximize": []; "toggle-fullscreen": []; close: [] }>();
+/**
+ * 弹窗（ReDialog）/ 抽屉（ReDrawer）共用的窗口壳操作区：最小化 / 最大化 / 全屏 / 关闭。
+ *
+ * <p>两处只有视觉档位不同（弹窗头部更紧凑用 14px 图标，抽屉用 18px），
+ * 用 {@code size} 切换；行为与显隐规则完全一致，实现只有这一份。</p>
+ */
+import { computed } from "vue";
+import { Minus, Expand, ScaleToOriginal, FullScreen, Close, Aim } from "@element-plus/icons-vue";
+
+const props = withDefaults(
+  defineProps<{
+    isFullscreen: boolean;
+    /** 是否处于最大化（决定按钮的图标与提示文案） */
+    isMaximized?: boolean;
+    /** 视觉档位：sm = 弹窗头部（14px 图标），md = 抽屉头部（18px 图标） */
+    size?: "sm" | "md";
+    /** 是否显示最小化按钮 */
+    showMinimize?: boolean;
+    /** 是否显示最大化按钮 */
+    showMaximize?: boolean;
+    /** 是否显示全屏按钮 */
+    showFullscreen?: boolean;
+    /** 仅保留关闭按钮（隐藏最小化/最大化/全屏），设置类抽屉使用 */
+    closeOnly?: boolean;
+  }>(),
+  {
+    size: "sm",
+    isMaximized: false,
+    showMinimize: false,
+    showMaximize: false,
+    showFullscreen: true,
+    closeOnly: false,
+  },
+);
+
+defineEmits<{
+  minimize: [];
+  toggleMaximize: [];
+  toggleFullscreen: [];
+  close: [];
+}>();
+
+const iconSize = computed(() => (props.size === "md" ? 18 : 14));
 </script>
 
-<style scoped>
-.koi-shell-header-actions { display: inline-flex; align-items: center; gap: 2px; }
-.koi-toolbar-btn { appearance: none; border: 0; background: transparent; color: var(--el-text-color-regular); cursor: pointer; min-width: 26px; height: 26px; border-radius: 6px; }
-.koi-toolbar-btn:hover { background: var(--el-fill-color-light); }
+<style lang="scss" scoped>
+.koi-shell-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+
+  &--sm {
+    margin-left: 8px;
+  }
+
+  &--md {
+    margin-left: 12px;
+  }
+}
+
+.koi-toolbar-btn {
+  border: unset;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--el-text-color-regular);
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--rm-radius-sm);
+  background: transparent;
+  transition: background var(--rm-transition), color var(--rm-transition), transform var(--rm-transition);
+
+  &:hover {
+    color: var(--el-color-primary);
+    background: color-mix(in srgb, var(--el-color-primary-light-9) 78%, var(--el-fill-color-light));
+  }
+
+  &.koi-toolbar-btn--close:hover {
+    color: var(--el-color-danger);
+    background: color-mix(in srgb, var(--el-color-danger-light-9) 82%, var(--el-fill-color-light));
+  }
+
+  &:active {
+    transform: scale(0.96);
+  }
+  &:focus-visible { outline: 2px solid var(--rm-primary); outline-offset: 2px; }
+
+  :deep(.el-icon) {
+    font-size: 13px;
+  }
+}
+
+/* 抽屉档图标略大（原 ReDrawer 实现口径） */
+.koi-shell-header-actions--md :deep(.el-icon) {
+  font-size: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) { .koi-toolbar-btn { transition: none; } }
 </style>
