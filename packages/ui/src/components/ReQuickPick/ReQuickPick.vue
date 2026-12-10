@@ -6,13 +6,8 @@
  * 底部一排动作行（如「配置 SSH 主机…」）。↑/↓ 移动、Enter 选中、Esc 关闭、
  * Home/End 跳边缘；鼠标悬停跟随；禁用项可显示但跳过键盘导航。</p>
  *
- * <p>两种用法：</p>
- * <ul>
- *   <li><b>行内面板</b>：直接放页面里当一块区域（默认）；</li>
- *   <li><b>浮层</b>：传 {@code anchor}（触发元素或坐标），组件 Teleport 到 body
- *   定位显示，点外部 / Esc / 选中后自动关闭 —— 打开方式用 ref 调 {@code open()}，
- *   或 {@code v-model:visible} 受控。</li>
- * </ul>
+ * <p>用法：传 {@code anchor}（触发元素或坐标）时，组件 Teleport 到 body、定位在锚点下方
+ * （空间不足时翻到上方）；不传 anchor 时居中显示（VS Code Ctrl+P 那种）。</p>
  *
  * <pre>
  *   &lt;ReQuickPick
@@ -153,10 +148,22 @@ const segments = computed(() => {
   }
   const result: Array<{ key: string; group?: ReQuickPickGroup; items: ReQuickPickItem[] }> = [];
   if (headless.length) result.push({ key: "__headless", items: headless });
+  // 显式隐藏的分组连同其条目一起移除，不能被下面的兜底重新渲染出来
+  for (const group of props.groups) {
+    if (group.visible === false) byGroup.delete(group.id);
+  }
+  const emitted = new Set<string>();
   for (const group of props.groups) {
     if (group.visible === false) continue;
     const list = byGroup.get(group.id);
-    if (list?.length) result.push({ key: group.id, group, items: list });
+    if (!list?.length) continue;
+    emitted.add(group.id);
+    result.push({ key: group.id, group, items: list });
+  }
+  // 未在 groups 里声明的分组也要显示：用分组 id 当标题，避免候选被静默吞掉
+  for (const [id, list] of byGroup) {
+    if (emitted.has(id)) continue;
+    result.push({ key: id, group: { id, label: id }, items: list });
   }
   return result;
 });
@@ -169,10 +176,6 @@ const navigable = computed(() => filteredItems.value.filter((item) => !item.disa
 const activeIndex = ref(-1);
 
 const activeItem = computed(() => navigable.value[activeIndex.value] ?? null);
-
-function itemKeyOf(item: ReQuickPickItem, index: number): string {
-  return item.id ?? `__idx_${index}`;
-}
 
 watch(filteredItems, () => {
   // 列表收窄后保持焦点在合法范围；优先沿用同 id 条目
@@ -187,14 +190,15 @@ watch(shown, (open) => {
     if (props.resetOnOpen) keyword.value = "";
     activeIndex.value = navigable.value.length ? 0 : -1;
     void nextTick(() => {
-      (inputRef.value?.$el as HTMLElement | undefined)?.querySelector<HTMLElement>("input")?.focus();
+      const input = rootRef.value?.querySelector<HTMLInputElement>("input");
+      if (input) input.focus();
+      else rootRef.value?.focus();
       scrollActiveIntoView();
     });
   }
 });
 
 const rootRef = ref<HTMLElement | null>(null);
-const inputRef = ref<InstanceType<typeof ReInput> | null>(null);
 
 /** 把当前高亮条目滚进可视区；找不到就跳过（列表刚重算时节点可能还未挂载） */
 function scrollActiveIntoView(): void {
@@ -255,14 +259,21 @@ const top = ref(0);
 
 function place(): void {
   const anchor = anchorRef.value;
-  if (!anchor) return;
+  const estimatedHeight = Math.min(props.maxHeight + 128, window.innerHeight - 24);
+  if (!anchor) {
+    left.value = Math.max(8, Math.round((window.innerWidth - props.width) / 2));
+    top.value = Math.max(24, Math.round(window.innerHeight * 0.18));
+    return;
+  }
   if (anchor instanceof HTMLElement) {
     const rect = anchor.getBoundingClientRect();
     left.value = Math.max(8, Math.min(rect.left, window.innerWidth - props.width - 8));
-    top.value = Math.max(8, rect.bottom + 6);
+    const below = rect.bottom + 6;
+    const fitsBelow = below + estimatedHeight <= window.innerHeight - 8;
+    top.value = fitsBelow ? below : Math.max(8, rect.top - estimatedHeight - 6);
   } else {
     left.value = Math.max(8, Math.min(anchor.x, window.innerWidth - props.width - 8));
-    top.value = Math.max(8, anchor.y);
+    top.value = Math.max(8, Math.min(anchor.y, window.innerHeight - estimatedHeight - 8));
   }
 }
 
@@ -287,6 +298,13 @@ function onWindowResize(): void {
   if (shown.value) place();
 }
 
+/** 页面滚动时浮层跟随不到锚点，直接收起（与右键菜单一致） */
+function onScroll(event: Event): void {
+  if (!(event.target instanceof Element)) return;
+  if (rootRef.value?.contains(event.target)) return;
+  close();
+}
+
 watch(
   shown,
   (open) => {
@@ -294,9 +312,11 @@ watch(
     if (open) {
       window.addEventListener("pointerdown", onOutsidePointerDown, true);
       window.addEventListener("resize", onWindowResize);
+      window.addEventListener("scroll", onScroll, true);
     } else {
       window.removeEventListener("pointerdown", onOutsidePointerDown, true);
       window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("scroll", onScroll, true);
     }
   },
   { immediate: true },
@@ -306,6 +326,7 @@ onBeforeUnmount(() => {
   if (typeof window === "undefined") return;
   window.removeEventListener("pointerdown", onOutsidePointerDown, true);
   window.removeEventListener("resize", onWindowResize);
+  window.removeEventListener("scroll", onScroll, true);
 });
 </script>
 
@@ -317,6 +338,7 @@ onBeforeUnmount(() => {
       class="re-quick-pick"
       role="dialog"
       aria-label="快速选择"
+      tabindex="-1"
       :style="{ left: `${left}px`, top: `${top}px`, width: `${width}px`, '--re-quick-pick-max': `${maxHeight}px` }"
       @keydown="onKeydown"
       @pointerdown.stop
@@ -324,7 +346,6 @@ onBeforeUnmount(() => {
     >
       <div v-if="searchable" class="re-quick-pick__search">
         <ReInput
-          ref="inputRef"
           v-model="keyword"
           :placeholder="placeholder"
           prefix-icon="Search"
@@ -335,14 +356,20 @@ onBeforeUnmount(() => {
 
       <div class="re-quick-pick__list" role="listbox" aria-label="候选列表">
         <template v-if="segments.length">
-          <template v-for="segment in segments" :key="segment.key">
+          <div
+            v-for="segment in segments"
+            :key="segment.key"
+            class="re-quick-pick__segment"
+            role="group"
+            :aria-label="segment.group?.label"
+          >
             <div v-if="segment.group" class="re-quick-pick__group" role="presentation">
               <span class="re-quick-pick__group-label">{{ segment.group.label }}</span>
               <span v-if="segment.group.count !== undefined" class="re-quick-pick__group-count">{{ segment.group.count }}</span>
             </div>
             <button
-              v-for="item in segment.items"
-              :key="itemKeyOf(item, 0)"
+              v-for="(item, itemIndex) in segment.items"
+              :key="`${segment.key}:${item.id ?? itemIndex}`"
               type="button"
               role="option"
               class="re-quick-pick__item"
@@ -363,7 +390,7 @@ onBeforeUnmount(() => {
               <span v-if="item.shortcut" class="re-quick-pick__shortcut">{{ item.shortcut }}</span>
               <span v-if="item.detail" class="re-quick-pick__detail">{{ item.detail }}</span>
             </button>
-          </template>
+          </div>
         </template>
         <p v-else class="re-quick-pick__empty">{{ emptyText }}</p>
       </div>

@@ -332,6 +332,40 @@ interface ProcView {
   ratio: number;
   /** 子进程树层级（仅展开区子进程行使用） */
   _depth?: number;
+  /** 应用分组键（同名进程收成一组时才设置） */
+  groupKey?: string;
+  /** 该组的进程总数（仅组头行有值，>1 才显示角标） */
+  groupSize?: number;
+  /** 该组当前是否已展开 */
+  groupExpanded?: boolean;
+  /** 组内成员的缩进层级（仅展开后的成员行有值） */
+  groupDepth?: number;
+}
+
+/**
+ * 已展开的应用分组键。
+ *
+ * <p>默认折叠：同名进程（如多个 node.exe）收成一行并在名称右侧给出计数，与任务管理器
+ * 的「应用分组」一致。折叠只影响**渲染**，`view` 仍是完整列表，选中、排序、
+ * 检查器与子进程树都按真实进程计算，不会因为折叠丢数据。</p>
+ */
+const expandedGroups = ref<Set<string>>(new Set());
+
+/** 分组键：按进程名归并（大小写不敏感），没有名字时退回 pid 自成一组 */
+function groupKeyOf(raw: Record<string, any>): string {
+  const name = String(raw?.name ?? "").trim().toLowerCase();
+  return name || `pid:${numOf(raw?.pid)}`;
+}
+
+/** 展开 / 折叠一个应用分组 */
+function toggleGroup(key: string): void {
+  const next = new Set(expandedGroups.value);
+  if (next.has(key)) {
+    next.delete(key);
+  } else {
+    next.add(key);
+  }
+  expandedGroups.value = next;
 }
 
 const view = computed<ProcView[]>(() => {
@@ -360,6 +394,43 @@ const view = computed<ProcView[]>(() => {
   applySort(list);
   return list;
 });
+/**
+ * 渲染用行列表：把同名进程按「应用」折叠成一行，组头带计数角标。
+ *
+ * <p>组头沿用组内排序最靠前的那条进程（`view` 已按当前指标排好），所以组的先后
+ * 由它最忙的成员决定，与任务管理器一致。展开后其余成员依次插在组头下面并缩进一级。</p>
+ */
+const displayRows = computed<ProcView[]>(() => {
+  const buckets = new Map<string, ProcView[]>();
+  const order: string[] = [];
+  for (const p of view.value) {
+    const key = groupKeyOf(p.raw);
+    const bucket = buckets.get(key);
+    if (bucket) {
+      bucket.push(p);
+    } else {
+      buckets.set(key, [p]);
+      order.push(key);
+    }
+  }
+  const out: ProcView[] = [];
+  for (const key of order) {
+    const members = buckets.get(key) ?? [];
+    if (members.length === 1) {
+      out.push(members[0]);
+      continue;
+    }
+    const expanded = expandedGroups.value.has(key);
+    out.push({ ...members[0], groupKey: key, groupSize: members.length, groupExpanded: expanded });
+    if (expanded) {
+      for (const m of members.slice(1)) {
+        out.push({ ...m, groupKey: key, groupDepth: 1 });
+      }
+    }
+  }
+  return out;
+});
+
 const inspectedProcess = computed(() => view.value.find(p => p.pid === expandedPid.value) ?? null);
 
 /**
@@ -1234,9 +1305,9 @@ function onContextMenuSelect(command: string): void {
       </div>
 
       <div
-        v-for="p in view"
+        v-for="p in displayRows"
         :key="p.pid"
-        :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid), busy: !!busyLabelOf(p) }]"
+        :class="['proc-row', rowToneClass(p), { open: expandedPid === p.pid, picked: selected.has(p.pid), busy: !!busyLabelOf(p), group: !!p.groupSize, subgroup: !!p.groupDepth }]"
         :style="rowHighlightStyle(p)"
         @contextmenu.prevent.stop="onRowContextMenu($event, p)"
       >
@@ -1258,10 +1329,26 @@ function onContextMenuSelect(command: string): void {
               </span>
 
               <template v-for="col in visibleDefs" :key="col.id">
-                <span v-if="col.id === 'name'" class="proc-name-cell">
+                <span v-if="col.id === 'name'" class="proc-name-cell" :style="p.groupDepth ? { paddingLeft: '18px' } : undefined">
+                  <button
+                    v-if="p.groupSize"
+                    type="button"
+                    class="proc-groupcaret"
+                    :aria-expanded="p.groupExpanded"
+                    :title="p.groupExpanded ? '折叠该应用' : '展开该应用下的全部进程'"
+                    @click.stop="toggleGroup(p.groupKey!)"
+                  >{{ p.groupExpanded ? "▾" : "▸" }}</button>
                   <span class="proc-name pf-mono pf-ellipsis">{{ p.raw.name || "—" }}</span>
+                  <button
+                    v-if="p.groupSize"
+                    type="button"
+                    class="proc-groupcount"
+                    :aria-expanded="p.groupExpanded"
+                    :title="`该应用共 ${p.groupSize} 个进程，点击${p.groupExpanded ? '折叠' : '展开'}`"
+                    @click.stop="toggleGroup(p.groupKey!)"
+                  >{{ p.groupSize }}</button>
                   <span
-                    v-if="pageChildCount(p.pid) > 0"
+                    v-else-if="pageChildCount(p.pid) > 0"
                     class="proc-childcount"
                     :title="`本页内该进程有 ${pageChildCount(p.pid)} 个子进程`"
                   >{{ pageChildCount(p.pid) }}</span>
@@ -1911,6 +1998,47 @@ function onContextMenuSelect(command: string): void {
   line-height: 16px;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+/* 应用分组：组头行的展开箭头与进程数角标（可点，与子进程角标区分） */
+.proc-groupcaret {
+  flex: none;
+  width: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.proc-groupcaret:hover {
+  color: var(--text-primary);
+}
+.proc-groupcount {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-full, 50%);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 10.5px;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.proc-groupcount:hover {
+  border-color: var(--brand-500);
+  color: var(--brand-600);
+}
+.proc-row.group .proc-name {
+  font-weight: 650;
+}
+.proc-row.subgroup {
+  background: var(--bg-fill);
 }
 .proc-bar-wrap {
   display: block;

@@ -40,16 +40,20 @@ const actions: ReQuickPickAction[] = [
 
 ## 显隐与定位
 
-- 浮层模式：传 `anchor`（触发元素或 `{x, y}` 坐标），组件 Teleport 到 body、定位在锚点下方；ref 调 `picker.value.open(btnEl)` 打开，或 `v-model:visible` 受控。
-- 点浮层外 / Esc / 选中一条 → 自动关闭；选中后 `close()` 不打扰业务后续（如再打开第二个 picker 串联）。
+- 传 `anchor`（触发元素或 `{x, y}` 坐标）时，浮层 Teleport 到 body、定位在锚点下方；空间不足自动翻到上方。
+- 不传 `anchor` 时按视口居中偏上显示（VS Code `Ctrl+P` 那种）。
+- ref 调 `picker.value.open(btnEl)` 打开，或 `v-model:visible` 受控。
+- 点浮层外 / Esc / 选中一条 → 自动关闭。
 - `open()` 时默认清空上次的搜索词（`resetOnOpen`，传 false 关闭）。
 
 ## 参数
 
 | 参数 | 用途 |
 | --- | --- |
+| `v-model:visible` | 浮层显隐；不绑定时用 ref 的 `open()` / `close()` |
+| `anchor` | 触发元素或 `{x, y}` 坐标；不传则居中显示 |
 | `items` | 候选条目：`{ id?, label, description?, detail?, icon?, shortcut?, disabled?, active?, group?, visible?, data? }` |
-| `groups` | 分组定义：`{ id, label, count?, collapsed?, visible? }`；条目按 `item.group` 归组，未归组条目在最前（无标题） |
+| `groups` | 分组定义：`{ id, label, count?, visible? }`；条目按 `item.group` 归组，未归组条目在最前（无标题）；未声明的分组用 id 当标题兜底显示 |
 | `actions` | 底部操作行：`{ id, label, icon?, description?, disabled? }` |
 | `placeholder` / `searchable` / `filterable` | 搜索框文案与行为；`filterable=false` 时搜索词只通过 `search` 事件交给业务自己过滤 |
 | `width` / `maxHeight` | 浮层宽度（默认 420）与候选区最大高度（默认 360，内部滚动） |

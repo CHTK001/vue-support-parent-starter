@@ -32,8 +32,6 @@ export interface ReQuickPickGroup {
   label: string;
   /** 右侧计数（不传则不显示） */
   count?: number;
-  /** 收起状态下的箭头图标名覆盖（默认 ArrowRight / ArrowDown） */
-  collapsed?: boolean;
   /** 是否隐藏 */
   visible?: boolean;
 }
