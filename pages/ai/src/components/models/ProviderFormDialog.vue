@@ -359,6 +359,7 @@ const externalVisible = ref(false)
 
 const form = reactive({
   name: '',
+  logo: '',
   protocol: 'openai',
   apiUrl: '',
   apiKey: '',
@@ -418,6 +419,9 @@ const form = reactive({
   maxConcurrency: null as number | null,
   maxAccounts: null as number | null,
   rpm: null as number | null,
+  // 按成员（Key）的 AND 限制：索引 → {concurrency, balance, token, weight}；
+  // 落库在 extra.member_limits（按 Key 尾 4 位），空值表示该项不限
+  memberLimits: {} as Record<number, { concurrency: any; balance: any; token: any; weight: any }>,
 })
 
 /**
@@ -606,6 +610,21 @@ const buildExtra = () => {
     auto_switch_on_rate_limit: form.autoSwitchOnRateLimit,
     custom_headers: parseHeaders(form.customHeaders),
   }
+  // 按成员（Key）的 AND 限制：按 Key 尾 4 位落 extra.member_limits；全空则删键
+  const memberLimits: Record<string, any> = {}
+  apiKeyList.value.forEach((key, idx) => {
+    const tail = String(key || '').trim().slice(-4)
+    if (!tail) return
+    const limits = form.memberLimits[idx] || {}
+    const entry: Record<string, any> = {}
+    if (limits.concurrency !== '' && limits.concurrency != null) entry.concurrency = Number(limits.concurrency)
+    if (limits.balance !== '' && limits.balance != null) entry.balance_limit = Number(limits.balance)
+    if (limits.token !== '' && limits.token != null) entry.token_limit = Number(limits.token)
+    if (limits.weight !== '' && limits.weight != null) entry.weight = Number(limits.weight)
+    if (Object.keys(entry).length) memberLimits[tail] = entry
+  })
+  if (Object.keys(memberLimits).length) extra.member_limits = memberLimits
+  else delete extra.member_limits
   // 多协议端点：只落有值的协议，空值删键（避免把历史端点留成脏数据）
   const endpoints: Record<string, string> = {}
   for (const key of ['openai', 'openai-response', 'anthropic']) {
@@ -730,7 +749,13 @@ const buildExtra = () => {
 
 watch(apiKeyList, (list) => {
   form.apiKey = list.filter(k => k.trim()).join(',')
-})
+  // 每个 Key 行都要有可绑定的限制对象，避免模板 v-model 读到 undefined
+  list.forEach((_, index) => {
+    if (!form.memberLimits[index]) {
+      form.memberLimits[index] = { concurrency: '', balance: '', token: '', weight: '' }
+    }
+  })
+}, { immediate: true })
 
 /** 当前供应商是否是免费渠道：模型清单来自渠道管理，按所选模型自动切上游 */
 const isFreeChannelProvider = computed(() => {
@@ -869,7 +894,7 @@ const resetForm = () => {
   platformDirty.value = false
   originalPlatform.value = ''
   Object.assign(form, {
-    name: '', protocol: 'openai', apiUrl: '', apiKey: '', proxyUrl: '',
+    name: '', logo: '', protocol: 'openai', apiUrl: '', apiKey: '', proxyUrl: '',
     loadStrategy: 'failover', autoSwitchOnRateLimit: true, customHeaders: '',
     existingKeyCount: 0, existingKeyMask: '',
     accessToken: '', existingAccessTokenMask: '', hasExistingAccessToken: false,
@@ -878,6 +903,7 @@ const resetForm = () => {
     endpoints: { openai: '', 'openai-response': '', anthropic: '' },
     extraBodyText: '', passthroughReq: '', passthroughResp: '',
     maxConcurrency: null, maxAccounts: null, rpm: null,
+    memberLimits: {},
     metricsUrl: '',
     creditUrl: '',
     creditUa: '', creditHeadersText: '',
@@ -962,6 +988,8 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   // rawPlatform 是库里的真实平台；provider.provider 是品牌推断值，不能用来判断是否已内置
   originalPlatform.value = String(provider.rawPlatform || provider.platform || brand || '').toLowerCase()
   form.name = provider.name
+  // 供应商 Logo：库里显式配置的地址；留空由后端按 baseUrl 自动解析，前端再回退品牌/首字母
+  form.logo = provider.logo || ''
   form.protocol = isChatGptProvider.value ? 'openai-response' : (provider.protocol || 'openai')
   form.apiUrl = provider.apiUrl || provider.base_url || provider.url || ''
   // ONNX 的 base_url 是后端写死的占位值（ai.onnx.base-url，默认 http://127.0.0.1:8080/v1），
@@ -1037,6 +1065,21 @@ const openEdit = (provider: any, opts?: { focusSection?: 'balance' }) => {
   form.maxConcurrency = numOrNull(origExtra.value.max_concurrency)
   form.maxAccounts = numOrNull(origExtra.value.max_accounts)
   form.rpm = numOrNull(origExtra.value.requests_per_minute)
+  // 按成员限制回显：extra.member_limits 以 Key 尾 4 位为键，映射回当前 Key 行索引
+  form.memberLimits = {}
+  const savedMemberLimits = (origExtra.value.member_limits && typeof origExtra.value.member_limits === 'object')
+    ? origExtra.value.member_limits as Record<string, any> : {}
+  ;(provider.api_keys || provider.apiKeyList || []).forEach((k: string, idx: number) => {
+    const tail = String(k || '').trim().slice(-4)
+    if (tail && savedMemberLimits[tail]) {
+      form.memberLimits[idx] = {
+        concurrency: savedMemberLimits[tail].concurrency ?? '',
+        balance: savedMemberLimits[tail].balance_limit ?? '',
+        token: savedMemberLimits[tail].token_limit ?? '',
+        weight: savedMemberLimits[tail].weight ?? '',
+      }
+    }
+  })
   form.authMode = deriveAuthMode(
     provider.authScheme ?? provider.auth_scheme,
     provider.authHeader ?? provider.extra?.auth_header,
@@ -1090,6 +1133,14 @@ const removeApiKeyAt = (index: number) => {
       else if (i > index) next[i - 1] = showKey.value[i]
     })
     showKey.value = next
+    // 成员限制同样按行下标记录：删除中间行后整体前移，避免限制套到别的 Key 上
+    const nextLimits: Record<number, { concurrency: any; balance: any; token: any; weight: any }> = {}
+    Object.keys(form.memberLimits).forEach((k) => {
+      const i = Number(k)
+      if (i < index) nextLimits[i] = form.memberLimits[i]
+      else if (i > index) nextLimits[i - 1] = form.memberLimits[i]
+    })
+    form.memberLimits = nextLimits
   } else if (apiKeyList.value.length === 1) {
     apiKeyList.value[0] = ''
   }
@@ -1666,6 +1717,8 @@ const handleSave = async () => {
     updateData.name = form.name
     if (platformDirty.value) updateData.platform = providerType.value
     updateData.protocol = form.protocol
+    // 供应商 Logo：空串 = 清除后由后端按 baseUrl 自动解析
+    updateData.logo = form.logo.trim()
     await apiService.updateProvider(providerId.value, updateData)
     message.success(t('settings.models.providerUpdated'))
   } else {
@@ -1694,6 +1747,8 @@ const handleSave = async () => {
       protocol: isLocalProvider.value ? undefined : form.protocol,
       extra: buildExtra(),
     }
+    // 供应商 Logo：显式地址；留空由后端按 baseUrl 自动解析站点图标
+    if (form.logo.trim()) payload.logo = form.logo.trim()
     // 账号渠道 provider 凭据由渠道管理页绑定（sys_ai_provider_connection），表单不采集 api_key
     // 路由组同样不采集：成员留在模型库，成员自己的 Key 在成员行上维护
     // 免登录渠道也没有 Key：内置客户端按渠道自身登录态发请求
@@ -1809,7 +1864,7 @@ const protocolOptions = [
         <button v-if="selectedTemplate" class="pf-back-btn" title="返回模板库" @click="handleBack">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
         </button>
-        <ProviderLogo v-else :pid="providerType" :name="form.name" size="sm" />
+        <ProviderLogo v-else :logo="form.logo" :pid="providerType" :name="form.name" size="sm" />
         <div class="pf-header-meta">
           <span class="pf-header-title">
             {{ dialogTitle }}
@@ -1831,6 +1886,14 @@ const protocolOptions = [
         <span class="pf-line-label"><span class="pf-req">*</span>{{ t('settings.models.name') }}</span>
         <div class="pf-line-ctrl">
           <el-input v-model="form.name" :placeholder="t('settings.models.namePlaceholder')" clearable />
+        </div>
+      </div>
+
+      <!-- 供应商 Logo：显式地址优先；留空由后端按 baseUrl 解析站点图标，再回退品牌图 / 首字母 -->
+      <div class="pf-line">
+        <span class="pf-line-label">Logo</span>
+        <div class="pf-line-ctrl">
+          <el-input v-model="form.logo" placeholder="可选，图标地址（留空自动按 baseUrl 解析，失败回退首字母）" clearable />
         </div>
       </div>
 
@@ -2188,6 +2251,14 @@ const protocolOptions = [
                 >
                   <el-icon :size="14"><Delete24Regular /></el-icon>
                 </button>
+                <!-- 该 Key 的配额（AND 条件）：并发 / 余额(USD) / token / 权重，留空=不限 -->
+                <div v-if="apiKeyList[index]" class="key-limits">
+                  <span class="key-limits-cap">限制</span>
+                  <el-input v-model="form.memberLimits[index].concurrency" type="number" placeholder="并发" title="并发上限（留空不限）" />
+                  <el-input v-model="form.memberLimits[index].balance" type="number" placeholder="余额$" title="累计成本上限（USD，留空不限）" />
+                  <el-input v-model="form.memberLimits[index].token" type="number" placeholder="token" title="累计 token 上限（留空不限）" />
+                  <el-input v-model="form.memberLimits[index].weight" type="number" placeholder="权重" title="按权重策略使用（默认 1）" />
+                </div>
               </div>
             </div>
 
@@ -2983,8 +3054,12 @@ const protocolOptions = [
 
 /* Key 管理 */
 .pf-keys { display: flex; flex-direction: column; gap: 6px; }
-.key-row { display: flex; align-items: center; gap: 6px; }
+.key-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .key-row .el-input { flex: 1; }
+/* 每个 Key 的配额：独占一行、四格等宽，留空表示该项不限 */
+.key-limits { flex-basis: 100%; display: flex; align-items: center; gap: 6px; margin: -2px 0 4px 22px; }
+.key-limits-cap { font-size: 11px; color: var(--el-text-color-secondary); white-space: nowrap; }
+.key-limits .el-input { flex: 1 1 0; min-width: 0; }
 .key-eye {
   border: none;
   background: transparent;

@@ -908,14 +908,6 @@
     <!-- 新增 / 编辑 Cookie -->
     <CookieDialog v-model="cookieFormVisible" :cookie="editingCookie" @saved="onCookieSaved" />
 
-    <!-- 邮箱收发 / 短信发信：邮箱走 IMAP / SMTP，短信走 MessagePush -->
-    <MailboxDrawer
-      v-model="mailboxVisible"
-      :account="mailboxAccount"
-      :console-url="mailboxAccount ? accountConsoleUrl(mailboxAccount) : ''"
-      @unread="onMailboxUnread"
-    />
-
     <!-- 轮换后的一次性明文 -->
     <ReDialog v-model="secretVisible" title="新的 Secret" width="520px" append-to-body destroy-on-close>
       <div class="secret-box">
@@ -954,7 +946,6 @@ import ReTag from '@repo/ui/re-tag';
 import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split';
 
 import AccountFormDialog from '../components/AccountFormDialog.vue';
-import MailboxDrawer from '../components/MailboxDrawer.vue';
 import RailScrollList from '../components/RailScrollList.vue';
 import AppKeyDialog from './components/AppKeyDialog.vue';
 import CookieDialog from './components/CookieDialog.vue';
@@ -1001,7 +992,6 @@ import {
   readCapabilityKeys,
   type AccountCapabilityTag,
 } from '../capabilities';
-import { accountConsoleUrl } from '../utils/accountLinks';
 import { confirmThen } from '../../shared/confirmThen';
 import { copyText } from '../../shared/clipboard';
 import { errorText } from '../../shared/errorText';
@@ -1313,22 +1303,12 @@ const secretVisible = ref(false);
 const secretValue = ref('');
 const secretName = ref('');
 
-/** 邮箱收发 / 短信发信抽屉（邮箱 IMAP、短信 MessagePush） */
-const mailboxVisible = ref(false);
-const mailboxAccount = ref<SysAccount | null>(null);
-/** 账号 → 收件箱未读数（抽屉打开后回填，用于页签角标；不预拉免得多开 IMAP 会话） */
+/** 账号 → 收件箱未读数（新邮件推送回填，用于页签角标；不预拉 IMAP） */
 const unreadByAccount = reactive<Record<string, number>>({});
 
 /** 取某账号的未读数 */
 function unreadOf(accountId?: string): number {
   return accountId ? unreadByAccount[accountId] || 0 : 0;
-}
-
-/** 抽屉回报的未读数 */
-function onMailboxUnread(value: number): void {
-  const id = mailboxAccount.value?.accountId;
-  if (!id) return;
-  unreadByAccount[id] = value || 0;
 }
 
 /** 新邮件推送（服务端轮询发现新邮件后经账号 SSE 广播） */
@@ -2998,8 +2978,8 @@ function onSaved(saved: SysAccount): void {
 /**
  * 打开邮箱或写短信。
  *
- * <p>不再跳向外部门户：邮箱走 IMAP 收信 + SMTP 发信，短信走 MessagePush
- * 且没有收件箱，全部在应用内抽屉里完成，因此这里只负责把账号交给抽屉。</p>
+ * <p>邮箱走 IMAP 收信 + SMTP 发信，短信走 MessagePush 且没有收件箱；
+ * 完整界面在独立页 {@code MailboxView}（三栏工作台），这里只负责带账号跳过去。</p>
  *
  * @param row 账号
  */
@@ -3009,8 +2989,7 @@ function openConsole(row: SysAccount | null): void {
     message.warning('该账号种类没有邮箱或短信发信能力');
     return;
   }
-  mailboxAccount.value = row;
-  mailboxVisible.value = true;
+  void router.push({ path: '/account/mailbox', query: { accountId: row.accountId } });
 }
 
 /**

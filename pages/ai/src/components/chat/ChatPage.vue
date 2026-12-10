@@ -488,6 +488,10 @@ function handleSubAgentClosed(event: any) {
   const payload = event.payload || {};
   const subSessionId = payload.subSessionId;
   if (!subSessionId) return;
+  if (payload.status === 'CLOSED') {
+    closeSubAgentTab(subSessionId);
+    return;
+  }
 
   const run = subSessions.value.find(item => item.id === subSessionId);
   if (!run) return;
@@ -905,7 +909,7 @@ const fetchSession = async (sessionId: string) => {
     try {
       const subRes: any = await sessionAgentApi.listSubSessions(sessionId);
       const subItems = subRes?.data?.data?.items ?? subRes?.data?.items ?? subRes?.items;
-      if (Array.isArray(subItems)) subs = subItems;
+      if (Array.isArray(subItems)) subs = subItems.filter((sub) => sub.status !== 'CLOSED');
     } catch (subError) {
       console.warn('加载子会话列表失败:', subError);
     }

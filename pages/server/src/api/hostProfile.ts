@@ -11,6 +11,63 @@ import { http, unwrapResult } from "@repo/utils";
 
 const unwrap = <T>(res: any): T => unwrapResult<T>(res);
 
+/**
+ * 主机概览信息（后端 HostInfoVO 的镜像）。
+ *
+ * <p>只声明前端消费的字段；通道给不出的指标一律为 {@code null} 或 {@code undefined}，
+ * 界面按「通道未提供」显示，不编造数值。硬件明细（每核占用 / 主频 / 温度 / 功耗 /
+ * GPU / 句柄 / 缓存 / 页面文件）只有概览刷新时才采集。</p>
+ */
+export interface HostProfileInfo {
+  hostname?: string | null;
+  os?: string | null;
+  osName?: string | null;
+  osVersion?: string | null;
+  arch?: string | null;
+  cpuCores?: number | null;
+  cpuName?: string | null;
+  cpuPercent?: number | null;
+  /** 每个逻辑核的占用率（0-100，下标即核序号）；通道未提供为 null */
+  cpuCoreUsage?: number[] | null;
+  /** CPU 当前主频（MHz，Win32_Processor.CurrentClockSpeed）；未提供为 null */
+  cpuFreqMhz?: number | null;
+  /** CPU 温度（℃）；系统接口拿不到时为 null，不猜值 */
+  cpuTempC?: number | null;
+  /** CPU 功耗（W）；需厂商 SDK，当前恒为 null */
+  cpuPowerW?: number | null;
+  /** GPU 占用率（0-100，按 GPU Engine 各实例求和并封顶）；未提供为 null */
+  gpuPercent?: number | null;
+  /** GPU 温度（℃）；需厂商 SDK，当前恒为 null */
+  gpuTempC?: number | null;
+  /** GPU 功耗（W）；需厂商 SDK，当前恒为 null */
+  gpuPowerW?: number | null;
+  /** 全机句柄总数（各进程 HandleCount 之和）；未提供为 null */
+  handleCount?: number | null;
+  /** 系统缓存字节（Win32_PerfFormattedData_PerfOS_Memory.CacheBytes）；未提供为 null */
+  cachedBytes?: number | null;
+  /** 页面文件已用（MB，多分区求和）；未提供为 null */
+  pagefileUsedMb?: number | null;
+  /** 页面文件总量（MB，多分区求和）；未提供为 null */
+  pagefileTotalMb?: number | null;
+  memoryMb?: number | null;
+  memoryTotalMb?: number | null;
+  memoryUsedMb?: number | null;
+  memoryUsage?: number | null;
+  diskTotalGb?: number | null;
+  diskUsedGb?: number | null;
+  diskReadKbs?: number | null;
+  diskWriteKbs?: number | null;
+  processCount?: number | null;
+  threadCount?: number | null;
+  networkRxKb?: number | null;
+  networkTxKb?: number | null;
+  networkPercent?: number | null;
+  gpu?: string | null;
+  uptimeSec?: number | null;
+  javaVersion?: string | null;
+  [key: string]: unknown;
+}
+
 /* ==================== 主机画像（数据全部来自目标机 Agent） ==================== */
 
 /** 画像概览负载 */
@@ -112,6 +169,57 @@ export const unsubscribeHostSummary = (clientId: string) =>
     .query({ clientId })
     .timeout(15_000)
     .then(r => unwrap<void>(r));
+
+/* ==================== 启动项（登录 / 开机自动运行的程序） ==================== */
+
+/**
+ * 启动项（字段与后端 {@code StartupItemVO} 一一对应）。
+ *
+ * <p>{@code enabled} 为 {@code null} 表示<b>该来源没有「启用 / 禁用」这个概念</b>
+ * （注册表 Run 项没有 StartupApproved 记录、init.d 脚本由 chkconfig 维护），
+ * 界面显示「—」而不是「已禁用」；{@code command} / {@code location} 为空串时同样显示「—」。</p>
+ */
+export interface StartupItem {
+  /** 显示名：注册表值名 / 文件名 / 计划任务名 / 服务单元名 */
+  name: string;
+  /** 命令行或目标路径 */
+  command: string;
+  /** 来源：注册表用户 / 注册表系统 / 启动文件夹 / 计划任务 / systemd 服务 / init.d 脚本 */
+  source: string;
+  /** true 已启用 / false 已禁用 / null 该来源没有该状态 */
+  enabled: boolean | null;
+  /** 作用域：user / system */
+  scope: string;
+  /** 注册表键路径 / 启动文件夹路径 / 计划任务路径；无对应概念时为空串 */
+  location: string;
+}
+
+/**
+ * 拉取目标主机的启动项。
+ *
+ * <p>通道不支持该能力时后端返回失败（而不是空数组），调用方据此区分
+ * 「该主机客户端未提供该能力」与「确实没有启动项」。</p>
+ *
+ * @param hostId 主机 id
+ */
+export const fetchStartupItems = (hostId: number) =>
+  http().get(`/ms/server/host/profile/${hostId}/startup-items`)
+    // 计划任务枚举 + 注册表读取在远端通道上较慢，放宽到 90s
+    .timeout(90_000)
+    .then(r => unwrap<StartupItem[]>(r));
+
+/**
+ * 启用 / 禁用一项启动项（后端写后回读确认）。
+ *
+ * @param hostId  主机 id
+ * @param item    启动项（定位用其 name / source / location / scope）
+ * @param enabled true 启用、false 禁用
+ */
+export const setStartupItemEnabled = (hostId: number, item: StartupItem, enabled: boolean) =>
+  http().post(`/ms/server/host/profile/${hostId}/startup-items/${encodeURIComponent(item.name)}/enabled`)
+    .data({ ...item, enabled })
+    .timeout(120_000)
+    .then(r => unwrap<string>(r));
 
 /* ==================== 高亮规则 ==================== */
 

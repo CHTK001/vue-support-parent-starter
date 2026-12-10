@@ -2268,17 +2268,32 @@ function closeFocus(): void {
 }
 
 onMounted(() => {
-  void reloadAll();
-  // 空闲预取 edit/share 路由 chunk（不含 office 编辑器）：新标签页打开时命中缓存。
-  // 延迟到列表首屏渲染后，避免和列表数据/封面抢占首屏带宽。
-  window.setTimeout(preloadRouteChunks, 1500);
+  void reloadAll().then(() => {
+    // 列表就绪后再预取，确保能判断是否存在 office 文档；延迟 800ms 错开首屏。
+    window.setTimeout(preloadRouteChunks, 800);
+  }).catch(() => undefined);
   // 用户下拉延后到打开「新建 / 权限」对话框时再拉，进页面不需要它
 });
 
-/** 预取编辑/分享路由 chunk（text 编辑器随 EditView 静态加载；office 仍按悬停/点击预取） */
+/**
+ * 预取编辑/分享路由 chunk；列表里存在 office 文档时一并预取编辑器（含 office-engine）。
+ *
+ * <p>text 编辑器随 EditView 静态加载；office 大 chunk 只在确有 office 文档、且不是
+ * 省流量/2G 网络时预热，避免所有访问者都为大依赖付费。新标签页与当前页共享 HTTP 缓存。</p>
+ */
 function preloadRouteChunks(): void {
   void import("../views/FileCollabEditView.vue");
   void import("../views/FileCollabShareView.vue");
+  const hasOffice = allDocs.value.some((d) => d.type === "excel" || d.type === "word");
+  if (!hasOffice) return;
+  const conn = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  const slow = conn?.saveData === true
+    || (typeof conn?.effectiveType === "string" && /(^|-)2g$/.test(conn.effectiveType));
+  if (!slow) {
+    void import("../components/collab/FileCollabEditor.vue");
+  }
 }
 
 onBeforeUnmount(() => {

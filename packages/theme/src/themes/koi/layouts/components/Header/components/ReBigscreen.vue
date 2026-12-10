@@ -34,21 +34,29 @@
       <component :is="page" v-if="page" />
       <div v-else-if="loading" class="bigscreen-stage__state" role="status">正在加载大屏…</div>
       <div v-else-if="error" class="bigscreen-stage__state bigscreen-stage__state--error" role="alert">
-        {{ error }}
+        <span>{{ error }}</span>
+        <button v-if="canRetry" type="button" class="bigscreen-stage__retry" @click="open">重试</button>
       </div>
     </div>
   </ReDialog>
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, type Component } from "vue";
+import { computed, ref, shallowRef, watch, type Component } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
+import { hasMonitorMenuAccess } from "./headerPermissions";
 
 const visible = ref(false);
 const loading = ref(false);
 const error = ref("");
+const canRetry = ref(false);
 const page = shallowRef<Component>();
+const monitorMenuAccess = computed(() => hasMonitorMenuAccess());
+
+watch(monitorMenuAccess, (allowed) => {
+  if (!allowed) visible.value = false;
+});
 
 /**
  * 打开大屏弹层。
@@ -56,21 +64,25 @@ const page = shallowRef<Component>();
  * - 首次打开按注册表懒加载，失败把真实原因显示在弹层里。
  */
 function open(): void {
+  if (!monitorMenuAccess.value) return;
   visible.value = true;
   if (page.value || loading.value) return;
   const load = readHeaderBigscreenLoader();
   if (!load) {
     error.value = "当前应用未注册大屏页面";
+    canRetry.value = false;
     return;
   }
   loading.value = true;
   error.value = "";
+  canRetry.value = false;
   load()
     .then((resolved) => {
       page.value = resolved;
     })
     .catch((reason: unknown) => {
       error.value = `大屏加载失败：${reason instanceof Error ? reason.message : String(reason)}`;
+      canRetry.value = true;
     })
     .finally(() => {
       loading.value = false;
@@ -113,6 +125,8 @@ function open(): void {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-direction: column;
+  gap: 0.75rem;
   height: 100%;
   color: var(--text-secondary);
   font-size: 0.9rem;
@@ -120,5 +134,14 @@ function open(): void {
   &--error {
     color: var(--el-color-danger);
   }
+}
+
+.bigscreen-stage__retry {
+  padding: 0.35rem 0.8rem;
+  color: var(--brand-500);
+  cursor: pointer;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-sm);
 }
 </style>

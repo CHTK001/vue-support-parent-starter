@@ -58,6 +58,7 @@
   --metric-net: #06b6d4;
   --metric-jvm: #14b8a6;
   --metric-redis: #ef4444;
+  --metric-gpu: #8b5cf6;
   --metric-db: #0ea5e9;
   /* 消息中间件（MQ）分组语义色；与 VNC 协议同值，沿用 --metric-* → --proto-* 别名先例 */
   --metric-message: var(--proto-vnc);
@@ -215,6 +216,11 @@
   --font-size-heading: 24px;
   --font-size-display: 36px;
   --font-family-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* 体系默认正文字体：Segoe UI 随项目内置（woff2），各端渲染一致；CJK 由后续中文字体逐字回落。
+     组件与页面一律引用本令牌，不另写字面量字体栈。 */
+  --font-family-base: "Segoe UI", "Segoe UI Variable Text", -apple-system,
+    BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+    "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
   --control-height-sm: 28px;
   --control-height-md: 36px;
   --control-height-lg: 44px;
@@ -294,9 +300,7 @@ html,
 body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Microsoft YaHei", system-ui, sans-serif;
+  font-family: var(--font-family-base);
 }
 ::selection {
   background: var(--selection-bg);

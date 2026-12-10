@@ -685,7 +685,7 @@ onBeforeUnmount(leavePage);
       <template #toolbar>
         <ReSegmented :model-value="quickResult" :options="[{ label: '全部', value: 'ALL' }, { label: '失败', value: 'FAILURE' }, { label: '跳过', value: 'SKIPPED' }, { label: '成功', value: 'SUCCESS' }]" aria-label="日志结果快捷筛选" @update:model-value="selectQuickResult" />
         <span class="collect-hint">保留</span>
-        <ReInputNumber v-model="retentionDays"  :min="0" :max="3650" controls-position="right"
+        <ReInputNumber v-model="retentionDays" :min="0" :max="3650"
                        style="width: 104px" aria-label="日志保留天数"/>
         <span class="collect-hint collect-hint--muted">{{ retentionDays === 0 ? "天（0=清空全部）" : "天" }}</span>
         <ReButton

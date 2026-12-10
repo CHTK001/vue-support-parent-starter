@@ -205,6 +205,16 @@ export interface ModelApi {
   createModel(data: any): Promise<Model>;
   updateModel(modelId: string, data: any): Promise<Model>;
   /**
+   * 手动设置单个模型价格（输入/输出/缓存读/缓存写，USD per 百万 token）。
+   * 显式改价即写入价格库并锁定，后续同步不再覆盖。
+   */
+  saveModelPrice(data: {
+    provider_id: string;
+    model: string;
+    prices: Record<string, number | null>;
+    locked?: string[];
+  }): Promise<any>;
+  /**
    * 别名最小更新：body 只带 provider_id + model + alias。
    * 不走 buildProviderModelBody（它会把缺省 capabilities 补成 chat、冲掉模型既有配置）；
    * 后端 applyModelInput 按字段存在与否覆盖，只送 alias 就只改别名。
@@ -403,6 +413,7 @@ function buildProviderModelBody(data: any) {
   for (const key of [
     "attachment", "reasoning", "tool_call", "temperature_supported", "open_weights",
     "family", "knowledge", "release_date", "last_updated", "modalities", "thinking_efforts",
+    "system_prompt",
   ]) {
     if (data[key] !== undefined) {
       model[key] = data[key];
@@ -476,6 +487,16 @@ export const modelApi: ModelApi = {
   // provider_id + model 定位复合主键，这里仅保留形参以维持调用契约
   async updateModel(this: ApiContext, modelId: string, data: any) {
     return await rawApi.put('/api/provider-models', buildProviderModelBody(data));
+  },
+
+  /** 手动设置单个模型价格：显式改价即锁定，价格库为权威来源。 */
+  async saveModelPrice(this: ApiContext, data: {
+    provider_id: string;
+    model: string;
+    prices: Record<string, number | null>;
+    locked?: string[];
+  }) {
+    return await rawApi.put('/api/provider-models/price', data);
   },
 
   /**

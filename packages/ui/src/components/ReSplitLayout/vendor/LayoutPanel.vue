@@ -12,7 +12,7 @@
  * 就按左/右/上/下换顺序（不是拆分新面板），即 `A | B | C` 把 B 拖到 A 左侧
  * → `B | A | C`。</p>
  */
-import { ref, computed, inject, type Component } from 'vue';
+import { ref, computed, inject, unref, type Component, type ComputedRef } from 'vue';
 import type { PanelNode } from './useLayout';
 
 const props = defineProps<{
@@ -29,6 +29,8 @@ const movePanel = inject<
 >('movePanel', () => {});  // 独立使用 SplitLayout 时退化为无操作
 const panelContent = inject<Component>('layoutPanelContent', null as any);
 const tabIconComponent = inject<Component>('layoutTabIcon', null as any);
+const showTabs = inject<ComputedRef<boolean>>('split-layout-show-tabs');
+const tabsVisible = computed(() => unref(showTabs) ?? true);
 
 const activeTab = computed(() => {
   return props.panel.tabs.find((t) => t.id === props.panel.activeTabId) ?? props.panel.tabs[0];
@@ -80,6 +82,7 @@ function onTabBarDragOver(e: DragEvent) {
 }
 
 function onContentDragOver(e: DragEvent) {
+  if (!tabsVisible.value) return;
   e.preventDefault();
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
   tabDropIndex.value = null;
@@ -132,6 +135,7 @@ function onPanelDragEnd(e: DragEvent): void {
 }
 
 function onDrop(e: DragEvent) {
+  if (!tabsVisible.value) return;
   e.preventDefault();
   const data = e.dataTransfer?.getData('application/json');
   const currentDropZone = dropZone.value;
@@ -268,6 +272,7 @@ const tabInsertLineStyle = computed(() => {
 <template>
   <div class="layout-panel" :data-panel-id="panel.id">
     <div
+      v-if="tabsVisible"
       ref="tabBarEl"
       class="panel-tab-bar"
       @dragover="onTabBarDragOver"

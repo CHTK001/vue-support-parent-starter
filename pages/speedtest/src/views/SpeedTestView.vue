@@ -25,14 +25,17 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import {
   fetchSpeedTestCapability,
+  fetchSpeedTestSettings,
   fetchSpeedTestTargets,
   runSpeedTest,
+  saveSpeedTestSettings,
   type SpeedTestCapability,
   type SpeedTestCategory,
   type SpeedTestDirection,
   type SpeedTestMode,
   type SpeedTestReport,
   type SpeedTestResult,
+  type SpeedTestSettings,
   type SpeedTestTarget,
 } from "../api/speedtestApi";
 
@@ -186,6 +189,69 @@ const internetCount = computed(() => capability.value?.internetCount ?? 0);
 /** 总计模式汇总（per-ip 模式汇总为空，只展示明细） */
 const showSummary = computed(() => effectiveMode.value === "total" && report.value?.summary != null);
 
+/** 设置抽屉是否打开 */
+const settingsOpen = ref(false);
+
+/** 设置草稿（打开抽屉时从后端读取） */
+const settingsDraft = ref<SpeedTestSettings | null>(null);
+
+/** 设置加载中 / 保存中 */
+const settingsLoading = ref(false);
+const settingsSaving = ref(false);
+
+/** 设置错误（读取或保存失败的真实原因） */
+const settingsError = ref<string | null>(null);
+
+/** 互联网目标来源选项 */
+const internetSourceOptions: Array<{ label: string; value: SpeedTestSettings["internetSource"] }> = [
+  { label: "内置（GitHub 目录）", value: "builtin" },
+  { label: "自定义 URL", value: "url" },
+  { label: "本地文件", value: "file" },
+];
+
+/**
+ * 打开设置抽屉：从后端读取真实配置，不用前端猜测默认值。
+ */
+async function openSettings(): Promise<void> {
+  settingsOpen.value = true;
+  settingsError.value = null;
+  settingsLoading.value = true;
+  try {
+    settingsDraft.value = await fetchSpeedTestSettings();
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : "读取测速配置失败，请稍后重试";
+    settingsDraft.value = null;
+  } finally {
+    settingsLoading.value = false;
+  }
+}
+
+/**
+ * 保存设置：以后端回读为准，成功后刷新能力摘要与目标清单。
+ */
+async function submitSettings(): Promise<void> {
+  const draft = settingsDraft.value;
+  if (!draft || settingsSaving.value) return;
+  settingsSaving.value = true;
+  settingsError.value = null;
+  try {
+    settingsDraft.value = await saveSpeedTestSettings(draft);
+    settingsOpen.value = false;
+    // 配置变了，参数覆盖与目标清单都要按新配置重算
+    direction.value = null;
+    mode.value = null;
+    durationSeconds.value = null;
+    parallelism.value = null;
+    await reload();
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : "保存测速配置失败，请稍后重试";
+  } finally {
+    settingsSaving.value = false;
+  }
+}
+
+/** 互联网目标数（能力摘要口径） */
+
 onMounted(reload);
 </script>
 
@@ -262,6 +328,7 @@ onMounted(reload);
           </div>
           <!-- 操作按钮统一右对齐 -->
           <div class="st-band__actions">
+            <ReButton type="default" @click="openSettings">设置</ReButton>
             <ReButton type="primary" :loading="running" @click="onRun">开始测速</ReButton>
           </div>
         </div>
@@ -338,6 +405,99 @@ onMounted(reload);
         </div>
       </div>
     </template>
+
+    <!-- 设置抽屉：门户的所有可调项集中在这里，一次读、一次写 -->
+    <el-drawer
+      v-model="settingsOpen"
+      title="测速设置"
+      size="520px"
+      :close-on-click-modal="false"
+    >
+      <div class="st-settings" v-loading="settingsLoading">
+        <ReErrorState
+          v-if="settingsError"
+          title="配置操作失败"
+          :description="settingsError"
+          :retry-text="'重新读取'"
+          @retry="openSettings"
+        />
+        <template v-else-if="settingsDraft">
+          <div class="st-settings__row">
+            <span class="st-settings__label">默认方向</span>
+            <ReSegmented
+              :model-value="settingsDraft.direction"
+              :options="directionOptions"
+              size="small"
+              @update:model-value="(v) => (settingsDraft!.direction = v as SpeedTestDirection)"
+            />
+          </div>
+          <div class="st-settings__row">
+            <span class="st-settings__label">默认输出</span>
+            <ReSegmented
+              :model-value="settingsDraft.mode"
+              :options="modeOptions"
+              size="small"
+              @update:model-value="(v) => (settingsDraft!.mode = v as SpeedTestMode)"
+            />
+          </div>
+          <div class="st-settings__row">
+            <span class="st-settings__label">默认时长（秒）</span>
+            <ReInputNumber v-model="settingsDraft.durationSeconds" :min="1" :max="300" size="small" />
+          </div>
+          <div class="st-settings__row">
+            <span class="st-settings__label">默认并发</span>
+            <ReInputNumber v-model="settingsDraft.parallelism" :min="1" :max="64" size="small" />
+          </div>
+
+          <el-divider content-position="left">内网目标</el-divider>
+          <div class="st-settings__field">
+            <el-input
+              v-model="settingsDraft.lanTargets"
+              type="textarea"
+              :rows="3"
+              placeholder="每行一个：192.168.50.101:5201#LAN-iperf3"
+            />
+            <div class="st-settings__hint">格式：ip:port 或 ip:port#标签，多个用逗号或换行分隔</div>
+          </div>
+
+          <el-divider content-position="left">互联网目标</el-divider>
+          <div class="st-settings__row">
+            <span class="st-settings__label">启用</span>
+            <ReSwitch v-model="settingsDraft.internetEnabled" />
+          </div>
+          <div class="st-settings__field">
+            <span class="st-settings__label">目标来源</span>
+            <ReSegmented
+              :model-value="settingsDraft.internetSource"
+              :options="internetSourceOptions"
+              size="small"
+              @update:model-value="(v) => (settingsDraft!.internetSource = v as SpeedTestSettings['internetSource'])"
+            />
+          </div>
+          <div v-if="settingsDraft.internetSource === 'url'" class="st-settings__field">
+            <span class="st-settings__label">CSV 地址</span>
+            <el-input v-model="settingsDraft.internetUrl" placeholder="https://example.com/nodes.csv" />
+          </div>
+          <div v-else-if="settingsDraft.internetSource === 'file'" class="st-settings__field">
+            <span class="st-settings__label">CSV 路径</span>
+            <el-input v-model="settingsDraft.internetFile" placeholder="D:\\data\\nodes.csv" />
+          </div>
+          <div class="st-settings__field">
+            <span class="st-settings__label">条数上限（0=全部）</span>
+            <ReInputNumber v-model="settingsDraft.internetLimit" :min="0" :max="10000" size="small" />
+            <div class="st-settings__hint">
+              CSV 需含表头 ip, port, city, supplier；供应商全部条目都会被加载并参与测速
+            </div>
+          </div>
+        </template>
+      </div>
+      <template #footer>
+        <div class="st-settings__footer">
+          <ReButton @click="settingsOpen = false">取消</ReButton>
+          <ReButton type="primary" :loading="settingsSaving" @click="submitSettings">保存</ReButton>
+        </div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -496,5 +656,42 @@ onMounted(reload);
 
 .st-run-error {
   padding: var(--space-4, 12px);
+}
+
+.st-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 10px);
+}
+
+.st-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 10px);
+}
+
+.st-settings__label {
+  color: var(--text-secondary, var(--el-text-color-regular));
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.st-settings__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.st-settings__hint {
+  color: var(--text-tertiary, var(--el-text-color-secondary));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.st-settings__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2, 8px);
 }
 </style>

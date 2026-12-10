@@ -252,6 +252,21 @@ function shortType(type: string): string {
   return parts.slice(-2).join(".") || type;
 }
 
+/**
+ * bundle 符号名的卡片显示名。
+ *
+ * <p>OSGi 符号名普遍很长（`org.apache.felix.gogo.runtime`），直接画在卡片上会被截成
+ * `org.apache...`，等于没显示。取最后两段（`gogo.runtime`）既保留辨识度又能整行放下；
+ * 完整符号名仍留在 `data.symbolicName` 里，点击下钻与详情不受影响。</p>
+ */
+function shortBundleName(symbolicName: string): string {
+  const parts = symbolicName.split(".");
+  if (parts.length <= 2) {
+    return symbolicName;
+  }
+  return parts.slice(-2).join(".");
+}
+
 /** bundle 状态 → 连线语义：运行绿、过渡蓝、其余灰 */
 function edgeKindOf(state: string): FlowEdgeKind {
   if (state === "ACTIVE") {
@@ -394,7 +409,7 @@ const graphData = computed<FlowGraphData>(previous => {
     nodes.push({
       id,
       type: "bundle",
-      label: row.symbolicName,
+      label: shortBundleName(row.symbolicName),
       x: COL_X[0],
       y: BRANCH_Y + index * ROW_H,
       data: nodeData("模块状态", {
@@ -770,7 +785,7 @@ onBeforeUnmount(() => {
       class="oa__canvas"
       :data="graphData"
       :node-types="NODE_TYPES"
-      engine="25d"
+      engine="x6"
       height="100%"
       :editable="false"
       :readonly="true"

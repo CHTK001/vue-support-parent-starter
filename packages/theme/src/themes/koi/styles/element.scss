@@ -54,6 +54,16 @@
 :root {
   --el-bg-color-overlay: #ffffff;
 }
+
+/* 体系默认字体（Segoe UI 优先）：Element Plus 有大量组件显式写 font-family:
+ * var(--el-font-family)，不映射的话这些组件会落回 EP 默认的 Helvetica Neue/微软雅黑，
+ * 与全局字体不一致。选择器用 html:root（0,1,1）压过 EP 自身的 :root 声明，
+ * 不依赖样式引入顺序；font-family 与明暗主题无关，暗色只覆盖颜色。 */
+html:root {
+  --el-font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
+  /* vxe-table 同样自带字体栈（-apple-system 打头），一并归一到体系默认字体 */
+  --vxe-ui-font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
+}
 html.dark {
   --el-bg-color-overlay: #141414;
 }

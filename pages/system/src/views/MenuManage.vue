@@ -41,6 +41,7 @@ import ReContextMenu from "@repo/ui/re-context-menu";
 import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
 
 /**
  * 异步加载 ReIcon（与工程其他页面一致）。
@@ -1297,7 +1298,7 @@ onMounted(() => {
           <div class="menu-panel-title__desc menu-tree-desc">维护目录、菜单与权限入口</div>
 
           <div class="menu-tree-toolbar">
-            <el-input v-model="keyword" placeholder="搜索菜单名称/路由" clearable :prefix-icon="Search" />
+            <ReInput v-model="keyword" placeholder="搜索菜单名称/路由" clearable :prefix-icon="Search" />
             <div class="menu-tree-stats">
               <div class="menu-tree-stat"><strong>{{ stats.total }}</strong><span>节点</span></div>
               <div class="menu-tree-stat"><strong>{{ stats.directory }}</strong><span>目录</span></div>
@@ -1663,7 +1664,7 @@ onMounted(() => {
               </ReCol>
               <ReCol :sm="showIconField ? 12 : 16" :xs="24">
                 <ReFormItem label="菜单名称" prop="menuName" required>
-                  <el-input v-model="form.menuName" placeholder="请输入菜单名称" maxlength="128" show-word-limit clearable />
+                  <ReInput v-model="form.menuName" placeholder="请输入菜单名称" maxlength="128" show-word-limit clearable />
                 </ReFormItem>
               </ReCol>
               <ReCol :sm="8" :xs="24">
@@ -1684,7 +1685,7 @@ onMounted(() => {
                     <el-tooltip content="路由名称必须全局唯一，对应 Vue Router 的 name 及页面缓存[例如：userPage]" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
-                    <el-input v-model="form.name" placeholder="例如: userPage[唯一]" maxlength="32" show-word-limit clearable />
+                    <ReInput v-model="form.name" placeholder="例如: userPage[唯一]" maxlength="32" show-word-limit clearable />
                   </div>
                 </ReFormItem>
               </ReCol>
@@ -1694,7 +1695,7 @@ onMounted(() => {
                     <el-tooltip content="菜单 path 必须以斜杠开头" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
-                    <el-input v-model="form.path" placeholder="例如：/system/user[唯一]" maxlength="32" show-word-limit clearable />
+                    <ReInput v-model="form.path" placeholder="例如：/system/user[唯一]" maxlength="32" show-word-limit clearable />
                   </div>
                 </ReFormItem>
               </ReCol>
@@ -1714,7 +1715,7 @@ onMounted(() => {
                     <el-tooltip content="对应 views 目录下的页面文件路径，无需斜杠开头[例如：system/user/index]" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
-                    <el-input v-model="form.component" placeholder="system/user/index" maxlength="64" show-word-limit clearable />
+                    <ReInput v-model="form.component" placeholder="system/user/index" maxlength="64" show-word-limit clearable />
                   </div>
                 </ReFormItem>
               </ReCol>
@@ -1724,7 +1725,7 @@ onMounted(() => {
                     <el-tooltip content="隐藏页或详情页访问时，指定侧栏高亮的路由" placement="top">
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
-                    <el-input v-model="form.activeMenu" placeholder="留空则高亮当前路由" clearable />
+                    <ReInput v-model="form.activeMenu" placeholder="留空则高亮当前路由" clearable />
                   </div>
                 </ReFormItem>
               </ReCol>
@@ -1739,7 +1740,7 @@ onMounted(() => {
                     >
                       <el-icon><Warning /></el-icon>
                     </el-tooltip>
-                    <el-input
+                    <ReInput
                       v-model="form.linkUrl"
                       :placeholder="isIframeLinkMode
                         ? '请输入 iframe 地址，如 https://example.com/page'
@@ -1760,7 +1761,7 @@ onMounted(() => {
             <ReRow :gutter="16">
               <ReCol :sm="12" :xs="24">
                 <ReFormItem label="权限字符" prop="auth" :required="form.menuType === 3">
-                  <el-input v-model="form.auth" placeholder="如 system:user:add，留空自动生成" maxlength="128" show-word-limit clearable />
+                  <ReInput v-model="form.auth" placeholder="如 system:user:add，留空自动生成" maxlength="128" show-word-limit clearable />
                 </ReFormItem>
               </ReCol>
               <ReCol :sm="12" :xs="24">
@@ -1817,7 +1818,7 @@ onMounted(() => {
               </ReCol>
               <ReCol v-if="form.menuType !== 3" :sm="12" :xs="24">
                 <ReFormItem label="路由重定向" prop="redirect">
-                  <el-input v-model="form.redirect" placeholder="如 /system/user，留空不重定向" maxlength="128" clearable />
+                  <ReInput v-model="form.redirect" placeholder="如 /system/user，留空不重定向" maxlength="128" clearable />
                 </ReFormItem>
               </ReCol>
               <ReCol :sm="12" :xs="24">
@@ -1943,7 +1944,7 @@ onMounted(() => {
               </ReCol>
               <ReCol v-if="form.isTag === 1" :sm="24" :xs="24">
                 <ReFormItem label="徽标名称">
-                  <el-input
+                  <ReInput
                     v-model="form.tagName"
                     placeholder="留空则显示圆点徽标；填写后显示文字徽标，如 New"
                     maxlength="20"
@@ -1989,10 +1990,10 @@ onMounted(() => {
           <ReButton type="danger" link :icon="Delete" @click="removeBatchRowByRef(row)" />
         </template>
         <template #col-menuName="{ row }">
-          <el-input v-model="row.menuName" placeholder="如：新增" />
+          <ReInput v-model="row.menuName" placeholder="如：新增" />
         </template>
         <template #col-auth="{ row }">
-          <el-input v-model="row.auth" placeholder="如 system:user:add" />
+          <ReInput v-model="row.auth" placeholder="如 system:user:add" />
         </template>
         <template #col-sort="{ row }">
           <el-input-number v-model="row.sort" :min="0" controls-position="right" style="width: 100%" />
@@ -2450,6 +2451,11 @@ export default defineComponent({
 .menu-descriptions :deep(.el-descriptions__label) {
   width: 108px;
   color: var(--el-text-color-secondary);
+  font-weight: 400;
+}
+.menu-descriptions :deep(.el-descriptions__content) {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
 }
 .menu-badge-preview {
   display: inline-flex;

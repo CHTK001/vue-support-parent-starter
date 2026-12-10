@@ -26,6 +26,7 @@ import type { CacheModuleInfo, CacheValueInfo, CacheStats } from "../../api/type
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
 
 /* ============ 统计 ============ */
 const stats = ref<CacheStats>({});
@@ -605,8 +606,9 @@ async function copyCode() {
             <ReButton layout="modern"  icon="MagicStick" @click="formatEditJson">格式化</ReButton>
           </div>
         </div>
-        <el-input
+        <ReInput
           v-model="editValue"
+          :trim="false"
           type="textarea"
           :rows="16"
           spellcheck="false"

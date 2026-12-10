@@ -2672,8 +2672,8 @@ interface ActivityItem {
   at: number;
 }
 
-/** Dock 缺省收起；显式展开过的偏好继续保留。 */
-const dockOpen = ref(localStorage.getItem("assets-dock-open") === "1");
+/** 每次进入工作区直接显示快捷操作与最近活动。 */
+const dockOpen = ref(true);
 
 /** 最近活动（最新的在前，最多 12 条） */
 const activities = ref<ActivityItem[]>([]);
@@ -2697,14 +2697,13 @@ function pushActivity(text: string, icon = "Clock", hostId?: number): void {
 }
 
 /**
- * 展开/收起右侧快捷操作面板，并记住选择。
+ * 展开/收起当前工作区的右侧快捷操作面板。
  *
  * <p>收起即销毁：面板显示区是 {@code v-if}，点一下底部箭头，Dock 内全部 DOM
  * （按钮 / 列表 / 折叠钮）一起消失，右侧不残留任何 Dock 控件。</p>
  */
 function toggleDock(): void {
   dockOpen.value = !dockOpen.value;
-  localStorage.setItem("assets-dock-open", dockOpen.value ? "1" : "0");
 }
 
 /**
@@ -2889,6 +2888,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               class="rail-tool"
               :class="{ 'is-on': multiSelect }"
               :title="multiSelect ? '退出多选' : '多选批量操作'"
+              :aria-label="multiSelect ? '退出多选' : '多选批量操作'"
+              :aria-pressed="multiSelect"
               @click="toggleMultiSelect"
             >
               <ReIcon name="Select" :size="12" />
@@ -2897,16 +2898,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
               type="button"
               class="rail-tool"
               :title="`排序：${SORT_LABELS[sortMode]}`"
+              :aria-label="`切换主机排序，当前${SORT_LABELS[sortMode]}`"
               @click="cycleSort"
             >
               <ReIcon name="Sort" :size="12" />
             </button>
-            <button type="button" class="rail-tool" title="刷新列表" :disabled="loading" @click="fetchAll">
+            <button type="button" class="rail-tool" title="刷新列表" aria-label="刷新主机列表" :disabled="loading" @click="fetchAll">
               <ReIcon name="RefreshRight" :size="12" />
             </button>
             <!-- 低频动作收进「更多」：顶部一行放不下第 6 个图标按钮 -->
             <ReDropdown v-if="!isControl" class="rail-tool-dd" trigger="click" placement="bottom-end" @command="onRailMore">
-              <button type="button" class="rail-tool" title="更多：导入 / 导出主机、独立窗口">
+              <button type="button" class="rail-tool" title="更多：导入 / 导出主机、独立窗口" aria-label="更多主机操作" aria-haspopup="menu">
                 <ReIcon name="MoreFilled" :size="12" />
               </button>
               <template #dropdown>
@@ -2920,7 +2922,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
                 </ReDropdownMenu>
               </template>
             </ReDropdown>
-            <button v-if="!isControl" type="button" class="rail-tool is-primary" title="新增主机" @click="openAdd">
+            <button v-if="!isControl" type="button" class="rail-tool is-primary" title="新增主机" aria-label="新增主机" @click="openAdd">
               <ReIcon name="Plus" :size="12" />
             </button>
           </div>
@@ -3272,6 +3274,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
             :inode-mount="statusSummary.inodeMount"
             :rows="statusOverviewRows"
             :source-text="metricSourceText"
+            :source-active="metricSourceActive"
             @metric-click="openMetricHistory"
           />
           <!-- Dock 开关：箭头直接销毁 / 恢复右侧快捷操作面板（控制管理页不需要这层入口） -->
@@ -3353,7 +3356,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 
         <!-- 收起按钮落在 Dock 底部：和左栏一样，「收起/展开都压在下方 -->
         <div class="dock-foot">
-          <button type="button" class="dock-foot__fold" title="收起快捷操作" @click="toggleDock">
+          <button type="button" class="dock-foot__fold" title="收起快捷操作" aria-label="收起快捷操作" @click="toggleDock">
             <ReIcon name="ArrowRight" :size="12" />
           </button>
         </div>
@@ -4319,10 +4322,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   width: 208px;
   min-height: 0;
   overflow-y: auto;
-  background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-xl, 16px);
-  box-shadow: var(--el-box-shadow-light, var(--shadow-sm));
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .dock-head {
@@ -4364,9 +4367,9 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   color: var(--el-text-color-placeholder);
   background: transparent;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: var(--el-radius-md, 8px);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), background var(--duration-fast) var(--ease-out);
 }
 
 .dock-foot__fold:hover {
@@ -4395,8 +4398,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   cursor: pointer;
   background: var(--el-fill-color-lighter);
   border: 1px solid transparent;
-  border-radius: var(--el-radius-md, 8px);
-  transition: background 0.12s ease, border-color 0.12s ease;
+  border-radius: var(--radius-md);
+  transition: background var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
 
 .dock-quick__item:hover {
@@ -4411,7 +4414,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   font-size: 9.5px;
   color: var(--el-text-color-placeholder);
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .dock-sec {
@@ -4470,7 +4473,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   cursor: default;
   background: transparent;
   border: none;
-  border-radius: var(--el-radius-sm, 4px);
+  border-radius: var(--radius-sm);
 }
 
 .dock-act__item.is-link {
@@ -4709,7 +4712,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .rail-inventory__counts i { width: 6px; height: 6px; background: var(--pulse-online); border-radius: var(--el-radius-full); }
 .rail-host:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -3px; }
 .as--assets .rail-foot { height: var(--control-height-lg); box-sizing: border-box; }
-.as--assets .as-work__bottom { height: var(--control-height-lg); box-sizing: border-box; }
+.as--assets .as-work__bottom { min-height: var(--control-height-lg); box-sizing: border-box; }
 .as--overview .as-work :deep(.re-tabs__bar) { display: none; }
 /* 仅概览卡用块级布局（从顶部开始、自己滚动）；空态没有概览主机时保持 flex 居中 */
 .as--overview .as-work.is-overview :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
@@ -4897,5 +4900,51 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 .ss-native__meta .is-muted {
   color: var(--text-tertiary);
+}
+
+/* 资产页的右键菜单与 koi 壳层菜单共用边界、密度和激活色。 */
+:global(.re-ctx-menu) {
+  border-color: var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+:global(.re-ctx-menu .re-ctx-item) {
+  min-height: var(--control-height-md);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+:global(.re-ctx-menu .re-ctx-item:hover:not(.is-disabled)),
+:global(.re-ctx-menu .re-ctx-item:focus-visible),
+:global(.re-ctx-menu .re-ctx-item.is-open) {
+  color: var(--brand-600);
+  background: var(--bg-hover);
+}
+:global(.re-ctx-menu .re-ctx-sep) { background: var(--border-subtle); }
+:global(.re-ctx-menu .re-ctx-group),
+:global(.re-ctx-menu .re-ctx-note),
+:global(.re-ctx-menu .re-ctx-hint),
+:global(.re-ctx-menu .re-ctx-arrow) { color: var(--text-tertiary); }
+:global(.re-ctx-menu .re-ctx-item.is-danger) { color: var(--status-error-text); }
+:global(.re-ctx-menu .re-ctx-item.is-danger:hover:not(.is-disabled)) {
+  color: var(--status-error-text);
+  background: var(--status-error-bg);
+}
+
+:global(.el-dropdown-menu) {
+  border-color: var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+:global(.el-dropdown-menu__item) {
+  min-height: var(--control-height-md);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+}
+:global(.el-dropdown-menu__item:hover) {
+  color: var(--brand-600);
+  background: var(--bg-hover);
 }
 </style>

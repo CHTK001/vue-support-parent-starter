@@ -11,7 +11,7 @@
       <!-- 供应商头部 -->
       <section class="d-band">
         <div class="d-band-logo">
-          <ProviderLogo :pid="getProviderIcon(provider)" :name="provider?.name" size="lg" />
+          <ProviderLogo :logo="provider?.logo" :pid="getProviderIcon(provider)" :name="provider?.name" size="lg" />
         </div>
         <div class="d-band-info min-w-0">
           <div class="d-band-name-row">

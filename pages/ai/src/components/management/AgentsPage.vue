@@ -766,11 +766,14 @@ const runOrchestration = async () => {
     toast.warning('请输入测试任务');
     return;
   }
+  const agentId = currentAgent.value.id;
+  const input = orchestrationInput.value;
   runningOrchestration.value = true;
   orchestrationResult.value = null;
   try {
-    await agentApi.saveOrchestration(currentAgent.value.id, parseOrchestration());
-    const result = await agentApi.runOrchestration(currentAgent.value.id, { input: orchestrationInput.value });
+    await agentApi.saveOrchestration(agentId, parseOrchestration());
+    const result = await agentApi.runOrchestration(agentId, { input });
+    if (currentAgent.value?.id !== agentId) return;
     orchestrationResult.value = result?.data ?? result;
     toast.success('编排执行完成');
   } catch (e: any) {

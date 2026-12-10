@@ -29,12 +29,12 @@
       >
         <div class="pc-head">
           <div class="pc-logo">
-            <ProviderLogo :pid="getProviderIcon(provider)" :name="provider.name" size="lg" />
+            <ProviderLogo :logo="provider.logo" :pid="getProviderIcon(provider)" :name="provider.name" size="lg" />
           </div>
             <div class="pc-id">
               <h3 class="pc-name" :title="provider.name">{{ provider.name }}</h3>
               <span class="pc-proto">
-                <ProviderLogo :pid="getProviderIcon(provider)" :name="provider.name" size="sm" />
+                <ProviderLogo :logo="provider.logo" :pid="getProviderIcon(provider)" :name="provider.name" size="sm" />
                 {{ getProtocolLabel(provider.protocol) }}
               </span>
             </div>

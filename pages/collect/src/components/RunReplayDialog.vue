@@ -34,7 +34,7 @@ const emit = defineEmits<{ (event: "update:modelValue", value: boolean): void }>
 /** 回放步进间隔（毫秒），做成可调是因为节点多的流程按固定节奏看不过来 */
 const stepMs = ref(900);
 
-/** 速度档位：只给四档，够用且不会出现「调成 3ms 什么也看不清」这种误操作 */
+/** 回放速度档位：只给四档，够用且不会出现「调成 3ms 什么也看不清」这种误操作 */
 const SPEED_OPTIONS = [
   { label: "极快 250ms", value: 250 },
   { label: "快 500ms", value: 500 },
@@ -42,6 +42,19 @@ const SPEED_OPTIONS = [
   { label: "慢 1500ms", value: 1500 },
 ];
 
+/**
+ * 回放操作按钮的展示元数据（icon / 语义色 / tip 统一在这里，模板不写死）。
+ * 文字版按钮换成 square 方形图标钮后，语义只能靠 tip（悬浮提示 + aria-label）
+ * 表达，四个动作各自固定文案，播放态由 tip 动态区分「播放 / 播放中 / 重播」。
+ */
+const REPLAY_ACTIONS = {
+  pause: { icon: "VideoPause", tip: "暂停回放" },
+  play: { icon: "VideoPlay", type: "primary", tip: "" },
+  step: { icon: "DArrowRight", tip: "单步推进（走一条节点日志）" },
+  reset: { icon: "RefreshLeft", tip: "重置回放（回到起点）" },
+} as const;
+
+/** 播放按钮的 tip 随状态切换：未播 / 播放中 / 已播完可重播 */
 const loading = ref(false);
 const playing = ref(false);
 const flow = ref<CollectFlow | null>(null);
@@ -71,6 +84,11 @@ const states = computed<Record<string, CollectTaskLog>>(() => {
 const current = computed<CollectTaskLog | null>(() => logs.value[cursor.value - 1] ?? null);
 const total = computed(() => logs.value.length);
 const finished = computed(() => cursor.value >= total.value && total.value > 0);
+
+/** 播放按钮的 tip 随状态切换：未播 / 播放中 / 已播完可重播（放在 playing/finished 之后，避免求值顺序问题） */
+const playTip = computed(() =>
+  playing.value ? "播放中，点击暂停" : finished.value ? "重播这次运行" : "播放这次运行",
+);
 
 /** 只回放本流程的节点日志：子流程的日志记在宿主任务下，画布上并没有那些节点 */
 const ownLogs = computed(() => {
@@ -225,12 +243,31 @@ const failedLog = computed(() => ownLogs.value.find(log => log.collectTaskLogSta
         <span class="muted">耗时 <ReTime :value="costMs(task?.collectTaskCost)" format="duration" placeholder="—" /></span>
         <span class="muted">产出 {{ task?.collectTaskRecordCount ?? 0 }} 条</span>
         <span class="spacer" />
-        <ReButton  icon="VideoPause" :disabled="!total" @click="stop">暂停</ReButton>
-        <ReButton  type="primary" icon="VideoPlay" :disabled="!total" @click="play">
-          {{ playing ? "播放中" : finished ? "重播" : "播放" }}
-        </ReButton>
-        <ReButton  icon="DArrowRight" :disabled="!total" @click="step">单步</ReButton>
-        <ReButton  icon="RefreshLeft" :disabled="!total" @click="reset">重置</ReButton>
+        <ReButton
+          v-bind="REPLAY_ACTIONS.pause"
+          layout="square"
+          :disabled="!total"
+          @click="stop"
+        />
+        <ReButton
+          v-bind="REPLAY_ACTIONS.play"
+          :tip="playTip"
+          layout="square"
+          :disabled="!total"
+          @click="play"
+        />
+        <ReButton
+          v-bind="REPLAY_ACTIONS.step"
+          layout="square"
+          :disabled="!total"
+          @click="step"
+        />
+        <ReButton
+          v-bind="REPLAY_ACTIONS.reset"
+          layout="square"
+          :disabled="!total"
+          @click="reset"
+        />
         <span class="speed">
           速度
           <ReSelect v-model="stepMs" style="width: 140px; flex: 0 0 140px" :options="SPEED_OPTIONS" />

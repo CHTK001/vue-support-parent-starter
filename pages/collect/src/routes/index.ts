@@ -33,7 +33,7 @@ export const collectRoutes: RouteConfigsTable[] = [
   {
     path: "/grp-collect",
     name: "GroupCollect",
-    meta: { title: "数据采集", icon: "Download", showLink: true, rank: 1 },
+    meta: { title: "数据抓取", icon: "Download", showLink: true, rank: 1 },
     children: [
       {
         path: "/collect/collector",

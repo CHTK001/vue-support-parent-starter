@@ -705,12 +705,12 @@ defineExpose({
   border-color: var(--border-subtle);
   box-shadow: none;
 }
-.re-select :deep(.el-select__placeholder) {
+.re-select :deep(.el-select__placeholder.is-transparent) {
   color: var(--text-tertiary);
   /* 占位提示只表达“尚未选择”，与输入框 placeholder 使用同一普通字重。 */
   font-weight: 400;
 }
-.re-select :deep(.el-select__selected-item) {
+.re-select :deep(.el-select__selected-item:not(.is-transparent)) {
   font-weight: 600;
   color: var(--text-primary);
 }

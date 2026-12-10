@@ -607,6 +607,27 @@
             <div v-if="row.copilotView.resetText" class="pc-pool__reset">配额重置于 {{ row.copilotView.resetText }}</div>
             <div v-if="row.copilotView.expiresText" class="pc-pool__reset">短时效令牌有效期至 {{ row.copilotView.expiresText }}</div>
           </div>
+          <!-- Coarena 专属视图（extra.mode=coarena）：额度不是现金钱包而是「每日美元额度」。
+               免费档每天给固定额度、用满回 402；付费余额另算。卡片头部的剩余 / 总额进度条
+               已经是「当日额度」，这里只补 Coarena 特有的信息：套餐、每日额度上限、付费钱包
+               余额、速率限制与重置时刻，不重复画一条额度进度条 -->
+          <div v-else-if="row.coarenaView" class="pc-pools">
+            <div class="pc-pools__head">
+              <span class="pc-pools__title">每日额度</span>
+              <span v-if="row.coarenaView.planLabel" class="pc-pools__plan" :title="`套餐：${row.coarenaView.planLabel}`">{{ row.coarenaView.planLabel }}</span>
+              <span class="pc-pools__unit">单位：USD</span>
+            </div>
+            <div class="pc-pool">
+              <div v-if="row.coarenaView.limit !== null" class="pc-pool__reset">每日额度上限 {{ money(row.coarenaView.limit) }} USD</div>
+              <div v-if="row.coarenaView.used !== null" class="pc-pool__reset">今日已用 {{ money(row.coarenaView.used) }} USD</div>
+              <div v-if="row.coarenaView.requests !== null" class="pc-pool__reset">今日请求 {{ row.coarenaView.requests }} 次</div>
+              <div v-if="row.coarenaView.rpm !== null || row.coarenaView.concurrency !== null" class="pc-pool__reset">
+                每分钟上限 <template v-if="row.coarenaView.rpm !== null">{{ row.coarenaView.rpm }} 次</template><template v-if="row.coarenaView.rpm !== null && row.coarenaView.concurrency !== null"> · </template><template v-if="row.coarenaView.concurrency !== null">并发 {{ row.coarenaView.concurrency }}</template>
+              </div>
+              <div v-if="row.coarenaView.credits !== null" class="pc-pool__reset">付费余额 {{ money(row.coarenaView.credits) }} USD</div>
+              <div v-if="row.coarenaView.resetText" class="pc-pool__reset">额度重置于 {{ row.coarenaView.resetText }}</div>
+            </div>
+          </div>
           <div v-else-if="row.metrics.length" class="pc-card__metrics">
             <span v-for="(m, i) in row.metrics" :key="i" class="pc-metric" :title="metricTitle(m)">
               <i>{{ m.label || '读数' }}</i>
@@ -912,6 +933,20 @@ interface CreditRow {
      * 面板据此在临期时提醒「该续票了」（商汤等令牌只有几小时有效期）
      */
     expires_at?: number | null
+    /**
+     * Coarena 每日额度口径：mode=coarena 时上游给的是「每日美元额度」而非现金钱包。
+     * usd_per_day 是每日额度上限，used_usd 是今日已用，requests_today 是今日请求数，
+     * requests_per_minute / concurrency 是速率限制，credits_available_usd 是付费钱包余额，
+     * resets_at 是当日额度重置时刻（epoch 毫秒）。
+     */
+    usd_per_day?: number | string
+    used_usd?: number | string
+    requests_today?: number | string
+    requests_per_minute?: number | string
+    concurrency?: number | string
+    credits_available_usd?: number | string
+    credits_plan?: string
+    resets_at?: number | string
   } | null
 }
 
@@ -1322,6 +1357,7 @@ const KIND_LABELS: Record<string, string> = {
   '100milionseek': '100milionseek 每日配额',
   tokenrhythm: '基元律动余额',
   copilot: 'GitHub Copilot 配额',
+  coarena: 'Coarena 每日额度',
   'account-login': '账号密码登录',
 }
 
@@ -1347,6 +1383,7 @@ const SOURCE_LABELS: Record<string, string> = {
   '100milionseek': '100milionseek',
   tokenrhythm: '基元律动',
   copilot: 'GitHub Copilot',
+  coarena: 'Coarena',
 }
 
 const kindLabel = computed(() => {
@@ -1877,6 +1914,71 @@ interface CopilotQuotaView {
   overText: string
 }
 
+/** Coarena 套餐名（上游 plan 字段）→ 展示名 */
+const COARENA_PLAN_LABELS: Record<string, string> = {
+  free: '免费档（每日额度）',
+  paid: '付费档（credits）',
+  suspended: '已停用',
+}
+
+/**
+ * Coarena 专属视图（extra.mode=coarena）。
+ *
+ * <p>Coarena 的额度不是现金钱包而是「每日美元额度」：免费档每天给固定美元额度，
+ * 用满后回 402 {@code payment_required}；买 credits 后余额在付费钱包里。
+ * 因此这里分开呈现「当日额度窗口」与「付费余额」两段，不把两者混成一个余额。</p>
+ */
+interface CoarenaView {
+  planLabel: string
+  /** 当日额度上限（美元）；上游没给时为 null，不画进度条 */
+  limit: number | null
+  /** 当日剩余额度（美元） */
+  remain: number | null
+  /** 今日已用（美元） */
+  used: number | null
+  /** 剩余占比（剩余/上限）；上限缺失为 null */
+  percent: number | null
+  /** 付费余额（美元） */
+  credits: number | null
+  /** 今日请求数 */
+  requests: number | null
+  /** 每分钟请求上限 */
+  rpm: number | null
+  /** 并发上限 */
+  concurrency: number | null
+  /** 额度重置时刻文本 */
+  resetText: string
+}
+
+/**
+ * 把后端 extra 归一成 Coarena 额度视图。
+ *
+ * <p>后端已给 parts（当日剩余 / 今日已用）时走通用进度条，这里只补「每日额度上限 /
+ * 重置时间 / 速率限制」这些没有余额语义的字段；没有 parts 时（上游只给已用），
+ * 整段视图不出，避免把已用当余额画进度条。</p>
+ */
+const coarenaViewOf = (row: CreditRow): CoarenaView | null => {
+  const extra = row.extra
+  if (!extra || extra.mode !== 'coarena') return null
+  if (row.remain === null || row.remain === undefined) return null
+  const limit = numOrNull(extra.usd_per_day)
+  const remain = Number(row.remain)
+  const used = numOrNull(extra.used_usd)
+  const planRaw = typeof extra.plan === 'string' ? extra.plan.trim() : ''
+  return {
+    planLabel: COARENA_PLAN_LABELS[planRaw] || planRaw,
+    limit,
+    remain: Number.isFinite(remain) ? remain : null,
+    used,
+    percent: percentOf(remain, limit),
+    credits: numOrNull(extra.credits_available_usd),
+    requests: numOrNull(extra.requests_today),
+    rpm: numOrNull(extra.requests_per_minute),
+    concurrency: numOrNull(extra.concurrency),
+    resetText: copilotTimeText(extra.resets_at),
+  }
+}
+
 /** Copilot 专属视图（extra.mode=copilot） */
 interface CopilotView {
   planLabel: string
@@ -1978,7 +2080,7 @@ const keyUsageTextOf = (row: CreditRow): string => {
 interface ExtraChip { label: string; value: string }
 
 /** 已被专属视图消费的 extra 键：不再重复出现在通用参数芯片里 */
-const EXTRA_CONSUMED_KEYS = new Set(['pools', 'pools_title', 'subscriptions', 'plan', 'unit', 'mode', 'window', 'coding_plan', 'current_usage_per_day', 'request_limit_per_day', 'key_usage', 'key_limit_remaining', 'expires_at', 'quotas', 'reset_at', 'refresh_in'])
+const EXTRA_CONSUMED_KEYS = new Set(['pools', 'pools_title', 'subscriptions', 'plan', 'unit', 'mode', 'window', 'coding_plan', 'current_usage_per_day', 'request_limit_per_day', 'key_usage', 'key_limit_remaining', 'expires_at', 'quotas', 'reset_at', 'refresh_in', 'usd_per_day', 'used_usd', 'requests_today', 'requests_per_minute', 'concurrency', 'credits_available_usd', 'credits_plan'])
 
 /**
  * 上游返回但我们没有专属视图的余额参数：压平成「键: 值」小芯片原样展示。
@@ -2038,7 +2140,7 @@ const keyDeltas = computed(() => {
 const CJK_RE = /[\u4e00-\u9fa5]/
 
 const rowsView = computed(() => rows.value.map((row) => {
-  if (!row.ok) return { ...row, percent: null, delta: keyDeltas.value[row.mask] ?? null, metrics: [], usedLabel: '已用', poolsView: [] as PoolView[], subsView: [] as SubView[], copilotView: null as CopilotView | null, planName: '', extraChips: [] as ExtraChip[], usageText: '', keyUsageText: '', expiry: tokenExpiryOf(row) }
+  if (!row.ok) return { ...row, percent: null, delta: keyDeltas.value[row.mask] ?? null, metrics: [], usedLabel: '已用', poolsView: [] as PoolView[], subsView: [] as SubView[], copilotView: null as CopilotView | null, coarenaView: null as CoarenaView | null, planName: '', extraChips: [] as ExtraChip[], usageText: '', keyUsageText: '', expiry: tokenExpiryOf(row) }
   const total = row.total ?? row.remain
   const parts = row.parts || []
   const usedLabel = parts[1]?.label && CJK_RE.test(parts[1].label) ? parts[1].label : '已用'
@@ -2058,6 +2160,8 @@ const rowsView = computed(() => rows.value.map((row) => {
     subsView: subsOf(row),
     /** 供应商专属结构化视图（GitHub Copilot 逐项配额）；null 时模板回退 metrics */
     copilotView: copilotViewOf(row),
+    /** 供应商专属结构化视图（Coarena 每日额度 + 付费余额）；null 时模板回退 metrics */
+    coarenaView: coarenaViewOf(row),
     /** 套餐名（sensenova extra.plan），空串不渲染 */
     planName: planNameOf(row),
     /** 上游多给但无专属视图的余额参数芯片 */

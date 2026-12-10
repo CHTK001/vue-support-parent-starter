@@ -30,6 +30,9 @@ import {
 import { getHost, fetchHostProfile, fetchHostProfileSection, fetchSystemConfigs, closeNetProcess, killProcess, controlProcess, restartHostProcess, startService, stopService, restartService, setHostEnvVar, deleteHostEnvVar, fetchFirewallRules, applySystemConfig, type HostProfile } from "../api";
 import { releaseMemory } from "../api/hostRuntime";
 import ProfileDisks from "../components/profile/ProfileDisks.vue";
+import ProfilePerformance from "../components/profile/ProfilePerformance.vue";
+import ProfileStartup from "../components/profile/ProfileStartup.vue";
+import ProfileHistory from "../components/profile/ProfileHistory.vue";
 import ProfileGpus from "../components/profile/ProfileGpus.vue";
 import ProfileSensors from "../components/profile/ProfileSensors.vue";
 import ProfileMemoryModules from "../components/profile/ProfileMemoryModules.vue";
@@ -99,6 +102,51 @@ const hostOsInfo = ref<{
   javaVersion: "", hostname: "", gpuModel: "",
 });
 
+/** 硬件明细（来自画像 info，通道给不出的字段保持 null） */
+const hw = ref<{
+  cpuCoreUsage: number[] | null;
+  cpuFreqMhz: number | null;
+  cpuTempC: number | null;
+  cpuPowerW: number | null;
+  gpuPercent: number | null;
+  gpuTempC: number | null;
+  gpuPowerW: number | null;
+  handleCount: number | null;
+  cachedBytes: number | null;
+  pagefileUsedMb: number | null;
+  pagefileTotalMb: number | null;
+}>({
+  cpuCoreUsage: null, cpuFreqMhz: null, cpuTempC: null, cpuPowerW: null,
+  gpuPercent: null, gpuTempC: null, gpuPowerW: null,
+  handleCount: null, cachedBytes: null, pagefileUsedMb: null, pagefileTotalMb: null,
+});
+
+/** 从画像 info / 推送报文里提取硬件明细（缺字段保持 null，不填 0） */
+function applyHwMetrics(i: Record<string, any> | null | undefined): void {
+  if (!i) return;
+  const num = (v: unknown): number | null => {
+    const n = Number(v);
+    return v == null || !Number.isFinite(n) ? null : n;
+  };
+  const cores = Array.isArray(i.cpuCoreUsage)
+    ? i.cpuCoreUsage.map((c: unknown) => num(c)).filter((c): c is number => c != null)
+    : null;
+  hw.value = {
+    cpuCoreUsage: cores && cores.length ? cores : null,
+    cpuFreqMhz: num(i.cpuFreqMhz),
+    cpuTempC: num(i.cpuTempC),
+    cpuPowerW: num(i.cpuPowerW),
+    gpuPercent: num(i.gpuPercent),
+    gpuTempC: num(i.gpuTempC),
+    gpuPowerW: num(i.gpuPowerW),
+    handleCount: num(i.handleCount),
+    cachedBytes: num(i.cachedBytes),
+    pagefileUsedMb: num(i.pagefileUsedMb),
+    pagefileTotalMb: num(i.pagefileTotalMb),
+  };
+}
+
+
 /** 防火墙状态：规则列表由 /ms/system/firewall/rules 采集 */
 const hostFirewallRules = ref(0);
 const hostFirewallOn = ref(false);
@@ -121,6 +169,14 @@ function fmt(v?: number): string {
   if (v >= 1024) return `${(v / 1024).toFixed(1)}K`;
   return String(Math.round(v));
 }
+/** 字节数展示：自动升到 KB/MB/GB（区别于 fmt 的通用数值缩写） */
+function fmtBytes(v?: number): string {
+  if (v == null) return "—";
+  if (v >= 1073741824) return `${(v / 1073741824).toFixed(1)} GB`;
+  if (v >= 1048576) return `${(v / 1048576).toFixed(1)} MB`;
+  if (v >= 1024) return `${(v / 1024).toFixed(1)} KB`;
+  return `${Math.round(v)} B`;
+}
 /** 速率（KB/s）展示：自动升到 MB/s */
 function fmtKbs(v?: number): string {
   if (v == null) return "—";
@@ -128,8 +184,7 @@ function fmtKbs(v?: number): string {
   return `${v.toFixed(0)} KB/s`;
 }
 /** 运行时长：2d 3h / 4h 12m / 30m */
-function fmtUptime(sec?: number): string {
-  if (sec == null || sec < 0) return "—";
+function fmtUptime(sec?: number): string {  if (sec == null || sec < 0) return "—";
   const d = Math.floor(sec / 86400);
   const h = Math.floor((sec % 86400) / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -474,6 +529,9 @@ function applyFreshProfile(p: HostProfile): void {
     hostname: h?.serverHostOsHostname ?? i?.hostname ?? h?.serverHostName ?? "",
     gpuModel: h?.serverHostGpuModel ?? i?.gpu ?? "",
   };
+
+  // 硬件明细（每核占用 / 主频 / 温度 / GPU / 句柄 / 缓存 / 页面文件）：只在画像 info 里出现
+  applyHwMetrics(i);
 
   markPushHeart(m.collectTime ?? p.collectedAt);
 }
@@ -1023,11 +1081,14 @@ function onSwCounts(c: { instanceCount: number; typeCount: number }): void {
 
 // ---------------- 画像分区（与 HostProfileView 同口径：ports/processes/services/disks/network/env/firewall） ----------------
 /** 分区定义：单主机详情无需左侧列表，直接沿用画像分区的列与动作 */
-type ProfileSection = "ports" | "processes" | "services" | "disks" | "network" | "env" | "firewall" | "sysconfig" | "gpus" | "sensors" | "memory-modules" | "disk-io" | "batteries";
+type ProfileSection = "performance" | "ports" | "processes" | "services" | "startup" | "history" | "disks" | "network" | "env" | "firewall" | "sysconfig" | "gpus" | "sensors" | "memory-modules" | "disk-io" | "batteries";
 const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
+  { name: "performance", label: "性能" },
   { name: "ports", label: "监听端口" },
   { name: "processes", label: "进程" },
   { name: "services", label: "服务" },
+  { name: "startup", label: "启动项" },
+  { name: "history", label: "历史" },
   { name: "disks", label: "磁盘" },
   { name: "network", label: "网络" },
   { name: "env", label: "环境变量" },
@@ -1040,7 +1101,7 @@ const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
   { name: "batteries", label: "电池" },
 ];
 /** 当前分区 */
-const profileTab = ref<ProfileSection>("disks");
+const profileTab = ref<ProfileSection>("performance");
 /** 分页（仅 ports/processes/services/firewall 走后端分页） */
 const profilePage = ref(1);
 const profilePageSize = ref(10);
@@ -1086,6 +1147,11 @@ async function loadProfileSection(): Promise<void> {
   profileError.value = "";
   try {
     const sec = profileTab.value;
+    if (sec === "performance" || sec === "startup" || sec === "history") {
+      // 性能与启动项的数据由各自分区组件自己取（性能读概览与推送、启动项读专属端点），
+      // 不走向画像分区端点，避免打一个必然失败的请求。
+      return;
+    }
     if (sec === "sysconfig") {
       const cfg = await fetchSystemConfigs(hid);
       if (req !== profileReq || hid !== hostId.value) return;
@@ -1819,9 +1885,38 @@ async function releaseHostMemory(): Promise<void> {
           </div>
         </div>
 
+        <!-- 性能总览：CPU / 内存 / 磁盘 / 网络 / GPU 五张大卡，右上角可放大 -->
+        <ProfilePerformance
+          v-if="profileTab === 'performance'"
+          :cpu-usage="cpu?.usage ?? null"
+          :cpu-cores="cpu?.cores ?? null"
+          :cpu-core-usage="hw.cpuCoreUsage"
+          :cpu-freq-mhz="hw.cpuFreqMhz"
+          :cpu-temp-c="hw.cpuTempC"
+          :cpu-power-w="hw.cpuPowerW"
+          :gpu-percent="hw.gpuPercent"
+          :gpu-temp-c="hw.gpuTempC"
+          :gpu-power-w="hw.gpuPowerW"
+          :pagefile-used-mb="hw.pagefileUsedMb"
+          :pagefile-total-mb="hw.pagefileTotalMb"
+          :mem-used-mb="mem?.usage != null ? mem.usage / 1048576 : null"
+          :mem-total-mb="mem?.total != null ? mem.total / 1048576 : null"
+          :mem-percent="mem?.usagePercent ?? null"
+          :disk-read-kbs="diskRead"
+          :disk-write-kbs="diskWrite"
+          :net-rx-kb="net?.rx != null ? net.rx / 1024 : null"
+          :net-tx-kb="net?.tx != null ? net.tx / 1024 : null"
+          :gpu-text="hostOsInfo?.gpuModel ?? ''"
+          :cpu-hist="cpuHist"
+          :mem-hist="memHist"
+          :disk-read-hist="diskReadHist"
+          :disk-write-hist="diskWriteHist"
+          :net-hist="netHist"
+        />
+
         <!-- 磁盘：容量环卡片，点卡片打开该盘根目录 -->
         <ProfileDisks
-          v-if="profileTab === 'disks'"
+          v-else-if="profileTab === 'disks'"
           :rows="profileVisibleRows"
           :keyword="profileKeyword"
           :loading="profileLoading"
@@ -1941,6 +2036,18 @@ async function releaseHostMemory(): Promise<void> {
           @start="(r: Record<string, any>) => onProfileService(r, 'start')"
           @stop="(r: Record<string, any>) => onProfileService(r, 'stop')"
           @restart="(r: Record<string, any>) => onProfileService(r, 'restart')"
+        />
+
+        <!-- 历史：实时曲线 + 区间下钻，数据来自 host_metric_history -->
+        <ProfileHistory
+          v-else-if="profileTab === 'history'"
+          :host-id="hostId"
+        />
+
+        <!-- 启动项：注册表 Run + 启动文件夹 + 计划任务三源合并，可启用/禁用 -->
+        <ProfileStartup
+          v-else-if="profileTab === 'startup'"
+          :host-id="hostId"
         />
 
         <!-- 监听端口：按协议分组的端口块 -->
@@ -2118,6 +2225,46 @@ async function releaseHostMemory(): Promise<void> {
         <ReButton type="primary" :loading="profileBusyRow.startsWith('env-set')" @click="submitProfileEnv">保存</ReButton>
       </template>
     </ReDialog>
+
+    <!-- 底部状态栏：左侧是本机静态事实，右侧是实时推送状态与最近采集时刻 -->
+    <footer class="hd-status" role="contentinfo">
+      <div class="hd-status__left">
+        <span class="hd-status__item hd-status__mono">{{ hostName || "未命名主机" }}</span>
+        <span class="hd-status__sep" aria-hidden="true"></span>
+        <span class="hd-status__item">
+          {{ hostOsInfo?.osType || "系统未采集" }}<template v-if="hostOsInfo?.osVersion"> {{ hostOsInfo.osVersion }}</template>
+        </span>
+        <span class="hd-status__item">{{ hostOsInfo?.arch || "架构未采集" }}</span>
+        <span class="hd-status__item">逻辑核 {{ hostOsInfo?.cpuCores || "—" }}</span>
+        <span class="hd-status__item">
+          内存
+          {{ mem?.usage != null ? (mem.usage / 1048576).toFixed(1) : "—" }}
+          /
+          {{ mem?.total != null ? (mem.total / 1048576).toFixed(1) : "—" }}
+          MB
+        </span>
+        <span class="hd-status__item">
+          句柄 {{ hw.handleCount != null ? fmt(hw.handleCount) : "—" }}
+        </span>
+        <span class="hd-status__item">
+          缓存 {{ hw.cachedBytes != null ? fmtBytes(hw.cachedBytes) : "—" }}
+        </span>
+        <span class="hd-status__item">
+          分页缓冲
+          {{ hw.pagefileUsedMb != null ? `${Math.round(hw.pagefileUsedMb)} MB` : "—" }}
+          /
+          {{ hw.pagefileTotalMb != null ? `${Math.round(hw.pagefileTotalMb)} MB` : "—" }}
+        </span>
+        <span class="hd-status__item">已运行 {{ fmtUptime(hostUptime) }}</span>
+      </div>
+      <div class="hd-status__right">
+        <span class="hd-status__dot" :class="{ on: trendFollowsLive }" aria-hidden="true"></span>
+        <span class="hd-status__item">{{ trendFollowsLive ? "实时推送中" : "实时推送已暂停" }}</span>
+        <span class="hd-status__sep" aria-hidden="true"></span>
+        <span class="hd-status__item">最近采集 <b class="hd-status__mono">{{ lastPushText || "—" }}</b></span>
+        <span class="hd-status__item hd-status__mono">共 {{ pushCount }} 次</span>
+      </div>
+    </footer>
   </div>
 
   <HostFindDialog v-model="showFind" :host-id="hostId" />
@@ -2610,6 +2757,54 @@ async function releaseHostMemory(): Promise<void> {
   z-index: 1;
 }
 .hist-canvas { width: 100%; height: 100%; }
+
+/* ---------- 底部状态栏 ---------- */
+.hd-status {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+.hd-status__left,
+.hd-status__right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.hd-status__item {
+  white-space: nowrap;
+}
+.hd-status__item.hd-status__mono {
+  font-family: var(--font-family-mono);
+  color: var(--text-secondary);
+}
+.hd-status__sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-default);
+}
+.hd-status__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--pulse-offline);
+}
+.hd-status__dot.on {
+  background: var(--pulse-online);
+}
 
 /* ---------- 响应式 ---------- */
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,547 @@
+<script setup lang="ts">
+/**
+ * 主机画像「历史」页（复刻 Argus 的历史记录分区）。
+ *
+ * <p>与「性能」页的区别：Performance 只画本页会话内的实时采样，这里画的是后端
+ * {@code host_metric_history} 里长期持久化的记录——可回溯 1 小时到 30 天，
+ * 并在曲线上拖拽框选后放大到下钻区间。</p>
+ *
+ * <p>数据完全来自 {@link fetchHostHistory}，该区间没有记录时明确显示「该区间没有历史记录」，
+ * 不造任何示例数据。</p>
+ *
+ * @author CH
+ * @since 4.0.0.58
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import ReChart from "@repo/ui/re-chart";
+import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReSkeleton from "@repo/ui/re-skeleton";
+import ProfilePopout from "./ProfilePopout.vue";
+import { fetchHostHistory, type HostHistoryPoint, type HostHistoryStep } from "../../api/hostHistory";
+
+const props = withDefaults(defineProps<{
+  /** 主机 id（画像分区共用） */
+  hostId?: number | null;
+}>(), {
+  hostId: null,
+});
+
+/* ---------- 时间范围与聚合粒度 ---------- */
+
+type RangeKey = "1h" | "6h" | "24h" | "7d" | "30d";
+
+const RANGE_OPTIONS: Array<{ label: string; value: RangeKey }> = [
+  { label: "1 小时", value: "1h" },
+  { label: "6 小时", value: "6h" },
+  { label: "24 小时", value: "24h" },
+  { label: "7 天", value: "7d" },
+  { label: "30 天", value: "30d" },
+];
+
+const RANGE_MS: Record<RangeKey, number> = {
+  "1h": 60 * 60 * 1000,
+  "6h": 6 * 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
+
+const range = ref<RangeKey>("24h");
+
+/** 按区间长度挑选聚合粒度，保证返回帧数不超过后端上限（2000） */
+function pickStep(spanMs: number): HostHistoryStep {
+  if (spanMs <= 2 * 60 * 60 * 1000) return "raw";
+  if (spanMs <= 24 * 60 * 60 * 1000) return "1m";
+  if (spanMs <= 7 * 24 * 60 * 60 * 1000) return "5m";
+  return "1h";
+}
+
+/** 本地时间 → ISO 文本（不带时区，后端按本地时间解析） */
+function isoLocal(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+    + `T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/* ---------- 指标多选 ---------- */
+
+type MetricKey = "cpu" | "mem" | "disk" | "net";
+
+const METRIC_OPTIONS: Array<{ key: MetricKey; label: string; color: string }> = [
+  { key: "cpu", label: "CPU", color: "var(--metric-cpu)" },
+  { key: "mem", label: "内存", color: "var(--metric-mem)" },
+  { key: "disk", label: "磁盘", color: "var(--metric-disk)" },
+  { key: "net", label: "网络", color: "var(--metric-net)" },
+];
+
+const metrics = ref<MetricKey[]>(["cpu", "mem"]);
+
+function hasMetric(key: MetricKey): boolean {
+  return metrics.value.includes(key);
+}
+
+function toggleMetric(key: MetricKey, enabled: boolean): void {
+  const next = new Set(metrics.value);
+  if (enabled) {
+    next.add(key);
+  } else {
+    next.delete(key);
+  }
+  // 至少保留一项，避免整张图空掉（比画一张空白图更好理解）
+  metrics.value = next.size === 0 ? [key] : Array.from(next);
+}
+
+/* ---------- 主题跟随（与 ProfilePerformance 同一口径） ---------- */
+
+const isDark = ref(false);
+let themeObserver: MutationObserver | null = null;
+
+function syncTheme(): void {
+  isDark.value = document.documentElement.classList.contains("dark");
+}
+
+onMounted(() => {
+  syncTheme();
+  themeObserver = new MutationObserver(syncTheme);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+});
+
+onBeforeUnmount(() => {
+  themeObserver?.disconnect();
+  themeObserver = null;
+});
+
+const chartTheme = computed<"light" | "dark">(() => (isDark.value ? "dark" : "light"));
+
+/* ---------- 数据加载 ---------- */
+
+const points = ref<HostHistoryPoint[]>([]);
+const loading = ref(false);
+const bootstrapped = ref(false);
+const error = ref("");
+
+/** 拖拽下钻后的自定义区间；为空时用上方时间范围 */
+const zoom = ref<{ from: string; to: string } | null>(null);
+
+function buildQuery() {
+  if (zoom.value) {
+    const span = new Date(zoom.value.to).getTime() - new Date(zoom.value.from).getTime();
+    return { from: zoom.value.from, to: zoom.value.to, step: pickStep(Math.max(span, 1)) };
+  }
+  const now = new Date();
+  const from = new Date(now.getTime() - RANGE_MS[range.value]);
+  return { from: isoLocal(from), to: isoLocal(now), step: pickStep(RANGE_MS[range.value]) };
+}
+
+async function load(): Promise<void> {
+  const hostId = props.hostId;
+  if (!hostId) {
+    points.value = [];
+    bootstrapped.value = true;
+    return;
+  }
+  loading.value = true;
+  error.value = "";
+  try {
+    const res = await fetchHostHistory(hostId, buildQuery());
+    points.value = Array.isArray(res) ? res : [];
+  } catch (e: unknown) {
+    error.value = e instanceof Error && e.message ? e.message : "网络异常或服务暂不可用";
+  } finally {
+    loading.value = false;
+    bootstrapped.value = true;
+  }
+}
+
+function reload(): void {
+  void load();
+}
+
+function changeRange(next: string | number | boolean): void {
+  range.value = next as RangeKey;
+  zoom.value = null;
+  void load();
+}
+
+function resetZoom(): void {
+  zoom.value = null;
+  void load();
+}
+
+watch(() => props.hostId, () => {
+  zoom.value = null;
+  void load();
+}, { immediate: true });
+
+/* ---------- 图表数据 ---------- */
+
+/** null → NaN：echarts 按缺口处理，不把「未采集」画成 0 */
+function num(v: number | null | undefined): number {
+  return v == null || !Number.isFinite(Number(v)) ? NaN : Number(v);
+}
+
+/** 类目标签：短区间只标时分，长区间带日期 */
+function labelOf(time: string): string {
+  const text = String(time ?? "");
+  const t = text.includes("T") ? text.split("T")[1] ?? text : text.slice(11);
+  return range.value === "24h" || range.value === "1h" || range.value === "6h"
+    ? t.slice(0, 5)
+    : `${text.slice(5, 10)} ${t.slice(0, 5)}`;
+}
+
+const categories = computed<string[]>(() => points.value.map(p => labelOf(p.time)));
+
+const series = computed<Array<{ name: string; data: number[]; color: string }>>(() => {
+  const list: Array<{ name: string; data: number[]; color: string }> = [];
+  if (hasMetric("cpu")) {
+    list.push({ name: "CPU %", data: points.value.map(p => num(p.cpuPercent)), color: "var(--metric-cpu)" });
+  }
+  if (hasMetric("mem")) {
+    list.push({ name: "内存 %", data: points.value.map(p => num(p.memPercent)), color: "var(--metric-mem)" });
+  }
+  if (hasMetric("disk")) {
+    list.push({ name: "磁盘读 KB/s", data: points.value.map(p => num(p.diskReadKbs)), color: "var(--metric-disk)" });
+    list.push({ name: "磁盘写 KB/s", data: points.value.map(p => num(p.diskWriteKbs)), color: "var(--metric-gpu)" });
+  }
+  if (hasMetric("net")) {
+    list.push({ name: "网络收 KB/s", data: points.value.map(p => num(p.netRxKb)), color: "var(--metric-net)" });
+    list.push({ name: "网络发 KB/s", data: points.value.map(p => num(p.netTxKb)), color: "var(--brand-500)" });
+  }
+  return list;
+});
+
+/** 同时选了百分比类与速率类指标时，同图只作趋势对比（量纲不同） */
+const mixedUnits = computed(() => (hasMetric("cpu") || hasMetric("mem"))
+  && (hasMetric("disk") || hasMetric("net")));
+
+const hasData = computed(() => points.value.length > 0 && series.value.some(s => s.data.some(v => Number.isFinite(v))));
+const isEmpty = computed(() => bootstrapped.value && !loading.value && points.value.length === 0);
+/** 未传 hostId 时不发请求，明确提示而不是显示「该区间没有记录」 */
+const noHost = computed(() => !props.hostId);
+
+/* ---------- 放大弹窗 ---------- */
+
+const popout = ref(false);
+
+/* ---------- 拖拽框选放大 ---------- */
+
+const chartWrap = ref<HTMLElement | null>(null);
+const selection = reactive({ active: false, startX: 0, currentX: 0 });
+
+function localX(ev: PointerEvent): number {
+  const box = chartWrap.value?.getBoundingClientRect();
+  return box ? Math.min(Math.max(ev.clientX - box.left, 0), box.width) : 0;
+}
+
+function onPointerDown(ev: PointerEvent): void {
+  if (!hasData.value || points.value.length < 2) return;
+  selection.startX = localX(ev);
+  selection.currentX = selection.startX;
+  selection.active = true;
+}
+
+function onPointerMove(ev: PointerEvent): void {
+  if (!selection.active) return;
+  selection.currentX = localX(ev);
+}
+
+function onPointerUp(): void {
+  if (!selection.active) return;
+  selection.active = false;
+  const n = points.value.length;
+  const box = chartWrap.value?.getBoundingClientRect();
+  if (!box || box.width <= 0 || n < 2) return;
+  const left = Math.min(selection.startX, selection.currentX);
+  const right = Math.max(selection.startX, selection.currentX);
+  // 拖拽距离过短视为点击，不触发下钻
+  if (right - left < 12) return;
+  const ratio1 = left / box.width;
+  const ratio2 = right / box.width;
+  const i1 = Math.min(n - 1, Math.max(0, Math.round(ratio1 * (n - 1))));
+  const i2 = Math.min(n - 1, Math.max(0, Math.round(ratio2 * (n - 1))));
+  if (i2 <= i1) return;
+  const p1 = points.value[i1];
+  const p2 = points.value[i2];
+  if (!p1 || !p2) return;
+  zoom.value = {
+    from: p1.time,
+    to: p2.time,
+  };
+  void load();
+}
+
+const selStyle = computed(() => {
+  if (!selection.active) return { display: "none" } as Record<string, string>;
+  const box = chartWrap.value?.getBoundingClientRect();
+  const width = box?.width ?? 1;
+  const left = Math.min(selection.startX, selection.currentX);
+  const right = Math.max(selection.startX, selection.currentX);
+  return {
+    display: "block",
+    left: `${(left / width) * 100}%`,
+    width: `${Math.max(1, right - left)}px`,
+  } as Record<string, string>;
+});
+
+/** 当前区间文案（放大后显示下钻区间） */
+const rangeText = computed(() => {
+  if (zoom.value) {
+    return `下钻 ${zoom.value.from.replace("T", " ")} ~ ${zoom.value.to.replace("T", " ")}`;
+  }
+  const opt = RANGE_OPTIONS.find(o => o.value === range.value);
+  return opt ? `最近 ${opt.label}` : `最近 ${range.value}`;
+});
+</script>
+
+<template>
+  <div class="hist">
+    <!-- 工具栏：时间范围 / 指标多选 / 刷新 / 放大 -->
+    <div class="hist-bar">
+      <ReSegmented
+        :model-value="range"
+        :options="RANGE_OPTIONS"
+        @change="changeRange"
+      />
+      <div class="hist-metrics" role="group" aria-label="选择要显示的指标">
+        <ReButton
+          v-for="m in METRIC_OPTIONS"
+          :key="m.key"
+          :icon="m.key === 'cpu' ? 'Cpu' : m.key === 'mem' ? 'Coin' : m.key === 'disk' ? 'Files' : 'Connection'"
+          :type="hasMetric(m.key) ? 'primary' : 'default'"
+          :tip="`显示 / 隐藏 ${m.label}`"
+          :aria-pressed="hasMetric(m.key)"
+          @click="toggleMetric(m.key, !hasMetric(m.key))"
+        >{{ m.label }}</ReButton>
+      </div>
+      <div class="hist-tools">
+        <ReButton
+          v-if="zoom"
+          icon="RefreshLeft"
+          layout="square"
+          :show-text="false"
+          title="重置缩放"
+          tip="重置缩放"
+          @click="resetZoom"
+        />
+        <ReButton
+          icon="Refresh"
+          layout="square"
+          :show-text="false"
+          :disabled="loading"
+          :title="loading ? '刷新中…' : '刷新'"
+          tip="刷新"
+          @click="reload"
+        />
+        <ProfilePopout
+          v-model="popout"
+          title="主机指标历史 · 放大查看"
+          :disabled="!hasData"
+        >
+          <div class="hist-big">
+            <div class="hist-big__head">
+              <span class="hist-range">{{ rangeText }}</span>
+              <span class="hist-count">{{ points.length }} 个点</span>
+            </div>
+            <ReChart
+              type="area"
+              :categories="categories"
+              :series="series"
+              :theme="chartTheme"
+              height="420px"
+              :engine-selector="false"
+            />
+            <p v-if="mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
+          </div>
+        </ProfilePopout>
+      </div>
+    </div>
+
+    <!-- 区间说明 -->
+    <div class="hist-caption">
+      <span class="hist-range">{{ rangeText }}</span>
+      <span v-if="points.length" class="hist-count">{{ points.length }} 个点</span>
+      <span v-if="loading && points.length" class="hist-loading">刷新中…</span>
+    </div>
+
+    <!-- 失败：原因 + 重试（首载失败时整块替换） -->
+    <div v-if="error && !points.length" class="pf-error hist-error" role="alert">
+      <b class="pf-error-title">查询失败</b>
+      <span class="pf-error-text">{{ error }}</span>
+      <ReButton class="hist-retry" icon="RefreshRight" @click="reload">重试</ReButton>
+    </div>
+
+    <!-- 加载骨架（仅首载） / 空态 / 图表 -->
+    <div v-else class="hist-body">
+      <ReSkeleton :loading="loading && !points.length" :rows="8" animated>
+        <div v-if="error && points.length" class="pf-error hist-error" role="alert">
+          <b class="pf-error-title">刷新失败</b>
+          <span class="pf-error-text">{{ error }}</span>
+        </div>
+
+        <div
+          v-if="noHost"
+          class="pf-empty hist-empty"
+        >
+          <span>未选择主机</span>
+          <small>请在主机画像页传入 hostId 后再查看历史记录</small>
+        </div>
+        <div
+          v-else-if="isEmpty"
+          class="pf-empty hist-empty"
+        >
+          <span>该区间没有历史记录</span>
+          <small>可切换更长的时间范围，或确认该主机的采集通道是否在持续上报</small>
+        </div>
+        <div
+          v-else
+          ref="chartWrap"
+          class="hist-chart"
+          @pointerdown="onPointerDown"
+          @pointermove="onPointerMove"
+          @pointerup="onPointerUp"
+          @pointerleave="onPointerUp"
+        >
+          <ReChart
+            type="area"
+            :categories="categories"
+            :series="series"
+            :theme="chartTheme"
+            height="320px"
+            :engine-selector="false"
+          />
+          <!-- 框选高亮：不拦截指针（pointer-events: none），否则拖拽与 tooltip 都会失效 -->
+          <div class="hist-selection" :style="selStyle" aria-hidden="true"></div>
+        </div>
+
+        <p v-if="!isEmpty && mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
+        <p v-if="!isEmpty" class="hist-note hist-note--tip">在曲线上按住并拖动可框选区间，松开后放大到该区间。</p>
+      </ReSkeleton>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+@use "./_profile-kit.scss";
+
+.hist {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.hist-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.hist-metrics {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.hist-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.hist-caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.hist-range {
+  color: var(--text-secondary);
+}
+.hist-count {
+  font-variant-numeric: tabular-nums;
+}
+.hist-loading {
+  color: var(--brand-600);
+}
+
+.hist-body {
+  flex: 1 1 auto;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hist-chart {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 260px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.hist-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: none;
+  background: var(--brand-50);
+  border-left: 1px dashed var(--brand-400);
+  border-right: 1px dashed var(--brand-400);
+}
+
+.hist-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 260px;
+}
+.hist-empty small {
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+
+.hist-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.hist-retry {
+  align-self: flex-start;
+}
+
+.hist-note {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.hist-big {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.hist-big__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.hist-big__head .hist-count {
+  margin-left: auto;
+  font-size: var(--font-size-caption);
+  color: var(--text-tertiary);
+}
+</style>

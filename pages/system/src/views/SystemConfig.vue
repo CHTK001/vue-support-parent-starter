@@ -44,6 +44,7 @@ import { listAccountsCached, type AccountKind, type SysAccountBrief } from "../a
 import SettingValueEditor from "./components/SettingValueEditor.vue";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
 
 /* ================== 模块元信息 ================== */
 
@@ -610,8 +611,7 @@ onBeforeUnmount(destroySortables);
     <!-- 顶部条 -->
     <header class="console__top">
       <div class="console__search">
-        <el-icon class="console__search-icon"><Search /></el-icon>
-        <input v-model="keyword" class="console__search-input" placeholder="搜索配置项，如品牌、端口、OTP…" />
+        <ReInput v-model="keyword" class="console__search-input" :prefix-icon-component="Search" :auto-textarea="false" placeholder="搜索配置项，如品牌、端口、OTP…" />
       </div>
       <div class="console__ready" :class="{ 'is-all': readyCount === modules.length }">
         <span class="console__ready-dots">
@@ -936,7 +936,7 @@ onBeforeUnmount(destroySortables);
       layout="modern"
       :footer-hidden="false" @ok="submitText"
     >
-      <el-input
+      <ReInput
         v-model="textValue"
         type="textarea"
         :rows="12"
@@ -1015,34 +1015,8 @@ onBeforeUnmount(destroySortables);
   display: flex;
   align-items: center;
 }
-.console__search-icon {
-  position: absolute;
-  left: 13px;
-  color: var(--el-text-color-placeholder);
-  z-index: 1;
-}
 .console__search-input {
   width: 100%;
-  height: 40px;
-  padding: 0 16px 0 38px;
-  font-size: 13.5px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 999px;
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-primary);
-  transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
-}
-.console__search-input::placeholder {
-  color: var(--el-text-color-placeholder);
-}
-.console__search-input:hover {
-  background: var(--el-fill-color);
-}
-.console__search-input:focus {
-  outline: none;
-  background: var(--el-bg-color);
-  border-color: var(--el-color-primary-light-6);
-  box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
 }
 .console__ready {
   margin-left: auto;

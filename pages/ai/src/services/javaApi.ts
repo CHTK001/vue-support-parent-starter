@@ -86,6 +86,14 @@ export const appKeyApi = {
    */
   quota: (id: string | number, data: { maxUse?: number | null; maxTokens?: number | null; resetUsed?: boolean }) =>
     http.post(`/app-keys/${id}/quota`, data),
+  /**
+   * AppKey 运行时读数（进程内，不持久化）。
+   *
+   * `keys[]` 给每个 Key 的当前并发与进程启动以来的累计 Token/费用，
+   * `providers[]` 给按提供商的累计 Token。前端拿它算「实时增量」，
+   * 持久化台账值仍是刷新后的真值。
+   */
+  runtime: () => http.get('/app-keys/runtime'),
 };
 
 /** AppKey 充值/消费流水 API（余额 / 充值 / 扣减 / 流水） */
@@ -414,6 +422,12 @@ export const modelMetricsApi = {
   /** 能力 TOP 榜：已添加（启用）模型按六维综合分降序（默认 20 条、上限 100） */
   capabilityRanking: (limit?: number) =>
     apiHttp.get('/api/model-capability/ranking', { params: limit ? { limit } : {} }),
+  /**
+   * 模型统计图表数据：智能/成本/价格/能力指数/性能/上下文/token 用量/版本对比，
+   * 一次返回所有图表的数组（默认每图 20 条、上限 200）。
+   */
+  stats: (limit?: number) =>
+    apiHttp.get('/api/model-metrics/stats', { params: limit ? { limit } : {} }),
   refresh: () => apiHttp.post('/api/model-metrics/refresh'),
   getConfig: () => apiHttp.get('/api/model-metrics/config'),
   updateConfig: (data: any) => apiHttp.put('/api/model-metrics/config', data),

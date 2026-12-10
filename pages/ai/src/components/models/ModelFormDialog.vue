@@ -273,6 +273,39 @@
               <el-input v-model="customParamsStr" type="textarea" :rows="3"
                 placeholder='{ "temperature": 0.7, "top_p": 1 }' class="font-mono text-xs" />
             </ReFormItem>
+
+            <!-- 模型级系统提示词：绑定该模型时由后端拼进 system（追加在角色/全局提示词之后） -->
+            <div class="me-group-title mt-2">系统提示词</div>
+            <ReFormItem label="模型系统提示词" prop="systemPrompt">
+              <el-input v-model="form.systemPrompt" type="textarea" :rows="3"
+                placeholder="可选。会话使用该模型时，后端会把这段提示词追加到 system（角色/全局提示词之后）" />
+            </ReFormItem>
+
+            <!-- 模型价格：新增时价格来自供应商/指标同步；编辑时允许手动覆盖并锁定 -->
+            <template v-if="isEditMode">
+              <div class="me-group-title mt-2">模型价格（USD / 百万 token）</div>
+              <div class="me-grid">
+                <ReFormItem label="输入价" prop="price.input">
+                  <ReNumberInput v-model="form.price.input" :min="0" :step="0.01" placeholder="留空跟随同步"
+                    controls-position="right" class="num-input" />
+                </ReFormItem>
+                <ReFormItem label="输出价" prop="price.output">
+                  <ReNumberInput v-model="form.price.output" :min="0" :step="0.01" placeholder="留空跟随同步"
+                    controls-position="right" class="num-input" />
+                </ReFormItem>
+                <ReFormItem label="缓存读取价" prop="price.cacheHit">
+                  <ReNumberInput v-model="form.price.cacheHit" :min="0" :step="0.01" placeholder="留空跟随同步"
+                    controls-position="right" class="num-input" />
+                </ReFormItem>
+                <ReFormItem label="缓存写入价" prop="price.cacheWrite">
+                  <ReNumberInput v-model="form.price.cacheWrite" :min="0" :step="0.01" placeholder="留空跟随同步"
+                    controls-position="right" class="num-input" />
+                </ReFormItem>
+              </div>
+              <div class="field-hint mt-1">
+                手工填写即锁定该价格，后续价格同步不会覆盖；新增模型的价格来自供应商 / 指标同步。
+              </div>
+            </template>
           </div>
 
           <!-- 嵌入 -->
@@ -614,8 +647,17 @@ const form = ref<any>({
   modelType: 'text',
   subType: '',
   description: '',
+  systemPrompt: '',
+  price: { input: null, output: null, cacheHit: null, cacheWrite: null },
   config: createDefaultModelConfig(),
 })
+
+/** 把任意输入收敛为有限数字或 null（价格回显与提交共用）。 */
+const numOrNull = (v: any): number | null => {
+  if (v === null || v === undefined || v === '') return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
 
 /**
  * 「自动获取」：按当前模型名从后台指标端点拉取指标快照（上下文/能力开关/思考档位/
@@ -861,7 +903,7 @@ const selectModelType = (type: any) => {
 const openAdd = () => {
   isEditMode.value = false
   editingId.value = null
-  form.value = { modelName: '', modelType: 'text', subType: '', description: '', jsPath: '', config: createDefaultModelConfig() }
+  form.value = { modelName: '', modelType: 'text', subType: '', description: '', jsPath: '', systemPrompt: '', price: { input: null, output: null, cacheHit: null, cacheWrite: null }, config: createDefaultModelConfig() }
   formRef.value?.clearValidate?.()
   visible.value = true
 }
@@ -877,6 +919,15 @@ const openEdit = (model: any) => {
     jsPath: String(model.capabilities?.[0]?.js_path || ''),
     // 描述：后端实体列 sys_ai_provider_model_description 原样回显
     description: model.description || '',
+    // 模型级系统提示词：后端实体列 sys_account_channel_model_system_prompt 原样回显
+    systemPrompt: model.system_prompt || '',
+    // 模型价格：从指标镜像读取（价格库为权威，编辑保存时走专门的价格接口并锁定）
+    price: {
+      input: numOrNull(model.metrics?.price_input_per_musd ?? model.price_input_per_musd),
+      output: numOrNull(model.metrics?.price_output_per_musd ?? model.price_output_per_musd),
+      cacheHit: numOrNull(model.metrics?.price_cache_hit_per_musd ?? model.price_cache_hit_per_musd),
+      cacheWrite: numOrNull(model.metrics?.price_cache_write_per_musd ?? model.price_cache_write_per_musd),
+    },
     modelType: model.modelType || 'text',
     subType: model.subType || model.modelSubType || model.config?.modelSubType || inferSubType(model, model.modelType || 'text'),
     // generate 节点后端已回传（toProviderModelResponse），这里带回生成参数
@@ -953,6 +1004,30 @@ const show = () => { visible.value = true }
 const close = () => { visible.value = false }
 defineExpose({ openAdd, openEdit, prefillFromFetch, show, close })
 
+/**
+ * 编辑态若有填写/修改模型价格，则提交价格接口（显式改价即锁定）。
+ *
+ * <p>只提交有值的价格键；失败仅提示，不回滚已保存的模型主体。</p>
+ */
+const saveModelPriceIfAny = async () => {
+  const price = form.value.price || {}
+  const prices: Record<string, number> = {}
+  if (numOrNull(price.input) != null) prices.price_input_per_musd = Number(price.input)
+  if (numOrNull(price.output) != null) prices.price_output_per_musd = Number(price.output)
+  if (numOrNull(price.cacheHit) != null) prices.price_cache_hit_per_musd = Number(price.cacheHit)
+  if (numOrNull(price.cacheWrite) != null) prices.price_cache_write_per_musd = Number(price.cacheWrite)
+  if (!Object.keys(prices).length) return
+  try {
+    await (apiService as any).saveModelPrice({
+      provider_id: props.provider.id,
+      model: String(form.value.modelName || '').trim(),
+      prices,
+    })
+  } catch (error: any) {
+    message.warning(`模型已保存，但价格保存失败：${error?.message || '未知错误'}`)
+  }
+}
+
 const handleSave = async () => {
   try {
     await formRef.value?.validate()
@@ -999,6 +1074,9 @@ const handleSave = async () => {
       // 思考强度档位：后端写进 capabilities[].thinking_efforts
       // （复用已有 JSON 列，不新增数据库字段；见 ApiProviderController.applyThinkingEfforts）
       thinking_efforts: form.value.config.thinkingEfforts,
+      // 模型级系统提示词：后端写进 sys_account_channel_model_system_prompt，
+      // 会话携带该模型时由后端拼进 system（追加在角色/全局提示词之后）
+      system_prompt: form.value.systemPrompt ?? '',
       // 能力开关：config.capabilities 勾选态 → 顶层实体列（后端 boolOrNull 落库）
       attachment: caps.includes('attachment'),
       reasoning: caps.includes('reasoning'),
@@ -1014,6 +1092,9 @@ const handleSave = async () => {
     }
     if (isEditMode.value) {
       if (editingId.value) await apiService.updateModel(editingId.value, payload)
+      // 模型价格单独走价格接口：显式改价即写入价格库并锁定，后续同步不覆盖。
+      // 与模型主体分开提交，价格失败不阻断能力/提示词的保存。
+      await saveModelPriceIfAny()
       message.success(t('settings.providerDetail.modelUpdated'))
     } else {
       await apiService.createModel(payload)

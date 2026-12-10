@@ -11,6 +11,7 @@
  */
 import { createContextApp } from "@repo/app";
 import { registerAnnouncementApi, type AnnouncementItem } from "@repo/theme";
+import { registerHeaderBigscreen } from "@repo/theme/koi/layouts/components/Header/components/bigscreenRegistry";
 import { registerStaticMenu } from "@repo/pinia";
 import { systemMenus, systemRoutes, systemWidgets } from "@pages/system";
 import { tenantMenus, tenantRoutes } from "@pages/tenant";
@@ -34,6 +35,9 @@ import "@pages/ai/menu";
 // 本应用框架上下文。深导入 /embed 而非包根，理由同 /menu。
 import "@pages/ai/embed";
 import { adoptHostFramework } from "@pages/ai/embed";
+
+// 顶栏大屏入口：与 monitor 宿主共用 pages/screen 展厅，在当前页弹窗内懒加载。
+registerHeaderBigscreen(() => import("@pages/bigscreen").then((m) => m.BigScreenGallery));
 // AI 控制台概览 widget：@repo/theme 的 REPO_ALIAS 把 @pages/ai 指到 pages/ai/src，
 // 深路径只拖入 widget 元数据与懒加载组件，不连带 re-export 的整页组件。
 import { aiWidgets } from "@pages/ai/widgets/aiWidgets";

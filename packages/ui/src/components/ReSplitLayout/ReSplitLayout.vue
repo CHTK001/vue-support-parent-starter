@@ -40,11 +40,15 @@ const props = withDefaults(
     storageKey?: string;
     /** 分隔条形态：ghost=无中间小棍（透明缝隙 + 悬停发丝线，默认），bar=实条小棍（现状视觉） */
     handler?: SplitLayoutHandler;
+    showTabs?: boolean;
+    hiddenPanelIds?: string[];
   }>(),
   {
     initialLayout: null,
     storageKey: undefined,
     handler: 'ghost',
+    showTabs: true,
+    hiddenPanelIds: () => [],
   },
 );
 
@@ -125,6 +129,8 @@ provide('updateSizesForSplit', updateSizesForSplit);
 provide('layoutPanelContent', PanelHost);
 /** 分隔条形态下发给递归 SplitLayout → ResizeHandle */
 provide('split-layout-handler', computed(() => props.handler));
+provide('split-layout-show-tabs', computed(() => props.showTabs));
+provide('split-layout-hidden-panels', computed(() => props.hiddenPanelIds));
 
 // 服务端布局是异步拿到的：到货后整体替换；只在结构合法时采纳，避免坏数据把页面打空
 watch(
@@ -132,7 +138,7 @@ watch(
   (next) => {
     if (next && next.type === 'split' && Array.isArray(next.children) && next.children.length > 0) {
       hydrating = true;
-      layout.value = next;
+      layout.value = cloneLayout(next);
       Promise.resolve().then(() => { hydrating = false; });
     }
   },
@@ -187,16 +193,22 @@ defineExpose({
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg, 10px);
+  border: 0;
+  background: var(--bg-fill);
+}
+
+.re-split-layout :deep(.layout-panel) {
+  border-radius: 10px;
   background: var(--bg-container);
 }
 
 .re-split-layout :deep(.panel-tab-bar) {
   height: 34px;
-  background: var(--bg-fill);
+  padding: 4px 6px;
+  box-sizing: border-box;
+  background: var(--bg-container);
   border-top: none;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 0;
 }
 
 .re-split-layout :deep(.panel-tab) {
@@ -207,15 +219,17 @@ defineExpose({
   font-size: 12.5px;
   font-weight: 500;
   gap: 6px;
+  padding: 0 10px;
+  border-radius: 6px;
 }
 
 .re-split-layout :deep(.panel-tab.active) {
-  background: var(--bg-container);
-  color: var(--brand-600, var(--text-primary));
+  background: color-mix(in srgb, var(--brand-500) 10%, var(--bg-container));
+  color: var(--text-primary);
   border-top: none;
   border-bottom: 1px solid transparent;
-  box-shadow: inset 0 2px 0 var(--brand-500, #3b82f6);
-  font-weight: 600;
+  box-shadow: none;
+  font-weight: 500;
 }
 
 .re-split-layout :deep(.panel-content) {
@@ -223,7 +237,11 @@ defineExpose({
 }
 
 .re-split-layout :deep(.resize-handle.vertical) {
-  height: 5px;
+  height: 6px;
+}
+
+.re-split-layout :deep(.resize-handle.horizontal) {
+  width: 6px;
 }
 
 /* bar 形态：悬停 / 拖拽整条变品牌色；ghost 形态的悬停提示是 1px 发丝线（ResizeHandle 内联样式） */

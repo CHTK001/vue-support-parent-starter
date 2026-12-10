@@ -2,6 +2,30 @@
  * 日志控制台设计令牌：基础取值对齐 @repo/theme（packages/theme/src/styles/tokens.css），
  * 另加 logger 专属的 --log-level-* 级别色与状态色（不入主题包）。
  */
+/* 默认字体 Segoe UI：内置 woff2（源文件在主题包），与 koi 主题层共用同一份资源；
+   独立运行（logger-standalone）时也能拿到项目字体，不依赖操作系统安装。 */
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Semibold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Bold.woff2") format("woff2");
+}
+
 /* 作用域：独立运行时挂在 <html class="logger-standalone">（见 ../main.ts）；
    被宿主应用嵌挂时挂在各视图根的 .logger-scope 上（自定义属性随 DOM 继承）。
    不用裸 :root：这里的 --bg-page / --text-primary / --brand-500 与 @repo/theme

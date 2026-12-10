@@ -18,6 +18,14 @@ import { PROVIDER_TEMPLATES } from './model.constants'
 import { fixFrontendAssetUrl } from '@/utils/url'
 
 export const PROVIDER_ICONS: Record<string, string> = {
+  // 2026-12-10 补：本机推理与中转站（仅登记实际抓到图片字节的品牌；
+  // 其余新模板走首字母头像兜底，不填假路径以免 404）
+  dmxapi: 'dmxapi.png',
+  lmstudio: 'lmstudio.png',
+  vllm: 'vllm.png',
+  atlascloud: 'atlascloud.png',
+  gptge: 'gptge.svg',
+  chatfire: 'chatfire.png',
   // ===== 国际主流 =====
   openai: 'openai.svg',
   chatgpt: 'openai.svg',
@@ -41,6 +49,10 @@ export const PROVIDER_ICONS: Record<string, string> = {
 
   // ===== 聚合 / 路由 =====
   openrouter: 'openrouter.svg',
+  // Coarena：官方 PWA 图标（icon-512）裁切后去白底，标记本身是深色单色，深色主题需反色
+  coarena: 'coarena.png',
+  // FortyTwo：官方 icon.svg（黑底 + 白色点阵标），自带实心底、深色主题无需反色
+  fortytwo: 'fortytwo.svg',
   duckduckgo: 'duckduckgo.svg',
   // 渠道平台行别名：账号/能力渠道行的 provider_id / platform 是 chat-* / image-* / video-* 形态，
   // resolveProviderBrand 的 platform 直通与 ProviderLogo 精确查表都按这些键命中；
@@ -367,6 +379,7 @@ export const MONO_DARK_ICONS = new Set<string>([
   'openai',
   'openai-response',
   'openrouter',
+  'coarena',
   'pareto',
   'perplexity',
   'perplexity-agent',
@@ -395,6 +408,10 @@ const DOMAIN_BRANDS: Array<[string, string]> = [
   ['deepseek', 'deepseek'],
   ['agnes', 'agnes'],
   ['openrouter', 'openrouter'],
+  // Coarena：Model API 在 coarena.ai，官网同域
+  ['coarena.ai', 'coarena'],
+  // FortyTwo Network：api.fortytwo.network
+  ['fortytwo', 'fortytwo'],
   ['commandcode', 'commandcode'],
   ['siliconflow', 'siliconflow'],
   ['bigmodel', 'zhipu'],
@@ -472,6 +489,24 @@ const DOMAIN_BRANDS: Array<[string, string]> = [
   ['thinkingmachines', 'thinkingmachines'],
   // 摩尔线程 KUAE Coding Plan：coding-plan-endpoint.kuaecloud.net
   ['kuaecloud', 'kuae-cloud-coding-plan'],
+  // 2026-12-10 补：中转 / 聚合（按 base_url 域名命中）
+  ['gptgod', 'gptgod'],
+  ['dmxapi', 'dmxapi'],
+  ['gptsapi', 'gptsapi'],
+  ['chatanywhere', 'chatanywhere'],
+  ['cometapi', 'cometapi'],
+  // 2026-12-10 补：本机常驻推理服务（localhost 不同端口，用端口区分品牌）
+  ['localhost:1234', 'lmstudio'], ['127.0.0.1:1234', 'lmstudio'],
+  ['localhost:8000', 'vllm'], ['127.0.0.1:8000', 'vllm'],
+  ['localhost:1337', 'jan'], ['127.0.0.1:1337', 'jan'],
+  ['localhost:5001', 'koboldcpp'], ['127.0.0.1:5001', 'koboldcpp'],
+  // 2026-12-10 第二批：官方 / 托管推理
+  ['reka.ai', 'reka'],
+  ['nscale.com', 'nscale'],
+  ['atlascloud', 'atlascloud'],
+  ['oaipro', 'oaipro'],
+  ['gpt.ge', 'gptge'],
+  ['chatfire', 'chatfire'],
 ]
 
 // 名称片段 -> 品牌（中文/英文名兜底）
@@ -479,6 +514,8 @@ const NAME_BRANDS: Array<[string, string]> = [
   ['deepseek', 'deepseek'], ['深度求索', 'deepseek'],
   ['agnes', 'agnes'],
   ['openrouter', 'openrouter'],
+  ['coarena', 'coarena'], ['coasty', 'coarena'],
+  ['fortytwo', 'fortytwo'], ['42network', 'fortytwo'],
   ['commandcode', 'commandcode'],
   ['siliconflow', 'siliconflow'], ['硅基', 'siliconflow'],
   ['zhipu', 'zhipu'], ['智谱', 'zhipu'], ['glm', 'zhipu'],
@@ -550,6 +587,23 @@ const NAME_BRANDS: Array<[string, string]> = [
   ['stackit', 'stackit'],
   ['thinkingmachines', 'thinkingmachines'],
   ['kuae', 'kuae-cloud-coding-plan'], ['mthreads', 'kuae-cloud-coding-plan'], ['摩尔线程', 'kuae-cloud-coding-plan'],
+  // 2026-12-10 补：中转 / 聚合 与 本机推理
+  ['gptgod', 'gptgod'],
+  ['dmxapi', 'dmxapi'],
+  ['gptsapi', 'gptsapi'],
+  ['chatanywhere', 'chatanywhere'],
+  ['cometapi', 'cometapi'],
+  ['lmstudio', 'lmstudio'], ['lm studio', 'lmstudio'],
+  ['vllm', 'vllm'],
+  ['jan', 'jan'],
+  ['kobold', 'koboldcpp'],
+  // 2026-12-10 第二批
+  ['reka', 'reka'],
+  ['nscale', 'nscale'],
+  ['atlascloud', 'atlascloud'],
+  ['oaipro', 'oaipro'],
+  ['gptge', 'gptge'],
+  ['chatfire', 'chatfire'],
 ]
 
 /**

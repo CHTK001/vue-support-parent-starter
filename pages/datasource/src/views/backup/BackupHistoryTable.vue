@@ -7,6 +7,7 @@ import ReSkeleton from "@repo/ui/re-skeleton";
 defineOptions({ inheritAttrs: false });
 
 const failed = ref(false);
+const slow = ref(false);
 const attempt = ref(0);
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -17,12 +18,23 @@ function clearTimer(): void {
 
 function startLoading(): void {
   clearTimer();
-  timer = setTimeout(() => { failed.value = true; }, 15000);
+  slow.value = false;
+  // 慢不等于失败：开发环境首次按需编译 / 宿主高压下异步 chunk 可超过 15s，
+  // 直接判「未能加载」会把正常加载中的表格永久换成错误块（只能手点重试）。
+  // 这里只置 slow 提示，真正失败交给 onErrorCaptured。
+  timer = setTimeout(() => { slow.value = true; }, 30000);
 }
 
 function retry(): void {
   attempt.value++;
   failed.value = false;
+  slow.value = false;
+}
+
+/** 异步表格挂载完成：停表计时并收起「加载较慢」提示 */
+function settle(): void {
+  clearTimer();
+  slow.value = false;
 }
 
 onErrorCaptured(() => {
@@ -38,7 +50,7 @@ onBeforeUnmount(clearTimer);
     <p>历史表格未能加载，请重试。</p>
     <ReButton @click="retry">重试加载表格</ReButton>
   </div>
-  <Suspense v-else :key="attempt" @pending="startLoading" @resolve="clearTimer">
+  <Suspense v-else :key="attempt" @pending="startLoading" @resolve="settle">
     <ReTable v-bind="$attrs">
       <template v-for="(_, name) in $slots" #[name]="scope">
         <slot :name="name" v-bind="scope || {}" />
@@ -49,6 +61,10 @@ onBeforeUnmount(clearTimer);
         <div class="dbb-table-feedback__rows">
           <ReSkeleton loading animated :rows="5" />
         </div>
+        <p v-if="slow" class="dbb-table-feedback__slow">
+          加载较慢，仍在等待…
+          <ReButton size="small" @click="retry">重试加载表格</ReButton>
+        </p>
       </div>
     </template>
   </Suspense>
@@ -73,6 +89,14 @@ onBeforeUnmount(clearTimer);
 .dbb-table-feedback__rows {
   width: 100%;
   padding: 4px 8px 8px;
+}
+.dbb-table-feedback__slow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .dbb-table-feedback__rows :deep(.el-skeleton) {
   --el-skeleton-animation-bg-color: var(--bg-fill);

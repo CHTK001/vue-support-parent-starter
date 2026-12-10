@@ -8,6 +8,7 @@
 import { createSocketService } from "@repo/core";
 import type { SocketTemplate } from "@repo/core";
 import { getAccessToken } from "@repo/utils";
+import { getClientId } from "@/utils/clientId";
 
 /** chat.frame 数据 */
 export interface ChatFrameData {
@@ -123,9 +124,9 @@ class ChatSocketManager {
   }
 
   /** 发送 chat.start */
-  emitStart(body: unknown): void {
+  emitStart(body: Record<string, unknown>): void {
     if (!this.socket?.isConnected) throw new Error("聊天连接已断开");
-    this.socket.emit("chat.start", body);
+    this.socket.emit("chat.start", { ...body, clientId: getClientId() });
   }
 
   /** 构建 WS 实例并绑定全局帧路由 */

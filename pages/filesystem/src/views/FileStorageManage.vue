@@ -7132,18 +7132,16 @@ onUnmounted(() => {
     <ReDialog
       v-model="uploadVisible"
       class="fs-up-dlg"
+      title="上传文件"
+      :icon="Upload"
+      :show-fullscreen="false"
       width="920px"
       :append-to-body="true"
       destroy-on-close
       @closed="abortAllUploads"
     >
-      <template #header>
-        <div class="fs-up__head">
-          <el-icon class="fs-up__head-icon" :size="18"><Upload /></el-icon>
-          <span class="fs-up__head-title">上传文件</span>
-          <span class="fs-up__head-gap"></span>
-          <button type="button" class="fs-up__link" @click="openUploadHistory">上传记录</button>
-        </div>
+      <template #header-actions>
+        <button type="button" class="fs-up__link" @click="openUploadHistory">上传记录</button>
       </template>
 
       <div class="fs-up">

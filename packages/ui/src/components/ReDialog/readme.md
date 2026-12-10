@@ -2,6 +2,8 @@
 
 公共入口默认加载 Koi 窗口壳；标准 / Modern 实现保留给直接导入的样式对照页。三者共用圆角、标题层次和底栏样式，颜色与阴影引用系统 koi 令牌。
 
+> `embedded` 只在公共入口（Koi 主题）实现；`packages/ui/src/components/ReDialog/ReDialog.vue`（default / modern 对照页）与 `layouts/Modern.vue` 不支持 `embedded`。
+
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue'
@@ -24,6 +26,13 @@ async function save() {
 </template>
 ```
 
+```vue
+<!-- 内嵌渲染：把预览组件直接放进面板 / 分栏，不进浮层 -->
+<ReDialog embedded title="文件预览" :footer-hidden="true">
+  <FileViewer :src="url" />
+</ReDialog>
+```
+
 | 参数 | 用途 |
 | --- | --- |
 | `v-model` / `title` / `width` | 显隐、标题和宽度 |
@@ -34,6 +43,7 @@ async function save() {
 | `loading` / `confirmLoading` | 公共入口（Koi）用 `loading`；直接导入旧版实现时还支持 `confirmLoading`。确认按钮旋转且禁用 |
 | `footerHidden` | `false` 显示内置操作，`true` 隐藏底栏；未传只展示业务 footer 插槽 |
 | `compact` / `headless` | 紧凑密度 / 无标题栏 |
+| `embedded` | 内嵌渲染：不加遮罩、不 teleport、不浮动定位，直接把标题 / 正文 / 底栏渲染在页面容器里（常驻渲染，不受 `v-model` 控制，显隐用 `v-if`）；不参与拖拽、最小化、最大化、全屏与缩放 |
 | `draggable` / `fullscreen` | 拖动与全屏；Koi 另支持最小化、最大化、`resizable` 八向缩放 |
 | `showMaximize` / `maximize` | Koi 最大化：视口内缩 16px 的浮动窗口，与全屏互斥；默认关闭 |
 | `windowStorageKey` | Koi 窗口几何持久化键：拖拽/缩放后的 left/top/width/height 落 `localStorage`，重开按记忆位置显示 |

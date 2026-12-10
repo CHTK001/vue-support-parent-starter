@@ -21,6 +21,22 @@
     </template>
 
     <div class="panel-card">
+    <!-- 运行时读数（进程内，不持久化）：并发 / 实时 Token / 充值后余额增量都在下方表格里；
+         这里只放「按提供商累计 Token」与读数状态，凭它知道数字是否还在跳 -->
+    <div class="appkey-runtime-bar" role="status">
+      <span v-if="runtimeError" class="appkey-runtime-bar__error" :title="runtimeError">
+        实时读数：{{ runtimeError }}（显示上次读数）
+      </span>
+      <span v-else class="appkey-runtime-bar__hint">
+        实时读数来自本进程内存，刷新后以台账为准
+      </span>
+      <div v-if="providerTokenRows.length" class="appkey-runtime-bar__providers">
+        <span v-for="p in providerTokenRows" :key="p.provider" class="appkey-runtime-bar__chip"
+          :title="`本进程累计 ${p.tokens.toLocaleString()} Token`">
+          {{ p.provider }} · {{ formatTokens(p.tokens) }}
+        </span>
+      </div>
+    </div>
     <!-- 表格统一 ReTable：默认引擎已是 vxe（不再显式写）。
          分页改用 ReTable 自带的 RePagination —— 此前是 :pagination="false" + 页面自写
          el-pagination；现在受控传 page/page-size/total，组件发 update:page 后本页去取数。
@@ -68,7 +84,24 @@
         </ReTag>
       </template>
       <template #col-balance="{ row }">
-        <span class="balance-text">{{ formatBalance(row.balance) }}</span>
+        <span class="balance-text">{{ formatBalance(liveBalanceOf(row.key, row.balance)) }}</span>
+        <span v-if="costDeltaOf(row.key) > 0" class="live-delta is-down"
+          :title="`本次页面会话已消耗 ${costDeltaOf(row.key).toFixed(4)} 元（实时估算，刷新后以台账为准）`">
+          −{{ formatBalance(costDeltaOf(row.key)) }}
+        </span>
+      </template>
+      <template #col-concurrency="{ row }">
+        <ReTag v-if="activeOf(row.key) > 0" type="success" size="small">
+          并发 {{ activeOf(row.key) }}
+        </ReTag>
+        <span v-else class="live-idle">空闲</span>
+      </template>
+      <template #col-totalTokens="{ row }">
+        <span class="live-tokens">{{ formatTokens(liveTokensOf(row.key, row.totalTokens)) }}</span>
+        <span v-if="tokenDeltaOf(row.key) > 0" class="live-delta is-up"
+          :title="`本次页面会话 +${tokenDeltaOf(row.key).toLocaleString()} Token（实时估算，刷新后以台账为准）`">
+          +{{ formatTokens(tokenDeltaOf(row.key)) }}
+        </span>
       </template>
       <!-- 操作列统一 ReButton square（纯图标 + tooltip），与知识库等页面一致 -->
       <template #col-actions="{ row }">
@@ -172,6 +205,45 @@ import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
 import { ReFormItem, ReOption } from '@repo/ui/re-kit';
 import ReTag from '@repo/ui/re-tag';
+import { useAppKeyRuntime } from '@/composables/useAppKeyRuntime';
+
+/**
+ * AppKey 运行时读数（进程内，不持久化）。
+ *
+ * <p>只用于「实时增量」：并发直接取后端 active；余额/Token 用
+ * 「持久化台账值 ± 本次页面会话的进程内增量」计算。刷新页面即回到持久化值。</p>
+ */
+const {
+  error: runtimeError,
+  activeOf,
+  liveBalanceOf,
+  liveTokensOf,
+  providerTokensOf,
+  costDeltaOf,
+  tokenDeltaOf,
+} = useAppKeyRuntime();
+
+/** Token 紧凑显示：万 / 亿 */
+const formatTokens = (value?: number): string => {
+  const n = Number(value) || 0;
+  if (n >= 1e8) return `${(n / 1e8).toFixed(2)} 亿`;
+  if (n >= 1e4) return `${(n / 1e4).toFixed(2)} 万`;
+  return n.toLocaleString();
+};
+
+/** 按 provider 的进程累计 Token（只列有读数的，降序取前 6 个，避免把条撑满） */
+const providerTokenRows = computed<Array<{ provider: string; tokens: number }>>(() => {
+  const seen = new Set<string>();
+  const rows: Array<{ provider: string; tokens: number }> = [];
+  for (const row of dataList.value) {
+    const provider = row?.provider;
+    if (!provider || seen.has(provider)) continue;
+    seen.add(provider);
+    const tokens = providerTokensOf(provider);
+    if (tokens > 0) rows.push({ provider, tokens });
+  }
+  return rows.sort((a, b) => b.tokens - a.tokens).slice(0, 6);
+});
 
 /**
  * 列配置：与原模板里的 el-table-column 一一对应。
@@ -182,8 +254,12 @@ const appKeyColumns: ReTableColumn[] = [
   { prop: 'name', label: '应用名称', minWidth: 150 },
   { prop: 'key', label: 'AppKey', minWidth: 200, slot: 'key' },
   { prop: 'provider', label: '提供商', minWidth: 120, slot: 'provider' },
+  // 并发：本进程正在执行的调用数（后端内存读数，不持久化）
+  { prop: 'concurrency', label: '并发', width: 100, align: 'center', slot: 'concurrency' },
   { prop: 'enabled', label: '状态', width: 100, align: 'center', slot: 'enabled' },
-  { prop: 'balance', label: '余额', width: 100, align: 'right', slot: 'balance' },
+  { prop: 'balance', label: '余额', width: 150, align: 'right', slot: 'balance' },
+  // 已用 Token：持久化值 + 本次页面会话的实时增量
+  { prop: 'totalTokens', label: '已用 Token', width: 150, align: 'right', slot: 'totalTokens' },
   { prop: 'overdraftEnabled', label: '透支', width: 80, align: 'center', slot: 'overdraft' },
   { prop: 'minuteRate', label: '每分钟单价', width: 110, align: 'right' },
   { prop: 'totalCost', label: '累计费用', width: 110, align: 'right' },
@@ -547,5 +623,45 @@ onMounted(() => loadData());
 .charge-green { color: var(--el-color-success); }
 .charge-red { color: var(--el-color-danger); }
 .balance-text { font-variant-numeric: tabular-nums; }
+
+/* 运行时读数条：说明数字来源 + 按提供商累计 Token 胶囊 */
+.appkey-runtime-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 2px 10px;
+  font-size: 12px;
+}
+.appkey-runtime-bar__hint { color: var(--text-tertiary); }
+.appkey-runtime-bar__error { color: var(--status-danger, var(--sev-p1)); }
+.appkey-runtime-bar__providers { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.appkey-runtime-bar__chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 实时增量：余额为减项、Token 为加项，各自带一个轻量色标 */
+.live-delta {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.live-delta.is-up {
+  color: var(--status-success);
+  background: color-mix(in srgb, var(--status-success) 12%, transparent);
+}
+.live-delta.is-down {
+  color: var(--status-danger, var(--sev-p1));
+  background: color-mix(in srgb, var(--status-danger, var(--sev-p1)) 12%, transparent);
+}
+.live-tokens { font-variant-numeric: tabular-nums; }
+.live-idle { color: var(--text-tertiary); font-size: 12px; }
 /* 注：原 .pagination-wrapper（页面自写 el-pagination 的容器）已随分页收口到 ReTable 内部而移除。 */
 </style>

@@ -38,6 +38,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import { ReRadioGroup, ReRadio, ReAvatar, ReDropdown, ReDropdownMenu, ReDropdownItem, ReFormItem, ReTreeSelect, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReInput from "@repo/ui/re-input";
 
 const userStore = useUserStore();
 const authStore = useAuthStore();
@@ -98,7 +99,11 @@ const searchFilters = computed(() => [
 
 /** 顶部快捷搜索关键词：与筛选面板分离，避免「一框搜人」被展开面板的字段覆盖 */
 const quickKeyword = ref("");
-const quickInputRef = ref<HTMLInputElement>();
+const quickInputRef = ref<{ $el: HTMLElement }>();
+
+function quickInputElement(): HTMLInputElement | null {
+  return quickInputRef.value?.$el?.querySelector<HTMLInputElement>("input") ?? null;
+}
 let quickSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** 当前页数据：仅用于本页在线/禁用等即时指标，不做跨页推断 */
@@ -288,15 +293,15 @@ function applyQuickSearch() {
 function clearQuickSearch() {
   quickKeyword.value = "";
   applyQuickSearch();
-  quickInputRef.value?.focus();
+  quickInputElement()?.focus();
 }
 
 /** Ctrl/⌘ + K 聚焦快捷搜索，和命令面板的肌肉记忆保持一致 */
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
-    quickInputRef.value?.focus();
-    quickInputRef.value?.select();
+    quickInputElement()?.focus();
+    quickInputElement()?.select();
   }
 }
 
@@ -1091,8 +1096,7 @@ onUnmounted(() => {
           <span class="user-org__total">{{ total }} 人</span>
         </div>
         <div class="user-org__filter">
-          <el-icon><Search /></el-icon>
-          <input v-model="orgKeyword" type="text" placeholder="筛选部门" />
+          <ReInput v-model="orgKeyword" :prefix-icon-component="Search" :auto-textarea="false" placeholder="筛选部门" />
         </div>
         <div class="user-org__scroll">
           <button
@@ -1125,11 +1129,12 @@ onUnmounted(() => {
         <!-- 聚光灯搜索：Ctrl/⌘ + K 聚焦，与筛选面板互不覆盖 -->
         <div class="user-spotlight">
           <div class="user-spotlight__field">
-            <el-icon class="user-spotlight__icon"><Search /></el-icon>
-            <input
+            <ReInput
               ref="quickInputRef"
               v-model="quickKeyword"
               class="user-spotlight__input"
+              :prefix-icon-component="Search"
+              :auto-textarea="false"
               type="text"
               placeholder="搜索账号，回车定位成员"
               @input="onQuickSearch"
@@ -1865,26 +1870,11 @@ onUnmounted(() => {
 .user-org__filter {
   display: flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px;
   margin-bottom: 8px;
-  background: var(--bg-fill);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--text-tertiary);
 }
-.user-org__filter input {
+.user-org__filter > .re-input {
   flex: 1;
   min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 12.5px;
-}
-.user-org__filter input::placeholder {
-  color: var(--text-tertiary);
 }
 .user-org__scroll {
   flex: 1;
@@ -1961,34 +1951,10 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  padding: 0 12px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
-}
-.user-spotlight__field:focus-within {
-  border-color: var(--brand-500);
-  box-shadow: var(--focus-ring);
-}
-.user-spotlight__icon {
-  flex: none;
-  color: var(--text-tertiary);
-  font-size: 15px;
 }
 .user-spotlight__input {
   flex: 1;
   min-width: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.user-spotlight__input::placeholder {
-  color: var(--text-tertiary);
 }
 .user-spotlight__clear {
   flex: none;

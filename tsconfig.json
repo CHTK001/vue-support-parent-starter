@@ -123,6 +123,7 @@
       "@repo/ui/re-signature": ["packages/ui/src/components/ReSignature/index.ts"],
       "@repo/ui/re-skeleton": ["packages/ui/src/components/ReSkeleton/index.ts"],
       "@repo/ui/re-split-layout": ["packages/ui/src/components/ReSplitLayout/index.ts"],
+      "@repo/ui/re-layout": ["packages/ui/src/components/ReLayout/index.ts"],
       "@repo/ui/re-stat": ["packages/ui/src/components/ReStat/index.ts"],
       "@repo/ui/re-stat-card": ["packages/ui/src/components/ReStatCard/index.d.ts", "packages/ui/src/components/ReStatCard/index.ts"],
       "@repo/ui/re-state-icon": ["packages/ui/src/components/ReStateIcon/index.ts"],

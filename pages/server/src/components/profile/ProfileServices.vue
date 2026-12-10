@@ -1,13 +1,28 @@
 <script setup lang="ts">
-/** 服务工作台：启动方式与运行状态交叉定位，清单、运行关系与操作各自常驻。 */
+/**
+ * 服务分区 —— Argus 任务管理器「服务」页形态：工具栏 + 栅格行列表 + 右侧详情。
+ *
+ * <p>顶部工具栏由外壳提供关键词搜索与刷新，「状态快捷筛选（全部 / 运行中 / 已停止）」与
+ * 「放大查看」由本分区补在 #tools 插槽里。主列表用与 {@code ProfileProcesses} 同一套自定义栅格行
+ * （{@code .svc-head} / {@code .svc-main} 共用 {@code --svc-cols}）：名称 / 显示名称 / PID / 状态 /
+ * 启动类型 / 描述（超出省略，hover 用 title 显示全文）。点行在右侧检视栏展开详情，
+ * 底部动作条右对齐，启停/重启沿用既有 emit 与 busyKey 约定。</p>
+ *
+ * <p>「放大查看」走 {@code ProfilePopout}：弹窗里是同一份 {@code rows} 计算的大尺寸视图
+ * （更高行、更大字号），不另写一套数据逻辑。加载态用与真实列表同盒形的骨架行
+ * （外壳自带的转圈这里隐藏），失败态用带「重试」的横幅（外壳自带的错误块不带重试，这里接管）。
+ * 空态沿用外壳的 {@code emptyText}：整机无服务数据 vs 状态筛选无命中。</p>
+ *
+ * <p>字段来自 {@code ServiceRowVO}：name / displayName / state / startType / pid（long，未运行为 0）。
+ * 后端没有的字段（描述、可执行路径）如实显示「—」，不编造。</p>
+ */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { message } from '@repo/core';
+import ReSegmented from '@repo/ui/re-segmented';
 import { fetchHostProfileSection, sectionRows } from '../../api/hostProfile';
-import HostRecordWorkspace from '../HostRecordWorkspace.vue';
-import type { HostRecord } from '../HostRecordWorkspace.types';
+import { leadTileOf, numOf } from '../../utils/hostProfileUi';
+import ProfilePopout from './ProfilePopout.vue';
 import ProfileProcessProperties from './ProfileProcessProperties.vue';
 import ProfileSectionShell from './ProfileSectionShell.vue';
-import ReButtonGroup from '@repo/ui/re-button-group';
 
 interface Props {
   rows: Record<string, any>[]; hostId?: number; keyword?: string; loading?: boolean; error?: string;
@@ -18,146 +33,407 @@ const emit = defineEmits<{
   (e: 'search', keyword: string): void; (e: 'commit', keyword: string): void; (e: 'page', delta: number): void; (e: 'refresh'): void;
   (e: 'start', row: Record<string, any>): void; (e: 'stop', row: Record<string, any>): void; (e: 'restart', row: Record<string, any>): void;
 }>();
-type ServiceState = 'running' | 'stopped' | 'other';
-type Startup = 'auto' | 'manual' | 'disabled' | 'other';
-function state(row: Record<string, any>): ServiceState {
+
+/* ==================== 状态 / 启动类型归一 ==================== */
+
+/** 三态：运行中 / 已停止 / 其它（主机返回了归一词之外的取值） */
+type SvcState = 'running' | 'stopped' | 'other';
+function stateOf(row: Record<string, any>): SvcState {
   const value = String(row.state || row.status || '').trim();
   if (/^(running|active|started|online|运行中|运行)$/i.test(value)) return 'running';
   return /^(stopped|stop|inactive|dead|已停止|停止)$/i.test(value) ? 'stopped' : 'other';
 }
-const stateLabel = (row: Record<string, any>) => state(row) === 'running' ? '运行中' : state(row) === 'stopped' ? '已停止' : String(row.state || row.status || '未采集');
-const stateIcon = (value: string) => value === 'running' ? 'VideoPlay' : value === 'stopped' ? 'VideoPause' : 'InfoFilled';
-function startupKey(row: Record<string, any>): Startup {
-  const value = String(row.startType || '').trim();
-  return /^(automatic|auto|enabled|自动|自动启动|开机启动)$/i.test(value) ? 'auto' : /^(manual|手动|手动启动)$/i.test(value) ? 'manual' : /^(disabled|已禁用|禁用)$/i.test(value) ? 'disabled' : 'other';
+/** 状态展示文案：归一命中给中文，其它如实回显主机原词 */
+function stateLabel(row: Record<string, any>): string {
+  const s = stateOf(row);
+  if (s === 'running') return '运行中';
+  if (s === 'stopped') return '已停止';
+  return String(row.state || row.status || '').trim() || '未知';
 }
-const startupLabel = (row: Record<string, any>) => ({ auto: '自动启动', manual: '手动启动', disabled: '已禁用', other: String(row.startType || '未采集') })[startupKey(row)];
-const statusFilter = ref('all'), startFilter = ref('all'), sortBy = ref('name');
-const states = computed(() => [
-  { key: 'running', label: '运行中', icon: 'VideoPlay' },
-  { key: 'stopped', label: '已停止', icon: 'VideoPause' },
-  ...(props.rows.some(r => state(r) === 'other') ? [{ key: 'other', label: '其它状态', icon: 'InfoFilled' }] : []),
-]);
-const startupGroups = computed(() => [
-  { key: 'auto', label: '自动启动', icon: 'SwitchButton' },
-  { key: 'manual', label: '手动启动', icon: 'Pointer' },
-  { key: 'disabled', label: '已禁用', icon: 'Lock' },
-  ...(props.rows.some(r => startupKey(r) === 'other') ? [{ key: 'other', label: '其它 / 未采集', icon: 'MoreFilled' }] : []),
-]);
-const countState = (key: string) => props.rows.filter(r => state(r) === key).length;
-const cellCount = (start: string, status: string) => props.rows.filter(r => startupKey(r) === start && state(r) === status).length;
-const stoppedAuto = computed(() => cellCount('auto', 'stopped'));
-const filters = computed(() => [
-  { value: 'all', label: '全部服务', icon: 'Grid', count: props.rows.length },
-  ...states.value.map(s => ({ value: s.key, label: s.label, icon: s.icon, count: countState(s.key), tone: s.key === 'running' ? 'ok' as const : undefined })),
-]);
-const filterText = computed(() => [startFilter.value === 'all' ? '' : startupGroups.value.find(s => s.key === startFilter.value)?.label, statusFilter.value === 'all' ? '' : states.value.find(s => s.key === statusFilter.value)?.label].filter(Boolean).join(' · ') || '全部服务');
-const filtered = computed(() => props.rows.filter(r => (statusFilter.value === 'all' || state(r) === statusFilter.value) && (startFilter.value === 'all' || startupKey(r) === startFilter.value)).slice().sort((a, b) => sortBy.value === 'pid' ? Number(b.pid || 0) - Number(a.pid || 0) : sortBy.value === 'state' ? state(a).localeCompare(state(b)) : String(a.displayName || a.name).localeCompare(String(b.displayName || b.name), 'zh-CN')));
-const records = computed<HostRecord[]>(() => filtered.value.map(r => ({ key: `${r.name || 'service'}-${props.rows.indexOf(r)}`, title: String(r.displayName || r.name || '未命名服务'), icon: 'SetUp', raw: r })));
-function selectCell(start: string, status: string): void { startFilter.value = start; statusFilter.value = status; }
-function reset(): void { startFilter.value = 'all'; statusFilter.value = 'all'; }
+const stateIcon = (s: SvcState) => s === 'running' ? 'VideoPlay' : s === 'stopped' ? 'VideoPause' : 'InfoFilled';
+
+/** 启动类型：自动 / 手动 / 已禁用，其余如实回显；后端未给显示「—」 */
+function startupLabel(row: Record<string, any>): string {
+  const value = String(row.startType ?? '').trim();
+  if (/^(automatic|auto|enabled|自动|自动启动|开机启动)$/i.test(value)) return '自动';
+  if (/^(manual|手动|手动启动)$/i.test(value)) return '手动';
+  if (/^(disabled|已禁用|禁用)$/i.test(value)) return '已禁用';
+  return value || '—';
+}
+
+/** PID 展示文本：未运行（pid<=0 或空）显示「—」 */
+function pidText(row: Record<string, any>): string {
+  const pid = numOf(row.pid);
+  return pid > 0 ? String(pid) : '—';
+}
+/** 后端没返回的字段一律给占位符「—」，不编造 */
+const orDash = (v: unknown) => String(v ?? '').trim() || '—';
+
+/* ==================== 工具栏筛选 + 放大查看 ==================== */
+
+type StatusFilter = 'all' | 'running' | 'stopped';
+const statusFilter = ref<StatusFilter>('all');
+const popoutOpen = ref(false);
+const statusOptions: { label: string; value: StatusFilter }[] = [
+  { label: '全部', value: 'all' },
+  { label: '运行中', value: 'running' },
+  { label: '已停止', value: 'stopped' },
+];
+
+/* ==================== 行视图：唯一一份列表计算（主列表与放大弹窗共用） ==================== */
+
+interface SvcView {
+  raw: Record<string, any>;
+  key: string;
+  tile: { brand: string; bg: string; glyph: string; letter: string };
+}
+
+const view = computed<SvcView[]>(() => props.rows.map((raw, i) => ({
+  raw,
+  key: `${raw.name || 'service'}-${i}`,
+  tile: leadTileOf('services', raw),
+})));
+
+/** 状态筛选后的行（只在本页内过滤，跨页检索交给外壳的关键字 commit） */
+const rows = computed<SvcView[]>(() => view.value.filter(v => statusFilter.value === 'all' || stateOf(v.raw) === statusFilter.value));
+
+/* ==================== 选中行 + 右侧详情 ==================== */
+
+const selectedKey = ref<string | null>(null);
+const selected = computed<SvcView | null>(() => rows.value.find(v => v.key === selectedKey.value) ?? null);
+function toggleRow(key: string): void {
+  selectedKey.value = selectedKey.value === key ? null : key;
+}
+/* 行集合 / 筛选 / 翻页变化后，已离开当前结果的行不能继续显示详情 */
+watch([() => props.rows, statusFilter, () => props.page], () => {
+  if (selectedKey.value != null && !rows.value.some(v => v.key === selectedKey.value)) selectedKey.value = null;
+  invalidateProcess();
+});
+
+/* ==================== 动作：沿用既有 emit 与 busyKey 约定 ==================== */
+
 function act(kind: 'start' | 'stop' | 'restart', row: Record<string, any>): void {
-  if (kind === 'start') emit('start', row); else if (kind === 'stop') emit('stop', row); else emit('restart', row);
+  if (kind === 'start') emit('start', row);
+  else if (kind === 'stop') emit('stop', row);
+  else emit('restart', row);
 }
 const busy = (kind: string, row: Record<string, any>) => props.busyKey === `service-${kind}-${row.name}`;
-const siblings = (row: Record<string, any>) => Number(row.pid) > 0 ? props.rows.filter(r => r.name !== row.name && Number(r.pid) === Number(row.pid)) : [];
-async function copyIdentity(row: Record<string, any>): Promise<void> {
-  try { await navigator.clipboard.writeText(String(row.name || '')); message.success('服务标识已复制'); }
-  catch { message.warning('无法复制，请从服务标识字段手动复制'); }
-}
+const busyAny = (row: Record<string, any>) => busy('start', row) || busy('stop', row) || busy('restart', row);
+
+/* ==================== 关联进程（按 PID 反查，沿用原分区做法） ==================== */
+
 const processVisible = ref(false), processRow = ref<Record<string, any> | null>(null), processLoading = ref(false), processError = ref('');
 let processSequence = 0;
 async function inspectProcess(row: Record<string, any>): Promise<void> {
-  if (!props.hostId || Number(row.pid) <= 0) return;
-  const request = ++processSequence, targetHost = props.hostId, targetPid = Number(row.pid);
+  if (!props.hostId || numOf(row.pid) <= 0) return;
+  const request = ++processSequence, targetHost = props.hostId, targetPid = numOf(row.pid);
   processLoading.value = true; processError.value = '';
   try {
     const response = await fetchHostProfileSection(targetHost, 'processes', 1, 50, String(targetPid));
     if (request !== processSequence) return;
-    const found = sectionRows(response).find(r => Number(r.pid) === targetPid);
+    const found = sectionRows(response).find(r => numOf(r.pid) === targetPid);
     if (!found) { processError.value = `未查到 PID ${targetPid}，服务进程可能已退出；可刷新服务后重试。`; return; }
     processRow.value = found; processVisible.value = true;
   } catch (e) { if (request === processSequence) processError.value = e instanceof Error ? e.message : '进程读取失败，请重试'; }
   finally { if (request === processSequence) processLoading.value = false; }
 }
-function invalidateProcess(): void { processSequence++; processLoading.value = false; processError.value = ''; processVisible.value = false; processRow.value = null; }
-watch(() => props.hostId, () => { reset(); invalidateProcess(); });
-watch([statusFilter, startFilter, () => props.page], invalidateProcess);
+function invalidateProcess(): void {
+  processSequence++; processLoading.value = false; processError.value = ''; processVisible.value = false; processRow.value = null;
+}
+watch(() => props.hostId, () => { selectedKey.value = null; invalidateProcess(); });
 onBeforeUnmount(invalidateProcess);
 </script>
 
 <template>
-  <ProfileSectionShell class="pfs--record service-console" :keyword="keyword" keyword-placeholder="搜索全部服务：名称 / 状态" :loading="loading" :error="error" :has-rows="rows.length > 0" empty-text="该主机未上报服务信息" unit="个服务" :paged="paged" :page="page" :page-size="pageSize" :total="total" :truncated="truncated" @search="(kw: string) => emit('search', kw)" @commit="(kw: string) => emit('commit', kw)" @page="(d: number) => emit('page', d)" @refresh="emit('refresh')">
+  <ProfileSectionShell
+    class="pfs--record service-console"
+    :class="{ 'is-failed': !!error, 'is-loading': loading && !view.length }"
+    :keyword="keyword"
+    keyword-placeholder="搜索服务：名称 / 显示名 / 状态"
+    :loading="loading"
+    :error="''"
+    :has-rows="view.length > 0"
+    empty-text="该主机没有服务数据"
+    unit="个服务"
+    :paged="paged"
+    :page="page"
+    :page-size="pageSize"
+    :total="total"
+    :truncated="truncated"
+    @search="(kw: string) => emit('search', kw)"
+    @commit="(kw: string) => emit('commit', kw)"
+    @page="(d: number) => emit('page', d)"
+    @refresh="emit('refresh')"
+  >
+    <!-- 工具栏补件：状态快捷筛选 + 放大查看（关键词搜索与刷新由外壳提供） -->
     <template #before-content>
-      <div class="service-landscape" aria-label="本页服务运行分布">
-        <div class="service-distribution">
-          <div class="service-distribution__caption"><ReIcon name="SetUp" :size="17" /><span>本页运行分布</span><small>主机返回状态</small></div>
-          <div class="service-distribution__reading"><strong>{{ countState('running') }}</strong><span>运行中<small>/ {{ rows.length }} 个服务</small></span><span class="service-distribution__rate">{{ rows.length ? Math.round(countState('running') / rows.length * 100) : '—' }}<small v-if="rows.length">%</small></span></div>
-          <div class="service-distribution__track" aria-label="本页运行状态占比"><button v-for="s in states" :key="s.key" type="button" :class="`is-${s.key}`" :style="{ flexGrow: countState(s.key) }" :title="`${s.label} ${countState(s.key)} 个`" :aria-label="`筛选${s.label}`" :disabled="!countState(s.key)" @click="statusFilter = s.key"></button></div>
-          <div class="service-distribution__legend"><span v-for="s in states" :key="s.key" :class="`is-${s.key}`"><i></i>{{ s.label }}<b>{{ countState(s.key) }}</b></span></div>
-          <button type="button" class="service-observation" :aria-pressed="startFilter === 'auto' && statusFilter === 'stopped'" @click="selectCell('auto', 'stopped')"><ReIcon name="View" :size="16" /><span><strong>{{ stoppedAuto }}</strong> 个自动启动服务处于停止状态<small>按启动方式定位，是否需要运行由业务决定</small></span><ReIcon name="ArrowRight" :size="12" /></button>
-        </div>
-        <div class="service-matrix">
-          <div class="service-matrix__heading"><span><ReIcon name="Grid" :size="15" />启动方式 × 运行状态</span><small>点击交叉项筛选当前页</small><button type="button" @click="reset">重置</button></div>
-          <table><thead><tr><th scope="col">启动方式</th><th v-for="s in states" :key="s.key" scope="col"><span :class="`is-${s.key}`"><ReIcon :name="s.icon" :size="13" />{{ s.label }}</span></th></tr></thead><tbody><tr v-for="group in startupGroups" :key="group.key"><th scope="row"><ReIcon :name="group.icon" :size="14" />{{ group.label }}</th><td v-for="s in states" :key="s.key"><button type="button" :class="[`is-${s.key}`, { 'is-selected': startFilter === group.key && statusFilter === s.key }]" :data-start="group.key" :data-status="s.key" :aria-pressed="startFilter === group.key && statusFilter === s.key" :aria-label="`${group.label}且${s.label}：${cellCount(group.key, s.key)} 个`" @click="selectCell(group.key, s.key)"><b>{{ cellCount(group.key, s.key) }}</b><span class="service-cell-bar"><i :style="{ transform: `scaleX(${rows.length ? cellCount(group.key, s.key) / rows.length : 0})` }"></i></span><ReIcon name="TopRight" :size="11" /></button></td></tr></tbody></table>
+      <!-- 失败态：查询失败原因 + 就地重试（外壳的错误块不带重试，这里接管） -->
+      <div v-if="error" class="svc-fail" role="alert">
+        <ReIcon name="WarningFilled" :size="16" />
+        <span class="svc-fail__text"><b>查询失败：</b>{{ error }}</span>
+        <ReButton icon="Refresh" layout="square" :show-text="false" title="重试" tip="重新查询该主机服务" aria-label="重新查询该主机服务" :disabled="loading" @click="emit('refresh')" />
+      </div>
+      <!-- 加载中：与真实列表同盒形的骨架行（外壳自带的转圈这里不用） -->
+      <div v-if="loading && !view.length" class="svc-skeleton" role="status" aria-busy="true" aria-label="正在读取主机服务数据">
+        <div v-for="n in 6" :key="n" class="svc-skeleton__row">
+          <span class="svc-skeleton__bar" v-for="c in 6" :key="c" :class="`svc-skeleton__bar--${c}`"></span>
         </div>
       </div>
     </template>
-    <div class="service-workspace">
-       <div class="service-filters"><ReButtonGroup v-model="statusFilter" :options="filters" ariaLabel="服务状态" /><label class="service-start-filter"><ReIcon name="SwitchButton" :size="14" /><select v-model="startFilter" aria-label="筛选启动方式"><option value="all">全部启动方式</option><option v-for="group in startupGroups" :key="group.key" :value="group.key">{{ group.label }}</option></select></label><small>{{ filtered.length }} / {{ rows.length }} 个 · 当前页</small></div>
-      <HostRecordWorkspace class="service-records" :records="records" label="服务清单" :empty-text="`没有符合「${filterText}」的服务，可重置筛选`" @pick="invalidateProcess">
-        <template #list-tools><select v-model="sortBy" class="service-sort" aria-label="服务排序"><option value="name">名称排序</option><option value="state">状态排序</option><option value="pid">PID 从高到低</option></select></template>
-        <template #rail-item="{ row, picked }"><span class="service-item" :class="[`is-${state(row)}`, { 'is-picked': picked }]"><span class="service-item__icon"><ReIcon :name="stateIcon(state(row))" :size="18" /></span><span class="service-item__text"><strong>{{ row.displayName || row.name }}</strong><small>{{ row.name }}</small><span class="service-item__meta"><span>{{ startupLabel(row) }}</span><code v-if="Number(row.pid) > 0">PID {{ row.pid }}</code></span></span><span class="service-item__status"><i></i>{{ stateLabel(row) }}</span></span></template>
-        <template #detail-head="{ row }"><div class="service-identity" :class="`is-${state(row)}`"><span class="service-identity__icon"><ReIcon name="SetUp" :size="27" /><i></i></span><div class="service-identity__text"><span>服务档案</span><h3>{{ row.displayName || row.name }}</h3><p>{{ row.name }}</p></div><span class="service-state"><ReIcon :name="stateIcon(state(row))" :size="13" />{{ stateLabel(row) }}</span><ReButton layout="square" icon="CopyDocument" :show-text="false" tip="复制服务标识" aria-label="复制服务标识" @click="copyIdentity(row)" /></div></template>
-        <template #default="{ row }"><div class="service-detail">
-          <div class="service-runtime" :class="`is-${state(row)}`" aria-label="服务运行关系"><div class="service-runtime__node"><span class="service-runtime__symbol"><ReIcon name="SetUp" :size="21" /></span><small>当前服务</small><strong>{{ row.name }}</strong></div><span class="service-runtime__connector"><i></i><ReIcon name="ArrowRight" :size="13" /></span><button type="button" class="service-runtime__node service-runtime__process" :disabled="!hostId || Number(row.pid) <= 0 || processLoading" :aria-label="Number(row.pid) > 0 ? `查看服务进程 PID ${row.pid}` : '没有运行进程'" @click="inspectProcess(row)"><span class="service-runtime__symbol"><ReIcon :name="Number(row.pid) > 0 ? 'Cpu' : 'VideoPause'" :size="21" /></span><small>{{ Number(row.pid) > 0 ? '关联进程' : '进程 PID' }}</small><strong>{{ Number(row.pid) > 0 ? row.pid : '未上报' }}<ReIcon v-if="Number(row.pid) > 0 && hostId" :name="processLoading ? 'Loading' : 'TopRight'" :size="12" /></strong></button><span class="service-runtime__connector"><i></i></span><div class="service-runtime__node"><span class="service-runtime__symbol"><ReIcon name="SwitchButton" :size="21" /></span><small>启动方式</small><strong>{{ startupLabel(row) }}</strong></div></div>
-          <div v-if="processError" class="service-read-error" role="status"><ReIcon name="Warning" :size="15" /><span>{{ processError }}</span><button type="button" @click="inspectProcess(row)">重试</button></div>
-          <div class="service-section-heading"><span><ReIcon name="Tickets" :size="15" />主机原始信息</span><small>保留采集值</small></div>
-          <dl class="service-fields"><div><dt>服务标识</dt><dd class="is-mono">{{ row.name || '未采集' }}</dd></div><div><dt>显示名称</dt><dd>{{ row.displayName || '未采集' }}</dd></div><div><dt>主机返回状态</dt><dd><span class="service-raw-state" :class="`is-${state(row)}`"><i></i>{{ row.state || row.status || '未采集' }}</span></dd></div><div><dt>启动类型</dt><dd class="is-mono">{{ row.startType || '未采集' }}</dd></div></dl>
-          <div class="service-description"><div class="service-section-heading"><span><ReIcon name="Document" :size="15" />服务说明</span></div><p>{{ row.description || '主机未上报服务说明' }}</p></div>
-          <div v-if="siblings(row).length" class="service-shared-process"><ReIcon name="Connection" :size="16" /><div><strong>同一 PID 的本页服务 · {{ siblings(row).length }} 个</strong><p>下列服务与当前服务返回了相同的 PID，仅展示本页采集到的关联。</p><span v-for="peer in siblings(row)" :key="peer.name">{{ peer.displayName || peer.name }}</span></div></div>
-        </div></template>
-        <template #actions="{ row }"><div class="service-action-context"><span :class="`is-${state(row)}`"><i></i>{{ stateLabel(row) }}</span><small>{{ busyKey ? '操作执行中，请等待主机返回' : state(row) === 'running' ? '停止或重启前将再次确认' : '启动后以主机返回状态为准' }}</small></div><div class="service-actions"><ReButton v-if="state(row) !== 'running'" layout="square" size="large" type="success" icon="VideoPlay" :show-text="false" tip="启动服务" aria-label="启动服务" :loading="busy('start', row)" :disabled="!!busyKey" @click="act('start', row)" /><template v-else><ReButton layout="square" size="large" type="primary" icon="RefreshRight" :show-text="false" tip="重启服务" aria-label="重启服务" :loading="busy('restart', row)" :disabled="!!busyKey" @click="act('restart', row)" /><ReButton layout="square" size="large" type="danger" icon="VideoPause" :show-text="false" tip="停止服务" aria-label="停止服务" :loading="busy('stop', row)" :disabled="!!busyKey" @click="act('stop', row)" /></template></div></template>
-      </HostRecordWorkspace>
+    <template #tools>
+      <div class="svc-seg"><ReSegmented v-model="statusFilter" :options="statusOptions" aria-label="服务状态快捷筛选" /></div>
+      <ProfilePopout v-model="popoutOpen" title="服务 · 放大查看" width="92%" :disabled="!rows.length">
+        <div class="svc-popout">
+          <div class="svc-head svc-head--popout" aria-hidden="true">
+            <span class="svc-head__c">名称</span>
+            <span class="svc-head__c">显示名称</span>
+            <span class="svc-head__c svc-head__num">PID</span>
+            <span class="svc-head__c">状态</span>
+            <span class="svc-head__c">启动类型</span>
+            <span class="svc-head__c">描述</span>
+          </div>
+          <div class="svc-list svc-list--popout" role="list" aria-label="服务清单（放大视图）">
+            <div v-for="v in rows" :key="v.key" role="listitem" :class="['svc-row', 'svc-row--popout', `is-${stateOf(v.raw)}`]">
+              <div class="svc-main" role="button" tabindex="0" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @keydown.enter.prevent="toggleRow(v.key); popoutOpen = false" @click="toggleRow(v.key); popoutOpen = false">
+                <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
+                <span class="svc-cell svc-cell__text pf-ellipsis" :title="v.raw.displayName || '—'">{{ v.raw.displayName || '—' }}</span>
+                <span class="svc-cell svc-cell__num pf-mono">{{ pidText(v.raw) }}</span>
+                <span class="svc-cell svc-state-cell"><span :class="['svc-pill', `is-${stateOf(v.raw)}`]"><ReIcon :name="stateIcon(stateOf(v.raw))" :size="13" />{{ stateLabel(v.raw) }}</span></span>
+                <span class="svc-cell svc-cell__text pf-ellipsis" :title="startupLabel(v.raw)">{{ startupLabel(v.raw) }}</span>
+                <span class="svc-cell svc-desc pf-ellipsis" :title="orDash(v.raw.description)">{{ orDash(v.raw.description) }}</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="!rows.length" class="svc-empty"><ReIcon name="Collection" :size="28" /><span>当前筛选下没有可放大的服务</span></div>
+        </div>
+      </ProfilePopout>
+    </template>
+
+    <!-- 主列表 + 右侧详情：同一栅格布局 -->
+    <div class="svc-layout">
+      <div class="svc-workspace">
+        <div class="svc-head" aria-hidden="true">
+          <span class="svc-head__c">名称</span>
+          <span class="svc-head__c">显示名称</span>
+          <span class="svc-head__c svc-head__num">PID</span>
+          <span class="svc-head__c">状态</span>
+          <span class="svc-head__c">启动类型</span>
+          <span class="svc-head__c">描述</span>
+        </div>
+        <div class="svc-list" role="list" aria-label="服务清单">
+          <div v-for="v in rows" :key="v.key" role="listitem" :class="['svc-row', `is-${stateOf(v.raw)}`, { open: selectedKey === v.key, busy: busyAny(v.raw) }]">
+            <div class="svc-main" role="button" tabindex="0" :aria-expanded="selectedKey === v.key" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @keydown.enter.prevent="toggleRow(v.key)" @keydown.space.prevent="toggleRow(v.key)" @click="toggleRow(v.key)">
+              <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
+              <span class="svc-cell svc-cell__text pf-ellipsis" :title="v.raw.displayName || '—'">{{ v.raw.displayName || '—' }}</span>
+              <span class="svc-cell svc-cell__num pf-mono">{{ pidText(v.raw) }}</span>
+              <span class="svc-cell svc-state-cell"><span :class="['svc-pill', `is-${stateOf(v.raw)}`]"><ReIcon :name="stateIcon(stateOf(v.raw))" :size="12" />{{ stateLabel(v.raw) }}</span></span>
+              <span class="svc-cell svc-cell__text pf-ellipsis" :title="startupLabel(v.raw)">{{ startupLabel(v.raw) }}</span>
+              <span class="svc-cell svc-desc pf-ellipsis" :title="orDash(v.raw.description)">{{ orDash(v.raw.description) }}</span>
+            </div>
+          </div>
+        </div>
+        <!-- 筛选空态：本页有数据但状态筛选无命中（整机空态 / 加载 / 失败由上面的骨架与横幅负责） -->
+        <div v-if="!rows.length" class="svc-empty">
+          <ReIcon name="Search" :size="28" />
+          <span>没有符合当前状态筛选的服务</span>
+          <small>切换状态到「全部」查看本页全部服务</small>
+        </div>
+      </div>
+
+      <!-- 右侧详情：点行展开；底部动作条右对齐 -->
+      <aside v-if="selected" class="svc-inspector" aria-label="选中服务详情">
+        <div class="svc-inspector__head">
+          <span v-if="selected.tile.brand" class="svc-tile svc-tile--brand" v-html="selected.tile.brand"></span>
+          <span v-else class="svc-tile" :style="{ background: selected.tile.bg }">
+            <span v-if="selected.tile.glyph" class="svc-glyph" v-html="selected.tile.glyph"></span>
+            <template v-else>{{ selected.tile.letter }}</template>
+          </span>
+          <div class="svc-inspector__title">
+            <small>服务详情</small>
+            <strong>{{ selected.raw.displayName || selected.raw.name }}</strong>
+            <span class="pf-mono">{{ selected.raw.name || '—' }}</span>
+          </div>
+          <span :class="['svc-pill', `is-${stateOf(selected.raw)}`]"><ReIcon :name="stateIcon(stateOf(selected.raw))" :size="12" />{{ stateLabel(selected.raw) }}</span>
+          <button type="button" class="svc-inspector__close" aria-label="收起服务详情" title="收起详情" @click="selectedKey = null"><ReIcon name="Close" :size="15" /></button>
+        </div>
+        <dl class="svc-inspector__fields">
+          <div><dt>名称</dt><dd class="pf-mono">{{ orDash(selected.raw.name) }}</dd></div>
+          <div><dt>显示名称</dt><dd>{{ orDash(selected.raw.displayName) }}</dd></div>
+          <div><dt>PID</dt><dd class="pf-mono">{{ pidText(selected.raw) }}</dd></div>
+          <div><dt>状态</dt><dd>{{ stateLabel(selected.raw) }}</dd></div>
+          <div><dt>启动类型</dt><dd>{{ startupLabel(selected.raw) }}</dd></div>
+          <div><dt>描述</dt><dd>{{ orDash(selected.raw.description) }}</dd></div>
+          <div class="svc-inspector__wide"><dt>可执行路径</dt><dd class="pf-mono">{{ orDash(selected.raw.path) }}</dd></div>
+        </dl>
+        <button type="button" class="svc-inspector__process" :disabled="!hostId || numOf(selected.raw.pid) <= 0 || processLoading" :aria-label="numOf(selected.raw.pid) > 0 ? `查看服务进程 PID ${selected.raw.pid}` : '没有运行中的进程'" @click="inspectProcess(selected.raw)">
+          <ReIcon :name="numOf(selected.raw.pid) > 0 ? 'Cpu' : 'VideoPause'" :size="15" />
+          <span>{{ numOf(selected.raw.pid) > 0 ? `关联进程 PID ${selected.raw.pid}` : '没有运行中的进程' }}</span>
+          <ReIcon v-if="numOf(selected.raw.pid) > 0 && hostId" :name="processLoading ? 'Loading' : 'TopRight'" :size="12" />
+        </button>
+        <div v-if="processError" class="svc-inspector__error" role="status">
+          <ReIcon name="Warning" :size="15" /><span>{{ processError }}</span><button type="button" @click="inspectProcess(selected.raw)">重试</button>
+        </div>
+        <!-- 动作条：右对齐，沿用既有 emit 与 busy 状态 -->
+        <div class="svc-inspector__actions">
+          <ReButton v-if="stateOf(selected.raw) !== 'running'" layout="square" size="large" type="success" icon="VideoPlay" :show-text="false" tip="启动服务" aria-label="启动服务" :loading="busy('start', selected.raw)" :disabled="!!busyKey" @click="act('start', selected.raw)" />
+          <template v-else>
+            <ReButton layout="square" size="large" type="primary" icon="RefreshRight" :show-text="false" tip="重启服务" aria-label="重启服务" :loading="busy('restart', selected.raw)" :disabled="!!busyKey" @click="act('restart', selected.raw)" />
+            <ReButton layout="square" size="large" type="danger" icon="VideoPause" :show-text="false" tip="停止服务" aria-label="停止服务" :loading="busy('stop', selected.raw)" :disabled="!!busyKey" @click="act('stop', selected.raw)" />
+          </template>
+        </div>
+      </aside>
+      <aside v-else class="svc-inspector svc-inspector--empty" aria-label="选中服务详情">
+        <div class="svc-inspector__hint">
+          <ReIcon name="Pointer" :size="30" /><strong>选择一个服务</strong>
+          <span>查看名称、显示名、PID、状态、启动类型与可执行路径</span>
+          <small>选中后可在底部启动 / 停止 / 重启</small>
+        </div>
+      </aside>
     </div>
+
     <ProfileProcessProperties v-model="processVisible" :row="processRow" :host-id="hostId" />
   </ProfileSectionShell>
 </template>
 
-<style scoped>
-.service-console { gap: var(--space-3); container-type: inline-size; }
-.service-console :deep(.pfs-bar) { order: 1; margin: 0; }
-.service-console :deep(.pfs-body) { order: 3; }
-.service-console :deep(.pf-error),.service-console :deep(.pf-empty),.service-console :deep(.pf-loading) { order: 2; }
-.service-landscape { display: grid; grid-template-columns: minmax(240px,.85fr) minmax(310px,1.4fr); flex: none; order: 0; border: 1px solid var(--border-default); border-radius: var(--radius-lg); overflow: hidden; background: var(--bg-container); box-shadow: var(--shadow-sm); }
-.service-distribution { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: linear-gradient(120deg,var(--brand-100),var(--brand-50)); }
-.service-distribution__caption { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); color: var(--brand-600); }
-.service-distribution__caption small { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.service-distribution__reading { display: flex; align-items: center; gap: var(--space-3); }
-.service-distribution__reading > strong { font-size: var(--font-size-display); line-height: 1; letter-spacing: -.05em; font-weight: 650; font-variant-numeric: tabular-nums; }
-.service-distribution__reading > span { display: flex; flex-direction: column; gap: var(--space-1); font-size: var(--font-size-small); color: var(--text-secondary); }
-.service-distribution__reading small { font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.service-distribution__reading .service-distribution__rate { display: block; margin-left: auto; align-self: flex-end; color: var(--sev-p3-text); font-size: var(--font-size-heading); font-variant-numeric: tabular-nums; }
-.service-distribution__track { display: flex; height: 9px; gap: 3px; border-radius: var(--el-radius-full); overflow: hidden; background: var(--border-subtle); }
-.service-distribution__track button { flex: 0 0 0; min-width: 0; border: 0; padding: 0; background: var(--pulse-offline); cursor: pointer; }.service-distribution__track button.is-running { background: var(--metric-usage-normal); }.service-distribution__track button.is-stopped { background: var(--status-warning); }
-.service-distribution__legend { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-4); font-size: var(--font-size-caption); color: var(--text-tertiary); }.service-distribution__legend span { display: inline-flex; align-items: center; gap: var(--space-1); }.service-distribution__legend b { font-weight: 600; color: var(--text-primary); }
-.service-distribution__legend i,.service-raw-state i,.service-item__status i,.service-action-context i { width: 5px; height: 5px; flex: none; border-radius: var(--el-radius-full); background: currentColor; }
-.is-running { color: var(--sev-p3-text); }.is-stopped { color: var(--sev-p2-text); }.is-other { color: var(--text-tertiary); }
-.service-observation { display: flex; align-items: center; gap: var(--space-2); margin-top: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--brand-100); border-radius: var(--radius-md); background: var(--bg-container); color: var(--text-secondary); font: inherit; font-size: var(--font-size-caption); text-align: left; cursor: pointer; }.service-observation > span { flex: 1; }.service-observation strong { color: var(--sev-p2-text); font-size: var(--font-size-body); }.service-observation small { display: block; margin-top: var(--space-1); color: var(--text-tertiary); font-size: 10px; }.service-observation:hover { border-color: var(--brand-300); }.service-observation[aria-pressed=true] { box-shadow: var(--focus-ring); }
-.service-matrix { min-width: 0; padding: var(--space-3) var(--space-4); border-left: 1px solid var(--border-default); }.service-matrix__heading { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-small); }.service-matrix__heading > span { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 550; }.service-matrix__heading small { margin-left: auto; color: var(--text-tertiary); font-size: 10px; }.service-matrix__heading > button { border: 0; border-radius: var(--radius-sm); background: var(--brand-50); color: var(--brand-600); padding: var(--space-1) var(--space-2); font: inherit; font-size: var(--font-size-caption); cursor: pointer; }
-.service-matrix table { width: 100%; border-collapse: separate; border-spacing: var(--space-2) var(--space-1); table-layout: fixed; margin-top: var(--space-2); font-size: var(--font-size-caption); }.service-matrix th { color: var(--text-tertiary); font-weight: 400; text-align: left; white-space: nowrap; }.service-matrix th:first-child { width: 100px; }.service-matrix thead th > span { display: flex; align-items: center; gap: var(--space-1); }.service-matrix tbody th > :first-child { margin-right: var(--space-2); vertical-align: middle; }
-.service-matrix td > button { position: relative; display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 31px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-elevated); font: inherit; cursor: pointer; }.service-matrix td > button.is-running { background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }.service-matrix td > button.is-stopped { background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }.service-matrix td > button.is-selected { outline: 2px solid var(--brand-500); outline-offset: 1px; }.service-matrix td b { min-width: 16px; font-size: var(--font-size-body); font-weight: 600; font-variant-numeric: tabular-nums; }.service-matrix td button > :last-child { margin-left: auto; opacity: .55; }.service-cell-bar { flex: 1; height: 3px; background: var(--border-subtle); border-radius: var(--el-radius-full); overflow: hidden; }.service-cell-bar i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform var(--duration-metric) var(--ease-out); }
-.service-workspace { display: flex; flex: 1 1 0; flex-direction: column; gap: var(--space-3); min-height: 0; overflow: hidden; }.service-filters { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: var(--space-2); }.service-filters > small { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }.service-start-filter { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; color: var(--text-tertiary); }.service-start-filter select,.service-sort { min-width: 0; min-height: 28px; border: 0; border-radius: var(--radius-sm); font: inherit; font-size: var(--font-size-caption); color: var(--text-secondary); background: var(--bg-elevated); cursor: pointer; }
-.service-records :deep(.pk-rail) { width: clamp(260px,36%,390px); }.service-records :deep(.pk-rail__item) { padding: 0; }.service-records :deep(.pk-rail__item.is-picked) { box-shadow: none; border-color: var(--brand-300); }.service-records :deep(.pk-rail__head) { min-height: 41px; box-sizing: border-box; }.service-sort { margin-left: var(--space-2); max-width: 110px; }
-.service-item { position: relative; display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; min-height: 88px; padding: var(--space-3); box-sizing: border-box; border-radius: inherit; background: linear-gradient(100deg,var(--sev-p3-bg),var(--bg-container) 42%); }.service-item.is-stopped { background: linear-gradient(100deg,var(--sev-p2-bg),var(--bg-container) 42%); }.service-item.is-other { background: var(--bg-elevated); }.service-item.is-picked { background: linear-gradient(100deg,var(--brand-100),var(--brand-50) 55%); box-shadow: inset 3px 0 var(--brand-500); }.service-item__icon { display: grid; place-items: center; flex: none; width: 32px; height: 36px; margin-top: 2px; border-radius: var(--radius-md); color: var(--sev-p3-text); border: 1px solid var(--sev-p3-border); background: var(--bg-container); }.is-stopped .service-item__icon { color: var(--sev-p2-text); border-color: var(--sev-p2-border); }.is-other .service-item__icon { color: var(--text-tertiary); border-color: var(--border-default); }.service-item__text { display: flex; flex: 1; flex-direction: column; gap: var(--space-1); min-width: 0; }.service-item__text > strong { padding-right: 40px; color: var(--text-primary); font-size: var(--font-size-small); font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }.service-item__text > small { color: var(--text-tertiary); font-size: 10px; font-family: var(--font-family-mono); overflow-wrap: anywhere; }.service-item__meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); color: var(--text-tertiary); font-size: 10px; }.service-item__meta code { font-family: var(--font-family-mono); padding-left: var(--space-2); border-left: 1px solid var(--border-default); }.service-item__status { position: absolute; top: var(--space-3); right: var(--space-3); display: flex; align-items: center; gap: var(--space-1); font-size: 10px; white-space: nowrap; }
-.service-records :deep(.pk-detail__head) { padding: var(--space-4); background: var(--bg-elevated); }.service-identity { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }.service-identity__icon { position: relative; display: grid; place-items: center; flex: none; width: 48px; height: 54px; color: var(--brand-600); border: 1px solid var(--brand-100); border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-sm); }.service-identity__icon > i:not(.el-icon) { position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border: 3px solid var(--bg-container); border-radius: var(--el-radius-full); background: var(--pulse-online); }.is-stopped .service-identity__icon > i:not(.el-icon) { background: var(--status-warning); }.is-other .service-identity__icon > i:not(.el-icon) { background: var(--pulse-offline); }.service-identity__text { min-width: 100px; flex: 1; }.service-identity__text > span { font-size: 10px; color: var(--text-tertiary); }.service-identity h3 { margin: var(--space-1) 0; color: var(--text-primary); font-size: var(--font-size-title); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }.service-identity p { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); font-family: var(--font-family-mono); overflow-wrap: anywhere; }.service-state { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: var(--space-1) var(--space-2); color: var(--sev-p3-text); background: var(--sev-p3-bg); border: 1px solid var(--sev-p3-border); border-radius: var(--radius-sm); font-size: var(--font-size-caption); }.is-stopped .service-state { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }.is-other .service-state { color: var(--text-tertiary); background: var(--bg-fill); border-color: var(--border-default); }
-.service-runtime { display: flex; align-items: center; gap: var(--space-2); padding-bottom: var(--space-4); margin-bottom: var(--space-4); border-bottom: 1px solid var(--border-subtle); }.service-runtime__node { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); }.service-runtime__symbol { display: grid; place-items: center; width: 46px; height: 49px; border: 1px solid var(--sev-p3-border); border-radius: var(--radius-lg); background: var(--sev-p3-bg); color: var(--sev-p3-text); }.is-stopped .service-runtime__symbol { color: var(--sev-p2-text); border-color: var(--sev-p2-border); background: var(--sev-p2-bg); }.is-other .service-runtime__symbol { color: var(--text-tertiary); background: var(--bg-elevated); border-color: var(--border-default); }.service-runtime__node > small { color: var(--text-tertiary); font-size: var(--font-size-caption); }.service-runtime__node > strong { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--text-primary); font-size: var(--font-size-small); font-weight: 550; line-height: 1.6; overflow-wrap: anywhere; }.service-runtime__process { padding: 0; border: 0; background: transparent; font: inherit; cursor: pointer; }.service-runtime__process:not(:disabled):hover .service-runtime__symbol { border-color: var(--brand-500); box-shadow: var(--focus-ring); }.service-runtime__process:disabled { cursor: default; }.service-runtime__connector { display: flex; align-items: center; width: 30px; flex: none; align-self: flex-start; margin-top: 24px; color: var(--text-tertiary); }.service-runtime__connector i { width: 100%; border-top: 1px dashed var(--border-default); }
-.service-section-heading { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); font-size: var(--font-size-small); }.service-section-heading > span { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); }.service-section-heading small { margin-left: auto; font-size: 10px; color: var(--text-tertiary); }.service-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); margin: 0; }.service-fields > div { min-width: 0; padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-elevated); border: 1px solid var(--border-subtle); }.service-fields dt { margin-bottom: var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }.service-fields dd { margin: 0; font-size: var(--font-size-small); line-height: 1.7; color: var(--text-primary); overflow-wrap: anywhere; }.is-mono { font-family: var(--font-family-mono); }.service-raw-state { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-family-mono); }.service-description { margin-top: var(--space-4); }.service-description p { margin: 0; font-size: var(--font-size-small); color: var(--text-secondary); line-height: 1.9; }
-.service-shared-process { display: flex; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-4); padding: var(--space-3); background: var(--brand-50); border: 1px solid var(--brand-100); border-radius: var(--radius-md); color: var(--brand-600); }.service-shared-process > div { min-width: 0; }.service-shared-process strong { font-size: var(--font-size-small); font-weight: 500; }.service-shared-process p { margin: var(--space-1) 0 var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); line-height: 1.7; }.service-shared-process span { display: inline-block; margin: 0 var(--space-1) var(--space-1) 0; padding: var(--space-1); border-radius: var(--radius-sm); background: var(--bg-container); font-size: 10px; overflow-wrap: anywhere; }
-.service-read-error { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); margin-bottom: var(--space-3); background: var(--sev-p2-bg); color: var(--sev-p2-text); border: 1px solid var(--sev-p2-border); border-radius: var(--radius-md); font-size: var(--font-size-caption); }.service-read-error span { flex: 1; }.service-read-error button { border: 0; color: inherit; background: transparent; font: inherit; cursor: pointer; }
-.service-records :deep(.hr-actions) { width: 100%; justify-content: space-between; gap: var(--space-3); }.service-action-context { display: flex; flex-direction: column; gap: var(--space-1); color: var(--text-tertiary); font-size: var(--font-size-caption); }.service-action-context > span { display: inline-flex; align-items: center; gap: var(--space-2); }.service-action-context small { font-size: 10px; }.service-actions { display: flex; align-items: center; gap: var(--space-2); }.service-actions :deep(button) { display: inline-flex; align-items: center; justify-content: center; margin: 0; }.service-actions :deep(.rs-btn--success) { color: var(--sev-p3-text); border-color: var(--sev-p3-border); background: var(--sev-p3-bg); }
-button:focus-visible,select:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
-@container(max-width:850px) { .service-landscape { grid-template-columns: minmax(200px,.9fr) minmax(280px,1.3fr); }.service-distribution__caption small,.service-matrix__heading small { display: none; }.service-matrix th:first-child { width: 74px; }.service-cell-bar { display: none; }.service-records :deep(.pk-rail) { width: 245px; }.service-runtime__connector { width: 14px; } }
-@container(max-width:600px) { .service-landscape { grid-template-columns: 1fr; }.service-distribution { gap: var(--space-2); }.service-matrix { border-left: 0; border-top: 1px solid var(--border-default); }.service-records { flex-direction: column; height: 750px; min-height: 750px; flex: none; }.service-records :deep(.pk-rail) { width: 100%; flex: 0 0 220px; height: 220px; max-height: 220px; }.service-records :deep(.pk-detail) { flex: 1; min-height: 0; }.service-records :deep(.pk-detail__head),.service-records :deep(.pk-detail__body) { padding: var(--space-3); }.service-workspace { flex: none; min-height: 800px; height: auto; overflow: visible; }.service-console :deep(.pfs-body) { height: auto; overflow: visible; flex: none; }.service-console { flex: none; height: auto; overflow: visible; }.service-filters > small { display: none; }.service-start-filter { margin-left: 0; }.service-identity__icon { width: 38px; height: 44px; }.service-identity h3 { font-size: var(--font-size-body); }.service-fields { grid-template-columns: 1fr; }.service-action-context small { max-width: 175px; line-height: 1.5; }.service-runtime__symbol { width: 38px; height: 42px; }.service-runtime__connector { margin-top: 21px; } }
-@media(prefers-reduced-motion:reduce) { .service-cell-bar i { transition: none; } }
+<style scoped lang="scss">
+@use "./_profile-kit.scss";
+
+/* ===== 外壳内布局：左列表 + 右检视栏 ===== */
+.service-console { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
+/* 外壳 .pfs--record .pfs-body > :first-child 已给 flex:1，这里只管这一层内部的双栏 */
+.svc-layout { display: flex; align-items: stretch; gap: var(--space-4); min-height: 0; }
+/* 加载 / 失败由本分区自己接管：隐藏外壳自带的转圈；首载骨架期间也隐藏外壳空态，避免「先闪空态再出骨架」 */
+.service-console.is-loading :deep(.pf-loading),
+.service-console.is-loading :deep(.pf-empty) { display: none; }
+.service-console.is-failed :deep(.pf-empty) { display: none; }
+.svc-workspace { flex: 1 1 auto; min-width: 0; min-height: 0; overflow: auto; }
+.svc-inspector { flex: 0 0 clamp(280px, 30%, 400px); }
+
+/* ===== 失败态：查询失败原因 + 就地重试 ===== */
+.svc-fail { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--status-error-border); border-radius: var(--radius-md); background: var(--status-error-bg); color: var(--status-error-text); font-size: var(--font-size-small); flex-shrink: 0; }
+.svc-fail__text { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.7; }
+.svc-fail__text b { font-weight: 600; }
+
+/* ===== 加载骨架：与真实列表同盒形（表头 1 行 + 6 行栅格），流光在减少动态效果下静止 ===== */
+.svc-skeleton { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-3); flex-shrink: 0; }
+.svc-skeleton__row { display: grid; grid-template-columns: minmax(108px, 150px) minmax(120px, 1fr) 58px 84px 72px minmax(130px, 1.35fr); gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.svc-skeleton__bar { display: block; height: 12px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--bg-fill) 25%, var(--bg-elevated) 37%, var(--bg-fill) 63%); background-size: 400% 100%; animation: svc-skeleton-shine 1.4s ease-in-out infinite; }
+.svc-skeleton__bar--1 { width: 68%; }
+.svc-skeleton__bar--2 { width: 84%; }
+.svc-skeleton__bar--3 { width: 46%; justify-self: end; }
+.svc-skeleton__bar--4 { width: 72%; }
+.svc-skeleton__bar--5 { width: 60%; }
+.svc-skeleton__bar--6 { width: 90%; }
+@keyframes svc-skeleton-shine { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .svc-skeleton__bar { animation: none; } }
+
+/* ===== 栅格：表头与行共用 --svc-cols，改列宽必须两处同步（做法同 .proc-head / .proc-main） ===== */
+.svc-workspace,
+.svc-head,
+.svc-main { --svc-cols: minmax(108px, 150px) minmax(120px, 1fr) 58px 84px 72px minmax(130px, 1.35fr); }
+.svc-head,
+.svc-main { display: grid; grid-template-columns: var(--svc-cols); gap: var(--space-3); align-items: center; }
+
+/* 表头 */
+.svc-head { padding: var(--space-1) var(--space-3) var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.svc-head__c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.svc-head__num { text-align: right; }
+
+/* 行 */
+.svc-list { display: flex; flex-direction: column; gap: 2px; }
+.svc-row { border-radius: var(--radius-md); transition: background var(--duration-fast) var(--ease-out); }
+.svc-row:hover,
+.svc-row.open { background: var(--brand-50); }
+.svc-row.open { box-shadow: inset 2px 0 0 var(--brand-500); }
+.svc-row.busy .svc-main { opacity: .6; }
+.svc-main { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
+.svc-main:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; border-radius: var(--radius-sm); }
+
+/* 单元格：超出省略（描述全文由 title 提供） */
+.svc-cell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-small); color: var(--text-primary); }
+.svc-cell__text { color: var(--text-secondary); }
+.svc-cell__num { text-align: right; font-variant-numeric: tabular-nums; }
+.svc-name { font-weight: 550; }
+.svc-desc { color: var(--text-tertiary); }
+
+/* 状态 pill（运行中 / 已停止 / 其它） */
+.svc-state-cell { display: flex; align-items: center; min-width: 0; }
+.svc-pill { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-default); border-radius: var(--radius-sm); font-size: var(--font-size-caption); white-space: nowrap; color: var(--text-secondary); background: var(--bg-fill); }
+.svc-pill.is-running { color: var(--sev-p3-text); background: var(--sev-p3-bg); border-color: var(--sev-p3-border); }
+.svc-pill.is-stopped { color: var(--sev-p2-text); background: var(--sev-p2-bg); border-color: var(--sev-p2-border); }
+.svc-pill.is-other { color: var(--text-tertiary); }
+
+/* 筛选空态（整机空态 / 加载 / 失败由外壳负责） */
+.svc-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: 160px; padding: var(--space-4); text-align: center; color: var(--text-tertiary); }
+.svc-empty span { font-size: var(--font-size-small); }
+.svc-empty small { font-size: var(--font-size-caption); }
+
+/* 工具栏分段控件：不撑破单行工具条 */
+.svc-seg { flex: 0 1 auto; min-width: 0; }
+
+/* ===== 右侧检视栏 ===== */
+.svc-inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
+.svc-inspector--empty { align-items: center; justify-content: center; }
+.svc-inspector__hint { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-5); text-align: center; color: var(--text-tertiary); }
+.svc-inspector__hint strong { font-size: var(--font-size-body); color: var(--text-secondary); }
+.svc-inspector__hint span,
+.svc-inspector__hint small { font-size: var(--font-size-caption); line-height: 1.7; }
+.svc-inspector__head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.svc-inspector__title { flex: 1; min-width: 0; }
+.svc-inspector__title small { display: block; font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.svc-inspector__title strong { display: block; margin-top: var(--space-1); font-size: var(--font-size-title); font-weight: 600; overflow-wrap: anywhere; }
+.svc-inspector__title > span { display: block; margin-top: var(--space-1); font-size: var(--font-size-caption); color: var(--text-tertiary); overflow-wrap: anywhere; }
+.svc-inspector__close { display: grid; place-items: center; width: 24px; height: 24px; flex: none; padding: 0; border: 0; border-radius: var(--radius-sm); color: var(--text-tertiary); background: transparent; cursor: pointer; }
+.svc-inspector__close:hover { color: var(--text-primary); background: var(--bg-hover); }
+
+/* 服务图标磁贴（做法同 .proc-tile） */
+.svc-tile { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: var(--radius-md); color: var(--text-primary); }
+.svc-tile--brand :deep(svg),
+.svc-tile--brand :deep(img) { width: 100%; height: 100%; object-fit: contain; }
+.svc-glyph { display: grid; place-items: center; color: var(--text-primary); }
+.svc-glyph :deep(svg) { width: 18px; height: 18px; }
+
+/* 字段清单 */
+.svc-inspector__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: var(--space-4); }
+.svc-inspector__fields > div { min-width: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
+.svc-inspector__wide { grid-column: 1 / -1; }
+.svc-inspector__fields dt { margin-bottom: var(--space-1); font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.svc-inspector__fields dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); line-height: 1.6; overflow-wrap: anywhere; }
+
+/* 关联进程入口 */
+.svc-inspector__process { display: flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px dashed var(--border-default); border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--font-size-small); text-align: left; cursor: pointer; }
+.svc-inspector__process:not(:disabled):hover { border-color: var(--brand-300); color: var(--brand-600); background: var(--brand-50); }
+.svc-inspector__process:disabled { opacity: .55; cursor: not-allowed; }
+.svc-inspector__error { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) var(--space-4) 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--sev-p2-border); border-radius: var(--radius-md); background: var(--sev-p2-bg); color: var(--sev-p2-text); font-size: var(--font-size-caption); }
+.svc-inspector__error span { flex: 1; }
+.svc-inspector__error button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+
+/* 动作条：右对齐 */
+.svc-inspector__actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: auto; padding: var(--space-4); border-top: 1px solid var(--border-subtle); }
+
+/* ===== 放大弹窗：同一份列表的大尺寸视图（更高行、更大字号） ===== */
+.svc-popout { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; max-height: 74vh; overflow: auto; }
+.svc-head--popout { padding: var(--space-1) var(--space-4) var(--space-2); font-size: var(--font-size-small); }
+.svc-list--popout { gap: 4px; }
+.svc-head--popout,
+.svc-row--popout .svc-main { --svc-cols: minmax(130px, 180px) minmax(150px, 1fr) 78px 104px 88px minmax(180px, 1.6fr); gap: var(--space-4); }
+.svc-row--popout .svc-main { padding: var(--space-3) var(--space-4); }
+.svc-row--popout .svc-cell { font-size: var(--font-size-body); }
+.svc-row--popout .svc-pill { font-size: var(--font-size-small); }
+
+/* ===== 窄屏：改为上下排布，右栏移到列表上方 ===== */
+@media (max-width: 980px) {
+  .svc-layout { flex-direction: column; }
+  .svc-inspector { flex: 0 0 auto; max-height: 380px; order: -1; }
+}
+@media (max-width: 720px) {
+  .svc-workspace,
+  .svc-head,
+  .svc-main { --svc-cols: minmax(96px, 1fr) 56px 78px minmax(96px, 1.2fr); }
+  .svc-head > .svc-head__c:nth-child(2),
+  .svc-main > .svc-cell:nth-child(2),
+  .svc-head > .svc-head__c:nth-child(5),
+  .svc-main > .svc-cell:nth-child(5) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .svc-row { transition: none; } }
 </style>

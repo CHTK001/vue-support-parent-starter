@@ -1357,7 +1357,7 @@ export default {
       log: "发送日志",
     },
     collect: {
-      groupLabel: "数据采集",
+      groupLabel: "数据抓取",
       collector: "采集器管理",
       run: "运行记录",
       record: "采集结果",

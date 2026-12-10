@@ -1,0 +1,29 @@
+/* 软件资源维护页共享样式（@pages/software）：只使用 koi / Element Plus 变量，无字面量色值。 */
+
+.sw-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 0;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.sw-dim {
+  color: var(--el-text-color-secondary);
+}
+
+.sw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.sw-empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--el-text-color-secondary);
+}

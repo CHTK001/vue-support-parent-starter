@@ -46,6 +46,10 @@
               <button class="mw-round" title="能力排行" @click="openCapabilityRanking">
                 <el-icon :size="18"><DataAnalysis /></el-icon>
               </button>
+              <!-- 模型统计：智能/成本/价格/能力/性能/上下文/用量/版本对比图表 -->
+              <button class="mw-round" title="模型统计" @click="openStats">
+                <el-icon :size="18"><TrendCharts /></el-icon>
+              </button>
               <template v-if="canWrite">
                 <button class="mw-round" title="从配置导入" @click="openImport">
                   <el-icon :size="18"><UploadOutlined /></el-icon>
@@ -124,7 +128,7 @@
                     @change="toggleSelectProvider(p)"
                   />
                 </span>
-                <ProviderLogo :pid="getProviderIcon(p)" :name="p.name" size="md" />
+                <ProviderLogo :logo="p.logo" :pid="getProviderIcon(p)" :name="p.name" size="md" />
                 <div class="mw-item-text">
                   <span class="mw-item-name">{{ p.name }}</span>
                   <!-- 一条模型都没有：提示独占一行，不跟计数挤在一起；
@@ -347,9 +351,10 @@
     <ProviderFormDialog ref="formRef" @saved="handleSaved" @back="openCatalog" @goToChannelManagement="handleGoToChannelManagement" />
     <TemplateCatalogDialog ref="catalogRef" :templates="availableTemplates" @select="handleTemplateClick" />
     <ConfigImportDialog ref="importRef" @imported="handleSaved" />
-    <!-- 能力评估：TOP 榜抽屉 + 单模型六维雷达弹窗 -->
+    <!-- 能力评估：TOP 榜抽屉 + 单模型六维雷达弹窗 + 模型统计 -->
     <ModelCapabilityRankingDrawer ref="capabilityRef" @radar="openRadarFromRow" />
     <ModelRadarDialog ref="radarRef" />
+    <ModelStatsDrawer ref="statsRef" />
   </div>
 </template>
 
@@ -370,7 +375,8 @@ import TemplateCatalogDialog from './TemplateCatalogDialog.vue'
 import ConfigImportDialog from './ConfigImportDialog.vue'
 import ModelRadarDialog from './ModelRadarDialog.vue'
 import ModelCapabilityRankingDrawer from './ModelCapabilityRankingDrawer.vue'
-import { DataAnalysis } from '@element-plus/icons-vue'
+import ModelStatsDrawer from './ModelStatsDrawer.vue'
+import { DataAnalysis, TrendCharts } from '@element-plus/icons-vue'
 import { apiService } from '../../services/ApiService'
 import { aiNewsApi, modelApi } from '../../services/javaApi'
 import { adminApi } from '@/framework/context'
@@ -408,9 +414,13 @@ const catalogRef = ref<any>(null)
 const capabilityRef = ref<any>(null)
 /** 单模型六维能力雷达弹窗 */
 const radarRef = ref<any>(null)
+/** 模型统计抽屉（智能/成本/价格/能力/性能/上下文/用量/版本对比） */
+const statsRef = ref<any>(null)
 
 /** 打开能力 TOP 榜（默认 20 条，上限 100） */
 const openCapabilityRanking = () => capabilityRef.value?.open()
+/** 打开模型统计（默认每图 20 条，上限 200） */
+const openStats = () => statsRef.value?.open()
 /** 榜单行点「雷达」：按该行模型打开能力雷达弹窗 */
 const openRadarFromRow = (row: any) => radarRef.value?.open(row?.modelKey, row?.modelName)
 const importRef = ref<any>(null)

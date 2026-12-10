@@ -1,5 +1,5 @@
 <template>
-  <div class="re-tree" :class="{ 're-tree--toolbar-visible': showToolbar }">
+  <div class="re-tree" :class="[`re-tree--${density}`, { 're-tree--toolbar-visible': showToolbar }]">
     <div v-if="showToolbar" class="re-tree__toolbar">
       <el-button v-if="enableAdd" plain @click="addRoot">添加根节点</el-button>
       <el-button v-if="enableExpandAll" plain @click="expandAll">展开全部</el-button>
@@ -151,6 +151,12 @@ interface ReTreeProps {
   highlightClass?: string;
 
   // -- ReTree 自身扩展 --
+  /**
+   * 视觉密度：
+   * - `compact`（默认）：IDE 侧栏树——13px、22px 行高、箭头用 chevron、悬停整行浅底；
+   * - `default`：旧的 14px / 32px 行高样式。
+   */
+  density?: "compact" | "default";
   editable?: boolean;
   showToolbar?: boolean;
   enableAdd?: boolean;
@@ -189,6 +195,7 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   indent: 16,
   icon: undefined,
   highlightClass: "",
+  density: "compact",
   editable: false,
   showToolbar: false,
   enableAdd: false,
@@ -736,5 +743,75 @@ defineExpose({
   min-height: 32px;
   padding: 2px 0;
   border-radius: 6px;
+}
+
+/* ---------- compact（默认）：IDE 侧栏树，参照 Winc / VS Code 文件树 ---------- */
+.re-tree--compact {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.re-tree--compact .re-tree__custom-node {
+  gap: 5px;
+  padding: 0;
+  border-radius: 4px;
+}
+
+.re-tree--compact .re-tree__node-label {
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.re-tree--compact :deep(.el-tree-node__content) {
+  height: 22px;
+  min-height: 22px;
+  padding-right: 6px;
+  border-radius: 4px;
+}
+
+.re-tree--compact :deep(.el-tree-node__content:hover) {
+  background: var(--el-fill-color-light);
+}
+
+.re-tree--compact :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+/* chevron 箭头：隐藏 Element Plus 的实心三角，用旋转方框画 › */
+.re-tree--compact :deep(.el-tree-node__expand-icon) {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  margin-right: 1px;
+  color: var(--el-text-color-secondary);
+  transform: none;
+}
+
+.re-tree--compact :deep(.el-tree-node__expand-icon svg) {
+  display: none;
+}
+
+.re-tree--compact :deep(.el-tree-node__expand-icon::after) {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -3px 0 0 -2px;
+  border-right: 1.4px solid currentColor;
+  border-bottom: 1.4px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.12s ease;
+}
+
+.re-tree--compact :deep(.el-tree-node__expand-icon.expanded::after) {
+  transform: rotate(45deg);
+}
+
+.re-tree--compact :deep(.el-tree-node__expand-icon.is-leaf) {
+  visibility: hidden;
 }
 </style>

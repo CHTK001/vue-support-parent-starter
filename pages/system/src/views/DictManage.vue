@@ -27,6 +27,7 @@ import { ReDescriptions, ReDescriptionsItem, ReFormItem } from "@repo/ui/re-kit"
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
 
 const statusOptions = [
   { label: "启用", value: 1 },
@@ -454,7 +455,7 @@ onUnmounted(() => {
         </div>
       </div>
       <div class="dict-tree-search">
-        <el-input
+        <ReInput
           v-model="filterText"
           placeholder="搜索字典名称 / 编码"
           clearable
@@ -574,7 +575,7 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="dict-detail-top">
-          <ReDescriptions :column="2" border size="default">
+          <ReDescriptions class="dict-descriptions" :column="2" border size="default">
             <ReDescriptionsItem label="字典名称">{{ currentDict.sysDictName || '-' }}</ReDescriptionsItem>
             <ReDescriptionsItem label="字典编码">{{ currentDict.sysDictCode || '-' }}</ReDescriptionsItem>
             <ReDescriptionsItem label="排序">{{ currentDict.sysDictSort ?? 0 }}</ReDescriptionsItem>
@@ -1103,6 +1104,14 @@ onUnmounted(() => {
 }
 .dict-detail-top {
   padding: 16px 16px 0;
+}
+.dict-descriptions :deep(.el-descriptions__label) {
+  color: var(--el-text-color-secondary);
+  font-weight: 400;
+}
+.dict-descriptions :deep(.el-descriptions__content) {
+  color: var(--el-text-color-primary);
+  font-weight: 500;
 }
 .dict-empty {
   padding-top: 100px;

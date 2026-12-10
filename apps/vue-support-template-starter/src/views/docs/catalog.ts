@@ -54,7 +54,7 @@ set('ReTable', {
   columns: [{ prop: 'name', label: '名称', minWidth: 160, fixed: 'left' }, { prop: 'status', label: '状态', width: 140 }, { prop: 'version', label: '版本', width: 140 }],
   config: { selection: { enable: false }, pagination: { remember: false } }, layoutTable: { fill: false, minHeight: 0 }, page: 1, pageSize: 5, showIndex: true,
 })
-set('ReDialog', { modelValue: false, title: '编辑组件信息', subtitle: 'Koi 窗口壳', width: 560, footerHidden: false }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态。')
+set('ReDialog', { modelValue: false, title: '编辑组件信息', subtitle: 'Koi 窗口壳', width: 560, footerHidden: false, embedded: false }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态；打开 embedded 即在预览舞台内联渲染（embedded 常驻渲染、不看 modelValue）。')
 set('ReDrawer', { modelValue: false, title: '组件配置', size: 480, appendToBody: true, footerHidden: false, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
 set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，查看组件交互。')
 set('ReProgressDialog', { modelValue: false, title: '处理进度', snapshot: { percentage: 64, currentTitle: '处理本地演示数据', currentDescription: '这是本地文档快照，可点击取消关闭。', status: 'RUNNING', cancellable: true }, cancellable: true, cancelText: '取消演示' })
@@ -131,7 +131,7 @@ set('ReIconSelect', { modelValue: 'HomeFilled' })
 examples.set('ReScrollNav', { name: 'ReScrollNav', props: { height: '44px', alwaysShowButtons: true }, children: ['概览', '组件', '参数', '事件', '插槽', '代码', '接入'].map(label => ({ name: 'button', slot: label })) })
 set('ReFlowGraph', {
   height: '400px',
-  engine: 'svg',
+  engine: 'baklava',
   showToolbar: false,
   showPalette: false,
   showProperties: false,

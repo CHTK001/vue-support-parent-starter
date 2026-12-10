@@ -29,6 +29,23 @@ export interface MailboxFolder {
   unread?: number;
 }
 
+/**
+ * 邮件附件元数据（不含内容）。
+ *
+ * <p>`index` 是下载序号，由后端按 MIME 遍历顺序生成；`-1` 表示该收信来源
+ * （POP3 / 临时邮箱）只解析到文件名、取不到内容，界面据此隐藏下载入口。</p>
+ */
+export interface MailboxAttachment {
+  /** 下载序号（-1 = 该来源不支持下载） */
+  index: number;
+  /** 文件名 */
+  name: string;
+  /** MIME 类型 */
+  contentType?: string;
+  /** 字节数（-1 = 未知） */
+  size?: number;
+}
+
 /** 信箱消息 */
 export interface MailboxMessage {
   /** 消息标识（同一文件夹内唯一） */
@@ -43,6 +60,10 @@ export interface MailboxMessage {
   to?: string;
   /** 抄送 */
   cc?: string;
+  /** 回复地址（Reply-To，为空时回复发件人） */
+  replyTo?: string;
+  /** 邮件字节数（-1 = 未知） */
+  messageSize?: number;
   /** 发送时间（毫秒） */
   sentAt?: number | null;
   /** 纯文本摘要（列表用） */
@@ -53,10 +74,18 @@ export interface MailboxMessage {
   contentType?: 'text' | 'html';
   /** 是否未读 */
   unread?: boolean;
+  /** 是否已标星 */
+  flagged?: boolean;
+  /** 邮件自身的 Message-ID（会话归并用） */
+  messageId?: string;
+  /** 会话归并键：In-Reply-To，缺失时回落 Message-ID */
+  threadKey?: string;
   /** 是否带附件 */
   hasAttachment?: boolean;
-  /** 附件名 */
-  attachments?: string[];
+  /** 附件元数据 */
+  attachments?: MailboxAttachment[];
+  /** 正文内嵌图：Content-ID → data URI */
+  inlineImages?: Record<string, string> | null;
 }
 
 /** 信箱概览 */
@@ -77,6 +106,16 @@ export interface MailboxOverview {
   modifiable?: boolean;
   /** 是否支持删除邮件（只读来源为 false） */
   deletable?: boolean;
+  /** 是否支持下载附件（POP3 / 临时邮箱为 false） */
+  attachable?: boolean;
+  /** 是否支持移动邮件（含归档） */
+  movable?: boolean;
+  /** 是否支持标星 */
+  flaggable?: boolean;
+  /** 是否支持导出原始邮件（.eml） */
+  rawable?: boolean;
+  /** 是否支持保存草稿到草稿箱 */
+  draftable?: boolean;
   /** 收信实现标识，如 email-imap */
   provider?: string;
   /** 不可用原因 */
@@ -176,3 +215,67 @@ export const deleteMailboxMessage = (accountId: string, messageId: string, folde
     .post(`${B}/${accountId}/mailbox/messages/${encodeURIComponent(messageId)}/delete`)
     .query({ folder })
     .then(r => unwrap<boolean>(r));
+
+/**
+ * 设置标星标记。
+ *
+ * <p>只读来源（临时邮箱等）后端会抛「不支持」的错误，界面据此提示，不要静默当成成功。</p>
+ */
+export const flagMailboxMessage = (accountId: string, messageId: string, folder: string, flagged = true) =>
+  http()
+    .post(`${B}/${accountId}/mailbox/messages/${encodeURIComponent(messageId)}/flagged`)
+    .query({ folder, flagged })
+    .then(r => unwrap<boolean>(r));
+
+/**
+ * 把邮件移动到另一个文件夹（归档也走这里）。
+ *
+ * @param target 目标文件夹的服务端名
+ */
+export const moveMailboxMessage = (accountId: string, messageId: string, folder: string, target: string) =>
+  http()
+    .post(`${B}/${accountId}/mailbox/messages/${encodeURIComponent(messageId)}/move`)
+    .query({ folder, target })
+    .then(r => unwrap<boolean>(r));
+
+/**
+ * 保存草稿到服务端草稿箱（IMAP APPEND）。
+ *
+ * <p>只追加新草稿，不做就地更新：每次保存都是一封新草稿，界面应提示
+ * 「已存入草稿箱」而不是假装覆盖了上一封。</p>
+ */
+export const saveMailboxDraft = (accountId: string, payload: MailboxSendRequest) =>
+  http()
+    .post(`${B}/${accountId}/mailbox/draft`)
+    .data(payload as unknown as Record<string, unknown>)
+    .then(r => unwrap<boolean>(r));
+
+/**
+ * 导出原始邮件（.eml）。
+ *
+ * <p>用于报障取证与本地归档：拿到的是未经改写的原始 MIME，不是渲染后的正文。</p>
+ */
+export const downloadMailboxMessageRaw = (accountId: string, messageId: string, folder?: string): Promise<Blob> =>
+  http()
+    .get(`${B}/${accountId}/mailbox/messages/${encodeURIComponent(messageId)}/raw`)
+    .query({ folder })
+    .responseType('blob')
+    .then<Blob>(r => r.data as Blob);
+
+/**
+ * 下载附件（返回二进制 Blob）。
+ *
+ * <p>附件接口需要登录态，直接用 {@code <a href>} 指向接口不会带 Authorization 头，
+ * 必须经统一 http 客户端取回后在浏览器侧保存。</p>
+ */
+export const downloadMailboxAttachment = (
+  accountId: string,
+  messageId: string,
+  index: number,
+  folder?: string,
+): Promise<Blob> =>
+  http()
+    .get(`${B}/${accountId}/mailbox/messages/${encodeURIComponent(messageId)}/attachments/${index}`)
+    .query({ folder })
+    .responseType('blob')
+    .then<Blob>(r => r.data as Blob);

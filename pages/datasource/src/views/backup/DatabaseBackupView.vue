@@ -32,6 +32,9 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReBadge from "@repo/ui/re-badge";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
+import ReProcessTask from "@repo/ui/re-process-task";
+import ReFilePicker from "@repo/ui/re-file-picker";
+import type { FilePickerItem } from "@repo/ui/re-file-picker";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
@@ -48,6 +51,7 @@ import {
   downloadDatabaseTool,
   enqueueDatabaseBackup,
   fetchBackupConfig,
+  fetchBackupDirs,
   fetchBackupHistory,
   fetchBackupHistoryPage,
   purgeUnavailableBackupHistory,
@@ -61,6 +65,7 @@ import {
   mergeDatabaseBackup,
   preflightDatabaseRestore,
   retryDatabaseBackup,
+  saveBackupDir,
   saveBackupQueueSettings,
   saveDatabaseTool,
   subscribeBackupStream,
@@ -331,6 +336,72 @@ onBeforeUnmount(stopToolPolling);
 watch(toolsVisible, (visible) => {
   if (!visible) stopToolPolling();
 });
+
+// ==================== 备份目录配置 ====================
+
+/** 目录配置弹窗 */
+const dirConfigVisible = ref(false);
+/** 目录选择器（ReFilePicker） */
+const dirPickerVisible = ref(false);
+/** 待保存的目录（弹窗内草稿，保存成功才落到 config） */
+const dirDraft = ref("");
+/** 保存中（防重复提交） */
+const dirSaving = ref(false);
+
+/** 打开目录配置弹窗：草稿从当前生效目录开始 */
+function openDirConfig(): void {
+  dirDraft.value = config.value.backupDir || config.value.defaultBackupDir || "";
+  dirConfigVisible.value = true;
+}
+
+/**
+ * ReFilePicker 的远端 loader：只返回子目录。
+ *
+ * <p>备份目录在服务器上（不是浏览器本机），所以必须走后端目录浏览接口，
+ * 不能用本地文件系统 API。</p>
+ */
+async function loadBackupDirs(path: string): Promise<FilePickerItem[]> {
+  const listing = await fetchBackupDirs(path);
+  return (listing.items || []).map((item) => ({ key: item.key, name: item.name, isDir: true }));
+}
+
+/** 选择器确认：把选中的目录写进草稿 */
+function onDirPicked(items: FilePickerItem[]): void {
+  const picked = items?.[0]?.key;
+  if (picked) dirDraft.value = picked;
+  dirPickerVisible.value = false;
+}
+
+/** 恢复为启动配置/默认目录（只改草稿，保存后才生效） */
+function useDefaultDir(): void {
+  dirDraft.value = config.value.defaultBackupDir || "";
+}
+
+/** 保存备份目录：真实 PUT，成功后刷新配置与历史 */
+async function saveDirConfig(): Promise<void> {
+  if (dirSaving.value) return;
+  const path = dirDraft.value.trim();
+  if (!path) {
+    message.warning("请选择或输入备份目录");
+    return;
+  }
+  dirSaving.value = true;
+  try {
+    const next = await saveBackupDir(path);
+    if (!viewAlive) return;
+    config.value = next;
+    dirConfigVisible.value = false;
+    message.success(`备份目录已切换为 ${next.backupDir || path}`);
+    // 根目录变了，历史记录属于另一个目录，这里必须整表重查（不是静默更新）
+    historyPageNum.value = 1;
+    await refreshAll();
+  } catch (e) {
+    message.error(`保存备份目录失败: ${errText(e)}`);
+  } finally {
+    dirSaving.value = false;
+  }
+}
+
 const historyScopeAvailable = computed(
   () => (selectedDatasourceId.value ?? 0) > 0 || !!(config.value.dbName || selectedTarget.value?.dbName),
 );
@@ -395,7 +466,6 @@ const sseText = computed(
 
 // ==================== 文案与派生 ====================
 
-const TYPE_TEXT: Record<string, string> = { backup: "备份", restore: "恢复" };
 const PHASE_TEXT: Record<string, string> = {
   SUBMITTED: "已提交",
   START: "开始",
@@ -522,8 +592,15 @@ async function purgeStale(): Promise<void> {
   try {
     const removed = await purgeUnavailableBackupHistory();
     message.success(`已清理 ${removed ?? 0} 条失效记录`);
+    // 静默更新：本地先把「产物已不存在」的行摘掉，再后台校准总数；
+    // 不切骨架，避免整张表重挂。
+    const keep = history.value.filter((r) => r.available !== false);
+    if (keep.length !== history.value.length) {
+      historyTotal.value = Math.max(0, historyTotal.value - (history.value.length - keep.length));
+      history.value = keep;
+    }
     historyPageNum.value = 1;
-    await loadHistory();
+    await loadHistory({ silent: true });
   } catch (e) {
     message.error(`清理失败: ${errText(e)}`);
   } finally {
@@ -703,12 +780,6 @@ const progressPercent = computed<number>(() => {
   return total > 0 ? Math.min(99, Math.round((fin / total) * 100)) : 0;
 });
 
-const progressStatus = computed<"success" | "exception" | undefined>(() => {
-  if (progress.value.phase === "SUCCESS") return "success";
-  if (progress.value.phase === "FAILURE") return "exception";
-  return undefined;
-});
-
 /** 进度明细一行文案（备份 / 恢复字段不同） */
 const progressDetail = computed<string>(() => {
   const p = progress.value;
@@ -755,6 +826,103 @@ function updateEta(p: BackupProgressEvent): void {
   } else {
     etaText.value = total > 0 && done >= total ? "即将完成" : "";
   }
+}
+
+/**
+ * 进度浮层（ReProcessTask）所需的任务数据形状。
+ *
+ * <p>与组件的 {@code ProcessTaskData} 结构一致；组件没有导出该类型，
+ * 这里按契约声明一份，字段改动时两处同步。</p>
+ */
+interface BackupProcessTask {
+  taskId: string;
+  title: string;
+  operation: string;
+  phase: string;
+  currentStep: string;
+  progress: number;
+  logs: string[];
+  finished: boolean;
+  success: boolean;
+  message: string;
+}
+
+/**
+ * 本次会话是否真的产生过任务。
+ *
+ * <p>{@code /status} 会带回上一次任务的终态快照；若直接据此渲染浮层，
+ * 打开页面就会弹出一个「最近一次备份」的浮窗，挡住右下角内容。
+ * 只有 SSE 收到帧、或 running 变真（本页面触发的任务）才置位。</p>
+ */
+const processSeen = ref(false);
+/** 已被用户关闭的浮层任务 ID：同一个任务不再自动弹出，新任务重新出现 */
+const dismissedProcessId = ref("");
+
+watch(
+  running,
+  (value) => {
+    if (value) processSeen.value = true;
+  },
+  { immediate: true },
+);
+
+const processTaskId = computed(() => {
+  const p = progress.value;
+  return `${p.type ?? "backup"}:${p.time ?? p.phase ?? ""}`;
+});
+
+/** 终态结论：只用后端真实返回的字段拼，缺失就留空，不臆造结果 */
+const processResultText = computed<string>(() => {
+  const p = progress.value;
+  if (p.phase === "FAILURE") return p.errorMessage || "任务失败";
+  if (p.phase !== "SUCCESS") return "";
+  if (p.type === "restore") {
+    const skipped = p.skippedStatements ? `，跳过 ${p.skippedStatements} 条` : "";
+    return `执行 ${p.statements ?? 0} 条语句${skipped}`;
+  }
+  const size = p.totalSize != null ? `，共 ${formatBytes(p.totalSize)}` : "";
+  return `${p.fileCount ?? 0} 个文件${size}`;
+});
+
+/**
+ * 喂给 ReProcessTask 的任务列表：同一时刻只有一个备份/恢复任务。
+ *
+ * <p>终端区只放后端真的给过的信息（阶段时间、进度明细、ETA、过程说明、错误、终态结论），
+ * 没有流水时也不会留一块空黑框。</p>
+ */
+const processTasks = computed<BackupProcessTask[]>(() => {
+  const p = progress.value;
+  if (!processSeen.value || !p.phase) return [];
+  if (processTaskId.value === dismissedProcessId.value) return [];
+  const finished = p.phase === "SUCCESS" || p.phase === "FAILURE";
+  const logs: string[] = [];
+  if (p.time) logs.push(`${p.time} · ${phaseText(p.phase)}`);
+  logs.push(progressDetail.value);
+  if (etaText.value) logs.push(etaText.value);
+  if (p.message) logs.push(p.message);
+  if (p.errorMessage) logs.push(`[错误] ${p.errorMessage}`);
+  if (finished && processResultText.value) logs.push(`[结果] ${processResultText.value}`);
+  return [
+    {
+      taskId: processTaskId.value,
+      title: config.value.dbName || selectedTarget.value?.name || "当前目标",
+      operation: p.type === "restore" ? "restore" : "backup",
+      phase: phaseText(p.phase),
+      currentStep: finished
+        ? `${phaseText(p.phase)}${processResultText.value ? " · " + processResultText.value : ""}`
+        : progressDetail.value,
+      progress: progressPercent.value,
+      logs,
+      finished,
+      success: p.phase === "SUCCESS",
+      message: processResultText.value,
+    },
+  ];
+});
+
+/** 关闭进度浮层：只记住这一次任务，任务再次推进不会把浮层重新顶出来 */
+function dismissProcessTask(taskId?: string): void {
+  dismissedProcessId.value = taskId || processTaskId.value;
 }
 
 // ==================== 数据加载 ====================
@@ -895,17 +1063,25 @@ async function refreshAll(): Promise<void> {
   }
 }
 
-/** SSE 终态后刷新当前目标历史。 */
-async function loadHistory(): Promise<void> {
+/**
+ * 刷新当前目标的历史记录。
+ *
+ * @param options.silent 静默刷新：不切骨架、不重挂表格，只在后台把数据替换掉。
+ *                       删除/清理这类「行已经没了」的操作必须走静默刷新——
+ *                       否则 historyLoading 一置真，模板会用整块骨架替掉 ReTable，
+ *                       用户看到的是「整张表刷了一遍」（表头、列宽、滚动位置全丢）。
+ */
+async function loadHistory(options?: { silent?: boolean }): Promise<void> {
   // SSE 终态可能早于配置响应；等配置确定范围后再查历史。
   if (!viewAlive || !configReady.value) return;
+  const silent = options?.silent === true;
   const requestTargetId = selectedTargetId.value;
   const requestVersion = targetRequestId;
   const requestId = ++historyRequestId;
   const target = selectedTarget.value;
   const datasourceId = target?.datasourceId ?? null;
   const dbName = config.value.dbName || target?.dbName;
-  historyLoading.value = true;
+  if (!silent) historyLoading.value = true;
   historyError.value = "";
   if (!(datasourceId != null && datasourceId > 0) && !dbName) {
     history.value = [];
@@ -948,8 +1124,8 @@ async function loadHistory(): Promise<void> {
   } finally {
     // 只要仍是最后一次 loadHistory 请求就复位骨架：targetRequestId 变化代表目标已切换，
     // 由新的 loadTargetData 接管 loading；旧请求若因版本不一致而不复位，会让骨架永久卡住
-    // （实测 historyLoading 停在 true，表格一直不渲染）。
-    if (viewAlive && requestId === historyRequestId) historyLoading.value = false;
+    // （实测 historyLoading 停在 true，表格一直不渲染）。静默刷新从未置真，不参与复位。
+    if (!silent && viewAlive && requestId === historyRequestId) historyLoading.value = false;
   }
 }
 
@@ -962,6 +1138,8 @@ async function loadHistory(): Promise<void> {
 function onProgressEvent(e: BackupProgressEvent): void {
   if (!viewAlive) return;
   lastEvent.value = e;
+  // 有真实进度帧 = 本页面确实在跑一个任务（区别于 /status 带回的历史快照）
+  processSeen.value = true;
   updateEta(e);
   if (e.phase !== "SUCCESS" && e.phase !== "FAILURE") return;
   if (e.type === "restore") {
@@ -979,7 +1157,8 @@ function onProgressEvent(e: BackupProgressEvent): void {
       message.error(`备份失败：${e.errorMessage || "未知错误"}`);
     }
   }
-  void loadHistory();
+  // 任务终态：新记录落库，静默补进列表即可，不切骨架（用户在盯着进度浮层）
+  void loadHistory({ silent: true });
   void loadStatus(true);
 }
 
@@ -1187,7 +1366,7 @@ async function retryQueueTask(id: number): Promise<void> {
       return;
     }
     message.success("已重新加入队列");
-    await Promise.all([loadQueue(), loadHistory()]);
+    await Promise.all([loadQueue(), loadHistory({ silent: true })]);
   } catch (e) {
     message.error(`重试失败: ${errText(e)}`);
   } finally {
@@ -1292,7 +1471,8 @@ watch(
     } else if (!active && queueTimer != null) {
       clearInterval(queueTimer);
       queueTimer = null;
-      void loadHistory();
+      // 队列收口 = 后台完成，记录是「新增」而不是用户翻页，静默补进列表
+      void loadHistory({ silent: true });
     }
   },
   { deep: true },
@@ -1319,7 +1499,7 @@ async function enqueueBackup(): Promise<void> {
     if (!viewAlive) return;
     message.success(`已加入备份队列（${scopeText.value} · ${resumeMode.value === "RESUME" ? "按表续跑" : "整任务重跑"}）`);
     // 队列任务由后台唤醒立即开跑；先刷新一次以便徽标与抽屉立刻反映新任务
-    await Promise.all([loadQueue(), loadHistory()]);
+    await Promise.all([loadQueue(), loadHistory({ silent: true })]);
   } catch (e) {
     if (viewAlive) message.error(`加入队列失败: ${errText(e)}`);
   } finally {
@@ -1626,7 +1806,15 @@ async function removeRow(row: BackupHistoryRow): Promise<void> {
     const removed = await deleteDatabaseBackupFiles(target);
     if (!viewAlive) return;
     message.success(`已删除 ${removed ?? 0} 个文件`);
-    await loadHistory();
+    // 静默更新：先把这一行从当前页摘掉（用户立刻看到行消失），再后台回查校准总数与
+    // 产物可用状态。不回查的话行数会与实际不符；切骨架重查则是「整张表刷一遍」，
+    // 表头/列宽/滚动位置全丢——两者都不可接受。
+    const index = history.value.findIndex((r) => r.id === row.id);
+    if (index >= 0) {
+      history.value.splice(index, 1);
+      historyTotal.value = Math.max(0, historyTotal.value - 1);
+    }
+    await loadHistory({ silent: true });
   } catch (e) {
     if (viewAlive) message.error(`删除失败: ${errText(e)}`);
   } finally {
@@ -1835,11 +2023,26 @@ onBeforeUnmount(() => {
             :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable || tableSelectionMissing"
             @click="startBackup"
           >立即备份</ReButton>
+          <ReButton
+            icon="RefreshLeft"
+            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || running || !restoreTargetAvailable"
+            @click="openRestoreWithScript('')"
+          >恢复数据库</ReButton>
         </div>
-        <span class="dbb-sse" :class="`is-${sseState}`" role="status" aria-live="polite">
-          <i class="dbb-sse__dot"></i>
-          {{ sseText }}<template v-if="sseSubscribers > 0"> · {{ sseSubscribers }} 个订阅</template>
-        </span>
+        <div class="dbb-control__footer">
+          <span class="dbb-sse" :class="`is-${sseState}`" role="status" aria-live="polite">
+            <i class="dbb-sse__dot"></i>
+            {{ sseText }}<template v-if="sseSubscribers > 0"> · {{ sseSubscribers }} 个订阅</template>
+          </span>
+          <ReButton
+            icon="Setting"
+            size="small"
+            class="dbb-dir-config"
+            tip="配置备份根目录"
+            :disabled="running"
+            @click="openDirConfig"
+          >配置</ReButton>
+        </div>
       </aside>
 
       <ReRailSplit
@@ -1854,26 +2057,11 @@ onBeforeUnmount(() => {
       />
 
       <div class="dbb-main" role="region" aria-label="备份任务与历史">
-        <!-- 任务进度面板：有任务在跑或存在末次事件快照时展示；
-             首次加载用与真实面板同盒形的骨架占位，避免加载完成后整栏跳动，
-             提示文案收进面板右侧，不再是一条悬空的裸文案。 -->
-        <div
-          v-if="statusLoading && !progress.phase"
-          class="dbb-panel dbb-progress dbb-progress--loading"
-          role="status"
-          aria-busy="true"
-          aria-live="polite"
-        >
-          <div class="dbb-progress__head">
-            <span class="dbb-skel dbb-skel--chip" aria-hidden="true"></span>
-            <span class="dbb-skel dbb-skel--chip dbb-skel--chip-wide" aria-hidden="true"></span>
-            <span class="dbb-progress__time dbb-loading">正在加载任务状态…</span>
-          </div>
-          <span class="dbb-skel dbb-skel--bar" aria-hidden="true"></span>
-          <span class="dbb-skel dbb-skel--line" aria-hidden="true"></span>
-        </div>
+        <!-- 任务进度放在右下角 ReProcessTask 浮层里展示，主栏顶部不再常驻进度条，
+             把纵向空间留给备份记录表。仅「任务状态加载失败」时在主栏顶部留一条
+             就地重试的提示，避免失败被静默吞掉。 -->
         <ReErrorState
-          v-else-if="statusError"
+          v-if="statusError"
           type="server"
           size="compact"
           title="任务状态加载失败"
@@ -1882,26 +2070,6 @@ onBeforeUnmount(() => {
           :loading="statusLoading"
           @retry="loadStatus()"
         />
-        <section v-if="progress.phase" class="dbb-panel dbb-progress">
-          <div class="dbb-progress__head">
-            <ReTag size="small" :type="progress.phase === 'FAILURE' ? 'danger' : progress.phase === 'SUCCESS' ? 'success' : 'primary'">
-              {{ TYPE_TEXT[progress.type ?? ""] || "任务" }}{{ running ? "进行中" : "· 最近一次" }}
-            </ReTag>
-            <span class="dbb-progress__phase">{{ phaseText(progress.phase) }}</span>
-            <span class="dbb-progress__pct dbb-mono">{{ progressPercent }}%</span>
-            <span v-if="etaText" class="dbb-progress__eta">{{ etaText }}</span>
-            <span class="dbb-progress__time">{{ progress.time || "" }}</span>
-          </div>
-          <el-progress
-            class="dbb-progress__bar"
-            :percentage="progressPercent"
-            :stroke-width="8"
-            :status="progressStatus"
-          />
-          <div class="dbb-progress__detail">{{ progressDetail }}</div>
-          <p v-if="progress.message" class="dbb-progress__msg">{{ progress.message }}</p>
-          <p v-if="progress.errorMessage" class="dbb-error">{{ progress.errorMessage }}</p>
-        </section>
 
         <!-- 备份记录：备份队列已收进标题栏的图标入口（ReDrawer），主栏只保留记录表 -->
         <section class="dbb-panel dbb-table-card">
@@ -2428,6 +2596,66 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </ReDrawer>
+
+    <!-- 备份目录配置：当前目录 + 服务器目录选择器（备份产物落在服务器磁盘） -->
+    <ReDialog
+      v-if="dirConfigVisible"
+      v-model="dirConfigVisible"
+      title="备份配置"
+      width="min(560px, 92vw)"
+      :close-on-click-modal="!dirSaving"
+    >
+      <div class="dbb-form">
+        <div class="dbb-form__item">
+          <label class="dbb-form__label">备份根目录</label>
+          <p class="dbb-target-note">
+            备份产物写入服务器本机磁盘，所有批次目录与队列配置文件都在此目录下。
+          </p>
+          <div class="dbb-dir-row">
+            <ReInput
+              v-model="dirDraft"
+              class="dbb-dir-input"
+              placeholder="绝对路径，例如 D:\\backup\\database"
+              clearable
+            />
+            <ReButton icon="FolderOpened" @click="dirPickerVisible = true">浏览…</ReButton>
+            <ReButton icon="RefreshLeft" :disabled="!config.defaultBackupDir" @click="useDefaultDir">默认目录</ReButton>
+          </div>
+          <p v-if="config.defaultBackupDir" class="dbb-muted dbb-dir-hint">
+            未配置时使用：<span class="dbb-mono">{{ config.defaultBackupDir }}</span>
+          </p>
+          <p v-if="config.backupDirOverridden" class="dbb-muted dbb-dir-hint">
+            当前目录已被页面配置覆盖（启动配置里是 <span class="dbb-mono">{{ config.defaultBackupDir }}</span>）。
+          </p>
+        </div>
+      </div>
+      <template #footer>
+        <ReButton @click="dirConfigVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="dirSaving" @click="saveDirConfig">保存</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 服务器目录选择器：只列目录，选中即回填目录草稿 -->
+    <ReFilePicker
+      v-if="dirPickerVisible"
+      v-model="dirPickerVisible"
+      title="选择备份根目录"
+      :loader="loadBackupDirs"
+      :initial-path="dirDraft || config.backupDir || ''"
+      directory-mode
+      :context-menu="false"
+      @select="onDirPicked"
+    />
+
+    <!-- 备份/恢复进度：右下角过程任务浮层（可最小化、终端流水、成功/失败留档），
+         替代原来常驻在主栏顶部的进度面板，主栏纵向空间全部留给备份记录表。 -->
+    <Teleport to="body">
+      <ReProcessTask
+        v-if="processTasks.length"
+        :tasks="processTasks"
+        @close="dismissProcessTask"
+      />
+    </Teleport>
   </div>
 </template>
 
@@ -2464,43 +2692,6 @@ onBeforeUnmount(() => {
 }
 @media (prefers-reduced-motion: reduce) {
   .dbb-loading { animation: none; }
-}
-
-/*
- * 加载骨架块：与真实进度面板同盒形（标签 chip / 进度条 / 明细行），
- * 加载完成后高度接近、不整栏跳动；填充走 koi 中性令牌，明暗两套主题通用。
- */
-.dbb-skel {
-  display: block;
-  border-radius: 6px;
-  background: var(--bg-fill);
-  animation: dbb-skel-breathe 1.4s var(--ease-out) infinite alternate;
-}
-.dbb-skel--chip {
-  width: 56px;
-  height: 20px;
-  border-radius: 999px;
-}
-.dbb-skel--chip-wide {
-  width: 88px;
-}
-.dbb-skel--bar {
-  height: 8px;
-  border-radius: 999px;
-}
-.dbb-skel--line {
-  width: 58%;
-  height: 12px;
-}
-@keyframes dbb-skel-breathe {
-  from { opacity: 0.55; }
-  to { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dbb-skel { animation: none; }
-}
-.dbb-progress--loading {
-  gap: 10px;
 }
 
 /* 左右两栏：左栏宽度由 ReRailSplit 拖拽（v-model:width）控制，
@@ -2578,14 +2769,27 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 8px;
 }
+/* 动作区两列等宽网格：加入队列 / 立即备份各占一列，「恢复数据库」独占一行铺满，
+   三者左右边缘严格对齐。原写法用 flex + `:last-child { flex: 1 }` 会把最后一个按钮
+   拉成整行，与上方两个按钮宽度对不上。 */
 .dbb-control__actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  flex-wrap: wrap;
   gap: 8px;
 }
-.dbb-control__actions > *:last-child {
-  flex: 1;
+/* 备份范围四行整块占满一行，不参与两列分配 */
+.dbb-control__actions > .dbb-scope {
+  grid-column: 1 / -1;
+}
+/* 末尾单独成行的动作铺满两列（与上一行同宽对齐） */
+.dbb-control__actions > button:last-child {
+  grid-column: 1 / -1;
+}
+/* Element Plus 给相邻按钮加的 12px 左边距会把网格单元内的按钮压窄、右移，
+   这里在网格里统一清零，三个按钮才能各自铺满所在列。 */
+.dbb-control__actions > button.el-button + button.el-button {
+  margin-left: 0;
 }
 /* 备份范围：整行展示，避免和「立即备份」按钮挤在一行 */
 .dbb-scope {
@@ -2777,6 +2981,29 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
+/* 左侧栏底部：SSE 状态在左、目录配置入口在右，贴到栏底 */
+.dbb-control__footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+}
+.dbb-dir-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dbb-dir-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.dbb-dir-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
 .dbb-sse__dot {
   width: 8px;
   height: 8px;
@@ -2793,47 +3020,6 @@ onBeforeUnmount(() => {
 }
 .dbb-sse.is-closed .dbb-sse__dot {
   background: var(--el-color-danger);
-}
-
-/* ---------- 任务进度面板 ---------- */
-.dbb-progress {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px;
-}
-.dbb-progress__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.dbb-progress__phase {
-  font-size: 13px;
-  font-weight: 600;
-}
-.dbb-progress__pct {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--el-color-primary);
-}
-.dbb-progress__eta {
-  font-size: 12.5px;
-  color: var(--el-color-warning);
-}
-.dbb-progress__time {
-  margin-left: auto;
-  font-size: 12.5px;
-  color: var(--el-text-color-secondary);
-}
-.dbb-progress__detail {
-  font-size: 12.5px;
-  color: var(--el-text-color-secondary);
-}
-.dbb-progress__msg {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--el-text-color-secondary);
 }
 
 /* ---------- 历史表卡 ---------- */
@@ -2888,20 +3074,30 @@ onBeforeUnmount(() => {
   margin-top: 16px;
 }
 
-/* 历史工具条：筛选 / 排序 / 搜索 / 计数 / 导出（flex gap 排布，不叠组件边距） */
+/* 历史工具条：筛选 / 排序 / 搜索 / 搜索 / 清理 / 导出（固定单行，窄窗口横向滚动，
+   不换行把按钮挤到第二行） */
 .dbb-toolbar {
   flex: none;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   padding: 6px 8px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+/* 固定件不参与压缩，唯一可伸缩的是关键字搜索框 */
+.dbb-toolbar > * {
+  flex: 0 0 auto;
 }
 .dbb-toolbar__select {
-  width: 128px;
+  flex: 0 0 116px;
+  width: 116px;
 }
 .dbb-toolbar__search {
-  width: 220px;
+  flex: 1 1 200px;
+  min-width: 132px;
+  width: auto;
 }
 .dbb-toolbar__count {
   margin-left: auto;

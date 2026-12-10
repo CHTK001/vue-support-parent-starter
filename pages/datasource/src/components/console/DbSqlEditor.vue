@@ -481,7 +481,7 @@ onMounted(() => {
           color: "var(--el-text-color-primary)",
           fontFamily: MONO_FONT,
         },
-        // 主题包有全局 * { font-family: KoiFont… }，直接命中 .cm-line 等元素——
+        // 主题包有全局 * { font-family: var(--font-family-base) }，直接命中 .cm-line 等元素——
         // 任何直接命中的规则都胜过继承，仅给 .cm-scroller 设字体时代码文本
         // 实际渲染成品牌字体（比例字体在 20px 行高下，下行字母 gjpqy 底部被裁）。
         // 故逐元素钉回等宽字体；注意选择器不可写逗号列表：buildTheme 只给

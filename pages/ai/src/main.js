@@ -180,6 +180,10 @@ NProgress.configure({
   disabled: isElectron,
 });
 
+// 设计探索演示页（design-preview/PageVariantPreview.vue）已删除，不再注册该路由；
+// 保留 devOnly 判定的位置，后续若要恢复请先补回组件再登记。
+const designExplorationRoutes = [];
+
 const routes = [
   {
     path: "/",
@@ -189,6 +193,7 @@ const routes = [
     name: "layout",
     component: () => import("./components/MainLayout.vue"),
     children: [
+      ...designExplorationRoutes,
       {
         path: "",
         name: "Home",

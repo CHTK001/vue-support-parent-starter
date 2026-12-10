@@ -75,6 +75,7 @@ import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 import RePagination from "@repo/ui/re-pagination";
+import ReInput from "@repo/ui/re-input";
 
 /* ================== 页面模式 ==================
  * manage：配置管理（创建/删除配置定义，菜单入口）
@@ -1117,7 +1118,7 @@ onMounted(() => {
       </div>
 
       <div class="config-nav__search">
-        <el-input
+        <ReInput
           v-model="groupKeyword"
           placeholder="搜索分组名称 / 编码"
           clearable
@@ -1604,7 +1605,7 @@ onMounted(() => {
             show-icon
           />
           <div class="batch-bar mb-3">
-            <el-input
+            <ReInput
               v-model="batchNoInput"
               placeholder="输入批次号，按批次查看全部变更"
               clearable
@@ -2231,15 +2232,14 @@ onMounted(() => {
   border-bottom: none;
 }
 .insp-row dt {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
+  font-size: 12px;
+  font-weight: 400;
   color: var(--el-text-color-secondary);
 }
 .insp-row dd {
   margin: 0;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--el-text-color-primary);
   word-break: break-all;
 }

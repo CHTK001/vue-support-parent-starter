@@ -110,9 +110,45 @@ export interface SpeedTestRunRequest {
   parallelism?: number;
 }
 
-/** 获取测速能力摘要（含已配置目标与默认参数） */
+/** 测速门户配置（GET/POST /settings） */
+export interface SpeedTestSettings {
+  /** 默认方向 */
+  direction: SpeedTestDirection;
+  /** 默认输出模式 */
+  mode: SpeedTestMode;
+  /** 默认时长（1~300） */
+  durationSeconds: number;
+  /** 默认并发（1~64） */
+  parallelism: number;
+  /** 内网目标，ip:port#label，逗号或换行分隔 */
+  lanTargets: string;
+  /** 是否启用互联网目标 */
+  internetEnabled: boolean;
+  /** 互联网目标来源：builtin / url / file */
+  internetSource: 'builtin' | 'url' | 'file';
+  /** 自定义 CSV 地址 */
+  internetUrl: string;
+  /** 本地 CSV 路径 / 内置文件名 */
+  internetFile: string;
+  /** 最多使用条数，0=全部 */
+  internetLimit: number;
+}
+
+/** 获取测速门户配置（含已配置目标与默认参数） */
 export async function fetchSpeedTestCapability(): Promise<SpeedTestCapability> {
   return unwrap<SpeedTestCapability>(await http().get('/ms/monitor/speedtest/capability'));
+}
+
+/** 读取测速门户配置（设置抽屉数据源） */
+export async function fetchSpeedTestSettings(): Promise<SpeedTestSettings> {
+  return unwrap<SpeedTestSettings>(await http().get('/ms/monitor/speedtest/settings'));
+}
+
+/** 保存测速门户配置（后端整体校验，任一不合法即整单拒绝） */
+export async function saveSpeedTestSettings(settings: SpeedTestSettings): Promise<SpeedTestSettings> {
+  return unwrap<SpeedTestSettings>(
+    await http().post('/ms/monitor/speedtest/settings').data(body(settings)),
+  );
 }
 
 /** 解析后的全部测速目标（内网配置 + 互联网实时解析） */

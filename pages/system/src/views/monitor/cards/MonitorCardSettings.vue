@@ -4,7 +4,7 @@
       <!-- 标题 -->
       <label class="mc-row">
         <span class="mc-row__label">标题</span>
-        <input v-model="form.title" class="mc-input" type="text" maxlength="40" placeholder="卡片标题" />
+        <ReInput v-model="form.title" class="mc-input" size="small" maxlength="40" placeholder="卡片标题" />
       </label>
 
       <!--
@@ -39,14 +39,14 @@
 
         <label class="mc-row">
           <span class="mc-row__label">{{ config.kind === "actuator" ? "端点路径" : "地址" }}</span>
-          <input v-model="config.path" class="mc-input" type="text" :placeholder="pathPlaceholder" />
+          <ReInput v-model="config.path" class="mc-input" size="small" :placeholder="pathPlaceholder" />
         </label>
 
         <template v-if="config.kind !== 'iframe'">
           <div class="mc-row">
             <span class="mc-row__label">刷新间隔</span>
             <div class="mc-row__field">
-              <input v-model.number="config.intervalSec" class="mc-input mc-input--num" type="number" min="0" max="3600" step="5" />
+              <ReInputNumber v-model="config.intervalSec" class="mc-input mc-input--num" size="small" :min="0" :max="3600" :step="5" />
               <span class="mc-row__unit">秒（0 = 不自动刷新）</span>
             </div>
           </div>
@@ -63,17 +63,17 @@
 
           <label v-if="config.render === 'value'" class="mc-row">
             <span class="mc-row__label">取值路径</span>
-            <input v-model="config.valuePath" class="mc-input" type="text" placeholder="如 measurements.0.value" />
+            <ReInput v-model="config.valuePath" class="mc-input" size="small" placeholder="如 measurements.0.value" />
           </label>
 
           <div v-if="config.render === 'value'" class="mc-row">
             <span class="mc-row__label">单位</span>
-            <input v-model="config.unit" class="mc-input mc-input--num" type="text" maxlength="10" placeholder="如 ms / %" />
+            <ReInput v-model="config.unit" class="mc-input mc-input--num" size="small" maxlength="10" placeholder="如 ms / %" />
           </div>
 
           <div v-if="config.render === 'kv' || config.render === 'table'" class="mc-row">
             <span class="mc-row__label">最多条数</span>
-            <input v-model.number="config.limit" class="mc-input mc-input--num" type="number" min="1" max="500" step="5" placeholder="不填为不限" />
+            <ReInputNumber v-model="config.limit" class="mc-input mc-input--num" size="small" :min="1" :max="500" :step="5" placeholder="不填为不限" />
           </div>
         </template>
       </template>
@@ -102,6 +102,8 @@
  */
 import { computed, reactive, ref, watch } from "vue";
 import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
+import ReInput from "@repo/ui/re-input";
+import ReInputNumber from "@repo/ui/re-input-number";
 import type { MonitorCardItem, MonitorCardSourceConfig } from "./types";
 
 const props = defineProps<{
@@ -227,19 +229,6 @@ function onSave(): void {
 .mc-input {
   flex: 1;
   min-width: 0;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--el-border-color);
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
-  font-size: 12.5px;
-  outline: none;
-  box-sizing: border-box;
-}
-
-.mc-input:focus {
-  border-color: var(--el-color-primary);
 }
 
 .mc-input--num {

@@ -430,9 +430,7 @@ body {
   overflow: hidden;
   position: relative;
   background: transparent;
-  font-family:
-    -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }

@@ -1,9 +1,18 @@
 <style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page data-workspace data-console" :class="{ resizing }">
+  <div class="dsm tel-page data-workspace data-console" >
     <div class="workspace-tools">
       <span class="workspace-tools__subject">{{ source?.name || 'MongoDB' }}<small>文档管理</small></span>
       <div class="workspace-tools__actions">
+        <ReButton
+          layout="square"
+          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+          aria-label="切换左右或上下排布"
+          data-testid="dsm-layout-toggle"
+          @click="toggleLayoutOrientation"
+        />
+
         <div class="dsm-db-select" data-testid="dsm-db-select">
           <ReSelect
             v-model="activeDatabase"
@@ -37,8 +46,19 @@
 
     <MiddlewareGap :text="gap" @retry="refresh" />
 
-    <div class="dsm-body">
-      <div class="dsm-sidebar" :style="{ width: leftWidth + 'px' }">
+    <ReLayout
+      v-model:orientation="layoutOrientation"
+      class="dsm-body"
+      :show-tabs="false"
+      :show-statusbar="false"
+      :show-explorer-head="false"
+      :sidebar-width="320"
+      :min-width="260"
+      :max-width="560"
+      storage-key="mongo-left-width"
+    >
+      <template #sidebar>
+        <div class="dsm-sidebar">
         <!-- 集合名过滤 -->
         <div class="dsm-search-section">
           <ReInput v-model="collectionFilter" placeholder="集合名过滤" @keyup.enter="loadCollections" />
@@ -69,12 +89,11 @@
             <span class="dsm-tree-label">{{ gap ? "未读取到集合" : "该库暂无集合" }}</span>
           </div>
         </div>
-      </div>
+        </div>
+      </template>
 
-      <!-- 拖拽调节左右宽度 -->
-      <div class="dsm-split" :class="{ active: resizing }" title="拖拽调节宽度" @mousedown.prevent="startResize" />
-
-      <div class="dsm-content">
+      <template #default>
+        <div class="dsm-content">
         <!-- 顶部信息带：视觉（圆角/透明边框/双层投影）由模板上的 re-surface 类统一提供，这里只留布局 -->
         <div class="dsm-info-card re-surface">
           <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
@@ -128,8 +147,9 @@
             <ReEmpty v-else :image-size="88" description="点击左侧集合或输入 db.<集合>.find() 执行查询；点击结果行可查看完整文档" />
           </div>
         </div>
-      </div>
-    </div>
+        </div>
+      </template>
+    </ReLayout>
 
     <!-- 文档查看弹窗：按 _id 拉完整文档 -->
     <ReDialog v-model="docVisible" :title="`文档 - ${activeCollection}`" width="720px">
@@ -188,12 +208,13 @@
  */
 import "@repo/ui/surface";
 import { message } from "@repo/core";
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
+import ReLayout from "@repo/ui/re-layout";
 import ReSelect from "@repo/ui/re-select";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -237,45 +258,18 @@ const activeCollection = ref("");
 const version = ref("");
 
 /** 库/集合读取中 */
+/** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
+const layoutOrientation = ref<"horizontal" | "vertical">("horizontal");
+
+/** 切换资源管理器与编辑区的相对位置 */
+function toggleLayoutOrientation(): void {
+  layoutOrientation.value = layoutOrientation.value === "horizontal" ? "vertical" : "horizontal";
+}
+
 const loading = ref(false);
 /** 测试连接中 */
 const testing = ref(false);
 
-/** 侧栏宽度持久化键 */
-const LEFT_WIDTH_KEY = "mongo-left-width";
-/** 侧栏宽度（拖拽调节，记录到 localStorage） */
-const leftWidth = ref<number>(Number(localStorage.getItem(LEFT_WIDTH_KEY)) || 320);
-/** 是否正在拖拽（拖拽中禁用文本选择） */
-const resizing = ref(false);
-/** 拖拽中的 window 监听器；中途卸载时要在 onBeforeUnmount 摘掉 */
-let dragHandlers: { move: (ev: MouseEvent) => void; up: () => void } | null = null;
-
-/**
- * 开始拖拽调节左侧宽度。
- *
- * @param e 鼠标按下事件
- */
-function startResize(e: MouseEvent): void {
-  resizing.value = true;
-  const startX = e.clientX;
-  const startWidth = leftWidth.value;
-  const onMove = (ev: MouseEvent): void => {
-    leftWidth.value = Math.min(560, Math.max(260, startWidth + ev.clientX - startX));
-  };
-  const onUp = (): void => {
-    resizing.value = false;
-    localStorage.setItem(LEFT_WIDTH_KEY, String(leftWidth.value));
-    detachDrag();
-  };
-  const detachDrag = (): void => {
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-    dragHandlers = null;
-  };
-  dragHandlers = { move: onMove, up: onUp };
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
-}
 
 /** 逻辑库下拉选项（空库带标记） */
 const dbOptions = computed(() => databases.value.map(d => ({
@@ -622,14 +616,6 @@ const {
   storageKey: "datasource.mongo",
 });
 
-onBeforeUnmount(() => {
-  // 拖拽中的 window 监听挂在组件外，中途卸载（路由切换）必须摘掉，防止泄漏到下一个页面
-  if (dragHandlers) {
-    window.removeEventListener("mousemove", dragHandlers.move);
-    window.removeEventListener("mouseup", dragHandlers.up);
-    dragHandlers = null;
-  }
-});
 </script>
 
 <style scoped>
@@ -657,11 +643,7 @@ onBeforeUnmount(() => {
 .stat-trend { font-size: 11px; color: var(--text-tertiary, var(--apm-muted)); font-weight: 500; }
 
 /* 股体分栏 */
-.dsm-body { display: flex; flex: 1; gap: 0; overflow: hidden; }
-.dsm.resizing { user-select: none; }
-.dsm-split { position: relative; width: 16px; flex-shrink: 0; cursor: col-resize; }
-.dsm-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 4px; border-radius: 2px; background: transparent; transition: background 0.15s; }
-.dsm-split:hover::after, .dsm-split.active::after { background: var(--brand-500, var(--apm-accent)); }
+.dsm-body { flex: 1; min-height: 0; overflow: hidden; }
 .dsm-sidebar { border: 1px solid var(--border-subtle, var(--apm-border-soft)); border-radius: var(--radius-md, var(--apm-radius-md)); background: var(--bg-container, var(--apm-panel)); overflow: hidden; flex-shrink: 0; display: flex; flex-direction: column; }
 .dsm-search-section { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle, var(--apm-border-soft)); }
 .dsm-search-section > *:first-child { flex: 1; }
@@ -722,5 +704,18 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) {
   .stat-card, .stat-card:hover, .dsm-tree-node { transition: none; transform: none; }
   .dsm-scan-bar.is-active span { animation: none; }
+}
+/* ReLayout 工作区：外壳负责宽度/边框/底色，内层只保留自己的滚动链 */
+.dsm-sidebar {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dsm-content {
+  height: 100%;
+  min-height: 0;
 }
 </style>

@@ -12,6 +12,7 @@ import { resetTenantPassword } from "../../api/systemApi";
 import type { SysTenant } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
+import ReInput from "@repo/ui/re-input";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -52,9 +53,10 @@ async function handleSubmit() {
 <template>
   <ReDialog v-model="visible" :title="`重置密码 - ${tenant.sysTenantName}`" width="420px" destroy-on-close>
     <p class="mb-3 text-sm text-[--el-text-color-secondary]">重置后将推送租户端，租户端登录账号密码同步更新</p>
-    <el-input
+    <ReInput
       v-model="newPassword"
       type="password"
+      :trim="false"
       show-password
       placeholder="请输入新密码"
       @keyup.enter="handleSubmit"

@@ -7,6 +7,14 @@
         <span class="dsm-title">Neo4j 图数据库管理</span>
       </div>
       <div class="dsm-toolbar-right">
+        <ReButton
+          layout="square"
+          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+          aria-label="切换左右或上下排布"
+          data-testid="dsm-layout-toggle"
+          @click="toggleLayoutOrientation"
+        />
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
         <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
@@ -17,8 +25,19 @@
 
     <MiddlewareGap :text="gap" @retry="refresh" />
 
-    <div class="dsm-body">
-      <div class="dsm-sidebar">
+    <ReLayout
+      v-model:orientation="layoutOrientation"
+      class="dsm-body"
+      :show-tabs="false"
+      :show-statusbar="false"
+      :show-explorer-head="false"
+      :sidebar-width="260"
+      :min-width="220"
+      :max-width="520"
+      storage-key="neo4j.explorer.width.v1"
+    >
+      <template #sidebar>
+        <div class="dsm-sidebar">
         <div class="dsm-tree">
           <div class="dsm-tree-node dsm-tree-root" @click="toggleNode('root')">
             <ReIcon :name="expandedNodes.has('root') ? 'ArrowDown' : 'ArrowRight'" size="12" />
@@ -73,9 +92,11 @@
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      </template>
 
-      <div class="dsm-content">
+      <template #default>
+        <div class="dsm-content">
         <div class="neo4j-view-tabs">
           <button
             v-for="tab in viewTabs"
@@ -193,8 +214,9 @@
           </div>
           <ReTable :data="relTypes" :columns="relColumns" :loading="loading" stripe border height="400px" :config="{ pagination: { enable: false } }"/>
         </div>
-      </div>
-    </div>
+        </div>
+      </template>
+    </ReLayout>
 
     <!-- Cypher 查询：编辑器与结果区对齐 jdbc 查询页（工具栏方钮 + 三方编辑器 + 结果表） -->
     <ReDialog v-model="cypherVisible" title="Cypher 查询" width="760px">
@@ -323,6 +345,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 
 import { View, CopyDocument } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
+import ReLayout from "@repo/ui/re-layout";
 import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReForm from "@repo/ui/re-form";
@@ -374,6 +397,14 @@ const connectionName = computed(() => (source.value ? source.value.name : "Neo4j
 
 const expandedNodes = ref(new Set(["root", "nodes", "rels"]));
 const activeLabel = ref("");
+/** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
+const layoutOrientation = ref<"horizontal" | "vertical">("horizontal");
+
+/** 切换资源管理器与编辑区的相对位置 */
+function toggleLayoutOrientation(): void {
+  layoutOrientation.value = layoutOrientation.value === "horizontal" ? "vertical" : "horizontal";
+}
+
 const loading = ref(false);
 const testing = ref(false);
 const neo4jVersion = ref("");
@@ -985,7 +1016,7 @@ onMounted(async () => {
 .dsm-title { font-size: 16px; font-weight: 600; color: var(--text-primary); }
 .dsm-neo4j-icon { color: var(--brand-500, var(--apm-brand-500)); }
 .dsm-toolbar-right { display: flex; gap: 8px; }
-.dsm-body { display: flex; flex: 1; gap: 16px; overflow: hidden; }
+.dsm-body { flex: 1; min-height: 0; overflow: hidden; }
 .dsm-sidebar { width: 260px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); overflow-y: auto; flex-shrink: 0; }
 .dsm-tree { padding: 8px 0; }
 .dsm-tree-node { display: flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer; transition: background 0.15s; }
@@ -1111,4 +1142,17 @@ onMounted(async () => {
 .dsm-query-result { border: 1px solid var(--border-subtle); border-radius: 6px; overflow: hidden; }
 .dsm-query-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 13px; font-weight: 500; color: var(--text-secondary); background: var(--bg-fill); border-bottom: 1px solid var(--border-subtle); }
 .dsm-query-meta { font-size: 12px; font-weight: 400; color: var(--text-tertiary); }
+/* ReLayout 工作区：外壳负责宽度/边框/底色，内层只保留自己的滚动链 */
+.dsm-sidebar {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dsm-content {
+  height: 100%;
+  min-height: 0;
+}
 </style>

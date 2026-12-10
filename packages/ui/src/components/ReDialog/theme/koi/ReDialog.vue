@@ -4,7 +4,11 @@
  *
  * 提供窗口壳能力：最小化浮标、全屏切换、关闭二次确认。
  * 使用方式与 default 主题对齐（v-model 控制显隐），
- * 额外支持 koi 专属能力：showWindowShell / fullscreen / footerHidden。
+ * 额外支持 koi 专属能力：showWindowShell / fullscreen / footerHidden / embedded。
+ *
+ * <p>{@code embedded} 是内嵌渲染：不弹浮层（无遮罩、不 teleport、不定位），
+ * 把标题 / 正文 / 底栏直接渲染在页面容器里，方便嵌进分栏或面板显示预览、
+ * 查看器一类的组件；内嵌模式常驻渲染（不受 v-model 控制），显隐用 v-if。</p>
  */
 import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component, type CSSProperties } from "vue";
 import { ElDialog, ElButton } from "element-plus";
@@ -100,6 +104,16 @@ const props = withDefaults(
     showFullscreen?: boolean;
     /** headless：隐藏标题栏，右上角圆形悬浮关闭按钮替代 */
     headless?: boolean;
+    /**
+     * 内嵌渲染：不弹浮层（无遮罩、不 teleport、不定位），把同一套标题 / 正文 / 底栏
+     * 直接渲染在页面容器里，方便把预览、查看器、编辑器等组件嵌进分栏或面板显示。
+     *
+     * <p>内嵌模式是「容器」而不是「弹窗」：<b>常驻渲染、不受 v-model 控制</b>，
+     * 需要显隐请用 {@code v-if}；同时不参与拖拽、最小化、最大化、全屏与缩放，
+     * 也不注册窗口几何持久化。标题栏默认保留（可用 {@code #header} 改写），
+     * 右上角壳按钮不渲染，业务自定义操作走 {@code #header-actions} 插槽。</p>
+     */
+    embedded?: boolean;
     /** 紧凑模式：减小弹窗内边距 */
     compact?: boolean;
     /**
@@ -202,6 +216,7 @@ const props = withDefaults(
     // 全屏按钮默认显示（与 default 主题 fullscreenable 默认值对齐）
     showFullscreen: true,
     headless: false,
+    embedded: false,
     compact: false,
     headerSize: "normal",
     showHeaderDivider: true,
@@ -894,9 +909,71 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 </script>
 
 <template>
+  <!-- 内嵌渲染：不弹浮层（无遮罩 / 不 teleport），把同一套标题 / 正文 / 底栏
+       直接渲染在页面容器里，方便把预览、查看器等组件嵌进分栏或面板显示。 -->
+  <div
+    v-if="embedded"
+    v-bind="$attrs"
+    class="koi-dialog-embed"
+    :class="{
+      'is-headless': headless,
+      'koi-dialog-compact': compact,
+      'koi-dialog-header-small': headerSize === 'small',
+      'koi-dialog-header-mini': headerSize === 'mini',
+      'koi-dialog-hide-header-divider': !showHeaderDivider,
+      'koi-dialog-hide-body-divider': !showBodyDivider,
+      [`koi-dialog-footer-${footerSize}`]: true,
+    }"
+  >
+    <header v-if="!headless" class="koi-dialog-embed__header">
+      <slot name="header">
+        <div class="koi-dialog-custom-header">
+          <span class="koi-dialog-header-left">
+            <span v-if="icon" class="koi-dialog-header-icon-wrap">
+              <el-icon class="koi-dialog-header-icon"><component :is="icon" /></el-icon>
+            </span>
+            <span v-if="subtitle" class="koi-dialog-header-titles">
+              <span class="el-dialog__title">{{ title }}</span>
+              <small class="koi-dialog-subtitle">{{ subtitle }}</small>
+            </span>
+            <span v-else class="el-dialog__title">{{ title }}</span>
+          </span>
+          <span v-if="$slots['header-actions']" class="koi-dialog-embed__actions">
+            <slot name="header-actions" />
+          </span>
+        </div>
+      </slot>
+    </header>
+
+    <div
+      class="dialog-content-wrapper dialog-content-wrapper--embedded"
+      :class="{ 'dialog-content-wrapper--headless': headless }"
+    >
+      <slot name="content">
+        <slot></slot>
+      </slot>
+    </div>
+
+    <footer
+      v-if="footerHidden === false || (footerHidden !== true && !!$slots.footer)"
+      class="koi-dialog-embed__footer"
+    >
+      <slot name="footer" v-bind="{ confirm: koiConfirm, cancel: koiCancel, loading: confirmBusy }">
+        <span v-if="footerHidden === false" class="dialog-footer">
+          <el-button class="koi-btn-borderless" type="primary" :loading="confirmBusy" :disabled="confirmBusy" @click="koiConfirm">
+            {{ confirmText || "确定" }}
+          </el-button>
+          <el-button class="koi-btn-borderless" @click="koiCancel">
+            {{ cancelText || "取消" }}
+          </el-button>
+        </span>
+      </slot>
+    </footer>
+  </div>
+
   <ElDialog
+    v-else-if="elMounted || !destroyOnClose"
     ref="dialogInstance"
-    v-if="elMounted || !destroyOnClose"
     v-bind="$attrs"
     class="koi-dialog-shell"
     :class="{
@@ -1019,7 +1096,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     </template>
   </ElDialog>
   <KoiShellMinimizedDock
-    :visible="minimized"
+    :visible="!embedded && minimized"
     :title="title"
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
@@ -1107,6 +1184,98 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   &--headless {
     padding-top: 16px;
   }
+
+  /* 内嵌渲染：正文留白与弹窗同口径（--el-dialog-body-padding 可被宿主覆盖为 0） */
+  &--embedded {
+    padding: var(--el-dialog-body-padding, 8px 24px 24px);
+  }
+
+  &--embedded#{&}--headless {
+    padding-top: 16px;
+  }
+}
+
+/* ===== 内嵌渲染：不加遮罩、不浮动的窗口容器 ===== */
+.koi-dialog-embed {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--rm-bg);
+  border: 1px solid var(--rm-border-light);
+  border-radius: var(--rm-radius-xl);
+
+  &__header {
+    flex: none;
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid var(--rm-border-light);
+  }
+
+  &__actions {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 4px;
+    margin-left: 8px;
+  }
+
+  &__footer {
+    flex: none;
+    padding: 8px 24px;
+    background: var(--rm-bg-subtle);
+    border-top: 1px solid var(--rm-border-light);
+  }
+}
+
+.koi-dialog-embed.koi-dialog-hide-header-divider > .koi-dialog-embed__header {
+  border-bottom-color: transparent;
+}
+.koi-dialog-embed.koi-dialog-hide-body-divider > .koi-dialog-embed__footer {
+  border-top-color: transparent;
+}
+
+/* 标题栏密度与弹窗同档位 */
+.koi-dialog-embed.koi-dialog-header-small > .koi-dialog-embed__header {
+  padding: 12px 20px 8px;
+}
+.koi-dialog-embed.koi-dialog-header-mini > .koi-dialog-embed__header {
+  padding: 8px 16px 6px;
+}
+.koi-dialog-embed.koi-dialog-header-small .el-dialog__title {
+  font-size: 15px;
+}
+.koi-dialog-embed.koi-dialog-header-mini .el-dialog__title {
+  font-size: 14px;
+}
+
+/* 底栏密度与弹窗同档位 */
+.koi-dialog-embed.koi-dialog-footer-mini > .koi-dialog-embed__footer {
+  padding-block: 4px;
+}
+.koi-dialog-embed.koi-dialog-footer-small > .koi-dialog-embed__footer {
+  padding-block: 8px;
+}
+.koi-dialog-embed.koi-dialog-footer-normal > .koi-dialog-embed__footer {
+  padding-block: 12px;
+}
+.koi-dialog-embed.koi-dialog-footer-large > .koi-dialog-embed__footer {
+  padding-block: 16px;
+}
+
+/* 紧凑模式 */
+.koi-dialog-embed.koi-dialog-compact > .koi-dialog-embed__header {
+  padding: var(--rm-compact-header-padding);
+}
+.koi-dialog-embed.koi-dialog-compact > .koi-dialog-embed__footer {
+  padding: var(--rm-compact-footer-padding);
+}
+.koi-dialog-embed.koi-dialog-compact > .dialog-content-wrapper--embedded {
+  padding: var(--rm-compact-body-padding);
 }
 
 .koi-btn-borderless {

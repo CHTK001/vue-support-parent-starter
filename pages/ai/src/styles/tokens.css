@@ -24,6 +24,31 @@
    有意的取值差异与 --el-* / --vxe-ui-* 桥接。
    ============================================================================ */
 
+/* 默认字体 Segoe UI：本项目内置 woff2（源文件在主题包），AI 控制台不加载 koi 主题层，
+   故在此单独声明同一套 @font-face；中文仍由字体栈里的微软雅黑 / 苹方回落。
+   URL 与 koi 层指向同一份资源，Vite 按内容哈希出同一个文件，不会重复下载。 */
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Semibold.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Bold.woff2") format("woff2");
+}
+
 :root {
   /* ========== 品牌色 ==========
      --brand-50..600 与 --el-color-primary 九级色阶由 useTheme.ts 经
@@ -139,6 +164,13 @@
   --radius-xl: 16px;
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 体系默认正文字体：与 packages/theme/src/styles/tokens.css 同值（Segoe UI 随项目内置）。 */
+  --font-family-base: "Segoe UI", "Segoe UI Variable Text", -apple-system,
+    BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+    "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  /* Element Plus 组件字体跟随体系默认（本应用不加载 koi 主题层，需在此显式映射）。 */
+  --el-font-family: var(--font-family-base);
 
   /* 工作簿使用的系统尺寸与排版，值与 packages/theme/src/styles/tokens.css 同步。
      结构令牌明暗共用；本应用独立加载，不能依赖共享样式的副作用。 */
@@ -462,6 +494,8 @@ html.dark:root {
    无论加载顺序都压得住。
    ============================================================================ */
 html:root {
+  /* vxe 自带字体栈（-apple-system 打头），归一到体系默认字体 */
+  --vxe-ui-font-family: var(--font-family-base);
   --vxe-ui-layout-background-color: var(--bg-container);
   --vxe-ui-table-header-background-color: var(--bg-elevated);
   --vxe-ui-table-border-color: var(--border-default);

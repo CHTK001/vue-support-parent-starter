@@ -78,7 +78,7 @@
   min-height: 0;
   background: var(--kb-canvas);
   color: var(--kb-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
   font-size: 13px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;

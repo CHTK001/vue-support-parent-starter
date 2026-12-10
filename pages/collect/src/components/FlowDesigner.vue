@@ -233,9 +233,9 @@ const engine = shallowRef<FlowGraphEngine | null>(null);
  * <p>切换只换渲染实例，节点与连线的业务数据由 ReFlowGraph 内部交接；
  * 选区、撤销历史与临时菜单随实例重建清空。</p>
  */
-const engineKind = ref<FlowGraphEngineKind>("svg");
+const engineKind = ref<FlowGraphEngineKind>("baklava");
 function changeEngine(value: string | number | boolean) {
-  engineKind.value = value === "25d" ? "25d" : value === "x6" ? "x6" : "svg";
+  engineKind.value = value === "25d" ? "25d" : value === "x6" ? "x6" : value === "svg" ? "svg" : "baklava";
 }
 /**
  * ReFlowGraph 组件实例。

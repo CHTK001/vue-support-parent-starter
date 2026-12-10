@@ -67,6 +67,8 @@ interface Props {
   rows?: MetricRow[];
   /** 最近真实推送或首帧采集值的来源提示。 */
   sourceText?: string;
+  /** 当前主机已收到真实实时推送。 */
+  sourceActive?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -94,6 +96,7 @@ const props = withDefaults(defineProps<Props>(), {
   inodeMount: "",
   rows: () => [],
   sourceText: '',
+  sourceActive: false,
 });
 
 /** 指标被点击：交给外层打开「历史数据」（复用指标监控那套历史弹窗） */
@@ -378,6 +381,9 @@ const bars = computed(() => [
       <span v-if="agentVersion" class="hmb__pill is-agent">Agent v{{ agentVersion }}</span>
       <span v-else class="hmb__pill is-mute">Agent 未就绪</span>
     </div>
+    <span v-if="sourceText" class="hmb__source" :class="{ 'is-active': sourceActive }" :title="sourceText">
+      <i aria-hidden="true" />{{ sourceText }}
+    </span>
   </div>
 </template>
 
@@ -981,6 +987,30 @@ const bars = computed(() => [
 
 .hmb__pill.is-mute {
   color: var(--el-text-color-placeholder);
+}
+
+/* 推送状态与采集时刻直接展示，快捷面板折叠后仍然可见。 */
+.hmb__source {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+.hmb__source i {
+  flex: none;
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--el-radius-full);
+  background: var(--pulse-unknown);
+}
+.hmb__source.is-active i { background: var(--pulse-online); }
+@container (max-width: 1060px) {
+  .hmb { flex-wrap: wrap; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); }
+  .hmb__source { flex-basis: 100%; justify-content: flex-end; white-space: normal; }
 }
 
 /* 窄屏：先隐藏协议与地址，保住指标与状态（它们才是常驻条的本职） */

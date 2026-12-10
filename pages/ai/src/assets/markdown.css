@@ -10,14 +10,14 @@
 .markdown-text h5,
 .markdown-text h6 {
   font-family:
-    Segoe UI Variable,
-    Segoe UI,
-    Microsoft YaHei UI,
+    "Segoe UI",
+    "Segoe UI Variable",
+    "Microsoft YaHei UI",
     sans-serif !important;
   --font-family-default:
-    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    "Segoe UI", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
   --font-family-heading:
-    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    "Segoe UI", "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
 }
 
 .markdown-text > :last-child {

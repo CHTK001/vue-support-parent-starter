@@ -1,6 +1,6 @@
 <style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page data-workspace data-console" :class="{ resizing }">
+  <div class="dsm tel-page data-workspace data-console">
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
         <ReIcon name="Coin" :size="18" class="dsm-title-icon dsm-redis-icon" />
@@ -20,6 +20,14 @@
         <ReButton layout="square" icon="Connection" tip="测试连接" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
         <ReButton layout="square" icon="InfoFilled" tip="服务器信息" data-testid="dsm-btn-info" :disabled="!source" @click="openInfo" />
         <ReButton layout="square" icon="Refresh" tip="刷新" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
+        <ReButton
+          layout="square"
+          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+          aria-label="切换左右或上下排布"
+          data-testid="dsm-layout-toggle"
+          @click="toggleLayoutOrientation"
+        />
         <DsAutoRefreshSwitch v-model="autoRefreshInterval" :countdown="autoRefreshCountdown" />
         <ReButton layout="square" type="primary" icon="Plus" tip="新建键" data-testid="dsm-btn-create" :disabled="!source" @click="openCreate" />
       </div>
@@ -27,8 +35,28 @@
 
     <MiddlewareGap :text="gap" @retry="refresh" />
 
-    <div class="dsm-body">
-      <div class="dsm-sidebar" :style="{ width: leftWidth + 'px' }">
+    <!-- 工作区统一用 ReLayout：左资源管理器（键列表）| 右编辑区（键详情 / 命令控制台页签）+ 底部状态栏。
+         拖拽分栏、宽度记忆、页签与状态栏都由组件提供，页面不再手写 mousedown 拖拽。 -->
+    <ReLayout
+      v-model:orientation="layoutOrientation"
+      class="dsm-body"
+      :title="source ? source.name : 'Redis 键'"
+      icon="Coin"
+      storage-key="redis.explorer.width.v1"
+      :sidebar-width="340"
+      :min-width="260"
+      :max-width="560"
+      :tabs="workspaceTabs"
+      :model-value="consoleMode"
+      @update:model-value="onConsoleModeChange"
+    >
+      <template #explorer-actions>
+        <ReButton layout="square" size="small" icon="Refresh" tip="刷新" aria-label="刷新" :loading="loading" @click="refresh" />
+        <ReButton layout="square" size="small" icon="Plus" tip="新建键" aria-label="新建键" :disabled="!source" @click="openCreate" />
+      </template>
+
+      <template #sidebar>
+        <div class="dsm-sidebar">
         <!-- 键搜索 -->
         <div class="dsm-search-section">
           <ReInput v-model="pattern" placeholder="匹配模式，如 user:*" @keyup.enter="reloadKeys" />
@@ -122,23 +150,12 @@
             <ReButton text :loading="loading" @click="loadMore"><template #icon><ReIcon name="ArrowDown" size="12" /></template>加载更多（已加载 {{ keys.length }}）</ReButton>
           </div>
         </div>
-      </div>
-
-      <!-- 拖拽调节左右宽度 -->
-      <div class="dsm-split" :class="{ active: resizing }" title="拖拽调节宽度" @mousedown.prevent="startResize" />
-
-      <div class="dsm-content">
-        <!-- 工作区切换：键详情 / 命令控制台（dsm-seg 分段，与字符串视图同一风格） -->
-        <div class="dsm-content-bar">
-          <ReButtonGroup
-            v-model="consoleMode"
-            :options="consoleViews"
-            ariaLabel="工作区"
-            density="compact"
-            data-testid="dsm-console-views"
-          />
         </div>
+      </template>
 
+      <template #default>
+      <div class="dsm-content">
+        <!-- 工作区切换已上移到 ReLayout 页签条（键详情 / 命令控制台），内容区不再放分段按钮 -->
         <!-- 命令控制台：任意 Redis 命令（JSON.GET / TS.RANGE / GEOSEARCH 等模块命令的通用通道） -->
         <div v-if="consoleMode === 'command'" class="dsm-command-panel" data-testid="dsm-command-panel">
           <div class="dsm-command-actions">
@@ -358,7 +375,21 @@
         </div>
         </template>
       </div>
-    </div>
+      </template>
+
+      <template #status-left>
+        <span class="re-layout__status-item">{{ source ? source.name : "未选择数据源" }}</span>
+        <span v-if="source" class="re-layout__status-item">{{ source.host || "127.0.0.1" }}:{{ source.port || 6379 }}</span>
+        <span class="re-layout__status-item">db{{ activeDb }}</span>
+      </template>
+      <template #status-right>
+        <span class="re-layout__status-item">{{ keys.length }}{{ nextCursor !== "0" ? "+" : "" }} 键</span>
+        <span class="re-layout__status-item">Redis {{ info.redis_version || "—" }}</span>
+        <span class="re-layout__status-item" :class="{ 'is-error': !!gap, 'is-warning': !gap && !probed }">
+          {{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}
+        </span>
+      </template>
+    </ReLayout>
 
     <!-- 新建键弹窗 -->
     <ReDialog v-model="createVisible" title="新建键" width="620px">
@@ -434,6 +465,8 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
+import ReLayout from "@repo/ui/re-layout";
+import type { ReLayoutTab } from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
@@ -517,34 +550,7 @@ const stringViews = [
   { value: "json", label: "JSON", icon: "Files", testId: "dsm-view-json" },
 ];
 
-/** 侧栏宽度持久化键（沿用旧 /redis 页） */
-const LEFT_WIDTH_KEY = "redis-left-width";
-/** 侧栏宽度（拖拽调节，记录到 localStorage） */
-const leftWidth = ref<number>(Number(localStorage.getItem(LEFT_WIDTH_KEY)) || 340);
-/** 是否正在拖拽（拖拽中禁用文本选择） */
-const resizing = ref(false);
 
-/**
- * 开始拖拽调节左侧宽度。
- *
- * @param e 鼠标按下事件
- */
-function startResize(e: MouseEvent): void {
-  resizing.value = true;
-  const startX = e.clientX;
-  const startWidth = leftWidth.value;
-  const onMove = (ev: MouseEvent): void => {
-    leftWidth.value = Math.min(560, Math.max(260, startWidth + ev.clientX - startX));
-  };
-  const onUp = (): void => {
-    resizing.value = false;
-    localStorage.setItem(LEFT_WIDTH_KEY, String(leftWidth.value));
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-  };
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
-}
 const databases = ref<{ db: number; keys: number; expires: number }[]>([]);
 /** 逻辑库下拉选项（label 带键数；ReSelect 统一控件） */
 const dbOptions = computed(() => databases.value.map(d => ({ label: `db${d.db}（${d.keys} 键）`, value: d.db })));
@@ -612,12 +618,25 @@ const infoColumns = [
 
 // ==================== 命令控制台 ====================
 
-/** 工作区视图：键详情 / 命令控制台 */
+/** 工作区视图：键详情 / 命令控制台（由 ReLayout 页签条切换） */
 const consoleMode = ref<"detail" | "command">("detail");
-const consoleViews = [
-  { value: "detail", label: "键详情", icon: "Document", testId: "dsm-console-detail" },
-  { value: "command", label: "命令控制台", icon: "Terminal", testId: "dsm-console-command" },
-];
+/** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
+const layoutOrientation = ref<"horizontal" | "vertical">("horizontal");
+
+/** 切换资源管理器与编辑区的相对位置 */
+function toggleLayoutOrientation(): void {
+  layoutOrientation.value = layoutOrientation.value === "horizontal" ? "vertical" : "horizontal";
+}
+/** 页签：页签名带当前键，切换页签不丢选中键 */
+const workspaceTabs = computed<ReLayoutTab[]>(() => [
+  { id: "detail", label: activeKey.value ? `键详情 · ${activeKey.value}` : "键详情", icon: "Document", testId: "dsm-console-detail" },
+  { id: "command", label: "命令控制台", icon: "Terminal", testId: "dsm-console-command" },
+]);
+
+/** ReLayout 页签切换（组件抛出 string，收窄回工作区枚举） */
+function onConsoleModeChange(value: string): void {
+  consoleMode.value = value === "command" ? "command" : "detail";
+}
 /** 命令编辑器文本 */
 const commandText = ref("");
 /** 命令执行中 */
@@ -1903,12 +1922,10 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-toolbar-right { display: flex; align-items: center; gap: 8px; }
 .dsm-toolbar-right :deep(.rs-btn) { margin: 0; }
 .dsm-db-select { width: 220px; flex-shrink: 0; }
-.dsm-body { display: flex; flex: 1; gap: 0; overflow: hidden; }
+/* 工作区版式交给 ReLayout：只保留页面自己的高度链，父级不再写 display:flex，否则会覆盖 ReLayout 的纵向结构。 */
+.dsm-body { flex: 1; min-height: 0; overflow: hidden; }
 .dsm.resizing { user-select: none; }
-.dsm-split { position: relative; width: 16px; flex-shrink: 0; cursor: col-resize; }
-.dsm-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 4px; border-radius: 2px; background: transparent; transition: background 0.15s; }
-.dsm-split:hover::after, .dsm-split.active::after { background: var(--brand-500, var(--apm-accent)); }
-.dsm-sidebar { width: 300px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); overflow: hidden; flex-shrink: 0; display: flex; flex-direction: column; }
+.dsm-sidebar { width: 100%; flex: 1; min-height: 0; border: 0; border-radius: 0; background: transparent; overflow: hidden; display: flex; flex-direction: column; }
 .dsm-search-section { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); }
 .dsm-search-section > *:first-child { flex: 1; }
 .dsm-view-bar { display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--border-subtle); }
@@ -1916,7 +1933,7 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-view-count { font-size: 12px; color: var(--text-tertiary); }
 .dsm-view-spacer { flex: 1; }
 .dsm-key-list { flex: 1; padding: 6px 0; min-height: 80px; overflow-y: auto; }
-.dsm-tree-node { position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer; transition: background 0.15s; background: var(--bg-container); }
+.dsm-tree-node { position: relative; display: flex; align-items: center; gap: 6px; padding: 6px 12px; cursor: pointer; transition: background 0.15s; background: transparent; }
 .dsm-tree-node:hover { background: var(--bg-hover); }
 .dsm-tree-node.active { background: var(--bg-hover, var(--apm-panel-active)); color: var(--brand-600, var(--apm-accent)); }
 .dsm-tree-node.is-dir { font-weight: 600; color: var(--text-secondary); }
@@ -1930,7 +1947,7 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-row-actions :deep(.rs-btn) { margin: 0; }
 .dsm-tree-label { flex: 1; font-size: 13px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsm-load-more { padding: 6px 8px; text-align: center; }
-.dsm-content { flex: 1; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.dsm-content { flex: 1; height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 12px 14px; overflow-y: auto; }
 .dsm-content-bar { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 /* 命令控制台面板：编辑器 + 操作行 + 结果区纵向排列，结果区吃掉剩余高度 */
 .dsm-command-panel { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; }

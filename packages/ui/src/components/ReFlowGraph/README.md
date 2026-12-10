@@ -1,14 +1,14 @@
-# ReFlowGraph 流程设计器组件（SVG.js / X6 / Three.js 2.5D）
+# ReFlowGraph 流程设计器组件（BaklavaJS / SVG.js / X6 / Three.js 2.5D）
 
 面向"设计器"而非"查看器"的流程编排组件，业务数据与交互由 `FlowGraphData` 和统一 API 驱动，
 组件本身不认识行业业务字段。节点采用 216×64 横向卡片（判断类节点为 96×96 菱形），
 连线按语义着色并正交布线；四种内核共用这些数据与规则。
 
-- 内核可由 `engine="svg" | "x6" | "25d" | "baklava"` 选择，**默认 `svg`**。
+- 内核可由 `engine="svg" | "x6" | "25d" | "baklava"` 选择，**默认 `baklava`**。
   SVG.js 实现在 `internals/engine-svg.ts`（原生 SVG 自绘，不绑第三方主题、体积最轻），
   X6 在 `internals/engine.ts`，Three.js 2.5D 在 `internals/engine-25d.ts`，
   BaklavaJS 在 `internals/engine-baklava.ts`；四者通过同一 `FlowGraphEngine` 契约提供画布能力。
-  非缺省内核在选择后才动态加载，不增加默认 SVG 页面启动时的模块负担。
+  非缺省内核在选择后才动态加载，不增加默认 BaklavaJS 页面启动时的模块负担。
   若所选内核加载或初始化失败，保留现有内核；首次启动时回退到缺省内核，并触发 `engine-error` 事件。
 - 节点：SVG.js 内核直接绘制 `<rect>` / `<polygon>` + `<text>` + 端口圆点（全走 koi 令牌），
   X6 使用 `@antv/x6-vue-shape` 与 `internals/FlowNodeCard.vue`，2.5D 使用内置 Canvas 卡片。
@@ -131,7 +131,7 @@ interface FlowNodeTypeDef {
 | 字段               | 类型                | 默认值        | 说明                                     |
 | ------------------ | ------------------- | ------------- | ---------------------------------------- |
 | `data`             | `FlowGraphData`     | 空图          | 整图数据；结构签名变化时才回灌，避免自激 |
-| `engine`           | `"svg" \| "x6" \| "25d" \| "baklava"`  | `"svg"`       | 渲染内核；运行时切换保留当前 `FlowGraphData`，并重建画布实例 |
+| `engine`           | `"svg" \| "x6" \| "25d" \| "baklava"`  | `"baklava"`   | 渲染内核；运行时切换保留当前 `FlowGraphData`，并重建画布实例 |
 | `nodeTypes`        | `FlowNodeTypeDef[]` | `[]`          | 调色板节点类型，一般由后端 metas 驱动     |
 | `readonly`         | `boolean`           | `false`       | 只读（禁拖拽、禁连线、禁编辑），**运行中可切** |
 | `height` / `width` | `string \| number`  | `"100%"`      | 容器尺寸，数字按 px                      |
@@ -165,10 +165,10 @@ interface FlowNodeTypeDef {
 ```
 
 ```ts
-// 缺省是 "svg"（SVG.js 自绘），需要 X6 / 2.5D / BaklavaJS 时显式指定。
-const activeEngine = ref<"svg" | "x6" | "25d" | "baklava">("svg");
+// 缺省是 "baklava"（BaklavaJS），需要 SVG.js / X6 / 2.5D 时显式指定。
+const activeEngine = ref<"svg" | "x6" | "25d" | "baklava">("baklava");
 // 切换时保留当前画布的节点、连线和业务 data；撤销历史与当前选区随实例重建。
-activeEngine.value = activeEngine.value === "svg" ? "x6" : "svg";
+activeEngine.value = activeEngine.value === "baklava" ? "svg" : "baklava";
 ```
 
 四种内核共用节点尺寸、类型元信息、端口方向、DAG 检查、拓扑排版与 `FlowGraphData`。

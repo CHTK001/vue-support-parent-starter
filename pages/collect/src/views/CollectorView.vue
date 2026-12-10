@@ -19,6 +19,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReIcon from "@repo/ui/re-icon";
 import ReTable from "@repo/ui/re-table";
+import ReStatusIndicator from "@repo/ui/re-status-indicator";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import type {
@@ -176,6 +177,8 @@ const SEARCH = computed<ReTableSearchConfig>(() => ({
 }));
 const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectFlowName", label: "采集器", minWidth: 200, slot: "name" },
+  /* 状态独立成列：启用/停用 + 呼吸灯点，最近五次运行的点一起收在这一列底部 */
+  { prop: "collectFlowStatus", label: "状态", width: 116, slot: "status" },
   { prop: "lastRun", label: "最近运行", minWidth: 160, slot: "lastRun" },
   { prop: "collectFlowCron", label: "自动调度", width: 155, slot: "schedule" },
   {
@@ -621,21 +624,14 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
             >
           </button></template
         >
-        <template #lastRun="{ row }"
-          ><div class="run-cell">
-            <ReTag v-if="row.running" type="primary" effect="plain"
-              >运行中</ReTag
-            ><ReTag
-              v-else-if="latest(asFlow(row))"
-              :type="statusTagType(latest(asFlow(row))!.status)"
-              effect="plain"
-              >{{ statusText(latest(asFlow(row))!.status) }}</ReTag
-            ><span v-else class="muted">{{ idleText(asFlow(row)) }}</span
-            ><small>{{
-              latest(asFlow(row))?.beginTime ||
-              row.collectFlowLastExecTime ||
-              "—"
-            }}</small>
+        <template #status="{ row }"
+          ><div class="status-cell">
+            <span class="status-line"
+              ><ReStatusIndicator
+                :type="row.collectFlowStatus === 1 ? 'success' : 'info'"
+                :pulse="row.collectFlowStatus === 1 || row.running"
+              /><span>{{ row.collectFlowStatus === 1 ? "已启用" : "已停用" }}</span></span
+            >
             <div
               v-if="row.recentTasks.length"
               class="run-trend"
@@ -649,10 +645,18 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
               />
             </div></div
         ></template>
+        <template #lastRun="{ row }"
+          ><div class="run-cell">
+            <span class="run-time">{{
+              latest(asFlow(row))?.beginTime ||
+              row.collectFlowLastExecTime ||
+              "—"
+            }}</span>
+          </div></template
+        >
         <template #schedule="{ row }"
           ><div class="schedule-cell">
-            <span>{{ row.collectFlowStatus === 1 ? "已启用" : "已停用" }}</span
-            ><ReCron
+            <ReCron
               v-if="row.collectFlowCron"
               :model-value="row.collectFlowCron"
               mode="text"
@@ -994,6 +998,14 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
 .row-actions :deep(.el-button.is-text) {
   padding-inline: var(--space-1);
 }
+/* 工具栏右侧化：左侧只放计数说明，业务按钮（刷新/资源与设置/新建）靠右，
+   避免左侧计数与搜索区抢宽（用户 2026-12-10 反馈「左侧一半是过滤」）。 */
+.collector-table :deep(.re-table__toolbar-left) {
+  margin-right: 0;
+}
+.collector-table :deep(.re-table__toolbar-left .list-caption) {
+  margin-right: auto;
+}
 .collector-name:focus-visible,
 .context-tabs button:focus-visible,
 .recent-run:focus-visible {
@@ -1076,6 +1088,29 @@ watch(() => getRouter().currentRoute.value.fullPath, applyDeepLink, {
 .run-cell,
 .schedule-cell {
   font-size: var(--font-size-small);
+}
+
+/* 最近运行只给时间：状态与呼吸灯统一收在「状态」列 */
+.run-time {
+  display: block;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 状态列：呼吸灯点 + 文字，最近五次运行的色点收在下方 */
+.status-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--font-size-small);
+}
+.status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 .count-cell {
   font-variant-numeric: tabular-nums;

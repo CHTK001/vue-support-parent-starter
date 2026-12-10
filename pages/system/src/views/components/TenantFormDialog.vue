@@ -20,6 +20,7 @@ import type { SysTenant, TenantDatasourceOption } from "../../api/types";
 import ReDialog from "@repo/ui/re-dialog";
 import { ReRadioGroup, ReRadio, ReFormItem, ReDivider, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
+import ReInput from "@repo/ui/re-input";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -136,14 +137,14 @@ async function handleSubmit() {
         prop="sysTenantName"
         :rules="[{ required: true, message: '请输入租户名称', trigger: 'blur' }]"
       >
-        <el-input v-model="form.sysTenantName" placeholder="请输入租户名称" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantName" placeholder="请输入租户名称" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem
         label="租户账号"
         prop="sysTenantUsername"
         :rules="[{ required: true, message: '请输入租户账号', trigger: 'blur' }]"
       >
-        <el-input v-model="form.sysTenantUsername" placeholder="租户端登录账号" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantUsername" placeholder="租户端登录账号" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem
         v-if="mode === 'create'"
@@ -151,22 +152,22 @@ async function handleSubmit() {
         prop="sysTenantPassword"
         :rules="[{ required: true, message: '请输入初始密码', trigger: 'blur' }]"
       >
-        <el-input v-model="form.sysTenantPassword" type="password" show-password placeholder="租户端登录密码" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantPassword" type="password" :trim="false" show-password placeholder="租户端登录密码" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem label="联系人">
-        <el-input v-model="form.sysTenantContact" placeholder="联系人" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantContact" placeholder="联系人" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem label="手机号">
-        <el-input v-model="form.sysTenantPhone" placeholder="手机号" maxlength="50" show-word-limit />
+        <ReInput v-model="form.sysTenantPhone" placeholder="手机号" maxlength="50" show-word-limit />
       </ReFormItem>
       <ReFormItem label="邮箱">
-        <el-input v-model="form.sysTenantEmail" placeholder="邮箱" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantEmail" placeholder="邮箱" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem label="公司">
-        <el-input v-model="form.sysTenantCorporation" placeholder="公司" maxlength="255" show-word-limit />
+        <ReInput v-model="form.sysTenantCorporation" placeholder="公司" maxlength="255" show-word-limit />
       </ReFormItem>
       <ReFormItem label="访问地址">
-        <el-input v-model="form.sysTenantHomeUrl" placeholder="租户访问地址" maxlength="500" show-word-limit />
+        <ReInput v-model="form.sysTenantHomeUrl" placeholder="租户访问地址" maxlength="500" show-word-limit />
       </ReFormItem>
       <ReFormItem label="状态">
         <ReRadioGroup v-model="form.sysTenantStatus">
@@ -175,7 +176,7 @@ async function handleSubmit() {
         </ReRadioGroup>
       </ReFormItem>
       <ReFormItem label="备注">
-        <el-input v-model="form.sysTenantRemark" type="textarea" :rows="2" placeholder="备注" maxlength="1000" show-word-limit />
+        <ReInput v-model="form.sysTenantRemark" type="textarea" :rows="2" placeholder="备注" maxlength="1000" show-word-limit />
       </ReFormItem>
 
       <ReDivider content-position="left">独立数据库（选填）</ReDivider>
@@ -207,21 +208,22 @@ async function handleSubmit() {
       </ReFormItem>
       <ReFormItem v-else label="库地址">
         <div class="tenant-db-row">
-          <el-input v-model="form.sysTenantHost" placeholder="数据库实例地址，如 10.0.0.8" maxlength="255" />
-          <el-input v-model.number="form.sysTenantPort" placeholder="端口" maxlength="6" />
+          <ReInput v-model="form.sysTenantHost" placeholder="数据库实例地址，如 10.0.0.8" maxlength="255" />
+          <ReInput v-model.number="form.sysTenantPort" placeholder="端口" maxlength="6" />
         </div>
       </ReFormItem>
       <ReFormItem label="库名">
-        <el-input v-model="form.sysTenantDbname" placeholder="租户专属数据库名" maxlength="64" show-word-limit />
+        <ReInput v-model="form.sysTenantDbname" placeholder="租户专属数据库名" maxlength="64" show-word-limit />
       </ReFormItem>
       <template v-if="!useSharedInstance">
         <ReFormItem label="库账号">
-          <el-input v-model="form.sysTenantSqlUsername" placeholder="数据库登录账号" maxlength="64" show-word-limit />
+          <ReInput v-model="form.sysTenantSqlUsername" placeholder="数据库登录账号" maxlength="64" show-word-limit />
         </ReFormItem>
         <ReFormItem label="库口令">
-          <el-input
+          <ReInput
             v-model="form.sysTenantSqlPassword"
             type="password"
+            :trim="false"
             show-password
             :placeholder="mode === 'edit' ? '留空表示不修改' : '数据库登录口令'"
             maxlength="128"

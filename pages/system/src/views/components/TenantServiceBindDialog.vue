@@ -19,6 +19,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReDatePicker from "@repo/ui/re-date-picker";
+import ReInput from "@repo/ui/re-input";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
@@ -219,7 +220,7 @@ const columns: ReTableColumn[] = [
         </el-select>
       </template>
       <template #payRemark="{ row }">
-        <el-input v-model="row._payRemark" size="small" placeholder="流水号/发票号" />
+        <ReInput v-model="row._payRemark" size="small" placeholder="流水号/发票号" />
       </template>
     </ReTable>
     <template #footer>

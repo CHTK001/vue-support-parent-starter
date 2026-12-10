@@ -18,6 +18,7 @@ import { ReFormItem, ReRow, ReCol, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
+import ReInput from "@repo/ui/re-input";
 
 const query = ref<{
   page: number;
@@ -418,7 +419,7 @@ onMounted(() => {
         <section class="ann-form__section">
           <h4 class="ann-form__section-title">公告内容</h4>
           <ReFormItem label="公告标题" required>
-            <el-input
+            <ReInput
               v-model="form.sysAnnouncementTitle"
               placeholder="请输入公告标题"
               maxlength="200"
@@ -426,7 +427,7 @@ onMounted(() => {
             />
           </ReFormItem>
           <ReFormItem label="公告内容">
-            <el-input
+            <ReInput
               v-model="form.sysAnnouncementContent"
               type="textarea"
               :rows="5"
@@ -492,7 +493,7 @@ onMounted(() => {
             </ReCol>
             <ReCol :span="12">
               <ReFormItem label="跳转链接">
-                <el-input
+                <ReInput
                   v-model="form.sysAnnouncementTargetUrl"
                   placeholder="可选，点击标题跳转"
                   maxlength="500"

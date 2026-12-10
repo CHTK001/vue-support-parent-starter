@@ -462,6 +462,14 @@ export const monitorRoutes: RouteConfigsTable[] = [
         component: () => import("@pages/oauth/src/views/OAuthCenter.vue"),
         meta: { title: "凭据中心", icon: "Lock", showLink: true, rank: 6 },
       },
+      // 邮箱工作台：三栏（文件夹轨 / 列表 / 阅读区）。带 ?accountId= 直接进该账号，
+      // 不带则先选账号；与账号页「快速查看」抽屉共用同一份 MailboxWorkspace 实现。
+      {
+        path: "/account/mailbox",
+        name: "Mailbox",
+        component: () => import("@pages/account/src/account/views/MailboxView.vue"),
+        meta: { title: "邮箱", icon: "Message", showLink: true, rank: 7 },
+      },
     ],
   },
 

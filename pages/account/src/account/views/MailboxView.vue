@@ -1,0 +1,668 @@
+<template>
+  <div class="fmail">
+    <!-- 产品栏 56px：邮件/日历/联系人/文件（对齐 Flectar LayoutMetrics.product-rail-width） -->
+    <nav class="fmail-rail" aria-label="产品">
+      <button
+        v-for="item in views"
+        :key="item.key"
+        type="button"
+        class="fmail-rail__item"
+        :class="{ 'is-on': item.key === activeView, 'is-off': !item.ready }"
+        :title="item.ready ? item.label : `${item.label}（后端未接入）`"
+        :aria-label="item.label"
+        :aria-current="item.key === activeView ? 'page' : undefined"
+        @click="pickView(item)"
+      >
+        <ReIcon :name="item.icon" :size="18" />
+      </button>
+    </nav>
+
+    <!-- 工作区：ReLayout 侧栏 = 账号与文件夹树；主区 = 列表 + 阅读 -->
+    <ReLayout
+      class="fmail-layout"
+      title="邮箱"
+      icon="Message"
+      storage-key="fmail.layout.v1"
+      :sidebar-width="230"
+      :min-width="200"
+      :max-width="340"
+      :show-tabs="false"
+      :show-statusbar="false"
+      :right-min="560"
+    >
+      <template #explorer-actions>
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Refresh"
+          tip="刷新账号"
+          aria-label="刷新账号"
+          :loading="loading"
+          @click="reload"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Plus"
+          tip="账号资产"
+          aria-label="账号资产"
+          @click="goAssets"
+        />
+      </template>
+
+      <template #search>
+        <div class="fmail-side__search">
+          <ReIcon name="Search" :size="13" />
+          <input v-model="query" placeholder="查找账号或文件夹" aria-label="查找账号" />
+        </div>
+      </template>
+
+      <template #sidebar>
+        <div class="fmail-side">
+          <!-- 账号树仅邮件视图展示：日历/联系人/文件后端未接入，不渲染邮件账号 -->
+          <template v-if="activeView === 'mail'">
+          <!-- 账号树：每个账号一个可折叠分组，组下是文件夹 -->
+          <div
+            v-for="group in groups"
+            :key="group.account.accountId"
+            class="fmail-group"
+          >
+            <button
+              type="button"
+              class="fmail-group__head"
+              :class="{ 'is-on': group.account.accountId === activeId }"
+              :aria-expanded="group.open"
+              @click="toggleGroup(group)"
+            >
+              <ReIcon
+                :name="group.open ? 'ArrowDown' : 'ArrowRight'"
+                :size="12"
+                class="fmail-group__caret"
+              />
+              <span class="fmail-group__dot" :class="statusClass(group.account)" aria-hidden="true"></span>
+              <span class="fmail-group__main">
+                <span class="fmail-group__name" :title="group.account.name || group.account.username">
+                  {{ group.account.name || group.account.username }}
+                </span>
+                <span class="fmail-group__addr" :title="group.account.username">{{ group.account.username }}</span>
+              </span>
+              <ReTag v-if="badgeOf(group.account)" size="small" effect="plain" :type="badgeType(group.account)">
+                {{ badgeOf(group.account) }}
+              </ReTag>
+            </button>
+
+            <!-- 文件夹：当前账号才拉，其它账号显示「点开同步」 -->
+            <div v-if="group.open" class="fmail-folders">
+              <template v-if="group.account.accountId === activeId && folders.length">
+                <button
+                  v-for="folder in folders"
+                  :key="folder.key"
+                  type="button"
+                  class="fmail-folder"
+                  :class="{ 'is-on': folder.key === activeFolder }"
+                  @click="selectFolder(folder.key)"
+                >
+                  <ReIcon :name="folderIcon(folder.role)" :size="13" :class="['fmail-folder__icon', 'is-' + (folder.role || 'other').toLowerCase()]" />
+                  <span class="fmail-folder__name">{{ folder.name }}</span>
+                  <b v-if="folder.unread" class="fmail-folder__count">{{ folder.unread }}</b>
+                </button>
+              </template>
+              <div v-else-if="group.account.accountId === activeId" class="fmail-folders__hint">
+                尚未同步
+              </div>
+              <div v-else class="fmail-folders__hint">点账号进入后同步</div>
+            </div>
+          </div>
+
+          <div v-if="loading" class="fmail-side__hint">正在读取账号…</div>
+          <div v-else-if="error && !groups.length" class="fmail-side__hint">
+            <span>{{ error }}</span>
+            <ReButton size="small" text icon="Refresh" @click="reload">重试</ReButton>
+          </div>
+          <div v-else-if="!groups.length" class="fmail-side__hint">
+            没有可收发的账号，先去「账号资产」添加。
+          </div>
+          </template>
+          <div v-else class="fmail-side__hint">该功能后端未接入。</div>
+        </div>
+      </template>
+
+      <!-- 主区：工作台 / 未接入提示 -->
+      <MailboxWorkspace
+        v-if="account"
+        :account="account"
+        :folder="activeFolder"
+        @unread="onUnread"
+        @folders="onFolders"
+        @folder-change="activeFolder = $event"
+      />
+
+      <div v-else class="fmail-empty">
+        <ReIcon :name="activeView === 'mail' ? 'Message' : viewMeta().icon" :size="22" />
+        <span class="fmail-empty__title">{{ emptyTitle }}</span>
+        <span class="fmail-empty__desc">{{ emptyDesc }}</span>
+        <ReButton v-if="activeView === 'mail'" size="small" plain icon="ArrowRight" @click="goAssets">
+          前往账号资产
+        </ReButton>
+      </div>
+    </ReLayout>
+  </div>
+</template>
+
+<script setup lang="ts">
+/**
+ * 邮箱工作台（Flectar Mail 版式）：产品栏 + 侧栏账号树 + 列表 + 阅读区。
+ *
+ * <p>度量对齐 Flectar 的 {@code LayoutMetrics}：产品栏 56px、侧栏 230px（可拖）、
+ * 列表 390px、分隔线 1px。产品栏四个入口里只有「邮件」已接后端，
+ * 日历 / 联系人 / 文件按项目铁律「后端未支持就不展示数据」置灰并给出明确提示，
+ * 不渲染假内容。</p>
+ *
+ * <p>账号清单按「收发能力」过滤（邮箱 / 临时邮箱 / 短信 / 手机号），不按单一 kind；
+ * 账号增删改仍归账号资产页（唯一门户）。</p>
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import ReButton from '@repo/ui/re-button';
+import ReIcon from '@repo/ui/re-icon';
+import ReLayout from '@repo/ui/re-layout';
+import ReTag from '@repo/ui/re-tag';
+import '@repo/ui/surface';
+import MailboxWorkspace from '../components/MailboxWorkspace.vue';
+import {
+  getAccount,
+  isTempMail,
+  isTempPhone,
+  listAccounts,
+  type SysAccount,
+} from '../api/account';
+import type { MailboxFolder } from '../api/mailbox';
+
+const route = useRoute();
+const router = useRouter();
+
+/** 产品栏入口（仅邮件已接后端） */
+const views = [
+  { key: 'mail', label: '邮件', icon: 'Message', ready: true },
+  { key: 'calendar', label: '日历', icon: 'Calendar', ready: false },
+  { key: 'contacts', label: '联系人', icon: 'User', ready: false },
+  { key: 'files', label: '文件', icon: 'Folder', ready: false },
+];
+/** 当前产品视图 */
+const activeView = ref('mail');
+
+/** 账号（已过滤收发能力） */
+const accounts = ref<SysAccount[]>([]);
+/** 账号树展开状态 */
+const openGroups = ref<Record<string, boolean>>({});
+/** 当前账号 */
+const account = ref<SysAccount | null>(null);
+/** 当前文件夹 */
+const activeFolder = ref('');
+/** 当前账号的文件夹 */
+const folders = ref<MailboxFolder[]>([]);
+/** 搜索词 */
+const query = ref('');
+/** 加载中 */
+const loading = ref(false);
+/** 错误 */
+const error = ref('');
+
+/** 路由上的账号 id */
+const activeId = computed(() => String(route.query.accountId ?? '').trim());
+
+/** 账号树（含折叠态） */
+const groups = computed(() =>
+  accounts.value.map(item => ({
+    account: item,
+    open: openGroups.value[item.accountId] ?? item.accountId === activeId.value,
+  })),
+);
+
+/** 空态标题 */
+const emptyTitle = computed(() => {
+  if (activeView.value !== 'mail') return `${viewMeta().label}未接入`;
+  return accounts.value.length ? '从左侧选择一个账号' : '还没有可用的邮箱账号';
+});
+
+/** 空态说明 */
+const emptyDesc = computed(() => {
+  if (activeView.value !== 'mail') {
+    return '该功能的协议后端（CalDAV / CardDAV / WebDAV）尚未接入，本页不展示演示数据。';
+  }
+  return accounts.value.length
+    ? '点击左侧任意账号开始收发邮件或短信。'
+    : '请先在「账号资产」里添加邮箱或短信账号，再回到这里。';
+});
+
+/**
+ * 是否具备收发能力（与后端 AccountInboxProvider 口径一致）。
+ *
+ * @param item 账号
+ */
+function isMailboxCapable(item: SysAccount): boolean {
+  if (item.status === 0) return false;
+  const kind = String(item.kind || '');
+  return kind === 'EMAIL' || kind === 'SMS' || kind === 'PHONE' || isTempMail(item) || isTempPhone(item);
+}
+
+/** 读取账号 */
+async function loadAccounts(): Promise<void> {
+  loading.value = true;
+  error.value = '';
+  try {
+    const all = (await listAccounts()) ?? [];
+    accounts.value = all.filter(isMailboxCapable);
+  } catch (e: any) {
+    accounts.value = [];
+    error.value = e?.message || '读取账号失败';
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** 按路由解析当前账号 */
+async function resolve(): Promise<void> {
+  const id = activeId.value;
+  error.value = '';
+  if (!id) {
+    account.value = null;
+    folders.value = [];
+    await loadAccounts();
+    return;
+  }
+  loading.value = true;
+  try {
+    account.value = await getAccount(id);
+    openGroups.value = { ...openGroups.value, [id]: true };
+    await loadAccounts();
+  } catch (e: any) {
+    account.value = null;
+    await loadAccounts();
+    error.value = e?.message || '该账号不可用';
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** 重试 */
+function reload(): void {
+  void resolve();
+}
+
+/**
+ * 展开 / 折叠账号分组；选中账号时写回路由。
+ *
+ * @param group 分组
+ */
+function toggleGroup(group: { account: SysAccount; open: boolean }): void {
+  const id = group.account.accountId;
+  const next = !group.open;
+  openGroups.value = { ...openGroups.value, [id]: next };
+  if (next) {
+    void router.replace({ query: { ...route.query, accountId: id } });
+  }
+}
+
+/**
+ * 选择文件夹。
+ *
+ * @param key 服务端文件夹名
+ */
+function selectFolder(key: string): void {
+  activeFolder.value = key;
+}
+
+/** 工作台回报文件夹清单（侧栏渲染用） */
+function onFolders(list: MailboxFolder[]): void {
+  folders.value = list;
+}
+
+/** 工作台回报未读数 */
+function onUnread(_value: number): void {
+  /* 侧栏角标后续接入；当前由文件夹计数展示 */
+}
+
+/** 切换产品视图 */
+function pickView(item: { key: string; label: string; ready: boolean }): void {
+  if (!item.ready) {
+    activeView.value = item.key;
+    return;
+  }
+  activeView.value = item.key;
+}
+
+/** 当前视图元信息 */
+function viewMeta() {
+  return views.find(v => v.key === activeView.value) ?? views[0];
+}
+
+/** 跳账号资产 */
+function goAssets(): void {
+  void router.push('/account-assets');
+}
+
+/**
+ * 账号状态点配色。
+ *
+ * @param item 账号
+ */
+function statusClass(item: SysAccount): string {
+  return item.status === 0 ? 'is-off' : 'is-on';
+}
+
+/**
+ * 账号徽标：非普通邮箱标注来源。
+ *
+ * @param item 账号
+ */
+function badgeOf(item: SysAccount): string {
+  if (isTempMail(item)) return '临时';
+  if (isTempPhone(item)) return '临时号';
+  const kind = String(item.kind || '');
+  if (kind === 'SMS') return '短信';
+  if (kind === 'PHONE') return '手机号';
+  return '';
+}
+
+/** 徽标配色 */
+function badgeType(item: SysAccount): 'warning' | 'info' {
+  return isTempMail(item) || isTempPhone(item) ? 'warning' : 'info';
+}
+
+/**
+ * 文件夹图标（按角色着色，对齐 Flectar MailIconPalette）。
+ *
+ * @param role 文件夹角色
+ */
+function folderIcon(role?: string): string {
+  switch (role) {
+    case 'INBOX': return 'Message';
+    case 'SENT': return 'Promotion';
+    case 'DRAFT': return 'EditPen';
+    case 'JUNK': return 'Warning';
+    case 'TRASH': return 'Delete';
+    case 'ARCHIVE': return 'Box';
+    default: return 'Folder';
+  }
+}
+
+onMounted(() => {
+  void resolve();
+});
+
+watch(
+  () => route.query.accountId,
+  () => {
+    activeFolder.value = '';
+    void resolve();
+  },
+);
+</script>
+
+<style scoped>
+/* 邮件页自有视觉基线（对齐 Flectar 度量与色板，隔离在本页，不外溢） */
+.fmail {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg-page, var(--el-bg-color-page));
+}
+
+/* ---------- 产品栏 56px ---------- */
+.fmail-rail {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 56px;
+  padding: 10px 0;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-fill);
+}
+
+.fmail-rail__item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.16s var(--ease-out, ease), color 0.16s var(--ease-out, ease);
+}
+
+.fmail-rail__item:hover {
+  background: var(--el-fill-color-light);
+  color: var(--text-primary);
+}
+
+.fmail-rail__item.is-on {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+}
+
+.fmail-rail__item.is-off {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- 工作区 ---------- */
+.fmail-layout {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- 侧栏 ---------- */
+.fmail-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+.fmail-side__search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+}
+
+.fmail-side__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.fmail-side__search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.fmail-side__hint {
+  padding: 14px 6px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+/* 账号分组 */
+.fmail-group__head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fmail-group__head:hover {
+  background: var(--el-fill-color-light);
+}
+
+.fmail-group__head.is-on {
+  background: var(--el-color-primary-light-9);
+}
+
+.fmail-group__caret {
+  flex: none;
+  color: var(--text-tertiary);
+}
+
+.fmail-group__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.fmail-group__dot.is-on {
+  background: var(--pulse-online, var(--el-color-success));
+}
+
+.fmail-group__dot.is-off {
+  background: var(--pulse-offline, var(--el-color-info));
+}
+
+.fmail-group__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.fmail-group__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.fmail-group__addr {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+/* 文件夹行 */
+.fmail-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 6px 20px;
+}
+
+.fmail-folder {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fmail-folder:hover {
+  background: var(--el-fill-color-light);
+  color: var(--text-primary);
+}
+
+.fmail-folder.is-on {
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.fmail-folder__icon {
+  flex: none;
+}
+
+/* 语义色：对齐 Flectar MailIconPalette（收件箱蓝 / 星标黄 / 已发送青 / 垃圾橙 / 删除红 / 归档紫） */
+.fmail-folder__icon.is-inbox { color: var(--el-color-primary); }
+.fmail-folder__icon.is-sent { color: var(--el-color-info); }
+.fmail-folder__icon.is-draft { color: var(--el-color-warning); }
+.fmail-folder__icon.is-junk { color: var(--sev-p2-text, var(--el-color-warning)); }
+.fmail-folder__icon.is-trash { color: var(--el-color-danger); }
+.fmail-folder__icon.is-archive { color: var(--el-color-primary-light-3); }
+
+.fmail-folder__name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fmail-folder__count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 10.5px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.fmail-folders__hint {
+  padding: 4px 8px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+/* ---------- 空态 ---------- */
+.fmail-empty {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  margin: 24px;
+  min-height: 240px;
+  color: var(--text-secondary);
+}
+
+.fmail-empty__title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fmail-empty__desc {
+  max-width: 380px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
+</style>

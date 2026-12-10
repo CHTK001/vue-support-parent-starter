@@ -19,6 +19,7 @@
         <span class="svc-stamp" :class="{ 'is-live': runtimeLoading }">
           <i class="svc-stamp__dot" aria-hidden="true"></i>更新于 <b>{{ lastSyncText }}</b>
         </span>
+        <ReButton class="svc-btn" @click="openGatewayPrompt">网关提示词</ReButton>
         <ReButton class="svc-btn" @click="loadAll" :loading="instLoading">
           <el-icon v-if="!instLoading" class="svc-btn__icon" aria-hidden="true"><RefreshIcon /></el-icon>
           全部刷新
@@ -35,6 +36,7 @@
         <ReOption label="近 7 天" :value="168" />
         <ReOption label="近 30 天" :value="720" />
       </el-select>
+      <ReButton @click="openGatewayPrompt">网关提示词</ReButton>
       <ReButton @click="loadAll" :loading="instLoading">全部刷新</ReButton>
       <ReButton type="primary" @click="showCreateDialog = true">新建服务实例</ReButton>
     </div>
@@ -130,10 +132,14 @@
             </div>
             <div class="svc-tile__meta">
               <span class="svc-tile__protos">
-                <span class="svc-chip is-protocol" v-if="t.enableGpt">GPT</span>
-                <span class="svc-chip is-protocol" v-if="t.enableCc">CC</span>
+                <span class="svc-chip is-protocol" v-if="t.enableChat">CHAT</span>
+                <span class="svc-chip is-protocol" v-if="t.enableResponses">RESP</span>
+                <span class="svc-chip is-protocol" v-if="t.enableClaude">CLAUDE</span>
+                <span class="svc-chip is-protocol" v-if="t.enableSystemone">ONE</span>
                 <span class="svc-chip is-protocol" v-if="t.enableGemini">GEMINI</span>
-                <span class="svc-chip is-empty" v-if="!protoCount(t)">无协议</span>
+                <span class="svc-chip is-protocol" v-if="t.enableModels">MODELS</span>
+                <span class="svc-chip is-protocol" v-if="t.enablePricing">PRICE</span>
+                <span class="svc-chip is-empty" v-if="!protoCount(t)">无接口</span>
               </span>
               <span class="svc-tile__usage">用量 {{ t.logUsage ? '开' : '关' }}</span>
             </div>
@@ -164,6 +170,9 @@
           </button>
           <button class="svc-railbtn" @click="copyEndpoint(activeInstance)">
             <el-icon><CopyIcon /></el-icon>复制地址
+          </button>
+          <button class="svc-railbtn" @click="openEndpoints(activeInstance)">
+            <el-icon><TagIcon /></el-icon>接口开关
           </button>
           <button class="svc-railbtn is-danger"
                   :disabled="activeInstance.running === true || busy[activeInstance.id] === true"
@@ -504,12 +513,18 @@
             <ReNumberInput v-model="newInstance.port" :min="8000" :max="9999" />
             <span class="svc-form__hint">8000–9999，同一台机器上不可重复</span>
           </ReFormItem>
-          <!-- 协议不是必填项（可以全关，实例只做端口占位），但至少一个才有客户端能用 -->
-          <ReFormItem label="协议开关">
-            <el-checkbox v-model="newInstance.enableGpt">GPT (OpenAI兼容)</el-checkbox>
-            <el-checkbox v-model="newInstance.enableCc">CC (Claude兼容)</el-checkbox>
-            <el-checkbox v-model="newInstance.enableGemini">Gemini兼容</el-checkbox>
-            <span class="svc-form__hint">至少开一个，否则没有客户端能对接</span>
+          <!-- 端点级开关：一个接口一个开关。关掉后该路径返回 404 endpoint_disabled -->
+          <ReFormItem label="接口开关">
+            <div class="svc-switches">
+              <el-checkbox v-model="newInstance.enableChat">Chat（/v1/chat/completions）</el-checkbox>
+              <el-checkbox v-model="newInstance.enableResponses">Responses（/v1/responses）</el-checkbox>
+              <el-checkbox v-model="newInstance.enableClaude">Claude（/v1/messages）</el-checkbox>
+              <el-checkbox v-model="newInstance.enableSystemone">System One（/v1/systemone）</el-checkbox>
+              <el-checkbox v-model="newInstance.enableGemini">Gemini 生成</el-checkbox>
+              <el-checkbox v-model="newInstance.enableModels">模型清单（/v1/models）</el-checkbox>
+              <el-checkbox v-model="newInstance.enablePricing">价格（/v1/pricing）</el-checkbox>
+            </div>
+            <span class="svc-form__hint">至少开一个，否则没有客户端能对接；关闭的接口返回 404</span>
           </ReFormItem>
           <ReFormItem label="记录用量">
             <el-switch v-model="newInstance.logUsage" />
@@ -519,6 +534,51 @@
       <template #footer>
         <ReButton @click="showCreateDialog = false">取消</ReButton>
         <ReButton type="primary" :loading="creating" @click="createInstance">创建</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 网关提示词：所有经实例转发的请求都会追加到 system 位 -->
+    <ReDialog v-model="showPromptDialog" title="网关提示词" width="min(560px, 92vw)" append-to-body>
+      <div class="svc">
+        <el-form label-position="top" class="svc-form">
+          <ReFormItem label="提示词">
+            <el-input v-model="gatewayPromptDraft" type="textarea" :rows="8" maxlength="8000" show-word-limit
+                      placeholder="留空表示不注入">
+              <template #suffix>
+                <el-tooltip placement="top" :show-after="200"
+                  content="留空表示不注入。填写后，所有经本网关实例转发的请求（OpenAI / Claude / Gemini / Responses / System One，含 WebSocket 多轮）都会把这段提示词追加到 system 位；调用方自带的 system 会被保留，提示词追加在其后。保存后运行中的实例在下一次请求即生效，无需重启。">
+                  <ReButton text circle size="small" native-type="button" :icon="QuestionFilled"
+                    tip="网关提示词说明" aria-label="网关提示词说明" />
+                </el-tooltip>
+              </template>
+            </el-input>
+          </ReFormItem>
+        </el-form>
+      </div>
+      <template #footer>
+        <ReButton @click="showPromptDialog = false">取消</ReButton>
+        <ReButton type="primary" :loading="savingPrompt" @click="saveGatewayPrompt">保存</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 接口开关：一个接口一个开关，保存后运行中的实例立即生效（无需重启） -->
+    <ReDialog v-model="showEndpointDialog" title="接口开关" width="min(520px, 92vw)" append-to-body>
+      <div class="svc">
+        <p class="svc-eps__lead" v-if="endpointInstance">
+          {{ endpointInstance.name }} <span class="svc-eps__port">:{{ endpointInstance.port }}</span>
+        </p>
+        <div class="svc-eps">
+          <label v-for="ep in ENDPOINTS" :key="ep.key" class="svc-eps__row">
+            <el-switch v-model="endpointDraft[ep.key]" />
+            <span class="svc-eps__name">{{ ep.label }}</span>
+            <code class="svc-eps__path">{{ ep.path }}</code>
+          </label>
+        </div>
+        <p class="svc-eps__note">关闭的接口返回 404 <code>endpoint_disabled</code>；保存后立即生效。</p>
+      </div>
+      <template #footer>
+        <ReButton @click="showEndpointDialog = false">取消</ReButton>
+        <ReButton type="primary" :loading="savingEndpoints" @click="saveEndpoints">保存</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -542,8 +602,9 @@ defineProps<{ embedded?: boolean }>()
 import {
   Play20Regular, Stop20Regular, Delete20Regular,
   ArrowMaximize20Regular, ArrowMinimize20Regular,
-  ArrowClockwise20Regular, Add24Regular, Copy24Regular,
+  ArrowClockwise20Regular, Add24Regular, Copy24Regular, Tag20Regular,
 } from '@vicons/fluent'
+import { QuestionFilled } from '@element-plus/icons-vue'
 
 const http = createClient(v2Http, { unwrap: false })
 
@@ -555,6 +616,7 @@ const MinimizeIcon = ArrowMinimize20Regular
 const RefreshIcon = ArrowClockwise20Regular
 const AddIcon = Add24Regular
 const CopyIcon = Copy24Regular
+const TagIcon = Tag20Regular
 
 // ============================================================================
 // §4.3 六个纯函数（无副作用、不碰接口字段、可独立单测）
@@ -590,8 +652,7 @@ function tailPath(p: unknown): string {
 }
 
 /** 后端协议值 → 显示词：openai→GPT / cc→CC / gemini→GEMINI / 其他→大写原值 */
-function protoLabel(v: unknown): string {
-  const s = v == null ? '' : String(v).trim()
+function protoLabel(v: unknown): string {  const s = v == null ? '' : String(v).trim()
   if (!s) return ''
   const k = s.toLowerCase()
   if (k === 'openai') return 'GPT'
@@ -716,9 +777,15 @@ function mapInstance(r: any) {
     name: r.instanceName ?? r.name,
     port: r.port,
     endpoint: typeof r.endpoint === 'string' ? r.endpoint : '',
-    enableGpt: toBool(r.openaiEnabled ?? r.enableGpt),
-    enableCc: toBool(r.ccEnabled ?? r.enableCc),
-    enableGemini: toBool(r.geminiEnabled ?? r.enableGemini),
+    // 端点级开关（一个接口一个开关）：null = 后端未配置该列，按「开」显示，
+    // 与运行期判定（null 视为开启）同口径，避免升级后老实例被显示成全关
+    enableChat: toBool(r.chatEnabled ?? 1),
+    enableResponses: toBool(r.responsesEnabled ?? 1),
+    enableClaude: toBool(r.claudeEnabled ?? 1),
+    enableSystemone: toBool(r.systemoneEnabled ?? 1),
+    enableGemini: toBool(r.geminiEnabled ?? 1),
+    enableModels: toBool(r.modelsEnabled ?? 1),
+    enablePricing: toBool(r.pricingEnabled ?? 1),
     logUsage: toBool(r.recordUsage ?? r.logUsage),
     // R6：`enabled` 是数据库里的「期望启用」，`running` 是实时探测结果，两者语义不同。
     // 现状写 `enabled: toBool(r.enabled ?? 1)` —— 字段缺失时默认 1，会把「主动停掉的实例」
@@ -790,6 +857,15 @@ const busy = ref<Record<string, boolean>>({})
 const flashId = ref<any>(null)
 const showCreateDialog = ref(false)
 const creating = ref(false)
+/** 网关提示词弹层：所有经实例转发的请求共用这一段 system 提示词 */
+const showPromptDialog = ref(false)
+const gatewayPromptDraft = ref('')
+const savingPrompt = ref(false)
+/** 接口开关弹层：一个接口一个开关，保存后立即生效 */
+const showEndpointDialog = ref(false)
+const endpointInstance = ref<any>(null)
+const endpointDraft = ref<Record<string, boolean>>({})
+const savingEndpoints = ref(false)
 const activeId = ref<any>(null)
 /** 中栏只有两块工作区：访问日志与运行日志。Key / 分组移到右栏与台账弹层 */
 const activeTab = ref<'access' | 'runtime'>('access')
@@ -917,12 +993,31 @@ const logOnlyFailed = ref(false)
 const lastSyncAt = ref(0)
 const lastSyncText = computed(() => toClock(lastSyncAt.value))
 
+/**
+ * 接口开关清单：与后端端点一一对应。
+ * key 是提交给 /v2/service/instances/{id} 的字段名，label 给人看，path 给排障看。
+ */
+const ENDPOINTS = [
+  { key: 'chat', label: 'Chat Completions', path: '/v1/chat/completions' },
+  { key: 'responses', label: 'Responses', path: '/v1/responses' },
+  { key: 'claude', label: 'Claude Messages', path: '/v1/messages' },
+  { key: 'systemone', label: 'System One', path: '/v1/systemone' },
+  { key: 'gemini', label: 'Gemini 生成', path: '/v1beta/models/{model}:generateContent' },
+  { key: 'models', label: '模型清单', path: '/v1/models' },
+  { key: 'pricing', label: '模型价格', path: '/v1/pricing' },
+]
+
 const newInstance = ref({
   name: '',
   port: 8790,
-  enableGpt: true,
-  enableCc: true,
+  // 端点级开关：新建默认全开，由用户按需关闭（模型清单/价格这类辅助接口常被关掉）
+  enableChat: true,
+  enableResponses: true,
+  enableClaude: true,
+  enableSystemone: true,
   enableGemini: true,
+  enableModels: true,
+  enablePricing: true,
   logUsage: true,
 })
 
@@ -949,7 +1044,9 @@ function statusBadgeText(t: any): string {
   }
 }
 function protoCount(t: any): number {
-  return (t.enableGpt ? 1 : 0) + (t.enableCc ? 1 : 0) + (t.enableGemini ? 1 : 0)
+  return (t.enableChat ? 1 : 0) + (t.enableResponses ? 1 : 0) + (t.enableClaude ? 1 : 0)
+    + (t.enableSystemone ? 1 : 0) + (t.enableGemini ? 1 : 0)
+    + (t.enableModels ? 1 : 0) + (t.enablePricing ? 1 : 0)
 }
 function isActive(t: any): boolean {
   return activeId.value != null && String(t.id) === String(activeId.value)
@@ -1531,8 +1628,11 @@ async function createInstance() {
     message.warning(`端口 ${port} 已被其他实例占用`)
     return
   }
-  if (!newInstance.value.enableGpt && !newInstance.value.enableCc && !newInstance.value.enableGemini) {
-    message.warning('至少启用一个协议，否则没有客户端能对接')
+  if (!newInstance.value.enableChat && !newInstance.value.enableResponses
+      && !newInstance.value.enableClaude && !newInstance.value.enableSystemone
+      && !newInstance.value.enableGemini && !newInstance.value.enableModels
+      && !newInstance.value.enablePricing) {
+    message.warning('至少启用一个接口，否则没有客户端能对接')
     return
   }
   creating.value = true
@@ -1540,14 +1640,22 @@ async function createInstance() {
     await http.post('/service/instances', {
       name,
       port,
-      openai: newInstance.value.enableGpt,
-      cc: newInstance.value.enableCc,
+      chat: newInstance.value.enableChat,
+      responses: newInstance.value.enableResponses,
+      claude: newInstance.value.enableClaude,
+      systemone: newInstance.value.enableSystemone,
       gemini: newInstance.value.enableGemini,
+      models: newInstance.value.enableModels,
+      pricing: newInstance.value.enablePricing,
       recordUsage: newInstance.value.logUsage,
     })
     message.success('创建成功')
     showCreateDialog.value = false
-    newInstance.value = { name: '', port: 8790, enableGpt: true, enableCc: true, enableGemini: true, logUsage: true }
+    newInstance.value = {
+      name: '', port: 8790,
+      enableChat: true, enableResponses: true, enableClaude: true, enableSystemone: true,
+      enableGemini: true, enableModels: true, enablePricing: true, logUsage: true,
+    }
     await loadInstances()
     // 新瓦片高亮 600ms + 自动成为 activeId + 自动拉一次访问日志
     const created = instances.value.find((i) => i.name === name)
@@ -1560,6 +1668,91 @@ async function createInstance() {
     message.error('创建失败: ' + (e?.message || e))
   } finally {
     creating.value = false
+  }
+}
+
+/**
+ * 打开「接口开关」弹层：用当前实例的开关初始化草稿。
+ *
+ * @param t 实例
+ */
+function openEndpoints(t: any) {
+  if (!t) return
+  endpointInstance.value = t
+  endpointDraft.value = {
+    chat: t.enableChat === true,
+    responses: t.enableResponses === true,
+    claude: t.enableClaude === true,
+    systemone: t.enableSystemone === true,
+    gemini: t.enableGemini === true,
+    models: t.enableModels === true,
+    pricing: t.enablePricing === true,
+  }
+  showEndpointDialog.value = true
+}
+
+/** 保存接口开关（运行中实例立即生效，不需要重启）。 */
+async function saveEndpoints() {
+  if (!endpointInstance.value) return
+  savingEndpoints.value = true
+  const id = endpointInstance.value.id
+  try {
+    const res = await http.put(`/service/instances/${id}`, endpointDraft.value)
+    const d = res.data || {}
+    if (d.ok === false) {
+      message.error(d.error || '保存失败')
+      return
+    }
+    message.success('接口开关已保存，立即生效')
+    showEndpointDialog.value = false
+    await loadInstances()
+  } catch (e: any) {
+    message.error('保存失败: ' + (e?.message || e))
+  } finally {
+    savingEndpoints.value = false
+  }
+}
+
+/**
+ * 打开「网关提示词」弹层：读取当前配置。
+ *
+ * 提示词是网关级配置（所有实例共用），读取失败时明确报错并关窗，
+ * 不用空串冒充「没配置」——那会让用户以为配置丢了。
+ */
+async function openGatewayPrompt() {
+  gatewayPromptDraft.value = ''
+  showPromptDialog.value = true
+  try {
+    const res = await http.get('/service/gateway-prompt')
+    const d = res.data || {}
+    // 后端非管理员返 200 + {ok:false}，必须与「未配置」区分
+    if (d.ok === false) {
+      showPromptDialog.value = false
+      message.error(d.error || '读取网关提示词失败')
+      return
+    }
+    gatewayPromptDraft.value = String(d.prompt ?? '')
+  } catch (e: any) {
+    showPromptDialog.value = false
+    message.error('读取网关提示词失败: ' + (e?.message || e))
+  }
+}
+
+/** 保存网关提示词；空串表示关闭注入。 */
+async function saveGatewayPrompt() {  savingPrompt.value = true
+  try {
+    const res = await http.put('/service/gateway-prompt', { prompt: gatewayPromptDraft.value })
+    const d = res.data || {}
+    if (d.ok === false) {
+      message.error(d.error || '保存失败')
+      return
+    }
+    message.success(gatewayPromptDraft.value.trim() ? '已保存，运行中的实例下一次请求即生效' : '已清空，实例请求不再注入提示词')
+    showPromptDialog.value = false
+  } catch (e: any) {
+    message.error('保存失败: ' + (e?.message || e))
+  } finally {
+    savingPrompt.value = false
   }
 }
 

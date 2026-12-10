@@ -21,28 +21,40 @@ const handlerVariant = inject<ComputedRef<'bar' | 'ghost'>>('split-layout-handle
 const resizeVariant = computed<'bar' | 'ghost'>(() => unref(handlerVariant) ?? 'bar');
 
 const containerEl = ref<HTMLElement | null>(null);
+const hiddenPanelIds = inject<ComputedRef<string[]>>('split-layout-hidden-panels');
 
-function onResize(split: SplitNode, handleIndex: number, delta: number) {
+function isHidden(node: LayoutNode): boolean {
+  return node.type === 'panel'
+    ? (unref(hiddenPanelIds) ?? []).includes(node.id)
+    : node.children.every(isHidden);
+}
+
+const visibleIndices = computed(() => props.node.type === 'split'
+  ? props.node.children.flatMap((child, index) => isHidden(child) ? [] : [index])
+  : []);
+
+function onResize(split: SplitNode, rightIndex: number, delta: number) {
   if (!containerEl.value) return;
   const container = containerEl.value;
-  const totalSize = split.direction === 'horizontal' ? container.offsetWidth : container.offsetHeight;
+  const gutterSize = Array.from(container.children)
+    .filter(child => child.classList.contains('resize-handle'))
+    .reduce((size, child) => size + (split.direction === 'horizontal'
+      ? (child as HTMLElement).offsetWidth
+      : (child as HTMLElement).offsetHeight), 0);
+  const totalSize = (split.direction === 'horizontal' ? container.offsetWidth : container.offsetHeight) - gutterSize;
   if (totalSize === 0) return;
 
-  const deltaPercent = (delta / totalSize) * 100;
+  const leftIndex = visibleIndices.value[visibleIndices.value.indexOf(rightIndex) - 1];
+  if (leftIndex === undefined) return;
+  const visibleWeight = visibleIndices.value.reduce((weight, index) => weight + split.sizes[index], 0);
+  const deltaPercent = (delta / totalSize) * visibleWeight;
   const newSizes = [...split.sizes];
-  const minSize = 5;
+  const minSize = visibleWeight * 0.05;
 
-  newSizes[handleIndex] += deltaPercent;
-  newSizes[handleIndex + 1] -= deltaPercent;
-
-  if (newSizes[handleIndex] < minSize) {
-    newSizes[handleIndex + 1] -= minSize - newSizes[handleIndex];
-    newSizes[handleIndex] = minSize;
-  }
-  if (newSizes[handleIndex + 1] < minSize) {
-    newSizes[handleIndex] -= minSize - newSizes[handleIndex + 1];
-    newSizes[handleIndex + 1] = minSize;
-  }
+  const nextLeft = Math.min(newSizes[leftIndex] + newSizes[rightIndex] - minSize,
+    Math.max(minSize, newSizes[leftIndex] + deltaPercent));
+  newSizes[rightIndex] += newSizes[leftIndex] - nextLeft;
+  newSizes[leftIndex] = nextLeft;
 
   updateSizesForSplit(split, newSizes);
 }
@@ -57,17 +69,18 @@ function nodeKey(node: LayoutNode): string {
   <div v-else ref="containerEl" class="split-container" :class="node.direction">
     <template v-for="(child, i) in node.children" :key="nodeKey(child)">
       <ResizeHandle
-        v-if="i > 0"
+        v-if="visibleIndices.indexOf(i) > 0"
         :direction="node.direction"
         :variant="resizeVariant"
-        @resize="(delta: number) => onResize(node as SplitNode, i - 1, delta)"
+        @resize="(delta: number) => onResize(node as SplitNode, i, delta)"
       />
       <div
+        v-show="!isHidden(child)"
         class="split-pane"
         :style="{
-          flexBasis: node.sizes[i] + '%',
-          flexGrow: 0,
-          flexShrink: 0,
+          flexBasis: '0px',
+          flexGrow: node.sizes[i],
+          flexShrink: 1,
         }"
       >
         <SplitLayout :node="child" />

@@ -1779,6 +1779,7 @@ function onFormClosed(): void {
                 :loading="executorLoading"
                 :disabled="!executorReady || executorLoading"
                 layout="card"
+                size="mini"
                 filterable
                 :clearable="false"
                 :placeholder="executorLoading ? '正在读取已注册任务' : executorError ? '处理器清单获取失败，请重试' : '从已注册任务里选择'"

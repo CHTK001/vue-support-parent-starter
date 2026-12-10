@@ -1,12 +1,21 @@
 <style src="@repo/theme/styles/data-workspace.css"></style>
 <template>
-  <div class="dsm tel-page data-workspace data-console" :class="{ resizing }">
+  <div class="dsm tel-page data-workspace data-console" >
     <div class="dsm-toolbar re-surface">
       <div class="dsm-toolbar-left">
         <ReIcon name="Share" :size="18" class="dsm-title-icon dsm-zk-icon" />
         <span class="dsm-title">ZooKeeper 注册中心管理</span>
       </div>
       <div class="dsm-toolbar-right">
+        <ReButton
+          layout="square"
+          :icon="layoutOrientation === 'horizontal' ? 'Sort' : 'Operation'"
+          :tip="layoutOrientation === 'horizontal' ? '切换为上下分屏' : '切换为左右分栏'"
+          aria-label="切换左右或上下排布"
+          data-testid="dsm-layout-toggle"
+          @click="toggleLayoutOrientation"
+        />
+
         <ReButton layout="square" tip="集群信息" icon="Monitor" data-testid="dsm-btn-cluster" :disabled="!source" :loading="clusterLoading" @click="openCluster" />
         <ReButton layout="square" tip="测试连接" icon="Connection" data-testid="dsm-btn-test" :disabled="!source" :loading="testing" @click="testConnection" />
         <ReButton layout="square" tip="刷新" icon="Refresh" data-testid="dsm-btn-refresh" :loading="loading" @click="refresh" />
@@ -17,8 +26,19 @@
 
     <MiddlewareGap :text="gap" @retry="refresh" />
 
-    <div class="dsm-body">
-      <div class="dsm-sidebar" :style="{ width: leftWidth + 'px' }">
+    <ReLayout
+      v-model:orientation="layoutOrientation"
+      class="dsm-body"
+      :show-tabs="false"
+      :show-statusbar="false"
+      :show-explorer-head="false"
+      :sidebar-width="340"
+      :min-width="260"
+      :max-width="560"
+      storage-key="zk-side-width"
+    >
+      <template #sidebar>
+        <div class="dsm-sidebar">
         <!-- 侧栏搜索（Redis 模板）：过滤已加载节点路径，回车或查询触发刷新 -->
         <div class="dsm-search-section">
           <ReInput v-model="nodeFilter" placeholder="过滤节点路径" @keyup.enter="refresh" />
@@ -75,12 +95,11 @@
           </div>
         </div>
         </div>
-      </div>
+        </div>
+      </template>
 
-      <!-- 拖拽调节左右宽度（Redis 同形态） -->
-      <div class="dsm-split" :class="{ active: resizing }" title="拖拽调节宽度" @mousedown.prevent="startResize" />
-
-      <div class="dsm-content">
+      <template #default>
+        <div class="dsm-content">
         <!-- 卡片视觉（圆角/透明边框/双层投影）走 re-surface 统一底座 -->
         <div class="dsm-info-card re-surface">
           <div class="dsm-info-row"><span class="dsm-info-label">数据源</span><span class="dsm-info-value">{{ source ? source.name : "未选择" }}</span></div>
@@ -207,8 +226,9 @@
           <ReIcon name="FolderOpened" size="48" class="dsm-empty-icon" />
           <p>从左侧选择节点查看详情</p>
         </div>
-      </div>
-    </div>
+        </div>
+      </template>
+    </ReLayout>
 
     <ReDialog v-model="nodeDialogVisible" :title="editing ? '编辑节点数据' : '新建节点'" width="600px">
       <div class="dsm-node-form">
@@ -314,6 +334,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReEmpty from "@repo/ui/re-empty";
 import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
+import ReLayout from "@repo/ui/re-layout";
 import ReSwitch from "@repo/ui/re-switch";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -368,35 +389,16 @@ const filteredTreeNodes = computed(() => {
   return treeNodes.value.filter(n => n.path.toLowerCase().includes(kw) || n.name.toLowerCase().includes(kw));
 });
 const activePath = ref("");
-const loading = ref(false);
-/** 侧栏宽度持久化键（zk 独立于 redis/nacos 等控制台） */
-const LEFT_WIDTH_KEY = "zk-side-width";
-/** 侧栏宽度（拖拽调节，记录到 localStorage） */
-const leftWidth = ref<number>(Math.min(560, Math.max(260, Number(localStorage.getItem(LEFT_WIDTH_KEY)) || 340)));
-/** 是否正在拖拽（拖拽中禁用文本选择） */
-const resizing = ref(false);
+/** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
+const layoutOrientation = ref<"horizontal" | "vertical">("horizontal");
 
-/**
- * 开始拖拽调节左侧宽度（Redis 同形态）。
- *
- * @param e 鼠标按下事件
- */
-function startResize(e: MouseEvent): void {
-  resizing.value = true;
-  const startX = e.clientX;
-  const startWidth = leftWidth.value;
-  const onMove = (ev: MouseEvent): void => {
-    leftWidth.value = Math.min(560, Math.max(260, startWidth + ev.clientX - startX));
-  };
-  const onUp = (): void => {
-    resizing.value = false;
-    localStorage.setItem(LEFT_WIDTH_KEY, String(leftWidth.value));
-    window.removeEventListener("mousemove", onMove);
-    window.removeEventListener("mouseup", onUp);
-  };
-  window.addEventListener("mousemove", onMove);
-  window.addEventListener("mouseup", onUp);
+/** 切换资源管理器与编辑区的相对位置 */
+function toggleLayoutOrientation(): void {
+  layoutOrientation.value = layoutOrientation.value === "horizontal" ? "vertical" : "horizontal";
 }
+
+const loading = ref(false);
+
 const testing = ref(false);
 const nodeLoading = ref(false);
 const childLoading = ref(false);
@@ -1018,11 +1020,7 @@ onMounted(async () => {
 .dsm-title { font-size: 16px; font-weight: 600; color: var(--text-primary); }
 .dsm-zk-icon { color: var(--koi-brand-500, var(--apm-brand-500)); }
 .dsm-toolbar-right { display: flex; gap: 8px; }
-.dsm-body { display: flex; flex: 1; gap: 0; overflow: hidden; }
-.dsm.resizing { user-select: none; }
-.dsm-split { position: relative; width: 16px; flex-shrink: 0; cursor: col-resize; }
-.dsm-split::after { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 4px; border-radius: 2px; background: transparent; transition: background 0.15s; }
-.dsm-split:hover::after, .dsm-split.active::after { background: var(--brand-400); }
+.dsm-body { flex: 1; min-height: 0; overflow: hidden; }
 .dsm-sidebar {
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -1133,4 +1131,17 @@ onMounted(async () => {
 .zk-cluster__label { color: var(--text-tertiary); flex: 0 0 auto; }
 .zk-cluster__value { color: var(--text-primary); text-align: right; word-break: break-all; }
 .zk-cluster__hint { font-size: 12px; color: var(--text-tertiary); display: flex; align-items: center; min-height: 72px; }
+/* ReLayout 工作区：外壳负责宽度/边框/底色，内层只保留自己的滚动链 */
+.dsm-sidebar {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.dsm-content {
+  height: 100%;
+  min-height: 0;
+}
 </style>

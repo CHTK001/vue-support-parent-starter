@@ -86,6 +86,10 @@ export interface BackupConfig {
   enabled?: boolean;
   /** 备份根目录（绝对路径） */
   backupDir?: string;
+  /** 未被页面覆盖时使用的目录（启动参数或默认目录） */
+  defaultBackupDir?: string;
+  /** 备份根目录是否被页面覆盖（true 表示来自「配置」对话框） */
+  backupDirOverridden?: boolean;
   /** 历史保留天数 */
   retentionDays?: number;
   /** 目录最多保留份数 */
@@ -338,6 +342,51 @@ export const fetchBackupTargets = () =>
 export const fetchBackupConfig = (datasourceId?: number | null) =>
   http()
     .get(`${B}/config${datasourceId != null ? `?datasourceId=${datasourceId}` : ""}`)
+    .then(r => unwrap<BackupConfig>(r));
+
+/** 备份目录选择器的目录条目（只含目录，不含文件） */
+export interface BackupDirEntry {
+  /** 绝对路径 */
+  key: string;
+  /** 目录名 */
+  name: string;
+  isDir: boolean;
+}
+
+/** 服务器目录浏览结果 */
+export interface BackupDirListing {
+  /** 当前目录绝对路径 */
+  current: string;
+  /** 上一级目录；已到根时为 null */
+  parent?: string | null;
+  /** 子目录列表 */
+  items: BackupDirEntry[];
+}
+
+/**
+ * 浏览服务器目录（选备份路径用）。
+ *
+ * @param path 目录绝对路径；不传则以当前生效的备份目录为起点
+ * @returns 当前目录、上级目录与子目录列表
+ */
+export const fetchBackupDirs = (path?: string) =>
+  http()
+    .get(`${B}/config/dirs${path ? `?path=${encodeURIComponent(path)}` : ""}`)
+    // 服务器磁盘在高压下目录枚举可能超过默认 30s；这里给足预算，选择器有 loading 态
+    .timeout(60000)
+    .then(r => unwrap<BackupDirListing>(r));
+
+/**
+ * 切换备份根目录（落盘，重启后仍生效）。
+ *
+ * @param path 目标绝对路径；空串表示清除覆盖、回落启动配置的目录
+ * @returns 保存后的配置视图
+ */
+export const saveBackupDir = (path: string) =>
+  http()
+    .put(`${B}/config/backup-dir`)
+    .data({ path })
+    .timeout(60000)
     .then(r => unwrap<BackupConfig>(r));
 
 /**

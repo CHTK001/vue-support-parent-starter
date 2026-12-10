@@ -37,13 +37,38 @@ const routes = leaves([...collectRoutes, ...jobRoutes])
     } as RouteConfigsTable;
   });
 
+/** 采集管理分组：采集器与它的下游（运行记录 / 采集结果 / 结果检索） */
+const COLLECT_PATHS = new Set([
+  "/collect/collector",
+  "/collect/run",
+  "/collect/record",
+  "/collect/search",
+]);
+
+/** 调度注册分组：调度侧的任务/节点/日志（由 @pages/job 提供） */
+const SCHEDULE_PATHS = new Set([
+  "/collect/job-overview",
+  "/collect/job",
+  "/collect/remote-node",
+  "/collect/job-log",
+]);
+
 /** 隐藏路由放顶层；数据连接与插件沿用监控宿主已有入口。 */
 export const collectManagementRoutes: RouteConfigsTable[] = [
+  /* 采集管理与调度注册拆成两个一级菜单（用户 2026-12-10 反馈「菜单显示有问题，
+     两个一级菜单分开存放」）：采集侧是「把数据抓回来」，调度侧是「什么时候跑」，
+     混在一组里 8 个叶子挤在同一栏，扫读时要靠读名字区分归属。 */
   {
     path: "/grp-collect",
     name: "GroupCollect",
-    meta: { title: "采集管理", icon: "Download", showLink: true, rank: 6 },
-    children: routes.filter(route => entries[route.path]),
+    meta: { title: "数据抓取", icon: "Download", showLink: true, rank: 7 },
+    children: routes.filter(route => entries[route.path] && COLLECT_PATHS.has(route.path)),
+  },
+  {
+    path: "/grp-schedule",
+    name: "GroupSchedule",
+    meta: { title: "调度注册", icon: "Timer", showLink: true, rank: 8 },
+    children: routes.filter(route => entries[route.path] && SCHEDULE_PATHS.has(route.path)),
   },
   ...routes.filter(route => !entries[route.path]),
   {

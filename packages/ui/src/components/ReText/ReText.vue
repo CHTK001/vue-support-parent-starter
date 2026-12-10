@@ -454,7 +454,7 @@ defineExpose({ setFocus, nextSentence, prevSentence });
 .re-text--obf {
   font-family: "ReObfFont", sans-serif;
 }
-/* 主题层存在 * { font-family: KoiFont, ... } 通配规则：直接命中每个字符 span，
+/* 主题层存在 * { font-family: var(--font-family-base) } 通配规则：直接命中每个字符 span，
    压过从根节点继承的映射字体，PUA 码位会落回普通字体渲染成方块。
    这里用更高优先级把字符 span 拉回根节点的映射字体（单独的 inherit 关键字合法）。 */
 .re-text--obf .re-text__char {

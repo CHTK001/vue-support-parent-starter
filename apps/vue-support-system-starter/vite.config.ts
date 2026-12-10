@@ -136,6 +136,8 @@ export default createVite({
     "@pages/collect": "pages/collect",
     "@pages/job": "pages/job",
     "@pages/datasource": "pages/datasource",
+    // 可视化大屏展厅来自 pages/screen，统一通过 @pages/bigscreen 业务别名装配。
+    "@pages/bigscreen": "pages/screen",
     // APM 观测台：卡片贡献从这里进（业务以 "@pages/apm/src/..." 深导入，
     // 与 monitor 应用同口径；包 exports 的 "./*" 不会给 src 前缀让路）。
     "@pages/apm": "pages/apm",

@@ -39,6 +39,16 @@ export interface ProcessInfo {
   threads?: number;
   /** 线程数别名，部分采集通道以此命名 */
   threadCount?: number;
+  /** 进程生命周期内的累计磁盘读取字节数（Windows 与本机 OSHI 通道提供）；取不到为 null */
+  ioReadBytes?: number | null;
+  /** 进程生命周期内的累计磁盘写入字节数；取不到为 null */
+  ioWriteBytes?: number | null;
+  /** 进程占用的 GPU 百分比（需 PDH/ETL，后端暂未提供，恒为 null） */
+  gpuPercent?: number | null;
+  /** 进程收包量（KB，需 ETW/GetPerTcpConnectionEStats，后端暂未提供，恒为 null） */
+  networkRxKb?: number | null;
+  /** 进程发包量（KB，需 ETW/GetPerTcpConnectionEStats，后端暂未提供，恒为 null） */
+  networkTxKb?: number | null;
   description?: string;
   elapsedTime?: string;
   [key: string]: unknown;

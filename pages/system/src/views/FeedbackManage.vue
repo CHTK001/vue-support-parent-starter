@@ -1357,6 +1357,10 @@ onMounted(() => {
   background: var(--el-color-primary-light-9);
 }
 
+.rating-summary__bars .rating-bar + .rating-bar {
+  margin-left: 0;
+}
+
 /* ElButton 会把默认插槽包进一层 span，需让它撑满整行才能排出 label/bar/count/percent */
 .rating-bar :deep(> span) {
   display: flex;

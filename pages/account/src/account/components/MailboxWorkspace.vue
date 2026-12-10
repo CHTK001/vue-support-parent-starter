@@ -1,13 +1,5 @@
 <template>
-  <ReDrawer
-    v-model="visible"
-    :title="drawerTitle"
-    size="980"
-    append-to-body
-    destroy-on-close
-    footer-hidden
-  >
-    <div class="mailbox">
+  <div class="mailbox" :class="{ 'mb-workspace--dense': dense }">
       <!-- 加载概览 -->
       <div v-if="loadingOverview" class="mb-state">
         <ReIcon name="Loading" :size="18" class="spin" />
@@ -32,43 +24,52 @@
           <button type="button" class="mb-retry" @click="reconnectPush">重连推送</button>
         </div>
 
+        <!-- 文件夹由外层侧栏承载（Flectar 版式），工作台内只保留列表 + 阅读区 -->
         <div class="mb-body">
-          <!-- 文件夹轨：短信没有收件箱，只有真有收信文件夹时才显示 -->
-          <aside v-if="showFolderRail" class="mb-folders">
-            <button
-              v-for="folder in folders"
-              :key="folder.key"
-              type="button"
-              class="mb-folder"
-              :class="{ 'is-on': folder.key === activeFolder }"
-              @click="selectFolder(folder.key)"
-            >
-              <ReIcon :name="folderIcon(folder.role)" :size="14" />
-              <span class="mb-folder-name">{{ folder.name }}</span>
-              <b v-if="folder.unread" class="mb-folder-badge">{{ folder.unread }}</b>
-              <em v-else class="mb-folder-total">{{ folder.total ?? 0 }}</em>
-            </button>
-
-            <div v-if="!folders.length" class="mb-folder-hint">
-              {{ overview?.supported ? '暂无可用文件夹' : (isEmail ? '收信未接入' : '暂无收信文件夹') }}
-            </div>
-
-            <div class="mb-folder-foot">
-              <ReButton show-text icon="Refresh" size="small" plain :loading="loadingMessages" @click="reload()">
-                刷新
-              </ReButton>
-            </div>
-          </aside>
-
-          <!-- 主区：列表 / 详情 / 写信 -->
-          <section class="mb-main">
+          <!-- 第二栏：列表（写信时整列让给阅读区） -->
+          <section class="mb-list" v-show="!dense || mode === 'list'">
             <!-- ==================== 列表 ==================== -->
-            <template v-if="mode === 'list'">
+            <template v-if="mode !== 'compose'">
               <div class="mb-toolbar">
                 <span class="mb-title">
                   {{ activeFolderName }}
                   <em v-if="keyword" class="mb-keyword">“{{ keyword }}”</em>
                 </span>
+                <span class="mb-sync">
+                  {{ lastSyncText }}
+                  <em v-if="pendingPush" class="mb-sync-hint">有新内容</em>
+                </span>
+                <ReButton
+                  layout="square"
+                  size="small"
+                  icon="Refresh"
+                  tip="同步当前文件夹"
+                  aria-label="同步当前文件夹"
+                  :loading="syncing"
+                  @click="syncAll()"
+                />
+                <ReButton
+                  v-if="overview?.sendable"
+                  layout="square"
+                  size="small"
+                  type="primary"
+                  icon="EditPen"
+                  :tip="isEmail ? '写信' : '写短信'"
+                  :aria-label="isEmail ? '写信' : '写短信'"
+                  @click="startCompose()"
+                />
+              </div>
+
+              <div class="mb-toolbar mb-toolbar--sub">
+                <label class="mb-search">
+                  <ReIcon name="Search" :size="13" />
+                  <input
+                    ref="searchInput"
+                    v-model="keyword"
+                    :placeholder="isEmail ? '搜索主题 / 发件人' : '搜索内容 / 号码'"
+                    @keyup.enter="reloadMessages()"
+                  />
+                </label>
                 <button
                   v-if="!inboxUnavailable"
                   type="button"
@@ -79,32 +80,19 @@
                   @click="toggleOnlyUnread"
                 >
                   <ReIcon name="Message" :size="12" />
-                  <span>只看未读</span>
+                  <span>未读</span>
                   <b v-if="folderUnread">{{ folderUnread }}</b>
                 </button>
-                <em v-if="unreadFirstActive" class="mb-order">未读优先</em>
                 <ReButton
                   v-if="!inboxUnavailable && folderUnread"
-                  show-text
+                  layout="square"
                   size="small"
-                  plain
                   icon="CircleCheck"
+                  tip="本文件夹全部标为已读"
+                  aria-label="全部已读"
                   :loading="markingAll"
                   @click="markAllRead"
-                >
-                  全部已读
-                </ReButton>
-                <label class="mb-search">
-                  <ReIcon name="Search" :size="13" />
-                  <input
-                    v-model="keyword"
-                    :placeholder="isEmail ? '搜索主题 / 发件人' : '搜索内容 / 号码'"
-                    @keyup.enter="reloadMessages()"
-                  />
-                </label>
-                <ReButton v-if="overview?.sendable" show-text icon="EditPen" type="primary" @click="startCompose()">
-                  {{ isEmail ? '写信' : '写短信' }}
-                </ReButton>
+                />
               </div>
 
               <RailScrollList
@@ -116,18 +104,59 @@
                 @load-more="loadMore"
               >
               <ReTable
+                ref="mailboxTable"
                 :data="messages"
                 :loading="loadingMessages"
                 row-key="id"
                 border
                 stripe
                 class="mb-table"
-                :empty-text="isEmail ? '这个文件夹没有邮件' : '没有短消息'"
+                :empty-text="emptyText"
                 :settings="{ highlightCurrentRow: true }"
                 :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+                :selection="true"
+                @selection-change="onSelectionChange"
                 @row-click="openMessage"
               >
-                <ReTableColumn :label="isEmail ? '发件人' : '发送号码'" min-width="180">
+                <!-- 批量条：勾选后出现在表格上方，只作用于当前页已勾选的行 -->
+                <template v-if="selectedIds.size > 0" #batch-actions>
+                  <div class="mb-batch">
+                    <span class="mb-batch-count">已选 {{ selectedIds.size }} 封</span>
+                    <ReButton
+                      v-if="overview?.modifiable"
+                      size="small"
+                      plain
+                      icon="Message"
+                      :loading="batchBusy"
+                      @click="batchMarkSeen"
+                    >
+                      标为已读
+                    </ReButton>
+                    <ReButton
+                      v-if="overview?.flaggable"
+                      size="small"
+                      plain
+                      icon="Star"
+                      :loading="batchBusy"
+                      @click="batchFlag"
+                    >
+                      标星
+                    </ReButton>
+                    <ReButton
+                      v-if="overview?.deletable"
+                      size="small"
+                      plain
+                      type="danger"
+                      icon="Delete"
+                      :loading="batchBusy"
+                      @click="batchDelete"
+                    >
+                      删除
+                    </ReButton>
+                    <ReButton size="small" plain @click="clearSelection">取消选择</ReButton>
+                  </div>
+                </template>
+                <ReTableColumn :label="isEmail ? '发件人' : '发送号码'" min-width="140">
                   <template #default="{ row }">
                     <div class="mb-from" :class="{ 'is-unread': row.unread }">
                       <i class="mb-dot"></i>
@@ -135,11 +164,19 @@
                     </div>
                   </template>
                 </ReTableColumn>
-                <ReTableColumn :label="isEmail ? '主题' : '内容'" min-width="280">
+                <ReTableColumn :label="isEmail ? '主题' : '内容'" min-width="200">
                   <template #default="{ row }">
                     <div class="mb-subject" :class="{ 'is-unread': row.unread }">
+                      <ReIcon v-if="row.flagged" name="StarFilled" :size="12" class="mb-star" />
                       <span class="ellipsis" :title="messageTitle(row)">{{ messageTitle(row) }}</span>
                       <ReTag v-if="row.hasAttachment" type="info" size="small" effect="plain">附件</ReTag>
+                      <em
+                        v-if="threadCountOf(row) > 1"
+                        class="mb-thread-badge"
+                        :title="`同一会话 ${threadCountOf(row)} 封`"
+                      >
+                        {{ threadCountOf(row) }}
+                      </em>
                     </div>
                     <div class="mb-preview ellipsis">{{ row.preview || '—' }}</div>
                     <!-- 验证码胶囊：列表里一眼看到码，点一下即复制（stop 防止触发行点击进详情） -->
@@ -158,7 +195,7 @@
                     </button>
                   </template>
                 </ReTableColumn>
-                <ReTableColumn label="时间" width="130" align="right">
+                <ReTableColumn label="时间" width="110" align="right">
                   <template #default="{ row }">
                     <span class="mb-time">{{ formatTime(row.sentAt) }}</span>
                   </template>
@@ -168,10 +205,28 @@
 
               <div v-else class="mb-state mb-state--block">
                 <ReIcon name="Message" :size="18" />
-                <span>{{ isEmail ? '这个账号还没有可用的收件文件夹' : isTempPhoneAccount ? '暂无短信，新短信到达后会实时出现' : '短信账号没有收件箱，可直接写短信发送' }}</span>
+                <span>
+                  {{
+                    !overview
+                      ? '本机还没有这个账号的缓存，点「同步」拉取文件夹与邮件'
+                      : isEmail
+                        ? '这个账号还没有可用的收件文件夹'
+                        : isTempPhoneAccount
+                          ? '暂无短信，新短信到达后会实时出现'
+                          : '短信账号没有收件箱，可直接写短信发送'
+                  }}
+                </span>
               </div>
             </template>
+          </section>
 
+          <!-- 第三栏：阅读 / 写信 -->
+          <section class="mb-reader" v-show="!dense || mode !== 'list'">
+            <!-- 页面模式下未选邮件时的占位 -->
+            <div v-if="mode === 'list'" class="mb-state mb-state--block mb-reader-empty">
+              <ReIcon name="Message" :size="18" />
+              <span>{{ isEmail ? '从左侧选择一封邮件开始阅读' : '从左侧选择一条消息' }}</span>
+            </div>
             <!-- ==================== 详情 ==================== -->
             <template v-else-if="mode === 'detail'">
               <div class="mb-toolbar">
@@ -184,7 +239,29 @@
                 </span>
                 <template v-if="activeMessage">
                   <ReButton v-if="isEmail" show-text icon="Message" @click="replyMessage">回复</ReButton>
+                  <ReButton v-if="isEmail" show-text icon="ChatLineRound" @click="replyAll">回复全部</ReButton>
                   <ReButton v-if="isEmail" show-text icon="Share" @click="forwardMessage">转发</ReButton>
+                  <ReButton
+                    v-if="overview?.flaggable"
+                    show-text
+                    :icon="activeMessage.flagged ? 'StarFilled' : 'Star'"
+                    :loading="flagging"
+                    @click="toggleFlag"
+                  >
+                    {{ activeMessage.flagged ? '取消标星' : '标星' }}
+                  </ReButton>
+                  <ReButton v-if="archiveFolder" show-text icon="Box" :loading="moving" @click="archiveMessage">
+                    归档
+                  </ReButton>
+                  <label v-if="overview?.movable && moveTargets.length" class="mb-move">
+                    <span class="mb-sr">移动到文件夹</span>
+                    <select class="mb-select" :value="''" :disabled="moving" @change="onMoveChange">
+                      <option value="" disabled>移动到…</option>
+                      <option v-for="folder in moveTargets" :key="folder.key" :value="folder.key">
+                        {{ folder.name }}
+                      </option>
+                    </select>
+                  </label>
                   <ReButton
                     v-if="overview?.modifiable"
                     show-text
@@ -204,6 +281,15 @@
                     @click="removeMessage"
                   >
                     删除
+                  </ReButton>
+                  <ReButton
+                    v-if="overview?.rawable"
+                    show-text
+                    icon="Download"
+                    :loading="exportingRaw"
+                    @click="exportRaw"
+                  >
+                    导出原文
                   </ReButton>
                 </template>
                 <ReButton v-if="overview?.sendable" show-text icon="EditPen" @click="startCompose()">
@@ -234,18 +320,62 @@
                   </div>
                   <span class="mb-code-expire" :class="{ 'is-out': codeRemainMs <= 0 }">{{ codeExpireText }}</span>
                 </div>
+                <!-- 会话：同一线程的其它邮件（只含已加载的部分） -->
+                <div v-if="threadSiblings.length > 1" class="mb-thread">
+                  <span class="mb-thread-title">会话 {{ threadSiblings.length }} 封</span>
+                  <button
+                    v-for="sibling in threadSiblings"
+                    :key="sibling.id"
+                    type="button"
+                    class="mb-thread-item"
+                    :class="{ 'is-on': sibling.id === activeMessage.id }"
+                    @click="openThreadMessage(sibling)"
+                  >
+                    {{ formatTime(sibling.sentAt) }} · {{ pickAddress(sibling.from) }}
+                  </button>
+                </div>
                 <dl class="mb-head">
                   <div><dt>{{ isEmail ? '发件人' : '发送号码' }}</dt><dd>{{ activeMessage.from || '—' }}</dd></div>
                   <div><dt>{{ isEmail ? '收件人' : '接收号码' }}</dt><dd>{{ activeMessage.to || '—' }}</dd></div>
                   <div v-if="activeMessage.cc"><dt>抄送</dt><dd>{{ activeMessage.cc }}</dd></div>
-                  <div><dt>时间</dt><dd>{{ formatFullTime(activeMessage.sentAt) }}</dd></div>
+                  <div v-if="activeMessage.replyTo"><dt>回复至</dt><dd>{{ activeMessage.replyTo }}</dd></div>
+                  <div>
+                    <dt>时间</dt>
+                    <dd>
+                      {{ formatFullTime(activeMessage.sentAt) }}
+                      <em v-if="(activeMessage.messageSize ?? -1) > 0" class="mb-size">· {{ fileSize(activeMessage.messageSize) }}</em>
+                    </dd>
+                  </div>
                   <div v-if="activeMessage.attachments?.length">
                     <dt>附件</dt>
                     <dd class="mb-attachments">
-                      <ReTag v-for="name in activeMessage.attachments" :key="name" type="info" effect="plain">
-                        {{ name }}
-                      </ReTag>
-                      <span class="mb-attach-tip">仅回显文件名，暂不支持在应用内下载</span>
+                      <div
+                        v-for="file in activeMessage.attachments"
+                        :key="`${file.index}-${file.name}`"
+                        class="mb-attach"
+                      >
+                        <ReIcon :name="attachmentIcon(file)" :size="14" />
+                        <span class="mb-attach-name" :title="file.name">{{ file.name }}</span>
+                        <em v-if="(file.size ?? -1) >= 0" class="mb-attach-size">{{ fileSize(file.size) }}</em>
+                        <ReButton
+                          v-if="overview?.attachable && file.index >= 0 && canPreviewAttachment(file)"
+                          layout="square"
+                          icon="View"
+                          :tip="`预览 ${file.name}`"
+                          @click="previewAttachment(file)"
+                        />
+                        <ReButton
+                          v-if="overview?.attachable && file.index >= 0"
+                          layout="square"
+                          icon="Download"
+                          :tip="`下载 ${file.name}`"
+                          :loading="downloadingIndex === file.index"
+                          @click="downloadAttachment(file)"
+                        />
+                      </div>
+                      <span v-if="!overview?.attachable" class="mb-attach-tip">
+                        该收信来源只提供附件名，暂不支持下载
+                      </span>
                     </dd>
                   </div>
                 </dl>
@@ -263,7 +393,7 @@
             </template>
 
             <!-- ==================== 写信 ==================== -->
-            <template v-else>
+            <template v-else-if="mode === 'compose'">
               <div class="mb-toolbar">
                 <button v-if="showFolderRail" type="button" class="mb-back" @click="backToList">
                   <ReIcon name="ArrowLeft" :size="14" />
@@ -300,6 +430,13 @@
                     <em v-if="!overview?.sendable">（该账号未配置发信能力）</em>
                   </span>
                   <ReButton
+                    v-if="overview?.draftable"
+                    :loading="savingDraft"
+                    @click="saveDraft"
+                  >
+                    存草稿
+                  </ReButton>
+                  <ReButton
                     type="primary"
                     :loading="sending"
                     :disabled="!overview?.sendable"
@@ -313,30 +450,29 @@
           </section>
         </div>
       </template>
-    </div>
-  </ReDrawer>
+  </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 邮箱收发 / 短信发信抽屉。
+ * 邮箱收发 / 短信发信工作台。
  *
- * <p><b>为什么不是跳转网页版</b>：账号页右键「打开邮箱」要打开的是这个账号<b>真实</b>的
+ * <p><b>为什么不是跳转网页版</b>：账号页「打开邮箱」要打开的是这个账号<b>真实</b>的
  * 收信箱 / 已发送，而不是邮箱服务商的登录页。邮件收信由后端收信 SPI（IMAP）直连；
  * 短信没有收件箱，只按账号凭据走 {@code MessagePush} 发信，因此这里没有 {@code window.open}。</p>
  *
  * <p>三种模式共用右侧主区：邮件列表（分页取信）→ 详情（HTML 放沙箱 iframe）→ 写信；
  * 短信默认直接进入写短信，发完仍留在写短信。</p>
  *
- * <p><b>邮箱进入即优先收信</b>：打开抽屉立刻连 IMAP 取最新一页，并请求 {@code preferUnread}，
- * 未读邮件排在前面（服务端 {@code SEARCH UNSEEN}）；工具栏还提供「只看未读」。
- * 抽屉重新可见时静默刷新一次，不做定时轮询，避免 IMAP 会话被反复开关。</p>
+ * <p><b>缓存优先（2026-12-10 用户定版）</b>：进入只读 IndexedDB，点「同步」才建 IMAP
+ * 连接；见 {@code composables/mailboxCache}。外层容器（侧栏账号列表、分栏拖拽）由
+ * {@code MailboxView} 的 ReLayout 提供，本组件只负责「文件夹页签 + 列表 + 阅读区」。</p>
  */
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElNotification } from 'element-plus';
 import { message } from '@repo/core';
+import { downloadBlob } from '@repo/utils';
 import ReButton from '@repo/ui/re-button';
-import ReDrawer from '@repo/ui/re-drawer';
 import ReIcon from '@repo/ui/re-icon';
 import ReTable from '@repo/ui/re-table';
 import RailScrollList from './RailScrollList.vue';
@@ -344,11 +480,17 @@ import ReTag from '@repo/ui/re-tag';
 
 import {
   deleteMailboxMessage,
+  downloadMailboxAttachment,
+  downloadMailboxMessageRaw,
+  flagMailboxMessage,
   getMailboxMessage,
   getMailboxOverview,
   listMailboxMessages,
   markMailboxMessageSeen,
+  moveMailboxMessage,
+  saveMailboxDraft,
   sendMailboxMessage,
+  type MailboxAttachment,
   type MailboxFolder,
   type MailboxMessage,
   type MailboxOverview,
@@ -357,25 +499,36 @@ import type { SysAccount } from '../api/account';
 import { confirmThen } from '../../shared/confirmThen';
 import { copyText } from '../../shared/clipboard';
 import { useAccountEvents } from '../composables/useAccountEvents';
+import {
+  pruneExpired,
+  readCachedMessage,
+  readCachedMessages,
+  readCachedOverview,
+  readSyncStamp,
+  removeCachedMessage,
+  stampSync,
+  writeCachedMessages,
+  writeCachedOverview,
+} from '../composables/mailboxCache';
 
 const props = defineProps<{
-  modelValue: boolean;
   account?: SysAccount | null;
   /** 登录页地址（兜底提示：IMAP/SMTP 连不通时可去网页版） */
   consoleUrl?: string;
+  /** 紧凑模式：抽屉里列表与阅读区互斥切换；页面模式下两者并排 */
+  dense?: boolean;
+  /** 外部选中的文件夹（侧栏点击时传入；为空则用内部默认收件箱） */
+  folder?: string;
 }>();
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void;
   /** 收件箱未读数变化（外层用在索引行 / 页签角标上） */
   (e: 'unread', value: number): void;
+  /** 文件夹清单变化（外层侧栏渲染） */
+  (e: 'folders', value: MailboxFolder[]): void;
+  /** 当前文件夹变化（外层侧栏高亮） */
+  (e: 'folder-change', value: string): void;
 }>();
-
-/** 抽屉显隐双向绑定 */
-const visible = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-});
 
 /** 每页取多少封 */
 const PAGE_SIZE = 20;
@@ -410,6 +563,20 @@ const markingBusy = ref(false);
 const markingAll = ref(false);
 /** 删除进行中 */
 const deletingMessage = ref(false);
+/** ReTable 实例：批量操作后清空勾选 */
+const mailboxTable = ref<{ clearAllSelection?: () => void } | null>(null);
+/** 列表搜索框（Ctrl+K 聚焦） */
+const searchInput = ref<HTMLInputElement | null>(null);
+/** 当前勾选的邮件 id（vxe 的 reserve 会跨页保留，因此这里是全量已选集合） */
+const selectedIds = ref<Set<string>>(new Set());
+/** 批量操作进行中 */
+const batchBusy = ref(false);
+/** 正在同步（唯一会主动建 IMAP 连接的入口） */
+const syncing = ref(false);
+/** 当前文件夹上次同步时间（毫秒）；null 表示本机还没同步过 */
+const lastSyncAt = ref<number | null>(null);
+/** 收到新邮件推送但还没同步 */
+const pendingPush = ref(false);
 /** 只看未读（工具栏开关；进入时若收件箱有未读则默认打开） */
 const onlyUnread = ref(false);
 /** 首屏是否已按「未读优先」加载过（翻页与刷新都不再重排） */
@@ -443,18 +610,24 @@ function messageTitle(msg: MailboxMessage): string {
     : (msg.subject || msg.preview || '（无内容）');
 }
 
-/** 抽屉标题 */
-const drawerTitle = computed(() => {
-  const name = props.account?.name || props.account?.username || '';
-  const suffix = isEmail.value ? '邮箱' : isTempPhoneAccount.value ? '收信箱' : '短信';
-  return name ? `${suffix} · ${name}` : suffix;
-});
-
 /** 当前文件夹展示名 */
 const activeFolderName = computed(() => {
   const found = folders.value.find(folder => folder.key === activeFolder.value)?.name;
   if (found) return found;
   return isEmail.value ? '收件箱' : '短消息';
+});
+
+/** 同步状态文案 */
+const lastSyncText = computed(() => {
+  if (syncing.value) return '同步中…';
+  if (!lastSyncAt.value) return '本机尚无缓存';
+  return `上次同步 ${formatTime(lastSyncAt.value)}`;
+});
+
+/** 列表空态文案：没同步过 ≠ 没有邮件 */
+const emptyText = computed(() => {
+  if (!lastSyncAt.value) return '本机还没有这个文件夹的缓存，点「同步」拉取';
+  return isEmail.value ? '这个文件夹没有邮件' : '没有短消息';
 });
 
 /**
@@ -476,6 +649,73 @@ const folderUnread = computed(() => {
 /** 进入后是否真的按「未读优先」排了序（用于工具栏提示） */
 const unreadFirstActive = computed(() => preferUnread.value && !onlyUnread.value && folderUnread.value > 0);
 
+/**
+ * 会话归并：把「回复的回复」收进同一会话。
+ *
+ * <p>后端只给每条消息的直接父级（{@code In-Reply-To}，缺失时回落自身
+ * {@code Message-ID}），前端沿父链走到根得到会话根 id。只对**已加载**的邮件生效：
+ * IMAP 没有本地索引，跨页拼出完整会话需要对每封做一次 SEARCH，代价太高。</p>
+ */
+const threadRoots = computed(() => {
+  const parent = new Map<string, string>();
+  for (const msg of messages.value) {
+    if (msg.messageId && msg.threadKey && msg.threadKey !== msg.messageId) {
+      parent.set(msg.messageId, msg.threadKey);
+    }
+  }
+  const roots = new Map<string, string>();
+  for (const msg of messages.value) {
+    let key = msg.threadKey || msg.messageId || msg.id;
+    const seen = new Set<string>();
+    while (parent.has(key) && !seen.has(key)) {
+      seen.add(key);
+      key = parent.get(key) as string;
+    }
+    roots.set(msg.id, key);
+  }
+  return roots;
+});
+
+/** 每个会话根下的邮件数 */
+const threadCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const root of threadRoots.value.values()) {
+    counts.set(root, (counts.get(root) ?? 0) + 1);
+  }
+  return counts;
+});
+
+/** 当前邮件的同会话成员（按时间升序）；少于 2 封不展示 */
+const threadSiblings = computed(() => {
+  const current = activeMessage.value;
+  if (!current) return [] as MailboxMessage[];
+  const root = threadRoots.value.get(current.id);
+  if (!root || (threadCounts.value.get(root) ?? 0) < 2) return [] as MailboxMessage[];
+  return messages.value
+    .filter(msg => threadRoots.value.get(msg.id) === root)
+    .slice()
+    .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0));
+});
+
+/**
+ * 列表行所属会话的邮件数（≤1 表示单独一封，不显示角标）。
+ *
+ * @param row 行数据
+ */
+function threadCountOf(row: Record<string, unknown>): number {
+  const root = threadRoots.value.get(String(row.id ?? ''));
+  return root ? (threadCounts.value.get(root) ?? 0) : 0;
+}
+
+/**
+ * 打开会话里的另一封邮件（模板里需要把类型收窄成行记录）。
+ *
+ * @param msg 邮件
+ */
+function openThreadMessage(msg: MailboxMessage): void {
+  void openMessage(msg as unknown as Record<string, unknown>);
+}
+
 /** 未读数上报外层（索引行 / 页签角标） */
 watch(folderUnread, value => emit('unread', value), { immediate: true });
 
@@ -490,7 +730,8 @@ const consoleLabel = computed(() => (isEmail.value ? '网页版邮箱' : '服务
  * 只保留排版与图片。</p>
  */
 const htmlDocument = computed(() => {
-  const body = activeMessage.value?.content || activeMessage.value?.preview || '';
+  const message = activeMessage.value;
+  const body = inlineImagesOf(message?.content || message?.preview || '', message?.inlineImages);
   return [
     '<!doctype html><html><head><meta charset="utf-8">',
     '<meta name="referrer" content="no-referrer"><base target="_blank">',
@@ -504,37 +745,92 @@ const htmlDocument = computed(() => {
   ].join('');
 });
 
-/** 打开时加载概览 */
+/**
+ * 把正文里的 {@code cid:} 引用换成内嵌 data URI。
+ *
+ * <p>邮件内嵌图（logo、签名图）以 Content-ID 引用，脱离邮件环境后
+ * {@code cid:} 无法解析，全部显示成裂图。后端取详情时已把可用的内嵌图转成
+ * data URI（带体积上限），这里只做替换；超限没带的保留原引用，表现为单张裂图。</p>
+ *
+ * @param html   正文 HTML
+ * @param images Content-ID → data URI
+ * @returns 替换后的 HTML
+ */
+function inlineImagesOf(html: string, images?: Record<string, string> | null): string {
+  if (!html || !images) return html;
+  const lookup = (raw: string): string | undefined => {
+    let cid = raw;
+    try {
+      cid = decodeURIComponent(raw);
+    } catch {
+      cid = raw;
+    }
+    return images[cid.replace(/^<|>$/g, '')] ?? images[raw];
+  };
+  return html
+    .replace(/(src|background)\s*=\s*(["'])cid:([^"']+)\2/gi, (whole, attr: string, quote: string, cid: string) => {
+      const data = lookup(cid);
+      return data ? `${attr}=${quote}${data}${quote}` : whole;
+    })
+    .replace(/url\(\s*(["']?)cid:([^)"']+)\1\s*\)/gi, (whole, _quote: string, cid: string) => {
+      const data = lookup(cid);
+      return data ? `url(${data})` : whole;
+    });
+}
+
+/** 账号变化（含首次挂载）时重置并加载 */
 watch(
-  () => props.modelValue,
-  open => {
-    if (!open) return;
+  () => props.account?.accountId,
+  accountId => {
     mode.value = 'list';
     autoComposeDone.value = false;
     messages.value = [];
     activeMessage.value = null;
+    selectedIds.value = new Set();
     keyword.value = '';
     // 每次进入都从「全量 + 未读优先」开始，避免上次的筛选把新邮件藏起来
     onlyUnread.value = false;
     preferUnread.value = true;
     resetForm();
-    void reload();
+    if (!accountId) {
+      overview.value = null;
+      folders.value = [];
+      activeFolder.value = '';
+      return;
+    }
+    // 进工作台只读本地缓存：不自动建 IMAP 连接，用户点「同步」才拉远程
+    void loadFromCache();
+    void pruneExpired();
+  },
+  { immediate: true },
+);
+
+// 侧栏切换文件夹：只读该文件夹缓存，不自动建连（同步仍由按钮触发）
+watch(
+  () => props.folder,
+  key => {
+    const next = String(key ?? '').trim();
+    if (!next || next === activeFolder.value) return;
+    activeFolder.value = next;
+    mode.value = 'list';
+    activeMessage.value = null;
+    void loadCachedMessages();
   },
 );
 
 /**
- * 抽屉重新可见时静默刷新一次。
+ * 切回浏览器标签时提示有新内容（不自动请求远程）。
  *
- * <p>不做定时轮询：IMAP 每次都要建连 / 登录，轮询会拖慢服务端并让连接被限流。
- * 用户切回浏览器标签时补一次最新即可。</p>
+ * <p>策略（2026-12-10 用户定版）：进入工作台只读本地缓存，只有点「同步」
+ * 才拉远程；切标签这类隐式动作只点亮提示，不偷偷建 IMAP 连接。</p>
  */
 function onVisibilityChange(): void {
-  if (document.visibilityState === 'visible' && props.modelValue) {
-    void refreshQuiet();
+  if (document.visibilityState === 'visible' && props.account?.accountId) {
+    pendingPush.value = true;
   }
 }
 
-/** 抽屉打开期间监听账号页统一 SSE：该账号有新邮件 / 新短信到达时静默刷新列表（不弹加载态） */
+/** 抽屉打开期间监听账号页统一 SSE：该账号有新邮件 / 新短信到达时点亮同步提示 */
 let unsubMailboxPush: (() => void) | null = null;
 
 /**
@@ -545,9 +841,9 @@ let unsubMailboxPush: (() => void) | null = null;
 function onMailboxPush(msg: { data?: unknown }): void {
   const payload = (msg?.data || {}) as { accountId?: string };
   if (payload.accountId && payload.accountId === props.account?.accountId) {
-    void refreshQuiet();
-    // 推送联动：新邮件/短信里若带验证码，直接弹通知提供一键复制，
-    // 用户不必打开抽屉翻列表（收码场景的最短路径）
+    // 不自动拉远程：只标记「有新邮件」，由用户点「同步」决定何时建连
+    pendingPush.value = true;
+    // 推送联动：新邮件/短信里若带验证码，直接弹通知提供一键复制（收码场景的最短路径）
     void notifyIncomingCode();
   }
 }
@@ -558,7 +854,7 @@ let lastCodeNotifyId = '';
 /**
  * 新邮件 / 新短信到达时拉一次收件箱最新几条，检测验证码并弹通知。
  *
- * <p>独立于 {@link refreshQuiet}：抽屉关着、或用户停在详情/写信页时
+ * <p>独立于「同步」按钮：用户停在详情/写信页时列表不会刷新，
  * 列表不一定被刷新，这里自己拉一次才能保证通知及时。失败静默，
  * 不与列表刷新抢错误提示。</p>
  */
@@ -639,8 +935,76 @@ function reconnectPush(): void {
   void reload();
 }
 
+/**
+ * 焦点是否在输入类元素里（此时不接管单键快捷键）。
+ *
+ * @param target 事件目标
+ */
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = (el.tagName || '').toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+}
+
+/**
+ * 列表内上下移动选中（对齐 Flectar 的 ↑/↓）。
+ *
+ * @param delta 方向：1 下一封、-1 上一封
+ */
+function moveSelection(delta: number): void {
+  if (!messages.value.length) return;
+  const currentId = activeMessage.value?.id;
+  const index = currentId ? messages.value.findIndex(item => item.id === currentId) : -1;
+  const next = Math.min(messages.value.length - 1, Math.max(0, index + delta));
+  const row = messages.value[next];
+  if (!row || row.id === currentId) return;
+  void openMessage(row as unknown as Record<string, unknown>);
+}
+
+/**
+ * 键盘操作（对齐 Flectar Shortcuts）。
+ *
+ * <p>{@code Ctrl/⌘+K} 聚焦搜索、{@code ↑/↓} 上下选信、{@code A} 归档、
+ * {@code Delete/Backspace} 删除；输入类元素内全部让位给原生行为。</p>
+ *
+ * @param event 键盘事件
+ */
+function onKeydown(event: KeyboardEvent): void {
+  if (isTypingTarget(event.target)) return;
+  const ctrl = event.ctrlKey || event.metaKey;
+  if (ctrl && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    searchInput.value?.focus();
+    searchInput.value?.select();
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    moveSelection(1);
+    return;
+  }
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    moveSelection(-1);
+    return;
+  }
+  if (!ctrl && !event.altKey && event.key.toLowerCase() === 'a') {
+    if (!activeMessage.value || !archiveFolder.value) return;
+    event.preventDefault();
+    archiveMessage();
+    return;
+  }
+  if (!ctrl && (event.key === 'Delete' || event.key === 'Backspace')) {
+    if (!activeMessage.value) return;
+    event.preventDefault();
+    void removeMessage();
+  }
+}
+
 onMounted(() => {
   document.addEventListener('visibilitychange', onVisibilityChange);
+  document.addEventListener('keydown', onKeydown);
   const events = useAccountEvents();
   const unsubs = [
     events.subscribe('account', 'new-mail', onMailboxPush),
@@ -654,6 +1018,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
+  document.removeEventListener('keydown', onKeydown);
   unsubMailboxPush?.();
   unsubMailboxPush = null;
   if (codeTickTimer) {
@@ -667,86 +1032,136 @@ onBeforeUnmount(() => {
 });
 
 /**
- * 静默刷新：不显示加载态、不弹错误提示，避免打断正在阅读的用户。
- */
-async function refreshQuiet(): Promise<void> {
-  if (mode.value !== 'list') {
-    void refreshFolderCounters();
-    return;
-  }
-  await loadOverview(true);
-  await reloadMessages(true);
-}
-
-/**
  * 切换「只看未读」。
  */
 function toggleOnlyUnread(): void {
   onlyUnread.value = !onlyUnread.value;
   mode.value = 'list';
   activeMessage.value = null;
-  void reloadMessages();
+  void loadCachedMessages();
 }
 
 /**
- * 重新加载概览与当前文件夹。
- */
-async function reload(quiet = false): Promise<void> {
-  await loadOverview(quiet);
-  await reloadMessages(quiet);
-}
-
-/**
- * 加载概览并确定默认文件夹。
+ * 手动同步：拉概览与当前文件夹。
  *
- * @param quiet 静默刷新（不显示加载态、不弹错误）
+ * <p>这是**唯一**会主动建立 IMAP 连接的入口（另有打开单封邮件时按需取详情）。
+ * 进工作台、切文件夹、切标签都只读本地缓存。</p>
+ *
+ * @param quiet 静默刷新（不显示加载态、不弹错误，用于写操作后刷新）
  */
-async function loadOverview(quiet = false): Promise<void> {
+async function syncAll(quiet = false): Promise<void> {
   const account = props.account;
-  if (!account?.accountId) {
-    overview.value = null;
-    folders.value = [];
-    return;
-  }
-  if (!quiet) loadingOverview.value = true;
+  if (!account?.accountId || syncing.value) return;
+  syncing.value = true;
+  if (!quiet && !overview.value) loadingOverview.value = true;
   try {
     const data = await getMailboxOverview(account.accountId);
-    overview.value = data;
-    folders.value = data?.folders ?? [];
-    if (!folders.value.some(folder => folder.key === activeFolder.value)) {
-      const inbox = folders.value.find(folder => folder.role === 'INBOX');
-      activeFolder.value = inbox?.key || folders.value[0]?.key || '';
-    }
+    applyOverview(data);
+    if (data) await writeCachedOverview(account.accountId, data);
+    await syncMessages(quiet);
+    pendingPush.value = false;
   } catch (e: any) {
-    if (quiet) return;
-    overview.value = null;
-    folders.value = [];
-    message.error(e?.message || (isEmail.value ? '收信箱连接失败' : '短信通道连接失败'));
+    if (!quiet) message.error(e?.message || (isEmail.value ? '同步邮箱失败' : '同步短信失败'));
   } finally {
-    // 短信没有收件箱：首次概览回来后直接进写短信，别停在「没有邮件」的空列表。
-    // 只判一次，之后的静默刷新 / 重试都不会打断用户正在编辑的内容。
-    if (!autoComposeDone.value && overview.value) {
-      autoComposeDone.value = true;
-      if (!isEmail.value && !activeFolder.value) mode.value = 'compose';
-    }
+    syncing.value = false;
     if (!quiet) loadingOverview.value = false;
   }
 }
 
+/** 兼容旧调用名：刷新即同步（保留给写操作后的刷新调用点） */
+async function reload(quiet = false): Promise<void> {
+  await syncAll(quiet);
+}
+
 /**
- * 重新从第一页取信。
+ * 应用概览（远程或缓存），并确定当前文件夹。
+ *
+ * @param data 概览
+ */
+function applyOverview(data: MailboxOverview | null): void {
+  overview.value = data;
+  folders.value = data?.folders ?? [];
+  emit('folders', folders.value);
+  if (!folders.value.some(folder => folder.key === activeFolder.value)) {
+    const inbox = folders.value.find(folder => folder.role === 'INBOX');
+    activeFolder.value = inbox?.key || folders.value[0]?.key || '';
+    emit('folder-change', activeFolder.value);
+  }
+  // 短信没有收件箱：拿到概览后直接进写短信，别停在空列表
+  if (!autoComposeDone.value && data) {
+    autoComposeDone.value = true;
+    if (!isEmail.value && !activeFolder.value) mode.value = 'compose';
+  }
+}
+
+/**
+ * 只读本地缓存（进入工作台 / 切文件夹）：不发任何远程请求。
+ */
+async function loadFromCache(): Promise<void> {
+  const account = props.account;
+  if (!account?.accountId) {
+    overview.value = null;
+    folders.value = [];
+    messages.value = [];
+    return;
+  }
+  loadingOverview.value = true;
+  try {
+    const cached = await readCachedOverview(account.accountId);
+    applyOverview(cached);
+  } finally {
+    loadingOverview.value = false;
+  }
+  await loadCachedMessages();
+}
+
+/**
+ * 本地筛选：缓存没有服务端 SEARCH，只能在已加载集合里按未读 / 关键词过滤。
+ *
+ * @param rows 缓存行
+ * @returns 过滤后的行
+ */
+function filterLocal(rows: MailboxMessage[]): MailboxMessage[] {
+  const kw = keyword.value.trim().toLowerCase();
+  return rows.filter(row => {
+    if (onlyUnread.value && !row.unread) return false;
+    if (!kw) return true;
+    return [row.subject, row.from, row.to, row.preview].some(value => (value || '').toLowerCase().includes(kw));
+  });
+}
+
+/**
+ * 装载当前文件夹的本地缓存（不发远程请求）。
+ */
+async function loadCachedMessages(): Promise<void> {
+  const account = props.account;
+  if (!account?.accountId || !activeFolder.value) {
+    messages.value = [];
+    hasMore.value = false;
+    lastSyncAt.value = null;
+    return;
+  }
+  const cached = await readCachedMessages(account.accountId, activeFolder.value);
+  messages.value = filterLocal(cached);
+  hasMore.value = false;
+  lastSyncAt.value = await readSyncStamp(account.accountId, activeFolder.value);
+}
+
+/**
+ * 拉取当前文件夹第一页并写回缓存。
  *
  * @param quiet 静默刷新（不显示加载态、不弹错误）
  */
-async function reloadMessages(quiet = false): Promise<void> {
-  if (!props.account?.accountId || !activeFolder.value) {
+async function syncMessages(quiet = false): Promise<void> {
+  const account = props.account;
+  if (!account?.accountId || !activeFolder.value) {
     messages.value = [];
     hasMore.value = false;
     return;
   }
   if (!quiet) loadingMessages.value = true;
   try {
-    const rows = await listMailboxMessages(props.account.accountId, {
+    const rows = await listMailboxMessages(account.accountId, {
       folder: activeFolder.value,
       limit: PAGE_SIZE,
       offset: 0,
@@ -757,14 +1172,22 @@ async function reloadMessages(quiet = false): Promise<void> {
     });
     messages.value = rows ?? [];
     hasMore.value = messages.value.length >= PAGE_SIZE;
+    // 写回本地：下次进入直接读缓存，不再等 IMAP
+    await writeCachedMessages(account.accountId, activeFolder.value, messages.value);
+    const folder = folders.value.find(item => item.key === activeFolder.value);
+    await stampSync(account.accountId, activeFolder.value, folder?.total, folder?.unread);
+    lastSyncAt.value = Date.now();
   } catch (e: any) {
     if (quiet) return;
-    messages.value = [];
-    hasMore.value = false;
     message.error(e?.message || (isEmail.value ? '收取邮件失败' : '读取消息失败'));
   } finally {
     if (!quiet) loadingMessages.value = false;
   }
+}
+
+/** 兼容旧调用名：重新拉列表即同步当前文件夹 */
+async function reloadMessages(quiet = false): Promise<void> {
+  await syncMessages(quiet);
 }
 
 /**
@@ -787,6 +1210,10 @@ async function loadMore(): Promise<void> {
     const next = rows ?? [];
     messages.value = [...messages.value, ...next];
     hasMore.value = next.length >= PAGE_SIZE;
+    // 追加页也写缓存：翻过的位置下次直接读，不再从第一页重拉
+    if (props.account?.accountId) {
+      await writeCachedMessages(props.account.accountId, activeFolder.value, next);
+    }
   } catch (e: any) {
     message.error(e?.message || '加载更多失败');
   } finally {
@@ -797,35 +1224,54 @@ async function loadMore(): Promise<void> {
 /**
  * 切换文件夹。
  *
+ * <p>只读该文件夹的本地缓存，不自动同步：同步由用户点「同步」触发。</p>
+ *
  * @param key 服务端文件夹名
  */
 function selectFolder(key: string): void {
   if (activeFolder.value === key) return;
   activeFolder.value = key;
   mode.value = 'list';
-  void reloadMessages();
+  activeMessage.value = null;
+  emit('folder-change', key);
+  void loadCachedMessages();
 }
 
 /**
  * 打开一封邮件详情。
  *
+ * <p>先读本地缓存（读过的邮件离线可看），随后仍拉一次远程：
+ * 点击邮件本身就是显式动作，且缓存里的正文与已读状态可能已过期。</p>
+ *
  * @param row 行数据
  */
 async function openMessage(row: Record<string, unknown>): Promise<void> {
+  const account = props.account;
   const id = String(row.id ?? '');
-  if (!id || !props.account?.accountId) return;
+  if (!id || !account?.accountId) return;
   mode.value = 'detail';
   activeMessage.value = { ...(row as unknown as MailboxMessage) };
   loadingMessage.value = true;
+  let hadCache = false;
   try {
-    const detail = await getMailboxMessage(props.account.accountId, id, activeFolder.value);
+    const cached = await readCachedMessage(account.accountId, activeFolder.value, id);
+    if (cached) {
+      activeMessage.value = cached;
+      hadCache = true;
+      loadingMessage.value = false;
+    }
+    const detail = await getMailboxMessage(account.accountId, id, activeFolder.value);
     activeMessage.value = detail;
+    await writeCachedMessages(account.accountId, activeFolder.value, [detail]);
     // 打开即视为已读（与主流邮件客户端一致）；只读来源静默失败，不影响阅读
     if (detail?.unread && overview.value?.modifiable) {
       void autoMarkRead(detail);
     }
   } catch (e: any) {
-    message.error(e?.message || (isEmail.value ? '读取邮件失败' : '读取消息失败'));
+    // 远程失败但本地有缓存：保留缓存内容继续展示，只提示一次
+    if (!hadCache) {
+      message.error(e?.message || (isEmail.value ? '读取邮件失败' : '读取消息失败'));
+    }
   } finally {
     loadingMessage.value = false;
   }
@@ -899,6 +1345,7 @@ async function removeMessage(): Promise<void> {
   deletingMessage.value = true;
   try {
     await deleteMailboxMessage(account.accountId, current.id, activeFolder.value);
+    await removeCachedMessage(account.accountId, activeFolder.value, current.id);
     message.success(isEmail.value ? '邮件已删除' : '消息已删除');
     mode.value = 'list';
     activeMessage.value = null;
@@ -908,6 +1355,217 @@ async function removeMessage(): Promise<void> {
     message.error(e?.message || (isEmail.value ? '删除邮件失败' : '删除消息失败'));
   } finally {
     deletingMessage.value = false;
+  }
+}
+
+/**
+ * 可移动的目标文件夹：排除当前文件夹，其余全部可作目标。
+ */
+const moveTargets = computed(() => folders.value.filter(folder => folder.key !== activeFolder.value));
+
+/** 归档文件夹（服务端有 ARCHIVE 角色时才显示「归档」按钮） */
+const archiveFolder = computed(() => folders.value.find(folder => folder.role === 'ARCHIVE'));
+
+/** 标星进行中 */
+const flagging = ref(false);
+/** 移动 / 归档进行中 */
+const moving = ref(false);
+
+/**
+ * 切换标星。
+ *
+ * <p>先按目标状态本地更新再落服务端：IMAP 往返几百毫秒，按钮必须有即时反馈；
+ * 失败回滚并给出原因（只读来源会明确报「不支持」）。</p>
+ */
+async function toggleFlag(): Promise<void> {
+  const account = props.account;
+  const current = activeMessage.value;
+  if (!account?.accountId || !current || flagging.value) return;
+  const target = !current.flagged;
+  flagging.value = true;
+  try {
+    await flagMailboxMessage(account.accountId, current.id, activeFolder.value, target);
+    current.flagged = target;
+    const hit = messages.value.find(item => item.id === current.id);
+    if (hit) hit.flagged = target;
+    message.success(target ? '已标星' : '已取消标星');
+  } catch (e: any) {
+    message.error(e?.message || '修改标星状态失败');
+  } finally {
+    flagging.value = false;
+  }
+}
+
+/**
+ * 移动到指定文件夹（归档复用同一条链路）。
+ *
+ * @param targetFolder 目标文件夹的服务端名
+ */
+async function moveTo(targetFolder: string): Promise<void> {
+  const account = props.account;
+  const current = activeMessage.value;
+  if (!account?.accountId || !current || !targetFolder || moving.value) return;
+  if (targetFolder === activeFolder.value) return;
+  moving.value = true;
+  try {
+    await moveMailboxMessage(account.accountId, current.id, activeFolder.value, targetFolder);
+    await removeCachedMessage(account.accountId, activeFolder.value, current.id);
+    const label = folders.value.find(folder => folder.key === targetFolder)?.name || targetFolder;
+    message.success(`已移动到「${label}」`);
+    mode.value = 'list';
+    activeMessage.value = null;
+    await reloadMessages();
+    void refreshFolderCounters();
+  } catch (e: any) {
+    message.error(e?.message || '移动邮件失败');
+  } finally {
+    moving.value = false;
+  }
+}
+
+/**
+ * 工具栏下拉选择目标文件夹。
+ *
+ * <p>原生 select 选中后立刻复原成占位项：它的语义是「执行一次动作」，
+ * 不是「表示当前所在文件夹」。</p>
+ *
+ * @param event change 事件
+ */
+function onMoveChange(event: Event): void {
+  const select = event.target as HTMLSelectElement;
+  const target = select.value;
+  select.value = '';
+  if (target) void moveTo(target);
+}
+
+/** 归档：移动到 ARCHIVE 角色的文件夹 */
+function archiveMessage(): void {
+  const target = archiveFolder.value;
+  if (target) void moveTo(target.key);
+}
+
+/**
+ * 表格勾选变化。
+ *
+ * <p>记 id 而不是行对象：vxe 的勾选带 {@code reserve}，翻页 / 追加加载后仍保留
+ * 之前页选中的行，按 id 记录才能跨页批量且不受行快照影响。</p>
+ *
+ * @param rows 当前勾选行（含已保留的历史页行）
+ */
+function onSelectionChange(rows: Record<string, unknown>[]): void {
+  selectedIds.value = new Set(rows.map(row => String(row.id ?? '')).filter(Boolean));
+}
+
+/** 清空勾选（批量完成或用户取消） */
+function clearSelection(): void {
+  mailboxTable.value?.clearAllSelection?.();
+  selectedIds.value = new Set();
+}
+
+/** 当前勾选的 id 列表（批量入口统一用它，不依赖行对象） */
+function selectedIdList(): string[] {
+  return Array.from(selectedIds.value);
+}
+
+/**
+ * 批量标为已读。
+ *
+ * <p>IMAP 每个动作都要建一次连接，因此逐封串行、单封失败不中断，
+ * 最后按成功数汇报，不假装全部成功。</p>
+ */
+async function batchMarkSeen(): Promise<void> {
+  const account = props.account;
+  const ids = selectedIdList();
+  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  batchBusy.value = true;
+  let done = 0;
+  try {
+    for (const id of ids) {
+      try {
+        await markMailboxMessageSeen(account.accountId, id, activeFolder.value, true);
+        done += 1;
+      } catch {
+        // 只读来源或已删除的单封失败，继续处理其余
+      }
+    }
+    if (done) {
+      message.success(`已把 ${done} 封标为已读`);
+    } else {
+      message.warning('没有可标记的邮件');
+    }
+    clearSelection();
+    await reloadMessages(true);
+    void refreshFolderCounters();
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+/** 批量标星 */
+async function batchFlag(): Promise<void> {
+  const account = props.account;
+  const ids = selectedIdList();
+  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  batchBusy.value = true;
+  let done = 0;
+  try {
+    for (const id of ids) {
+      try {
+        await flagMailboxMessage(account.accountId, id, activeFolder.value, true);
+        done += 1;
+      } catch {
+        // 同上：单封失败不影响其余
+      }
+    }
+    if (done) {
+      message.success(`已标星 ${done} 封`);
+    } else {
+      message.warning('没有可标星的邮件');
+    }
+    clearSelection();
+    await reloadMessages(true);
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+/**
+ * 批量删除（二次确认）。
+ *
+ * <p>删除是远端不可逆操作，必须先确认；成功数逐封累计。</p>
+ */
+async function batchDelete(): Promise<void> {
+  const account = props.account;
+  const ids = selectedIdList();
+  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确认删除已选的 ${ids.length} 封邮件？删除后无法从本界面恢复。`,
+    isEmail.value ? '批量删除邮件' : '批量删除消息',
+  );
+  if (!confirmed) return;
+  batchBusy.value = true;
+  let done = 0;
+  try {
+    for (const id of ids) {
+      try {
+        await deleteMailboxMessage(account.accountId, id, activeFolder.value);
+        await removeCachedMessage(account.accountId, activeFolder.value, id);
+        done += 1;
+      } catch {
+        // 单封失败继续
+      }
+    }
+    if (done) {
+      message.success(`已删除 ${done} 封`);
+    } else {
+      message.error('删除失败，请稍后重试');
+    }
+    clearSelection();
+    await reloadMessages(true);
+    void refreshFolderCounters();
+  } finally {
+    batchBusy.value = false;
   }
 }
 
@@ -927,6 +1585,11 @@ function applySeen(seen: boolean): void {
   if (folder && typeof folder.unread === 'number') {
     const next = folder.unread + (seen ? -1 : 1);
     folder.unread = Math.max(0, next);
+  }
+  // 同步本地缓存：离线时已读状态也要对得上
+  const account = props.account;
+  if (account?.accountId && current) {
+    void writeCachedMessages(account.accountId, activeFolder.value, [current]);
   }
 }
 
@@ -1034,6 +1697,32 @@ function replyMessage(): void {
   message.info('已填入原文，可直接编辑后发送');
 }
 
+/**
+ * 回复全部：收件人是发件人，抄送是原收件人与原抄送里除自己和发件人之外的地址。
+ *
+ * <p>地址按逗号/分号拆开再逐个取纯地址：IMAP 返回的是「姓名 &lt;a@b.c&gt;」文本，
+ * 直接拼回去会带出重复与自己的地址。</p>
+ */
+function replyAll(): void {
+  const current = activeMessage.value;
+  if (!current) return;
+  const self = (props.account?.username || '').toLowerCase();
+  const to = pickAddress(current.from);
+  const others = [current.to, current.cc]
+    .filter(Boolean)
+    .join(',')
+    .split(/[,;，；]/)
+    .map(item => pickAddress(item))
+    .filter(address => address && address.toLowerCase() !== self && address.toLowerCase() !== to.toLowerCase());
+  startCompose({
+    to,
+    cc: Array.from(new Set(others)).join(','),
+    subject: /^re:/i.test(current.subject || '') ? (current.subject || '') : `Re: ${current.subject || ''}`,
+    content: quoteBody(current),
+  });
+  message.info('已填入原文与全部收件人，可直接编辑后发送');
+}
+
 /** 转发：清空收件人，主题加 Fwd:，正文带引用 */
 function forwardMessage(): void {
   const current = activeMessage.value;
@@ -1049,12 +1738,13 @@ function forwardMessage(): void {
 /**
  * 进入写信。
  *
- * @param prefill 预填内容（回复 / 转发时带入）
+ * @param prefill 预填内容（回复 / 回复全部 / 转发时带入）
  */
-function startCompose(prefill?: { to?: string; subject?: string; content?: string }): void {
+function startCompose(prefill?: { to?: string; cc?: string; subject?: string; content?: string }): void {
   resetForm();
   if (prefill) {
     form.to = prefill.to ?? '';
+    form.cc = prefill.cc ?? '';
     form.subject = prefill.subject ?? '';
     form.content = prefill.content ?? '';
   }
@@ -1068,6 +1758,39 @@ function resetForm(): void {
   form.subject = '';
   form.content = '';
   form.templateCode = '';
+}
+
+/** 存草稿进行中 */
+const savingDraft = ref(false);
+
+/**
+ * 保存草稿到服务端草稿箱。
+ *
+ * <p>空表单不提交：没有收件人 / 主题 / 正文的草稿没有意义，
+ * 只会在草稿箱里堆垃圾。</p>
+ */
+async function saveDraft(): Promise<void> {
+  const account = props.account;
+  if (!account?.accountId || savingDraft.value) return;
+  if (!form.to.trim() && !form.subject.trim() && !form.content.trim()) {
+    message.warning('草稿还是空的');
+    return;
+  }
+  savingDraft.value = true;
+  try {
+    await saveMailboxDraft(account.accountId, {
+      to: form.to.trim(),
+      cc: splitAddress(form.cc),
+      subject: isEmail.value ? form.subject.trim() : undefined,
+      content: form.content,
+      contentType: 'text',
+    });
+    message.success('已存入草稿箱');
+  } catch (e: any) {
+    message.error(e?.message || '保存草稿失败');
+  } finally {
+    savingDraft.value = false;
+  }
 }
 
 /** 提交发送 */
@@ -1260,20 +1983,6 @@ async function copyCode(code: string): Promise<void> {
 }
 
 /**
- * 文件夹图标。
- *
- * @param role 文件夹角色
- * @returns 图标名
- */
-function folderIcon(role?: string): string {
-  if (role === 'SENT') return 'Promotion';
-  if (role === 'DRAFT') return 'EditPen';
-  if (role === 'JUNK') return 'Warning';
-  if (role === 'TRASH') return 'Delete';
-  return 'Message';
-}
-
-/**
  * 列表时间：今天显示时分，本年显示月日，跨年显示完整日期。
  *
  * @param at 毫秒时间戳
@@ -1302,6 +2011,128 @@ function formatFullTime(at?: number | null): string {
   if (!at) return '—';
   const date = new Date(at);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** 正在下载的附件序号（同一时刻只处理一个，避免重复点击打出多份请求） */
+const downloadingIndex = ref<number | null>(null);
+
+/**
+ * 字节数转可读体积。
+ *
+ * @param size 字节数（{@code -1} 表示未知）
+ * @returns 展示文本；未知返回空串
+ */
+function fileSize(size?: number | null): string {
+  if (size == null || size < 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = size;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${unit === 0 || value >= 10 ? Math.round(value) : value.toFixed(1)}${units[unit]}`;
+}
+
+/**
+ * 按 MIME 类型取附件图标。
+ *
+ * @param file 附件
+ * @returns 图标名
+ */
+function attachmentIcon(file: MailboxAttachment): string {
+  const type = (file.contentType || '').toLowerCase();
+  if (type.startsWith('image/')) return 'Picture';
+  if (type.startsWith('video/')) return 'VideoCamera';
+  if (type.startsWith('audio/')) return 'Headset';
+  if (type.includes('pdf')) return 'Document';
+  if (type.includes('zip') || type.includes('compress') || type.includes('archive')) return 'FolderOpened';
+  return 'Document';
+}
+
+/**
+ * 能否在应用内预览：图片 / 文本 / PDF 交给浏览器原生渲染，其余只能下载。
+ *
+ * @param file 附件
+ * @returns 可预览返回 {@code true}
+ */
+function canPreviewAttachment(file: MailboxAttachment): boolean {
+  const type = (file.contentType || '').toLowerCase();
+  return type.startsWith('image/') || type.startsWith('text/') || type.includes('pdf');
+}
+
+/**
+ * 下载附件。
+ *
+ * <p>走统一 http 客户端取 blob 再触发保存：附件接口需要登录态，
+ * 直接用 {@code <a href>} 指向接口不会带 Authorization 头。</p>
+ *
+ * @param file 附件
+ */
+async function downloadAttachment(file: MailboxAttachment): Promise<void> {
+  const account = props.account;
+  const current = activeMessage.value;
+  if (!account?.accountId || !current || downloadingIndex.value !== null) return;
+  downloadingIndex.value = file.index;
+  try {
+    const blob = await downloadMailboxAttachment(account.accountId, current.id, file.index, activeFolder.value);
+    downloadBlob(blob, file.name || `attachment-${file.index}`);
+  } catch (e: any) {
+    message.error(e?.message || '下载附件失败');
+  } finally {
+    downloadingIndex.value = null;
+  }
+}
+
+/** 导出原文进行中 */
+const exportingRaw = ref(false);
+
+/**
+ * 导出原始邮件（.eml）。
+ *
+ * <p>文件名用主题清洗后截断：主题里可能含 / \ : 等非法字符，直接用会保存失败。</p>
+ */
+async function exportRaw(): Promise<void> {
+  const account = props.account;
+  const current = activeMessage.value;
+  if (!account?.accountId || !current || exportingRaw.value) return;
+  exportingRaw.value = true;
+  try {
+    const blob = await downloadMailboxMessageRaw(account.accountId, current.id, activeFolder.value);
+    const base = (current.subject || 'mail').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim().slice(0, 60) || 'mail';
+    downloadBlob(blob, `${base}.eml`);
+  } catch (e: any) {
+    message.error(e?.message || '导出原文失败');
+  } finally {
+    exportingRaw.value = false;
+  }
+}
+
+/**
+ * 预览附件：按真实 MIME 重建 blob 后在新标签页打开。
+ *
+ * @param file 附件
+ */
+async function previewAttachment(file: MailboxAttachment): Promise<void> {
+  const account = props.account;
+  const current = activeMessage.value;
+  if (!account?.accountId || !current) return;
+  try {
+    const blob = await downloadMailboxAttachment(account.accountId, current.id, file.index, activeFolder.value);
+    const typed = new Blob([blob], { type: file.contentType || blob.type || 'application/octet-stream' });
+    const url = URL.createObjectURL(typed);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.target = '_blank';
+    anchor.rel = 'noopener';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    // 新标签页可能还在加载，延后释放 objectURL
+    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e: any) {
+    message.error(e?.message || '预览附件失败');
+  }
 }
 
 /**
@@ -1407,93 +2238,51 @@ function pad(value: number): string {
   gap: 14px;
 }
 
-.mb-folders {
+/* 第二栏（列表）：Flectar 的 list-pane-width = 390px，可被外层容器压缩 */
+.mb-list {
   display: flex;
+  flex: 0 0 390px;
+  min-width: 320px;
   flex-direction: column;
-  gap: 2px;
-  width: 152px;
-  flex: none;
-  padding-right: 10px;
-  border-right: 1px solid var(--border-subtle, #ebeef5);
+  min-height: 0;
 }
 
-.mb-folder {
+/* 第三栏（阅读 / 写信） */
+.mb-reader {
   display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 8px 9px;
-  border: 0;
-  border-radius: var(--radius-sm, 6px);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.16s var(--ease-out, ease), color 0.16s var(--ease-out, ease);
-}
-
-.mb-folder:hover {
-  background: var(--bg-fill, #f7f8fa);
-  color: var(--text-primary);
-}
-
-.mb-folder.is-on {
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
-  font-weight: 600;
-}
-
-.mb-folder-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mb-folder-badge {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--status-error, #f56c6c);
-  color: #fff;
-  font-size: 11px;
-  line-height: 16px;
-  text-align: center;
-}
-
-.mb-folder-total {
-  color: var(--text-tertiary, #909399);
-  font-size: 11px;
-  font-style: normal;
-}
-
-.mb-folder-hint {
-  padding: 10px 6px;
-  color: var(--text-tertiary, #909399);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.mb-folder-foot {
-  margin-top: auto;
-  padding-top: 8px;
-}
-
-.mb-main {
-  display: flex;
-  flex: 1;
+  flex: 1 1 0;
   min-width: 0;
   flex-direction: column;
+  min-height: 0;
+}
+
+.mb-reader-empty {
+  flex: 1;
+}
+
+/* 紧凑模式（窄容器）：两栏互斥，各占满可用宽度 */
+.mb-workspace--dense .mb-list,
+.mb-workspace--dense .mb-reader {
+  flex: 1 1 auto;
 }
 
 .mb-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   min-height: 30px;
+}
+
+/* 第二行：搜索框占满，右侧两个筛选动作 */
+.mb-toolbar--sub {
+  margin-bottom: 8px;
+}
+
+.mb-toolbar--sub .mb-search {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .mb-title {
@@ -1636,6 +2425,123 @@ function pad(value: number): string {
   font-weight: 600;
 }
 
+/* 列表里的标星标记 */
+.mb-star {
+  flex: none;
+  color: var(--el-color-warning);
+}
+
+/* 移动到文件夹：原生 select，选中即执行动作并复原占位 */
+.mb-move {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mb-select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mb-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 批量条：勾选后出现在表格上方 */
+.mb-batch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mb-batch-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* 同步状态：上次同步时间 + 新内容提示 */
+.mb-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.mb-sync-hint {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-style: normal;
+}
+
+/* 会话：列表角标 + 阅读区线程条 */
+.mb-thread-badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.mb-thread {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.mb-thread-title {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.mb-thread-item {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.mb-thread-item:hover {
+  border-color: var(--border-subtle);
+}
+
+.mb-thread-item.is-on {
+  border-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+}
+
+/* 仅读屏可见：给原生 select 一个可访问名称 */
+.mb-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .mb-preview {
   margin-top: 1px;
   color: var(--text-tertiary, #909399);
@@ -1683,16 +2589,45 @@ function pad(value: number): string {
   word-break: break-all;
 }
 
+/* 附件行：文件名 + 体积 + 预览/下载；名字超长省略，按钮不被挤走 */
 .mb-attachments {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mb-attach {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.mb-attach-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-attach-size {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-style: normal;
 }
 
 .mb-attach-tip {
   flex: 1 0 100%;
   font-size: 11px;
-  color: var(--text-tertiary, #94a3b8);
+  color: var(--text-tertiary);
+}
+
+.mb-size {
+  margin-left: 4px;
+  color: var(--text-tertiary);
+  font-style: normal;
 }
 
 /* ---------- 验证码工作台：详情横幅 + 列表胶囊 ---------- */

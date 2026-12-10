@@ -21,14 +21,15 @@ export interface KeyStrategy {
   description: string
 }
 
-// 多 Key 负载均衡策略
+// 多 Key 负载均衡策略（与后端 MultiKeyChatClient.Strategy 一一对应：
+// failover / round_robin / random / smart / least_used / weighted；其它值后端回落 failover）
 export const KEY_STRATEGIES: KeyStrategy[] = [
-  { name: 'failover', display_name: '故障转移（优先使用第一个可用Key）', description: '按序取第一个可用Key，失败后自动切换到下一个' },
-  { name: 'round_robin', display_name: '轮询（依次使用所有Key）', description: '依次使用所有Key，实现负载均衡' },
-  { name: 'weighted', display_name: '权重（按权重分配Key）', description: '按权重分配Key，权重越高被选中的概率越大' },
-  { name: 'latency', display_name: '延迟（按响应速度分配）', description: '优先选择响应速度快的Key' },
-  { name: 'cost', display_name: '成本（按成本最低分配）', description: '优先选择成本最低的Key' },
-  { name: 'hybrid', display_name: '混合（综合延迟和成本）', description: '综合考虑延迟和成本，智能分配Key' },
+  { name: 'failover', display_name: '顺序（优先使用第一个可用 Key）', description: '按序取第一个可用 Key，失败后自动切换到下一个' },
+  { name: 'round_robin', display_name: '轮询（依次使用所有 Key）', description: '依次使用所有 Key，实现负载均衡' },
+  { name: 'random', display_name: '随机', description: '在可用 Key 中等概率挑选，避免请求总压在同一把 Key 上' },
+  { name: 'smart', display_name: '智能', description: '按配额余量、成功率与使用次数打分择优，避免压在快用尽的 Key 上' },
+  { name: 'least_used', display_name: '最少使用', description: '优先选择累计调用次数最少的 Key' },
+  { name: 'weighted', display_name: '权重', description: '按每个 Key 配置的权重分配请求，权重越高越常被选中' },
 ]
 
 // 认证方式：决定出站请求如何携带 API Key
@@ -411,6 +412,13 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // TokenRouter：OpenAI 兼容聚合网关（/v1/models 实测 160 个模型）。上游是 new-api
   // 二次开发实例，模型名带 `<厂商>/<模型>` 前缀；额度不足时上游回 403 insufficient_user_quota。
   { id: 'tokenrouter', name: 'TokenRouter', description: '聚合 API，OpenAI 兼容网关，一个 Key 调多家模型', protocol: 'openai', defaultApiUrl: 'https://api.tokenrouter.com/v1', keywords: ['token', 'router', '网关'] },
+  // Coarena：电脑 / 手机操作竞技场 Coarena 的 Model API，OpenAI 兼容（/api/v1），
+  // 同一把 Key 也可走 Anthropic 兼容（/api）。免费档每天有固定美元额度，
+  // 付费档模型回 402 payment_required（报文点名免费档可用模型）。
+  { id: 'coarena', name: 'Coarena', description: '电脑 / 手机操作竞技场的 Model API，OpenAI 兼容，免费档每天有美元额度', protocol: 'openai', defaultApiUrl: 'https://coarena.ai/api/v1', apiKeyUrl: 'https://coarena.ai/account/api/keys', keywords: ['coarena', 'coasty', '竞技场', 'arena'] },
+  // FortyTwo Network：去中心化推理网络，OpenAI 兼容（/v1），Key 形如 sk-ft-v2-<uuid>.<sig>.<sig>。
+  // 模型 id 自带厂商前缀（deepseek/… 、qwen/…）；`<模型>:free` 是免费档，但强制采集数据。
+  { id: 'fortytwo', name: 'FortyTwo Network', description: '去中心化推理网络，OpenAI 兼容，模型带 :free 免费档（强制数据采集）', protocol: 'openai', defaultApiUrl: 'https://api.fortytwo.network/v1', keywords: ['fortytwo', '42', '去中心化', 'network'] },
   // 免费渠道＝渠道管理的统一入口：模型取自渠道管理里所有已开启的模型，调用时按模型
   // 自动切换到对应渠道的上游地址与凭据。它没有自己的上游地址，模板不带 defaultApiUrl，
   // 表单也不再要求填写（地址/Key 都在渠道管理维护）。
@@ -518,6 +526,13 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // 在浏览器里完成推理，后端只维护目录、不参与对话路由。
   { id: 'web', name: '浏览器推理（Web）', description: '模型脚本在浏览器端动态加载并推理，不经服务端转发', protocol: 'openai', keywords: ['web', 'browser', '浏览器', '前端推理', 'wasm'], defaultAuthMode: 'none' },
 
+  // 本机常驻推理服务：端口为各家默认值，OpenAI 兼容、无上游 Key（auth=none），
+  // 模型目录由各自 /v1/models 返回；地址可在表单里改成实际监听地址。
+  { id: 'lmstudio', name: 'LM Studio', description: '本机 LM Studio 推理服务（默认 http://localhost:1234/v1），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'http://localhost:1234/v1', defaultAuthMode: 'none', keywords: ['lmstudio', 'lm studio', '本地推理'] },
+  { id: 'vllm', name: 'vLLM', description: '本机 vLLM 推理服务（默认 http://localhost:8000/v1），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'http://localhost:8000/v1', defaultAuthMode: 'none', keywords: ['vllm', '本地推理'] },
+  { id: 'jan', name: 'Jan', description: '本机 Jan 桌面应用推理服务（默认 http://localhost:1337/v1），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'http://localhost:1337/v1', defaultAuthMode: 'none', keywords: ['jan', '本地推理'] },
+  { id: 'koboldcpp', name: 'KoboldCpp', description: '本机 KoboldCpp 推理服务（默认 http://localhost:5001/v1），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'http://localhost:5001/v1', defaultAuthMode: 'none', keywords: ['kobold', 'koboldcpp', '本地推理'] },
+
   // ===== 自建网关 / 中转 =====
   // 这两类都是「自建部署」：没有统一的上游地址，地址填自己的部署域名，Key 用该实例签发的令牌。
   { id: 'newapi', name: 'New API', description: '开源自建 AI 网关（One API 增强版），地址填自己的部署域名', protocol: 'openai', keywords: ['new-api', 'newapi', 'one-api', '网关', '聚合', '中转'] },
@@ -617,6 +632,25 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   { id: 'zai', name: 'Z.AI', description: '智谱 GLM 国际站 API（Z.AI）', protocol: 'openai', defaultApiUrl: 'https://api.z.ai/api/paas/v4', keywords: ['z', 'ai'] },
   { id: 'zai-coding-plan', name: 'Z.AI Coding Plan', description: '智谱 GLM 编程套餐端点', protocol: 'openai', defaultApiUrl: 'https://api.z.ai/api/coding/paas/v4', keywords: ['z', 'ai', 'coding', 'plan'] },
   { id: 'zenmux', name: 'ZenMux', description: '多模型统一网关（zenmux.ai）', protocol: 'openai', defaultApiUrl: 'https://zenmux.ai/api/v1', keywords: ['zenmux'] },
+
+  // ===== 官方 / 托管推理（2026-12-10 补；端点实测回 JSON 鉴权错误，正文非桩） =====
+  { id: 'reka', name: 'Reka', description: 'Reka AI 多模态模型官方 API，OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.reka.ai/v1', keywords: ['reka', 'reka-core'] },
+  { id: 'nscale', name: 'Nscale', description: 'Nscale GPU 云推理服务（inference.api.nscale.com），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://inference.api.nscale.com/v1', keywords: ['nscale', 'gpu', '云'] },
+  { id: 'atlascloud', name: 'AtlasCloud', description: 'AtlasCloud 模型推理聚合（atlascloud.ai），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.atlascloud.ai/v1', keywords: ['atlas', 'atlascloud'] },
+
+  // ===== 中转 / 聚合（2026-12-10 补） =====
+  // 收录口径：端点必须实测能回 OpenAI 兼容的 /v1/models。判定以**响应体**为准——
+  // 本机网络对少数域名会回 text/plain 的桩响应（models.github.ai 实测回 "OK"），
+  // 只看 HTTP 200 会把死站当活站，所以只登记能拿到 JSON 模型列表或 JSON 鉴权错误的。
+  { id: 'gptgod', name: 'GPTGod', description: 'GPTGod 聚合中转（api.gptgod.online），/v1/models 公开返回模型目录', protocol: 'openai', defaultApiUrl: 'https://api.gptgod.online/v1', keywords: ['gptgod', '中转', '聚合'] },
+  { id: 'dmxapi', name: 'DMXAPI', description: 'DMXAPI 中转平台（dmxapi.cn），一个 Key 调多家模型', protocol: 'openai', defaultApiUrl: 'https://www.dmxapi.cn/v1', keywords: ['dmx', 'dmxapi', '中转'] },
+  { id: 'gptsapi', name: 'GPTsAPI', description: 'GPTsAPI 中转平台（gptsapi.net），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.gptsapi.net/v1', keywords: ['gptsapi', 'gpts', '中转'] },
+  { id: 'chatanywhere', name: 'ChatAnywhere', description: 'ChatAnywhere 中转平台（chatanywhere.tech），OpenAI 兼容，Key 在其站点申请', protocol: 'openai', defaultApiUrl: 'https://api.chatanywhere.tech/v1', keywords: ['chatanywhere', 'anywhere', '中转'] },
+  // CometAPI：本机出口 IP 被上游按地区拦截（403 region_restricted），端点本身真实存在
+  { id: 'cometapi', name: 'CometAPI', description: 'CometAPI 多模型聚合（cometapi.com），OpenAI 兼容；部分地区受上游区域限制', protocol: 'openai', defaultApiUrl: 'https://api.cometapi.com/v1', keywords: ['comet', 'cometapi', '聚合'] },
+  { id: 'oaipro', name: 'OAIPRO', description: 'OAIPRO 中转平台（oaipro.com），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.oaipro.com/v1', keywords: ['oaipro', '中转'] },
+  { id: 'gptge', name: 'GPTGE', description: 'GPTGE 中转平台（gpt.ge），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.gpt.ge/v1', keywords: ['gptge', '中转'] },
+  { id: 'chatfire', name: 'ChatFire', description: 'ChatFire 中转平台（chatfire.cn），OpenAI 兼容', protocol: 'openai', defaultApiUrl: 'https://api.chatfire.cn/v1', keywords: ['chatfire', '中转'] },
 
   // ===== 自定义 =====
 
@@ -757,6 +791,8 @@ const PROVIDER_CATEGORY_MAP: Readonly<Record<string, ProviderCategory>> = {
   commandcode: 'aggregator',
   agnes: 'aggregator',
   tokenrouter: 'aggregator',
+  coarena: 'aggregator',
+  fortytwo: 'aggregator',
   'free-channel': 'aggregator',
   'router-group': 'aggregator',
   opencode: 'aggregator',
@@ -778,6 +814,16 @@ const PROVIDER_CATEGORY_MAP: Readonly<Record<string, ProviderCategory>> = {
   'qihang-ai': 'aggregator',
   '100milionseek': 'aggregator',
   tokenrhythm: 'aggregator',
+  // 2026-12-10 补：中转 / 聚合（端点实测可回 /v1/models）
+  gptgod: 'aggregator',
+  dmxapi: 'aggregator',
+  gptsapi: 'aggregator',
+  chatanywhere: 'aggregator',
+  cometapi: 'aggregator',
+  oaipro: 'aggregator',
+  gptge: 'aggregator',
+  chatfire: 'aggregator',
+  atlascloud: 'aggregator',
   // 云厂商：云平台的模型 / 推理服务
   azure: 'cloud',
   'aws-bedrock': 'cloud',
@@ -794,11 +840,18 @@ const PROVIDER_CATEGORY_MAP: Readonly<Record<string, ProviderCategory>> = {
   wandb: 'cloud',
   amd: 'cloud',
   'ollama-cloud': 'cloud',
+  // 2026-12-10 补：GPU 云推理
+  nscale: 'cloud',
   // 本地模型：不经服务端转发，本地 / 浏览器推理
   ollama: 'local',
   onnx: 'local',
   web: 'local',
   webllm: 'local',
+  // 2026-12-10 补：本机常驻推理服务
+  lmstudio: 'local',
+  vllm: 'local',
+  jan: 'local',
+  koboldcpp: 'local',
   // 自建网关：开源自建部署，地址填自己的实例域名
   newapi: 'gateway',
   sub2api: 'gateway',
@@ -931,7 +984,7 @@ export const TYPE_TO_TASK: Record<string, string> = {
  * <p>六档：none（不思考）/ minimal（最小）/ low / medium / high / max。
  * 文案统一走 {@code common.thinkingEffort.<key>}。</p>
  */
-export const THINKING_EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'max'] as const
+export const THINKING_EFFORT_LEVELS = ['none', 'minimal', 'fast', 'low', 'medium', 'high', 'max', 'xhigh'] as const
 
 /**
  * 行内三态提示：模型名里带这些关键词时，在弹窗行内直接标出它的管线角色。

@@ -44,7 +44,34 @@
   }
 }
 
-/* 字体 */
+/* 字体
+ * 默认字体 Segoe UI 随项目内置（woff2，assets/fonts/），不依赖操作系统是否装了该字体，
+ * 各端渲染一致；中文由字体栈里的微软雅黑 / 苹方逐字回落。只有 400/600/700 三档，
+ * 500 按 CSS 字重匹配规则落到 400（与 Windows 系统版 Segoe UI 的档位一致）。 */
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/SegoeUI-Regular.woff2") format('woff2');
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/SegoeUI-Semibold.woff2") format('woff2');
+}
+@font-face {
+  font-family: "Segoe UI";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../assets/fonts/SegoeUI-Bold.woff2") format('woff2');
+}
+
+/* KoiFont 保留为可选品牌字体：声明仍在，但全局默认字体栈不引用它，
+   浏览器不会下载；需要品牌字的标题/装饰可显式 font-family: "KoiFont"。 */
 @font-face {
   font-family: "KoiFont";
   src: url("../assets/fonts/KoiFont.woff2") format('woff2');
@@ -55,8 +82,9 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  // 全局字体
-  font-family: "KoiFont", Inter, 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', '微软雅黑', Arial, sans-serif;
+  // 全局字体：与 packages/theme/src/styles/tokens.css 的 --font-family-base 同源，
+  // 末端字面量只在宿主未加载令牌时兜底。
+  font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
   // 修改鼠标
   // cursor: url("../assets/mouse/index.cur"), auto !important;
   word-break: break-word;

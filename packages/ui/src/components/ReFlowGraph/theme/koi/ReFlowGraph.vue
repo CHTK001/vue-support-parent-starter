@@ -70,7 +70,7 @@ const props = withDefaults(
   }>(),
   {
     data: () => ({ nodes: [], edges: [] }),
-    engine: "svg",
+    engine: "baklava",
     nodeTypes: () => [],
     height: "100%",
     width: "100%",

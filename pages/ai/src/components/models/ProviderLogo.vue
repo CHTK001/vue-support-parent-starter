@@ -6,6 +6,8 @@ import { MONO_DARK_ICONS, PROVIDER_ICONS } from './providerIcons'
 const props = withDefaults(defineProps<{
   pid?: string
   name?: string
+  /** 供应商显式配置的 Logo 地址（http(s)/data/应用根相对）；为空时回退品牌图标，再回退首字母 */
+  logo?: string
   /** 预设档位 32/40/48；传数字则按像素直出（模型选择器的 18px 头像位用） */
   size?: 'sm' | 'md' | 'lg' | number
 }>(), {
@@ -60,7 +62,16 @@ function assetUrl(rel: string): string {
  * 4xx 证据，干扰「生产级无未知 4xx」的判据。这里直连 .svg 消掉这条假 404；
  * 清单缺项时仍走下面的 png→svg 兜底，最坏只是退回原来的探测行为。
  */
-watch(() => props.pid, (pid) => {
+watch([() => props.logo, () => props.pid], ([logo, pid]) => {
+  // 1) 显式配置的 Logo 优先：绝对地址 / data URI 直接用，应用根相对路径拼 base
+  const custom = String(logo || '').trim()
+  if (custom) {
+    currentSrc.value = /^https?:\/\//i.test(custom) || custom.startsWith('data:')
+      ? custom
+      : assetUrl(custom)
+    return
+  }
+  // 2) 品牌图板映射
   const id = String(pid || '').toLowerCase()
   const mappedFile = PROVIDER_ICONS[id]
   // 没有品牌映射的虚拟 / 自定义供应商显示首字；有映射时使用图板中的精确文件名，

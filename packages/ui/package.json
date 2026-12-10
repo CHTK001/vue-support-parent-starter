@@ -455,6 +455,18 @@
       "types": "./src/components/ReRailSplit/index.ts",
       "default": "./src/components/ReRailSplit/index.ts"
     },
+    "./re-layout": {
+      "types": "./src/components/ReLayout/index.ts",
+      "default": "./src/components/ReLayout/index.ts"
+    },
+    "./re-settings-dialog": {
+      "types": "./src/components/ReSettingsDialog/index.ts",
+      "default": "./src/components/ReSettingsDialog/index.ts"
+    },
+    "./re-quick-pick": {
+      "types": "./src/components/ReQuickPick/index.ts",
+      "default": "./src/components/ReQuickPick/index.ts"
+    },
     "./re-element-picker": {
       "types": "./src/components/ReElementPicker/index.ts",
       "default": "./src/components/ReElementPicker/index.ts"

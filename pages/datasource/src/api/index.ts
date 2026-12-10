@@ -175,6 +175,8 @@ export interface DataSourceInfo {
   topFlag?: number | null;
   /** 共享给采集平台：1 已注册、0 未注册；采集台的数据源下拉只列已注册行 */
   sharedCollect?: number | null;
+  /** 支持 CDC 变更捕获：1 已开启、0 未开启；未开启的库不允许配置 CDC 同步任务（探测与执行都先看此开关） */
+  cdcSupported?: number | null;
 }
 
 /** 连通性测试结果 */
@@ -346,6 +348,16 @@ export function toggleDataSourceTop(id: number, top: boolean): Promise<DataSourc
  */
 export function toggleDataSourceSharedCollect(id: number, shared: boolean): Promise<DataSourceInfo> {
   return post<DataSourceInfo>(`${hubBase}/${id}/shared-collect`, undefined, { shared });
+}
+
+/**
+ * 切换数据源的「支持 CDC 变更捕获」标记。
+ * @param id      数据源 ID
+ * @param enabled true 开启、false 关闭
+ * @return 更新后的数据源
+ */
+export function toggleDataSourceCdcSupported(id: number, enabled: boolean): Promise<DataSourceInfo> {
+  return post<DataSourceInfo>(`${hubBase}/${id}/cdc-supported`, undefined, { enabled });
 }
 
 /**

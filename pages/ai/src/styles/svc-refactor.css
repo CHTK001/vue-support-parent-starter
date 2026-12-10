@@ -18,8 +18,7 @@
    ############################################################################ */
 .svc {
   /* 字体三件套：与 kb-refactor 同源，此处 mono 首位放 ui-monospace 兜底 */
-  --svc-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
-    "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  --svc-sans: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
   --svc-serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
   --svc-mono: ui-monospace, "SFMono-Regular", "SF Mono", Consolas,
     "Liberation Mono", "JetBrains Mono", monospace;
@@ -1111,6 +1110,35 @@ html.dark .svc {
 /* 分组缺失时的跳转：提示行下面单独一行，别和标签挤同一行 */
 .svc-form__act { margin-top: 6px; }
 .svc-form__hint .svc-linkbtn.is-inline { padding: 0; font-size: inherit; vertical-align: baseline; }
+
+/* 接口开关（端点级）：多选清单，一行一个，勾选框与文案基线对齐 */
+.svc-switches {
+  display: flex; flex-direction: column; gap: 2px; width: 100%;
+}
+.svc-switches .el-checkbox { margin-right: 0; }
+.svc-switches .el-checkbox__label { font-size: 12.5px; color: var(--svc-ink); }
+
+/* 接口开关弹层：每行「开关 + 名称 + 路径」，路径等宽、弱化。
+   行区必须可滚动且不越界：行是 label（点行即切开关），
+   高度溢出会把 footer 的保存按钮盖住（真实缺陷，实测 click 被 label 拦截）。 */
+.svc-eps__lead { margin: 0 0 10px; font-size: 13px; color: var(--svc-ink); }
+.svc-eps__port { color: var(--svc-ink-3); font-family: var(--svc-mono); }
+.svc-eps {
+  display: flex; flex-direction: column; gap: 2px;
+  max-height: min(46vh, 380px); overflow-y: auto;
+}
+.svc-eps__row {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+  gap: 10px; padding: 7px 8px; border-radius: var(--svc-r-sm);
+}
+.svc-eps__row:hover { background: var(--svc-surface-2); }
+.svc-eps__name { font-size: 13px; color: var(--svc-ink); }
+.svc-eps__path {
+  font-family: var(--svc-mono); font-size: 11.5px; color: var(--svc-ink-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.svc-eps__note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--svc-ink-3); }
+.svc-eps__note code { font-family: var(--svc-mono); font-size: 11px; }
 
 /* 到期快捷预设：一组可点的 chip（把「算日期」这件事从用户手里拿走） */
 .svc-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; margin-top: 6px; }

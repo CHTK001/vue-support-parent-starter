@@ -53,6 +53,7 @@ import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
 
 /* ================== 字典 ================== */
 const typeOptions = [
@@ -1163,13 +1164,13 @@ onMounted(() => {
           <ReRow :gutter="16">
             <ReCol :span="12">
               <ReFormItem label="模板编码" required>
-                <el-input v-model="tplForm.sysMessageTemplateCode" placeholder="如 order_created" :disabled="tplIsEdit" maxlength="100" />
+                <ReInput v-model="tplForm.sysMessageTemplateCode" placeholder="如 order_created" :disabled="tplIsEdit" maxlength="100" />
                 <div class="form-tip">编码全局唯一，新增后不可修改</div>
               </ReFormItem>
             </ReCol>
             <ReCol :span="12">
               <ReFormItem label="模板名称">
-                <el-input v-model="tplForm.sysMessageTemplateName" placeholder="如 订单创建通知" maxlength="100" />
+                <ReInput v-model="tplForm.sysMessageTemplateName" placeholder="如 订单创建通知" maxlength="100" />
               </ReFormItem>
             </ReCol>
           </ReRow>
@@ -1195,10 +1196,10 @@ onMounted(() => {
         <section v-if="tplForm.sysMessageChannel !== 'SMS'" class="tpl-section">
           <h4 class="tpl-section__title">邮件内容</h4>
           <ReFormItem label="标题（支持 ${变量}）">
-            <el-input v-model="tplForm.sysMessageTemplateTitle" placeholder="如 您的订单 ${orderNo} 已创建" maxlength="200" />
+            <ReInput v-model="tplForm.sysMessageTemplateTitle" placeholder="如 您的订单 ${orderNo} 已创建" maxlength="200" />
           </ReFormItem>
           <ReFormItem v-if="tplForm.sysMessageTemplateType !== 'RICHTEXT'" label="内容（支持 ${变量}）">
-            <el-input v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="6" placeholder="请输入模板内容，变量用 ${varName} 占位" />
+            <ReInput v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="6" placeholder="请输入模板内容，变量用 ${varName} 占位" />
           </ReFormItem>
           <ReFormItem v-else label="内容（富文本编辑器）">
             <div class="rich-editor">
@@ -1237,21 +1238,21 @@ onMounted(() => {
           <ReRow :gutter="16">
             <ReCol :span="12">
               <ReFormItem label="外部运营商模板码" required>
-                <el-input v-model="tplForm.sysMessageExternalCode" placeholder="如 SMS_123456789" maxlength="100" />
+                <ReInput v-model="tplForm.sysMessageExternalCode" placeholder="如 SMS_123456789" maxlength="100" />
               </ReFormItem>
             </ReCol>
             <ReCol :span="12">
               <ReFormItem label="变量说明（逗号分隔）">
-                <el-input v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
+                <ReInput v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
                 <div class="form-tip">内置变量 ${date}、${time} 由后端自动注入，无需填写</div>
               </ReFormItem>
             </ReCol>
           </ReRow>
           <ReFormItem label="短信标题（可选）">
-            <el-input v-model="tplForm.sysMessageTemplateTitle" placeholder="如 订单通知" maxlength="200" />
+            <ReInput v-model="tplForm.sysMessageTemplateTitle" placeholder="如 订单通知" maxlength="200" />
           </ReFormItem>
           <ReFormItem label="短信内容（可选）">
-            <el-input v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="3" placeholder="短信正文示例" />
+            <ReInput v-model="tplForm.sysMessageTemplateContent" type="textarea" :rows="3" placeholder="短信正文示例" />
           </ReFormItem>
         </section>
 
@@ -1259,7 +1260,7 @@ onMounted(() => {
         <section v-if="tplForm.sysMessageChannel !== 'SMS'" class="tpl-section">
           <h4 class="tpl-section__title">变量说明</h4>
           <ReFormItem label="业务变量（逗号分隔）">
-            <el-input v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
+            <ReInput v-model="tplForm.sysMessageParamSchema" placeholder="如 name,orderNo,amount" maxlength="200" />
             <div class="form-tip">内置变量 ${date}、${time} 由后端自动注入，无需在发送时传入</div>
           </ReFormItem>
         </section>
@@ -1269,7 +1270,7 @@ onMounted(() => {
           <ReRow :gutter="16">
             <ReCol :span="12">
               <ReFormItem label="回调 URL">
-                <el-input v-model="tplForm.sysMessageTemplateCallbackUrl" placeholder="发送后回调地址（可选）" maxlength="500" />
+                <ReInput v-model="tplForm.sysMessageTemplateCallbackUrl" placeholder="发送后回调地址（可选）" maxlength="500" />
               </ReFormItem>
             </ReCol>
             <ReCol :span="8">
@@ -1284,7 +1285,7 @@ onMounted(() => {
             </ReCol>
           </ReRow>
           <ReFormItem label="备注">
-            <el-input v-model="tplForm.sysMessageTemplateRemark" type="textarea" :rows="2" maxlength="500" />
+            <ReInput v-model="tplForm.sysMessageTemplateRemark" type="textarea" :rows="2" maxlength="500" />
           </ReFormItem>
         </section>
       </el-form>
@@ -1313,7 +1314,7 @@ onMounted(() => {
                 placeholder="选择日期"
                 value-format="YYYY-MM-DD"
               />
-              <el-input v-else v-model="previewParams[f.key]" :placeholder="`请输入 ${f.key}`" />
+              <ReInput v-else v-model="previewParams[f.key]" :placeholder="`请输入 ${f.key}`" />
             </ReFormItem>
           </template>
           <ReEmpty v-if="!previewFields.filter((f) => !f.isBuiltIn).length" description="无业务变量" :image-size="40" />
@@ -1374,7 +1375,7 @@ onMounted(() => {
           </el-select>
         </ReFormItem>
         <ReFormItem label="手工接收人（兜底）">
-          <el-input
+          <ReInput
             v-model="tplSendForm.targetText"
             type="textarea"
             :rows="3"
@@ -1382,7 +1383,7 @@ onMounted(() => {
           />
         </ReFormItem>
         <ReFormItem label="标题（可选，覆盖模板标题）">
-          <el-input v-model="tplSendForm.subject" maxlength="200" />
+          <ReInput v-model="tplSendForm.subject" maxlength="200" />
         </ReFormItem>
 
         <template v-if="sendFields.filter((f) => !f.isBuiltIn).length">
@@ -1404,7 +1405,7 @@ onMounted(() => {
               placeholder="选择日期"
               value-format="YYYY-MM-DD"
             />
-            <el-input v-else v-model="tplSendForm.params[f.key]" :placeholder="`请输入 ${f.key}`" />
+            <ReInput v-else v-model="tplSendForm.params[f.key]" :placeholder="`请输入 ${f.key}`" />
           </ReFormItem>
         </template>
 
