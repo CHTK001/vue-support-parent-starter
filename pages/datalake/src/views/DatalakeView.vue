@@ -7,8 +7,8 @@ import { message, msgError, msgSuccess } from "@repo/core";
 import ReTime from "@repo/ui/re-time";
 import PipelineEditor from "../components/PipelineEditor.vue";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
-import { readPipelineSinks } from "../utils/pipelineForm";
-import type { DatalakePipeline, DatalakePipelineDetail, DatalakeSink, DatalakeStats, DatalakeSubscriber } from "../types/datalake";
+import { readPipelineSinks, readPipelineStages, PIPELINE_STAGES, STAGE_LABELS } from "../utils/pipelineForm";
+import type { DatalakeCollector, DatalakePipeline, DatalakePipelineDetail, DatalakeSink, DatalakeStage, DatalakeStats, DatalakeSubscriber } from "../types/datalake";
 import "../styles/controls.css";
 
 defineOptions({ name: "DatalakeConsole" });
@@ -23,7 +23,12 @@ const pipelines = ref<DatalakePipeline[]>([]);
 const stats = ref<DatalakeStats | null>(null);
 const sinks = ref<DatalakeSink[]>([]);
 const subscribers = ref<DatalakeSubscriber[]>([]);
-const tab = ref<"pipelines" | "sinks" | "subscribers">("pipelines");
+const stages = ref<DatalakeStage[]>([]);
+const collectors = ref<DatalakeCollector[]>([]);
+const collectorError = ref("");
+const binding = ref(false);
+const bindingForm = ref({ source: "", pipelineId: "" });
+const tab = ref<"pipelines" | "sinks" | "subscribers" | "collectors">("pipelines");
 const detailTab = ref<"overview" | "json">("overview");
 const keyword = ref("");
 const sinkFilter = ref("");
@@ -110,9 +115,16 @@ function loadAll(): Promise<void> {
   if (inFlight) return inFlight;
   loading.value = true;
   inFlight = (async () => {
-    const results = await Promise.allSettled([api.listPipelines(), api.getStats(), api.listSinks(), api.listSubscribers()]);
+    const results = await Promise.allSettled([
+      api.listPipelines(),
+      api.getStats(),
+      api.listSinks(),
+      api.listSubscribers(),
+      api.listStages(),
+      api.listCollectors(),
+    ]);
     if (!active) return;
-    const [rowsResult, statsResult, sinksResult, subsResult] = results;
+    const [rowsResult, statsResult, sinksResult, subsResult, stagesResult, collectorsResult] = results;
     notEnabled.value = rowsResult.status === "rejected" && rowsResult.reason instanceof DatalakeError && rowsResult.reason.status === 404;
     loadError.value = notEnabled.value ? "" : results.filter((result): result is PromiseRejectedResult => result.status === "rejected").map(result => errorText(result.reason)).filter((text, index, list) => list.indexOf(text) === index).join("；");
     if (rowsResult.status === "fulfilled") {
@@ -128,6 +140,13 @@ function loadAll(): Promise<void> {
     if (statsResult.status === "fulfilled") stats.value = statsResult.value;
     if (sinksResult.status === "fulfilled") sinks.value = Array.isArray(sinksResult.value) ? sinksResult.value : [];
     if (subsResult.status === "fulfilled") subscribers.value = Array.isArray(subsResult.value) ? subsResult.value : [];
+    if (stagesResult.status === "fulfilled") stages.value = Array.isArray(stagesResult.value) ? stagesResult.value : [];
+    if (collectorsResult.status === "fulfilled") {
+      collectors.value = Array.isArray(collectorsResult.value) ? collectorsResult.value : [];
+      collectorError.value = "";
+    } else {
+      collectorError.value = collectorsResult.status === "rejected" ? errorText(collectorsResult.reason) : "";
+    }
     if (rowsResult.status === "fulfilled") lastRefreshedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   })().finally(() => { loading.value = false; inFlight = undefined; });
   return inFlight;
@@ -218,6 +237,79 @@ async function importFile(event: Event): Promise<void> {
 function showConnections(type: string): void { sinkFilter.value = type; keyword.value = ""; tab.value = "pipelines"; mobileDetail.value = false; }
 async function copyDsl(): Promise<void> { try { await navigator.clipboard.writeText(prettyDsl.value); msgSuccess("已复制配置"); } catch { msgError("复制失败，请从配置区手动复制"); } }
 function rowClass({ row }: { row: DatalakePipeline }): string { return row.id === selectedId.value ? "dl-row-selected" : ""; }
+
+/** 选中管线声明的处理段（用于详情页展示编排链） */
+const selectedStageChains = computed(() => {
+  const base = (() => { try { return JSON.parse(selected.value?.dsl ?? ""); } catch { return null; } })();
+  if (!base || typeof base !== "object") return [] as Array<{ stage: string; types: string[] }>;
+  const parsed = readPipelineStages(base as Record<string, unknown>);
+  return PIPELINE_STAGES
+    .filter(stage => (parsed[stage] ?? []).length)
+    .map(stage => ({ stage, types: (parsed[stage] ?? []).map(item => item.type).filter(Boolean) }));
+});
+
+/** 采集器绑定的动作：绑定源到管线 */
+async function bindCollector(protocol: string): Promise<void> {
+  const source = bindingForm.value.source.trim();
+  const pipelineId = bindingForm.value.pipelineId;
+  if (!source || !pipelineId || binding.value) { if (!source || !pipelineId) msgError("请填写源标识并选择管线"); return; }
+  binding.value = true;
+  try {
+    await api.bindCollector(protocol, source, pipelineId);
+    bindingForm.value = { source: "", pipelineId: "" };
+    msgSuccess(`已绑定 ${source} → ${pipelineId}`);
+    await loadAll();
+  } catch (error) { msgError(errorText(error)); }
+  finally { binding.value = false; }
+}
+
+/** 采集器绑定的动作：解绑源 */
+async function unbindCollector(protocol: string, source: string): Promise<void> {
+  if (binding.value) return;
+  try { await message.confirm(`解除「${source}」与管线的绑定？解绑后该源的数据将被丢弃。`, "解除绑定", "解绑"); } catch { return; }
+  binding.value = true;
+  try {
+    await api.unbindCollector(protocol, source);
+    msgSuccess(`已解绑 ${source}`);
+    await loadAll();
+  } catch (error) { msgError(errorText(error)); }
+  finally { binding.value = false; }
+}
+
+/** 新建 webhook 订阅器 */
+const subscriberForm = ref({ id: "", url: "", secret: "", topics: "" });
+const subscriberVisible = ref(false);
+async function createSubscriber(): Promise<void> {
+  const id = subscriberForm.value.id.trim();
+  const url = subscriberForm.value.url.trim();
+  if (!id || !url) { msgError("请填写订阅器标识与推送地址"); return; }
+  if (!(url.startsWith("http://") || url.startsWith("https://"))) { msgError("推送地址必须是 http:// 或 https://"); return; }
+  const topics = subscriberForm.value.topics.split(/[,，\s]+/).map(topic => topic.trim()).filter(Boolean);
+  creating.value = true;
+  try {
+    await api.createSubscriber({ id, url, topics, secret: subscriberForm.value.secret.trim() || undefined });
+    msgSuccess(`订阅器「${id}」已创建`);
+    subscriberForm.value = { id: "", url: "", secret: "", topics: "" };
+    subscriberVisible.value = false;
+    await loadAll();
+  } catch (error) { msgError(errorText(error)); }
+  finally { creating.value = false; }
+}
+
+/** 删除订阅器（先确认） */
+async function removeSubscriber(row: DatalakeSubscriber): Promise<void> {
+  try { await message.confirm(`删除订阅器「${row.subscriberId}」？删除后不再推送数据。`, "删除订阅器", "删除"); } catch { return; }
+  deletingSubscriber.value = true;
+  try {
+    await api.deleteSubscriber(row.subscriberId);
+    msgSuccess(`订阅器「${row.subscriberId}」已删除`);
+    await loadAll();
+  } catch (error) { msgError(errorText(error)); }
+  finally { deletingSubscriber.value = false; }
+}
+
+const creating = ref(false);
+const deletingSubscriber = ref(false);
 </script>
 
 <template>
@@ -226,6 +318,7 @@ function rowClass({ row }: { row: DatalakePipeline }): string { return row.id ==
       <nav class="dl-tabs" aria-label="投递与订阅配置">
         <button type="button" :class="{ active: tab === 'pipelines' }" :aria-pressed="tab === 'pipelines'" @click="tab = 'pipelines'">投递配置 <span>{{ stats?.pipelines ?? '—' }}</span></button>
         <button type="button" :class="{ active: tab === 'sinks' }" :aria-pressed="tab === 'sinks'" @click="tab = 'sinks'">投递目标 <span>{{ stats?.sinks ?? '—' }}</span></button>
+        <button type="button" :class="{ active: tab === 'collectors' }" :aria-pressed="tab === 'collectors'" @click="tab = 'collectors'">采集器 <span>{{ collectors.length || '—' }}</span></button>
         <button type="button" :class="{ active: tab === 'subscribers' }" :aria-pressed="tab === 'subscribers'" @click="tab = 'subscribers'">订阅器 <span>{{ stats?.subscribers ?? '—' }}</span></button>
       </nav>
       <div class="dl-toolbar-actions">
@@ -289,14 +382,89 @@ function rowClass({ row }: { row: DatalakePipeline }): string { return row.id ==
         </section>
       </div>
 
-      <section v-else class="dl-registry-pane" :aria-label="tab === 'sinks' ? '已注册投递目标' : '已登记订阅器'">
-        <div class="dl-registry-toolbar"><div><strong>{{ tab === 'sinks' ? '已注册目标类型' : '已登记订阅器' }}</strong><span>{{ tab === 'sinks' ? '类型注册信息；存储连接与写入规则在采集器的存储节点配置' : '查看订阅器及其接收的主题范围' }}</span></div><ElInput v-model="registryKeyword" :prefix-icon="Search" clearable :placeholder="tab === 'sinks' ? '搜索目标类型' : '搜索订阅器或主题'" aria-label="搜索注册信息" /></div>
-        <ElTable v-if="tab === 'sinks'" :data="filteredSinks" height="100%" class="dl-registry-table"><ElTableColumn prop="type" label="目标类型" min-width="200"><template #default="{ row }"><div class="dl-sink-name"><span class="dl-node-icon"><Coin /></span><strong>{{ row.type }}</strong></div></template></ElTableColumn><ElTableColumn label="查询数据源" min-width="160"><template #default="{ row }"><ElTag :type="row.hasDataSource ? 'success' : 'info'" size="small">{{ row.hasDataSource ? '已提供' : '未提供' }}</ElTag></template></ElTableColumn><ElTableColumn label="关联投递配置" width="150"><template #default="{ row }">{{ connectionCounts.get(row.type) ?? 0 }} 条</template></ElTableColumn><ElTableColumn label="操作" width="150"><template #default="{ row }"><ElButton link type="primary" :icon="ArrowRight" @click="showConnections(row.type)">查看关联配置</ElButton></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的投递目标" :image-size="64" /></template></ElTable>
-        <ElTable v-else :data="filteredSubscribers" height="100%" class="dl-registry-table"><ElTableColumn prop="subscriberId" label="订阅器标识" min-width="240" show-overflow-tooltip /><ElTableColumn label="接收主题" min-width="300"><template #default="{ row }"><div class="dl-topic-list"><ElTag v-if="!row.topics?.length" type="info" size="small">全部主题</ElTag><ElTag v-for="topic in row.topics" :key="topic" size="small">{{ topic }}</ElTag></div></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的订阅器" :image-size="64" /></template></ElTable>
-        <div class="dl-registry-footer">{{ tab === 'sinks' ? `共 ${filteredSinks.length} 个目标 · 由服务端注册` : `共 ${filteredSubscribers.length} 个订阅器 · 未指定主题表示接收全部主题` }}</div>
+      <section v-else-if="tab === 'collectors'" class="dl-registry-pane" aria-label="被动采集器">
+        <div class="dl-registry-toolbar">
+          <div><strong>被动采集器</strong><span>由外部系统按「源 → 管线」推送数据；未装对应实现时此处为空</span></div>
+          <ElButton :icon="Refresh" :loading="loading" aria-label="重新发现采集器" @click="refreshCollectors">重新发现</ElButton>
+        </div>
+        <ElAlert v-if="collectorError" :title="collectorError" description="重新发现失败时保留上一次快照" type="error" :closable="false" show-icon />
+        <ElEmpty v-if="!collectors.length && !collectorError" description="没有可用的被动采集器，可在宿主安装对应实现（如 HTTP / MQTT）" :image-size="80" />
+        <div v-else class="dl-collector-list">
+          <article v-for="collector in collectors" :key="collector.protocol" class="dl-collector">
+            <header class="dl-collector-head">
+              <ElTag :type="collector.running ? 'success' : 'info'" size="small">{{ collector.running ? '运行中' : '已停止' }}</ElTag>
+              <strong>{{ collector.protocol }}</strong>
+              <span class="dl-collector-meta">
+                队列 {{ (collector.status?.queueDepth ?? 0) }} · 收 {{ (collector.status?.received ?? 0) }} · 投递 {{ (collector.status?.delivered ?? 0) }} · 丢弃 {{ (collector.status?.dropped ?? 0) }} · 失败 {{ (collector.status?.failed ?? 0) }}
+              </span>
+            </header>
+            <div v-if="Object.keys(collector.mappings ?? {}).length" class="dl-collector-mappings">
+              <div v-for="(pipelineId, source) in (collector.mappings ?? {})" :key="source" class="dl-mapping-row">
+                <code class="dl-mapping-source">{{ source }}</code>
+                <span class="dl-mapping-arrow">→</span>
+                <ElTag size="small" type="primary">{{ pipelineId }}</ElTag>
+                <ElButton class="dl-mapping-unbind" link type="danger" :aria-label="`解绑 ${source}`" @click="unbindCollector(collector.protocol, String(source))">解绑</ElButton>
+              </div>
+            </div>
+            <p v-else class="pe-help">尚未绑定任何源，外部推送不会投递。</p>
+            <div class="dl-collector-bind">
+              <ElInput v-model="bindingForm.source" placeholder="源标识，如 device.events" aria-label="绑定源标识" :disabled="binding" />
+              <ElSelect v-model="bindingForm.pipelineId" placeholder="选择管线" aria-label="绑定目标管线" :disabled="binding">
+                <ElOption v-for="row in pipelines" :key="row.id" :value="row.id" :label="row.id" />
+              </ElSelect>
+              <ElButton type="primary" :loading="binding" :disabled="!pipelines.length" aria-label="绑定采集器" @click="bindCollector(collector.protocol)">绑定</ElButton>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <section v-else-if="tab === 'subscribers'" class="dl-registry-pane" aria-label="已登记订阅器">
+        <div class="dl-registry-toolbar"><div><strong>已登记订阅器</strong><span>管线投递到 realtime 目标时会推送给订阅器；未指定主题表示接收全部主题</span></div>
+          <div class="dl-subscriber-actions">
+            <ElInput v-model="registryKeyword" :prefix-icon="Search" clearable placeholder="搜索订阅器或主题" aria-label="搜索订阅器" />
+            <ElButton type="primary" :icon="Plus" :disabled="notEnabled" @click="subscriberVisible = true">新建订阅</ElButton>
+          </div>
+        </div>
+        <ElTable :data="filteredSubscribers" height="100%" class="dl-registry-table">
+          <ElTableColumn prop="subscriberId" label="订阅器标识" min-width="240" show-overflow-tooltip />
+          <ElTableColumn label="接收主题" min-width="300"><template #default="{ row }"><div class="dl-topic-list"><ElTag v-if="!row.topics?.length" type="info" size="small">全部主题</ElTag><ElTag v-for="topic in row.topics" :key="topic" size="small">{{ topic }}</ElTag></div></template></ElTableColumn>
+          <ElTableColumn label="操作" width="120"><template #default="{ row }"><ElButton link type="danger" :icon="Delete" :loading="deletingSubscriber" :aria-label="`删除订阅器 ${row.subscriberId}`" @click="removeSubscriber(row)">删除</ElButton></template></ElTableColumn>
+          <template #empty><ElEmpty :description="loading ? '正在读取订阅器…' : '还没有订阅器'" :image-size="64" /></template>
+        </ElTable>
+        <div class="dl-registry-footer">共 {{ filteredSubscribers.length }} 个订阅器 · 新建后按 webhook 推送 JSON</div>
+      </section>
+
+      <section v-else class="dl-registry-pane" aria-label="已注册投递目标">
+        <div class="dl-registry-toolbar"><div><strong>已注册目标类型</strong><span>类型注册信息；存储连接与写入规则在采集器的存储节点配置</span></div><ElInput v-model="registryKeyword" :prefix-icon="Search" clearable placeholder="搜索目标类型" aria-label="搜索注册信息" /></div>
+        <ElTable :data="filteredSinks" height="100%" class="dl-registry-table"><ElTableColumn prop="type" label="目标类型" min-width="200"><template #default="{ row }"><div class="dl-sink-name"><span class="dl-node-icon"><Coin /></span><strong>{{ row.type }}</strong></div></template></ElTableColumn><ElTableColumn label="查询数据源" min-width="160"><template #default="{ row }"><ElTag :type="row.hasDataSource ? 'success' : 'info'" size="small">{{ row.hasDataSource ? '已提供' : '未提供' }}</ElTag></template></ElTableColumn><ElTableColumn label="关联投递配置" width="150"><template #default="{ row }">{{ connectionCounts.get(row.type) ?? 0 }} 条</template></ElTableColumn><ElTableColumn label="操作" width="150"><template #default="{ row }"><ElButton link type="primary" :icon="ArrowRight" @click="showConnections(row.type)">查看关联配置</ElButton></template></ElTableColumn><template #empty><ElEmpty description="暂无匹配的投递目标" :image-size="64" /></template></ElTable>
+        <div class="dl-registry-footer">共 {{ filteredSinks.length }} 个目标 · 由服务端注册</div>
       </section>
     </template>
-    <PipelineEditor ref="editor" :sinks="sinks" :pipelines="pipelines" :saving="saving" @save="savePipeline" />
+
+    <ElDialog v-model="subscriberVisible" title="新建 webhook 订阅器" width="520px" :close-on-click-modal="false">
+      <div class="pe-field">
+        <label for="subscriber-id">订阅器标识</label>
+        <ElInput id="subscriber-id" v-model="subscriberForm.id" maxlength="128" placeholder="如 warehouse-events" :disabled="creating" />
+      </div>
+      <div class="pe-field">
+        <label for="subscriber-url">推送地址</label>
+        <ElInput id="subscriber-url" v-model="subscriberForm.url" placeholder="https://example.com/hook" :disabled="creating" />
+      </div>
+      <div class="pe-field">
+        <label for="subscriber-topics">主题（可选）</label>
+        <ElInput id="subscriber-topics" v-model="subscriberForm.topics" placeholder="留空接收全部主题，多个用逗号分隔" :disabled="creating" />
+      </div>
+      <div class="pe-field">
+        <label for="subscriber-secret">验签密钥（可选）</label>
+        <ElInput id="subscriber-secret" v-model="subscriberForm.secret" placeholder="填写后请求带 X-Datalake-Signature" :disabled="creating" />
+      </div>
+      <template #footer>
+        <ElButton :disabled="creating" @click="subscriberVisible = false">取消</ElButton>
+        <ElButton type="primary" :loading="creating" :disabled="!subscriberForm.id.trim() || !subscriberForm.url.trim()" @click="createSubscriber">创建订阅器</ElButton>
+      </template>
+    </ElDialog>
+
+    <PipelineEditor ref="editor" :sinks="sinks" :stages="stages" :pipelines="pipelines" :saving="saving" @save="savePipeline" />
   </div>
 </template>
 
