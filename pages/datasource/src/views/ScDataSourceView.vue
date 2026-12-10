@@ -1297,7 +1297,10 @@ const remove = async (item: DataSourceInfo) => {
     }
     await deleteDataSource(item.id);
     message.success("删除成功");
-    await load();
+    // 静默更新：先摘掉该行再回查，不闪整表 loading
+    list.value = list.value.filter((r) => r.id !== item.id);
+    syncSelection(list.value);
+    await load({ silent: true });
   } catch (e) {
     message.error(`删除失败: ${String((e as Error)?.message ?? e)}`);
   }
@@ -1398,7 +1401,10 @@ const batchRemove = async () => {
   const ok = results.filter((r) => r.status === "fulfilled").length;
   message.success(`已删除 ${ok} 个数据源`);
   clearSelection();
-  await load();
+  // 静默更新：把删除成功的行先摘掉再回查，避免整表 loading 遮罩
+  const removedIds = new Set(targets.filter((_, i) => results[i]?.status === "fulfilled"));
+  if (removedIds.size) list.value = list.value.filter((r) => r.id == null || !removedIds.has(r.id));
+  await load({ silent: true });
 };
 
 /** 批量启用/停用进行中：防止重复提交 */

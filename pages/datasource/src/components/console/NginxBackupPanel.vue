@@ -292,7 +292,12 @@ async function confirmDelete(names: string[]) {
     }
     // 失败项保留在勾选态里，方便直接重试；成功项清掉
     selected.value = selected.value.filter((n) => !r.deleted.includes(n));
-    await load();
+    // 静默更新：先把删除成功的备份从列表摘掉，再后台回查（不整页切换加载态）
+    if (r.deleted.length) {
+      const gone = new Set(r.deleted);
+      backups.value = backups.value.filter((b) => !gone.has(b.name));
+      await load({ silent: true });
+    }
   } catch (e) {
     message.error(`删除失败：${(e as Error).message}`);
   } finally {
@@ -439,11 +444,13 @@ async function loadDiff() {
   }
 }
 
-async function load() {
+/** @param options.silent 静默刷新：不置 loading（删除后不闪整表加载态） */
+async function load(options?: { silent?: boolean }) {
   if (!props.datasourceId) {
     return;
   }
-  loading.value = true;
+  const silent = options?.silent === true;
+  if (!silent) loading.value = true;
   try {
     const [b, f] = await Promise.allSettled([
       fetchNginxBackups(props.datasourceId),
@@ -460,7 +467,7 @@ async function load() {
       message.error(`读取备份列表失败：${(b.reason as Error).message}`);
     }
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
     // 无论成功失败都算首屏结束：失败时要显示「读取失败」而不是永远停在骨架上
     loaded.value = true;
   }
