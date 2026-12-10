@@ -416,6 +416,8 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // 同一把 Key 也可走 Anthropic 兼容（/api）。免费档每天有固定美元额度，
   // 付费档模型回 402 payment_required（报文点名免费档可用模型）。
   { id: 'coarena', name: 'Coarena', description: '电脑 / 手机操作竞技场的 Model API，OpenAI 兼容，免费档每天有美元额度', protocol: 'openai', defaultApiUrl: 'https://coarena.ai/api/v1', apiKeyUrl: 'https://coarena.ai/account/api/keys', keywords: ['coarena', 'coasty', '竞技场', 'arena'] },
+  // Runcrate：GPU 推理网关，OpenAI 兼容（/v1），Bearer rc_ Key；官方余额接口 /v1/credits（credits.balance 为美元余额）
+  { id: 'runcrate', name: 'Runcrate', description: 'GPU 推理网关，OpenAI 兼容；官方余额接口可查美元余额与用量', protocol: 'openai', defaultApiUrl: 'https://api.runcrate.ai/v1', apiKeyUrl: 'https://www.runcrate.ai/', keywords: ['runcrate', 'run', 'crate', 'gpu'] },
   // FortyTwo Network：去中心化推理网络，OpenAI 兼容（/v1），Key 形如 sk-ft-v2-<uuid>.<sig>.<sig>。
   // 模型 id 自带厂商前缀（deepseek/… 、qwen/…）；`<模型>:free` 是免费档，但强制采集数据。
   { id: 'fortytwo', name: 'FortyTwo Network', description: '去中心化推理网络，OpenAI 兼容，模型带 :free 免费档（强制数据采集）', protocol: 'openai', defaultApiUrl: 'https://api.fortytwo.network/v1', keywords: ['fortytwo', '42', '去中心化', 'network'] },

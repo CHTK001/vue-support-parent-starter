@@ -52,7 +52,7 @@ const actions: ReQuickPickAction[] = [
 | --- | --- |
 | `v-model:visible` | 浮层显隐；不绑定时用 ref 的 `open()` / `close()` |
 | `anchor` | 触发元素或 `{x, y}` 坐标；不传则居中显示 |
-| `items` | 候选条目：`{ id?, label, description?, detail?, icon?, shortcut?, disabled?, active?, group?, visible?, data? }` |
+| `items` | 候选条目：`{ id?, label, description?, detail?, icon?, shortcut?, disabled?, active?, group?, visible?, moreable?, data? }` |
 | `groups` | 分组定义：`{ id, label, count?, collapsible?, visible? }`；条目按 `item.group` 归组，未归组条目在最前（无标题）；`collapsible` 分组标题可点击收起/展开（Winc 分支面板样式）；未声明的分组用 id 当标题兜底显示 |
 | `actions` | 底部操作行：`{ id, label, icon?, description?, disabled? }` |
 | `placeholder` / `searchable` / `filterable` | 搜索框文案与行为；`filterable=false` 时搜索词只通过 `search` 事件交给业务自己过滤 |
@@ -66,8 +66,17 @@ const actions: ReQuickPickAction[] = [
 | --- | --- |
 | `select` | 选中的条目（原样回传，含业务 `data` 字段），随后浮层自动关闭 |
 | `action` | 底部操作行的一项 |
+| `more` | 点击条目行尾的「…」更多（`moreable: true` 才显示），浮层不关闭 |
 | `search` | 搜索词变化（去抖由业务决定，这里每次输入都通知） |
 | `update:visible` | 浮层显隐变化 |
+
+## 插槽
+
+| 插槽 | 用途 |
+| --- | --- |
+| `footer` | 底部操作行左侧自定义内容（右侧 `actions` 仍在） |
+| `search-extra` | 搜索框右侧自定义内容 |
+| `item-extra` | 每条目内容区尾部（detail 右侧），`{ item }` |
 
 ## 键盘
 

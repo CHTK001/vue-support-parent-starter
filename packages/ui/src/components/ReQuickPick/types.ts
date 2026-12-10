@@ -20,6 +20,8 @@ export interface ReQuickPickItem {
   group?: string;
   /** 是否隐藏 */
   visible?: boolean;
+  /** 行尾显示「…」更多操作（emit `more` 事件，不触发 select、不关闭浮层） */
+  moreable?: boolean;
   /** 业务数据：选中时原样回传给 select 事件 */
   data?: unknown;
 }

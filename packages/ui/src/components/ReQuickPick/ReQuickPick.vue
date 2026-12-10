@@ -41,6 +41,13 @@ const props = withDefaults(
     groups?: ReQuickPickGroup[];
     /** 底部操作行 */
     actions?: ReQuickPickAction[];
+    /**
+     * 操作行位置：`footer`（默认，底部灰条）/ `top`（列表区顶部，VS Code 分支面板那种）。
+     *
+     * <p>放顶部时操作行在搜索框下方、与候选同区滚动，语义是「先给动作，再给候选」；
+     * 放底部时是不随列表滚动的常驻脚注。</p>
+     */
+    actionsPlacement?: "footer" | "top";
     /** 搜索框占位 */
     placeholder?: string;
     /** 是否显示搜索框（默认显示） */
@@ -62,6 +69,7 @@ const props = withDefaults(
     items: () => [],
     groups: () => [],
     actions: () => [],
+    actionsPlacement: "footer",
     placeholder: "输入关键词…",
     searchable: true,
     filterable: true,
@@ -78,6 +86,8 @@ const emit = defineEmits<{
   (e: "select", item: ReQuickPickItem): void;
   /** 点击底部操作行 */
   (e: "action", action: ReQuickPickAction): void;
+  /** 点击条目行尾的「…」更多（不关闭浮层） */
+  (e: "more", item: ReQuickPickItem): void;
   /** 搜索词变化（filterable=false 时业务自己过滤） */
   (e: "search", keyword: string): void;
 }>();
@@ -362,9 +372,27 @@ onBeforeUnmount(() => {
           clearable
           aria-label="搜索候选"
         />
+        <slot name="search-extra" />
       </div>
 
       <div class="re-quick-pick__list" role="listbox" aria-label="候选列表">
+        <div v-if="actionsPlacement === 'top' && actions.length" class="re-quick-pick__top-actions" role="presentation">
+          <div
+            v-for="action in actions"
+            :key="action.id"
+            class="re-quick-pick__top-action"
+            :class="{ 'is-disabled': action.disabled }"
+            role="button"
+            tabindex="-1"
+            :aria-disabled="action.disabled || undefined"
+            @click="runAction(action)"
+          >
+            <ReIcon v-if="action.icon" :name="action.icon" :size="15" class="re-quick-pick__icon" />
+            <span class="re-quick-pick__label">{{ action.label }}</span>
+            <span v-if="action.description" class="re-quick-pick__detail">{{ action.description }}</span>
+          </div>
+          <div class="re-quick-pick__top-sep" role="presentation" />
+        </div>
         <template v-if="segments.length">
           <div
             v-for="segment in segments"
@@ -401,16 +429,15 @@ onBeforeUnmount(() => {
               :id="segment.group ? `re-quick-pick-group-${segment.group.id}` : undefined"
               class="re-quick-pick__group-body"
             >
-              <button
+              <div
                 v-for="(item, itemIndex) in segment.items"
                 :key="`${segment.key}:${item.id ?? itemIndex}`"
-                type="button"
                 role="option"
+                tabindex="-1"
                 class="re-quick-pick__item"
                 :class="{ 'is-active': item === activeItem, 'is-disabled': item.disabled, 'is-selected': item.active }"
                 :aria-selected="item === activeItem"
                 :aria-disabled="item.disabled || undefined"
-                :disabled="item.disabled"
                 :title="item.description"
                 @mouseenter="hoverItem(item)"
                 @click="pickItem(item)"
@@ -423,14 +450,26 @@ onBeforeUnmount(() => {
                 <span v-if="item.description" class="re-quick-pick__desc">{{ item.description }}</span>
                 <span v-if="item.shortcut" class="re-quick-pick__shortcut">{{ item.shortcut }}</span>
                 <span v-if="item.detail" class="re-quick-pick__detail">{{ item.detail }}</span>
-              </button>
+                <slot name="item-extra" :item="item" />
+                <span
+                  v-if="item.moreable"
+                  class="re-quick-pick__more"
+                  role="button"
+                  tabindex="-1"
+                  title="更多操作"
+                  aria-label="更多操作"
+                  @click.stop="emit('more', item)"
+                >
+                  <ReIcon name="MoreFilled" :size="13" />
+                </span>
+              </div>
             </div>
           </div>
         </template>
         <p v-else class="re-quick-pick__empty">{{ emptyText }}</p>
       </div>
 
-      <div v-if="actions.length || $slots.footer" class="re-quick-pick__footer">
+      <div v-if="actionsPlacement === 'footer' && (actions.length || $slots.footer)" class="re-quick-pick__footer">
         <slot name="footer" />
         <button
           v-for="action in actions"
@@ -488,6 +527,43 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* 顶置操作行：搜索下方先给动作，再给候选（VS Code 分支面板） */
+.re-quick-pick__top-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  border-radius: var(--radius-md, 8px);
+  cursor: pointer;
+}
+
+.re-quick-pick__top-action:hover:not(.is-disabled) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.re-quick-pick__top-action.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.re-quick-pick__top-action .re-quick-pick__label {
+  flex: 1;
+}
+
+.re-quick-pick__top-action .re-quick-pick__detail {
+  color: var(--brand-500);
+}
+
+.re-quick-pick__top-sep {
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border-subtle);
 }
 
 /* 可折叠分组：标题行整体可点，chevron 指示展开态 */
@@ -605,6 +681,32 @@ onBeforeUnmount(() => {
   flex: none;
   color: var(--text-tertiary);
   font-size: 11px;
+}
+
+/* 行尾「…」更多：悬停才显，点击不冒泡到条目选中 */
+.re-quick-pick__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  color: var(--text-tertiary);
+  border-radius: 4px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--duration-fast, 0.15s) ease;
+}
+
+.re-quick-pick__item:hover .re-quick-pick__more,
+.re-quick-pick__more:focus-visible {
+  opacity: 1;
+}
+
+.re-quick-pick__more:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 
 .re-quick-pick__empty {

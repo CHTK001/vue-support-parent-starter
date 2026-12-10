@@ -18,6 +18,7 @@
 import { message } from "@repo/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import type { LocationQueryRaw } from "vue-router";
 import { ElCheckbox } from "element-plus";
 // 组件全部显式引入：本页被采集台与监控台共用，两个应用都不保证全局注册 Re*，
 // 只靠全局注册会出现「卡片能显示但按钮/表格不渲染」的问题。
@@ -1112,6 +1113,7 @@ const load = async (options?: { silent?: boolean }) => {
     list.value = data ?? [];
     types.value = typeList ?? ["jdbc", "redis", "influxdb", "neo4j", "nacos", "zookeeper", "kafka", "elasticsearch"];
     syncSelection(list.value);
+    restoreSelectionFromUrl();
     relationshipListReady.value = true;
   } catch (e) {
     if (seq === listLoadRequestSeq && !datasourceViewDisposed) message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
@@ -2941,9 +2943,9 @@ const syncSelectedSourceToUrl = (item: DataSourceInfo): void => {
   const target = isSystemSource(item) ? 0 : Number(item.id ?? 0);
   const existing = Number(route.query.datasourceId) || 0;
   if (target === existing) return;
-  const query: Record<string, unknown> = { ...(route.query ?? {}) };
+  const query: LocationQueryRaw = { ...(route.query ?? {}) };
   if (target > 0) {
-    query.datasourceId = target;
+    query.datasourceId = String(target);
   } else {
     delete query.datasourceId;
   }
