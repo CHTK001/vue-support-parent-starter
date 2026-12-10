@@ -15,6 +15,8 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **两个易混项**：`main.ts` 里通常没有 `.vite-cache/deps` 直接引用（vite 只在子模块引用），不能据此判良；`504 Outdated Optimize Dep` 是预构建哈希失配（重新冷启动即可），与磁盘满不是同一件事。
 - **修复顺序**：先腾出空间，再删缓存，最后单实例冷启动。缓存三处一起清：`apps/<app>/.vite-cache`、`<repo>/node_modules/.vite`、`<repo>/.vite-cache`；起完以「`deps` 文件数 >1000 且 `deps_temp*` 为 0」为就绪判据，不要只看端口是否监听。
 - **可回收的大件**：`temp/` 下的历史验收产物（浏览器 profile 目录、各 app 的 `vite-cache*` 副本）、`apps/*/dist` 旧构建产物（重新 `pnpm build` 可再生）。清理前先确认目录未被 node/chrome 占用，**不要动其它会话正在跑的 dev server 产物**（如 `temp/oauth-prod`）。
+- **腾空间实测（2026-12-08/09）**：`C:\Windows\SoftwareDistribution\Download`（约占 1.2GB，Windows 更新包，可安全删除）+ `%LOCALAPPDATA%\Temp`（约占 4.6GB，按文件逐个删、跳过被占用项）一次释放 **4.12GB**，C 盘 2GB → 6GB 后 vite 立刻恢复正常。`%LOCALAPPDATA%\ms-playwright`（约 1.5GB）是验收浏览器本体，**不能删**。
+- **验收时还要防 vite 错误浮层**：任一在途会话缺文件（例如未入库的 `X.ts` 被删）会让对应路由编译失败，vite 弹出全屏 `<vite-error-overlay>` 并**拦截全部点击**，探针表现为任意控件 `click: Timeout`。判据是 `page.evaluate` 里 `elementFromPoint` 返回 `VITE-ERROR-OVERLAY`。它不是产品 UI，探针可移除；产品代码与 vite 配置不要为它改动。（2026-12-09 实证：`ReFlowGraph/internals/{structure,ports,engine-svg}.ts`、`pages/server/src/utils/hostHighlight.ts` 从未入库，属其它会话丢失的在途新文件。）
 
 ## OAuth 凭据中心页面（2026-12-05 用户定版）
 
@@ -110,6 +112,12 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - 后端 ai-starter 只是 `FreeChatClient` 消费方，前端不得依赖 ai 侧的渠道实现细节。
 - 模型数量、开关、连接等展示口径必须与「已开启渠道 × 已开启模型」一致，不得用前端兜底掩盖后端数据问题。
 
+## 供应商图标与品牌解析（2026-12-09 定版）
+
+- 图标映射表在 `pages/ai/src/components/models/providerIcons.ts` 的 `PROVIDER_ICONS`，素材放 `apps/vue-support-ai-starter/public/images/providers/`（其它应用由 createVite 的 `serveSharedAiImages` 按 `/images/**` 回源）。新增一家供应商要同时落三处：`PROVIDER_ICONS`（key → 文件名）、`DOMAIN_BRANDS`（base_url 域名片段 → 品牌）、`NAME_BRANDS`（名称片段 → 品牌）；只加映射不加素材会 404，ProviderLogo 会回退首字母头像。
+- **深色主题反色清单 `MONO_DARK_ICONS`**：纯单色（黑 / 深灰）品牌图在深色底上「黑压黑」，要加进这个集合由 ProviderLogo 反色；带品牌色的图不加（有黑色实心底 + 白色细节的方块标也不加，反色会翻成白底反而不像原品牌）。判定口径是像素扫描：有效像素平均色度 ≤ 6 且亮度 < 95。
+- **Coarena（2026-12-09 接入）**：图标 `coarena.png` 取官方 PWA `icon-512` 裁切后按亮度去白底（标记是深色单色，故进 `MONO_DARK_ICONS`）；模板在 `model.constants.ts` 的 `PROVIDER_TEMPLATES`（协议 openai、地址 `https://coarena.ai/api/v1`、Key 页 `https://coarena.ai/account/api/keys`），分类归「聚合中转」（`PROVIDER_CATEGORY_MAP`）。Coarena 的额度**不是现金钱包而是每日美元额度**，余额面板用 `coarenaView` 专属视图分开展示「每日额度」与「付费余额」，不混成一个余额；其余厂商的回退仍走通用 parts 进度条。
+
 ## 样式与主题口径（koi 设计令牌，2026-11-24 用户定版）
 
 - 页面/组件样式中的颜色、阴影、圆角、缓动等**一律引用系统 vue 体系的 koi 变量**；禁止在业务样式里硬编码 hex/rgb 色值或自造局部颜色变量。
@@ -164,6 +172,13 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **商品域写入与审核（2026-12-08 定版）**：`ProductDTO` 新增 `unit/images/ownerId/ownerName/discountRules`，`create/update` 事务内 upsert `pay_product_ext` 并全量覆盖 `pay_product_discount_rule`（启用时段不能重叠、折扣率 0~1）；`/product/stats` 返回商品总数/在售/待审核/平均折扣/累计售卖数量与总额（按订单明细聚合）。用户端 `POST|GET|PUT|DELETE /product/mine` 提交/查看/修改/删除自己的商品，提交或修改后 `auditStatus=PENDING`；管理端 `PUT /product/{id}/audit` 传 `{status,remark}` 通过/驳回。管理端创建的商品只记 `creator_name`、不写 `creator_id`，不进「我的商品」（`trackOwner=false`）；**用户身份解析必须兜底**：`PaymentAccountPrincipalResolver.parseUserId` 与 `ProductServiceImpl.parseUserId` 依次取 `userId → uid → ext.sysUserId → UserQuery.search(username)`，并显式排除 `"0"`；本地管理员兜底可能产生非数字 `userId`（如 `admin`），只看 `userId` 会让用户提交的商品 `creator_id` 落 NULL、「我的商品」恒空。商品页吃满高度：根 `.pay-page--products` 用 `height:100%; min-height:0`，`.prod-stats` 固定 `flex:0 0 auto`，卡片/表格逐层 `flex:1 1 0 + min-height:0`（与订单/流水页同口径）；实测 1440×900 下 pageRoot 785px = orders 页 785px，统计区 127px 之外表格吃满剩余高度。多时段命中当前时间的折扣优先于商品基础折扣（未命中走基础折扣）。
 - **订单表列宽与待支付倒计时（2026-12-08 定版）**：订单列表默认列集不再含「创建时间」（保留在财务对账预设），列宽压缩到总和 ≤ 容器（1440 视口 `scrollWidth=clientWidth=1176`，无横向滚动）；操作列用固定 `width`，**不传 `width="auto"` / `re-table-col-auto`**（auto 列配 `fixed="right"` 会让 header/body 列宽不同步，`re-table-col-auto` 的 `.vxe-cell/.cell{width:max-content}` 属对 vxe 单元格布局的改动，禁止再用；宁可给固定宽度）。「支付时间」列改名「时间」并删除耗时行；待支付（`PENDING` + `expireTime`）渲染 SVG 环状倒计时（`.pay-countdown`，r=15.5 周长 97.39，每秒刷新 `now`，剩余 <5 分钟 `.is-urgent`），`countdownText` 剩余>1天显示「N天HH:mm」否则 `HH:mm:ss`，超时显示「已超时」。实测 30 分钟单 `00:30:14 → 00:30:12` 实时递减。
 - **订单数量从 `items[].quantity` 聚合，不加后端字段**：`/api/order/list` 已返回 `items`（含每件 quantity），列表「数量」列与 CSV 导出都用 `OrderVO.items` 求和（无明细/全空显示 `-`），不改 OrderVO 也不加列。数量列进 `useColumnPreset` 的三种预设（完整/财务对账/客服简洁），保证切换后仍可见。验收 5/5（`order-quantity.json`、`Q01-订单数量列.png`）：列表值与真实明细逐行一致、三种预设可见、CSV 表头含数量且与导出 13 行同源。
+
+## 首载骨架与异步数据口径（2026-12-09 用户定版）
+
+- 菜单进入后**页面框架/筛选/工具栏先渲染，数据异步等待**；首载取数期间必须有可见的骨架动画，不得只留白屏、显示「暂无数据/没有…」假空态或显示 0 / ¥0 冒充真实值。
+- `PayTableState` 是支付页统一的首载骨架/失败重试容器：它用自己实现的 CSS 流光骨架（`prefers-reduced-motion` 下静止），不要退回 `ReSkeleton` 默认用法——`ReSkeleton` 默认 `loading=false` 时 `el-skeleton` 不渲染任何占位（2026-12-09 真实根因）。
+- 统计卡 `PaymentSummary` 同样只在「尚无任何真实数值」时显示骨架；SSE 静默刷新不得反复闪骨架。
+- 每个数据块都要有独立的首载完成标志（含失败），骨架只在首次取数完成前显示。新增支付页/新数据块必须接入该模式。
 
 ## 交付闸门
 
@@ -272,6 +287,16 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - `pages/software` 初版按 `records/totalPage` 写，导致 `/providers/page`、`/versions/page`、`/jobs/page`、`/softwares/page` 全部 200 但列表空白（界面显示「暂无提供商」，同时显示「共 141 个」=self-contradictory 症状）。判据：**接口 200 + total>0 + 界面空态 = 分页字段解包错误**，先查 PageResult 字段名，不要怀疑后端或数据。
 - 修法：API 层 `PagedData<T>` 用 `data/data` 与 `totalPages`；各视图 loader 读 `data.data`。凡新建调用平台分页接口的页面都按此口径。
 
+## 邮箱工作区：缓存优先 + 单一入口（2026-12-10 用户定版）
+
+- **一份实现一个容器**：收发界面在 `pages/account/src/account/components/MailboxWorkspace.vue`，独立页 `views/MailboxView.vue` 挂 `/account/mailbox?accountId=`（宿主 `apps/vue-support-monitor-starter/src/router/index.ts` 的「账号管理」组，rank 7）。账号页「打开邮箱 / 打开短信」一律 `router.push` 到该页，**抽屉已删除**（原 `MailboxDrawer.vue`）。改邮箱只改 Workspace。
+- **缓存优先**：进入工作台只读 IndexedDB（`composables/mailboxCache.ts`，`@repo/utils` 的 `IndexedDBStore`，库名 `koi-account-mailbox-<userId>`），**不自动建 IMAP 连接**；只有点「同步」或打开某封邮件才发远程请求。首次进入是「本机还没有缓存，点同步拉取」提示，不能显示成「没有邮件」。
+- **缓存内容**：邮件摘要与详情（含正文 / 附件元数据 / 内嵌图）、概览（文件夹清单）、每文件夹同步水位；**不存**附件字节、`.eml` 原文、任何凭据。按用户隔离，30 天过期，单文件夹上限 500 封。
+- **写操作回写缓存**：已读 / 删除 / 移动都要同步本地缓存（写回或删除），否则离线看到的是旧状态。
+- **会话归并**：后端给 `messageId` + `threadKey`（`In-Reply-To`，缺失回落自身 `Message-ID`），前端对**本地缓存全集**沿父链归并；有缓存才谈得上全量会话。
+- **批量勾选按 id 记**（`selectedIds`），依赖 ReTable 的 `reserve` 保留历史页勾选；批量动作逐封串行调 IMAP，按成功数汇报。
+- **草稿只追加**：`POST /mailbox/draft` 走 IMAP `APPEND` 到 DRAFT 文件夹，每次保存新增一封；暂不支持「继续编辑后回写」。
+
 ## 提交
 
 只提交自己的文件，避开其它会话的在途改动。
@@ -280,3 +305,12 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - 共享索引里可能残留他会话 `git add` 过的内容：裸 `git commit`（无 pathspec）会把整个索引一起提交；务必带显式 pathspec，并在提交后 `git show --stat HEAD` 复核文件清单。
 - **验收临时件会被 chore(sync) 扫进仓库（2026-11-23 实证）**：放在 `pages/<pkg>/` 下的验收临时配置（隔离 cacheDir 的 `vite.config.accept-*.ts`、定向类型检查 `tsconfig.*.json` 等）会被 sync 清扫会话当「在途改动」提交入库；收尾清理前先 `git ls-files -- <path>` 确认归属，已被提交的临时件要用 `git rm` + 显式 pathspec 提交删除（只删工作区文件会留下与仓库不一致的删除态）。能放工作区 `temp/`（根目录非 git 仓库、不会被扫）的临时件一律放 `temp/`。
 - **`test/` 整体在 .gitignore（2026-11-23 核实）**：ignore 末段先 `!test/`、`!test/**/*.mjs` 再 `test/` 收回，且注释明确「历史未 track 的 test/ 新增文件不要 `git add -f`」——验收探针/脚本放 `test/<领域>/` 保持**本地不入库**（`git ls-files test/` 为空可证）。带 `test/ai/...` pathspec 的 add/commit 会因「pathspec 未跟踪」直接失败，别把探针写进提交清单。
+- **chore(sync) 会带走已跟踪文件的新改动、却漏掉新增的未跟踪文件（2026-12-10 实证）**：上一轮改了 `RecordView`/`SearchView`/`TaskView`/`JobView` 并新增 `pages/collect/src/utils/taskLabel.ts`，sync 把前四个文件的改动并入了 HEAD，但**新文件没进去**；结果 HEAD 里 `import ... from "../utils/taskLabel"` 指向不存在的模块，`pages/collect` 直接 `TS2307`，页面在 dev 下也加载不了。教训：新增源文件必须自己显式提交（`git add <新文件>` 后带 pathspec commit），不能指望 sync；每次开工前先跑一次定向类型检查确认基线是绿的，别把上一轮被 sync 打断的引用当成自己的新错误。
+
+## 共享实现被清理会话换成占位桩（2026-12-10 实证）
+
+- **症状**：`packages/ui/src/components/shared/` 下的共享实现被替换成 30~40 行「占位桩」，文件头注释自述「原文件在共享工作区清理中丢失」。桩能通过编译、页面也打得开，但行为整体退化——`minimize()` 不关窗、浮标堆叠恒 0、置顶不与页面浮层比较、全屏/最大化初值被丢弃、`closeOnly` 不生效、窗口按钮退化成文字。
+- **判据（发现即报警）**：共享目录里的文件出现「占位 / 丢失 / 最小状态 / 不影响普通行为」这类自述注释，或实现里出现本地自增 `seed += 1` 式的假置顶、`dockStackIndex = ref(0)` 式的死堆叠。**桩必须当缺陷处理，不能当「暂可用」保留。**
+- **修法**：按验收通过的原实现完整还原；被删的原始版式（template/style）可从 `git log --all -S "<标志性类名>" -- <path>` 找到历史 blob 作基线，不要凭记忆重写样式。
+- **验收口径**：还原后必须重跑行为等价探针（`temp/ui-window-shell/probe.mjs` 38/38）与渲染等价探针（`probe3.mjs` 18/18），再跑真实浏览器验收；只跑类型检查不足以发现桩（桩的类型是完备的）。
+- **连带坑**：同一轮复核还发现模板站 `src/router/index.ts` 引用了从未存在的 `views/RequestConsole.vue`（他人已提交未完成），整站 dev server 500 起不来。此时验收改用隔离宿主 `temp/ui-window-shell/host/`（自建 vite 工程 + 按 `uiExplicitAliases()` 规则生成 `@repo/ui/re-*` 别名），**不要去改他人未完成的代码来让站点起来**。
