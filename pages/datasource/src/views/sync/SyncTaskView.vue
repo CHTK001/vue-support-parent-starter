@@ -523,6 +523,9 @@
             <div class="st-form-item">
               <label>源数据源（jdbc）</label>
               <el-select v-model="form.sourceDatasourceId" placeholder="从数据源中心选择源数据源" class="st-full" :loading="datasourcesLoading" :no-data-text="datasourcesLoading ? '正在加载数据源…' : '没有可用的 jdbc 数据源'" @change="onSourceChange">
+                <template #prefix>
+                  <ReIcon v-if="datasourcesLoading" name="Loading" :size="13" class="st-spin" />
+                </template>
                 <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
               </el-select>
               <div v-if="!jdbcSources.length" class="st-form-hint">数据源中心还没有 jdbc 数据源，请先到「数据源中心」新增。</div>
@@ -539,8 +542,14 @@
             <div v-if="sourceMode === 'table'" class="st-form-item">
               <label>数据表</label>
               <el-select v-model="pickedSourceTable" placeholder="选择源库数据表" filterable clearable class="st-full" :loading="sourceTablesLoading" :no-data-text="sourceTablesLoading ? '正在加载数据表…' : '没有读取到数据表'" @change="applySourceTable" @clear="onSourceTableClear">
+                <template #prefix>
+                  <ReIcon v-if="sourceTablesLoading" name="Loading" :size="13" class="st-spin" />
+                </template>
                 <ReOption v-for="t in sourceTables" :key="t" :label="displayTargetTable(t)" :value="t" />
               </el-select>
+              <div v-if="sourceTablesLoading" class="st-form-hint st-hint-loading">
+                <ReIcon name="Loading" :size="12" class="st-spin" />正在读取该数据源的数据表…
+              </div>
               <div class="st-form-hint">选中后自动生成只读 SELECT；需要微调请切到「自定义 SQL」。</div>
             </div>
 
@@ -772,6 +781,9 @@
                   <div class="st-form-item">
                     <label>目标数据源（jdbc）<span class="st-req">*</span></label>
                     <el-select v-model="activeTarget.targetDatasourceId" placeholder="从数据源中心选择目标数据源" class="st-full" :loading="datasourcesLoading" :no-data-text="datasourcesLoading ? '正在加载数据源…' : '没有可用的 jdbc 数据源'" @change="onTargetChange">
+                      <template #prefix>
+                        <ReIcon v-if="datasourcesLoading" name="Loading" :size="13" class="st-spin" />
+                      </template>
                       <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
                     </el-select>
                   </div>
@@ -785,8 +797,14 @@
                       </el-tooltip>
                     </label>
                     <el-select v-model="activeTarget.targetTable" placeholder="选择或输入目标表名" filterable allow-create default-first-option class="st-full" :loading="targetTablesLoading" :no-data-text="targetTablesLoading ? '正在加载数据表…' : '没有读取到数据表，可直接输入表名'">
+                      <template #prefix>
+                        <ReIcon v-if="targetTablesLoading" name="Loading" :size="13" class="st-spin" />
+                      </template>
                       <ReOption v-for="t in targetTables" :key="t" :label="displayTargetTable(t)" :value="t" />
                     </el-select>
+                    <div v-if="targetTablesLoading" class="st-form-hint st-hint-loading">
+                      <ReIcon name="Loading" :size="12" class="st-spin" />正在读取该数据源的数据表…
+                    </div>
                   </div>
                 </div>
 
@@ -812,7 +830,7 @@
                   <div class="st-form-item">
                     <label>同步模式
                       <el-tooltip
-                        content="全量：每次执行读取全部源数据写入目标；增量：按增量字段水位只取新增/变更数据（由后端维护水位）；CDC：读数据库变更日志（MySQL binlog）实时捕获增删改，需要源库先满足条件并通过检测。"
+                        content="全量：每次执行读取全部源数据写入目标；增量：按增量字段水位只取新增/变更数据（由后端维护水位）；CDC：按轮续读数据库变更日志（MySQL binlog）捕获增删改，需要源数据源先在台账勾选「支持 CDC 变更捕获」并通过能力检测。"
                         placement="top"
                       >
                         <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
@@ -829,7 +847,7 @@
                       <!-- CDC 依赖源库 binlog，只有 JDBC 源可用且必须先探测通过 -->
                       <ReOption
                         v-if="cdcSourceEligible"
-                        :label="cdcSelectable ? 'CDC（读 binlog 实时捕获增删改）' : 'CDC（需先完成能力检测）'"
+                        :label="cdcSelectable ? 'CDC（按轮续读 binlog 捕获增删改）' : 'CDC（需先完成能力检测）'"
                         value="CDC"
                         :disabled="!cdcSelectable"
                       />
@@ -840,7 +858,7 @@
                         <span class="st-cdc-probe__title">CDC 能力检测</span>
                         <ReButton
                           size="small"
-                          layout="link"
+                          text
                           :loading="cdcProbing"
                           @click="probeCdc"
                         >{{ cdcProbing ? "检测中…" : cdcCapability ? "重新检测" : "检测" }}</ReButton>
@@ -874,6 +892,22 @@
                       <div v-else-if="!cdcProbing" class="st-cdc-probe__idle">
                         选好源数据源后点「检测」，确认源库 binlog 是否满足 CDC 捕获条件。
                       </div>
+                      <!-- 源数据源没勾「支持 CDC 变更捕获」：探测会直接返回不可用。
+                           这里在检测区上方先给一条强制提示，用户不必先点一次检测才知道原因。 -->
+                      <ReAlert
+                        v-if="cdcNotEnabledOnSource"
+                        type="warning"
+                        :closable="false"
+                        class="st-cdc-probe__alert"
+                      >
+                        <div class="st-cdc-probe__detail">
+                          该数据源未在台账勾选「支持 CDC 变更捕获」，检测必然不通过。
+                        </div>
+                        <div class="st-cdc-probe__hints">
+                          <span class="st-cdc-probe__hints-title">修复建议：</span>
+                          <div class="st-cdc-probe__hint">到数据源中心编辑该数据源，在高级设置里勾选「支持 CDC 变更捕获」后回到这里重新检测。</div>
+                        </div>
+                      </ReAlert>
                     </div>
                   </div>
                 </div>
@@ -1749,6 +1783,19 @@ const cdcSourceEligible = computed(
 
 /** 是否允许选择 CDC 模式：必须探测明确通过 */
 const cdcSelectable = computed(() => cdcCapability.value?.available === true);
+
+/**
+ * 源数据源是否未在台账勾选「支持 CDC 变更捕获」。
+ *
+ * <p>后端探测已把这个开关作为第一道门（未勾选直接返回不可用 + 修复建议），
+ * 前端这里只是把同一个结论**提前**显示出来：不用先点一次「检测」才知道为什么不行。
+ * 判定用能力结果的 detail 文案而不是再查一次台账——探测与台账是同一份数据，
+ * 多打一个接口只会增加「结论不一致」的机会。</p>
+ */
+const cdcNotEnabledOnSource = computed(() =>
+  cdcCapability.value?.available === false
+  && cdcCapability.value.detail.includes("未开启 CDC 支持"),
+);
 
 /**
  * 探测当前源数据源的 CDC 可用性。
@@ -2810,6 +2857,10 @@ const stepIssue = (index: number): string | null => {
           return `${prefix}CDC 必须使用「存在即更新」或「存在即替换」写入模式`;
         }
         if (!cdcSelectable.value) {
+          // 台账未勾选 CDC 是最常见的拦停原因，单独提示去哪开，不与「没检测」混为一句
+          if (cdcNotEnabledOnSource.value) {
+            return `${prefix}源数据源未开启 CDC 支持：请到数据源中心编辑该数据源，勾选「支持 CDC 变更捕获」后重新检测`;
+          }
           return `${prefix}请先通过「CDC 能力检测」再保存 CDC 任务`;
         }
         continue;
@@ -4692,6 +4743,11 @@ onUnmounted(() => {
 .st-cdc-probe__idle { font-size: 12px; color: var(--text-tertiary); }
 .st-req { color: var(--el-color-danger); margin-left: 2px; }
 .st-form-hint { font-size: 12px; line-height: 1.5; color: var(--text-tertiary); }
+/* 联动下拉的加载提示：读表要连库、可能几秒，没有这行用户会反复点开下拉找表 */
+.st-hint-loading { display: inline-flex; align-items: center; gap: 6px; color: var(--brand-500); }
+.st-spin { animation: st-spin 0.9s linear infinite; }
+@keyframes st-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .st-spin { animation: none; } }
 .st-alert { margin-top: 2px; }
 .st-full { width: 100%; }
 .st-inline { display: flex; align-items: center; gap: 8px; }
