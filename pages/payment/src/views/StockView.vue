@@ -4,6 +4,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
+import ReTimeline, { type ReTimelineItem } from "@repo/ui/re-timeline";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -78,6 +79,19 @@ async function loadLogs({ page, pageSize: size }: ReTableLoadParams): Promise<Re
     return { data: [], total: 0 };
   } finally { logsLoading.value = false; logsReady.value = true; }
 }
+
+/** 抽屉内最近出入库时间轴：只取当前页日志前 8 条，按时间倒序由接口保证 */
+const recentTimeline = computed<ReTimelineItem[]>(() => logsRows.value.slice(0, 8).map((log) => {
+  const type = String(log.changeType ?? "");
+  const delta = deltaText(log.delta);
+  return {
+    id: log.id ?? `${log.createdAt}-${Math.round(Number(log.delta ?? 0) * 100)}`,
+    title: `${changeTypeLabel(type)} ${delta}`,
+    description: `${log.beforeQuantity ?? "-"} → ${log.afterQuantity ?? "-"} · ${log.reason || "无原因"} · ${operatorText(log.operator)}`,
+    time: fmtTime(log.createdAt),
+    dotType: type === "IN" ? "success" : type === "OUT" ? "danger" : "warning",
+  };
+}));
 
 function changeTypeLabel(t: string | null | undefined): string { return CHANGE_TYPE_LABEL[String(t ?? "")] ?? "-"; }
 function changeTypeTag(t: string | null | undefined): TagType { return CHANGE_TYPE_TAG[String(t ?? "")] ?? "info"; }
@@ -230,6 +244,18 @@ onMounted(() => { void loadAlerts(); });
 
     <ReDrawer v-model="logsVisible" :title="`出入库记录 - ${displayName(logsProductName, NAME_PLACEHOLDERS.product)}`" size="900px" class="pay-drawer" destroy-on-close close-only footer-hidden>
       <PayTableState :bootstrapped="logsReady" @retry="reloadLogs">
+        <div class="stock-log-timeline">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">最近出入库时间轴</span>
+            <span class="pay-toolbar-tip">本页最近 8 条 · 真实台账</span>
+          </div>
+          <ReTimeline :items="recentTimeline" size="small" mode="left">
+            <template #empty><span class="pay-empty">该商品暂无出入库记录</span></template>
+          </ReTimeline>
+        </div>
+        <div class="pay-toolbar">
+          <span class="pay-toolbar-title">出入库明细</span>
+        </div>
         <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
           v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
           :config="{ selection: { enable: false } }">
@@ -273,6 +299,15 @@ onMounted(() => { void loadAlerts(); });
 .stock-alerts header span, .stock-empty { font-size: 12px; color: var(--text-tertiary); }
 .stock-alerts__list { display: flex; gap: 8px; flex-wrap: wrap; }
 .stock-alerts__item { display: flex; gap: 8px; align-items: center; padding: 4px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font-size: 12px; }
+.stock-log-timeline {
+  max-height: 280px;
+  overflow-y: auto;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+}
 .stock-alerts__skeleton { display: flex; gap: 8px; flex-wrap: wrap; }
 .stock-alerts__sk {
   width: 132px;

@@ -369,6 +369,27 @@
   overflow: hidden;
 }
 
+.pay-tx-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pay-tx-flow__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+.pay-tx-flow__body {
+  height: 240px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  overflow: hidden;
+}
+
 .pay-page--config {
   height: 100%;
   min-height: 0;

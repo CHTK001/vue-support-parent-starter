@@ -7,5 +7,6 @@ const plugin: Plugin = {
   },
 };
 
+export type { ReTimelineItem } from "./index.vue";
 export { plugin as install };
 export default ReTimeline;
