@@ -2669,9 +2669,10 @@ const loadDatasources = async () => {
   }
 };
 
-/** 拉任务列表 */
-const refresh = async () => {
-  loading.value = true;
+/** 拉任务列表 @param options.silent 静默刷新：不置 loading（删除/后台变更后不闪整表遮罩） */
+const refresh = async (options?: { silent?: boolean }) => {
+  const silent = options?.silent === true;
+  if (!silent) loading.value = true;
   loadError.value = "";
   try {
     tasks.value = await fetchSyncTasks();
@@ -2692,7 +2693,7 @@ const refresh = async () => {
     loadError.value = reason;
     message.error("加载同步任务失败：" + reason);
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
     // 首屏无论成功与否都要退出骨架：失败态交给 loadError 分支，避免骨架永远停在加载中
     bootstrapped.value = true;
   }
@@ -3840,7 +3841,14 @@ const remove = async (row: SyncTask) => {
   try {
     await deleteSyncTask(row.id);
     message.success("已删除");
-    await refresh();
+    // 静默更新：先把该行从列表摘掉（含右侧详情落到下一条），再后台回查校准；
+    // 不置 loading，避免整张任务表闪一层 loading 遮罩
+    tasks.value = tasks.value.filter((t) => t.id !== row.id);
+    if (selectedTaskId.value === row.id) {
+      const next = tasks.value[0];
+      selectedTaskId.value = next?.id ?? null;
+    }
+    await refresh({ silent: true });
   } catch (e) {
     message.error("删除失败：" + (e as Error)?.message);
   }

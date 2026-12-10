@@ -362,15 +362,16 @@ const formatJarSize = (size: unknown): string => {
  * <p>与表单里的 {@link loadDriverJars} 不同：这里是用户专程来管 jar 的场景，
  * 失败要明确提示，不能静默成一张空表。</p>
  */
-const loadDriverLib = async () => {
-  driverLibLoading.value = true;
+const loadDriverLib = async (options?: { silent?: boolean }) => {
+  const silent = options?.silent === true;
+  if (!silent) driverLibLoading.value = true;
   try {
     driverLibRows.value = (await fetchJdbcDriverJars()) ?? [];
   } catch (e) {
     driverLibRows.value = [];
     message.error(`驱动 jar 列表加载失败：${(e as Error)?.message ?? String(e)}`);
   } finally {
-    driverLibLoading.value = false;
+    if (!silent) driverLibLoading.value = false;
   }
 };
 
@@ -396,7 +397,10 @@ const removeDriverJar = async (jar: JdbcDriverJar) => {
   try {
     await deleteJdbcDriverJar(jar.id);
     message.success(`已删除 ${jar.jarName}`);
-    await loadDriverLib();
+    // 静默更新：先本地摘行再回查，不闪整表 loading
+    driverLibRows.value = driverLibRows.value.filter((r) => r.id !== jar.id);
+    driverLibLoading.value = false;
+    await loadDriverLib({ silent: true });
     await loadDriverJars();
   } catch (e) {
     message.error(`删除驱动 jar 失败：${(e as Error)?.message ?? String(e)}`);
@@ -1077,10 +1081,12 @@ const testInDialog = async () => {
 };
 
 /** 加载数据源列表 */
-const load = async () => {
+/** @param options.silent 静默刷新：不置 loading（删除后不闪整表遮罩） */
+const load = async (options?: { silent?: boolean }) => {
   if (datasourceViewDisposed) return;
+  const silent = options?.silent === true;
   const seq = ++listLoadRequestSeq;
-  loading.value = true;
+  if (!silent) loading.value = true;
   try {
     const [data, typeList] = await Promise.all([fetchDataSources(), fetchDataSourceTypes()]);
     if (seq !== listLoadRequestSeq || datasourceViewDisposed) return;
@@ -1093,7 +1099,7 @@ const load = async () => {
   } catch (e) {
     if (seq === listLoadRequestSeq && !datasourceViewDisposed) message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
   } finally {
-    if (seq === listLoadRequestSeq && !datasourceViewDisposed) loading.value = false;
+    if (!silent && seq === listLoadRequestSeq && !datasourceViewDisposed) loading.value = false;
   }
 };
 
