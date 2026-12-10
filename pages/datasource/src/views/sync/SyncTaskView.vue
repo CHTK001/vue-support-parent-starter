@@ -522,7 +522,7 @@
           <template v-if="form.sourceType === 'JDBC'">
             <div class="st-form-item">
               <label>源数据源（jdbc）</label>
-              <el-select v-model="form.sourceDatasourceId" placeholder="从数据源中心选择源数据源" class="st-full" @change="onSourceChange">
+              <el-select v-model="form.sourceDatasourceId" placeholder="从数据源中心选择源数据源" class="st-full" :loading="datasourcesLoading" :no-data-text="datasourcesLoading ? '正在加载数据源…' : '没有可用的 jdbc 数据源'" @change="onSourceChange">
                 <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
               </el-select>
               <div v-if="!jdbcSources.length" class="st-form-hint">数据源中心还没有 jdbc 数据源，请先到「数据源中心」新增。</div>
@@ -538,7 +538,7 @@
 
             <div v-if="sourceMode === 'table'" class="st-form-item">
               <label>数据表</label>
-              <el-select v-model="pickedSourceTable" placeholder="选择源库数据表" filterable clearable class="st-full" @change="applySourceTable" @clear="onSourceTableClear">
+              <el-select v-model="pickedSourceTable" placeholder="选择源库数据表" filterable clearable class="st-full" :loading="sourceTablesLoading" :no-data-text="sourceTablesLoading ? '正在加载数据表…' : '没有读取到数据表'" @change="applySourceTable" @clear="onSourceTableClear">
                 <ReOption v-for="t in sourceTables" :key="t" :label="displayTargetTable(t)" :value="t" />
               </el-select>
               <div class="st-form-hint">选中后自动生成只读 SELECT；需要微调请切到「自定义 SQL」。</div>
@@ -771,7 +771,7 @@
                 <div class="st-grid">
                   <div class="st-form-item">
                     <label>目标数据源（jdbc）<span class="st-req">*</span></label>
-                    <el-select v-model="activeTarget.targetDatasourceId" placeholder="从数据源中心选择目标数据源" class="st-full" @change="onTargetChange">
+                    <el-select v-model="activeTarget.targetDatasourceId" placeholder="从数据源中心选择目标数据源" class="st-full" :loading="datasourcesLoading" :no-data-text="datasourcesLoading ? '正在加载数据源…' : '没有可用的 jdbc 数据源'" @change="onTargetChange">
                       <ReOption v-for="ds in jdbcSources" :key="ds.id" :label="ds.name" :value="ds.id" />
                     </el-select>
                   </div>
@@ -784,7 +784,7 @@
                         <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
                       </el-tooltip>
                     </label>
-                    <el-select v-model="activeTarget.targetTable" placeholder="选择或输入目标表名" filterable allow-create default-first-option class="st-full">
+                    <el-select v-model="activeTarget.targetTable" placeholder="选择或输入目标表名" filterable allow-create default-first-option class="st-full" :loading="targetTablesLoading" :no-data-text="targetTablesLoading ? '正在加载数据表…' : '没有读取到数据表，可直接输入表名'">
                       <ReOption v-for="t in targetTables" :key="t" :label="displayTargetTable(t)" :value="t" />
                     </el-select>
                   </div>
@@ -1325,7 +1325,13 @@ const writeModes = ref<SyncWriteMode[]>([]);
 /** 源库可选表 */
 const sourceTables = ref<string[]>([]);
 /** 目标库可选表 */
-const targetTables = ref<string[]>([]);/** 目标数据源当前命中的库（选表后由清单流程写入，保存/预览用「库.表」对齐后端） */
+const targetTables = ref<string[]>([]);
+/** 源库表清单加载中：下拉里要有加载动画，否则用户以为没数据反复点（同库切换/首次打开都命中） */
+const sourceTablesLoading = ref(false);
+/** 目标库表清单加载中 */
+const targetTablesLoading = ref(false);
+/** 数据源台账加载中 */
+const datasourcesLoading = ref(false);/** 目标数据源当前命中的库（选表后由清单流程写入，保存/预览用「库.表」对齐后端） */
 const targetDatabase = ref("");
 /** 源数据源当前命中的库（源表下拉限定值已含库名；建表回填裸表名时用它补库） */
 const sourceDatabase = ref("");
@@ -2606,10 +2612,13 @@ watch(() => selectedTask.value?.id, id => {
 
 /** 拉数据源台账 */
 const loadDatasources = async () => {
+  datasourcesLoading.value = true;
   try {
     datasources.value = await fetchDataSources();
   } catch (e) {
     message.error("加载数据源失败：" + (e as Error)?.message);
+  } finally {
+    datasourcesLoading.value = false;
   }
 };
 
@@ -2655,6 +2664,12 @@ const loadTables = async (id: number | null, target: boolean) => {
   if (id == null) {
     return;
   }
+  // 两个下拉各自独立：源/目标可能指向不同库，加载态不能互相串
+  if (target) {
+    targetTablesLoading.value = true;
+  } else {
+    sourceTablesLoading.value = true;
+  }
   try {
     // 源/目标侧都直接拿「库.表」限定名，选中值即真实库+表名，避免会话缓存库名与
     // 表实际所在库不一致——源端漏拼库会让 `SELECT * FROM device_channel` 落在源数据源
@@ -2674,6 +2689,12 @@ const loadTables = async (id: number | null, target: boolean) => {
       targetTables.value = [];
     } else {
       sourceTables.value = [];
+    }
+  } finally {
+    if (target) {
+      targetTablesLoading.value = false;
+    } else {
+      sourceTablesLoading.value = false;
     }
   }
 };
