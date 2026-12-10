@@ -688,6 +688,8 @@ defineExpose({
   updateKeyChildren,
   filterNodeMethod: filterNodeMethodWrapper,
   reload: reloadTree,
+  expandAll,
+  collapseAll,
 });
 </script>
 

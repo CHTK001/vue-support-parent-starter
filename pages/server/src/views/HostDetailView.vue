@@ -1593,7 +1593,7 @@ async function releaseHostMemory(): Promise<void> {
             <div class="g-center"><b class="g-num mono">{{ num(cpuPct) }}</b><span class="g-unit">%</span></div>
           </div>
           <div class="g-label">CPU</div>
-          <div class="g-sub mono">{{ cpu?.cores ? cpu.cores + " CORE" : "—" }}</div>
+          <div class="g-sub mono">{{ cpu?.cores != null ? String(cpu?.cores) + " CORE" : "—" }}</div>
         </div>
 
         <!-- 内存 -->
@@ -1915,34 +1915,8 @@ async function releaseHostMemory(): Promise<void> {
           </div>
         </div>
 
-        <!-- 性能已上移到主页顶部的 ProfilePerformance，此处不再重复渲染 -->
-        <ProfilePerformance
-          v-if="false"
-          :cpu-usage="cpu?.usage ?? null"
-          :cpu-cores="cpu?.cores ?? null"
-          :cpu-core-usage="hw.cpuCoreUsage"
-          :cpu-freq-mhz="hw.cpuFreqMhz"
-          :cpu-temp-c="hw.cpuTempC"
-          :cpu-power-w="hw.cpuPowerW"
-          :gpu-percent="hw.gpuPercent"
-          :gpu-temp-c="hw.gpuTempC"
-          :gpu-power-w="hw.gpuPowerW"
-          :pagefile-used-mb="hw.pagefileUsedMb"
-          :pagefile-total-mb="hw.pagefileTotalMb"
-          :mem-used-mb="mem?.usage != null ? mem.usage / 1048576 : null"
-          :mem-total-mb="mem?.total != null ? mem.total / 1048576 : null"
-          :mem-percent="mem?.usagePercent ?? null"
-          :disk-read-kbs="diskRead"
-          :disk-write-kbs="diskWrite"
-          :net-rx-kb="net?.rx != null ? net.rx / 1024 : null"
-          :net-tx-kb="net?.tx != null ? net.tx / 1024 : null"
-          :gpu-text="hostOsInfo?.gpuModel ?? ''"
-          :cpu-hist="cpuHist"
-          :mem-hist="memHist"
-          :disk-read-hist="diskReadHist"
-          :disk-write-hist="diskWriteHist"
-          :net-hist="netHist"
-        />
+        <!-- 性能已上移到主页顶部的 ProfilePerformance；此处保留一个分支占位，避免下方 v-else-if 链失去头节点 -->
+        <div v-if="false" />
 
         <!-- 磁盘：容量环卡片，点卡片打开该盘根目录 -->
         <ProfileDisks

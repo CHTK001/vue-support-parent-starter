@@ -30,6 +30,7 @@ export const showcaseLinks: ShowcaseLink[] = [
   { path: '/re-table-lab', label: '表格能力验收', description: '远程分页、刷新动画、选择、批量操作与弹窗的真实组件示例。' },
   { path: '/re-remote-select-lab', label: '远程组件验收', description: '选择器、搜索、过滤与树的异步加载和刷新示例。' },
   { path: '/re-relation-graph-lab', label: '关系图能力验收', description: '节点、边、布局、交互与动态增删的关系图场景。' },
+  { path: '/re-layout-lab', label: '工作区版式验收', description: 'ReLayout 资源管理器、折叠大纲、页签、编辑区与状态栏的真实版式。' },
   { path: '/squirrel', label: '松鼠 SVG 动作', description: '八帧奔跑动画、逐帧下载与拓扑搬运效果。' },
 ]
 
@@ -107,6 +108,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     name: 'showcase-relation-graph-lab',
     component: () => import('../views/labs/ReRelationGraphLab.vue'),
     meta: { title: '关系图能力验收', showcase: true },
+  },
+  {
+    path: '/re-layout-lab',
+    name: 'showcase-re-layout-lab',
+    component: () => import('../views/labs/ReLayoutLab.vue'),
+    meta: { title: '工作区版式验收', showcase: true },
   },
 ]
 
