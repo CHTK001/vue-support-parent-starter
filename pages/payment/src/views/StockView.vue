@@ -80,8 +80,8 @@ async function loadLogs({ page, pageSize: size }: ReTableLoadParams): Promise<Re
   } finally { logsLoading.value = false; logsReady.value = true; }
 }
 
-/** 抽屉内最近出入库时间轴：只取当前页日志前 8 条，按时间倒序由接口保证 */
-const recentTimeline = computed<ReTimelineItem[]>(() => logsRows.value.slice(0, 8).map((log) => {
+/** 单条台账 → 时间轴项（抽屉与行悬停浮层共用，口径唯一） */
+function logToTimelineItem(log: ProductStockLogVO): ReTimelineItem {
   const type = String(log.changeType ?? "");
   const delta = deltaText(log.delta);
   return {
@@ -91,7 +91,25 @@ const recentTimeline = computed<ReTimelineItem[]>(() => logsRows.value.slice(0, 
     time: fmtTime(log.createdAt),
     dotType: type === "IN" ? "success" : type === "OUT" ? "danger" : "warning",
   };
-}));
+}
+
+/** 抽屉内最近出入库时间轴：只取当前页日志前 8 条，按时间倒序由接口保证 */
+const recentTimeline = computed<ReTimelineItem[]>(() => logsRows.value.slice(0, 8).map(logToTimelineItem));
+
+/** 商品名列悬停浮层：按当前行商品取最近 8 条真实台账，离开即清空避免旧数据残留 */
+const hoverLogs = ref<ProductStockLogVO[]>([]);
+const STOCK_POPPER_OPTIONS = {
+  modifiers: [{ name: "flip", options: { fallbackPlacements: ["left-start", "top"] } }],
+};
+async function loadHoverLogs(row: ProductStockVO): Promise<void> {
+  try {
+    const res = await fetchStockLogs({ productId: row.productId, page: 1, size: 8 });
+    hoverLogs.value = res.data ?? [];
+  } catch {
+    hoverLogs.value = [];
+  }
+}
+function clearHoverLogs(): void { hoverLogs.value = []; }
 
 function changeTypeLabel(t: string | null | undefined): string { return CHANGE_TYPE_LABEL[String(t ?? "")] ?? "-"; }
 function changeTypeTag(t: string | null | undefined): TagType { return CHANGE_TYPE_TAG[String(t ?? "")] ?? "info"; }
@@ -221,7 +239,33 @@ onMounted(() => { void loadAlerts(); });
               <ReButton :loading="initializing" icon="Plus" @click="initMissing">初始化缺失库存</ReButton>
             </div>
           </template>
-          <el-table-column label="商品" min-width="220"><template #default="{ row }"><button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName(row.productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row)"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></button></template></el-table-column>
+          <el-table-column label="商品" min-width="220">
+            <template #default="{ row }">
+              <el-popover
+                placement="right-start"
+                :width="420"
+                trigger="hover"
+                :show-after="120"
+                :hide-after="200"
+                popper-class="pay-stock-popover"
+                :popper-options="STOCK_POPPER_OPTIONS"
+                @show="loadHoverLogs(row)"
+                @hide="clearHoverLogs"
+              >
+                <template #reference>
+                  <button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName(row.productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row)"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></button>
+                </template>
+                <div class="stock-hover">
+                  <div class="pay-toolbar">
+                    <span class="pay-toolbar-title">最近出入库 · {{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</span>
+                  </div>
+                  <ReTimeline :items="hoverLogs.map(logToTimelineItem)" size="small" mode="left">
+                    <template #empty><span class="pay-empty">该商品暂无出入库记录</span></template>
+                  </ReTimeline>
+                </div>
+              </el-popover>
+            </template>
+          </el-table-column>
           <el-table-column label="实时数量" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.quantity }}</span></template></el-table-column>
           <el-table-column label="安全库存" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.safetyStock }}</span></template></el-table-column>
           <el-table-column label="状态" width="110"><template #default="{ row }"><ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag></template></el-table-column>

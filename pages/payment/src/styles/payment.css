@@ -390,6 +390,19 @@
   overflow: hidden;
 }
 
+/* 浮层触发点固定在业务编号列：可辨识但保持原展示样式 */
+.pay-no--popover,
+.pay-order-no--popover {
+  cursor: help;
+}
+.pay-no--popover {
+  border-bottom: 1px dashed var(--border-subtle);
+}
+.stock-hover {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
 .pay-page--config {
   height: 100%;
   min-height: 0;

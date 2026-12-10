@@ -16,7 +16,7 @@ import ReTable, {
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
 import { ElMessage } from "element-plus";
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -168,13 +168,6 @@ async function loadMerchantNames(): Promise<void> {
 
 onMounted(() => {
   void loadMerchantNames();
-});
-onBeforeUnmount(() => {
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
-  }
-  previewCache.clear();
 });
 
 function merchantLabel(row: TransactionRecord): string {
@@ -402,21 +395,23 @@ function buildLifecycle(row: TransactionRecord | null, logs: OrderStateLogVO[]):
 
 const lifecycleData = computed<FlowGraphData>(() => buildLifecycle(detail.value, orderLogs.value));
 
-/** 行悬停预览：真实详情 + 生命周期流程图，与详情抽屉同源 */
+/** 流水号列悬停预览：真实详情 + 生命周期流程图，与详情抽屉同源。
+ *  浮层触发点固定在第一列（业务编号列），避免整行虚拟锚点落在右侧导致浮层被推出视口。 */
 const previewRow = ref<TransactionRecord | null>(null);
 const previewDetail = ref<TransactionRecord | null>(null);
 const previewLogs = ref<OrderStateLogVO[]>([]);
-const previewVisible = ref(false);
-const previewAnchor = shallowRef<HTMLElement | null>(null);
 const previewLoading = ref(false);
-let previewHideTimer: number | null = null;
 let previewToken = 0;
 const previewCache = new Map<number, { detail: TransactionRecord; logs: OrderStateLogVO[] }>();
+const FLOW_POPPER_OPTIONS = {
+  modifiers: [{ name: "flip", options: { fallbackPlacements: ["left-start", "top"] } }],
+};
 
 const previewLifecycle = computed<FlowGraphData>(() => buildLifecycle(previewDetail.value ?? previewRow.value, previewLogs.value));
 
 async function loadPreview(row: TransactionRecord): Promise<void> {
   const token = ++previewToken;
+  previewRow.value = row;
   const cached = previewCache.get(row.id);
   if (cached) {
     if (token === previewToken) {
@@ -446,34 +441,6 @@ async function loadPreview(row: TransactionRecord): Promise<void> {
     }
   } finally {
     if (token === previewToken) previewLoading.value = false;
-  }
-}
-
-function onRowHover(row: unknown, column?: unknown, event?: MouseEvent): void {
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
-  }
-  const record = row as TransactionRecord;
-  previewRow.value = record;
-  previewAnchor.value = (event?.currentTarget as HTMLElement) ?? (event?.target as HTMLElement)
-    ?? (document.querySelector(".pay-table tbody tr:hover") as HTMLElement | null);
-  previewVisible.value = true;
-  void loadPreview(record);
-}
-
-function onRowLeave(): void {
-  if (previewHideTimer !== null) window.clearTimeout(previewHideTimer);
-  previewHideTimer = window.setTimeout(() => {
-    previewVisible.value = false;
-    previewHideTimer = null;
-  }, 180);
-}
-
-function cancelPreviewHide(): void {
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
   }
 }
 
@@ -558,10 +525,6 @@ function statusTag(status: number | null): TagType {
         :search="SEARCH"
         :layout-table="{ fill: true }"
         :config="{ selection: { enable: false } }"
-        @row-mouse-enter="onRowHover"
-        @row-mouse-leave="onRowLeave"
-        @row-click="onRowHover"
-        @cell-mouse-enter="onRowHover"
         @search="load(1)"
         @search-reset="onSearchReset"
         @load="onRowsLoaded"
@@ -575,13 +538,51 @@ function statusTag(status: number | null): TagType {
             @change="onStatusChange"
           />
         </template>
-        <el-table-column
-          label="交易流水号"
-          min-width="200"
-          show-overflow-tooltip
-        >
+        <el-table-column label="交易流水号" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">
-            <span class="pay-no">{{ row.transactionNo }}</span>
+            <el-popover
+              placement="right-start"
+              :width="560"
+              trigger="hover"
+              :show-after="120"
+              :hide-after="200"
+              popper-class="pay-tx-flow-popover"
+              :popper-options="FLOW_POPPER_OPTIONS"
+              @show="loadPreview(row)"
+            >
+              <template #reference>
+                <span class="pay-no pay-no--popover">{{ row.transactionNo }}</span>
+              </template>
+              <div class="pay-tx-flow">
+                <div class="pay-tx-flow__head">
+                  <span>生命周期 · {{ row.transactionNo }}</span>
+                  <ReButton
+                    layout="square"
+                    icon="View"
+                    tip="打开详情"
+                    aria-label="打开详情"
+                    @click="openDetail(row)"
+                  />
+                </div>
+                <div v-loading="previewLoading" class="pay-tx-flow__body">
+                  <ReFlowGraph
+                    v-if="previewLifecycle.nodes.length"
+                    :data="previewLifecycle"
+                    :node-types="LIFECYCLE_NODE_TYPES"
+                    engine="25d"
+                    readonly
+                    :show-toolbar="false"
+                    :show-palette="false"
+                    :show-properties="false"
+                    :zoom="true"
+                    :wheel-zoom-requires-modifier="false"
+                    :panning="true"
+                    height="240px"
+                  />
+                  <div v-else-if="!previewLoading" class="pay-empty">暂无生命周期数据</div>
+                </div>
+              </div>
+            </el-popover>
           </template>
         </el-table-column>
         <el-table-column label="交易类型" width="100">
@@ -785,11 +786,12 @@ function statusTag(status: number | null): TagType {
           >
           <ReButton
             v-if="detail?.requestPayload"
-            size="small"
+            layout="square"
             icon="CopyDocument"
+            tip="复制完整请求报文"
+            aria-label="复制完整请求报文"
             @click="copyPayload(detail?.requestPayload, '请求报文')"
-            >复制完整请求报文</ReButton
-          >
+          />
           <ReButton
             size="small"
             :icon="showResponsePayload ? 'ArrowUp' : 'ArrowDown'"
@@ -800,11 +802,12 @@ function statusTag(status: number | null): TagType {
           >
           <ReButton
             v-if="detail?.responsePayload"
-            size="small"
+            layout="square"
             icon="CopyDocument"
+            tip="复制完整响应报文"
+            aria-label="复制完整响应报文"
             @click="copyPayload(detail?.responsePayload, '响应报文')"
-            >复制完整响应报文</ReButton
-          >
+          />
         </div>
         <template v-if="detail">
           <div v-if="showRequestPayload" class="pay-payload-block">
@@ -836,44 +839,5 @@ function statusTag(status: number | null): TagType {
         <ReButton @click="detailVisible = false">关闭</ReButton>
       </template>
     </ReDrawer>
-
-    <!-- 流水行悬停：真实生命周期流程图 -->
-    <el-popover
-      v-model:visible="previewVisible"
-      trigger="hover"
-      placement="right-start"
-      :width="560"
-      :show-after="120"
-      :hide-after="180"
-      virtual-triggering
-      :virtual-ref="previewAnchor"
-      popper-class="pay-tx-flow-popover"
-      @mouseenter="cancelPreviewHide"
-      @mouseleave="onRowLeave"
-    >
-      <div v-if="previewRow" class="pay-tx-flow">
-        <div class="pay-tx-flow__head">
-          <span>生命周期 · {{ previewRow.transactionNo }}</span>
-          <ReButton layout="square" icon="View" tip="打开详情" aria-label="打开详情" @click="openDetail(previewRow); previewVisible = false" />
-        </div>
-        <div v-loading="previewLoading" class="pay-tx-flow__body">
-          <ReFlowGraph
-            v-if="previewLifecycle.nodes.length"
-            :data="previewLifecycle"
-            :node-types="LIFECYCLE_NODE_TYPES"
-            engine="25d"
-            readonly
-            :show-toolbar="false"
-            :show-palette="false"
-            :show-properties="false"
-            :zoom="true"
-            :wheel-zoom-requires-modifier="false"
-            :panning="true"
-            height="240px"
-          />
-          <div v-else-if="!previewLoading" class="pay-empty">暂无生命周期数据</div>
-        </div>
-      </div>
-    </el-popover>
   </div>
 </template>

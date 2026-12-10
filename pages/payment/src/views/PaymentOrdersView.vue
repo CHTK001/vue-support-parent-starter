@@ -17,7 +17,6 @@ import {
   onMounted,
   reactive,
   ref,
-  shallowRef,
   watch,
 } from "vue";
 import { useRoute } from "vue-router";
@@ -343,39 +342,10 @@ async function exportOrders(): Promise<void> {
   }
 }
 
-/** 行悬停预览：整行 hover 弹出订单详情，不再只在订单号单元格触发 */
-const previewRow = ref<OrderVO | null>(null);
-const previewVisible = ref(false);
-const previewAnchor = shallowRef<HTMLElement | null>(null);
-let previewHideTimer: number | null = null;
-
-function onRowMouseEnter(row: unknown, column?: unknown, event?: MouseEvent): void {
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
-  }
-  const order = row as OrderVO;
-  previewRow.value = order;
-  const target = (event?.currentTarget as HTMLElement) ?? (event?.target as HTMLElement) ?? null;
-  // ReTable 未声明 row-mouse-enter 事件；DOM 兜底从当前悬停行取锚点
-  previewAnchor.value = target ?? (document.querySelector(".pay-table tbody tr:hover") as HTMLElement | null);
-  previewVisible.value = true;
-}
-
-function onRowMouseLeave(): void {
-  if (previewHideTimer !== null) window.clearTimeout(previewHideTimer);
-  previewHideTimer = window.setTimeout(() => {
-    previewVisible.value = false;
-    previewHideTimer = null;
-  }, 160);
-}
-
-function cancelPreviewHide(): void {
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
-  }
-}
+/** 订单号列悬停预览：触发点固定在第一列业务编号，避免整行虚拟锚点把浮层推出视口 */
+const ORDER_POPPER_OPTIONS = {
+  modifiers: [{ name: "flip", options: { fallbackPlacements: ["left-start", "top"] } }],
+};
 
 /** 订单号复制：与券号/关联订单号同口径，剪贴板不可用时不静默成功 */
 async function copyOrderNo(value: string | null | undefined): Promise<void> {
@@ -483,10 +453,6 @@ onBeforeUnmount(() => {
   if (countdownTimer !== null) {
     window.clearInterval(countdownTimer);
     countdownTimer = null;
-  }
-  if (previewHideTimer !== null) {
-    window.clearTimeout(previewHideTimer);
-    previewHideTimer = null;
   }
 });
 
@@ -980,10 +946,6 @@ function onCommand(command: string, row: OrderVO): void {
           :search="SEARCH"
           :layout-table="{ fill: true }"
           :config="{ selection: { enable: false } }"
-          @row-mouse-enter="onRowMouseEnter"
-          @row-mouse-leave="onRowMouseLeave"
-          @row-click="onRowMouseEnter"
-          @cell-mouse-enter="onRowMouseEnter"
           @search="load(1)"
           @search-reset="load(1)"
           @load="onRowsLoaded"
@@ -1008,16 +970,68 @@ function onCommand(command: string, row: OrderVO): void {
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <div class="pay-order-no">
-                <span class="pay-no">{{ row.orderNo }}</span>
-                <ReButton
-                  layout="square"
-                  icon="CopyDocument"
-                  tip="复制订单号"
-                  aria-label="复制订单号"
-                  @click.stop="copyOrderNo(row.orderNo)"
-                />
-              </div>
+              <el-popover
+                placement="right-start"
+                :width="360"
+                trigger="hover"
+                :show-after="120"
+                :hide-after="200"
+                popper-class="pay-order-row-popover"
+                :popper-options="ORDER_POPPER_OPTIONS"
+              >
+                <template #reference>
+                  <div class="pay-order-no pay-order-no--popover">
+                    <span class="pay-no">{{ row.orderNo }}</span>
+                    <ReButton
+                      layout="square"
+                      icon="CopyDocument"
+                      tip="复制订单号"
+                      aria-label="复制订单号"
+                      @click.stop="copyOrderNo(row.orderNo)"
+                    />
+                  </div>
+                </template>
+                <div class="pay-order-popover">
+                  <div class="pay-order-popover__title">
+                    订单预览
+                    <ReButton
+                      layout="square"
+                      icon="CopyDocument"
+                      tip="复制订单号"
+                      aria-label="复制订单号"
+                      @click.stop="copyOrderNo(row.orderNo)"
+                    />
+                  </div>
+                  <ElDescriptions :column="1" size="small">
+                    <ElDescriptionsItem label="订单号">{{ row.orderNo }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="支付方">{{ displayName(row.userName, NAME_PLACEHOLDERS.user) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="商户">{{ displayName(row.merchantName, NAME_PLACEHOLDERS.merchant) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="渠道">{{ channelDisplay(row) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="币种">{{ currencyLabel(currencyOf(row)) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="订单金额">{{ moneySymbol(row) + fmtAmount(row.orderAmount) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="已付 / 退款">
+                      {{ moneySymbol(row) + fmtAmount(row.paidAmount) }} /
+                      {{ moneySymbol(row) + fmtAmount(row.refundAmount) }}
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem v-if="hasRefund(row)" label="实收">
+                      {{ moneySymbol(row) + fmtAmount(netIncome(row)) }}
+                      <ReTag v-if="isPartialRefund(row)" type="warning" size="small">部分退款</ReTag>
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem label="数量 / 金额">
+                      {{ orderQuantity(row) }} {{ orderUnit(row) }} · {{ moneySymbol(row) }}{{ fmtAmount(orderUnitPrice(row)) }} × {{ orderQuantity(row) }}
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem label="优惠金额">{{ fmtAmount(row.discountAmount) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="状态">
+                      <ReTag :type="statusTag(row.status)" size="small">
+                        {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
+                      </ReTag>
+                    </ElDescriptionsItem>
+                    <ElDescriptionsItem label="支付开始">{{ fmtTime(row.payTime) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem label="完成">{{ fmtTime(row.completeTime) }}</ElDescriptionsItem>
+                    <ElDescriptionsItem v-if="hasRefund(row)" label="退款">{{ fmtTime(row.refundTime) }}</ElDescriptionsItem>
+                  </ElDescriptions>
+                </div>
+              </el-popover>
             </template>
           </el-table-column>
           <el-table-column
@@ -1514,56 +1528,6 @@ function onCommand(command: string, row: OrderVO): void {
         </div>
       </div>
     </ReDrawer>
-
-    <!-- 整行悬停详情：虚拟锚点跟随鼠标所在行，内容与详情抽屉同源 -->
-    <el-popover
-      v-model:visible="previewVisible"
-      trigger="hover"
-      placement="right-start"
-      :width="360"
-      :show-after="120"
-      :hide-after="200"
-      virtual-triggering
-      :virtual-ref="previewAnchor"
-      popper-class="pay-order-row-popover"
-      @mouseenter="cancelPreviewHide"
-      @mouseleave="onRowMouseLeave"
-    >
-      <div v-if="previewRow" class="pay-order-popover">
-        <div class="pay-order-popover__title">
-          订单预览 · 整行悬停
-          <ReButton layout="square" icon="CopyDocument" tip="复制订单号" aria-label="复制订单号" @click.stop="copyOrderNo(previewRow.orderNo)" />
-        </div>
-        <ElDescriptions :column="1" size="small">
-          <ElDescriptionsItem label="订单号">{{ previewRow.orderNo }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="支付方">{{ displayName(previewRow.userName, NAME_PLACEHOLDERS.user) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="商户">{{ displayName(previewRow.merchantName, NAME_PLACEHOLDERS.merchant) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="渠道">{{ channelDisplay(previewRow) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="币种">{{ currencyLabel(currencyOf(previewRow)) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="订单金额">{{ moneySymbol(previewRow) + fmtAmount(previewRow.orderAmount) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="已付 / 退款">
-            {{ moneySymbol(previewRow) + fmtAmount(previewRow.paidAmount) }} /
-            {{ moneySymbol(previewRow) + fmtAmount(previewRow.refundAmount) }}
-          </ElDescriptionsItem>
-          <ElDescriptionsItem v-if="hasRefund(previewRow)" label="实收">
-            {{ moneySymbol(previewRow) + fmtAmount(netIncome(previewRow)) }}
-            <ReTag v-if="isPartialRefund(previewRow)" type="warning" size="small">部分退款</ReTag>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem label="数量 / 金额">
-            {{ orderQuantity(previewRow) }} {{ orderUnit(previewRow) }} · {{ moneySymbol(previewRow) }}{{ fmtAmount(orderUnitPrice(previewRow)) }} × {{ orderQuantity(previewRow) }}
-          </ElDescriptionsItem>
-          <ElDescriptionsItem label="优惠金额">{{ fmtAmount(previewRow.discountAmount) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="状态">
-            <ReTag :type="statusTag(previewRow.status)" size="small">
-              {{ displayStatusText(previewRow.statusDesc, previewRow.status, ORDER_STATES) }}
-            </ReTag>
-          </ElDescriptionsItem>
-          <ElDescriptionsItem label="支付开始">{{ fmtTime(previewRow.payTime) }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="完成">{{ fmtTime(previewRow.completeTime) }}</ElDescriptionsItem>
-          <ElDescriptionsItem v-if="hasRefund(previewRow)" label="退款">{{ fmtTime(previewRow.refundTime) }}</ElDescriptionsItem>
-        </ElDescriptions>
-      </div>
-    </el-popover>
 
     <!-- 状态操作对话框（资金操作仅保留在抽屉内） -->
     <ReDialog

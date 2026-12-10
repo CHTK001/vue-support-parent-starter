@@ -54,6 +54,10 @@ const viewMode = ref<"table" | "chart">("table");
 /** 图表态表格只保留关键列，避免半屏宽度下被横向滚动吞掉 */
 const compactTable = computed(() => viewMode.value === "chart");
 const rows = ref<ProductVO[]>([]);
+/** 商品名列悬停浮层：触发点固定在第一列，避免整行虚拟锚点把浮层推出视口 */
+const PRODUCT_POPPER_OPTIONS = {
+  modifiers: [{ name: "flip", options: { fallbackPlacements: ["left-start", "top"] } }],
+};
 const total = ref(0);
 const pageNo = ref(1);
 const pageSize = ref(10);
@@ -428,13 +432,39 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           </template>
           <el-table-column label="商品" :min-width="compactTable ? 180 : 220">
             <template #default="{ row }">
-              <div class="prod-name" @click="selectedRow = row">
-                <div class="prod-name__images">
-                  <img v-for="(image, index) in (row.images || []).slice(0, 2)" :key="index" :src="mediaUrl(image)" width="34" height="34" alt="商品图片" />
-                  <span v-if="!(row.images || []).length" class="prod-name__noimg">无图</span>
+              <el-popover
+                placement="right-start"
+                :width="360"
+                trigger="hover"
+                :show-after="120"
+                :hide-after="200"
+                popper-class="pay-product-popover"
+                :popper-options="PRODUCT_POPPER_OPTIONS"
+              >
+                <template #reference>
+                  <div class="prod-name" @click="selectedRow = row">
+                    <div class="prod-name__images">
+                      <img v-for="(image, index) in (row.images || []).slice(0, 2)" :key="index" :src="mediaUrl(image)" width="34" height="34" alt="商品图片" />
+                      <span v-if="!(row.images || []).length" class="prod-name__noimg">无图</span>
+                    </div>
+                    <div class="prod-name__text"><b>{{ displayName(row.name, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div>
+                  </div>
+                </template>
+                <div class="prod-popover">
+                  <div class="prod-popover__head">商品详情 · {{ row.productNo || "—" }}</div>
+                  <div class="prod-popover__row"><span>商品</span><b>{{ displayName(row.name, NAME_PLACEHOLDERS.product) }}</b></div>
+                  <div class="prod-popover__row"><span>售价</span><b>¥{{ discountedPrice(row) }}</b></div>
+                  <div class="prod-popover__row"><span>折扣</span><b>{{ fmtDiscountRate(row.discountRate) }}</b></div>
+                  <div class="prod-popover__row"><span>单位</span><b>{{ row.unit || "件" }}</b></div>
+                  <div class="prod-popover__row"><span>销量 / 销售额</span><b>{{ row.saleCount ?? 0 }} · ¥{{ fmtAmount(row.saleAmount) }}</b></div>
+                  <div class="prod-popover__row"><span>库存</span><b>{{ fmtAmount(row.stockQuantity) }}（{{ stockLabel(row.stockStatus) }}）</b></div>
+                  <div class="prod-popover__row"><span>商户</span><b>{{ (row.merchantNames || []).length ? (row.merchantNames || []).join("、") : "未关联商户" }}</b></div>
+                  <div class="prod-popover__row"><span>添加人 / 负责人</span><b>{{ displayName(row.creatorName, NAME_PLACEHOLDERS.user) }} / {{ displayName(row.ownerName, NAME_PLACEHOLDERS.user) }}</b></div>
+                  <div class="prod-popover__row"><span>审核 / 状态</span><b>{{ auditLabel(row.auditStatus) }} / {{ enumLabel(PRODUCT_STATUSES, row.status) }}</b></div>
+                  <div class="prod-popover__row"><span>添加时间</span><b>{{ fmtTime(row.createdAt) }}</b></div>
+                  <div v-if="row.description" class="prod-popover__desc">{{ row.description }}</div>
                 </div>
-                <div class="prod-name__text"><b>{{ displayName(row.name, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div>
-              </div>
+              </el-popover>
             </template>
           </el-table-column>
           <el-table-column label="售价" :width="compactTable ? 90 : 130" align="right"><template #default="{ row }"><b class="num">¥{{ discountedPrice(row) }}</b></template></el-table-column>
@@ -562,6 +592,12 @@ export default { name: "ProductsView" };
 .prod-name__text { display: flex; flex-direction: column; min-width: 0; }
 .prod-name__text b { font-size: 13px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .prod-name__text span { font-size: 11px; color: var(--text-tertiary); }
+.prod-popover { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.prod-popover__head { font-weight: 600; color: var(--text-primary); padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
+.prod-popover__row { display: flex; justify-content: space-between; gap: 12px; }
+.prod-popover__row span { color: var(--text-tertiary); white-space: nowrap; }
+.prod-popover__row b { color: var(--text-primary); text-align: right; word-break: break-all; }
+.prod-popover__desc { color: var(--text-secondary); padding-top: 6px; border-top: 1px solid var(--border-subtle); white-space: pre-wrap; }
 .prod-actions { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
 .prod-image-editor { display: flex; gap: 8px; flex-wrap: wrap; }
 .prod-image-editor__add { width: 70px; height: 70px; border: 1px dashed var(--border-default); border-radius: var(--radius-sm); background: var(--bg-fill); color: var(--brand-600); cursor: pointer; font-size: 12px; }
