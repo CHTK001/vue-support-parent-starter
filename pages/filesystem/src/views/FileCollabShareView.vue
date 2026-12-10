@@ -41,6 +41,7 @@ import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
+import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
 import { fileSvg } from "../utils/fileKind";
 
 // 只读分享页按类型异步加载：office-engine 仅 excel/word 文档才拉取，
@@ -92,7 +93,8 @@ async function loadDoc(rawId: unknown): Promise<void> {
   }
   loading.value = true;
   try {
-    const detail = await getFileCollab(id);
+    // 壳启动期已预取（新标签页打开时并发拉取），命中即复用同一请求
+    const detail = await (consumePrefetchedCollab(id) ?? getFileCollab(id));
     if (token !== loadToken) return;
     doc.value = detail;
     if (detail.type === "excel" || detail.type === "word") {

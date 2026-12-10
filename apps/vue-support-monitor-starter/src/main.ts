@@ -124,8 +124,7 @@ registerHeaderBigscreen(() => import("@pages/bigscreen").then((m) => m.BigScreen
 // 契约层（theme/paletteRegistry）不依赖鉴权实现；未声明 permission 的命令始终可见。
 setPageCommandPermissionChecker((permission) => hasPerm(permission));
 
-const installLoggerTransport: AppInstaller = (_vueApp, context) => {
-  const loggerHttpInstance = context.http.getInstance();
+const installLoggerTransport: AppInstaller = (_vueApp, context) => {  const loggerHttpInstance = context.http.getInstance();
   setLoggerTransportAdapter((request: LoggerTransportRequest) => {
     const config: AxiosRequestConfig & { hc: LoggerTransportRequest["hc"] } = {
       url: request.url,
@@ -155,6 +154,12 @@ const installLoggerTransport: AppInstaller = (_vueApp, context) => {
     });
   });
 };
+
+// 协同编辑/分享：新标签页打开时壳启动占大头，按地址栏提前并行拉视图 chunk 与文档详情。
+// 用动态 import 承载，非这些路由不进首屏模块图。
+if (/^#?\/?(?:file-collabs\/)?(?:edit|share)\//.test(window.location.hash || "")) {
+  void import("@pages/filesystem/src/utils/collabOpenPrefetch").then((m) => m.bootCollabPrefetch());
+}
 
 const app = await createContextApp({
   appName: "vue-support-monitor-starter",

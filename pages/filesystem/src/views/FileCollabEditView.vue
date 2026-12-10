@@ -50,6 +50,7 @@ import ReLoader from "@repo/ui/re-loader";
 import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
 import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
+import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
 
 // office-engine 重依赖仍按类型异步加载；text 编辑器本身很轻，静态随视图一起加载，
 // 少一次动态 import 往返（它不引入 office-engine，纯文本路径依旧零引擎 chunk）。
@@ -104,7 +105,8 @@ async function loadDoc(rawId: unknown): Promise<void> {
   }
   loading.value = true;
   try {
-    const detail = await getFileCollab(id);
+    // 壳启动期已预取（新标签页打开时并发拉取），命中即复用同一请求
+    const detail = await (consumePrefetchedCollab(id) ?? getFileCollab(id));
     if (token !== loadToken) return;
     if (detail.canWrite === false) {
       errorText.value = "当前账号没有该协同文档的编辑权限";

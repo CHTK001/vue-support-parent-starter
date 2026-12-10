@@ -101,7 +101,7 @@
         </div>
       </dl>
 
-      <section class="insp__sample">
+      <section class="insp__sample insp__code">
         <div class="insp__sample-head">
           <span>接入示例</span>
           <button type="button" class="insp__copy insp__copy--sm" @click="copySample">复制</button>

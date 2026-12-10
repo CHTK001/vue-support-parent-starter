@@ -90,6 +90,6 @@ function onRow({ sectionId, rowId, value }: { sectionId: string; rowId: string; 
 
 ## 说明
 
-- 设置值由宿主维护：弹窗只上报 `update:row` / `reset-row`，不会直接改传入的 `sections`。
+- 设置值不会改写传入的 `sections`；点击先落本地草稿（界面即时生效），同时上报 `update:row` / `reset-row` 供宿主写库。`sections` 整体替换时草稿重置。
 - 行样式用 `--text-*` / `--bg-*` / `--border-subtle` / `--radius-md` 等 koi 令牌，明暗主题自动跟随。
 - 弹窗正文的内边距由组件自己接管（`padding: 0`），设置面板的留白由 `.re-settings` 负责；嵌入其它宽度时不要在外层再叠 padding。

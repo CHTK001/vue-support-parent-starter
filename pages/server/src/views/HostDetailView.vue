@@ -1083,7 +1083,6 @@ function onSwCounts(c: { instanceCount: number; typeCount: number }): void {
 /** 分区定义：单主机详情无需左侧列表，直接沿用画像分区的列与动作 */
 type ProfileSection = "performance" | "ports" | "processes" | "services" | "startup" | "history" | "disks" | "network" | "env" | "firewall" | "sysconfig" | "gpus" | "sensors" | "memory-modules" | "disk-io" | "batteries";
 const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
-  { name: "performance", label: "性能" },
   { name: "ports", label: "监听端口" },
   { name: "processes", label: "进程" },
   { name: "services", label: "服务" },
@@ -1101,7 +1100,7 @@ const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
   { name: "batteries", label: "电池" },
 ];
 /** 当前分区 */
-const profileTab = ref<ProfileSection>("performance");
+const profileTab = ref<ProfileSection>("ports");
 /** 分页（仅 ports/processes/services/firewall 走后端分页） */
 const profilePage = ref(1);
 const profilePageSize = ref(10);
@@ -1578,7 +1577,8 @@ async function releaseHostMemory(): Promise<void> {
         <ReButton icon="Setting" text :show-text="true" @click="router.push('/config')">配置监控项</ReButton>
       </div>
       <!-- 实时仪表（响应式自适应） -->
-      <section class="gauge-grid">
+      <!-- 旧圆环仪表区：已由下方 ProfilePerformance（性能五卡）取代，保留结构便于回退，默认不渲染 -->
+      <section v-if="false" class="gauge-grid">
         <!-- CPU -->
         <div class="gauge" :class="{ hot: heat(cpuPct) === 1, danger: heat(cpuPct) === 2 }">
           <div class="g-ring">
@@ -1754,6 +1754,35 @@ async function releaseHostMemory(): Promise<void> {
         </div>
       </section>
 
+      <!-- 性能总览：与「性能」页签共用 ProfilePerformance，主页进来即是性能 UI -->
+      <ProfilePerformance
+        class="hd-perf"
+        :cpu-usage="cpu?.usage ?? null"
+        :cpu-cores="cpu?.cores ?? null"
+        :cpu-core-usage="hw.cpuCoreUsage"
+        :cpu-freq-mhz="hw.cpuFreqMhz"
+        :cpu-temp-c="hw.cpuTempC"
+        :cpu-power-w="hw.cpuPowerW"
+        :gpu-percent="hw.gpuPercent"
+        :gpu-temp-c="hw.gpuTempC"
+        :gpu-power-w="hw.gpuPowerW"
+        :pagefile-used-mb="hw.pagefileUsedMb"
+        :pagefile-total-mb="hw.pagefileTotalMb"
+        :mem-used-mb="mem?.usage != null ? mem.usage / 1048576 : null"
+        :mem-total-mb="mem?.total != null ? mem.total / 1048576 : null"
+        :mem-percent="mem?.usagePercent ?? null"
+        :disk-read-kbs="diskRead"
+        :disk-write-kbs="diskWrite"
+        :net-rx-kb="net?.rx != null ? net.rx / 1024 : null"
+        :net-tx-kb="net?.tx != null ? net.tx / 1024 : null"
+        :gpu-text="hostOsInfo?.gpuModel ?? ''"
+        :cpu-hist="cpuHist"
+        :mem-hist="memHist"
+        :disk-read-hist="diskReadHist"
+        :disk-write-hist="diskWriteHist"
+        :net-hist="netHist"
+      />
+
       <!-- 趋势（点击卡片弹窗，弹窗内只选时间段，口径与外侧一致） -->
       <div class="trend-range">
         <span class="tr-label">趋势范围</span>
@@ -1770,7 +1799,8 @@ async function releaseHostMemory(): Promise<void> {
         <span class="tr-hint">点击任一趋势卡可打开大图</span>
       </div>
 
-      <section class="trend-grid">
+      <!-- 旧手写趋势区：已由上方 ProfilePerformance 取代，保留结构便于回退，默认不渲染 -->
+      <section v-if="false" class="trend-grid">
         <div class="trend clickable" title="点击查看 CPU 历史" @click="openHistDialog('cpu')">
           <div class="t-head">
             <span class="t-label">CPU · {{ trendRangeLabel }}</span>
@@ -1885,9 +1915,9 @@ async function releaseHostMemory(): Promise<void> {
           </div>
         </div>
 
-        <!-- 性能总览：CPU / 内存 / 磁盘 / 网络 / GPU 五张大卡，右上角可放大 -->
+        <!-- 性能已上移到主页顶部的 ProfilePerformance，此处不再重复渲染 -->
         <ProfilePerformance
-          v-if="profileTab === 'performance'"
+          v-if="false"
           :cpu-usage="cpu?.usage ?? null"
           :cpu-cores="cpu?.cores ?? null"
           :cpu-core-usage="hw.cpuCoreUsage"
