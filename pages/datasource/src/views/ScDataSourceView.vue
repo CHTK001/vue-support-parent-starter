@@ -17,7 +17,7 @@
  */
 import { message } from "@repo/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElCheckbox } from "element-plus";
 // 组件全部显式引入：本页被采集台与监控台共用，两个应用都不保证全局注册 Re*，
 // 只靠全局注册会出现「卡片能显示但按钮/表格不渲染」的问题。
@@ -146,6 +146,7 @@ interface DatasourceDetailRow {
 }
 
 const router = useRouter();
+const route = useRoute();
 
 /** 系统数据源（应用主库）的管理页：数据库管理台，不带 datasourceId 即表示主库 */
 const SYSTEM_MANAGER_ROUTE = "/db-manager";
@@ -844,6 +845,22 @@ const currentId = ref<number | null>(null);
 watch(currentId, () => { ++listTestRequestSeq; }, { flush: "sync" });
 /** 是否选中系统数据源（应用主库）；与「未显式选择」回落第一条台账不同 */
 const systemSelected = ref(false);
+
+/**
+ * 从地址栏还原左栏选中项（列表加载完后执行一次）。
+ *
+ * <p>「本机数据源也要地址栏参数」：刷新后 URL 上的 datasourceId（密文，路由层已解成明文）
+ * 定位回左栏选中行；URL 没带时保持既有行为（回落第一条）。</p>
+ */
+const restoreSelectionFromUrl = () => {
+  const fromUrl = Number(route.query.datasourceId) || 0;
+  if (fromUrl <= 0) return;
+  const found = list.value.find(d => d.id === fromUrl);
+  if (found) {
+    systemSelected.value = isSystemSource(found);
+    currentId.value = found.id ?? null;
+  }
+};
 /** 概览趋势里的最新采样点，供趋势下方「其它信息」面板展示服务器指标 */
 const latestMetric = ref<DatasourceMetricPoint | null>(null);
 
@@ -2904,12 +2921,35 @@ const connectionRows = computed<DatasourceDetailRow[]>(() => {
 const selectSource = (item: DataSourceInfo) => {
   systemSelected.value = isSystemSource(item);
   currentId.value = item.id ?? null;
+  syncSelectedSourceToUrl(item);
   openWorkspaceTab("details");
   // 系统数据源不走 SPI 能力探测（无台账 id，也不需要进程/慢查询入口）
   if (!isSystemSource(item)) {
     // 顺手预取 SPI 能力清单：右键菜单打开时通常已经拿到结果，不会先闪一下兜底项
     void probeCapabilities(item);
   }
+};
+
+/**
+ * 把左栏选中项写回地址栏（应用主库不写 datasourceId）。
+ *
+ * <p>刷新后地址栏上的 datasourceId 仍在，选中项从 URL 还原 —— 不用重新点一次。
+ * 走 router.replace 让路由层的 stringifyQuery 加密，地址栏里只见密文。
+ * 路径固定用当前 route.path（列表页本身），只改 query。</p>
+ */
+const syncSelectedSourceToUrl = (item: DataSourceInfo): void => {
+  const target = isSystemSource(item) ? 0 : Number(item.id ?? 0);
+  const existing = Number(route.query.datasourceId) || 0;
+  if (target === existing) return;
+  const query: Record<string, unknown> = { ...(route.query ?? {}) };
+  if (target > 0) {
+    query.datasourceId = target;
+  } else {
+    delete query.datasourceId;
+  }
+  void router.replace({ path: route.path, query }).catch(() => {
+    // 地址栏回写失败（如浏览器历史已关）不影响页面继续工作
+  });
 };
 
 /**

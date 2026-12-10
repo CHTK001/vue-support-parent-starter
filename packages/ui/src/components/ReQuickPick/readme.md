@@ -53,7 +53,7 @@ const actions: ReQuickPickAction[] = [
 | `v-model:visible` | 浮层显隐；不绑定时用 ref 的 `open()` / `close()` |
 | `anchor` | 触发元素或 `{x, y}` 坐标；不传则居中显示 |
 | `items` | 候选条目：`{ id?, label, description?, detail?, icon?, shortcut?, disabled?, active?, group?, visible?, data? }` |
-| `groups` | 分组定义：`{ id, label, count?, visible? }`；条目按 `item.group` 归组，未归组条目在最前（无标题）；未声明的分组用 id 当标题兜底显示 |
+| `groups` | 分组定义：`{ id, label, count?, collapsible?, visible? }`；条目按 `item.group` 归组，未归组条目在最前（无标题）；`collapsible` 分组标题可点击收起/展开（Winc 分支面板样式）；未声明的分组用 id 当标题兜底显示 |
 | `actions` | 底部操作行：`{ id, label, icon?, description?, disabled? }` |
 | `placeholder` / `searchable` / `filterable` | 搜索框文案与行为；`filterable=false` 时搜索词只通过 `search` 事件交给业务自己过滤 |
 | `width` / `maxHeight` | 浮层宽度（默认 420）与候选区最大高度（默认 360，内部滚动） |

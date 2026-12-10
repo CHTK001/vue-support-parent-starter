@@ -430,7 +430,8 @@ onBeforeUnmount(() => {
         <p v-else class="re-quick-pick__empty">{{ emptyText }}</p>
       </div>
 
-      <div v-if="actions.length" class="re-quick-pick__footer">
+      <div v-if="actions.length || $slots.footer" class="re-quick-pick__footer">
+        <slot name="footer" />
         <button
           v-for="action in actions"
           :key="action.id"
@@ -487,6 +488,40 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   font-size: 11px;
   font-weight: 600;
+}
+
+/* 可折叠分组：标题行整体可点，chevron 指示展开态 */
+.re-quick-pick__group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  margin: -4px -4px -4px -2px;
+  padding: 4px 4px 4px 2px;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.re-quick-pick__group-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.re-quick-pick__group-toggle:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--brand-500);
+}
+
+.re-quick-pick__group-chevron {
+  flex: none;
+  color: var(--text-tertiary);
 }
 
 .re-quick-pick__group-count {

@@ -51,6 +51,8 @@ export const PROVIDER_ICONS: Record<string, string> = {
   openrouter: 'openrouter.svg',
   // Coarena：官方 PWA 图标（icon-512）裁切后去白底，标记本身是深色单色，深色主题需反色
   coarena: 'coarena.png',
+  // Runcrate：官方 apple-touch-icon（180×180），彩色标，深色主题不反色
+  runcrate: 'runcrate.png',
   // FortyTwo：官方 icon.svg（黑底 + 白色点阵标），自带实心底、深色主题无需反色
   fortytwo: 'fortytwo.svg',
   duckduckgo: 'duckduckgo.svg',
@@ -410,6 +412,8 @@ const DOMAIN_BRANDS: Array<[string, string]> = [
   ['openrouter', 'openrouter'],
   // Coarena：Model API 在 coarena.ai，官网同域
   ['coarena.ai', 'coarena'],
+  // Runcrate：GPU/推理网关，api.runcrate.ai 与官网同根
+  ['runcrate', 'runcrate'],
   // FortyTwo Network：api.fortytwo.network
   ['fortytwo', 'fortytwo'],
   ['commandcode', 'commandcode'],
@@ -515,6 +519,7 @@ const NAME_BRANDS: Array<[string, string]> = [
   ['agnes', 'agnes'],
   ['openrouter', 'openrouter'],
   ['coarena', 'coarena'], ['coasty', 'coarena'],
+  ['runcrate', 'runcrate'],
   ['fortytwo', 'fortytwo'], ['42network', 'fortytwo'],
   ['commandcode', 'commandcode'],
   ['siliconflow', 'siliconflow'], ['硅基', 'siliconflow'],

@@ -181,7 +181,7 @@
 
 </template>
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent, type Ref } from "vue";
+import { ref, onMounted, onUnmounted, onBeforeUnmount, watch, computed, nextTick, defineAsyncComponent, type CSSProperties, type Ref } from "vue";
 import { useI18n } from "vue-i18n";
 const { t } = useI18n()
 import { apiService } from "@/services/ApiService";
@@ -375,7 +375,7 @@ const railWidth = ref<number>((() => {
  * 让导航自己让开这一段距离。</p>
  */
 const sideRailVisible = computed(() => !!(showTracePanel.value || showStatusPanel.value));
-const paneContentStyle = computed(() => ({
+const paneContentStyle = computed<CSSProperties & Record<'--chat-side-rail-width', string>>(() => ({
   height: '100%',
   display: 'flex',
   flexDirection: 'column',
