@@ -15,7 +15,7 @@
     <!-- 移动端 Logo -->
     <div v-else-if="showMobileBrand" class="login-mobile-brand md:hidden">
       <div class="login-logo-wrap login-logo-wrap--mobile">
-        <img class="login-logo" :src="resolvedLogoUrl" :alt="loginConfig.brandName" />
+        <LiquidLogo class="login-logo" :src="resolvedLogoUrl" :alt="loginConfig.brandName" />
       </div>
       <div class="font-600 text-xl">{{ translateConfigText(loginConfig.title) }}</div>
     </div>
@@ -141,16 +141,16 @@
 
     <el-form v-else-if="!systemUnavailable" ref="loginFormRef" :model="loginForm" :rules="loginRules" class="login-form">
       <!-- 登录类型选择卡片：只在 app.yaml loginConfig.types 配了多项时出现 -->
-      <ReLoginTypePicker v-if="loginTypes.length > 1" v-model="activeLoginType" :disabled="loading || sendingSmsCode" />
+      <ReLoginTypePicker v-if="loginTypes.length > 1" v-model="activeLoginType" :disabled="loading || sendingSmsCode || sendingEmailCode" />
 
       <!--
         登录方式切换：账号密码 / 短信验证码，两个入口平级。
         只在 OpenSmsLogin（login.smsLogin）与短信发信账号可用（other.smsLogin.enable）
         同时成立时出现，缺一即整块隐藏——没有可用短信通道时给出入口只会让用户白等验证码。
       -->
-      <div v-if="smsLoginAvailable" class="login-mode-switch" role="tablist" aria-label="登录方式">
+      <div v-if="smsLoginAvailable || emailLoginAvailable" class="login-mode-switch" role="tablist" aria-label="登录方式">
         <button
-          v-for="item in loginModes"
+          v-for="item in availableLoginModes"
           :key="item.value"
           type="button"
           role="tab"
@@ -312,7 +312,7 @@
       </template>
 
       <!-- 短信验证码登录：手机号 + 验证码，发送走 /v2/sms/send（bizType=login） -->
-      <template v-else>
+      <template v-else-if="loginMode === 'sms'">
         <el-form-item>
           <el-input
             v-model="smsForm.phone"
@@ -377,6 +377,71 @@
         </el-form-item>
       </template>
 
+      <!-- 邮箱验证码登录：邮箱 + 验证码，发送走 /v2/email/send（bizType=login） -->
+      <template v-else-if="loginMode === 'email'">
+        <el-form-item>
+          <el-input
+            v-model="emailForm.email"
+            type="email"
+            name="email"
+            autocomplete="email"
+            maxlength="128"
+            placeholder="请输入邮箱"
+            size="large"
+            class="login-input"
+            @keydown.enter="handleEmailLogin"
+          >
+            <template #prefix>
+              <el-icon :size="16"><Message /></el-icon>
+            </template>
+          </el-input>
+        </el-form-item>
+
+        <el-form-item>
+          <div class="login-sms-code">
+            <el-input
+              v-model="emailForm.code"
+              type="text"
+              name="emailCode"
+              autocomplete="one-time-code"
+              :maxlength="emailCodeLength ?? 6"
+              inputmode="numeric"
+              placeholder="请输入邮箱验证码"
+              size="large"
+              class="login-input login-sms-code__input"
+              @keydown.enter="handleEmailLogin"
+            >
+              <template #prefix>
+                <el-icon :size="16"><Message /></el-icon>
+              </template>
+            </el-input>
+            <el-button
+              class="login-sms-code__send"
+              size="large"
+              :disabled="loading || emailCountdown > 0"
+              :loading="sendingEmailCode"
+              @click="handleSendEmailCode"
+            >
+              {{ emailCountdown > 0 ? `${emailCountdown}s` : "获取验证码" }}
+            </el-button>
+          </div>
+        </el-form-item>
+
+        <div class="login-sms-hint">邮箱验证后登录，未绑定时按系统设置注册或绑定已有账号</div>
+
+        <el-form-item class="m-b-0">
+          <el-button
+            type="primary"
+            class="login-btn w-100% tracking-4px"
+            size="large"
+            :loading="loading"
+            @click="handleEmailLogin"
+          >
+            {{ loading ? $t("menu.login.loading") : $t("menu.login.in") }}
+          </el-button>
+        </el-form-item>
+      </template>
+
       <!--
         短信发送前的图片拼图验证：loginConfig.smsSlider 开启时，点击「获取验证码」先弹拼图，
         拼对（ReSliderVerify success）才真正调用 /v2/sms/send 发信；同一会话通过一次后不再重复弹出。
@@ -401,7 +466,7 @@
       </el-dialog>
 
       <!-- 第三方登录（与个人中心绑定面板共用 /v2/setting/sso/providers 配置源） -->
-      <ReThirdLogin :disabled="loading || sendingSmsCode" :key="activeLoginType" @callback="handlePopupThirdCallback" @result="handleMiniLoginResult" />
+      <ReThirdLogin :disabled="loading || sendingSmsCode || sendingEmailCode" :key="activeLoginType" @callback="handlePopupThirdCallback" @result="handleMiniLoginResult" />
     </el-form>
   </div>
 </template>
@@ -411,7 +476,7 @@ import { User, Lock, Postcard, WarningFilled, OfficeBuilding, Iphone, Message, L
 import { ref, reactive, toRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from "vue";
 import type { FormInstance, FormRules } from "element-plus";
 import type { LoginTypeConfig } from "@repo/config";
-import { msgWarning, msgError, msgSuccess, login, getCaptcha, thirdLoginExchange, thirdBindPending, thirdBindComplete, takeThirdCallbackParams, clearThirdCallbackSearchParams, setUserRoles, setUserPerms, refreshDefaultSetting, setActiveBaseUrl, applyActiveBaseUrl, resetActiveBaseUrl, sendSmsCode, smsLogin, sendSecondFactorCode, completeSecondFactor } from "@repo/core";
+import { msgWarning, msgError, msgSuccess, login, getCaptcha, thirdLoginExchange, thirdBindPending, thirdBindComplete, takeThirdCallbackParams, clearThirdCallbackSearchParams, setUserRoles, setUserPerms, refreshDefaultSetting, setActiveBaseUrl, applyActiveBaseUrl, resetActiveBaseUrl, sendSmsCode, smsLogin, sendEmailCode, emailLogin, sendSecondFactorCode, completeSecondFactor } from "@repo/core";
 import type { LoginResult, SecondFactorChallenge, ThirdBindPendingInfo, ThirdCallbackParams } from "@repo/core";
 import {
   readRememberedLogin,
@@ -431,6 +496,7 @@ import fallbackLogoUrl from "@repo/assets/images/logo/logo.svg";
 import { translateConfigText } from "@repo/languages";
 import { useI18n } from "vue-i18n";
 import ReOtpDialog from "./ReOtpDialog.vue";
+import LiquidLogo from "./LiquidLogo.vue";
 import ReSliderVerify from "./ReSliderVerify.vue";
 import ReThirdLogin from "./ReThirdLogin.vue";
 import ReLoginTypePicker from "./ReLoginTypePicker.vue";
@@ -497,14 +563,37 @@ const smsLoginAvailable = computed(
   () => loginConfig.value.smsLogin === true && getConfig().other?.smsLogin?.enable === true,
 );
 
-/** 登录方式：账号密码（默认） / 短信验证码，二者平级 */
-const loginMode = ref<"password" | "sms">("password");
+/**
+ * 邮箱验证码登录是否可用。
+ *
+ * <p>后端没有像短信那样派生「邮件通道可用」的显式开关（{@code SmsDeliveryCapability} 的对应物），
+ * 因此这里按「有派生值就用、没有就默认开放」处理：真的没配 SMTP 时由
+ * {@code /v2/email/send} 返回可读错误，比整块隐藏入口更不容易误伤。
+ * </p>
+ */
+const emailLoginAvailable = computed(() => {
+  const derived = (getConfig().other as { emailLogin?: { enable?: boolean } } | undefined)?.emailLogin?.enable;
+  return derived === undefined ? true : derived === true;
+});
+
+/** 登录方式：账号密码（默认） / 短信验证码 / 邮箱验证码，三者平级 */
+const loginMode = ref<"password" | "sms" | "email">("password");
 
 /** 方式切换按钮（图标取 Element Plus 组件，避免再引一套图标依赖） */
 const loginModes = [
   { value: "password" as const, label: "账号密码", icon: User },
   { value: "sms" as const, label: "短信登录", icon: Iphone },
+  { value: "email" as const, label: "邮箱登录", icon: Message },
 ];
+
+/** 实际展示的登录方式：短信/邮箱各自按可用性过滤，账号密码恒在 */
+const availableLoginModes = computed(() =>
+  loginModes.filter((item) => {
+    if (item.value === "sms") return smsLoginAvailable.value;
+    if (item.value === "email") return emailLoginAvailable.value;
+    return true;
+  }),
+);
 
 /** 手机号 / 验证码规则与后端 {@code SmsLoginRequest} 的 @Pattern 保持一致，先在本地拦一道 */
 const SMS_PHONE_PATTERN = /^1[3-9]\d{9}$/;
@@ -552,11 +641,12 @@ const startSmsCountdown = (seconds: number) => {
 };
 
 /** 切换登录方式：清掉另一侧的输入，避免验证码在两种方式之间串用 */
-const switchLoginMode = (mode: "password" | "sms") => {
-  if (loading.value || sendingSmsCode.value || mode === loginMode.value) return;
+const switchLoginMode = (mode: "password" | "sms" | "email") => {
+  if (loading.value || sendingSmsCode.value || sendingEmailCode.value || mode === loginMode.value) return;
   loginMode.value = mode;
   loginForm.securityCode = "";
   smsForm.code = "";
+  emailForm.code = "";
   sliderPassed.value = false;
   sliderRef.value?.reset();
 };
@@ -692,6 +782,130 @@ const handleSmsLogin = async () => {
     if (loginCurrent(generation)) loading.value = false;
   }
 };
+
+/**
+ * 邮箱验证码登录（与短信同构，倒计时与发送态各自独立）。
+ *
+ * <p>后端 {@code /v2/email/send} 与 {@code /v2/email/login} 已就绪；验证码同样受
+ * 服务端重发间隔与长度约束，码值与短信一样存在 Redis（{@code VerifyCodeService} 的 EMAIL 渠道）。</p>
+ */
+const emailForm = reactive({ email: "", code: "" });
+const emailCodeLength = ref<number | null>(null);
+const sendingEmailCode = ref(false);
+let emailGeneration = 0;
+/** 重发倒计时（秒） */
+const emailCountdown = ref(0);
+let emailCountdownTimer: ReturnType<typeof setInterval> | undefined;
+
+/** 邮箱格式（与后端 EmailCodeRequest 的 @Email 一致，本地先拦一道） */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const stopEmailCountdown = () => {
+  if (emailCountdownTimer) {
+    clearInterval(emailCountdownTimer);
+    emailCountdownTimer = undefined;
+  }
+};
+
+const startEmailCountdown = (seconds: number) => {
+  stopEmailCountdown();
+  const deadline = Date.now() + seconds * 1000;
+  emailCountdown.value = Math.ceil(seconds);
+  emailCountdownTimer = setInterval(() => {
+    emailCountdown.value = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    if (emailCountdown.value <= 0) stopEmailCountdown();
+  }, 1000);
+};
+
+// 换邮箱时清空验证码与倒计时，避免旧码残留
+watch(() => emailForm.email, () => {
+  emailGeneration++;
+  sendingEmailCode.value = false;
+  emailCodeLength.value = null;
+  emailForm.code = "";
+  stopEmailCountdown();
+  emailCountdown.value = 0;
+}, { flush: "sync" });
+
+onBeforeUnmount(stopEmailCountdown);
+
+/** 发送邮箱验证码 */
+const handleSendEmailCode = async () => {
+  if (loading.value || disposed) return;
+  const email = emailForm.email.trim();
+  if (!EMAIL_PATTERN.test(email)) {
+    msgWarning("请输入正确的邮箱");
+    return;
+  }
+  if (emailCountdown.value > 0 || sendingEmailCode.value) return;
+  const generation = ++emailGeneration;
+  const current = () => !disposed && generation === emailGeneration;
+  sendingEmailCode.value = true;
+  try {
+    setActiveBaseUrl(activeLoginEntry.value.baseUrl);
+    const res = await sendEmailCode({ email, bizType: "login" });
+    if (!current()) return;
+    const payload = (res?.data ?? {}) as { intervalSeconds?: number; codeLength?: number };
+    const seconds = payload.intervalSeconds;
+    const length = payload.codeLength;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) {
+      msgError(res?.msg || "验证码发送失败");
+      return;
+    }
+    emailCodeLength.value = validCodeLength(length) ? length : null;
+    emailForm.code = "";
+    msgSuccess("验证码已发送，请查收邮箱");
+    startEmailCountdown(seconds);
+  } catch (error) {
+    if (!current()) return;
+    msgError((error as Error)?.message || "验证码发送失败");
+  } finally {
+    if (current()) sendingEmailCode.value = false;
+  }
+};
+
+/** 邮箱验证码登录 */
+const handleEmailLogin = async () => {
+  if (loading.value || sendingEmailCode.value || disposed || secondFactor.value) return;
+  const generation = loginGeneration;
+  const email = emailForm.email.trim();
+  const code = emailForm.code.trim();
+  if (!EMAIL_PATTERN.test(email)) {
+    msgWarning("请输入正确的邮箱");
+    return;
+  }
+  if (!matchesCodeLength(code, emailCodeLength.value)) {
+    msgWarning(emailCodeLength.value ? `请输入${emailCodeLength.value}位邮箱验证码` : "请输入邮箱验证码");
+    return;
+  }
+  try {
+    loading.value = true;
+    authStore.$reset();
+    resetRouter();
+    setActiveBaseUrl(activeLoginEntry.value.baseUrl);
+    const res = await emailLogin({ email, code });
+    if (!loginCurrent(generation)) return;
+    const result = res?.data;
+    if (result?.bindToken) {
+      emailForm.code = "";
+      await enterBindMode(result.bindToken, "");
+      return;
+    }
+    if (!result?.accessToken && !result?.secondFactor) {
+      resetActiveBaseUrl();
+      msgError(res?.msg || "邮箱登录失败，请检查验证码");
+      return;
+    }
+    await acceptLoginResult(result, { username: email });
+  } catch (error) {
+    if (!loginCurrent(generation)) return;
+    resetActiveBaseUrl();
+    msgError((error as Error)?.message || "邮箱登录失败，请重试");
+  } finally {
+    if (loginCurrent(generation)) loading.value = false;
+  }
+};
+
 // 品牌 Logo：支持 app.yaml 配置（本地资源路径或外部 URL），为空时回退内置 logo
 const resolvedLogoUrl = computed(() => {
   const custom = loginConfig.value.logoUrl;
@@ -1604,7 +1818,6 @@ const submitLogin = async (otpCode: string) => {
   width: 100%;
   height: 100%;
   border-radius: 10px;
-  object-fit: cover;
 }
 
 /* 系统不可用（default 配置加载失败） */
