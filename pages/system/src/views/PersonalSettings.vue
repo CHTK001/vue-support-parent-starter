@@ -317,7 +317,7 @@ onMounted(() => {
     class="offline-alert"
   />
 
-  <ReTab :tabs="tabs" v-model="activeTab" variant="capsule" class="settings-tabs">
+  <ReTab :tabs="tabs" v-model="activeTab" layout="capsule" class="settings-tabs">
 
     <template #appearance>
       <div class="settings-section">

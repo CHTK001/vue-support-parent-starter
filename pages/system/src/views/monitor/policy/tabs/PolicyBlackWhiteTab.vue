@@ -448,7 +448,7 @@ defineExpose({ reload });
       </ReButton>
     </div>
 
-    <ReTab v-model="subTab" :tabs="subTabs" variant="capsule" nav-only class="policy-subnav" @tab-change="handleSubTabChange" />
+    <ReTab v-model="subTab" :tabs="subTabs" layout="capsule" nav-only class="policy-subnav" @tab-change="handleSubTabChange" />
 
     <template v-if="subTab === 'ip'">
       <ReTable

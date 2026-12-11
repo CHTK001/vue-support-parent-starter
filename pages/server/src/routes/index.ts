@@ -19,7 +19,9 @@ export function createServerServiceRoutes(): RouteConfigsTable[] {
       path: "/services",
       name: "Services",
       component: () => import("../views/ScServiceManage.vue"),
-      meta: { title: "服务管理", icon: "Link", showLink: true, rank: 15 },
+      // 菜单名用「服务节点」：这是协议服务器节点页；数据湖也有一页「服务管理」，
+      // 两个「服务管理」在不同分组里同名会让人分不清（2026-12-11 去重）。
+      meta: { title: "服务节点", icon: "Link", showLink: true, rank: 15 },
     },
     {
       // 串口助手：SerialBot UI 复刻的独立全屏页，由服务管理页「串口助手」入口

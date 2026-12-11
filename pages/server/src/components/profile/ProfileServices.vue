@@ -17,9 +17,12 @@
  * 后端没有的字段（描述、可执行路径）如实显示「—」，不编造。</p>
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { message } from '@repo/core';
+import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
 import ReSegmented from '@repo/ui/re-segmented';
 import { fetchHostProfileSection, sectionRows } from '../../api/hostProfile';
 import { leadTileOf, numOf } from '../../utils/hostProfileUi';
+import { copyText, useRowContextMenu } from './useRowContextMenu';
 import ProfilePopout from './ProfilePopout.vue';
 import ProfileProcessProperties from './ProfileProcessProperties.vue';
 import ProfileSectionShell from './ProfileSectionShell.vue';
@@ -119,6 +122,75 @@ function act(kind: 'start' | 'stop' | 'restart', row: Record<string, any>): void
 }
 const busy = (kind: string, row: Record<string, any>) => props.busyKey === `service-${kind}-${row.name}`;
 const busyAny = (row: Record<string, any>) => busy('start', row) || busy('stop', row) || busy('restart', row);
+
+/* ==================== 行右键菜单 ==================== */
+
+const { menu: svcMenu, open: openSvcMenu, close: closeSvcMenu } = useRowContextMenu<SvcView>();
+
+/** 菜单项：动作按当前服务状态启用/禁用，缺的能力写明原因而不是静默灰掉 */
+const svcMenuItems = computed<ReContextMenuItem[]>(() => {
+  const row = svcMenu.row;
+  const st = row ? stateOf(row.raw) : 'other';
+  const busyNow = row ? busyAny(row.raw) : false;
+  const noPid = !row || numOf(row.raw.pid) <= 0;
+  return [
+    { label: '启动', icon: 'VideoPlay', disabled: !row || st === 'running' || busyNow, command: 'start' },
+    { label: '停止', icon: 'VideoPause', disabled: !row || st === 'stopped' || busyNow, command: 'stop' },
+    { label: '重启', icon: 'RefreshRight', disabled: !row || st !== 'running' || busyNow, command: 'restart' },
+    { separator: true },
+    { label: '查看详情', icon: 'Document', disabled: !row, command: 'inspect' },
+    {
+      label: '复制',
+      icon: 'CopyDocument',
+      disabled: !row,
+      children: [
+        { label: '服务名', command: 'copy-name' },
+        { label: '显示名称', command: 'copy-display' },
+        { label: 'PID', command: 'copy-pid', disabled: noPid },
+      ],
+    },
+    { label: '打开文件位置', icon: 'FolderOpened', disabled: true, hint: '远程主机无法在本机打开' },
+    { separator: true },
+    { label: '刷新', icon: 'Refresh', command: 'refresh' },
+  ];
+});
+
+/** 菜单命令分发 */
+function onSvcMenuSelect(command: string): void {
+  const target = svcMenu.row;
+  closeSvcMenu();
+  if (!target) return;
+  const raw = target.raw;
+  switch (command) {
+    case 'start':
+    case 'stop':
+    case 'restart':
+      act(command, raw);
+      return;
+    case 'inspect':
+      toggleRow(target.key);
+      return;
+    case 'copy-name':
+      void doCopy(String(raw.name ?? ''), '服务名');
+      return;
+    case 'copy-display':
+      void doCopy(String(raw.displayName ?? ''), '显示名称');
+      return;
+    case 'copy-pid':
+      void doCopy(String(numOf(raw.pid)), 'PID');
+      return;
+    case 'refresh':
+      emit('refresh');
+      return;
+  }
+}
+
+/** 复制并提示；空值不冒充成功 */
+async function doCopy(text: string, label: string): Promise<void> {
+  const ok = await copyText(text);
+  if (ok) message.success(`${label}已复制`);
+  else message.warning(`${label}为空或复制失败`);
+}
 
 /* ==================== 关联进程（按 PID 反查，沿用原分区做法） ==================== */
 
@@ -222,7 +294,7 @@ onBeforeUnmount(invalidateProcess);
         </div>
         <div class="svc-list" role="list" aria-label="服务清单">
           <div v-for="v in rows" :key="v.key" role="listitem" :class="['svc-row', `is-${stateOf(v.raw)}`, { open: selectedKey === v.key, busy: busyAny(v.raw) }]">
-            <div class="svc-main" role="button" tabindex="0" :aria-expanded="selectedKey === v.key" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @keydown.enter.prevent="toggleRow(v.key)" @keydown.space.prevent="toggleRow(v.key)" @click="toggleRow(v.key)">
+            <div class="svc-main" role="button" tabindex="0" :aria-expanded="selectedKey === v.key" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @contextmenu.prevent="openSvcMenu($event, v)" @keydown.enter.prevent="toggleRow(v.key)" @keydown.space.prevent="toggleRow(v.key)" @click="toggleRow(v.key)">
               <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
               <span class="svc-cell svc-cell__text pf-ellipsis" :title="v.raw.displayName || '—'">{{ v.raw.displayName || '—' }}</span>
               <span class="svc-cell svc-cell__num pf-mono">{{ pidText(v.raw) }}</span>
@@ -292,6 +364,17 @@ onBeforeUnmount(invalidateProcess);
     </div>
 
     <ProfileProcessProperties v-model="processVisible" :row="processRow" :host-id="hostId" />
+
+    <!-- 行右键菜单：与进程页同一套 ReContextMenu，动作按服务状态启用 -->
+    <ReContextMenu
+      :items="svcMenuItems"
+      :visible="svcMenu.visible"
+      :x="svcMenu.x"
+      :y="svcMenu.y"
+      title="服务"
+      @select="onSvcMenuSelect"
+      @close="closeSvcMenu"
+    />
   </ProfileSectionShell>
 </template>
 

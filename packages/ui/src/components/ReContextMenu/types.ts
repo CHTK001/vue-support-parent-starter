@@ -51,7 +51,7 @@ export interface ReContextMenuItem {
    *
    * <p>只影响<strong>本组件的视觉勾选列</strong>（配合 {@code checked} 一起用）：
    * 点击仍只发 {@code select}，数据互斥由业务在处理器里按组名收敛 —— 组件不代改
-   * 传入的 items（与 ReSettingsDialog 的「宿主维护数据」口径一致）。</p>
+   * 传入的 items（与 ReDialog layout="settings" 的「宿主维护数据」口径一致）。</p>
    *
    * <p>渲染语义：radio 项的勾选列画圆点而不是对勾（与 checkbox 的 ✓ 区分），
    * 无障碍角色相应用 {@code menuitemradio}。</p>

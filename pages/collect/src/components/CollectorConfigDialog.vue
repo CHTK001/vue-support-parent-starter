@@ -109,7 +109,7 @@ watch(
     @closed="emit('closed')"
   >
     <div ref="content" class="collector-config">
-      <ReTab v-model="tab" :tabs="TABS" variant="capsule" stretch>
+      <ReTab v-model="tab" :tabs="TABS" layout="capsule" stretch>
         <template #global>
           <CollectActionConfig />
         </template>

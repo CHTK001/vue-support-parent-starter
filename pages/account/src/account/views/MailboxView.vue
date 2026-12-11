@@ -522,7 +522,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0 var(--fm-sidebar-inset);
+  padding: 0;
   height: 100%;
   min-height: 0;
   overflow: auto;
@@ -569,7 +569,7 @@ watch(
   color: var(--text-tertiary);
   font-size: var(--fm-fs-overline);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.6px;
   text-transform: uppercase;
 }
 
@@ -581,10 +581,10 @@ watch(
 .fmail-group__head {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 18px;
   width: 100%;
   height: var(--fm-ctl-sm);
-  padding: 0 8px;
+  padding: 0 8px 0 22px;
   border: 0;
   border-radius: var(--fm-radius-card);
   background: transparent;
@@ -651,17 +651,17 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 2px 0 6px 16px;
+  padding: 2px 0 6px 40px;
   gap: 2px;
 }
 
 .fmail-folder {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 12px;
   width: 100%;
   height: var(--fm-ctl-sm);
-  padding: 0 8px;
+  padding: 0 8px 0 0;
   border: 0;
   border-radius: var(--fm-radius-card);
   background: transparent;

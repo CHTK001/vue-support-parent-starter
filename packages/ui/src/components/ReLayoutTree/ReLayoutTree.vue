@@ -26,6 +26,8 @@ const props = withDefaults(
     indent?: number;
     /** 是否画逐级引导线 */
     showGuides?: boolean;
+    /** 搜索关键字（只保留命中节点及其祖先，命中路径自动展开） */
+    keyword?: string;
   }>(),
   {
     nodes: () => [],
@@ -34,6 +36,7 @@ const props = withDefaults(
     defaultExpandAll: true,
     indent: 12,
     showGuides: true,
+    keyword: "",
   },
 );
 
@@ -103,10 +106,17 @@ interface Row {
 
 const rows = computed<Row[]>(() => {
   const list: Row[] = [];
+  const kw = props.keyword.trim().toLowerCase();
+  const matches = (node: ReLayoutTreeNode): boolean => {
+    if (!kw) return true;
+    if (node.label.toLowerCase().includes(kw)) return true;
+    return Boolean(node.children?.some(matches));
+  };
   const walk = (nodes: ReLayoutTreeNode[], depth: number): void => {
     for (const node of nodes) {
+      if (kw && !matches(node)) continue;
       const hasChildren = Boolean(node.children?.length);
-      const isOpen = hasChildren && expanded.value.has(node.id);
+      const isOpen = hasChildren && (kw ? true : expanded.value.has(node.id));
       list.push({ node, depth, hasChildren, isOpen });
       if (isOpen) walk(node.children!, depth + 1);
     }
@@ -175,6 +185,8 @@ function onRowClick(row: Row): void {
   if (row.hasChildren) toggle(row.node);
 }
 
+const rootEl = ref<HTMLElement | null>(null);
+
 /* ---------- 图标与配色 ---------- */
 
 const icons: Record<string, string> = {
@@ -200,7 +212,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
     class="re-layout-tree"
     role="tree"
     tabindex="-1"
-    :aria-label="$attrs['aria-label'] as string || '文件树'"
+    :aria-label="'文件树'"
     @keydown="onKeydown"
   >
     <div
@@ -219,7 +231,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
       :aria-expanded="row.hasChildren ? row.isOpen : undefined"
       :tabindex="row.node.id === modelValue ? 0 : -1"
       :style="{ paddingLeft: `${8 + row.depth * indent}px` }"
-      @click="row.hasChildren && !row.node.disabled ? toggle(row.node) : select(row.node)"
+      @click="onRowClick(row)"
       @contextmenu.prevent="emit('contextmenu', $event, row.node)"
     >
       <template v-if="showGuides && row.depth > 0">
@@ -279,7 +291,19 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
 .re-layout-tree__row.is-active {
   color: var(--text-primary);
   background: var(--bg-elevated);
-  box-shadow: inset 2px 0 0 var(--brand-500);
+}
+
+/* 选中行的左侧品牌条：用绝对定位的直条，不用 inset 阴影（圆角行会让阴影弯成括号） */
+.re-layout-tree__row.is-active::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: 2px;
+  background: var(--brand-500);
+  border-radius: 1px;
+  pointer-events: none;
 }
 
 .re-layout-tree__row.is-disabled {

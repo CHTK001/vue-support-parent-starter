@@ -39,6 +39,8 @@ interface Placed {
   object: THREE.Group;
   baseTilt: number;
   basePitch: number;
+  /** 是否驱动该模型的可旋转部件（备用设备不转） */
+  spin: boolean;
 }
 
 export class ModelStage {

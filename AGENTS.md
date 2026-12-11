@@ -20,14 +20,14 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
 ## Re* 组件 layout 约定（2026-12-11 起）
 
-- **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea）、`ReTab`（layout 为 variant 新名：el/element/capsule/koi/icon/underline）、`ReInput`（el/modern）、`ReDialog`（el/modern）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
+- **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea）、`ReTab`（layout 为唯一新名：el/element/capsule/koi/icon/underline，`variant` 仅保留兼容）、`ReInput`（el/modern）、`ReDialog`（el/modern/settings）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
 - **不是 el 基座但有视觉分档的组件同样用 `layout`**：`ReButtonGroup`（el/compact，density 保留兼容）、`ReTree`（el/koi，默认 el）、`ReTrend`（el/modern，默认 modern）、`RePassword`（el/modern）。
 - `RePassword` 2026-12-09 的 `index.ts` 临时 input shim 已替换为真实组件（ReInput + type=password + 明文切换）。
 - 已按该约定收敛的自绘组件：`ReCard`（el/simple）、`ReSearch`（el/modern）、`ReSwitch`（el/card/modern/square/popover/radio）。
-- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReEmptyState`（空态/加载）≠ `ReErrorState`（失败+重试）；`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。`ReSettingsDialog` 仅 `PaperComposeView` 一处业务使用，可作为 `ReDialog` 的 settings 预设再评估。
+- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReEmptyState`（空态/加载）≠ `ReErrorState`（失败+重试）；`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。
 - **ReDatePicker** 已给弹层补 `popper-class="koi-date-picker-popper"` 与 koi 日历样式（teleport 到 body，必须非 scoped）。
 - **ReRibbon** 已有 `type`（primary/success/warning/danger/info）与 `color`，无需新增。
-- **ReDialog layout="settings"**（2026-12-11）：设置面板已抽到 `ReDialog/settings/SettingsPanel.vue`（含 `ReSettingRow.vue` / `types.ts`），`ReDialog` 新增 `layout="settings"` + `settings` 数据 prop（sections/active/searchable/searchPlaceholder/emptyText/bodyHeight）与 `settings-active / settings-row / settings-reset` 事件；`ReSettingsDialog` 已降为**兼容壳**（只做 ReDialog + SettingsPanel 转发，不再有实现），新代码一律用 `ReDialog layout="settings"`。`ReSettingsDialog` 的 docs/install 登记暂留，等 docs catalog 清理时物理删除。
+- **ReDialog layout="settings"**（2026-12-11）：设置面板已抽到 `ReDialog/settings/SettingsPanel.vue`（含 `ReSettingRow.vue` / `types.ts`），`ReDialog` 新增 `layout="settings"` + `settings` 数据 prop（sections/active/searchable/searchPlaceholder/emptyText/bodyHeight）与 `settings-active / settings-row / settings-reset` 事件；`ReSettingsDialog` 已**物理删除**（组件目录、install、uiAll、demos、catalog、package.json 导出全部清理），统一改用 `ReDialog layout="settings"`。
 
 ## dev server 起不来先查磁盘（2026-12-08 实证）
 
@@ -355,6 +355,15 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **取消是协作式的**：`check-all` 等循环任务只在每个单元（每检查一个提供商）之间检查取消标记，慢窗口下单次单元可达数十秒，验收等待预算给 1~5 分钟，别按「点完即变」判定。
 - **验收资产**：探针 `test/software-accept/{p1,p2,j1,c1,v1,theme-check,ui-restructure,login-private}.cjs`（`test/` 不入库），报告 `D:\ch\验收报告\软件资源维护模块部署与验收.md`（§十 109/109、§十一 22/22），截图在同名目录。基线数据：`sw_provider=141`，`sw_job/sw_software/sw_version/sw_directory=0`；「检查更新」会真实写入软件与版本，复验后必须按接口删除还原。
 
+## 菜单与路由推导口径（2026-12-11 定版）
+
+- **菜单完全由路由树推导**（`@repo/app` 的 `buildMenuFromRoutes → toMenuNode`）：路由对象没有 `meta` 时 `isVisible` 默认 `"1"`、标题为空 → 侧边栏和顶栏搜索各出现一个「只有默认图标、没有文字」的空菜单项。只注册路由、不进菜单的跳板/兼容路由必须显式写 `meta: { title: "…", showLink: false }`（真实事故：`/desktop/:hostId?` 改成 redirect 时丢了 meta）。
+- **隐藏过滤必须递归**：`getShowStaticAndDynamicMenuList` 只过滤顶层，分组 `children` 里的 `showLink:false` 在垂直/经典/双栏/分栏/横向布局会原样渲染。统一入口是 `packages/utils/src/modules/tree.ts` 的 `pruneHiddenMenuTree`，`packages/pinia` 的 `listRouters` 对 `recursiveMenuList` 剪枝；`breadcrumbList` 不剪（隐藏页仍按 `activeMenu` 高亮）。新增路由包不要再假设「子项 showLink:false 会自己隐藏」。
+- **同一 path/name 不要在两处路由工厂重复声明**：`registerRoutesUnderLayout` 用 `router.hasRoute(name)` 幂等，同名路由后者被静默丢弃，两个菜单入口却都会渲染（真实事故：`/speedtest` 同时挂在 `createMonitorRoutes` 与 `@pages/speedtest`）。
+- **组标题不要与组内条目同名**：分组布局（默认 `layout=group`）会给任何有可见子项的组渲染组标题，单子项组也一样，同名会连排两行（服务管理 / 文件管理 / APM 观测 / Actuator 观测均已改名）。
+- `meta.rank` 目前**没有任何消费者**，菜单顺序 = 路由数组顺序；写 rank 不会生效，别按 rank 推断排序。
+- 审计探针：`temp/menu-fix/menu-tree-audit.mjs`（esbuild 打包 host 路由树求值，复刻菜单构建/剪枝，检查重复 path/name、空标题、组与子项同名、菜单死链、隐藏路由仍注册）。
+
 ## 提交
 
 只提交自己的文件，避开其它会话的在途改动。
@@ -387,14 +396,17 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **一套模型两处用**：`packages/ui/src/components/ThreeModels/`（子路径 `@repo/ui/three-models`，纯 three、不依赖 Vue 与主题，颜色由调用方传入）同时供 **ReFlowGraph 的 2.5D 内核**与 **SCADA / 组态页**使用，禁止两边各写一份几何。
 - **能力**：`buildNodeModel`（6 种流程节点造型 `slab` 卡片 / `pillar` 立柱 / `orb` 圆球 / `octa` 棱形 / `prism6` 六棱柱 / `stack` 叠板）、`buildEquipmentModel`（8 种设备 `pump` 离心泵 / `tank` 储罐 / `valve` 阀门 / `hx` 换热器 / `column` 塔器 / `fan` 风机 / `pipe` 弯管 / `water` 水面）、统一入口 `buildModel`、清单 `NODE_MODEL_OPTIONS` / `EQUIPMENT_MODEL_OPTIONS`；`ModelStage` 负责渲染器 / 相机 / 三点光 / 自适应 / 批量增删与释放（页面因此不必 import three）。
 - **ReFlowGraph 接线**：`FlowNodeTypeDef.model` 是类型缺省，`node.data.model` 优先；`engine-25d` 的 `nodeModelKind()` 解析后，非 `slab` 走模型库，`slab` 仍走原卡片（带 Canvas 文字面）。非卡片模型的文字用**细窄胶囊**贴在节点上方空隙（节点纵向间距 84 − 卡片高 64 = 20px，标签高 22 刚好塞下）；**不要把标签做成整卡宽的面板**——实测会盖住整个模型，只剩上下两条边。
+- **属性面板默认编辑器**：宿主不传 `properties` 插槽时，组件自带最小面板（`theme/default/ReFlowGraph.vue`）：选中节点且 `props.engine === '25d'` 时给「节点造型」下拉（选项来自 `ThreeModels/kinds.ts`，**该文件不含 three**，避免主题层被动引入 three），写回 `node.data.model` 后重新读 `getData()` 刷新选区；其它内核显示「保持卡片」说明，连线显示标签提示。切换造型立即重绘、导出 JSON 也带 `data.model`。
 - **必须记住的坑**：
   - `ModelStage.add()` 末尾是 `render()` **不是** `clear()`：写成 `clear()` 会「加一个立刻释放一个」，页面一片空白且不报错（本轮真实踩到）。
   - canvas 像素采样 / `toDataURL` 需要 `preserveDrawingBuffer: true`，否则 `drawImage(webglCanvas)` 恒为全透明（验收里表现为 `opaque=0`，很容易误判成「模型没画出来」）。
   - `ModelOptions.dark` 要把 `color`/`structure` 提亮（1.18 / 1.55），否则深色主题下模型发黑；**且不要用 `--brand-500` 当唯一色源**——它在明暗两套里可能同值，暗色断言会测出 Δ=0，应把结构色绑到会变的 `--border-default`。
+  - **传给 three 的颜色必须是解析后的实色**：引擎里 `visual.color` 常是 `var(--status-success)` 这类 CSS 变量串，`new THREE.Color("var(...)")` 会打 `Unknown color model` 警告并把模型画成黑色；非卡片分支必须先 `toThreeColor(visual.color, container, fallback).getStyle()`（与卡片路径同口径）。库侧 `toColor()` 对 `var(...)` 也已兜底回落。
+  - **模板里 `engine` 是「引擎实例 ref」，不是内核名**：判断当前内核要用 `props.engine === '25d'`；写成 `engine === '25d'` 恒为假（本轮真实踩到，表现为下拉永远走 else 分支）。
   - 新增 `@repo/ui/three-models` 子路径要三处同步：`packages/ui/package.json` 的 `exports`、根 `tsconfig.json` 的 paths、以及各 app 自己的 `tsconfig.json`（app 的 `paths` 会整体覆盖根配置）。
-  - `install.ts` 里以别名登记、没有独立目录的组件（如 `ReLayoutTags` → `ReLayoutTabs`）会让 `docs.plugin.ts` 的 `sourceFile()` 抛「找不到 X 的公开实现」→ 整站 500；要在插件的 `sourceOverrides` 里补映射。**`uiAll.ts` 与 `install.ts` 必须逐字同集合**，另一会话每加一个组件都会让文档站起不来，起 dev 前先跑 `temp/check-ui-manifest.cjs`。
+  - `install.ts` 里以别名登记、没有独立目录的组件（如 `ReLayoutTags` → `ReLayoutTabs`）会让 `docs.plugin.ts` 的 `sourceFile()` 抛「找不到 X 的公开实现」→ 整站 500；要在插件的 `sourceOverrides` 里补映射。**组件清单已改成单一来源（2026-12-12）**：插件直接读 `install.ts` 的 `componentLoaders`（只保留重复校验），`apps/vue-support-template-starter/src/uiAll.ts` 已删除——此前「两份清单」会被其它会话每加一个组件就打破（连撞 `ReLayout` / `ReSettingsDialog` / `ReQuickPick` / `ReLayoutSwitcher|Tabs|Tags|StatusBar` / `ReLayoutTree` 多次），整站 500 且报错看着像组件坏了。
 - **展示页两条**：`/three-models`（`views/ThreeModelsGallery.vue`）模型墙，可切分组 / 自转 / 跟随明暗；`/scada-25d`（`views/HeatStationView.vue`）**换热站组态**——设备用 `buildEquipmentModel`、连线用 `buildPipeRun`（新增折线管路：圆柱段 + 球关节弯头），读数牌用 `ModelStage.project({x,y,z})`（新增坐标投影）把舞台坐标投成屏幕像素后叠放，点击读数牌或台账行选中设备并在右侧面板显示位号 / 模型 / 状态 / 读数；只读模式明确写「不能下发控制指令」。**组态页的设备、连线与读数是页面内置的本地演示数据，正文已写明「不连接真实站点」**；接真实点位只替换 `EQUIPMENT` / `READINGS` 数组，模型与版式不动。
-- 验收：`temp/reflowgraph-host/accept-models.cjs`（9/9）与 `accept-scada.cjs`（7/7：模型墙像素、8 张读数牌全在舞台内、点读数牌选中 T-401、点台账选中 P-201 且带频率、暗色 Δ=23、0 错误），截图 `temp/reflowgraph-host/{models-shots,scada-shots}/`。
+- 验收：`temp/reflowgraph-host/accept-models.cjs`（9/9）与 `accept-scada.cjs`（7/7：模型墙像素、8 张读数牌全在舞台内、点读数牌选中 T-401、点台账选中 P-201 且带频率、暗色 Δ=23、0 错误），截图 `temp/reflowgraph-host/{models-shots,scada-shots}/`。属性面板造型选择器另由 `accept-model-select.cjs` 覆盖（5/5：切 25d、开属性面板、按画布像素找节点并点选、改造型后画布像素变化、0 错误）。
 
 ## 主机画像·分区组件扩展口径（2026-12-10）
 
@@ -410,3 +422,5 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 **五个画像分区已从空占位改为真实实现（2026-12-11）**：`ProfileGpus` / `ProfileSensors` / `ProfileMemoryModules` / `ProfileDiskIo` / `ProfileBatteries` 原先是被 git clean 事故删空后留下的占位桩，现按 `fetchHostProfileSection` 已有的 `gpus|sensors|memory-modules|disk-io|batteries` 端点重做，统一复用 `ProfileSectionShell`。**实机（host 68 / 194）能拿到的真实数据**：传感器（ACPI 热区 `THM0_0` 89.1℃）、内存条（`ChannelA-DIMM0` 8 GB DDR4 2667 MT/s Samsung 序列号）、电池（`System Battery` 97% charging）。**真实能力缺口要按原因呈现、不要写成「加载失败」**：GPU 回「EnumDisplayDevicesW 未枚举到显示适配器」归「该通道暂不可用」、磁盘 IO 回「未能打开任何 PhysicalDrive 查询性能；通常需要管理员权限」归「权限不足」，两者都是琥珀告警（`ProfileSectionShell.errorInfo` 已按语义分类，含 `/管理员权限|拒绝访问/`、`/未枚举到|未检测到|不支持/`）。「本机配置」卡的以太网按台账 `serverHostMac` / `serverHostPrivateIp` 精确定位链路（这台主机全走 VPN，物理网卡是 DOWN，用 `displayName` 关键词排除 WFP / QoS / Filter Driver 变体），**命中顺序是先 `serverHostPrivateIp` 再 MAC**（台账 MAC 可能属于虚拟网卡，而真实 IP 在无线上），磁盘优先取 `disks` 分区明细、取不到再回落台账总容量。
 
 **性能详情下钻（2026-12-11）**：`HostDetailView` 的性能区顶部用 `ReSegmented`（`perfView = overview | detail`）在「总览五卡」与「详情下钻」间切换；详情壳是 `ProfilePerformanceDetail.vue`（左侧 168px 指标栏带当前读数，右侧按指标渲染），子视图在 `components/profile/perf-detail/`（`PerfDetailCpu/Memory/Disk/Net/Gpu.vue` + 共享 `model.ts` 的 `PerfModel` 与 `fmtRate/fmtMb/fmtFreq/fmtUptime`）。**父子共用一份 `perfModel` computed**（由 `HostDetailView` 从既有 ref 派生），子视图不发请求、不二次换算，保证总览卡与详情页读数同源；`disks` 取不到分区时回落台账 `serverHostDiskGb/Usage` 合成一条，不显示「0 个分区」。**实证数据（host 68）**：CPU 每核 4 根条 + 内核/逻辑处理器/1.19 GHz/89.1℃/句柄/1 天 05:23 运行时间；内存构成条 97.7%（使用中 / 可用 / 已缓存通道未提供）+ 分页缓冲 14070/17126 MB；磁盘 C: 79.3% 103.1/130.1 GB、D: 78.9% 84.5/107.2 GB，SMART 明写「需管理员权限，当前通道未提供」；网络折叠 WFP/QoS 变体后 6 个适配器（`Realtek 8822CE Wireless` 已连接 172.16.9.194 115.6 Mbps）；GPU 型号 `Intel(R) UHD Graphics`、占用/温度/功耗/显存全「通道未提供」。**踩坑**：`loadSpecDisks()` 只在 `onMounted` 调一次，首轮请求失败（后端冷启/代理抖动）后分区永远空，已在 `applyHostRecord` 里加「台账成功且分区为空就补取一次」。
+
+**服务 / 启动项 / 连接三张表也接上了行右键（2026-12-11）**：共用 `components/profile/useRowContextMenu.ts`（`menu{visible,x,y,row}` + `open/close` + `copyText` 兜底 `execCommand`），菜单渲染仍是被测过的 `@repo/ui/re-context-menu`（`ReContextMenu`）。三套动作：**服务**「启动 / 停止 / 重启（按 `stateOf` 与 `busyKey` 启停，灰项不给点）+ 查看详情 + 复制（服务名 / 显示名称 / PID）+ 打开文件位置（远程主机禁用并写明原因）+ 刷新」；**启动项**「启用 / 禁用（复用既有 `toggle`）+ 复制（名称 / 命令路径 / 来源）+ 刷新」；**连接**「结束占用进程（沿用既有 `close` 事件，页面接确认框）+ 复制（本地地址 / 远程地址 / PID / 进程名）+ 查看进程详情（提示按 PID 去「进程」页检索）+ 刷新」。**hint 列放短词、完整说明放 `title`**（`hint` 列窄会截断，`title` 走浏览器原生 tooltip）。验证：真机右键三张表各开出对应菜单与子菜单（连接页 `复制 ▸ 本地地址 / 远程地址 / PID / 进程名`），截图 `temp/accept-shots/G1~G3`。

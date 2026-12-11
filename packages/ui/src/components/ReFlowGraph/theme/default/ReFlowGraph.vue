@@ -43,6 +43,8 @@ import type {
 } from "../../internals/types";
 import type { Component } from "vue";
 import ReDialog from "../../../ReDialog";
+import ReSelect from "../../../ReSelect";
+import { NODE_MODEL_OPTIONS } from "../../../ThreeModels/kinds";
 
 defineOptions({ name: "ReFlowGraph" });
 
@@ -220,6 +222,32 @@ const selectionBadge = computed(() => {
   return label.endsWith("节点") ? label : `${label}节点`;
 });
 const issues = ref<FlowStructureIssue[]>([]);
+
+/** 默认属性面板的「造型」选项（仅 2.5D 内核有意义）。 */
+const nodeModelOptions = NODE_MODEL_OPTIONS.map((item) => ({ label: `${item.label} · ${item.value}`, value: item.value }));
+
+/**
+ * 当前选中节点的造型：{@code node.data.model} 优先，其次类型定义的缺省值，
+ * 非法值回落卡片（与 2.5D 引擎的解析口径一致）。
+ */
+const selectedNodeModel = computed<string>(() => {
+  const sel = selection.value;
+  if (!sel || sel.kind !== "node") return "slab";
+  const raw = (sel.node.data?.model as string | undefined) ?? props.nodeTypes.find((type) => type.type === sel.node.type)?.model ?? "slab";
+  return NODE_MODEL_OPTIONS.some((item) => item.value === raw) ? raw : "slab";
+});
+
+/** 切换造型：写回 {@code node.data.model}，并刷新选区让面板回显新值。 */
+function applyNodeModel(value: string | number | (string | number)[] | null): void {
+  const sel = selection.value;
+  const instance = engine.value;
+  if (!sel || sel.kind !== "node" || !instance) return;
+  const next = NODE_MODEL_OPTIONS.find((item) => item.value === String(value ?? ""))?.value ?? "slab";
+  instance.updateNode(sel.node.id, { data: { ...(sel.node.data ?? {}), model: next } });
+  const fresh = instance.getData().nodes.find((node) => node.id === sel.node.id);
+  if (fresh) selection.value = { kind: "node", node: fresh };
+}
+
 const rename = reactive({ visible: false, value: "", id: "", left: 0, top: 0, width: 120 });
 const menu = reactive({
   visible: false, x: 0, y: 0,
@@ -1325,7 +1353,27 @@ defineExpose({
         <div v-show="!propertiesCollapsed" class="flow-props-body">
           <slot name="properties" :selection="selection" :node="selection?.kind === 'node' ? selection.node : null"
                 :edge="selection?.kind === 'edge' ? selection.edge : null" :node-types="nodeTypes" :engine="engine">
-            <div class="flow-props-hint">选中节点或连线后在此编辑参数</div>
+            <!-- 默认编辑器：宿主不传 properties 插槽时的最小可用面板 -->
+            <div v-if="selection?.kind === 'node'" class="flow-props-form">
+              <label class="flow-props-field">
+                <span class="flow-props-field-label">节点造型</span>
+                <ReSelect
+                  v-if="props.engine === '25d'"
+                  :model-value="selectedNodeModel"
+                  :options="nodeModelOptions"
+                  aria-label="节点造型"
+                  @update:model-value="applyNodeModel"
+                />
+                <span v-else class="flow-props-field-note">仅 2.5D 内核可选造型，当前内核保持卡片</span>
+              </label>
+              <div class="flow-props-field-note">
+                造型写入节点的 <code>data.model</code>，切换内核或导出 JSON 时保留。
+              </div>
+            </div>
+            <div v-else-if="selection?.kind === 'edge'" class="flow-props-form">
+              <div class="flow-props-field-note">连线：{{ selection.edge.label || "未命名" }}（右键菜单可删除 / 定位）</div>
+            </div>
+            <div v-else class="flow-props-hint">选中节点或连线后在此编辑参数</div>
           </slot>
         </div>
 
@@ -1358,7 +1406,23 @@ defineExpose({
         <div class="flow-props-body flow-props-body--popup" style="max-height: 66vh; overflow: auto;">
           <slot name="properties" :selection="selection" :node="selection?.kind === 'node' ? selection.node : null"
                 :edge="selection?.kind === 'edge' ? selection.edge : null" :node-types="nodeTypes" :engine="engine">
-            <div class="flow-props-hint">选中节点或连线后在此编辑参数</div>
+            <div v-if="selection?.kind === 'node'" class="flow-props-form">
+              <label class="flow-props-field">
+                <span class="flow-props-field-label">节点造型</span>
+                <ReSelect
+                  v-if="props.engine === '25d'"
+                  :model-value="selectedNodeModel"
+                  :options="nodeModelOptions"
+                  aria-label="节点造型（弹窗）"
+                  @update:model-value="applyNodeModel"
+                />
+                <span v-else class="flow-props-field-note">仅 2.5D 内核可选造型，当前内核保持卡片</span>
+              </label>
+            </div>
+            <div v-else-if="selection?.kind === 'edge'" class="flow-props-form">
+              <div class="flow-props-field-note">连线：{{ selection.edge.label || "未命名" }}（右键菜单可删除 / 定位）</div>
+            </div>
+            <div v-else class="flow-props-hint">选中节点或连线后在此编辑参数</div>
           </slot>
         </div>
       </ReDialog>
@@ -1923,6 +1987,28 @@ defineExpose({
   color: var(--text-tertiary);
 }
 .flow-props-hint { font-size: 11.5px; line-height: 1.7; color: var(--text-tertiary); }
+/* 默认属性编辑器：宿主不传 properties 插槽时用 */
+.flow-props-form {
+  display: grid;
+  gap: 10px;
+  padding: 2px 0;
+}
+.flow-props-field {
+  display: grid;
+  gap: 6px;
+}
+.flow-props-field-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+.flow-props-field-note {
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--text-tertiary);
+}
+.flow-props-field-note code {
+  color: var(--text-secondary);
+}
 .flow-issues {
   position: absolute;
   left: 50%;

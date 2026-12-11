@@ -3572,7 +3572,7 @@ onMounted(load);
 
         <template v-else-if="current">
           <!-- 页签：下划线式（UI 稿：页签条自带一条贯通的底线，激活项压主色下划线） -->
-          <ReTab v-model="activeTab" variant="underline" :tabs="tabItems" stretch>
+          <ReTab v-model="activeTab" layout="underline" :tabs="tabItems" stretch>
             <!-- 概览：统计卡 + （趋势 | 连接配置）双栏 -->
             <template #overview>
               <div class="ds-overview">

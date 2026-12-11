@@ -584,12 +584,12 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 以下几组路由的声明在各自的功能包里（视图、API、路由同源），宿主只做合并，
   // 全部 showLink:false（不进侧边栏），由所属列表页「打开管理」进入。
 
-  // 监控侧：服务管理（协议服务器节点，进菜单）+ 服务发现 + 在线节点（隐藏）。
-  // P2P 房间工作台不占菜单也不占路由：它是服务管理页里的一个工作区页签。
+  // 监控侧：服务节点（协议服务器节点，进菜单）+ 服务发现 + 在线节点（隐藏）。
+  // P2P 房间工作台不占菜单也不占路由：它是服务节点页里的一个工作区页签。
   {
     path: "/grp-service",
     name: "GroupService",
-    // 组名用「服务运维」：组内首项是 /services「服务管理」，同名两级会连排
+    // 组名用「服务运维」：组内首项是 /services「服务节点」，同名两级会连排
     // 两次同样的文字（2026-12-11 去重）。
     meta: { title: "服务运维", icon: "Operation", showLink: true, rank: 15 },
     children: [...createServerServiceRoutes(), ...createMonitorRoutes()],
@@ -617,8 +617,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
   //   - message：monitor 只有 send/log/template/站内信，没有 pages/message 需要的
   //     provider CRUD 与 channel/list；provider 实现所在的 message-starter 与 system-starter
   //     同名 Bean 冲突，不能同进程引入；
-  //   - task：任务派发能力已并入 spring-support-asynctask-starter；monitor 未引入 asynctask，
-  //     因此本应用仍无 /v2/taskdistribution，页面保持不挂载；
+  //   - task：任务派发能力已并入 spring-support-asynctask-starter；monitor 经 collect→job 已具备
+  //     /v2/taskdistribution，但任务派发页（@pages/task）仍未挂载，需要时再接路由；
   //   - job 的调度控制台现走 /collect/api/v2/scheduler，交由独立调度节点提供。
   //
 

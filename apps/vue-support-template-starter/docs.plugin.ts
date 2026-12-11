@@ -10,7 +10,6 @@ const resolvedId = '\0' + virtualId
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const componentRoot = path.join(repo, 'packages/ui/src/components')
 const installFile = path.join(repo, 'packages/ui/src/install.ts')
-const listFile = path.join(repo, 'apps/vue-support-template-starter/src/uiAll.ts')
 const packageFile = path.join(repo, 'packages/ui/package.json')
 const read = (file: string) => fs.readFileSync(file, 'utf8')
 const sourceOverrides: Record<string, string> = {
@@ -48,13 +47,11 @@ export function componentDocsPlugin(): Plugin {
     load(id) {
       if (id !== resolvedId) return
       const watch = (file: string) => { watched.add(path.normalize(file)); this.addWatchFile(file) }
-      ;[listFile, installFile, packageFile].forEach(watch)
-      const names = [...read(listFile).matchAll(/"(Re\w+)"/g)].map(match => match[1])
-      const installed = [...read(installFile).matchAll(/^\s*(Re\w+):\s*\(\)\s*=>\s*import\(/gm)].map(match => match[1])
-      const missing = installed.filter(name => !names.includes(name))
-      const extra = names.filter(name => !installed.includes(name))
-      if (missing.length || extra.length || new Set(names).size !== names.length) {
-        throw new Error(`[template-component-docs] 安装清单不一致：缺少 ${missing.join(', ') || '无'}；多余 ${extra.join(', ') || '无'}；重复 ${names.length - new Set(names).size}`)
+      ;[installFile, packageFile].forEach(watch)
+      // 单一来源：组件清单只认 install.ts 的 componentLoaders，避免「两份清单」永远不同步
+      const names = [...read(installFile).matchAll(/^\s*(Re\w+):\s*\(\)\s*=>\s*import\(/gm)].map(match => match[1])
+      if (new Set(names).size !== names.length) {
+        throw new Error(`[template-component-docs] install.ts 出现重复组件：${names.filter((name, index) => names.indexOf(name) !== index).join(', ')}`)
       }
       const sources = names.map(sourceFile)
       const reader = createContractReader(repo, sources)

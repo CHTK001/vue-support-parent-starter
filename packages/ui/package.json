@@ -475,13 +475,13 @@
       "types": "./src/components/ReLayoutTabs/index.ts",
       "default": "./src/components/ReLayoutTabs/index.ts"
     },
+    "./re-layout-tree": {
+      "types": "./src/components/ReLayoutTree/index.ts",
+      "default": "./src/components/ReLayoutTree/index.ts"
+    },
     "./re-layout-status-bar": {
       "types": "./src/components/ReLayoutStatusBar/index.ts",
       "default": "./src/components/ReLayoutStatusBar/index.ts"
-    },
-    "./re-settings-dialog": {
-      "types": "./src/components/ReSettingsDialog/index.ts",
-      "default": "./src/components/ReSettingsDialog/index.ts"
     },
     "./re-quick-pick": {
       "types": "./src/components/ReQuickPick/index.ts",

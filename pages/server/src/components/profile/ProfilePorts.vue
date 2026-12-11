@@ -19,9 +19,12 @@
  * @since 4.0.0.42
  */
 import { computed, ref, watch } from "vue";
+import { message } from "@repo/core";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { numOf, stateTone } from "../../utils/hostProfileUi";
 import { fetchHighlightRules, type HighlightRule } from "../../api/hostProfile";
 import { highlightStyleOf, highlightRulesVersion } from "../../utils/hostHighlight";
+import { copyText, useRowContextMenu } from "./useRowContextMenu";
 import ProfileSectionShell from "./ProfileSectionShell.vue";
 import ProfileSortHead from "./ProfileSortHead.vue";
 import ProfilePopout from "./ProfilePopout.vue";
@@ -64,6 +67,79 @@ const emit = defineEmits<{
   (e: "refresh"): void;
   (e: "close", row: Record<string, any>): void;
 }>();
+
+/* ==================== 行右键菜单 ==================== */
+
+const { menu: portMenu, open: openPortMenu, close: closePortMenu } = useRowContextMenu<PortView>();
+
+/** 菜单项：与进程页同一套结构；「结束占用进程」沿用既有 close 事件（页面接确认框） */
+const portMenuItems = computed<ReContextMenuItem[]>(() => {
+  const row = portMenu.row;
+  const pid = row?.pid ?? 0;
+  const busyNow = !!row && props.busyKey === `netproc-${row.pid}-${row.localPort}`;
+  return [
+    {
+      label: "结束占用进程",
+      icon: "SwitchButton",
+      danger: true,
+      disabled: !row || pid <= 0 || busyNow,
+      hint: pid > 0 ? `PID ${pid}` : "该连接没有归属进程",
+      command: "close",
+    },
+    { separator: true },
+    {
+      label: "复制",
+      icon: "CopyDocument",
+      disabled: !row,
+      children: [
+        { label: "本地地址", command: "copy-local", disabled: !row?.localText },
+        { label: "远程地址", command: "copy-remote", disabled: !row?.remoteText },
+        { label: "PID", command: "copy-pid", disabled: pid <= 0 },
+        { label: "进程名", command: "copy-process", disabled: !row?.process },
+      ],
+    },
+    { label: "查看进程详情", icon: "Document", disabled: pid <= 0, hint: "按 PID 到「进程」页检索", title: "打开「进程」页签，在搜索框输入该 PID 即可定位到占用进程", command: "inspect" },
+    { separator: true },
+    { label: "刷新", icon: "Refresh", command: "refresh" },
+  ];
+});
+
+/** 菜单命令分发 */
+function onPortMenuSelect(command: string): void {
+  const target = portMenu.row;
+  closePortMenu();
+  if (!target) return;
+  switch (command) {
+    case "close":
+      emit("close", target.raw);
+      return;
+    case "copy-local":
+      void copyAndToast(target.localText, "本地地址");
+      return;
+    case "copy-remote":
+      void copyAndToast(target.remoteText, "远程地址");
+      return;
+    case "copy-pid":
+      void copyAndToast(String(target.pid), "PID");
+      return;
+    case "copy-process":
+      void copyAndToast(target.process, "进程名");
+      return;
+    case "inspect":
+      // 没有跨页签跳转协议，复制 PID 让用户直接去「进程」页签检索
+      void copyAndToast(String(target.pid), "PID（可粘贴到进程页搜索）");
+      return;
+    case "refresh":
+      emit("refresh");
+      return;
+  }
+}
+
+async function copyAndToast(text: string, label: string): Promise<void> {
+  const ok = await copyText(text);
+  if (ok) message.success(`${label}已复制`);
+  else message.warning(`${label}为空或复制失败`);
+}
 
 /**
  * 进程高亮规则（主机级 + 全局合并）。
@@ -597,6 +673,7 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
           :key="p.key"
           class="conn-row"
           :style="rowHighlightStyle(p)"
+          @contextmenu.prevent="openPortMenu($event, p)"
         >
           <span class="conn-proto">
             <i
@@ -644,6 +721,17 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
       </div>
       <div v-if="!bootLoading && !errorText && !sortedView.length" class="conn-none">本页没有匹配的连接，可调整快捷筛选</div>
     </div>
+
+    <!-- 行右键菜单 -->
+    <ReContextMenu
+      :items="portMenuItems"
+      :visible="portMenu.visible"
+      :x="portMenu.x"
+      :y="portMenu.y"
+      title="连接"
+      @select="onPortMenuSelect"
+      @close="closePortMenu"
+    />
   </ProfileSectionShell>
 </template>
 

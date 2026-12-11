@@ -10,26 +10,20 @@
  * 是标签的挂点（模型顶部中心）。</p>
  */
 import * as THREE from "three";
+import {
+  EQUIPMENT_MODEL_OPTIONS,
+  NODE_MODEL_OPTIONS,
+  type EquipmentModelKind,
+  type ModelKind,
+  type NodeModelKind,
+} from "./kinds";
+
+export type { EquipmentModelKind, ModelKind, NodeModelKind } from "./kinds";
+export { EQUIPMENT_MODEL_OPTIONS, NODE_MODEL_OPTIONS } from "./kinds";
 
 /* ------------------------------------------------------------------ */
 /* 类型                                                                */
 /* ------------------------------------------------------------------ */
-
-/** 流程节点模型：卡片 / 立柱 / 圆球 / 棱形 / 六棱柱 / 叠板。 */
-export type NodeModelKind = "slab" | "pillar" | "orb" | "octa" | "prism6" | "stack";
-
-/** SCADA 设备模型：泵 / 储罐 / 阀门 / 换热器 / 塔器 / 风机 / 弯管 / 水面。 */
-export type EquipmentModelKind =
-  | "pump"
-  | "tank"
-  | "valve"
-  | "hx"
-  | "column"
-  | "fan"
-  | "pipe"
-  | "water";
-
-export type ModelKind = NodeModelKind | EquipmentModelKind;
 
 /** 建模参数。 */
 export interface ModelOptions {
@@ -47,41 +41,25 @@ export interface ModelOptions {
   dark?: boolean;
 }
 
+/** 可旋转部件：运行时按轴匀速转（泵联轴器、风机叶轮）。 */
+export interface SpinPart {
+  object: THREE.Object3D;
+  axis: "x" | "y" | "z";
+  /** 角速度（弧度/秒） */
+  speed: number;
+}
+
 /** 建模结果。 */
 export interface BuiltModel {
   /** 模型根节点（调用方可整体摆放到场景里）。 */
   group: THREE.Group;
   /** 标签挂点（局部坐标）。 */
   labelAnchor: THREE.Vector3;
+  /** 可旋转部件（由展示台按运行态驱动，缺省不转）。 */
+  spinners: SpinPart[];
   /** 释放几何与材质（纹理由调用方自己管理）。 */
   dispose(): void;
 }
-
-/* ------------------------------------------------------------------ */
-/* 元信息                                                              */
-/* ------------------------------------------------------------------ */
-
-/** 流程节点模型的可选清单（顺序即建议展示顺序）。 */
-export const NODE_MODEL_OPTIONS: ReadonlyArray<{ value: NodeModelKind; label: string; hint: string }> = [
-  { value: "slab", label: "卡片", hint: "圆角卡片 + 文字面板，信息量最大" },
-  { value: "pillar", label: "立柱", hint: "竖圆柱 + 底座环，适合步骤 / 服务" },
-  { value: "orb", label: "圆球", hint: "球体 + 赤道环，适合入口 / 触发器" },
-  { value: "octa", label: "棱形", hint: "八面体，适合判断 / 分支" },
-  { value: "prism6", label: "六棱柱", hint: "六边形厚片，适合数据 / 产物" },
-  { value: "stack", label: "叠板", hint: "三层叠板，适合批量 / 队列" },
-];
-
-/** SCADA 设备模型清单。 */
-export const EQUIPMENT_MODEL_OPTIONS: ReadonlyArray<{ value: EquipmentModelKind; label: string; hint: string }> = [
-  { value: "pump", label: "离心泵", hint: "底座 + 蜗壳 + 电机 + 进出口" },
-  { value: "tank", label: "储罐", hint: "立式罐体 + 顶盖 + 液位带" },
-  { value: "valve", label: "阀门", hint: "管段 + 阀体 + 手轮" },
-  { value: "hx", label: "换热器", hint: "卧式筒体 + 封头 + 接管" },
-  { value: "column", label: "塔器", hint: "细高筒体 + 裙座 + 平台环" },
-  { value: "fan", label: "风机", hint: "机壳 + 轮毂 + 叶片" },
-  { value: "pipe", label: "弯管", hint: "90° 弯头 + 两段直管" },
-  { value: "water", label: "水面", hint: "半透明水面 + 波纹线" },
-];
 
 /* ------------------------------------------------------------------ */
 /* 内部工具                                                            */
@@ -90,7 +68,13 @@ export const EQUIPMENT_MODEL_OPTIONS: ReadonlyArray<{ value: EquipmentModelKind;
 const DEFAULT_COLOR = "#4f7cff";
 
 function toColor(value: THREE.ColorRepresentation | undefined, fallback: string): THREE.Color {
-  return new THREE.Color(value ?? fallback);
+  // three 不认 `var(--x)` 这类 CSS 变量串：调用方没解析就回落兜底色，避免整块几何变黑
+  if (typeof value === "string" && value.trim().startsWith("var(")) return new THREE.Color(fallback);
+  try {
+    return new THREE.Color(value ?? fallback);
+  } catch {
+    return new THREE.Color(fallback);
+  }
 }
 
 /** 结构色：主色压暗并降饱和，避免和主体抢视觉。 */
@@ -120,10 +104,11 @@ function material(
 }
 
 /** 统一包装：建组、记录几何材质、给出释放函数。 */
-function wrap(group: THREE.Group, labelAnchor: THREE.Vector3): BuiltModel {
+function wrap(group: THREE.Group, labelAnchor: THREE.Vector3, spinners: SpinPart[] = []): BuiltModel {
   return {
     group,
     labelAnchor,
+    spinners,
     dispose() {
       group.traverse((object) => {
         const mesh = object as THREE.Mesh;
@@ -355,6 +340,7 @@ export function buildNodeModel(kind: NodeModelKind, options: ModelOptions = {}):
 
 function buildPump(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
   const group = new THREE.Group();
+  const spinners: SpinPart[] = [];
 
   // 底座
   const base = new THREE.Mesh(new THREE.BoxGeometry(34 * s, 4 * s, 16 * s), material(structure, { roughness: 0.65, metalness: 0.2 }));
@@ -384,10 +370,16 @@ function buildPump(color: THREE.Color, structure: THREE.Color, s: number): Built
   motor.position.set(11 * s, -3 * s, 0);
   group.add(motor);
 
-  // 联轴器
+  // 联轴器：可旋转的盘 + 一段标记块（对称圆柱转起来看不出来）
+  const rotor = new THREE.Group();
+  rotor.position.set(3.2 * s, -3 * s, 0);
   const coupling = new THREE.Mesh(cylinder(3.2 * s, 3 * s, "x", 16), material(structure, { roughness: 0.4, metalness: 0.5 }));
-  coupling.position.set(3.2 * s, -3 * s, 0);
-  group.add(coupling);
+  rotor.add(coupling);
+  const key = new THREE.Mesh(new THREE.BoxGeometry(3.4 * s, 1.1 * s, 1.1 * s), material(color, { roughness: 0.35, metalness: 0.45 }));
+  key.position.y = 2.2 * s;
+  rotor.add(key);
+  group.add(rotor);
+  spinners.push({ object: rotor, axis: "x", speed: 3.4 });
 
   // 进口（水平）与出口（垂直）
   const inlet = new THREE.Mesh(cylinder(3 * s, 9 * s, "x", 18), material(color, { roughness: 0.4, metalness: 0.3 }));
@@ -398,7 +390,7 @@ function buildPump(color: THREE.Color, structure: THREE.Color, s: number): Built
   outlet.position.set(-6 * s, 7 * s, 0);
   group.add(outlet);
 
-  return wrap(group, new THREE.Vector3(0, 18 * s, 0));
+  return wrap(group, new THREE.Vector3(0, 18 * s, 0), spinners);
 }
 
 function buildTank(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -537,6 +529,7 @@ function buildColumn(color: THREE.Color, structure: THREE.Color, s: number): Bui
 
 function buildFan(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
   const group = new THREE.Group();
+  const spinners: SpinPart[] = [];
 
   // 机壳
   const casing = new THREE.Mesh(cylinder(10 * s, 8 * s, "z", 32), material(structure, { roughness: 0.6, metalness: 0.2 }));
@@ -547,26 +540,27 @@ function buildFan(color: THREE.Color, structure: THREE.Color, s: number): BuiltM
   rim.position.z = 4 * s;
   group.add(rim);
 
-  // 轮毂
+  // 转子：轮毂 + 叶片整体绕 Z 转
+  const rotor = new THREE.Group();
+  rotor.position.z = 3 * s;
   const hub = new THREE.Mesh(cylinder(2.6 * s, 3 * s, "z", 20), material(color.clone().lerp(new THREE.Color(0xffffff), 0.2), { roughness: 0.4, metalness: 0.3 }));
-  hub.position.z = 3 * s;
-  group.add(hub);
-
-  // 叶片
+  rotor.add(hub);
   for (let index = 0; index < 5; index += 1) {
     const blade = new THREE.Mesh(new THREE.BoxGeometry(7.6 * s, 2.1 * s, 0.9 * s), material(color, { roughness: 0.42, metalness: 0.28 }));
     const angle = (index / 5) * Math.PI * 2;
-    blade.position.set(Math.cos(angle) * 4.6 * s, Math.sin(angle) * 4.6 * s, 3 * s);
+    blade.position.set(Math.cos(angle) * 4.6 * s, Math.sin(angle) * 4.6 * s, 0);
     blade.rotation.z = angle;
-    group.add(blade);
+    rotor.add(blade);
   }
+  group.add(rotor);
+  spinners.push({ object: rotor, axis: "z", speed: 5.2 });
 
   // 底座
   const base = new THREE.Mesh(new THREE.BoxGeometry(16 * s, 3 * s, 12 * s), material(structure.clone().lerp(new THREE.Color(0x000000), 0.15), { roughness: 0.7, metalness: 0.15 }));
   base.position.y = -11.5 * s;
   group.add(base);
 
-  return wrap(group, new THREE.Vector3(0, 15 * s, 0));
+  return wrap(group, new THREE.Vector3(0, 15 * s, 0), spinners);
 }
 
 function buildPipe(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {

@@ -3,7 +3,7 @@
  * ReSettingRow —— 设置项行。
  *
  * <p>左侧标题 + 说明，右侧控件（switch / select / text / number，或用 #control 插槽
- * 放任意控件），可选「恢复默认」入口。配合 {@link ReSettingsDialog} 组成设置面板，
+ * 放任意控件），可选「恢复默认」入口。配合 ReDialog layout="settings" 组成设置面板，
  * 也可以单独放进任意卡片使用。</p>
  *
  * <pre>
@@ -79,6 +79,14 @@ const emit = defineEmits<{
 }>();
 
 /** ReSwitch 需要严格的布尔值 */
+const selectOptions = computed(() =>
+  (props.options ?? []).flatMap((option) =>
+    typeof option.value === "boolean"
+      ? []
+      : [{ value: option.value, label: option.label, disabled: option.disabled }],
+  ),
+);
+
 const boolValue = computed(() => Boolean(props.modelValue));
 
 function update(value: boolean | string | number): void {
@@ -128,10 +136,10 @@ function onReset(): void {
           <ReSelect
             v-else-if="control === 'select'"
             :model-value="modelValue as string | number"
-            :options="options"
+            :options="selectOptions"
             :clearable="clearable"
             :disabled="disabled"
-            @update:model-value="(v: string | number | boolean | undefined) => update(v as string | number)"
+            @update:model-value="(v: string | number | (string | number)[] | null) => { if (v !== null && !Array.isArray(v)) update(v); }"
           />
           <ReInput
             v-else-if="control === 'text'"
@@ -139,7 +147,7 @@ function onReset(): void {
             :placeholder="placeholder"
             :clearable="clearable"
             :disabled="disabled"
-            @update:model-value="(v: string) => update(v)"
+            @update:model-value="(v: string | number | null | undefined) => update(v ?? '')"
           />
           <ReInputNumber
             v-else-if="control === 'number'"

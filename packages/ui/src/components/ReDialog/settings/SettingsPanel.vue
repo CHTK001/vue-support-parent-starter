@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * ReSettingsDialog —— 设置弹窗（左侧导航 + 右侧分组设置行）。
+ * ReSettingsPanel —— 设置面板（左侧导航 + 右侧分组设置行）。
  *
  * <p>对应 VS Code / Winc 设置面板的版式：左栏「搜索 + 图标导航」，右栏
  * 「面包屑 + 分组卡片 + 设置行」。设置行复用 {@link ReSettingRow}，
  * 内置 switch / select / text / number 控件，也可用 `#row` 插槽整体接管某一行。</p>
  *
  * <pre>
- *   &lt;ReSettingsDialog v-model="open" v-model:active="page" :sections="sections"
+ *   <ReDialog layout="settings" v-model="open" v-model:settings.active="page" :settings="{ sections }"
  *     @update:row="onRow" @reset-row="onReset" /&gt;
  * </pre>
  *

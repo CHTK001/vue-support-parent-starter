@@ -17,6 +17,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { message } from "@repo/core";
 import ProfilePopout from './ProfilePopout.vue';
 import { fetchStartupItems, setStartupItemEnabled, type StartupItem } from '../../api/hostProfile';
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
+import { copyText, useRowContextMenu } from "./useRowContextMenu";
 
 interface Props {
   /** 主机 id（组件自己取数） */
@@ -56,6 +58,66 @@ const error = ref('');
 const busyKey = ref('');
 /** 放大弹窗 */
 const popout = ref(false);
+
+/* ==================== 行右键菜单 ==================== */
+
+const { menu: stMenu, open: openStMenu, close: closeStMenu } = useRowContextMenu<StartupItem>();
+
+/** 菜单项：启用/禁用文案随当前状态翻转，缺字段的复制项直接灰掉 */
+const stMenuItems = computed<ReContextMenuItem[]>(() => {
+  const row = stMenu.row;
+  const enable = row ? toggleToEnabled(row) : false;
+  return [
+    {
+      label: enable ? "启用" : "禁用",
+      icon: enable ? "VideoPlay" : "VideoPause",
+      disabled: !row || (!!busyKey.value && busyKey.value !== rowKey(row as StartupItem)),
+      hint: enable ? "随登录 / 开机自动启动" : "不再自动启动",
+      title: row ? toggleTip(row) : undefined,
+      command: "toggle",
+    },
+    { separator: true },
+    {
+      label: "复制",
+      icon: "CopyDocument",
+      disabled: !row,
+      children: [
+        { label: "名称", command: "copy-name", disabled: !row?.name },
+        { label: "命令 / 路径", command: "copy-command", disabled: !row?.command },
+        { label: "来源", command: "copy-source", disabled: !row?.source },
+      ],
+    },
+    { separator: true },
+    { label: "刷新", icon: "Refresh", command: "refresh" },
+  ];
+});
+
+/** 菜单命令分发 */
+function onStMenuSelect(command: string): void {
+  const target = stMenu.row;
+  closeStMenu();
+  if (!target) return;
+  if (command === "toggle") {
+    toggle(target);
+    return;
+  }
+  if (command === "refresh") {
+    void load();
+    return;
+  }
+  const map: Record<string, { text: string; label: string }> = {
+    "copy-name": { text: String(target.name ?? ""), label: "名称" },
+    "copy-command": { text: String(target.command ?? ""), label: "命令 / 路径" },
+    "copy-source": { text: String(target.source ?? ""), label: "来源" },
+  };
+  const hit = map[command];
+  if (!hit) return;
+  void (async () => {
+    const ok = await copyText(hit.text);
+    if (ok) message.success(`${hit.label}已复制`);
+    else message.warning(`${hit.label}为空或复制失败`);
+  })();
+}
 
 const hostIdNum = computed(() => {
   const value = Number(props.hostId);
@@ -308,7 +370,7 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
           <span role="columnheader">状态</span>
           <span role="columnheader">操作</span>
         </div>
-        <div v-for="row in filtered" :key="rowKey(row)" class="st-row" role="row">
+        <div v-for="row in filtered" :key="rowKey(row)" class="st-row" role="row" @contextmenu.prevent="openStMenu($event, row)">
           <span class="st-name" :title="display(row.name)">{{ display(row.name) }}</span>
           <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
           <span class="st-src">{{ display(row.source) }}</span>
@@ -329,6 +391,17 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
         </div>
       </div>
     </template>
+
+    <!-- 行右键菜单：启用 / 禁用 + 复制来源信息 -->
+    <ReContextMenu
+      :items="stMenuItems"
+      :visible="stMenu.visible"
+      :x="stMenu.x"
+      :y="stMenu.y"
+      title="启动项"
+      @select="onStMenuSelect"
+      @close="closeStMenu"
+    />
   </div>
 </template>
 

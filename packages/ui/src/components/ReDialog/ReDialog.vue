@@ -456,6 +456,7 @@ const showCloseFab = computed(() => props.headless);
       're-dialog--hide-body-divider': !showBodyDivider,
       [`re-dialog--footer-${footerSize}`]: true,
       're-dialog--busy': confirmLoading,
+      're-settings-dialog': layout === 'settings',
     }"
     @update:model-value="(v: boolean) => emit('update:modelValue', v)"
     @open="emit('open')"

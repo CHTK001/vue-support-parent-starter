@@ -1061,7 +1061,13 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
       group.add(face);
     } else {
       // 非卡片模型：立体造型 + 顶部浮动标签（造型信息量小，文字单独承载）
-      const built = buildNodeModel(modelKind, { color: visual.color, width: visual.width, height: visual.height });
+      // visual.color 可能是 `var(--status-success)` 这类 CSS 变量串，three 不认；
+      // 必须先用容器上下文解析成真实色值（与卡片路径的 toThreeColor 同口径）。
+      const built = buildNodeModel(modelKind, {
+        color: toThreeColor(visual.color, this.container, "#4f7cff").getStyle(),
+        width: visual.width,
+        height: visual.height,
+      });
       built.group.traverse((object) => {
         if ((object as THREE.Mesh).isMesh) object.userData = { kind: "node", id } satisfies EntityHit;
       });

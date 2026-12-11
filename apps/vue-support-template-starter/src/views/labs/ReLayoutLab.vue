@@ -12,6 +12,8 @@ import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
 import ReLayoutTabs from '@repo/ui/re-layout-tabs'
 import ReLayoutStatusBar from '@repo/ui/re-layout-status-bar'
 import ReTree from '@repo/ui/re-tree'
+import ReLayoutTree from '@repo/ui/re-layout-tree'
+import type { ReLayoutTreeNode } from '@repo/ui/re-layout-tree'
 import ReInput from '@repo/ui/re-input'
 import ReIcon from '@repo/ui/re-icon'
 import ReButton from '@repo/ui/re-button'
@@ -52,7 +54,7 @@ function closeTab(id: string): void {
 
 /* ---------- 文件树 ---------- */
 
-const fileTree: ReTreeItem[] = [
+const fileTree: ReLayoutTreeNode[] = [
   {
     id: 'root',
     label: 'utils-support-parent-starter',
@@ -86,8 +88,8 @@ const fileTree: ReTreeItem[] = [
                         label: 'datasource / support / config / debezium',
                         kind: 'folder',
                         children: [
-                          { id: 'cfg1', label: 'DebeziumConnectorConfig.java', kind: 'java' },
-                          { id: 'cfg2', label: 'DebeziumEnvironmentSetup.java', kind: 'java' },
+                          { id: 'cfg1', label: 'DebeziumConnectorConfig.java', kind: 'java', status: 'M' },
+                          { id: 'cfg2', label: 'DebeziumEnvironmentSetup.java', kind: 'java', status: 'M' },
                         ],
                       },
                       {
@@ -95,7 +97,7 @@ const fileTree: ReTreeItem[] = [
                         label: 'debezium / support',
                         kind: 'folder',
                         children: [
-                          { id: 'dir1', label: 'DebeziumPolledDirectory.java', kind: 'java', active: true },
+                          { id: 'dir1', label: 'DebeziumPolledDirectory.java', kind: 'java' },
                           { id: 'dir2', label: 'DebeziumEnvironment.java', kind: 'java' },
                         ],
                       },
@@ -138,16 +140,25 @@ const outlineTree: ReTreeItem[] = [
   },
 ]
 
-const fileTreeRef = ref<InstanceType<typeof ReTree> | null>(null)
 const outlineRef = ref<InstanceType<typeof ReTree> | null>(null)
+
+/* ---------- 文件树选中 → 打开页签 ---------- */
+
+/** 当前选中的文件节点 */
+const activeFileId = ref('dir1')
+
+function onFileSelect(node: ReLayoutTreeNode): void {
+  if (node.kind === 'folder' || node.kind === 'root') return
+  const id = `file:${node.id}`
+  if (!tabs.value.some((tab) => tab.id === id)) {
+    tabs.value = [...tabs.value, { id, label: node.label, icon: 'Document', closable: true }]
+  }
+  activeTab.value = id
+}
 
 /* ---------- 会话内搜索过滤 ---------- */
 
 const fileKeyword = ref('')
-
-function onSearch(keyword: string): void {
-  fileTreeRef.value?.filter(keyword)
-}
 
 /* ---------- 折叠面板 ---------- */
 
@@ -251,6 +262,7 @@ function onAddTab(): void {
       icon="Folder"
       storage-key="lab.re-layout.v1"
       :tabs="tabs"
+      :sidebar-width="300"
       :right-min="360"
       :show-statusbar="false"
       panel-title="大纲"
@@ -293,7 +305,6 @@ function onAddTab(): void {
         <ReButton layout="square" size="small" icon="Plus" tip="新建文件" aria-label="新建文件" />
         <ReButton layout="square" size="small" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
         <ReButton layout="square" size="small" icon="Refresh" tip="刷新" aria-label="刷新" />
-        <ReButton layout="square" size="small" icon="Fold" tip="收起全部" aria-label="收起全部" @click="fileTreeRef?.collapseAll()" />
       </template>
 
       <template #search>
@@ -304,33 +315,17 @@ function onAddTab(): void {
           prefix-icon="Search"
           clearable
           aria-label="搜索文件"
-          @update:model-value="onSearch"
         />
       </template>
 
       <template #sidebar>
-        <ReTree
-          ref="fileTreeRef"
-          :data="fileTree"
-          node-key="id"
-          :props="{ label: 'label', children: 'children' }"
-          density="compact"
-          default-expand-all
-          highlight-current
-        >
-          <template #label="{ node }">
-            <span class="rl-lab__row">
-              <ReIcon
-                :name="node.kind === 'folder' || node.kind === 'root' ? 'Folder' : 'Document'"
-                :size="14"
-                class="rl-lab__row-icon"
-                :class="`is-${node.kind}`"
-              />
-              <span class="rl-lab__row-label">{{ node.label }}</span>
-              <span v-if="node.kind === 'java'" class="rl-lab__row-mark">M</span>
-            </span>
-          </template>
-        </ReTree>
+        <ReLayoutTree
+          v-model="activeFileId"
+          :nodes="fileTree"
+          :keyword="fileKeyword"
+          :indent="12"
+          @select="onFileSelect"
+        />
       </template>
 
       <template #panel-actions>
@@ -401,7 +396,7 @@ function onAddTab(): void {
 .rl-lab {
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 52px);
+  height: calc(100dvh - 96px);
   min-height: 520px;
   padding: 0 12px 12px;
   background: var(--bg-fill);

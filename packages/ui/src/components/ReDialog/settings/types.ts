@@ -11,7 +11,7 @@ export interface ReSettingRowOption {
   disabled?: boolean;
 }
 
-/** 一行设置数据（由 ReSettingsDialog 映射成 ReSettingRow 组件） */
+/** 一行设置数据（由 ReDialog settings 面板映射成 ReSettingRow 组件） */
 export interface ReSettingRowItem {
   /** 唯一标识 */
   id: string;

@@ -24,7 +24,7 @@ const props = withDefaults(
     tabs?: ReTabItem[];
     /** 当前激活 name（v-model） */
     modelValue?: string;
-    /** el-tabs 类型（仅 variant="element" 时生效） */
+    /** el-tabs 类型（仅 layout="el" 时生效） */
     type?: "card" | "border-card" | "";
     /** 是否可关闭（仅 variant="element" 时生效） */
     closable?: boolean;

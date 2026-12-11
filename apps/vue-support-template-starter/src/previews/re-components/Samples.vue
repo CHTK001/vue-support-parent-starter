@@ -116,7 +116,7 @@ const noResults = computed(() => !Object.keys(common).some(k => visible(k as key
 
     <section v-if="visible('nav')" class="sample sample--nav" id="navigation">
       <header class="sample-head"><div><span class="sample-kicker">NAVIGATION</span><h2>自然的层级关系</h2><p>选中态和内容位置清楚对应。</p></div><code>ReTab · ReTree</code></header>
-      <div class="sample-body"><ReBreadcrumb :items="[{ label: '工作区' }, { label: '项目设置' }]" /><ReTab v-model="tab" :tabs="[{ name: 'overview', label: '概览' }, { name: 'members', label: '成员', badge: 12 }, { name: 'activity', label: '动态' }]" :variant="direction === 'rows' || direction === 'compact' ? 'underline' : 'capsule'">
+      <div class="sample-body"><ReBreadcrumb :items="[{ label: '工作区' }, { label: '项目设置' }]" /><ReTab v-model="tab" :tabs="[{ name: 'overview', label: '概览' }, { name: 'members', label: '成员', badge: 12 }, { name: 'activity', label: '动态' }]" :layout="direction === 'rows' || direction === 'compact' ? 'underline' : 'capsule'">
         <template #overview><ReTree :data="tree" node-key="id" default-expand-all :highlight-current="true" current-node-key="design" :editable="false" :show-toolbar="false" /></template>
         <template #members><div class="tab-copy"><strong>12 位成员</strong><p>团队成员可以协作管理项目与共享资料。</p></div></template>
         <template #activity><div class="tab-copy"><strong>最近活动</strong><p>今天有 3 条更新，工作区运行正常。</p></div></template>
