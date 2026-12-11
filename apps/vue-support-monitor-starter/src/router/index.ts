@@ -610,7 +610,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
   //   - message：monitor 只有 send/log/template/站内信，没有 pages/message 需要的
   //     provider CRUD 与 channel/list；provider 实现所在的 message-starter 与 system-starter
   //     同名 Bean 冲突，不能同进程引入；
-  //   - task：唯一实现 taskdistribution-starter 没有任何应用引入，monitor 无 /v2/taskdistribution；
+  //   - task：任务派发能力已并入 spring-support-asynctask-starter；monitor 未引入 asynctask，
+  //     因此本应用仍无 /v2/taskdistribution，页面保持不挂载；
   //   - job 的调度控制台现走 /collect/api/v2/scheduler，交由独立调度节点提供。
   //
 
@@ -661,6 +662,10 @@ export const monitorRoutes: RouteConfigsTable[] = [
         query: raw ? { hostId: String(raw), tab: "desktop" } : { tab: "desktop" },
       };
     },
+    // 兼容跳板必须显式隐藏：菜单由路由树推导（buildMenuFromRoutes），
+    // 没有 meta 时 showLink !== false 会被当成可见菜单，title 为空 → 侧栏出现
+    // 一个只有默认图标、没有文字的空白菜单项（2026-12-11 修复）。
+    meta: { title: "虚拟桌面", showLink: false },
   },
   {
     // 桌面窗口的独立弹出页：窗口标题栏的「在新标签页打开」走这里。

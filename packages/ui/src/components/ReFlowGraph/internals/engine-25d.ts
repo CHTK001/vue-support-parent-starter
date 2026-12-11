@@ -5,6 +5,7 @@
  * 语义连线和同一套节点尺寸/端口/布局规则。这里不包含任何行业设备或业务语义。
  */
 import * as THREE from "three";
+import { buildNodeModel, NODE_MODEL_OPTIONS, type NodeModelKind } from "../../ThreeModels";
 import { collectTraceEdgeIds, isDagTerminalAllowed } from "./dagRules";
 import { checkFlowStructure } from "./structure";
 import type {
@@ -1043,19 +1044,34 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     group.position.set(node.x + visual.width / 2, -(node.y + visual.height / 2), 0);
     group.userData = { kind: "node", id } satisfies EntityHit;
     const color = toThreeColor(visual.color, this.container, "#4f7cff");
-    const bodyGeometry = new THREE.ExtrudeGeometry(roundedShape(visual.width, visual.height, 9, visual.diamond), {
-      depth: CARD_DEPTH, bevelEnabled: true, bevelSegments: 2, bevelSize: 1.2, bevelThickness: 1.2, curveSegments: 6,
-    });
-    const body = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.46, metalness: 0.05 }));
-    body.userData = { kind: "node", id } satisfies EntityHit;
-    group.add(body);
+    const modelKind = this.nodeModelKind(node);
+    if (modelKind === "slab") {
+      const bodyGeometry = new THREE.ExtrudeGeometry(roundedShape(visual.width, visual.height, 9, visual.diamond), {
+        depth: CARD_DEPTH, bevelEnabled: true, bevelSegments: 2, bevelSize: 1.2, bevelThickness: 1.2, curveSegments: 6,
+      });
+      const body = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.46, metalness: 0.05 }));
+      body.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(body);
 
-    const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 240;
-    this.drawCard(canvas, node, visual);
-    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(visual.width - 2, visual.height - 2), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
-    face.position.z = CARD_DEPTH + 1.1; face.userData = { kind: "node", id } satisfies EntityHit;
-    group.add(face);
+      const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 240;
+      this.drawCard(canvas, node, visual);
+      const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(visual.width - 2, visual.height - 2), new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide }));
+      face.position.z = CARD_DEPTH + 1.1; face.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(face);
+    } else {
+      // 非卡片模型：立体造型 + 顶部浮动标签（造型信息量小，文字单独承载）
+      const built = buildNodeModel(modelKind, { color: visual.color, width: visual.width, height: visual.height });
+      built.group.traverse((object) => {
+        if ((object as THREE.Mesh).isMesh) object.userData = { kind: "node", id } satisfies EntityHit;
+      });
+      group.add(built.group);
+      const label = this.makeModelLabel(node, visual);
+      // 细窄胶囊放进节点上方的空隙（节点纵向间距 84，卡片高 64 → 余 20px）
+      label.position.set(0, visual.height / 2 + 11, 8);
+      label.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(label);
+    }
 
     const outlineGeometry = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-visual.width / 2 - 3, -visual.height / 2 - 3, CARD_DEPTH + 2),
@@ -1085,6 +1101,70 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.nodeLayer.add(group);
     this.nodeViews.set(id, { group, outline, imageKey: visual.image });
     if (visual.image) this.loadNodeImage(visual.image, id);
+  }
+
+  /**
+   * 节点模型种类：`node.data.model` 优先，其次类型定义上的缺省值；非法值回落卡片。
+   */
+  private nodeModelKind(node: FlowNode): NodeModelKind {
+    const fromData = node.data?.model;
+    const fromType = resolveFlowType(this.nodeTypes, node.type)?.model;
+    const raw = String(fromData ?? fromType ?? "").trim();
+    const hit = NODE_MODEL_OPTIONS.find((item) => item.value === raw);
+    return (hit?.value ?? "slab") as NodeModelKind;
+  }
+
+  /**
+   * 非卡片模型的浮动标签：名称（可选的类型副标题）贴一枚半透明胶囊。
+   *
+   * <p>立体模型本身放不下两行文字，所以文字单独成面片挂在 {@link buildNodeModel}
+   * 给出的 {@code labelAnchor} 上；面片与 XY 平面平行，正交相机下始终正对观察者。</p>
+   */
+  private makeModelLabel(node: FlowNode, visual: NodeVisual): THREE.Mesh {
+    // 画布比例 512:64 对应平面 (width*0.62, 22)：细窄胶囊，正好塞进节点之间的 20px 空隙
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      const text = cssValue(this.container, "--text-primary", "#20242b");
+      const muted = cssValue(this.container, "--text-tertiary", "#7a8392");
+      const surface = cssValue(this.container, "--bg-container", "#ffffff");
+      const border = cssValue(this.container, "--border-default", "#d7dce5");
+      const font = cssValue(this.container, "--font-sans", "sans-serif");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+      ctx.roundRect(2, 6, canvas.width - 4, 52, 24);
+      ctx.fillStyle = surface;
+      ctx.globalAlpha = 0.96;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = text;
+      ctx.font = `600 34px ${font}`;
+      const name = node.label.length > 8 ? `${node.label.slice(0, 8)}…` : node.label;
+      const hasType = !!visual.typeLabel && visual.typeLabel !== node.label;
+      if (hasType) {
+        // 有类型副标题时：名称缩到左半，类型用弱色跟在后面
+        ctx.font = `600 30px ${font}`;
+        ctx.fillText(name, canvas.width * 0.32, 32);
+        ctx.fillStyle = muted;
+        ctx.font = `400 24px ${font}`;
+        ctx.fillText(`· ${visual.typeLabel}`, canvas.width * 0.66, 34);
+      } else {
+        ctx.fillText(name, canvas.width / 2, 32);
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.Mesh(
+      new THREE.PlaneGeometry(visual.width * 0.62, 22),
+      new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }),
+    );
   }
 
   private drawCard(canvas: HTMLCanvasElement, node: FlowNode, visual: NodeVisual): void {

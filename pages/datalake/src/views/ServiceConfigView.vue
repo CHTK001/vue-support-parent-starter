@@ -1,0 +1,312 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { ElButton, ElCard, ElEmpty, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from "element-plus";
+import { ArrowLeft, Delete, Plus } from "@element-plus/icons-vue";
+import { getConfig } from "@repo/config";
+import { message, msgError, msgSuccess } from "@repo/core";
+import { useRoute, useRouter } from "vue-router";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+import { createDatalakeApi } from "../api/datalakeApi";
+import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
+import { readPipelineSinks } from "../utils/pipelineForm";
+import type { DatalakePipeline, DatalakeSink, DlCollectorSpec, DlService, DlSpiCatalog } from "../types/datalake";
+
+defineOptions({ name: "DatalakeServiceConfig" });
+const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
+const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
+const route = useRoute();
+const router = useRouter();
+
+interface CollectorDraft {
+  kind: "passive" | "active";
+  type: string;
+  sourcesText: string;
+  capacity: number;
+  engine: string;
+  script: string;
+  mode: string;
+  interval: number;
+  configText: string;
+}
+
+const id = ref("");
+const name = ref("");
+const pipelineId = ref("");
+const enabled = ref(false);
+const collectors = ref<CollectorDraft[]>([]);
+const pipelines = ref<DatalakePipeline[]>([]);
+const sinks = ref<DatalakeSink[]>([]);
+const spi = ref<DlSpiCatalog>({});
+const loading = ref(false);
+const saving = ref(false);
+const notFound = ref(false);
+const isNew = computed(() => id.value === "new" || !id.value);
+
+const passiveOptions = computed(() => ["HTTP", ...(spi.value.collectors ?? []).filter((item) => item.note === "passive").map((item) => item.name)]);
+const activeOptions = computed(() => (spi.value.collectors ?? []).filter((item) => item.note === "active").map((item) => item.name));
+const scriptEngines = computed(() => (spi.value.scripts ?? []).map((item) => item.name));
+const selectedPipeline = computed(() => pipelines.value.find((row) => row.id === pipelineId.value));
+const pipelineGraph = computed(() => buildPipelineGraph(selectedPipeline.value?.dsl));
+const pipelineSinks = computed(() => {
+  try { return readPipelineSinks(JSON.parse(selectedPipeline.value?.dsl ?? "")); } catch { return []; }
+});
+const activeSinks = computed(() => pipelineSinks.value.filter((item) => item.type));
+function isSinkRegistered(type: string): boolean {
+  return sinks.value.some((item) => item.type === type);
+}
+
+function toDraft(spec: DlCollectorSpec): CollectorDraft {
+  const config = spec.config ?? {};
+  const kind = spec.kind === "active" ? "active" : "passive";
+  return {
+    kind,
+    type: spec.type,
+    sourcesText: (spec.sources ?? []).join(", "),
+    capacity: typeof config.capacity === "number" ? config.capacity : 8192,
+    engine: typeof config.engine === "string" ? config.engine : "groovy",
+    script: typeof config.script === "string" ? config.script : "",
+    mode: typeof config.mode === "string" ? config.mode : "script",
+    interval: typeof config.interval === "number" ? config.interval : 5000,
+    configText: kind === "active" || spec.type === "HTTP" ? "" : JSON.stringify(config, null, 2),
+  };
+}
+
+function toSpec(draft: CollectorDraft): DlCollectorSpec {
+  const sources = draft.sourcesText.split(/[,，\s]+/).map((item) => item.trim()).filter(Boolean);
+  let config: Record<string, unknown> = {};
+  if (draft.kind === "active") {
+    config = { engine: draft.engine, script: draft.script, mode: draft.mode, interval: draft.interval };
+  } else if (draft.type === "HTTP") {
+    config = { capacity: draft.capacity };
+  } else if (draft.configText.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(draft.configText);
+      config = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+    } catch {
+      throw new Error(`采集器 ${draft.type} 的实现参数不是合法 JSON`);
+    }
+  }
+  return { kind: draft.kind, type: draft.type, config, sources };
+}
+
+function addCollector(kind: "passive" | "active"): void {
+  const type = kind === "active" ? (activeOptions.value[0] ?? "SCRIPT") : "HTTP";
+  collectors.value.push({
+    kind,
+    type,
+    sourcesText: "",
+    capacity: 8192,
+    engine: scriptEngines.value[0] ?? "groovy",
+    script: "",
+    mode: "script",
+    interval: 5000,
+    configText: "",
+  });
+}
+
+async function load(): Promise<void> {
+  loading.value = true;
+  try {
+    const results = await Promise.allSettled([api.listPipelines(), api.listSinks(), api.getSpi(), api.listServices()]);
+    if (results[0].status === "fulfilled") pipelines.value = results[0].value;
+    if (results[1].status === "fulfilled") sinks.value = results[1].value;
+    if (results[2].status === "fulfilled") spi.value = results[2].value;
+    const routeId = String(route.params.id ?? "new");
+    id.value = routeId;
+    if (routeId !== "new" && results[3].status === "fulfilled") {
+      const existing = (results[3].value as DlService[]).find((row) => row.id === routeId);
+      if (!existing) { notFound.value = true; return; }
+      name.value = existing.name ?? "";
+      pipelineId.value = existing.pipelineId;
+      enabled.value = existing.enabled;
+      collectors.value = existing.collectors.map(toDraft);
+    } else if (routeId === "new") {
+      name.value = "";
+      pipelineId.value = pipelines.value[0]?.id ?? "";
+      collectors.value = [];
+      addCollector("passive");
+    }
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function save(start: boolean): Promise<void> {
+  if (saving.value) return;
+  if (!id.value || id.value === "new") { msgError("服务 id 不能为空"); return; }
+  if (!pipelineId.value) { msgError("请选择绑定的管线"); return; }
+  if (!collectors.value.length) { msgError("至少配置一个采集器"); return; }
+  let specs: DlCollectorSpec[];
+  try {
+    specs = collectors.value.map(toSpec);
+  } catch (error) {
+    msgError(error instanceof Error ? error.message : String(error));
+    return;
+  }
+  saving.value = true;
+  try {
+    await api.saveService({ id: id.value, name: name.value || id.value, pipelineId: pipelineId.value, collectors: specs, enabled: start });
+    if (!start) await api.stopService(id.value).catch(() => null);
+    msgSuccess(start ? "服务已保存并启动" : "服务已保存（停止态）");
+    await router.push("/datalake/services");
+  } catch (error) {
+    msgError(error instanceof Error ? error.message : String(error));
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function remove(): Promise<void> {
+  if (isNew.value) return;
+  try { await message.confirm(`删除服务「${name.value || id.value}」？`, "删除服务", "删除"); } catch { return; }
+  try {
+    await api.deleteService(id.value);
+    msgSuccess("服务已删除");
+    await router.push("/datalake/services");
+  } catch (error) {
+    msgError(error instanceof Error ? error.message : String(error));
+  }
+}
+
+function goPipelines(): void { void router.push("/datalake/pipelines"); }
+function back(): void { void router.push("/datalake/services"); }
+
+onMounted(() => { void load(); });
+</script>
+
+<template>
+  <div class="dl-config" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="dl-cfg-toolbar">
+      <ElButton :icon="ArrowLeft" aria-label="返回服务管理" @click="back" />
+      <div class="dl-cfg-title">
+        <h2>{{ isNew ? "新建服务" : `服务配置 · ${id}` }}</h2>
+        <span>采集器按服务独立实例；编排与 Sink 在绑定的管线里维护</span>
+      </div>
+      <div class="dl-cfg-actions">
+        <ElButton v-if="!isNew" type="danger" plain :icon="Delete" aria-label="删除服务" @click="remove">删除</ElButton>
+        <ElButton :loading="saving" @click="save(false)">保存（停止态）</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save(true)">保存并启动</ElButton>
+      </div>
+    </div>
+
+    <ElEmpty v-if="notFound" description="服务不存在" :image-size="80" />
+
+    <div v-else class="dl-cfg-grid">
+      <ElCard class="dl-cfg-card" shadow="never">
+        <template #header><span class="dl-cfg-card-title">基本信息</span></template>
+        <div class="dl-cfg-field">
+          <label for="dl-service-id">服务 ID</label>
+          <ElInput id="dl-service-id" v-model="id" :disabled="!isNew" placeholder="如 orders-service" />
+        </div>
+        <div class="dl-cfg-field">
+          <label for="dl-service-name">展示名</label>
+          <ElInput id="dl-service-name" v-model="name" placeholder="留空则用 ID" />
+        </div>
+        <div class="dl-cfg-field">
+          <label>绑定管线</label>
+          <ElSelect v-model="pipelineId" placeholder="选择管线（编排 + Sink）" style="width: 100%">
+            <ElOption v-for="pipeline in pipelines" :key="pipeline.id" :label="pipeline.id" :value="pipeline.id" />
+          </ElSelect>
+        </div>
+        <p class="dl-cfg-hint">当前状态：{{ enabled ? "期望启动（保存并启动后运行）" : "停止态" }}</p>
+      </ElCard>
+
+      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
+        <template #header>
+          <div class="dl-cfg-card-head">
+            <span class="dl-cfg-card-title">采集器（{{ collectors.length }}）</span>
+            <div class="dl-cfg-head-actions">
+              <ElButton size="small" :icon="Plus" @click="addCollector('passive')">被动</ElButton>
+              <ElButton size="small" :icon="Plus" @click="addCollector('active')">主动</ElButton>
+            </div>
+          </div>
+        </template>
+        <ElEmpty v-if="!collectors.length" description="还没有采集器" :image-size="64" />
+        <div v-for="(collector, index) in collectors" :key="index" class="dl-cfg-collector">
+          <div class="dl-cfg-collector-head">
+            <ElTag size="small" :type="collector.kind === 'active' ? 'warning' : 'success'">{{ collector.kind === "active" ? "主动" : "被动" }}</ElTag>
+            <ElSelect v-model="collector.type" style="width: 170px">
+              <ElOption v-for="option in (collector.kind === 'active' ? activeOptions : passiveOptions)" :key="option" :label="option" :value="option" />
+            </ElSelect>
+            <ElInput v-model="collector.sourcesText" class="dl-cfg-sources" placeholder="源标识，逗号分隔，如 svc.src" aria-label="采集器源标识" />
+            <ElButton type="danger" link :icon="Delete" :aria-label="`移除采集器 ${index + 1}`" @click="collectors.splice(index, 1)">移除</ElButton>
+          </div>
+          <div v-if="collector.type === 'HTTP' && collector.kind === 'passive'" class="dl-cfg-subfield">
+            <span>队列容量</span>
+            <ElInputNumber v-model="collector.capacity" :min="16" :max="65536" :step="256" controls-position="right" />
+          </div>
+          <div v-else-if="collector.kind === 'active'" class="dl-cfg-subfield dl-cfg-subfield--active">
+            <span>引擎</span>
+            <ElSelect v-model="collector.engine" style="width: 140px">
+              <ElOption v-for="engine in scriptEngines" :key="engine" :label="engine" :value="engine" />
+            </ElSelect>
+            <span>模式</span>
+            <ElSelect v-model="collector.mode" style="width: 110px">
+              <ElOption label="纯脚本" value="script" />
+              <ElOption label="脚本转 bean" value="bean" />
+            </ElSelect>
+            <span>间隔(ms)</span>
+            <ElInputNumber v-model="collector.interval" :min="200" :step="500" controls-position="right" />
+            <ElInput v-model="collector.script" class="dl-cfg-script" placeholder="脚本路径（194 上可读的文件）" aria-label="脚本路径" />
+          </div>
+          <div v-else class="dl-cfg-subfield">
+            <span>实现参数(JSON)</span>
+            <ElInput v-model="collector.configText" type="textarea" :rows="2" placeholder="{ }" aria-label="采集器实现参数" />
+          </div>
+        </div>
+      </ElCard>
+
+      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
+        <template #header>
+          <div class="dl-cfg-card-head">
+            <span class="dl-cfg-card-title">编排与 Sink（来自管线 {{ pipelineId || "未选择" }}）</span>
+            <ElButton size="small" @click="goPipelines">去编排管理</ElButton>
+          </div>
+        </template>
+        <ReFlowGraph
+          engine="svg"
+          v-if="selectedPipeline"
+          :data="pipelineGraph"
+          :node-types="dlNodeTypes"
+          :editable="false"
+          :show-toolbar="false"
+          :show-minimap="false"
+          :zoom="false"
+          height="200px"
+        />
+        <ElEmpty v-else description="选择一条管线后展示编排" :image-size="64" />
+        <div class="dl-cfg-sinks">
+          <ElTag v-for="sink in activeSinks" :key="sink.type" size="small" :type="isSinkRegistered(sink.type) ? 'success' : 'info'">
+            {{ sink.type }}{{ sink.config.table ? ` · ${sink.config.table}` : "" }}
+          </ElTag>
+        </div>
+      </ElCard>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; color: var(--text-primary); }
+.dl-cfg-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
+.dl-cfg-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dl-cfg-title h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
+.dl-cfg-title span { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-cfg-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: var(--space-4); }
+.dl-cfg-card { min-width: 0; }
+.dl-cfg-card--wide { grid-column: span 1; }
+.dl-cfg-card-head { display: flex; align-items: center; gap: var(--space-2); }
+.dl-cfg-card-title { font-weight: 600; }
+.dl-cfg-head-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.dl-cfg-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.dl-cfg-field label { color: var(--text-secondary); font-size: var(--font-size-small); }
+.dl-cfg-hint { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-cfg-collector { border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
+.dl-cfg-collector-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.dl-cfg-sources { flex: 1 1 180px; min-width: 140px; }
+.dl-cfg-subfield { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--font-size-small); color: var(--text-tertiary); }
+.dl-cfg-subfield--active { align-items: center; }
+.dl-cfg-script { flex: 1 1 220px; }
+.dl-cfg-sinks { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+@media (max-width: 1100px) { .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); } }
+</style>

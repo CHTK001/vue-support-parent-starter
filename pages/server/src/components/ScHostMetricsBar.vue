@@ -23,8 +23,8 @@ interface Props {
   hostName?: string;
   /** 地址:端口 */
   address?: string;
-  /** 是否在线（1 在线 / 0 离线） */
-  online?: number;
+  /** 在线状态，null 表示当前尚未选择主机。 */
+  online?: number | null;
   /** 延迟毫秒，null 未知，负数不可达 */
   delayMs?: number | null;
   /** 远控协议（SSH / RDP / VNC） */
@@ -153,7 +153,7 @@ const delayBad = computed(() => {
   return ms != null && (ms < 0 || ms > 200);
 });
 
-const onlineText = computed(() => (props.online === 1 ? "在线" : "离线"));
+const onlineText = computed(() => (props.online === 1 ? "在线" : props.online === 0 ? "离线" : "未选择"));
 
 /** 句柄数：只在取得到时渲染，缺失时整项不出现（不写 0，也不占一个「—」） */
 const handleText = computed(() => props.handleCount.toLocaleString());
@@ -251,7 +251,7 @@ const bars = computed(() => [
   <div ref="rootRef" class="hmb">
     <!-- 概要入口：hover 浮出原画像左侧的概要信息 -->
     <div class="hmb__summary" @mouseenter="showPop" @mouseleave="hidePop" @focusin="showPop" @focusout="hidePop">
-      <span class="hmb__dot" :class="online === 1 ? 'is-on' : 'is-off'" />
+      <span class="hmb__dot" :class="online === 1 ? 'is-on' : online === 0 ? 'is-off' : 'is-unknown'" />
       <b class="hmb__name">{{ hostName || '未选择主机' }}</b>
       <span v-if="address" class="hmb__addr">{{ address }}</span>
       <ReIcon name="InfoFilled" :size="12" class="hmb__info" />
@@ -375,7 +375,7 @@ const bars = computed(() => [
     <div class="hmb__meta">
       <span v-if="handleCount >= 0" class="hmb__pill is-res" :title="handleTitle">句柄 <b class="hmb__res pf-mono">{{ handleText }}</b></span>
       <span v-if="inodePercent >= 0" class="hmb__pill is-res" :title="inodeTitle">iNode <b class="hmb__res pf-mono">{{ inodeText }}</b></span>
-      <span class="hmb__pill" :class="online === 1 ? 'is-ok' : 'is-bad'">{{ onlineText }}</span>
+      <span class="hmb__pill" :class="online === 1 ? 'is-ok' : online === 0 ? 'is-bad' : 'is-unknown'">{{ onlineText }}</span>
       <span class="hmb__pill" :class="{ 'is-warn': delayBad }">{{ delayText }}</span>
       <span v-if="protocol" class="hmb__pill is-proto">{{ protocol.toUpperCase() }}</span>
       <span v-if="agentVersion" class="hmb__pill is-agent">Agent v{{ agentVersion }}</span>
@@ -449,6 +449,10 @@ const bars = computed(() => [
 
 .hmb__dot.is-off {
   background: var(--el-text-color-placeholder);
+}
+
+.hmb__dot.is-unknown {
+  background: var(--pulse-unknown);
 }
 
 .hmb__name {
@@ -875,15 +879,13 @@ const bars = computed(() => [
 }
 
 @container (max-width: 860px) {
-  .hmb__metrics .hmb__metric:nth-child(3) {
-    display: none;
-  }
+  .hmb__metrics { gap: var(--space-2); }
+  .hmb__metric-val { min-width: 36px; }
 }
 
 @container (max-width: 700px) {
-  .hmb__metrics .hmb__metric:nth-child(2) {
-    display: none;
-  }
+  .hmb__metrics { gap: var(--space-1); }
+  .hmb__metric-label { font-size: 10px; }
 }
 
 /* Agent 版本是最低频的信息，先撤 */
@@ -896,10 +898,10 @@ const bars = computed(() => [
 
 /* 协议与延迟都比"在线状态"次要，一起撤 */
 @container (max-width: 560px) {
-  .hmb__metrics {
-    display: none;
-  }
-
+  .hmb__metrics { gap: var(--space-2); }
+  .hmb__metric { gap: var(--space-1); }
+  .hmb__metric-label { gap: 2px; font-size: 10px; }
+  .hmb__track { display: none; }
   .hmb__meta .hmb__pill.is-proto {
     display: none;
   }
@@ -907,6 +909,10 @@ const bars = computed(() => [
 
 @container (max-width: 420px) {
   .hmb__addr {
+    display: none;
+  }
+
+  .hmb__meta .hmb__pill:not(.is-ok):not(.is-bad) {
     display: none;
   }
 
@@ -966,6 +972,11 @@ const bars = computed(() => [
 .hmb__pill.is-bad {
   color: var(--el-color-danger);
   border-color: color-mix(in srgb, var(--el-color-danger) 35%, transparent);
+}
+
+.hmb__pill.is-unknown {
+  color: var(--text-tertiary);
+  border-color: var(--border-default);
 }
 
 .hmb__pill.is-warn {

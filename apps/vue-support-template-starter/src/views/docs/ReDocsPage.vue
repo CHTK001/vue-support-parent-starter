@@ -10,7 +10,7 @@ import ReSelect from '@repo/ui/re-select'
 import ReSegmented from '@repo/ui/re-segmented'
 import ReErrorState from '@repo/ui/re-error-state'
 import { guides } from './guides'
-import { categories, examples, exampleCode, exampleFunctionSources, requirements, cloneExample, compatibilityAliases, componentRelations } from './catalog'
+import { categories, examples, exampleCode, exampleFunctionSources, requirements, cloneExample, compatibilityAliases, componentRelations, OVERLAY_MODEL_KEY } from './catalog'
 import { localDateInput, parseSlotDraft } from './drafts'
 import { showcaseLinks } from '../../router'
 import type { DemoNode } from '../../demos'
@@ -78,7 +78,7 @@ const copied = ref(false)
 const eventHistory = ref<Array<{ name: string; detail: string }>>([])
 const previewRevision = ref(0)
 const previewBlocked = computed(() => selected.value.name === 'ReKit' || selected.value.name === 'ReElementPicker' || Boolean(requirements[selected.value.name]))
-const overlay = computed(() => ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker', 'ReSettingsDialog'].includes(selected.value.name))
+const overlay = computed(() => Boolean(OVERLAY_MODEL_KEY[selected.value.name]))
 const slotDraft = computed(() => parseSlotDraft(slots.default || ''))
 const slotChildren = computed(() => slotDraft.value.children)
 const slotJsonError = computed(() => slotDraft.value.error)
@@ -447,7 +447,7 @@ onBeforeUnmount(() => {
           </header>
           <p v-if="guide" class="docs-api-note">{{ guide.selection }}</p>
           <div v-if="overlay || selected.name === 'ReLoading'" class="docs-preview-actions">
-            <ReButton layout="el" type="primary" @click="overlay ? update('modelValue', true) : showLoading()">{{ overlay ? '打开示例' : '展示加载' }}</ReButton>
+            <ReButton layout="el" type="primary" @click="overlay ? update(OVERLAY_MODEL_KEY[selected.name] ?? 'modelValue', true) : showLoading()">{{ overlay ? '打开示例' : '展示加载' }}</ReButton>
             <span class="docs-muted">使用实际组件，可以反复打开与关闭</span>
           </div>
           <p v-if="requirements[selected.name]" class="docs-requirement" role="note">{{ requirements[selected.name] }}</p>
@@ -547,7 +547,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 /* ===== 命令架构壳（koi 令牌；按钮操作区统一右对齐） ===== */
-.docs-cmd { min-height:100dvh; display:flex; flex-direction:column; background:var(--bg-page); color:var(--text-primary); }
+.docs-cmd { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; background:var(--bg-page); color:var(--text-primary); }
 .cmd-bar { flex:none; display:flex; align-items:center; gap:14px; padding:9px 16px; background:var(--bg-container); border-bottom:1px solid var(--border-default); }
 .cmd-bar__logo { display:grid; place-items:center; width:34px; height:34px; flex:none; background:var(--brand-500); color:var(--text-inverse); border-radius:var(--radius-md); font-weight:700; font-size:13px; }
 .cmd-bar__title strong { display:block; font-size:13px; }.cmd-bar__title small { display:block; font-size:10px; color:var(--text-tertiary); margin-top:2px; }

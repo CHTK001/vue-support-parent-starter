@@ -49,6 +49,25 @@ httpConfig:
     template: /api/template
     collect: /collect/api
     job: /collect/api
+  # 离线缓冲与断网队列（默认关闭；把 enable 改为 true 即生效）。
+  #
+  # 开启后 http() 会把 GET/HEAD 成功响应写入 IndexedDB（网络不可用时回读），
+  # 并把「确定断开」时失败的写请求入队、联网后自动重放（超时/4xx/5xx 不入队，
+  # 避免请求可能已处理后重复提交）。监控类页面展示缓存数据时
+  # 响应头带 x-http-offline: cache，页面可据此提示「离线缓存」。
+  # 注意：它会让「后端超时」也回落到上一次数据，若页面要求严格实时请保持关闭，
+  # 或只对个别请求用 http.get(url).buffer(true) 显式打开。
+  offline:
+    enable: false
+    buffer: true
+    queue: true
+    # 落盘加密：缓存/队列经 wasm AES 加密后写 IndexedDB，密钥复用 storageConfig.key
+    encrypt: true
+    bufferTtl: 86400000
+    maxBufferEntries: 200
+    maxQueueSize: 100
+    maxRetries: 3
+    drainDelay: 1000
 
 # 登录页配置（本地验收期间关闭滑块：自动化工具无法拖拽滑块；验收完成后还原为 true）
 loginConfig:

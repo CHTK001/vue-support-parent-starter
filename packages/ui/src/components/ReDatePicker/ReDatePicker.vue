@@ -87,6 +87,7 @@ withDefaults(
   <ElDatePicker
     ref="pickerRef"
     class="re-date-picker"
+    popper-class="koi-date-picker-popper"
     v-model="model"
     v-bind="$attrs"
     :type="type"
@@ -138,5 +139,43 @@ withDefaults(
 .el-form-item.is-error .re-date-picker .el-input__wrapper,
 .el-form-item.is-error .re-date-picker.el-range-editor {
   box-shadow: 0 0 0 1px var(--el-color-danger) inset;
+}
+
+/* ---------- 日历弹层（teleport 到 body，必须用非 scoped 选择器） ---------- */
+.koi-date-picker-popper.el-popper {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+.koi-date-picker-popper .el-picker-panel {
+  color: var(--text-primary);
+  background: var(--bg-container);
+  border-radius: var(--radius-md);
+}
+.koi-date-picker-popper .el-date-picker__header {
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.koi-date-picker-popper .el-date-table th {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.koi-date-picker-popper .el-date-table td.available:hover {
+  color: var(--brand-600);
+}
+.koi-date-picker-popper .el-date-table td.current:not(.disabled) .el-date-table-cell__text {
+  color: var(--text-inverse);
+  background: var(--brand-500);
+}
+.koi-date-picker-popper .el-date-table td.today .el-date-table-cell__text {
+  color: var(--brand-600);
+}
+.koi-date-picker-popper .el-picker-panel__footer {
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+.koi-date-picker-popper .el-button--text {
+  color: var(--brand-600);
 }
 </style>

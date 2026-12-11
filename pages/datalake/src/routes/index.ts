@@ -1,26 +1,54 @@
 /**
  * 数据湖控制台路由。
  *
- * 后端能力在独立部署壳（spring-api-support-datalake-starter，/v2/datalake/**）或
- * 采集宿主（spring-support-datalake-starter）；仅当宿主 datalake.enabled=true 时可用，
- * 未启用时页面呈现「数据中台未启用」空态。
+ * 后端能力在独立部署壳（spring-api-support-datalake-starter，/v2/datalake/**）；
+ * 四个页面：总览 / 服务管理 / 订阅管理 / 编排管理，另有隐藏的服务配置页与旧投递配置页。
  */
 import type { RouteConfigsTable } from "@repo/core";
 
-/** 数据湖控制台：处理段编排、投递目标、被动采集器与订阅管理。 */
+/** 数据湖页面集合。 */
 export const datalakeRoutes: RouteConfigsTable[] = [
+  {
+    path: "/datalake/overview",
+    name: "DatalakeOverview",
+    component: () => import("../views/OverviewView.vue"),
+    meta: { title: "总览", icon: "DataLine", showLink: true, keepAlive: true, rank: 1, isVisible: "1" },
+  },
+  {
+    path: "/datalake/services",
+    name: "DatalakeServiceManage",
+    component: () => import("../views/ServiceManageView.vue"),
+    meta: { title: "服务管理", icon: "Files", showLink: true, keepAlive: true, rank: 2, isVisible: "1" },
+  },
+  {
+    path: "/datalake/services/:id",
+    name: "DatalakeServiceConfig",
+    component: () => import("../views/ServiceConfigView.vue"),
+    meta: {
+      title: "服务配置",
+      showLink: false,
+      isVisible: "0",
+      rank: 3,
+      activeMenu: "/datalake/services",
+    },
+  },
+  {
+    path: "/datalake/subscriptions",
+    name: "DatalakeSubscriptionManage",
+    component: () => import("../views/SubscriptionView.vue"),
+    meta: { title: "订阅管理", icon: "Bell", showLink: true, keepAlive: true, rank: 4, isVisible: "1" },
+  },
+  {
+    path: "/datalake/pipelines",
+    name: "DatalakePipelineManage",
+    component: () => import("../views/PipelineManageView.vue"),
+    meta: { title: "编排管理", icon: "Share", showLink: true, keepAlive: true, rank: 5, isVisible: "1" },
+  },
   {
     path: "/datalake/console",
     name: "DatalakeConsole",
     component: () => import("../views/DatalakeView.vue"),
-    meta: {
-      title: "数据湖",
-      icon: "Coin",
-      showLink: true,
-      keepAlive: true,
-      rank: 6,
-      isVisible: "0",
-    },
+    meta: { title: "投递配置（旧）", icon: "Coin", showLink: false, keepAlive: true, rank: 9, isVisible: "0" },
   },
 ];
 

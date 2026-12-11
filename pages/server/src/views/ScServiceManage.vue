@@ -638,6 +638,12 @@ async function openDeepLinkRoom(): Promise<void> {
 
 /* ==================== 生命周期 ==================== */
 
+/** 串口助手：独立全屏页（SerialBot UI 复刻），在新窗口打开。 */
+function openSerialConsole(): void {
+  const url = `${location.origin}${location.pathname}#/serial-console`;
+  window.open(url, '_blank', 'width=1360,height=900,resizable=yes,scrollbars=yes');
+}
+
 onMounted(() => {
   vm.setRowRefresher(refreshServiceList);
   void loadServicePage(true);
@@ -694,8 +700,11 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
         <header class="svm-rail__head">
           <div class="svm-rail__title">
             <div><h1>服务清单</h1><span>{{ protocolKinds }} 种协议 · {{ vm.summary.plugins }} 个过滤器</span></div>
-            <b>{{ vm.summary.total }}</b>
-            <ReButton layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
+            <div class="svm-rail__actions">
+              <b>{{ vm.summary.total }}</b>
+              <ReButton layout="square" icon="Connection" tip="串口助手（SerialBot UI 复刻）" aria-label="串口助手" @click="openSerialConsole" />
+              <ReButton layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
+            </div>
           </div>
           <div class="svm-rail__search">
             <ReInput v-model="vm.keyword" placeholder="搜索服务名称、端口或地址" clearable />
@@ -963,6 +972,13 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
+}
+
+.svm-rail__actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 
 .svm-rail__search {

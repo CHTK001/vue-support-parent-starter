@@ -204,6 +204,7 @@ const settingsError = ref<string | null>(null);
 
 /** 互联网目标来源选项 */
 const internetSourceOptions: Array<{ label: string; value: SpeedTestSettings["internetSource"] }> = [
+  { label: "Ookla 官方节点（自动拉取，含三网）", value: "ookla" },
   { label: "内置（GitHub 目录）", value: "builtin" },
   { label: "自定义 URL", value: "url" },
   { label: "本地文件", value: "file" },

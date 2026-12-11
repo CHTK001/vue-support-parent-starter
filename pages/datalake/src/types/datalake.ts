@@ -85,3 +85,74 @@ export interface DatalakeCollector {
   status?: Record<string, unknown> | null;
 }
 
+/** 服务里的单个采集器配置 */
+export interface DlCollectorSpec {
+  /** passive（默认）或 active */
+  kind?: string;
+  /** 内置协议名（HTTP）或 SPI 实现名（script / glue / ...） */
+  type: string;
+  /** 实现参数（capacity / engine / script / interval ...） */
+  config?: Record<string, unknown>;
+  /** 绑定的源标识 */
+  sources?: string[];
+}
+
+/** 服务运行时快照（GET /v2/datalake/services 的 runtime 字段） */
+export interface DlServiceRuntime {
+  running: boolean;
+  collectors?: Array<{
+    kind?: string;
+    type?: string;
+    protocol?: string;
+    running?: boolean;
+    mappings?: Record<string, string>;
+    status?: Record<string, unknown>;
+  }>;
+  received?: number;
+  delivered?: number;
+  failed?: number;
+  dropped?: number;
+  queueDepth?: number;
+  eventTotal?: number;
+  lastTraceId?: string | null;
+  lastEventAt?: number;
+  pipelineId?: string;
+}
+
+/** 数据湖服务（GET /v2/datalake/services） */
+export interface DlService {
+  id: string;
+  name?: string | null;
+  pipelineId: string;
+  collectors: DlCollectorSpec[];
+  enabled: boolean;
+  gmtCreate?: number;
+  gmtModified?: number;
+  runtime?: DlServiceRuntime;
+}
+
+/** SPI 目录里的一个实现 */
+export interface DlSpiItem {
+  name: string;
+  source: string;
+  note?: string;
+}
+
+/** SPI 目录（GET /v2/datalake/spi） */
+export interface DlSpiCatalog {
+  collectors?: DlSpiItem[];
+  sinks?: DlSpiItem[];
+  scripts?: DlSpiItem[];
+  stages?: string[];
+}
+
+/** 订阅明细（GET /v2/datalake/subscriptions） */
+export interface DlSubscription {
+  subscriberId: string;
+  topics?: string[] | null;
+  enabled: boolean;
+  offset?: number | null;
+  type?: string;
+}
+
+

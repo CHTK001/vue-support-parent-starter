@@ -661,6 +661,13 @@ export default createVite({
     },
     proxy: {
       ...createCollectProxy(),
+      // 数据湖独立宿主（spring-api-support-datalake-starter，194:18196）。
+      // 精确前缀必须排在 /v2 之前：vite 按注册顺序命中第一个匹配项；
+      // 可用 DATALAKE_API_TARGET 临时指向本机或其他环境。
+      "/v2/datalake": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
       // 后端 v2 基础接口：默认设置 /v2/setting/default、用户菜单 /v2/user/menu、
       // 布局 /v2/user/layout 等。缺失会导致启动期“远程登录页配置拉取失败 404”。
       "/v2": {

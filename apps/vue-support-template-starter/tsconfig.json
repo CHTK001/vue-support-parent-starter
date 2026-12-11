@@ -13,8 +13,13 @@
       "@pages/bigscreen/*": ["pages/screen/*"],
       "@pages/datasource": ["pages/datasource/src/index.ts"],
       "@pages/datasource/*": ["pages/datasource/*"],
+      // 三个组件能力验收台（表格 / 远程组件 / 关系图）复用 monitor 页面包里的真实实现，
+      // 文档站只挂路由，不复制第二份源码。
+      "@pages/monitor": ["pages/monitor/src"],
+      "@pages/monitor/*": ["pages/monitor/*"],
       "@repo/languages": ["packages/languages/src/index.ts"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
+      "@repo/ui/three-models": ["packages/ui/src/components/ThreeModels/index.ts"],
       "@repo/ui/re-button": ["packages/ui/src/components/ReButton/index.ts"],
       "@repo/ui/re-kit": ["packages/ui/src/components/ReKit/index.ts"],
       "@repo/theme/koi/framework": ["packages/theme/src/themes/koi/framework"],

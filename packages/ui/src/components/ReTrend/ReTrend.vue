@@ -1,9 +1,11 @@
 <template>
-  <span class="re-trend" :class="[colorClass, { 're-trend--up': isUp, 're-trend--down': isDown }]">
-    <svg width="12" height="12" viewBox="0 0 12 12" class="re-trend__arrow">
-      <polygon v-if="isUp" points="6,1 11,10 1,10" />
-      <polygon v-if="isDown" points="6,11 1,2 11,2" />
-    </svg>
+  <span class="re-trend" :class="[`re-trend--${layout}`, colorClass, { 're-trend--up': isUp, 're-trend--down': isDown }]">
+    <span class="re-trend__badge">
+      <svg width="12" height="12" viewBox="0 0 12 12" class="re-trend__arrow" aria-hidden="true">
+        <polygon v-if="isUp" points="6,1 11,10 1,10" />
+        <polygon v-if="isDown" points="6,11 1,2 11,2" />
+      </svg>
+    </span>
     <span class="re-trend__label">{{ formatted }}%</span>
   </span>
 </template>
@@ -14,10 +16,13 @@ import { computed } from "vue";
 interface Props {
   value: number;
   reverseColor?: boolean;
+  /** 外观：modern（默认，胶囊底 + 图标徽标）/ el（旧版纯文字） */
+  layout?: "el" | "modern";
 }
 
 const props = withDefaults(defineProps<Props>(), {
   reverseColor: false,
+  layout: "modern",
 });
 
 const isUp = computed(() => props.value >= 0);
@@ -45,19 +50,50 @@ const colorClass = computed(() => {
   font-weight: 500;
   line-height: 1;
 }
+
+/* modern：胶囊底 + 图标徽标，适合仪表盘/统计卡 */
+.re-trend--modern {
+  gap: 5px;
+  padding: 3px 9px 3px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  font-variant-numeric: tabular-nums;
+}
+.re-trend--modern .re-trend__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--bg-container);
+}
+.re-trend--modern.color-up .re-trend__badge {
+  background: color-mix(in srgb, var(--pulse-online) 14%, transparent);
+}
+.re-trend--modern.color-down .re-trend__badge {
+  background: color-mix(in srgb, var(--pulse-alarm) 14%, transparent);
+}
+.re-trend__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .re-trend__arrow {
   flex-shrink: 0;
 }
 .re-trend.color-up {
-  color: var(--el-color-success);
+  color: var(--pulse-online);
 }
 .re-trend.color-up .re-trend__arrow polygon {
-  fill: var(--el-color-success);
+  fill: var(--pulse-online);
 }
 .re-trend.color-down {
-  color: var(--el-color-danger);
+  color: var(--pulse-alarm);
 }
 .re-trend.color-down .re-trend__arrow polygon {
-  fill: var(--el-color-danger);
+  fill: var(--pulse-alarm);
 }
 </style>

@@ -68,6 +68,14 @@ const errorInfo = computed(() => {
   if (!text) return null;
   if (text.startsWith("没有权限")) return { tone: "warn" as const, title: "权限不足", text };
   if (text.startsWith("缺少命令")) return { tone: "warn" as const, title: "缺少系统命令", text };
+  // 后端不一定以「没有权限」开头（如磁盘 IO 的「通常需要管理员权限」），按语义归类
+  if (/管理员权限|权限不足|拒绝访问|Access is denied/i.test(text)) {
+    return { tone: "warn" as const, title: "权限不足", text };
+  }
+  // 「未枚举到 / 未检测到」是设备不存在或通道不支持，不是程序坏了
+  if (/未枚举到|未检测到|没有可用|不支持/.test(text)) {
+    return { tone: "warn" as const, title: "该通道暂不可用", text };
+  }
   return { tone: "error" as const, title: "加载失败", text };
 });
 

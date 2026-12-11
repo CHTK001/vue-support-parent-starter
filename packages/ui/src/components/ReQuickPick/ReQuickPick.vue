@@ -27,7 +27,7 @@ import ReIcon from "../ReIcon";
 import ReInput from "../ReInput";
 import type { ReQuickPickAction, ReQuickPickGroup, ReQuickPickItem } from "./types";
 
-defineOptions({ name: "ReQuickPick" });
+defineOptions({ name: "ReQuickPick", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
@@ -355,6 +355,7 @@ onBeforeUnmount(() => {
     <div
       v-if="shown"
       ref="rootRef"
+      v-bind="$attrs"
       class="re-quick-pick"
       role="dialog"
       aria-label="快速选择"
@@ -492,7 +493,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .re-quick-pick {
   position: fixed;
-  z-index: 2100;
+  /* 与 ReContextMenu 同档：高于 Element Plus 常规弹层，避免被后开的对话框盖住 */
+  z-index: 2991;
   display: flex;
   flex-direction: column;
   max-width: calc(100vw - 16px);

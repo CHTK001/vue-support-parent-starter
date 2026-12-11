@@ -12,12 +12,13 @@ import type { CryptoModule } from "./types";
 import { setWasmCryptoBridge } from "@repo/utils";
 
 /** 把 wasm 加密模块安装为 utils 的全局加密实现（幂等，重复安装以最后一次为准） */
-export function installWasmCryptoBridge(crypto: CryptoModule): void {
+export function installWasmCryptoBridge(crypto: CryptoModule, wasmScriptUrl?: string): void {
   setWasmCryptoBridge({
     sha256Hex: (input) => crypto.sha256Hex(new TextEncoder().encode(input)),
     codecAesEncryptHex: (plaintext, keyStr) => crypto.codecAesEncryptHex(plaintext, keyStr),
     codecAesDecryptHex: (cipherHex, keyStr) => crypto.codecAesDecryptHex(cipherHex, keyStr),
     aesEcbEncrypt: (data, key) => crypto.aesEcbEncrypt(data, key),
     aesEcbDecrypt: (data, key) => crypto.aesEcbDecrypt(data, key),
+    wasmScriptUrl,
   });
 }

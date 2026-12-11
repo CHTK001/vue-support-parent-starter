@@ -39,6 +39,10 @@ export interface LoggerEvent {
   skywalkingTraceId?: string;
   skywalkingSegmentId?: string;
   skywalkingSpanId?: string | number;
+  /** OpenTelemetry 的 32 位小写 hex traceId，与 Logger / SkyWalking 标识分开保存。 */
+  otelTraceId?: string;
+  /** OpenTelemetry 的 16 位小写 hex spanId。 */
+  otelSpanId?: string;
   mdc?: Record<string, unknown> | null;
 }
 

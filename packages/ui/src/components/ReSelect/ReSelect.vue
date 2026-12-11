@@ -159,7 +159,7 @@ const props = withDefaults(
     cacheTtl: 300000,
     cacheKey: "",
     cacheStorage: "session",
-    layout: "default",
+    layout: "el",
     placeholder: "请选择",
     clearable: false,
     filterable: false,
@@ -423,11 +423,16 @@ function labelFor(value: unknown): string {
   return values.includes(value as string | number) ? String(value) : "";
 }
 
-/** 是否为富文本布局（table） */
-const isRichLayout = computed<boolean>(() => props.layout === "table");
+/** 归一化布局：default 为 el 的历史别名 */
+const resolvedLayout = computed<Exclude<ReSelectLayout, "default">>(() =>
+  props.layout === "default" ? "el" : props.layout,
+);
 
-/** 紧凑模式：square 布局默认开启，card/table/default 默认关闭（显式开关） */
-const isCompact = computed<boolean>(() => props.compact ?? props.layout === "square");
+/** 是否为富文本布局（table） */
+const isRichLayout = computed<boolean>(() => resolvedLayout.value === "table");
+
+/** 紧凑模式：square 布局默认开启，其它布局默认关闭（显式开关） */
+const isCompact = computed<boolean>(() => props.compact ?? resolvedLayout.value === "square");
 
 /** 多选切换 */
 function onToggleSelect(option: ReOption): void {
@@ -525,14 +530,14 @@ defineExpose({
 <template>
   <!-- Modern 扁平布局（异步加载）。type/size 已含在 modernBind 里，随 $attrs 透传给内层 default 布局 -->
   <ModernLayout
-    v-if="layout === 'modern'"
+    v-if="resolvedLayout === 'modern'"
     v-model="model"
     v-bind="modernBind"
   />
 
   <!-- 卡片下拉布局（card 与 card-dropdown 合并，异步加载；点击触发栏才显示弹窗） -->
   <CardDropdownLayout
-    v-if="layout === 'card' || layout === 'card-dropdown'"
+    v-if="resolvedLayout === 'card' || resolvedLayout === 'card-dropdown'"
     :model-value="model"
     @update:model-value="(v: any) => model = v"
     :options="(visibleList ?? []) as any"
@@ -556,7 +561,7 @@ defineExpose({
 
   <!-- Square 正方形图标布局（异步加载）。图标尺寸走 :icon-size，避免与控件尺寸 type 同名串味 -->
   <SquareLayout
-    v-else-if="layout === 'square'"
+    v-else-if="resolvedLayout === 'square'"
     :model-value="(model ?? '') as string | number | (string | number)[]"
     @update:model-value="(v: any) => model = v"
     :options="(visibleList ?? []) as any"
@@ -593,7 +598,7 @@ defineExpose({
     :popper-class="isRichLayout ? 're-select__popper re-select__popper--rich' : 're-select__popper'"
     :teleported="true"
     class="re-select"
-    :class="[`re-select--${layout}`, `re-select--${controlSize}`, { 're-select--compact': isCompact }]"
+    :class="[`re-select--${resolvedLayout}`, `re-select--${controlSize}`, { 're-select--compact': isCompact }]"
   >
     <!-- 自定义选中态回显：仅当使用者显式提供 #selected 插槽时才覆盖 el-select 原生 label 渲染；
          否则交给 el-select 根据已注册的 el-option 原生回显 label（默认插槽/数据源选项均能正确解析）。
@@ -605,7 +610,7 @@ defineExpose({
     </template>
 
     <!-- default 布局：透传使用方子选项（el-option 等）+ 数据源选项 -->
-    <template v-if="layout === 'default'">
+    <template v-if="resolvedLayout === 'el'">
       <slot />
       <ElOption
         v-for="opt in visibleList ?? []"
@@ -622,7 +627,7 @@ defineExpose({
     </template>
 
     <!-- table 布局 -->
-    <template v-else-if="layout === 'table'">
+    <template v-else-if="resolvedLayout === 'table'">
       <div v-if="multiple" class="re-select__bulk-actions">
         <span class="re-select__bulk-btn" @click.stop="selectAll">全选</span>
         <span class="re-select__bulk-btn" @click.stop="invertSelection">反选</span>

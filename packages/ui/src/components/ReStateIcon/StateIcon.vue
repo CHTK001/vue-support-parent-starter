@@ -49,6 +49,12 @@ const props = withDefaults(
     preset?: string;
     /** 尺寸（px 数字或 CSS 长度字符串） */
     size?: number | string;
+    /** 两态共用颜色（未配置 activeColor/inactiveColor 时回落到它） */
+    color?: string;
+    /** 激活态颜色 */
+    activeColor?: string;
+    /** 非激活态颜色 */
+    inactiveColor?: string;
     /**
      * 切换动画方式
      *
@@ -75,6 +81,9 @@ const props = withDefaults(
     inactiveIcon: "",
     preset: undefined,
     size: 18,
+    color: "",
+    activeColor: "",
+    inactiveColor: "",
     mode: "fade",
     duration: 260,
     animate: false,
@@ -109,6 +118,10 @@ const onlyOneLayer = computed(
 
 /** 尺寸写法：数字补 px，字符串原样 */
 const sizeStyle = computed(() => (typeof props.size === "number" ? `${props.size}px` : props.size));
+
+/** 两态颜色：专属色优先，其次共用色，最后交给 ReIcon 主题默认 */
+const activeColorValue = computed(() => props.activeColor || props.color || undefined);
+const inactiveColorValue = computed(() => props.inactiveColor || props.color || undefined);
 </script>
 
 <template>
@@ -126,13 +139,18 @@ const sizeStyle = computed(() => (typeof props.size === "number" ? `${props.size
     v-bind="$attrs"
   >
     <!-- 只有一态有图标：直接渲染，不叠层（否则非激活态会因 active 层 opacity:0 而消失） -->
-    <ReIcon v-if="onlyOneLayer" :name="active ? activeName : inactiveName" :size="size" />
+    <ReIcon
+      v-if="onlyOneLayer"
+      :name="active ? activeName : inactiveName"
+      :size="size"
+      :color="active ? activeColorValue : inactiveColorValue"
+    />
     <template v-else>
       <span class="re-state-icon__layer re-state-icon__layer--active">
-        <ReIcon v-if="activeName" :name="activeName" :size="size" />
+        <ReIcon v-if="activeName" :name="activeName" :size="size" :color="activeColorValue" />
       </span>
       <span class="re-state-icon__layer re-state-icon__layer--inactive">
-        <ReIcon v-if="inactiveName" :name="inactiveName" :size="size" />
+        <ReIcon v-if="inactiveName" :name="inactiveName" :size="size" :color="inactiveColorValue" />
       </span>
     </template>
   </span>

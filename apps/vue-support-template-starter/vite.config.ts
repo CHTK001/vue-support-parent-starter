@@ -20,6 +20,9 @@ const config = createVite({
     // alias 指向页面根，业务侧统一写 @pages/bigscreen/src/... 深路径）。
     "@pages/bigscreen": "pages/screen",
     "@pages/datasource": "pages/datasource",
+    // 三个组件能力验收台（表格 / 远程组件 / 关系图）的真实实现位于 monitor 页面包，
+    // 文档站只挂路由、复用同一份源码（R4：同一能力不写第二份实现）。
+    "@pages/monitor": "pages/monitor",
   },
   server: {
     port: 8795,

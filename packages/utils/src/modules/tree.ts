@@ -143,6 +143,42 @@ export function getShowStaticAndDynamicMenuList(menuList: any) {
 }
 
 /**
+ * 递归剪枝：把「只注册路由、不进菜单」的节点从菜单树里摘掉。
+ *
+ * <p>{@link getShowStaticAndDynamicMenuList} 只过滤顶层数组，分组 children 里的
+ * showLink:false / isVisible:0 子项原样保留。分组布局（LayoutGroup）的
+ * ReAsideSubMenu 会在 isGroup 分支再过滤一次，而垂直 / 经典 / 双栏 / 分栏 / 横向
+ * 布局的递归菜单组件直接渲染 children —— 切一次布局，「告警策略 / 远程控制 /
+ * 主机账号 / APM 旧地址」这类隐藏路由就会冒到侧边栏。</p>
+ *
+ * <p>在菜单数据层统一剪一次，所有布局共用同一份结论；没有可见子项的分组
+ * 整组丢弃，避免出现点不开的空分组。面包屑用的列表不经过这里（隐藏页仍按
+ * activeMenu 高亮）。</p>
+ */
+export function pruneHiddenMenuTree(menuList: any): any[] {
+  if (!Array.isArray(menuList)) return [];
+  const result: any[] = [];
+  for (const item of menuList) {
+    if (!item) continue;
+    const remind = item.remind !== undefined ? item.remind : item.meta?.remind;
+    if (remind === true || remind === 1 || remind === "1") continue;
+    // showLink:false 是路由原始字段（buildMenuFromRoutes 会换算成 isVisible:0），
+    // 这里一并识别，菜单树/路由树两种输入都不会漏。
+    const showLink = item.showLink !== undefined ? item.showLink : item.meta?.showLink;
+    if (showLink === false) continue;
+    const visible = item.isVisible !== undefined ? item.isVisible : item.meta?.isVisible;
+    if (visible != null && !(visible == 1 || visible === true)) continue;
+    const hadChildren = Array.isArray(item.children) && item.children.length > 0;
+    const children = pruneHiddenMenuTree(item.children);
+    // 原本是分组（没有页面入口）、子项全被剪掉 → 整组丢弃，避免空分组；
+    // 自身有 component / redirect 的节点仍保留（它本身是可打开的页面）。
+    if (hadChildren && children.length === 0 && !item.component && !item.redirect) continue;
+    result.push(children.length ? { ...item, children } : { ...item, children: undefined });
+  }
+  return result;
+}
+
+/**
  * 单根炸开：当顶级只有一个一级「分组菜单」（含 children）时，把它的子菜单提升为顶级。
  * 首页/工作台等非分组节点始终保留，不参与分组计数。
  *

@@ -28,22 +28,61 @@ const providersError = ref("");
 const message = ref("");
 const trace = ref<BackendTrace | null>(null);
 const selectedSpan = ref<TraceSpan | null>(null);
-const correlatedIds = computed(() => [...new Set(props.events
-  .map((event) => String(event.skywalkingTraceId ?? "").trim())
-  .filter((id) => id !== ""))]);
+/** 事件里属于某个链路后端的标识；OpenTelemetry 没有 segment 概念。 */
+interface EventTraceIds {
+  traceId: string;
+  segmentId: string;
+  spanId: string;
+}
+
+/** 按所选引擎读取事件里的链路标识，不把某个后端的 ID 当成另一个后端的 ID。 */
+function eventTraceIds(event: LoggerEvent, providerName: string): EventTraceIds {
+  const name = (providerName ?? "").toLowerCase();
+  if (name.includes("opentelemetry") || name === "otlp") {
+    return {
+      traceId: String(event.otelTraceId ?? "").trim(),
+      segmentId: "",
+      spanId: event.otelSpanId == null ? "" : String(event.otelSpanId).trim(),
+    };
+  }
+  if (name.includes("skywalking")) {
+    return {
+      traceId: String(event.skywalkingTraceId ?? "").trim(),
+      segmentId: String(event.skywalkingSegmentId ?? "").trim(),
+      spanId: event.skywalkingSpanId == null ? "" : String(event.skywalkingSpanId).trim(),
+    };
+  }
+  return { traceId: "", segmentId: "", spanId: "" };
+}
+
+/** 未选实现时把已安装后端的 id 都列出来，方便直接点选去查 Span。 */
+const correlatedIds = computed(() => {
+  const names = provider.value ? [provider.value] : providers.value.length ? providers.value : ["skywalking", "opentelemetry"];
+  const ids = new Set<string>();
+  for (const name of names) {
+    for (const event of props.events) {
+      const id = eventTraceIds(event, name).traceId;
+      if (id) ids.add(id);
+    }
+  }
+  return [...ids];
+});
+const correlationLabel = computed(() => (provider.value ? `日志记录的 ${provider.value} Trace ID` : "日志记录的链路 Trace ID"));
 const allSpans = computed(() => (trace.value?.spans ?? []).filter((span): span is TraceSpan => span != null));
 const shownSpans = computed(() => allSpans.value.slice(0, MAX_RENDER_SPANS));
 const tree = computed(() => buildSpanTree(shownSpans.value));
 const correlatedEvents = computed(() => {
   const span = selectedSpan.value;
   if (!span) return [];
+  const name = (provider.value ?? "").toLowerCase();
+  const needsSegment = name.includes("skywalking");
   return props.events.filter((event) => {
-    const eventTraceId = String(event.skywalkingTraceId ?? "").trim();
-    const eventSegmentId = String(event.skywalkingSegmentId ?? "").trim();
-    return eventTraceId !== "" && eventTraceId === String(span.traceId)
-      && eventSegmentId !== "" && eventSegmentId === String(span.segmentId)
-      && event.skywalkingSpanId != null
-      && String(event.skywalkingSpanId) === String(span.spanId);
+    const ids = eventTraceIds(event, provider.value);
+    if (!ids.traceId || ids.traceId !== String(span.traceId)) return false;
+    // SkyWalking 必须 trace + segment + span 三者一致；OpenTelemetry 没有 segment，只比 trace + span。
+    if (needsSegment && (!ids.segmentId || ids.segmentId !== String(span.segmentId))) return false;
+    if (!needsSegment && ids.segmentId && span.segmentId && ids.segmentId !== String(span.segmentId)) return false;
+    return ids.spanId !== "" && span.spanId != null && ids.spanId === String(span.spanId);
   });
 });
 const redactedTags = computed(() => redactSpanTags(selectedSpan.value?.tags));
@@ -158,7 +197,7 @@ onBeforeUnmount(() => {
       <ReButton :disabled="providersLoading" @click="loadProviders">刷新实现</ReButton>
     </div>
     <div v-if="correlatedIds.length" class="span-correlations">
-      <span>日志记录的 SkyWalking Trace ID：</span>
+      <span>{{ correlationLabel }}：</span>
       <ReButton v-for="id in correlatedIds" :key="id" text size="small" :title="id" @click="pickTraceId(id)">{{ id }}</ReButton>
     </div>
     <ReErrorState v-if="providersError" size="compact" :description="providersError" retry-text="重试" @retry="loadProviders" />

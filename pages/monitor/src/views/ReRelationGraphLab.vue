@@ -14,6 +14,7 @@
 import { computed, onMounted, ref } from "vue";
 
 import i18n from "@repo/languages";
+import ReRelationGraph from "@repo/ui/re-relation-graph";
 
 defineOptions({ name: "ReRelationGraphLab" });
 

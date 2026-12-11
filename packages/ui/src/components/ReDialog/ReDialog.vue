@@ -30,6 +30,8 @@ import "../shared/overlay-shell.css";
 
 /** Modern 布局组件（按需异步加载） */
 const ModernLayout = defineAsyncComponent(() => import("./layouts/Modern.vue"));
+/** settings 布局：复用设置面板（导航 + 分组行），由 ReDialog 直接承载 */
+const SettingsPanel = defineAsyncComponent(() => import("./settings/SettingsPanel.vue"));
 
 defineOptions({ name: "ReDialog", inheritAttrs: false });
 
@@ -38,7 +40,16 @@ const visible = defineModel<boolean>({ default: false });
 const props = withDefaults(
   defineProps<{
     /** 布局变体："el"（默认 el-dialog）/ "modern"（现代化扁平弹窗） */
-    layout?: "el" | "modern";
+    layout?: "el" | "modern" | "settings";
+    /** settings 布局的数据：分区 / 当前分区 / 搜索 / 高度 */
+    settings?: {
+      sections?: import("./settings/types").ReSettingsSection[];
+      active?: string;
+      searchable?: boolean;
+      searchPlaceholder?: string;
+      emptyText?: string;
+      bodyHeight?: number;
+    };
     /** 窗口唯一标识；传入后位置/尺寸/状态自动持久化到 localStorage */
     id?: string;
     title?: string;
@@ -176,6 +187,9 @@ const emit = defineEmits<{
    */
   (e: "open" | "close"): void;
   (e: "closed"): void;
+  (e: "settings-active", value: string): void;
+  (e: "settings-row", payload: { sectionId: string; rowId: string; value: boolean | string | number }): void;
+  (e: "settings-reset", payload: { sectionId: string; rowId: string }): void;
 }>();
 
 /**
@@ -481,7 +495,15 @@ const showCloseFab = computed(() => props.headless);
       <div class="re-dialog__drag-strip" />
     </template>
 
-    <slot />
+    <SettingsPanel
+      v-if="layout === 'settings'"
+      v-bind="settings ?? {}"
+      :title="title"
+      @update:active="(v) => emit('settings-active', v)"
+      @update:row="(p) => emit('settings-row', p)"
+      @reset-row="(p) => emit('settings-reset', p)"
+    />
+    <slot v-else />
 
     <!-- footer 三态：显式 false=不渲染；true=渲染自带按钮；未传=只渲染业务 #footer 插槽 -->
     <template v-if="footerMode !== false && (footerMode === true || !!$slots.footer)" #footer>

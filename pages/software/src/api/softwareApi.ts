@@ -160,6 +160,19 @@ export async function checkSoftware(id: number, download = false, directoryId?: 
   );
 }
 
+/**
+ * 下载某软件的最新版本（文件不存在时由后端按直链抓取）。
+ *
+ * @param id          软件主键
+ * @param directoryId 目标目录，省略时用后端默认已启用目录
+ * @returns 下载任务
+ */
+export async function downloadLatestSoftware(id: number, directoryId?: number): Promise<SwJob> {
+  return unwrap<SwJob>(
+    await http().post(`/ms/software/softwares/${id}/download-latest`).query({ directoryId }),
+  );
+}
+
 /* ==================== 版本 ==================== */
 
 export interface VersionPageQuery {

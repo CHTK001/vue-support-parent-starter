@@ -51,6 +51,8 @@ const props = withDefaults(defineProps<{
   /** 磁盘读 / 写速率（KB/s） */
   diskReadKbs?: number | null;
   diskWriteKbs?: number | null;
+  /** 磁盘使用率（%）：首页没有 IO 速率时用它兜底展示 */
+  diskPercent?: number | null;
   /** 网络收 / 发（KB/s） */
   netRxKb?: number | null;
   netTxKb?: number | null;
@@ -63,6 +65,8 @@ const props = withDefaults(defineProps<{
   diskWriteHist?: number[];
   /** 网络合计收发（通道只按单值采样，收发拆分只有当前值） */
   netHist?: number[];
+  /** 紧凑模式：不渲染曲线区（资产页主页没有历史源，只保留读数与副指标） */
+  compact?: boolean;
 }>(), {
   cpuUsage: null,
   cpuCores: null,
@@ -80,6 +84,7 @@ const props = withDefaults(defineProps<{
   memPercent: null,
   diskReadKbs: null,
   diskWriteKbs: null,
+  diskPercent: null,
   netRxKb: null,
   netTxKb: null,
   gpuText: "",
@@ -88,6 +93,7 @@ const props = withDefaults(defineProps<{
   diskReadHist: () => [],
   diskWriteHist: () => [],
   netHist: () => [],
+  compact: false,
 });
 
 /* ---------- 主题跟随：ReChart 只认显式 light / dark ---------- */
@@ -213,7 +219,10 @@ const cards = computed<PerfCard[]>(() => {
       key: "mem",
       name: "内存",
       color: "var(--metric-mem)",
-      value: fmtMb(props.memUsedMb),
+      // 有「已用/总量」就显示绝对值（性能页口径），只有百分比时（资产页）显示百分比
+      value: props.memUsedMb != null
+        ? fmtMb(props.memUsedMb)
+        : (props.memPercent == null ? "—" : `${fmt1(clampPct(props.memPercent))}%`),
       unit: props.memTotalMb ? ` / ${fmtMb(props.memTotalMb)}` : "",
       subs: [
         props.memPercent == null ? "使用率未采集" : `使用率 ${fmt1(clampPct(props.memPercent))}%`,
@@ -231,10 +240,15 @@ const cards = computed<PerfCard[]>(() => {
       key: "disk",
       name: "磁盘",
       color: "var(--metric-disk)",
-      value: fmtRate(props.diskReadKbs),
+      // 有 IO 速率就显示速率（性能页口径），没有就回落使用率（首页只有使用率）
+      value: (() => {
+        const rate = fmtRate(props.diskReadKbs);
+        if (rate !== "—") return rate;
+        return props.diskPercent == null ? "—" : `${fmt1(clampPct(props.diskPercent))}%`;
+      })(),
       unit: "",
       subs: [
-        `写入 ${fmtRate(props.diskWriteKbs)}`,
+        props.diskPercent == null ? `写入 ${fmtRate(props.diskWriteKbs)}` : `使用率 ${fmt1(clampPct(props.diskPercent))}%`,
         "单盘明细见「磁盘」分区",
       ],
       series: diskSeries,
@@ -321,7 +335,7 @@ function sampleCount(card: PerfCard): number {
         <b class="perf-card__val">{{ card.value }}</b><small class="perf-card__unit">{{ card.unit }}</small>
       </div>
 
-      <div class="perf-card__chart">
+      <div v-if="!compact" class="perf-card__chart">
         <ReChart
           v-if="chartable(card)"
           type="area"
@@ -361,20 +375,27 @@ function sampleCount(card: PerfCard): number {
 
 <style scoped lang="scss">
 .perf {
+  /* 与 Argus 一致：顶部一行 5 张等宽窄卡（不是 2 列大卡） */
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-3);
   min-height: 0;
+}
+@media (max-width: 1280px) {
+  .perf { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .perf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .perf-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: 0;
-  padding: var(--space-4);
+  padding: var(--space-3);
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--bg-elevated);
 }
 /* GPU 卡没有曲线，占满一行的视觉空洞不如让它和其它卡同高 */
@@ -407,7 +428,7 @@ function sampleCount(card: PerfCard): number {
   min-width: 0;
 }
 .perf-card__val {
-  font-size: clamp(22px, 2.4vw, 30px);
+  font-size: clamp(20px, 1.8vw, 26px);
   font-weight: 600;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
@@ -420,17 +441,17 @@ function sampleCount(card: PerfCard): number {
 
 .perf-card__chart {
   min-width: 0;
-  min-height: 84px;
+  min-height: 56px;
 }
 .perf-card__empty {
   margin: 0;
   display: grid;
   place-items: center;
-  min-height: 84px;
+  min-height: 56px;
   font-size: var(--font-size-caption);
   color: var(--text-tertiary);
   border: 1px dashed var(--border-default);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
 }
 
 /* 每核占用条：只在通道给出 cpuCoreUsage 时渲染，一根一核 */

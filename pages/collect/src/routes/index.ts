@@ -26,7 +26,6 @@
  *   /collect/variable?panel=variable  打开采集器管理的「变量」配置页签
  */
 import type { RouteConfigsTable } from "@repo/core";
-import { datalakeRoutes } from "@pages/datalake/src/routes";
 
 /** 采集侧路由树（数据采集分组 + 顶级数据源 + 旧路径别名） */
 export const collectRoutes: RouteConfigsTable[] = [
@@ -89,8 +88,7 @@ export const collectRoutes: RouteConfigsTable[] = [
   },
 
   /* -------------------------------- 旧路径别名 -------------------------------- */
-  // 数据湖投递配置归采集管理的资源配置，保留旧深链但不独立占菜单。
-  ...datalakeRoutes,
+  // 数据湖投递配置已独立成页（宿主单独注册 /datalake/console），采集路由不再导入它。
   // 必须挂在顶级、不能放进上面的菜单分组：
   //   侧边栏过滤（@repo/utils 的 getShowStaticAndDynamicMenuList）只对顶级数组做 filter，
   //   不递归子级；放进分组 children 的隐藏项会原样出现在菜单里（实测）。

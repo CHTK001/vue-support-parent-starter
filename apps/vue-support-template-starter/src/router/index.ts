@@ -26,6 +26,8 @@ export const showcaseLinks: ShowcaseLink[] = [
   { path: '/design', label: '组件设计对比', description: '五套设计方向的同屏对照，含明暗主题切换。' },
   { path: '/style', label: '组件统一样式', description: '弹窗、抽屉、表格、输入与加载状态的共享默认样式。' },
   { path: '/charts', label: '图表与骨架屏', description: '聚合图表、路由拓扑与主题骨架插画。' },
+  { path: '/three-models', label: '2.5D 模型库', description: '流程节点模型与 SCADA 设备模型的 three.js 模型墙，明暗主题共用一套几何。' },
+  { path: '/scada-25d', label: '2.5D 换热站组态', description: '设备模型 + 折线管路 + 跟随投影的读数牌，演示组态场景的排版与状态表达。' },
   { path: '/table-alignment', label: '表格固定列验证', description: 'ReTable 固定列、虚拟滚动与多行内容的布局核对。' },
   { path: '/re-table-lab', label: '表格能力验收', description: '远程分页、刷新动画、选择、批量操作与弹窗的真实组件示例。' },
   { path: '/re-remote-select-lab', label: '远程组件验收', description: '选择器、搜索、过滤与树的异步加载和刷新示例。' },
@@ -80,6 +82,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     meta: { title: '图表与骨架屏', showcase: true },
   },
   {
+    path: '/three-models',
+    name: 'showcase-three-models',
+    component: () => import('../views/ThreeModelsGallery.vue'),
+    meta: { title: '2.5D 模型库', showcase: true },
+  },
+  {
     path: '/table-alignment',
     name: 'showcase-table',
     component: () => import('../previews/re-components/TableAlignment.vue'),
@@ -94,19 +102,20 @@ export const showcaseRoutes: RouteRecordRaw[] = [
   {
     path: '/re-table-lab',
     name: 'showcase-table-lab',
-    component: () => import('../views/labs/ReTableLab.vue'),
+    // 真实实现位于 monitor 页面包；文档站复用同一份源码（不复制第二份）。
+    component: () => import('@pages/monitor/src/views/ReTableLab.vue'),
     meta: { title: '表格能力验收', showcase: true },
   },
   {
     path: '/re-remote-select-lab',
     name: 'showcase-remote-select-lab',
-    component: () => import('../views/labs/ReRemoteSelectLab.vue'),
+    component: () => import('@pages/monitor/src/views/ReRemoteSelectLab.vue'),
     meta: { title: '远程组件验收', showcase: true },
   },
   {
     path: '/re-relation-graph-lab',
     name: 'showcase-relation-graph-lab',
-    component: () => import('../views/labs/ReRelationGraphLab.vue'),
+    component: () => import('@pages/monitor/src/views/ReRelationGraphLab.vue'),
     meta: { title: '关系图能力验收', showcase: true },
   },
   {

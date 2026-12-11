@@ -28,6 +28,15 @@ import type {
 } from "./types";
 import { createSseClient, createOpenAiSseClient, createSpringAiSseClient } from "./sse";
 import type { OpenAiChunk, OpenAiSseOptions, SpringAiChunk, SpringAiSseOptions } from "./types";
+import {
+  cachedQueryResponse,
+  configureHttpOffline,
+  isDisconnectedFailure,
+  isNetworkFailure,
+  isRequestCanceled,
+  queuedRequestResponse,
+  type HttpOfflineRuntime,
+} from "./modules/httpOffline";
 
 const defaultOptions: HttpOptions = {
   useAppConfig: true,
@@ -172,6 +181,7 @@ export function normalizeUrl(baseUrl: string, url: string): string {
 class RequestBuilder implements ChainableRequest, PromiseLike<AxiosResponse> {
   private config: MetaRequestConfig;
   private instance: AxiosInstance;
+  private offline: () => HttpOfflineRuntime | null;
 
   constructor(
     baseURL: string,
@@ -179,8 +189,10 @@ class RequestBuilder implements ChainableRequest, PromiseLike<AxiosResponse> {
     url: string,
     defaults: { timeout?: number; headers?: Record<string, string> },
     instance: AxiosInstance,
+    offline: () => HttpOfflineRuntime | null,
   ) {
     this.instance = instance;
+    this.offline = offline;
     this.config = {
       method,
       url: normalizeUrl(baseURL, url),
@@ -246,6 +258,28 @@ class RequestBuilder implements ChainableRequest, PromiseLike<AxiosResponse> {
 
   noToast(on: boolean): ChainableRequest {
     this.config.hc = { ...this.config.hc, noToast: on };
+    return this;
+  }
+
+  /**
+   * 单请求查询缓冲开关（仅 GET/HEAD）。
+   *
+   * <p>开启后成功响应写入 IndexedDB；网络失败（断网 / 连接被拒 / 超时）时自动回读
+   * 最近一次成功结果，页面至少能显示上一次的数据。需要使用新鲜数据时传 `false`。</p>
+   */
+  buffer(on: boolean): ChainableRequest {
+    this.config.hc = { ...this.config.hc, buffer: on };
+    return this;
+  }
+
+  /**
+   * 单请求断网队列开关（写请求）。
+   *
+   * <p>开启后网络失败（无响应 / 超时）时把请求存入本地队列，恢复网络后自动重放；
+   * 服务端 4xx/5xx 不入队。需要「失败立即报错」的写操作传 `false`。</p>
+   */
+  offlineQueue(on: boolean): ChainableRequest {
+    this.config.hc = { ...this.config.hc, offlineQueue: on };
     return this;
   }
 
@@ -317,8 +351,58 @@ class RequestBuilder implements ChainableRequest, PromiseLike<AxiosResponse> {
     });
   }
 
-  private execute(): Promise<AxiosResponse> {
-    return this.instance.request(this.config);
+  private async execute(): Promise<AxiosResponse> {
+    const runtime = this.offline();
+    // 总开关未开启时保持原始行为（不碰 IndexedDB、不改变错误语义）
+    if (!runtime) {
+      return this.instance.request(this.config);
+    }
+
+    const method = String(this.config.method ?? "GET").toUpperCase();
+    const isQuery = method === "GET" || method === "HEAD";
+    const responseType = this.config.responseType;
+    // 只有 JSON/文本响应才适合做查询缓冲：blob / arraybuffer / stream 交给调用方处理
+    const cacheableResponse =
+      !responseType || responseType === "json" || responseType === "text";
+    const buffer =
+      isQuery && cacheableResponse && (this.config.hc?.buffer ?? runtime.options.buffer);
+    const offlineQueue =
+      !isQuery && (this.config.hc?.offlineQueue ?? runtime.options.queue);
+    const cacheKey = buffer ? runtime.queryKey(this.config) : "";
+
+    try {
+      const response = await this.instance.request(this.config);
+      if (buffer && cacheKey) {
+        // 缓存写入不阻塞业务响应：失败只记 debug，不影响本次请求结果
+        void runtime.saveQuery(cacheKey, this.config, response);
+      }
+      runtime.markOnline();
+      return response;
+    } catch (error) {
+      // 主动取消（组件卸载 / 切 key）既不回读缓存也不入队，保持原语义
+      if (isRequestCanceled(error) || !isNetworkFailure(error)) {
+        throw error;
+      }
+
+      runtime.markOffline();
+
+      if (buffer && cacheKey) {
+        const cached = await runtime.loadQuery(cacheKey);
+        if (cached) {
+          return cachedQueryResponse(cached, this.config);
+        }
+      }
+
+      // 写请求只在「确定断开」时入队；超时可能已被后端处理，重放会重复创建
+      if (offlineQueue && isDisconnectedFailure(error)) {
+        const queued = await runtime.enqueue(this.config);
+        if (queued) {
+          return queuedRequestResponse(queued, this.config);
+        }
+      }
+
+      throw error;
+    }
   }
 
   /**
@@ -403,6 +487,8 @@ export class Http {
   private baseURL: string;
   private options: HttpOptions;
   private instance: AxiosInstance;
+  /** 已解析到的离线运行时（未开启时保持 null，后续请求会重新读取配置） */
+  private offlineRuntime: HttpOfflineRuntime | null = null;
 
   constructor(options: HttpOptions = {}) {
     this.options = { ...defaultOptions, ...options };
@@ -450,6 +536,23 @@ export class Http {
     return this.instance;
   }
 
+  /**
+   * 解析离线运行时（单实例懒装配）。
+   *
+   * <p>放在首次请求时而不是构造函数里：{@code createHttp()} 可能在 app.yaml
+   * 加载完成前就被模块顶层调用，那时读到的是默认配置（enable=false）。</p>
+   */
+  private resolveOfflineRuntime(): HttpOfflineRuntime | null {
+    if (this.offlineRuntime) return this.offlineRuntime;
+    const raw = this.options.offline
+      ?? (this.options.useAppConfig ? getConfig().http?.offline : undefined);
+    // 未开启时每次请求都重读配置（开销只有一次对象读取）：
+    // 有的模块会在 app.yaml 加载完成前就发首个请求，不能把「当时读到默认值」
+    // 永久缓存成「本实例永远不启用离线能力」。
+    this.offlineRuntime = configureHttpOffline(this.instance, raw);
+    return this.offlineRuntime;
+  }
+
   private buildDefaults(): {
     timeout?: number;
     headers?: Record<string, string>;
@@ -479,7 +582,14 @@ export class Http {
     const defaults = this.buildDefaults();
     // 完整 URL 不走 baseURL，直接请求
     const isFullUrl = /^https?:\/\//i.test(url);
-    const builder = new RequestBuilder(isFullUrl ? "" : this.baseURL, method, url, defaults, this.instance);
+    const builder = new RequestBuilder(
+      isFullUrl ? "" : this.baseURL,
+      method,
+      url,
+      defaults,
+      this.instance,
+      () => this.resolveOfflineRuntime(),
+    );
     // apiVersion 拼成 query 参数：?version=v1
     if (defaults.apiVersion) {
       builder.query({ version: defaults.apiVersion });

@@ -25,7 +25,7 @@ defineOptions({ name: "ReCard", inheritAttrs: true });
 const props = withDefaults(
   defineProps<{
     /** 布局：default（标准带框） / simple（无边框、hover 浮起） */
-    layout?: "default" | "simple";
+    layout?: "el" | "default" | "simple";
     header?: string;
     /** 卡片标题（与 header 二选一，更语义化） */
     title?: string;
@@ -43,7 +43,7 @@ const props = withDefaults(
     padding?: number | string;
   }>(),
   {
-    layout: "default",
+    layout: "el",
     header: "",
     title: "",
     subtitle: "",
@@ -58,6 +58,8 @@ const props = withDefaults(
 
 /** simple 布局：自动关闭边框 + 加大圆角 + 强制 hover 浮起，shadow 不生效 */
 const isSimple = computed<boolean>(() => props.layout === "simple");
+/** 归一化布局：default → el */
+const resolvedLayout = computed(() => (props.layout === "simple" ? "simple" : "el"));
 const finalBordered = computed<boolean>(() => (isSimple.value ? false : props.bordered));
 const finalRadius = computed<number>(() => (isSimple.value ? Math.max(props.radius, 16) : props.radius));
 const finalHoverable = computed<boolean>(() => (isSimple.value ? true : props.hoverable));
@@ -82,7 +84,7 @@ const mergedBodyStyle = computed<Record<string, string>>(() => ({
     :body-style="mergedBodyStyle"
     :class="[
       're-card',
-      `re-card--${layout}`,
+      `re-card--${resolvedLayout}`,
       { 're-card--hoverable': finalHoverable, 're-card--bordered': finalBordered },
     ]"
     :style="customStyle"

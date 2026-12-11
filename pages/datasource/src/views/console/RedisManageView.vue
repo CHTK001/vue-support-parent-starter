@@ -48,6 +48,12 @@
       :max-width="560"
       :tabs="workspaceTabs"
       :model-value="consoleMode"
+      :menus="layoutMenus"
+      v-model:show-bottom-panel="bottomPanelVisible"
+      v-model:bottom-active="bottomPanelTab"
+      :bottom-tabs="bottomPanelTabs"
+      :bottom-panel-height="240"
+      @menu-select="onLayoutMenuSelect"
       @update:model-value="onConsoleModeChange"
     >
       <template #explorer-actions>
@@ -389,6 +395,16 @@
           {{ gap ? "读取失败" : (probed ? "正常" : "检测中") }}
         </span>
       </template>
+      <template #bottom-panel>
+        <div class="dsm-panel-output" data-testid="dsm-bottom-panel">
+          <pre v-if="commandResult && resultView.text" class="dsm-panel-pre">{{ resultView.text }}</pre>
+          <div v-else-if="commandResult" class="dsm-table-wrap">
+            <ReTable :data="resultView.rows" :columns="resultView.columns" stripe border height="180px" :config="{ pagination: { enable: false } }"/>
+          </div>
+          <div v-else-if="commandError" class="dsm-command-error">{{ commandError }}</div>
+          <div v-else class="dsm-panel-empty">在「命令控制台」执行命令后，这里显示最近一次输出</div>
+        </div>
+      </template>
     </ReLayout>
 
     <!-- 新建键弹窗 -->
@@ -466,7 +482,7 @@ import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
 import ReLayout from "@repo/ui/re-layout";
-import type { ReLayoutTab } from "@repo/ui/re-layout";
+import type { ReLayoutMenu, ReLayoutTab } from "@repo/ui/re-layout";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，见 packages/ui shared/re-surface.css）
@@ -622,6 +638,40 @@ const infoColumns = [
 const consoleMode = ref<"detail" | "command">("detail");
 /** 工作区排布：左右分栏 / 上下分屏（尺寸与排布记忆由 ReLayout 负责） */
 const layoutOrientation = ref<"horizontal" | "vertical">("horizontal");
+
+/** 顶部菜单（Winc 式下拉）：只绑定现有动作，不新增业务能力 */
+const layoutMenus: ReLayoutMenu[] = [
+  {
+    id: "data",
+    label: "数据",
+    items: [
+      { id: "refresh", label: "刷新键列表", icon: "Refresh", shortcut: "F5" },
+      { id: "create", label: "新建键", icon: "Plus" },
+      { id: "info", label: "服务器信息", icon: "InfoFilled" },
+    ],
+  },
+  {
+    id: "view",
+    label: "视图",
+    items: [
+      { id: "toggle-layout", label: "左右/上下排布切换", icon: "Sort" },
+      { id: "toggle-panel", label: "命令输出面板", icon: "Terminal", shortcut: "Ctrl+J" },
+    ],
+  },
+];
+
+/** 底部命令输出面板 */
+const bottomPanelVisible = ref(false);
+const bottomPanelTab = ref("output");
+const bottomPanelTabs: ReLayoutTab[] = [{ id: "output", label: "命令输出", icon: "Terminal" }];
+
+function onLayoutMenuSelect({ itemId }: { itemId: string }): void {
+  if (itemId === "refresh") refresh();
+  else if (itemId === "create") openCreate();
+  else if (itemId === "info") openInfo();
+  else if (itemId === "toggle-layout") toggleLayoutOrientation();
+  else if (itemId === "toggle-panel") bottomPanelVisible.value = !bottomPanelVisible.value;
+}
 
 /** 切换资源管理器与编辑区的相对位置 */
 function toggleLayoutOrientation(): void {
@@ -2016,4 +2066,8 @@ onBeforeUnmount(stopTtlCountdown);
 .dsm-json-hl:deep(.dsm-json-punct) { color: var(--text-tertiary); }
 .dsm-node-data { width: 100%; padding: 12px; font-family: "JetBrains Mono", "Consolas", monospace; font-size: 13px; border: 1px solid var(--border-default); border-radius: 6px; background: var(--bg-elevated); color: var(--text-primary); resize: vertical; outline: none; }
 .dsm-node-data:focus { border-color: var(--brand-500, var(--apm-accent)); box-shadow: var(--focus-ring); }
+/* 底部命令输出面板 */
+.dsm-panel-output { height: 100%; padding: 10px 12px; overflow: auto; }
+.dsm-panel-pre { margin: 0; padding: 10px 12px; border-radius: 6px; background: var(--bg-fill); font-family: "JetBrains Mono", "Consolas", monospace; font-size: 12px; line-height: 1.6; color: var(--text-primary); white-space: pre-wrap; word-break: break-all; }
+.dsm-panel-empty { padding: 24px 8px; text-align: center; color: var(--text-tertiary); font-size: 12px; }
 </style>

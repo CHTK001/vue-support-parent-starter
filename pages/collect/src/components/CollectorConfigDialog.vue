@@ -16,8 +16,7 @@
   不该藏在某个业务页签里。
 -->
 <script setup lang="ts">
-import { defineAsyncComponent, ref, watch } from "vue";
-import { getConfig } from "@repo/config";
+import { ref, watch } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTab from "@repo/ui/re-tab";
 import CollectActionConfig from "./CollectActionConfig.vue";
@@ -25,7 +24,6 @@ import CollectSettingsPanel from "./CollectSettingsPanel.vue";
 import FunctionView from "../views/FunctionView.vue";
 import NoticeView from "../views/NoticeView.vue";
 import VariableView from "../views/VariableView.vue";
-const DeliveryConfig = defineAsyncComponent(() => import("@pages/datalake/src/views/DatalakeView.vue"));
 
 const props = defineProps<{
   modelValue: boolean;
@@ -43,6 +41,12 @@ const content = ref<HTMLElement | null>(null);
 function focusActivePanel(): void {
   if (!props.modelValue) return;
   content.value?.querySelector<HTMLButtonElement>('button[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true });
+}
+
+/** 跳到独立的数据湖页面（投递配置已从采集器配置中拆出）。 */
+function openDatalake(): void {
+  emit("update:modelValue", false);
+  window.location.hash = "#/datalake/console";
 }
 
 const TABS = [
@@ -122,7 +126,10 @@ watch(
           <NoticeView />
         </template>
         <template #delivery>
-          <DeliveryConfig v-if="modelValue && tab === 'delivery'" :api-base="getConfig().http?.moduleBaseUrl?.collect ?? getConfig().http?.baseUrl ?? ''" embedded />
+          <div class="collector-config__delivery">
+            <p>投递与订阅配置已独立为「数据湖」，在独立菜单中维护，不再内嵌在采集器配置里。</p>
+            <button type="button" class="collector-config__link" @click="openDatalake">打开数据湖</button>
+          </div>
         </template>
       </ReTab>
     </div>
@@ -137,6 +144,11 @@ watch(
   min-height: 0;
   overflow: hidden;
 }
+/* 投递与订阅已拆分出去：这里只放引导，不内嵌数据湖页面。 */
+.collector-config__delivery { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-4); color: var(--text-secondary); font-size: var(--font-size-body); line-height: 1.7; }
+.collector-config__delivery p { margin: 0; }
+.collector-config__link { padding: var(--space-2) var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--brand-500); background: var(--brand-50); color: var(--brand-600); font: inherit; cursor: pointer; }
+.collector-config__link:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 /* 页签单独滚动，避免浏览器为露出末尾页签而滚动整个资源面板。 */
 .collector-config :deep(.re-tab--capsule) {
   min-width: 0;

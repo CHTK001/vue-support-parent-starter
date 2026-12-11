@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import type { Host } from '../views/AssetsView.vue';
 import type { MetricRow } from './ScHostMetricsBar.types';
 import { osIconSvg } from '../utils/osIcon';
-import HostResourceCards from './HostResourceCards.vue';
+import ProfilePerformance from './profile/ProfilePerformance.vue';
 
 /** 当前主机的身份、真实运行资源与资产档案，业务入口由工作台处理。 */
 const props = defineProps<{
@@ -26,6 +26,16 @@ defineEmits<{
   inspect: [kind: 'ports' | 'processes' | 'services' | 'network'];
 }>();
 const collection = computed(() => props.rows.find(row => row.label === '采集方式')?.value || '—');
+/** 性能五卡的实时读数：只有 cpu/mem/disk 三项来自台账实时值，其余通道不提供的留空 */
+const perf = computed(() => {
+  const pick = (k: string): number | null => {
+    const m = props.metrics.find(x => x.key === k);
+    return m && m.value != null && Number.isFinite(Number(m.value)) ? Number(m.value) : null;
+  };
+  return { cpu: pick('cpu'), mem: pick('mem'), disk: pick('disk') };
+});
+/** GPU 型号（台账字段可能缺，缺了由卡片显示「型号未采集」） */
+const gpuText = computed(() => String((props.host as unknown as Record<string, unknown>).serverHostGpuModel ?? ''));
 const collectedAt = computed(() => props.rows.find(row => row.label === '最近采集')?.value || '—');
 function fieldIcon(label: string): string {
   if (/CPU|处理器|架构/.test(label)) return 'Cpu';
@@ -82,7 +92,15 @@ const inspections = [
       </div>
     </section>
 
-    <HostResourceCards :host-id="host.id" :metrics="metrics" :received-at="receivedAt" :collection-enabled="host.serverHostCollectEnabled !== 0" @open="$emit('metrics')" @configure="$emit('configure')" />
+    <ProfilePerformance
+      class="asset-perf"
+      compact
+      :cpu-usage="perf.cpu"
+      :cpu-cores="host.serverHostCpuCores ?? null"
+      :mem-percent="perf.mem"
+      :disk-percent="perf.disk"
+      :gpu-text="gpuText"
+    />
     <div class="asset-collection-note"><ReIcon name="Connection" :size="14" /><span>{{ collection }}</span><span>{{ collectedAt === '—' ? '等待首次采集' : `最近采集 ${collectedAt}` }}</span><button type="button" class="asset-action asset-action--quiet" @click="$emit('configure')"><ReIcon name="Setting" :size="13" />采集配置</button></div>
 
     <section class="asset-inspect" aria-label="主机巡检">

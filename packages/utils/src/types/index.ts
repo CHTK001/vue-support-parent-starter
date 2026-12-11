@@ -36,6 +36,56 @@ export interface HttpMetaConfig {
   retry?: boolean;
   /** 静默失败提示（禁用统一 toast，仍 reject） */
   noToast?: boolean;
+  /**
+   * 查询缓冲（仅 GET/HEAD）：成功响应写入 IndexedDB；网络不可用时回读最近一次成功结果。
+   *
+   * <p>覆盖 app.yaml `httpConfig.offline.buffer`；总开关 `offline.enable` 关闭时本项无效。</p>
+   */
+  buffer?: boolean;
+  /**
+   * 断网队列（写请求）：网络不可用时把请求体存入 IndexedDB，恢复网络后自动重放。
+   *
+   * <p>只处理「确定断开」（断网 / 连接被拒）的网络失败；服务端 4xx/5xx 与超时都不入队
+   * （超时可能已被后端处理，重入队会重复创建）。覆盖 app.yaml `httpConfig.offline.queue`。
+   * 请求体必须是 JSON 可序列化内容（FormData / Blob / ArrayBuffer 自动跳过并保持原错误）。</p>
+   */
+  offlineQueue?: boolean;
+}
+
+/**
+ * HTTP 离线缓冲与断网队列配置。
+ *
+ * <p>对应 app.yaml 的 `httpConfig.offline`，也可经 `createHttp({ offline })` 单实例覆盖，
+ * 或经链式 `.buffer(true)` / `.offlineQueue(true)` 单请求覆盖。
+ * 总开关 {@link HttpOfflineOptions.enable} 关闭时，所有请求级开关都不生效。</p>
+ */
+export interface HttpOfflineOptions {
+  /** 总开关（默认 false：不注册任何监听、不碰 IndexedDB） */
+  enable?: boolean;
+  /** 查询缓冲：GET/HEAD 成功响应落库，网络失败时回读（默认 true） */
+  buffer?: boolean;
+  /** 断网队列：写请求在确定断开（断网/连接被拒）时入队，联网后自动重放（默认 true） */
+  queue?: boolean;
+  /**
+   * 落盘加密（默认 true）：缓存响应体与队列请求体用 AES 加密后再写 IndexedDB。
+   *
+   * <p>密钥复用 app.yaml `storageConfig.key`（与 localStorage 加密同一把），
+   * 依赖 wasm 加密桥。桥未安装或 key 为空时**不落盘**（不会退回明文），
+   * 需要明文存储的场景显式设 `false`。</p>
+   */
+  encrypt?: boolean;
+  /** 查询缓存有效期（毫秒，0 = 不过期，默认 24 小时） */
+  bufferTtl?: number;
+  /** 查询缓存条数上限（默认 200，超出按最旧淘汰） */
+  maxBufferEntries?: number;
+  /** 断网队列条数上限（默认 100，超出丢弃最旧） */
+  maxQueueSize?: number;
+  /** 单条请求重放失败次数上限（默认 3，超过移出队列） */
+  maxRetries?: number;
+  /** 网络恢复后延迟多久开始重放（毫秒，默认 1000） */
+  drainDelay?: number;
+  /** IndexedDB 库名（缺省按应用 systemCode 生成，不同应用同源时互不串库） */
+  dbName?: string;
 }
 
 /** 链式请求构造器 */
@@ -61,6 +111,20 @@ export interface ChainableRequest {
   retry(on: boolean): ChainableRequest;
   /** 静默失败提示（禁用统一 toast，仍 reject；默认 false） */
   noToast(on: boolean): ChainableRequest;
+  /**
+   * 单请求查询缓冲开关（仅 GET/HEAD）。
+   *
+   * <p>开启后成功响应写入 IndexedDB；网络失败（无响应 / 超时）时回读最近一次成功结果。
+   * 需要用新鲜数据时传 `false` 关闭。总开关 app.yaml `httpConfig.offline.enable` 优先。</p>
+   */
+  buffer(on: boolean): ChainableRequest;
+  /**
+   * 单请求断网队列开关（写请求）。
+   *
+   * <p>开启后网络失败（无响应 / 超时）时把请求入队，恢复网络后自动重放；
+   * 需要「失败就报错」的请求传 `false` 关闭。总开关优先。</p>
+   */
+  offlineQueue(on: boolean): ChainableRequest;
   /** 上传进度回调（大文件上传场景，替代业务侧自建 axios 实例） */
   uploadProgress(handler: (event: AxiosProgressEvent) => void): ChainableRequest;
   /**
@@ -132,6 +196,12 @@ export interface HttpOptions {
   headers?: Record<string, string>;
   /** axios 实例（加密拦截器等可注入，默认使用全局 axios） */
   instance?: AxiosInstance;
+  /**
+   * 离线缓冲与断网队列覆盖项。
+   *
+   * <p>不传时读取 app.yaml `httpConfig.offline`；传入时按字段覆盖（未给的字段仍取 yaml 默认值）。</p>
+   */
+  offline?: HttpOfflineOptions;
 }
 
 /* ==================== storage.ts ==================== */

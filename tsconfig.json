@@ -25,6 +25,7 @@
       "@repo/pinia/*": ["packages/pinia/src/*"],
       "@repo/ui": ["packages/ui/src"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
+  "@repo/ui/three-models": ["packages/ui/src/components/ThreeModels/index.ts"],
       "@repo/ui/hooks/*": ["packages/ui/src/hooks/*"],
       // @repo/ui/re-* 子入口（packages/ui/package.json 的 exports 里有 87 个）。
       //

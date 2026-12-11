@@ -22,6 +22,9 @@ const sourceOverrides: Record<string, string> = {
   ReDialog: 'ReDialog/theme/koi/ReDialog.vue',
   ReDrawer: 'ReDrawer/theme/koi/ReDrawer.vue', ReLoading: 'ReLoading/theme/koi/ReLoading.vue',
   ReRelationGraph: 'ReRelationGraph/internals/GraphCore.vue',
+  // ReLayoutTags 是 install.ts 里指向 ReLayoutTabs 的别名（同一个实现两套命名），没有独立目录；
+  // 文档契约按别名登记时直接取 ReLayoutTabs 的实现文件。
+  ReLayoutTags: 'ReLayoutTabs/ReLayoutTabs.vue',
 }
 
 function sourceFile(name: string) {

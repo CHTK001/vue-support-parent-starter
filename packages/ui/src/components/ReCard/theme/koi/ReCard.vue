@@ -21,7 +21,7 @@ const props = withDefaults(
     /** 是否撑满父容器剩余高度（flex-1） */
     isFlex?: boolean;
     /** 布局：default（标准带框） / simple（无边框、hover 浮起） */
-    layout?: "default" | "simple";
+    layout?: "el" | "default" | "simple";
     /** 是否可悬浮（simple 默认开启） */
     hoverable?: boolean;
     /** 圆角（px，默认 12；simple 下限 16） */
@@ -34,7 +34,7 @@ const props = withDefaults(
     shadow: "always",
     bodyStyle: () => ({}),
     isFlex: true,
-    layout: "default",
+    layout: "el",
     hoverable: false,
   },
 );

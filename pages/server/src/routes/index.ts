@@ -14,12 +14,23 @@ import type { RouteConfigsTable } from "@repo/core";
 
 /** 服务分组内的服务器节点管理页，由宿主组合其他业务模块的同组入口。 */
 export function createServerServiceRoutes(): RouteConfigsTable[] {
-  return [{
-    path: "/services",
-    name: "Services",
-    component: () => import("../views/ScServiceManage.vue"),
-    meta: { title: "服务管理", icon: "Link", showLink: true, rank: 15 },
-  }];
+  return [
+    {
+      path: "/services",
+      name: "Services",
+      component: () => import("../views/ScServiceManage.vue"),
+      meta: { title: "服务管理", icon: "Link", showLink: true, rank: 15 },
+    },
+    {
+      // 串口助手：SerialBot UI 复刻的独立全屏页，由服务管理页「串口助手」入口
+      // 在新窗口打开。meta.standalone 让 registerRoutesUnderLayout 注册为顶层路由，
+      // 不套 layout；showLink:false 保证它不出现在侧边栏菜单。
+      path: "/serial-console",
+      name: "SerialConsole",
+      component: () => import("../views/serial/SerialConsoleView.vue"),
+      meta: { title: "串口助手", icon: "Connection", showLink: false, standalone: true },
+    },
+  ];
 }
 
 /** 服务发现隐藏入口，保持服务管理菜单高亮。 */

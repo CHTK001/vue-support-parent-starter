@@ -67,7 +67,7 @@ const props = withDefaults(
   defineProps<{
     isExpanded?: boolean;
     showSearch?: boolean;
-    layout?: "default" | "modern";
+    layout?: "el" | "default" | "modern";
     mode?: 1 | 2;
     /** 过滤模式：form=标签+组件，data=仅组件 */
     filterMode?: "form" | "data";
@@ -110,7 +110,7 @@ const props = withDefaults(
   {
     isExpanded: false,
     showSearch: true,
-    layout: "default",
+    layout: "el",
     mode: 2,
     filterMode: "form",
     bordered: false,
@@ -138,6 +138,9 @@ const props = withDefaults(
     modelValue: () => ({}),
   },
 );
+
+/** 归一化布局：default → el */
+const resolvedLayout = computed<"el" | "modern">(() => (props.layout === "modern" ? "modern" : "el"));
 
 const emit = defineEmits<{
   (e: "update:filterVisible", visible: boolean): void;
@@ -383,7 +386,7 @@ function filterLoader(filter: SearchFilter): ReSelectLoader | undefined {
 <template>
   <!-- Modern 布局（原样保留） -->
   <ModernLayout
-    v-if="layout === 'modern'"
+    v-if="resolvedLayout === 'modern'"
     :is-expanded="isExpanded"
     :show-search="showSearch"
     :bordered="bordered"

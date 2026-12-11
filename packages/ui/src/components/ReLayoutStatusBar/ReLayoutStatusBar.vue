@@ -1,0 +1,136 @@
+<script setup lang="ts">
+/**
+ * ReLayoutStatusBar —— 工作区底部状态栏（Winc / VS Code 版式）。
+ *
+ * <p>左侧一条文件路径，右侧按「主工作树 / 分支与同步数 / 时间 / 行尾 / 编码 / 缩进 / 语言」
+ * 的固定顺序排布；都可单独省略，也支持 {@code items} 追加自定义项与左右插槽。</p>
+ */
+import ReIcon from "../ReIcon";
+import type { ReLayoutStatusItem } from "./types";
+
+defineOptions({ name: "ReLayoutStatusBar", inheritAttrs: false });
+
+const props = withDefaults(
+  defineProps<{
+    /** 左侧文件路径 */
+    path?: string;
+    /** 主工作树文案（不传不显示） */
+    workspace?: string;
+    /** 当前分支 */
+    branch?: string;
+    /** 领先提交数 */
+    ahead?: number;
+    /** 落后提交数 */
+    behind?: number;
+    /** 时间文案 */
+    time?: string;
+    /** 行尾：CRLF / LF */
+    eol?: string;
+    /** 编码：UTF-8 等 */
+    encoding?: string;
+    /** 缩进：如「空格: 4」 */
+    indent?: string;
+    /** 语言：如 XML / Java */
+    language?: string;
+    /** 追加的右侧项 */
+    items?: ReLayoutStatusItem[];
+  }>(),
+  { path: "", workspace: "", branch: "", ahead: 0, behind: 0, time: "", eol: "", encoding: "", indent: "", language: "", items: () => [] },
+);
+</script>
+
+<template>
+  <div v-bind="$attrs" class="re-layout-status">
+    <div class="re-layout-status__group">
+      <slot name="left">
+        <span v-if="path" class="re-layout-status__item re-layout-status__path" :title="path">{{ path }}</span>
+      </slot>
+    </div>
+
+    <div class="re-layout-status__group re-layout-status__group--right">
+      <slot name="right">
+        <span v-if="workspace" class="re-layout-status__item">
+          <ReIcon name="FolderOpened" :size="12" />
+          {{ workspace }}
+          <ReIcon name="ArrowDown" :size="10" class="re-layout-status__caret" />
+        </span>
+        <span v-if="branch" class="re-layout-status__item">
+          <ReIcon name="Share" :size="12" />
+          {{ branch }}
+          <span v-if="ahead" class="re-layout-status__sync">↑{{ ahead }}</span>
+          <span v-if="behind" class="re-layout-status__sync">↓{{ behind }}</span>
+        </span>
+        <span v-if="time" class="re-layout-status__item">{{ time }}</span>
+        <span v-if="eol" class="re-layout-status__item">{{ eol }}</span>
+        <span v-if="encoding" class="re-layout-status__item">{{ encoding }}</span>
+        <span v-if="indent" class="re-layout-status__item">{{ indent }}</span>
+        <span v-if="language" class="re-layout-status__item">{{ language }}</span>
+        <span v-for="item in items" :key="item.id" class="re-layout-status__item" :title="item.title">
+          <ReIcon v-if="item.icon" :name="item.icon" :size="12" />
+          {{ item.label }}
+        </span>
+      </slot>
+      <slot name="actions" />
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.re-layout-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  flex: none;
+  gap: 12px;
+  height: 22px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  background: var(--bg-fill);
+  border-top: 1px solid var(--border-default);
+  user-select: none;
+}
+
+.re-layout-status__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.re-layout-status__group--right {
+  justify-content: flex-end;
+}
+
+.re-layout-status__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 4px;
+}
+
+.re-layout-status__item:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.re-layout-status__path {
+  font-size: 11.5px;
+}
+
+.re-layout-status__caret {
+  margin-left: -1px;
+  color: var(--text-tertiary);
+}
+
+.re-layout-status__sync {
+  color: var(--text-tertiary);
+}
+</style>

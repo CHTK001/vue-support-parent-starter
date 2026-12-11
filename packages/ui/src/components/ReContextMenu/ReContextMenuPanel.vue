@@ -14,7 +14,8 @@ const props = withDefaults(defineProps<{
   maxWidth: number;
   depth?: number;
   anchorLeft?: number;
-}>(), { depth: 0 });
+  panelClass?: string;
+}>(), { depth: 0, panelClass: "" });
 const emit = defineEmits<{ select: [command: string]; dismiss: []; back: [] }>();
 const panelId = useId();
 interface PanelHandle { id: string; focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
@@ -180,7 +181,7 @@ defineExpose({ id: panelId, focus, contains });
 </script>
 
 <template>
-  <div :id="panelId" ref="root" class="re-ctx-menu" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
+  <div :id="panelId" ref="root" class="re-ctx-menu" :class="panelClass" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
     :style="{ left: `${left}px`, top: `${top}px`, minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth: `min(${maxWidth}px, calc(100vw - 16px))`, zIndex: 2991 + depth }"
     @keydown="onKeydown" @scroll="openIndex = -1" @pointerdown.stop @mousedown.stop @click.stop @contextmenu.prevent.stop>
     <div v-if="title || subtitle" class="re-ctx-head"><b v-if="title" :title="title">{{ title }}</b><span v-if="subtitle" :title="subtitle">{{ subtitle }}</span></div>
@@ -217,7 +218,7 @@ defineExpose({ id: panelId, focus, contains });
       </div>
     </template>
     <Teleport to="body">
-      <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="expandedItem.command ?? openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label"
+      <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="expandedItem.command ?? openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label" :panel-class="panelClass"
         :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
         @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
     </Teleport>

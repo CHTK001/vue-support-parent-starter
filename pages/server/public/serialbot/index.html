@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SerialBot — UI replica</title>
+<style>
+/* ===== Original styles.css (github.com/agentthink/port-pilot app/src/styles.css) ===== */
+:root {
+  /* Light palette; `data-theme="dark"` on the root switches (see prefs.ts). */
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --panel: #ffffff;
+  --rail: #eceef2;
+  --border: #dcdfe4;
+  --text: #1d232b;
+  --muted: #6b7480;
+  --hover: rgba(0, 0, 0, 0.05);
+  --log-bg: #ffffff;
+  --rx: #1d232b;
+  --tx: #b25e00;
+  --marker: #6a3fb5;
+  --info: #c5221f;
+  --ok: #188038;
+  --accent: #1a73e8;
+  --accent-soft: rgba(26, 115, 232, 0.12);
+  /* News on a tab not being looked at: orange, apart from the state colours. */
+  --news: #e8710a;
+  --news-ring: rgba(232, 113, 10, 0.3);
+  --radius: 6px;
+  /* ANSI 16-color palette for the light theme. */
+  --ansi-0: #000000;
+  --ansi-1: #cd3131;
+  --ansi-2: #107c10;
+  --ansi-3: #949800;
+  --ansi-4: #0451a5;
+  --ansi-5: #bc05bc;
+  --ansi-6: #0598bc;
+  --ansi-7: #555555;
+  --ansi-8: #666666;
+  --ansi-9: #e51400;
+  --ansi-10: #14a314;
+  --ansi-11: #b5ba00;
+  --ansi-12: #0a6ed1;
+  --ansi-13: #d01ad0;
+  --ansi-14: #0ab0d8;
+  --ansi-15: #8a8a8a;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17191d;
+  --panel: #1e2126;
+  --rail: #141619;
+  --border: #2e333b;
+  --text: #e3e6ea;
+  --muted: #8b939e;
+  --hover: rgba(255, 255, 255, 0.06);
+  --log-bg: #1a1c20;
+  --rx: #e3e6ea;
+  --tx: #f0a14a;
+  --marker: #b892ff;
+  --info: #ff8a80;
+  --ok: #4cc27a;
+  --accent: #5b9dff;
+  --accent-soft: rgba(91, 157, 255, 0.16);
+  --news: #ffa62b;
+  --news-ring: rgba(255, 166, 43, 0.32);
+  /* ANSI 16-color palette for the dark theme. */
+  --ansi-0: #5a5a5a;
+  --ansi-1: #f14c4c;
+  --ansi-2: #23d18b;
+  --ansi-3: #e5e510;
+  --ansi-4: #3b8eea;
+  --ansi-5: #d670d6;
+  --ansi-6: #29b8db;
+  --ansi-7: #cccccc;
+  --ansi-8: #767676;
+  --ansi-9: #f14c4c;
+  --ansi-10: #23d18b;
+  --ansi-11: #f5f543;
+  --ansi-12: #3b8eea;
+  --ansi-13: #d670d6;
+  --ansi-14: #29b8db;
+  --ansi-15: #e5e5e5;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* ---- controls ---------------------------------------------------------- */
+select, input, textarea, button {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+}
+input[type="checkbox"] { padding: 0; margin: 0; }
+button { cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled, select:disabled, input:disabled { cursor: default; opacity: 0.5; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
+button.danger { color: var(--info); border-color: var(--info); }
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+button.link {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+}
+label.check { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+
+/* ---- shell ------------------------------------------------------------- */
+.shell { display: grid; grid-template-columns: 56px 1fr; height: 100%; }
+.shell.pinned { grid-template-columns: 1fr; }
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0;
+  background: var(--rail);
+  border-right: 1px solid var(--border);
+}
+.sidebar .spacer { flex: 1; }
+.nav-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 46px;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+}
+.nav-item.active { color: var(--accent); background: var(--accent-soft); }
+.nav-item .badge {
+  position: absolute;
+  top: 5px;
+  right: 9px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+/* ---- connection toolbar ------------------------------------------------ */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.port-select { flex: 0 1 280px; min-width: 120px; }
+.baud { width: 96px; }
+.kind-select { flex: 0 0 auto; }
+.host { flex: 0 1 200px; min-width: 110px; }
+.net-port { width: 108px; }
+.frame-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.popover-anchor { position: relative; }
+.popover {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+  min-width: 220px;
+  white-space: nowrap;
+}
+.popover label { display: contents; color: var(--muted); }
+
+/* ---- tabs + view options ----------------------------------------------- */
+.tabs-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 4px 10px 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  min-height: 34px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tabs::-webkit-scrollbar { display: none; }
+.tab-name { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.tabs-all { align-self: center; }
+.session-list { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.session-list button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+.session-list button:hover { background: var(--hover); }
+.session-list button[aria-current="true"] { background: var(--accent-soft); }
+.tab {
+  display: flex;
+  align-items: center;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius) var(--radius) 0 0;
+  white-space: nowrap;
+}
+.tab.active { background: var(--log-bg); border-color: var(--border); margin-bottom: -1px; }
+.tab button {
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 8px;
+}
+.tab .tab-close { color: var(--muted); padding: 2px 6px; }
+.alias { color: var(--muted); }
+
+.view-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  background: var(--log-bg);
+  border-bottom: 1px solid var(--border);
+}
+.chip {
+  padding: 2px 8px;
+  font-size: 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+}
+.chip[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+  background: var(--muted);
+  flex: none;
+}
+.dot.news { box-shadow: 0 0 0 3px var(--news-ring); animation: news-pulse 1.2s ease-out 3; }
+.dot.open.news { background: var(--news); }
+.tab:has(.dot.news) .tab-name { font-weight: 600; }
+@keyframes news-pulse { 50% { box-shadow: 0 0 0 6px var(--news-ring); } }
+@media (prefers-reduced-motion: reduce) { .dot.news { animation: none; } }
+.dot.open { background: var(--ok); }
+.dot.disconnected, .dot.failed { background: var(--info); }
+
+/* ---- log --------------------------------------------------------------- */
+.log {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 12px;
+  background: var(--log-bg);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+  font-size: var(--log-font-size, 12.5px);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-all;
+  user-select: text;
+}
+.log.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-family: inherit;
+}
+.line.rx { color: var(--rx); }
+.line.tx { color: var(--tx); }
+.line.marker { color: var(--marker); }
+.line.info { color: var(--info); }
+.ts { color: var(--muted); }
+.ln {
+  display: inline-block;
+  min-width: var(--gutter, 5ch);
+  margin-right: 1ch;
+  padding-right: 0.5ch;
+  color: var(--muted);
+  text-align: right;
+  border-right: 1px solid var(--border);
+  user-select: none;
+}
+.delta {
+  display: inline-block;
+  min-width: 7.5ch;
+  color: var(--muted);
+  text-align: right;
+}
+
+/* ---- send panel -------------------------------------------------------- */
+.send-panel {
+  display: flex;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+}
+.send-input-wrap { position: relative; flex: 1; display: flex; }
+.send-input {
+  flex: 1;
+  min-height: 48px;
+  max-height: 50vh;
+  resize: none;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  line-height: 1.4;
+}
+.send-controls > .send-row:last-child { margin-top: auto; }
+.resize-handle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: ns-resize;
+  touch-action: none;
+  border-radius: 3px;
+  background:
+    linear-gradient(45deg, transparent 45%, var(--muted) 45% 52%, transparent 52%),
+    linear-gradient(45deg, transparent 70%, var(--muted) 70% 77%, transparent 77%);
+  opacity: 0.6;
+}
+.resize-handle:hover, .resize-handle:focus-visible { opacity: 1; }
+.send-controls {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  width: 168px;
+}
+.send-row { display: flex; align-items: center; gap: 6px; }
+.send-row select { flex: 1; }
+.interval-input { width: 64px; padding: 2px 6px; }
+.send-button { flex: 1; padding: 6px 0; }
+.file-button { padding: 6px 10px; }
+.statusbar .progress { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); }
+.popover-wide { grid-column: 1 / -1; }
+
+/* ---- status bar -------------------------------------------------------- */
+.statusbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  white-space: nowrap;
+}
+.statusbar .error { overflow: hidden; text-overflow: ellipsis; }
+.state.open { color: var(--ok); }
+.state.disconnected, .state.failed, .error { color: var(--info); }
+.spacer { flex: 1; }
+
+/* ---- pages ------------------------------------------------------------- */
+.page {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.card {
+  max-width: 760px;
+  padding: 14px 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card h2 { margin: 0; font-size: 14px; }
+.card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.card label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.card p { margin: 0; }
+.grow { flex: 1; min-width: 200px; }
+.mcp-port { width: 72px; }
+.mcp-token { flex: 1; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.card code {
+  font-size: 12px;
+  word-break: break-all;
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ok { color: var(--ok); }
+.muted, .note { color: var(--muted); }
+.warning { color: var(--news); max-width: 70ch; }
+.page > .muted { max-width: 760px; }
+
+/* ---- help page ---------------------------------------------------------- */
+.help { max-width: 680px; line-height: 1.55; }
+.help h2 { margin: 4px 0 2px; font-size: 20px; }
+.help header p { margin: 0; }
+.help-version { margin-left: 10px; font-variant-numeric: tabular-nums; }
+.help section { margin-top: 22px; }
+.help h3 { margin: 0 0 8px; font-size: 14px; }
+.help p, .help ol { margin: 0; }
+.help ol { padding-left: 20px; }
+.help ol li + li { margin-top: 4px; }
+.help-pairs {
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 16px;
+  row-gap: 6px;
+}
+.help-pairs > div { display: contents; }
+.help-pairs dt { font-weight: 600; white-space: nowrap; }
+.help-pairs dd { margin: 0; }
+.help-links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.help-links a { color: var(--accent); text-decoration: none; }
+.help-links a:hover, .help-links a:focus-visible { text-decoration: underline; }
+
+/* ---- modem signals ----------------------------------------------------- */
+.signals {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.signal {
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  line-height: 16px;
+}
+.signal.in { border-color: transparent; }
+.signal.on { color: #fff; background: var(--ok); border-color: var(--ok); }
+.signal.off { color: var(--muted); }
+.signal.unknown { color: var(--muted); border-style: dashed; opacity: 0.7; }
+.signal.in.unknown { border-color: transparent; text-decoration: line-through; }
+button.signal.on:hover:not(:disabled) { background: var(--ok); filter: brightness(1.1); }
+
+/* ---- search, display settings ------------------------------------------ */
+.log-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.searchbar {
+  position: absolute;
+  z-index: 5;
+  top: 6px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+.searchbar input { width: 200px; }
+.searchbar .filter { font-size: 12px; white-space: nowrap; }
+.searchbar .count { min-width: 56px; font-size: 12px; color: var(--muted); text-align: right; }
+.line.match { background: rgba(255, 200, 0, 0.22); }
+.line.current { background: rgba(255, 170, 0, 0.5); outline: 1px solid rgba(255, 150, 0, 0.8); }
+.popover.right { left: auto; right: 0; }
+.popover.up { top: auto; bottom: calc(100% + 4px); }
+.gap-input { width: 80px; }
+.icon-button[aria-pressed="true"] { color: var(--accent); background: var(--accent-soft); }
+.signal.locked { border-style: solid; text-decoration: line-through; }
+
+/* ---- virtualized rows -------------------------------------------------- */
+.log-rows { position: relative; width: 100%; }
+.log-rows > .line { position: absolute; top: 0; left: 0; width: 100%; }
+
+/* ---- save menu --------------------------------------------------------- */
+.popover-stack { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; }
+.capture-path {
+  max-width: 320px;
+  white-space: normal;
+  word-break: break-all;
+  font-size: 12px;
+}
+.icon-button.recording { color: var(--info); }
+.statusbar .capturing { color: var(--info); }
+
+/* ---- command list ------------------------------------------------------ */
+.work { flex: 1; min-height: 0; display: flex; }
+.work > .log-area, .work > .log { flex: 1; min-width: 0; }
+.command-panel {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+}
+.command-head, .command-foot, .command-row { display: flex; align-items: center; gap: 4px; }
+.command-head, .command-foot { padding: 6px 8px; }
+.command-head > select, .command-head > input { flex: 1; min-width: 0; }
+.command-foot { border-top: 1px solid var(--border); }
+.command-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+.command-list > .muted { padding: 8px 0; }
+.command { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
+.command.current .command-send { border-color: var(--accent); background: var(--accent-soft); }
+.command-send {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.command-text {
+  margin-left: 8px;
+  color: var(--muted);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+}
+.command-edit {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0 6px;
+  border-bottom: 1px solid var(--border);
+}
+.command-edit textarea {
+  resize: vertical;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+}
+.command-row { flex-wrap: wrap; }
+.command-row .delay { width: 72px; }
+.mcp-panel pre.config {
+  margin: 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-radius: 6px;
+  background: var(--bg-soft, rgba(127, 127, 127, 0.08));
+  font-size: 12px;
+}
+
+/* Lines an AI agent sent or marked through MCP. */
+.line.ai { background: color-mix(in srgb, var(--ai, #7c5cff) 9%, transparent); }
+.ai-tag {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ai, #7c5cff);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  vertical-align: 1px;
+}
+
+/* AI approval dialog */
+.approval-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 35%);
+}
+.approval { width: min(480px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgb(0 0 0 / 30%); }
+.approval-detail {
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: var(--bg);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.approval-actions { justify-content: flex-end; }
+
+/* DTR/RTS sequence popover in the status bar */
+.signals .popover-anchor { display: inline-block; }
+.sequence-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  white-space: normal;
+}
+.sequence-form label { display: flex; flex-direction: column; gap: 4px; }
+.sequence-form p { margin: 0; }
+.sequence-form textarea {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  resize: vertical;
+}
+.sequence-form .primary { align-self: flex-end; }
+
+/* Highlighted keywords in the log */
+mark.kw { color: inherit; border-radius: 2px; }
+.popover .keywords { display: flex; flex-direction: column; gap: 4px; }
+.popover .keywords textarea {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  resize: vertical;
+}
+
+/* Settings page */
+.settings-panel select, .settings-panel input:not([type="checkbox"]) { min-width: 120px; }
+
+/* Bookmarks: a ☆ at the start of each row, shown on hover or when set */
+.line .bm {
+  margin-right: 0.5ch;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  opacity: 0;
+  user-select: none;
+}
+.line:hover .bm, .line .bm:focus-visible, .line.bookmarked .bm { opacity: 1; }
+.line.bookmarked .bm { color: #e8a400; }
+.line.jumped { background: var(--accent-soft); }
+.has-bookmarks { color: #e8a400; }
+.bookmark-list ul { margin: 0 0 8px; padding: 0; max-height: 320px; overflow: auto; list-style: none; }
+.bookmark-list li { display: flex; align-items: center; gap: 4px; }
+.bookmark-jump {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.bookmark-jump:hover { background: var(--hover); }
+.bookmark-jump .ln-ref { min-width: 5ch; color: var(--muted); text-align: right; }
+.bookmark-jump .excerpt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.bookmark-list { width: 420px; }
+
+/* Terminal mode */
+.tty { flex: 1; min-height: 0; padding: 6px 0 0 8px; background: var(--log-bg); overflow: hidden; }
+.tty .xterm { height: 100%; }
+
+/* Plot view */
+.plot {
+  position: relative;
+  flex: 0 0 240px;
+  overflow: hidden;
+  padding: 6px 8px 0;
+  background: var(--log-bg);
+  border-bottom: 1px solid var(--border);
+}
+.plot-canvas { height: 100%; }
+.plot-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0 24px;
+  text-align: center;
+}
+.plot .u-legend { font-size: 12px; color: var(--text); }
+
+/* The command list in its own window */
+.command-window { display: flex; flex-direction: column; height: 100vh; background: var(--panel); }
+.command-window .send-to { display: flex; align-items: center; gap: 8px; padding: 10px 12px 0; }
+.command-window .send-to select { flex: 1; min-width: 0; }
+.command-window > .muted, .command-window > .error { margin: 8px 12px 0; }
+.command-window .command-panel { flex: 1; width: auto; border-left: none; }
+
+/* ===== Replica harness only (not part of SerialBot) ===== */
+html, body { background: #0a0b0d; }
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  overflow: auto;
+}
+.harness {
+  width: 1280px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #8b939e;
+  font: 12px system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.harness .spacer { flex: 1; }
+.harness button {
+  padding: 3px 10px;
+  border: 1px solid #2e333b;
+  border-radius: 999px;
+  background: #17191d;
+  color: #c9ced6;
+}
+.harness button[aria-pressed="true"] { border-color: #5b9dff; color: #8fbaff; background: rgba(91,157,255,.14); }
+.window {
+  position: relative;
+  flex: 0 0 auto;
+  width: 1280px;
+  height: 820px;
+  overflow: hidden;
+  background: var(--bg);
+  border: 1px solid #2e333b;
+  border-radius: 10px;
+  box-shadow: 0 24px 80px rgba(0,0,0,.55), 0 2px 0 rgba(255,255,255,.04) inset;
+}
+.window .approval-backdrop { position: absolute; }
+/* Replica harness: the real log puts rows in .log-rows (absolutely positioned),
+   so whitespace between row elements never renders. Keep line content pre-wrapped
+   and let the container ignore inter-row whitespace. */
+.window .log { white-space: normal; }
+.window .line { white-space: pre-wrap; word-break: break-all; }
+
+/* Embedded in the monitor route (iframe): fill the viewport and hide the
+   replica harness. Directly opened, the harness stays for theme/overlay checks. */
+body.embed { display: block; padding: 0; gap: 0; overflow: hidden; background: var(--bg); }
+body.embed .harness { display: none; }
+body.embed .window {
+  width: 100vw;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* The source rule is flex: 0 0 260px, but the automatic min-width lets long
+   command names stretch the aside; keep the designed 260px column. */
+.window .command-panel { min-width: 0; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="harness">
+  <strong style="color:#e3e6ea">SerialBot UI replica</strong>
+  <span>source: app/src/styles.css + App.tsx</span>
+  <span class="spacer"></span>
+  <button type="button" id="theme-dark" aria-pressed="true">Dark</button>
+  <button type="button" id="theme-light" aria-pressed="false">Light</button>
+  <button type="button" id="toggle-search" aria-pressed="false">Search bar</button>
+  <button type="button" id="toggle-approval" aria-pressed="false">Approval</button>
+</div>
+
+<div class="window">
+  <div class="shell">
+    <nav class="sidebar" aria-label="SerialBot">
+      <button type="button" class="nav-item active" data-page="terminal" aria-current="page">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>
+        <span>Terminal</span>
+      </button>
+      <button type="button" class="nav-item" data-page="ai">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.5l-4.7 1.9L12 16l-1.8-4.6L5.5 9.5l4.7-1.9z"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+        <span>AI</span>
+        <span class="badge" aria-hidden="true"></span>
+      </button>
+      <span class="spacer"></span>
+      <button type="button" class="nav-item" data-page="help">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>
+        <span>Help</span>
+      </button>
+      <button type="button" class="nav-item" data-page="settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+        <span>Settings</span>
+      </button>
+    </nav>
+
+    <main class="main">
+      <div id="terminal-page" class="terminal-page">
+      <div class="toolbar">
+        <select class="kind-select" aria-label="Connection type" title="Connection type" disabled>
+          <option>Serial</option>
+          <option>TCP client</option>
+          <option>TCP server</option>
+          <option>UDP</option>
+        </select>
+        <select class="port-select" aria-label="Port" title="Port" disabled>
+          <option>COM3 — USB-SERIAL CH340</option>
+        </select>
+        <button type="button" class="icon-button" aria-label="Refresh" title="Refresh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
+        </button>
+        <input class="baud" aria-label="Baud" title="Baud" inputmode="numeric" value="115200" disabled>
+        <div class="popover-anchor">
+          <button type="button" class="frame-button" aria-label="Data bits, parity, stop bits, flow control" title="Data bits, parity, stop bits, flow control" aria-expanded="false" disabled>
+            8N1
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+        </div>
+        <button type="button" class="danger">Close</button>
+      </div>
+
+      <div class="tabs-row">
+        <div class="tabs" role="tablist">
+          <div class="tab">
+            <button type="button" role="tab" aria-selected="false" title="gps&#10;New activity since you last looked">
+              <span class="dot open news" aria-hidden="true"></span>
+              <span class="tab-name">gps</span>
+            </button>
+            <button type="button" class="tab-close" aria-label="Close tab" title="Close tab">×</button>
+          </div>
+          <div class="tab active">
+            <button type="button" role="tab" aria-selected="true" title="esp32">
+              <span class="dot open" aria-hidden="true"></span>
+              <span class="tab-name">esp32</span>
+            </button>
+            <button type="button" class="tab-close" aria-label="Close tab" title="Close tab">×</button>
+          </div>
+        </div>
+        <button type="button" class="icon-button tabs-all" aria-label="All 2 open ports" title="All 2 open ports">▾</button>
+      </div>
+
+      <div class="view-options">
+        <button type="button" id="chip-plot" class="chip" aria-pressed="false" title="Plot numbers from received lines: name=value pairs, or numbers separated by commas">Plot</button>
+        <button type="button" id="chip-tty" class="chip" aria-pressed="false" title="Terminal mode: a full terminal (cursor, colors, full-screen programs); keys go straight to the device">TTY</button>
+        <button type="button" class="chip" aria-pressed="true" title="Show timestamps">Time</button>
+        <button type="button" class="chip" aria-pressed="true" title="Show line numbers">#</button>
+        <button type="button" class="chip" aria-pressed="true" title="Show the time since the line before (frame gaps in HEX view)">Δt</button>
+        <button type="button" class="chip" aria-pressed="false" title="Hex view">HEX</button>
+        <button type="button" class="chip" aria-pressed="true" title="Show sent data">Sent</button>
+        <button type="button" class="chip" aria-pressed="true" title="Auto-scroll to new data">Scroll</button>
+        <button type="button" class="chip" aria-pressed="false" title="Freeze the view; data is still received">Pause</button>
+        <div class="popover-anchor">
+          <button type="button" class="icon-button" aria-label="Bookmarks" title="Bookmarks" aria-expanded="false">☆</button>
+        </div>
+        <button type="button" class="icon-button" aria-label="Commands" title="Saved commands: click to send, or run a group in order" aria-pressed="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Search" title="Search (Ctrl+F)" aria-pressed="false">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Save" title="Save">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Display settings" title="Display settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Clear" title="Clear">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>
+        </button>
+        <button type="button" class="icon-button" aria-label="Open in its own window" title="Open this port in its own window (or double-click its tab)">⧉</button>
+      </div>
+
+      <div class="work">
+        <div class="log-area">
+          <div class="searchbar" id="searchbar" role="search" hidden>
+            <input type="search" aria-label="Search" placeholder="Search the log" value="boot" spellcheck="false">
+            <label class="check filter" title="Only matching lines"><input type="checkbox">Only matching lines</label>
+            <span class="count" aria-live="polite">2 / 6</span>
+            <button type="button" class="icon-button" aria-label="Previous match" title="Previous match">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+            </button>
+            <button type="button" class="icon-button" aria-label="Next match" title="Next match">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <button type="button" class="icon-button" aria-label="Close search" title="Close search">×</button>
+          </div>
+
+          <div class="plot" id="plot-panel" role="img" aria-label="Plot of the numbers from esp32" hidden>
+            <div class="plot-canvas">
+              <div class="plot-legend">
+                <span><i style="background:var(--ansi-4)"></i>temp <b>23.6</b></span>
+                <span><i style="background:var(--ansi-1)"></i>hum <b>41</b></span>
+                <span><i style="background:var(--ansi-2)"></i>press <b>1008</b></span>
+              </div>
+              <svg class="plot-svg" viewBox="0 0 1000 190" preserveAspectRatio="none" aria-hidden="true">
+                <g stroke="var(--border)" stroke-width="1">
+                  <path d="M60 20H985M60 60H985M60 100H985M60 140H985M60 170H985" fill="none"/>
+                  <path d="M60 10V170M185 10V170M310 10V170M435 10V170M560 10V170M685 10V170M810 10V170M935 10V170" fill="none"/>
+                </g>
+                <g font-size="10" fill="var(--muted)" font-family="ui-monospace, Menlo, Consolas, monospace">
+                  <text x="6" y="24">25.0</text><text x="6" y="64">24.0</text><text x="6" y="104">23.0</text><text x="6" y="144">22.0</text>
+                  <text x="994" y="24" text-anchor="end" fill="var(--ansi-1)">1012</text><text x="994" y="64" text-anchor="end" fill="var(--ansi-1)">1010</text><text x="994" y="104" text-anchor="end" fill="var(--ansi-1)">1008</text><text x="994" y="144" text-anchor="end" fill="var(--ansi-1)">1006</text>
+                  <text x="60" y="186">09:41:00</text><text x="310" y="186">09:41:30</text><text x="560" y="186">09:42:00</text><text x="810" y="186">09:42:30</text><text x="985" y="186" text-anchor="end">09:43:00</text>
+                </g>
+                <path d="M60 74 L125 68 L190 76 L255 63 L320 70 L385 66 L450 79 L515 61 L580 69 L645 64 L710 72 L775 58 L840 66 L905 62 L970 70" fill="none" stroke="var(--ansi-4)" stroke-width="1.6"/>
+                <path d="M60 118 L125 112 L190 120 L255 108 L320 116 L385 110 L450 122 L515 106 L580 114 L645 109 L710 119 L775 104 L840 113 L905 108 L970 116" fill="none" stroke="var(--ansi-1)" stroke-width="1.6"/>
+                <path d="M60 92 L125 96 L190 84 L255 90 L320 82 L385 88 L450 86 L515 92 L580 80 L645 86 L710 84 L775 90 L840 82 L905 88 L970 86" fill="none" stroke="var(--ansi-2)" stroke-width="1.6"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="log" role="log" aria-live="off" style="--gutter: 5ch">
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 1">☆</button><span class="ln" aria-hidden="true">1</span><span class="ts">[09:41:02.118] </span><span class="delta">+0.0ms </span>ets Jun  8 2016 00:22:57</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 2">☆</button><span class="ln" aria-hidden="true">2</span><span class="ts">[09:41:02.118] </span><span class="delta">+0.0ms </span>rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 3">☆</button><span class="ln" aria-hidden="true">3</span><span class="ts">[09:41:02.119] </span><span class="delta">+0.8ms </span>configsip: 0, SPIWP:0xee</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 4">☆</button><span class="ln" aria-hidden="true">4</span><span class="ts">[09:41:02.120] </span><span class="delta">+1.2ms </span>clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00</div>
+            <div class="line marker"><button type="button" class="bm" aria-label="Bookmark line 5">☆</button><span class="ln" aria-hidden="true">5</span><span class="ts">[09:41:02.300] </span><span class="delta">+180ms </span># reset</div>
+            <div class="line tx ai"><button type="button" class="bm" aria-label="Bookmark line 6">☆</button><span class="ln" aria-hidden="true">6</span><span class="ts">[09:41:02.402] </span><span class="delta">+102ms </span><span class="ai-tag">AI</span>→ AT+RST</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 7">☆</button><span class="ln" aria-hidden="true">7</span><span class="ts">[09:41:02.404] </span><span class="delta">+2.2ms </span>OK</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 8">☆</button><span class="ln" aria-hidden="true">8</span><span class="ts">[09:41:02.880] </span><span class="delta">+476ms </span>ets Jun  8 2016 00:22:57</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 9">☆</button><span class="ln" aria-hidden="true">9</span><span class="ts">[09:41:02.881] </span><span class="delta">+0.7ms </span>rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 10">☆</button><span class="ln" aria-hidden="true">10</span><span class="ts">[09:41:02.940] </span><span class="delta">+59ms </span><span style="color:var(--ansi-2)">I (31) boot: ESP-IDF v4.4.6 2nd stage bootloader</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 11">☆</button><span class="ln" aria-hidden="true">11</span><span class="ts">[09:41:02.941] </span><span class="delta">+1.1ms </span><span style="color:var(--ansi-2)">I (31) boot: compile time 09:12:33</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 12">☆</button><span class="ln" aria-hidden="true">12</span><span class="ts">[09:41:02.942] </span><span class="delta">+0.6ms </span><span style="color:var(--ansi-2)">I (34) boot: chip revision: 3</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 13">☆</button><span class="ln" aria-hidden="true">13</span><span class="ts">[09:41:02.945] </span><span class="delta">+3.1ms </span><span style="color:var(--ansi-2)">I (37) boot.esp32: SPI Speed      : 40MHz</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 14">☆</button><span class="ln" aria-hidden="true">14</span><span class="ts">[09:41:02.946] </span><span class="delta">+0.9ms </span><span style="color:var(--ansi-2)">I (41) boot.esp32: SPI Mode       : DIO</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 15">☆</button><span class="ln" aria-hidden="true">15</span><span class="ts">[09:41:02.947] </span><span class="delta">+1.0ms </span><span style="color:var(--ansi-2)">I (45) boot.esp32: SPI Flash Size : 4MB</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 16">☆</button><span class="ln" aria-hidden="true">16</span><span class="ts">[09:41:02.980] </span><span class="delta">+33ms </span><span style="color:var(--ansi-2)">I (49) boot: Enabling RNG early entropy source...</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 17">☆</button><span class="ln" aria-hidden="true">17</span><span class="ts">[09:41:03.020] </span><span class="delta">+40ms </span><span style="color:var(--ansi-2)">I (53) boot: Partition Table:</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 18">☆</button><span class="ln" aria-hidden="true">18</span><span class="ts">[09:41:03.021] </span><span class="delta">+0.6ms </span><span style="color:var(--ansi-2)">I (56) boot: ## Label            Usage          Type ST Offset   Length</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 19">☆</button><span class="ln" aria-hidden="true">19</span><span class="ts">[09:41:03.022] </span><span class="delta">+1.3ms </span><span style="color:var(--ansi-2)">I (63) boot:  0 nvs              WiFi data        01 02 00009000 00006000</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 20">☆</button><span class="ln" aria-hidden="true">20</span><span class="ts">[09:41:03.023] </span><span class="delta">+0.7ms </span><span style="color:var(--ansi-2)">I (70) boot:  1 phy_init        RF data          01 01 0000f000 00001000</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 21">☆</button><span class="ln" aria-hidden="true">21</span><span class="ts">[09:41:03.024] </span><span class="delta">+1.1ms </span><span style="color:var(--ansi-2)">I (77) boot:  2 factory          factory app      00 00 00010000 00100000</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 22">☆</button><span class="ln" aria-hidden="true">22</span><span class="ts">[09:41:03.090] </span><span class="delta">+66ms </span><span style="color:var(--ansi-2)">I (85) boot: End of partition table</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 23">☆</button><span class="ln" aria-hidden="true">23</span><span class="ts">[09:41:03.120] </span><span class="delta">+30ms </span><span style="color:var(--ansi-2)">I (89) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=1f3a0h (127904) map</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 24">☆</button><span class="ln" aria-hidden="true">24</span><span class="ts">[09:41:03.121] </span><span class="delta">+1.2ms </span><span style="color:var(--ansi-2)">I (95) esp_image: segment 1: paddr=0002f3c8 vaddr=3ffb0000 size=03d6ch ( 15724) load</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 25">☆</button><span class="ln" aria-hidden="true">25</span><span class="ts">[09:41:03.122] </span><span class="delta">+0.8ms </span><span style="color:var(--ansi-2)">I (101) esp_image: segment 2: paddr=0003313c vaddr=40080000 size=0d46ch ( 54380) load</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 26">☆</button><span class="ln" aria-hidden="true">26</span><span class="ts">[09:41:03.180] </span><span class="delta">+58ms </span><span style="color:var(--ansi-2)">I (109) boot: Loaded app from partition at offset 0x10000</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 27">☆</button><span class="ln" aria-hidden="true">27</span><span class="ts">[09:41:03.200] </span><span class="delta">+20ms </span><span style="color:var(--ansi-2)">I (115) cpu_start: Pro cpu up.</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 28">☆</button><span class="ln" aria-hidden="true">28</span><span class="ts">[09:41:03.201] </span><span class="delta">+1.0ms </span><span style="color:var(--ansi-2)">I (118) cpu_start: Starting app cpu, entry point is 0x40081234</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 29">☆</button><span class="ln" aria-hidden="true">29</span><span class="ts">[09:41:03.300] </span><span class="delta">+99ms </span><span style="color:var(--ansi-3)">W (312) phy_init: failed to load RF calibration data</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 30">☆</button><span class="ln" aria-hidden="true">30</span><span class="ts">[09:41:03.301] </span><span class="delta">+1.1ms </span><span style="color:var(--ansi-2)">I (350) wifi:mode : sta (aa:bb:cc:dd:ee:ff)</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 31">☆</button><span class="ln" aria-hidden="true">31</span><span class="ts">[09:41:03.302] </span><span class="delta">+0.9ms </span><span style="color:var(--ansi-2)">I (352) wifi:create wifi task: task prio 23 on CPU 0</span></div>
+            <div class="line tx"><button type="button" class="bm" aria-label="Bookmark line 32">☆</button><span class="ln" aria-hidden="true">32</span><span class="ts">[09:41:03.410] </span><span class="delta">+108ms </span>→ AT+CWMODE=1</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 33">☆</button><span class="ln" aria-hidden="true">33</span><span class="ts">[09:41:03.470] </span><span class="delta">+60ms </span>OK</div>
+            <div class="line rx bookmarked"><button type="button" class="bm" aria-label="Bookmark line 34" aria-pressed="true">★</button><span class="ln" aria-hidden="true">34</span><span class="ts">[09:41:04.020] </span><span class="delta">+550ms </span><span style="color:var(--ansi-2)">I (1288) gps: fix=3 sats=9 lat=31.2304 lon=121.4737</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 35">☆</button><span class="ln" aria-hidden="true">35</span><span class="ts">[09:41:04.021] </span><span class="delta">+1.0ms </span><span style="color:var(--ansi-2)">I (1290) gps: hdop=0.9 speed=0.02</span></div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 36">☆</button><span class="ln" aria-hidden="true">36</span><span class="ts">[09:41:04.500] </span><span class="delta">+479ms </span>temp=23.6 hum=41</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 37">☆</button><span class="ln" aria-hidden="true">37</span><span class="ts">[09:41:05.000] </span><span class="delta">+500ms </span><span style="color:var(--ansi-4)">I (1988) gps: sentence=$GPGGA,094105.00,3113.824,N,12128.422,E,1,09,0.9,12.4,M</span></div>
+            <div class="line tx ai"><button type="button" class="bm" aria-label="Bookmark line 38">☆</button><span class="ln" aria-hidden="true">38</span><span class="ts">[09:41:05.120] </span><span class="delta">+120ms </span><span class="ai-tag">AI</span>→ AT+CIFSR</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 39">☆</button><span class="ln" aria-hidden="true">39</span><span class="ts">[09:41:05.180] </span><span class="delta">+60ms </span>192.168.1.42</div>
+            <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 40">☆</button><span class="ln" aria-hidden="true">40</span><span class="ts">[09:41:05.181] </span><span class="delta">+0.8ms </span>OK</div>
+          </div>
+        </div>
+
+        <aside class="command-panel" aria-label="Commands">
+          <div class="command-head">
+            <select aria-label="Group">
+              <option>Demo board</option>
+              <option>GPS</option>
+              <option>Default</option>
+            </select>
+            <button type="button" class="chip">Edit</button>
+            <button type="button" class="chip" title="New group">+</button>
+            <button type="button" class="chip" aria-label="Open the command list in its own window" title="Open the command list in its own window">⧉</button>
+          </div>
+          <ul class="command-list">
+            <li class="command"><button type="button" class="command-send" title="AT+GMR"><span class="command-name">version</span><span class="command-text">AT+GMR</span></button><button type="button" class="chip" aria-label="Edit version">Edit</button></li>
+            <li class="command current"><button type="button" class="command-send" title="AT+CWMODE=1"><span class="command-name">wifi sta</span><span class="command-text">AT+CWMODE=1</span></button><button type="button" class="chip" aria-label="Edit wifi sta">Edit</button></li>
+            <li class="command"><button type="button" class="command-send" title="AT+CIFSR"><span class="command-name">ip</span><span class="command-text">AT+CIFSR</span></button><button type="button" class="chip" aria-label="Edit ip">Edit</button></li>
+            <li class="command"><button type="button" class="command-send" title="AT+RST"><span class="command-name">reset</span><span class="command-text">AT+RST</span></button><button type="button" class="chip" aria-label="Edit reset">Edit</button></li>
+            <li class="command"><button type="button" class="command-send" title="$GPGGA"><span class="command-name">gps once</span><span class="command-text">$GPGGA</span></button><button type="button" class="chip" aria-label="Edit gps once">Edit</button></li>
+            <li class="command"><button type="button" class="command-send" title="01 03 00 00 00 01"><span class="command-name">modbus read</span><span class="command-text">hex 01 03 00 00 00 01</span></button><button type="button" class="chip" aria-label="Edit modbus read">Edit</button></li>
+          </ul>
+          <div class="command-foot">
+            <button type="button" class="chip">+ Add</button>
+            <span class="spacer"></span>
+            <button type="button" class="chip" title="Send the commands of this group in order">▶ Run all</button>
+          </div>
+        </aside>
+      </div>
+
+      <form class="send-panel" onsubmit="return false">
+        <div class="send-input-wrap">
+          <textarea class="send-input" rows="3" aria-label="Send" spellcheck="false" placeholder="Data to send · Enter sends, Shift+Enter adds a line, ↑ recalls history">AT+CWMODE=1</textarea>
+          <div class="resize-handle" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the send box (or use ↑/↓)" title="Drag to resize the send box (or use ↑/↓)" tabindex="0"></div>
+        </div>
+        <div class="send-controls">
+          <div class="send-row">
+            <label class="check"><input type="checkbox">Hex</label>
+            <select aria-label="Line ending" title="Line ending">
+              <option>None</option>
+              <option>\n</option>
+              <option selected>\r\n</option>
+              <option>\r</option>
+            </select>
+          </div>
+          <div class="send-row" title="Send the data again and again at this interval until stopped">
+            <label class="check"><input type="checkbox">Timed</label>
+            <input class="interval-input" inputmode="numeric" aria-label="Interval (ms)" value="1000" disabled>
+            <span class="muted">ms</span>
+          </div>
+          <div class="send-row">
+            <button type="button" class="file-button" title="Send a file">File</button>
+            <button type="submit" class="primary send-button">Send</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="statusbar" role="status">
+        <span class="state open">COM3 · Open</span>
+        <button type="button" class="chip" aria-pressed="true" title="Reopen the port by itself when the device comes back">Auto-reconnect</button>
+        <button type="button" class="chip" aria-pressed="true" title="Let AI agents (MCP) use this session. Lines they send are marked AI.">AI access</button>
+        <span>RX 1240 · TX 86</span>
+        <span class="signals">
+          <button type="button" class="signal out on" aria-pressed="true" title="DTR (Data Terminal Ready): click to toggle · 1">DTR</button>
+          <button type="button" class="signal out off" aria-pressed="false" title="RTS (Request To Send): click to toggle · 0">RTS</button>
+          <button type="button" class="signal out" title="Send a BREAK (250 ms)">BRK</button>
+          <button type="button" class="signal out sequence" title="Timed DTR/RTS sequence">⏱</button>
+          <span class="signal in on" role="img" aria-label="CTS (Clear To Send): 1" title="CTS (Clear To Send)">CTS</span>
+          <span class="signal in on" role="img" aria-label="DSR (Data Set Ready): 1" title="DSR (Data Set Ready)">DSR</span>
+          <span class="signal in off" role="img" aria-label="RI (Ring Indicator): 0" title="RI (Ring Indicator)">RI</span>
+          <span class="signal in off" role="img" aria-label="CD (Carrier Detect): 0" title="CD (Carrier Detect)">CD</span>
+        </span>
+        <span class="spacer"></span>
+        <button type="button" class="link" title="MCP server (lets AI agents use the ports)"><span class="dot open" aria-hidden="true"></span>MCP :9633</button>
+      </div>
+    </main>
+  </div>
+
+  <div class="approval-backdrop" id="approval" hidden>
+  <div class="approval card" role="alertdialog" aria-modal="true" aria-labelledby="approval-title">
+    <h2 id="approval-title">An AI agent wants to make a change</h2>
+    <p><code class="approval-tool">io.write</code> On COM3</p>
+    <pre class="approval-detail">"AT+RST\r\n" (8 bytes)</pre>
+    <p class="muted">Unanswered requests are refused after 60 s. <span>2 more waiting</span></p>
+    <div class="row approval-actions">
+      <button type="button" class="primary">Allow</button>
+      <button type="button">Allow for this session</button>
+      <button type="button">Deny</button>
+    </div>
+  </div>
+  </div>
+</div>
+
+<script>
+  const embedded = new URLSearchParams(location.search).has('embed') || window.self !== window.top;
+  if (embedded) document.body.classList.add('embed');
+  const root = document.documentElement;
+  const dark = document.getElementById('theme-dark');
+  const light = document.getElementById('theme-light');
+  const search = document.getElementById('toggle-search');
+  const approval = document.getElementById('toggle-approval');
+  const searchbar = document.getElementById('searchbar');
+  const approvalBox = document.getElementById('approval');
+
+  function setTheme(theme) {
+    root.dataset.theme = theme;
+    dark.setAttribute('aria-pressed', String(theme === 'dark'));
+    light.setAttribute('aria-pressed', String(theme === 'light'));
+  }
+  dark.addEventListener('click', () => setTheme('dark'));
+  light.addEventListener('click', () => setTheme('light'));
+
+  function toggle(button, box) {
+    const next = box.hidden;
+    box.hidden = !next;
+    button.setAttribute('aria-pressed', String(next));
+  }
+  search.addEventListener('click', () => toggle(search, searchbar));
+  approval.addEventListener('click', () => toggle(approval, approvalBox));
+
+  const log = document.querySelector('.log');
+  log.scrollTop = log.scrollHeight;
+</script>
+</body>
+</html>

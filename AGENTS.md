@@ -7,6 +7,28 @@
 
 Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
+## HTTP 查询缓冲与断网队列（2026-12-11 定版）
+
+- **归属**：`packages/utils/src/modules/httpOffline.ts`，复用已有 `modules/dexie.ts` 的 `DexieStore`（`dexie` 早已是 `packages/utils` 依赖）。唯一接线点是 `http.ts` 的 `RequestBuilder.execute`，运行时为全局单例。
+- **Worker 独立运行**：IndexedDB 与加密全部在 `httpOffline.worker.ts`（`new Worker(new URL(...), { type:"module" })`）；主线程只做网络请求与本轮重放编排。Worker 初始化时经 `wasmScriptUrl` 独立 `fetch + Blob import` 同一份 wasm 加密模块，**不引入第二套 JS 加密**。Worker 不可用 / wasm 脚本地址缺失 / 加密桥未安装时直接关闭落盘（不退回主线程明文），`workerFailed` 只告警一次。
+- **三层开关**：app.yaml `httpConfig.offline.enable`（总开关，默认 false）→ `offline.buffer` / `offline.queue`（能力默认值）→ 请求级 `http.get(url).buffer(false)` / `http.post(url).offlineQueue(false)`；`createHttp({ offline })` 可按实例覆盖。**关闭的实例只影响自己，不会拆除已启用的全局运行时。**
+- **查询缓冲**：GET/HEAD（仅 json/text 响应）成功写 IndexedDB，key = `userId|method url?params`（开启加密后取 SHA-256，避免查询串明文落盘）；网络失败（无响应 / 连接被拒 / 超时）回读，响应头 `x-http-offline: cache` 供页面识别「离线缓存」。默认 24h、200 条上限、按用户隔离，二进制响应与超过 2MB 的 JSON 不缓存。
+- **落盘加密（默认开）**：缓存响应体与队列请求体在 Worker 内用 wasm AES 加密后才写 IndexedDB，密钥复用 `storageConfig.key`；队列的 url/查询串/参数/body/自定义头整体加密，只留 `label`（去掉查询串的路径）给日志。主线程桥必须提供 `wasmScriptUrl`（core 在 `installWasmCryptoBridge` 传入 `options.cryptoUrl ?? DEFAULT_CRYPTO_URL`）。**加密桥 / key / wasm 地址缺失时拒绝落盘（不退回明文）**；密钥轮换导致解不开的条目直接丢弃。注意密钥随前端下发，这层只防 DevTools/磁盘直接翻看，不能替代服务端鉴权。
+- **断网队列**：仅写请求、且仅「确定断开」（断网 / 连接被拒，不含超时）时入队（4xx/5xx 与超时都不入队，避免请求可能已处理后重放），返回成功信封 + `x-http-offline: queue` 与 `{queued,queueId}`；恢复网络后自动重放（online 事件 + 任意成功请求触发，`drainDelay` 默认 1s）。重放时 401/403/408/429/5xx 计入重试（默认 3 次）、其余 4xx 直接丢弃；默认 100 条上限、按用户隔离；FormData/Blob/ArrayBuffer 不入队；主动取消既不回缓存也不入队。
+- **对外 API**：`flushHttpOfflineQueue()` 手动补交，`getHttpOfflineStatus()` 读 `{enabled,online,pending,cached}`，`useHttpOffline()` 返回响应式状态，`clearHttpOfflineData()` 清缓存与队列；`app.yaml httpConfig.offline.enable` 为 false 时全部 no-op。
+- **默认关闭是刻意取舍**：监控类页面在后端超时时回读旧数据会被误当成实时值。需要离线能力时在具体应用 yaml 打开 `enable: true`，或只对个别 GET 用 `.buffer(true)`。验收探针与证据见 `temp/http-offline-probe/`（16/16：在线新鲜数据、缓存落库且为密文、Worker 确实已启动、4xx 不入队、超时不入队、断网回缓存、写请求入队且为密文、FormData 不入队、取消不回缓存、恢复自动补交、关闭开关 no-op）。
+
+## Re* 组件 layout 约定（2026-12-11 起）
+
+- **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea）、`ReTab`（layout 为 variant 新名：el/element/capsule/koi/icon/underline）、`ReInput`（el/modern）、`ReDialog`（el/modern）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
+- **不是 el 基座但有视觉分档的组件同样用 `layout`**：`ReButtonGroup`（el/compact，density 保留兼容）、`ReTree`（el/koi，默认 el）、`ReTrend`（el/modern，默认 modern）、`RePassword`（el/modern）。
+- `RePassword` 2026-12-09 的 `index.ts` 临时 input shim 已替换为真实组件（ReInput + type=password + 明文切换）。
+- 已按该约定收敛的自绘组件：`ReCard`（el/simple）、`ReSearch`（el/modern）、`ReSwitch`（el/card/modern/square/popover/radio）。
+- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReEmptyState`（空态/加载）≠ `ReErrorState`（失败+重试）；`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。`ReSettingsDialog` 仅 `PaperComposeView` 一处业务使用，可作为 `ReDialog` 的 settings 预设再评估。
+- **ReDatePicker** 已给弹层补 `popper-class="koi-date-picker-popper"` 与 koi 日历样式（teleport 到 body，必须非 scoped）。
+- **ReRibbon** 已有 `type`（primary/success/warning/danger/info）与 `color`，无需新增。
+- **ReDialog layout="settings"**（2026-12-11）：设置面板已抽成 `ReSettingsDialog/SettingsPanel.vue`，`ReDialog` 新增 `layout="settings"` + `settings` 数据 prop（sections/active/searchable/searchPlaceholder/emptyText/bodyHeight）与 `settings-active / settings-row / settings-reset` 事件；`ReSettingsDialog` 降为兼容包装（内容复用 SettingsPanel），业务可全部改用 ReDialog。**尚未删除 ReSettingsDialog 的 docs/install 登记**，等 docs catalog 清理时一并移除。
+
 ## dev server 起不来先查磁盘（2026-12-08 实证）
 
 - **现象**：vite 的 HTTP 请求全部 200，`/src/main.ts` 也能取到，但应用**永不挂载**——`#app` children=0、`#app-loader` 常驻、浏览器控制台报 `Failed to fetch dynamically imported module: .vite-cache/deps/framework-XXXX.js`，随后 `.vite-cache/deps` 目录消失或只剩 `deps_temp*`。
@@ -47,6 +69,9 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **一次性明文的清空点（2026-12-07 修）**：`select()` **每次**选中都 `clearRevealed()`（点回同一条也不能复活）；筛选 watch 必须包含 `filter.status`（漏了它，切换状态筛选后 Secret 仍留在屏上）。
 - **列表排序**：`useCredentials.sortBy`（`urgency|usage|name|created`），排序统一走 `sortRows()`，**入库顺序与界面顺序共用一套**；`urgency` 用状态机优先级，`usage` 按额度消耗比例降序。
 - **批量操作**：多选态只作用于筛选后的可见行；批量停用/重置额度/删除都走 `confirmThen`（删/停用必须确认），逐条执行并汇总「成功 N / 失败 M + 前两条原因」，不因单条失败中断整批。
+- **实时推送：SSE + Socket 双全局并存（2026-12-11 定版）**：`composables/useOAuthRealtime.ts` **同时订阅两条通道**（`useSocketService()` 全局 socket + `createSseService({ path: "/api/accounts/events" })` 账号模块自建 SSE），任一可用即生效——只挑一条会在「socket 地址不可达 / SSE 未部署」时整条链路静默失效（实测 dev 里全局 socket 连的是 `ws://<前端origin>/`，vite 无该代理，必须靠 SSE 兜底）。订阅键固定 `("account", "credential-changed" | "credential-stats")`；后端在 `AccountEventSseService.broadcast` **单一广播点**同时投递 SSE 与 `SocketSessionTemplate.broadcast("message", json)`，信封统一 `{module,event,data,timestamp}`。变更事件只带动作名（不带凭据内容），前端 400ms 防抖后 `reload({ silent: true })`——**silent 不置 loading**，否则实时刷新会闪骨架/转圈。统计事件只带数据事实（total/expired/quotaExhausted/owners/activeOwners/callCountSum），**状态推导仍只在前端 `badgeOf` 一处**，不复制状态机。数字带显示「实时 · 活跃用户 N」（`.oc-band__live`），未连上时不显示该标记（不伪造连接态）。
+- **窄屏与行内快捷操作（2026-12-11 补）**：`< 1280px` 用 `is-narrow` 类把三栏改单列（`.oc-wrap.is-narrow .oc { grid-template-columns: 1fr }`，rail 限高 56vh、外层滚动）；数字带各状态项是 `<button>`，点击直接 `filter.status = 该状态`；列表行 hover 出现「复制」按钮（`@click.stop` 防触发行选中）；额度 ≥90% 未用尽时 `badge.quotaWarn` 用 `--sev-p3-text` 预警（用尽才用 `--sev-p2`）。
+- **邮件验证码登录（2026-12-11 补齐前端入口）**：`packages/theme/.../login/components/ReLoginForm.vue` 的登录方式由「账号密码 / 短信」扩为三态（账号密码 / 短信 / 邮箱），邮箱模式调用 `@repo/core` 已有的 `sendEmailCode({ email, bizType: "login" })` 与 `emailLogin({ email, code })`（后端 `/v2/email/send|login`，码存 KV `verify:code:EMAIL:login:<email>`，值 `<reservation>:<code>:<state>`）。**可用性判据**：后端没有短信那种「发信账号可用」的派生开关（`SmsDeliveryCapability` 的对应物），按「有 `other.emailLogin.enable` 就用、没有默认开放」处理，真没配 SMTP 时由发码接口返回可读错误（不整块隐藏入口）。**验收注意**：邮箱登录的 `findEnabledByEmail` 查「`sys_user_email = ?` 且 `sys_user_status = 1`」，而 monitor 宿主连的是 `monitordb`——该库 `sys_user` 的 admin 没有邮箱（带邮箱的是 `system` 库那份），直接测会报「该邮箱未注册或账号已被禁用」；测前先给当前宿主库用户补邮箱，验后还原（本次已按此跑通 6/6）。
 - **首载骨架与失败态（2026-12-06 增强）**：`useCredentials` 的 `bootstrapped` 区分「还没拉过数据」与「确实没有数据」——首载前列表与总览数据卡显示骨架（`.oc__skrow` 独立类名 + 骨架，不闪「还没有凭据」假空态）；整表失败（两类都没拿到）用 `@repo/ui/re-error-state`（不手搓 alert）；**单类失败**用 `.oc__partial` 细条提示失败项并可重试，成功的另一类照常显示（`partialErrors` 别再吞掉）。
 - **状态筛选与明文示例（2026-12-06 增强）**：列表新增状态筛选（`.oc__sf` 药丸：全部/有效/即将到期/已过期/停用，与 `badgeOf` 状态机同源），**必须用独立类名 `.oc__sf`，不得复用种类页签 `.oc__tab`**（审计按 `.oc__tab` nth 索引锁定种类页签）。检视区「复制示例」在一次性明文仍在手时复制「含真实 Secret 的可运行示例」（替换 `<your-secret>`），可视示例仍用占位、不在页面重复露明文。
 - **样式只用 koi 令牌**（`packages/theme/src/styles/tokens.css`）：颜色走 `--brand-*` / `--bg-*` / `--text-*` / `--border-*` / `--pulse-*` / `--sev-p*` / `--status-*`，禁止 hex 字面量；状态色与「到期」语义对应（有效=`--pulse-online`、即将到期=`--pulse-unknown`、已过期=`--pulse-alarm`、停用=`--pulse-offline`）。
@@ -199,6 +224,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜（2026-11-23 collect 调度台 P1 验收实证）：
 
 - **ReTable** 默认引擎是 vxe-table：行选择器用 `.vxe-body--row`，`.el-table__body tr` 落空；除非页面显式传 `engine="element"`。
+- **ReTable 的 vxe 右键菜单（`context-menu`）在 Playwright 下可能不弹（2026-12-11 数据库管理页实证）**：vxe 的 `cell-menu` 走 `document` 级 `contextmenu` 派发（`@vxe-ui/core` 的 `eventStore`），真实右键与合成 `contextmenu` 都没能让它 emit；直接 `$emit('cell-menu', …)` 能正常开出 9 项菜单，手工调 `handleGlobalContextmenuEvent` 也能开。**验收不要断言这条右键路径**，改走同一份实现的其它真实入口（如勾选行 + 工具栏「删除选中的 N 行」），也不要用内部 `$emit` 冒充用户操作；是否为用户侧缺陷需在有头浏览器里人工复核后再定。
 - **ReTable 勾选列默认长出（dragSelect 默认开启）**：`selectionEnabled = config.selection.enable ?? (dragSelectEnabled || showSelection || selection===true)`，而 `dragSelect`（左键拖框复选）默认 true——只传 `:show-selection="false"` 压不住，表头仍渲染勾选列。不要勾选列必须显式 `:config="{ selection: { enable: false } }"`（2026-11-24 设备同步双页签实证：执行记录页签残留表头勾选框）。
 - **ReButton** `layout="square"` 走自绘 Square 布局：真实类名 `button.rs-btn.rs-btn--<type>`（如 danger → `.rs-btn--danger`），没有 `el-button--danger`；`tip` 不保证落成 aria-label，优先按类名定位。
 - **ReInputNumber** 默认 modern 布局：输入框是 `.rm-number__input`，aria-label 落在根容器上。
@@ -297,6 +323,15 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **一份实现一个容器**：收发界面在 `pages/account/src/account/components/MailboxWorkspace.vue`，容器是 `views/MailboxView.vue` 的 **`ReLayout`**（`storage-key="mailbox.layout.v1"`，侧栏可拖拽/记忆宽度），挂 `/account/mailbox?accountId=`（宿主 `apps/vue-support-monitor-starter/src/router/index.ts` 的「账号管理」组，rank 7）。账号页「打开邮箱 / 打开短信」一律 `router.push` 到该页，**抽屉已删除**（原 `MailboxDrawer.vue`）。改邮箱只改 Workspace。
 - **侧栏账号列表按「收发能力」过滤，不按单一 kind**：`MailboxView.isMailboxCapable()` 收 `EMAIL` / `SMS` / `PHONE` / `isTempMail()` / `isTempPhone()` 且 `status!==0`；判据与后端 `AccountInboxProvider` 一致。账号**增删改仍归账号资产页**（唯一门户），邮箱页只做展示/搜索/进入。
 - **工作台内部只有两栏**：文件夹是顶部**横排页签**（`.mb-folders` 为 `flex-direction: row` + 横向滚动），下面 `.mb-list` + `.mb-reader`；外层分栏由 `ReLayout` 提供，**不要再自绘 `aside.mb-folders` 竖排文件夹轨或 `.mb-body` 三栏外壳**。
+- **列表视图设置（密度 / 预览行数，2026-12-11）**：第二行工具栏右端方形按钮（`aria-label="列表视图设置"`）展开 `.mb-view-panel`，两段 `ReSegmented`——密度（舒适 / 紧凑）、预览行数（关 / 1 行 / 2 行）。偏好存 `localStorage["koi-account-mailbox-view:<userId>"]`（`getUserInfo()` 取 userId，跨会话记忆，隐私模式静默跳过）。生效点是**列表根类** `.mb-list.is-compact`（行上下 padding 收紧、预览字号收一档）与 `.mb-preview.is-lines-1|2`（`-webkit-line-clamp`）；预览行数为 0 时整块 `v-if` 不渲染。**不要改成内联 style 控制行数**（Vue `:style` 的连字符属性在 TS 下易报类型问题），用类名。
+- **配色只用 koi 卡片令牌，禁止 Element 局部色（2026-12-11 用户纠正）**：邮箱页曾混用 `--el-color-primary`(蓝 #1877ff)/`--el-color-primary-light-9`/`--el-color-success|warning|danger`，导致与 koi 紫色品牌 + 卡片底色不协调（「水平/垂直方向颜色变化不对」）。定版映射：产品栏与面板底 `--bg-container`、交互底 `--bg-hover`、选中/激活 `--brand-50`、品牌前景 `--brand-500/600`、徽标计数 `--brand-500` + `--text-inverse`、告警 `--status-warning` + `--sev-p2-bg`。**`grep "el-color-"` 在邮箱页必须为 0**（`--el-` 只允许出现在经 koi 主题映射的通用组件内部）。
+- **加载态复用 `@repo/ui/re-loading`（2026-12-11 用户口径）**：禁止手搓 `<ReIcon name="Loading" class="spin">` + 文案，统一 `<ReLoading :loading="true" text="…" />`（koi 主题带 spinner 与 `role=status`）。
+- **列表行是自绘两行堆叠（2026-12-11 用户定版：除配色外像素级）**：`ReTable`/`ReTableColumn` 已彻底移除（`grep '<ReTable' = 0`），改用 `.mb-rows > .mb-row`，多选由 `selectedIds` + 行内 checkbox 承担。行解剖照搬 `ui/views/mail-list-pane.slint`：**行高 96 = row-top 8 + sender-line 22 + line-gap 5 + subject-line 22 + line-gap 5 + detail-line 20 + row-bottom 14**；**padding 8/16/14/20**（左 20 = avatar x）；**头像 38，avatar-top 12（row-top+4）**；**正文 x = 32 + avatar-size = 70**，与头像间距 12；未读点 8px 圆 left 8；勾选 14px **绝对定位**不占布局（Flectar 无常驻勾选列），悬停或 `.is-checked` 才显示；预览 `min-height:20; line-height:20; margin-top:5`。**紧凑密度 = Flectar `dense`：行高 44、头像 28、单行、隐藏预览**（不是简单缩 padding）。分组行 40/44、选择工具条 44（36+8）同源。
+- **空态用紧凑文本态，不用 ReTable 默认大插画**：`<template #empty><ReEmpty layout="modern" :description="emptyText" /></template>`；ReTable 默认 `layout="plot"` 会画大尺寸插图，在邮箱列表里非常突兀。
+- **侧栏分组要有 overline**：`.fmail-side__overline`（10.5px→11px、600、`letter-spacing .06em`、`--text-tertiary`），对标 Flectar 侧栏的 `ACCOUNTS` 小标。
+- **Flectar 像素度量表（2026-12-11 用户要求「像素级完全复刻」，来源为其仓库源码，不是猜）**：`ui/design-system.slint` 的 `LayoutMetrics`——product-rail 56、sidebar 230、list-pane 390、divider 1、detail-min 300、icon 18、small-icon 16、sidebar-inset 12、content-inset 12、list-row-inset 12、desktop-mail-toolbar-height 64、small/medium/control-height 32/36/40、corner-base 10（container-radius 10 / corner-radius 8 / small-radius 6）、focus-ring 3；`ui/typography.slint` 的 `TypeScale`（12px 基准）——micro 10 / overline 11 / caption 12 / secondary 13 / body 14 / body-large 15 / title 21；`ui/components/sidebar-row.slint` 的 `SidebarStyle`——row-height 32、row-gap 2、group-label-height 28、group-label-below 4、icon-left 22、label-offset 30、branch-indent 16、label=body(14) 且 normal 500 / selected 600。
+  落点：这些值以 `--fm-*` 自定义属性集中声明在 `MailboxView.vue` 的 `.fmail`（页面级，不外溢），`MailboxWorkspace.vue` 通过 DOM 继承直接消费（列表宽、预览字号、行内边距）。**颜色不照搬 Flectar**（它的 page-bg `#f2f2f0`/primary `#0969da` 会与 koi 紫冲突），只照搬几何与排版；唯一例外是 `MailItemPalette` 的**内容语义色**（收件箱 `#2f9cf4`、星标 `#f5b301`、已发送 `#00a8f3`、垃圾 `#f59e0b`、删除 `#ff5b4d`、归档 `#8b5cf6`、草稿 `#d946ef`、文件夹 `#22a06b`），以 `--fm-inbox/starred/sent/spam/trash/archive/drafts/folders` 声明。
+  证据入口：`temp/mailbox-accept/pixel-check.mjs`（逐项断言 computed 几何=上面数值，输出 `==== PIXEL n/m ====` 与 `pixel.json`），源码依据留在 `temp/mailbox-accept/flectar-*.slint`。
 - **缓存优先**：进入工作台只读 IndexedDB（`composables/mailboxCache.ts`，`@repo/utils` 的 `IndexedDBStore`，库名 `koi-account-mailbox-<userId>`），**不自动建 IMAP 连接**；只有点「同步」或打开某封邮件才发远程请求。首次进入是「本机还没有缓存，点同步拉取」提示，不能显示成「没有邮件」。
 - **缓存内容**：邮件摘要与详情（含正文 / 附件元数据 / 内嵌图）、概览（文件夹清单）、每文件夹同步水位；**不存**附件字节、`.eml` 原文、任何凭据。按用户隔离，30 天过期，单文件夹上限 500 封。
 - **写操作回写缓存**：已读 / 删除 / 移动都要同步本地缓存（写回或删除），否则离线看到的是旧状态。
@@ -336,7 +371,29 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **判据（发现即报警）**：共享目录里的文件出现「占位 / 丢失 / 最小状态 / 不影响普通行为」这类自述注释，或实现里出现本地自增 `seed += 1` 式的假置顶、`dockStackIndex = ref(0)` 式的死堆叠。**桩必须当缺陷处理，不能当「暂可用」保留。**
 - **修法**：按验收通过的原实现完整还原；被删的原始版式（template/style）可从 `git log --all -S "<标志性类名>" -- <path>` 找到历史 blob 作基线，不要凭记忆重写样式。
 - **验收口径**：还原后必须重跑行为等价探针（`temp/ui-window-shell/probe.mjs` 38/38）与渲染等价探针（`probe3.mjs` 18/18），再跑真实浏览器验收；只跑类型检查不足以发现桩（桩的类型是完备的）。
-- **连带坑**：同一轮复核还发现模板站 `src/router/index.ts` 引用了从未存在的 `views/RequestConsole.vue`（他人已提交未完成），整站 dev server 500 起不来。此时验收改用隔离宿主 `temp/ui-window-shell/host/`（自建 vite 工程 + 按 `uiExplicitAliases()` 规则生成 `@repo/ui/re-*` 别名），**不要去改他人未完成的代码来让站点起来**。
+- **连带坑（2026-12-11 已修复，保留历史）**：同一轮复核还发现模板站 `src/router/index.ts` 引用了从未存在的 `views/RequestConsole.vue`（他人已提交未完成），整站 dev server 500 起不来。当时验收改用隔离宿主 `temp/ui-window-shell/host/`（自建 vite 工程 + 按 `uiExplicitAliases()` 规则生成 `@repo/ui/re-*` 别名），**不要去改他人未完成的代码来让站点起来**。→ 现已在源码里补齐四个展厅页（见下一条），该宿主管道仍可作为同类事故的应急手段保留。
+
+## 模板站四个展厅页的实现归属（2026-12-11 定版）
+
+`apps/vue-support-template-starter/src/router/index.ts` 里曾被引用却不存在的四页，现已全部是真实实现：
+
+- **请求调试台**（`/request-console` → `views/RequestConsole.vue`，文档站自有）：左侧方法 / 地址 / 查询参数 / 请求头 / 请求体，右侧「响应 / 代码 / 响应头」三页签。代码页签由同一份配置实时生成等价 `fetch`（改方法后代码跟着变），点「发送请求」用浏览器真实发起 HTTP 并回显真实状态码、`performance.now()` 耗时、响应头与响应体（JSON 自动美化），跨域 / 超时按浏览器原始错误显示，最近 8 次请求带状态码与耗时。默认地址取 `location.origin + '/'`，离线也能真跑。
+- **三个能力验收台**（`/re-table-lab`、`/re-remote-select-lab`、`/re-relation-graph-lab` → **复用 `pages/monitor/src/views/` 里的真实实现**）：文档站只挂路由，不为它们写第二份源码（R4）。接线 = `vite.config.ts` 的 `alias["@pages/monitor"] = "pages/monitor"` + `tsconfig.json` 的 `@pages/monitor`/`@pages/monitor/*` paths（与 `@pages/bigscreen` 同款）。
+- **monitor 验收台不再依赖全局注册**：`ReTableLab.vue` / `ReRelationGraphLab.vue` 原先只用 `<ReTable>` / `<ReRelationGraph>` 而没导入（monitor 宿主里由 `installUi` 全局注册，所以自己跑得通）；换到文档站（只注册 3 个组件）就渲染成未知标签、内容为空。已补显式 `import ReTable from "@repo/ui/re-table"`、`import ReRelationGraph from "@repo/ui/re-relation-graph"`，两个宿主都能用。**新增验收页一律显式导入，不要靠全局注册。**
+- **验收口径**：四页真实浏览器 23/23 断言（请求调试台 7、表格台 4、远程组件台 6、关系图台 6），截图 `temp/reflowgraph-host/showcase-shots/01-04-*.png`，探针 `temp/reflowgraph-host/accept-showcase.cjs`。两个已知环境行为：① 首次访问带大依赖的页（ReTable/G6）会撞 dev 预构建 504，**reload 一次后正常**（探针内置该重试），不是页面缺陷；② 远程组件台的树是异步根节点，断言前必须轮询等 `.el-tree-node` 出现，固定 sleep 会假红。
+
+## 2.5D three.js 模型库（2026-12-11 定版）
+
+- **一套模型两处用**：`packages/ui/src/components/ThreeModels/`（子路径 `@repo/ui/three-models`，纯 three、不依赖 Vue 与主题，颜色由调用方传入）同时供 **ReFlowGraph 的 2.5D 内核**与 **SCADA / 组态页**使用，禁止两边各写一份几何。
+- **能力**：`buildNodeModel`（6 种流程节点造型 `slab` 卡片 / `pillar` 立柱 / `orb` 圆球 / `octa` 棱形 / `prism6` 六棱柱 / `stack` 叠板）、`buildEquipmentModel`（8 种设备 `pump` 离心泵 / `tank` 储罐 / `valve` 阀门 / `hx` 换热器 / `column` 塔器 / `fan` 风机 / `pipe` 弯管 / `water` 水面）、统一入口 `buildModel`、清单 `NODE_MODEL_OPTIONS` / `EQUIPMENT_MODEL_OPTIONS`；`ModelStage` 负责渲染器 / 相机 / 三点光 / 自适应 / 批量增删与释放（页面因此不必 import three）。
+- **ReFlowGraph 接线**：`FlowNodeTypeDef.model` 是类型缺省，`node.data.model` 优先；`engine-25d` 的 `nodeModelKind()` 解析后，非 `slab` 走模型库，`slab` 仍走原卡片（带 Canvas 文字面）。非卡片模型的文字用**细窄胶囊**贴在节点上方空隙（节点纵向间距 84 − 卡片高 64 = 20px，标签高 22 刚好塞下）；**不要把标签做成整卡宽的面板**——实测会盖住整个模型，只剩上下两条边。
+- **必须记住的坑**：
+  - `ModelStage.add()` 末尾是 `render()` **不是** `clear()`：写成 `clear()` 会「加一个立刻释放一个」，页面一片空白且不报错（本轮真实踩到）。
+  - canvas 像素采样 / `toDataURL` 需要 `preserveDrawingBuffer: true`，否则 `drawImage(webglCanvas)` 恒为全透明（验收里表现为 `opaque=0`，很容易误判成「模型没画出来」）。
+  - `ModelOptions.dark` 要把 `color`/`structure` 提亮（1.18 / 1.55），否则深色主题下模型发黑；**且不要用 `--brand-500` 当唯一色源**——它在明暗两套里可能同值，暗色断言会测出 Δ=0，应把结构色绑到会变的 `--border-default`。
+  - 新增 `@repo/ui/three-models` 子路径要三处同步：`packages/ui/package.json` 的 `exports`、根 `tsconfig.json` 的 paths、以及各 app 自己的 `tsconfig.json`（app 的 `paths` 会整体覆盖根配置）。
+  - `install.ts` 里以别名登记、没有独立目录的组件（如 `ReLayoutTags` → `ReLayoutTabs`）会让 `docs.plugin.ts` 的 `sourceFile()` 抛「找不到 X 的公开实现」→ 整站 500；要在插件的 `sourceOverrides` 里补映射。**`uiAll.ts` 与 `install.ts` 必须逐字同集合**，另一会话每加一个组件都会让文档站起不来，起 dev 前先跑 `temp/check-ui-manifest.cjs`。
+- **展示页**：`apps/vue-support-template-starter` 的 `/three-models`（`views/ThreeModelsGallery.vue`）把两类模型摆成模型墙，可切换分组 / 自转 / 跟随明暗；验收 `temp/reflowgraph-host/accept-models.cjs`（9/9：模型墙像素与色数、6 与 8 张卡片、暗色 Δ≥8、25d 内核真实出模型、两页 0 错误），截图 `temp/reflowgraph-host/models-shots/`。
 
 ## 主机画像·分区组件扩展口径（2026-12-10）
 
@@ -348,3 +405,5 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **`PROFILE_SECTIONS` 与 `ProfileSection` 类型必须同步加**：类型是字面量联合，漏加会在 `pickProfileTab` 处编译失败；模板分支是 `v-if` / `v-else-if` 链，第一个分支是 `performance`，新增分支插在链里时注意别把 `v-if` 写成第二个。
 
 **通道数据缺口（组件里明写「通道未提供」而不是留白）**：进程列表的每进程 GPU/网络、CPU 每核/主频/温度/功耗、GPU 占用/温度/功耗、句柄总数/缓存/分页缓冲，后端尚未采集；`StartupItemVO` 的 `enabled` 三态（`null` = 该来源没有启用概念）与「服务描述/路径」同理，补后端前不要在界面编造数值。
+
+**五个画像分区已从空占位改为真实实现（2026-12-11）**：`ProfileGpus` / `ProfileSensors` / `ProfileMemoryModules` / `ProfileDiskIo` / `ProfileBatteries` 原先是被 git clean 事故删空后留下的占位桩，现按 `fetchHostProfileSection` 已有的 `gpus|sensors|memory-modules|disk-io|batteries` 端点重做，统一复用 `ProfileSectionShell`。**实机（host 68 / 194）能拿到的真实数据**：传感器（ACPI 热区 `THM0_0` 89.1℃）、内存条（`ChannelA-DIMM0` 8 GB DDR4 2667 MT/s Samsung 序列号）、电池（`System Battery` 97% charging）。**真实能力缺口要按原因呈现、不要写成「加载失败」**：GPU 回「EnumDisplayDevicesW 未枚举到显示适配器」归「该通道暂不可用」、磁盘 IO 回「未能打开任何 PhysicalDrive 查询性能；通常需要管理员权限」归「权限不足」，两者都是琥珀告警（`ProfileSectionShell.errorInfo` 已按语义分类，含 `/管理员权限|拒绝访问/`、`/未枚举到|未检测到|不支持/`）。「本机配置」卡的以太网按台账 `serverHostMac` / `serverHostPrivateIp` 精确定位链路（这台主机全走 VPN，物理网卡是 DOWN，用 `displayName` 关键词排除 WFP / QoS / Filter Driver 变体），磁盘优先取 `disks` 分区明细、取不到再回落台账总容量。

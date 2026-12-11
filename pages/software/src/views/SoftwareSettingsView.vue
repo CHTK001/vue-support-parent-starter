@@ -187,6 +187,7 @@ const GROUP_LABELS: Record<string, string> = {
   download: "下载策略",
   http: "HTTP 与代理",
   scan: "扫描策略",
+  check: "检查策略",
 };
 
 const groups = computed(() => {

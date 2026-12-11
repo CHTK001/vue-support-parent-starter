@@ -84,6 +84,14 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
         <span class="detail-label">SkyWalking Span ID</span>
         <span class="mono">{{ event.skywalkingSpanId }}</span>
       </div>
+      <div v-if="event.otelTraceId" class="detail-item">
+        <span class="detail-label">OTel Trace ID</span>
+        <span class="mono">{{ event.otelTraceId }}</span>
+      </div>
+      <div v-if="event.otelSpanId" class="detail-item">
+        <span class="detail-label">OTel Span ID</span>
+        <span class="mono">{{ event.otelSpanId }}</span>
+      </div>
       <div v-if="relativeMs !== undefined" class="detail-item">
         <span class="detail-label">相对首条</span>
         <span class="mono">+{{ msLabel(relativeMs) }}</span>

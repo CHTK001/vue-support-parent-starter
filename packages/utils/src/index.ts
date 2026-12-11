@@ -28,6 +28,7 @@ export * from "./modules/userDisplay";
 export * from "./modules/costMs";
 export * from "./modules/clipboard";
 export * from "./modules/dexie";
+export * from "./modules/httpOffline";
 export * from "./modules/scheduler";
 export * from "./modules/md5";
 export * from "./modules/queryCrypto";

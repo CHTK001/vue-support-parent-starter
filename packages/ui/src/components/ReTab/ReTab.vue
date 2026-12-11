@@ -49,6 +49,8 @@ const props = withDefaults(
      *   - "underline"：下划线页签（激活项主色文字 + 底部延伸下划线，可带计数 badge），
      *     用于属性停靠区等与 UI 稿对齐的轻页签
      */
+    /** 布局变体（layout 为新名，variant 保留兼容）：el/element=原生 el-tabs；capsule/koi/icon/underline=内置外观 */
+    layout?: "el" | "element" | "default" | "capsule" | "koi" | "icon" | "underline";
     variant?: "capsule" | "element" | "koi" | "icon" | "underline" | "default";
     /** koi / icon 布局的页签方向（默认 top） */
     tabPosition?: "top" | "right" | "bottom" | "left";
@@ -76,6 +78,13 @@ const props = withDefaults(
   },
 );
 
+/** 归一化布局：layout 优先；el/default → element；未传 layout 时沿用 variant */
+const resolvedVariant = computed(() => {
+  const layout = props.layout;
+  if (layout) return layout === "el" || layout === "default" ? "element" : layout;
+  return props.variant === "default" ? "element" : props.variant;
+});
+
 const emit = defineEmits<{
   (e: "update:modelValue", name: string): void;
   (e: "update:collapsed", v: boolean): void;
@@ -102,7 +111,7 @@ const handleItemClick = (tab: ReTabItem) => {
 
 /** icon 布局：收起时仅保留当前激活项（非全部收起） */
 const visibleTabs = computed<ReTabItem[]>(() =>
-  props.variant === "icon" && props.collapsed
+  resolvedVariant.value === "icon" && props.collapsed
     ? props.tabs.filter((tab) => tab.name === props.modelValue)
     : props.tabs,
 );
@@ -110,7 +119,7 @@ const visibleTabs = computed<ReTabItem[]>(() =>
 const tabGroupId = `re-tab-${useId()}`;
 const panelId = `${tabGroupId}-panel`;
 const vertical = computed(() =>
-  (props.variant === "koi" || props.variant === "icon") &&
+  (resolvedVariant.value === "koi" || resolvedVariant.value === "icon") &&
   (props.tabPosition === "left" || props.tabPosition === "right"),
 );
 const enabledTabs = computed(() => visibleTabs.value.filter(tab => !tab.disabled));
@@ -178,7 +187,7 @@ function toggleCollapsed(): void {
     不传 variant 时走这里。
   -->
   <div
-    v-if="variant === 'capsule'"
+    v-if="resolvedVariant === 'capsule'"
     class="re-tab re-tab--capsule"
     :class="{ 'is-stretch': stretch }"
     v-bind="$attrs"
@@ -206,7 +215,7 @@ function toggleCollapsed(): void {
 
   <!-- koi 卡片页签：激活项浅主色块 + 白色大圆角内容卡片 -->
   <div
-    v-else-if="variant === 'koi'"
+    v-else-if="resolvedVariant === 'koi'"
     class="re-tab re-tab--koi"
     :class="[`re-tab--koi-${tabPosition}`, { 'is-stretch': stretch }]"
     v-bind="$attrs"
@@ -234,7 +243,7 @@ function toggleCollapsed(): void {
 
   <!-- icon 图标磁贴页签：图标 + 文字，可收起（收起仅显示激活项） -->
   <div
-    v-else-if="variant === 'icon'"
+    v-else-if="resolvedVariant === 'icon'"
     class="re-tab re-tab--icon"
     :class="[`re-tab--icon-${tabPosition}`, { 'is-collapsed': collapsed, 'is-stretch': stretch }]"
     v-bind="$attrs"
@@ -274,7 +283,7 @@ function toggleCollapsed(): void {
 
   <!-- underline 下划线页签：激活项主色文字 + 底部下划线，可带计数 badge（属性停靠区 UI 稿样式） -->
   <div
-    v-else-if="variant === 'underline'"
+    v-else-if="resolvedVariant === 'underline'"
     class="re-tab re-tab--underline"
     :class="{ 'is-stretch': stretch }"
     v-bind="$attrs"

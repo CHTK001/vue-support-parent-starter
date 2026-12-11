@@ -124,8 +124,8 @@ export interface SpeedTestSettings {
   lanTargets: string;
   /** 是否启用互联网目标 */
   internetEnabled: boolean;
-  /** 互联网目标来源：builtin / url / file */
-  internetSource: 'builtin' | 'url' | 'file';
+  /** 互联网目标来源：ookla / builtin / url / file */
+  internetSource: 'ookla' | 'builtin' | 'url' | 'file';
   /** 自定义 CSV 地址 */
   internetUrl: string;
   /** 本地 CSV 路径 / 内置文件名 */

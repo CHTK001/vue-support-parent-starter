@@ -216,7 +216,7 @@
         <div class="flow-detail-block">
           <div class="flow-detail-block-head">
             <span class="flow-detail-block-title">过程日志</span>
-            <span class="flow-detail-block-hint">连源、SQL、列解析、映射、逐文件读写、错误堆栈</span>
+            <span class="flow-detail-block-hint">连源、SQL、列解析、映射、逐文件/逐批写入、增删变更、错误堆栈</span>
           </div>
           <div v-if="detail.lines.length" class="flow-lines">
             <div
@@ -579,7 +579,7 @@ interface Phase {
 const PHASE_RULES: Array<{ name: string; tone: Phase["tone"]; keys: string[] }> = [
   { name: "读源 / 连接", tone: "read", keys: ["连接", "读取", "读源", "源 SQL", "解析", "字段"] },
   { name: "映射", tone: "map", keys: ["映射", "配对", "自动配对", "显式字段"] },
-  { name: "写入", tone: "write", keys: ["写入", "写 ", "写N", "INSERT", "UPSERT", "REPLACE", "OVERWRITE", "目标", "批量"] },
+  { name: "写入", tone: "write", keys: ["写入", "写 ", "写N", "INSERT", "UPSERT", "REPLACE", "OVERWRITE", "目标", "批量", "清空", "删除", "增删"] },
   { name: "收尾 / 完成", tone: "final", keys: ["完成", "结束", "执行完成", "留档"] },
 ];
 

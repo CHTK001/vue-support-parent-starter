@@ -1,5 +1,5 @@
 <template>
-  <div class="re-tree" :class="[`re-tree--${density}`, { 're-tree--toolbar-visible': showToolbar }]">
+  <div class="re-tree" :class="[`re-tree--${effectiveDensity}`, { 're-tree--toolbar-visible': showToolbar }]">
     <div v-if="showToolbar" class="re-tree__toolbar">
       <el-button v-if="enableAdd" plain @click="addRoot">添加根节点</el-button>
       <el-button v-if="enableExpandAll" plain @click="expandAll">展开全部</el-button>
@@ -156,6 +156,8 @@ interface ReTreeProps {
    * - `compact`（默认）：IDE 侧栏树——13px、22px 行高、箭头用 chevron、悬停整行浅底；
    * - `default`：旧的 14px / 32px 行高样式。
    */
+  /** 布局：el（默认，原生 el-tree 观感）/ koi（IDE 侧栏紧凑观感） */
+  layout?: "el" | "koi";
   density?: "compact" | "default";
   editable?: boolean;
   showToolbar?: boolean;
@@ -195,7 +197,8 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   indent: 16,
   icon: undefined,
   highlightClass: "",
-  density: "compact",
+  layout: "el",
+  density: undefined,
   editable: false,
   showToolbar: false,
   enableAdd: false,
@@ -204,6 +207,11 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   enableExpandAll: false,
   enableCollapseAll: false,
 });
+
+/** 密度：显式 density 优先；否则由 layout 推导（el→default，koi→compact） */
+const effectiveDensity = computed<"compact" | "default">(
+  () => props.density ?? (props.layout === "koi" ? "compact" : "default"),
+);
 
 const emit = defineEmits<{
   (e: "node-click", data: ReTreeItem, node: Node, event: MouseEvent): void;
@@ -695,6 +703,9 @@ defineExpose({
 
 <style scoped>
 .re-tree {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   font-size: 14px;
   color: var(--el-text-color-primary);
   user-select: none;

@@ -30,6 +30,14 @@ export interface FlowNodeTypeDef {
   image?: string;
   /** 主色 */
   color?: string;
+  /**
+   * 2.5D 内核的节点模型（仅 {@code engine="25d"} 生效，缺省 {@code slab} 卡片）。
+   *
+   * <p>可选：{@code slab}（卡片）/ {@code pillar}（立柱）/ {@code orb}（圆球）/
+   * {@code octa}（棱形）/ {@code prism6}（六棱柱）/ {@code stack}（叠板）。
+   * 节点 {@code data.model} 优先于类型上的这个缺省值。</p>
+   */
+  model?: string;
   /** 气泡说明 */
   tips?: string;
   /** 不可删除 / 不可重命名（如开始节点） */

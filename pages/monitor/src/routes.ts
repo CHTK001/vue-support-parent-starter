@@ -38,12 +38,10 @@ export function createMonitorRoutes(): RouteConfigsTable[] {
       component: () => import("./views/agents/ScAgentList.vue"),
       meta: { title: "Agent 探针", icon: "Monitor", showLink: true, rank: 15 },
     },
-    {
-      path: "/speedtest",
-      name: "SpeedTest",
-      component: () => import("@pages/speedtest/src/views/SpeedTestView.vue"),
-      meta: { title: "网络测速", icon: "DataLine", showLink: true, rank: 16 },
-    },
+    // 网络测速不再挂在这里：宿主已单独用「网络诊断」分组（/grp-network）展开
+    // @pages/speedtest 的 speedTestRoutes。两处同时声明会产生两个「网络测速」菜单，
+    // 且路由名都是 SpeedTest，registerRoutesUnderLayout 只认先注册的那份
+    // （2026-12-11 修复：只保留 /grp-network 入口）。
   ];
 }
 

@@ -32,6 +32,7 @@ import { releaseMemory } from "../api/hostRuntime";
 import ProfileDisks from "../components/profile/ProfileDisks.vue";
 import ProfilePerformance from "../components/profile/ProfilePerformance.vue";
 import ProfileStartup from "../components/profile/ProfileStartup.vue";
+import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 import ProfileHistory from "../components/profile/ProfileHistory.vue";
 import ProfileGpus from "../components/profile/ProfileGpus.vue";
 import ProfileSensors from "../components/profile/ProfileSensors.vue";
@@ -727,10 +728,11 @@ watch(() => route.params.id, id => {
   resetProfilePager();
   profileRows.value = [];
   void (async () => {
+    // 先取台账/缓存把框架和指标画出来（快），其余慢接口并行后台刷新，不串行等
     await loadHostRecord();      // 即时种子
-    await loadHostBaseHistory(); // 近1h历史基础
-    await resolveAsset();       // 解析监控项（监控项24h覆盖）
-    await refreshNow(true);     // 强制新鲜采集（含网络）
+    void loadHostBaseHistory();  // 近1h历史（不阻塞首屏）
+    void resolveAsset();         // 解析监控项（监控项24h覆盖）
+    void refreshNow(true);       // 强制新鲜采集（含网络，实测 20s+，后台跑）
     void loadProfileSection();  // 画像分区随主机切换重拉
     void loadFirewallStatus();  // 防火墙状态卡片
   })();
@@ -750,20 +752,110 @@ watch(() => props.hostId, id => {
   profileRows.value = [];
   void (async () => {
     await loadHostRecord();
-    await loadHostBaseHistory();
-    await resolveAsset();
-    await refreshNow(true);
+    void loadHostBaseHistory();
+    void resolveAsset();
+    void refreshNow(true);
     void loadProfileSection();
     void loadFirewallStatus();
   })();
 });
+/**
+ * 组装进程页右侧「本机配置」卡需要的规格。
+ *
+ * <p>字段来自主机台账与最近一次画像；台账没给的（内存类型、速率、网卡）保持缺省，
+ * 由卡片显示「未采集」，不用型号名或 0 值冒充。</p>
+ */
+/** 「本机配置」的磁盘明细（分区级；取不到时回落台账总容量） */
+const specDisks = ref<Array<Record<string, unknown>>>([]);
+
+/**
+ * 取一次磁盘分区明细给「本机配置」卡用。
+ *
+ * <p>与「磁盘」页签同源，但只在进入主机详情时取一次；失败就保持空，由卡片回落台账容量。
+ * 不阻塞首屏（后台刷新）。</p>
+ */
+async function loadSpecDisks(): Promise<void> {
+  const hid = hostId.value;
+  if (!hid) return;
+  try {
+    const res = await fetchHostProfileSection(hid, "disks");
+    specDisks.value = (Array.isArray(res) ? res : (Array.isArray(res?.rows) ? res.rows : [])).slice(0, 4);
+  } catch {
+    specDisks.value = [];
+  }
+}
+
+const processHostSpec = computed<HostSpec>(() => {
+  const h = (hostRecord.value ?? {}) as Record<string, unknown>;
+  const num = (v: unknown): number | undefined => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  const str = (v: unknown): string => (v == null ? "" : String(v).trim());
+
+  // 网卡：按台账 MAC 精确定位当前链路（这台主机走 VPN，物理网卡本身是 DOWN，
+  // 用 MAC/私有 IP 命中才不会把虚拟过滤器条目当成「以太网」）
+  let nets: Array<Record<string, unknown>> = [];
+  try {
+    const raw = str(h.serverHostNetworks);
+    if (raw) nets = JSON.parse(raw) as Array<Record<string, unknown>>;
+  } catch {
+    nets = [];
+  }
+  const mac = str(h.serverHostMac).toLowerCase();
+  const ip = str(h.serverHostPrivateIp);
+  const isFilterVariant = (n: Record<string, unknown>): boolean =>
+    /WFP|QoS Packet Scheduler|Filter Driver|Native WiFi|LightWeight Filter/i.test(str(n.displayName));
+  const pickNic = (): Record<string, unknown> | null => {
+    const byMac = nets.find(n => mac && str(n.mac).toLowerCase() === mac && !isFilterVariant(n));
+    if (byMac) return byMac;
+    const byIp = nets.find(n => ip && str(n.ipv4) === ip && !isFilterVariant(n));
+    if (byIp) return byIp;
+    return nets.find(n => str(n.status).toUpperCase() === "UP" && !isFilterVariant(n)) ?? null;
+  };
+  const nic = pickNic();
+
+  // 磁盘：优先分区明细（C:/D: 各一条），没有就回落台账总容量
+  const diskRows = specDisks.value
+    .map(d => ({
+      model: str(d.name) || (str(d.mount) ? `本地磁盘 ${str(d.mount)}` : ""),
+      sizeGb: num(d.totalGb),
+      type: str(d.fsType),
+      volumes: num(d.usage) ? `已用 ${Math.round(Number(d.usage))}%` : "",
+    }))
+    .filter(d => d.model || d.sizeGb);
+  const diskGb = num(h.serverHostDiskGb);
+  const usage = num(h.serverHostDiskUsage);
+
+  return {
+    cpuName: str(h.serverHostCpuName),
+    cpuCores: num(h.serverHostCpuCores),
+    memTotalMb: num(h.serverHostMemoryMb),
+    memType: str(h.serverHostMemoryType),
+    gpuModel: str(h.serverHostGpuModel),
+    disks: diskRows.length
+      ? diskRows
+      : (diskGb ? [{ model: "本机磁盘", sizeGb: diskGb, volumes: usage ? `已用 ${Math.round(usage)}%` : "" }] : []),
+    nics: nic
+      ? [{
+        name: str(nic.displayName) || str(nic.name),
+        // 采集端对虚拟过滤器条目的 UP/DOWN 不可靠（按 MAC 命中的链路仍可用），
+        // 因此只在实际报告 UP 时标注「已连接」，DOWN 不写成「未连接」误导用户
+        kind: [str(nic.status).toUpperCase() === "UP" ? "已连接" : "", str(nic.ipv4) || ip].filter(Boolean).join(" · "),
+        speed: str(nic.speed),
+      }]
+      : [],
+  };
+});
+
 onMounted(() => {
   bindHostMetrics();
   void (async () => {
     await loadHostRecord();
-    await loadHostBaseHistory();
-    await resolveAsset();
-    await refreshNow(true);
+    void loadSpecDisks();
+    void loadHostBaseHistory();
+    void resolveAsset();
+    void refreshNow(true);
     void loadAiStatus();
     void loadProfileSection();
     void loadFirewallStatus();
@@ -1995,6 +2087,7 @@ async function releaseHostMemory(): Promise<void> {
         <ProfileProcesses
           v-else-if="profileTab === 'processes'"
           :host-id="hostId"
+          :spec="processHostSpec"
           :rows="profileVisibleRows"
           :keyword="profileKeyword"
           :loading="profileLoading"

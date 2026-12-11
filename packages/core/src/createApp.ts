@@ -19,7 +19,7 @@
  *   const app = await createApp({ appName: "demo" });
  *   app.crypto.sm3(...);  app.config.app.title;  app.storage.set(...);
  */
-import { loadCrypto, SystemException, type CryptoModule } from "./crypto";
+import { loadCrypto, DEFAULT_CRYPTO_URL, SystemException, type CryptoModule } from "./crypto";
 import { installWasmCryptoBridge } from "./crypto/bridge";
 import {
   loadConfig,
@@ -157,8 +157,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   configTask.catch(() => {});
   const crypto = await cryptoTask;
   // 把 wasm 加密实现注入 utils 的加密桥：此后 codec/aes/queryCrypto 等模块
-  // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）
-  installWasmCryptoBridge(crypto);
+  // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）。
+  // 同时把 wasm 脚本 URL 交给桥：离线 Worker 需要独立加载同一份算法。
+  installWasmCryptoBridge(crypto, options.cryptoUrl ?? DEFAULT_CRYPTO_URL);
   const config = await configTask;
   await restoreUserConfig();
 

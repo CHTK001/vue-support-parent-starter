@@ -6,8 +6,11 @@
  * 用于目视核对 ReLayout 的分栏、页签、折叠面板与 ReTree 的 compact 树样式。
  * 数据全部是本地演示数据，不触达任何接口。</p>
  */
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import ReLayout from '@repo/ui/re-layout'
+import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
+import ReLayoutTabs from '@repo/ui/re-layout-tabs'
+import ReLayoutStatusBar from '@repo/ui/re-layout-status-bar'
 import ReTree from '@repo/ui/re-tree'
 import ReInput from '@repo/ui/re-input'
 import ReIcon from '@repo/ui/re-icon'
@@ -18,11 +21,27 @@ import type { ReTreeItem } from '@repo/ui/re-tree'
 /* ---------- 页签 ---------- */
 
 const tabs = ref<ReLayoutTab[]>([
-  { id: 'java', label: 'DebeziumPolledDirectory.java', icon: 'Document' },
+  { id: 'pom', label: '.flattened-pom.xml', icon: 'Document', closable: true },
+  { id: 'java', label: 'DebeziumPolledDirectory.java', icon: 'Document', closable: true },
   { id: 'arch', label: '架构图.md', icon: 'Document' },
   { id: 'readme', label: 'README.md', icon: 'Document', dirty: true, closable: true },
 ])
-const activeTab = ref('java')
+const activeTab = ref('pom')
+
+/** 当前侧栏视图（切换胶囊用；本实验室只有资源管理器有内容） */
+const sidebarView = ref('files')
+
+function closeMany(ids: string[]): void {
+  const closing = new Set(ids)
+  const index = tabs.value.findIndex((tab) => tab.id === activeTab.value)
+  tabs.value = tabs.value.filter((tab) => !closing.has(tab.id))
+  if (closing.has(activeTab.value)) activeTab.value = tabs.value[Math.max(0, index - 1)]?.id ?? tabs.value[0]?.id ?? ''
+}
+
+function onTabCommand(payload: { command: string; tabId: string }): void {
+  // 拆分 / 复制路径等命令在实验室里没有真实落点，只做可观测的演示
+  console.log('[ReLayoutTabs]', payload.command, payload.tabId)
+}
 
 function closeTab(id: string): void {
   const index = tabs.value.findIndex((tab) => tab.id === id)
@@ -211,7 +230,15 @@ const codeLines = [
 
 const activeLine = ref(53)
 
-const currentTabLabel = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? '')
+/** 状态栏路径：Windows 反斜杠在模板表达式里容易被二次转义，放脚本里 */
+const statusPath = 'D:\\ch\\project\\spring-support-parent-starter\\spring-support-datapool-starter\\.flattened-pom.xml'
+
+let tabSeed = 1
+function onAddTab(): void {
+  const id = `untitled-${tabSeed++}`
+  tabs.value = [...tabs.value, { id, label: 'untitled', icon: 'Document', closable: true }]
+  activeTab.value = id
+}
 </script>
 
 <template>
@@ -219,14 +246,49 @@ const currentTabLabel = computed(() => tabs.value.find((tab) => tab.id === activ
     <ReLayout
       v-model="activeTab"
       v-model:panel-collapsed="panelCollapsed"
+      class="rl-lab__layout"
       title="utils-support-parent-starter"
       icon="Folder"
       storage-key="lab.re-layout.v1"
       :tabs="tabs"
       :right-min="360"
+      :show-statusbar="false"
       panel-title="大纲"
       @close="closeTab"
     >
+      <template #toolbar>
+        <div class="rl-lab__switcher-row">
+          <ReLayoutSwitcher
+            v-model="sidebarView"
+            :items="[
+              { id: 'files', icon: 'Files', title: '资源管理器' },
+              { id: 'search', icon: 'Search', title: '搜索' },
+              { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
+            ]"
+          >
+            <template #actions>
+              <span class="rl-lab__spacer" />
+            </template>
+          </ReLayoutSwitcher>
+          <span class="rl-lab__title-hint">未保存</span>
+          <span class="rl-lab__spacer" />
+          <ReButton layout="square" size="small" icon="Minus" tip="最小化" aria-label="最小化" />
+          <ReButton layout="square" size="small" icon="FullScreen" tip="最大化" aria-label="最大化" />
+          <ReButton layout="square" size="small" icon="Close" tip="关闭" aria-label="关闭" />
+        </div>
+      </template>
+
+      <template #tabs="{ tabs: layoutTabs }">
+        <ReLayoutTabs
+          :tabs="layoutTabs"
+          :model-value="activeTab"
+          @update:model-value="(id: string) => (activeTab = id)"
+          @close="closeTab"
+          @close-many="closeMany"
+          @add="onAddTab"
+          @command="onTabCommand"
+        />
+      </template>
       <template #explorer-actions>
         <ReButton layout="square" size="small" icon="Plus" tip="新建文件" aria-label="新建文件" />
         <ReButton layout="square" size="small" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
@@ -312,19 +374,26 @@ const currentTabLabel = computed(() => tabs.value.find((tab) => tab.id === activ
         </div>
       </div>
 
-      <template #status-left>
-        <span>utils-support-parent-starter › {{ currentTabLabel }}</span>
-      </template>
-
-      <template #status-right>
-        <span>master ↑21</span>
-        <span>Ln {{ activeLine }}, Col 1</span>
-        <span>LF</span>
-        <span>UTF-8</span>
-        <span>空格: 4</span>
-        <span>Java</span>
-      </template>
     </ReLayout>
+
+    <ReLayoutStatusBar
+      class="rl-lab__status"
+      :path="statusPath"
+      workspace="主工作树"
+      branch="master"
+      :ahead="7"
+      time="15:19"
+      eol="CRLF"
+      encoding="UTF-8"
+      indent="空格: 4"
+      language="XML"
+      :items="[
+        { id: 'lock', icon: 'Lock', title: '只读' },
+        { id: 'remote', icon: 'Connection', title: '远程' },
+        { id: 'terminal', icon: 'Monitor', title: '终端' },
+        { id: 'settings', icon: 'Setting', title: '设置' },
+      ]"
+    />
   </div>
 </template>
 
@@ -336,6 +405,35 @@ const currentTabLabel = computed(() => tabs.value.find((tab) => tab.id === activ
   min-height: 520px;
   padding: 0 12px 12px;
   background: var(--bg-fill);
+}
+
+/* ReLayout 自身 height:100%，在「布局 + 状态栏」的列里改成弹性填充 */
+.rl-lab > :deep(.re-layout) {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.rl-lab__status {
+  border-radius: 0 0 8px 8px;
+}
+
+/* 侧栏顶部：视图切换胶囊 + 窗口按钮 */
+.rl-lab__switcher-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 2px;
+}
+
+.rl-lab__title-hint {
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+
+.rl-lab__spacer {
+  flex: 1;
+  min-width: 0;
 }
 
 /* 资源管理器行：图标 + 文本 + 修改标记 */

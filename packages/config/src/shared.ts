@@ -243,6 +243,19 @@ export const defaultAppConfig: AppConfig = {
       key: "",
       type: "aes",
     },
+    // 离线缓冲与断网队列默认关闭：未显式开启的应用行为与接入前完全一致
+    // （尤其不会把「网络失败」场景改成「返回上一次缓存」，避免影响错误态页面）。
+    offline: {
+      enable: false,
+      buffer: true,
+      queue: true,
+      encrypt: true,
+      bufferTtl: 24 * 60 * 60 * 1000,
+      maxBufferEntries: 200,
+      maxQueueSize: 100,
+      maxRetries: 3,
+      drainDelay: 1000,
+    },
   },
   storage: {
     encode: true,

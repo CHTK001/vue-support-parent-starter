@@ -87,4 +87,4 @@ const actions: ReQuickPickAction[] = [
 
 - `active` 条目左侧显示对勾（当前生效项，如当前分支）；`disabled` 条目可显示但不可选、键盘导航跳过。
 - `item.data` 是业务数据透传字段：选中时原样回传，不参与渲染，适合挂主机 ID、分支 SHA 这类不直接显示的信息。
-- 层级固定 `z-index: 2100`，在 Element Plus 常规弹层之上、不与 ReDialog 的窗口壳抢层。
+- 层级固定 `z-index: 2991`（与 ReContextMenu 同档），高于 Element Plus 常规弹层，避免被后开的对话框盖住。

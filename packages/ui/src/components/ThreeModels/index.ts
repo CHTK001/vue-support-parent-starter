@@ -1,0 +1,721 @@
+/**
+ * ThreeModels —— 2.5D 场景的 three.js 模型库。
+ *
+ * <p>一套模型、两处使用：ReFlowGraph 的 2.5D 内核用「流程节点模型」，
+ * SCADA / 组态页用「设备模型」。这里是纯 three.js，不依赖 Vue、不依赖主题，
+ * 颜色由调用方传入（引擎从 koi 令牌解析后给 THREE.Color）。</p>
+ *
+ * <p>约定：所有模型都在 <b>XY 平面朝前</b>（与 2.5D 正交相机一致），
+ * 局部原点在模型中心，Z 轴朝观察者；返回的 {@link BuiltModel.labelAnchor}
+ * 是标签的挂点（模型顶部中心）。</p>
+ */
+import * as THREE from "three";
+
+/* ------------------------------------------------------------------ */
+/* 类型                                                                */
+/* ------------------------------------------------------------------ */
+
+/** 流程节点模型：卡片 / 立柱 / 圆球 / 棱形 / 六棱柱 / 叠板。 */
+export type NodeModelKind = "slab" | "pillar" | "orb" | "octa" | "prism6" | "stack";
+
+/** SCADA 设备模型：泵 / 储罐 / 阀门 / 换热器 / 塔器 / 风机 / 弯管 / 水面。 */
+export type EquipmentModelKind =
+  | "pump"
+  | "tank"
+  | "valve"
+  | "hx"
+  | "column"
+  | "fan"
+  | "pipe"
+  | "water";
+
+export type ModelKind = NodeModelKind | EquipmentModelKind;
+
+/** 建模参数。 */
+export interface ModelOptions {
+  /** 主色（主题色）。 */
+  color?: THREE.ColorRepresentation;
+  /** 结构色（底座 / 法兰 / 支架），缺省用主色压暗。 */
+  structure?: THREE.ColorRepresentation;
+  /** 节点模型宽度（px），仅流程节点使用。 */
+  width?: number;
+  /** 节点模型高度（px），仅流程节点使用。 */
+  height?: number;
+  /** 设备整体缩放（1 ≈ 40px 高），仅设备模型使用。 */
+  scale?: number;
+  /** 是否深色主题：提高环境光与自发光，避免暗底发黑。 */
+  dark?: boolean;
+}
+
+/** 建模结果。 */
+export interface BuiltModel {
+  /** 模型根节点（调用方可整体摆放到场景里）。 */
+  group: THREE.Group;
+  /** 标签挂点（局部坐标）。 */
+  labelAnchor: THREE.Vector3;
+  /** 释放几何与材质（纹理由调用方自己管理）。 */
+  dispose(): void;
+}
+
+/* ------------------------------------------------------------------ */
+/* 元信息                                                              */
+/* ------------------------------------------------------------------ */
+
+/** 流程节点模型的可选清单（顺序即建议展示顺序）。 */
+export const NODE_MODEL_OPTIONS: ReadonlyArray<{ value: NodeModelKind; label: string; hint: string }> = [
+  { value: "slab", label: "卡片", hint: "圆角卡片 + 文字面板，信息量最大" },
+  { value: "pillar", label: "立柱", hint: "竖圆柱 + 底座环，适合步骤 / 服务" },
+  { value: "orb", label: "圆球", hint: "球体 + 赤道环，适合入口 / 触发器" },
+  { value: "octa", label: "棱形", hint: "八面体，适合判断 / 分支" },
+  { value: "prism6", label: "六棱柱", hint: "六边形厚片，适合数据 / 产物" },
+  { value: "stack", label: "叠板", hint: "三层叠板，适合批量 / 队列" },
+];
+
+/** SCADA 设备模型清单。 */
+export const EQUIPMENT_MODEL_OPTIONS: ReadonlyArray<{ value: EquipmentModelKind; label: string; hint: string }> = [
+  { value: "pump", label: "离心泵", hint: "底座 + 蜗壳 + 电机 + 进出口" },
+  { value: "tank", label: "储罐", hint: "立式罐体 + 顶盖 + 液位带" },
+  { value: "valve", label: "阀门", hint: "管段 + 阀体 + 手轮" },
+  { value: "hx", label: "换热器", hint: "卧式筒体 + 封头 + 接管" },
+  { value: "column", label: "塔器", hint: "细高筒体 + 裙座 + 平台环" },
+  { value: "fan", label: "风机", hint: "机壳 + 轮毂 + 叶片" },
+  { value: "pipe", label: "弯管", hint: "90° 弯头 + 两段直管" },
+  { value: "water", label: "水面", hint: "半透明水面 + 波纹线" },
+];
+
+/* ------------------------------------------------------------------ */
+/* 内部工具                                                            */
+/* ------------------------------------------------------------------ */
+
+const DEFAULT_COLOR = "#4f7cff";
+
+function toColor(value: THREE.ColorRepresentation | undefined, fallback: string): THREE.Color {
+  return new THREE.Color(value ?? fallback);
+}
+
+/** 结构色：主色压暗并降饱和，避免和主体抢视觉。 */
+function structureOf(color: THREE.Color, override?: THREE.ColorRepresentation): THREE.Color {
+  if (override) return new THREE.Color(override);
+  const hsl = { h: 0, s: 0, l: 0 };
+  color.getHSL(hsl);
+  return new THREE.Color().setHSL(hsl.h, Math.max(0, hsl.s * 0.55), Math.max(0.12, hsl.l * 0.42));
+}
+
+function material(
+  color: THREE.Color,
+  options: { roughness?: number; metalness?: number; emissive?: number; transparent?: number } = {},
+): THREE.MeshStandardMaterial {
+  const { roughness = 0.5, metalness = 0.12, emissive = 0, transparent } = options;
+  const m = new THREE.MeshStandardMaterial({
+    color,
+    roughness,
+    metalness,
+    emissive: emissive > 0 ? color.clone().multiplyScalar(emissive) : new THREE.Color(0x000000),
+  });
+  if (transparent !== undefined) {
+    m.transparent = true;
+    m.opacity = transparent;
+  }
+  return m;
+}
+
+/** 统一包装：建组、记录几何材质、给出释放函数。 */
+function wrap(group: THREE.Group, labelAnchor: THREE.Vector3): BuiltModel {
+  return {
+    group,
+    labelAnchor,
+    dispose() {
+      group.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(m)) m.forEach((item) => item.dispose());
+        else m?.dispose();
+      });
+      group.clear();
+    },
+  };
+}
+
+/** 轴向圆柱：axis = 圆柱轴方向。 */
+function cylinder(
+  radius: number,
+  height: number,
+  axis: "x" | "y" | "z",
+  segments = 28,
+  radialSegments = 1,
+): THREE.CylinderGeometry {
+  const g = new THREE.CylinderGeometry(radius, radius, height, segments, 1, false);
+  if (axis === "x") g.rotateZ(Math.PI / 2);
+  else if (axis === "z") g.rotateX(Math.PI / 2);
+  return g;
+}
+
+/* ------------------------------------------------------------------ */
+/* 流程节点模型                                                        */
+/* ------------------------------------------------------------------ */
+
+function buildPillar(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const radius = Math.min(width, height) * 0.34;
+  const bodyHeight = height - 16;
+
+  // 立柱主体
+  const body = new THREE.Mesh(cylinder(radius, bodyHeight, "y"), material(color, { roughness: 0.38, metalness: 0.18 }));
+  group.add(body);
+
+  // 顶 / 底盖：略微外扩，做出「端面」
+  for (const sign of [1, -1]) {
+    const cap = new THREE.Mesh(
+      cylinder(radius * 1.12, 4, "y"),
+      material(color.clone().lerp(new THREE.Color(0xffffff), 0.18), { roughness: 0.3, metalness: 0.25 }),
+    );
+    cap.position.y = (sign * (bodyHeight - 4)) / 2;
+    group.add(cap);
+  }
+
+  // 底座环
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 1.42, radius * 0.11, 10, 40),
+    material(structure, { roughness: 0.55, metalness: 0.3 }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = -bodyHeight / 2 + 2;
+  group.add(ring);
+
+  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + 12, 0));
+}
+
+function buildOrb(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const radius = Math.min(width, height) * 0.38;
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 24), material(color, { roughness: 0.28, metalness: 0.22 }));
+  group.add(body);
+
+  // 赤道环：一眼看出「球」，也给状态色留位置
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 1.12, radius * 0.06, 8, 48),
+    material(structure, { roughness: 0.35, metalness: 0.5 }),
+  );
+  group.add(ring);
+
+  return wrap(group, new THREE.Vector3(0, radius + 14, 0));
+}
+
+function buildOcta(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const radius = Math.min(width, height) * 0.46;
+
+  // 八面体：判断节点的「分叉」语义
+  const body = new THREE.Mesh(
+    new THREE.OctahedronGeometry(radius, 0),
+    material(color, { roughness: 0.32, metalness: 0.35, emissive: 0.06 }),
+  );
+  group.add(body);
+
+  const waist = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 0.78, radius * 0.05, 8, 40),
+    material(structure, { roughness: 0.4, metalness: 0.45 }),
+  );
+  waist.rotation.x = Math.PI / 2;
+  group.add(waist);
+
+  return wrap(group, new THREE.Vector3(0, radius + 12, 0));
+}
+
+function buildPrism6(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const radius = Math.min(width, height) * 0.44;
+  const depth = 18;
+
+  // 六棱柱：轴向朝观察者，像一块「厚的六边形铭牌」
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, depth, 6, 1, false),
+    material(color, { roughness: 0.42, metalness: 0.16 }),
+  );
+  body.rotation.x = Math.PI / 2;
+  group.add(body);
+
+  // 顶面薄片：把「面」提亮，正对相机时更立体
+  const face = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, 2.4, 6, 1, false),
+    material(color.clone().lerp(new THREE.Color(0xffffff), 0.22), { roughness: 0.3, metalness: 0.2 }),
+  );
+  face.rotation.x = Math.PI / 2;
+  face.position.z = depth / 2 + 1.2;
+  group.add(face);
+
+  const edge = new THREE.Mesh(
+    new THREE.TorusGeometry(radius * 1.02, radius * 0.045, 6, 6),
+    material(structure, { roughness: 0.5, metalness: 0.4 }),
+  );
+  edge.position.z = depth / 2;
+  group.add(edge);
+
+  return wrap(group, new THREE.Vector3(0, radius + 12, 0));
+}
+
+/**
+ * 圆角卡片外壳（与 2.5D 引擎的卡片同形，只是不带文字面板）。
+ *
+ * <p>引擎里卡片会把 Canvas 文字面贴在它前面，所以这里只造「壳」；
+ * 展示页与需要纯几何卡片的场景可以直接用。</p>
+ */
+function buildSlab(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const radius = Math.min(18, height * 0.28);
+  const shape = new THREE.Shape();
+  const w = width - 8;
+  const h = height - 8;
+  shape.moveTo(-w / 2 + radius, -h / 2);
+  shape.lineTo(w / 2 - radius, -h / 2);
+  shape.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + radius);
+  shape.lineTo(w / 2, h / 2 - radius);
+  shape.quadraticCurveTo(w / 2, h / 2, w / 2 - radius, h / 2);
+  shape.lineTo(-w / 2 + radius, h / 2);
+  shape.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - radius);
+  shape.lineTo(-w / 2, -h / 2 + radius);
+  shape.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + radius, -h / 2);
+
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(shape, { depth: 12, bevelEnabled: true, bevelSegments: 2, bevelSize: 1.4, bevelThickness: 1.4, curveSegments: 6 }),
+    material(color, { roughness: 0.46, metalness: 0.06 }),
+  );
+  group.add(body);
+
+  // 左缘类型色带：与引擎卡片同一识别符号
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(5, h - 10, 2), material(structure, { roughness: 0.5, metalness: 0.2 }));
+  bar.position.set(-w / 2 + 6, 0, 13.4);
+  group.add(bar);
+
+  return wrap(group, new THREE.Vector3(0, h / 2 + 16, 0));
+}
+
+function buildStack(color: THREE.Color, structure: THREE.Color, width: number, height: number): BuiltModel {
+  const group = new THREE.Group();
+  const w = width * 0.82;
+  const h = height * 0.52;
+
+  // 三层叠板：层次感表达「批量 / 队列 / 多层」
+  for (let index = 0; index < 3; index += 1) {
+    const scale = 1 - index * 0.12;
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(w * scale, h * scale, 6 + index * 0.5),
+      material(
+        index === 0 ? color : color.clone().lerp(new THREE.Color(0xffffff), 0.08 + index * 0.12),
+        { roughness: 0.4, metalness: 0.14 },
+      ),
+    );
+    plate.position.set(0, index * 8, index * 12);
+    group.add(plate);
+  }
+
+  // 底部托板
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, 3, 26), material(structure, { roughness: 0.6, metalness: 0.2 }));
+  base.position.set(0, -h * 0.5 - 4, 12);
+  group.add(base);
+
+  return wrap(group, new THREE.Vector3(0, h * 0.5 + 26, 12));
+}
+
+/** 建流程节点模型（slab 由引擎自己用 Canvas 面板绘制，这里不重复实现）。 */
+export function buildNodeModel(kind: NodeModelKind, options: ModelOptions = {}): BuiltModel {
+  const color = toColor(options.color, DEFAULT_COLOR);
+  const structure = structureOf(color, options.structure);
+  // 暗色主题：模型整体提亮、结构件提亮更多，避免在深底上「糊成一团」
+  if (options.dark) {
+    color.multiplyScalar(1.18);
+    structure.multiplyScalar(1.55);
+  }
+  const width = options.width ?? 216;
+  const height = options.height ?? 64;
+  switch (kind) {
+    case "pillar":
+      return buildPillar(color, structure, width, height);
+    case "orb":
+      return buildOrb(color, structure, width, height);
+    case "octa":
+      return buildOcta(color, structure, width, height);
+    case "prism6":
+      return buildPrism6(color, structure, width, height);
+    case "stack":
+      return buildStack(color, structure, width, height);
+    case "slab":
+      return buildSlab(color, structure, width, height);
+    default:
+      // 未知值兜底成卡片，保证永远有可见模型
+      return buildSlab(color, structure, width, height);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* SCADA 设备模型                                                       */
+/* ------------------------------------------------------------------ */
+
+function buildPump(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  // 底座
+  const base = new THREE.Mesh(new THREE.BoxGeometry(34 * s, 4 * s, 16 * s), material(structure, { roughness: 0.65, metalness: 0.2 }));
+  base.position.y = -12 * s;
+  group.add(base);
+
+  // 蜗壳（泵体）：轴向朝观察者的圆盘
+  const volute = new THREE.Mesh(
+    new THREE.CylinderGeometry(9 * s, 9 * s, 9 * s, 28),
+    material(color, { roughness: 0.35, metalness: 0.3 }),
+  );
+  volute.rotation.x = Math.PI / 2;
+  volute.position.set(-6 * s, -3 * s, 0);
+  group.add(volute);
+
+  // 蜗壳前盖（提亮）
+  const cover = new THREE.Mesh(
+    new THREE.CylinderGeometry(9.6 * s, 9.6 * s, 1.6 * s, 28),
+    material(color.clone().lerp(new THREE.Color(0xffffff), 0.24), { roughness: 0.3, metalness: 0.25 }),
+  );
+  cover.rotation.x = Math.PI / 2;
+  cover.position.set(-6 * s, -3 * s, 5.2 * s);
+  group.add(cover);
+
+  // 电机
+  const motor = new THREE.Mesh(cylinder(5.6 * s, 14 * s, "x", 24), material(structure, { roughness: 0.5, metalness: 0.35 }));
+  motor.position.set(11 * s, -3 * s, 0);
+  group.add(motor);
+
+  // 联轴器
+  const coupling = new THREE.Mesh(cylinder(3.2 * s, 3 * s, "x", 16), material(structure, { roughness: 0.4, metalness: 0.5 }));
+  coupling.position.set(3.2 * s, -3 * s, 0);
+  group.add(coupling);
+
+  // 进口（水平）与出口（垂直）
+  const inlet = new THREE.Mesh(cylinder(3 * s, 9 * s, "x", 18), material(color, { roughness: 0.4, metalness: 0.3 }));
+  inlet.position.set(-16 * s, -3 * s, 0);
+  group.add(inlet);
+
+  const outlet = new THREE.Mesh(cylinder(3 * s, 12 * s, "y", 18), material(color, { roughness: 0.4, metalness: 0.3 }));
+  outlet.position.set(-6 * s, 7 * s, 0);
+  group.add(outlet);
+
+  return wrap(group, new THREE.Vector3(0, 18 * s, 0));
+}
+
+function buildTank(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  const bodyHeight = 30 * s;
+  const radius = 11 * s;
+
+  // 罐体
+  const body = new THREE.Mesh(cylinder(radius, bodyHeight, "y", 32), material(color, { roughness: 0.45, metalness: 0.2 }));
+  group.add(body);
+
+  // 顶盖（半球压扁）
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), material(color.clone().lerp(new THREE.Color(0xffffff), 0.12), { roughness: 0.4, metalness: 0.22 }));
+  dome.scale.y = 0.55;
+  dome.position.y = bodyHeight / 2;
+  group.add(dome);
+
+  // 底裙
+  const skirt = new THREE.Mesh(cylinder(radius * 1.02, 4 * s, "y", 28), material(structure, { roughness: 0.65, metalness: 0.18 }));
+  skirt.position.y = -bodyHeight / 2 - 2 * s;
+  group.add(skirt);
+
+  // 液位带（半透明，示意介质高度）
+  const levelHeight = bodyHeight * 0.55;
+  const level = new THREE.Mesh(
+    cylinder(radius * 1.01, levelHeight, "y", 32),
+    material(color.clone().lerp(new THREE.Color(0x22d3ee), 0.45), { roughness: 0.2, metalness: 0.1, transparent: 0.45, emissive: 0.12 }),
+  );
+  level.position.y = -bodyHeight / 2 + levelHeight / 2;
+  group.add(level);
+
+  // 顶部平台环
+  const platform = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.16, radius * 0.05, 8, 44), material(structure, { roughness: 0.55, metalness: 0.35 }));
+  platform.rotation.x = Math.PI / 2;
+  platform.position.y = bodyHeight / 2 - 1.5 * s;
+  group.add(platform);
+
+  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + radius * 0.6 + 8 * s, 0));
+}
+
+function buildValve(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  // 两侧管段
+  for (const sign of [1, -1]) {
+    const pipe = new THREE.Mesh(cylinder(4.2 * s, 12 * s, "x", 22), material(structure, { roughness: 0.55, metalness: 0.3 }));
+    pipe.position.x = sign * 9 * s;
+    group.add(pipe);
+    const flange = new THREE.Mesh(cylinder(5.4 * s, 1.6 * s, "x", 22), material(structure.clone().lerp(new THREE.Color(0xffffff), 0.15), { roughness: 0.5, metalness: 0.35 }));
+    flange.position.x = sign * 15 * s;
+    group.add(flange);
+  }
+
+  // 阀体
+  const body = new THREE.Mesh(new THREE.SphereGeometry(6.4 * s, 26, 18), material(color, { roughness: 0.35, metalness: 0.32 }));
+  group.add(body);
+
+  // 阀杆 + 手轮
+  const stem = new THREE.Mesh(cylinder(1.4 * s, 8 * s, "y", 12), material(structure, { roughness: 0.45, metalness: 0.5 }));
+  stem.position.y = 6.5 * s;
+  group.add(stem);
+
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(4.6 * s, 0.9 * s, 8, 30), material(color.clone().lerp(new THREE.Color(0xffffff), 0.3), { roughness: 0.4, metalness: 0.4 }));
+  wheel.rotation.x = Math.PI / 2;
+  wheel.position.y = 10.5 * s;
+  group.add(wheel);
+
+  return wrap(group, new THREE.Vector3(0, 15 * s, 0));
+}
+
+function buildHx(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  // 卧式筒体
+  const shell = new THREE.Mesh(cylinder(9 * s, 26 * s, "x", 30), material(color, { roughness: 0.42, metalness: 0.24 }));
+  group.add(shell);
+
+  // 两端封头
+  for (const sign of [1, -1]) {
+    const head = new THREE.Mesh(new THREE.SphereGeometry(9 * s, 26, 18), material(color.clone().lerp(new THREE.Color(0xffffff), 0.14), { roughness: 0.38, metalness: 0.26 }));
+    head.scale.set(0.45, 1, 1);
+    head.position.x = sign * 13 * s;
+    group.add(head);
+  }
+
+  // 鞍座
+  for (const sign of [1, -1]) {
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(4 * s, 8 * s, 10 * s), material(structure, { roughness: 0.65, metalness: 0.18 }));
+    saddle.position.set(sign * 8 * s, -11 * s, 0);
+    group.add(saddle);
+  }
+
+  // 上下接管
+  const nozzleTop = new THREE.Mesh(cylinder(2.6 * s, 7 * s, "y", 18), material(structure, { roughness: 0.5, metalness: 0.3 }));
+  nozzleTop.position.y = 11 * s;
+  group.add(nozzleTop);
+
+  const nozzleBottom = nozzleTop.clone();
+  nozzleBottom.position.y = -13 * s;
+  group.add(nozzleBottom);
+
+  return wrap(group, new THREE.Vector3(0, 19 * s, 0));
+}
+
+function buildColumn(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  const bodyHeight = 44 * s;
+  const radius = 7 * s;
+
+  const body = new THREE.Mesh(cylinder(radius, bodyHeight, "y", 30), material(color, { roughness: 0.4, metalness: 0.25 }));
+  group.add(body);
+
+  // 裙座
+  const skirt = new THREE.Mesh(cylinder(radius * 1.35, 8 * s, "y", 24), material(structure, { roughness: 0.7, metalness: 0.15 }));
+  skirt.position.y = -bodyHeight / 2 - 4 * s;
+  group.add(skirt);
+
+  // 顶部封头
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(radius, 26, 14, 0, Math.PI * 2, 0, Math.PI / 2), material(color.clone().lerp(new THREE.Color(0xffffff), 0.15), { roughness: 0.36, metalness: 0.25 }));
+  dome.scale.y = 0.5;
+  dome.position.y = bodyHeight / 2;
+  group.add(dome);
+
+  // 两层平台环
+  for (const factor of [0.18, -0.16]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 1.5, radius * 0.07, 8, 36), material(structure, { roughness: 0.55, metalness: 0.35 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = bodyHeight * factor;
+    group.add(ring);
+  }
+
+  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + 10 * s, 0));
+}
+
+function buildFan(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  // 机壳
+  const casing = new THREE.Mesh(cylinder(10 * s, 8 * s, "z", 32), material(structure, { roughness: 0.6, metalness: 0.2 }));
+  group.add(casing);
+
+  // 进风口环
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(10 * s, 1.1 * s, 8, 40), material(color, { roughness: 0.45, metalness: 0.35 }));
+  rim.position.z = 4 * s;
+  group.add(rim);
+
+  // 轮毂
+  const hub = new THREE.Mesh(cylinder(2.6 * s, 3 * s, "z", 20), material(color.clone().lerp(new THREE.Color(0xffffff), 0.2), { roughness: 0.4, metalness: 0.3 }));
+  hub.position.z = 3 * s;
+  group.add(hub);
+
+  // 叶片
+  for (let index = 0; index < 5; index += 1) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(7.6 * s, 2.1 * s, 0.9 * s), material(color, { roughness: 0.42, metalness: 0.28 }));
+    const angle = (index / 5) * Math.PI * 2;
+    blade.position.set(Math.cos(angle) * 4.6 * s, Math.sin(angle) * 4.6 * s, 3 * s);
+    blade.rotation.z = angle;
+    group.add(blade);
+  }
+
+  // 底座
+  const base = new THREE.Mesh(new THREE.BoxGeometry(16 * s, 3 * s, 12 * s), material(structure.clone().lerp(new THREE.Color(0x000000), 0.15), { roughness: 0.7, metalness: 0.15 }));
+  base.position.y = -11.5 * s;
+  group.add(base);
+
+  return wrap(group, new THREE.Vector3(0, 15 * s, 0));
+}
+
+function buildPipe(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+  const tube = 3.4 * s;
+  const bendRadius = 9 * s;
+
+  // 90° 弯头（圆环取 1/4 段）
+  const elbow = new THREE.Mesh(
+    new THREE.TorusGeometry(bendRadius, tube, 12, 30, Math.PI / 2),
+    material(color, { roughness: 0.45, metalness: 0.3 }),
+  );
+  elbow.position.set(-bendRadius * 0.5, -bendRadius * 0.5, 0);
+  elbow.rotation.z = 0;
+  group.add(elbow);
+
+  // 水平直管
+  const horizontal = new THREE.Mesh(cylinder(tube, 14 * s, "x", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
+  horizontal.position.set(bendRadius * 0.5 + 7 * s, -bendRadius, 0);
+  group.add(horizontal);
+
+  // 垂直直管
+  const vertical = new THREE.Mesh(cylinder(tube, 14 * s, "y", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
+  vertical.position.set(-bendRadius, bendRadius * 0.5 + 7 * s, 0);
+  group.add(vertical);
+
+  // 两端法兰
+  for (const position of [
+    new THREE.Vector3(bendRadius * 0.5 + 14 * s, -bendRadius, 0),
+    new THREE.Vector3(-bendRadius, bendRadius * 0.5 + 14 * s, 0),
+  ]) {
+    const flange = new THREE.Mesh(cylinder(tube * 1.5, 1.6 * s, position.y === -bendRadius ? "x" : "y", 22), material(structure, { roughness: 0.5, metalness: 0.35 }));
+    flange.position.copy(position);
+    group.add(flange);
+  }
+
+  return wrap(group, new THREE.Vector3(0, bendRadius + 10 * s, 0));
+}
+
+function buildWater(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
+  const group = new THREE.Group();
+
+  const width = 44 * s;
+  const depth = 26 * s;
+
+  // 半透明水面
+  const surface = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth, 1, 1),
+    material(color.clone().lerp(new THREE.Color(0x38bdf8), 0.55), { roughness: 0.08, metalness: 0.35, transparent: 0.42, emissive: 0.15 }),
+  );
+  group.add(surface);
+
+  // 波纹线：几条细环，读作「水流动」
+  for (let index = 0; index < 3; index += 1) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry((6 + index * 5) * s, 0.28 * s, 6, 40),
+      material(structure.clone().lerp(new THREE.Color(0xffffff), 0.45), { roughness: 0.2, metalness: 0.2, transparent: 0.6 }),
+    );
+    ring.position.z = 0.6;
+    group.add(ring);
+  }
+
+  return wrap(group, new THREE.Vector3(0, depth / 2 + 8 * s, 0));
+}
+
+/** 建 SCADA 设备模型。 */
+export function buildEquipmentModel(kind: EquipmentModelKind, options: ModelOptions = {}): BuiltModel {
+  const color = toColor(options.color, "#3f8cff");
+  const structure = structureOf(color, options.structure);
+  if (options.dark) {
+    color.multiplyScalar(1.18);
+    structure.multiplyScalar(1.55);
+  }
+  const s = options.scale ?? 1;
+  switch (kind) {
+    case "pump":
+      return buildPump(color, structure, s);
+    case "tank":
+      return buildTank(color, structure, s);
+    case "valve":
+      return buildValve(color, structure, s);
+    case "hx":
+      return buildHx(color, structure, s);
+    case "column":
+      return buildColumn(color, structure, s);
+    case "fan":
+      return buildFan(color, structure, s);
+    case "pipe":
+      return buildPipe(color, structure, s);
+    case "water":
+    default:
+      return buildWater(color, structure, s);
+  }
+}
+
+/** 按种类建模（节点与设备共用入口，方便统一清单驱动的展示页）。 */
+export function buildModel(kind: ModelKind, options: ModelOptions = {}): BuiltModel {
+  if (EQUIPMENT_MODEL_OPTIONS.some((item) => item.value === kind)) {
+    return buildEquipmentModel(kind as EquipmentModelKind, options);
+  }
+  return buildNodeModel(kind as NodeModelKind, options);
+}
+
+/** 管线点位（舞台坐标系，Z 忽略，视为平面内折线）。 */
+export interface PipePoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * 折线管路：直管段 + 拐点弯头。
+ *
+ * <p>组态场景里设备是模型、连接是管线；管线用「圆柱段 + 球关节」拼，
+ * 相比贴图线条有真实厚度，且与设备同光照、同色系。</p>
+ */
+export function buildPipeRun(points: PipePoint[], options: ModelOptions & { radius?: number } = {}): BuiltModel {
+  const group = new THREE.Group();
+  const color = toColor(options.color, "#64748b");
+  const radius = options.radius ?? 3.2;
+  const metal = material(color, { roughness: 0.42, metalness: 0.45 });
+
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const from = points[index];
+    const to = points[index + 1];
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 0.5) continue;
+    const segment = new THREE.Mesh(cylinder(radius, length, "y", 16), metal);
+    segment.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, 0);
+    // 圆柱默认沿 Y，绕 Z 转到线段方向（XY 平面内）
+    segment.rotation.z = Math.atan2(dy, dx) - Math.PI / 2;
+    group.add(segment);
+  }
+
+  // 拐点弯头：球关节，遮住两段之间的缺口
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const joint = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.22, 14, 12), metal);
+    joint.position.set(points[index].x, points[index].y, 0);
+    group.add(joint);
+  }
+
+  const first = points[0] ?? { x: 0, y: 0 };
+  return wrap(group, new THREE.Vector3(first.x, first.y + radius + 10, 0));
+}
+
+/* ------------------------------------------------------------------ */
+/* 展示台                                                              */
+/* ------------------------------------------------------------------ */
+
+export { ModelStage } from "./stage";
+export type { ModelStageOptions, ModelPlacement } from "./stage";

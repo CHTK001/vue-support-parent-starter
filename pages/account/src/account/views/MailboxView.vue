@@ -52,7 +52,7 @@
 
       <template #search>
         <div class="fmail-side__search">
-          <ReIcon name="Search" :size="13" />
+          <ReIcon name="Search" :size="16" />
           <input v-model="query" placeholder="查找账号或文件夹" aria-label="查找账号" />
         </div>
       </template>
@@ -61,6 +61,8 @@
         <div class="fmail-side">
           <!-- 账号树仅邮件视图展示：日历/联系人/文件后端未接入，不渲染邮件账号 -->
           <template v-if="activeView === 'mail'">
+          <!-- Flectar 侧栏分组标题：小号 overline -->
+          <div class="fmail-side__overline">账号</div>
           <!-- 账号树：每个账号一个可折叠分组，组下是文件夹 -->
           <div
             v-for="group in groups"
@@ -76,7 +78,7 @@
             >
               <ReIcon
                 :name="group.open ? 'ArrowDown' : 'ArrowRight'"
-                :size="12"
+                :size="16"
                 class="fmail-group__caret"
               />
               <span class="fmail-group__dot" :class="statusClass(group.account)" aria-hidden="true"></span>
@@ -102,7 +104,7 @@
                   :class="{ 'is-on': folder.key === activeFolder }"
                   @click="selectFolder(folder.key)"
                 >
-                  <ReIcon :name="folderIcon(folder.role)" :size="13" :class="['fmail-folder__icon', 'is-' + (folder.role || 'other').toLowerCase()]" />
+                  <ReIcon :name="folderIcon(folder.role)" :size="18" :class="['fmail-folder__icon', 'is-' + (folder.role || 'other').toLowerCase()]" />
                   <span class="fmail-folder__name">{{ folder.name }}</span>
                   <b v-if="folder.unread" class="fmail-folder__count">{{ folder.unread }}</b>
                 </button>
@@ -114,7 +116,9 @@
             </div>
           </div>
 
-          <div v-if="loading" class="fmail-side__hint">正在读取账号…</div>
+          <div v-if="loading" class="fmail-side__loading">
+            <ReLoading :loading="true" text="正在读取账号" />
+          </div>
           <div v-else-if="error && !groups.length" class="fmail-side__hint">
             <span>{{ error }}</span>
             <ReButton size="small" text icon="Refresh" @click="reload">重试</ReButton>
@@ -166,6 +170,7 @@ import { useRoute, useRouter } from 'vue-router';
 import ReButton from '@repo/ui/re-button';
 import ReIcon from '@repo/ui/re-icon';
 import ReLayout from '@repo/ui/re-layout';
+import ReLoading from '@repo/ui/re-loading';
 import ReTag from '@repo/ui/re-tag';
 import '@repo/ui/surface';
 import MailboxWorkspace from '../components/MailboxWorkspace.vue';
@@ -403,6 +408,45 @@ watch(
 <style scoped>
 /* 邮件页自有视觉基线（对齐 Flectar 度量与色板，隔离在本页，不外溢） */
 .fmail {
+  /* ---- Flectar LayoutMetrics：ui/design-system.slint 原值，像素级照搬 ---- */
+  --fm-rail: 56px;               /* product-rail-width */
+  --fm-sidebar: 230px;           /* sidebar-width */
+  --fm-list: 390px;              /* list-pane-width */
+  --fm-divider: 1px;             /* divider-width */
+  --fm-icon: 18px;               /* icon-size */
+  --fm-icon-sm: 16px;            /* small-icon-size */
+  --fm-sidebar-inset: 12px;      /* sidebar-inset */
+  --fm-content-inset: 12px;      /* content-inset */
+  --fm-row-inset: 12px;          /* list-row-inset */
+  --fm-toolbar-h: 64px;          /* desktop-mail-toolbar-height */
+  --fm-ctl-sm: 32px;             /* small-control-height */
+  --fm-ctl-md: 36px;             /* medium-control-height（desktop-icon-button-size） */
+  --fm-ctl-lg: 40px;             /* control-height */
+  --fm-radius: 10px;             /* container-radius（corner-base 默认 10） */
+  --fm-radius-card: 8px;         /* corner-radius = base * 0.8 */
+  --fm-radius-sm: 6px;           /* small-radius = base * 0.6 */
+  --fm-focus: 3px;               /* focus-ring-width */
+
+  /* ---- Flectar TypeScale：12px 基准换算为 px ---- */
+  --fm-fs-micro: 10px;           /* micro 0.83rem */
+  --fm-fs-overline: 11px;        /* overline 0.92rem */
+  --fm-fs-caption: 12px;         /* caption 1rem */
+  --fm-fs-secondary: 13px;       /* secondary 1.08rem */
+  --fm-fs-body: 14px;            /* body 1.17rem */
+  --fm-fs-body-lg: 15px;         /* body-large 1.25rem */
+  --fm-fs-title: 21px;           /* title 1.75rem */
+
+  /* ---- Flectar MailIconPalette：内容语义色（文件夹/星标等），非品牌与底色 ---- */
+  --fm-inbox: #2f9cf4;
+  --fm-starred: #f5b301;
+  --fm-sent: #00a8f3;
+  --fm-spam: #f59e0b;
+  --fm-trash: #ff5b4d;
+  --fm-archive: #8b5cf6;
+  --fm-drafts: #d946ef;
+  --fm-folders: #22a06b;
+  --fm-other: #64748b;
+
   display: flex;
   flex: 1;
   min-height: 0;
@@ -417,20 +461,20 @@ watch(
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  width: 56px;
+  width: var(--fm-rail);
   padding: 10px 0;
-  border-right: 1px solid var(--border-subtle);
-  background: var(--bg-fill);
+  border-right: 1px solid var(--border-default);
+  background: var(--bg-container);
 }
 
 .fmail-rail__item {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: var(--fm-ctl-md);
+  height: var(--fm-ctl-md);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--fm-radius-card);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -438,13 +482,13 @@ watch(
 }
 
 .fmail-rail__item:hover {
-  background: var(--el-fill-color-light);
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
 .fmail-rail__item.is-on {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--brand-50);
+  color: var(--brand-600);
 }
 
 .fmail-rail__item.is-off {
@@ -457,6 +501,20 @@ watch(
   flex: 1;
   min-width: 0;
   min-height: 0;
+  /* ReLayout 根默认画 --bg-container（白），与内部 --bg-fill 的侧栏形成两块底色；
+     这里统一成页面底色，内容区（列表+阅读）单独给白卡片，只保留一条横向分界 */
+  background: var(--bg-page);
+}
+
+/* 侧栏融入页面底色，只留右侧发丝分隔 */
+.fmail-layout :deep(.re-layout__sidebar) {
+  background: var(--bg-page);
+  border-right: 1px solid var(--border-default);
+}
+
+/* 内容区（列表 + 阅读）作为白卡片，对齐 Flectar 的「灰底窗口 + 白色内容面板」 */
+.fmail-layout :deep(.re-layout__main) {
+  background: var(--bg-container);
 }
 
 /* ---------- 侧栏 ---------- */
@@ -464,6 +522,7 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 0 var(--fm-sidebar-inset);
   height: 100%;
   min-height: 0;
   overflow: auto;
@@ -473,10 +532,10 @@ watch(
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 32px;
-  padding: 0 10px;
+  height: var(--fm-ctl-sm);
+  padding: 0 var(--fm-sidebar-inset);
   border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: var(--fm-radius-sm);
   background: var(--bg-fill);
   color: var(--text-tertiary);
 }
@@ -501,27 +560,46 @@ watch(
   font-size: 12px;
 }
 
+/* Flectar 侧栏分组标题（overline）与加载态 */
+.fmail-side__overline {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px 4px;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-overline);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.fmail-side__loading {
+  padding: 8px 4px;
+}
+
 /* 账号分组 */
 .fmail-group__head {
   display: flex;
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 7px 8px;
+  height: var(--fm-ctl-sm);
+  padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--fm-radius-card);
   background: transparent;
   color: var(--text-primary);
+  font-size: var(--fm-fs-body);
   text-align: left;
   cursor: pointer;
 }
 
 .fmail-group__head:hover {
-  background: var(--el-fill-color-light);
+  background: var(--bg-hover);
 }
 
 .fmail-group__head.is-on {
-  background: var(--el-color-primary-light-9);
+  background: var(--brand-50);
 }
 
 .fmail-group__caret {
@@ -556,7 +634,7 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12.5px;
+  font-size: var(--fm-fs-body);
   font-weight: 600;
 }
 
@@ -565,7 +643,7 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--fm-fs-overline);
 }
 
 /* 文件夹行 */
@@ -573,7 +651,8 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 2px 0 6px 20px;
+  padding: 2px 0 6px 16px;
+  gap: 2px;
 }
 
 .fmail-folder {
@@ -581,24 +660,26 @@ watch(
   align-items: center;
   gap: 7px;
   width: 100%;
-  padding: 6px 8px;
+  height: var(--fm-ctl-sm);
+  padding: 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--fm-radius-card);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fm-fs-body);
+  font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 
 .fmail-folder:hover {
-  background: var(--el-fill-color-light);
+  background: var(--bg-hover);
   color: var(--text-primary);
 }
 
 .fmail-folder.is-on {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--brand-50);
+  color: var(--brand-600);
   font-weight: 600;
 }
 
@@ -607,12 +688,12 @@ watch(
 }
 
 /* 语义色：对齐 Flectar MailIconPalette（收件箱蓝 / 星标黄 / 已发送青 / 垃圾橙 / 删除红 / 归档紫） */
-.fmail-folder__icon.is-inbox { color: var(--el-color-primary); }
-.fmail-folder__icon.is-sent { color: var(--el-color-info); }
-.fmail-folder__icon.is-draft { color: var(--el-color-warning); }
-.fmail-folder__icon.is-junk { color: var(--sev-p2-text, var(--el-color-warning)); }
-.fmail-folder__icon.is-trash { color: var(--el-color-danger); }
-.fmail-folder__icon.is-archive { color: var(--el-color-primary-light-3); }
+.fmail-folder__icon.is-inbox { color: var(--fm-inbox); }
+.fmail-folder__icon.is-sent { color: var(--fm-sent); }
+.fmail-folder__icon.is-draft { color: var(--fm-drafts); }
+.fmail-folder__icon.is-junk { color: var(--fm-spam); }
+.fmail-folder__icon.is-trash { color: var(--fm-trash); }
+.fmail-folder__icon.is-archive { color: var(--fm-archive); }
 
 .fmail-folder__name {
   flex: 1;
@@ -626,9 +707,9 @@ watch(
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--el-color-primary);
-  color: var(--el-color-white);
-  font-size: 10.5px;
+  background: var(--brand-500);
+  color: var(--text-inverse);
+  font-size: var(--fm-fs-overline);
   line-height: 15px;
   text-align: center;
 }
@@ -636,7 +717,7 @@ watch(
 .fmail-folders__hint {
   padding: 4px 8px;
   color: var(--text-tertiary);
-  font-size: 11px;
+  font-size: var(--fm-fs-overline);
 }
 
 /* ---------- 空态 ---------- */

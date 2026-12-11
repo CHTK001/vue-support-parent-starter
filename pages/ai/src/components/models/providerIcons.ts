@@ -55,6 +55,8 @@ export const PROVIDER_ICONS: Record<string, string> = {
   runcrate: 'runcrate.png',
   // FortyTwo：官方 icon.svg（黑底 + 白色点阵标），自带实心底、深色主题无需反色
   fortytwo: 'fortytwo.svg',
+  // EXAONE：官网不可达、无公开品牌标，留空走首字母头像
+  exaone: '',
   duckduckgo: 'duckduckgo.svg',
   // 渠道平台行别名：账号/能力渠道行的 provider_id / platform 是 chat-* / image-* / video-* 形态，
   // resolveProviderBrand 的 platform 直通与 ProviderLogo 精确查表都按这些键命中；
@@ -416,6 +418,8 @@ const DOMAIN_BRANDS: Array<[string, string]> = [
   ['runcrate', 'runcrate'],
   // FortyTwo Network：api.fortytwo.network
   ['fortytwo', 'fortytwo'],
+  // EXAONE：api.exaone.ai
+  ['exaone', 'exaone'],
   ['commandcode', 'commandcode'],
   ['siliconflow', 'siliconflow'],
   ['bigmodel', 'zhipu'],
@@ -521,6 +525,7 @@ const NAME_BRANDS: Array<[string, string]> = [
   ['coarena', 'coarena'], ['coasty', 'coarena'],
   ['runcrate', 'runcrate'],
   ['fortytwo', 'fortytwo'], ['42network', 'fortytwo'],
+  ['exaone', 'exaone'],
   ['commandcode', 'commandcode'],
   ['siliconflow', 'siliconflow'], ['硅基', 'siliconflow'],
   ['zhipu', 'zhipu'], ['智谱', 'zhipu'], ['glm', 'zhipu'],

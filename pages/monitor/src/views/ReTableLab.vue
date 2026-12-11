@@ -19,8 +19,9 @@ import { computed, ref } from "vue";
 
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
-import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 
 defineOptions({ name: "ReTableLab" });
 

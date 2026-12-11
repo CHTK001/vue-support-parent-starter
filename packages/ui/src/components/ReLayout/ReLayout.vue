@@ -34,11 +34,11 @@
  * <p>只需要「左树 | 内容」两块、页面自己已有页签和状态栏时（如 JDBC 控制台），
  * 关掉 `show-tabs` / `show-statusbar` / `show-explorer-head` 即可当纯分栏宿主。</p>
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ReIcon from '../ReIcon';
 import ReRailSplit from '../ReRailSplit/ReRailSplit.vue';
 import { readRailWidth } from '../ReRailSplit/readRailWidth';
-import type { ReLayoutTab } from './types';
+import type { ReLayoutMenu, ReLayoutTab } from './types';
 
 const props = withDefaults(
   defineProps<{
@@ -72,6 +72,18 @@ const props = withDefaults(
     rightMin?: number;
     /** 排布方向：horizontal=左右分栏（默认），vertical=上下分屏 */
     orientation?: 'horizontal' | 'vertical';
+    /** 顶部菜单栏（下拉菜单） */
+    menus?: ReLayoutMenu[];
+    /** 底部面板页签（终端 / 输出 / 问题） */
+    bottomTabs?: ReLayoutTab[];
+    /** 底部面板当前页签（v-model:bottom-active） */
+    bottomActive?: string;
+    /** 底部面板是否展开（v-model:show-bottom-panel） */
+    showBottomPanel?: boolean;
+    /** 底部面板高度（px） */
+    bottomPanelHeight?: number;
+    bottomPanelMin?: number;
+    bottomPanelMax?: number;
     /** 侧边栏底部折叠面板的标题（提供 #panel 插槽时生效） */
     panelTitle?: string;
     /** 折叠面板标题图标（ReIcon name） */
@@ -105,6 +117,13 @@ const props = withDefaults(
     showStatusbar: true,
     rightMin: 420,
     orientation: 'horizontal',
+    menus: () => [],
+    bottomTabs: () => [],
+    bottomActive: '',
+    showBottomPanel: false,
+    bottomPanelHeight: 240,
+    bottomPanelMin: 120,
+    bottomPanelMax: 520,
     panelTitle: '大纲',
     panelIcon: '',
     panelCollapsed: false,
@@ -122,6 +141,14 @@ const emit = defineEmits<{
   (e: 'update:sidebarWidth', value: number): void;
   /** 左右/上下排布切换（v-model:orientation） */
   (e: 'update:orientation', value: 'horizontal' | 'vertical'): void;
+  /** 菜单项点击 */
+  (e: 'menu-select', payload: { menuId: string; itemId: string }): void;
+  /** 底部面板页签切换（v-model:bottom-active） */
+  (e: 'update:bottomActive', value: string): void;
+  /** 底部面板展开/收起（v-model:show-bottom-panel） */
+  (e: 'update:showBottomPanel', value: boolean): void;
+  /** 底部面板高度变化（v-model:bottom-panel-height） */
+  (e: 'update:bottomPanelHeight', value: number): void;
   /** 折叠面板展开/收起（v-model:panel-collapsed） */
   (e: 'update:panelCollapsed', value: boolean): void;
   /** 折叠面板高度变化（v-model:panel-height） */
@@ -177,6 +204,76 @@ const size = computed({
     if (orientation.value === 'horizontal') horizontalSize.value = next;
     else verticalSize.value = next;
   },
+});
+
+/* ---------- 顶部菜单栏 ---------- */
+const openMenuId = ref('');
+
+function toggleMenu(id: string): void {
+  openMenuId.value = openMenuId.value === id ? '' : id;
+}
+
+function hoverMenu(id: string): void {
+  if (openMenuId.value) openMenuId.value = id;
+}
+
+function selectMenu(menu: ReLayoutMenu, item: ReLayoutMenu['items'][number]): void {
+  if (item.disabled || item.divider) return;
+  openMenuId.value = '';
+  emit('menu-select', { menuId: menu.id, itemId: item.id });
+}
+
+function closeMenus(): void {
+  openMenuId.value = '';
+}
+
+function onDocumentPointer(event: PointerEvent): void {
+  const target = event.target as Element | null;
+  if (!target?.closest?.('.re-layout__menubar')) closeMenus();
+}
+
+function onDocumentKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeMenus();
+}
+
+/* ---------- 编辑区底部面板（终端 / 输出 / 问题） ---------- */
+const bottomStorageKey = computed(() => (props.storageKey ? `${props.storageKey}.bottom` : ''));
+
+const bottomSize = ref(
+  props.storageKey
+    ? readRailWidth(bottomStorageKey.value, props.bottomPanelHeight, props.bottomPanelMin, props.bottomPanelMax)
+    : props.bottomPanelHeight,
+);
+
+const bottomActiveTab = computed(
+  () => props.bottomTabs.find((tab) => tab.id === props.bottomActive) ?? props.bottomTabs[0],
+);
+
+watch(
+  () => props.bottomPanelHeight,
+  (next) => {
+    if (typeof next === 'number' && next > 0 && next !== bottomSize.value) bottomSize.value = next;
+  },
+);
+
+watch(bottomSize, (next) => emit('update:bottomPanelHeight', next));
+
+function selectBottomTab(tab: ReLayoutTab): void {
+  if (tab.id !== props.bottomActive) emit('update:bottomActive', tab.id);
+}
+
+function toggleBottomPanel(): void {
+  emit('update:showBottomPanel', !props.showBottomPanel);
+}
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onDocumentPointer);
+  document.addEventListener('keydown', onDocumentKey);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onDocumentPointer);
+  document.removeEventListener('keydown', onDocumentKey);
 });
 
 /* ---------- 侧边栏底部折叠面板（大纲 / 结构树） ---------- */
@@ -291,6 +388,38 @@ function closeTab(tab: ReLayoutTab): void {
 
 <template>
   <div class="re-layout">
+    <!-- 顶部菜单栏（Winc / VS Code 式下拉）：提供 menus 即出现 -->
+    <div v-if="menus.length" class="re-layout__menubar" role="menubar">
+      <div v-for="menu in menus" :key="menu.id" class="re-layout__menu">
+        <button
+          type="button"
+          class="re-layout__menu-trigger"
+          :class="{ 'is-open': openMenuId === menu.id }"
+          :aria-expanded="openMenuId === menu.id"
+          @click.stop="toggleMenu(menu.id)"
+          @mouseenter="hoverMenu(menu.id)"
+        >{{ menu.label }}</button>
+        <div v-if="openMenuId === menu.id" class="re-layout__menu-pop" role="menu">
+          <template v-for="item in menu.items" :key="item.id">
+            <div v-if="item.divider" class="re-layout__menu-sep" role="separator" />
+            <button
+              v-else
+              type="button"
+              class="re-layout__menu-item"
+              :class="{ 'is-danger': item.danger }"
+              :disabled="item.disabled"
+              role="menuitem"
+              @click.stop="selectMenu(menu, item)"
+            >
+              <ReIcon v-if="item.icon" :name="item.icon" :size="13" class="re-layout__menu-icon" />
+              <span class="re-layout__menu-label">{{ item.label }}</span>
+              <kbd v-if="item.shortcut" class="re-layout__menu-shortcut">{{ item.shortcut }}</kbd>
+            </button>
+          </template>
+        </div>
+      </div>
+    </div>
+
     <!-- 页面级工具条（数据源切换 / 连接动作）仍由业务插槽提供 -->
     <div v-if="$slots.toolbar" class="re-layout__toolbar">
       <slot name="toolbar" />
@@ -425,6 +554,17 @@ function closeTab(tab: ReLayoutTab): void {
             </button>
           </slot>
           <div class="re-layout__tab-actions">
+            <button
+              v-if="$slots['bottom-panel']"
+              type="button"
+              class="re-layout__icon-btn"
+              :class="{ 'is-active': showBottomPanel }"
+              :title="showBottomPanel ? '收起底部面板' : '显示底部面板'"
+              aria-label="切换底部面板"
+              @click="toggleBottomPanel"
+            >
+              <ReIcon name="Terminal" :size="13" />
+            </button>
             <slot name="tab-actions" />
           </div>
         </div>
@@ -432,6 +572,58 @@ function closeTab(tab: ReLayoutTab): void {
         <div class="re-layout__content">
           <slot :active-tab="activeTab" />
         </div>
+
+        <!-- 编辑区底部面板（终端 / 输出 / 问题）：提供 #bottom-panel 插槽即出现 -->
+        <template v-if="$slots['bottom-panel']">
+          <ReRailSplit
+            v-if="showBottomPanel"
+            v-model:width="bottomSize"
+            class="re-layout__sash re-layout__sash--bottom"
+            variant="line"
+            orientation="horizontal"
+            reverse
+            :min="bottomPanelMin"
+            :max="bottomPanelMax"
+            :default-width="bottomPanelHeight"
+            :storage-key="bottomStorageKey"
+            :right-min="160"
+            label="拖拽调整面板高度"
+            title="拖拽调整面板高度（双击复位）"
+          />
+          <section
+            v-show="showBottomPanel"
+            class="re-layout__bottom-panel"
+            :style="{ height: `${bottomSize}px` }"
+            aria-label="底部面板"
+          >
+            <div class="re-layout__bottom-head">
+              <div class="re-layout__bottom-tabs" role="tablist" aria-label="底部面板页签">
+                <button
+                  v-for="tab in bottomTabs"
+                  :key="tab.id"
+                  type="button"
+                  class="re-layout__bottom-tab"
+                  :class="{ 'is-active': tab.id === bottomActiveTab?.id }"
+                  role="tab"
+                  :aria-selected="tab.id === bottomActiveTab?.id"
+                  @click="selectBottomTab(tab)"
+                >
+                  <ReIcon v-if="tab.icon" :name="tab.icon" :size="13" />
+                  <span>{{ tab.label }}</span>
+                </button>
+              </div>
+              <div class="re-layout__bottom-actions">
+                <slot name="bottom-actions" />
+                <button type="button" class="re-layout__icon-btn" title="收起面板" aria-label="收起面板" @click="toggleBottomPanel">
+                  <ReIcon name="Close" :size="12" />
+                </button>
+              </div>
+            </div>
+            <div class="re-layout__bottom-body">
+              <slot name="bottom-panel" :active-tab="bottomActiveTab" />
+            </div>
+          </section>
+        </template>
       </section>
     </div>
 
@@ -797,5 +989,154 @@ function closeTab(tab: ReLayoutTab): void {
 
 :deep(.re-layout__status-item.is-error) {
   color: var(--status-error);
+}
+/* ---------- 顶部菜单栏 ---------- */
+.re-layout__menubar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 30px;
+  padding: 0 6px;
+  background: var(--bg-fill);
+  border-bottom: 1px solid var(--border-default);
+}
+.re-layout__menu {
+  position: relative;
+}
+.re-layout__menu-trigger {
+  height: 24px;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.re-layout__menu-trigger:hover,
+.re-layout__menu-trigger.is-open {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.re-layout__menu-pop {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 40;
+  min-width: 210px;
+  padding: 4px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+.re-layout__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.re-layout__menu-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.re-layout__menu-item:disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+.re-layout__menu-item.is-danger {
+  color: var(--status-error);
+}
+.re-layout__menu-icon {
+  flex: none;
+}
+.re-layout__menu-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-layout__menu-shortcut {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+.re-layout__menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+
+/* ---------- 编辑区底部面板 ---------- */
+.re-layout__sash--bottom {
+  flex: none;
+}
+.re-layout__bottom-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg-container);
+  border-top: 1px solid var(--border-default);
+}
+.re-layout__bottom-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 32px;
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.re-layout__bottom-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+}
+.re-layout__bottom-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.re-layout__bottom-tab:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+.re-layout__bottom-tab.is-active {
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  box-shadow: inset 0 1px 0 var(--brand-500);
+}
+.re-layout__bottom-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.re-layout__bottom-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.re-layout__icon-btn.is-active {
+  color: var(--text-primary);
+  background: var(--bg-hover);
 }
 </style>

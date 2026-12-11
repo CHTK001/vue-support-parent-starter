@@ -56,7 +56,7 @@ set('ReTable', {
 })
 set('ReDialog', { modelValue: false, title: '编辑组件信息', subtitle: 'Koi 窗口壳', width: 560, footerHidden: false, embedded: false }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态；打开 embedded 即在预览舞台内联渲染（embedded 常驻渲染、不看 modelValue）。')
 set('ReDrawer', { modelValue: false, title: '组件配置', size: 480, appendToBody: true, footerHidden: false, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
-set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，查看组件交互。')
+set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，点「打开示例」查看浮动层。')
 set('ReProgressDialog', { modelValue: false, title: '处理进度', snapshot: { percentage: 64, currentTitle: '处理本地演示数据', currentDescription: '这是本地文档快照，可点击取消关闭。', status: 'RUNNING', cancellable: true }, cancellable: true, cancelText: '取消演示' })
 set('ReLoading', { loading: false, text: '正在加载组件…' }, '点击「展示加载」查看实际动画，2 秒后自动结束。')
 set('ReSettingsDialog', {
@@ -189,10 +189,11 @@ set('ReFlowGraph', {
   showPalette: false,
   showProperties: false,
   nodeTypes: [
-    { type: 'start', label: '开始', color: 'var(--status-success)', fixed: true },
-    { type: 'task', label: '处理', color: 'var(--brand-500)' },
-    { type: 'condition', label: '判断', color: 'var(--status-warning)' },
-    { type: 'end', label: '结束', color: 'var(--status-error)' },
+    // 2.5D 内核按类型取三种造型；其它内核只认 type / color，忽略 model。
+    { type: 'start', label: '开始', color: 'var(--status-success)', fixed: true, model: 'orb' },
+    { type: 'task', label: '处理', color: 'var(--brand-500)', model: 'pillar' },
+    { type: 'condition', label: '判断', color: 'var(--status-warning)', model: 'octa' },
+    { type: 'end', label: '结束', color: 'var(--status-error)', model: 'prism6' },
   ],
   data: {
     nodes: [
@@ -269,8 +270,22 @@ requirements.ReStationMessage = '站内信入口依赖宿主消息服务和登�
 requirements.ReCommand = '命令面板需要模型目录、命令服务与宿主注入。配置服务后在业务壳中使用；文档保留全部公开参数与插槽。'
 requirements.ReCanvasUi = '流体组件依赖浏览器实验性 html-in-canvas 能力（Chrome canvas-draw-element 标志或 Origin Trial）。在支持该能力的独立宿主启用，文档提供 Props 与默认插槽说明。'
 requirements.ReAvatar3D = '3D 头像需要宿主提供 modelUrl（GLB 模型）。配置自己的模型资源后即可预览；通用 3D 渲染效果可查看 ReThree。'
-/** 防止组件内部编辑数组/对象后污染目录里的初始示例。 */
-export function cloneExample(value: unknown): unknown {
+/**
+ * 浮层组件的「显隐属性名」：文档页的「打开示例」按钮要把这个属性置 true。
+ *
+ * <p>绝大多数弹层用 `modelValue`；`ReFloatWindow` 用 `visible`（它没有 modelValue 契约），
+ * 按名字查表，避免每加一个浮层就要改两处列表。</p>
+ */
+export const OVERLAY_MODEL_KEY: Record<string, string> = {
+  ReDialog: 'modelValue',
+  ReDrawer: 'modelValue',
+  ReFloatWindow: 'modelValue',
+  ReProgressDialog: 'modelValue',
+  ReFilePicker: 'modelValue',
+  ReSettingsDialog: 'modelValue',
+}
+
+/** 防止组件内部编辑数组/对象后污染目录里的初始示例。 */export function cloneExample(value: unknown): unknown {
   if (value instanceof Date) return new Date(value.getTime())
   if (Array.isArray(value)) return value.map(cloneExample)
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, cloneExample(child)]))
@@ -378,8 +393,9 @@ export function exampleCode(
     const modelKey = updateEvents.get(event.name)
     if (modelKey && modelKeys.has(modelKey)) continue
     const handler = safeIdentifier(`on_${event.name}`)
-    const closeOverlay = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name) && ['confirm', 'ok', 'cancel', 'close'].includes(event.name) && modelKeys.has('modelValue')
-    if (!definitions.has(handler)) definitions.set(handler, `function ${handler}(...args: unknown[]) {\n${closeOverlay ? `  ${safeIdentifier('modelValue')}.value = false\n` : ''}  console.log(${JSON.stringify(event.name)}, ...args)\n}`)
+    const closeKey = OVERLAY_MODEL_KEY[name]
+    const closeOverlay = Boolean(closeKey) && ['confirm', 'ok', 'cancel', 'close'].includes(event.name) && modelKeys.has(closeKey)
+    if (!definitions.has(handler)) definitions.set(handler, `function ${handler}(...args: unknown[]) {\n${closeOverlay ? `  ${safeIdentifier(closeKey)}.value = false\n` : ''}  console.log(${JSON.stringify(event.name)}, ...args)\n}`)
     listeners.push(`@${event.name}="${handler}"`)
   }
 
@@ -421,10 +437,11 @@ export function exampleCode(
   const componentAttrs = [...attributes, ...listeners]
   let element = `<${name}${componentAttrs.length ? `\n  ${componentAttrs.join('\n  ')}\n` : ''}${hasDefaultSlot || slotTemplates.length ? `>\n  ${hasDefaultSlot ? `  ${defaultContent}\n` : ''}${slotTemplates.length ? `${slotTemplates.join('\n')}\n` : ''}</${name}>` : ' />'}`
   const wrappers: string[] = []
-  const needsOverlayTrigger = ['ReDialog', 'ReDrawer', 'ReFloatWindow', 'ReProgressDialog', 'ReFilePicker'].includes(name)
-  if (needsOverlayTrigger && modelKeys.has('modelValue')) {
+  const needsOverlayTrigger = OVERLAY_MODEL_KEY[name]
+  const overlayKey = needsOverlayTrigger ? OVERLAY_MODEL_KEY[name] : ''
+  if (needsOverlayTrigger && overlayKey && modelKeys.has(overlayKey)) {
     importedComponents.add('ReButton')
-    wrappers.push(`  <ReButton @click="${safeIdentifier('modelValue')} = true">打开示例</ReButton>`)
+    wrappers.push(`  <ReButton @click="${safeIdentifier(overlayKey)} = true">打开示例</ReButton>`)
   }
 
   if (name === 'ReContextMenu') {

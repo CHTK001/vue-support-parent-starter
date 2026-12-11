@@ -94,6 +94,39 @@ httpConfig:
   sign: false
   # 签名密钥（与后端 NonceSignProperties secretKey 一致）
   signSecret: ""
+  # 离线缓冲与断网队列（默认为关闭；enable: true 才生效）
+  #
+  # 开启后由 @repo/utils 的 http() 自动接管：
+  #   - GET/HEAD 成功响应写入 IndexedDB，网络不可用（断网 / 连接被拒 / 超时）时
+  #     回读最近一次成功结果，页面还能展示上一次的数据；
+  #   - 写请求（POST/PUT/PATCH/DELETE）在确定断开（断网 / 连接被拒）时入队，
+  #     浏览器恢复网络后自动重放；服务端 4xx/5xx 与超时都不入队
+  #     （超时可能已被后端处理，重放会重复创建）。
+  #
+  # 单请求可覆盖：http.get(url).buffer(false) / http.post(url).offlineQueue(false)。
+  # 缓存按登录用户隔离，FormData / Blob 等不可结构化的请求体不入队。
+  offline:
+    # 总开关（默认 false）
+    enable: false
+    # 查询缓冲（GET/HEAD；默认 true）
+    buffer: true
+    # 断网队列（写请求；默认 true）
+    queue: true
+    # 落盘加密（默认 true）：缓存响应体与队列请求体经 wasm AES 加密后再写 IndexedDB；
+    # 密钥复用 storageConfig.key（与 localStorage 加密同一把）。没有 wasm 加密桥或 key 为空时
+    # 不落盘（不会退回明文）。注意：密钥随前端下发，这层保护主要防「DevTools/磁盘直接翻看」，
+    # 不能替代服务端权限校验。
+    encrypt: true
+    # 查询缓存有效期（毫秒，0 = 不过期；默认 24 小时）
+    bufferTtl: 86400000
+    # 查询缓存条数上限（超出按最旧淘汰）
+    maxBufferEntries: 200
+    # 断网队列条数上限（超出丢弃最旧）
+    maxQueueSize: 100
+    # 单条请求重放失败次数上限（超过移出队列）
+    maxRetries: 3
+    # 网络恢复后延迟多久开始重放（毫秒，给鉴权/加密链路留出就绪时间）
+    drainDelay: 1000
 
 # ===========================================
 # StorageConfig 缓存与存储配置

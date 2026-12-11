@@ -9,6 +9,7 @@
 import { defineStore } from "pinia";
 import {
   getShowStaticAndDynamicMenuList,
+  pruneHiddenMenuTree,
   applyFlattenSingleRoot,
   getAllBreadcrumbList,
   setUserInfo,
@@ -87,9 +88,12 @@ const authStore = defineStore("auth", {
         generateRoutes(getShowStaticAndDynamicMenuList(remoteMenu), 0, { visibleOnly: true }),
       );
       // 单根炸开（默认关闭）：顶级仅一个分组时把子菜单提升为顶级
-      if (getConfig().menu.flattenSingleRoot) {
-        mergedMenu = applyFlattenSingleRoot(mergedMenu);
-      }
+      // 先递归剪掉隐藏子项：隐藏过滤只做过顶层，分组 children 里的
+      // showLink:false 在非分组布局会被原样渲染（2026-12-11 修复）。
+      const visibleMenu = pruneHiddenMenuTree(mergedMenu);
+      mergedMenu = getConfig().menu.flattenSingleRoot
+        ? applyFlattenSingleRoot(visibleMenu)
+        : visibleMenu;
       this.recursiveMenuList = mergedMenu;
       this.breadcrumbList = baseMenus.concat(generateRoutes(remoteMenu, 0));
       return remoteFailed;

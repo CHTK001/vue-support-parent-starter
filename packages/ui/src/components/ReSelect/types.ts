@@ -47,7 +47,7 @@ export type ReSelectLoader = (params?: Record<string, unknown>) => ReOption[] | 
 export type ReSelectCacheStorage = "local" | "session";
 
 /** ReSelect 布局模式（card-dropdown 为 card 的历史别名，行为相同） */
-export type ReSelectLayout = "default" | "modern" | "card" | "table" | "square" | "tree" | "card-dropdown";
+export type ReSelectLayout = "el" | "default" | "modern" | "card" | "table" | "square" | "tree" | "card-dropdown";
 
 /**
  * 控件尺寸档位。

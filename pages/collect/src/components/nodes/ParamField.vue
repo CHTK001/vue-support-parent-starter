@@ -25,7 +25,6 @@ import type { CollectParamMeta } from "../../types/collect";
 import type { NodeFormContext } from "./paramContext";
 import ReDialog from "@repo/ui/re-dialog";
 import { PipelineSelect } from "@pages/datalake";
-import { getConfig } from "@repo/config";
 
 const props = defineProps<{
   /** 参数元数据，决定控件类型、标题与提示 */
@@ -230,7 +229,7 @@ function typeOf(key: string): string {
       />
     </div>
 
-    <PipelineSelect v-if="param.type === 'pipeline'" :model-value="value" :api-base="getConfig().http?.moduleBaseUrl?.collect ?? getConfig().http?.baseUrl ?? ''" @update:model-value="(value: string) => emit('update', value)" />
+    <PipelineSelect v-if="param.type === 'pipeline'" :model-value="value" @update:model-value="(value: string) => emit('update', value)" />
     <div v-else-if="param.type === 'textarea'" class="textarea-wrap">
       <ReInput
         type="textarea"

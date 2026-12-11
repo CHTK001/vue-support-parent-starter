@@ -1,0 +1,216 @@
+<script setup lang="ts">
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
+import { ElAlert, ElButton, ElEmpty, ElTag } from "element-plus";
+import { Refresh } from "@element-plus/icons-vue";
+import { getConfig } from "@repo/config";
+import { useRouter } from "vue-router";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+import type { FlowGraphData } from "@repo/ui/re-flow-graph";
+import ReTime from "@repo/ui/re-time";
+import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
+import { buildServiceGraph, dlNodeTypes } from "../utils/serviceGraph";
+import type { DatalakePipeline, DatalakeSink, DlService, DlSubscription } from "../types/datalake";
+
+defineOptions({ name: "DatalakeOverview" });
+const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
+const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
+const router = useRouter();
+
+const services = ref<DlService[]>([]);
+const pipelines = ref<DatalakePipeline[]>([]);
+const sinks = ref<DatalakeSink[]>([]);
+const subscriptions = ref<DlSubscription[]>([]);
+const liveServices = ref<DlService[]>([]);
+const loading = ref(false);
+const loadError = ref("");
+const notEnabled = ref(false);
+const updatedAt = ref("");
+const tick = ref(0);
+let timer: ReturnType<typeof setInterval> | undefined;
+let stream: EventSource | undefined;
+let active = true;
+let fallbackPoll: ReturnType<typeof setInterval> | undefined;
+
+function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
+const dslOf = (pipelineId: string): string | undefined => pipelines.value.find((row) => row.id === pipelineId)?.dsl;
+
+/** 优先使用 SSE 帧里的服务快照（含最新计数），否则用列表快照 */
+const merged = computed<DlService[]>(() => {
+  const live = new Map(liveServices.value.map((row) => [row.id, row]));
+  return services.value.map((row) => {
+    const latest = live.get(row.id);
+    return latest ? { ...row, runtime: latest.runtime ?? row.runtime } : row;
+  });
+});
+
+const graphs = computed<Array<{ service: DlService; graph: FlowGraphData; activeEdges: string[] }>>(() =>
+  merged.value.map((service) => {
+    const graph = buildServiceGraph(service, dslOf(service.pipelineId), subscriptions.value.length, sinks.value);
+    const activeEdges = graph.edges
+      .filter((_, index) => index % 3 === tick.value % 3)
+      .map((edge) => edge.id);
+    return { service, graph, activeEdges };
+  }));
+
+async function load(): Promise<void> {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    const results = await Promise.allSettled([
+      api.listServices(),
+      api.listPipelines(),
+      api.listSinks(),
+      api.listSubscriptions(),
+      api.getMetrics(),
+    ]);
+    if (!active) return;
+    const [serviceResult, pipelineResult, sinkResult, subResult, metricResult] = results;
+    notEnabled.value = serviceResult.status === "rejected"
+      && serviceResult.reason instanceof DatalakeError
+      && serviceResult.reason.status === 404;
+    loadError.value = notEnabled.value ? "" : results
+      .filter((result): result is PromiseRejectedResult => result.status === "rejected")
+      .map((result) => errorText(result.reason))
+      .filter((text, index, list) => list.indexOf(text) === index)
+      .join("；");
+    if (serviceResult.status === "fulfilled") services.value = Array.isArray(serviceResult.value) ? serviceResult.value : [];
+    if (pipelineResult.status === "fulfilled") pipelines.value = Array.isArray(pipelineResult.value) ? pipelineResult.value : [];
+    if (sinkResult.status === "fulfilled") sinks.value = Array.isArray(sinkResult.value) ? sinkResult.value : [];
+    if (subResult.status === "fulfilled") subscriptions.value = Array.isArray(subResult.value) ? subResult.value : [];
+    if (metricResult.status === "fulfilled") {
+      liveServices.value = Array.isArray(metricResult.value.services) ? metricResult.value.services : [];
+    }
+    updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** SSE：服务指标实时帧；失败时退化为 5 秒轮询 */
+function connectStream(): void {
+  closeStream();
+  if (!active) return;
+  const base = (props.apiBase ?? "").replace(/\/+$/, "");
+  try {
+    stream = new EventSource(base + "/v2/datalake/stream");
+    stream.addEventListener("services", (event) => {
+      try {
+        const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
+        liveServices.value = Array.isArray(payload.services) ? payload.services : [];
+        updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      } catch {
+        // 单帧解析失败不影响下一条
+      }
+    });
+    stream.onerror = () => {
+      closeStream();
+      startFallback();
+    };
+  } catch {
+    startFallback();
+  }
+}
+function closeStream(): void { if (stream) { stream.close(); stream = undefined; } }
+function startFallback(): void {
+  if (fallbackPoll) return;
+  fallbackPoll = setInterval(() => { void load(); }, 5000);
+}
+function stopFallback(): void { if (fallbackPoll) { clearInterval(fallbackPoll); fallbackPoll = undefined; } }
+
+onMounted(() => {
+  timer = setInterval(() => { tick.value += 1; }, 700);
+  void load();
+  connectStream();
+});
+onActivated(() => { active = true; void load(); connectStream(); });
+onDeactivated(() => { active = false; closeStream(); stopFallback(); });
+onUnmounted(() => { active = false; if (timer) clearInterval(timer); closeStream(); stopFallback(); });
+
+function openService(id: string): void { void router.push(`/datalake/services/${id}`); }
+function openManage(): void { void router.push("/datalake/services"); }
+</script>
+
+<template>
+  <div class="dl-overview" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="dl-ov-toolbar">
+      <div class="dl-ov-title">
+        <h2>数据湖总览</h2>
+        <span>{{ merged.length }} 个服务 · {{ subscriptions.length }} 个订阅 · 实时指标每 2 秒推送</span>
+      </div>
+      <div class="dl-ov-actions">
+        <span class="dl-ov-updated">{{ loading ? "正在更新…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}</span>
+        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新总览" @click="load" />
+        <ElButton type="primary" @click="openManage">服务管理</ElButton>
+      </div>
+    </div>
+
+    <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
+    <div v-if="notEnabled" class="dl-ov-empty">
+      <ElEmpty description="数据湖服务未启用（/v2/datalake 404）" :image-size="100" />
+    </div>
+    <div v-else-if="!merged.length && !loading" class="dl-ov-empty">
+      <ElEmpty description="还没有服务；先在服务管理里创建一个「采集器 + 管线」的服务" :image-size="100">
+        <ElButton type="primary" @click="openManage">去创建服务</ElButton>
+      </ElEmpty>
+    </div>
+
+    <div v-else class="dl-ov-grid">
+      <section v-for="item in graphs" :key="item.service.id" class="dl-ov-card">
+        <header class="dl-ov-card-head">
+          <div class="dl-ov-card-title">
+            <strong>{{ item.service.name || item.service.id }}</strong>
+            <span>{{ item.service.id }} → {{ item.service.pipelineId }}</span>
+          </div>
+          <div class="dl-ov-card-meta">
+            <ElTag :type="item.service.runtime?.running ? 'success' : 'info'" size="small">
+              {{ item.service.runtime?.running ? "运行中" : "已停止" }}
+            </ElTag>
+            <span v-if="item.service.runtime?.lastTraceId" class="dl-ov-trace">trace {{ item.service.runtime.lastTraceId }}</span>
+            <ElButton link type="primary" @click="openService(item.service.id)">配置</ElButton>
+          </div>
+        </header>
+        <ReFlowGraph
+          engine="svg"
+          class="dl-ov-graph"
+          :data="item.graph"
+          :node-types="dlNodeTypes"
+          :active-edge-ids="item.activeEdges"
+          :editable="false"
+          :show-toolbar="false"
+          :show-minimap="false"
+          :zoom="false"
+          height="230px"
+        />
+        <footer class="dl-ov-stats">
+          <span>收 <b>{{ item.service.runtime?.received ?? 0 }}</b></span>
+          <span>投 <b>{{ item.service.runtime?.delivered ?? 0 }}</b></span>
+          <span>失败 <b>{{ item.service.runtime?.failed ?? 0 }}</b></span>
+          <span>丢弃 <b>{{ item.service.runtime?.dropped ?? 0 }}</b></span>
+          <span v-if="item.service.runtime?.lastEventAt">最近 <ReTime :value="item.service.runtime.lastEventAt" relative /></span>
+        </footer>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.dl-overview { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; color: var(--text-primary); }
+.dl-ov-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; flex: 0 0 auto; }
+.dl-ov-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dl-ov-title h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
+.dl-ov-title span { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-ov-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.dl-ov-updated { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: var(--space-4); }
+.dl-ov-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); display: flex; flex-direction: column; overflow: hidden; }
+.dl-ov-card-head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+.dl-ov-card-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.dl-ov-card-title strong { font-size: var(--font-size-body); }
+.dl-ov-card-title span { color: var(--text-tertiary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
+.dl-ov-card-meta { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
+.dl-ov-trace { color: var(--text-tertiary); font-size: var(--font-size-small); font-family: var(--font-family-mono); }
+.dl-ov-graph { min-height: 230px; }
+.dl-ov-stats { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--font-size-small); color: var(--text-secondary); }
+.dl-ov-stats b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }
+</style>

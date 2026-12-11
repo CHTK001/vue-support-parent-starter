@@ -144,6 +144,15 @@ const emit = defineEmits<{
 </script>
 
 <style>
+/* 宽度自适应：分页默认按内容撑开固定宽（584px 左右），窄容器里会溢出。
+   max-width + wrap 让它跟着容器收，必要时换行而不是横向撑破。 */
+.re-pagination {
+  box-sizing: border-box;
+  max-width: 100%;
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
 /* el-pagination 布局：圆角风格向 modern 布局（rm-pager）看齐 ——
    Element Plus 默认分页按钮是直角方块，ReTable 的分页（modern）是圆角按钮；
    这里给 el 布局的页码/翻页/尺寸选择统一上圆角，外观不再割裂。 */

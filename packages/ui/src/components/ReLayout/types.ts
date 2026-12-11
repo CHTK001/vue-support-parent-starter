@@ -15,3 +15,22 @@ export interface ReLayoutTab {
   /** 验收锚点 */
   testId?: string;
 }
+
+/** 菜单栏单个菜单项 */
+export interface ReLayoutMenuItem {
+  id: string;
+  label: string;
+  icon?: string;
+  shortcut?: string;
+  disabled?: boolean;
+  /** 分隔线（此时忽略 label/id 以外的字段） */
+  divider?: boolean;
+  danger?: boolean;
+}
+
+/** 菜单栏一级菜单 */
+export interface ReLayoutMenu {
+  id: string;
+  label: string;
+  items: ReLayoutMenuItem[];
+}

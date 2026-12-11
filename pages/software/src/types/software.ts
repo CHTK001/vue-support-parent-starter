@@ -70,6 +70,8 @@ export interface SwSoftware {
   status: number;
   createdAt?: string;
   updatedAt?: string;
+  /** 最新版本是否已下载（服务端填充，卡片显示「可升级 / 已备份」）。 */
+  latestDownloaded?: boolean;
 }
 
 /** 软件版本行 */

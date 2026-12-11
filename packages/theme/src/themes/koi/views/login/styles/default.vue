@@ -24,7 +24,7 @@
             <!-- 品牌徽章 -->
             <div class="brand-badge flex flex-items-center gap-10px animate-fade-in-up" style="animation-delay: 0s">
               <div class="brand-logo-wrap">
-                <img class="brand-logo" :src="resolvedLogoUrl" :alt="loginConfig.brandName" />
+                <LiquidLogo class="brand-logo" :src="resolvedLogoUrl" :alt="loginConfig.brandName" />
               </div>
               <span class="brand-text">{{ translateConfigText(loginConfig.title) }}</span>
             </div>
@@ -85,6 +85,7 @@ import { resolveAssetUrl } from "@repo/assets";
 import fallbackLogoUrl from "@repo/assets/images/logo/logo.svg";
 import { translateConfigText } from "@repo/languages";
 import ReLoginForm from "../components/ReLoginForm.vue";
+import LiquidLogo from "../components/LiquidLogo.vue";
 
 const loginConfig = toRef(getConfig(), "login");
 /** 图标名 → 组件：ElementPlusIcons 的索引签名是字面量联合，模板用字符串索引会报 TS7053 */
@@ -286,7 +287,6 @@ html.dark .orb { opacity: 0.5; }
   width: 100%;
   height: 100%;
   border-radius: 11px;
-  object-fit: cover;
 }
 
 .brand-text {

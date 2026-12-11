@@ -4,7 +4,7 @@
  *
  * 封装 el-switch，通过 layout 属性切换不同布局：
  *   <ReSwitch layout="card" title="多标签导航" sub="顶部标签栏" tip="..." v-model="val" />
- *   <ReSwitch title="菜单手风琴" v-model="val" />  <!-- layout="default" -->
+ *   <ReSwitch title="菜单手风琴" v-model="val" />  <!-- layout="el" -->
  *   <ReSwitch layout="popover" icon="Timer" title="自动刷新：已关闭" v-model="ms">
  *     <ReSelect layout="square" vertical :data="档位" />   <!-- 纯方块入口 + 无边框浮层取档 -->
  *   </ReSwitch>
@@ -22,7 +22,7 @@ defineOptions({ name: "ReSwitch", inheritAttrs: true });
 const props = withDefaults(
   defineProps<{
     /** 布局类型：default（原生行内）| card（卡片式）| modern（现代化扁平）| square（正方形纯图标）| popover（纯方块入口 + 无边框浮层取档）| radio（分段单选是/否） */
-    layout?: "default" | "card" | "modern" | "square" | "popover" | "radio";
+    layout?: "el" | "default" | "card" | "modern" | "square" | "popover" | "radio";
     /** 主标题（通用） */
     title?: string;
     /** 灰色小标题（通用） */
@@ -58,7 +58,7 @@ const props = withDefaults(
     radioOffLabel?: string;
   }>(),
   {
-    layout: "default",
+    layout: "el",
     locked: false,
     cardHideSwitch: true,
     cardShowRadio: false,
@@ -81,10 +81,13 @@ const ariaLabel = computed(() => {
 });
 
 const layoutComp = shallowRef<Component | null>(null);
+/** 归一化布局：el/default → 默认布局 */
+const resolvedLayout = computed(() => (props.layout === "el" || props.layout === "default" ? "default" : props.layout));
 
 watch(
   () => props.layout,
   async (layout) => {
+    layout = layout === "el" || layout === "default" ? "default" : layout;
     try {
       if (layout === "card") {
         const mod = await import("./layouts/CardReSwitch.vue");
@@ -130,8 +133,8 @@ watch(
     :inactive-icon="inactiveIcon"
     :preset="preset"
     :icon-animate="iconAnimate"
-    :radio-on-label="layout === 'radio' ? radioOnLabel : undefined"
-    :radio-off-label="layout === 'radio' ? radioOffLabel : undefined"
+    :radio-on-label="resolvedLayout === 'radio' ? radioOnLabel : undefined"
+    :radio-off-label="resolvedLayout === 'radio' ? radioOffLabel : undefined"
     v-model="modelValue"
   >
     <slot />

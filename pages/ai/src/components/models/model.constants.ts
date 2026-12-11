@@ -421,6 +421,9 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // FortyTwo Network：去中心化推理网络，OpenAI 兼容（/v1），Key 形如 sk-ft-v2-<uuid>.<sig>.<sig>。
   // 模型 id 自带厂商前缀（deepseek/… 、qwen/…）；`<模型>:free` 是免费档，但强制采集数据。
   { id: 'fortytwo', name: 'FortyTwo Network', description: '去中心化推理网络，OpenAI 兼容，模型带 :free 免费档（强制数据采集）', protocol: 'openai', defaultApiUrl: 'https://api.fortytwo.network/v1', keywords: ['fortytwo', '42', '去中心化', 'network'] },
+  // EXAONE（LG AI Research）：OpenAI 兼容网关，/v1/models 只回一个 `k-exaone`；
+  // 该模型是 reasoning 型，max_tokens 太小会全被 reasoning 吃掉（finish_reason=length、content 空）。
+  { id: 'exaone', name: 'EXAONE', description: 'LG AI Research EXAONE 推理网关，OpenAI 兼容（reasoning 模型需给足 max_tokens）', protocol: 'openai', defaultApiUrl: 'https://api.exaone.ai/v1', keywords: ['exaone', 'lg', 'k-exaone'] },
   // 免费渠道＝渠道管理的统一入口：模型取自渠道管理里所有已开启的模型，调用时按模型
   // 自动切换到对应渠道的上游地址与凭据。它没有自己的上游地址，模板不带 defaultApiUrl，
   // 表单也不再要求填写（地址/Key 都在渠道管理维护）。
@@ -795,6 +798,7 @@ const PROVIDER_CATEGORY_MAP: Readonly<Record<string, ProviderCategory>> = {
   tokenrouter: 'aggregator',
   coarena: 'aggregator',
   fortytwo: 'aggregator',
+  exaone: 'aggregator',
   'free-channel': 'aggregator',
   'router-group': 'aggregator',
   opencode: 'aggregator',

@@ -3252,7 +3252,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           <ScHostMetricsBar
             :host-name="statusHost?.serverHostName ?? ''"
             :address="statusHost ? `${statusHost.serverHostAddress}:${statusHost.serverHostPort}` : ''"
-            :online="statusHost ? liveOnlineState(statusHost) : 0"
+            :online="statusHost ? liveOnlineState(statusHost) : null"
             :delay-ms="statusHost ? liveDelayMs(statusHost) : null"
             :protocol="statusHost ? protocolOf(statusHost) : ''"
             :agent-version="statusHost?.serverHostAgentInstalled === 1 ? (statusHost.serverHostAgentVersion ?? '') : ''"
@@ -3530,7 +3530,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     <!-- 高亮规则编辑器：右键「系统 → 高亮规则」与系统设置弹窗内的入口共用 -->
     <HighlightRuleDialog
       v-model="highlightVisible"
-      :host-id="pushHostId"
+      :host-id="pushHostId ?? undefined"
       :host-name="pushHostName"
       @changed="onHighlightChanged"
     />
@@ -3552,6 +3552,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
     <ReContextMenu
       :visible="ctxMenu.visible" :x="ctxMenu.x" :y="ctxMenu.y"
       :title="ctxMenu.host?.serverHostName" :subtitle="ctxMenu.host?.serverHostAddress"
+      panel-class="as-host-context-menu"
       :items="hostMenuItems" @select="onHostMenuSelect" @update:visible="!$event && closeCtxMenu()"
     />
 
@@ -4903,48 +4904,33 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 }
 
 /* 资产页的右键菜单与 koi 壳层菜单共用边界、密度和激活色。 */
-:global(.re-ctx-menu) {
+:global(.re-ctx-menu.as-host-context-menu) {
   border-color: var(--border-default);
   border-radius: var(--radius-lg);
   background: var(--bg-container);
   box-shadow: var(--shadow-lg);
 }
-:global(.re-ctx-menu .re-ctx-item) {
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item) {
   min-height: var(--control-height-md);
   border-radius: var(--radius-md);
   color: var(--text-secondary);
   transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
-:global(.re-ctx-menu .re-ctx-item:hover:not(.is-disabled)),
-:global(.re-ctx-menu .re-ctx-item:focus-visible),
-:global(.re-ctx-menu .re-ctx-item.is-open) {
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item:hover:not(.is-disabled)),
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item:focus-visible),
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item.is-open) {
   color: var(--brand-600);
   background: var(--bg-hover);
 }
-:global(.re-ctx-menu .re-ctx-sep) { background: var(--border-subtle); }
-:global(.re-ctx-menu .re-ctx-group),
-:global(.re-ctx-menu .re-ctx-note),
-:global(.re-ctx-menu .re-ctx-hint),
-:global(.re-ctx-menu .re-ctx-arrow) { color: var(--text-tertiary); }
-:global(.re-ctx-menu .re-ctx-item.is-danger) { color: var(--status-error-text); }
-:global(.re-ctx-menu .re-ctx-item.is-danger:hover:not(.is-disabled)) {
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-sep) { background: var(--border-subtle); }
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-group),
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-note),
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-hint),
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-arrow) { color: var(--text-tertiary); }
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item.is-danger) { color: var(--status-error-text); }
+:global(.re-ctx-menu.as-host-context-menu .re-ctx-item.is-danger:hover:not(.is-disabled)) {
   color: var(--status-error-text);
   background: var(--status-error-bg);
 }
 
-:global(.el-dropdown-menu) {
-  border-color: var(--border-default);
-  border-radius: var(--radius-lg);
-  background: var(--bg-container);
-  box-shadow: var(--shadow-lg);
-}
-:global(.el-dropdown-menu__item) {
-  min-height: var(--control-height-md);
-  border-radius: var(--radius-md);
-  color: var(--text-secondary);
-}
-:global(.el-dropdown-menu__item:hover) {
-  color: var(--brand-600);
-  background: var(--bg-hover);
-}
 </style>

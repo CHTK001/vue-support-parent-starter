@@ -64,6 +64,42 @@ export interface HttpConfig {
   toast: HttpToastConfig;
   /** 后端 codec 协议请求体加密配置（对齐后端 plugin.api.decode：access-control-origin-key + AES/keylog） */
   requestCodec?: HttpRequestCodecConfig;
+  /**
+   * 离线缓冲与断网队列（默认关闭，显式 `enable: true` 才生效）。
+   *
+   * <p>开启后：GET/HEAD 成功响应写入 IndexedDB，网络不可用时回读最近一次成功结果；
+   * 写请求在网络不可用时入队，浏览器恢复网络后自动重放。请求级可用
+   * `http.get(url).buffer(false)` / `http.post(url).offlineQueue(false)` 关闭。</p>
+   */
+  offline?: HttpOfflineConfig;
+}
+
+/**
+ * HTTP 离线缓冲与断网队列配置（app.yaml `httpConfig.offline`）。
+ *
+ * <p>字段全部可省略，缺省值见 `defaultAppConfig`。总开关为 {@link enable}。</p>
+ */
+export interface HttpOfflineConfig {
+  /** 总开关（默认 false：不注册监听、不读写 IndexedDB，行为与未接入时一致） */
+  enable?: boolean;
+  /** 查询缓冲：GET/HEAD 成功响应落库，网络失败时回读（默认 true） */
+  buffer?: boolean;
+  /** 断网队列：写请求在确定断开（断网/连接被拒）时入队，联网后自动重放（默认 true） */
+  queue?: boolean;
+  /** 落盘加密：缓存响应体与队列请求体 AES 加密后写 IndexedDB（默认 true；无 wasm 桥/key 时拒绝落盘） */
+  encrypt?: boolean;
+  /** 查询缓存有效期（毫秒，0 = 不过期，默认 24 小时） */
+  bufferTtl?: number;
+  /** 查询缓存条数上限（默认 200，超出按最旧淘汰） */
+  maxBufferEntries?: number;
+  /** 断网队列条数上限（默认 100，超出丢弃最旧） */
+  maxQueueSize?: number;
+  /** 单条请求重放失败次数上限（默认 3，超过移出队列） */
+  maxRetries?: number;
+  /** 网络恢复后延迟多久开始重放（毫秒，默认 1000） */
+  drainDelay?: number;
+  /** IndexedDB 库名（缺省按应用 systemCode 生成） */
+  dbName?: string;
 }
 
 /** HttpRequestCodecConfig 请求体编解码配置 */

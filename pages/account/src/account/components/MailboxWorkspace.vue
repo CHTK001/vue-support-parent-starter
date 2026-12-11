@@ -2,8 +2,7 @@
   <div class="mailbox" :class="{ 'mb-workspace--dense': dense }">
       <!-- 加载概览 -->
       <div v-if="loadingOverview" class="mb-state">
-        <ReIcon name="Loading" :size="18" class="spin" />
-        <span>{{ isEmail ? '正在连接收信服务…' : '正在读取短信通道…' }}</span>
+        <ReLoading :loading="true" :text="isEmail ? '正在连接收信服务' : '正在读取短信通道'" />
       </div>
 
       <template v-else>
@@ -44,6 +43,7 @@
                   <em v-if="pendingPush" class="mb-sync-hint">有新内容</em>
                 </span>
                 <ReButton
+                  class="mb-sync-btn"
                   layout="square"
                   size="small"
                   icon="Refresh"
@@ -98,6 +98,7 @@
                   @click="markAllRead"
                 />
                 <ReButton
+                  class="mb-view-toggle"
                   layout="square"
                   size="small"
                   icon="Setting"
@@ -140,70 +141,73 @@
                 :finished-text="isEmail ? '已到最早一封' : '没有更多消息'"
                 @load-more="loadMore"
               >
-              <ReTable
-                ref="mailboxTable"
-                :data="messages"
-                :loading="loadingMessages"
-                row-key="id"
-                border
-                stripe
-                class="mb-table"
-                :empty-text="emptyText"
-                :settings="{ highlightCurrentRow: true }"
-                :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
-                :selection="true"
-                @selection-change="onSelectionChange"
-                @row-click="openMessage"
-              >
-                <!-- 批量条：勾选后出现在表格上方，只作用于当前页已勾选的行 -->
-                <template v-if="selectedIds.size > 0" #batch-actions>
-                  <div class="mb-batch">
-                    <span class="mb-batch-count">已选 {{ selectedIds.size }} 封</span>
-                    <ReButton
-                      v-if="overview?.modifiable"
-                      size="small"
-                      plain
-                      icon="Message"
-                      :loading="batchBusy"
-                      @click="batchMarkSeen"
-                    >
-                      标为已读
-                    </ReButton>
-                    <ReButton
-                      v-if="overview?.flaggable"
-                      size="small"
-                      plain
-                      icon="Star"
-                      :loading="batchBusy"
-                      @click="batchFlag"
-                    >
-                      标星
-                    </ReButton>
-                    <ReButton
-                      v-if="overview?.deletable"
-                      size="small"
-                      plain
-                      type="danger"
-                      icon="Delete"
-                      :loading="batchBusy"
-                      @click="batchDelete"
-                    >
-                      删除
-                    </ReButton>
-                    <ReButton size="small" plain @click="clearSelection">取消选择</ReButton>
-                  </div>
-                </template>
-                <ReTableColumn :label="isEmail ? '发件人' : '发送号码'" min-width="140">
-                  <template #default="{ row }">
-                    <div class="mb-from" :class="{ 'is-unread': row.unread }">
-                      <i class="mb-dot"></i>
-                      <span class="ellipsis" :title="row.from">{{ row.from || (isEmail ? '（未知发件人）' : '（未知号码）') }}</span>
+              <div class="mb-rows" role="list" :aria-busy="loadingMessages">
+                <!-- 批量条：勾选后出现在列表上方，只作用于当前已勾选的行 -->
+                <div v-if="selectedIds.size > 0" class="mb-batch">
+                  <span class="mb-batch-count">已选 {{ selectedIds.size }} 封</span>
+                  <ReButton
+                    v-if="overview?.modifiable"
+                    size="small"
+                    plain
+                    icon="Message"
+                    :loading="batchBusy"
+                    @click="batchMarkSeen"
+                  >
+                    标为已读
+                  </ReButton>
+                  <ReButton
+                    v-if="overview?.flaggable"
+                    size="small"
+                    plain
+                    icon="Star"
+                    :loading="batchBusy"
+                    @click="batchFlag"
+                  >
+                    标星
+                  </ReButton>
+                  <ReButton
+                    v-if="overview?.deletable"
+                    size="small"
+                    plain
+                    type="danger"
+                    icon="Delete"
+                    :loading="batchBusy"
+                    @click="batchDelete"
+                  >
+                    删除
+                  </ReButton>
+                  <ReButton size="small" plain @click="clearSelection">取消选择</ReButton>
+                </div>
+
+                <!-- Flectar 行：头像 + 发件人/时间一行 + 主题一行 + 预览 -->
+                <div
+                  v-for="row in messages"
+                  :key="row.id"
+                  class="mb-row"
+                  :class="{ 'is-unread': row.unread, 'is-on': activeMessage?.id === row.id, 'is-checked': selectedIds.has(String(row.id)) }"
+                  role="listitem"
+                  tabindex="0"
+                  @click="openMessage(row)"
+                  @keydown.enter.prevent="openMessage(row)"
+                >
+                  <i v-if="row.unread" class="mb-row__dot" aria-hidden="true"></i>
+                  <label class="mb-row__check" @click.stop>
+                    <input
+                      type="checkbox"
+                      :checked="selectedIds.has(String(row.id))"
+                      :aria-label="`选择 ${messageTitle(row)}`"
+                      @change="toggleRowSelected(row)"
+                    />
+                  </label>
+                  <span class="mb-row__avatar" aria-hidden="true">{{ initialsOf(row) }}</span>
+                  <div class="mb-row__main">
+                    <div class="mb-row__head">
+                      <span class="mb-row__from ellipsis" :title="row.from">
+                        {{ row.from || (isEmail ? '（未知发件人）' : '（未知号码）') }}
+                      </span>
+                      <span class="mb-row__time">{{ formatTime(row.sentAt) }}</span>
                     </div>
-                  </template>
-                </ReTableColumn>
-                <ReTableColumn :label="isEmail ? '主题' : '内容'" min-width="200">
-                  <template #default="{ row }">
-                    <div class="mb-subject" :class="{ 'is-unread': row.unread }">
+                    <div class="mb-row__subject">
                       <ReIcon v-if="row.flagged" name="StarFilled" :size="12" class="mb-star" />
                       <span class="ellipsis" :title="messageTitle(row)">{{ messageTitle(row) }}</span>
                       <ReTag v-if="row.hasAttachment" type="info" size="small" effect="plain">附件</ReTag>
@@ -219,7 +223,6 @@
                       v-if="previewLines > 0"
                       class="mb-preview"
                       :class="'is-lines-' + previewLines"
-                      :style="{ '-webkit-line-clamp': String(previewLines) }"
                     >{{ row.preview || '—' }}</div>
                     <!-- 验证码胶囊：列表里一眼看到码，点一下即复制（stop 防止触发行点击进详情） -->
                     <button
@@ -235,14 +238,16 @@
                       <b>{{ codeOf(row) }}</b>
                       <span>{{ copiedCode === codeOf(row) ? '已复制 ✓' : '复制' }}</span>
                     </button>
-                  </template>
-                </ReTableColumn>
-                <ReTableColumn label="时间" width="110" align="right">
-                  <template #default="{ row }">
-                    <span class="mb-time">{{ formatTime(row.sentAt) }}</span>
-                  </template>
-                </ReTableColumn>
-              </ReTable>
+                  </div>
+                </div>
+
+                <div v-if="loadingMessages" class="mb-rows__state">
+                  <ReLoading :loading="true" :text="isEmail ? '正在读取邮件' : '正在读取消息'" />
+                </div>
+                <div v-else-if="!messages.length" class="mb-rows__empty">
+                  <ReEmpty layout="modern" :description="emptyText" />
+                </div>
+              </div>
               </RailScrollList>
 
               <div v-else class="mb-state mb-state--block">
@@ -340,8 +345,7 @@
               </div>
 
               <div v-if="loadingMessage" class="mb-state">
-                <ReIcon name="Loading" :size="18" class="spin" />
-                <span>{{ isEmail ? '正在读取邮件…' : '正在读取消息…' }}</span>
+                <ReLoading :loading="true" :text="isEmail ? '正在读取邮件' : '正在读取消息'" />
               </div>
 
               <div v-else-if="activeMessage" class="mb-detail">
@@ -513,10 +517,12 @@
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { ElNotification } from 'element-plus';
 import { message } from '@repo/core';
-import { downloadBlob } from '@repo/utils';
+import { downloadBlob, getUserInfo } from '@repo/utils';
 import ReButton from '@repo/ui/re-button';
+import ReEmpty from '@repo/ui/re-empty';
 import ReIcon from '@repo/ui/re-icon';
-import ReTable from '@repo/ui/re-table';
+import ReLoading from '@repo/ui/re-loading';
+import ReSegmented from '@repo/ui/re-segmented';
 import RailScrollList from './RailScrollList.vue';
 import ReTag from '@repo/ui/re-tag';
 
@@ -605,10 +611,93 @@ const markingBusy = ref(false);
 const markingAll = ref(false);
 /** 删除进行中 */
 const deletingMessage = ref(false);
-/** ReTable 实例：批量操作后清空勾选 */
-const mailboxTable = ref<{ clearAllSelection?: () => void } | null>(null);
 /** 列表搜索框（Ctrl+K 聚焦） */
 const searchInput = ref<HTMLInputElement | null>(null);
+/** 视图设置面板是否展开 */
+const viewPanelOpen = ref(false);
+/** 列表密度：comfortable 舒适 / compact 紧凑（对齐 Flectar 的列表密度偏好） */
+const viewDensity = ref<'comfortable' | 'compact'>('comfortable');
+/** 预览行数：0 = 不显示预览，1 / 2 行 */
+const previewLines = ref<0 | 1 | 2>(1);
+/** 密度选项 */
+const densityOptions = [
+  { label: '舒适', value: 'comfortable' },
+  { label: '紧凑', value: 'compact' },
+];
+/** 预览行数选项 */
+const previewLineOptions = [
+  { label: '关', value: 0 },
+  { label: '1 行', value: 1 },
+  { label: '2 行', value: 2 },
+];
+
+/**
+ * 视图偏好的本机存储键（按用户隔离，跨会话记忆）。
+ *
+ * @returns localStorage 键
+ */
+function viewPrefKey(): string {
+  const info = getUserInfo<{ userId?: string | number; sysUserId?: string | number }>();
+  const uid = String(info?.userId ?? info?.sysUserId ?? 'anonymous');
+  return `koi-account-mailbox-view:${uid}`;
+}
+
+/**
+ * 读取视图偏好（缺失或损坏时保持默认值，不阻断页面）。
+ */
+function loadViewPrefs(): void {
+  try {
+    const raw = localStorage.getItem(viewPrefKey());
+    if (!raw) {
+      return;
+    }
+    const saved = JSON.parse(raw) as { density?: string; previewLines?: number };
+    if (saved.density === 'compact' || saved.density === 'comfortable') {
+      viewDensity.value = saved.density;
+    }
+    const lines = Number(saved.previewLines);
+    if (lines === 0 || lines === 1 || lines === 2) {
+      previewLines.value = lines as 0 | 1 | 2;
+    }
+  } catch {
+    // 偏好损坏不影响收发：保留默认值即可
+  }
+}
+
+/**
+ * 保存视图偏好。
+ */
+function saveViewPrefs(): void {
+  try {
+    localStorage.setItem(viewPrefKey(), JSON.stringify({
+      density: viewDensity.value,
+      previewLines: previewLines.value,
+    }));
+  } catch {
+    // 隐私模式/配额满时静默跳过
+  }
+}
+
+/**
+ * 设置列表密度。
+ *
+ * @param value 密度值
+ */
+function setDensity(value: string | number | boolean): void {
+  viewDensity.value = value === 'compact' ? 'compact' : 'comfortable';
+  saveViewPrefs();
+}
+
+/**
+ * 设置预览行数。
+ *
+ * @param value 行数
+ */
+function setPreviewLines(value: string | number | boolean): void {
+  const lines = Number(value);
+  previewLines.value = (lines === 0 || lines === 1 || lines === 2 ? lines : 1) as 0 | 1 | 2;
+  saveViewPrefs();
+}
 /** 当前勾选的邮件 id（vxe 的 reserve 会跨页保留，因此这里是全量已选集合） */
 const selectedIds = ref<Set<string>>(new Set());
 /** 批量操作进行中 */
@@ -922,7 +1011,7 @@ async function notifyIncomingCode(): Promise<void> {
           'b',
           {
             style:
-              'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:18px;letter-spacing:0.08em;color:var(--el-color-primary,#1877ff);user-select:all;',
+              'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:18px;letter-spacing:0.08em;color:var(--brand-500);user-select:all;',
           },
           code,
         ),
@@ -931,7 +1020,7 @@ async function notifyIncomingCode(): Promise<void> {
           {
             type: 'button',
             style:
-              'border:1px solid var(--el-color-primary-light-5,#94c4ff);border-radius:999px;background:transparent;color:var(--el-color-primary,#1877ff);font-size:12px;line-height:1.4;padding:2px 10px;cursor:pointer;',
+              'border:1px solid var(--brand-300);border-radius:999px;background:transparent;color:var(--brand-500);font-size:12px;line-height:1.4;padding:2px 10px;cursor:pointer;',
             onClick: () => {
               void copyCode(code);
             },
@@ -1045,6 +1134,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(() => {
+  loadViewPrefs();
   document.addEventListener('visibilitychange', onVisibilityChange);
   document.addEventListener('keydown', onKeydown);
   const events = useAccountEvents();
@@ -1487,20 +1577,43 @@ function archiveMessage(): void {
 }
 
 /**
- * 表格勾选变化。
+ * 单行勾选切换（自绘行没有表格的勾选模型，按 id 记，跨追加加载保留）。
  *
- * <p>记 id 而不是行对象：vxe 的勾选带 {@code reserve}，翻页 / 追加加载后仍保留
- * 之前页选中的行，按 id 记录才能跨页批量且不受行快照影响。</p>
- *
- * @param rows 当前勾选行（含已保留的历史页行）
+ * @param row 行数据
  */
-function onSelectionChange(rows: Record<string, unknown>[]): void {
-  selectedIds.value = new Set(rows.map(row => String(row.id ?? '')).filter(Boolean));
+function toggleRowSelected(row: Record<string, unknown>): void {
+  const id = String(row.id ?? '');
+  if (!id) {
+    return;
+  }
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+  }
+  selectedIds.value = next;
+}
+
+/**
+ * 发件人头像首字母（对齐 Flectar 的 initials 头像）。
+ *
+ * @param row 行数据
+ * @returns 单字符
+ */
+function initialsOf(row: Record<string, unknown>): string {
+  const raw = String(row.from ?? '').trim();
+  if (!raw) {
+    return '?';
+  }
+  const name = raw.includes('<') ? raw.slice(0, raw.indexOf('<')).trim() : raw.split('@')[0];
+  const chars = Array.from(name).filter((ch) => /[\p{L}\p{N}]/u.test(ch));
+  const head = chars.length ? chars[0] : name.charAt(0);
+  return head ? head.toUpperCase() : '?';
 }
 
 /** 清空勾选（批量完成或用户取消） */
 function clearSelection(): void {
-  mailboxTable.value?.clearAllSelection?.();
   selectedIds.value = new Set();
 }
 
@@ -2244,13 +2357,13 @@ function pad(value: number): string {
   margin-left: auto;
   border: 0;
   background: transparent;
-  color: var(--el-color-primary, #1877ff);
+  color: var(--brand-500);
   cursor: pointer;
 }
 
 .mb-console {
   margin-left: auto;
-  color: var(--el-color-primary, #1877ff);
+  color: var(--brand-500);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -2262,9 +2375,9 @@ function pad(value: number): string {
   gap: 8px;
   margin-bottom: 12px;
   padding: 8px 12px;
-  border: 1px solid var(--el-color-warning, #e6a23c);
+  border: 1px solid var(--status-warning);
   border-radius: var(--radius-md, 8px);
-  background: var(--el-color-warning-light-9, #fdf6ec);
+  background: var(--sev-p2-bg);
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -2283,7 +2396,7 @@ function pad(value: number): string {
 /* 第二栏（列表）：Flectar 的 list-pane-width = 390px，可被外层容器压缩 */
 .mb-list {
   display: flex;
-  flex: 0 0 390px;
+  flex: 0 0 var(--fm-list);
   min-width: 320px;
   flex-direction: column;
   min-height: 0;
@@ -2313,8 +2426,8 @@ function pad(value: number): string {
   align-items: center;
   flex-wrap: nowrap;
   gap: 8px;
-  margin-bottom: 8px;
-  min-height: 30px;
+  margin-bottom: 0;
+  min-height: var(--fm-ctl-sm);
 }
 
 /* 第二行：搜索框占满，右侧两个筛选动作 */
@@ -2348,8 +2461,8 @@ function pad(value: number): string {
   flex: none;
   padding: 1px 6px;
   border-radius: 9px;
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
+  background: var(--brand-50);
+  color: var(--brand-500);
   font-size: 11px;
   font-style: normal;
   line-height: 16px;
@@ -2370,14 +2483,14 @@ function pad(value: number): string {
 }
 
 .mb-unread:hover {
-  border-color: var(--el-color-primary-light-5, #8bb8ff);
-  color: var(--el-color-primary, #1877ff);
+  border-color: var(--brand-300);
+  color: var(--brand-500);
 }
 
 .mb-unread.is-on {
-  border-color: var(--el-color-primary, #1877ff);
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-500);
 }
 
 .mb-unread b {
@@ -2426,9 +2539,175 @@ function pad(value: number): string {
   cursor: pointer;
 }
 
-.mb-table {
+/* ---------- Flectar 行列表（自绘两行堆叠，替代 3 列表格） ---------- */
+.mb-rows {
   flex: 1;
   min-height: 0;
+  overflow: auto;
+}
+
+/* Flectar 行解剖（源码 mail-list-pane.slint）：
+   row-top 8 / sender-line 22 / line-gap 5 / subject-line 22 / line-gap 5 / detail-line 20 / row-bottom 14 = 96
+   avatar x=20 size=38，正文 x=32+38=70（头像与正文间距 12） */
+.mb-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 96px;
+  padding: 8px 16px 14px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+}
+
+.mb-row:hover {
+  background: var(--bg-hover);
+}
+
+.mb-row.is-on {
+  background: var(--brand-50);
+}
+
+/* 未读圆点：Flectar 8px accent 圆 */
+.mb-row__dot {
+  position: absolute;
+  left: 8px;
+  top: 19px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-500);
+}
+
+/* 多选勾选：Flectar 无常驻勾选列，这里绝对定位进左侧留白，悬停/选中才显示，不占布局 */
+.mb-row__check {
+  position: absolute;
+  left: 2px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.mb-row:hover .mb-row__check,
+.mb-row.is-checked .mb-row__check {
+  opacity: 1;
+}
+
+.mb-row__check input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--brand-500);
+}
+
+/* avatar-size 38（dense 28）；avatar-top = row-top + 4 = 12 → padding-top 8 + margin 4 */
+.mb-row__avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--brand-100);
+  color: var(--brand-600);
+  font-size: var(--fm-fs-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.mb-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* sender-line 22 */
+.mb-row__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 22px;
+}
+
+.mb-row__from {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: var(--fm-fs-secondary);
+  font-weight: 600;
+}
+
+.mb-row.is-unread .mb-row__from {
+  color: var(--text-primary);
+}
+
+.mb-row__time {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-overline);
+  white-space: nowrap;
+}
+
+/* subject-line 22，与上一行间距 5 */
+.mb-row__subject {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  min-height: 22px;
+  color: var(--text-secondary);
+  font-size: var(--fm-fs-secondary);
+  min-width: 0;
+}
+
+.mb-row.is-unread .mb-row__subject {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* 紧凑 = Flectar dense：行高 44、头像 28、单行、预览隐藏 */
+.mb-list.is-compact .mb-row {
+  min-height: 44px;
+  padding: 8px 16px 8px 20px;
+  align-items: center;
+}
+
+.mb-list.is-compact .mb-row__avatar {
+  width: 28px;
+  height: 28px;
+  margin-top: 0;
+  font-size: var(--fm-fs-micro);
+}
+
+.mb-list.is-compact .mb-row__main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mb-list.is-compact .mb-row__head {
+  min-height: 0;
+  flex: 1;
+}
+
+.mb-list.is-compact .mb-row__subject {
+  margin-top: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.mb-list.is-compact .mb-preview {
+  display: none;
+}
+
+.mb-rows__state,
+.mb-rows__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 12px;
 }
 
 .mb-from {
@@ -2436,7 +2715,7 @@ function pad(value: number): string {
   align-items: center;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fm-fs-secondary);
 }
 
 .mb-from.is-unread {
@@ -2453,7 +2732,7 @@ function pad(value: number): string {
 }
 
 .mb-from.is-unread .mb-dot {
-  background: var(--el-color-primary, #1877ff);
+  background: var(--brand-500);
 }
 
 .mb-subject {
@@ -2470,7 +2749,7 @@ function pad(value: number): string {
 /* 列表里的标星标记 */
 .mb-star {
   flex: none;
-  color: var(--el-color-warning);
+  color: var(--status-warning);
 }
 
 /* 移动到文件夹：原生 select，选中即执行动作并复原占位 */
@@ -2521,8 +2800,8 @@ function pad(value: number): string {
 .mb-sync-hint {
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--brand-50);
+  color: var(--brand-500);
   font-style: normal;
 }
 
@@ -2569,8 +2848,8 @@ function pad(value: number): string {
 }
 
 .mb-thread-item.is-on {
-  border-color: var(--el-color-primary);
-  color: var(--el-color-primary);
+  border-color: var(--brand-500);
+  color: var(--brand-500);
 }
 
 /* 仅读屏可见：给原生 select 一个可访问名称 */
@@ -2585,14 +2864,65 @@ function pad(value: number): string {
 }
 
 .mb-preview {
-  margin-top: 1px;
+  /* Flectar detail-line 20，与主题行间距 5 */
+  margin-top: 5px;
+  min-height: 20px;
   color: var(--text-tertiary, #909399);
+  font-size: var(--fm-fs-caption);
+  /* 预览行数由行内 -webkit-line-clamp 控制：1 行截断、2 行折行 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 20px;
+}
+
+.mb-preview.is-lines-1 {
+  -webkit-line-clamp: 1;
+}
+
+.mb-preview.is-lines-2 {
+  -webkit-line-clamp: 2;
+}
+
+/* 视图设置面板（密度 / 预览行数）：只影响列表，不改全局主题 */
+.mb-view-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle, #ebeef5);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-fill, #f7f8fa);
+}
+
+.mb-view-panel__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mb-view-panel__label {
+  color: var(--text-secondary, #606266);
   font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 紧凑密度：行内上下留白收紧，预览让位给行数上限 */
+.mb-list.is-compact .mb-table .vxe-body--row td {
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+
+.mb-list.is-compact .mb-preview {
+  margin-top: 0;
+  font-size: 11.5px;
 }
 
 .mb-time {
   color: var(--text-tertiary, #909399);
-  font-size: 12px;
+  font-size: var(--fm-fs-overline);
   white-space: nowrap;
 }
 
@@ -2680,9 +3010,9 @@ function pad(value: number): string {
   gap: 4px 12px;
   margin-bottom: 12px;
   padding: 10px 14px;
-  border: 1px solid var(--el-color-primary-light-7, #b9d7ff);
+  border: 1px solid var(--brand-100);
   border-radius: var(--radius-md, 8px);
-  background: var(--el-color-primary-light-9, #eef5ff);
+  background: var(--brand-50);
 }
 .mb-code-main {
   display: flex;
@@ -2699,7 +3029,7 @@ function pad(value: number): string {
   font-weight: 700;
   line-height: 1.2;
   letter-spacing: 0.08em;
-  color: var(--el-color-primary, #1877ff);
+  color: var(--brand-500);
   user-select: all;
 }
 .mb-code-copy {
@@ -2707,10 +3037,10 @@ function pad(value: number): string {
   align-items: center;
   gap: 4px;
   padding: 3px 10px;
-  border: 1px solid var(--el-color-primary-light-5, #94c4ff);
+  border: 1px solid var(--brand-300);
   border-radius: 999px;
   background: var(--bg-container, #fff);
-  color: var(--el-color-primary, #1877ff);
+  color: var(--brand-500);
   font: inherit;
   font-size: 12px;
   line-height: 1.2;
@@ -2718,8 +3048,8 @@ function pad(value: number): string {
   transition: border-color 0.15s var(--ease-out, ease), background 0.15s var(--ease-out, ease);
 }
 .mb-code-copy:hover {
-  border-color: var(--el-color-primary, #1877ff);
-  background: var(--el-color-primary-light-9, #eef5ff);
+  border-color: var(--brand-500);
+  background: var(--brand-50);
 }
 .mb-code-expire {
   margin-left: auto;
@@ -2727,7 +3057,7 @@ function pad(value: number): string {
   color: var(--text-tertiary, #909399);
 }
 .mb-code-expire.is-out {
-  color: var(--el-color-danger, #f56c6c);
+  color: var(--status-error);
 }
 
 .mb-code-chip {
@@ -2736,10 +3066,10 @@ function pad(value: number): string {
   gap: 4px;
   margin-top: 4px;
   padding: 1px 8px;
-  border: 1px dashed var(--el-color-primary-light-5, #94c4ff);
+  border: 1px dashed var(--brand-300);
   border-radius: 999px;
-  background: var(--el-color-primary-light-9, #eef5ff);
-  color: var(--el-color-primary, #1877ff);
+  background: var(--brand-50);
+  color: var(--brand-500);
   font: inherit;
   font-size: 11px;
   line-height: 18px;
@@ -2757,34 +3087,34 @@ function pad(value: number): string {
 /* 复制成功后的即时反馈：chip 与横幅按钮同用一套成功态 */
 .mb-code-chip.is-copied,
 .mb-code-copy.is-copied {
-  border-color: var(--el-color-success, #67c23a);
+  border-color: var(--status-success);
   border-style: solid;
-  color: var(--el-color-success, #67c23a);
-  background: var(--el-color-success-light-9, #f0f9eb);
+  color: var(--status-success);
+  background: var(--bg-fill);
 }
 
 /* 疑似验证码：裸数字兜底命中，弱化为警示色，避免与确定码混淆 */
 .mb-code-chip.is-uncertain {
-  border-color: var(--el-color-warning-light-5, #f3d19e);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-color-warning, #e6a23c);
+  border-color: var(--sev-p2-border);
+  background: var(--sev-p2-bg);
+  color: var(--status-warning);
 }
 .mb-code-chip.is-uncertain.is-copied {
-  border-color: var(--el-color-success, #67c23a);
-  background: var(--el-color-success-light-9, #f0f9eb);
-  color: var(--el-color-success, #67c23a);
+  border-color: var(--status-success);
+  background: var(--bg-fill);
+  color: var(--status-success);
 }
 .mb-code-flag {
   padding: 1px 4px;
   border-radius: 4px;
-  background: var(--el-color-warning, #e6a23c);
+  background: var(--status-warning);
   color: #fff;
   font-size: 10px;
   line-height: 1.2;
 }
 .mb-code.is-uncertain {
-  border-color: var(--el-color-warning-light-5, #f3d19e);
-  background: var(--el-color-warning-light-9, #fdf6ec);
+  border-color: var(--sev-p2-border);
+  background: var(--sev-p2-bg);
 }
 
 .mb-html {
@@ -2850,7 +3180,7 @@ function pad(value: number): string {
 
 .mb-input:focus,
 .mb-textarea:focus {
-  border-color: var(--el-color-primary, #1877ff);
+  border-color: var(--brand-500);
 }
 
 .mb-textarea {

@@ -11,12 +11,15 @@ const props = withDefaults(
     options: ReButtonGroupOption[];
     ariaLabel: string;
     iconOnly?: boolean;
+    /** 布局：el（默认）/ compact（紧凑，等价于 density="compact"） */
+    layout?: "el" | "compact";
     density?: "default" | "compact";
     disabled?: boolean;
     notifyOnReselect?: boolean;
   }>(),
   {
     iconOnly: false,
+    layout: "el",
     density: "default",
     disabled: false,
     notifyOnReselect: false,
@@ -33,6 +36,8 @@ defineSlots<{
 }>();
 
 const buttonRefs = ref<Array<HTMLButtonElement | undefined>>([]);
+/** 布局优先：layout=compact 视同 density=compact，density 保留旧写法 */
+const effectiveDensity = computed(() => (props.layout === "compact" ? "compact" : props.density));
 const enabledIndices = computed(() =>
   props.options.flatMap((option, index) => (option.disabled ? [] : [index])),
 );
@@ -93,7 +98,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   <div
     class="re-button-group"
     :class="[
-      `re-button-group--${density}`,
+      `re-button-group--${effectiveDensity}`,
       { 're-button-group--icon-only': iconOnly, 'is-disabled': disabled },
     ]"
     role="group"

@@ -15,7 +15,7 @@ const model = defineModel<string | number | (string | number)[] | null>({ defaul
 
 <template>
   <!-- 显式使用 default 布局，避免 modern -> modern 的循环分发 -->
-  <ReSelect layout="default" v-model="model" v-bind="$attrs" class="re-select--modern" />
+  <ReSelect layout="el" v-model="model" v-bind="$attrs" class="re-select--modern" />
 </template>
 
 <style scoped>

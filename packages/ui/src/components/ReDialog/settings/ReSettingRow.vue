@@ -15,9 +15,9 @@
 import { computed } from "vue";
 import ReIcon from "../ReIcon";
 import ReSwitch from "../ReSwitch";
-import ReSelect from "../ReSelect";
-import ReInput from "../ReInput";
-import ReInputNumber from "../ReInputNumber";
+import ReSelect from "../../ReSelect";
+import ReInput from "../../ReInput";
+import ReInputNumber from "../../ReInputNumber";
 import type { ReSettingRowControl, ReSettingRowOption } from "./types";
 
 defineOptions({ name: "ReSettingRow" });

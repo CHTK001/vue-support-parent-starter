@@ -32,7 +32,7 @@ const props = withDefaults(
     /** 右键菜单项；为空时右键不出菜单 */
     contextMenu?: ReTabsContextMenu;
     /** IDEA 单行页签外观；default 保留原工作区外观。 */
-    layout?: "default" | "idea";
+    layout?: "el" | "default" | "idea";
     /** 只渲染页签条，由宿主路由管理内容面板。 */
     headerOnly?: boolean;
     /** 页签导航的无障碍名称。 */
@@ -69,7 +69,7 @@ const props = withDefaults(
     modelValue: "",
     closable: true,
     contextMenu: () => [],
-    layout: "default",
+    layout: "el",
     headerOnly: false,
     ariaLabel: "工作区页签",
     minTabWidth: 0,
@@ -82,6 +82,9 @@ const props = withDefaults(
     selectedNames: () => [],
   },
 );
+
+/** 归一化布局：default 为 el 的历史别名 */
+const resolvedLayout = computed<"el" | "idea">(() => (props.layout === "idea" ? "idea" : "el"));
 
 const emit = defineEmits<{
   (e: "update:modelValue", name: string, event?: MouseEvent): void;
@@ -438,7 +441,7 @@ function statusClass(status?: string | null): string {
   <div
     ref="rootRef"
     class="re-tabs re-tags"
-    :class="[`re-tabs--${size}`, `re-tags--${layout}`, { 'is-small': size === 'small', 'is-mini': size === 'mini', 'is-bottom': position === 'bottom', 'is-header-only': headerOnly }]"
+    :class="[`re-tabs--${size}`, `re-tags--${resolvedLayout}`, { 'is-small': size === 'small', 'is-mini': size === 'mini', 'is-bottom': position === 'bottom', 'is-header-only': headerOnly }]"
     v-bind="$attrs"
   >
     <!-- 页签条 -->

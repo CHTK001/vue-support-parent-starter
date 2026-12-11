@@ -4,11 +4,11 @@
  *
  * 多种布局模式（与 ReSelect 等组件一致的分发模式）：
  *   - "modern" / "card"：现代化扁平数字输入框，**默认**；加减按钮左右分置
- *   - "default"：原生 el-input-number（需显式指定 layout="default"）
+ *   - "el"：原生 el-input-number（默认）
  *
  * 用法：
  *   <ReInputNumber v-model="num" />                              <!-- modern（默认） -->
- *   <ReInputNumber layout="default" v-model="num" :min="0" />     <!-- 原生 -->
+ *   <ReInputNumber layout="el" v-model="num" :min="0" />     <!-- 原生 -->
  */
 import { computed, defineAsyncComponent, type VNode } from "vue";
 import { ElInputNumber } from "element-plus";
@@ -45,6 +45,7 @@ function applyValue(value: number | null | undefined): void {
 const props = withDefaults(
   defineProps<{
     /** 布局模式：modern 或 card（现代化扁平数字输入框，默认）/ default（原生 el-input-number） */
+    /** 布局模式：el（默认，原生 el-input-number）/ modern / card（modern 别名）；default 为 el 的历史别名 */
     layout?: ReInputNumberLayout;
     /** 最小值 */
     min?: number;
@@ -74,7 +75,7 @@ const props = withDefaults(
     suffix?: string;
   }>(),
   {
-    layout: "modern",
+    layout: "el",
     min: undefined,
     max: undefined,
     step: 1,
@@ -92,10 +93,10 @@ const props = withDefaults(
 );
 
 /** 统一处理 modern / card 别名（card 为 modern 的向后兼容别名） */
-const resolvedLayout = computed<ReInputNumberLayout>(() => {
+const resolvedLayout = computed<"el" | "modern">(() => {
   const l = props.layout;
-  if (l === "card") return "modern";
-  return l ?? "modern";
+  if (l === "modern" || l === "card") return "modern";
+  return "el";
 });
 
 /** 跟随原生输入的实际禁用状态，覆盖表单上下文仅触发子组件更新的情况。 */
@@ -129,7 +130,7 @@ function syncNativeDisabled(vnode: VNode): void {
     :suffix="suffix"
   />
 
-  <!-- 默认：原生 el-input-number -->
+  <!-- el 布局（默认）：原生 el-input-number -->
   <ElInputNumber
     v-else
     v-model="numericModel"

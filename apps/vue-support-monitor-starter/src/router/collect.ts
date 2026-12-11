@@ -72,15 +72,23 @@ export const collectManagementRoutes: RouteConfigsTable[] = [
     children: routes.filter(route => entries[route.path] && SCHEDULE_PATHS.has(route.path)),
   },
   /* 数据湖：编排 / 投递目标 / 采集器 / 订阅自成一套业务，与抓取分进程部署，
-     因此单独一级菜单而不是挂在采集器里的一个面板。 */
+     因此单独一级菜单而不是挂在采集器里的一个面板。路由的 showLink 由数据湖包自己声明，
+     这里只过滤隐藏项（服务配置页、旧投递配置页），不再强行全部显示。 */
   {
     path: "/grp-datalake",
     name: "GroupDatalake",
     meta: { title: "数据湖", icon: "Coin", showLink: true, rank: 9 },
-    children: datalakeRoutes.map(route => ({
-      ...route,
-      meta: { ...route.meta, showLink: true, isVisible: "1" },
-    })) as RouteConfigsTable[],
+    children: datalakeRoutes
+      .map(route => ({
+        ...route,
+        meta: {
+          ...route.meta,
+          // 隐藏路由（服务配置页 / 旧投递配置页）必须照常注册，只是不进菜单；
+          // 按 showLink 过滤会把它们从路由表里删掉，导致「新建服务」跳到 404。
+          showLink: route.meta?.showLink !== false,
+          isVisible: route.meta?.showLink !== false ? "1" : "0",
+        },
+      })) as RouteConfigsTable[],
   },
   ...routes.filter(route => !entries[route.path]),
 ];

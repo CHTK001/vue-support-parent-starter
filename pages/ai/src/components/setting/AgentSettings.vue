@@ -942,7 +942,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.agent-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: start; gap: var(--space-4); }
+.agent-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); align-items: stretch; gap: var(--space-4); }
 .agent-layout--embedded { grid-template-columns: minmax(0, 1fr); }
 .agent-detail { min-width: 0; container: agent-workbook / inline-size; }
 .agent-catalog { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
@@ -966,14 +966,19 @@ onBeforeUnmount(() => {
 .agent-workbook {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  align-items: start;
+  align-items: stretch;
 }
 
 .agent-bookmarks {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding-top: var(--space-6);
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border: 1px solid var(--border-default);
+  border-right: 0;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+  background: var(--bg-elevated);
+  min-width: 0;
 }
 
 .agent-bookmark {
@@ -983,13 +988,13 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: var(--space-2);
   min-height: 104px;
-  width: 44px;
+  width: 100%;
+  min-width: 0;
   padding: var(--space-3) var(--space-2);
-  border: 1px solid var(--border-default);
-  border-right: 0;
-  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  border: 0;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
-  background: var(--bg-fill);
+  background: transparent;
   font: inherit;
   font-size: var(--font-size-small);
   writing-mode: vertical-rl;
@@ -1000,7 +1005,7 @@ onBeforeUnmount(() => {
 }
 
 .agent-bookmark:hover { color: var(--brand-600); background: var(--bg-hover); }
-.agent-bookmark.is-active { color: var(--brand-600); background: var(--brand-50); border-color: var(--brand-400); }
+.agent-bookmark.is-active { color: var(--brand-600); background: var(--brand-50); }
 .agent-bookmark:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; z-index: 1; }
 .agent-change-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--status-warning); }
 
@@ -1009,7 +1014,8 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
   min-width: 0;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-xl);
+  /* 左侧与书签栏合为一整块：去掉左上/左下圆角，避免出现接缝阴影 */
+  border-radius: 0 var(--radius-xl) var(--radius-xl) 0;
   background: var(--bg-container);
   box-shadow: var(--shadow-md);
 }
@@ -1176,10 +1182,9 @@ onBeforeUnmount(() => {
 
 @container agent-workbook (max-width: 760px) {
   .agent-workbook { grid-template-columns: minmax(0, 1fr); }
-  .agent-bookmarks { flex-direction: row; flex-wrap: wrap; padding-top: 0; gap: var(--space-1); margin-bottom: var(--space-2); }
-  .agent-bookmark { width: auto; min-width: 44px; min-height: 44px; writing-mode: horizontal-tb; border-right: 1px solid var(--border-default); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); }
-  .agent-bookmark.is-active { border-color: var(--brand-400); }
-  .agent-spread { grid-template-columns: minmax(0, 1fr); }
+  .agent-bookmarks { flex-direction: row; flex-wrap: wrap; padding: var(--space-2) var(--space-3); gap: var(--space-1); margin-bottom: 0; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .agent-bookmark { width: auto; min-width: 44px; min-height: 44px; writing-mode: horizontal-tb; padding: var(--space-2) var(--space-3); }
+  .agent-spread { grid-template-columns: minmax(0, 1fr); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
   .agent-sheet--map { border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-4); }
   .agent-sheet--editor { border-left: 0; border-top: 1px solid var(--border-default); min-height: 480px; }
   .agent-baseline { grid-template-columns: repeat(3, minmax(0, 1fr)); }

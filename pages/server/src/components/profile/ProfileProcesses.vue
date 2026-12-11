@@ -30,6 +30,7 @@ import ProfileProcessProperties from "./ProfileProcessProperties.vue";
 import ProfileProcessTune from "./ProfileProcessTune.vue";
 import ProfileProcessDetail from "./ProfileProcessDetail.vue";
 import ProfileColumnDialog from "./ProfileColumnDialog.vue";
+import ProcessHostSpec, { type HostSpec } from "./ProcessHostSpec.vue";
 import {
   PROCESS_COLUMNS,
   PROCESS_COLUMN_BY_ID,
@@ -57,6 +58,8 @@ interface Props {
   busyText?: string;
   /** 目标主机 ID，用于拉取线程/子进程 */
   hostId?: number;
+  /** 主机规格（右侧「本机配置」卡；父级不传时该卡各字段显示未采集） */
+  spec?: HostSpec | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -340,6 +343,54 @@ interface ProcView {
   groupExpanded?: boolean;
   /** 组内成员的缩进层级（仅展开后的成员行有值） */
   groupDepth?: number;
+  /** 组头行的聚合读数（已格式化；按列 id 索引） */
+  groupAgg?: Record<string, string>;
+}
+
+/** 字节数 → B/KB/MB/GB（用于组聚合列） */
+function fmtAggBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let i = 0;
+  while (value >= 1024 && i < units.length - 1) {
+    value /= 1024;
+    i += 1;
+  }
+  return `${i === 0 ? Math.round(value) : Math.round(value * 10) / 10} ${units[i]}`;
+}
+
+/**
+ * 一组进程的合计读数。
+ *
+ * <p>与 Argus 的分组行一致：组头显示该组的 CPU / 内存 / 磁盘读写 / IO / 线程合计，
+ * 让人不进组也能看出「这一组整体在吃多少」。任一成员缺该字段就按 0 计（组内求和语义）。</p>
+ *
+ * @param members 同组进程
+ * @return 列 id → 格式化文本
+ */
+function aggregateOf(members: ProcView[]): Record<string, string> {
+  const sum = (pick: (r: Record<string, any>) => unknown): number => {
+    let total = 0;
+    for (const m of members) {
+      const value = Number(pick(m.raw));
+      if (Number.isFinite(value)) total += value;
+    }
+    return total;
+  };
+  const read = sum(r => r.ioReadBytes);
+  const write = sum(r => r.ioWriteBytes);
+  const memMb = sum(r => r.memory);
+  return {
+    // 组头行不显示具体 PID（它代表一整组）
+    pid: "",
+    cpu: `${Math.round(sum(r => r.cpu) * 10) / 10}%`,
+    memory: memMb >= 1024 ? `${Math.round(memMb / 1024 * 10) / 10} GB` : `${Math.round(memMb)} MB`,
+    diskRead: fmtAggBytes(read),
+    diskWrite: fmtAggBytes(write),
+    io: fmtAggBytes(read + write),
+    threads: String(sum(r => r.threads ?? r.threadCount)),
+  };
 }
 
 /**
@@ -395,12 +446,60 @@ const view = computed<ProcView[]>(() => {
   return list;
 });
 /**
- * 渲染用行列表：把同名进程按「应用」折叠成一行，组头带计数角标。
+ * 进程视图模式（对齐图 4 的三个切换按钮）：
+ * {@code flat} 平铺、{@code tree} 按父子关系嵌套、{@code detail} 按应用分组折叠。
+ */
+type ProcessViewMode = "flat" | "tree" | "detail";
+
+const VIEW_MODES: Array<{ key: ProcessViewMode; label: string; icon: string }> = [
+  { key: "flat", label: "列表", icon: "Menu" },
+  { key: "tree", label: "进程树", icon: "Operation" },
+  { key: "detail", label: "详细信息（按应用分组）", icon: "Grid" },
+];
+
+/** 当前视图模式 */
+const viewMode = ref<ProcessViewMode>("detail");
+
+/**
+ * 按父子关系把列表转成进程树。
  *
- * <p>组头沿用组内排序最靠前的那条进程（`view` 已按当前指标排好），所以组的先后
- * 由它最忙的成员决定，与任务管理器一致。展开后其余成员依次插在组头下面并缩进一级。</p>
+ * <p>以「ppid 不在本页」的进程为根（跨页父子在这里断链，按根处理），逐层缩进输出。
+ * 深度上限 12 层，防止异常数据里的环把页面递归爆栈。</p>
+ */
+function buildProcessTree(rows: ProcView[]): ProcView[] {
+  const byPid = new Map<number, ProcView>();
+  for (const r of rows) byPid.set(r.pid, r);
+  const children = new Map<number, ProcView[]>();
+  const roots: ProcView[] = [];
+  for (const r of rows) {
+    const ppid = numOf(r.raw.ppid);
+    if (ppid > 0 && ppid !== r.pid && byPid.has(ppid)) {
+      const list = children.get(ppid);
+      if (list) list.push(r);
+      else children.set(ppid, [r]);
+    } else {
+      roots.push(r);
+    }
+  }
+  const out: ProcView[] = [];
+  const walk = (node: ProcView, depth: number): void => {
+    if (depth > 12) return;
+    out.push(depth > 0 ? { ...node, groupDepth: depth } : node);
+    for (const child of children.get(node.pid) ?? []) walk(child, depth + 1);
+  };
+  for (const root of roots) walk(root, 0);
+  return out;
+}
+
+/**
+ * 渲染用行列表：按当前视图模式产出。
+ *
+ * <p>{@code detail} 把同名进程按「应用」折叠成一行（组头带计数角标与聚合读数）；
+ * {@code tree} 按真实父子关系嵌套；{@code flat} 就是后端返回的扁平列表。</p>
  */
 const displayRows = computed<ProcView[]>(() => {
+  if (viewMode.value === "flat") return view.value;
+  if (viewMode.value === "tree") return buildProcessTree(view.value);
   const buckets = new Map<string, ProcView[]>();
   const order: string[] = [];
   for (const p of view.value) {
@@ -421,7 +520,7 @@ const displayRows = computed<ProcView[]>(() => {
       continue;
     }
     const expanded = expandedGroups.value.has(key);
-    out.push({ ...members[0], groupKey: key, groupSize: members.length, groupExpanded: expanded });
+    out.push({ ...members[0], groupKey: key, groupSize: members.length, groupExpanded: expanded, groupAgg: aggregateOf(members) });
     if (expanded) {
       for (const m of members.slice(1)) {
         out.push({ ...m, groupKey: key, groupDepth: 1 });
@@ -933,17 +1032,29 @@ const ctxMenu = reactive<{ visible: boolean; x: number; y: number; row: Record<s
   row: null,
 });
 
+/** 子菜单项：command 用于回调定位，action 由本组件执行 */
+interface CtxSubItem {
+  label: string;
+  command: string;
+  disabled?: boolean;
+  action?: () => void;
+}
+
 /** 菜单项：label 为空表示分隔线 */
 interface CtxItem {
   label: string;
   icon?: string;
   danger?: boolean;
   disabled?: boolean;
-  /** 右侧键位提示（只是说明，实际由宿主/键盘处理） */
+  /** 右侧说明文字 */
   hint?: string;
-  /** 卡片网格分组：相邻同组渲染成 2 列卡片（透传给 ReContextMenuItem） */
-  cardGroup?: string;
-  action: () => void;
+  /** 右侧快捷键提示（Del / Enter 等，仅提示，实际按键由页面接） */
+  shortcut?: string;
+  /** 子菜单；有值时渲染 ▶ 并 hover 展开 */
+  children?: CtxSubItem[];
+  /** 叶子项命令 */
+  command?: string;
+  action?: () => void;
 }
 
 /**
@@ -957,71 +1068,101 @@ const ctxItems = computed<CtxItem[]>(() => {
   const row = ctxMenu.row;
   const multi = !!row && selected.value.size > 1 && selected.value.has(numOf(row.pid));
   const n = multi ? selected.value.size : 1;
-  const childCount = row ? childrenOf(numOf(row.pid)).length : 0;
   return [
-    // 顶部五个常用动作按 2×2 卡片网格呈现（cardGroup 相邻同组即成一个网格），其余保持普通菜单行
-    { label: "显示属性", icon: "View", hint: "双击", cardGroup: "primary", action: () => rowCommand("props") },
     {
-      label: "重启进程",
-      icon: "RefreshRight",
-      cardGroup: "primary",
-      disabled: !row || !canRestart(row) || !!props.busyKey || !!props.busyText,
-      action: () => rowCommand("restart"),
-    },
-    {
-      label: "挂起进程",
-      icon: "VideoPause",
-      hint: "暂停运行，不终止",
-      cardGroup: "primary",
-      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText || pausedPids.value.has(numOf(row.pid)),
-      action: () => rowCommand("suspend"),
-    },
-    {
-      label: "恢复进程",
-      icon: "VideoPlay",
-      hint: "已被本会话挂起的进程",
-      cardGroup: "primary",
-      disabled: !row || numOf(row.pid) <= 0 || !pausedPids.value.has(numOf(row.pid)) || !!props.busyKey || !!props.busyText,
-      action: () => rowCommand("resume"),
-    },
-    {
-      label: "优先级 / 亲和",
-      icon: "SetUp",
-      action: () => rowCommand("tune"),
-      disabled: !row || numOf(row.pid) <= 0,
-    },
-    { label: "", action: () => undefined },
-    {
-      label: multi ? `结束所选 ${n} 个进程` : "结束进程",
+      label: multi ? `结束全部 ${n} 个进程` : "结束进程",
       icon: "CircleClose",
       danger: true,
+      shortcut: "Del",
       disabled: !!props.busyKey || !!props.busyText,
       action: () => rowCommand("kill"),
     },
     {
-      label: childCount > 0 ? `结束进程树（${childCount + 1} 个进程）` : "结束进程树",
-      icon: "FolderDelete",
-      danger: true,
-      hint: "含全部子进程",
-      disabled: !row || numOf(row.pid) <= 0 || childCount === 0 || !!props.busyKey || !!props.busyText,
-      action: () => rowCommand("kill-tree"),
-    },
-    { label: "", action: () => undefined },
-    { label: "复制进程名", icon: "CopyDocument", disabled: !row, action: () => rowCommand("copy-name") },
-    { label: "复制 PID", icon: "CopyDocument", disabled: !row, action: () => rowCommand("copy-pid") },
-    {
-      label: "复制命令行",
-      icon: "CopyDocument",
-      disabled: !row || !String(row.command ?? "").trim(),
-      action: () => rowCommand("copy-command"),
+      label: "设置优先级",
+      icon: "Odometer",
+      children: [{ label: "打开优先级 / 亲和设置…", command: "tune", disabled: !row || numOf(row.pid) <= 0, action: () => rowCommand("tune") }],
     },
     {
-      label: "复制可执行路径",
-      icon: "CopyDocument",
-      disabled: !row || !String(row.path ?? "").trim(),
-      action: () => rowCommand("copy-path"),
+      label: "I/O 优先级",
+      icon: "Files",
+      children: [{ label: "采集通道未提供该指标", command: "na-io", disabled: true }],
+    },
+    {
+      label: "内存优先级",
+      icon: "Coin",
+      children: [{ label: "采集通道未提供该指标", command: "na-mem", disabled: true }],
+    },
+    {
+      label: "效率模式",
+      icon: "Sunny",
+      children: [{ label: "采集通道未提供该指标", command: "na-eco", disabled: true }],
+    },
+    {
+      label: pausedPids.value.has(numOf(row?.pid)) ? "恢复进程" : "暂停进程",
+      icon: pausedPids.value.has(numOf(row?.pid)) ? "VideoPlay" : "VideoPause",
+      disabled: !row || numOf(row.pid) <= 0 || !!props.busyKey || !!props.busyText,
+      action: () => rowCommand(pausedPids.value.has(numOf(row?.pid)) ? "resume" : "suspend"),
+    },
+    {
+      label: "添加规则",
+      icon: "MagicStick",
+      hint: "在主机设置的高亮规则中配置",
+      disabled: true,
+    },
+    {
+      label: "观察进程",
+      icon: "View",
+      hint: "切到「历史」页签查看进程趋势",
+      disabled: true,
     },
     { label: "", action: () => undefined },
+    {
+      label: "展开",
+      icon: "ArrowDown",
+      disabled: !row,
+      action: () => rowCommand("expand"),
+    },
+    {
+      label: "窗口",
+      icon: "Monitor",
+      children: [{ label: "远程主机不支持窗口操作", command: "na-win", disabled: true }],
+    },
+    {
+      label: "打开文件位置",
+      icon: "FolderOpened",
+      hint: "远程主机无法在本机打开",
+      disabled: true,
+    },
+    {
+      label: "复制",
+      icon: "CopyDocument",
+      children: [
+        { label: "复制名称", command: "copy-name", disabled: !row, action: () => rowCommand("copy-name") },
+        { label: "复制 PID", command: "copy-pid", disabled: !row, action: () => rowCommand("copy-pid") },
+        { label: "复制命令行", command: "copy-command", disabled: !row || !String(row.command ?? "").trim(), action: () => rowCommand("copy-command") },
+        { label: "复制可执行路径", command: "copy-path", disabled: !row || !String(row.path ?? "").trim(), action: () => rowCommand("copy-path") },
+      ],
+    },
+    {
+      label: `复制“${String(row?.name ?? "名称")}”`,
+      icon: "CopyDocument",
+      disabled: !row,
+      action: () => rowCommand("copy-name"),
+    },
+    { label: "", action: () => undefined },
+    {
+      label: "详细信息",
+      icon: "InfoFilled",
+      shortcut: "Enter",
+      disabled: !row,
+      action: () => rowCommand("props"),
+    },
+    {
+      label: "重启进程",
+      icon: "RefreshRight",
+      disabled: !row || !canRestart(row) || !!props.busyKey || !!props.busyText,
+      action: () => rowCommand("restart"),
+    },
     { label: "内存分析", icon: "DataAnalysis", action: () => rowCommand("analyze") },
     {
       label: "释放内存",
@@ -1061,7 +1202,7 @@ function onRowContextMenu(e: MouseEvent, p: ProcView): void {
 }
 
 type RowCommand = "restart" | "kill" | "kill-tree" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command"
-  | "copy-path" | "suspend" | "resume" | "tune" | "release-memory";
+  | "copy-path" | "suspend" | "resume" | "tune" | "release-memory" | "expand";
 
 function rowCommand(cmd: RowCommand): void {
   // 先取出目标行再关菜单：关闭菜单会清空 ctxMenu.row
@@ -1085,6 +1226,12 @@ function rowCommand(cmd: RowCommand): void {
     case "resume":
       emit("resume", row);
       return;
+    case "expand": {
+      // 「展开」= 展开该行详情（线程 / 子进程）；分组展开仍走名称右侧的计数角标
+      const pid = numOf(row.pid);
+      if (pid > 0) toggleRow(pid);
+      return;
+    }
     case "kill-tree":
       killTreeOf(row);
       return;
@@ -1142,11 +1289,40 @@ async function releaseProcessMemory(row: Record<string, any>): Promise<void> {
 }
 
 const contextMenuItems = computed<ReContextMenuItem[]>(() => ctxItems.value.map((item, index) => ({
-  label: item.label, icon: item.icon, danger: item.danger, disabled: item.disabled,
-  hint: item.hint, separator: !item.label, command: String(index), cardGroup: item.cardGroup,
+  label: item.label,
+  icon: item.icon,
+  danger: item.danger,
+  disabled: item.disabled,
+  hint: item.hint,
+  shortcut: item.shortcut,
+  separator: !item.label,
+  // 叶子项用「扁平下标」定位，子菜单项用自身 command 定位
+  command: String(index),
+  children: item.children,
 })));
+
+/**
+ * 菜单选择回调。
+ *
+ * <p>叶子项回传的是扁平下标，子菜单项回传的是它自己的 command —— 两条路径分开处理，
+ * 否则子菜单点了会落到「下标越界」分支上什么都不发生。</p>
+ */
 function onContextMenuSelect(command: string): void {
-  ctxItems.value[Number(command)]?.action();
+  const index = Number(command);
+  if (Number.isInteger(index) && index >= 0 && index < ctxItems.value.length) {
+    const item = ctxItems.value[index];
+    if (!item?.children) {
+      item?.action?.();
+      return;
+    }
+  }
+  for (const item of ctxItems.value) {
+    const child = item.children?.find(c => c.command === command);
+    if (child?.action) {
+      child.action();
+      return;
+    }
+  }
 }
 </script>
 
@@ -1178,6 +1354,20 @@ function onContextMenuSelect(command: string): void {
         </button>
         <button type="button" :class="['proc-metric-btn', { on: metric === 'mem' }]" :aria-pressed="metric === 'mem'" @click="metric = 'mem'" title="比较本页进程的内存占用">
           <ReIcon name="Coin" :size="14" /><span>内存</span>
+        </button>
+      </div>
+      <div class="proc-viewmode" role="group" aria-label="进程视图">
+        <button
+          v-for="m in VIEW_MODES"
+          :key="m.key"
+          type="button"
+          :class="['proc-viewmode__btn', { on: viewMode === m.key }]"
+          :aria-pressed="viewMode === m.key"
+          :title="m.label"
+          :aria-label="m.label"
+          @click="viewMode = m.key"
+        >
+          <ReIcon :name="m.icon" :size="14" />
         </button>
       </div>
       <div class="proc-pid-filter">
@@ -1236,7 +1426,7 @@ function onContextMenuSelect(command: string): void {
             @kill-tree="killTreeOf(inspectedProcess.raw)"
           />
         </template>
-        <div v-else class="proc-inspector__empty"><ReIcon name="Pointer" :size="30" /><strong>选择一个进程</strong><span>查看资源占用、线程与子进程</span><small>勾选框用于批量操作，右键可查看全部动作</small></div>
+        <ProcessHostSpec v-else :spec="spec" />
         <div :id="inspectorId" class="proc-inspector__runtime"></div>
       </aside>
       <div class="proc-list">
@@ -1317,7 +1507,7 @@ function onContextMenuSelect(command: string): void {
         :style="rowHighlightStyle(p)"
         @contextmenu.prevent.stop="onRowContextMenu($event, p)"
       >
-            <div class="proc-main" role="button" tabindex="0" :aria-expanded="expandedPid === p.pid" :aria-controls="inspectorId" :aria-label="`查看 ${p.raw.name || '进程'}（PID ${p.pid}）详情`" @keydown.enter.prevent="toggleRow(p.pid)" @keydown.space.prevent="toggleRow(p.pid)" @click="($event.shiftKey ? toggleSelect(p.pid, true) : toggleRow(p.pid))">
+            <div class="proc-main" role="button" tabindex="0" :aria-expanded="expandedPid === p.pid" :aria-controls="inspectorId" :aria-label="`查看 ${p.raw.name || '进程'}（PID ${p.pid}）详情`" @keydown.enter.prevent="propsRow = p.raw; propsVisible = true" @keydown.delete.prevent="emit('kill', p.raw)" @keydown.space.prevent="toggleRow(p.pid)" @click="($event.shiftKey ? toggleSelect(p.pid, true) : toggleRow(p.pid))">
               <label class="proc-check" @click.stop.prevent="toggleSelect(p.pid, $event.shiftKey)">
                 <input
                   type="checkbox"
@@ -1362,28 +1552,35 @@ function onContextMenuSelect(command: string): void {
                   <span v-if="busyLabelOf(p)" class="proc-busy pf-pill">{{ busyLabelOf(p) }}</span>
                 </span>
 
-                <!-- 指标列：数值 + 本页归一占用条 -->
+                <!-- 指标列：数值 + 本页归一占用条；组头行只出聚合数值，不画条 -->
                 <span v-else-if="hasBar(col.id)" class="proc-cell proc-cell--metric">
                   <b
+                    v-if="p.groupAgg"
                     class="proc-val pf-mono"
-                    :style="{ color: col.id === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }"
-                  >{{ p.valueText }}</b>
-                  <span class="proc-bar-wrap">
-                    <span class="pf-bar"><i :style="{ width: p.ratio + '%', background: metric === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }" /></span>
-                  </span>
+                  >{{ p.groupAgg[col.id] }}</b>
+                  <template v-else>
+                    <b
+                      class="proc-val pf-mono"
+                      :style="{ color: col.id === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }"
+                    >{{ p.valueText }}</b>
+                    <span class="proc-bar-wrap">
+                      <span class="pf-bar"><i :style="{ width: p.ratio + '%', background: metric === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }" /></span>
+                    </span>
+                  </template>
                 </span>
 
-                <!-- 另一枚指标列：只有数值 -->
+                <!-- 另一枚指标列：数值或组聚合 -->
                 <b
                   v-else-if="col.id === 'cpu' || col.id === 'memory'"
                   class="proc-val pf-mono"
-                  :style="{ color: col.id === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined }"
-                >{{ cellText(p.raw, col.id) }}</b>
+                  :style="{ color: p.groupAgg ? undefined : (col.id === 'cpu' ? (p.pid === 0 ? 'var(--text-tertiary)' : usageColor(numOf(p.raw.cpu))) : undefined) }"
+                >{{ p.groupAgg?.[col.id] ?? cellText(p.raw, col.id) }}</b>
 
                 <!-- 趋势列：本页会话内采样的迷你曲线 -->
                 <span v-else-if="col.id === 'cpuTrend'" class="proc-spark-wrap">
                   <svg class="proc-spark" viewBox="0 0 60 16" preserveAspectRatio="none" aria-hidden="true">
                     <polyline
+                      v-if="!p.groupAgg"
                       :points="sparkPoints(p.pid)"
                       fill="none"
                       stroke="currentColor"
@@ -1394,7 +1591,7 @@ function onContextMenuSelect(command: string): void {
                   </svg>
                 </span>
 
-                <span v-else class="proc-cell__text pf-mono pf-dim" :title="cellText(p.raw, col.id)">{{ cellText(p.raw, col.id) }}</span>
+                <span v-else class="proc-cell__text pf-mono pf-dim" :title="p.groupAgg?.[col.id] ?? cellText(p.raw, col.id)">{{ p.groupAgg?.[col.id] ?? cellText(p.raw, col.id) }}</span>
               </template>
             </div>
 
@@ -1617,6 +1814,37 @@ function onContextMenuSelect(command: string): void {
 .proc-inspector__runtime .proc-thread__name { flex-basis: 45%; }
 .proc-inspector__runtime .proc-child { flex-wrap: wrap; }
 .proc-inspector__runtime .proc-acts { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
+
+/* 视图切换：连体图标按钮组（列表 / 进程树 / 按应用分组），与图 4 同一形态 */
+.proc-viewmode {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.proc-viewmode__btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.proc-viewmode__btn + .proc-viewmode__btn {
+  border-left: 1px solid var(--border-subtle);
+}
+.proc-viewmode__btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.proc-viewmode__btn.on {
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
 
 /* 列单元格：宽度由 --proc-cols 决定，内容超出省略而不是撑破网格 */
 .proc-head__c,
@@ -2042,6 +2270,19 @@ function onContextMenuSelect(command: string): void {
 }
 .proc-row.group .proc-name {
   font-weight: 650;
+}
+/* 组头行：与 Argus 一致用极淡品牌底标出「这一行代表一整组」 */
+.proc-row.group {
+  background: var(--brand-50);
+}
+.proc-row.group:hover,
+.proc-row.group.open,
+.proc-row.group.picked {
+  background: var(--brand-100);
+}
+.proc-row.group .proc-val,
+.proc-row.group .proc-cell__text {
+  color: var(--text-secondary);
 }
 .proc-row.subgroup {
   background: var(--bg-fill);

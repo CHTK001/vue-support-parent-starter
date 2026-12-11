@@ -21,6 +21,10 @@ import type {
   DatalakeStage,
   DatalakeStats,
   DatalakeSubscriber,
+  DlCollectorSpec,
+  DlService,
+  DlSpiCatalog,
+  DlSubscription,
 } from "../types/datalake";
 
 /** 数据中台接口基址 */
@@ -168,6 +172,24 @@ export function createDatalakeApi(apiBase = "") {
       request<{ subscriberId: string; url: string; topics: string[] }>("POST", "/subscribers", body, apiBase),
     deleteSubscriber: (id: string) =>
       request<{ subscriberId: string; deleted: boolean }>("DELETE", `/subscribers/${encodeURIComponent(id)}`, undefined, apiBase),
+    listServices: () => request<DlService[]>("GET", "/services", undefined, apiBase),
+    saveService: (body: { id: string; name: string; pipelineId: string; collectors: DlCollectorSpec[]; enabled: boolean }) =>
+      request<{ id: string; enabled: boolean; running: boolean }>("POST", "/services", body, apiBase),
+    deleteService: (id: string) =>
+      request<{ id: string; deleted: boolean }>("DELETE", `/services/${encodeURIComponent(id)}`, undefined, apiBase),
+    startService: (id: string) => request<Record<string, unknown>>("POST", `/services/${encodeURIComponent(id)}/start`, {}, apiBase),
+    stopService: (id: string) => request<Record<string, unknown>>("POST", `/services/${encodeURIComponent(id)}/stop`, {}, apiBase),
+    getSpi: (kind?: string) =>
+      request<DlSpiCatalog>("GET", kind ? `/spi?kind=${encodeURIComponent(kind)}` : "/spi", undefined, apiBase),
+    getMetrics: () =>
+      request<{ at: number; services: DlService[] }>("GET", "/metrics", undefined, apiBase),
+    listSubscriptions: () => request<DlSubscription[]>("GET", "/subscriptions", undefined, apiBase),
+    disableSubscriber: (id: string) =>
+      request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/disable`, {}, apiBase),
+    enableSubscriber: (id: string) =>
+      request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/enable`, {}, apiBase),
+    replaySubscriber: (id: string, from = 0) =>
+      request<{ subscriberId: string; offset: number }>("POST", `/subscribers/${encodeURIComponent(id)}/replay`, { from }, apiBase),
   };
 }
 
