@@ -13,8 +13,8 @@
  * </pre>
  */
 import { computed } from "vue";
-import ReIcon from "../ReIcon";
-import ReSwitch from "../ReSwitch";
+import ReIcon from "../../ReIcon";
+import ReSwitch from "../../ReSwitch";
 import ReSelect from "../../ReSelect";
 import ReInput from "../../ReInput";
 import ReInputNumber from "../../ReInputNumber";

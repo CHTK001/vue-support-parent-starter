@@ -5,6 +5,7 @@ import { Delete, Edit, Plus, Refresh } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
+import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi } from "../api/datalakeApi";
 import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
 import { readPipelineSinks, readPipelineStages, PIPELINE_STAGES, STAGE_LABELS } from "../utils/pipelineForm";
@@ -108,10 +109,12 @@ onActivated(() => { void load(); });
       <ElTableColumn label="处理段" min-width="300" show-overflow-tooltip><template #default="{ row }">{{ stageText(row.dsl) }}</template></ElTableColumn>
       <ElTableColumn label="Sink" min-width="180" show-overflow-tooltip><template #default="{ row }">{{ sinkText(row.dsl) }}</template></ElTableColumn>
       <ElTableColumn label="累计投递" width="110" align="right"><template #default="{ row }">{{ row.count ?? 0 }}</template></ElTableColumn>
-      <ElTableColumn label="修改时间" width="160"><template #default="{ row }">{{ row.gmtModified ?? "—" }}</template></ElTableColumn>
-      <ElTableColumn label="操作" width="180" align="right"><template #default="{ row }">
-        <ElButton size="small" :icon="Edit" :loading="saving" @click="editor?.open(row as DatalakePipeline)">编辑</ElButton>
-        <ElButton size="small" type="danger" plain :icon="Delete" @click="remove(row as DatalakePipeline)">删除</ElButton>
+      <ElTableColumn label="修改时间" width="170"><template #default="{ row }"><ReTime :value="row.gmtModified" relative v-if="row.gmtModified" /><span v-else>—</span></template></ElTableColumn>
+      <ElTableColumn label="操作" width="210" align="right"><template #default="{ row }">
+        <div class="dl-pipe-ops">
+          <ElButton size="small" :icon="Edit" :loading="saving" @click="editor?.open(row as DatalakePipeline)">编辑</ElButton>
+          <ElButton size="small" type="danger" plain :icon="Delete" @click="remove(row as DatalakePipeline)">删除</ElButton>
+        </div>
       </template></ElTableColumn>
       <template #empty><ElEmpty description="还没有编排" :image-size="72"><ElButton type="primary" :icon="Plus" @click="editor?.open()">新建编排</ElButton></ElEmpty></template>
     </ElTable>
@@ -129,4 +132,6 @@ onActivated(() => { void load(); });
 .dl-pipe-actions { margin-left: auto; display: flex; gap: var(--space-2); }
 .dl-pipe-table { flex: 1; min-height: 0; }
 .dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); }
+.dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
+.dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }
 </style>

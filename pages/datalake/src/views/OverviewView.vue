@@ -201,7 +201,7 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-title span { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-ov-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
 .dl-ov-updated { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: var(--space-4); }
+.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(900px, 1fr)); gap: var(--space-4); }
 .dl-ov-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); display: flex; flex-direction: column; overflow: hidden; }
 .dl-ov-card-head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .dl-ov-card-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }

@@ -234,7 +234,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
   {
     path: "/grp-file",
     name: "GroupFile",
-    meta: { title: "文件管理", icon: "Folder", showLink: true, rank: 12 },
+    // 分组名用「文件服务」而不是「文件管理」：组内已有一条「文件管理」页
+    // （/upload-tasks），同名两级在分组导航里会连排两次同样的文字（2026-12-11 去重）。
+    meta: { title: "文件服务", icon: "Folder", showLink: true, rank: 12 },
     children: [
       {
         path: "/files",
@@ -536,7 +538,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
     path: "/grp-apm",
     name: "GroupApm",
     meta: {
-      title: "APM 观测",
+      // 组名不再与唯一子项同名：分组布局会渲染「组标题 + 组内条目」，
+      // 同名会连排两次「APM 观测」（2026-12-11 去重）。
+      title: "应用观测",
       icon: "DataLine",
       get showLink() {
         return apmConfig().enable;
@@ -555,7 +559,8 @@ export const monitorRoutes: RouteConfigsTable[] = [
     path: "/grp-actuator",
     name: "GroupActuator",
     meta: {
-      title: "Actuator 观测",
+      // 同上：组标题与唯一子项「Actuator 观测」同名会连排两次。
+      title: "运行时观测",
       icon: "Monitor",
       showLink: true,
       rank: 14,
@@ -584,7 +589,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
   {
     path: "/grp-service",
     name: "GroupService",
-    meta: { title: "服务管理", icon: "Operation", showLink: true, rank: 15 },
+    // 组名用「服务运维」：组内首项是 /services「服务管理」，同名两级会连排
+    // 两次同样的文字（2026-12-11 去重）。
+    meta: { title: "服务运维", icon: "Operation", showLink: true, rank: 15 },
     children: [...createServerServiceRoutes(), ...createMonitorRoutes()],
   },
   ...createServerDiscoveryRoutes({ activeMenu: "/services" }),

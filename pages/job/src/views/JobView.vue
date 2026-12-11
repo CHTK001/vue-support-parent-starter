@@ -832,6 +832,11 @@ const glueSourceTitle = computed(() => {
 
 /** 正文区占位：脚本与片段的写法要求不同，提示必须分开说 */
 const glueSourcePlaceholder = computed(() => {
+  if (glueLang.value === "kotlin") {
+    return taskKind.value === "fragment"
+      ? "点击编辑 Kotlin 脚本正文：写 .kts 顶层语句，执行参数在 args[0]，标准输出即结果"
+      : "点击编辑完整 Kotlin 脚本（.kts）：整份由 kotlinc -script 运行，标准输出即结果";
+  }
   if (glueLang.value === "python") {
     return taskKind.value === "fragment"
       ? "点击编辑 Python 片段：只写语句或 execute(ctx) / main(ctx) 入口，返回值即结果"

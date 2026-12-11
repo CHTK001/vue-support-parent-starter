@@ -44,6 +44,9 @@ export function glueEngineLabel(engine: string): string {
   if (engine === "python") {
     return "Python";
   }
+  if (engine === "kotlin") {
+    return "Kotlin";
+  }
   return engine || "脚本";
 }
 

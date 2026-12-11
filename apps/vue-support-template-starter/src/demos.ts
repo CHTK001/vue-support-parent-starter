@@ -292,7 +292,6 @@ export const demoGroups: DemoGroup[] = [
       { name: "ReErrorState", props: { type: "server", title: "服务器暂时不可用", description: "服务未能正常响应，请稍后重试。" }, note: "失败重试状态" },
        { name: "ReErrorBar", props: { message: "示例：加载失败，请重试" }, note: "错误条" },
       { name: "RePanelError", note: "面板级错误占位" },
-      { name: "ReSettingsDialog", props: { modelValue: false, title: "设置", active: "general" }, note: "设置面板：左导航 + 分组设置行（可开关查看）" },
       { name: "ReQuickPick", props: { visible: false, placeholder: "搜索或新建分支" }, note: "快速选择浮层：搜索 + 分组 + 键盘（可开关查看）" },
       { name: "ReStationMessage", note: "站内信入口" },
       { name: "ReProcessTask", note: "全局过程任务浮层宿主" },

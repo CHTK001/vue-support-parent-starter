@@ -51,7 +51,7 @@ const emit = defineEmits<{
     class="re-settings-dialog"
     :title="props.title"
     :width="props.width"
-    @update:model-value="(v) => emit('update:modelValue', v)"
+    @update:model-value="(v: boolean) => emit('update:modelValue', v)"
   >
     <template v-if="$slots.footer" #footer="scope">
       <slot name="footer" v-bind="scope" />

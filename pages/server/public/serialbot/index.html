@@ -812,6 +812,66 @@ body.embed .window {
 /* The source rule is flex: 0 0 260px, but the automatic min-width lets long
    command names stretch the aside; keep the designed 260px column. */
 .window .command-panel { min-width: 0; }
+
+/* The terminal page is a fragment: its children stay direct flex items of
+   .main, so the status bar keeps its place when pages switch. */
+.terminal-page { display: contents; }
+
+/* Plot view: static replica of uPlot's axes, grid and series. */
+.plot-legend {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 16px;
+  padding: 2px 4px 4px;
+  color: var(--text);
+  font: 11px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.plot-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.plot-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; }
+.plot-legend b { font-weight: 600; color: var(--text); }
+.plot-canvas { display: flex; flex-direction: column; }
+.plot-svg { display: block; flex: 1; width: 100%; min-height: 0; }
+
+/* TTY view: replica of the xterm screen (vim on a Zephyr main.c). */
+.tty-screen {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--log-bg);
+  color: var(--ansi-7);
+  font: 12.5px/1.45 ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+  white-space: pre;
+}
+.tty-tab { padding: 0 10px; color: var(--ansi-8); background: var(--panel); }
+.tty-tab-on { color: var(--text); background: var(--ansi-4); }
+.tty-ln { color: var(--ansi-8); }
+.tty-k { color: var(--ansi-4); }
+.tty-s { color: var(--ansi-3); }
+.tty-c { color: var(--ansi-8); font-style: italic; }
+.tty-f { color: var(--ansi-2); }
+.tty-n { color: var(--ansi-5); }
+.tty-status { display: block; margin-top: 2px; padding: 0 4px; color: #fff; background: var(--ansi-4); }
+.tty-cmd { display: inline-block; margin-top: 2px; color: var(--text); }
+.tty-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 14px;
+  vertical-align: -2px;
+  background: var(--text);
+  animation: tty-blink 1s steps(1) infinite;
+}
+@keyframes tty-blink { 50% { opacity: 0; } }
+
+/* Command-window mode: index.html?view=commands replaces the main shell. */
+body.commands { display: block; padding: 0; gap: 0; overflow: hidden; background: var(--bg); }
+body.commands .harness, body.commands .window, body.commands .approval-backdrop { display: none !important; }
+body.commands .command-window { display: flex; }
+#command-window-panel { display: flex; flex: 1; min-height: 0; }
+
+/* The command window opens the list for a session, not another window. */
+body.commands .command-head .chip[aria-label="Open the command list in its own window"] { display: none; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -954,7 +1014,7 @@ body.embed .window {
                   <path d="M60 10V170M185 10V170M310 10V170M435 10V170M560 10V170M685 10V170M810 10V170M935 10V170" fill="none"/>
                 </g>
                 <g font-size="10" fill="var(--muted)" font-family="ui-monospace, Menlo, Consolas, monospace">
-                  <text x="6" y="24">25.0</text><text x="6" y="64">24.0</text><text x="6" y="104">23.0</text><text x="6" y="144">22.0</text>
+                  <text x="6" y="24" fill="var(--ansi-4)">25.0</text><text x="6" y="64" fill="var(--ansi-4)">24.0</text><text x="6" y="104" fill="var(--ansi-4)">23.0</text><text x="6" y="144" fill="var(--ansi-4)">22.0</text>
                   <text x="994" y="24" text-anchor="end" fill="var(--ansi-1)">1012</text><text x="994" y="64" text-anchor="end" fill="var(--ansi-1)">1010</text><text x="994" y="104" text-anchor="end" fill="var(--ansi-1)">1008</text><text x="994" y="144" text-anchor="end" fill="var(--ansi-1)">1006</text>
                   <text x="60" y="186">09:41:00</text><text x="310" y="186">09:41:30</text><text x="560" y="186">09:42:00</text><text x="810" y="186">09:42:30</text><text x="985" y="186" text-anchor="end">09:43:00</text>
                 </g>
@@ -1007,6 +1067,41 @@ body.embed .window {
             <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 39">☆</button><span class="ln" aria-hidden="true">39</span><span class="ts">[09:41:05.180] </span><span class="delta">+60ms </span>192.168.1.42</div>
             <div class="line rx"><button type="button" class="bm" aria-label="Bookmark line 40">☆</button><span class="ln" aria-hidden="true">40</span><span class="ts">[09:41:05.181] </span><span class="delta">+0.8ms </span>OK</div>
           </div>
+          <div class="tty" id="tty-view" hidden role="application" aria-label="Terminal on esp32">
+            <div class="xterm">
+              <pre class="tty-screen"><span class="tty-tab tty-tab-on"> main.c </span><span class="tty-tab"> prj.conf </span><span class="tty-tab"> CMakeLists.txt </span>
+<span class="tty-ln">  1 </span><span class="tty-c">/*</span>
+<span class="tty-ln">  2 </span><span class="tty-c"> * Copyright (c) 2026 SerialBot demo</span>
+<span class="tty-ln">  3 </span><span class="tty-c"> */</span>
+<span class="tty-ln">  4 </span>
+<span class="tty-ln">  5 </span><span class="tty-k">#include</span> <span class="tty-s">&lt;zephyr/kernel.h&gt;</span>
+<span class="tty-ln">  6 </span><span class="tty-k">#include</span> <span class="tty-s">&lt;zephyr/drivers/gpio.h&gt;</span>
+<span class="tty-ln">  7 </span><span class="tty-k">#include</span> <span class="tty-s">&lt;zephyr/logging/log.h&gt;</span>
+<span class="tty-ln">  8 </span>
+<span class="tty-ln">  9 </span>LOG_MODULE_REGISTER(main, LOG_LEVEL_INF);
+<span class="tty-ln"> 10 </span>
+<span class="tty-ln"> 11 </span><span class="tty-k">#define</span> LED_NODE DT_ALIAS(led0)
+<span class="tty-ln"> 12 </span><span class="tty-k">static const</span> <span class="tty-k">struct</span> gpio_dt_spec led = GPIO_DT_SPEC_GET(LED_NODE, gpios);
+<span class="tty-ln"> 13 </span>
+<span class="tty-ln"> 14 </span><span class="tty-k">int</span> <span class="tty-f">main</span>(<span class="tty-k">void</span>)
+<span class="tty-ln"> 15 </span>{
+<span class="tty-ln"> 16 </span>        <span class="tty-k">int</span> ret;
+<span class="tty-ln"> 17 </span>
+<span class="tty-ln"> 18 </span>        ret = gpio_pin_configure_dt(&amp;led, GPIO_OUTPUT_ACTIVE);
+<span class="tty-ln"> 19 </span>        <span class="tty-k">if</span> (ret &lt; 0) {
+<span class="tty-ln"> 20 </span>                LOG_ERR(<span class="tty-s">"LED configure failed: %d"</span>, ret);
+<span class="tty-ln"> 21 </span>                <span class="tty-k">return</span> ret;
+<span class="tty-ln"> 22 </span>        }
+<span class="tty-ln"> 23 </span>
+<span class="tty-ln"> 24 </span>        <span class="tty-k">for</span> (;;) {
+<span class="tty-ln"> 25 </span>                gpio_pin_toggle_dt(&amp;led);
+<span class="tty-ln"> 26 </span>                k_msleep(<span class="tty-n">500</span>);
+<span class="tty-ln"> 27 </span>        }
+<span class="tty-ln"> 28 </span>}
+<span class="tty-status"> main.c [+] 28L, 617C                              3,1           All</span>
+<span class="tty-cmd">:</span><span class="tty-cursor"> </span></pre>
+            </div>
+          </div>
         </div>
 
         <aside class="command-panel" aria-label="Commands">
@@ -1018,7 +1113,7 @@ body.embed .window {
             </select>
             <button type="button" class="chip">Edit</button>
             <button type="button" class="chip" title="New group">+</button>
-            <button type="button" class="chip" aria-label="Open the command list in its own window" title="Open the command list in its own window">⧉</button>
+            <button type="button" class="chip" aria-label="Open the command list in its own window" title="Open the command list in its own window" onclick="openCommands()">⧉</button>
           </div>
           <ul class="command-list">
             <li class="command"><button type="button" class="command-send" title="AT+GMR"><span class="command-name">version</span><span class="command-text">AT+GMR</span></button><button type="button" class="chip" aria-label="Edit version">Edit</button></li>
@@ -1062,6 +1157,136 @@ body.embed .window {
           </div>
         </div>
       </form>
+      </div>
+
+      <div class="page" id="page-ai" hidden>
+        <section class="card mcp-panel" aria-label="MCP server (lets AI agents use the ports)">
+          <h2>MCP server (lets AI agents use the ports)</h2>
+          <label><input type="checkbox" checked> Enable MCP server</label>
+          <label><input type="checkbox" checked> Ask before AI agents send data or change a port</label>
+          <div class="row">
+            <label>Reachable from
+              <select aria-label="Reachable from">
+                <option>This computer only (127.0.0.1)</option>
+                <option>The local network too (0.0.0.0)</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Port<input class="mcp-port" aria-label="Port" inputmode="numeric" value="9633"></label>
+            <label class="grow">Token<input class="mcp-token" aria-label="Token" value="b3d1f0a2c9e84f6a8b7c5d4e3f2a1b0c"></label>
+            <button type="button">New token</button>
+            <button type="button" class="primary">Save</button>
+          </div>
+          <p class="ok">Running at http://127.0.0.1:9633/mcp</p>
+          <div class="row">
+            <span class="muted">Add to Claude Code:</span>
+            <code class="grow">claude mcp add --transport http serialbot http://127.0.0.1:9633/mcp --header "Authorization: Bearer b3d1f0a2c9e84f6a8b7c5d4e3f2a1b0c"</code>
+            <button type="button" aria-label="Copy Claude Code command">Copy</button>
+          </div>
+          <div class="row">
+            <span class="muted">Claude Desktop and other stdio clients: add to claude_desktop_config.json (SerialBot must be running):</span>
+            <pre class="grow config">{
+  "mcpServers": {
+    "serialbot": {
+      "command": "/Applications/SerialBot.app/Contents/MacOS/serialbot",
+      "args": ["mcp"]
+    }
+  }
+}</pre>
+            <button type="button" aria-label="Copy Claude Desktop config">Copy</button>
+          </div>
+        </section>
+        <p class="muted">Bo, the built-in AI assistant, will live here too.</p>
+      </div>
+
+      <div class="page" id="page-help" hidden>
+        <article class="help" aria-labelledby="help-title">
+          <header>
+            <h2 id="help-title">About SerialBot</h2>
+            <p class="muted">A serial debugging assistant that you and your AI agents share.<span class="help-version">Version 0.2.0</span></p>
+          </header>
+          <section>
+            <h3>What it is for</h3>
+            <p>Firmware work is a loop: change the code, flash the board, read what it prints, and decide what to change next. SerialBot keeps the reading in one place for both of you. You see every line the device sends. An AI agent connected over MCP can open the same ports, send commands and wait for replies, so it can check its own changes on the real hardware. Every change it makes to a port waits for your approval, and the lines it sends are marked AI.</p>
+          </section>
+          <section>
+            <h3>Getting started</h3>
+            <ol>
+              <li>Pick the connection type, port and baud rate in the bar at the top, then press Open. Each open port gets its own tab.</li>
+              <li>Type in the box at the bottom and press Enter to send. Tick Hex to send bytes such as 01 03 00 00.</li>
+              <li>Change the view with the buttons above the log. Theme, language and font size are in Settings.</li>
+            </ol>
+          </section>
+          <section>
+            <h3>Around the window</h3>
+            <dl class="help-pairs">
+              <div><dt>Time, #, Δt</dt><dd>Timestamps, line numbers, and the time since the line before.</dd></div>
+              <div><dt>HEX</dt><dd>Bytes in hex; there Δt shows the gaps between frames.</dd></div>
+              <div><dt>Sent, Scroll, Pause</dt><dd>Show what you sent, follow new data, or freeze the view while data keeps arriving.</dd></div>
+              <div><dt>☆</dt><dd>Click ☆ at the start of a line to bookmark it; the ☆ button lists bookmarks and jumps back to them.</dd></div>
+              <div><dt>Search</dt><dd>Ctrl+F (⌘F on macOS) searches the log and can hide the lines that do not match.</dd></div>
+              <div><dt>Plot</dt><dd>Draws the numbers in received lines, like temp=23.6 hum=41 or 1.2, 3.4.</dd></div>
+              <div><dt>TTY</dt><dd>A full terminal for shells and full-screen programs; keys go straight to the device.</dd></div>
+              <div><dt>Commands</dt><dd>Saved commands: click one to send it, or run a group in order. ⧉ opens the list in its own window.</dd></div>
+              <div><dt>Save</dt><dd>Save the log, or keep writing new data to a file as it arrives.</dd></div>
+              <div><dt>DTR, RTS, BRK, ⏱</dt><dd>In the status bar: drive the control lines, send a BREAK, or run a timed sequence such as a reset pulse.</dd></div>
+              <div><dt>TCP and UDP</dt><dd>Besides serial ports: TCP client, TCP server (up to 16 clients) and UDP.</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h3>Let an AI agent use the ports</h3>
+            <ol>
+              <li>Open the AI page and turn on the MCP server.</li>
+              <li>Copy the command for Claude Code, or the config for Claude Desktop, and add it to your agent.</li>
+              <li>Ask the agent to open a port and check the device. Approve or refuse each change it asks for; AI access in the status bar turns it off for one port.</li>
+            </ol>
+          </section>
+          <section>
+            <h3>Keys</h3>
+            <dl class="help-pairs">
+              <div><dt>Enter</dt><dd>Send</dd></div>
+              <div><dt>Shift+Enter</dt><dd>New line in the send box</dd></div>
+              <div><dt>↑</dt><dd>Recall what you sent before</dd></div>
+              <div><dt>Ctrl+F / ⌘F</dt><dd>Search the log</dd></div>
+            </dl>
+          </section>
+          <section>
+            <h3>Links</h3>
+            <ul class="help-links">
+              <li><a href="https://serialbot.aiany.cc" target="_blank" rel="noreferrer">Website</a></li>
+              <li><a href="https://github.com/jerry-token/serialbot" target="_blank" rel="noreferrer">Source code</a></li>
+              <li><a href="https://github.com/jerry-token/serialbot/issues" target="_blank" rel="noreferrer">Report a problem</a></li>
+              <li><a href="https://github.com/jerry-token/serialbot/releases" target="_blank" rel="noreferrer">Downloads</a></li>
+              <li><a href="mailto:support@aiany.cc">Email support@aiany.cc</a></li>
+            </ul>
+          </section>
+        </article>
+      </div>
+
+      <div class="page" id="page-settings" hidden>
+        <section class="card settings-panel" aria-label="Settings">
+          <h2>Settings</h2>
+          <label>Theme
+            <select id="settings-theme" aria-label="Theme">
+              <option value="system">Follow the system</option>
+              <option value="light">Light</option>
+              <option value="dark" selected>Dark</option>
+            </select>
+          </label>
+          <label>Language
+            <select aria-label="Language">
+              <option>Follow the system</option>
+              <option>English</option>
+              <option>简体中文</option>
+            </select>
+          </label>
+          <label>Log font size (px)<input aria-label="Log font size (px)" inputmode="decimal" title="9 – 24" value="12.5"></label>
+          <label>Log lines kept per session<input aria-label="Log lines kept per session" inputmode="decimal" title="1000 – 1000000" value="50000"></label>
+          <p class="muted">Older lines leave the window; saving the log still writes everything received.</p>
+          <label><input type="checkbox"> Keep the window on top</label>
+        </section>
+      </div>
 
       <div class="statusbar" role="status">
         <span class="state open">COM3 · Open</span>
@@ -1099,6 +1324,16 @@ body.embed .window {
   </div>
 </div>
 
+<div class="command-window" id="command-window" hidden>
+  <label class="send-to">Send to
+    <select aria-label="Send to">
+      <option>esp32 (COM3)</option>
+      <option>gps (COM7)</option>
+    </select>
+  </label>
+  <div id="command-window-panel"></div>
+</div>
+
 <script>
   const embedded = new URLSearchParams(location.search).has('embed') || window.self !== window.top;
   if (embedded) document.body.classList.add('embed');
@@ -1117,6 +1352,8 @@ body.embed .window {
   }
   dark.addEventListener('click', () => setTheme('dark'));
   light.addEventListener('click', () => setTheme('light'));
+  const themeParam = new URLSearchParams(location.search).get('theme');
+  if (themeParam === 'light' || themeParam === 'dark') setTheme(themeParam);
 
   function toggle(button, box) {
     const next = box.hidden;
@@ -1125,9 +1362,86 @@ body.embed .window {
   }
   search.addEventListener('click', () => toggle(search, searchbar));
   approval.addEventListener('click', () => toggle(approval, approvalBox));
+  if (new URLSearchParams(location.search).has('approval')) approvalBox.hidden = false;
 
   const log = document.querySelector('.log');
   log.scrollTop = log.scrollHeight;
+
+  /* ---- pages --------------------------------------------------------- */
+  const pageEls = {
+    terminal: document.getElementById('terminal-page'),
+    ai: document.getElementById('page-ai'),
+    help: document.getElementById('page-help'),
+    settings: document.getElementById('page-settings'),
+  };
+  document.querySelectorAll('.nav-item[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const page = btn.dataset.page || 'terminal';
+      document.querySelectorAll('.nav-item[data-page]').forEach(b => {
+        const on = b === btn;
+        b.classList.toggle('active', on);
+        if (on) b.setAttribute('aria-current', 'page');
+        else b.removeAttribute('aria-current');
+      });
+      for (const [key, el] of Object.entries(pageEls)) {
+        if (el) el.hidden = key !== page;
+      }
+    });
+  });
+
+  /* ---- plot / TTY ---------------------------------------------------- */
+  const plotChip = document.getElementById('chip-plot');
+  const plotPanel = document.getElementById('plot-panel');
+  if (plotChip && plotPanel) {
+    plotChip.addEventListener('click', () => {
+      const on = plotPanel.hidden;
+      plotPanel.hidden = !on;
+      plotChip.setAttribute('aria-pressed', String(on));
+    });
+  }
+  const ttyChip = document.getElementById('chip-tty');
+  const ttyView = document.getElementById('tty-view');
+  if (ttyChip && ttyView) {
+    ttyChip.addEventListener('click', () => {
+      const on = ttyView.hidden;
+      ttyView.hidden = !on;
+      ttyChip.setAttribute('aria-pressed', String(on));
+      log.hidden = on;
+      if (on) searchbar.hidden = true;
+    });
+  }
+
+  /* ---- settings theme ------------------------------------------------ */
+  const settingsTheme = document.getElementById('settings-theme');
+  if (settingsTheme) {
+    if (themeParam === 'light' || themeParam === 'dark') settingsTheme.value = themeParam;
+    settingsTheme.addEventListener('change', () => {
+      const value = settingsTheme.value;
+      if (value === 'system') {
+        root.dataset.theme = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      } else {
+        root.dataset.theme = value;
+      }
+    });
+  }
+
+  /* ---- command window ------------------------------------------------ */
+  function openCommands() {
+    window.open(`${location.pathname}?view=commands`, 'serialbot-commands', 'width=440,height=720,resizable=yes,scrollbars=yes');
+  }
+  const commandsMode = new URLSearchParams(location.search).get('view') === 'commands';
+  if (commandsMode) {
+    document.body.classList.add('commands');
+    const harness = document.querySelector('.harness');
+    if (harness) harness.hidden = true;
+    const win = document.querySelector('.window');
+    if (win) win.hidden = true;
+    const commandWindow = document.getElementById('command-window');
+    const host = document.getElementById('command-window-panel');
+    const panel = document.querySelector('.command-panel');
+    if (commandWindow) commandWindow.hidden = false;
+    if (host && panel) host.appendChild(panel);
+  }
 </script>
 </body>
 </html>

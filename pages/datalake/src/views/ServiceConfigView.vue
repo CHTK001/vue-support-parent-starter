@@ -40,7 +40,9 @@ const spi = ref<DlSpiCatalog>({});
 const loading = ref(false);
 const saving = ref(false);
 const notFound = ref(false);
-const isNew = computed(() => id.value === "new" || !id.value);
+// 「是否新建」只看路由：按输入的 ID 判断会让用户刚输入就被切成编辑态（输入框随即被禁用）
+const initialRouteId = String(route.params.id ?? "new");
+const isNew = computed(() => initialRouteId === "new");
 
 const passiveOptions = computed(() => ["HTTP", ...(spi.value.collectors ?? []).filter((item) => item.note === "passive").map((item) => item.name)]);
 const activeOptions = computed(() => (spi.value.collectors ?? []).filter((item) => item.note === "active").map((item) => item.name));
@@ -96,7 +98,7 @@ function addCollector(kind: "passive" | "active"): void {
     type,
     sourcesText: "",
     capacity: 8192,
-    engine: scriptEngines.value[0] ?? "groovy",
+    engine: scriptEngines.value.find((item) => /groovy/i.test(item)) ?? scriptEngines.value[0] ?? "groovy",
     script: "",
     mode: "script",
     interval: 5000,
@@ -111,8 +113,8 @@ async function load(): Promise<void> {
     if (results[0].status === "fulfilled") pipelines.value = results[0].value;
     if (results[1].status === "fulfilled") sinks.value = results[1].value;
     if (results[2].status === "fulfilled") spi.value = results[2].value;
-    const routeId = String(route.params.id ?? "new");
-    id.value = routeId;
+    const routeId = initialRouteId;
+    if (routeId !== "new") id.value = routeId;
     if (routeId !== "new" && results[3].status === "fulfilled") {
       const existing = (results[3].value as DlService[]).find((row) => row.id === routeId);
       if (!existing) { notFound.value = true; return; }
@@ -121,10 +123,9 @@ async function load(): Promise<void> {
       enabled.value = existing.enabled;
       collectors.value = existing.collectors.map(toDraft);
     } else if (routeId === "new") {
-      name.value = "";
-      pipelineId.value = pipelines.value[0]?.id ?? "";
-      collectors.value = [];
-      addCollector("passive");
+      // 新建：不覆盖用户已输入的 ID/名称，只补默认管线与首个采集器
+      if (!pipelineId.value) pipelineId.value = pipelines.value[0]?.id ?? "";
+      if (!collectors.value.length) addCollector("passive");
     }
   } finally {
     loading.value = false;

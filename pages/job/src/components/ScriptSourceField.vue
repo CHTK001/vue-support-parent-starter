@@ -18,7 +18,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import { glueEngineLabel } from "../utils/jobFormat";
 
 /** 片段语言：与后端 sys_job_glue_type 一一对应（保留旧名以兼容既有调用） */
-export type GlueLang = "groovy" | "java" | "python";
+export type GlueLang = "groovy" | "java" | "python" | "kotlin";
 
 const props = withDefaults(
   defineProps<{
@@ -62,6 +62,11 @@ const dialogTitle = computed(() => {
 
 /** 编辑器占位提示（含换行，模板属性里用绑定传入） */
 const editorPlaceholder = computed(() => {
+  if (props.lang === "kotlin") {
+    return isFragment.value
+      ? "只写 Kotlin 脚本正文（.kts 顶层语句）：不要写 fun main / 入口类。\n执行参数作为 args[0] 传入，标准输出即任务结果。"
+      : "写完整 Kotlin 脚本（.kts）：可写 import / 函数 / 类，整份由 kotlinc -script 运行，标准输出即任务结果。";
+  }
   if (props.lang === "python") {
     return isFragment.value
       ? "只写 Python 语句：不要写 if __name__ 入口块。\n上下文里的键都已成为全局变量，也可用 ctx / context 取整个字典；定义 execute(ctx) 或 main(ctx) 作为入口，返回值即结果。"
@@ -79,6 +84,9 @@ const editorPlaceholder = computed(() => {
 
 /** 弹层底部说明：脚本与片段两条链路的运行前提不同，必须说清 */
 const editorTip = computed(() => {
+  if (props.lang === "kotlin") {
+    return "执行器需在 PATH 中装有 kotlinc（Windows 为 kotlinc.bat）；整份脚本以 kotlinc -script 子进程运行，执行参数是 args[0]，标准输出作为任务结果，可 import 本机依赖，但不做保存期语法预校验。";
+  }
   if (props.lang === "python") {
     return isFragment.value
       ? "执行器需在 PATH 中装有 Python 3；片段正文按 Python 裸语句执行，入口为 execute(ctx) 或 main(ctx)，返回值即结果。"
@@ -172,8 +180,25 @@ def execute(ctx):
     return json.dumps(payload, ensure_ascii=False)
 `;
 
+/** Kotlin 片段模板：.kts 顶层语句，执行参数取 args[0]，stdout 即结果 */
+const KOTLIN_FRAGMENT_SAMPLE = `// 只写 .kts 顶层语句：执行参数在 args[0]，标准输出即任务结果
+val param = args.firstOrNull() ?: ""
+println("executeParam=" + param)
+`;
+
+/** Kotlin 完整文件模板：可 import / 函数 / 类，整份交 kotlinc -script */
+const KOTLIN_FILE_SAMPLE = `// 完整 Kotlin 脚本（.kts）：可写 import / 函数 / 类
+import java.time.LocalDateTime
+
+val param = args.firstOrNull() ?: ""
+println("run at " + LocalDateTime.now() + " param=" + param)
+`;
+
 /** 当前形态 + 语言对应的插入模板 */
 const sampleText = computed(() => {
+  if (props.lang === "kotlin") {
+    return isFragment.value ? KOTLIN_FRAGMENT_SAMPLE : KOTLIN_FILE_SAMPLE;
+  }
   if (props.lang === "python") {
     return isFragment.value ? PYTHON_FRAGMENT_SAMPLE : PYTHON_FILE_SAMPLE;
   }
@@ -199,7 +224,7 @@ interface CodeToken {
 
 /** Groovy/Java 常用关键字（够脚本预览用，不引三方高亮库） */
 const KEYWORDS =
-  "def|class|interface|enum|new|return|if|else|for|while|do|switch|case|default|break|continue|throw|throws|try|catch|finally|import|package|static|final|void|int|long|double|float|boolean|char|byte|short|in|as|instanceof|assert|true|false|null|this|super|extends|implements|synchronized|volatile|transient";
+  "def|class|interface|enum|new|return|if|else|for|while|do|switch|case|default|break|continue|throw|throws|try|catch|finally|import|package|static|final|void|int|long|double|float|boolean|char|byte|short|in|as|instanceof|assert|true|false|null|this|super|extends|implements|synchronized|volatile|transient|fun|val|var|when|object|companion|data|sealed|typealias|lateinit|open|override|private|public|protected|internal|abstract|suspend|by|is";
 
 /** 高亮规则顺序：注释 → 字符串 → 注解 → 关键字 → 数字 → 标识符 */
 const TOKEN_RE = new RegExp(

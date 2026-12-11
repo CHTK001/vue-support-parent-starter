@@ -2551,13 +2551,24 @@ function pad(value: number): string {
    avatar x=20 size=38，正文 x=32+38=70（头像与正文间距 12） */
 .mb-row {
   position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-height: 96px;
   padding: 8px 16px 14px 20px;
-  border-bottom: 1px solid var(--border-subtle);
   cursor: pointer;
+}
+
+/* 分隔线用绝对定位伪元素：不参与盒高，行高才能精确等于 Flectar 的 96 */
+.mb-row::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-subtle);
 }
 
 .mb-row:hover {

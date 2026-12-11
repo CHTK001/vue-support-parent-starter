@@ -67,9 +67,9 @@ const PIPES: Array<{ id: string; points: Array<{ x: number; y: number }>; tone: 
   { id: 'p-sec-2', tone: 'secondary', points: [{ x: 150, y: 96 }, { x: 330, y: 96 }, { x: 330, y: 210 }, { x: 470, y: 210 }] },
   // 二次回水：右侧 → 换热器 2
   { id: 'p-sec-3', tone: 'secondary', points: [{ x: 470, y: -84 }, { x: -30, y: -84 }] },
-  // 补水：水箱 → 补水阀 → 补水定压泵 → 二次回水
-  { id: 'p-makeup-1', tone: 'makeup', points: [{ x: 250, y: -120 }, { x: 250, y: 40 }] },
-  { id: 'p-makeup-2', tone: 'makeup', points: [{ x: 250, y: 102 }, { x: 330, y: 102 }, { x: 330, y: -84 }, { x: 330, y: -84 }] },
+  // 补水：水箱顶 → 补水阀 → 补水定压泵 → 并入二次回水
+  { id: 'p-makeup-1', tone: 'makeup', points: [{ x: 250, y: 20 }, { x: 250, y: 118 }] },
+  { id: 'p-makeup-2', tone: 'makeup', points: [{ x: 250, y: 182 }, { x: 330, y: 182 }, { x: 330, y: -84 }] },
 ]
 
 /** 运行读数（本地演示数据；接真实点位时替换这里）。 */

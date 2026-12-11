@@ -174,7 +174,15 @@ export function createDatalakeApi(apiBase = "") {
       request<{ subscriberId: string; deleted: boolean }>("DELETE", `/subscribers/${encodeURIComponent(id)}`, undefined, apiBase),
     listServices: () => request<DlService[]>("GET", "/services", undefined, apiBase),
     saveService: (body: { id: string; name: string; pipelineId: string; collectors: DlCollectorSpec[]; enabled: boolean }) =>
-      request<{ id: string; enabled: boolean; running: boolean }>("POST", "/services", body, apiBase),
+      request<{ id: string; enabled: boolean; running: boolean; error?: string }>("POST", "/services", body, apiBase)
+        .then((data) => {
+          // 后端「保存并启动」失败时仍回 200 + data.error（如管线不存在、采集器启动失败），
+          // 不转成异常会让界面提示「已保存并启动」而服务实际是停止态。
+          if (data && typeof data === "object" && data.error) {
+            throw new DatalakeError(String(data.error));
+          }
+          return data;
+        }),
     deleteService: (id: string) =>
       request<{ id: string; deleted: boolean }>("DELETE", `/services/${encodeURIComponent(id)}`, undefined, apiBase),
     startService: (id: string) => request<Record<string, unknown>>("POST", `/services/${encodeURIComponent(id)}/start`, {}, apiBase),

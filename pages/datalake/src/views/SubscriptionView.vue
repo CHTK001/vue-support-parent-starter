@@ -115,7 +115,7 @@ onActivated(() => { void load(); });
 
     <ElTable v-else :data="rows" class="dl-sub-table" height="100%">
       <ElTableColumn prop="subscriberId" label="订阅器" min-width="200" show-overflow-tooltip />
-      <ElTableColumn label="类型" width="140"><template #default="{ row }"><span class="dl-sub-mono">{{ row.type || "—" }}</span></template></ElTableColumn>
+      <ElTableColumn label="类型" width="180"><template #default="{ row }"><span class="dl-sub-mono">{{ row.type || "—" }}</span></template></ElTableColumn>
       <ElTableColumn label="主题" min-width="220"><template #default="{ row }">
         <div class="dl-sub-topics">
           <ElTag v-if="!row.topics?.length" size="small" type="info">全部主题</ElTag>

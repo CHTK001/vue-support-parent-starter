@@ -88,6 +88,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     meta: { title: '2.5D 模型库', showcase: true },
   },
   {
+    path: '/scada-25d',
+    name: 'showcase-scada-25d',
+    component: () => import('../views/HeatStationView.vue'),
+    meta: { title: '2.5D 换热站组态', showcase: true },
+  },
+  {
     path: '/table-alignment',
     name: 'showcase-table',
     component: () => import('../previews/re-components/TableAlignment.vue'),

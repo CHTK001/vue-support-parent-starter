@@ -31,6 +31,8 @@ import { getHost, fetchHostProfile, fetchHostProfileSection, fetchSystemConfigs,
 import { releaseMemory } from "../api/hostRuntime";
 import ProfileDisks from "../components/profile/ProfileDisks.vue";
 import ProfilePerformance from "../components/profile/ProfilePerformance.vue";
+import ProfilePerformanceDetail from "../components/profile/ProfilePerformanceDetail.vue";
+import type { PerfModel } from "../components/profile/perf-detail/model";
 import ProfileStartup from "../components/profile/ProfileStartup.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 import ProfileHistory from "../components/profile/ProfileHistory.vue";
@@ -377,6 +379,9 @@ function applyHostRecord(r: any): void {
   if (!r) return;
   hostRecord.value = r;
   if (!hostName.value) hostName.value = r.serverHostName ?? "";
+  // 分区明细只在挂载时取一次；首轮失败（后端冷启/代理抖动）后不会再补，
+  // 导致「本机配置」和磁盘详情一直空着——台账这次成功就补取一次。
+  if (!specDisks.value.length) void loadSpecDisks();
   // 从未成功画像的主机（硬件规格全 null）不填充 0 值假仪表
   if (!isProfiled(r)) return;
 
@@ -807,10 +812,11 @@ const processHostSpec = computed<HostSpec>(() => {
   const isFilterVariant = (n: Record<string, unknown>): boolean =>
     /WFP|QoS Packet Scheduler|Filter Driver|Native WiFi|LightWeight Filter/i.test(str(n.displayName));
   const pickNic = (): Record<string, unknown> | null => {
-    const byMac = nets.find(n => mac && str(n.mac).toLowerCase() === mac && !isFilterVariant(n));
-    if (byMac) return byMac;
+    // 先按私有 IP 命中真正在用的链路；再退到台账 MAC（部分主机的 MAC 属于虚拟网卡）
     const byIp = nets.find(n => ip && str(n.ipv4) === ip && !isFilterVariant(n));
     if (byIp) return byIp;
+    const byMac = nets.find(n => mac && str(n.mac).toLowerCase() === mac && !isFilterVariant(n));
+    if (byMac) return byMac;
     return nets.find(n => str(n.status).toUpperCase() === "UP" && !isFilterVariant(n)) ?? null;
   };
   const nic = pickNic();
@@ -832,7 +838,7 @@ const processHostSpec = computed<HostSpec>(() => {
     cpuCores: num(h.serverHostCpuCores),
     memTotalMb: num(h.serverHostMemoryMb),
     memType: str(h.serverHostMemoryType),
-    gpuModel: str(h.serverHostGpuModel),
+    gpuModel: str(h.serverHostGpuModel) || String(hostOsInfo.value?.gpuModel ?? "").trim(),
     disks: diskRows.length
       ? diskRows
       : (diskGb ? [{ model: "本机磁盘", sizeGb: diskGb, volumes: usage ? `已用 ${Math.round(usage)}%` : "" }] : []),
@@ -848,9 +854,78 @@ const processHostSpec = computed<HostSpec>(() => {
   };
 });
 
+/** 性能视图：总览五卡 / 详情下钻 */
+const perfView = ref<"overview" | "detail">("overview");
+const PERF_VIEW_OPTIONS = [
+  { label: "总览", value: "overview" },
+  { label: "详情", value: "detail" },
+];
+
+/** 网卡清单（台账 `serverHostNetworks` 的 JSON 串；解析失败按空处理） */
+function hostNicList(): Array<Record<string, unknown>> {
+  const h = (hostRecord.value ?? {}) as Record<string, unknown>;
+  try {
+    const raw = String(h.serverHostNetworks ?? "").trim();
+    return raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 详情下钻的数据模型。
+ *
+ * <p>与总览卡同源：用的是同一批 ref / 同一套换算（字节→MB、KB→速率），
+ * 不在详情页另算一份，避免两处口径漂移。</p>
+ */
+const perfModel = computed<PerfModel>(() => ({
+  cpuUsage: cpu.value?.usage ?? null,
+  cpuCores: cpu.value?.cores ?? null,
+  cpuCoreUsage: hw.value.cpuCoreUsage,
+  cpuFreqMhz: hw.value.cpuFreqMhz,
+  cpuTempC: hw.value.cpuTempC,
+  cpuPowerW: hw.value.cpuPowerW,
+  cpuHist: cpuHist.value,
+  memUsedMb: mem.value?.usage != null ? mem.value.usage / 1048576 : null,
+  memTotalMb: mem.value?.total != null ? mem.value.total / 1048576 : null,
+  memPercent: mem.value?.usagePercent ?? null,
+  memHist: memHist.value,
+  pagefileUsedMb: hw.value.pagefileUsedMb,
+  pagefileTotalMb: hw.value.pagefileTotalMb,
+  diskReadKbs: diskRead.value,
+  diskWriteKbs: diskWrite.value,
+  diskPercent: diskHist.value.length ? diskHist.value[diskHist.value.length - 1] : null,
+  diskReadHist: diskReadHist.value,
+  diskWriteHist: diskWriteHist.value,
+  disks: (specDisks.value.length
+    ? specDisks.value
+    : (() => {
+      const h = (hostRecord.value ?? {}) as Record<string, unknown>;
+      const totalGb = Number(h.serverHostDiskGb);
+      if (!Number.isFinite(totalGb) || totalGb <= 0) return [];
+      const usagePct = Number(h.serverHostDiskUsage);
+      const usedGb = Number.isFinite(usagePct) ? Math.round((totalGb * usagePct) / 100 * 10) / 10 : undefined;
+      return [{ name: "本机磁盘", mount: "", fsType: "", totalGb, usedGb, usage: Number.isFinite(usagePct) ? usagePct : undefined }];
+    })()) as any,
+  netRxKb: net.value?.rx != null ? net.value.rx / 1024 : null,
+  netTxKb: net.value?.tx != null ? net.value.tx / 1024 : null,
+  netHist: netHist.value,
+  nics: hostNicList() as any,
+  gpuText: hostOsInfo.value?.gpuModel ?? "",
+  gpuPercent: hw.value.gpuPercent,
+  gpuTempC: hw.value.gpuTempC,
+  gpuPowerW: hw.value.gpuPowerW,
+  hostname: hostOsInfo.value?.hostname ?? "",
+  osName: hostOsInfo.value?.osType ?? "",
+  osVersion: hostOsInfo.value?.osVersion ?? "",
+  uptimeSec: hostUptime.value || null,
+  processCount: null,
+  threadCount: null,
+  handleCount: hw.value.handleCount,
+}));
+
 onMounted(() => {
-  bindHostMetrics();
-  void (async () => {
+  bindHostMetrics();  void (async () => {
     await loadHostRecord();
     void loadSpecDisks();
     void loadHostBaseHistory();
@@ -1846,8 +1921,14 @@ async function releaseHostMemory(): Promise<void> {
         </div>
       </section>
 
+      <!-- 性能视图切换：总览五卡 / 详情下钻（同一份数据，两种看法） -->
+      <div class="hd-perf-view">
+        <ReSegmented v-model="perfView" :options="PERF_VIEW_OPTIONS" />
+      </div>
+
       <!-- 性能总览：与「性能」页签共用 ProfilePerformance，主页进来即是性能 UI -->
       <ProfilePerformance
+        v-if="perfView === 'overview'"
         class="hd-perf"
         :cpu-usage="cpu?.usage ?? null"
         :cpu-cores="cpu?.cores ?? null"
@@ -1873,6 +1954,14 @@ async function releaseHostMemory(): Promise<void> {
         :disk-read-hist="diskReadHist"
         :disk-write-hist="diskWriteHist"
         :net-hist="netHist"
+      />
+
+      <!-- 性能详情（下钻）：左侧指标栏 + 大图 + 规格，与总览同源 -->
+      <ProfilePerformanceDetail
+        v-else
+        class="hd-perf"
+        :model="perfModel"
+        :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
       />
 
       <!-- 趋势（点击卡片弹窗，弹窗内只选时间段，口径与外侧一致） -->
@@ -2368,6 +2457,12 @@ async function releaseHostMemory(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+/* 性能视图切换条：总览 / 详情，右对齐并留出与卡片的间距 */
+.hd-perf-view {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-2);
+}
 /* 遥测面板直接使用 koi 明暗主题令牌，不再维护页面调色板。 */
 /* 覆盖全局 .tel-page 的固定高度 + overflow:hidden，让外层 .main 出滚动条 */
 .hd.tel-page {
