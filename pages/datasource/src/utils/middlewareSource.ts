@@ -17,7 +17,7 @@
  * @since 4.0.0
  */
 import { ref, type Ref } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { fetchDataSource, fetchDataSources, getDatasourceHubBase, type DataSourceInfo } from "@pages/datasource";
 
 /**
@@ -99,6 +99,7 @@ export interface MiddlewareSourceOptions {
 export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): MiddlewareSourceState {
   const { strict = false } = options;
   const route = useRoute();
+  const router = useRouter();
   const queryId = Number(route.query.datasourceId);
   const datasourceId = ref<number | undefined>(Number.isFinite(queryId) && queryId > 0 ? queryId : undefined);
   const source = ref<DataSourceInfo | null>(null);
@@ -206,9 +207,32 @@ export function useMiddlewareSource(options: MiddlewareSourceOptions = {}): Midd
       datasourceId.value = picked.id;
       source.value = picked;
       clearGap();
+      syncDatasourceToUrl(picked.id);
     } catch (e) {
       fail(e, `${getDatasourceHubBase()}/list`);
     }
+  };
+
+  /**
+   * 把实际选中的数据源写回地址栏（经路由层 stringifyQuery 加密）。
+   *
+   * <p>宽松模式会自动取该类型的第一个数据源——不写回 URL 的话，刷新后「第一个」可能
+   * 因为新增/排序变化而换源，链接分享出去也定位不到同一个实例。</p>
+   */
+  const syncDatasourceToUrl = (id?: number): void => {
+    if (!id || id <= 0) {
+      return;
+    }
+    const existing = Number(route.query.datasourceId);
+    if (Number.isFinite(existing) && existing === id) {
+      return;
+    }
+    void router.replace({
+      path: route.path,
+      query: { ...(route.query ?? {}), datasourceId: String(id) },
+    }).catch(() => {
+      // 地址栏回写失败不影响页面继续工作
+    });
   };
 
   const fail = (error: unknown, api: string) => {
