@@ -25,9 +25,18 @@
       </div>
       <div class="crow__foot">
         <span class="crow__expiry">{{ remainText(row) }}</span>
-        <span v-if="badge.callLimit > 0" class="crow__quota" :class="{ 'is-out': badge.quotaExhausted }">
+        <span v-if="badge.callLimit > 0" class="crow__quota" :class="{ 'is-out': badge.quotaExhausted, 'is-warn': badge.quotaWarn }">
           {{ badge.quotaExhausted ? `额度已用尽 ${badge.callCount}/${badge.callLimit}` : `额度 ${badge.callCount}/${badge.callLimit}` }}
         </span>
+        <button
+          v-if="!multiMode"
+          type="button"
+          class="crow__copy"
+          :aria-label="`复制 ${row.kind === 'APPKEY' ? 'AppKey' : 'AK'} 标识`"
+          @click.stop="onCopy"
+        >
+          复制
+        </button>
       </div>
       <div v-if="badge.callLimit > 0" class="crow__track" aria-hidden="true">
         <span class="crow__track-fill" :class="{ 'is-out': badge.quotaExhausted }" :style="{ width: ratioPct }" />
@@ -50,6 +59,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "pick", row: CredentialRow): void;
+  (e: "copy", row: CredentialRow): void;
 }>();
 
 const badge = computed(() => badgeOf(props.row));
@@ -70,6 +80,11 @@ const ariaText = computed(
 
 function onClick(): void {
   emit("pick", props.row);
+}
+
+/** 行内复制标识：高频动作，不必先点开检视 */
+function onCopy(): void {
+  emit("copy", props.row);
 }
 </script>
 
@@ -224,7 +239,7 @@ function onClick(): void {
 .crow__foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   margin-top: 4px;
   font-size: 11px;
@@ -233,6 +248,33 @@ function onClick(): void {
 
 .crow__quota.is-out {
   color: var(--sev-p2-text);
+}
+
+.crow__quota.is-warn {
+  color: var(--sev-p3-text);
+}
+
+.crow__copy {
+  margin-left: auto;
+  padding: 1px 7px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  font-size: 11px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--ease-out), border-color var(--ease-out);
+}
+
+.crow:hover .crow__copy,
+.crow:focus-within .crow__copy {
+  opacity: 1;
+}
+
+.crow__copy:hover {
+  border-color: var(--brand-500);
+  color: var(--brand-600);
 }
 
 .crow__track {

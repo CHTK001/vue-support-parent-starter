@@ -40,6 +40,8 @@ export interface CredentialBadge {
   quotaRatio: number;
   /** 额度是否已用尽 */
   quotaExhausted: boolean;
+  /** 额度预警（未用尽但已消耗 ≥90%，提醒尽快续期） */
+  quotaWarn: boolean;
   /** 额度文案（无上限 = 空串） */
   quotaText: string;
 }
@@ -74,6 +76,7 @@ export function badgeOf(row: CredentialRow): CredentialBadge {
   const rawRatio = limit > 0 ? used / limit : 0;
   const quotaRatio = Math.max(0, Math.min(1, Number.isFinite(rawRatio) ? rawRatio : 0));
   const quotaExhausted = limit > 0 && used >= limit;
+  const quotaWarn = limit > 0 && !quotaExhausted && quotaRatio >= 0.9;
   const quotaText = limit > 0 ? `额度 ${used}/${limit}` : "";
 
   const now = Date.now();
@@ -90,6 +93,7 @@ export function badgeOf(row: CredentialRow): CredentialBadge {
     callCount: used,
     quotaRatio,
     quotaExhausted,
+    quotaWarn,
     quotaText,
   };
 }

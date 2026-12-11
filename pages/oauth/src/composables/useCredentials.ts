@@ -43,7 +43,7 @@ export type KindFilter = "ALL" | CredentialKind;
 /** 状态筛选（含「额度用尽」第五态） */
 export type StatusFilter = "ALL" | CredentialState;
 /** 排序方式 */
-export type SortBy = "urgency" | "usage" | "name" | "created";
+export type SortBy = "urgency" | "usage" | "name" | "created" | "expiry";
 
 /** 一次性明文（只在创建 / 轮换后存在） */
 export interface Revealed {
@@ -69,6 +69,7 @@ export const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
 
 export const SORT_OPTIONS: Array<{ value: SortBy; label: string }> = [
   { value: "urgency", label: "按紧迫度" },
+  { value: "expiry", label: "按到期时间" },
   { value: "usage", label: "按用量" },
   { value: "name", label: "按名称" },
   { value: "created", label: "按创建时间" },
@@ -108,6 +109,13 @@ export function useCredentials() {
         });
       case "usage":
         return copy.sort((a, b) => badgeOf(b).quotaRatio - badgeOf(a).quotaRatio);
+      case "expiry":
+        // 到期时间升序：快到期 / 已过期在前；永不过期（null）排最后
+        return copy.sort((a, b) => {
+          const ea = a.expireAt ?? Number.MAX_SAFE_INTEGER;
+          const eb = b.expireAt ?? Number.MAX_SAFE_INTEGER;
+          return ea - eb;
+        });
       case "name":
         return copy.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
       case "created":
@@ -122,37 +130,54 @@ export function useCredentials() {
     rows.value = sortRows(next, "urgency");
   }
 
-  async function reload(): Promise<void> {
-    loading.value = true;
-    listError.value = "";
-    partialErrors.value = [];
+  /**
+   * 拉取两类凭据。
+   *
+   * @param options {@code silent=true} 表示实时刷新：不置 loading（不闪骨架/不转圈），
+   *                失败也不覆盖已有数据与错误态，只静默保留
+   */
+  async function reload(options: { silent?: boolean } = {}): Promise<void> {
+    const silent = options.silent === true;
+    if (!silent) {
+      loading.value = true;
+      listError.value = "";
+      partialErrors.value = [];
+    }
     const [appKeyRes, akSkRes] = await Promise.allSettled([listAppKeys(filter.keyword || undefined), listAkSks(filter.keyword || undefined)]);
 
     const next: CredentialRow[] = [];
+    const errors: Array<{ kind: CredentialKind; text: string }> = [];
     let okCount = 0;
 
     if (appKeyRes.status === "fulfilled") {
       next.push(...appKeyRes.value);
       okCount += 1;
     } else {
-      partialErrors.value.push({ kind: "APPKEY", text: errorText(appKeyRes.reason, "AppKey 列表加载失败") });
+      errors.push({ kind: "APPKEY", text: errorText(appKeyRes.reason, "AppKey 列表加载失败") });
     }
     if (akSkRes.status === "fulfilled") {
       next.push(...akSkRes.value);
       okCount += 1;
     } else {
-      partialErrors.value.push({ kind: "AKSK", text: errorText(akSkRes.reason, "AK/SK 列表加载失败") });
+      errors.push({ kind: "AKSK", text: errorText(akSkRes.reason, "AK/SK 列表加载失败") });
     }
+
+    partialErrors.value = errors;
 
     if (okCount === 0) {
       // 两类都失败：保留上次成功数据与时刻，明确提示，不伪造 0
-      listError.value = "凭据列表加载失败";
+      if (!silent) {
+        listError.value = "凭据列表加载失败";
+      }
     } else {
       setRows(next);
       loadedAt.value = Date.now();
+      listError.value = "";
     }
     bootstrapped.value = true;
-    loading.value = false;
+    if (!silent) {
+      loading.value = false;
+    }
   }
 
   /** 单类重试（部分失败时只重拉失败的那类） */

@@ -8,20 +8,24 @@
   三视图共用 utils/credential.ts 的状态推导（badgeOf / summarize），不各算一套。
 -->
 <template>
-  <div class="oc-wrap">
+  <div class="oc-wrap" :class="{ 'is-narrow': narrow }">
     <!-- 顶部数字带（唯一顶条，无页头） -->
     <div class="oc-band" role="status" aria-live="polite">
-      <div class="oc-band__counts">
-        <span class="oc-band__item oc-band__item--total">
+      <div class="oc-band__counts" role="group" aria-label="按状态筛选">
+        <button type="button" class="oc-band__item oc-band__item--total" :class="{ 'is-on': filter.status === 'ALL' }" :aria-pressed="filter.status === 'ALL' ? 'true' : 'false'" @click="pickStatus('ALL')">
           <strong>{{ counts.total }}</strong> 条凭据
-        </span>
-        <span class="oc-band__item"><strong>{{ counts.ok }}</strong> 可用</span>
-        <span class="oc-band__item oc-band__item--soon"><strong>{{ counts.soon }}</strong> 即将到期</span>
-        <span class="oc-band__item oc-band__item--expired"><strong>{{ counts.expired }}</strong> 已过期</span>
-        <span class="oc-band__item oc-band__item--quota"><strong>{{ counts.quota }}</strong> 额度用尽</span>
-        <span class="oc-band__item oc-band__item--off"><strong>{{ counts.off }}</strong> 已停用</span>
+        </button>
+        <button type="button" class="oc-band__item" :class="{ 'is-on': filter.status === 'ok' }" :aria-pressed="filter.status === 'ok' ? 'true' : 'false'" @click="pickStatus('ok')"><strong>{{ counts.ok }}</strong> 可用</button>
+        <button type="button" class="oc-band__item oc-band__item--soon" :class="{ 'is-on': filter.status === 'soon' }" :aria-pressed="filter.status === 'soon' ? 'true' : 'false'" @click="pickStatus('soon')"><strong>{{ counts.soon }}</strong> 即将到期</button>
+        <button type="button" class="oc-band__item oc-band__item--expired" :class="{ 'is-on': filter.status === 'expired' }" :aria-pressed="filter.status === 'expired' ? 'true' : 'false'" @click="pickStatus('expired')"><strong>{{ counts.expired }}</strong> 已过期</button>
+        <button type="button" class="oc-band__item oc-band__item--quota" :class="{ 'is-on': filter.status === 'quota' }" :aria-pressed="filter.status === 'quota' ? 'true' : 'false'" @click="pickStatus('quota')"><strong>{{ counts.quota }}</strong> 额度用尽</button>
+        <button type="button" class="oc-band__item oc-band__item--off" :class="{ 'is-on': filter.status === 'off' }" :aria-pressed="filter.status === 'off' ? 'true' : 'false'" @click="pickStatus('off')"><strong>{{ counts.off }}</strong> 已停用</button>
       </div>
       <div class="oc-band__right">
+        <span v-if="realtimeOn" class="oc-band__live" :title="liveTitle" role="status">
+          <span class="oc-band__live-dot" aria-hidden="true" />
+          实时<span v-if="realtimeStats"> · 活跃用户 {{ realtimeStats.activeOwners }}</span>
+        </span>
         <span class="oc-band__time">{{ loadedText }}</span>
         <button type="button" class="oc-band__refresh" aria-label="刷新凭据列表" @click="reload">
           <span aria-hidden="true">{{ refreshing ? "刷新中…" : "刷新" }}</span>
@@ -114,6 +118,7 @@
               :multi-mode="multiMode"
               :picked="picked.has(row.id)"
               @pick="onPick"
+              @copy="copyIdent"
             />
           </template>
         </div>
@@ -192,7 +197,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { confirmThen, message } from "@repo/core";
 
 import CredentialRowItem from "./../components/CredentialRowItem.vue";
@@ -209,8 +214,10 @@ import {
   useCredentials,
   errorText,
   type KindFilter,
+  type StatusFilter,
 } from "./../composables/useCredentials";
 import { relativeTime } from "./../utils/credential";
+import { useOAuthRealtime, toStats, type OAuthCredentialStats } from "./../composables/useOAuthRealtime";
 import { adminRequest, type CredentialKind, type CredentialPayload, type CredentialRow } from "./../api/oauthApi";
 
 const {
@@ -251,6 +258,55 @@ const loadedText = computed(() => {
   return `更新于 ${relativeTime(loadedAt.value)}`;
 });
 
+/**
+ * 实时推送（SSE + Socket 双全局）。
+ *
+ * <p>变更事件静默重载列表（400ms 防抖，避免批量操作连发）；
+ * 统计事件直接更新数字带旁的活跃用户读数。</p>
+ */
+const realtimeStats = ref<OAuthCredentialStats | null>(null);
+const realtimeOn = ref(false);
+let realtimeTimer: ReturnType<typeof setTimeout> | null = null;
+
+const liveTitle = computed(() => {
+  const s = realtimeStats.value;
+  if (!s) return "实时通道已连接";
+  return `实时通道已连接 · 归属用户 ${s.owners} 个 · 近 5 分钟活跃 ${s.activeOwners} 个 · 累计调用 ${s.callCountSum} 次`;
+});
+
+/**
+ * 上一次统计的总数（用于判断「确实发生了增删」）。
+ *
+ * <p>不能直接拿 stats.total 与 rows.length 比较：stats 是后端全量（不过滤 owner），
+ * rows 只含当前用户可见的行，两者天然可能不等，会导致每轮心跳都触发刷新、列表闪烁。</p>
+ */
+const prevStatsTotal = ref<number | null>(null);
+
+useOAuthRealtime((kind, data) => {
+  if (kind === "connected") {
+    // 通道建连成功即点亮「实时」标记（不依赖是否有数据变化）
+    realtimeOn.value = true;
+    return;
+  }
+  realtimeOn.value = true;
+  if (kind === "stats") {
+    const s = toStats(data);
+    realtimeStats.value = s;
+    // 兜底：统计总数相对上一轮发生变化 = 确实增删了 → 静默刷新。
+    // stats 有 10 秒强制心跳，用它做最终一致性，不依赖 credential-changed 单条事件。
+    if (prevStatsTotal.value !== null && prevStatsTotal.value !== s.total) {
+      void reload({ silent: true });
+    }
+    prevStatsTotal.value = s.total;
+    return;
+  }
+  if (realtimeTimer) clearTimeout(realtimeTimer);
+  realtimeTimer = setTimeout(() => {
+    realtimeTimer = null;
+    void reload({ silent: true });
+  }, 400);
+});
+
 /** 视图页签 */
 const VIEWS = [
   { value: "overview", label: "总览" },
@@ -288,10 +344,32 @@ function onPick(row: CredentialRow): void {
   activeId.value = row.id;
 }
 
+/** 行内复制标识（AppKey / AK），不必先点开检视 */
+async function copyIdent(row: CredentialRow): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(row.appKey || "");
+    message.success("标识已复制");
+  } catch {
+    message.error("复制失败，请手动选择文本");
+  }
+}
+
 /** 种类切换 */
 function switchKind(kind: KindFilter): void {
   filter.kind = kind;
   clearRevealed();
+}
+
+/** 数字带点击：直接按该状态筛选（顶条是最自然的入口，少一步操作） */
+function pickStatus(status: StatusFilter): void {
+  filter.status = status;
+  clearRevealed();
+}
+
+/** 窄屏：< 1280px 三栏改单列（rail → main → insp 纵向堆叠） */
+const narrow = ref(false);
+function onResize(): void {
+  narrow.value = window.innerWidth < 1280;
 }
 
 /** 多选与批量 */
@@ -430,7 +508,17 @@ watch(
 );
 
 onMounted(() => {
+  onResize();
+  window.addEventListener("resize", onResize);
   void reload();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", onResize);
+  if (realtimeTimer) {
+    clearTimeout(realtimeTimer);
+    realtimeTimer = null;
+  }
 });
 </script>
 
@@ -494,6 +582,42 @@ onMounted(() => {
 .oc-band__time {
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+.oc-band__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.oc-band__live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pulse-online);
+  box-shadow: var(--pulse-online-glow-in);
+  animation: oc-live-pulse 2s var(--ease-out) infinite;
+}
+
+@keyframes oc-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oc-band__live-dot {
+    animation: none;
+  }
 }
 
 .oc-band__refresh {
@@ -852,5 +976,36 @@ onMounted(() => {
   margin: 8px 0 0;
   font-size: 11px;
   color: var(--sev-p1-text);
+}
+
+/* 窄屏（< 1280px）：三栏改单列，纵向堆叠由外层滚动 */
+.oc-wrap.is-narrow {
+  overflow-y: auto;
+}
+
+.oc-wrap.is-narrow .oc {
+  grid-template-columns: 1fr;
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.oc-wrap.is-narrow .oc__rail {
+  max-height: 56vh;
+}
+
+.oc-wrap.is-narrow .oc__main {
+  min-height: 360px;
+}
+
+.oc-wrap.is-narrow .insp {
+  height: auto;
+  max-height: none;
+  border-left: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.oc-wrap.is-narrow .oc__bento {
+  grid-template-columns: 1fr;
 }
 </style>

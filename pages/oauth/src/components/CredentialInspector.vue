@@ -48,7 +48,7 @@
           <dt>调用次数</dt>
           <dd>
             <span v-if="!badge.callLimit" class="insp__muted">已用 {{ badge.callCount }} 次 · 不限次</span>
-            <span v-else :class="{ 'insp__warn': badge.quotaExhausted }">
+            <span v-else :class="{ 'insp__warn': badge.quotaExhausted, 'insp__warn--soft': badge.quotaWarn }">
               已用 {{ badge.callCount }} / {{ badge.callLimit }} 次
               <template v-if="!badge.quotaExhausted">· 剩余 {{ badge.callLimit - badge.callCount }}</template>
             </span>
@@ -378,6 +378,10 @@ const copySample = (): void => void copy(sampleText.value, "接入示例");
 
 .insp__warn {
   color: var(--sev-p2-text);
+}
+
+.insp__warn--soft {
+  color: var(--sev-p3-text);
 }
 
 .insp__tags {
