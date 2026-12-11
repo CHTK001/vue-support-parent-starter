@@ -357,7 +357,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 
 ## 菜单与路由推导口径（2026-12-11 定版）
 
-- **菜单完全由路由树推导**（`@repo/app` 的 `buildMenuFromRoutes → toMenuNode`）：路由对象没有 `meta` 时 `isVisible` 默认 `"1"`、标题为空 → 侧边栏和顶栏搜索各出现一个「只有默认图标、没有文字」的空菜单项。只注册路由、不进菜单的跳板/兼容路由必须显式写 `meta: { title: "…", showLink: false }`（真实事故：`/desktop/:hostId?` 改成 redirect 时丢了 meta）。
+- **菜单完全由路由树推导**（`@repo/app` 的 `buildMenuFromRoutes → toMenuNode`）：路由对象没有 `meta` 时 `isVisible` 默认 `"1"`、标题为空 → 侧边栏和顶栏搜索各出现一个「只有默认图标、没有文字」的空菜单项。只注册路由、不进菜单的跳板/兼容路由必须显式写 `meta: { title: "…", showLink: false }`（真实事故：`/desktop/:hostId?` 改成 redirect 时丢了 meta）。`pruneHiddenMenuTree` 另有兜底：无标题叶子直接丢弃，无标题分组把可见子项提升上来，不再渲染空标题项。
 - **隐藏过滤必须递归**：`getShowStaticAndDynamicMenuList` 只过滤顶层，分组 `children` 里的 `showLink:false` 在垂直/经典/双栏/分栏/横向布局会原样渲染。统一入口是 `packages/utils/src/modules/tree.ts` 的 `pruneHiddenMenuTree`，`packages/pinia` 的 `listRouters` 对 `recursiveMenuList` 剪枝；`breadcrumbList` 不剪（隐藏页仍按 `activeMenu` 高亮）。新增路由包不要再假设「子项 showLink:false 会自己隐藏」。
 - **同一 path/name 不要在两处路由工厂重复声明**：`registerRoutesUnderLayout` 用 `router.hasRoute(name)` 幂等，同名路由后者被静默丢弃，两个菜单入口却都会渲染（真实事故：`/speedtest` 同时挂在 `createMonitorRoutes` 与 `@pages/speedtest`）。
 - **组标题不要与组内条目同名**：分组布局（默认 `layout=group`）会给任何有可见子项的组渲染组标题，单子项组也一样，同名会连排两行（服务管理 / 文件管理 / APM 观测 / Actuator 观测均已改名）。

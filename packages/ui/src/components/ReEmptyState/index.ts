@@ -1,15 +1,14 @@
 /**
- * ReEmptyState —— 极简空状态 / 占位组件（default 实现）
- *
- * 当前仅 default 主题：Vercel/Linear 风格 · 低饱和度 · 无渐变。
- * 若未来需要 koi 主题版本，可在此目录新增 ReEmptyState.vue 并在 index.ts 注册。
+ * ReEmptyState — 空态 / 加载占位（兼容入口；实现由 ReErrorState 的 empty/loading 承载）
  */
-import { defineThemeComponent } from "../../theme";
+import type { App, Plugin } from "vue";
+import ReEmptyState from "./ReEmptyState.vue";
 
-const themed = defineThemeComponent("ReEmptyState", {
-  default: () => import("./theme/default/ReEmptyState.vue"),
-});
+const plugin: Plugin = {
+  install(app: App) {
+    app.component("ReEmptyState", ReEmptyState);
+  },
+};
 
-export const component = themed.component;
-export { themed as install };
-export default component;
+export { plugin as install };
+export default ReEmptyState;

@@ -167,14 +167,15 @@ async function removeGroup(node: GroupNode) {
           </ReInput>
         </div>
 
-        <ReEmptyState
+        <ReErrorState
           v-if="!loading && filteredTreeData.length === 0"
+          type="empty"
           title="暂无分组"
           description="点击右上角「新建根分组」创建第一个分组"
           size="compact"
         >
           <template #icon><FolderOpened /></template>
-        </ReEmptyState>
+        </ReErrorState>
         <ReTree
           v-else
           :data="filteredTreeData"
@@ -264,8 +265,9 @@ async function removeGroup(node: GroupNode) {
           <!-- 关联主机列表 -->
           <div class="detail-section">
             <h3 class="section-title">关联主机</h3>
-            <ReEmptyState
+            <ReErrorState
               v-if="hostCount(currentNode) === 0"
+              type="empty"
               title="暂无关联主机"
               description="该分组下暂无主机"
               size="compact"
@@ -281,14 +283,15 @@ async function removeGroup(node: GroupNode) {
           </div>
         </div>
         
-        <ReEmptyState
+        <ReErrorState
           v-else
+          type="empty"
           title="选择分组查看详情"
           description="点击左侧分组查看详细信息"
           size="compact"
         >
           <template #icon><FolderOpened /></template>
-        </ReEmptyState>
+        </ReErrorState>
       </ReCard>
     </div>
 

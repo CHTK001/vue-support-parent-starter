@@ -130,9 +130,12 @@ function rebuild(): void {
         scale: item.scale,
         dark,
       }),
-      { x: item.x, y: item.y, tilt: 0, pitch: 0 },
+      // 只有运行中的泵/风机才转叶轮与联轴器
+      { x: item.x, y: item.y, tilt: 0, pitch: 0, spin: item.status === 'running' },
     )
   }
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  stage.setAnimating(!reduceMotion && EQUIPMENT.some((item) => item.status === 'running'))
   stage.setRadius(900)
   stage.refresh()
   syncOverlay()

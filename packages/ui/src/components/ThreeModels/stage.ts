@@ -56,6 +56,8 @@ export class ModelStage {
   private frame = 0;
   private disposed = false;
   private rotating: boolean;
+  private animating = false;
+  private lastTick = 0;
   private clock = 0;
   private radius = 900;
 
@@ -188,18 +190,36 @@ export class ModelStage {
 
   private render(): void {
     if (this.disposed) return;
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const dt = this.lastTick ? Math.min(0.05, (now - this.lastTick) / 1000) : 0;
+    this.lastTick = now;
     if (this.rotating) {
-      this.clock += 0.012;
+      this.clock += dt || 0.012;
       for (const item of this.placed) {
         item.object.rotation.y = item.baseTilt + Math.sin(this.clock) * 0.22;
+      }
+    }
+    if (this.animating && dt > 0) {
+      for (const item of this.placed) {
+        if (!item.spin) continue;
+        for (const part of item.model.spinners) {
+          part.object.rotation[part.axis] += part.speed * dt;
+        }
       }
     }
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** 启动一个轻量渲染循环（仅自转时需要）。 */
+  /** 停掉渲染循环（静止场景不占 rAF）。 */
+  private stopLoop(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.lastTick = 0;
+  }
+
+  /** 启动一个轻量渲染循环（自转或设备转动时需要）。 */
   start(): void {
-    if (this.disposed || !this.rotating) return;
+    if (this.disposed || (!this.rotating && !this.animating) || this.frame) return;
     const tick = (): void => {
       if (this.disposed) return;
       this.render();

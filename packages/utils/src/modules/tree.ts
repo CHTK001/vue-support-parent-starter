@@ -170,6 +170,13 @@ export function pruneHiddenMenuTree(menuList: any): any[] {
     if (visible != null && !(visible == 1 || visible === true)) continue;
     const hadChildren = Array.isArray(item.children) && item.children.length > 0;
     const children = pruneHiddenMenuTree(item.children);
+    // 没有标题的节点不能渲染成菜单：叶子直接丢弃；有子项则把可见子项提升上来，
+    // 不能留一个空标题的分组头（真实事故：兼容跳板路由没有 meta，侧栏出现空白项）。
+    const rawTitle = item.title ?? item.meta?.title;
+    if (rawTitle == null || String(rawTitle).trim() === "") {
+      if (children.length) result.push(...children);
+      continue;
+    }
     // 原本是分组（没有页面入口）、子项全被剪掉 → 整组丢弃，避免空分组；
     // 自身有 component / redirect 的节点仍保留（它本身是可打开的页面）。
     if (hadChildren && children.length === 0 && !item.component && !item.redirect) continue;
