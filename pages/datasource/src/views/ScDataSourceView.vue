@@ -853,21 +853,33 @@ const systemSelected = ref(false);
  * <p>「本机数据源也要地址栏参数」：刷新后 URL 上的 datasourceId（密文，路由层已解成明文）
  * 定位回左栏选中行；URL 没带时保持既有行为（回落第一条）。</p>
  */
+/** 本次实例是否已因「地址栏选中项」打开过连接档案（只在首次还原时打开一次） */
+let detailsOpenedFromUrl = false;
 const restoreSelectionFromUrl = () => {
   // 注意区分「地址栏没有 datasourceId」与「datasourceId=0」：
   // 0 是「应用主库（本机数据源）」的合法选中值，不能被当成没选。
   if (!("datasourceId" in route.query)) return;
   const fromUrl = Number(route.query.datasourceId);
   if (!Number.isFinite(fromUrl) || fromUrl < 0) return;
+  // 选中态来自地址栏时连带把「连接档案」页签打开：宿主壳按 fullPath 重建页面组件，
+  // 点选数据源会先改 URL、随后整页重挂载，不在这里打开的话用户点一次只能看到关系画布，
+  // 得再点一次才进档案（刷新同理）。只在首次还原时打开，后续列表刷新不抢回页签。
+  const openDetailsOnce = () => {
+    if (detailsOpenedFromUrl) return;
+    detailsOpenedFromUrl = true;
+    openWorkspaceTab("details");
+  };
   if (fromUrl === 0) {
     systemSelected.value = true;
     currentId.value = null;
+    openDetailsOnce();
     return;
   }
   const found = list.value.find(d => d.id === fromUrl);
   if (found) {
     systemSelected.value = isSystemSource(found);
     currentId.value = found.id ?? null;
+    openDetailsOnce();
   }
 };
 /** 概览趋势里的最新采样点，供趋势下方「其它信息」面板展示服务器指标 */
