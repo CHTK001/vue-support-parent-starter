@@ -4,7 +4,7 @@
     :class="[
       `re-error-state--${type}`,
       `re-error-state--${size}`,
-      { 'is-retrying': loading },
+      { 'is-retrying': loading, 'is-status-only': isStatusOnly, 'is-spinning': type === 'loading' },
     ]"
     :role="isAccessState ? 'status' : 'alert'"
     :aria-live="loading ? 'polite' : 'off'"
@@ -93,7 +93,14 @@ const defaults = computed(() => ERROR_STATE_DEFAULTS[props.type]);
 const resolvedIcon = computed(() => defaults.value.icon);
 const resolvedTitle = computed(() => props.title || defaults.value.title);
 const resolvedDescription = computed(() => props.description || defaults.value.description);
-const isAccessState = computed(() => props.type === "auth" || props.type === "notFound");
+const isAccessState = computed(
+  () =>
+    props.type === "auth" ||
+    props.type === "notFound" ||
+    props.type === "empty" ||
+    props.type === "loading",
+);
+const isStatusOnly = computed(() => props.type === "empty" || props.type === "loading");
 const resolvedRetryText = computed(() => {
   if (props.retryText != null) return props.retryText;
   return isAccessState.value ? "" : "重新加载";
@@ -146,10 +153,28 @@ const resolvedRetryText = computed(() => {
 }
 
 .re-error-state--auth .re-error-state__icon,
-.re-error-state--notFound .re-error-state__icon {
+.re-error-state--notFound .re-error-state__icon,
+.re-error-state--empty .re-error-state__icon,
+.re-error-state--loading .re-error-state__icon {
   border-color: var(--border-default);
   background: var(--bg-fill);
   color: var(--text-secondary);
+}
+
+.re-error-state.is-spinning .re-error-state__icon {
+  animation: re-error-state-spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .re-error-state.is-spinning .re-error-state__icon {
+    animation: none;
+  }
+}
+
+@keyframes re-error-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .re-error-state__title {

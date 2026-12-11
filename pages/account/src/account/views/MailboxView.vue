@@ -579,6 +579,7 @@ watch(
 
 /* 账号分组 */
 .fmail-group__head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -608,6 +609,10 @@ watch(
 }
 
 .fmail-group__dot {
+  position: absolute;
+  left: 6px;
+  top: 50%;
+  margin-top: -3.5px;
   flex: none;
   width: 7px;
   height: 7px;

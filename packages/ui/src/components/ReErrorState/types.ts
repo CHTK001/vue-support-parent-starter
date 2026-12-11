@@ -1,5 +1,5 @@
 /** 失败状态类型。 */
-export type ErrorStateType = "error" | "server" | "network" | "auth" | "notFound";
+export type ErrorStateType = "error" | "server" | "network" | "auth" | "notFound" | "empty" | "loading";
 
 /** 各失败状态的默认图标与文案。 */
 export const ERROR_STATE_DEFAULTS: Record<ErrorStateType, { icon: string; title: string; description: string }> = {
@@ -27,5 +27,15 @@ export const ERROR_STATE_DEFAULTS: Record<ErrorStateType, { icon: string; title:
     icon: "DocumentDelete",
     title: "请求的内容不存在",
     description: "资源可能已被移除，或链接已经失效。",
+  },
+  empty: {
+    icon: "Document",
+    title: "暂无内容",
+    description: "当前没有可展示的数据。",
+  },
+  loading: {
+    icon: "Loading",
+    title: "正在加载",
+    description: "请稍候…",
   },
 };

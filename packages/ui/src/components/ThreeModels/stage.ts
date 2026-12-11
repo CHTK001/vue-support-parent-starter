@@ -32,6 +32,8 @@ export interface ModelPlacement {
   pitch?: number;
   /** 整体缩放，默认 1。 */
   scale?: number;
+  /** 是否驱动可旋转部件（泵联轴器 / 风机叶轮），默认 true；备用设备通常传 false。 */
+  spin?: boolean;
 }
 
 interface Placed {
@@ -108,7 +110,7 @@ export class ModelStage {
     const basePitch = placement.pitch ?? 0.16;
     object.rotation.set(basePitch, baseTilt, 0);
     this.root.add(object);
-    this.placed.push({ model, object, baseTilt, basePitch });
+    this.placed.push({ model, object, baseTilt, basePitch, spin: placement.spin !== false });
     this.render();
   }
 
@@ -124,6 +126,18 @@ export class ModelStage {
   /** 是否自转。 */
   setAutoRotate(enabled: boolean): void {
     this.rotating = enabled;
+  }
+
+  /**
+   * 是否驱动设备可旋转部件（泵联轴器 / 风机叶轮）。
+   *
+   * <p>只有运行中的设备才该转；备用设备在 {@link add} 时传 {@code spin: false}。
+   * 关闭后立即停转并停掉渲染循环（静态场景不再占用 rAF）。</p>
+   */
+  setAnimating(enabled: boolean): void {
+    this.animating = enabled;
+    if (enabled) this.start();
+    else if (!this.rotating) this.stopLoop();
   }
 
   /** 主题色变化后重绘一帧。 */
