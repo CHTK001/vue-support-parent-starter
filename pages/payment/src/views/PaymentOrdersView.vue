@@ -63,7 +63,11 @@ import {
   cancelOrder,
   closeOrder,
   enumLabel,
+  confirmWalletQr,
   fetchOrderLogs,
+  fetchQrCodeImage,
+  generateQrCode,
+  type QrCodeResultVO,
   fetchOrderPage,
   fetchOrderDetail,
   operateOrder,
@@ -811,6 +815,70 @@ function hasServiceAction(row: OrderVO): boolean {
   return canServiceCancel(row) || canServiceClose(row);
 }
 
+// ---------- 待支付订单二维码 ----------
+const qrVisible = ref(false);
+const qrLoading = ref(false);
+const qrError = ref("");
+const qrResult = ref<QrCodeResultVO | null>(null);
+const qrImageUrl = ref("");
+const qrConfirming = ref(false);
+const qrConfirmed = ref(false);
+
+/** 仅待支付订单可生成二维码 */
+function canShowQrCode(row: OrderVO): boolean {
+  return CANCELABLE_STATUSES.has(String(row?.status ?? ""));
+}
+
+function revokeQrImage(): void {
+  if (qrImageUrl.value) URL.revokeObjectURL(qrImageUrl.value);
+  qrImageUrl.value = "";
+}
+
+async function openQrCode(row: OrderVO): Promise<void> {
+  qrVisible.value = true;
+  qrLoading.value = true;
+  qrError.value = "";
+  qrConfirmed.value = false;
+  qrResult.value = null;
+  revokeQrImage();
+  try {
+    const result = await generateQrCode(row.orderNo);
+    qrResult.value = result;
+    qrImageUrl.value = await fetchQrCodeImage(result.codeUrl);
+  } catch (error) {
+    qrError.value = error instanceof Error ? error.message : "二维码生成失败";
+  } finally {
+    qrLoading.value = false;
+  }
+}
+
+function closeQrCode(): void {
+  qrVisible.value = false;
+  revokeQrImage();
+}
+
+/** 钱包扫码确认：真实扣余额并把订单置为支付成功 */
+async function confirmQrWallet(): Promise<void> {
+  const result = qrResult.value;
+  if (!result || result.channel !== "WALLET") return;
+  const tokenIndex = result.codeUrl.indexOf("token=");
+  if (tokenIndex < 0) {
+    ElMessage.error("扫码链接缺少令牌，无法确认");
+    return;
+  }
+  const token = result.codeUrl.slice(tokenIndex + "token=".length);
+  qrConfirming.value = true;
+  try {
+    await confirmWalletQr(token);
+    qrConfirmed.value = true;
+    ElMessage.success("扫码支付确认成功");
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "扫码确认失败");
+  } finally {
+    qrConfirming.value = false;
+  }
+}
+
 async function serviceCancel(row: OrderVO): Promise<void> {
   if (serviceBusy.value) {
     ElMessage.warning("操作处理中，请稍候");
@@ -1218,7 +1286,7 @@ function onCommand(command: string, row: OrderVO): void {
           <el-table-column
             v-if="orderColumnVisible('actions')"
             label="操作"
-            width="144"
+            width="192"
             class-name="pay-order-actions"
             fixed="right"
           >
@@ -1228,6 +1296,14 @@ function onCommand(command: string, row: OrderVO): void {
                 icon="View"
                 tip="详情"
                 @click="openDetail(row)"
+              />
+              <ReButton
+                v-if="canShowQrCode(row)"
+                layout="square"
+                icon="Grid"
+                tip="生成二维码"
+                aria-label="生成二维码"
+                @click="openQrCode(row)"
               />
               <ReDropdown
                 v-if="hasServiceAction(row)"
@@ -1527,6 +1603,41 @@ function onCommand(command: string, row: OrderVO): void {
       </div>
     </ReDrawer>
 
+    <!-- 待支付订单二维码：支付宝/微信为原生 code_url，钱包为一次性令牌确认链接 -->
+    <ReDialog
+      v-model="qrVisible"
+      title="扫码支付"
+      width="440px"
+      destroy-on-close
+      @closed="closeQrCode"
+    >
+      <div v-if="qrLoading" class="qr-state">二维码生成中…</div>
+      <div v-else-if="qrError" class="qr-state qr-state--error">{{ qrError }}</div>
+      <template v-else-if="qrResult">
+        <div class="qr-box">
+          <img v-if="qrImageUrl" :src="qrImageUrl" alt="支付二维码" class="qr-img" />
+          <div v-else class="qr-state">二维码渲染失败</div>
+        </div>
+        <div class="qr-meta">
+          <div>订单号：<span class="qr-mono">{{ qrResult.orderNo }}</span></div>
+          <div>支付方式：<span class="qr-mono">{{ qrResult.channel }}</span></div>
+        </div>
+        <div v-if="qrResult.channel === 'WALLET'" class="qr-wallet">
+          <p class="qr-tip">用任意扫码工具扫描后，将打开确认链接完成钱包余额扣款。</p>
+          <div v-if="qrConfirmed" class="qr-done">已确认支付成功</div>
+          <div class="qr-actions">
+            <ReButton
+              type="primary"
+              :loading="qrConfirming"
+              :disabled="qrConfirmed"
+              @click="confirmQrWallet"
+              >{{ qrConfirmed ? "已确认" : "模拟扫码确认" }}</ReButton
+            >
+          </div>
+        </div>
+      </template>
+    </ReDialog>
+
     <!-- 状态操作对话框（资金操作仅保留在抽屉内） -->
     <ReDialog
       v-model="opVisible"
@@ -1587,3 +1698,53 @@ function onCommand(command: string, row: OrderVO): void {
     </ReDialog>
   </div>
 </template>
+
+<style scoped>
+.qr-state {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+.qr-state--error {
+  color: var(--status-danger, var(--text-primary));
+}
+.qr-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 200px;
+}
+.qr-img {
+  width: 240px;
+  height: 240px;
+  image-rendering: pixelated;
+}
+.qr-meta {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text-secondary);
+}
+.qr-mono {
+  font-family: var(--font-mono, monospace);
+  color: var(--text-primary);
+}
+.qr-wallet {
+  margin-top: 16px;
+}
+.qr-tip {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.qr-done {
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: var(--status-success, var(--text-primary));
+}
+.qr-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

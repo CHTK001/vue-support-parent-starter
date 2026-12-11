@@ -919,6 +919,39 @@ export async function refundOrder(id: number, body: RefundApplyDTO): Promise<boo
   return unwrapResult<boolean>(res) ?? false;
 }
 
+// ==================== 1b. 待支付订单二维码 /qrcode ====================
+
+/** 二维码扫码内容结果（后端 QrCodeResult） */
+export interface QrCodeResultVO {
+  orderNo: string;
+  codeUrl: string;
+  channel: string;
+  expireAt: number;
+}
+
+/** 生成待支付订单扫码内容 */
+export async function generateQrCode(orderNo: string): Promise<QrCodeResultVO> {
+  const res = await http().get("/api/qrcode/generate").query({ orderNo });
+  return unwrapResult<QrCodeResultVO>(res);
+}
+
+/** 扫码内容渲染为二维码 PNG，返回 objectURL（调用方负责 revoke） */
+export async function fetchQrCodeImage(codeUrl: string): Promise<string> {
+  const res = await http()
+    .get("/api/qrcode/image")
+    .query({ codeUrl })
+    .responseType("blob")
+    .noToast(true);
+  const blob = (res as unknown as { data: Blob }).data;
+  return URL.createObjectURL(blob);
+}
+
+/** 钱包扫码确认（浏览器扫码后无登录态访问，后端一次性令牌鉴权） */
+export async function confirmWalletQr(token: string): Promise<string> {
+  const res = await http().get("/api/qrcode/wallet/confirm").query({ token });
+  return unwrapResult<string>(res) ?? "";
+}
+
 // ==================== 2. 交易流水 /transaction ====================
 
 /** 流水分页（pageNum/pageSize；status 为 Integer） */
