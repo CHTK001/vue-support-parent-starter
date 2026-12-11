@@ -850,12 +850,32 @@
                         :label="cdcSelectable ? 'CDC（按轮续读 binlog 捕获增删改）' : 'CDC（需先完成能力检测）'"
                         value="CDC"
                         :disabled="!cdcSelectable"
-                      />
+                      >
+                        <span class="st-opt-with-tip">
+                          {{ cdcSelectable ? "CDC（按轮续读 binlog 捕获增删改）" : "CDC（需先完成能力检测）" }}
+                          <el-tooltip
+                            :content="CDC_MODE_TIP"
+                            placement="left-start"
+                            :show-after="120"
+                            :popper-style="{ maxWidth: '380px', lineHeight: '1.65' }"
+                          >
+                            <ReIcon name="QuestionFilled" :size="12" class="st-label-tip" />
+                          </el-tooltip>
+                        </span>
+                      </ReOption>
                     </el-select>
                     <!-- CDC 能力检测：结果直接展开成「缺什么 + 怎么补」，不让用户对着「不支持」猜 -->
                     <div v-if="cdcSourceEligible" class="st-cdc-probe">
                       <div class="st-cdc-probe__head">
                         <span class="st-cdc-probe__title">CDC 能力检测</span>
+                        <el-tooltip
+                          :content="CDC_PROBE_TIP"
+                          placement="top"
+                          :show-after="120"
+                          :popper-style="{ maxWidth: '460px', lineHeight: '1.65' }"
+                        >
+                          <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
+                        </el-tooltip>
                         <ReButton
                           size="small"
                           text
@@ -1775,6 +1795,18 @@ const cdcProbing = ref(false);
 const cdcProbeError = ref("");
 /** 上次探测对应的数据源 ID：换源后结果作废，避免拿旧源结论误导 */
 let cdcProbedDatasourceId: number | null = null;
+
+/** 同步模式下拉里 CDC 选项的说明浮层 */
+const CDC_MODE_TIP =
+  "按轮读取源库变更日志（MySQL binlog）捕获增删改：能捕获物理删除、不依赖单调字段；"
+  + "需源库开启 binlog(ROW) 且账号具备 REPLICATION 权限，并在下方「CDC 能力检测」通过后才可选。"
+  + "首轮先记录位点再做全量快照，之后按位点续读，重复消费由目标端 UPSERT 幂等吸收。";
+
+/** 「CDC 能力检测」区块标题的说明浮层 */
+const CDC_PROBE_TIP =
+  "检测只读：会连源库执行 SHOW VARIABLES / SHOW GRANTS，不建复制连接、不改任何配置。"
+  + "四项全部通过才可选 CDC：log_bin=ON、binlog_format=ROW、binlog_row_image=FULL、"
+  + "账号具备 REPLICATION 权限。换源后结论作废，需要重新检测。";
 
 /** 当前源数据源是否可能支持 CDC：只有选了 JDBC 源才有意义 */
 const cdcSourceEligible = computed(
@@ -4736,6 +4768,10 @@ onUnmounted(() => {
 .st-form-item label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
 .st-label-row { display: inline-flex; align-items: center; gap: 4px; }
 .st-label-tip { color: var(--text-tertiary); cursor: help; vertical-align: -1px; }
+
+/* 下拉选项里的「文案 + 说明图标」：与表单标签同一套 st-label-tip 视觉，间距略收紧 */
+.st-opt-with-tip { display: inline-flex; align-items: center; gap: 6px; }
+.st-opt-with-tip .st-label-tip { cursor: help; }
 
 /* CDC 能力检测：结论与修复建议必须一眼可读，列表不压缩行距 */
 .st-cdc-probe { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
