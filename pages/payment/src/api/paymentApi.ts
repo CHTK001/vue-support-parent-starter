@@ -518,6 +518,9 @@ export interface PaymentGlobalConfigVO {
   paymentSamplePayNotifyUrl: string | null;
   paymentSampleRefundNotifyUrl: string | null;
   couponDeductWithdrawable: boolean | null;
+  withdrawMode: string | null;
+  withdrawSingleLimit: number | null;
+  withdrawDailyLimit: number | null;
   paymentAmountAlwaysVisible: boolean | null;
   alipay: AlipaySettingsVO | null;
   updatedAt: string | null;
@@ -795,6 +798,9 @@ export interface PaymentGlobalConfigDTO {
   paymentCallbackPathTemplate?: string;
   paymentAutoRefreshSeconds?: number;
   couponDeductWithdrawable?: boolean;
+  withdrawMode?: string;
+  withdrawSingleLimit?: number;
+  withdrawDailyLimit?: number;
   paymentAmountAlwaysVisible?: boolean;
   alipay?: AlipaySettingsDTO;
   remark?: string;
@@ -1096,6 +1102,38 @@ export async function createWalletOrder(
 ): Promise<WalletOrderVO> {
   const res = await http().post(`/api/wallet/order/${kind}`).data(body as unknown as Record<string, unknown>);
   return unwrapResult<WalletOrderVO>(res);
+}
+
+/** 当前账户提现配置（模式 / 生效限额 / 可提现余额） */
+export interface WithdrawConfigVO {
+  mode: string;
+  singleLimit: number | null;
+  dailyLimit: number | null;
+  availableBalance: number;
+  couponFrozenAmount: number;
+  withdrawableBalance: number;
+}
+
+/** 读取当前账户提现配置 */
+export async function fetchWithdrawConfig(merchantId: number): Promise<WithdrawConfigVO> {
+  const res = await http().get("/api/account/wallet/withdraw-config").query({ merchantId });
+  return unwrapResult<WithdrawConfigVO>(res);
+}
+
+/** 用户自助提现入参（userId 由后端按当前登录账户覆盖，无需传入） */
+export interface WalletWithdrawApplyDTO {
+  merchantId: number;
+  amount: number;
+  bankAccount: string;
+  bankName?: string;
+  accountName?: string;
+  remark?: string;
+}
+
+/** 提交提现申请：冻结可用余额并生成待审批单 */
+export async function applyWalletWithdraw(body: WalletWithdrawApplyDTO): Promise<{ id: number; withdrawNo?: string; amount?: number }> {
+  const res = await http().post("/api/account/wallet/withdraw").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<{ id: number; withdrawNo?: string; amount?: number }>(res);
 }
 
 // ==================== 6. 商户与渠道 /merchant、/channel ====================

@@ -38,6 +38,12 @@ const ALIPAY_ENV_OPTIONS = [
   { label: "生产网关", value: false },
   { label: "沙箱网关", value: true },
 ];
+/** 提现模式：CUSTOM 仅自定义额度 / FULL 仅全额提现 / BOTH 两者都可 */
+const WITHDRAW_MODE_OPTIONS = [
+  { label: "自定义额度", value: "CUSTOM" },
+  { label: "全额提现", value: "FULL" },
+  { label: "两者都可", value: "BOTH" },
+];
 
 const EMPTY_ALIPAY = {
   appId: "",
@@ -59,6 +65,9 @@ const EMPTY_FORM = {
   paymentCallbackPathTemplate: "",
   paymentAutoRefreshSeconds: 5,
   couponDeductWithdrawable: false,
+  withdrawMode: "BOTH",
+  withdrawSingleLimit: 50,
+  withdrawDailyLimit: 200,
   paymentAmountAlwaysVisible: false,
   remark: "",
   alipay: { ...EMPTY_ALIPAY },
@@ -75,6 +84,9 @@ function snapshotToForm(source: {
   paymentCallbackPathTemplate: string;
   paymentAutoRefreshSeconds: number;
   couponDeductWithdrawable: boolean;
+  withdrawMode: string;
+  withdrawSingleLimit: number;
+  withdrawDailyLimit: number;
   paymentAmountAlwaysVisible: boolean;
   remark: string;
   alipay: typeof EMPTY_ALIPAY;
@@ -84,6 +96,9 @@ function snapshotToForm(source: {
   form.paymentCallbackPathTemplate = source.paymentCallbackPathTemplate;
   form.paymentAutoRefreshSeconds = source.paymentAutoRefreshSeconds;
   form.couponDeductWithdrawable = source.couponDeductWithdrawable;
+  form.withdrawMode = source.withdrawMode;
+  form.withdrawSingleLimit = source.withdrawSingleLimit;
+  form.withdrawDailyLimit = source.withdrawDailyLimit;
   form.paymentAmountAlwaysVisible = source.paymentAmountAlwaysVisible;
   form.remark = source.remark;
   Object.assign(form.alipay, source.alipay);
@@ -98,6 +113,9 @@ const dirty = computed(
     form.paymentAutoRefreshSeconds !==
       baseline.value.paymentAutoRefreshSeconds ||
     form.couponDeductWithdrawable !== baseline.value.couponDeductWithdrawable ||
+    form.withdrawMode !== baseline.value.withdrawMode ||
+    form.withdrawSingleLimit !== baseline.value.withdrawSingleLimit ||
+    form.withdrawDailyLimit !== baseline.value.withdrawDailyLimit ||
     form.paymentAmountAlwaysVisible !== baseline.value.paymentAmountAlwaysVisible ||
     form.remark !== baseline.value.remark ||
     form.alipay.privateKey.trim() !== "" ||
@@ -126,6 +144,9 @@ async function load(): Promise<void> {
       paymentCallbackPathTemplate: cfg.paymentCallbackPathTemplate ?? "",
       paymentAutoRefreshSeconds: cfg.paymentAutoRefreshSeconds ?? 5,
       couponDeductWithdrawable: cfg.couponDeductWithdrawable ?? false,
+      withdrawMode: cfg.withdrawMode ?? "BOTH",
+      withdrawSingleLimit: Number(cfg.withdrawSingleLimit ?? 50),
+      withdrawDailyLimit: Number(cfg.withdrawDailyLimit ?? 200),
       paymentAmountAlwaysVisible: cfg.paymentAmountAlwaysVisible ?? false,
       remark: cfg.remark ?? "",
       alipay: {
@@ -213,6 +234,9 @@ async function submit(): Promise<void> {
         form.paymentCallbackPathTemplate.trim() || undefined,
       paymentAutoRefreshSeconds: form.paymentAutoRefreshSeconds,
       couponDeductWithdrawable: form.couponDeductWithdrawable,
+      withdrawMode: form.withdrawMode,
+      withdrawSingleLimit: form.withdrawSingleLimit,
+      withdrawDailyLimit: form.withdrawDailyLimit,
       paymentAmountAlwaysVisible: form.paymentAmountAlwaysVisible,
       remark: form.remark.trim() || undefined,
       alipay: {
@@ -341,6 +365,58 @@ onMounted(() => {
               class="pay-input-tip"
               tabindex="0"
               aria-label="优惠券抵扣提现规则说明"
+              ><InfoFilled /></el-icon
+          ></el-tooltip>
+        </ReFormItem>
+        <ReFormItem label="提现模式">
+          <ReSegmented
+            v-model="form.withdrawMode"
+            :options="WITHDRAW_MODE_OPTIONS"
+            aria-label="提现模式"
+          />
+          <el-tooltip
+            content="自定义额度：用户输入提现金额；全额提现：只能一次提完可提现余额；两者都可：默认自定义金额，界面提供「全部提现」快捷。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon
+              class="pay-input-tip"
+              tabindex="0"
+              aria-label="提现模式说明"
+              ><InfoFilled /></el-icon
+          ></el-tooltip>
+        </ReFormItem>
+        <ReFormItem label="全局单笔提现上限（元）">
+          <el-input-number
+            v-model="form.withdrawSingleLimit"
+            :min="0"
+            :precision="2"
+            :step="10"
+            style="width: 160px"
+          />
+          <el-tooltip
+            content="商户未配置单笔提现限额时使用该值兜底；填 0 表示不限制。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon
+              class="pay-input-tip"
+              tabindex="0"
+              aria-label="全局单笔提现上限说明"
+              ><InfoFilled /></el-icon
+          ></el-tooltip>
+        </ReFormItem>
+        <ReFormItem label="全局日累计提现上限（元）">
+          <el-input-number
+            v-model="form.withdrawDailyLimit"
+            :min="0"
+            :precision="2"
+            :step="50"
+            style="width: 160px"
+          />
+          <el-tooltip
+            content="商户未配置日累计提现限额时使用该值兜底；填 0 表示不限制。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon
+              class="pay-input-tip"
+              tabindex="0"
+              aria-label="全局日累计提现上限说明"
               ><InfoFilled /></el-icon
           ></el-tooltip>
         </ReFormItem>

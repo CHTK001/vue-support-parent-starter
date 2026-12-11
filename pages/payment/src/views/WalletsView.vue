@@ -214,10 +214,25 @@ onMounted(async () => {
   try {
     const cfg = await fetchGlobalConfig();
     amountAlwaysVisible.value = cfg.paymentAmountAlwaysVisible === true;
+    withdrawMode.value = cfg.withdrawMode ?? "BOTH";
   } catch {
     amountAlwaysVisible.value = false;
+    withdrawMode.value = "BOTH";
   }
 });
+
+/** 全局提现模式：CUSTOM 仅自定义额度 / FULL 仅全额 / BOTH 两者都可 */
+const withdrawMode = ref("BOTH");
+
+/** 当前账户可提现余额（已扣券冻结），全部提现按此取值 */
+const withdrawableOfDetail = computed(() =>
+  Number(detailAccount.value?.withdrawableBalance ?? 0),
+);
+
+/** 「全部提现」快捷：把金额填成当前可提现余额 */
+function fillFullWithdraw(): void {
+  createForm.amount = withdrawableOfDetail.value.toFixed(2);
+}
 
 /** 余额脱敏展示：隐藏时用圆点占位，不显示 0 或空态混淆真实数据 */
 function maskMoney(value: string | number | null | undefined): string {
@@ -483,6 +498,10 @@ function openCreate(kind: "recharge" | "transfer" | "withdraw"): void {
   createForm.accountName = "";
   createForm.operator = "admin";
   createForm.remark = "";
+  if (kind === "withdraw" && withdrawMode.value === "FULL" && account) {
+    // 全局配置为仅全额提现：金额固定为可提现余额
+    createForm.amount = Number(account.withdrawableBalance ?? 0).toFixed(2);
+  }
   createVisible.value = true;
 }
 
@@ -495,6 +514,16 @@ async function submitCreate(): Promise<void> {
   }
   if (createKind.value === "transfer" && !Number(createForm.toUserId)) {
     ElMessage.warning("转账需选择收款用户");
+    return;
+  }
+  if (
+    createKind.value === "withdraw" &&
+    withdrawMode.value === "FULL" &&
+    Math.abs(Number(createForm.amount) - withdrawableOfDetail.value) > 0.0001
+  ) {
+    ElMessage.warning(
+      `全局配置为仅全额提现，请提取全部可提现余额 ${withdrawableOfDetail.value.toFixed(2)} 元`,
+    );
     return;
   }
   const confirmed = await confirmThen(
@@ -1135,13 +1164,24 @@ const detailAccountName = computed(() => {
           />
         </ReFormItem>
         <ReFormItem label="金额" required>
-          <ReInput
-            v-model="createForm.amount"
-            placeholder="金额（元）"
-            style="width: 300px"
-            :prefix-icon-component="Money"
-            prefix-icon-label="金额图标"
-          />
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+            <ReInput
+              v-model="createForm.amount"
+              placeholder="金额（元）"
+              style="width: 300px"
+              :prefix-icon-component="Money"
+              prefix-icon-label="金额图标"
+              :disabled="createKind === 'withdraw' && withdrawMode === 'FULL'"
+            />
+            <ReButton
+              v-if="createKind === 'withdraw' && withdrawMode !== 'CUSTOM'"
+              size="small"
+              tip="填入当前可提现余额"
+              aria-label="全部提现"
+              @click="fillFullWithdraw"
+              >全部提现</ReButton
+            >
+          </div>
         </ReFormItem>
         <template v-if="createKind === 'withdraw'">
           <ReFormItem label="收款银行">
