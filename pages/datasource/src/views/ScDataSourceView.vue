@@ -854,8 +854,16 @@ const systemSelected = ref(false);
  * 定位回左栏选中行；URL 没带时保持既有行为（回落第一条）。</p>
  */
 const restoreSelectionFromUrl = () => {
-  const fromUrl = Number(route.query.datasourceId) || 0;
-  if (fromUrl <= 0) return;
+  // 注意区分「地址栏没有 datasourceId」与「datasourceId=0」：
+  // 0 是「应用主库（本机数据源）」的合法选中值，不能被当成没选。
+  if (!("datasourceId" in route.query)) return;
+  const fromUrl = Number(route.query.datasourceId);
+  if (!Number.isFinite(fromUrl) || fromUrl < 0) return;
+  if (fromUrl === 0) {
+    systemSelected.value = true;
+    currentId.value = null;
+    return;
+  }
   const found = list.value.find(d => d.id === fromUrl);
   if (found) {
     systemSelected.value = isSystemSource(found);
@@ -2940,15 +2948,13 @@ const selectSource = (item: DataSourceInfo) => {
  * 路径固定用当前 route.path（列表页本身），只改 query。</p>
  */
 const syncSelectedSourceToUrl = (item: DataSourceInfo): void => {
+  // 应用主库（本机数据源）用 datasourceId=0 表示：刷新后据此还原「选中本机主库」，
+  // 不再因为清掉参数而回落到台账第一条。
   const target = isSystemSource(item) ? 0 : Number(item.id ?? 0);
-  const existing = Number(route.query.datasourceId) || 0;
-  if (target === existing) return;
+  const existing = Number(route.query.datasourceId);
+  if ("datasourceId" in route.query && existing === target) return;
   const query: LocationQueryRaw = { ...(route.query ?? {}) };
-  if (target > 0) {
-    query.datasourceId = String(target);
-  } else {
-    delete query.datasourceId;
-  }
+  query.datasourceId = String(target);
   void router.replace({ path: route.path, query }).catch(() => {
     // 地址栏回写失败（如浏览器历史已关）不影响页面继续工作
   });

@@ -281,7 +281,22 @@
           <ReButton layout="square" type="success" icon="Select" tip="提交事务" :disabled="txBusy || queryInFlight > 0" @click="commitTx" />
           <ReButton layout="square" type="danger" plain icon="CloseBold" tip="回滚事务" :disabled="txBusy || queryInFlight > 0" @click="rollbackTx" />
         </span>
-        <span class="dbm-ds-chip" data-testid="dbm-ds-chip">
+        <!-- 数据源切换：切换后写回地址栏（加密），刷新不再需要重新点一次。
+             内嵌模式下数据源由宿主持有，仍显示只读 chip；data-testid 沿用 dbm-ds-chip。 -->
+        <ReSelect
+          v-if="!embedded"
+          class="dbm-ds-select"
+          data-testid="dbm-ds-chip"
+          size="small"
+          :model-value="String(currentDatasourceId ?? 0)"
+          :placeholder="currentDatasourceName"
+          :loading="loadingDatasources"
+          :teleported="true"
+          @update:model-value="onDatasourcePick"
+        >
+          <ReOption v-for="ds in datasourceOptions" :key="'dsc' + ds.value" :label="ds.label" :value="ds.value" />
+        </ReSelect>
+        <span v-else class="dbm-ds-chip" data-testid="dbm-ds-chip">
           <ReIcon name="Coin" :size="13" />
           {{ currentDatasourceName }}
         </span>
@@ -300,6 +315,7 @@
       :min-width="240"
       :max-width="560"
       storage-key="dbm.explorer.width.v1"
+      panel-title="大纲"
     >
       <template #sidebar>
       <!-- 左侧连接树 -->
@@ -1232,6 +1248,31 @@
           <p class="dbm-empty-text">从左侧选择表查看数据，或点击"新建查询"执行 SQL</p>
         </div>
       </div>
+      </template>
+
+      <!-- 底部折叠面板（大纲位）：当前表页签的字段清单，字段来自列缓存 -->
+      <template #panel>
+        <div v-if="outlineTab" class="dbm-outline">
+          <ReTree
+            :data="outlineNodes"
+            node-key="id"
+            :props="{ label: 'label' }"
+            :show-toolbar="false"
+            :default-expand-all="true"
+            :expand-on-click-node="false"
+            density="compact"
+            :indent="12"
+            empty-text="这张表还没有字段"
+          >
+            <template #label="{ node }">
+              <span class="dbm-outline-row">
+                <span class="dbm-outline-name" :title="node.label">{{ node.label }}</span>
+                <span class="dbm-outline-type" :title="node.type">{{ node.type }}</span>
+              </span>
+            </template>
+          </ReTree>
+        </div>
+        <p v-else class="dbm-outline-empty">打开一张表后，这里会显示它的字段大纲</p>
       </template>
     </ReLayout>
 
@@ -2539,6 +2580,7 @@ import RePagination from "@repo/ui/re-pagination";
 import ReSearch from "@repo/ui/re-search";
 import ReSelect from "@repo/ui/re-select";
 import ReLayout from "@repo/ui/re-layout";
+import ReTree from "@repo/ui/re-tree";
 import ReSwitch from "../../components/console/ConsoleSwitch.vue";
 import BooleanSegmented from "../../components/console/BooleanSegmented.vue";
 import DesignColumnGrid from "../../components/console/DesignColumnGrid.vue";
@@ -2772,17 +2814,30 @@ const currentDatasourceName = computed(() => {
 });
 
 /**
+ * 非 JDBC 的数据源类型：它们各自有专属管理页（Redis/Influx/Nacos…），
+ * 混进本控制台的数据源下拉只会在切换后报「不支持的连接」。
+ */
+const MIDDLEWARE_DATASOURCE_TYPES = new Set([
+  "redis", "influxdb", "neo4j", "nacos", "zookeeper", "etcd",
+  "nginx", "prometheus", "mongodb", "skywalking", "elasticsearch", "kafka",
+]);
+
+/**
  * 数据源下拉选项。
  *
  * <p>副标题给类型与地址：台账里有十几项时，光看名字分不出是哪个库。</p>
  */
 const datasourceOptions = computed<CollectOption[]>(() =>
-  datasources.value.map(ds => {
-    const parts = [ds.type, ds.database || ds.host].filter(Boolean);
-    return {
-      value: String(ds.id ?? 0),
-      label: ds.name,
-      description: parts.length ? parts.join(" · ") : "",
+  datasources.value
+    // 本控制台只讲 JDBC：Redis/Mongo/Nacos 这类中间件有自己的管理页，切过来会直接报错，
+    // 所以这里按类型排除，而不是让用户先选到再看到一片红色错误。
+    .filter(ds => !MIDDLEWARE_DATASOURCE_TYPES.has(String(ds.type || "").toLowerCase()))
+    .map(ds => {
+      const parts = [ds.type, ds.database || ds.host].filter(Boolean);
+      return {
+        value: String(ds.id ?? 0),
+        label: ds.name,
+        description: parts.length ? parts.join(" · ") : "",
     };
   }),
 );
@@ -3443,6 +3498,40 @@ const activeTable = ref<string>("");
 const tabs = ref<Tab[]>([]);
 const activeTab = ref<string>("");
 const activeTabObj = computed(() => tabs.value.find(t => t.id === activeTab.value));
+
+/**
+ * 「大纲」面板的数据：当前表页签的字段清单。
+ *
+ * <p>与 Winc 的大纲同位（ReLayout 的 #panel 折叠位）。只有 table 页签有字段可列，
+ * 查询 / 设计 / ER 等页签返回 null，面板显示引导文案。</p>
+ */
+const outlineTab = computed(() =>
+  activeTabObj.value?.type === "table" && activeTabObj.value.tableName && activeTabObj.value.database
+    ? activeTabObj.value
+    : null,
+);
+
+/** 切到表页签时补拉列缓存（表数据加载通常已顺带取过，这里只兜底） */
+watch(
+  () => (outlineTab.value ? `${outlineTab.value.database}\u0000${outlineTab.value.tableName}` : ""),
+  (key) => {
+    const tab = outlineTab.value;
+    if (!key || !tab?.database || !tab.tableName) return;
+    if (!columnsOf(tab.database, tab.tableName).length) void loadTableColumnsCached(tab.database, tab.tableName);
+  },
+  { immediate: true },
+);
+
+const outlineNodes = computed(() =>
+  outlineTab.value?.database && outlineTab.value.tableName
+    ? columnsOf(outlineTab.value.database, outlineTab.value.tableName).map(column => ({
+        id: column.name,
+        label: column.name,
+        type: column.type,
+        pk: column.isPrimaryKey === true,
+      }))
+    : [],
+);
 
 /**
  * 当前查询标签的 SQL 绑定项。
@@ -10974,6 +11063,12 @@ onBeforeUnmount(() => {
   border: 1px solid color-mix(in srgb, var(--el-color-primary) 32%, transparent);
 }
 
+/* 可切换数据源下拉（仅独立模式）：定宽，避免长名称把工具栏挤变形 */
+.dbm-ds-select {
+  width: 200px;
+  flex: 0 0 auto;
+}
+
 /* 未提交事务的常驻 chip：顶栏可见、任何页签下都能提交/回滚。
    与 .dbm-tx-switch 同一个告警口径（warning 描边 + 浅底），
    让「有未提交改动」这件事在页面上只有一种视觉语言。 */
@@ -13386,6 +13481,46 @@ onBeforeUnmount(() => {
 }
 .dbm-statusbar__item.is-warning { color: var(--status-warning); }
 .dbm-statusbar__item.is-error { color: var(--status-error); }
+
+/* ---------- 大纲面板（ReLayout #panel） ---------- */
+.dbm-outline {
+  height: 100%;
+  overflow: auto;
+  padding: 2px 4px 6px;
+}
+
+.dbm-outline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.dbm-outline-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dbm-outline-type {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dbm-outline-empty {
+  margin: 18px 12px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .dbm-toolbar :deep(.rs-btn),
