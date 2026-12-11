@@ -1114,6 +1114,12 @@ export interface WithdrawConfigVO {
   withdrawableBalance: number;
 }
 
+/** 读取本人钱包账户（后端按当前登录身份解析用户，不传 userId） */
+export async function fetchMyWallet(merchantId: number): Promise<WalletAccountVO> {
+  const res = await http().get("/api/account/wallet").query({ merchantId });
+  return unwrapResult<WalletAccountVO>(res);
+}
+
 /** 读取当前账户提现配置 */
 export async function fetchWithdrawConfig(merchantId: number): Promise<WithdrawConfigVO> {
   const res = await http().get("/api/account/wallet/withdraw-config").query({ merchantId });
@@ -1134,6 +1140,21 @@ export interface WalletWithdrawApplyDTO {
 export async function applyWalletWithdraw(body: WalletWithdrawApplyDTO): Promise<{ id: number; withdrawNo?: string; amount?: number }> {
   const res = await http().post("/api/account/wallet/withdraw").data(body as unknown as Record<string, unknown>);
   return unwrapResult<{ id: number; withdrawNo?: string; amount?: number }>(res);
+}
+
+/** 我的提现申请（仅当前登录用户） */
+export async function fetchMyWithdrawPage(params: PageQuery & {
+  status?: string;
+}): Promise<PageResult<WalletWithdrawApproval>> {
+  const res = await http().get("/api/account/wallet/withdraw/page").query({ ...params });
+  return unwrapPage<WalletWithdrawApproval>(res);
+}
+
+/** 取消我自己的待审批提现（解冻可用余额） */
+export async function cancelMyWithdraw(approvalId: number, reason?: string): Promise<void> {
+  const req = http().post(`/api/account/wallet/withdraw/${approvalId}/cancel`);
+  if (reason) req.query({ reason });
+  await req;
 }
 
 // ==================== 6. 商户与渠道 /merchant、/channel ====================

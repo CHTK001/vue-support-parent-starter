@@ -24,8 +24,17 @@ import ProductsView from "../views/ProductsView.vue";
 import StockView from "../views/StockView.vue";
 import StatsView from "../views/StatsView.vue";
 import SellersView from "../views/SellersView.vue";
+import MyWalletView from "../views/MyWalletView.vue";
 
 export const paymentRoutes: RouteConfigsTable[] = [
+  group("/grp-payment-mine", "GroupPaymentMine", "我的资金", "Wallet", [
+    {
+      path: "/my-wallet",
+      name: "PaymentMyWallet",
+      component: MyWalletView,
+      meta: { title: "我的钱包", icon: "Wallet", showLink: true, rank: 0 },
+    },
+  ]),
   group("/grp-payment-trade", "GroupPaymentTrade", "交易管理", "Tickets", [
     {
       path: "/orders",
