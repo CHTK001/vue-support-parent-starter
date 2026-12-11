@@ -2612,6 +2612,7 @@ import DsQueryTruncatedHint from "../../components/console/DsQueryTruncatedHint.
 import { DatasourceSelect } from "@pages/datasource";
 import type { CollectOption } from "@pages/datasource";
 import { useRoute, useRouter, onBeforeRouteLeave } from "vue-router";
+import type { LocationQueryRaw } from "vue-router";
 import { ElMessageBox } from "element-plus";
 import {
   fetchDbDatabases,
@@ -2868,12 +2869,23 @@ function syncDatasourceToUrl(datasourceId: number): void {
   const target = Number(datasourceId) || 0;
   const existing = Number(route.query.datasourceId) || 0;
   if (target === existing) return;
+  // 换数据源后旧表不再属于当前连接：表定位参数一并清掉，避免刷新去打开别库的同名表
   void router.replace({
     path: route.path,
-    query: { ...(route.query ?? {}), datasourceId: target },
+    query: { ...withoutTableQuery(route.query), datasourceId: target },
   }).catch(() => {
     // 地址栏回写失败（如浏览器历史已关）不影响页面继续工作
   });
+}
+
+/** 去掉表定位参数（table/db）的查询对象，返回类型符合 LocationQueryRaw */
+function withoutTableQuery(query: LocationQueryRaw): LocationQueryRaw {
+  const next: LocationQueryRaw = {};
+  for (const [key, value] of Object.entries(query)) {
+    if (key === "table" || key === "db") continue;
+    next[key] = value as LocationQueryRaw[string];
+  }
+  return next;
 }
 
 // 连接树
@@ -3498,6 +3510,24 @@ const activeTable = ref<string>("");
 const tabs = ref<Tab[]>([]);
 const activeTab = ref<string>("");
 const activeTabObj = computed(() => tabs.value.find(t => t.id === activeTab.value));
+
+/**
+ * 页签切换统一维护地址栏里的表定位。
+ *
+ * <p>只在「表页签」时写 {@code db}/{@code table}（刷新/分享能回到同一张表），
+ * 切到查询 / 结构 / 用户等其他页签即清掉，避免刷新后弹回旧表。
+ * 放在这里而不是每个 opener 里，是因为打开页签的入口有七八处。</p>
+ */
+watch(activeTabObj, (tab) => {
+  if (!tab) {
+    return;
+  }
+  if (tab.type === "table" && tab.tableName) {
+    syncTableToUrl(tab.tableName, tab.database || "");
+  } else {
+    clearTableFromUrl();
+  }
+});
 
 /**
  * 「大纲」面板的数据：当前表页签的字段清单。
@@ -6944,12 +6974,52 @@ onMounted(async () => {
   if (String(route.query.panel ?? "").toLowerCase() === "users") {
     openUsersTab();
   }
+  // 刷新保留当前打开的表：地址栏带 db/table 时直接把那张表重新打开，
+  // 不用再从左侧树一层层点进去（与 datasourceId 同一条 URL 状态链）。
+  restoreTableFromUrl();
   // text2sql 入口按后端能力显隐（未集成/未配置 = 隐藏），失败已在 API 内兜底
   void refreshAiStatus();
   // 孤儿事务自检放在数据源解析之后：按数据源过滤，早于解析就查等于查了个 0 号，
   // 真出事的那个库反而漏掉。
   void adoptOrphanTx();
 });
+
+/**
+ * 把当前打开的表写回地址栏（加密；内嵌模式不写）。
+ *
+ * <p>刷新/分享后按 {@code db}/{@code table} 直接回到同一张表；切到非表页签时清掉，
+ * 避免刷新后莫名其妙弹回旧表。</p>
+ */
+function syncTableToUrl(tableName: string, database: string): void {
+  if (embedded || !tableName) return;
+  const currentTable = String(route.query.table ?? "");
+  const currentDb = String(route.query.db ?? "");
+  if (currentTable === tableName && currentDb === database) return;
+  void router.replace({
+    path: route.path,
+    query: { ...(route.query ?? {}), db: database, table: tableName },
+  }).catch(() => {
+    // 地址栏回写失败不影响页面继续工作
+  });
+}
+
+/** 切到非「表」视图时清掉 URL 上的表定位参数 */
+function clearTableFromUrl(): void {
+  if (embedded) return;
+  if (!("table" in route.query) && !("db" in route.query)) return;
+  void router.replace({ path: route.path, query: withoutTableQuery(route.query) }).catch(() => {
+    // 同上
+  });
+}
+
+/** 刷新后按地址栏重新打开表（表名/库名都齐才动作） */
+function restoreTableFromUrl(): void {
+  if (embedded) return;
+  const table = String(route.query.table ?? "").trim();
+  const database = String(route.query.db ?? "").trim();
+  if (!table || !database) return;
+  void openTableData(table, database);
+}
 
 /**
  * 当前应当生效的数据源 ID。
@@ -8269,6 +8339,8 @@ async function openNewQuery(): Promise<void> {
   const tab: Tab = { id, type: "query", title: "查询 " + (tabs.value.filter(t => t.type === "query").length + 1), sql: "", database: activeDatabase.value };
   tabs.value.push(tab);
   activeTab.value = id;
+  // 查询页签不指向具体表：清掉 URL 上的表定位，刷新后不会莫名弹回旧表
+  clearTableFromUrl();
 }
 
 /**
@@ -8282,6 +8354,7 @@ async function openUsersTab(): Promise<void> {
   if (existing) {
     if (!await guardObjectDefinitionBeforeSwitch(existing.id, "切换页签前，请先处理未保存的定义。")) return;
     activeTab.value = existing.id;
+    clearTableFromUrl();
     return;
   }
   const id = "users-" + Date.now();
@@ -8289,6 +8362,7 @@ async function openUsersTab(): Promise<void> {
   const tab: Tab = { id, type: "users", title: "用户管理" };
   tabs.value.push(tab);
   activeTab.value = id;
+  clearTableFromUrl();
 }
 
 /**
