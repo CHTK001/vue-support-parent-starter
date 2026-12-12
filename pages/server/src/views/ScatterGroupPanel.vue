@@ -42,7 +42,7 @@ type ScatterKey =
   | "title" | "hostView" | "live" | "updatedAt" | "refresh" | "autoRefresh" | "off" | "seconds"
   | "disabledHint" | "disabledHint2" | "loadFailed" | "retry" | "empty" | "singleNode" | "poolEmpty" | "timelineEmpty"
   | "normal" | "drain" | "configValue" | "mesh" | "biz" | "mode" | "strategy"
-  | "members" | "forwarded" | "local" | "skipped" | "failed" | "retried" | "avg"
+  | "members" | "forwarded" | "local" | "skipped" | "failed" | "retried" | "streamed" | "streamBroken" | "avg"
   | "drainLabel" | "strategyLabel" | "apply" | "weightLabel" | "syncNow" | "resetStats"
   | "writeDisabled" | "authFailFrames" | "authFailHint" | "breaker" | "remaining" | "rejectedMembers"
   | "meshNodes" | "endpoints" | "entries" | "rounds" | "syncOk" | "syncFail" | "roundFailures"
@@ -50,7 +50,7 @@ type ScatterKey =
   | "skipPrefix" | "failuresTimes" | "samples" | "seriesTitle" | "seriesAria" | "seriesTooltip"
   | "configToggle" | "configCollapse" | "configExpand" | "protocol" | "autoDiscovery" | "subnet" | "localSubnet" | "seeds" | "none"
   | "discoveryInterval" | "heartbeat" | "removeThreshold" | "persistence" | "on" | "offState"
-  | "meshAuth" | "forwardTimeout" | "retries" | "breakerThreshold" | "cooldown" | "routingKey" | "routingHeader"
+  | "meshAuth" | "forwardTimeout" | "retries" | "forwardStreaming" | "breakerThreshold" | "cooldown" | "routingKey" | "routingHeader"
   | "excludePrefixes" | "metadata"
   | "membersTitle" | "searchPlaceholder" | "allProtocols" | "sortByNode" | "sortByWeight"
   | "sortByHeartbeat" | "sortByRecent" | "colNode" | "colAddress" | "colProtocol" | "colRole" | "colWeight"
@@ -980,6 +980,14 @@ async function applyWeight(): Promise<void> {
                 <span class="sp-metric-value">{{ status.forward?.retried ?? 0 }}</span>
               </div>
               <div class="sp-metric">
+                <span class="sp-metric-label">{{ st("streamed") }}</span>
+                <span class="sp-metric-value">{{ status.forward?.streamed ?? 0 }}</span>
+              </div>
+              <div class="sp-metric">
+                <span class="sp-metric-label">{{ st("streamBroken") }}</span>
+                <span class="sp-metric-value">{{ status.forward?.streamBroken ?? 0 }}</span>
+              </div>
+              <div class="sp-metric">
                 <span class="sp-metric-label">p95</span>
                 <span class="sp-metric-value">{{ p95Text }}</span>
               </div>
@@ -1103,6 +1111,7 @@ async function applyWeight(): Promise<void> {
               <span>{{ st("meshAuth") }} {{ status.config.authEnabled ? st("on") : st("offState") }}</span>
               <span>{{ st("forwardTimeout") }} {{ status.config.forwardTimeoutMillis || 30000 }}ms</span>
               <span>{{ st("retries") }} {{ status.config.forwardRetries ?? 0 }}</span>
+              <span>{{ st("forwardStreaming") }} {{ status.config.forwardStreaming ? st("on") : st("offState") }}</span>
               <span>{{ st("breakerThreshold") }} {{ status.config.forwardBreakerThreshold || 0 }}（{{ st("cooldown") }} {{ status.config.forwardBreakerCooldownMillis ?? 30000 }}ms）</span>
               <span v-if="status.config.routingMetadataKey">{{ st("routingKey") }} {{ status.config.routingMetadataKey }}（{{ st("routingHeader") }} {{ status.config.routingHeader }}）</span>
               <span v-if="status.config.forwardExcludePrefixes?.length">{{ st("excludePrefixes") }} {{ status.config.forwardExcludePrefixes.join(", ") }}</span>

@@ -505,6 +505,8 @@ export interface ScatterForwardStats {
   forwarded: number;
   failed: number;
   retried: number;
+  streamed: number;
+  streamBroken: number;
   skipped: number;
   skippedByReason: Record<string, number>;
   p95LatencyMillis: number;
@@ -551,6 +553,7 @@ export interface ScatterConfigView {
   forwardRetries?: number;
   forwardBreakerThreshold?: number;
   forwardBreakerCooldownMillis?: number;
+  forwardStreaming?: boolean;
   routingMetadataKey?: string | null;
   routingHeader?: string;
   routingFallbackNormal?: boolean;
