@@ -19,9 +19,11 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoader, ReTableSearchConfig } from "@repo/ui/re-table";
-import { LOG_LEVELS, fetchApps, fetchEvents, type LoggerAppInfo } from "../api/logger";
+import { LOG_LEVELS, fetchApps, fetchEvents, type LoggerAppInfo, type LoggerEvent } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goTrace as goTraceRoute } from "../utils/navigation";
+import { effectiveTraceId, traceProviderOf } from "../utils/traceId";
+import TraceEventDetail from "../components/TraceEventDetail.vue";
 import CopyButton from "../components/CopyButton.vue";
 import { ReLink } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
@@ -243,6 +245,19 @@ function shortTraceId(value: unknown): string {
   const traceId = String(value ?? "");
   if (traceId.length <= 14) return traceId;
   return `${traceId.slice(0, 8)}…${traceId.slice(-4)}`;
+}
+
+/** 行内链路短码：OTel 优先，与后端聚合/effectiveTraceId 同口径 */
+function rowTraceShort(row: Record<string, unknown>): string {
+  return shortTraceId(effectiveTraceId(row as LoggerEvent));
+}
+
+/** 链路来源短标签（行内元数据区分），无标识返回空 */
+function rowTraceProvider(row: Record<string, unknown>): string {
+  const provider = traceProviderOf(row as LoggerEvent);
+  if (provider === "opentelemetry") return "OTel";
+  if (provider === "skywalking") return "SW";
+  return "";
 }
 
 onMounted(async () => {
@@ -546,9 +561,9 @@ presetFromRoute();
                     <span v-for="(seg, i) in highlightSegments(row.message)" :key="i" :class="{ 'hl-mark': seg.hit }">{{ seg.text }}</span>
                   </span>
                 </span>
-                <span v-if="row.thread || row.traceId" class="log-view-row__meta" :aria-label="`元数据：${row.thread || ''}${row.traceId ? `，TraceId ${row.traceId}` : ''}`">
+                <span v-if="row.thread || rowTraceShort(row)" class="log-view-row__meta" :aria-label="`元数据：${row.thread || ''}${rowTraceShort(row) ? `，TraceId ${effectiveTraceId(row as LoggerEvent)}` : ''}`">
                   <span v-if="row.thread" class="log-view-row__thread" :title="`线程：${row.thread}`">{{ row.thread }}</span>
-                  <span v-if="row.traceId" class="log-view-row__trace" :title="`TraceId：${row.traceId}`">#{{ shortTraceId(row.traceId) }}</span>
+                  <span v-if="rowTraceShort(row)" class="log-view-row__trace" :title="`TraceId（${rowTraceProvider(row) || 'Logger'}）：${effectiveTraceId(row as LoggerEvent)}`">#{{ rowTraceProvider(row) ? `${rowTraceProvider(row)} ` : "" }}{{ rowTraceShort(row) }}</span>
                 </span>
                 <ReButton
                   link
@@ -564,39 +579,20 @@ presetFromRoute();
                 </ReButton>
               </div>
               <div v-if="isExpanded(row)" class="log-view-row__detail">
-                <div class="detail-grid">
-                  <div class="detail-cell"><label>线程</label><span>{{ row.thread || "-" }}</span></div>
-                  <div class="detail-cell"><label>应用 / 实例</label><span>{{ row.app || "-" }} / {{ row.instance || "-" }}</span></div>
-                  <div class="detail-cell detail-cell--trace">
-                    <label>链路 traceId</label>
-                    <span class="trace-id">{{ row.traceId || "-" }}</span>
-                    <ReLink
-                      v-if="row.traceId"
-                      type="primary"
-                      underline="never"
-                      class="trace-link"
-                      aria-label="查看链路"
-                      title="查看链路"
-                      @click.stop="goTrace(String(row.traceId))"
-                    >
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.5" /><circle cx="17" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /><path d="m9.3 11 5.3-3M9.3 13l5.3 3" /></svg>
-                      <span class="sr-only">查看链路</span>
-                    </ReLink>
-                  </div>
-                </div>
-                <div class="detail-block">
-                  <label>消息</label>
-                  <pre>{{ row.message || "-" }}</pre>
-                  <CopyButton :text="String(row.message || '')" label="消息" />
-                </div>
-                <div v-if="row.stacktrace" class="detail-block">
-                  <label>堆栈</label>
-                  <pre class="detail-stack">{{ row.stacktrace }}</pre>
-                  <CopyButton :text="String(row.stacktrace || '')" label="堆栈" />
-                </div>
-                <div v-if="row.mdc && Object.keys(row.mdc).length > 0" class="detail-block">
-                  <label>MDC</label>
-                  <pre>{{ JSON.stringify(row.mdc, null, 2) }}</pre>
+                <TraceEventDetail :event="row as unknown as LoggerEvent" />
+                <div class="log-view-row__trace-actions">
+                  <ReLink
+                    v-if="effectiveTraceId(row as LoggerEvent)"
+                    type="primary"
+                    underline="never"
+                    class="trace-link"
+                    aria-label="查看链路"
+                    title="查看链路"
+                    @click.stop="goTrace(effectiveTraceId(row as LoggerEvent))"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.5" /><circle cx="17" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /><path d="m9.3 11 5.3-3M9.3 13l5.3 3" /></svg>
+                    <span class="sr-only">查看链路</span>
+                  </ReLink>
                 </div>
               </div>
             </article>

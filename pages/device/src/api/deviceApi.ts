@@ -306,6 +306,14 @@ export const deviceApi = {
   // ==================== 设备告警 ====================
   /** 告警概览指标（总数/未处理/严重/今日新增） */
   alarmStats: () => http.get("/alarms/stats").then(unwrap) as Promise<Record<string, number>>,
+  /** 过车筛选统计（与过车分页同一套筛选参数）：总数/入场/出场/涉及车闸，与当前页大小无关 */
+  vehiclePassStats: (params: Record<string, unknown>) =>
+    http.get("/barrier/pass/stats").query(params).then(unwrap) as Promise<{
+      total?: number
+      inCount?: number
+      outCount?: number
+      gateCount?: number
+    }>,
   /** 分页查询告警；后端 PageResult 用 records 承载行 */
   listAlarms: (params: Record<string, unknown>) =>
     http.get("/alarms").query(params).then(unwrap) as Promise<{

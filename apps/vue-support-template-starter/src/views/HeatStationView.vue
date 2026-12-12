@@ -135,6 +135,7 @@ let observer: MutationObserver | null = null
 let resizeObserver: ResizeObserver | null = null
 let driverTimer: ReturnType<typeof setInterval> | undefined
 let tickTimer: ReturnType<typeof setInterval> | undefined
+let themeTimerHeat: ReturnType<typeof setTimeout> | undefined
 const builtById = new Map<string, BuiltModel>()
 
 function tokenColor(name: string, fallback: string): string {
@@ -376,7 +377,11 @@ function statusType(status: ModelStatus | undefined): 'success' | 'info' | 'dang
 
 onMounted(() => {
   build()
-  observer = new MutationObserver(() => rebuild())
+  // 主题切换防抖：根节点 class/style 会连发多次（如明暗+变量色），立即全量重建会重复建模卡顿
+  observer = new MutationObserver(() => {
+    if (themeTimerHeat) clearTimeout(themeTimerHeat)
+    themeTimerHeat = setTimeout(rebuild, 120)
+  })
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
   driverTimer = setInterval(stepDriver, 2000)
   tickTimer = setInterval(() => { nowTick.value = Date.now() }, 1000)
@@ -388,6 +393,7 @@ watch(selected, () => {
 })
 
 onBeforeUnmount(() => {
+  if (themeTimerHeat) clearTimeout(themeTimerHeat)
   observer?.disconnect()
   resizeObserver?.disconnect()
   if (driverTimer) clearInterval(driverTimer)
@@ -420,6 +426,10 @@ onBeforeUnmount(() => {
     <section class="heat__body">
       <div ref="host" class="heat__stage">
         <canvas ref="canvas" class="heat__canvas" aria-label="换热站画布（点击设备选中）" />
+        <div v-if="unsupported" class="heat__unsupported" role="alert">
+          <strong>3D 画布不可用</strong>
+          <span>{{ unsupported }}。下方台账仍可读读数，请在支持 WebGL 的浏览器中打开组态全景。</span>
+        </div>
         <template v-for="(reading, index) in READINGS" :key="`${reading.id}-${index}`">
           <button
             v-if="overlay[`${reading.id}-${index}`]"
@@ -511,6 +521,9 @@ onBeforeUnmount(() => {
 .heat__body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .heat__stage { position: relative; height: 640px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
 .heat__canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.heat__unsupported { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-secondary); background: color-mix(in srgb, var(--bg-container) 88%, transparent); }
+.heat__unsupported strong { color: var(--status-error); font-size: 14px; }
+.heat__unsupported span { font-size: 12.5px; line-height: 1.7; max-width: 460px; }
 .heat__reading { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: baseline; gap: 4px; padding: 5px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); background: color-mix(in srgb, var(--bg-container) 92%, transparent); box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .heat__reading:hover, .heat__reading.is-selected { border-color: var(--brand-500); }
 .heat__reading.is-stale { opacity: 0.55; }

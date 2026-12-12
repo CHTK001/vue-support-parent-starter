@@ -1993,10 +1993,20 @@ const writingBackId = ref("");
 
 const shareVisible = ref(false);
 const shareCollab = ref<FileCollabInfo | null>(null);
+function collabEditUrl(c: FileCollabInfo): string {
+  // 轻量入口 edit.html 只挂编辑视图，新标签页避整壳冷启动（主壳首开实测 75.7s）
+  const base = window.location.origin + window.location.pathname.replace(/(index\.html|edit\.html)?$/, "");
+  return `${base}edit.html#/file-collabs/edit/${c.id}`;
+}
+
+function shareCollabUrl(c: FileCollabInfo): string {
+  const base = window.location.origin + window.location.pathname.replace(/(index\.html|edit\.html)?$/, "");
+  return `${base}edit.html#/file-collabs/share/${c.id}`;
+}
+
 const shareUrl = computed(() => {
   if (!shareCollab.value) return "";
-  const base = window.location.origin + window.location.pathname;
-  return `${base}#/file-collabs/share/${shareCollab.value.id}`;
+  return shareCollabUrl(shareCollab.value);
 });
 
 function openShare(c: FileCollabInfo): void {
@@ -2211,9 +2221,8 @@ function openFullscreenEditor(c: FileCollabInfo): void {
     void openPreview(c);
     return;
   }
-  const base = window.location.origin + window.location.pathname;
-  const url = `${base}#/file-collabs/edit/${c.id}`;
   preloadCollabChunks("edit", c.type);
+  const url = collabEditUrl(c);
   const win = window.open(url, "_blank");
   if (!win) {
     message.warning("浏览器拦截了新标签页，已在当前页打开专注编辑");

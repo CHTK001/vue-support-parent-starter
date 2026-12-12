@@ -5,6 +5,10 @@
  * @since 4.0.0
  */
 
+/** 页签外观：el（工作区/原生）/ idea（IDEA 单行外观）为 ReTabs 原生 layout；
+    capsule / underline 为 ReTab 轻量页签迁入的 layout（由 ReTab 委托渲染）。 */
+export type ReTabsLayout = "el" | "default" | "idea" | "capsule" | "underline";
+
 /** 工作区页签项 */
 export interface ReTabsItem {
   /** 唯一标识（建议 `${业务id}:${功能}`，保证同主机的多个功能各自独立） */

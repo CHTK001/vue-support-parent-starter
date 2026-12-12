@@ -126,6 +126,8 @@ type TraceNode = ReTreeItem & {
   durationMs?: number;
   apps?: string[];
   instances?: string[];
+  /** 链路来源（opentelemetry/logger），透传给 Span 面板做预选 */
+  traceProvider?: string;
   /** 事件字段（ts/level 等拍平，便于行内渲染） */
   ts?: LoggerEvent["ts"];
   level?: string;
@@ -476,6 +478,7 @@ function toTraceNode(summary: LoggerTraceSummary, index: number): TraceNode {
     label: summary.traceId ?? `trace-${index}`,
     kind: "trace",
     traceId: summary.traceId ?? "",
+    traceProvider: summary.traceProvider,
     count: summary.count ?? 0,
     errorCount: summary.errorCount ?? 0,
     firstTs: summary.firstTs,
@@ -691,12 +694,17 @@ async function loadTraceEvents(traceId: string): Promise<void> {
     eventsTruncated.value = truncated;
     syncQuery({ traceId });
     const events = traceEvents.value;
+    // 链路来源按事件实推（摘要在直查时本就不存在）：有 otelTraceId 即 opentelemetry，
+    // 否则回落 logger；与后端 accumulateTrace 的口径一致，Span 面板据此预选后端。
+    const inferredProvider = events.some((item) => String(item.otelTraceId ?? "").trim())
+      ? "opentelemetry" : "logger";
     if (events.length > 0) {
       const firstTs = Number(events[0].ts ?? 0);
       const lastTs = Number(events[events.length - 1].ts ?? firstTs);
       selected.value = {
         ...selected.value,
         traceId,
+        traceProvider: selected.value?.traceProvider ?? inferredProvider,
         count: events.length,
         errorCount: events.filter((item) => normLevel(item.level) === "ERROR").length,
         firstTs,

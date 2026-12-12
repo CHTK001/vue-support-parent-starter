@@ -112,6 +112,7 @@
       <footer class="insp__acts">
         <ReButton type="primary" @click="emit('rotate', row)">轮换 {{ row.kind === "APPKEY" ? "Secret" : "SK" }}</ReButton>
         <ReButton @click="emit('edit', row)">编辑</ReButton>
+        <ReButton @click="emit('toggleStatus', row)">{{ row.status === 1 ? "停用" : "启用" }}</ReButton>
         <ReButton v-if="badge.callLimit > 0" @click="emit('resetQuota', row)">重置额度</ReButton>
         <ReButton type="danger" @click="emit('remove', row)">删除</ReButton>
       </footer>
@@ -139,6 +140,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "rotate", row: CredentialRow): void;
   (e: "edit", row: CredentialRow): void;
+  (e: "toggleStatus", row: CredentialRow): void;
   (e: "remove", row: CredentialRow): void;
   (e: "resetQuota", row: CredentialRow): void;
 }>();

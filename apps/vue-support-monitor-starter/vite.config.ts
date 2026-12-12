@@ -932,8 +932,8 @@ export default createVite({
       rollupOptions: {
         // 双入口：主壳 + 协同编辑轻量页（edit.html 只挂编辑/分享视图，避整壳启动）
         input: {
-          main: join(dir, "index.html"),
-          edit: join(dir, "edit.html"),
+          main: join(dirname(fileURLToPath(import.meta.url)), "index.html"),
+          edit: join(dirname(fileURLToPath(import.meta.url)), "edit.html"),
         },
         experimental: { lazyBarrel: true },
       },

@@ -182,6 +182,7 @@
         :revealed="revealed"
         @rotate="askRotate"
         @edit="openEdit"
+        @toggle-status="askToggleStatus"
         @remove="askRemove"
         @reset-quota="askResetQuota"
       />
@@ -241,6 +242,7 @@ const {
   rotate,
   remove,
   resetCallCount,
+  toggleStatus,
   runBatch,
 } = useCredentials();
 
@@ -435,6 +437,22 @@ async function onSubmit(payload: { kind: CredentialKind; data: CredentialPayload
     message.error(errorText(e, "保存失败"));
   } finally {
     submitting.value = false;
+  }
+}
+
+async function askToggleStatus(row: CredentialRow): Promise<void> {
+  const next = row.status === 1 ? "停用" : "启用";
+  const ok = await confirmThen(
+    message.confirm,
+    `${next}后该凭据${row.status === 1 ? "立即不可用" : "立即恢复可用"}。「${row.name || "未命名凭据"}」确定${next}？`,
+    `${next}确认`,
+  );
+  if (!ok) return;
+  try {
+    await toggleStatus(row);
+    message.success(`已${next}`);
+  } catch (e) {
+    message.error(errorText(e, `${next}失败`));
   }
 }
 

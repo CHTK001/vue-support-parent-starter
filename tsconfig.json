@@ -170,6 +170,9 @@
       "@repo/assets": ["packages/assets/src"],
       "@repo/assets/*": ["packages/assets/src/*"],
       "@pages/message": ["pages/message/src"],
+      // 生成器货架（@pages/generator）：SSH 密钥生成器，宿主挂 /generator/ssh。
+      "@pages/generator": ["pages/generator/src"],
+      "@pages/generator/*": ["pages/generator/*"],
       "@pages/apm": ["pages/apm/src"],
       "@pages/apm/*": ["pages/apm/*"],
       "@pages/device": ["pages/device/src"],

@@ -29,6 +29,7 @@ const level = ref(68)
 const opening = ref(64)
 const speed = ref(72)
 const copied = ref('')
+const unsupported = ref('')
 const canvas = ref<HTMLCanvasElement | null>(null)
 const stageWrap = ref<HTMLElement | null>(null)
 let stage: ModelStage | null = null
@@ -177,6 +178,7 @@ function buildStage(): void {
     autoRotate: autoRotate.value,
     showGrid: true,
     onPick: (id) => { if (id) selectKind(id as ModelKind) },
+    onUnsupported: (reason) => { unsupported.value = reason },
   })
   rebuild()
 }
@@ -236,6 +238,10 @@ onBeforeUnmount(() => {
     <section class="models-page__layout">
       <div ref="stageWrap" class="models-page__stage">
         <canvas ref="canvas" class="models-page__canvas" aria-label="模型画布（点击选中）" />
+        <div v-if="unsupported" class="models-page__unsupported" role="alert">
+          <strong>3D 画布不可用</strong>
+          <span>{{ unsupported }}。下方卡片清单仍可读，请在支持 WebGL 的浏览器中打开调试台。</span>
+        </div>
       </div>
 
       <aside class="models-page__panel" aria-label="模型参数">
@@ -294,6 +300,9 @@ onBeforeUnmount(() => {
 .models-page__hint code { color: var(--text-secondary); }
 .models-page__layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
 .models-page__stage { position: relative; height: 560px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
+.models-page__unsupported { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-secondary); background: color-mix(in srgb, var(--bg-container) 88%, transparent); }
+.models-page__unsupported strong { color: var(--status-error); font-size: 14px; }
+.models-page__unsupported span { font-size: 12.5px; line-height: 1.7; max-width: 460px; }
 .models-page__canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
 .models-page__panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
 .models-page__panel h2 { font-size: 14px; margin: 0; }

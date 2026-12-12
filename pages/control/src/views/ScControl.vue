@@ -186,16 +186,17 @@
    *
    * <p>与 Java WebRtcServer 的交互协议（`/webrtc` 信令 WebSocket）：</p>
    * <ul>
+   *   <li>握手 query 带 {@code sessionId}、{@code peerId} 与会话级短时令牌（后端按会话校验）</li>
    *   <li>浏览器作为 offerer：先建一个 DataChannel（让 offer 携带 SCTP），再发送首帧
-   *       `{"peerId":"&lt;会话ID&gt;","type":"offer","payload":"&lt;SDP offer&gt;"}`（payload 为 SDP 文本）</li>
-   *   <li>接收 `{"type":"answer","payload":"&lt;SDP answer&gt;"}` → setRemoteDescription</li>
+   *       `{"sessionId":"&lt;会话ID&gt;","peerId":"&lt;PeerID&gt;","type":"offer","payload":"&lt;SDP offer&gt;"}`</li>
+   *   <li>接收 `{"type":"answer","peerId":"&lt;PeerID&gt;","payload":"&lt;SDP answer&gt;"}` → setRemoteDescription</li>
    *   <li>接收 `{"type":"ice-candidate","payload":"&lt;候选人 JSON 文本&gt;"}` → addIceCandidate</li>
    *   <li>Java 侧创建 "control" 数据通道 → 浏览器 ondatachannel 收到后发送键鼠事件</li>
    *   <li>Java 侧推送桌面视频轨道 → ontrack → video</li>
    * </ul>
    *
-   * <p>注意：Java 端把首个帧里的 `peerId` 当作会话 ID，因此这里发送的 `peerId`
-   * 使用表单里的「会话 ID」，保证与 REST 创建的会话一致。</p>
+   * <p>sessionId 是 REST 创建的会话标识，peerId 才是本浏览器连接的标识；
+   * 同一会话可并存多个 Peer（服务端上限 4 个）。</p>
    *
    * <p>版式：左栏是一条三步流程（选目标 → 信令 → 会话），右栏是画面，日志收进可折叠抽屉。
    * 后端未挂载时（`/control/**` 404/403/500）在顶部给出可读提示，而不是让画面一片黑。</p>
@@ -212,12 +213,13 @@
     getControlConfig,
     listControlSessions,
     listControlScreens,
+    selectControlScreen,
     keyboardEventJson,
     mouseEventJson,
     signalingUrl,
     withSignalingToken,
   } from '../api/controlApi'
-  import type { ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
+  import type { ControlIceServer, ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
 import ReButton from '@repo/ui/re-button';
 
   /** WebRTC 信令服务端点 */
@@ -250,8 +252,15 @@ import ReButton from '@repo/ui/re-button';
   const sessions = ref<ControlSession[]>([])
   const screens = ref<ControlScreen[]>([])
 
-  /** 信令令牌（/control/config 下发；连接时拼到 ws 地址上，不展示在输入框里） */
+  /** 全局令牌（/control/config 下发，仅作无短时令牌时的兼容回退） */
   const signalingToken = ref('')
+  /** 会话级短时令牌（创建会话时签发，连接时优先使用） */
+  const sessionToken = ref('')
+  /** ICE 服务器列表（/control/config 下发；未配置时同网直连） */
+  const iceServers = ref<ControlIceServer[]>([])
+  /** 当前已选屏幕 ID（/config 回显 + 切换时更新） */
+  const selectedScreenId = ref<string | null>(null)
+  const selectingScreenId = ref<string | null>(null)
 
   /** 面板状态：日志抽屉、右侧页签、加载中、后端可用性 */
   const logOpen = ref(true)
@@ -343,9 +352,21 @@ import ReButton from '@repo/ui/re-button';
     return ''
   }
 
+  /** 本浏览器连接的 Peer 标识：表单填写优先，未填时按会话回退生成 */
+  function currentPeerId(): string {
+    const v = (form.peerId || '').trim()
+    return v || `peer-${form.sessionId || 'default'}`
+  }
+
   /** 创建并挂接本地 PeerConnection */
   function createPeer(): RTCPeerConnection {
-    const rtc = new RTCPeerConnection({ iceServers: [] })
+    const rtc = new RTCPeerConnection({
+      iceServers: iceServers.value.map((s) => ({
+        urls: s.urls,
+        username: s.username ?? undefined,
+        credential: s.credential ?? undefined,
+      })),
+    })
 
     // 关键：offerer 必须先建 DataChannel，SDP 才会带 m=application(SCTP)，
     // Java 端创建的 "control" 通道才能协商成功。
@@ -427,7 +448,7 @@ import ReButton from '@repo/ui/re-button';
         pendingCandidates.push(init)
         return
       }
-      sendSignaling({ peerId: form.sessionId, type: 'ice-candidate', payload: JSON.stringify(init) })
+      sendSignaling({ sessionId: form.sessionId, peerId: currentPeerId(), type: 'ice-candidate', payload: JSON.stringify(init) })
       addLog('ok', `[ice] sent candidate: ${init.sdp}`)
     }
     return rtc
@@ -447,7 +468,8 @@ import ReButton from '@repo/ui/re-button';
   /** 建立 WS 长连接（等待 onopen 完成） */
   function connectWs(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      ws = new WebSocket(withSignalingToken(form.wsUrl, signalingToken.value))
+      const token = sessionToken.value || signalingToken.value
+      ws = new WebSocket(withSignalingToken(form.wsUrl, token, form.sessionId, currentPeerId()))
       ws.binaryType = 'arraybuffer'
       ws.onopen = () => {
         addLog('ok', '[ws] connected')
@@ -483,11 +505,16 @@ import ReButton from '@repo/ui/re-button';
       addLog('warn', '[sig] unknown frame', typeof data)
       return
     }
-    let frame: { type?: string; payload?: string }
+    let frame: { type?: string; payload?: string; peerId?: string }
     try {
       frame = JSON.parse(raw)
     } catch {
       addLog('warn', '[sig] parse fail', raw)
+      return
+    }
+    // 多 Peer 时只处理发给本连接的帧（服务端已按 peerId 路由，此处再兜一层）
+    if (frame.peerId && frame.peerId !== currentPeerId()) {
+      addLog('warn', `[sig] peer mismatch: ${frame.peerId}`)
       return
     }
     const { type, payload } = frame

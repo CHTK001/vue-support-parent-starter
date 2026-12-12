@@ -17,7 +17,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import ReContextMenu from "../ReContextMenu/ReContextMenu.vue";
 import type { ReContextMenuItem } from "../ReContextMenu/types";
-import type { ReTabsContextMenu, ReTabsExpose, ReTabsItem } from "./types";
+import type { ReTabsContextMenu, ReTabsExpose, ReTabsItem, ReTabsLayout } from "./types";
 
 defineOptions({ name: "ReTabs", inheritAttrs: false });
 
@@ -32,7 +32,7 @@ const props = withDefaults(
     /** 右键菜单项；为空时右键不出菜单 */
     contextMenu?: ReTabsContextMenu;
     /** IDEA 单行页签外观；default 保留原工作区外观。 */
-    layout?: "el" | "default" | "idea";
+    layout?: ReTabsLayout;
     /** 只渲染页签条，由宿主路由管理内容面板。 */
     headerOnly?: boolean;
     /** 页签导航的无障碍名称。 */
@@ -83,8 +83,21 @@ const props = withDefaults(
   },
 );
 
-/** 归一化布局：default 为 el 的历史别名 */
+/** 需要轻量页签外观时委托 ReTab 承载（ReTabs 不再复制 capsule/underline 的样式块） */
+const isLightLayout = computed(() => resolvedLayout.value === "capsule" || resolvedLayout.value === "underline");
+
+function onLightChange(name: string): void {
+  const tab = props.tabs.find((item) => item.name === name);
+  if (!tab || tab.disabled) return;
+  emit("update:modelValue", name);
+}
 const resolvedLayout = computed<"el" | "idea">(() => (props.layout === "idea" ? "idea" : "el"));
+
+const resolvedLayout = computed<"el" | "idea" | "capsule" | "underline">(() => {
+  const layout = props.layout;
+  if (layout === "idea" || layout === "capsule" || layout === "underline") return layout;
+  return "el";
+});
 
 const emit = defineEmits<{
   (e: "update:modelValue", name: string, event?: MouseEvent): void;

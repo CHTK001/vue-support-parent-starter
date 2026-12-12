@@ -252,6 +252,11 @@ export function useCredentials() {
     await reload();
   }
 
+  /** 启用/停用：与编辑同构（PUT update 带 status，其余字段原样回传）。 */
+  async function toggleStatus(row: CredentialRow): Promise<void> {
+    await update(row.id, row.kind, { ...payloadOf(row), status: row.status === 1 ? 0 : 1 });
+  }
+
   async function rotate(row: CredentialRow): Promise<Revealed> {
     const rotated = row.kind === "APPKEY" ? await rotateAppKey(row.id) : await rotateAkSk(row.id);
     revealed.value = {
@@ -329,6 +334,7 @@ export function useCredentials() {
     rotate,
     remove,
     resetCallCount,
+    toggleStatus,
     runBatch,
     sortRows,
   };

@@ -34,6 +34,8 @@ export interface ControlSession {
   peerCount: number;
   /** 是否在录制桌面 */
   capturing: boolean;
+  /** 会话级短时令牌（仅创建响应下发，列表为空） */
+  sessionToken?: string | null;
 }
 
 /** 远端屏幕信息（后端 ScreenView 的回显） */
@@ -48,6 +50,13 @@ export interface ControlScreen {
   height: number;
 }
 
+/** 单台 ICE 服务器（后端 /control/config 的 iceServers 项） */
+export interface ControlIceServer {
+  urls: string[];
+  username?: string | null;
+  credential?: string | null;
+}
+
 /** 信令服务配置（后端 /control/config 的回显） */
 export interface ControlConfig {
   /** 监听地址 */
@@ -58,7 +67,7 @@ export interface ControlConfig {
   path: string;
   /** 完整 ws 地址 */
   wsUrl: string;
-  /** 信令访问令牌（仅已登录页面可见） */
+  /** 全局信令令牌（仅管理员页面可见；会话连接优先用 sessionToken） */
   token?: string;
   /** 采集帧率 */
   frameRate: number;
@@ -66,6 +75,12 @@ export interface ControlConfig {
   width: number;
   /** 采集最大高度 */
   height: number;
+  /** 信令服务是否在运行 */
+  running?: boolean;
+  /** ICE 服务器列表（STUN/TURN） */
+  iceServers?: ControlIceServer[];
+  /** 当前已选屏幕 ID */
+  selectedScreenId?: string | null;
 }
 
 /** 鼠标控制事件（JSON 对接 ControlEvent.MouseEvent） */
@@ -126,6 +141,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
  */
 export async function createControlSession(params: { sessionId: string; peerId?: string }): Promise<ControlSession> {
   const query = new URLSearchParams({ sessionId: params.sessionId });
+  if (params.peerId) {
+    query.set("peerId", params.peerId);
+  }
   return request<ControlSession>(`/control/session/create?${query.toString()}`, { method: "POST" });
 }
 
@@ -176,18 +194,33 @@ export function signalingUrl(): string {
   return `${scheme}://${host}:10000/webrtc`;
 }
 
+/** 选择要采集的屏幕（全局生效） */
+export async function selectControlScreen(screenId: string): Promise<void> {
+  await request<void>(`/control/screens/${encodeURIComponent(screenId)}/select`, { method: "POST" });
+}
+
 /**
- * 给信令地址附加访问令牌。
+ * 给信令地址附加会话作用域与访问令牌。
+ *
+ * <p>新协议同时带 {@code sessionId}、{@code peerId} 与会话级短时令牌；
+ * 后端按 sessionId 校验短时令牌，缺省 peerId 时服务端按会话兜底。</p>
  *
  * @param url 信令地址
- * @param token 后端 /control/config 下发的令牌
+ * @param token 会话级短时令牌（优先）或全局令牌（兼容回退）
+ * @param sessionId 会话 ID
+ * @param peerId Peer 标识
  */
-export function withSignalingToken(url: string, token?: string): string {
-  if (!token) {
+export function withSignalingToken(url: string, token?: string, sessionId?: string, peerId?: string): string {
+  const params = new URLSearchParams();
+  if (sessionId) params.set("sessionId", sessionId);
+  if (peerId) params.set("peerId", peerId);
+  if (token) params.set("token", token);
+  const query = params.toString();
+  if (!query) {
     return url;
   }
   const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}token=${encodeURIComponent(token)}`;
+  return `${url}${separator}${query}`;
 }
 
 /**
