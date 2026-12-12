@@ -269,8 +269,8 @@ async function onMerchantOperate(
   merchantBusyId.value = row.id;
   try {
     await operateMerchant(row.id, action);
-    ElMessage.success(`商户已${label}`);
     await loadMerchants();
+    ElMessage.success(`商户已${label}`);
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : `${label}商户失败`,
@@ -296,8 +296,8 @@ async function onMerchantDelete(row: MerchantVO): Promise<void> {
   merchantBusyId.value = row.id;
   try {
     await deleteMerchant(row.id);
-    ElMessage.success("商户已删除");
     await loadMerchants();
+    ElMessage.success("商户已删除");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "删除商户失败");
   } finally {
@@ -401,8 +401,8 @@ async function submitMerchantConfig(): Promise<void> {
       }),
     );
     merchantConfigMerchant.value = updatedMerchant;
-    ElMessage.success("商户配置已保存");
     await loadMerchants();
+    ElMessage.success("商户配置已保存");
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : "保存商户配置失败",
@@ -426,6 +426,11 @@ async function submitPayConfig(): Promise<void> {
   payCfgSubmitting.value = true;
   try {
     await saveMerchantPaymentConfig(merchant.id, { ...payCfgForm });
+    const saved = await fetchMerchantPaymentConfig(merchant.id);
+    payCfgForm.orderReusable = saved.orderReusable ?? false;
+    payCfgForm.orderTimeoutMinutes = saved.orderTimeoutMinutes ?? 30;
+    payCfgForm.pendingOrderLimit = saved.pendingOrderLimit ?? 0;
+    payCfgForm.autoCancelTimeoutOrder = saved.autoCancelTimeoutOrder ?? false;
     ElMessage.success("支付配置已保存");
   } catch (error) {
     ElMessage.error(
@@ -1245,8 +1250,8 @@ async function onChannelOperate(
   channelOperating.value = row.id;
   try {
     await operateChannel(row.id, action);
-    ElMessage.success(`渠道已${label}`);
     await loadChannels();
+    ElMessage.success(`渠道已${label}`);
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : `${label}渠道失败`,
@@ -1272,9 +1277,9 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
   channelOperating.value = row.id;
   try {
     await deleteChannel(row.id);
-    ElMessage.success("渠道已删除");
     await loadChannels();
     await loadMerchants();
+    ElMessage.success("渠道已删除");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "删除渠道失败");
   } finally {

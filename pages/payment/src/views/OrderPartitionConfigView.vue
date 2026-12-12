@@ -174,9 +174,9 @@ async function submitEdit(): Promise<void> {
   editSubmitting.value = true;
   try {
     await updateOrderPartitionConfig(editBusinessType.value, body);
-    ElMessage.success("分表配置已保存");
     editVisible.value = false;
     await load();
+    ElMessage.success("分表配置已保存");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存分表配置失败");
   } finally {

@@ -255,8 +255,8 @@ async function submit(): Promise<void> {
       },
     };
     await saveGlobalConfig(body);
-    ElMessage.success("支付配置已保存");
     await load();
+    ElMessage.success("支付配置已保存");
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : "保存支付配置失败",

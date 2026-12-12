@@ -27,6 +27,8 @@
       </div>
     </div>
 
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="fetchDevices" />
+
     <!-- 概览指标（管理页才有；独立窗口把空间全留给画面） -->
     <section v-if="!standalone" class="dpv-kpis">
       <ReStatCard
@@ -47,7 +49,7 @@
         <header class="dpv-panel__head">
           <span class="dpv-panel__bar" />
           <span>设备清单</span>
-          <span class="dpv-panel__count">{{ filteredDevices.length }}</span>
+          <span class="dpv-panel__count">{{ loadError ? '—' : filteredDevices.length }}</span>
           <div class="dpv-panel__ops">
             <ReButton icon="Fold" layout="square" tip="折叠为导轨" @click="sideMode = 'mini'" />
             <ReButton icon="DArrowLeft" layout="square" tip="隐藏左侧" @click="sideMode = 'hidden'" />
@@ -86,7 +88,7 @@
           </article>
         </div>
 
-        <article v-else class="dpv-ghost">
+        <article v-else-if="!loadError" class="dpv-ghost">
           <span class="dpv-ghost__icon"><el-icon><VideoCamera /></el-icon></span>
           <p class="dpv-ghost__title">没有可预览的设备</p>
           <p class="dpv-ghost__desc">
@@ -319,6 +321,7 @@ import {
 
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReInput from '@repo/ui/re-input'
 import ReInputNumber from '@repo/ui/re-input-number'
 import { ReFormItem, ReOption } from '@repo/ui/re-kit'
@@ -428,6 +431,8 @@ interface RepairCfg {
 }
 
 const devices = ref<DeviceInfo[]>([])
+/** 设备清单加载失败文案（空串表示正常）；失败时常驻错误条而非左侧空态 */
+const loadError = ref('')
 const wall = ref<Tile[]>([])
 const selectedDevice = ref<DeviceInfo | null>(null)
 const activeTab = ref('overview')
@@ -1068,11 +1073,12 @@ function dismissRemindBar(): void {
 /* ============================ 装载 ============================ */
 
 async function fetchDevices(): Promise<void> {
+  loadError.value = ''
   try {
     devices.value = ((await deviceApi.list()) as DeviceInfo[]) || []
   } catch (e: unknown) {
     devices.value = []
-    ElMessage.error(`设备清单加载失败：${errText(e)}`)
+    loadError.value = `设备清单加载失败：${errText(e)}`
   }
 }
 

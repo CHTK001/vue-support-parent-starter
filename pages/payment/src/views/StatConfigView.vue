@@ -17,7 +17,7 @@
           </ReTag>
         </template>
         <template #actions="{ row }">
-          <ReButton layout="square" :type="row.enabled ? 'warning' : 'success'" :icon="row.enabled ? 'SwitchButton' : 'CircleCheck'" :tip="row.enabled ? '停用' : '启用'" :aria-label="row.enabled ? '停用' : '启用'" @click="toggle(row)" />
+          <ReButton layout="square" :type="row.enabled ? 'warning' : 'success'" :icon="row.enabled ? 'SwitchButton' : 'CircleCheck'" :tip="row.enabled ? '停用' : '启用'" :aria-label="row.enabled ? '停用' : '启用'" :loading="busyKey === row.menuKey" :disabled="busyKey !== null" @click="toggle(row)" />
         </template>
       </ReTable>
       </PayTableState>
@@ -35,6 +35,8 @@ import PayTableState from "../components/PayTableState.vue";
 import { fetchPaymentStatConfigs, savePaymentStatConfig, type PaymentStatConfigVO } from "../api/paymentApi";
 
 const rows = ref<PaymentStatConfigVO[]>([]);
+/** 正在启停的菜单键：同一时刻只允许一行保存请求在途。 */
+const busyKey = ref<string | null>(null);
 const loading = ref(false);
 /** 首载完成标志（含失败），用于骨架屏与错误态 */
 const ready = ref(false);
@@ -95,6 +97,8 @@ async function load(): Promise<void> {
 }
 
 async function toggle(row: PaymentStatConfigVO): Promise<void> {
+  if (busyKey.value !== null) return;
+  busyKey.value = row.menuKey;
   try {
     await savePaymentStatConfig({
       menuKey: row.menuKey,
@@ -103,10 +107,12 @@ async function toggle(row: PaymentStatConfigVO): Promise<void> {
       intervalSeconds: row.intervalSeconds ?? 60,
       enabled: !row.enabled,
     });
-    ElMessage.success("统计配置已保存");
     await load();
+    ElMessage.success("统计配置已保存");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存失败");
+  } finally {
+    busyKey.value = null;
   }
 }
 onMounted(() => { void load(); });

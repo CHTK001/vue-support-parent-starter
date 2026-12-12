@@ -1514,6 +1514,96 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
   };
 
   /* ---- live ComClient (PC proxy / local ComServer) ------------------- */
+  // 页面内原生 WS 小客户端：与 comClient.js 同契约（binary=字节、text=JSON c），
+  // 不经动态 import，保证 Obscura 等无模块环境下也能真连上（假 Open 不再出现）。
+  class NativeComClient {
+    constructor(url) {
+      this.url = url;
+      this.ws = null;
+      this.state = 'closed';
+      this.handlers = new Map();
+    }
+    on(type, handler) {
+      let set = this.handlers.get(type);
+      if (!set) { set = new Set(); this.handlers.set(type, set); }
+      set.add(handler);
+      return () => set.delete(handler);
+    }
+    emit(type, payload) {
+      const set = this.handlers.get(type);
+      if (!set) return;
+      for (const h of [...set]) { try { h(payload); } catch (e) { console.error(e); } }
+    }
+    connect() {
+      return new Promise((resolve, reject) => {
+        let settled = false;
+        const ws = new WebSocket(this.url);
+        this.ws = ws;
+        ws.binaryType = 'arraybuffer';
+        const timer = setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try { ws.close(); } catch { /* already closed */ }
+          reject(new Error('websocket connect timeout'));
+        }, 5000);
+        ws.onopen = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          this.state = 'open';
+          this.emit('open', {});
+          this.emit('state', { state: 'open' });
+          resolve();
+        };
+        ws.onerror = () => {
+          if (!settled) { settled = true; clearTimeout(timer); reject(new Error('websocket error')); }
+          this.emit('error', { message: 'websocket error' });
+        };
+        ws.onclose = event => {
+          if (!settled) { settled = true; clearTimeout(timer); reject(new Error(`websocket closed (${event.code})`)); }
+          this.state = 'closed';
+          this.emit('close', { code: event.code, reason: event.reason ?? '' });
+          this.emit('state', { state: 'closed' });
+        };
+        ws.onmessage = event => { void this.onMessage(event); };
+      });
+    }
+    async onMessage(event) {
+      const data = event.data;
+      if (typeof data !== 'string') {
+        const bytes = data instanceof ArrayBuffer ? new Uint8Array(data)
+          : new Uint8Array(await data.arrayBuffer());
+        this.emit('data', bytes);
+        return;
+      }
+      let message;
+      try { message = JSON.parse(data); }
+      catch { this.emit('data', new TextEncoder().encode(data)); return; }
+      switch (message.c) {
+        case 'state': this.state = message.state ?? this.state; this.emit('state', message); break;
+        case 'signals': this.emit('signals', message); break;
+        case 'error': this.emit('error', { code: message.code, message: message.msg ?? 'server error' }); break;
+        case 'log': this.emit('log', message); break;
+        case 'approval': this.emit('approval', message); break;
+        case 'approved': this.emit('approved', message); break;
+        default: this.emit('control', message);
+      }
+    }
+    write(bytes) { this.send(bytes); }
+    resize(cols, rows) { this.sendJson({ c: 'resize', cols, rows }); }
+    setSignals(levels) { this.sendJson({ c: 'signals', ...levels }); }
+    sendBreak(ms = 250) { this.sendJson({ c: 'break', ms }); }
+    reopen() { this.sendJson({ c: 'reopen' }); }
+    release() { this.sendJson({ c: 'release' }); }
+    approve(id, decision) { this.sendJson({ c: 'approve', id, decision }); }
+    send(data) {
+      if (!this.ws || this.ws.readyState !== 1) throw new Error('serial socket is not open');
+      this.ws.send(data);
+    }
+    sendJson(message) { this.send(JSON.stringify(message)); }
+    close(code = 1000, reason = '') { this.ws?.close(code, reason); }
+  }
+
   const liveParams = new URLSearchParams(location.search);
   const liveWs = liveParams.get('ws');
   const liveDevice = liveParams.get('device') || 'COM';
@@ -2006,8 +2096,9 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       if (rxTxEl) rxTxEl.textContent = `RX ${liveRx} · TX ${liveTx}`;
     }
     try {
-      const { ComClient } = await import('./comClient.js');
-      const client = new ComClient(liveWs);
+      // 直接用原生 WebSocket（不经动态 import）：Obscura 下模块 import 不执行时会假 Open，
+      // 这里一步到位，ComClient 类保留给 Node 探针等其他入口，两边契约一致。
+      const client = new NativeComClient(liveWs);
       liveClient = client;
       client.on('state', payload => {
         if (payload.state === 'open') liveReconnectDelay = 1000;
