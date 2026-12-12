@@ -455,9 +455,6 @@ async function submitOperate(): Promise<void> {
     const idx = rows.value.findIndex((item) => item.id === row.id);
     if (idx >= 0 && opAction.value === "reject") {
       rows.value[idx] = { ...rows.value[idx], status: "REJECTED", remark: opForm.reason.trim() };
-    } else if (idx >= 0 && opAction.value === "fail") {
-      // 审批单本就恒为 APPROVED，失败终态在钱包单；行内仅刷新让操作列收敛，终态以回查为准
-      rows.value[idx] = { ...rows.value[idx] };
     }
     void load();
     ElMessage.success(message || "操作成功");
