@@ -28,6 +28,8 @@
       </div>
     </section>
 
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="load" />
+
     <!-- 画布 -->
     <section class="dtp-canvas">
       <ReRelationGraph
@@ -58,7 +60,7 @@
           </div>
         </template>
       </ReRelationGraph>
-      <ReEmpty v-else :description="emptyText" />
+      <ReEmpty v-else-if="!loadError" :description="emptyText" />
 
       <!-- 区域图例 -->
       <div v-if="areas.length" class="dtp-legend">
@@ -129,10 +131,10 @@ import { Close, Grid } from '@element-plus/icons-vue'
 
 import ReButton from '@repo/ui/re-button'
 import ReEmpty from '@repo/ui/re-empty'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReRelationGraph, { GROUP_PALETTE, groupColorOf } from '@repo/ui/re-relation-graph'
 import type { RelationEdge, RelationNode } from '@repo/ui/re-relation-graph'
 import ReTag from '@repo/ui/re-tag'
-import { message } from '@repo/core'
 
 import { deviceApi } from '../api/deviceApi'
 import type { TopologyNode } from '../types/device'
@@ -163,6 +165,8 @@ function kindOf(id: string | null | undefined): NodeKind {
 const rawNodes = ref<TopologyNode[]>([])
 const rawEdges = ref<{ source: string; target: string; label?: string }[]>([])
 const loading = ref(false)
+/** 拓扑加载失败文案（空串表示正常）；失败时常驻错误条而非 0 统计/空画布 */
+const loadError = ref('')
 /** 只看在线：隐藏离线设备（及其通道）与悬空的边 */
 const onlineOnly = ref(false)
 /** 当前选中节点 id（空 = 不展开详情） */
@@ -344,8 +348,17 @@ const emptyText = computed(() => {
   return '当前没有在线设备：关掉「只看在线」可以查看全部设备'
 })
 
-/** 顶部统计 */
+/** 顶部统计（加载失败时降级为「不可用」，不冒充 0） */
 const stats = computed(() => {
+  if (loadError.value) {
+    return [
+      { key: 'area', label: '区域', value: '不可用' },
+      { key: 'subnet', label: '网段', value: '不可用' },
+      { key: 'device', label: '设备', value: '不可用' },
+      { key: 'channel', label: '通道', value: '不可用' },
+      { key: 'online', label: '在线率', value: '不可用' },
+    ]
+  }
   const base = restricted.value.size
     ? rawNodes.value.filter((node) => keepSet.value.has(node.id))
     : rawNodes.value
@@ -417,6 +430,7 @@ function onNodeClick(detail: { id: string }): void {
 
 async function load(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
     await resolveRestricted()
     const data = await deviceApi.topology()
@@ -429,7 +443,8 @@ async function load(): Promise<void> {
   } catch (err) {
     rawNodes.value = []
     rawEdges.value = []
-    message.error('加载机房拓扑失败：' + errorText(err))
+    activeId.value = ''
+    loadError.value = '加载机房拓扑失败：' + errorText(err)
   } finally {
     loading.value = false
   }

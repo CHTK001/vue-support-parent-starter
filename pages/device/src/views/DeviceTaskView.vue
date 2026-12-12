@@ -20,12 +20,14 @@
       </div>
     </section>
 
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="load" />
+
     <!-- 任务列表 -->
     <section class="dtv-panel">
       <header class="dtv-panel__head">
         <span class="dtv-panel__bar" />
         <span>任务列表</span>
-        <span class="dtv-panel__count">{{ rows.length }}</span>
+        <span class="dtv-panel__count">{{ loadError ? '—' : rows.length }}</span>
       </header>
 
       <ReTable
@@ -74,7 +76,7 @@
         </template>
       </ReTable>
 
-      <article v-else class="dtv-ghost">
+      <article v-else-if="!loadError" class="dtv-ghost">
         <span class="dtv-ghost__icon"><el-icon><Timer /></el-icon></span>
         <p class="dtv-ghost__title">还没有定时任务状态</p>
         <p class="dtv-ghost__desc">任务状态行由 seed SQL（全局任务）与凭据保存时补种（凭据级任务）；时间轮会在重启后自动注册并驱动。</p>
@@ -115,6 +117,7 @@ import { ElMessage } from 'element-plus'
 import { Timer } from '@element-plus/icons-vue'
 
 import ReButton from '@repo/ui/re-button'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReInputNumber from '@repo/ui/re-input-number'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
@@ -165,6 +168,8 @@ function taskLabel(row: TaskState): string {
 
 const rows = ref<TaskState[]>([])
 const loading = ref(false)
+/** 任务列表加载失败文案（空串表示正常）；失败时常驻错误条而非空态 */
+const loadError = ref('')
 const runningTask = ref('')
 /** 任务名 → 最后一次保存成功的间隔（改失败时回填用） */
 const savedInterval = new Map<string, number>()
@@ -185,6 +190,7 @@ const columns = computed<ReTableColumn[]>(() => [
 
 async function load(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
     const list = (await deviceApi.listTaskStates()) as TaskState[]
     rows.value = list || []
@@ -194,7 +200,7 @@ async function load(): Promise<void> {
     }
   } catch (err) {
     rows.value = []
-    message.error('加载任务状态失败：' + errorText(err))
+    loadError.value = '加载任务状态失败：' + errorText(err)
   } finally {
     loading.value = false
   }
