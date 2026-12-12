@@ -221,54 +221,40 @@
         </article>
       </section>
 
-      <!-- 表格模式：模型 × 提供商报价明细 -->
+      <!-- 表格模式：模型 × 提供商报价明细（分页追加后行数可达数千，固定高度 + 纵向虚拟滚动） -->
       <section v-else-if="viewMode === 'table' && models.length" class="mp-table-wrap">
-        <el-table :data="tableRows" class="mp-table" size="small" stripe>
-          <el-table-column label="模型" min-width="200">
-            <template #default="{ row }">
-              <span class="mp-table__model" :title="row.model">{{ row.model }}</span>
-              <span v-if="row.cheapest" class="mp-cheapest">{{ row.billingMode === 'token' || !row.billingMode ? '最低基准价' : '同单位最低价' }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="提供商" min-width="120">
-            <template #default="{ row }">
-              <a v-if="row.website" class="mp-site" :href="row.website" target="_blank" rel="noopener noreferrer">{{ row.provider || '未标注' }} ↗</a>
-              <span v-else>{{ row.provider || '未标注' }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="计费" width="90">
-            <template #default="{ row }">{{ billingLabel(row.billingMode) }}</template>
-          </el-table-column>
-          <el-table-column label="输入 $/M" width="100" align="right">
-            <template #default="{ row }">{{ fmtPrice(row.input) }}</template>
-          </el-table-column>
-          <el-table-column label="输出 $/M" width="100" align="right">
-            <template #default="{ row }">{{ fmtPrice(row.output) }}</template>
-          </el-table-column>
-          <el-table-column label="缓存读 $/M" width="110" align="right">
-            <template #default="{ row }">{{ fmtPrice(row.cacheHit) }}</template>
-          </el-table-column>
-          <el-table-column label="缓存写 $/M" width="110" align="right">
-            <template #default="{ row }">{{ fmtPrice(row.cacheWrite) }}</template>
-          </el-table-column>
-          <el-table-column label="非 token 单位价" width="140" align="right">
-            <template #default="{ row }">{{ row.perRequestPrice != null ? `${fmtPrice(row.perRequestPrice)} ${unitSuffix(row.billingMode)}` : '—' }}</template>
-          </el-table-column>
-          <el-table-column label="档位" width="80" align="center">
-            <template #default="{ row }">{{ tiersOf(asQuote(row)).length > 1 ? `共 ${tiersOf(asQuote(row)).length} 档` : '—' }}</template>
-          </el-table-column>
-          <el-table-column label="峰值" width="80" align="center">
-            <template #default="{ row }">{{ peakText(asQuote(row)) ? '有' : '—' }}</template>
-          </el-table-column>
-          <el-table-column label="来源" min-width="100">
-            <template #default="{ row }">{{ sourceLabel(row.source) }}</template>
-          </el-table-column>
-          <el-table-column label="明细" width="90" fixed="right">
-            <template #default="{ row }">
-              <ReButton link type="primary" aria-haspopup="dialog" :aria-label="`查看 ${row.model} 完整报价明细`" @click="toggleExpand(row.model)">查看明细</ReButton>
-            </template>
-          </el-table-column>
-        </el-table>
+        <ReTable
+          :data="pricingTableRows"
+          :columns="pricingColumns"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 640 }"
+          :settings="{ border: false, stripe: true }"
+          table-id="ai-model-pricing"
+          class="mp-table"
+        >
+          <template #col-model="{ row }">
+            <span class="mp-table__model" :title="String(row.model ?? '')">{{ row.model }}</span>
+            <span v-if="row.cheapest" class="mp-cheapest">{{ row.billingMode === 'token' || !row.billingMode ? '最低基准价' : '同单位最低价' }}</span>
+          </template>
+          <template #col-provider="{ row }">
+            <a v-if="row.website" class="mp-site" :href="row.website as string" target="_blank" rel="noopener noreferrer">{{ row.provider || '未标注' }} ↗</a>
+            <span v-else>{{ row.provider || '未标注' }}</span>
+          </template>
+          <template #col-billing="{ row }">{{ billingLabel(row.billingMode as string | null | undefined) }}</template>
+          <template #col-input="{ row }">{{ fmtPrice(row.input as number | null) }}</template>
+          <template #col-output="{ row }">{{ fmtPrice(row.output as number | null) }}</template>
+          <template #col-cacheHit="{ row }">{{ fmtPrice(row.cacheHit as number | null) }}</template>
+          <template #col-cacheWrite="{ row }">{{ fmtPrice(row.cacheWrite as number | null) }}</template>
+          <template #col-unitPrice="{ row }">{{ row.perRequestPrice != null ? `${fmtPrice(row.perRequestPrice as number)} ${unitSuffix(row.billingMode as string | null | undefined)}` : '—' }}</template>
+          <template #col-tiers="{ row }">{{ tiersOf(asQuote(row as TableRow)).length > 1 ? `共 ${tiersOf(asQuote(row as TableRow)).length} 档` : '—' }}</template>
+          <template #col-peak="{ row }">{{ peakText(asQuote(row as TableRow)) ? '有' : '—' }}</template>
+          <template #col-source="{ row }">{{ sourceLabel(String(row.source ?? '')) }}</template>
+          <template #col-detail="{ row }">
+            <ReButton layout="square" icon="View" tip="查看完整报价明细" :aria-label="`查看 ${String(row.model ?? '')} 完整报价明细`" type="primary" aria-haspopup="dialog" @click="toggleExpand(String(row.model ?? ''))" />
+          </template>
+        </ReTable>
       </section>
 
       <!-- 加载更多（分页追加） -->
@@ -352,6 +338,8 @@ import { modelMetricsApi } from '@/services/javaApi'
 import ReButtonGroup from '@repo/ui/re-button-group'
 import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
+import ReTable from '@repo/ui/re-table'
+import type { ReTableColumn } from '@repo/ui/re-table'
 
 /** 分档计价的一档（后端已折算 USD/百万 token；按次价保留 USD/次） */
 interface PriceTier {
@@ -765,6 +753,25 @@ type TableRow = ProviderQuote & { model: string; band: string | null }
 const tableRows = computed<TableRow[]>(() =>
   models.value.flatMap(m => m.providers.map(q => ({ ...q, model: m.model, band: m.band }))),
 )
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份展平数据，不做分页截断） */
+const pricingTableRows = computed(() => tableRows.value as unknown as Array<Record<string, unknown>>)
+
+/** 列定义与原 el-table 逐列对齐；明细列改为方形按钮，操作列宽随单枚按钮固定 */
+const pricingColumns: ReTableColumn[] = [
+  { prop: 'model', label: '模型', slot: 'model', minWidth: 200 },
+  { prop: 'provider', label: '提供商', slot: 'provider', minWidth: 120 },
+  { prop: 'billing', label: '计费', slot: 'billing', width: 90 },
+  { prop: 'input', label: '输入 $/M', slot: 'input', width: 100, align: 'right' },
+  { prop: 'output', label: '输出 $/M', slot: 'output', width: 100, align: 'right' },
+  { prop: 'cacheHit', label: '缓存读 $/M', slot: 'cacheHit', width: 110, align: 'right' },
+  { prop: 'cacheWrite', label: '缓存写 $/M', slot: 'cacheWrite', width: 110, align: 'right' },
+  { prop: 'unitPrice', label: '非 token 单位价', slot: 'unitPrice', width: 140, align: 'right' },
+  { prop: 'tiers', label: '档位', slot: 'tiers', width: 80, align: 'center' },
+  { prop: 'peak', label: '峰值', slot: 'peak', width: 80, align: 'center' },
+  { prop: 'source', label: '来源', slot: 'source', minWidth: 100 },
+  { prop: 'detail', label: '明细', slot: 'detail', width: 50, fixed: 'right', align: 'right' },
+]
 
 const SOURCE_LABELS: Record<string, string> = {
   metrics: '指标库',
