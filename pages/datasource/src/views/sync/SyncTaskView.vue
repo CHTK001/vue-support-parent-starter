@@ -1359,6 +1359,30 @@ import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReAlert } from "@repo/u
 import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReTag from "@repo/ui/re-tag";
+import {
+  cronDesc,
+  cronShort,
+  evBarPctOf,
+  evMessageOf,
+  fmtNum,
+  formatCost,
+  laneCostText as laneCostTextPure,
+  normTime,
+  parseRunTime,
+  percentile,
+  shortTime,
+  sourceFull as sourceFullPure,
+  sourceLabel as sourceLabelPure,
+  sourceTableName as sourceTableNamePure,
+  sourceTypeLabel,
+  statusOf as statusOfPure,
+  statusTagTone as statusTagTonePure,
+  statusText as statusTextPure,
+  sumNum,
+  targetSchemaOf,
+  timeOf,
+  writeModeTagType,
+} from "./syncTaskDisplay";
 
 defineOptions({ name: "SyncTaskView" });
 
@@ -2043,28 +2067,15 @@ const dsName = (id?: number | null): string => {
 /**
  * 任务源的一句话描述（按源类型给不同内容）
  *
- * <p>列表里原本只有一列「源 SQL」，换成文件/目录/HTTP 后那列会大面积空白，
- * 这里统一收成「类型前缀 + 定位信息」，一眼能看出这个任务从哪儿取数。</p>
- *
- * @param row 任务
+ * <p>纯逻辑在 {@code syncTaskDisplay}；页面只负责把数据源台账解析成名称传入。</p>
  */
-const sourceLabel = (row: SyncTask): string => {
-  const type = (row.syncTaskSourceType || "JDBC") as SourceType;
-  switch (type) {
-    case "JDBC":
-      return `${dsName(row.syncTaskSourceDatasourceId)} · ${row.syncTaskSourceSql || "-"}`;
-    case "FILE":
-      return `文件 · ${row.syncTaskSourcePath || "-"}`;
-    case "DIR":
-      return `文件夹 · ${row.syncTaskSourcePath || "-"}`;
-    case "HTTP_JSON":
-      return `HTTP-JSON · ${row.syncTaskSourcePath || "-"}`;
-    case "HTTP_HTML":
-      return `HTTP-HTML · ${row.syncTaskSourcePath || "-"}`;
-    default:
-      return "-";
-  }
-};
+const sourceLabel = (row: SyncTask): string => sourceLabelPure(row, dsName);
+
+/** 源侧完整描述（拓扑节点 / 工作台副标题的 title） */
+const sourceFull = (row: SyncTask): string => sourceFullPure(row, dsName);
+
+/** 源侧名称（数据流向 chip 的正文） */
+const sourceTableName = (row: SyncTask): string => sourceTableNamePure(row, dsName);
 
 /**
  * 写入模式中文
@@ -2152,62 +2163,9 @@ const writeModesFor = (target: TargetForm): SyncWriteMode[] => {
 };
 /** 运行中的任务：本地点击「立即执行」期间标记，后端无 RUNNING 状态字段 */
 const runningIds = ref<Set<number>>(new Set());
-/** 任务状态归类 */
+/** 任务状态归类（纯逻辑在 syncTaskDisplay；运行标记由页面传入） */
 function statusOf(row: SyncTask): Exclude<StatusKey, "all"> {
-  // 执行中优先于启用态：停用只代表没有定时调度，手动「立即执行」照常可跑，
-  // 因此停用任务执行期间也必须计入「运行中」，否则 KPI 与分段计数会漏掉它。
-  if (runningIds.value.has(row.id)) return "running";
-  if (row.syncTaskEnabled !== 1) return "disabled";
-  if (row.syncTaskLastStatus === "SUCCESS") return "success";
-  if (row.syncTaskLastStatus) return "failed";
-  // 启用但从未执行：算「成功」会让成功率虚高，算「失败」会误报，统一归入成功之外的独立态
-  return "success";
-}
-/** 解析后端的时间字符串（yyyy-MM-dd HH:mm:ss 或 ISO），无法解析返回 null */
-function parseRunTime(v?: string | null): number | null {
-  if (!v) return null;
-  const t = Date.parse(v.includes("T") ? v : v.replace(" ", "T"));
-  return Number.isNaN(t) ? null : t;
-}
-/**
- * Spring 6 段 cron → 中文一句话（定时列第二行，UI 图里的「每 5 分钟」）。
- *
- * <p>只解析演示数据里出现的形状（秒 分 时 日 月 周），不追求完整 cron 语义：
- * 其它形状原样回显 cron，不伪造中文。</p>
- *
- * @param expr cron 表达式
- */
-function cronDesc(expr?: string | null): string {
-  const raw = (expr || "").trim().split(/\s+/);
-  // Quartz/Spring 常见第 7 段是年份（如 "2099"）：中文描述只看前 6 段的调度语义
-  const parts = raw.length === 7 ? raw.slice(0, 6) : raw;
-  if (parts.length !== 6) return "";
-  const [sec, min, hour, dom, mon, dow] = parts;
-  if (sec === "0" && dom === "*" && mon === "*" && dow === "?") {
-    if (min !== "*" && hour === "*") {
-      const stepMin = /^0\/(\d+)$/.exec(min);
-      if (stepMin) return `每 ${stepMin[1]} 分钟`;
-    }
-    if (/^\d+$/.test(min) && hour === "*") return `每 1 小时`;
-    if (/^\d+$/.test(min) && /^\d+$/.test(hour)) return `每天 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-    if (/^\d+$/.test(min) && /^0\/(\d+)$/.test(hour)) return `每 ${/^0\/(\d+)$/.exec(hour)![1]} 小时`;
-  }
-  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && /^\d+$/.test(dom) && mon === "*" && dow === "?") {
-    return `每月 ${dom} 日 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-  }
-  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && dom === "?" && mon === "*" && /^\d+$/.test(dow)) {
-    return `每周${"日一二三四五六"[Number(dow) % 7]} ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-  }
-  return "";
-}
-
-/**
- * cron 显示用短式：7 段（带年份）只显示前 6 段调度语义，全文落在 title。
- * @param expr cron 表达式
- */
-function cronShort(expr?: string | null): string {
-  const raw = (expr || "").trim().split(/\s+/);
-  return (raw.length === 7 ? raw.slice(0, 6) : raw).join(" ");
+  return statusOfPure(row, runningIds.value);
 }
 
 /** 失败任务（全量口径：横幅与全部重试的输入，不随筛选跳动） */
@@ -2231,83 +2189,10 @@ const retryAllFailed = async (): Promise<void> => {
     retryingAll.value = false;
   }
 };
-/** 写入模式标签色：追加=success / 覆盖=warning / Upsert=primary / 其它=info */
-function writeModeTagType(code?: string | null): "success" | "warning" | "primary" | "info" {
-  const c = (code || "").toUpperCase();
-  if (c === "INSERT") return "success";
-  if (c === "OVERWRITE" || c === "REPLACE") return "warning";
-  if (c === "UPSERT") return "primary";
-  return "info";
-}
-/** 耗时文本：ms → 人类可读（图中口径：秒级 + 两位小数） */
-function formatCost(ms?: number | null): string {
-  if (ms == null) return "—";
-  const v = Number(ms);
-  if (!Number.isFinite(v)) return "—";
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 60_000) return `${(v / 1000).toFixed(2)}s`;
-  return `${Math.floor(v / 60_000)}m${Math.round((v % 60_000) / 1000)}s`;
-}
-/** 源类型中文标签（用于拓扑/工作台的源侧副标题） */
-function sourceTypeLabel(row: SyncTask): string {
-  const t = (row.syncTaskSourceType || "JDBC").toUpperCase();
-  switch (t) {
-    case "JDBC": return "数据源";
-    case "FILE": return "文件";
-    case "DIR": return "文件夹";
-    case "HTTP_JSON": return "HTTP-JSON";
-    case "HTTP_HTML": return "HTTP-HTML";
-    default: return t;
-  }
-}
-/** 源侧完整描述（拓扑节点 / 工作台副标题的 title） */
-function sourceFull(row: SyncTask): string {
-  return sourceLabel(row);
-}
-/** 源侧名称（数据流向 chip 的正文） */
-function sourceTableName(row: SyncTask): string {
-  const t = (row.syncTaskSourceType || "JDBC").toUpperCase();
-  if (t === "JDBC") {
-    // 从 SELECT ... FROM x 里取表名，取不到就退回数据源名
-    const m = /from\s+[`"]?([\w.]+)[`"]?/i.exec(row.syncTaskSourceSql || "");
-    return m ? m[1] : dsName(row.syncTaskSourceDatasourceId);
-  }
-  const p = row.syncTaskSourcePath || "";
-  const seg = p.split(/[\\/]/).filter(Boolean);
-  return seg.length ? seg[seg.length - 1] : sourceTypeLabel(row);
-}
+// 写入模式标签色、耗时文案、源类型/源描述等纯展示逻辑已抽到 syncTaskDisplay，
+// 页面只保留需要台账状态的适配（sourceLabel/sourceFull/sourceTableName 在上文 dsName 旁）。
 
 // ==================== 四层视图：真实数据聚合 ====================
-
-/** 求和（跳过 null：存量日志行没有计数） */
-function sumNum(values: Array<number | null | undefined>): number {
-  return values.reduce<number>((acc, v) => acc + (v == null ? 0 : Number(v) || 0), 0);
-}
-/** 千分位；null 显示「—」 */
-function fmtNum(v?: number | null): string {
-  return v == null ? "—" : v.toLocaleString();
-}
-/** 百分位（P95 用；空数组返回 null，不伪造 0） */
-function percentile(values: number[], p: number): number | null {
-  if (!values.length) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
-  return sorted[idx];
-}
-/** 后端时间串统一成 "yyyy-MM-dd HH:mm:ss"（兼容 ISO 的 T 分隔） */
-function normTime(v?: string | null): string {
-  return (v || "").replace("T", " ");
-}
-/** MM-DD HH:mm（工作台「最近执行」用） */
-function shortTime(v?: string | null): string {
-  const s = normTime(v);
-  return s.length >= 16 ? s.slice(5, 16) : s || "—";
-}
-/** HH:mm:ss（流水行时刻） */
-function timeOf(v?: string | null): string {
-  const s = normTime(v);
-  return s.length >= 19 ? s.slice(11, 19) : s || "—";
-}
 
 /** 时间窗起点（今日 = 本地零点；近 N 日 = 当前时刻往前推） */
 const windowStartMs = computed(() => {
@@ -2401,19 +2286,9 @@ const targetWriteTop = computed(() => {
 const laneRows = computed(() => (lanesExpanded.value ? tasks.value : tasks.value.slice(0, 5)));
 const hiddenLaneCount = computed(() => Math.max(0, tasks.value.length - laneRows.value.length));
 const disabledLaneNames = computed(() => tasks.value.filter(t => t.syncTaskEnabled !== 1).map(t => t.syncTaskName));
-/** 目标表节点的 Schema 徽标（表名带库前缀时取前缀） */
-function targetSchemaOf(row: SyncTask): string {
-  const table = row.syncTaskTargetTable || "";
-  const dot = table.indexOf(".");
-  return dot > 0 ? table.slice(0, dot).toUpperCase() : "TABLE";
-}
-/** 拓扑任务节点的耗时：只给「有信息量」的三种状态；停用 / 未执行已有灰点与标签，不再重复占宽 */
+/** 拓扑任务节点的耗时（纯逻辑在 syncTaskDisplay；运行标记由页面传入） */
 function laneCostText(row: SyncTask): string {
-  const st = statusOf(row);
-  if (st === "running") return "执行中";
-  if (st === "disabled") return "";
-  if (!row.syncTaskLastStatus) return "";
-  return formatCost(row.syncTaskLastCostMs);
+  return laneCostTextPure(row, runningIds.value);
 }
 
 /** ③ 24h 密度条：优先用后端统计的逐小时分布，没有就退回本地最近 24h 桶 */
@@ -2478,20 +2353,11 @@ const streamGroups = computed(() => {
 /** 时间窗内最大耗时（流水行进度条的横向口径） */
 const windowMaxCost = computed(() => Math.max(1, ...windowRuns.value.map(r => r.costMs ?? 0)));
 function evBarPct(ev: SyncTaskRunLogItem): number {
-  return Math.min(100, Math.max(3, Math.round(((ev.costMs ?? 0) / windowMaxCost.value) * 100)));
+  return evBarPctOf(ev, windowMaxCost.value);
 }
-/** 流水行的附加说明：成功给行数概览；失败优先用任务行的最新错误（仅当这条就是最新一次），
-    存量记录没有读写行数时不再补一行「— → —」噪音 */
+/** 流水行的附加说明（纯逻辑在 syncTaskDisplay；任务回查仍走页面台账） */
 function evMessage(ev: SyncTaskRunLogItem): string {
-  const rows = ev.readCount == null && ev.writeCount == null
-    ? ""
-    : `读 ${ev.readCount ?? "—"} / 写 ${ev.writeCount ?? "—"} 行`;
-  if (ev.status === "SUCCESS") return rows || "执行成功";
-  const task = tasks.value.find(t => t.id === ev.taskId);
-  const msg = task && normTime(task.syncTaskLastRunTime) === normTime(ev.runTime) && task.syncTaskLastMessage
-    ? task.syncTaskLastMessage
-    : "执行失败";
-  return rows ? `${msg} · ${rows}` : msg;
+  return evMessageOf(ev, tasks.value.find(t => t.id === ev.taskId));
 }
 /** 这条执行对应的任务此刻是否仍在跑（本地标记，后端无 RUNNING 列） */
 function isRunningEv(ev: SyncTaskRunLogItem): boolean {
@@ -2530,20 +2396,12 @@ const onSelectedEnabled = (value: string | number | boolean): void => {
   const task = selectedTask.value;
   if (task) void toggle(task, !!value);
 };
-/** 状态文案与色调（拓扑 / 工作台 / 待处理共用一套） */
+/** 状态文案与色调（拓扑 / 工作台 / 待处理共用一套；纯逻辑在 syncTaskDisplay） */
 function statusText(row: SyncTask): string {
-  const st = statusOf(row);
-  if (st === "running") return "运行中";
-  if (st === "failed") return "失败";
-  if (st === "disabled") return "停用";
-  return row.syncTaskLastStatus ? "成功" : "未执行";
+  return statusTextPure(row, runningIds.value);
 }
 function statusTagTone(row: SyncTask): string {
-  const st = statusOf(row);
-  if (st === "failed") return "err";
-  if (st === "running") return "info";
-  if (st === "disabled") return "muted";
-  return row.syncTaskLastStatus ? "success" : "muted";
+  return statusTagTonePure(row, runningIds.value);
 }
 
 /** 选中任务的耗时趋势（后端最近 14 次落盘执行，升序）；切换任务时旧响应不再覆盖新任务 */
