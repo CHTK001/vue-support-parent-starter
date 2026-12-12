@@ -7,11 +7,11 @@
 -->
 
 <template>
-  <div v-if="loading && !doc" class="cs-loading">
+  <div v-if="!doc && !errorText" class="cs-loading">
     <ReLoader :loading="true" text="正在打开分享文档…" fullscreen />
   </div>
   <div v-else-if="!doc" class="cs-error">
-    <span>文档不存在或已删除</span>
+    <span>{{ errorText || "文档不存在或已删除" }}</span>
   </div>
   <div v-else class="cs-page">
     <div class="cs-bar">
@@ -19,7 +19,7 @@
       <span class="cs-name">{{ doc.fileName }}</span>
       <span class="cs-meta">{{ doc.path || "根目录" }} · {{ visibilityLabel(doc) }} · v{{ doc.version }}</span>
     </div>
-    <div class="cs-body" v-if="!loading">
+    <div class="cs-body" v-if="contentReady">
       <FileCollabEditor
         v-if="doc.type === 'excel' || doc.type === 'word'"
         :key="doc.id"
@@ -55,6 +55,9 @@ const FileCollabEditor = defineAsyncComponent(() => import("../components/collab
 const route = useRoute();
 const doc = ref<FileCollabInfo | null>(null);
 const loading = ref(true);
+const errorText = ref("");
+/** 详情是否已到（含快照）。元数据先到时为 false：只渲标题栏，正文区继续加载。 */
+const contentReady = ref(false);
 /** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
 const hubSeqPromise = ref<Promise<number> | null>(null);
 
@@ -90,25 +93,28 @@ async function loadDoc(rawId: unknown): Promise<void> {
   const token = ++loadToken;
   doc.value = null;
   hubSeqPromise.value = null;
+  contentReady.value = false;
+  errorText.value = "";
   if (!id) {
     loading.value = false;
     return;
   }
   loading.value = true;
+  const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
+  // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
+  hubSeqPromise.value = consumePrefetchedHubSeq(id)
+    ?? getFileCollabHubState(id)
+      .then((state) => state.snapshotSeq ?? 0)
+      .catch(() => 0);
+  // 元数据先行：详情一到先渲标题栏，loading 保持 true 直到快照就绪再挂编辑器
   try {
-    // 关键修复：office 的 hub 态在详情请求发起的同时立即发出（不再等详情返回），
-    // 否则预取落空时要等详情（大快照）回来才发 hub，串行两次 RTT。
-    const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-    // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
-    hubSeqPromise.value = consumePrefetchedHubSeq(id)
-      ?? getFileCollabHubState(id)
-        .then((state) => state.snapshotSeq ?? 0)
-        .catch(() => 0);
     const detail = await detailRequest;
     if (token !== loadToken) return;
     doc.value = detail;
-  } catch {
+    contentReady.value = true;
+  } catch (e) {
     if (token !== loadToken) return;
+    errorText.value = (e as Error)?.message ?? "";
     doc.value = null;
   } finally {
     if (token === loadToken) {
