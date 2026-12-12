@@ -1,9 +1,9 @@
 <!--
   钱包管理页（账户为主面，无页签）。
 
-  <p>真实对接 /api/wallet/*：账户分页（GET /wallet/account/page，后端未部署时显示
-  「后端未支持全部账户列表」空态，不做前端聚合伪造）、账户充值、钱包流水分页、
-  钱包订单分页/详情/新建（充值/转账/提现）。全部为后端契约端点，无 mock。</p>
+  <p>真实对接 /api/wallet/*：账户分页（GET /wallet/account/page）、账户充值、钱包流水分页、
+  钱包订单分页/详情/新建（充值/转账/提现）。端点缺失（404/405）时显示「后端未支持全部账户列表」
+  空态，其余失败走错误态与重试，不做前端聚合伪造。</p>
 
   <p>「钱包流水」「钱包订单」不再作为独立页签：钱包订单已并入订单管理页，流水与
   消费订单收敛进账户详情抽屉。UI 只显示名称（商户/用户），缺失显示占位，不回退裸 ID。</p>
@@ -126,12 +126,17 @@ const accountsReady = ref(false);
 function isUnsupportedEndpoint(error: unknown): boolean {
   const err = error as {
     status?: number;
+    statusCode?: number;
+    code?: string | number;
     response?: { status?: number };
     message?: string;
   };
-  const status = err?.status ?? err?.response?.status;
-  if (status === 404) return true;
-  return /404|不存在|未找到|未支持|not\s*found/i.test(String(err?.message ?? ""));
+  const status = err?.status ?? err?.statusCode ?? err?.response?.status;
+  // 只有端点缺失（404）或方法不匹配（405）才算「后端未支持」；
+  // 其余错误（含 5xx）是真实失败，走 loadError 与重试，不冒充未部署。
+  if (status === 404 || status === 405) return true;
+  if (typeof status === "number") return false;
+  return /未部署|not implemented|no mapping|resource not found/i.test(String(err?.message ?? ""));
 }
 
 async function loadPage({
@@ -403,6 +408,7 @@ function openRecharge(row: WalletAccountVO | null): void {
 }
 
 async function submitRecharge(): Promise<void> {
+  if (rechargeSubmitting.value) return;
   const target = rechargeTarget.value;
   if (!target) return;
   if (!rechargeForm.amount) {
@@ -506,6 +512,7 @@ function openCreate(kind: "recharge" | "transfer" | "withdraw"): void {
 }
 
 async function submitCreate(): Promise<void> {
+  if (createSubmitting.value) return;
   const merchantId = Number(createForm.merchantId);
   const userId = Number(createForm.userId);
   if (!merchantId || !userId || !createForm.amount) {
@@ -1090,7 +1097,7 @@ const detailAccountName = computed(() => {
       width="520px"
       destroy-on-close
     >
-      <el-form label-width="130px">
+      <el-form label-width="130px" :disabled="rechargeSubmitting">
         <ReFormItem label="充值金额" required>
           <ReInput
             v-model="rechargeForm.amount"
@@ -1120,10 +1127,11 @@ const detailAccountName = computed(() => {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="rechargeVisible = false">取消</ReButton>
+        <ReButton :disabled="rechargeSubmitting" @click="rechargeVisible = false">取消</ReButton>
         <ReButton
           type="primary"
           :loading="rechargeSubmitting"
+          :disabled="rechargeSubmitting"
           @click="submitRecharge"
           >确认充值</ReButton
         >
@@ -1137,7 +1145,7 @@ const detailAccountName = computed(() => {
       width="520px"
       destroy-on-close
     >
-      <el-form label-width="130px">
+      <el-form label-width="130px" :disabled="createSubmitting">
         <ReFormItem label="商户" required>
           <PayMerchantSelect
             v-model="createForm.merchantId"
@@ -1231,10 +1239,11 @@ const detailAccountName = computed(() => {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="createVisible = false">取消</ReButton>
+        <ReButton :disabled="createSubmitting" @click="createVisible = false">取消</ReButton>
         <ReButton
           type="primary"
           :loading="createSubmitting"
+          :disabled="createSubmitting"
           @click="submitCreate"
           >确认</ReButton
         >

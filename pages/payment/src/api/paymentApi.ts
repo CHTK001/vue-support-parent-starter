@@ -1047,8 +1047,9 @@ export async function fetchWalletAccount(merchantId: number, userId: number): Pr
 /**
  * 钱包账户分页（GET /wallet/account/page）。
  *
- * <p>后端 `WalletAccountService.pageAccounts(pageNum, pageSize, merchantId)` 已实现，但 HTTP
- * 端点未暴露时该请求返回 404 —— 页面据此显示「后端未支持全部账户列表」空态，不做前端聚合伪造。</p>
+ * <p>后端 `WalletAccountController.pageAccounts` 已暴露真实端点，返回
+ * `WalletAccountPageVO`（与前端 `WalletAccountVO` 字段对齐）。仅端点缺失
+ * （404/405）时页面显示「后端未支持全部账户列表」；5xx 等真实失败走错误态。</p>
  */
 export async function fetchWalletAccountPage(params: PageQuery & {
   merchantId?: number;
