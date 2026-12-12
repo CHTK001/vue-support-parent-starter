@@ -31,6 +31,14 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **ReRibbon** 已有 `type`（primary/success/warning/danger/info）与 `color`，无需新增。
 - **ReDialog layout="settings"**（2026-12-11）：设置面板已抽到 `ReDialog/settings/SettingsPanel.vue`（含 `ReSettingRow.vue` / `types.ts`），`ReDialog` 新增 `layout="settings"` + `settings` 数据 prop（sections/active/searchable/searchPlaceholder/emptyText/bodyHeight）与 `settings-active / settings-row / settings-reset` 事件；`ReSettingsDialog` 已**物理删除**（组件目录、install、uiAll、demos、catalog、package.json 导出全部清理），统一改用 `ReDialog layout="settings"`。
 
+## 输入边框与 placeholder（禁改，2026-12-12 用户定版）
+
+- **边框样式与 placeholder CSS 不允许修改**。任何会话/组件不得私自改以下口径；确需变更必须先经用户明确同意：
+  - Modern 输入外框：`packages/ui/src/components/shared/modern-vars.css` 的 `--rm-border` / `--rm-bg`；`ReInput/layouts/Modern.vue` 的 `.rm-input-wrap`（1px 边框、静止态边框色、聚焦态只换边框色不变粗）。
+  - 全局输入静止态令牌：`packages/ui/src/components/shared/re-inputs.css` 的 `--rm-input-rest-border: var(--rm-border)` 与 `--rm-input-rest-shadow: none`。
+  - placeholder：Modern 输入的 `::placeholder`（`.rm-input__inner` / `.rm-input__textarea`，色 `--rm-text-disabled`，字重 400）与 EP 原生控件的 `--el-text-color-placeholder`（`packages/theme/src/themes/koi/styles/element.scss`，AA 校准值）均不得在本仓页面级覆盖。
+- **当前已知视觉事实（不要误判为“没边框”而去加粗）**：亮色下边框令牌解析为 `--border-default: #e3e6ef`（`packages/theme/src/styles/tokens.css`），在白底弹窗上对比极低，`ReInput layout="modern"` 的单行/多行外框会看起来像没边框；`ReInputNumber` 因左右步进按钮显得有框，原生 `el-select` 则靠 `pages/system/src/styles/system-page.css` 的 `.rm-dialog .el-select__wrapper` 内阴影规则显得有框。这是既定浅色令牌的观感，不是样式丢失；页面级不得用 `!important` 边框/阴影/placeholder 覆盖去“修复”它。
+
 ## dev server 起不来先查磁盘（2026-12-08 实证）
 
 - **现象**：vite 的 HTTP 请求全部 200，`/src/main.ts` 也能取到，但应用**永不挂载**——`#app` children=0、`#app-loader` 常驻、浏览器控制台报 `Failed to fetch dynamically imported module: .vite-cache/deps/framework-XXXX.js`，随后 `.vite-cache/deps` 目录消失或只剩 `deps_temp*`。
@@ -84,6 +92,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **面向用户的界面一律显示业务名称**：列表列、详情抽屉、筛选下拉、浮层、提示、图表标签、导出内容都不得把 `merchantId` / `userId` / `channelId` / `productId` / `templateId` 等内部标识当作展示文本。内部标识只用于请求参数、对象 key、路由参数与比较。
 - **名称取不到就明确占位，不拿 ID 冒名**：显示「商户信息不可用 / 用户信息不可用 / 渠道信息不可用」这类占位，并保持可辨识；禁止回退成裸 ID。名称补齐沿用后端已返回的 `merchantName` / `channelName` 或 `UserQuery` 契约（`nickname（username）` 口径，与优惠券翻译同源）。
 - **编号只展示业务编号**：订单号、券码、流水号可以展示；数据库主键不展示。选择器的 `value` 用 ID、`label` 用名称，回显必须是名称。
+- **数据湖五页批次 1 整改（2026-12-12）**：订阅/编排两页由裸 `ElTable` 换 `ReTable`（`table-id` 分别为 `datalake-subscriptions`/`datalake-pipelines`，内置搜索区 `showRefreshBtn:false` + 关键字/状态或 Sink 筛选走前端过滤，行内操作统一 `ReButton layout="square"`）；三页补首载骨架（`bootstrapped` 区分未取与为空，骨架是独立类名 + `prefers-reduced-motion`）；总览链路动画改为「计数较上一帧增长才点亮」的真实流量驱动（不再按 tick 轮播假动画），SSE 断线加指数退避重连（2s→32s 封顶）+ 5s 轮询兜底；服务配置「保存（停止态）」在服务运行中时先确认、停失败不再静默吞。**ReTable 回归坑**：展开行默认是 vxe 引擎，展开图标是 `.vxe-table--expand-btn`（不是 `.el-table__expand-icon`），真实点击须 `mousedown+mouseup+click` 三连发（只发 click 不展开）。
 - **验收断言**：页面可见文本中不出现「裸 ID 当名称」；缺名称时断言占位文案而不是断言 ID。
   - OAuth 凭据中心的右检视曾显示 `归属 2`（`sysUserId` 原值），已改为「本人 / 部署级共享」；新增字段或新页面时同样要检查 `owner` 这类内部标识不得直接上屏。
 
@@ -431,3 +440,5 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 **性能详情下钻（2026-12-11）**：`HostDetailView` 的性能区顶部用 `ReSegmented`（`perfView = overview | detail`）在「总览五卡」与「详情下钻」间切换；详情壳是 `ProfilePerformanceDetail.vue`（左侧 168px 指标栏带当前读数，右侧按指标渲染），子视图在 `components/profile/perf-detail/`（`PerfDetailCpu/Memory/Disk/Net/Gpu.vue` + 共享 `model.ts` 的 `PerfModel` 与 `fmtRate/fmtMb/fmtFreq/fmtUptime`）。**父子共用一份 `perfModel` computed**（由 `HostDetailView` 从既有 ref 派生），子视图不发请求、不二次换算，保证总览卡与详情页读数同源；`disks` 取不到分区时回落台账 `serverHostDiskGb/Usage` 合成一条，不显示「0 个分区」。**实证数据（host 68）**：CPU 每核 4 根条 + 内核/逻辑处理器/1.19 GHz/89.1℃/句柄/1 天 05:23 运行时间；内存构成条 97.7%（使用中 / 可用 / 已缓存通道未提供）+ 分页缓冲 14070/17126 MB；磁盘 C: 79.3% 103.1/130.1 GB、D: 78.9% 84.5/107.2 GB，SMART 明写「需管理员权限，当前通道未提供」；网络折叠 WFP/QoS 变体后 6 个适配器（`Realtek 8822CE Wireless` 已连接 172.16.9.194 115.6 Mbps）；GPU 型号 `Intel(R) UHD Graphics`、占用/温度/功耗/显存全「通道未提供」。**踩坑**：`loadSpecDisks()` 只在 `onMounted` 调一次，首轮请求失败（后端冷启/代理抖动）后分区永远空，已在 `applyHostRecord` 里加「台账成功且分区为空就补取一次」。
 
 **服务 / 启动项 / 连接三张表也接上了行右键（2026-12-11）**：共用 `components/profile/useRowContextMenu.ts`（`menu{visible,x,y,row}` + `open/close` + `copyText` 兜底 `execCommand`），菜单渲染仍是被测过的 `@repo/ui/re-context-menu`（`ReContextMenu`）。三套动作：**服务**「启动 / 停止 / 重启（按 `stateOf` 与 `busyKey` 启停，灰项不给点）+ 查看详情 + 复制（服务名 / 显示名称 / PID）+ 打开文件位置（远程主机禁用并写明原因）+ 刷新」；**启动项**「启用 / 禁用（复用既有 `toggle`）+ 复制（名称 / 命令路径 / 来源）+ 刷新」；**连接**「结束占用进程（沿用既有 `close` 事件，页面接确认框）+ 复制（本地地址 / 远程地址 / PID / 进程名）+ 查看进程详情（提示按 PID 去「进程」页检索）+ 刷新」。**hint 列放短词、完整说明放 `title`**（`hint` 列窄会截断，`title` 走浏览器原生 tooltip）。验证：真机右键三张表各开出对应菜单与子菜单（连接页 `复制 ▸ 本地地址 / 远程地址 / PID / 进程名`），截图 `temp/accept-shots/G1~G3`。
+
+**底部指标块（2026-12-12）**：`HostStatusMetrics.vue` 挂在主机详情底栏右侧，高度与既有底栏一致（`max-height:40px`，块本身不得被拉伸）——共享 8848 曾把整条底栏拉高到 401px，是因为 `.hsm-tile` 是 grid 且父级给了确定高度后自动行被摊开；定版写法是块 `align-self:center; align-content:center; max-height:36px`，浮层 Teleport 到 body 用 `position:fixed`（按块的 `getBoundingClientRect()` 算 `bottom`），避免溢出裁切。浮层「占用最高」必须排除空闲进程（`Idle` / `System Idle Process` / 系统空闲进程恒占满剩余 CPU，列进来会顶掉真实大户）。数据与总览卡同源（同一份 `perfModel` + 当次进程快照），跳「在性能页打开 / 查看历史」。
