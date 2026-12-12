@@ -20,7 +20,7 @@
     <!-- 工作区：ReLayout 侧栏 = 账号与文件夹树；主区 = 列表 + 阅读 -->
     <ReLayout
       class="fmail-layout"
-      title="邮箱"
+      title="邮箱管理"
       icon="Message"
       storage-key="fmail.layout.v1"
       :sidebar-width="230"
@@ -65,7 +65,7 @@
           <div class="fmail-side__overline">账号</div>
           <!-- 账号树：每个账号一个可折叠分组，组下是文件夹 -->
           <div
-            v-for="group in groups"
+            v-for="group in groups.accounts"
             :key="group.account.accountId"
             class="fmail-group"
           >
@@ -95,9 +95,9 @@
 
             <!-- 文件夹：当前账号才拉，其它账号显示「点开同步」 -->
             <div v-if="group.open" class="fmail-folders">
-              <template v-if="group.account.accountId === activeId && folders.length">
+              <template v-if="group.account.accountId === activeId && group.folders.length">
                 <button
-                  v-for="folder in folders"
+                  v-for="folder in group.folders"
                   :key="folder.key"
                   type="button"
                   class="fmail-folder"
@@ -119,12 +119,14 @@
           <div v-if="loading" class="fmail-side__loading">
             <ReLoading :loading="true" text="正在读取账号" />
           </div>
-          <div v-else-if="error && !groups.length" class="fmail-side__hint">
+          <div v-else-if="error && !groups.accounts.length" class="fmail-side__hint">
             <span>{{ error }}</span>
             <ReButton size="small" text icon="Refresh" @click="reload">重试</ReButton>
           </div>
-          <div v-else-if="!groups.length" class="fmail-side__hint">
-            没有可收发的账号，先去「账号资产」添加。
+          <div v-else-if="!groups.accounts.length" class="fmail-side__hint">
+            <span v-if="groups.keyword">没有匹配“{{ groups.keyword }}”的账号或文件夹。</span>
+            <span v-else>没有可收发的账号，先去「账号资产」添加。</span>
+            <ReButton v-if="groups.keyword" size="small" text icon="Refresh" @click="query = ''">清空搜索</ReButton>
           </div>
           </template>
           <div v-else class="fmail-side__hint">该功能后端未接入。</div>
@@ -216,13 +218,27 @@ const error = ref('');
 /** 路由上的账号 id */
 const activeId = computed(() => String(route.query.accountId ?? '').trim());
 
-/** 账号树（含折叠态） */
-const groups = computed(() =>
-  accounts.value.map(item => ({
-    account: item,
-    open: openGroups.value[item.accountId] ?? item.accountId === activeId.value,
-  })),
-);
+/** 账号树（按侧栏搜索词过滤账号；文件夹在展开后按名过滤） */
+const groups = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  const filteredAccounts = q
+    ? accounts.value.filter(item => [item.name, item.username, badgeOf(item)]
+      .filter(Boolean)
+      .some(v => String(v).toLowerCase().includes(q)))
+    : accounts.value;
+  const visibleFolders = q
+    ? folders.value.filter(folder => folder.name.toLowerCase().includes(q) || folder.key.toLowerCase().includes(q))
+    : folders.value;
+  return {
+    accounts: filteredAccounts.map(item => ({
+      account: item,
+      open: openGroups.value[item.accountId] ?? item.accountId === activeId.value,
+      folders: item.accountId === activeId.value ? visibleFolders : [],
+    })),
+    sourceCount: accounts.value.length,
+    keyword: q,
+  };
+});
 
 /** 空态标题 */
 const emptyTitle = computed(() => {

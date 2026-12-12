@@ -474,7 +474,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
         path: "/account/mailbox",
         name: "Mailbox",
         component: () => import("@pages/account/src/account/views/MailboxView.vue"),
-        meta: { title: "邮箱", icon: "Message", showLink: true, rank: 7 },
+        meta: { title: "邮箱管理", icon: "Message", showLink: true, rank: 7 },
       },
     ],
   },
