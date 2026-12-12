@@ -239,8 +239,8 @@ onMounted(async () => {
 
       <div v-if="loading && !loaded" class="pay-loading">正在加载钱包信息…</div>
       <div v-else-if="loadError" class="pay-error">
-          <span>{{ loadError }}</span>
-          <ReButton size="small" @click="loadOverview">重试</ReButton>
+        <span>{{ loadError }}</span>
+        <ReButton size="small" @click="loadOverview">重试</ReButton>
         </div>
       <template v-else>
         <ReDescriptions :column="2" border size="small" class="pay-desc pay-desc--bordered">

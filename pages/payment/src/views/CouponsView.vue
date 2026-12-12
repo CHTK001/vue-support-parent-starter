@@ -589,17 +589,17 @@ async function submitTemplate(): Promise<void> {
   templateSubmitting.value = true;
   try {
     const body = buildTemplateDTO();
+    const wasEditing = editingTemplateId.value != null;
     if (editingTemplateId.value == null) {
       await createCouponTemplate(body);
-      ElMessage.success("优惠券模板已创建");
     } else {
       await updateCouponTemplate(editingTemplateId.value, body);
-      ElMessage.success("优惠券模板已保存");
     }
     templateDialogVisible.value = false;
     await loadTemplates(
       editingTemplateId.value == null ? 1 : templatePageNo.value,
     );
+    ElMessage.success(wasEditing ? "优惠券模板已保存" : "优惠券模板已创建");
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : "保存优惠券模板失败",

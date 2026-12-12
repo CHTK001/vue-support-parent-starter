@@ -799,11 +799,11 @@ async function submitOperate(): Promise<void> {
             : undefined,
       });
     }
-    ElMessage.success(`${ACTION_TITLES[opAction.value]}成功`);
     opVisible.value = false;
     await load();
     if (detailVisible.value && detailRow.value?.id === row.id)
       await refreshDetail(row.id);
+    ElMessage.success(`${ACTION_TITLES[opAction.value]}成功`);
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "操作失败");
   } finally {

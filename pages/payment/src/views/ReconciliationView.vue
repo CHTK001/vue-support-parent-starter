@@ -263,11 +263,11 @@ async function submitRun(): Promise<void> {
       billDate: runForm.billDate || undefined,
     };
     const created = await runReconciliation(body);
-    ElMessage.success(`对账执行完成，生成 ${created.length} 张对账单`);
     runVisible.value = false;
     activeTab.value = "statements";
     await load(1);
     await loadDiffs(1);
+    ElMessage.success(`对账执行完成，生成 ${created.length} 张对账单`);
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "触发对账失败");
   } finally {

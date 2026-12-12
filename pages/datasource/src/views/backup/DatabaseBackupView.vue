@@ -1705,7 +1705,7 @@ function openRestore(row: BackupHistoryRow): void {
     return;
   }
   openRestoreWithScript(
-    deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "",
+    deriveScriptFile(row) || "",
     target.datasourceId ?? null,
     target.dbName,
   );
@@ -1797,7 +1797,7 @@ function openPreflight(row: BackupHistoryRow): void {
   }
   preflightTargetId.value = target.id;
   preflightDatasourceId.value = target.datasourceId ?? null;
-  preflightForm.scriptFile = deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "";
+  preflightForm.scriptFile = deriveScriptFile(row) || "";
   preflightForm.dryRun = false;
   preflightForm.verifyChecksum = true;
   preflightResult.value = null;

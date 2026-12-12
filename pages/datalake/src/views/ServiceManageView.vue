@@ -20,6 +20,9 @@ const liveRuntime = ref<Map<string, DlService["runtime"]>>(new Map());
 const liveAt = ref("");
 const streamFailed = ref(false);
 let stream: EventSource | undefined;
+let streamActive = true;
+let streamReconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let streamReconnectAttempts = 0;
 const loading = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
@@ -104,14 +107,31 @@ async function remove(service: DlService): Promise<void> {
 
 function openConfig(id: string): void { void router.push(`/datalake/services/${id}`); }
 function create(): void { void router.push("/datalake/services/new"); }
+function clearSearch(): void { keyword.value = ""; runningFilter.value = ""; }
 
-/** SSE：与总览同源，2 秒一帧 services 快照；失败关流（不轮询，下次激活重连） */
+/** SSE：与总览同源，2 秒一帧 services 快照；断开后指数退避重连（2s→32s 封顶），成功帧重置退避 */
+function scheduleStreamReconnect(): void {
+  if (!streamActive || streamReconnectTimer) return;
+  streamReconnectAttempts += 1;
+  const delay = Math.min(2000 * 2 ** (streamReconnectAttempts - 1), 32000);
+  streamReconnectTimer = setTimeout(() => {
+    streamReconnectTimer = undefined;
+    openStream();
+  }, delay);
+}
+
+function stopStreamReconnect(): void {
+  if (streamReconnectTimer) { clearTimeout(streamReconnectTimer); streamReconnectTimer = undefined; }
+  streamReconnectAttempts = 0;
+}
+
 function openStream(): void {
   closeStream();
-  if (typeof EventSource === "undefined") return;
+  if (!streamActive || typeof EventSource === "undefined") return;
   const base = (props.apiBase ?? getConfig().http?.baseUrl ?? "").replace(/\/+$/, "");
   stream = new EventSource(`${base}/v2/datalake/stream`);
   stream.addEventListener("services", (event) => {
+    streamReconnectAttempts = 0;
     try {
       const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
       const next = new Map<string, DlService["runtime"]>();
@@ -129,6 +149,7 @@ function openStream(): void {
     streamFailed.value = true;
     liveAt.value = "";
     closeStream();
+    scheduleStreamReconnect();
   };
 }
 
@@ -139,10 +160,10 @@ function closeStream(): void {
   }
 }
 
-onMounted(() => { void load(); openStream(); });
-onActivated(() => { void load(); openStream(); });
-onDeactivated(() => closeStream());
-onUnmounted(() => closeStream());
+onMounted(() => { streamActive = true; void load(); openStream(); });
+onActivated(() => { streamActive = true; void load(); openStream(); });
+onDeactivated(() => { streamActive = false; closeStream(); stopStreamReconnect(); });
+onUnmounted(() => { streamActive = false; closeStream(); stopStreamReconnect(); });
 </script>
 
 <template>
@@ -172,8 +193,9 @@ onUnmounted(() => closeStream());
         <div class="dl-sm-skel dl-sm-skel--head"></div>
         <div class="dl-sm-skel"></div><div class="dl-sm-skel"></div><div class="dl-sm-skel"></div>
       </div>
-      <ElEmpty v-else-if="!filteredServices.length && !loading" :description="'没有匹配的服务'" :image-size="100">
-        <ElButton type="primary" :icon="Plus" @click="create">新建服务</ElButton>
+      <ElEmpty v-else-if="!filteredServices.length && !loading" :description="searchActive ? '没有匹配的服务' : '还没有服务，先创建一个'" :image-size="100">
+        <ElButton v-if="!searchActive" type="primary" :icon="Plus" @click="create">新建服务</ElButton>
+        <ElButton v-else @click="clearSearch">清空筛选条件</ElButton>
       </ElEmpty>
 
       <div v-else class="dl-sm-grid">

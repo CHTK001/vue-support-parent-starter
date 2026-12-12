@@ -42,42 +42,48 @@ export type { CachedScript, ScriptCacheOptions, ScriptCacheStore };
 /** 默认 TTL：7 天 */
 export const DEFAULT_SCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+let initializedDbName = "";
+
 /** 按应用 systemCode 隔离的库名（同源多应用共用时互不串脚本；已初始化时返回实际库名） */
 export function scriptCacheDbName(): string {
+  if (initializedDbName) return initializedDbName;
   const systemCode = getConfig().app?.systemCode;
   return `koi-script-cache-${systemCode || "system"}`;
 }
 
 /**
- * 在配置就绪后固定脚本缓存库名。
+ * 配置就绪后固定脚本缓存库名。
  *
- * <p>`createApp` 中 wasm 与配置是并行启动的；若在配置合并前首次取脚本，
- * 只能读到默认 `systemCode`，随后主线与 Worker 仍会共用这个默认库。
- * 配置就绪后调用本函数可切换到应用真实库名；已初始化的 store 会被替换，
- * 后续请求立刻使用新库。</p>
+ * <p>此时主线程的首次 wasm 取脚本已经完成，实际库名不能再切换；
+ * 本函数只把当前已生效配置对应的库名记录下来，供离线 Worker 复用。
+ * 若尚未取过脚本，则按传入的 `systemCode` 初始化对应库。</p>
  */
 export function initScriptCache(systemCode?: string): string {
   const code = (systemCode ?? getConfig().app?.systemCode ?? "").trim();
   const dbName = `koi-script-cache-${code || "system"}`;
+  if (holder.initialized) {
+    // 首次取脚本时库名已经实际生效，后续只能沿用它，不能事后切换，
+    // 否则同一启动周期内的脚本会落到两个库里。
+    return initializedDbName || dbName;
+  }
+  initializedDbName = dbName;
   holder.store = createScriptCacheStore(dbName);
   holder.initialized = true;
-  holder.dbName = dbName;
   return dbName;
 }
 
 type StoreHolder = {
   store: ScriptCacheStore | null;
   initialized: boolean;
-  dbName: string;
 };
 
-const holder: StoreHolder = { store: null, initialized: false, dbName: "" };
+const holder: StoreHolder = { store: null, initialized: false };
 
 function cacheStore(): ScriptCacheStore | null {
   if (holder.initialized) return holder.store;
   holder.initialized = true;
-  holder.dbName = scriptCacheDbName();
-  holder.store = createScriptCacheStore(holder.dbName);
+  initializedDbName = scriptCacheDbName();
+  holder.store = createScriptCacheStore(initializedDbName);
   return holder.store;
 }
 

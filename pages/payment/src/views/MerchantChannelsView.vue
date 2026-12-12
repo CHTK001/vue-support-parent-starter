@@ -233,15 +233,15 @@ async function submitMerchant(): Promise<void> {
   };
   merchantSubmitting.value = true;
   try {
+    const wasEditing = Boolean(merchantEditing.value);
     if (merchantEditing.value) {
       await updateMerchant(merchantEditing.value.id, body);
-      ElMessage.success("商户已更新");
     } else {
       await createMerchant(body);
-      ElMessage.success("商户已创建");
     }
     merchantVisible.value = false;
     await loadMerchants();
+    ElMessage.success(wasEditing ? "商户已更新" : "商户已创建");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存商户失败");
   } finally {
@@ -1207,16 +1207,16 @@ async function submitChannel(): Promise<void> {
   };
   channelSubmitting.value = true;
   try {
+    const wasEditing = Boolean(channelEditing.value);
     if (channelEditing.value) {
       await updateChannel(channelEditing.value.id, body);
-      ElMessage.success("渠道已更新");
     } else {
       await createChannel(body);
-      ElMessage.success("渠道已创建");
     }
     channelVisible.value = false;
     await loadChannels();
     await loadMerchants();
+    ElMessage.success(wasEditing ? "渠道已更新" : "渠道已创建");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存渠道失败");
   } finally {

@@ -364,14 +364,13 @@ async function submitForm(): Promise<void> {
   };
   submitting.value = true;
   try {
+    const wasEditing = editingId.value != null;
     if (editingId.value == null) {
       if (mode.value === "mine") await submitMyProduct(payload); else await createProduct(payload);
-      ElMessage.success("已保存");
     } else {
       if (mode.value === "mine") await updateMyProduct(editingId.value, payload); else await updateProduct(editingId.value, payload);
-      ElMessage.success("已更新");
     }
-    dialogVisible.value = false; void loadStats(); await reload(pageNo.value);
+    dialogVisible.value = false; void loadStats(); await reload(pageNo.value); ElMessage.success(wasEditing ? "已更新" : "已保存");
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "保存失败"); } finally { submitting.value = false; }
 }
 async function onAudit(row: ProductVO, status: "APPROVED" | "REJECTED"): Promise<void> {

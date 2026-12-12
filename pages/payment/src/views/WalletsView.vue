@@ -435,13 +435,13 @@ async function submitRecharge(): Promise<void> {
       remark: rechargeForm.remark || undefined,
     };
     const updated = await rechargeWalletAccount(body);
-    ElMessage.success("充值成功");
     rechargeVisible.value = false;
     if (detailAccount.value && detailAccount.value.id === updated.id) {
       detailAccount.value = updated;
     }
     await loadAccounts(pageNo.value);
     await refreshDetailSection();
+    ElMessage.success("充值成功");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "充值失败");
   } finally {

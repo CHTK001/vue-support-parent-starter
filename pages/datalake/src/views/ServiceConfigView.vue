@@ -41,6 +41,7 @@ const spi = ref<DlSpiCatalog>({});
 const loading = ref(false);
 const saving = ref(false);
 const notFound = ref(false);
+const loadError = ref("");
 const ingestSource = ref("");
 const ingestToken = ref("");
 const ingestBody = ref('{\n  "from": "ui-probe",\n  "value": 1\n}');
@@ -122,11 +123,20 @@ async function load(): Promise<void> {
   loading.value = true;
   try {
     const results = await Promise.allSettled([api.listPipelines(), api.listSinks(), api.getSpi(), api.listServices()]);
+    const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    loadError.value = failed.length
+      ? `配置数据读取失败：${failed.map((result) => (result.reason instanceof Error ? result.reason.message : String(result.reason))).filter((text, index, list) => list.indexOf(text) === index).join("；")}`
+      : "";
     if (results[0].status === "fulfilled") pipelines.value = results[0].value;
     if (results[1].status === "fulfilled") sinks.value = results[1].value;
     if (results[2].status === "fulfilled") spi.value = results[2].value;
     const routeId = initialRouteId;
     if (routeId !== "new") id.value = routeId;
+    if (routeId !== "new" && results[3].status === "rejected") {
+      // 编辑态取不到服务定义时不能落入下方空编辑表单，否则会以空管线/空采集器覆盖保存
+      notFound.value = false;
+      return;
+    }
     if (routeId !== "new" && results[3].status === "fulfilled") {
       const existing = (results[3].value as DlService[]).find((row) => row.id === routeId);
       if (!existing) { notFound.value = true; return; }
@@ -146,6 +156,7 @@ async function load(): Promise<void> {
 
 async function save(start: boolean): Promise<void> {
   if (saving.value) return;
+  if (loadError.value) { msgError("配置定义尚未完整加载，已阻止保存；请刷新重试后确认内容"); return; }
   if (!id.value || id.value === "new") { msgError("服务 id 不能为空"); return; }
   if (!pipelineId.value) { msgError("请选择绑定的管线"); return; }
   if (!collectors.value.length) { msgError("至少配置一个采集器"); return; }
@@ -171,6 +182,13 @@ async function save(start: boolean): Promise<void> {
     if (!start) {
       try { await api.stopService(id.value); }
       catch { msgError("已保存（停止态），但立即停止运行失败，请手动停止"); return; }
+      // 后端保存/停止是两个请求：停止成功后回读运行态确认已停，避免名单仍为运行中却提示成功
+      const services = await api.listServices().catch(() => []);
+      const current = (services as DlService[]).find((row) => row.id === id.value);
+      if (current?.runtime?.running) {
+        msgError("已保存，停止请求已返回成功，但回读仍显示运行中；请在服务管理里确认状态");
+        return;
+      }
     }
     msgSuccess(start ? "服务已保存并启动" : "服务已保存（停止态）");
     await router.push("/datalake/services");
@@ -243,7 +261,10 @@ onMounted(() => { void load(); });
     </div>
 
     <div class="dl-cfg-body">
-      <ElEmpty v-if="notFound" description="服务不存在" :image-size="80" />
+      <ElEmpty v-if="loadError" :description="loadError" :image-size="80">
+        <ElButton type="primary" @click="load">重试加载</ElButton>
+      </ElEmpty>
+      <ElEmpty v-else-if="notFound" description="服务不存在" :image-size="80" />
 
       <div v-else class="dl-cfg-grid">
       <ElCard class="dl-cfg-card" shadow="never">

@@ -88,9 +88,10 @@ async function load(): Promise<void> {
     if (results[0].status === "fulfilled") pipelines.value = results[0].value;
     if (results[1].status === "fulfilled") sinks.value = results[1].value;
     if (results[2].status === "fulfilled") stages.value = results[2].value;
-    loadError.value = "";
-  } catch (error) {
-    loadError.value = errorText(error);
+    const failed = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    loadError.value = failed.length
+      ? `管线/数据源读取失败：${failed.map((result) => errorText(result.reason)).filter((text, index, list) => list.indexOf(text) === index).join("；")}`
+      : "";
   } finally {
     loading.value = false;
     bootstrapped.value = true;

@@ -375,8 +375,8 @@ async function onApprove(row: WalletWithdrawApproval): Promise<void> {
   approvingId.value = row.id;
   try {
     const message = await approveWithdraw(row.id);
-    ElMessage.success(message || "审批通过，提现订单已创建");
     await load();
+    ElMessage.success(message || "审批通过，提现订单已创建");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "审批失败");
   } finally {
@@ -432,9 +432,9 @@ async function submitOperate(): Promise<void> {
         opForm.reason.trim() || undefined,
       );
     }
-    ElMessage.success(message || "操作成功");
     opVisible.value = false;
     await load();
+    ElMessage.success(message || "操作成功");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "操作失败");
   } finally {

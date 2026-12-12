@@ -39,7 +39,12 @@ const flowPulse = ref<Record<string, boolean>>({});
 watch(liveServices, (next) => {
   const nextPulse: Record<string, boolean> = {};
   for (const row of next) {
-    const total = (row.runtime?.eventTotal ?? 0) + (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0);
+    // eventTotal 已包含已投递事件时不能与 received/delivered 重复相加；
+    // 用去重后的最大值口径，脚本采集器只有 eventTotal、被动采集有 received/delivered 都能增长。
+    const total = Math.max(
+      row.runtime?.eventTotal ?? 0,
+      (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0),
+    );
     const prev = prevTotals.get(row.id);
     nextPulse[row.id] = prev !== undefined && total > prev;
     prevTotals.set(row.id, total);
@@ -116,7 +121,7 @@ function scheduleReconnect(): void {
 function connectStream(): void {
   closeStream();
   if (!active) return;
-  const base = (props.apiBase ?? "").replace(/\/+$/, "");
+  const base = (props.apiBase ?? getConfig().http?.baseUrl ?? "").replace(/\/+$/, "");
   try {
     stream = new EventSource(base + "/v2/datalake/stream");
     stream.addEventListener("services", (event) => {

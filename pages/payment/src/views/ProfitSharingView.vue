@@ -336,13 +336,12 @@ async function submitReceiver(): Promise<void> {
   try {
     if (editingReceiverId.value == null) {
       await createProfitSharingReceiver(body);
-      ElMessage.success("分账接收方已创建");
     } else {
       await updateProfitSharingReceiver(editingReceiverId.value, body);
-      ElMessage.success("分账接收方已保存");
     }
     receiverDialogVisible.value = false;
     await loadReceivers();
+    ElMessage.success(editingReceiverId.value == null ? "分账接收方已创建" : "分账接收方已保存");
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : "保存分账接收方失败",

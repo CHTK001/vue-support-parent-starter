@@ -267,9 +267,9 @@ async function submitOperate(): Promise<void> {
   opSubmitting.value = true;
   try {
     await operateRefund(row.id, opAction.value, body);
-    ElMessage.success(opAction.value === "success" ? "已标记退款成功" : "已标记退款失败");
     opVisible.value = false;
     await load();
+    ElMessage.success(opAction.value === "success" ? "已标记退款成功" : "已标记退款失败");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "操作失败");
   } finally {

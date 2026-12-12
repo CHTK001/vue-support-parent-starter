@@ -202,7 +202,7 @@ async function submitSet(): Promise<void> {
     await setProductStock(setRow.value.productId, {
       quantity: String(setForm.quantity), safetyStock: String(safety), reason: setForm.reason || undefined,
     });
-    ElMessage.success("库存已更新"); setVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
+    setVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs(); ElMessage.success("库存已更新");
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "设置失败"); } finally { setSubmitting.value = false; }
 }
 
@@ -217,19 +217,18 @@ async function submitAdjust(): Promise<void> {
   adjustSubmitting.value = true;
   try {
     await adjustProductStock(adjustRow.value.productId, { delta: `${adjustMode.value === "in" ? "" : "-"}${amount}`, reason: `${adjustMode.value === "in" ? "入库" : "出库"}：${adjustForm.reason || "手工调整"}` });
-    ElMessage.success("库存已调整"); adjustVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs();
+    adjustVisible.value = false; void loadAlerts(); await reload(pageNo.value); await reloadLogs(); ElMessage.success("库存已调整");
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "调整失败"); } finally { adjustSubmitting.value = false; }
 }
 
-async function initOne(row: ProductStockVO): Promise<void> {  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
+async function initOne(row: ProductStockVO): Promise<void> {  try { await ensureProductStock(row.productId); await reload(pageNo.value); await reloadLogs(); ElMessage.success("库存已初始化"); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
 }
 async function initMissing(): Promise<void> {
   if (initializing.value) return;
   initializing.value = true;
   try {
     const count = await initMissingProductStocks();
-    ElMessage.success(count > 0 ? `已初始化 ${count} 件商品库存` : "没有待初始化的商品");
-    await reload(pageNo.value); void loadAlerts(); await reloadLogs();
+    await reload(pageNo.value); void loadAlerts(); await reloadLogs(); ElMessage.success(count > 0 ? `已初始化 ${count} 件商品库存` : "没有待初始化的商品");
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); } finally { initializing.value = false; }
 }
 onMounted(() => { void loadAlerts(); });
