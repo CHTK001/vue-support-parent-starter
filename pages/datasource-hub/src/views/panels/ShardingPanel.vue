@@ -179,19 +179,22 @@
         :placeholder="ruleForm.algorithm === 'INTERVAL' ? '示例分片值，如 2026-11-23, 2026-12-01' : '示例分片值，如 1001, 1002'" />
       <ReButton size="small" :loading="routePreviewing" @click="doRoutePreview">预览路由</ReButton>
     </div>
-    <el-table v-if="routePreviewRows.length" :data="routePreviewRows" border size="small" class="route-preview-table">
-      <el-table-column label="分片值" prop="value" min-width="120" />
-      <el-table-column label="物理表" prop="physicalTable" min-width="170" />
-      <el-table-column label="分库" min-width="110">
-        <template #default="{ row }">{{ row.dbMember || "-" }}</template>
-      </el-table-column>
-      <el-table-column label="分片下标" min-width="90">
-        <template #default="{ row }">{{ row.tableIndex ?? "-" }}</template>
-      </el-table-column>
-      <el-table-column label="说明" min-width="180" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.note || "-" }}</template>
-      </el-table-column>
-    </el-table>
+    <ReTable
+      v-if="routePreviewRows.length"
+      :data="routePreviewTableRows"
+      :columns="routePreviewColumns"
+      :pagination="false"
+      :toolbar="false"
+      :virtual-scroll="true"
+      :layout-table="{ fill: false, height: 320 }"
+      :settings="{ border: true, size: 'small' }"
+      table-id="ds-sharding-route-preview"
+      class="route-preview-table"
+    >
+      <template #col-dbMember="{ row }">{{ row.dbMember || "-" }}</template>
+      <template #col-tableIndex="{ row }">{{ row.tableIndex ?? "-" }}</template>
+      <template #col-note="{ row }">{{ row.note || "-" }}</template>
+    </ReTable>
     <template #footer>
       <ReButton @click="ruleDialogVisible = false">取消</ReButton>
       <ReButton type="primary" :loading="saving" @click="submitRule">保存并生效</ReButton>
@@ -212,6 +215,8 @@ import { ReOption, ReFormItem, ReRadioGroup, ReRadioButton } from "@repo/ui/re-k
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 defineOptions({ name: "DsHubShardingPanel" });
 
@@ -256,6 +261,18 @@ interface RoutePreviewRow extends RoutePreviewResult {
   value: string;
 }
 const routePreviewRows = ref<RoutePreviewRow[]>([]);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份预览结果，不做分页截断） */
+const routePreviewTableRows = computed(() => routePreviewRows.value as unknown as Array<Record<string, unknown>>);
+
+/** 路由预览列定义与原 el-table 逐列对齐 */
+const routePreviewColumns: ReTableColumn[] = [
+  { prop: "value", label: "分片值", minWidth: 120 },
+  { prop: "physicalTable", label: "物理表", minWidth: 170 },
+  { prop: "dbMember", label: "分库", slot: "dbMember", minWidth: 110 },
+  { prop: "tableIndex", label: "分片下标", slot: "tableIndex", width: 90, align: "center" },
+  { prop: "note", label: "说明", slot: "note", minWidth: 180, showOverflowTooltip: true },
+];
 
 /**
  * 打开规则编辑弹窗。
