@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
-import { ElButton, ElEmpty, ElTag } from "element-plus";
+import { ElButton, ElEmpty, ElInput, ElOption, ElSelect, ElTag } from "element-plus";
 import { Delete, Plus, VideoPause, VideoPlay } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
@@ -23,6 +23,8 @@ const loading = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
 const mutating = ref("");
+const keyword = ref("");
+const runningFilter = ref("");
 
 /** 展示用服务列表：SSE 帧的 runtime 覆盖加载快照（计数/运行态），结构仍取服务定义 */
 const displayServices = computed(() =>
@@ -31,6 +33,16 @@ const displayServices = computed(() =>
     return live ? { ...row, runtime: live } : row;
   }),
 );
+const filteredServices = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  return displayServices.value.filter((row) => {
+    if (runningFilter.value === "running" && !row.runtime?.running) return false;
+    if (runningFilter.value === "stopped" && row.runtime?.running) return false;
+    if (!kw) return true;
+    return [row.id, row.name, row.pipelineId].some((text) => String(text ?? "").toLowerCase().includes(kw));
+  });
+});
+const searchActive = computed(() => Boolean(keyword.value.trim() || runningFilter.value));
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -136,6 +148,11 @@ onUnmounted(() => closeStream());
       <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
       <span v-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
       <span v-else class="dl-sm-live dl-sm-live--off" role="status">实时推送已断开</span>
+      <ElInput v-model="keyword" class="dl-sm-keyword" clearable placeholder="搜服务名 / ID / 管线" aria-label="搜索服务" />
+      <ElSelect v-model="runningFilter" class="dl-sm-state" clearable placeholder="运行态" aria-label="运行态筛选">
+        <ElOption label="运行中" value="running" />
+        <ElOption label="已停止" value="stopped" />
+      </ElSelect>
       <div class="workspace-tools__actions">
         <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
@@ -151,12 +168,12 @@ onUnmounted(() => closeStream());
         <div class="dl-sm-skel dl-sm-skel--head"></div>
         <div class="dl-sm-skel"></div><div class="dl-sm-skel"></div><div class="dl-sm-skel"></div>
       </div>
-      <ElEmpty v-else-if="!displayServices.length && !loading" description="还没有服务，先创建一个" :image-size="100">
+      <ElEmpty v-else-if="!filteredServices.length && !loading" :description="'没有匹配的服务'" :image-size="100">
         <ElButton type="primary" :icon="Plus" @click="create">新建服务</ElButton>
       </ElEmpty>
 
       <div v-else class="dl-sm-grid">
-      <article v-for="service in displayServices" :key="service.id" class="dl-sm-card">
+      <article v-for="service in filteredServices" :key="service.id" class="dl-sm-card">
         <header>
           <div class="dl-sm-name">
             <strong>{{ service.name || service.id }}</strong>
@@ -197,6 +214,9 @@ onUnmounted(() => closeStream());
 <style scoped>
 .dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
 .dl-sm-live { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
+.dl-sm-live--off { color: var(--status-warning); }
+.dl-sm-keyword { width: 200px; }
+.dl-sm-state { width: 120px; }
 .dl-sm-live--off { color: var(--status-warning); }
 .dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }

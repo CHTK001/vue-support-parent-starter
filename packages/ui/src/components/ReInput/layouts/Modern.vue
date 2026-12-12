@@ -350,6 +350,7 @@ defineExpose({ focusAt });
 <style scoped>
 /* 全站输入统一口径（禁止页面再私自改边框粗细 / placeholder 字重）。 */
 .rm-input-wrap {
+  /* 本实例的输入统一走 el 布局（DEFAULT_LAYOUT）；Modern 布局保留同一条边框口径，二者同令牌同权重。 */
   display: inline-flex;
   align-items: center;
   gap: 6px;

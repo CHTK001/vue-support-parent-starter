@@ -45,6 +45,8 @@ const ActualExample = defineComponent({
     return () => {
       const events: Record<string, unknown> = {}
       const modelKeys = new Set<string>()
+      // update:* 是 v-model 回流通道，必须先占位，后面的 onXxx 兜底不能覆盖它，
+      // 否则参数面板改值后预览收不到新值（事件历史还会照常记录，看起来像“已同步”）。
       for (const descriptor of props.events) {
         if (!descriptor.name.startsWith('update:')) continue
         const key = descriptor.name.slice('update:'.length)
@@ -59,8 +61,9 @@ const ActualExample = defineComponent({
         events[`onUpdate:${key}`] = (value: unknown) => emit('update', key, value)
       }
       for (const descriptor of props.events) {
+        if (descriptor.name.startsWith('update:')) continue
         const eventKey = descriptor.name.replace(/(?:^|[-:])([\w])/g, (_match, character: string) => character.toUpperCase())
-        if (descriptor.name.startsWith('update:') || events[`on${eventKey}`]) continue
+        if (events[`on${eventKey}`]) continue
         events[`on${eventKey}`] = (...args: unknown[]) => {
           emit('componentEvent', descriptor.name, args)
           emit('activity', `${descriptor.name}: ${safeSerialize(args)}`)

@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { ElMessage, ElMessageBox } from "element-plus";
+import { InfoFilled } from "@element-plus/icons-vue";
 import { onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
@@ -266,9 +267,15 @@ onMounted(() => {
     <div class="pay-card pay-card--partition">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">订单分表配置</span>
-        <span class="pay-toolbar-tip">
-          共 {{ rows.length }} 个业务 · 建表/迁移由后端定时任务与手动触发共同驱动
-        </span>
+        <span class="pay-toolbar-tip">共 {{ rows.length }} 个业务</span>
+        <div class="pay-toolbar-actions">
+          <el-tooltip
+            placement="top"
+            content="业务类型不可修改（作为配置主键）；改源表/时间列属高风险操作，保存前请确认与真实表结构一致。建表/迁移由后端定时任务与手动触发共同驱动。"
+          >
+            <ReButton size="small" icon="InfoFilled" tip="分表配置说明" aria-label="查看分表配置说明">说明</ReButton>
+          </el-tooltip>
+        </div>
       </div>
       <PayTableState :bootstrapped="ready" :error="loadError" @retry="load">
       <ReTable :data="rows" table-id="payment-order-partitions" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: true }" :config="{ selection: { enable: false } }">
@@ -401,20 +408,25 @@ onMounted(() => {
           <el-switch v-model="editForm.autoMigrateEnabled" />
         </ReFormItem>
         <ReFormItem label="保留源数据">
-          <el-switch v-model="editForm.keepSourceData" />
-          <span class="pay-form-tip" style="margin-left: 4px">迁移后是否在源表保留原行</span>
+          <div class="pay-field-with-tip">
+            <el-switch v-model="editForm.keepSourceData" />
+            <el-tooltip placement="top" content="迁移后是否在源表保留原行" trigger="hover focus click">
+              <el-icon class="pay-input-tip" tabindex="0" aria-label="保留源数据说明"><InfoFilled /></el-icon>
+            </el-tooltip>
+          </div>
         </ReFormItem>
         <ReFormItem label="迁移演练模式">
-          <el-switch v-model="editForm.migrationDryRun" />
-          <span class="pay-form-tip" style="margin-left: 4px">关闭后迁移会真实搬数据</span>
+          <div class="pay-field-with-tip">
+            <el-switch v-model="editForm.migrationDryRun" />
+            <el-tooltip placement="top" content="关闭后迁移会真实搬数据" trigger="hover focus click">
+              <el-icon class="pay-input-tip" tabindex="0" aria-label="迁移演练模式说明"><InfoFilled /></el-icon>
+            </el-tooltip>
+          </div>
         </ReFormItem>
         <ReFormItem label="备注">
           <el-input v-model="editForm.remark" type="textarea" :rows="2" placeholder="请输入备注（选填）" maxlength="500" show-word-limit style="width: 340px" />
         </ReFormItem>
       </el-form>
-      <div class="pay-form-tip">
-        业务类型不可修改（作为配置主键）；改源表/时间列属高风险操作，保存前请确认与真实表结构一致。
-      </div>
       <template #footer>
         <ReButton @click="editVisible = false">取消</ReButton>
         <ReButton type="primary" :loading="editSubmitting" @click="submitEdit">保存</ReButton>

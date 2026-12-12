@@ -133,6 +133,7 @@ function rebuild(): void {
       y,
       pitch: 0.18,
       tilt: -0.3,
+      scale: 1,
       spin: item.group === 'equipment',
       pickId: item.value,
     })

@@ -125,8 +125,8 @@ function unwrap(value: unknown): unknown {
  * @param body   请求体（序列化为 JSON；GET/DELETE 不传）
  * @return 业务数据
  */
-async function request<T>(method: string, path: string, body?: unknown, apiBase = ""): Promise<T> {
-  const headers = authHeaders();
+async function request<T>(method: string, path: string, body?: unknown, apiBase = "", extraHeaders?: Record<string, string>): Promise<T> {
+  const headers = { ...authHeaders(), ...(extraHeaders ?? {}) };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
@@ -198,6 +198,8 @@ export function createDatalakeApi(apiBase = "") {
       request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/enable`, {}, apiBase),
     replaySubscriber: (id: string, from = 0) =>
       request<{ subscriberId: string; offset: number }>("POST", `/subscribers/${encodeURIComponent(id)}/replay`, { from }, apiBase),
+    ingest: (source: string, payload: Record<string, unknown>, token?: string) =>
+      request<Record<string, unknown>>("POST", `/ingest/${encodeURIComponent(source)}`, payload, apiBase, token ? { "X-Datalake-Token": token } : undefined),
   };
 }
 

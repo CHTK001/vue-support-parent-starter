@@ -568,34 +568,6 @@
 .pay-summary .re-stats-card {
   margin: 0;
 }
-.pay-queue {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-}
-.pay-queue button {
-  appearance: none;
-  cursor: pointer;
-  border: 0;
-  border-radius: var(--radius-md);
-  padding: 4px 8px;
-  font: inherit;
-  font-size: 13px;
-  background: var(--bg-fill);
-  color: var(--text-secondary);
-}
-.pay-queue button[aria-pressed="true"] {
-  background: var(--el-color-primary-light-9);
-  color: var(--brand-500);
-  font-weight: 600;
-}
-.pay-queue button:focus-visible {
-  outline: var(--focus-ring);
-  outline-offset: 2px;
-}
 .pay-section-title {
   margin: 0 0 4px;
   font-size: 14px;
@@ -908,12 +880,6 @@
 .pay-coupons-filters .pay-filter-actions {
   padding: 0;
   margin-left: auto;
-}
-.pay-coupons-filter-panel > .pay-queue {
-  flex: 0 0 auto;
-  border: 0;
-  border-top: 1px solid var(--border-subtle);
-  border-radius: 0;
 }
 .pay-field-with-tip {
   display: inline-flex;

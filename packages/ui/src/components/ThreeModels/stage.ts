@@ -23,6 +23,27 @@ export interface ModelStageOptions {
   showGrid?: boolean;
   /** 点击命中模型时回调（拾取）；传了才绑定画布监听，页面可据此选中设备。 */
   onPick?: (id: string | null) => void;
+  /**
+   * 保留绘制缓冲（缺省 true）。
+   *
+   * <p>验收采样与「导出 PNG」依赖此项；纯展示且不需要截图时可关掉省一次拷贝。
+   * 关闭后 `toDataURL`／跨 canvas 采样会拿到空白，必须由调用方自己保证不依赖。</p>
+   */
+  preserveDrawingBuffer?: boolean;
+  /**
+   * WebGL 不可用时的回调（缺省无）。
+   *
+   * <p>触发：浏览器无 WebGL、或渲染器构造抛错。触发后展示台进入降级态：
+   * 后续 `add/project/pickAt` 全部空转，页面应切到列表模式并提示用户。</p>
+   */
+  onUnsupported?: (reason: string) => void;
+  /**
+   * 是否在页面隐藏/画布离视口时暂停渲染循环（缺省 true）。
+   *
+   * <p>切后台标签或画布滚出视口时停掉 rAF，回可见时恢复。静态场景本来就不起循环，
+   * 此项只对自转/动画生效。</p>
+   */
+  pauseWhenHidden?: boolean;
 }
 
 /** 摆放位置（舞台坐标，单位 px，原点在中心，Y 向上）。 */
@@ -53,16 +74,31 @@ interface Placed {
   pickModel?: BuiltModel;
 }
 
+/**
+ * 探测 WebGL 是否可用（只建一个临时上下文，建完立即丢弃，不占画布）。
+ *
+ * @returns 可用返回 true；不可用返回 false
+ */
+export function isWebGLAvailable(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
 export class ModelStage {
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene: THREE.Scene;
-  private readonly camera: THREE.PerspectiveCamera;
+  private renderer: THREE.WebGLRenderer | null = null;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 8000);
   private readonly root = new THREE.Group();
   private readonly placed: Placed[] = [];
   private readonly resizeObserver?: ResizeObserver;
   private readonly maxPixelRatio: number;
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointer = new THREE.Vector2();
+  private readonly options: ModelStageOptions;
   private frame = 0;
   private disposed = false;
   private rotating: boolean;
@@ -74,22 +110,40 @@ export class ModelStage {
   private selectedPickId: string | null = null;
   private gridMesh: THREE.Object3D | null = null;
   private shadowPlane: THREE.Mesh | null = null;
+  /** WebGL 不可用时的降级标记：后续操作空转，页面据此切列表模式。 */
+  private unsupported = false;
+  private visibilityPaused = false;
+  private viewportObserver: IntersectionObserver | null = null;
+  private visChangeHandler: (() => void) | null = null;
 
   constructor(options: ModelStageOptions) {
+    this.options = options;
     this.maxPixelRatio = options.maxPixelRatio ?? 2;
-    // preserveDrawingBuffer：让 canvas 在合成后仍可被 drawImage / toDataURL 读取，
-    // 验收采样与「导出模型图」都依赖它；对展示型舞台性能影响可忽略。
-    this.renderer = new THREE.WebGLRenderer({
-      canvas: options.canvas,
-      antialias: true,
-      alpha: !options.background,
-      preserveDrawingBuffer: true,
-    });
+    this.rotating = !!options.autoRotate;
+    if (!isWebGLAvailable()) {
+      this.unsupported = true;
+      options.onUnsupported?.("当前浏览器不支持 WebGL");
+      this.scene.add(this.root);
+      this.bindVisibilityPause(options);
+      return;
+    }
+    // preserveDrawingBuffer 缺省 true：验收采样与导出依赖它；可显式关省拷贝
+    try {
+      this.renderer = new THREE.WebGLRenderer({
+        canvas: options.canvas,
+        antialias: true,
+        alpha: !options.background,
+        preserveDrawingBuffer: options.preserveDrawingBuffer !== false,
+      });
+    } catch (error) {
+      this.unsupported = true;
+      options.onUnsupported?.(error instanceof Error ? error.message : "WebGL 初始化失败");
+      this.scene.add(this.root);
+      this.bindVisibilityPause(options);
+      return;
+    }
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     if (options.background) this.renderer.setClearColor(new THREE.Color(options.background), 1);
-
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(34, 1, 1, 8000);
 
     // 三点光：主光给体积、侧光给轮廓、环境光保证暗底不发黑
     const hemi = new THREE.HemisphereLight(0xffffff, 0x223044, 1.05);
@@ -105,7 +159,6 @@ export class ModelStage {
     this.scene.add(rim);
 
     this.scene.add(this.root);
-    this.rotating = !!options.autoRotate;
 
     if (options.showGrid) this.attachGrid();
 
@@ -117,6 +170,7 @@ export class ModelStage {
       options.canvas.addEventListener("click", this.pickHandler);
     }
 
+    this.bindVisibilityPause(options);
     this.resize();
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -124,6 +178,55 @@ export class ModelStage {
       if (parent) this.resizeObserver.observe(parent);
     }
     this.render();
+  }
+
+  /** 是否已因 WebGL 不可用降级（页面据此切列表模式）。 */
+  isUnsupported(): boolean {
+    return this.unsupported;
+  }
+
+  /** 当前是否因页面隐藏/画布离视口而暂停（调试期读状态用）。 */
+  isVisibilityPaused(): boolean {
+    return this.visibilityPaused;
+  }
+
+  /**
+   * 绑定可见性暂停：隐藏标签停 rAF、离视口停 rAF，恢复时续转。
+   *
+   * <p>只暂停循环、不改变动画状态本身；`stopLoop` 会清 lastTick，回可见时 dt 从 0 起，
+   * 不会因为离场太久出现大步跳。</p>
+   */
+  private bindVisibilityPause(options: ModelStageOptions): void {
+    if (options.pauseWhenHidden === false) return;
+    this.visChangeHandler = () => {
+      if (this.disposed) return;
+      if (document.hidden) {
+        this.visibilityPaused = true;
+        this.stopLoop();
+      } else if (this.visibilityPaused) {
+        this.visibilityPaused = false;
+        this.start();
+      }
+    };
+    document.addEventListener("visibilitychange", this.visChangeHandler);
+    if (typeof IntersectionObserver !== "undefined") {
+      this.viewportObserver = new IntersectionObserver(
+        (entries) => {
+          if (this.disposed) return;
+          const entry = entries[0];
+          if (!entry) return;
+          if (!entry.isIntersecting) {
+            this.visibilityPaused = true;
+            this.stopLoop();
+          } else if (this.visibilityPaused && !document.hidden) {
+            this.visibilityPaused = false;
+            this.start();
+          }
+        },
+        { threshold: 0.01 },
+      );
+      this.viewportObserver.observe(options.canvas);
+    }
   }
 
   /**
@@ -163,7 +266,7 @@ export class ModelStage {
     this.scene.add(this.shadowPlane);
   }
 
-  /** 摆一个模型：位置在 XY 平面，Z 用于层次。 */
+  /** 摆一个模型：位置在 XY 平面，Z 用于层次。降级态（无 WebGL）下仍登记但不渲染。 */
   add(model: BuiltModel, placement: ModelPlacement & { pickId?: string } = {}): void {
     const object = model.group;
     object.position.set(placement.x ?? 0, placement.y ?? 0, placement.z ?? 0);
@@ -200,7 +303,7 @@ export class ModelStage {
 
   /** 按所有已摆放模型（含管线）的包围盒反推相机半径，让整个场景刚好入画。 */
   fitBounds(margin = 1.12): void {
-    if (!this.placed.length) return;
+    if (this.unsupported || !this.renderer || !this.placed.length) return;
     const box = new THREE.Box3();
     for (const item of this.placed) {
       box.expandByObject(item.object);
@@ -220,6 +323,7 @@ export class ModelStage {
 
   /** 画布点选：返回命中的拾取标识，未命中返回 null（点击空白即取消选中）。 */
   pickAt(clientX: number, clientY: number): string | null {
+    if (this.unsupported || !this.renderer) return null;
     const canvas = this.renderer.domElement;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) return null;
@@ -294,6 +398,7 @@ export class ModelStage {
    * @returns 相对画布左上角的 {x, y}；点在相机背面时 `visible=false`。
    */
   project(point: { x: number; y: number; z?: number }): { x: number; y: number; visible: boolean } {
+    if (this.unsupported || !this.renderer) return { x: 0, y: 0, visible: false };
     const vec = new THREE.Vector3(point.x, point.y, point.z ?? 0);
     this.camera.updateMatrixWorld();
     vec.project(this.camera);
@@ -314,7 +419,7 @@ export class ModelStage {
   }
 
   private resize(): void {
-    if (this.disposed) return;
+    if (this.disposed || !this.renderer) return;
     const canvas = this.renderer.domElement;
     const parent = canvas.parentElement;
     const width = Math.max(1, parent?.clientWidth ?? canvas.clientWidth ?? 1);
@@ -330,7 +435,7 @@ export class ModelStage {
   }
 
   private render(): void {
-    if (this.disposed) return;
+    if (this.disposed || !this.renderer) return;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     const dt = this.lastTick ? Math.min(0.05, (now - this.lastTick) / 1000) : 0;
     this.lastTick = now;
@@ -374,7 +479,7 @@ export class ModelStage {
 
   /** 启动一个轻量渲染循环（自转或设备转动时需要）。 */
   start(): void {
-    if (this.disposed || (!this.rotating && !this.animating) || this.frame) return;
+    if (this.disposed || this.unsupported || this.visibilityPaused || (!this.rotating && !this.animating) || this.frame) return;
     const tick = (): void => {
       if (this.disposed) return;
       this.render();
@@ -386,7 +491,13 @@ export class ModelStage {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
-    if (this.pickHandler) {
+    if (this.visChangeHandler) {
+      document.removeEventListener("visibilitychange", this.visChangeHandler);
+      this.visChangeHandler = null;
+    }
+    this.viewportObserver?.disconnect();
+    this.viewportObserver = null;
+    if (this.pickHandler && this.renderer) {
       this.renderer.domElement.removeEventListener("click", this.pickHandler);
       this.pickHandler = null;
     }
@@ -411,6 +522,7 @@ export class ModelStage {
       const light = object as THREE.Light;
       light.dispose?.();
     });
-    this.renderer.dispose();
+    this.renderer?.dispose();
+    this.renderer = null;
   }
 }

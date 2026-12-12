@@ -83,6 +83,8 @@ export interface StatsStreamHandlers {
 /** 链路追踪摘要行（GET /traces，按 traceId 聚合） */
 export interface LoggerTraceSummary {
   traceId?: string;
+  /** 链路来源：opentelemetry（APM traceId）或 logger（Logger 请求 traceId） */
+  traceProvider?: "opentelemetry" | "logger" | string;
   /** 该链路的事件条数 */
   count?: number;
   /** 其中 ERROR 级别条数 */

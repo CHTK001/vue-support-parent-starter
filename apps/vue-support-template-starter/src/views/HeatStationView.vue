@@ -56,13 +56,13 @@ interface RunState {
 const EQUIPMENT: Equipment[] = [
   { id: 'hx-1', tag: 'E-101', name: '板式换热器 1#', kind: 'hx', x: -280, y: 90, scale: 2.1, color: '--status-success' },
   { id: 'hx-2', tag: 'E-102', name: '板式换热器 2#', kind: 'hx', x: -280, y: -80, scale: 2.1, color: '--status-warning' },
-  { id: 'pump-1', tag: 'P-201', name: '二次循环泵 1#', kind: 'pump', x: 40, y: 90, scale: 1.9, color: '--brand-500' },
-  { id: 'pump-2', tag: 'P-202', name: '二次循环泵 2#', kind: 'pump', x: 40, y: -80, scale: 1.9, color: '--brand-500' },
-  { id: 'pump-3', tag: 'P-301', name: '补水定压泵', kind: 'pump', x: 235, y: 150, scale: 1.5, color: '--brand-500' },
-  { id: 'tank-1', tag: 'T-401', name: '软化水箱', kind: 'tank', x: 235, y: -40, scale: 2.0, color: '--status-success' },
+  { id: 'pump-1', tag: 'P-201', name: '二次循环泵 1#', kind: 'pump', x: 60, y: 90, scale: 1.9, color: '--brand-500' },
+  { id: 'pump-2', tag: 'P-202', name: '二次循环泵 2#', kind: 'pump', x: 60, y: -80, scale: 1.9, color: '--brand-500' },
+  { id: 'pump-3', tag: 'P-301', name: '补水定压泵', kind: 'pump', x: 260, y: 170, scale: 1.5, color: '--brand-500' },
+  { id: 'tank-1', tag: 'T-401', name: '软化水箱', kind: 'tank', x: 260, y: -30, scale: 2.0, color: '--status-success' },
   { id: 'valve-1', tag: 'V-101', name: '一次侧电动调节阀', kind: 'valve', x: -120, y: 210, scale: 1.6, color: '--status-warning' },
-  { id: 'valve-2', tag: 'V-201', name: '二次侧供水阀', kind: 'valve', x: 150, y: 90, scale: 1.5, color: '--status-warning' },
-  { id: 'valve-3', tag: 'V-301', name: '补水阀', kind: 'valve', x: 235, y: 40, scale: 1.4, color: '--status-warning' },
+  { id: 'valve-2', tag: 'V-201', name: '二次侧供水阀', kind: 'valve', x: 180, y: 90, scale: 1.5, color: '--status-warning' },
+  { id: 'valve-3', tag: 'V-301', name: '补水阀', kind: 'valve', x: 330, y: 60, scale: 1.4, color: '--status-warning' },
 ]
 
 const runs = ref<Record<string, RunState>>({
@@ -78,25 +78,31 @@ const runs = ref<Record<string, RunState>>({
 })
 
 const READINGS: Reading[] = [
-  { id: 'hx-1', label: '一次供水', unit: '℃', anchor: { x: -70, y: 46 }, derive: () => '85.3' },
-  { id: 'hx-1', label: '一次回水', unit: '℃', anchor: { x: -70, y: -46 }, derive: () => '52.1' },
-  { id: 'hx-2', label: '换热量', unit: 'MW', anchor: { x: -70, y: 0 }, derive: () => '1.86' },
-  { id: 'pump-1', label: '频率', unit: 'Hz', anchor: { x: 0, y: 54 }, derive: (run) => run.freqHz.toFixed(1) },
-  { id: 'pump-2', label: '备用', unit: 'Hz', anchor: { x: 0, y: 54 }, derive: (run) => run.freqHz.toFixed(1) },
-  { id: 'pump-3', label: '出口压力', unit: 'MPa', anchor: { x: 0, y: 46 }, derive: (run) => run.pressure.toFixed(2) },
-  { id: 'tank-1', label: '液位', unit: '%', anchor: { x: 0, y: 76 }, derive: (run) => String(Math.round(run.level * 100)) },
-  { id: 'valve-1', label: '开度', unit: '%', anchor: { x: 0, y: 40 }, derive: (run) => String(Math.round(run.opening)) },
+  { id: 'hx-1', label: '一次供水', unit: '℃', anchor: { x: -55, y: 52 }, derive: () => '85.3' },
+  { id: 'hx-1', label: '一次回水', unit: '℃', anchor: { x: -55, y: -28 }, derive: () => '52.1' },
+  { id: 'hx-2', label: '换热量', unit: 'MW', anchor: { x: -55, y: 0 }, derive: () => '1.86' },
+  { id: 'pump-1', label: '频率', unit: 'Hz', anchor: { x: 0, y: 52 }, derive: (run) => run.freqHz.toFixed(1) },
+  { id: 'pump-2', label: '备用', unit: 'Hz', anchor: { x: 0, y: 52 }, derive: (run) => run.freqHz.toFixed(1) },
+  { id: 'pump-3', label: '出口压力', unit: 'MPa', anchor: { x: 0, y: 44 }, derive: (run) => run.pressure.toFixed(2) },
+  { id: 'tank-1', label: '液位', unit: '%', anchor: { x: 0, y: 80 }, derive: (run) => String(Math.round(run.level * 100)) },
+  { id: 'valve-1', label: '开度', unit: '%', anchor: { x: 0, y: 42 }, derive: (run) => String(Math.round(run.opening)) },
 ]
 
 type PipeEnd = { equip: string; anchor: string } | { x: number; y: number }
 const PIPES: Array<{ id: string; tone: 'primary' | 'secondary' | 'makeup'; from: PipeEnd; via: Array<{ x: number; y: number }>; to: PipeEnd }> = [
-  { id: 'p-supply', tone: 'primary', from: { x: -520, y: 210 }, via: [{ x: -120, y: 210 }, { x: -120, y: 90 }], to: { equip: 'hx-1', anchor: 'leftTop' } },
-  { id: 'p-hx2', tone: 'primary', from: { equip: 'valve-1', anchor: 'outlet' }, via: [{ x: -120, y: -80 }], to: { equip: 'hx-2', anchor: 'leftTop' } },
-  { id: 'p-sec-1', tone: 'secondary', from: { equip: 'hx-1', anchor: 'rightTop' }, via: [{ x: -30, y: 90 }], to: { equip: 'pump-1', anchor: 'inlet' } },
-  { id: 'p-sec-2', tone: 'secondary', from: { equip: 'pump-1', anchor: 'outlet' }, via: [{ x: 150, y: 90 }, { x: 330, y: 90 }, { x: 330, y: 210 }], to: { x: 470, y: 210 } },
-  { id: 'p-sec-3', tone: 'secondary', from: { x: 470, y: -80 }, via: [], to: { equip: 'hx-2', anchor: 'rightTop' } },
-  { id: 'p-makeup-1', tone: 'makeup', from: { equip: 'tank-1', anchor: 'outletBottom' }, via: [], to: { equip: 'valve-3', anchor: 'inlet' } },
-  { id: 'p-makeup-2', tone: 'makeup', from: { equip: 'pump-3', anchor: 'outlet' }, via: [{ x: 330, y: 182 }, { x: 330, y: -80 }], to: { equip: 'pump-2', anchor: 'inlet' } },
+  // 一次侧（红）：左侧来线 → V-101 → E-101 左上接管（经阀上腔走廊到接管正上方再入）
+  { id: 'p-supply', tone: 'primary', from: { x: -520, y: 210 }, via: [{ x: -120, y: 210 }, { x: -120, y: 125 }, { x: -299, y: 125 }], to: { equip: 'hx-1', anchor: 'leftTop' } },
+  { id: 'p-hx2', tone: 'primary', from: { equip: 'valve-1', anchor: 'outlet' }, via: [{ x: -96, y: 210 }, { x: -96, y: -45 }], to: { equip: 'hx-2', anchor: 'leftTop' } },
+  // 二次侧（蓝）：E-101 右上 → P-201 进口（进口锚在 y≈78，比设备中心高 12，须经小台阶）
+  { id: 'p-sec-1', tone: 'secondary', from: { equip: 'hx-1', anchor: 'rightTop' }, via: [], to: { equip: 'pump-1', anchor: 'inlet' } },
+  { id: 'p-sec-2', tone: 'secondary', from: { equip: 'pump-1', anchor: 'outlet' }, via: [{ x: 49, y: 115 }], to: { equip: 'valve-2', anchor: 'inlet' } },
+  { id: 'p-sec-out', tone: 'secondary', from: { equip: 'valve-2', anchor: 'outlet' }, via: [{ x: 400, y: 90 }, { x: 400, y: 150 }], to: { x: 470, y: 150 } },
+  // 二次回水（蓝）：右侧 → E-102 右上
+  { id: 'p-sec-3', tone: 'secondary', from: { x: 470, y: -80 }, via: [{ x: -261, y: -80 }], to: { equip: 'hx-2', anchor: 'rightTop' } },
+  // 补水（绿）：T-401 底部（x=260,y≈-88）横到 V-301 进口（x=309,y=60）
+  { id: 'p-makeup-1', tone: 'makeup', from: { equip: 'tank-1', anchor: 'outletBottom' }, via: [{ x: 330, y: -88 }], to: { equip: 'valve-3', anchor: 'inlet' } },
+  { id: 'p-makeup-2', tone: 'makeup', from: { equip: 'valve-3', anchor: 'outlet' }, via: [{ x: 352, y: 60 }, { x: 352, y: 165 }], to: { equip: 'pump-3', anchor: 'inlet' } },
+  { id: 'p-makeup-3', tone: 'makeup', from: { equip: 'pump-3', anchor: 'outlet' }, via: [{ x: 251, y: 190 }, { x: 251, y: -86 }], to: { equip: 'pump-2', anchor: 'inlet' } },
 ]
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -108,6 +114,8 @@ const pendingCmd = ref<string>('')
 const lastCmdResult = ref('')
 const nowTick = ref(Date.now())
 const history = ref<Record<string, Array<{ t: number; v: number }>>>({})
+/** WebGL 不可用原因：非空时画布区切降级提示，台账仍可读。 */
+const unsupported = ref('')
 const alarms = computed(() =>
   EQUIPMENT.filter((item) => runs.value[item.id]?.status === 'fault').map((item) => `${item.tag} ${item.name} 故障`),
 )
@@ -153,9 +161,21 @@ function resolveEnd(end: PipeEnd, built: Map<string, BuiltModel>): { x: number; 
     const equip = EQUIPMENT.find((item) => item.id === end.equip)
     const model = built.get(end.equip)
     if (!equip || !model) return { x: 0, y: 0 }
-    return anchorWorld(model, end.anchor, { x: equip.x, y: equip.y, scale: equip.scale })
+    return anchorWorld(model, end.anchor, { x: equip.x, y: equip.y, scale: 1 })
   }
   return { x: end.x, y: end.y }
+}
+
+/**
+ * 正交布线：从起点先横到终点 x，再竖到终点 y（L 形折线），保证每段都水平或垂直。
+ *
+ * <p>手写 via 坐标极易写出 45° 斜线（实测满屏斜穿就是 via 点横竖都没对齐）。
+ * 自动正交后，管线走向只由端点决定，加新管线不用再估拐点。</p>
+ */
+function orthogonalPoints(from: { x: number; y: number }, to: { x: number; y: number }): Array<{ x: number; y: number }> {
+  if (Math.abs(from.y - to.y) < 0.5) return [from, to]
+  if (Math.abs(from.x - to.x) < 0.5) return [from, to]
+  return [from, { x: to.x, y: from.y }, to]
 }
 
 function applyRunsToModels(): void {
@@ -189,8 +209,12 @@ function rebuild(): void {
     builtById.set(item.id, model)
   }
 
+  // 管线：端点由锚点换算（scale 传 1，建模缩放已在锚点向量内），走向用正交折线，
+  // 不再手写 via 拐点（手写 via 是斜线根源）；历史 via 字段保留兼容但不再使用。
   for (const pipe of PIPES) {
-    const points = [resolveEnd(pipe.from, built), ...pipe.via, resolveEnd(pipe.to, built)]
+    const from = resolveEnd(pipe.from, built)
+    const to = resolveEnd(pipe.to, built)
+    const points = orthogonalPoints(from, to)
     const flowing = pipe.tone !== 'makeup'
     stage.add(
       buildPipeRun(points, {
@@ -198,7 +222,7 @@ function rebuild(): void {
         radius: pipe.tone === 'primary' ? 3.4 : 2.8,
         flow: flowing,
       }),
-      { tilt: 0, pitch: 0 },
+      { tilt: 0, pitch: 0, scale: 1 },
     )
   }
 
@@ -211,6 +235,7 @@ function rebuild(): void {
       y: item.y,
       tilt: 0,
       pitch: 0,
+      scale: 1,
       spin: run?.status === 'running',
       pickId: item.id,
     })
@@ -248,6 +273,9 @@ function build(): void {
     canvas: canvas.value,
     showGrid: true,
     onPick: (id) => select(id),
+    onUnsupported: (reason) => {
+      unsupported.value = reason
+    },
   })
   rebuild()
   resizeObserver = new ResizeObserver(() => syncOverlay())
@@ -260,15 +288,14 @@ function stepDriver(): void {
   const drift = (base: number, amp: number) => base + (Math.random() - 0.5) * amp
   for (const item of EQUIPMENT) {
     const run = runs.value[item.id]
-    if (!run || run.status !== 'running') continue
+    if (!run) continue
+    // 每轮无条件刷新时间戳：否则备用设备（不漂移）会成为最旧值，把整场误判成「数据已过期」
+    run.updatedAt = now
+    if (run.status !== 'running') continue
     if (item.kind === 'pump') run.freqHz = Math.min(50, Math.max(8, drift(run.freqHz, 1.6)))
     if (item.kind === 'tank') run.level = Math.min(0.95, Math.max(0.15, drift(run.level, 0.03)))
     if (item.kind === 'valve') run.opening = Math.min(100, Math.max(0, drift(run.opening, 4)))
-    run.updatedAt = now
   }
-  // 备用泵保持静止但刷新时间戳，避免整场被判过期
-  const standby = runs.value['pump-2']
-  if (standby) standby.updatedAt = now
   nowTick.value = now
   applyRunsToModels()
   // 记录趋势（选中设备的关键量）
@@ -307,8 +334,8 @@ async function issueCommand(action: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 350))
   const run = runs.value[item.id]
   if (run) {
-    if (action === '启动') run.status = 'running'
-    if (action === '停止') run.status = 'standby'
+    if (action === '启动') { run.status = 'running'; if (item.kind === 'pump' && run.freqHz < 1) run.freqHz = 32 }
+    if (action === '停止') { run.status = 'standby'; run.freqHz = 0 }
     if (action === '复位') run.status = 'running'
     run.updatedAt = Date.now()
     applyRunsToModels()

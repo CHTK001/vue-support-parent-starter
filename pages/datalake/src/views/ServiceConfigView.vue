@@ -5,6 +5,7 @@ import { ArrowLeft, Delete, Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
+import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import { createDatalakeApi } from "../api/datalakeApi";
 import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
@@ -40,6 +41,11 @@ const spi = ref<DlSpiCatalog>({});
 const loading = ref(false);
 const saving = ref(false);
 const notFound = ref(false);
+const ingestSource = ref("");
+const ingestToken = ref("");
+const ingestBody = ref('{\n  "from": "ui-probe",\n  "value": 1\n}');
+const ingestResult = ref("");
+const ingesting = ref(false);
 // 「是否新建」只看路由：按输入的 ID 判断会让用户刚输入就被切成编辑态（输入框随即被禁用）
 const initialRouteId = String(route.params.id ?? "new");
 const isNew = computed(() => initialRouteId === "new");
@@ -91,8 +97,14 @@ function toSpec(draft: CollectorDraft): DlCollectorSpec {
   return { kind: draft.kind, type: draft.type, config, sources };
 }
 
-function addCollector(kind: "passive" | "active"): void {
-  const type = kind === "active" ? (activeOptions.value[0] ?? "SCRIPT") : "HTTP";
+function moveCollector(index: number, delta: number): void {
+  const next = index + delta;
+  if (next < 0 || next >= collectors.value.length) return;
+  const [item] = collectors.value.splice(index, 1);
+  collectors.value.splice(next, 0, item);
+}
+
+function addCollector(kind: "passive" | "active"): void {  const type = kind === "active" ? (activeOptions.value[0] ?? "SCRIPT") : "HTTP";
   collectors.value.push({
     kind,
     type,
@@ -184,6 +196,35 @@ async function remove(): Promise<void> {
 function goPipelines(): void { void router.push("/datalake/pipelines"); }
 function back(): void { void router.push("/datalake/services"); }
 
+const passiveSources = computed(() =>
+  collectors.value.flatMap((item) => (item.kind === "passive" ? item.sourcesText.split(/[,，\s]+/).map((value) => value.trim()).filter(Boolean) : [])),
+);
+
+async function sendIngest(source: string): Promise<void> {
+  const target = source.trim();
+  if (!target) { msgError("先填写入站源标识"); return; }
+  let payload: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(ingestBody.value);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("请求体必须是 JSON 对象");
+    payload = parsed as Record<string, unknown>;
+  } catch (error) {
+    msgError(error instanceof Error ? error.message : String(error));
+    return;
+  }
+  ingesting.value = true;
+  try {
+    const result = await api.ingest(target, payload, ingestToken.value.trim() || undefined);
+    ingestResult.value = JSON.stringify(result, null, 2);
+    msgSuccess(`入站 ${target} 已受理`);
+  } catch (error) {
+    ingestResult.value = error instanceof Error ? error.message : String(error);
+    msgError(error instanceof Error ? error.message : String(error));
+  } finally {
+    ingesting.value = false;
+  }
+}
+
 onMounted(() => { void load(); });
 </script>
 
@@ -242,6 +283,9 @@ onMounted(() => { void load(); });
               <ElOption v-for="option in (collector.kind === 'active' ? activeOptions : passiveOptions)" :key="option" :label="option" :value="option" />
             </ElSelect>
             <ElInput v-model="collector.sourcesText" class="dl-cfg-sources" placeholder="源标识，逗号分隔，如 svc.src" aria-label="采集器源标识" />
+            <ReButton layout="square" icon="ArrowUp" tip="上移采集器" :aria-label="`上移采集器 ${index + 1}`" :disabled="index === 0" @click="moveCollector(index, -1)" />
+            <ReButton layout="square" icon="ArrowDown" tip="下移采集器" :aria-label="`下移采集器 ${index + 1}`" :disabled="index === collectors.length - 1" @click="moveCollector(index, 1)" />
+            <ReButton layout="square" icon="CopyDocument" tip="复制采集器" :aria-label="`复制采集器 ${index + 1}`" @click="collectors.splice(index + 1, 0, { ...collector })" />
             <ElButton type="danger" link :icon="Delete" :aria-label="`移除采集器 ${index + 1}`" @click="collectors.splice(index, 1)">移除</ElButton>
           </div>
           <div v-if="collector.type === 'HTTP' && collector.kind === 'passive'" class="dl-cfg-subfield">
@@ -294,6 +338,30 @@ onMounted(() => { void load(); });
           </ElTag>
         </div>
       </ElCard>
+
+      <ElCard class="dl-cfg-card dl-cfg-card--wide" shadow="never">
+        <template #header><span class="dl-cfg-card-title">入站联调</span></template>
+        <p class="dl-cfg-hint">向已绑定源的 HTTP 入站采集器发一条真实事件；未绑定或未运行时后端会明确拒绝，结果以响应为准。</p>
+        <div v-if="passiveSources.length" class="dl-cfg-ingest-sources">
+          <ElTag v-for="source in passiveSources" :key="source" size="small" class="dl-cfg-ingest-chip" @click="ingestSource = source">{{ source }}</ElTag>
+        </div>
+        <div class="dl-cfg-field">
+          <label for="dl-ingest-source">源标识</label>
+          <ElInput id="dl-ingest-source" v-model="ingestSource" placeholder="如 svc.src（点上面的已绑定源可填入）" />
+        </div>
+        <div class="dl-cfg-field">
+          <label for="dl-ingest-token">入站令牌（可选）</label>
+          <ElInput id="dl-ingest-token" v-model="ingestToken" type="password" placeholder="后端配置了 datalake.inbound.token 时必填" show-password />
+        </div>
+        <div class="dl-cfg-field">
+          <label for="dl-ingest-body">请求体（JSON 对象）</label>
+          <ElInput id="dl-ingest-body" v-model="ingestBody" type="textarea" :rows="5" placeholder="{ }" aria-label="入站请求体" />
+        </div>
+        <pre v-if="ingestResult" class="dl-cfg-ingest-result">{{ ingestResult }}</pre>
+        <div class="dl-cfg-ingest-actions">
+          <ElButton type="primary" :loading="ingesting" @click="sendIngest(ingestSource)">发送事件</ElButton>
+        </div>
+      </ElCard>
       </div>
     </div>
   </div>
@@ -319,6 +387,10 @@ onMounted(() => { void load(); });
 .dl-cfg-subfield--active { align-items: center; }
 .dl-cfg-script { flex: 1 1 220px; }
 .dl-cfg-sinks { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.dl-cfg-ingest-sources { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.dl-cfg-ingest-chip { cursor: pointer; }
+.dl-cfg-ingest-result { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); white-space: pre-wrap; word-break: break-all; font-size: var(--font-size-small); }
+.dl-cfg-ingest-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 1100px) { .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <style src="@repo/theme/styles/data-workspace.css"></style>

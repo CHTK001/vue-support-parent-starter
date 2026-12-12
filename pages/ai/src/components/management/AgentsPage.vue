@@ -128,7 +128,7 @@
     <ReDialog v-model="editDialogVisible" :title="editingId ? '编辑Agent' : '新增Agent'" width="min(1280px, 96vw)" top="4vh"
       :show-close="!editorSaving" :close-on-click-modal="!editorSaving" :close-on-press-escape="!editorSaving">
       <AgentSettings v-if="editDialogVisible" :key="editingId || 'new-agent'" embedded :agent-id="editingId || undefined"
-        @saving="editorSaving = $event" @saved="handleAgentSaved" />
+        @saving="editorSaving = $event" @saved="handleAgentSaved" @deleted="handleAgentDeleted" />
     </ReDialog>
 
     <!-- 工作流配置弹窗 -->
@@ -229,7 +229,7 @@
       :show-close="!subEditorSaving" :close-on-click-modal="!subEditorSaving" :close-on-press-escape="!subEditorSaving">
       <AgentSettings v-if="subAgentDialogVisible && currentAgent?.id" :key="`${currentAgent.id}:${editingSubId || 'new'}`" embedded
         :agent-id="editingSubId || undefined" :parent-agent-id="currentAgent.id" :initial-sort-order="subAgentList.length + 1"
-        @saving="subEditorSaving = $event" @saved="handleSubAgentSaved" />
+        @saving="subEditorSaving = $event" @saved="handleSubAgentSaved" @deleted="handleSubAgentDeleted" />
     </ReDialog>
 
     <!-- 安装智能体 -->
@@ -703,6 +703,11 @@ const handleAgentSaved = async () => {
   await loadAgents();
 };
 
+const handleAgentDeleted = async () => {
+  editDialogVisible.value = false;
+  await loadAgents();
+};
+
 const handleDelete = async (row: any) => {
   const confirmed = await popup.confirm('确认删除', `确定删除Agent "${row.name}" 吗？`);
   if (!confirmed) return;
@@ -786,6 +791,11 @@ const handleEditSubAgent = (row: any) => {
 };
 
 const handleSubAgentSaved = async () => {
+  subAgentDialogVisible.value = false;
+  await Promise.all([loadSubAgents(), loadAgents()]);
+};
+
+const handleSubAgentDeleted = async () => {
   subAgentDialogVisible.value = false;
   await Promise.all([loadSubAgents(), loadAgents()]);
 };

@@ -219,9 +219,16 @@ onMounted(async () => {
     <div class="pay-card">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">我的钱包</span>
-        <span class="pay-toolbar-tip">
-          提现模式：{{ mode === "CUSTOM" ? "自定义额度" : mode === "FULL" ? "仅全额提现" : "自定义或全额" }}
-        </span>
+        <div class="pay-toolbar-actions">
+          <el-tooltip
+            :content="`提现模式：${mode === 'CUSTOM' ? '自定义额度' : mode === 'FULL' ? '仅全额提现' : '自定义或全额'}`"
+            :trigger="['hover', 'focus', 'click']"
+          >
+            <span class="pay-toolbar-tip" tabindex="0" aria-label="提现模式说明">
+              提现模式：{{ mode === "CUSTOM" ? "自定义额度" : mode === "FULL" ? "仅全额提现" : "自定义或全额" }}
+            </span>
+          </el-tooltip>
+        </div>
       </div>
 
       <div v-if="loading && !loaded" class="pay-loading">正在加载钱包信息…</div>

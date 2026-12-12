@@ -62,7 +62,7 @@ const columns: ReTableColumn[] = [
   { prop: "dsl", label: "Sink", minWidth: 180, slot: "sinks" },
   { prop: "count", label: "累计投递", width: 110, align: "right", sortable: true },
   { prop: "gmtModified", label: "修改时间", width: 170, slot: "gmtModified" },
-  { prop: "action", label: "操作", width: 130, slot: "action", fixed: "right" },
+  { prop: "action", label: "操作", width: 180, slot: "action", fixed: "right" },
 ];
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
@@ -182,6 +182,7 @@ onActivated(() => { void load(); });
           <template #action="{ row }">
             <span class="dl-pipe-ops">
               <ReButton layout="square" icon="Edit" tip="编辑编排" aria-label="编辑编排" :loading="saving" @click="editor?.open(row as unknown as DatalakePipeline)" />
+              <ReButton layout="square" icon="CopyDocument" tip="克隆编排" aria-label="克隆编排" @click="editor?.open(row as unknown as DatalakePipeline, true)" />
               <ReButton layout="square" type="danger" icon="Delete" tip="删除编排" aria-label="删除编排" @click="remove(row as unknown as DatalakePipeline)" />
             </span>
           </template>

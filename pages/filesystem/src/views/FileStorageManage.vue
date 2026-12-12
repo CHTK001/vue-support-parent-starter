@@ -8529,7 +8529,7 @@ onUnmounted(() => {
 
 .fs-lg-card:hover {
   border-color: var(--el-color-primary-light-5);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 6%);
+  box-shadow: var(--shadow-lg);
   transform: translateY(-2px);
 }
 
@@ -8853,7 +8853,7 @@ onUnmounted(() => {
 }
 .fs-recycle-row:hover {
   border-color: var(--el-color-primary-light-7, #b3d8ff);
-  box-shadow: 0 2px 10px rgb(0 0 0 / 5%);
+  box-shadow: var(--shadow-sm);
 }
 .fs-recycle-ic {
   width: 40px;
@@ -8990,7 +8990,7 @@ onUnmounted(() => {
   max-width: 100%;
   max-height: 64vh;
   border-radius: var(--el-radius-md, 8px);
-  box-shadow: 0 1px 6px rgb(0 0 0 / 15%);
+  box-shadow: var(--shadow-md);
   filter: var(--fs-image-filter, none);
 }
 

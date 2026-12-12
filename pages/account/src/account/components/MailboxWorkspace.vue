@@ -385,6 +385,21 @@
                     {{ formatTime(sibling.sentAt) }} · {{ pickAddress(sibling.from) }}
                   </button>
                 </div>
+                <!-- 线程头：对齐 Flectar mail-reading-pane 的 MessageHeaderCard
+                     （头像 38 / x 16、发件人行 23、明细行 24，总高 17+23+24=64；
+                      第二行打开时显示地址·收件人，短信显示号码与接收号码） -->
+                <div class="mb-thread-head">
+                  <span class="mb-thread-head__avatar" aria-hidden="true">{{ initialsOf(activeMessage) }}</span>
+                  <div class="mb-thread-head__main">
+                    <div class="mb-thread-head__sender">
+                      <span class="mb-thread-head__from ellipsis" :title="activeMessage.from">{{ activeMessage.from || '—' }}</span>
+                      <span class="mb-thread-head__time">{{ formatTime(activeMessage.sentAt) }}</span>
+                    </div>
+                    <div class="mb-thread-head__detail ellipsis" :title="threadDetailText">
+                      {{ threadDetailText }}
+                    </div>
+                  </div>
+                </div>
                 <dl class="mb-head">
                   <div><dt>{{ isEmail ? '发件人' : '发送号码' }}</dt><dd>{{ activeMessage.from || '—' }}</dd></div>
                   <div><dt>{{ isEmail ? '收件人' : '接收号码' }}</dt><dd>{{ activeMessage.to || '—' }}</dd></div>
@@ -1218,6 +1233,11 @@ async function reload(quiet = false): Promise<void> {
 function applyOverview(data: MailboxOverview | null): void {
   overview.value = data;
   folders.value = data?.folders ?? [];
+  // 后端概览 folders 为空但 supported=true 时（IMAP 账号常见），默认落到 INBOX，
+  // 否则 syncMessages 会因 activeFolder 为空直接返回、永远不发取信请求。
+  if (isEmail.value && data?.supported && !folders.value.length) {
+    folders.value = [{ key: 'INBOX', name: '收件箱', role: 'INBOX' } as MailboxFolder];
+  }
   emit('folders', folders.value);
   if (!folders.value.some(folder => folder.key === activeFolder.value)) {
     const inbox = folders.value.find(folder => folder.role === 'INBOX');
@@ -2097,6 +2117,18 @@ const detailCode = computed(() => extractVerificationCode(activeMessage.value));
 /** 详情验证码是否高置信：false = 裸数字兜底命中，属「疑似」 */
 const detailCodeConfirmed = computed(() => isConfirmedCode(activeMessage.value));
 
+/**
+ * 线程头第二行明细（对齐 Flectar 打开态 detail-line）：发件地址 + 收件人。
+ * 短信无地址概念，显示发送号码与接收号码。
+ */
+const threadDetailText = computed(() => {
+  const msg = activeMessage.value;
+  if (!msg) return '';
+  const fromText = isEmail.value ? pickAddress(msg.from) : (msg.from || '—');
+  const toText = (msg.to || '').trim();
+  return toText ? `${fromText} · ${isEmail.value ? '收件人' : '接收号码'} ${toText}` : fromText;
+});
+
 /** 每秒跳动的当前时间：驱动「预计有效期」倒计时（组件卸载时释放） */
 const nowTick = ref(Date.now());
 let codeTickTimer: ReturnType<typeof setInterval> | null = null;
@@ -2973,6 +3005,72 @@ function pad(value: number): string {
   flex: 1;
   min-height: 0;
   flex-direction: column;
+}
+
+/* 线程头（Flectar MessageHeaderCard）：高 17+23+24=64；头像 38、x 16 → 内容 x 64（16+38+10） */
+.mb-thread-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 64px;
+  padding: 0 16px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-subtle, #ebeef5);
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-container, #fff);
+}
+
+.mb-thread-head__avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--brand-100);
+  color: var(--brand-600);
+  font-size: var(--fm-fs-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.mb-thread-head__main {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0 0;
+}
+
+.mb-thread-head__sender {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 23px;
+}
+
+.mb-thread-head__from {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: var(--fm-fs-body);
+  font-weight: 700;
+  line-height: 23px;
+}
+
+.mb-thread-head__time {
+  flex: none;
+  color: var(--text-tertiary, #909399);
+  font-size: var(--fm-fs-caption);
+  line-height: 23px;
+}
+
+.mb-thread-head__detail {
+  height: 24px;
+  color: var(--text-secondary, #606266);
+  font-size: var(--fm-fs-secondary);
+  line-height: 24px;
 }
 
 .mb-head {

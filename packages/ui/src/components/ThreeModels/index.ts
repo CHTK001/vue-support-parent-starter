@@ -144,6 +144,9 @@ function wrap(
   spinners: SpinPart[] = [],
   driver: ModelDriver = {},
 ): BuiltModel {
+  // 建模时算局部包围盒：此时 group 还没被摆到舞台，setFromObject 给的是局部坐标。
+  // 选中时若改在已摆放的 group 上调用，会把世界坐标（已含平移/旋转）再当局部坐标用 → 双重偏移（实证蓝圈偏位）。
+  const localBox = new THREE.Box3().setFromObject(group);
   // 原色存档：状态着色还原时用；流动小球等交互件标 paint=false 不入存档，避免被状态色误染
   const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color }>();
   group.traverse((object) => {
@@ -157,10 +160,9 @@ function wrap(
 
   function applySelected(selected: boolean): void {
     if (selected && !outline) {
-      // 用包围盒拼 12 条棱线做选中框，比逐 mesh 描边稳定得多
-      const box = new THREE.Box3().setFromObject(group);
-      const min = box.min.clone();
-      const max = box.max.clone();
+      // 用建模时的局部包围盒拼 12 条棱线做选中框（不能在摆放后重算，见 localBox 注释）
+      const min = localBox.min.clone();
+      const max = localBox.max.clone();
       const corners = [
         new THREE.Vector3(min.x, min.y, min.z), new THREE.Vector3(max.x, min.y, min.z),
         new THREE.Vector3(max.x, max.y, min.z), new THREE.Vector3(min.x, max.y, min.z),
@@ -187,10 +189,9 @@ function wrap(
   let halo: THREE.Mesh | null = null;
   function applyHalo(selected: boolean): void {
     if (selected && !halo) {
-      const box = new THREE.Box3().setFromObject(group);
       const size = new THREE.Vector3();
-      box.getSize(size);
-      const center = box.getCenter(new THREE.Vector3());
+      localBox.getSize(size);
+      const center = localBox.getCenter(new THREE.Vector3());
       const radius = Math.max(size.x, size.y) * 0.62;
       halo = new THREE.Mesh(
         new THREE.TorusGeometry(radius, Math.max(1.2, radius * 0.035), 8, 48),
@@ -547,11 +548,11 @@ function buildTank(color: THREE.Color, structure: THREE.Color, s: number): Built
   skirt.position.y = -bodyHeight / 2 - 2 * s;
   group.add(skirt);
 
-  // 液位带（半透明，示意介质高度）
+  // 液位带（半透明，示意介质高度）：半径必须明显大于罐体，否则会被不透明罐壁挡住只剩一条缝
   const levelHeight = bodyHeight * 0.55;
   const level = new THREE.Mesh(
-    cylinder(radius * 1.01, levelHeight, "y", 32),
-    material(color.clone().lerp(new THREE.Color(0x22d3ee), 0.45), { roughness: 0.2, metalness: 0.1, transparent: 0.45, emissive: 0.12 }),
+    cylinder(radius * 1.09, levelHeight, "y", 32),
+    material(color.clone().lerp(new THREE.Color(0x22d3ee), 0.55), { roughness: 0.2, metalness: 0.1, transparent: 0.62, emissive: 0.22 }),
   );
   level.position.y = -bodyHeight / 2 + levelHeight / 2;
   group.add(level);
@@ -641,13 +642,15 @@ function buildHx(color: THREE.Color, structure: THREE.Color, s: number): BuiltMo
     group.add(saddle);
   }
 
-  // 上下接管
-  const nozzleTop = new THREE.Mesh(cylinder(2.6 * s, 7 * s, "y", 18), material(structure, { roughness: 0.5, metalness: 0.3 }));
-  nozzleTop.position.y = 11 * s;
-  group.add(nozzleTop);
+  // 双侧顶部接管：与锚点 leftTop/rightTop 一一对应（一侧进一侧出）
+  for (const sign of [-1, 1]) {
+    const nozzle = new THREE.Mesh(cylinder(2.6 * s, 7 * s, "y", 18), material(structure, { roughness: 0.5, metalness: 0.3 }));
+    nozzle.position.set(sign * 9 * s, 11 * s, 0);
+    group.add(nozzle);
+  }
 
-  const nozzleBottom = nozzleTop.clone();
-  nozzleBottom.position.y = -13 * s;
+  const nozzleBottom = new THREE.Mesh(cylinder(2.6 * s, 7 * s, "y", 18), material(structure, { roughness: 0.5, metalness: 0.3 }));
+  nozzleBottom.position.set(0, -11 * s, 0);
   group.add(nozzleBottom);
 
   return wrap(group, new THREE.Vector3(0, 19 * s, 0), [], {
@@ -870,6 +873,11 @@ export interface PipePoint {
 /**
  * 把局部锚点转到舞台坐标（考虑摆放的平移与统一缩放；倾斜不参与，组态约定 tilt=0）。
  *
+ * <p>注意：设备模型在 {@code buildEquipmentModel} 时已按 `scale` 把几何放大，
+ * 锚点向量里也已乘了同一个 `s`。因此这里的 `at.scale` 必须传摆放时的整体缩放
+ * （组态页摆放用 1，已烘焙进几何），**不能再传建模 scale**——传了会把锚点推到
+ * 设备外一倍距离，管线就会从设备外侧斜穿过去（实测满屏斜线根因）。</p>
+ *
  * @param built  设备模型
  * @param anchor 锚点名（见各设备的 `anchors`）
  * @param at     设备在舞台中的中心坐标与整体缩放
@@ -971,5 +979,5 @@ export function buildPipeRun(points: PipePoint[], options: PipeRunOptions = {}):
 /* 展示台                                                              */
 /* ------------------------------------------------------------------ */
 
-export { ModelStage } from "./stage";
+export { ModelStage, isWebGLAvailable } from "./stage";
 export type { ModelStageOptions, ModelPlacement } from "./stage";

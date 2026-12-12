@@ -256,6 +256,8 @@ function eventKey(event: LoggerEvent): string {
     event.skywalkingTraceId ?? "",
     event.skywalkingSegmentId ?? "",
     event.skywalkingSpanId ?? "",
+    event.otelTraceId ?? "",
+    event.otelSpanId ?? "",
     event.mdc ?? null,
   ]);
 }
@@ -598,6 +600,7 @@ async function onTreeNodeClick(data: ReTreeItem): Promise<void> {
   if (node.kind !== "trace" || !node.traceId) return;
   selected.value = {
     traceId: node.traceId,
+    traceProvider: (node as TraceNode & { traceProvider?: string }).traceProvider,
     count: Number(node.count ?? 0),
     errorCount: Number(node.errorCount ?? 0),
     firstTs: Number(node.firstTs ?? 0),
@@ -972,7 +975,7 @@ onMounted(async () => {
       </div>
 
       <div class="trace-analysis-body">
-      <SpanTracePanel v-if="viewMode === 'spans'" :key="summary.traceId" :logger-trace-id="summary.traceId ?? ''" :events="traceEvents" />
+      <SpanTracePanel v-if="viewMode === 'spans'" :key="summary.traceId" :logger-trace-id="summary.traceId ?? ''" :events="traceEvents" :trace-provider="summary.traceProvider" />
       <!-- 事件树视图：事件节点与详情节点位于右侧分析区，不再挤占左侧链路根列表 -->
       <template v-else-if="viewMode === 'tree'">
         <div v-loading="detailLoading" class="trace-event-tree">

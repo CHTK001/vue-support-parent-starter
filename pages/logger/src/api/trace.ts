@@ -40,6 +40,12 @@ export interface SpanResult {
   available: boolean;
   message: string;
   trace?: BackendTrace | null;
+  /** 引擎模式（agent/remote）；remote 表示已外发，本地恒为空 */
+  mode?: string | null;
+  /** 后端地址（别透出外发 endpoint），remote 时可能是实际接收端地址 */
+  endpoint?: string | null;
+  /** 引擎原始状态消息 */
+  engineMessage?: string | null;
 }
 
 /** 名称来自宿主当前安装的 OtnlEngine SPI，不在前端内置供应商清单。 */

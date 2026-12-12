@@ -483,6 +483,14 @@
       "types": "./src/components/ReLayoutStatusBar/index.ts",
       "default": "./src/components/ReLayoutStatusBar/index.ts"
     },
+    "./re-layout-search": {
+      "types": "./src/components/ReLayoutSearch/index.ts",
+      "default": "./src/components/ReLayoutSearch/index.ts"
+    },
+    "./re-layout-map-code": {
+      "types": "./src/components/ReLayoutMapCode/index.ts",
+      "default": "./src/components/ReLayoutMapCode/index.ts"
+    },
     "./re-quick-pick": {
       "types": "./src/components/ReQuickPick/index.ts",
       "default": "./src/components/ReQuickPick/index.ts"

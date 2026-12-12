@@ -878,6 +878,57 @@ async function testResolve(): Promise<void> {
   }
 }
 
+/** 删除当前已保存 Agent；先确认，取消时不发 DELETE，成功后本地移除并刷新目录。 */
+async function removeCurrentAgent(): Promise<void> {
+  const id = selectedId.value
+  if (!id || id === NEW_ID || saving.value || deleting.value) return
+  const record = currentRecord.value
+  const name = record?.name || saved.value.agentName || '当前 Agent'
+  try {
+    await message.confirm(`确定删除 Agent「${name}」吗？删除后不可恢复。`, '删除 Agent', '删除', '取消', 'warning')
+  } catch {
+    return
+  }
+  deleting.value = true
+  saveError.value = ''
+  try {
+    const parentId = props.parentAgentId || record?.parent_id
+    if (parentId) await agentApi.deleteSubAgent(parentId, id)
+    else await agentApi.delete(id)
+  } catch (error: any) {
+    saveError.value = error?.message || '删除失败'
+    message.error(error?.message || '删除失败')
+    return
+  } finally {
+    deleting.value = false
+  }
+  agents.value = agents.value.filter((item) => item.agent_id !== id)
+  delete drafts[id]
+  emit('deleted', id)
+  message.success('Agent 已删除')
+  if (props.embedded) {
+    selectedId.value = ''
+    saved.value = createForm()
+    Object.assign(form, createForm())
+    testResult.value = null
+    statusState.value = 'unset'
+    statusLabel.value = '已删除'
+    statusDetail.value = '当前 Agent 已删除，请关闭弹窗或从列表重新选择。'
+    return
+  }
+  if (agents.value.length) selectAgent(agents.value[0]!.agent_id)
+  else {
+    selectedId.value = ''
+    saved.value = createForm()
+    Object.assign(form, createForm())
+    testResult.value = null
+    statusState.value = 'unset'
+    statusLabel.value = '已删除'
+    statusDetail.value = '目录中已无 Agent，可创建新的 Agent。'
+  }
+  void loadSettings()
+}
+
 /** 撤销改动：回到最近一次保存/加载的基线 */
 function resetForm(): void {
   Object.assign(form, cloneForm(saved.value))
@@ -983,6 +1034,9 @@ onBeforeUnmount(() => {
 .agent-layout--embedded { grid-template-columns: minmax(0, 1fr); }
 .agent-detail { min-width: 0; container: agent-workbook / inline-size; }
 .agent-catalog { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.agent-catalog-search { width: 100%; }
+.agent-catalog-result { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.agent-catalog-empty { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-default); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--font-size-caption); text-align: center; }
 .agent-catalog-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); color: var(--text-secondary); font: inherit; cursor: pointer; }
 .agent-catalog-item > span { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; }
 .agent-catalog-item strong { color: var(--text-primary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
@@ -1214,7 +1268,7 @@ onBeforeUnmount(() => {
 @container agent-settings (max-width: 600px) {
   .agent-layout { grid-template-columns: minmax(0, 1fr); }
   .agent-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .agent-catalog > .agent-section-label { grid-column: 1 / -1; }
+  .agent-catalog > .agent-section-label, .agent-catalog-search, .agent-catalog-result, .agent-catalog-empty { grid-column: 1 / -1; }
 }
 
 @container agent-workbook (max-width: 760px) {

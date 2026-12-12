@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onActivated, onMounted, ref } from "vue";
-import { ElDialog, ElEmpty, ElInput, ElTag } from "element-plus";
+import { ElDialog, ElEmpty, ElInput, ElInputNumber, ElTag } from "element-plus";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -22,7 +22,7 @@ const notEnabled = ref(false);
 const mutating = ref("");
 const createVisible = ref(false);
 const creating = ref(false);
-const form = ref({ id: "", url: "", topics: "", secret: "" });
+const form = ref({ id: "", url: "", topics: "", secret: "", timeoutMillis: 0 });
 
 const ENABLED_OPTIONS = [
   { label: "启用", value: "enabled" },
@@ -132,9 +132,10 @@ async function create(): Promise<void> {
       url,
       topics: form.value.topics.split(/[,，\s]+/).map((item) => item.trim()).filter(Boolean),
       secret: form.value.secret.trim() || undefined,
+      timeoutMillis: form.value.timeoutMillis > 0 ? form.value.timeoutMillis : undefined,
     });
     msgSuccess("订阅器已创建");
-    form.value = { id: "", url: "", topics: "", secret: "" };
+    form.value = { id: "", url: "", topics: "", secret: "", timeoutMillis: 0 };
     createVisible.value = false;
     await load();
   } catch (error) { msgError(errorText(error)); }
@@ -241,6 +242,7 @@ onActivated(() => { void load(); });
       <div class="dl-sub-field"><label for="dl-sub-url">推送地址</label><ElInput id="dl-sub-url" v-model="form.url" placeholder="https://example.com/hook" /></div>
       <div class="dl-sub-field"><label for="dl-sub-topics">主题（可选）</label><ElInput id="dl-sub-topics" v-model="form.topics" placeholder="逗号分隔，留空接收全部" /></div>
       <div class="dl-sub-field"><label for="dl-sub-secret">验签密钥（可选）</label><ElInput id="dl-sub-secret" v-model="form.secret" placeholder="配置后请求带 X-Datalake-Signature" /></div>
+      <div class="dl-sub-field"><label for="dl-sub-timeout">推送超时（毫秒，可选，0=默认）</label><ElInputNumber id="dl-sub-timeout" v-model="form.timeoutMillis" :min="0" :max="120000" :step="1000" controls-position="right" style="width: 100%" /></div>
       <template #footer>
         <ElButton :disabled="creating" @click="createVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="creating" @click="create">创建订阅器</ElButton>

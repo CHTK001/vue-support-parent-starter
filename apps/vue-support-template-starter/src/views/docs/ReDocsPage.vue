@@ -39,13 +39,25 @@ const tab = ref('params')
 const commandWrap = ref<HTMLElement | null>(null)
 const requestedComponent = computed(() => typeof route.query.component === 'string' ? route.query.component : '')
 const indexEntry = computed(() => componentIndexList.find(item => item.name === requestedComponent.value) || componentIndexList.find(item => item.name === 'ReButton')!)
-/** 当前组件完整契约（懒加载）；未加载时用索引条目占位，保证目录/标题先渲染。 */
-const selected = ref<DocMeta>(placeholderMeta(indexEntry.value))
-const metaLoading = ref(false)
-const metaError = ref('')
+
 /** 完整契约按组件懒加载（见 docs.plugin.ts 的 virtual:re-component-meta:*）。 */
 const metaCache = new Map<string, DocMeta>()
 const metaPromise = new Map<string, Promise<DocMeta | undefined>>()
+const EMPTY_META: DocMeta = {
+  name: '', source: '', note: '', readme: '', props: [], events: [], slots: [],
+  slotDetails: [], methods: [], structures: [], passthrough: [],
+}
+function placeholderMeta(entry?: DocIndexEntry): DocMeta {
+  if (!entry) return { ...EMPTY_META }
+  return {
+    ...EMPTY_META,
+    name: entry.name,
+    source: entry.source,
+    note: entry.note,
+    slots: entry.slots,
+    passthrough: entry.passthrough,
+  }
+}
 function loadComponentMeta(name: string): Promise<DocMeta | undefined> {
   const cached = metaCache.get(name)
   if (cached) return Promise.resolve(cached)
@@ -63,22 +75,10 @@ function loadComponentMeta(name: string): Promise<DocMeta | undefined> {
   return promise
 }
 
-const EMPTY_META: DocMeta = {
-  name: '', source: '', note: '', readme: '', props: [], events: [], slots: [],
-  slotDetails: [], methods: [], structures: [], passthrough: [],
-}
-
-function placeholderMeta(entry?: DocIndexEntry): DocMeta {
-  if (!entry) return { ...EMPTY_META }
-  return {
-    ...EMPTY_META,
-    name: entry.name,
-    source: entry.source,
-    note: entry.note,
-    slots: entry.slots,
-    passthrough: entry.passthrough,
-  }
-}
+/** 当前组件完整契约（懒加载）；未加载时用索引条目占位，保证目录/标题先渲染。 */
+const selected = ref<DocMeta>(placeholderMeta(indexEntry.value))
+const metaLoading = ref(false)
+const metaError = ref('')
 const guide = computed(() => guides[selected.value.name])
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()

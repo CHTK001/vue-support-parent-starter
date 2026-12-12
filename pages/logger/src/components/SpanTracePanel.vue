@@ -17,7 +17,7 @@ import CopyButton from "./CopyButton.vue";
 /** 单次最多渲染的 Span 数；超出时明确提示，不静默丢数据。 */
 const MAX_RENDER_SPANS = 2000;
 
-const props = defineProps<{ loggerTraceId: string; events: LoggerEvent[] }>();
+const props = defineProps<{ loggerTraceId: string; events: LoggerEvent[]; traceProvider?: string }>();
 const providers = ref<string[]>([]);
 const provider = ref("");
 const traceId = ref("");
@@ -121,8 +121,31 @@ async function loadProviders(): Promise<void> {
     const data = await fetchTraceProviders(controller.signal);
     if (!disposed && catalogController === controller) {
       providers.value = Array.isArray(data) ? data.filter((name): name is string => typeof name === "string" && name.trim() !== "") : [];
-      // 实现被卸载或首次加载时自动选第一个；仍由用户显式点「查询 Span」发起请求。
-      if (!providers.value.includes(provider.value)) provider.value = providers.value[0] ?? "";
+      // 优先按摘要的 traceProvider 预选；取不到时回落目录第一个。
+      // 旧逻辑 `providers.value.includes(provider.value)` 没判断空串，首挂载时空串必不在列表，
+      // 会直接覆盖到第一个——本次把「已选仍在列表」前置，避免已有选择被冲掉。
+      const preferred = (props.traceProvider ?? "").trim();
+      const preferredHit = providers.value.find((n) => n.toLowerCase() === preferred.toLowerCase());
+      if (preferredHit) {
+        if (provider.value !== preferredHit) provider.value = preferredHit;
+      } else if (!provider.value || !providers.value.includes(provider.value)) {
+        provider.value = providers.value[0] ?? "";
+      }
+      // 按 traceProvider 预填后端 traceId（仅首次/尚未填时），并自动查一次；
+      // 已外发的链路 trace 为空时后端会返回 remote 提示，不会误报未采样。
+      if (preferred.toLowerCase() === "opentelemetry" && !traceId.value.trim()) {
+        const otelId = props.events.map((e) => String((e as LoggerEvent).otelTraceId ?? "").trim()).find(Boolean);
+        if (otelId) {
+          traceId.value = otelId;
+          void nextTick(() => { if (!disposed) void loadSpansNow(); });
+        }
+      } else if (preferred.toLowerCase() === "skywalking" && !traceId.value.trim()) {
+        const swId = props.events.map((e) => String((e as LoggerEvent).skywalkingTraceId ?? "").trim()).find(Boolean);
+        if (swId) {
+          traceId.value = swId;
+          void nextTick(() => { if (!disposed) void loadSpansNow(); });
+        }
+      }
     }
   } catch (cause) {
     if (!disposed && catalogController === controller) {
@@ -135,6 +158,11 @@ async function loadProviders(): Promise<void> {
 }
 
 async function loadSpans(): Promise<void> {
+  await loadSpansNow();
+}
+
+/** 实际查询：预选/自动查询与手动按钮共用，含过期丢弃与超时取消。 */
+async function loadSpansNow(): Promise<void> {
   if (!provider.value || !traceId.value.trim()) return;
   cancelQuery();
   const requestSeq = seq;

@@ -623,12 +623,11 @@ const detailAccountName = computed(() => {
     <div class="pay-card pay-card--wallet">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">钱包账户</span>
-        <span class="pay-toolbar-tip"
-          >默认展示全部已开通账户 · 按最近消费时间倒序</span
-        >
         <div class="pay-toolbar-actions">
           <ReSegmented v-model="accountPreset" :options="accountPresetOptions" size="small" aria-label="钱包账户列集" />
-          <ReButton size="small" :loading="exporting" @click="exportAccounts">导出 CSV</ReButton>
+          <el-tooltip placement="top" content="默认展示全部已开通账户，按最近消费时间倒序；导出为当前筛选全量">
+            <ReButton size="small" :loading="exporting" icon="Download" tip="导出钱包账户 CSV（默认展示全部已开通账户）" aria-label="导出钱包账户 CSV" @click="exportAccounts">导出 CSV</ReButton>
+          </el-tooltip>
         </div>
       </div>
 

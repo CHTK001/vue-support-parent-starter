@@ -61,6 +61,11 @@ const PROFIT_SHARING_STATUS_FILTER_OPTIONS = [
   { label: "全部", value: "" },
   ...PROFIT_SHARING_ORDER_STATUSES,
 ];
+/** 接收方状态快捷筛选：首项「全部」为空值，点选即查询。 */
+const RECEIVER_STATUS_FILTER_OPTIONS = [
+  { label: "全部", value: "" },
+  ...PROFIT_SHARING_RECEIVER_STATUSES,
+];
 const orderFilters = reactive({
   merchantId: "",
   sharingOrderNo: "",
@@ -220,6 +225,11 @@ async function loadReceivers(): Promise<void> {
   } finally {
     receiverLoading.value = false;
   }
+}
+
+function changeReceiverStatus(value: string | number | boolean): void {
+  receiverFilters.status = String(value ?? "");
+  void loadReceivers();
 }
 
 function resetReceiverFilters(): void {
@@ -636,19 +646,12 @@ onMounted(() => {
               </el-select>
             </ReFormItem>
             <ReFormItem label="状态">
-              <el-select
-                v-model="receiverFilters.status"
-                placeholder="全部"
-                clearable
-                style="width: 140px"
-              >
-                <ReOption
-                  v-for="item in PROFIT_SHARING_RECEIVER_STATUSES"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
+              <ReSegmented
+                :model-value="receiverFilters.status"
+                :options="RECEIVER_STATUS_FILTER_OPTIONS"
+                aria-label="分账接收方状态快捷筛选"
+                @change="changeReceiverStatus"
+              />
             </ReFormItem>
             <div class="pay-filter-actions">
               <ReButton

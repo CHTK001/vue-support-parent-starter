@@ -6,11 +6,13 @@
  * 用于目视核对 ReLayout 的分栏、页签、折叠面板与 ReTree 的 compact 树样式。
  * 数据全部是本地演示数据，不触达任何接口。</p>
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import ReLayout from '@repo/ui/re-layout'
 import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
 import ReLayoutTabs from '@repo/ui/re-layout-tabs'
 import ReLayoutStatusBar from '@repo/ui/re-layout-status-bar'
+import ReLayoutSearch from '@repo/ui/re-layout-search'
+import ReLayoutMapCode from '@repo/ui/re-layout-map-code'
 import ReQuickPick from '@repo/ui/re-quick-pick'
 import ReTree from '@repo/ui/re-tree'
 import ReLayoutTree from '@repo/ui/re-layout-tree'
@@ -160,6 +162,29 @@ function onFileSelect(node: ReLayoutTreeNode): void {
 /* ---------- 会话内搜索过滤 ---------- */
 
 const fileKeyword = ref('')
+
+/* ---------- 全局搜索（演示结果，本地按 codeLines 命中计算） ---------- */
+
+const searchQuery = ref('Debezium')
+const searchReplace = ref('')
+const searchCase = ref(false)
+const searchFiles = computed(() => {
+  const q = searchQuery.value.trim()
+  if (!q) return []
+  const needle = searchCase.value ? q : q.toLowerCase()
+  const matches = codeLines
+    .map((text, index) => {
+      const haystack = searchCase.value ? text : text.toLowerCase()
+      const start = haystack.indexOf(needle)
+      return start < 0 ? null : { line: index + 1, text, start, length: q.length }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+  return matches.length ? [{ id: 'demo-java', label: 'DebeziumPolledDirectory.java', icon: 'Coin', matches }] : []
+})
+
+function onSearchPick(_file: unknown, match: { line: number }): void {
+  activeLine.value = match.line
+}
 
 /* ---------- 折叠面板 ---------- */
 
@@ -348,6 +373,7 @@ function onBranchAction(action: { id: string }): void {
 
       <template #search>
         <ReInput
+          v-if="sidebarView === 'files'"
           v-model="fileKeyword"
           size="small"
           placeholder="搜索文件"
@@ -358,7 +384,16 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <template #sidebar>
+        <ReLayoutSearch
+          v-if="sidebarView === 'search'"
+          v-model:query="searchQuery"
+          v-model:replace="searchReplace"
+          v-model:case-sensitive="searchCase"
+          :files="searchFiles"
+          @pick="onSearchPick"
+        />
         <ReLayoutTree
+          v-else
           v-model="activeFileId"
           :nodes="fileTree"
           :keyword="fileKeyword"
@@ -395,20 +430,12 @@ function onBranchAction(action: { id: string }): void {
         </ReTree>
       </template>
 
-      <div class="rl-lab__editor">
-        <div class="rl-lab__code" role="textbox" aria-readonly="true" aria-label="代码演示区">
-          <div
-            v-for="(line, index) in codeLines"
-            :key="index"
-            class="rl-lab__code-line"
-            :class="{ 'is-active': activeLine === index + 1 }"
-            @click="activeLine = index + 1"
-          >
-            <span class="rl-lab__code-no" aria-hidden="true">{{ index + 1 }}</span>
-            <code class="rl-lab__code-text">{{ line || ' ' }}</code>
-          </div>
-        </div>
-      </div>
+      <ReLayoutMapCode
+        class="rl-lab__editor"
+        :lines="codeLines"
+        :active-line="activeLine"
+        @update:active-line="(line: number) => (activeLine = line)"
+      />
 
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
@@ -564,54 +591,9 @@ function onBranchAction(action: { id: string }): void {
   color: var(--ws-syntax-property, var(--brand-500));
 }
 
-/* 编辑区：等宽代码 + 行号，当前行 Winc current_line 极淡蓝底（无左竖条） */
+/* 编辑区由 ReLayoutMapCode 提供（行号 + 代码 + 右侧缩略图），这里只占满高度 */
 .rl-lab__editor {
   height: 100%;
   min-height: 0;
-  overflow: auto;
-  background: var(--ws-card, var(--bg-container));
-}
-
-.rl-lab__code {
-  padding: 10px 0;
-  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.rl-lab__code-line {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 0 16px 0 0;
-  cursor: text;
-}
-
-.rl-lab__code-line:hover {
-  background: var(--ws-hover, var(--bg-hover));
-}
-
-.rl-lab__code-line.is-active {
-  background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 6%, transparent);
-  box-shadow: none;
-}
-
-.rl-lab__code-no {
-  flex: none;
-  width: 52px;
-  padding-right: 10px;
-  color: var(--text-tertiary);
-  text-align: right;
-  user-select: none;
-  font-variant-numeric: tabular-nums;
-}
-
-.rl-lab__code-line.is-active .rl-lab__code-no {
-  color: var(--text-secondary);
-}
-
-.rl-lab__code-text {
-  white-space: pre;
-  color: var(--ws-text, var(--text-primary));
 }
 </style>

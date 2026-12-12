@@ -11,8 +11,9 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
-import { ReFormItem, ReOption, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
+import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import {
@@ -118,6 +119,17 @@ async function loadOverview(): Promise<void> {
 // ---------- 回调日志 ----------
 const activeTab = ref("errors");
 
+/** 回调日志处理状态快捷筛选：首项「全部」为空值，点选即查询。 */
+const LOG_STATUS_FILTER_OPTIONS = [
+  { label: "全部", value: "" },
+  ...NOTIFY_PROCESS_STATUSES,
+];
+/** 失败回调处理状态快捷筛选：首项「全部」为空值，点选即查询。 */
+const ERROR_STATUS_FILTER_OPTIONS = [
+  { label: "全部", value: "" },
+  ...NOTIFY_ERROR_STATUSES,
+];
+
 const logFilters = reactive({ notifyType: "", processStatus: "", orderNo: "", refundNo: "" });
 const logRows = ref<PaymentNotifyLog[]>([]);
 const logTotal = ref(0);
@@ -153,6 +165,11 @@ function onLogsLoaded(result: RePageResult<PaymentNotifyLog>): void {
 
 async function loadLogs(page = logPageNo.value): Promise<void> {
   await logTable.value?.goto(page, logPageSize.value);
+}
+
+function changeLogStatus(value: string | number | boolean): void {
+  logFilters.processStatus = String(value ?? "");
+  void loadLogs(1);
 }
 
 function resetLogFilters(): void {
@@ -208,6 +225,11 @@ function onErrorsLoaded(result: RePageResult<PaymentNotifyError>): void {
 
 async function loadErrors(page = errorPageNo.value): Promise<void> {
   await errorTable.value?.goto(page, errorPageSize.value);
+}
+
+function changeErrorStatus(value: string | number | boolean): void {
+  errorFilters.status = String(value ?? "");
+  void loadErrors(1);
 }
 
 function resetErrorFilters(): void {
@@ -344,19 +366,12 @@ onMounted(() => {
               />
             </ReFormItem>
             <ReFormItem label="处理状态">
-              <el-select
-                v-model="logFilters.processStatus"
-                placeholder="全部"
-                clearable
-                style="width: 140px"
-              >
-                <ReOption
-                  v-for="item in NOTIFY_PROCESS_STATUSES"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
+              <ReSegmented
+                :model-value="logFilters.processStatus"
+                :options="LOG_STATUS_FILTER_OPTIONS"
+                aria-label="回调日志处理状态快捷筛选"
+                @change="changeLogStatus"
+              />
             </ReFormItem>
             <ReFormItem label="订单号">
               <el-input
@@ -468,14 +483,12 @@ onMounted(() => {
               />
             </ReFormItem>
             <ReFormItem label="处理状态">
-              <el-select v-model="errorFilters.status" placeholder="全部" clearable style="width: 140px">
-                <ReOption
-                  v-for="item in NOTIFY_ERROR_STATUSES"
-                  :key="item.value"
-                  :label="item.label"
-                  :value="item.value"
-                />
-              </el-select>
+              <ReSegmented
+                :model-value="errorFilters.status"
+                :options="ERROR_STATUS_FILTER_OPTIONS"
+                aria-label="失败回调处理状态快捷筛选"
+                @change="changeErrorStatus"
+              />
             </ReFormItem>
             <ReFormItem label="订单号">
               <el-input

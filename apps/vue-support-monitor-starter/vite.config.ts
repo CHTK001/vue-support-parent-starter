@@ -930,6 +930,11 @@ export default createVite({
     // 跳过无副作用 barrel 的未使用导出，减少构建解析；保留动态入口和副作用。
     build: {
       rollupOptions: {
+        // 双入口：主壳 + 协同编辑轻量页（edit.html 只挂编辑/分享视图，避整壳启动）
+        input: {
+          main: join(dir, "index.html"),
+          edit: join(dir, "edit.html"),
+        },
         experimental: { lazyBarrel: true },
       },
     },
