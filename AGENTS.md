@@ -134,8 +134,9 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
 ## 渠道管理口径（跨仓库硬约束）
 
-- 渠道管理**整体**属于后端 `spring-support-account-starter`；页面只调用 account 提供的渠道管理 API（如 `/api/channels`、`/api/providers`）。
-- 后端 ai-starter 只是 `FreeChatClient` 消费方，前端不得依赖 ai 侧的渠道实现细节。
+- 渠道管理**整体**属于后端 `spring-api-support-common-ai-starter`（2026-12-02 用户定版，覆盖旧 account 归属）；页面只调用它提供的渠道管理 API（如 `/api/channels`、`/api/providers`）。
+- 前端入口只有一个：**AI 控制台系统设置的「渠道管理」tab**（`@pages/ai` 的 `SystemSettings` 深导入 `@pages/channel/components/ChannelManagementPage.vue`）。monitor 及其它宿主**不再挂 `/channel-assets` 路由、不再注册 channel 页面命令**；需要时从 AI 控制台进入。
+- `spring-api-support-common-account-starter` 只维护账号密码 / AK-SK / AppKey 凭据，不持有渠道；前端不得把渠道页重新塞回「账号管理」分组。
 - 模型数量、开关、连接等展示口径必须与「已开启渠道 × 已开启模型」一致，不得用前端兜底掩盖后端数据问题。
 
 ## 供应商图标与品牌解析（2026-12-09 定版）
