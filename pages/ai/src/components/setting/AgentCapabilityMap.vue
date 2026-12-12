@@ -7,6 +7,7 @@ defineProps<{
   modelValue: string
   agentName: string
   identityChanged: boolean
+  identityChangedCount?: number
   nodes: {
     id: string
     label: string
@@ -14,6 +15,7 @@ defineProps<{
     detail: string
     icon: Component
     changed: boolean
+    changedCount?: number
   }[]
 }>()
 defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -110,7 +112,7 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
 
 .agent-map button:focus-visible {
   outline: 2px solid var(--brand-500);
-  outline-offset: 3px;
+  outline-offset: -2px;
   box-shadow: var(--focus-ring);
 }
 

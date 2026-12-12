@@ -1932,7 +1932,10 @@ const handlePaste = async (event: ClipboardEvent) => {
     } else if (textFiles.length > 0) {
       await processFiles(textFiles, 'TEXT');
     }
-    // TODO：如果既不是图片也不是支持的文本类型，会被忽略（可选加提示）
+    const ignoredCount = filesToProcess.length - imageFiles.length - textFiles.length;
+    if (ignoredCount > 0) {
+      ElMessage.warning(t('chat.input.unsupportedFilesIgnored', { count: ignoredCount }));
+    }
   }
 };
 
@@ -1971,6 +1974,10 @@ const handleDrop = async (event: DragEvent) => {
   }
   if (textFiles.length > 0) {
     await processFiles(textFiles, 'TEXT');
+  }
+  const ignoredCount = files.length - imageFiles.length - textFiles.length;
+  if (ignoredCount > 0) {
+    ElMessage.warning(t('chat.input.unsupportedFilesIgnored', { count: ignoredCount }));
   }
 };
 

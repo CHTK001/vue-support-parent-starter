@@ -5,7 +5,15 @@
     <nav v-if="!embedded" class="agent-catalog" aria-label="选择 Agent">
       <p class="agent-section-label">Agent 目录 · {{ settingsState === 'loading' ? '读取中' : settingsState === 'error' ? agents.length ? `${agents.length}（上次读取）` : '未读取' : agents.length }}</p>
       <el-input v-model="catalogKeyword" class="agent-catalog-search" clearable aria-label="搜索 Agent 目录" placeholder="搜索名称、模型或状态" :disabled="saving" />
-      <p v-if="catalogKeyword.trim()" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
+      <div class="agent-catalog-filters" role="group" aria-label="目录筛选">
+        <ReSegmented v-model="catalogFilter" :options="catalogFilterOptions" :disabled="saving" aria-label="目录状态筛选" />
+        <el-select v-model="catalogSort" class="agent-catalog-sort" aria-label="目录排序" :disabled="saving">
+          <ReOption label="按名称" value="name" />
+          <ReOption label="按更新优先" value="dirty" />
+          <ReOption label="按启用优先" value="enabled" />
+        </el-select>
+      </div>
+      <p v-if="catalogKeyword.trim() || catalogFilter !== 'all'" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
       <button v-for="item in filteredAgents" :key="item.agent_id" type="button" class="agent-catalog-item"
         :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
         :disabled="saving" @click="selectAgent(item.agent_id)">
@@ -13,7 +21,7 @@
         <span><strong>{{ item.name }}</strong><small>{{ draftChangedLabel(item.agent_id) || (item.enabled === false ? '已停用' : '独立配置') }}</small></span>
         <span v-if="draftChanged(item.agent_id)" class="agent-change-count" aria-label="有未保存的改动">{{ draftChangedCount(item.agent_id) }}</span>
       </button>
-      <p v-if="catalogKeyword.trim() && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent</p>
+      <p v-if="(catalogKeyword.trim() || catalogFilter !== 'all') && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent</p>
       <button type="button" class="agent-catalog-item agent-catalog-create" :class="{ 'is-active': selectedId === NEW_ID }"
         :disabled="saving || settingsState === 'loading' || settingsState === 'error'" @click="createAgentDraft">
         <el-icon aria-hidden="true"><Plus /></el-icon><span>{{ selectedId === NEW_ID || drafts[NEW_ID] ? '新 Agent 草稿' : '创建 Agent' }}</span>
@@ -28,20 +36,23 @@
       <ReButton v-if="settingsState === 'ready'" type="primary" @click="createAgentDraft">创建 Agent</ReButton>
     </div>
     <div v-else class="agent-workbook">
-      <nav class="agent-bookmarks" aria-label="Agent 配置分组">
+      <nav class="agent-bookmarks" role="tablist" aria-label="Agent 配置分组" @keydown="onBookmarkKeydown">
         <button
           v-for="group in editorGroups"
           :key="group.id"
           type="button"
           class="agent-bookmark"
+          role="tab"
+          :data-group="group.id"
+          :aria-selected="activeGroup === group.id"
+          :tabindex="activeGroup === group.id ? 0 : -1"
           :class="{ 'is-active': activeGroup === group.id }"
-          :aria-pressed="activeGroup === group.id"
           aria-controls="agent-workbook-editor"
           @click="activeGroup = group.id"
         >
           <el-icon aria-hidden="true"><component :is="group.icon" /></el-icon>
           <span>{{ group.label }}</span>
-          <span v-if="groupChanged(group.keys)" class="agent-change-dot" aria-label="有未保存的改动" />
+          <span v-if="groupChangedCount(group.keys) > 0" class="agent-change-count" :aria-label="`${group.label}有 ${groupChangedCount(group.keys)} 项未保存`">{{ groupChangedCount(group.keys) }}</span>
         </button>
       </nav>
 
@@ -345,16 +356,29 @@
           </div>
 
           <div class="agent-editor-foot">
-            <p v-if="saveError" class="agent-field-error" role="alert">{{ saveError }}</p>
-            <p v-if="executionError" class="agent-field-error" role="status">{{ executionError }}</p>
+            <p v-if="saveError" class="agent-field-error" role="alert">{{ saveError }} <button v-if="saveErrorGroup" type="button" class="agent-error-link" @click="focusBookmark(saveErrorGroup)">定位到{{ saveErrorGroupLabel }}</button></p>
+            <p v-if="executionError" class="agent-field-error" role="alert">{{ executionError }} <button v-if="executionErrorGroup" type="button" class="agent-error-link" @click="focusBookmark(executionErrorGroup)">定位到{{ executionErrorGroupLabel }}</button></p>
+            <p v-if="budgetError" class="agent-field-error" role="alert">{{ budgetError }} <button type="button" class="agent-error-link" @click="focusBookmark('limits')">定位到执行边界</button></p>
             <p class="agent-editor-foot__context">仅保存到当前 Agent。切换 Agent 会保留各自草稿，左页摘要展示当前记录的已保存值。</p>
+            <div v-if="dirty && changedGroups.length" class="agent-change-detail">
+              <button type="button" class="agent-change-summary-button" :aria-expanded="changeDetailOpen" @click="changeDetailOpen = !changeDetailOpen">{{ changeDetailOpen ? '收起' : '查看' }}变更明细（{{ changedCount }} 项）</button>
+              <div v-if="changeDetailOpen" class="agent-change-list">
+                <div v-for="group in changedGroupDetails" :key="group.id" class="agent-change-group">
+                  <button type="button" class="agent-change-group__label" @click="focusBookmark(group.id)">{{ group.label }} · {{ group.count }} 项</button>
+                  <span class="agent-change-group__fields">{{ group.fields.join('、') }}</span>
+                </div>
+              </div>
+            </div>
             <div class="agent-actions" aria-label="保存 Agent 配置">
               <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
                 {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
               </span>
               <ReButton :disabled="!dirty || saving" @click="resetForm">撤销改动</ReButton>
-              <ReButton v-if="selectedId !== NEW_ID" type="danger" plain :loading="deleting" :disabled="saving || deleting" @click="removeCurrentAgent">删除 Agent</ReButton>
               <ReButton type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</ReButton>
+            </div>
+            <div v-if="selectedId !== NEW_ID" class="agent-danger-zone">
+              <span class="agent-danger-zone__hint">删除后不可恢复</span>
+              <ReButton type="danger" plain size="small" :loading="deleting" :disabled="saving || deleting" @click="removeCurrentAgent">删除 Agent</ReButton>
             </div>
           </div>
         </section>
@@ -449,16 +473,34 @@ const saved = ref<AgentForm>(createForm())
 const NEW_ID = '__new__'
 const agents = ref<ManagedAgent[]>([])
 const catalogKeyword = ref('')
+const catalogFilter = ref<'all' | 'enabled' | 'disabled' | 'dirty'>('all')
+const catalogSort = ref<'name' | 'dirty' | 'enabled'>('name')
+const catalogFilterOptions: Array<{ label: string; value: 'all' | 'enabled' | 'disabled' | 'dirty' }> = [
+  { label: '全部', value: 'all' },
+  { label: '已启用', value: 'enabled' },
+  { label: '已停用', value: 'disabled' },
+  { label: '有未保存', value: 'dirty' },
+]
 const filteredAgents = computed(() => {
   const keyword = catalogKeyword.value.trim().toLowerCase()
-  if (!keyword) return agents.value
-  return agents.value.filter((item) => [
+  const byKeyword = keyword ? agents.value.filter((item) => [
     item.name,
     item.model,
     item.provider_id,
     item.enabled === false ? '已停用' : '已启用 独立配置',
     item.enabled === false ? 'disabled' : 'enabled',
-  ].some((value) => String(value ?? '').toLowerCase().includes(keyword)))
+  ].some((value) => String(value ?? '').toLowerCase().includes(keyword))) : agents.value
+  const byFilter = byKeyword.filter((item) => {
+    if (catalogFilter.value === 'all') return true
+    if (catalogFilter.value === 'enabled') return item.enabled !== false
+    if (catalogFilter.value === 'disabled') return item.enabled === false
+    return draftChanged(item.agent_id)
+  })
+  const sorted = [...byFilter]
+  if (catalogSort.value === 'name') sorted.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
+  else if (catalogSort.value === 'dirty') sorted.sort((a, b) => Number(draftChanged(b.agent_id)) - Number(draftChanged(a.agent_id)) || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
+  else sorted.sort((a, b) => Number(b.enabled !== false) - Number(a.enabled !== false) || String(a.name || '').localeCompare(String(b.name || ''), 'zh-CN'))
+  return sorted
 })
 const selectedId = ref('')
 const drafts = reactive<Record<string, AgentForm>>({})
@@ -570,6 +612,28 @@ const executionError = computed(() => {
   if (form.compressionThreshold < 2 || form.deviationThreshold < 1 || form.retainMessages < 0 || form.retainMessages >= form.compressionThreshold) return '压缩阈值至少为 2，纠正轮数至少为 1，保留消息数须小于压缩阈值'
   return ''
 })
+const executionErrorGroup = computed(() => {
+  if (!executionError.value) return ''
+  return /决策/.test(executionError.value) ? 'decision' : 'limits'
+})
+const executionErrorGroupLabel = computed(() => executionErrorGroup.value === 'decision' ? 'AI 决策' : executionErrorGroup.value === 'limits' ? '执行边界' : '')
+const saveErrorGroup = computed(() => {
+  if (!saveError.value) return ''
+  if (budgetError.value && saveError.value === budgetError.value) return 'limits'
+  if (executionError.value && saveError.value === executionError.value) return executionErrorGroup.value
+  if (/名称|渠道和模型|模型/.test(saveError.value)) return 'identity'
+  if (/决策/.test(saveError.value)) return 'decision'
+  if (/Token|预算|重试|压缩|工具循环/.test(saveError.value)) return 'limits'
+  if (/MCP|Shell/.test(saveError.value)) return 'tools'
+  if (/子代理|技能|编排/.test(saveError.value)) return 'collaboration'
+  if (/记忆|规划/.test(saveError.value)) return 'thinking'
+  if (/角色|指令|提示/.test(saveError.value)) return 'prompts'
+  return ''
+})
+const saveErrorGroupLabel = computed(() => {
+  const group = editorGroups.find((item) => item.id === saveErrorGroup.value)
+  return group ? group.label : ''
+})
 
 const baseline = ref<RuntimeBaseline>({ ...EMPTY_BASELINE })
 const baselineState = ref<'loading' | 'ready' | 'error'>('loading')
@@ -638,9 +702,86 @@ const editorGroups: {
 const currentGroup = computed(() => editorGroups.find((group) => group.id === activeGroup.value) ?? editorGroups[0]!)
 const groupChanged = (keys: readonly (keyof AgentForm)[]): boolean =>
   keys.some((key) => JSON.stringify(form[key]) !== JSON.stringify(saved.value[key]))
+const groupChangedCount = (keys: readonly (keyof AgentForm)[]): number =>
+  keys.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(saved.value[key])).length
+const changedGroups = computed(() => editorGroups.filter((group) => groupChangedCount(group.keys) > 0).map((group) => group.label))
 const changedCount = computed(() =>
   (Object.keys(form) as (keyof AgentForm)[]).filter((key) => groupChanged([key])).length,
 )
+const changeDetailOpen = ref(false)
+const fieldLabels: Partial<Record<keyof AgentForm, string>> = {
+  agentName: 'Agent 名称',
+  description: 'Agent 描述',
+  role: '角色',
+  instruction: '系统指令',
+  systemPrompt: '完整系统提示词',
+  providerId: '绑定渠道',
+  model: '绑定模型',
+  runtimeProvider: 'Agent 引擎',
+  sortOrder: '执行顺序',
+  enabled: '启用状态',
+  mcpMode: 'MCP 工具',
+  mcpInherit: 'MCP 清单来源',
+  mcpServers: 'MCP 服务器清单',
+  subAgentMode: '子代理委派',
+  skillsInherit: '技能清单来源',
+  defaultSkills: '默认技能',
+  memory: '记忆体',
+  planning: '允许规划',
+  mode: '编排模式',
+  shellTool: 'Shell 工具',
+  planMaxTask: '规划子任务上限',
+  maxToolIterations: '工具循环轮数上限',
+  maxTotalTokens: 'Token 预算上限',
+  decisionEnabled: 'AI 决策',
+  decisionProviderId: '决策供应商',
+  decisionModel: '决策模型覆盖',
+  decisionRiskAssessment: '风险裁决',
+  decisionTool: '决策工具',
+  decisionHighRisk: '高风险 AI 辅助批准',
+  decisionConfidence: '最低决策置信度',
+  maxRetries: '失败重试次数',
+  retryBackoff: '重试退避方式',
+  retryBaseDelay: '基础等待时间',
+  retryMaxDelay: '最大等待时间',
+  compressionEnabled: '上下文压缩',
+  compressionThreshold: '压缩触发消息数',
+  deviationThreshold: '偏差纠正轮数',
+  retainMessages: '保留消息数',
+}
+const changedGroupDetails = computed(() => editorGroups.map((group) => {
+  const changedKeys = group.keys.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(saved.value[key]))
+  return {
+    id: group.id,
+    label: group.label,
+    count: changedKeys.length,
+    fields: changedKeys.map((key) => fieldLabels[key] || String(key)),
+  }
+}).filter((group) => group.count > 0))
+
+function focusBookmark(groupId: string): void {
+  activeGroup.value = groupId
+  const el = document.querySelector<HTMLButtonElement>(`.agent-bookmark[data-group="${CSS.escape(groupId)}"]`)
+  el?.focus()
+  const editor = document.querySelector<HTMLElement>('#agent-workbook-editor')
+  editor?.scrollIntoView?.({ block: 'nearest' })
+}
+
+function onBookmarkKeydown(event: KeyboardEvent): void {
+  const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  const target = event.target as HTMLElement | null
+  const currentId = target?.closest<HTMLButtonElement>('.agent-bookmark')?.dataset.group || activeGroup.value
+  const index = editorGroups.findIndex((group) => group.id === currentId)
+  if (index < 0) return
+  event.preventDefault()
+  let nextIndex = index
+  if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = editorGroups.length - 1
+  else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % editorGroups.length
+  else nextIndex = (index - 1 + editorGroups.length) % editorGroups.length
+  focusBookmark(editorGroups[nextIndex]!.id)
+}
 
 /** 全部从草稿派生，避免把节点摘要误读为服务端运行状态。 */
 const capabilityNodes = computed(() => {
@@ -954,10 +1095,10 @@ async function save(): Promise<void> {
   saving.value = true
   try {
     const name = (form.agentName || '').trim()
-    if (!name) throw new Error('请输入 Agent 名称')
-    if (budgetError.value) throw new Error(budgetError.value)
-    if (executionError.value) throw new Error(executionError.value)
-    if (form.enabled && (!form.providerId || !form.model)) throw new Error('启用前请选择渠道和模型')
+    if (!name) { activeGroup.value = 'identity'; throw new Error('请输入 Agent 名称') }
+    if (budgetError.value) { activeGroup.value = 'limits'; throw new Error(budgetError.value) }
+    if (executionError.value) { activeGroup.value = executionErrorGroup.value || 'limits'; throw new Error(executionError.value) }
+    if (form.enabled && (!form.providerId || !form.model)) { activeGroup.value = 'identity'; throw new Error('启用前请选择渠道和模型') }
     const payload = agentPayload(form, currentRecord.value)
     const parentId = props.parentAgentId || currentRecord.value?.parent_id
     const response = parentId
@@ -983,6 +1124,11 @@ async function save(): Promise<void> {
   } catch (e: any) {
     saveError.value = e?.message || '保存失败'
     message.error(e?.message || '保存失败')
+    const group = saveErrorGroup.value
+    if (group) {
+      activeGroup.value = group
+      requestAnimationFrame(() => focusBookmark(group))
+    }
   } finally {
     saving.value = false
   }
@@ -1108,8 +1254,43 @@ onBeforeUnmount(() => {
 
 .agent-bookmark:hover { color: var(--brand-600); background: var(--bg-hover); }
 .agent-bookmark.is-active { color: var(--brand-600); background: var(--brand-50); }
-.agent-bookmark:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; z-index: 1; }
+.agent-bookmark:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; z-index: 1; }
 .agent-change-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--status-warning); }
+.agent-change-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  color: var(--sev-p2-text);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+}
+.agent-error-link {
+  margin-left: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-600);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.agent-error-link:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
+.agent-change-summary { margin: 0; color: var(--sev-p2-text); font-size: var(--font-size-caption); line-height: 1.6; }
+.agent-danger-zone {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--border-subtle);
+}
+.agent-danger-zone__hint { color: var(--text-tertiary); font-size: var(--font-size-caption); }
 
 .agent-spread {
   display: grid;
@@ -1284,8 +1465,8 @@ onBeforeUnmount(() => {
 
 @container agent-workbook (max-width: 760px) {
   .agent-workbook { grid-template-columns: minmax(0, 1fr); }
-  .agent-bookmarks { flex-direction: row; flex-wrap: wrap; padding: var(--space-2) var(--space-3); gap: var(--space-1); margin-bottom: 0; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-  .agent-bookmark { width: auto; min-width: 44px; min-height: 44px; writing-mode: horizontal-tb; padding: var(--space-2) var(--space-3); }
+  .agent-bookmarks { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; padding: var(--space-2) var(--space-3); gap: var(--space-1); margin-bottom: 0; border: 1px solid var(--border-default); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .agent-bookmark { width: auto; min-width: 44px; min-height: 44px; flex: 0 0 auto; writing-mode: horizontal-tb; padding: var(--space-2) var(--space-3); }
   .agent-spread { grid-template-columns: minmax(0, 1fr); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
   .agent-sheet--map { border-radius: var(--radius-xl) var(--radius-xl) 0 0; padding: var(--space-4); }
   .agent-sheet--editor { border-left: 0; border-top: 1px solid var(--border-default); min-height: 480px; }

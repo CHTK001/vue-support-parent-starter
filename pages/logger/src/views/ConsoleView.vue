@@ -27,7 +27,6 @@ import {
 } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goTrace } from "../utils/navigation";
-import { effectiveTraceId } from "../utils/traceId";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import LevelTag from "../components/LevelTag.vue";
 import { ReOption } from "@repo/ui/re-kit";

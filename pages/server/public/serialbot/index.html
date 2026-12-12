@@ -1314,7 +1314,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     <h2 id="approval-title">An AI agent wants to make a change</h2>
     <p><code class="approval-tool">io.write</code> On COM3</p>
     <pre class="approval-detail">"AT+RST\r\n" (8 bytes)</pre>
-    <p class="muted">Unanswered requests are refused after 60 s. <span>2 more waiting</span></p>
+    <p class="muted">Unanswered requests are refused after 60 s. <span id="approval-waiting">0 more waiting</span> · <span id="approval-countdown"></span></p>
     <div class="row approval-actions">
       <button type="button" class="primary">Allow</button>
       <button type="button">Allow for this session</button>
@@ -1487,8 +1487,8 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     line.appendChild(body);
     log.appendChild(line);
     log.scrollTop = log.scrollHeight;
-    if (kind === 'rx') liveRx += text.length;
-    if (kind === 'tx') liveTx += text.length;
+    if (kind === 'rx') liveRx += textEncoder.encode(text).length;
+    if (kind === 'tx') liveTx += textEncoder.encode(text).length;
     if (rxTxEl) rxTxEl.textContent = `RX ${liveRx} · TX ${liveTx}`;
   };
   const hexBytes = text => {
@@ -1503,6 +1503,8 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     return { 'None': '', '\\n': '\n', '\\r\\n': '\r\n', '\\r': '\r' }[value] ?? '\r\n';
   };
   const applySignals = signals => {
+    const norm = value => value === true || value === 1 || value === '1' ? true
+      : value === false || value === 0 || value === '0' ? false : null;
     const dtr = document.querySelector('.signal.out[title^="DTR"]');
     const rts = document.querySelector('.signal.out[title^="RTS"]');
     const setOut = (button, on) => {
@@ -1511,36 +1513,65 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       button.classList.toggle('off', on === false);
       button.classList.toggle('unknown', on == null);
     };
-    if (signals.dtr !== undefined) setOut(dtr, signals.dtr);
-    if (signals.rts !== undefined) setOut(rts, signals.rts);
+    if (signals.dtr !== undefined) setOut(dtr, norm(signals.dtr));
+    if (signals.rts !== undefined) setOut(rts, norm(signals.rts));
     const lamps = Array.from(document.querySelectorAll('.signal.in'));
     const setLamp = (name, value) => {
       const lamp = lamps.find(el => el.textContent.trim() === name);
       if (!lamp) return;
-      lamp.classList.toggle('on', value === true);
-      lamp.classList.toggle('off', value === false);
-      lamp.classList.toggle('unknown', value == null);
+      const on = norm(value);
+      lamp.classList.toggle('on', on === true);
+      lamp.classList.toggle('off', on === false);
+      lamp.classList.toggle('unknown', on == null);
     };
     setLamp('CTS', signals.cts);
     setLamp('DSR', signals.dsr);
     setLamp('RI', signals.ri);
     setLamp('CD', signals.cd);
   };
-  const showApproval = request => {
+  const approvalQueue = [];
+  let approvalTimer = null;
+  const approvalWaitingEl = document.getElementById('approval-waiting');
+  const approvalCountdownEl = document.getElementById('approval-countdown');
+  const renderApproval = () => {
     if (!approvalBox) return;
+    const request = approvalQueue[0];
+    if (!request) {
+      approvalBox.hidden = true;
+      if (approvalTimer) { clearInterval(approvalTimer); approvalTimer = null; }
+      return;
+    }
     const tool = approvalBox.querySelector('.approval-tool');
     if (tool) tool.textContent = request.tool || 'io.write';
     const detail = approvalBox.querySelector('.approval-detail');
     if (detail) detail.textContent = request.detail || '';
     approvalBox.dataset.requestId = String(request.id ?? '');
     approvalBox.hidden = false;
+    if (approvalWaitingEl) approvalWaitingEl.textContent = `${Math.max(0, approvalQueue.length - 1)} more waiting`;
+    if (approvalTimer) clearInterval(approvalTimer);
+    const deadline = Date.now() + 60000;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      if (approvalCountdownEl) approvalCountdownEl.textContent = `${left}s`;
+      if (left <= 0 && approvalQueue[0] === request) {
+        answerApprovalWith('deny');
+      }
+    };
+    tick();
+    approvalTimer = setInterval(tick, 500);
+  };
+  const showApproval = request => { approvalQueue.push(request); renderApproval(); };
+  const answerApprovalWith = decision => {
+    const request = approvalQueue.shift();
+    if (!request) return;
+    const id = Number(request.id || approvalBox?.dataset.requestId || 0);
+    if (liveClient && id && liveClient.state === 'open') liveClient.approve(id, decision);
+    renderApproval();
   };
   const answerApproval = button => {
-    const id = Number(approvalBox?.dataset.requestId || 0);
     const text = button.textContent.trim();
     const decision = text.includes('Allow for') ? 'session' : text === 'Deny' ? 'deny' : 'once';
-    if (liveClient && id && liveClient.state === 'open') liveClient.approve(id, decision);
-    if (approvalBox) approvalBox.hidden = true;
+    answerApprovalWith(decision);
   };
   document.querySelectorAll('.approval-actions button').forEach(button => {
     button.addEventListener('click', () => answerApproval(button));
@@ -1597,17 +1628,44 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     if (liveClient?.state === 'open') liveClient.sendBreak(250);
   });
 
-  async function startLive() {
-    log.innerHTML = '';
-    liveNo = 0;
-    liveLast = 0;
-    liveRx = 0;
-    liveTx = 0;
+  let liveReconnectTimer = null;
+  let liveReconnectDelay = 1000;
+  let liveManualClose = false;
+  const reconnectChip = document.querySelector('.statusbar .chip[title^="Reopen"]');
+  const scheduleReconnect = () => {
+    if (!liveWs || liveManualClose) return;
+    if (reconnectChip && reconnectChip.getAttribute('aria-pressed') === 'false') return;
+    if (liveReconnectTimer) return;
+    liveState('disconnected', `将在 ${Math.round(liveReconnectDelay / 1000)}s 后自动重连…`);
+    liveReconnectTimer = setTimeout(() => {
+      liveReconnectTimer = null;
+      liveReconnectDelay = Math.min(liveReconnectDelay * 2, 15000);
+      void startLive(true);
+    }, liveReconnectDelay);
+  };
+  reconnectChip?.addEventListener('click', () => {
+    const on = reconnectChip.getAttribute('aria-pressed') !== 'true';
+    reconnectChip.setAttribute('aria-pressed', String(on));
+    if (on) { liveReconnectDelay = 1000; scheduleReconnect(); }
+    else if (liveReconnectTimer) { clearTimeout(liveReconnectTimer); liveReconnectTimer = null; }
+  });
+
+  async function startLive(isReconnect = false) {
+    if (!isReconnect) {
+      log.innerHTML = '';
+      liveNo = 0;
+      liveLast = 0;
+      liveRx = 0;
+      liveTx = 0;
+    }
     try {
       const { ComClient } = await import('./comClient.js');
       const client = new ComClient(liveWs);
       liveClient = client;
-      client.on('state', payload => liveState(payload.state, payload.error));
+      client.on('state', payload => {
+        if (payload.state === 'open') liveReconnectDelay = 1000;
+        liveState(payload.state, payload.error);
+      });
       client.on('data', bytes => {
         const text = textDecoder.decode(bytes, { stream: true });
         if (text) liveLine('rx', text);
@@ -1615,13 +1673,34 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       client.on('signals', applySignals);
       client.on('error', error => liveLine('info', error.message || 'serial error'));
       client.on('approval', showApproval);
+      client.on('close', () => { if (!liveManualClose) scheduleReconnect(); });
       await client.connect();
       liveState('open');
     } catch (error) {
       liveState('failed', String(error?.message || error));
+      scheduleReconnect();
     }
   }
-  if (liveWs) void startLive();
+  if (liveWs) {
+    // 连接条回填：用查询参数里的真实设备与串口参数替换演示字样（节点侧参数为准）
+    const portSel = document.querySelector('.port-select');
+    if (portSel && liveDevice && liveDevice !== 'COM') {
+      portSel.innerHTML = '';
+      const opt = document.createElement('option');
+      opt.textContent = liveDevice;
+      portSel.appendChild(opt);
+    }
+    const baudEl = document.querySelector('.baud');
+    const baudParam = liveParams.get('baud');
+    if (baudEl && baudParam) baudEl.value = baudParam;
+    const frameBtn = document.querySelector('.frame-button');
+    const frameParam = liveParams.get('frame');
+    if (frameBtn && frameParam) frameBtn.firstChild.textContent = `${frameParam} `;
+    void startLive();
+  }
+  if (new URLSearchParams(location.search).get('demo') === '1') {
+    // 演示模式保持静态预览（不连后端）
+  }
 </script>
 </body>
 </html>

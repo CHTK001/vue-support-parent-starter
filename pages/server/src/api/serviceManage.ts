@@ -103,6 +103,16 @@ export interface ServerFilterDescriptor {
   params?: Record<string, string>;
 }
 
+/** 服务节点视图补串口运行态（仅 com/com-proxy 协议有值） */
+export interface SerialStateView {
+  device?: string;
+  serialOpen?: boolean;
+  agentOnline?: boolean;
+  tokenConfigured?: boolean;
+  clientCount?: number;
+  lastError?: string | null;
+}
+
 /** 节点视图（定义 + 运行状态） */
 export interface ServerNodeView {
   id: number;
@@ -119,6 +129,7 @@ export interface ServerNodeView {
   status: 'RUNNING' | 'STOPPED' | 'ERROR';
   error?: string;
   serverUrl?: string;
+  serialState?: SerialStateView | null;
 }
 
 /** 创建/更新请求体 */
@@ -268,6 +279,19 @@ export const subscribeServerStream = (handlers: ServerStreamHandlers = {}) =>
       handlers.onChanged?.(payload as { reason?: string })
     },
   });
+
+/** 串口 Client 短时票据（POST /ms/monitor/server/{id}/com-ticket） */
+export interface ComTicket {
+  ticket: string;
+  expiresAt: number;
+  wsPath: string;
+  nodeId: number;
+  protocol: string;
+}
+
+/** 签发串口 Client 票据（仅 com/com-proxy 节点，登录态调用） */
+export const issueComTicket = (id: number) =>
+  http().post(`${B}/${id}/com-ticket`).then(r => unwrapResult<ComTicket>(r));
 
 export const getServerNode = (id: number) =>
   http().get(`${B}/${id}`).then(r => unwrapResult<ServerNodeView>(r));
@@ -442,6 +466,8 @@ export interface ScatterMeshStats {
   protocol?: string;
   mode?: string;
   memberCount?: number;
+  nodeCount?: number;
+  endpointCount?: number;
   discoveryRounds?: number;
   roundFailures?: number;
   syncSuccesses?: number;
@@ -523,6 +549,7 @@ export interface ScatterMemberEventItem {
   port?: number;
   protocol?: string;
   weight?: number;
+  metadata?: Record<string, string>;
 }
 
 /** 成员变更事件历史 */
@@ -607,6 +634,33 @@ export const getScatterPool = (path?: string) =>
 export const getScatterEvents = (limit = 60) =>
   http().get(`/scatter/events?limit=${limit}`).then(r => unwrapResult<ScatterMemberEvents>(r));
 
+/** 故障与熔断诊断 */
+export interface ScatterFaults {
+  authFailFrames: number;
+  rejectedMembers: number;
+  roundFailures: number;
+  syncFailures: number;
+  heartbeatFailures: number;
+  openBreakers: Array<{
+    serverId: string;
+    failures: number;
+    open: boolean;
+    cooldownRemainingMillis: number;
+    failureRate?: number;
+  }>;
+  topFailurePeers: Array<{
+    serverId: string;
+    forwarded: number;
+    failed: number;
+    failureRate: number;
+    avgLatencyMillis: number;
+  }>;
+  healthy: boolean;
+}
+
+export const getScatterFaults = () =>
+  http().get('/scatter/faults').then(r => unwrapResult<ScatterFaults>(r));
+
 /** 排空本节点（暂停对外转发并降权为 0） */
 export const drainScatter = () =>
   http().post('/scatter/admin/drain').then(r => unwrapResult<ScatterAdminState>(r));
@@ -625,14 +679,27 @@ export const setScatterStrategy = (value: string) =>
 export const setScatterWeight = (value: number) =>
   http().put(`/scatter/admin/weight?value=${value}`).then(r => unwrapResult<ScatterAdminState>(r));
 
-/** 运行期状态（排空/策略/权重/轮次） */
+/** 运行期状态（排空/策略/权重/轮次/同步任务） */
 export interface ScatterAdminExtendedState extends ScatterAdminState {
   discoveryRounds?: number;
+  syncTaskId?: number;
+  syncTaskState?: string;
+  syncStartedAtMillis?: number;
+  syncFinishedAtMillis?: number;
+  syncError?: string | null;
 }
 
-/** 手动触发一次发现轮（立即对齐成员表） */
+/** 手动触发一次发现轮（任务化：受理即返回，后台执行） */
 export const syncScatterNow = () =>
   http().post('/scatter/admin/sync').then(r => unwrapResult<ScatterAdminExtendedState>(r));
+
+/** 同步任务状态（运行中轮询） */
+export const getScatterSyncState = () =>
+  http().get('/scatter/admin/sync/state').then(r => unwrapResult<ScatterAdminExtendedState>(r));
+
+/** 取消运行中的手动同步 */
+export const cancelScatterSync = () =>
+  http().post('/scatter/admin/sync/cancel').then(r => unwrapResult<ScatterAdminExtendedState>(r));
 
 /** 重置转发统计 */
 export const resetScatterMetrics = () =>

@@ -7,9 +7,7 @@ import { ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReProgress from "@repo/ui/re-progress";
-import { message } from "@repo/core";
 import ReSkeleton from "@repo/ui/re-skeleton";
-import ReProgress from "@repo/ui/re-progress";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -427,9 +425,9 @@ function progressPercent(): number {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
 }
 .code-line__text {
   flex: 1;
@@ -437,7 +435,7 @@ function progressPercent(): number {
 }
 .verify-msg {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   word-break: break-all;
 }
 .verify-grid {
@@ -450,17 +448,17 @@ function progressPercent(): number {
   align-items: center;
   gap: 8px;
   padding: 9px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
-  color: var(--el-text-color-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  color: var(--text-primary);
 }
 .vi-mark {
   font-weight: 700;
-  color: var(--el-color-danger);
+  color: var(--status-error-text);
 }
 .verify-item.pass .vi-mark {
-  color: var(--el-color-success);
+  color: var(--status-success);
 }
 .verify-item.pass {
   border-color: var(--status-success);

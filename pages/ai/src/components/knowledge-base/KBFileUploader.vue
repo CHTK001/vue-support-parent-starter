@@ -785,12 +785,11 @@ async function confirmCreateFolder() {
 
     createFolderLoading.value = true
     try {
-        // 需要将 currentFolderPath 转换为 parentFolderId
-        // 这里暂时传 null，让后端根据 relativePath 计算
+        // 后端以相对路径定位目录，parentFolderId 即当前目录路径（根目录为 null）
         await kbStore.createFolder(
             props.kbId,
             newFolderName.value.trim(),
-            null, // TODO: 需要根据 currentFolderPath 获取 parentFolderId
+            props.currentFolderPath || null,
         )
         
         message.success(t('knowledge.upload.folderCreateSuccess'))

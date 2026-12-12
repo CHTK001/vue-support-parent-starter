@@ -10,6 +10,9 @@ import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
+import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
+import { ReOption } from "@repo/ui/re-kit";
 import { fetchBlockedTraces, unblockTrace, type LoggerBlockedEntry } from "../api/logger";
 
 const rows = ref<LoggerBlockedEntry[]>([]);
@@ -25,7 +28,7 @@ const columns: ReTableColumn[] = [
   { prop: "userId", label: "用户", minWidth: 180, showOverflowTooltip: true },
   { prop: "category", label: "类别", width: 120 },
   { prop: "blockedUntil", label: "封锁到期", width: 190 },
-  { prop: "actions", label: "操作", width: 220 },
+  { prop: "actions", label: "操作", width: 100 },
 ];
 
 const filteredRows = computed(() => {
@@ -138,11 +141,11 @@ onActivated(() => {
         <ReTag type="warning" size="small" effect="light">仅管理员</ReTag>
       </div>
       <div class="blocked-toolbar__actions">
-        <select v-model="scope" class="blocked-select" aria-label="解除范围">
-          <option value="app">按应用</option>
-          <option value="user">按用户</option>
-        </select>
-        <input v-model="value" class="blocked-input" :placeholder="scope === 'app' ? '应用名' : '用户 ID'" aria-label="解除目标" @keyup.enter="unblockForm" />
+        <ReSelect v-model="scope" class="blocked-select" aria-label="解除范围">
+          <ReOption label="按应用" value="app" />
+          <ReOption label="按用户" value="user" />
+        </ReSelect>
+        <ReInput v-model="value" class="blocked-input" :placeholder="scope === 'app' ? '应用名' : '用户 ID'" aria-label="解除目标" @keyup.enter="unblockForm" />
         <ReButton type="primary" size="small" :disabled="!value.trim() || !!actionKey" @click="unblockForm">解除封锁</ReButton>
         <ReButton size="small" :loading="loading" @click="load">刷新</ReButton>
       </div>
@@ -150,7 +153,7 @@ onActivated(() => {
 
      <div class="blocked-note">
        最多显示 500 条当前封锁记录。解除后，已经本地暂停的 SDK 仍需等待暂停期结束或刷新页面。
-       <input v-model="keyword" class="blocked-input blocked-input--search" placeholder="过滤应用 / 用户 / 类别" aria-label="过滤封锁记录" />
+       <ReInput v-model="keyword" class="blocked-input blocked-input--search" placeholder="过滤应用 / 用户 / 类别" aria-label="过滤封锁记录" />
      </div>
      <div v-if="loadError" class="blocked-error" role="alert">
        <span>封锁记录加载失败，当前仍保留已有数据。</span>
@@ -180,24 +183,26 @@ onActivated(() => {
         <div class="blocked-row-actions">
           <ReButton
             v-if="row.app"
-            size="small"
-            plain
-             :loading="actionKey === actionId('app', row.app)"
-             :disabled="!!actionKey"
+            layout="square"
+            icon="Unlock"
+            tip="解除应用封锁"
+            :aria-label="`解除应用 ${row.app} 的封锁`"
+            type="primary"
+            :loading="actionKey === actionId('app', row.app)"
+            :disabled="!!actionKey"
             @click="unblock('app', row.app)"
-          >
-            解除应用
-          </ReButton>
+          />
           <ReButton
             v-if="row.userId"
-            size="small"
-            plain
-             :loading="actionKey === actionId('user', row.userId)"
-             :disabled="!!actionKey"
+            layout="square"
+            icon="User"
+            tip="解除用户封锁"
+            :aria-label="`解除用户 ${row.userId} 的封锁`"
+            type="primary"
+            :loading="actionKey === actionId('user', row.userId)"
+            :disabled="!!actionKey"
             @click="unblock('user', row.userId)"
-          >
-            解除用户
-          </ReButton>
+          />
         </div>
       </template>
        <template #empty>
@@ -246,22 +251,12 @@ onActivated(() => {
   font-size: 12px;
 }
 
-.blocked-input,
 .blocked-select {
-  box-sizing: border-box;
-  height: 32px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--el-border-radius-base);
-  background: var(--bg-card);
-  color: var(--text-primary);
-  padding: 0 10px;
-  outline: none;
+  width: 120px;
 }
 
-.blocked-input:focus,
-.blocked-select:focus {
-  border-color: var(--brand-500);
-  box-shadow: var(--focus-ring);
+.blocked-input {
+  width: 220px;
 }
 
 .blocked-input--search {

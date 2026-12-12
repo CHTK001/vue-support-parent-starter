@@ -872,6 +872,15 @@ onMounted(async () => {
   color: var(--el-text-color-primary);
 }
 
+/* 统计卡（未处理/严重/今日）可点击下钻：鼠标手型 + 焦点可见性 */
+.dal-kpi--clickable {
+  cursor: pointer;
+}
+.dal-kpi--clickable:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+
 /* ---------- 批量工具条：勾选后出现 ---------- */
 .dal-batch {
   display: flex;

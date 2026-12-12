@@ -131,6 +131,10 @@ export default {
     deleteTitle: 'Delete Message',
     deleteSuccess: 'Message deleted',
     deleteFailed: 'Delete failed',
-    editNotImplemented: 'Edit feature not yet available',
+    editTitle: 'Edit Message',
+    editPlaceholder: 'Enter the revised message',
+    editEmpty: 'Message content cannot be empty',
+    editSuccess: 'Message updated',
+    editFailed: 'Edit failed',
   },
 }

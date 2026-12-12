@@ -8,7 +8,7 @@
   @since 4.0.0.52
 -->
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import type { Component } from "vue";
 // 内置七屏自注册：本组件是注册表的唯一消费方，深导入（宿主只引 src/routes）
 // 不会经过包根 index.ts，必须在这里显式求值 builtin，否则目录为空。
@@ -110,6 +110,40 @@ watch(
   { immediate: true },
 );
 
+/** 目录条目 DOM 引用（方向键切换时把焦点跟随到新选中项，与 tablist 惯例一致） */
+const railButtons = ref<HTMLButtonElement[]>([]);
+const previewFailed = ref<Record<string, boolean>>({});
+
+function selectScreen(id: string, focus = false): void {
+  activeId.value = id;
+  if (!focus) return;
+  void nextTick(() => {
+    const button = railButtons.value[screens.value.findIndex((screen) => screen.id === id)];
+    button?.focus();
+  });
+}
+
+/** tablist 键盘导航：左右/上下在目录内切换（窄屏横排用左右，宽屏竖排用上下，两组都支持） */
+function onRailKeydown(event: KeyboardEvent, currentIndex: number): void {
+  const forward = event.key === "ArrowDown" || event.key === "ArrowRight";
+  const backward = event.key === "ArrowUp" || event.key === "ArrowLeft";
+  if (!forward && !backward && event.key !== "Home" && event.key !== "End") return;
+  event.preventDefault();
+  const count = screens.value.length;
+  if (count === 0) return;
+  let nextIndex = currentIndex;
+  if (forward) nextIndex = (currentIndex + 1) % count;
+  else if (backward) nextIndex = (currentIndex - 1 + count) % count;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = count - 1;
+  const next = screens.value[nextIndex];
+  if (next) selectScreen(next.id, true);
+}
+
+function onPreviewError(id: string): void {
+  previewFailed.value = { ...previewFailed.value, [id]: true };
+}
+
 // ── 全屏 ──────────────────────────────────────────────────────────
 const stageEl = ref<HTMLElement | null>(null);
 const fullscreen = ref(false);
@@ -156,27 +190,50 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
 
     <div class="bs-gallery__body">
       <nav class="bs-gallery__rail" aria-label="大屏目录">
-        <button
-          v-for="screen in screens"
-          :key="screen.id"
-          type="button"
-          class="bs-gallery__card"
-          :class="{ 'is-active': screen.id === activeId }"
-          :aria-pressed="screen.id === activeId"
-          @click="activeId = screen.id"
-        >
-          <img class="bs-gallery__thumb" :src="screen.preview" :alt="screen.title" loading="lazy" />
-          <span class="bs-gallery__card-body">
-            <span class="bs-gallery__card-title">{{ screen.title }}</span>
-            <span class="bs-gallery__card-label">{{ screen.label }}</span>
-            <span class="bs-gallery__card-tags">
-              <i v-for="tag in screen.tags" :key="tag">{{ tag }}</i>
+        <div role="tablist" aria-label="大屏" aria-orientation="vertical" @keydown="onRailKeydown($event, screens.findIndex((s) => s.id === activeId))">
+          <button
+            v-for="(screen, index) in screens"
+            :key="screen.id"
+            ref="railButtons"
+            type="button"
+            role="tab"
+            class="bs-gallery__card"
+            :class="{ 'is-active': screen.id === activeId }"
+            :aria-selected="screen.id === activeId"
+            :aria-controls="'bs-gallery-panel'"
+            :id="'bs-gallery-tab-' + screen.id"
+            :tabindex="screen.id === activeId ? 0 : -1"
+            @click="selectScreen(screen.id)"
+          >
+            <span v-if="previewFailed[screen.id]" class="bs-gallery__thumb bs-gallery__thumb--fallback" aria-hidden="true">
+              {{ screen.title.slice(0, 1) }}
             </span>
-          </span>
-        </button>
+            <img
+              v-else
+              class="bs-gallery__thumb"
+              :src="screen.preview"
+              :alt="screen.title"
+              loading="lazy"
+              @error="onPreviewError(screen.id)"
+            />
+            <span class="bs-gallery__card-body">
+              <span class="bs-gallery__card-title">{{ screen.title }}</span>
+              <span class="bs-gallery__card-label">{{ screen.label }}</span>
+              <span class="bs-gallery__card-tags">
+                <i v-for="tag in screen.tags" :key="tag">{{ tag }}</i>
+              </span>
+            </span>
+          </button>
+        </div>
       </nav>
 
-      <section ref="stageEl" class="bs-gallery__stage">
+      <section
+        ref="stageEl"
+        id="bs-gallery-panel"
+        role="tabpanel"
+        :aria-labelledby="'bs-gallery-tab-' + (active?.id ?? '')"
+        class="bs-gallery__stage"
+      >
         <template v-if="active">
           <!-- component 屏：Vue 组件直接上舞台，按设计宽高比约束（内部缩放由组件自理） -->
           <div
@@ -305,6 +362,16 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
   border-radius: 6px;
   flex-shrink: 0;
   background: #0b1220;
+}
+
+.bs-gallery__thumb--fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #7dd3fc;
+  border: 1px solid rgba(125, 211, 252, 0.35);
 }
 
 .bs-gallery__card-body {

@@ -43,7 +43,7 @@ import ScFrpPanel from '../components/ScFrpPanel.vue';
 import { normalizeFilterType, hasDedicatedFilterPanel } from '../components/filters';
 import { copyText } from '@repo/utils';
 import { deriveStatusMeta } from '../utils/nodeList';
-import { listServerNodes, type ServerNodeView, type ServerFilterDescriptor } from '../api/serviceManage';
+import { issueComTicket, listServerNodes, type ServerNodeView, type ServerFilterDescriptor } from '../api/serviceManage';
 import { reasonText, useServiceNodes } from './service/useServiceNodes';
 import { ReAlert } from '@repo/ui/re-kit';
 import ReTag from '@repo/ui/re-tag';
@@ -655,28 +655,36 @@ async function openDeepLinkRoom(): Promise<void> {
 
 /* ==================== 生命周期 ==================== */
 
-/** 串口助手：独立全屏页（SerialBot UI 复刻），在新窗口打开。带选中 com/com-proxy 节点时走真实 ComClient live。 */
-function openSerialConsole(): void {
-  const qs = new URLSearchParams();
+/** 串口助手：独立全屏页（SerialBot UI 复刻），在新窗口打开。选中 com/com-proxy 节点时先签票再走真实 ComClient live。 */
+async function openSerialConsole(): Promise<void> {
   const node = serviceRecords.value.find(n => n.id === selectedId.value);
-  if (node && isComProxyNode(node)) {
+  if (!node || !isComProxyNode(node)) {
+    message.warning('请先选中一个串口服务（com / com-proxy）再打开串口助手');
+    return;
+  }
+  try {
+    const ticket = await issueComTicket(node.id);
+    const qs = new URLSearchParams();
     qs.set('nodeId', String(node.id));
-    const ws = buildComProxyWs(node);
+    const ws = buildComProxyWs(node, ticket.wsPath);
     if (ws) qs.set('ws', ws);
     const device = node.config?.device;
     if (typeof device === 'string' && device) qs.set('device', device);
+    const query = qs.toString();
+    const url = `${location.origin}${location.pathname}#/serial-console?${query}`;
+    window.open(url, '_blank', 'width=1360,height=900,resizable=yes,scrollbars=yes');
+  } catch (e) {
+    message.error(e instanceof Error ? e.message : '签发串口票据失败，无法打开串口助手');
   }
-  const query = qs.toString();
-  const url = `${location.origin}${location.pathname}#/serial-console${query ? `?${query}` : ''}`;
-  window.open(url, '_blank', 'width=1360,height=900,resizable=yes,scrollbars=yes');
 }
 
-/** 由 com/com-proxy 视图拼 Client WS 地址：优先 serverUrl（已含 scheme://host:port/），0.0.0.0 回落当前页面 host。 */
-function buildComProxyWs(node: ServerNodeView): string {
+/** 由 com/com-proxy 视图拼 Client WS 地址：host/port 取节点值，票据段取签发返回的 wsPath。 */
+function buildComProxyWs(node: ServerNodeView, wsPath?: string): string {
   const fallbackHost = location.hostname || '127.0.0.1';
   const host = node.host && node.host !== '0.0.0.0' ? node.host : fallbackHost;
   const port = node.port ?? (String(node.protocol || '').trim().toLowerCase() === 'com' ? 19090 : 19091);
-  return `ws://${host}:${port}/client?nodeId=${node.id}`;
+  const path = wsPath && wsPath.startsWith('/') ? wsPath : `/client?nodeId=${node.id}`;
+  return `ws://${host}:${port}${path}`;
 }
 
 onMounted(() => {

@@ -248,7 +248,7 @@ function open(): void {
   color: var(--el-color-danger);
   font-size: 0.85rem;
   background: var(--bg-elevated);
-  border: 1px solid var(--border-primary);
+  border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-md);
 }

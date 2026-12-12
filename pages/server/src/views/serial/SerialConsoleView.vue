@@ -11,11 +11,12 @@
  * 「串口助手」入口在新窗口打开。查询参数：
  * <ul>
  *   <li>{@code nodeId}：服务管理里的串口节点标识；</li>
- *   <li>{@code ws}：ComClient 的 WebSocket 地址（ComProxyServer / ComServer）；</li>
+ *   <li>{@code ws}：ComClient 的 WebSocket 地址（含管理端签发的短时票据）；</li>
  *   <li>{@code device}：状态栏显示名，缺省 COM。</li>
  * </ul>
- * 带 {@code ws} 时页面进入真实 ComClient 模式并清空演示日志；不带时保留
- * 设计预览数据。当前后端 ComProxyServer/ComAgent 尚未实现。</p>
+ * 带 {@code ws} 时页面进入真实 ComClient 模式并清空演示日志；不带 {@code ws} 且
+ * 不带 {@code nodeId} 时显示未绑定空态（生产口径，不再开演示假数据）；
+ * 显式 {@code ?demo=1} 才保留设计预览。</p>
  *
  * @author CH
  * @since 4.0.0
@@ -25,18 +26,32 @@ import { useRoute } from 'vue-router';
 
 const route = useRoute();
 
+const isBound = computed(() =>
+  Boolean(route.query.ws || route.query.nodeId || route.query.demo));
+const isDemo = computed(() => String(route.query.demo ?? '') === '1');
+
 const src = computed(() => {
   const params = new URLSearchParams({ embed: '1' });
   for (const key of ['nodeId', 'ws', 'device']) {
     const value = route.query[key];
     if (typeof value === 'string' && value) params.set(key, value);
   }
+  if (isDemo.value) params.set('demo', '1');
   return `/serialbot/index.html?${params.toString()}`;
 });
 </script>
 
 <template>
+  <div v-if="!isBound" class="sb-empty">
+    <div class="sb-empty__card">
+      <h1>未绑定串口节点</h1>
+      <p>请先在服务管理中选择一个串口服务（com / com-proxy）后打开；
+        无收到连接的不会显示演示数据。</p>
+      <p class="sb-empty__hint">设计预览：追加 <code>?demo=1</code>（仅静态 UI）。</p>
+    </div>
+  </div>
   <iframe
+    v-else
     class="sb-console"
     :src="src"
     title="串口助手（SerialBot UI 复刻）"
@@ -54,4 +69,25 @@ const src = computed(() => {
   border: 0;
   background: #17191d;
 }
+.sb-empty {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #17191d;
+  color: #e3e6ea;
+  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 13px;
+}
+.sb-empty__card {
+  max-width: 420px;
+  padding: 24px 28px;
+  border: 1px solid #2e333b;
+  border-radius: 8px;
+  background: #1e2126;
+  line-height: 1.6;
+}
+.sb-empty__card h1 { font-size: 16px; margin: 0 0 8px; }
+.sb-empty__card p { margin: 0 0 8px; color: #8b939e; }
+.sb-empty__hint code { color: #5b9dff; }
 </style>

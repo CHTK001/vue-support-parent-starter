@@ -151,6 +151,10 @@ export default {
     deleteTitle: '删除消息',
     deleteSuccess: '消息已删除',
     deleteFailed: '删除失败',
-    editNotImplemented: '编辑功能待实现',
+    editTitle: '编辑消息',
+    editPlaceholder: '输入修改后的消息内容',
+    editEmpty: '消息内容不能为空',
+    editSuccess: '消息已更新',
+    editFailed: '编辑失败',
   },
 }

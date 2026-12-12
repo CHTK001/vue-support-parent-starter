@@ -18,12 +18,15 @@ import IngestGuide from "../components/IngestGuide.vue";
 import { ReLink } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReSwitch from "@repo/ui/re-switch";
 
 /** 超过该时长未上报视为近期无上报（灰显） */
 const RECENT_REPORT_MS = 5 * 60 * 1000;
 
 const rows = ref<LoggerAppInfo[]>([]);
 const loading = ref(false);
+/** 接入指引常驻展开（有数据时可手动打开；无数据时空态区自动展示） */
+const guideOpen = ref(false);
 /** ReTable 内置搜索的过滤值；本地数据模式表格不自动过滤，由页面 watch 后自行计算 */
 const searchModel = ref<Record<string, unknown>>({});
 
@@ -135,8 +138,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="apps-view logger-scope">
-    <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入 -->
-    <IngestGuide v-if="!loading && rows.length === 0" class="apps-guide" />
+    <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入；
+         有数据时可通过工具条「接入指南」手动打开，内容与空态共用同一组件 -->
+    <IngestGuide v-if="(!loading && rows.length === 0) || guideOpen" class="apps-guide" />
     <ReTable
       v-model:search-model="searchModel"
       :columns="columns"
@@ -155,9 +159,10 @@ onBeforeUnmount(() => {
           <span :title="`最近 ${RECENT_REPORT_MS / 60000} 分钟有日志上报；不代表服务发现在线`">近期上报 {{ recentlyReportedCount }}</span>
           <span :class="{ 'is-error': errorTotal > 0 }">错误总数 {{ errorTotal }}</span>
           <span class="apps-refresh">
-            <el-switch v-model="autoRefresh" size="small" aria-label="30 秒自动刷新" />
+            <ReSwitch v-model="autoRefresh" size="small" aria-label="30 秒自动刷新" />
             <span class="refresh-label">30s 自动刷新</span>
           </span>
+          <ReButton size="small" plain :aria-expanded="guideOpen" @click="guideOpen = !guideOpen">接入指南</ReButton>
           <ReButton size="small" plain :loading="loading" @click="load">刷新</ReButton>
         </div>
       </template>

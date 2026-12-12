@@ -32,6 +32,10 @@ import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReDrawer from "@repo/ui/re-drawer";
+import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
+import ReSwitch from "@repo/ui/re-switch";
 
 // 非首屏重组件按需加载；chunk 加载失败时用统一失败态，不留下空白面板。
 const SpanTracePanel = defineAsyncComponent({
@@ -142,6 +146,8 @@ const traces = ref<LoggerTraceSummary[]>([]);
 const apps = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const errorOnly = ref(false);
+/** 链路来源筛选（摘要 traceProvider 前端过滤）：all | opentelemetry | skywalking | logger */
+const providerFilter = ref("all");
 const limit = ref(50);
 const loading = ref(false);
 const tracesError = ref("");
@@ -515,10 +521,25 @@ function toDetailNode(eventKey: string, traceId: string, event: LoggerEvent): Tr
   return { id: key, key, label: "详情", kind: "detail", traceId, event };
 }
 
-/** 仅看含错误链路：按摘要 errorCount 前端过滤（/traces 暂无该服务端参数） */
-const filteredTraces = computed<LoggerTraceSummary[]>(() =>
-  errorOnly.value ? traces.value.filter((item) => Number(item.errorCount ?? 0) > 0) : traces.value,
-);
+/** 来源/错误筛选：按摘要字段前端过滤（/traces 无服务端参数） */
+const filteredTraces = computed<LoggerTraceSummary[]>(() => {
+  let list = traces.value;
+  if (errorOnly.value) list = list.filter((item) => Number(item.errorCount ?? 0) > 0);
+  const provider = providerFilter.value;
+  if (provider && provider !== "all") {
+    list = list.filter((item) => String(item.traceProvider ?? "").toLowerCase() === provider);
+  }
+  return list;
+});
+
+/** 链路来源徽标文案（列表行与详情头共用） */
+function providerLabel(provider?: string): string {
+  const value = String(provider ?? "").toLowerCase();
+  if (value === "opentelemetry") return "OTel";
+  if (value === "skywalking") return "SkyWalking";
+  if (value === "logger") return "Logger";
+  return value || "Logger";
+}
 
 /** 左侧仅列出链路摘要，不挂事件或详情子节点。 */
 const treeData = computed<TraceNode[]>(() =>
@@ -759,10 +780,11 @@ const summary = computed<LoggerTraceSummary | null>(() => selected.value);
 /* ==================== 搜索工具条（列表改 ReTree 后由页面自持） ==================== */
 
 /** 搜索草稿：点「搜索」才提交为查询条件（草稿变化不即时查询） */
-const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; limit: number }>({
+const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; provider: string; limit: number }>({
   app: "",
   traceId: "",
   errorOnly: "all",
+  provider: "all",
   limit: 50,
 });
 /** 应用下拉选项（来自 /apps 清单） */
@@ -774,6 +796,7 @@ function applyFilters(): void {
   const model = traceSearchModel.value;
   appFilter.value = String(model.app ?? "");
   errorOnly.value = String(model.errorOnly ?? "all") === "error";
+  providerFilter.value = String(model.provider ?? "all");
   limit.value = Number(model.limit ?? 50) || 50;
   const traceId = String(model.traceId ?? "").trim();
   if (traceId) {
@@ -785,9 +808,10 @@ function applyFilters(): void {
 
 /** 点「重置」：草稿与条件复位后重查链路列表 */
 function resetFilters(): void {
-  traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", limit: 50 };
+  traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", provider: "all", limit: 50 };
   appFilter.value = "";
   errorOnly.value = false;
+  providerFilter.value = "all";
   limit.value = 50;
   void loadTraces();
 }
@@ -824,11 +848,20 @@ onMounted(async () => {
     traceSearchModel.value = { ...traceSearchModel.value, traceId: queryTraceId };
   }
   // 应用目录不阻塞列表或 TraceId 直查；所有事件入口仍共享缓存与在途请求。
-  await Promise.allSettled([
-    fetchApps(appsController.signal).then((data) => { if (!disposed) apps.value = Array.isArray(data) ? data : []; }),
-    loadTraces(),
-    ...(queryTraceId ? [selectByTraceId(queryTraceId)] : []),
-  ]);
+  // 带 traceId 直达时只查该链路事件，不并行发起全量 /traces 扫描（194 上可达分钟级，
+  // 会拖慢直达且与已选链路无关）；列表在直查完成后后台补载，不阻塞详情区。
+  if (queryTraceId) {
+    await Promise.allSettled([
+      fetchApps(appsController.signal).then((data) => { if (!disposed) apps.value = Array.isArray(data) ? data : []; }),
+      selectByTraceId(queryTraceId),
+    ]);
+    if (!disposed) void loadTraces();
+  } else {
+    await Promise.allSettled([
+      fetchApps(appsController.signal).then((data) => { if (!disposed) apps.value = Array.isArray(data) ? data : []; }),
+      loadTraces(),
+    ]);
+  }
 });
 </script>
 
@@ -838,13 +871,13 @@ onMounted(async () => {
     <div class="logger-card trace-toolbar">
       <div class="toolbar-field">
         <span class="field-label">应用</span>
-        <el-select v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" aria-label="按应用查找链路" clearable filterable>
+        <ReSelect v-model="traceSearchModel.app" class="tf-app" placeholder="全部应用" aria-label="按应用查找链路" clearable filterable>
           <ReOption v-for="opt in appOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-        </el-select>
+        </ReSelect>
       </div>
       <div class="toolbar-field">
         <span class="field-label">TraceId</span>
-        <el-input
+        <ReInput
           v-model="traceSearchModel.traceId"
           class="logger-mono-input tf-traceid"
           placeholder="输入 traceId 直查链路"
@@ -855,18 +888,27 @@ onMounted(async () => {
       </div>
       <div class="toolbar-field">
         <span class="field-label">链路状态</span>
-        <el-select v-model="traceSearchModel.errorOnly" class="tf-status" aria-label="链路状态">
+        <ReSelect v-model="traceSearchModel.errorOnly" class="tf-status" aria-label="链路状态">
           <ReOption label="全部链路" value="all" />
           <ReOption label="仅含错误" value="error" />
-        </el-select>
+        </ReSelect>
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">来源</span>
+        <ReSelect v-model="traceSearchModel.provider" class="tf-provider" aria-label="链路来源">
+          <ReOption label="全部来源" value="all" />
+          <ReOption label="OpenTelemetry" value="opentelemetry" />
+          <ReOption label="SkyWalking" value="skywalking" />
+          <ReOption label="Logger" value="logger" />
+        </ReSelect>
       </div>
       <div class="toolbar-field">
         <span class="field-label">条数</span>
-        <el-select v-model="traceSearchModel.limit" class="tf-limit" aria-label="链路返回条数">
+        <ReSelect v-model="traceSearchModel.limit" class="tf-limit" aria-label="链路返回条数">
           <ReOption label="50 条" :value="50" />
           <ReOption label="100 条" :value="100" />
           <ReOption label="200 条" :value="200" />
-        </el-select>
+        </ReSelect>
       </div>
       <div class="toolbar-actions">
         <ReButton type="primary" @click="applyFilters">搜索</ReButton>
@@ -902,6 +944,7 @@ onMounted(async () => {
              <!-- trace 根行：单行展示 traceId、事件口径与应用 / 实例标签 -->
             <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
               <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
+              <span class="meta-badge trace-provider-badge" :title="`链路来源：${providerLabel(tn(node).traceProvider)}`">{{ providerLabel(tn(node).traceProvider) }}</span>
               <span class="trace-node-metrics">
                 <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
                 <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
@@ -938,6 +981,7 @@ onMounted(async () => {
           <div :class="{ 'has-errors': Number(summary.errorCount) > 0 }"><strong>{{ summary.errorCount ?? 0 }}</strong><span>错误事件</span></div>
         </div>
         <div class="trace-summary-meta">
+          <span>来源 {{ providerLabel(summary.traceProvider) }}</span>
           <span>起 <time>{{ formatTs(summary.firstTs, true) }}</time></span>
           <span>止 <time>{{ formatTs(summary.lastTs, true) }}</time></span>
           <span v-if="(summary.apps ?? []).length" class="trace-summary-source">应用 {{ (summary.apps ?? []).join(" · ") }}</span>
@@ -953,7 +997,7 @@ onMounted(async () => {
            @update:model-value="(v: string | number | boolean | undefined) => (viewMode = v === 'spans' ? 'spans' : v === 'tree' ? 'tree' : v === 'flow' ? 'flow' : 'timeline')"
         />
         <span class="follow-switch" title="开启后通过 SSE 订阅该链路（服务端按 traceId 过滤），新事件实时追加">
-          <el-switch :model-value="following" :disabled="detailLoading" size="small" aria-label="实时跟随当前链路" @update:model-value="onFollowChange" />
+          <ReSwitch :model-value="following" :disabled="detailLoading" size="small" aria-label="实时跟随当前链路" @update:model-value="onFollowChange" />
           <span class="follow-label" :class="{ 'is-live': liveConnected }">
             <span class="live-dot" :class="{ 'is-live': liveConnected }"></span>
             {{ following ? (liveConnected ? "实时跟随中" : "连接中…") : "实时跟随" }}
@@ -973,11 +1017,11 @@ onMounted(async () => {
            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
          </ReButton>
         <span class="event-filters">
-          <el-select v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
+          <ReSelect v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
             <ReOption label="全部级别" value="all" />
             <ReOption v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
-          </el-select>
-          <el-input v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" aria-label="链路事件关键字" clearable />
+          </ReSelect>
+          <ReInput v-model="eventKeyword" size="small" class="kw-filter" placeholder="过滤消息 / Logger" aria-label="链路事件关键字" clearable />
           <span class="event-count-hint" title="当前展示 / 链路已加载事件总数">{{ visibleEvents.length }}/{{ traceEvents.length }} 条</span>
         </span>
       </div>
@@ -1124,7 +1168,7 @@ onMounted(async () => {
     </ReSplitLayout>
 
     <!-- 窄容器按需打开详情 -->
-    <el-drawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
+    <ReDrawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
       <TraceEventDetail
         v-if="drawerEvent"
         :event="drawerEvent"
@@ -1132,12 +1176,12 @@ onMounted(async () => {
         :relative-ms="drawerRelativeMs"
         :gap-ms="drawerGapMs"
       />
-    </el-drawer>
+    </ReDrawer>
 
     <!-- 方法诊断独立于当前链路：不根据日志应用/实例猜项目或进程 -->
-    <el-drawer v-model="diagnosticVisible" title="方法诊断（管理员）" size="min(760px, 100vw)" append-to-body class="trace-diagnostic-drawer">
+    <ReDrawer v-model="diagnosticVisible" title="方法诊断（管理员）" size="min(760px, 100vw)" append-to-body class="trace-diagnostic-drawer">
       <MethodDiagnosticPanel />
-    </el-drawer>
+    </ReDrawer>
   </div>
 </template>
 

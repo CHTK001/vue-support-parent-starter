@@ -20,7 +20,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
 ## Re* 组件 layout 约定（2026-12-11 起）
 
-- **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea）、`ReTab`（layout 为唯一新名：el/element/capsule/koi/icon/underline，`variant` 仅保留兼容）、`ReInput`（el/modern）、`ReDialog`（el/modern/settings）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
+- **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea 为工作区外观，capsule/underline 为轻量页签外观，由 `ReTabs` 委托 `ReTab` 承载）、`ReTab`（layout 为唯一新名：el/element/capsule/koi/icon/underline，`variant` 仅保留兼容）、`ReInput`（el/modern）、`ReDialog`（el/modern/settings）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
 - **不是 el 基座但有视觉分档的组件同样用 `layout`**：`ReButtonGroup`（el/compact，density 保留兼容）、`ReTree`（el/koi，默认 el）、`ReTrend`（el/modern，默认 modern）、`RePassword`（el/modern）。
 - `RePassword` 2026-12-09 的 `index.ts` 临时 input shim 已替换为真实组件（ReInput + type=password + 明文切换）。
 - 已按该约定收敛的自绘组件：`ReCard`（el/simple）、`ReSearch`（el/modern）、`ReSwitch`（el/card/modern/square/popover/radio）。
@@ -424,6 +424,7 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **展示页两条**：`/three-models`（`views/ThreeModelsGallery.vue`）模型墙，可切分组 / 自转 / 跟随明暗；`/scada-25d`（`views/HeatStationView.vue`）**换热站组态**——设备用 `buildEquipmentModel`、连线用 `buildPipeRun`（新增折线管路：圆柱段 + 球关节弯头），读数牌用 `ModelStage.project({x,y,z})`（新增坐标投影）把舞台坐标投成屏幕像素后叠放，点击读数牌或台账行选中设备并在右侧面板显示位号 / 模型 / 状态 / 读数；只读模式明确写「不能下发控制指令」。**组态页的设备、连线与读数是页面内置的本地演示数据，正文已写明「不连接真实站点」**；接真实点位只替换 `EQUIPMENT` / `READINGS` 数组，模型与版式不动。
 - 验收：`temp/reflowgraph-host/accept-models.cjs`（9/9）与 `accept-scada.cjs`（9/9：模型墙像素、8 张读数牌全在舞台内、点读数牌选中 T-401、点台账选中 P-201 且带频率、运行动画多帧变化且 reduce 时静止、暗色 Δ=23、0 错误），截图 `temp/reflowgraph-host/{models-shots,scada-shots}/`。属性面板造型选择器另由 `accept-model-select.cjs` 覆盖（5/5：切 25d、开属性面板、按画布像素找节点并点选、改造型后画布像素变化、0 错误）。
 - **可点选与参数驱动（2026-12-12 增强）**：`BuiltModel` 新增 `anchors/params/setStatus/setLevel/setOpening/setSpeed/setSelected`，`ModelStage` 新增 `pickAt/setSelectedPick/onPick/fitBounds/showGrid`，`buildPipeRun` 支持 `flow` 流动小球。**关键口径**：① 锚点向量**已含建模缩放**，`anchorWorld` 的 `at.scale` 必须传**摆放缩放**（组态摆放用 1），再乘建模 scale 会把端点推出设备外成满屏斜线；② 选中框包围盒必须在**建模时（未摆放）**算，摆放后 `setFromObject` 是世界坐标，再当局部用会双重偏移（蓝圈偏位实证）；③ 管线一律**正交折线**（先横后竖），手写 via 拐点极易写出 45° 斜穿；④ 换热器须几何与锚点一一对应（双侧顶部接管 ↔ `leftTop/rightTop`），登记了两个锚点只画一个接管必错位；⑤ 新鲜度取「最旧设备」时演示驱动须**每轮无条件刷所有设备时间戳**，备用设备不刷会把整场误判过期；⑥ 启停命令须同步清零/恢复读数（如停止清频率），否则状态与读数矛盾。展示页 `/three-models` 已改为调试台（搜索、点选高亮、参数滑杆驱动、复制代码、导出 PNG、适应画布），组态页 `/scada-25d` 改为锚点对接管线 + 画布点选 + 趋势/报警/新鲜度，验收 `temp/reflowgraph-host/accept-models2.cjs`（15/15）。
+- **展示台韧性（2026-12-12 第三批）**：`ModelStage` 新增 `isWebGLAvailable()`、`onUnsupported`、`pauseWhenHidden`（`visibilitychange`+`IntersectionObserver` 停/续 rAF）、`preserveDrawingBuffer`（缺省 true，采样/导出依赖，可显式关）。WebGL 不可用时进入降级空转（`add/project/pickAt/fitBounds` 不崩），页面切提示层、台账/卡片仍可读；组态页主题 `MutationObserver` 必须 120ms 防抖（明暗连发多次会重复全量重建），下发命令须写**带位号与状态变化**的事件记录（如 `P-201 停机：运行 → 备用 时刻`），图例报警显示总数与全部位号。验收 `accept-models3.cjs`（9/9：双页挂载、无降级误报、主题连切存活、循环存活、WebGL 探测可用、0 错误）+ 回归 `accept-models2.cjs` 15/15。
 
 ## 主机画像·分区组件扩展口径（2026-12-10）
 

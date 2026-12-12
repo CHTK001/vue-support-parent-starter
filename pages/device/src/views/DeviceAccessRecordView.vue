@@ -35,7 +35,6 @@
             :loading="doorLoading"
             @click="loadDoors(filters.deviceId)"
           />
-          <span class="dar-panel__hintText">未选门禁设备或该设备暂无门点，请先在筛选区选择设备</span>
         </div>
       </header>
       <div class="dar-doors">
@@ -66,10 +65,16 @@
         </article>
       </div>
     </section>
+    <section v-else-if="filters.deviceId" class="dar-panel dar-door-empty">
+      <span class="dar-panel__hint">该设备暂无门点，请确认设备门点配置；记录列表不受影响。</span>
+    </section>
 
     <!-- 门禁记录：筛选走 ReTable 自带 ReSearch，标题色条与口径信息都放进搜索条 -->
     <section class="dar-panel dar-panel--plain dar-panel--fill">
       <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="query" />
+      <p v-if="!loadError && !filteredRows.length" class="dar-empty-hint">
+        所选条件下没有门禁记录；门禁默认只查今日，放宽时间或清空关键词后再查
+      </p>
 
       <ReTable
         :data="tableData"
@@ -821,6 +826,22 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.dar-door-empty {
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.dar-empty-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.dar-kpi--clickable {
+  cursor: pointer;
+}
+.dar-kpi--clickable:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
 }
 
 /* 搜索条里的页面标题与口径（原记录面板标题行的内容） */

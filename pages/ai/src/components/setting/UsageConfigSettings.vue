@@ -174,7 +174,6 @@ import { ReAlert, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
 import ReSegmented from '@repo/ui/re-segmented';
 import { QuestionFilled } from '@element-plus/icons-vue';
-import { onBeforeRouteLeave } from 'vue-router';
 
 interface SettingSchema {
   field: string;

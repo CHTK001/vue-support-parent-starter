@@ -9,13 +9,14 @@
  * @since 4.0.0.51
  */
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
-  getScatterStatus, getScatterMembers, getScatterPool, getScatterEvents,
+  getScatterStatus, getScatterMembers, getScatterPool, getScatterEvents, getScatterFaults,
   drainScatter, undrainScatter, setScatterStrategy, setScatterWeight,
-  syncScatterNow, resetScatterMetrics,
+  syncScatterNow, getScatterSyncState, cancelScatterSync, resetScatterMetrics,
   type ScatterStatus, type ScatterMember, type ScatterPool, type ScatterPoolInstance,
-  type ScatterMemberEvents, type ScatterBreakerState,
+  type ScatterMemberEvents, type ScatterBreakerState, type ScatterFaults,
 } from "../api/serviceManage";
 
 /** 成员变更时间线条目 */
@@ -48,18 +49,53 @@ const STRATEGY_OPTIONS: { label: string; value: string }[] = [
   { label: "配置值", value: "" },
 ];
 
-/** 成员搜索关键字（匹配 serverId/host/协议） */
-const memberKeyword = ref("");
-/** 成员协议过滤（空 = 全部） */
-const memberProtocolFilter = ref("");
-/** 成员排序键 */
-const memberSortKey = ref<"serverId" | "weight" | "heartbeatFailures" | "lastSeenAtMillis">("serverId");
-/** 服务池查询路径（空 = 本节点分组） */
-const poolPathInput = ref("");
+/** 成员搜索关键字（匹配 serverId/host/协议；写回 URL） */
+const route = useRoute();
+const router = useRouter();
+const memberKeyword = ref(queryText("scatterKeyword"));
+/** 成员协议过滤（空 = 全部；写回 URL） */
+const memberProtocolFilter = ref(queryText("scatterProtocol"));
+/** 成员排序键（写回 URL） */
+const memberSortKey = ref<"serverId" | "weight" | "heartbeatFailures" | "lastSeenAtMillis">(
+  (["serverId", "weight", "heartbeatFailures", "lastSeenAtMillis"].includes(queryText("scatterSort"))
+    ? queryText("scatterSort")
+    : "serverId") as "serverId" | "weight" | "heartbeatFailures" | "lastSeenAtMillis",
+);
+/** 服务池查询路径（空 = 本节点分组；写回 URL） */
+const poolPathInput = ref(queryText("scatterPoolPath"));
 /** 服务池当前查询路径 */
-const poolPath = ref("");
+const poolPath = ref(queryText("scatterPoolPath"));
 /** 是否显示生效配置块 */
 const showConfig = ref(false);
+/** 诊断视图（/scatter/faults，只读） */
+const faults = ref<ScatterFaults | null>(null);
+/** 同步任务轮询定时器 */
+let syncPollTimer: ReturnType<typeof setInterval> | undefined;
+/** 同步任务进行中文案 */
+const syncTaskText = ref("");
+/** 最近一次真实加载时刻（毫秒；加载完成时刷新，失败保留旧时刻） */
+const lastLoadedAt = ref(0);
+
+function queryText(key: string): string {
+  const value = route.query[key];
+  return typeof value === "string" ? value : "";
+}
+
+/** 筛选写回 URL（replace，不堆历史） */
+function syncFiltersToUrl(): void {
+  const query = { ...route.query };
+  const put = (key: string, value: string) => {
+    if (value) query[key] = value;
+    else delete query[key];
+  };
+  put("scatterKeyword", memberKeyword.value.trim());
+  put("scatterProtocol", memberProtocolFilter.value);
+  put("scatterSort", memberSortKey.value === "serverId" ? "" : memberSortKey.value);
+  put("scatterPoolPath", poolPath.value);
+  void router.replace({ path: route.path, query });
+}
+
+watch([memberKeyword, memberProtocolFilter, memberSortKey, poolPath], syncFiltersToUrl);
 
 /** 当前自动刷新档位（秒） */
 const refreshSeconds = ref(0);
@@ -104,18 +140,21 @@ async function load(): Promise<void> {
   loading.value = true;
   errorText.value = "";
   try {
-    const [nextStatus, nextMembers, nextPool, nextEvents] = await Promise.all([
+    const [nextStatus, nextMembers, nextPool, nextEvents, nextFaults] = await Promise.all([
       getScatterStatus(),
       getScatterMembers(),
       getScatterPool(poolPath.value || undefined),
       getScatterEvents(60).catch(() => null as ScatterMemberEvents | null),
+      getScatterFaults().catch(() => null as ScatterFaults | null),
     ]);
     status.value = nextStatus ?? null;
+    faults.value = nextFaults ?? null;
     applyMembers(Array.isArray(nextMembers) ? nextMembers : []);
     pool.value = nextPool ?? null;
     if (nextEvents?.items?.length) {
       mergeServerEvents(nextEvents.items);
     }
+    lastLoadedAt.value = Date.now();
     if (!adminBusy.value && nextStatus?.management) {
       drainMode.value = nextStatus.management.drained ? "drain" : "normal";
       const override = nextStatus.management.strategyOverride;
@@ -144,29 +183,30 @@ async function load(): Promise<void> {
  *
  * @param items 后端事件列表（最新在前）
  */
-function mergeServerEvents(items: { occurredAtMillis: number; event?: string; serverId?: string; host?: string; port?: number; protocol?: string }[]): void {
+function mergeServerEvents(items: { occurredAtMillis: number; event?: string; serverId?: string; host?: string; port?: number; protocol?: string; metadata?: Record<string, string> }[]): void {
   const mapped: TimelineItem[] = items.map((item) => {
-    const type = item.event === "REMOVE" ? "下线" : item.event === "ADD" ? "上线" : "变更";
+    const admin = item.protocol === "admin" || String(item.serverId || "").startsWith("admin:");
+    let type: TimelineItem["type"] = "变更";
+    if (admin) {
+      type = "变更";
+    } else if (item.event === "REMOVE") {
+      type = "下线";
+    } else if (item.event === "ADD") {
+      type = "上线";
+    }
+    const detail = item.metadata?.detail;
     const addr = item.host ? `${item.host}:${item.port ?? ""}` : "";
+    const text = admin && detail ? detail : addr ? `${addr}（${item.protocol || ""}）` : detail || "";
     return {
       time: item.occurredAtMillis || Date.now(),
-      type: type as TimelineItem["type"],
-      id: item.serverId || "",
-      text: addr ? `${addr}（${item.protocol || ""}）` : "",
+      type,
+      id: item.serverId || (admin ? "admin" : ""),
+      text,
     };
   });
-  const key = (t: TimelineItem) => `${t.time}|${t.id}|${t.type}`;
-  const seen = new Set<string>();
-  const merged: TimelineItem[] = [];
-  for (const entry of [...mapped, ...timeline.value]) {
-    const k = key(entry);
-    if (!seen.has(k)) {
-      seen.add(k);
-      merged.push(entry);
-    }
-  }
-  merged.sort((a, b) => b.time - a.time);
-  timeline.value = merged.slice(0, 60);
+  // 时间线只认后端历史：不与本地轮询差分合并，避免同变更双条目。
+  mapped.sort((a, b) => b.time - a.time);
+  timeline.value = mapped.slice(0, 60);
 }
 
 /**
@@ -198,7 +238,10 @@ function applyMembers(list: ScatterMember[]): void {
     }
   }
   if (events.length > 0) {
-    timeline.value = [...events.reverse(), ...timeline.value].slice(0, 60);
+    // 本地差分只作兜底：后端历史可用时由 mergeServerEvents 覆盖，不在此堆叠。
+    if (!timeline.value.length) {
+      timeline.value = [...events.reverse()].slice(0, 60);
+    }
   }
   lastSnapshot = next;
   members.value = list;
@@ -237,6 +280,9 @@ onUnmounted(() => {
   }
   if (tickTimer) {
     clearInterval(tickTimer);
+  }
+  if (syncPollTimer) {
+    clearInterval(syncPollTimer);
   }
 });
 
@@ -597,7 +643,7 @@ async function applyPoolPath(): Promise<void> {
 }
 
 /**
- * 手动触发一次发现轮（确认后执行，完成后回读）。
+ * 手动触发一次发现轮（任务化受理，后台执行；完成后回读）。
  */
 async function onSyncNow(): Promise<void> {
   if (!(await confirmAction("确认立即触发一次发现轮，与各节点对齐成员表？"))) {
@@ -606,7 +652,68 @@ async function onSyncNow(): Promise<void> {
   adminBusy.value = true;
   try {
     const state = await syncScatterNow();
-    ElMessage.success(state?.discoveryRounds != null ? `已触发发现轮（累计第 ${state.discoveryRounds} 轮）` : "已触发发现轮");
+    const taskId = state?.syncTaskId;
+    ElMessage.success(taskId != null ? `已受理同步任务 #${taskId}，后台执行中…` : "已受理同步任务");
+    await pollSyncTask();
+    await load();
+  } catch (e) {
+    ElMessage.error(`操作失败：${errText(e)}`);
+  } finally {
+    adminBusy.value = false;
+  }
+}
+
+/**
+ * 轮询手动同步任务状态（运行中 2 秒一拍，最多约 60 秒）。
+ */
+async function pollSyncTask(): Promise<void> {
+  if (syncPollTimer) {
+    clearInterval(syncPollTimer);
+  }
+  let tries = 0;
+  await new Promise<void>((resolve) => {
+    syncPollTimer = setInterval(async () => {
+      tries++;
+      try {
+        const state = await getScatterSyncState();
+        const taskState = state?.syncTaskState;
+        if (taskState === "RUNNING") {
+          syncTaskText.value = `同步中…（任务 #${state?.syncTaskId ?? ""}）`;
+          if (tries >= 30) {
+            resolve();
+          }
+          return;
+        }
+        if (taskState === "DONE") {
+          syncTaskText.value = `同步完成（累计第 ${state?.discoveryRounds ?? ""} 轮）`;
+          ElMessage.success("发现轮已完成");
+        } else if (taskState === "FAILED") {
+          syncTaskText.value = `同步失败：${state?.syncError || "未知错误"}`;
+          ElMessage.error(syncTaskText.value);
+        }
+        clearInterval(syncPollTimer);
+        syncPollTimer = undefined;
+        resolve();
+      } catch {
+        if (tries >= 30) {
+          clearInterval(syncPollTimer);
+          syncPollTimer = undefined;
+          resolve();
+        }
+      }
+    }, 2000);
+  });
+}
+
+/**
+ * 取消运行中的手动同步（best-effort）。
+ */
+async function onCancelSync(): Promise<void> {
+  adminBusy.value = true;
+  try {
+    await cancelScatterSync();
+    ElMessage.success("已请求取消同步");
+    syncTaskText.value = "同步已取消";
     await load();
   } catch (e) {
     ElMessage.error(`操作失败：${errText(e)}`);
@@ -662,6 +769,7 @@ async function applyWeight(): Promise<void> {
         <div class="sp-head">
           <span class="card-h">组网态势</span>
           <span class="sp-scope">本宿主视角</span>
+          <span v-if="lastLoadedAt" class="sp-updated">更新于 {{ timeText(lastLoadedAt) }}</span>
           <div class="sp-actions">
             <span class="sp-refresh-label">自动刷新</span>
             <ReSegmented v-model="refreshSeconds" :options="REFRESH_OPTIONS" />
@@ -775,7 +883,17 @@ async function applyWeight(): Promise<void> {
             <span v-else class="sp-ops-hint">写操作未开启：设置 plugin.scatter.management.write-enabled=true 后可用</span>
           </div>
 
+          <div v-if="faults && !faults.healthy" class="sp-faults" role="alert">
+            <span v-if="faults.authFailFrames > 0" class="sp-warn">鉴权失败 {{ faults.authFailFrames }} 帧（令牌对不上）</span>
+            <span v-for="b in faults.openBreakers" :key="'fb-' + b.serverId" class="sp-warn">
+              熔断 {{ b.serverId }}（剩余 {{ Math.ceil(b.cooldownRemainingMillis / 1000) }}s）
+            </span>
+            <span v-if="faults.rejectedMembers > 0" class="sp-warn">拒绝成员 {{ faults.rejectedMembers }}</span>
+          </div>
+          <div v-if="syncTaskText" class="sp-sub">{{ syncTaskText }}</div>
+
           <div class="sp-mesh-stats">
+            <span>控制面节点 {{ status.mesh.nodeCount ?? meshMembers.length }} · 业务端点 {{ status.mesh.endpointCount ?? businessMembers.length }} · 条目 {{ status.mesh.memberCount ?? members.length }}</span>
             <span>发现轮次 {{ status.mesh.discoveryRounds ?? 0 }}</span>
             <span>同步成功 {{ status.mesh.syncSuccesses ?? 0 }}</span>
             <span>同步失败 {{ status.mesh.syncFailures ?? 0 }}</span>
@@ -801,9 +919,15 @@ async function applyWeight(): Promise<void> {
           <div class="sp-sub">{{ metricsSinceText }}<span v-if="status.forward?.latencySamples"> · 样本 {{ status.forward.latencySamples }}</span></div>
 
           <div v-if="status.config" class="sp-config">
-            <button type="button" class="sp-config-toggle" :aria-expanded="showConfig" @click="showConfig = !showConfig">
+            <ReButton
+              icon="Setting"
+              :show-text="true"
+              size="small"
+              :aria-expanded="showConfig"
+              @click="showConfig = !showConfig"
+            >
               生效配置{{ showConfig ? "（收起）" : "（展开）" }}
-            </button>
+            </ReButton>
             <div v-if="showConfig" class="sp-config-body">
               <span>协议 {{ status.config.protocol || "—" }}</span>
               <span>自动发现 {{ status.config.autoDiscovery ? "开" : "关" }}</span>
@@ -1171,6 +1295,22 @@ async function applyWeight(): Promise<void> {
 .sp-warn {
   color: var(--status-error);
   font-weight: 600;
+}
+.sp-updated {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.sp-faults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-md);
 }
 .sp-member-tools,
 .sp-pool-tools {

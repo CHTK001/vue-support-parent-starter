@@ -28,6 +28,7 @@ import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
 import ReTab from '@repo/ui/re-tab'
 import type { ReTabItem } from '@repo/ui/components/ReTab/types'
+import ReErrorState from '@repo/ui/re-error-state'
 import {
   getCertPage,
   getCertStats,
@@ -98,6 +99,8 @@ const accountTotal = ref(0)
 const accountLoading = ref(false)
 /** 是否已成功载入过一次账户（控制栏计数/分隔线只在有数据口径后出现） */
 const accountLoaded = ref(false)
+/** 账户段失败态（与「确实为空」分开，失败时用 ReErrorState 就地重试，不清空已显示行冒充空态） */
+const accountError = ref("")
 
 /** 单一筛选状态源 */
 const filters = reactive<CertFilters>({ ...EMPTY_CERT_FILTERS })
@@ -196,6 +199,7 @@ const rhythmCols: ReTableColumn[] = [
   { prop: 'status', label: '状态', slot: 'status', width: 90 },
   { prop: 'window', label: '有效期', slot: 'window', minWidth: 200 },
   { prop: 'daysLeft', label: '剩余', slot: 'daysLeft', width: 92, align: 'right' },
+  { prop: 'renewAt', label: '下次续签', slot: 'renewAt', minWidth: 130 },
   { prop: 'actions', label: '操作', width: 132, fixed: 'right', align: 'center' },
 ]
 
@@ -209,15 +213,15 @@ const rhythmCols: ReTableColumn[] = [
 function urgencyColor(urgency: CertUrgency): string {
   switch (urgency) {
     case 'expired':
-      return 'var(--el-color-danger)'
+      return 'var(--status-error)';
     case 'urgent':
-      return 'var(--el-color-danger)'
+      return 'var(--status-error)';
     case 'soon':
-      return 'var(--el-color-warning)'
+      return 'var(--status-warning)';
     case 'ok':
-      return 'var(--el-color-success)'
+      return 'var(--status-success)';
     default:
-      return 'var(--el-text-color-disabled)'
+      return 'var(--text-tertiary)';
   }
 }
 
@@ -283,10 +287,11 @@ async function loadAccounts(): Promise<void> {
     accountRows.value = all
     accountTotal.value = total
     accountLoaded.value = true
+    accountError.value = ""
   } catch (e) {
-    message.error(`账户列表加载失败：${String((e as Error)?.message ?? e)}`)
-    accountRows.value = []
-    accountTotal.value = 0
+    // 失败不清空已显示行（静默保留上次成功快照），只在控制栏给可读原因 + 就地重试；
+    // 尚未成功过时行保持为空，但由 accountError 明确区分「失败」与「确实还没有账户」。
+    accountError.value = String((e as Error)?.message ?? e) || "账户列表加载失败";
   } finally {
     accountLoading.value = false
   }
@@ -379,9 +384,18 @@ async function confirmRenew(view: CertView): Promise<void> {
 /**
  * 重新触发验证
  *
+ * <p>适用状态与后端一致：validating / pending / failed。pending 是重启遗留
+ * （异步线程已死，靠人工补一刀才能继续）；failed 直接复活验证流程。
+ * 触发前走确认框——它会重新下单/回查校验，属有副作用的动作，不能与列表普通刷新混谈。</p>
+ *
  * @param view 展示行
  */
 async function confirmRetry(view: CertView): Promise<void> {
+  try {
+    await message.confirm(`确定重新触发证书「${view.domain}」的域名验证？系统会按当前部署重新下发验证信息。`, '重新验证确认', '重新验证', '取消', 'warning')
+  } catch {
+    return
+  }
   retryingId.value = view.id
   try {
     await retryValidation(view.id)
@@ -392,6 +406,19 @@ async function confirmRetry(view: CertView): Promise<void> {
   } finally {
     retryingId.value = null
   }
+}
+
+/**
+ * 以既有证书为模板重新申请（failed/revoked/expired 的「重新申请」入口）
+ *
+ * <p>走的是新建申请管线：弹窗按原行预填账户/域名/SAN/验证类型/部署模式，
+ * 提交后后端新建一条证书记录，旧行保持原状态不动；这与「重新验证」
+ * （在原行上复活/续推同一订单）是两条不同路径，不要混用。</p>
+ *
+ * @param view 展示行
+ */
+function openReapply(view: CertView): void {
+  openApply(view)
 }
 
 /**
@@ -504,8 +531,31 @@ async function confirmDeleteAccount(row: AcmeAccount): Promise<void> {
 function onMoreCommand(command: string, view: CertView): void {
   if (command === 'download') openDownload(view)
   else if (command === 'retry') void confirmRetry(view)
+  else if (command === 'reapply') openReapply(view)
   else if (command === 'revoke') void confirmRevoke(view)
   else if (command === 'delete') void confirmDelete(view)
+}
+
+// ---- 详情底栏转发（与行尾共用同一组 confirm* 实现，避免详情里另写一套提交逻辑） ----
+
+function viewById(id: number): CertView | null {
+  return allViews.value.find(v => v.id === id) ?? null
+}
+
+function onDetailRetry(certId: number): void {
+  const v = viewById(certId)
+  if (v) void confirmRetry(v)
+}
+
+function onDetailRenew(certId: number): void {
+  const v = viewById(certId)
+  if (v) void confirmRenew(v)
+}
+
+function onDetailReapply(certId: number): void {
+  detailVisible.value = false
+  const v = viewById(certId)
+  if (v) openReapply(v)
 }
 
 // ==================== 统计与自动刷新 ====================
@@ -728,13 +778,18 @@ onUnmounted(() => {
             {{ (row as unknown as CertView).daysLeftText }}
           </span>
         </template>
+        <template #col-renewAt="{ row }">
+          <span class="pk-num pk-dim pk-ellipsis">{{ (row as unknown as CertView).renewAtText || "—" }}</span>
+        </template>
         <!-- 操作列：统一 ReButton square 纯图标按钮（详情 / 续签 / 更多），
-             tip 即悬浮提示；下载 / 重新验证 / 吊销 / 删除收进「更多」下拉，
-             避免一整排红按钮（吊销与删除不可恢复）。 -->
+             tip 即悬浮提示；续签按状态显隐（仅 valid）；下载 / 重新验证 / 重新申请 /
+             吊销 / 删除收进「更多」下拉，与 CertRowActions 的可见性口径共用同一收敛规则，
+             避免索引页再另写一遍状态分支。 -->
         <template #col-actions="{ row }">
           <div class="row-acts">
             <ReButton layout="square" icon="View" tip="详情" @click.stop="viewCert(row as unknown as CertView)" />
             <ReButton
+              v-if="(row as unknown as CertView).statusCode === 'valid'"
               layout="square" icon="RefreshRight" tip="续签"
               :loading="renewingId === (row as unknown as CertView).id"
               :disabled="renewingId === (row as unknown as CertView).id"
@@ -742,15 +797,24 @@ onUnmounted(() => {
             />
             <ElDropdown trigger="click" placement="bottom-end" @command="(cmd) => onMoreCommand(cmd, row as unknown as CertView)">
               <ReButton
-                layout="square" icon="MoreFilled" tip="下载 / 重新验证 / 吊销 / 删除"
+                layout="square" icon="MoreFilled" tip="下载 / 重新验证 / 重新申请 / 吊销 / 删除"
                 :loading="retryingId === (row as unknown as CertView).id"
                 @click.stop
               />
               <template #dropdown>
                 <ElDropdownMenu>
                   <ElDropdownItem command="download">下载证书</ElDropdownItem>
-                  <ElDropdownItem v-if="(row as unknown as CertView).statusCode === 'validating'" command="retry">
+                  <ElDropdownItem
+                    v-if="['validating', 'pending', 'failed'].includes((row as unknown as CertView).statusCode)"
+                    command="retry"
+                  >
                     {{ retryingId === (row as unknown as CertView).id ? '重新验证中…' : '重新验证' }}
+                  </ElDropdownItem>
+                  <ElDropdownItem
+                    v-if="['failed', 'revoked', 'expired'].includes((row as unknown as CertView).statusCode)"
+                    command="reapply"
+                  >
+                    重新申请
                   </ElDropdownItem>
                   <ElDropdownItem command="revoke" divided>吊销</ElDropdownItem>
                   <ElDropdownItem command="delete">删除</ElDropdownItem>
@@ -781,7 +845,20 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="accountLoaded && accountTotal > accountRows.length" class="account-trunc">
+      服务器共有 {{ accountTotal }} 个账户，当前只载入了前 {{ accountRows.length }} 个。
+    </div>
+
+    <div v-if="accountError && !accountLoaded" class="account-error">
+      <ReErrorState :title="'账户列表加载失败'" :description="accountError" retry-label="重试" @retry="loadAccounts" />
+    </div>
+    <div v-else-if="accountError" class="account-error-banner">
+      <span>刷新失败（显示上次成功结果）：{{ accountError }}</span>
+      <ReButton link size="small" @click="loadAccounts">重试</ReButton>
+    </div>
+
     <ReTable
+      v-if="accountLoaded || accountRows.length"
       :data="accountRows as unknown as Array<Record<string, unknown>>"
       :columns="accountCols"
       row-key="acmeAccountId"
@@ -828,7 +905,14 @@ onUnmounted(() => {
     @view-cert="openDetailById"
   />
   <AccountDialog v-model="accountDialogVisible" :account="currentAccount" @success="handleAccountSuccess" />
-  <CertDetailDialog v-model="detailVisible" :cert-id="currentCertId" @refresh="() => void loadCerts(true)" />
+  <CertDetailDialog
+    v-model="detailVisible"
+    :cert-id="currentCertId"
+    @refresh="() => void loadCerts(true)"
+    @retry="onDetailRetry"
+    @renew="onDetailRenew"
+    @reapply="onDetailReapply"
+  />
   <DownloadDialog v-model="downloadVisible" :cert="currentCert" />
 </template>
 
@@ -855,10 +939,10 @@ onUnmounted(() => {
 .trunc-note {
   padding: 7px 11px;
   font-size: 12px;
-  color: var(--el-color-warning);
-  background: color-mix(in srgb, var(--el-color-warning) 10%, transparent);
-  border: 1px solid color-mix(in srgb, var(--el-color-warning) 30%, transparent);
-  border-radius: var(--el-radius-sm, 6px);
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-sm);
 }
 
 /* ===== 总览徽标（后端 /cert/stats 口径） ===== */
@@ -874,18 +958,18 @@ onUnmounted(() => {
   align-items: baseline;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: var(--el-radius-sm, 6px);
-  border: 1px solid var(--el-border-color-lighter);
-  background: var(--el-fill-color-lighter);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-fill);
   font-size: 12px;
-  color: var(--el-text-color-regular);
+  color: var(--text-secondary);
 }
 
 .stat-chip__num {
   font-size: 15px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
 }
 
 .stat-chip__label {
@@ -898,19 +982,19 @@ onUnmounted(() => {
 }
 
 .stat-chip.is-ok .stat-chip__num {
-  color: var(--el-color-success);
+  color: var(--status-success);
 }
 
 .stat-chip.is-soon .stat-chip__num {
-  color: var(--el-color-warning);
+  color: var(--status-warning);
 }
 
 .stat-chip.is-expired .stat-chip__num {
-  color: var(--el-color-danger);
+  color: var(--status-error);
 }
 
 .stat-chip.is-unknown .stat-chip__num {
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 
 /* 时间轴外层限高并滚动：证书多时条会分很多道，不让页面被拉长 */
@@ -923,14 +1007,14 @@ onUnmounted(() => {
 .band__title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
 }
 
 .band__title span {
   margin-left: 8px;
   font-size: 11px;
   font-weight: 400;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 
 /* ===== 紧迫度文本 ===== */
@@ -942,20 +1026,20 @@ onUnmounted(() => {
 .days.is-expired,
 .days.is-urgent {
   font-weight: 600;
-  color: var(--el-color-danger);
+  color: var(--status-error);
 }
 
 .days.is-soon {
   font-weight: 600;
-  color: var(--el-color-warning);
+  color: var(--status-warning);
 }
 
 .days.is-ok {
-  color: var(--el-color-success);
+  color: var(--status-success);
 }
 
 .days.is-unknown {
-  color: var(--el-text-color-placeholder);
+  color: var(--text-tertiary);
 }
 
 .sstate {
@@ -963,21 +1047,21 @@ onUnmounted(() => {
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  color: var(--el-text-color-regular);
+  color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .sstate.is-expired,
 .sstate.is-urgent {
-  color: var(--el-color-danger);
+  color: var(--status-error);
 }
 
 .sstate.is-soon {
-  color: var(--el-color-warning);
+  color: var(--status-warning);
 }
 
 .sstate.is-ok {
-  color: var(--el-color-success);
+  color: var(--status-success);
 }
 
 /* 操作列按钮组：三个 square 图标按钮并排，间距紧凑 */
@@ -985,6 +1069,34 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* 账户段截断提示与证书段同口径（账户上限 200 条） */
+.account-trunc {
+  padding: 7px 11px;
+  margin: 0 16px 12px;
+  font-size: 12px;
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-sm);
+}
+
+/* 账户段失败态：与「确实为空」分开（尚未成功过 → ReErrorState；已有快照 → 细条提示） */
+.account-error {
+  margin: 0 16px 12px;
+}
+.account-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 12px;
+  padding: 7px 11px;
+  font-size: 12px;
+  color: var(--sev-p2-text);
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {

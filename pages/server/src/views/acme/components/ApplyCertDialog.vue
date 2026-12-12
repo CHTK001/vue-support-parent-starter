@@ -368,14 +368,14 @@ const showEabTip = computed(() => {
   width: 100%;
   margin-top: 4px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   line-height: 1.5;
 }
 .field-hint code {
   padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--el-fill-color-light);
-  color: var(--el-color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  color: var(--brand-500);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 /* 已选主机的连接信息摘要：只读展示，不再给出输入框 */
@@ -386,23 +386,23 @@ const showEabTip = computed(() => {
   gap: 8px 14px;
   width: 100%;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
-  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+  border: 1px solid var(--border-default);
   line-height: 1.6;
 }
 .ssh-summary__item {
   font-size: 13px;
-  color: var(--el-text-color-regular);
+  color: var(--text-secondary);
 }
 .ssh-summary__item code {
   padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--el-fill-color-light);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .ssh-summary__muted {
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 </style>

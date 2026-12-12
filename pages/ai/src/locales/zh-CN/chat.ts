@@ -43,6 +43,7 @@ export default {
     previewTitle: '原始内容预览 - {name}',
     overwriteTitle: '覆盖{type}',
     overwriteConfirmDesc: '暂不支持同时上传图片和文件，是否要覆盖全部{type}？',
+    unsupportedFilesIgnored: '已忽略 {count} 个不支持的文件（仅支持图片与文本类文件）',
     uploadingTitle: '文件上传中',
     uploadingDesc: '当前有 {count} 个文件正在上传中，您可以选择等待上传完成或直接发送消息（仅发送已完成的文件）。',
     continueWaiting: '继续等待',

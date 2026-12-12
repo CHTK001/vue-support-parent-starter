@@ -43,6 +43,7 @@ export default {
     previewTitle: 'Raw Content Preview - {name}',
     overwriteTitle: 'Overwrite {type}',
     overwriteConfirmDesc: 'Uploading both images and files simultaneously is not supported. Do you want to overwrite all {type}?',
+    unsupportedFilesIgnored: 'Ignored {count} unsupported file(s) (only images and text files are supported)',
     uploadingTitle: 'File Uploading',
     uploadingDesc: 'There are {count} files uploading. You can wait for the upload to complete or send the message directly (only completed files will be sent).',
     continueWaiting: 'Continue Waiting',

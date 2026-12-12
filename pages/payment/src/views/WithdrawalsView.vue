@@ -107,6 +107,8 @@ const SEARCH: ReTableSearchConfig = {
   ],
 };
 const rows = ref<WalletWithdrawApproval[]>([]);
+/** 正在提交审批的行 id：资金审批必须防重复点击，同一行只允许一个在途请求。 */
+const approvingId = ref<number | null>(null);
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
@@ -323,6 +325,7 @@ function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
 
 /** 审批通过（二次确认） */
 async function onApprove(row: WalletWithdrawApproval): Promise<void> {
+  if (approvingId.value !== null) return;
   try {
     await ElMessageBox.confirm(
       `确认通过该提现申请？通过后将创建提现订单（金额 ${fmtAmount(row.amount)} 元）。`,
@@ -332,12 +335,16 @@ async function onApprove(row: WalletWithdrawApproval): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (approvingId.value !== null) return;
+  approvingId.value = row.id;
   try {
     const message = await approveWithdraw(row.id);
     ElMessage.success(message || "审批通过，提现订单已创建");
     await load();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "审批失败");
+  } finally {
+    approvingId.value = null;
   }
 }
 

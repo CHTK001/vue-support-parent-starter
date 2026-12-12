@@ -20,19 +20,28 @@
 
       <!-- 消息列表 -->
       <div v-else-if="messages.length > 0" class="message-list">
-        <TurnItem
-          v-for="(turn, index) in visibleTurns"
-          :key="turn.user.id"
-          :turn="turn"
-          :session-id="props.session?.id"
-          :character-name="props.session?.character?.title"
-          :character-avatar="props.session?.character?.avatarUrl"
-          :is-last="index === visibleTurns.length - 1"
-          :allow-generate="false"
-          @delete="(m: Message) => void handleDeleteMessage(m)"
-          @edit="(m: Message) => void handleEditMessage(m)"
-          @copy="(m: Message) => void handleCopyMessage(m)"
-        />
+        <template v-for="(turn, index) in visibleTurns" :key="turn.user.id">
+          <TurnItem
+            :turn="turn"
+            :session-id="props.session?.id"
+            :character-name="props.session?.character?.title"
+            :character-avatar="props.session?.character?.avatarUrl"
+            :is-last="index === visibleTurns.length - 1"
+            :allow-generate="false"
+            @delete="(m: Message) => void handleDeleteMessage(m)"
+            @edit="(m: Message) => void handleEditMessage(m)"
+            @copy="(m: Message) => void handleCopyMessage(m)"
+          />
+          <div v-if="editingId && (turn.user.id === editingId || turn.assistants.some((a: Message) => a.id === editingId))"
+            class="message-edit">
+            <el-input v-model="editText" type="textarea" :rows="5" :placeholder="t('bot.sessionDialog.editPlaceholder')"
+              :disabled="editSaving" />
+            <div class="message-edit__actions">
+              <el-button size="small" :disabled="editSaving" @click="cancelEdit">{{ t('common.cancel') }}</el-button>
+              <el-button size="small" type="primary" :loading="editSaving" @click="saveEdit">{{ t('common.ok') }}</el-button>
+            </div>
+          </div>
+        </template>
       </div>
 
       <!-- 空状态 -->
@@ -82,6 +91,9 @@ const sessionTitle = computed(() => {
 
 const loading = ref(false)
 const messages = ref<Message[]>([])
+const editingId = ref<string | null>(null)
+const editText = ref('')
+const editSaving = ref(false)
 
 // 将扁平消息列表按 user 消息分组为轮次
 const turns = computed(() => {
@@ -165,10 +177,41 @@ const handleDeleteMessage = async (message: Message) => {
   }
 }
 
-// 编辑消息
-const handleEditMessage = async (message: Message) => {
-  ElMessage.info(t('bot.sessionDialog.editNotImplemented'))
-  // TODO: 实现编辑功能
+// 编辑消息（原地改字）：后端 PUT /v2/sessions/messages/{id} 只更新 content
+const handleEditMessage = (message: Message) => {
+  editingId.value = message.id
+  editText.value = message.contents?.[0]?.content ?? ''
+}
+
+const cancelEdit = () => {
+  editingId.value = null
+  editText.value = ''
+}
+
+const saveEdit = async () => {
+  if (!editingId.value || editSaving.value) return
+  const text = editText.value.trim()
+  if (!text) {
+    ElMessage.warning(t('bot.sessionDialog.editEmpty'))
+    return
+  }
+  const target = messages.value.find((m) => m.id === editingId.value)
+  if (!target) return
+  editSaving.value = true
+  try {
+    await apiService.updateMessage(target.id, { content: text })
+    const first = target.contents?.[0]
+    if (first) first.content = text
+    else target.contents = [{ id: target.id, content: text } as Message['contents'][number]]
+    editingId.value = null
+    editText.value = ''
+    ElMessage.success(t('bot.sessionDialog.editSuccess'))
+  } catch (error) {
+    console.error('编辑消息失败:', error)
+    ElMessage.error(t('bot.sessionDialog.editFailed'))
+  } finally {
+    editSaving.value = false
+  }
 }
 
 // 复制消息
@@ -183,5 +226,20 @@ const handleCopyMessage = (message: Message) => {
   padding: 20px;
   max-width: 900px;
   margin: 0 auto;
+}
+
+.message-edit {
+  margin: 8px 0 16px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.message-edit__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
 }
 </style>

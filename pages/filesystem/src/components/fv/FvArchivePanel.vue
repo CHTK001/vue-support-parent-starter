@@ -20,7 +20,7 @@ const props = defineProps<{
   fileName: string;
   /** 直接可取的字节地址（兼容透传的票据 URL；为空时按 bucket/objectKey 签票据） */
   src?: string;
-  /** 压缩包内条目路径（file-viewer archive 渲染器接管目录树与嵌套渲染，本面板只渲染包本体；保留仅为兼容旧调用方，未使用） */
+  /** 压缩包内条目路径（file-viewer archive 渲染器接管目录树与嵌套渲染，本面板只渲染包本体；保留仅为兼容旧调用方，不作为取字节参数） */
   inner?: string;
   /** 文件大小（字节；保留仅为兼容旧调用方，未使用） */
   size?: number;
@@ -35,10 +35,12 @@ const emit = defineEmits<{
   rendered: [];
 }>();
 
-/** TODO(inner)：props.inner 暂未使用——file-viewer 的 archive 渲染器接管包内浏览
- *  与嵌套渲染（点包内条目直接在本面板内按扩展名嵌套渲染，渲染能力见
- *  ensureFileViewerLoaded 注入的 office / image / text / media）；
- *  若后续要在包外单独渲染某条目，再按 preview=true&inner= 拼接票据取字节。 */
+/**
+ * props.inner 的取舍：file-viewer 的 archive 渲染器接管包内浏览与嵌套渲染
+ * （点包内条目直接在本面板内按扩展名嵌套渲染，渲染能力见
+ * ensureFileViewerLoaded 注入的 office / image / text / media）；
+ * 若后续要在包外单独渲染某条目，再按 preview=true&inner= 拼接票据取字节。
+ */
 
 /** 加载中 */
 const loading = ref(true);

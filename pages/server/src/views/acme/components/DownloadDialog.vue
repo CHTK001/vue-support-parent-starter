@@ -132,7 +132,7 @@ async function handleDownloadAll(): Promise<void> {
 .dlg-tip {
   margin-bottom: 12px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 .dlg-list {
   display: flex;
@@ -144,14 +144,14 @@ async function handleDownloadAll(): Promise<void> {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   cursor: pointer;
   transition: border-color 0.2s, background-color 0.2s;
 }
 .dlg-item:hover {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  border-color: var(--brand-500);
+  background: var(--bg-hover);
 }
 .dlg-main {
   flex: 1;
@@ -162,10 +162,10 @@ async function handleDownloadAll(): Promise<void> {
 }
 .dlg-main b {
   font-size: 13px;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
 }
 .dlg-main span {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 </style>

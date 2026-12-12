@@ -1,28 +1,28 @@
 <!--
   一行证书的操作按钮。
 
-  抽出来的理由：同一组操作要在三个地方出现（密集表的行尾、卡片墙的卡脚、
-  档案柜的详情底栏）。如果各写一遍，就会出现「表格里有下载、卡片上忘了加」这种
-  不一致 —— 而这次重构的目标之一正是消灭这类同一功能两套写法。
+  一行证书的操作按钮（行尾平铺与详情底栏共用同一份）。
 
-  六个操作的取舍：详情与续签是高频动作，直接摆出来；下载 / 重新验证 / 吊销 / 删除
-  低频且其中两个不可恢复，收进「更多」，避免一整排红按钮（误点吊销的代价很大）。
+  可见性收敛（与 index 页行尾、详情底栏同口径）：
+  - 续签：仅 valid（其余状态续签无业务意义）
+  - 重新验证：validating / pending / failed（pending 是重启遗留的可救入口；failed 可复活）
+  - 重新申请：failed / revoked / expired（以原证书为模板新建一张，不复活已终结订单）
+  - 吊销 / 删除：恒可见，但收进「更多」的分隔区，避免误点不可恢复操作。
 -->
 <template>
   <template v-if="mode === 'full'">
     <ReButton @click="emit('detail')">详情</ReButton>
-    <ReButton :loading="renewing" @click="emit('renew')">续签</ReButton>
+    <ReButton v-if="canRenew" :loading="renewing" @click="emit('renew')">续签</ReButton>
     <ReButton @click="emit('download')">下载</ReButton>
-    <ReButton v-if="cert.statusCode === 'validating'" :loading="retrying" type="warning" @click="emit('retry')">
-      重新验证
-    </ReButton>
+    <ReButton v-if="canRetry" :loading="retrying" type="warning" @click="emit('retry')">重新验证</ReButton>
+    <ReButton v-if="canReapply" @click="emit('reapply')">重新申请</ReButton>
     <ReButton type="danger" plain @click="emit('revoke')">吊销</ReButton>
     <ReButton type="danger" @click="emit('delete')">删除</ReButton>
   </template>
 
   <template v-else>
     <button type="button" class="pk-link" @click="emit('detail')">详情</button>
-    <button type="button" class="pk-link" :disabled="renewing" @click="emit('renew')">
+    <button v-if="canRenew" type="button" class="pk-link" :disabled="renewing" @click="emit('renew')">
       {{ renewing ? '续签中…' : '续签' }}
     </button>
 
@@ -31,9 +31,10 @@
       <template #dropdown>
         <ElDropdownMenu>
           <ElDropdownItem command="download">下载证书</ElDropdownItem>
-          <ElDropdownItem v-if="cert.statusCode === 'validating'" command="retry">
+          <ElDropdownItem v-if="canRetry" command="retry">
             {{ retrying ? '重新验证中…' : '重新验证' }}
           </ElDropdownItem>
+          <ElDropdownItem v-if="canReapply" command="reapply">重新申请</ElDropdownItem>
           <ElDropdownItem command="revoke" divided>吊销</ElDropdownItem>
           <ElDropdownItem command="delete">删除</ElDropdownItem>
         </ElDropdownMenu>
@@ -44,6 +45,7 @@
 
 <script setup lang="ts">
 import { ElDropdown, ElDropdownItem, ElDropdownMenu } from 'element-plus'
+import { computed } from 'vue'
 import type { CertView } from './acmeView'
 
 const props = withDefaults(
@@ -65,9 +67,17 @@ const emit = defineEmits<{
   (e: 'renew'): void
   (e: 'download'): void
   (e: 'retry'): void
+  (e: 'reapply'): void
   (e: 'revoke'): void
   (e: 'delete'): void
 }>()
+
+/** 重新验证适用状态 */
+const canRetry = computed(() => ['validating', 'pending', 'failed'].includes(props.cert.statusCode))
+/** 重新申请适用状态 */
+const canReapply = computed(() => ['failed', 'revoked', 'expired'].includes(props.cert.statusCode))
+/** 续签仅 valid */
+const canRenew = computed(() => props.cert.statusCode === 'valid')
 
 /**
  * 「更多」里的命令分发
@@ -77,6 +87,7 @@ const emit = defineEmits<{
 function onCommand(command: string): void {
   if (command === 'download') emit('download')
   else if (command === 'retry') emit('retry')
+  else if (command === 'reapply') emit('reapply')
   else if (command === 'revoke') emit('revoke')
   else if (command === 'delete') emit('delete')
 }
@@ -87,7 +98,7 @@ void props
 
 <style scoped>
 .pk-link:disabled {
-  color: var(--el-text-color-disabled);
+  color: var(--text-tertiary);
   cursor: not-allowed;
 }
 </style>

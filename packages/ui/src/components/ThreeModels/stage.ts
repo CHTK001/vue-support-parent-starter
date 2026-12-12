@@ -30,6 +30,8 @@ export interface ModelStageOptions {
    * 关闭后 `toDataURL`／跨 canvas 采样会拿到空白，必须由调用方自己保证不依赖。</p>
    */
   preserveDrawingBuffer?: boolean;
+  /** 画布是否支持缩放/平移（组态页与调试台开启；缺省关闭时行为与旧版一致）。 */
+  cameraControls?: boolean;
   /**
    * WebGL 不可用时的回调（缺省无）。
    *
@@ -106,7 +108,15 @@ export class ModelStage {
   private lastTick = 0;
   private clock = 0;
   private radius = 900;
+  /** 相机中心（舞台坐标）；滚轮缩放/拖动画布/双击复位都改它与 radius。 */
+  private center = new THREE.Vector2(0, 0);
   private pickHandler: ((event: MouseEvent) => void) | null = null;
+  private wheelHandler: ((event: WheelEvent) => void) | null = null;
+  private dragDownHandler: ((event: MouseEvent) => void) | null = null;
+  private dragMoveHandler: ((event: MouseEvent) => void) | null = null;
+  private dragUpHandler: (() => void) | null = null;
+  private dragStart: { x: number; y: number; cx: number; cy: number } | null = null;
+  private dblClickHandler: (() => void) | null = null;
   private selectedPickId: string | null = null;
   private gridMesh: THREE.Object3D | null = null;
   private shadowPlane: THREE.Mesh | null = null;
@@ -170,6 +180,7 @@ export class ModelStage {
       options.canvas.addEventListener("click", this.pickHandler);
     }
 
+    this.bindCameraControls(options);
     this.bindVisibilityPause(options);
     this.resize();
     if (typeof ResizeObserver !== "undefined") {
@@ -187,6 +198,75 @@ export class ModelStage {
 
   /** 当前是否因页面隐藏/画布离视口而暂停（调试期读状态用）。 */
   isVisibilityPaused(): boolean {
+    return this.visibilityPaused;
+  }
+
+  /** 当前相机中心（舞台坐标）与半径，调试/探针读状态用。 */
+  getCamera(): { center: { x: number; y: number }; radius: number } {
+    return { center: { x: this.center.x, y: this.center.y }, radius: this.radius };
+  }
+
+  /** 复位视角到原点（双击画布与「适应画布」共用入口）。 */
+  resetView(): void {
+    this.center.set(0, 0);
+    this.applyCamera();
+    this.render();
+  }
+
+  /**
+   * 绑定滚轮缩放、拖动画布平移与双击复位。
+   *
+   * <p>平移只在按下时未命中模型才启动（命中模型仍走点选），且移动超过 4px 后
+   * 抑制随后的 click 选中，避免拖完画布又误选设备。双击只复位中心不改距离，
+   * 距离复位走「适应画布」（{@link fitBounds}）。</p>
+   */
+  private bindCameraControls(options: ModelStageOptions): void {
+    if (options.cameraControls !== true) return;
+    const canvas = options.canvas;
+    this.wheelHandler = (event: WheelEvent) => {
+      if (this.disposed || this.unsupported) return;
+      event.preventDefault();
+      const factor = event.deltaY < 0 ? 0.9 : 1.11;
+      this.radius = Math.min(4000, Math.max(220, this.radius * factor));
+      this.applyCamera();
+      this.render();
+    };
+    canvas.addEventListener("wheel", this.wheelHandler, { passive: false });
+
+    this.dragDownHandler = (event: MouseEvent) => {
+      if (this.disposed || this.unsupported || event.button !== 0) return;
+      // 命中的模型交给 click 点选；只有空白处才进入平移
+      if (this.pickAt(event.clientX, event.clientY) !== null) return;
+      this.dragStart = { x: event.clientX, y: event.clientY, cx: this.center.x, cy: this.center.y };
+    };
+    canvas.addEventListener("mousedown", this.dragDownHandler);
+    this.dragMoveHandler = (event: MouseEvent) => {
+      if (!this.dragStart || this.disposed) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 1) return;
+      // 屏幕像素 → 舞台坐标：半径越大每像素对应的舞台距离越大
+      const worldPerPixel = (this.radius * 2 * Math.tan(((34 * Math.PI) / 180) / 2)) / rect.height;
+      const dx = (event.clientX - this.dragStart.x) * worldPerPixel;
+      const dy = (this.dragStart.y - event.clientY) * worldPerPixel;
+      this.center.set(this.dragStart.cx - dx, this.dragStart.cy - dy);
+      this.applyCamera();
+      this.render();
+    };
+    this.dragUpHandler = () => {
+      this.dragStart = null;
+    };
+    window.addEventListener("mousemove", this.dragMoveHandler);
+    window.addEventListener("mouseup", this.dragUpHandler);
+
+    this.dblClickHandler = () => this.resetView();
+    canvas.addEventListener("dblclick", this.dblClickHandler);
+  }
+
+  /** 把相机中心/半径写到相机（resize 与 controls 共用，避免两处各写一份）。 */
+  private applyCamera(): void {
+    this.camera.position.set(this.center.x, this.center.y, this.radius);
+    this.camera.lookAt(this.center.x, this.center.y, 0);
+  }
     return this.visibilityPaused;
   }
 
@@ -301,7 +381,7 @@ export class ModelStage {
     return this.project({ x: world.x, y: world.y, z: world.z });
   }
 
-  /** 按所有已摆放模型（含管线）的包围盒反推相机半径，让整个场景刚好入画。 */
+  /** 按所有已摆放模型（含管线）的包围盒反推相机半径并居中，让整个场景刚好入画。 */
   fitBounds(margin = 1.12): void {
     if (this.unsupported || !this.renderer || !this.placed.length) return;
     const box = new THREE.Box3();
@@ -310,14 +390,16 @@ export class ModelStage {
     }
     if (box.isEmpty()) return;
     const size = new THREE.Vector3();
+    const center = box.getCenter(new THREE.Vector3());
     box.getSize(size);
-    // 透视相机：能装下的半径 ≈ max(宽/高方向) / (2 tan(fov/2))，留边距
+    // 透视相机：能装下的半径 ≈ max(宽/高方向) / (2 tan(fov/2))，留边距；中心取包围盒中点
     const canvas = this.renderer.domElement;
     const aspect = Math.max(0.2, (canvas.clientWidth || 1) / (canvas.clientHeight || 1));
     const fovRad = (34 * Math.PI) / 180;
     const fitHeight = size.y / (2 * Math.tan(fovRad / 2));
     const fitWidth = size.x / (2 * Math.tan(fovRad / 2) * aspect);
     this.radius = Math.max(fitHeight, fitWidth) * margin;
+    this.center.set(center.x, center.y);
     this.resize();
   }
 

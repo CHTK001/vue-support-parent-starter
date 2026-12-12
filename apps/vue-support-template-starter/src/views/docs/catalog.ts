@@ -27,7 +27,7 @@ export const componentRelations = new Map<string, Array<{ name: string; reason: 
     { name: 'ReStatCard', reason: '单张可插槽指标卡' },
   ]],
   ['ReTab', [{ name: 'ReTabs', reason: '工作区页签与保活面板' }]],
-  ['ReTabs', [{ name: 'ReTab', reason: '轻量固定页签切换' }, { name: 'ReTags', reason: '叠放图标标签组，同时兼容页签契约' }]],
+  ['ReTabs', [{ name: 'ReTab', reason: '轻量外观归口（capsule / underline），koi / icon / element 专用布局仍由 ReTab 承载' }]],
   ['ReTags', [{ name: 'ReTabs', reason: '多页签工作区（可关闭、右键菜单、面板常驻）' }]],
   ['ReEmpty', [{ name: 'ReEmptyState', reason: '标题、图标和操作插槽空态' }]],
   ['ReEmptyState', [{ name: 'ReEmpty', reason: 'Element Plus / modern / plot 空态' }]],

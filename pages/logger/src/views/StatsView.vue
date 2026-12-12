@@ -434,7 +434,8 @@ onMounted(async () => {
       <!-- 级别分布 -->
       <div class="logger-card stat-card">
         <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
-        <ReEmpty v-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
+        <ReEmpty v-else-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
         <div
           v-for="bar in levelBars"
           :key="bar.lv"
@@ -474,3 +475,43 @@ onMounted(async () => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.kpi-card--skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kpi-card--skeleton .sk {
+  display: block;
+  border-radius: 6px;
+  background: var(--bg-fill);
+}
+
+.kpi-card--skeleton .sk-label {
+  width: 72px;
+  height: 12px;
+}
+
+.kpi-card--skeleton .sk-value {
+  width: 96px;
+  height: 28px;
+}
+
+.kpi-card--skeleton .sk-sub {
+  width: 128px;
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kpi-card--skeleton .sk {
+    animation: stats-sk-pulse 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes stats-sk-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+</style>
