@@ -61,6 +61,7 @@ await createContextApp({
   mode: "single",
 })
   .app(EditRoot)
-  .ui({ preset: "monitor" })
+  // 轻量预设：只装编辑/分享视图实际依赖，避免整壳四十余组件进首屏
+  .ui({ preset: "collab-edit" })
   .use(router)
   .mount("#app");

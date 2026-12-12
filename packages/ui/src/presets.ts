@@ -77,6 +77,21 @@ export const CORE_PRESET: UiPreset = [
 ];
 
 /**
+ * 协同编辑轻量预设：只装加载态 + 按钮 + 图标（编辑/分享视图的实际依赖）。
+ *
+ * <p>轻量入口 `edit.html` 不需要表格/表单/弹窗等整壳组件；全量 `monitor`
+ * 预设会把四十余个组件的动态 import 和样式拖进首屏。ReLoader 是视图自带
+ * 静态导入，仍列入以便主题布局预热走统一路径。</p>
+ */
+export const COLLAB_EDIT_PRESET: UiPreset = [
+  "ReButton",
+  "ReLoader",
+  "ReLoading",
+  "ReErrorState",
+  "ReIcon",
+];
+
+/**
  * 监控台预设：{@link CORE_PRESET} + 监控台特有的过程任务浮层与关系图。
  *
  * <p>当前与 {@link CORE_PRESET} 内容一致（监控台用到的组件恰好就是这批）。
@@ -89,6 +104,7 @@ export const MONITOR_PRESET: UiPreset = CORE_PRESET;
 const PRESETS: Record<string, UiPreset> = {
   core: CORE_PRESET,
   monitor: MONITOR_PRESET,
+  "collab-edit": COLLAB_EDIT_PRESET,
 };
 
 /** 全部可用预设名（供 IDE 提示 / 校验） */
