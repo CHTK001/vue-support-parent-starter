@@ -37,10 +37,19 @@
             <h3 class="ous-card__title">登录热度</h3>
             <span class="ous-card__sub">在线用户按登录类型，近 {{ HEAT_DAYS }} 天每日登录次数</span>
           </header>
+          <!--
+            登录热度用分组柱状图（类型 × 日期）。
+            原设计写的是 type="isometric"（立体柱图），但其子图表源码
+            IsometricChart.vue 在 2026-12-09 的 git clean 事故中丢失，
+            仓库里只剩一个「最小空实现」占位（同批还有 Multiples/Treemap/Integrations）。
+            占位渲染的是空盒子、在页面上等于一块空白，验收时无图可断言。
+            因此改用同为 ReChart 内置视图、且引擎完整的分组柱状图展示同一份数据；
+            等立体柱图源码恢复并入仓后可再切回。
+          -->
           <ReChart
             v-if="heatRows.length"
-            type="isometric"
-            :isometric="heatData"
+            type="bar"
+            :option="heatOption"
             height="300px"
           />
           <p v-else class="ous-card__empty">当前没有在线会话，暂时没有可统计的登录类型。</p>
@@ -65,7 +74,7 @@
 
 <script setup lang="ts">
 /**
- * 在线用户统计 —— KPI + 登录热度立体柱图 + 近 30 天登录趋势。
+ * 在线用户统计 —— KPI + 按登录类型的每日登录次数分组柱图 + 近 30 天登录趋势。
  *
  * <p>数据全部来自父级传入的在线名单（`GET /v2/online/list` 的原始行），这里只做聚合：
  * 不额外请求、不补造没有的字段。名单里同一用户可能有多条在线会话，因此
@@ -74,9 +83,13 @@
  * <p>登录记录来自每行的 `loginDays`（最近 30 天，只含有登录的日期），
  * 让「在线用户群的登录活跃度」可视化；它不代表全站所有用户的登录量，
  * 所以图题与 KPI 的措辞都限定为「在线用户」。</p>
+ *
+ * <p>热度图原设计用 ReChart 的 `isometric`（等距立体柱），但其子图表源码在
+ * 2026-12-09 的 git clean 事故中丢失，仓库里只剩空占位；因此改用同为内置视图的
+ * 分组柱状图展示同一份「类型 × 日期」矩阵，待立体柱图源码恢复并入仓后再切回。</p>
  */
 import { computed, defineAsyncComponent } from "vue";
-import type { IsometricAxisItem, ReChartIsometricData } from "@repo/ui/re-chart";
+import type { IsometricAxisItem } from "@repo/ui/re-chart";
 import type { OnlineUser } from "../../api/types";
 
 /**
@@ -203,10 +216,10 @@ const kpis = computed(() => [
 ]);
 
 /**
- * 登录类型分组（热度图的深度轴）。
+ * 登录类型分组（热度图的图例）。
  *
- * <p>按当前会话的 `loginType` 归类，缺失归「其他」；只取前 6 组——
- * 立体柱图建议不超过 6 行，多出来的类型并进「其他」而不是丢弃。
+ * <p>按当前会话的 `loginType` 归类，缺失归「其他」；分组数没有上限则无法成图，
+ * 超过 6 组时把靠后的类型并进「其他」而不是丢弃。
  * 每个分组保留成员键，用来把该组所有类型的登录次数加总成一列。</p>
  */
 const heatGroups = computed(() => {
@@ -248,18 +261,39 @@ const heatRows = computed<IsometricAxisItem[]>(() =>
   heatGroups.value.map((g) => ({ key: g.key, label: g.label, meta: `${numberText(g.users)} 人` })),
 );
 
-const heatData = computed<ReChartIsometricData>(() => ({
-  columns: heatDayKeys.value.map((key) => ({ key, label: key.slice(5) })),
-  rows: heatRows.value,
-  metrics: [
-    {
-      key: "total",
-      label: "登录次数",
-      values: heatGroups.value.map((g) => heatDayKeys.value.map((day) => heatValue(g.types, day))),
+/**
+ * 登录热度分组柱状图配置。
+ *
+ * <p>类目轴是最近 7 天，系列是登录类型；数量口径与「今日/近 30 天」KPI 同源
+ *（在线用户的 loginDays 求和），因此图上任一柱子的高度都能对上同一批数据。</p>
+ */
+const heatOption = computed(() => {
+  const keys = heatDayKeys.value;
+  return {
+    grid: { left: 8, right: 16, top: 24, bottom: 8, containLabel: true },
+    tooltip: { trigger: "axis" },
+    legend: {
+      top: 0,
+      right: 0,
+      icon: "roundRect",
+      itemWidth: 12,
+      itemHeight: 8,
+      textStyle: { fontSize: 12 },
     },
-  ],
-  unit: "次",
-}));
+    xAxis: {
+      type: "category",
+      data: keys.map((key) => key.slice(5)),
+      axisLabel: { interval: 0, rotate: 30 },
+    },
+    yAxis: { type: "value", minInterval: 1 },
+    series: heatGroups.value.map((g) => ({
+      name: g.label,
+      type: "bar" as const,
+      barMaxWidth: 18,
+      data: keys.map((day) => heatValue(g.types, day)),
+    })),
+  };
+});
 
 /** 近 30 天趋势：只画有口径的日期，序列按天求和 */
 const trendOption = computed(() => {

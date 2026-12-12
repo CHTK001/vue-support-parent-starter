@@ -1,8 +1,11 @@
 /**
- * ReProcessTask —— 可拖拽 / 可最小化的过程任务浮层
+ * ReProcessTask —— 过程任务浮层（兼容入口）
+ *
+ * <p>已内部套用 {@code ReProgressDialog layout="floating"}，自身不再有渲染/拖拽实现。
+ * 新代码直接使用 ReProgressDialog。</p>
  *
  * @example
- * <ReProcessTask :task="task" :index="0" @close="..." @minimize="..." @drag="..." />
+ * <ReProgressDialog layout="floating" :tasks="tasks" @close="removeTask" />
  */
 import type { App, Plugin } from "vue";
 import ReProcessTask from "./ReProcessTask.vue";

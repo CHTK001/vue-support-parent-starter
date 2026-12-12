@@ -717,7 +717,8 @@ defineExpose({
   font-weight: 400;
 }
 .re-select :deep(.el-select__selected-item:not(.is-transparent)) {
-  font-weight: 600;
+  /* 已选值与输入框文本同档位，不加粗 */
+  font-weight: 400;
   color: var(--text-primary);
 }
 .re-select :deep(.el-select__suffix) {

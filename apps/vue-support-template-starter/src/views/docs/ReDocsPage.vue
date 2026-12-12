@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import metadata, { components } from 'virtual:re-component-docs'
+import componentIndexList, { components, loadMeta } from 'virtual:re-component-docs'
 import LiveExample from './LiveExample.vue'
 import ReButton from '@repo/ui/re-button'
 import ReInput from '@repo/ui/re-input'
@@ -14,7 +14,7 @@ import { categories, examples, exampleCode, exampleFunctionSources, requirements
 import { localDateInput, parseSlotDraft } from './drafts'
 import { showcaseLinks } from '../../router'
 import type { DemoNode } from '../../demos'
-import type { DocProp } from './types'
+import type { DocIndexEntry, DocMeta, DocProp } from './types'
 
 const route = useRoute()
 const DocsRichText = defineAsyncComponent(() => import('./DocsRichText.vue'))

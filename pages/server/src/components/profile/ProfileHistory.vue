@@ -18,6 +18,7 @@ import ReButton from "@repo/ui/re-button";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ProfilePopout from "./ProfilePopout.vue";
+import HistoryObserveView from "./history/HistoryObserveView.vue";
 import { fetchHostHistory, type HostHistoryPoint, type HostHistoryStep } from "../../api/hostHistory";
 
 const props = withDefaults(defineProps<{
@@ -26,6 +27,20 @@ const props = withDefaults(defineProps<{
 }>(), {
   hostId: null,
 });
+
+const emit = defineEmits<{
+  /** 请求父级切到「进程」页签（观察空态「前往进程列表」） */
+  (e: "open-processes"): void;
+}>();
+
+/* ---------- 视图切换：系统历史 / 进程观察（图 6 右上） ---------- */
+
+type HistoryView = "system" | "process";
+const view = ref<HistoryView>("system");
+const VIEW_OPTIONS = [
+  { label: "系统历史", value: "system" },
+  { label: "进程观察", value: "process" },
+];
 
 /* ---------- 时间范围与聚合粒度 ---------- */
 
@@ -105,11 +120,13 @@ onMounted(() => {
   syncTheme();
   themeObserver = new MutationObserver(syncTheme);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  window.addEventListener("keydown", onHistoryKeydown);
 });
 
 onBeforeUnmount(() => {
   themeObserver?.disconnect();
   themeObserver = null;
+  window.removeEventListener("keydown", onHistoryKeydown);
 });
 
 const chartTheme = computed<"light" | "dark">(() => (isDark.value ? "dark" : "light"));
@@ -229,6 +246,41 @@ const popout = ref(false);
 const chartWrap = ref<HTMLElement | null>(null);
 const selection = reactive({ active: false, startX: 0, currentX: 0 });
 
+/**
+ * 左键点击暂停于某一采样点（图 6.1）。
+ * 暂停时顶部显示「回到最新」，Esc 或再点空白处恢复实时跟随。
+ */
+const pausedIndex = ref<number | null>(null);
+
+/** 暂停标记在容器内的横向位置（%） */
+const markerStyle = computed(() => {
+  if (pausedIndex.value == null || points.value.length < 2) return { display: "none" } as Record<string, string>;
+  const pct = (pausedIndex.value / (points.value.length - 1)) * 100;
+  return { left: `calc(${pct}% )` } as Record<string, string>;
+});
+
+/** 暂停点位的数据摘要（tooltip） */
+const pausedPoint = computed(() => {
+  if (pausedIndex.value == null) return null;
+  const p = points.value[pausedIndex.value];
+  return p ?? null;
+});
+
+/** KB/s → 可读速率（暂停浮层用） */
+function fmtRateSafe(v: unknown): string {
+  const n = Number(v);
+  if (v == null || !Number.isFinite(n)) return "—";
+  if (n >= 1024) return `${Math.round((n / 1024) * 10) / 10} MB/s`;
+  return `${Math.round(n)} KB/s`;
+}
+
+/**  Esc 清除暂停（历史页全局键） */
+function onHistoryKeydown(ev: KeyboardEvent): void {
+  if (ev.key === "Escape" && pausedIndex.value != null) {
+    pausedIndex.value = null;
+  }
+}
+
 function localX(ev: PointerEvent): number {
   const box = chartWrap.value?.getBoundingClientRect();
   return box ? Math.min(Math.max(ev.clientX - box.left, 0), box.width) : 0;
@@ -254,8 +306,12 @@ function onPointerUp(): void {
   if (!box || box.width <= 0 || n < 2) return;
   const left = Math.min(selection.startX, selection.currentX);
   const right = Math.max(selection.startX, selection.currentX);
-  // 拖拽距离过短视为点击，不触发下钻
-  if (right - left < 12) return;
+  // 拖拽距离过短视为点击：落在数据点上就暂停在该点（图 6.1），点空白处恢复
+  if (right - left < 12) {
+    const idx = Math.round((left / box.width) * (n - 1));
+    pausedIndex.value = idx >= 0 && idx < n ? idx : null;
+    return;
+  }
   const ratio1 = left / box.width;
   const ratio2 = right / box.width;
   const i1 = Math.min(n - 1, Math.max(0, Math.round(ratio1 * (n - 1))));
@@ -296,7 +352,24 @@ const rangeText = computed(() => {
 
 <template>
   <div class="hist">
-    <!-- 工具栏：时间范围 / 指标多选 / 刷新 / 放大 -->
+    <!-- 工具栏：视图切换（系统历史 / 进程观察） + 时间范围 / 指标多选 / 刷新 / 放大 -->
+    <div class="hist-bar hist-bar--views">
+      <ReSegmented v-model="view" :options="VIEW_OPTIONS" />
+      <ReButton
+        v-if="view === 'system' && pausedIndex != null"
+        icon="RefreshLeft"
+        :show-text="true"
+        tip="回到最新（Esc）"
+        @click="pausedIndex = null"
+      >
+        回到最新
+      </ReButton>
+    </div>
+
+    <!-- 进程观察视图（后端未提供采样存储时为空态） -->
+    <HistoryObserveView v-if="view === 'process'" :host-id="hostId" @open-processes="emit('open-processes')" />
+
+    <template v-else>
     <div class="hist-bar">
       <ReSegmented
         :model-value="range"
@@ -412,12 +485,27 @@ const rangeText = computed(() => {
           />
           <!-- 框选高亮：不拦截指针（pointer-events: none），否则拖拽与 tooltip 都会失效 -->
           <div class="hist-selection" :style="selStyle" aria-hidden="true"></div>
+          <!-- 左键暂停标记：固定在选中的采样点上， Esc / 回到最新清除 -->
+          <div v-if="pausedIndex != null" class="hist-marker" :style="markerStyle" aria-hidden="true">
+            <i class="hist-marker__line"></i>
+            <i class="hist-marker__pin"></i>
+            <div class="hist-marker__tip">
+              <b>{{ pausedPoint ? (pausedPoint.time ?? "").replace("T", " ") : "" }}</b>
+              <span v-if="pausedPoint" class="pf-mono hist-marker__vals">
+                CPU {{ pausedPoint.cpuPercent ?? "—" }}% · 内存 {{ pausedPoint.memPercent ?? "—" }}% · 磁盘读 {{ fmtRateSafe(pausedPoint.diskReadKbs) }} · 网络收 {{ fmtRateSafe(pausedPoint.netRxKb) }}
+              </span>
+              <small>单击可固定 · 右键单击回到最新</small>
+            </div>
+          </div>
         </div>
 
         <p v-if="!isEmpty && mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
-        <p v-if="!isEmpty" class="hist-note hist-note--tip">在曲线上按住并拖动可框选区间，松开后放大到该区间。</p>
+        <p v-if="!isEmpty" class="hist-note hist-note--tip">
+          在曲线上按住并拖动可框选区间，松开后放大到该区间；<b>单击曲线可暂停在该时刻</b>，暂停时点「回到最新」或按 Esc 恢复。
+        </p>
       </ReSkeleton>
     </div>
+    </template>
   </div>
 </template>
 
@@ -430,6 +518,60 @@ const rangeText = computed(() => {
   flex-direction: column;
   gap: var(--space-2);
   min-height: 0;
+}
+.hist-bar--views {
+  justify-content: flex-start;
+}
+.hist-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.hist-marker__line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--brand-600);
+}
+.hist-marker__pin {
+  position: absolute;
+  top: -6px;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brand-600);
+  border: 2px solid var(--bg-elevated);
+}
+.hist-marker__tip {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 180px;
+  max-width: 260px;
+  padding: var(--space-2);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--shadow-md);
+}
+.hist-marker__tip b {
+  color: var(--text-primary);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.hist-marker__tip small {
+  color: var(--text-tertiary);
 }
 
 .hist-bar {

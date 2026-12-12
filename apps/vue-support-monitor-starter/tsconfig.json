@@ -14,6 +14,9 @@
       // 网络测速（@pages/speedtest）：页面包自带视图/API/路由，宿主挂可见入口 /speedtest。
       "@pages/speedtest/*": ["../../pages/speedtest/*"],
       "@pages/speedtest": ["../../pages/speedtest/src/index.ts"],
+      // 生成器货架（@pages/generator）：SSH 密钥生成器，叶子在 /generator/ssh。
+      "@pages/generator/*": ["../../pages/generator/*"],
+      "@pages/generator": ["../../pages/generator/src/index.ts"],
       "@pages/docker/*": ["../../pages/docker/*"],
       "@pages/docker": ["../../pages/docker/src/index.ts"],
       "@pages/monitor/*": ["../../pages/monitor/*"],

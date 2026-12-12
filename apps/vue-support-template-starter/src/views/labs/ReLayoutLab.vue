@@ -11,6 +11,7 @@ import ReLayout from '@repo/ui/re-layout'
 import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
 import ReLayoutTabs from '@repo/ui/re-layout-tabs'
 import ReLayoutStatusBar from '@repo/ui/re-layout-status-bar'
+import ReQuickPick from '@repo/ui/re-quick-pick'
 import ReTree from '@repo/ui/re-tree'
 import ReLayoutTree from '@repo/ui/re-layout-tree'
 import type { ReLayoutTreeNode } from '@repo/ui/re-layout-tree'
@@ -164,10 +165,6 @@ const fileKeyword = ref('')
 
 const panelCollapsed = ref(false)
 
-function collapseOutline(): void {
-  outlineRef.value?.collapseAll()
-}
-
 /* ---------- 编辑区演示内容 ---------- */
 
 const codeLines = [
@@ -250,6 +247,47 @@ function onAddTab(): void {
   tabs.value = [...tabs.value, { id, label: 'untitled', icon: 'Document', closable: true }]
   activeTab.value = id
 }
+
+/* ---------- 状态栏分支选择（ReQuickPick） ---------- */
+
+const branchPicker = ref<InstanceType<typeof ReQuickPick> | null>(null)
+const currentBranch = ref('master')
+
+const branchGroups = [
+  { id: 'local', label: '本地', count: 2, collapsible: true },
+  { id: 'remote', label: '远程', count: 1, collapsible: true },
+  { id: 'tags', label: '标签', count: 18, collapsible: true },
+]
+const branchItems = [
+  { id: 'master', group: 'local', label: 'master', active: true, detail: '↑17', moreable: true, icon: 'Share' },
+  { id: 'trial', group: 'local', label: 'trial', icon: 'Share' },
+  { id: 'origin-main', group: 'remote', label: 'origin/main', icon: 'Connection' },
+  { id: 'v1', group: 'tags', label: 'v1.0.0', icon: 'CollectionTag' },
+  { id: 'v2', group: 'tags', label: 'v1.1.0', icon: 'CollectionTag' },
+]
+const branchActions = [
+  { id: 'pull', label: '拉取', icon: 'Download' },
+  { id: 'push', label: '推送', icon: 'Upload', description: '↑17' },
+  { id: 'fetch', label: '获取', icon: 'Refresh' },
+  { id: 'new-branch', label: '新建分支', icon: 'Plus' },
+  { id: 'new-worktree', label: '新建工作树', icon: 'Share' },
+]
+
+function onStatusClick(event: MouseEvent): void {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('.re-layout-status__item') && target.textContent?.includes('master')) {
+    branchPicker.value?.open({ x: event.clientX - 120, y: event.clientY - 8 })
+  }
+}
+
+function onBranchSelect(item: { label: string }): void {
+  currentBranch.value = item.label
+}
+
+function onBranchAction(action: { id: string }): void {
+  branchPicker.value?.close()
+  if (action.id === 'new-branch') currentBranch.value = 'master'
+}
 </script>
 
 <template>
@@ -282,7 +320,6 @@ function onAddTab(): void {
               <span class="rl-lab__spacer" />
             </template>
           </ReLayoutSwitcher>
-          <span class="rl-lab__title-hint">未保存</span>
           <span class="rl-lab__spacer" />
           <ReButton layout="square" size="small" icon="Minus" tip="最小化" aria-label="最小化" />
           <ReButton layout="square" size="small" icon="FullScreen" tip="最大化" aria-label="最大化" />
@@ -302,6 +339,7 @@ function onAddTab(): void {
         />
       </template>
       <template #explorer-actions>
+        <span class="rl-lab__dirty">未保存</span>
         <ReButton layout="square" size="small" icon="Plus" tip="新建文件" aria-label="新建文件" />
         <ReButton layout="square" size="small" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
         <ReButton layout="square" size="small" icon="Refresh" tip="刷新" aria-label="刷新" />
@@ -329,7 +367,7 @@ function onAddTab(): void {
       </template>
 
       <template #panel-actions>
-        <ReButton layout="square" size="small" icon="Fold" tip="收起大纲" aria-label="收起大纲" @click="collapseOutline" />
+        <ReButton layout="square" size="small" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll()" />
       </template>
 
       <template #panel>
@@ -375,20 +413,38 @@ function onAddTab(): void {
       class="rl-lab__status"
       :path="statusPath"
       workspace="主工作树"
-      branch="master"
-      :ahead="7"
+      :branch="currentBranch"
+      :ahead="17"
       time="15:19"
       eol="CRLF"
       encoding="UTF-8"
       indent="空格: 4"
       language="XML"
-      :items="[
-        { id: 'lock', icon: 'Lock', title: '只读' },
-        { id: 'remote', icon: 'Connection', title: '远程' },
-        { id: 'terminal', icon: 'Monitor', title: '终端' },
-        { id: 'settings', icon: 'Setting', title: '设置' },
-      ]"
-    />
+      @click="onStatusClick"
+    >
+      <template #actions>
+        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="Minus" tip="最小化" aria-label="最小化" /></span>
+        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="FullScreen" tip="最大化" aria-label="最大化" /></span>
+        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="Close" tip="关闭" aria-label="关闭" /></span>
+      </template>
+    </ReLayoutStatusBar>
+
+    <!-- 分支选择（Winc 式）：点状态栏分支位展开 -->
+    <ReQuickPick
+      ref="branchPicker"
+      :items="branchItems"
+      :groups="branchGroups"
+      :actions="branchActions"
+      actions-placement="top"
+      placeholder="搜索或新建分支"
+      :width="320"
+      @select="onBranchSelect"
+      @action="onBranchAction"
+    >
+      <template #footer>
+        <span class="rl-lab__branch-foot">主工作树 · 分支 ↑17</span>
+      </template>
+    </ReQuickPick>
   </div>
 </template>
 
@@ -409,8 +465,49 @@ function onAddTab(): void {
   min-height: 0;
 }
 
+/*
+ * 卡片化外壳（对齐 Winc）：白色窗口包在灰底上，顶部圆角，内部各区无外边框、靠留白分段。
+ * ReLayout 的 --bg-fill 侧边栏 / 浅灰底在白色窗口里显得发灰，这里统一压平。
+ */
+.rl-lab > :deep(.re-layout) {
+  overflow: hidden;
+  background: var(--bg-container);
+  border-radius: 16px;
+}
+
+.rl-lab > :deep(.re-layout .re-layout__sidebar) {
+  background: var(--bg-container);
+  border-right: 0;
+}
+
+.rl-lab > :deep(.re-layout .re-layout__main) {
+  background: var(--bg-container);
+}
+
+.rl-lab > :deep(.re-layout .re-layout__body--vertical .re-layout__sidebar) {
+  border-bottom: 0;
+}
+
+.rl-lab__dirty {
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
 .rl-lab__status {
-  border-radius: 0 0 8px 8px;
+  border-top: 0;
+}
+
+.rl-lab__status-ico {
+  display: inline-flex;
+  margin-left: 2px;
+}
+
+.rl-lab__branch-foot {
+  padding-right: 2px;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 /* 侧栏顶部：视图切换胶囊 + 窗口按钮 */

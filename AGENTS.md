@@ -398,7 +398,8 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 ## 2.5D three.js 模型库（2026-12-11 定版）
 
 - **一套模型两处用**：`packages/ui/src/components/ThreeModels/`（子路径 `@repo/ui/three-models`，纯 three、不依赖 Vue 与主题，颜色由调用方传入）同时供 **ReFlowGraph 的 2.5D 内核**与 **SCADA / 组态页**使用，禁止两边各写一份几何。
-- **能力**：`buildNodeModel`（6 种流程节点造型 `slab` 卡片 / `pillar` 立柱 / `orb` 圆球 / `octa` 棱形 / `prism6` 六棱柱 / `stack` 叠板）、`buildEquipmentModel`（8 种设备 `pump` 离心泵 / `tank` 储罐 / `valve` 阀门 / `hx` 换热器 / `column` 塔器 / `fan` 风机 / `pipe` 弯管 / `water` 水面）、统一入口 `buildModel`、清单 `NODE_MODEL_OPTIONS` / `EQUIPMENT_MODEL_OPTIONS`；`ModelStage` 负责渲染器 / 相机 / 三点光 / 自适应 / 批量增删与释放（页面因此不必 import three）。
+- **能力**：`buildNodeModel`（6 种流程节点造型 `slab` 卡片 / `pillar` 立柱 / `orb` 圆球 / `octa` 棱形 / `prism6` 六棱柱 / `stack` 叠板）、`buildEquipmentModel`（8 种设备 `pump` 离心泵 / `tank` 储罐 / `valve` 阀门 / `hx` 换热器 / `column` 塔器 / `fan` 风机 / `pipe` 弯管 / `water` 水面）、`buildPipeRun`（折线管路：圆柱段 + 球关节弯头）、统一入口 `buildModel`、清单 `NODE_MODEL_OPTIONS` / `EQUIPMENT_MODEL_OPTIONS`（在 `kinds.ts`，**不含 three**）；`ModelStage` 负责渲染器 / 相机 / 三点光 / 自适应 / 批量增删与释放 / `project()` 坐标投影（页面因此不必 import three）。
+- **运行态动画**：`BuiltModel.spinners` 记录可转部件（泵联轴器绕 X、风机叶轮绕 Z），`ModelStage.setAnimating(true)` 才驱动；`add(model, { spin:false })` 用于备用设备。组态页按「运行中才转」赋值，并遵守 `prefers-reduced-motion`（命中则整场静止）。**验收动画不能只比两帧**：转子在降采样里只差几个像素，要连采 8 帧看「不同值 ≥3」，再用 `emulateMedia({reducedMotion:'reduce'})` 复跑一轮断言「5 帧完全相同」作对照。
 - **ReFlowGraph 接线**：`FlowNodeTypeDef.model` 是类型缺省，`node.data.model` 优先；`engine-25d` 的 `nodeModelKind()` 解析后，非 `slab` 走模型库，`slab` 仍走原卡片（带 Canvas 文字面）。非卡片模型的文字用**细窄胶囊**贴在节点上方空隙（节点纵向间距 84 − 卡片高 64 = 20px，标签高 22 刚好塞下）；**不要把标签做成整卡宽的面板**——实测会盖住整个模型，只剩上下两条边。
 - **属性面板默认编辑器**：宿主不传 `properties` 插槽时，组件自带最小面板（`theme/default/ReFlowGraph.vue`）：选中节点且 `props.engine === '25d'` 时给「节点造型」下拉（选项来自 `ThreeModels/kinds.ts`，**该文件不含 three**，避免主题层被动引入 three），写回 `node.data.model` 后重新读 `getData()` 刷新选区；其它内核显示「保持卡片」说明，连线显示标签提示。切换造型立即重绘、导出 JSON 也带 `data.model`。
 - **必须记住的坑**：
@@ -409,8 +410,9 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
   - **模板里 `engine` 是「引擎实例 ref」，不是内核名**：判断当前内核要用 `props.engine === '25d'`；写成 `engine === '25d'` 恒为假（本轮真实踩到，表现为下拉永远走 else 分支）。
   - 新增 `@repo/ui/three-models` 子路径要三处同步：`packages/ui/package.json` 的 `exports`、根 `tsconfig.json` 的 paths、以及各 app 自己的 `tsconfig.json`（app 的 `paths` 会整体覆盖根配置）。
   - `install.ts` 里以别名登记、没有独立目录的组件（如 `ReLayoutTags` → `ReLayoutTabs`）会让 `docs.plugin.ts` 的 `sourceFile()` 抛「找不到 X 的公开实现」→ 整站 500；要在插件的 `sourceOverrides` 里补映射。**组件清单已改成单一来源（2026-12-12）**：插件直接读 `install.ts` 的 `componentLoaders`（只保留重复校验），`apps/vue-support-template-starter/src/uiAll.ts` 已删除——此前「两份清单」会被其它会话每加一个组件就打破（连撞 `ReLayout` / `ReSettingsDialog` / `ReQuickPick` / `ReLayoutSwitcher|Tabs|Tags|StatusBar` / `ReLayoutTree` 多次），整站 500 且报错看着像组件坏了。
+  - **单个组件实现缺失不得拖垮整站**：`sourceFile()` 找不到实现时返回 `null`，由 `load()` 跳过并在终端 warn 出清单。**关键细节**：入口 `index.ts` 若声明了 `./X.vue` 而该文件不存在（其它会话删改中，如 2026-12-12 的 `ReProcessTask` 只剩 `index.ts`），必须直接判 `null`，**不能回落到 `index.ts`**——回落等于没跳过，浏览器端动态导入依旧 500。
 - **展示页两条**：`/three-models`（`views/ThreeModelsGallery.vue`）模型墙，可切分组 / 自转 / 跟随明暗；`/scada-25d`（`views/HeatStationView.vue`）**换热站组态**——设备用 `buildEquipmentModel`、连线用 `buildPipeRun`（新增折线管路：圆柱段 + 球关节弯头），读数牌用 `ModelStage.project({x,y,z})`（新增坐标投影）把舞台坐标投成屏幕像素后叠放，点击读数牌或台账行选中设备并在右侧面板显示位号 / 模型 / 状态 / 读数；只读模式明确写「不能下发控制指令」。**组态页的设备、连线与读数是页面内置的本地演示数据，正文已写明「不连接真实站点」**；接真实点位只替换 `EQUIPMENT` / `READINGS` 数组，模型与版式不动。
-- 验收：`temp/reflowgraph-host/accept-models.cjs`（9/9）与 `accept-scada.cjs`（7/7：模型墙像素、8 张读数牌全在舞台内、点读数牌选中 T-401、点台账选中 P-201 且带频率、暗色 Δ=23、0 错误），截图 `temp/reflowgraph-host/{models-shots,scada-shots}/`。属性面板造型选择器另由 `accept-model-select.cjs` 覆盖（5/5：切 25d、开属性面板、按画布像素找节点并点选、改造型后画布像素变化、0 错误）。
+- 验收：`temp/reflowgraph-host/accept-models.cjs`（9/9）与 `accept-scada.cjs`（9/9：模型墙像素、8 张读数牌全在舞台内、点读数牌选中 T-401、点台账选中 P-201 且带频率、运行动画多帧变化且 reduce 时静止、暗色 Δ=23、0 错误），截图 `temp/reflowgraph-host/{models-shots,scada-shots}/`。属性面板造型选择器另由 `accept-model-select.cjs` 覆盖（5/5：切 25d、开属性面板、按画布像素找节点并点选、改造型后画布像素变化、0 错误）。
 
 ## 主机画像·分区组件扩展口径（2026-12-10）
 

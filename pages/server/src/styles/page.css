@@ -187,13 +187,6 @@
 .empty-state .empty-ico { font-size: 32px; opacity: 0.4; }
 .empty-state .empty-text { font-size: 13px; color: var(--text-tertiary); }
 
-/* 焦点可见（键盘可达性） */
-.sc-page :focus-visible {
-  outline: 2px solid var(--brand-500);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
 /* 可点击元素手势 */
 .sc-page .el-button,
 .sc-page .el-tag.is-closable,

@@ -39,6 +39,7 @@ export interface DocStructure {
   source: string
   fields: DocProp[]
 }
+/** 完整 props/事件/插槽契约（按需加载，见 virtual:re-component-docs 的 loadMeta）。 */
 export interface DocMeta {
   name: string
   source: string
@@ -51,5 +52,19 @@ export interface DocMeta {
   methods: DocMethod[]
   structures: DocStructure[]
   /** 源码确认的属性 / 事件透传边界。 */
+  passthrough: string[]
+}
+
+/** 目录索引条目：首屏即可拿到的轻量信息，完整契约通过 loadMeta 按组件懒加载。 */
+export interface DocIndexEntry {
+  name: string
+  source: string
+  note: string
+  props: number
+  events: number
+  slots: string[]
+  slotCount: number
+  methods: number
+  structures: number
   passthrough: string[]
 }

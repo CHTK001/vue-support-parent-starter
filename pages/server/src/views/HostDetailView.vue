@@ -2245,6 +2245,7 @@ async function releaseHostMemory(): Promise<void> {
         <ProfileHistory
           v-else-if="profileTab === 'history'"
           :host-id="hostId"
+          @open-processes="pickProfileTab('processes')"
         />
 
         <!-- 启动项：注册表 Run + 启动文件夹 + 计划任务三源合并，可启用/禁用 -->

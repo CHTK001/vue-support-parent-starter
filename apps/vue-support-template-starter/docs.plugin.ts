@@ -7,6 +7,8 @@ import type { Plugin } from 'vite'
 
 const virtualId = 'virtual:re-component-docs'
 const resolvedId = '\0' + virtualId
+const metaVirtualPrefix = 'virtual:re-component-meta:'
+const resolvedMetaPrefix = '\0' + metaVirtualPrefix
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const componentRoot = path.join(repo, 'packages/ui/src/components')
 const installFile = path.join(repo, 'packages/ui/src/install.ts')
@@ -48,48 +50,97 @@ function sourceFile(name: string): string | null {
   return file ?? null
 }
 
+function isMetaRequest(id: string): boolean {
+  return id === resolvedId || id.startsWith(resolvedMetaPrefix)
+}
+function metaName(id: string): string {
+  return id.startsWith(resolvedMetaPrefix) ? id.slice(resolvedMetaPrefix.length) : ''
+}
+
 export function componentDocsPlugin(): Plugin {
   const watched = new Set<string>()
+  let cachedDocs: ReturnType<ReturnType<typeof createContractReader>>[] | undefined
+  let cachedUsable: Array<{ name: string; file: string }> | undefined
   return {
     name: 'template-component-docs',
-    resolveId: id => id === virtualId ? resolvedId : undefined,
+    resolveId(id) {
+      if (id === virtualId) return resolvedId
+      if (id.startsWith(metaVirtualPrefix)) return resolvedMetaPrefix + id.slice(metaVirtualPrefix.length)
+      return undefined
+    },
     load(id) {
-      if (id !== resolvedId) return
+      if (!isMetaRequest(id)) return
+      const requestedMeta = metaName(id)
+
       const watch = (file: string) => { watched.add(path.normalize(file)); this.addWatchFile(file) }
       ;[installFile, packageFile].forEach(watch)
-      // 单一来源：组件清单只认 install.ts 的 componentLoaders，避免「两份清单」永远不同步
-      const names = [...read(installFile).matchAll(/^\s*(Re\w+):\s*\(\)\s*=>\s*import\(/gm)].map(match => match[1])
-      if (new Set(names).size !== names.length) {
-        throw new Error(`[template-component-docs] install.ts 出现重复组件：${names.filter((name, index) => names.indexOf(name) !== index).join(', ')}`)
+      // 缓存：同一份契约在一次构建内只解析一次（索引与各组件 meta 共用同一份 reader 结果）
+      if (!cachedDocs || !cachedUsable) {
+        // 单一来源：组件清单只认 install.ts 的 componentLoaders，避免「两份清单」永远不同步
+        const names = [...read(installFile).matchAll(/^\s*(Re\w+):\s*\(\)\s*=>\s*import\(/gm)].map(match => match[1])
+        if (new Set(names).size !== names.length) {
+          throw new Error(`[template-component-docs] install.ts 出现重复组件：${names.filter((name, index) => names.indexOf(name) !== index).join(', ')}`)
+        }
+        const resolved = names.map((name) => ({ name, file: sourceFile(name) }))
+        const skipped = resolved.filter((item) => !item.file).map((item) => item.name)
+        if (skipped.length) {
+          // 其它会话删改实现文件时跳过该组件，不让整站 500（只在终端提示）
+          this.warn(`[template-component-docs] 跳过缺少实现文件的组件：${skipped.join(', ')}`)
+        }
+        cachedUsable = resolved.filter((item): item is { name: string; file: string } => !!item.file)
+        const sources = cachedUsable.map((item) => item.file)
+        const reader = createContractReader(repo, sources)
+        cachedDocs = cachedUsable.map((item, index) => reader(item.name, sources[index]))
+        reader.dependencies.forEach(watch)
+        for (const file of sources) {
+          const directory = path.dirname(file)
+          for (const readme of [path.join(directory, 'readme.md'), path.join(directory, 'README.md')]) if (fs.existsSync(readme)) watch(readme)
+        }
+        for (const item of cachedUsable) for (const filename of ['readme.md', 'README.md']) {
+          const file = path.join(componentRoot, item.name, filename)
+          if (fs.existsSync(file)) watch(file)
+        }
       }
-      const resolved = names.map((name) => ({ name, file: sourceFile(name) }))
-      const skipped = resolved.filter((item) => !item.file).map((item) => item.name)
-      if (skipped.length) {
-        // 其它会话删改实现文件时跳过该组件，不让整站 500（只在终端提示）
-        this.warn(`[template-component-docs] 跳过缺少实现文件的组件：${skipped.join(', ')}`)
-      }
-      const usable = resolved.filter((item): item is { name: string; file: string } => !!item.file)
+
+      const usable = cachedUsable
+      const docs = cachedDocs
       const sources = usable.map((item) => item.file)
-      const reader = createContractReader(repo, sources)
-      const docs = usable.map((item, index) => reader(item.name, sources[index]))
-      reader.dependencies.forEach(watch)
-      for (const file of sources) {
-        const directory = path.dirname(file)
-        for (const readme of [path.join(directory, 'readme.md'), path.join(directory, 'README.md')]) if (fs.existsSync(readme)) watch(readme)
+
+      if (requestedMeta) {
+        const meta = docs.find((item) => item.name === requestedMeta)
+        return meta ? `export default ${JSON.stringify(meta)}` : undefined
       }
-      for (const item of usable) for (const filename of ['readme.md', 'README.md']) {
-        const file = path.join(componentRoot, item.name, filename)
-        if (fs.existsSync(file)) watch(file)
-      }
+
       const entries = usable.map((item, index) => {
         const exact = item.name === 'ReKit' ? path.join(componentRoot, item.name, 'index.ts') : sources[index]
         return `${JSON.stringify(item.name)}: () => import(${JSON.stringify(exact.replaceAll('\\', '/'))})`
       })
-      return `export const components = {${entries.join(',')}}; export default ${JSON.stringify(docs)}`
+      // 性能：目录索引只含轻量字段（名称/来源/计数），完整契约（props/events/slots/
+      // methods/structures/readme）按组件拆成独立懒加载模块（virtual:re-component-meta:名称），
+      // 只有选中组件才拉取自己的那一份，不再把上百组件的全部契约序列化进首屏必拉的一份 JS。
+      const indexDocs = docs.map((item) => ({
+        name: item.name,
+        source: item.source,
+        note: item.note,
+        props: item.props.length,
+        events: item.events.length,
+        slots: item.slots,
+        slotCount: item.slotDetails.length,
+        methods: item.methods.length,
+        structures: item.structures.length,
+        passthrough: item.passthrough,
+      }))
+      const metaLoaders = usable.map((item) => `  ${JSON.stringify(item.name)}: () => import(${JSON.stringify(metaVirtualPrefix + item.name)}).then(m => m.default)`)
+      return `export const components = {${entries.join(',')}};\n`
+        + `export const componentIndex = ${JSON.stringify(indexDocs)};\n`
+        + `export const loadMeta = (name) => { const loaders = {\n${metaLoaders.join(',\n')}\n}; const loader = loaders[name]; return loader ? loader() : Promise.resolve(undefined) };\n`
+        + `export default ${JSON.stringify(indexDocs)}`
     },
     handleHotUpdate(ctx) {
       const file = path.normalize(ctx.file)
       if (watched.has(file) || file.startsWith(componentRoot + path.sep) || file.endsWith(`${path.sep}docs.extractor.ts`)) {
+        cachedDocs = undefined
+        cachedUsable = undefined
         const module = ctx.server.moduleGraph.getModuleById(resolvedId)
         if (module) ctx.server.moduleGraph.invalidateModule(module)
         ctx.server.ws.send({ type: 'full-reload' })

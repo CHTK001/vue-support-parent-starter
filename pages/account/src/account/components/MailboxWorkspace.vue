@@ -63,6 +63,7 @@
                 <ReButton
                   class="mb-sync-btn"
                   layout="square"
+                  size="large"
                   icon="Refresh"
                   tip="同步当前文件夹"
                   aria-label="同步当前文件夹"
@@ -72,6 +73,7 @@
                 <ReButton
                   v-if="overview?.sendable"
                   layout="square"
+                  size="large"
                   type="primary"
                   icon="EditPen"
                   :tip="isEmail ? '写信' : '写短信'"
@@ -81,6 +83,7 @@
                 <ReButton
                   v-if="!inboxUnavailable && folderUnread"
                   layout="square"
+                  size="large"
                   icon="CircleCheck"
                   tip="本文件夹全部标为已读"
                   aria-label="全部已读"
@@ -90,6 +93,7 @@
                 <ReButton
                   class="mb-view-toggle"
                   layout="square"
+                  size="large"
                   icon="Setting"
                   tip="列表视图（密度 / 预览行数）"
                   aria-label="列表视图设置"
@@ -269,6 +273,7 @@
               <div class="mb-reader-bar">
                 <ReButton
                   layout="square"
+                  size="large"
                   icon="ArrowLeft"
                   tip="返回列表"
                   aria-label="返回列表"
@@ -278,19 +283,20 @@
                   {{ activeMessage ? messageTitle(activeMessage) : '' }}
                 </span>
                 <template v-if="activeMessage">
-                  <ReButton v-if="isEmail" layout="square" icon="Message" tip="回复" aria-label="回复" @click="replyMessage" />
-                  <ReButton v-if="isEmail" layout="square" icon="ChatLineRound" tip="回复全部" aria-label="回复全部" @click="replyAll" />
-                  <ReButton v-if="isEmail" layout="square" icon="Share" tip="转发" aria-label="转发" @click="forwardMessage" />
+                  <ReButton v-if="isEmail" layout="square" size="large" icon="Message" tip="回复" aria-label="回复" @click="replyMessage" />
+                  <ReButton v-if="isEmail" layout="square" size="large" icon="ChatLineRound" tip="回复全部" aria-label="回复全部" @click="replyAll" />
+                  <ReButton v-if="isEmail" layout="square" size="large" icon="Share" tip="转发" aria-label="转发" @click="forwardMessage" />
                   <ReButton
                     v-if="overview?.flaggable"
                     layout="square"
+                    size="large"
                     :icon="activeMessage.flagged ? 'StarFilled' : 'Star'"
                     :tip="activeMessage.flagged ? '取消标星' : '标星'"
                     :aria-label="activeMessage.flagged ? '取消标星' : '标星'"
                     :loading="flagging"
                     @click="toggleFlag"
                   />
-                  <ReButton v-if="archiveFolder" layout="square" icon="Box" tip="归档" aria-label="归档" :loading="moving" @click="archiveMessage" />
+                  <ReButton v-if="archiveFolder" layout="square" size="large" icon="Box" tip="归档" aria-label="归档" :loading="moving" @click="archiveMessage" />
                   <label v-if="overview?.movable && moveTargets.length" class="mb-move">
                     <span class="mb-sr">移动到文件夹</span>
                     <select class="mb-select" :value="''" :disabled="moving" @change="onMoveChange">
@@ -303,6 +309,7 @@
                   <ReButton
                     v-if="overview?.modifiable"
                     layout="square"
+                    size="large"
                     :icon="activeMessage.unread ? 'Message' : 'View'"
                     :tip="activeMessage.unread ? '标为已读' : '标为未读'"
                     :aria-label="activeMessage.unread ? '标为已读' : '标为未读'"
@@ -312,6 +319,7 @@
                   <ReButton
                     v-if="overview?.deletable"
                     layout="square"
+                    size="large"
                     icon="Delete"
                     type="danger"
                     tip="删除"
@@ -322,6 +330,7 @@
                   <ReButton
                     v-if="overview?.rawable"
                     layout="square"
+                    size="large"
                     icon="Download"
                     tip="导出原文"
                     aria-label="导出原文"
@@ -332,6 +341,7 @@
                 <ReButton
                   v-if="overview?.sendable"
                   layout="square"
+                  size="large"
                   icon="EditPen"
                   :tip="isEmail ? '写信' : '写短信'"
                   :aria-label="isEmail ? '写信' : '写短信'"

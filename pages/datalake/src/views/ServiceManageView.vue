@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { ElButton, ElEmpty, ElTag } from "element-plus";
 import { Delete, Plus, VideoPause, VideoPlay } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
@@ -15,10 +15,21 @@ const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
 const router = useRouter();
 
 const services = ref<DlService[]>([]);
+const liveRuntime = ref<Map<string, DlService["runtime"]>>(new Map());
+const liveAt = ref("");
+let stream: EventSource | undefined;
 const loading = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
 const mutating = ref("");
+
+/** 展示用服务列表：SSE 帧的 runtime 覆盖加载快照（计数/运行态），结构仍取服务定义 */
+const displayServices = computed(() =>
+  services.value.map((row) => {
+    const live = liveRuntime.value.get(row.id);
+    return live ? { ...row, runtime: live } : row;
+  }),
+);
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -79,14 +90,46 @@ async function remove(service: DlService): Promise<void> {
 function openConfig(id: string): void { void router.push(`/datalake/services/${id}`); }
 function create(): void { void router.push("/datalake/services/new"); }
 
-onMounted(() => { void load(); });
-onActivated(() => { void load(); });
+/** SSE：与总览同源，2 秒一帧 services 快照；失败关流（不轮询，下次激活重连） */
+function openStream(): void {
+  closeStream();
+  if (typeof EventSource === "undefined") return;
+  const base = (props.apiBase ?? getConfig().http?.baseUrl ?? "").replace(/\/+$/, "");
+  stream = new EventSource(`${base}/v2/datalake/stream`);
+  stream.addEventListener("services", (event) => {
+    try {
+      const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
+      const next = new Map<string, DlService["runtime"]>();
+      for (const item of payload.services ?? []) {
+        if (item?.id) next.set(item.id, item.runtime);
+      }
+      liveRuntime.value = next;
+      liveAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    } catch {
+      // 单帧解析失败不影响后续帧
+    }
+  });
+  stream.onerror = () => closeStream();
+}
+
+function closeStream(): void {
+  if (stream) {
+    stream.close();
+    stream = undefined;
+  }
+}
+
+onMounted(() => { void load(); openStream(); });
+onActivated(() => { void load(); openStream(); });
+onDeactivated(() => closeStream());
+onUnmounted(() => closeStream());
 </script>
 
 <template>
   <div class="dl-service-manage data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
     <div class="workspace-tools">
       <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
+      <span v-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
       <div class="workspace-tools__actions">
         <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
@@ -103,7 +146,7 @@ onActivated(() => { void load(); });
       </ElEmpty>
 
       <div v-else class="dl-sm-grid">
-      <article v-for="service in services" :key="service.id" class="dl-sm-card">
+      <article v-for="service in displayServices" :key="service.id" class="dl-sm-card">
         <header>
           <div class="dl-sm-name">
             <strong>{{ service.name || service.id }}</strong>
@@ -137,6 +180,7 @@ onActivated(() => { void load(); });
 
 <style scoped>
 .dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-sm-live { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
 .dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
 .dl-sm-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }

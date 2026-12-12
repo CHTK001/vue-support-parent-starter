@@ -137,6 +137,10 @@ async function save(start: boolean): Promise<void> {
   if (!id.value || id.value === "new") { msgError("服务 id 不能为空"); return; }
   if (!pipelineId.value) { msgError("请选择绑定的管线"); return; }
   if (!collectors.value.length) { msgError("至少配置一个采集器"); return; }
+  if (collectors.value.some((item) => !item.sourcesText.trim())) {
+    msgError("请填写采集器源标识（未绑定的采集器不会投递）");
+    return;
+  }
   let specs: DlCollectorSpec[];
   try {
     specs = collectors.value.map(toSpec);

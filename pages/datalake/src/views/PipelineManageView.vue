@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from "vue";
-import { ElButton, ElEmpty, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { computed, onActivated, onMounted, ref } from "vue";
 import { Delete, Edit, Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi } from "../api/datalakeApi";
@@ -21,9 +24,47 @@ const pipelines = ref<DatalakePipeline[]>([]);
 const sinks = ref<DatalakeSink[]>([]);
 const stages = ref<DatalakeStage[]>([]);
 const loading = ref(false);
+const bootstrapped = ref(false);
 const saving = ref(false);
 const loadError = ref("");
 const editor = ref<InstanceType<typeof PipelineEditor> | null>(null);
+
+const searchModel = ref({ keyword: "", sinkType: "" });
+const applied = ref({ keyword: "", sinkType: "" });
+const SEARCH: ReTableSearchConfig = {
+  title: "搜索编排",
+  showRefreshBtn: false,
+  filters: [
+    { key: "keyword", label: "关键字", type: "input", placeholder: "编排标识" },
+    { key: "sinkType", label: "Sink", type: "input", placeholder: "Sink 类型，如 jdbc" },
+  ],
+};
+const visibleRows = computed(() => pipelines.value.filter((row) => {
+  const kw = applied.value.keyword.trim().toLowerCase();
+  const sinkKw = applied.value.sinkType.trim().toLowerCase();
+  if (kw && !row.id.toLowerCase().includes(kw)) return false;
+  if (sinkKw && !sinkText(row.dsl).toLowerCase().includes(sinkKw)) return false;
+  return true;
+}));
+function applySearch(): void {
+  applied.value = {
+    keyword: String(searchModel.value.keyword ?? ""),
+    sinkType: String(searchModel.value.sinkType ?? ""),
+  };
+}
+function resetSearch(): void {
+  searchModel.value = { keyword: "", sinkType: "" };
+  applied.value = { keyword: "", sinkType: "" };
+}
+const searchActive = computed(() => Boolean(applied.value.keyword.trim() || applied.value.sinkType.trim()));
+const columns: ReTableColumn[] = [
+  { prop: "id", label: "编排", minWidth: 180, showOverflowTooltip: true },
+  { prop: "stages", label: "处理段", minWidth: 300, slot: "stages" },
+  { prop: "dsl", label: "Sink", minWidth: 180, slot: "sinks" },
+  { prop: "count", label: "累计投递", width: 110, align: "right", sortable: true },
+  { prop: "gmtModified", label: "修改时间", width: 170, slot: "gmtModified" },
+  { prop: "action", label: "操作", width: 130, slot: "action", fixed: "right" },
+];
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -53,6 +94,7 @@ async function load(): Promise<void> {
     loadError.value = errorText(error);
   } finally {
     loading.value = false;
+    bootstrapped.value = true;
   }
 }
 
@@ -96,28 +138,52 @@ onActivated(() => { void load(); });
 
     <div class="dl-pipe-body">
       <div class="dl-pipe-card">
-        <ElEmpty v-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
-        <ElTable v-else :data="pipelines" class="dl-pipe-table" height="100%" row-key="id">
-      <ElTableColumn type="expand" width="48">
-        <template #default="{ row }">
-          <div class="dl-pipe-graph">
-            <ReFlowGraph engine="svg" :data="buildPipelineGraph(row.dsl)" :node-types="dlNodeTypes" :editable="false" :show-toolbar="false" :show-minimap="false" :zoom="false" height="220px" />
-          </div>
-        </template>
-      </ElTableColumn>
-      <ElTableColumn prop="id" label="编排" min-width="180" show-overflow-tooltip />
-      <ElTableColumn label="处理段" min-width="300" show-overflow-tooltip><template #default="{ row }">{{ stageText(row.dsl) }}</template></ElTableColumn>
-      <ElTableColumn label="Sink" min-width="180" show-overflow-tooltip><template #default="{ row }">{{ sinkText(row.dsl) }}</template></ElTableColumn>
-      <ElTableColumn label="累计投递" width="110" align="right"><template #default="{ row }">{{ row.count ?? 0 }}</template></ElTableColumn>
-      <ElTableColumn label="修改时间" width="170"><template #default="{ row }"><ReTime :value="row.gmtModified" relative v-if="row.gmtModified" /><span v-else>—</span></template></ElTableColumn>
-      <ElTableColumn label="操作" width="210" align="right"><template #default="{ row }">
-        <div class="dl-pipe-ops">
-          <ElButton size="small" :icon="Edit" :loading="saving" @click="editor?.open(row as DatalakePipeline)">编辑</ElButton>
-          <ElButton size="small" type="danger" plain :icon="Delete" @click="remove(row as DatalakePipeline)">删除</ElButton>
-        </div>
-      </template></ElTableColumn>
-      <template #empty><ElEmpty description="还没有编排" :image-size="72"><ElButton type="primary" :icon="Plus" @click="editor?.open()">新建编排</ElButton></ElEmpty></template>
-    </ElTable>
+        <ReTable
+          v-if="bootstrapped && !loadError"
+          class="dl-pipe-table"
+          table-id="datalake-pipelines"
+          :loading="loading"
+          :layout-table="{ fill: true }"
+          :data="visibleRows"
+          :columns="columns"
+          :pagination="false"
+          :search="SEARCH"
+          v-model:search-model="searchModel"
+          row-key="id"
+          expandable
+          stripe
+          @search="applySearch"
+          @search-reset="resetSearch"
+          @refresh="load"
+        >
+          <template #toolbar>
+            <ReButton icon="Plus" type="primary" layout="square" tip="新建编排" @click="editor?.open()" />
+            <span class="dl-pipe-hint">命中 {{ visibleRows.length }} / {{ pipelines.length }} 条编排</span>
+          </template>
+          <template #expand="{ row }">
+            <div class="dl-pipe-graph">
+              <ReFlowGraph engine="svg" :data="buildPipelineGraph((row as unknown as DatalakePipeline).dsl)" :node-types="dlNodeTypes" :editable="false" :show-toolbar="false" :show-minimap="false" :zoom="false" height="220px" />
+            </div>
+          </template>
+          <template #stages="{ row }"><span>{{ stageText((row as unknown as DatalakePipeline).dsl) }}</span></template>
+          <template #sinks="{ row }"><span>{{ sinkText((row as unknown as DatalakePipeline).dsl) }}</span></template>
+          <template #gmtModified="{ row }">
+            <ReTime v-if="(row as unknown as DatalakePipeline).gmtModified" :value="(row as unknown as DatalakePipeline).gmtModified" relative />
+            <span v-else>—</span>
+          </template>
+          <template #action="{ row }">
+            <span class="dl-pipe-ops">
+              <ReButton layout="square" icon="Edit" tip="编辑编排" aria-label="编辑编排" :loading="saving" @click="editor?.open(row as unknown as DatalakePipeline)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除编排" aria-label="删除编排" @click="remove(row as unknown as DatalakePipeline)" />
+            </span>
+          </template>
+          <template #empty>
+            <ReEmpty v-if="!loading" layout="modern" :description="searchActive ? '没有匹配的编排' : '还没有编排'">
+              <ReButton v-if="!searchActive" show-text icon="Plus" type="primary" @click="editor?.open()">新建编排</ReButton>
+              <ReButton v-else show-text icon="RefreshLeft" @click="resetSearch">清空筛选条件</ReButton>
+            </ReEmpty>
+          </template>
+        </ReTable>
       </div>
     </div>
 

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from "vue";
-import { ElButton, ElDialog, ElEmpty, ElInput, ElTable, ElTableColumn, ElTag } from "element-plus";
-import { Plus } from "@element-plus/icons-vue";
+import { computed, onActivated, onMounted, ref } from "vue";
+import { ElDialog, ElEmpty, ElInput, ElTag } from "element-plus";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
+import ReEmpty from "@repo/ui/re-empty";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import type { DlSubscription } from "../types/datalake";
 
@@ -14,12 +16,57 @@ const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
 
 const rows = ref<DlSubscription[]>([]);
 const loading = ref(false);
+const bootstrapped = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
 const mutating = ref("");
 const createVisible = ref(false);
 const creating = ref(false);
 const form = ref({ id: "", url: "", topics: "", secret: "" });
+
+const ENABLED_OPTIONS = [
+  { label: "启用", value: "enabled" },
+  { label: "已禁用", value: "disabled" },
+];
+const searchModel = ref({ keyword: "", enabledState: "" });
+const applied = ref({ keyword: "", enabledState: "" });
+const SEARCH: ReTableSearchConfig = {
+  title: "搜索订阅",
+  showRefreshBtn: false,
+  filters: [
+    { key: "keyword", label: "关键字", type: "input", placeholder: "订阅器或主题" },
+    { key: "enabledState", label: "状态", type: "select", placeholder: "全部状态", options: ENABLED_OPTIONS },
+  ],
+};
+const visibleRows = computed(() => {
+  const kw = applied.value.keyword.trim().toLowerCase();
+  return rows.value.filter((row) => {
+    if (applied.value.enabledState === "enabled" && !row.enabled) return false;
+    if (applied.value.enabledState === "disabled" && row.enabled) return false;
+    if (!kw) return true;
+    return [row.subscriberId, row.type, ...(row.topics ?? [])]
+      .some((text) => String(text ?? "").toLowerCase().includes(kw));
+  });
+});
+function applySearch(): void {
+  applied.value = {
+    keyword: String(searchModel.value.keyword ?? ""),
+    enabledState: String(searchModel.value.enabledState ?? ""),
+  };
+}
+function resetSearch(): void {
+  searchModel.value = { keyword: "", enabledState: "" };
+  applied.value = { keyword: "", enabledState: "" };
+}
+const columns: ReTableColumn[] = [
+  { prop: "subscriberId", label: "订阅器", minWidth: 200, showOverflowTooltip: true },
+  { prop: "type", label: "类型", width: 180, slot: "type" },
+  { prop: "topics", label: "主题", minWidth: 220, slot: "topics" },
+  { prop: "offset", label: "位点", width: 120, align: "right", slot: "offset" },
+  { prop: "enabled", label: "状态", width: 100, slot: "enabled" },
+  { prop: "action", label: "操作", width: 170, slot: "action", fixed: "right" },
+];
+const searchActive = computed(() => Boolean(applied.value.keyword.trim() || applied.value.enabledState));
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 
@@ -35,6 +82,7 @@ async function load(): Promise<void> {
     else loadError.value = errorText(error);
   } finally {
     loading.value = false;
+    bootstrapped.value = true;
   }
 }
 
@@ -110,29 +158,72 @@ onActivated(() => { void load(); });
     <div class="dl-sub-body">
       <div class="dl-sub-card">
         <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-        <ElEmpty v-else-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
-        <ElEmpty v-else-if="!rows.length && !loading" description="还没有订阅器" :image-size="80" />
-
-        <ElTable v-else :data="rows" class="dl-sub-table" height="100%">
-      <ElTableColumn prop="subscriberId" label="订阅器" min-width="200" show-overflow-tooltip />
-      <ElTableColumn label="类型" width="180"><template #default="{ row }"><span class="dl-sub-mono">{{ row.type || "—" }}</span></template></ElTableColumn>
-      <ElTableColumn label="主题" min-width="220"><template #default="{ row }">
-        <div class="dl-sub-topics">
-          <ElTag v-if="!row.topics?.length" size="small" type="info">全部主题</ElTag>
-          <ElTag v-for="topic in row.topics" :key="topic" size="small">{{ topic }}</ElTag>
-        </div>
-      </template></ElTableColumn>
-      <ElTableColumn label="位点" width="120" align="right"><template #default="{ row }"><span class="dl-sub-mono">{{ row.offset ?? "—" }}</span></template></ElTableColumn>
-      <ElTableColumn label="状态" width="100"><template #default="{ row }">
-        <ElTag size="small" :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? "启用" : "已禁用" }}</ElTag>
-      </template></ElTableColumn>
-      <ElTableColumn label="操作" width="260" align="right"><template #default="{ row }">
-        <ElButton size="small" :loading="mutating === row.subscriberId" @click="toggle(row as DlSubscription)">{{ row.enabled ? "禁用" : "启用" }}</ElButton>
-        <ElButton size="small" :loading="mutating === row.subscriberId" @click="replay(row as DlSubscription)">全量重放</ElButton>
-        <ElButton size="small" type="danger" plain :loading="mutating === row.subscriberId" @click="remove(row as DlSubscription)">删除</ElButton>
-      </template></ElTableColumn>
-      <template #empty><ElEmpty description="没有匹配的订阅器" :image-size="64" /></template>
-      </ElTable>
+        <ReTable
+          v-else-if="bootstrapped && !loadError"
+          class="dl-sub-table"
+          table-id="datalake-subscriptions"
+          :loading="loading"
+          :layout-table="{ fill: true }"
+        :data="visibleRows"
+          :columns="columns"
+          :pagination="false"
+          :search="SEARCH"
+          v-model:search-model="searchModel"
+          @search="applySearch"
+          @search-reset="resetSearch"
+          @refresh="load"
+        >
+          <template #toolbar>
+            <ReButton icon="Plus" type="primary" layout="square" tip="新建订阅" :disabled="notEnabled" @click="createVisible = true" />
+            <span class="dl-sub-hint">命中 {{ visibleRows.length }} / {{ rows.length }} 个订阅</span>
+          </template>
+          <template #type="{ row }"><span class="dl-sub-mono">{{ (row as unknown as DlSubscription).type || "—" }}</span></template>
+          <template #topics="{ row }">
+            <div class="dl-sub-topics">
+              <ElTag v-if="!((row as unknown as DlSubscription).topics)?.length" size="small" type="info">全部主题</ElTag>
+              <ElTag v-for="topic in (row as unknown as DlSubscription).topics" :key="topic" size="small">{{ topic }}</ElTag>
+            </div>
+          </template>
+          <template #offset="{ row }"><span class="dl-sub-mono">{{ (row as unknown as DlSubscription).offset ?? "—" }}</span></template>
+          <template #enabled="{ row }">
+            <ElTag size="small" :type="(row as unknown as DlSubscription).enabled ? 'success' : 'info'">{{ (row as unknown as DlSubscription).enabled ? "启用" : "已禁用" }}</ElTag>
+          </template>
+          <template #action="{ row }">
+            <span class="dl-sub-actions">
+              <ReButton
+                layout="square"
+                :icon="(row as unknown as DlSubscription).enabled ? 'VideoPause' : 'VideoPlay'"
+                :tip="(row as unknown as DlSubscription).enabled ? '禁用' : '启用'"
+                :aria-label="(row as unknown as DlSubscription).enabled ? '禁用订阅' : '启用订阅'"
+                :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                @click="toggle(row as unknown as DlSubscription)"
+              />
+              <ReButton
+                layout="square"
+                icon="RefreshRight"
+                tip="全量重放"
+                aria-label="全量重放"
+                :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                @click="replay(row as unknown as DlSubscription)"
+              />
+              <ReButton
+                layout="square"
+                type="danger"
+                icon="Delete"
+                tip="删除订阅器"
+                aria-label="删除订阅器"
+                :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                @click="remove(row as unknown as DlSubscription)"
+              />
+            </span>
+          </template>
+          <template #empty>
+            <ReEmpty v-if="!loading" layout="modern" :description="searchActive ? '没有匹配的订阅器' : '还没有订阅器'">
+              <ReButton v-if="!searchActive" show-text icon="Plus" type="primary" @click="createVisible = true">新建订阅</ReButton>
+              <ReButton v-else show-text icon="RefreshLeft" @click="resetSearch">清空筛选条件</ReButton>
+            </ReEmpty>
+          </template>
+        </ReTable>
       </div>
     </div>
 
@@ -154,6 +245,8 @@ onActivated(() => { void load(); });
 .dl-sub-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sub-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
 .dl-sub-table { flex: 1; min-height: 0; }
+.dl-sub-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-sub-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 .dl-sub-topics { display: flex; gap: var(--space-1); flex-wrap: wrap; }
 .dl-sub-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }

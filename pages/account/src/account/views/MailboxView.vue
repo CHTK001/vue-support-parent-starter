@@ -33,7 +33,7 @@
       <template #explorer-actions>
         <ReButton
           layout="square"
-          size="small"
+          size="large"
           icon="Refresh"
           tip="刷新账号"
           aria-label="刷新账号"
@@ -42,7 +42,7 @@
         />
         <ReButton
           layout="square"
-          size="small"
+          size="large"
           icon="Plus"
           tip="账号资产"
           aria-label="账号资产"

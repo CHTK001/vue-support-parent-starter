@@ -82,6 +82,8 @@ import { templateChildRoutes } from "@pages/account/src/router";
 import { softwareRoutes } from "@pages/software/src/routes";
 // 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
 import { speedTestRoutes } from "@pages/speedtest/src/routes";
+// 生成器货架（@pages/generator）：SSH 密钥生成器是其首个工具，叶子在 /generator/ssh。
+import { createGeneratorRoutes } from "@pages/generator/src/routes";
 // 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口，
 // 后端能力已并入 asynctask-starter（monitor 经 collect→job 传递引入）。
 import { taskRoutes } from "@pages/task/src/routes";
@@ -264,6 +266,11 @@ export const monitorRoutes: RouteConfigsTable[] = [
       },
     ],
   },
+
+  // ==================== 生成器 ====================
+  // 生成器货架（@pages/generator）：SSH 密钥生成器（浏览器本地生成 + 本机命令 +
+  // SSH 配置 + 平台指南四页签），纯前端本地计算、无后端接口，宿主只负责挂路由。
+  ...createGeneratorRoutes(),
 
   // ==================== 网络诊断 ====================
   // 网络测速（@pages/speedtest）：原生 iperf3 测速，一键内网/互联网测速并出报告。
