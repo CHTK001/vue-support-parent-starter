@@ -9,6 +9,7 @@
  * @since 4.0.0.51
  */
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
@@ -28,12 +29,13 @@ interface TimelineItem {
 }
 
 /** 自动刷新档位（秒；0 = 关闭） */
-const REFRESH_OPTIONS: { label: string; value: number }[] = [
-  { label: "关闭", value: 0 },
-  { label: "5 秒", value: 5 },
-  { label: "10 秒", value: 10 },
-  { label: "30 秒", value: 30 },
-];
+const { t } = useI18n();
+const REFRESH_OPTIONS = computed(() => [
+  { label: t("menu.server.scatter.off"), value: 0 },
+  { label: `5 ${t("menu.server.scatter.seconds")}`, value: 5 },
+  { label: `10 ${t("menu.server.scatter.seconds")}`, value: 10 },
+  { label: `30 ${t("menu.server.scatter.seconds")}`, value: 30 },
+]);
 
 /** 排空开关选项 */
 const DRAIN_OPTIONS: { label: string; value: string }[] = [
@@ -852,30 +854,29 @@ async function applyWeight(): Promise<void> {
     <ReCard :radius="12" shadow="never">
       <template #header>
         <div class="sp-head">
-          <span class="card-h">组网态势</span>
-          <span class="sp-scope">本宿主视角</span>
-          <span v-if="sseLive" class="sp-live">实时</span>
+          <span class="card-h">{{ t("menu.server.scatter.title") }}</span>
+          <span class="sp-scope">{{ t("menu.server.scatter.hostView") }}</span>
+          <span v-if="sseLive" class="sp-live">{{ t("menu.server.scatter.live") }}</span>
           <span v-if="healthText" class="sp-scope" :class="{ 'sp-warn': health?.health === 'DOWN' }">{{ healthText }}</span>
-          <span v-if="lastLoadedAt" class="sp-updated">更新于 {{ timeText(lastLoadedAt) }}</span>
+          <span v-if="lastLoadedAt" class="sp-updated">{{ t("menu.server.scatter.updatedAt") }} {{ timeText(lastLoadedAt) }}</span>
           <div class="sp-actions">
-            <span class="sp-refresh-label">自动刷新</span>
+            <span class="sp-refresh-label">{{ t("menu.server.scatter.autoRefresh") }}</span>
             <ReSegmented v-model="refreshSeconds" :options="REFRESH_OPTIONS" />
             <ReButton icon="RefreshRight" :show-text="true" size="small" :loading="loading" @click="load">
-              刷新
+              {{ t("menu.server.scatter.refresh") }}
             </ReButton>
           </div>
         </div>
       </template>
 
       <div v-if="disabled" class="sp-hint">
-        组网管理未启用：在宿主配置中设置 <code>plugin.scatter.management.enabled=true</code> 后重启，
-        即可查看本宿主的组网态势、成员表与服务池。
+        {{ t("menu.server.scatter.disabledHint") }} <code>plugin.scatter.management.enabled=true</code> {{ t("menu.server.scatter.disabledHint2") }}
       </div>
 
       <template v-else>
         <div v-if="errorText" class="sp-error">
-          <span>加载失败：{{ errorText }}</span>
-          <ReButton icon="RefreshRight" :show-text="true" size="small" @click="load">重试</ReButton>
+          <span>{{ t("menu.server.scatter.loadFailed") }}：{{ errorText }}</span>
+          <ReButton icon="RefreshRight" :show-text="true" size="small" @click="load">{{ t("menu.server.scatter.retry") }}</ReButton>
         </div>
 
         <div v-else-if="!loadedOnce && loading" class="sp-skeleton">
@@ -1168,7 +1169,7 @@ async function applyWeight(): Promise<void> {
                   <text :x="n.x" :y="n.y + 34" text-anchor="middle" class="sp-svg-text">{{ shortId(n.serverId) }}</text>
                 </g>
               </svg>
-              <div v-if="topology.nodes.length === 0" class="sp-empty">单节点：服务池内仅本节点</div>
+              <div v-if="topology.nodes.length === 0" class="sp-empty">{{ t("menu.server.scatter.singleNode") }}</div>
             </div>
           </div>
 
@@ -1205,7 +1206,7 @@ async function applyWeight(): Promise<void> {
                   </div>
                 </div>
               </div>
-              <div v-else class="sp-empty">服务池为空</div>
+              <div v-else class="sp-empty">{{ t("menu.server.scatter.poolEmpty") }}</div>
             </div>
 
             <div class="sp-block">
@@ -1222,12 +1223,12 @@ async function applyWeight(): Promise<void> {
                   <span class="sp-tl-text" :title="event.id">{{ event.id }} · {{ event.text }}</span>
                 </div>
               </div>
-              <div v-else class="sp-empty">暂无成员变更（本页打开后开始记录）</div>
+              <div v-else class="sp-empty">{{ t("menu.server.scatter.timelineEmpty") }}</div>
             </div>
           </div>
         </div>
 
-        <div v-else class="sp-empty">暂无组网数据</div>
+        <div v-else class="sp-empty">{{ t("menu.server.scatter.empty") }}</div>
       </template>
     </ReCard>
   </div>
