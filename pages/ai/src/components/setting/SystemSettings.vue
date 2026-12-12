@@ -304,7 +304,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, nextTick, defineAsyncComponent } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch, nextTick, defineAsyncComponent } from 'vue'
 import DefaultModelSettings from './DefaultModelSettings.vue'
 import DecisionModelSettings from './DecisionModelSettings.vue'
 import PaperConfigPanel from './PaperConfigPanel.vue'
