@@ -27,9 +27,10 @@ import {
 } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goTrace } from "../utils/navigation";
-import CopyButton from "../components/CopyButton.vue";
+import { effectiveTraceId } from "../utils/traceId";
+import TraceEventDetail from "../components/TraceEventDetail.vue";
 import LevelTag from "../components/LevelTag.vue";
-import { ReOption, ReLink } from "@repo/ui/re-kit";
+import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 
@@ -305,9 +306,19 @@ function toggleExpand(itemSeq: number): void {
   newErrorCount.value = 0;
 }
 
-/** 详情面板跳链路追踪页（?traceId= 直达） */
-function openTrace(traceId: unknown): void {
-  goTrace(router, String(traceId ?? ""));
+/** 键盘可达：行获焦后 Enter/Space 展开/收起（避免输入控件内触发） */
+function onRowKeydown(event: KeyboardEvent, itemSeq: number): void {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const target = event.target as HTMLElement;
+  if (target.closest("a, button, input, select, textarea, [contenteditable]")) return;
+  event.preventDefault();
+  toggleExpand(itemSeq);
+}
+
+/** 详情面板跳链路追踪页（?traceId= 直达；入参为 effectiveTraceId 口径） */
+function openTrace(traceId: string): void {
+  const id = traceId?.trim() ?? "";
+  if (id) goTrace(router, id);
 }
 
 /** 新日志到达后按开关自动滚动到底部 */
@@ -427,7 +438,12 @@ onBeforeUnmount(() => {
           :key="item.seq"
           class="log-row"
           :class="[`log-row--${normLevel(item.event.level).toLowerCase()}`, { 'is-expanded': expandedSeq === item.seq }]"
+          tabindex="0"
+          role="button"
+          :aria-expanded="expandedSeq === item.seq"
+          :aria-label="`日志行：${item.event.logger || ''} ${item.event.message || ''}`"
           @click="toggleExpand(item.seq)"
+          @keydown="onRowKeydown($event, item.seq)"
         >
           <div class="log-line">
             <span v-if="item.backfill" class="backfill-badge" title="暂停空窗补录">补录</span>
@@ -438,41 +454,7 @@ onBeforeUnmount(() => {
             <span class="log-msg" :title="item.event.message">{{ item.event.message || "-" }}</span>
           </div>
           <div v-if="expandedSeq === item.seq" class="log-detail" @click.stop>
-            <div class="detail-grid">
-              <div class="detail-cell"><label>时间</label><span>{{ formatTs(item.event.ts, true) }}</span></div>
-              <div class="detail-cell"><label>级别</label><span>{{ normLevel(item.event.level) }}</span></div>
-              <div class="detail-cell"><label>应用</label><span>{{ item.event.app || "-" }}</span></div>
-              <div class="detail-cell"><label>实例</label><span>{{ item.event.instance || "-" }}</span></div>
-              <div class="detail-cell"><label>线程</label><span>{{ item.event.thread || "-" }}</span></div>
-              <div class="detail-cell"><label>Logger</label><span>{{ item.event.logger || "-" }}</span></div>
-              <div class="detail-cell detail-cell--trace">
-                <label>链路 traceId</label>
-                <span class="trace-id">{{ item.event.traceId || "-" }}</span>
-                <ReLink
-                  v-if="item.event.traceId"
-                  type="primary"
-                  :underline="false"
-                  class="trace-link"
-                  @click="openTrace(item.event.traceId)"
-                >
-                  查看链路
-                </ReLink>
-              </div>
-            </div>
-            <div class="detail-block">
-              <label>消息</label>
-              <pre>{{ item.event.message || "-" }}</pre>
-              <CopyButton :text="item.event.message || ''" label="消息" />
-            </div>
-            <div v-if="item.event.stacktrace" class="detail-block">
-              <label>堆栈</label>
-              <pre class="detail-stack">{{ item.event.stacktrace }}</pre>
-              <CopyButton :text="item.event.stacktrace || ''" label="堆栈" />
-            </div>
-            <div v-if="item.event.mdc && Object.keys(item.event.mdc).length > 0" class="detail-block">
-              <label>MDC</label>
-              <pre>{{ JSON.stringify(item.event.mdc, null, 2) }}</pre>
-            </div>
+            <TraceEventDetail :event="item.event" :on-open-trace="openTrace" />
           </div>
         </div>
       </div>

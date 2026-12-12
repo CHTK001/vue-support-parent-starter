@@ -12,6 +12,6 @@ const plugin: Plugin = {
 };
 
 export { plugin as install };
-export type { ReTabsContextItem, ReTabsItem };
+export type { ReTabsContextItem, ReTabsItem, ReTabsLayout };
 export type { ReTabsContextMenu, ReTabsExpose } from "./types";
 export default ReTabs;

@@ -60,6 +60,19 @@ const ROOM_FIELDS: ProtocolField[] = [
   { name: 'leaseExpiresMs', label: '端点续期(ms)', type: 'number', placeholder: '30000', defaultValue: '30000' },
   { name: 'removeEmptyRoomMs', label: '空房回收(ms)', type: 'number', placeholder: '240000', defaultValue: '240000' },
 ];
+const COM_FIELDS: ProtocolField[] = [
+  { name: 'device', label: '串口设备', type: 'string', placeholder: 'COM3 或 /dev/ttyUSB0' },
+  { name: 'baudRate', label: '波特率', type: 'number', placeholder: '115200', defaultValue: '115200' },
+  { name: 'dataBits', label: '数据位', type: 'number', placeholder: '8', defaultValue: '8' },
+  { name: 'stopBits', label: '停止位', type: 'number', placeholder: '1', defaultValue: '1' },
+  { name: 'parity', label: '校验位', type: 'string', placeholder: '0=无 1=奇 2=偶', defaultValue: '0' },
+  { name: 'flowControl', label: '流控位掩码', type: 'string', placeholder: '0=关 1=RTS 2=CTS 4=DSR 8=DTR', defaultValue: '0' },
+];
+const COM_PROXY_FIELDS: ProtocolField[] = [
+  { name: 'token', label: 'Agent 认证令牌', type: 'string', placeholder: '留空=新建自动生成 / 编辑保留原令牌' },
+  { name: 'agentTimeoutMs', label: 'Agent 心跳超时(ms)', type: 'number', placeholder: '30000', defaultValue: '30000' },
+  { name: 'device', label: '展示设备名（可选）', type: 'string', placeholder: '仅页面显示，不打开串口' },
+];
 const currentProtocol = computed(() => props.protocols.find(p => p.alias === form.value.protocol));
 const protocolFields = computed(() => {
   const fields: ProtocolField[] = [];
@@ -67,6 +80,8 @@ const protocolFields = computed(() => {
   if (form.value.protocol === 'sip') fields.push(...SIP_FIELDS);
   if (form.value.protocol === 'frp') fields.push(...FRP_FIELDS);
   if (form.value.protocol === 'room') fields.push(...ROOM_FIELDS);
+  if (form.value.protocol === 'com') fields.push(...COM_FIELDS);
+  if (form.value.protocol === 'com-proxy') fields.push(...COM_PROXY_FIELDS);
   if (['http', 'https', 'http2'].includes(form.value.protocol)) fields.push(...COMMON_FIELDS);
   for (const p of currentProtocol.value?.params ?? []) {
     if (!fields.some(f => f.name === p.name)) fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options, defaultValue: p.defaultValue });

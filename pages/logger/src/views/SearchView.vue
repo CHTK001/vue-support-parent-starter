@@ -579,21 +579,7 @@ presetFromRoute();
                 </ReButton>
               </div>
               <div v-if="isExpanded(row)" class="log-view-row__detail">
-                <TraceEventDetail :event="row as unknown as LoggerEvent" />
-                <div class="log-view-row__trace-actions">
-                  <ReLink
-                    v-if="effectiveTraceId(row as LoggerEvent)"
-                    type="primary"
-                    underline="never"
-                    class="trace-link"
-                    aria-label="查看链路"
-                    title="查看链路"
-                    @click.stop="goTrace(effectiveTraceId(row as LoggerEvent))"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.5" /><circle cx="17" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /><path d="m9.3 11 5.3-3M9.3 13l5.3 3" /></svg>
-                    <span class="sr-only">查看链路</span>
-                  </ReLink>
-                </div>
+                <TraceEventDetail :event="row as unknown as LoggerEvent" :on-open-trace="goTrace" />
               </div>
             </article>
           </template>

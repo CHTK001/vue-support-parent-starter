@@ -9,12 +9,14 @@
  * event 为空时渲染占位空态（流程图尚未选中节点的场景）。
  */
 import LevelTag from "./LevelTag.vue";
+import CopyButton from "./CopyButton.vue";
 import { formatTs } from "../utils/format";
+import { effectiveTraceId, traceProviderOf } from "../utils/traceId";
 import type { LoggerEvent } from "../api/logger";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 
-defineProps<{
+const props = defineProps<{
   /** 事件本体；空时渲染占位 */
   event?: LoggerEvent | null;
   /** 所属链路 id（展示用；缺省回落事件自身 traceId） */
@@ -23,6 +25,8 @@ defineProps<{
   relativeMs?: number;
   /** 与链路内上一条事件的间隔（毫秒）；未提供不渲染 */
   gapMs?: number | null;
+  /** 提供时在标识行渲染「查看链路」入口（检索/控制台页用；链路页本身不传） */
+  onOpenTrace?: (traceId: string) => void;
 }>();
 
 /** 相对 / 间隔毫秒 → 人类可读（<=1s 显示毫秒，否则秒，保留两位） */
@@ -71,10 +75,12 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
       <div class="detail-item">
         <span class="detail-label">Logger Trace ID</span>
         <span class="mono">{{ traceId || event.traceId || "-" }}</span>
+        <CopyButton v-if="traceId || event.traceId" :text="String(traceId || event.traceId || '')" label="Trace ID" />
       </div>
       <div v-if="event.skywalkingTraceId" class="detail-item">
         <span class="detail-label">SkyWalking Trace ID</span>
         <span class="mono">{{ event.skywalkingTraceId }}</span>
+        <CopyButton :text="String(event.skywalkingTraceId)" label="SkyWalking Trace ID" />
       </div>
       <div v-if="event.skywalkingSegmentId" class="detail-item">
         <span class="detail-label">SkyWalking Segment ID</span>
@@ -87,11 +93,21 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
       <div v-if="event.otelTraceId" class="detail-item">
         <span class="detail-label">OTel Trace ID</span>
         <span class="mono">{{ event.otelTraceId }}</span>
+        <CopyButton :text="String(event.otelTraceId)" label="OTel Trace ID" />
       </div>
       <div v-if="event.otelSpanId" class="detail-item">
         <span class="detail-label">OTel Span ID</span>
         <span class="mono">{{ event.otelSpanId }}</span>
       </div>
+      <button
+        v-if="onOpenTrace && effectiveTraceId(event)"
+        type="button"
+        class="detail-trace-link"
+        :title="`查看链路（${traceProviderOf(event) || 'logger'}）`"
+        @click="onOpenTrace(effectiveTraceId(event))"
+      >
+        查看链路 →
+      </button>
       <div v-if="relativeMs !== undefined" class="detail-item">
         <span class="detail-label">相对首条</span>
         <span class="mono">+{{ msLabel(relativeMs) }}</span>
@@ -187,5 +203,20 @@ function mdcEntries(event?: LoggerEvent | null): Array<[string, string]> {
 
 .mdc-chip {
   font-family: var(--font-mono);
+}
+
+.detail-trace-link {
+  margin-top: 8px;
+  padding: 2px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  background: var(--bg-card);
+  color: var(--brand-500);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.detail-trace-link:hover {
+  background: var(--brand-50);
 }
 </style>

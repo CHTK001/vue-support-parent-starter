@@ -37,6 +37,8 @@ export interface ServerNodeFormModel {
 export interface ServerNodeFormFacts {
   /** 该协议是否必须提供后端地址（ProtocolMeta.requiresBackend） */
   requiresBackend: boolean;
+  /** 协议别名（串口类协议据此加 device/超时校验；缺省按 form.protocol） */
+  protocol?: string;
 }
 
 /** 校验结果 */
@@ -78,6 +80,22 @@ export function validateServerNodeForm(
     const port = form.config?.backendPort;
     if (!isFilled(host) || !isFilled(port)) {
       return { ok: false, message: '代理类服务必须填写后端地址与后端端口' };
+    }
+  }
+  const protocol = String(facts.protocol ?? form.protocol ?? '').trim().toLowerCase();
+  if (protocol === 'com') {
+    if (!isFilled(form.config?.device)) {
+      return { ok: false, message: '本机串口服务必须填写串口设备（如 COM3）' };
+    }
+    const baudRate = form.config?.baudRate;
+    if (isFilled(baudRate) && (!Number.isFinite(Number(baudRate)) || Number(baudRate) <= 0)) {
+      return { ok: false, message: '波特率必须为正数' };
+    }
+  }
+  if (protocol === 'com-proxy') {
+    const timeout = form.config?.agentTimeoutMs;
+    if (isFilled(timeout) && (!Number.isFinite(Number(timeout)) || Number(timeout) <= 0)) {
+      return { ok: false, message: 'Agent 心跳超时必须为正数（毫秒）' };
     }
   }
   const names = form.filters.map(f => f.name);

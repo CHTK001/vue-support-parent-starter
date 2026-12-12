@@ -152,6 +152,10 @@
             <span class="mono">{{ s.id }}</span>
             <span class="screen-name">{{ s.name }}</span>
             <span class="mono">{{ s.width }} × {{ s.height }}</span>
+            <span v-if="selectedScreenId === s.id" class="screen-current">当前</span>
+            <ReButton size="small" plain :loading="selectingScreenId === s.id" @click="onSelectScreen(s.id)">
+              切换
+            </ReButton>
           </div>
           <div v-if="!screens.length" class="empty-mini">
             {{ screenLoading ? '枚举中…' : '没有可用的桌面源（后端未提供采集实现时恒为空）' }}
@@ -653,10 +657,12 @@ import ReButton from '@repo/ui/re-button';
     clearLog()
 
     try {
-      const session = await createControlSession({ sessionId: form.sessionId, peerId: form.peerId })
+      const session = await createControlSession({ sessionId: form.sessionId, peerId: currentPeerId() })
+      sessionToken.value = session.sessionToken || ''
       addLog('ok', `[session] created: ${JSON.stringify(session)}`)
     } catch (e) {
-      // 会话创建失败（如后端未提供）时仍继续，信令端点本身可协商
+      // 会话创建失败（如后端未提供）时仍继续，信令端点本身可协商（回退全局令牌）
+      sessionToken.value = ''
       addLog('warn', `[session] create fail (ignored): ${String(e)}`)
     }
 
@@ -688,11 +694,11 @@ import ReButton from '@repo/ui/re-button';
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)
       addLog('ok', '[sdp] offer created')
-      sendSignaling({ peerId: form.sessionId, type: 'offer', payload: String(offer.sdp ?? '') })
+      sendSignaling({ sessionId: form.sessionId, peerId: currentPeerId(), type: 'offer', payload: String(offer.sdp ?? '') })
       offerSent = true
       // 发送 offer 前缓存的 ICE 候选
       for (const candidate of pendingCandidates) {
-        sendSignaling({ peerId: form.sessionId, type: 'ice-candidate', payload: JSON.stringify(candidate) })
+        sendSignaling({ sessionId: form.sessionId, peerId: currentPeerId(), type: 'ice-candidate', payload: JSON.stringify(candidate) })
       }
       pendingCandidates = []
       controls.connecting = false
@@ -789,9 +795,28 @@ import ReButton from '@repo/ui/re-button';
         form.wsUrl = cfg.wsUrl
       }
       signalingToken.value = cfg?.token || ''
-      addLog('ok', `[config] signaling ${form.wsUrl}`)
+      iceServers.value = cfg?.iceServers ?? []
+      selectedScreenId.value = cfg?.selectedScreenId ?? null
+      addLog('ok', `[config] signaling ${form.wsUrl} running=${cfg?.running} ice=${iceServers.value.length}`)
     } catch (e) {
       addLog('warn', `[config] load fail: ${String(e)}`)
+    }
+  }
+
+  /** 选择要采集的屏幕（全局生效；已连接时后端会立即切换采集源） */
+  async function onSelectScreen(screenId: string): Promise<void> {
+    if (selectingScreenId.value) return
+    selectingScreenId.value = screenId
+    try {
+      await selectControlScreen(screenId)
+      selectedScreenId.value = screenId
+      ElMessage.success(`已切换到屏幕 ${screenId}`)
+      addLog('ok', `[screen] selected: ${screenId}`)
+    } catch (e) {
+      addLog('warn', `[screen] select fail: ${String(e)}`)
+      ElMessage.error(`切换屏幕失败: ${String(e)}`)
+    } finally {
+      selectingScreenId.value = null
     }
   }
 
@@ -1401,6 +1426,11 @@ import ReButton from '@repo/ui/re-button';
   .screen-name {
     flex: 1;
     color: var(--c-text);
+  }
+
+  .screen-current {
+    font-size: 11px;
+    color: var(--c-ok);
   }
 
   /* ── 日志抽屉 ────────────────────────────── */

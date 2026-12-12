@@ -14,6 +14,7 @@
  * @since 4.0.0
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import ReTab from "../ReTab";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import ReContextMenu from "../ReContextMenu/ReContextMenu.vue";
 import type { ReContextMenuItem } from "../ReContextMenu/types";
@@ -83,6 +84,12 @@ const props = withDefaults(
   },
 );
 
+const resolvedLayout = computed<"el" | "idea" | "capsule" | "underline">(() => {
+  const layout = props.layout;
+  if (layout === "idea" || layout === "capsule" || layout === "underline") return layout;
+  return "el";
+});
+
 /** 需要轻量页签外观时委托 ReTab 承载（ReTabs 不再复制 capsule/underline 的样式块） */
 const isLightLayout = computed(() => resolvedLayout.value === "capsule" || resolvedLayout.value === "underline");
 
@@ -91,13 +98,6 @@ function onLightChange(name: string): void {
   if (!tab || tab.disabled) return;
   emit("update:modelValue", name);
 }
-const resolvedLayout = computed<"el" | "idea">(() => (props.layout === "idea" ? "idea" : "el"));
-
-const resolvedLayout = computed<"el" | "idea" | "capsule" | "underline">(() => {
-  const layout = props.layout;
-  if (layout === "idea" || layout === "capsule" || layout === "underline") return layout;
-  return "el";
-});
 
 const emit = defineEmits<{
   (e: "update:modelValue", name: string, event?: MouseEvent): void;
@@ -451,7 +451,25 @@ function statusClass(status?: string | null): string {
 </script>
 
 <template>
+  <ReTab
+    v-if="isLightLayout"
+    v-bind="$attrs"
+    :layout="resolvedLayout"
+    :tabs="tabs"
+    :model-value="modelValue"
+    :nav-only="headerOnly"
+    :stretch="false"
+    @update:model-value="onLightChange"
+  >
+    <template v-if="!headerOnly" #default>
+      <div v-for="tab in tabs" :key="tab.name">
+        <slot v-if="isMounted(tab)" :tab="tab" />
+      </div>
+    </template>
+    <template v-if="$slots.tab" #tab="slotProps"><slot name="tab" v-bind="slotProps" /></template>
+  </ReTab>
   <div
+    v-else
     ref="rootRef"
     class="re-tabs re-tags"
     :class="[`re-tabs--${size}`, `re-tags--${resolvedLayout}`, { 'is-small': size === 'small', 'is-mini': size === 'mini', 'is-bottom': position === 'bottom', 'is-header-only': headerOnly }]"
