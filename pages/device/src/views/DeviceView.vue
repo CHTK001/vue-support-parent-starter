@@ -262,6 +262,7 @@
           <template #default="{ tab }">
             <!-- ============ 设备资产：台账列表 + 批量工具条 + 底部信息条 ============ -->
             <div v-if="tab.name === ASSETS_TAB" class="da-assets">
+              <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="reloadAssets" />
               <!-- 台账工具条：左侧是概览 / 批量操作，右侧固定「卡片 / 表格」视图切换 -->
               <div class="da-batch" :class="{ 'is-batch': selection.length > 0 }">
                 <div class="da-batch__left">
@@ -821,6 +822,7 @@ import ReScrollbar from '@repo/ui/re-scrollbar'
 import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
 import ReButton from '@repo/ui/re-button'
 import ReButtonGroup from '@repo/ui/re-button-group'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReTable from '@repo/ui/re-table'
 import type {
   ReTableCellClickPayload,
@@ -897,6 +899,8 @@ const orgTree = ref<OrgNode[]>([])
 const groups = ref<DeviceGroupNode[]>([])
 const assignments = ref<Array<{ deviceId: string; groupId: string }>>([])
 const loading = ref(false)
+/** 台账分页加载失败文案（空串表示正常）；失败时常驻错误条而非只弹一闪 toast */
+const loadError = ref('')
 const selection = ref<DeviceInfo[]>([])
 
 /** 台账视图：B 版默认卡片台账，可切回表格 */
@@ -1838,6 +1842,7 @@ const pageParams = computed<DevicePageQuery>(() => {
 
 /** 远程 loader：ReTable 交出页码/条数，页面拼参数；数据同时写回 rows（给卡片筛选用） */
 async function pageLoader(params: ReTableLoadParams): Promise<RePageResult<Record<string, unknown>>> {
+  loadError.value = ''
   try {
     const res = await deviceApi.page({ ...pageParams.value, pageNo: params.page, pageSize: params.pageSize })
     const raw = (res as unknown as { data?: DeviceInfo[]; records?: DeviceInfo[] }).data
@@ -1850,7 +1855,7 @@ async function pageLoader(params: ReTableLoadParams): Promise<RePageResult<Recor
   } catch (err) {
     rows.value = []
     syncPicked([])
-    message.error('加载设备列表失败：' + errorText(err))
+    loadError.value = '加载设备列表失败：' + errorText(err)
     return { total: 0 }
   }
 }
@@ -3014,6 +3019,20 @@ async function fetchGroups() {
 
 function refreshAll() {
   fetchAll()
+}
+
+/** 错误条重试：表格走 ReTable reload，卡片走同一 loader 首页 */
+async function reloadAssets(): Promise<void> {
+  loading.value = true
+  try {
+    if (viewMode.value === 'table') {
+      await tableRef.value?.reload()
+    } else {
+      await pageLoader({ page: 1, pageSize: PAGE_SIZE, params: {} })
+    }
+  } finally {
+    loading.value = false
+  }
 }
 
 /** 设备大屏：工作区页签（左侧拖拽画面源组合），不再用弹窗 */
