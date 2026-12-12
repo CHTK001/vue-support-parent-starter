@@ -141,17 +141,18 @@ function openManage(): void { void router.push("/datalake/services"); }
       </div>
     </div>
 
-    <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
-    <div v-if="notEnabled" class="dl-ov-empty">
-      <ElEmpty description="数据湖服务未启用（/v2/datalake 404）" :image-size="100" />
-    </div>
-    <div v-else-if="!merged.length && !loading" class="dl-ov-empty">
-      <ElEmpty description="还没有服务；先在服务管理里创建一个「采集器 + 管线」的服务" :image-size="100">
-        <ElButton type="primary" @click="openManage">去创建服务</ElButton>
-      </ElEmpty>
-    </div>
+    <div class="dl-ov-body">
+      <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
+      <div v-if="notEnabled" class="dl-ov-empty">
+        <ElEmpty description="数据湖服务未启用（/v2/datalake 404）" :image-size="100" />
+      </div>
+      <div v-else-if="!merged.length && !loading" class="dl-ov-empty">
+        <ElEmpty description="还没有服务；先在服务管理里创建一个「采集器 + 管线」的服务" :image-size="100">
+          <ElButton type="primary" @click="openManage">去创建服务</ElButton>
+        </ElEmpty>
+      </div>
 
-    <div v-else class="dl-ov-grid">
+      <div v-else class="dl-ov-grid">
       <section v-for="item in graphs" :key="item.service.id" class="dl-ov-card">
         <header class="dl-ov-card-head">
           <div class="dl-ov-card-title">
@@ -186,17 +187,14 @@ function openManage(): void { void router.push("/datalake/services"); }
           <span v-if="item.service.runtime?.lastEventAt">最近 <ReTime :value="item.service.runtime.lastEventAt" relative /></span>
         </footer>
       </section>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dl-overview { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; color: var(--text-primary); }
-.dl-ov-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; flex: 0 0 auto; }
-.dl-ov-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.dl-ov-title h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
-.dl-ov-title span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-ov-actions { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.dl-overview { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-ov-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .dl-ov-updated { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(900px, 1fr)); gap: var(--space-4); }
 .dl-ov-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); display: flex; flex-direction: column; overflow: hidden; }

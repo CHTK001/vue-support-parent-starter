@@ -1442,6 +1442,186 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     if (commandWindow) commandWindow.hidden = false;
     if (host && panel) host.appendChild(panel);
   }
+
+  /* ---- live ComClient (PC proxy / local ComServer) ------------------- */
+  const liveParams = new URLSearchParams(location.search);
+  const liveWs = liveParams.get('ws');
+  const liveDevice = liveParams.get('device') || 'COM';
+  const textEncoder = new TextEncoder();
+  const textDecoder = new TextDecoder();
+  let liveClient = null;
+  let liveNo = 0;
+  let liveLast = 0;
+  let liveRx = 0;
+  let liveTx = 0;
+
+  const stateEl = document.querySelector('.statusbar .state');
+  const rxTxEl = Array.from(document.querySelectorAll('.statusbar > span'))
+    .find(el => el.textContent.trim().startsWith('RX'));
+  const clock = ms => {
+    const d = new Date(ms);
+    const p = (n, w = 2) => String(n).padStart(w, '0');
+    return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+  };
+  const liveState = (state, detail) => {
+    if (!stateEl) return;
+    const names = { open: 'Open', disconnected: 'Disconnected', closed: 'Closed', failed: 'Failed' };
+    stateEl.textContent = `${liveDevice} · ${names[state] || state}`;
+    stateEl.className = `state ${state}`;
+    if (detail) liveLine('info', detail);
+  };
+  const liveLine = (kind, text) => {
+    if (!log || !text) return;
+    const now = Date.now();
+    const delta = liveLast ? `+${Math.max(0, now - liveLast).toFixed(0)}ms` : '+0.0ms';
+    liveLast = now;
+    const line = document.createElement('div');
+    line.className = `line ${kind}`;
+    const no = ++liveNo;
+    line.innerHTML = `<button type="button" class="bm" aria-label="Bookmark line ${no}">☆</button>`
+      + `<span class="ln" aria-hidden="true">${no}</span>`
+      + `<span class="ts">[${clock(now)}] </span>`
+      + `<span class="delta">${delta} </span>`;
+    const body = document.createElement('span');
+    body.textContent = text;
+    line.appendChild(body);
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+    if (kind === 'rx') liveRx += text.length;
+    if (kind === 'tx') liveTx += text.length;
+    if (rxTxEl) rxTxEl.textContent = `RX ${liveRx} · TX ${liveTx}`;
+  };
+  const hexBytes = text => {
+    const digits = text.replace(/[^0-9a-fA-F]/g, '');
+    if (!digits.length || digits.length % 2) return null;
+    const out = new Uint8Array(digits.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(digits.slice(i * 2, i * 2 + 2), 16);
+    return out;
+  };
+  const endingOf = select => {
+    const value = select?.value ?? '\\r\\n';
+    return { 'None': '', '\\n': '\n', '\\r\\n': '\r\n', '\\r': '\r' }[value] ?? '\r\n';
+  };
+  const applySignals = signals => {
+    const dtr = document.querySelector('.signal.out[title^="DTR"]');
+    const rts = document.querySelector('.signal.out[title^="RTS"]');
+    const setOut = (button, on) => {
+      if (!button) return;
+      button.classList.toggle('on', on === true);
+      button.classList.toggle('off', on === false);
+      button.classList.toggle('unknown', on == null);
+    };
+    if (signals.dtr !== undefined) setOut(dtr, signals.dtr);
+    if (signals.rts !== undefined) setOut(rts, signals.rts);
+    const lamps = Array.from(document.querySelectorAll('.signal.in'));
+    const setLamp = (name, value) => {
+      const lamp = lamps.find(el => el.textContent.trim() === name);
+      if (!lamp) return;
+      lamp.classList.toggle('on', value === true);
+      lamp.classList.toggle('off', value === false);
+      lamp.classList.toggle('unknown', value == null);
+    };
+    setLamp('CTS', signals.cts);
+    setLamp('DSR', signals.dsr);
+    setLamp('RI', signals.ri);
+    setLamp('CD', signals.cd);
+  };
+  const showApproval = request => {
+    if (!approvalBox) return;
+    const tool = approvalBox.querySelector('.approval-tool');
+    if (tool) tool.textContent = request.tool || 'io.write';
+    const detail = approvalBox.querySelector('.approval-detail');
+    if (detail) detail.textContent = request.detail || '';
+    approvalBox.dataset.requestId = String(request.id ?? '');
+    approvalBox.hidden = false;
+  };
+  const answerApproval = button => {
+    const id = Number(approvalBox?.dataset.requestId || 0);
+    const text = button.textContent.trim();
+    const decision = text.includes('Allow for') ? 'session' : text === 'Deny' ? 'deny' : 'once';
+    if (liveClient && id) liveClient.approve(id, decision);
+    if (approvalBox) approvalBox.hidden = true;
+  };
+  document.querySelectorAll('.approval-actions button').forEach(button => {
+    button.addEventListener('click', () => answerApproval(button));
+  });
+
+  const sendNow = () => {
+    if (!liveClient || liveClient.state !== 'open') return;
+    const input = document.querySelector('.send-input');
+    if (!input || !input.value) return;
+    const hex = document.querySelector('.send-controls .check input')?.checked === true;
+    const bytes = hex ? hexBytes(input.value) : textEncoder.encode(input.value + endingOf(document.querySelector('.send-controls select')));
+    if (!bytes) return;
+    liveClient.write(bytes);
+    liveLine('tx', input.value);
+  };
+  document.querySelector('.send-panel')?.addEventListener('submit', event => {
+    event.preventDefault();
+    sendNow();
+  });
+  document.querySelector('.send-input')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      sendNow();
+    }
+  });
+
+  document.querySelectorAll('.command-send').forEach(button => {
+    button.addEventListener('click', () => {
+      if (!liveClient || liveClient.state !== 'open') return;
+      const text = button.querySelector('.command-text')?.textContent || button.getAttribute('title') || '';
+      if (!text) return;
+      const hex = text.startsWith('hex ');
+      const bytes = hex ? hexBytes(text.slice(4)) : textEncoder.encode(text + '\r\n');
+      if (!bytes) return;
+      liveClient.write(bytes);
+      liveLine('tx', text);
+    });
+  });
+
+  const toggleSignal = (button, key) => {
+    if (!liveClient || liveClient.state !== 'open' || !button) return;
+    const on = !button.classList.contains('on');
+    button.classList.toggle('on', on);
+    button.classList.toggle('off', !on);
+    liveClient.setSignals({ [key]: on });
+  };
+  document.querySelector('.signal.out[title^="DTR"]')?.addEventListener('click', event => {
+    toggleSignal(event.currentTarget, 'dtr');
+  });
+  document.querySelector('.signal.out[title^="RTS"]')?.addEventListener('click', event => {
+    toggleSignal(event.currentTarget, 'rts');
+  });
+  document.querySelector('.signal.out[title^="Send a BREAK"]')?.addEventListener('click', () => {
+    if (liveClient?.state === 'open') liveClient.sendBreak(250);
+  });
+
+  async function startLive() {
+    log.innerHTML = '';
+    liveNo = 0;
+    liveLast = 0;
+    liveRx = 0;
+    liveTx = 0;
+    try {
+      const { ComClient } = await import('./comClient.js');
+      const client = new ComClient(liveWs);
+      liveClient = client;
+      client.on('state', payload => liveState(payload.state, payload.error));
+      client.on('data', bytes => {
+        const text = textDecoder.decode(bytes, { stream: true });
+        if (text) liveLine('rx', text);
+      });
+      client.on('signals', applySignals);
+      client.on('error', error => liveLine('info', error.message || 'serial error'));
+      client.on('approval', showApproval);
+      await client.connect();
+      liveState('open');
+    } catch (error) {
+      liveState('failed', String(error?.message || error));
+    }
+  }
+  if (liveWs) void startLive();
 </script>
 </body>
 </html>

@@ -1320,8 +1320,9 @@
     <!-- 复制实时进度：复用全局过程任务浮层（右下角、可最小化、终端流水），
          粘贴即出现，成功两秒后自动消失，失败留在原地给「重试」 -->
     <Teleport to="body">
-      <ReProcessTask
+      <ReProgressDialog
         v-if="copyProcessTasks.length"
+        layout="floating"
         :tasks="copyProcessTasks"
         @close="dismissCopyTask"
       >
@@ -1355,7 +1356,7 @@
             重试
           </button>
         </template>
-      </ReProcessTask>
+      </ReProgressDialog>
     </Teleport>
 
     <!-- 结构同步（Navicat 复刻：选择源/目标 → 比较 → 差异 → 部署执行，SSE 实时日志） -->
@@ -2597,7 +2598,7 @@ import { isJdbcFamilyType } from "../../jdbcTypes";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableContextMenuItem } from "@repo/ui/re-table";
 import ReContextMenu from "@repo/ui/re-context-menu";
-import ReProcessTask from "@repo/ui/re-process-task";
+import ReProgressDialog from "@repo/ui/re-progress-dialog";
 import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import type { ProgressSnapshot } from "@repo/ui/re-progress-dialog";
 import { ReFormItem, ReOption, ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";

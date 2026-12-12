@@ -42,9 +42,10 @@ export default createVite({
         rewrite: (p) => p.replace(/^\/api/, ""),
         ...withoutBrowserOrigin,
       },
-      // 文件回显：商品图片等由 common-service 的本地文件服务返回 /v2/file/view/{bucket}/{name}，
-      // 与 API 同源部署时由 nginx 直转；dev 下必须显式代理，否则 <img> 一律 404（不剥前缀）。
-      "/v2/file": {
+      // /v2：登录、菜单、引导设置等平台端点（不剥前缀）。缺这条时 /v2/user/login 会 404，
+      // 关闭 local-admin-fallback 后必须走真实登录，因此 dev 必须代理 /v2。
+      // 商品图片等 /v2/file/view/** 同属此前缀，一并覆盖。
+      "/v2": {
         target: apiTarget,
         changeOrigin: true,
         ...withoutBrowserOrigin,

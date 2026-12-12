@@ -9,7 +9,7 @@
  * @author CH
  * @since 4.0.0.42
  */
-import ReProcessTask from "@repo/ui/components/ReProcessTask/ReProcessTask.vue";
+import ReProgressDialog from "@repo/ui/re-progress-dialog";
 import { getProcessTasks, removeTask } from "@pages/server/src/utils/processTasks";
 
 const tasks = getProcessTasks();
@@ -17,6 +17,6 @@ const tasks = getProcessTasks();
 
 <template>
   <Teleport to="body">
-    <ReProcessTask v-if="tasks.length" :tasks="tasks" @close="removeTask" />
+    <ReProgressDialog v-if="tasks.length" layout="floating" :tasks="tasks" @close="removeTask" />
   </Teleport>
 </template>

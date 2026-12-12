@@ -26,17 +26,24 @@ const sourceOverrides: Record<string, string> = {
   ReLayoutTags: 'ReLayoutTabs/ReLayoutTabs.vue',
 }
 
-function sourceFile(name: string) {
-  if (sourceOverrides[name]) return path.join(componentRoot, sourceOverrides[name])
+function sourceFile(name: string): string | null {
+  if (sourceOverrides[name]) {
+    const override = path.join(componentRoot, sourceOverrides[name])
+    return fs.existsSync(override) ? override : null
+  }
   const entry = path.join(componentRoot, name, 'index.ts')
   if (fs.existsSync(entry)) {
     const implementation = read(entry).match(/(?:from\s*|import\s*\(?\s*)["'](\.\/[^"']+\.vue)["']/)?.[1]
-    if (implementation) return path.resolve(path.dirname(entry), implementation)
+    if (implementation) {
+      const resolved = path.resolve(path.dirname(entry), implementation)
+      if (fs.existsSync(resolved)) return resolved
+    }
   }
   const candidates = [`${name}/${name}.vue`, `${name}/index.vue`, `${name}/theme/default/${name}.vue`, `${name}/theme/koi/${name}.vue`, `${name}/${name}.ts`, `${name}/index.ts`]
   const file = candidates.map(candidate => path.join(componentRoot, candidate)).find(candidate => fs.existsSync(candidate))
-  if (!file) throw new Error(`[template-component-docs] 找不到 ${name} 的公开实现`)
-  return file
+  // 实现文件被删除 / 改名（其它会话在途）时返回 null 由调用方跳过：
+  // 单个组件缺失不该让整个文档站 500，跳过并打印清单即可。
+  return file ?? null
 }
 
 export function componentDocsPlugin(): Plugin {
@@ -53,21 +60,28 @@ export function componentDocsPlugin(): Plugin {
       if (new Set(names).size !== names.length) {
         throw new Error(`[template-component-docs] install.ts 出现重复组件：${names.filter((name, index) => names.indexOf(name) !== index).join(', ')}`)
       }
-      const sources = names.map(sourceFile)
+      const resolved = names.map((name) => ({ name, file: sourceFile(name) }))
+      const skipped = resolved.filter((item) => !item.file).map((item) => item.name)
+      if (skipped.length) {
+        // 其它会话删改实现文件时跳过该组件，不让整站 500（只在终端提示）
+        this.warn(`[template-component-docs] 跳过缺少实现文件的组件：${skipped.join(', ')}`)
+      }
+      const usable = resolved.filter((item): item is { name: string; file: string } => !!item.file)
+      const sources = usable.map((item) => item.file)
       const reader = createContractReader(repo, sources)
-      const docs = names.map((name, index) => reader(name, sources[index]))
+      const docs = usable.map((item, index) => reader(item.name, sources[index]))
       reader.dependencies.forEach(watch)
       for (const file of sources) {
         const directory = path.dirname(file)
         for (const readme of [path.join(directory, 'readme.md'), path.join(directory, 'README.md')]) if (fs.existsSync(readme)) watch(readme)
       }
-      for (const name of names) for (const filename of ['readme.md', 'README.md']) {
-        const file = path.join(componentRoot, name, filename)
+      for (const item of usable) for (const filename of ['readme.md', 'README.md']) {
+        const file = path.join(componentRoot, item.name, filename)
         if (fs.existsSync(file)) watch(file)
       }
-      const entries = names.map((name, index) => {
-        const exact = name === 'ReKit' ? path.join(componentRoot, name, 'index.ts') : sources[index]
-        return `${JSON.stringify(name)}: () => import(${JSON.stringify(exact.replaceAll('\\', '/'))})`
+      const entries = usable.map((item, index) => {
+        const exact = item.name === 'ReKit' ? path.join(componentRoot, item.name, 'index.ts') : sources[index]
+        return `${JSON.stringify(item.name)}: () => import(${JSON.stringify(exact.replaceAll('\\', '/'))})`
       })
       return `export const components = {${entries.join(',')}}; export default ${JSON.stringify(docs)}`
     },

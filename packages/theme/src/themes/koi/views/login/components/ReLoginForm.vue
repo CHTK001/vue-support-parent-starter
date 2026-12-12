@@ -1068,15 +1068,15 @@ async function handleSecondFactorSend() {
 async function handleSecondFactorComplete() {
   const challenge = secondFactor.value;
   if (!challenge || Date.now() >= challenge.expiresAt || verifyingSecondFactor.value || sendingSecondFactor.value) return;
-  if (!matchesCodeLength(secondFactorCode.value.trim(), challenge.codeLength)) {
-    secondFactorError.value = `请输入${challenge.codeLength}位短信验证码`;
+  if (!secondFactorCodeValid(secondFactorCode.value.trim().toUpperCase(), challenge.codeLength)) {
+    secondFactorError.value = `请输入${challenge.codeLength}位${secondFactorIsEmail.value ? "邮箱" : "短信"}验证码`;
     secondFactorInput.value?.focus();
     return;
   }
   verifyingSecondFactor.value = true;
   secondFactorError.value = "";
   try {
-    const response = await completeSecondFactor(challenge.challengeToken, secondFactorCode.value.trim());
+    const response = await completeSecondFactor(challenge.challengeToken, secondFactorCode.value.trim().toUpperCase());
     if (disposed || secondFactor.value !== challenge) return;
     if (!response.data?.accessToken || response.data.secondFactor || response.data.bindToken) throw new Error(response.msg || "二次认证未通过，请重新登录或重试验证码");
     await acceptLoginResult(response.data, continuation);

@@ -82,9 +82,12 @@ import { templateChildRoutes } from "@pages/account/src/router";
 import { softwareRoutes } from "@pages/software/src/routes";
 // 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
 import { speedTestRoutes } from "@pages/speedtest/src/routes";
+// 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口，
+// 后端能力已并入 asynctask-starter（monitor 经 collect→job 传递引入）。
+import { taskRoutes } from "@pages/task/src/routes";
 // 采集与调度通过独立 /collect/api 代理访问各自后端，统一归采集管理。
 // 已移除的其它包（留档）：
-//   - achievement / message / signin / task；
+//   - achievement / message / signin；
 //   - 本次再移除 @pages/system（systemRoutes 与下方「日志管理」分组）。
 //
 // 移除 @pages/system 的判据（实测，不是估计）：monitor 后端
@@ -290,6 +293,9 @@ export const monitorRoutes: RouteConfigsTable[] = [
 
   // 软件资源维护（软件目录 / 目录 / 版本 / 提供商 / 配置 / 任务）
   ...softwareRoutes,
+
+  // 任务派发：/task 分组 + /task/dispatch 叶子（接口 /v2/taskdistribution）
+  ...taskRoutes,
 
   // 可视化大屏展厅：/bigscreen 单页（七屏在页内目录 + 舞台切换），默认不进侧边栏。
   // 纯前端展示模块，无后端接口依赖；屏幕源码与拼装引擎都在 @pages/bigscreen 包内。
@@ -608,8 +614,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
   //   - message：monitor 只有 send/log/template/站内信，没有 pages/message 需要的
   //     provider CRUD 与 channel/list；provider 实现所在的 message-starter 与 system-starter
   //     同名 Bean 冲突，不能同进程引入；
-  //   - task：任务派发能力已并入 spring-support-asynctask-starter；monitor 经 collect→job 已具备
-  //     /v2/taskdistribution，但任务派发页（@pages/task）仍未挂载，需要时再接路由；
+  //   - achievement / message / signin；
   //   - job 的调度控制台现走 /collect/api/v2/scheduler，交由独立调度节点提供。
   //
 

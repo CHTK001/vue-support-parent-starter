@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { onActivated, onMounted, ref } from "vue";
 import { ElButton, ElEmpty, ElTag } from "element-plus";
-import { Delete, Plus, Refresh, VideoPause, VideoPlay } from "@element-plus/icons-vue";
+import { Delete, Plus, VideoPause, VideoPlay } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRouter } from "vue-router";
+import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import type { DlService } from "../types/datalake";
 
@@ -83,27 +84,25 @@ onActivated(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-service-manage" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="dl-sm-toolbar">
-      <div>
-        <h2>服务管理</h2>
-        <span>一个服务 = 采集器 + 一条管线（编排 / Sink）+ 订阅；启停即采集器实例生命周期</span>
+  <div class="dl-service-manage data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
+      <div class="workspace-tools__actions">
+        <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
+        <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
       </div>
-      <div class="dl-sm-actions">
-        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新服务" @click="load" />
+    </div>
+
+    <div class="dl-sm-body">
+      <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
+      <div v-else-if="loadError" class="dl-sm-empty">
+        <ElEmpty :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
+      </div>
+      <ElEmpty v-else-if="!services.length && !loading" description="还没有服务，先创建一个" :image-size="100">
         <ElButton type="primary" :icon="Plus" @click="create">新建服务</ElButton>
-      </div>
-    </div>
+      </ElEmpty>
 
-    <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-    <div v-else-if="loadError" class="dl-sm-empty">
-      <ElEmpty :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
-    </div>
-    <ElEmpty v-else-if="!services.length && !loading" description="还没有服务，先创建一个" :image-size="100">
-      <ElButton type="primary" :icon="Plus" @click="create">新建服务</ElButton>
-    </ElEmpty>
-
-    <div v-else class="dl-sm-grid">
+      <div v-else class="dl-sm-grid">
       <article v-for="service in services" :key="service.id" class="dl-sm-card">
         <header>
           <div class="dl-sm-name">
@@ -131,17 +130,14 @@ onActivated(() => { void load(); });
           <ElButton type="danger" :icon="Delete" :loading="mutating === service.id" aria-label="删除服务" @click="remove(service)" />
         </footer>
       </article>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; color: var(--text-primary); }
-.dl-sm-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-.dl-sm-toolbar > div:first-child { display: flex; flex-direction: column; gap: var(--space-1); }
-.dl-sm-toolbar h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
-.dl-sm-toolbar span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-sm-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
 .dl-sm-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .dl-sm-card header { display: flex; align-items: flex-start; gap: var(--space-2); }

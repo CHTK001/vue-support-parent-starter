@@ -862,13 +862,29 @@ const PERF_VIEW_OPTIONS = [
   { label: "详情", value: "detail" },
 ];
 
-/** 网卡清单（台账 `serverHostNetworks` 的 JSON 串；解析失败按空处理） */function hostNicList(): Array<Record<string, unknown>> {
+/** 网卡清单（台账 `serverHostNetworks` 的 JSON 串；解析失败按空处理） */
+function hostNicList(): Array<Record<string, unknown>> {
   const h = (hostRecord.value ?? {}) as Record<string, unknown>;
   try {
     const raw = String(h.serverHostNetworks ?? "").trim();
     return raw ? (JSON.parse(raw) as Array<Record<string, unknown>>) : [];
   } catch {
     return [];
+  }
+}
+
+/** 底栏浮层的「占用最高」列表：拉一次当前进程快照（200 条），失败就空着，不伪造 */
+const statusProcesses = ref<Record<string, any>[]>([]);
+async function loadStatusProcesses(): Promise<void> {
+  const hid = hostId.value;
+  if (!hid) return;
+  try {
+    const res = await fetchHostProfileSection(hid, "processes", 1, 200);
+    statusProcesses.value = Array.isArray(res)
+      ? (res as Record<string, any>[])
+      : (Array.isArray((res as any)?.rows) ? ((res as any).rows as Record<string, any>[]) : []);
+  } catch {
+    statusProcesses.value = [];
   }
 }
 
@@ -928,6 +944,7 @@ onMounted(() => {
   bindHostMetrics();  void (async () => {
     await loadHostRecord();
     void loadSpecDisks();
+    void loadStatusProcesses();
     void loadHostBaseHistory();
     void resolveAsset();
     void refreshNow(true);
@@ -2444,11 +2461,14 @@ async function releaseHostMemory(): Promise<void> {
         <span class="hd-status__item">已运行 {{ fmtUptime(hostUptime) }}</span>
       </div>
       <div class="hd-status__right">
-        <span class="hd-status__dot" :class="{ on: trendFollowsLive }" aria-hidden="true"></span>
-        <span class="hd-status__item">{{ trendFollowsLive ? "实时推送中" : "实时推送已暂停" }}</span>
-        <span class="hd-status__sep" aria-hidden="true"></span>
-        <span class="hd-status__item">最近采集 <b class="hd-status__mono">{{ lastPushText || "—" }}</b></span>
-        <span class="hd-status__item hd-status__mono">共 {{ pushCount }} 次</span>
+        <HostStatusMetrics
+          :model="perfModel"
+          :processes="statusProcesses"
+          :last-collect-text="lastPushText"
+          :live="trendFollowsLive"
+          @open-performance="perfView = 'detail'"
+          @open-history="pickProfileTab('history')"
+        />
       </div>
     </footer>
   </div>

@@ -42,6 +42,7 @@
     "@pages/remote": "workspace:*",
     "@pages/server": "workspace:*",
     "@pages/software": "workspace:*",
+    "@pages/task": "workspace:*",
     "@pages/speedtest": "workspace:*",
     "@pages/system": "workspace:*",
     "@pages/tunnel": "workspace:*",

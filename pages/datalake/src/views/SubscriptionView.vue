@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onActivated, onMounted, ref } from "vue";
 import { ElButton, ElDialog, ElEmpty, ElInput, ElTable, ElTableColumn, ElTag } from "element-plus";
-import { Plus, Refresh } from "@element-plus/icons-vue";
+import { Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
+import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import type { DlSubscription } from "../types/datalake";
 
@@ -97,23 +98,22 @@ onActivated(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-sub" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="dl-sub-toolbar">
-      <div>
-        <h2>订阅管理</h2>
-        <span>客户端展示订阅关系；可禁用、可从位点 0 全量重放</span>
-      </div>
-      <div class="dl-sub-actions">
-        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新订阅" @click="load" />
-        <ElButton type="primary" :icon="Plus" :disabled="notEnabled" @click="createVisible = true">新建订阅</ElButton>
+  <div class="dl-sub data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">订阅管理<small>订阅关系；可禁用，可从位点 0 全量重放</small></span>
+      <div class="workspace-tools__actions">
+        <ReButton size="small" icon="Refresh" tip="刷新订阅" show-text :loading="loading" @click="load">刷新</ReButton>
+        <ReButton size="small" type="primary" icon="Plus" tip="新建订阅" show-text :disabled="notEnabled" @click="createVisible = true">新建订阅</ReButton>
       </div>
     </div>
 
-    <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-    <ElEmpty v-else-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
-    <ElEmpty v-else-if="!rows.length && !loading" description="还没有订阅器" :image-size="80" />
+    <div class="dl-sub-body">
+      <div class="dl-sub-card">
+        <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
+        <ElEmpty v-else-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
+        <ElEmpty v-else-if="!rows.length && !loading" description="还没有订阅器" :image-size="80" />
 
-    <ElTable v-else :data="rows" class="dl-sub-table" height="100%">
+        <ElTable v-else :data="rows" class="dl-sub-table" height="100%">
       <ElTableColumn prop="subscriberId" label="订阅器" min-width="200" show-overflow-tooltip />
       <ElTableColumn label="类型" width="180"><template #default="{ row }"><span class="dl-sub-mono">{{ row.type || "—" }}</span></template></ElTableColumn>
       <ElTableColumn label="主题" min-width="220"><template #default="{ row }">
@@ -132,7 +132,9 @@ onActivated(() => { void load(); });
         <ElButton size="small" type="danger" plain :loading="mutating === row.subscriberId" @click="remove(row as DlSubscription)">删除</ElButton>
       </template></ElTableColumn>
       <template #empty><ElEmpty description="没有匹配的订阅器" :image-size="64" /></template>
-    </ElTable>
+      </ElTable>
+      </div>
+    </div>
 
     <ElDialog v-model="createVisible" title="新建 webhook 订阅器" width="520px" :close-on-click-modal="false">
       <div class="dl-sub-field"><label for="dl-sub-id">订阅器标识</label><ElInput id="dl-sub-id" v-model="form.id" placeholder="如 warehouse-events" /></div>
@@ -148,12 +150,9 @@ onActivated(() => { void load(); });
 </template>
 
 <style scoped>
-.dl-sub { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; color: var(--text-primary); }
-.dl-sub-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; flex: 0 0 auto; }
-.dl-sub-toolbar > div:first-child { display: flex; flex-direction: column; gap: var(--space-1); }
-.dl-sub-toolbar h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
-.dl-sub-toolbar span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-sub-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.dl-sub { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-sub-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
+.dl-sub-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
 .dl-sub-table { flex: 1; min-height: 0; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 .dl-sub-topics { display: flex; gap: var(--space-1); flex-wrap: wrap; }

@@ -63,6 +63,9 @@
       // 通配符落在「页面根」，与 monitor 其它 pages 包同口径。
       "@pages/software/*": ["../../pages/software/*"],
       "@pages/software": ["../../pages/software/src/index.ts"],
+      // 任务派发（@pages/task）：/task/dispatch 页面与 /v2/taskdistribution 类型
+      "@pages/task/*": ["../../pages/task/*"],
+      "@pages/task": ["../../pages/task/src/index.ts"],
       // P2P 房间（@pages/room）：不占菜单也不占路由，由「服务管理」页内嵌 RoomView。
       // paths 保留给类型解析（monitor 与宿主都可能 import 本包）。
       "@pages/room/*": ["../../pages/room/*"],

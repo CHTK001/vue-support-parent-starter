@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { onActivated, onMounted, ref } from "vue";
 import { ElButton, ElEmpty, ElTable, ElTableColumn, ElTag } from "element-plus";
-import { Delete, Edit, Plus, Refresh } from "@element-plus/icons-vue";
+import { Delete, Edit, Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
+import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi } from "../api/datalakeApi";
@@ -84,20 +85,19 @@ onActivated(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-pipe" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="dl-pipe-toolbar">
-      <div>
-        <h2>编排管理</h2>
-        <span>每条编排 = 处理段（过滤/解析/清洗/标准化）+ Sink；展开行查看 ReFlowGraph</span>
-      </div>
-      <div class="dl-pipe-actions">
-        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新编排" @click="load" />
-        <ElButton type="primary" :icon="Plus" @click="editor?.open()">新建编排</ElButton>
+  <div class="dl-pipe data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">编排管理<small>每条编排 = 处理段（过滤/解析/清洗/标准化）+ Sink</small></span>
+      <div class="workspace-tools__actions">
+        <ReButton size="small" icon="Refresh" tip="刷新编排" show-text :loading="loading" @click="load">刷新</ReButton>
+        <ReButton size="small" type="primary" icon="Plus" tip="新建编排" show-text @click="editor?.open()">新建编排</ReButton>
       </div>
     </div>
 
-    <ElEmpty v-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
-    <ElTable v-else :data="pipelines" class="dl-pipe-table" height="100%" row-key="id">
+    <div class="dl-pipe-body">
+      <div class="dl-pipe-card">
+        <ElEmpty v-if="loadError" :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
+        <ElTable v-else :data="pipelines" class="dl-pipe-table" height="100%" row-key="id">
       <ElTableColumn type="expand" width="48">
         <template #default="{ row }">
           <div class="dl-pipe-graph">
@@ -118,18 +118,17 @@ onActivated(() => { void load(); });
       </template></ElTableColumn>
       <template #empty><ElEmpty description="还没有编排" :image-size="72"><ElButton type="primary" :icon="Plus" @click="editor?.open()">新建编排</ElButton></ElEmpty></template>
     </ElTable>
+      </div>
+    </div>
 
     <PipelineEditor ref="editor" :sinks="sinks" :stages="stages" :pipelines="pipelines" :saving="saving" @save="savePipeline" />
   </div>
 </template>
 
 <style scoped>
-.dl-pipe { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; color: var(--text-primary); }
-.dl-pipe-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; flex: 0 0 auto; }
-.dl-pipe-toolbar > div:first-child { display: flex; flex-direction: column; gap: var(--space-1); }
-.dl-pipe-toolbar h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
-.dl-pipe-toolbar span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-pipe-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.dl-pipe { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-pipe-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
+.dl-pipe-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
 .dl-pipe-table { flex: 1; min-height: 0; }
 .dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); }
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }

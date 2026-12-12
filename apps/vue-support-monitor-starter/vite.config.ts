@@ -525,6 +525,8 @@ export default createVite({
     "@pages/speedtest": "pages/speedtest",
     // 软件资源维护（@pages/software）：页面根，业务深导入写 @pages/software/src/...
     "@pages/software": "pages/software",
+    // 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口（已并入 asynctask）
+    "@pages/task": "pages/task",
     // Colab 运行时门户（@pages/colabbook）：页面根，业务深导入写 @pages/colabbook/src/...
     "@pages/colabbook": "pages/colabbook",
     "@pages/system": "pages/system",

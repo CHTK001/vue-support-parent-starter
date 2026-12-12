@@ -176,23 +176,23 @@ onMounted(() => { void load(); });
 </script>
 
 <template>
-  <div class="dl-config" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="dl-cfg-toolbar">
-      <ElButton :icon="ArrowLeft" aria-label="返回服务管理" @click="back" />
-      <div class="dl-cfg-title">
-        <h2>{{ isNew ? "新建服务" : `服务配置 · ${id}` }}</h2>
-        <span>采集器按服务独立实例；编排与 Sink 在绑定的管线里维护</span>
+  <div class="dl-config data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="workspace-tools">
+      <div class="dl-cfg-lead">
+        <ElButton :icon="ArrowLeft" aria-label="返回服务管理" @click="back" />
+        <span class="workspace-tools__subject">{{ isNew ? "新建服务" : `服务配置 · ${id}` }}<small>采集器按服务独立实例；编排与 Sink 在绑定的管线里维护</small></span>
       </div>
-      <div class="dl-cfg-actions">
+      <div class="workspace-tools__actions">
         <ElButton v-if="!isNew" type="danger" plain :icon="Delete" aria-label="删除服务" @click="remove">删除</ElButton>
         <ElButton :loading="saving" @click="save(false)">保存（停止态）</ElButton>
         <ElButton type="primary" :loading="saving" @click="save(true)">保存并启动</ElButton>
       </div>
     </div>
 
-    <ElEmpty v-if="notFound" description="服务不存在" :image-size="80" />
+    <div class="dl-cfg-body">
+      <ElEmpty v-if="notFound" description="服务不存在" :image-size="80" />
 
-    <div v-else class="dl-cfg-grid">
+      <div v-else class="dl-cfg-grid">
       <ElCard class="dl-cfg-card" shadow="never">
         <template #header><span class="dl-cfg-card-title">基本信息</span></template>
         <div class="dl-cfg-field">
@@ -282,18 +282,16 @@ onMounted(() => { void load(); });
           </ElTag>
         </div>
       </ElCard>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); overflow: auto; color: var(--text-primary); }
-.dl-cfg-toolbar { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-.dl-cfg-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
-.dl-cfg-title h2 { margin: 0; font-size: var(--font-size-title); font-weight: 650; }
-.dl-cfg-title span { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-cfg-actions { margin-left: auto; display: flex; gap: var(--space-2); }
-.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: var(--space-4); }
+.dl-config { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
+.dl-cfg-lead { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.dl-cfg-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); }
+.dl-cfg-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(420px, 1.6fr); gap: var(--space-4); align-items: start; }
 .dl-cfg-card { min-width: 0; }
 .dl-cfg-card--wide { grid-column: span 1; }
 .dl-cfg-card-head { display: flex; align-items: center; gap: var(--space-2); }

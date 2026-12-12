@@ -401,14 +401,14 @@
 
     <!-- ── 批量修复实时进度：复用 @repo/ui 过程任务浮层（右下角、可最小化、终端流水），口径同 DBM ── -->
     <Teleport to="body">
-      <ReProcessTask v-if="repairTask" :tasks="[repairTask]" @close="dismissRepairTask">
+      <ReProgressDialog v-if="repairTask" layout="floating" :tasks="[repairTask]" @close="dismissRepairTask">
         <template #actions>
           <button v-if="!repairTask.finished" type="button" class="fl-repair-act" :disabled="repairCancelling"
             @click="repairCancelling = true">
             {{ repairCancelling ? '正在取消…' : '取消修复' }}
           </button>
         </template>
-      </ReProcessTask>
+      </ReProgressDialog>
     </Teleport>
 
     <!-- ── 分组页签（07 方向：分组 = 顶部横向 Tabs，带人数角标）── -->
@@ -927,7 +927,7 @@ import { useModelConfigStore } from '@/stores/modelConfig'
 import FaceEnrollDialog from '../management/FaceEnrollDialog.vue'
 import FaceLandmarkDialog from '../management/FaceLandmarkDialog.vue'
 import LibraryUploadSlot from './LibraryUploadSlot.vue'
-import ReProcessTask from '@repo/ui/re-process-task'
+import ReProgressDialog from '@repo/ui/re-progress-dialog'
 import PageHeader from '../PageHeader.vue'
 import { ReAlert, ReRadioGroup, ReRadioButton, ReOption } from '@repo/ui/re-kit'
 import ReEmpty from '@repo/ui/re-empty'

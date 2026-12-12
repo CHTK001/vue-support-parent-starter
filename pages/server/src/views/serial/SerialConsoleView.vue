@@ -8,13 +8,31 @@
  * 用 iframe 隔离，避免这套 13px、暗色优先的样式污染 koi 主题与宿主布局。</p>
  *
  * <p>路由 {@code /serial-console} 带 {@code meta.standalone}，由服务管理页
- * 「串口助手」入口在新窗口打开；当前是 UI 复刻演示态，未接真实串口后端。</p>
+ * 「串口助手」入口在新窗口打开。查询参数：
+ * <ul>
+ *   <li>{@code nodeId}：服务管理里的串口节点标识；</li>
+ *   <li>{@code ws}：ComClient 的 WebSocket 地址（ComProxyServer / ComServer）；</li>
+ *   <li>{@code device}：状态栏显示名，缺省 COM。</li>
+ * </ul>
+ * 带 {@code ws} 时页面进入真实 ComClient 模式并清空演示日志；不带时保留
+ * 设计预览数据。当前后端 ComProxyServer/ComAgent 尚未实现。</p>
  *
  * @author CH
  * @since 4.0.0
  */
-/** 静态页地址（pages/server/public 由 servePagePublic 挂到 URL 根）。 */
-const src = '/serialbot/index.html?embed=1';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+
+const route = useRoute();
+
+const src = computed(() => {
+  const params = new URLSearchParams({ embed: '1' });
+  for (const key of ['nodeId', 'ws', 'device']) {
+    const value = route.query[key];
+    if (typeof value === 'string' && value) params.set(key, value);
+  }
+  return `/serialbot/index.html?${params.toString()}`;
+});
 </script>
 
 <template>

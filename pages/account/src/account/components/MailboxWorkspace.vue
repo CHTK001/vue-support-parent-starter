@@ -276,30 +276,32 @@
             </div>
             <!-- ==================== 详情 ==================== -->
             <template v-else-if="mode === 'detail'">
-              <div class="mb-toolbar">
-                <button type="button" class="mb-back" @click="backToList">
-                  <ReIcon name="ArrowLeft" :size="14" />
-                  <span>返回</span>
-                </button>
+              <!-- 阅读区工具条：Flectar desktop-mail-toolbar-height 64，按钮 36，间距 6，内边距 12 -->
+              <div class="mb-reader-bar">
+                <ReButton
+                  layout="square"
+                  icon="ArrowLeft"
+                  tip="返回列表"
+                  aria-label="返回列表"
+                  @click="backToList"
+                />
                 <span class="mb-title ellipsis" :title="activeMessage ? messageTitle(activeMessage) : ''">
                   {{ activeMessage ? messageTitle(activeMessage) : '' }}
                 </span>
                 <template v-if="activeMessage">
-                  <ReButton v-if="isEmail" show-text icon="Message" @click="replyMessage">回复</ReButton>
-                  <ReButton v-if="isEmail" show-text icon="ChatLineRound" @click="replyAll">回复全部</ReButton>
-                  <ReButton v-if="isEmail" show-text icon="Share" @click="forwardMessage">转发</ReButton>
+                  <ReButton v-if="isEmail" layout="square" icon="Message" tip="回复" aria-label="回复" @click="replyMessage" />
+                  <ReButton v-if="isEmail" layout="square" icon="ChatLineRound" tip="回复全部" aria-label="回复全部" @click="replyAll" />
+                  <ReButton v-if="isEmail" layout="square" icon="Share" tip="转发" aria-label="转发" @click="forwardMessage" />
                   <ReButton
                     v-if="overview?.flaggable"
-                    show-text
+                    layout="square"
                     :icon="activeMessage.flagged ? 'StarFilled' : 'Star'"
+                    :tip="activeMessage.flagged ? '取消标星' : '标星'"
+                    :aria-label="activeMessage.flagged ? '取消标星' : '标星'"
                     :loading="flagging"
                     @click="toggleFlag"
-                  >
-                    {{ activeMessage.flagged ? '取消标星' : '标星' }}
-                  </ReButton>
-                  <ReButton v-if="archiveFolder" show-text icon="Box" :loading="moving" @click="archiveMessage">
-                    归档
-                  </ReButton>
+                  />
+                  <ReButton v-if="archiveFolder" layout="square" icon="Box" tip="归档" aria-label="归档" :loading="moving" @click="archiveMessage" />
                   <label v-if="overview?.movable && moveTargets.length" class="mb-move">
                     <span class="mb-sr">移动到文件夹</span>
                     <select class="mb-select" :value="''" :disabled="moving" @change="onMoveChange">
@@ -311,37 +313,41 @@
                   </label>
                   <ReButton
                     v-if="overview?.modifiable"
-                    show-text
+                    layout="square"
                     :icon="activeMessage.unread ? 'Message' : 'View'"
+                    :tip="activeMessage.unread ? '标为已读' : '标为未读'"
+                    :aria-label="activeMessage.unread ? '标为已读' : '标为未读'"
                     :loading="markingBusy"
                     @click="toggleSeen"
-                  >
-                    {{ activeMessage.unread ? '标为已读' : '标为未读' }}
-                  </ReButton>
+                  />
                   <ReButton
                     v-if="overview?.deletable"
-                    show-text
+                    layout="square"
                     icon="Delete"
                     type="danger"
-                    plain
+                    tip="删除"
+                    aria-label="删除"
                     :loading="deletingMessage"
                     @click="removeMessage"
-                  >
-                    删除
-                  </ReButton>
+                  />
                   <ReButton
                     v-if="overview?.rawable"
-                    show-text
+                    layout="square"
                     icon="Download"
+                    tip="导出原文"
+                    aria-label="导出原文"
                     :loading="exportingRaw"
                     @click="exportRaw"
-                  >
-                    导出原文
-                  </ReButton>
+                  />
                 </template>
-                <ReButton v-if="overview?.sendable" show-text icon="EditPen" @click="startCompose()">
-                  {{ isEmail ? '写信' : '写短信' }}
-                </ReButton>
+                <ReButton
+                  v-if="overview?.sendable"
+                  layout="square"
+                  icon="EditPen"
+                  :tip="isEmail ? '写信' : '写短信'"
+                  :aria-label="isEmail ? '写信' : '写短信'"
+                  @click="startCompose()"
+                />
               </div>
 
               <div v-if="loadingMessage" class="mb-state">
@@ -2403,6 +2409,24 @@ function pad(value: number): string {
 }
 
 /* 第三栏（阅读 / 写信） */
+/* 阅读区工具条（Flectar mail-reading-pane.slint）：
+   height = desktop-mail-toolbar-height 64、按钮 desktop-icon-button-size 36、toolbar-spacing 6、左右内边距 content-inset 12 */
+.mb-reader-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--fm-toolbar-h);
+  padding: 0 var(--fm-content-inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mb-reader-bar .mb-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fm-fs-body);
+  font-weight: 600;
+}
 .mb-reader {
   display: flex;
   flex: 1 1 0;

@@ -539,7 +539,11 @@ const triggerDescription = computed<string>(() => {
   border-color: color-mix(in srgb, var(--brand-500) 34%, var(--border-default));
 }
 
-.re-card-select__trigger.is-open,
+.re-card-select__trigger.is-open {
+  border-color: var(--brand-500);
+}
+/* 键盘聚焦才给光环；展开态（鼠标）只换 1px 品牌描边，
+   否则 1px 边框外再叠 3px 内环，整条触发栏看起来像粗边框。 */
 .re-card-select__trigger:focus-visible {
   border-color: var(--brand-500);
   box-shadow:

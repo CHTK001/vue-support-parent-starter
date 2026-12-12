@@ -32,7 +32,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReBadge from "@repo/ui/re-badge";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
-import ReProcessTask from "@repo/ui/re-process-task";
+import ReProgressDialog from "@repo/ui/re-progress-dialog";
 import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/re-file-picker";
 import ReInput from "@repo/ui/re-input";
@@ -2650,8 +2650,9 @@ onBeforeUnmount(() => {
     <!-- 备份/恢复进度：右下角过程任务浮层（可最小化、终端流水、成功/失败留档），
          替代原来常驻在主栏顶部的进度面板，主栏纵向空间全部留给备份记录表。 -->
     <Teleport to="body">
-      <ReProcessTask
+      <ReProgressDialog
         v-if="processTasks.length"
+        layout="floating"
         :tasks="processTasks"
         @close="dismissProcessTask"
       />

@@ -59,3 +59,17 @@ export interface ProgressSnapshot {
   /** 全部描述流水 */
   details?: string[];
 }
+
+/** 浮层布局的任务数据（与原 ReProcessTask 的 ProcessTaskData 对齐） */
+export interface ProcessTaskData {
+  taskId: string;
+  title: string;
+  operation: string;
+  phase: string;
+  currentStep: string;
+  progress: number;
+  logs: string[];
+  finished: boolean;
+  success: boolean;
+  message: string;
+}

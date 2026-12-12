@@ -36,9 +36,12 @@
  * @author CH
  * @since 4.0.0.51
  */
-import { computed, ref, watch } from "vue";
+import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { Check, Close, Minus } from "@element-plus/icons-vue";
-import type { ProgressSnapshot, ProgressStep } from "./types";
+import type { ProgressSnapshot, ProgressStep, ProcessTaskData } from "./types";
+
+/** 浮层布局：复用原 ReProcessTask 的多任务堆叠交互 */
+const FloatingLayout = defineAsyncComponent(() => import("./layouts/Floating.vue"));
 
 /**
  * 单步骤 / 任务快照的字段定义见 ./types.ts
@@ -46,8 +49,14 @@ import type { ProgressSnapshot, ProgressStep } from "./types";
 
 const props = withDefaults(
   defineProps<{
-    /** 是否显示（由业务侧控制，组件不会自己关） */
-    modelValue: boolean;
+    /** 布局：dialog（默认，阻塞式进度弹窗）/ floating（右下角多任务浮层） */
+    layout?: "dialog" | "floating";
+    /** 浮层布局的任务列表 */
+    tasks?: ProcessTaskData[];
+    /** 浮层最小化时多个任务是否折叠成最新一张 */
+    autoCollapse?: boolean;
+    /** 是否显示（由业务侧控制，组件不会自己关；floating 布局可省略） */
+    modelValue?: boolean;
     /** 标题 */
     title?: string;
     /** 副标题（例如「租户 yunwei / 账号 yunwei」） */
@@ -73,6 +82,10 @@ const props = withDefaults(
     minimizable?: boolean;
   }>(),
   {
+    layout: "dialog",
+    tasks: () => [],
+    autoCollapse: true,
+    modelValue: false,
     title: "正在执行",
     subtitle: "",
     snapshot: null,
@@ -89,8 +102,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** 用户点「取消」 */
   (e: "cancel"): void;
-  /** 用户点「关闭」（仅结束后可用） */
-  (e: "close"): void;
+  /** 用户点「关闭」（仅结束后可用；floating 布局带回 taskId） */
+  (e: "close", taskId?: string): void;
   /** 显隐同步（永远只会收到 false，且只在结束后） */
   (e: "update:modelValue", value: boolean): void;
 }>();
@@ -291,6 +304,15 @@ function toggleDetails(): void {
 </script>
 
 <template>
+  <FloatingLayout
+    v-if="layout === 'floating'"
+    :tasks="tasks ?? []"
+    :auto-collapse="autoCollapse"
+    @close="(taskId: string) => emit('close', taskId)"
+  >
+    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+  </FloatingLayout>
+  <template v-else>
   <el-dialog
     :model-value="dialogVisible"
     :title="title"
@@ -490,6 +512,7 @@ function toggleDetails(): void {
       </span>
     </div>
   </Teleport>
+  </template>
 </template>
 
 <style scoped lang="scss">
