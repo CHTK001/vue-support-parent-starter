@@ -184,6 +184,8 @@
           <ReButton icon="Monitor" layout="square" size="small" tip="设备台账" @click="goLedger" />
         </header>
 
+        <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="fetchCredentials" />
+
         <div class="dpv-panes">
           <div class="dpv-table-wrap">
             <ReTable
@@ -1067,6 +1069,7 @@ import { message } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
 import ReDrawer from '@repo/ui/re-drawer'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReIcon from '@repo/ui/re-icon'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn } from '@repo/ui/re-table'
@@ -1116,6 +1119,8 @@ const vendors = ref<DeviceVendorDescriptor[]>([])
 const credentials = ref<ProviderCredential[]>([])
 const credentialFilter = ref('')
 const loading = ref(false)
+/** 接入凭据加载失败文案（空串表示正常）；失败时常驻错误条而非只弹 toast 后清空 */
+const loadError = ref('')
 
 /* ==================== 平台能力矩阵（平台 × 能力位，四态） ==================== */
 /** 能力矩阵抽屉：从顶部工具条打开，或从某个厂商的胶囊进入时预选该厂商 */
@@ -1905,6 +1910,7 @@ async function fetchVendors() {
 
 async function fetchCredentials() {
   loading.value = true
+  loadError.value = ''
   try {
     credentials.value = (await deviceApi.listCredentials()) || []
     syncActiveCredential()
@@ -1912,7 +1918,7 @@ async function fetchCredentials() {
   } catch (err) {
     credentials.value = []
     activeCredentialId.value = ''
-    message.error('加载接入凭据失败：' + errorText(err))
+    loadError.value = '加载接入凭据失败：' + errorText(err)
   } finally {
     loading.value = false
   }
