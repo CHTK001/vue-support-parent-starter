@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * ReProgressDialog —— 「安装向导」式的长任务进度弹窗
+ * ReProgressDialog —— 长任务进度组件（dialog / floating 两种 layout）
  *
- * <p><b>为什么单独做一个组件</b>：现有的 {@code ReProcessTask} 是右下角浮层（可最小化、
- * 可拖拽），{@code ReProgressPanel} 是内嵌面板；两者都不适合「点一下新建租户，
- * 必须盯着它跑完」的场景 —— 那个场景要的是一块挡住页面的遮罩、
- * 一条大进度条、进度条下面那句「现在正在干什么」，以及能展开看全部步骤的详情。</p>
+ * <p><b>两种形态一个组件</b>：默认 {@code layout="dialog"} 是「安装向导」式阻塞弹窗，
+ * 适合「点一下新建租户，必须盯着它跑完」；{@code layout="floating"} 是右下角多任务
+ * 浮层（可最小化、可拖拽、终端流水），承接原 ReProcessTask 的场景。二者共享同一套
+ * 任务数据与取消/关闭语义，不再维护两个实现。</p>
  *
  * <p><b>交互约定（按需求固定，不要在业务侧绕过）</b>：</p>
  * <ul>

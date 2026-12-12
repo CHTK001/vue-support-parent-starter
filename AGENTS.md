@@ -24,7 +24,8 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **不是 el 基座但有视觉分档的组件同样用 `layout`**：`ReButtonGroup`（el/compact，density 保留兼容）、`ReTree`（el/koi，默认 el）、`ReTrend`（el/modern，默认 modern）、`RePassword`（el/modern）。
 - `RePassword` 2026-12-09 的 `index.ts` 临时 input shim 已替换为真实组件（ReInput + type=password + 明文切换）。
 - 已按该约定收敛的自绘组件：`ReCard`（el/simple）、`ReSearch`（el/modern）、`ReSwitch`（el/card/modern/square/popover/radio）。
-- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。
+- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。
+- **ReProcessTask 已并入 ReProgressDialog（2026-12-12）**：`ReProgressDialog` 新增 `layout="dialog" | "floating"`；floating 承接原 ReProcessTask 的右下角多任务浮层（可最小化、拖拽、终端流水），实现位于 `ReProgressDialog/layouts/Floating.vue`。业务已迁移：`ProcessHost`、备份中心、数据库管理复制任务、人脸库批量修复全部改用 `<ReProgressDialog layout="floating" :tasks ... @close(taskId)>`；`ReProcessTask` 降为兼容壳（只转发），docs/install 登记暂留过渡。**迁移时保留 `#actions` 插槽**（取消/重试/定位按钮由宿主提供）。
 - **ReEmptyState 已并入 ReErrorState（2026-12-12）**：`ReErrorState` 的 `type` 新增 `empty | loading`（loading 图标带旋转、empty/loading 不显示重试按钮）；`ReEmptyState` 降为兼容壳（props/slots 映射到 ReErrorState），旧空态实现（`theme/default`）已删除。新代码统一用 `ReErrorState type="empty|loading"`，docs/install 的 ReEmptyState 登记暂留以便过渡。
 - **ReDatePicker** 已给弹层补 `popper-class="koi-date-picker-popper"` 与 koi 日历样式（teleport 到 body，必须非 scoped）。
 - **ReRibbon** 已有 `type`（primary/success/warning/danger/info）与 `color`，无需新增。
@@ -177,6 +178,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
   3. 组件内**不要**写 `outline-offset: 1~3px`（会画到盒外）；也不要把阴影令牌塞给 `outline`（`outline: var(--focus-ring)` 是无效声明，静默失效）。
   4. `box-shadow` 的描边类样式（spread > 0）默认加 `inset`；只有刻意要投影（`--shadow-*`）才外扩。
   5. **验收判据**（不能只看一处）：逐页「静置 + 逐个点分段/页签 + Tab 遍历」后扫描 `body *`，断言「`outline-offset >= 0` 且描边可见」与「非 inset 阴影 spread ≥ 1」均为 0。只查 `spread > 2` 会漏掉 `outline-offset` 和 1~2px 外环，这是首轮「没修好」的真实原因。
+- **表单控件边框只画 1px，聚焦不叠光环（2026-12-12 定版）**：输入 / 选择 / 日期控件的静止态是 1px `--el-border-color`（与原生 ElInput 同一枚，不要另找 `--border-default`），悬浮换成 `--el-border-color-hover`，聚焦**保持静止态**（`.is-focused` 不换品牌色、不追加 `--focus-ring`）。`--focus-ring` 是 3px inset 阴影，叠在 1px 边框上会被读成「4px 粗边框」；按钮类控件仍可用它表达键盘焦点。`ReSelect` 的 el/table 布局曾叠「顶部内高光 + `--shadow-sm` 外投影 + 聚焦 `--focus-ring`」，与紧邻的 `ReInput` 并排时就是用户报的「描边 / 粗 border」（`ScServerFormDrawer` 的协议类型、传输引擎两个下拉）。工具栏 / 表格里的 `ReSelect` 走同一份样式，改这里即可全站生效。
 
 ## 备份中心与失败状态（2026-11-30）
 

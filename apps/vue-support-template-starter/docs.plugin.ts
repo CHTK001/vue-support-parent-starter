@@ -36,7 +36,9 @@ function sourceFile(name: string): string | null {
     const implementation = read(entry).match(/(?:from\s*|import\s*\(?\s*)["'](\.\/[^"']+\.vue)["']/)?.[1]
     if (implementation) {
       const resolved = path.resolve(path.dirname(entry), implementation)
-      if (fs.existsSync(resolved)) return resolved
+      // 入口声明了实现文件却不存在 → 这个组件当前是坏的（其它会话删改中），
+      // 直接判为不可用；不要回落到 index.ts，否则浏览器端动态导入一样会 500。
+      return fs.existsSync(resolved) ? resolved : null
     }
   }
   const candidates = [`${name}/${name}.vue`, `${name}/index.vue`, `${name}/theme/default/${name}.vue`, `${name}/theme/koi/${name}.vue`, `${name}/${name}.ts`, `${name}/index.ts`]

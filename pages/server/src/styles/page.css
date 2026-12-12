@@ -398,7 +398,12 @@
 .empty-state .empty-text { color: var(--text-tertiary); }
 
 /* ========== 焦点环（键盘可达性，全局统一） ========== */
-.sc-page :focus-visible {
+/* 表单控件（input / textarea / select）不参与：ElInput / ElSelect / ReInput 的输入内层
+   本身就会命中 :focus-visible（文本输入即使鼠标点击也匹配），再套一层
+   --focus-ring（3px inset）+ 1px 品牌描边，会在 1px 边框里再画一圈 4px 粗环，
+   就是「下拉/输入框边框又粗又有描边」的根因；输入框的焦点由控件自身表达。
+   与 packages/theme 的 data-workspace 同口径（那里也排除了 input/textarea/select）。 */
+.sc-page :focus-visible:not(input):not(textarea):not(select) {
   outline: none;
   box-shadow: var(--focus-ring), 0 0 0 1px var(--brand-500);
   border-radius: 4px;

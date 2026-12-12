@@ -2,25 +2,26 @@
 /**
  * 软件管理（@pages/software 叶子 /software/catalog）
  *
- * <p>卡片视图（用户 2026-12-10 定版：软件管理用 view 模式，不用表格）：
- * 顶部一行检索（名称 / 平台 / 架构 / 标签），卡片展示扫描收录的软件、最新版本、
- * 版本数与「可升级 / 已备份」标记；支持检查更新、下载最新版本（文件不存在时由
- * 后端按直链抓取）、查看版本、编辑与删除，以及「扫描全部」。</p>
+ * <p>列表使用 ReTable 的 view 布局（用户 2026-12-12 定版）：过滤条件走 ReTable 自带
+ * ReSearch（`:search` + `v-model:search-model`），不再手写过滤栏；每行展示提供商图标、
+ * 名称、平台/架构、最新版本、版本数与「可升级 / 已备份 / 未检查」角标，行内保留
+ * 查看版本、检查更新、下载最新、编辑、删除。</p>
  */
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { isAdmin, message } from "@repo/core";
+import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
-import ReErrorState from "@repo/ui/re-error-state";
 import ReDialog from "@repo/ui/re-dialog";
 import ReInput from "@repo/ui/re-input";
-import ReSelect from "@repo/ui/re-select";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
+import type { RePageResult, ReTableColumn, ReTableLoader, ReTableSearchConfig } from "@repo/ui/re-table";
 import { useSoftwareEvents } from "../api/softwareEvents";
 import {
   checkSoftware,
   deleteSoftware,
   downloadLatestSoftware,
+  loadProviderLogo,
   pageSoftwares,
   scanAllDirectories,
   softwareArchitectures,
@@ -30,25 +31,15 @@ import {
   updateSoftware,
 } from "../api/softwareApi";
 import { displayName, formatBytes, splitTags } from "../utils/display";
-import type { SoftwarePageQuery } from "../api/softwareApi";
 import type { SwSoftware, SwVersion } from "../types/software";
 
 defineOptions({ name: "SoftwareCatalogView" });
 
 const canManage = computed(() => isAdmin());
 
-const rows = ref<SwSoftware[]>([]);
-const loading = ref(false);
-const loadError = ref("");
-const bootstrapped = ref(false);
-const total = ref(0);
-const pageNum = ref(1);
-const pageSize = ref(12);
-const keyword = ref("");
-const platform = ref("");
-const architecture = ref("");
-const tag = ref("");
+const tableRef = ref<{ reload: () => void }>();
 const scanning = ref(false);
+const searchModel = ref<Record<string, unknown>>({ keyword: "", platform: "", architecture: "", tag: "" });
 
 const platformOptions = ref<string[]>([]);
 const architectureOptions = ref<string[]>([]);
@@ -56,76 +47,89 @@ const tagOptions = ref<string[]>([]);
 
 const busy = ref<Record<number, boolean>>({});
 
-const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)));
+const searchConfig = computed<ReTableSearchConfig>(() => ({
+  title: "筛选软件",
+  filters: [
+    { key: "keyword", label: "关键词", type: "input", placeholder: "软件名称" },
+    {
+      key: "platform",
+      label: "平台",
+      type: "select",
+      placeholder: "全部平台",
+      options: platformOptions.value.map((v) => ({ label: v, value: v })),
+    },
+    {
+      key: "architecture",
+      label: "架构",
+      type: "select",
+      placeholder: "全部架构",
+      options: architectureOptions.value.map((v) => ({ label: v, value: v })),
+    },
+    {
+      key: "tag",
+      label: "标签",
+      type: "select",
+      placeholder: "全部标签",
+      options: tagOptions.value.map((v) => ({ label: v, value: v })),
+    },
+  ],
+}));
 
-const platformChoices = computed(() => [{ label: "全部平台", value: "" }, ...platformOptions.value.map((v) => ({ label: v, value: v }))]);
-const archChoices = computed(() => [{ label: "全部架构", value: "" }, ...architectureOptions.value.map((v) => ({ label: v, value: v }))]);
-const tagChoices = computed(() => [{ label: "全部标签", value: "" }, ...tagOptions.value.map((v) => ({ label: v, value: v }))]);
+const columns: ReTableColumn[] = [
+  { prop: "name", label: "软件" },
+  { prop: "latestVersion", label: "最新版本", width: 140 },
+];
 
-async function load() {
-  loading.value = true;
-  loadError.value = "";
-  try {
-    const query: SoftwarePageQuery = {
-      keyword: keyword.value.trim() || undefined,
-      platform: platform.value || undefined,
-      architecture: architecture.value || undefined,
-      tag: tag.value || undefined,
-      pageNum: pageNum.value,
-      pageSize: pageSize.value,
-    };
-    const data = await withTimeout(pageSoftwares(query), 20000);
-    rows.value = data.data ?? [];
-    total.value = data.total ?? 0;
-  } catch (e) {
-    loadError.value = (e as Error)?.message ?? "网络异常或服务暂不可用";
-  } finally {
-    loading.value = false;
-    bootstrapped.value = true;
+const loader: ReTableLoader<SwSoftware> = async ({ page, pageSize, params }) => {
+  const data = await pageSoftwares({
+    pageNum: page,
+    pageSize,
+    keyword: (params.keyword as string) || undefined,
+    platform: (params.platform as string) || undefined,
+    architecture: (params.architecture as string) || undefined,
+    tag: (params.tag as string) || undefined,
+  });
+  return { total: data.total ?? 0, data: data.data ?? [] } as RePageResult<SwSoftware>;
+};
+
+/* ==================== 图标 ==================== */
+
+const logos = reactive<Record<number, string>>({});
+const logoFailed = reactive<Record<number, boolean>>({});
+const logoPending = new Set<number>();
+
+async function ensureLogo(row: SwSoftware) {
+  const providerId = row.providerId;
+  if (!providerId || logos[providerId] || logoFailed[providerId] || logoPending.has(providerId)) {
+    return;
+  }
+  logoPending.add(providerId);
+  const url = await loadProviderLogo(providerId);
+  logoPending.delete(providerId);
+  if (url) {
+    const old = logos[providerId];
+    if (old) URL.revokeObjectURL(old);
+    logos[providerId] = url;
+  } else {
+    logoFailed[providerId] = true;
   }
 }
 
-function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`请求超时（${Math.round(ms / 1000)}s），请稍后重试`)), ms);
-    task.then(
-      (v) => { clearTimeout(timer); resolve(v); },
-      (e) => { clearTimeout(timer); reject(e); },
-    );
-  });
+function logoOf(row: SwSoftware): string | undefined {
+  const id = row.providerId;
+  return id ? logos[id] : undefined;
 }
 
-async function loadFacets() {
-  const [platforms, architectures, tags] = await Promise.allSettled([
-    softwarePlatforms(),
-    softwareArchitectures(),
-    softwareTags(),
-  ]);
-  platformOptions.value = platforms.status === "fulfilled" ? platforms.value : [];
-  architectureOptions.value = architectures.status === "fulfilled" ? architectures.value : [];
-  tagOptions.value = tags.status === "fulfilled" ? tags.value : [];
+function tileColor(name: string): string {
+  const palette = ["#4a9bd9", "#5ac8a0", "#e6a23c", "#9b7ede", "#e26d6d", "#3aa6a6"];
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997;
+  return palette[hash % palette.length];
 }
 
-function search() {
-  pageNum.value = 1;
-  void load();
-}
-
-function reset() {
-  keyword.value = "";
-  platform.value = "";
-  architecture.value = "";
-  tag.value = "";
-  pageNum.value = 1;
-  void load();
-}
-
-function goto(delta: number) {
-  const next = Math.min(totalPages.value, Math.max(1, pageNum.value + delta));
-  if (next === pageNum.value) return;
-  pageNum.value = next;
-  void load();
-}
+onBeforeUnmount(() => {
+  for (const url of Object.values(logos)) URL.revokeObjectURL(url);
+});
 
 /* ==================== 角标 ==================== */
 
@@ -159,38 +163,7 @@ async function openVersions(row: SwSoftware) {
   }
 }
 
-/* ==================== 编辑 ==================== */
-
-const editVisible = ref(false);
-const editing = ref<SwSoftware | null>(null);
-const editForm = reactive({ displayName: "", note: "", status: 1 });
-
-function openEdit(row: SwSoftware) {
-  editing.value = row;
-  editForm.displayName = row.displayName || row.name || "";
-  editForm.note = row.note ?? "";
-  editForm.status = row.status ?? 1;
-  editVisible.value = true;
-}
-
-async function saveEdit() {
-  if (!editing.value) return;
-  try {
-    await updateSoftware(editing.value.id, {
-      ...editing.value,
-      displayName: editForm.displayName.trim(),
-      note: editForm.note.trim(),
-      status: Number(editForm.status) === 0 ? 0 : 1,
-    });
-    message.success("已保存");
-    editVisible.value = false;
-    void load();
-  } catch (e) {
-    message.error((e as Error)?.message ?? "保存失败");
-  }
-}
-
-/* ==================== 检查 / 下载 / 删除 ==================== */
+/* ==================== 行内动作 ==================== */
 
 async function check(row: SwSoftware) {
   busy.value[row.id] = true;
@@ -229,13 +202,15 @@ async function scanAll() {
 }
 
 async function remove(row: SwSoftware) {
-  const ok = await message.confirm(`确认删除软件「${displayName(row.displayName || row.name, "未命名")}」及其版本记录？不可恢复。`, "删除软件").then(() => true, () => false);
+  const ok = await message
+    .confirm(`确认删除软件「${displayName(row.displayName || row.name, "未命名")}」及其版本记录？不可恢复。`, "删除软件")
+    .then(() => true, () => false);
   if (!ok) return;
   busy.value[row.id] = true;
   try {
     await deleteSoftware(row.id);
     message.success("已删除");
-    void load();
+    tableRef.value?.reload();
   } catch (e) {
     message.error((e as Error)?.message ?? "删除失败");
   } finally {
@@ -243,94 +218,139 @@ async function remove(row: SwSoftware) {
   }
 }
 
+/* ==================== 编辑 ==================== */
+
+const editVisible = ref(false);
+const editing = ref<SwSoftware | null>(null);
+const editForm = reactive({ displayName: "", note: "", status: 1 });
+
+function openEdit(row: SwSoftware) {
+  editing.value = row;
+  editForm.displayName = row.displayName || row.name || "";
+  editForm.note = row.note ?? "";
+  editForm.status = row.status ?? 1;
+  editVisible.value = true;
+}
+
+async function saveEdit() {
+  if (!editing.value) return;
+  try {
+    await updateSoftware(editing.value.id, {
+      ...editing.value,
+      displayName: editForm.displayName.trim(),
+      note: editForm.note.trim(),
+      status: Number(editForm.status) === 0 ? 0 : 1,
+    });
+    message.success("已保存");
+    editVisible.value = false;
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "保存失败");
+  }
+}
+
+/* ==================== 事件与初始化 ==================== */
+
 useSoftwareEvents({
-  onCatalog: () => void load(),
-  // 下载任务结束会把最新版本标记为已下载：刷新后「可升级」角标自动消失
-  onJob: () => void load(),
+  onCatalog: () => tableRef.value?.reload(),
+  onJob: () => tableRef.value?.reload(),
 });
+
+function onSearchReset() {
+  searchModel.value = { keyword: "", platform: "", architecture: "", tag: "" };
+  tableRef.value?.reload();
+}
+
+async function loadFacets() {
+  const [platforms, architectures, tags] = await Promise.allSettled([softwarePlatforms(), softwareArchitectures(), softwareTags()]);
+  platformOptions.value = platforms.status === "fulfilled" ? platforms.value : [];
+  architectureOptions.value = architectures.status === "fulfilled" ? architectures.value : [];
+  tagOptions.value = tags.status === "fulfilled" ? tags.value : [];
+}
 
 onMounted(() => {
   void loadFacets();
-  void load();
 });
 </script>
 
 <template>
   <div class="sw-page data-workspace data-console">
-    <div class="workspace-tools">
-      <span class="workspace-tools__subject">软件管理<small>目录里扫描到的软件、版本与检查更新</small></span>
-      <div class="workspace-tools__actions">
-        <ReButton size="small" icon="Refresh" tip="刷新" show-text :loading="loading" @click="load">刷新</ReButton>
-        <ReButton v-if="canManage" size="small" icon="Aim" tip="扫描全部已启用目录" show-text :loading="scanning" @click="scanAll">扫描全部</ReButton>
-      </div>
-    </div>
+    <ReTable
+      ref="tableRef"
+      :columns="columns"
+      :loader="loader"
+      row-key="id"
+      table-id="sw-softwares"
+      layout="view"
+      :layout-table="{ fill: true }"
+      :layout-view="{ minHeight: 96, gap: 10 }"
+      :config="{ selection: { enable: false } }"
+      v-model:search-model="searchModel"
+      :search="searchConfig"
+      :search-collapsible="false"
+      :page-sizes="[12, 24, 48]"
+      empty-text="暂无软件：先在「配置管理」添加目录并扫描，或在「提供商管理」检查更新。"
+      @search-reset="onSearchReset"
+    >
+      <template #toolbar>
+        <div class="sw-soft-toolbar">
+          <ReButton size="small" icon="Refresh" tip="刷新" show-text @click="tableRef?.reload()">刷新</ReButton>
+          <ReButton v-if="canManage" size="small" icon="Aim" tip="扫描全部已启用目录" show-text :loading="scanning" @click="scanAll">扫描全部</ReButton>
+        </div>
+      </template>
 
-    <div class="sw-soft-filters">
-      <ReInput v-model="keyword" placeholder="搜索软件名称" clearable class="sw-soft-filters__keyword" @keyup.enter="search" />
-      <ReSelect v-model="platform" :data="platformChoices" placeholder="平台" class="sw-soft-filters__select" @update:model-value="search" />
-      <ReSelect v-model="architecture" :data="archChoices" placeholder="架构" class="sw-soft-filters__select" @update:model-value="search" />
-      <ReSelect v-model="tag" :data="tagChoices" placeholder="标签" class="sw-soft-filters__select" @update:model-value="search" />
-      <ReButton layout="square" size="small" icon="Search" tip="查询" @click="search" />
-      <ReButton layout="square" size="small" icon="RefreshLeft" tip="重置" @click="reset" />
-    </div>
-
-    <div v-if="!bootstrapped" class="sw-soft-grid" aria-busy="true">
-      <div v-for="i in 8" :key="i" class="sw-soft-card sw-soft-card--skeleton">
-        <div class="sw-skeleton-line sw-skeleton-line--w60" />
-        <div class="sw-skeleton-line sw-skeleton-line--w80" />
-        <div class="sw-skeleton-line" />
-      </div>
-    </div>
-
-    <div v-else-if="!loadError && !rows.length" class="sw-provider-empty">
-      {{ keyword || platform || architecture || tag ? "没有符合条件的软件。" : "暂无软件，先在「配置管理」添加软件目录，再点「扫描全部」。" }}
-    </div>
-
-    <div v-else-if="!loadError" class="sw-soft-grid">
-      <article v-for="row in rows" :key="row.id" class="sw-soft-card">
-        <div class="sw-soft-card__head">
-          <div class="sw-soft-card__title">
-            <b>{{ displayName(row.displayName || row.name, "软件信息不可用") }}</b>
-            <span class="sw-dim">{{ displayName(row.platform, "平台未知") }} · {{ displayName(row.architecture, "any") }}</span>
+      <template #view="{ row }">
+        <div class="sw-soft-item" @vue:mounted="ensureLogo(row as SwSoftware)">
+          <span class="sw-soft-item__logo" aria-hidden="true">
+            <img
+              v-if="logoOf(row as SwSoftware)"
+              class="sw-soft-item__logo-img"
+              :src="logoOf(row as SwSoftware)"
+              alt=""
+            />
+            <span
+              v-else
+              class="sw-soft-item__monogram"
+              :style="{ background: tileColor((row as SwSoftware).name || '') }"
+            >{{ displayName((row as SwSoftware).name, '?').slice(0, 1).toUpperCase() }}</span>
+          </span>
+          <div class="sw-soft-item__main">
+            <div class="sw-soft-item__title">
+              <b>{{ displayName((row as SwSoftware).displayName || (row as SwSoftware).name, "软件信息不可用") }}</b>
+              <ReTag :type="badgeOf(row as SwSoftware).type" size="small">{{ badgeOf(row as SwSoftware).text }}</ReTag>
+              <ReTag size="small" :type="(row as SwSoftware).status === 1 ? 'success' : 'info'">
+                {{ (row as SwSoftware).status === 1 ? "启用" : "停用" }}
+              </ReTag>
+            </div>
+            <div class="sw-soft-item__meta">
+              <span>{{ displayName((row as SwSoftware).platform, "平台未知") }} · {{ displayName((row as SwSoftware).architecture, "any") }}</span>
+              <span>最新版本 <b>{{ displayName((row as SwSoftware).latestVersion, "—") }}</b></span>
+              <span>版本数 {{ (row as SwSoftware).fileCount ?? 0 }}</span>
+            </div>
+            <div class="sw-soft-item__tags">
+              <ReTag v-for="t in splitTags((row as SwSoftware).tags)" :key="t" size="small" type="info">{{ t }}</ReTag>
+              <span v-if="!splitTags((row as SwSoftware).tags).length" class="sw-dim">—</span>
+            </div>
           </div>
-          <ReTag :type="badgeOf(row).type" size="small">{{ badgeOf(row).text }}</ReTag>
+          <div class="sw-soft-item__actions">
+            <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as SwSoftware)" />
+            <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[(row as SwSoftware).id]" @click="check(row as SwSoftware)" />
+            <ReButton
+              v-if="canManage"
+              layout="square"
+              size="small"
+              type="primary"
+              icon="Download"
+              tip="下载最新版本"
+              :disabled="busy[(row as SwSoftware).id] || !(row as SwSoftware).latestVersion || (row as SwSoftware).latestDownloaded === true"
+              @click="downloadLatest(row as SwSoftware)"
+            />
+            <ReButton v-if="canManage" layout="square" size="small" icon="Edit" tip="编辑" @click="openEdit(row as SwSoftware)" />
+            <ReButton v-if="canManage" layout="square" size="small" type="danger" icon="Delete" tip="删除" :disabled="busy[(row as SwSoftware).id]" @click="remove(row as SwSoftware)" />
+          </div>
         </div>
-        <div class="sw-soft-card__meta">
-          <span>最新版本 <b>{{ displayName(row.latestVersion, "—") }}</b></span>
-          <span>版本数 {{ row.fileCount ?? 0 }}</span>
-          <ReTag size="small" :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? "启用" : "停用" }}</ReTag>
-        </div>
-        <div class="sw-soft-card__tags">
-          <ReTag v-for="t in splitTags(row.tags)" :key="t" size="small" type="info">{{ t }}</ReTag>
-          <span v-if="!splitTags(row.tags).length" class="sw-dim">—</span>
-        </div>
-        <div class="sw-soft-card__actions">
-          <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row)" />
-          <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[row.id]" @click="check(row)" />
-          <ReButton
-            v-if="canManage"
-            layout="square"
-            size="small"
-            type="primary"
-            icon="Download"
-            tip="下载最新版本"
-            :disabled="busy[row.id] || !row.latestVersion || row.latestDownloaded === true"
-            @click="downloadLatest(row)"
-          />
-          <ReButton v-if="canManage" layout="square" size="small" icon="Edit" tip="编辑" @click="openEdit(row)" />
-          <ReButton v-if="canManage" layout="square" size="small" type="danger" icon="Delete" tip="删除" :disabled="busy[row.id]" @click="remove(row)" />
-        </div>
-      </article>
-    </div>
-
-    <ReErrorState v-if="bootstrapped && loadError" class="sw-empty" type="server" :description="`软件列表不可用：${loadError}`" retry-text="重试" @retry="load" />
-
-    <div class="sw-pager">
-      <span class="sw-dim">共 {{ total }} 个</span>
-      <ReButton layout="square" size="small" icon="ArrowLeft" tip="上一页" :disabled="pageNum <= 1" @click="goto(-1)" />
-      <span class="sw-dim">{{ pageNum }} / {{ totalPages }}</span>
-      <ReButton layout="square" size="small" icon="ArrowRight" tip="下一页" :disabled="pageNum >= totalPages" @click="goto(1)" />
-    </div>
+      </template>
+    </ReTable>
 
     <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="760" footer-hidden>
       <div v-if="versionsLoading" class="sw-empty">正在加载版本…</div>
@@ -365,50 +385,87 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.sw-soft-filters {
+.sw-soft-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding: 8px 4px;
+  gap: 8px;
+  justify-content: flex-end;
 }
-.sw-soft-filters__keyword { flex: 1 1 220px; min-width: 160px; }
-.sw-soft-filters__select { flex: 0 0 150px; width: 150px; }
-.sw-soft-filters > .re-button__tip-wrap,
-.sw-soft-filters > button { flex: 0 0 auto; }
-.sw-soft-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
-  padding: 4px;
+.sw-soft-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+}
+.sw-soft-item__logo {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--el-fill-color-light);
+}
+.sw-soft-item__logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.sw-soft-item__monogram {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--el-color-white);
+  font-weight: 600;
+  font-size: 18px;
+}
+.sw-soft-item__main {
   flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  align-content: start;
-}
-.sw-soft-card {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-bg-color);
+  gap: 4px;
 }
-.sw-soft-card__head { display: flex; align-items: flex-start; gap: 10px; justify-content: space-between; }
-.sw-soft-card__title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.sw-soft-card__title b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sw-soft-card__meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--el-text-color-secondary); }
-.sw-soft-card__meta b { color: var(--el-text-color-primary); }
-.sw-soft-card__tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-height: 22px; }
-.sw-soft-card__actions { display: flex; align-items: center; gap: 6px; justify-content: flex-end; margin-top: auto; }
-.sw-soft-card--skeleton { gap: 10px; }
-.sw-skeleton-line { height: 12px; border-radius: 6px; background: var(--el-fill-color-light); animation: sw-skeleton-pulse 1.4s ease-in-out infinite; }
-.sw-skeleton-line--w60 { width: 60%; }
-.sw-skeleton-line--w80 { width: 80%; }
-@keyframes sw-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .sw-skeleton-line { animation: none; } }
+.sw-soft-item__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sw-soft-item__title b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.sw-soft-item__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.sw-soft-item__meta b {
+  color: var(--el-text-color-primary);
+}
+.sw-soft-item__tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-height: 20px;
+}
+.sw-soft-item__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 </style>
 <style src="../styles/software.css"></style>
 <style src="@repo/theme/styles/data-workspace.css"></style>

@@ -1539,7 +1539,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     const id = Number(approvalBox?.dataset.requestId || 0);
     const text = button.textContent.trim();
     const decision = text.includes('Allow for') ? 'session' : text === 'Deny' ? 'deny' : 'once';
-    if (liveClient && id) liveClient.approve(id, decision);
+    if (liveClient && id && liveClient.state === 'open') liveClient.approve(id, decision);
     if (approvalBox) approvalBox.hidden = true;
   };
   document.querySelectorAll('.approval-actions button').forEach(button => {

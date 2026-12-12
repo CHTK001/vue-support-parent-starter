@@ -81,6 +81,8 @@ function topProcesses(key: TileKey, limit = 5): { rows: Array<{ name: string; co
   for (const p of props.processes || []) {
     const name = String(p.name ?? p.process ?? "").trim();
     if (!name) continue;
+    // 「空闲进程」在任务管理器里不计入占用排行（它恒占满剩余 CPU），列进来会顶掉真实大户
+    if (/^(idle|system idle process|系统空闲进程)$/i.test(name)) continue;
     const v = pick(p);
     if (!(v > 0)) continue;
     const cur = buckets.get(name);
@@ -260,16 +262,20 @@ const topLabel = computed(() => (active.value === "cpu" ? "占用最高" : "使�
 <style scoped lang="scss">
 .hsm {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: var(--space-1);
   flex: none;
+  max-height: 40px;
 }
 .hsm-tile {
   display: grid;
   grid-template-columns: auto auto;
   grid-template-rows: auto auto;
+  align-content: center;
+  align-self: center;
   align-items: baseline;
   gap: 0 var(--space-2);
+  max-height: 36px;
   padding: 2px var(--space-2);
   border: 0;
   border-left: 1px solid var(--border-subtle);
@@ -277,6 +283,7 @@ const topLabel = computed(() => (active.value === "cpu" ? "占用最高" : "使�
   color: var(--text-secondary);
   font: inherit;
   font-size: var(--font-size-caption);
+  line-height: 1.25;
   cursor: default;
   text-align: left;
 }

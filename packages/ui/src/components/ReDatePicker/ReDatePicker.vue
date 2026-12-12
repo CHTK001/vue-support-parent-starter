@@ -12,6 +12,9 @@
  */
 import { ref } from "vue";
 import { ElDatePicker } from "element-plus";
+// 日期选择器的按需样式：本组件直接 import ElDatePicker，宿主侧 unplugin-vue-components
+// 看不到这个用法，缺这份 CSS 时范围选择器的原生 input 会露出浏览器默认边框/字号。
+import "element-plus/es/components/date-picker/style/css";
 import "../shared/modern-vars.css";
 
 defineOptions({ name: "ReDatePicker", inheritAttrs: true });

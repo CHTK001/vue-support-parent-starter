@@ -11,6 +11,9 @@
  *   @cancel="onCancel"
  *   @close="onClose"
  * />
+ *
+ * <!-- 多任务浮层（原 ReProcessTask）：-->
+ * <ReProgressDialog layout="floating" :tasks="tasks" @close="removeTask" />
  */
 import type { App, Plugin } from "vue";
 import ReProgressDialog from "./ReProgressDialog.vue";
@@ -23,5 +26,5 @@ const plugin: Plugin = {
 
 export { plugin as install };
 export { ReProgressDialog };
-export type { ProgressSnapshot, ProgressStep } from "./types";
+export type { ProgressSnapshot, ProgressStep, ProcessTaskData } from "./types";
 export default ReProgressDialog;

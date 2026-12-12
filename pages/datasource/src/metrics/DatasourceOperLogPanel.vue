@@ -108,6 +108,10 @@ const ACTION_LABELS: Record<string, string> = {
   TUNNEL_QUERY: "查询隧道",
   TUNNEL_SAVE: "保存隧道",
   TUNNEL_DELETE: "删除隧道",
+  // 备份中心：备份/恢复由后端异步写入，与数据源 CRUD 同一张表、同一套查询
+  BACKUP: "备份",
+  RESTORE: "恢复",
+  RESTORE_PREFLIGHT: "恢复预检",
 };
 
 /** 后端返回 actionName 时优先用它（新增操作码不必等前端跟上） */

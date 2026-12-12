@@ -33,40 +33,14 @@
           >
             <!-- ==================== 列表 ==================== -->
             <template v-if="mode !== 'compose'">
+              <!-- 列表工具条：Flectar desktop-mail-toolbar-height 64；图标按钮 36、间距 6、左右内边距 12 -->
               <div class="mb-toolbar">
                 <span class="mb-title">
                   {{ activeFolderName }}
                   <em v-if="keyword" class="mb-keyword">“{{ keyword }}”</em>
                 </span>
-                <span class="mb-sync">
-                  {{ lastSyncText }}
-                  <em v-if="pendingPush" class="mb-sync-hint">有新内容</em>
-                </span>
-                <ReButton
-                  class="mb-sync-btn"
-                  layout="square"
-                  size="small"
-                  icon="Refresh"
-                  tip="同步当前文件夹"
-                  aria-label="同步当前文件夹"
-                  :loading="syncing"
-                  @click="syncAll()"
-                />
-                <ReButton
-                  v-if="overview?.sendable"
-                  layout="square"
-                  size="small"
-                  type="primary"
-                  icon="EditPen"
-                  :tip="isEmail ? '写信' : '写短信'"
-                  :aria-label="isEmail ? '写信' : '写短信'"
-                  @click="startCompose()"
-                />
-              </div>
-
-              <div class="mb-toolbar mb-toolbar--sub">
                 <label class="mb-search">
-                  <ReIcon name="Search" :size="13" />
+                  <ReIcon name="Search" :size="16" />
                   <input
                     ref="searchInput"
                     v-model="keyword"
@@ -84,13 +58,29 @@
                   @click="toggleOnlyUnread"
                 >
                   <ReIcon name="Message" :size="12" />
-                  <span>未读</span>
                   <b v-if="folderUnread">{{ folderUnread }}</b>
                 </button>
                 <ReButton
+                  class="mb-sync-btn"
+                  layout="square"
+                  icon="Refresh"
+                  tip="同步当前文件夹"
+                  aria-label="同步当前文件夹"
+                  :loading="syncing"
+                  @click="syncAll()"
+                />
+                <ReButton
+                  v-if="overview?.sendable"
+                  layout="square"
+                  type="primary"
+                  icon="EditPen"
+                  :tip="isEmail ? '写信' : '写短信'"
+                  :aria-label="isEmail ? '写信' : '写短信'"
+                  @click="startCompose()"
+                />
+                <ReButton
                   v-if="!inboxUnavailable && folderUnread"
                   layout="square"
-                  size="small"
                   icon="CircleCheck"
                   tip="本文件夹全部标为已读"
                   aria-label="全部已读"
@@ -100,7 +90,6 @@
                 <ReButton
                   class="mb-view-toggle"
                   layout="square"
-                  size="small"
                   icon="Setting"
                   tip="列表视图（密度 / 预览行数）"
                   aria-label="列表视图设置"
@@ -2445,29 +2434,35 @@ function pad(value: number): string {
   flex: 1 1 auto;
 }
 
+/* 列表工具条 = Flectar desktop-mail-toolbar-height 64；按钮 36、间距 6、内边距 12。
+   390 宽装不下全部控件时横向滚动，不换行（Flectar 靠 toolbar-clearance 隐藏，这里用滚动代替）。 */
 .mb-toolbar {
   display: flex;
+  flex: none;
   align-items: center;
   flex-wrap: nowrap;
-  gap: 8px;
-  margin-bottom: 0;
-  min-height: var(--fm-ctl-sm);
-}
-
-/* 第二行：搜索框占满，右侧两个筛选动作 */
-.mb-toolbar--sub {
+  gap: 6px;
+  height: var(--fm-toolbar-h);
+  padding: 0 var(--fm-content-inset);
   margin-bottom: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
-.mb-toolbar--sub .mb-search {
-  flex: 1 1 auto;
-  min-width: 0;
+.mb-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* 已合并为单行 64，保留占位注释避免误解 */
+.mb-toolbar--sub {
+  display: none;
 }
 
 .mb-title {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  font-size: 13px;
+  max-width: 96px;
+  font-size: var(--fm-fs-body);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2531,10 +2526,12 @@ function pad(value: number): string {
 
 .mb-search {
   display: flex;
+  flex: 1 1 96px;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
-  padding: 4px 8px;
+  min-width: 84px;
+  padding: 0 8px;
+  height: var(--fm-ctl-sm);
   border: 1px solid var(--border-default, #dcdfe6);
   border-radius: var(--radius-sm, 6px);
   color: var(--text-tertiary, #909399);
