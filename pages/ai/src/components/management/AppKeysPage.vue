@@ -261,7 +261,9 @@ const appKeyColumns: ReTableColumn[] = [
   // 已用 Token：持久化值 + 本次页面会话的实时增量
   { prop: 'totalTokens', label: '已用 Token', width: 150, align: 'right', slot: 'totalTokens' },
   { prop: 'overdraftEnabled', label: '透支', width: 80, align: 'center', slot: 'overdraft' },
-  { prop: 'minuteRate', label: '每分钟单价', width: 110, align: 'right' },
+  // 每分钟单价（minuteRate）只是台账字段，目前没有计价消费方（AppKeyBilling 只按
+  // sys_ai_pricing / 用量成本扣费）：标明「台账」避免用户以为设了就参与扣费
+  { prop: 'minuteRate', label: '每分钟单价（台账）', width: 130, align: 'right' },
   { prop: 'totalCost', label: '累计费用', width: 110, align: 'right' },
   { prop: 'createdAt', label: '创建时间', minWidth: 160 },
   { prop: 'actions', label: '操作', width: 220, fixed: 'right', align: 'center', slot: 'actions' },

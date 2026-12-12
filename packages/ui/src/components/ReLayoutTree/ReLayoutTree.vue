@@ -2,8 +2,8 @@
 /**
  * ReLayoutTree —— 资源管理器文件树（Winc / VS Code 版式）。
  *
- * <p>22px 紧凑行、逐级缩进引导线、目录/文件图标、右侧 Git 状态字母、悬停整行浅底、
- * 选中行品牌淡底；支持展开/收起、上下左右键盘导航、右键菜单事件。数据是纯静态树，
+ * <p>24px 紧凑行、逐级缩进引导线、目录/文件图标、右侧 Git 状态字母、悬停整行浅底、
+ * 选中行 Winc 选中淡蓝底（聚焦/未聚焦两档）、当前打开文件灰底；支持展开/收起、上下左右键盘导航、右键菜单事件。数据是纯静态树，
  * 不在这里发请求。</p>
  */
 import { computed, ref, watch } from "vue";
@@ -22,8 +22,10 @@ const props = withDefaults(
     expandedKeys?: string[];
     /** 默认展开全部（未传 expandedKeys 时生效） */
     defaultExpandAll?: boolean;
-    /** 每级缩进（px） */
+    /** 每级缩进（px），Winc 为 16 */
     indent?: number;
+    /** 当前在编辑区打开的文件 id（整行铺 current_file 灰底，与选中蓝底区分） */
+    currentFileId?: string;
     /** 是否画逐级引导线 */
     showGuides?: boolean;
     /** 搜索关键字（只保留命中节点及其祖先，命中路径自动展开） */
@@ -34,7 +36,8 @@ const props = withDefaults(
     modelValue: "",
     expandedKeys: undefined,
     defaultExpandAll: true,
-    indent: 12,
+    indent: 16,
+    currentFileId: "",
     showGuides: true,
     keyword: "",
   },
@@ -196,12 +199,20 @@ const icons: Record<string, string> = {
   json: "DataAnalysis",
   yml: "Setting",
   properties: "Tickets",
+  package: "CollectionTag",
   file: "Document",
 };
 
+/** 按文件名认 pom/package.json 等清单文件（Winc file_kind：pom.xml 为紫色 Package 记号） */
+function kindOf(node: ReLayoutTreeNode): string {
+  const name = node.label.toLowerCase();
+  if (name === "pom.xml" || name === "package.json" || name === "cargo.toml" || name === "go.mod") return "package";
+  return node.kind ?? "file";
+}
+
 function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   if (node.kind === "root" || node.kind === "folder") return open ? "FolderOpened" : "Folder";
-  return icons[node.kind ?? "file"] ?? "Document";
+  return icons[kindOf(node)] ?? "Document";
 }
 </script>
 
@@ -221,6 +232,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
       class="re-layout-tree__row"
       :class="{
         'is-active': row.node.id === modelValue,
+        'is-current-file': !!currentFileId && row.node.id === currentFileId,
         'is-disabled': row.node.disabled,
         'is-folder': row.hasChildren,
       }"
@@ -230,7 +242,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
       :aria-selected="row.node.id === modelValue"
       :aria-expanded="row.hasChildren ? row.isOpen : undefined"
       :tabindex="row.node.id === modelValue ? 0 : -1"
-      :style="{ paddingLeft: `${8 + row.depth * indent}px` }"
+      :style="{ paddingLeft: `${6 + row.depth * indent}px` }"
       @click="onRowClick(row)"
       @contextmenu.prevent="emit('contextmenu', $event, row.node)"
     >
@@ -240,14 +252,16 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
           :key="level"
           class="re-layout-tree__guide"
           aria-hidden="true"
-          :style="{ left: `${8 + (level - 1) * indent + 7}px` }"
+          :style="{ left: `${6 + (level - 1) * indent + 4}px` }"
         />
       </template>
       <span class="re-layout-tree__chevron" :class="{ 'is-open': row.isOpen, 'is-empty': !row.hasChildren }" aria-hidden="true">
         <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="10" />
       </span>
-      <ReIcon :name="iconOf(row.node, row.isOpen)" :size="14" class="re-layout-tree__icon" :class="`is-${row.node.kind ?? 'file'}`" />
-      <span class="re-layout-tree__label" :title="row.node.label">{{ row.node.label }}</span>
+      <span class="re-layout-tree__icon-wrap">
+        <ReIcon :name="iconOf(row.node, row.isOpen)" :size="14" class="re-layout-tree__icon" :class="`is-${kindOf(row.node)}`" />
+      </span>
+      <span class="re-layout-tree__label" :class="{ 'is-folder-label': row.hasChildren }" :title="row.node.label">{{ row.node.label }}</span>
       <span class="re-layout-tree__actions" @click.stop>
         <slot name="actions" :node="row.node" :active="row.node.id === modelValue" :toggle="() => toggle(row.node)" />
       </span>
@@ -266,7 +280,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   width: 100%;
   min-width: 0;
   padding: 2px 0;
-  color: var(--text-primary);
+  color: var(--ws-text, var(--text-primary));
   font-size: 13px;
   user-select: none;
 }
@@ -278,19 +292,30 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   gap: 5px;
   box-sizing: border-box;
   width: 100%;
-  height: 22px;
+  height: 24px;
+  margin: 0 8px;
   padding-right: 8px;
-  border-radius: 4px;
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .re-layout-tree__row:hover {
-  background: var(--bg-hover);
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+/* 当前在编辑区打开的文件：灰底（current_file），被选中行覆盖时让位给选中蓝底 */
+.re-layout-tree__row.is-current-file:not(.is-active) {
+  background: var(--ws-current-file, var(--bg-hover));
 }
 
 .re-layout-tree__row.is-active {
-  color: var(--text-primary);
-  background: var(--bg-elevated);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-selected-unfocused, var(--ws-selected, var(--bg-elevated)));
+}
+
+/* 树获得键盘焦点时选中行用聚焦档（更深一档蓝） */
+.re-layout-tree:focus-within .re-layout-tree__row.is-active {
+  background: var(--ws-selected, var(--bg-elevated));
 }
 
 /* 选中行的左侧品牌条：用绝对定位的直条，不用 inset 阴影（圆角行会让阴影弯成括号） */
@@ -301,7 +326,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   bottom: 2px;
   left: 0;
   width: 2px;
-  background: var(--brand-500);
+  background: var(--ws-accent, var(--brand-500));
   border-radius: 1px;
   pointer-events: none;
 }
@@ -322,7 +347,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--border-subtle);
+  background: var(--ws-separator, var(--border-subtle));
   pointer-events: none;
 }
 
@@ -341,26 +366,55 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   visibility: hidden;
 }
 
+.re-layout-tree__icon-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
 .re-layout-tree__icon {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--ws-file-plain, var(--text-secondary));
 }
 
 .re-layout-tree__icon.is-root,
 .re-layout-tree__icon.is-folder {
-  color: var(--brand-500);
+  color: var(--ws-folder, var(--text-secondary));
 }
 
 .re-layout-tree__icon.is-java {
-  color: var(--status-warning);
+  color: var(--ws-file-java, var(--status-warning));
 }
 
 .re-layout-tree__icon.is-xml {
-  color: var(--status-info, var(--brand-500));
+  color: var(--ws-file-xml, var(--status-info, var(--brand-500)));
 }
 
 .re-layout-tree__icon.is-md {
-  color: var(--text-secondary);
+  color: var(--ws-file-md, var(--text-secondary));
+}
+
+.re-layout-tree__icon.is-json {
+  color: var(--ws-file-json, var(--status-warning));
+}
+
+.re-layout-tree__icon.is-yml {
+  color: var(--ws-file-yml, var(--status-error));
+}
+
+.re-layout-tree__icon.is-properties {
+  color: var(--ws-file-properties, var(--text-tertiary));
+}
+
+.re-layout-tree__icon.is-package {
+  color: var(--ws-file-package, var(--brand-500));
+}
+
+.re-layout-tree__label.is-folder-label {
+  color: var(--ws-text-muted, var(--text-secondary));
 }
 
 .re-layout-tree__label {
@@ -395,19 +449,19 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
 }
 
 .re-layout-tree__status.is-m {
-  color: var(--status-warning);
+  color: var(--ws-git-modified, var(--status-warning));
 }
 
 .re-layout-tree__status.is-a {
-  color: var(--status-success);
+  color: var(--ws-git-added, var(--status-success));
 }
 
 .re-layout-tree__status.is-u {
-  color: var(--status-success);
+  color: var(--ws-git-added, var(--status-success));
 }
 
 .re-layout-tree__status.is-d {
-  color: var(--status-error);
+  color: var(--ws-git-deleted, var(--status-error));
 }
 
 .re-layout-tree__empty {

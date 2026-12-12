@@ -193,6 +193,12 @@ function onTemplateStatusChange(value: string | number | boolean): void {
   void loadTemplates(1);
 }
 
+function onTemplateSearchReset(): void {
+  templateStatusFilter.value = "";
+  templateSearch.value.status = "";
+  void loadTemplates(1);
+}
+
 const SEARCH_TEMPLATE: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -225,6 +231,12 @@ function onCouponStatusChange(value: string | number | boolean): void {
   const next = String(value ?? "");
   couponStatusFilter.value = next;
   couponSearch.value.status = next;
+  void loadCoupons(1);
+}
+
+function onCouponSearchReset(): void {
+  couponStatusFilter.value = "";
+  couponSearch.value.status = "";
   void loadCoupons(1);
 }
 
@@ -901,7 +913,7 @@ function retryCoupons(): void {
           :layout-table="{ fill: true }"
           :config="{ selection: { enable: false } }"
           @search="loadTemplates(1)"
-          @search-reset="loadTemplates(1)"
+          @search-reset="onTemplateSearchReset"
         >
           <!-- 模板状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
           <template #search-nav>
@@ -959,7 +971,7 @@ function retryCoupons(): void {
           :layout-table="{ fill: true }"
           :config="{ selection: { enable: false } }"
           @search="loadCoupons(1)"
-          @search-reset="loadCoupons(1)"
+          @search-reset="onCouponSearchReset"
         >
           <!-- 用户券状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
           <template #search-nav>

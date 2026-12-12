@@ -48,7 +48,7 @@ function pick(id: string): void {
       :aria-pressed="item.id === activeId"
       @click="pick(item.id)"
     >
-      <ReIcon :name="item.icon" :size="16" />
+      <ReIcon :name="item.icon" :size="14" />
       <span v-if="item.badge" class="re-layout-switcher__badge" :class="{ 'is-dot': item.badge === true }">
         {{ item.badge === true ? "" : item.badge }}
       </span>
@@ -63,9 +63,9 @@ function pick(id: string): void {
   align-items: center;
   gap: 2px;
   box-sizing: border-box;
-  padding: 3px;
-  background: var(--bg-fill);
-  border-radius: 10px;
+  padding: 2px;
+  background: var(--ws-group-bg, var(--bg-fill));
+  border-radius: 8px;
 }
 
 .re-layout-switcher__btn {
@@ -73,24 +73,24 @@ function pick(id: string): void {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 22px;
   padding: 0;
-  color: var(--text-secondary);
+  color: var(--ws-text-muted, var(--text-secondary));
   background: transparent;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   cursor: pointer;
   transition: background var(--duration-fast, 0.15s) ease, color var(--duration-fast, 0.15s) ease;
 }
 
 .re-layout-switcher__btn:hover {
-  color: var(--text-primary);
+  color: var(--ws-text, var(--text-primary));
 }
 
 .re-layout-switcher__btn.is-active {
-  color: var(--text-primary);
-  background: var(--bg-container);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-card, var(--bg-container));
   box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12));
 }
 

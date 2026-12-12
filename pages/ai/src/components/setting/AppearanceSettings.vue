@@ -126,7 +126,8 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, reactive, onMounted, watch, markRaw, computed } from 'vue'
+import { ref, reactive, onMounted, watch, markRaw, computed, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { ElUpload, ElSlider, ElSwitch, ElButton, ElIcon, ElSelect, ElOption } from 'element-plus';
 import { Plus, Delete } from '@element-plus/icons-vue'
 import { WeatherSunny20Regular, WeatherMoon20Filled, Desktop16Regular } from '@vicons/fluent'
@@ -187,6 +188,23 @@ const settingsForm = reactive({
   floatWidgetOpacity: 95,
 })
 
+// 壳层保存状态：已落库快照基线（loadSettings 回填 / handleSave 成功后对齐），
+// 与当前表单不一致即 dirty（防抖等待期同样算未保存）
+const savedSnapshot = ref('')
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'appearance',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+const appearanceSnapshot = () => JSON.stringify({ ...settingsForm })
+watch(settingsForm, () => {
+  panelState.dirty = savedSnapshot.value !== '' && appearanceSnapshot() !== savedSnapshot.value
+}, { deep: true, flush: 'post' })
+
 const previewUrl = ref<string | null>(null)
 const uploadRef = ref<InstanceType<typeof ElUpload> | null>(null)
 
@@ -246,6 +264,9 @@ const loadSettings = async () => {
     settingsForm.floatWidgetEnabled = response.floatWidgetEnabled === true
     settingsForm.floatWidgetOpacity = response.floatWidgetOpacity ?? 95
     previewUrl.value = resolveWallpaperUrl(response.wallpaperUrl || null)
+    // 回填对齐快照：加载本身不算改动
+    savedSnapshot.value = appearanceSnapshot()
+    panelState.dirty = false
 
     // 同步主题预设（后端优先，覆盖本地 localStorage）
     if (response.lightThemePreset) {
@@ -279,6 +300,8 @@ const syncToLayoutStore = () => {
 
 // 保存设置
 const handleSave = async () => {
+  panelState.saving = true
+  panelState.error = ''
   try {
     const { lightThemePreset, darkThemePreset } = useTheme()
     const dataToSave = {
@@ -299,9 +322,15 @@ const handleSave = async () => {
     syncToLayoutStore()
     // 同步到 Electron 主进程
     pushFloatWidgetSettings()
+    savedSnapshot.value = appearanceSnapshot()
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
   } catch (error: any) {
     console.error('保存外观设置失败:', error)
+    panelState.error = error.message || '未知错误'
     message.error('保存失败: ' + (error.message || '未知错误'))
+  } finally {
+    panelState.saving = false
   }
 }
 

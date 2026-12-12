@@ -214,3 +214,4 @@ onActivated(() => { void load(); });
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
 .dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }
 </style>
+<style src="@repo/theme/styles/data-workspace.css"></style>

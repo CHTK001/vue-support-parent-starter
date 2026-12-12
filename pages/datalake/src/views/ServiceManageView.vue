@@ -111,7 +111,10 @@ function openStream(): void {
       // 单帧解析失败不影响后续帧
     }
   });
-  stream.onerror = () => closeStream();
+  stream.onerror = () => {
+    liveAt.value = "";
+    closeStream();
+  };
 }
 
 function closeStream(): void {
@@ -132,6 +135,7 @@ onUnmounted(() => closeStream());
     <div class="workspace-tools">
       <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
       <span v-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
+      <span v-else class="dl-sm-live dl-sm-live--off" role="status">实时推送已断开</span>
       <div class="workspace-tools__actions">
         <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
@@ -193,6 +197,7 @@ onUnmounted(() => closeStream());
 <style scoped>
 .dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
 .dl-sm-live { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
+.dl-sm-live--off { color: var(--status-warning); }
 .dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
 .dl-sm-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
@@ -214,3 +219,4 @@ onUnmounted(() => closeStream());
 @keyframes dl-sm-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-sm-skel { animation: none; } }
 </style>
+<style src="@repo/theme/styles/data-workspace.css"></style>

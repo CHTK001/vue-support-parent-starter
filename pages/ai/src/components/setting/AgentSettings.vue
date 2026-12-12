@@ -377,6 +377,7 @@ import ReErrorState from '@repo/ui/re-error-state'
 import ReInputNumber from '@repo/ui/re-input-number'
 import ReSegmented from '@repo/ui/re-segmented'
 import { agentPayload, asSwitch, boundedAgentRead, cloneForm, createForm, decimalText, normalizeForm, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from './agentSettings.config'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import type { AgentForm, CapabilitySwitch, ManagedAgent, RuntimeProvider } from './agentSettings.config'
 import type { DecisionProvider } from '@/services/modules/decision.api'
 
@@ -562,6 +563,24 @@ watch(form, () => { saveError.value = '' })
 
 /** 有改动才允许保存（含「清空即撤销」） */
 const dirty = computed(() => JSON.stringify(form) !== JSON.stringify(saved.value))
+
+// 上报壳层保存状态：dirty 含「切到别的 Agent 时 rememberDraft 留下的草稿」——
+// 本组件内多 Agent 草稿是合法保留，壳层拦截只看当前选中项的 dirty（见下方 watch）。
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'agent-config',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+
+watch([dirty, saving, saveError], () => {
+  panelState.dirty = dirty.value || Object.keys(drafts).length > 0
+  panelState.saving = saving.value
+  panelState.error = saveError.value
+}, { flush: 'post' })
 
 /** 三态能力开关的中文短标签 */
 const capabilityText = (value: CapabilitySwitch): string =>
@@ -876,6 +895,7 @@ async function save(): Promise<void> {
     saved.value = next
     Object.assign(form, cloneForm(next))
     testResult.value = null
+    panelState.savedAt = Date.now()
     message.success(id === NEW_ID ? 'Agent 已创建' : '当前 Agent 配置已保存')
     emit('saved', record)
     if (props.embedded) return

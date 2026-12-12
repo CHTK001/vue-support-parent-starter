@@ -11,6 +11,8 @@
         :title="item.ready ? item.label : `${item.label}（后端未接入）`"
         :aria-label="item.label"
         :aria-current="item.key === activeView ? 'page' : undefined"
+        :disabled="!item.ready"
+        :aria-disabled="!item.ready"
         @click="pickView(item)"
       >
         <ReIcon :name="item.icon" :size="18" />
@@ -91,6 +93,11 @@
               <ReTag v-if="badgeOf(group.account)" size="small" effect="plain" :type="badgeType(group.account)">
                 {{ badgeOf(group.account) }}
               </ReTag>
+              <b
+                v-if="group.account.accountId === activeId && currentUnread"
+                class="fmail-group__count"
+                :title="`当前文件夹未读 ${currentUnread}`"
+              >{{ currentUnread }}</b>
             </button>
 
             <!-- 文件夹：当前账号才拉，其它账号显示「点开同步」 -->
@@ -312,7 +319,7 @@ function reload(): void {
 }
 
 /**
- * 展开 / 折叠账号分组；选中账号时写回路由。
+ * 展开 / 折叠账号分组；展开即进入该账号（写回路由并在路由监听里拉取工作台）。
  *
  * @param group 分组
  */
@@ -320,7 +327,8 @@ function toggleGroup(group: { account: SysAccount; open: boolean }): void {
   const id = group.account.accountId;
   const next = !group.open;
   openGroups.value = { ...openGroups.value, [id]: next };
-  if (next) {
+  // 展开一定进入该账号：避免“点了账号只展开、主区毫无反应”的假动作
+  if (next && id !== activeId.value) {
     void router.replace({ query: { ...route.query, accountId: id } });
   }
 }
@@ -339,17 +347,17 @@ function onFolders(list: MailboxFolder[]): void {
   folders.value = list;
 }
 
+/** 当前账号工作台回报的未读数（侧栏账号角标） */
+const currentUnread = ref(0);
+
 /** 工作台回报未读数 */
-function onUnread(_value: number): void {
-  /* 侧栏角标后续接入；当前由文件夹计数展示 */
+function onUnread(value: number): void {
+  currentUnread.value = Math.max(0, Number(value) || 0);
 }
 
-/** 切换产品视图 */
+/** 切换产品视图（未接入项已禁用，这里双保险直接忽略） */
 function pickView(item: { key: string; label: string; ready: boolean }): void {
-  if (!item.ready) {
-    activeView.value = item.key;
-    return;
-  }
+  if (!item.ready) return;
   activeView.value = item.key;
 }
 
@@ -723,7 +731,8 @@ watch(
   white-space: nowrap;
 }
 
-.fmail-folder__count {
+.fmail-folder__count,
+.fmail-group__count {
   flex: none;
   min-width: 18px;
   padding: 0 5px;

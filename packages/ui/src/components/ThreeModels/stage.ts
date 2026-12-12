@@ -19,6 +19,10 @@ export interface ModelStageOptions {
   autoRotate?: boolean;
   /** 设备像素比上限，默认 2。 */
   maxPixelRatio?: number;
+  /** 是否显示地面网格（缺省 false；组态页开启以获得空间参照）。 */
+  showGrid?: boolean;
+  /** 点击命中模型时回调（拾取）；传了才绑定画布监听，页面可据此选中设备。 */
+  onPick?: (id: string | null) => void;
 }
 
 /** 摆放位置（舞台坐标，单位 px，原点在中心，Y 向上）。 */
@@ -43,6 +47,10 @@ interface Placed {
   basePitch: number;
   /** 是否驱动该模型的可旋转部件（备用设备不转） */
   spin: boolean;
+  /** 拾取标识（画布点选的命中键）；未登记的模型不参与拾取。 */
+  pickId?: string;
+  /** 命中时自身置选中态的模型引用（与拾取一一对应）。 */
+  pickModel?: BuiltModel;
 }
 
 export class ModelStage {
@@ -53,6 +61,8 @@ export class ModelStage {
   private readonly placed: Placed[] = [];
   private readonly resizeObserver?: ResizeObserver;
   private readonly maxPixelRatio: number;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointer = new THREE.Vector2();
   private frame = 0;
   private disposed = false;
   private rotating: boolean;
@@ -60,6 +70,10 @@ export class ModelStage {
   private lastTick = 0;
   private clock = 0;
   private radius = 900;
+  private pickHandler: ((event: MouseEvent) => void) | null = null;
+  private selectedPickId: string | null = null;
+  private gridMesh: THREE.Object3D | null = null;
+  private shadowPlane: THREE.Mesh | null = null;
 
   constructor(options: ModelStageOptions) {
     this.maxPixelRatio = options.maxPixelRatio ?? 2;
@@ -93,6 +107,16 @@ export class ModelStage {
     this.scene.add(this.root);
     this.rotating = !!options.autoRotate;
 
+    if (options.showGrid) this.attachGrid();
+
+    if (options.onPick) {
+      this.pickHandler = (event: MouseEvent) => {
+        const id = this.pickAt(event.clientX, event.clientY);
+        options.onPick?.(id);
+      };
+      options.canvas.addEventListener("click", this.pickHandler);
+    }
+
     this.resize();
     if (typeof ResizeObserver !== "undefined") {
       this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -102,8 +126,45 @@ export class ModelStage {
     this.render();
   }
 
+  /**
+   * 地面网格 + 接触阴影（组态页需要空间参照时开启）。
+   *
+   * <p>网格是 XY 平面上的细线，随半径自适应；阴影是根部一枚半透明深色椭圆面片，
+   * 比真实 shadowmap 便宜得多，在 2.5D 正交式组态里足够。</p>
+   */
+  private attachGrid(): void {
+    // 地面网格：XY 平面的细线（Z 压到模型后方），随半径自适应铺满可视区
+    const size = 4000;
+    const divisions = 40;
+    const half = size / 2;
+    const points: THREE.Vector3[] = [];
+    const step = size / divisions;
+    for (let i = -half; i <= half; i += step) {
+      const a = new THREE.Vector3(i, -half, -60);
+      const b = new THREE.Vector3(i, half, -60);
+      const c = new THREE.Vector3(-half, i, -60);
+      const d = new THREE.Vector3(half, i, -60);
+      points.push(a, b, c, d);
+    }
+    const geometry = new THREE.BufferGeometry().setFromPoints(points);
+    const gridLines = new THREE.LineSegments(
+      geometry,
+      new THREE.LineBasicMaterial({ color: 0x8b95a5, transparent: true, opacity: 0.16 }),
+    );
+    gridLines.name = "stage-grid";
+    this.scene.add(gridLines);
+    this.gridMesh = gridLines;
+    this.shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false }),
+    );
+    this.shadowPlane.name = "stage-shadow";
+    this.shadowPlane.visible = false;
+    this.scene.add(this.shadowPlane);
+  }
+
   /** 摆一个模型：位置在 XY 平面，Z 用于层次。 */
-  add(model: BuiltModel, placement: ModelPlacement = {}): void {
+  add(model: BuiltModel, placement: ModelPlacement & { pickId?: string } = {}): void {
     const object = model.group;
     object.position.set(placement.x ?? 0, placement.y ?? 0, placement.z ?? 0);
     const scale = placement.scale ?? 1;
@@ -111,9 +172,89 @@ export class ModelStage {
     const baseTilt = placement.tilt ?? -0.34;
     const basePitch = placement.pitch ?? 0.16;
     object.rotation.set(basePitch, baseTilt, 0);
+    if (placement.pickId) {
+      object.traverse((child) => {
+        (child as THREE.Object3D).userData.pickId = placement.pickId;
+      });
+      model.group.userData.pickId = placement.pickId;
+    }
     this.root.add(object);
-    this.placed.push({ model, object, baseTilt, basePitch, spin: placement.spin !== false });
+    this.placed.push({
+      model,
+      object,
+      baseTilt,
+      basePitch,
+      spin: placement.spin !== false,
+      pickId: placement.pickId,
+      pickModel: placement.pickId ? model : undefined,
+    });
     this.render();
+  }
+
+  /** 按舞台坐标把模型投影到画布像素（设备中心跟随时用）。 */
+  projectObject(object: THREE.Object3D): { x: number; y: number; visible: boolean } {
+    const world = new THREE.Vector3();
+    object.getWorldPosition(world);
+    return this.project({ x: world.x, y: world.y, z: world.z });
+  }
+
+  /** 按所有已摆放模型（含管线）的包围盒反推相机半径，让整个场景刚好入画。 */
+  fitBounds(margin = 1.12): void {
+    if (!this.placed.length) return;
+    const box = new THREE.Box3();
+    for (const item of this.placed) {
+      box.expandByObject(item.object);
+    }
+    if (box.isEmpty()) return;
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    // 透视相机：能装下的半径 ≈ max(宽/高方向) / (2 tan(fov/2))，留边距
+    const canvas = this.renderer.domElement;
+    const aspect = Math.max(0.2, (canvas.clientWidth || 1) / (canvas.clientHeight || 1));
+    const fovRad = (34 * Math.PI) / 180;
+    const fitHeight = size.y / (2 * Math.tan(fovRad / 2));
+    const fitWidth = size.x / (2 * Math.tan(fovRad / 2) * aspect);
+    this.radius = Math.max(fitHeight, fitWidth) * margin;
+    this.resize();
+  }
+
+  /** 画布点选：返回命中的拾取标识，未命中返回 null（点击空白即取消选中）。 */
+  pickAt(clientX: number, clientY: number): string | null {
+    const canvas = this.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return null;
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const targets = this.placed.filter((item) => item.pickId).map((item) => item.object);
+    const hits = this.raycaster.intersectObjects(targets, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node) {
+        const id = node.userData.pickId as string | undefined;
+        if (id) {
+          this.setSelectedPick(id);
+          return id;
+        }
+        node = node.parent;
+      }
+    }
+    this.setSelectedPick(null);
+    return null;
+  }
+
+  /** 程序化选中（台账点击与画布点击共用同一条路径）。 */
+  setSelectedPick(id: string | null): void {
+    for (const item of this.placed) {
+      if (item.pickModel) item.pickModel.setSelected(item.pickId !== null && item.pickId === id);
+    }
+    this.selectedPickId = id;
+    this.render();
+  }
+
+  /** 当前程序化选中的拾取标识。 */
+  getSelectedPick(): string | null {
+    return this.selectedPickId;
   }
 
   /** 清空所有模型（几何与材质一起释放）。 */
@@ -203,7 +344,21 @@ export class ModelStage {
       for (const item of this.placed) {
         if (!item.spin) continue;
         for (const part of item.model.spinners) {
-          part.object.rotation[part.axis] += part.speed * dt;
+          const flow = (part.object.userData as { pipeFlow?: { points: Array<{ x: number; y: number }>; cumulative: number[]; total: number; offset: number } }).pipeFlow;
+          if (flow) {
+            // 管路流动小球：按累计长度定位，沿折线匀速走
+            flow.offset = (flow.offset + part.speed * dt) % 1;
+            const target = flow.offset * flow.total;
+            let seg = 0;
+            while (seg < flow.cumulative.length - 2 && flow.cumulative[seg + 1] < target) seg += 1;
+            const segLen = Math.max(0.001, flow.cumulative[seg + 1] - flow.cumulative[seg]);
+            const t = (target - flow.cumulative[seg]) / segLen;
+            const from = flow.points[seg];
+            const to = flow.points[seg + 1];
+            if (from && to) part.object.position.set(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t, 0);
+          } else {
+            part.object.rotation[part.axis] += part.speed * dt;
+          }
         }
       }
     }
@@ -231,8 +386,27 @@ export class ModelStage {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    if (this.pickHandler) {
+      this.renderer.domElement.removeEventListener("click", this.pickHandler);
+      this.pickHandler = null;
+    }
     this.resizeObserver?.disconnect();
     this.clear();
+    if (this.gridMesh) {
+      this.gridMesh.traverse((object) => {
+        const mesh = object as THREE.Mesh;
+        if (mesh.geometry) mesh.geometry.dispose();
+        const mat = mesh.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) mat.forEach((item) => item.dispose());
+        else mat?.dispose();
+      });
+      this.scene.remove(this.gridMesh);
+    }
+    if (this.shadowPlane) {
+      this.shadowPlane.geometry.dispose();
+      (this.shadowPlane.material as THREE.Material).dispose();
+      this.scene.remove(this.shadowPlane);
+    }
     this.scene.traverse((object) => {
       const light = object as THREE.Light;
       light.dispose?.();

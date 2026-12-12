@@ -144,7 +144,7 @@ function wrap(
   spinners: SpinPart[] = [],
   driver: ModelDriver = {},
 ): BuiltModel {
-  // 原色存档：状态着色只染主体不染结构件，恢复时逐件还原，避免越染越脏
+  // 原色存档：状态着色还原时用；流动小球等交互件标 paint=false 不入存档，避免被状态色误染
   const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color }>();
   group.traverse((object) => {
     const mesh = object as THREE.Mesh;
@@ -183,6 +183,28 @@ function wrap(
     }
   }
 
+  // 选中环：独立于主体材质的发光描边（不改材质 emissive，避免共享材质串扰）
+  let halo: THREE.Mesh | null = null;
+  function applyHalo(selected: boolean): void {
+    if (selected && !halo) {
+      const box = new THREE.Box3().setFromObject(group);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const center = box.getCenter(new THREE.Vector3());
+      const radius = Math.max(size.x, size.y) * 0.62;
+      halo = new THREE.Mesh(
+        new THREE.TorusGeometry(radius, Math.max(1.2, radius * 0.035), 8, 48),
+        new THREE.MeshBasicMaterial({ color: 0x4f7cff, transparent: true, opacity: 0.9 }),
+      );
+      halo.name = "selection-halo";
+      halo.position.copy(center);
+      // 放在模型前方一点，避免被本体遮住
+      halo.position.z += size.z * 0.5 + 4;
+      group.add(halo);
+    }
+    if (halo) halo.visible = selected;
+  }
+
   return {
     group,
     labelAnchor,
@@ -200,7 +222,10 @@ function wrap(
       }
       driver.onStatus?.(status);
     },
-    setSelected: applySelected,
+    setSelected(selected: boolean) {
+      applySelected(selected);
+      applyHalo(selected);
+    },
     setLevel(ratio) { driver.onLevel?.(Math.min(1, Math.max(0, ratio))); },
     setOpening(percent) { driver.onOpening?.(Math.min(100, Math.max(0, percent))); },
     setSpeed(ratio) { driver.onSpeed?.(Math.min(1, Math.max(0, ratio))); },
@@ -537,7 +562,19 @@ function buildTank(color: THREE.Color, structure: THREE.Color, s: number): Built
   platform.position.y = bodyHeight / 2 - 1.5 * s;
   group.add(platform);
 
-  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + radius * 0.6 + 8 * s, 0));
+  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + radius * 0.6 + 8 * s, 0), [], {
+    anchors: {
+      inletTop: new THREE.Vector3(0, bodyHeight / 2 + radius * 0.55, 0),
+      outletBottom: new THREE.Vector3(0, -bodyHeight / 2 - 4 * s, 0),
+    },
+    params: ["level"],
+    onLevel(ratio) {
+      const height = Math.max(0.4 * s, bodyHeight * ratio);
+      level.scale.y = height / levelHeight;
+      (level.material as THREE.MeshStandardMaterial).opacity = 0.18 + ratio * 0.45;
+      level.position.y = -bodyHeight / 2 + height / 2;
+    },
+  });
 }
 
 function buildValve(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -567,7 +604,19 @@ function buildValve(color: THREE.Color, structure: THREE.Color, s: number): Buil
   wheel.position.y = 10.5 * s;
   group.add(wheel);
 
-  return wrap(group, new THREE.Vector3(0, 15 * s, 0));
+  return wrap(group, new THREE.Vector3(0, 15 * s, 0), [], {
+    anchors: {
+      inlet: new THREE.Vector3(-15 * s, 0, 0),
+      outlet: new THREE.Vector3(15 * s, 0, 0),
+    },
+    params: ["opening"],
+    onOpening(percent) {
+      const travel = (percent / 100) * 3.2 * s;
+      wheel.position.y = 10.5 * s - travel;
+      stem.scale.y = Math.max(0.35, 1 - (percent / 100) * 0.45);
+      stem.position.y = 6.5 * s - travel / 2;
+    },
+  });
 }
 
 function buildHx(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -601,7 +650,12 @@ function buildHx(color: THREE.Color, structure: THREE.Color, s: number): BuiltMo
   nozzleBottom.position.y = -13 * s;
   group.add(nozzleBottom);
 
-  return wrap(group, new THREE.Vector3(0, 19 * s, 0));
+  return wrap(group, new THREE.Vector3(0, 19 * s, 0), [], {
+    anchors: {
+      leftTop: new THREE.Vector3(-9 * s, 14 * s, 0),
+      rightTop: new THREE.Vector3(9 * s, 14 * s, 0),
+    },
+  });
 }
 
 function buildColumn(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -632,32 +686,44 @@ function buildColumn(color: THREE.Color, structure: THREE.Color, s: number): Bui
     group.add(ring);
   }
 
-  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + 10 * s, 0));
+  return wrap(group, new THREE.Vector3(0, bodyHeight / 2 + 10 * s, 0), [], {
+    anchors: {
+      feed: new THREE.Vector3(0, -bodyHeight / 2 - 8 * s, 0),
+      top: new THREE.Vector3(0, bodyHeight / 2 + radius * 0.5, 0),
+    },
+  });
 }
 
 function buildFan(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
   const group = new THREE.Group();
   const spinners: SpinPart[] = [];
+  let speedRatio = 1;
+  let statusFactor = 1;
+  const applySpeed = (): void => {
+    for (const part of spinners) part.speed = 5.2 * speedRatio * statusFactor;
+  };
 
-  // 机壳
-  const casing = new THREE.Mesh(cylinder(10 * s, 8 * s, "z", 32), material(structure, { roughness: 0.6, metalness: 0.2 }));
-  group.add(casing);
-
-  // 进风口环
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(10 * s, 1.1 * s, 8, 40), material(color, { roughness: 0.45, metalness: 0.35 }));
-  rim.position.z = 4 * s;
+  // 壁挂式开放叶轮：只有一圈导流环 + 中央轮毂，不做实心机壳（实心圆柱会把叶轮吞掉）
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(10 * s, 1.4 * s, 10, 40), material(color, { roughness: 0.45, metalness: 0.35 }));
   group.add(rim);
 
-  // 转子：轮毂 + 叶片整体绕 Z 转
+  // 网罩纵筋：三条细辐与外环同色，读作「风机面」
+  for (let index = 0; index < 3; index += 1) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(19 * s, 0.7 * s, 0.7 * s), material(structure, { roughness: 0.5, metalness: 0.4 }));
+    spoke.rotation.z = (index / 3) * Math.PI;
+    spoke.position.z = 2.2 * s;
+    group.add(spoke);
+  }
+
+  // 转子：轮毂 + 叶片整体绕 Z 转（叶轮在网罩后方，可见转动）
   const rotor = new THREE.Group();
-  rotor.position.z = 3 * s;
   const hub = new THREE.Mesh(cylinder(2.6 * s, 3 * s, "z", 20), material(color.clone().lerp(new THREE.Color(0xffffff), 0.2), { roughness: 0.4, metalness: 0.3 }));
   rotor.add(hub);
   for (let index = 0; index < 5; index += 1) {
     const blade = new THREE.Mesh(new THREE.BoxGeometry(7.6 * s, 2.1 * s, 0.9 * s), material(color, { roughness: 0.42, metalness: 0.28 }));
     const angle = (index / 5) * Math.PI * 2;
     blade.position.set(Math.cos(angle) * 4.6 * s, Math.sin(angle) * 4.6 * s, 0);
-    blade.rotation.z = angle;
+    blade.rotation.z = angle + 0.45;
     rotor.add(blade);
   }
   group.add(rotor);
@@ -668,7 +734,12 @@ function buildFan(color: THREE.Color, structure: THREE.Color, s: number): BuiltM
   base.position.y = -11.5 * s;
   group.add(base);
 
-  return wrap(group, new THREE.Vector3(0, 15 * s, 0), spinners);
+  return wrap(group, new THREE.Vector3(0, 15 * s, 0), spinners, {
+    anchors: { inlet: new THREE.Vector3(0, 0, 4 * s) },
+    params: ["speed"],
+    onSpeed(ratio) { speedRatio = ratio; applySpeed(); },
+    onStatus(status) { statusFactor = status === "running" ? 1 : status === "standby" ? 0.12 : 0; applySpeed(); },
+  });
 }
 
 function buildPipe(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -676,36 +747,42 @@ function buildPipe(color: THREE.Color, structure: THREE.Color, s: number): Built
   const tube = 3.4 * s;
   const bendRadius = 9 * s;
 
-  // 90° 弯头（圆环取 1/4 段）
+  // 90° 弯头：TorusGeometry 的弧从 +X 起，逆时针 90° 到 +Y。
+  // 圆心放在 (0,0)，端点严格落在 (R,0) 与 (0,R)；直管从端点沿切线接出，法兰正对气口，
+  // 不再像旧版那样把圆心偏移半格导致两段直管与弧之间各差一截、端面互相错位。
   const elbow = new THREE.Mesh(
     new THREE.TorusGeometry(bendRadius, tube, 12, 30, Math.PI / 2),
     material(color, { roughness: 0.45, metalness: 0.3 }),
   );
-  elbow.position.set(-bendRadius * 0.5, -bendRadius * 0.5, 0);
-  elbow.rotation.z = 0;
   group.add(elbow);
 
-  // 水平直管
-  const horizontal = new THREE.Mesh(cylinder(tube, 14 * s, "x", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
-  horizontal.position.set(bendRadius * 0.5 + 7 * s, -bendRadius, 0);
+  // 水平直管：沿 +X 从 (R,0) 向外接出
+  const straight = 14 * s;
+  const horizontal = new THREE.Mesh(cylinder(tube, straight, "x", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
+  horizontal.position.set(bendRadius + straight / 2, 0, 0);
   group.add(horizontal);
 
-  // 垂直直管
-  const vertical = new THREE.Mesh(cylinder(tube, 14 * s, "y", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
-  vertical.position.set(-bendRadius, bendRadius * 0.5 + 7 * s, 0);
+  // 垂直直管：沿 +Y 从 (0,R) 向外接出
+  const vertical = new THREE.Mesh(cylinder(tube, straight, "y", 20), material(color, { roughness: 0.45, metalness: 0.3 }));
+  vertical.position.set(0, bendRadius + straight / 2, 0);
   group.add(vertical);
 
-  // 两端法兰
-  for (const position of [
-    new THREE.Vector3(bendRadius * 0.5 + 14 * s, -bendRadius, 0),
-    new THREE.Vector3(-bendRadius, bendRadius * 0.5 + 14 * s, 0),
-  ]) {
-    const flange = new THREE.Mesh(cylinder(tube * 1.5, 1.6 * s, position.y === -bendRadius ? "x" : "y", 22), material(structure, { roughness: 0.5, metalness: 0.35 }));
-    flange.position.copy(position);
-    group.add(flange);
-  }
+  // 两端法兰：紧贴端面，轴向与直管一致
+  const flangeRight = new THREE.Mesh(cylinder(tube * 1.5, 1.6 * s, "x", 22), material(structure, { roughness: 0.5, metalness: 0.35 }));
+  flangeRight.position.set(bendRadius + straight, 0, 0);
+  group.add(flangeRight);
+  const flangeTop = new THREE.Mesh(cylinder(tube * 1.5, 1.6 * s, "y", 22), material(structure, { roughness: 0.5, metalness: 0.35 }));
+  flangeTop.position.set(0, bendRadius + straight, 0);
+  group.add(flangeTop);
 
-  return wrap(group, new THREE.Vector3(0, bendRadius + 10 * s, 0));
+  const rightEnd = new THREE.Vector3(bendRadius + straight + 0.8 * s, 0, 0);
+  const topEnd = new THREE.Vector3(0, bendRadius + straight + 0.8 * s, 0);
+  return wrap(
+    group,
+    new THREE.Vector3(bendRadius / 2, bendRadius + 10 * s, 0),
+    [],
+    { anchors: { right: rightEnd, top: topEnd } },
+  );
 }
 
 function buildWater(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
@@ -731,7 +808,19 @@ function buildWater(color: THREE.Color, structure: THREE.Color, s: number): Buil
     group.add(ring);
   }
 
-  return wrap(group, new THREE.Vector3(0, depth / 2 + 8 * s, 0));
+  return wrap(group, new THREE.Vector3(0, depth / 2 + 8 * s, 0), [], {
+    params: ["level"],
+    onLevel(ratio) {
+      const mat = surface.material as THREE.MeshStandardMaterial;
+      mat.opacity = 0.16 + ratio * 0.5;
+      for (const ring of group.children) {
+        const mesh = ring as THREE.Mesh;
+        if (mesh.geometry?.type === "TorusGeometry") {
+          (mesh.material as THREE.Material).opacity = 0.25 + ratio * 0.5;
+        }
+      }
+    },
+  });
 }
 
 /** 建 SCADA 设备模型。 */
@@ -779,23 +868,58 @@ export interface PipePoint {
 }
 
 /**
+ * 把局部锚点转到舞台坐标（考虑摆放的平移与统一缩放；倾斜不参与，组态约定 tilt=0）。
+ *
+ * @param built  设备模型
+ * @param anchor 锚点名（见各设备的 `anchors`）
+ * @param at     设备在舞台中的中心坐标与整体缩放
+ */
+export function anchorWorld(
+  built: BuiltModel,
+  anchor: string,
+  at: { x: number; y: number; scale?: number },
+): PipePoint {
+  const local = built.anchors[anchor];
+  if (!local) throw new Error(`模型没有锚点「${anchor}」`);
+  const s = at.scale ?? 1;
+  return { x: at.x + local.x * s, y: at.y + local.y * s };
+}
+
+/** 管路选项：`flow` 为是否生成流动小球（默认 false，组态页按运行态开启）。 */
+export interface PipeRunOptions extends ModelOptions {
+  radius?: number;
+  /** 生成 2 颗流动小球，沿折线匀速移动；由展示台 `setAnimating` 驱动。 */
+  flow?: boolean;
+  /** 流动小球颜色（缺省取管色提亮）。 */
+  flowColor?: THREE.ColorRepresentation;
+}
+
+/**
  * 折线管路：直管段 + 拐点弯头。
  *
  * <p>组态场景里设备是模型、连接是管线；管线用「圆柱段 + 球关节」拼，
  * 相比贴图线条有真实厚度，且与设备同光照、同色系。</p>
+ *
+ * <p>端点必须由设备锚点算出，禁止手写估坐标：先用
+ * {@link anchorWorld} 把设备锚点转到舞台坐标，再把首末点喂进来。</p>
  */
-export function buildPipeRun(points: PipePoint[], options: ModelOptions & { radius?: number } = {}): BuiltModel {
+export function buildPipeRun(points: PipePoint[], options: PipeRunOptions = {}): BuiltModel {
   const group = new THREE.Group();
   const color = toColor(options.color, "#64748b");
   const radius = options.radius ?? 3.2;
   const metal = material(color, { roughness: 0.42, metalness: 0.45 });
 
+  // 累积长度表供流动小球定位
+  const cumulative: number[] = [0];
+  let totalLength = 0;
   for (let index = 0; index < points.length - 1; index += 1) {
     const from = points[index];
     const to = points[index + 1];
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const length = Math.hypot(dx, dy);
+    totalLength += length;
+    cumulative.push(totalLength);
     if (length < 0.5) continue;
     const segment = new THREE.Mesh(cylinder(radius, length, "y", 16), metal);
     segment.position.set((from.x + to.x) / 2, (from.y + to.y) / 2, 0);
@@ -811,8 +935,36 @@ export function buildPipeRun(points: PipePoint[], options: ModelOptions & { radi
     group.add(joint);
   }
 
+  const spinners: SpinPart[] = [];
+  if (options.flow && totalLength > 1 && points.length >= 2) {
+    const flowColor = toColor(options.flowColor, "#ffffff");
+    for (let index = 0; index < 2; index += 1) {
+      const bead = new THREE.Mesh(
+        new THREE.SphereGeometry(radius * 0.72, 12, 10),
+        material(flowColor, { roughness: 0.25, metalness: 0.1, emissive: 0.35 }),
+      );
+      bead.name = `flow-bead-${index}`;
+      bead.userData.paint = false;
+      group.add(bead);
+      spinners.push({
+        object: bead,
+        axis: "x",
+        speed: (28 + index * 9) / totalLength,
+      });
+      // 自定义推进：按累计长度定位，比单轴旋转更贴折线
+      const original = bead.position.clone();
+      void original;
+      (bead.userData as { pipeFlow?: { points: PipePoint[]; cumulative: number[]; total: number; offset: number } }).pipeFlow = {
+        points,
+        cumulative,
+        total: totalLength,
+        offset: index * 0.5,
+      };
+    }
+  }
+
   const first = points[0] ?? { x: 0, y: 0 };
-  return wrap(group, new THREE.Vector3(first.x, first.y + radius + 10, 0));
+  return wrap(group, new THREE.Vector3(first.x, first.y + radius + 10, 0), spinners);
 }
 
 /* ------------------------------------------------------------------ */

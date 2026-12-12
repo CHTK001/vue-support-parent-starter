@@ -198,10 +198,23 @@ import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'
 import { boundedAgentRead, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from './agentSettings.config'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import type { RuntimeProvider } from './agentSettings.config'
 
 const modelConfig = useModelConfigStore()
 const router = useRouter()
+
+// 壳层保存状态：本页三条保存路径（工作目录防抖 / 压缩区即时 / Agent 引擎即时）共用一份，
+// dirty 在任一路径改动时置真、对应保存成功清零对应部分；三条路径都落库才清 dirty。
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'general',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const { notify } = usePopup()
 const { t } = useI18n()
 const { locale: currentLocale, setLanguage } = useLanguage()
@@ -569,6 +582,7 @@ const onCompressionChange = (field: string, value: any) => {
   }
   compressionValues[field] = typeof value === 'boolean' ? (value ? 'true' : 'false') : String(value)
   dirtyCompressionFields.add(field)
+  panelState.dirty = true
   saveCompressionSettings()
 }
 
@@ -646,6 +660,8 @@ const saveCompressionSettings = async () => {
     const value = compressionValues[field]
     payload[field] = value === '' || value === null || value === undefined ? null : value
   }
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateUserGroupOverrides('runtime', payload)
     notify.success(t('common.saveSuccess'), t('settings.general.updated'))
@@ -653,9 +669,15 @@ const saveCompressionSettings = async () => {
     await loadRuntimeMergedValues()
     // 压缩模型是 ChatClient 的运行时配置，保存后即时刷新，侧栏徽标跟着变
     await modelConfig.refresh()
+    panelState.savedAt = Date.now()
+    // 工作目录那条若还有未落库改动（hasChanges），保持 dirty
+    panelState.dirty = hasChanges.value
   } catch (error: any) {
     console.error('保存压缩配置失败:', error)
+    panelState.error = error.message || t('common.error.unknown')
     notify.error(t('common.saveFailed'), error.message || t('common.error.unknown'))
+  } finally {
+    panelState.saving = false
   }
 }
 
@@ -861,6 +883,8 @@ const selectFolder = async () => {
 
 // 保存设置
 const handleSave = async () => {
+  panelState.saving = true
+  panelState.error = ''
   try {
     // 验证工作目录基路径。
     // 只在「本次真的改了这个字段」时拦截：历史配置里可能存着相对路径（旧版本没收紧），
@@ -886,11 +910,17 @@ const handleSave = async () => {
 
     // 保存成功后更新原始数据备份
     originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    panelState.savedAt = Date.now()
+    // 工作目录这条已落库；压缩区若还有脏标记，保持 dirty 直到其保存完成
+    panelState.dirty = dirtyCompressionFields.size > 0
 
     notify.success(t('common.saveSuccess'), t('settings.general.updated'))
   } catch (error: any) {
     console.error('保存设置失败:', error)
+    panelState.error = error.message || t('common.error.unknown')
     notify.error(t('common.saveFailed'), error.message || t('common.error.unknown'))
+  } finally {
+    panelState.saving = false
   }
 }
 

@@ -1412,8 +1412,10 @@ const website = computed<string>(() => {
 /**
  * 余额密钥是否显式配置（extra.credit_key）。
  *
- * <p>后端 resolveCreditKeys 已是同一口径：只认显式配置的余额密钥，不再静默沿用渠道 API Key。
- * 无余额密钥时仍允许账密登录面板渲染，以支持首次获取令牌；不支持登录的供应商则提示去配置。</p>
+ * <p>后端 {@code resolveCreditKeysReadOnly} 的口径分两段：显式配置（含空串）以配置为准；
+ * 未配置（键缺失）时才允许继承渠道 API Key，且只对<b>认渠道 Key Bearer</b> 的余额口径成立
+ * （后端 {@code keyReusable}，见下方 {@link #creditKeyReusable}）。所以本 computed 只回答
+ * 「有没有显式余额密钥」，能不能查余额还要看 {@link #creditKeyReusable}。</p>
  */
 const hasCreditKey = computed(() => {
   const raw: any = props.provider?.extra?.credit_key
@@ -1421,18 +1423,26 @@ const hasCreditKey = computed(() => {
   return String(raw ?? '').trim() !== ''
 })
 
-/** 账密登录能力由后端规格接口判定；没有余额密钥时也要挂载面板提供首次登录入口。 */
+/**
+ * 后端规格接口（credit-kinds）的两个结论：账密登录可用性、余额口径是否可直接复用渠道 API Key。
+ *
+ * <p>判定一律在后端（按运行时候选链算），前端不按平台名硬编码名单——平台名与实际口径的对应
+ * 在后端 {@code API_KEY_REUSABLE_KINDS} 一处维护，前端只消费结论。{@code keyReusable} 为真时
+ * 留空余额密钥即继承渠道 Key、无需另填一份，余额面板直接挂载，后端按继承的 Key 真查。</p>
+ */
 const creditLoginAvailable = ref(false)
+const creditKeyReusable = ref(false)
 const creditLoginAvailabilityLoading = ref(false)
 let creditLoginRequest = 0
-const loadCreditLoginAvailability = async () => {
+const loadCreditKindSpec = async () => {
   const requestId = ++creditLoginRequest
   const providerId = String(props.provider?.providerId || '').trim()
   const platform = String(props.provider?.rawPlatform || props.provider?.platform || '').toLowerCase()
   const hasUpstream = !!String(props.provider?.apiUrl || '').trim()
     || !!String(props.provider?.extra?.credit_url || '').trim()
   creditLoginAvailable.value = false
-  // 已有余额密钥时面板本来就挂载，无需再问登录能力；本地推理 / 路由组没有余额概念，
+  creditKeyReusable.value = false
+  // 已有余额密钥时面板本来就挂载，无需再问规格；本地推理 / 路由组没有余额概念，
   // 也不发这个管理端请求，避免每次切换供应商都多一次无用调用。
   if (!providerId || !canWrite.value || hasCreditKey.value || !hasUpstream
     || platform === 'router-group' || platform.includes('onnx')) {
@@ -1445,15 +1455,19 @@ const loadCreditLoginAvailability = async () => {
     if (requestId !== creditLoginRequest) return
     const data = res?.data ?? res
     creditLoginAvailable.value = !!data?.canLogin
+    creditKeyReusable.value = !!data?.keyReusable
   } catch {
-    if (requestId === creditLoginRequest) creditLoginAvailable.value = false
+    if (requestId === creditLoginRequest) {
+      creditLoginAvailable.value = false
+      creditKeyReusable.value = false
+    }
   } finally {
     if (requestId === creditLoginRequest) creditLoginAvailabilityLoading.value = false
   }
 }
 watch(
   () => [props.provider?.providerId, props.refreshTick],
-  () => { void loadCreditLoginAvailability() },
+  () => { void loadCreditKindSpec() },
   { immediate: true },
 )
 
@@ -1461,15 +1475,15 @@ const showCreditPanel = computed(
   () => canWrite.value && !isOnnx.value && !isRouterGroup.value
     && (!!String(props.provider?.apiUrl || '').trim()
       || !!String(props.provider?.extra?.credit_url || '').trim())
-    && (hasCreditKey.value || creditLoginAvailable.value),
+    && (hasCreditKey.value || creditLoginAvailable.value || creditKeyReusable.value),
 )
 
-/** 有上游地址、没有余额密钥且不支持账密登录时，仅显示「去配置」引导。 */
+/** 有上游地址、没有可用密钥（显式余额密钥 / 可复用渠道 Key / 账密登录）时，仅显示「去配置」引导。 */
 const creditHintVisible = computed(
   () => canWrite.value && !isOnnx.value && !isRouterGroup.value
     && (!!String(props.provider?.apiUrl || '').trim()
       || !!String(props.provider?.extra?.credit_url || '').trim())
-    && !hasCreditKey.value && !creditLoginAvailable.value && !creditLoginAvailabilityLoading.value,
+    && !hasCreditKey.value && !creditLoginAvailable.value && !creditKeyReusable.value && !creditLoginAvailabilityLoading.value,
 )
 
 /** 路由组供应商的平台标识（与后端 ProviderRouteTargets.ROUTER_GROUP_PLATFORM 一致） */
@@ -1508,7 +1522,9 @@ const isKeyless = computed(() => {
  * （免登录 / 本地推理 / 路由组）。全部按真实数据动态判定，不具备的维度不占位：</p>
  * <ul>
  *   <li>余额：配了余额密钥（extra.credit_key）且有上游地址 → 「支持余额」；
- *       有上游、没配密钥但支持账密登录 → 「账密登录」；两者都不满足 → 「余额未配置」
+ *       未配密钥但后端判定余额口径可复用渠道 API Key（keyReusable）→ 同样标「支持余额」
+ *       （title 注明复用来源）；有上游、没配密钥但支持账密登录 → 「账密登录」；
+ *       三者都不满足 → 「余额未配置」
  *       （与底部 credit-missing-hint 同口径，只是挪到顶部当标签看，不提供点击入口）；</li>
  *   <li>价格：任一模型同步到价格（price_*_per_musd）→ 「支持价格」；
  *       有模型但一个价都没有 → 「价格未同步」；</li>
@@ -1531,6 +1547,8 @@ const capabilityTags = computed(() => {
   }
   if (hasCreditKey.value && hasCreditUpstream.value) {
     tags.push({ label: '支持余额', type: 'success', title: '已配置余额密钥，可查询余额与用量' })
+  } else if (hasCreditUpstream.value && creditKeyReusable.value) {
+    tags.push({ label: '支持余额', type: 'success', title: '余额接口认渠道 API Key（Bearer），未单独配置余额密钥时直接复用渠道 Key 查询' })
   } else if (hasCreditUpstream.value && creditLoginAvailable.value) {
     tags.push({ label: '账密登录', type: 'primary', title: '未配置余额密钥，可通过「登录」按钮打开上游门户获取会话令牌' })
   } else if (hasCreditUpstream.value && !creditLoginAvailabilityLoading.value) {

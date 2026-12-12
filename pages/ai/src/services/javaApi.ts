@@ -213,6 +213,8 @@ export const agentApi = {
    * 列表页用它在 Agent 行上展示所选引擎与能力位，不再前端推断。
    */
   runtimeProviders: () => apiHttp.get('/api/agents/runtime/providers'),
+  /** 全部托管运行时快照（`GET /api/agents/runtime`，数组：id/name/implementation/…），供列表页区分「未启动」。 */
+  runtimeSnapshot: () => apiHttp.get('/api/agents/runtime'),
   /**
    * 当前生效的 Agent 运行时基线（`GET /api/agents/runtime/baseline`）。
    *

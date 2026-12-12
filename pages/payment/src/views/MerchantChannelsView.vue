@@ -78,6 +78,12 @@ function onMerchantStatusChange(value: string | number | boolean): void {
   void loadMerchants(1);
 }
 
+function onMerchantSearchReset(): void {
+  merchantStatusFilter.value = "";
+  merchantSearch.value.status = "";
+  void loadMerchants(1);
+}
+
 const SEARCH_MERCHANT: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -1281,7 +1287,7 @@ onMounted(() => {
         :layout-table="{ fill: true }"
         :config="{ selection: { enable: false } }"
         @search="loadMerchants(1)"
-        @search-reset="loadMerchants(1)"
+        @search-reset="onMerchantSearchReset"
       >
         <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
         <template #search-nav>

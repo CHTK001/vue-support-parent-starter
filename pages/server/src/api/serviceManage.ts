@@ -418,7 +418,7 @@ export interface DiscoveryStatus {
 export const getDiscoveryStatus = () =>
   http().get('/ms/monitor/discovery/status').then(r => unwrapResult<DiscoveryStatus>(r));
 
-// ===== scatter 组网（只读管理端点，后端 /scatter/*；需 scatter.management.enabled=true）=====
+// ===== scatter 组网（只读管理端点，后端 /scatter/*；需 plugin.scatter.management.enabled=true）=====
 /** scatter 节点口径（配置推导结果） */
 export interface ScatterNodeInfo {
   nodeId: string;
@@ -455,6 +455,24 @@ export interface ScatterMeshStats {
   frames?: Record<string, number>;
 }
 
+/** 按对端拆分的转发统计 */
+export interface ScatterPeerStats {
+  serverId: string;
+  forwarded: number;
+  failed: number;
+  failureRate: number;
+  avgLatencyMillis: number;
+  samples: number;
+}
+
+/** 熔断状态 */
+export interface ScatterBreakerState {
+  serverId: string;
+  failures: number;
+  open: boolean;
+  cooldownRemainingMillis: number;
+}
+
 /** self-balance 转发统计 */
 export interface ScatterForwardStats {
   local: number;
@@ -466,6 +484,51 @@ export interface ScatterForwardStats {
   p95LatencyMillis: number;
   avgLatencyMillis: number;
   latencySamples: number;
+  resetAtMillis: number;
+  peers: Record<string, ScatterPeerStats>;
+  breakers: ScatterBreakerState[];
+}
+
+/** 生效配置（只读；令牌只回显是否启用） */
+export interface ScatterConfigView {
+  protocol?: string;
+  autoDiscovery?: boolean;
+  subnet?: string | null;
+  seeds?: string[];
+  autoDiscoveryIntervalMillis?: number;
+  heartbeatIntervalMillis?: number;
+  failRemoveCount?: number;
+  persistenceEnabled?: boolean;
+  authEnabled?: boolean;
+  forwardTimeoutMillis?: number;
+  forwardRetries?: number;
+  forwardBreakerThreshold?: number;
+  forwardBreakerCooldownMillis?: number;
+  routingMetadataKey?: string | null;
+  routingHeader?: string;
+  routingFallbackNormal?: boolean;
+  forwardExcludePrefixes?: string[];
+  metadata?: Record<string, string>;
+  managementEnabled?: boolean;
+  writeEnabled?: boolean;
+}
+
+/** 成员变更事件历史条目 */
+export interface ScatterMemberEventItem {
+  occurredAtMillis: number;
+  serviceName?: string;
+  event?: string;
+  serverId?: string;
+  host?: string;
+  port?: number;
+  protocol?: string;
+  weight?: number;
+}
+
+/** 成员变更事件历史 */
+export interface ScatterMemberEvents {
+  total: number;
+  items: ScatterMemberEventItem[];
 }
 
 /** 组网态势 */
@@ -492,6 +555,7 @@ export interface ScatterStatus {
   mesh: ScatterMeshStats;
   forward: ScatterForwardStats | null;
   management: ScatterManagementState;
+  config?: ScatterConfigView;
 }
 
 /** 成员条目（组网控制面条目与业务端点条目并存） */
@@ -535,9 +599,13 @@ export const getScatterStatus = () =>
 export const getScatterMembers = () =>
   http().get('/scatter/members').then(r => unwrapResult<ScatterMember[]>(r));
 
-/** 组网服务池 */
-export const getScatterPool = () =>
-  http().get('/scatter/pool').then(r => unwrapResult<ScatterPool>(r));
+/** 服务池：可按 path 查询其它服务分组 */
+export const getScatterPool = (path?: string) =>
+  http().get(`/scatter/pool${path ? `?path=${encodeURIComponent(path)}` : ''}`).then(r => unwrapResult<ScatterPool>(r));
+
+/** 成员变更事件历史 */
+export const getScatterEvents = (limit = 60) =>
+  http().get(`/scatter/events?limit=${limit}`).then(r => unwrapResult<ScatterMemberEvents>(r));
 
 /** 排空本节点（暂停对外转发并降权为 0） */
 export const drainScatter = () =>
@@ -556,6 +624,19 @@ export const setScatterStrategy = (value: string) =>
 /** 运行期调整业务端点权重 */
 export const setScatterWeight = (value: number) =>
   http().put(`/scatter/admin/weight?value=${value}`).then(r => unwrapResult<ScatterAdminState>(r));
+
+/** 运行期状态（排空/策略/权重/轮次） */
+export interface ScatterAdminExtendedState extends ScatterAdminState {
+  discoveryRounds?: number;
+}
+
+/** 手动触发一次发现轮（立即对齐成员表） */
+export const syncScatterNow = () =>
+  http().post('/scatter/admin/sync').then(r => unwrapResult<ScatterAdminExtendedState>(r));
+
+/** 重置转发统计 */
+export const resetScatterMetrics = () =>
+  http().post('/scatter/admin/metrics/reset').then(r => unwrapResult<ScatterAdminState>(r));
 
 // ===== 节点操作日志（GET /ms/monitor/server/oper-log/{id}）=====
 

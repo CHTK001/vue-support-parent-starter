@@ -133,8 +133,9 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, reactive, onMounted, watch } from 'vue'
+import { ref, reactive, onMounted, watch, onBeforeUnmount, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { useDebounceFn } from '@vueuse/core'
 import { apiService } from '@/services/ApiService'
 import { usePopup } from '@/composables/usePopup'
@@ -275,6 +276,22 @@ const debouncedSave = useDebounceFn(async () => {
   await handleSave()
 }, 500)
 
+// 壳层保存状态：快照比对出 dirty（加载回填后 originalSettings 已对齐，不误报）
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'search',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+const hasUnsavedSearch = computed(() => {
+  if (!originalSettings.value) return false
+  return JSON.stringify(snapshot()) !== JSON.stringify(originalSettings.value)
+})
+watch(hasUnsavedSearch, (v) => { panelState.dirty = v }, { flush: 'post' })
+
 // 监听 API Key 变化自动保存
 watch(
   () => [
@@ -351,6 +368,8 @@ const loadSettings = async () => {
 
 // 保存设置
 const handleSave = async () => {
+  panelState.saving = true
+  panelState.error = ''
   try {
     const dataToSave: Record<string, any> = {
       provider: selectedProvider.value,
@@ -360,9 +379,13 @@ const handleSave = async () => {
 
     await apiService.updateGroupSettings('search', dataToSave)
     originalSettings.value = snapshot()
+    panelState.savedAt = Date.now()
   } catch (error: any) {
     console.error('保存搜索设置失败:', error)
+    panelState.error = error.message || t('common.error.unknown')
     notify.error(t('common.saveFailed'), error.message || t('common.error.unknown'))
+  } finally {
+    panelState.saving = false
   }
 }
 

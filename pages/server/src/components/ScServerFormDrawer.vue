@@ -26,18 +26,18 @@ const form = ref<ServerNodeFormModel>({
   enabled: 1, remark: '', config: {}, filters: [],
 });
 
-interface ProtocolField { name: string; label: string; type: string; placeholder?: string; options?: string[] }
+interface ProtocolField { name: string; label: string; type: string; placeholder?: string; options?: string[]; defaultValue?: string }
 const COMMON_FIELDS: ProtocolField[] = [
-  { name: 'contextPath', label: '上下文路径', type: 'string', placeholder: '/api' },
-  { name: 'charset', label: '字符集', type: 'string', placeholder: 'UTF-8' },
-  { name: 'readTimeout', label: '读超时(ms)', type: 'number' },
-  { name: 'writeTimeout', label: '写超时(ms)', type: 'number' },
-  { name: 'backlog', label: '积压队列', type: 'number' },
-  { name: 'maxConnections', label: '最大连接数', type: 'number' },
-  { name: 'maxConcurrency', label: '最大并发数', type: 'number' },
-  { name: 'maxRequestSize', label: '最大请求体(字节)', type: 'number' },
-  { name: 'responseTimeout', label: '响应超时(ms)', type: 'number' },
-  { name: 'gzipEnabled', label: '启用 Gzip', type: 'boolean' },
+  { name: 'contextPath', label: '上下文路径', type: 'string', placeholder: '/api', defaultValue: '/' },
+  { name: 'charset', label: '字符集', type: 'string', placeholder: 'UTF-8', defaultValue: 'UTF-8' },
+  { name: 'readTimeout', label: '读超时(ms)', type: 'number', defaultValue: '30000' },
+  { name: 'writeTimeout', label: '写超时(ms)', type: 'number', defaultValue: '30000' },
+  { name: 'backlog', label: '积压队列', type: 'number', defaultValue: '128' },
+  { name: 'maxConnections', label: '最大连接数', type: 'number', defaultValue: '10000' },
+  { name: 'maxConcurrency', label: '最大并发数', type: 'number', defaultValue: '0' },
+  { name: 'maxRequestSize', label: '最大请求体(字节)', type: 'number', defaultValue: String(10 * 1024 * 1024) },
+  { name: 'responseTimeout', label: '响应超时(ms)', type: 'number', defaultValue: '60000' },
+  { name: 'gzipEnabled', label: '启用 Gzip', type: 'boolean', defaultValue: 'false' },
   { name: 'reactor', label: 'Reactor 模式', type: 'boolean' },
 ];
 const PROXY_FIELDS: ProtocolField[] = [
@@ -52,13 +52,13 @@ const FRP_FIELDS: ProtocolField[] = [
   { name: 'token', label: '认证令牌', type: 'string', placeholder: '留空=新建自动生成 / 编辑保留原令牌' },
 ];
 const ROOM_FIELDS: ProtocolField[] = [
-  { name: 'maxPeers', label: '每房间端点数', type: 'number', placeholder: '2' },
+  { name: 'maxPeers', label: '每房间端点数', type: 'number', placeholder: '2', defaultValue: '2' },
   { name: 'stunServer', label: 'STUN 服务器', type: 'string', placeholder: 'stun:stun.l.google.com:19302' },
   { name: 'turnServer', label: 'TURN 服务器', type: 'string', placeholder: 'turn:turn.example.com:3478' },
   { name: 'turnUser', label: 'TURN 用户', type: 'string' },
   { name: 'turnPassword', label: 'TURN 密码', type: 'string' },
-  { name: 'leaseExpiresMs', label: '端点续期(ms)', type: 'number', placeholder: '30000' },
-  { name: 'removeEmptyRoomMs', label: '空房回收(ms)', type: 'number', placeholder: '240000' },
+  { name: 'leaseExpiresMs', label: '端点续期(ms)', type: 'number', placeholder: '30000', defaultValue: '30000' },
+  { name: 'removeEmptyRoomMs', label: '空房回收(ms)', type: 'number', placeholder: '240000', defaultValue: '240000' },
 ];
 const currentProtocol = computed(() => props.protocols.find(p => p.alias === form.value.protocol));
 const protocolFields = computed(() => {
@@ -69,7 +69,7 @@ const protocolFields = computed(() => {
   if (form.value.protocol === 'room') fields.push(...ROOM_FIELDS);
   if (['http', 'https', 'http2'].includes(form.value.protocol)) fields.push(...COMMON_FIELDS);
   for (const p of currentProtocol.value?.params ?? []) {
-    if (!fields.some(f => f.name === p.name)) fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options });
+    if (!fields.some(f => f.name === p.name)) fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options, defaultValue: p.defaultValue });
   }
   return fields;
 });
@@ -84,6 +84,24 @@ const protocolOptions = computed(() => props.protocols.map((protocol: ProtocolMe
 
 function optionItems(field: ProtocolField): Array<{ label: string; value: string }> {
   return (field.options ?? []).map((value: string) => ({ label: value, value }));
+}
+
+/**
+ * 给缺失的协议字段补表单默认值。
+ *
+ * <p>预置值只补缺失项（键不存在或空串）：后端下发的 {@code defaultValue} 优先，
+ * 其次字段表里写明的默认值；两者都没有的保持为空（凭据/必填、策略开关）。
+ * 显式保存的空值在编辑时保留原值，因此只在打开时补一次，打开后不回填。</p>
+ */
+function applyFieldDefaults(config: Record<string, unknown>, fields: ProtocolField[]): Record<string, unknown> {
+  const next = { ...config };
+  for (const field of fields) {
+    const existing = next[field.name];
+    if (existing === undefined || existing === null || String(existing).trim() === '') {
+      if (field.defaultValue != null && field.defaultValue !== '') next[field.name] = field.defaultValue;
+    }
+  }
+  return next;
 }
 
 let initializing = false;
@@ -105,6 +123,7 @@ watch([visible, () => props.node, () => props.cloneSource], ([open]) => {
     name: '', protocol: first?.alias || 'http', engine: first?.defaultEngine || 'jdk',
     host: '0.0.0.0', port: first?.defaultPort ?? 18080, enabled: 1, remark: '', config: {}, filters: [],
   };
+  form.value.config = applyFieldDefaults(form.value.config, protocolFields.value);
   initializing = false;
 }, { flush: 'sync', immediate: true });
 watch(() => form.value.protocol, (next, prev) => {
@@ -114,6 +133,7 @@ watch(() => form.value.protocol, (next, prev) => {
   if (!form.value.port || form.value.port === props.protocols.find(p => p.alias === prev)?.defaultPort) {
     form.value.port = meta?.defaultPort ?? null;
   }
+  form.value.config = applyFieldDefaults(form.value.config, protocolFields.value);
 }, { flush: 'sync' });
 
 function configValue(name: string) { return form.value.config[name] ?? ''; }

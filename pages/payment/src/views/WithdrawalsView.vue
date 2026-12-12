@@ -81,6 +81,12 @@ function onStatusChange(value: string | number | boolean): void {
   void load(1);
 }
 
+function onSearchReset(): void {
+  statusFilter.value = "";
+  searchModel.value.status = "";
+  void load(1);
+}
+
 /** ReTable 自带 ReSearch 的过滤项配置（审批状态已移入 ReSegmented） */
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
@@ -445,7 +451,7 @@ async function submitOperate(): Promise<void> {
         :layout-table="{ fill: true }"
         :config="{ selection: { enable: false } }"
         @search="load(1)"
-        @search-reset="load(1)"
+        @search-reset="onSearchReset"
         @load="onRowsLoaded"
       >
         <!-- 审批状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->

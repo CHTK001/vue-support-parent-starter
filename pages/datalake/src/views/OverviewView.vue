@@ -249,3 +249,4 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-stats b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }
 </style>
+<style src="@repo/theme/styles/data-workspace.css"></style>

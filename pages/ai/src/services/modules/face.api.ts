@@ -479,7 +479,13 @@ export const faceApi: FaceApi = {
     }
     const res = await this.client.post("/face/identify", form, MULTIPART);
     const data = unwrap<FaceIdentifyResult>(res);
-    return { matched: !!data?.matched, bestId: data?.bestId, bestScore: data?.bestScore, hits: data?.hits ?? [] };
+    // 命中特征向量绝不进前端状态：后端新版已剥离，这里再防御一层，
+    // 旧后端回包时把 feature 删掉，避免整条 256/512 维向量留进页面状态。
+    const hits = (data?.hits ?? []).map((h) => {
+      const { feature: _feature, ...rest } = (h ?? {}) as FaceMatch & { feature?: unknown };
+      return rest;
+    });
+    return { matched: !!data?.matched, bestId: data?.bestId, bestScore: data?.bestScore, hits };
   },
 
   async landmarkFace(this: ApiContext, file: File | Blob, filename = "face.png") {

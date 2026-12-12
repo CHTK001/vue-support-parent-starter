@@ -55,10 +55,11 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, watch } from 'vue'
+import { ref, reactive, computed, onMounted, watch, onBeforeUnmount } from 'vue'
 import { useDebounceFn } from '@vueuse/core'
 import { apiService } from '@/services/ApiService'
 import { usePopup } from '@/composables/usePopup'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import ReNumberInput from '@repo/ui/re-input-number'
 
 const { notify } = usePopup()
@@ -79,6 +80,18 @@ const hasChanges = computed(() => {
   if (!originalSettings.value) return false
   return JSON.stringify(settingsForm) !== JSON.stringify(originalSettings.value)
 })
+
+// 壳层保存状态：防抖等待期 hasChanges 为真即 dirty，handleSave 成功后清零
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'detect-config',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+watch(hasChanges, (v) => { panelState.dirty = v }, { flush: 'post' })
 
 // 自动保存（防抖 300ms）
 const debouncedSave = useDebounceFn(async () => {
@@ -118,6 +131,8 @@ const loadSettings = async () => {
 
 // 保存设置
 const handleSave = async () => {
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateGroupSettings('detect', {
       text_enabled: settingsForm.textEnabled,
@@ -126,13 +141,17 @@ const handleSave = async () => {
       image_max_size_mb: settingsForm.imageMaxSizeMb,
     })
 
-    // 保存成功后更新原始数据备份
+    // 保存成功后更新原始数据备份（hasChanges 随之清零，dirty 由 watch 跟随）
     originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    panelState.savedAt = Date.now()
 
     notify.success('保存成功', 'AI 检测配置已更新')
   } catch (error: any) {
     console.error('保存 AI 检测设置失败:', error)
+    panelState.error = error.message || '未知错误'
     notify.error('保存失败', error.message || '未知错误')
+  } finally {
+    panelState.saving = false
   }
 }
 

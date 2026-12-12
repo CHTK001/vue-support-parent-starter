@@ -321,3 +321,4 @@ onMounted(() => { void load(); });
 .dl-cfg-sinks { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
 @media (max-width: 1100px) { .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
+<style src="@repo/theme/styles/data-workspace.css"></style>

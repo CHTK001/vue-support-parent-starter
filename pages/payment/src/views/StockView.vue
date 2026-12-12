@@ -36,6 +36,12 @@ function onStatusChange(value: string | number | boolean): void {
   void reload(1);
 }
 
+function onSearchReset(): void {
+  statusFilter.value = "";
+  searchModel.value.status = "";
+  void reload(1);
+}
+
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -247,7 +253,7 @@ onMounted(() => { void loadAlerts(); });
         <ReTable ref="table" table-id="payment-stock" class="pay-table" :loader="load" :loading="loading"
           v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
           :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
-          :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="reload(1)">
+          :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="onSearchReset">
           <!-- 库存状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
           <template #search-nav>
             <ReSegmented

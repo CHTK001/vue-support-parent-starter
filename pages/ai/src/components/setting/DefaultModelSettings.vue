@@ -152,6 +152,8 @@ import { ArrowDown, Search } from "@element-plus/icons-vue";
 import { apiService } from '@/services/ApiService'
 import { adminApi } from '@/framework/context'
 import { usePopup } from '@/composables/usePopup'
+import { useRoute } from 'vue-router'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
@@ -204,6 +206,19 @@ const loadFaceRuntimeConfig = async () => {
 const fieldDescription = (group, item) => group === 'face' && item.field === 'feature_dimension'
     ? '已声明维度的模型自动采用其输出维度；此值仅用于未知模型。更换特征模型前，请确认历史底库兼容。'
     : item.description
+
+// 壳层保存状态：本组件被设置中心多个 tab 复用（default-models 整页 + 9 个拆分菜单），
+// 注册 id 取当前路由 tab，面板卸载自动注销；脏标记在改字段时置真、保存成功清零（见 updateFieldValue / saveGroupSettings）。
+const route = useRoute()
+const panelState = reactive<SettingsPanelSaveState>({
+    id: String(route.params.tab || 'default-models'),
+    dirty: false,
+    saving: false,
+    savedAt: null,
+    error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 
 /**
  * 拆分菜单复用本组件时传入要渲染的分组；不传则渲染默认模型页全部分组。
@@ -1478,6 +1493,8 @@ const updateFieldValue = (group, field, value) => {
         dirtyFields[group] = new Set()
     }
     dirtyFields[group].add(field)
+    // 上报壳层：本分组刚改的字段还没落库（saveGroupSettings 里清零）
+    panelState.dirty = true
     // 自动保存
     saveGroupSettings(group)
 }
@@ -1862,6 +1879,8 @@ const saveGroupSettings = async (group) => {
         // 而不是把空串写进全局层 —— 那正是以前「重置不成空」的原因
         payload[field] = value === '' || value === null || value === undefined ? null : value
     }
+    panelState.saving = true
+    panelState.error = ''
     try {
         // 全局层保存（管理员系统配置）：runtime/paper 这类系统分组的运行时读取只认全局层，
         // 写覆盖层会出现「界面保存了却不生效」。配置中心页传 globalSave=true 走全局出口。
@@ -1879,9 +1898,16 @@ const saveGroupSettings = async (group) => {
         if (group === 'face' || group === 'image_search' || group === 'image' || group === 'runtime') {
             await modelConfig.refresh()
         }
+        // 落库后才清 dirty：保存窗口期内（防抖还没触发 / 请求在途）状态条显示未保存，
+        // 失败时 dirty 保持为真并写 error，状态条提示重试
+        panelState.dirty = false
+        panelState.savedAt = Date.now()
     } catch (error) {
         console.error(`保存 ${group} 分组设置失败:`, error)
+        panelState.error = (error as any)?.message || '保存设置失败'
         notify.error('保存设置失败', error)
+    } finally {
+        panelState.saving = false
     }
 }
 

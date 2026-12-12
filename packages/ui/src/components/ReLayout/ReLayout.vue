@@ -846,40 +846,45 @@ function closeTab(tab: ReLayoutTab): void {
 
 .re-layout__tabs {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   flex: none;
-  height: 35px;
+  height: 40px;
+  padding: 0 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  background: var(--bg-fill);
-  border-bottom: 1px solid var(--border-default);
+  background: var(--ws-card, var(--bg-fill));
+  scrollbar-width: none;
+}
+
+.re-layout__tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .re-layout__tab {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 8px;
-  height: 35px;
-  padding: 0 10px 0 12px;
-  color: var(--text-secondary);
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  color: var(--ws-text-muted, var(--text-secondary));
   font-size: 13px;
   background: transparent;
-  border: 0;
-  border-right: 1px solid var(--border-default);
-  border-radius: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
 }
 
 .re-layout__tab:hover {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--bg-elevated) 60%, var(--bg-fill));
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout__tab.is-active {
-  color: var(--text-primary);
-  background: var(--bg-elevated);
-  box-shadow: inset 0 1px 0 var(--brand-500);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-tab-fill, var(--bg-elevated));
+  border-color: var(--ws-tab-edge, var(--border-default));
+  box-shadow: none;
 }
 
 .re-layout__tab-icon {
@@ -897,7 +902,7 @@ function closeTab(tab: ReLayoutTab): void {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--brand-500);
+  background: var(--ws-text, var(--brand-500));
 }
 
 .re-layout__tab-close {
@@ -918,7 +923,7 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__tab-close:hover {
-  background: var(--bg-hover);
+  background: var(--ws-hover, var(--bg-hover));
   opacity: 1;
 }
 
@@ -927,18 +932,18 @@ function closeTab(tab: ReLayoutTab): void {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 35px;
-  height: 35px;
-  color: var(--text-secondary);
+  width: 28px;
+  height: 28px;
+  color: var(--ws-text-muted, var(--text-secondary));
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   cursor: pointer;
 }
 
 .re-layout__tab-add:hover {
-  color: var(--text-primary);
-  background: var(--bg-elevated);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout__tab-actions {
@@ -963,18 +968,18 @@ function closeTab(tab: ReLayoutTab): void {
   justify-content: space-between;
   flex: none;
   gap: 12px;
-  height: 22px;
-  padding: 0 8px;
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  background: var(--bg-fill);
-  border-top: 1px solid var(--border-default);
+  height: 26px;
+  padding: 0 14px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 12px;
+  background: var(--ws-frame, var(--bg-fill));
+  border-top: 0;
 }
 
 .re-layout__status-group {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 15px;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -1004,8 +1009,8 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   height: 30px;
   padding: 0 6px;
-  background: var(--bg-fill);
-  border-bottom: 1px solid var(--border-default);
+  background: var(--ws-frame, var(--bg-fill));
+  border-bottom: 0;
 }
 .re-layout__menu {
   position: relative;
@@ -1022,8 +1027,8 @@ function closeTab(tab: ReLayoutTab): void {
 }
 .re-layout__menu-trigger:hover,
 .re-layout__menu-trigger.is-open {
-  color: var(--text-primary);
-  background: var(--bg-hover);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 .re-layout__menu-pop {
   position: absolute;
@@ -1032,10 +1037,10 @@ function closeTab(tab: ReLayoutTab): void {
   z-index: 40;
   min-width: 210px;
   padding: 4px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  background: var(--ws-popup, var(--bg-container));
+  border: 1px solid var(--ws-separator, var(--border-default));
+  border-radius: 8px;
+  box-shadow: var(--shadow-overlay, 0 8px 24px rgba(0, 0, 0, 0.18));
 }
 .re-layout__menu-item {
   display: flex;
@@ -1053,7 +1058,7 @@ function closeTab(tab: ReLayoutTab): void {
   cursor: pointer;
 }
 .re-layout__menu-item:hover:not(:disabled) {
-  background: var(--bg-hover);
+  background: var(--ws-hover, var(--bg-hover));
 }
 .re-layout__menu-item:disabled {
   color: var(--text-tertiary);
@@ -1090,8 +1095,8 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   flex-direction: column;
   min-height: 0;
-  background: var(--bg-container);
-  border-top: 1px solid var(--border-default);
+  background: var(--ws-card, var(--bg-container));
+  border-top: 1px solid var(--ws-separator, var(--border-default));
 }
 .re-layout__bottom-head {
   display: flex;
@@ -1099,7 +1104,7 @@ function closeTab(tab: ReLayoutTab): void {
   flex: none;
   height: 32px;
   padding: 0 6px 0 8px;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
 }
 .re-layout__bottom-tabs {
   display: flex;
@@ -1127,9 +1132,9 @@ function closeTab(tab: ReLayoutTab): void {
   background: var(--bg-hover);
 }
 .re-layout__bottom-tab.is-active {
-  color: var(--text-primary);
-  background: var(--bg-elevated);
-  box-shadow: inset 0 1px 0 var(--brand-500);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-tab-fill, var(--bg-elevated));
+  box-shadow: none;
 }
 .re-layout__bottom-actions {
   display: flex;
@@ -1143,4 +1148,7 @@ function closeTab(tab: ReLayoutTab): void {
   overflow: auto;
 }
 .re-layout__icon-btn.is-active {
-  color:
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+</style>

@@ -82,6 +82,12 @@ function onStatementStatusChange(value: string | number | boolean): void {
   void load(1);
 }
 
+function onStatementSearchReset(): void {
+  statementStatusFilter.value = "";
+  statementSearch.value.status = "";
+  void load(1);
+}
+
 const SEARCH_STATEMENT: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -356,6 +362,12 @@ function onDiffTypeChange(value: string | number | boolean): void {
   void loadDiffs(1);
 }
 
+function onDiffSearchReset(): void {
+  diffTypeFilter.value = "";
+  diffSearch.value.diffType = "";
+  void loadDiffs(1);
+}
+
 const SEARCH_DIFF: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -488,7 +500,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             :layout-table="{ fill: true }"
             :config="{ selection: { enable: false } }"
             @search="load(1)"
-            @search-reset="load(1)"
+            @search-reset="onStatementSearchReset"
             @load="onStatementsLoaded"
           >
             <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
@@ -631,7 +643,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             :layout-table="{ fill: true }"
             :config="{ selection: { enable: false } }"
             @search="loadDiffs(1)"
-            @search-reset="loadDiffs(1)"
+            @search-reset="onDiffSearchReset"
             @load="onDiffsLoaded"
           >
             <!-- 差异类型快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->

@@ -8,7 +8,7 @@ export interface ReLayoutTreeNode {
    * 节点类型，决定图标与颜色：
    * `root` 工作区根、`folder` 目录、`file` 普通文件、`java`/`xml`/`md`/`properties` 按扩展名着色。
    */
-  kind?: "root" | "folder" | "file" | "java" | "xml" | "md" | "properties" | "json" | "yml";
+  kind?: "root" | "folder" | "file" | "java" | "xml" | "md" | "properties" | "json" | "yml" | "package";
   /** Git 状态标记：M 修改 / A 新增 / U 未跟踪 / D 删除 */
   status?: "M" | "A" | "U" | "D";
   /** 子节点 */

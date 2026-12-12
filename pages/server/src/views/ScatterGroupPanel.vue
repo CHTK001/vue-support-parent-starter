@@ -11,9 +11,11 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
-  getScatterStatus, getScatterMembers, getScatterPool,
+  getScatterStatus, getScatterMembers, getScatterPool, getScatterEvents,
   drainScatter, undrainScatter, setScatterStrategy, setScatterWeight,
+  syncScatterNow, resetScatterMetrics,
   type ScatterStatus, type ScatterMember, type ScatterPool, type ScatterPoolInstance,
+  type ScatterMemberEvents, type ScatterBreakerState,
 } from "../api/serviceManage";
 
 /** 成员变更时间线条目 */
@@ -38,12 +40,26 @@ const DRAIN_OPTIONS: { label: string; value: string }[] = [
   { label: "排空", value: "drain" },
 ];
 
-/** 负载均衡策略选项 */
+/** 负载均衡策略选项（末项为空值 = 恢复配置值） */
 const STRATEGY_OPTIONS: { label: string; value: string }[] = [
   { label: "weight", value: "weight" },
   { label: "random", value: "random" },
   { label: "round", value: "round" },
+  { label: "配置值", value: "" },
 ];
+
+/** 成员搜索关键字（匹配 serverId/host/协议） */
+const memberKeyword = ref("");
+/** 成员协议过滤（空 = 全部） */
+const memberProtocolFilter = ref("");
+/** 成员排序键 */
+const memberSortKey = ref<"serverId" | "weight" | "heartbeatFailures" | "lastSeenAtMillis">("serverId");
+/** 服务池查询路径（空 = 本节点分组） */
+const poolPathInput = ref("");
+/** 服务池当前查询路径 */
+const poolPath = ref("");
+/** 是否显示生效配置块 */
+const showConfig = ref(false);
 
 /** 当前自动刷新档位（秒） */
 const refreshSeconds = ref(0);
@@ -88,17 +104,22 @@ async function load(): Promise<void> {
   loading.value = true;
   errorText.value = "";
   try {
-    const [nextStatus, nextMembers, nextPool] = await Promise.all([
+    const [nextStatus, nextMembers, nextPool, nextEvents] = await Promise.all([
       getScatterStatus(),
       getScatterMembers(),
-      getScatterPool(),
+      getScatterPool(poolPath.value || undefined),
+      getScatterEvents(60).catch(() => null as ScatterMemberEvents | null),
     ]);
     status.value = nextStatus ?? null;
     applyMembers(Array.isArray(nextMembers) ? nextMembers : []);
     pool.value = nextPool ?? null;
+    if (nextEvents?.items?.length) {
+      mergeServerEvents(nextEvents.items);
+    }
     if (!adminBusy.value && nextStatus?.management) {
       drainMode.value = nextStatus.management.drained ? "drain" : "normal";
-      strategyChoice.value = nextStatus.management.effectiveStrategy || "weight";
+      const override = nextStatus.management.strategyOverride;
+      strategyChoice.value = override && override.trim() ? override : "";
       weightInput.value = nextStatus.management.currentWeight ?? 1;
     }
     disabled.value = false;
@@ -116,6 +137,36 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false;
   }
+}
+
+/**
+ * 把后端事件历史合并到时间线（按时间+serverId+事件去重，后端为准）。
+ *
+ * @param items 后端事件列表（最新在前）
+ */
+function mergeServerEvents(items: { occurredAtMillis: number; event?: string; serverId?: string; host?: string; port?: number; protocol?: string }[]): void {
+  const mapped: TimelineItem[] = items.map((item) => {
+    const type = item.event === "REMOVE" ? "下线" : item.event === "ADD" ? "上线" : "变更";
+    const addr = item.host ? `${item.host}:${item.port ?? ""}` : "";
+    return {
+      time: item.occurredAtMillis || Date.now(),
+      type: type as TimelineItem["type"],
+      id: item.serverId || "",
+      text: addr ? `${addr}（${item.protocol || ""}）` : "",
+    };
+  });
+  const key = (t: TimelineItem) => `${t.time}|${t.id}|${t.type}`;
+  const seen = new Set<string>();
+  const merged: TimelineItem[] = [];
+  for (const entry of [...mapped, ...timeline.value]) {
+    const k = key(entry);
+    if (!seen.has(k)) {
+      seen.add(k);
+      merged.push(entry);
+    }
+  }
+  merged.sort((a, b) => b.time - a.time);
+  timeline.value = merged.slice(0, 60);
 }
 
 /**
@@ -213,11 +264,10 @@ const poolGroups = computed<{ uriSpec: string; instances: ScatterPoolInstance[] 
   return [...grouped.entries()].map(([uriSpec, instances]) => ({ uriSpec, instances }));
 });
 
-/** 拓扑布局：本节点居中，其余控制面成员均布圆周 */
+/** 拓扑布局：本节点居中，其余控制面成员均布圆周（不含 http 业务端点） */
 const topology = computed(() => {
-  const all = members.value;
   const self = selfMember.value;
-  const peers = all.filter((m) => !m.self);
+  const peers = meshMembers.value.filter((m) => !m.self);
   const cx = 230;
   const cy = 130;
   const radius = 92;
@@ -231,6 +281,154 @@ const topology = computed(() => {
   });
   return { cx, cy, self, nodes };
 });
+
+/** 成员搜索/过滤/排序后的列表 */
+const visibleMembers = computed(() => {
+  const keyword = memberKeyword.value.trim().toLowerCase();
+  let list = members.value.filter((m) => {
+    if (memberProtocolFilter.value && m.protocol !== memberProtocolFilter.value) {
+      return false;
+    }
+    if (!keyword) {
+      return true;
+    }
+    return `${m.serverId} ${m.host}:${m.port} ${m.protocol}`.toLowerCase().includes(keyword);
+  });
+  const key = memberSortKey.value;
+  list = [...list].sort((a, b) => {
+    if (key === "weight") {
+      return (b.weight ?? 0) - (a.weight ?? 0);
+    }
+    if (key === "heartbeatFailures") {
+      return (b.heartbeatFailures ?? 0) - (a.heartbeatFailures ?? 0);
+    }
+    if (key === "lastSeenAtMillis") {
+      return (b.lastSeenAtMillis ?? 0) - (a.lastSeenAtMillis ?? 0);
+    }
+    return String(a.serverId).localeCompare(String(b.serverId));
+  });
+  return list;
+});
+
+/** 跳过原因中文名 */
+const SKIP_REASON_LABELS: Record<string, string> = {
+  marker: "防循环标记",
+  websocket: "WebSocket",
+  sse: "SSE",
+  async: "异步请求",
+  multipart: "multipart",
+  "body-too-large": "请求体过大",
+  "path-excluded": "路径排除",
+  "route-miss": "路由未命中",
+  "circuit-open": "熔断冷却",
+  drained: "排空",
+  unknown: "未知",
+};
+
+/**
+ * 跳过原因展示行（名称 + 次数，按次数降序）。
+ */
+const skipReasonRows = computed(() => {
+  const byReason = status.value?.forward?.skippedByReason ?? {};
+  return Object.entries(byReason)
+    .map(([reason, count]) => ({ reason, label: SKIP_REASON_LABELS[reason] || reason, count }))
+    .sort((a, b) => b.count - a.count);
+});
+
+/** 熔断中的对端（open=true） */
+const openBreakers = computed<ScatterBreakerState[]>(() =>
+  (status.value?.forward?.breakers ?? []).filter((b) => b.open),
+);
+
+/** 帧计数展示行（仅非零项） */
+const frameRows = computed(() => {
+  const frames = status.value?.mesh?.frames ?? {};
+  const labels: Record<string, string> = {
+    req: "REQ",
+    push: "PUSH",
+    elec: "ELEC",
+    disc: "DISC",
+    leave: "LEAVE",
+    unknown: "未知帧",
+    authFail: "鉴权失败",
+    rejectedMembers: "拒绝成员",
+    discRateLimited: "DISC 限流",
+  };
+  return Object.entries(labels)
+    .map(([key, label]) => ({ key, label, value: frames[key] ?? 0 }))
+    .filter((row) => row.value > 0);
+});
+
+/** p95 文案（无样本时显示占位，不冒充 0） */
+const p95Text = computed(() => {
+  const samples = status.value?.forward?.latencySamples ?? 0;
+  if (!samples) {
+    return "—";
+  }
+  return `${status.value?.forward?.p95LatencyMillis ?? 0} ms`;
+});
+
+/** 平均时延文案 */
+const avgText = computed(() => {
+  const samples = status.value?.forward?.latencySamples ?? 0;
+  if (!samples) {
+    return "—";
+  }
+  return `${Math.round(status.value?.forward?.avgLatencyMillis ?? 0)} ms`;
+});
+
+/** 统计口径文案（自重置点起） */
+const metricsSinceText = computed(() => {
+  const resetAt = status.value?.forward?.resetAtMillis ?? 0;
+  return resetAt ? `统计自 ${timeText(resetAt)} 起` : "统计自启动起";
+});
+
+/** 按对端拆分的转发统计行（失败率降序） */
+const peerRows = computed(() => {
+  const peers = status.value?.forward?.peers ?? {};
+  return Object.values(peers).sort((a, b) => (b.failureRate ?? 0) - (a.failureRate ?? 0) || (b.failed ?? 0) - (a.failed ?? 0));
+});
+
+/** 某对端熔断状态 */
+function breakerOf(serverId?: string): ScatterBreakerState | undefined {
+  if (!serverId) {
+    return undefined;
+  }
+  return (status.value?.forward?.breakers ?? []).find((b) => b.serverId === serverId);
+}
+
+/** 某对端转发统计 */
+function peerOf(serverId?: string) {
+  if (!serverId) {
+    return undefined;
+  }
+  return status.value?.forward?.peers?.[serverId];
+}
+
+/** 失败率百分比文案（0 样本显示占位） */
+function failureRateText(rate?: number): string {
+  if (rate == null) {
+    return "—";
+  }
+  return `${(rate * 100).toFixed(1)}%`;
+}
+
+/** 服务池条目的悬停详情（serverId + 元数据摘要） */
+function instanceTie(instance: ScatterPoolInstance): string {
+  const meta = instance.metadata ?? {};
+  const parts = Object.entries(meta).map(([k, v]) => `${k}=${String(v)}`);
+  return parts.length ? ` ${parts.join(", ")}` : "";
+}
+
+/** 成员是否陈旧（超过心跳周期数倍未更新） */
+function isStale(member: ScatterMember): boolean {
+  const ts = member.lastSeenAtMillis ?? 0;
+  if (!ts) {
+    return false;
+  }
+  const heartbeat = status.value?.config?.heartbeatIntervalMillis ?? 30000;
+  return Date.now() - ts > Math.max(heartbeat * 3, 90000);
+}
 
 /**
  * 相对时间文案。
@@ -374,13 +572,60 @@ async function onDrainChange(value: string | number | boolean): Promise<void> {
  * 应用策略热切换。
  */
 async function applyStrategy(): Promise<void> {
-  if (!(await confirmAction(`确认把负载均衡策略切换为 ${strategyChoice.value}？`))) {
+  const target = strategyChoice.value ? strategyChoice.value : "配置值";
+  if (!(await confirmAction(`确认把负载均衡策略切换为 ${target}？`))) {
     return;
   }
   adminBusy.value = true;
   try {
     await setScatterStrategy(strategyChoice.value);
     ElMessage.success("策略已更新");
+    await load();
+  } catch (e) {
+    ElMessage.error(`操作失败：${errText(e)}`);
+  } finally {
+    adminBusy.value = false;
+  }
+}
+
+/**
+ * 查询服务池（按输入路径；空 = 本节点分组）。
+ */
+async function applyPoolPath(): Promise<void> {
+  poolPath.value = poolPathInput.value.trim();
+  await load();
+}
+
+/**
+ * 手动触发一次发现轮（确认后执行，完成后回读）。
+ */
+async function onSyncNow(): Promise<void> {
+  if (!(await confirmAction("确认立即触发一次发现轮，与各节点对齐成员表？"))) {
+    return;
+  }
+  adminBusy.value = true;
+  try {
+    const state = await syncScatterNow();
+    ElMessage.success(state?.discoveryRounds != null ? `已触发发现轮（累计第 ${state.discoveryRounds} 轮）` : "已触发发现轮");
+    await load();
+  } catch (e) {
+    ElMessage.error(`操作失败：${errText(e)}`);
+  } finally {
+    adminBusy.value = false;
+  }
+}
+
+/**
+ * 重置转发统计（确认后执行）。
+ */
+async function onResetMetrics(): Promise<void> {
+  if (!(await confirmAction("确认重置本节点转发统计？全局与按对端计数将归零。"))) {
+    return;
+  }
+  adminBusy.value = true;
+  try {
+    await resetScatterMetrics();
+    ElMessage.success("转发统计已重置");
     await load();
   } catch (e) {
     ElMessage.error(`操作失败：${errText(e)}`);
@@ -428,7 +673,7 @@ async function applyWeight(): Promise<void> {
       </template>
 
       <div v-if="disabled" class="sp-hint">
-        组网管理未启用：在宿主配置中设置 <code>scatter.management.enabled=true</code> 后重启，
+        组网管理未启用：在宿主配置中设置 <code>plugin.scatter.management.enabled=true</code> 后重启，
         即可查看本宿主的组网态势、成员表与服务池。
       </div>
 
@@ -481,7 +726,11 @@ async function applyWeight(): Promise<void> {
               </div>
               <div class="sp-metric">
                 <span class="sp-metric-label">p95</span>
-                <span class="sp-metric-value">{{ status.forward?.p95LatencyMillis ?? 0 }} ms</span>
+                <span class="sp-metric-value">{{ p95Text }}</span>
+              </div>
+              <div class="sp-metric">
+                <span class="sp-metric-label">平均</span>
+                <span class="sp-metric-value">{{ avgText }}</span>
               </div>
             </div>
           </div>
@@ -515,14 +764,23 @@ async function applyWeight(): Promise<void> {
               <ReButton icon="Check" :show-text="true" size="small" :loading="adminBusy" @click="applyWeight">
                 应用
               </ReButton>
+              <span class="sp-ops-sep" />
+              <ReButton icon="RefreshRight" :show-text="true" size="small" :loading="adminBusy" @click="onSyncNow">
+                立即同步
+              </ReButton>
+              <ReButton icon="Delete" :show-text="true" size="small" :loading="adminBusy" @click="onResetMetrics">
+                重置统计
+              </ReButton>
             </template>
-            <span v-else class="sp-ops-hint">写操作未开启：设置 scatter.management.write-enabled=true 后可用</span>
+            <span v-else class="sp-ops-hint">写操作未开启：设置 plugin.scatter.management.write-enabled=true 后可用</span>
           </div>
 
           <div class="sp-mesh-stats">
             <span>发现轮次 {{ status.mesh.discoveryRounds ?? 0 }}</span>
             <span>同步成功 {{ status.mesh.syncSuccesses ?? 0 }}</span>
             <span>同步失败 {{ status.mesh.syncFailures ?? 0 }}</span>
+            <span>发现异常 {{ status.mesh.roundFailures ?? 0 }}</span>
+            <span>心跳发送 {{ status.mesh.heartbeatsSent ?? 0 }}</span>
             <span>心跳失败 {{ status.mesh.heartbeatFailures ?? 0 }}</span>
             <span>新增 {{ status.mesh.nodesAdded ?? 0 }}</span>
             <span>变更 {{ status.mesh.nodesUpdated ?? 0 }}</span>
@@ -530,10 +788,62 @@ async function applyWeight(): Promise<void> {
             <span>最近一轮 {{ relativeTime(status.mesh.lastRoundAtMillis) }}</span>
           </div>
 
+          <div v-if="frameRows.length || skipReasonRows.length || openBreakers.length" class="sp-mesh-stats">
+            <span v-for="row in frameRows" :key="'f-' + row.key" :class="{ 'sp-warn': row.key === 'authFail' }">
+              {{ row.label }} {{ row.value }}
+            </span>
+            <span v-for="row in skipReasonRows" :key="'s-' + row.reason">跳过·{{ row.label }} {{ row.count }}</span>
+            <span v-for="b in openBreakers" :key="'b-' + b.serverId" class="sp-warn">
+              熔断 {{ b.serverId }}（失败 {{ b.failures }} 次，剩余 {{ Math.ceil(b.cooldownRemainingMillis / 1000) }}s）
+            </span>
+          </div>
+
+          <div class="sp-sub">{{ metricsSinceText }}<span v-if="status.forward?.latencySamples"> · 样本 {{ status.forward.latencySamples }}</span></div>
+
+          <div v-if="status.config" class="sp-config">
+            <button type="button" class="sp-config-toggle" :aria-expanded="showConfig" @click="showConfig = !showConfig">
+              生效配置{{ showConfig ? "（收起）" : "（展开）" }}
+            </button>
+            <div v-if="showConfig" class="sp-config-body">
+              <span>协议 {{ status.config.protocol || "—" }}</span>
+              <span>自动发现 {{ status.config.autoDiscovery ? "开" : "关" }}</span>
+              <span>子网 {{ status.config.subnet || "本机同网段" }}</span>
+              <span>seeds {{ status.config.seeds?.length ? status.config.seeds.join(", ") : "无" }}</span>
+              <span>发现间隔 {{ status.config.autoDiscoveryIntervalMillis || 30000 }}ms</span>
+              <span>心跳 {{ status.config.heartbeatIntervalMillis || 30000 }}ms</span>
+              <span>剔除阈值 {{ status.config.failRemoveCount || 3 }}</span>
+              <span>持久化 {{ status.config.persistenceEnabled ? "开" : "关" }}</span>
+              <span>控制面鉴权 {{ status.config.authEnabled ? "开" : "关" }}</span>
+              <span>转发超时 {{ status.config.forwardTimeoutMillis || 30000 }}ms</span>
+              <span>重试 {{ status.config.forwardRetries ?? 0 }}</span>
+              <span>熔断阈值 {{ status.config.forwardBreakerThreshold || 0 }}（冷却 {{ status.config.forwardBreakerCooldownMillis ?? 30000 }}ms）</span>
+              <span v-if="status.config.routingMetadataKey">路由键 {{ status.config.routingMetadataKey }}（头 {{ status.config.routingHeader }}）</span>
+              <span v-if="status.config.forwardExcludePrefixes?.length">排除前缀 {{ status.config.forwardExcludePrefixes.join(", ") }}</span>
+              <span v-if="status.config.metadata && Object.keys(status.config.metadata).length">
+                元数据 {{ Object.entries(status.config.metadata).map(([k, v]) => `${k}=${v}`).join(", ") }}
+              </span>
+            </div>
+          </div>
+
           <div class="sp-grid">
             <div class="sp-block">
-              <div class="sp-block-h">成员与端点（{{ members.length }}）</div>
-              <el-table :data="members" size="small" height="260" class="sp-table">
+              <div class="sp-block-h">成员与端点（{{ visibleMembers.length }} / {{ members.length }}）</div>
+              <div class="sp-member-tools">
+                <ReInput v-model="memberKeyword" placeholder="搜索节点/地址/协议" clearable style="width: 190px" />
+                <ReSelect v-model="memberProtocolFilter" style="width: 120px" :options="[
+                  { label: '全部协议', value: '' },
+                  { label: 'tcp', value: 'tcp' },
+                  { label: 'udp', value: 'udp' },
+                  { label: 'http', value: 'http' },
+                ]" />
+                <ReSelect v-model="memberSortKey" style="width: 120px" :options="[
+                  { label: '按节点', value: 'serverId' },
+                  { label: '按权重', value: 'weight' },
+                  { label: '按心跳失败', value: 'heartbeatFailures' },
+                  { label: '按最近更新', value: 'lastSeenAtMillis' },
+                ]" />
+              </div>
+              <el-table :data="visibleMembers" size="small" height="260" class="sp-table">
                 <el-table-column label="节点" prop="serverId" show-overflow-tooltip min-width="170" />
                 <el-table-column label="地址" min-width="140">
                   <template #default="{ row }">{{ row.host }}:{{ row.port }}</template>
@@ -546,21 +856,50 @@ async function applyWeight(): Promise<void> {
                     </span>
                   </template>
                 </el-table-column>
-                <el-table-column label="权重" width="66">
-                  <template #default="{ row }">{{ Number(row.weight ?? 0).toFixed(2) }}</template>
+                <el-table-column label="权重" width="120">
+                  <template #default="{ row }">
+                    <div class="sp-weight-cell">
+                      <span class="sp-weight-num">{{ Number(row.weight ?? 0).toFixed(2) }}</span>
+                      <span class="sp-weight-bar" aria-hidden="true">
+                        <i :style="{ width: `${Math.max(0, Math.min(100, Number(row.weight ?? 0) * 100))}%` }" />
+                      </span>
+                    </div>
+                  </template>
                 </el-table-column>
                 <el-table-column label="心跳失败" width="88">
                   <template #default="{ row }">
                     <span :class="{ 'sp-warn': row.heartbeatFailures > 0 }">{{ row.heartbeatFailures }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column label="最近更新" width="96">
-                  <template #default="{ row }">{{ relativeTime(row.lastSeenAtMillis) }}</template>
+                <el-table-column label="最近更新" width="110">
+                  <template #default="{ row }">
+                    <span :class="{ 'sp-stale': isStale(row) }" :title="isStale(row) ? '长时间未更新（陈旧）' : ''">
+                      {{ relativeTime(row.lastSeenAtMillis) }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="熔断/转发" width="150">
+                  <template #default="{ row }">
+                    <span v-if="breakerOf(row.serverId)?.open" class="sp-warn">冷却中</span>
+                    <span v-else-if="peerOf(row.serverId)">
+                      转 {{ peerOf(row.serverId)?.forwarded ?? 0 }} · 败 {{ peerOf(row.serverId)?.failed ?? 0 }}
+                    </span>
+                    <span v-else>—</span>
+                  </template>
                 </el-table-column>
               </el-table>
               <div class="sp-sub">
                 控制面 {{ meshMembers.length }} 条 · 业务端点 {{ businessMembers.length }} 条
                 <template v-if="selfMember"> · 本节点权重 {{ Number(selfMember.weight ?? 0).toFixed(2) }}</template>
+              </div>
+              <div v-if="peerRows.length" class="sp-peer-stats">
+                <div class="sp-peer-title">按对端转发（失败率降序）</div>
+                <div v-for="peer in peerRows" :key="peer.serverId" class="sp-peer-row">
+                  <span class="sp-peer-id" :title="peer.serverId">{{ shortId(peer.serverId) }}</span>
+                  <span>转 {{ peer.forwarded }} · 败 {{ peer.failed }}</span>
+                  <span :class="{ 'sp-warn': (peer.failureRate ?? 0) > 0 }">失败率 {{ failureRateText(peer.failureRate) }}</span>
+                  <span>平均 {{ peer.samples ? `${Math.round(peer.avgLatencyMillis)}ms` : "—" }}</span>
+                </div>
               </div>
             </div>
 
@@ -592,6 +931,18 @@ async function applyWeight(): Promise<void> {
               <div class="sp-block-h">
                 服务池 · {{ pool?.servicePath || status.node.servicePath }}（{{ pool?.total ?? 0 }} 条）
               </div>
+              <div class="sp-pool-tools">
+                <ReInput
+                  v-model="poolPathInput"
+                  placeholder="服务分组路径，如 /demo（留空为本节点）"
+                  clearable
+                  style="width: 260px"
+                  @keyup.enter="applyPoolPath"
+                />
+                <ReButton icon="Search" :show-text="true" size="small" :loading="loading" @click="applyPoolPath">
+                  查询
+                </ReButton>
+              </div>
               <div v-if="poolGroups.length" class="sp-pool">
                 <div v-for="group in poolGroups" :key="group.uriSpec" class="sp-pool-group">
                   <div class="sp-pool-uri">{{ group.uriSpec }}</div>
@@ -600,6 +951,7 @@ async function applyWeight(): Promise<void> {
                       v-for="instance in group.instances"
                       :key="(instance.serverId || instance.host + ':' + instance.port) + ':' + instance.protocol"
                       class="sp-chip"
+                      :title="`[${instance.serverId || ''}]${instanceTie(instance)}`"
                     >
                       {{ instance.host }}:{{ instance.port }} · {{ instance.protocol }}
                       <template v-if="instance.weight"> · w={{ Number(instance.weight).toFixed(2) }}</template>
@@ -819,6 +1171,83 @@ async function applyWeight(): Promise<void> {
 .sp-warn {
   color: var(--status-error);
   font-weight: 600;
+}
+.sp-member-tools,
+.sp-pool-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.sp-weight-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sp-weight-num {
+  min-width: 36px;
+  font-variant-numeric: tabular-nums;
+}
+.sp-weight-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+  overflow: hidden;
+}
+.sp-weight-bar i {
+  display: block;
+  height: 100%;
+  background: var(--el-color-primary);
+}
+.sp-stale {
+  color: var(--status-warning);
+}
+.sp-peer-stats {
+  margin-top: 8px;
+  border-top: 1px dashed var(--border-default);
+  padding-top: 8px;
+}
+.sp-peer-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.sp-peer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 2px 0;
+}
+.sp-peer-id {
+  min-width: 150px;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-config {
+  margin-top: 10px;
+}
+.sp-config-toggle {
+  border: 0;
+  background: transparent;
+  color: var(--brand-600);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+}
+.sp-config-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .sp-sub {
   margin-top: 8px;

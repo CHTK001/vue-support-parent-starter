@@ -111,8 +111,8 @@
       </button>
       <div class="lib-stat">
         <el-icon class="lib-stat-icon is-info"><Files /></el-icon>
-        <span class="lib-stat-label">分组</span>
-        <strong class="lib-stat-value">{{ groupCount }}</strong>
+        <span class="lib-stat-label">已登记分组</span>
+        <strong class="lib-stat-value">{{ groupOptions.length }}</strong>
       </div>
     </section>
 
@@ -183,22 +183,17 @@
               <span class="lib-badges">
                 <span v-if="item.faceVectorId" class="lib-badge is-ok" title="人脸特征向量已写入（1:N 认得到）">人脸</span>
                 <span v-else class="lib-badge is-warn" title="缺人脸特征向量：人脸识别管线检索不到本行">缺人脸</span>
-                <span class="lib-badge is-dup" title="ReID 特征向量已写入（跨帧追得到）">ReID</span>
+                <span v-if="hasReidVector(item)" class="lib-badge is-dup" title="ReID 特征向量已写入（跨帧追得到）">ReID</span>
+                <span v-else class="lib-badge is-warn" title="缺 ReID 特征向量：跨帧/跨镜轨迹检索不到本行">缺ReID</span>
               </span>
 
               <div class="lib-actions">
-                <button v-if="item.thumbnail" type="button" class="lib-act" title="查看大图"
-                  @click.stop="preview(item)">
-                  <el-icon><ZoomIn /></el-icon>
-                </button>
-                <button type="button" class="lib-act" title="编辑档案" :disabled="busy"
-                  @click.stop="openEdit(item)">
-                  <el-icon><Edit /></el-icon>
-                </button>
-                <button type="button" class="lib-act is-danger" title="删除" :disabled="busy"
-                  @click.stop="removeOne(item)">
-                  <el-icon><Delete /></el-icon>
-                </button>
+                <ReButton v-if="item.thumbnail" layout="square" icon="ZoomIn" tip="查看大图" aria-label="查看大图"
+                  @click.stop="preview(item)" />
+                <ReButton layout="square" icon="Edit" tip="编辑档案" aria-label="编辑档案"
+                  :disabled="busy" @click.stop="openEdit(item)" />
+                <ReButton layout="square" icon="Delete" type="danger" tip="删除" aria-label="删除"
+                  :disabled="busy" @click.stop="removeOne(item)" />
               </div>
             </div>
 
@@ -249,20 +244,15 @@
             <span class="lib-badges is-inline">
               <span v-if="item.faceVectorId" class="lib-badge is-ok">人脸</span>
               <span v-else class="lib-badge is-warn">缺人脸</span>
-              <span class="lib-badge is-dup">ReID</span>
+              <span v-if="hasReidVector(item)" class="lib-badge is-dup">ReID</span>
+              <span v-else class="lib-badge is-warn">缺ReID</span>
             </span>
-            <button v-if="item.thumbnail" type="button" class="lib-act is-onlight" title="查看大图"
-              @click.stop="preview(item)">
-              <el-icon><ZoomIn /></el-icon>
-            </button>
-            <button type="button" class="lib-act is-onlight" title="编辑档案" :disabled="busy"
-              @click.stop="openEdit(item)">
-              <el-icon><Edit /></el-icon>
-            </button>
-            <button type="button" class="lib-act is-danger is-onlight" title="删除" :disabled="busy"
-              @click.stop="removeOne(item)">
-              <el-icon><Delete /></el-icon>
-            </button>
+            <ReButton v-if="item.thumbnail" layout="square" icon="ZoomIn" tip="查看大图" aria-label="查看大图"
+              @click.stop="preview(item)" />
+            <ReButton layout="square" icon="Edit" tip="编辑档案" aria-label="编辑档案"
+              :disabled="busy" @click.stop="openEdit(item)" />
+            <ReButton layout="square" icon="Delete" type="danger" tip="删除" aria-label="删除"
+              :disabled="busy" @click.stop="removeOne(item)" />
           </div>
 
           <!-- 首屏骨架（列表视图）：与 FaceLibraryPage 列表骨架同款 -->
@@ -292,11 +282,38 @@
         <span class="lib-batch-count">已选 {{ selected.size }} 条</span>
         <div class="lib-batch-actions">
           <button type="button" class="il-btn" :disabled="busy" @click="clearSelection"><span>取消选择</span></button>
+          <button type="button" class="il-btn" :disabled="busy"
+            title="把勾选的条目移到另一个分组（新组登记成功后才删本组）" @click="openMoveSelected">
+            <el-icon class="il-ico"><Position /></el-icon><span>移动分组</span>
+          </button>
+          <button type="button" class="il-btn" :disabled="busy" title="只把勾选的条目导出为 CSV" @click="exportSelected">
+            <el-icon class="il-ico"><Download /></el-icon><span>导出选中</span>
+          </button>
           <button type="button" class="il-btn il-btn--danger" :disabled="busy" @click="removeSelected">
             <el-icon class="il-ico"><Delete /></el-icon><span>删除</span>
           </button>
         </div>
       </footer>
+
+      <!-- ── 批量移动分组：新组登记成功后才删本组，单条失败不中断 ── -->
+      <ReDialog v-model="moveVisible" title="移动到其他分组" width="440px" append-to-body
+        :close-on-click-modal="false" class="rl-move-dialog">
+        <p class="fl-move-tip">
+          把勾选的 <b>{{ selected.size }}</b> 条从「{{ group }}」移动到目标分组：
+          在目标分组重新登记（复用本组登记图与档案），确认入库成功后才删除本组记录；
+          目标组登记失败的条目会保持原状。无登记图的条目无法迁移，会单独报数跳过。
+        </p>
+        <el-select v-model="moveTarget" filterable allow-create default-first-option placeholder="选择或输入目标分组"
+          class="fl-move-select">
+          <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" :disabled="g === group" />
+        </el-select>
+        <el-progress v-if="moving" class="fl-batch-progress" :percentage="movePercent" :stroke-width="8" />
+        <template #footer>
+          <button type="button" class="il-btn" @click="moveVisible = false"><span>取消</span></button>
+          <button type="button" class="il-btn il-btn--primary" :disabled="moving || !moveTarget.trim()"
+            @click="moveSelected"><span>开始移动</span></button>
+        </template>
+      </ReDialog>
 
       <!-- 底栏：把「库是导入的」这条口径写死在界面上，避免又被理解成观测落库 -->
       <div class="lib-foot">
@@ -412,11 +429,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from '@repo/core'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 import ReButtonGroup from '@repo/ui/re-button-group'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
-  CircleCheck, Delete, Download, Edit, Files, Hide, Postcard, Refresh, Search, Select, Setting, Plus,
+  CircleCheck, Delete, Download, Edit, Files, Hide, Position, Postcard, Refresh, Search, Select, Setting, Plus,
   Upload, UploadFilled, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
@@ -454,6 +472,8 @@ interface ReidLibraryRow {
   faceName?: string | null
   /** 人脸特征向量 ID（空 = 缺人脸特征） */
   faceVectorId?: string | null
+  /** ReID 特征向量 ID（后端透出；空 = 缺 ReID 特征，旧后端回包时回落 id） */
+  reidVectorId?: string | null
   /** 入库分流结论 */
   matchType?: 'FACE' | 'REID' | null
   /** 经纬度 */
@@ -543,8 +563,10 @@ const blockedDesc = computed(() => {
 const statDual = computed(() => rows.value.filter((r) => !!r.faceVectorId).length)
 /** 缺人脸特征的条数。 */
 const statNoFace = computed(() => rows.value.length - statDual.value)
-/** 分组数。 */
-const groupCount = computed(() => new Set(rows.value.map((r) => r.group || 'default')).size)
+/** 是否真有 ReID 向量：新后端透出 reidVectorId，旧后端回包回落记录 id（即向量标识）。 */
+function hasReidVector(item: ReidLibraryRow): boolean {
+  return !!(item.reidVectorId ?? item.id)
+}
 
 /**
  * 统计卡筛选：'' = 全部；'dual' = 只看双特征齐全；'noface' = 只看缺人脸特征。
@@ -728,10 +750,27 @@ function gotoModelConfig() {
 /**
  * 生成并下载 CSV：带 BOM（\uFEFF）与 CRLF，Excel 直接打开不乱码。
  * 只导当前分组、当前筛选下看得到的条目，字段与列表展示一致（人脸特征
- * 按 faceVectorId 判「齐全 / 缺失」，ReID 特征登记即写入，恒为已入库）。
+ * 按 faceVectorId 判「齐全 / 缺失」，ReID 特征按真实向量标识判，不再恒写已入库）。
  */
 function exportCsv() {
-  const list = filtered.value
+  downloadRows(filtered.value, '')
+}
+
+/** 只导出勾选条目：勾选可能被筛选挡住时按实际拉到的行导出并报差额。 */
+function exportSelected() {
+  const picked = rows.value.filter((r) => selected.value.has(r.id))
+  if (!picked.length) {
+    message.info('勾选的条目在当前分组里已不存在')
+    return
+  }
+  if (picked.length < selected.value.size) {
+    message.warning(`有 ${selected.value.size - picked.length} 条勾选记录已不在当前分组，未导出`)
+  }
+  downloadRows(picked, `勾选${picked.length}条`)
+}
+
+/** CSV 下载（全量筛选 / 只勾选共用，口径与人脸台账同一套转义）。 */
+function downloadRows(list: ReidLibraryRow[], tag: string) {
   if (!list.length) {
     message.info('当前条件下没有可导出的人员')
     return
@@ -745,7 +784,7 @@ function exportCsv() {
       csvCell(r.group || 'default'),
       csvCell(r.cameraId || ''),
       csvCell(r.faceVectorId ? '齐全' : '缺失'),
-      csvCell('已入库'),
+      csvCell(hasReidVector(r) ? '已入库' : '缺失'),
       csvCell(r.lng ?? ''),
       csvCell(r.lat ?? ''),
       csvCell(r.createTime || ''),
@@ -760,7 +799,7 @@ function exportCsv() {
   // 分组名直接进文件名：清掉文件系统非法字符，避免下载名被浏览器改写
   const safeGroup = group.value.replace(/[\\/:*?"<>|]/g, '_')
   a.href = url
-  a.download = `重识别库_${safeGroup}_${list.length}条_${stamp}.csv`
+  a.download = `重识别库_${safeGroup}_${tag ? `${tag}_` : ''}${list.length}条_${stamp}.csv`
   document.body.appendChild(a)
   a.click()
   a.remove()

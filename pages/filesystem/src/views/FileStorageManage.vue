@@ -30,6 +30,7 @@ import "../styles/upload.css";
 import { message } from "@repo/core";
 import ReButtonGroup from "@repo/ui/re-button-group";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
+import ReSegmented from "@repo/ui/re-segmented";
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Component } from "vue";
 import { ElMessageBox } from "element-plus";
 import {
@@ -3113,6 +3114,12 @@ const ADMIN_FILE_ITEM_TERMS: Record<string, string[]> = {
   thirdUrlPreview: ["文件功能", "三方 url 预览", "三方", "url", "外部地址", "后台"],
 };
 
+/** 二态开关统一选项（开启/关闭；值保持 boolean 契约，与后端设置字段一致） */
+const SWITCH_OPTIONS = [
+  { label: "关闭", value: false },
+  { label: "开启", value: true },
+] as const;
+
 /** 详情视图列显隐清单（同样带上分组名，理由见 {@link adminFileToggles}） */
 const adminColumnToggles: ReadonlyArray<{
   key: "showFormat" | "showSize" | "showTime";
@@ -6108,20 +6115,21 @@ onUnmounted(() => {
             <template v-if="selectedSize > 0">· {{ formatSize(selectedSize) }}</template>
           </span>
           <div class="fs-batchbar__actions">
-            <ReButton text size="small" :icon="Tickets" @click="selectAllVisible">全选</ReButton>
-            <ReButton text size="small" :icon="Download" :disabled="actionRunning" @click="downloadSelected">下载</ReButton>
-            <ReButton text size="small" :icon="CopyDocument" :disabled="actionRunning" @click="onCopySelected">复制</ReButton>
-            <ReButton text size="small" :icon="Scissor" :disabled="actionRunning" @click="onCutSelected">剪切</ReButton>
+            <ReButton layout="square" icon="Tickets" tip="全选" aria-label="全选" :disabled="actionRunning" @click="selectAllVisible" />
+            <ReButton layout="square" icon="Download" tip="下载" aria-label="下载" :disabled="actionRunning" @click="downloadSelected" />
+            <ReButton layout="square" icon="CopyDocument" tip="复制" aria-label="复制" :disabled="actionRunning" @click="onCopySelected" />
+            <ReButton layout="square" icon="Scissor" tip="剪切" aria-label="剪切" :disabled="actionRunning" @click="onCutSelected" />
             <ReButton
-              text
-              size="small"
-              :icon="Files"
+              layout="square"
+              icon="Files"
+              tip="粘贴"
+              aria-label="粘贴"
               :disabled="actionRunning || !clipboard || clipboard.keys.length === 0"
               @click="onPaste()"
-            >粘贴</ReButton>
-            <ReButton text size="small" :icon="Box" :disabled="actionRunning" @click="onZipSelected">压缩</ReButton>
-            <ReButton text size="small" type="danger" :icon="Delete" :disabled="actionRunning" @click="deleteSelected">删除</ReButton>
-            <ReButton text size="small" :icon="Close" @click="clearSelect">取消</ReButton>
+            />
+            <ReButton layout="square" icon="Box" tip="压缩" aria-label="压缩" :disabled="actionRunning" @click="onZipSelected" />
+            <ReButton layout="square" type="danger" icon="Delete" tip="移入回收站" aria-label="移入回收站" :disabled="actionRunning" @click="deleteSelected" />
+            <ReButton layout="square" icon="Close" tip="取消选择" aria-label="取消选择" @click="clearSelect" />
           </div>
         </div>
 
@@ -6694,7 +6702,12 @@ onUnmounted(() => {
                   <span class="fs-admin__label">{{ t.label }}</span>
                   <span class="fs-admin__desc">{{ t.desc }}</span>
                 </span>
-                <el-switch v-model="adminForm[t.key]" />
+                <ReSegmented
+                  v-model="adminForm[t.key]"
+                  :options="SWITCH_OPTIONS"
+                  :aria-label="t.label"
+                  size="small"
+                />
               </div>
             </div>
 

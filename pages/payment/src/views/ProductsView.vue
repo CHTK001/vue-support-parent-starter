@@ -87,6 +87,14 @@ function onStatusChange(value: string | number | boolean): void {
   void reload(1);
 }
 
+function onSearchReset(): void {
+  statusFilter.value = "";
+  auditStatusFilter.value = "";
+  searchModel.value.status = "";
+  searchModel.value.auditStatus = "";
+  void reload(1);
+}
+
 /** 审核状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const AUDIT_STATUS_OPTIONS = [
   { label: "全部", value: "" },
@@ -439,7 +447,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           :page-sizes="[10, 20, 50]" engine="element" :toolbar="true" :search="SEARCH"
           v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }"
-          @search="reload(1)" @search-reset="reload(1)"
+          @search="reload(1)" @search-reset="onSearchReset"
           @row-click="onRowClick"
         >
           <!-- 上架/审核状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->

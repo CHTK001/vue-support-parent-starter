@@ -180,23 +180,23 @@ function onMenuCommand(command: string): void {
 <style scoped>
 .re-layout-tabs {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   box-sizing: border-box;
   flex: none;
-  gap: 2px;
-  height: 35px;
-  padding: 0 4px;
+  gap: 4px;
+  height: 40px;
+  padding: 0 8px;
   overflow: hidden;
-  background: var(--bg-fill);
-  border-bottom: 1px solid var(--border-default);
+  background: var(--ws-card, var(--bg-fill));
+  border-bottom: 0;
 }
 
 .re-layout-tabs__scroll {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   flex: 0 1 auto;
   min-width: 0;
-  gap: 2px;
+  gap: 4px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -212,34 +212,36 @@ function onMenuCommand(command: string): void {
   flex: none;
   gap: 6px;
   box-sizing: border-box;
-  max-width: 240px;
-  height: 30px;
+  max-width: 180px;
+  min-width: 80px;
+  height: 26px;
   padding: 0 8px 0 10px;
-  color: var(--text-secondary);
-  font-size: 12.5px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 13px;
   background: transparent;
-  border: 0;
-  border-radius: 8px 8px 0 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   cursor: pointer;
 }
 
 .re-layout-tabs__tab:hover {
-  color: var(--text-primary);
-  background: color-mix(in srgb, var(--bg-container) 55%, transparent);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout-tabs__tab.is-active {
-  color: var(--text-primary);
-  background: var(--bg-container);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-tab-fill, var(--bg-container));
+  border-color: var(--ws-tab-edge, var(--border-default));
 }
 
 .re-layout-tabs__icon {
   flex: none;
-  color: var(--text-secondary);
+  color: var(--ws-text-muted, var(--text-secondary));
 }
 
 .re-layout-tabs__tab.is-active .re-layout-tabs__icon {
-  color: var(--brand-500);
+  color: var(--ws-text, var(--text-primary));
 }
 
 .re-layout-tabs__label {
@@ -253,7 +255,7 @@ function onMenuCommand(command: string): void {
   flex: none;
   width: 6px;
   height: 6px;
-  background: var(--brand-500);
+  background: var(--ws-text, var(--brand-500));
   border-radius: 50%;
 }
 
@@ -281,8 +283,8 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__close:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout-tabs__add {
@@ -291,10 +293,10 @@ function onMenuCommand(command: string): void {
   justify-content: center;
   flex: none;
   align-self: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin-left: 2px;
-  color: var(--text-secondary);
+  color: var(--ws-text-muted, var(--text-secondary));
   background: transparent;
   border: 0;
   border-radius: 6px;
@@ -302,8 +304,8 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__add:hover {
-  color: var(--text-primary);
-  background: var(--bg-hover);
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout-tabs__spacer {

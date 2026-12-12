@@ -16,8 +16,12 @@ export const dlNodeTypes: FlowNodeTypeDef[] = [
   { type: "subscriber", label: "订阅" },
 ];
 
-/** 列宽（像素） */
-const COLUMN_GAP = 220;
+/**
+ * 列间距（相邻列原点横向间隔）：节点宽 216，间隙 124 → 连线横段足够长且不被 fit 压扁。
+ * fit 按内容包围盒缩放：总宽发散会把整图同比缩小，所以取「刚好把边长拉开」的最小值：
+ * 8 列全宽时 0.65 缩放下标签仍可读、边仍可见。
+ */
+const COLUMN_GAP = 340;
 
 /** 行高（像素） */
 const ROW_GAP = 88;

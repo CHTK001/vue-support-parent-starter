@@ -22,23 +22,33 @@
       :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
       empty-text="暂无Agent，点击右上角「新增Agent」创建"
     >
-      <template #col-id="{ row }">
-        <span :title="row.id" class="agent-id">{{ row.id?.slice(0, 8) }}</span>
+      <template #empty>
+        <div class="agent-empty">
+          <p class="agent-empty__title">暂无 Agent</p>
+          <p class="agent-empty__desc">还没有创建任何 Agent，点击右上角「新增Agent」即可配置第一个智能体。</p>
+          <ReButton type="primary" @click="handleAdd">新增Agent</ReButton>
+        </div>
       </template>
       <template #col-runtime="{ row }">
         <el-tooltip v-if="row.runtimeDetail" placement="top" :show-after="150">
           <template #content>
             <div class="agent-runtime-tip">{{ row.runtimeDetail }}</div>
           </template>
-          <div class="agent-runtime" :class="{ 'is-inherit': !row.runtimeProvider }">
+          <div class="agent-runtime" :class="row.runtimeStateClass">
+            <span class="agent-runtime__dot" aria-hidden="true" />
             <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
             <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
           </div>
         </el-tooltip>
-        <div v-else class="agent-runtime" :class="{ 'is-inherit': !row.runtimeProvider }">
+        <div v-else class="agent-runtime" :class="row.runtimeStateClass">
+          <span class="agent-runtime__dot" aria-hidden="true" />
           <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
           <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
         </div>
+      </template>
+      <template #col-registered="{ row }">
+        <ReTag v-if="row.registeredModelName" type="success">{{ row.registeredModelName }}</ReTag>
+        <span v-else class="agent-registered-none">未注册</span>
       </template>
       <template #col-type="{ row }">
         <ReTag :type="row.type === 'master' ? 'warning' : 'info'" >
@@ -80,6 +90,13 @@
       :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
       empty-text="暂无已安装的智能体包，点击右上角「安装智能体」导入"
     >
+      <template #empty>
+        <div class="agent-empty">
+          <p class="agent-empty__title">暂无已安装的智能体包</p>
+          <p class="agent-empty__desc">点击右上角「安装智能体」，从市场或本地目录导入。</p>
+          <ReButton type="primary" @click="installDialogVisible = true">安装智能体</ReButton>
+        </div>
+      </template>
       <template #col-source="{ row }">
         <ReTag :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</ReTag>
       </template>
@@ -137,6 +154,13 @@
             :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="暂无子Agent，点击「添加子Agent」创建"
           >
+            <template #empty>
+              <div class="agent-empty">
+                <p class="agent-empty__title">暂无子 Agent</p>
+                <p class="agent-empty__desc">点击上方「添加子Agent」创建第一个子智能体。</p>
+                <ReButton type="primary" @click="handleAddSubAgent">添加子Agent</ReButton>
+              </div>
+            </template>
             <template #col-actions="{ row }">
               <div class="row-actions">
                 <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" @click="handleEditSubAgent(row)" />
@@ -230,6 +254,12 @@
             :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="未匹配到市场智能体，可调整关键词后重试"
           >
+            <template #empty>
+              <div class="agent-empty">
+                <p class="agent-empty__title">未匹配到市场智能体</p>
+                <p class="agent-empty__desc">调整关键词后重试，或改用「本地导入」。</p>
+              </div>
+            </template>
             <template #col-actions="{ row }">
               <div class="row-actions">
                 <ReButton layout="square" type="primary" :icon="Download" tip="安装"
@@ -290,10 +320,10 @@ const { toast } = popup;
 // ==================== 四张表的列配置（原模板里的 el-table-column 收敛为数组） ====================
 /** Agent 列表：类型 / 状态 / 操作原本无 prop 或带默认插槽 → slot。 */
 const agentColumns: ReTableColumn[] = [
-  { prop: 'id', label: 'ID', width: 100, slot: 'id' },
   { prop: 'name', label: 'Agent名称', minWidth: 150 },
   { prop: 'description', label: '描述', minWidth: 200, showOverflowTooltip: true },
-  { prop: 'runtime', label: '运行引擎', width: 170, slot: 'runtime' },
+  { prop: 'runtime', label: '运行状态', width: 190, slot: 'runtime' },
+  { prop: 'registered', label: '已注册模型', width: 150, slot: 'registered' },
   { prop: 'model', label: '绑定模型', minWidth: 120 },
   { prop: 'type', label: '类型', width: 100, slot: 'type' },
   { prop: 'status', label: '状态', width: 80, slot: 'status' },
@@ -314,7 +344,6 @@ const packageColumns: ReTableColumn[] = [
 
 /** 子 Agent 表（工作流配置弹窗）。 */
 const subAgentColumns: ReTableColumn[] = [
-  { prop: 'id', label: 'ID', width: 120, showOverflowTooltip: true },
   { prop: 'name', label: '子Agent名称', minWidth: 150 },
   { prop: 'model', label: '绑定模型', minWidth: 120 },
   { prop: 'role', label: '角色', width: 120 },
@@ -354,6 +383,36 @@ const runtimeById = computed(() => {
   return map;
 });
 
+/**
+ * 运行时快照索引（GET /api/agents/runtime）。
+ *
+ * <p>列表页只用它区分三态：托管中有实例（运行中）、已停用、无实例（未启动）。
+ * 快照为空数组是合法态（比如刚启动、还没有实例被托管），此时不能把所有
+ * Agent 都标成异常——退回「按配置展示引擎、状态未知」。</p>
+ */
+const runtimeSnapshotById = ref<Map<string, any>>(new Map());
+
+/** 运行时快照是否成功拉取过（区分「快照为空」与「还没拉」）。 */
+const runtimeSnapshotLoaded = ref(false);
+
+const loadRuntimeSnapshot = async () => {
+  try {
+    const raw = unwrapAgentResponse(await boundedAgentRead(agentApi.runtimeSnapshot(), '运行时快照'));
+    const map = new Map<string, any>();
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        if (item?.id) map.set(String(item.id), item);
+      }
+    }
+    runtimeSnapshotById.value = map;
+    runtimeSnapshotLoaded.value = true;
+  } catch {
+    // 快照读不到不阻断列表：运行态退化为「状态未知」，仍按配置值显示引擎。
+    runtimeSnapshotById.value = new Map();
+    runtimeSnapshotLoaded.value = false;
+  }
+};
+
 const loadRuntimeProviders = async () => {
   try {
     runtimeProviders.value = runtimeProvidersFromResponse(
@@ -375,29 +434,59 @@ const loadRuntimeProviders = async () => {
  * @return 展示文案、能力计数与悬浮明细
  */
 const resolveRuntime = (agent: any) => {
+  // 运行态三态：以托管快照为准（有实例=运行中、已停用、无实例=未启动）；
+  // 快照没拉到时退化为「状态未知」，不拿配置值冒充运行态。
+  const snap = agent?.id ? runtimeSnapshotById.value.get(String(agent.id)) : null;
+  let runtimeState = 'unknown';
+  let runtimeStateClass = 'agent-runtime--unknown';
+  if (runtimeSnapshotLoaded.value) {
+    if (agent.enabled === false) {
+      runtimeState = 'disabled';
+      runtimeStateClass = 'agent-runtime--disabled';
+    } else if (snap) {
+      runtimeState = 'running';
+      runtimeStateClass = 'agent-runtime--running';
+    } else {
+      runtimeState = 'idle';
+      runtimeStateClass = 'agent-runtime--idle';
+    }
+  }
+  const stateLabel = runtimeState === 'running' ? '运行中' : runtimeState === 'idle' ? '未启动' : runtimeState === 'disabled' ? '已停用' : '';
+
+  const wrap = (base: { runtimeLabel: string; runtimeFeatures: string; runtimeDetail: string }) => ({
+    ...base,
+    runtimeState,
+    runtimeStateLabel: stateLabel,
+    runtimeStateClass,
+    runtimeLabel: stateLabel
+      ? `${stateLabel} · ${base.runtimeLabel}`
+      : base.runtimeLabel,
+  });
+
   const selected = String(agent.runtimeProvider || '').trim();
   if (!selected) {
-    return { runtimeLabel: '继承平台', runtimeFeatures: '', runtimeDetail: '' };
+    return wrap({ runtimeLabel: '继承平台', runtimeFeatures: '', runtimeDetail: '' });
   }
   const provider = runtimeById.value.get(selected.toLowerCase());
   if (!provider) {
-    return {
+    return wrap({
       runtimeLabel: selected,
       runtimeFeatures: '',
       runtimeDetail: `引擎 ${selected} 未注册（可能未安装或已下线）`,
-    };
+    });
   }
   const features = provider.features;
   const detail = [
     `${provider.name}（${provider.id}）`,
     provider.available ? '可用' : `不可用${provider.reason ? `：${provider.reason}` : ''}`,
     features.length ? features.map(runtimeFeatureLabel).join(' · ') : '未声明能力',
-  ].join('\n');
-  return {
+    stateLabel ? `运行态：${stateLabel}` : '',
+  ].filter(Boolean).join('\n');
+  return wrap({
     runtimeLabel: provider.name,
     runtimeFeatures: features.length ? `${features.length} 项能力` : '未声明能力',
     runtimeDetail: detail,
-  };
+  });
 };
 
 /**
@@ -427,6 +516,7 @@ const normalizeAgent = (a: any) => {
     enabled: a.enabled !== false,
     sortOrder: a.sort_order,
     subAgents: a.sub_agents || [],
+    registeredModelName: a.registered_model_name || null,
   };
 };
 
@@ -852,6 +942,7 @@ const unregisterModel = async () => {
 
 onMounted(() => {
   loadAgents();
+  loadRuntimeSnapshot();
   loadPackages();
   loadMarketSources();
   loadRuntimeProviders();

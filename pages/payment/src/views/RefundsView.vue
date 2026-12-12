@@ -57,6 +57,12 @@ function onStatusChange(value: string | number | boolean): void {
   void load(1);
 }
 
+function onSearchReset(): void {
+  statusFilter.value = "";
+  searchModel.value.status = "";
+  void load(1);
+}
+
 /** ReTable 自带 ReSearch 的过滤项配置（状态已移入 ReSegmented） */
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
@@ -346,7 +352,7 @@ function goOrder(orderNo: string | null | undefined): void {
         :layout-table="{ fill: true }"
         :config="{ selection: { enable: true, dragSelect: false } }"
         @search="load(1)"
-        @search-reset="load(1)"
+        @search-reset="onSearchReset"
         @load="onRowsLoaded"
         @selection-change="onSelectionChange"
       >

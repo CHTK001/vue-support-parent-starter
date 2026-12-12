@@ -348,6 +348,7 @@ defineExpose({ focusAt });
 </template>
 
 <style scoped>
+/* 全站输入统一口径（禁止页面再私自改边框粗细 / placeholder 字重）。 */
 .rm-input-wrap {
   display: inline-flex;
   align-items: center;
@@ -356,9 +357,10 @@ defineExpose({ focusAt });
   padding: 0 12px;
   border-radius: var(--rm-radius);
   background: var(--rm-bg);
-  box-shadow: 0 0 0 1px var(--rm-border) inset;
+  border: 1px solid var(--rm-input-rest-border);
+  box-shadow: var(--rm-input-rest-shadow);
   transition:
-    box-shadow var(--rm-transition),
+    border-color var(--rm-transition),
     background var(--rm-transition);
   width: 100%;
   box-sizing: border-box;
@@ -375,18 +377,18 @@ defineExpose({ focusAt });
   overflow: visible;
 }
 
-/* Focus */
+/* Focus（全站统一：聚焦只保留底色，不叠全局光圈；边框色仍用 rest 色，避免看起来变粗） */
 .rm-input-wrap--focused {
-  box-shadow: 0 0 0 1px var(--rm-border-focus) inset;
+  border-color: var(--rm-input-rest-border);
 }
 .rm-input-wrap:hover:not(.rm-input-wrap--disabled):not(.rm-input-wrap--focused):not(.rm-input-wrap--error):not(.rm-input-wrap--warning):not(.rm-input-wrap--success) {
-  box-shadow: 0 0 0 1px var(--rm-border-hover) inset;
+  border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border));
 }
 
 /* Status */
-.rm-input-wrap--success { box-shadow: 0 0 0 1px var(--rm-success) inset; }
-.rm-input-wrap--warning { box-shadow: 0 0 0 1px var(--rm-warning) inset; }
-.rm-input-wrap--error { box-shadow: 0 0 0 1px var(--rm-danger) inset; }
+.rm-input-wrap--success { border-color: var(--rm-success); }
+.rm-input-wrap--warning { border-color: var(--rm-warning); }
+.rm-input-wrap--error { border-color: var(--rm-danger); }
 
 /* Disabled */
 .rm-input-wrap--disabled {
@@ -409,9 +411,14 @@ defineExpose({ focusAt });
   color: var(--rm-text);
   font-size: inherit;
   font-family: inherit;
+  font-weight: 400;
   line-height: 1.5;
   width: 100%;
   padding: 0;
+}
+.rm-input__inner::placeholder {
+  color: var(--rm-text-disabled);
+  font-weight: 400;
 }
 /* 聚焦边框只由外层 rm-input-wrap 承载，禁止全局 :focus-visible 在内层原生控件上再画一圈。 */
 .rm-input__inner:focus-visible,
@@ -430,6 +437,7 @@ defineExpose({ focusAt });
   color: var(--rm-text);
   font-size: inherit;
   font-family: inherit;
+  font-weight: 400;
   line-height: 1.6;
   width: 100%;
   resize: vertical;
@@ -437,6 +445,7 @@ defineExpose({ focusAt });
 }
 .rm-input__textarea::placeholder {
   color: var(--rm-text-disabled);
+  font-weight: 400;
 }
 
 /* Prefix / Suffix */

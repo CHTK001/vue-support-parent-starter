@@ -266,3 +266,4 @@ onActivated(() => { void load(); });
 .dl-sub-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
 .dl-sub-field label { color: var(--text-secondary); font-size: var(--font-size-small); }
 </style>
+<style src="@repo/theme/styles/data-workspace.css"></style>

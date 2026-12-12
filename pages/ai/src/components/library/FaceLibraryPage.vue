@@ -188,9 +188,17 @@
       </div>
 
       <template v-if="searchResult">
-        <ReAlert v-if="!searchResult.hits.length" class="fl-search-empty" type="info" :closable="false" show-icon
-          title="没有命中任何人脸"
-          description="换一张更清晰的正面照再试，或确认该人已登记在当前分组。" />
+        <template v-if="!searchResult.hits.length">
+          <ReAlert class="fl-search-empty" type="info" :closable="false" show-icon
+            title="没有命中任何人脸"
+            description="换一张更清晰的正面照再试，或确认该人已登记在当前分组。" />
+          <div v-if="canEnroll && searchFile" class="fl-search-bar">
+            <button type="button" class="il-btn il-btn--primary" @click="enrollFromSearch">
+              <el-icon class="il-ico"><Plus /></el-icon><span>将这张照片登记为新人</span>
+            </button>
+            <span class="fl-search-hint">检索未命中时直接打开登记弹窗，照片无需重选</span>
+          </div>
+        </template>
         <template v-else>
           <ReAlert v-if="!searchHitsView.length" class="fl-search-empty" type="warning" :closable="false" show-icon
             :title="`有 ${searchHits.length} 条命中，但都低于当前阈值 ${searchMinScorePct}%`"
@@ -327,7 +335,6 @@
         <span class="fl-cmp-score">{{ formatScore(cmpResult.similarity) }}</span>
         <span class="fl-cmp-verdict">
           {{ cmpResult.matched ? '判定为同一人' : '判定为不同人' }}
-          <small>（后端 matched={{ cmpResult.matched }}）</small>
         </span>
       </div>
     </ReDialog>
@@ -692,18 +699,16 @@
           </template>
           <template #actions="{ row }">
             <div class="lt-actions">
-              <button v-if="landmarkReady" type="button" class="lib-act is-onlight" title="查看特征点"
-                @click.stop="openLandmark(asRow(row))">
-                <el-icon><Aim /></el-icon>
-              </button>
-              <button type="button" class="lib-act is-onlight" title="编辑信息"
-                @click.stop="openEdit(asRow(row))">
-                <el-icon><EditPen /></el-icon>
-              </button>
-              <button type="button" class="lib-act is-danger is-onlight" title="删除" :disabled="busy"
-                @click.stop="removeOne(asRow(row))">
-                <el-icon><Delete /></el-icon>
-              </button>
+              <ReButton v-if="landmarkReady" layout="square" icon="Aim" tip="查看特征点" aria-label="查看特征点"
+                @click.stop="openLandmark(asRow(row))" />
+              <ReButton v-if="restoreReady" layout="square" icon="MagicStick" tip="修复人脸并重新入库" aria-label="修复人脸并重新入库"
+                :disabled="busy" @click.stop="repairOne(asRow(row))" />
+              <ReButton layout="square" icon="EditPen" tip="编辑信息" aria-label="编辑信息"
+                @click.stop="openEdit(asRow(row))" />
+              <ReButton layout="square" icon="ZoomIn" tip="查看大图" aria-label="查看大图"
+                @click.stop="previewById(String(row.id))" />
+              <ReButton layout="square" icon="Delete" type="danger" tip="删除" aria-label="删除"
+                :disabled="busy" @click.stop="removeOne(asRow(row))" />
             </div>
           </template>
         </ReTable>
@@ -873,9 +878,9 @@
       </div>
     </footer>
 
-    <!-- 底栏：把当前生效的识别参数亮出来，排查「搜不到」时先看这两个值 -->
+    <!-- 底栏：把当前生效的识别参数与实际建库维度亮出来，排查「搜不到」时先看这三项 -->
     <div class="lib-foot">
-      <span class="lib-foot-value">人脸检测模型：{{ detectorModel || '未配置' }} · 特征模型：{{ featureModel || '未配置' }}</span>
+      <span class="lib-foot-value">人脸检测模型：{{ detectorModel || '未配置' }} · 特征模型：{{ featureModel || '未配置' }} · {{ faceDimensionText }}</span>
       <span v-if="faceUnregisteredMsg" class="lib-foot-warn">
         <span>{{ faceUnregisteredMsg }}</span>
         <button type="button" class="il-btn il-btn--sm il-btn--warn" :disabled="fixingModels"
@@ -915,8 +920,9 @@ import 'viewerjs/dist/viewer.css'
 import ReTable from '@repo/ui/re-table'
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re-table'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 import ReButtonGroup from '@repo/ui/re-button-group'
-import type { FaceCompareResult, FaceIdentifyResult } from '@/services/modules/face.api'
+import type { FaceCompareResult, FaceIdentifyResult, FaceRuntimeConfig } from '@/services/modules/face.api'
 import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, ageBucket, maskIdCard, normalizeGroupName, type FaceRecord } from '@/composables/useFaceRegistry'
 import { useLibraryGroups } from '@/composables/useLibraryGroups'
@@ -1014,6 +1020,23 @@ const total = ref(0)
 const stats = ref({ total: 0, withImage: 0, withIdCard: 0 })
 const detectorModel = ref('')
 const featureModel = ref('')
+/**
+ * 后端解析出的实际建库维度（模型声明优先）。
+ *
+ * <p>底栏只显示模型名时，「搜不到人」排查只能看日志；把有效维度与来源亮出来，
+ * 配置维度与声明不一致（历史上 512 vs 256 导致整库链路全断）时页面直接告警。</p>
+ */
+const faceRuntime = ref<FaceRuntimeConfig | null>(null)
+const faceDimensionText = computed(() => {
+  const cfg = faceRuntime.value
+  if (!cfg || !cfg.effectiveDimension) return '实际维度未取到'
+  const source = cfg.source === 'MODEL' ? '模型声明' : '备用配置'
+  const mismatch = cfg.declaredDimension > 0 && cfg.configuredDimension > 0
+    && cfg.declaredDimension !== cfg.configuredDimension
+  return mismatch
+    ? `实际维度 ${cfg.effectiveDimension} 维（${source}；配置 ${cfg.configuredDimension} 维与声明不一致，仅作未知模型兜底）`
+    : `实际维度 ${cfg.effectiveDimension} 维（${source}）`
+})
 /** 模型配置门禁：底栏与入口统一用设置中心同源的合并视图，不再读会返回种子默认值的配置口 */
 const modelConfig = useModelConfigStore()
 /**
@@ -1658,6 +1681,12 @@ async function load(target = 1) {
     featureModel.value = modelConfig.faceFeatureModel
     landmarkModel.value = configuredValue(modelConfig.faceMerged, 'landmark_model')
     restoreModel.value = configuredValue(modelConfig.faceMerged, 'restore_model')
+    // 实际维度走后端解析口径（声明维度优先），失败只清底栏这一项，不挡列表主流程
+    try {
+      faceRuntime.value = await apiService.getFaceRuntimeConfig()
+    } catch {
+      faceRuntime.value = null
+    }
     await mountViewer()
     // 表格模式下的删除/登记等动作：本函数顺带把表格也重查一遍（stats 以本次为准）
     if (viewMode.value === 'table' && target === page.value) {
@@ -1693,7 +1722,7 @@ const tableColumns: ReTableColumn[] = [
   { prop: 'geo', label: '坐标', width: 150, slot: 'geo', hidden: true },
   { prop: 'note', label: '备注', minWidth: 120, hidden: true, showOverflowTooltip: true },
   { prop: 'restored', label: '修复', width: 76, slot: 'restored', align: 'center', hidden: true },
-  { prop: 'actions', label: '操作', width: 104, slot: 'actions', fixed: 'right', align: 'center' },
+  { prop: 'actions', label: '操作', width: 200, slot: 'actions', fixed: 'right', align: 'center' },
 ]
 
 /**
@@ -1801,6 +1830,18 @@ function openEnroll() {
   }
   editItem.value = null
   enrollVisible.value = true
+}
+
+/**
+ * 搜人零命中 → 登记为新人：关搜人弹窗、开登记弹窗。
+ *
+ * <p>登记弹窗本身不预填照片（与既有「从登记查重直接登记」相对，
+ * 那条路径是弹窗内一键入库）。这里只做导航衔接，照片仍由用户在登记弹窗重选，
+ * 避免把搜人用的临时 File 默默当成登记图造成误登。</p>
+ */
+function enrollFromSearch() {
+  searchVisible.value = false
+  openEnroll()
 }
 
 /**
@@ -2941,9 +2982,10 @@ async function fetchAllRows(): Promise<{ rows: Row[]; totalSeen: number }> {
  * @param tag 文件名附加标记（空串 = 不带），如「勾选12条」
  */
 function downloadCsv(rows: Row[], tag: string) {
-  const header = ['姓名', '身份证(脱敏)', '性别', '年龄', '分组', '状态', '是否修复', '备注']
+  const header = ['姓名', '身份证(脱敏)', '性别', '年龄', '分组', '状态', '是否修复', '经度', '纬度', '修复时间', '备注']
   const lines = [header.map(csvCell).join(',')]
   for (const r of rows) {
+    const restoredAt = Number((r.meta as Record<string, unknown> | undefined)?.restoredAt ?? 0)
     lines.push([
       csvCell(r.name || '未命名'),
       csvCell(maskIdCard(r.idCard)),
@@ -2952,6 +2994,9 @@ function downloadCsv(rows: Row[], tag: string) {
       csvCell(r.group),
       csvCell(r.hasImage ? '有图片' : '无图片'),
       csvCell(r.restored ? '已修复' : '未修复'),
+      csvCell(r.lng ?? ''),
+      csvCell(r.lat ?? ''),
+      csvCell(restoredAt ? new Date(restoredAt).toLocaleString('zh-CN') : ''),
       csvCell(r.note),
     ].join(','))
   }

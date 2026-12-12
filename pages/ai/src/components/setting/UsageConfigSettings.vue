@@ -137,7 +137,7 @@
         <ReAlert v-if="syncAllProgress.running || syncAllProgress.error"
           :title="syncAllProgress.error ? `全量回填失败：${syncAllProgress.error}` : `全量回填进行中：已处理 ${syncAllProgress.processed} / ${syncAllProgress.total}（${syncAllProgress.percent}%）`"
           :type="syncAllProgress.error ? 'error' : 'info'" :closable="false" show-icon />
-        <ReProgress v-if="syncAllProgress.running" :progress="syncAllProgress.percent / 100" :height="8" />
+        <el-progress v-if="syncAllProgress.running" :percentage="syncAllProgress.percent" :stroke-width="8" />
         <div v-if="syncOutcome" class="sync-outcome">{{ syncOutcome }}</div>
         <div class="sync-actions">
           <ReButton type="primary" :loading="syncAllLoading" :disabled="syncAllProgress.running" @click="handleSyncAll">
@@ -172,7 +172,6 @@ import ReNumberInput from '@repo/ui/re-input-number';
 import { ReAlert, ReOption } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
 import ReSegmented from '@repo/ui/re-segmented';
-import ReProgress from '@repo/ui/re-progress';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { onBeforeRouteLeave } from 'vue-router';
 
