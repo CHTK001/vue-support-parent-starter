@@ -1209,7 +1209,8 @@ async function syncAll(quiet = false): Promise<void> {
   try {
     const data = await getMailboxOverview(account.accountId);
     applyOverview(data);
-    if (data) await writeCachedOverview(account.accountId, data);
+    // 概览缓存只是离线兜底，不能阻塞取信：后台写，不 await（IndexedDB 挂起时同步照常推进）
+    if (data) void writeCachedOverview(account.accountId, data);
     await syncMessages(quiet);
     pendingPush.value = false;
   } catch (e: any) {

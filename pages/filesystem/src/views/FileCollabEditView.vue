@@ -50,7 +50,7 @@ import ReLoader from "@repo/ui/re-loader";
 import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
 import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
-import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
+import { consumePrefetchedCollab, consumePrefetchedHubSeq } from "../utils/collabOpenPrefetch";
 
 // office-engine 重依赖仍按类型异步加载；text 编辑器本身很轻，静态随视图一起加载，
 // 少一次动态 import 往返（它不引入 office-engine，纯文本路径依旧零引擎 chunk）。
@@ -109,9 +109,11 @@ async function loadDoc(rawId: unknown): Promise<void> {
     // 否则预取落空时要等详情（大快照）回来才发 hub，串行两次 RTT。
     // hub 与详情并行；详情先到、hub 后到也无影响，子组件拿到的只是进行中的 Promise。
     const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-    hubSeqPromise.value = getFileCollabHubState(id)
-      .then((state) => state.snapshotSeq ?? 0)
-      .catch(() => 0);
+    // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
+    hubSeqPromise.value = consumePrefetchedHubSeq(id)
+      ?? getFileCollabHubState(id)
+        .then((state) => state.snapshotSeq ?? 0)
+        .catch(() => 0);
     const detail = await detailRequest;
     if (token !== loadToken) return;
     if (detail.canWrite === false) {

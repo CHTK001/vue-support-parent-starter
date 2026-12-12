@@ -41,7 +41,7 @@ import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
-import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
+import { consumePrefetchedCollab, consumePrefetchedHubSeq } from "../utils/collabOpenPrefetch";
 import { fileSvg } from "../utils/fileKind";
 
 // 只读分享页按类型异步加载：office-engine 仅 excel/word 文档才拉取，
@@ -96,9 +96,11 @@ async function loadDoc(rawId: unknown): Promise<void> {
     // 关键修复：office 的 hub 态在详情请求发起的同时立即发出（不再等详情返回），
     // 否则预取落空时要等详情（大快照）回来才发 hub，串行两次 RTT。
     const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-    hubSeqPromise.value = getFileCollabHubState(id)
-      .then((state) => state.snapshotSeq ?? 0)
-      .catch(() => 0);
+    // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
+    hubSeqPromise.value = consumePrefetchedHubSeq(id)
+      ?? getFileCollabHubState(id)
+        .then((state) => state.snapshotSeq ?? 0)
+        .catch(() => 0);
     const detail = await detailRequest;
     if (token !== loadToken) return;
     doc.value = detail;

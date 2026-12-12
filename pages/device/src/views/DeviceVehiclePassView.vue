@@ -432,11 +432,22 @@ async function refreshPassStats(): Promise<void> {
   }
 }
 
-/** 错误文本：优先业务原因，其次 HTTP 状态，最后原始消息 */
+/** 错误文本：优先业务原因，其次 HTTP 状态，最后原始消息；框架层已弹 toast 并清空 message 时用 code/status 兜底 */
 function errText(e: unknown): string {
-  const err = e as { message?: string; response?: { status?: number; data?: { msg?: string; message?: string } } }
+  const err = e as {
+    message?: string
+    code?: string
+    name?: string
+    response?: { status?: number; data?: { msg?: string; message?: string; code?: string } }
+  }
   const data = err?.response?.data
-  return data?.msg || data?.message || (err?.response?.status ? `请求失败（HTTP ${err.response.status}）` : err?.message) || '未知错误'
+  const status = err?.response?.status
+  if (data?.msg || data?.message) return data.msg || data.message || ''
+  if (status) return `请求失败（HTTP ${status}）`
+  if (err?.message?.trim()) return err.message
+  if (err?.code === 'ERR_NETWORK') return '网络异常或服务暂不可用，请稍后重试'
+  if (err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED') return '请求已取消'
+  return '未知错误'
 }
 
 /* ==================== 从设备拉取过车记录 ==================== */

@@ -69,6 +69,13 @@ export interface BuiltModel {
   status: ModelStatus;
   /** 当前数值参数只读快照（键为参数名，值已归一）。 */
   values: { level?: number; opening?: number; speed?: number };
+  /**
+   * 增量切换主题色（不重建几何）：按建模时各部件与主色/结构色的比例重新映射。
+   *
+   * <p>页面切明暗时调此方法即可，不再整场 `stage.clear()` + 逐件重建；
+   * 当前故障/离线状态色保持不变，选中态自发光随新基础色更新。</p>
+   */
+  setTheme(theme: { color?: THREE.ColorRepresentation; structure?: THREE.ColorRepresentation; dark?: boolean }): void;
   /** 设置运行状态：故障/离线变色，待机降转速，停转时由展示台按状态决定。 */
   setStatus(status: ModelStatus): void;
   /** 置选中态：外轮廓描边 + 自发光抬高；同一时刻只应有一个选中。 */
@@ -111,6 +118,10 @@ export function applySnapshot(
 interface ModelDriver {
   anchors?: Record<string, THREE.Vector3>;
   params?: ModelParam[];
+  /** 建模时的主色与结构色（未做暗色提亮的原始值），供 `setTheme` 按比例重映射。 */
+  baseColor?: THREE.Color;
+  /** 建模时的结构色（原始值）；未传时由主色派生。 */
+  baseStructure?: THREE.Color;
   onStatus?: (status: ModelStatus) => void;
   onLevel?: (ratio: number) => void;
   onOpening?: (percent: number) => void;
@@ -178,7 +189,10 @@ function wrap(
   // 选中时若改在已摆放的 group 上调用，会把世界坐标（已含平移/旋转）再当局部坐标用 → 双重偏移（实证蓝圈偏位）。
   const localBox = new THREE.Box3().setFromObject(group);
   // 原色存档：状态着色还原时用；流动小球等交互件标 paint=false 不入存档，避免被状态色误染
-  const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color }>();
+  // 同时存建模色比例：主题切换时按 (当前色/建模色) 的通道比例映射到新主题，避免逐件猜哪件是主色/结构色
+  const baseColor = driver.baseColor?.clone();
+  const baseStructure = driver.baseStructure?.clone() ?? (baseColor ? structureOf(baseColor) : undefined);
+  const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color; base: THREE.Color }>();
   group.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (mesh.isMesh && (mesh.material as THREE.Material)?.userData?.paint !== false) {

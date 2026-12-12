@@ -60,6 +60,7 @@ import {
   fmtTime,
 } from "./payCommon";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
+import { loadMerchantSelectOptions } from "../components/payOptions";
 import { useSearchUrlSync } from "./useSearchUrlSync";
 
 /** 列表查询条件（ReTable 自带 ReSearch 的双向模型） */
@@ -416,6 +417,10 @@ async function submitOperate(): Promise<void> {
     ElMessage.warning("请填写拒绝原因");
     return;
   }
+  if (opAction.value === "fail" && !opForm.reason.trim()) {
+    ElMessage.warning("请填写失败原因");
+    return;
+  }
   opSubmitting.value = true;
   try {
     let message = "";
@@ -429,7 +434,7 @@ async function submitOperate(): Promise<void> {
     } else {
       message = await confirmWithdrawFail(
         row.withdrawNo ?? "",
-        opForm.reason.trim() || undefined,
+        opForm.reason.trim(),
       );
     }
     opVisible.value = false;
@@ -637,7 +642,7 @@ async function submitOperate(): Promise<void> {
           <el-input
             v-model="opForm.reason"
             :placeholder="
-              opAction === 'reject' ? '拒绝原因（必填）' : '失败原因'
+              opAction === 'reject' ? '拒绝原因（必填）' : '失败原因（必填）'
             "
             style="width: 260px"
           />
@@ -728,6 +733,13 @@ async function submitOperate(): Promise<void> {
                   : "未创建"
             }}
           </ReDescriptionsItem>
+          <ReDescriptionsItem
+            v-if="detailWalletOrder?.status === 'FAILED'"
+            label="失败原因"
+            :span="2"
+          >{{
+            detailWalletOrder.remark ?? "-"
+          }}</ReDescriptionsItem>
           <ReDescriptionsItem label="三方单号">{{
             detailWalletOrder?.thirdPartyOrderNo ?? "-"
           }}</ReDescriptionsItem>

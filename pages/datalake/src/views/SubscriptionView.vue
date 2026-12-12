@@ -100,11 +100,15 @@ async function toggle(row: DlSubscription): Promise<void> {
 
 async function replay(row: DlSubscription): Promise<void> {
   if (mutating.value) return;
-  try { await message.confirm(`把「${row.subscriberId}」的位点重置为 0 并全量重放？`, "全量重放", "重放"); } catch { return; }
+  try { await message.confirm(`按历史日志从位点 0 起向「${row.subscriberId}」全量重投？`, "全量重放", "重放"); } catch { return; }
   mutating.value = row.subscriberId;
   try {
     const result = await api.replaySubscriber(row.subscriberId, 0);
-    msgSuccess(`位点已重置为 ${result.offset}`);
+    if (result.error) {
+      msgError(`已投 ${result.delivered ?? 0} 条后失败：${result.error}`);
+    } else {
+      msgSuccess(result.delivered === undefined ? `位点已推进为 ${result.offset}` : `已重投 ${result.delivered} 条，位点 ${result.offset}`);
+    }
     await load();
   } catch (error) { msgError(errorText(error)); }
   finally { mutating.value = ""; }

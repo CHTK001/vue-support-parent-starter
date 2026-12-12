@@ -284,8 +284,10 @@ function syncOverlay(): void {
 }
 
 function select(id: string | null): void {
-  if (id) selected.value = id
-  stage?.setSelectedPick(selected.value)
+  // 空白点击（onPick 收到 null）必须真正取消：页面与 3D 高亮同口径清空，
+  // 否则台账/读数牌的选中边框会与已取消的高亮不一致（实测残留 is-active）。
+  selected.value = id ?? ''
+  stage?.setSelectedPick(selected.value || null)
 }
 
 function build(): void {

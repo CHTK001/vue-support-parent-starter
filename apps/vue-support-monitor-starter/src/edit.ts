@@ -16,8 +16,6 @@
  */
 import { createContextApp } from "@repo/app";
 import { defineComponent, h } from "vue";
-import FileCollabEditView from "@pages/filesystem/src/views/FileCollabEditView.vue";
-import FileCollabShareView from "@pages/filesystem/src/views/FileCollabShareView.vue";
 import { createRouter, createWebHashHistory, RouterView, type RouteRecordRaw } from "vue-router";
 
 // 延迟 import 预取工具：非编辑/分享入口 chunk 不进首屏模块图（与主入口同口径）
@@ -29,13 +27,14 @@ const routes: RouteRecordRaw[] = [
   {
     path: "/file-collabs/edit/:id",
     name: "FileCollabEdit",
-    component: FileCollabEditView,
+    // 懒加载：编辑页只拉编辑视图 chunk，不连带分享视图与 office 引擎
+    component: () => import("@pages/filesystem/src/views/FileCollabEditView.vue"),
     meta: { title: "协同编辑", showLink: false, standalone: true },
   },
   {
     path: "/file-collabs/share/:id",
     name: "FileCollabShare",
-    component: FileCollabShareView,
+    component: () => import("@pages/filesystem/src/views/FileCollabShareView.vue"),
     meta: { title: "协同分享", showLink: false, standalone: true },
   },
   {

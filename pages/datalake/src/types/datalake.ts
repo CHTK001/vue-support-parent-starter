@@ -159,4 +159,45 @@ export interface DlSubscription {
   type?: string;
 }
 
+/** 历史总览（GET /v2/delta-history/overview） */
+export interface DeltaOverview {
+  maxSeq: number;
+  /** 分片粒度：DAY / MONTH / HOUR / NUMBER */
+  shardKey: string;
+  /** 已建物理分片表清单 */
+  shardTables?: string[];
+  total: number;
+}
+
+/** 历史事件行（GET /v2/delta-history/**） */
+export interface DeltaEventRow {
+  seq: number;
+  traceId?: string | null;
+  pipelineId?: string | null;
+  serviceId?: string | null;
+  source?: string | null;
+  topics?: string[] | null;
+  eventTime?: string | null;
+  ingestTime?: string | null;
+  payload?: Record<string, unknown> | null;
+  raw?: Record<string, unknown> | null;
+}
+
+/** 配置版本行（GET /v2/delta-history/config/{bizKey}/versions） */
+export interface DeltaConfigRow {
+  bizKey: string;
+  version: number;
+  content?: string | null;
+  operator?: string | null;
+  createdAt?: string | null;
+}
+
+/** 分片粒度选项（UI 与后端同口径） */
+export const SHARD_KEY_OPTIONS = [
+  { label: "按天（默认）", value: "DAY" },
+  { label: "按月", value: "MONTH" },
+  { label: "按小时", value: "HOUR" },
+  { label: "按主键数值", value: "NUMBER" },
+] as const;
+
 

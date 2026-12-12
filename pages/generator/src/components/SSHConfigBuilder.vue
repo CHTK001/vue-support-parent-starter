@@ -171,7 +171,7 @@ function handleSubmit() {
         </div>
         <div v-if="config" class="sg-card-actions">
           <CopyButton :text="config" :label="zh.keyDisplay.copy" />
-          <DownloadButton content="config" filename="config" :label="zh.keyDisplay.download" />
+          <DownloadButton :content="config" filename="config" :label="zh.keyDisplay.download" />
         </div>
       </div>
       <p class="sg-support sg-muted sg-generated-hint">{{ zh.sshConfig.saveToPath }}</p>

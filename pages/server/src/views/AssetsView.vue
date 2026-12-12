@@ -88,6 +88,17 @@ import type { ReTabsContextItem, ReTabsItem } from "@repo/ui/re-tabs";
 import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReScrollbar from "@repo/ui/re-scrollbar";
+import {
+  identityAuthSuffix,
+  parsePorts,
+  portTip,
+  protocolOf,
+  remotePortOf,
+  sortHosts as sortHostsPure,
+  splitTags,
+  type PortItem,
+  type SortMode,
+} from "./hostDisplay";
 
 export interface Host {
   id: number;
@@ -218,7 +229,7 @@ const collapsedGroups = ref<Set<number>>(new Set());
  * <p>默认「在线优先」：台账顺序是后端返回的插入顺序，重启后主机一多，
  * 离线机器会混在在线机器中间，扫列表时得逐行看状态点。</p>
  */
-type SortMode = "online" | "name" | "address" | "cpu" | "mem" | "manual";
+/** 排序方式标签字典（SortMode 类型在 hostDisplay.ts） */
 const SORT_LABELS: Record<SortMode, string> = {
   online: "在线优先",
   name: "名称",
@@ -497,51 +508,13 @@ function toggleGroup(gid: number): void {
   collapsedGroups.value = next;
 }
 
-/** 身份认证方式后缀（列表里紧跟在用户名后的短标签） */
-function identityAuthSuffix(type: string | null | undefined): string {
-  const t = String(type ?? "").toUpperCase();
-  if (t === "PUBLIC_KEY") return "私钥";
-  if (t === "NONE") return "免密";
-  return "密码";
-}
+/** 身份认证方式后缀、标签/端口解析等纯展示逻辑见 hostDisplay.ts */
 
-/** 弹窗内 ReSelect 选项（computed 缓存，避免每次渲染重算） */
 const identityOptions = computed(() => identities.value.map(i => ({
   label: `${i.serverIdentityName}（${i.serverIdentityUsername}）${identityAuthSuffix(i.serverIdentityAuthType)}`,
   value: i.id,
 })));
 const groupOptions = computed(() => groups.value.map(g => ({ label: g.serverGroupName, value: g.id })));
-
-/**
- * 逗号分隔标签拆分为数组
- * @param tags 标签字符串
- */
-function splitTags(tags?: string | null): string[] {
-  if (!tags || !tags.trim()) return [];
-  // 同时兼容中英文逗号分隔（后端/手工录入可能用「，」）
-  return tags.split(/[,，]/).map(t => t.trim()).filter(Boolean);
-}
-
-/** 端口扫描结果项 */
-interface PortItem { port: string; protocol?: string; service?: string; state?: string; }
-
-/** 解析端口扫描 JSON */
-function parsePorts(raw?: string | null): PortItem[] {
-  if (!raw) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
-}
-
-/** 已扫描端口的 hover 明细（多行标题气泡；未扫描/空时返回空串不弹） */
-function portTip(h: Host): string {
-  const list = parsePorts(h.serverHostPorts);
-  if (!list.length) return "";
-  return list.slice(0, 60).map(p =>
-    `${p.port}${p.protocol ? "/" + p.protocol : ""}${p.service ? " " + p.service : ""}${p.state ? ` (${p.state})` : ""}`,
-  ).join("，") + (list.length > 60 ? ` 等 ${list.length} 个` : "");
-}
 
 /** 端口扫描（后台异步，完成后由 host-portscan socket 事件回填，不阻塞/轮询） */
 async function scanHostPorts(h: Host): Promise<void> {
@@ -659,30 +632,6 @@ function groupDotStyle(id?: number | null): Record<string, string> {
   return /^#[0-9a-fA-F]{6}$/.test(c) ? { background: c } : {};
 }
 
-/**
- * 生效远控协议：主机配置优先，未配置时按平台推断
- * @param h 主机
- */
-function protocolOf(h: Host): string {
-  const p = (h.serverHostRemoteProtocol ?? "").toUpperCase();
-  if (p === "SSH" || p === "TELNET" || p === "RDP" || p === "VNC") return p.toLowerCase();
-  const s = (h.serverHostOsType ?? "").toUpperCase();
-  if (s.includes("WIN")) return "rdp";
-  if (s.includes("MAC")) return "vnc";
-  return "ssh";
-}
-/**
- * 生效远控端口：协议与台账一致时用台账端口，否则按协议默认（见 TerminalView.remotePortOf 说明）。
- * @param h 主机
- */
-function remotePortOf(h: Host): number {
-  const p = protocolOf(h);
-  const configured = (h.serverHostRemoteProtocol ?? "").toLowerCase();
-  if (configured === p && h.serverHostRemotePort && h.serverHostRemotePort > 0) return h.serverHostRemotePort;
-  if (p === "ssh") return h.serverHostPort || 22;
-  if (p === "telnet") return h.serverHostPort || 23;
-  return p === "rdp" ? 3389 : 5900;
-}
 const onlineCount = computed(() => hosts.value.filter(h => liveOnlineState(h) === 1).length);
 const remoteCount = computed(() => hosts.value.filter(h => h.serverHostRemoteEnabled === 1).length);
 const offlineCount = computed(() => hosts.value.length - onlineCount.value);
@@ -700,43 +649,8 @@ const filtered = computed(() => {
       || (h.serverHostAddress ?? "").toLowerCase().includes(kw)
       || splitTags(h.serverHostTags).some(t => t.toLowerCase().includes(kw)));
   }
-  return sortHosts(list, sortMode.value);
+  return sortHostsPure(list, sortMode.value, liveOnlineState, usageOfForSort, hostOrder.value);
 });
-
-/**
- * 按当前排序方式重排主机。
- *
- * <p>每种排序都以「在线优先」作次级键：按 CPU 排序时，离线机器的 CPU 是上一轮采集
- * 的陈旧值，若让它排到最前面，用户会以为这台机器正在满载。</p>
- *
- * @param list 待排序主机
- * @param mode 排序方式
- */
-function sortHosts(list: Host[], mode: SortMode): Host[] {
-  const arr = [...list];
-  const byOnline = (a: Host, b: Host) => (liveOnlineState(b) === 1 ? 1 : 0) - (liveOnlineState(a) === 1 ? 1 : 0);
-  const zh = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
-  switch (mode) {
-    case "name":
-      return arr.sort((a, b) => byOnline(a, b) || zh(a.serverHostName ?? "", b.serverHostName ?? ""));
-    case "address":
-      // IP 按自然序比：纯字典序会把 10.0.1.9 排在 10.0.1.10 后面
-      return arr.sort((a, b) => byOnline(a, b) || (a.serverHostAddress ?? "").localeCompare(
-        b.serverHostAddress ?? "", undefined, { numeric: true }));
-    case "cpu":
-      return arr.sort((a, b) => byOnline(a, b) || usageOf(b, "cpu") - usageOf(a, "cpu"));
-    case "mem":
-      return arr.sort((a, b) => byOnline(a, b) || usageOf(b, "mem") - usageOf(a, "mem"));
-    case "manual": {
-      // 自定义顺序：完全按用户拖出来的次序，不再叠「在线优先」，否则拖完会自己跳回去
-      const idx = new Map(hostOrder.value.map((id, i) => [id, i]));
-      const big = Number.MAX_SAFE_INTEGER;
-      return arr.sort((a, b) => (idx.get(a.id) ?? big) - (idx.get(b.id) ?? big));
-    }
-    default:
-      return arr.sort((a, b) => byOnline(a, b) || zh(a.serverHostName ?? "", b.serverHostName ?? ""));
-  }
-}
 
 /**
  * 取主机某项使用率（实时值优先，回退台账落库值）
@@ -750,6 +664,11 @@ function usageOf(h: Host, key: "cpu" | "mem" | "disk"): number {
   if (key === "cpu") return Number(h.serverHostCpuUsage) || 0;
   if (key === "mem") return Number(h.serverHostMemUsage) || 0;
   return Number(h.serverHostDiskUsage) || 0;
+}
+
+/** 排序用使用率读取（对照纯模块的 cpu/mem 签名） */
+function usageOfForSort(h: Host, key: "cpu" | "mem"): number {
+  return usageOf(h, key);
 }
 
 /**

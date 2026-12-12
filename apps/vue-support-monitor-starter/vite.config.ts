@@ -672,6 +672,12 @@ export default createVite({
         target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
         changeOrigin: true,
       },
+      // deltaLake 历史/时间旅行（spring-support-delta-lake-starter，与数据湖同宿主 18196）。
+      // 必须排在 /v2 之前：否则落到默认 /v2 → 8082（未监听该端点）→ 404。
+      "/v2/delta-history": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
       // 后端 v2 基础接口：默认设置 /v2/setting/default、用户菜单 /v2/user/menu、
       // 布局 /v2/user/layout 等。缺失会导致启动期“远程登录页配置拉取失败 404”。
       "/v2": {

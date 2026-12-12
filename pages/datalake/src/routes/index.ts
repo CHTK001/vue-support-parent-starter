@@ -45,6 +45,12 @@ export const datalakeRoutes: RouteConfigsTable[] = [
     meta: { title: "编排管理", icon: "Share", showLink: true, keepAlive: true, rank: 5, isVisible: "1" },
   },
   {
+    path: "/datalake/history",
+    name: "DatalakeHistoryManage",
+    component: () => import("../views/HistoryView.vue"),
+    meta: { title: "数据历史", icon: "Clock", showLink: true, keepAlive: true, rank: 6, isVisible: "1" },
+  },
+  {
     path: "/datalake/console",
     name: "DatalakeConsole",
     component: () => import("../views/DatalakeView.vue"),

@@ -20,8 +20,8 @@ export interface PipelineSinkForm {
   config: Record<string, unknown>;
 }
 
-/** 四个处理段的段名（按执行顺序） */
-export const PIPELINE_STAGES = ["filter", "parser", "cleaner", "standardizer"] as const;
+/** 五个处理段的段名（按执行顺序）；decision 为编排决策段，条目是问题配置而非 SPI 实现选择 */
+export const PIPELINE_STAGES = ["filter", "parser", "cleaner", "standardizer", "decision"] as const;
 
 /** 处理段名 */
 export type PipelineStageName = typeof PIPELINE_STAGES[number];
@@ -32,6 +32,7 @@ export const STAGE_LABELS: Record<string, string> = {
   parser: "解析",
   cleaner: "清洗",
   standardizer: "标准化",
+  decision: "决策",
 };
 
 function object(value: unknown): Record<string, unknown> {
@@ -56,7 +57,7 @@ export function readPipelineStage(base: Record<string, unknown>, stage: string):
 }
 
 /**
- * 读取四个处理段的全部条目，按 PIPELINE_STAGES 顺序返回。
+ * 读取全部处理段的条目，按 PIPELINE_STAGES 顺序返回。
  *
  * @param base 完整配置对象
  * @return 段名 → 条目列表
@@ -70,7 +71,7 @@ export function readPipelineStages(base: Record<string, unknown>): Record<string
 }
 
 /**
- * 写回四个处理段，保留其它键与 Sink。
+ * 写回全部处理段，保留其它键与 Sink。
  *
  * @param base   完整配置对象
  * @param stages 段名 → 条目列表

@@ -21,6 +21,9 @@ import type {
   DatalakeStage,
   DatalakeStats,
   DatalakeSubscriber,
+  DeltaConfigRow,
+  DeltaEventRow,
+  DeltaOverview,
   DlCollectorSpec,
   DlService,
   DlSpiCatalog,
@@ -125,14 +128,14 @@ function unwrap(value: unknown): unknown {
  * @param body   请求体（序列化为 JSON；GET/DELETE 不传）
  * @return 业务数据
  */
-async function request<T>(method: string, path: string, body?: unknown, apiBase = "", extraHeaders?: Record<string, string>): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, apiBase = "", extraHeaders?: Record<string, string>, pathBase = BASE): Promise<T> {
   const headers = { ...authHeaders(), ...(extraHeaders ?? {}) };
   if (body !== undefined) {
     headers["Content-Type"] = "application/json";
   }
   let response: Response;
   try {
-    response = await fetch(apiBase.replace(/\/+$/, "") + BASE + path, {
+    response = await fetch(apiBase.replace(/\/+$/, "") + pathBase + path, {
       method,
       headers,
       credentials: "same-origin",
@@ -196,8 +199,29 @@ export function createDatalakeApi(apiBase = "") {
       request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/disable`, {}, apiBase),
     enableSubscriber: (id: string) =>
       request<{ subscriberId: string; enabled: boolean }>("POST", `/subscribers/${encodeURIComponent(id)}/enable`, {}, apiBase),
-    replaySubscriber: (id: string, from = 0) =>
-      request<{ subscriberId: string; offset: number }>("POST", `/subscribers/${encodeURIComponent(id)}/replay`, { from }, apiBase),
+    replaySubscriber: (id: string, from = 0, to?: number) =>
+      request<{ subscriberId: string; offset: number; delivered?: number; from?: number; to?: number | null; error?: string }>(
+        "POST", `/subscribers/${encodeURIComponent(id)}/replay`, to === undefined ? { from } : { from, to }, apiBase),
+    /** 历史总览（分片粒度 + 最大位点 + 已建分片表） */
+    deltaOverview: () => request<DeltaOverview>("GET", "/overview", undefined, "", undefined, "/v2/delta-history"),
+    /** 时间旅行（按位点）：读 seq <= 指定值 */
+    deltaAsOfSeq: (seq: number) => request<DeltaEventRow[]>("GET", `/as-of-seq/${seq}`, undefined, "", undefined, "/v2/delta-history"),
+    /** 时间旅行（按时刻）：读受理时刻 <= 指定时刻 */
+    deltaAsOfTime: (asOf: string) =>
+      request<DeltaEventRow[]>("GET", `/as-of-time?asOf=${encodeURIComponent(asOf)}`, undefined, "", undefined, "/v2/delta-history"),
+    /** 区间读（时间窗与位点窗取交集） */
+    deltaRange: (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
+      const query = new URLSearchParams();
+      if (params.from) query.set("from", params.from);
+      if (params.to) query.set("to", params.to);
+      if (params.seqFrom !== undefined) query.set("seqFrom", String(params.seqFrom));
+      if (params.seqTo !== undefined) query.set("seqTo", String(params.seqTo));
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      return request<DeltaEventRow[]>("GET", `/range${suffix}`, undefined, "", undefined, "/v2/delta-history");
+    },
+    /** 配置版本列表 */
+    deltaConfigVersions: (bizKey: string) =>
+      request<DeltaConfigRow[]>("GET", `/config/${encodeURIComponent(bizKey)}/versions`, undefined, "", undefined, "/v2/delta-history"),
     ingest: (source: string, payload: Record<string, unknown>, token?: string) =>
       request<Record<string, unknown>>("POST", `/ingest/${encodeURIComponent(source)}`, payload, apiBase, token ? { "X-Datalake-Token": token } : undefined),
   };

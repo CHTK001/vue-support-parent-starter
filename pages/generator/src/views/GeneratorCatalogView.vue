@@ -36,7 +36,6 @@ import { zh } from '../i18n/locales/zh'
 import type { KeyPair } from '../types/keys'
 import {
   parseSshToolMode,
-  sshToolHash,
   type SshToolMode,
 } from '../core/ssh/toolNavigation'
 
@@ -54,18 +53,29 @@ const modeTabs = computed(() => [
   { name: 'guides', label: zh.tabs.guides, icon: 'Reading' },
 ])
 
-function syncFromRoute() {
-  mode.value = parseSshToolMode(route.hash || '') ?? 'generate'
+// 宿主是 hash 路由（#/generator/ssh）：route.hash 不是页签段，页签深链走 query.mode。
+// 此前把页签写进 route.hash 会和 vue-router 的 hash 路径冲突（#/commands 被当成路由跳转），
+// syncFromRoute 又按 route.hash 回写把刚切的页签拉回去 —— 页签点不动。改走 query。
+function toolModeFromQuery(q: unknown): SshToolMode | null {
+  const raw = Array.isArray(q) ? q[0] : q
+  if (typeof raw !== 'string') return null
+  return parseSshToolMode(`#${raw}`)
 }
 
+function syncFromRoute() {
+  mode.value = toolModeFromQuery(route.query.mode) ?? 'generate'
+}
+
+// 只在挂载时按 query 深链同步一次；页签点击只改本地 mode，不回写 query。
+// 实测（Obscura 人眼验收）：点击时 router.replace 改 query 会让宿主壳按 fullPath 重建
+// 页面组件（routeLocationKey 变化），本地 mode 被清回默认值且 query 经 queryCrypto
+// 加密后回读到的仍是旧值 —— 页签点了不切。页签状态留在组件内，深链只认首次进入的 query。
 function onModeChange(value: string) {
   const next = parseSshToolMode(`#${value}`) ?? 'generate'
   if (next === mode.value) return
   mode.value = next
-  void router.replace({ hash: sshToolHash(next) })
 }
 
-watch(() => route.hash, syncFromRoute)
 onMounted(syncFromRoute)
 
 function scrollToTools() {
@@ -74,12 +84,7 @@ function scrollToTools() {
   })
 }
 
-watch(
-  () => route.hash,
-  () => {
-    if (route.hash) scrollToTools()
-  },
-)
+// 页签切换后的滚动只在用户点导航链接时需要；query 变化不再驱动（见 onModeChange 说明）。
 </script>
 
 <template>

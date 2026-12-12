@@ -28,6 +28,8 @@ const dsl = ref("");
 const base = ref<Record<string, unknown> | null>({});
 const targets = ref<PipelineSinkForm[]>([]);
 const processors = ref<Record<string, PipelineProcessorForm[]>>({});
+/** 决策段在表单中的最小配置；完整选项与等级仍可在 JSON 模式补齐 */
+const decisionQuestions = computed(() => processors.value.decision ?? []);
 const template = ref("");
 const saveError = ref("");
 interface EditorTemplate {
@@ -52,7 +54,8 @@ const error = computed(() => {
 });
 const incomplete = computed(() => mode.value === "form" && (
   targets.value.some(target => !target.type)
-  || PIPELINE_STAGES.some(stage => (processors.value[stage] ?? []).some(item => !item.type))
+  || PIPELINE_STAGES.filter(stage => stage !== "decision").some(stage => (processors.value[stage] ?? []).some(item => !item.type))
+  || decisionQuestions.value.some(item => !item.type.trim() || !String(item.config.instructions ?? "").trim())
 ));
 const warning = computed(() => {
   if (error.value) return "";
@@ -65,7 +68,7 @@ const stageWarning = computed(() => {
   if (error.value) return "";
   const declared = readPipelineStages(JSON.parse(dsl.value));
   const missing: string[] = [];
-  for (const stage of PIPELINE_STAGES) {
+  for (const stage of PIPELINE_STAGES.filter(name => name !== "decision")) {
     for (const item of declared[stage] ?? []) {
       const known = props.stages.some(row => row.stage === stage && row.type === item.type);
       if (item.type && !known) missing.push(`${STAGE_LABELS[stage] ?? stage}:${item.type}`);
@@ -150,6 +153,21 @@ function moveProcessor(stage: string, index: number, delta: number): void {
   list.splice(next, 0, item);
   updateDsl();
 }
+function addDecision(): void {
+  const list = processors.value.decision ?? (processors.value.decision = []);
+  list.push({ type: "", config: { type: "noul", instructions: "" } });
+  updateDsl();
+}
+function removeDecision(index: number): void {
+  processors.value.decision?.splice(index, 1);
+  updateDsl();
+}
+function setDecisionType(index: number, value: string): void {
+  const item = processors.value.decision?.[index];
+  if (!item) return;
+  item.config.type = value;
+  updateDsl();
+}
 function setProcessorType(stage: string, index: number, value: string): void {
   const item = processors.value[stage]?.[index];
   if (!item) return;
@@ -192,7 +210,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
       <template v-if="mode === 'form'">
         <ElAlert v-if="base === null" title="请切换 JSON 修复配置后再使用可视配置" type="warning" :closable="false" />
         <template v-else>
-          <section v-for="stage in PIPELINE_STAGES" :key="stage" class="pe-stage">
+          <section v-for="stage in PIPELINE_STAGES.filter(name => name !== 'decision')" :key="stage" class="pe-stage">
             <div class="pe-stage-head">
               <span class="pe-stage-name">{{ STAGE_LABELS[stage] }}</span>
               <span class="pe-stage-note">
@@ -224,6 +242,33 @@ defineExpose({ open, close: () => { visible.value = false; } });
             </div>
           </section>
 
+          <section class="pe-stage pe-stage--decision">
+            <div class="pe-stage-head">
+              <span class="pe-stage-name">决策</span>
+              <span class="pe-stage-note">调用已装配的决策模型判定；未配置决策渠道时数据会被丢弃并留痕</span>
+              <ElButton class="pe-stage-add" :icon="Plus" :disabled="saving" aria-label="添加决策问题" @click="addDecision">添加</ElButton>
+            </div>
+            <div v-for="(item, index) in decisionQuestions" :key="index" class="pe-target pe-decision">
+              <div class="pe-target-head">
+                <span class="pe-index">{{ index + 1 }}</span><strong>决策问题</strong>
+                <div class="pe-target-actions">
+                  <ElButton link type="danger" :icon="Delete" :disabled="saving" :aria-label="`移除决策问题 ${index + 1}`" @click="removeDecision(index)">移除</ElButton>
+                </div>
+              </div>
+              <ElInput v-model="item.type" placeholder="问题名（例如 route）" :aria-label="`决策问题 ${index + 1} 名称`" :disabled="saving" @input="updateDsl" />
+              <ElSelect :model-value="String(item.config.type ?? 'noul')" :disabled="saving" :aria-label="`决策问题 ${index + 1} 类型`" @update:model-value="(value: string) => setDecisionType(index, value)">
+                <ElOption label="是非（noul）" value="noul" />
+                <ElOption label="多选一（choice）" value="choice" />
+                <ElOption label="分级（score）" value="score" />
+              </ElSelect>
+              <ElInput :model-value="String(item.config.instructions ?? '')" type="textarea" :rows="2" placeholder="题面说明：模型需要根据什么证据判定？" :aria-label="`决策问题 ${index + 1} 题面`" :disabled="saving" @update:model-value="(value: string) => { item.config.instructions = value; updateDsl(); }" />
+              <ElInput :model-value="String(item.config.outputField ?? '')" placeholder="结论写入字段（留空写 _decision.<问题名>）" :aria-label="`决策问题 ${index + 1} 输出字段`" :disabled="saving" @update:model-value="(value: string) => { item.config.outputField = value || undefined; updateDsl(); }" />
+              <ElInput :model-value="item.config.dropWhen === undefined ? '' : String(item.config.dropWhen)" placeholder="命中此结论值时丢弃（留空不丢弃）" :aria-label="`决策问题 ${index + 1} 丢弃值`" :disabled="saving" @update:model-value="(value: string) => { item.config.dropWhen = value === '' ? undefined : value; updateDsl(); }" />
+              <p v-if="String(item.config.type ?? 'noul') !== 'noul'" class="pe-help">choice 需在 JSON 中补 criteria，score 需补 levels；未补齐时该条数据会被丢弃并留痕。</p>
+            </div>
+            <div v-if="!decisionQuestions.length" class="pe-empty">不加决策段时数据按原顺序处理。</div>
+          </section>
+
           <section class="pe-stage pe-stage--sink">
             <div class="pe-stage-head">
               <span class="pe-stage-name">投递目标</span>
@@ -240,6 +285,18 @@ defineExpose({ open, close: () => { visible.value = false; } });
                 <ElOption v-for="type in sinkOptions" :key="type" :value="type" :label="type" />
               </ElSelect>
               <ElInput v-if="target.type === 'jdbc'" :model-value="String(target.config.table ?? '')" placeholder="目标表（使用已绑定的数据源）" aria-label="JDBC 目标表" :disabled="saving" @update:model-value="(value: string) => { target.config.table = value; updateDsl(); }" />
+              <template v-if="target.type === 'jdbc'">
+                <ElSelect :model-value="String(target.config.shardKey ?? '')" placeholder="分表粒度（留空单表）" aria-label="JDBC 分表粒度" :disabled="saving" @update:model-value="(value: string) => { if (value) { target.config.shardKey = value; } else { delete target.config.shardKey; } updateDsl(); }">
+                  <ElOption label="单表（不分表）" value="" />
+                  <ElOption label="按天（默认）" value="DAY" />
+                  <ElOption label="按月" value="MONTH" />
+                  <ElOption label="按小时" value="HOUR" />
+                  <ElOption label="按数字ID" value="NUMBER" />
+                </ElSelect>
+                <ElInput v-if="target.config.shardKey" :model-value="String(target.config.shardColumn ?? '')" placeholder="分片列（时间型缺省 ingest_time，数字型必填整数列）" aria-label="JDBC 分片列" :disabled="saving" @update:model-value="(value: string) => { target.config.shardColumn = value || undefined; updateDsl(); }" />
+                <ElInput v-if="target.config.shardKey === 'NUMBER'" :model-value="target.config.shardSize === undefined ? '' : String(target.config.shardSize)" placeholder="每片行数上限（缺省 100000）" aria-label="JDBC 每片行数上限" :disabled="saving" @update:model-value="(value: string) => { target.config.shardSize = value === '' ? undefined : Number(value); updateDsl(); }" />
+                <p v-if="target.config.shardKey" class="pe-help">物理表按粒度自动补建；时间型缺分片列时用接收时刻落片，数字型只接受整数或数字字符串。</p>
+              </template>
             </div>
             <div v-if="!targets.length" class="pe-empty">添加目标，定义数据要投递到哪里。</div>
             <span v-if="incomplete" class="pe-warning">请为每个处理段与目标选择实现，或移除未配置的条目。</span>
@@ -285,6 +342,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
 .pe-processor-actions { margin-left: auto; }
 .pe-processor-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .pe-target { display: grid; gap: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--space-4); }
+.pe-decision { margin-top: var(--space-2); }
 .pe-target-head { min-width: 0; }
 .pe-target-actions { margin-left: auto; }
 .pe-target-actions :deep(.el-button + .el-button) { margin-left: 0; }

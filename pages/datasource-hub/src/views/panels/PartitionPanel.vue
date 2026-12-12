@@ -9,29 +9,29 @@
       </span>
     </div>
     <template v-if="partInventory">
-      <el-table :data="partInventory.tables" border size="small">
-        <el-table-column label="源表" prop="sourceTable" min-width="150" />
-        <el-table-column label="分区前缀" prop="partitionPrefix" min-width="170" />
-        <el-table-column label="自动建分区" width="100">
-          <template #default="{ row }">{{ row.autoCreateEnabled == null ? "-" : row.autoCreateEnabled ? "是" : "否" }}</template>
-        </el-table-column>
-        <el-table-column label="分区表数" width="90">
-          <template #default="{ row }">{{ row.partitionTables?.length ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column label="分区表明细" min-width="300">
-          <template #default="{ row }">
-            <template v-if="row.partitionTables?.length">
-              <ReTag v-for="t in row.partitionTables" :key="t" size="small" class="detail-tag">{{ t }}</ReTag>
-            </template>
-            <span v-else class="detail-empty">未发现</span>
+      <ReTable
+        :data="inventoryRows"
+        :columns="inventoryColumns"
+        :loading="partLoading"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 520 }"
+        :settings="{ border: true, size: 'small' }"
+        table-id="ds-partition-inventory"
+      >
+        <template #col-autoCreate="{ row }">{{ row.autoCreateEnabled == null ? "-" : row.autoCreateEnabled ? "是" : "否" }}</template>
+        <template #col-partitionCount="{ row }">{{ (row.partitionTables as string[])?.length ?? 0 }}</template>
+        <template #col-partitionTables="{ row }">
+          <template v-if="(row.partitionTables as string[])?.length">
+            <ReTag v-for="t in (row.partitionTables as string[])" :key="t" size="small" class="detail-tag">{{ t }}</ReTag>
           </template>
-        </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
-          <template #default="{ row }">
-            <ReButton link type="primary" size="small" @click="fillPartitionPreview(row as PartitionTableInfo)">预览区间</ReButton>
-          </template>
-        </el-table-column>
-      </el-table>
+          <span v-else class="detail-empty">未发现</span>
+        </template>
+        <template #col-actions="{ row }">
+          <ReButton layout="square" icon="View" tip="预览区间" aria-label="预览区间" type="primary" size="small" @click="fillPartitionPreview(row as unknown as PartitionTableInfo)" />
+        </template>
+      </ReTable>
       <ReEmpty v-if="!partInventory.tables.length" description="未发现分区配置或分区表" />
     </template>
     <div class="pane-preview">
@@ -61,14 +61,20 @@
           覆盖 {{ partPreviewResult.start }} ~ {{ partPreviewResult.end }}：推算 {{ partPreviewResult.total }} 个表名，其中已存在 {{ partPreviewResult.existingCount }} 个
           <el-switch v-model="partPreviewOnlyMissing" size="small" active-text="仅看不存在" class="part-filter-switch" />
         </div>
-        <el-table :data="partPreviewRows" border size="small" max-height="320">
-          <el-table-column label="表名" prop="name" min-width="220" />
-          <el-table-column label="存在性" width="100">
-            <template #default="{ row }">
-              <ReTag :type="row.exists ? 'success' : 'info'" size="small">{{ row.exists ? "已存在" : "不存在" }}</ReTag>
-            </template>
-          </el-table-column>
-        </el-table>
+        <ReTable
+          :data="previewTableRows"
+          :columns="previewColumns"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 320 }"
+          :settings="{ border: true, size: 'small' }"
+          table-id="ds-partition-preview"
+        >
+          <template #col-exists="{ row }">
+            <ReTag :type="row.exists ? 'success' : 'info'" size="small">{{ row.exists ? "已存在" : "不存在" }}</ReTag>
+          </template>
+        </ReTable>
       </template>
     </div>
   </div>
@@ -86,7 +92,7 @@
  * @since 4.0.0.51
  */
 import { computed, onMounted, reactive, ref, watch } from "vue";
-import { ElButton, ElDatePicker, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { ElMessage } from "element-plus";
 import {
   listPartitionTables,
   previewPartitionRange,
@@ -101,11 +107,26 @@ import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import ReEmpty from "@repo/ui/re-empty";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const { activeTab } = useDsHubCore();
 
 const partInventory = ref<PartitionInventory | null>(null);
 const partLoading = ref(false);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份盘点数据，不做分页截断） */
+const inventoryRows = computed(() => (partInventory.value?.tables ?? []) as unknown as Array<Record<string, unknown>>);
+
+/** 分区盘点列定义与原 el-table 逐列对齐；操作列收敛为单枚方形按钮 */
+const inventoryColumns: ReTableColumn[] = [
+  { prop: "sourceTable", label: "源表", minWidth: 150 },
+  { prop: "partitionPrefix", label: "分区前缀", minWidth: 170 },
+  { prop: "autoCreate", label: "自动建分区", slot: "autoCreate", width: 100, align: "center" },
+  { prop: "partitionCount", label: "分区表数", slot: "partitionCount", width: 90, align: "center" },
+  { prop: "partitionTables", label: "分区表明细", slot: "partitionTables", minWidth: 300 },
+  { prop: "actions", label: "操作", slot: "actions", width: 50, fixed: "right", align: "right" },
+];
 const partPreviewing = ref(false);
 const partPreviewResult = ref<PartitionPreviewResult | null>(null);
 const partPreviewForm = reactive({ prefix: "", granularity: "MONTH", start: "", end: "" });
@@ -157,6 +178,15 @@ const partPreviewRows = computed(() => {
   const tables = partPreviewResult.value?.tables ?? [];
   return partPreviewOnlyMissing.value ? tables.filter((t) => !t.exists) : tables;
 });
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份预览结果） */
+const previewTableRows = computed(() => partPreviewRows.value as unknown as Array<Record<string, unknown>>);
+
+/** 日期范围预览列定义与原 el-table 逐列对齐 */
+const previewColumns: ReTableColumn[] = [
+  { prop: "name", label: "表名", minWidth: 220 },
+  { prop: "exists", label: "存在性", slot: "exists", width: 100, align: "center" },
+];
 
 // 页签首次激活时加载数据（与台账惰性加载同口径）
 watch(activeTab, (tab) => {
