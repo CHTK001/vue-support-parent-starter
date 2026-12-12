@@ -606,6 +606,18 @@ import { parseExpiryToSeconds } from "../utils/expiry";
 import { md5OfBlob } from "../utils/md5";
 import { scheduleOfficeWarmup } from "../utils/previewWarmup";
 import { CLIENT_DATA_EXTS, CLIENT_PSD_EXTS, fileSvg, fileTypeText, kindOf } from "../utils/fileKind";
+import {
+  fileIconClass,
+  formatSize,
+  formatTime,
+  isArchive,
+  isPreviewable,
+  matchCapsuleFilter as matchCapsuleFilterPure,
+  matchKeywordFilter as matchKeywordFilterPure,
+  type FilterDateKey,
+  type FilterSizeKey,
+  type FilterTypeKey,
+} from "./fileFilter";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReFormItem, ReAlert } from "@repo/ui/re-kit";
@@ -884,11 +896,10 @@ const sortNeedsFullScan = computed(() => sortKey.value !== "name" || sortOrder.v
  * 两套扩展名集合并不重合——xlsx 在 {@code kindOf} 里是 office（Word/Excel/PPT 共用一个
  * 预览器），到了筛选里必须落进「表格」。故这里单独一张映射，见 {@link filterTypeOf}。</p>
  */
-type FilterTypeKey = "all" | "image" | "doc" | "sheet" | "media" | "archive" | "other";
-/** 大小胶囊区间 */
-type FilterSizeKey = "all" | "lt1m" | "m1to10" | "m10to100" | "gt100m";
-/** 日期胶囊区间 */
-type FilterDateKey = "all" | "today" | "d7" | "d30" | "older";
+/**
+ * 侧栏胶囊过滤的分组口径见 {@code fileFilter.ts}（类型分组、大小/日期区间、关键词均为纯函数）；
+ * 页面只保留响应式筛选状态，并把当前值传入纯函数。
+ */
 
 /** 侧栏搜索胶囊的关键词（对文件名做不区分大小写的包含匹配） */
 const filterKeyword = ref("");
@@ -960,140 +971,14 @@ const SORT_OPTIONS: ReadonlyArray<{ key: SortKey; label: string }> = [
   { key: "lastModified", label: "修改时间" },
 ];
 
-/** 「表格」口径的扩展名（含 csv：用户找表格时 CSV 与 xlsx 是一类） */
-const SHEET_FILTER_EXTS: readonly string[] = ["xls", "xlsx", "xlsm", "xlsb", "xlt", "xltx", "ods", "csv", "et", "numbers"];
-
-/**
- * 扩展名 → 类型胶囊分组
- *
- * <p>判定顺序上「先查表格扩展名、再问 {@link kindOf}」：office 这一类要把 Word/Excel
- * 拆开，其他类别（图片/音视频/压缩包）与 {@code kindOf} 同口径，直接借它的结果。</p>
- *
- * @param name 文件名
- * @return 类型胶囊分组 {@link FilterTypeKey}（不含 all）
- */
-function filterTypeOf(name: string): Exclude<FilterTypeKey, "all"> {
-  const ext = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
-  if (SHEET_FILTER_EXTS.includes(ext)) return "sheet";
-  switch (kindOf(name)) {
-    case "image":
-    case "tiff":
-    case "heic":
-    case "jxl":
-    case "tga":
-    case "design":
-    case "sketch":
-    case "dicom":
-      return "image";
-    case "video":
-    case "audio":
-      return "media";
-    case "archive":
-      return "archive";
-    case "pdf":
-    case "office":
-    case "text":
-    case "code":
-    case "markdown":
-    case "csv":
-    case "email":
-    case "calendar":
-    case "contact":
-    case "notebook":
-    case "webpage":
-    case "data":
-    case "mindmap":
-    case "bpmn":
-    case "drawio":
-    case "ofd":
-      return "doc";
-    default:
-      return "other";
-  }
-}
-
-/**
- * 大小胶囊是否命中
- *
- * @param o 对象
- * @return 命中（或未启用大小过滤）为 true
- */
-function matchSizeFilter(o: StorageObject): boolean {
-  if (filterSize.value === "all") return true;
-  const size = o.size || 0;
-  const MB = 1024 * 1024;
-  switch (filterSize.value) {
-    case "lt1m":
-      return size < MB;
-    case "m1to10":
-      return size >= MB && size < 10 * MB;
-    case "m10to100":
-      return size >= 10 * MB && size < 100 * MB;
-    case "gt100m":
-      return size >= 100 * MB;
-    default:
-      return true;
-  }
-}
-
-/**
- * 日期胶囊是否命中
- *
- * <p>「今天」按本地零点算而不是「24 小时内」：用户点「今天」要的是今天改过的文件，
- * 凌晨 1 点看「24 小时内」会把昨天下午的文件也算进来。</p>
- *
- * @param o 对象
- * @return 命中（或未启用日期过滤）为 true
- */
-function matchDateFilter(o: StorageObject): boolean {
-  if (filterDate.value === "all") return true;
-  const t = o.lastModified || 0;
-  if (!t) return false;
-  const DAY = 86400000;
-  const now = Date.now();
-  switch (filterDate.value) {
-    case "today": {
-      const start = new Date(now);
-      start.setHours(0, 0, 0, 0);
-      return t >= start.getTime();
-    }
-    case "d7":
-      return t >= now - 7 * DAY;
-    case "d30":
-      return t >= now - 30 * DAY;
-    case "older":
-      return t < now - 30 * DAY;
-    default:
-      return true;
-  }
-}
-
-/**
- * 类型 / 大小 / 日期三项胶囊的综合判定
- *
- * <p><b>目录一律放行</b>：目录没有扩展名、大小恒为 0、修改时间也不是「文件内容的时间」，
- * 拿它去套这三项只会把目录全部误杀。目录的过滤只由关键词负责（按名字找目录是常态）。</p>
- *
- * @param o 对象
- * @return 通过为 true
- */
+/** 三项胶囊综合判定（纯逻辑在 fileFilter；当前筛选值由页面传入） */
 function matchCapsuleFilter(o: StorageObject): boolean {
-  if (o.directory) return true;
-  if (filterType.value !== "all" && filterTypeOf(o.name) !== filterType.value) return false;
-  if (!matchSizeFilter(o)) return false;
-  return matchDateFilter(o);
+  return matchCapsuleFilterPure(o, filterType.value, filterSize.value, filterDate.value);
 }
 
-/**
- * 关键词胶囊是否命中（目录名也参与）
- *
- * @param o 对象
- * @return 命中（或关键词为空）为 true
- */
+/** 关键词是否命中（纯逻辑在 fileFilter；当前关键词由页面传入） */
 function matchKeywordFilter(o: StorageObject): boolean {
-  const kw = filterKeyword.value.trim().toLowerCase();
-  if (!kw) return true;
-  return o.name.toLowerCase().includes(kw);
+  return matchKeywordFilterPure(o, filterKeyword.value);
 }
 
 /** 一次性清空四个胶囊（侧栏「清除」按钮） */
@@ -1189,64 +1074,7 @@ const sortedObjects = computed(() => {
   });
 });
 
-function formatSize(bytes?: number): string {
-  if (!bytes) return "-";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
-}
-
-function formatTime(ts?: number): string {
-  if (!ts) return "-";
-  return new Date(ts).toLocaleString();
-}
-
-/** 是否压缩文件（大图标模式下不参与 ?preview 预览） */
-function isArchive(name: string): boolean {
-  return kindOf(name) === "archive";
-}
-
-/** 直接可见文件类型（大图标可尝试 ?preview 渲染缩略图） */
-function isPreviewable(name: string): boolean {
-  const k = kindOf(name);
-  // geo（GeoJSON）不参与缩略图：?preview=true 对它回的是「不支持预览」提示页
-  // （HTML 字节喂给 <img> 必然解码失败），地图类文件也没有有意义的像素缩略图，
-  // 走类型图标即可。mindmap（XMind 脑图）同理：后端无脑图提供者，
-  // 且脑图是结构化文档，没有有意义的像素缩略图。
-  // jxl（JPEG XL）同理：后端 ImageIO 不支持 JXL 编码，?preview=true
-  // 生成不了缩略图，大图标模式会破图。
-  return !["archive", "unknown", "geo", "mindmap", "jxl"].includes(k);
-}
-
-/** 根据扩展名返回 SVG 图标类名 */
-function fileIconClass(name: string, isDir: boolean): string {
-  if (isDir) return "icon-folder";
-  switch (kindOf(name)) {
-    case "image": return "icon-image";
-    case "video": return "icon-video";
-    case "audio": return "icon-audio";
-    case "geo": return "icon-image";
-    case "pdf": return "icon-pdf";
-    case "office": return "icon-office";
-    case "archive": return "icon-archive";
-    case "design": return "icon-image";
-    // 代码 / Markdown / CSV / 邮件 / 网页 / 数据 / 脑图等文本类文档统一使用文本色系图标
-    case "text":
-    case "code":
-    case "markdown":
-    case "csv":
-    case "email":
-    case "calendar":
-    case "contact":
-    case "notebook":
-    case "webpage":
-    case "data":
-    case "mindmap":
-      return "icon-text";
-    default: return "icon-file";
-  }
-}
+// 展示格式化与类型判定纯函数见 fileFilter.ts（formatSize/formatTime/isArchive/isPreviewable/fileIconClass）
 
 /**
  * 配置指纹（缩略图 URL 的缓存击穿标记）
