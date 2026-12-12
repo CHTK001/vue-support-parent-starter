@@ -82,7 +82,9 @@ import { apmContribution } from "@pages/apm/src/monitor";
 import { serverWidgets } from "@pages/server/src/widgets/serverWidgets";
 // 渠道 / 数据源概览 widget：从 widgets 深路径导入（@pages/* 在本应用 alias 指向页面根，
 // 业务一律写 "@pages/xx/src/..."），避免包根把 ChannelManagementPage 等整页拖进入口 chunk。
-import { channelWidgets } from "@pages/channel/src/widgets/channelWidgets";
+// 渠道概览不在 monitor 注册：渠道管理唯一入口是 AI 控制台系统设置「渠道管理」tab，
+// 其后端（common-ai 的 /api/channels）在 8787 而非本宿主代理的 8082，
+// 注册后只会得到一张必然失败的错误卡；该 widget 仍由 system 宿主承载。
 import { datasourceWidgets } from "@pages/datasource/src/widgets/datasourceWidgets";
 // F2「当前页面快捷方式」：各 pages 包经 src/install.ts 自注入 —— 包内把 src/commands.ts
 // 的数据包装成 app 级贡献，壳只收集各包默认导出放进 widgets，不感知命令内部结构。
@@ -171,7 +173,6 @@ const app = await createContextApp({
     actuatorContribution,
     apmContribution,
     defineWidgetContribution(serverWidgets),
-    defineWidgetContribution(channelWidgets),
     defineWidgetContribution(datasourceWidgets),
     // 顶栏命令面板业务源：主机资产 / 告警策略 / 告警规则（theme 只认契约）
     definePaletteContribution(monitorPaletteSources),
