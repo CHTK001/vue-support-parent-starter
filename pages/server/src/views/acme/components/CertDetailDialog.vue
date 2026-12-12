@@ -158,15 +158,14 @@ function expiryText(): string {
   return `剩余 ${d} 天`;
 }
 
-function progressPercent(): number {
+function progressRatio(): number {
   const c = detail.value?.certificate;
   if (!c?.acmeCertNotBefore || !c?.acmeCertNotAfter) return 0;
   const start = new Date(c.acmeCertNotBefore.replace(" ", "T")).getTime();
   const end = new Date(c.acmeCertNotAfter.replace(" ", "T")).getTime();
-  const now = Date.now();
-  if (end <= start) return 100;
-  const pct = ((now - start) / (end - start)) * 100;
-  return Math.max(0, Math.min(100, Math.round(pct)));
+  if (end <= start) return 1;
+  const ratio = (Date.now() - start) / (end - start);
+  return Math.max(0, Math.min(1, ratio));
 }
 </script>
 
@@ -210,7 +209,7 @@ function progressPercent(): number {
 
         <div class="block">
           <div class="block-title">有效期进度</div>
-          <ReProgress :percentage="progressPercent()" :stroke-width="8" />
+          <ReProgress :progress="progressRatio()" :height="8" show-text />
           <div class="time-line">
             <span>{{ detail.certificate.acmeCertNotBefore || "—" }}</span>
             <span>{{ detail.certificate.acmeCertNotAfter || "—" }}</span>

@@ -850,7 +850,7 @@ onUnmounted(() => {
     </div>
 
     <div v-if="accountError && !accountLoaded" class="account-error">
-      <ReErrorState :title="'账户列表加载失败'" :description="accountError" retry-label="重试" @retry="loadAccounts" />
+      <ReErrorState type="network" title="账户列表加载失败" :description="accountError" retry-text="重试" @retry="loadAccounts" />
     </div>
     <div v-else-if="accountError" class="account-error-banner">
       <span>刷新失败（显示上次成功结果）：{{ accountError }}</span>
