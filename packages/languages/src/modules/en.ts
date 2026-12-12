@@ -1535,6 +1535,7 @@ export default {
       "template-logs": "Invocation Logs",
       "template-message": "Message Templates",
       "send-logs": "Send Logs",
+      "account-mailbox": "Mailbox",
     },
     message: {
       groupLabel: "Message Center",

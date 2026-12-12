@@ -941,6 +941,10 @@ export default createVite({
       "/ms": { target: apiTarget, changeOrigin: true },
       "/api": { target: apiTarget, changeOrigin: true },
       "/oauth": { target: apiTarget, changeOrigin: true },
+      // ACME 原生路径与 dev 同口径（2026-12-13 preview 验收实测缺失：
+      // 保存请求落到 Vite 兜底返回 HTML → AxiosError，只有本条能让 preview 打到 8082）
+      "/v1/cert": { target: apiTarget, changeOrigin: true },
+      "/v1/db": { target: apiTarget, changeOrigin: true },
     },
   },
   config: {

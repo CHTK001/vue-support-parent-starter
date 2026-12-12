@@ -1548,6 +1548,7 @@ export default {
       "template-logs": "调用日志",
       "template-message": "消息模板",
       "send-logs": "发送日志",
+      "account-mailbox": "邮箱管理",
     },
     message: {
       groupLabel: "消息中心",
