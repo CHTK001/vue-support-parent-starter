@@ -109,8 +109,8 @@ function syncFiltersToUrl(): void {
 
 watch([memberKeyword, memberProtocolFilter, memberSortKey, poolPath], syncFiltersToUrl);
 
-/** 当前自动刷新档位（秒） */
-const refreshSeconds = ref(0);
+/** 当前自动刷新档位（秒；0 = 关闭；缺省 10 秒，避免打开面板看旧数） */
+const refreshSeconds = ref(10);
 /** 排空开关当前值 */
 const drainMode = ref<"normal" | "drain">("normal");
 /** 策略选择当前值 */
@@ -392,22 +392,24 @@ const poolGroups = computed<{ uriSpec: string; instances: ScatterPoolInstance[] 
   return [...grouped.entries()].map(([uriSpec, instances]) => ({ uriSpec, instances }));
 });
 
-/** 拓扑布局：本节点居中，其余控制面成员均布圆周（不含 http 业务端点） */
+/** 拓扑布局：本节点居中；seed 在内圈（r=56），普通成员外圈（r=92），各自均布（不含 http 业务端点） */
 const topology = computed(() => {
   const self = selfMember.value;
   const peers = meshMembers.value.filter((m) => !m.self);
   const cx = 230;
   const cy = 130;
-  const radius = 92;
-  const nodes = peers.map((member, index) => {
-    const angle = (2 * Math.PI * index) / Math.max(1, peers.length) - Math.PI / 2;
-    return {
-      ...member,
-      x: cx + radius * Math.cos(angle),
-      y: cy + radius * Math.sin(angle),
-    };
-  });
-  return { cx, cy, self, nodes };
+  const layoutRing = (list: typeof peers, radius: number) =>
+    list.map((member, index) => {
+      const angle = (2 * Math.PI * index) / Math.max(1, list.length) - Math.PI / 2;
+      return {
+        ...member,
+        x: cx + radius * Math.cos(angle),
+        y: cy + radius * Math.sin(angle),
+      };
+    });
+  const seeds = peers.filter((m) => m.seed);
+  const ordinary = peers.filter((m) => !m.seed);
+  return { cx, cy, self, nodes: [...layoutRing(seeds, 56), ...layoutRing(ordinary, 92)] };
 });
 
 /** 成员排序后的列表（服务端已过滤分页，这里只排序当前页） */
@@ -1141,6 +1143,7 @@ async function applyWeight(): Promise<void> {
 
             <div class="sp-block">
               <div class="sp-block-h">拓扑（组网控制面）</div>
+              <div class="sp-sub">内圈为 seed 引导节点，外圈为普通成员</div>
               <svg class="sp-svg" viewBox="0 0 460 260" role="img" aria-label="scatter 组网拓扑">
                 <line
                   v-for="n in topology.nodes"
@@ -1153,7 +1156,14 @@ async function applyWeight(): Promise<void> {
                 />
                 <circle :cx="topology.cx" :cy="topology.cy" r="26" class="sp-self" />
                 <text :x="topology.cx" :y="topology.cy + 5" text-anchor="middle" class="sp-svg-text sp-svg-self">self</text>
-                <g v-for="n in topology.nodes" :key="n.serverId">
+                <g
+                  v-for="n in topology.nodes"
+                  :key="n.serverId"
+                  tabindex="0"
+                  role="button"
+                  :aria-label="`${n.serverId} ${n.host}:${n.port} ${n.protocol}${n.seed ? ' seed' : ''}`"
+                  :title="`${n.serverId} · ${n.host}:${n.port} · ${n.protocol}`"
+                >
                   <circle :cx="n.x" :cy="n.y" r="16" class="sp-peer" :class="{ 'is-seed': n.seed }" />
                   <text :x="n.x" :y="n.y + 34" text-anchor="middle" class="sp-svg-text">{{ shortId(n.serverId) }}</text>
                 </g>
@@ -1571,6 +1581,13 @@ async function applyWeight(): Promise<void> {
 .sp-peer.is-seed {
   stroke: var(--sev-p3-border);
   stroke-dasharray: 4 3;
+}
+.sp-svg g[tabindex]:focus-visible {
+  outline: none;
+}
+.sp-svg g[tabindex]:focus-visible .sp-peer {
+  stroke: var(--focus-ring);
+  stroke-width: 3;
 }
 .sp-svg-text {
   font-size: 11px;
