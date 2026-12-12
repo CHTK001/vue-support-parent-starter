@@ -21,6 +21,7 @@
     </div>
 
     <!-- 服务端分页：loader 供数，不再一次性拉 500 条硬截断 -->
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="query" />
     <ReTable
       ref="tableRef"
       :columns="columns"
@@ -90,9 +91,12 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams } from '@repo/ui/re
 import { deviceApi } from '../api/deviceApi'
 import { ReFormItem } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
+import ReErrorBar from '@repo/ui/re-error-bar'
 
 const loading = ref(false)
 const saving = ref(false)
+/** 人员列表加载失败文案（空串表示正常）；失败时常驻错误条而非空表 */
+const loadError = ref('')
 const keyword = ref('')
 const faceInput = ref<HTMLInputElement>()
 let faceTarget: Record<string, any> | null = null
@@ -125,6 +129,7 @@ const columns: ReTableColumn[] = [
 /** ReTable 远程 loader：page/pageSize 由组件给，其余条件来自查询框 */
 async function loadPersons({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   loading.value = true
+  loadError.value = ''
   try {
     // 后端用的是 page/size，把组件注入的 page/pageSize 重命名过去，避免同名冲突
     const filters = { ...params }
@@ -134,7 +139,7 @@ async function loadPersons({ page, pageSize, params }: ReTableLoadParams): Promi
     const list = (res?.records ?? res?.data ?? []) as Record<string, any>[]
     return { total: (res?.total ?? list.length) as number, records: list as unknown as Array<Record<string, unknown>> }
   } catch (e: any) {
-    ElMessage.error(e?.message ?? '加载人员失败')
+    loadError.value = '加载人员失败：' + (e?.message ?? '未知错误')
     return { total: 0, records: [] }
   } finally {
     loading.value = false

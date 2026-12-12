@@ -211,12 +211,15 @@ async function loadDevices() {
 
 async function loadVehicles() {
   loading.value = true
+  loadError.value = ''
   try {
     const page = await deviceApi.pageVehicles({ page: 1, size: 500, keyword: keyword.value })
     const rows = rowsOf(page)
     vehicles.value = deviceFilter.value
       ? rows.filter((r) => r.deviceVehicleDeviceId === deviceFilter.value)
       : rows
+  } catch (e: any) {
+    loadError.value = '加载车辆列表失败：' + (e?.message ?? '未知错误')
   } finally {
     loading.value = false
   }
