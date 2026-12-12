@@ -335,7 +335,7 @@ export async function listUsersForPicker(limit = 100): Promise<Array<{ userId: s
   }
 }
 
-/* ===== 主机工作台：Docker/K8s 能力与资源（接口约定见 src/workbench-api-contract.md） =====
+/* ===== 主机工作台：Docker/K8s 能力与资源（接口约定见 docs/workbench-api-contract.md） =====
  *
  * Docker 的**页面**已迁到独立包 @pages/docker（后端 /ms/server/docker），
  * 下列 /host/{id}/docker 一组接口仅保留给 ScDockerK8sWorkbench 的 K8s 同屏组件
@@ -377,7 +377,7 @@ export const k8sRestart = (hostId: number, name: string, kind: string, ns: strin
   http().post(`${B}/host/${hostId}/kubernetes/workloads/${name}/restart`)
     .query({ kind, ns }).then(r => unwrapResult<boolean>(r));
 
-/* ===== 主机工作台：隧道 / 反向隧道（接口约定见 src/workbench-api-contract.md） ===== */
+/* ===== 主机工作台：隧道 / 反向隧道（接口约定见 docs/workbench-api-contract.md） ===== */
 export const listTunnels = (hostId: number) =>
   http().get(`${B}/host/${hostId}/tunnel`).then(r => unwrapResult<any[]>(r));
 export const createTunnel = (hostId: number, d: any) =>

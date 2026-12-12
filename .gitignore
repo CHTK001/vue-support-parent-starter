@@ -163,9 +163,9 @@ Temp/
 **/logs-snap/
 **/dummy-non-existing-folder/
 edge-labels.png
-# 文档
-**/docs/
-# 组件文档站的 docs 是应用源码目录。
+# 文档：各模块的 docs/ 是版本管理文档（允许入库），仅根目录 docs/ 的生成输出才忽略。
+/docs/
+# 组件文档站的 docs 是应用源码目录（同上，允许入库）。
 !apps/vue-support-template-starter/src/views/docs/
 !apps/vue-support-template-starter/src/views/docs/**
 **/__tests__/
