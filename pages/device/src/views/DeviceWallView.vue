@@ -3,13 +3,15 @@
     <header class="wall-head">
       <div class="wall-head__main">
         <span class="wall-head__title">设备大屏</span>
-        <span class="wall-head__sub">{{ devices.length }} 台设备 · 新标签全浏览器模式</span>
+        <span class="wall-head__sub">{{ loadError ? '设备清单不可用' : `${devices.length} 台设备 · 新标签全浏览器模式` }}</span>
       </div>
       <div class="wall-head__ops">
         <ReButton icon="RefreshLeft" layout="square" size="small" tip="返回台账" @click="back" />
         <ReButton icon="RefreshRight" layout="square" size="small" tip="刷新设备" :loading="loading" @click="load" />
       </div>
     </header>
+
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="load" />
 
     <main class="wall-main">
       <ReDevicePlayPanel mode="wall" :device="null" :devices="devices" :vendors="vendors" />
@@ -31,6 +33,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import ReButton from '@repo/ui/re-button'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReDevicePlayPanel from '../components/ReDevicePlayPanel.vue'
 import deviceApi from '../api/deviceApi'
 import type { DeviceInfo, DeviceVendorDescriptor } from '../types/device'
@@ -40,16 +43,21 @@ const router = useRouter()
 const devices = ref<DeviceInfo[]>([])
 const vendors = ref<DeviceVendorDescriptor[]>([])
 const loading = ref(false)
+/** 设备与厂商加载失败文案（空串表示正常）；失败时常驻错误条而非播放台内部空态 */
+const loadError = ref('')
 
 /** 拉设备与厂商描述符：播放台需要能力位判断哪些设备能出画面 */
 async function load(): Promise<void> {
   loading.value = true
+  loadError.value = ''
   try {
     const [list, descriptorList] = await Promise.all([deviceApi.list(), deviceApi.listVendors()])
     devices.value = list
     vendors.value = descriptorList
-  } catch {
-    // 播放台内部会展示空态
+  } catch (e: unknown) {
+    devices.value = []
+    vendors.value = []
+    loadError.value = '加载设备大屏数据失败：' + (e instanceof Error ? e.message : '未知错误')
   } finally {
     loading.value = false
   }

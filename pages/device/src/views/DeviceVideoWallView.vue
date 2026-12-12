@@ -5,7 +5,7 @@
         <ReButton size="small" @click="back">返回台账</ReButton>
         <h2 class="text-lg font-semibold">视频墙</h2>
         <span v-if="protocol === 'rtsp' && !hasRtspGateway()" class="text-xs text-el-color-warning">RTSP 需转流</span>
-        <span class="text-xs text-el-text-secondary">{{ devices.length }} 台设备 · 第 {{ page + 1 }} / {{ pageCount }} 页</span>
+        <span class="text-xs text-el-text-secondary">{{ loadError ? '设备清单不可用' : `${devices.length} 台设备 · 第 ${page + 1} / ${pageCount} 页` }}</span>
       </div>
       <div class="flex items-center gap-3">
         <ReSegmented v-model="layout" :options="layoutSegments" size="small" />
@@ -17,6 +17,8 @@
         </ReButton>
       </div>
     </header>
+
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="loadDevices" />
 
     <div v-if="remindVisible && remind" class="remind-bar">
       <span>已按所选设备打开预览：{{ devices.map((item) => item.deviceInfoName).join('、') }}</span>
@@ -79,7 +81,7 @@
     </div>
 
     <!-- 空状态：必须在 grid 外面，否则 pageDevices 为空时 .empty 随 grid 一起不渲染 -->
-    <div v-if="!pageDevices.length && !loading" class="empty">没有可测试的视频流，请返回台账选择设备。</div>
+    <div v-if="!pageDevices.length && !loading && !loadError" class="empty">没有可测试的视频流，请返回台账选择设备。</div>
 
     <div v-if="fullscreenDevice" class="fullscreen-mask" @click.self="closeFullscreen">
       <div class="fullscreen-panel">
@@ -141,6 +143,7 @@ import { RefreshRight, Setting } from '@element-plus/icons-vue'
 import ReVideo from '../components/ReVideo.vue'
 import ReButton from '@repo/ui/re-button'
 import ReDialog from '@repo/ui/re-dialog'
+import ReErrorBar from '@repo/ui/re-error-bar'
 import ReInput from '@repo/ui/re-input'
 import ReInputNumber from '@repo/ui/re-input-number'
 import { ReFormItem } from '@repo/ui/re-kit'
@@ -173,6 +176,8 @@ interface DeviceStream {
 }
 
 const devices = ref<DeviceInfo[]>([])
+/** 设备清单加载失败文案（空串表示正常）；部分失败时提示已加载数与失败数 */
+const loadError = ref('')
 const loading = ref(false)
 const layout = ref(Number(route.query.layout) || 4)
 const page = ref(0)
@@ -252,12 +257,23 @@ async function loadDevices() {
     .filter(Boolean)
   if (!idList.length) return
   loading.value = true
+  loadError.value = ''
   try {
-    const list = await Promise.all(idList.map((id) => deviceApi.get(id).catch(() => null)))
-    devices.value = list.filter((item): item is DeviceInfo => !!item)
+    const settled = await Promise.allSettled(idList.map((id) => deviceApi.get(id)))
+    const loaded = settled
+      .filter((r): r is PromiseFulfilledResult<DeviceInfo> => r.status === 'fulfilled' && !!r.value)
+      .map((r) => r.value)
+    const failed = settled.length - loaded.length
+    devices.value = loaded
+    loadError.value = failed
+      ? `设备清单部分加载失败：已加载 ${loaded.length} 台，失败 ${failed} 台`
+      : ''
     // 把通道号尽早补出来，避免页面初显时用纯编号兜底
     void Promise.all(devices.value.map((d) => loadChannels(d))).catch(() => {})
     loadRepairs()
+  } catch (e: unknown) {
+    devices.value = []
+    loadError.value = '加载视频墙设备失败：' + (e instanceof Error ? e.message : '未知错误')
   } finally {
     loading.value = false
   }
