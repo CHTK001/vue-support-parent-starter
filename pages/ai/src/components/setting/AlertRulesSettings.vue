@@ -41,34 +41,28 @@
           <ReButton link type="primary" :loading="loading" @click="load">重试</ReButton>
         </div>
 
-        <el-table
-          v-loading="loading"
-          :data="filteredRules"
+        <ReTable
+          :data="alertTableRows"
+          :columns="alertColumns"
+          :loading="loading"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 520 }"
+          table-id="ai-alert-rules"
           row-key="id"
           style="width: 100%"
         >
-          <el-table-column prop="name" label="规则名称" min-width="160" show-overflow-tooltip />
-          <el-table-column label="作用范围" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{ scopeLabel(row) }}</template>
-          </el-table-column>
-          <el-table-column label="触发条件" min-width="210" show-overflow-tooltip>
-            <template #default="{ row }">{{ conditionSummary(row) }}</template>
-          </el-table-column>
-          <el-table-column label="通知渠道" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{ channelsLabel(row) }}</template>
-          </el-table-column>
-          <el-table-column label="启用" width="80" align="center">
-            <template #default="{ row }">
-              <el-switch v-model="row.enabled" @change="onToggle(row)" />
-            </template>
-          </el-table-column>
-          <el-table-column prop="createdAt" label="创建时间" width="165" />
-          <el-table-column label="操作" width="130" align="center">
-            <template #default="{ row }">
-              <ReButton link type="primary" @click="openEdit(row)">编辑</ReButton>
-              <ReButton link type="danger" @click="remove(row)">删除</ReButton>
-            </template>
-          </el-table-column>
+          <template #col-scope="{ row }">{{ scopeLabel(row as any) }}</template>
+          <template #col-condition="{ row }">{{ conditionSummary(row as any) }}</template>
+          <template #col-channels="{ row }">{{ channelsLabel(row as any) }}</template>
+          <template #col-enabled="{ row }">
+            <el-switch v-model="(row as any).enabled" @change="onToggle(row as any)" />
+          </template>
+          <template #col-actions="{ row }">
+            <ReButton layout="square" icon="Edit" tip="编辑告警规则" aria-label="编辑告警规则" type="primary" @click="openEdit(row as any)" />
+            <ReButton layout="square" icon="Delete" tip="删除告警规则" aria-label="删除告警规则" type="danger" @click="remove(row as any)" />
+          </template>
           <template #empty>
             <div class="alert-empty">
               <p class="alert-empty__text">{{ hasFilter ? '没有匹配的告警规则' : '暂无告警规则' }}</p>
@@ -76,7 +70,7 @@
               <ReButton v-else type="primary" @click="openCreate">新建规则</ReButton>
             </div>
           </template>
-        </el-table>
+        </ReTable>
       </div>
     </SettingsCard>
 
@@ -185,6 +179,8 @@ import { usePersistentFilters } from '@repo/utils'
 import SettingsCard from './SettingsCard.vue'
 import { ReOption, ReAlert, ReFormItem } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
+import ReTable from '@repo/ui/re-table'
+import type { ReTableColumn } from '@repo/ui/re-table'
 
 defineOptions({ name: 'AlertRulesSettings' })
 
@@ -231,6 +227,20 @@ const filteredRules = computed(() => {
     return true
   })
 })
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份筛选结果，不做分页截断） */
+const alertTableRows = computed(() => filteredRules.value as unknown as Array<Record<string, unknown>>)
+
+/** 列定义与原 el-table 逐列对齐；操作列为两枚方形按钮固定 100px */
+const alertColumns: ReTableColumn[] = [
+  { prop: 'name', label: '规则名称', minWidth: 160, showOverflowTooltip: true },
+  { prop: 'scope', label: '作用范围', slot: 'scope', minWidth: 140, showOverflowTooltip: true },
+  { prop: 'condition', label: '触发条件', slot: 'condition', minWidth: 210, showOverflowTooltip: true },
+  { prop: 'channels', label: '通知渠道', slot: 'channels', minWidth: 140, showOverflowTooltip: true },
+  { prop: 'enabled', label: '启用', slot: 'enabled', width: 80, align: 'center' },
+  { prop: 'createdAt', label: '创建时间', width: 165 },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 100, align: 'right' },
+]
 
 const clearFilters = () => {
   resetAlertFilter()
