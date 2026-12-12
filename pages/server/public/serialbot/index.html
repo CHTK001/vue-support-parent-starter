@@ -2113,7 +2113,8 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       client.on('approval', showApproval);
       client.on('close', () => { if (!liveManualClose) scheduleReconnect(); });
       await client.connect();
-      liveState('open');
+      // 不在此强标 Open：WS 建链 ≠ 串口已开，状态以服务端真实 state 帧为准
+      // （代理/本地服务在串口失败或已 release 时回 failed/closed，页面据此显示）
     } catch (error) {
       liveState('failed', String(error?.message || error));
       scheduleReconnect();
