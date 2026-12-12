@@ -513,6 +513,27 @@ export interface ScatterForwardStats {
   resetAtMillis: number;
   peers: Record<string, ScatterPeerStats>;
   breakers: ScatterBreakerState[];
+  series?: ScatterMinuteView[];
+}
+
+/** 分钟时序桶（最近 60 分钟） */
+export interface ScatterMinuteView {
+  minuteStartMillis: number;
+  forwarded: number;
+  failed: number;
+  skipped: number;
+  local: number;
+}
+
+/** 健康探针（liveness/readiness 分开看） */
+export interface ScatterHealth {
+  health: "UP" | "DOWN";
+  reason: string;
+  discoveryRounds: number;
+  lastRoundAtMillis: number;
+  roundAgeMillis: number;
+  memberCount: number;
+  syncFailures: number;
 }
 
 /** 生效配置（只读；令牌只回显是否启用） */
@@ -622,9 +643,35 @@ export interface ScatterPool {
 export const getScatterStatus = () =>
   http().get('/scatter/status').then(r => unwrapResult<ScatterStatus>(r));
 
-/** 组网成员表 */
-export const getScatterMembers = () =>
-  http().get('/scatter/members').then(r => unwrapResult<ScatterMember[]>(r));
+/** 组网成员表（无参返回全量数组；带分页参数返回 {total,page,pageSize,items}） */
+export interface ScatterMembersPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  items: ScatterMember[];
+}
+
+export const getScatterMembersPage = (params?: {
+  keyword?: string;
+  protocol?: string;
+  page?: number;
+  pageSize?: number;
+}) => {
+  const query = new URLSearchParams();
+  if (params?.keyword) query.set("keyword", params.keyword);
+  if (params?.protocol) query.set("protocol", params.protocol);
+  if (params?.page != null) query.set("page", String(params.page));
+  if (params?.pageSize != null) query.set("pageSize", String(params.pageSize));
+  const qs = query.toString();
+  return http().get(`/scatter/members${qs ? `?${qs}` : ""}`).then(r => unwrapResult<ScatterMembersPage>(r));
+};
+
+export const getScatterMembers = (): Promise<any> =>
+  http().get('/scatter/members').then(r => unwrapResult<any>(r));
+
+/** 健康探针 */
+export const getScatterHealth = () =>
+  http().get('/scatter/health').then(r => unwrapResult<ScatterHealth>(r));
 
 /** 服务池：可按 path 查询其它服务分组 */
 export const getScatterPool = (path?: string) =>

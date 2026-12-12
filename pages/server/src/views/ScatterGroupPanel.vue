@@ -12,11 +12,11 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
-  getScatterStatus, getScatterMembers, getScatterPool, getScatterEvents, getScatterFaults,
+  getScatterStatus, getScatterMembersPage, getScatterPool, getScatterEvents, getScatterFaults, getScatterHealth,
   drainScatter, undrainScatter, setScatterStrategy, setScatterWeight,
   syncScatterNow, getScatterSyncState, cancelScatterSync, resetScatterMetrics,
   type ScatterStatus, type ScatterMember, type ScatterPool, type ScatterPoolInstance,
-  type ScatterMemberEvents, type ScatterBreakerState, type ScatterFaults,
+  type ScatterMemberEvents, type ScatterBreakerState, type ScatterFaults, type ScatterHealth,
 } from "../api/serviceManage";
 
 /** 成员变更时间线条目 */
@@ -69,6 +69,18 @@ const poolPath = ref(queryText("scatterPoolPath"));
 const showConfig = ref(false);
 /** 诊断视图（/scatter/faults，只读） */
 const faults = ref<ScatterFaults | null>(null);
+/** 健康探针（/scatter/health，只读） */
+const health = ref<ScatterHealth | null>(null);
+/** 成员服务端分页总数 */
+const memberTotal = ref(0);
+/** 成员页码 */
+const memberPage = ref(1);
+/** 成员每页条数 */
+const memberPageSize = ref(50);
+/** SSE 连接（事件实时推送；失败自动回落轮询） */
+let eventSource: EventSource | undefined;
+/** SSE 是否已连通（用于展示实时标记，不连通不伪造） */
+const sseLive = ref(false);
 /** 同步任务轮询定时器 */
 let syncPollTimer: ReturnType<typeof setInterval> | undefined;
 /** 同步任务进行中文案 */
@@ -140,16 +152,26 @@ async function load(): Promise<void> {
   loading.value = true;
   errorText.value = "";
   try {
-    const [nextStatus, nextMembers, nextPool, nextEvents, nextFaults] = await Promise.all([
+    const [nextStatus, nextMembers, nextPool, nextEvents, nextFaults, nextHealth] = await Promise.all([
       getScatterStatus(),
-      getScatterMembers(),
+      getScatterMembersPage({
+        keyword: memberKeyword.value.trim() || undefined,
+        protocol: memberProtocolFilter.value || undefined,
+        page: memberPage.value,
+        pageSize: memberPageSize.value,
+      }).catch(() => null),
       getScatterPool(poolPath.value || undefined),
       getScatterEvents(60).catch(() => null as ScatterMemberEvents | null),
       getScatterFaults().catch(() => null as ScatterFaults | null),
+      getScatterHealth().catch(() => null as ScatterHealth | null),
     ]);
     status.value = nextStatus ?? null;
     faults.value = nextFaults ?? null;
-    applyMembers(Array.isArray(nextMembers) ? nextMembers : []);
+    health.value = nextHealth ?? null;
+    if (nextMembers) {
+      memberTotal.value = nextMembers.total ?? 0;
+      applyMembers(Array.isArray(nextMembers.items) ? nextMembers.items : []);
+    }
     pool.value = nextPool ?? null;
     if (nextEvents?.items?.length) {
       mergeServerEvents(nextEvents.items);
@@ -266,8 +288,58 @@ function resetPoll(): void {
 
 watch(refreshSeconds, resetPoll);
 
+/** 筛选变化回第 1 页并服务端重查（防抖由输入框自身节流，这里直接以当前值为准） */
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
+watch([memberKeyword, memberProtocolFilter], () => {
+  if (filterTimer) clearTimeout(filterTimer);
+  filterTimer = setTimeout(() => {
+    memberPage.value = 1;
+    void load();
+  }, 300);
+});
+watch(memberPage, () => void load());
+watch(memberPageSize, () => {
+  memberPage.value = 1;
+  void load();
+});
+
+/** 打开 SSE 事件流（失败静默回落轮询，不伪造连通态） */
+function connectEvents(): void {
+  try {
+    eventSource?.close();
+  } catch {
+    // ignore
+  }
+  eventSource = undefined;
+  sseLive.value = false;
+  try {
+    const es = new EventSource("/scatter/events/stream");
+    eventSource = es;
+    es.addEventListener("ready", () => {
+      sseLive.value = true;
+    });
+    es.addEventListener("events", (e) => {
+      try {
+        const items = JSON.parse((e as MessageEvent).data) as Array<Record<string, unknown>>;
+        if (Array.isArray(items)) {
+          mergeServerEvents(items as never);
+          void load();
+        }
+      } catch {
+        // 单条坏帧忽略，轮询兜底
+      }
+    });
+    es.onerror = () => {
+      sseLive.value = false;
+    };
+  } catch {
+    sseLive.value = false;
+  }
+}
+
 onMounted(() => {
   load();
+  connectEvents();
   tickTimer = setInterval(() => {
     now.value = Date.now();
   }, 1000);
@@ -284,6 +356,16 @@ onUnmounted(() => {
   if (syncPollTimer) {
     clearInterval(syncPollTimer);
   }
+  if (filterTimer) {
+    clearTimeout(filterTimer);
+  }
+  try {
+    eventSource?.close();
+  } catch {
+    // ignore
+  }
+  eventSource = undefined;
+  sseLive.value = false;
 });
 
 /** 本节点成员条目 */
@@ -328,20 +410,10 @@ const topology = computed(() => {
   return { cx, cy, self, nodes };
 });
 
-/** 成员搜索/过滤/排序后的列表 */
+/** 成员排序后的列表（服务端已过滤分页，这里只排序当前页） */
 const visibleMembers = computed(() => {
-  const keyword = memberKeyword.value.trim().toLowerCase();
-  let list = members.value.filter((m) => {
-    if (memberProtocolFilter.value && m.protocol !== memberProtocolFilter.value) {
-      return false;
-    }
-    if (!keyword) {
-      return true;
-    }
-    return `${m.serverId} ${m.host}:${m.port} ${m.protocol}`.toLowerCase().includes(keyword);
-  });
   const key = memberSortKey.value;
-  list = [...list].sort((a, b) => {
+  return [...members.value].sort((a, b) => {
     if (key === "weight") {
       return (b.weight ?? 0) - (a.weight ?? 0);
     }
@@ -353,7 +425,18 @@ const visibleMembers = computed(() => {
     }
     return String(a.serverId).localeCompare(String(b.serverId));
   });
-  return list;
+});
+
+/** 转发时序（最近 60 分钟，升序；无数据时空） */
+const seriesRows = computed(() => status.value?.forward?.series ?? []);
+
+/** 时序最大值（画棒高用，0 时全平） */
+const seriesMax = computed(() => Math.max(1, ...seriesRows.value.map((r) => Math.max(r.forwarded, r.failed, r.skipped, r.local))));
+
+/** 健康文案（DOWN 时标红并写明原因） */
+const healthText = computed(() => {
+  if (!health.value) return "";
+  return health.value.health === "UP" ? `健康 UP · ${health.value.reason}` : `健康 DOWN · ${health.value.reason}`;
 });
 
 /** 跳过原因中文名 */
@@ -769,6 +852,8 @@ async function applyWeight(): Promise<void> {
         <div class="sp-head">
           <span class="card-h">组网态势</span>
           <span class="sp-scope">本宿主视角</span>
+          <span v-if="sseLive" class="sp-live">实时</span>
+          <span v-if="healthText" class="sp-scope" :class="{ 'sp-warn': health?.health === 'DOWN' }">{{ healthText }}</span>
           <span v-if="lastLoadedAt" class="sp-updated">更新于 {{ timeText(lastLoadedAt) }}</span>
           <div class="sp-actions">
             <span class="sp-refresh-label">自动刷新</span>
@@ -918,6 +1003,22 @@ async function applyWeight(): Promise<void> {
 
           <div class="sp-sub">{{ metricsSinceText }}<span v-if="status.forward?.latencySamples"> · 样本 {{ status.forward.latencySamples }}</span></div>
 
+          <div v-if="seriesRows.length" class="sp-series">
+            <div class="sp-series-title">最近一小时转发（每格一分钟：绿转 / 红败 / 灰跳）</div>
+            <div class="sp-series-bars" role="img" aria-label="最近一小时转发时序">
+              <span
+                v-for="bucket in seriesRows"
+                :key="bucket.minuteStartMillis"
+                class="sp-series-bar"
+                :title="`${timeText(bucket.minuteStartMillis)} 转${bucket.forwarded} 败${bucket.failed} 跳${bucket.skipped} 本${bucket.local}`"
+              >
+                <i class="s-fwd" :style="{ height: `${(bucket.forwarded / seriesMax) * 100}%` }" />
+                <i class="s-fail" :style="{ height: `${(bucket.failed / seriesMax) * 100}%` }" />
+                <i class="s-skip" :style="{ height: `${(bucket.skipped / seriesMax) * 100}%` }" />
+              </span>
+            </div>
+          </div>
+
           <div v-if="status.config" class="sp-config">
             <ReButton
               icon="Setting"
@@ -1013,8 +1114,19 @@ async function applyWeight(): Promise<void> {
                 </el-table-column>
               </el-table>
               <div class="sp-sub">
-                控制面 {{ meshMembers.length }} 条 · 业务端点 {{ businessMembers.length }} 条
+                共 {{ memberTotal }} 条 · 控制面 {{ meshMembers.length }} 条（本页） · 业务端点 {{ businessMembers.length }} 条（本页）
                 <template v-if="selfMember"> · 本节点权重 {{ Number(selfMember.weight ?? 0).toFixed(2) }}</template>
+              </div>
+              <div class="sp-member-pager">
+                <ReButton icon="ArrowLeft" :show-text="false" size="small" :disabled="memberPage <= 1 || loading" aria-label="上一页" @click="memberPage--" />
+                <span>第 {{ memberPage }} 页</span>
+                <ReButton icon="ArrowRight" :show-text="false" size="small" :disabled="memberPage * memberPageSize >= memberTotal || loading" aria-label="下一页" @click="memberPage++" />
+                <ReSelect v-model="memberPageSize" style="width: 110px" :options="[
+                  { label: '20 条/页', value: 20 },
+                  { label: '50 条/页', value: 50 },
+                  { label: '100 条/页', value: 100 },
+                  { label: '500 条/页', value: 500 },
+                ]" />
               </div>
               <div v-if="peerRows.length" class="sp-peer-stats">
                 <div class="sp-peer-title">按对端转发（失败率降序）</div>
@@ -1312,6 +1424,49 @@ async function applyWeight(): Promise<void> {
   border: 1px solid var(--sev-p2-border);
   border-radius: var(--radius-md);
 }
+.sp-live {
+  font-size: 12px;
+  color: var(--status-success);
+  font-weight: 600;
+}
+.sp-member-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sp-series {
+  margin-top: 10px;
+}
+.sp-series-title {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.sp-series-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 56px;
+}
+.sp-series-bar {
+  flex: 1 1 0;
+  min-width: 4px;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+}
+.sp-series-bar i {
+  flex: 1 1 0;
+  min-height: 2px;
+  border-radius: 1px 1px 0 0;
+}
+.sp-series-bar .s-fwd { background: var(--status-success); }
+.sp-series-bar .s-fail { background: var(--status-error); }
+.sp-series-bar .s-skip { background: var(--border-default); }
 .sp-member-tools,
 .sp-pool-tools {
   display: flex;
