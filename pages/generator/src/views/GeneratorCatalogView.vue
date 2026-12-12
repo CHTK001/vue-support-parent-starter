@@ -1,4 +1,4 @@
-<!--
+/**
  * 生成器货架（@pages/generator）—「生成器」页面入口。
  *
  * <p>照搬上游 Fechin/ssh-key-generator 的 `App.tsx` 主区结构：
