@@ -162,7 +162,21 @@ const searchModel = ref<Record<string, unknown>>({
 // 筛选条件与 URL 双向同步：刷新/收藏/分享都能还原同一组条件
 useSearchUrlSync(searchModel, { onChange: () => void load(1) });
 
-/** ReTable 自带 ReSearch 的过滤项配置 */
+/** 订单状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...ORDER_STATES.map((s) => ({ label: s.label, value: s.value })),
+];
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void load(1);
+}
+
+/** ReTable 自带 ReSearch 的过滤项配置（订单状态已移入 ReSegmented） */
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -179,13 +193,6 @@ const SEARCH: ReTableSearchConfig = {
       type: "select",
       loader: loadMerchantSelectOptions,
       placeholder: "搜索商户名称或编号",
-    },
-    {
-      key: "status",
-      label: "订单状态",
-      type: "select",
-      options: ORDER_STATES.map((s) => ({ label: s.label, value: s.value })),
-      placeholder: "全部",
     },
     {
       key: "dateRange",
@@ -1003,6 +1010,15 @@ function onCommand(command: string, row: OrderVO): void {
           @search-reset="load(1)"
           @load="onRowsLoaded"
         >
+          <!-- 订单状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="statusFilter"
+              :options="STATUS_OPTIONS"
+              aria-label="订单状态快捷筛选"
+              @change="onStatusChange"
+            />
+          </template>
           <template #toolbar>
             <div class="order-toolbar">
               <ReSegmented
@@ -1012,9 +1028,6 @@ function onCommand(command: string, row: OrderVO): void {
                 aria-label="订单列集"
               />
               <span class="order-toolbar__spacer" />
-              <span class="order-toolbar__stat"
-                >导出为当前筛选全量，含金额与时间口径</span
-              >
               <ReButton
                 layout="square"
                 icon="DataAnalysis"
@@ -1024,9 +1037,11 @@ function onCommand(command: string, row: OrderVO): void {
                   router.push({ path: '/stats', query: { tab: 'orders' } })
                 "
               />
-              <ReButton size="small" :loading="exporting" @click="exportOrders"
-                >导出 CSV</ReButton
-              >
+              <el-tooltip placement="top" content="导出为当前筛选全量，含金额与时间口径">
+                <ReButton size="small" :loading="exporting" icon="Download" tip="导出为当前筛选全量，含金额与时间口径" aria-label="导出订单 CSV" @click="exportOrders"
+                  >导出 CSV</ReButton
+                >
+              </el-tooltip>
             </div>
           </template>
           <el-table-column

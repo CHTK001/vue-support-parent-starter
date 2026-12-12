@@ -73,6 +73,34 @@ const merchantOptions = ref<Array<{ id: number; merchantName: string | null }>>(
 const ownerOptions = ref<UserOption[]>([]);
 const searchModel = ref<Record<string, unknown>>({ keyword: "", merchantId: "", status: "", auditStatus: "" });
 
+/** 上架状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...PRODUCT_STATUSES.map((i) => ({ label: i.label, value: i.value })),
+];
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void reload(1);
+}
+
+/** 审核状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const AUDIT_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...AUDIT_OPTIONS.filter((i) => i.value !== "").map((i) => ({ label: i.label, value: i.value })),
+];
+const auditStatusFilter = ref<string | number>("");
+
+function onAuditStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  auditStatusFilter.value = next;
+  searchModel.value.auditStatus = next;
+  void reload(1);
+}
+
 const SEARCH = computed<ReTableSearchConfig>(() => {
   const filters: ReTableSearchFilter[] = [
     { key: "keyword", label: "关键词", type: "input", placeholder: "商品名称或编码" },
@@ -80,10 +108,6 @@ const SEARCH = computed<ReTableSearchConfig>(() => {
   if (mode.value === "all") {
     filters.push({ key: "merchantId", label: "商户", type: "select", loader: loadMerchantSelectOptions, placeholder: "按商户名称筛选" });
   }
-  filters.push(
-    { key: "status", label: "上架状态", type: "select", placeholder: "全部", options: PRODUCT_STATUSES.map((i) => ({ label: i.label, value: i.value })) },
-    { key: "auditStatus", label: "审核状态", type: "select", placeholder: "全部", options: AUDIT_OPTIONS.map((i) => ({ label: i.label, value: i.value })) },
-  );
   return { title: "筛选", filters };
 });
 
@@ -418,6 +442,21 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           @search="reload(1)" @search-reset="reload(1)"
           @row-click="onRowClick"
         >
+          <!-- 上架/审核状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="statusFilter"
+              :options="STATUS_OPTIONS"
+              aria-label="商品上架状态快捷筛选"
+              @change="onStatusChange"
+            />
+            <ReSegmented
+              :model-value="auditStatusFilter"
+              :options="AUDIT_STATUS_OPTIONS"
+              aria-label="商品审核状态快捷筛选"
+              @change="onAuditStatusChange"
+            />
+          </template>
           <template #toolbar>
             <div class="prod-toolbar">
               <ReSegmented :model-value="mode" :options="MODE_OPTIONS" aria-label="商品范围" @change="onModeChange" />

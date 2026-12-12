@@ -37,10 +37,11 @@
  * 真实字段挂在 runtime 分组里，而 runtime 的其余 20+ 项属于会话模型，不该出现在本页。
  * 所以这里只做 1 行，读写都走 runtime 分组的全局层。</p>
  */
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { InfoFilled } from '@element-plus/icons-vue'
 import { apiService } from '../../services/ApiService'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '../../composables/useSettingsSaveStatus'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 
@@ -53,6 +54,17 @@ const loading = ref(false)
 const saving = ref(false)
 // 缺省启用：后端读取时的默认值也是 true（该开关此前未被读取，协议入口一直可用）
 const enabled = ref(true)
+
+// 即时保存型：开关 @change 即存；dirty 只在保存窗口期为真，失败回滚并写 error
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'services',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 
 /**
  * 从 merged 响应里取某个字段的合并结果。
@@ -99,17 +111,25 @@ const load = async () => {
 /** 保存到全局层：协议服务运行时只认全局配置，写用户覆盖层会「保存了却不生效」 */
 const onSave = async () => {
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateGroupSettings(GROUP, {
       [FIELD_ENABLED]: enabled.value ? 'true' : 'false',
     })
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     ElMessage.success('已保存，立即生效')
   } catch (error: any) {
     console.error('保存聚合协议服务配置失败:', error)
+    // 失败保持 dirty=true：改动没落库，状态条继续提示未保存
+    panelState.error = error?.message || '请稍后重试'
     ElMessage.error('保存失败：' + (error?.message || '请稍后重试'))
     await load()
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 

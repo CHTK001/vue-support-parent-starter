@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElAlert, ElButton, ElEmpty, ElTag } from "element-plus";
 import { getConfig } from "@repo/config";
 import { useRouter } from "vue-router";
@@ -25,11 +25,27 @@ const loading = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
 const updatedAt = ref("");
-const tick = ref(0);
-let timer: ReturnType<typeof setInterval> | undefined;
+const streamLive = ref(false);
 let stream: EventSource | undefined;
 let active = true;
 let fallbackPoll: ReturnType<typeof setInterval> | undefined;
+let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+let reconnectAttempts = 0;
+
+/** 上一帧各服务的计数快照：只有计数真增长时连线才点亮，不会无数据时假装活着 */
+const prevTotals = new Map<string, number>();
+const flowPulse = ref<Record<string, boolean>>({});
+
+watch(liveServices, (next) => {
+  const nextPulse: Record<string, boolean> = {};
+  for (const row of next) {
+    const total = (row.runtime?.eventTotal ?? 0) + (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0);
+    const prev = prevTotals.get(row.id);
+    nextPulse[row.id] = prev !== undefined && total > prev;
+    prevTotals.set(row.id, total);
+  }
+  flowPulse.value = nextPulse;
+});
 
 function errorText(error: unknown): string { return error instanceof Error ? error.message : String(error); }
 const dslOf = (pipelineId: string): string | undefined => pipelines.value.find((row) => row.id === pipelineId)?.dsl;
@@ -46,9 +62,9 @@ const merged = computed<DlService[]>(() => {
 const graphs = computed<Array<{ service: DlService; graph: FlowGraphData; activeEdges: string[] }>>(() =>
   merged.value.map((service) => {
     const graph = buildServiceGraph(service, dslOf(service.pipelineId), subscriptions.value.length, sinks.value);
-    const activeEdges = graph.edges
-      .filter((_, index) => index % 3 === tick.value % 3)
-      .map((edge) => edge.id);
+    const activeEdges = flowPulse.value[service.id]
+      ? graph.edges.filter((edge) => edge.kind === "normal").map((edge) => edge.id)
+      : [];
     return { service, graph, activeEdges };
   }));
 
@@ -86,7 +102,17 @@ async function load(): Promise<void> {
   }
 }
 
-/** SSE：服务指标实时帧；失败时退化为 5 秒轮询 */
+/** 连接失败/断开：5 秒轮询兜底 + 指数退避重连 SSE（退避 2s→32s 封顶） */
+function scheduleReconnect(): void {
+  if (!active || reconnectTimer) return;
+  reconnectAttempts += 1;
+  const delay = Math.min(2000 * 2 ** (reconnectAttempts - 1), 32000);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    connectStream();
+  }, delay);
+}
+
 function connectStream(): void {
   closeStream();
   if (!active) return;
@@ -94,6 +120,9 @@ function connectStream(): void {
   try {
     stream = new EventSource(base + "/v2/datalake/stream");
     stream.addEventListener("services", (event) => {
+      reconnectAttempts = 0;
+      streamLive.value = true;
+      stopFallback();
       try {
         const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
         liveServices.value = Array.isArray(payload.services) ? payload.services : [];
@@ -103,14 +132,22 @@ function connectStream(): void {
       }
     });
     stream.onerror = () => {
+      streamLive.value = false;
       closeStream();
       startFallback();
+      scheduleReconnect();
     };
   } catch {
+    streamLive.value = false;
     startFallback();
+    scheduleReconnect();
   }
 }
-function closeStream(): void { if (stream) { stream.close(); stream = undefined; } }
+function closeStream(): void { if (stream) { stream.close(); stream = undefined; streamLive.value = false; } }
+function stopReconnect(): void {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = undefined; }
+  reconnectAttempts = 0;
+}
 function startFallback(): void {
   if (fallbackPoll) return;
   fallbackPoll = setInterval(() => { void load(); }, 5000);
@@ -118,13 +155,12 @@ function startFallback(): void {
 function stopFallback(): void { if (fallbackPoll) { clearInterval(fallbackPoll); fallbackPoll = undefined; } }
 
 onMounted(() => {
-  timer = setInterval(() => { tick.value += 1; }, 700);
   void load();
   connectStream();
 });
 onActivated(() => { active = true; void load(); connectStream(); });
-onDeactivated(() => { active = false; closeStream(); stopFallback(); });
-onUnmounted(() => { active = false; if (timer) clearInterval(timer); closeStream(); stopFallback(); });
+onDeactivated(() => { active = false; closeStream(); stopFallback(); stopReconnect(); });
+onUnmounted(() => { active = false; closeStream(); stopFallback(); stopReconnect(); });
 
 function openService(id: string): void { void router.push(`/datalake/services/${id}`); }
 function openManage(): void { void router.push("/datalake/services"); }
@@ -135,7 +171,9 @@ function openManage(): void { void router.push("/datalake/services"); }
     <div class="workspace-tools">
       <span class="workspace-tools__subject">数据湖总览<small>{{ merged.length }} 个服务 · {{ subscriptions.length }} 个订阅 · 指标每 2 秒推送</small></span>
       <div class="workspace-tools__actions">
-        <span class="dl-ov-updated">{{ loading ? "更新中…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}</span>
+        <span class="dl-ov-updated" :class="{ 'is-off': updatedAt && !streamLive }">
+          {{ loading ? "更新中…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}<span v-if="updatedAt && !streamLive" class="dl-ov-offline">实时推送已断开，轮询中</span>
+        </span>
         <ReButton size="small" icon="Refresh" tip="刷新总览" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="SetUp" tip="服务管理" show-text @click="openManage">服务管理</ReButton>
       </div>
@@ -196,6 +234,8 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-overview { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
 .dl-ov-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
 .dl-ov-updated { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-ov-updated.is-off { color: var(--status-warning); }
+.dl-ov-offline { margin-left: var(--space-2); }
 .dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(900px, 1fr)); gap: var(--space-4); }
 .dl-ov-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); display: flex; flex-direction: column; overflow: hidden; }
 .dl-ov-card-head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }

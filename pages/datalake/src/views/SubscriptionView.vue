@@ -158,8 +158,17 @@ onActivated(() => { void load(); });
     <div class="dl-sub-body">
       <div class="dl-sub-card">
         <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
+        <div v-else-if="bootstrapped && loadError" class="dl-sk-failed">
+          <ElEmpty :description="loadError" :image-size="80">
+            <ElButton @click="load">重试</ElButton>
+          </ElEmpty>
+        </div>
+        <div v-else-if="!bootstrapped" class="dl-sub-skeleton" role="status" aria-busy="true" aria-label="订阅加载中">
+          <div class="dl-skel-row dl-skel-row--head"></div>
+          <div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div>
+        </div>
         <ReTable
-          v-else-if="bootstrapped && !loadError"
+          v-if="!loading"
           class="dl-sub-table"
           table-id="datalake-subscriptions"
           :loading="loading"
@@ -245,6 +254,11 @@ onActivated(() => { void load(); });
 .dl-sub-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sub-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
 .dl-sub-table { flex: 1; min-height: 0; }
+.dl-sub-skeleton { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.dl-skel-row { height: 36px; border-radius: var(--radius-md); background: var(--bg-fill); animation: dl-sub-pulse 1.1s ease-in-out infinite; }
+.dl-skel-row--head { height: 28px; opacity: .72; }
+@keyframes dl-sub-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dl-skel-row { animation: none; } }
 .dl-sub-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-sub-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }

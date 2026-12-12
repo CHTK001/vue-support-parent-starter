@@ -8,6 +8,7 @@
 import { ElMessage, ElMessageBox } from "element-plus";
 import { reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
 import { useRouter } from "vue-router";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
@@ -42,14 +43,27 @@ const searchModel = ref<Record<string, unknown>>({
 });
 useSearchUrlSync(searchModel);
 
-/** ReTable 自带 ReSearch 的过滤项配置 */
+/** 状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...REFUND_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+];
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void load(1);
+}
+
+/** ReTable 自带 ReSearch 的过滤项配置（状态已移入 ReSegmented） */
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
     { key: "merchantId", label: "商户", type: "select", loader: loadMerchantSelectOptions, placeholder: "搜索商户名称或编号" },
     { key: "orderNo", label: "订单号", type: "input", placeholder: "订单号" },
     { key: "refundNo", label: "退款单号", type: "input", placeholder: "退款单号" },
-    { key: "status", label: "状态", type: "select", options: REFUND_STATUSES.map((s) => ({ label: s.label, value: s.value })), placeholder: "全部" },
     { key: "dateRange", label: "创建时间", type: "daterange", span: 2, attrs: { shortcuts: DATE_RANGE_SHORTCUTS } },
   ],
 };
@@ -310,7 +324,9 @@ function goOrder(orderNo: string | null | undefined): void {
           >
             {{ batchRunning ? `批量处理中 ${batchProgress}` : "批量标记成功" }}
           </ReButton>
-          <ReButton size="small" :loading="exporting" @click="exportRefunds">导出 CSV</ReButton>
+          <el-tooltip placement="top" content="导出为当前筛选全量">
+            <ReButton size="small" :loading="exporting" icon="Download" tip="导出为当前筛选全量" aria-label="导出退款 CSV" @click="exportRefunds">导出 CSV</ReButton>
+          </el-tooltip>
         </div>
       </div>
       <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="load(1)">
@@ -334,6 +350,15 @@ function goOrder(orderNo: string | null | undefined): void {
         @load="onRowsLoaded"
         @selection-change="onSelectionChange"
       >
+        <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+        <template #search-nav>
+          <ReSegmented
+            :model-value="statusFilter"
+            :options="STATUS_OPTIONS"
+            aria-label="退款状态快捷筛选"
+            @change="onStatusChange"
+          />
+        </template>
         <template #toolbar>
           <div class="pay-toolbar-actions">
             <ReButton layout="square" icon="DataAnalysis" tip="查看退款趋势图" aria-label="查看退款趋势图" @click="router.push({ path: '/stats', query: { tab: 'refunds' } })" />

@@ -100,6 +100,10 @@ export interface DlCollectorSpec {
 /** 服务运行时快照（GET /v2/datalake/services 的 runtime 字段） */
 export interface DlServiceRuntime {
   running: boolean;
+  /** 至少一个采集器没起来/掉线时为 true（整体文案应为「部分失败」而非运行中） */
+  degraded?: boolean;
+  /** running && !degraded */
+  healthy?: boolean;
   collectors?: Array<{
     kind?: string;
     type?: string;

@@ -3,6 +3,7 @@
 import { onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import PayTableState from "../components/PayTableState.vue";
@@ -18,13 +19,25 @@ function extraOf(remark: string | null | undefined): SellerExtra {
 }
 
 const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+/** 状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  { label: "启用", value: "1" },
+  { label: "停用", value: "0" },
+];
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void reload(1);
+}
+
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
     { key: "keyword", label: "关键词", type: "input", placeholder: "销售商名称 / 编号" },
-    { key: "status", label: "状态", type: "select", placeholder: "全部", options: [
-      { label: "启用", value: "1" }, { label: "停用", value: "0" },
-    ] },
   ],
 };
 const rows = ref<MerchantVO[]>([]);
@@ -109,8 +122,17 @@ onMounted(() => { void reload(1); });
           v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
           :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="reload(1)">
+          <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="statusFilter"
+              :options="STATUS_OPTIONS"
+              aria-label="销售商状态快捷筛选"
+              @change="onStatusChange"
+            />
+          </template>
           <template #toolbar>
-            <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><span class="seller-tip">销售商即商户台账；商品页「关联商户」支持多选销售商</span><ReButton type="primary" icon="Plus" @click="openCreate">新增销售商</ReButton></div>
+            <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><el-tooltip placement="top" content="销售商即商户台账；商品页「关联商户」支持多选销售商"><ReButton type="primary" icon="Plus" tip="新增销售商（销售商即商户台账）" aria-label="新增销售商" @click="openCreate">新增销售商</ReButton></el-tooltip></div>
           </template>
           <el-table-column label="销售商" min-width="200"><template #default="{ row }"><b>{{ row.merchantName }}</b><div class="seller-no">{{ row.merchantNo || "—" }}</div></template></el-table-column>
           <el-table-column label="地点" min-width="160"><template #default="{ row }">{{ extraOf(row.remark).location || "-" }}</template></el-table-column>

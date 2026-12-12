@@ -10,6 +10,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, {
   type RePageResult,
@@ -67,6 +68,20 @@ const statementSearch = ref<Record<string, unknown>>({
   billDateTo: "",
   status: "",
 });
+/** 对账单状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATEMENT_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...RECON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+];
+const statementStatusFilter = ref<string | number>("");
+
+function onStatementStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statementStatusFilter.value = next;
+  statementSearch.value.status = next;
+  void load(1);
+}
+
 const SEARCH_STATEMENT: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -103,13 +118,6 @@ const SEARCH_STATEMENT: ReTableSearchConfig = {
         valueFormat: "YYYY-MM-DD",
         placeholder: "结束日期",
       },
-    },
-    {
-      key: "status",
-      label: "状态",
-      type: "select",
-      options: RECON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
-      placeholder: "全部",
     },
   ],
 };
@@ -334,6 +342,20 @@ const diffSearch = ref<Record<string, unknown>>({
   channelType: "",
   diffType: "",
 });
+/** 差异类型快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const DIFF_TYPE_OPTIONS = [
+  { label: "全部", value: "" },
+  ...RECON_DIFF_TYPES.map((t) => ({ label: t.label, value: t.value })),
+];
+const diffTypeFilter = ref<string | number>("");
+
+function onDiffTypeChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  diffTypeFilter.value = next;
+  diffSearch.value.diffType = next;
+  void loadDiffs(1);
+}
+
 const SEARCH_DIFF: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -355,16 +377,6 @@ const SEARCH_DIFF: ReTableSearchConfig = {
       label: "渠道类型",
       type: "select",
       options: CHANNEL_TYPES.map((t) => ({ label: t.label, value: t.value })),
-      placeholder: "全部",
-    },
-    {
-      key: "diffType",
-      label: "差异类型",
-      type: "select",
-      options: RECON_DIFF_TYPES.map((t) => ({
-        label: t.label,
-        value: t.value,
-      })),
       placeholder: "全部",
     },
   ],
@@ -479,12 +491,22 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             @search-reset="load(1)"
             @load="onStatementsLoaded"
           >
+            <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+            <template #search-nav>
+              <ReSegmented
+                :model-value="statementStatusFilter"
+                :options="STATEMENT_STATUS_OPTIONS"
+                aria-label="对账单状态快捷筛选"
+                @change="onStatementStatusChange"
+              />
+            </template>
             <template #toolbar>
               <div class="pay-toolbar-actions pay-recon-actions">
-                <span class="pay-toolbar-tip">对账单与差异联动查询</span>
-                <ReButton type="primary" icon="RefreshRight" @click="openRun"
-                  >触发对账</ReButton
-                >
+                <el-tooltip placement="top" content="对账单与差异联动查询">
+                  <ReButton type="primary" icon="RefreshRight" tip="触发对账（对账单与差异联动查询）" aria-label="触发对账" @click="openRun"
+                    >触发对账</ReButton
+                  >
+                </el-tooltip>
               </div>
             </template>
             <el-table-column
@@ -612,12 +634,22 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             @search-reset="loadDiffs(1)"
             @load="onDiffsLoaded"
           >
+            <!-- 差异类型快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+            <template #search-nav>
+              <ReSegmented
+                :model-value="diffTypeFilter"
+                :options="DIFF_TYPE_OPTIONS"
+                aria-label="对账差异类型快捷筛选"
+                @change="onDiffTypeChange"
+              />
+            </template>
             <template #toolbar>
               <div class="pay-toolbar-actions pay-recon-actions">
-                <span class="pay-toolbar-tip">对账单与差异联动查询</span>
-                <ReButton type="primary" icon="RefreshRight" @click="openRun"
-                  >触发对账</ReButton
-                >
+                <el-tooltip placement="top" content="对账单与差异联动查询">
+                  <ReButton type="primary" icon="RefreshRight" tip="触发对账（对账单与差异联动查询）" aria-label="触发对账" @click="openRun"
+                    >触发对账</ReButton
+                  >
+                </el-tooltip>
               </div>
             </template>
             <el-table-column

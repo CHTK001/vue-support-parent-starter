@@ -15,10 +15,12 @@ import {
   NODE_MODEL_OPTIONS,
   type EquipmentModelKind,
   type ModelKind,
+  type ModelParam,
+  type ModelStatus,
   type NodeModelKind,
 } from "./kinds";
 
-export type { EquipmentModelKind, ModelKind, NodeModelKind } from "./kinds";
+export type { EquipmentModelKind, ModelKind, ModelParam, ModelStatus, NodeModelKind } from "./kinds";
 export { EQUIPMENT_MODEL_OPTIONS, NODE_MODEL_OPTIONS } from "./kinds";
 
 /* ------------------------------------------------------------------ */
@@ -57,8 +59,32 @@ export interface BuiltModel {
   labelAnchor: THREE.Vector3;
   /** 可旋转部件（由展示台按运行态驱动，缺省不转）。 */
   spinners: SpinPart[];
+  /** 接管锚点（局部坐标，key 为接管名）；管线照此对接，不靠人估坐标。 */
+  anchors: Record<string, THREE.Vector3>;
+  /** 该模型可驱动的参数（与清单 `params` 同源）。 */
+  params: ModelParam[];
+  /** 设置运行状态：故障/离线变色，待机降转速，停转时由展示台按状态决定。 */
+  setStatus(status: ModelStatus): void;
+  /** 置选中态：外轮廓描边 + 自发光抬高；同一时刻只应有一个选中。 */
+  setSelected(selected: boolean): void;
+  /** 液位（0–1），仅登记了 `level` 的模型生效（储罐、水面）。 */
+  setLevel(ratio: number): void;
+  /** 阀门开度（0–100），仅 `opening` 模型生效。 */
+  setOpening(percent: number): void;
+  /** 转速比率（0–1，只影响转速档位，不直接启停），仅 `speed` 模型生效。 */
+  setSpeed(ratio: number): void;
   /** 释放几何与材质（纹理由调用方自己管理）。 */
   dispose(): void;
+}
+
+/** 模型内部驱动钩子（状态着色、参数映射），组装时一并登记到结果上。 */
+interface ModelDriver {
+  anchors?: Record<string, THREE.Vector3>;
+  params?: ModelParam[];
+  onStatus?: (status: ModelStatus) => void;
+  onLevel?: (ratio: number) => void;
+  onOpening?: (percent: number) => void;
+  onSpeed?: (ratio: number) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -103,12 +129,81 @@ function material(
   return m;
 }
 
-/** 统一包装：建组、记录几何材质、给出释放函数。 */
-function wrap(group: THREE.Group, labelAnchor: THREE.Vector3, spinners: SpinPart[] = []): BuiltModel {
+/** 状态色（故障红 / 离线灰），与组态页图例同语义；主题色由调用方传入时优先。 */
+const STATUS_COLORS: Record<ModelStatus, string> = {
+  running: "",
+  standby: "",
+  fault: "#e5484d",
+  offline: "#8b95a5",
+};
+
+/** 统一包装：建组、记录几何材质、给出释放函数及运行参数接口。 */
+function wrap(
+  group: THREE.Group,
+  labelAnchor: THREE.Vector3,
+  spinners: SpinPart[] = [],
+  driver: ModelDriver = {},
+): BuiltModel {
+  // 原色存档：状态着色只染主体不染结构件，恢复时逐件还原，避免越染越脏
+  const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color }>();
+  group.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (mesh.isMesh && (mesh.material as THREE.Material)?.userData?.paint !== false) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (mat?.color) primaries.set(mesh, { color: mat.color.clone(), emissive: mat.emissive.clone() });
+    }
+  });
+  let outline: THREE.LineSegments | null = null;
+
+  function applySelected(selected: boolean): void {
+    if (selected && !outline) {
+      // 用包围盒拼 12 条棱线做选中框，比逐 mesh 描边稳定得多
+      const box = new THREE.Box3().setFromObject(group);
+      const min = box.min.clone();
+      const max = box.max.clone();
+      const corners = [
+        new THREE.Vector3(min.x, min.y, min.z), new THREE.Vector3(max.x, min.y, min.z),
+        new THREE.Vector3(max.x, max.y, min.z), new THREE.Vector3(min.x, max.y, min.z),
+        new THREE.Vector3(min.x, min.y, max.z), new THREE.Vector3(max.x, min.y, max.z),
+        new THREE.Vector3(max.x, max.y, max.z), new THREE.Vector3(min.x, max.y, max.z),
+      ];
+      const pairs = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+      const points = pairs.flatMap(([a, b]) => [corners[a], corners[b]]);
+      const geometry = new THREE.BufferGeometry().setFromPoints(points);
+      outline = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: 0x4f7cff }));
+      outline.name = "selection-outline";
+      group.add(outline);
+    }
+    if (outline) outline.visible = selected;
+    for (const [mesh, saved] of primaries) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      if (!mat) continue;
+      if (selected) mat.emissive.copy(saved.color).multiplyScalar(0.32);
+      else mat.emissive.copy(saved.emissive);
+    }
+  }
+
   return {
     group,
     labelAnchor,
     spinners,
+    anchors: driver.anchors ?? {},
+    params: driver.params ?? [],
+    setStatus(status) {
+      const hex = STATUS_COLORS[status];
+      for (const [mesh, saved] of primaries) {
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (!mat) continue;
+        if (hex && status === "fault") mat.color.copy(new THREE.Color(hex));
+        else if (hex && status === "offline") mat.color.copy(saved.color).lerp(new THREE.Color(hex), 0.55);
+        else mat.color.copy(saved.color);
+      }
+      driver.onStatus?.(status);
+    },
+    setSelected: applySelected,
+    setLevel(ratio) { driver.onLevel?.(Math.min(1, Math.max(0, ratio))); },
+    setOpening(percent) { driver.onOpening?.(Math.min(100, Math.max(0, percent))); },
+    setSpeed(ratio) { driver.onSpeed?.(Math.min(1, Math.max(0, ratio))); },
     dispose() {
       group.traverse((object) => {
         const mesh = object as THREE.Mesh;
@@ -341,6 +436,11 @@ export function buildNodeModel(kind: NodeModelKind, options: ModelOptions = {}):
 function buildPump(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {
   const group = new THREE.Group();
   const spinners: SpinPart[] = [];
+  let speedRatio = 1;
+  let statusFactor = 1;
+  const applySpeed = (): void => {
+    for (const part of spinners) part.speed = 3.4 * speedRatio * statusFactor;
+  };
 
   // 底座
   const base = new THREE.Mesh(new THREE.BoxGeometry(34 * s, 4 * s, 16 * s), material(structure, { roughness: 0.65, metalness: 0.2 }));
@@ -390,7 +490,15 @@ function buildPump(color: THREE.Color, structure: THREE.Color, s: number): Built
   outlet.position.set(-6 * s, 7 * s, 0);
   group.add(outlet);
 
-  return wrap(group, new THREE.Vector3(0, 18 * s, 0), spinners);
+  return wrap(group, new THREE.Vector3(0, 18 * s, 0), spinners, {
+    anchors: {
+      inlet: new THREE.Vector3(-20.5 * s, -3 * s, 0),
+      outlet: new THREE.Vector3(-6 * s, 13 * s, 0),
+    },
+    params: ["speed"],
+    onSpeed(ratio) { speedRatio = ratio; applySpeed(); },
+    onStatus(status) { statusFactor = status === "running" ? 1 : status === "standby" ? 0.12 : 0; applySpeed(); },
+  });
 }
 
 function buildTank(color: THREE.Color, structure: THREE.Color, s: number): BuiltModel {

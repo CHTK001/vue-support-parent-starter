@@ -11,6 +11,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, {
   type RePageResult,
@@ -63,20 +64,27 @@ const searchModel = ref<Record<string, unknown>>({
 });
 useSearchUrlSync(searchModel);
 
-/** ReTable 自带 ReSearch 的过滤项配置 */
+/** 审批状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...WITHDRAW_APPROVAL_STATUSES.map((s) => ({
+    label: s.label,
+    value: s.value,
+  })),
+];
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void load(1);
+}
+
+/** ReTable 自带 ReSearch 的过滤项配置（审批状态已移入 ReSegmented） */
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
-    {
-      key: "status",
-      label: "审批状态",
-      type: "select",
-      options: WITHDRAW_APPROVAL_STATUSES.map((s) => ({
-        label: s.label,
-        value: s.value,
-      })),
-      placeholder: "全部",
-    },
     {
       key: "keyword",
       label: "关键词",
@@ -411,9 +419,13 @@ async function submitOperate(): Promise<void> {
     <div class="pay-card pay-card--withdrawal">
       <div class="pay-toolbar">
         <span class="pay-toolbar-title">提现审批</span>
-        <span class="pay-toolbar-tip">批量审批涉及资金，需逐笔确认；导出为当前筛选全量</span>
         <div class="pay-toolbar-actions">
-          <ReButton size="small" :loading="exporting" @click="exportWithdrawals">导出 CSV</ReButton>
+          <el-tooltip
+            placement="top"
+            content="批量审批涉及资金，需逐笔确认；导出为当前筛选全量"
+          >
+            <ReButton size="small" :loading="exporting" icon="Download" tip="导出为当前筛选全量" aria-label="导出提现审批 CSV" @click="exportWithdrawals">导出 CSV</ReButton>
+          </el-tooltip>
         </div>
       </div>
       <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="load(1)">
@@ -436,6 +448,15 @@ async function submitOperate(): Promise<void> {
         @search-reset="load(1)"
         @load="onRowsLoaded"
       >
+        <!-- 审批状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+        <template #search-nav>
+          <ReSegmented
+            :model-value="statusFilter"
+            :options="STATUS_OPTIONS"
+            aria-label="提现审批状态快捷筛选"
+            @change="onStatusChange"
+          />
+        </template>
         <el-table-column label="提现单号" min-width="190" show-overflow-tooltip>
           <template #default="{ row }">
             <el-popover

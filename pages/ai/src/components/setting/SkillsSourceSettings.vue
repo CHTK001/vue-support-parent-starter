@@ -49,7 +49,8 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, reactive, watch, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 
 import { Loading } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'
@@ -85,6 +86,24 @@ const draft = ref<Record<string, boolean>>({})
 
 const installedLocalCount = computed(() => config.value.local.filter(i => i.installed).length)
 
+// 手动保存型：draft 与 config 已落库值不一致即 dirty（回填会先对齐 savedDraft）
+const savedDraft = ref<Record<string, boolean>>({})
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'skills-source',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+
+watch([draft, saving], () => {
+  panelState.saving = saving.value
+  if (loading.value) return
+  panelState.dirty = JSON.stringify(draft.value) !== JSON.stringify(savedDraft.value)
+}, { deep: true, flush: 'post' })
+
 async function loadConfig() {
   loading.value = true
   try {
@@ -99,6 +118,9 @@ async function loadConfig() {
     config.value.local.forEach(i => { d[i.key] = !!i.enabled })
     config.value.aggregators.forEach(i => { d[i.key] = !!i.enabled })
     draft.value = d
+    savedDraft.value = { ...d }
+    panelState.dirty = false
+    panelState.error = ''
   } catch (err: any) {
     message.error(err.message || '加载 Skills 来源配置失败')
   } finally {
@@ -108,11 +130,15 @@ async function loadConfig() {
 
 async function handleSave() {
   saving.value = true
+  panelState.error = ''
   try {
     await apiService.updateSkillCatalogConfig({ ...draft.value })
+    panelState.savedAt = Date.now()
     message.success('已保存')
     await loadConfig()
+    // loadConfig 回填已把 savedDraft 对齐到落库值，dirty 在 watch 里清零
   } catch (err: any) {
+    panelState.error = err.message || '保存失败'
     message.error(err.message || '保存失败')
   } finally {
     saving.value = false

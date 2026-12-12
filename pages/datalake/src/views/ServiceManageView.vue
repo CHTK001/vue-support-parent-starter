@@ -15,6 +15,7 @@ const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
 const router = useRouter();
 
 const services = ref<DlService[]>([]);
+const bootstrapped = ref(false);
 const liveRuntime = ref<Map<string, DlService["runtime"]>>(new Map());
 const liveAt = ref("");
 let stream: EventSource | undefined;
@@ -51,6 +52,7 @@ async function load(): Promise<void> {
     else loadError.value = errorText(error);
   } finally {
     loading.value = false;
+    bootstrapped.value = true;
   }
 }
 
@@ -138,10 +140,14 @@ onUnmounted(() => closeStream());
 
     <div class="dl-sm-body">
       <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
-      <div v-else-if="loadError" class="dl-sm-empty">
+      <div v-else-if="bootstrapped && loadError" class="dl-sm-empty">
         <ElEmpty :description="loadError" :image-size="80"><ElButton @click="load">重试</ElButton></ElEmpty>
       </div>
-      <ElEmpty v-else-if="!services.length && !loading" description="还没有服务，先创建一个" :image-size="100">
+      <div v-else-if="!bootstrapped" class="dl-sm-skeleton" role="status" aria-busy="true" aria-label="服务加载中">
+        <div class="dl-sm-skel dl-sm-skel--head"></div>
+        <div class="dl-sm-skel"></div><div class="dl-sm-skel"></div><div class="dl-sm-skel"></div>
+      </div>
+      <ElEmpty v-else-if="!displayServices.length && !loading" description="还没有服务，先创建一个" :image-size="100">
         <ElButton type="primary" :icon="Plus" @click="create">新建服务</ElButton>
       </ElEmpty>
 
@@ -152,14 +158,20 @@ onUnmounted(() => closeStream());
             <strong>{{ service.name || service.id }}</strong>
             <span>{{ service.id }}</span>
           </div>
-          <ElTag :type="service.runtime?.running ? 'success' : 'info'" size="small">
-            {{ service.runtime?.running ? "运行中" : "已停止" }}
+          <ElTag
+            :type="service.runtime?.degraded ? 'warning' : service.runtime?.running ? 'success' : 'info'"
+            size="small"
+          >
+            {{ service.runtime?.degraded ? "部分失败" : service.runtime?.running ? "运行中" : "已停止" }}
           </ElTag>
         </header>
         <dl class="dl-sm-facts">
           <div><dt>管线</dt><dd>{{ service.pipelineId }}</dd></div>
           <div><dt>采集器</dt><dd>{{ collectorSummary(service as DlService) }}</dd></div>
           <div><dt>收 / 投</dt><dd>{{ service.runtime?.received ?? 0 }} / {{ service.runtime?.delivered ?? 0 }}</dd></div>
+          <div v-if="(service.runtime?.failed ?? 0) > 0 || (service.runtime?.dropped ?? 0) > 0">
+            <dt>失败 / 丢弃</dt><dd>{{ service.runtime?.failed ?? 0 }} / {{ service.runtime?.dropped ?? 0 }}</dd>
+          </div>
           <div v-if="service.runtime?.lastTraceId"><dt>最近 trace</dt><dd class="dl-sm-mono">{{ service.runtime.lastTraceId }}</dd></div>
         </dl>
         <footer>
@@ -196,4 +208,9 @@ onUnmounted(() => closeStream());
 .dl-sm-mono { font-family: var(--font-family-mono); }
 .dl-sm-card footer { margin-top: auto; display: flex; justify-content: flex-end; gap: var(--space-2); }
 .dl-sm-empty { flex: 1; display: grid; place-items: center; }
+.dl-sm-skeleton { display: flex; flex-direction: column; gap: var(--space-2); }
+.dl-sm-skel { height: 120px; border-radius: var(--radius-lg); background: var(--bg-fill); animation: dl-sm-pulse 1.1s ease-in-out infinite; }
+.dl-sm-skel--head { height: 28px; border-radius: var(--radius-md); opacity: .72; }
+@keyframes dl-sm-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dl-sm-skel { animation: none; } }
 </style>

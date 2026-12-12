@@ -26,11 +26,20 @@ const STOCK_TAG: Record<string, TagType> = { OUT: "danger", LOW: "warning", NORM
 const ADJUST_OPTIONS: Array<{ label: string; value: string }> = [{ label: "入库", value: "in" }, { label: "出库", value: "out" }];
 
 const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+/** 库存状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const statusFilter = ref<string | number>("");
+
+function onStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  statusFilter.value = next;
+  searchModel.value.status = next;
+  void reload(1);
+}
+
 const SEARCH: ReTableSearchConfig = {
   title: "筛选",
   filters: [
     { key: "keyword", label: "关键词", type: "input", placeholder: "商品名称或编码" },
-    { key: "status", label: "库存状态", type: "select", placeholder: "全部", options: STATUS_OPTIONS.map((i) => ({ label: i.label, value: i.value })) },
   ],
 };
 
@@ -239,6 +248,15 @@ onMounted(() => { void loadAlerts(); });
           v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
           :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="reload(1)">
+          <!-- 库存状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="statusFilter"
+              :options="STATUS_OPTIONS"
+              aria-label="库存状态快捷筛选"
+              @change="onStatusChange"
+            />
+          </template>
           <template #toolbar>
             <div class="stock-toolbar">
               <span class="stock-toolbar__spacer" />

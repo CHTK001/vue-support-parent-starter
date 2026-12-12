@@ -64,6 +64,20 @@ const merchantSearch = ref<Record<string, unknown>>({
   merchantName: "",
   status: "",
 });
+/** 商户状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const MERCHANT_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...MERCHANT_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+];
+const merchantStatusFilter = ref<string | number>("");
+
+function onMerchantStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  merchantStatusFilter.value = next;
+  merchantSearch.value.status = next;
+  void loadMerchants(1);
+}
+
 const SEARCH_MERCHANT: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -72,16 +86,6 @@ const SEARCH_MERCHANT: ReTableSearchConfig = {
       label: "商户名称",
       type: "input",
       placeholder: "商户名称",
-    },
-    {
-      key: "status",
-      label: "状态",
-      type: "select",
-      options: MERCHANT_STATUSES.map((s) => ({
-        label: s.label,
-        value: s.value,
-      })),
-      placeholder: "全部",
     },
   ],
 };
@@ -1279,10 +1283,21 @@ onMounted(() => {
         @search="loadMerchants(1)"
         @search-reset="loadMerchants(1)"
       >
+        <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+        <template #search-nav>
+          <ReSegmented
+            :model-value="merchantStatusFilter"
+            :options="MERCHANT_STATUS_OPTIONS"
+            aria-label="商户状态快捷筛选"
+            @change="onMerchantStatusChange"
+          />
+        </template>
         <template #toolbar>
-          <ReButton type="primary" text icon="Plus" @click="openMerchantCreate"
-            >新建商户</ReButton
-          >
+          <div class="pay-toolbar-actions">
+            <ReButton type="primary" icon="Plus" tip="新建商户" aria-label="新建商户" @click="openMerchantCreate"
+              >新建商户</ReButton
+            >
+          </div>
         </template>
         <el-table-column label="商户ID" width="80" align="center">
           <template #default="{ row }">{{ row.id }}</template>

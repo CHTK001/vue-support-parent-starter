@@ -148,10 +148,18 @@ async function save(start: boolean): Promise<void> {
     msgError(error instanceof Error ? error.message : String(error));
     return;
   }
+  if (!start && enabled.value) {
+    try {
+      await message.confirm("保存为停止态会先停掉正在运行的这个服务，确定保存？", "保存（停止态）", "保存并停止");
+    } catch { return; }
+  }
   saving.value = true;
   try {
     await api.saveService({ id: id.value, name: name.value || id.value, pipelineId: pipelineId.value, collectors: specs, enabled: start });
-    if (!start) await api.stopService(id.value).catch(() => null);
+    if (!start) {
+      try { await api.stopService(id.value); }
+      catch { msgError("已保存（停止态），但立即停止运行失败，请手动停止"); return; }
+    }
     msgSuccess(start ? "服务已保存并启动" : "服务已保存（停止态）");
     await router.push("/datalake/services");
   } catch (error) {

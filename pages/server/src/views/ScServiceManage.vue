@@ -126,6 +126,10 @@ function isFrpNode(node: ServerNodeView): boolean {
   return String(node.protocol || '').trim().toLowerCase() === 'frp';
 }
 
+function isComProxyNode(node: ServerNodeView): boolean {
+  return String(node.protocol || '').trim().toLowerCase() === 'com-proxy';
+}
+
 let listRequest = 0;
 let refreshPending = false;
 let disposed = false;
@@ -650,10 +654,28 @@ async function openDeepLinkRoom(): Promise<void> {
 
 /* ==================== 生命周期 ==================== */
 
-/** 串口助手：独立全屏页（SerialBot UI 复刻），在新窗口打开。 */
+/** 串口助手：独立全屏页（SerialBot UI 复刻），在新窗口打开。带选中 com-proxy 节点时走真实 ComClient live。 */
 function openSerialConsole(): void {
-  const url = `${location.origin}${location.pathname}#/serial-console`;
+  const qs = new URLSearchParams();
+  const node = serviceRecords.value.find(n => n.id === selectedId.value);
+  if (node && isComProxyNode(node)) {
+    qs.set('nodeId', String(node.id));
+    const ws = buildComProxyWs(node);
+    if (ws) qs.set('ws', ws);
+    const device = node.config?.device;
+    if (typeof device === 'string' && device) qs.set('device', device);
+  }
+  const query = qs.toString();
+  const url = `${location.origin}${location.pathname}#/serial-console${query ? `?${query}` : ''}`;
   window.open(url, '_blank', 'width=1360,height=900,resizable=yes,scrollbars=yes');
+}
+
+/** 由 com-proxy 视图拼 Client WS 地址：优先 serverUrl（已含 scheme://host:port/），0.0.0.0 回落当前页面 host。 */
+function buildComProxyWs(node: ServerNodeView): string {
+  const fallbackHost = location.hostname || '127.0.0.1';
+  const host = node.host && node.host !== '0.0.0.0' ? node.host : fallbackHost;
+  const port = node.port ?? 19091;
+  return `ws://${host}:${port}/client?nodeId=${node.id}`;
 }
 
 onMounted(() => {

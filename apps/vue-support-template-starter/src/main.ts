@@ -1,7 +1,6 @@
 import { createContextApp } from "@repo/app";
 import { createRouter, createWebHashHistory } from "vue-router";
 import type { App as VueApp } from "vue";
-import * as ElementPlusIcons from "@element-plus/icons-vue";
 import { ElConfigProvider, ElLoadingDirective } from "element-plus";
 import DocsApp from "./DocsApp.vue";
 import { docsRoutes } from "./router";
@@ -37,14 +36,12 @@ const docsRouter = createRouter({
   routes: docsRoutes,
 });
 
-/** Keep the documentation app's minimal Element Plus integration independent of Koi's shell. */
+/** Keep the documentation app's minimal Element Plus integration independent of Koi's shell.
+ * 图标不做全量注册：组件内部直接具名 import 所需图标（ReIcon 等），模板里的 <IconName>
+ * 靠 unplugin-vue-components 按需解析，不再在入口把整包图标压进首屏。 */
 async function installDocs(app: VueApp): Promise<void> {
   app.component("ElConfigProvider", ElConfigProvider);
   app.directive("loading", ElLoadingDirective);
-
-  for (const [name, component] of Object.entries(ElementPlusIcons)) {
-    app.component(name, component);
-  }
 }
 
 await createContextApp({

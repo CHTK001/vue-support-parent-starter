@@ -141,8 +141,10 @@ export function componentDocsPlugin(): Plugin {
       if (watched.has(file) || file.startsWith(componentRoot + path.sep) || file.endsWith(`${path.sep}docs.extractor.ts`)) {
         cachedDocs = undefined
         cachedUsable = undefined
-        const module = ctx.server.moduleGraph.getModuleById(resolvedId)
-        if (module) ctx.server.moduleGraph.invalidateModule(module)
+        // 索引模块与按组件拆分的 meta 模块都要失效，否则 dev 下会继续拿到旧契约
+        for (const mod of ctx.server.moduleGraph.idToModuleMap.values()) {
+          if (isMetaRequest(mod.id ?? '')) ctx.server.moduleGraph.invalidateModule(mod)
+        }
         ctx.server.ws.send({ type: 'full-reload' })
       }
     },

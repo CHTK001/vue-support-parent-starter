@@ -41,9 +41,10 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted, computed, watch, onBeforeUnmount } from 'vue'
 import { apiService } from '@/services/ApiService'
 import { usePopup } from '@/composables/usePopup'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 import ReButton from '@repo/ui/re-button'
@@ -57,6 +58,28 @@ const form = reactive({
 const loading = ref(false)
 const saving = ref(false)
 
+// 已落库快照：与当前表单比对出 dirty，避免回填加载就误报未保存
+const savedSnapshot = ref('')
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'platform-keys',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+
+watch(
+  () => [form.onnx_app_key, form.web_app_key, saving.value] as const,
+  ([onnx, web]) => {
+    panelState.dirty = savedSnapshot.value !== '' && `${onnx}\n${web}` !== savedSnapshot.value
+    panelState.saving = saving.value
+  },
+  { flush: 'post' },
+)
+
+onBeforeUnmount(unregisterPanel)
+
 /** 读取 platform 分组当前值（管理员读全局层原值；字段均 adminOnly，非管理员读不到） */
 const load = async () => {
   loading.value = true
@@ -65,6 +88,10 @@ const load = async () => {
     const data = response?.data || response || {}
     form.onnx_app_key = String(data.onnx_app_key ?? '')
     form.web_app_key = String(data.web_app_key ?? '')
+    // 回填后把快照对齐到已落库值：加载本身不算改动
+    savedSnapshot.value = `${form.onnx_app_key}\n${form.web_app_key}`
+    panelState.dirty = false
+    panelState.error = ''
   } catch (error: any) {
     console.error('获取平台访问密钥失败:', error)
     notify.error('加载失败', error?.message || '获取平台访问密钥失败')
@@ -76,14 +103,20 @@ const load = async () => {
 /** 保存到 platform 分组（管理员写全局默认层，后端发布变更事件即时生效） */
 const save = async () => {
   saving.value = true
+  panelState.error = ''
   try {
     await apiService.updateGroupSettings('platform', {
       onnx_app_key: form.onnx_app_key.trim(),
       web_app_key: form.web_app_key.trim(),
     })
+    // 落库的是 trim 后的值，快照按 trim 后对齐：输入框里的空格不算未保存
+    savedSnapshot.value = `${form.onnx_app_key.trim()}\n${form.web_app_key.trim()}`
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     notify.success('保存成功', '平台访问密钥已更新并即时生效')
   } catch (error: any) {
     console.error('保存平台访问密钥失败:', error)
+    panelState.error = error?.message || '保存平台访问密钥失败'
     notify.error('保存失败', error?.message || '保存平台访问密钥失败')
   } finally {
     saving.value = false

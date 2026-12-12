@@ -66,6 +66,23 @@
             </PageHeader>
             <div class="flex-1 overflow-hidden flex flex-col w-full" :style="contentMaxWidthStyle">
                 <div class="flex-1 overflow-hidden min-w-0" :class="isFullHeightTab ? '' : 'py-3'">
+                    <!-- 保存状态条：当前面板有未落库改动 / 保存中 / 已保存 / 保存失败时常驻提示。
+                         38 个面板保存形态不一（防抖自动存 / 改即存 / 手动点保存），状态条统一把
+                         「改了没存上」说清楚，避免切页签静默丢改动；离开拦截见 handleItemClick。 -->
+                    <div v-if="currentPanelSaveState" class="settings-save-status"
+                        :class="{
+                            'is-saving': currentPanelSaveState.saving,
+                            'is-dirty': currentPanelSaveState.dirty && !currentPanelSaveState.saving,
+                            'is-saved': !currentPanelSaveState.dirty && !currentPanelSaveState.saving,
+                            'is-error': !!currentPanelSaveState.error,
+                        }" role="status" :aria-live="currentPanelSaveState.error ? 'assertive' : 'polite'">
+                        <span v-if="currentPanelSaveState.saving">保存中…</span>
+                        <template v-else-if="currentPanelSaveState.error">
+                            <span>保存失败：{{ currentPanelSaveState.error }}（改动尚未落库，请重试）</span>
+                        </template>
+                        <span v-else-if="currentPanelSaveState.dirty">有未保存的修改</span>
+                        <span v-else-if="currentPanelSaveState.savedAt">已保存 {{ formatSavedAt(currentPanelSaveState.savedAt) }}</span>
+                    </div>
                     <!--
                       模型管理（配置中心入口）：与主页「模型管理」(/models) **渲染同一个组件**，
                       两个入口一份实现，杜绝「主页一套、设置里一套」各自漂移。
@@ -374,7 +391,9 @@ import { useAuthStore } from '../../stores/auth'
 import PageHeader from '@/components/PageHeader.vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { isAdmin } from '@repo/core'
+import { isAdmin, message } from '@repo/core'
+import { useSettingsSaveStatus, hasUnsavedSettings } from '../../composables/useSettingsSaveStatus'
+import { onBeforeRouteLeave } from 'vue-router'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -868,6 +887,59 @@ const isFullHeightTab = computed(
     () => currentTabValue.value === 'models' || currentTabValue.value === 'image-library',
 )
 
+// 当前面板保存状态（状态条）：面板未注册（还没改过）时状态条不渲染。
+const { panelStates: _panelStates, currentState: _currentPanelStateRef } = useSettingsSaveStatus()
+const currentPanelSaveState = computed(() => {
+    const id = currentTabValue.value
+    return id ? _panelStates[id] : undefined
+})
+
+/** 保存时刻格式化为 HH:MM:SS */
+const formatSavedAt = (ts: number) => {
+    const d = new Date(ts)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+/**
+ * 离开未保存面板的确认（切页签 / 离开设置中心 / 关浏览器统一走这一处）。
+ *
+ * <p>返回 true 表示可以离开；false 表示应留在当前页。手动保存型面板改了
+ * 没保存时拦截，自动保存型面板防抖等待期也算 dirty —— 这时拦截会问一句，
+ * 点「离开」等于放弃这 300ms 内最后的改动，符合用户预期。</p>
+ */
+const confirmLeaveUnsaved = async (): Promise<boolean> => {
+    if (!hasUnsavedSettings()) return true
+    try {
+        await message.confirm(
+            '当前页面有未保存的修改，离开后将丢失。确定要离开吗？',
+            '未保存的修改',
+            '仍要离开',
+            '继续编辑',
+            'warning',
+        )
+        return true
+    } catch {
+        return false
+    }
+}
+
+// 离开设置中心（路由级）：浏览器前进后退 / 点应用内其它菜单时拦截
+onBeforeRouteLeave(async (to) => {
+    // 切到设置中心内部的另一个 tab（params.tab 变化）不拦截 —— 那是页内切换，
+    // 由 handleItemClick 统一确认；只有真正离开设置中心时才拦。
+    if (to.name === 'SystemSettings') return true
+    return confirmLeaveUnsaved()
+})
+
+// 浏览器刷新 / 关闭：原生 beforeunload 兜底（路由拦截管不到刷新）
+const onSettingsBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (hasUnsavedSettings()) {
+        e.preventDefault()
+        e.returnValue = ''
+    }
+}
+
 // 当前标签标题
 const currentTabLabel = computed(() => {
     if (currentTabValue.value === 'channels') return t('settings.system.tabs.channels')
@@ -876,13 +948,15 @@ const currentTabLabel = computed(() => {
     return item?.label || t('settings.system.settings')
 })
 
-// 点击侧边栏项
-const handleItemClick = (path: string) => {
-    // 如果是外部路由（以/开头），直接跳转
+// 点击侧边栏项：页内切 tab 也拦未保存（离开当前面板 = 改动留在已卸载组件里）
+const handleItemClick = async (path: string) => {
+    // 如果是外部路由（以/开头），直接跳转（路由级拦截会兜底）
     if (path.startsWith('/')) {
         router.push(path)
         return
     }
+    if (path === currentTabValue.value) return
+    if (!(await confirmLeaveUnsaved())) return
     currentTabValue.value = path
     router.replace({ name: 'SystemSettings', params: { tab: path } })
 }
@@ -983,14 +1057,49 @@ onMounted(() => {
         // 未知/别名页签统一改写 URL，避免停在空壳上
         redirectTab(raw, resolved.tab)
     }
+    // 浏览器刷新/关闭兜底：路由拦截管不到整页刷新
+    window.addEventListener('beforeunload', onSettingsBeforeUnload)
     // 等待 DOM 提交完成后再启用 Teleport，避免刷新时目标尚未插入 document
     nextTick(() => {
         portalReady.value = !!document.getElementById('settings-sidebar-portal')
     })
 })
+
+onBeforeUnmount(() => {
+    window.removeEventListener('beforeunload', onSettingsBeforeUnload)
+})
 </script>
 
 <style scoped>
+.settings-save-status {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 1rem;
+    font-size: 0.8125rem;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--bg-container);
+    color: var(--text-secondary);
+}
+
+.settings-save-status.is-saving {
+    color: var(--brand-500);
+}
+
+.settings-save-status.is-dirty {
+    color: var(--text-primary);
+    background: var(--brand-50);
+}
+
+.settings-save-status.is-saved {
+    color: var(--text-tertiary);
+}
+
+.settings-save-status.is-error {
+    color: var(--sev-p2-text);
+    background: var(--sev-p2-bg);
+}
+
 .settings-back-button {
     width: 100%;
     border: 0;

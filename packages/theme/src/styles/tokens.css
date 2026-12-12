@@ -51,6 +51,45 @@
   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
   --text-on-warning: #1f2430;
 
+  /* 工作区岛式外壳（ReLayout 家族专用，量自 Winc「晴昼」浅色默认主题，派生色按其 Palette::build 规则计算）：
+     窗框灰底 + 两张白卡（侧栏/编辑区同色）+ 卡片间 6px 留白；状态栏贴窗框底边而非卡片内。 */
+  --ws-frame: #e9ebef;
+  --ws-card: #fbfbfc;
+  --ws-popup: #ffffff;
+  --ws-text: #24272e;
+  --ws-text-muted: #5c6370;
+  --ws-text-dim: #9aa0ab;
+  --ws-accent: #2b66d2;
+  --ws-accent-fill: #2b66d2;
+  --ws-hover: rgba(0, 0, 0, 0.045);
+  --ws-selected: #dae3f5;
+  --ws-selected-unfocused: #eaeff9;
+  --ws-selected-inactive: #e9e9ea;
+  --ws-current-file: rgba(0, 0, 0, 0.07);
+  --ws-border: #e4e4e5;
+  --ws-separator: rgba(0, 0, 0, 0.07);
+  --ws-tab-fill: #e6ecf8;
+  --ws-tab-edge: #9db8e9;
+  --ws-tab-divider: rgba(0, 0, 0, 0.1);
+  --ws-group-bg: #f3f3f4;
+  --ws-folder: #5c6370;
+  --ws-git-modified: #2b66d2;
+  --ws-git-added: #16805f;
+  --ws-git-deleted: #c4432f;
+  --ws-git-conflict: #a43f98;
+  --ws-file-java: #a9521d;
+  --ws-file-xml: #b04f24;
+  --ws-file-md: #44709e;
+  --ws-file-json: #93700f;
+  --ws-file-yml: #b23a3a;
+  --ws-file-properties: #8a8f99;
+  --ws-file-plain: #6b707a;
+  --ws-file-package: #7246b5;
+  --ws-syntax-function: #0a59ca;
+  --ws-syntax-builtin: #156686;
+  --ws-syntax-keyword: #a43e3a;
+  --ws-syntax-property: #7e2166;
+
   /* 监控域语义色（cpu/mem/disk 与 --proto-ssh/vnc/rdp 同值，改引用协议色，消除重复字面量——见 docs/tokens-收敛方案.md Step 4） */
   --metric-cpu: var(--proto-ssh);
   --metric-mem: var(--proto-vnc);
@@ -379,6 +418,43 @@ html.dark {
   --text-tertiary: #6b7080;
   --text-inverse: #ffffff;
   --text-on-warning: #1f2430;
+  /* 工作区岛式外壳（dark）：量自 Winc「夜航」深色默认主题（card #1B1E24 / frame #15171C），派生按 build 规则 */
+  --ws-frame: #15171c;
+  --ws-card: #1b1e24;
+  --ws-popup: #23272e;
+  --ws-text: #d4d8df;
+  --ws-text-muted: #959ca8;
+  --ws-text-dim: #656c78;
+  --ws-accent: #78aef2;
+  --ws-accent-fill: #3d6fc4;
+  --ws-hover: rgba(255, 255, 255, 0.05);
+  --ws-selected: #263857;
+  --ws-selected-unfocused: #202b3e;
+  --ws-selected-inactive: #36393e;
+  --ws-current-file: rgba(255, 255, 255, 0.08);
+  --ws-border: #2b2e33;
+  --ws-separator: rgba(255, 255, 255, 0.06);
+  --ws-tab-fill: #23314a;
+  --ws-tab-edge: #2f4f84;
+  --ws-tab-divider: rgba(255, 255, 255, 0.08);
+  --ws-group-bg: #23262c;
+  --ws-folder: #959ca8;
+  --ws-git-modified: #72a7ec;
+  --ws-git-added: #5fbfa0;
+  --ws-git-deleted: #eb7f6c;
+  --ws-git-conflict: #d898e0;
+  --ws-file-java: #e08c5a;
+  --ws-file-xml: #e68c66;
+  --ws-file-md: #8fb3d9;
+  --ws-file-json: #e0bd6a;
+  --ws-file-yml: #e57373;
+  --ws-file-properties: #80858f;
+  --ws-file-plain: #9aa0aa;
+  --ws-file-package: #b38be6;
+  --ws-syntax-function: #6fb7f0;
+  --ws-syntax-builtin: #6ddad6;
+  --ws-syntax-keyword: #d7915c;
+  --ws-syntax-property: #f9aeb9;
 
   /* 品牌色（dark 下略微提亮以保证对比度） */
   --brand-50: rgba(109, 93, 252, 0.15);

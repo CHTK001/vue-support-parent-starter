@@ -8,7 +8,6 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
-import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi } from "../api/datalakeApi";
 import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
@@ -138,8 +137,17 @@ onActivated(() => { void load(); });
 
     <div class="dl-pipe-body">
       <div class="dl-pipe-card">
+        <div v-if="bootstrapped && loadError" class="dl-pipe-failed">
+          <ElEmpty :description="loadError" :image-size="80">
+            <ElButton @click="load">重试</ElButton>
+          </ElEmpty>
+        </div>
+        <div v-else-if="!bootstrapped" class="dl-pipe-skeleton" role="status" aria-busy="true" aria-label="编排加载中">
+          <div class="dl-pipe-skel-row dl-pipe-skel-row--head"></div>
+          <div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div>
+        </div>
         <ReTable
-          v-if="bootstrapped && !loadError"
+          v-if="!loading"
           class="dl-pipe-table"
           table-id="datalake-pipelines"
           :loading="loading"
@@ -196,6 +204,12 @@ onActivated(() => { void load(); });
 .dl-pipe-body { flex: 1; min-height: 0; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-pipe-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
 .dl-pipe-table { flex: 1; min-height: 0; }
+.dl-pipe-skeleton { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.dl-pipe-skel-row { height: 36px; border-radius: var(--radius-md); background: var(--bg-fill); animation: dl-pipe-pulse 1.1s ease-in-out infinite; }
+.dl-pipe-skel-row--head { height: 28px; opacity: .72; }
+@keyframes dl-pipe-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dl-pipe-skel-row { animation: none; } }
+.dl-pipe-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); }
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
 .dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }

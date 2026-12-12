@@ -176,6 +176,23 @@ const templateSearch = ref<Record<string, unknown>>({
   name: "",
   status: "",
 });
+/** 模板状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const TEMPLATE_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...COUPON_TEMPLATE_STATUSES.map((s) => ({
+    label: s.label,
+    value: s.value,
+  })),
+];
+const templateStatusFilter = ref<string | number>("");
+
+function onTemplateStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  templateStatusFilter.value = next;
+  templateSearch.value.status = next;
+  void loadTemplates(1);
+}
+
 const SEARCH_TEMPLATE: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -187,16 +204,6 @@ const SEARCH_TEMPLATE: ReTableSearchConfig = {
       placeholder: "搜索商户名称或编号",
     },
     { key: "name", label: "名称", type: "input", placeholder: "模板名称" },
-    {
-      key: "status",
-      label: "状态",
-      type: "select",
-      options: COUPON_TEMPLATE_STATUSES.map((s) => ({
-        label: s.label,
-        value: s.value,
-      })),
-      placeholder: "全部",
-    },
   ],
 };
 /** 用户优惠券筛选（ReTable 自带 ReSearch 的双向模型） */
@@ -207,6 +214,20 @@ const couponSearch = ref<Record<string, unknown>>({
   couponNo: "",
   dateRange: null,
 });
+/** 用户券状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
+const COUPON_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  ...COUPON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+];
+const couponStatusFilter = ref<string | number>("");
+
+function onCouponStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  couponStatusFilter.value = next;
+  couponSearch.value.status = next;
+  void loadCoupons(1);
+}
+
 const SEARCH_COUPON: ReTableSearchConfig = {
   title: "筛选",
   filters: [
@@ -225,13 +246,6 @@ const SEARCH_COUPON: ReTableSearchConfig = {
       placeholder: "搜索账号或昵称",
     },
     { key: "couponNo", label: "券号", type: "input", placeholder: "优惠券号" },
-    {
-      key: "status",
-      label: "状态",
-      type: "select",
-      options: COUPON_STATUSES.map((s) => ({ label: s.label, value: s.value })),
-      placeholder: "全部",
-    },
     {
       key: "dateRange",
       label: "领取时间",
@@ -854,9 +868,11 @@ function retryCoupons(): void {
         </ReAlert>
         <div class="pay-toolbar">
           <span class="pay-toolbar-title">优惠券模板</span>
-          <ReButton type="primary" @click="openCreateTemplate"
-            >新建模板</ReButton
-          >
+          <div class="pay-toolbar-actions">
+            <ReButton type="primary" icon="Plus" tip="新建模板" aria-label="新建优惠券模板" @click="openCreateTemplate"
+              >新建模板</ReButton
+            >
+          </div>
         </div>
         <PayTableState :bootstrapped="templateReady" @retry="retryTemplates">
         <ReTable
@@ -887,6 +903,15 @@ function retryCoupons(): void {
           @search="loadTemplates(1)"
           @search-reset="loadTemplates(1)"
         >
+          <!-- 模板状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="templateStatusFilter"
+              :options="TEMPLATE_STATUS_OPTIONS"
+              aria-label="优惠券模板状态快捷筛选"
+              @change="onTemplateStatusChange"
+            />
+          </template>
           <template #view="{ row }">
             <CouponTemplateTicket
               :template="row as unknown as CouponTemplateVO"
@@ -936,6 +961,15 @@ function retryCoupons(): void {
           @search="loadCoupons(1)"
           @search-reset="loadCoupons(1)"
         >
+          <!-- 用户券状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
+          <template #search-nav>
+            <ReSegmented
+              :model-value="couponStatusFilter"
+              :options="COUPON_STATUS_OPTIONS"
+              aria-label="用户优惠券状态快捷筛选"
+              @change="onCouponStatusChange"
+            />
+          </template>
           <el-table-column label="券号" min-width="240">
             <template #default="{ row }">
               <span class="pay-coupon-cell">
