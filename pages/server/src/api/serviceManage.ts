@@ -560,6 +560,8 @@ export interface ScatterConfigView {
   forwardExcludePrefixes?: string[];
   metadata?: Record<string, string>;
   managementEnabled?: boolean;
+  clusterEnabled?: boolean;
+  clusterTimeoutMillis?: number;
   writeEnabled?: boolean;
 }
 
@@ -683,6 +685,65 @@ export const getScatterPool = (path?: string) =>
 /** 成员变更事件历史 */
 export const getScatterEvents = (limit = 60) =>
   http().get(`/scatter/events?limit=${limit}`).then(r => unwrapResult<ScatterMemberEvents>(r));
+
+/** 跨节点聚合单节点行（reach: local 本机直读 / remote 对端拉取 / unreachable 不可达） */
+export interface ScatterClusterNode {
+  nodeId: string;
+  serverId: string;
+  ownerNodeId?: string;
+  host: string;
+  port: number;
+  self: boolean;
+  reach: string;
+  error?: string;
+  health?: string;
+  healthReason?: string;
+  memberCount?: number;
+  nodeCount?: number;
+  endpointCount?: number;
+  forwarded?: number;
+  failed?: number;
+  local?: number;
+  skipped?: number;
+  retried?: number;
+  streamed?: number;
+  streamBroken?: number;
+  p95LatencyMillis?: number;
+  avgLatencyMillis?: number;
+  latencySamples?: number;
+  drained?: boolean;
+  fetchedAtMillis?: number;
+  latencyMillis?: number;
+}
+
+/** 跨节点聚合合计（只累加可达节点） */
+export interface ScatterClusterTotals {
+  forwarded: number;
+  failed: number;
+  local: number;
+  skipped: number;
+  retried: number;
+  streamed: number;
+  streamBroken: number;
+  latencySamples: number;
+  memberCount: number;
+  nodeCount: number;
+  endpointCount: number;
+}
+
+/** 跨节点聚合视图（GET /scatter/cluster） */
+export interface ScatterClusterView {
+  enabled: boolean;
+  generatedAtMillis: number;
+  selfNodeId: string;
+  nodes: ScatterClusterNode[];
+  totals: ScatterClusterTotals;
+  unreachableCount: number;
+}
+
+/** 跨节点聚合视图（需 plugin.scatter.cluster.enabled=true） */
+export const getScatterCluster = () =>
+  http().get('/scatter/cluster').then(r => unwrapResult<ScatterClusterView>(r));
 
 /** 故障与熔断诊断 */
 export interface ScatterFaults {

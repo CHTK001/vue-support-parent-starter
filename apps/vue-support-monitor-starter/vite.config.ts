@@ -809,6 +809,12 @@ export default createVite({
           });
         },
       },
+      // scatter 组网管理面（/scatter/**）：与 /ms/server 同在 monitor 后端自身。
+      // 必须显式声明：否则请求会落到下面的 /api 缺省目标或 Vite 兜底 → 404/502。
+      "/scatter": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       // 数据源运行时（spring-support-datasource-starter 的 /ms/ds-runtime/**：
       // Calcite 联邦 + 分库分表规则的运行期管理接口）。缺这一条时 dev 下请求
       // 会落到 Vite 自身 → 404（与 /ms/tunnel 同款问题）。

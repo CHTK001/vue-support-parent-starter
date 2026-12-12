@@ -13,11 +13,12 @@ import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
-  getScatterStatus, getScatterMembersPage, getScatterPool, getScatterEvents, getScatterFaults, getScatterHealth,
+  getScatterStatus, getScatterMembersPage, getScatterPool, getScatterEvents, getScatterFaults, getScatterHealth, getScatterCluster,
   drainScatter, undrainScatter, setScatterStrategy, setScatterWeight,
   syncScatterNow, getScatterSyncState, cancelScatterSync, resetScatterMetrics,
   type ScatterStatus, type ScatterMember, type ScatterPool, type ScatterPoolInstance,
   type ScatterMemberEvents, type ScatterBreakerState, type ScatterFaults, type ScatterHealth,
+  type ScatterClusterView, type ScatterClusterNode,
 } from "../api/serviceManage";
 
 /** 成员变更时间线条目（type 为内部码，界面走语言包） */
@@ -57,7 +58,7 @@ type ScatterKey =
   | "colHeartbeatFailures" | "colLastSeen" | "colBreakerForward" | "thisNode" | "seedTag" | "memberTag"
   | "staleHint" | "cooling" | "pageCount" | "meshCountThisPage" | "endpointCountThisPage" | "selfWeight"
   | "prevPage" | "nextPage" | "pageLabel" | "perPage" | "peerStatsTitle" | "forwardedShort" | "failedShort"
-  | "failureRate" | "peerAvg" | "topologyTitle" | "topologyHint" | "topologyAria"
+  | "failureRate" | "peerAvg" | "streamedShort" | "topologyTitle" | "topologyHint" | "topologyAria"
   | "poolTitle" | "poolPathPlaceholder" | "query" | "timelineTitle" | "tlAdded" | "tlRemoved" | "tlChanged"
   | "healthUp" | "healthDown" | "statsSince" | "statsSinceStart"
   | "justNow" | "secondsAgo" | "minutesAgo" | "hoursAgo"
@@ -69,6 +70,8 @@ type ScatterKey =
   | "weightConfirm" | "weightOk"
   | "skipLoopGuard" | "skipWebSocket" | "skipSse" | "skipAsync" | "skipBodyTooLarge" | "skipPathExcluded"
   | "skipRouteMiss" | "skipCircuitOpen" | "skipDrained" | "skipUnknown"
+  | "clusterTitle" | "clusterDisabled" | "clusterRefresh" | "clusterTotals" | "clusterUnreachable"
+  | "clusterReachLocal" | "clusterReachRemote" | "clusterReachUnreachable" | "clusterHealth" | "clusterLatency"
   | "frameUnknown" | "frameAuthFail" | "frameRejected" | "frameDiscRateLimited";
 function st(key: ScatterKey, params?: Record<string, unknown>): string {
   return params ? t(`menu.server.scatter.${key}`, params) : t(`menu.server.scatter.${key}`);
@@ -110,6 +113,10 @@ const showConfig = ref(false);
 const faults = ref<ScatterFaults | null>(null);
 /** 健康探针（/scatter/health，只读） */
 const health = ref<ScatterHealth | null>(null);
+/** 跨节点聚合视图（/scatter/cluster，只读；关闭时后端回 enabled=false） */
+const cluster = ref<ScatterClusterView | null>(null);
+/** 聚合加载中（独立于主加载，失败保留上次结果） */
+const clusterLoading = ref(false);
 /** 成员服务端分页总数 */
 const memberTotal = ref(0);
 /** 成员页码 */
@@ -190,8 +197,9 @@ let lastSnapshot = new Map<string, ScatterMember>();
 async function load(): Promise<void> {
   loading.value = true;
   errorText.value = "";
+  clusterLoading.value = true;
   try {
-    const [nextStatus, nextMembers, nextPool, nextEvents, nextFaults, nextHealth] = await Promise.all([
+    const [nextStatus, nextMembers, nextPool, nextEvents, nextFaults, nextHealth, nextCluster] = await Promise.all([
       getScatterStatus(),
       getScatterMembersPage({
         keyword: memberKeyword.value.trim() || undefined,
@@ -203,10 +211,14 @@ async function load(): Promise<void> {
       getScatterEvents(60).catch(() => null as ScatterMemberEvents | null),
       getScatterFaults().catch(() => null as ScatterFaults | null),
       getScatterHealth().catch(() => null as ScatterHealth | null),
+      getScatterCluster().catch(() => null as ScatterClusterView | null),
     ]);
     status.value = nextStatus ?? null;
     faults.value = nextFaults ?? null;
     health.value = nextHealth ?? null;
+    if (nextCluster) {
+      cluster.value = nextCluster;
+    }
     if (nextMembers) {
       memberTotal.value = nextMembers.total ?? 0;
       applyMembers(Array.isArray(nextMembers.items) ? nextMembers.items : []);
@@ -236,6 +248,25 @@ async function load(): Promise<void> {
     }
   } finally {
     loading.value = false;
+    clusterLoading.value = false;
+  }
+}
+
+/**
+ * 单独刷新跨节点聚合（失败保留上次结果，不影响本机视图）。
+ */
+async function loadCluster(): Promise<void> {
+  clusterLoading.value = true;
+  try {
+    const next = await getScatterCluster();
+    if (next) {
+      cluster.value = next;
+      lastLoadedAt.value = Date.now();
+    }
+  } catch {
+    // 聚合拉取失败保留上次结果，本机视图不受影响
+  } finally {
+    clusterLoading.value = false;
   }
 }
 
@@ -592,6 +623,28 @@ function failureRateText(rate?: number): string {
     return "—";
   }
   return `${(rate * 100).toFixed(1)}%`;
+}
+
+/** 跨节点聚合行到达方式文案 */
+function clusterReachText(node: ScatterClusterNode): string {
+  if (node.reach === "local") {
+    return st("clusterReachLocal");
+  }
+  if (node.reach === "remote") {
+    return st("clusterReachRemote");
+  }
+  return st("clusterReachUnreachable");
+}
+
+/** 跨节点聚合行健康文案（无健康信息时占位，不冒充 UP） */
+function clusterHealthText(node: ScatterClusterNode): string {
+  if (node.health === "UP") {
+    return `${st("healthUp")} · ${node.healthReason ?? ""}`;
+  }
+  if (node.health === "DOWN") {
+    return `${st("healthDown")} · ${node.healthReason ?? ""}`;
+  }
+  return "—";
 }
 
 /** 服务池条目的悬停详情（serverId + 元数据摘要） */
@@ -1112,6 +1165,7 @@ async function applyWeight(): Promise<void> {
               <span>{{ st("forwardTimeout") }} {{ status.config.forwardTimeoutMillis || 30000 }}ms</span>
               <span>{{ st("retries") }} {{ status.config.forwardRetries ?? 0 }}</span>
               <span>{{ st("forwardStreaming") }} {{ status.config.forwardStreaming ? st("on") : st("offState") }}</span>
+              <span>{{ st("clusterTitle") }} {{ status.config.clusterEnabled ? st("on") : st("offState") }}</span>
               <span>{{ st("breakerThreshold") }} {{ status.config.forwardBreakerThreshold || 0 }}（{{ st("cooldown") }} {{ status.config.forwardBreakerCooldownMillis ?? 30000 }}ms）</span>
               <span v-if="status.config.routingMetadataKey">{{ st("routingKey") }} {{ status.config.routingMetadataKey }}（{{ st("routingHeader") }} {{ status.config.routingHeader }}）</span>
               <span v-if="status.config.forwardExcludePrefixes?.length">{{ st("excludePrefixes") }} {{ status.config.forwardExcludePrefixes.join(", ") }}</span>
@@ -1239,6 +1293,43 @@ async function applyWeight(): Promise<void> {
               </svg>
               <div v-if="topology.nodes.length === 0" class="sp-empty">{{ t("menu.server.scatter.singleNode") }}</div>
             </div>
+          </div>
+
+          <div v-if="cluster" class="sp-block">
+            <div class="sp-block-h sp-cluster-head">
+              <span>{{ st("clusterTitle") }}</span>
+              <span v-if="cluster.enabled" class="sp-sub">{{ st("clusterTotals") }} · {{ st("forwarded") }} {{ cluster.totals.forwarded }} · {{ st("failed") }} {{ cluster.totals.failed }} · {{ st("local") }} {{ cluster.totals.local }} · {{ st("skipped") }} {{ cluster.totals.skipped }} · {{ st("retried") }} {{ cluster.totals.retried }} · {{ st("streamed") }} {{ cluster.totals.streamed }} · {{ st("streamBroken") }} {{ cluster.totals.streamBroken }}</span>
+              <span v-if="cluster.unreachableCount > 0" class="sp-warn">{{ st("clusterUnreachable", { n: cluster.unreachableCount }) }}</span>
+              <ReButton icon="RefreshRight" :show-text="true" size="small" :loading="clusterLoading" @click="loadCluster">
+                {{ st("clusterRefresh") }}
+              </ReButton>
+            </div>
+            <div v-if="!cluster.enabled" class="sp-empty">{{ st("clusterDisabled") }}</div>
+            <el-table v-else :data="cluster.nodes" size="small" class="sp-table">
+              <el-table-column :label="st('colNode')" prop="nodeId" show-overflow-tooltip min-width="170" />
+              <el-table-column :label="st('colAddress')" min-width="140">
+                <template #default="{ row }">{{ row.host }}:{{ row.port }}</template>
+              </el-table-column>
+              <el-table-column :label="st('colRole')" width="140">
+                <template #default="{ row }">
+                  <span class="sp-tag" :class="{ 'is-self': row.self, 'is-seed': row.reach === 'unreachable' }">
+                    {{ clusterReachText(row) }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column :label="st('clusterHealth')" width="170">
+                <template #default="{ row }">{{ clusterHealthText(row) }}</template>
+              </el-table-column>
+              <el-table-column :label="st('colBreakerForward')" width="180">
+                <template #default="{ row }">
+                  <span v-if="row.reach === 'unreachable'" class="sp-warn" :title="row.error || ''">{{ row.error || "—" }}</span>
+                  <span v-else>{{ st("forwardedShort") }} {{ row.forwarded ?? 0 }} · {{ st("failedShort") }} {{ row.failed ?? 0 }} · {{ st("streamedShort") }} {{ row.streamed ?? 0 }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column :label="st('clusterLatency')" width="110">
+                <template #default="{ row }">{{ row.latencyMillis != null ? `${row.latencyMillis}ms` : "—" }}</template>
+              </el-table-column>
+            </el-table>
           </div>
 
           <div class="sp-grid">
@@ -1464,6 +1555,15 @@ async function applyWeight(): Promise<void> {
   font-weight: 600;
   color: var(--text-primary);
   margin-bottom: 8px;
+}
+.sp-cluster-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.sp-cluster-head .rs-btn {
+  margin-left: auto;
 }
 .sp-tag {
   display: inline-block;
