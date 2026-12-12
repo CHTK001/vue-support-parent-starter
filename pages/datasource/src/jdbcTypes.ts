@@ -48,3 +48,25 @@ export function isJdbcFamilyType(type?: string | null): boolean {
 export function isFileJdbcType(type?: string | null): boolean {
   return !!type && type.trim().toLowerCase() === "duckdb";
 }
+
+/**
+ * 本地表格文件类型（{@code file}）：csv/json/json5/tsv/xlsx 等文件即表。
+ *
+ * <p>与 {@link isFileJdbcType} 区别：前者是 DuckDB 单文件库走 JDBC，后者走
+ * {@code FileEngine}、不建 JDBC 连接。管理台清单口径须单独放行 file，
+ * 但不能混进 JDBC 家族（备份/合并候选仍只认 {@link isJdbcFamilyType}），
+ * 因此这里只导出独立判定，不加入 {@link JDBC_FAMILY_TYPES}。</p>
+ *
+ * @param type 类型标识，可为空
+ * @returns 表格文件数据源返回 true
+ */
+export function isFileTableType(type?: string | null): boolean {
+  return !!type && type.trim().toLowerCase() === "file";
+}
+
+/**
+ * 数据库管理台（{@code /db-manager}）可见数据源判定：JDBC 家族或表格文件。
+ */
+export function isDbManagerType(type?: string | null): boolean {
+  return isJdbcFamilyType(type) || isFileTableType(type);
+}

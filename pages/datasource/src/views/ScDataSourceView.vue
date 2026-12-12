@@ -275,6 +275,9 @@ const BUILTIN_MIDDLEWARE_TYPES = new Set([
  */
 const JDBC_FAMILY_TYPES = new Set(["jdbc", "clickhouse", "duckdb"]);
 
+/** 本地表格文件（file）：无主机端口、走 FileEngine 只读分支，不是中间件（不要落到上传客户端分支） */
+const FILE_TABLE_TYPES = new Set(["file"]);
+
 /** 后端已装配的中间件类型（自带实现 + 上传 jar 装配的） */
 const installedMiddlewareTypes = ref<Record<string, string>>({});
 
@@ -284,14 +287,14 @@ const needsDriverJar = computed(() => form.value.type === "jdbc");
 /** 当前类型是中间件，且宿主已自带实现 */
 const isBuiltinMiddleware = computed(() => {
   const type = form.value.type;
-  if (!type || JDBC_FAMILY_TYPES.has(type)) return false;
+  if (!type || JDBC_FAMILY_TYPES.has(type) || FILE_TABLE_TYPES.has(type)) return false;
   return Object.prototype.hasOwnProperty.call(installedMiddlewareTypes.value, type)
     || BUILTIN_MIDDLEWARE_TYPES.has(type);
 });
 
 /** 当前类型是中间件，且宿主没有内置实现 —— 需要上传单 jar 客户端 */
 const needsMiddlewareJar = computed(
-  () => !!form.value.type && !JDBC_FAMILY_TYPES.has(form.value.type) && !isBuiltinMiddleware.value,
+  () => !!form.value.type && !JDBC_FAMILY_TYPES.has(form.value.type) && !FILE_TABLE_TYPES.has(form.value.type) && !isBuiltinMiddleware.value,
 );
 
 /** 驱动 jar 下拉项：只列 JDBC 驱动，显示「文件名 + 入口类」，两者都要能看到 */
@@ -521,7 +524,7 @@ const fileDbInput = ref<HTMLInputElement | null>(null);
  * （台账里这两个类型的 database 字段存的是文件路径，没有 {@code jdbc:} 前缀可供判断）。</p>
  */
 const isFileDbForm = computed(() => {
-  if (form.value.type === "duckdb") return true;
+  if (form.value.type === "duckdb" || form.value.type === "file") return true;
   if (form.value.type !== "jdbc") return false;
   const driver = (form.value.driverClassName ?? "").toLowerCase();
   return driver.includes("sqlite") || driver.includes("org.h2");
@@ -921,6 +924,7 @@ const TYPE_META: Record<
   // 所以这里只需补类型标识与配色；未收录品牌图时用 mark 缩写徽标兜底（同 nacos/zookeeper）。
   clickhouse: { icon: "Coin", mark: "CH", color: "#ffcc01", label: "ClickHouse" },
   duckdb: { icon: "Coin", mark: "DU", color: "#f0c808", label: "DuckDB 文件库" },
+  file: { icon: "Coin", mark: "FL", color: "var(--el-color-primary)", label: "文件表" },
   // Calcite 合并数据源（跨库联合查询）：由「合并」动作独占创建，不进入新增表单的
   // 类型面板（后端 DS_TYPES 也不含它）。这里只提供列表/详情的徽标与配色。
   calcite: { icon: "Coin", mark: "CC", color: "var(--el-color-info)", label: "跨库合并" },
@@ -1032,6 +1036,7 @@ const typeDesc = (type: string): string => {
     skywalking: "连接 SkyWalking OAP（HTTP 默认 12800，填 OAP 地址），用于服务、链路与告警观测",
     clickhouse: "连接 ClickHouse 列式分析库（HTTP 8123），打开表/设计表/查询复用数据库管理台",
     duckdb: "连接 DuckDB 单文件库（填磁盘路径），可直查 Parquet/CSV；没有主机与端口",
+    file: "连接本地表格文件（CSV / JSON / TSV / XLSX 等填磁盘路径，文件名即表名）；没有主机与端口，只读查询",
   };
   return desc[type] ?? "填写连接信息以接入该类型的数据源";
 };
@@ -1296,6 +1301,10 @@ const save = async () => {
   // 「必须填写库文件路径」，不如在前端当场说清
   if (form.value.type === "duckdb" && !form.value.database?.trim()) {
     message.warning("请填写 DuckDB 库文件路径（如 /data/warehouse.db 或 :memory:）");
+    return;
+  }
+  if (form.value.type === "file" && !form.value.database?.trim()) {
+    message.warning("请填写表格文件路径（如 /data/users.csv），文件名即表名");
     return;
   }
   if (!applyJdbcExtraParams()) return;
@@ -2597,6 +2606,8 @@ const defaultPort = (type: string): number => {
     // duckdb 是单文件库，没有端口；这里给 0 只是让表单不填一个假端口，
     // 该类型的端口输入框本来就不渲染
     duckdb: 0,
+    // file 同为无主机端口的本地文件，端口输入框不渲染，给 0 占位
+    file: 0,
     // SkyWalking OAP 的 HTTP/GraphQL 端口（后端 DatasourceHubConstants.SKYWALKING_DEFAULT_PORT
     // 同为 12800；11800 是 gRPC 上报口，不是这里要连的那个）
     skywalking: 12800,
@@ -2873,7 +2884,8 @@ const formatAddress = (item: DataSourceInfo): string => {
   }
   // DuckDB 是单文件库：没有主机与端口，卡片上的「地址」就是磁盘路径。
   // 不特殊处理的话会渲染出一个孤零零的冒号（host 空 + port 空）。
-  if (item.type === "duckdb") {
+  // file（本地表格文件即表）同理：没有主机端口，地址直接显示文件路径。
+  if (item.type === "duckdb" || item.type === "file") {
     return item.database?.trim() || "—";
   }
   if (!item.host) {
@@ -2927,9 +2939,9 @@ const connectionRows = computed<DatasourceDetailRow[]>(() => {
   const calciteIds = calciteMemberIds(item);
   return [
     { label: "数据源 ID", value: item.id != null ? String(item.id) : "—", mono: true },
-    { label: "地址", value: isCalciteSource(item) ? formatAddress(item) : item.type === "duckdb" ? "本地文件（无主机端口）" : formatAddress(item), mono: item.type !== "duckdb" },
+    { label: "地址", value: isCalciteSource(item) ? formatAddress(item) : item.type === "duckdb" || item.type === "file" ? "本地文件（无主机端口）" : formatAddress(item), mono: item.type !== "duckdb" && item.type !== "file" },
     { label: "版本", value: versionText, mono: false },
-    { label: isCalciteSource(item) ? "成员" : item.type === "duckdb" ? "库文件路径" : "配置路径", value: isCalciteSource(item) ? (calciteIds.length ? `${calciteIds.length} 个成员库` : "—") : item.database || "—", mono: true },
+    { label: isCalciteSource(item) ? "成员" : item.type === "duckdb" ? "库文件路径" : item.type === "file" ? "表格文件路径" : "配置路径", value: isCalciteSource(item) ? (calciteIds.length ? `${calciteIds.length} 个成员库` : "—") : item.database || "—", mono: true },
     { label: "用户", value: item.username || "—", mono: false },
     { label: "驱动类", value: item.driverClassName || "—", mono: true },
     { label: "状态", value: item.status === 0 ? "已停用" : "启用", mono: false },
@@ -3895,7 +3907,7 @@ onMounted(load);
             </ReFormItem>
             <!-- DuckDB 是单文件嵌入式库：没有主机、端口、账号，只填库文件路径。
                  其余类型保持「主机 + 端口 + 账号」那一套。 -->
-            <template v-if="form.type !== 'duckdb'">
+            <template v-if="form.type !== 'duckdb' && form.type !== 'file'">
               <ReFormItem label="主机地址" required>
                 <ReInput v-model="form.host" placeholder="127.0.0.1" />
               </ReFormItem>
@@ -3926,25 +3938,29 @@ onMounted(load);
               </ReFormItem>
             </template>
             <ReFormItem
-              v-if="form.type === 'duckdb'"
-              label="库文件路径"
+              v-if="form.type === 'duckdb' || form.type === 'file'"
+              :label="form.type === 'file' ? '表格文件路径' : '库文件路径'"
               required
               class="is-full"
               data-testid="ds-duckdb-path-field"
             >
               <div class="ds-driver-jar">
-                <ReInput v-model="form.database" placeholder="/data/warehouse.db 或 :memory:" class="ds-driver-jar-select" />
-                <input ref="fileDbInput" class="ds-driver-jar-file" type="file" accept=".db,.db3,.sqlite,.sqlite3,.duckdb,.mv.db,.h2.db,.sdb" @change="onPickFileDb" />
+                <ReInput v-model="form.database" :placeholder="form.type === 'file' ? '/data/users.csv（如 /data/users.csv）' : '/data/warehouse.db 或 :memory:'" class="ds-driver-jar-select" />
+                <input ref="fileDbInput" class="ds-driver-jar-file" type="file" :accept="form.type === 'file' ? '.csv,.tsv,.json,.json5,.xlsx,.xls' : '.db,.db3,.sqlite,.sqlite3,.duckdb,.mv.db,.h2.db,.sdb'" @change="onPickFileDb" />
                 <ReButton size="small" :loading="fileDbUploading" @click="fileDbInput?.click()">上传库文件</ReButton>
               </div>
-              <p class="ds-form-hint">
+              <p v-if="form.type === 'file'" class="ds-form-hint">
+                指向服务器上的表格文件（CSV / JSON / TSV / XLSX 等），文件名去扩展名即表名。
+                路径须落在应用允许的目录内，越界会被拒绝保存。管理台只读查询，不写入源文件。
+              </p>
+              <p v-else class="ds-form-hint">
                 绝对路径指向磁盘上的 .db 文件（不存在则建连时创建）；也可填 <code>:memory:</code> 建临时库。
                 路径须落在应用允许的目录内，越界会被拒绝保存。上传的库文件落到应用的
                 <code>data/file-db</code> 目录（默认单文件上限 64MB），上传后自动回填路径。
               </p>
             </ReFormItem>
             <ReFormItem
-              v-if="form.type !== 'duckdb'"
+              v-if="form.type !== 'duckdb' && form.type !== 'file'"
               :label="form.type === 'neo4j' ? '图数据库名' : '数据库/库名'"
               class="is-full"
             >

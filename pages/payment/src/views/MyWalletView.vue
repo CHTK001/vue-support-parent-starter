@@ -177,12 +177,12 @@ async function submit(): Promise<void> {
       accountName: form.accountName.trim() || undefined,
       remark: form.remark.trim() || undefined,
     });
-    ElMessage.success(`提现申请已提交：${approval?.withdrawNo ?? ""}`);
     form.amount = "";
     form.remark = "";
     pageNo.value = 1;
     await loadOverview();
     await loadApplications();
+    ElMessage.success(`提现申请已提交：${approval?.withdrawNo ?? ""}`);
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "提交提现申请失败");
   } finally {
@@ -204,9 +204,9 @@ async function cancelApply(row: WalletWithdrawApproval): Promise<void> {
   cancelBusyId.value = row.id;
   try {
     await cancelMyWithdraw(row.id, "用户主动取消");
-    ElMessage.success("已取消，金额已解冻");
     await loadOverview();
     await loadApplications();
+    ElMessage.success("已取消，金额已解冻");
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "取消提现申请失败");
   } finally {

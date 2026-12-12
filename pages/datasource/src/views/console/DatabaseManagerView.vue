@@ -2593,8 +2593,8 @@ import { COLUMN_TYPE_GROUPS, SCALE_ALLOWED, SIZE_REQUIRED, UNSIGNED_ALLOWED, for
 // 日期 / 时间列的形态识别：格内编辑与行弹窗共用同一份判定，避免两处漂移
 import { resolveTemporalKind, toTemporalPickerValue } from "../../utils/dbTemporal";
 import type { DbTemporalKind } from "../../utils/dbTemporal";
-// 「走 JDBC 协议」的类型判定：jdbc / clickhouse / duckdb 共用同一套元数据管线
-import { isJdbcFamilyType } from "../../jdbcTypes";
+// 「管理台可见」类型判定：jdbc / clickhouse / duckdb / file（后端非 JDBC 只读分支）
+import { isJdbcFamilyType, isDbManagerType } from "../../jdbcTypes";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableContextMenuItem } from "@repo/ui/re-table";
 import ReContextMenu from "@repo/ui/re-context-menu";
@@ -2828,12 +2828,17 @@ const MIDDLEWARE_DATASOURCE_TYPES = new Set([
  * 数据源下拉选项。
  *
  * <p>副标题给类型与地址：台账里有十几项时，光看名字分不出是哪个库。</p>
+ *
+ * <p>可见口径 = JDBC 家族或 file 表格文件（{@link isDbManagerType}）：中间件有专属页，
+ * 不进本下拉；file 虽非 JDBC，但后端有只读分支、文件名即表，纳入后可在同一棵树浏览，
+ * 不再在本页静默回落到默认主库。排除名单仍保留为中间件兜底（与 isDbManagerType 同向）。</p>
  */
 const datasourceOptions = computed<CollectOption[]>(() =>
   datasources.value
-    // 本控制台只讲 JDBC：Redis/Mongo/Nacos 这类中间件有自己的管理页，切过来会直接报错，
-    // 所以这里按类型排除，而不是让用户先选到再看到一片红色错误。
-    .filter(ds => !MIDDLEWARE_DATASOURCE_TYPES.has(String(ds.type || "").toLowerCase()))
+    // 本控制台只讲 JDBC 与本地文件表：Redis/Mongo/Nacos 这类中间件有自己的管理页，切过来会直接报错，
+    // 所以这里按类型排除交集，而不是让用户先选到再看到一片红色错误。
+    .filter(ds => !MIDDLEWARE_DATASOURCE_TYPES.has(String(ds.type || "").toLowerCase())
+      && ((ds.id ?? 0) === 0 || isDbManagerType(ds.type)))
     .map(ds => {
       const parts = [ds.type, ds.database || ds.host].filter(Boolean);
       return {
@@ -7525,9 +7530,15 @@ const syncOptIncludeExtra = ref(true);
 
 
 
-/** 可比较的数据源选项（默认主数据源 + JDBC 家族），源/目标两侧共用 */
+/** 可比较的数据源选项（默认主数据源 + JDBC 家族），源/目标两侧共用。
+ * 注意：这里刻意不放 file（表格文件只读浏览），备份/合并候选同样不把 file 混入。 */
 const syncDsOptions = computed(() =>
   datasources.value.filter(d => isJdbcFamilyType(d.type) || (d.id ?? 0) === 0),
+);
+
+/** 数据库管理台可见数据源（JDBC 家族 + file 表格文件） */
+const dbManagerDsOptions = computed(() =>
+  datasources.value.filter(d => isDbManagerType(d.type) || (d.id ?? 0) === 0),
 );
 
 

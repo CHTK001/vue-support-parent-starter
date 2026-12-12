@@ -628,8 +628,8 @@ async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
   templateDeleteBusyId.value = row.id;
   try {
     await deleteCouponTemplate(row.id);
-    ElMessage.success("优惠券模板已删除");
     await loadTemplates();
+    ElMessage.success("优惠券模板已删除");
   } catch (error) {
     ElMessage.error(
       error instanceof Error ? error.message : "删除优惠券模板失败",

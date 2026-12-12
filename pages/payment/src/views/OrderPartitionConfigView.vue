@@ -208,6 +208,7 @@ async function openPreview(row: OrderPartitionConfigVO): Promise<void> {
 const triggering = ref("");
 
 async function onCreateNow(row: OrderPartitionConfigVO): Promise<void> {
+  if (triggering.value) return;
   try {
     await ElMessageBox.confirm(
       `确认立即为「${row.businessType}」创建下一个分表？会按当前策略执行建表 DDL。`,
@@ -217,11 +218,12 @@ async function onCreateNow(row: OrderPartitionConfigVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (triggering.value) return;
   triggering.value = `${row.businessType}:create`;
   try {
     await triggerPartitionCreate(row.businessType);
-    ElMessage.success("建表任务已触发，结果见列表更新时间");
     await load();
+    ElMessage.success("建表任务已触发，结果见列表更新时间");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "触发建表失败");
   } finally {
@@ -230,6 +232,7 @@ async function onCreateNow(row: OrderPartitionConfigVO): Promise<void> {
 }
 
 async function onMigrateNow(row: OrderPartitionConfigVO): Promise<void> {
+  if (triggering.value) return;
   const dryRunTip = row.migrationDryRun ? "\n当前为「演练模式」：只统计不搬数据。" : "\n当前为「真实迁移」：会把源表数据搬入分表。";
   try {
     await ElMessageBox.confirm(
@@ -240,11 +243,12 @@ async function onMigrateNow(row: OrderPartitionConfigVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (triggering.value) return;
   triggering.value = `${row.businessType}:migrate`;
   try {
     await triggerPartitionMigrate(row.businessType);
-    ElMessage.success("迁移任务已触发，结果见列表更新时间");
     await load();
+    ElMessage.success("迁移任务已触发，结果见列表更新时间");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "触发迁移失败");
   } finally {

@@ -254,12 +254,12 @@ async function onRetry(row: PaymentNotifyError): Promise<void> {
   retryingId.value = row.id;
   try {
     const ok = await retryNotifyError(row.id);
+    await loadErrors();
     if (ok) {
       ElMessage.success("已提交重试");
     } else {
       ElMessage.warning("后端未确认重试成功，请刷新后查看状态");
     }
-    await loadErrors();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "重试失败");
   } finally {

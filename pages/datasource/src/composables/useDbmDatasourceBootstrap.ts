@@ -2,7 +2,7 @@ import { ref, type Ref } from "vue";
 import { message } from "@repo/core";
 import { DEFAULT_DATASOURCE } from "../constants/dbmConstants";
 import { fetchDataSources, type DataSourceInfo } from "../api";
-import { isJdbcFamilyType } from "../jdbcTypes";
+import { isDbManagerType } from "../jdbcTypes";
 
 interface UseDbmDatasourceBootstrapOptions {
   datasources: Ref<DataSourceInfo[]>;
@@ -24,7 +24,7 @@ export function useDbmDatasourceBootstrap(options: UseDbmDatasourceBootstrapOpti
     bootError.value = "";
     try {
       const list = await fetchDataSources();
-      const jdbc = list.filter(datasource => isJdbcFamilyType(datasource.type));
+      const jdbc = list.filter(datasource => isDbManagerType(datasource.type));
       options.datasources.value = [DEFAULT_DATASOURCE, ...jdbc];
 
       const requested = options.resolveDatasourceId();
