@@ -31,10 +31,16 @@ import ReTag from "@repo/ui/re-tag";
 import ReTimeline, { type ReTimelineItem } from "@repo/ui/re-timeline";
 import {
   type WalletWithdrawApproval,
+  type WalletOrderVO,
+  type WalletAccountLog,
+  type WalletAccountVO,
   approveWithdraw,
   confirmWithdrawFail,
   confirmWithdrawSuccess,
   fetchUserOptions,
+  fetchWalletAccount,
+  fetchWalletLogPage,
+  fetchWalletOrder,
   fetchWithdrawApprovalPage,
   fetchWithdrawApproval,
   rejectWithdraw,
@@ -261,19 +267,38 @@ async function exportWithdrawals(): Promise<void> {
   }
 }
 
-// ---------- 详情 ----------
+// ---------- 详情（审批单 + 钱包单终态 + 该单资金流水） ----------
 const detailVisible = ref(false);
 const detailLoading = ref(false);
 const detailError = ref("");
 const detail = ref<WalletWithdrawApproval | null>(null);
+const detailWalletOrder = ref<WalletOrderVO | null>(null);
+const detailLogs = ref<WalletAccountLog[]>([]);
+const detailAccount = ref<WalletAccountVO | null>(null);
 
 async function openDetail(row: WalletWithdrawApproval): Promise<void> {
   detail.value = null;
+  detailWalletOrder.value = null;
+  detailLogs.value = [];
+  detailAccount.value = null;
   detailError.value = "";
   detailVisible.value = true;
   detailLoading.value = true;
   try {
-    detail.value = await fetchWithdrawApproval(row.id);
+    const approval = await fetchWithdrawApproval(row.id);
+    detail.value = approval;
+    // 详情补钱包单终态、本人账户与该单资金留痕；钱包单不存在（未通过审批）时仅展示审批信息
+    const no = approval.withdrawNo ?? row.withdrawNo ?? "";
+    const [order, logs, account] = await Promise.all([
+      no ? fetchWalletOrder(no).catch(() => null) : Promise.resolve(null),
+      no
+        ? fetchWalletLogPage({ merchantId: approval.merchantId, userId: approval.userId, bizNo: no, pageNum: 1, pageSize: 50 }).catch(() => null)
+        : Promise.resolve(null),
+      fetchWalletAccount(approval.merchantId, approval.userId).catch(() => null),
+    ]);
+    detailWalletOrder.value = order;
+    detailLogs.value = logs?.data ?? [];
+    detailAccount.value = account;
   } catch (error) {
     detailError.value =
       error instanceof Error ? error.message : "加载提现申请详情失败";
@@ -286,7 +311,18 @@ function statusTag(status: string | null): TagType {
   return WITHDRAW_APPROVAL_TAG[status ?? ""] ?? "info";
 }
 
-/** 提现流程：申请 → 审批 → 打款，按当前状态推导每一步的完成/进行/未达成。 */
+/** 钱包单状态（终态文案与 label 表对齐） */
+function walletStatusLabel(status: string | null): string {
+  const s = String(status ?? "").toUpperCase();
+  if (s === "SUCCESS") return "成功（已到账）";
+  if (s === "FAILED") return "失败（已退回）";
+  if (s === "PROCESSING") return "处理中";
+  if (s === "PENDING") return "待处理";
+  if (s === "CANCELLED") return "已取消";
+  return s || "未知";
+}
+
+/** 提现流程：申请 → 审批 → 打款终态（只按审批单状态推导，不臆测钱包单状态） */
 function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
   const st = String(row.status ?? "");
   const applied = fmtTime(row.createdAt);
@@ -303,7 +339,7 @@ function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
     {
       title: rejected ? "审批已拒绝" : approved ? "审批已通过" : "等待审批",
       description: rejected
-        ? `审批人：${operatorLabel(row.operator)}`
+        ? `审批人：${operatorLabel(row.operator)} · 已解冻回可用余额`
         : approved
           ? `审批人：${operatorLabel(row.operator)} · 已创建提现单`
           : "待财务审批",
@@ -313,9 +349,9 @@ function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
     {
       title: approved ? "等待打款到账" : rejected ? "流程终止" : "尚未进入打款",
       description: approved
-        ? "审批通过后由财务打款，到账后确认为成功"
+        ? "审批通过后由财务打款，到账后确认为成功，失败退回可用余额"
         : rejected
-          ? "申请被拒绝，资金不解冻"
+          ? "申请被拒绝，冻结金额已解冻回可用余额"
           : "审批通过后进入打款环节",
       time: "",
       dotType: approved ? "info" : rejected ? "info" : "info",
@@ -373,6 +409,7 @@ function openOperate(
 }
 
 async function submitOperate(): Promise<void> {
+  if (opSubmitting.value) return;
   const row = opRow.value;
   if (!row) return;
   if (opAction.value === "reject" && !opForm.reason.trim()) {
@@ -544,6 +581,8 @@ async function submitOperate(): Promise<void> {
                 type="success"
                 icon="Check"
                 tip="通过"
+                :loading="approvingId === row.id"
+                :disabled="approvingId !== null"
                 @click="onApprove(row)"
               />
               <ReButton
@@ -551,6 +590,7 @@ async function submitOperate(): Promise<void> {
                 type="danger"
                 icon="Close"
                 tip="拒绝"
+                :disabled="approvingId !== null"
                 @click="openOperate('reject', row)"
               />
             </template>
@@ -560,6 +600,7 @@ async function submitOperate(): Promise<void> {
                 type="primary"
                 icon="CircleCheck"
                 tip="到账确认"
+                :disabled="approvingId !== null"
                 @click="openOperate('success', row)"
               />
               <ReButton
@@ -567,6 +608,7 @@ async function submitOperate(): Promise<void> {
                 type="danger"
                 icon="CircleClose"
                 tip="提现失败"
+                :disabled="approvingId !== null"
                 @click="openOperate('fail', row)"
               />
             </template>
@@ -587,7 +629,7 @@ async function submitOperate(): Promise<void> {
       width="520px"
       destroy-on-close
     >
-      <el-form label-width="130px">
+      <el-form label-width="130px" :disabled="opSubmitting">
         <ReFormItem
           v-if="opAction === 'reject' || opAction === 'fail'"
           label="原因"
@@ -609,8 +651,8 @@ async function submitOperate(): Promise<void> {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="opVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="opSubmitting" @click="submitOperate"
+        <ReButton :disabled="opSubmitting" @click="opVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="opSubmitting" :disabled="opSubmitting" @click="submitOperate"
           >确认</ReButton
         >
       </template>
@@ -677,7 +719,51 @@ async function submitOperate(): Promise<void> {
           <ReDescriptionsItem label="备注" :span="2">{{
             detail.remark ?? "-"
           }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="钱包单状态">
+            {{
+              detailWalletOrder?.status
+                ? walletStatusLabel(detailWalletOrder.status)
+                : detail.status === "APPROVED"
+                  ? "处理中（钱包单未回读）"
+                  : "未创建"
+            }}
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="三方单号">{{
+            detailWalletOrder?.thirdPartyOrderNo ?? "-"
+          }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="完成时间">{{
+            fmtTime(detailWalletOrder?.completedAt)
+          }}</ReDescriptionsItem>
+          <ReDescriptionsItem label="当前可用余额">
+            {{ detailAccount ? fmtAmount(detailAccount.availableBalance) : "-" }}
+          </ReDescriptionsItem>
+          <ReDescriptionsItem label="当前冻结余额">
+            {{ detailAccount ? fmtAmount(detailAccount.frozenBalance) : "-" }}
+          </ReDescriptionsItem>
         </ReDescriptions>
+        <div v-if="detailLogs.length" class="pay-detail-logs">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">该单资金流水</span>
+          </div>
+          <el-table :data="detailLogs" size="small" border>
+            <el-table-column label="类型" prop="bizType" min-width="150" />
+            <el-table-column label="收支" width="70">
+              <template #default="{ row }">{{ row.changeType === "IN" ? "入账" : "支出" }}</template>
+            </el-table-column>
+            <el-table-column label="金额" width="110" align="right">
+              <template #default="{ row }">{{ fmtAmount(row.changeAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="变动前" width="120" align="right">
+              <template #default="{ row }">{{ fmtAmount(row.balanceBefore) }}</template>
+            </el-table-column>
+            <el-table-column label="变动后" width="120" align="right">
+              <template #default="{ row }">{{ fmtAmount(row.balanceAfter) }}</template>
+            </el-table-column>
+            <el-table-column label="时间" width="165">
+              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
         <div v-else-if="!detailLoading && !detailError" class="pay-empty">
           暂无详情
         </div>
