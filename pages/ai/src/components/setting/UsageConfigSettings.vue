@@ -162,7 +162,8 @@
 <script setup lang="ts">
 import { message } from "@repo/core";
 import { http } from '@repo/utils';
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus';
 import { onClickOutside } from '@vueuse/core';
 
 import { usageApi } from '@/services/javaApi';
@@ -645,6 +646,22 @@ onMounted(() => {
   loadParsers(true);
   window.addEventListener('beforeunload', beforeUnload);
 });
+
+// 镜像到壳层注册表：与本页既有 onBeforeRouteLeave 并存（壳层拦「切到别的设置页签」，
+ // 本地拦「离开设置中心」），dirty 统一看 dirtyFields 长度。
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'usage',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+});
+const unregisterPanel = registerSettingsPanel(panelState);
+onBeforeUnmount(unregisterPanel);
+watch([dirtyFields, saving], () => {
+  panelState.dirty = dirtyFields.value.length > 0;
+  panelState.saving = saving.value;
+}, { flush: 'post' });
 
 onBeforeRouteLeave(async () => {
   if (!dirtyFields.value.length) return true;

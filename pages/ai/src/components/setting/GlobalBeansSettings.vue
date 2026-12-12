@@ -37,7 +37,8 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, reactive, watch, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 
 import { settingsApi } from '@/services/javaApi'
 import { ReAlert, ReFormItem } from '@repo/ui/re-kit'
@@ -55,6 +56,22 @@ const form = ref({
 
 const saving = ref(false)
 
+// 壳层保存状态：手动保存型，已落库快照比对出 dirty
+const savedSnapshot = ref('')
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'global-beans',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+watch([form, saving], () => {
+  panelState.saving = saving.value
+  panelState.dirty = savedSnapshot.value !== '' && JSON.stringify(form.value) !== savedSnapshot.value
+}, { deep: true, flush: 'post' })
+
 const load = async () => {
   try {
     const res = await settingsApi.globalBeans('default')
@@ -62,6 +79,8 @@ const load = async () => {
     if (data) {
       form.value = { ...form.value, ...data }
     }
+    savedSnapshot.value = JSON.stringify(form.value)
+    panelState.dirty = false
   } catch (e) {
     console.error('加载全局Bean失败:', e)
   }
@@ -69,11 +88,15 @@ const load = async () => {
 
 const save = async () => {
   saving.value = true
+  panelState.error = ''
   try {
     await settingsApi.updateGlobalBeans('default', form.value)
+    savedSnapshot.value = JSON.stringify(form.value)
+    panelState.savedAt = Date.now()
     message.success('全局Bean保存成功')
   } catch (e) {
     console.error('保存全局Bean失败:', e)
+    panelState.error = '保存失败'
     message.error('保存失败')
   } finally {
     saving.value = false

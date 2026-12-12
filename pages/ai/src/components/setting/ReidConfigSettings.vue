@@ -251,7 +251,8 @@
  * 阈值类字段写库前先做关系校验（{@code ReID 检测下限 ≤ ReID 阈值 ≤ 人脸阈值}），
  * 文案与后端 {@code ReidController.validateThresholds} 保持一致，避免前端放过去、后端又拒绝。</p>
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '../../composables/useSettingsSaveStatus'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { InfoFilled, ArrowDown, WarningFilled } from '@element-plus/icons-vue'
@@ -421,6 +422,17 @@ const revertEpoch = ref(0)
 const textModels = ref<Record<string, string>>({})
 
 const saving = ref(false)
+
+// 壳层保存状态：字段级即时保存，dirty 只在 saveField 窗口期为真
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'reid-config',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const loading = ref(false)
 
 /** 错误提示：与后端文案逐字一致（后端拒绝时用户看到的也是这一句） */
@@ -584,6 +596,9 @@ const load = async () => {
  */
 const saveField = async (field: string, value: unknown): Promise<boolean> => {
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     // null 的语义是「撤销本人覆盖，回落继承」。管理员写的本来就是全局层，
     // 没有上一层可继承，所以对他的 null 只能落成「留空/未指定」—— 写入空串。
@@ -598,13 +613,17 @@ const saveField = async (field: string, value: unknown): Promise<boolean> => {
     }
     toast.success('设置已保存')
     await load()
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     return true
   } catch (error) {
     console.error(`[ReID 配置] 保存 face.${field} 失败:`, error)
+    panelState.error = (error as any)?.message || '保存设置失败'
     notify.error('保存设置失败', error)
     return false
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 

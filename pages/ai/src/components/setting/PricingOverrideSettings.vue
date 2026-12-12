@@ -84,7 +84,8 @@
 
 <script setup lang="ts">
 import { message } from '@repo/core'
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, reactive, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { Search, EditPen, Delete } from '@element-plus/icons-vue'
 
 import ReTable from '@repo/ui/re-table'
@@ -150,6 +151,17 @@ const load = async () => {
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const saving = ref(false)
+
+// 壳层保存状态：弹窗保存窗口期上报（弹窗内改动由弹窗自身负责）
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'model-metrics-pricing',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const form = ref({
   provider: '',
   model: '',
@@ -186,6 +198,9 @@ const save = async () => {
     return
   }
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await modelMetricsApi.savePricing({
       provider: form.value.provider.trim(),
@@ -194,14 +209,18 @@ const save = async () => {
       inputPricePer1k: perMillionToPer1k(form.value.inputPrice),
       outputPricePer1k: perMillionToPer1k(form.value.outputPrice),
     })
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     message.success('人工单价已保存，成本折算按新单价生效')
     dialogVisible.value = false
     await load()
   } catch (e: any) {
     console.error('保存人工单价失败:', e)
+    panelState.error = e?.message || '保存人工单价失败'
     message.error(e?.message || '保存人工单价失败')
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 

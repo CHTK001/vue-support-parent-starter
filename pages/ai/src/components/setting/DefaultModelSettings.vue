@@ -153,7 +153,7 @@ import { apiService } from '@/services/ApiService'
 import { adminApi } from '@/framework/context'
 import { usePopup } from '@/composables/usePopup'
 import { useRoute } from 'vue-router'
-import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
+import { registerSettingsPanel } from '@/composables/useSettingsSaveStatus'
 import { useModelConfigStore } from '@/stores/modelConfig'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
@@ -209,8 +209,9 @@ const fieldDescription = (group, item) => group === 'face' && item.field === 'fe
 
 // 壳层保存状态：本组件被设置中心多个 tab 复用（default-models 整页 + 9 个拆分菜单），
 // 注册 id 取当前路由 tab，面板卸载自动注销；脏标记在改字段时置真、保存成功清零（见 updateFieldValue / saveGroupSettings）。
+// 本文件的 script 是 JS（无 lang/ts），类型注解一律不写，保持与全文件一致。
 const route = useRoute()
-const panelState = reactive<SettingsPanelSaveState>({
+const panelState = reactive({
     id: String(route.params.tab || 'default-models'),
     dirty: false,
     saving: false,
@@ -1904,7 +1905,7 @@ const saveGroupSettings = async (group) => {
         panelState.savedAt = Date.now()
     } catch (error) {
         console.error(`保存 ${group} 分组设置失败:`, error)
-        panelState.error = (error as any)?.message || '保存设置失败'
+        panelState.error = error?.message || '保存设置失败'
         notify.error('保存设置失败', error)
     } finally {
         panelState.saving = false

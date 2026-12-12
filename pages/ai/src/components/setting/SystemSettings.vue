@@ -888,10 +888,10 @@ const isFullHeightTab = computed(
 )
 
 // 当前面板保存状态（状态条）：面板未注册（还没改过）时状态条不渲染。
-const { panelStates: _panelStates, currentState: _currentPanelStateRef } = useSettingsSaveStatus()
+const { panelStates } = useSettingsSaveStatus()
 const currentPanelSaveState = computed(() => {
     const id = currentTabValue.value
-    return id ? _panelStates[id] : undefined
+    return id ? panelStates[id] : undefined
 })
 
 /** 保存时刻格式化为 HH:MM:SS */

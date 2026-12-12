@@ -181,7 +181,8 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, reactive, watch, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 
 import ReEcharts from '@repo/ui/re-echarts'
 import ReTable from '@repo/ui/re-table'
@@ -215,6 +216,23 @@ const form = ref({
 
 const saving = ref(false)
 const refreshing = ref(false)
+
+// 壳层保存状态：全局配置 form 改动 + 行级 dirty 任一为真即 dirty
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'model-metrics',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
+const savedFormSnapshot = ref('')
+watch([form, rows, saving], () => {
+  panelState.saving = saving.value || rows.value.some((r) => r.saving)
+  const formDirty = savedFormSnapshot.value !== '' && JSON.stringify(form.value) !== savedFormSnapshot.value
+  panelState.dirty = formDirty || rows.value.some((r) => r.dirty)
+}, { deep: true, flush: 'post' })
 const syncing = ref(false)
 
 const load = async () => {
@@ -225,6 +243,7 @@ const load = async () => {
       form.value.enabled = cfg.enabled ?? true
       form.value.intervalSec = cfg.intervalSec ?? 300
     }
+    savedFormSnapshot.value = JSON.stringify(form.value)
   } catch (e) {
     console.error('加载模型指标配置失败:', e)
   }
@@ -232,14 +251,18 @@ const load = async () => {
 
 const save = async () => {
   saving.value = true
+  panelState.error = ''
   try {
     await modelMetricsApi.updateConfig({
       enabled: form.value.enabled,
       intervalSec: form.value.intervalSec,
     })
+    savedFormSnapshot.value = JSON.stringify(form.value)
+    panelState.savedAt = Date.now()
     message.success('模型指标配置保存成功')
   } catch (e) {
     console.error('保存模型指标配置失败:', e)
+    panelState.error = '保存失败'
     message.error('保存失败')
   } finally {
     saving.value = false
@@ -447,6 +470,7 @@ const markDirty = (row: RowState) => {
 
 const saveRow = async (row: RowState) => {
   row.saving = true
+  panelState.error = ''
   try {
     const res = await modelMetricsApi.saveManual({
       key: row.key,
@@ -460,9 +484,11 @@ const saveRow = async (row: RowState) => {
       const i = rows.value.findIndex((r) => r.key === row.key)
       if (i >= 0) rows.value.splice(i, 1, fresh)
     }
+    panelState.savedAt = Date.now()
     message.success('已保存，同步将跳过锁定字段')
   } catch (e) {
     console.error('保存手动指标失败:', e)
+    panelState.error = '保存失败'
     message.error('保存失败')
   } finally {
     row.saving = false

@@ -213,7 +213,8 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted, reactive, onBeforeUnmount } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '../../composables/useSettingsSaveStatus'
 
 import { Check, Close, Top, Folder, Document } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -283,6 +284,17 @@ const permOptions = computed(() => [
   { value: 'unrestricted', label: t('settings.connection.permUnrestricted') },
 ])
 const saving = ref(false)
+
+// 壳层保存状态：编辑弹窗保存窗口期上报（弹窗内未保存改动由弹窗自身拦截，不经壳层）
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'connections',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const testing = ref(false)
 const testResult = ref<{ success: boolean; error?: string; log?: string } | null>(null)
 const testLog = ref('')
@@ -424,6 +436,9 @@ async function saveConn() {
   editConfig.value.path = browserPath.value
   if (!editName.value.trim()) { message.warning(t('settings.connection.nameRequired')); return }
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     if (editConnId.value) {
       await apiService.updateConnection(editConnId.value, {
@@ -434,11 +449,15 @@ async function saveConn() {
     }
     await loadData()
     editing.value = false
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     message.success(t('common.saveSuccess'))
   } catch (e: any) {
+    panelState.error = e.message || String(e)
     message.error(t('common.saveFailed') + ': ' + (e.message || String(e)))
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 
