@@ -1,4 +1,4 @@
-/**
+<!--
  * 生成器货架（@pages/generator）—「生成器」页面入口。
  *
  * <p>照搬上游 Fechin/ssh-key-generator 的 `App.tsx` 主区结构：
@@ -19,7 +19,7 @@
  *
  * <p>工具是列表项「SSH 密钥生成器」：单工具货架时列表用横向小条呈现（后续工具
  * 增多自然扩成网格），当前只挂这一个工具（路线 `/generator/ssh`）。</p>
- */
+ * / -->
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
