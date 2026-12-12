@@ -217,7 +217,6 @@ onUnmounted(() => closeStream());
 .dl-sm-live--off { color: var(--status-warning); }
 .dl-sm-keyword { width: 200px; }
 .dl-sm-state { width: 120px; }
-.dl-sm-live--off { color: var(--status-warning); }
 .dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }
 .dl-sm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-4); }
 .dl-sm-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
