@@ -849,6 +849,37 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import ReDialog from '@repo/ui/re-dialog'
 import { adminApi } from '@/framework/context'
+import {
+  coarenaViewOf as coarenaViewOfPure,
+  copilotViewOf as copilotViewOfPure,
+  countdownFractionOf,
+  countdownTextOf,
+  countdownToneOf,
+  extraChipsOf as extraChipsOfPure,
+  keyUsageTextOf as keyUsageTextOfPure,
+  metricTitleOf,
+  money,
+  numOrNull,
+  percentOf,
+  pillTitleOf,
+  planNameOf as planNameOfPure,
+  poolsOf as poolsOfPure,
+  poolsTitleOf as poolsTitleOfPure,
+  subsOf as subsOfPure,
+  tokenExpiryOf as tokenExpiryOfPure,
+  tokenExpiryTitleOf,
+  toneClass,
+  unitOf as unitOfPure,
+  usageTextOf as usageTextOfPure,
+  type CoarenaView,
+  type CopilotQuotaView,
+  type CopilotView,
+  type CreditRow,
+  type ExtraChip,
+  type PoolView,
+  type PoolWindowView,
+  type SubView,
+} from './creditDisplay'
 
 const props = withDefaults(
   defineProps<{
@@ -875,80 +906,6 @@ const emit = defineEmits<{
   /** 账密登录成功、令牌已追加为余额密钥：宿主可重拉供应商行，刷新标签与表单回显 */
   (e: 'logged-in'): void
 }>()
-
-/** 单条 Key 读数（后端 creditOfKey 的行结构） */
-interface CreditRow {
-  index: number
-  mask: string
-  ok: boolean
-  source?: string
-  remain?: number | string | null
-  used?: number | string | null
-  total?: number | string | null
-  currency?: string | null
-  parts?: Array<{ label?: string; amount?: number | string | null; currency?: string | null }>
-  error?: string
-  /**
-   * 供应商专属结构化数据（按 source 区分形态）：如 sensenova 的
-   * plan / pools（资源池 7 天 / 5 小时窗口）明细；前端据此渲染专属余额视图
-   */
-  extra?: {
-    /** 套餐：SenseNova 等给对象（name 等）；Copilot 给 sku 字符串（如 free_limited_copilot） */
-    plan?: Record<string, unknown> | string
-    pools?: Array<Record<string, unknown>>
-    /** 池视图标题：z.ai 等供应商用 extra.pools_title 自定义标题（缺省「资源池明细」） */
-    pools_title?: string
-    unit?: string
-    /**
-     * sub2api 订阅口径：mode=subscription 时 subscriptions 为逐订阅明细
-     * （group / status / starts_at / expires_at / window / limit / usage / remain）
-     */
-    mode?: string
-    window?: string
-    subscriptions?: Array<Record<string, unknown>>
-    /**
-     * ModelScope 官网用量口径：mode=usage 时当日调用数 / 当日限额；
-     * 只给已用没有限额时按「无主余额」返回（parts 空），由 usage 视图展示
-     */
-    current_usage_per_day?: number | string
-    request_limit_per_day?: number | string
-    /**
-     * OpenRouter 普通推理 Key 兜底口径：mode=key-usage 时 /api/v1/key 返回的本 Key
-     * 累计消费（key_usage）与可选的本 Key 剩余（key_limit_remaining，仅配了
-     * per-key 上限时才有）；只有用量时按「无主余额」返回（parts 空），由 key-usage 视图展示
-     */
-    key_usage?: number | string
-    key_limit_remaining?: number | string
-    /**
-     * GitHub Copilot 配额口径：mode=copilot 时逐项配额
-     * （key / label / remaining，嵌套形态另带 used / limit）；单位是「次」
-     */
-    quotas?: Array<Record<string, unknown>>
-    /** Copilot 配额周期重置时刻（epoch 秒） */
-    reset_at?: number | string
-    /** Copilot 短时效令牌距下次刷新的秒数 */
-    refresh_in?: number | string
-    /**
-     * 余额令牌（三段式 JWT）的过期时刻（epoch 毫秒）：后端从 exp 声明解出，
-     * 面板据此在临期时提醒「该续票了」（商汤等令牌只有几小时有效期）
-     */
-    expires_at?: number | null
-    /**
-     * Coarena 每日额度口径：mode=coarena 时上游给的是「每日美元额度」而非现金钱包。
-     * usd_per_day 是每日额度上限，used_usd 是今日已用，requests_today 是今日请求数，
-     * requests_per_minute / concurrency 是速率限制，credits_available_usd 是付费钱包余额，
-     * resets_at 是当日额度重置时刻（epoch 毫秒）。
-     */
-    usd_per_day?: number | string
-    used_usd?: number | string
-    requests_today?: number | string
-    requests_per_minute?: number | string
-    concurrency?: number | string
-    credits_available_usd?: number | string
-    credits_plan?: string
-    resets_at?: number | string
-  } | null
-}
 
 /** 吸底条详情展开态：点整条余额栏切换，换供应商时收起 */
 const expanded = ref(false)
@@ -1541,25 +1498,11 @@ const firstError = computed(() => {
   return bad && bad.error ? String(bad.error) : ''
 })
 
-/** 吸底条胶囊的悬浮说明：剩余 / 已用 / 总量 + Moss 这类一次性读数（冻结、本月、日均、预计） */
-const pillTitle = (row: any) => {
-  if (!row.ok) return `${row.mask}：${row.error || '未查到读数'}`
-  if (row.usageText) return `${row.mask}：今日已用 ${row.usageText}`
-  if (row.keyUsageText) return `${row.mask}：${row.keyUsageText}`
-  const bits = [
-    `剩余 ${money(row.remain)}`,
-    `${row.usedLabel || '已用'} ${money(row.used)}`,
-    `总量 ${money(row.total)}${row.currency ? ' ' + row.currency : ''}`,
-  ]
-  for (const m of row.metrics || []) {
-    bits.push(`${m.label || '读数'} ${money(m.amount)}${m.currency ? ' ' + m.currency : ''}`)
-  }
-  return `${row.mask}：` + bits.join('，')
-}
+/** 吸底条胶囊悬浮说明（纯逻辑在 creditDisplay；金额口径共用同一份 money） */
+const pillTitle = (row: any) => pillTitleOf(row)
 
-/** 指标格的悬浮说明 */
-const metricTitle = (m: { label?: string; amount?: number | string | null; currency?: string | null }) =>
-  `${m.label || '读数'}：${money(m.amount)}${m.currency ? ' ' + m.currency : ''}`
+/** 指标格悬浮说明（纯逻辑在 creditDisplay） */
+const metricTitle = metricTitleOf
 
 /** 读数缓存标识：命中时显示「缓存 · 多久前」。年龄用秒级时钟（now）随停留时间动态重算，
  *  不再定格在刷新那一刻；没有 cached_at 时退回后端给的 age_seconds 静态值 */
@@ -1609,163 +1552,7 @@ const LEVEL_HINTS: Record<string, string> = {
 const levelLabel = computed(() => LEVEL_LABELS[String(meta.value.level || '')] || '')
 const levelHint = computed(() => LEVEL_HINTS[String(meta.value.level || '')] || '')
 
-/** 金额：不写千分位、不带货币符号，货币用码单独显示（与渠道管理页一致） */
-const money = (value: unknown) => {
-  const n = Number(value)
-  if (value === null || value === undefined || !Number.isFinite(n)) return '—'
-  const abs = Math.abs(n)
-  const digits = abs >= 100 ? 0 : abs >= 1 ? 2 : 4
-  return n.toFixed(digits)
-}
-
-/** 余额分档口径：≤20% 低（红）、≤50% 中（琥珀），其余默认主色——吸底条 / 卡片 / 池 / 订阅 / 总量条统一 */
-const toneClass = (percent: number | null | undefined) => {
-  const n = Number(percent)
-  if (percent === null || percent === undefined || !Number.isFinite(n)) return {}
-  if (n <= 20) return { 'is-low': true }
-  if (n <= 50) return { 'is-mid': true }
-  return {}
-}
-
 const sourceLabel = (source: string) => SOURCE_LABELS[source] || source
-
-/** 剩余占比：没有总量（或总量为 0）时返回 null，不画 0% 的条 */
-const percentOf = (remain: unknown, total: unknown): number | null => {
-  const r = Number(remain)
-  const t = Number(total)
-  if (!Number.isFinite(r) || !Number.isFinite(t) || t <= 0) return null
-  return Math.max(0, Math.min(100, Math.round((r / t) * 100)))
-}
-
-/** 资源池窗口视图（SenseNova / z.ai）：每个池按滚动窗口给剩余读数 + 赠送余额 */
-interface PoolWindowView {
-  label: string
-  remaining: number | null
-  limit: number | null
-  percent: number | null
-  /** 窗口重置时间（z.ai 的 nextResetTime）；没有为空串 */
-  reset: string
-}
-interface PoolView {
-  name: string
-  windows: PoolWindowView[]
-  grant: number | null
-}
-
-const numOrNull = (value: unknown): number | null => {
-  const n = Number(value)
-  return Number.isFinite(n) ? n : null
-}
-
-/** 单个窗口 → 视图：数值统一转数；percent 优先用后端算好的，缺失时按剩余/上限算 */
-const poolWindowView = (label: string, w: Record<string, any>): PoolWindowView => {
-  const remaining = numOrNull(w.remaining)
-  const limit = numOrNull(w.limit)
-  const percent = typeof w.percent === 'number' ? w.percent : percentOf(remaining, limit)
-  // 重置时间两套字段口径：z.ai 通用窗口数组是 reset，SenseNova 固定窗口是 reset_at
-  return { label, remaining, limit, percent, reset: String(w.reset_at || w.reset || '') }
-}
-
-/**
- * 把后端 extra.pools 归一成模板友好的窗口视图。
- *
- * <p>上游数值可能是字符串型 token 数，这里统一转数；limit 取不到时百分比
- * 为 null（只显示数字不画条）。没有该结构（或解析后为空）时返回空数组，
- * 模板回退到通用 metrics 徽章。</p>
- *
- * <p>窗口形态两种：SenseNova 的 {@code window_7d / window_5h} 固定双窗口，
- * 以及通用 {@code windows[]} 数组（z.ai 的 Coding Plan 配额，每窗口自带
- * label / remaining / limit / percent / reset）。</p>
- */
-const poolsOf = (row: CreditRow): PoolView[] => {
-  const pools = row.extra?.pools
-  if (!Array.isArray(pools) || !pools.length) return []
-  const views: PoolView[] = []
-  for (const raw of pools) {
-    if (!raw || typeof raw !== 'object') continue
-    const pool = raw as Record<string, any>
-    const name = String(pool.name || pool.id || '资源池')
-    const windows: PoolWindowView[] = []
-    if (Array.isArray(pool.windows)) {
-      for (const w of pool.windows) {
-        if (!w || typeof w !== 'object') continue
-        const win = w as Record<string, any>
-        windows.push(poolWindowView(String(win.label || '窗口'), win))
-      }
-    } else {
-      for (const [key, label] of [['window_7d', '7 天'], ['window_5h', '5 小时']] as const) {
-        const w = pool[key]
-        if (!w || typeof w !== 'object') continue
-        windows.push(poolWindowView(label, w as Record<string, any>))
-      }
-    }
-    const grant = numOrNull(pool.grant_balance)
-    if (!windows.length && grant === null) continue
-    views.push({ name, windows, grant })
-  }
-  return views
-}
-
-/** 池视图标题：z.ai 等 extra.pools_title 优先，缺省仍是 SenseNova 的「资源池明细」 */
-const poolsTitleOf = (row: CreditRow) => String(row.extra?.pools_title || '资源池明细')
-
-/** 订阅视图（sub2api）：每个订阅一个额度窗口 + 状态 / 到期 */
-interface SubView {
-  name: string
-  status: string
-  statusLabel: string
-  /** 状态分色：ok=生效中（绿）/ warn=待生效（琥珀）/ off=过期与取消（红） */
-  statusTone: 'ok' | 'warn' | 'off'
-  active: boolean
-  expires: string
-  expiresText: string
-  /** 到期时刻（epoch 毫秒）；解析不了为 null（不画倒计时环） */
-  expiresAt: number | null
-  /** 订阅总周期（expires_at − starts_at，毫秒）；上游没回 starts_at 时为 null（按窗口时长近似） */
-  totalMs: number | null
-  /** 原始窗口标识（monthly / weekly / daily / mixed / ''）：倒计时环的周期估算用 */
-  windowKey: string
-  window: string
-  usage: number | null
-  limit: number | null
-  remain: number | null
-  percent: number | null
-}
-
-/** 订阅额度窗口的中文短标（后端 extra.window / subscriptions[].window） */
-const SUB_WINDOW_LABELS: Record<string, string> = {
-  monthly: '月',
-  weekly: '周',
-  daily: '日',
-  mixed: '混合',
-}
-
-/** 订阅状态的中文名（未知状态原样显示） */
-const SUB_STATUS_LABELS: Record<string, string> = {
-  active: '生效中',
-  expired: '已过期',
-  cancelled: '已取消',
-  pending: '待生效',
-}
-
-/** 到期时间短展示：能解析成日期的取「YYYY-MM-DD」，其余原样返回 */
-const subExpiresText = (value: string) => {
-  const t = Date.parse(value)
-  if (!Number.isFinite(t)) return value
-  const d = new Date(t)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-/** 倒计时环的周长（r=8 的圆）：stroke-dasharray / stroke-dashoffset 都用它 */
-const SUB_RING_LEN = 2 * Math.PI * 8
-
-/** 窗口时长的近似值：上游没回 starts_at 时，环的「总周期」按额度窗口估算 */
-const SUB_WINDOW_MS: Record<string, number> = {
-  monthly: 30 * 86400000,
-  weekly: 7 * 86400000,
-  daily: 86400000,
-}
 
 /** 秒级时钟：订阅倒计时文案与环每秒重算；组件卸载时停表 */
 const now = ref(Date.now())
@@ -1777,337 +1564,49 @@ onUnmounted(() => {
   if (subClockTimer !== undefined) clearInterval(subClockTimer)
 })
 
-/** 剩余时长文案：整秒跳动，「9天 03:22:41」/ 不足一天「03:22:41」/ 过期「已到期」 */
-const countdownText = (sub: SubView): string => {
-  if (sub.expiresAt === null) return ''
-  const remain = sub.expiresAt - now.value
-  if (remain <= 0) return '已到期'
-  const total = Math.floor(remain / 1000)
-  const days = Math.floor(total / 86400)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const clock = `${pad(Math.floor((total % 86400) / 3600))}:${pad(Math.floor((total % 3600) / 60))}:${pad(total % 60)}`
-  return days > 0 ? `剩 ${days}天 ${clock}` : `剩 ${clock}`
-}
+/** 资源池视图（纯逻辑在 creditDisplay） */
+const poolsOf = (row: CreditRow): PoolView[] => poolsOfPure(row)
 
-/** 倒计时分色：余量充足绿 / 不足一天琥珀 / 已到期红 */
-const countdownTone = (sub: SubView): 'ok' | 'warn' | 'off' => {
-  if (sub.expiresAt === null || sub.expiresAt <= now.value) return 'off'
-  return sub.expiresAt - now.value < 86400000 ? 'warn' : 'ok'
-}
+/** 池视图标题（纯逻辑在 creditDisplay） */
+const poolsTitleOf = (row: CreditRow) => poolsTitleOfPure(row)
 
-/** 倒计时环的剩余占比：剩余时长 / 订阅总周期（starts_at 缺失时按窗口时长近似），夹在 0..1 */
-const countdownFraction = (sub: SubView): number => {
-  if (sub.expiresAt === null) return 0
-  const remain = Math.max(0, sub.expiresAt - now.value)
-  const total = sub.totalMs && sub.totalMs > 0
-    ? sub.totalMs
-    : (SUB_WINDOW_MS[sub.windowKey] || 30 * 86400000)
-  return Math.min(1, remain / total)
-}
+/** 剩余时长文案（纯逻辑在 creditDisplay；秒级时钟由页面传入） */
+const countdownText = (sub: SubView): string => countdownTextOf(sub, now.value)
 
-/** 余额令牌到期分色阈值：剩 30 分钟内转琥珀 */
-const TOKEN_WARN_MS = 30 * 60 * 1000
+/** 倒计时分色（纯逻辑在 creditDisplay；秒级时钟由页面传入） */
+const countdownTone = (sub: SubView): 'ok' | 'warn' | 'off' => countdownToneOf(sub, now.value)
+
+/** 倒计时环剩余占比（纯逻辑在 creditDisplay；秒级时钟由页面传入） */
+const countdownFraction = (sub: SubView): number => countdownFractionOf(sub, now.value)
 
 /**
- * 余额令牌（JWT）到期视图：读 extra.expires_at（后端从 exp 解出），
- * 配合秒级时钟算剩余文案与分色——>30min 绿、≤30min 琥珀、已过期红。
- *
- * <p>没有 expires_at（非 JWT 令牌）返回 at=null，模板不渲染徽章。</p>
+ * 余额令牌（JWT）到期视图（纯逻辑在 creditDisplay；秒级时钟由页面传入）
  */
-const tokenExpiryOf = (row: CreditRow): { at: number | null; text: string; tone: 'ok' | 'warn' | 'off' } => {
-  const at = Number(row.extra?.expires_at)
-  if (!Number.isFinite(at) || at <= 0) return { at: null, text: '', tone: 'ok' }
-  const remain = at - now.value
-  if (remain <= 0) return { at, text: '令牌已过期', tone: 'off' }
-  const pad = (n: number) => String(n).padStart(2, '0')
-  if (remain < 3600000) {
-    const totalSec = Math.floor(remain / 1000)
-    return { at, text: `令牌剩 ${pad(Math.floor(totalSec / 60))}:${pad(totalSec % 60)}`, tone: 'warn' }
-  }
-  const totalMin = Math.floor(remain / 60000)
-  const days = Math.floor(totalMin / 1440)
-  const clock = `${pad(Math.floor((totalMin % 1440) / 60))}:${pad(totalMin % 60)}`
-  const tone = remain < TOKEN_WARN_MS ? 'warn' : 'ok'
-  return { at, text: days > 0 ? `令牌剩 ${days}天 ${clock}` : `令牌剩 ${clock}`, tone }
-}
+const tokenExpiryOf = (row: CreditRow): { at: number | null; text: string; tone: 'ok' | 'warn' | 'off' } => tokenExpiryOfPure(row, now.value)
 
-/** 到期徽章的悬浮说明（完整到期时刻） */
-const tokenExpiryTitle = (row: CreditRow): string => {
-  const at = Number(row.extra?.expires_at)
-  return Number.isFinite(at) && at > 0 ? `余额令牌到期时间：${new Date(at).toLocaleString()}` : ''
-}
+/** 订阅视图归一（纯逻辑在 creditDisplay） */
+const subsOf = (row: CreditRow): SubView[] => subsOfPure(row)
 
-/**
- * 把后端 extra.subscriptions 归一成模板友好的订阅视图。
- *
- * <p>上游数值可能是字符串型金额，这里统一转数；limit 取不到时不画百分比条。
- * 没有该结构（或解析后为空）时返回空数组，模板回退到通用 metrics 徽章。</p>
- */
-const subsOf = (row: CreditRow): SubView[] => {
-  const subs = row.extra?.subscriptions
-  if (!Array.isArray(subs) || !subs.length) return []
-  const views: SubView[] = []
-  for (const raw of subs) {
-    if (!raw || typeof raw !== 'object') continue
-    const sub = raw as Record<string, any>
-    const usage = numOrNull(sub.usage)
-    const limit = numOrNull(sub.limit)
-    let remain = numOrNull(sub.remain)
-    if (remain === null && limit !== null && usage !== null) remain = limit - usage
-    if (remain === null && usage === null) continue
-    const status = String(sub.status || '').trim()
-    const statusKey = status.toLowerCase()
-    const expiresRaw = String(sub.expires_at || '')
-    const expiresAt = Number.isFinite(Date.parse(expiresRaw)) ? Date.parse(expiresRaw) : null
-    const startsRaw = String(sub.starts_at || '')
-    const startsAt = Number.isFinite(Date.parse(startsRaw)) ? Date.parse(startsRaw) : null
-    const windowKey = String(sub.window || '')
-    views.push({
-      name: String(sub.group || '订阅'),
-      status,
-      statusLabel: SUB_STATUS_LABELS[statusKey] || status,
-      statusTone: statusKey === '' || statusKey === 'active' ? 'ok' : statusKey === 'pending' ? 'warn' : 'off',
-      active: statusKey === '' || statusKey === 'active',
-      expires: expiresRaw,
-      expiresText: subExpiresText(expiresRaw),
-      expiresAt,
-      totalMs: expiresAt !== null && startsAt !== null && expiresAt > startsAt ? expiresAt - startsAt : null,
-      windowKey,
-      window: SUB_WINDOW_LABELS[windowKey] || '',
-      usage,
-      limit,
-      remain,
-      percent: percentOf(remain, limit),
-    })
-  }
-  return views
-}
+/** Coarena 专属视图归一（纯逻辑在 creditDisplay） */
+const coarenaViewOf = (row: CreditRow): CoarenaView | null => coarenaViewOfPure(row)
 
-/** Copilot 配额 sku → 展示名（未知 sku 原样展示） */
-const COPILOT_PLAN_LABELS: Record<string, string> = {
-  free_limited_copilot: 'Copilot Free',
-  copilot_pro: 'Copilot Pro',
-  copilot_pro_plus: 'Copilot Pro+',
-  copilot_business: 'Copilot Business',
-  copilot_enterprise: 'Copilot Enterprise',
-}
+/** Copilot 专属视图归一（纯逻辑在 creditDisplay） */
+const copilotViewOf = (row: CreditRow): CopilotView | null => copilotViewOfPure(row)
 
-/** Copilot 时刻字段（epoch 秒/毫秒都兼容）→ 「YYYY-MM-DD HH:mm」；解析不了返回空串 */
-const copilotTimeText = (value: unknown) => {
-  const n = Number(value)
-  if (!Number.isFinite(n) || n <= 0) return ''
-  const d = new Date(n > 1e12 ? n : n * 1000)
-  const pad = (x: number) => String(x).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
+/** 读数单位（纯逻辑在 creditDisplay） */
+const unitOf = (row: CreditRow) => unitOfPure(row)
 
-/** Copilot 单项配额视图 */
-interface CopilotQuotaView {
-  key: string
-  label: string
-  remaining: number | null
-  used: number | null
-  limit: number | null
-  /** 剩余占比（剩余/上限）；上限缺失（扁平形态）为 null，不画条 */
-  percent: number | null
-  /** 超支/用尽徽标文本（「超支 23」「已用完」）；正常为空串 */
-  overText: string
-}
+/** 套餐名（纯逻辑在 creditDisplay） */
+const planNameOf = (row: CreditRow): string => planNameOfPure(row)
 
-/** Coarena 套餐名（上游 plan 字段）→ 展示名 */
-const COARENA_PLAN_LABELS: Record<string, string> = {
-  free: '免费档（每日额度）',
-  paid: '付费档（credits）',
-  suspended: '已停用',
-}
+/** ModelScope 官网用量展示文本（纯逻辑在 creditDisplay） */
+const usageTextOf = (row: CreditRow): string => usageTextOfPure(row)
 
-/**
- * Coarena 专属视图（extra.mode=coarena）。
- *
- * <p>Coarena 的额度不是现金钱包而是「每日美元额度」：免费档每天给固定美元额度，
- * 用满后回 402 {@code payment_required}；买 credits 后余额在付费钱包里。
- * 因此这里分开呈现「当日额度窗口」与「付费余额」两段，不把两者混成一个余额。</p>
- */
-interface CoarenaView {
-  planLabel: string
-  /** 当日额度上限（美元）；上游没给时为 null，不画进度条 */
-  limit: number | null
-  /** 当日剩余额度（美元） */
-  remain: number | null
-  /** 今日已用（美元） */
-  used: number | null
-  /** 剩余占比（剩余/上限）；上限缺失为 null */
-  percent: number | null
-  /** 付费余额（美元） */
-  credits: number | null
-  /** 今日请求数 */
-  requests: number | null
-  /** 每分钟请求上限 */
-  rpm: number | null
-  /** 并发上限 */
-  concurrency: number | null
-  /** 额度重置时刻文本 */
-  resetText: string
-}
+/** OpenRouter 普通 Key 用量展示文本（纯逻辑在 creditDisplay） */
+const keyUsageTextOf = (row: CreditRow): string => keyUsageTextOfPure(row)
 
-/**
- * 把后端 extra 归一成 Coarena 额度视图。
- *
- * <p>后端已给 parts（当日剩余 / 今日已用）时走通用进度条，这里只补「每日额度上限 /
- * 重置时间 / 速率限制」这些没有余额语义的字段；没有 parts 时（上游只给已用），
- * 整段视图不出，避免把已用当余额画进度条。</p>
- */
-const coarenaViewOf = (row: CreditRow): CoarenaView | null => {
-  const extra = row.extra
-  if (!extra || extra.mode !== 'coarena') return null
-  if (row.remain === null || row.remain === undefined) return null
-  const limit = numOrNull(extra.usd_per_day)
-  const remain = Number(row.remain)
-  const used = numOrNull(extra.used_usd)
-  const planRaw = typeof extra.plan === 'string' ? extra.plan.trim() : ''
-  return {
-    planLabel: COARENA_PLAN_LABELS[planRaw] || planRaw,
-    limit,
-    remain: Number.isFinite(remain) ? remain : null,
-    used,
-    percent: percentOf(remain, limit),
-    credits: numOrNull(extra.credits_available_usd),
-    requests: numOrNull(extra.requests_today),
-    rpm: numOrNull(extra.requests_per_minute),
-    concurrency: numOrNull(extra.concurrency),
-    resetText: copilotTimeText(extra.resets_at),
-  }
-}
-
-/** Copilot 专属视图（extra.mode=copilot） */
-interface CopilotView {
-  planLabel: string
-  unit: string
-  quotas: CopilotQuotaView[]
-  resetText: string
-  expiresText: string
-}
-
-/**
- * 把后端 extra.quotas 归一成 Copilot 配额视图。
- *
- * <p>上游扁平形态（limited_user_quotas）只给剩余值，没有上限与已用——
- * 上限只在上游 429 响应头里出现过，采样器不为取上限烧配额；此时
- * percent 为 null，只展示剩余不画条。嵌套形态带 used / limit，可画
- * 进度条并算超支。解析后没有任何配额项时返回 null，模板回退通用 metrics。</p>
- */
-const copilotViewOf = (row: CreditRow): CopilotView | null => {
-  const extra = row.extra
-  if (!extra || extra.mode !== 'copilot') return null
-  const rawQuotas = Array.isArray(extra.quotas) ? extra.quotas : []
-  const quotas: CopilotQuotaView[] = []
-  for (const raw of rawQuotas) {
-    if (!raw || typeof raw !== 'object') continue
-    const q = raw as Record<string, any>
-    const remaining = numOrNull(q.remaining)
-    const used = numOrNull(q.used)
-    const limit = numOrNull(q.limit)
-    const over = used !== null && limit !== null ? used - limit : null
-    quotas.push({
-      key: String(q.key || ''),
-      label: String(q.label || q.key || '配额'),
-      remaining,
-      used,
-      limit,
-      percent: percentOf(remaining, limit),
-      overText: over !== null && over > 0 ? `超支 ${money(over)}` : remaining === 0 ? '已用完' : '',
-    })
-  }
-  if (!quotas.length) return null
-  const planRaw = typeof extra.plan === 'string' ? extra.plan.trim() : ''
-  return {
-    planLabel: COPILOT_PLAN_LABELS[planRaw] || planRaw,
-    unit: String(extra.unit || '次'),
-    quotas,
-    resetText: copilotTimeText(extra.reset_at),
-    expiresText: copilotTimeText(extra.expires_at),
-  }
-}
-
-/** 读数单位：extra.unit（如 sensenova 的 tokens）优先，其次币种码 */
-const unitOf = (row: CreditRow) => String(row.extra?.unit || row.currency || '')
-
-/** 套餐名（sensenova extra.plan）：对象取 name 字段，字符串原样；取不到返回空串 */
-const planNameOf = (row: CreditRow): string => {
-  const plan = row.extra?.plan as unknown
-  if (!plan) return ''
-  if (typeof plan === 'string') return plan.trim()
-  if (typeof plan === 'object') {
-    const name = (plan as Record<string, unknown>).name
-    if (typeof name === 'string' || typeof name === 'number') return String(name).trim()
-  }
-  return ''
-}
-
-/**
- * ModelScope 官网用量口径（extra.mode=usage）：上游只有当日调用数、没有额度上限，
- * 不能把已用当余额画进度条；这里拼出「5 次」这样的展示文本。
- *
- * <p>有限额时后端已给 parts（剩余 / 已用），走通用进度条，不再重复展示。</p>
- */
-const usageTextOf = (row: CreditRow): string => {
-  const extra = row.extra
-  if (!extra || extra.mode !== 'usage') return ''
-  if (row.remain !== null && row.remain !== undefined) return ''
-  const used = extra.current_usage_per_day
-  if (used === null || used === undefined || used === '') return ''
-  const unit = String(extra.unit || row.currency || '次')
-  return `${money(used)} ${unit}`.trim()
-}
-
-/**
- * OpenRouter 普通推理 Key 兜底口径（extra.mode=key-usage）：/api/v1/key 只返回
- * 本 Key 累计消费、没有 per-key 上限时算不出「剩余」，不能把消费当余额；
- * 这里拼出「1.23 USD」这样的展示文本，页面单独一行展示。
- *
- * <p>配了 per-key 上限时后端已给 parts（本 Key 剩余 / 已用），走通用进度条，不重复展示。</p>
- */
-const keyUsageTextOf = (row: CreditRow): string => {
-  const extra = row.extra
-  if (!extra || extra.mode !== 'key-usage') return ''
-  if (row.remain !== null && row.remain !== undefined) return ''
-  const used = extra.key_usage
-  if (used === null || used === undefined || used === '') return ''
-  return `${money(used)} ${row.currency || 'USD'}`.trim()
-}
-
-/** 通用参数芯片 */
-interface ExtraChip { label: string; value: string }
-
-/** 已被专属视图消费的 extra 键：不再重复出现在通用参数芯片里 */
-const EXTRA_CONSUMED_KEYS = new Set(['pools', 'pools_title', 'subscriptions', 'plan', 'unit', 'mode', 'window', 'coding_plan', 'current_usage_per_day', 'request_limit_per_day', 'key_usage', 'key_limit_remaining', 'expires_at', 'quotas', 'reset_at', 'refresh_in', 'usd_per_day', 'used_usd', 'requests_today', 'requests_per_minute', 'concurrency', 'credits_available_usd', 'credits_plan'])
-
-/**
- * 上游返回但我们没有专属视图的余额参数：压平成「键: 值」小芯片原样展示。
- *
- * <p>只取标量与一层对象（如 plan 里 name 之外的其余字段），数组不展开；
- * 最多 10 条，避免个别厂商的超长返回把详情卡撑爆。</p>
- */
-const extraChipsOf = (row: CreditRow): ExtraChip[] => {
-  const extra = row.extra
-  if (!extra || typeof extra !== 'object') return []
-  const chips: ExtraChip[] = []
-  const push = (label: string, value: unknown) => {
-    if (chips.length >= 10) return
-    if (value === null || value === undefined || value === '') return
-    if (typeof value === 'object') return
-    chips.push({ label, value: String(value) })
-  }
-  for (const [key, value] of Object.entries(extra as Record<string, unknown>)) {
-    if (EXTRA_CONSUMED_KEYS.has(key)) continue
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      for (const [k2, v2] of Object.entries(value as Record<string, unknown>)) push(`${key}.${k2}`, v2)
-    } else {
-      push(key, value)
-    }
-  }
-  return chips
-}
+/** 通用参数芯片归一（纯逻辑在 creditDisplay） */
+const extraChipsOf = (row: CreditRow): ExtraChip[] => extraChipsOfPure(row)
 
 /**
  * 每 Key 较上一采样点的余额变化（mask -> 差值）。
