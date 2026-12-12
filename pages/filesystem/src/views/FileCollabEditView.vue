@@ -105,8 +105,14 @@ async function loadDoc(rawId: unknown): Promise<void> {
   }
   loading.value = true;
   try {
-    // 壳启动期已预取（新标签页打开时并发拉取），命中即复用同一请求
-    const detail = await (consumePrefetchedCollab(id) ?? getFileCollab(id));
+    // 关键修复：office 的 hub 态在详情请求发起的同时立即发出（不再等详情返回），
+    // 否则预取落空时要等详情（大快照）回来才发 hub，串行两次 RTT。
+    // hub 与详情并行；详情先到、hub 后到也无影响，子组件拿到的只是进行中的 Promise。
+    const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
+    hubSeqPromise.value = getFileCollabHubState(id)
+      .then((state) => state.snapshotSeq ?? 0)
+      .catch(() => 0);
+    const detail = await detailRequest;
     if (token !== loadToken) return;
     if (detail.canWrite === false) {
       errorText.value = "当前账号没有该协同文档的编辑权限";
@@ -116,12 +122,6 @@ async function loadDoc(rawId: unknown): Promise<void> {
     doc.value = detail;
     snapshot.value = detail.snapshot ?? "";
     version.value = detail.version ?? 0;
-    if (detail.type === "excel" || detail.type === "word") {
-      // 与编辑器 chunk 下载并行；子组件 mount 时通常已拿到，省掉一次串行 RTT
-      hubSeqPromise.value = getFileCollabHubState(id)
-        .then((state) => state.snapshotSeq ?? 0)
-        .catch(() => 0);
-    }
   } catch (e) {
     if (token !== loadToken) return;
     errorText.value = (e as Error)?.message ?? "";
