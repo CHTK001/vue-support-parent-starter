@@ -96,92 +96,12 @@ import {
   remotePortOf,
   sortHosts as sortHostsPure,
   splitTags,
+  type Host,
   type PortItem,
   type SortMode,
 } from "./hostDisplay";
 
-export interface Host {
-  id: number;
-  serverHostName: string;
-  serverHostCode?: string | null;
-  serverHostAddress: string;
-  serverHostPort: number;
-  /** 是否开启 SSH（1 开启；未开启的主机不能用于安装/命令执行） */
-  serverHostSshEnabled?: number | null;
-  /** Agent 监听端口（表单可选字段，仅编辑弹窗使用） */
-  serverHostAgentPort?: number | null;
-  /** Docker 通道：CMD=docker CLI（默认），API=Docker Engine HTTP API */
-  serverHostDockerMode?: string | null;
-  /** Docker Engine API 地址（API 通道用，留空后端按 http://主机:2375 兜底） */
-  serverHostDockerApiUrl?: string | null;
-  serverHostOsType: string;
-  serverHostOsArch?: string | null;
-  serverHostOsVersion?: string | null;
-  serverHostCpuCores?: number | null;
-  serverHostMemoryMb?: number | null;
-  serverHostDiskGb?: number | null;
-  serverHostPublicIp?: string | null;
-  serverHostPrivateIp?: string | null;
-  serverHostStatus: number;
-  serverHostOnline: number;
-  serverHostCollectMode: string;
-  serverHostCollectEnabled?: number;
-  serverHostCollectInterval?: number;
-  serverHostLastCollectTime?: string | null;
-  /** CPU 使用率 %（最近一次采集/上报落库值） */
-  serverHostCpuUsage?: number | null;
-  /** 内存使用率 % */
-  serverHostMemUsage?: number | null;
-  /** 磁盘使用率 % */
-  serverHostDiskUsage?: number | null;
-  /** 磁盘读取速率 KB/s（最近一次采集落库值） */
-  serverHostDiskReadKbs?: number | null;
-  /** 磁盘写入速率 KB/s */
-  serverHostDiskWriteKbs?: number | null;
-  /** 网络接收速率 KB/s */
-  serverHostNetRxKbs?: number | null;
-  /** 网络发送速率 KB/s */
-  serverHostNetTxKbs?: number | null;
-  serverHostOnlineEnabled?: number;
-  serverHostOnlineInterval?: number;
-  serverHostDelayEnabled?: number;
-  serverHostDelayInterval?: number;
-  serverHostDelayMs?: number | null;
-  serverHostLastDelayTime?: string | null;
-  serverHostPorts?: string | null;
-  serverHostLastPortScanTime?: string | null;
-  serverHostAgentEnabled: number;
-  /** Agent 是否已安装（1 已装，由生命周期服务回写） */
-  serverHostAgentInstalled?: number | null;
-  /** Agent 版本号 */
-  serverHostAgentVersion?: string | null;
-  /** 最近一次 Agent 操作失败原因 */
-  serverHostAgentError?: string | null;
-  serverHostRemoteEnabled: number;
-  serverHostOnlineTime?: string;
-  /** 分组（后端字段 msserverGroupId） */
-  serverGroupId?: number | null;
-  /** 标签（后端字段 serverHostTags，逗号分隔） */
-  serverHostTags?: string | null;
-  /** 描述/备注（后端字段 serverHostDescription） */
-  serverHostDescription?: string | null;
-  /** 登录账号（瞬态，新增表单直接提交，不落库） */
-  serverHostAccount?: string | null;
-  /** 登录密码（瞬态） */
-  serverHostPassword?: string | null;
-  /** PEM 私钥（瞬态） */
-  serverHostPrivateKey?: string | null;
-  /** 认证类型标记（瞬态，password/key/none）：免密登录置 none，供后端 autoCreateIdentity 决定身份类型 */
-  serverHostAuthType?: string | null;
-  /** 远控协议（SSH/RDP/VNC，空表示按平台推断） */
-  serverHostRemoteProtocol?: string | null;
-  /** 远控端口（空表示按协议默认） */
-  serverHostRemotePort?: number | null;
-  /** 远控通道：GUACD 中转 / DIRECT 直连 */
-  serverHostRemoteMode?: string | null;
-  /** VNC 口令（落库 AES 加密，详情接口回显明文） */
-  serverHostVncPassword?: string | null;
-}
+export type { Host };
 
 export interface Group { id: number; serverGroupName: string; serverGroupColor?: string | null; }
 interface Identity { id: number; serverIdentityName: string; serverIdentityAuthType: string; serverIdentityUsername: string; serverIdentityRemark?: string; }
