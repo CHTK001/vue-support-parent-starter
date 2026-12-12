@@ -851,15 +851,28 @@
               <td>{{ item.expiresAt ? formatDateTime(item.expiresAt) : '永久' }}</td>
               <td>{{ item.lastUsedAt ? formatDateTime(item.lastUsedAt) : '—' }}</td>
               <td>
-                <button
+                <ReButton
                   v-if="item.enabled"
-                  type="button"
-                  class="dpv-appkey__act"
+                  layout="square"
+                  icon="CirclePause"
+                  tip="停用"
                   @click="disableAppKey(item)"
-                >
-                  停用
-                </button>
-                <button type="button" class="dpv-appkey__act is-danger" @click="removeAppKey(item)">删除</button>
+                />
+                <ReButton
+                  v-else
+                  layout="square"
+                  icon="Play"
+                  tip="启用"
+                  @click="enableAppKey(item)"
+                />
+                <ReButton
+                  layout="square"
+                  type="danger"
+                  icon="Delete"
+                  tip="删除"
+                  class="dpv-appkey__del"
+                  @click="removeAppKey(item)"
+                />
               </td>
             </tr>
           </tbody>
@@ -2627,7 +2640,7 @@ async function copySecret(): Promise<void> {
   }
 }
 
-/** 停用 appKey（可恢复，但当前后端未提供启用接口，提示要谨慎） */
+/** 停用 appKey（可再启用，入站推送会被直接拒绝） */
 async function disableAppKey(item: WebhookAppKey): Promise<void> {
   try {
     await message.confirm(
@@ -2646,6 +2659,17 @@ async function disableAppKey(item: WebhookAppKey): Promise<void> {
     await loadAppKeys()
   } catch (err) {
     message.error('停用失败：' + errorText(err))
+  }
+}
+
+/** 启用 appKey（恢复入站推送） */
+async function enableAppKey(item: WebhookAppKey): Promise<void> {
+  try {
+    await deviceApi.enableWebhookAppKey(item.id)
+    message.success('已启用')
+    await loadAppKeys()
+  } catch (err) {
+    message.error('启用失败：' + errorText(err))
   }
 }
 
@@ -4092,6 +4116,11 @@ onBeforeUnmount(() => {
   color: var(--el-text-color-primary);
   vertical-align: middle;
 }
+.dpv-appkey__table th:nth-child(7),
+.dpv-appkey__table td:nth-child(7) {
+  width: 96px;
+  white-space: nowrap;
+}
 .dpv-appkey__name {
   max-width: 180px;
   overflow: hidden;
@@ -4132,23 +4161,8 @@ onBeforeUnmount(() => {
 .dpv-appkey__state.is-off {
   color: var(--el-text-color-placeholder);
 }
-.dpv-appkey__act {
-  border: none;
-  background: none;
-  padding: 2px 6px;
-  font-size: 12px;
-  color: var(--el-color-primary);
-  cursor: pointer;
-  border-radius: 4px;
-}
-.dpv-appkey__act:hover {
-  background: var(--el-color-primary-light-9, var(--el-fill-color-light));
-}
-.dpv-appkey__act.is-danger {
-  color: var(--el-color-danger);
-}
-.dpv-appkey__act.is-danger:hover {
-  background: var(--el-color-danger-light-9, var(--el-fill-color-light));
+.dpv-appkey__del {
+  margin-left: 6px;
 }
 .dpv-appkey__secret {
   margin: 4px 0 12px;

@@ -338,6 +338,8 @@ export const deviceApi = {
     http.post("/webhook/appkeys").data(req).then(unwrap) as Promise<WebhookAppKey>,
   /** 停用 appKey */
   disableWebhookAppKey: (id: string) => http.post(`/webhook/appkeys/${id}/disable`).then(unwrap),
+  /** 启用 appKey（恢复已停用的入站推送） */
+  enableWebhookAppKey: (id: string) => http.post(`/webhook/appkeys/${id}/enable`).then(unwrap),
   /** 删除 appKey */
   deleteWebhookAppKey: (id: string) => http.delete(`/webhook/appkeys/${id}`).then(unwrap),
 
