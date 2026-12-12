@@ -25,32 +25,33 @@
       <ReButton @click="openVehicle()">新增车辆</ReButton>
     </div>
 
-    <el-table v-loading="loading" :data="vehicles" border>
-      <el-table-column prop="deviceVehiclePlateNo" label="车牌号" min-width="120" />
-      <el-table-column prop="deviceVehiclePlateColor" label="车牌颜色" width="100" />
-      <el-table-column prop="deviceVehicleType" label="车辆类型" width="110" />
-      <el-table-column prop="deviceVehicleOwnerName" label="车主" width="110" />
-      <el-table-column prop="deviceVehicleOwnerPhone" label="电话" width="130" />
-      <el-table-column label="名单" width="90">
-        <template #default="{ row }">{{ listTypeText(row.deviceVehicleListType) }}</template>
-      </el-table-column>
-      <el-table-column label="对应设备" min-width="160">
-        <template #default="{ row }">{{ deviceName(row.deviceVehicleDeviceId) }}</template>
-      </el-table-column>
-      <el-table-column prop="deviceVehicleBelonging" label="车牌所属" min-width="140" />
-      <el-table-column label="有效期" min-width="180">
-        <template #default="{ row }">
-          {{ row.deviceVehicleValidFrom || '—' }} ~ {{ row.deviceVehicleValidTo || '—' }}
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" width="190" fixed="right">
-        <template #default="{ row }">
-          <ReButton link type="primary" @click="openVehicle(row)">编辑</ReButton>
-          <ReButton link type="success" @click="openRenew(row)">续期</ReButton>
-          <ReButton link type="danger" @click="removeVehicle(row)">删除</ReButton>
-        </template>
-      </el-table-column>
-    </el-table>
+    <ReTable
+      :data="tableRows"
+      :columns="columns"
+      :loading="loading"
+      :pagination="false"
+      :toolbar="false"
+      :virtual-scroll="true"
+      :layout-table="{ fill: false, height: 520 }"
+      :settings="{ border: true }"
+      table-id="device-vehicles"
+      row-key="deviceVehicleId"
+    >
+      <template #col-listType="{ row }">
+        {{ listTypeText(row.deviceVehicleListType as string | undefined) }}
+      </template>
+      <template #col-device="{ row }">
+        {{ deviceName(row.deviceVehicleDeviceId as string | undefined) }}
+      </template>
+      <template #col-validity="{ row }">
+        {{ row.deviceVehicleValidFrom || '—' }} ~ {{ row.deviceVehicleValidTo || '—' }}
+      </template>
+      <template #col-actions="{ row }">
+        <ReButton layout="square" icon="Edit" tip="编辑车辆" aria-label="编辑车辆" type="primary" @click="openVehicle(row as Record<string, any>)" />
+        <ReButton layout="square" icon="Calendar" tip="续期" aria-label="续期" type="success" @click="openRenew(row as Record<string, any>)" />
+        <ReButton layout="square" icon="Delete" tip="删除车辆" aria-label="删除车辆" type="danger" @click="removeVehicle(row as Record<string, any>)" />
+      </template>
+    </ReTable>
 
     <el-dialog v-model="vehicleDialog.visible" :title="vehicleDialog.id ? '编辑车辆' : '新增车辆'" width="560px">
       <el-form :model="vehicleDialog.form" label-width="90px">
@@ -155,7 +156,7 @@
  * @author CH
  * @since 4.0.0.52
  */
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
 import { deviceApi } from '../api/deviceApi'
@@ -163,6 +164,8 @@ import { ReOption, ReFormItem } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReDatePicker from '@repo/ui/re-date-picker'
 import ReErrorBar from '@repo/ui/re-error-bar'
+import ReTable from '@repo/ui/re-table'
+import type { ReTableColumn } from '@repo/ui/re-table'
 
 const loading = ref(false)
 const saving = ref(false)
@@ -172,6 +175,23 @@ const keyword = ref('')
 const deviceFilter = ref('')
 const vehicles = ref<Record<string, any>[]>([])
 const deviceOptions = ref<Array<{ value: string; label: string }>>([])
+
+/** 全量行经 ReTable 统一宽类型入口；与原 el-table 同一份数据，不做分页截断 */
+const tableRows = computed(() => vehicles.value as unknown as Array<Record<string, unknown>>)
+
+/** 列定义与原 el-table 逐列对齐；操作列三枚方形按钮固定 150px */
+const columns: ReTableColumn[] = [
+  { prop: 'deviceVehiclePlateNo', label: '车牌号', minWidth: 120 },
+  { prop: 'deviceVehiclePlateColor', label: '车牌颜色', width: 100 },
+  { prop: 'deviceVehicleType', label: '车辆类型', width: 110 },
+  { prop: 'deviceVehicleOwnerName', label: '车主', width: 110 },
+  { prop: 'deviceVehicleOwnerPhone', label: '电话', width: 130 },
+  { prop: 'listType', label: '名单', slot: 'listType', width: 90 },
+  { prop: 'device', label: '对应设备', slot: 'device', minWidth: 160 },
+  { prop: 'deviceVehicleBelonging', label: '车牌所属', minWidth: 140 },
+  { prop: 'validity', label: '有效期', slot: 'validity', minWidth: 180 },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 150, fixed: 'right', align: 'right' },
+]
 
 const vehicleDialog = reactive<{
   visible: boolean
