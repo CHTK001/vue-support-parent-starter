@@ -26,31 +26,38 @@
         <ReButton :loading="matLoading" @click="loadMaterialized">重新加载</ReButton>
       </div>
       <div class="member-head">注解声明点（@MaterializedRoute / @MaterializedRefresh）</div>
-      <el-table :data="matRoutes" border size="small">
-        <el-table-column label="类" prop="className" min-width="280" show-overflow-tooltip />
-        <el-table-column label="方法" min-width="140">
-          <template #default="{ row }">{{ row.classLevel ? "（类级）" : row.method }}</template>
-        </el-table-column>
-        <el-table-column label="注解" min-width="200">
-          <template #default="{ row }">
-            <ReTag v-for="a in row.annotations" :key="a" size="small" class="detail-tag">{{ a }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="阈值" width="90">
-          <template #default="{ row }">{{ row.threshold ?? "默认" }}</template>
-        </el-table-column>
-        <el-table-column label="指定源库" min-width="120">
-          <template #default="{ row }">{{ row.dataSource || "上下文/master" }}</template>
-        </el-table-column>
-      </el-table>
+      <ReTable
+        :data="routeRows"
+        :columns="routeColumns"
+        :loading="matLoading"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 520 }"
+        :settings="{ border: true, size: 'small' }"
+        table-id="ds-materialized-routes"
+      >
+        <template #col-method="{ row }">{{ row.classLevel ? "（类级）" : row.method }}</template>
+        <template #col-annotations="{ row }">
+          <ReTag v-for="a in (row.annotations as string[])" :key="a" size="small" class="detail-tag">{{ a }}</ReTag>
+        </template>
+        <template #col-threshold="{ row }">{{ row.threshold ?? "默认" }}</template>
+        <template #col-dataSource="{ row }">{{ row.dataSource || "上下文/master" }}</template>
+      </ReTable>
       <div class="member-head">
         物化缓存数据源（按前缀 {{ matConfig.cacheDataSourcePrefix }} 命中；未列出的名字路由时回落源库）
       </div>
-      <el-table :data="matCaches" border size="small">
-        <el-table-column label="数据源名" prop="name" min-width="200" />
-        <el-table-column label="缓存键" prop="cacheKey" min-width="160" />
-        <el-table-column label="实现类" prop="dataSourceClass" min-width="260" show-overflow-tooltip />
-      </el-table>
+      <ReTable
+        :data="cacheRows"
+        :columns="cacheColumns"
+        :loading="matLoading"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 520 }"
+        :settings="{ border: true, size: 'small' }"
+        table-id="ds-materialized-caches"
+      />
     </template>
     <ReEmpty v-else-if="!matLoading"
       :description="matConfig === null ? '未取到物理化配置（后端未启用或接口异常）' : '后端未启用 SQL 物理化（plugin.datasource.materialized.enabled=false）'" />
@@ -68,8 +75,8 @@
  * @author CH
  * @since 4.0.0.51
  */
-import { onMounted, ref, watch } from "vue";
-import { ElAlert, ElButton, ElEmpty, ElMessage, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { onMounted, ref, watch, computed } from "vue";
+import { ElMessage } from "element-plus";
 import {
   fetchMaterializedConfig,
   listMaterializedCaches,
@@ -85,12 +92,34 @@ import { ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const { activeTab } = useDsHubCore();
 
 const matConfig = ref<MaterializedConfig | null>(null);
 const matRoutes = ref<MaterializedRoutePoint[]>([]);
 const matCaches = ref<MaterializedCache[]>([]);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份盘点数据，不做分页截断） */
+const routeRows = computed(() => matRoutes.value as unknown as Array<Record<string, unknown>>);
+const cacheRows = computed(() => matCaches.value as unknown as Array<Record<string, unknown>>);
+
+/** 注解声明点列定义与原 el-table 逐列对齐 */
+const routeColumns: ReTableColumn[] = [
+  { prop: "className", label: "类", minWidth: 280, showOverflowTooltip: true },
+  { prop: "method", label: "方法", slot: "method", minWidth: 140 },
+  { prop: "annotations", label: "注解", slot: "annotations", minWidth: 200 },
+  { prop: "threshold", label: "阈值", slot: "threshold", width: 90 },
+  { prop: "dataSource", label: "指定源库", slot: "dataSource", minWidth: 120 },
+];
+
+/** 物化缓存数据源列定义与原 el-table 逐列对齐 */
+const cacheColumns: ReTableColumn[] = [
+  { prop: "name", label: "数据源名", minWidth: 200 },
+  { prop: "cacheKey", label: "缓存键", minWidth: 160 },
+  { prop: "dataSourceClass", label: "实现类", minWidth: 260, showOverflowTooltip: true },
+];
 const matLoading = ref(false);
 const matRefreshing = ref(false);
 let matLoaded = false;
