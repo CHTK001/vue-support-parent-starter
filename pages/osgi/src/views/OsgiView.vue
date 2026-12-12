@@ -44,6 +44,19 @@ import ReTab from "@repo/ui/re-tab";
 import ReTag from "@repo/ui/re-tag";
 import { ReOption } from "@repo/ui/re-kit";
 import OsgiArchGraph from "../components/OsgiArchGraph.vue";
+import {
+  formatProps,
+  groupServicesByPackage,
+  isBatchProtected,
+  isInfrastructure,
+  isInfrastructureName,
+  isSystem,
+  jarFlag as jarFlagPure,
+  markEffectiveServices,
+  matchFilter as matchFilterPure,
+  stateLevel,
+  stateTagType,
+} from "./osgiDisplay";
 import { stateColor, stateText } from "../utils/osgiState";
 import {
   OsgiError,
@@ -973,29 +986,9 @@ const liveBundleNames = computed(() => new Set(rows.value.map(row => row.symboli
  * @param jar 车辆段文件
  * @return 标记文本与语气；正常文件返回 null
  */
+/** 车辆段文件异常标记（纯逻辑在 osgiDisplay；框架 live 集合由页面传入） */
 function jarFlag(jar: OsgiJar): { text: string; tone: "warning" | "danger" | "info"; tip: string } | null {
-  if (jar.installed && (!jar.symbolicName || !liveBundleNames.value.has(jar.symbolicName))) {
-    return {
-      text: "清单失配",
-      tone: "warning",
-      tip: "框架报告该文件已安装，但 bundle 清单中找不到对应符号名，请刷新或核对框架状态",
-    };
-  }
-  if (!jar.installed && !jar.symbolicName) {
-    return {
-      text: "无法识别",
-      tone: "danger",
-      tip: "该文件读不出符号名（可能不是 OSGi bundle 或已损坏），不会被框架加载",
-    };
-  }
-  if (!jar.installed && jar.symbolicName && liveBundleNames.value.has(jar.symbolicName)) {
-    return {
-      text: "重名副本",
-      tone: "info",
-      tip: `同名插件 ${jar.symbolicName} 已在框架中，这是多余的旧版本文件，确认后可删除`,
-    };
-  }
-  return null;
+  return jarFlagPure(jar, liveBundleNames.value);
 }
 
 /** 正在安装的部署目录文件名（"" 空闲） */
@@ -1034,49 +1027,13 @@ async function installJar(jar: OsgiJar): Promise<void> {
  * <p>后端按 ranking 降序返回；同类型第一条即生效服务，页面用徽标把这个
  * 语义显式表达出来，而不是让用户从一列同类型登记里猜。</p>
  */
-const serviceRows = computed(() => {
-  const bestByType = new Map<string, number>();
-  for (const svc of services.value) {
-    const best = bestByType.get(svc.type);
-    if (best === undefined || svc.ranking > best) {
-      bestByType.set(svc.type, svc.ranking);
-    }
-  }
-  const markedTypes = new Set<string>();
-  return services.value.map(svc => {
-    const effective = bestByType.get(svc.type) === svc.ranking && !markedTypes.has(svc.type);
-    if (effective) {
-      markedTypes.add(svc.type);
-    }
-    return { svc, effective };
-  });
-});
+/** 服务登记视图（纯逻辑在 osgiDisplay） */
+const serviceRows = computed(() => markEffectiveServices(services.value));
 
 /** 服务总线搜索词（匹配接口全名、实现类、PID） */
 const serviceSearch = ref("");
 /** 服务总线按包分组：接口一多必须分组才能定位 */
-const serviceGrouped = computed(() => {
-  const kw = serviceSearch.value.trim().toLowerCase();
-  const hit = kw
-    ? serviceRows.value.filter(
-        ({ svc }) =>
-          svc.type.toLowerCase().includes(kw) ||
-          (svc.implClass ?? "").toLowerCase().includes(kw) ||
-          (svc.pid ?? "").toLowerCase().includes(kw),
-      )
-    : serviceRows.value;
-  const map = new Map<string, typeof hit>();
-  for (const row of hit) {
-    const idx = row.svc.type.lastIndexOf(".");
-    const pkg = idx > 0 ? row.svc.type.slice(0, idx) : "（默认包）";
-    const list = map.get(pkg);
-    if (list) list.push(row);
-    else map.set(pkg, [row]);
-  }
-  return [...map.entries()]
-    .map(([pkg, rows]) => ({ pkg, rows }))
-    .sort((a, b) => b.rows.length - a.rows.length || a.pkg.localeCompare(b.pkg));
-});
+const serviceGrouped = computed(() => groupServicesByPackage(serviceRows.value, serviceSearch.value));
 
 /**
  * 复制服务接口全名到剪贴板（排查时高频动作）。
@@ -1118,20 +1075,7 @@ function toggleService(svc: OsgiService): void {
   serviceOpenId.value = serviceOpenId.value === svc.osgiServiceId ? null : svc.osgiServiceId;
 }
 
-/**
- * 服务属性格式化为可读 JSON；空属性给明确提示，不显示成空白。
- *
- * @param props 服务属性
- * @return 展示文本
- */
-function formatProps(props: Record<string, unknown>): string {
-  if (!props || !Object.keys(props).length) {
-    return "（无属性）";
-  }
-  return JSON.stringify(props, null, 2);
-}
-
-/** 桥接定义明细面板是否展开 */
+// 桥接定义明细面板是否展开
 const defsOpen = ref(false);
 /** 已注册服务类型明细面板是否展开 */
 const svcTypesOpen = ref(false);
@@ -1142,134 +1086,9 @@ const definitions = computed(() => snapshot.value?.definitions ?? []);
 /** 已注册服务类型清单（统计 registeredServiceTypes，空安全） */
 const registeredServiceTypes = computed(() => stats.value?.registeredServiceTypes ?? []);
 
-/**
- * 是否为框架系统 bundle。系统 bundle 不可停止/卸载/升级，界面上只展示。
- *
- * @param row bundle
- * @return 系统 bundle 返回 true
- */
-function isSystem(row: OsgiBundle): boolean {
-  return row.bundleId === 0;
-}
-
-/**
- * 基础设施 bundle 的符号名（精确匹配）。
- *
- * <p>这些 bundle 提供 OSGi shell、SSH 通道或 native 能力，批量启停/卸载
- * 一旦误选会直接让插件运行时或远程运维通道失效，因此不进入批量选择集合。</p>
- */
-const INFRASTRUCTURE_SYMBOLIC_NAMES = new Set(["native-rdp-spi"]);
-
-/**
- * 基础设施 bundle 的符号名前缀（Gogo / SSHD / native 等）。
- */
-const INFRASTRUCTURE_SYMBOLIC_PREFIXES = [
-  "org.apache.felix.framework",
-  "org.apache.felix.gogo.",
-  "org.apache.sshd.",
-  "native-",
-];
-
-/**
- * 按符号名判断是否为基础设施 bundle。
- *
- * @param symbolicName bundle 符号名
- * @return 基础设施 bundle 返回 true
- */
-function isInfrastructureName(symbolicName: string): boolean {
-  const name = (symbolicName || "").toLowerCase();
-  if (!name) {
-    return false;
-  }
-  if (INFRASTRUCTURE_SYMBOLIC_NAMES.has(name)) {
-    return true;
-  }
-  return INFRASTRUCTURE_SYMBOLIC_PREFIXES.some(prefix => name === prefix || name.startsWith(prefix));
-}
-
-/**
- * 是否为基础设施 bundle。
- *
- * @param row bundle
- * @return 基础设施 bundle 返回 true
- */
-function isInfrastructure(row: OsgiBundle): boolean {
-  return isInfrastructureName(row.symbolicName);
-}
-
-/**
- * 是否禁止进入批量操作集合（系统 bundle + 基础设施 bundle）。
- *
- * @param row bundle
- * @return 禁止批量操作返回 true
- */
-function isBatchProtected(row: OsgiBundle): boolean {
-  return isSystem(row) || isInfrastructure(row);
-}
-
-/**
- * 状态筛选匹配。
- *
- * @param row bundle
- * @return 命中当前筛选返回 true
- */
+/** 状态筛选匹配（纯逻辑在 osgiDisplay；当前筛选键由页面传入） */
 function matchFilter(row: OsgiBundle): boolean {
-  const key = filterState.value;
-  if (key === "all") {
-    return true;
-  }
-  if (key === "transition") {
-    return row.state === "STARTING" || row.state === "STOPPING";
-  }
-  if (key === "stopped") {
-    return !["ACTIVE", "RESOLVED", "STARTING", "STOPPING"].includes(row.state);
-  }
-  return row.state === key;
-}
-
-/**
- * 状态 → 电平（0–10），LED 电平灯条与数字读数共用这一口径。
- *
- * <p>与状态配色一致：卸载为 0，安装为低位，解析/停止中为中位，
- * 启动中过半，运行中满格。</p>
- *
- * @param state OSGi bundle 状态
- * @return 电平值
- */
-function stateLevel(state: string): number {
-  const map: Record<string, number> = {
-    UNINSTALLED: 0,
-    INSTALLED: 3,
-    RESOLVED: 4,
-    STOPPING: 5,
-    STARTING: 6,
-    ACTIVE: 8,
-  };
-  return map[state] ?? 2;
-}
-
-/**
- * 状态标签色（固定口径）：
- * INSTALLED=info、RESOLVED=primary、STARTING=warning、ACTIVE=success、
- * STOPPING=primary-light、UNINSTALLED=danger。
- *
- * @param state OSGi bundle 状态
- * @return ReTag 类型
- */
-function stateTagType(state: string): "primary" | "success" | "warning" | "info" | "danger" {
-  switch (state) {
-    case "ACTIVE":
-      return "success";
-    case "STARTING":
-      return "warning";
-    case "RESOLVED":
-    case "STOPPING":
-      return "primary";
-    case "UNINSTALLED":
-      return "danger";
-    default:
-      return "info";
-  }
+  return matchFilterPure(row, filterState.value);
 }
 
 /**
