@@ -649,9 +649,23 @@ const cards = computed<ReidCard[]>(() => {
 });
 
 /** 空态标题。 */
-const blankTitle = computed(() =>
-  activeTab.value === "hit" ? "还没有检索结果" : "暂无观测记录",
-);
+const blankTitle = computed(() => {
+  if (activeTab.value === "hit") return "还没有检索结果";
+  if (recordKeyword.value.trim() || recordCrossOnly.value) return "没有符合筛选的记录";
+  if (!observations.value.length) return "暂无观测记录";
+  return "暂无观测记录";
+});
+
+/** 空态说明。 */
+const blankDesc = computed(() => {
+  if (activeTab.value === "hit") {
+    return "上传一张人脸照片后点「检索记录」，命中的记录会出现在这里";
+  }
+  if (recordKeyword.value.trim() || recordCrossOnly.value) {
+    return "清空关键词或切回「全部记录」即可看到全部分组记录";
+  }
+  return "上传一帧监控画面并观测后，人员记录会自动落库";
+});
 
 /**
  * 导出当前右栏列表为 CSV。
@@ -700,13 +714,6 @@ function exportCsv(): void {
   message.success(`已导出 ${rows.length} 条`);
 }
 
-/** 空态说明。 */
-const blankDesc = computed(() =>
-  activeTab.value === "hit"
-    ? "上传一张人脸照片后点「检索记录」，命中的记录会出现在这里"
-    : "上传一帧监控画面并观测后，人员记录会自动落库",
-);
-
 /**
  * 时间格式化：日期 + 时分秒，跨天轨迹不再只剩 HH:mm:ss 误导。
  *
@@ -734,6 +741,18 @@ function toEpoch(value?: string | number | null): number {
   if (value == null) return 0;
   const d = new Date(String(value).replace('T', ' '));
   return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+/**
+ * 缩略图地址收敛：后端 thumbnail 可能是裸 base64 或 data URL，统一成 data URL 供 img.src。
+ *
+ * @param raw 后端 thumbnail 原值
+ * @returns 可直接给 img.src 的地址；空返回空串
+ */
+function thumbnailSrc(raw?: string | null): string {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  return s.startsWith("data:") || s.startsWith("http") || s.startsWith("blob:") ? s : `data:image/jpeg;base64,${s}`;
 }
 
 /**
@@ -807,11 +826,6 @@ function setMode(next: Mode) {
   if (next === "search") {
     activeTab.value = "hit";
   }
-}
-
-/** 切换模式（面板底部入口兼容）。 */
-function switchMode() {
-  setMode(mode.value === "observe" ? "search" : "observe");
 }
 
 /**
@@ -1059,46 +1073,37 @@ onUnmounted(() => {
 
 <style scoped>
 /* ============================================================================
-   与人脸识别页（FaceSearchPage）同一套骨架与令牌：
+   与人脸识别页（FaceSearchPage）同一套骨架：
    - 左侧舞台 flex:1、右侧面板固定 400px、整体 24px 内边距
-   - 身份色沿用橙/青双色（--reid-brand / --reid-accent），与 .fs-* 一一对应
+   - 身份色只用 koi 令牌（--brand-* / --status-* / --bg-* / --text-*），
+     不再页面私设橙青 hex；明暗两套由 tokens.css 自动跟随
    - 卡片与容器不加投影，层次由 1px 边框 + 留白表达
    ============================================================================ */
 .reid-root {
-  --reid-brand: #f97316;
-  --reid-brand-2: #fb923c;
-  --reid-accent: #06b6d4;
-  --reid-accent-2: #14b8a6;
+  --reid-brand: var(--brand-500);
+  --reid-brand-2: var(--brand-400);
+  --reid-accent: var(--brand-500);
+  --reid-accent-2: var(--brand-600);
+  --reid-warning: var(--status-warning);
 
-  --reid-bg: var(--el-bg-color);
-  --reid-card: var(--el-bg-color);
-  --reid-text: var(--el-text-color-primary);
-  --reid-muted: var(--el-text-color-secondary);
-  --reid-border: var(--el-border-color-lighter);
-  --reid-hover: var(--el-fill-color-light);
+  --reid-bg: var(--bg-container);
+  --reid-card: var(--bg-container);
+  --reid-text: var(--text-primary);
+  --reid-muted: var(--text-secondary);
+  --reid-border: var(--border-default);
+  --reid-hover: var(--bg-hover);
   --reid-radius: var(--el-radius-lg, 12px);
   /* 小件（卡片/角标）与 FaceSearchPage 的 --fs-radius-sm 同档：
      那边两张半径令牌都取 lg，这里保持一致，避免卡片比人脸页更「方」 */
   --reid-radius-sm: var(--el-radius-lg, 12px);
   /* 悬浮层投影：与人脸页 .fs-found 同口径，从正文色派生，深色下自动变暗 */
-  --reid-shadow: 0 10px 30px -10px color-mix(in srgb, var(--el-text-color-primary) 22%, transparent);
+  --reid-shadow: 0 10px 30px -10px color-mix(in srgb, var(--text-primary) 22%, transparent);
 
   position: relative;
   height: 100%;
   overflow: hidden;
   background: var(--reid-bg);
   color: var(--reid-text);
-}
-
-/* 暗色身份色：与人脸页一致，橙/青在深底上用更亮的一档，否则检测框发闷。
-   注意不能写 `:global(html.dark) .reid-root` —— Vue SFC 编译后只剩裸 `html.dark`，
-   `.reid-root` 被吞掉，覆盖静默失效（同 FaceSearchPage.vue 的坑）。 */
-html.dark .reid-root {
-  --reid-brand: #fb923c;
-  --reid-brand-2: #fdba74;
-  --reid-accent: #22d3ee;
-  --reid-accent-2: #2dd4bf;
-  --reid-shadow: 0 14px 36px -10px color-mix(in srgb, var(--el-text-color-primary) 22%, transparent);
 }
 
 .reid-body {
@@ -1541,7 +1546,6 @@ html.dark .reid-root {
   border-radius: var(--reid-radius-sm);
   border: 1px solid var(--reid-border);
   background: var(--reid-card);
-  cursor: pointer;
   outline: none;
   /* 渲染级虚拟化：检索命中多时（topK 由后端定），视口外的卡片跳过布局与绘制 */
   content-visibility: auto;
@@ -1552,13 +1556,30 @@ html.dark .reid-root {
     border-color var(--el-transition-duration-fast, 0.2s) ease;
 }
 
-.reid-card:focus-visible {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+/* 卡片是纯展示（无点击语义）：悬停只给轻投影，不再假装可点 */
+.reid-card:hover {
+  box-shadow: var(--reid-shadow);
 }
 
-.reid-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--reid-shadow);
+.reid-card-body {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.reid-card-thumb {
+  flex: 0 0 56px;
+  width: 56px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: var(--reid-radius-sm);
+  border: 1px solid var(--reid-border);
+  background: var(--reid-hover);
+}
+
+.reid-card-main {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* 跨镜轨迹用主橙描边：扫一眼就能挑出「跨摄像头出现过的人」 */
@@ -1584,7 +1605,7 @@ html.dark .reid-root {
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 4px;
-  background: var(--reid-brand-soft, rgba(255, 122, 0, 0.12));
+  background: var(--bg-hover);
   color: var(--reid-brand);
   font-size: 11px;
   font-weight: 700;
@@ -1593,14 +1614,14 @@ html.dark .reid-root {
 /* 不合规 / 未命中：整张卡片降权，并把原因写清楚 */
 .reid-card.is-invalid {
   border-style: dashed;
-  border-color: var(--reid-warning, #e6a23c);
+  border-color: var(--reid-warning);
 }
 
 .reid-card-reason {
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--reid-warning, #e6a23c);
+  color: var(--reid-warning);
 }
 
 /* 分流类型标签：人脸识别（绿）/ 重识别（灰蓝） */
@@ -1695,18 +1716,43 @@ html.dark .reid-root {
   line-height: 1.7;
 }
 
-.reid-cta {
-  height: 50px;
-  border: none;
-  border-radius: var(--el-radius-full, 9999px);
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--el-color-white);
-  background: linear-gradient(135deg, var(--reid-accent-2), var(--reid-accent));
+/* 记录筛选条：关键词占满，跨镜分段靠右 */
+.reid-filters {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
-.reid-cta:disabled {
-  opacity: 0.5;
+.reid-filter-keyword {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 首载骨架：与真实卡片同盒形（独立类名，不冒充真卡） */
+.reid-skeleton-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 92px;
+}
+
+.reid-skeleton {
+  border-radius: 6px;
+  background: var(--reid-hover);
+}
+
+.reid-skeleton.sk-line {
+  height: 14px;
+  width: 100%;
+}
+
+.reid-skeleton.sk-short {
+  width: 55%;
+}
+
+/* 换图槽：操作条里的紧凑入口（本身就是上传槽，不再叠一层按钮） */
+.reid-change-slot {
+  flex: 0 0 auto;
 }
 
 .reid-panel-hint {
@@ -1736,7 +1782,7 @@ html.dark .reid-root {
 }
 
 /* 模型未配齐的门禁提示：与人脸页 .fs-gate 同一套语言（图标 + 标题 + 说明 +
-   跳转入口），配色取告警语义色而非品牌橙 —— 这里是「缺配置」，不是检测标记。 */
+   跳转入口），配色取告警语义色而非品牌色 —— 这里是「缺配置」，不是检测标记。 */
 .reid-gate {
   margin-top: 12px;
   display: flex;
@@ -1744,16 +1790,16 @@ html.dark .reid-root {
   gap: 8px;
   padding: 10px 12px;
   text-align: left;
-  border: 1px solid var(--el-color-warning-light-5, #e6a23c);
+  border: 1px solid var(--status-warning);
   border-radius: var(--reid-radius);
-  background: var(--el-color-warning-light-9, #fdf6ec);
-  color: var(--el-text-color-primary);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .reid-gate > .el-icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--el-color-warning, #e6a23c);
+  color: var(--status-warning);
 }
 
 .reid-gate-title {
@@ -1769,7 +1815,24 @@ html.dark .reid-root {
   color: var(--reid-muted);
 }
 
-.reid-hidden {
-  display: none;
+/* 窄屏：面板收窄 + 分组条换行，分段控件不被挤没 */
+@media (max-width: 1100px) {
+  .reid-body {
+    gap: 14px;
+    padding: 14px;
+  }
+
+  .reid-panel {
+    width: 340px;
+    flex-basis: 340px;
+  }
+
+  .reid-group {
+    flex-wrap: wrap;
+  }
+
+  .reid-group-hint {
+    display: none;
+  }
 }
 </style>

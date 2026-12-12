@@ -30,11 +30,7 @@
             人脸属敏感个人信息，且底库常在投屏/录屏演示场景下打开；
             以前缩略图无条件渲染，只做了身份证脱敏，图是完全敞开的。
           -->
-          <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
-            class="lib-privacy-switch">
-            <template #active><el-icon><View /></el-icon></template>
-            <template #inactive><el-icon><Hide /></el-icon></template>
-          </el-switch>
+          <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人脸图显示" />
           <span class="lib-privacy-hint">{{ showFaces ? '人脸图已显示' : '人脸图已隐藏' }}</span>
           <button type="button" class="il-btn" :disabled="loading" @click="load(page)">
             <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
@@ -66,11 +62,7 @@
         <template v-if="!canEnroll"> · 模型未配置或未注册，登记入口暂不可用</template>
       </span>
       <div class="lib-tools">
-        <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
-          class="lib-privacy-switch">
-          <template #active><el-icon><View /></el-icon></template>
-          <template #inactive><el-icon><Hide /></el-icon></template>
-        </el-switch>
+        <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人脸图显示" />
         <span class="lib-privacy-hint">{{ showFaces ? '人脸图已显示' : '人脸图已隐藏' }}</span>
         <button type="button" class="il-btn il-btn--sm" :disabled="loading" @click="load(page)">
           <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
@@ -922,6 +914,7 @@ import type { ReTableColumn, ReTableLoadParams, RePageResult } from '@repo/ui/re
 import ReDialog from '@repo/ui/re-dialog'
 import ReButton from '@repo/ui/re-button'
 import ReButtonGroup from '@repo/ui/re-button-group'
+import ReSegmented from '@repo/ui/re-segmented'
 import type { FaceCompareResult, FaceIdentifyResult, FaceRuntimeConfig } from '@/services/modules/face.api'
 import { apiService } from '@/services/ApiService'
 import { useFaceRegistry, ageBucket, maskIdCard, normalizeGroupName, type FaceRecord } from '@/composables/useFaceRegistry'
@@ -1082,6 +1075,14 @@ const authImages = createAuthImageLoader()
  */
 const SHOW_FACES_KEY = 'face_library_show_faces'
 const showFaces = ref<boolean>(readShowFacesPref())
+const SHOW_FACES_OPTIONS = [
+  { label: '显示', value: true },
+  { label: '隐藏', value: false },
+]
+const showFacesModel = computed({
+  get: () => showFaces.value,
+  set: (v: string | number | boolean) => { showFaces.value = v === true },
+})
 
 function readShowFacesPref(): boolean {
   try {

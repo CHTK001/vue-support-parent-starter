@@ -19,11 +19,7 @@
       <template #actions>
         <div class="lib-tools">
           <!-- 隐私显示开关（口径同人脸底库：默认关闭 = 全部不预览；人员照片同属敏感个人信息） -->
-          <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
-            class="lib-privacy-switch">
-            <template #active><el-icon><View /></el-icon></template>
-            <template #inactive><el-icon><Hide /></el-icon></template>
-          </el-switch>
+          <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人员照片显示" />
           <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
           <button type="button" class="il-btn" :disabled="loading" @click="load">
             <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
@@ -48,11 +44,7 @@
         <template v-if="!available"> · 模型未就绪，登记入口暂不可用</template>
       </span>
       <div class="lib-tools">
-        <el-switch v-model="showFaces" inline-prompt active-text="显示" inactive-text="隐藏"
-          class="lib-privacy-switch">
-          <template #active><el-icon><View /></el-icon></template>
-          <template #inactive><el-icon><Hide /></el-icon></template>
-        </el-switch>
+        <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人员照片显示" />
         <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
         <button type="button" class="il-btn il-btn--sm" :disabled="loading" @click="load">
           <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
@@ -431,6 +423,7 @@ import { message } from '@repo/core'
 import ReDialog from '@repo/ui/re-dialog'
 import ReButton from '@repo/ui/re-button'
 import ReButtonGroup from '@repo/ui/re-button-group'
+import ReSegmented from '@repo/ui/re-segmented'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
@@ -514,6 +507,14 @@ const selected = ref<Set<string>>(new Set())
  */
 const SHOW_FACES_KEY = 'reid_library_show_faces'
 const showFaces = ref<boolean>(readShowFacesPref())
+const SHOW_FACES_OPTIONS = [
+  { label: '显示', value: true },
+  { label: '隐藏', value: false },
+]
+const showFacesModel = computed({
+  get: () => showFaces.value,
+  set: (v: string | number | boolean) => { showFaces.value = v === true },
+})
 
 function readShowFacesPref(): boolean {
   try {
