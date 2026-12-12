@@ -54,8 +54,15 @@ const allItems = computed(() => {
 
 const items = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
-  if (!kw) return allItems.value
-  return allItems.value.filter(
+  // 搜索跨分组：节点组下搜「泵」应命中设备泵，不要因为当前分组就报 0 卡
+  const pool = kw
+    ? [
+        ...NODE_MODEL_OPTIONS.map((item) => ({ ...item, group: 'node' as const, ports: [] as string[], params: [] as string[] })),
+        ...EQUIPMENT_MODEL_OPTIONS.map((item) => ({ ...item, group: 'equipment' as const })),
+      ]
+    : allItems.value
+  if (!kw) return pool
+  return pool.filter(
     (item) =>
       item.label.toLowerCase().includes(kw) ||
       item.value.toLowerCase().includes(kw) ||

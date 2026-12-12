@@ -4,8 +4,8 @@ import { Delete, Edit, Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
+import DlFlowGraph from "../components/DlFlowGraph.vue";
 import ReEmpty from "@repo/ui/re-empty";
-import ReFlowGraph from "@repo/ui/re-flow-graph";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTime from "@repo/ui/re-time";
@@ -170,7 +170,7 @@ onActivated(() => { void load(); });
           </template>
           <template #expand="{ row }">
             <div class="dl-pipe-graph">
-              <ReFlowGraph engine="svg" :data="buildPipelineGraph((row as unknown as DatalakePipeline).dsl)" :node-types="dlNodeTypes" :editable="false" :show-toolbar="false" :show-minimap="false" :zoom="false" height="220px" />
+              <DlFlowGraph :data="buildPipelineGraph((row as unknown as DatalakePipeline).dsl)" :node-types="dlNodeTypes" height="220px" />
             </div>
           </template>
           <template #stages="{ row }"><span>{{ stageText((row as unknown as DatalakePipeline).dsl) }}</span></template>
@@ -211,7 +211,7 @@ onActivated(() => { void load(); });
 @keyframes dl-pipe-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-pipe-skel-row { animation: none; } }
 .dl-pipe-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
-.dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); }
+.dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); overflow-x: auto; }
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
 .dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }
 </style>

@@ -503,7 +503,12 @@ export class HttpOfflineRuntime {
 
     const bridge = getWasmCryptoBridge();
     const key = storageKeyValue();
-    const wasmUrl = bridge?.wasmScriptUrl ?? "";
+    const wasmScriptUrl = bridge?.wasmScriptUrl ?? "";
+    // Worker 内没有页面 location；主线先把相对地址按当前页面解析成绝对地址，
+    // 保证它与主线程 scriptLoader 使用同一缓存键。
+    const wasmUrl = wasmScriptUrl
+      ? new URL(wasmScriptUrl, typeof location !== "undefined" ? location.href : undefined).href
+      : "";
 
     if (this.options.encrypt && (!bridge || !key || !wasmUrl)) {
       this.workerFailed = true;

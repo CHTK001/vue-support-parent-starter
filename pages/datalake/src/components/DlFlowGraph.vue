@@ -1,0 +1,99 @@
+<script setup lang="ts">
+/**
+ * 数据湖图外壳：只读展示（总览卡片 / 编排展开 / 服务配置）。
+ *
+ * 坐标已在 `serviceGraph` 里按列手排好间距，问题出在 ReFlowGraph 自己的 fit：
+ * 它按内容包围盒同比缩放并封顶 1.2，长链（8 列）在 1200px 宽容器里只剩约
+ * 0.33 倍率，连线横段被箭头和端口圆吞掉，节点间距越大反而越小。
+ *
+ * 这里的收敛顺序是：
+ *   1) 先让引擎 `fit()` 看全图，读一次实际缩放；
+ *   2) 若缩放低于 0.6（标签会糊），按 0.6 反推需要横向滚动的宽度并放大外壳；
+ *   3) 再次 `resetZoom()` 以 1:1 居中(first node x=0 锚到左边)，让用户横向滚动查看。
+ *
+ * 没有改 ReFlowGraph 本体：fit 语义是给通用画布的，那里改会波及所有宿主。
+ * 本外壳只吃它公开的 `ready` 事件拿到的引擎句柄。
+ */
+import { computed, nextTick, ref, watch } from "vue";
+import type { FlowGraphEngine, FlowGraphData, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
+import ReFlowGraph from "@repo/ui/re-flow-graph";
+
+const props = withDefaults(defineProps<{
+  data: FlowGraphData;
+  nodeTypes: FlowNodeTypeDef[];
+  height?: string;
+  activeEdgeIds?: string[];
+  embedded?: boolean;
+}>(), { height: "230px", activeEdgeIds: () => [], embedded: false });
+
+const MIN_READABLE_SCALE = 0.6;
+const refEl = ref<HTMLElement | null>(null);
+const engine = ref<FlowGraphEngine | null>(null);
+const wrapWidth = ref<number | undefined>(undefined);
+
+/** 按 1440 视口估算的内容宽：fit 后的缩放反推；拿不到引擎时回落到节点坐标直接算。 */
+function requiredWidth(): number {
+  const nodes = props.data.nodes;
+  if (!nodes.length) return 0;
+  const maxX = Math.max(...nodes.map((n) => n.x));
+  const minX = Math.min(...nodes.map((n) => n.x));
+  const span = maxX - minX;
+  const nodeW = 216;
+  return Math.ceil(span + nodeW);
+}
+
+function applyView(): void {
+  const eng = engine.value;
+  const host = refEl.value;
+  if (!eng || !host) return;
+  // 先看全图一次，量出 fit 实际给的倍率。
+  eng.fitCenter();
+  const scale = eng.getScale();
+  if (scale >= MIN_READABLE_SCALE) {
+    wrapWidth.value = undefined;
+    return;
+  }
+  const containerW = host.clientWidth;
+  const contentW = requiredWidth();
+  if (!containerW || !contentW) return;
+  // 按最小可读缩放反推：需要多宽的容器才能让节点以 0.6 倍率不重叠。
+  // 关键是同步改宽并等下一帧量宽结果回来后立刻 resetZoom，否则会沿用
+  // fit 的 0.33 倍率（resetZoom 把 scale 锁回 1， пан 锚在中心，视口左侧即节点原点）。
+  wrapWidth.value = Math.ceil(contentW * MIN_READABLE_SCALE + 96);
+  eng.resetZoom();
+}
+
+watch(
+  () => props.data,
+  () => { applyView(); },
+  { deep: true },
+);
+
+const ready = (eng: FlowGraphEngine) => {
+  engine.value = eng;
+  applyView();
+};
+</script>
+
+<template>
+  <div ref="refEl" class="dl-flow-wrap" :style="wrapWidth ? { width: `${wrapWidth}px` } : undefined">
+    <ReFlowGraph
+      engine="svg"
+      :data="data"
+      :node-types="nodeTypes"
+      :active-edge-ids="activeEdgeIds"
+      :editable="false"
+      :show-toolbar="false"
+      :show-minimap="false"
+      :zoom="false"
+      :height="height"
+      @ready="ready"
+    />
+  </div>
+</template>
+
+<style scoped>
+.dl-flow-wrap {
+  min-width: 100%;
+}
+</style>

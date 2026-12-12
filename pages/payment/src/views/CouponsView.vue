@@ -323,6 +323,8 @@ function retryTemplates(): void {
 // ---------- 模板表单 ----------
 const templateDialogVisible = ref(false);
 const templateSubmitting = ref(false);
+/** 正在删除的模板 id：同一时刻只允许一张模板删除在途。 */
+const templateDeleteBusyId = ref<number | null>(null);
 const editingTemplateId = ref<number | null>(null);
 const editingIssuedCount = ref(0);
 const templateRulesLocked = computed(
@@ -608,6 +610,7 @@ async function submitTemplate(): Promise<void> {
 }
 
 async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
+  if (templateDeleteBusyId.value !== null) return;
   if ((row.issuedCount ?? 0) > 0) {
     ElMessage.warning("模板已发放，不允许删除，可编辑为停用");
     return;
@@ -621,6 +624,8 @@ async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (templateDeleteBusyId.value !== null) return;
+  templateDeleteBusyId.value = row.id;
   try {
     await deleteCouponTemplate(row.id);
     ElMessage.success("优惠券模板已删除");
@@ -629,6 +634,8 @@ async function onDeleteTemplate(row: CouponTemplateVO): Promise<void> {
     ElMessage.error(
       error instanceof Error ? error.message : "删除优惠券模板失败",
     );
+  } finally {
+    templateDeleteBusyId.value = null;
   }
 }
 
@@ -927,6 +934,7 @@ function retryCoupons(): void {
           <template #view="{ row }">
             <CouponTemplateTicket
               :template="row as unknown as CouponTemplateVO"
+              :delete-busy-id="templateDeleteBusyId"
               @edit="openEditTemplate"
               @issue="openIssue"
               @delete="onDeleteTemplate"

@@ -4,7 +4,7 @@ import { ElAlert, ElButton, ElEmpty, ElTag } from "element-plus";
 import { getConfig } from "@repo/config";
 import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
-import ReFlowGraph from "@repo/ui/re-flow-graph";
+import DlFlowGraph from "../components/DlFlowGraph.vue";
 import type { FlowGraphData } from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
@@ -205,16 +205,11 @@ function openManage(): void { void router.push("/datalake/services"); }
             <ElButton link type="primary" @click="openService(item.service.id)">配置</ElButton>
           </div>
         </header>
-        <ReFlowGraph
-          engine="svg"
+        <DlFlowGraph
           class="dl-ov-graph"
           :data="item.graph"
           :node-types="dlNodeTypes"
           :active-edge-ids="item.activeEdges"
-          :editable="false"
-          :show-toolbar="false"
-          :show-minimap="false"
-          :zoom="false"
           height="230px"
         />
         <footer class="dl-ov-stats">
@@ -244,7 +239,7 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-card-title span { color: var(--text-tertiary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .dl-ov-card-meta { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 .dl-ov-trace { color: var(--text-tertiary); font-size: var(--font-size-small); font-family: var(--font-family-mono); }
-.dl-ov-graph { min-height: 230px; }
+.dl-ov-graph { min-height: 230px; overflow-x: auto; overflow-y: hidden; }
 .dl-ov-stats { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--font-size-small); color: var(--text-secondary); }
 .dl-ov-stats b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }

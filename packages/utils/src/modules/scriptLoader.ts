@@ -42,23 +42,42 @@ export type { CachedScript, ScriptCacheOptions, ScriptCacheStore };
 /** 默认 TTL：7 天 */
 export const DEFAULT_SCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** 按应用 systemCode 隔离的库名（同源多应用共用时互不串脚本） */
+/** 按应用 systemCode 隔离的库名（同源多应用共用时互不串脚本；已初始化时返回实际库名） */
 export function scriptCacheDbName(): string {
   const systemCode = getConfig().app?.systemCode;
   return `koi-script-cache-${systemCode || "system"}`;
 }
 
+/**
+ * 在配置就绪后固定脚本缓存库名。
+ *
+ * <p>`createApp` 中 wasm 与配置是并行启动的；若在配置合并前首次取脚本，
+ * 只能读到默认 `systemCode`，随后主线与 Worker 仍会共用这个默认库。
+ * 配置就绪后调用本函数可切换到应用真实库名；已初始化的 store 会被替换，
+ * 后续请求立刻使用新库。</p>
+ */
+export function initScriptCache(systemCode?: string): string {
+  const code = (systemCode ?? getConfig().app?.systemCode ?? "").trim();
+  const dbName = `koi-script-cache-${code || "system"}`;
+  holder.store = createScriptCacheStore(dbName);
+  holder.initialized = true;
+  holder.dbName = dbName;
+  return dbName;
+}
+
 type StoreHolder = {
   store: ScriptCacheStore | null;
   initialized: boolean;
+  dbName: string;
 };
 
-const holder: StoreHolder = { store: null, initialized: false };
+const holder: StoreHolder = { store: null, initialized: false, dbName: "" };
 
 function cacheStore(): ScriptCacheStore | null {
   if (holder.initialized) return holder.store;
   holder.initialized = true;
-  holder.store = createScriptCacheStore(scriptCacheDbName());
+  holder.dbName = scriptCacheDbName();
+  holder.store = createScriptCacheStore(holder.dbName);
   return holder.store;
 }
 

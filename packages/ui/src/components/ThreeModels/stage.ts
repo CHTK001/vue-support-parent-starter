@@ -464,13 +464,19 @@ export class ModelStage {
     return this.selectedPickId;
   }
 
-  /** 清空所有模型（几何与材质一起释放）。 */
+  /** 清空所有模型（几何与材质一起释放），阴影一并清掉，避免搜索无结果时留孤儿椭圆。 */
   clear(): void {
     for (const item of this.placed) {
       this.root.remove(item.object);
       item.model.dispose();
     }
     this.placed.length = 0;
+    for (const shadow of this.shadows) {
+      shadow.geometry.dispose();
+      (shadow.material as THREE.Material).dispose();
+      this.scene.remove(shadow);
+    }
+    this.shadows.length = 0;
   }
 
   /** 是否自转。 */

@@ -469,23 +469,31 @@ import ReButton from '@repo/ui/re-button';
     }
   }
 
-  /** 建立 WS 长连接（等待 onopen 完成） */
+  /** 建立 WS 长连接（等待 onopen 完成；仅连接建立阶段的 onerror/onclose 才拒绝） */
   function connectWs(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       const token = sessionToken.value || signalingToken.value
       ws = new WebSocket(withSignalingToken(form.wsUrl, token, form.sessionId, currentPeerId()))
       ws.binaryType = 'arraybuffer'
+      let settled = false
       ws.onopen = () => {
         addLog('ok', '[ws] connected')
+        settled = true
         resolve()
       }
-      ws.onclose = () => {
-        addLog('warn', '[ws] closed')
-        reject(new Error('WebSocket closed'))
+      ws.onclose = (ev: CloseEvent) => {
+        addLog('warn', `[ws] closed code=${ev.code}`)
+        if (!settled) {
+          settled = true
+          reject(new Error(`WebSocket closed code=${ev.code}`))
+        }
       }
       ws.onerror = () => {
         addLog('err', '[ws] error')
-        reject(new Error('WebSocket error'))
+        if (!settled) {
+          settled = true
+          reject(new Error('WebSocket error'))
+        }
       }
       ws.onmessage = (ev: MessageEvent) => {
         handleFrame(ev.data)
@@ -660,10 +668,23 @@ import ReButton from '@repo/ui/re-button';
       const session = await createControlSession({ sessionId: form.sessionId, peerId: currentPeerId() })
       sessionToken.value = session.sessionToken || ''
       addLog('ok', `[session] created: ${JSON.stringify(session)}`)
+      // 带 sessionId 的握手只认会话级短时令牌：创建成功却未下发令牌即中止，
+      // 不再拿全局令牌去撞必被拒的握手（避免误判为网络故障）
+      if (!sessionToken.value) {
+        controls.connecting = false
+        setStatus('error', '会话令牌未下发')
+        ElMessage.error('会话创建成功但未下发短时令牌，已中止连接')
+        addLog('err', '[session] sessionToken empty, abort connect')
+        return
+      }
     } catch (e) {
-      // 会话创建失败（如后端未提供）时仍继续，信令端点本身可协商（回退全局令牌）
+      // 会话创建失败即中止：无令牌时带 sessionId 握手必被拒，继续连只会误报为信令故障
       sessionToken.value = ''
-      addLog('warn', `[session] create fail (ignored): ${String(e)}`)
+      controls.connecting = false
+      setStatus('error', '会话创建失败')
+      ElMessage.error('会话创建失败: ' + String(e))
+      addLog('err', `[session] create fail, abort connect: ${String(e)}`)
+      return
     }
 
     try {

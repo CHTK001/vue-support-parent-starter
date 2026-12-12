@@ -20,7 +20,12 @@ import { useSoftwareEvents } from "../api/softwareEvents";
 import {
   checkSoftware,
   deleteSoftware,
+  deleteVersionFile,
+  deleteVersionFilesBatch,
+  deleteVersion,
+  deleteVersionsBatch,
   downloadLatestSoftware,
+  downloadVersions,
   loadProviderLogo,
   pageSoftwares,
   scanAllDirectories,
@@ -148,10 +153,27 @@ const versionsVisible = ref(false);
 const versionsLoading = ref(false);
 const versions = ref<SwVersion[]>([]);
 const versionsOf = ref<SwSoftware | null>(null);
+const versionFilter = ref<"" | "downloaded" | "pending">("");
+const versionSelection = ref<SwVersion[]>([]);
+const versionBusy = ref(false);
+
+const visibleVersions = computed(() => {
+  if (versionFilter.value === "downloaded") return versions.value.filter((v) => v.downloaded === 1);
+  if (versionFilter.value === "pending") return versions.value.filter((v) => v.downloaded !== 1);
+  return versions.value;
+});
+
+function shortSha(sha?: string): string {
+  const value = (sha ?? "").trim();
+  if (!value) return "—";
+  return value.length > 18 ? `${value.slice(0, 18)}…` : value;
+}
 
 async function openVersions(row: SwSoftware) {
   versionsOf.value = row;
   versions.value = [];
+  versionFilter.value = "";
+  versionSelection.value = [];
   versionsVisible.value = true;
   versionsLoading.value = true;
   try {
@@ -160,6 +182,125 @@ async function openVersions(row: SwSoftware) {
     message.error((e as Error)?.message ?? "版本列表加载失败");
   } finally {
     versionsLoading.value = false;
+  }
+}
+
+async function refreshVersions() {
+  if (!versionsOf.value) return;
+  versionsLoading.value = true;
+  try {
+    versions.value = await softwareVersions(versionsOf.value.id);
+    versionSelection.value = [];
+  } catch (e) {
+    message.error((e as Error)?.message ?? "版本列表加载失败");
+  } finally {
+    versionsLoading.value = false;
+  }
+}
+
+async function batchDownloadVersions() {
+  const ids = versionSelection.value.map((v) => v.id);
+  if (!ids.length) return;
+  versionBusy.value = true;
+  try {
+    const job = await downloadVersions(ids);
+    message.success(`已提交批量下载任务：${job.title || `${ids.length} 个版本`}`);
+    versionsVisible.value = false;
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "批量下载提交失败");
+  } finally {
+    versionBusy.value = false;
+  }
+}
+
+async function batchDeleteVersionFiles() {
+  const ids = versionSelection.value.map((v) => v.id);
+  if (!ids.length) return;
+  const ok = await message
+    .confirm(`确认删除已选中 ${ids.length} 个版本的落盘文件？版本记录保留，状态将变回未下载。`, "批量删文件")
+    .then(() => true, () => false);
+  if (!ok) return;
+  versionBusy.value = true;
+  try {
+    const affected = await deleteVersionFilesBatch(ids);
+    message.success(`已清理 ${affected} 个文件`);
+    await refreshVersions();
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "批量删文件失败");
+  } finally {
+    versionBusy.value = false;
+  }
+}
+
+async function batchDeleteVersions() {
+  const ids = versionSelection.value.map((v) => v.id);
+  if (!ids.length) return;
+  const ok = await message
+    .confirm(`确认删除已选中 ${ids.length} 个版本记录？不可恢复（落盘文件不受影响）。`, "批量删记录")
+    .then(() => true, () => false);
+  if (!ok) return;
+  versionBusy.value = true;
+  try {
+    const affected = await deleteVersionsBatch(ids);
+    message.success(`已删除 ${affected} 条版本记录`);
+    await refreshVersions();
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "批量删记录失败");
+  } finally {
+    versionBusy.value = false;
+  }
+}
+
+async function removeVersionFile(row: SwVersion) {
+  const ok = await message
+    .confirm(`确认删除版本 ${row.version} 的落盘文件？版本记录保留。`, "删除文件")
+    .then(() => true, () => false);
+  if (!ok) return;
+  versionBusy.value = true;
+  try {
+    await deleteVersionFile(row.id);
+    message.success("已删除文件");
+    await refreshVersions();
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "删除文件失败");
+  } finally {
+    versionBusy.value = false;
+  }
+}
+
+async function removeVersion(row: SwVersion) {
+  const ok = await message
+    .confirm(`确认删除版本 ${row.version} 记录？不可恢复。`, "删除版本")
+    .then(() => true, () => false);
+  if (!ok) return;
+  versionBusy.value = true;
+  try {
+    await deleteVersion(row.id);
+    message.success("已删除版本记录");
+    await refreshVersions();
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "删除版本失败");
+  } finally {
+    versionBusy.value = false;
+  }
+}
+
+async function downloadOneVersion(row: SwVersion) {
+  versionBusy.value = true;
+  try {
+    const job = await downloadVersions([row.id]);
+    message.success(`已提交下载任务：${job.title || row.version}`);
+    versionsVisible.value = false;
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "下载提交失败");
+  } finally {
+    versionBusy.value = false;
   }
 }
 
@@ -352,14 +493,29 @@ onMounted(() => {
       </template>
     </ReTable>
 
-    <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="760" footer-hidden>
+    <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="900" footer-hidden>
+      <div class="sw-versions-head">
+        <div class="sw-versions-filters">
+          <el-segmented v-model="versionFilter" :options="[{ label: '全部', value: '' }, { label: '已下载', value: 'downloaded' }, { label: '未下载', value: 'pending' }]" size="small" />
+          <span class="sw-dim">共 {{ versions.length }} 个版本，已选 {{ versionSelection.length }} 个</span>
+        </div>
+        <div v-if="canManage" class="sw-versions-batch">
+          <ReButton size="small" icon="Download" tip="批量下载已选版本" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDownloadVersions">批量下载</ReButton>
+          <ReButton size="small" type="warning" icon="Delete" tip="批量删除已选版本落盘文件" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersionFiles">删文件</ReButton>
+          <ReButton size="small" type="danger" icon="Delete" tip="批量删除已选版本记录" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersions">删记录</ReButton>
+        </div>
+      </div>
       <div v-if="versionsLoading" class="sw-empty">正在加载版本…</div>
-      <div v-else-if="!versions.length" class="sw-empty">该软件暂无版本记录。</div>
-      <el-table v-else :data="versions" size="small" stripe>
+      <div v-else-if="!visibleVersions.length" class="sw-empty">{{ versions.length ? "当前筛选下暂无版本。" : "该软件暂无版本记录。" }}</div>
+      <el-table v-else :data="visibleVersions" size="small" stripe @selection-change="versionSelection = $event">
+        <el-table-column v-if="canManage" type="selection" width="44" />
         <el-table-column prop="version" label="版本" width="140" />
-        <el-table-column prop="fileName" label="文件" min-width="200" show-overflow-tooltip />
-        <el-table-column label="大小" width="110">
+        <el-table-column prop="fileName" label="文件" min-width="180" show-overflow-tooltip />
+        <el-table-column label="大小" width="100">
           <template #default="{ row }">{{ formatBytes((row as SwVersion).sizeBytes) }}</template>
+        </el-table-column>
+        <el-table-column label="SHA256" width="150">
+          <template #default="{ row }"><span :title="(row as SwVersion).sha256 || ''">{{ shortSha((row as SwVersion).sha256) }}</span></template>
         </el-table-column>
         <el-table-column label="已下载" width="90">
           <template #default="{ row }">
@@ -367,6 +523,15 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="publishedAt" label="发布时间" width="150" />
+        <el-table-column v-if="canManage" label="操作" width="168" fixed="right">
+          <template #default="{ row }">
+            <div class="sw-versions-ops">
+              <ReButton v-if="(row as SwVersion).downloaded !== 1" layout="square" size="small" type="primary" icon="Download" tip="下载此版本" :disabled="versionBusy" @click="downloadOneVersion(row as SwVersion)" />
+              <ReButton v-if="(row as SwVersion).downloaded === 1" layout="square" size="small" type="warning" icon="Delete" tip="删除落盘文件" :disabled="versionBusy" @click="removeVersionFile(row as SwVersion)" />
+              <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除版本记录" :disabled="versionBusy" @click="removeVersion(row as SwVersion)" />
+            </div>
+          </template>
+        </el-table-column>
       </el-table>
     </ReDialog>
 
@@ -465,6 +630,32 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.sw-versions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.sw-versions-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sw-versions-batch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.sw-versions-ops {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: flex-end;
 }
 </style>
 <style src="../styles/software.css"></style>

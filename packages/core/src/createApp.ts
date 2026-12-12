@@ -35,6 +35,7 @@ import {
   createStorage,
   type StorageWrapper,
 } from "@repo/utils";
+import { initScriptCache } from "@repo/utils";
 import { syncUserPerm, USER_INFO_KEY } from "./permission";
 import { createTokenManager, type TokenManager } from "./token";
 import { setupHttpCryptoInterceptor } from "./httpCrypto";
@@ -161,6 +162,9 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
   // 同时把 wasm 脚本 URL 交给桥：离线 Worker 需要独立加载同一份算法。
   installWasmCryptoBridge(crypto, options.cryptoUrl ?? DEFAULT_CRYPTO_URL);
   const config = await configTask;
+  // 配置就绪后固定脚本缓存库名：wasm 与配置并行启动时，首次取脚本可能先落到默认库；
+  // 这里切到应用真实 systemCode，后续主线与离线 Worker 共用同一脚本库。
+  initScriptCache(config.app?.systemCode);
   await restoreUserConfig();
 
   log.info("createApp", "③ buildStorage...");

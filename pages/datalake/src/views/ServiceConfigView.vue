@@ -6,7 +6,7 @@ import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
-import ReFlowGraph from "@repo/ui/re-flow-graph";
+import DlFlowGraph from "../components/DlFlowGraph.vue";
 import { createDatalakeApi } from "../api/datalakeApi";
 import { buildPipelineGraph, dlNodeTypes } from "../utils/serviceGraph";
 import { readPipelineSinks } from "../utils/pipelineForm";
@@ -320,18 +320,15 @@ onMounted(() => { void load(); });
             <ElButton size="small" @click="goPipelines">去编排管理</ElButton>
           </div>
         </template>
-        <ReFlowGraph
-          engine="svg"
-          v-if="selectedPipeline"
-          :data="pipelineGraph"
-          :node-types="dlNodeTypes"
-          :editable="false"
-          :show-toolbar="false"
-          :show-minimap="false"
-          :zoom="false"
-          height="200px"
-        />
-        <ElEmpty v-else description="选择一条管线后展示编排" :image-size="64" />
+        <div class="dl-cfg-graph-shell">
+          <DlFlowGraph
+            v-if="selectedPipeline"
+            :data="pipelineGraph"
+            :node-types="dlNodeTypes"
+            height="210px"
+          />
+          <ElEmpty v-else description="选择一条管线后展示编排" :image-size="64" />
+        </div>
         <div class="dl-cfg-sinks">
           <ElTag v-for="sink in activeSinks" :key="sink.type" size="small" :type="isSinkRegistered(sink.type) ? 'success' : 'info'">
             {{ sink.type }}{{ sink.config.table ? ` · ${sink.config.table}` : "" }}
@@ -387,6 +384,7 @@ onMounted(() => { void load(); });
 .dl-cfg-subfield--active { align-items: center; }
 .dl-cfg-script { flex: 1 1 220px; }
 .dl-cfg-sinks { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-3); }
+.dl-cfg-graph-shell { overflow-x: auto; }
 .dl-cfg-ingest-sources { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .dl-cfg-ingest-chip { cursor: pointer; }
 .dl-cfg-ingest-result { margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); white-space: pre-wrap; word-break: break-all; font-size: var(--font-size-small); }

@@ -73,6 +73,8 @@ async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePage
 async function reload(page = pageNo.value): Promise<void> { await table.value?.goto(page, pageSize.value); }
 
 const dialogVisible = ref(false); const submitting = ref(false); const editingId = ref<number | null>(null);
+/** 正在启停/删除的销售商 id：同一时刻只允许一行写操作在途。 */
+const busyId = ref<number | null>(null);
 const form = reactive({
   merchantName: "", merchantNo: "", contactName: "", contactPhone: "", contactEmail: "",
   businessLicense: "", legalPerson: "", location: "", businessHours: "", qualification: "", remark: "",
@@ -93,6 +95,7 @@ function openEdit(row: MerchantVO): void {
   dialogVisible.value = true;
 }
 async function submit(): Promise<void> {
+  if (submitting.value) return;
   if (!form.merchantName.trim()) { ElMessage.warning("请输入销售商名称"); return; }
   const extra: SellerExtra = { location: form.location.trim(), businessHours: form.businessHours.trim(), qualification: form.qualification.trim() };
   const body: MerchantDTO = {
@@ -108,14 +111,19 @@ async function submit(): Promise<void> {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "保存失败"); } finally { submitting.value = false; }
 }
 async function toggle(row: MerchantVO): Promise<void> {
+  if (busyId.value !== null) return;
+  busyId.value = row.id;
   try {
     await operateMerchant(row.id, row.status === 1 ? "deactivate" : "activate");
     ElMessage.success(row.status === 1 ? "已停用" : "已启用"); await reload(pageNo.value);
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "操作失败"); }
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "操作失败"); } finally { busyId.value = null; }
 }
 async function remove(row: MerchantVO): Promise<void> {
+  if (busyId.value !== null) return;
   try { await ElMessageBox.confirm(`确认删除销售商「${row.merchantName}」？`, "删除确认", { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }); } catch { return; }
-  try { await deleteMerchant(row.id); ElMessage.success("已删除"); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); }
+  if (busyId.value !== null) return;
+  busyId.value = row.id;
+  try { await deleteMerchant(row.id); ElMessage.success("已删除"); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); } finally { busyId.value = null; }
 }
 onMounted(() => { void reload(1); });
 </script>
@@ -151,9 +159,9 @@ onMounted(() => { void reload(1); });
           <el-table-column label="操作" width="150" fixed="right">
             <template #default="{ row }">
               <div class="seller-actions">
-                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
-                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'SwitchButton' : 'CircleCheck'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" @click="toggle(row)" />
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="remove(row)" />
+                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" :loading="busyId === row.id" :disabled="busyId !== null" @click="openEdit(row)" />
+                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'SwitchButton' : 'CircleCheck'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" :loading="busyId === row.id" :disabled="busyId !== null" @click="toggle(row)" />
+                <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" :loading="busyId === row.id" :disabled="busyId !== null" @click="remove(row)" />
               </div>
             </template>
           </el-table-column>
@@ -162,7 +170,7 @@ onMounted(() => { void reload(1); });
     </div>
 
     <el-dialog v-model="dialogVisible" title="销售商" width="640px" destroy-on-close>
-      <el-form :model="form" label-width="96px">
+      <el-form :model="form" label-width="96px" :disabled="submitting">
         <el-form-item label="名称" required><el-input v-model="form.merchantName" placeholder="请输入销售商名称" maxlength="100" /></el-form-item>
         <el-form-item label="编号"><el-input v-model="form.merchantNo" placeholder="请输入销售商编号" maxlength="64" /></el-form-item>
         <el-form-item label="地点"><el-input v-model="form.location" placeholder="请输入经营地点" maxlength="200" /></el-form-item>
@@ -174,7 +182,7 @@ onMounted(() => { void reload(1); });
         <el-form-item label="补充资质"><el-input v-model="form.qualification" placeholder="请输入补充资质说明" maxlength="500" /></el-form-item>
         <el-form-item label="法人"><el-input v-model="form.legalPerson" placeholder="请输入法人姓名" maxlength="50" /></el-form-item>
       </el-form>
-      <template #footer><ReButton @click="dialogVisible = false">取消</ReButton><ReButton type="primary" :loading="submitting" @click="submit">保存</ReButton></template>
+      <template #footer><ReButton :disabled="submitting" @click="dialogVisible = false">取消</ReButton><ReButton type="primary" :loading="submitting" :disabled="submitting" @click="submit">保存</ReButton></template>
     </el-dialog>
   </div>
 </template>

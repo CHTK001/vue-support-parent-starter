@@ -203,6 +203,20 @@ export async function deleteVersion(id: number): Promise<boolean> {
   return unwrap<boolean>(await http().delete(`/ms/software/versions/${id}`));
 }
 
+/** 批量删除已下载文件（只清落盘文件，保留版本记录），返回实际清理行数 */
+export async function deleteVersionFilesBatch(versionIds: number[]): Promise<number> {
+  return unwrap<number>(
+    await http().post("/ms/software/versions/batch-delete-files").data(body({ versionIds })),
+  );
+}
+
+/** 批量删除版本记录，返回实际删除行数 */
+export async function deleteVersionsBatch(versionIds: number[]): Promise<number> {
+  return unwrap<number>(
+    await http().post("/ms/software/versions/batch-delete").data(body({ versionIds })),
+  );
+}
+
 /* ==================== 目录 ==================== */
 
 export async function listDirectories(): Promise<SwDirectory[]> {
@@ -256,6 +270,11 @@ export async function getJob(id: number): Promise<SwJob> {
 
 export async function cancelJob(id: number): Promise<boolean> {
   return unwrap<boolean>(await http().post(`/ms/software/jobs/${id}/cancel`));
+}
+
+/** 重试已结束的任务（按原参数重放并串链），返回新任务 */
+export async function retryJob(id: number): Promise<SwJob> {
+  return unwrap<SwJob>(await http().post(`/ms/software/jobs/${id}/retry`));
 }
 
 export async function deleteJob(id: number): Promise<boolean> {

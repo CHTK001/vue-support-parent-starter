@@ -8,6 +8,8 @@
       <ReButton :loading="loading" @click="loadVehicles">刷新</ReButton>
     </header>
 
+    <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" :retry-loading="loading" @retry="loadVehicles" />
+
     <div class="dvv-bar">
       <el-input
         v-model="keyword"
@@ -160,9 +162,12 @@ import { deviceApi } from '../api/deviceApi'
 import { ReOption, ReFormItem } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import ReDatePicker from '@repo/ui/re-date-picker'
+import ReErrorBar from '@repo/ui/re-error-bar'
 
 const loading = ref(false)
 const saving = ref(false)
+/** 车辆列表加载失败文案（空串表示正常）；失败时常驻错误条而非空表 */
+const loadError = ref('')
 const keyword = ref('')
 const deviceFilter = ref('')
 const vehicles = ref<Record<string, any>[]>([])

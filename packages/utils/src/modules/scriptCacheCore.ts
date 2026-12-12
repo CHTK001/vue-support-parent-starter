@@ -110,7 +110,13 @@ function cacheKey(url: string, version?: string): string {
 }
 
 function assertLoadableUrl(url: string, allowCrossOrigin: boolean): URL {
-  const parsed = new URL(url, typeof location !== "undefined" ? location.href : undefined);
+  const base =
+    typeof location !== "undefined"
+      ? location.href
+      : typeof self !== "undefined" && typeof self.location?.href === "string"
+        ? self.location.href
+        : undefined;
+  const parsed = new URL(url, base);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`脚本地址协议不受支持：${parsed.protocol}`);
   }

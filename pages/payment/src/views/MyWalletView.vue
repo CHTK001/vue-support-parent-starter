@@ -57,6 +57,8 @@ const pageSize = ref(10);
 const total = ref(0);
 
 const submitting = ref(false);
+/** 正在取消的提现单 id：同一时刻只允许一张在途取消。 */
+const cancelBusyId = ref<number | null>(null);
 const form = reactive({
   amount: "",
   bankName: "",
@@ -189,6 +191,7 @@ async function submit(): Promise<void> {
 }
 
 async function cancelApply(row: WalletWithdrawApproval): Promise<void> {
+  if (cancelBusyId.value !== null) return;
   const confirmed = await confirmThen(
     appMessage.confirm,
     `确认取消提现单 ${row.withdrawNo ?? ""}（${maskMoney(row.amount)} 元）？取消后金额会解冻回可用余额。`,
@@ -197,7 +200,8 @@ async function cancelApply(row: WalletWithdrawApproval): Promise<void> {
     "返回",
     "warning",
   );
-  if (!confirmed) return;
+  if (!confirmed || cancelBusyId.value !== null) return;
+  cancelBusyId.value = row.id;
   try {
     await cancelMyWithdraw(row.id, "用户主动取消");
     ElMessage.success("已取消，金额已解冻");
@@ -205,6 +209,8 @@ async function cancelApply(row: WalletWithdrawApproval): Promise<void> {
     await loadApplications();
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "取消提现申请失败");
+  } finally {
+    cancelBusyId.value = null;
   }
 }
 
@@ -233,9 +239,9 @@ onMounted(async () => {
 
       <div v-if="loading && !loaded" class="pay-loading">正在加载钱包信息…</div>
       <div v-else-if="loadError" class="pay-error">
-        <span>{{ loadError }}</span>
-        <ReButton size="small" @click="loadOverview">重试</ReButton>
-      </div>
+          <span>{{ loadError }}</span>
+          <ReButton size="small" @click="loadOverview">重试</ReButton>
+        </div>
       <template v-else>
         <ReDescriptions :column="2" border size="small" class="pay-desc pay-desc--bordered">
           <ReDescriptionsItem label="可用余额">
@@ -339,6 +345,8 @@ onMounted(async () => {
               icon="Close"
               tip="取消申请"
               aria-label="取消申请"
+              :loading="cancelBusyId === row.id"
+              :disabled="cancelBusyId !== null"
               @click="cancelApply(row)"
             />
           </template>

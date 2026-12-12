@@ -203,6 +203,8 @@ const receiverMerchantId = ref("");
 const receiverFilters = reactive({ channelType: "", status: "" });
 const receiverRows = ref<ProfitSharingReceiverVO[]>([]);
 const receiverLoading = ref(false);
+/** 正在启停/删除的接收方 id：同一时刻只允许一行写操作在途。 */
+const receiverBusyId = ref<number | null>(null);
 
 const canLoadReceivers = computed(() => Number(receiverMerchantId.value) > 0);
 
@@ -351,6 +353,7 @@ async function submitReceiver(): Promise<void> {
 }
 
 async function onToggleReceiver(row: ProfitSharingReceiverVO): Promise<void> {
+  if (receiverBusyId.value !== null) return;
   const enable = row.status !== "ENABLED";
   try {
     await ElMessageBox.confirm(
@@ -361,6 +364,8 @@ async function onToggleReceiver(row: ProfitSharingReceiverVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (receiverBusyId.value !== null) return;
+  receiverBusyId.value = row.id;
   try {
     if (enable) {
       await enableProfitSharingReceiver(row.id);
@@ -375,10 +380,13 @@ async function onToggleReceiver(row: ProfitSharingReceiverVO): Promise<void> {
         ? error.message
         : `${enable ? "启用" : "停用"}失败`,
     );
+  } finally {
+    receiverBusyId.value = null;
   }
 }
 
 async function onDeleteReceiver(row: ProfitSharingReceiverVO): Promise<void> {
+  if (receiverBusyId.value !== null) return;
   try {
     await ElMessageBox.confirm(
       `确认删除分账接收方「${row.name}」？删除后不可恢复。`,
@@ -388,6 +396,8 @@ async function onDeleteReceiver(row: ProfitSharingReceiverVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (receiverBusyId.value !== null) return;
+  receiverBusyId.value = row.id;
   try {
     const ok = await deleteProfitSharingReceiver(row.id);
     if (ok) {
@@ -400,6 +410,8 @@ async function onDeleteReceiver(row: ProfitSharingReceiverVO): Promise<void> {
     ElMessage.error(
       error instanceof Error ? error.message : "删除分账接收方失败",
     );
+  } finally {
+    receiverBusyId.value = null;
   }
 }
 
@@ -742,6 +754,8 @@ onMounted(() => {
                   icon="EditPen"
                   tip="编辑"
                   aria-label="编辑"
+                  :loading="receiverBusyId === row.id"
+                  :disabled="receiverBusyId !== null"
                   @click="openEditReceiver(row)"
                 />
                 <ReButton
@@ -750,6 +764,8 @@ onMounted(() => {
                   :icon="row.status === 'ENABLED' ? 'SwitchButton' : 'CircleCheck'"
                   :tip="row.status === 'ENABLED' ? '停用' : '启用'"
                   :aria-label="row.status === 'ENABLED' ? '停用' : '启用'"
+                  :loading="receiverBusyId === row.id"
+                  :disabled="receiverBusyId !== null"
                   @click="onToggleReceiver(row)"
                 />
                 <ReButton
@@ -758,6 +774,8 @@ onMounted(() => {
                   icon="Delete"
                   tip="删除"
                   aria-label="删除"
+                  :loading="receiverBusyId === row.id"
+                  :disabled="receiverBusyId !== null"
                   @click="onDeleteReceiver(row)"
                 />
               </template>

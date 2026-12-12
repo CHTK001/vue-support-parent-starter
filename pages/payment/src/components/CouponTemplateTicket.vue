@@ -5,7 +5,11 @@ import ReTag from "@repo/ui/re-tag";
 import { COUPON_TEMPLATE_STATUSES, COUPON_TYPES, type CouponTemplateVO } from "../api/paymentApi";
 import { ENABLED_STATUS_TAG, enumLabel, fmtAmount, fmtTime } from "../views/payCommon";
 
-const props = defineProps<{ template: CouponTemplateVO }>();
+const props = defineProps<{
+  template: CouponTemplateVO;
+  /** 正在删除的模板 id；父页删除在途时禁用整组行操作。 */
+  deleteBusyId?: number | null;
+}>();
 defineEmits<{
   edit: [template: CouponTemplateVO];
   issue: [template: CouponTemplateVO];
@@ -60,9 +64,9 @@ const issueDisabled = computed(() => props.template.status !== "ENABLED"
     <div class="pay-coupon-ticket__actions">
       <ReTag :type="ENABLED_STATUS_TAG[template.status] ?? 'info'" size="small">{{ enumLabel(COUPON_TEMPLATE_STATUSES, template.status) }}</ReTag>
       <div>
-        <ReButton layout="square" icon="Edit" :tip="`编辑模板${template.name}`" :aria-label="`编辑模板${template.name}`" @click="$emit('edit', template)" />
-        <ReButton layout="square" type="primary" icon="Promotion" :disabled="issueDisabled" :tip="issueDisabled ? '当前模板不可发放' : '向用户发放优惠券'" :aria-label="`向用户发放${template.name}`" @click="$emit('issue', template)" />
-        <ReButton layout="square" type="danger" icon="Delete" :tip="Number(template.issuedCount ?? 0) > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${template.name}`" :disabled="Number(template.issuedCount ?? 0) > 0" @click="$emit('delete', template)" />
+        <ReButton layout="square" icon="Edit" :tip="`编辑模板${template.name}`" :aria-label="`编辑模板${template.name}`" :loading="deleteBusyId === template.id" :disabled="deleteBusyId != null" @click="$emit('edit', template)" />
+        <ReButton layout="square" type="primary" icon="Promotion" :disabled="issueDisabled || deleteBusyId != null" :tip="issueDisabled ? '当前模板不可发放' : '向用户发放优惠券'" :aria-label="`向用户发放${template.name}`" @click="$emit('issue', template)" />
+        <ReButton layout="square" type="danger" icon="Delete" :tip="Number(template.issuedCount ?? 0) > 0 ? '已发放，请编辑为停用' : '删除'" :aria-label="`删除模板${template.name}`" :loading="deleteBusyId === template.id" :disabled="Number(template.issuedCount ?? 0) > 0 || deleteBusyId != null" @click="$emit('delete', template)" />
       </div>
     </div>
   </article>

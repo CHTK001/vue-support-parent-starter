@@ -38,6 +38,7 @@ import type { ReTableColumn } from "@repo/ui/re-table";
 import { ReDescriptions, ReDescriptionsItem, ReRow, ReCol, ReFormItem, ReTreeSelect, ReRadioGroup, ReRadio, ReRadioButton, ReAlert, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReContextMenu from "@repo/ui/re-context-menu";
+import ReErrorBar from "@repo/ui/re-error-bar";
 import type { ReContextMenuItem } from "@repo/ui/re-context-menu";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
@@ -268,6 +269,8 @@ function toEntity(v: MenuVM): SysMenu {
 /* ================== 数据 ================== */
 const list = ref<MenuVM[]>([]);
 const loading = ref(false);
+/** 菜单树加载失败文案（空串表示正常）；失败时常驻错误条，不冒充「还没有菜单项」空态 */
+const loadError = ref("");
 
 /** 树配置 */
 const treeProps = { children: "children", label: "menuName" };
@@ -464,6 +467,7 @@ async function handleEvaluateCondition() {
 /* ================== 加载 ================== */
 async function loadList() {
   loading.value = true;
+  loadError.value = "";
   try {
     const res = await listMenuTree();
     list.value = ((res?.data ?? []) as SysMenu[]).map(toVM);
@@ -478,7 +482,7 @@ async function loadList() {
       }
     }
   } catch (e) {
-    message.error((e as Error)?.message ?? "菜单列表加载失败");
+    loadError.value = (e as Error)?.message ?? "菜单列表加载失败";
   } finally {
     loading.value = false;
   }
@@ -1391,7 +1395,10 @@ onMounted(() => {
             复用已有的 refresh（内部就是 loadList）与 handleAdd，不新增脚本函数。
             page-empty 系列样式在 pages/system/src/styles/system-page.css 全局提供，本页不重复定义。
           -->
-          <div v-if="!loading && !filteredTree.length" class="menu-tree-empty">
+          <div v-if="!loading && loadError" class="menu-tree-empty">
+            <ReErrorBar :message="loadError" retryText="重试" @retry="refresh" />
+          </div>
+          <div v-else-if="!loading && !filteredTree.length" class="menu-tree-empty">
             <div class="page-empty">
               <span class="page-empty__icon">
                 <ReIcon :name="list.length ? 'Search' : 'Menu'" :size="22" />

@@ -107,15 +107,33 @@ export async function loadCryptoFromUrl(
   // Blob URL 场景下 import.meta.url 不可用，需把 wasm 的实际 URL 显式传给 init。
   const wasmUrl = url.replace(/\.js$/, "_bg.wasm");
 
-  const blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
   let mod: CryptoModule & CryptoWasmInit;
+  let blobError: unknown;
   try {
-    mod = (await import(/* @vite-ignore */ blobUrl)) as CryptoModule & CryptoWasmInit;
-  } finally {
-    URL.revokeObjectURL(blobUrl);
+    const blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    try {
+      mod = (await import(/* @vite-ignore */ blobUrl)) as CryptoModule & CryptoWasmInit;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  } catch (error) {
+    blobError = error;
+    // 部分自动化浏览器（如 Obscura）不支持 Blob URL 动态 import：同源脚本可直接 import，
+    // 且其 import.meta.url 就在同目录，wasm 路径可由产物自解析，不必再传 wasmUrl。
+    // 仅在 Blob 路径失败时兜底，正常浏览器不走这里（保持既有权重）。
+    try {
+      const directUrl = new URL(url, location.href).href;
+      mod = (await import(/* @vite-ignore */ directUrl)) as CryptoModule & CryptoWasmInit;
+    } catch (directError) {
+      const describe = (e: unknown) =>
+        e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      throw new Error(
+        `Blob import 失败（${describe(blobError)}）；同源直连 import 亦失败（${describe(directError)}）`,
+      );
+    }
   }
 
-  // 初始化 wasm（wasm-bindgen 产物需先调用 init / initSync）
+  // 初始化 wasm（wasm-bindgen 产物需先调用 init / initSync）；两条加载路径共用同一份初始化
   const init = (mod as unknown as { default?: CryptoWasmInit["init"] }).default;
   if (typeof init === "function") {
     // 以对象形式传参，避免 wasm-bindgen 的 deprecated 参数警告

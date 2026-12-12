@@ -116,6 +116,14 @@ export interface SwJob {
   error?: string;
   params?: string;
   result?: string;
+  /** asynctask 任务标识（融合后执行底座的任务号） */
+  asyncTaskId?: string;
+  /** asynctask 链路标识 */
+  asyncTraceId?: string;
+  /** 来源任务标识（重试链） */
+  retryOf?: number;
+  /** 重试轮次 */
+  retryRound?: number;
   createdAt?: string;
   startedAt?: string;
   finishedAt?: string;

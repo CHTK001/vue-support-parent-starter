@@ -17,7 +17,7 @@ import ReTag from "@repo/ui/re-tag";
 import { ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import type { RePageResult, ReTableColumn, ReTableLoader, ReTableSearchConfig } from "@repo/ui/re-table";
 import { useSoftwareEvents } from "../api/softwareEvents";
-import { cancelJob, deleteJob, pageJobs } from "../api/softwareApi";
+import { cancelJob, deleteJob, pageJobs, retryJob } from "../api/softwareApi";
 import { formatBytes, parseJsonObject } from "../utils/display";
 import type { SwJob, SwJobState, SwJobType } from "../types/software";
 
@@ -201,6 +201,26 @@ async function remove(row: SwJob) {
   }
 }
 
+function canRetry(job: SwJob): boolean {
+  return job.state === "FAILED" || job.state === "CANCELLED";
+}
+
+async function retry(row: SwJob) {
+  const ok = await message.confirm(`按原参数重试任务「${row.title}」？将新建一条任务记录。`, "重试任务").then(() => true, () => false);
+  if (!ok) return;
+  busy.value[row.id] = true;
+  try {
+    const created = await retryJob(row.id);
+    message.success(`已提交重试任务：${created.title || row.title}`);
+    delete liveJobs[row.id];
+    tableRef.value?.reload();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "重试提交失败");
+  } finally {
+    busy.value[row.id] = false;
+  }
+}
+
 /* ==================== 详情 ==================== */
 
 const detail = ref<SwJob | null>(null);
@@ -289,6 +309,7 @@ onMounted(() => {
         <div class="sw-actions">
           <ReButton layout="square" size="small" icon="Tickets" tip="查看详情" @click="openDetail(row as SwJob)" />
           <ReButton v-if="canManage && canCancel(jobOf(row as SwJob))" layout="square" size="small" icon="CircleClose" tip="取消任务" :disabled="busy[(row as SwJob).id]" @click="cancel(row as SwJob)" />
+          <ReButton v-if="canManage && canRetry(jobOf(row as SwJob))" layout="square" size="small" type="primary" icon="RefreshRight" tip="按原参数重试" :disabled="busy[(row as SwJob).id]" @click="retry(row as SwJob)" />
           <ReButton v-if="canManage && !canCancel(jobOf(row as SwJob))" layout="square" size="small" type="danger" icon="Delete" tip="删除记录" :disabled="busy[(row as SwJob).id]" @click="remove(row as SwJob)" />
         </div>
       </template>
@@ -304,6 +325,7 @@ onMounted(() => {
         <ReDescriptionsItem v-if="detail.error" label="错误">{{ detail.error }}</ReDescriptionsItem>
         <ReDescriptionsItem label="提交时间">{{ detail.createdAt || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="结束时间">{{ detail.finishedAt || "—" }}</ReDescriptionsItem>
+        <ReDescriptionsItem v-if="detail.retryOf" label="重试链">来源任务 #{{ detail.retryOf }} · 第 {{ detail.retryRound ?? "—" }} 次</ReDescriptionsItem>
         <ReDescriptionsItem label="参数"><pre class="sw-json">{{ detailParams ? JSON.stringify(detailParams, null, 2) : (detail.params || "—") }}</pre></ReDescriptionsItem>
         <ReDescriptionsItem label="结果"><pre class="sw-json">{{ detailResult ? JSON.stringify(detailResult, null, 2) : (detail.result || "—") }}</pre></ReDescriptionsItem>
       </ReDescriptions>
