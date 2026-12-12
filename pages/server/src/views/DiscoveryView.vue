@@ -49,6 +49,7 @@
  * @since 4.0.0
  */
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import ReIcon from "@repo/ui/re-icon";
 import type { RePageResult, ReTableColumn, ReTableLoadParams } from "@repo/ui/re-table";
@@ -60,8 +61,24 @@ import {
 /** 组网态势面板（按需异步加载：切到「组网」视图才拉取 chunk） */
 const ScatterGroupPanel = defineAsyncComponent(() => import("./ScatterGroupPanel.vue"));
 
-/** 视图模式：注册中心（原有发现插件）/ 组网（scatter 只读态势） */
-const viewMode = ref<"registry" | "scatter">("registry");
+/** 视图模式：注册中心（原有发现插件）/ 组网（scatter 只读态势）；可经 ?view=scatter 直达 */
+const route = useRoute();
+const router = useRouter();
+const initialView = route.query.view === "scatter" ? "scatter" : "registry";
+const viewMode = ref<"registry" | "scatter">(initialView as "registry" | "scatter");
+watch(viewMode, (mode) => {
+  const query = { ...route.query };
+  if (mode === "scatter") query.view = "scatter";
+  else delete query.view;
+  void router.replace({ path: route.path, query });
+});
+watch(
+  () => route.query.view,
+  (value) => {
+    const next = value === "scatter" ? "scatter" : "registry";
+    if (next !== viewMode.value) viewMode.value = next;
+  },
+);
 /** 视图模式选项 */
 const VIEW_MODE_OPTIONS: { label: string; value: "registry" | "scatter" }[] = [
   { label: "注册中心", value: "registry" },
