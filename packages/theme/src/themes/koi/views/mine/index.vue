@@ -184,7 +184,7 @@
                     </el-button>
                   </div>
                   <div v-if="emailSent" class="text-12px text-[--el-text-color-secondary]">
-                    {{ emailExpireCountdown > 0 ? `有效期剩余 ${formatCountdown(emailExpireCountdown)}` : "验证码已过期，请重新获取" }}
+                    {{ emailPermanent ? "长期有效（使用后即失效）" : emailExpireCountdown > 0 ? `有效期剩余 ${formatCountdown(emailExpireCountdown)}` : "验证码已过期，请重新获取" }}
                   </div>
                 </div>
                 <template #footer>
@@ -830,6 +830,8 @@ const emailSent = ref(false);
 const maskedEmailTarget = ref("");
 const emailCountdown = ref(0);
 const emailExpireCountdown = ref(0);
+/** 后端 expireSeconds=0 表示永久有效（长期有效、使用后即失效），不显示过期倒计时。 */
+const emailPermanent = ref(false);
 let emailCountdownTimer: ReturnType<typeof setInterval> | undefined;
 let emailExpireTimer: ReturnType<typeof setInterval> | undefined;
 let emailGeneration = 0;
@@ -872,6 +874,7 @@ function resetEmailVerify(): void {
   emailSending.value = false;
   emailVerifying.value = false;
   emailSent.value = false;
+  emailPermanent.value = false;
   maskedEmailTarget.value = "";
   emailCountdown.value = 0;
   emailExpireCountdown.value = 0;
@@ -912,12 +915,13 @@ async function handleSendEmailCode(): Promise<void> {
       const policy = res.data;
       if (!policy || !Number.isInteger(policy.codeLength) || policy.codeLength < 4 || policy.codeLength > 6
           || !Number.isInteger(policy.intervalSeconds) || policy.intervalSeconds < 1 || policy.intervalSeconds > 86400
-          || !Number.isInteger(policy.expireSeconds) || policy.expireSeconds < 1 || policy.expireSeconds > 86400) {
+          || !Number.isInteger(policy.expireSeconds) || policy.expireSeconds < 0 || policy.expireSeconds > 86400) {
         throw new Error("验证码策略响应无效，请重新获取");
       }
       emailCode.value = "";
       emailCodeLength.value = policy.codeLength;
       emailSent.value = true;
+      emailPermanent.value = policy.expireSeconds === 0;
       maskedEmailTarget.value = policy.maskedTarget || "";
       const resendAt = startedAt + policy.intervalSeconds * 1000;
       const expiresAt = startedAt + policy.expireSeconds * 1000;
@@ -925,12 +929,13 @@ async function handleSendEmailCode(): Promise<void> {
       const tick = () => {
         if (!emailCurrent(generation)) return;
         emailCountdown.value = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-        emailExpireCountdown.value = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+        emailExpireCountdown.value = emailPermanent.value ? -1 : Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
         if (emailCountdown.value === 0 && emailExpireCountdown.value === 0) clearEmailTimers();
       };
       tick();
       if (emailCountdown.value > 0 || emailExpireCountdown.value > 0) emailCountdownTimer = setInterval(tick, 1000);
-      if (emailExpireCountdown.value > 0) msgSuccess("验证码已发送");
+      if (emailPermanent.value) msgSuccess("验证码已发送（长期有效）");
+      else if (emailExpireCountdown.value > 0) msgSuccess("验证码已发送");
       else msgError("验证码已过期，请重新获取");
     } else {
       msgError(res?.msg || "验证码发送失败");
@@ -952,7 +957,7 @@ async function handleEmailVerifyConfirm(): Promise<void> {
     msgError(emailSent.value ? `请输入 ${emailCodeLength.value} 位数字验证码` : "请输入 4–6 位数字验证码");
     return;
   }
-  if (emailSent.value && emailExpireCountdown.value <= 0) {
+  if (emailSent.value && !emailPermanent.value && emailExpireCountdown.value <= 0) {
     msgError("验证码已过期，请重新获取");
     return;
   }
