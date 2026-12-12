@@ -431,4 +431,3 @@ onMounted(() => { void load(); });
 .dl-cfg-ingest-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 1100px) { .dl-cfg-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

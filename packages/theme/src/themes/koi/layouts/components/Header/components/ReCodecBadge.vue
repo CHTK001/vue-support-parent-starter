@@ -2,18 +2,18 @@
   <el-tooltip placement="bottom" :show-after="200">
     <template #content>
       <div class="koi-codec-badge__tip">
-        <div>算法：{{ codec.type }}</div>
-        <div>请求加密：{{ codec.requestOpen ? "开启" : "关闭" }}</div>
-        <div>响应加密：{{ codec.responseOpen ? "开启" : "关闭" }}</div>
-        <div>分片传输：{{ codec.traceOpen ? "开启" : "关闭" }}</div>
-        <div>浏览器挑战：{{ codec.sniffOpen ? "开启" : "关闭" }}</div>
-        <div class="koi-codec-badge__hint">开关在系统配置页修改，当前值来自前端运行时</div>
+        <div>{{ t("header.codecBadge.algorithm") }}：{{ codec.type }}</div>
+        <div>{{ t("header.codecBadge.request") }}：{{ codec.requestOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+        <div>{{ t("header.codecBadge.response") }}：{{ codec.responseOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+        <div>{{ t("header.codecBadge.trace") }}：{{ codec.traceOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+        <div>{{ t("header.codecBadge.sniff") }}：{{ codec.sniffOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+        <div class="koi-codec-badge__hint">{{ t("header.codecBadge.hint") }}</div>
       </div>
     </template>
     <span
       class="koi-codec-badge"
       :class="`is-${tone}`"
-      :aria-label="`传输加密 ${codec.type}，请求${codec.requestOpen ? '开' : '关'}，响应${codec.responseOpen ? '开' : '关'}，分片${codec.traceOpen ? '开' : '关'}，挑战${codec.sniffOpen ? '开' : '关'}`"
+      :aria-label="ariaLabel"
     >
       <span class="koi-codec-badge__dot" aria-hidden="true"></span>
       <span class="koi-codec-badge__text">{{ displayLabel }}</span>
@@ -31,11 +31,14 @@
  * `codecBadge` 时渲染（见 headerItems.ts 的 HEADER_EXTRA_ITEMS），存量应用不受影响。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import {
   getHttpCodecRuntime,
   subscribeHttpCodecRuntime,
   type HttpCodecRuntime,
 } from "@repo/core";
+
+const { t } = useI18n();
 
 const codec = ref<Readonly<HttpCodecRuntime>>({ ...getHttpCodecRuntime() });
 let unsubscribe: (() => void) | null = null;
@@ -58,13 +61,25 @@ const tone = computed<"success" | "info">(() =>
     : "info",
 );
 
+const stateWord = (on: boolean) => (on ? t("header.codecBadge.open") : t("header.codecBadge.close"));
+
+const ariaLabel = computed(() =>
+  t("header.codecBadge.aria", {
+    type: codec.value.type,
+    request: stateWord(codec.value.requestOpen),
+    response: stateWord(codec.value.responseOpen),
+    trace: stateWord(codec.value.traceOpen),
+    sniff: stateWord(codec.value.sniffOpen),
+  }),
+);
+
 const displayLabel = computed(() => {
   const c = codec.value;
   const parts: string[] = [c.type];
-  parts.push(`请求${c.requestOpen ? "开" : "关"}`);
-  parts.push(`响应${c.responseOpen ? "开" : "关"}`);
-  if (c.traceOpen) parts.push("分片开");
-  if (c.sniffOpen) parts.push("挑战开");
+  parts.push(`${t("header.codecBadge.request")}${stateWord(c.requestOpen)}`);
+  parts.push(`${t("header.codecBadge.response")}${stateWord(c.responseOpen)}`);
+  if (c.traceOpen) parts.push(`${t("header.codecBadge.trace")}${stateWord(true)}`);
+  if (c.sniffOpen) parts.push(`${t("header.codecBadge.sniff")}${stateWord(true)}`);
   return parts.join(" · ");
 });
 </script>

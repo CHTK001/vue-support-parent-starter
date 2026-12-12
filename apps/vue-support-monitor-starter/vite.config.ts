@@ -366,41 +366,33 @@ function isFirstPartyApi(url: string): boolean {
  * 两组写接口撞同一堵墙。</p>
  */
 function dropProxyOrigin(): PluginOption {
+  const strip = (req: IncomingMessage, _res: ServerResponse, next: Connect.NextFunction) => {
+    const url = req.url ?? "";
+    if (
+      url.startsWith("/ms/") ||
+      url.startsWith("/v2/") ||
+      url.startsWith("/control") ||
+      url.startsWith("/actuator") ||
+      isFirstPartyApi(url) ||
+      url.startsWith("/osgi") ||
+      url.startsWith("/oauth") ||
+      /^\/(fs|default|local|ot|config|recycle|assets|static)(\/|$|\?)/.test(url)
+    ) {
+      delete req.headers.origin;
+    }
+    next();
+  };
   return {
     name: "ms-api-drop-proxy-origin",
     configureServer(server) {
       // configureServer 普通钩子注册的中间件**早于** vite proxy
       // （createVite 里的导航中间件同此机制），proxy 看到的已是无 Origin 的请求
-      server.middlewares.use((req, _res, next) => {
-        const url = req.url ?? "";
-        if (
-          url.startsWith("/ms/") ||
-          url.startsWith("/v2/") ||
-          // 远控页（@pages/control）归本应用后端：读接口是 GET 不带 Origin，
-          // 但 POST /control/session/create、/control/event/send 会带
-          // Origin: http://127.0.0.1:<dev端口>，后端 CORS 白名单里只有部署端口，
-          // 于是 403 Invalid CORS request —— 表现为「建立连接」永远失败、日志写 403。
-          url.startsWith("/control") ||
-          // Actuator 也归本应用后端（同 /api/**）：读接口是 GET 不带 Origin，
-          // 但写接口（POST /actuator/loggers/{name} 改日志级别）会带
-          // Origin: http://127.0.0.1:8848，而后端 CORS 白名单里没有 dev 端口，
-          // 于是 403 Invalid CORS request —— 表现为「下拉选了新级别但什么都没发生」。
-          url.startsWith("/actuator") ||
-          isFirstPartyApi(url) ||
-          // OSGi 插件中心（/osgi/**，spring-support-osgi-starter）归本应用后端：
-          // 变更类操作（POST /osgi/bundles/install、/start、/stop、/uninstall）会带
-          // Origin: http://127.0.0.1:<dev端口>，后端 CORS 白名单里没有 dev 端口 →
-          // 403 Invalid CORS request，与 /control、/actuator 同一堵墙，故一并摘掉 Origin。
-          url.startsWith("/osgi") ||
-          // OAuth 管理控制台（/oauth/admin/**）同上：POST 写接口带 dev 端口 Origin
-          // 会被 CORS 拦成 403，统一在代理前摘掉。
-          url.startsWith("/oauth") ||
-          /^\/(fs|default|local|ot|config|recycle|assets|static)(\/|$|\?)/.test(url)
-        ) {
-          delete req.headers.origin;
-        }
-        next();
-      });
+      server.middlewares.use(strip);
+    },
+    // preview 与 dev 同一堵墙：构建产物托管在 8848 时 POST 仍带 dev 端口 Origin，
+    // 不摘掉则 /v2/user/login、/osgi 写操作一律 403 Invalid CORS request。
+    configurePreviewServer(server) {
+      server.middlewares.use(strip);
     },
   };
 }
@@ -938,6 +930,19 @@ export default createVite({
   },
   // 以下 UserConfig 级字段必须放进 config：createVite 只透传 server / config，
   // 顶层 cacheDir / optimizeDeps 会被工厂忽略（见 createVite.ts CreateViteOptions）。
+  // preview 与 server 必须共用同一份 proxy：否则 vite preview 只托管构建产物、
+  // /v2 与 /osgi 请求落到本地 404，Obscura 登录页拿不到引导数据（2026-12-12 实测）。
+  preview: {
+    port: 8848,
+    strictPort: true,
+    proxy: {
+      "/v2": { target: apiTarget, changeOrigin: true },
+      "/osgi": { target: apiTarget, changeOrigin: true },
+      "/ms": { target: apiTarget, changeOrigin: true },
+      "/api": { target: apiTarget, changeOrigin: true },
+      "/oauth": { target: apiTarget, changeOrigin: true },
+    },
+  },
   config: {
     // 跳过无副作用 barrel 的未使用导出，减少构建解析；保留动态入口和副作用。
     build: {

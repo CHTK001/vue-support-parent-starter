@@ -1110,6 +1110,19 @@ export default {
       backend: "Backend",
       sameOrigin: "same origin"
     },
+    codecBadge: {
+      algorithm: "Algorithm",
+      request: "Request encryption",
+      response: "Response encryption",
+      trace: "Chunked transfer",
+      sniff: "Browser challenge",
+      on: "On",
+      off: "Off",
+      open: "on",
+      close: "off",
+      hint: "Toggle in System Config; values come from the frontend runtime",
+      aria: "Transport encryption {type}, request {request}, response {response}, chunked {trace}, challenge {sniff}"
+    },
     alerts: {
       none: "No open alerts",
       open: "{n} open alert(s)",

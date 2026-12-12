@@ -1,4 +1,4 @@
-<style src="@repo/theme/styles/data-workspace.css"></style>
+
 <template>
   <div class="dbm data-workspace data-console" :class="{ 'is-embedded': embedded, 'dbm--fullscreen': isFullscreen }">
     <!-- 顶部工具栏

@@ -264,4 +264,3 @@ onUnmounted(() => { streamActive = false; closeStream(); stopStreamReconnect(); 
 @keyframes dl-sm-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-sm-skel { animation: none; } }
 </style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

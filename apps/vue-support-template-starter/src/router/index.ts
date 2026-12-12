@@ -34,6 +34,7 @@ export const showcaseLinks: ShowcaseLink[] = [
   { path: '/re-relation-graph-lab', label: '关系图能力验收', description: '节点、边、布局、交互与动态增删的关系图场景。' },
   { path: '/re-layout-lab', label: '工作区版式验收', description: 'ReLayout 资源管理器、折叠大纲、页签、编辑区与状态栏的真实版式。' },
   { path: '/squirrel', label: '松鼠 SVG 动作', description: '八帧奔跑动画、逐帧下载与拓扑搬运效果。' },
+  { path: '/generator/ssh', label: 'SSH 密钥生成器', description: '浏览器本地生成 Ed25519/RSA 密钥对、本机命令、SSH 配置构建与平台指南，私钥不出浏览器。' },
 ]
 
 /** 展厅路由：组件一律懒加载，只有访问对应路径时才拉取重依赖（大屏、图表、Three）。 */
@@ -129,6 +130,13 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     name: 'showcase-re-layout-lab',
     component: () => import('../views/labs/ReLayoutLab.vue'),
     meta: { title: '工作区版式验收', showcase: true },
+  },
+  {
+    // SSH 密钥生成器（@pages/generator）：真实实现在此，文档站只挂路由（R4）。
+    path: '/generator/ssh',
+    name: 'showcase-ssh-generator',
+    component: () => import('@pages/generator/src/views/GeneratorCatalogView.vue'),
+    meta: { title: 'SSH 密钥生成器', showcase: true },
   },
 ]
 

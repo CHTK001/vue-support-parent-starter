@@ -54,6 +54,9 @@ import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import "animate.css";
 // koi 主题样式：覆盖 ElPlus CSS 变量（菜单/header/布局主题色等），必须在 element-plus 样式之后引入
 import "./styles/index.scss";
+// 数据工作区共享规格（.data-workspace）：全局引入，避免 27 个业务 SFC 各自 <style src> 同一文件时
+// @vitejs/plugin-vue 按 src 缓存键互相覆盖、构建期 styles[index] 越界（reading 'scoped'）
+import "../../styles/data-workspace.css";
 import { setupCommonDirectives } from "@repo/core";
 import { setupSvgSprite as setupKoiSvgSprite } from "@repo/assets";
 import { AppUiContextKey } from "@repo/theme";

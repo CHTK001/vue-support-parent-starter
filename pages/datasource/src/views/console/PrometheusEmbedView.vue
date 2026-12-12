@@ -1,4 +1,4 @@
-<style src="@repo/theme/styles/data-workspace.css"></style>
+
 <template>
   <div class="pme data-workspace">
     <div class="pme-head">

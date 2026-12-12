@@ -1,4 +1,4 @@
-<style src="@repo/theme/styles/data-workspace.css"></style>
+
 <template>
   <div class="dsm tel-page data-workspace data-console">
     <div class="workspace-tools">

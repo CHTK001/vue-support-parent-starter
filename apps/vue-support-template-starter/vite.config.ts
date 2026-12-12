@@ -23,6 +23,8 @@ const config = createVite({
     // 三个组件能力验收台（表格 / 远程组件 / 关系图）的真实实现位于 monitor 页面包，
     // 文档站只挂路由、复用同一份源码（R4：同一能力不写第二份实现）。
     "@pages/monitor": "pages/monitor",
+    // SSH 密钥生成器（@pages/generator）：页面根，业务深导入写 @pages/generator/src/...（与 monitor 壳同口径）。
+    "@pages/generator": "pages/generator",
   },
   server: {
     port: 8795,

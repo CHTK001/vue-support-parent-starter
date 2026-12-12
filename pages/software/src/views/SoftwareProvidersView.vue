@@ -559,4 +559,3 @@ onBeforeUnmount(releaseLogos);
 .sw-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; }
 </style>
 <style src="../styles/software.css"></style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

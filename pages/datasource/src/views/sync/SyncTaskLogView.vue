@@ -779,8 +779,6 @@ onMounted(async () => {
   }
 });
 </script>
-
-<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped>
 /* 透明型根容器（与 .tel-page 卡片型二选一）：外层 .main-content 已给 8px 留白，
    这里不再叠 padding —— 否则透明根自带一圈边距会与外壳留白重复堆积（历史罪案）。

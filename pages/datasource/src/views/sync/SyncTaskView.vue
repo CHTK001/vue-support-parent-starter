@@ -3770,8 +3770,6 @@ onUnmounted(() => {
   }
 });
 </script>
-
-<style src="@repo/theme/styles/data-workspace.css"></style>
 <style scoped>
 /* ==================== 页面底 ==================== */
 /* koi 变量口径：--bg-page 页面底 / --bg-container 卡面 / --border-subtle 柔和边框 /

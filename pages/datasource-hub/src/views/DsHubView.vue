@@ -1,4 +1,4 @@
-<style src="@repo/theme/styles/data-workspace.css"></style>
+
 <template>
   <div class="ds-hub data-workspace">
     <div class="hub-back-row">

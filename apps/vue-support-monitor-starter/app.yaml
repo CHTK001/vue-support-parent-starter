@@ -115,6 +115,10 @@ otherConfig:
   wallpaper:
     enable: true
   toolbar:
+    items:
+      - key: codecBadge
+        visible: true
+        priority: high
     # 平台公告接口属 system 服务，监控后端未实现（同 collect 应用）
     announcement: false
   # 大屏：/bigscreen 路由已由 src/router/index.ts 的 createBigScreenRoutes 注册。

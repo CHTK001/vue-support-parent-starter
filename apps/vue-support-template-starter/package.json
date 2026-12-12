@@ -15,6 +15,7 @@
     "@element-plus/icons-vue": "catalog:",
     "@pages/bigscreen": "workspace:*",
     "@pages/datasource": "workspace:*",
+    "@pages/generator": "workspace:*",
     "@repo/app": "workspace:*",
     "@repo/assets": "workspace:*",
     "@repo/core": "workspace:*",

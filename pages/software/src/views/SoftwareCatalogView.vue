@@ -659,4 +659,3 @@ onMounted(() => {
 }
 </style>
 <style src="../styles/software.css"></style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

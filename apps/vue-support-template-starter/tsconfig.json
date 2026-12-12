@@ -17,6 +17,9 @@
       // 文档站只挂路由，不复制第二份源码。
       "@pages/monitor": ["pages/monitor/src"],
       "@pages/monitor/*": ["pages/monitor/*"],
+      // SSH 密钥生成器（@pages/generator）：文档站只挂路由，跳转目标 = 页面包 views。
+      "@pages/generator": ["pages/generator/src"],
+      "@pages/generator/*": ["pages/generator/*"],
       "@repo/languages": ["packages/languages/src/index.ts"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
       "@repo/ui/three-models": ["packages/ui/src/components/ThreeModels/index.ts"],

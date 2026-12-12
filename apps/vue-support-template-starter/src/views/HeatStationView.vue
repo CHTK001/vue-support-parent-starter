@@ -114,6 +114,8 @@ const selected = ref<string>('hx-1')
 const overlay = ref<Record<string, { x: number; y: number }>>({})
 const pendingCmd = ref<string>('')
 const lastCmdResult = ref('')
+/** 演示驱动开关：关掉后数据停止刷新，30s 后整场进入过期态（读数牌变灰、命令被门控）。 */
+const driverOn = ref(true)
 const nowTick = ref(Date.now())
 const history = ref<Record<string, Array<{ t: number; v: number }>>>({})
 /** WebGL 不可用原因：非空时画布区切降级提示，台账仍可读。 */
@@ -130,7 +132,12 @@ function pushEvent(tag: string, text: string): void {
 const alarms = computed(() =>
   EQUIPMENT.filter((item) => runs.value[item.id]?.status === 'fault').map((item) => `${item.tag} ${item.name} 故障`),
 )
-const isStale = computed(() => Date.now() - nowTick.value > 30000)
+/** 按最旧设备的更新时间判过期（任一设备掉线即整场过期，与右上角新鲜度同口径）。 */
+const isStale = computed(() => {
+  const times = Object.values(runs.value).map((run) => run.updatedAt)
+  if (!times.length) return true
+  return nowTick.value - Math.min(...times) > 30000
+})
 const staleHint = computed(() => {
   const times = Object.values(runs.value).map((run) => run.updatedAt)
   if (!times.length) return '尚无数据'
@@ -140,6 +147,8 @@ const staleHint = computed(() => {
   if (age < 30000) return `数据 ${Math.round(age / 1000)}s 前更新`
   return '数据已过期（>30s 未更新）'
 })
+/** 数据是否够新鲜到可以下发命令：过期时按钮禁用并在回读区明示原因，不静默放行。 */
+const canCommand = computed(() => mode.value === 'operate' && !isStale.value && !!selectedItem.value && !pendingCmd.value)
 
 let stage: ModelStage | null = null
 let observer: MutationObserver | null = null
@@ -336,8 +345,9 @@ function build(): void {
   if (host.value) resizeObserver.observe(host.value)
 }
 
-/** 本地演示驱动：每 2s 让泵频率、液位、开度小幅漂移；接真实数据时替换本函数。 */
+/** 本地演示驱动：每 2s 让泵频率、液位、开度小幅漂移；关掉后停止刷新（造过期）。 */
 function stepDriver(): void {
+  if (!driverOn.value) return
   const now = Date.now()
   const drift = (base: number, amp: number) => base + (Math.random() - 0.5) * amp
   for (const item of EQUIPMENT) {
@@ -382,6 +392,11 @@ function sparklinePoints(): string {
 async function issueCommand(action: string): Promise<void> {
   const item = selectedItem.value
   if (!item || mode.value !== 'operate') return
+  if (isStale.value) {
+    lastCmdResult.value = `${item.tag} 未下发：数据已过期（>30s 未更新），请先恢复演示驱动或等待真实点位刷新`
+    pushEvent(item.tag, `${action} 被门控拦截：数据过期`)
+    return
+  }
   pendingCmd.value = action
   lastCmdResult.value = ''
   // 演示命令：只改本地运行态并回读确认；真实站点在此替换为接口下发 + 回读轮询
@@ -407,6 +422,21 @@ function setMode(next: 'readonly' | 'operate'): void {
     pendingCmd.value = ''
     lastCmdResult.value = ''
   }
+}
+
+/** 演示：把当前选中设备置故障（图例报警出现）；复位命令恢复运行。 */
+function demoFault(): void {
+  const item = selectedItem.value
+  if (!item) return
+  const run = runs.value[item.id]
+  if (!run || run.status === 'fault') return
+  const before = statusText(run.status)
+  run.status = 'fault'
+  run.freqHz = 0
+  run.updatedAt = Date.now()
+  applyRunsToModels()
+  pushEvent(item.tag, `演示故障：${before} → 故障`)
+  lastCmdResult.value = `${item.tag} 已置故障（演示），点「复位」恢复运行`
 }
 
 const selectedItem = computed(() => EQUIPMENT.find((item) => item.id === selected.value) ?? null)
@@ -474,6 +504,9 @@ onBeforeUnmount(() => {
       <div class="heat__actions">
         <ReButton layout="el" :type="mode === 'operate' ? 'primary' : 'default'" @click="setMode(mode === 'operate' ? 'readonly' : 'operate')">
           {{ mode === 'operate' ? '操作模式' : '只读模式' }}
+        </ReButton>
+        <ReButton layout="el" :type="driverOn ? 'default' : 'warning'" :aria-label="driverOn ? '暂停演示驱动（造数据过期）' : '恢复演示驱动'" @click="driverOn = !driverOn">
+          {{ driverOn ? '暂停演示驱动' : '恢复演示驱动' }}
         </ReButton>
         <span class="heat__fresh" :class="{ 'is-stale': isStale }">{{ staleHint }}</span>
       </div>
@@ -553,10 +586,12 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="mode === 'operate'" class="heat__cmds">
-            <ReButton layout="el" type="primary" :loading="pendingCmd === '启动'" @click="issueCommand('启动')">启动</ReButton>
-            <ReButton layout="el" type="default" :loading="pendingCmd === '停止'" @click="issueCommand('停止')">停止</ReButton>
-            <ReButton layout="el" type="default" :loading="pendingCmd === '复位'" @click="issueCommand('复位')">复位</ReButton>
-            <p v-if="lastCmdResult" class="heat__cmd-result" role="status">{{ lastCmdResult }}</p>
+            <ReButton layout="el" type="primary" :disabled="!canCommand" :loading="pendingCmd === '启动'" @click="issueCommand('启动')">启动</ReButton>
+            <ReButton layout="el" type="default" :disabled="!canCommand" :loading="pendingCmd === '停止'" @click="issueCommand('停止')">停止</ReButton>
+            <ReButton layout="el" type="default" :disabled="!canCommand" :loading="pendingCmd === '复位'" @click="issueCommand('复位')">复位</ReButton>
+            <ReButton layout="el" type="danger" :disabled="selectedRun?.status === 'fault'" @click="demoFault">演示故障</ReButton>
+            <p v-if="isStale" class="heat__cmd-result" role="status">数据已过期，命令已禁用；恢复演示驱动或等待真实点位刷新后再下发。</p>
+            <p v-else-if="lastCmdResult" class="heat__cmd-result" role="status">{{ lastCmdResult }}</p>
           </div>
           <p v-else class="heat__hint">只读模式下不能下发控制指令；切到操作模式后才出现启停/复位（演示：改本地运行态并回读确认）。</p>
         </section>

@@ -264,4 +264,3 @@ function openManage(): void { void router.push("/datalake/services"); }
 @keyframes dl-ov-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-ov-skel { animation: none; } }
 </style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

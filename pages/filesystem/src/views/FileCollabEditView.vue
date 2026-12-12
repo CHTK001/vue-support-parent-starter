@@ -8,7 +8,7 @@
 -->
 
 <template>
-  <div v-if="loading" class="ce-loading">
+  <div v-if="!doc && !errorText" class="ce-loading">
     <ReLoader :loading="true" text="正在打开协同文档…" fullscreen />
   </div>
   <div v-else-if="!doc" class="ce-error">
@@ -20,7 +20,7 @@
       <span class="ce-name">{{ doc.fileName }}</span>
       <span class="ce-meta">{{ doc.path || "根目录" }} · v{{ doc.version }} · 自动保存</span>
     </div>
-    <div class="ce-body">
+    <div class="ce-body" v-if="contentReady">
       <FileCollabEditor
         v-if="doc.type === 'excel' || doc.type === 'word'"
         :key="doc.id"
@@ -39,6 +39,9 @@
         :initial-snapshot="snapshot"
         :initial-version="version"
       />
+    </div>
+    <div v-else class="ce-body ce-body-loading">
+      <ReLoader :loading="true" text="正在加载文档内容…" />
     </div>
   </div>
 </template>
@@ -64,8 +67,19 @@ const loading = ref(true);
 const errorText = ref("");
 const snapshot = ref("");
 const version = ref(0);
+/** 详情是否已到（含快照）。元数据先到时为 false：只渲标题栏，正文区继续加载。 */
+const contentReady = ref(false);
 /** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
 const hubSeqPromise = ref<Promise<number> | null>(null);
+
+// 详情请求发起的同时立即发出 hub 态（与编辑器 chunk 并行，不等详情返回）；
+// office 文档用得到，text 文档拿到的 Promise 不被使用，无额外等待。
+function fireHubState(id: string): Promise<number> {
+  return consumePrefetchedHubSeq(id)
+    ?? getFileCollabHubState(id)
+      .then((state) => state.snapshotSeq ?? 0)
+      .catch(() => 0);
+}
 
 function collabIcon(c: FileCollabInfo): string {
   const lower = (c.fileName || "").toLowerCase();
@@ -97,6 +111,7 @@ async function loadDoc(rawId: unknown): Promise<void> {
   snapshot.value = "";
   version.value = 0;
   hubSeqPromise.value = null;
+  contentReady.value = false;
   errorText.value = "";
   if (!id) {
     errorText.value = "缺少文档标识";
@@ -104,16 +119,11 @@ async function loadDoc(rawId: unknown): Promise<void> {
     return;
   }
   loading.value = true;
+  const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
+  hubSeqPromise.value = fireHubState(id);
+  // 元数据先行：详情一到先渲标题栏，编辑器等快照就绪再挂。
+  // 标题栏需要 canWrite 判定：无权限时不渲染标题栏，直接走错误态。
   try {
-    // 关键修复：office 的 hub 态在详情请求发起的同时立即发出（不再等详情返回），
-    // 否则预取落空时要等详情（大快照）回来才发 hub，串行两次 RTT。
-    // hub 与详情并行；详情先到、hub 后到也无影响，子组件拿到的只是进行中的 Promise。
-    const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-    // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
-    hubSeqPromise.value = consumePrefetchedHubSeq(id)
-      ?? getFileCollabHubState(id)
-        .then((state) => state.snapshotSeq ?? 0)
-        .catch(() => 0);
     const detail = await detailRequest;
     if (token !== loadToken) return;
     if (detail.canWrite === false) {
@@ -124,6 +134,7 @@ async function loadDoc(rawId: unknown): Promise<void> {
     doc.value = detail;
     snapshot.value = detail.snapshot ?? "";
     version.value = detail.version ?? 0;
+    contentReady.value = true;
   } catch (e) {
     if (token !== loadToken) return;
     errorText.value = (e as Error)?.message ?? "";

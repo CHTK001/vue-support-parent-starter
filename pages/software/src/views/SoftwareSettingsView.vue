@@ -430,4 +430,3 @@ onMounted(() => {
 .sw-settings-loading { padding: 40px; text-align: center; color: var(--el-text-color-secondary); }
 </style>
 <style src="../styles/software.css"></style>
-<style src="@repo/theme/styles/data-workspace.css"></style>

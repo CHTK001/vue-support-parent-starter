@@ -573,6 +573,7 @@
     "motion": "catalog:",
     "motion-dom": "catalog:",
     "motion-utils": "catalog:",
+    "qrcode": "^1.5.4",
     "reactive-layout": "1.0.2",
     "sortablejs": "1.15.7",
     "three": "^0.187.0",

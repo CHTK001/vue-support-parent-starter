@@ -7,7 +7,7 @@
 -->
 
 <template>
-  <div v-if="loading" class="cs-loading">
+  <div v-if="loading && !doc" class="cs-loading">
     <ReLoader :loading="true" text="正在打开分享文档…" fullscreen />
   </div>
   <div v-else-if="!doc" class="cs-error">
@@ -19,7 +19,7 @@
       <span class="cs-name">{{ doc.fileName }}</span>
       <span class="cs-meta">{{ doc.path || "根目录" }} · {{ visibilityLabel(doc) }} · v{{ doc.version }}</span>
     </div>
-    <div class="cs-body">
+    <div class="cs-body" v-if="!loading">
       <FileCollabEditor
         v-if="doc.type === 'excel' || doc.type === 'word'"
         :key="doc.id"
@@ -32,6 +32,9 @@
         :initial-hub-seq="hubSeqPromise"
       />
       <pre v-else class="cs-text">{{ doc.snapshot }}</pre>
+    </div>
+    <div v-else class="cs-body cs-body-loading">
+      <ReLoader :loading="true" text="正在加载文档内容…" />
     </div>
   </div>
 </template>

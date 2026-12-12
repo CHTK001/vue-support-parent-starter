@@ -405,10 +405,22 @@ function wrap(
   return model;
 }
 
-/** 盒几何（同参数复用一份，引用计数释放）。 */
+/** 八面体几何（判断节点用，同参数复用一份）。 */
+function octaGeometry(r: number): THREE.OctahedronGeometry {
+  const key = `octa:${quantize(r)}`;
+  return acquireGeometry(key, () => new THREE.OctahedronGeometry(r, 0)) as THREE.OctahedronGeometry;
+}
+
+/** 盒几何（同参数复用一份，引用计数释放；工厂体内必须直构，禁止自递归）。 */
 function boxGeometry(w: number, h: number, d: number): THREE.BoxGeometry {
   const key = `box:${quantize(w)}:${quantize(h)}:${quantize(d)}`;
   return acquireGeometry(key, () => new THREE.BoxGeometry(w, h, d)) as THREE.BoxGeometry;
+}
+
+/** 水面几何（同参数复用一份，引用计数释放）。 */
+function planeGeometry(w: number, h: number): THREE.PlaneGeometry {
+  const key = `plane:${quantize(w)}:${quantize(h)}`;
+  return acquireGeometry(key, () => new THREE.PlaneGeometry(w, h, 1, 1)) as THREE.PlaneGeometry;
 }
 
 /** 球几何（同参数复用一份，引用计数释放）。 */
@@ -1003,7 +1015,7 @@ function buildWater(color: THREE.Color, structure: THREE.Color, s: number): Buil
 
   // 半透明水面
   const surface = new THREE.Mesh(
-    new THREE.PlaneGeometry(width, depth, 1, 1),
+    planeGeometry(width, depth),
     material(color.clone().lerp(new THREE.Color(0x38bdf8), 0.55), { roughness: 0.08, metalness: 0.35, transparent: 0.42, emissive: 0.15 }),
   );
   group.add(surface);
