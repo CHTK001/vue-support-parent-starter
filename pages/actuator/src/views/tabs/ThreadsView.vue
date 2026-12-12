@@ -116,75 +116,27 @@ import ActTablePager from "../ActTablePager.vue";
 import { csvStamp, exportRowsToCsv } from "../csvExport";
 import { useActuatorPanel } from "../useActuatorPanel";
 import { actuatorTableSize, useActuatorPager } from "../useActuatorTable";
+import {
+  blockedText,
+  diffSetsOf,
+  diffThreadSnapshots,
+  mapThreadRows,
+  rowDiffTagOf,
+  rowDiffTagTextOf,
+  threadStateType,
+  threadStateTypeOfRow,
+  waitedText,
+  type RawThread,
+  type ThreadDiff,
+  type ThreadRow,
+} from "./threadSnapshot";
 
 const { data, loading, error, errorKind, keyword, updatedAt, reload, hit } = useActuatorPanel("threaddump");
 
-interface ThreadRow {
-  name: string;
-  state: string;
-  daemon: boolean;
-  blockedCount: number;
-  blockedTime: number;
-  waitedCount: number;
-  waitedTime: number;
-  top: string;
-  /** 完整栈帧（行点击抽屉用；与表格行同一引用，不额外发请求） */
-  stack: string[];
-}
-
-/** Actuator 原始线程结构（只取本页要用的字段） */
-interface RawThread {
-  threadName?: string;
-  threadState?: string;
-  daemon?: boolean;
-  blockedCount?: number;
-  blockedTime?: number;
-  waitedCount?: number;
-  waitedTime?: number;
-  stackTrace?: { className?: string; methodName?: string; fileName?: string; lineNumber?: number }[];
-}
-
-/** 一帧栈的可读文本：`类.方法 (文件:行号)`，缺文件时只给行号 */
-function frameText(el: { className?: string; methodName?: string; fileName?: string; lineNumber?: number } | undefined): string {
-  if (!el) return "";
-  const cls = el.className ?? "";
-  const method = el.methodName ? `.${el.methodName}` : "";
-  const at = el.lineNumber != null ? `(${el.fileName ?? ""}${el.fileName ? ":" : ""}${el.lineNumber})` : "";
-  return cls + method + (at ? ` ${at}` : "");
-}
-
 /** 全量行（只做映射，不过滤）：状态 chips 的计数也来自这里 */
-const rowsAll = computed<ThreadRow[]>(() => {
-  const threads = (data.value?.threads as RawThread[] | undefined) ?? [];
-  return threads.map((thread) => {
-    const stack = thread?.stackTrace ?? [];
-    return {
-      name: String(thread?.threadName ?? "-"),
-      state: String(thread?.threadState ?? "-"),
-      daemon: thread?.daemon === true,
-      blockedCount: Number(thread?.blockedCount ?? 0),
-      blockedTime: Number(thread?.blockedTime ?? 0),
-      waitedCount: Number(thread?.waitedCount ?? 0),
-      waitedTime: Number(thread?.waitedTime ?? 0),
-      top: (stack[0]?.className ?? "") + (stack[0]?.methodName ? "." + stack[0].methodName : ""),
-      stack: stack.map((el) => frameText(el)),
-    };
-  });
-});
+const rowsAll = computed<ThreadRow[]>(() => mapThreadRows(data.value?.threads as RawThread[] | undefined));
 
 /* ---------- 快照对比：连续两次成功快照的差异（新增 / 消失 / 状态翻转 / 持续阻塞） ---------- */
-
-/** 一次对比结果 */
-interface ThreadDiff {
-  /** 新出现的线程名 */
-  added: string[];
-  /** 已消失的线程数（只给计数，明细不挡筛选） */
-  removedCount: number;
-  /** 状态翻转的线程 */
-  flipped: { name: string; from: string; to: string }[];
-  /** 连续两次快照都处于 BLOCKED 的线程（锁等待 / 死锁前兆） */
-  stillBlocked: string[];
-}
 
 const threadDiff = ref<ThreadDiff | null>(null);
 
@@ -193,52 +145,21 @@ const prevThreads = ref<ThreadRow[]>([]);
 
 watch(rowsAll, (list) => {
   if (!data.value) return; // 失败清场后的空数据不参与对比
-  if (!prevThreads.value.length) {
-    prevThreads.value = list; // 首帧：只建基线
-    return;
-  }
-  const prev = new Map(prevThreads.value.map((row) => [row.name, row]));
-  const curr = new Map(list.map((row) => [row.name, row]));
-  const added = list.filter((row) => !prev.has(row.name)).map((row) => row.name);
-  let removedCount = 0;
-  const flipped: ThreadDiff["flipped"] = [];
-  const stillBlocked: string[] = [];
-  prev.forEach((oldRow, name) => {
-    const newRow = curr.get(name);
-    if (!newRow) {
-      removedCount += 1;
-      return;
-    }
-    if (oldRow.state !== newRow.state) flipped.push({ name, from: oldRow.state, to: newRow.state });
-    if (oldRow.state === "BLOCKED" && newRow.state === "BLOCKED") stillBlocked.push(name);
-  });
-  threadDiff.value = { added, removedCount, flipped, stillBlocked };
+  threadDiff.value = diffThreadSnapshots(prevThreads.value, list);
   prevThreads.value = list;
 });
 
 /** 差异集合（行内标签查表用） */
-const diffSets = computed(() => ({
-  added: new Set(threadDiff.value?.added ?? []),
-  flipped: new Set(threadDiff.value?.flipped.map((item) => item.name) ?? []),
-  blocked: new Set(threadDiff.value?.stillBlocked ?? []),
-}));
+const diffSets = computed(() => diffSetsOf(threadDiff.value));
 
 /** 行内差异标签类型（空串 = 无） */
 function rowDiffTag(name: string): string {
-  const sets = diffSets.value;
-  if (sets.added.has(name)) return "added";
-  if (sets.flipped.has(name)) return "flipped";
-  if (sets.blocked.has(name)) return "blocked";
-  return "";
+  return rowDiffTagOf(name, diffSets.value);
 }
 
 /** 行内差异标签文案 */
 function rowDiffTagText(name: string): string {
-  const tag = rowDiffTag(name);
-  if (tag === "added") return "新增";
-  if (tag === "flipped") return "状态翻转";
-  if (tag === "blocked") return "持续阻塞";
-  return "";
+  return rowDiffTagTextOf(name, diffSets.value);
 }
 
 /* ---------- 快捷状态筛选：查死锁时点 BLOCKED 直达，不用输关键字 ---------- */
@@ -289,31 +210,6 @@ const columns: ReTableColumn[] = [
   { prop: "waitedCount", label: "等待", width: 120, align: "center", slot: "waitedCount" },
   { prop: "top", label: "栈顶", minWidth: 320, showOverflowTooltip: true },
 ];
-
-/** 线程状态 → 标签配色 */
-function threadStateType(state: string): "success" | "warning" | "danger" | "info" {
-  if (state === "RUNNABLE") return "success";
-  if (state === "BLOCKED") return "danger";
-  if (state === "WAITING" || state === "TIMED_WAITING") return "warning";
-  return "info";
-}
-
-/** 状态列：宽 row → 字符串状态再取配色 */
-function threadStateTypeOfRow(row: Record<string, unknown>): "success" | "warning" | "danger" | "info" {
-  return threadStateType(String(row.state ?? "-"));
-}
-
-/** 阻塞列：`N次/Mms` 文案（表格宽行与抽屉行共用） */
-function blockedText(row: Record<string, unknown> | ThreadRow): string {
-  const count = Number(row.blockedCount ?? 0);
-  return count ? `${count}次/${Number(row.blockedTime ?? 0)}ms` : "-";
-}
-
-/** 等待列：`N次/Mms` 文案（表格宽行与抽屉行共用） */
-function waitedText(row: Record<string, unknown> | ThreadRow): string {
-  const count = Number(row.waitedCount ?? 0);
-  return count ? `${count}次/${Number(row.waitedTime ?? 0)}ms` : "-";
-}
 
 /* ---------- 完整栈抽屉 ---------- */
 
