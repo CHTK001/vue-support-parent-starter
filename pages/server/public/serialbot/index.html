@@ -1300,7 +1300,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       </div>
 
       <div class="statusbar" role="status">
-        <span class="state open">COM3 · Open</span>
+        <span class="state disconnected">COM3 · Disconnected</span>
         <button type="button" class="chip" aria-pressed="true" title="Reopen the port by itself when the device comes back">Auto-reconnect</button>
         <button type="button" class="chip" aria-pressed="true" title="Let AI agents (MCP) use this session. Lines they send are marked AI.">AI access</button>
         <span>RX 1240 · TX 86</span>
@@ -1515,7 +1515,8 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
 
   /* ---- live ComClient (PC proxy / local ComServer) ------------------- */
   // 页面内原生 WS 小客户端：与 comClient.js 同契约（binary=字节、text=JSON c），
-  // 不经动态 import，保证 Obscura 等无模块环境下也能真连上（假 Open 不再出现）。
+  // 不经动态 import。WS onopen 只代表传输建链，不代表串口已开：state 只认服务端 state 帧，
+  // 否则 Obscura 的本地 WS shim 会让页面假 Open（实测连不存在地址也报 open）。
   class NativeComClient {
     constructor(url) {
       this.url = url;
@@ -1550,9 +1551,9 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          this.state = 'open';
+          // 只标记传输已建链，不冒充串口已开；页面状态等服务端第一条真实 state 帧
+          this.state = 'connecting';
           this.emit('open', {});
-          this.emit('state', { state: 'open' });
           resolve();
         };
         ws.onerror = () => {

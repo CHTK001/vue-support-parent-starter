@@ -178,6 +178,22 @@ function exportPng(): void {
   a.click()
 }
 
+/** 主题切换：按建模时的清单索引取对应语义令牌，只增量换色不重建。 */
+function retheme(): void {
+  if (!stage) return
+  const darkNow = typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  const structure = tokenColor('--border-default', '#d7dce5')
+  items.value.forEach((item, index) => {
+    const model = builtByKind.get(item.value as ModelKind)
+    if (!model) return
+    const color = item.group === 'node'
+      ? tokenColor('--brand-500', FALLBACKS[0])
+      : tokenColor(TOKENS[index % TOKENS.length], FALLBACKS[index % FALLBACKS.length])
+    model.setTheme({ color, structure, dark: darkNow })
+  })
+  stage.refresh()
+}
+
 function buildStage(): void {
   if (!canvas.value || stage) return
   stage = new ModelStage({
@@ -196,7 +212,7 @@ onMounted(() => {
   buildStage()
   observer = new MutationObserver(() => {
     if (themeTimer) clearTimeout(themeTimer)
-    themeTimer = setTimeout(rebuild, 120)
+    themeTimer = setTimeout(retheme, 120)
   })
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
 })

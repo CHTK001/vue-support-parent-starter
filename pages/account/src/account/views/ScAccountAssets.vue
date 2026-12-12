@@ -998,6 +998,16 @@ import { errorText } from '../../shared/errorText';
 import { useAccountEvents } from '../composables/useAccountEvents';
 import { usePersistentFilters } from '@repo/utils';
 import { ReOption } from '@repo/ui/re-kit';
+import {
+  appKeyLifecycleOf,
+  cookieLifecycleOf,
+  highlightNameOf,
+  matchKindOf,
+  matchOwnerOf,
+  matchUsageOf,
+  remainTextOf,
+  tempLeaseTone,
+} from './accountAssetDisplay';
 
 /**
  * 账号资产 —— monitor 的统一账号工作台（设计方向 B）。
@@ -1197,24 +1207,19 @@ const ownerOptions = computed(() =>
   ),
 );
 
-/** 种类筛选命中 */
+/** 种类筛选命中（纯逻辑在 accountAssetDisplay；临时种类分类由页面传入） */
 function matchKind(row: SysAccount): boolean {
-  if (kindFilter.value === 'all') return true;
-  if (kindFilter.value === 'TEMP_MAIL') return isTempMail(row);
-  if (kindFilter.value === 'TEMP_PHONE') return isTempPhone(row);
-  return row.kind === kindFilter.value;
+  return matchKindOf(row, kindFilter.value, isTempMail, isTempPhone);
 }
 
-/** 用途筛选命中 */
+/** 用途筛选命中（纯逻辑在 accountAssetDisplay；能力键读取由页面传入） */
 function matchUsage(row: SysAccount): boolean {
-  return usageFilter.value === 'all' || readCapabilityKeys(row.config, row.kind).includes(usageFilter.value);
+  return matchUsageOf(row, usageFilter.value, readCapabilityKeys);
 }
 
-/** 归属筛选命中 */
+/** 归属筛选命中（纯逻辑在 accountAssetDisplay） */
 function matchOwner(row: SysAccount): boolean {
-  if (ownerFilter.value === 'all') return true;
-  if (ownerFilter.value === 'shared') return !row.owner;
-  return row.owner === ownerFilter.value;
+  return matchOwnerOf(row, ownerFilter.value);
 }
 
 /** 是否有任一索引筛选生效（驱动命中计数与清空按钮的显隐） */
@@ -1241,33 +1246,11 @@ function clearAllIndexFilters(): void {
   clearIndexFilters();
 }
 
-/* ---------- 关键词命中高亮：索引行内把命中词标出来 ---------- */
+/* ---------- 关键词命中高亮：纯逻辑在 accountAssetDisplay ---------- */
 
-/** HTML 转义：v-html 前先转义名称与关键词，防止注入 */
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] || ch);
-}
-
-/** 正则元字符转义：关键词里的 . * 等按字面匹配 */
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * 把索引行名称里的关键词命中部分包上 mark 高亮。
- *
- * <p>先转义再匹配：名称与关键词都按 HTML 实体对齐后替换，注入的只有
- * mark 标签本身，名称内容不会引入未转义的 HTML。</p>
- *
- * @param name 行名称
- * @returns 高亮后的 HTML
- */
+/** 关键词命中高亮（转义与匹配在纯模块；当前关键词由页面传入） */
 function highlightName(name: string): string {
-  const escaped = escapeHtml(name || '');
-  const kw = keyword.value.trim();
-  if (!kw) return escaped;
-  const pattern = escapeRegExp(escapeHtml(kw));
-  return escaped.replace(new RegExp(pattern, 'gi'), hit => `<mark class="idx-hit">${hit}</mark>`);
+  return highlightNameOf(name, keyword.value);
 }
 
 /** 选中的账号 / AppKey / Cookie */
@@ -1746,117 +1729,28 @@ interface IndexGroup {
   total?: number;
 }
 
-/**
- * 临时资源租期预警档位：已过期 → bad；不足 24 小时 → warn；其余 ok。
- *
- * <p>临时邮箱 / 手机号都是短租期资源，只有「过期」一个红色态时，
- * 「还剩 3 小时」和「还剩 5 天」看起来一样安全；24 小时内升级为警告色。</p>
- *
- * @param expireAt 租期到期毫秒时间戳（0 表示未知）
- * @returns 预警档位
- */
-function tempLeaseTone(expireAt: number): 'ok' | 'warn' | 'bad' {
-  if (!expireAt) return 'ok';
-  const left = expireAt - Date.now();
-  if (left <= 0) return 'bad';
-  return left < 86_400_000 ? 'warn' : 'ok';
-}
-
-/** 不足 1 小时的剩余文案（分钟向上保底 1，避免显示「剩 0m」） */
-function remainMinutesText(left: number): string {
-  return `剩 ${Math.max(1, Math.floor(left / 60000))}m`;
-}
-
-/**
- * 临时邮箱剩余时间文案。
- *
- * @param account 账号
- * @returns 如「剩 23h」「剩 5h32m」「已过期」
- */
+/** 临时邮箱剩余时间文案（租期纯逻辑在 accountAssetDisplay；到期时间由页面读取） */
 function tempRemainText(account: SysAccount): string {
-  const expireAt = tempMailExpireAt(account);
-  if (!expireAt) return '—';
-  const left = expireAt - Date.now();
-  if (left <= 0) return '已过期';
-  const hours = Math.floor(left / 3600000);
-  if (hours >= 1) {
-    const minutes = Math.floor((left % 3600000) / 60000);
-    return minutes > 0 ? `剩 ${hours}h${minutes}m` : `剩 ${hours}h`;
-  }
-  return remainMinutesText(left);
+  return remainTextOf(tempMailExpireAt(account));
 }
 
 /** 临时手机号剩余时间文案（同临时邮箱：到期前显示剩余时分） */
 function tempPhoneRemainText(account: SysAccount): string {
-  const expireAt = tempPhoneExpireAt(account);
-  if (!expireAt) return '—';
-  const left = expireAt - Date.now();
-  if (left <= 0) return '已过期';
-  const hours = Math.floor(left / 3600000);
-  if (hours >= 1) {
-    const minutes = Math.floor((left % 3600000) / 60000);
-    return minutes > 0 ? `剩 ${hours}h${minutes}m` : `剩 ${hours}h`;
-  }
-  return remainMinutesText(left);
+  return remainTextOf(tempPhoneExpireAt(account));
 }
 
 /**
- * AppKey 生命周期徽标：启停 + 有效期 + 使用痕迹合成一个标签。
- *
- * <p>只看「启用 / 停用」会漏掉三类隐患：快过期的钥匙、从没用过的钥匙、
- * 长期闲置的钥匙。按 停用 → 已过期 → 即将到期 → 未使用 → 久未使用 → 启用
- * 的优先级给出行内徽标与悬停说明，索引行与详情页头共用同一套判定。</p>
- *
- * @param row AppKey
- * @returns 徽标文案、语义色与悬停说明
+ * AppKey 生命周期徽标（纯逻辑在 accountAssetDisplay；短时间格式化仍走页面）
  */
 function appKeyLifecycle(row: SysAccountAppKey): { tag: string; tone: IndexRow['tagTone']; hint: string } {
-  if (row.status === 0) return { tag: '停用', tone: 'idle', hint: '密钥已停用，调用会被拒绝' };
-  const now = Date.now();
-  if (row.expireAt && row.expireAt <= now) {
-    return { tag: '已过期', tone: 'bad', hint: `已于 ${formatShort(row.expireAt)} 过期` };
-  }
-  if (row.expireAt) {
-    const days = Math.ceil((row.expireAt - now) / 86_400_000);
-    if (days <= 7) {
-      return { tag: days <= 1 ? '即将过期' : `${days}天后到期`, tone: 'warn', hint: `${formatShort(row.expireAt)} 过期，记得轮换` };
-    }
-  }
-  if (!row.lastUsedAt) return { tag: '未使用', tone: 'warn', hint: '创建后从未被调用过' };
-  const idleDays = Math.floor((now - row.lastUsedAt) / 86_400_000);
-  if (idleDays >= 90) {
-    return { tag: '久未使用', tone: 'warn', hint: `最近使用在 ${formatShort(row.lastUsedAt)}，确认是否还需保留` };
-  }
-  return { tag: '启用', tone: 'ok', hint: '使用中' };
+  return appKeyLifecycleOf(row, formatShort);
 }
 
 /**
- * Cookie 生命周期徽标（与 AppKey 同一套优先级，字段口径按 Cookie 调整）。
- *
- * <p>Cookie 没有「最近使用时间」，以 updatedAt 近似活跃度：
- * 停用 → 已过期 → 即将到期（≤7 天）→ 久未更新（≥90 天）→ 启用。
- * 索引行与详情页头共用同一套判定。</p>
- *
- * @param row Cookie
- * @returns 徽标文案、语义色与悬停说明
+ * Cookie 生命周期徽标（纯逻辑在 accountAssetDisplay；短时间格式化仍走页面）
  */
 function cookieLifecycle(row: SysAccountCookie): { tag: string; tone: IndexRow['tagTone']; hint: string } {
-  if (row.status === 0) return { tag: '停用', tone: 'idle', hint: 'Cookie 已停用' };
-  const now = Date.now();
-  if (row.expireAt && row.expireAt <= now) {
-    return { tag: '已过期', tone: 'bad', hint: `已于 ${formatShort(row.expireAt)} 过期，需要重新登录获取` };
-  }
-  if (row.expireAt) {
-    const days = Math.ceil((row.expireAt - now) / 86_400_000);
-    if (days <= 7) {
-      return { tag: days <= 1 ? '即将过期' : `${days}天后到期`, tone: 'warn', hint: `${formatShort(row.expireAt)} 过期，记得重新登录续期` };
-    }
-  }
-  const idleDays = Math.floor((now - (row.updatedAt || 0)) / 86_400_000);
-  if (row.updatedAt && idleDays >= 90) {
-    return { tag: '久未更新', tone: 'warn', hint: `最近更新在 ${formatShort(row.updatedAt)}，确认会话是否仍有效` };
-  }
-  return { tag: '启用', tone: 'ok', hint: '使用中' };
+  return cookieLifecycleOf(row, formatShort);
 }
 
 /** 左侧分组索引 */

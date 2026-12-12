@@ -34,6 +34,11 @@ export class ComClient {
    * Opens the socket. Resolves after the WS handshake; rejects on error/close
    * before open or after the connect timeout.
    *
+   * <p>状态语义（2026-12-12）：WS onopen 只代表传输建链，不代表串口已开。
+   * {@code state} 只由服务端 {@code c:"state"} 帧驱动，onopen 不再伪造
+   * {@code state:'open'}——否则 Obscura 的本地 WebSocket shim 会让上层假 Open。
+   * 上层需要串口可用时必须等服务端 state=open，而不是等 connect() resolve。</p>
+   *
    * @returns {Promise<void>}
    */
   connect() {
@@ -59,9 +64,8 @@ export class ComClient {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        this.state = 'open';
+        this.state = 'connecting';
         this.emit('open', {});
-        this.emit('state', { state: 'open' });
         resolve();
       };
       ws.onerror = () => {

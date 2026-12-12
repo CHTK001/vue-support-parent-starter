@@ -148,6 +148,9 @@ let driverTimer: ReturnType<typeof setInterval> | undefined
 let tickTimer: ReturnType<typeof setInterval> | undefined
 let themeTimerHeat: ReturnType<typeof setTimeout> | undefined
 const builtById = new Map<string, BuiltModel>()
+const pipeModels: BuiltModel[] = []
+const pipeTones = new Map<BuiltModel, 'primary' | 'secondary' | 'makeup'>()
+let lastDarkHeat = false
 
 function tokenColor(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback
@@ -214,8 +217,11 @@ function applyRunsToModels(): void {
 function rebuild(): void {
   if (!stage) return
   const dark = document.documentElement.classList.contains('dark')
+  lastDarkHeat = dark
   stage.clear()
   builtById.clear()
+  pipeModels.length = 0
+  pipeTones.clear()
 
   // 先建设备拿到锚点，再建管线对接，最后把设备摆上去压住管端
   const built = new Map<string, BuiltModel>()
@@ -237,14 +243,14 @@ function rebuild(): void {
     const to = resolveEnd(pipe.to, built)
     const points = orthogonalPoints(from, to)
     const flowing = pipe.tone !== 'makeup'
-    stage.add(
-      buildPipeRun(points, {
-        color: toneColor(pipe.tone),
-        radius: pipe.tone === 'primary' ? 3.4 : 2.8,
-        flow: flowing,
-      }),
-      { tilt: 0, pitch: 0, scale: 1 },
-    )
+    const pipeModel = buildPipeRun(points, {
+      color: toneColor(pipe.tone),
+      radius: pipe.tone === 'primary' ? 3.4 : 2.8,
+      flow: flowing,
+    })
+    pipeModels.push(pipeModel)
+    pipeTones.set(pipeModel, pipe.tone)
+    stage.add(pipeModel, { tilt: 0, pitch: 0, scale: 1 })
   }
 
   for (const item of EQUIPMENT) {
@@ -268,6 +274,28 @@ function rebuild(): void {
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   stage.setAnimating(!reduceMotion)
   stage.refresh()
+  syncOverlay()
+}
+
+/** 主题切换：只增量换色（设备按各自语义令牌、管线按语义色），不整场重建。 */
+function retheme(): void {
+  const darkNow = document.documentElement.classList.contains('dark')
+  if (darkNow === lastDarkHeat && builtById.size) {
+    // 仅变量色变化（非明暗切换）：仍需按新令牌刷新一次
+  }
+  lastDarkHeat = darkNow
+  const structure = tokenColor('--border-default', '#c7ccd6')
+  for (const item of EQUIPMENT) {
+    const model = builtById.get(item.id)
+    if (!model) continue
+    // 设备建模色已烘焙状态语义（备用灰/故障红）；换主题时只换结构色与提亮档，主色交回模型自身按比例映射
+    model.setTheme({ structure, dark: darkNow })
+  }
+  for (const pipeModel of pipeModels) {
+    const tone = pipeTones.get(pipeModel)
+    if (tone) pipeModel.setTheme({ color: toneColor(tone), structure, dark: darkNow })
+  }
+  stage?.refresh()
   syncOverlay()
 }
 
@@ -408,7 +436,7 @@ onMounted(() => {
   // 主题切换防抖：根节点 class/style 会连发多次（如明暗+变量色），立即全量重建会重复建模卡顿
   observer = new MutationObserver(() => {
     if (themeTimerHeat) clearTimeout(themeTimerHeat)
-    themeTimerHeat = setTimeout(rebuild, 120)
+    themeTimerHeat = setTimeout(retheme, 120)
   })
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
   driverTimer = setInterval(stepDriver, 2000)

@@ -143,31 +143,30 @@
 
   <!-- 联邦成员健康检查弹窗 -->
   <el-dialog v-model="healthVisible" title="联邦成员健康检查（启用配置逐成员真实建连 + SELECT 1）" width="860px" append-to-body>
-    <el-table v-loading="healthChecking" :data="healthRows" border size="small">
-      <el-table-column prop="federationSchema" label="联邦 Schema" min-width="120" />
-      <el-table-column prop="member" label="成员" min-width="110" />
-      <el-table-column label="状态" width="80">
-        <template #default="{ row }">
-          <ReTag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</ReTag>
-        </template>
-      </el-table-column>
-      <el-table-column label="时延" width="90">
-        <template #default="{ row }">{{ row.latencyMs == null ? "-" : `${row.latencyMs}ms` }}</template>
-      </el-table-column>
-      <el-table-column label="服务器" min-width="150">
-        <template #default="{ row }">{{ row.server || "-" }}{{ row.version ? ` ${row.version}` : "" }}</template>
-      </el-table-column>
-      <el-table-column label="说明" min-width="200" show-overflow-tooltip>
-        <template #default="{ row }">{{ row.message || "-" }}</template>
-      </el-table-column>
-    </el-table>
+    <ReTable
+      :data="healthTableRows"
+      :columns="healthColumns"
+      :loading="healthChecking"
+      :pagination="false"
+      :toolbar="false"
+      :virtual-scroll="true"
+      :layout-table="{ fill: false, height: 520 }"
+      :settings="{ border: true, size: 'small' }"
+      table-id="ds-calcite-health"
+    >
+      <template #col-ok="{ row }">
+        <ReTag :type="row.ok ? 'success' : 'danger'" size="small">{{ row.ok ? "正常" : "异常" }}</ReTag>
+      </template>
+      <template #col-latency="{ row }">{{ row.latencyMs == null ? "-" : `${row.latencyMs}ms` }}</template>
+      <template #col-server="{ row }">{{ row.server || "-" }}{{ row.version ? ` ${row.version}` : "" }}</template>
+      <template #col-message="{ row }">{{ row.message || "-" }}</template>
+    </ReTable>
     <ReEmpty v-if="!healthChecking && !healthRows.length" description="当前无启用联邦或无成员可检查" />
   </el-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, reactive } from "vue";
-import { ElButton, ElDialog, ElEmpty, ElForm, ElFormItem, ElInput, ElMessage, ElOption, ElSelect, ElSwitch, ElTable, ElTableColumn, ElTag } from "element-plus";
 import type { FormInstance, FormRules } from "element-plus";
 import QueryResultTable from "../../components/QueryResultTable";
 import { useDsHubCore, type FedMemberRow } from "../../composables/useDsHubCore";
@@ -178,6 +177,9 @@ import { ReOption, ReFormItem } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
+import { ElMessage } from "element-plus";
 
 defineOptions({ name: "DsHubCalcitePanel" });
 
@@ -276,6 +278,19 @@ async function submitFederation() {
 
 // ==================== 联邦成员健康检查（弹窗归属本面板，核心只管数据） ====================
 const healthVisible = ref(false);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份健康结果，不做分页截断） */
+const healthTableRows = computed(() => healthRows.value as unknown as Array<Record<string, unknown>>);
+
+/** 健康检查列定义与原 el-table 逐列对齐 */
+const healthColumns: ReTableColumn[] = [
+  { prop: "federationSchema", label: "联邦 Schema", minWidth: 120 },
+  { prop: "member", label: "成员", minWidth: 110 },
+  { prop: "ok", label: "状态", slot: "ok", width: 80, align: "center" },
+  { prop: "latency", label: "时延", slot: "latency", width: 90, align: "right" },
+  { prop: "server", label: "服务器", slot: "server", minWidth: 150 },
+  { prop: "message", label: "说明", slot: "message", minWidth: 200, showOverflowTooltip: true },
+];
 
 function onHealthCheck() {
   healthVisible.value = true;
