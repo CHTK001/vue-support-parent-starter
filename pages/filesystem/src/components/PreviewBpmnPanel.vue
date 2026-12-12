@@ -455,12 +455,12 @@ const statusText = computed(() => {
 
     <!-- ===== 工具条 ===== -->
     <div class="bpmn__toolbar">
-      <el-button-group>
+      <div class="bpmn__toolbar-group" role="group">
         <ReButton :icon="ZoomOut" :disabled="!!errorText" title="缩小" aria-label="缩小" @click="zoomOut" />
         <span class="bpmn__zoom-readout" title="当前缩放">{{ zoomPercent }}%</span>
         <ReButton :icon="ZoomIn" :disabled="!!errorText" title="放大" aria-label="放大" @click="zoomIn" />
-      </el-button-group>
-      <el-button-group>
+      </div>
+      <div class="bpmn__toolbar-group" role="group">
         <ReButton
           :icon="FullScreen"
           :disabled="!!errorText"
@@ -475,7 +475,7 @@ const statusText = computed(() => {
           aria-label="重置"
           @click="zoomReset"
         />
-      </el-button-group>
+      </div>
       <span class="bpmn__hint">拖拽平移 · 滚轮缩放</span>
       <div class="bpmn__spacer" />
       <ReButton :icon="Refresh" :loading="loading" title="重新加载" aria-label="刷新" @click="reload" />
@@ -588,6 +588,16 @@ const statusText = computed(() => {
   padding: 8px 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
+}
+
+.bpmn__toolbar-group {
+  display: inline-flex;
+  align-items: center;
+
+  :deep(.el-button + .el-button),
+  :deep(.rs-btn + .rs-btn) {
+    margin-left: -1px;
+  }
 }
 
 /* 缩放百分比读数嵌在按钮组中间，视觉上与 +/- 成为一体 */

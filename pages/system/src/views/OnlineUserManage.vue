@@ -12,26 +12,58 @@
 import { message } from "@repo/core";
 import { computed, onMounted, ref } from "vue";
 
-import { countOnline, getOnlineLoginHistory, kickUser, listOnline } from "../api/systemApi";
+import {
+  countOnline,
+  getOnlineLoginHistory,
+  kickUser,
+  kickUsers,
+  listOnline,
+} from "../api/systemApi";
 import type { OnlineLoginDay, OnlineLoginHistory, OnlineLoginIp, OnlineUser } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/re-table";
 import OnlineUserStats from "./components/OnlineUserStats.vue";
+import { loginTypeLabel, loginTypeKey } from "../utils/onlineStats";
 
 /** IP 折叠阈值：超过这个数量用「+N」收进 popover */
 const IP_PREVIEW_COUNT = 2;
 /** 登录时间轴窗口天数（与后端默认值保持一致） */
 const LOGIN_WINDOW_DAYS = 30;
 
-const query = ref<{ page: number; pageSize: number; username?: string; ip?: string }>({
+const query = ref<{ page: number; pageSize: number; username?: string; ip?: string; loginType?: string }>({
   page: 1,
   pageSize: 20,
 });
 
-const searchFilters = computed(() => [
-  { key: "username", label: "用户名", type: "input" as const, placeholder: "请输入" },
-  { key: "ip", label: "IP 地址", type: "input" as const, placeholder: "请输入" },
-]);
+/** 登录类型筛选选项（与表格列文案同源；空值=全部） */
+const loginTypeOptions = computed(() => {
+  const seen = new Map<string, string>();
+  for (const user of statsUsers.value) {
+    const key = loginTypeKey(user.loginType);
+    if (!seen.has(key)) seen.set(key, loginTypeLabel(user.loginType));
+  }
+  // 未返回组没有真实登录方式：有真实类型时不把「未返回」放进选项（筛选无意义）
+  const opts = [...seen.entries()].map(([value, label]) => ({ label, value }));
+  return opts.length > 1 ? opts : [];
+});
+
+const searchFilters = computed(() => {
+  const base = [
+    { key: "username", label: "用户名", type: "input" as const, placeholder: "请输入" },
+    { key: "ip", label: "IP 地址", type: "input" as const, placeholder: "请输入" },
+  ];
+  if (!loginTypeOptions.value.length) return base;
+  return [
+    ...base,
+    {
+      key: "loginType",
+      label: "登录方式",
+      type: "select" as const,
+      placeholder: "全部",
+      options: loginTypeOptions.value,
+    },
+  ];
+});
 
 function handleReset() {
   query.value = { page: 1, pageSize: 20 };
@@ -62,6 +94,14 @@ async function refreshTotal() {
 const statsUsers = ref<OnlineUser[]>([]);
 const statsLoading = ref(false);
 const statsError = ref<string | null>(null);
+/** 最后一次成功取数时刻（仅成功时推进，失败保留上次成功时刻供统计区标注过期） */
+const statsGeneratedAt = ref<string | null>(null);
+
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+function nowText(): string {
+  const d = new Date();
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
 
 async function loadStats() {
   statsLoading.value = true;
@@ -69,8 +109,9 @@ async function loadStats() {
   try {
     const res = await listOnline();
     statsUsers.value = (res?.data ?? []) as OnlineUser[];
+    statsGeneratedAt.value = nowText();
   } catch (e) {
-    // 保留上一次成功的数据：刷新失败只提示，不清空图表
+    // 保留上一次成功的数据：刷新失败只提示，不清空图表（统计区会标「上次成功数据」）
     statsError.value = (e as Error)?.message ?? "在线统计加载失败";
   } finally {
     statsLoading.value = false;
@@ -85,10 +126,16 @@ onMounted(() => {
 async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
   const username = (params.username as string)?.trim() || undefined;
   const ip = (params.ip as string)?.trim() || undefined;
+  const loginType = (params.loginType as string)?.trim() || undefined;
   // 后端 /v2/online/list 返回的是「整份在线名单」而非分页对象（在线人数一般不大），
   // 这里整份渲染，把 total 设为名单长度以复用 ReTable 分页/空态语义。
   const res = await listOnline({ username, ip });
-  const arr = (res?.data ?? []) as OnlineUser[];
+  const rawArr = (res?.data ?? []) as OnlineUser[];
+  // 登录方式筛选是前端过滤（后端 list 无 loginType 参数）：只收窄当前页数据，
+  // 不影响统计区全量口径；空值=全部。
+  const arr = loginType
+    ? rawArr.filter((r) => loginTypeKey(r.loginType) === loginType.toUpperCase())
+    : rawArr;
   // 名单按「在线会话」返回：同一用户可同时有多条（userId 不唯一），而 vxe 的
   // keyField 需要行唯一键。这里补「userId+序号」合成键 _rowKey 供 row-key 使用，
   // 消除 vxe「主键重复」告警；行数据本身不变，同一用户的多条会话照常展示。
@@ -104,6 +151,30 @@ function reload() {
   // 统计与顶部在线数属页面级概览，跟着刷新按钮一起更新
   void loadStats();
   void refreshTotal();
+}
+
+/** 勾选行（批量强制下线入口） */
+const selectedRows = ref<OnlineUser[]>([]);
+
+function onSelectionChange(rows: Record<string, unknown>[]) {
+  selectedRows.value = rows as unknown as OnlineUser[];
+}
+
+/** 踢人后同步：清勾选 + 刷新表格/统计/总数 + 关闭已下线用户的时间轴抽屉 */
+function afterKick(kickedUserIds: Set<string>) {
+  selectedRows.value = [];
+  tableRef.value?.clearAllSelection?.();
+  tableRef.value?.reload();
+  void loadStats();
+  void refreshTotal();
+  if (
+    historyVisible.value &&
+    historyUser.value &&
+    kickedUserIds.has(String(historyUser.value.userId ?? ""))
+  ) {
+    historyVisible.value = false;
+    history.value = null;
+  }
 }
 
 /** 强制下线单个用户（仅管理员及以上可调用，后端 @Permission 兜底） */
@@ -126,25 +197,44 @@ async function handleKick(row: OnlineUser) {
       return;
     }
     message.success("已强制下线");
-    tableRef.value?.reload();
-    refreshTotal();
-    void loadStats();
+    afterKick(new Set([String(row.userId ?? "")]));
   } catch (e) {
     message.error((e as Error)?.message ?? "强制下线失败");
   }
 }
 
-/** 登录类型文案 */
-function loginTypeLabel(v: unknown): string {
-  const s = String(v ?? "").toUpperCase();
-  if (!s) return "--";
-  const map: Record<string, string> = {
-    WEB: "网页",
-    APP: "应用",
-    GITEE: "Gitee",
-    SMS: "短信",
-  };
-  return map[s] ?? s;
+/** 批量强制下线：勾选行去重后调既有批量接口，确认框展示账号数与会话数 */
+async function handleBatchKick() {
+  if (!selectedRows.value.length) return;
+  const userIds = [...new Set(selectedRows.value.map((r) => String(r.userId ?? "")).filter(Boolean))];
+  const sessionCount = selectedRows.value.length;
+  try {
+    await message.confirm(
+      `确认将选中的 ${userIds.length} 个账号（共 ${sessionCount} 条会话）全部强制下线？所有会话将被吊销，需重新登录。`,
+      "批量强制下线",
+      "批量强制下线",
+      "取消",
+      "warning",
+    );
+  } catch {
+    return; // 用户取消（零请求）
+  }
+  try {
+    const res = await kickUsers(userIds);
+    const ok = Number(res?.data ?? 0);
+    if (ok <= 0) {
+      message.error("批量强制下线失败：没有账号被成功下线");
+      return;
+    }
+    message.success(
+      ok === userIds.length
+        ? `已强制下线 ${ok} 个账号`
+        : `已强制下线 ${ok} 个账号（共 ${userIds.length} 个，部分失败）`,
+    );
+    afterKick(new Set(userIds));
+  } catch (e) {
+    message.error((e as Error)?.message ?? "批量强制下线失败");
+  }
 }
 
 /** 时间戳/日期文本渲染为可读时间 */
@@ -331,6 +421,7 @@ const columns: ReTableColumn[] = [
       :total="onlineTotal"
       :loading="statsLoading"
       :error="statsError"
+      :generated-at="statsGeneratedAt"
       @retry="loadStats"
     />
 
@@ -348,12 +439,23 @@ const columns: ReTableColumn[] = [
       row-key="_rowKey"
       v-model:page="query.page"
       v-model:page-size="query.pageSize"
+      :show-selection="true"
+      @selection-change="onSelectionChange"
     >
       <template #toolbar>
         <span v-if="onlineTotal != null" class="online-total">
           <span class="online-total__dot" />
-          当前在线 {{ onlineTotal }} 人
+          当前在线 {{ onlineTotal }} 个会话
         </span>
+        <ReButton
+          v-if="selectedRows.length"
+          v-admin
+          type="danger"
+          icon="SwitchButton"
+          @click="handleBatchKick"
+        >
+          批量强制下线（{{ selectedRows.length }}）
+        </ReButton>
         <ReButton icon="Refresh" @click="reload">刷新</ReButton>
       </template>
       <!-- 可操作空态：在线名单由登录态实时产生，只给「刷新」出口，不给「新增」 -->

@@ -164,6 +164,8 @@ function merchantStatusTag(status: number): TagType {
 const merchantVisible = ref(false);
 const merchantEditing = ref<MerchantVO | null>(null);
 const merchantSubmitting = ref(false);
+/** 正在启停/删除的商户 id：同一时刻只允许一行写操作在途。 */
+const merchantBusyId = ref<number | null>(null);
 const merchantForm = reactive({
   merchantName: "",
   contactName: "",
@@ -197,6 +199,7 @@ function openMerchantEdit(row: MerchantVO): void {
 }
 
 async function submitMerchant(): Promise<void> {
+  if (merchantSubmitting.value) return;
   if (!merchantForm.merchantName.trim()) {
     ElMessage.warning("请填写商户名称");
     return;
@@ -251,6 +254,7 @@ async function onMerchantOperate(
   row: MerchantVO,
   action: "activate" | "deactivate",
 ): Promise<void> {
+  if (merchantBusyId.value !== null) return;
   const label = action === "activate" ? "激活" : "停用";
   try {
     await ElMessageBox.confirm(
@@ -261,6 +265,8 @@ async function onMerchantOperate(
   } catch {
     return; // 用户取消
   }
+  if (merchantBusyId.value !== null) return;
+  merchantBusyId.value = row.id;
   try {
     await operateMerchant(row.id, action);
     ElMessage.success(`商户已${label}`);
@@ -269,11 +275,14 @@ async function onMerchantOperate(
     ElMessage.error(
       error instanceof Error ? error.message : `${label}商户失败`,
     );
+  } finally {
+    merchantBusyId.value = null;
   }
 }
 
 /** 删除商户（后端级联校验，失败提示后端 message） */
 async function onMerchantDelete(row: MerchantVO): Promise<void> {
+  if (merchantBusyId.value !== null) return;
   try {
     await ElMessageBox.confirm(
       `确认删除商户「${row.merchantName}」？后端将做级联校验（存在渠道/订单时可能拒绝）。`,
@@ -283,12 +292,16 @@ async function onMerchantDelete(row: MerchantVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (merchantBusyId.value !== null) return;
+  merchantBusyId.value = row.id;
   try {
     await deleteMerchant(row.id);
     ElMessage.success("商户已删除");
     await loadMerchants();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "删除商户失败");
+  } finally {
+    merchantBusyId.value = null;
   }
 }
 
@@ -375,6 +388,7 @@ function merchantSettings(
 }
 
 async function submitMerchantConfig(): Promise<void> {
+  if (merchantConfigSubmitting.value) return;
   const merchant = merchantConfigMerchant.value;
   if (!merchant) return;
   merchantConfigSubmitting.value = true;
@@ -406,6 +420,7 @@ function openMerchantChannels(): void {
 }
 
 async function submitPayConfig(): Promise<void> {
+  if (payCfgSubmitting.value) return;
   const merchant = payCfgMerchant.value;
   if (!merchant || !payCfgLoaded.value || payCfgLoading.value) return;
   payCfgSubmitting.value = true;
@@ -1145,6 +1160,7 @@ function openChannelEdit(row: MerchantChannelVO): void {
 }
 
 async function submitChannel(): Promise<void> {
+  if (channelSubmitting.value) return;
   const merchant = channelMerchant.value;
   if (!merchant) return;
   let ext: Record<string, unknown>;
@@ -1242,6 +1258,7 @@ async function onChannelOperate(
 
 /** 删除渠道（后端级联校验） */
 async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
+  if (channelOperating.value !== null) return;
   try {
     await ElMessageBox.confirm(
       `确认删除渠道「${row.channelName ?? row.channelType}」？删除后该商户将无法使用此支付方式。`,
@@ -1251,6 +1268,8 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
   } catch {
     return; // 用户取消
   }
+  if (channelOperating.value !== null) return;
+  channelOperating.value = row.id;
   try {
     await deleteChannel(row.id);
     ElMessage.success("渠道已删除");
@@ -1258,6 +1277,8 @@ async function onChannelDelete(row: MerchantChannelVO): Promise<void> {
     await loadMerchants();
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "删除渠道失败");
+  } finally {
+    channelOperating.value = null;
   }
 }
 
@@ -1394,6 +1415,8 @@ onMounted(() => {
               type="success"
               aria-label="激活商户"
               tip="激活商户"
+              :loading="merchantBusyId === row.id"
+              :disabled="merchantBusyId !== null"
               @click="onMerchantOperate(row, 'activate')"
             />
             <ReButton
@@ -1403,6 +1426,8 @@ onMounted(() => {
               type="warning"
               aria-label="停用商户"
               tip="停用商户"
+              :loading="merchantBusyId === row.id"
+              :disabled="merchantBusyId !== null"
               @click="onMerchantOperate(row, 'deactivate')"
             />
             <ReButton
@@ -1411,6 +1436,8 @@ onMounted(() => {
               type="danger"
               aria-label="删除商户"
               tip="删除商户"
+              :loading="merchantBusyId === row.id"
+              :disabled="merchantBusyId !== null"
               @click="onMerchantDelete(row)"
             />
           </template>
@@ -1526,7 +1553,8 @@ onMounted(() => {
                         type="danger"
                         aria-label="删除钱包配置"
                         tip="删除钱包配置"
-                        :disabled="walletSubmitting || cLoading"
+                        :loading="channelOperating === method.channels[0].id"
+                        :disabled="walletSubmitting || cLoading || channelOperating !== null"
                         @click="onChannelDelete(method.channels[0])"
                       />
                     </template>
@@ -1556,7 +1584,8 @@ onMounted(() => {
                         type="danger"
                         :aria-label="`删除钱包配置：${channel.channelName || channel.id}`"
                         tip="删除钱包配置"
-                        :disabled="walletSubmitting || cLoading"
+                        :loading="channelOperating === channel.id"
+                        :disabled="walletSubmitting || cLoading || channelOperating !== null"
                         @click="onChannelDelete(channel)"
                       />
                     </div>
@@ -1620,6 +1649,8 @@ onMounted(() => {
                       type="danger"
                       :aria-label="`删除${channel.channelName || method.label}`"
                       :tip="`删除${channel.channelName || method.label}`"
+                      :loading="channelOperating === channel.id"
+                      :disabled="channelOperating !== null || cLoading"
                       @click="onChannelDelete(channel)"
                     />
                     <ReButton

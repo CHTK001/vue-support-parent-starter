@@ -323,10 +323,6 @@
       "types": "./src/components/ReEmpty/resolve.ts",
       "default": "./src/components/ReEmpty/resolve.ts"
     },
-    "./re-empty-state": {
-      "types": "./src/components/ReEmptyState/index.ts",
-      "default": "./src/components/ReEmptyState/index.ts"
-    },
     "./re-error-state": {
       "types": "./src/components/ReErrorState/index.ts",
       "default": "./src/components/ReErrorState/index.ts"
@@ -450,10 +446,6 @@
     "./re-placeholder-picker": {
       "types": "./src/components/RePlaceholderPicker/index.ts",
       "default": "./src/components/RePlaceholderPicker/index.ts"
-    },
-    "./re-process-task": {
-      "types": "./src/components/ReProcessTask/index.ts",
-      "default": "./src/components/ReProcessTask/index.ts"
     },
     "./re-rail-split": {
       "types": "./src/components/ReRailSplit/index.ts",

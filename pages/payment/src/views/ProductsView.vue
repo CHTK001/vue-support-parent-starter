@@ -289,6 +289,8 @@ const charts = computed(() => {
 // ---------- 新增 / 编辑 ----------
 const dialogVisible = ref(false);
 const submitting = ref(false);
+/** 正在审核/删除的行 id：同一时刻只允许一个行级写操作在途。 */
+const rowBusyId = ref<number | null>(null);
 const editingId = ref<number | null>(null);
 const form = reactive({
   productNo: "", name: "", unitPrice: "", discountRate: "1", status: "ENABLED", description: "", unit: "件",
@@ -337,7 +339,7 @@ function removeRule(index: number): void { form.rules.splice(index, 1); }
 async function onImageChange(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []); input.value = "";
-  if (!files.length) return;
+  if (!files.length || uploading.value) return;
   uploading.value = true;
   try {
     for (const file of files) { const uploaded = await uploadProductImage(file); if (!form.images.includes(uploaded.url)) form.images.push(uploaded.url); }
@@ -345,6 +347,7 @@ async function onImageChange(event: Event): Promise<void> {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "上传失败"); } finally { uploading.value = false; }
 }
 async function submitForm(): Promise<void> {
+  if (submitting.value) return;
   formErrors.name = form.name.trim() ? undefined : "请输入商品名称";
   formErrors.unitPrice = Number.isFinite(Number(form.unitPrice)) ? undefined : "请输入有效单价";
   if (Object.values(formErrors).some(Boolean)) return;
@@ -372,11 +375,14 @@ async function submitForm(): Promise<void> {
   } catch (error) { ElMessage.error(error instanceof Error ? error.message : "保存失败"); } finally { submitting.value = false; }
 }
 async function onAudit(row: ProductVO, status: "APPROVED" | "REJECTED"): Promise<void> {
+  if (rowBusyId.value !== null) return;
   let remark = "";
   if (status === "REJECTED") {
     try { const answer = await ElMessageBox.prompt("请输入驳回原因", "驳回商品", { inputPlaceholder: "原因", confirmButtonText: "确认驳回", cancelButtonText: "取消" }); remark = String(answer.value ?? "").trim(); } catch { return; }
   }
-  try { await auditProduct(row.id, { status, remark }); ElMessage.success("审核完成"); void loadStats(); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "审核失败"); }
+  if (rowBusyId.value !== null) return;
+  rowBusyId.value = row.id;
+  try { await auditProduct(row.id, { status, remark }); ElMessage.success("审核完成"); void loadStats(); await reload(pageNo.value); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "审核失败"); } finally { rowBusyId.value = null; }
 }
 /**
  * 删除商品。删除属商品生命周期操作，放在编辑弹窗而不是库存/出库操作行里，
@@ -386,12 +392,15 @@ async function onAudit(row: ProductVO, status: "APPROVED" | "REJECTED"): Promise
  * @return 删除成功返回 true
  */
 async function onDelete(row: ProductVO): Promise<boolean> {
+  if (rowBusyId.value !== null) return false;
   try { await ElMessageBox.confirm(`确认删除「${row.name || NAME_PLACEHOLDERS.product}」？`, "删除确认", { type: "warning", confirmButtonText: "删除", cancelButtonText: "取消" }); } catch { return false; }
+  if (rowBusyId.value !== null) return false;
+  rowBusyId.value = row.id;
   try {
     if (mode.value === "mine") await deleteMyProduct(row.id); else await deleteProduct(row.id);
     ElMessage.success("已删除"); void loadStats(); await reload(pageNo.value);
     return true;
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); return false; }
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : "删除失败"); return false; } finally { rowBusyId.value = null; }
 }
 
 /** 编辑弹窗内删除当前商品。 */
@@ -534,8 +543,8 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
                 <ReButton v-if="!compactTable" layout="square" icon="MagicStick" tip="3D 查看" aria-label="3D 查看" @click="open3d(row)" />
                 <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
                 <template v-if="!compactTable && mode === 'all' && row.auditStatus === 'PENDING'">
-                  <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" @click="onAudit(row, 'APPROVED')" />
-                  <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" @click="onAudit(row, 'REJECTED')" />
+                  <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" :loading="rowBusyId === row.id" :disabled="rowBusyId !== null" @click="onAudit(row, 'APPROVED')" />
+                  <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" :loading="rowBusyId === row.id" :disabled="rowBusyId !== null" @click="onAudit(row, 'REJECTED')" />
                 </template>
               </div>
             </template>
@@ -598,9 +607,9 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
         </el-form-item>
       </el-form>
       <template #footer>
-        <ReButton v-if="editingId != null" type="danger" icon="Delete" @click="deleteEditing">删除商品</ReButton>
+        <ReButton v-if="editingId != null" type="danger" icon="Delete" :loading="rowBusyId === editingId" :disabled="submitting || rowBusyId !== null" @click="deleteEditing">删除商品</ReButton>
         <ReButton @click="dialogVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="submitting" @click="submitForm">保存</ReButton>
+        <ReButton type="primary" :loading="submitting" :disabled="submitting || rowBusyId !== null" @click="submitForm">保存</ReButton>
       </template>
     </el-dialog>
 

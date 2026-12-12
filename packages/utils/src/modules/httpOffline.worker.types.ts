@@ -39,6 +39,11 @@ export type OfflineWorkerRequest =
       wasmUrl: string;
       /** 队列上限；Worker 入队时自行按 createdAt 淘汰最旧 */
       maxQueueSize?: number;
+      /**
+       * 脚本缓存库名（与主线 `scriptLoader` 同库同名）；
+       * 不传时回落 `${dbName}-scripts`，仅作旧调用方兼容。
+       */
+      scriptCacheDbName?: string;
     }
   | {
       id: number;

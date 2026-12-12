@@ -177,6 +177,8 @@ function buildStage(): void {
     canvas: canvas.value,
     autoRotate: autoRotate.value,
     showGrid: true,
+    showShadow: true,
+    cameraControls: true,
     onPick: (id) => { if (id) selectKind(id as ModelKind) },
     onUnsupported: (reason) => { unsupported.value = reason },
   })

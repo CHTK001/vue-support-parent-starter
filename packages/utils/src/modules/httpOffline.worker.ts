@@ -10,6 +10,7 @@ import {
   type CachedQuery,
   type QueuedRequest,
 } from "./httpOfflineStorage";
+import { createScriptCacheStore, getScriptCode } from "./scriptCacheCore";
 import type {
   DecryptedQueueItem,
   OfflineWorkerRequest,
@@ -37,6 +38,7 @@ type MinimalWorkerScope = {
 const scope = self as unknown as MinimalWorkerScope;
 
 let storage: HttpOfflineStorage | null = null;
+let scriptStore: ReturnType<typeof createScriptCacheStore> = null;
 let crypto: WorkerCrypto | null = null;
 let cryptoKey = "";
 let encryptEnabled = false;
@@ -55,12 +57,14 @@ function base64ToBytes(value: string): Uint8Array {
   return bytes;
 }
 
-/** 加载 wasm 加密模块（fetch + Blob URL，避开打包器对 public 文件的静态分析） */
+/** 加载 wasm 加密模块（优先 IndexedDB 脚本缓存，未命中才 fetch；Blob URL 避开打包器静态分析） */
 async function loadWorkerCrypto(wasmUrl: string): Promise<WorkerCrypto> {
   const moduleUrl = wasmUrl.replace(/\.js$/, "_bg.wasm");
-  const response = await fetch(wasmUrl);
-  if (!response.ok) throw new Error(`加载 wasm 加密模块失败：HTTP ${response.status}`);
-  const code = await response.text();
+  const code = await getScriptCode(
+    wasmUrl,
+    { allowStale: true, allowCrossOrigin: true, timeout: 15000 },
+    scriptStore,
+  );
   const blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
   let mod: WorkerCrypto;
   try {
@@ -116,6 +120,7 @@ const handlers: Record<string, (request: OfflineWorkerRequest) => Promise<unknow
   init: async (request) => {
     if (request.op !== "init") return false;
     storage = new HttpOfflineStorage(request.dbName);
+    scriptStore = createScriptCacheStore(request.scriptCacheDbName ?? `${request.dbName}-scripts`);
     encryptEnabled = request.encrypt === true;
     cryptoKey = request.key ?? "";
     maxQueueSize = Math.max(1, request.maxQueueSize ?? 100);

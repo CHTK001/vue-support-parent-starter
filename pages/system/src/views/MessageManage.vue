@@ -1204,22 +1204,22 @@ onMounted(() => {
           <ReFormItem v-else label="内容（富文本编辑器）">
             <div class="rich-editor">
               <div class="rich-editor__toolbar">
-                <el-button-group >
+                <div class="rich-editor__group" role="group">
                   <ReButton @click="execRichCommand('bold')" title="加粗"><b>B</b></ReButton>
                   <ReButton @click="execRichCommand('italic')" title="斜体"><i>I</i></ReButton>
                   <ReButton @click="execRichCommand('underline')" title="下划线"><u>U</u></ReButton>
                   <ReButton @click="execRichCommand('strikeThrough')" title="删除线"><s>S</s></ReButton>
-                </el-button-group>
-                <el-button-group  style="margin-left: 8px">
+                </div>
+                <div class="rich-editor__group" role="group" style="margin-left: 8px">
                   <ReButton @click="execRichCommand('formatBlock', 'h3')" title="标题">H3</ReButton>
                   <ReButton @click="execRichCommand('insertUnorderedList')" title="列表">•</ReButton>
                   <ReButton @click="execRichCommand('insertOrderedList')" title="编号">1.</ReButton>
-                </el-button-group>
-                <el-button-group  style="margin-left: 8px">
+                </div>
+                <div class="rich-editor__group" role="group" style="margin-left: 8px">
                   <ReButton @click="execRichCommand('justifyLeft')" title="左对齐">左</ReButton>
                   <ReButton @click="execRichCommand('justifyCenter')" title="居中">中</ReButton>
                   <ReButton @click="execRichCommand('justifyRight')" title="右对齐">右</ReButton>
-                </el-button-group>
+                </div>
                 <ReButton  style="margin-left: 8px" @click="execRichCommand('removeFormat')" title="清除格式">清除</ReButton>
               </div>
               <div
@@ -1643,6 +1643,15 @@ onMounted(() => {
     padding: 6px 8px;
     background: var(--el-fill-color-light);
     border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+  &__group {
+    display: inline-flex;
+    align-items: center;
+
+    :deep(.el-button + .el-button),
+    :deep(.rs-btn + .rs-btn) {
+      margin-left: -1px;
+    }
   }
   &__body {
     min-height: 180px;

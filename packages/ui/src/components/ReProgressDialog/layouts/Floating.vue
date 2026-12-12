@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * ReProcessTask —— 多任务堆叠的过程任务浮层
+ * ReProgressFloatingLayout —— 多任务堆叠的过程任务浮层（ReProgressDialog layout="floating" 的实现）
  *
  * 用于长耗时操作（项目启停/升级/备份/回滚、软件安装）实时展示：
  * 进度条 + 当前步骤 + 终端风格日志（自动滚底）+ 结果状态。

@@ -9,24 +9,37 @@
       </ReButton>
     </template>
 
+    <div class="agent-list-toolbar">
+      <el-input v-model="agentKeyword" class="agent-list-search" clearable aria-label="搜索 Agent 列表" placeholder="搜索名称、描述、模型或引擎" :disabled="loading" />
+      <ReSegmented v-model="agentFilter" :options="agentFilterOptions" :disabled="loading" aria-label="Agent 状态筛选" />
+      <ReButton :loading="loading" @click="loadAgents"><el-icon><Refresh /></el-icon> 刷新</ReButton>
+    </div>
+    <p v-if="agentKeyword.trim() || agentFilter !== 'all'" class="agent-list-result" role="status">找到 {{ filteredAgentRows.length }} 个 Agent</p>
     <!-- Agent列表：裸 el-table → ReTable（默认引擎已是 vxe；原表带 border 走
          ReTable 默认省略；页面无分页 → :pagination="false"；toolbar 关闭；无 height → minHeight 抑制）。 -->
     <ReErrorState v-if="agentsError" size="compact" title="Agent 列表读取失败" :description="agentsError" @retry="loadAgents" />
     <ReTable
       v-else
-      :data="agentRows"
+      :data="filteredAgentRows"
       :columns="agentColumns"
       :loading="loading"
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"
       :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
-      empty-text="暂无Agent，点击右上角「新增Agent」创建"
+      :empty-text="agentKeyword.trim() || agentFilter !== 'all' ? '没有符合筛选的 Agent' : '暂无Agent，点击右上角「新增Agent」创建'"
     >
       <template #empty>
         <div class="agent-empty">
-          <p class="agent-empty__title">暂无 Agent</p>
-          <p class="agent-empty__desc">还没有创建任何 Agent，点击右上角「新增Agent」即可配置第一个智能体。</p>
-          <ReButton type="primary" @click="handleAdd">新增Agent</ReButton>
+          <template v-if="agentKeyword.trim() || agentFilter !== 'all'">
+            <p class="agent-empty__title">没有符合筛选的 Agent</p>
+            <p class="agent-empty__desc">调整关键词或状态筛选，或清空后查看全部。</p>
+            <ReButton @click="clearAgentListFilter">清空筛选</ReButton>
+          </template>
+          <template v-else>
+            <p class="agent-empty__title">暂无 Agent</p>
+            <p class="agent-empty__desc">还没有创建任何 Agent，点击右上角「新增Agent」即可配置第一个智能体。</p>
+            <ReButton type="primary" @click="handleAdd">新增Agent</ReButton>
+          </template>
         </div>
       </template>
       <template #col-runtime="{ row }">
@@ -110,11 +123,13 @@
           sweep 实测：3 个内置包开关全 404 + 报错 toast）。给一个点了必失败的
           开关不如直接禁用并说明原因；用户包（source=user）保持原行为。
         -->
-        <el-switch
+        <ReSegmented
           :model-value="row.enabled"
+          :options="packageEnabledOptions"
           :disabled="row.source === 'builtin'"
           :title="row.source === 'builtin' ? '内置智能体不支持启停' : ''"
-          @change="(v: any) => handleTogglePackage(row, v)"
+          :aria-label="row.source === 'builtin' ? '内置智能体不支持启停' : '智能体包启停'"
+          @update:model-value="(v: any) => handleTogglePackage(row, v)"
         />
       </template>
       <template #col-actions="{ row }">
@@ -150,7 +165,7 @@
             :columns="subAgentColumns"
             :loading="loadingSubAgents"
             :layout-table="{ minHeight: 0 }"
-            style="width: 100%; margin-top: 10px"
+            class="agents-table-gap"
             :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="暂无子Agent，点击「添加子Agent」创建"
           >
@@ -176,21 +191,21 @@
             title="按依赖顺序串行执行子Agent，上一节点的输出作为下一节点的输入。运行测试会先保存当前编排，并实际调用所选模型。"
             type="info"
             :closable="false"
-            style="margin-bottom: 16px"
+            class="agents-alert-gap"
           />
           <div class="orchestration-toolbar">
             <ReButton type="primary" @click="saveOrchestration" :loading="savingOrchestration">保存编排</ReButton>
             <ReButton type="success" @click="runOrchestration" :loading="runningOrchestration">运行测试</ReButton>
             <ReButton @click="loadOrchestration" :loading="loadingOrchestration">重新加载</ReButton>
           </div>
-          <div style="margin-top: 10px">
+          <div class="agents-editor-gap">
             <el-input v-model="orchestrationInput" aria-label="编排测试输入" placeholder="输入本次测试任务" />
             <el-input
               v-model="orchestrationConfig"
               type="textarea"
               :rows="18"
               placeholder='{"nodes":[{"id":"Agent标识"}],"edges":[]}'
-              style="font-family: monospace; font-size: 12px"
+              class="orchestration-code"
             />
           </div>
           <ReAlert v-if="orchestrationResult" title="本次编排执行结果" type="success" :closable="false" />
@@ -203,7 +218,7 @@
             title="将Agent注册为模型后，可在模型管理中选择该Agent作为模型提供服务"
             type="info"
             :closable="false"
-            style="margin-bottom: 16px"
+            class="agents-alert-gap"
           />
           <ReErrorState v-if="registeredModelError" size="compact" title="模型注册状态读取失败" :description="registeredModelError" @retry="loadRegisteredModel" />
           <p v-else-if="loadingRegisteredModel" role="status">正在读取模型注册状态…</p>
@@ -216,7 +231,7 @@
             </ReDescriptionsItem>
           </ReDescriptions>
           <ReEmpty v-else description="尚未注册为模型" />
-          <div v-if="!registeredModelError && !loadingRegisteredModel" style="margin-top: 20px">
+          <div v-if="!registeredModelError && !loadingRegisteredModel" class="agents-register-actions">
             <ReButton v-if="!registeredModel" type="primary" @click="registerAsModel" :loading="registering">注册为模型</ReButton>
             <ReButton v-else type="danger" @click="unregisterModel" :loading="unregistering">取消注册</ReButton>
           </div>
@@ -250,7 +265,7 @@
             :columns="marketColumns"
             :loading="searchingMarket"
             :layout-table="{ minHeight: 0 }"
-            style="width: 100%; margin-top: 10px"
+            class="agents-table-gap"
             :config="{ selection: { enable: false }, pagination: { enable: false }, toolbar: { enable: false } }"
             empty-text="未匹配到市场智能体，可调整关键词后重试"
           >
@@ -275,7 +290,7 @@
             title="智能体包为目录 + AGENT.md（YAML frontmatter + 正文），子智能体放 agents/<name>/AGENT.md"
             type="info"
             :closable="false"
-            style="margin-bottom: 12px"
+            class="agents-alert-gap-sm"
           />
           <el-form label-width="90px">
             <ReFormItem label="目录路径">
@@ -310,6 +325,7 @@ import { ReFormItem, ReOption, ReAlert, ReDescriptions, ReDescriptionsItem, ReDi
 import ReTag from '@repo/ui/re-tag';
 import ReEmpty from '@repo/ui/re-empty';
 import ReErrorState from '@repo/ui/re-error-state';
+import ReSegmented from '@repo/ui/re-segmented';
 import { boundedAgentRead, runtimeFeatureLabel, runtimeProvidersFromResponse, unwrapAgentResponse } from '../setting/agentSettings.config';
 import type { RuntimeProvider } from '../setting/agentSettings.config';
 
@@ -525,6 +541,32 @@ const agentRows = computed(() =>
   agentList.value.map((agent) => ({ ...agent, ...resolveRuntime(agent) })),
 );
 
+const agentKeyword = ref('');
+const agentFilter = ref<'all' | 'enabled' | 'disabled' | 'registered' | 'unregistered'>('all');
+const agentFilterOptions: Array<{ label: string; value: 'all' | 'enabled' | 'disabled' | 'registered' | 'unregistered' }> = [
+  { label: '全部', value: 'all' },
+  { label: '已启用', value: 'enabled' },
+  { label: '已停用', value: 'disabled' },
+  { label: '已注册模型', value: 'registered' },
+  { label: '未注册', value: 'unregistered' },
+];
+const filteredAgentRows = computed(() => {
+  const keyword = agentKeyword.value.trim().toLowerCase();
+  return agentRows.value.filter((row) => {
+    if (agentFilter.value === 'enabled' && !row.enabled) return false;
+    if (agentFilter.value === 'disabled' && row.enabled) return false;
+    if (agentFilter.value === 'registered' && !row.registeredModelName) return false;
+    if (agentFilter.value === 'unregistered' && row.registeredModelName) return false;
+    if (!keyword) return true;
+    return [row.name, row.description, row.model, row.providerId, row.runtimeProvider, row.runtimeLabel, row.runtimeFeatures]
+      .some((value) => String(value ?? '').toLowerCase().includes(keyword));
+  });
+});
+const clearAgentListFilter = () => {
+  agentKeyword.value = '';
+  agentFilter.value = 'all';
+};
+
 const loadAgents = async () => {
   if (loading.value) return;
   loading.value = true;
@@ -546,6 +588,10 @@ const loadAgents = async () => {
 const packageList = ref<any[]>([]);
 const loadingPackages = ref(false);
 const packagesError = ref('');
+const packageEnabledOptions: Array<{ label: string; value: boolean }> = [
+  { label: '开启', value: true },
+  { label: '关闭', value: false },
+];
 
 const loadPackages = async () => {
   if (loadingPackages.value) return;
@@ -967,50 +1013,69 @@ onMounted(() => {
 
 .sub-agents-toolbar {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
 }
 
 .orchestration-toolbar {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
 }
+.agents-table-gap { margin-top: var(--space-3); }
+.agents-alert-gap { margin-bottom: var(--space-5); }
+.agents-alert-gap-sm { margin-bottom: var(--space-3); }
+.agents-editor-gap { margin-top: var(--space-3); }
+.agents-register-actions { margin-top: var(--space-5); }
+.orchestration-code { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 
 .section-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 24px 0 10px;
+  margin: var(--space-6) 0 var(--space-3);
 }
+
+.agent-list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+.agent-list-search { flex: 1 1 240px; min-width: 180px; }
+.agent-list-result { margin: 0 0 var(--space-2); color: var(--text-tertiary); font-size: var(--font-size-caption); }
 
 .section-header h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
 .install-toolbar {
   display: flex;
-  gap: 10px;
+  gap: var(--space-2);
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .install-hint {
-  margin-top: 10px;
-  font-size: 13px;
-  color: var(--el-color-success);
+  margin-top: var(--space-2);
+  font-size: var(--font-size-small);
+  color: var(--sev-p3-text);
 }
 
 .agent-type-hint {
-  margin-top: 6px;
-  font-size: 12px;
+  margin-top: var(--space-1);
+  font-size: var(--font-size-caption);
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  color: var(--text-tertiary);
 }
 
 /* 运行状态列：名称 + 能力计数；顶部圆点区分「运行中 / 未启动 / 已停用 / 未知」。 */
 .agent-runtime {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--space-1);
   cursor: default;
 }
 
@@ -1055,8 +1120,8 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 28px 16px;
+  gap: var(--space-2);
+  padding: var(--space-7) var(--space-4);
   text-align: center;
 }
 

@@ -12,7 +12,7 @@
  *   @close="onClose"
  * />
  *
- * <!-- 多任务浮层（原 ReProcessTask）：-->
+ * <!-- 多任务浮层：-->
  * <ReProgressDialog layout="floating" :tasks="tasks" @close="removeTask" />
  */
 import type { App, Plugin } from "vue";

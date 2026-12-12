@@ -770,6 +770,7 @@ function openOperate(action: OrderFundAction, row: OrderVO | null): void {
 }
 
 async function submitOperate(): Promise<void> {
+  if (opSubmitting.value) return;
   const row = opRow.value;
   if (!row) return;
   if (opAction.value === "refund" && !opForm.refundAmount) {
@@ -872,6 +873,7 @@ function closeQrCode(): void {
 
 /** 钱包扫码确认：真实扣余额并把订单置为支付成功 */
 async function confirmQrWallet(): Promise<void> {
+  if (qrConfirming.value) return;
   const result = qrResult.value;
   if (!result || result.channel !== "WALLET") return;
   const tokenIndex = result.codeUrl.indexOf("token=");
@@ -1666,7 +1668,7 @@ function onCommand(command: string, row: OrderVO): void {
       width="520px"
       destroy-on-close
     >
-      <el-form label-width="130px">
+      <el-form label-width="130px" :disabled="opSubmitting">
         <ReFormItem label="操作人">
           <el-input
             v-model="opForm.operator"
@@ -1711,8 +1713,8 @@ function onCommand(command: string, row: OrderVO): void {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="opVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="opSubmitting" @click="submitOperate"
+        <ReButton :disabled="opSubmitting" @click="opVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="opSubmitting" :disabled="opSubmitting" @click="submitOperate"
           >确认</ReButton
         >
       </template>

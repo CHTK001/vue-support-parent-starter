@@ -1059,14 +1059,14 @@ onMounted(() => {
               clearable
               class="flex-1"
             />
-            <el-button-group class="perm-toolbar__ops">
+            <div class="perm-toolbar__ops" role="group">
               <ReButton  :icon="ArrowDown" @click="expandAllPermTree">展开</ReButton>
               <ReButton  :icon="ArrowUp" @click="collapsePermTree">收起</ReButton>
-            </el-button-group>
-            <el-button-group class="perm-toolbar__ops">
+            </div>
+            <div class="perm-toolbar__ops" role="group">
               <ReButton  :icon="Select" @click="handleCheckAllMenu">全选</ReButton>
               <ReButton  :icon="RefreshLeft" @click="handleInvertMenu">反选</ReButton>
-            </el-button-group>
+            </div>
             <ReButton  type="danger" plain :icon="Delete" @click="handleClearMenu">清空</ReButton>
           </div>
           <div class="perm-summary">
@@ -1576,7 +1576,14 @@ onMounted(() => {
 }
 
 .perm-toolbar__ops {
+  display: inline-flex;
   flex-shrink: 0;
+
+  /* 按钮组视觉拼接（原 el-button-group）：首尾按钮外侧圆角、相邻去边框重叠 */
+  :deep(.el-button + .el-button),
+  :deep(.rs-btn + .rs-btn) {
+    margin-left: -1px;
+  }
 }
 
 .perm-node {

@@ -14,6 +14,19 @@ export type ModelStatus = "running" | "standby" | "fault" | "offline";
 /** 模型可接受的运行参数（只有实现了的模型才登记，不实现的禁止在清单里冒称可驱动）。 */
 export type ModelParam = "level" | "opening" | "speed";
 
+/** 组态快照点位：状态 + 数值参数（键名即后端点位名）。不含 three，属性面板等轻量消费方可用。 */
+export interface ScadaSnapshotPoint {
+  status?: ModelStatus;
+  values?: Partial<Record<ModelParam, number>>;
+}
+
+/** 组态快照：设备标识 → 点位；`quality` 标新鲜度，`updatedAt` 为快照时刻。 */
+export interface ScadaSnapshot {
+  points: Record<string, ScadaSnapshotPoint>;
+  quality?: "good" | "stale" | "bad";
+  updatedAt?: number;
+}
+
 /** SCADA 设备模型：泵 / 储罐 / 阀门 / 换热器 / 塔器 / 风机 / 弯管 / 水面。 */
 export type EquipmentModelKind =
   | "pump"

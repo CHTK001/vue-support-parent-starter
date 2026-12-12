@@ -160,6 +160,7 @@ function openReturn(row: ProfitSharingOrderVO): void {
 }
 
 async function submitReturn(): Promise<void> {
+  if (returnSubmitting.value) return;
   const target = returnTarget.value;
   if (!target) return;
   if (!returnForm.receiverAccount.trim()) {
@@ -289,6 +290,7 @@ function openEditReceiver(row: ProfitSharingReceiverVO): void {
 }
 
 async function submitReceiver(): Promise<void> {
+  if (receiverSubmitting.value) return;
   const merchantId = Number(receiverForm.merchantId);
   if (!Number.isFinite(merchantId) || merchantId <= 0) {
     ElMessage.warning("请填写有效的商户ID");
@@ -931,7 +933,7 @@ onMounted(() => {
           }}
         </ReDescriptionsItem>
       </ReDescriptions>
-      <el-form label-width="110px" style="margin-top: 12px">
+      <el-form label-width="110px" style="margin-top: 12px" :disabled="returnSubmitting">
         <ReFormItem label="接收方账号" required>
           <el-input
             v-model="returnForm.receiverAccount"
@@ -959,10 +961,11 @@ onMounted(() => {
         回退由后端向渠道发起，结果以回退记录状态为准；金额不得超过已分账金额。
       </div>
       <template #footer>
-        <ReButton @click="returnVisible = false">取消</ReButton>
+        <ReButton :disabled="returnSubmitting" @click="returnVisible = false">取消</ReButton>
         <ReButton
           type="primary"
           :loading="returnSubmitting"
+          :disabled="returnSubmitting"
           @click="submitReturn"
           >确认回退</ReButton
         >
@@ -976,7 +979,7 @@ onMounted(() => {
       width="600px"
       destroy-on-close
     >
-      <el-form label-width="110px">
+      <el-form label-width="110px" :disabled="receiverSubmitting">
         <ReFormItem label="商户" required>
           <PayMerchantSelect
             v-model="receiverForm.merchantId"
@@ -1056,10 +1059,11 @@ onMounted(() => {
         同商户同渠道同账号会被后端判重拒绝；比例需在 0~100 之间。
       </div>
       <template #footer>
-        <ReButton @click="receiverDialogVisible = false">取消</ReButton>
+        <ReButton :disabled="receiverSubmitting" @click="receiverDialogVisible = false">取消</ReButton>
         <ReButton
           type="primary"
           :loading="receiverSubmitting"
+          :disabled="receiverSubmitting"
           @click="submitReceiver"
           >保存</ReButton
         >

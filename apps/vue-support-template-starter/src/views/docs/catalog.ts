@@ -29,8 +29,8 @@ export const componentRelations = new Map<string, Array<{ name: string; reason: 
   ['ReTab', [{ name: 'ReTabs', reason: '工作区页签与保活面板' }]],
   ['ReTabs', [{ name: 'ReTab', reason: '轻量外观归口（capsule / underline），koi / icon / element 专用布局仍由 ReTab 承载' }]],
   ['ReTags', [{ name: 'ReTabs', reason: '多页签工作区（可关闭、右键菜单、面板常驻）' }]],
-  ['ReEmpty', [{ name: 'ReEmptyState', reason: '标题、图标和操作插槽空态' }]],
-  ['ReEmptyState', [{ name: 'ReEmpty', reason: 'Element Plus / modern / plot 空态' }]],
+  ['ReEmpty', [{ name: 'ReErrorState', reason: '标题、图标和操作插槽空态（type="empty"）' }]],
+  ['ReErrorState', [{ name: 'ReEmpty', reason: 'Element Plus / modern / plot 空态' }]],
   ['ReLoading', [{ name: 'ReLoader', reason: '局部遮罩、骨架与替换内容' }]],
   ['ReLoader', [{ name: 'ReLoading', reason: '全屏加载遮罩' }]],
   ['ReChart', [{ name: 'ReRouterTopology', reason: '独立拓扑入口，复用 topology 视图' }]],
@@ -127,7 +127,6 @@ set('ReCountdown', { duration: 3600, total: 3600000, layout: 'clock' })
 set('ReTypeIt', { strings: ['Vue 组件文档', '参数与预览保持同步'], speed: 70, loop: true })
 set('ReTagFilter', { data: [{ title: '技术栈', key: 'stack', options: [{ label: '全部', value: '' }, { label: 'Vue', value: 'vue' }, { label: 'TypeScript', value: 'ts' }] }] })
 set('ReFilePicker', { modelValue: false, title: '选择本地示例文件', data: [{ key: '/README.md', name: 'README.md', isDir: false, size: 1024 }, { key: '/example.vue', name: 'example.vue', isDir: false, size: 2048 }] })
-set('ReProcessTask', { tasks: [{ taskId: 'docs-demo', title: '本地演示任务', operation: 'install', phase: 'running', currentStep: '安装依赖', progress: 64, logs: ['准备完成', '正在安装依赖…'], finished: false, success: false, message: '' }] })
 set('ReContextMenu', { items: [{ label: '复制', command: 'copy' }, { label: '刷新', command: 'refresh' }] })
 set('ReRelationGraph', { nodes: [{ id: 'a', label: 'Vue' }, { id: 'b', label: '组件' }, { id: 'c', label: '页面' }], edges: [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }], height: '340px', layout: 'grid' })
 function renderThree({ scene, THREE }: ReThreeContext) {

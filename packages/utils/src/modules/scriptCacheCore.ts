@@ -1,0 +1,283 @@
+/**
+ * 远程脚本缓存核心（@repo/utils，无主线程依赖版）
+ *
+ * <p>把「按 URL 拉 JS 文本 → 存 IndexedDB → 下次直接复用」抽成不依赖
+ * `@repo/config` / log / Vue 的底座，保证它既能在主线程用、
+ * 也能被 `httpOffline.worker.ts` 引用而不把主线程单例拖进 Worker 包
+ * （AGENTS.md「Worker 独立运行」口径）。直接用 `dexie` 本体开表，
+ * 不经 `modules/dexie.ts` 的 Vue 封装层。</p>
+ *
+ * <p>调用方只负责注入 store（决定库名）与可选日志钩子；主线程入口
+ * 见 `scriptLoader.ts`，Worker 入口见 `httpOffline.worker.ts` 的
+ * `loadWorkerCrypto`。同一份 wasm 胶水在主线与 Worker 读同一个库，
+ * 不会存两份。</p>
+ *
+ * @author CH
+ * @since 2026/12
+ */
+import Dexie from "dexie";
+
+/** 脚本缓存记录 */
+export interface CachedScript {
+  id: string;
+  url: string;
+  code: string;
+  /** 内容的 SHA-256(hex)，用于完整性兜底 */
+  hash?: string;
+  savedAt: number;
+  ttl: number;
+  version?: string;
+}
+
+/** 加载选项 */
+export interface ScriptCacheOptions {
+  /** 缓存有效期（毫秒，0 = 不过期，默认 7 天） */
+  ttl?: number;
+  /** 缓存版本戳：脚本地址不变但内容更新时改版本即可失效旧缓存 */
+  version?: string;
+  /** SHA-256(hex) 完整性校验；不匹配时拒绝执行 */
+  integrity?: string;
+  /** 强制绕过缓存重新拉取 */
+  forceRefresh?: boolean;
+  /** 刷新失败时是否回落过期缓存（默认 true）；传了 integrity 时回落前仍校验完整性，校验不过不回落 */
+  allowStale?: boolean;
+  /** fetch 超时（毫秒，默认 15000） */
+  timeout?: number;
+  /** 是否允许跨域脚本（默认 false，只允许同源） */
+  allowCrossOrigin?: boolean;
+}
+
+/** 脚本缓存表句柄（最小够用面，避免把 Dexie 的 Table 泛型大表泄漏给调用方） */
+export interface ScriptCacheStore {
+  get(key: string): Promise<CachedScript | undefined>;
+  put(entry: CachedScript): Promise<unknown>;
+  clear(): Promise<void>;
+  getAll(): Promise<CachedScript[]>;
+  removeAll(keys: string[]): Promise<void>;
+}
+
+/** 日志钩子（Worker 内没有 log 单例时静默即可） */
+export interface ScriptCacheHooks {
+  warn?: (message: string) => void;
+  debug?: (message: string) => void;
+}
+
+/** 默认 TTL：7 天（主入口 `scriptLoader.ts` 还会再导出同名常量供调用方引用） */
+export const DEFAULT_SCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+interface ScriptsTable {
+  get(key: string): Promise<CachedScript | undefined>;
+  put(value: CachedScript): Promise<string>;
+  clear(): Promise<void>;
+  toArray(): Promise<CachedScript[]>;
+  bulkDelete(keys: string[]): Promise<void>;
+}
+
+/** 连接缓存：同库只开一个 Dexie 实例 */
+const dbCache = new Map<string, Dexie>();
+
+/** 显式库名的脚本缓存 store；IndexedDB 不可用时返回 null（调用方走内存兜底） */
+export function createScriptCacheStore(dbName: string): ScriptCacheStore | null {
+  if (typeof indexedDB === "undefined" || !indexedDB) return null;
+  try {
+    let db = dbCache.get(dbName);
+    if (!db) {
+      db = new Dexie(dbName);
+      db.version(1).stores({ scripts: "id,savedAt,url" });
+      dbCache.set(dbName, db);
+    }
+    const table = db.table("scripts") as unknown as ScriptsTable;
+    return {
+      get: (key) => table.get(key),
+      put: (entry) => table.put(entry),
+      clear: () => table.clear(),
+      getAll: () => table.toArray(),
+      removeAll: (keys) => table.bulkDelete(keys),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 进程内存兜底（无 IndexedDB 时） */
+const memoryCache = new Map<string, CachedScript>();
+
+/** 同 URL 并发合并 */
+const inFlight = new Map<string, Promise<string>>();
+
+function cacheKey(url: string, version?: string): string {
+  return `${version ?? ""}|${url}`;
+}
+
+function assertLoadableUrl(url: string, allowCrossOrigin: boolean): URL {
+  const parsed = new URL(url, typeof location !== "undefined" ? location.href : undefined);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`脚本地址协议不受支持：${parsed.protocol}`);
+  }
+  if (!allowCrossOrigin && typeof location !== "undefined" && parsed.origin !== location.origin) {
+    throw new Error(`跨域脚本默认拒绝，请显式 allowCrossOrigin：${url}`);
+  }
+  return parsed;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function readCache(
+  key: string,
+  store: ScriptCacheStore | null,
+): Promise<CachedScript | null> {
+  const fromMemory = memoryCache.get(key);
+  if (fromMemory) return fromMemory;
+  if (!store) return null;
+  try {
+    return (await store.get(key)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCache(
+  entry: CachedScript,
+  store: ScriptCacheStore | null,
+  hooks?: ScriptCacheHooks,
+): Promise<void> {
+  memoryCache.set(entry.id, entry);
+  if (!store) return;
+  try {
+    await store.put(entry);
+  } catch (error) {
+    hooks?.debug?.(
+      `写入脚本缓存失败：${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function isExpired(entry: CachedScript): boolean {
+  return entry.ttl > 0 && Date.now() - entry.savedAt > entry.ttl;
+}
+
+async function verifyIntegrity(code: string, integrity?: string): Promise<void> {
+  if (!integrity) return;
+  const actual = await sha256Hex(code);
+  const expected = integrity.trim().toLowerCase().replace(/^sha256-/i, "");
+  if (actual !== expected) {
+    throw new Error(
+      `脚本完整性校验失败（期望 ${expected.slice(0, 12)}…，实际 ${actual.slice(0, 12)}…）`,
+    );
+  }
+}
+
+async function fetchScriptText(url: string, timeout: number): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.text();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * 取脚本代码（命中缓存优先，失败回落 stale）。
+ *
+ * @param url 脚本地址（相对地址按当前页面解析；相对/绝对写法共用一条缓存）
+ * @param options 加载选项
+ * @param store 注入的缓存表（决定库名）；null 时只走内存兜底
+ * @param hooks 日志钩子（可选）
+ * @returns 脚本源码文本
+ */
+export async function getScriptCode(
+  url: string,
+  options: ScriptCacheOptions,
+  store: ScriptCacheStore | null,
+  hooks?: ScriptCacheHooks,
+): Promise<string> {
+  const {
+    ttl = DEFAULT_SCRIPT_TTL_MS,
+    version,
+    integrity,
+    forceRefresh = false,
+    allowStale = true,
+    timeout = 15000,
+    allowCrossOrigin = false,
+  } = options;
+  const parsed = assertLoadableUrl(url, allowCrossOrigin);
+  const href = parsed.href;
+  const key = cacheKey(href, version);
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const work = (async (): Promise<string> => {
+    const cached = await readCache(key, store);
+    if (cached && !forceRefresh && !isExpired(cached)) {
+      try {
+        await verifyIntegrity(cached.code, integrity);
+        return cached.code;
+      } catch {
+        hooks?.warn?.(`缓存脚本完整性校验失败，重新拉取：${url}`);
+      }
+    }
+
+    try {
+      const code = await fetchScriptText(href, timeout);
+      await verifyIntegrity(code, integrity);
+      const hash = integrity ? await sha256Hex(code) : undefined;
+      await writeCache({ id: key, url: href, code, hash, savedAt: Date.now(), ttl, version }, store, hooks);
+      return code;
+    } catch (error) {
+      if (cached && allowStale) {
+        // 传了 integrity 时旧缓存也要先过校验：校验不过的旧代码宁可抛错也不能执行
+        let staleOk = true;
+        if (integrity) {
+          try {
+            await verifyIntegrity(cached.code, integrity);
+          } catch {
+            staleOk = false;
+          }
+        }
+        if (staleOk) {
+          hooks?.warn?.(
+            `拉取脚本失败，回落缓存：${url}（${error instanceof Error ? error.message : String(error)}）`,
+          );
+          return cached.code;
+        }
+      }
+      throw error;
+    }
+  })();
+
+  inFlight.set(key, work);
+  try {
+    return await work;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+/** 清理脚本缓存：不传 prefix 清全部；传 url 前缀只清该前缀的条目 */
+export async function clearScriptCache(
+  store: ScriptCacheStore | null,
+  prefix?: string,
+  hooks?: ScriptCacheHooks,
+): Promise<void> {
+  memoryCache.clear();
+  if (!store) return;
+  try {
+    if (!prefix) {
+      await store.clear();
+      return;
+    }
+    const all = await store.getAll();
+    const keys = all.filter((entry) => entry.url.startsWith(prefix)).map((entry) => entry.id);
+    if (keys.length) await store.removeAll(keys);
+  } catch (error) {
+    hooks?.debug?.(
+      `清理脚本缓存失败：${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}

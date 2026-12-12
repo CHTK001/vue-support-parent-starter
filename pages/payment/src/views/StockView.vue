@@ -192,6 +192,7 @@ function openSet(row: ProductStockVO): void {
   setForm.reason = ""; setVisible.value = true;
 }
 async function submitSet(): Promise<void> {
+  if (setSubmitting.value) return;
   if (!setRow.value) return;
   if (setForm.quantity == null || !Number.isFinite(Number(setForm.quantity)) || Number(setForm.quantity) < 0) { ElMessage.warning("请输入有效的库存数量（≥0）"); return; }
   const safety = setForm.safetyStock == null ? 0 : Number(setForm.safetyStock);
@@ -209,6 +210,7 @@ const adjustVisible = ref(false); const adjustSubmitting = ref(false); const adj
 const adjustMode = ref("in"); const adjustForm = reactive<{ amount: number | null; reason: string }>({ amount: null, reason: "" });
 function openAdjust(row: ProductStockVO): void { adjustRow.value = row; adjustMode.value = "in"; adjustForm.amount = null; adjustForm.reason = ""; adjustVisible.value = true; }
 async function submitAdjust(): Promise<void> {
+  if (adjustSubmitting.value) return;
   if (!adjustRow.value) return;
   const amount = Number(adjustForm.amount);
   if (adjustForm.amount == null || !Number.isFinite(amount) || amount <= 0) { ElMessage.warning("请输入大于零的数量"); return; }
@@ -222,6 +224,7 @@ async function submitAdjust(): Promise<void> {
 async function initOne(row: ProductStockVO): Promise<void> {  try { await ensureProductStock(row.productId); ElMessage.success("库存已初始化"); await reload(pageNo.value); await reloadLogs(); } catch (error) { ElMessage.error(error instanceof Error ? error.message : "初始化失败"); }
 }
 async function initMissing(): Promise<void> {
+  if (initializing.value) return;
   initializing.value = true;
   try {
     const count = await initMissingProductStocks();

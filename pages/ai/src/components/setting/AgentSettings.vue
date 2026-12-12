@@ -63,6 +63,7 @@
             v-model="activeGroup"
             :agent-name="form.agentName"
             :identity-changed="groupChanged(['agentName', 'providerId', 'model', 'runtimeProvider', 'enabled'])"
+            :identity-changed-count="groupChangedCount(['agentName', 'providerId', 'model', 'runtimeProvider', 'enabled'])"
             :nodes="capabilityNodes"
           />
           <p v-if="settingsState === 'ready'" class="agent-map-caption">选择能力节点，在右页编辑。连线表示配置归属。</p>
@@ -83,12 +84,15 @@
             </div>
             <p v-if="baselineState === 'loading'" class="agent-map-caption" role="status">正在读取运行时基线…</p>
             <ReErrorState v-else-if="baselineState === 'error'" size="compact" title="运行时基线读取失败" description="运行时基线暂不可用。" retry-text="重试基线" @retry="loadBaseline" />
-            <dl v-else-if="selectedId !== NEW_ID" class="agent-baseline" aria-label="当前 Agent 已保存的运行时配置">
-              <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
-                <dt>{{ item.label }}</dt>
-                <dd>{{ item.value }}</dd>
-              </div>
-            </dl>
+            <template v-else-if="selectedId !== NEW_ID">
+              <button type="button" class="agent-baseline-toggle" :aria-expanded="baselineOpen" @click="baselineOpen = !baselineOpen">{{ baselineOpen ? '收起已保存基线' : '查看已保存基线' }}（{{ baselineItems.length }} 项）</button>
+              <dl v-if="baselineOpen" class="agent-baseline" aria-label="当前 Agent 已保存的运行时配置">
+                <div v-for="item in baselineItems" :key="item.label" class="agent-baseline__item" :class="`is-${item.tone}`">
+                  <dt>{{ item.label }}</dt>
+                  <dd>{{ item.value }}</dd>
+                </div>
+              </dl>
+            </template>
           </div>
         </section>
 
@@ -637,6 +641,7 @@ const saveErrorGroupLabel = computed(() => {
 
 const baseline = ref<RuntimeBaseline>({ ...EMPTY_BASELINE })
 const baselineState = ref<'loading' | 'ready' | 'error'>('loading')
+const baselineOpen = ref(false)
 const settingsState = ref<'loading' | 'ready' | 'error'>('loading')
 /** 模板的 v-else 分支会把 settingsState 收窄成 'loading'，用 computed 避开字面量比较（TS2367） */
 const settingsFailed = computed(() => settingsState.value === 'error')
@@ -806,6 +811,7 @@ const capabilityNodes = computed(() => {
     icon: group.icon,
     ...summaries[group.id]!,
     changed: groupChanged(group.keys),
+    changedCount: groupChangedCount(group.keys),
   }))
 })
 
@@ -1192,6 +1198,8 @@ onBeforeUnmount(() => {
 .agent-detail { min-width: 0; container: agent-workbook / inline-size; }
 .agent-catalog { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .agent-catalog-search { width: 100%; }
+.agent-catalog-filters { display: flex; flex-direction: column; gap: var(--space-2); }
+.agent-catalog-sort { width: 100%; }
 .agent-catalog-result { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .agent-catalog-empty { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-default); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--font-size-caption); text-align: center; }
 .agent-catalog-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); color: var(--text-secondary); font: inherit; cursor: pointer; }
@@ -1202,6 +1210,19 @@ onBeforeUnmount(() => {
 .agent-catalog-create { border-style: dashed; }
 .agent-catalog-item:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 .agent-catalog-item:disabled { cursor: default; opacity: .6; }
+.agent-baseline-toggle {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-600);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.agent-baseline-toggle:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .agent-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); min-height: 380px; color: var(--text-secondary); }
 .agent-empty > .el-icon { font-size: 2rem; color: var(--brand-500); }
 .agent-empty p { margin: 0; color: var(--text-primary); }
@@ -1282,6 +1303,34 @@ onBeforeUnmount(() => {
 }
 .agent-error-link:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .agent-change-summary { margin: 0; color: var(--sev-p2-text); font-size: var(--font-size-caption); line-height: 1.6; }
+.agent-change-detail { display: flex; flex-direction: column; gap: var(--space-2); }
+.agent-change-summary-button {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-600);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.agent-change-summary-button:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
+.agent-change-list { display: flex; flex-direction: column; gap: var(--space-1); }
+.agent-change-group { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); }
+.agent-change-group__label {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+.agent-change-group__label:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
+.agent-change-group__fields { color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.6; }
 .agent-danger-zone {
   display: flex;
   justify-content: flex-end;

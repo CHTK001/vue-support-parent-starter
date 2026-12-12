@@ -19,13 +19,13 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoader, ReTableSearchConfig } from "@repo/ui/re-table";
+import { ElMessage } from "element-plus";
 import { LOG_LEVELS, fetchApps, fetchEvents, type LoggerAppInfo, type LoggerEvent } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goTrace as goTraceRoute } from "../utils/navigation";
 import { effectiveTraceId, traceProviderOf } from "../utils/traceId";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import CopyButton from "../components/CopyButton.vue";
-import { ReLink } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 
 interface SearchQuery {
@@ -34,20 +34,43 @@ interface SearchQuery {
   levels: string[];
   keyword: string;
   traceId: string;
+  /** 精确 Logger 名；空为不过滤 */
+  logger: string;
+  /** 只看带有效链路标识的事件 */
+  hasTrace: boolean;
   range: [number, number] | null;
 }
 
 const route = useRoute();
 const router = useRouter();
 /** 内置搜索区草稿值（v-model:search-model） */
-const searchModel = ref<Record<string, unknown>>({ app: "", instance: "", levels: [], keyword: "", traceId: "", range: null });
+const searchModel = ref<Record<string, unknown>>({ app: "", instance: "", levels: [], keyword: "", traceId: "", logger: "", hasTrace: false, range: null });
 /** 已提交的查询快照：点搜索/重置才更新（loader 闭包读取） */
-const submitted = ref<SearchQuery>({ app: "", instance: "", levels: [], keyword: "", traceId: "", range: null });
+const submitted = ref<SearchQuery>({ app: "", instance: "", levels: [], keyword: "", traceId: "", logger: "", hasTrace: false, range: null });
 const page = ref(1);
 const apps = ref<LoggerAppInfo[]>([]);
 const appsLoaded = ref(false);
 const tableRef = ref<{ reload: () => void; goto: (page?: number) => void } | null>(null);
 const expandedRows = ref<Set<string>>(new Set());
+/** 当前页已加载事件（导出只导当前页可见数据，不在前端另行全量拉取） */
+const currentPageEvents = ref<LoggerEvent[]>([]);
+const exporting = ref(false);
+/** 列表密度：comfortable=双行视图，compact=紧凑单行 */
+const density = ref<"comfortable" | "compact">("comfortable");
+const DENSITY_STORAGE_KEY = "logger:search:density";
+try {
+  const savedDensity = localStorage.getItem(DENSITY_STORAGE_KEY);
+  if (savedDensity === "compact" || savedDensity === "comfortable") density.value = savedDensity;
+} catch {
+  // localStorage 不可用时保持默认密度
+}
+watch(density, (value) => {
+  try {
+    localStorage.setItem(DENSITY_STORAGE_KEY, value);
+  } catch {
+    // 隐私模式等场景下静默忽略
+  }
+});
 
 const cursorByPage = new Map<number, string>();
 let queryGeneration = 0;
@@ -87,6 +110,8 @@ async function cursorForPage(
       level: query.levels,
       keyword: query.keyword || undefined,
       traceId: query.traceId || undefined,
+      logger: query.logger || undefined,
+      hasTrace: query.hasTrace ? true : undefined,
       startTs: query.range?.[0],
       endTs: query.range?.[1],
     });
@@ -126,6 +151,8 @@ const loader: ReTableLoader = async ({ page: requestedPage, pageSize }) => {
     level: query.levels,
     keyword: query.keyword || undefined,
     traceId: query.traceId || undefined,
+    logger: query.logger || undefined,
+    hasTrace: query.hasTrace ? true : undefined,
     startTs: query.range?.[0],
     endTs: query.range?.[1],
   });
@@ -137,6 +164,7 @@ const loader: ReTableLoader = async ({ page: requestedPage, pageSize }) => {
     // Page + item index preserves distinct duplicate events without changing the API data.
     __rowKey: `${targetPage}:${index}:${naturalEventKey(item)}`,
   }));
+  currentPageEvents.value = (resp.items ?? []) as LoggerEvent[];
   const seen = (targetPage - 1) * pageSize + items.length;
   // cursor 分页没有总数：还有下一页时把 total 抬高一页，驱动分页器继续
   const total = resp.cursor ? seen + 1 : seen;
@@ -292,8 +320,10 @@ const searchFilters = computed<ReTableSearchConfig>(() => ({
       placeholder: "全部实例",
       options: instanceOptions.value.map((ins) => ({ label: ins, value: ins })),
     },
-    { key: "keyword", label: "关键字", type: "input", placeholder: "消息 / Logger" },
+    { key: "keyword", label: "关键字", type: "input", placeholder: "消息 / Logger 子串" },
+    { key: "logger", label: "Logger精确", type: "input", placeholder: "精确 Logger 名", attrs: { class: "logger-mono-input" } },
     { key: "traceId", label: "TraceId", type: "input", placeholder: "链路追踪标识", attrs: { class: "logger-mono-input" } },
+    { key: "hasTrace", label: "仅带链路", type: "select", placeholder: "全部事件", options: [{ label: "只看带链路", value: "true" }, { label: "全部事件", value: "" }] },
     {
       key: "range",
       label: "时间范围",
@@ -312,6 +342,8 @@ function snapshot(): void {
     levels: Array.isArray(searchModel.value.levels) ? [...(searchModel.value.levels as string[])] : [],
     keyword: String(searchModel.value.keyword ?? ""),
     traceId: String(searchModel.value.traceId ?? ""),
+    logger: String(searchModel.value.logger ?? "").trim(),
+    hasTrace: searchModel.value.hasTrace === true || searchModel.value.hasTrace === "true",
     range: Array.isArray(searchModel.value.range) ? ([...searchModel.value.range] as [number, number]) : null,
   };
   cursorByPage.clear();
@@ -332,6 +364,104 @@ function resetSearch(): void {
   void tableRef.value?.goto(1);
 }
 
+/** 常用筛选预设：只保存可序列化条件；时间窗用相对分钟数，应用恢复时按当前时刻重算 */
+interface SearchPreset {
+  name: string;
+  app?: string;
+  levels?: string[];
+  keyword?: string;
+  logger?: string;
+  hasTrace?: boolean;
+  /** 相对时间窗（分钟）；无则不设时间范围 */
+  minutes?: number;
+  today?: boolean;
+}
+
+const BUILTIN_PRESETS: SearchPreset[] = [
+  { name: "近1小时错误", levels: ["ERROR"], minutes: 60 },
+  { name: "近1小时警告", levels: ["WARN"], minutes: 60 },
+  { name: "今天全部", today: true },
+  { name: "近1小时带链路", hasTrace: true, minutes: 60 },
+];
+
+const SEARCH_PRESETS_KEY = "logger:search:presets";
+
+function loadSearchPresets(): SearchPreset[] {
+  try {
+    const raw = localStorage.getItem(SEARCH_PRESETS_KEY);
+    if (!raw) return [...BUILTIN_PRESETS];
+    const parsed = JSON.parse(raw) as SearchPreset[];
+    if (!Array.isArray(parsed)) return [...BUILTIN_PRESETS];
+    const custom = parsed.filter((item) => item && typeof item.name === "string" && item.name.trim());
+    return [...BUILTIN_PRESETS, ...custom];
+  } catch {
+    return [...BUILTIN_PRESETS];
+  }
+}
+
+const searchPresets = ref<SearchPreset[]>(loadSearchPresets());
+
+function saveSearchPresets(): void {
+  try {
+    const custom = searchPresets.value.filter((item) => !BUILTIN_PRESETS.some((built) => built.name === item.name));
+    localStorage.setItem(SEARCH_PRESETS_KEY, JSON.stringify(custom));
+  } catch {
+    // 存储不可用时只保留内存态
+  }
+}
+
+function applySearchPreset(preset: SearchPreset): void {
+  const end = Date.now();
+  let range: [number, number] | null = null;
+  if (preset.today) {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    range = [day.getTime(), end];
+  } else if (preset.minutes) {
+    range = [end - preset.minutes * 60_000, end];
+  }
+  searchModel.value = {
+    ...searchModel.value,
+    app: preset.app ?? "",
+    instance: "",
+    levels: preset.levels ? [...preset.levels] : [],
+    keyword: preset.keyword ?? "",
+    logger: preset.logger ?? "",
+    hasTrace: preset.hasTrace ? "true" : "",
+    traceId: "",
+    range,
+  };
+  snapshot();
+  syncQueryToUrl();
+  void tableRef.value?.goto(1);
+}
+
+function saveCurrentPreset(): void {
+  const query = submitted.value;
+  const name = window.prompt("预设名称", query.app ? `${query.app} 当前筛选` : "当前筛选")?.trim();
+  if (!name) return;
+  const preset: SearchPreset = {
+    name,
+    app: query.app || undefined,
+    levels: query.levels.length ? [...query.levels] : undefined,
+    keyword: query.keyword || undefined,
+    logger: query.logger || undefined,
+    hasTrace: query.hasTrace ? true : undefined,
+  };
+  if (query.range) {
+    const spanMinutes = Math.round((query.range[1] - query.range[0]) / 60_000);
+    if (spanMinutes > 0) preset.minutes = spanMinutes;
+  }
+  searchPresets.value = [...searchPresets.value.filter((item) => item.name !== name), preset];
+  saveSearchPresets();
+  ElMessage.success(`已保存预设「${name}」`);
+}
+
+function removeSearchPreset(name: string): void {
+  searchPresets.value = searchPresets.value.filter((item) => item.name !== name);
+  saveSearchPresets();
+}
+
 /** 已提交条件 → URL query（空条件不进，避免污染地址栏） */
 function queryFromSnapshot(query: SearchQuery): Record<string, string> {
   const out: Record<string, string> = {};
@@ -340,6 +470,8 @@ function queryFromSnapshot(query: SearchQuery): Record<string, string> {
   if (query.levels.length > 0) out.level = query.levels.join(",");
   if (query.keyword) out.keyword = query.keyword;
   if (query.traceId) out.traceId = query.traceId;
+  if (query.logger) out.logger = query.logger;
+  if (query.hasTrace) out.hasTrace = "true";
   if (query.range) {
     out.startTs = String(query.range[0]);
     out.endTs = String(query.range[1]);
@@ -357,6 +489,59 @@ const shareUrl = computed(() => {
   const href = router.resolve({ query: queryFromSnapshot(submitted.value) }).href;
   return new URL(href, window.location.origin).href;
 });
+
+/** 导出当前页：仅导出已加载的 currentPageEvents，不额外拉取全量数据，避免内存与接口压力 */
+function csvCell(value: unknown): string {
+  const text = value == null ? "" : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function downloadText(filename: string, content: string, mime: string): void {
+  const url = URL.createObjectURL(new Blob([content], { type: mime }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function exportCurrentPage(format: "csv" | "jsonl"): void {
+  const items = currentPageEvents.value;
+  if (!items.length) {
+    ElMessage.warning("当前页暂无可导出日志");
+    return;
+  }
+  exporting.value = true;
+  try {
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    if (format === "jsonl") {
+      const content = items.map((item) => JSON.stringify(item)).join("\n") + "\n";
+      downloadText(`logger-page-${stamp}.jsonl`, content, "application/x-ndjson;charset=utf-8");
+    } else {
+      const header = ["时间", "级别", "应用", "实例", "线程", "Logger", "消息", "TraceId", "OTelTraceId", "OTelSpanId"];
+      const rows = items.map((item) => [
+        formatTs(item.ts, true, true),
+        item.level ?? "",
+        item.app ?? "",
+        item.instance ?? "",
+        item.thread ?? "",
+        item.logger ?? "",
+        item.message ?? "",
+        item.traceId ?? "",
+        item.otelTraceId ?? "",
+        item.otelSpanId ?? "",
+      ].map(csvCell).join(","));
+      downloadText(`logger-page-${stamp}.csv`, [header.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+    }
+    ElMessage.success(`已导出当前页 ${items.length} 条`);
+  } catch {
+    ElMessage.error("导出失败，请重试");
+  } finally {
+    exporting.value = false;
+  }
+}
 
 /** 时间范围快捷项：今天 = 本地零点起 */
 const quickRanges: Array<{ label: string; minutes?: number; today?: boolean }> = [
@@ -429,6 +614,8 @@ function presetFromRoute(): void {
     .filter((lv) => LOG_LEVELS.includes(lv));
   const presetKeyword = String(query.keyword ?? "");
   const presetTraceId = String(query.traceId ?? "");
+  const presetLogger = String(query.logger ?? "");
+  const presetHasTrace = String(query.hasTrace ?? "") === "true";
   const presetStart = Number(query.startTs ?? "");
   const presetEnd = Number(query.endTs ?? "");
   const hasRange = Number.isFinite(presetStart) && Number.isFinite(presetEnd) && presetStart > 0 && presetEnd >= presetStart;
@@ -438,9 +625,11 @@ function presetFromRoute(): void {
   if (presetLevels.length > 0) draft.levels = presetLevels;
   if (presetKeyword) draft.keyword = presetKeyword;
   if (presetTraceId) draft.traceId = presetTraceId;
+  if (presetLogger) draft.logger = presetLogger;
+  if (presetHasTrace) draft.hasTrace = "true";
   if (hasRange) draft.range = [presetStart, presetEnd];
   searchModel.value = draft;
-  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId || hasRange) {
+  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId || presetLogger || presetHasTrace || hasRange) {
     snapshot();
   }
 }
@@ -457,6 +646,7 @@ presetFromRoute();
           v-model:page="page"
           v-model:search-model="searchModel"
           class="search-table"
+          :class="{ 'is-compact': density === 'compact' }"
           :columns="columns"
           :loader="loader"
           :search="searchFilters"
@@ -503,6 +693,12 @@ presetFromRoute();
 
           <template #search-title-extra>
             <CopyButton :text="shareUrl" label="链接" />
+            <span class="search-page-tools">
+              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" title="导出当前页已加载日志（CSV）" @click="exportCurrentPage('csv')">导出CSV</ReButton>
+              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" title="导出当前页已加载日志（JSONL）" @click="exportCurrentPage('jsonl')">导出JSONL</ReButton>
+              <ReButton size="small" plain title="保存当前已提交筛选为常用预设" @click="saveCurrentPreset">保存预设</ReButton>
+              <ReButton size="small" plain :title="density === 'compact' ? '切到舒适密度' : '切到紧凑密度'" @click="density = density === 'compact' ? 'comfortable' : 'compact'">{{ density === 'compact' ? '舒适密度' : '紧凑密度' }}</ReButton>
+            </span>
           </template>
 
           <template #toolbar>
@@ -520,6 +716,25 @@ presetFromRoute();
                   @click="toggleLevel(level)"
                 >
                   {{ levelInitial(level) }}
+                </button>
+              </div>
+              <span class="search-terminal-divider" aria-hidden="true"></span>
+              <div class="search-presets" role="group" aria-label="常用筛选预设">
+                <button
+                  v-for="preset in searchPresets"
+                  :key="preset.name"
+                  type="button"
+                  class="search-preset-key"
+                  :title="`应用预设「${preset.name}」`"
+                  @click="applySearchPreset(preset)"
+                >
+                  {{ preset.name }}
+                  <span
+                    v-if="!BUILTIN_PRESETS.some((item) => item.name === preset.name)"
+                    class="search-preset-remove"
+                    title="删除预设"
+                    @click.stop="removeSearchPreset(preset.name)"
+                  >×</span>
                 </button>
               </div>
               <span class="search-terminal-divider" aria-hidden="true"></span>

@@ -40,7 +40,7 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { Check, Close, Minus } from "@element-plus/icons-vue";
 import type { ProgressSnapshot, ProgressStep, ProcessTaskData } from "./types";
 
-/** 浮层布局：复用原 ReProcessTask 的多任务堆叠交互 */
+/** 浮层布局：右下角多任务堆叠（原 ReProcessTask 交互） */
 const FloatingLayout = defineAsyncComponent(() => import("./layouts/Floating.vue"));
 
 /**

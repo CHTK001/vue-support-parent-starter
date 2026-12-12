@@ -184,6 +184,16 @@ export interface BackupHistoryRow {
   recordId?: string;
   /** 目标数据库名 */
   dbName?: string;
+  /** 目标数据源 ID（NULL = 宿主默认主库） */
+  datasourceId?: number | null;
+  /** 备份范围：database / table */
+  backupScope?: string | null;
+  /** 选表 JSON 数组（空=整库） */
+  backupTables?: string | null;
+  /** 备份模式：auto / native / jdbc */
+  backupMode?: string | null;
+  /** 是否导出数据：1 是 / 0 仅结构 */
+  includeData?: number | null;
   /** 1=成功 0=失败 */
   success?: number;
   /** 备份目录（绝对路径，指向日期目录） */

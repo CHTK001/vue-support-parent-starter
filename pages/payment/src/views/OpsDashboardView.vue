@@ -241,6 +241,7 @@ function resetErrorFilters(): void {
 }
 
 async function onRetry(row: PaymentNotifyError): Promise<void> {
+  if (retryingId.value !== null) return;
   try {
     await ElMessageBox.confirm(
       `确认重试该失败回调（订单号 ${row.orderNo ?? "-"}）？重试结果以后端处理状态为准。`,
@@ -569,6 +570,7 @@ onMounted(() => {
                   icon="Refresh"
                   tip="重试"
                   :loading="retryingId === row.id"
+                  :disabled="retryingId !== null"
                   @click="onRetry(row)"
                 />
               </template>

@@ -32,6 +32,7 @@ import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReDatePicker from "@repo/ui/re-date-picker";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
@@ -146,8 +147,10 @@ const traces = ref<LoggerTraceSummary[]>([]);
 const apps = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
 const errorOnly = ref(false);
-/** 链路来源筛选（摘要 traceProvider 前端过滤）：all | opentelemetry | skywalking | logger */
+/** 链路来源筛选（摘要 traceProvider）：all | opentelemetry | skywalking | logger；请求时走服务端参数，前端再兜底过滤旧后端 */
 const providerFilter = ref("all");
+/** 链路列表时间窗（毫秒）；空为不限。工具条快捷项与手动范围共用同一状态 */
+const traceTimeRange = ref<[number, number] | null>(null);
 const limit = ref(50);
 const loading = ref(false);
 const tracesError = ref("");
@@ -521,7 +524,7 @@ function toDetailNode(eventKey: string, traceId: string, event: LoggerEvent): Tr
   return { id: key, key, label: "详情", kind: "detail", traceId, event };
 }
 
-/** 来源/错误筛选：按摘要字段前端过滤（/traces 无服务端参数） */
+/** 来源/错误筛选兜底：新后端已在服务端过滤；旧后端忽略多余参数时前端按摘要字段再过滤一次 */
 const filteredTraces = computed<LoggerTraceSummary[]>(() => {
   let list = traces.value;
   if (errorOnly.value) list = list.filter((item) => Number(item.errorCount ?? 0) > 0);
@@ -662,7 +665,12 @@ async function loadTraces(): Promise<void> {
   loading.value = true;
   tracesError.value = "";
   try {
-    const data = await fetchTraces(appFilter.value || undefined, limit.value, controller.signal);
+    const data = await fetchTraces(appFilter.value || undefined, limit.value, controller.signal, {
+      provider: providerFilter.value && providerFilter.value !== "all" ? providerFilter.value : undefined,
+      errorOnly: errorOnly.value,
+      startTs: traceTimeRange.value?.[0],
+      endTs: traceTimeRange.value?.[1],
+    });
     if (seq === tracesReqSeq) traces.value = Array.isArray(data) ? data : [];
   } catch (cause) {
     if (seq === tracesReqSeq) {
@@ -780,13 +788,49 @@ const summary = computed<LoggerTraceSummary | null>(() => selected.value);
 /* ==================== 搜索工具条（列表改 ReTree 后由页面自持） ==================== */
 
 /** 搜索草稿：点「搜索」才提交为查询条件（草稿变化不即时查询） */
-const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; provider: string; limit: number }>({
+const traceSearchModel = ref<{ app: string; traceId: string; errorOnly: string; provider: string; limit: number; range: [number, number] | null }>({
   app: "",
   traceId: "",
   errorOnly: "all",
   provider: "all",
   limit: 50,
+  range: null,
 });
+
+/** 链路时间快捷项：与检索页同口径，点中即提交并重查列表 */
+const traceQuickRanges: Array<{ label: string; minutes?: number; today?: boolean }> = [
+  { label: "近15分钟", minutes: 15 },
+  { label: "近1小时", minutes: 60 },
+  { label: "近6小时", minutes: 360 },
+  { label: "近24小时", minutes: 1440 },
+  { label: "今天", today: true },
+];
+
+const activeTraceQuick = computed<string>(() => {
+  const range = traceTimeRange.value;
+  if (!range) return "";
+  const [s, e] = range;
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  if (s === midnight.getTime()) return "今天";
+  const bySpan = traceQuickRanges.find((item) => !item.today && item.minutes && e - s === item.minutes * 60_000);
+  return bySpan ? bySpan.label : "";
+});
+
+function applyTraceQuickRange(item: { label: string; minutes?: number; today?: boolean }): void {
+  const end = Date.now();
+  let start: number;
+  if (item.today) {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    start = day.getTime();
+  } else {
+    start = end - (item.minutes ?? 60) * 60_000;
+  }
+  traceSearchModel.value.range = [start, end];
+  traceTimeRange.value = [start, end];
+  void loadTraces();
+}
 /** 应用下拉选项（来自 /apps 清单） */
 const appOptions = computed(() => Array.from(new Set(apps.value.map((item) => item.app).filter((app): app is string => Boolean(app))))
   .map((app) => ({ label: app, value: app })));
@@ -797,6 +841,7 @@ function applyFilters(): void {
   appFilter.value = String(model.app ?? "");
   errorOnly.value = String(model.errorOnly ?? "all") === "error";
   providerFilter.value = String(model.provider ?? "all");
+  traceTimeRange.value = Array.isArray(model.range) ? ([...model.range] as [number, number]) : null;
   limit.value = Number(model.limit ?? 50) || 50;
   const traceId = String(model.traceId ?? "").trim();
   if (traceId) {
@@ -808,10 +853,11 @@ function applyFilters(): void {
 
 /** 点「重置」：草稿与条件复位后重查链路列表 */
 function resetFilters(): void {
-  traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", provider: "all", limit: 50 };
+  traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", provider: "all", limit: 50, range: null };
   appFilter.value = "";
   errorOnly.value = false;
   providerFilter.value = "all";
+  traceTimeRange.value = null;
   limit.value = 50;
   void loadTraces();
 }
@@ -841,6 +887,12 @@ onMounted(async () => {
   // traceId 查询。因此优先取壳层已解密的 route.query，否则回退解析真实 URL 的 hash 参数。
   const routeView = ["tree", "flow", "spans"].includes(String(route.query.view)) ? route.query.view : hashQueryParam("view");
   if (routeView === "tree" || routeView === "flow" || routeView === "spans") viewMode.value = routeView;
+  const routeStart = Number(route.query.startTs ?? hashQueryParam("startTs") ?? "");
+  const routeEnd = Number(route.query.endTs ?? hashQueryParam("endTs") ?? "");
+  if (Number.isFinite(routeStart) && Number.isFinite(routeEnd) && routeStart > 0 && routeEnd >= routeStart) {
+    traceTimeRange.value = [routeStart, routeEnd];
+    traceSearchModel.value.range = [routeStart, routeEnd];
+  }
   // 检索页「查看链路」等入口：?traceId=xxx 直达（预填进搜索区草稿）
   const routeTraceId = typeof route.query.traceId === "string" ? route.query.traceId.trim() : "";
   const queryTraceId = [routeTraceId, hashQueryParam("traceId")].find((v) => v && !v.startsWith("enc1~")) ?? "";
@@ -901,6 +953,32 @@ onMounted(async () => {
           <ReOption label="SkyWalking" value="skywalking" />
           <ReOption label="Logger" value="logger" />
         </ReSelect>
+      </div>
+      <div class="toolbar-field">
+        <span class="field-label">时间</span>
+        <ReDatePicker
+          v-model="traceSearchModel.range"
+          type="datetimerange"
+          class="tf-range"
+          value-format="x"
+          start-placeholder="开始时间"
+          end-placeholder="结束时间"
+          aria-label="链路时间范围"
+          clearable
+        />
+      </div>
+      <div class="toolbar-field trace-quick-ranges" role="group" aria-label="链路快捷时间范围">
+        <ReButton
+          v-for="item in traceQuickRanges"
+          :key="item.label"
+          size="small"
+          text
+          type="primary"
+          :class="{ 'quick-item--active': activeTraceQuick === item.label }"
+          @click.stop="applyTraceQuickRange(item)"
+        >
+          {{ item.label }}
+        </ReButton>
       </div>
       <div class="toolbar-field">
         <span class="field-label">条数</span>

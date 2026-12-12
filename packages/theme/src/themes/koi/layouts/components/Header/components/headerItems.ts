@@ -43,6 +43,7 @@ const ReTyphoon = defineAsyncComponent(
   () => import("@repo/theme/koi/layouts/components/Header/components/ReTyphoon.vue"),
 );
 import ReEnvBadge from "@repo/theme/koi/layouts/components/Header/components/ReEnvBadge.vue";
+import ReCodecBadge from "@repo/theme/koi/layouts/components/Header/components/ReCodecBadge.vue";
 import ReAlerts from "@repo/theme/koi/layouts/components/Header/components/ReAlerts.vue";
 import ReNoteEntry from "@repo/theme/koi/layouts/components/Header/components/ReNoteEntry.vue";
 import { hasHeaderAlertSource } from "./alertSourceRegistry";
@@ -178,6 +179,12 @@ export const HEADER_EXTRA_ITEMS: readonly HeaderItemDef[] = [
     collapsible: false,
     priority: "high",
     acceptsOptions: true,
+  },
+  {
+    key: "codecBadge",
+    component: ReCodecBadge,
+    collapsible: false,
+    priority: "high",
   },
 ];
 

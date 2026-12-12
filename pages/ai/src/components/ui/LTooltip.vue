@@ -64,12 +64,12 @@ onUnmounted(() => {
 -->
 <style>
 .l-tooltip {
-  --l-tooltip-bg: #0f172a;
+  --l-tooltip-bg: var(--text-primary, #0f172a);
   --l-tooltip-text: var(--el-color-white, #ffffff);
 }
 .l-tooltip[data-effect="light"] {
-  --l-tooltip-bg: #fff;
-  --l-tooltip-text: #0f172a;
+  --l-tooltip-bg: var(--bg-container, #ffffff);
+  --l-tooltip-text: var(--text-primary, #0f172a);
 }
 .l-tooltip__content {
   display: block;

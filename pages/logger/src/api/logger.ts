@@ -62,12 +62,24 @@ export interface LoggerEventsPage {
   cursor?: string;
 }
 
+export interface LoggerTraceCoverage {
+  total?: number;
+  traced?: number;
+  opentelemetry?: number;
+  skywalking?: number;
+  logger?: number;
+  /** traced / total，0~1 */
+  ratio?: number;
+}
+
 export interface LoggerStats {
   total?: number;
   byLevel?: Record<string, number>;
   /** 吞吐趋势：兼容 [{ts,count}] 与纯数字数组两种形态 */
   eps?: Array<{ ts?: string | number; count: number } | number>;
   topLoggers?: Array<{ logger?: string; count: number }>;
+  /** 链路覆盖率（后端 statsWithTraceCoverage）；旧后端无此字段时前端不展示 */
+  traceCoverage?: LoggerTraceCoverage;
 }
 
 export interface StatsStreamHandlers {
@@ -128,6 +140,10 @@ export interface FetchEventsParams {
   keyword?: string;
   /** 链路追踪标识过滤 */
   traceId?: string;
+  /** 精确 Logger 名过滤（与 keyword 子串匹配区分；后端参数名 logger） */
+  logger?: string;
+  /** 只要带有效链路标识的事件；后端参数 hasTrace */
+  hasTrace?: boolean;
   startTs?: string | number;
   endTs?: string | number;
 }
@@ -180,14 +196,39 @@ export function openStatsStream(handlers: StatsStreamHandlers): () => void {
   return () => source.close();
 }
 
+export interface FetchTracesParams {
+  app?: string;
+  limit?: number;
+  /** 链路来源：opentelemetry / skywalking / logger */
+  provider?: string;
+  /** 只保留含错误的链路 */
+  errorOnly?: boolean;
+  startTs?: string | number;
+  endTs?: string | number;
+}
+
 /**
  * 链路追踪摘要：按 traceId 聚合近期事件（最近发生的排前）。
  *
- * @param app   应用过滤
- * @param limit 返回条数上限（1~200，默认 50）
+ * @param app     应用过滤（兼容旧签名：字符串）
+ * @param limit   返回条数上限（1~200，默认 50）
+ * @param signal  取消信号
+ * @param options 扩展过滤（provider/errorOnly/时间窗）；旧后端不认多余参数时由服务端忽略
  */
-export function fetchTraces(app?: string, limit = 50, signal?: AbortSignal): Promise<LoggerTraceSummary[]> {
-  return loggerHttp.get<LoggerTraceSummary[]>("/traces", { app: app || undefined, limit }, signal);
+export function fetchTraces(
+  app?: string,
+  limit = 50,
+  signal?: AbortSignal,
+  options?: Omit<FetchTracesParams, "app" | "limit">,
+): Promise<LoggerTraceSummary[]> {
+  return loggerHttp.get<LoggerTraceSummary[]>("/traces", {
+    app: app || undefined,
+    limit,
+    provider: options?.provider || undefined,
+    errorOnly: options?.errorOnly ? true : undefined,
+    start: options?.startTs === undefined ? undefined : Number(options.startTs),
+    end: options?.endTs === undefined ? undefined : Number(options.endTs),
+  }, signal);
 }
 
 export function fetchBlockedTraces(signal?: AbortSignal): Promise<LoggerBlockedEntry[]> {

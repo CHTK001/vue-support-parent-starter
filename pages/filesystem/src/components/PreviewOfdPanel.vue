@@ -636,7 +636,7 @@ const statusText = computed(() => {
 
     <!-- ===== 工具条 ===== -->
     <div class="ofd__toolbar">
-      <el-button-group>
+      <div class="ofd__toolbar-group" role="group">
         <ReButton
           :type="zoomMode === 'fit' ? 'primary' : undefined"
           :disabled="!pageCount"
@@ -653,8 +653,8 @@ const statusText = computed(() => {
         >
           100%
         </ReButton>
-      </el-button-group>
-      <el-button-group>
+      </div>
+      <div class="ofd__toolbar-group" role="group">
         <ReButton
           :icon="ArrowLeft"
           :disabled="!pageCount || currentPage <= 1"
@@ -672,7 +672,7 @@ const statusText = computed(() => {
           aria-label="下一页"
           @click="nextPage"
         />
-      </el-button-group>
+      </div>
       <span class="ofd__hint">
         {{ singlePageMode ? "页数较多 · 单页渲染" : "连续滚动阅读" }}
       </span>
@@ -791,6 +791,16 @@ const statusText = computed(() => {
   padding: 8px 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
+}
+
+.ofd__toolbar-group {
+  display: inline-flex;
+  align-items: center;
+
+  :deep(.el-button + .el-button),
+  :deep(.rs-btn + .rs-btn) {
+    margin-left: -1px;
+  }
 }
 
 /* 页码读数嵌在上一页 / 下一页中间，视觉上与按钮成为一体 */

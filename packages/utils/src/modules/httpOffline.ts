@@ -49,6 +49,7 @@ import {
   createHttpOfflineWorker,
   type HttpOfflineWorkerClient,
 } from "./httpOffline.workerClient";
+import { scriptCacheDbName } from "./scriptLoader";
 import type {
   DecryptedQueueItem,
   StoredRequestConfig,
@@ -522,6 +523,7 @@ export class HttpOfflineRuntime {
       encrypt: this.options.encrypt,
       wasmUrl,
       maxQueueSize: this.options.maxQueueSize,
+      scriptCacheDbName: scriptCacheDbName(),
     });
     if (!client) {
       this.workerFailed = true;

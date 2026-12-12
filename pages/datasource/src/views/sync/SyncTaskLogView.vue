@@ -71,6 +71,7 @@
         :pagination="true"
         :params="pageQuery"
         row-key="id"
+        expandable
         v-model:page="pageQuery.page"
         v-model:page-size="pageQuery.pageSize"
       >
@@ -124,7 +125,42 @@
         <template #action="{ row }">
           <ReButton layout="square" type="primary" icon="View" tip="查看过程日志" @click="openDetail(row)" />
         </template>
+        <template #expand="{ row }">
+          <div class="flow-expand" :class="row.status === 'SUCCESS' ? 'is-ok' : 'is-bad'">
+            <div class="flow-expand__summary">
+              <span class="flow-status" :class="row.status === 'SUCCESS' ? 'ok' : 'bad'">{{ row.status === "SUCCESS" ? "成功" : "失败" }}</span>
+              <span class="flow-expand__meta flow-mono">{{ row.runTime }}</span>
+              <span class="flow-expand__meta">{{ triggerLabel(row.trigger) }}</span>
+              <span class="flow-expand__meta">{{ row.costMs ?? "—" }} ms</span>
+              <span class="flow-expand__meta">{{ row.lineCount }} 行</span>
+              <span v-if="row.readCount != null || row.writeCount != null" class="flow-expand__meta flow-rw">
+                读 <b class="flow-mono">{{ row.readCount ?? "—" }}</b> / 写 <b class="flow-mono">{{ row.writeCount ?? "—" }}</b> 行
+              </span>
+              <span class="flow-expand__spacer" />
+              <ReButton size="small" icon="View" @click="openDetail(row)">查看完整过程日志</ReButton>
+            </div>
+            <div class="flow-expand__journey">
+              <div class="flow-journey flow-journey--inline">
+                <template v-for="(step, i) in JOURNEY_STEPS" :key="step">
+                  <div class="flow-step">
+                    <span class="flow-node" :class="row.status === 'SUCCESS' ? 'ok' : 'bad'">{{ i + 1 }}</span>
+                    <span class="flow-node-label">{{ step }}</span>
+                  </div>
+                  <span v-if="i < JOURNEY_STEPS.length - 1" class="flow-line" :class="row.status === 'SUCCESS' ? 'ok' : 'bad'" />
+                </template>
+              </div>
+              <span class="flow-expand__hint">
+                {{ row.status === "SUCCESS" ? "全部阶段顺利走完，未跳过任何行。" : "本次执行以失败告终，打开完整过程日志定位失败阶段。" }}
+              </span>
+            </div>
+          </div>
+        </template>
       </ReTable>
+    </div>
+
+    <div class="flow-ledger-foot">
+      <span>共 <b>{{ stats.total }}</b> 条执行记录 · 保留 30 天</span>
+      <span class="flow-ledger-foot__hint">展开行可快速查看本次执行摘要，完整过程日志仍在详情弹窗</span>
     </div>
 
     <!-- 详情弹窗：旅程瀑布 + 摘要（读/写）+ 过程日志 + 耗时趋势 + 失败重跑 -->
@@ -992,6 +1028,37 @@ onMounted(async () => {
 /* footer 重跑 */
 .flow-detail-actions { display: flex; align-items: center; gap: 10px; }
 .flow-detail-actions-hint { font-size: 12px; color: var(--text-tertiary); }
+
+/* ---------- V5 台账：行内展开 + 底条 ---------- */
+.flow-ledger-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 2px 0;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.flow-ledger-foot b { color: var(--text-secondary); }
+.flow-ledger-foot__hint { margin-left: auto; }
+
+.flow-expand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--border-default);
+  background: var(--bg-fill);
+}
+.flow-expand.is-ok { border-left-color: var(--status-success); }
+.flow-expand.is-bad { border-left-color: var(--status-error); }
+.flow-expand__summary { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.flow-expand__meta { font-size: 12px; color: var(--text-secondary); }
+.flow-expand__spacer { flex: 1 1 auto; }
+.flow-expand__journey { display: flex; align-items: center; gap: 14px; }
+.flow-journey--inline { flex: 0 0 auto; }
+.flow-journey--inline .flow-line { flex: none; width: 22px; margin: 13px 6px 0; }
+.flow-expand__hint { font-size: 12px; color: var(--text-tertiary); }
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 720px) {

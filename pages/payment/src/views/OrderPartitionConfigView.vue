@@ -132,6 +132,7 @@ function parseRequiredInt(value: string, label: string, key: RequiredIntKey): nu
 }
 
 async function submitEdit(): Promise<void> {
+  if (editSubmitting.value) return;
   clearFormErrors();
   if (!editForm.sourceTable.trim()) {
     formErrors.sourceTable = "请填写源表";

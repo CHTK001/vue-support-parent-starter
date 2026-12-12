@@ -24,6 +24,10 @@ export interface SearchPreset {
   level?: string;
   keyword?: string;
   traceId?: string;
+  /** 精确 Logger 名 */
+  logger?: string;
+  /** 只看带有效链路标识的事件 */
+  hasTrace?: boolean | string;
 }
 
 /** 跳转日志检索页（带预置查询条件，SearchView 挂载时回填） */

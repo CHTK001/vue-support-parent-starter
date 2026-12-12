@@ -16,12 +16,14 @@ import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'
 import {
   anchorWorld,
+  applySnapshot,
   buildEquipmentModel,
   buildPipeRun,
   ModelStage,
   type BuiltModel,
   type EquipmentModelKind,
   type ModelStatus,
+  type ScadaSnapshotPoint,
 } from '@repo/ui/three-models'
 
 interface Equipment {
@@ -192,15 +194,21 @@ function orthogonalPoints(from: { x: number; y: number }, to: { x: number; y: nu
 }
 
 function applyRunsToModels(): void {
+  // 走库级快照绑定：键即设备标识，未登记参数自动跳过；新接真实点位只换产出方
+  const points: Record<string, ScadaSnapshotPoint> = {}
   for (const item of EQUIPMENT) {
-    const model = builtById.get(item.id)
     const run = runs.value[item.id]
-    if (!model || !run) continue
-    model.setStatus(run.status)
-    if (item.kind === 'pump') model.setSpeed(Math.min(1, run.freqHz / 50))
-    if (item.kind === 'tank') model.setLevel(run.level)
-    if (item.kind === 'valve') model.setOpening(run.opening)
+    if (!run) continue
+    points[item.id] = {
+      status: run.status,
+      values: {
+        ...(item.kind === 'pump' ? { speed: Math.min(1, run.freqHz / 50) } : {}),
+        ...(item.kind === 'tank' ? { level: run.level } : {}),
+        ...(item.kind === 'valve' ? { opening: run.opening } : {}),
+      },
+    }
   }
+  applySnapshot(builtById, { points, quality: 'good', updatedAt: Date.now() })
 }
 
 function rebuild(): void {
@@ -285,7 +293,10 @@ function build(): void {
   stage = new ModelStage({
     canvas: canvas.value,
     showGrid: true,
+    showShadow: true,
+    cameraControls: true,
     onPick: (id) => select(id),
+    onCameraChange: () => syncOverlay(),
     onUnsupported: (reason) => {
       unsupported.value = reason
     },

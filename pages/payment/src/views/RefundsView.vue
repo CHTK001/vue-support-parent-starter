@@ -138,6 +138,7 @@ function batchApplicable(): RefundOrderVO[] {
 }
 
 async function batchMarkSuccess(): Promise<void> {
+  if (batchRunning.value) return;
   const targets = batchApplicable();
   if (!targets.length) {
     ElMessage.warning("请选择处理中的退款单（已成功/已失败的不能重复标记）");
@@ -250,6 +251,7 @@ function openOperate(action: "success" | "fail", row: RefundOrderVO): void {
 }
 
 async function submitOperate(): Promise<void> {
+  if (opSubmitting.value) return;
   const row = opRow.value;
   if (!row) return;
   if (opAction.value === "fail" && !opForm.remark.trim()) {
@@ -433,7 +435,7 @@ function goOrder(orderNo: string | null | undefined): void {
       width="520px"
       destroy-on-close
     >
-      <el-form label-width="130px">
+      <el-form label-width="130px" :disabled="opSubmitting">
         <ReFormItem label="操作人">
           <el-input v-model="opForm.operator" placeholder="操作人" style="width: 260px" />
         </ReFormItem>
@@ -454,8 +456,8 @@ function goOrder(orderNo: string | null | undefined): void {
         </ReFormItem>
       </el-form>
       <template #footer>
-        <ReButton @click="opVisible = false">取消</ReButton>
-        <ReButton type="primary" :loading="opSubmitting" @click="submitOperate">确认</ReButton>
+        <ReButton :disabled="opSubmitting" @click="opVisible = false">取消</ReButton>
+        <ReButton type="primary" :loading="opSubmitting" :disabled="opSubmitting" @click="submitOperate">确认</ReButton>
       </template>
     </ReDialog>
 

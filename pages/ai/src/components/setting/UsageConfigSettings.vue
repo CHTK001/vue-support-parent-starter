@@ -429,15 +429,18 @@ const currencyPreview = computed(() => {
 
 const validationError = computed(() => {
   if (parseDirsIssues.value.length) return `用量解析目录需要检查：${parseDirsIssues.value.join('；')}`;
-  const creditInterval = Number(byField('credit_refresh_interval').value);
-  if (!Number.isFinite(creditInterval) || creditInterval < 60) return '余额刷新间隔不能小于 60 秒';
+  if (byField('credit_refresh_enabled').value) {
+    const creditInterval = Number(byField('credit_refresh_interval').value);
+    if (!Number.isFinite(creditInterval) || creditInterval < 60) return '余额刷新间隔不能小于 60 秒';
+  }
   const reportInterval = Number(byField('usage_report_interval').value);
   if (!Number.isFinite(reportInterval) || reportInterval < 60) return '定时聚合间隔不能小于 60 秒';
+  const currency = String(byField('usage_currency').value || 'CNY');
   const usd = Number(byField('usage_rate_usd').value);
   const eur = Number(byField('usage_rate_eur').value);
-  if (byField('usage_currency_auto_convert').value) {
-    if (!Number.isFinite(usd) || usd <= 0) return '美元汇率必须是大于 0 的数字';
-    if (!Number.isFinite(eur) || eur <= 0) return '欧元汇率必须是大于 0 的数字';
+  if (byField('usage_currency_auto_convert').value && currency !== 'CNY') {
+    if (currency === 'USD' && (!Number.isFinite(usd) || usd <= 0)) return '美元汇率必须是大于 0 的数字';
+    if (currency === 'EUR' && (!Number.isFinite(eur) || eur <= 0)) return '欧元汇率必须是大于 0 的数字';
   }
   return '';
 });
@@ -531,6 +534,10 @@ async function handleReset() {
 async function save() {
   if (controlsDisabled.value || !dirtyFields.value.length || validationError.value) return;
   const dirty = new Set(dirtyFields.value);
+  if (!byField('credit_refresh_enabled').value) dirty.delete('credit_refresh_interval');
+  const submitted = Object.fromEntries(
+    schema.filter((item) => dirty.has(item.field)).map((item) => [item.field, item.value]),
+  );
   saving.value = true;
   try {
     const fields = schema
@@ -542,13 +549,19 @@ async function save() {
         description: item.desc || '',
       }));
     await usageApi.updateConfig({ fields });
+    // 保存已成功：先推进已提交字段的基线，再回读；回读失败时这批字段不再算未保存。
+    for (const [field, value] of Object.entries(submitted)) baselineSnapshot.value[field] = value;
+    panelState.savedAt = Date.now();
+    panelState.error = '';
     const refreshed = await load(true);
     if (!refreshed) {
+      baselineSnapshot.value = { ...baselineSnapshot.value, ...submitted };
       message.warning('用量配置已保存，但重新读取失败；当前显示可能不是服务端最新值，请点“重新读取”确认。');
       return;
     }
     message.success('用量配置已保存');
   } catch (e: any) {
+    panelState.error = e?.message || String(e);
     message.error('保存用量配置失败：' + (e?.message || e));
   } finally {
     saving.value = false;
@@ -648,6 +661,7 @@ onMounted(() => {
 
 // 镜像到壳层注册表：与本页既有 onBeforeRouteLeave 并存（壳层拦「切到别的设置页签」，
  // 本地拦「离开设置中心」），dirty 统一看 dirtyFields 长度。
+// 镜像到壳层注册表：切页签、离开设置中心和刷新由 SystemSettings 统一拦截，本页不再本地确认。
 const panelState = reactive<SettingsPanelSaveState>({
   id: 'usage',
   dirty: false,
@@ -661,22 +675,6 @@ watch([dirtyFields, saving], () => {
   panelState.dirty = dirtyFields.value.length > 0;
   panelState.saving = saving.value;
 }, { flush: 'post' });
-
-onBeforeRouteLeave(async () => {
-  if (!dirtyFields.value.length) return true;
-  try {
-    await message.confirm(
-      `有 ${dirtyFields.value.length} 项未保存修改，离开后将丢失。确定离开吗？`,
-      '未保存修改',
-      '离开',
-      '继续编辑',
-      'warning',
-    );
-    return true;
-  } catch {
-    return false;
-  }
-});
 
 function beforeUnload(event: BeforeUnloadEvent) {
   if (!dirtyFields.value.length) return;

@@ -598,7 +598,7 @@ function handleAdd() {
   dialogVisible.value = true;
 }
 
-function handleEdit(row: SysSetting) {
+async function handleEdit(row: SysSetting) {
   isEdit.value = true;
   editRevealSensitive.value = false;
   form.value = {
@@ -606,6 +606,20 @@ function handleEdit(row: SysSetting) {
     sysSettingValueType: normType(row.sysSettingValueType),
   };
   dialogVisible.value = true;
+  // 敏感行当前值在列表里是掩码：打开编辑时先解密回填明文再让用户改。
+  // 若解密失败，当前值字段保持掩码不可提交（见提交处挡板），避免把真实密钥写成六个星号。
+  if (row.sysSettingId != null && isSensitive(row)) {
+    try {
+      const res = await decryptSettingValue(row.sysSettingId);
+      const plain = res?.data ?? "";
+      if (plain && form.value.sysSettingId === row.sysSettingId) {
+        form.value.sysSettingValue = plain;
+        editRevealSensitive.value = true;
+      }
+    } catch {
+      // 解密失败不挡打开弹窗：用户仍可改其它字段，但提交时不得把掩码当新值写回。
+    }
+  }
 }
 
 async function handleSubmit() {
@@ -622,6 +636,12 @@ async function handleSubmit() {
     return;
   }
   form.value.sysSettingValueType = normType(form.value.sysSettingValueType);
+  // 敏感行当前值仍是掩码（解密未成功回填）时禁止提交：这个字面量会被当成新值落库，
+  // 把真实密钥覆盖成六个星号。改其它字段请先完成解密查看；后端同时兜底恢复真实值。
+  if (isEdit.value && form.value.sysSettingValue === "******") {
+    message.warning("敏感配置当前值仍是掩码占位，请先点「显示明文」解密后再改值保存");
+    return;
+  }
   // 响应加密依赖请求加密：编辑行本身就是响应开关且值为开、而全量配置里请求开关未开时拦截，
   // 避免把无效组合落库成「已开启」的假象。与系统配置页同一份判定。
   if (isEdit.value) {

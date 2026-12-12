@@ -21,6 +21,8 @@ export interface ModelStageOptions {
   maxPixelRatio?: number;
   /** 是否显示地面网格（缺省 false；组态页开启以获得空间参照）。 */
   showGrid?: boolean;
+  /** 是否显示设备接触阴影（缺省 false；开网格时一并开启更像场景）。 */
+  showShadow?: boolean;
   /** 点击命中模型时回调（拾取）；传了才绑定画布监听，页面可据此选中设备。 */
   onPick?: (id: string | null) => void;
   /**
@@ -32,6 +34,13 @@ export interface ModelStageOptions {
   preserveDrawingBuffer?: boolean;
   /** 画布是否支持缩放/平移（组态页与调试台开启；缺省关闭时行为与旧版一致）。 */
   cameraControls?: boolean;
+  /**
+   * 相机变化回调（缩放/平移/复位/fit 后触发）。
+   *
+   * <p>读数牌等 HTML 浮层靠 `project()` 跟随设备，相机一变就必须重投影；
+   * 页面把本回调接到自己的重投影函数，不接就会出现「画布平移了、读数牌还在原地」的脱节。</p>
+   */
+  onCameraChange?: () => void;
   /**
    * WebGL 不可用时的回调（缺省无）。
    *
@@ -119,7 +128,7 @@ export class ModelStage {
   private dblClickHandler: (() => void) | null = null;
   private selectedPickId: string | null = null;
   private gridMesh: THREE.Object3D | null = null;
-  private shadowPlane: THREE.Mesh | null = null;
+  private readonly shadows: THREE.Mesh[] = [];
   /** WebGL 不可用时的降级标记：后续操作空转，页面据此切列表模式。 */
   private unsupported = false;
   private visibilityPaused = false;
@@ -211,6 +220,7 @@ export class ModelStage {
     this.center.set(0, 0);
     this.applyCamera();
     this.render();
+    this.options.onCameraChange?.();
   }
 
   /**
@@ -230,6 +240,7 @@ export class ModelStage {
       this.radius = Math.min(4000, Math.max(220, this.radius * factor));
       this.applyCamera();
       this.render();
+      this.options.onCameraChange?.();
     };
     canvas.addEventListener("wheel", this.wheelHandler, { passive: false });
 
@@ -251,6 +262,7 @@ export class ModelStage {
       this.center.set(this.dragStart.cx - dx, this.dragStart.cy - dy);
       this.applyCamera();
       this.render();
+      this.options.onCameraChange?.();
     };
     this.dragUpHandler = () => {
       this.dragStart = null;
@@ -266,8 +278,6 @@ export class ModelStage {
   private applyCamera(): void {
     this.camera.position.set(this.center.x, this.center.y, this.radius);
     this.camera.lookAt(this.center.x, this.center.y, 0);
-  }
-    return this.visibilityPaused;
   }
 
   /**
@@ -337,13 +347,6 @@ export class ModelStage {
     gridLines.name = "stage-grid";
     this.scene.add(gridLines);
     this.gridMesh = gridLines;
-    this.shadowPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false }),
-    );
-    this.shadowPlane.name = "stage-shadow";
-    this.shadowPlane.visible = false;
-    this.scene.add(this.shadowPlane);
   }
 
   /** 摆一个模型：位置在 XY 平面，Z 用于层次。降级态（无 WebGL）下仍登记但不渲染。 */
@@ -371,6 +374,23 @@ export class ModelStage {
       pickId: placement.pickId,
       pickModel: placement.pickId ? model : undefined,
     });
+    if (this.options.showShadow) {
+      // 阴影要挂在摆好之后量一次（位置/缩放已定），用世界包围盒反推脚下椭圆
+      const box = new THREE.Box3().setFromObject(object, true);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const w = Math.max(18, size.x * 0.92);
+      const h = Math.max(10, size.x * 0.34);
+      const shadow = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 28),
+        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false }),
+      );
+      shadow.name = "contact-shadow";
+      shadow.scale.set(w / 2, h / 2, 1);
+      shadow.position.set(center.x, box.min.y - 1.5, -8);
+      this.scene.add(shadow);
+      this.shadows.push(shadow);
+    }
     this.render();
   }
 
@@ -401,6 +421,7 @@ export class ModelStage {
     this.radius = Math.max(fitHeight, fitWidth) * margin;
     this.center.set(center.x, center.y);
     this.resize();
+    this.options.onCameraChange?.();
   }
 
   /** 画布点选：返回命中的拾取标识，未命中返回 null（点击空白即取消选中）。 */
@@ -508,8 +529,7 @@ export class ModelStage {
     const height = Math.max(1, parent?.clientHeight ?? canvas.clientHeight ?? 1);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.position.set(0, 0, this.radius);
-    this.camera.lookAt(0, 0, 0);
+    this.applyCamera();
     // 让「宽 1、高 aspect」的视野装下半径范围内的内容
     this.camera.fov = 34;
     this.camera.updateProjectionMatrix();
@@ -573,6 +593,20 @@ export class ModelStage {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    if (this.options && this.renderer) {
+      const el = this.renderer.domElement;
+      if (this.wheelHandler) el.removeEventListener("wheel", this.wheelHandler);
+      if (this.dragDownHandler) el.removeEventListener("mousedown", this.dragDownHandler);
+      if (this.dblClickHandler) el.removeEventListener("dblclick", this.dblClickHandler);
+    }
+    if (this.dragMoveHandler) window.removeEventListener("mousemove", this.dragMoveHandler);
+    if (this.dragUpHandler) window.removeEventListener("mouseup", this.dragUpHandler);
+    this.wheelHandler = null;
+    this.dragDownHandler = null;
+    this.dragMoveHandler = null;
+    this.dragUpHandler = null;
+    this.dblClickHandler = null;
+    this.dragStart = null;
     if (this.visChangeHandler) {
       document.removeEventListener("visibilitychange", this.visChangeHandler);
       this.visChangeHandler = null;
@@ -595,11 +629,12 @@ export class ModelStage {
       });
       this.scene.remove(this.gridMesh);
     }
-    if (this.shadowPlane) {
-      this.shadowPlane.geometry.dispose();
-      (this.shadowPlane.material as THREE.Material).dispose();
-      this.scene.remove(this.shadowPlane);
+    for (const shadow of this.shadows) {
+      shadow.geometry.dispose();
+      (shadow.material as THREE.Material).dispose();
+      this.scene.remove(shadow);
     }
+    this.shadows.length = 0;
     this.scene.traverse((object) => {
       const light = object as THREE.Light;
       light.dispose?.();

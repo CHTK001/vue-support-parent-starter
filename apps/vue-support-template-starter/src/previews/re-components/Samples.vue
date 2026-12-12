@@ -19,7 +19,7 @@ import RePagination from '@repo/ui/re-pagination'
 import ReCharts from '@repo/ui/re-charts'
 import ReProgress from '@repo/ui/re-progress'
 import ReSkeleton from '@repo/ui/re-skeleton'
-import ReEmptyState from '@repo/ui/re-empty-state'
+import ReErrorState from '@repo/ui/re-error-state'
 import ReDialog from '@repo/ui/components/ReDialog/ReDialog.vue'
 import KoiDialog from '@repo/ui/components/ReDialog/theme/koi/ReDialog.vue'
 import ReDrawer from '@repo/ui/components/ReDrawer/theme/koi/ReDrawer.vue'
@@ -29,9 +29,9 @@ import ReBreadcrumb from '@repo/ui/re-breadcrumb'
 
 const props = defineProps<{ direction: Direction; dark: boolean; filter: string; category: string; icons: Record<string, Component> }>()
 const icons = computed(() => props.icons)
-const components = ['ReButton', 'ReInput', 'ReInputNumber', 'ReSelect', 'ReDatePicker', 'ReSwitch', 'ReTag', 'ReBadge', 'ReCard', 'ReStatCard', 'ReTable', 'ReTab', 'ReTree', 'ReTimeline', 'RePagination', 'ReCharts', 'ReProgress', 'ReSkeleton', 'ReEmptyState', 'ReDialog', 'ReDrawer', 'ReForm', 'ReText', 'ReBreadcrumb']
+const components = ['ReButton', 'ReInput', 'ReInputNumber', 'ReSelect', 'ReDatePicker', 'ReSwitch', 'ReTag', 'ReBadge', 'ReCard', 'ReStatCard', 'ReTable', 'ReTab', 'ReTree', 'ReTimeline', 'RePagination', 'ReCharts', 'ReProgress', 'ReSkeleton', 'ReErrorState', 'ReDialog', 'ReDrawer', 'ReForm', 'ReText', 'ReBreadcrumb']
 defineExpose({ components })
-const common = { buttons: 'ReButton ReTag ReBadge ReText', form: 'ReInput ReInputNumber ReSelect ReDatePicker ReSwitch ReForm', data: 'ReTable RePagination', nav: 'ReTab ReTree ReBreadcrumb', visual: 'ReCharts ReProgress ReStatCard', feedback: 'ReCard ReSkeleton ReEmptyState ReTimeline', overlays: 'ReDialog ReDrawer' }
+const common = { buttons: 'ReButton ReTag ReBadge ReText', form: 'ReInput ReInputNumber ReSelect ReDatePicker ReSwitch ReForm', data: 'ReTable RePagination', nav: 'ReTab ReTree ReBreadcrumb', visual: 'ReCharts ReProgress ReStatCard', feedback: 'ReCard ReSkeleton ReErrorState(空态) ReTimeline', overlays: 'ReDialog ReDrawer' }
 const categories = { buttons: '基础与表单', form: '基础与表单', data: '数据展示', nav: '导航与布局', visual: '图表与可视化', feedback: '反馈与浮层', overlays: '反馈与浮层' }
 function visible(key: keyof typeof common) {
   return (props.category === '全部组件' || props.category === categories[key]) && (!props.filter || common[key].toLowerCase().includes(props.filter.toLowerCase()))
@@ -130,14 +130,14 @@ const noResults = computed(() => !Object.keys(common).some(k => visible(k as key
 
     <section v-if="visible('feedback')" class="sample sample--feedback" id="feedback">
       <header class="sample-head"><div><span class="sample-kicker">FEEDBACK</span><h2>安静而明确的反馈</h2><p>空态、加载与完成各有清楚的表达。</p></div><ReButton layout="modern" @click="dialog = true">预览弹窗</ReButton></header>
-      <div class="sample-body feedback-grid"><ReCard header="最近动态" :is-flex="false" :body-style="{ padding: '0' }"><ReTimeline :items="timeline" :active-index="0" /></ReCard><div class="feedback-states"><ReEmptyState title="还没有收藏" description="收藏常用内容，下次更快找到。" size="compact" :icon="icons.Folder"><ReButton layout="modern" text type="primary" @click="notify('已打开本地示例内容')">浏览内容<component :is="icons.ArrowRight" /></ReButton></ReEmptyState><div class="loading-example"><span>正在加载，内容即将就绪</span><ReSkeleton :rows="2" animated loading /></div></div></div>
+      <div class="sample-body feedback-grid"><ReCard header="最近动态" :is-flex="false" :body-style="{ padding: '0' }"><ReTimeline :items="timeline" :active-index="0" /></ReCard><div class="feedback-states"><ReErrorState type="empty" title="还没有收藏" description="收藏常用内容，下次更快找到。" size="compact"><template #icon><component :is="icons.Folder" /></template><ReButton layout="modern" text type="primary" @click="notify('已打开本地示例内容')">浏览内容<component :is="icons.ArrowRight" /></ReButton></ReErrorState><div class="loading-example"><span>正在加载，内容即将就绪</span><ReSkeleton :rows="2" animated loading /></div></div></div>
     </section>
     <section v-if="visible('overlays')" class="sample sample--overlays" id="overlays">
       <header class="sample-head"><div><span class="sample-kicker">OVERLAY</span><h2>让注意力停留在内容上</h2><p>清楚的标题、宽敞的内容区，操作始终在固定位置。</p></div><code>ReDialog · ReDrawer</code></header>
       <div class="overlay-launchers"><button class="overlay-launcher" @click="dialogLayout = 'modern'; dialog = true"><span class="window-sketch"><i /><i /><i /></span><strong>居中弹窗</strong><span>编辑一项设置，专注完成当前操作</span><b>打开 Modern 弹窗 <component :is="icons.ArrowRight" /></b></button><button class="overlay-launcher" @click="drawer = true"><span class="window-sketch window-sketch--drawer"><i /><i /><i /></span><strong>侧边抽屉</strong><span>保留页面上下文，查看与编辑详情</span><b>打开详情抽屉 <component :is="icons.ArrowRight" /></b></button></div>
       <div class="overlay-options"><span>同样适配现有主题布局</span><div class="control-row"><ReButton layout="modern" text @click="dialogLayout = 'el'; dialog = true">打开标准弹窗</ReButton><ReButton layout="modern" text @click="koiDialog = true">打开 Koi 弹窗</ReButton></div></div>
     </section>
-    <ReEmptyState v-if="noResults" class="sample-no-results" title="没有匹配的预览组件" description="试试搜索 ReInput、ReTable 或切换分类。" />
+    <ReErrorState v-if="noResults" class="sample-no-results" type="empty" title="没有匹配的预览组件" description="试试搜索 ReInput、ReTable 或切换分类。" />
   </div>
 
   <ReDialog v-model="dialog" :layout="dialogLayout" title="工作区设置" width="520px" :show-footer="true" class="explore-dialog" ok-text="保存设置" :confirm-loading="saving" @ok="saveSettings">

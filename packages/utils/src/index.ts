@@ -32,6 +32,7 @@ export * from "./modules/httpOffline";
 export * from "./modules/scheduler";
 export * from "./modules/md5";
 export * from "./modules/queryCrypto";
+export * from "./modules/scriptLoader";
 export { default as errorStatus } from "./modules/errorStatus";
 export { default as mittBus } from "./modules/mitt";
 

@@ -98,7 +98,7 @@ const ActualExample = defineComponent({
       // ReQuickPick 是浮层：给一个锚点按钮，ref 调 open(anchor)；不使用 v-model:visible 以免与参数草稿冲突
       if (props.name === 'ReQuickPick') return h('div', { style: { width: '100%' } }, [h(ReButton, { onClick: (event: MouseEvent) => quickPick.value?.open?.(event.currentTarget as HTMLElement) }, () => '打开快速选择'), h(p.target, { ...props.values, ...events, ref: quickPick })])
       if (props.name === 'ReRailSplit') return h('div', { style: { display: 'flex', width: '100%', height: '160px' } }, [h('div', { style: { width: `${props.values.width}px`, background: 'var(--bg-fill)' } }, '左侧内容'), h(p.target, { ...props.values, ...events }), h('div', { style: { flex: 1 } }, '拖动分隔条调整宽度')])
-      if (props.name === 'ReProcessTask') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events }, slots)])
+      if (props.name === 'ReProgressDialog' && props.values.layout === 'floating') return h('div', { style: { width: '100%', height: '460px', transform: 'translateZ(0)' } }, [h(p.target, { ...props.values, ...events }, slots)])
       // ReCarousel 根节点是 height:100%，必须有确定高度的容器才能看到画面
       if (props.name === 'ReCarousel') return h('div', { style: { width: '100%', height: '220px' } }, [h(p.target, { ...props.values, ...events }, { ...slots, ...(props.children === undefined && props.slots.default ? { default: (scope: Record<string, unknown>) => h('span', scopedText(props.slots.default, scope)) } : {}) })])
       return h(p.target, { ...props.values, ...events }, slots)

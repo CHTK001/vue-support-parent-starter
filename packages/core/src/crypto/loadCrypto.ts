@@ -7,6 +7,7 @@
  * 加载失败时抛 SystemException（依据失败策略：wasm 失败 → 抛系统异常）。
  */
 import type { CryptoModule, CryptoWasmInit } from "./types";
+import { getScriptCode } from "@repo/utils";
 import { SystemException } from "./SystemException";
 
 export interface LoadCryptoOptions {
@@ -95,11 +96,13 @@ export async function loadCryptoFromUrl(
   options: LoadCryptoFromUrlOptions = {},
 ): Promise<CryptoModule> {
   const cacheMode = options.cacheMode ?? CRYPTO_CACHE_MODE;
-  const res = await fetchCryptoAsset(url, cacheMode);
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${res.statusText}`);
-  }
-  const code = await res.text();
+  // 脚本本体优先走 IndexedDB 缓存（scripts 表），省掉重复下载/解析 wasm 胶水；
+  // 浏览器 HTTP 缓存仍管 wasm 二进制那条线，两者互不替代。
+  const code = await getScriptCode(url, {
+    forceRefresh: cacheMode === "reload",
+    allowStale: true,
+    timeout: CRYPTO_FETCH_TIMEOUT,
+  });
   // wasm-bindgen 产物内部通过 new URL('<name>_bg.wasm', import.meta.url) 定位 wasm 文件，
   // Blob URL 场景下 import.meta.url 不可用，需把 wasm 的实际 URL 显式传给 init。
   const wasmUrl = url.replace(/\.js$/, "_bg.wasm");

@@ -13,7 +13,7 @@
  * - 点击行展开详情（thread / instance / mdc / stacktrace），支持复制与跳转链路。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
   LOG_LEVELS,
@@ -27,6 +27,7 @@ import {
 } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goTrace } from "../utils/navigation";
+import { effectiveTraceId } from "../utils/traceId";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import LevelTag from "../components/LevelTag.vue";
 import { ReOption } from "@repo/ui/re-kit";
@@ -47,6 +48,7 @@ interface BufferItem {
 }
 
 const router = useRouter();
+const route = useRoute();
 const buffer = ref<BufferItem[]>([]);
 const appInfos = ref<LoggerAppInfo[]>([]);
 const levelFilter = ref<string[]>([]);
@@ -79,6 +81,53 @@ const BACKFILL_LIMIT = 200;
 /** 仅看 ERROR：开启锁定级别过滤为 ERROR（级别多选禁用），关闭恢复原选择 */
 const errorOnly = ref(false);
 let prevLevels: string[] = [];
+
+/** 控制台密度：紧凑时隐藏次要列（应用/Logger），只保留时间/级别/消息 */
+const consoleDensity = ref<"comfortable" | "compact">("comfortable");
+const CONSOLE_DENSITY_KEY = "logger:console:density";
+try {
+  const saved = localStorage.getItem(CONSOLE_DENSITY_KEY);
+  if (saved === "compact" || saved === "comfortable") consoleDensity.value = saved;
+} catch {
+  // localStorage 不可用时保持默认密度
+}
+watch(consoleDensity, (value) => {
+  try {
+    localStorage.setItem(CONSOLE_DENSITY_KEY, value);
+  } catch {
+    // 隐私模式等场景下静默忽略
+  }
+});
+
+/** 筛选条件 URL 回写：刷新/分享可还原；replace 不产生历史记录，也不触发再次重连 */
+let syncingFromRoute = false;
+function syncConsoleQueryToUrl(): void {
+  if (syncingFromRoute) return;
+  const query: Record<string, string> = {};
+  if (appFilter.value) query.app = appFilter.value;
+  if (instanceFilter.value) query.instance = instanceFilter.value;
+  if (levelFilter.value.length > 0) query.level = levelFilter.value.join(",");
+  const kw = keyword.value.trim();
+  if (kw) query.keyword = kw;
+  void router.replace({ query }).catch(() => {});
+}
+
+function presetConsoleFromRoute(): void {
+  syncingFromRoute = true;
+  try {
+    const query = route.query;
+    appFilter.value = String(query.app ?? "");
+    instanceFilter.value = String(query.instance ?? "");
+    levelFilter.value = String(query.level ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter((item) => LOG_LEVELS.includes(item));
+    keyword.value = String(query.keyword ?? "");
+  } finally {
+    syncingFromRoute = false;
+  }
+}
+presetConsoleFromRoute();
 
 let audioCtx: AudioContext | null = null;
 /** 提示音最小间隔：错误风暴时 2s 内不重复响 */
@@ -119,6 +168,33 @@ function pushEvent(event: LoggerEvent): void {
     newErrorCount.value++;
     if (soundAlert.value) playBeep();
   }
+}
+
+/** 关键字命中切片（与检索页同口径，纯文本切片不用 v-html） */
+function highlightSegments(text: unknown): Array<{ text: string; hit: boolean }> {
+  const raw = String(text ?? "");
+  const kw = keyword.value.trim();
+  if (!raw || !kw) return [{ text: raw, hit: false }];
+  const lower = raw.toLowerCase();
+  const needle = kw.toLowerCase();
+  const out: Array<{ text: string; hit: boolean }> = [];
+  let from = 0;
+  while (from < raw.length) {
+    const at = lower.indexOf(needle, from);
+    if (at < 0) {
+      out.push({ text: raw.slice(from), hit: false });
+      break;
+    }
+    if (at > from) out.push({ text: raw.slice(from, at), hit: false });
+    out.push({ text: raw.slice(at, at + needle.length), hit: true });
+    from = at + needle.length;
+  }
+  return out;
+}
+
+function shortTraceId(value: string): string {
+  if (value.length <= 14) return value;
+  return `${value.slice(0, 8)}…${value.slice(-4)}`;
 }
 
 /** 过滤已全部下沉服务端：缓冲区即展示列表（关键字 600ms 防抖后由服务端过滤） */
@@ -170,6 +246,7 @@ function startStream(): void {
 
 /** 服务端过滤条件变化：清空旧缓冲并重建流；应用变化收窄实例选项，失效实例过滤复位 */
 watch([levelFilter, appFilter, instanceFilter], () => {
+  if (syncingFromRoute) return;
   if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
     instanceFilter.value = "";
     return; // 复位会再次触发本 watch，由下一次触发完成重建
@@ -177,12 +254,14 @@ watch([levelFilter, appFilter, instanceFilter], () => {
   buffer.value = [];
   expandedSeq.value = null;
   newErrorCount.value = 0;
+  syncConsoleQueryToUrl();
   startStream();
 });
 
 /** 关键字防抖重建流：600ms 内连续输入只重连一次 */
 let keywordTimer: ReturnType<typeof setTimeout> | null = null;
 watch(keyword, () => {
+  if (syncingFromRoute) return;
   if (keywordTimer) clearTimeout(keywordTimer);
   keywordTimer = setTimeout(() => {
     keywordTimer = null;
@@ -190,6 +269,7 @@ watch(keyword, () => {
       buffer.value = [];
       expandedSeq.value = null;
       newErrorCount.value = 0;
+      syncConsoleQueryToUrl();
       startStream();
     }
   }, 600);
@@ -402,6 +482,9 @@ onBeforeUnmount(() => {
         <ReSwitch v-model="soundAlert" />
         <span class="field-label">提示音</span>
       </div>
+      <div class="toolbar-field">
+        <ReButton size="small" plain :title="consoleDensity === 'compact' ? '切到舒适密度' : '切到紧凑密度'" @click="consoleDensity = consoleDensity === 'compact' ? 'comfortable' : 'compact'">{{ consoleDensity === 'compact' ? '舒适密度' : '紧凑密度' }}</ReButton>
+      </div>
       <div class="toolbar-actions">
         <span class="conn-state" :class="connected ? 'is-on' : 'is-off'">
           <span class="conn-dot"></span>
@@ -447,13 +530,16 @@ onBeforeUnmount(() => {
           @click="toggleExpand(item.seq)"
           @keydown="onRowKeydown($event, item.seq)"
         >
-          <div class="log-line">
+          <div class="log-line" :class="{ 'is-compact': consoleDensity === 'compact' }">
             <span v-if="item.backfill" class="backfill-badge" title="暂停空窗补录">补录</span>
             <span class="log-ts">{{ formatTs(item.event.ts) }}</span>
             <LevelTag :level="item.event.level" />
-            <span class="log-app">{{ item.event.app || "-" }}</span>
-            <span class="log-logger" :title="item.event.logger">{{ item.event.logger || "-" }}</span>
-            <span class="log-msg" :title="item.event.message">{{ item.event.message || "-" }}</span>
+            <span v-if="consoleDensity !== 'compact'" class="log-app">{{ item.event.app || "-" }}</span>
+            <span v-if="consoleDensity !== 'compact'" class="log-logger" :title="item.event.logger">{{ item.event.logger || "-" }}</span>
+            <span class="log-msg" :title="item.event.message">
+              <template v-for="(seg, segIndex) in highlightSegments(item.event.message)" :key="segIndex"><mark v-if="seg.hit" class="log-hit">{{ seg.text }}</mark><template v-else>{{ seg.text }}</template></template>
+            </span>
+            <span v-if="effectiveTraceId(item.event)" class="log-trace-chip" :title="`有效链路：${effectiveTraceId(item.event)}`">#{{ shortTraceId(effectiveTraceId(item.event)) }}</span>
           </div>
           <div v-if="expandedSeq === item.seq" class="log-detail" @click.stop>
             <TraceEventDetail :event="item.event" :on-open-trace="openTrace" />

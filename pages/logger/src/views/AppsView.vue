@@ -8,7 +8,7 @@
  * 无任何应用上报时展示接入指引（SDK 引入 + ingest 上报示例）。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTime from "@repo/ui/re-time";
@@ -85,6 +85,38 @@ const sortedRows = computed<LoggerAppInfo[]>(() => {
 });
 
 const router = useRouter();
+const route = useRoute();
+
+/** 筛选 URL 同步：setup 恢复 keyword/sort，变更后回写（空值不进 query） */
+let syncingAppsFromRoute = false;
+function syncAppsQueryToUrl(): void {
+  if (syncingAppsFromRoute) return;
+  const query: Record<string, string> = {};
+  const keyword = String(searchModel.value.keyword ?? "").trim();
+  const sort = String(searchModel.value.sort ?? "");
+  if (keyword) query.keyword = keyword;
+  if (sort && sort !== "default") query.sort = sort;
+  void router.replace({ query }).catch(() => {});
+}
+
+function presetAppsFromRoute(): void {
+  syncingAppsFromRoute = true;
+  try {
+    const query = route.query;
+    const keyword = String(query.keyword ?? "");
+    const sort = String(query.sort ?? "");
+    searchModel.value = {
+      ...searchModel.value,
+      ...(keyword ? { keyword } : {}),
+      ...(sort && sortOptions.some((item) => item.value === sort) ? { sort } : {}),
+    };
+  } finally {
+    syncingAppsFromRoute = false;
+  }
+}
+presetAppsFromRoute();
+
+watch(searchModel, () => syncAppsQueryToUrl(), { deep: true });
 
 function hasRecentReport(row: LoggerAppInfo): boolean {
   const ts = lastSeenMs(row.lastSeen);

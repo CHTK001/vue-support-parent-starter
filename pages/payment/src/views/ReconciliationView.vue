@@ -233,6 +233,7 @@ function openRun(): void {
 }
 
 async function submitRun(): Promise<void> {
+  if (runSubmitting.value) return;
   if (reconChannelCount.value === 0) {
     ElMessage.warning("当前没有启用的微信/支付宝渠道，无法触发对账");
     return;

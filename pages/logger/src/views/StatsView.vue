@@ -9,7 +9,7 @@
  * - 支持按应用 / 实例过滤；统计变化由服务端完整快照 SSE 推送，手动刷新只用于立即校准。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { LOG_LEVELS, fetchApps, fetchStats, normLevel, openStatsStream, type LoggerAppInfo, type LoggerStats } from "../api/logger";
 import { formatTs } from "../utils/format";
 import { goSearch } from "../utils/navigation";
@@ -154,6 +154,13 @@ const errorShare = computed(() => {
 /** 是否已有真实快照（区分首载失败与确为空） */
 const hasSnapshot = computed(() => bootstrapped.value && stats.value !== null);
 
+/** 链路覆盖率（后端 traceCoverage；旧后端无字段时不展示该卡） */
+const traceCoverage = computed(() => (hasSnapshot.value ? stats.value?.traceCoverage ?? null : null));
+const traceCoveragePct = computed(() => {
+  const ratio = Number(traceCoverage.value?.ratio ?? 0);
+  return Number.isFinite(ratio) ? `${(Math.max(0, Math.min(1, ratio)) * 100).toFixed(1)}%` : "0.0%";
+});
+
 const topLoggers = computed(() => {
   const list = (stats.value?.topLoggers ?? []).map((item) => ({
     logger: item.logger || "-",
@@ -173,6 +180,28 @@ function fmtNum(value: number): string {
 }
 
 const router = useRouter();
+const route = useRoute();
+
+/** 筛选 URL 同步：setup 恢复 app/instance，变更后回写（空值不进 query） */
+let syncingStatsFromRoute = false;
+function syncStatsQueryToUrl(): void {
+  if (syncingStatsFromRoute) return;
+  const query: Record<string, string> = {};
+  if (appFilter.value) query.app = appFilter.value;
+  if (instanceFilter.value) query.instance = instanceFilter.value;
+  void router.replace({ query }).catch(() => {});
+}
+
+function presetStatsFromRoute(): void {
+  syncingStatsFromRoute = true;
+  try {
+    appFilter.value = String(route.query.app ?? "");
+    instanceFilter.value = String(route.query.instance ?? "");
+  } finally {
+    syncingStatsFromRoute = false;
+  }
+}
+presetStatsFromRoute();
 
 /** 级别条形下钻：带当前应用 / 实例过滤跳检索页查该级别日志 */
 function drillLevel(level: string): void {
@@ -183,12 +212,12 @@ function drillLevel(level: string): void {
   });
 }
 
-/** Top Logger 下钻：按 logger 名作为关键字跳检索页 */
+/** Top Logger 下钻：走精确 Logger 过滤，避免关键字子串多命中 */
 function drillLogger(logger: string): void {
   goSearch(router, {
     app: appFilter.value || undefined,
     instance: instanceFilter.value || undefined,
-    keyword: logger,
+    logger,
   });
 }
 
@@ -205,10 +234,12 @@ const instanceOptions = computed<string[]>(() => {
 
 /** 过滤变化后重建完整快照订阅；应用变化时复位不再适用的实例条件。 */
 watch([appFilter, instanceFilter], () => {
+  if (syncingStatsFromRoute) return;
   if (instanceFilter.value && !instanceOptions.value.includes(instanceFilter.value)) {
     instanceFilter.value = "";
     return; // 复位会再次触发本 watch，由下一次触发完成重查
   }
+  syncStatsQueryToUrl();
   restartStatsStream();
 });
 
@@ -296,6 +327,22 @@ onMounted(async () => {
 
 <template>
   <div class="stats-view logger-scope">
+    <div v-if="traceCoverage" class="logger-card trace-coverage-card">
+      <div class="trace-coverage-head">
+        <span class="trace-coverage-title">链路覆盖率</span>
+        <span class="trace-coverage-value">{{ traceCoveragePct }}</span>
+      </div>
+      <div class="trace-coverage-track" :title="`${fmtNum(traceCoverage.traced ?? 0)} / ${fmtNum(traceCoverage.total ?? totalCount)} 条带有效链路标识`">
+        <span class="trace-coverage-fill" :style="{ width: `${Math.max(0, Math.min(100, Number(traceCoverage.ratio ?? 0) * 100))}%` }"></span>
+      </div>
+      <div class="trace-coverage-meta">
+        <span>OTel {{ fmtNum(traceCoverage.opentelemetry ?? 0) }}</span>
+        <span>SkyWalking {{ fmtNum(traceCoverage.skywalking ?? 0) }}</span>
+        <span>Logger {{ fmtNum(traceCoverage.logger ?? 0) }}</span>
+        <span>未带链路 {{ fmtNum(Math.max(0, (traceCoverage.total ?? 0) - (traceCoverage.traced ?? 0))) }}</span>
+      </div>
+    </div>
+
     <div class="stats-toolbar logger-card">
       <div class="stats-filters">
         <ReSelect v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
@@ -513,5 +560,53 @@ onMounted(async () => {
 @keyframes stats-sk-pulse {
   0%, 100% { opacity: 0.55; }
   50% { opacity: 1; }
+}
+
+.trace-coverage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trace-coverage-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trace-coverage-title {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.trace-coverage-value {
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.trace-coverage-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-fill);
+}
+
+.trace-coverage-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500);
+}
+
+.trace-coverage-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -28,6 +28,8 @@ export interface HttpOfflineWorkerOptions {
   wasmUrl: string;
   maxQueueSize?: number;
   timeout?: number;
+  /** 脚本缓存库名（与主线 `scriptLoader` 共用同一库同一条目） */
+  scriptCacheDbName?: string;
 }
 
 /**
@@ -74,6 +76,7 @@ export class HttpOfflineWorkerClient {
       encrypt: options.encrypt,
       wasmUrl: options.wasmUrl,
       maxQueueSize: options.maxQueueSize,
+      scriptCacheDbName: options.scriptCacheDbName,
     }).then(
       () => true,
       () => {

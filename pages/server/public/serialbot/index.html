@@ -586,6 +586,17 @@ button.signal.on:hover:not(:disabled) { background: var(--ok); filter: brightnes
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
   font-size: 11.5px;
 }
+.command-edit-name, .command-edit-text {
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+.command-edit-name { flex: 0 0 84px; }
+.command-edit-text {
+  flex: 1;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Mono", monospace;
+  font-size: 11.5px;
+}
 .command-edit {
   flex: 1;
   display: flex;
@@ -932,7 +943,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
         </div>
-        <button type="button" class="danger">Close</button>
+        <button type="button" class="danger toolbar-close">Close</button>
       </div>
 
       <div class="tabs-row">
@@ -1397,6 +1408,9 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       const on = plotPanel.hidden;
       plotPanel.hidden = !on;
       plotChip.setAttribute('aria-pressed', String(on));
+      // live 时打开才重绘（演示态保留静态 SVG 与图例，不覆盖）
+      const isLive = new URLSearchParams(location.search).has('ws');
+      if (on && isLive && typeof renderPlot === 'function') renderPlot();
     });
   }
   const ttyChip = document.getElementById('chip-tty');
@@ -1443,6 +1457,62 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     if (host && panel) host.appendChild(panel);
   }
 
+  /* ---- plot live（RX 行里的 name=value / 逗号数字） -------------------- */
+  const plotSeries = new Map(); // name -> [{at, value}]
+  const PLOT_COLORS = ['var(--ansi-4)', 'var(--ansi-1)', 'var(--ansi-2)', 'var(--ansi-5)', 'var(--ansi-3)', 'var(--ansi-6)'];
+  const parsePlotValues = text => {
+    const out = [];
+    const named = [...text.matchAll(/([A-Za-z_][\w.-]*)\s*=\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g)];
+    if (named.length >= 2) {
+      for (const m of named) out.push({ name: m[1], value: Number(m[2]) });
+      return out;
+    }
+    const nums = text.match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g) || [];
+    nums.forEach((n, i) => out.push({ name: `v${i + 1}`, value: Number(n) }));
+    return out.filter(v => Number.isFinite(v.value));
+  };
+  const feedPlot = (text, at) => {
+    if (plotPanel?.hidden) return;
+    for (const { name, value } of parsePlotValues(text)) {
+      let arr = plotSeries.get(name);
+      if (!arr) { arr = []; plotSeries.set(name, arr); }
+      arr.push({ at, value });
+      if (arr.length > 600) arr.splice(0, arr.length - 600);
+    }
+    renderPlot();
+  };
+  const renderPlot = () => {
+    if (!plotPanel || plotPanel.hidden) return;
+    const legend = plotPanel.querySelector('.plot-legend');
+    const svg = plotPanel.querySelector('.plot-svg');
+    if (!legend || !svg) return;
+    let series = [...plotSeries.entries()].filter(([, arr]) => arr.length);
+    if (!series.length) {
+      legend.innerHTML = '<span class="muted">等待 RX 数字行（name=value 或逗号数字）</span>';
+      return;
+    }
+    series = series.slice(0, 6);
+    legend.innerHTML = series.map(([name, arr], i) => {
+      const last = arr[arr.length - 1];
+      return `<span><i style="background:${PLOT_COLORS[i % PLOT_COLORS.length]}"></i>${name} <b>${Number.isFinite(last.value) ? last.value : ''}</b></span>`;
+    }).join('');
+    let min = Infinity, max = -Infinity;
+    for (const [, arr] of series) for (const p of arr) { min = Math.min(min, p.value); max = Math.max(max, p.value); }
+    if (!Number.isFinite(min) || min === max) { min -= 1; max += 1; }
+    const span = max - min;
+    const W = 925, H = 150;
+    const paths = series.map(([, arr], i) => {
+      const pts = arr.map((p, idx) => {
+        const x = 60 + (arr.length === 1 ? W / 2 : idx / (arr.length - 1) * W);
+        const y = 165 - ((p.value - min) / span) * (H - 10);
+        return `${idx === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`;
+      }).join(' ');
+      return `<path d="${pts}" fill="none" stroke="${PLOT_COLORS[i % PLOT_COLORS.length]}" stroke-width="1.6"/>`;
+    }).join('');
+    svg.innerHTML = `<g stroke="var(--border)" stroke-width="1">${[0, 1, 2, 3, 4].map(i => `<path d="M60 ${20 + i * 38}H985M${60 + i * 231} 10V170" fill="none"/>`).join('')}</g>`
+      + paths;
+  };
+
   /* ---- live ComClient (PC proxy / local ComServer) ------------------- */
   const liveParams = new URLSearchParams(location.search);
   const liveWs = liveParams.get('ws');
@@ -1470,27 +1540,176 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     stateEl.className = `state ${state}`;
     if (detail) liveLine('info', detail);
   };
+  const liveRxBuffer = { text: '' };
+  const liveRows = [];
+  let livePaused = false;
+  let livePendingRender = false;
+  const liveView = { time: true, numbers: true, delta: true, hex: false, sent: true, scroll: true };
+  const liveBookmarks = new Set();
   const liveLine = (kind, text) => {
     if (!log || !text) return;
     const now = Date.now();
-    const delta = liveLast ? `+${Math.max(0, now - liveLast).toFixed(0)}ms` : '+0.0ms';
+    const deltaMs = liveLast ? Math.max(0, now - liveLast) : 0;
     liveLast = now;
-    const line = document.createElement('div');
-    line.className = `line ${kind}`;
-    const no = ++liveNo;
-    line.innerHTML = `<button type="button" class="bm" aria-label="Bookmark line ${no}">☆</button>`
-      + `<span class="ln" aria-hidden="true">${no}</span>`
-      + `<span class="ts">[${clock(now)}] </span>`
-      + `<span class="delta">${delta} </span>`;
-    const body = document.createElement('span');
-    body.textContent = text;
-    line.appendChild(body);
-    log.appendChild(line);
-    log.scrollTop = log.scrollHeight;
+    if (!livePaused) {
+      const no = ++liveNo;
+      const line = document.createElement('div');
+      line.className = `line ${kind}`;
+      line.dataset.no = String(no);
+      line.innerHTML = `<button type="button" class="bm" aria-label="Bookmark line ${no}">☆</button>`
+        + `<span class="ln" aria-hidden="true">${no}</span>`
+        + `<span class="ts">[${clock(now)}] </span>`
+        + `<span class="delta">${liveView.delta ? `+${deltaMs.toFixed(1)}ms ` : ''}</span>`;
+      const body = document.createElement('span');
+      body.dataset.raw = text;
+      body.textContent = text;
+      line.appendChild(body);
+      if (liveBookmarks.has(no)) {
+        line.classList.add('bookmarked');
+        line.querySelector('.bm').textContent = '★';
+      }
+      log.appendChild(line);
+      if (liveView.scroll) log.scrollTop = log.scrollHeight;
+      const row = { no, kind, text, at: now, el: line };
+      liveRows.push(row);
+      if (liveRows.length > 50000) {
+        const old = liveRows.shift();
+        old.el?.remove();
+      }
+      applySearchFilter();
+    }
+    if (kind === 'rx') feedPlot(text, now);
     if (kind === 'rx') liveRx += textEncoder.encode(text).length;
     if (kind === 'tx') liveTx += textEncoder.encode(text).length;
     if (rxTxEl) rxTxEl.textContent = `RX ${liveRx} · TX ${liveTx}`;
   };
+  // 按行拆分 RX：多行一帧逐行入模，尾巴行留在缓冲等下一帧
+  const feedRxText = text => {
+    liveRxBuffer.text += text;
+    const parts = liveRxBuffer.text.split(/\r\n|\n|\r/);
+    liveRxBuffer.text = parts.pop() ?? '';
+    for (const part of parts) if (part) liveLine('rx', part);
+  };
+
+  // 搜索：输入即过滤计数，Only matching 时非匹配行隐藏，上下键跳匹配
+  let searchIndex = -1;
+  const searchInput = searchbar?.querySelector('input[type="search"]');
+  const searchFilterBox = searchbar?.querySelector('.check.filter input');
+  const searchCountEl = searchbar?.querySelector('.count');
+  const matchedRows = () => {
+    const q = (searchInput?.value || '').trim().toLowerCase();
+    return q ? liveRows.filter(r => r.text.toLowerCase().includes(q)) : [];
+  };
+  const applySearchFilter = () => {
+    const only = searchFilterBox?.checked === true;
+    const q = (searchInput?.value || '').trim().toLowerCase();
+    for (const row of liveRows) {
+      if (!row.el) continue;
+      row.el.hidden = only && q !== '' && !row.text.toLowerCase().includes(q);
+    }
+    const matched = matchedRows();
+    if (searchCountEl) searchCountEl.textContent = `${matched.length ? searchIndex + 1 : 0} / ${matched.length}`;
+  };
+  searchInput?.addEventListener('input', () => { searchIndex = -1; applySearchFilter(); if (matchedRows().length) jumpMatch(0); });
+  searchFilterBox?.addEventListener('change', applySearchFilter);
+  const jumpMatch = delta => {
+    const matched = matchedRows();
+    if (!matched.length) return;
+    searchIndex = ((searchIndex + delta) % matched.length + matched.length) % matched.length;
+    const row = matched[searchIndex];
+    row.el?.scrollIntoView({ block: 'center' });
+    if (searchCountEl) searchCountEl.textContent = `${searchIndex + 1} / ${matched.length}`;
+  };
+  searchbar?.querySelectorAll('.icon-button').forEach((btn, idx) => {
+    btn.addEventListener('click', () => {
+      const label = btn.getAttribute('aria-label') || '';
+      if (label.includes('Previous')) jumpMatch(-1);
+      else if (label.includes('Next')) jumpMatch(1);
+      else if (label.includes('Close')) { searchbar.hidden = true; search?.setAttribute('aria-pressed', 'false'); }
+    });
+  });
+  document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      if (searchbar) { searchbar.hidden = false; search?.setAttribute('aria-pressed', 'true'); searchInput?.focus(); }
+    }
+  });
+
+  // 保存：下载当前全部行模型为文本（原始行不经视图过滤）
+  const saveLog = () => {
+    const text = liveRows.map(r => `[${clock(r.at)}] ${r.kind === 'tx' ? '→ ' : ''}${r.text}`).join('\n');
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `serial-${liveDevice}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.log`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  document.querySelector('.icon-button[aria-label="Save"]')?.addEventListener('click', saveLog);
+  // 清屏：清 DOM 与行模型（服务端历史环不动）
+  document.querySelector('.icon-button[aria-label="Clear"]')?.addEventListener('click', () => {
+    log.innerHTML = '';
+    liveRows.length = 0;
+    liveNo = 0;
+    liveLast = 0;
+    applySearchFilter();
+  });
+  // 书签：行内 ☆ 切换、工具栏 ☆ 列表（弹窗跳行）
+  log?.addEventListener('click', event => {
+    const bm = event.target.closest?.('.bm');
+    if (!bm) return;
+    const line = bm.closest('.line');
+    const no = Number(line?.dataset.no || 0);
+    if (!no) return;
+    if (liveBookmarks.has(no)) { liveBookmarks.delete(no); line.classList.remove('bookmarked'); bm.textContent = '☆'; }
+    else { liveBookmarks.add(no); line.classList.add('bookmarked'); bm.textContent = '★'; }
+    updateBookmarkButton();
+  });
+  const bookmarkBtn = document.querySelector('.icon-button[aria-label="Bookmarks"]');
+  const updateBookmarkButton = () => bookmarkBtn?.classList.toggle('has-bookmarks', liveBookmarks.size > 0);
+  bookmarkBtn?.addEventListener('click', () => {
+    const list = [...liveBookmarks].sort((a, b) => a - b)
+      .map(no => {
+        const row = liveRows.find(r => r.no === no);
+        return `#${no} ${row ? row.text.slice(0, 60) : '(已清屏)'}`;
+      }).join('\n');
+    liveLine('info', liveBookmarks.size ? `书签：${list}` : '暂无书签（点行首 ☆ 添加）');
+  });
+
+  // 视图开关：Time/# /Δt/HEX/Sent/Scroll/Pause 即时作用于已渲染行与后续行
+  const chipByTitle = name => document.querySelector(`.view-options .chip[title="${name}"]`);
+  const toggleView = (chip, key, apply) => {
+    chip?.addEventListener('click', () => {
+      const on = chip.getAttribute('aria-pressed') !== 'true';
+      chip.setAttribute('aria-pressed', String(on));
+      liveView[key] = on;
+      apply(on);
+    });
+  };
+  toggleView(chipByTitle('Show timestamps'), 'time', on => {
+    document.querySelectorAll('.log .ts').forEach(el => { el.style.display = on ? '' : 'none'; });
+  });
+  toggleView(chipByTitle('Show line numbers'), 'numbers', on => {
+    document.querySelectorAll('.log .ln').forEach(el => { el.style.display = on ? '' : 'none'; });
+  });
+  toggleView(chipByTitle('Show the time since the line before (frame gaps in HEX view)'), 'delta', on => {
+    document.querySelectorAll('.log .delta').forEach(el => { el.style.display = on ? '' : 'none'; });
+  });
+  toggleView(chipByTitle('Hex view'), 'hex', on => {
+    for (const row of liveRows) {
+      const body = row.el?.querySelector('span[data-raw]');
+      if (body) body.textContent = on ? hexOf(row.text) : row.text;
+    }
+  });
+  toggleView(chipByTitle('Show sent data'), 'sent', on => {
+    document.querySelectorAll('.log .line.tx').forEach(el => { el.hidden = !on; });
+  });
+  toggleView(chipByTitle('Auto-scroll to new data'), 'scroll', () => {});
+  toggleView(chipByTitle('Freeze the view; data is still received'), 'paused', on => { livePaused = on; });
+
+  const hexOf = text => Array.from(textEncoder.encode(text)).map(b => b.toString(16).padStart(2, '0')).join(' ');
+
   const hexBytes = text => {
     const digits = text.replace(/[^0-9a-fA-F]/g, '');
     if (!digits.length || digits.length % 2) return null;
@@ -1586,6 +1805,8 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     if (!bytes) return;
     liveClient.write(bytes);
     liveLine('tx', input.value);
+    sendHistory.push(input.value);
+    sendHistoryIndex = -1;
   };
   document.querySelector('.send-panel')?.addEventListener('submit', event => {
     event.preventDefault();
@@ -1611,6 +1832,72 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     });
   });
 
+  // 命令组顺序执行：Run all 依次发组内全部命令，间隔 200ms
+  document.querySelector('.command-foot .chip[title="Send the commands of this group in order"]')
+    ?.addEventListener('click', async () => {
+      if (!liveClient || liveClient.state !== 'open') return;
+      const buttons = document.querySelectorAll('.command-send');
+      for (const button of buttons) {
+        const text = button.querySelector('.command-text')?.textContent || button.getAttribute('title') || '';
+        if (!text) continue;
+        const hex = text.startsWith('hex ');
+        const bytes = hex ? hexBytes(text.slice(4)) : textEncoder.encode(text + '\r\n');
+        if (!bytes) continue;
+        liveClient.write(bytes);
+        liveLine('tx', text);
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    });
+
+  // 定时发送：Timed 勾上后每 interval 重发输入框内容，再次点击取消
+  let timedTimer = null;
+  const timedBox = document.querySelector('.send-row .check input[type="checkbox"]');
+  const intervalInput = document.querySelector('.interval-input');
+  timedBox?.addEventListener('change', () => {
+    if (timedTimer) { clearInterval(timedTimer); timedTimer = null; }
+    if (intervalInput) intervalInput.disabled = !timedBox.checked;
+    if (timedBox.checked) {
+      const ms = Math.max(50, Number(intervalInput?.value || 1000) || 1000);
+      timedTimer = setInterval(() => sendNow(), ms);
+    }
+  });
+
+  // 文件发送：选文件后分块发出（64KiB/块），日志记文件名与总字节
+  const fileBtn = document.querySelector('.file-button');
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.hidden = true;
+  document.body.appendChild(fileInput);
+  fileBtn?.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file || !liveClient || liveClient.state !== 'open') return;
+    const buf = new Uint8Array(await file.arrayBuffer());
+    const CHUNK = 64 * 1024;
+    for (let off = 0; off < buf.length; off += CHUNK) {
+      liveClient.write(buf.subarray(off, Math.min(off + CHUNK, buf.length)));
+    }
+    liveLine('tx', `[file ${file.name} ${buf.length} B]`);
+    fileInput.value = '';
+  });
+
+  // ↑ 回忆发送历史（输入框焦点时）
+  const sendHistory = [];
+  let sendHistoryIndex = -1;
+  document.querySelector('.send-input')?.addEventListener('keydown', event => {
+    const input = event.currentTarget;
+    if (event.key === 'ArrowUp' && sendHistory.length) {
+      event.preventDefault();
+      sendHistoryIndex = Math.max(0, sendHistoryIndex < 0 ? sendHistory.length - 1 : sendHistoryIndex - 1);
+      input.value = sendHistory[sendHistoryIndex] ?? '';
+    } else if (event.key === 'ArrowDown' && sendHistoryIndex >= 0) {
+      event.preventDefault();
+      sendHistoryIndex += 1;
+      input.value = sendHistoryIndex >= sendHistory.length ? '' : sendHistory[sendHistoryIndex];
+      if (sendHistoryIndex >= sendHistory.length) sendHistoryIndex = -1;
+    }
+  });
+
   const toggleSignal = (button, key) => {
     if (!liveClient || liveClient.state !== 'open' || !button) return;
     const on = !button.classList.contains('on');
@@ -1626,6 +1913,65 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
   });
   document.querySelector('.signal.out[title^="Send a BREAK"]')?.addEventListener('click', () => {
     if (liveClient?.state === 'open') liveClient.sendBreak(250);
+  });
+
+  document.querySelector('.toolbar-close')?.addEventListener('click', () => {
+    if (!liveClient || liveClient.state !== 'open') return;
+    // 只交还串口（release），不断开 WS 本身：断开后 Refresh 的 reopen 就发不出去了，
+    // 恢复只能靠重新签票重连。状态由服务端回执 state=closed 驱动显示。
+    liveClient.release();
+  });
+  document.querySelector('.toolbar .icon-button[aria-label="Refresh"]')?.addEventListener('click', () => {
+    if (liveClient?.state === 'open') liveClient.reopen();
+  });
+
+  // 命令编辑：Edit 按钮把该行 name/text 变可编辑输入，Enter/失焦落回（仅本页内存）
+  document.querySelectorAll('.command .chip').forEach(button => {
+    button.addEventListener('click', () => {
+      const li = button.closest('.command');
+      const send = li?.querySelector('.command-send');
+      const nameEl = send?.querySelector('.command-name');
+      const textEl = send?.querySelector('.command-text');
+      if (!li || !send || !nameEl || !textEl) return;
+      const nameInput = document.createElement('input');
+      nameInput.value = nameEl.textContent || '';
+      nameInput.className = 'command-edit-name';
+      const textInput = document.createElement('input');
+      textInput.value = textEl.textContent || '';
+      textInput.className = 'command-edit-text';
+      nameEl.replaceWith(nameInput);
+      textEl.replaceWith(textInput);
+      const commit = () => {
+        const newName = document.createElement('span');
+        newName.className = 'command-name';
+        newName.textContent = nameInput.value || 'unnamed';
+        const newText = document.createElement('span');
+        newText.className = 'command-text';
+        newText.textContent = textInput.value || '';
+        nameInput.replaceWith(newName);
+        textInput.replaceWith(newText);
+        send.title = newText.textContent;
+        liveLine('info', `命令已更新：${newName.textContent} → ${newText.textContent}`);
+      };
+      const onKey = event => { if (event.key === 'Enter') commit(); };
+      nameInput.addEventListener('keydown', onKey);
+      textInput.addEventListener('keydown', onKey);
+      nameInput.addEventListener('blur', commit, { once: true });
+      textInput.focus();
+      textInput.select();
+    });
+  });
+
+  // TTY 键盘直发：TTY 打开时按键直接写设备（单字节，含回车/退格）
+  ttyView?.setAttribute('tabindex', '0');
+  ttyView?.addEventListener('keydown', event => {
+    if (!liveClient || liveClient.state !== 'open') return;
+    if (event.key === 'Enter') { liveClient.write(new Uint8Array([13])); event.preventDefault(); }
+    else if (event.key === 'Backspace') { liveClient.write(new Uint8Array([127])); event.preventDefault(); }
+    else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+      liveClient.write(textEncoder.encode(event.key));
+      event.preventDefault();
+    }
   });
 
   let liveReconnectTimer = null;
@@ -1657,6 +2003,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       liveLast = 0;
       liveRx = 0;
       liveTx = 0;
+      if (rxTxEl) rxTxEl.textContent = `RX ${liveRx} · TX ${liveTx}`;
     }
     try {
       const { ComClient } = await import('./comClient.js');
@@ -1668,7 +2015,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       });
       client.on('data', bytes => {
         const text = textDecoder.decode(bytes, { stream: true });
-        if (text) liveLine('rx', text);
+        if (text) feedRxText(text);
       });
       client.on('signals', applySignals);
       client.on('error', error => liveLine('info', error.message || 'serial error'));

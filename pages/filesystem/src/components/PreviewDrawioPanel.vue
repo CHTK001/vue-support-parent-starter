@@ -598,7 +598,7 @@ const statusText = computed(() => {
 
     <!-- ===== 工具条 ===== -->
     <div class="drawio__toolbar">
-      <el-button-group>
+      <div class="drawio__toolbar-group" role="group">
         <ReButton
           :icon="FullScreen"
           :type="fitMode ? 'primary' : 'default'"
@@ -619,10 +619,10 @@ const statusText = computed(() => {
         >
           原始尺寸
         </ReButton>
-      </el-button-group>
+      </div>
 
       <template v-if="multiPage">
-        <el-button-group>
+        <div class="drawio__toolbar-group" role="group">
           <ReButton
             :icon="ArrowLeft"
             :disabled="currentPage <= 0"
@@ -640,7 +640,7 @@ const statusText = computed(() => {
             aria-label="下一页"
             @click="goPage(currentPage + 1)"
           />
-        </el-button-group>
+        </div>
         <el-select
           class="drawio__page-select"
           :model-value="currentPage"
@@ -768,6 +768,16 @@ const statusText = computed(() => {
   padding: 8px 16px;
   border-bottom: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
+}
+
+.drawio__toolbar-group {
+  display: inline-flex;
+  align-items: center;
+
+  :deep(.el-button + .el-button),
+  :deep(.rs-btn + .rs-btn) {
+    margin-left: -1px;
+  }
 }
 
 /* 页码读数嵌在分页按钮组中间，视觉上与前后翻页成为一体 */

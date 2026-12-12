@@ -18,9 +18,11 @@ import {
   type ModelParam,
   type ModelStatus,
   type NodeModelKind,
+  type ScadaSnapshot,
+  type ScadaSnapshotPoint,
 } from "./kinds";
 
-export type { EquipmentModelKind, ModelKind, ModelParam, ModelStatus, NodeModelKind } from "./kinds";
+export type { EquipmentModelKind, ModelKind, ModelParam, ModelStatus, NodeModelKind, ScadaSnapshot, ScadaSnapshotPoint } from "./kinds";
 export { EQUIPMENT_MODEL_OPTIONS, NODE_MODEL_OPTIONS } from "./kinds";
 
 /* ------------------------------------------------------------------ */
@@ -63,6 +65,10 @@ export interface BuiltModel {
   anchors: Record<string, THREE.Vector3>;
   /** 该模型可驱动的参数（与清单 `params` 同源）。 */
   params: ModelParam[];
+  /** 当前运行状态（由 `setStatus` 写入，读快照/调试台回显用）。 */
+  status: ModelStatus;
+  /** 当前数值参数只读快照（键为参数名，值已归一）。 */
+  values: { level?: number; opening?: number; speed?: number };
   /** 设置运行状态：故障/离线变色，待机降转速，停转时由展示台按状态决定。 */
   setStatus(status: ModelStatus): void;
   /** 置选中态：外轮廓描边 + 自发光抬高；同一时刻只应有一个选中。 */
@@ -75,6 +81,30 @@ export interface BuiltModel {
   setSpeed(ratio: number): void;
   /** 释放几何与材质（纹理由调用方自己管理）。 */
   dispose(): void;
+}
+
+/**
+ * 把一份快照批量绑到模型集合（键为设备标识，与摆放时的 `pickId` 同键）。
+ *
+ * <p>只驱动模型登记了的参数；未登记的参数与未知标识直接跳过（不抛错），
+ * 快照缺失的设备保持原样。返回真正被更新的标识清单，供页面做差量提示。</p>
+ */
+export function applySnapshot(
+  models: Map<string, BuiltModel>,
+  snapshot: ScadaSnapshot,
+): string[] {
+  const updated: string[] = [];
+  for (const [id, point] of Object.entries(snapshot.points)) {
+    const model = models.get(id);
+    if (!model) continue;
+    if (point.status) model.setStatus(point.status);
+    const v = point.values ?? {};
+    if (v.level !== undefined && model.params.includes("level")) model.setLevel(v.level);
+    if (v.opening !== undefined && model.params.includes("opening")) model.setOpening(v.opening);
+    if (v.speed !== undefined && model.params.includes("speed")) model.setSpeed(v.speed);
+    updated.push(id);
+  }
+  return updated;
 }
 
 /** 模型内部驱动钩子（状态着色、参数映射），组装时一并登记到结果上。 */
@@ -206,13 +236,19 @@ function wrap(
     if (halo) halo.visible = selected;
   }
 
-  return {
+  const values: { level?: number; opening?: number; speed?: number } = {};
+  let currentStatus: ModelStatus = "running";
+  const model: BuiltModel = {
     group,
     labelAnchor,
     spinners,
     anchors: driver.anchors ?? {},
     params: driver.params ?? [],
+    get status() { return currentStatus; },
+    set status(v: ModelStatus) { currentStatus = v; },
+    values,
     setStatus(status) {
+      currentStatus = status;
       const hex = STATUS_COLORS[status];
       for (const [mesh, saved] of primaries) {
         const mat = mesh.material as THREE.MeshStandardMaterial;
@@ -227,9 +263,21 @@ function wrap(
       applySelected(selected);
       applyHalo(selected);
     },
-    setLevel(ratio) { driver.onLevel?.(Math.min(1, Math.max(0, ratio))); },
-    setOpening(percent) { driver.onOpening?.(Math.min(100, Math.max(0, percent))); },
-    setSpeed(ratio) { driver.onSpeed?.(Math.min(1, Math.max(0, ratio))); },
+    setLevel(ratio) {
+      const r = Math.min(1, Math.max(0, ratio));
+      values.level = r;
+      driver.onLevel?.(r);
+    },
+    setOpening(percent) {
+      const p = Math.min(100, Math.max(0, percent));
+      values.opening = p;
+      driver.onOpening?.(p);
+    },
+    setSpeed(ratio) {
+      const r = Math.min(1, Math.max(0, ratio));
+      values.speed = r;
+      driver.onSpeed?.(r);
+    },
     dispose() {
       group.traverse((object) => {
         const mesh = object as THREE.Mesh;
@@ -241,6 +289,7 @@ function wrap(
       group.clear();
     },
   };
+  return model;
 }
 
 /** 轴向圆柱：axis = 圆柱轴方向。 */

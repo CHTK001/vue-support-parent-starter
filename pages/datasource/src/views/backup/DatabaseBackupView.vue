@@ -406,9 +406,46 @@ const historyScopeAvailable = computed(
   () => (selectedDatasourceId.value ?? 0) > 0 || !!(config.value.dbName || selectedTarget.value?.dbName),
 );
 
-/** 返回指定目标标识的显示名称。 */
-function targetName(targetId: string): string {
-  return targets.value.find((target: BackupTarget) => target.id === targetId)?.name || "—";
+/**
+ * 目标显示名（带库名）。
+ *
+ * <p>恢复/预检弹窗必须让用户看清「恢复到哪个库」，只显示数据源名称在两个数据源
+ * 指向同名库时不构成有效区分。</p>
+ */
+function targetLabel(targetId: string): string {
+  const target = targets.value.find((item: BackupTarget) => item.id === targetId);
+  if (!target) return "—";
+  return target.dbName ? `${target.name}（${target.dbName}）` : target.name;
+}
+
+/**
+ * 按备份记录自带的数据源 ID / 库名定位目标。
+ *
+ * <p>优先数据源 ID（精确）；旧记录没有该列时按库名找。找不到就返回 null ——
+ * 调用方必须明确拒绝，不能回落成「当前左栏选择」，否则会把记录恢复到别的库。</p>
+ */
+function resolveRecordTarget(datasourceId?: number | null, dbName?: string | null): BackupTarget | null {
+  if (datasourceId != null) {
+    const byId = targets.value.find((item: BackupTarget) => (item.datasourceId ?? null) === datasourceId);
+    if (byId) return byId;
+  }
+  const name = (dbName || "").trim();
+  if (name) {
+    return targets.value.find((item: BackupTarget) => (item.dbName || "").trim() === name) || null;
+  }
+  return null;
+}
+
+/** 解析历史记录里的选表 JSON；缺失或非法返回空数组（=整库）。 */
+function recordTables(row: BackupHistoryRow): string[] {
+  const raw = row.backupTables;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
+  } catch {
+    return [];
+  }
 }
 
 /** SSE 连接态：connecting → connected / reconnecting → closed */
@@ -1520,13 +1557,9 @@ async function cancelQueueTask(id: number): Promise<void> {
 
 /** 合并队列任务的已完成表脚本，并带入现有恢复弹窗（各表为独立快照） */
 async function mergeQueueTask(task: BackupQueueItem["task"]): Promise<void> {
-  if ((task.taskDatasourceId ?? null) !== (selectedDatasourceId.value ?? null)) {
-    message.warning("请先切换到该任务对应的数据源，再合并恢复");
-    return;
-  }
   try {
     const res = await mergeDatabaseBackup(task.id);
-    openRestoreWithScript(res.scriptFile);
+    openRestoreWithScript(res.scriptFile, task.taskDatasourceId ?? null, null);
     // 合并脚本没有 manifest，关闭 SHA-256 校验避免预检必失败
     restoreForm.verifyChecksum = false;
     message.success(`已合并 ${res.tables} 张表（${formatBytes(res.bytes)}），请确认目标后执行恢复`);
@@ -1551,10 +1584,52 @@ async function startBackup(): Promise<void> {
       mode: "auto",
     });
     if (!viewAlive) return;
-    message.success(`备份任务已提交（${scopeText.value}${scopeMode.value === "schema" ? " · 仅表结构" : ""}），进度见下方进度面板`);
+    message.success(`备份任务已提交（${scopeText.value}${scopeMode.value === "schema" ? " · 仅表结构" : ""}），进度见右下角任务浮层`);
     await loadStatus(true);
   } catch (e) {
     if (viewAlive) message.error(`发起备份失败: ${errText(e)}`);
+  } finally {
+    starting.value = false;
+  }
+}
+
+/**
+ * 按历史记录重试备份。
+ *
+ * <p>重试是「原样重放」：目标、范围、选表、结构/数据与模式都取该记录自己的元数据，
+ * 不再复用左栏当前选择 —— 用户切过目标后点旧记录的重试，按当前选择跑会备份错库。
+ * 旧记录没有元数据时按库名匹配目标；连目标都匹配不到就明确拒绝，不猜。</p>
+ *
+ * @param row 历史记录
+ */
+async function retryRowBackup(row: BackupHistoryRow): Promise<void> {
+  if (starting.value || running.value || refreshingAll.value || !configReady.value || !config.value.enabled) return;
+  const target = resolveRecordTarget(row.datasourceId, row.dbName);
+  if (!target) {
+    message.error(`找不到该记录的数据源（${row.dbName || "未知库"}），请确认目标仍存在后重试`);
+    return;
+  }
+  if (target.available === false) {
+    message.error(`目标「${target.name}」当前不可用，无法重试`);
+    return;
+  }
+  const tables = recordTables(row);
+  const scope: "database" | "table" = row.backupScope === "table" || row.backupScope === "database"
+    ? row.backupScope
+    : tables.length ? "table" : "database";
+  const includeData = row.includeData !== 0;
+  const mode: "auto" | "native" | "jdbc" = row.backupMode === "native" || row.backupMode === "jdbc"
+    ? row.backupMode
+    : "auto";
+  if (!row.backupScope) message.warning("该记录缺少范围信息，按整库重试");
+  starting.value = true;
+  try {
+    await triggerDatabaseBackup(target.datasourceId ?? null, { tables, includeData, scope, mode });
+    if (!viewAlive) return;
+    message.success(`已按记录重试：${target.name}${tables.length ? ` · 选表 ${tables.length} 张` : " · 整库"}${includeData ? "" : " · 仅结构"}`);
+    await loadStatus(true);
+  } catch (e) {
+    if (viewAlive) message.error(`重试备份失败: ${errText(e)}`);
   } finally {
     starting.value = false;
   }
@@ -1591,13 +1666,25 @@ const restoreScript = computed<string | number | (string | number)[] | null>({
 });
 
 /**
- * 以指定脚本打开恢复弹窗（预检通过后可一键带入）
- * @param scriptFile 恢复脚本路径
+ * 以指定脚本打开恢复弹窗（预检通过后可一键带入 / 队列合并脚本带入）。
+ *
+ * <p>目标按记录自带的数据源 ID 或库名解析；两者都没有时（例如左栏「恢复数据库」入口）
+ * 才回落到当前选择。始终不让「当前左栏选择」顶替记录的目标 —— 否则会把 A 库脚本
+ * 恢复进 B 库。</p>
+ *
+ * @param scriptFile   恢复脚本路径
+ * @param datasourceId 记录所属数据源 ID（可选）
+ * @param dbName       记录所属库名（旧记录无 ID 时按库名匹配）
  */
-function openRestoreWithScript(scriptFile: string): void {
-  if (refreshingAll.value || !selectedTargetAvailable.value) return;
-  restoreTargetId.value = selectedTargetId.value;
-  restoreDatasourceId.value = selectedDatasourceId.value;
+function openRestoreWithScript(scriptFile: string, datasourceId?: number | null, dbName?: string | null): void {
+  if (refreshingAll.value) return;
+  const target = resolveRecordTarget(datasourceId ?? null, dbName ?? null) || selectedTarget.value;
+  if (!target) {
+    message.error("找不到恢复目标数据源，请先在左栏选择目标");
+    return;
+  }
+  restoreTargetId.value = target.id;
+  restoreDatasourceId.value = target.datasourceId ?? null;
   restoreForm.scriptFile = scriptFile;
   restoreForm.dropBeforeCreate = false;
   restoreForm.continueOnError = false;
@@ -1612,7 +1699,16 @@ function openRestoreWithScript(scriptFile: string): void {
  * @param row 历史行
  */
 function openRestore(row: BackupHistoryRow): void {
-  openRestoreWithScript(deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "");
+  const target = resolveRecordTarget(row.datasourceId, row.dbName);
+  if (!target) {
+    message.error(`找不到该记录的数据源（${row.dbName || "未知库"}），无法恢复`);
+    return;
+  }
+  openRestoreWithScript(
+    deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "",
+    target.datasourceId ?? null,
+    target.dbName,
+  );
 }
 
 /** dropBeforeCreate + skipEmptyCheck 同开 = 清库重建，页面动态升级警告 */
@@ -1621,8 +1717,9 @@ const restoreExtremeRisk = computed(() => restoreForm.dropBeforeCreate && restor
 /** 提交恢复（confirm 必须为 true，后端才接受） */
 async function submitRestore(): Promise<void> {
   if (restoring.value) return;
-  if (restoreTargetId.value !== selectedTargetId.value) {
-    message.warning("备份目标已变化，请关闭恢复窗口后重新打开");
+  const target = targets.value.find((item: BackupTarget) => item.id === restoreTargetId.value);
+  if (!target || target.available === false) {
+    message.warning("恢复目标不存在或当前不可用，请关闭窗口后重新打开");
     return;
   }
   if (!restoreForm.scriptFile.trim()) {
@@ -1645,7 +1742,7 @@ async function submitRestore(): Promise<void> {
       datasourceId: restoreDatasourceId.value,
     });
     if (!viewAlive) return;
-    message.success("恢复任务已提交，进度见上方进度面板");
+    message.success("恢复任务已提交，进度见右下角任务浮层");
     restoreVisible.value = false;
     await loadStatus(true);
   } catch (e) {
@@ -1692,9 +1789,14 @@ watch(preflightVisible, (visible) => {
  * @param row 历史行
  */
 function openPreflight(row: BackupHistoryRow): void {
-  if (refreshingAll.value || !selectedTargetAvailable.value) return;
-  preflightTargetId.value = selectedTargetId.value;
-  preflightDatasourceId.value = selectedDatasourceId.value;
+  if (refreshingAll.value) return;
+  const target = resolveRecordTarget(row.datasourceId, row.dbName);
+  if (!target) {
+    message.error(`找不到该记录的数据源（${row.dbName || "未知库"}），无法预检`);
+    return;
+  }
+  preflightTargetId.value = target.id;
+  preflightDatasourceId.value = target.datasourceId ?? null;
   preflightForm.scriptFile = deriveScriptFile(row) || scriptFileOptions.value[0]?.value || "";
   preflightForm.dryRun = false;
   preflightForm.verifyChecksum = true;
@@ -1705,8 +1807,9 @@ function openPreflight(row: BackupHistoryRow): void {
 /** 提交预检（不写库；dryRun 时后端在事务内执行后回滚） */
 async function submitPreflight(): Promise<void> {
   if (preflighting.value) return;
-  if (preflightTargetId.value !== selectedTargetId.value) {
-    message.warning("备份目标已变化，请关闭预检窗口后重新打开");
+  const target = targets.value.find((item: BackupTarget) => item.id === preflightTargetId.value);
+  if (!target || target.available === false) {
+    message.warning("预检目标不存在或当前不可用，请关闭窗口后重新打开");
     return;
   }
   if (!preflightForm.scriptFile.trim()) {
@@ -1715,7 +1818,7 @@ async function submitPreflight(): Promise<void> {
   }
   preflighting.value = true;
   const requestId = ++preflightRequestId;
-  const requestTargetId = selectedTargetId.value;
+  const requestTargetId = preflightTargetId.value;
   preflightResult.value = null;
   preflightError.value = "";
   try {
@@ -1725,11 +1828,11 @@ async function submitPreflight(): Promise<void> {
       verifyChecksum: preflightForm.verifyChecksum,
       datasourceId: preflightDatasourceId.value,
     });
-    if (viewAlive && requestId === preflightRequestId && requestTargetId === selectedTargetId.value) {
+    if (viewAlive && requestId === preflightRequestId && requestTargetId === preflightTargetId.value) {
       preflightResult.value = result;
     }
   } catch (e) {
-    if (viewAlive && requestId === preflightRequestId && requestTargetId === selectedTargetId.value) {
+    if (viewAlive && requestId === preflightRequestId && requestTargetId === preflightTargetId.value) {
       // 弹窗内保留原因（如「备份不存在」），不依赖会被自动关闭的 toast
       preflightError.value = `预检未执行：${errText(e)}`;
       message.error(`预检失败: ${errText(e)}`);
@@ -1743,8 +1846,10 @@ async function submitPreflight(): Promise<void> {
 function carryToRestore(): void {
   const sf = preflightForm.scriptFile.trim();
   if (!sf) return;
+  const target = targets.value.find((item: BackupTarget) => item.id === preflightTargetId.value);
+  if (!target) return;
   preflightVisible.value = false;
-  openRestoreWithScript(sf);
+  openRestoreWithScript(sf, target.datasourceId ?? null, target.dbName);
 }
 
 // ==================== 行内操作：校验 / 删除 ====================
@@ -2212,11 +2317,11 @@ onBeforeUnmount(() => {
                   icon="RefreshRight"
                   layout="square"
                   type="primary"
-                  title="重试备份（重新发起一次备份任务）"
-                  aria-label="重试备份"
+                  title="按该记录的目标与范围重试备份"
+                  aria-label="按该记录重试备份"
                   class="dbb-op"
-                  :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable"
-                  @click="startBackup"
+                  :disabled="refreshingAll || !configReady || !config.enabled || running"
+                  @click="retryRowBackup(row)"
                 />
                  <ReButton icon="Delete" layout="square" type="danger" title="删除产物文件" aria-label="删除产物文件" class="dbb-op" :disabled="refreshingAll || deleting" @click="removeRow(row)" />
               </div>
@@ -2281,7 +2386,7 @@ onBeforeUnmount(() => {
     <!-- 恢复弹窗：危险操作，必须勾选风险确认（confirm=true） -->
     <ReDialog v-if="restoreVisible" v-model="restoreVisible" title="恢复数据库" width="min(560px, 92vw)" :close-on-click-modal="false" :close-on-press-escape="!restoring" :show-close="!restoring">
       <div class="dbb-form">
-        <p class="dbb-target-note">目标数据源：{{ targetName(restoreTargetId) }}</p>
+        <p class="dbb-target-note">目标数据源：{{ targetLabel(restoreTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label dbb-form__label--tip">
             脚本文件（.sql 或 .zip）
@@ -2340,7 +2445,7 @@ onBeforeUnmount(() => {
     <!-- 预检弹窗：只读预检 / 试运行，不写库 -->
     <ReDialog v-if="preflightVisible" v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
-        <p class="dbb-target-note">目标数据源：{{ targetName(preflightTargetId) }}</p>
+        <p class="dbb-target-note">目标数据源：{{ targetLabel(preflightTargetId) }}</p>
         <div class="dbb-form__item">
           <label class="dbb-form__label dbb-form__label--tip">
             脚本文件（.sql 或 .zip）

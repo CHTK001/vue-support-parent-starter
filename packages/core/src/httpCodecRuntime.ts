@@ -43,6 +43,37 @@ const DEFAULT_RUNTIME: HttpCodecRuntime = {
 };
 
 let runtime: HttpCodecRuntime = { ...DEFAULT_RUNTIME };
+let runtimeVersion = 0;
+const runtimeListeners = new Set<(snapshot: Readonly<HttpCodecRuntime>) => void>();
+
+function emitRuntime(): void {
+  runtimeVersion += 1;
+  const snapshot: Readonly<HttpCodecRuntime> = { ...runtime };
+  for (const listener of [...runtimeListeners]) {
+    try {
+      listener(snapshot);
+    } catch {
+      // 单个订阅者异常不阻断其它订阅者与本次写入
+    }
+  }
+}
+
+/** 读取当前运行时版本号（单调递增，供 Vue computed/轮询比较变化） */
+export function getHttpCodecRuntimeVersion(): number {
+  return runtimeVersion;
+}
+
+/**
+ * 订阅运行时变化（顶栏状态徽标等只读展示用）。
+ *
+ * @returns 取消订阅函数
+ */
+export function subscribeHttpCodecRuntime(
+  listener: (snapshot: Readonly<HttpCodecRuntime>) => void,
+): () => void {
+  runtimeListeners.add(listener);
+  return () => runtimeListeners.delete(listener);
+}
 
 /** 读取当前运行时配置（只读快照，调用方不要直接改对象） */
 export function getHttpCodecRuntime(): Readonly<HttpCodecRuntime> {
@@ -58,12 +89,35 @@ export function setHttpCodecRuntime(patch: Partial<HttpCodecRuntime>): void {
     }
     patch = { ...patch, type };
   }
-  runtime = { ...runtime, ...patch };
+  const next: HttpCodecRuntime = { ...runtime, ...patch };
+  const changed =
+    next.requestOpen !== runtime.requestOpen ||
+    next.responseOpen !== runtime.responseOpen ||
+    next.traceOpen !== runtime.traceOpen ||
+    next.sniffOpen !== runtime.sniffOpen ||
+    next.key !== runtime.key ||
+    next.type !== runtime.type ||
+    next.serverPublicKey !== runtime.serverPublicKey;
+  runtime = next;
+  if (changed) {
+    emitRuntime();
+  }
 }
 
 /** 恢复默认全关状态（登出/测试用）。 */
 export function resetHttpCodecRuntime(): void {
+  const changed =
+    runtime.requestOpen !== DEFAULT_RUNTIME.requestOpen ||
+    runtime.responseOpen !== DEFAULT_RUNTIME.responseOpen ||
+    runtime.traceOpen !== DEFAULT_RUNTIME.traceOpen ||
+    runtime.sniffOpen !== DEFAULT_RUNTIME.sniffOpen ||
+    runtime.key !== DEFAULT_RUNTIME.key ||
+    runtime.type !== DEFAULT_RUNTIME.type ||
+    runtime.serverPublicKey !== DEFAULT_RUNTIME.serverPublicKey;
   runtime = { ...DEFAULT_RUNTIME };
+  if (changed) {
+    emitRuntime();
+  }
   // 挑战 ticket 与用户会话绑定，登出或换人时一起清除
   clearSniffTicket();
 }

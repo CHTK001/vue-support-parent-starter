@@ -34,14 +34,15 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
       class="agent-map__node"
       :class="[`agent-map__node--${node.id}`, { 'is-active': modelValue === node.id }]"
       :aria-pressed="modelValue === node.id"
-      :aria-label="`${node.label}：${node.value}，编辑配置`"
+      :aria-label="`${node.label}：${node.value}${node.changedCount ? `，${node.changedCount} 项未保存` : ''}，编辑配置`"
       aria-controls="agent-workbook-editor"
       @click="$emit('update:modelValue', node.id)"
     >
       <span class="agent-map__node-label">
         <el-icon aria-hidden="true"><component :is="node.icon" /></el-icon>
         {{ node.label }}
-        <span v-if="node.changed" class="agent-map__changed" aria-label="有未保存的改动" />
+        <span v-if="node.changedCount" class="agent-map__change-count" :aria-label="`${node.label}有 ${node.changedCount} 项未保存`">{{ node.changedCount }}</span>
+        <span v-else-if="node.changed" class="agent-map__changed" aria-label="有未保存的改动" />
       </span>
       <strong>{{ node.value }}</strong>
       <small>{{ node.detail }}</small>
@@ -53,7 +54,7 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
       :class="{ 'is-active': modelValue === 'identity' }"
       :aria-pressed="modelValue === 'identity'"
       aria-controls="agent-workbook-editor"
-      :aria-label="`Agent 名称：${agentName || '尚未配置'}，编辑名称`"
+      :aria-label="`Agent 名称：${agentName || '尚未配置'}${identityChangedCount ? `，${identityChangedCount} 项未保存` : ''}，编辑名称`"
       @click="$emit('update:modelValue', 'identity')"
     >
       <span class="agent-map__emblem"><el-icon aria-hidden="true"><Cpu /></el-icon></span>
@@ -61,7 +62,8 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
       <strong :title="agentName || '尚未配置名称'">{{ agentName || '选择 Agent' }}</strong>
       <span class="agent-map__identity-link">
         编辑唯一名称
-        <span v-if="identityChanged" class="agent-map__changed" aria-label="有未保存的改动" />
+        <span v-if="identityChangedCount" class="agent-map__change-count" :aria-label="`运行时身份有 ${identityChangedCount} 项未保存`">{{ identityChangedCount }}</span>
+        <span v-else-if="identityChanged" class="agent-map__changed" aria-label="有未保存的改动" />
         <el-icon aria-hidden="true"><ArrowRight /></el-icon>
       </span>
     </button>
@@ -195,6 +197,19 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   flex-shrink: 0;
   border-radius: 50%;
   background: var(--status-warning);
+}
+.agent-map__change-count {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sev-p2-bg);
+  border: 1px solid var(--sev-p2-border);
+  color: var(--sev-p2-text);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {
