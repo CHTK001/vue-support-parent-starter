@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
 import { ElAlert, ElButton, ElEmpty, ElTag } from "element-plus";
-import { Refresh } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { useRouter } from "vue-router";
+import ReButton from "@repo/ui/re-button";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowGraphData } from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
@@ -131,16 +131,13 @@ function openManage(): void { void router.push("/datalake/services"); }
 </script>
 
 <template>
-  <div class="dl-overview" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
-    <div class="dl-ov-toolbar">
-      <div class="dl-ov-title">
-        <h2>数据湖总览</h2>
-        <span>{{ merged.length }} 个服务 · {{ subscriptions.length }} 个订阅 · 实时指标每 2 秒推送</span>
-      </div>
-      <div class="dl-ov-actions">
-        <span class="dl-ov-updated">{{ loading ? "正在更新…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}</span>
-        <ElButton :icon="Refresh" :loading="loading" aria-label="刷新总览" @click="load" />
-        <ElButton type="primary" @click="openManage">服务管理</ElButton>
+  <div class="dl-overview data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
+    <div class="workspace-tools">
+      <span class="workspace-tools__subject">数据湖总览<small>{{ merged.length }} 个服务 · {{ subscriptions.length }} 个订阅 · 指标每 2 秒推送</small></span>
+      <div class="workspace-tools__actions">
+        <span class="dl-ov-updated">{{ loading ? "更新中…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}</span>
+        <ReButton size="small" icon="Refresh" tip="刷新总览" show-text :loading="loading" @click="load">刷新</ReButton>
+        <ReButton size="small" type="primary" icon="SetUp" tip="服务管理" show-text @click="openManage">服务管理</ReButton>
       </div>
     </div>
 

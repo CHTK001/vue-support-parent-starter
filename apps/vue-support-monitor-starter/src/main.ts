@@ -91,7 +91,6 @@ import { datasourceWidgets } from "@pages/datasource/src/widgets/datasourceWidge
 import installAccountCommands from "@pages/account/src/install";
 import installActuatorCommands from "@pages/actuator/src/install";
 import installApmCommands from "@pages/apm/src/install";
-import installChannelCommands from "@pages/channel/src/install";
 import installControlCommands from "@pages/control/src/install";
 import installDatasourceCommands from "@pages/datasource/src/install";
 import installDatasourceHubCommands from "@pages/datasource-hub/src/install";
@@ -180,7 +179,6 @@ const app = await createContextApp({
     installAccountCommands,
     installActuatorCommands,
     installApmCommands,
-    installChannelCommands,
     installColabbookCommands,
     installControlCommands,
     installDatasourceCommands,

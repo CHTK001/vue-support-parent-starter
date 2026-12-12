@@ -33,6 +33,7 @@ import ProfileDisks from "../components/profile/ProfileDisks.vue";
 import ProfilePerformance from "../components/profile/ProfilePerformance.vue";
 import ProfilePerformanceDetail from "../components/profile/ProfilePerformanceDetail.vue";
 import type { PerfModel } from "../components/profile/perf-detail/model";
+import HostStatusMetrics from "../components/profile/HostStatusMetrics.vue";
 import ProfileStartup from "../components/profile/ProfileStartup.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 import ProfileHistory from "../components/profile/ProfileHistory.vue";
@@ -861,8 +862,7 @@ const PERF_VIEW_OPTIONS = [
   { label: "详情", value: "detail" },
 ];
 
-/** 网卡清单（台账 `serverHostNetworks` 的 JSON 串；解析失败按空处理） */
-function hostNicList(): Array<Record<string, unknown>> {
+/** 网卡清单（台账 `serverHostNetworks` 的 JSON 串；解析失败按空处理） */function hostNicList(): Array<Record<string, unknown>> {
   const h = (hostRecord.value ?? {}) as Record<string, unknown>;
   try {
     const raw = String(h.serverHostNetworks ?? "").trim();

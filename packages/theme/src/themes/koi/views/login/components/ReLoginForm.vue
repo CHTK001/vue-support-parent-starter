@@ -34,14 +34,15 @@
       <div class="form-header text-center m-b-24px">
         <h3 class="text-24px font-700 m-b-8px text-[--el-text-color-primary]">二次认证</h3>
         <p class="text-14px text-[--el-text-color-regular]" aria-live="polite">
-          {{ secondFactorExpired ? "认证已过期，请返回重新登录" : `请验证已绑定手机号 ${secondFactor.maskedTarget}` }}
+          {{ secondFactorExpired ? "认证已过期，请返回重新登录" : `请验证已绑定${secondFactorIsEmail ? "邮箱" : "手机号"} ${secondFactor.maskedTarget}` }}
         </p>
       </div>
       <p v-if="secondFactorError" role="alert">{{ secondFactorError }}</p>
       <el-form-item>
         <div class="login-sms-code">
-          <el-input ref="secondFactorInput" v-model="secondFactorCode" aria-label="二次认证短信验证码" autocomplete="one-time-code"
-            inputmode="numeric" :maxlength="secondFactor.codeLength" :placeholder="`请输入${secondFactor.codeLength}位短信验证码`" size="large"
+          <el-input ref="secondFactorInput" v-model="secondFactorCode" :aria-label="`二次认证${secondFactorIsEmail ? '邮箱' : '短信'}验证码`" autocomplete="one-time-code"
+            :inputmode="secondFactorIsEmail ? 'text' : 'numeric'" :maxlength="secondFactor.codeLength"
+            :placeholder="`请输入${secondFactor.codeLength}位${secondFactorIsEmail ? '邮箱验证码' : '短信验证码'}`" size="large"
             class="login-input login-sms-code__input" :disabled="secondFactorExpired || verifyingSecondFactor"
             @keydown.enter.prevent="handleSecondFactorComplete">
             <template #prefix><el-icon :size="16"><Message /></el-icon></template>
@@ -943,6 +944,13 @@ const verifyingSecondFactor = ref(false);
 const secondFactorCountdown = ref(0);
 const secondFactorClock = ref(Date.now());
 const secondFactorExpired = computed(() => !!secondFactor.value && secondFactor.value.expiresAt <= secondFactorClock.value);
+/** 二次认证渠道：EMAIL（邮箱 OTP，字母+数字）或 SMS（手机短信，纯数字）。 */
+const secondFactorIsEmail = computed(() => secondFactor.value?.channel === "EMAIL");
+/** 邮箱 OTP 由后端 LETTER_DIGITS 生成（去 0/O/1/I 的字母数字混排），统一转大写后校验。 */
+const secondFactorCodeValid = (code: string, length: number | null) => {
+  const pattern = secondFactorIsEmail.value ? /^[A-Z0-9]+$/ : /^\d+$/;
+  return pattern.test(code) && (length === null || code.length === length);
+};
 let secondFactorTimer: ReturnType<typeof setInterval> | undefined;
 let continuation: LoginContinuation = {};
 let disposed = false;
@@ -978,7 +986,7 @@ async function acceptLoginResult(result: LoginResult | undefined, context: Login
   const generation = loginGeneration;
   if (result?.secondFactor) {
     const challenge = result.secondFactor;
-    if (!challenge.challengeToken || challenge.channel !== "SMS" || !Number.isFinite(challenge.expiresAt) || challenge.expiresAt <= Date.now() || !validCodeLength(challenge.codeLength)) {
+    if (!challenge.challengeToken || (challenge.channel !== "SMS" && challenge.channel !== "EMAIL") || !Number.isFinite(challenge.expiresAt) || challenge.expiresAt <= Date.now() || !validCodeLength(challenge.codeLength)) {
       throw new Error("二次认证挑战无效，请重新登录");
     }
     clearSecondFactor();

@@ -439,15 +439,6 @@ export const monitorRoutes: RouteConfigsTable[] = [
         meta: { title: "模板管理", icon: "MagicStick", showLink: true, rank: 3 },
       },
       ...templateChildRoutes.filter((route) => route.name !== "TemplateHome"),
-      // 渠道管理：**直接复用** @pages/channel 的完整渠道页（渠道品牌表 / 绑定授权 +
-      // SSE 取凭据 / 刷新 / 签到 / 模型开关 / ChatClient / 文生图），
-      // 宿主只负责挂路由，不再抄一份 API 与绑定业务（抄两份必然漂）。
-      {
-        path: "/channel-assets",
-        name: "ChannelAssets",
-        component: () => import("@pages/channel/src/components/ChannelManagementPage.vue"),
-        meta: { title: "渠道管理", icon: "Connection", showLink: true, rank: 4 },
-      },
       // 发送日志：邮件 / 短信通道级发送事实（成功与失败都落库），
       // 供排查发送链路问题；页面本体在 @pages/account，与独立运行共用一份。
       {

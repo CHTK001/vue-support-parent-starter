@@ -1340,16 +1340,11 @@ export default {
       groupLabel: "账号管理",
       "account-assets": "账号资产",
       "secret-assets": "密钥管理",
-      "channel-assets": "渠道管理",
       template: "模板管理",
       "template-printer": "打印机管理",
       "template-logs": "调用日志",
       "template-message": "消息模板",
       "send-logs": "发送日志",
-    },
-    channel: {
-      groupLabel: "渠道管理",
-      "channel-assets": "渠道管理",
     },
     message: {
       groupLabel: "消息中心",

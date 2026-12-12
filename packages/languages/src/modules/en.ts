@@ -1327,16 +1327,11 @@ export default {
       groupLabel: "Account Management",
       "account-assets": "Account Assets",
       "secret-assets": "Secrets",
-      "channel-assets": "Channels",
       template: "Templates",
       "template-printer": "Printers",
       "template-logs": "Invocation Logs",
       "template-message": "Message Templates",
       "send-logs": "Send Logs",
-    },
-    channel: {
-      groupLabel: "Channel Management",
-      "channel-assets": "Channel Management",
     },
     message: {
       groupLabel: "Message Center",

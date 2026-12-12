@@ -78,7 +78,7 @@
             >
               <ReIcon
                 :name="group.open ? 'ArrowDown' : 'ArrowRight'"
-                :size="16"
+                :size="12"
                 class="fmail-group__caret"
               />
               <span class="fmail-group__dot" :class="statusClass(group.account)" aria-hidden="true"></span>

@@ -24,7 +24,8 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **不是 el 基座但有视觉分档的组件同样用 `layout`**：`ReButtonGroup`（el/compact，density 保留兼容）、`ReTree`（el/koi，默认 el）、`ReTrend`（el/modern，默认 modern）、`RePassword`（el/modern）。
 - `RePassword` 2026-12-09 的 `index.ts` 临时 input shim 已替换为真实组件（ReInput + type=password + 明文切换）。
 - 已按该约定收敛的自绘组件：`ReCard`（el/simple）、`ReSearch`（el/modern）、`ReSwitch`（el/card/modern/square/popover/radio）。
-- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReEmptyState`（空态/加载）≠ `ReErrorState`（失败+重试）；`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。
+- **不建议删除/合并的“重复”组件**（有真实业务用法，语义不同）：`ReProcessTask`（右下角多任务浮层）≠ `ReProgressDialog`（阻塞安装向导）；`ReSplitLayout`（多面板工作台）≠ `ReRailSplit`（两栏主从），仓库没有 `ReSplit`；`ReCardTextarea`/`ReFilter` 也各有调用方。
+- **ReEmptyState 已并入 ReErrorState（2026-12-12）**：`ReErrorState` 的 `type` 新增 `empty | loading`（loading 图标带旋转、empty/loading 不显示重试按钮）；`ReEmptyState` 降为兼容壳（props/slots 映射到 ReErrorState），旧空态实现（`theme/default`）已删除。新代码统一用 `ReErrorState type="empty|loading"`，docs/install 的 ReEmptyState 登记暂留以便过渡。
 - **ReDatePicker** 已给弹层补 `popper-class="koi-date-picker-popper"` 与 koi 日历样式（teleport 到 body，必须非 scoped）。
 - **ReRibbon** 已有 `type`（primary/success/warning/danger/info）与 `color`，无需新增。
 - **ReDialog layout="settings"**（2026-12-11）：设置面板已抽到 `ReDialog/settings/SettingsPanel.vue`（含 `ReSettingRow.vue` / `types.ts`），`ReDialog` 新增 `layout="settings"` + `settings` 数据 prop（sections/active/searchable/searchPlaceholder/emptyText/bodyHeight）与 `settings-active / settings-row / settings-reset` 事件；`ReSettingsDialog` 已**物理删除**（组件目录、install、uiAll、demos、catalog、package.json 导出全部清理），统一改用 `ReDialog layout="settings"`。

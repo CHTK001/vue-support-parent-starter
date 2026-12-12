@@ -375,7 +375,7 @@ function buildPump(color: THREE.Color, structure: THREE.Color, s: number): Built
   rotor.position.set(3.2 * s, -3 * s, 0);
   const coupling = new THREE.Mesh(cylinder(3.2 * s, 3 * s, "x", 16), material(structure, { roughness: 0.4, metalness: 0.5 }));
   rotor.add(coupling);
-  const key = new THREE.Mesh(new THREE.BoxGeometry(3.4 * s, 1.1 * s, 1.1 * s), material(color, { roughness: 0.35, metalness: 0.45 }));
+  const key = new THREE.Mesh(new THREE.BoxGeometry(4.4 * s, 1.6 * s, 1.4 * s), material(color, { roughness: 0.35, metalness: 0.45 }));
   key.position.y = 2.2 * s;
   rotor.add(key);
   group.add(rotor);

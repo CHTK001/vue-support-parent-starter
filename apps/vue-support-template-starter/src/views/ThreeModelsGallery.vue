@@ -87,8 +87,13 @@ function rebuild(): void {
       y: originY - row * cellY,
       pitch: 0.18,
       tilt: -0.3,
+      // 设备模型自带可转部件（泵联轴器 / 风机叶轮），节点模型没有
+      spin: isEquipment(item.group),
     })
   })
+
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  stage.setAnimating(!reduceMotion && list.some((item) => item.group === 'equipment'))
 
   stage.setRadius(Math.max(680, rows * 290))
   stage.setAutoRotate(autoRotate.value)

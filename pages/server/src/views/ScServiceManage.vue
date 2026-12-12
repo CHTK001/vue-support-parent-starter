@@ -609,6 +609,18 @@ const statusFilters = computed(() => [
   { value: 'STOPPED' as const, label: '停止', count: vm.statusCounts.stopped, tone: 'is-stop' },
 ]);
 
+/** ReTags 只渲页签条：状态项以标签形式展示，计数放 badge */
+const statusTabs = computed<ReTagsItem[]>(() => statusFilters.value.map(item => ({
+  name: item.value || 'ALL',
+  label: item.label,
+  badge: item.count,
+})));
+
+/** 页签名回写筛选值（'ALL' 对应空串） */
+function onStatusTab(name: string): void {
+  vm.status = (name === 'ALL' ? '' : name) as typeof vm.status;
+}
+
 /* ==================== P2P 深链 ==================== */
 
 let deepLinkHandled = false;
@@ -710,23 +722,17 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             <ReInput v-model="vm.keyword" placeholder="搜索服务名称、端口或地址" clearable />
             <ReButton layout="square" icon="Refresh" tip="刷新服务" :loading="vm.loading" @click="reloadAll" />
           </div>
-          <div class="svm-status-filters" aria-label="按运行状态筛选">
-            <ReButton
-              v-for="item in statusFilters"
-              :key="item.value || 'all'"
-              layout="square"
-              :icon="item.value === 'RUNNING' ? 'VideoPlay' : item.value === 'ERROR' ? 'Warning' : item.value === 'STOPPED' ? 'VideoPause' : 'Grid'"
-              :tip="`${item.label}服务：${item.count}`"
-              :aria-label="`${item.label}服务 ${item.count} 个`"
-              text
-              :type="vm.status === item.value ? 'primary' : 'default'"
-              :bg="vm.status === item.value"
-              native-type="button"
-              :class="{ on: vm.status === item.value }"
-              :aria-pressed="vm.status === item.value"
-              @click="vm.status = item.value"
-            />
-          </div>
+          <ReTags
+            class="svm-status-filters"
+            header-only
+            :tabs="statusTabs"
+            :model-value="vm.status || 'ALL'"
+            :closable="false"
+            size="small"
+            layout="idea"
+            aria-label="按运行状态筛选"
+            @update:model-value="onStatusTab"
+          />
           <div class="svm-rail__filters">
             <ReSelect v-model="vm.protocol" :data="[{ label: '全部协议', value: '' }, ...vm.protocolOptions]" aria-label="协议筛选" placeholder="全部协议" />
             <ReSelect v-model="vm.sort" :data="sortOptions" aria-label="服务排序" />
@@ -760,7 +766,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             <ReButton layout="square" icon="Refresh" tip="重试加载服务" aria-label="重试加载服务" @click="loadServicePage(failedReset)" />
           </div>
           <div v-else-if="listLoading" class="svm-list-feedback" role="status">正在加载服务…</div>
-          <ReEmpty v-else-if="!serviceRecords.length" layout="modern" :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'">
+          <ReEmpty v-else-if="!serviceRecords.length" :description="vm.summary.total === 0 ? '还没有服务，先新建一个' : '没有符合条件的服务'">
             <ReButton v-if="vm.summary.total === 0" layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
             <ReButton v-else layout="square" icon="RefreshLeft" tip="清空筛选" aria-label="清空筛选" @click="vm.resetFilters()" />
           </ReEmpty>
@@ -811,7 +817,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             </div>
           </template>
           <template #empty>
-            <ReEmpty layout="modern" description="选择服务后，详情和过滤器配置会显示在这里">
+            <ReEmpty description="选择服务后，详情和过滤器配置会显示在这里">
               <ReButton v-if="vm.summary.total === 0" layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
             </ReEmpty>
           </template>
@@ -988,11 +994,30 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   > :first-child { flex: 1; min-width: 0; }
 }
 
+/* 状态筛选改用 ReTags（headerOnly）：透明标签条，铺满侧栏宽度 */
 .svm-status-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  justify-items: center;
-  gap: 6px;
+  min-width: 0;
+
+  :deep(.re-tabs__bar) {
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  :deep(.re-tabs__list) {
+    width: 100%;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  :deep(.re-tabs__tab) {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  :deep(.re-tabs__hint) {
+    display: none;
+  }
 }
 
 .svm-rail__filters {
