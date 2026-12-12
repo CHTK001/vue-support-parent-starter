@@ -22,6 +22,7 @@ const sinks = ref<DatalakeSink[]>([]);
 const subscriptions = ref<DlSubscription[]>([]);
 const liveServices = ref<DlService[]>([]);
 const loading = ref(false);
+const bootstrapped = ref(false);
 const loadError = ref("");
 const notEnabled = ref(false);
 const updatedAt = ref("");
@@ -37,6 +38,10 @@ const prevTotals = new Map<string, number>();
 const flowPulse = ref<Record<string, boolean>>({});
 
 watch(liveServices, (next) => {
+  const liveIds = new Set(next.map((row) => row.id));
+  for (const id of [...prevTotals.keys()]) {
+    if (!liveIds.has(id)) prevTotals.delete(id);
+  }
   const nextPulse: Record<string, boolean> = {};
   for (const row of next) {
     // eventTotal 已包含已投递事件时不能与 received/delivered 重复相加；
@@ -104,6 +109,7 @@ async function load(): Promise<void> {
     updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
   } finally {
     loading.value = false;
+    bootstrapped.value = true;
   }
 }
 
@@ -186,7 +192,11 @@ function openManage(): void { void router.push("/datalake/services"); }
 
     <div class="dl-ov-body">
       <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
-      <div v-if="notEnabled" class="dl-ov-empty">
+      <div v-if="!bootstrapped" class="dl-ov-skeleton" role="status" aria-busy="true" aria-label="总览加载中">
+        <div class="dl-ov-skel dl-ov-skel--head"></div>
+        <div class="dl-ov-skel"></div><div class="dl-ov-skel"></div>
+      </div>
+      <div v-else-if="notEnabled" class="dl-ov-empty">
         <ElEmpty description="数据湖服务未启用（/v2/datalake 404）" :image-size="100" />
       </div>
       <div v-else-if="!merged.length && !loading" class="dl-ov-empty">
@@ -236,7 +246,7 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-updated { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-ov-updated.is-off { color: var(--status-warning); }
 .dl-ov-offline { margin-left: var(--space-2); }
-.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(900px, 1fr)); gap: var(--space-4); }
+.dl-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(900px, 100%), 1fr)); gap: var(--space-4); }
 .dl-ov-card { border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); display: flex; flex-direction: column; overflow: hidden; }
 .dl-ov-card-head { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border-subtle); }
 .dl-ov-card-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
@@ -248,5 +258,10 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-stats { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--font-size-small); color: var(--text-secondary); }
 .dl-ov-stats b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }
+.dl-ov-skeleton { display: flex; flex-direction: column; gap: var(--space-3); }
+.dl-ov-skel { height: 280px; border-radius: var(--radius-lg); background: var(--bg-fill); animation: dl-ov-pulse 1.1s ease-in-out infinite; }
+.dl-ov-skel--head { height: 28px; border-radius: var(--radius-md); opacity: .72; }
+@keyframes dl-ov-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dl-ov-skel { animation: none; } }
 </style>
 <style src="@repo/theme/styles/data-workspace.css"></style>

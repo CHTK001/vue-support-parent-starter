@@ -19,6 +19,8 @@ const route = useRoute();
 const router = useRouter();
 
 interface CollectorDraft {
+  /** 列表稳定键：排序/复制/删除后不让 Vue 按下标复用错位（与输入框焦点一同错位） */
+  key: number;
   kind: "passive" | "active";
   type: string;
   sourcesText: string;
@@ -29,6 +31,10 @@ interface CollectorDraft {
   interval: number;
   configText: string;
 }
+
+const collectorSeq = ref(0);
+function nextCollectorKey(): number { collectorSeq.value += 1; return collectorSeq.value; }
+function cloneCollector(draft: CollectorDraft): CollectorDraft { return { ...draft, key: nextCollectorKey() }; }
 
 const id = ref("");
 const name = ref("");
@@ -68,6 +74,7 @@ function toDraft(spec: DlCollectorSpec): CollectorDraft {
   const config = spec.config ?? {};
   const kind = spec.kind === "active" ? "active" : "passive";
   return {
+    key: nextCollectorKey(),
     kind,
     type: spec.type,
     sourcesText: (spec.sources ?? []).join(", "),
@@ -107,6 +114,7 @@ function moveCollector(index: number, delta: number): void {
 
 function addCollector(kind: "passive" | "active"): void {  const type = kind === "active" ? (activeOptions.value[0] ?? "SCRIPT") : "HTTP";
   collectors.value.push({
+    key: nextCollectorKey(),
     kind,
     type,
     sourcesText: "",
@@ -157,7 +165,7 @@ async function load(): Promise<void> {
 async function save(start: boolean): Promise<void> {
   if (saving.value) return;
   if (loadError.value) { msgError("配置定义尚未完整加载，已阻止保存；请刷新重试后确认内容"); return; }
-  if (!id.value || id.value === "new") { msgError("服务 id 不能为空"); return; }
+  if (!id.value.trim() || id.value.trim() === "new") { msgError("服务 id 不能为空"); return; }
   if (!pipelineId.value) { msgError("请选择绑定的管线"); return; }
   if (!collectors.value.length) { msgError("至少配置一个采集器"); return; }
   if (collectors.value.some((item) => !item.sourcesText.trim())) {
@@ -219,6 +227,7 @@ const passiveSources = computed(() =>
 );
 
 async function sendIngest(source: string): Promise<void> {
+  if (ingesting.value) return;
   const target = source.trim();
   if (!target) { msgError("先填写入站源标识"); return; }
   let payload: Record<string, unknown>;
@@ -233,6 +242,16 @@ async function sendIngest(source: string): Promise<void> {
   ingesting.value = true;
   try {
     const result = await api.ingest(target, payload, ingestToken.value.trim() || undefined);
+    const accepted = result && typeof result === "object"
+      ? (result.accepted === true || result.ok === true || result.success === true || result.enqueued === true)
+      : false;
+    if (!accepted) {
+      const detail = result && typeof result === "object" && "error" in result ? String((result as { error?: unknown }).error ?? "") : "";
+      const fallback = detail || JSON.stringify(result, null, 2);
+      ingestResult.value = `后端未确认受理：${fallback}`;
+      msgError(`入站 ${target} 未被受理：${detail || "后端未返回受理确认（检查源绑定与服务运行态）"}`);
+      return;
+    }
     ingestResult.value = JSON.stringify(result, null, 2);
     msgSuccess(`入站 ${target} 已受理`);
   } catch (error) {
@@ -297,7 +316,7 @@ onMounted(() => { void load(); });
           </div>
         </template>
         <ElEmpty v-if="!collectors.length" description="还没有采集器" :image-size="64" />
-        <div v-for="(collector, index) in collectors" :key="index" class="dl-cfg-collector">
+        <div v-for="(collector, index) in collectors" :key="collector.key" class="dl-cfg-collector">
           <div class="dl-cfg-collector-head">
             <ElTag size="small" :type="collector.kind === 'active' ? 'warning' : 'success'">{{ collector.kind === "active" ? "主动" : "被动" }}</ElTag>
             <ElSelect v-model="collector.type" style="width: 170px">
@@ -306,7 +325,7 @@ onMounted(() => { void load(); });
             <ElInput v-model="collector.sourcesText" class="dl-cfg-sources" placeholder="源标识，逗号分隔，如 svc.src" aria-label="采集器源标识" />
             <ReButton layout="square" icon="ArrowUp" tip="上移采集器" :aria-label="`上移采集器 ${index + 1}`" :disabled="index === 0" @click="moveCollector(index, -1)" />
             <ReButton layout="square" icon="ArrowDown" tip="下移采集器" :aria-label="`下移采集器 ${index + 1}`" :disabled="index === collectors.length - 1" @click="moveCollector(index, 1)" />
-            <ReButton layout="square" icon="CopyDocument" tip="复制采集器" :aria-label="`复制采集器 ${index + 1}`" @click="collectors.splice(index + 1, 0, { ...collector })" />
+            <ReButton layout="square" icon="CopyDocument" tip="复制采集器" :aria-label="`复制采集器 ${index + 1}`" @click="collectors.splice(index + 1, 0, cloneCollector(collector))" />
             <ElButton type="danger" link :icon="Delete" :aria-label="`移除采集器 ${index + 1}`" @click="collectors.splice(index, 1)">移除</ElButton>
           </div>
           <div v-if="collector.type === 'HTTP' && collector.kind === 'passive'" class="dl-cfg-subfield">

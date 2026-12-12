@@ -29,6 +29,7 @@ const base = ref<Record<string, unknown> | null>({});
 const targets = ref<PipelineSinkForm[]>([]);
 const processors = ref<Record<string, PipelineProcessorForm[]>>({});
 const template = ref("");
+const saveError = ref("");
 interface EditorTemplate {
   key: string;
   label: string;
@@ -157,8 +158,12 @@ function setProcessorType(stage: string, index: number, value: string): void {
 }
 function format(): void { if (!error.value) dsl.value = JSON.stringify(JSON.parse(dsl.value), null, 2); }
 function save(): void {
+  saveError.value = "";
   if (mode.value === "form") updateDsl();
-  if (id.value.trim() && !error.value && !incomplete.value) emit("save", id.value.trim(), dsl.value, conflict.value);
+  if (!id.value.trim()) { saveError.value = "请填写配置标识"; return; }
+  if (error.value) { saveError.value = error.value; return; }
+  if (incomplete.value) { saveError.value = "请为每个处理段与目标选择实现，或移除未配置的条目。"; return; }
+  emit("save", id.value.trim(), dsl.value, conflict.value);
 }
 defineExpose({ open, close: () => { visible.value = false; } });
 </script>
@@ -246,6 +251,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
         <ElInput v-model="dsl" type="textarea" :rows="14" spellcheck="false" aria-label="投递 JSON 配置" class="pe-json" :disabled="saving" />
         <div class="pe-mode"><span :class="error ? 'pe-warning' : 'pe-help'">{{ error || 'JSON 格式正确' }}</span><ElButton link type="primary" :disabled="!!error || saving" @click="format">格式化 JSON</ElButton></div>
       </template>
+      <ElAlert v-if="saveError" :title="saveError" type="error" :closable="false" show-icon />
       <ElAlert v-if="warning" :title="warning" type="warning" :closable="false" show-icon />
       <ElAlert v-if="stageWarning" :title="stageWarning" type="error" :closable="false" show-icon />
       <p class="pe-help">

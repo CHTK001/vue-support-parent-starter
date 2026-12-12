@@ -25,6 +25,7 @@ const stages = ref<DatalakeStage[]>([]);
 const loading = ref(false);
 const bootstrapped = ref(false);
 const saving = ref(false);
+const deletingId = ref("");
 const loadError = ref("");
 const editor = ref<InstanceType<typeof PipelineEditor> | null>(null);
 
@@ -114,12 +115,15 @@ async function savePipeline(id: string, dsl: string, overwrite: boolean): Promis
 }
 
 async function remove(row: DatalakePipeline): Promise<void> {
+  if (deletingId.value || saving.value) return;
   try { await message.confirm(`删除编排「${row.id}」？绑定该管线的服务会失去投递目标。`, "删除编排", "删除"); } catch { return; }
+  deletingId.value = row.id;
   try {
     await api.deletePipeline(row.id);
     msgSuccess("编排已删除");
     await load();
   } catch (error) { msgError(errorText(error)); }
+  finally { deletingId.value = ""; }
 }
 
 onMounted(() => { void load(); });
@@ -139,7 +143,8 @@ onActivated(() => { void load(); });
     <div class="dl-pipe-body">
       <div class="dl-pipe-card">
         <div v-if="bootstrapped && loadError" class="dl-pipe-failed">
-          <ElEmpty :description="loadError" :image-size="80">
+          <ElEmpty description="编排列表暂时不可用" :image-size="80">
+            <p class="dl-pipe-failed-reason">{{ loadError }}</p>
             <ElButton @click="load">重试</ElButton>
           </ElEmpty>
         </div>
@@ -148,7 +153,7 @@ onActivated(() => { void load(); });
           <div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div><div class="dl-pipe-skel-row"></div>
         </div>
         <ReTable
-          v-if="!loading"
+          v-if="bootstrapped"
           class="dl-pipe-table"
           table-id="datalake-pipelines"
           :loading="loading"
@@ -182,9 +187,9 @@ onActivated(() => { void load(); });
           </template>
           <template #action="{ row }">
             <span class="dl-pipe-ops">
-              <ReButton layout="square" icon="Edit" tip="编辑编排" aria-label="编辑编排" :loading="saving" @click="editor?.open(row as unknown as DatalakePipeline)" />
-              <ReButton layout="square" icon="CopyDocument" tip="克隆编排" aria-label="克隆编排" @click="editor?.open(row as unknown as DatalakePipeline, true)" />
-              <ReButton layout="square" type="danger" icon="Delete" tip="删除编排" aria-label="删除编排" @click="remove(row as unknown as DatalakePipeline)" />
+              <ReButton layout="square" icon="Edit" tip="编辑编排" aria-label="编辑编排" :loading="saving" :disabled="!!deletingId" @click="editor?.open(row as unknown as DatalakePipeline)" />
+              <ReButton layout="square" icon="CopyDocument" tip="克隆编排" aria-label="克隆编排" :disabled="saving || !!deletingId" @click="editor?.open(row as unknown as DatalakePipeline, true)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除编排" aria-label="删除编排" :loading="deletingId === (row as unknown as DatalakePipeline).id" :disabled="saving || (!!deletingId && deletingId !== (row as unknown as DatalakePipeline).id)" @click="remove(row as unknown as DatalakePipeline)" />
             </span>
           </template>
           <template #empty>
@@ -212,6 +217,8 @@ onActivated(() => { void load(); });
 @keyframes dl-pipe-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-pipe-skel-row { animation: none; } }
 .dl-pipe-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-pipe-failed { flex: 1; display: grid; place-items: center; padding: var(--space-4); }
+.dl-pipe-failed-reason { margin: var(--space-2) auto var(--space-3); max-width: 560px; color: var(--text-secondary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .dl-pipe-graph { padding: var(--space-3); background: var(--bg-fill); overflow-x: auto; }
 .dl-pipe-ops { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: nowrap; }
 .dl-pipe-ops :deep(.el-button + .el-button) { margin-left: 0; }

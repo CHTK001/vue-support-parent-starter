@@ -99,6 +99,7 @@ async function toggle(row: DlSubscription): Promise<void> {
 }
 
 async function replay(row: DlSubscription): Promise<void> {
+  if (mutating.value) return;
   try { await message.confirm(`把「${row.subscriberId}」的位点重置为 0 并全量重放？`, "全量重放", "重放"); } catch { return; }
   mutating.value = row.subscriberId;
   try {
@@ -110,6 +111,7 @@ async function replay(row: DlSubscription): Promise<void> {
 }
 
 async function remove(row: DlSubscription): Promise<void> {
+  if (mutating.value) return;
   try { await message.confirm(`删除订阅器「${row.subscriberId}」？`, "删除订阅器", "删除"); } catch { return; }
   mutating.value = row.subscriberId;
   try {
@@ -121,6 +123,7 @@ async function remove(row: DlSubscription): Promise<void> {
 }
 
 async function create(): Promise<void> {
+  if (creating.value) return;
   const id = form.value.id.trim();
   const url = form.value.url.trim();
   if (!id || !url) { msgError("订阅器标识与推送地址都必须填写"); return; }
@@ -160,7 +163,8 @@ onActivated(() => { void load(); });
       <div class="dl-sub-card">
         <ElEmpty v-if="notEnabled" description="数据湖服务未启用" :image-size="100" />
         <div v-else-if="bootstrapped && loadError" class="dl-sk-failed">
-          <ElEmpty :description="loadError" :image-size="80">
+          <ElEmpty description="订阅列表暂时不可用" :image-size="80">
+            <p class="dl-sub-failed-reason">{{ loadError }}</p>
             <ElButton @click="load">重试</ElButton>
           </ElEmpty>
         </div>
@@ -169,7 +173,7 @@ onActivated(() => { void load(); });
           <div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div><div class="dl-skel-row"></div>
         </div>
         <ReTable
-          v-if="!loading"
+          v-if="bootstrapped"
           class="dl-sub-table"
           table-id="datalake-subscriptions"
           :loading="loading"
@@ -206,6 +210,7 @@ onActivated(() => { void load(); });
                 :tip="(row as unknown as DlSubscription).enabled ? '禁用' : '启用'"
                 :aria-label="(row as unknown as DlSubscription).enabled ? '禁用订阅' : '启用订阅'"
                 :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                :disabled="!!mutating && mutating !== (row as unknown as DlSubscription).subscriberId"
                 @click="toggle(row as unknown as DlSubscription)"
               />
               <ReButton
@@ -214,6 +219,7 @@ onActivated(() => { void load(); });
                 tip="全量重放"
                 aria-label="全量重放"
                 :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                :disabled="!!mutating && mutating !== (row as unknown as DlSubscription).subscriberId"
                 @click="replay(row as unknown as DlSubscription)"
               />
               <ReButton
@@ -223,6 +229,7 @@ onActivated(() => { void load(); });
                 tip="删除订阅器"
                 aria-label="删除订阅器"
                 :loading="mutating === (row as unknown as DlSubscription).subscriberId"
+                :disabled="!!mutating && mutating !== (row as unknown as DlSubscription).subscriberId"
                 @click="remove(row as unknown as DlSubscription)"
               />
             </span>
@@ -262,6 +269,7 @@ onActivated(() => { void load(); });
 @keyframes dl-sub-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .dl-skel-row { animation: none; } }
 .dl-sub-hint { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-sub-failed-reason { margin: var(--space-2) auto var(--space-3); max-width: 560px; color: var(--text-secondary); font-size: var(--font-size-small); overflow-wrap: anywhere; }
 .dl-sub-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 .dl-sub-topics { display: flex; gap: var(--space-1); flex-wrap: wrap; }
