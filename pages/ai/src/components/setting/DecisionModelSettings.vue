@@ -49,7 +49,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { ReOption } from '@repo/ui/re-kit'
 import ReButton from '@repo/ui/re-button'
 import { apiService } from '@/services/ApiService'
@@ -67,6 +68,17 @@ const value = ref('')
 const overridden = ref(false)
 const loading = ref(false)
 const saving = ref(false)
+
+// 壳层保存状态：即时保存型，dirty 只在 persist 窗口期为真
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'decision-config',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const loadError = ref('')
 const settingsWarning = ref('')
 const missingValue = computed(() => !!value.value && !providers.value.some(p => p.provider_id === value.value))
@@ -136,16 +148,23 @@ async function load(): Promise<void> {
 
 async function persist(next: string | null): Promise<void> {
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     if (props.globalSave) await apiService.updateGlobalDecisionSettings(next ?? '')
     else await apiService.updateUserGroupOverrides(group, { [field]: next })
     await load()
     if (loadError.value) throw new Error(loadError.value)
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
     toast.success(next === null ? '已恢复全局默认' : '决策模型已保存，下一轮会话生效')
   } catch (error) {
+    panelState.error = error instanceof Error ? error.message : '保存决策模型失败'
     notify.error('保存决策模型失败', error)
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 

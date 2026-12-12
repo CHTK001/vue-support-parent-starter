@@ -207,7 +207,7 @@ function onKeydown(e: KeyboardEvent): void {
 /* ===================== 容器 ===================== */
 .rm-number {
   --rm-num-bg: var(--rm-bg);
-  --rm-num-border: var(--rm-border);
+  --rm-num-border: var(--rm-input-rest-border, var(--rm-border));
   --rm-num-step-bg: transparent;
   --rm-num-step-color: var(--rm-text-secondary);
 
@@ -230,7 +230,7 @@ function onKeydown(e: KeyboardEvent): void {
 }
 
 .rm-number:hover:not(.rm-number--disabled):not(.rm-number--readonly) {
-  border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border));
+  border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-num-border));
 }
 
 .rm-number--small { height: var(--rm-height-sm); border-radius: var(--rm-radius); min-width: 84px; }
@@ -238,7 +238,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 /* ===================== Focus ===================== */
 .rm-number--focused {
-  border-color: var(--rm-border-focus);
+  border-color: var(--rm-input-rest-border, var(--rm-num-border));
 }
 
 /* ===================== States ===================== */
@@ -286,7 +286,7 @@ function onKeydown(e: KeyboardEvent): void {
   color: var(--rm-text);
   font-size: inherit;
   font-family: inherit;
-  font-weight: 500;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   text-align: center;
   padding: 0 2px;

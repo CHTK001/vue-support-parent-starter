@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /**
- * 2.5D 模型库展示页。
+ * 2.5D 模型库调试台。
  *
- * <p>把 {@code @repo/ui/three-models} 里的两类模型摆成模型墙：流程节点模型（卡片 / 立柱 /
- * 圆球 / 棱形 / 六棱柱 / 叠板）与 SCADA 设备模型（泵 / 储罐 / 阀门 / 换热器 / 塔器 /
- * 风机 / 弯管 / 水面）。颜色实时取自 koi 令牌，切主题后重建。</p>
+ * <p>模型墙只回答「长什么样」；这里同时回答「能不能选、能不能驱动、怎么调」：
+ * 搜索定位、点击卡片画布居中高亮、参数滑杆直接驱动模型、复制调用代码。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ReButton from '@repo/ui/re-button'
+import ReInput from '@repo/ui/re-input'
 import ReSegmented from '@repo/ui/re-segmented'
 import ReTag from '@repo/ui/re-tag'
 import {
@@ -15,16 +15,27 @@ import {
   EQUIPMENT_MODEL_OPTIONS,
   ModelStage,
   NODE_MODEL_OPTIONS,
+  type BuiltModel,
   type ModelKind,
 } from '@repo/ui/three-models'
 
 type Scope = 'node' | 'equipment' | 'all'
 
-const scope = ref<Scope>('node')
+const scope = ref<Scope>('equipment')
 const autoRotate = ref(false)
+const keyword = ref('')
+const selectedKind = ref<ModelKind>('pump')
+const level = ref(68)
+const opening = ref(64)
+const speed = ref(72)
+const copied = ref('')
 const canvas = ref<HTMLCanvasElement | null>(null)
+const stageWrap = ref<HTMLElement | null>(null)
 let stage: ModelStage | null = null
 let observer: MutationObserver | null = null
+let themeTimer: ReturnType<typeof setTimeout> | undefined
+const builtByKind = new Map<ModelKind, BuiltModel>()
+const positions = new Map<ModelKind, { x: number; y: number }>()
 
 const SCOPES = [
   { label: '流程节点模型', value: 'node' },
@@ -32,73 +43,130 @@ const SCOPES = [
   { label: '全部', value: 'all' },
 ]
 
-/** 当前展示的清单（含每种模型的配色用途，让模型墙有区分度）。 */
-const items = computed(() => {
-  const nodeList = NODE_MODEL_OPTIONS.map((item) => ({ ...item, group: 'node' as const }))
+const allItems = computed(() => {
+  const nodeList = NODE_MODEL_OPTIONS.map((item) => ({ ...item, group: 'node' as const, ports: [] as string[], params: [] as string[] }))
   const equipmentList = EQUIPMENT_MODEL_OPTIONS.map((item) => ({ ...item, group: 'equipment' as const }))
   if (scope.value === 'node') return nodeList
   if (scope.value === 'equipment') return equipmentList
   return [...nodeList, ...equipmentList]
 })
 
-/** 每种模型一个色相，便于区分造型而不是只有一种蓝。 */
+const items = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return allItems.value
+  return allItems.value.filter(
+    (item) =>
+      item.label.toLowerCase().includes(kw) ||
+      item.value.toLowerCase().includes(kw) ||
+      item.hint.toLowerCase().includes(kw),
+  )
+})
+
 const TOKENS = ['--brand-500', '--status-success', '--status-warning', '--status-error', '--pulse-online', '--pulse-unknown']
+const FALLBACKS = ['#4f7cff', '#22c55e', '#f59e0b', '#e5484d', '#22c55e', '#8b95a5']
 
 function tokenColor(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback
-  const root = document.documentElement
-  const value = getComputedStyle(root).getPropertyValue(name).trim()
-  return value || fallback
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+}
+
+function snippetFor(kind: ModelKind): string {
+  const isEquipment = EQUIPMENT_MODEL_OPTIONS.some((item) => item.value === kind)
+  const fn = isEquipment ? 'buildEquipmentModel' : 'buildNodeModel'
+  return `import { ${fn}, ModelStage } from '@repo/ui/three-models'\n\nconst stage = new ModelStage({ canvas, showGrid: true })\nconst model = ${fn}('${kind}', { color: '#4f7cff', scale: 2 })\nmodel.setStatus('running') // 运行状态着色\nstage.add(model, { x: 0, y: 0, pickId: '${kind}' })`
+}
+
+async function copySnippet(kind: ModelKind): Promise<void> {
+  const text = snippetFor(kind)
+  try {
+    await navigator.clipboard.writeText(text)
+    copied.value = kind
+    setTimeout(() => { if (copied.value === kind) copied.value = '' }, 1800)
+  } catch {
+    copied.value = ''
+  }
+}
+
+function applyParams(kind: ModelKind): void {
+  const model = builtByKind.get(kind)
+  if (!model) return
+  if (model.params.includes('level')) model.setLevel(level.value / 100)
+  if (model.params.includes('opening')) model.setOpening(opening.value)
+  if (model.params.includes('speed')) model.setSpeed(speed.value / 100)
 }
 
 function rebuild(): void {
   if (!stage) return
   const list = items.value
-  const isEquipment = (group: string) => group === 'equipment'
+  stage.clear()
+  builtByKind.clear()
+  positions.clear()
 
-  // 栅格：节点模型宽、设备模型窄，分别给不同列距
   const columns = list.length > 6 ? 4 : 3
-  const cellX = list.some((item) => item.group === 'node') ? 262 : 232
-  const cellY = 176
-  const rows = Math.ceil(list.length / columns)
+  const cellX = list.some((item) => item.group === 'node') ? 262 : 236
+  const cellY = 182
+  const rows = Math.max(1, Math.ceil(list.length / columns))
   const originX = -((columns - 1) * cellX) / 2
   const originY = ((rows - 1) * cellY) / 2
 
-  stage.clear()
   list.forEach((item, index) => {
     const column = index % columns
     const row = Math.floor(index / columns)
-    // 节点模型统一品牌色，设备模型按令牌分色，造型与语义都能读出来
+    const x = originX + column * cellX
+    const y = originY - row * cellY
     const color = item.group === 'node'
-      ? tokenColor('--brand-500', '#4f7cff')
-      : tokenColor(TOKENS[index % TOKENS.length], '#4f7cff')
+      ? tokenColor('--brand-500', FALLBACKS[0])
+      : tokenColor(TOKENS[index % TOKENS.length], FALLBACKS[index % FALLBACKS.length])
     const built = buildModel(item.value as ModelKind, {
       color,
-      // 结构件（底座 / 法兰 / 环）跟主题边框色：暗色下自然压深，模型不会在深底上发白
       structure: tokenColor('--border-default', '#d7dce5'),
-      // 暗色下提亮模型，避免深底发黑
       dark: typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
-      scale: isEquipment(item.group) ? 2.2 : 1,
+      scale: item.group === 'equipment' ? 2.15 : 1,
       width: 200,
-      height: isEquipment(item.group) ? 64 : 110,
+      height: item.group === 'equipment' ? 64 : 110,
     })
+    built.setStatus('running')
+    builtByKind.set(item.value as ModelKind, built)
+    positions.set(item.value as ModelKind, { x, y })
     stage?.add(built, {
-      x: originX + column * cellX,
-      y: originY - row * cellY,
+      x,
+      y,
       pitch: 0.18,
       tilt: -0.3,
-      // 设备模型自带可转部件（泵联轴器 / 风机叶轮），节点模型没有
-      spin: isEquipment(item.group),
+      spin: item.group === 'equipment',
+      pickId: item.value,
     })
   })
 
+  // 选中模型参数回填
+  applyParams(selectedKind.value)
+  stage.setSelectedPick(selectedKind.value)
+  stage.fitBounds()
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   stage.setAnimating(!reduceMotion && list.some((item) => item.group === 'equipment'))
-
-  stage.setRadius(Math.max(680, rows * 290))
   stage.setAutoRotate(autoRotate.value)
   stage.start()
   stage.refresh()
+}
+
+function selectKind(kind: ModelKind): void {
+  selectedKind.value = kind
+  stage?.setSelectedPick(kind)
+  applyParams(kind)
+}
+
+function fitView(): void {
+  stage?.fitBounds()
+}
+
+function exportPng(): void {
+  if (!canvas.value) return
+  stage?.refresh()
+  const url = canvas.value.toDataURL('image/png')
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `three-models-${selectedKind.value}.png`
+  a.click()
 }
 
 function buildStage(): void {
@@ -106,25 +174,37 @@ function buildStage(): void {
   stage = new ModelStage({
     canvas: canvas.value,
     autoRotate: autoRotate.value,
+    showGrid: true,
+    onPick: (id) => { if (id) selectKind(id as ModelKind) },
   })
   rebuild()
 }
 
 onMounted(() => {
   buildStage()
-  // 主题切换会改 koi 变量，颜色必须重建（不重建会留着旧主题的色）
-  observer = new MutationObserver(() => rebuild())
+  observer = new MutationObserver(() => {
+    if (themeTimer) clearTimeout(themeTimer)
+    themeTimer = setTimeout(rebuild, 120)
+  })
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] })
 })
 
-watch([scope, autoRotate], () => {
+watch([scope, keyword], () => {
   if (scope.value) rebuild()
 })
+watch(autoRotate, () => {
+  stage?.setAutoRotate(autoRotate.value)
+  if (autoRotate.value) stage?.start()
+})
+watch([level, opening, speed], () => applyParams(selectedKind.value))
 
 onBeforeUnmount(() => {
+  if (themeTimer) clearTimeout(themeTimer)
   observer?.disconnect()
   stage?.dispose()
   stage = null
+  builtByKind.clear()
+  positions.clear()
 })
 </script>
 
@@ -133,144 +213,103 @@ onBeforeUnmount(() => {
     <header class="models-page__head">
       <div>
         <span class="models-page__eyebrow">three.js · 2.5D</span>
-        <h1>2.5D 模型库</h1>
-        <p>
-          一套可复用的 three.js 模型：流程节点模型给 2.5D 流程图内核用，设备模型给组态 / SCADA 场景用。
-          颜色实时取自 koi 令牌，明暗主题自动跟随。
-        </p>
+        <h1>2.5D 模型库调试台</h1>
+        <p>不只是模型墙：搜索定位、点选高亮、参数滑杆直接驱动模型，并可复制调用代码。</p>
       </div>
       <div class="models-page__actions">
         <ReTag type="primary">{{ items.length }} 个模型</ReTag>
         <ReButton layout="el" :type="autoRotate ? 'primary' : 'default'" @click="autoRotate = !autoRotate">
           {{ autoRotate ? '停止自转' : '缓慢自转' }}
         </ReButton>
+        <ReButton layout="el" @click="fitView">适应画布</ReButton>
+        <ReButton layout="el" @click="exportPng">导出 PNG</ReButton>
       </div>
     </header>
 
     <section class="models-page__toolbar">
       <ReSegmented v-model="scope" :options="SCOPES" aria-label="模型分组" />
-      <span class="models-page__hint">
-        节点模型绑定流程节点的 <code>type</code> / <code>data.model</code>；设备模型按 <code>kind</code> 直接取用。
-      </span>
+      <ReInput v-model="keyword" placeholder="搜索名称 / kind / 说明" aria-label="搜索模型" />
+      <span class="models-page__hint">点击画布或下方卡片选中模型；滑杆实时驱动已选模型的参数。</span>
     </section>
 
-    <section class="models-page__stage">
-      <canvas ref="canvas" class="models-page__canvas" />
+    <section class="models-page__layout">
+      <div ref="stageWrap" class="models-page__stage">
+        <canvas ref="canvas" class="models-page__canvas" aria-label="模型画布（点击选中）" />
+      </div>
+
+      <aside class="models-page__panel" aria-label="模型参数">
+        <h2>当前模型 <code>{{ selectedKind }}</code></h2>
+        <label class="models-page__slider">液位 <span>{{ level }}%</span>
+          <input v-model.number="level" type="range" min="0" max="100" aria-label="液位百分比" />
+        </label>
+        <label class="models-page__slider">开度 <span>{{ opening }}%</span>
+          <input v-model.number="opening" type="range" min="0" max="100" aria-label="阀门开度百分比" />
+        </label>
+        <label class="models-page__slider">转速 <span>{{ speed }}%</span>
+          <input v-model.number="speed" type="range" min="0" max="100" aria-label="转速百分比" />
+        </label>
+        <p class="models-page__note">只有登记了对应参数的模型才响应（储罐→液位、阀门→开度、泵/风机→转速）。</p>
+        <ReButton layout="el" type="primary" @click="copySnippet(selectedKind)">
+          {{ copied === selectedKind ? '已复制' : '复制调用代码' }}
+        </ReButton>
+        <pre class="models-page__code">{{ snippetFor(selectedKind) }}</pre>
+      </aside>
     </section>
 
     <section class="models-page__grid" aria-label="模型清单">
-      <article v-for="item in items" :key="item.value" class="models-page__card">
+      <article
+        v-for="item in items"
+        :key="item.value"
+        class="models-page__card"
+        :class="{ 'is-active': selectedKind === item.value }"
+      >
         <h2>{{ item.label }}</h2>
         <code>{{ item.value }}</code>
         <p>{{ item.hint }}</p>
-        <ReTag size="small" :type="item.group === 'node' ? 'primary' : 'info'">
-          {{ item.group === 'node' ? '节点模型' : '设备模型' }}
-        </ReTag>
+        <div class="models-page__meta">
+          <ReTag size="small" :type="item.group === 'node' ? 'primary' : 'info'">
+            {{ item.group === 'node' ? '节点模型' : '设备模型' }}
+          </ReTag>
+          <span v-if="item.ports?.length">接管：{{ item.ports.join('、') }}</span>
+          <span v-if="item.params?.length">参数：{{ item.params.join('、') }}</span>
+        </div>
+        <ReButton layout="el" size="small" @click="selectKind(item.value as ModelKind)">选中</ReButton>
       </article>
     </section>
+    <p v-if="!items.length" class="models-page__empty">没有匹配的模型，换个关键词试试。</p>
   </main>
 </template>
 
 <style scoped>
-.models-page {
-  max-width: 1400px;
-  margin: auto;
-  padding: 24px;
-  color: var(--text-primary);
-}
-.models-page__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.models-page__eyebrow {
-  color: var(--brand-500);
-  font-size: 12px;
-  letter-spacing: 0.4px;
-}
-.models-page h1 {
-  font-size: 26px;
-  margin: 6px 0 8px;
-}
-.models-page p {
-  margin: 0;
-  max-width: 780px;
-  font-size: 13px;
-  line-height: 1.8;
-  color: var(--text-secondary);
-}
-.models-page__actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: none;
-}
-.models-page__toolbar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-bottom: 14px;
-}
-.models-page__hint {
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-.models-page__hint code {
-  color: var(--text-secondary);
-}
-.models-page__stage {
-  position: relative;
-  height: 560px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-.models-page__canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.models-page__grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-.models-page__card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-.models-page__card h2 {
-  font-size: 14px;
-  margin: 0;
-}
-.models-page__card code {
-  font-size: 11px;
-  color: var(--brand-600);
-}
-.models-page__card p {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--text-tertiary);
-}
-@media (max-width: 900px) {
-  .models-page {
-    padding: 16px;
-  }
-  .models-page__head {
-    flex-direction: column;
-  }
-  .models-page__stage {
-    height: 420px;
-  }
-}
+.models-page { max-width: 1400px; margin: auto; padding: 24px; color: var(--text-primary); }
+.models-page__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.models-page__eyebrow { color: var(--brand-500); font-size: 12px; letter-spacing: 0.4px; }
+.models-page h1 { font-size: 26px; margin: 6px 0 8px; }
+.models-page p { margin: 0; max-width: 780px; font-size: 13px; line-height: 1.8; color: var(--text-secondary); }
+.models-page__actions { display: flex; align-items: center; gap: 10px; flex: none; flex-wrap: wrap; }
+.models-page__toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
+.models-page__toolbar :deep(.el-input) { width: 240px; }
+.models-page__hint { font-size: 12px; color: var(--text-tertiary); }
+.models-page__hint code { color: var(--text-secondary); }
+.models-page__layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.models-page__stage { position: relative; height: 560px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow: hidden; }
+.models-page__canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
+.models-page__panel { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.models-page__panel h2 { font-size: 14px; margin: 0; }
+.models-page__panel h2 code { color: var(--brand-600); font-size: 12px; }
+.models-page__slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.models-page__slider span { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.models-page__slider input[type="range"] { width: 100%; accent-color: var(--brand-500); }
+.models-page__note { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.7; }
+.models-page__code { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; background: var(--bg-fill); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-primary); max-height: 220px; overflow: auto; }
+.models-page__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }
+.models-page__card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; background: var(--bg-container); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
+.models-page__card.is-active { border-color: var(--brand-500); }
+.models-page__card h2 { font-size: 14px; margin: 0; }
+.models-page__card code { font-size: 11px; color: var(--brand-600); }
+.models-page__card p { font-size: 12px; line-height: 1.7; color: var(--text-tertiary); }
+.models-page__meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--text-tertiary); }
+.models-page__empty { margin-top: 16px; color: var(--text-tertiary); font-size: 13px; }
+@media (max-width: 1180px) { .models-page__layout { grid-template-columns: minmax(0, 1fr); } .models-page__stage { height: 460px; } }
+@media (max-width: 900px) { .models-page { padding: 16px; } .models-page__head { flex-direction: column; } .models-page__stage { height: 420px; } }
 </style>

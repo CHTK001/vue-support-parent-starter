@@ -4,13 +4,16 @@
     <div class="agent-layout" :class="{ 'agent-layout--embedded': embedded }">
     <nav v-if="!embedded" class="agent-catalog" aria-label="选择 Agent">
       <p class="agent-section-label">Agent 目录 · {{ settingsState === 'loading' ? '读取中' : settingsState === 'error' ? agents.length ? `${agents.length}（上次读取）` : '未读取' : agents.length }}</p>
-      <button v-for="item in agents" :key="item.agent_id" type="button" class="agent-catalog-item"
+      <el-input v-model="catalogKeyword" class="agent-catalog-search" clearable aria-label="搜索 Agent 目录" placeholder="搜索名称、模型或状态" :disabled="saving" />
+      <p v-if="catalogKeyword.trim()" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
+      <button v-for="item in filteredAgents" :key="item.agent_id" type="button" class="agent-catalog-item"
         :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
         :disabled="saving" @click="selectAgent(item.agent_id)">
         <el-icon aria-hidden="true"><Cpu /></el-icon>
         <span><strong>{{ item.name }}</strong><small>{{ draftChanged(item.agent_id) ? '有未保存的配置' : item.enabled === false ? '已停用' : '独立配置' }}</small></span>
         <span v-if="draftChanged(item.agent_id)" class="agent-change-dot" aria-label="有未保存的改动" />
       </button>
+      <p v-if="catalogKeyword.trim() && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent</p>
       <button type="button" class="agent-catalog-item agent-catalog-create" :class="{ 'is-active': selectedId === NEW_ID }"
         :disabled="saving || settingsState === 'loading' || settingsState === 'error'" @click="createAgentDraft">
         <el-icon aria-hidden="true"><Plus /></el-icon><span>{{ selectedId === NEW_ID || drafts[NEW_ID] ? '新 Agent 草稿' : '创建 Agent' }}</span>
@@ -107,7 +110,7 @@
               <el-select v-model="form.runtimeProvider" class="agent-wide-select" aria-label="Agent 引擎" :disabled="saving" :loading="runtimesLoading">
                 <ReOption label="继承全局引擎" value="" />
                 <ReOption v-if="unlistedRuntime" :value="unlistedRuntime" :label="`${unlistedRuntime}（目录暂不可用）`" disabled />
-                <ReOption v-for="item in runtimeProviders" :key="item.id" :value="item.id" :label="`${item.name}${item.available ? '' : '（不可用）'}`" :disabled="!item.available" />
+                <ReOption v-for="item in runtimeProviders" :key="item.id" :value="item.id" :label="`${item.name}${item.available ? '' : `（不可用：${item.reason || '目录暂不可用'}）`}`" :disabled="!item.available" />
               </el-select>
               <p v-if="runtimesError" class="agent-field-error" role="status">{{ runtimesError }} <ReButton size="small" @click="loadRuntimeProviders">重试</ReButton></p>
               <p v-if="selectedRuntime?.reason" class="agent-runtime-note" role="status">{{ selectedRuntime.reason }}</p>
@@ -350,6 +353,7 @@
                 {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
               </span>
               <ReButton :disabled="!dirty || saving" @click="resetForm">撤销改动</ReButton>
+              <ReButton v-if="selectedId !== NEW_ID" type="danger" plain :loading="deleting" :disabled="saving || deleting" @click="removeCurrentAgent">删除 Agent</ReButton>
               <ReButton type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</ReButton>
             </div>
           </div>
@@ -431,7 +435,7 @@ const props = withDefaults(defineProps<{
   parentAgentId?: string
   initialSortOrder?: number
 }>(), { embedded: false, agentId: '', parentAgentId: '', initialSortOrder: 0 })
-const emit = defineEmits<{ saved: [record: ManagedAgent]; saving: [busy: boolean] }>()
+const emit = defineEmits<{ saved: [record: ManagedAgent]; saving: [busy: boolean]; deleted: [id: string] }>()
 let disposed = false
 
 const form = reactive<AgentForm>(createForm())
@@ -444,6 +448,18 @@ const saved = ref<AgentForm>(createForm())
 
 const NEW_ID = '__new__'
 const agents = ref<ManagedAgent[]>([])
+const catalogKeyword = ref('')
+const filteredAgents = computed(() => {
+  const keyword = catalogKeyword.value.trim().toLowerCase()
+  if (!keyword) return agents.value
+  return agents.value.filter((item) => [
+    item.name,
+    item.model,
+    item.provider_id,
+    item.enabled === false ? '已停用' : '已启用 独立配置',
+    item.enabled === false ? 'disabled' : 'enabled',
+  ].some((value) => String(value ?? '').toLowerCase().includes(keyword)))
+})
 const selectedId = ref('')
 const drafts = reactive<Record<string, AgentForm>>({})
 let selectionRevision = 0
@@ -553,6 +569,7 @@ const settingsError = ref('')
 const statusLoading = ref(false)
 const testing = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
 watch(saving, (busy) => emit('saving', busy), { flush: 'sync' })
 const statusState = ref<StatusState>('loading')
 const statusLabel = ref('检测中…')

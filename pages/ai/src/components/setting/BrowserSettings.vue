@@ -41,8 +41,9 @@
 
 <script setup lang="ts">
 import { message } from "@repo/core";
-import { ref, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import { apiService } from '@/services/ApiService'
 import { setLinkOpenMode, setAutoShowSidebar, type LinkOpenMode } from '@/utils/workspacePreview'
 import SettingsCard from './SettingsCard.vue'
@@ -55,6 +56,17 @@ const { t } = useI18n()
 const clearing = ref(false)
 const linkOpenMode = ref<LinkOpenMode>('ask')
 const autoShowSidebar = ref(false)
+
+// 壳层保存状态：即时保存型，dirty 只在保存窗口期为真
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'browser',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 
 // 加载浏览器设置
 async function loadBrowserSettings(): Promise<void> {
@@ -79,11 +91,19 @@ async function loadBrowserSettings(): Promise<void> {
 async function onLinkOpenModeChange(val: string | number | boolean | undefined): Promise<void> {
   const mode = val as LinkOpenMode
   setLinkOpenMode(mode)
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateGroupSettings('browser', { linkOpenMode: mode })
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
   } catch (error) {
     console.error('保存链接打开方式失败:', error)
+    panelState.error = t('common.error.saveFailed')
     message.error(t('common.error.saveFailed'))
+  } finally {
+    panelState.saving = false
   }
 }
 
@@ -91,11 +111,19 @@ async function onLinkOpenModeChange(val: string | number | boolean | undefined):
 async function onAutoShowSidebarChange(val: string | number | boolean | undefined): Promise<void> {
   const enabled = val as boolean
   setAutoShowSidebar(enabled)
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateGroupSettings('browser', { autoShowSidebar: enabled })
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
   } catch (error) {
     console.error('保存侧边栏设置失败:', error)
+    panelState.error = t('common.error.saveFailed')
     message.error(t('common.error.saveFailed'))
+  } finally {
+    panelState.saving = false
   }
 }
 

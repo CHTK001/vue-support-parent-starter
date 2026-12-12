@@ -684,8 +684,9 @@ defineExpose({
   background: var(--bg-container);
   /* 与 ReInput / 原生 ElInput 同一枚中性描边：只画 1px，不再叠「顶部内高光 + 外投影」。
      那层 6% 高光 + --shadow-sm 会在 1px 边框外再压一道灰边，浅底上与旁边的输入框并排
-     时就被读成「粗边框 / 描边」。颜色取 EP 的 --el-border-color（ElInput 用的就是它）。 */
-  border: 1px solid var(--el-border-color, var(--border-default));
+     时就被读成「粗边框 / 描边」。颜色统一取全局输入令牌 --rm-input-rest-border
+     （= --rm-border → koi --border-default），页面禁止覆盖。 */
+  border: 1px solid var(--rm-input-rest-border, var(--border-default));
   border-radius: var(--radius-lg);
   box-shadow: none;
   transition:
@@ -694,13 +695,13 @@ defineExpose({
 }
 .re-select :deep(.el-select__wrapper:hover:not(.is-disabled)),
 .re-select :deep(.el-select__wrapper.is-hovering:not(.is-focused):not(.is-disabled)) {
-  border-color: var(--el-border-color-hover, var(--border-default));
+  border-color: color-mix(in srgb, var(--rm-primary, var(--brand-500)) 30%, var(--rm-border, var(--border-default)));
 }
 /* 聚焦保持静止态：与全站输入框口径一致（element.scss 的 .is-focus 与 shared/re-inputs.css），
    不换品牌描边、不追加 --focus-ring 光环——3px 内环叠在 1px 边框上会读成「4px 粗边框」，
    而紧邻的 ReInput 聚焦时仍是普通 1px，两个控件因此显得不是一套样式。 */
 .re-select :deep(.el-select__wrapper.is-focused) {
-  border-color: var(--el-border-color, var(--border-default));
+  border-color: var(--rm-input-rest-border, var(--border-default));
   box-shadow: none;
 }
 :global(.el-form-item.is-error) .re-select :deep(.el-select__wrapper) {

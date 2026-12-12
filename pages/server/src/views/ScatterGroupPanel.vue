@@ -896,9 +896,9 @@ async function applyWeight(): Promise<void> {
                 <div class="sp-peer-title">按对端转发（失败率降序）</div>
                 <div v-for="peer in peerRows" :key="peer.serverId" class="sp-peer-row">
                   <span class="sp-peer-id" :title="peer.serverId">{{ shortId(peer.serverId) }}</span>
-                  <span>转 {{ peer.forwarded }} · 败 {{ peer.failed }}</span>
+                  <span :title="peer.serverId">{{ peer.forwarded ?? 0 }} 转 · {{ peer.failed ?? 0 }} 败</span>
                   <span :class="{ 'sp-warn': (peer.failureRate ?? 0) > 0 }">失败率 {{ failureRateText(peer.failureRate) }}</span>
-                  <span>平均 {{ peer.samples ? `${Math.round(peer.avgLatencyMillis)}ms` : "—" }}</span>
+                  <span>平均 {{ (peer.samples ?? 0) ? `${Math.round(peer.avgLatencyMillis ?? 0)}ms` : "—" }}</span>
                 </div>
               </div>
             </div>

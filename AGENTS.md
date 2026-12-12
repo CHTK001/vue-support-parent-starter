@@ -179,6 +179,7 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
   4. `box-shadow` 的描边类样式（spread > 0）默认加 `inset`；只有刻意要投影（`--shadow-*`）才外扩。
   5. **验收判据**（不能只看一处）：逐页「静置 + 逐个点分段/页签 + Tab 遍历」后扫描 `body *`，断言「`outline-offset >= 0` 且描边可见」与「非 inset 阴影 spread ≥ 1」均为 0。只查 `spread > 2` 会漏掉 `outline-offset` 和 1~2px 外环，这是首轮「没修好」的真实原因。
 - **表单控件边框只画 1px，聚焦不叠光环（2026-12-12 定版）**：输入 / 选择 / 日期控件的静止态是 1px `--el-border-color`（与原生 ElInput 同一枚，不要另找 `--border-default`），悬浮换成 `--el-border-color-hover`，聚焦**保持静止态**（`.is-focused` 不换品牌色、不追加 `--focus-ring`）。`--focus-ring` 是 3px inset 阴影，叠在 1px 边框上会被读成「4px 粗边框」；按钮类控件仍可用它表达键盘焦点。`ReSelect` 的 el/table 布局曾叠「顶部内高光 + `--shadow-sm` 外投影 + 聚焦 `--focus-ring`」，与紧邻的 `ReInput` 并排时就是用户报的「描边 / 粗 border」（`ScServerFormDrawer` 的协议类型、传输引擎两个下拉）。工具栏 / 表格里的 `ReSelect` 走同一份样式，改这里即可全站生效。
+- **输入边框与 placeholder 分量只认一处令牌（2026-12-12 补）**：页面 scoped CSS 禁止二次覆盖输入类控件的描边粗细或 placeholder 字重。唯一来源是 `packages/ui/src/components/shared/re-inputs.css` 的 `--rm-input-rest-border`（=`--rm-border` → koi `--border-default`，静止态投影 `none`）；`ReSelect`、`ReInput`（Modern）、`ReInputNumber`（Modern）、`ReCardTextarea` 必须消费同一令牌，禁止再用 `--el-border-color`/`--el-border-color-hover`、`box-shadow` 内描边或 `--focus-ring`。placeholder 与正文统一 `font-weight: 400`；曾有 `.el-input::placeholder` 误挂在包裹 div 上永不命中的选择器遗漏，单行 placeholder 会继承正文的 500 变成「看着加粗」——修法是删掉页面覆盖、补对全局 `.el-input__inner::placeholder`。
 
 ## 备份中心与失败状态（2026-11-30）
 

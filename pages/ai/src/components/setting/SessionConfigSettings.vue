@@ -327,7 +327,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '../../composables/useSettingsSaveStatus'
 import { useI18n } from 'vue-i18n'
 import { apiService } from '../../services/ApiService'
 import { normalizeThinkingPhrases, setCustomThinkingPhrases } from '../../utils/thinkingPhrases'
@@ -597,12 +598,20 @@ const clearModelField = () => {
  * @param value 值；空串表示撤销（回落继承值）
  */
 const saveRuntimeField = async (field: string, value: string) => {
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateUserGroupOverrides(RUNTIME_GROUP, { [field]: value === '' ? null : value })
     await loadRuntime()
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
   } catch (error) {
     console.error(`保存 runtime.${field} 失败:`, error)
+    panelState.error = (error as any)?.message || '保存设置失败'
     notify.error('保存设置失败', error)
+  } finally {
+    panelState.saving = false
   }
 }
 
@@ -629,6 +638,17 @@ const modelFields = MODEL_FIELDS
 
 const loading = ref(false)
 const saving = ref(false)
+
+// 壳层保存状态：即时保存型（saveRuntimeField / saveOverrides），dirty 只在保存窗口期为真
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'session-config',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 const enabled = ref(false)
 const defaultEnabled = ref(false)
 const overridden = ref(false)
@@ -860,6 +880,9 @@ const load = async () => {
  */
 const saveOverrides = async (payload: Record<string, unknown>) => {
   saving.value = true
+  panelState.dirty = true
+  panelState.saving = true
+  panelState.error = ''
   try {
     await apiService.updateUserGroupOverrides(GROUP, payload)
     // 会话折叠开关在回合侧有一份进程内缓存（见 TurnItem 的 ensureCollapseLastReplyLoaded），
@@ -868,11 +891,15 @@ const saveOverrides = async (payload: Record<string, unknown>) => {
     invalidateCollapseLastReplyCache()
     invalidateAutoContinueOnOpenCache()
     await load()
+    panelState.dirty = false
+    panelState.savedAt = Date.now()
   } catch (error) {
     console.error('保存 session 分组设置失败:', error)
+    panelState.error = (error as any)?.message || '保存设置失败'
     notify.error('保存设置失败', error)
   } finally {
     saving.value = false
+    panelState.saving = false
   }
 }
 

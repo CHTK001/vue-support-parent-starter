@@ -790,14 +790,20 @@ const debouncedSave = useDebounceFn(async () => {
 watch(agentImpl, async (value, previous) => {
   if (!agentRuntimeLoaded.value || restoringAgentRuntime || value === previous) return
   agentRuntimeSaving.value = true
+  panelState.saving = true
+  panelState.dirty = true
+  panelState.error = ''
   try {
     unwrapAgentResponse(await apiService.updateGroupSettings('runtime', { agent_impl: value }))
+    panelState.savedAt = Date.now()
+    panelState.dirty = hasChanges.value || dirtyCompressionFields.size > 0
     notify.success(t('common.saveSuccess'), t('settings.general.updated'))
     // 切到 opencode 后立刻拉一次可用性：若本机未装会自动触发后台下载，
     // 页面随即开始轮询，管理员能看到「准备中 → 就绪 / 已降级」
     if (value === 'opencode-server') await loadEngineStatus()
   } catch (error: any) {
     console.error('保存 Agent 引擎配置失败:', error)
+    panelState.error = error.message || t('common.error.unknown')
     notify.error(t('common.saveFailed'), error.message || t('common.error.unknown'))
     restoringAgentRuntime = true
     agentImpl.value = previous
@@ -805,6 +811,7 @@ watch(agentImpl, async (value, previous) => {
     await loadRuntimeSettings()
   } finally {
     agentRuntimeSaving.value = false
+    panelState.saving = false
   }
 }, { flush: 'sync' })
 

@@ -63,10 +63,10 @@
   outline: none;
 }
 
-/* 输入内容 */
+/* 输入内容（全站统一：正文 400；此前写 500，导致 placeholder 继承 500 看着加粗） */
 .el-input__inner {
   color: var(--rm-text);
-  font-weight: 500;
+  font-weight: 400;
   height: 100% !important;
   line-height: normal !important;
 }
@@ -81,7 +81,9 @@
   padding-block: 0 !important;
 }
 
-.el-input::placeholder,
+/* 原选择器 `.el-input::placeholder` 写在包裹 div 上永不命中，单行 placeholder 实际继承了 inner 的字重。
+   正确目标是内层 input 本身。 */
+.el-input__inner::placeholder,
 .el-textarea__inner::placeholder {
   color: var(--rm-text-disabled) !important;
   font-weight: 400;

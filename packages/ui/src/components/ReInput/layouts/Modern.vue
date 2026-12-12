@@ -357,7 +357,7 @@ defineExpose({ focusAt });
   padding: 0 12px;
   border-radius: var(--rm-radius);
   background: var(--rm-bg);
-  border: 1px solid var(--rm-input-rest-border);
+  border: 1px solid var(--rm-input-rest-border, var(--rm-border));
   box-shadow: var(--rm-input-rest-shadow);
   transition:
     border-color var(--rm-transition),
@@ -379,7 +379,7 @@ defineExpose({ focusAt });
 
 /* Focus（全站统一：聚焦只保留底色，不叠全局光圈；边框色仍用 rest 色，避免看起来变粗） */
 .rm-input-wrap--focused {
-  border-color: var(--rm-input-rest-border);
+  border-color: var(--rm-input-rest-border, var(--rm-border));
 }
 .rm-input-wrap:hover:not(.rm-input-wrap--disabled):not(.rm-input-wrap--focused):not(.rm-input-wrap--error):not(.rm-input-wrap--warning):not(.rm-input-wrap--success) {
   border-color: color-mix(in srgb, var(--rm-primary) 30%, var(--rm-border));

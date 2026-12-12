@@ -533,6 +533,8 @@ const loadAgents = async () => {
     const raw = unwrapAgentResponse(await boundedAgentRead(agentApi.list(), 'Agent 列表'));
     if (!Array.isArray(raw)) throw new Error('Agent 列表响应格式不正确');
     agentList.value = raw.map(normalizeAgent);
+    // 列表落地后再取一次快照，保证运行态与列表同源（不额外阻塞首屏）
+    void loadRuntimeSnapshot();
   } catch (error: any) {
     agentsError.value = error?.message || 'Agent 列表读取失败';
   } finally {
@@ -994,17 +996,33 @@ onMounted(() => {
   color: var(--el-text-color-secondary);
 }
 
-.agent-id {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 运行引擎列：名称 + 能力计数；继承/未注册用弱化色区分「非显式选择」。 */
+/* 运行状态列：名称 + 能力计数；顶部圆点区分「运行中 / 未启动 / 已停用 / 未知」。 */
 .agent-runtime {
   display: flex;
   flex-direction: column;
   gap: 2px;
   cursor: default;
+}
+
+.agent-runtime__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pulse-offline);
+  flex: 0 0 auto;
+}
+
+.agent-runtime--running .agent-runtime__dot {
+  background: var(--pulse-online);
+}
+
+.agent-runtime--running .agent-runtime__name {
+  color: var(--sev-p3-text);
+}
+
+.agent-runtime--idle .agent-runtime__name,
+.agent-runtime--disabled .agent-runtime__name {
+  color: var(--text-disabled);
 }
 
 .agent-runtime__name {
@@ -1014,12 +1032,33 @@ onMounted(() => {
   color: var(--text-primary);
 }
 
-.agent-runtime__count {
-  font-size: var(--font-size-caption);
+.agent-runtime.is-inherit .agent-runtime__name {
   color: var(--text-secondary);
 }
 
-.agent-runtime.is-inherit .agent-runtime__name {
+.agent-registered-none {
+  color: var(--text-disabled);
+  font-size: var(--font-size-caption);
+}
+
+.agent-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.agent-empty__title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.agent-empty__desc {
+  margin: 0;
+  font-size: var(--font-size-caption);
   color: var(--text-secondary);
 }
 

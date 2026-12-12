@@ -26,22 +26,27 @@
             >
               <ReOption v-for="g in groupOptions" :key="g" :label="g" :value="g" />
             </el-select>
+            <ReSegmented v-model="modeSegment" :options="MODE_OPTIONS" aria-label="操作模式" :disabled="busy" />
             <span class="reid-group-hint">不同分组各有一套记录库，互不可见</span>
           </div>
 
-          <!-- 空态：引导上传 -->
-          <div v-if="!previewUrl" class="reid-drop" :class="{ 'is-disabled': !available }" @click="pickImage">
-            <el-icon :size="46" class="reid-drop-icon"><Picture /></el-icon>
-            <p class="reid-drop-title">{{ mode === 'observe' ? '上传一帧监控画面，开始观测' : '上传一张人脸照片，检索记录' }}</p>
-            <p class="reid-drop-desc">
-              {{ mode === 'observe'
-                ? '每次观测生成一条记录，按分组与摄像头存入底库'
-                : '在已观测的记录中找出最相似的人' }}
-            </p>
-            <ReButton type="primary" class="reid-drop-btn" :disabled="!available" @click.stop="pickImage">
-              <el-icon><FolderOpened /></el-icon>选择图片
-            </ReButton>
-          </div>
+          <!-- 空态 + 有图换图统一走 LibraryUploadSlot（点击 / 拖放 / Ctrl+V）；
+               舞台预览区仍保留叠框层，换图入口在下方操作条 -->
+          <LibraryUploadSlot
+            v-if="!previewUrl"
+            class="reid-drop"
+            :class="{ 'is-disabled': !available }"
+            :disabled="!available || busy"
+            :icon="Picture"
+            :icon-size="46"
+            :text="mode === 'observe' ? '上传一帧监控画面，开始观测' : '上传一张人脸照片，检索记录'"
+            :subtext="mode === 'observe'
+              ? '点击选择、拖入，或 Ctrl+V 粘贴；每次观测生成一条记录，按分组与摄像头存入底库'
+              : '点击选择、拖入，或 Ctrl+V 粘贴；在已观测的记录中找出最相似的人'"
+            paste
+            preview-class="reid-stage-preview"
+            @picked="onStagePicked"
+          />
 
           <!-- 图片 + 检测框叠加层 -->
           <div v-else class="reid-canvas" :class="{ 'is-busy': busy }">
@@ -119,17 +124,36 @@
 
           <!-- 观测参数（模式 = 观测时显示） -->
           <div v-if="previewUrl && mode === 'observe'" class="reid-params">
-            <el-input v-model="cameraId" placeholder="摄像头（留空用配置默认）" class="reid-param" />
-            <el-input v-model="sourceId" placeholder="来源帧（留空自动生成）" class="reid-param" />
+            <el-select
+              v-model="cameraId"
+              class="reid-param"
+              filterable
+              allow-create
+              default-first-option
+              clearable
+              placeholder="摄像头（留空用配置默认）"
+              title="已观测过的摄像头可直接选；留空用配置默认"
+            >
+              <ReOption v-for="c in cameraOptions" :key="c" :label="c" :value="c" />
+            </el-select>
+            <el-input v-model="sourceId" placeholder="来源帧（留空自动生成）" class="reid-param">
+              <template #suffix><el-tooltip content="留空自动生成 frame-时间戳"><el-icon><Aim /></el-icon></el-tooltip></template>
+            </el-input>
             <el-input-number v-model="lat" :precision="7" :controls="false" placeholder="纬度（非必填）" class="reid-param-num" />
             <el-input-number v-model="lng" :precision="7" :controls="false" placeholder="经度（非必填）" class="reid-param-num" />
           </div>
 
           <!-- 操作条 -->
           <div v-if="previewUrl" class="reid-actions">
-            <ReButton class="reid-btn reid-btn-ghost" :disabled="busy" @click="pickImage">
-              <el-icon><FolderOpened /></el-icon>更换图片
-            </ReButton>
+            <LibraryUploadSlot
+              class="reid-change-slot"
+              :disabled="!available || busy"
+              :icon="FolderOpened"
+              :icon-size="16"
+              text="更换图片（可拖放 / 粘贴）"
+              paste
+              @picked="onStagePicked"
+            />
             <ReButton
               v-if="mode === 'observe'"
               class="reid-btn reid-btn-brand"
@@ -160,12 +184,15 @@
         </header>
 
         <!-- 分类切换 -->
-        <nav class="reid-tabs">
+        <nav class="reid-tabs" aria-label="人员记录分类">
           <button
             v-for="t in TABS"
             :key="t.key"
+            type="button"
+            role="tab"
             class="reid-tab"
             :class="{ 'is-active': activeTab === t.key }"
+            :aria-selected="activeTab === t.key ? 'true' : 'false'"
             :title="t.hint"
             @click="switchTab(t.key)"
           >
@@ -182,61 +209,92 @@
           </button>
         </nav>
 
+        <!-- 记录筛选（全部页签）：关键词 + 跨镜，与分组共同收窄右栏 -->
+        <div v-if="activeTab === 'all'" class="reid-filters">
+          <el-input v-model="recordKeyword" placeholder="按姓名 / 摄像头 / 记录名筛选" clearable class="reid-filter-keyword">
+            <template #prefix><el-icon><Search /></el-icon></template>
+          </el-input>
+          <ReSegmented v-model="crossFilter" :options="MODE_FILTER_OPTIONS" aria-label="跨镜筛选" />
+        </div>
+
+        <!-- 首载骨架：与真实卡片同盒形，不拿「0 条」冒充还没拉到 -->
+        <div v-if="!obsBootstrapped && obsLoading" class="reid-grid reid-skeleton-grid" aria-busy="true">
+          <div v-for="i in 4" :key="'sk' + i" class="reid-card reid-skeleton-card">
+            <div class="reid-skeleton sk-line" />
+            <div class="reid-skeleton sk-line sk-short" />
+            <div class="reid-skeleton sk-line" />
+          </div>
+        </div>
+
+        <!-- 加载失败：亮重试并保留上次成功数据，不伪装成空库 -->
+        <div v-else-if="obsError && !observations.length" class="reid-blank">
+          <el-icon :size="30" class="reid-blank-icon"><Warning /></el-icon>
+          <p class="reid-blank-title">人员记录加载失败</p>
+          <p class="reid-blank-desc">{{ obsError }}</p>
+          <ReButton type="primary" :loading="obsLoading" @click="loadObservations">重新加载</ReButton>
+        </div>
+
         <!-- 卡片列表 -->
-        <div v-if="cards.length" class="reid-grid">
+        <div v-else-if="cards.length" class="reid-grid">
           <article
             v-for="c in cards"
             :key="`${c.faceIndex ?? 0}-${c.id}`"
             class="reid-card"
             :class="{ 'is-cross': c.crossCamera, 'is-invalid': c.matchType === 'INVALID' }"
           >
-            <div class="reid-card-head">
-              <!-- 逐脸检索的结果标出「属于第几张脸」：一张脸一行，多脸不会混成一条 -->
-              <span v-if="c.faceIndex" class="reid-card-face">第 {{ c.faceIndex }} 张脸</span>
-              <span class="reid-card-id">{{ c.id }}</span>
-              <!-- 分流类型标注：清晰脸走人脸识别（给出姓名），模糊脸走重识别（给出轨迹） -->
-              <ReTag
-                v-if="c.matchType"
-                :type="c.matchType === 'FACE' ? 'success' : c.matchType === 'INVALID' ? 'warning' : 'info'"
-                size="small"
-                class="reid-card-type"
-              >
-                {{ c.matchType === "FACE" ? "人脸识别" : c.matchType === "INVALID" ? "不合规" : "重识别" }}
-              </ReTag>
-              <ReTag v-if="c.crossCamera" type="warning" size="small">跨镜</ReTag>
-              <!-- 分组标注：卡片列表是按分组拉回来的，标出来用户才知道「这条属于哪一组」 -->
-              <ReTag v-if="c.group" size="small" effect="plain" class="reid-card-group">{{ c.group }}</ReTag>
+            <div class="reid-card-body">
+              <img
+                v-if="c.thumbnail"
+                class="reid-card-thumb"
+                :src="thumbnailSrc(c.thumbnail)"
+                :alt="c.faceName || c.name || c.id"
+                loading="lazy"
+              />
+              <div class="reid-card-main">
+                <div class="reid-card-head">
+                  <!-- 逐脸检索的结果标出「属于第几张脸」：一张脸一行，多脸不会混成一条 -->
+                  <span v-if="c.faceIndex" class="reid-card-face">第 {{ c.faceIndex }} 张脸</span>
+                  <span class="reid-card-id">{{ c.id }}</span>
+                  <!-- 分流类型标注：清晰脸走人脸识别（给出姓名），模糊脸走重识别（给出轨迹） -->
+                  <ReTag
+                    v-if="c.matchType"
+                    :type="c.matchType === 'FACE' ? 'success' : c.matchType === 'INVALID' ? 'warning' : 'info'"
+                    size="small"
+                    class="reid-card-type"
+                  >
+                    {{ c.matchType === "FACE" ? "人脸识别" : c.matchType === "INVALID" ? "不合规" : "重识别" }}
+                  </ReTag>
+                  <ReTag v-if="c.crossCamera" type="warning" size="small">跨镜</ReTag>
+                  <!-- 分组标注：卡片列表是按分组拉回来的，标出来用户才知道「这条属于哪一组」 -->
+                  <ReTag v-if="c.group" size="small" effect="plain" class="reid-card-group">{{ c.group }}</ReTag>
+                </div>
+                <!-- 不合规 / 未命中：明确交代这张脸为什么没有结果，而不是让它凭空消失 -->
+                <p v-if="c.reason" class="reid-card-reason">{{ c.reason }}</p>
+                <!-- 名字：人脸识别命中的姓名，否则是底库这条观测的记录名 -->
+                <p v-if="c.faceName || c.name" class="reid-card-name">
+                  <el-icon><User /></el-icon>
+                  <b>{{ c.faceName || c.name }}</b>
+                </p>
+                <p class="reid-card-cams" :title="c.cameraIds.join(' → ')">{{ c.cameraIds.join(' → ') }}</p>
+                <p class="reid-card-meta">
+                  <b class="reid-card-count">{{ c.observations }}</b> 次观测
+                  <span class="reid-card-sep">|</span>
+                  <span>{{ formatTime(c.lastSeen) }}</span>
+                </p>
+                <p v-if="c.similarity != null" class="reid-card-score">相似度 {{ (c.similarity * 100).toFixed(1) }}%</p>
+                <p v-else-if="c.lat != null && c.lng != null" class="reid-card-geo">{{ c.lat }}, {{ c.lng }}</p>
+              </div>
             </div>
-            <!-- 不合规 / 未命中：明确交代这张脸为什么没有结果，而不是让它凭空消失 -->
-            <p v-if="c.reason" class="reid-card-reason">{{ c.reason }}</p>
-            <!-- 名字：人脸识别命中的姓名，否则是底库这条观测的记录名 -->
-            <p v-if="c.faceName || c.name" class="reid-card-name">
-              <el-icon><User /></el-icon>
-              <b>{{ c.faceName || c.name }}</b>
-            </p>
-            <p class="reid-card-cams" :title="c.cameraIds.join(' → ')">{{ c.cameraIds.join(' → ') }}</p>
-            <p class="reid-card-meta">
-              <b class="reid-card-count">{{ c.observations }}</b> 次观测
-              <span class="reid-card-sep">|</span>
-              <span>{{ formatTime(c.lastSeen) }}</span>
-            </p>
-            <p v-if="c.similarity != null" class="reid-card-score">相似度 {{ (c.similarity * 100).toFixed(1) }}%</p>
-            <p v-else-if="c.lat != null && c.lng != null" class="reid-card-geo">{{ c.lat }}, {{ c.lng }}</p>
           </article>
         </div>
 
         <!-- 空态 -->
-        <div v-else class="reid-blank">
+        <div v-else-if="obsBootstrapped && !obsError" class="reid-blank">
           <el-icon :size="34" class="reid-blank-icon"><Aim /></el-icon>
           <p class="reid-blank-title">{{ blankTitle }}</p>
           <p class="reid-blank-desc">{{ blankDesc }}</p>
         </div>
 
-        <!-- 主行动 -->
-        <ReButton class="reid-cta" :disabled="busy || !available" @click="switchMode">
-          <el-icon><component :is="mode === 'observe' ? Search : Aim" /></el-icon>
-          {{ mode === 'observe' ? '切换到以图搜人' : '切换到观测画面' }}
-        </ReButton>
         <p class="reid-panel-hint">
           已选分组 <b>{{ groupTags }}</b>（检索范围） · 共 <b>{{ observations.length }}</b> 条记录
         </p>
@@ -269,9 +327,6 @@
         </div>
       </aside>
     </div>
-
-    <!-- 隐藏的文件选择器：与 FaceSearchPage 同一做法 -->
-    <input ref="fileInput" type="file" accept="image/*" class="reid-hidden" @change="onFilePicked" />
   </div>
 </template>
 
@@ -288,6 +343,8 @@ import type { ReidFaceBox, ReidFaceResult, ReidHit, ReidLibraryItem, ReidObserve
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReSegmented from "@repo/ui/re-segmented";
+import LibraryUploadSlot from "../library/LibraryUploadSlot.vue";
 
 /**
  * 人脸重识别页面。
@@ -310,6 +367,12 @@ import ReTag from "@repo/ui/re-tag";
 /** 操作模式：观测 / 检索。 */
 type Mode = "observe" | "search";
 
+/** 模式分段选项：上提到舞台顶部，两段语义一眼可见。 */
+const MODE_OPTIONS = [
+  { label: "观测画面", value: "observe" },
+  { label: "以图搜人", value: "search" },
+];
+
 /** 卡片分类。 */
 const TABS = [
   { key: "all", label: "全部", hint: "当前分组下的全部记录" },
@@ -318,11 +381,14 @@ const TABS = [
 
 const router = useRouter();
 
-/** 隐藏文件输入。 */
-const fileInput = ref<HTMLInputElement | null>(null);
-
 /** 当前模式。 */
 const mode = ref<Mode>("observe");
+
+/** 模式分段控件的双向绑定值（与 mode 同源，避免控件先变、结果后清的半拍错位）。 */
+const modeSegment = computed({
+  get: () => mode.value,
+  set: (v: string | number | boolean) => setMode(v === "search" ? "search" : "observe"),
+});
 
 /** 当前分类。 */
 const activeTab = ref("all");
@@ -347,6 +413,43 @@ const faceResults = ref<ReidFaceResult[]>([]);
 
 /** 底库观测记录（人员）列表。 */
 const observations = ref<ReidLibraryItem[]>([]);
+
+/** 记录加载状态：首载骨架与失败重试靠它区分「还没来」与「确实为空」。 */
+const obsLoading = ref(false);
+const obsError = ref("");
+/** 是否至少成功拉过一次（失败后保留上次真值，不拿 0 条冒充空库）。 */
+const obsBootstrapped = ref(false);
+
+/** 记录区筛选：关键词（姓名/摄像头/记录名）+ 跨镜（仅命中轨迹有意义）。 */
+const recordKeyword = ref("");
+const recordCrossOnly = ref(false);
+const MODE_FILTER_OPTIONS = [
+  { label: "全部记录", value: false },
+  { label: "仅跨镜", value: true },
+];
+const crossFilter = computed({
+  get: () => recordCrossOnly.value,
+  set: (v: string | number | boolean) => { recordCrossOnly.value = v === true; },
+});
+
+/** 摄像头历史联想：从已加载记录里去重，输入时下拉提示已用过的摄像头。 */
+const cameraOptions = computed(() => {
+  const set = new Set<string>();
+  for (const o of observations.value) {
+    const c = String(o.cameraId ?? "").trim();
+    if (c) set.add(c);
+  }
+  return [...set].sort();
+});
+
+/** 经纬度校验：留空合法，填了必须在合法范围。 */
+function geoInvalid(): boolean {
+  const la = lat.value;
+  const ln = lng.value;
+  if (la != null && (la < -90 || la > 90)) return true;
+  if (ln != null && (ln < -180 || ln > 180)) return true;
+  return false;
+}
 
 /**
  * 当前分组。
@@ -425,6 +528,8 @@ type ReidCard = {
   faceIndex?: number | null;
   /** 不合规的提示文案（其余为空）。 */
   reason?: string | null;
+  /** 裁剪脸缩略图（base64 或 data URL；命中轨迹 thumbnail / 记录行 thumbnail）。 */
+  thumbnail?: string | null;
   /** 所属分组 */
   group: string;
 };
@@ -493,6 +598,7 @@ const cards = computed<ReidCard[]>(() => {
           matchType: h.matchType ?? face.decision,
           faceIndex: face.index,
           reason: null,
+          thumbnail: h.track?.thumbnail ?? null,
           group: h.track?.group ?? group.value,
         });
       }
@@ -513,11 +619,12 @@ const cards = computed<ReidCard[]>(() => {
       lng: h.track?.lng ?? null,
       similarity: h.similarity as number | null,
       matchType: h.matchType ?? null,
+      thumbnail: h.track?.thumbnail ?? null,
       group: h.track?.group ?? group.value,
     }));
   }
   // 人员记录：每一条观测就是底库里的一个人，不做跨帧轨迹汇聚
-  return observations.value.map((o) => ({
+  const all = observations.value.map((o) => ({
     id: o.id,
     name: o.name ?? o.faceName ?? null,
     faceName: o.faceName ?? null,
@@ -529,8 +636,16 @@ const cards = computed<ReidCard[]>(() => {
     lng: o.lng ?? null,
     similarity: null as number | null,
     matchType: null,
+    thumbnail: o.thumbnail ?? null,
     group: o.group ?? group.value,
   }));
+  const k = recordKeyword.value.trim().toLowerCase();
+  return all.filter((c) => {
+    if (recordCrossOnly.value && !c.crossCamera) return false;
+    if (!k) return true;
+    const hay = `${c.id} ${c.name ?? ""} ${c.faceName ?? ""} ${c.cameraIds.join(" ")}`.toLowerCase();
+    return hay.includes(k);
+  });
 });
 
 /** 空态标题。 */
@@ -593,16 +708,16 @@ const blankDesc = computed(() =>
 );
 
 /**
- * 时间格式化。
+ * 时间格式化：日期 + 时分秒，跨天轨迹不再只剩 HH:mm:ss 误导。
  *
  * @param ts 毫秒时间戳
- * @returns HH:mm:ss
+ * @returns YYYY-MM-DD HH:mm:ss
  */
 function formatTime(ts: number): string {
   if (!ts) return "-";
   const d = new Date(ts);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 /**
@@ -641,27 +756,24 @@ function faceTitle(f: ReidFaceBox): string {
 }
 
 /**
- * 打开文件选择。
+ * 上传槽统一出口：点击 / 拖放 / Ctrl+V 粘贴都汇到这里。
  *
- * <p>能力未就绪时整个空态区域都不可点：只挡按钮不挡空白区，
- * 用户点空白照样弹出文件框，选完图再被 gate 拦下，等于白选一次。</p>
+ * <p>能力未就绪时由模板 disabled 挡住，这里再兜一道，避免未来新入口绕过。</p>
+ *
+ * @param files 上传槽交来的文件
  */
-function pickImage() {
+function onStagePicked(files: File[]) {
+  const file = files[0];
+  if (!file) return;
   if (!available.value) {
     message.warning("人脸重识别未启用：请先在「系统设置 → 人脸重识别配置」中选好检测与特征模型");
     return;
   }
-  fileInput.value?.click();
+  setStageFile(file);
 }
 
-/**
- * 文件选择回调。
- *
- * @param e input change 事件
- */
-function onFilePicked(e: Event) {
-  const file = (e.target as HTMLInputElement).files?.[0];
-  if (!file) return;
+/** 选图后的收尾：清上帧结果、建预览、取原图尺寸（叠框几何依赖它）。 */
+function setStageFile(file: File) {
   lastFile.value = file;
   faces.value = [];
   faceResults.value = [];
@@ -682,12 +794,24 @@ function onFilePicked(e: Event) {
   img.src = url;
 }
 
-/** 切换模式。 */
-function switchMode() {
-  mode.value = mode.value === "observe" ? "search" : "observe";
-  if (mode.value === "search") {
+/** 切换模式：两段控件与面板底部入口共用，语义（清结果/切页签）只此一份。 */
+function setMode(next: Mode) {
+  if (mode.value === next) return;
+  mode.value = next;
+  // 模式语义不同：观测结果与检索命中不能混在同一张舞台上
+  observeResult.value = null;
+  searchHits.value = [];
+  faceResults.value = [];
+  faces.value = [];
+  done.value = false;
+  if (next === "search") {
     activeTab.value = "hit";
   }
+}
+
+/** 切换模式（面板底部入口兼容）。 */
+function switchMode() {
+  setMode(mode.value === "observe" ? "search" : "observe");
 }
 
 /**
@@ -729,6 +853,10 @@ async function onGroupChange(selected?: string | string[]) {
 async function runObserve() {
   if (!lastFile.value) {
     message.warning("请先选择图片");
+    return;
+  }
+  if (geoInvalid()) {
+    message.warning("经纬度超出合法范围（纬度 -90~90、经度 -180~180），请清空或改正后再观测");
     return;
   }
   busy.value = true;
@@ -818,6 +946,8 @@ async function loadObservations() {
   const selected = joinGroups() === ''
     ? [DEFAULT_GROUP]
     : groups.value
+  obsLoading.value = true;
+  obsError.value = "";
   try {
     // 单组时直接拉，多选时逐组拉再按记录 ID 合并，避免跨组记录重复入池
     const lists = selected.length === 1
@@ -830,11 +960,18 @@ async function loadObservations() {
       }
     }
     observations.value = [...map.values()]
+    obsBootstrapped.value = true;
     // 记录里带回的分组名一并并进下拉：后端 groups 接口没列到的历史分组（或接口不可用）
     // 也不该在下拉里缺席
     rememberGroups(observations.value.map((item) => item.group));
   } catch (e) {
-    message.error(`加载记录失败：${(e as Error)?.message ?? e}`);
+    // 失败要亮重试并保留上次真值：catch 后不清空 observations、不置 bootstrapped，
+    // 否则「加载失败」会被渲染成「0 条记录」的假空态。
+    obsError.value = (e as Error)?.message ?? String(e ?? "网络异常或服务暂不可用");
+    if (!obsBootstrapped.value) obsBootstrapped.value = true;
+    message.error(`加载记录失败：${obsError.value}`);
+  } finally {
+    obsLoading.value = false;
   }
 }
 

@@ -302,16 +302,16 @@ function onBranchAction(action: { id: string }): void {
       :tabs="tabs"
       :sidebar-width="300"
       :right-min="360"
-      :show-statusbar="false"
       panel-title="大纲"
       @close="closeTab"
     >
       <template #toolbar>
         <div class="rl-lab__switcher-row">
+          <ReButton layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
           <ReLayoutSwitcher
             v-model="sidebarView"
             :items="[
-              { id: 'files', icon: 'Files', title: '资源管理器' },
+              { id: 'files', icon: 'Files', title: '文件' },
               { id: 'search', icon: 'Search', title: '搜索' },
               { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
             ]"
@@ -321,9 +321,9 @@ function onBranchAction(action: { id: string }): void {
             </template>
           </ReLayoutSwitcher>
           <span class="rl-lab__spacer" />
-          <ReButton layout="square" size="small" icon="Minus" tip="最小化" aria-label="最小化" />
-          <ReButton layout="square" size="small" icon="FullScreen" tip="最大化" aria-label="最大化" />
-          <ReButton layout="square" size="small" icon="Close" tip="关闭" aria-label="关闭" />
+          <ReButton layout="square" size="mini" icon="Minus" tip="最小化" aria-label="最小化" />
+          <ReButton layout="square" size="mini" icon="FullScreen" tip="最大化" aria-label="最大化" />
+          <ReButton layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭" />
         </div>
       </template>
 
@@ -339,10 +339,11 @@ function onBranchAction(action: { id: string }): void {
         />
       </template>
       <template #explorer-actions>
-        <span class="rl-lab__dirty">未保存</span>
-        <ReButton layout="square" size="small" icon="Plus" tip="新建文件" aria-label="新建文件" />
-        <ReButton layout="square" size="small" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
-        <ReButton layout="square" size="small" icon="Refresh" tip="刷新" aria-label="刷新" />
+        <ReButton layout="square" size="mini" icon="Plus" tip="新建文件" aria-label="新建文件" />
+        <ReButton layout="square" size="mini" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
+        <ReButton layout="square" size="mini" icon="Refresh" tip="刷新" aria-label="刷新" />
+        <ReButton layout="square" size="mini" icon="ArrowDown" tip="全部折叠" aria-label="全部折叠" />
+        <ReButton layout="square" size="mini" icon="Aim" tip="定位当前文件" aria-label="定位当前文件" />
       </template>
 
       <template #search>
@@ -361,13 +362,14 @@ function onBranchAction(action: { id: string }): void {
           v-model="activeFileId"
           :nodes="fileTree"
           :keyword="fileKeyword"
-          :indent="12"
+          :indent="16"
+          current-file-id="dir1"
           @select="onFileSelect"
         />
       </template>
 
       <template #panel-actions>
-        <ReButton layout="square" size="small" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll()" />
+        <ReButton layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll()" />
       </template>
 
       <template #panel>
@@ -385,6 +387,7 @@ function onBranchAction(action: { id: string }): void {
                 :name="node.kind === 'class' ? 'Connection' : 'Coin'"
                 :size="13"
                 class="rl-lab__outline-icon"
+                :class="{ 'is-kind-method': node.kind !== 'class' }"
               />
               <span class="rl-lab__row-label">{{ node.label }}</span>
             </span>
@@ -407,27 +410,28 @@ function onBranchAction(action: { id: string }): void {
         </div>
       </div>
 
-    </ReLayout>
-
-    <ReLayoutStatusBar
-      class="rl-lab__status"
-      :path="statusPath"
-      workspace="主工作树"
-      :branch="currentBranch"
-      :ahead="17"
-      time="15:19"
-      eol="CRLF"
-      encoding="UTF-8"
-      indent="空格: 4"
-      language="XML"
-      @click="onStatusClick"
-    >
-      <template #actions>
-        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="Minus" tip="最小化" aria-label="最小化" /></span>
-        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="FullScreen" tip="最大化" aria-label="最大化" /></span>
-        <span class="rl-lab__status-ico"><ReButton layout="square" size="small" icon="Close" tip="关闭" aria-label="关闭" /></span>
+      <template #status-left>
+        <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
       </template>
-    </ReLayoutStatusBar>
+      <template #status-right>
+        <ReLayoutStatusBar
+          class="rl-lab__status"
+          workspace="主工作树"
+          :branch="currentBranch"
+          :ahead="17"
+          time="15:19"
+          eol="CRLF"
+          encoding="UTF-8"
+          indent="空格: 4"
+          language="XML"
+          @click="onStatusClick"
+        >
+          <template #actions>
+            <span class="rl-lab__status-ico"><ReButton layout="square" size="mini" icon="Setting" tip="设置" aria-label="设置" /></span>
+          </template>
+        </ReLayoutStatusBar>
+      </template>
+    </ReLayout>
 
     <!-- 分支选择（Winc 式）：点状态栏分支位展开 -->
     <ReQuickPick
@@ -454,38 +458,18 @@ function onBranchAction(action: { id: string }): void {
   flex-direction: column;
   height: calc(100dvh - 96px);
   min-height: 520px;
-  padding: 0 12px 12px;
-  background: var(--bg-fill);
+  padding: 0;
+  background: var(--ws-frame, var(--bg-fill));
 }
 
-/* ReLayout 自身 height:100%，在「布局 + 状态栏」的列里改成弹性填充 */
+/* ReLayout 自身 height:100%，在列里弹性填充；岛式外壳（灰窗框 + 双白卡）由组件本体提供，这里不再压平 */
 .rl-lab > :deep(.re-layout) {
   flex: 1 1 auto;
   height: auto;
   min-height: 0;
-}
-
-/*
- * 卡片化外壳（对齐 Winc）：白色窗口包在灰底上，顶部圆角，内部各区无外边框、靠留白分段。
- * ReLayout 的 --bg-fill 侧边栏 / 浅灰底在白色窗口里显得发灰，这里统一压平。
- */
-.rl-lab > :deep(.re-layout) {
   overflow: hidden;
-  background: var(--bg-container);
-  border-radius: 16px;
-}
-
-.rl-lab > :deep(.re-layout .re-layout__sidebar) {
-  background: var(--bg-container);
-  border-right: 0;
-}
-
-.rl-lab > :deep(.re-layout .re-layout__main) {
-  background: var(--bg-container);
-}
-
-.rl-lab > :deep(.re-layout .re-layout__body--vertical .re-layout__sidebar) {
-  border-bottom: 0;
+  background: var(--ws-frame, var(--bg-fill));
+  border-radius: 0;
 }
 
 .rl-lab__dirty {
@@ -495,7 +479,16 @@ function onBranchAction(action: { id: string }): void {
 }
 
 .rl-lab__status {
+  background: transparent;
   border-top: 0;
+}
+
+.rl-lab__status-path {
+  overflow: hidden;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rl-lab__status-ico {
@@ -510,12 +503,12 @@ function onBranchAction(action: { id: string }): void {
   white-space: nowrap;
 }
 
-/* 侧栏顶部：视图切换胶囊 + 窗口按钮 */
+/* 侧栏顶部：视图切换胶囊 + 窗口按钮（贴窗框顶边，与 Winc 顶栏同行） */
 .rl-lab__switcher-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 2px;
+  gap: 6px;
+  padding: 6px 8px 0 8px;
 }
 
 .rl-lab__title-hint {
@@ -564,22 +557,26 @@ function onBranchAction(action: { id: string }): void {
 
 .rl-lab__outline-icon {
   flex: none;
-  color: var(--brand-600, var(--brand-500));
+  color: var(--ws-syntax-function, var(--brand-600, var(--brand-500)));
 }
 
-/* 编辑区：等宽代码 + 行号，当前行浅底 */
+.rl-lab__outline-icon.is-kind-method {
+  color: var(--ws-syntax-property, var(--brand-500));
+}
+
+/* 编辑区：等宽代码 + 行号，当前行 Winc current_line 极淡蓝底（无左竖条） */
 .rl-lab__editor {
   height: 100%;
   min-height: 0;
   overflow: auto;
-  background: var(--bg-container);
+  background: var(--ws-card, var(--bg-container));
 }
 
 .rl-lab__code {
   padding: 10px 0;
   font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12.5px;
-  line-height: 20px;
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .rl-lab__code-line {
@@ -591,12 +588,12 @@ function onBranchAction(action: { id: string }): void {
 }
 
 .rl-lab__code-line:hover {
-  background: var(--bg-hover);
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .rl-lab__code-line.is-active {
-  background: var(--bg-hover);
-  box-shadow: inset 2px 0 0 var(--brand-500);
+  background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 6%, transparent);
+  box-shadow: none;
 }
 
 .rl-lab__code-no {
@@ -609,8 +606,12 @@ function onBranchAction(action: { id: string }): void {
   font-variant-numeric: tabular-nums;
 }
 
+.rl-lab__code-line.is-active .rl-lab__code-no {
+  color: var(--text-secondary);
+}
+
 .rl-lab__code-text {
   white-space: pre;
-  color: var(--text-primary);
+  color: var(--ws-text, var(--text-primary));
 }
 </style>

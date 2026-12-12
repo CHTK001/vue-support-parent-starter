@@ -45,9 +45,10 @@
  * <p><b>视觉</b>：表单外壳由 kb-refactor.css 的 kb-form 系列统一；
  * 本组件只负责布局预览那一小块自有样式。
  */
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessage } from 'element-plus'
+import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
 import SegmentedToggle from '../ui/SegmentedToggle.vue'
@@ -55,6 +56,17 @@ import { useKbDisplay } from '@/composables/useKbDisplay'
 
 const { t } = useI18n()
 const { askWidth, setKbAskWidth } = useKbDisplay()
+
+// 壳层保存状态：即时保存型，落库失败不回滚 UI，故 error 只提示不置 dirty
+const panelState = reactive<SettingsPanelSaveState>({
+  id: 'display',
+  dirty: false,
+  saving: false,
+  savedAt: null,
+  error: '',
+})
+const unregisterPanel = registerSettingsPanel(panelState)
+onBeforeUnmount(unregisterPanel)
 
 const widthOptions = computed(() => [
   { label: t('settings.display.askPanelWidth.narrow'), value: 'narrow' },
@@ -78,9 +90,15 @@ async function onAskWidthChange(value: string | number | boolean) {
   // 这里实际只会收到 widthOptions 里的 'narrow' / 'full'；其余值一律按 'narrow' 兜底，
   // 不把非法值透给 setKbAskWidth（它会写进后端配置）
   const v: 'narrow' | 'full' = value === 'full' ? 'full' : 'narrow'
+  panelState.saving = true
+  panelState.error = ''
   const ok = await setKbAskWidth(v)
+  panelState.saving = false
   if (!ok) {
+    panelState.error = t('settings.display.askPanelWidth.saveFailed')
     ElMessage.warning(t('settings.display.askPanelWidth.saveFailed'))
+  } else {
+    panelState.savedAt = Date.now()
   }
 }
 </script>

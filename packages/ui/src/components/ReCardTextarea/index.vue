@@ -88,7 +88,7 @@ function onKeydown(e: KeyboardEvent) {
 /* 卡片主体：与 ReSelect CardDropdown 卡片视觉统一 */
 .re-card-textarea__card {
   border-radius: 10px;
-  border: 1px solid var(--rm-border, var(--el-border-color-light));
+  border: 1px solid var(--rm-input-rest-border, var(--rm-border, var(--el-border-color-light)));
   background: var(--rm-bg-subtle, var(--el-fill-color-light));
   padding: 10px 14px;
   transition:
@@ -127,6 +127,7 @@ function onKeydown(e: KeyboardEvent) {
 
 .re-card-textarea__input::placeholder {
   color: var(--rm-text-disabled, var(--el-text-color-placeholder));
+  font-weight: 400;
 }
 
 .re-card-textarea__input:disabled {

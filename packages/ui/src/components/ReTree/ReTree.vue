@@ -776,19 +776,24 @@ defineExpose({
 }
 
 .re-tree--compact :deep(.el-tree-node__content) {
-  height: 22px;
-  min-height: 22px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0 8px;
   padding-right: 6px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .re-tree--compact :deep(.el-tree-node__content:hover) {
-  background: var(--el-fill-color-light);
+  background: var(--ws-hover, var(--el-fill-color-light));
 }
 
 .re-tree--compact :deep(.el-tree-node.is-current > .el-tree-node__content) {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  color: var(--ws-text, var(--el-color-primary));
+  background: var(--ws-selected-unfocused, var(--el-color-primary-light-9));
+}
+
+.re-tree--compact:focus-within :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: var(--ws-selected, var(--el-color-primary-light-9));
 }
 
 /* chevron 箭头：隐藏 Element Plus 的实心三角，用旋转方框画 › */

@@ -740,6 +740,98 @@ async function removeSelected() {
   await load()
 }
 
+/* ── 批量移动分组（目标组登记成功后才删本组；无登记图跳过） ───── */
+
+const moveVisible = ref(false)
+const moveTarget = ref('')
+const moving = ref(false)
+const moveDone = ref(0)
+const moveTotal = ref(0)
+const movePercent = computed(() => (moveTotal.value ? Math.round((moveDone.value / moveTotal.value) * 100) : 0))
+
+function openMoveSelected() {
+  if (!selected.value.size) {
+    message.info('请先勾选要移动的条目')
+    return
+  }
+  moveTarget.value = ''
+  moveVisible.value = true
+}
+
+/** base64 缩略图转 Blob 供重新登记（无图返回 null）。 */
+function thumbnailBlob(item: ReidLibraryRow): Blob | null {
+  const raw = String(item.thumbnail ?? '').trim()
+  if (!raw) return null
+  const mime = raw.startsWith('data:') ? (raw.split(';')[0].slice(5) || 'image/jpeg') : 'image/jpeg'
+  const b64 = raw.includes(',') ? raw.slice(raw.indexOf(',') + 1) : raw
+  try {
+    const bin = atob(b64)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    return new Blob([bytes], { type: mime })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 逐条移动：取本组登记图 → 目标组重新登记（同一 id、带原档案）→ 成功后才删本组。
+ * 顺序不能反：先删后登的话目标组登记失败就把原图弄丢了。
+ */
+async function moveSelected() {
+  const target = moveTarget.value.trim()
+  if (!target) {
+    message.warning('请先选择或输入目标分组')
+    return
+  }
+  if (target === group.value) {
+    message.warning('目标分组与当前分组相同，无需移动')
+    return
+  }
+  const ids = [...selected.value]
+  if (!ids.length) return
+  moving.value = true
+  busy.value = true
+  moveDone.value = 0
+  moveTotal.value = ids.length
+  const failures: string[] = []
+  let ok = 0
+  try {
+    const byId = new Map(rows.value.map((r) => [r.id, r] as const))
+    for (const id of ids) {
+      try {
+        const row = byId.get(id)
+        if (!row) throw new Error('该条已不在当前分组')
+        const blob = thumbnailBlob(row)
+        if (!blob) throw new Error('无登记图，无法迁移')
+        const meta: Record<string, unknown> = {
+          name: row.name ?? '',
+          faceName: row.faceName ?? '',
+          cameraId: row.cameraId ?? '',
+          lat: row.lat ?? null,
+          lng: row.lng ?? null,
+        }
+        await apiService.enrollReid(blob, id, meta, 'reid-move.png', target)
+        await apiService.deleteReidLibrary(id, group.value)
+        ok++
+      } catch (e: any) {
+        failures.push(`${labelOf(byId.get(id) ?? ({ id } as ReidLibraryRow))}：${e?.message ?? e}`)
+      } finally {
+        moveDone.value++
+      }
+    }
+    if (ok && !failures.length) message.success(`已把 ${ok} 条移动到「${target}」`)
+    else if (ok) message.warning(`已移动 ${ok}/${ids.length} 条；失败 ${failures.length} 条：${failures.join('；')}`)
+    else message.error(`移动失败：${failures.join('；')}`)
+    clearSelection()
+    moveVisible.value = false
+    await load()
+  } finally {
+    moving.value = false
+    busy.value = false
+  }
+}
+
 /** 去模型配置。 */
 function gotoModelConfig() {
   router.push({ name: 'SystemSettings', params: { tab: 'reid-config' } })

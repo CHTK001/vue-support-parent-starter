@@ -2257,14 +2257,50 @@ function downloadSelected(): void {
   void smartDownload(selectedKeys());
 }
 
+/**
+ * 批量操作前置存在性探测：逐项确认对象仍在存储里。
+ *
+ * <p>目录已被他人刷新/删除时，列表里可能留着失效项——先摘掉并如实提示，
+ * 不让它们走完确认框才在 move/delete 时整批失败。单项探测失败（网络等）
+ * 不摘除，留待真实操作报错。</p>
+ *
+ * @param targets 待操作的列表项
+ * @return 仍存在的项；若全部失效返回空数组并已提示
+ */
+async function filterExisting(targets: StorageObject[]): Promise<StorageObject[]> {
+  if (targets.length === 0) return targets;
+  const checks = await Promise.all(
+    targets.map(async (o) => {
+      try {
+        return await existObject(bucket.value, fullKey(o.name));
+      } catch {
+        return true; // 探测本身失败不冒充不存在，交给真实操作报错
+      }
+    }),
+  );
+  const alive = targets.filter((_, i) => checks[i]);
+  if (alive.length === 0) {
+    message.warning("选中项在存储里已不存在，请刷新后重新选择");
+  } else if (alive.length < targets.length) {
+    message.warning(`${targets.length - alive.length} 项已不存在，已跳过`);
+  }
+  return alive;
+}
+
 /** 删除选中对象（含目录） */
 async function deleteSelected(): Promise<void> {
   if (selectedCount.value === 0) return;
-  const targets = objects.value.filter((o) => selected.value.has(o.name));
-  if (!targets.length) {
+  const listed = objects.value.filter((o) => selected.value.has(o.name));
+  if (!listed.length) {
     // 目录已被他人刷新/删除时，selected 里可能只剩失效名称；不能按 0 项继续确认。
     message.warning("选中项已不在当前目录，请重新选择");
     clearSelect();
+    return;
+  }
+  const targets = await filterExisting(listed);
+  if (!targets.length) {
+    clearSelect();
+    await Promise.all([loadObjects(), loadRecycle()]);
     return;
   }
   try {
@@ -3115,10 +3151,10 @@ const ADMIN_FILE_ITEM_TERMS: Record<string, string[]> = {
 };
 
 /** 二态开关统一选项（开启/关闭；值保持 boolean 契约，与后端设置字段一致） */
-const SWITCH_OPTIONS = [
+const SWITCH_OPTIONS: Array<{ label: string; value: boolean }> = [
   { label: "关闭", value: false },
   { label: "开启", value: true },
-] as const;
+];
 
 /** 详情视图列显隐清单（同样带上分组名，理由见 {@link adminFileToggles}） */
 const adminColumnToggles: ReadonlyArray<{
@@ -6936,7 +6972,12 @@ onUnmounted(() => {
             <div v-if="admHitAny(ADMIN_IMAGE_ITEM_TERMS.chain)" class="fs-admin__field fs-admin__field--wide">
               <span class="fs-admin__label fs-admin__label--field">全局滤镜链</span>
               <div class="fs-admin__chainhead">
-                <el-switch v-model="adminForm.imageFilterEnabled" />
+                <ReSegmented
+                  v-model="adminForm.imageFilterEnabled"
+                  :options="SWITCH_OPTIONS"
+                  aria-label="全局滤镜链"
+                  size="small"
+                />
                 <span class="fs-admin__chainstate">
                   {{ adminForm.imageFilterEnabled ? "已启用：每次图片请求按链顺序强制处理" : "未启用" }}
                 </span>
@@ -6952,8 +6993,11 @@ onUnmounted(() => {
                 >
                   <div class="fs-admin__filterhead">
                     <span class="fs-admin__label">{{ f.label }}</span>
-                    <el-switch
+                    <ReSegmented
                       :model-value="f.row !== null"
+                      :options="SWITCH_OPTIONS"
+                      :aria-label="f.label"
+                      size="small"
                       @change="onChainFilterSwitch(f.value, $event)"
                     />
                   </div>
@@ -6994,7 +7038,12 @@ onUnmounted(() => {
             <div v-if="admHitAny(ADMIN_SECURITY_ITEM_TERMS.pathGuard)" class="fs-admin__field">
               <span class="fs-admin__label fs-admin__label--field">路径穿透防护</span>
               <div class="fs-admin__chainhead">
-                <el-switch v-model="adminForm.openPathGuard" />
+                <ReSegmented
+                  v-model="adminForm.openPathGuard"
+                  :options="SWITCH_OPTIONS"
+                  aria-label="路径穿透防护"
+                  size="small"
+                />
                 <span class="fs-admin__chainstate">{{ adminForm.openPathGuard ? "已开启（默认）" : "已关闭" }}</span>
               </div>
               <p class="fs-admin__hint">
@@ -7499,16 +7548,16 @@ onUnmounted(() => {
           <ReTableColumn label="剩余" width="110">
             <template #default="{ row }">{{ linkRemainingText(row) }}</template>
           </ReTableColumn>
-          <ReTableColumn label="操作" width="150" fixed="right">
+          <ReTableColumn label="操作" width="100" fixed="right">
             <template #default="{ row }">
-              <ReButton size="small" text type="primary" @click="copyManagedLink(row)">复制</ReButton>
-              <ReButton size="small" text type="danger" @click="closeManagedLink(row)">关闭</ReButton>
+              <ReButton layout="square" type="primary" icon="CopyDocument" tip="复制链接" aria-label="复制链接" @click="copyManagedLink(row)" />
+              <ReButton layout="square" type="danger" icon="Close" tip="关闭链接" aria-label="关闭链接" @click="closeManagedLink(row)" />
             </template>
           </ReTableColumn>
         </ReTable>
       </div>
       <template #footer>
-        <ReButton @click="linkManageVisible = false">关闭</ReButton>
+        <ReButton layout="square" icon="Close" tip="关闭" aria-label="关闭" @click="linkManageVisible = false" />
       </template>
     </ReDialog>
 
@@ -7646,7 +7695,7 @@ onUnmounted(() => {
             v-if="!previewError && previewIsArchive && previewInnerPath"
             class="fs-preview__inner-bar"
           >
-            <ReButton :icon="ArrowLeft" text @click="backToArchive">返回压缩包</ReButton>
+            <ReButton layout="square" icon="ArrowLeft" tip="返回压缩包" aria-label="返回压缩包" @click="backToArchive" />
             <span class="fs-preview__inner-path" :title="previewInnerPath">{{ previewInnerPath }}</span>
           </div>
           <!-- 压缩包结构面板（ArchivePreviewPanel）已拆到第一层弹层 fs-archive-dlg：
@@ -8123,14 +8172,14 @@ onUnmounted(() => {
 .fs-insp__btn.is-primary {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary);
-  color: #fff;
+  color: var(--text-inverse, var(--el-color-white, #fff));
   font-weight: 600;
 }
 
 .fs-insp__btn.is-primary:hover {
   border-color: var(--el-color-primary-light-3);
   background: var(--el-color-primary-light-3);
-  color: #fff;
+  color: var(--text-inverse, var(--el-color-white, #fff));
 }
 
 .fs-insp__multi {
