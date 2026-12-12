@@ -72,6 +72,8 @@ import {
   type HeaderItemDef,
 } from "./headerItems";
 import { isToolbarVisible } from "../toolbarPrefs";
+import { hasMonitorMenuAccessInTree } from "./headerPermissions";
+import useAuthStore from "@repo/pinia/modules/auth";
 import type { ToolbarItemConfig } from "@repo/config";
 import { log } from "@repo/utils";
 
@@ -112,6 +114,9 @@ const itemContext = computed<HeaderItemContext>(() => {
     bigscreen: cfg.other.bigscreen,
     message: cfg.message,
     capability: isCapabilityEnabled,
+    // 「监控管理」菜单权限在此统一求值一次：条目 enabled 与弹层关闭共用同一结果，
+    // 且依赖 auth store 的 recursiveMenuList，菜单变化时自动失效重算。
+    monitorMenuAccess: hasMonitorMenuAccessInTree(useAuthStore().recursiveMenuList),
   };
 });
 

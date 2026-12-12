@@ -1,17 +1,27 @@
-/** 代码区一行（含可选语法分段） */
+import type { ReLayoutToken, ReLayoutTokenKind } from "./highlight";
+
+export type { ReLayoutToken, ReLayoutTokenKind };
+
+/** 选区（锚点到焦点） */
+export interface ReLayoutCodeSelection {
+  anchorLine: number;
+  anchorColumn: number;
+  focusLine: number;
+  focusColumn: number;
+}
+
+/** 代码区一行（含可选语法分段；不传 segments 时组件按 language 自动分词） */
 export interface ReLayoutCodeLine {
   /** 行文本 */
   text: string;
-  /** 语法分段：[文本, 语义]，语义为 keyword/function/builtin/string/number/comment/decorator/property/text */
-  segments?: [string, string][];
+  /** 语法分段：[文本, 语义]，语义见 ReLayoutTokenKind */
+  segments?: ReLayoutToken[];
 }
 
-/** 缩略图里的一行：用色带宽高/透明度表达缩进与内容，不逐字渲染 */
+/** 缩略图里的一行：由分段逐词元投影得到，不再按整行估算 */
 export interface ReLayoutMapLine {
-  /** 该行色带占缩略图宽度的比例（0–1） */
-  width: number;
-  /** 色带透明度（0–1），空行更淡 */
-  alpha: number;
-  /** 色带颜色语义：text/keyword/function/builtin/string/number/comment */
-  kind?: string;
+  /** 行首缩进占缩略图宽度的比例（0–1） */
+  indent: number;
+  /** 该行每个词元的占比与语义（顺序与原文一致） */
+  tokens: { width: number; kind: ReLayoutTokenKind }[];
 }

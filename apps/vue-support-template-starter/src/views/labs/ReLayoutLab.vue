@@ -182,8 +182,11 @@ const searchFiles = computed(() => {
   return matches.length ? [{ id: 'demo-java', label: 'DebeziumPolledDirectory.java', icon: 'Coin', matches }] : []
 })
 
-function onSearchPick(_file: unknown, match: { line: number }): void {
+const activeColumn = ref(1)
+
+function onSearchPick(_file: unknown, match: { line: number; start?: number }): void {
   activeLine.value = match.line
+  activeColumn.value = (match.start ?? 0) + 1
 }
 
 /* ---------- 折叠面板 ---------- */
@@ -434,7 +437,9 @@ function onBranchAction(action: { id: string }): void {
         class="rl-lab__editor"
         :lines="codeLines"
         :active-line="activeLine"
+        :active-column="activeColumn"
         @update:active-line="(line: number) => (activeLine = line)"
+        @update:active-column="(column: number) => (activeColumn = column)"
       />
 
       <template #status-left>

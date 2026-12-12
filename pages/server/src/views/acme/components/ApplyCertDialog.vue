@@ -14,6 +14,9 @@ import {
   type AcmeCertificate,
 } from "../../../api/acmeApi";
 import { queryHosts } from "../../../api";
+import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
+import ReInputNumber from "@repo/ui/re-input-number";
 import { ReRadioGroup, ReRadioButton, ReAlert, ReFormItem, ReOption, ReDivider } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
@@ -136,13 +139,17 @@ function fillSshFromHost(hostId: number): void {
 }
 
 function resetForm(): void {
+  // initData（从既有证书「重新申请」进入时）：字段以原证书为准，避免 failed/revoked 只能删除后从零重建
+  const init = props.initData;
   Object.assign(form, {
-    acmeAccountId: undefined,
-    primaryDomain: props.host?.domain ?? "",
-    sanDomains: [],
-    challengeType: "HTTP-01",
-    deployMode: props.host ? "ssh" : "manual",
-    webrootPath: "/var/www/html",
+    acmeAccountId: init?.acmeAccountId ?? undefined,
+    primaryDomain: init?.acmeCertPrimaryDomain ?? (props.host?.domain ?? ""),
+    sanDomains: init?.acmeCertSan
+      ? String(init.acmeCertSan).split(",").map(s => s.trim()).filter(Boolean)
+      : [],
+    challengeType: init?.acmeCertChallengeType || "HTTP-01",
+    deployMode: init?.acmeCertDeployMode || (props.host ? "ssh" : "manual"),
+    webrootPath: init?.acmeCertWebrootPath || "/var/www/html",
     sshHost: props.host?.domain ?? "",
     sshPort: props.host?.port || 22,
     sshUsername: props.host?.username ?? "",
@@ -251,19 +258,19 @@ const showEabTip = computed(() => {
       </ReAlert>
 
       <ReFormItem label="ACME 账户" required>
-        <el-select v-model="form.acmeAccountId" filterable placeholder="请选择 ACME 账户" style="width:100%" :loading="accountLoading">
+        <ReSelect v-model="form.acmeAccountId" filterable placeholder="请选择 ACME 账户" style="width:100%" :loading="accountLoading">
           <ReOption v-for="a in accounts" :key="a.acmeAccountId" :value="a.acmeAccountId!" :label="`${a.acmeAccountEmail} · ${serverLabel(a.acmeAccountServer)}`" />
-        </el-select>
+        </ReSelect>
         <div v-if="showEabTip" class="field-hint">该 ACME 服务商需要 EAB 凭证，请在账户设置中补齐。</div>
       </ReFormItem>
 
       <ReFormItem label="主域名" required>
-        <el-input v-model="form.primaryDomain" placeholder="example.com 或 *.example.com" />
+        <ReInput v-model="form.primaryDomain" placeholder="example.com 或 *.example.com" />
         <div class="field-hint">通配符域名仅支持 DNS-01 验证。</div>
       </ReFormItem>
 
       <ReFormItem label="备用域名">
-        <el-select v-model="form.sanDomains" multiple filterable allow-create default-first-option placeholder="输入域名后回车，可添加多个 SAN" style="width:100%" />
+        <ReSelect v-model="form.sanDomains" multiple filterable allow-create default-first-option placeholder="输入域名后回车，可添加多个 SAN" style="width:100%" />
       </ReFormItem>
 
       <ReFormItem label="验证类型" required>
@@ -281,7 +288,7 @@ const showEabTip = computed(() => {
       <template v-if="form.challengeType === 'HTTP-01' && form.deployMode !== 'manual'">
         <ReDivider content-position="left">Webroot 验证文件目录</ReDivider>
         <ReFormItem label="Webroot 路径">
-          <el-input v-model="form.webrootPath" placeholder="/var/www/html" />
+          <ReInput v-model="form.webrootPath" placeholder="/var/www/html" />
           <div class="field-hint">系统会在该目录下创建 <code>/.well-known/acme-challenge/</code> 验证文件。</div>
         </ReFormItem>
       </template>
@@ -289,7 +296,7 @@ const showEabTip = computed(() => {
       <template v-if="form.challengeType === 'HTTP-01' && form.deployMode === 'ssh'">
         <ReDivider content-position="left">SSH 远程部署</ReDivider>
         <ReFormItem label="部署主机" required>
-          <el-select
+          <ReSelect
             v-model="hostSelectValue"
             filterable
             clearable
@@ -304,7 +311,7 @@ const showEabTip = computed(() => {
               :value="hostKey(h)!"
               :label="hostOptionLabel(h)"
             />
-          </el-select>
+          </ReSelect>
           <div class="field-hint">
             选择主机后，SSH 地址、端口与登录凭据由系统按该主机的登录身份自动使用，无需重复填写。
           </div>
@@ -327,22 +334,22 @@ const showEabTip = computed(() => {
         <!-- 未选主机：允许手工指定一台未纳管的机器 -->
         <template v-if="!selectedHost">
           <ReFormItem label="服务器地址">
-            <el-input v-model="form.sshHost" placeholder="IP 或域名" />
+            <ReInput v-model="form.sshHost" placeholder="IP 或域名" />
           </ReFormItem>
           <ReFormItem label="SSH 端口">
-            <el-input-number v-model="form.sshPort" :min="1" :max="65535" style="width:180px" />
+            <ReInputNumber v-model:modelValue="form.sshPort" :min="1" :max="65535" style="width:180px" />
           </ReFormItem>
           <ReFormItem label="用户名">
-            <el-input v-model="form.sshUsername" placeholder="SSH 用户名" />
+            <ReInput v-model="form.sshUsername" placeholder="SSH 用户名" />
           </ReFormItem>
           <ReFormItem label="密码">
-            <el-input v-model="form.sshPassword" type="password" show-password placeholder="SSH 密码" />
+            <ReInput v-model="form.sshPassword" type="password" show-password placeholder="SSH 密码" />
           </ReFormItem>
         </template>
       </template>
 
       <ReFormItem label="备注">
-        <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="可选" />
+        <ReInput v-model="form.remark" type="textarea" :rows="2" placeholder="可选" />
       </ReFormItem>
     </el-form>
 

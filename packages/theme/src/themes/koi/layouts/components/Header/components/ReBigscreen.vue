@@ -8,18 +8,17 @@
 -->
 <template>
   <el-tooltip :content="$t('header.bigscreen')" placement="bottom" :show-after="300">
-    <div
+    <button
+      type="button"
       class="bigscreen-trigger"
-      role="button"
-      tabindex="0"
+      aria-haspopup="dialog"
+      :aria-expanded="visible"
       :aria-label="$t('header.bigscreen')"
       @click="open"
-      @keydown.enter.prevent="open"
-      @keydown.space.prevent="open"
     >
       <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
       <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
-    </div>
+    </button>
   </el-tooltip>
 
   <ReDialog
@@ -32,28 +31,65 @@
   >
     <div class="bigscreen-stage">
       <component :is="page" v-if="page" />
-      <div v-else-if="loading" class="bigscreen-stage__state" role="status">正在加载大屏…</div>
+      <div
+        v-else-if="loading"
+        class="bigscreen-stage__state bigscreen-stage__skeleton"
+        role="status"
+        aria-live="polite"
+      >
+        <div class="bigscreen-skeleton__head" aria-hidden="true">
+          <span class="bigscreen-skeleton__line bigscreen-skeleton__line--title" />
+          <span class="bigscreen-skeleton__line bigscreen-skeleton__line--sub" />
+        </div>
+        <div class="bigscreen-skeleton__body" aria-hidden="true">
+          <span class="bigscreen-skeleton__card" />
+          <span class="bigscreen-skeleton__card" />
+          <span class="bigscreen-skeleton__card" />
+          <span class="bigscreen-skeleton__stage" />
+        </div>
+        <span class="bigscreen-stage__loading-text">正在加载大屏…</span>
+      </div>
       <div v-else-if="error" class="bigscreen-stage__state bigscreen-stage__state--error" role="alert">
         <span>{{ error }}</span>
-        <button v-if="canRetry" type="button" class="bigscreen-stage__retry" @click="open">重试</button>
+        <ReButton
+          v-if="canRetry"
+          layout="square"
+          icon="Refresh"
+          tip="重试"
+          aria-label="重试"
+          @click="open"
+        />
+      </div>
+      <!-- 已加载展厅后再次请求失败时保留展厅本体，只在顶部给出错误条，不整块换成错误页 -->
+      <div v-if="page && error" class="bigscreen-stage__banner" role="alert">
+        <span>{{ error }}</span>
+        <ReButton
+          v-if="canRetry"
+          layout="square"
+          icon="Refresh"
+          tip="重试"
+          aria-label="重试"
+          @click="open"
+        />
       </div>
     </div>
   </ReDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch, type Component } from "vue";
+import { ref, shallowRef, watch, type Component } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
+import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
-import { hasMonitorMenuAccess } from "./headerPermissions";
+import { monitorMenuAccess } from "./headerPermissions";
 
 const visible = ref(false);
 const loading = ref(false);
 const error = ref("");
 const canRetry = ref(false);
 const page = shallowRef<Component>();
-const monitorMenuAccess = computed(() => hasMonitorMenuAccess());
 
+// 弹层打开期间权限被吊销 → 立即关弹层（条目侧 enabled 同步消失，口径一致）。
 watch(monitorMenuAccess, (allowed) => {
   if (!allowed) visible.value = false;
 });
@@ -66,7 +102,7 @@ watch(monitorMenuAccess, (allowed) => {
 function open(): void {
   if (!monitorMenuAccess.value) return;
   visible.value = true;
-  if (page.value || loading.value) return;
+  if (loading.value) return;
   const load = readHeaderBigscreenLoader();
   if (!load) {
     error.value = "当前应用未注册大屏页面";
@@ -98,6 +134,8 @@ function open(): void {
   width: 36px;
   height: 36px;
   margin: 0 2px;
+  padding: 0;
+  border: 0;
   cursor: pointer;
   color: var(--text-secondary);
   background: transparent;
@@ -110,12 +148,18 @@ function open(): void {
     background: var(--bg-hover);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: -2px;
+  }
+
   &:active {
     transform: scale(0.94);
   }
 }
 
 .bigscreen-stage {
+  position: relative;
   height: calc(100vh - 14rem);
   min-height: 24rem;
   overflow: auto;
@@ -136,12 +180,76 @@ function open(): void {
   }
 }
 
-.bigscreen-stage__retry {
-  padding: 0.35rem 0.8rem;
-  color: var(--brand-500);
-  cursor: pointer;
-  background: var(--bg-hover);
-  border: 1px solid var(--border-primary);
+.bigscreen-stage__skeleton {
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 1.25rem;
+  gap: 1rem;
+}
+
+.bigscreen-skeleton__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bigscreen-skeleton__line {
+  display: block;
   border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+
+  &--title {
+    width: 12rem;
+    height: 1.15rem;
+  }
+
+  &--sub {
+    width: 20rem;
+    height: 0.8rem;
+  }
+}
+
+.bigscreen-skeleton__body {
+  display: grid;
+  grid-template-columns: 15rem 1fr;
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.bigscreen-skeleton__card {
+  display: block;
+  min-height: 3.5rem;
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
+}
+
+.bigscreen-skeleton__stage {
+  display: block;
+  min-height: 12rem;
+  border-radius: var(--radius-lg);
+  background: var(--bg-fill);
+}
+
+.bigscreen-stage__loading-text {
+  align-self: center;
+  font-size: 0.8rem;
+}
+
+.bigscreen-stage__banner {
+  position: absolute;
+  inset: 0.75rem 0.75rem auto;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--el-color-danger);
+  font-size: 0.85rem;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-primary);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
 }
 </style>

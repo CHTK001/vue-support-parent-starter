@@ -6,7 +6,10 @@ import { getCertDetail, certStatusInfo, serverLabel, type AcmeCertificateDetail 
 import { ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReProgress from "@repo/ui/re-progress";
+import { message } from "@repo/core";
 import ReSkeleton from "@repo/ui/re-skeleton";
+import ReProgress from "@repo/ui/re-progress";
 
 const props = defineProps<{
   modelValue: boolean;
@@ -17,6 +20,12 @@ const emit = defineEmits<{
   "update:modelValue": [value: boolean];
   /** 详情内状态从「进行中」流转到终态后，通知列表静默刷新 */
   refresh: [];
+  /** 详情底栏「重新验证」 */
+  retry: [certId: number];
+  /** 详情底栏「续签」 */
+  renew: [certId: number];
+  /** 详情底栏「重新申请」（以本证书为模板新建申请） */
+  reapply: [certId: number];
 }>();
 
 const dialogVisible = computed({
@@ -82,6 +91,37 @@ onBeforeUnmount(() => {
 });
 
 const status = computed(() => certStatusInfo(detail.value?.certificate?.acmeCertStatus));
+
+/** 重新验证适用状态：与后端一致（validating / pending / failed），其余终态不给入口 */
+const RETRYABLE_STATUSES = ["validating", "pending", "failed"];
+const canRetry = computed(() => RETRYABLE_STATUSES.includes(detail.value?.certificate?.acmeCertStatus ?? ""));
+
+/** 重新申请适用状态：失败/已吊销/已过期以原证书为模板新建一张；有效证书走续签不走这里 */
+const REAPPLY_STATUSES = ["failed", "revoked", "expired"];
+const canReapply = computed(() => REAPPLY_STATUSES.includes(detail.value?.certificate?.acmeCertStatus ?? ""));
+
+/** 续签仅 valid */
+const canRenew = computed(() => detail.value?.certificate?.acmeCertStatus === "valid");
+
+/** 部署方式中文 */
+const deployModeLabel = computed(() => {
+  switch (detail.value?.certificate?.acmeCertDeployMode) {
+    case "local": return "本机部署";
+    case "ssh": return "SSH 远程部署";
+    case "manual": return "手动部署";
+    default: return detail.value?.certificate?.acmeCertDeployMode || "—";
+  }
+});
+
+/** 部署目标（webroot 路径 / SSH 主机由后端 webroot 字段与证书部署模式共同决定；地址未落库时只显示路径口径） */
+const deployTargetText = computed(() => {
+  const c = detail.value?.certificate;
+  if (!c) return "";
+  if (c.acmeCertWebrootPath) return c.acmeCertWebrootPath;
+  if (c.acmeCertDeployMode === "local") return "本机 Webroot";
+  if (c.acmeCertDeployMode === "ssh") return "SSH 远程部署（按申请时主机）";
+  return "";
+});
 
 const sanCount = computed(() => {
   const san = detail.value?.certificate?.acmeCertSan;
@@ -158,11 +198,21 @@ function progressPercent(): number {
             <div class="ic-value">{{ detail.certificate.acmeCertChallengeType || "—" }}</div>
             <div class="ic-extra">{{ detail.account ? serverLabel(detail.account.acmeAccountServer) : "" }}</div>
           </div>
+          <div class="info-card">
+            <div class="ic-label">部署方式</div>
+            <div class="ic-value">{{ deployModeLabel }}</div>
+            <div class="ic-extra" v-if="deployTargetText">{{ deployTargetText }}</div>
+          </div>
+          <div class="info-card">
+            <div class="ic-label">计划续签</div>
+            <div class="ic-value">{{ detail.certificate.acmeCertRenewAt || "—" }}</div>
+            <div class="ic-extra">到期前由系统自动续签的计划时刻</div>
+          </div>
         </div>
 
         <div class="block">
           <div class="block-title">有效期进度</div>
-          <el-progress :percentage="progressPercent()" :stroke-width="8" />
+          <ReProgress :percentage="progressPercent()" :stroke-width="8" />
           <div class="time-line">
             <span>{{ detail.certificate.acmeCertNotBefore || "—" }}</span>
             <span>{{ detail.certificate.acmeCertNotAfter || "—" }}</span>
@@ -183,9 +233,14 @@ function progressPercent(): number {
               <ReTag size="small" :type="info.type === 'DNS-01' ? 'success' : 'primary'">{{ info.type }}</ReTag>
             </div>
             <div v-if="info.type === 'HTTP-01'" class="val-row">
-              <span class="val-label">验证地址</span>
+              <span class="val-label">验证文件</span>
               <code>http://{{ info.domain }}/.well-known/acme-challenge/{{ info.token }}</code>
-              <ReButton class="copy-btn" link type="primary" size="small" v-copy="httpVerifyUrl(info)">复制</ReButton>
+              <ReButton class="copy-btn" link type="primary" size="small" v-copy="httpVerifyUrl(info)">复制地址</ReButton>
+            </div>
+            <div v-if="info.type === 'HTTP-01' && info.httpContent" class="val-row">
+              <span class="val-label">文件内容</span>
+              <code>{{ info.httpContent }}</code>
+              <ReButton class="copy-btn" link type="primary" size="small" v-copy="info.httpContent">复制内容</ReButton>
             </div>
             <div v-else-if="info.type === 'DNS-01'" class="val-row">
               <span class="val-label">DNS 记录</span>
@@ -255,7 +310,6 @@ function progressPercent(): number {
             :layout-table="{ minHeight: 0 }"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
           >
-            <ReTableColumn prop="acmeOrderId" label="ID" width="80" />
             <ReTableColumn prop="acmeOrderStatus" label="状态" width="120">
               <template #default="{ row }">{{ row.acmeOrderStatus || "—" }}</template>
             </ReTableColumn>
@@ -263,6 +317,20 @@ function progressPercent(): number {
             <ReTableColumn prop="updateTime" label="更新时间" width="170" />
           </ReTable>
         </div>
+      </div>
+    </template>
+
+    <!-- 详情底栏操作：与列表行操作同源。可见性按状态收敛 ——
+         valid 才续签；validating/pending/failed 才重新验证；failed/revoked/expired 才重新申请。
+         操作走父页统一入口（续签/重试在父页触发后本弹窗静默轮询接管刷新）。 -->
+    <template #footer>
+      <div class="detail-footer">
+        <span class="detail-footer__hint">{{ detail?.certificate?.acmeCertPrimaryDomain ?? "" }}</span>
+        <span class="detail-footer__spacer" />
+        <ReButton v-if="canRetry" @click="emit('retry', props.certId!)">重新验证</ReButton>
+        <ReButton v-if="canReapply" @click="emit('reapply', props.certId!)">重新申请</ReButton>
+        <ReButton v-if="canRenew" type="primary" @click="emit('renew', props.certId!)">续签</ReButton>
+        <ReButton @click="dialogVisible = false">关闭</ReButton>
       </div>
     </template>
   </ReDialog>
@@ -279,25 +347,25 @@ function progressPercent(): number {
 }
 .info-card {
   padding: 12px 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background: var(--el-fill-color-lighter);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-fill);
 }
 .ic-label {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   margin-bottom: 6px;
 }
 .ic-value {
   font-size: 15px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   word-break: break-all;
 }
 .ic-extra {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 .block {
   margin-top: 18px;
@@ -305,7 +373,7 @@ function progressPercent(): number {
 .block-title {
   font-size: 13px;
   font-weight: 600;
-  color: var(--el-text-color-primary);
+  color: var(--text-primary);
   margin-bottom: 10px;
 }
 .time-line {
@@ -313,12 +381,12 @@ function progressPercent(): number {
   justify-content: space-between;
   margin-top: 6px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
 }
 .val-item {
   padding: 10px 12px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
   margin-bottom: 8px;
 }
 .val-head {
@@ -334,14 +402,14 @@ function progressPercent(): number {
   font-size: 12px;
 }
 .val-label {
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   white-space: nowrap;
   padding-top: 2px;
 }
 .val-row code {
   flex: 1;
   word-break: break-all;
-  color: var(--el-color-primary);
+  color: var(--brand-500);
 }
 /* 复制按钮：贴行尾，不随长文本换行挤压 */
 .copy-btn {
@@ -395,10 +463,28 @@ function progressPercent(): number {
   color: var(--el-color-success);
 }
 .verify-item.pass {
-  border-color: var(--el-color-success-light-5);
-  background: var(--el-color-success-light-9);
+  border-color: var(--status-success);
+  background: var(--bg-fill);
 }
 .vi-label {
   font-size: 12px;
+}
+
+/* 详情底栏：按钮右对齐（全局口径），域名在左作只读标识 */
+.detail-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.detail-footer__hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-footer__spacer {
+  flex: 1;
 }
 </style>

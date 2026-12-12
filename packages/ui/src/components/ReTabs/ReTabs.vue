@@ -454,7 +454,7 @@ function statusClass(status?: string | null): string {
   <ReTab
     v-if="isLightLayout"
     v-bind="$attrs"
-    :layout="resolvedLayout"
+    :layout="resolvedLayout === 'capsule' || resolvedLayout === 'underline' ? resolvedLayout : 'capsule'"
     :tabs="tabs"
     :model-value="modelValue"
     :nav-only="headerOnly"
@@ -465,6 +465,9 @@ function statusClass(status?: string | null): string {
       <div v-for="tab in tabs" :key="tab.name">
         <slot v-if="isMounted(tab)" :tab="tab" />
       </div>
+    </template>
+    <template v-for="name in Object.keys($slots).filter((slotName) => ![ 'default', 'tab', 'actions', 'empty' ].includes(slotName))" :key="name" #[name]="slotProps">
+      <slot :name="name" v-bind="slotProps" />
     </template>
     <template v-if="$slots.tab" #tab="slotProps"><slot name="tab" v-bind="slotProps" /></template>
   </ReTab>

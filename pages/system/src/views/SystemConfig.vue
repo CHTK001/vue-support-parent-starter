@@ -40,6 +40,7 @@ import {
 import type { SysSetting } from "../api/types";
 import { normType, typeLabel } from "../settingUtils";
 import { settingLabel } from "../settingLabels";
+import { codecDependencyError } from "../codecSettings";
 import { listAccountsCached, type AccountKind, type SysAccountBrief } from "../api/accountApi";
 import SettingValueEditor from "./components/SettingValueEditor.vue";
 import ReButton from "@repo/ui/re-button";
@@ -213,6 +214,12 @@ const SECTION_RULES: Record<string, Record<string, SectionDef>> = {
     urls: { key: "socket", title: "Socket 连接", order: 1 },
     context: { key: "socket", title: "Socket 连接", order: 1 },
     protocol: { key: "socket", title: "Socket 连接", order: 1 },
+    CodecRequestOpen: { key: "transport-security", title: "传输安全", order: 2 },
+    CodecResponseOpen: { key: "transport-security", title: "传输安全", order: 2 },
+    CodecTraceOpen: { key: "transport-security", title: "传输安全", order: 2 },
+    CodecSniffOpen: { key: "transport-security", title: "传输安全", order: 2 },
+    CodecType: { key: "transport-security", title: "传输安全", order: 2 },
+    ApiSignOpen: { key: "transport-security", title: "传输安全", order: 2 },
   },
   userAgreement: {
     title: { key: "version", title: "版本信息", order: 1 },
@@ -514,6 +521,13 @@ function discardAll() {
 /** 批量保存全部脏行（updateBatch），成功后重拉以同步版本号 */
 async function saveAll() {
   if (!dirtyRows.value.length || savingAll.value) return;
+  // 响应加密依赖请求加密（材料来自请求侧协商），单独打开响应开关后端不产出信封，
+  // 必须在保存前显式拦截而不是静默落库假生效。判定基于保存后的全量值。
+  const depErr = codecDependencyError(allSettings.value);
+  if (depErr) {
+    message.error(depErr);
+    return;
+  }
   savingAll.value = true;
   try {
     await updateBatchSetting(dirtyRows.value);

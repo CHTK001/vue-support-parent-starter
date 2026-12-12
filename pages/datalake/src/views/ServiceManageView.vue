@@ -18,6 +18,7 @@ const services = ref<DlService[]>([]);
 const bootstrapped = ref(false);
 const liveRuntime = ref<Map<string, DlService["runtime"]>>(new Map());
 const liveAt = ref("");
+const streamFailed = ref(false);
 let stream: EventSource | undefined;
 const loading = ref(false);
 const loadError = ref("");
@@ -118,12 +119,14 @@ function openStream(): void {
         if (item?.id) next.set(item.id, item.runtime);
       }
       liveRuntime.value = next;
+      streamFailed.value = false;
       liveAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
     } catch {
       // 单帧解析失败不影响后续帧
     }
   });
   stream.onerror = () => {
+    streamFailed.value = true;
     liveAt.value = "";
     closeStream();
   };
@@ -146,8 +149,9 @@ onUnmounted(() => closeStream());
   <div class="dl-service-manage data-workspace data-console" :class="{ 'is-embedded': embedded }" :aria-busy="loading">
     <div class="workspace-tools">
       <span class="workspace-tools__subject">服务管理<small>一个服务 = 采集器 + 一条管线 + 订阅；启停即采集器实例生命周期</small></span>
-      <span v-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
-      <span v-else class="dl-sm-live dl-sm-live--off" role="status">实时推送已断开</span>
+      <span v-if="streamFailed" class="dl-sm-live dl-sm-live--off" role="status">实时推送已断开</span>
+      <span v-else-if="liveAt" class="dl-sm-live" role="status">实时 · {{ liveAt }}</span>
+      <span v-else class="dl-sm-live" role="status">正在连接实时推送…</span>
       <ElInput v-model="keyword" class="dl-sm-keyword" clearable placeholder="搜服务名 / ID / 管线" aria-label="搜索服务" />
       <ElSelect v-model="runningFilter" class="dl-sm-state" clearable placeholder="运行态" aria-label="运行态筛选">
         <ElOption label="运行中" value="running" />

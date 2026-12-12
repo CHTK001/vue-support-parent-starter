@@ -1434,16 +1434,13 @@ onMounted(() => {
       <div class="pay-methods" :aria-busy="cLoading">
         <div class="pay-methods-context">
           <div>
-            <strong>{{ channelMerchant?.merchantName }}</strong
-            ><span class="pay-form-tip"
-              >选择支付方式配置收款参数，再启用渠道。</span
-            >
+            <strong>{{ channelMerchant?.merchantName }}</strong>
           </div>
           <ReButton
             layout="square"
             icon="Refresh"
             aria-label="刷新支付方式"
-            tip="刷新"
+            tip="刷新支付方式（选择支付方式配置收款参数，再启用渠道）"
             :loading="cLoading"
             @click="loadChannels"
           />
@@ -1859,18 +1856,20 @@ onMounted(() => {
         <section class="pay-config-section pay-config-section--channels">
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">支付方式</span>
-            <ReButton
-              layout="square"
-              type="primary"
-              icon="CreditCard"
-              aria-label="管理支付方式"
-              tip="管理支付方式"
-              @click="openMerchantChannels"
-            />
+            <el-tooltip
+              placement="top"
+              content="为该商户配置支付渠道；钱包开关与限额在钱包支付内维护。通知地址依次使用订单请求、渠道、商户默认值，最后由全局基址与后端固定路径生成。"
+            >
+              <ReButton
+                layout="square"
+                type="primary"
+                icon="CreditCard"
+                aria-label="管理支付方式"
+                tip="管理支付方式（钱包开关与限额在钱包支付内维护）"
+                @click="openMerchantChannels"
+              />
+            </el-tooltip>
           </div>
-          <p class="pay-config-hint">
-            为该商户配置支付渠道；钱包开关与限额在钱包支付内维护。通知地址依次使用订单请求、渠道、商户默认值，最后由全局基址与后端固定路径生成。
-          </p>
         </section>
       </div>
     </ReDrawer>
@@ -2138,9 +2137,6 @@ onMounted(() => {
             aria-label="沙箱模式"
           />
         </ReFormItem>
-        <p v-if="channelForm.channelType === 'WALLET'" class="pay-form-tip">
-          钱包支付无需第三方密钥。钱包开关和限额在当前钱包支付卡片维护。
-        </p>
         <ReFormItem
           v-if="channelForm.channelType !== 'WALLET'"
           label="回调地址"

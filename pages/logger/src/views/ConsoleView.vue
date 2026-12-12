@@ -33,6 +33,9 @@ import LevelTag from "../components/LevelTag.vue";
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
+import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
+import ReSwitch from "@repo/ui/re-switch";
 
 /** 缓冲上限：超出丢弃最旧 */
 const MAX_BUFFER = 1000;
@@ -355,7 +358,7 @@ onBeforeUnmount(() => {
     <div class="logger-card console-toolbar">
       <div class="toolbar-field">
         <span class="field-label">级别</span>
-        <el-select
+        <ReSelect
           v-model="levelFilter"
           multiple
           collapse-tags
@@ -366,38 +369,38 @@ onBeforeUnmount(() => {
           class="field-wide"
         >
           <ReOption v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />
-        </el-select>
+        </ReSelect>
       </div>
       <div class="toolbar-field">
         <span class="field-label">应用</span>
-        <el-select v-model="appFilter" clearable filterable placeholder="全部应用" class="field-mid">
+        <ReSelect v-model="appFilter" clearable filterable placeholder="全部应用" class="field-mid">
           <ReOption v-for="app in appOptions" :key="app" :label="app" :value="app" />
-        </el-select>
+        </ReSelect>
       </div>
       <div class="toolbar-field">
         <span class="field-label">实例</span>
-        <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" class="field-mid">
+        <ReSelect v-model="instanceFilter" clearable filterable placeholder="全部实例" class="field-mid">
           <ReOption v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
-        </el-select>
+        </ReSelect>
       </div>
       <div class="toolbar-field">
         <span class="field-label">关键字</span>
-        <el-input v-model="keyword" clearable placeholder="服务端过滤：消息 / logger" class="field-wide" />
+        <ReInput v-model="keyword" clearable placeholder="服务端过滤：消息 / logger" class="field-wide" />
       </div>
       <div class="toolbar-field toolbar-switch">
-        <el-switch v-model="errorOnly" />
+        <ReSwitch v-model="errorOnly" />
         <span class="field-label">仅看 ERROR</span>
       </div>
       <div class="toolbar-field toolbar-switch">
-        <el-switch v-model="autoScroll" />
+        <ReSwitch v-model="autoScroll" />
         <span class="field-label">自动滚动</span>
       </div>
       <div class="toolbar-field toolbar-switch">
-        <el-switch v-model="errorAlert" />
+        <ReSwitch v-model="errorAlert" />
         <span class="field-label">ERROR 提醒</span>
       </div>
       <div v-if="errorAlert" class="toolbar-field toolbar-switch">
-        <el-switch v-model="soundAlert" />
+        <ReSwitch v-model="soundAlert" />
         <span class="field-label">提示音</span>
       </div>
       <div class="toolbar-actions">

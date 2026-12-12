@@ -3,7 +3,7 @@
  */
 import type { App, Plugin } from "vue";
 import ReTabs from "./ReTabs.vue";
-import type { ReTabsContextItem, ReTabsItem } from "./types";
+import type { ReTabsContextItem, ReTabsItem, ReTabsLayout } from "./types";
 
 const plugin: Plugin = {
   install(app: App) {

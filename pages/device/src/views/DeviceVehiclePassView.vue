@@ -1,6 +1,6 @@
 <template>
   <div class="dvp">
-    <!-- 概览指标 -->
+    <!-- 概览指标：统计口径与分页列表共用同一筛选（后端 /barrier/pass/stats），不随页码/每页条数变化 -->
     <section class="dvp-kpis">
       <ReStatCard
         v-for="k in kpis"
@@ -11,6 +11,12 @@
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
+        :class="{ 'dvp-kpi--clickable': k.clickable }"
+        tabindex="0"
+        role="button"
+        :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
+        @click="k.clickable && applyKpiDrill(k.key)"
+        @keyup.enter="k.clickable && applyKpiDrill(k.key)"
       />
     </section>
 
@@ -175,6 +181,9 @@ const rows = ref<VehicleRow[]>([])
 const total = ref(0)
 const exporting = ref(false)
 const devices = ref<DeviceIndexItem[]>([])
+/** 筛选统计（总数/入场/出场/涉及车闸）：与分页列表同一套筛选条件，用户可感知；旧后端 404 时回退当前页口径并明示 */
+const passStats = ref<{ total: number; inCount: number; outCount: number; gateCount: number } | null>(null)
+const statsFromBackend = ref(false)
 
 /** ReTable 实例：写入 / 导出后回读当前查询 */
 const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
@@ -283,44 +292,57 @@ const rangeLabel = computed(() => {
   return '不限时间'
 })
 
-const inCount = computed(() => rows.value.filter((r) => r.direction === 'in').length)
-const outCount = computed(() => rows.value.filter((r) => r.direction === 'out').length)
-const gateCount = computed(() => new Set(rows.value.map((r) => r.gateId).filter(Boolean)).size)
+const inCount = computed(() => passStats.value?.inCount ?? rows.value.filter((r) => r.direction === 'in').length)
+const outCount = computed(() => passStats.value?.outCount ?? rows.value.filter((r) => r.direction === 'out').length)
+const gateCount = computed(
+  () => passStats.value?.gateCount ?? new Set(rows.value.map((r) => r.gateId).filter(Boolean)).size,
+)
 
 const kpis = computed(() => [
   {
     key: 'total',
     title: '过车记录',
-    value: total.value,
+    value: passStats.value?.total ?? total.value,
     desc: lastQueryAt.value ? `查询于 ${lastQueryAt.value}` : '尚未查询',
     icon: Van,
     iconColor: 'var(--el-color-primary)',
+    clickable: false,
   },
   {
     key: 'in',
     title: '入场',
     value: inCount.value,
-    desc: '当前页 · 方向 = in',
+    desc: statsFromBackend.value ? '方向 = in · 点击筛选' : '当前页 · 方向 = in',
     icon: Van,
     iconColor: 'var(--el-color-success)',
+    clickable: true,
   },
   {
     key: 'out',
     title: '出场',
     value: outCount.value,
-    desc: '当前页 · 方向 = out',
+    desc: statsFromBackend.value ? '方向 = out · 点击筛选' : '当前页 · 方向 = out',
     icon: Van,
     iconColor: 'var(--el-color-warning)',
+    clickable: true,
   },
   {
     key: 'gate',
     title: '涉及车闸',
     value: gateCount.value,
-    desc: '当前页去重车闸数',
+    desc: statsFromBackend.value ? '筛选内去重车闸数' : '当前页去重车闸数',
     icon: Coin,
     iconColor: 'var(--el-color-info)',
+    clickable: false,
   },
 ])
+
+/** KPI 下钻：入场/出场卡点击即按对应方向筛选，再次点击同一卡取消方向筛选 */
+function applyKpiDrill(key: string): void {
+  const next = searchModel.value.direction === key ? '' : key
+  searchModel.value.direction = next === 'in' || next === 'out' ? next : ''
+  void refreshPassStats()
+}
 
 /** 日期补 00:00:00 / 23:59:59：ReSearch 的日期区间只给日期 */
 function dayStart(value: string): string {
@@ -376,14 +398,37 @@ async function loadPage({ page, pageSize }: ReTableLoadParams): Promise<RePageRe
     rows.value = list.map(toRow)
     total.value = res.total ?? rows.value.length
     lastQueryAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    void refreshPassStats()
     return { total: total.value, records: rows.value as unknown as Array<Record<string, unknown>> }
   } catch (e: unknown) {
-    rows.value = []
-    total.value = 0
+    // 失败不清空上一次有效列表（仅置错误态）；仅当尚无成功数据时保持空表
+    const hasPrev = rows.value.length > 0 || total.value > 0
+    if (!hasPrev) {
+      rows.value = []
+      total.value = 0
+    }
     loadError.value = errText(e)
-    return { total: 0, records: [] }
+    return { total: total.value, records: rows.value as unknown as Array<Record<string, unknown>> }
   } finally {
     loading.value = false
+  }
+}
+
+/** 按当前筛选刷新统计卡（与分页同一套 tableParams）；旧后端未部署 stats 时回退当前页口径并明示 */
+async function refreshPassStats(): Promise<void> {
+  try {
+    const s = await deviceApi.vehiclePassStats({ ...tableParams.value })
+    if (!s) throw new Error('统计端点无返回')
+    passStats.value = {
+      total: Number(s.total ?? 0),
+      inCount: Number(s.inCount ?? 0),
+      outCount: Number(s.outCount ?? 0),
+      gateCount: Number(s.gateCount ?? 0),
+    }
+    statsFromBackend.value = true
+  } catch {
+    passStats.value = null
+    statsFromBackend.value = false
   }
 }
 
@@ -532,7 +577,10 @@ async function confirmRecord(): Promise<void> {
     })
     ElMessage.success('过车记录已登记')
     recordVisible.value = false
-    reloadPasses()
+    // 登记成功后按新车牌定位：清 direction 后以 plateNo 命中新行，避免旧筛选把新行筛掉
+    searchModel.value.direction = ''
+    searchModel.value.plateNo = recordForm.plateNo.trim()
+    void refreshPassStats()
   } catch (e: unknown) {
     ElMessage.error('登记失败：' + errText(e))
   } finally {
@@ -598,6 +646,14 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+/** 统计卡（入场/出场）可点击下钻：鼠标手型 + 焦点可见性（图标与颜色仍由 ReStatCard 提供） */
+.dvp-kpi--clickable {
+  cursor: pointer;
+}
+.dvp-kpi--clickable:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
 .dvp-device {
   font-weight: 500;
 }

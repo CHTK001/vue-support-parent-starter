@@ -21,8 +21,15 @@ export interface TimeShortcut {
 }
 
 /** 记录页通用快捷项：就近时段最常用 */
+/** 记录页通用快捷项：今日 / 近 7 天 / 近 30 天（五页共用，与门禁默认“今日”口径一致） */
 export const TIME_SHORTCUTS: TimeShortcut[] = [
-  { text: '近 1 小时', value: () => [new Date(Date.now() - 3600 * 1000), new Date()] },
-  { text: '近 24 小时', value: () => [new Date(Date.now() - 24 * 3600 * 1000), new Date()] },
+  {
+    text: '今日',
+    value: () => {
+      const d = new Date()
+      return [new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0), new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59)]
+    },
+  },
   { text: '近 7 天', value: () => [new Date(Date.now() - 7 * 24 * 3600 * 1000), new Date()] },
+  { text: '近 30 天', value: () => [new Date(Date.now() - 30 * 24 * 3600 * 1000), new Date()] },
 ]

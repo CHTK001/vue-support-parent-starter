@@ -47,7 +47,6 @@ import ReAlerts from "@repo/theme/koi/layouts/components/Header/components/ReAle
 import ReNoteEntry from "@repo/theme/koi/layouts/components/Header/components/ReNoteEntry.vue";
 import { hasHeaderAlertSource } from "./alertSourceRegistry";
 import { isToolbarUserEnabled } from "../toolbarPrefs";
-import { hasMonitorMenuAccess } from "./headerPermissions";
 
 /** 注册表求值上下文（避免各条目自己重复读 getConfig / 能力开关） */
 export interface HeaderItemContext {
@@ -59,6 +58,8 @@ export interface HeaderItemContext {
   message: AppConfig["message"];
   /** 业务能力是否启用（见 @repo/core BACKEND_CAPABILITIES） */
   capability: (key: string) => boolean;
+  /** 当前用户是否具备「监控管理」菜单权限（由工具栏统一求值一次，条目与弹层共用） */
+  monitorMenuAccess: boolean;
 }
 
 /** 一条顶栏条目 */
@@ -123,8 +124,9 @@ export const HEADER_ITEMS: readonly HeaderItemDef[] = [
     key: "bigscreen",
     component: ReBigscreen,
     collapsible: false,
-    // 部署侧开关与当前用户实际可见的「监控管理」菜单共同决定入口显隐。
-    enabled: (ctx) => !!ctx.bigscreen?.enable && hasMonitorMenuAccess(),
+    // 部署侧开关与当前用户实际可见的「监控管理」菜单共同决定入口显隐；
+    // 权限在工具栏上下文统一求值一次（见 ReToolbar 的 itemContext），不在此重复遍历。
+    enabled: (ctx) => !!ctx.bigscreen?.enable && !!ctx.monitorMenuAccess,
   },
   {
     key: "timer",

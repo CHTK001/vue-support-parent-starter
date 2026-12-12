@@ -3,6 +3,7 @@
  * 统计概览：GET /v2/logger/stats/stream 完整快照（指标前置）。
  * - KPI 仪表带：日志总量 / 峰值吞吐 / 错误占比 / 上榜 Logger；
  * - 吞吐趋势：轻量 SVG 面积折线（渐变填充 + 网格线 + Y 轴刻度 + 悬浮取值，不引图表库）；
+ *   后端 eps 为「近 1 小时按分钟」计数，口径标注为「条/分钟」，不是每秒速率；
  * - 级别分布：水平条形（按 --log-level-* 着色），点击下钻检索页；
  * - Top Logger：全宽榜单（比例条 + 占比），点击下钻检索页；
  * - 支持按应用 / 实例过滤；统计变化由服务端完整快照 SSE 推送，手动刷新只用于立即校准。
@@ -15,8 +16,12 @@ import { goSearch } from "../utils/navigation";
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
+import ReErrorState from "@repo/ui/re-error-state";
+import ReSelect from "@repo/ui/re-select";
 
 const stats = ref<LoggerStats | null>(null);
+/** 首载是否完成（含失败）：完成前不展示任何 KPI，避免把“未取到”显示成 0 */
+const bootstrapped = ref(false);
 const loading = ref(true);
 const appInfos = ref<LoggerAppInfo[]>([]);
 const appFilter = ref("");
@@ -83,8 +88,8 @@ const EPS_PAD_L = 46;
 const EPS_GRID_FS = [0.25, 0.5, 0.75];
 const EPS_GRID_YS = EPS_GRID_FS.map((f) => Number((EPS_PAD + (EPS_H - EPS_PAD * 2) * f).toFixed(1)));
 
-const epsMax = computed(() => Math.max(1, ...epsPoints.value.map((p) => p.value)));
-const epsTotal = computed(() => epsPoints.value.reduce((sum, p) => sum + p.value, 0));
+const epsMax = computed(() => (bootstrapped.value && stats.value ? Math.max(0, ...epsPoints.value.map((p) => p.value)) : 0));
+const epsTotal = computed(() => (bootstrapped.value && stats.value ? epsPoints.value.reduce((sum, p) => sum + p.value, 0) : 0));
 
 /** 折线各点像素坐标（折线 / 面积 / 悬浮命中区共用同一映射） */
 const epsCoords = computed(() => {
@@ -128,22 +133,26 @@ const hoverTip = computed<{ x: number; y: number; text: string } | null>(() => {
   return {
     x: (coord.x / EPS_W) * 100,
     y: (coord.y / EPS_H) * 100,
-    text: `${tsText} · ${fmtNum(point.value)} eps`,
+    text: `${tsText} · ${fmtNum(point.value)} 条/分钟`,
   };
 });
 
-/** 日志总量：优先后端 total，缺省时按级别分布求和 */
+/** 日志总量：优先后端 total，缺省时按级别分布求和；首载完成前不算数，避免 0 冒充真值 */
 const totalCount = computed(() => {
-  if (typeof stats.value?.total === "number") return stats.value.total;
+  if (!bootstrapped.value || !stats.value) return 0;
+  if (typeof stats.value.total === "number") return stats.value.total;
   return levelBars.value.reduce((sum, bar) => sum + bar.count, 0);
 });
 
-const errorCount = computed(() => levelBars.value.find((bar) => bar.lv === "ERROR")?.count ?? 0);
+const errorCount = computed(() => (bootstrapped.value && stats.value ? levelBars.value.find((bar) => bar.lv === "ERROR")?.count ?? 0 : 0));
 
 const errorShare = computed(() => {
   const total = totalCount.value;
   return total > 0 ? ((errorCount.value / total) * 100).toFixed(1) : "0.0";
 });
+
+/** 是否已有真实快照（区分首载失败与确为空） */
+const hasSnapshot = computed(() => bootstrapped.value && stats.value !== null);
 
 const topLoggers = computed(() => {
   const list = (stats.value?.topLoggers ?? []).map((item) => ({
@@ -219,6 +228,7 @@ function restartStatsStream(): void {
     && appFilter.value === requestedApp && instanceFilter.value === requestedInstance;
   statsReqSeq++;
   stats.value = null;
+  bootstrapped.value = false;
   loading.value = true;
   statsStreamError.value = "";
   stopStatsStream = openStatsStream({
@@ -229,12 +239,14 @@ function restartStatsStream(): void {
       // Invalidate an older in-flight /stats response so it cannot replace this newer snapshot.
       statsReqSeq++;
       stats.value = next;
+      bootstrapped.value = true;
       loading.value = false;
       statsStreamError.value = "";
     },
     onStatsError: (message) => {
       if (!isCurrent()) return;
       statsStreamError.value = message || "统计快照暂不可用";
+      bootstrapped.value = true;
       loading.value = false;
     },
     onOpen: () => { if (isCurrent()) statsStreamConnected.value = true; },
@@ -242,6 +254,7 @@ function restartStatsStream(): void {
     onError: () => {
       if (!isCurrent()) return;
       statsStreamConnected.value = false;
+      bootstrapped.value = true;
       loading.value = false;
     },
   });
@@ -258,9 +271,13 @@ async function load(): Promise<void> {
   loading.value = true;
   try {
     const next = await fetchStats(appFilter.value || undefined, instanceFilter.value || undefined);
-    if (seq === statsReqSeq) stats.value = next;
+    if (seq === statsReqSeq) {
+      stats.value = next;
+      bootstrapped.value = true;
+    }
   } catch {
-    // 错误提示由 http 层统一弹出
+    // 错误提示由 http 层统一弹出；失败只标记首载完成，不清空已有快照
+    if (seq === statsReqSeq) bootstrapped.value = true;
   } finally {
     if (seq === statsReqSeq) loading.value = false;
   }
@@ -281,12 +298,12 @@ onMounted(async () => {
   <div class="stats-view logger-scope">
     <div class="stats-toolbar logger-card">
       <div class="stats-filters">
-        <el-select v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
+        <ReSelect v-model="appFilter" clearable filterable placeholder="全部应用" style="width: 180px">
           <ReOption v-for="app in appOptions" :key="app" :label="app" :value="app" />
-        </el-select>
-        <el-select v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
+        </ReSelect>
+        <ReSelect v-model="instanceFilter" clearable filterable placeholder="全部实例" style="width: 200px">
           <ReOption v-for="ins in instanceOptions" :key="ins" :label="ins" :value="ins" />
-        </el-select>
+        </ReSelect>
         <span class="stats-stream-state" :class="{ 'is-live': statsStreamConnected, 'is-error': statsStreamError }" :title="statsStreamError || '统计概要来自日志中心服务端快照 SSE'">
           <span class="stats-stream-dot"></span>
           {{ statsStreamError ? "统计快照重试中…" : statsStreamConnected ? "实时统计" : "统计连接中…" }}
@@ -295,8 +312,18 @@ onMounted(async () => {
       <ReButton size="small" plain :loading="loading" @click="load">刷新</ReButton>
     </div>
 
-    <!-- KPI 仪表带：无数据按 0 展示，不显示空占位符 -->
-    <div class="stats-kpis">
+    <!-- KPI 仪表带：首载完成前显示骨架，失败显示真实错误，不把未取到显示成 0 -->
+    <div v-if="!bootstrapped" class="stats-kpis stats-kpis--loading" role="status" aria-label="统计数据加载中">
+      <div v-for="n in 4" :key="n" class="kpi-card kpi-card--skeleton"><span class="sk sk-label"></span><span class="sk sk-value"></span><span class="sk sk-sub"></span></div>
+    </div>
+    <ReErrorState
+      v-else-if="!hasSnapshot"
+      size="compact"
+      :description="statsStreamError || '统计快照暂不可用'"
+      retry-text="重试"
+      @retry="load"
+    />
+    <div v-else class="stats-kpis">
       <div class="kpi-card">
         <span class="kpi-label">日志总量</span>
         <span class="kpi-value">{{ fmtNum(totalCount) }}</span>
@@ -304,8 +331,8 @@ onMounted(async () => {
       </div>
       <div class="kpi-card">
         <span class="kpi-label">峰值吞吐</span>
-        <span class="kpi-value">{{ fmtNum(epsMax) }}<i class="kpi-unit">eps</i></span>
-        <span class="kpi-sub">区间合计 {{ fmtNum(epsTotal) }}</span>
+        <span class="kpi-value">{{ fmtNum(epsMax) }}<i class="kpi-unit">条/分钟</i></span>
+        <span class="kpi-sub">区间合计 {{ fmtNum(epsTotal) }} 条</span>
       </div>
       <div class="kpi-card">
         <span class="kpi-label">错误占比</span>
@@ -325,13 +352,14 @@ onMounted(async () => {
       <!-- 吞吐趋势（自绘 SVG 面积折线） -->
       <div class="logger-card stat-card">
         <h3 class="stat-title">
-          吞吐趋势（eps）
+          吞吐趋势（条/分钟）
           <span class="stat-chips">
             <span class="stat-chip">峰值 <b>{{ fmtNum(epsMax) }}</b></span>
             <span class="stat-chip">合计 <b>{{ fmtNum(epsTotal) }}</b></span>
           </span>
         </h3>
-        <ReEmpty v-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
+        <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
+        <ReEmpty v-else-if="epsPoints.length === 0" description="暂无数据" :image-size="60" />
         <template v-else>
           <div class="eps-wrap">
             <!-- Y 轴刻度走 HTML 层：preserveAspectRatio="none" 会拉伸 SVG 内文本，HTML 层不变形 -->
@@ -345,7 +373,7 @@ onMounted(async () => {
               :viewBox="`0 0 ${EPS_W} ${EPS_H}`"
               preserveAspectRatio="none"
               role="img"
-              aria-label="每秒日志条数趋势"
+              aria-label="每分钟日志条数趋势"
               @mouseleave="hoverIndex = null"
             >
               <defs>
@@ -427,7 +455,8 @@ onMounted(async () => {
     <!-- Top Logger 榜单（全宽） -->
     <div class="logger-card stat-card">
       <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
-      <ReEmpty v-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
+      <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
+      <ReEmpty v-else-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
       <div
         v-for="(item, index) in topLoggers"
         :key="item.logger"

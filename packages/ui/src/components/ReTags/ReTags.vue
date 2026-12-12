@@ -15,7 +15,7 @@ defineOptions({ name: "ReTags", inheritAttrs: false });
 
 const props = withDefaults(defineProps<{
   /** stack 为图标叠放；default / idea 兼容工作区页签。传 items 时默认 stack。 */
-  layout?: "stack" | "default" | "idea";
+  layout?: "stack" | "el" | "default" | "idea";
   /** 叠放标签项：每项提供 name / label，icon、active、disabled 可选。 */
   items?: ReTagsIconItem[];
   /** 方块边长，单位 px。 */
@@ -275,7 +275,7 @@ defineExpose<ReTabsExpose>({
     v-else
     ref="workspace"
     v-bind="{ ...$attrs, ...workspaceProps }"
-    :layout="layout === 'idea' ? 'idea' : 'default'"
+    :layout="layout === 'idea' ? 'idea' : 'el'"
     :aria-label="ariaLabel || '工作区页签'"
     @update:model-value="(name: string, event?: MouseEvent) => emit('update:modelValue', name, event)"
     @close="(name: string) => emit('close', name)"

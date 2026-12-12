@@ -70,6 +70,7 @@ import { settingTypeOptions, normType, typeLabel, isBooleanType, isBooleanTruthy
 import { settingLabel, THIRD_PARTY_SETTING_GROUPS } from "../settingLabels";
 import { listAccountsCached } from "../api/accountApi";
 import type { AccountKind, SysAccountBrief } from "../api/accountApi";
+import { codecDependencyError } from "../codecSettings";
 import { ReFormItem, ReOption, ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
@@ -621,6 +622,18 @@ async function handleSubmit() {
     return;
   }
   form.value.sysSettingValueType = normType(form.value.sysSettingValueType);
+  // 响应加密依赖请求加密：编辑行本身就是响应开关且值为开、而全量配置里请求开关未开时拦截，
+  // 避免把无效组合落库成「已开启」的假象。与系统配置页同一份判定。
+  if (isEdit.value) {
+    const candidate = allSettings.value.map((r) =>
+      r.sysSettingId === form.value.sysSettingId ? { ...r, sysSettingValue: form.value.sysSettingValue ?? "" } : r,
+    );
+    const depErr = codecDependencyError(candidate);
+    if (depErr) {
+      message.warning(depErr);
+      return;
+    }
+  }
   saving.value = true;
   try {
     if (isEdit.value) {
@@ -1516,6 +1529,17 @@ onMounted(() => {
           <el-select v-model="form.sysSettingValueType" class="w-full" placeholder="请选择类型">
             <ReOption v-for="o in settingTypeOptions" :key="o.value" :label="o.label" :value="o.value" />
           </el-select>
+        </ReFormItem>
+        <ReFormItem v-if="isEdit" label="当前值">
+          <!-- 值与元数据在同一弹窗：此前弹窗只有默认值，改当前值必须去系统配置页，来回找入口 -->
+          <ReInput
+            layout="modern"
+            v-model="form.sysSettingValue"
+            :type="isSensitive(form) && !editRevealSensitive ? 'password' : 'text'"
+            placeholder="当前值（留空字符串会清空该配置值）"
+            maxlength="4096"
+            show-word-limit
+          />
         </ReFormItem>
         <ReFormItem label="默认值">
           <ReInput

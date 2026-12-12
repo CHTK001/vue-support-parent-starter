@@ -2,26 +2,36 @@
 /**
  * ReLayoutMapCode —— 编辑区（行号 + 代码 + 右侧缩略图）。
  *
- * <p>复刻 Winc 编辑区几何：代码 12px、行高 18（`ViewFonts` 同比）、行号栏普通行 `--ws-*` 灰、
- * 当前行行号更亮，先前误加的左竖条与行底色随之去掉；当前行只留极淡底（对齐 `current_line`）。</p>
+ * <p>复刻 Winc 编辑区几何：代码 12px、行高 18（`ViewFonts` 同比）、行号栏普通行次要灰、
+ * 当前行行号更亮；当前行只留极淡底（对齐 `current_line`），没有左竖条。缩进参考线按
+ * 每级一条竖线绘制（Winc `draw_tree_indent_guides` 同口径）。</p>
  *
- * <p>右侧缩略图按 Winc `MINIMAP_ROW=2` 的比例表达：每逻辑行在缩略图里占 2px，用色带
- * 长度/透明度表达缩进与内容密度，可见行窗口用半透明框标出，拖动即滚动。</p>
+ * <p>语法着色：宿主传 `segments` 时逐段上色；未传时按 `language` 走本仓轻量词法
+ * （见 `highlight.ts`，无外部依赖，覆盖关键字/类型/函数/字符串/数字/注释/注解/属性）。
+ * 颜色一律走 `--ws-syntax-*` 令牌，明暗主题自动跟随。</p>
  *
- * <p>语法着色只吃宿主给的 `segments`（[文本, 语义]），颜色走 `--ws-syntax-*` 令牌；
- * 没给分段时整行用正文色。不在此内置解析器。</p>
+ * <p>右侧缩略图按分段词元真投影：每行在缩略图里占固定行高，词元按原文字符数比例
+ * 画成色段、按缩进右移；可见行窗口用半透明框标出，拖动/点击即滚动。</p>
+ *
+ * <p>选区：点击选行、Shift+点击扩展、方向键移动、Shift+方向扩展选区；选区底色走
+ * `--ws-selected`，失焦时降为 `--ws-selected-unfocused`。可编辑模式为只读以外的
+ * 文本域式编辑：宿主传 `editable` 时键盘直写并通过 `input` 回传全文行数组，
+ * 光标以单字符竖线绘制在当前列。</p>
  */
-import { computed, onBeforeUnmount, ref, watch } from "vue";
-import type { ReLayoutCodeLine, ReLayoutMapLine } from "./types";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { tokenizeLines } from "./highlight";
+import type { ReLayoutCodeLine, ReLayoutCodeSelection, ReLayoutMapLine, ReLayoutToken, ReLayoutTokenKind } from "./types";
 
 defineOptions({ name: "ReLayoutMapCode", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
-    /** 代码行（每项一行文本或分段） */
+    /** 代码行（字符串或分段行） */
     lines?: (string | ReLayoutCodeLine)[];
     /** 当前行（1 起，v-model:activeLine） */
     activeLine?: number;
+    /** 当前列（1 起，v-model:activeColumn）；未传时点击行首 */
+    activeColumn?: number;
     /** 是否显示行号 */
     showLineNumbers?: boolean;
     /** 是否显示右侧缩略图 */
@@ -34,25 +44,31 @@ const props = withDefaults(
     fontSize?: number;
     /** 行高（px），Winc 默认 18（12 × 20/13 取整） */
     lineHeight?: number;
-    /** 是否可编辑（为 true 时整区 contenteditable 并回写） */
+    /** 是否启用轻量词法着色（传 segments 时自动让位，逐行优先） */
+    language?: string;
+    /** 是否可编辑（键盘直写，input 回传全文） */
     editable?: boolean;
   }>(),
   {
     lines: () => [],
     activeLine: 1,
+    activeColumn: 1,
     showLineNumbers: true,
     minimap: true,
     minimapWidth: 72,
     minimapRowHeight: 2,
     fontSize: 12,
     lineHeight: 18,
+    language: "java",
     editable: false,
   },
 );
 
 const emit = defineEmits<{
   (e: "update:activeLine", line: number): void;
-  (e: "select-line", line: number): void;
+  (e: "update:activeColumn", column: number): void;
+  (e: "select-line", line: number, column: number): void;
+  (e: "selection-change", selection: ReLayoutCodeSelection): void;
   (e: "scroll", payload: { top: number; firstLine: number }): void;
   (e: "input", lines: string[]): void;
 }>();
@@ -63,29 +79,174 @@ function normalize(line: string | ReLayoutCodeLine): ReLayoutCodeLine {
 
 const rows = computed(() => props.lines.map(normalize));
 
-/* ---------- 点击选行 / 键盘 ---------- */
+/** 每行最终分段：宿主 segments 优先，否则轻量词法（块注释跨行状态） */
+const rowTokens = computed<ReLayoutToken[][]>(() => {
+  const texts = rows.value.map((row) => row.text);
+  const auto = props.language ? tokenizeLines(texts) : texts.map((text) => [[text || " ", "text"] as ReLayoutToken]);
+  return rows.value.map((row, index) => row.segments?.length ? row.segments : auto[index]!);
+});
 
-function selectLine(index: number): void {
-  const line = index + 1;
-  if (line !== props.activeLine) emit("update:activeLine", line);
-  emit("select-line", line);
+/* ---------- 光标与选区 ---------- */
+
+const anchor = ref<{ line: number; column: number } | null>(null);
+const focused = ref(false);
+
+const selection = computed<ReLayoutCodeSelection>(() => {
+  const a = anchor.value ?? { line: props.activeLine, column: props.activeColumn };
+  const f = { line: props.activeLine, column: props.activeColumn };
+  const [start, end] = comparePos(a, f) <= 0 ? [a, f] : [f, a];
+  return { anchorLine: a.line, anchorColumn: a.column, focusLine: f.line, focusColumn: f.column, ...{ startLine: start.line, startColumn: start.column, endLine: end.line, endColumn: end.column } } as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
+});
+
+function comparePos(a: { line: number; column: number }, b: { line: number; column: number }): number {
+  return a.line === b.line ? a.column - b.column : a.line - b.line;
+}
+
+function clampPos(line: number, column: number): { line: number; column: number } {
+  const maxLine = Math.max(1, rows.value.length);
+  const nextLine = Math.min(maxLine, Math.max(1, line));
+  const text = rows.value[nextLine - 1]?.text ?? "";
+  return { line: nextLine, column: Math.min(Math.max(1, column), text.length + 1) };
+}
+
+function setCursor(line: number, column: number, extend = false): void {
+  const pos = clampPos(line, column);
+  if (!extend) anchor.value = { ...pos };
+  else if (!anchor.value) anchor.value = { line: props.activeLine, column: props.activeColumn };
+  if (pos.line !== props.activeLine) emit("update:activeLine", pos.line);
+  if (pos.column !== props.activeColumn) emit("update:activeColumn", pos.column);
+  emit("select-line", pos.line, pos.column);
+  emit("selection-change", selection.value);
+}
+
+function columnAtPoint(event: MouseEvent, lineIndex: number): number {
+  const target = (event.target as HTMLElement).closest<HTMLElement>("[data-char]");
+  if (target?.dataset.char !== undefined) {
+    const base = Number(target.dataset.offset ?? 0);
+    const rect = target.getBoundingClientRect();
+    const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0;
+    const chars = Math.max(1, Math.round(ratio * (target.dataset.char.length || 1)));
+    return base + chars;
+  }
+  const text = rows.value[lineIndex]?.text ?? "";
+  return text.length + 1;
+}
+
+function onLineClick(event: MouseEvent, index: number): void {
+  const column = columnAtPoint(event, index);
+  setCursor(index + 1, column, event.shiftKey);
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  const index = Math.max(0, props.activeLine - 1);
+  const pos = { line: props.activeLine, column: props.activeColumn };
+  const extend = event.shiftKey;
   if (event.key === "ArrowDown") {
     event.preventDefault();
-    selectLine(Math.min(rows.value.length - 1, index + 1));
+    setCursor(pos.line + 1, pos.column, extend);
   } else if (event.key === "ArrowUp") {
     event.preventDefault();
-    selectLine(Math.max(0, index - 1));
+    setCursor(pos.line - 1, pos.column, extend);
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    setCursor(pos.line, pos.column + 1, extend);
+  } else if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    setCursor(pos.line, pos.column - 1, extend);
   } else if (event.key === "Home") {
     event.preventDefault();
-    selectLine(0);
+    setCursor(pos.line, 1, extend);
   } else if (event.key === "End") {
     event.preventDefault();
-    selectLine(rows.value.length - 1);
+    const text = rows.value[pos.line - 1]?.text ?? "";
+    setCursor(pos.line, text.length + 1, extend);
+  } else if (event.key === "Enter" && props.editable) {
+    event.preventDefault();
+    insertText("\n");
+  } else if (event.key === "Backspace" && props.editable) {
+    event.preventDefault();
+    backspace();
+  } else if (props.editable && event.key.length === 1 && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    insertText(event.key);
   }
+}
+
+/* ---------- 可编辑直写 ---------- */
+
+function plainLines(): string[] {
+  return rows.value.map((row) => row.text);
+}
+
+function replaceSelection(text: string): string[] {
+  const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  const lines = plainLines();
+  const before = (lines[sel.startLine - 1] ?? "").slice(0, sel.startColumn - 1);
+  const after = (lines[sel.endLine - 1] ?? "").slice(sel.endColumn - 1);
+  const merged = before + text + after;
+  const next = [...lines.slice(0, sel.startLine - 1), ...merged.split("\n"), ...lines.slice(sel.endLine)];
+  if (!next.length) next.push("");
+  return next;
+}
+
+function insertText(text: string): void {
+  const next = replaceSelection(text);
+  emit("input", next);
+  const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number };
+  const insertedLines = text.split("\n");
+  const line = sel.startLine + insertedLines.length - 1;
+  const column = insertedLines.length === 1 ? sel.startColumn + text.length : insertedLines[insertedLines.length - 1]!.length + 1;
+  nextTick(() => setCursor(line, column));
+}
+
+function backspace(): void {
+  const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  const hasSelection = sel.startLine !== sel.endLine || sel.startColumn !== sel.endColumn;
+  if (hasSelection) {
+    emit("input", replaceSelection(""));
+    nextTick(() => setCursor(sel.startLine, sel.startColumn));
+    return;
+  }
+  const { line, column } = clampPos(props.activeLine, props.activeColumn);
+  if (column > 1) {
+    const lines = plainLines();
+    lines[line - 1] = (lines[line - 1] ?? "").slice(0, column - 2) + (lines[line - 1] ?? "").slice(column - 1);
+    emit("input", lines);
+    nextTick(() => setCursor(line, column - 1));
+  } else if (line > 1) {
+    const lines = plainLines();
+    const prevLength = (lines[line - 2] ?? "").length;
+    lines[line - 2] = (lines[line - 2] ?? "") + (lines[line - 1] ?? "");
+    lines.splice(line - 1, 1);
+    emit("input", lines);
+    nextTick(() => setCursor(line - 1, prevLength + 1));
+  }
+}
+
+/** 选区在某一行的命中区间（列，1 基含头不含尾） */
+function rangeInLine(line: number): { start: number; end: number } | null {
+  const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  if (line < sel.startLine || line > sel.endLine) return null;
+  if (sel.startLine === sel.endLine && sel.startColumn === sel.endColumn) return null;
+  const textLength = (rows.value[line - 1]?.text ?? "").length + 1;
+  return {
+    start: line === sel.startLine ? sel.startColumn : 1,
+    end: line === sel.endLine ? sel.endColumn : textLength,
+  };
+}
+
+function onFocus(): void {
+  focused.value = true;
+}
+
+function onBlur(): void {
+  focused.value = false;
+}
+
+/* ---------- 缩进参考线 ---------- */
+
+function indentLevels(text: string): number {
+  const match = /^[ \t]*/.exec(text)?.[0] ?? "";
+  return match.replace(/\t/g, "    ").length / 4;
 }
 
 /* ---------- 滚动与缩略图窗口 ---------- */
@@ -103,26 +264,38 @@ function onScroll(): void {
 }
 
 watch(
-  () => props.activeLine,
-  (line) => {
+  () => [props.activeLine, props.activeColumn],
+  () => {
     const el = scrollEl.value;
-    if (!el || !line) return;
-    const top = (line - 1) * props.lineHeight;
+    if (!el || !props.activeLine) return;
+    const top = (props.activeLine - 1) * props.lineHeight;
     const bottom = top + props.lineHeight;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+    const lineEl = el.querySelector<HTMLElement>(`[data-line="${props.activeLine}"] .re-layout-map__text`);
+    if (lineEl) {
+      const caretX = charWidth() * Math.max(0, props.activeColumn - 1);
+      const viewW = el.clientWidth;
+      if (caretX < el.scrollLeft) el.scrollLeft = caretX;
+      else if (caretX > el.scrollLeft + viewW - 80) el.scrollLeft = caretX - viewW + 80;
+    }
   },
 );
 
-/** 缩略图每一行的色带：按缩进与长度估算宽度，空行更淡 */
+function charWidth(): number {
+  return props.fontSize * 0.6;
+}
+
+/** 缩略图词元投影：每行按字符比例切段，缩进单独占宽 */
 const mapLines = computed<ReLayoutMapLine[]>(() =>
-  rows.value.map((row) => {
-    const text = row.text;
-    if (!text.trim()) return { width: 0.08, alpha: 0.25, kind: "text" };
-    const indent = text.length - text.trimStart().length;
-    const width = Math.min(1, 0.18 + (text.trim().length * 0.012) + indent * 0.02);
-    const kind = row.segments?.find(([, semantic]) => semantic && semantic !== "text")?.[1] ?? "text";
-    return { width, alpha: 0.55, kind };
+  rows.value.map((row, index) => {
+    const tokens = rowTokens.value[index] ?? [];
+    const indentChars = /^[ \t]*/.exec(row.text)?.[0].replace(/\t/g, "    ").length ?? 0;
+    const total = Math.max(1, row.text.length);
+    return {
+      indent: Math.min(0.6, indentChars / (total + indentChars || 1)),
+      tokens: tokens.map(([text, kind]) => ({ width: text.replace(/\t/g, "    ").length / total, kind })),
+    };
   }),
 );
 
@@ -180,36 +353,38 @@ onBeforeUnmount(() => {
   dragging.value = false;
 });
 
-/* ---------- 可编辑 ---------- */
-
-function onInput(event: Event): void {
-  if (!props.editable) return;
-  const text = (event.target as HTMLElement).innerText.replace(/\u00a0/g, " ");
-  emit("input", text.split(/\r\n|\r|\n/));
-}
+onMounted(() => {
+  const el = scrollEl.value;
+  if (el) viewportH.value = el.clientHeight;
+});
 
 function segmentClass(semantic: string): string {
   return `is-${semantic}`;
 }
+
+function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
+  return token[1];
+}
 </script>
 
 <template>
-  <div class="re-layout-map" :class="{ 'is-editable': editable }">
+  <div class="re-layout-map" :class="{ 'is-editable': editable, 'is-focused': focused }">
     <div
       ref="scrollEl"
       class="re-layout-map__scroll"
-      :tabindex="editable ? -1 : 0"
+      tabindex="0"
       role="textbox"
       :aria-readonly="!editable"
+      :aria-multiline="true"
       aria-label="代码编辑区"
       @scroll="onScroll"
       @keydown="onKeydown"
+      @focus="onFocus"
+      @blur="onBlur"
     >
       <div
         class="re-layout-map__code"
-        :contenteditable="editable ? 'true' : undefined"
         :style="{ fontSize: `${fontSize}px`, lineHeight: `${lineHeight}px` }"
-        @input="onInput"
       >
         <div
           v-for="(row, index) in rows"
@@ -217,10 +392,44 @@ function segmentClass(semantic: string): string {
           class="re-layout-map__line"
           :class="{ 'is-active': index + 1 === activeLine }"
           :data-line="index + 1"
-          @click="selectLine(index)"
+          @click="onLineClick($event, index)"
         >
           <span v-if="showLineNumbers" class="re-layout-map__no" aria-hidden="true">{{ index + 1 }}</span>
-          <code class="re-layout-map__text"><template v-if="row.segments?.length"><span v-for="([text, semantic], i) in row.segments" :key="i" :class="segmentClass(semantic)">{{ text }}</span></template><template v-else>{{ row.text || " " }}</template></code>
+          <span
+            v-for="level in Math.floor(indentLevels(row.text))"
+            :key="level"
+            class="re-layout-map__guide"
+            aria-hidden="true"
+            :style="{ left: `${(showLineNumbers ? 70 : 8) + (level - 1) * 4 * (fontSize * 0.6)}px` }"
+          />
+          <code class="re-layout-map__text">
+            <template v-for="([text, kind], tokenIndex) in rowTokens[index]" :key="tokenIndex">
+              <span
+                v-for="(ch, charIndex) in text.split('')"
+                :key="charIndex"
+                :class="segmentClass(tokenKind([text, kind]))"
+                :data-char="ch"
+                :data-offset="charIndex + 1"
+                class="re-layout-map__char"
+              >{{ ch }}</span>
+            </template>
+            <span v-if="!row.text" data-char=" " data-offset="1" class="re-layout-map__char"> </span>
+          </code>
+          <span
+            v-if="index + 1 === activeLine"
+            class="re-layout-map__caret"
+            aria-hidden="true"
+            :style="{ left: `${(showLineNumbers ? 70 : 8) + Math.max(0, activeColumn - 1) * (fontSize * 0.6)}px` }"
+          />
+          <span
+            v-if="rangeInLine(index + 1)"
+            class="re-layout-map__selection"
+            aria-hidden="true"
+            :style="{
+              left: `${(showLineNumbers ? 70 : 8) + Math.max(0, (rangeInLine(index + 1)?.start ?? 1) - 1) * (fontSize * 0.6)}px`,
+              width: `${Math.max(0, ((rangeInLine(index + 1)?.end ?? 1) - (rangeInLine(index + 1)?.start ?? 1)) * (fontSize * 0.6))}px`,
+            }"
+          />
         </div>
         <p v-if="!rows.length" class="re-layout-map__empty">没有内容</p>
       </div>
@@ -243,14 +452,18 @@ function segmentClass(semantic: string): string {
         <span
           v-for="(line, index) in mapLines"
           :key="index"
-          class="re-layout-map__band"
-          :class="`is-${line.kind ?? 'text'}`"
-          :style="{
-            top: `${index * minimapRowHeight}px`,
-            width: `${line.width * 100}%`,
-            opacity: line.alpha,
-          }"
-        />
+          class="re-layout-map__map-row"
+          :style="{ top: `${index * minimapRowHeight}px` }"
+        >
+          <span v-if="line.indent > 0" class="re-layout-map__map-indent" :style="{ width: `${line.indent * 100}%` }" />
+          <span
+            v-for="(token, tokenIndex) in line.tokens"
+            :key="tokenIndex"
+            class="re-layout-map__band"
+            :class="`is-${token.kind}`"
+            :style="{ width: `${token.width * 100}%` }"
+          />
+        </span>
         <span
           class="re-layout-map__viewport"
           :style="{ top: `${mapWindow.y}px`, height: `${mapWindow.h}px` }"
@@ -279,13 +492,19 @@ function segmentClass(semantic: string): string {
   outline: none;
 }
 
+.re-layout-map__scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ws-accent, var(--brand-500));
+}
+
 .re-layout-map__code {
+  position: relative;
   min-width: max-content;
   padding: 10px 0;
   font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
 .re-layout-map__line {
+  position: relative;
   display: flex;
   align-items: baseline;
   height: 18px;
@@ -297,7 +516,7 @@ function segmentClass(semantic: string): string {
   background: var(--ws-hover, var(--bg-hover));
 }
 
-/* 当前行：Winc 是极淡蓝底，没有左竖条（此前误加的品牌竖条已去掉） */
+/* 当前行：Winc 是极淡蓝底，没有左竖条 */
 .re-layout-map__line.is-active {
   background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 6%, transparent);
   box-shadow: none;
@@ -317,9 +536,25 @@ function segmentClass(semantic: string): string {
   color: var(--text-secondary);
 }
 
+/* 缩进参考线：每级一条，与树同口径 */
+.re-layout-map__guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--ws-separator, var(--border-subtle));
+  pointer-events: none;
+}
+
 .re-layout-map__text {
+  position: relative;
+  z-index: 1;
   white-space: pre;
   color: var(--ws-syntax-text, var(--ws-text, var(--text-primary)));
+}
+
+.re-layout-map__char {
+  display: inline-block;
 }
 
 .re-layout-map__text .is-keyword {
@@ -354,6 +589,28 @@ function segmentClass(semantic: string): string {
   color: var(--ws-file-xml, var(--status-warning));
 }
 
+.re-layout-map__caret {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--ws-text, var(--text-primary));
+  pointer-events: none;
+}
+
+.re-layout-map__selection {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 2px;
+  background: var(--ws-selected-unfocused, var(--bg-elevated));
+  pointer-events: none;
+}
+
+.re-layout-map.is-focused .re-layout-map__selection {
+  background: var(--ws-selected, var(--bg-elevated));
+}
+
 .re-layout-map__empty {
   margin: 24px 12px;
   color: var(--ws-text-dim, var(--text-tertiary));
@@ -361,7 +618,7 @@ function segmentClass(semantic: string): string {
   text-align: center;
 }
 
-/* ---------- 缩略图 ---------- */
+/* ---------- 缩略图（词元投影） ---------- */
 .re-layout-map__map-wrap {
   position: relative;
   flex: none;
@@ -380,13 +637,26 @@ function segmentClass(semantic: string): string {
   touch-action: none;
 }
 
-.re-layout-map__band {
+.re-layout-map__map-row {
   position: absolute;
   left: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  height: 2px;
+  pointer-events: none;
+}
+
+.re-layout-map__map-indent {
+  flex: none;
+  height: 100%;
+}
+
+.re-layout-map__band {
+  flex: none;
   height: 1px;
   border-radius: 1px;
   background: var(--ws-file-plain, var(--text-tertiary));
-  pointer-events: none;
 }
 
 .re-layout-map__band.is-keyword {

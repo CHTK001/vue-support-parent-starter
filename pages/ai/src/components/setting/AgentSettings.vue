@@ -10,8 +10,8 @@
         :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
         :disabled="saving" @click="selectAgent(item.agent_id)">
         <el-icon aria-hidden="true"><Cpu /></el-icon>
-        <span><strong>{{ item.name }}</strong><small>{{ draftChanged(item.agent_id) ? '有未保存的配置' : item.enabled === false ? '已停用' : '独立配置' }}</small></span>
-        <span v-if="draftChanged(item.agent_id)" class="agent-change-dot" aria-label="有未保存的改动" />
+        <span><strong>{{ item.name }}</strong><small>{{ draftChangedLabel(item.agent_id) || (item.enabled === false ? '已停用' : '独立配置') }}</small></span>
+        <span v-if="draftChanged(item.agent_id)" class="agent-change-count" aria-label="有未保存的改动">{{ draftChangedCount(item.agent_id) }}</span>
       </button>
       <p v-if="catalogKeyword.trim() && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent</p>
       <button type="button" class="agent-catalog-item agent-catalog-create" :class="{ 'is-active': selectedId === NEW_ID }"
@@ -469,6 +469,17 @@ const currentRecord = computed(() => agents.value.find((item) => item.agent_id =
 const draftChanged = (id: string): boolean => {
   const draft = selectedId.value === id ? form : drafts[id]
   return !!draft && JSON.stringify(draft) !== JSON.stringify(normalizeForm(agents.value.find((item) => item.agent_id === id)))
+}
+const draftChangedCount = (id: string): number => {
+  if (!draftChanged(id)) return 0
+  const draft = selectedId.value === id ? form : drafts[id]
+  const baseline = normalizeForm(agents.value.find((item) => item.agent_id === id))
+  if (!draft) return 0
+  return (Object.keys(baseline) as (keyof AgentForm)[]).filter((key) => JSON.stringify(draft[key]) !== JSON.stringify(baseline[key])).length
+}
+const draftChangedLabel = (id: string): string => {
+  const count = draftChangedCount(id)
+  return count > 0 ? `${count} 项未保存` : ''
 }
 
 function rememberDraft(): void {

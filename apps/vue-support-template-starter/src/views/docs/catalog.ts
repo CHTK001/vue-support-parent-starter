@@ -89,7 +89,7 @@ set('ReCountup', { value: 2026, duration: 1200 })
 set('ReTab', { modelValue: 'overview', tabs: [{ name: 'overview', label: '概览' }, { name: 'settings', label: '设置' }] })
 const tabExampleNodes = examples.get('ReTabs')?.children ?? []
 const tabOptions = tabExampleNodes.map((node, index) => ({ name: String(node.props?.name ?? `tab-${index + 1}`), label: String(node.props?.label ?? `页签 ${index + 1}`) }))
-set('ReTabs', { modelValue: tabOptions[0]?.name ?? '', tabs: tabOptions }, '页签内容随当前选择切换。')
+set('ReTabs', { modelValue: tabOptions[0]?.name ?? '', tabs: tabOptions, layout: 'el' }, '页签内容随当前选择切换。')
 examples.get('ReTabs')!.children = undefined
 set('ReTags', {
   items: [

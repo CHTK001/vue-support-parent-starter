@@ -11,8 +11,8 @@
       <div class="dal-top__ops">
         <span v-if="lastQueryAt" class="dal-top__at">查询于 {{ lastQueryAt }}</span>
         <ReButton icon="RefreshRight" layout="square" size="small" tip="重新拉取" :loading="loading" @click="query" />
-        <ReButton icon="Download" size="small" :show-text="true" :disabled="!rows.length" @click="onExport">
-          导出
+        <ReButton icon="Download" size="small" :show-text="true" :disabled="!total" :loading="exporting" @click="onExport">
+          导出 CSV
         </ReButton>
       </div>
     </header>
@@ -23,13 +23,18 @@
         v-for="k in kpis"
         :key="k.key"
         class="dal-kpi"
-        :class="`is-${k.key}`"
+        :class="[`is-${k.key}`, { 'dal-kpi--clickable': k.clickable }]"
         size="compact"
         :title="k.title"
         :value="k.value"
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
+        :tabindex="k.clickable ? 0 : undefined"
+        :role="k.clickable ? 'button' : undefined"
+        :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
+        @click="k.clickable && applyAlarmKpiDrill(k.key)"
+        @keyup.enter="k.clickable && applyAlarmKpiDrill(k.key)"
       />
     </section>
 
@@ -86,7 +91,8 @@
           placeholder="标题 / 详情 / 来源"
           size="small"
           clearable
-          @clear="query"
+          @input="onKeywordInput"
+          @clear="onKeywordClear"
           @keyup.enter="query"
         />
         <span class="dal-grow" />
@@ -160,6 +166,14 @@
       </template>
       <template #col-actions="{ row }">
         <div class="dal-actions" @click.stop>
+          <ReButton
+            v-if="row.deviceAlarmStatus === 'unhandled'"
+            icon="Clock"
+            layout="square"
+            size="small"
+            tip="开始处理"
+            @click="handle(asAlarm(row), 'handling')"
+          />
           <ReButton
             v-if="row.deviceAlarmStatus === 'unhandled' || row.deviceAlarmStatus === 'handling'"
             icon="Check"
@@ -235,6 +249,21 @@
         <div class="dal-detail__foot">
           <ReButton @click="detailVisible = false">关闭</ReButton>
           <ReButton
+            icon="CopyDocument"
+            layout="square"
+            size="small"
+            tip="复制告警 ID"
+            @click="copyAlarmId(detail?.deviceAlarmId || '')"
+          />
+          <ReButton
+            v-if="detail && detail.deviceAlarmStatus === 'unhandled'"
+            icon="Clock"
+            :show-text="true"
+            @click="handle(detail, 'handling')"
+          >
+            开始处理
+          </ReButton>
+          <ReButton
             v-if="detail && detail.deviceAlarmStatus === 'unhandled'"
             icon="Close"
             :show-text="true"
@@ -278,9 +307,10 @@
  * @author CH
  * @since 4.0.0.51
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { message } from '@repo/core'
 import { ElMessage } from 'element-plus'
+import { h } from 'vue'
 import { Bell, CircleCheck, Tickets, Warning } from '@element-plus/icons-vue'
 
 import ReButton from '@repo/ui/re-button'
@@ -340,6 +370,7 @@ const tableRef = ref<InstanceType<typeof ReTable> | null>(null)
 const devices = ref<DeviceInfo[]>([])
 const rows = ref<DeviceAlarm[]>([])
 const loading = ref(false)
+const exporting = ref(false)
 const loadError = ref('')
 const total = ref(0)
 const lastQueryAt = ref('')
@@ -463,32 +494,54 @@ const kpis = computed(() => [
     desc: lastQueryAt.value ? `查询于 ${lastQueryAt.value}` : '尚未查询',
     icon: Tickets,
     iconColor: 'var(--el-color-primary)',
+    clickable: false,
   },
   {
     key: 'unhandled',
     title: '未处理',
     value: stats.value.unhandled ?? '--',
-    desc: '需要人接手',
+    desc: '点击筛选未处理',
     icon: Bell,
     iconColor: 'var(--el-color-warning)',
+    clickable: true,
   },
   {
     key: 'critical',
     title: '严重 / 重要',
     value: stats.value.critical ?? '--',
-    desc: 'critical + major',
+    desc: '点击筛选严重',
     icon: Warning,
     iconColor: 'var(--el-color-danger)',
+    clickable: true,
   },
   {
     key: 'today',
     title: '今日新增',
     value: stats.value.today ?? '--',
-    desc: '今天 0 点之后',
+    desc: '点击筛选今日',
     icon: CircleCheck,
     iconColor: 'var(--el-color-success)',
+    clickable: true,
   },
 ])
+
+/** KPI 下钻：再次点击同一卡取消对应筛选 */
+function applyAlarmKpiDrill(key: string): void {
+  if (key === 'unhandled') {
+    filters.status = filters.status === 'unhandled' ? '' : 'unhandled'
+  } else if (key === 'critical') {
+    filters.level = filters.level === 'critical' ? '' : 'critical'
+  } else if (key === 'today') {
+    const day = new Date()
+    const ymd = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
+    filters.range = filters.range?.[0] === `${ymd} 00:00:00` ? null : [`${ymd} 00:00:00`, `${ymd} 23:59:59`]
+  }
+  void refreshStats()
+}
+
+function copyAlarmId(id: string): void {
+  void navigator.clipboard.writeText(id).then(() => ElMessage.success('告警 ID 已复制'), () => ElMessage.error('复制失败'))
+}
 
 /** ReTable 的远程 loader：page/pageSize 由组件给，其余条件来自筛选区 */
 async function loadAlarms({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
@@ -502,15 +555,31 @@ async function loadAlarms({ page, pageSize }: ReTableLoadParams): Promise<RePage
     lastQueryAt.value = new Date().toLocaleTimeString()
     return { total: total.value, records: list as unknown as Array<Record<string, unknown>> }
   } catch (err) {
-    rows.value = []
-    total.value = 0
+    // 保留上一次有效列表/总数，仅在错误条上显形（治本，避免「失败=0 条」误读为空态）。
+    if (!rows.value.length && total.value === 0) {
+      // 尚无成功数据，保持空表与错误提示
+    }
     loadError.value = errorText(err)
     ElMessage.error(loadError.value)
-    return { total: 0, records: [] }
+    return { total: total.value, records: rows.value as unknown as Array<Record<string, unknown>> }
   } finally {
     loading.value = false
   }
 }
+
+/** 关键词输入防抖后自动查询（与过车/门禁的输入即查一致）；清空立即查。 */
+let keywordTimer: ReturnType<typeof setTimeout> | null = null
+function onKeywordInput(): void {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  keywordTimer = setTimeout(() => void query(), 400)
+}
+function onKeywordClear(): void {
+  if (keywordTimer) clearTimeout(keywordTimer)
+  void query()
+}
+onUnmounted(() => {
+  if (keywordTimer) clearTimeout(keywordTimer)
+})
 
 /** 重新拉列表：查询按钮走这里，筛选变化由 ReTable 监听 params 自动刷新 */
 function query(): void {
@@ -576,6 +645,7 @@ function asAlarm(row: Record<string, unknown>): DeviceAlarm {
  * <p>忽略是不可逆的语义（后续不再提醒），先确认再提交；解决则直接执行。</p>
  */
 async function handle(row: DeviceAlarm, status: string): Promise<void> {
+  const prevStatus = row.deviceAlarmStatus
   if (status === 'ignored') {
     try {
       await message.confirm('忽略后这条告警会进入「已忽略」，不再提醒。确认忽略？', '忽略告警', '忽略', '取消', 'warning')
@@ -589,9 +659,41 @@ async function handle(row: DeviceAlarm, status: string): Promise<void> {
     row.deviceAlarmStatus = status
     if (detail.value?.deviceAlarmId === row.deviceAlarmId) detail.value = { ...row }
     await Promise.all([tableRef.value?.reload(), refreshStats()])
-    ElMessage.success(`已标记为 ${statusMeta(status).label}`)
+    if (status === 'resolved' || status === 'ignored') {
+      ElMessage({
+        type: 'success',
+        duration: 8000,
+        message: h('span', [
+          `已标记为 ${statusMeta(status).label} `,
+          h(
+            'button',
+            {
+              type: 'button',
+              class: 'dal-undo',
+              style: 'margin-left:8px;border:0;background:none;color:var(--el-color-primary);cursor:pointer;font:inherit;padding:0',
+              onclick: () => undoAlarmStatus(row, prevStatus),
+            },
+            '撤销',
+          ),
+        ]),
+      })
+    } else {
+      ElMessage.success(`已标记为 ${statusMeta(status).label}`)
+    }
   } catch (err) {
     ElMessage.error('状态更新失败：' + errorText(err))
+  }
+}
+
+async function undoAlarmStatus(row: DeviceAlarm, prevStatus: string): Promise<void> {
+  try {
+    await deviceApi.updateAlarmStatus(row.deviceAlarmId, prevStatus, resolveUserDisplayInfo().username || undefined)
+    row.deviceAlarmStatus = prevStatus
+    if (detail.value?.deviceAlarmId === row.deviceAlarmId) detail.value = { ...row }
+    await Promise.all([tableRef.value?.reload(), refreshStats()])
+    ElMessage.success(`已撤销，恢复为 ${statusMeta(prevStatus).label}`)
+  } catch (err) {
+    ElMessage.error('撤销失败：' + errorText(err))
   }
 }
 
@@ -672,27 +774,56 @@ function csvCell(value: unknown): string {
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
-/** 导出当前页：带上级别/类型/设备/状态的可读文案，而不是裸 ID */
-function onExport(): void {
-  if (!rows.value.length) return
-  const header = ['告警ID', '级别', '类型', '标题', '详情', '设备', '状态', '发生时间']
-  const lines = rows.value.map((r) => [
-    r.deviceAlarmId,
-    levelMeta(r.deviceAlarmLevel).label,
-    typeMeta(r.deviceAlarmType).label,
-    r.deviceAlarmTitle,
-    r.deviceAlarmDetail,
-    deviceNameOf(r.deviceAlarmDeviceId),
-    statusMeta(r.deviceAlarmStatus).label,
-    fmtTime(r.deviceAlarmOccurredAt),
-  ])
-  const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
-  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = `device-alarm-${exportStamp(new Date())}.csv`
-  link.click()
-  URL.revokeObjectURL(link.href)
+/** 导出当前筛选全量：按 tableParams 翻页拉取（与过车/门禁全量导出口径一致），带可读文案而非裸 ID */
+async function onExport(): Promise<void> {
+  if (!total.value) {
+    ElMessage.warning('当前筛选条件下没有可导出的告警记录')
+    return
+  }
+  exporting.value = true
+  try {
+    const header = ['告警ID', '级别', '类型', '标题', '详情', '设备', '状态', '发生时间']
+    const size = 500
+    const lines: string[][] = []
+    let page = 1
+    let exported = 0
+    for (;;) {
+      const res = await deviceApi.listAlarms({ ...tableParams.value, pageNo: page, pageSize: size })
+      const list = (res.records ?? res.data ?? []) as DeviceAlarm[]
+      if (!list.length) break
+      for (const r of list) {
+        lines.push([
+          r.deviceAlarmId,
+          levelMeta(r.deviceAlarmLevel).label,
+          typeMeta(r.deviceAlarmType).label,
+          r.deviceAlarmTitle,
+          r.deviceAlarmDetail,
+          deviceNameOf(r.deviceAlarmDeviceId),
+          statusMeta(r.deviceAlarmStatus).label,
+          fmtTime(r.deviceAlarmOccurredAt),
+        ])
+      }
+      exported += list.length
+      if (list.length < size || page >= 1000) break
+      page += 1
+    }
+    if (!lines.length) {
+      ElMessage.warning('当前筛选条件下没有可导出的告警记录')
+      return
+    }
+    const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\r\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `告警记录_${exportStamp(new Date())}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+    ElMessage.success(`已导出 ${exported} 条记录`)
+  } catch (err) {
+    ElMessage.error('导出失败：' + errorText(err))
+  } finally {
+    exporting.value = false
+  }
 }
 
 function deviceNameOf(deviceId?: string): string {
@@ -709,7 +840,7 @@ const columns: ReTableColumn[] = [
   { prop: 'deviceAlarmOccurredAt', label: '发生时间', slot: 'occurredAt', width: 180 },
   { prop: 'deviceAlarmStatus', label: '状态', slot: 'status', width: 110, align: 'center' },
   { prop: 'deviceAlarmDeviceId', label: '设备', slot: 'device', width: 190 },
-  { prop: 'actions', label: '操作', slot: 'actions', width: 140, align: 'center', fixed: 'right' },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 210, align: 'center', fixed: 'right' },
 ]
 
 onMounted(async () => {

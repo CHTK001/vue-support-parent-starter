@@ -11,10 +11,16 @@
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
+        :class="{ 'dar-kpi--clickable': k.clickable }"
+        :tabindex="k.clickable ? 0 : undefined"
+        :role="k.clickable ? 'button' : undefined"
+        :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
+        @click="k.clickable && applyAccessKpiDrill(k.key)"
+        @keyup.enter="k.clickable && applyAccessKpiDrill(k.key)"
       />
     </section>
 
-    <!-- 门禁点位：选定单台设备时出现，可就地远程开门 -->
+    <!-- 门禁点位：选定单台设备时出现，可就地远程开门；未选/无门点时做显性引导，不静默消失 -->
     <section v-if="filters.deviceId && doors.length" class="dar-panel">
       <header class="dar-panel__head">
         <span class="dar-panel__bar" />
@@ -29,6 +35,7 @@
             :loading="doorLoading"
             @click="loadDoors(filters.deviceId)"
           />
+          <span class="dar-panel__hintText">未选门禁设备或该设备暂无门点，请先在筛选区选择设备</span>
         </div>
       </header>
       <div class="dar-doors">
@@ -239,6 +246,7 @@ const lastQueryAt = ref('')
 const seriesTotal = ref(0)
 /** 导出进行中（全量翻页拉取） */
 const exporting = ref(false)
+const doorHintVisible = ref(false)
 
 const allDevices = ref<DeviceInfo[]>([])
 const doors = ref<DeviceDoor[]>([])
@@ -286,10 +294,12 @@ const searchModel = computed<Record<string, unknown>>({
   },
 })
 
-/** 内置搜索区：设备 / 时间走时序查询，事件 / 方向 / 结果 / 关键词在页面侧过滤 */
+/** 内置搜索区：设备 / 时间走时序查询，事件 / 方向 / 结果 / 关键词在页面侧过滤（关键词排前并解除折叠，保证默认可见） */
 const searchConfig = computed<ReTableSearchConfig>(() => ({
   title: '筛选',
+  max: 0,
   filters: [
+    { key: 'keyword', label: '关键词', type: 'input', placeholder: '人员 / 卡号 / 门' },
     {
       key: 'deviceId',
       label: '设备',
@@ -321,7 +331,6 @@ const searchConfig = computed<ReTableSearchConfig>(() => ({
         { label: '异常', value: 'bad' },
       ],
     },
-    { key: 'keyword', label: '关键词', type: 'input', placeholder: '人员 / 卡号 / 门' },
     {
       key: 'range',
       label: '时间',
@@ -406,32 +415,45 @@ const kpis = computed(() => [
     desc: `在线 ${accessDevices.value.filter((d) => d.deviceInfoOnline).length} 台`,
     icon: Lock,
     iconColor: 'var(--el-color-primary)',
+    clickable: false,
   },
   {
     key: 'records',
-    title: '记录条数',
+    title: '时间窗记录',
     value: seriesTotal.value,
-    desc: `时间窗 ${rangeLabel.value} · count 不含方向/结果筛选`,
+    desc: `时间窗 ${rangeLabel.value} · 不含方向/结果筛选`,
     icon: Tickets,
     iconColor: 'var(--el-color-info)',
+    clickable: false,
   },
   {
     key: 'ok',
     title: '正常通行',
     value: okCount.value,
-    desc: '刷卡 / 人脸 / 远程放行',
+    desc: '当前筛选 · 点击筛选正常',
     icon: CircleCheck,
     iconColor: 'var(--el-color-success)',
+    clickable: true,
   },
   {
     key: 'bad',
     title: '异常事件',
     value: badCount.value,
-    desc: '强行 / 胁迫 / 拒绝等',
+    desc: '当前筛选 · 点击筛选异常',
     icon: Warning,
     iconColor: 'var(--el-color-danger)',
+    clickable: true,
   },
 ])
+
+/** KPI 下钻：统计卡点击即按结果筛选，再次点击同一卡取消结果筛选 */
+function applyAccessKpiDrill(key: string): void {
+  if (key === 'ok') {
+    filters.verdict = filters.verdict === 'ok' ? 'all' : 'ok'
+  } else if (key === 'bad') {
+    filters.verdict = filters.verdict === 'bad' ? 'all' : 'bad'
+  }
+}
 
 const columns: ReTableColumn[] = [
   { prop: 'photoUrl', label: '抓拍', width: 76, slot: 'photo', align: 'center' },
@@ -465,6 +487,12 @@ function effectiveRange(): [string, string] {
   const r = filters.range
   if (r && r[0] && r[1]) return [dayStart(r[0]), dayEnd(r[1])]
   return defaultRange()
+}
+
+/** 导出文件时间戳：本地时区 `YYYY-MM-DDHHmmss`（与过车/告警同口径，此前误删横线导致形如 `2026-12-01100815`） */
+function exportStamp(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
 }
 
 /** 日期补 00:00:00 */
@@ -579,8 +607,7 @@ async function query(): Promise<void> {
     seriesTotal.value = Number(count ?? 0)
     lastQueryAt.value = new Date().toLocaleTimeString()
   } catch (e: unknown) {
-    rows.value = []
-    seriesTotal.value = 0
+    // 失败保留上一次有效列表，仅在错误条上显形（无成功数据时仍为空表）
     loadError.value = errText(e)
   } finally {
     loading.value = false
@@ -690,7 +717,7 @@ async function exportCsv(): Promise<void> {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `门禁记录_${fmtLocal(new Date()).replace(/[: ]/g, '')}.csv`
+    a.download = `门禁记录_${exportStamp(new Date())}.csv`
     a.click()
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出 ${body.length} 条记录${truncated ? '（数据量过大，已截断）' : ''}`)

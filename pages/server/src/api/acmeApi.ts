@@ -20,8 +20,10 @@ export type AcmeAccount = {
   acmeAccountServer: string;
   acmeAccountProviderType?: string;
   acmeAccountStatus?: string;
+  /** 只入不出：后端已改为 WRITE_ONLY，编辑时留空表示不改（请求体不要回传旧值冒充新填） */
   acmeAccountPrivateKeyPem?: string;
   acmeAccountEabKid?: string;
+  /** 只入不出：后端已改为 WRITE_ONLY，编辑时留空表示不改 */
   acmeAccountEabHmacKey?: string;
   acmeAccountTimeoutSeconds?: number;
   acmeAccountRemark?: string;
@@ -39,6 +41,7 @@ export interface AcmeCertificate {
   acmeCertNotBefore?: string;
   acmeCertNotAfter?: string;
   acmeCertRenewAt?: string;
+  /** PEM 内容不经列表/详情下发（私钥只由下载端点导出）；保留仅为兼容旧响应形态 */
   acmeCertChainPem?: string;
   acmeCertKeyPem?: string;
   acmeCertLastError?: string;
