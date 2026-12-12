@@ -67,6 +67,7 @@ import { useSearchUrlSync } from "./useSearchUrlSync";
 const searchModel = ref<Record<string, unknown>>({
   status: "",
   keyword: "",
+  merchantId: "",
   dateRange: null,
 });
 useSearchUrlSync(searchModel);
@@ -103,6 +104,13 @@ const SEARCH: ReTableSearchConfig = {
       label: "关键词",
       type: "input",
       placeholder: "单号 / 商户 / 用户 / 收款人（本页）",
+    },
+    {
+      key: "merchantId",
+      label: "商户",
+      type: "select",
+      loader: loadMerchantSelectOptions,
+      placeholder: "搜索商户名称或编号",
     },
     {
       key: "dateRange",
@@ -172,6 +180,7 @@ async function loadPage({
       pageNum: page,
       pageSize: size,
       status: String(model.status ?? "") || undefined,
+      merchantId: model.merchantId ? Number(model.merchantId) : undefined,
       ...dateRangeParams(
         Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null,
       ),
@@ -240,6 +249,7 @@ async function exportWithdrawals(): Promise<void> {
         pageNum: page,
         pageSize: size,
         status: String(model.status ?? "") || undefined,
+        merchantId: model.merchantId ? Number(model.merchantId) : undefined,
         ...dateRangeParams(Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null),
       }),
     );
@@ -360,7 +370,7 @@ function flowItems(row: WalletWithdrawApproval): ReTimelineItem[] {
   ];
 }
 
-/** 审批通过（二次确认） */
+/** 审批通过（二次确认；成功后行内更新状态，不整表重挂） */
 async function onApprove(row: WalletWithdrawApproval): Promise<void> {
   if (approvingId.value !== null) return;
   try {
@@ -376,7 +386,11 @@ async function onApprove(row: WalletWithdrawApproval): Promise<void> {
   approvingId.value = row.id;
   try {
     const message = await approveWithdraw(row.id);
-    await load();
+    const idx = rows.value.findIndex((item) => item.id === row.id);
+    if (idx >= 0) {
+      rows.value[idx] = { ...rows.value[idx], status: "APPROVED" };
+    }
+    void load();
     ElMessage.success(message || "审批通过，提现订单已创建");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "审批失败");
@@ -438,7 +452,11 @@ async function submitOperate(): Promise<void> {
       );
     }
     opVisible.value = false;
-    await load();
+    const idx = rows.value.findIndex((item) => item.id === row.id);
+    if (idx >= 0 && opAction.value === "reject") {
+      rows.value[idx] = { ...rows.value[idx], status: "REJECTED", remark: opForm.reason.trim() };
+    }
+    void load();
     ElMessage.success(message || "操作成功");
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "操作失败");

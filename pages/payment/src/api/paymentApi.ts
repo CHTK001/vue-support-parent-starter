@@ -994,8 +994,8 @@ export async function operateRefund(id: number, action: "success" | "fail", body
 
 // ==================== 4. 提现审核 /wallet/withdraw-approval ====================
 
-/** 提现审批分页（pageNum/pageSize；status 如 PENDING/APPROVED/REJECTED） */
-export async function fetchWithdrawApprovalPage(params: PageQuery & { status?: string; startTime?: string; endTime?: string }): Promise<PageResult<WalletWithdrawApproval>> {
+/** 提现审批分页（pageNum/pageSize；status 如 PENDING/APPROVED/REJECTED；merchantId 可空） */
+export async function fetchWithdrawApprovalPage(params: PageQuery & { status?: string; merchantId?: number; startTime?: string; endTime?: string }): Promise<PageResult<WalletWithdrawApproval>> {
   const res = await http().get("/api/wallet/withdraw-approval/page").query({ ...params });
   return unwrapPage<WalletWithdrawApproval>(res);
 }
