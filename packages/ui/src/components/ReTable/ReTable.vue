@@ -280,6 +280,16 @@ const props = withDefaults(
      * <p>列表缓存命中同样按同步取数处理；要保留「秒开」语义就别开这个开关。</p>
      */
     minLoadingTime?: number;
+    /**
+     * 加载期间是否用骨架行占位表体（默认 `true`）。
+     *
+     * <p>开启时，取数进行中且表体为空的窗口内渲染与可见列数对齐的骨架条，
+     * 让「表格壳已出来、数据在路上」更明确；关时回到空表体 + 居中转圈的旧行为。
+     * 与 {@link minLoadingTime} 互补：门闸保证骨架至少看一帧。</p>
+     *
+     * <p>仅 vxe 引擎（默认）实现；element 引擎保留其自带空态，传本项不渲染骨架。</p>
+     */
+    loadingSkeleton?: boolean;
     /** 表格外观设置（受控，可被工具栏修改） */
     settings?: ReTableSettings;
     /** 斑马纹外观默认值；无默认值以便区分「未传」与「传 false」，被 settings / 表格设置覆盖 */
@@ -746,6 +756,7 @@ const props = withDefaults(
     columns: () => [],
     loading: false,
     minLoadingTime: 0,
+    loadingSkeleton: true,
     settings: () => ({}),
     rowKey: "id",
     engine: "vxe",
@@ -4258,6 +4269,9 @@ async function callLoader(
     if (cached) {
       // 缓存命中没有任何真实等待，按同步取数处理（minLoadingTime 开启时同样先出表格壳）
       await gateSyncLoading(startedAt, false);
+      // 命中时刻即落地时刻：requestedAt=本次发起、loadedAt=门闸后返回
+      cached.result.requestedAt = startedAt;
+      cached.result.loadedAt = nowMs();
       return cached;
     }
   }
@@ -4266,11 +4280,15 @@ async function callLoader(
   const asyncLoader = isThenable(pending);
   const result = await pending;
   if (!result) throw new Error("未获取到分页数据");
+  // 时间戳写在 loader 返回对象上（不新建对象，避免破坏 records===result 的同一性判定）：
+  // requestedAt=发起时刻、loadedAt=门闸后时刻，供 load 事件载荷直接读耗时。
+  result.requestedAt = startedAt;
   // 写回存档：reload / goto / 自动刷新是绕过读缓存走过来的，照常写回，
   // 于是「显式刷新」既拿到新数据也顺手把缓存更新了
   if (entryKey) writeCachedResult(entryKey, result);
   // 按取数方式收口：同步返回补足最短加载时长，异步返回原样放行
   await gateSyncLoading(startedAt, asyncLoader);
+  result.loadedAt = nowMs();
   return {
     result,
     records: extractRecords(result),
@@ -7444,10 +7462,32 @@ const iconSelect = Select;
           <span class="re-table__loading-label">正在加载</span>
         </div>
       </template>
-      <!-- 空态：未提供 #empty 插槽时回落到 el-empty（保持既有行为）；加载窗口内不渲染 -->
+      <!-- 空态与骨架：未提供 #empty 插槽时回落到默认。
+           loading 且开启骨架（loadingSkeleton，默认开）且表体为空时渲染骨架行，
+           让「表格壳已出、数据在路上」更明确；关骨架时保持既有空表体行为。 -->
       <template #empty>
         <slot name="empty" :description="emptyText">
-          <ReEmpty v-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
+          <div
+            v-if="loadingSkeleton && (loading || dataLoading) && tableRows.length === 0"
+            class="re-table__skeleton"
+            role="status"
+            aria-label="正在加载"
+            aria-hidden="false"
+          >
+            <div
+              v-for="ri in 4"
+              :key="ri"
+              class="re-table__skeleton-row"
+            >
+              <span
+                v-for="(col, ci) in visibleColumns"
+                :key="col.prop || col.label"
+                class="re-table__skeleton-cell"
+                :style="{ flexGrow: ci === visibleColumns.length - 1 ? 1 : 0 }"
+              />
+            </div>
+          </div>
+          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
         </slot>
       </template>
       <slot />
@@ -9104,6 +9144,44 @@ const iconSelect = Select;
 }
 @media (prefers-reduced-motion: reduce) {
   .re-table__loading-spinner {
+    animation: none;
+  }
+}
+
+/* 骨架行：loading 且表体为空时替代空表体（见 #empty 插槽内 loadingSkeleton 分支）。
+   用 div 占位不用 <tr>：不干扰 vxe 的行数统计 / 虚拟测量，也不冒充数据行；
+   颜色全走 element-plus 变量，暗色自动跟随。 */
+.re-table__skeleton {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+.re-table__skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px;
+  height: 40px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.re-table__skeleton-cell {
+  width: 72px;
+  height: 14px;
+  border-radius: var(--rt-radius-sm, 4px);
+  background-color: var(--el-fill-color);
+  animation: re-table-skeleton-pulse 1.2s ease-in-out infinite;
+}
+@keyframes re-table-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-table__skeleton-cell {
     animation: none;
   }
 }

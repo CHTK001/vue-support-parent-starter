@@ -103,6 +103,20 @@ export interface RePageResult<T = Record<string, unknown>> {
   list?: T[];
   items?: T[];
   content?: T[];
+  /**
+   * 本次取数的发起时刻（`performance.now()` 毫秒口径，由 ReTable 在调用 loader 前写入）。
+   *
+   * <p>可选字段：页面自建的分页结果可不带，ReTable 返回给 {@code load} 事件的载荷会带上。
+   * 用毫秒数而非 Date——载荷可能进日志或缓存键，数字可直接序列化与作差。</p>
+   */
+  requestedAt?: number;
+  /**
+   * 本批数据落地时刻（`performance.now()` 毫秒口径，由 ReTable 在结果被接受时写入）。
+   *
+   * <p>与 {@link requestedAt} 作差即本次取数耗时（含门闸等待），供页面做性能埋点，
+   * 无需再轮询 DOM 猜测首行出现时刻。</p>
+   */
+  loadedAt?: number;
 }
 
 /** 远程（后端分页）数据加载器签名：接收分页 + 查询参数，返回分页结果 */
