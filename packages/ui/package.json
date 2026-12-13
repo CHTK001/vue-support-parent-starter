@@ -15,6 +15,10 @@
       "types": "./src/components/ReText/index.ts",
       "default": "./src/components/ReText/index.ts"
     },
+    "./re-svg-preview": {
+      "types": "./src/components/ReSvgPreview/index.ts",
+      "default": "./src/components/ReSvgPreview/index.ts"
+    },
     "./re-button": {
       "types": "./src/components/ReButton/index.ts",
       "default": "./src/components/ReButton/index.ts"
