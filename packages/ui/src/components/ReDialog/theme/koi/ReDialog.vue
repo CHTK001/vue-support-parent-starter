@@ -1122,6 +1122,9 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    /* 必须吃掉剩余宽度：父级是 shrink-to-fit 的 inline-flex，标题用 flex:1 + min-width:0，
+       左侧容器不撑开时标题会被压成 0 宽（无副标题的弹窗标题整个不可见）。 */
+    flex: 1 1 auto;
     min-width: 0;
   }
 
