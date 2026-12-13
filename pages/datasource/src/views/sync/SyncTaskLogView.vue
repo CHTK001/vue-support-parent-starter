@@ -159,7 +159,7 @@
     </div>
 
     <div class="flow-ledger-foot">
-      <span>共 <b>{{ stats.total }}</b> 条执行记录 · 保留 30 天</span>
+      <span>当前筛选共 <b>{{ filteredTotal }}</b> 条执行记录 · 保留 30 天<span v-if="statsStale"> · 统计暂不可用，以下为上次成功读数</span></span>
       <span class="flow-ledger-foot__hint">展开行可快速查看本次执行摘要，完整过程日志仍在详情弹窗</span>
     </div>
 
@@ -305,7 +305,7 @@
  * @author CH
  * @since 4.0.0.44
  */
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, nextTick, onMounted, reactive, ref } from "vue";
 import {
   CircleCheck,
   Document as DocumentIcon,
@@ -384,8 +384,14 @@ const keyword = ref("");
 const tableRef = ref();
 const loading = ref(false);
 
+/** 筛选后表格总数（loader 每次回填）：台账底条必须跟筛选走，不能绑全局 stats.total */
+const filteredTotal = ref(0);
+/** 统计是否处于“失败保留旧值”态：失败时不清空已有 KPI，只置标提示 */
+const statsStale = ref(false);
 /** 健康度总览：初始即 24h 零占位（接口挂起/失败时区块也不空白，始终渲染默认占位） */
 const stats = ref<SyncRunLogStats>({ total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] });
+/** 是否已有过一次统计成功：决定失败时是保留旧值还是保持零占位 */
+const statsHasOk = ref(false);
 /** 健康度区块默认直接展示（占位数据兜底），不再等 stats 接口成功才出现 */
 const statsLoaded = ref(true);
 
@@ -418,35 +424,40 @@ async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<
       trigger: (params.trigger as string) || null,
       keyword: (params.keyword as string) || null,
     });
-    return { total: res?.total ?? 0, data: (res?.records ?? []) as unknown as Record<string, unknown>[] };
+    const total = res?.total ?? 0;
+    filteredTotal.value = total;
+    return { total, data: (res?.records ?? []) as unknown as Record<string, unknown>[] };
   } finally {
     loading.value = false;
   }
 }
 
-/** 应用筛选：写回 pageQuery 并回到第一页 */
-function applyFilters() {
+/** 应用筛选：写回 pageQuery 并回到第一页（必须等 props 更新后 reload，否则 loader 读到旧 params） */
+async function applyFilters() {
   pageQuery.taskId = filters.taskId ?? null;
   pageQuery.status = filters.status || "";
   pageQuery.trigger = filters.trigger || "";
   pageQuery.page = 1;
+  await nextTick();
   void tableRef.value?.reload();
 }
 
-/** 应用关键词（搜索 / 回车 / 清空） */
-function applyKeyword() {
+/** 应用关键词（搜索 / 回车 / 清空）：同步写入 pageQuery 并等一帧再 reload */
+async function applyKeyword() {
   keyword.value = keywordInput.value.trim();
   pageQuery.keyword = keyword.value || "";
   pageQuery.page = 1;
+  await nextTick();
   void tableRef.value?.reload();
 }
 
 /** 失败归类点击 → 以该标签为关键词搜索 */
-function applyFailureFilter(label: string) {
+async function applyFailureFilter(label: string) {
   keywordInput.value = label;
   keyword.value = label;
   pageQuery.keyword = label;
   pageQuery.page = 1;
+  await nextTick();
   void tableRef.value?.reload();
 }
 
@@ -492,11 +503,20 @@ async function loadStats() {
         // KPI sparkline 需要 hourly 数据：后端没给小时窗口时用 24 零占位
         hourly: s.hourly.length ? s.hourly : emptyHourly(),
       };
-    } else {
+      statsHasOk.value = true;
+      statsStale.value = false;
+    } else if (!statsHasOk.value) {
       stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] };
+      statsStale.value = true;
+    } else {
+      // 已有成功读数时失败只标过期，不把健康区清成 0 假空态
+      statsStale.value = true;
     }
   } catch {
-    stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] };
+    if (!statsHasOk.value) {
+      stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] };
+    }
+    statsStale.value = true;
   } finally {
     statsLoaded.value = true;
   }

@@ -73,6 +73,12 @@ const items = computed(() => {
 const TOKENS = ['--brand-500', '--status-success', '--status-warning', '--status-error', '--pulse-online', '--pulse-unknown']
 const FALLBACKS = ['#4f7cff', '#22c55e', '#f59e0b', '#e5484d', '#22c55e', '#8b95a5']
 
+/** 当前选中模型登记的参数（无关滑杆据此置灰禁用，不留「能拖但不生效」的假象）。 */
+const selectedParams = computed<string[]>(() => {
+  const found = EQUIPMENT_MODEL_OPTIONS.find((item) => item.value === selectedKind.value)
+  return found ? [...found.params] : []
+})
+
 function tokenColor(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -271,16 +277,19 @@ onBeforeUnmount(() => {
 
       <aside class="models-page__panel" aria-label="模型参数">
         <h2>当前模型 <code>{{ selectedKind }}</code></h2>
-        <label class="models-page__slider">液位 <span>{{ level }}%</span>
-          <input v-model.number="level" type="range" min="0" max="100" aria-label="液位百分比" />
+        <label class="models-page__slider" :class="{ 'is-off': !selectedParams.includes('level') }">液位 <span>{{ level }}%</span>
+          <input v-model.number="level" type="range" min="0" max="100" aria-label="液位百分比" :disabled="!selectedParams.includes('level')" />
+          <em v-if="!selectedParams.includes('level')">该模型不响应液位</em>
         </label>
-        <label class="models-page__slider">开度 <span>{{ opening }}%</span>
-          <input v-model.number="opening" type="range" min="0" max="100" aria-label="阀门开度百分比" />
+        <label class="models-page__slider" :class="{ 'is-off': !selectedParams.includes('opening') }">开度 <span>{{ opening }}%</span>
+          <input v-model.number="opening" type="range" min="0" max="100" aria-label="阀门开度百分比" :disabled="!selectedParams.includes('opening')" />
+          <em v-if="!selectedParams.includes('opening')">该模型不响应开度</em>
         </label>
-        <label class="models-page__slider">转速 <span>{{ speed }}%</span>
-          <input v-model.number="speed" type="range" min="0" max="100" aria-label="转速百分比" />
+        <label class="models-page__slider" :class="{ 'is-off': !selectedParams.includes('speed') }">转速 <span>{{ speed }}%</span>
+          <input v-model.number="speed" type="range" min="0" max="100" aria-label="转速百分比" :disabled="!selectedParams.includes('speed')" />
+          <em v-if="!selectedParams.includes('speed')">该模型不响应转速</em>
         </label>
-        <p class="models-page__note">只有登记了对应参数的模型才响应（储罐→液位、阀门→开度、泵/风机→转速）。</p>
+        <p class="models-page__note">只有登记了对应参数的模型才响应（储罐→液位、阀门→开度、泵/风机→转速）；无关滑杆已置灰禁用。</p>
         <ReButton layout="el" type="primary" @click="copySnippet(selectedKind)">
           {{ copied === selectedKind ? '已复制' : '复制调用代码' }}
         </ReButton>
@@ -335,6 +344,9 @@ onBeforeUnmount(() => {
 .models-page__slider { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-secondary); }
 .models-page__slider span { color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
 .models-page__slider input[type="range"] { width: 100%; accent-color: var(--brand-500); }
+.models-page__slider.is-off { opacity: 0.5; }
+.models-page__slider.is-off em { font-style: normal; font-size: 11px; color: var(--text-tertiary); }
+.models-page__slider input[type="range"]:disabled { accent-color: var(--text-tertiary); cursor: not-allowed; }
 .models-page__note { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.7; }
 .models-page__code { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; background: var(--bg-fill); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-primary); max-height: 220px; overflow: auto; }
 .models-page__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 16px; }

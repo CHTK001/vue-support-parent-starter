@@ -672,10 +672,26 @@ export default defineConfig({
       '/v2': {
         target: AI_API_TARGET,
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin');
+            proxyReq.removeHeader('referer');
+            proxyReq.setHeader('x-trace-id', `e2e-${Date.now().toString(16)}${FIRST_PARTY_MARKER}`);
+            proxyReq.setHeader('x-requested-with', `XMLHttpRequest${FIRST_PARTY_MARKER}`);
+          });
+        },
       },
       '/api': {
         target: AI_API_TARGET,
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('origin');
+            proxyReq.removeHeader('referer');
+            proxyReq.setHeader('x-trace-id', `e2e-${Date.now().toString(16)}${FIRST_PARTY_MARKER}`);
+            proxyReq.setHeader('x-requested-with', `XMLHttpRequest${FIRST_PARTY_MARKER}`);
+          });
+        },
       },
       '/static': {
         target: AI_API_TARGET,

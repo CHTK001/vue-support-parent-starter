@@ -16,7 +16,7 @@
       <ReButton size="small" plain @click="toggleLog">
         {{ logOpen ? '收起日志' : '展开日志' }}
       </ReButton>
-      <ReButton size="small" type="danger" plain :disabled="!controls.connected" @click="onDisconnect">
+      <ReButton size="small" type="danger" plain :loading="disconnecting" :disabled="!controls.connected || disconnecting" @click="onDisconnect">
         断开
       </ReButton>
     </div>
@@ -67,10 +67,11 @@
               </label>
             </div>
 
-            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId"
+            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId || signalRunning === false"
                        @click="onConnect">
               建立连接
             </ReButton>
+            <em v-if="signalRunning === false" class="field-tip">后端信令服务未运行，连接已禁用。</em>
           </div>
         </section>
 
@@ -90,7 +91,9 @@
               <span class="session-meta">{{ s.peerCount }} 端</span>
               <span class="session-pick">接入</span>
             </div>
-            <div v-if="!sessions.length" class="empty-mini">无活跃会话</div>
+            <div v-if="!sessions.length && sessionLoading" class="empty-mini">加载中…</div>
+            <div v-else-if="!sessions.length && sessionLoadError" class="empty-mini">会话列表加载失败，点「刷新」重试</div>
+            <div v-else-if="!sessions.length && bootstrapped" class="empty-mini">无活跃会话</div>
             <button
               v-if="railHiddenCount > 0"
               type="button"
@@ -106,11 +109,11 @@
       <!-- 右栏：画面 -->
       <section class="screen">
         <header class="screen-head">
-          <div class="tabs">
-            <button type="button" class="tab" :class="{ on: activeTab === 'video' }" @click="activeTab = 'video'">
+          <div class="tabs" role="tablist" aria-label="画面与屏幕源">
+            <button type="button" role="tab" :aria-selected="activeTab === 'video'" class="tab" :class="{ on: activeTab === 'video' }" @click="activeTab = 'video'">
               画面
             </button>
-            <button type="button" class="tab" :class="{ on: activeTab === 'screens' }" @click="switchScreens">
+            <button type="button" role="tab" :aria-selected="activeTab === 'screens'" class="tab" :class="{ on: activeTab === 'screens' }" @click="switchScreens">
               屏幕源
             </button>
           </div>
@@ -123,7 +126,7 @@
              @mouseup="onMouseUp"
              @mousemove="onMouseMove"
              @wheel="onWheel"
-             @contextmenu.prevent>
+             @contextmenu="onContextMenu">
           <video id="remoteVideo" ref="videoRef" preload="auto" muted></video>
 
           <div v-if="!controls.connected" class="stage-empty">
@@ -264,6 +267,8 @@ import ReButton from '@repo/ui/re-button';
   const iceServers = ref<ControlIceServer[]>([])
   /** 当前已选屏幕 ID（/config 回显 + 切换时更新） */
   const selectedScreenId = ref<string | null>(null)
+  /** 信令服务是否在跑（/control/config 回显；false 时连接必失败，先给明确结论） */
+  const signalRunning = ref<boolean | null>(null)
   const selectingScreenId = ref<string | null>(null)
 
   /** 面板状态：日志抽屉、右侧页签、加载中、后端可用性 */
@@ -272,6 +277,12 @@ import ReButton from '@repo/ui/re-button';
   const sessionLoading = ref(false)
   const screenLoading = ref(false)
   const backendNotice = ref('')
+  /** 首载是否完成（含失败）：未完成前不展示「无活跃会话」假空态 */
+  const bootstrapped = ref(false)
+  /** 本次会话拉取是否失败，决定空态与错误态取舍 */
+  const sessionLoadError = ref(false)
+  /** 鼠标移动日志节流：每帧只发数据、不记日志，避免刷爆抽屉 */
+  let lastMoveLoggedAt = 0
 
   /** 连入端通道 */
   let ws: WebSocket | null = null
@@ -486,6 +497,12 @@ import ReButton from '@repo/ui/re-button';
         if (!settled) {
           settled = true
           reject(new Error(`WebSocket closed code=${ev.code}`))
+        } else if (controls.connected || controls.connecting) {
+          // 已打开后被远端关闭：同步连接状态，避免胶囊仍显示「已连接」
+          controls.connecting = false
+          controls.connected = false
+          controls.online = false
+          setStatus('error', '信令连接已断开')
         }
       }
       ws.onerror = () => {
@@ -609,8 +626,25 @@ import ReButton from '@repo/ui/re-button';
     sendRaw(keyboardEventJson(payload), `keyboard ${payload.action} keyCode=${payload.keyCode}`)
   }
 
+  /** 连接时才吞掉右键菜单（未连接时保留浏览器原生菜单/右键刷新） */
+  function onContextMenu(e: MouseEvent): void {
+    if (controls.connected) e.preventDefault()
+  }
+
+  /** 焦点在表单控件内时不接管键盘，避免吞掉输入/Tab/快捷键 */
+  function isFormTarget(e: KeyboardEvent): boolean {
+    const t = e.target as HTMLElement | null
+    if (!t) return false
+    return t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
+  }
+
+  /** 断开进行中：防止连点重复销毁同一会话 */
+  const disconnecting = ref(false)
+
   /** 退出连接 */
   async function onDisconnect(): Promise<void> {
+    if (disconnecting.value) return
+    disconnecting.value = true
     const sessionId = form.sessionId
     if (pc) {
       pc.close()
@@ -649,6 +683,7 @@ import ReButton from '@repo/ui/re-button';
         // 会话可能不存在，忽略
       }
     }
+    disconnecting.value = false
   }
 
   /** 连接（先建 WebSocket，再走 Offer/Answer 信令） */
@@ -675,6 +710,7 @@ import ReButton from '@repo/ui/re-button';
         setStatus('error', '会话令牌未下发')
         ElMessage.error('会话创建成功但未下发短时令牌，已中止连接')
         addLog('err', '[session] sessionToken empty, abort connect')
+        try { await destroyControlSession(form.sessionId) } catch { /* 已创建的会话回收失败只记日志 */ }
         return
       }
     } catch (e) {
@@ -682,7 +718,7 @@ import ReButton from '@repo/ui/re-button';
       sessionToken.value = ''
       controls.connecting = false
       setStatus('error', '会话创建失败')
-      ElMessage.error('会话创建失败: ' + String(e))
+      ElMessage.error(describeBackendError(e) || '会话创建失败，请检查后端会话接口后重试')
       addLog('err', `[session] create fail, abort connect: ${String(e)}`)
       return
     }
@@ -692,7 +728,7 @@ import ReButton from '@repo/ui/re-button';
       addLog('ok', '[ws] signaling connection established')
     } catch (e) {
       addLog('err', `[ws] signaling fail: ${String(e)}`)
-      ElMessage.error('信令连接失败: ' + String(e))
+      ElMessage.error('信令连接失败：请确认后端信令服务已运行且地址可达（当前地址 ' + form.wsUrl + '）')
       // 失败后必须落回可重试的状态，否则顶部胶囊会一直停在「连接中...」
       if (ws) {
         ws.onclose = null
@@ -705,6 +741,7 @@ import ReButton from '@repo/ui/re-button';
       controls.connected = false
       controls.online = false
       setStatus('error', '信令连接失败')
+      try { await destroyControlSession(form.sessionId) } catch { /* 已创建的会话回收失败只记日志 */ }
       return
     }
 
@@ -778,29 +815,33 @@ import ReButton from '@repo/ui/re-button';
 
   /** 刷新活跃会话；失败时给出后端状态提示 */
   async function refreshSessions(): Promise<void> {
+    if (sessionLoading.value) return
     sessionLoading.value = true
     try {
       const list = await listControlSessions()
       sessions.value = list
       railLimit.value = RAIL_PAGE
       if (railListRef.value) railListRef.value.scrollTop = 0
-      backendNotice.value = ''
+      sessionLoadError.value = false
+      backendNotice.value = signalRunning.value === false ? backendNotice.value : ''
       addLog('ok', `[session] ${list.length} active sessions`)
     } catch (e) {
       sessions.value = []
       railLimit.value = RAIL_PAGE
       if (railListRef.value) railListRef.value.scrollTop = 0
+      sessionLoadError.value = true
       const hint = describeBackendError(e)
       backendNotice.value = hint
       addLog('warn', `[session] load fail: ${String(e)}`)
     } finally {
       sessionLoading.value = false
+      bootstrapped.value = true
     }
   }
 
-  /** 顶部「重新检测」：重新探一次会话列表 */
+  /** 顶部「重新检测」：配置 + 会话 + 屏幕源并行重探，按三态给出可执行结论 */
   async function refreshBackend(): Promise<void> {
-    await refreshSessions()
+    await Promise.allSettled([loadConfig(), refreshSessions(), loadScreens()])
   }
 
   /**
@@ -818,8 +859,14 @@ import ReButton from '@repo/ui/re-button';
       signalingToken.value = cfg?.token || ''
       iceServers.value = cfg?.iceServers ?? []
       selectedScreenId.value = cfg?.selectedScreenId ?? null
-      addLog('ok', `[config] signaling ${form.wsUrl} running=${cfg?.running} ice=${iceServers.value.length}`)
+      signalRunning.value = cfg?.running ?? null
+      backendNotice.value = signalRunning.value === false
+        ? '信令服务已挂载但未运行：请先在后端启用远程控制（control.webrtc.enabled=true 并配置 token）后重新检测。'
+        : ''
+      addLog('ok', `[config] signaling ${form.wsUrl} running=${signalRunning.value} ice=${iceServers.value.length}`)
     } catch (e) {
+      const hint = describeBackendError(e)
+      if (hint) backendNotice.value = hint
       addLog('warn', `[config] load fail: ${String(e)}`)
     }
   }
@@ -861,7 +908,7 @@ import ReButton from '@repo/ui/re-button';
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (!keyboardMode.value) return
+    if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
     e.preventDefault()
     sendKeyboard({
       type: 'keyboard',
@@ -877,7 +924,7 @@ import ReButton from '@repo/ui/re-button';
   }
 
   function onKeyUp(e: KeyboardEvent): void {
-    if (!keyboardMode.value) return
+    if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
     e.preventDefault()
     sendKeyboard({
       type: 'keyboard',
@@ -906,13 +953,20 @@ import ReButton from '@repo/ui/re-button';
     sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button, action: 'release', delta: 0 })
   }
 
-  /** 把本帧攒下的最后一个鼠标位置发出去 */
+  /** 把本帧攒下的最后一个鼠标位置发出去（数据照发，日志每 2 秒最多一条） */
   function flushMove(): void {
     moveFrame = 0
     const point = pendingMove
     pendingMove = null
     if (!point || !controls.connected) return
-    sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x: point.x, y: point.y, button: 'left', action: 'move', delta: 0 })
+    const now = Date.now()
+    const payload: MouseEventPayload = { type: 'mouse', path: 'control', timestamp: now, x: point.x, y: point.y, button: 'left', action: 'move', delta: 0 }
+    if (now - lastMoveLoggedAt >= 2000) {
+      lastMoveLoggedAt = now
+      sendMouse(payload)
+    } else {
+      sendRaw(mouseEventJson(payload), '')
+    }
   }
 
   function onMouseMove(e: MouseEvent): void {
@@ -965,9 +1019,9 @@ import ReButton from '@repo/ui/re-button';
     --c-text: var(--text-primary, #1d2129);
     --c-text-2: var(--text-secondary, #4e5359);
     --c-text-3: var(--text-tertiary, #8d9196);
-    --c-ok: #16a34a;
-    --c-warn: #d97706;
-    --c-err: #dc2626;
+    --c-ok: var(--status-success, var(--pulse-online, #16a34a));
+    --c-warn: var(--status-warning, #d97706);
+    --c-err: var(--status-error, var(--status-danger, #dc2626));
     --c-radius: var(--radius-md, 8px);
     --c-mono: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
 
@@ -1504,15 +1558,15 @@ import ReButton from '@repo/ui/re-button';
   }
 
   .log-line.ok .msg {
-    color: #2f7d32;
+    color: var(--c-ok);
   }
 
   .log-line.warn .msg {
-    color: #b26a00;
+    color: var(--c-warn);
   }
 
   .log-line.err .msg {
-    color: #c0392b;
+    color: var(--c-err);
   }
 
   /* 窄屏：左栏折到上面，画面保底高度 */

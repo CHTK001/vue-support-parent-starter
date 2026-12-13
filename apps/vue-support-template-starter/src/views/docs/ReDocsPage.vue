@@ -152,6 +152,7 @@ const jsonErrors = reactive<Record<string, string>>({})
 const jsonModes = reactive<Record<string, boolean>>({})
 const target = shallowRef<Component>()
 const loading = ref(false)
+const loadSlow = ref(false)
 const failure = ref('')
 const activity = ref('')
 const copied = ref(false)
@@ -167,6 +168,7 @@ const code = computed(() => exampleCode(selected.value.name, values, slots, sele
 let generation = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let loadingTimer: ReturnType<typeof setTimeout> | undefined
+let slowTimer: ReturnType<typeof setTimeout> | undefined
 
 function pick(name: string) {
   void router.replace({ query: { ...route.query, component: name } })
@@ -263,8 +265,11 @@ async function load() {
   const name = indexEntry.value.name
   previewRevision.value++
   clearTimeout(loadingTimer)
+  clearTimeout(slowTimer)
+  loadSlow.value = false
   target.value = undefined
   loading.value = true
+  slowTimer = setTimeout(() => { if (ticket === generation) loadSlow.value = true }, 5000)
   metaLoading.value = true
   metaError.value = ''
   failure.value = ''
@@ -290,6 +295,8 @@ async function load() {
       metaError.value = error instanceof Error ? error.message : String(error)
       metaLoading.value = false
       loading.value = false
+      loadSlow.value = false
+      clearTimeout(slowTimer)
     }
     return
   }
@@ -320,6 +327,8 @@ async function load() {
   }
   if (name === 'ReKit' || name === 'ReElementPicker' || requirements[name]) {
     loading.value = false
+    loadSlow.value = false
+    clearTimeout(slowTimer)
     return
   }
 
@@ -329,7 +338,7 @@ async function load() {
   } catch (error) {
     if (ticket === generation) failure.value = error instanceof Error ? error.message : String(error)
   } finally {
-    if (ticket === generation) loading.value = false
+    if (ticket === generation) { loading.value = false; loadSlow.value = false; clearTimeout(slowTimer) }
   }
 }
 
@@ -481,6 +490,7 @@ onBeforeUnmount(() => {
   ++generation
   clearTimeout(copyTimer)
   clearTimeout(loadingTimer)
+  clearTimeout(slowTimer)
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -490,7 +500,7 @@ onBeforeUnmount(() => {
     <header class="cmd-bar">
       <span class="cmd-bar__logo" aria-hidden="true">Re</span>
       <div class="cmd-bar__title"><strong>Vue 组件文档</strong><small>独立开发环境 · Vite</small></div>
-      <span class="cmd-bar__count">{{ componentCount }}</span>
+      <span class="cmd-bar__count" :title="`已安装组件 ${componentIndexList.length} 个，含 ${componentIndexList.length - componentCount} 个兼容别名（默认不在目录单列）`">{{ componentCount }}</span>
       <div class="cmd-bar__crumb"><span>{{ categoryOf(selected.name) }}</span><b>{{ selected.name }}</b></div>
       <span ref="commandWrap" class="cmd-bar__search">
         <ReInput v-model="search" aria-label="搜索组件" placeholder="搜索组件 / 分类" clearable />
@@ -641,7 +651,7 @@ onBeforeUnmount(() => {
             <p v-if="requirements[selected.name]" class="docs-requirement" role="note">{{ requirements[selected.name] }}</p>
             <div class="cmd-preview__stage bench-stage">
               <div class="docs-preview" :class="[{ 'docs-preview--wide': /Table|Chart|Topology|Graph|Three|Map/.test(selected.name) }, `docs-preview--${previewSurface}`]" :aria-busy="loading">
-                <span v-if="loading" class="docs-pending" role="status">正在加载组件…</span>
+                <span v-if="loading" class="docs-pending" role="status">正在加载组件…<ReButton v-if="loadSlow" layout="el" size="small" @click="load">仍在加载，点此重试</ReButton></span>
                 <ReErrorState v-else-if="failure" title="组件未加载" :description="failure" @retry="load" />
                 <p v-else-if="previewBlocked" class="docs-requirement">{{ selected.name === 'ReKit' ? 'ReKit 是 Vue 插件而不是页面组件，请在接入说明查看可直接使用的安装入口。' : selected.name === 'ReElementPicker' ? '元素选择器会捕获宿主页面的鼠标操作。为保证文档导航正常，文档页不启动该全局行为；可在业务页面按接入说明启用。' : '该示例需要宿主服务，文档页不会伪造服务或触发业务请求；可通过下方参数与代码草稿完成配置。' }}</p>
                 <LiveExample v-else-if="target" :key="selected.name + previewRevision" :component="target" :name="selected.name" :values="values" :slots="slots" :children="slotChildren" :events="selected.events" @update="update" @activity="activity = $event" @component-event="recordEvent" @slot-update="updateSlotChild" />
@@ -716,13 +726,13 @@ onBeforeUnmount(() => {
 .bench-stage__foot { flex:none; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:8px 12px; background:var(--bg-container); border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:11.5px; }
 .bench-stage__summary { color:var(--brand-600); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .bench-stage__activity { color:var(--text-tertiary); overflow-wrap:anywhere; text-align:right; }
-.bench-code { flex:none; display:flex; flex-direction:column; border-top:1px solid var(--border-default); background:var(--bg-fill); max-height:190px; }
+.bench-code { flex:none; display:flex; flex-direction:column; border-top:1px solid var(--border-default); background:var(--bg-fill); max-height:230px; }
 .bench-code__head { flex:none; display:flex; align-items:center; gap:10px; padding:7px 14px; }
 .bench-code__head strong { font-size:12px; color:var(--text-primary); }
 .bench-code__head small { color:var(--text-tertiary); font-size:11px; }
 .bench-code__actions { margin-left:auto; display:flex; align-items:center; }
 .bench-code__body { flex:1; min-height:0; overflow:auto; padding:0 14px 8px; }
-.bench-code__body :deep(pre) { max-height:120px; margin:0; }
+.bench-code__body :deep(pre) { margin:0; }
 @media(max-width:900px) { .bench { grid-template-columns:minmax(0,1fr); } .bench-params { border-right:0; border-bottom:1px solid var(--border-default); max-height:46dvh; } .bench-code { max-height:150px; } }
 .cmd-preview__head { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
 .cmd-preview__id { min-width:0; }

@@ -73,5 +73,6 @@ export async function generateEd25519KeyPair(
     fingerprintMd5,
     randomart,
     createdAt: Date.now(),
+    encrypted: Boolean(passphrase),
   }
 }

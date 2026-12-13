@@ -64,7 +64,7 @@ function pick(id: string): void {
   gap: 2px;
   box-sizing: border-box;
   padding: 2px;
-  background: var(--ws-group-bg, var(--bg-fill));
+  background: var(--ws-segment-track, var(--ws-group-bg, var(--bg-fill)));
   border-radius: 8px;
 }
 
@@ -89,9 +89,9 @@ function pick(id: string): void {
 }
 
 .re-layout-switcher__btn.is-active {
-  color: var(--ws-text, var(--text-primary));
-  background: var(--ws-card, var(--bg-container));
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(15, 23, 42, 0.12));
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: var(--ws-segment-raised, var(--ws-card, var(--bg-container)));
+  box-shadow: inset 0 0 0 1px var(--ws-segment-edge, var(--border-default));
 }
 
 .re-layout-switcher__btn:focus-visible {
@@ -106,13 +106,13 @@ function pick(id: string): void {
   min-width: 12px;
   height: 12px;
   padding: 0 3px;
-  color: #fff;
+  color: var(--text-inverse, var(--brand-50));
   font-size: 9px;
   line-height: 12px;
   text-align: center;
-  background: var(--brand-500);
+  background: var(--ws-accent, var(--brand-500));
   border-radius: 6px;
-  box-shadow: 0 0 0 2px var(--bg-fill);
+  box-shadow: 0 0 0 1.5px var(--ws-segment-track, var(--ws-group-bg, var(--bg-fill)));
 }
 
 .re-layout-switcher__badge.is-dot {

@@ -1010,6 +1010,7 @@ function onCommand(command: string, row: OrderVO): void {
           engine="element"
           class="pay-table"
           :toolbar="true"
+          :search-default-collapsed="false"
           v-model:search-model="searchModel"
           :search="SEARCH"
           :layout-table="{ fill: true }"

@@ -379,17 +379,22 @@ export class ModelStage {
       const box = new THREE.Box3().setFromObject(object, true);
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const w = Math.max(18, size.x * 0.92);
-      const h = Math.max(10, size.x * 0.34);
-      const shadow = new THREE.Mesh(
-        new THREE.CircleGeometry(1, 28),
-        new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false }),
-      );
-      shadow.name = "contact-shadow";
-      shadow.scale.set(w / 2, h / 2, 1);
-      shadow.position.set(center.x, box.min.y - 1.5, -8);
-      this.scene.add(shadow);
-      this.shadows.push(shadow);
+      // 阴影收敛（实测全景教训）：宽度取包围盒 62%、高度 22%、透明度 0.10，避免多台设备椭圆叠成一大片压住管线。
+      // 管线（无 pickId 且为长条形）不打阴影——它们本身就是连接线，脚下椭圆只会糊成带。
+      const isPipeLike = !placement.pickId && size.x > size.y * 2.2;
+      if (!isPipeLike) {
+        const w = Math.max(14, size.x * 0.62);
+        const h = Math.max(7, size.x * 0.22);
+        const shadow = new THREE.Mesh(
+          new THREE.CircleGeometry(1, 28),
+          new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.1, depthWrite: false }),
+        );
+        shadow.name = "contact-shadow";
+        shadow.scale.set(w / 2, h / 2, 1);
+        shadow.position.set(center.x, box.min.y - 1.5, -8);
+        this.scene.add(shadow);
+        this.shadows.push(shadow);
+      }
     }
     this.render();
   }
@@ -402,7 +407,7 @@ export class ModelStage {
   }
 
   /** 按所有已摆放模型（含管线）的包围盒反推相机半径并居中，让整个场景刚好入画。 */
-  fitBounds(margin = 1.12): void {
+  fitBounds(margin = 1.04): void {
     if (this.unsupported || !this.renderer || !this.placed.length) return;
     const box = new THREE.Box3();
     for (const item of this.placed) {

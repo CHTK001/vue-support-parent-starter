@@ -608,7 +608,8 @@ onBeforeUnmount(() => {
         </section>
         <section v-else class="heat__events heat__events--empty" aria-label="事件记录">
           <h3>事件记录</h3>
-          <p>暂无下发记录（切换到操作模式后启停/复位会写入这里）。</p>
+          <p>暂无记录；切到操作模式下发启停后写入这里。</p>
+          <ReButton v-if="mode === 'readonly'" layout="el" size="small" @click="setMode('operate')">去操作模式</ReButton>
         </section>
       </aside>
     </section>

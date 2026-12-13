@@ -168,19 +168,68 @@ const fileKeyword = ref('')
 const searchQuery = ref('Debezium')
 const searchReplace = ref('')
 const searchCase = ref(false)
+const searchWholeWord = ref(false)
+const searchRegex = ref(false)
+const searchInclude = ref('')
+const searchExclude = ref('')
+const searchShowFilters = ref(false)
+const searchApplyMask = ref(true)
+const searchOpenOnly = ref(false)
+const searchIncludeIgnored = ref(false)
+const dismissedMatches = ref<Set<string>>(new Set())
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function buildSearchPattern(query: string): RegExp | null {
+  const q = query.trim()
+  if (!q) return null
+  const source = searchRegex.value ? q : escapeRegExp(q)
+  const word = searchWholeWord.value && !searchRegex.value ? `\\b(?:${source})\\b` : source
+  try {
+    return new RegExp(word, searchCase.value ? 'g' : 'gi')
+  } catch {
+    return null
+  }
+}
+
+function maskMatches(fileLabel: string, include: string, exclude: string): boolean {
+  const toRegExp = (mask: string): RegExp | null => {
+    if (!mask.trim()) return null
+    const escaped = mask.trim().replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+    return new RegExp(`^${escaped}$`)
+  }
+  const inc = toRegExp(include)
+  const exc = toRegExp(exclude)
+  if (inc && !inc.test(fileLabel)) return false
+  if (exc && exc.test(fileLabel)) return false
+  return true
+}
+
 const searchFiles = computed(() => {
-  const q = searchQuery.value.trim()
-  if (!q) return []
-  const needle = searchCase.value ? q : q.toLowerCase()
-  const matches = codeLines
-    .map((text, index) => {
-      const haystack = searchCase.value ? text : text.toLowerCase()
-      const start = haystack.indexOf(needle)
-      return start < 0 ? null : { line: index + 1, text, start, length: q.length }
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null)
-  return matches.length ? [{ id: 'demo-java', label: 'DebeziumPolledDirectory.java', icon: 'Coin', matches }] : []
+  if (!maskMatches('DebeziumPolledDirectory.java', searchInclude.value, searchExclude.value)) return []
+  const pattern = buildSearchPattern(searchQuery.value)
+  if (!pattern) return []
+  const matches: { line: number; text: string; start: number; length: number }[] = []
+  codeLines.value.forEach((text, index) => {
+    pattern.lastIndex = 0
+    let hit: RegExpExecArray | null
+    while ((hit = pattern.exec(text)) !== null) {
+      matches.push({ line: index + 1, text, start: hit.index, length: hit[0].length })
+      if (hit[0].length === 0) pattern.lastIndex += 1
+    }
+  })
+  const visible = matches.filter((m) => !dismissedMatches.value.has(`${m.line}:${m.start}:${m.text}`))
+  return visible.length ? [{ id: 'demo-java', label: 'DebeziumPolledDirectory.java', icon: 'Coin', matches: visible }] : []
 })
+
+function replaceInLine(line: number, start: number, length: number, replacement: string): void {
+  const text = codeLines.value[line - 1]
+  if (text === undefined) return
+  const next = [...codeLines.value]
+  next[line - 1] = text.slice(0, start) + replacement + text.slice(start + length)
+  codeLines.value = next
+}
 
 const activeColumn = ref(1)
 
@@ -189,13 +238,31 @@ function onSearchPick(_file: unknown, match: { line: number; start?: number }): 
   activeColumn.value = (match.start ?? 0) + 1
 }
 
+function onSearchDismiss(_file: unknown, match: { line: number; start?: number; text: string }): void {
+  const next = new Set(dismissedMatches.value)
+  next.add(`${match.line}:${match.start ?? 0}:${match.text}`)
+  dismissedMatches.value = next
+}
+
+function onSearchReplace(_file: unknown, match: { line: number; start?: number; length?: number }): void {
+  replaceInLine(match.line, match.start ?? 0, match.length ?? searchQuery.value.trim().length, searchReplace.value)
+}
+
+function onSearchReplaceAll(): void {
+  const pattern = buildSearchPattern(searchQuery.value)
+  if (!pattern) return
+  const replacement = searchReplace.value
+  codeLines.value = codeLines.value.map((text) => text.replace(pattern, replacement))
+  dismissedMatches.value = new Set()
+}
+
 /* ---------- 折叠面板 ---------- */
 
 const panelCollapsed = ref(false)
 
-/* ---------- 编辑区演示内容 ---------- */
+/* ---------- 编辑区演示内容（响应式，搜索替换可真实回写） ---------- */
 
-const codeLines = [
+const codeLines = ref<string[]>([
   'package com.chua.debezium.support.directory;',
   '',
   'import com.chua.common.support.lang.directory.EventObserver;',
@@ -262,7 +329,7 @@ const codeLines = [
   '    public void start() {',
   '        engine.run();',
   '    }',
-]
+])
 
 const activeLine = ref(53)
 
@@ -392,8 +459,19 @@ function onBranchAction(action: { id: string }): void {
           v-model:query="searchQuery"
           v-model:replace="searchReplace"
           v-model:case-sensitive="searchCase"
+          v-model:whole-word="searchWholeWord"
+          v-model:use-regex="searchRegex"
+          v-model:include="searchInclude"
+          v-model:exclude="searchExclude"
+          v-model:show-filters="searchShowFilters"
+          v-model:apply-mask="searchApplyMask"
+          v-model:open-files-only="searchOpenOnly"
+          v-model:include-ignored="searchIncludeIgnored"
           :files="searchFiles"
           @pick="onSearchPick"
+          @dismiss="onSearchDismiss"
+          @replace="onSearchReplace"
+          @replace-all="onSearchReplaceAll"
         />
         <ReLayoutTree
           v-else
@@ -407,7 +485,7 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <template #panel-actions>
-        <ReButton layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll()" />
+        <ReButton layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll?.()" />
       </template>
 
       <template #panel>
@@ -459,7 +537,7 @@ function onBranchAction(action: { id: string }): void {
           @click="onStatusClick"
         >
           <template #actions>
-            <span class="rl-lab__status-ico"><ReButton layout="square" size="mini" icon="Setting" tip="设置" aria-label="设置" /></span>
+            <span class="rl-lab__status-ico"><ReIcon name="Setting" :size="14" /></span>
           </template>
         </ReLayoutStatusBar>
       </template>
@@ -525,7 +603,12 @@ function onBranchAction(action: { id: string }): void {
 
 .rl-lab__status-ico {
   display: inline-flex;
-  margin-left: 2px;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 16px;
+  color: var(--ws-text-muted, var(--text-secondary));
 }
 
 .rl-lab__branch-foot {

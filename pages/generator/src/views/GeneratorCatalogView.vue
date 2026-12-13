@@ -107,7 +107,7 @@ function scrollToTools() {
             <div class="sg-generate-grid">
               <KeyGeneratorForm @generated="generatedKeyPair = $event" />
               <div class="sg-generate-result">
-                <KeyPairDisplay v-if="generatedKeyPair" :key-pair="generatedKeyPair" />
+                <KeyPairDisplay v-if="generatedKeyPair" :key-pair="generatedKeyPair" @clear="generatedKeyPair = null" />
                 <div v-else class="sg-empty-keys">
                   <div class="sg-empty-keys__inner">
                     <ReIcon name="Key" :size="40" class="sg-empty-keys__icon" />

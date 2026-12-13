@@ -5,11 +5,12 @@
   因此本组件做了三层：
     1) 前端 sanitize（删 script/事件/javascript:/外链/foreignObject，CSS 表达式），
        与后端 SvgSanitizer 同口径；
-    2) sandbox iframe 渲染（不给 allow-same-origin，允许脚本仅用于动画/解码）；
+    2) sandbox iframe 渲染（默认不给 allow-scripts / allow-same-origin；
+       脚本仅音频解码等宿主显式 allowScripts 时才给）；
     3) 截断/无 svg 时明确报错态，不拿残缺图冒充完成。
 
   动画（animateTransform 等）在 sandbox 内可播放；音频解码如需脚本，必须由
-  宿主通过 props.allowScripts 显式开启（本组件控制脚本仅作默认，调用方自担）。
+  宿主通过 props.allowScripts 显式开启（默认不给 allow-scripts，拒绝脚本执行）。
 -->
 <template>
   <div class="re-svg-preview" :class="{ 'is-dark': isDark }">
@@ -81,20 +82,20 @@ export interface ReSvgPreviewProps {
   showSource?: boolean;
   /** 同源沙箱（默认不给；需要读 contentDocument 探针时宿主自行开启并自担风险） */
   sameOrigin?: boolean;
-  /** 画布高度（px 或 CSS 值） */
+  /** 画布高度（px 或 CSS 值）；缺省 "<height>px" */
   height?: number | string;
 }
 
 const props = withDefaults(defineProps<ReSvgPreviewProps>(), {
   svg: "",
-  title: "SVG 预览",
-  allowScripts: true,
+  title: "SVG preview",
+  allowScripts: false,
   loading: false,
-  loadingText: "正在生成 SVG…",
-  emptyText: "还没有生成结果",
+  loadingText: "Generating SVG…",
+  emptyText: "No result yet",
   error: "",
   retryable: true,
-  retryLabel: "重试生成",
+  retryLabel: "Retry",
   showSource: false,
   sameOrigin: false,
   height: 260,

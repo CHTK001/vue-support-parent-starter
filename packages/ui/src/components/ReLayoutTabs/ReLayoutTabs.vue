@@ -207,19 +207,20 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   flex: none;
-  gap: 6px;
+  gap: 0;
   box-sizing: border-box;
   max-width: 180px;
   min-width: 80px;
   height: 26px;
-  padding: 0 8px 0 10px;
+  padding: 0 22px 0 10px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 13px;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -232,11 +233,11 @@ function onMenuCommand(command: string): void {
 .re-layout-tabs__tab.is-active {
   color: var(--ws-text, var(--text-primary));
   background: var(--ws-tab-fill, var(--bg-container));
-  border-color: var(--ws-tab-edge, var(--border-default));
 }
 
 .re-layout-tabs__icon {
   flex: none;
+  margin-right: 7px;
   color: var(--ws-text-muted, var(--text-secondary));
 }
 
@@ -252,9 +253,12 @@ function onMenuCommand(command: string): void {
 
 .re-layout-tabs__dirty {
   display: none;
-  flex: none;
+  position: absolute;
+  right: 11px;
+  top: 50%;
   width: 6px;
   height: 6px;
+  transform: translateY(-50%);
   background: var(--ws-text, var(--brand-500));
   border-radius: 50%;
 }
@@ -264,15 +268,18 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__close {
+  position: absolute;
+  right: 6px;
+  top: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   width: 16px;
   height: 16px;
-  margin-left: 2px;
-  color: var(--text-tertiary);
-  border-radius: 4px;
+  transform: translateY(-50%);
+  color: var(--ws-text-dim, var(--text-tertiary));
+  border-radius: 50%;
   opacity: 0;
 }
 
@@ -282,8 +289,16 @@ function onMenuCommand(command: string): void {
   opacity: 1;
 }
 
+.re-layout-tabs__tab.is-dirty:not(:hover) .re-layout-tabs__close {
+  opacity: 0 !important;
+}
+
+.re-layout-tabs__tab.is-dirty:hover .re-layout-tabs__dirty {
+  display: none;
+}
+
 .re-layout-tabs__close:hover {
-  color: var(--ws-text, var(--text-primary));
+  color: var(--ws-text-muted, var(--text-secondary));
   background: var(--ws-hover, var(--bg-hover));
 }
 

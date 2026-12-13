@@ -65,6 +65,8 @@
   --ws-selected: #dae3f5;
   --ws-selected-unfocused: #eaeff9;
   --ws-selected-inactive: #e9e9ea;
+  --ws-current-line: #f5f8fe;
+  --ws-search-match: rgba(62, 143, 72, 0.24);
   --ws-current-file: rgba(0, 0, 0, 0.07);
   --ws-border: #e4e4e5;
   --ws-separator: rgba(0, 0, 0, 0.07);
@@ -72,6 +74,9 @@
   --ws-tab-edge: #9db8e9;
   --ws-tab-divider: rgba(0, 0, 0, 0.1);
   --ws-group-bg: #f3f3f4;
+  --ws-segment-track: #f0f0f1;
+  --ws-segment-raised: #fefefe;
+  --ws-segment-edge: #ddddde;
   --ws-folder: #5c6370;
   --ws-git-modified: #2b66d2;
   --ws-git-added: #16805f;
@@ -431,6 +436,8 @@ html.dark {
   --ws-selected: #263857;
   --ws-selected-unfocused: #202b3e;
   --ws-selected-inactive: #36393e;
+  --ws-current-line: rgba(255, 255, 255, 0.03);
+  --ws-search-match: rgba(115, 189, 121, 0.34);
   --ws-current-file: rgba(255, 255, 255, 0.08);
   --ws-border: #2b2e33;
   --ws-separator: rgba(255, 255, 255, 0.06);
@@ -438,6 +445,9 @@ html.dark {
   --ws-tab-edge: #2f4f84;
   --ws-tab-divider: rgba(255, 255, 255, 0.08);
   --ws-group-bg: #23262c;
+  --ws-segment-track: #26292f;
+  --ws-segment-raised: #3a3c42;
+  --ws-segment-edge: #44474c;
   --ws-folder: #959ca8;
   --ws-git-modified: #72a7ec;
   --ws-git-added: #5fbfa0;

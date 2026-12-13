@@ -11,9 +11,10 @@
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
-        :class="{ 'dvp-kpi--clickable': k.clickable }"
-        tabindex="0"
-        role="button"
+        :class="{ 'dvp-kpi--clickable': k.clickable, 'dvp-kpi--active': k.clickable && isKpiActive(k.key) }"
+        :tabindex="k.clickable ? 0 : undefined"
+        :role="k.clickable ? 'button' : undefined"
+        :aria-pressed="k.clickable ? isKpiActive(k.key) : undefined"
         :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
         @click="k.clickable && applyKpiDrill(k.key)"
         @keyup.enter="k.clickable && applyKpiDrill(k.key)"
@@ -23,6 +24,11 @@
     <!-- 过车记录：筛选走 ReTable 自带 ReSearch，标题色条与口径信息都放进搜索条 -->
     <section class="dvp-panel dvp-panel--fill">
       <ReErrorBar v-if="loadError" :message="loadError" retry-text="重试" @retry="reloadPasses" />
+      <div v-if="!searchVisible" class="dvp-filter-summary">
+        <span class="rec-bar" />
+        <span class="dvp-filter-summary__text">过车记录 · {{ filterSummary }} · {{ total }} 条</span>
+        <ReButton size="small" :show-text="true" @click="searchVisible = true">展开筛选</ReButton>
+      </div>
 
       <!-- 后端分页：loader 供数，筛选经 tableParams 下推 /barrier/pass/page -->
       <ReTable
@@ -32,6 +38,7 @@
         :columns="columns"
         :search="searchConfig"
         v-model:search-model="searchModel"
+        v-model:search-visible="searchVisible"
         engine="element"
         table-id="device-vehicle-pass"
         row-key="rid"
@@ -177,6 +184,8 @@ import ReDatePicker from '@repo/ui/re-date-picker'
 const loading = ref(false)
 const loadError = ref('')
 const lastQueryAt = ref('')
+/** 搜索区显隐由页面持有：折叠时常驻摘要条，避免筛选状态不可见 */
+const searchVisible = ref(true)
 const rows = ref<VehicleRow[]>([])
 const total = ref(0)
 const exporting = ref(false)
@@ -283,14 +292,37 @@ const searchConfig = computed<ReTableSearchConfig>(() => ({
 
 const directionText = (value?: string) =>
   value === 'in' ? '入场' : value === 'out' ? '出场' : '—'
-const deviceName = (id?: string) =>
-  deviceOptions.value.find((d) => d.value === id)?.label ?? (id || '—')
+const deviceName = (id?: string) => {
+  const hit = deviceOptions.value.find((d) => d.value === id)
+  // 名称取不到时不拿裸 ID 冒名（全局口径：UI 只显示业务名称）
+  if (hit) return hit.label
+  return id ? '设备信息不可用' : '—'
+}
 
 const rangeLabel = computed(() => {
   const r = filters.value.range
   if (r && r[0] && r[1]) return `${r[0].slice(5)} ~ ${r[1].slice(5)}`
   return '不限时间'
 })
+
+/** 折叠态摘要：搜索收起时仍能看到当前生效的筛选，避免「看不见条件」误读 */
+const filterSummary = computed(() => {
+  const f = filters.value
+  const parts: string[] = []
+  if (f.deviceId) {
+    const d = devices.value.find((item) => item.deviceInfoId === f.deviceId)
+    parts.push(d?.deviceInfoName || '设备信息不可用')
+  }
+  if (f.plateNo) parts.push(`车牌「${f.plateNo}」`)
+  if (f.gateId) parts.push(`车闸「${f.gateId}」`)
+  if (f.direction) parts.push(directionText(f.direction))
+  if (f.range?.[0]) parts.push(rangeLabel.value)
+  return parts.length ? parts.join(' · ') : '全部条件'
+})
+
+function isKpiActive(key: string): boolean {
+  return (key === 'in' || key === 'out') && searchModel.value.direction === key
+}
 
 const inCount = computed(() => passStats.value?.inCount ?? rows.value.filter((r) => r.direction === 'in').length)
 const outCount = computed(() => passStats.value?.outCount ?? rows.value.filter((r) => r.direction === 'out').length)
@@ -462,6 +494,12 @@ function fmtDateTime(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
 }
 
+/** 导出文件时间戳：本地时区 `YYYY-MM-DDHHmmss`（与告警/门禁同口径） */
+function exportStamp(d: Date): string {
+  const p = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
 /** 打开拉取弹窗：设备默认取当前筛选，时间默认最近 24 小时 */
 function openPullDialog(): void {
   pullDeviceId.value = String(filters.value.deviceId || '')
@@ -539,7 +577,7 @@ async function exportCsv(): Promise<void> {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `过车记录_${fmtDateTime(new Date()).replace(/[-: ]/g, '')}.csv`
+    a.download = `过车记录_${exportStamp(new Date())}.csv`
     a.click()
     URL.revokeObjectURL(url)
     ElMessage.success(`已导出 ${exported} 条记录`)
@@ -664,6 +702,28 @@ onMounted(() => {
 .dvp-kpi--clickable:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
+}
+.dvp-kpi--active {
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
+}
+.dvp-filter-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-lg, 12px);
+  background: var(--el-bg-color);
+}
+.dvp-filter-summary__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
 }
 .dvp-device {
   font-weight: 500;

@@ -83,15 +83,28 @@ function toDraft(spec: DlCollectorSpec): CollectorDraft {
     script: typeof config.script === "string" ? config.script : "",
     mode: typeof config.mode === "string" ? config.mode : "script",
     interval: typeof config.interval === "number" ? config.interval : 5000,
-    configText: kind === "active" || spec.type === "HTTP" ? "" : JSON.stringify(config, null, 2),
+    configText: isScriptCollector(spec.type) || spec.type === "HTTP" ? "" : JSON.stringify(config, null, 2),
   };
+}
+
+/** 是否脚本型主动采集器：只有 SCRIPT/GLUE 才写引擎/脚本配置，其余主动类型走通用参数 */
+function isScriptCollector(type: string): boolean {
+  const key = (type ?? "").trim().toUpperCase();
+  return key === "SCRIPT" || key === "GLUE";
 }
 
 function toSpec(draft: CollectorDraft): DlCollectorSpec {
   const sources = draft.sourcesText.split(/[,，\s]+/).map((item) => item.trim()).filter(Boolean);
   let config: Record<string, unknown> = {};
-  if (draft.kind === "active") {
+  if (draft.kind === "active" && isScriptCollector(draft.type)) {
     config = { engine: draft.engine, script: draft.script, mode: draft.mode, interval: draft.interval };
+  } else if (draft.kind === "active" && draft.configText.trim()) {
+    try {
+      const parsed: unknown = JSON.parse(draft.configText);
+      config = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+    } catch {
+      throw new Error(`采集器 ${draft.type} 的实现参数不是合法 JSON`);
+    }
   } else if (draft.type === "HTTP") {
     config = { capacity: draft.capacity };
   } else if (draft.configText.trim()) {
@@ -112,7 +125,9 @@ function moveCollector(index: number, delta: number): void {
   collectors.value.splice(next, 0, item);
 }
 
-function addCollector(kind: "passive" | "active"): void {  const type = kind === "active" ? (activeOptions.value[0] ?? "SCRIPT") : "HTTP";
+function addCollector(kind: "passive" | "active"): void {
+  // 新建主动采集器固定默认 SCRIPT：SPI 目录顺序不稳定，不能用第一个选项冒充脚本采集器
+  const type = kind === "active" ? (activeOptions.value.includes("SCRIPT") ? "SCRIPT" : (activeOptions.value[0] ?? "SCRIPT")) : "HTTP";
   collectors.value.push({
     key: nextCollectorKey(),
     kind,
@@ -332,7 +347,7 @@ onMounted(() => { void load(); });
             <span>队列容量</span>
             <ElInputNumber v-model="collector.capacity" :min="16" :max="65536" :step="256" controls-position="right" />
           </div>
-          <div v-else-if="collector.kind === 'active'" class="dl-cfg-subfield dl-cfg-subfield--active">
+          <div v-else-if="collector.kind === 'active' && isScriptCollector(collector.type)" class="dl-cfg-subfield dl-cfg-subfield--active">
             <span>引擎</span>
             <ElSelect v-model="collector.engine" style="width: 140px">
               <ElOption v-for="engine in scriptEngines" :key="engine" :label="engine" :value="engine" />

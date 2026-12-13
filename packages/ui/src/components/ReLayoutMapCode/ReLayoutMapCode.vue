@@ -516,9 +516,9 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
   background: var(--ws-hover, var(--bg-hover));
 }
 
-/* 当前行：Winc 是极淡蓝底，没有左竖条 */
+/* 当前行：Winc 是极淡底（浅色 #F5F8FE、深色白 3%），没有左竖条 */
 .re-layout-map__line.is-active {
-  background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 6%, transparent);
+  background: var(--ws-current-line, color-mix(in srgb, var(--ws-accent, var(--brand-500)) 6%, transparent));
   box-shadow: none;
 }
 

@@ -936,6 +936,17 @@ export default createVite({
     port: 8848,
     strictPort: true,
     proxy: {
+      // 数据湖独立宿主与 dev 同口径（精确前缀排在 /v2 之前）：
+      // 本地 preview 托管构建产物时 /v2/datalake|delta-history 必须直达 18196，
+      // 否则落到默认 /v2 → 8082 的 404，历史页只能显示空态。
+      "/v2/datalake": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
+      "/v2/delta-history": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
       "/v2": { target: apiTarget, changeOrigin: true },
       "/osgi": { target: apiTarget, changeOrigin: true },
       "/ms": { target: apiTarget, changeOrigin: true },
@@ -945,6 +956,9 @@ export default createVite({
       // 保存请求落到 Vite 兜底返回 HTML → AxiosError，只有本条能让 preview 打到 8082）
       "/v1/cert": { target: apiTarget, changeOrigin: true },
       "/v1/db": { target: apiTarget, changeOrigin: true },
+      // scatter 组网管理面与 dev 同口径：preview 托管产物时 /scatter/** 也归本应用后端，
+      // 否则组网面板请求落 Vite 兜底 HTML，页面永远拿不到真实态势（2026-12-13 验收实测缺失）。
+      "/scatter": { target: apiTarget, changeOrigin: true },
     },
   },
   config: {

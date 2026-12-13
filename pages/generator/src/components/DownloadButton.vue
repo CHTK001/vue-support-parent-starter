@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { ref } from 'vue'
-import { msgError } from '@repo/core'
+import { msgError, msgSuccess } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import { zh } from '../i18n/locales/zh'
 
@@ -36,6 +36,7 @@ const handleDownload = () => {
     anchor.download = props.filename
     document.body.appendChild(anchor)
     anchor.click()
+    msgSuccess(zh.interaction.downloaded)
   } catch {
     downloadFailed.value = true
     msgError(zh.interaction.downloadFailed)

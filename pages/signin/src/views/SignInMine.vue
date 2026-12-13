@@ -9,6 +9,9 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
+import ReButton from "@repo/ui/re-button";
+import ReErrorState from "@repo/ui/re-error-state";
+import ReSkeleton from "@repo/ui/re-skeleton";
 import { checkToday, doSignIn, getCalendar, getLevelState, getStats } from "../api/signinApi";
 import ReSignInStatCard from "../components/ReSignInStatCard.vue";
 import ReSignInCalendar from "../components/ReSignInCalendar.vue";
@@ -17,18 +20,25 @@ import ReSignInLevelCard from "../components/ReSignInLevelCard.vue";
 import type { SignInDay, SignInLevelState, SignInResult, SignInStats } from "../api/types";
 
 const userStore = useUserStore();
-const userId = computed(() => userStore.userInfo?.userId ?? userStore.userId);
+const userId = computed(() =>
+  userStore.userInfo?.userId ?? userStore.userInfo?.sysUserId ?? userStore.userId,
+);
 const userName = computed(() => userStore.nickname || userStore.userInfo?.nickname || userStore.username || "");
 const avatar = computed(() => userStore.avatar || userStore.userInfo?.avatar || "");
 
 const stats = ref<Partial<SignInStats>>({});
+const bootstrapped = ref(false);
+const dataLoadFailed = ref(false);
+const levelLoadFailed = ref(false);
 const signing = ref(false);
 const signed = ref(false);
 const calendarDays = ref<(SignInDay | null)[]>([]);
+const calendarMonth = ref(new Date().toISOString().slice(0, 7));
 const currentMonth = ref("");
 const levelState = ref<SignInLevelState | null>(null);
 const levelUp = ref(false);
 const gainedXp = ref(0);
+const lastPointsBreakdown = ref<SignInResult["pointsBreakdown"]>([]);
 
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -36,32 +46,53 @@ function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
 }
 
-function buildCalendar(days: SignInDay[]) {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = now.getMonth();
-  currentMonth.value = `${year}-${pad(month + 1)}`;
+function buildCalendar(days: SignInDay[], yearMonth = calendarMonth.value) {
+  const [yearText, monthText] = yearMonth.split("-");
+  const year = Number(yearText);
+  const month = Number(monthText) - 1;
+  if (!Number.isFinite(year) || !Number.isFinite(month)) return;
+  currentMonth.value = yearMonth;
   const firstDay = new Date(year, month, 1);
   const totalDays = new Date(year, month + 1, 0).getDate();
   const offset = (firstDay.getDay() + 6) % 7;
   const signedMap = new Map<string, boolean>();
-  days.forEach((d) => signedMap.set(d.date, d.signed));
+  const pointsMap = new Map<string, number>();
+  days.forEach((d) => {
+    signedMap.set(d.date, d.signed);
+    pointsMap.set(d.date, d.points ?? 0);
+  });
 
   const cells: (SignInDay | null)[] = [];
   for (let i = 0; i < offset; i++) cells.push(null);
   for (let day = 1; day <= totalDays; day++) {
     const dateStr = `${year}-${pad(month + 1)}-${pad(day)}`;
-    cells.push({ date: dateStr, signed: !!signedMap.get(dateStr), points: 0 });
+    cells.push({ date: dateStr, signed: !!signedMap.get(dateStr), points: pointsMap.get(dateStr) ?? 0 });
   }
   calendarDays.value = cells;
 }
 
+function shiftCalendarMonth(delta: number) {
+  const [yearText, monthText] = calendarMonth.value.split("-");
+  const date = new Date(Number(yearText), Number(monthText) - 1 + delta, 1);
+  calendarMonth.value = `${date.getFullYear()}-${pad(date.getMonth() + 1)}`;
+  void loadCalendar();
+}
+
+async function loadCalendar() {
+  if (!userId.value) return;
+  const month = calendarMonth.value;
+  const res = await getCalendar(userId.value, month);
+  if (month !== calendarMonth.value) return;
+  buildCalendar((res?.data ?? []) as SignInDay[], month);
+}
+
 async function loadData() {
   if (!userId.value) return;
+  const month = calendarMonth.value;
   const [statsRes, todayRes, calRes, levelRes] = await Promise.allSettled([
     getStats(userId.value),
     checkToday(userId.value),
-    getCalendar(userId.value),
+    getCalendar(userId.value, month),
     getLevelState(userId.value),
   ]);
   let failed = false;
@@ -76,17 +107,19 @@ async function loadData() {
     failed = true;
   }
   if (calRes.status === "fulfilled") {
-    buildCalendar((calRes.value?.data ?? []) as SignInDay[]);
+    buildCalendar((calRes.value?.data ?? []) as SignInDay[], month);
   } else {
     failed = true;
   }
-  // 等级服务不可用时隐藏等级卡片并回退普通签到卡片，不影响签到主链路
-  levelState.value = levelRes.status === "fulfilled"
-    ? ((levelRes.value?.data ?? null) as SignInLevelState | null)
-    : null;
-  if (failed) {
-    message.error("加载签到数据失败");
+  if (levelRes.status === "fulfilled") {
+    levelState.value = (levelRes.value?.data ?? null) as SignInLevelState | null;
+    levelLoadFailed.value = false;
+  } else {
+    // 等级接口故障与管理员关闭 XP 是两种状态：保留普通签到动作，同时明确提示可重试。
+    levelLoadFailed.value = true;
   }
+  dataLoadFailed.value = failed;
+  bootstrapped.value = true;
 }
 
 /** 展示本次签到获得的经验飘字，并按时收起升级反馈 */

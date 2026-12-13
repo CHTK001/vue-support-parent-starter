@@ -14,6 +14,7 @@ export interface KeyPair {
   fingerprintMd5: string
   randomart: string
   createdAt: number
+  encrypted: boolean
 }
 
 export interface KeyGenerationOptions {

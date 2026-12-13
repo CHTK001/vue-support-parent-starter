@@ -314,19 +314,21 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - 验收：`D:\ch\验收报告\AI会话TPS与Token面板验收.md`（59/59 断言 + 同名截图目录），探针 `test/ai-console/usage-widget-prod.mjs`（`test/` gitignore 不入库）。
 - **该后端 `/v2/usage/**` 只认浏览器凭据链**（`Authorization: Bearer` + `x-csrf-token`/`x-xsrf-token` 双提交），单发 Bearer 的脚本请求会 401；线上复验必须走浏览器实抓，不要只跑 curl。
 
-## ReDocsPage 命令式信息架构定版（2026-12-07 用户选定第 4 套）
+## ReDocsPage 命令式信息架构定版（2026-12-07 用户选定第 4 套；2026-12-13 改版为方案3 参数工作台）
 
-- 组件文档宿主页（`apps/vue-support-template-starter/src/views/docs/ReDocsPage.vue`）重排为「命令」IA：顶命令条（搜索框 + `Ctrl K` 键位提示 + 右侧操作组，按钮右对齐口径）/ 左 272px 键盘目录（**7 组，103/103 组件全部有分类**；`categoryOf()` 保留「其他组件」回退仅作未来兜底，当前数据不产生该组）/ 中纵分屏（上=实时预览舞台 + 背景三态 ReSegmented，下=内容面板六页签：参数 N / 插槽 N / 事件 N / 完整 API / 使用代码 / 接入说明）/ 右状态列（事件 feed + 活动读数）。原「预览与参数 / 完整 API / 使用代码 / 接入说明」四页签内容全部保留，参数/插槽/事件并入同面板。
+- **当前版式为「参数工作台」**（12-13 生产构建实测：左目录 + 中参数工作台（折叠分组）+ 右预览舞台 + 底部固定代码带，状态列 feed 已撤、活动读数留在预览脚）——与下述命令 IA 不同的部分以本条为准：参数面板上移到中栏、事件/API/说明折叠进同一组页签、代码常驻底部带（随参数实时生成）。键盘/搜索/选组件口径不变。生产验收 21/21（报告 `D:\ch\验收报告\组件文档宿主页生产级验收.md`，截图同名目录）。
+- 组件文档宿主页（`apps/vue-support-template-starter/src/views/docs/ReDocsPage.vue`）重排为「命令」IA：顶命令条（搜索框 + `Ctrl K` 键位提示 + 右侧操作组，按钮右对齐口径）/ 左 272px 键盘目录（**7 组，安装清单 110/110 组件全部有分类**；`categoryOf()` 保留「其他组件」回退仅作未来兜底，当前数据不产生该组）/ 中纵分屏（上=实时预览舞台 + 背景三态 ReSegmented，下=内容面板六页签：参数 N / 插槽 N / 事件 N / 完整 API / 使用代码 / 接入说明）/ 右状态列（事件 feed + 活动读数）。原「预览与参数 / 完整 API / 使用代码 / 接入说明」四页签内容全部保留，参数/插槽/事件并入同面板。
 - 键盘口径：`↑/↓` 目录平铺序列内移动选择（选中即 `pick()` 回写 URL query）、`Enter` 原生打开聚焦项、`1–7` 跳组（落组内首个可见项，兼容别名不单列）、`Ctrl/⌘K` 聚焦搜索；焦点在输入类控件不劫持。
 - 未分类组件的面包屑/眉标/分组共用 `categoryOf()` 回退「其他组件」，禁止再出现面包屑「组件参考」与目录「其他组件」错位。
-- 分类数据源定版（2026-12-07 全组件完善轮）：分类走 `demos.ts` demoGroups（组=分类），`ReSegmented`/`ReTab` 已补独立条目（此前分别漏登记 / 仅作 ReTabs 子节点）；catalog.ts 不再用 `categories.set` 补丁分类（唯一保留 `ReRouterTopology`/`ReCharts` 的显式行）。guide 覆盖 103/103（补 `ReCharts` 兼容入口 + `ReTags` 叠放标签组两条，内容按源码契约核对）。
+- 分类数据源定版（2026-12-07 全组件完善轮；2026-12-13 补 ReLayout* 8 条）：分类走 `demos.ts` demoGroups（组=分类），`ReSegmented`/`ReTab`/`ReLayout*` 已补独立条目（此前分别漏登记 / 仅作 ReTabs 子节点 / 整组 8 个零登记）；catalog.ts 不再用 `categories.set` 补丁分类（唯一保留 `ReRouterTopology`/`ReCharts` 的显式行）。guide 覆盖 101/110（缺 `ReLayout*` 8 条 + `ReQuickPick`，接入说明回落通用文案；补齐列为下轮增强）。
 - 全量挂载矩阵定版（103/103：87 OK + 16 预期阻断 0 缺陷，报告《组件文档宿主页全组件完善验收》）：判据=每组件独立 page 全新文档 + `.docs-preview[aria-busy=false]` + 无 `.re-error-state`（**ReErrorState 自身豁免**，其预览内容就是该根类）+ 0 pageerror；16 个 BLOCKED = requirements/ReKit/ReElementPicker 设计内宿主依赖阻断。探针 `test/docs-mount/matrix.mjs`（分段 ≤10 组件/段 <90s，内置宿主预检/断连自愈/瞬态重试；`PORT` 可换专属宿主）与 `test/docs-cmd/accept.mjs`（24 断言，`ACCEPT_BASE` 可换基址）。
 - **实时调试全回归定版（2026-12-07，87 LIVE + 16 BLOCKED + 0 FAIL + 0 无参数）**：每个可挂载组件按控件类型（number/segmented/select/text/date/textarea=json|function|text）改一个真实参数，断言右侧状态列活动读数真实变化且含参数名（`update`/`updateJson`/`updateFunctionSource` 均以参数名开头）。函数源码参数按设计「只写生成代码、不执行输入回调」，联动判据=活动读数「代码草稿已更新」。探针 `test/docs-mount/live.mjs`（分段 ≤9 组件/段，独立 page + 宿主预检/断连自愈；`PORT`/`CDP` 可覆盖），聚合 `temp/docs-mount/live-summary.json`。
 - 断点：`≤1120px` 收两栏隐状态列、`≤900px` 单栏隐目录；验收视口 1240 下三栏齐全。路由 hash 模式，`?component=` 挂在 hash 内。
 - 样式全 koi 令牌，无 hex 字面量；新增壳样式与既有 docs-* 规则同文件共存。
 - 孤儿登记（未动，待用户裁决）：`docs/registry.ts`（`DOC_COMPONENTS` 88 条，全仓零消费，生成脚本 `scripts/gen-docs-examples.mjs` 已不存在）与 `docs/examples/`（88 文件，旧示例站资产，新 IA 不消费）。
 - 设计探索样张（5 套）留档 `test/docs-redesign/gallery.html`（`set0~set4.png`、`INDEX.png`），其余 4 套未进源码、页内无切换器。
-- 验收报告：`D:\ch\验收报告\组件文档宿主页命令架构验收.md`（命令 IA 24/24）与 `D:\ch\验收报告\组件文档宿主页全组件完善验收.md`（数据补齐 + 全量矩阵 + 24/24 复跑），截图各入同名目录。
+- 验收报告：`D:\ch\验收报告\组件文档宿主页命令架构验收.md`（命令 IA 24/24）、`D:\ch\验收报告\组件文档宿主页全组件完善验收.md`（数据补齐 + 全量矩阵 + 24/24 复跑）与 `D:\ch\验收报告\组件文档宿主页生产级验收.md`（生产构建 21/21 + 增强分析），截图各入同名目录。
+- **生产构建验收环境（2026-12-13 实证）**：vite dev 的 HMR 页在 Obscura 下 CDP navigate 必超时、懒加载契约 `aria-busy` 挂 30s+ 不落（§十八），**生产级验收打构建产物**（`vite build` + `vite preview` 同进程起停，探针 `test/docs-prod/accept-prod.mjs` + `temp/docs-prod/run-prod.mjs`）；Obscura 只作静态渲染/截图通道，交互断言用本机 Playwright 内置 Chromium（非下载 Chrome for Testing，不冒充）。静态伺服注意 Windows：`path.join` 产出反斜杠与正斜杠 `DIST` 字面量 `startsWith` 恒假全 404，判界用 `path.relative`；带扩展名缺失回 404 而非 fallback 到 index.html（否则 JS 执行器吃 HTML 报 `Unexpected token '<'`）。
 
 ## 分页响应结构（2026-12-08 实证）
 

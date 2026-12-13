@@ -19,10 +19,34 @@ import { zh } from '../i18n/locales/zh'
 import type { KeyPair } from '../types/keys'
 
 const props = defineProps<{ keyPair: KeyPair }>()
+const emit = defineEmits<{ (e: 'clear'): void }>()
 
 const revealed = ref(false)
 const fingerprintTab = ref('sha256')
 const headingRef = ref<HTMLElement | null>(null)
+
+const algorithmLabel = computed(() => {
+  switch (props.keyPair.algorithm) {
+    case 'rsa-4096':
+      return zh.algorithms.rsa4096
+    case 'rsa-2048':
+      return zh.algorithms.rsa2048
+    default:
+      return zh.algorithms.ed25519
+  }
+})
+
+const generatedAtLabel = computed(() =>
+  new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(new Date(props.keyPair.createdAt)),
+)
 
 const privateKeyFilename = computed(() =>
   props.keyPair.algorithm === 'ed25519' ? 'id_ed25519' : 'id_rsa',
@@ -79,6 +103,29 @@ onMounted(focusHeadingOnMobile)
         <ReIcon name="CircleCheck" :size="14" class="sg-text-success" />
         {{ zh.workflow.success }}
       </p>
+      <dl class="sg-key-meta">
+        <div>
+          <dt>{{ zh.keyDisplay.algorithmLabel }}</dt>
+          <dd>{{ algorithmLabel }}</dd>
+        </div>
+        <div>
+          <dt>{{ zh.keyDisplay.commentLabel }}</dt>
+          <dd>{{ keyPair.comment }}</dd>
+        </div>
+        <div>
+          <dt>{{ zh.keyDisplay.generatedAt }}</dt>
+          <dd>{{ generatedAtLabel }}</dd>
+        </div>
+        <div>
+          <dt>{{ zh.keyDisplay.protectionLabel }}</dt>
+          <dd>{{ keyPair.encrypted ? zh.keyDisplay.protected : zh.keyDisplay.unprotected }}</dd>
+        </div>
+      </dl>
+      <div class="sg-result-actions">
+        <ReButton layout="square" icon="Delete" type="danger" :tip="zh.keyDisplay.clearKeysTip" :aria-label="zh.keyDisplay.clearKeys" @click="emit('clear')">
+          {{ zh.keyDisplay.clearKeys }}
+        </ReButton>
+      </div>
     </div>
 
     <ReCard class="sg-key-card">
@@ -243,6 +290,36 @@ onMounted(focusHeadingOnMobile)
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
+}
+.sg-key-meta {
+  margin: var(--space-3) 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-4);
+}
+.sg-key-meta dt {
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.sg-key-meta dd {
+  margin: 0;
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+.sg-result-actions {
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  .sg-key-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .sg-key-card {
   min-width: 0;

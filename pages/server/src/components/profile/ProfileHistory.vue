@@ -252,10 +252,46 @@ const selection = reactive({ active: false, startX: 0, currentX: 0 });
  */
 const pausedIndex = ref<number | null>(null);
 
+/** 某个时刻在容器内的横向位置（%）：按真实时间在首尾采样点之间线性映射，不能按索引等距排布 */
+function timePct(t: number): number {
+  const list = points.value;
+  if (list.length < 2) return 0;
+  const first = new Date(list[0].time).getTime();
+  const last = new Date(list[list.length - 1].time).getTime();
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) {
+    return (pausedIndex.value ?? 0) / (list.length - 1) * 100;
+  }
+  return Math.min(100, Math.max(0, ((t - first) / (last - first)) * 100));
+}
+
+/** 由容器内横向比例反推最近采样点的下标（按真实时间找最近，而不是按索引等距） */
+function indexAtRatio(ratio: number): number {
+  const list = points.value;
+  if (list.length < 2) return 0;
+  const first = new Date(list[0].time).getTime();
+  const last = new Date(list[list.length - 1].time).getTime();
+  if (!Number.isFinite(first) || !Number.isFinite(last) || last <= first) {
+    return Math.round(ratio * (list.length - 1));
+  }
+  const target = first + ratio * (last - first);
+  let best = 0;
+  let bestDiff = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < list.length; i++) {
+    const t = new Date(list[i].time).getTime();
+    const diff = Math.abs(t - target);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /** 暂停标记在容器内的横向位置（%） */
 const markerStyle = computed(() => {
   if (pausedIndex.value == null || points.value.length < 2) return { display: "none" } as Record<string, string>;
-  const pct = (pausedIndex.value / (points.value.length - 1)) * 100;
+  const p = points.value[pausedIndex.value];
+  const pct = p ? timePct(new Date(p.time).getTime()) : (pausedIndex.value / (points.value.length - 1)) * 100;
   return { left: `calc(${pct}% )` } as Record<string, string>;
 });
 
@@ -281,12 +317,24 @@ function onHistoryKeydown(ev: KeyboardEvent): void {
   }
 }
 
+/** 右键点击回到最新（与标记浮层「右键单击回到最新」同口径），并阻止浏览器默认菜单 */
+function onChartContextMenu(ev: MouseEvent): void {
+  ev.preventDefault();
+  pausedIndex.value = null;
+}
+
 function localX(ev: PointerEvent): number {
   const box = chartWrap.value?.getBoundingClientRect();
   return box ? Math.min(Math.max(ev.clientX - box.left, 0), box.width) : 0;
 }
 
+/** 右键按下同样回到最新：contextmenu 挂在容器上，但 ECharts canvas 会拦截 contextmenu，pointerdown 不受影响 */
 function onPointerDown(ev: PointerEvent): void {
+  if (ev.button === 2) {
+    ev.preventDefault();
+    pausedIndex.value = null;
+    return;
+  }
   if (!hasData.value || points.value.length < 2) return;
   selection.startX = localX(ev);
   selection.currentX = selection.startX;
@@ -308,14 +356,14 @@ function onPointerUp(): void {
   const right = Math.max(selection.startX, selection.currentX);
   // 拖拽距离过短视为点击：落在数据点上就暂停在该点（图 6.1），点空白处恢复
   if (right - left < 12) {
-    const idx = Math.round((left / box.width) * (n - 1));
+    const idx = indexAtRatio(left / box.width);
     pausedIndex.value = idx >= 0 && idx < n ? idx : null;
     return;
   }
   const ratio1 = left / box.width;
   const ratio2 = right / box.width;
-  const i1 = Math.min(n - 1, Math.max(0, Math.round(ratio1 * (n - 1))));
-  const i2 = Math.min(n - 1, Math.max(0, Math.round(ratio2 * (n - 1))));
+  const i1 = Math.min(n - 1, Math.max(0, indexAtRatio(ratio1)));
+  const i2 = Math.min(n - 1, Math.max(0, indexAtRatio(ratio2)));
   if (i2 <= i1) return;
   const p1 = points.value[i1];
   const p2 = points.value[i2];
@@ -449,7 +497,8 @@ const rangeText = computed(() => {
       <ReSkeleton :loading="loading && !points.length" :rows="8" animated>
         <div v-if="error && points.length" class="pf-error hist-error" role="alert">
           <b class="pf-error-title">刷新失败</b>
-          <span class="pf-error-text">{{ error }}</span>
+          <span class="pf-error-text">{{ error }}，正在显示上次成功的数据</span>
+          <ReButton class="hist-retry" icon="RefreshRight" :disabled="loading" @click="reload">重试</ReButton>
         </div>
 
         <div
@@ -474,6 +523,7 @@ const rangeText = computed(() => {
           @pointermove="onPointerMove"
           @pointerup="onPointerUp"
           @pointerleave="onPointerUp"
+          @contextmenu="onChartContextMenu"
         >
           <ReChart
             type="area"

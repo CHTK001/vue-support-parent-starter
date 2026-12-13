@@ -60,6 +60,14 @@ export interface TodayStatus {
 /** User sign-in summary (admin) */
 export interface UserSignInSummary {
   userId: number;
+  userName?: string | null;
+  nickname?: string | null;
+  displayName?: string | null;
+  level?: number | null;
+  levelTitle?: string | null;
+  currentStreak?: number | null;
+  maxStreak?: number | null;
+  lastSignInDate?: string | null;
   signInDays: number;
   totalPoints: number;
 }

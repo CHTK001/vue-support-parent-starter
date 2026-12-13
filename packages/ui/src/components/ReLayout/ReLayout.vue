@@ -539,7 +539,7 @@ function closeTab(tab: ReLayoutTab): void {
                 @click.stop="closeTab(tab)"
                 @keydown.enter.stop="closeTab(tab)"
               >
-                <ReIcon name="Close" :size="12" />
+                <ReIcon name="Close" :size="11" />
               </span>
             </button>
             <button
@@ -864,13 +864,13 @@ function closeTab(tab: ReLayoutTab): void {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 6px;
+  gap: 0;
   height: 26px;
-  padding: 0 8px 0 10px;
+  padding: 0 22px 0 10px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 13px;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 8px;
   cursor: pointer;
 }
@@ -883,12 +883,12 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__tab.is-active {
   color: var(--ws-text, var(--text-primary));
   background: var(--ws-tab-fill, var(--bg-elevated));
-  border-color: var(--ws-tab-edge, var(--border-default));
   box-shadow: none;
 }
 
 .re-layout__tab-icon {
   flex: none;
+  margin-right: 7px;
 }
 
 .re-layout__tab-label {
@@ -899,32 +899,52 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__tab-dirty {
-  width: 7px;
-  height: 7px;
+  position: absolute;
+  right: 11px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translateY(-50%);
   border-radius: 50%;
   background: var(--ws-text, var(--brand-500));
 }
 
+.re-layout__tab {
+  position: relative;
+}
+
 .re-layout__tab-close {
+  position: absolute;
+  right: 6px;
+  top: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 16px;
   height: 16px;
-  margin-right: -4px;
-  border-radius: 3px;
+  transform: translateY(-50%);
+  color: var(--ws-text-dim, var(--text-tertiary));
+  border-radius: 50%;
   opacity: 0;
 }
 
 .re-layout__tab:hover .re-layout__tab-close,
 .re-layout__tab.is-active .re-layout__tab-close,
 .re-layout__tab-close:focus-visible {
-  opacity: 0.75;
+  opacity: 1;
+}
+
+.re-layout__tab:not(:hover) .re-layout__tab-dirty + .re-layout__tab-close {
+  opacity: 0 !important;
+}
+
+.re-layout__tab:hover .re-layout__tab-dirty {
+  display: none;
 }
 
 .re-layout__tab-close:hover {
+  color: var(--ws-text-muted, var(--text-secondary));
   background: var(--ws-hover, var(--bg-hover));
-  opacity: 1;
 }
 
 .re-layout__tab-add {

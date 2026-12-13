@@ -75,6 +75,7 @@ const REPO_ALIAS: Record<string, string> = {
   "@pages/ai": "pages/ai/src",
   "@pages/filesystem": "pages/filesystem/src",
   "@pages/task": "pages/task/src",
+  "@pages/signin": "pages/signin/src",
   "@pages/job": "pages/job/src",
   "@pages/system": "pages/system/src",
   "@pages/tenant": "pages/tenant/src",

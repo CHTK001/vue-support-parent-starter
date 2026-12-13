@@ -30,11 +30,13 @@ export const showcaseLinks: ShowcaseLink[] = [
   { path: '/scada-25d', label: '2.5D 换热站组态', description: '设备模型 + 折线管路 + 跟随投影的读数牌，演示组态场景的排版与状态表达。' },
   { path: '/table-alignment', label: '表格固定列验证', description: 'ReTable 固定列、虚拟滚动与多行内容的布局核对。' },
   { path: '/re-table-lab', label: '表格能力验收', description: '远程分页、刷新动画、选择、批量操作与弹窗的真实组件示例。' },
+  { path: '/re-table-skel2-lab', label: '表格骨架比例与追加时间戳验收', description: '骨架行宽/行数、element 引擎骨架与 load-more 时间戳的临时验收台。' },
   { path: '/re-remote-select-lab', label: '远程组件验收', description: '选择器、搜索、过滤与树的异步加载和刷新示例。' },
   { path: '/re-relation-graph-lab', label: '关系图能力验收', description: '节点、边、布局、交互与动态增删的关系图场景。' },
   { path: '/re-layout-lab', label: '工作区版式验收', description: 'ReLayout 资源管理器、折叠大纲、页签、编辑区与状态栏的真实版式。' },
   { path: '/squirrel', label: '松鼠 SVG 动作', description: '八帧奔跑动画、逐帧下载与拓扑搬运效果。' },
   { path: '/generator/ssh', label: 'SSH 密钥生成器', description: '浏览器本地生成 Ed25519/RSA 密钥对、本机命令、SSH 配置构建与平台指南，私钥不出浏览器。' },
+  { path: '/re-svg-preview-lab', label: 'SVG 沙箱预览', description: 'ReSvgPreview 的真实挂载：样本切换、沙箱开关、生成中/错误/源码/明暗态逐控件验收。' },
 ]
 
 /** 展厅路由：组件一律懒加载，只有访问对应路径时才拉取重依赖（大屏、图表、Three）。 */
@@ -107,6 +109,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     meta: { title: '松鼠 SVG 动作', showcase: true },
   },
   {
+    path: '/re-table-skel2-lab',
+    name: 'showcase-table-skel2-lab',
+    component: () => import('../views/labs/ReTableSkel2Lab.vue'),
+    meta: { title: '表格骨架比例与追加时间戳验收', showcase: true },
+  },
+  {
     path: '/re-table-lab',
     name: 'showcase-table-lab',
     // 真实实现位于 monitor 页面包；文档站复用同一份源码（不复制第二份）。
@@ -137,6 +145,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     name: 'showcase-ssh-generator',
     component: () => import('@pages/generator/src/views/GeneratorCatalogView.vue'),
     meta: { title: 'SSH 密钥生成器', showcase: true },
+  },
+  {
+    path: '/re-svg-preview-lab',
+    name: 'showcase-re-svg-preview-lab',
+    component: () => import('../views/labs/ReSvgPreviewLab.vue'),
+    meta: { title: 'SVG 沙箱预览验收', showcase: true },
   },
 ]
 

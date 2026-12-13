@@ -250,12 +250,20 @@ function wrap(
   // 同时存建模色比例：主题切换时按 (当前色/建模色) 的通道比例映射到新主题，避免逐件猜哪件是主色/结构色
   const baseColor = driver.baseColor?.clone();
   const baseStructure = driver.baseStructure?.clone() ?? (baseColor ? structureOf(baseColor) : undefined);
-  const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color; base: THREE.Color }>();
+  // 原色存档分两档：主体（主色系）与结构件（结构色系）分别存，故障时两档一起染红，
+  // 否则远观故障泵仍是蓝结构件、与图例「1 项报警」对不上（实测全景教训）。
+  const primaries = new Map<THREE.Mesh, { color: THREE.Color; emissive: THREE.Color; base: THREE.Color; role: "main" | "structure" }>();
+  const nearColor = (a: THREE.Color, b: THREE.Color) => Math.abs(a.r - b.r) < 0.02 && Math.abs(a.g - b.g) < 0.02 && Math.abs(a.b - b.b) < 0.02;
   group.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (mesh.isMesh && (mesh.material as THREE.Material)?.userData?.paint !== false) {
       const mat = mesh.material as THREE.MeshStandardMaterial;
-      if (mat?.color) primaries.set(mesh, { color: mat.color.clone(), emissive: mat.emissive.clone(), base: mat.color.clone() });
+      if (mat?.color) {
+        const role: "main" | "structure" = baseStructure && baseColor && nearColor(mat.color, baseStructure) && !nearColor(mat.color, baseColor)
+          ? "structure"
+          : "main";
+        primaries.set(mesh, { color: mat.color.clone(), emissive: mat.emissive.clone(), base: mat.color.clone(), role });
+      }
     }
   });
   let outline: THREE.LineSegments | null = null;
@@ -349,6 +357,7 @@ function wrap(
         }
         saved.color.copy(target);
         mat.color.copy(target);
+        // 故障/离线：主色与结构色两档一起染（全染红/全压灰），与图例报警语义一致
         if (currentStatus === "fault") mat.color.copy(new THREE.Color(STATUS_COLORS.fault));
         else if (currentStatus === "offline") mat.color.copy(target).lerp(new THREE.Color(STATUS_COLORS.offline), 0.55);
       }
@@ -811,7 +820,7 @@ function buildValve(color: THREE.Color, structure: THREE.Color, s: number): Buil
   stem.position.y = 6.5 * s;
   group.add(stem);
 
-  const wheel = new THREE.Mesh(torusGeometry(4.6 * s, 0.9 * s, 8, 30), material(color.clone().lerp(new THREE.Color(0xffffff), 0.3), { roughness: 0.4, metalness: 0.4 }));
+  const wheel = new THREE.Mesh(torusGeometry(5.8 * s, 1.1 * s, 8, 30), material(color.clone().lerp(new THREE.Color(0xffffff), 0.3), { roughness: 0.4, metalness: 0.4 }));
   wheel.rotation.x = Math.PI / 2;
   wheel.position.y = 10.5 * s;
   group.add(wheel);
@@ -825,8 +834,9 @@ function buildValve(color: THREE.Color, structure: THREE.Color, s: number): Buil
     },
     params: ["opening"],
     onOpening(percent) {
-      const travel = (percent / 100) * 3.2 * s;
+      const travel = (percent / 100) * 4.6 * s;
       wheel.position.y = 10.5 * s - travel;
+      wheel.rotation.z = (percent / 100) * Math.PI * 1.5;
       stem.scale.y = Math.max(0.35, 1 - (percent / 100) * 0.45);
       stem.position.y = 6.5 * s - travel / 2;
     },
@@ -1013,12 +1023,18 @@ function buildWater(color: THREE.Color, structure: THREE.Color, s: number): Buil
   const width = 44 * s;
   const depth = 26 * s;
 
-  // 半透明水面
+  // 半透明水面：混色比从 0.55 降到 0.28，避免整面青蓝平板盖住语义色；边缘加一圈深环收边
   const surface = new THREE.Mesh(
     planeGeometry(width, depth),
-    material(color.clone().lerp(new THREE.Color(0x38bdf8), 0.55), { roughness: 0.08, metalness: 0.35, transparent: 0.42, emissive: 0.15 }),
+    material(color.clone().lerp(new THREE.Color(0x38bdf8), 0.28), { roughness: 0.08, metalness: 0.35, transparent: 0.34, emissive: 0.08 }),
   );
   group.add(surface);
+  const rim = new THREE.Mesh(
+    torusGeometry(width * 0.36, 0.9 * s, 8, 44),
+    material(structure, { roughness: 0.4, metalness: 0.3, transparent: 0.85 }),
+  );
+  rim.scale.y = depth / width;
+  group.add(rim);
 
   // 波纹线：几条细环，读作「水流动」
   for (let index = 0; index < 3; index += 1) {

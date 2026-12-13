@@ -11,9 +11,10 @@
         :desc="k.desc"
         :icon="k.icon"
         :icon-color="k.iconColor"
-        :class="{ 'dar-kpi--clickable': k.clickable }"
+        :class="{ 'dar-kpi--clickable': k.clickable, 'dar-kpi--active': k.clickable && isAccessKpiActive(k.key) }"
         :tabindex="k.clickable ? 0 : undefined"
         :role="k.clickable ? 'button' : undefined"
+        :aria-pressed="k.clickable ? isAccessKpiActive(k.key) : undefined"
         :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
         @click="k.clickable && applyAccessKpiDrill(k.key)"
         @keyup.enter="k.clickable && applyAccessKpiDrill(k.key)"
@@ -72,6 +73,14 @@
     <!-- 门禁记录：筛选走 ReTable 自带 ReSearch，标题色条与口径信息都放进搜索条 -->
     <section class="dar-panel dar-panel--plain dar-panel--fill">
       <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="query" />
+      <div v-if="!searchVisible" class="dar-filter-summary">
+        <span class="rec-bar" />
+        <span class="dar-filter-summary__text">门禁记录 · {{ filterSummary }} · {{ filteredRows.length }} 条</span>
+        <ReButton size="small" :show-text="true" @click="searchVisible = true">展开筛选</ReButton>
+      </div>
+      <p v-if="!loadError && truncatedHint" class="dar-limit-hint">
+        时间窗内共有 {{ seriesTotal }} 条，本页仅加载最近 1000 条，页面侧筛选结果可能不全；请缩小时间范围或选择单台设备后查询。
+      </p>
       <p v-if="!loadError && !filteredRows.length" class="dar-empty-hint">
         所选条件下没有门禁记录；门禁默认只查今日，放宽时间或清空关键词后再查
       </p>
@@ -81,6 +90,7 @@
         :columns="columns"
         :search="searchConfig"
         v-model:search-model="searchModel"
+        v-model:search-visible="searchVisible"
         engine="element"
         table-id="device-access-records"
         row-key="rid"
@@ -105,12 +115,15 @@
           <span class="rec-meta">{{ filteredRows.length }} 条</span>
           <ReButton
             icon="Download"
-            layout="square"
+            size="small"
+            :show-text="true"
             tip="导出当前筛选（CSV，全量）"
             :disabled="!filteredRows.length"
             :loading="exporting"
             @click="exportCsv"
-          />
+          >
+            导出 CSV
+          </ReButton>
         </template>
         <!-- 分页左侧：进 / 出、范围与查询时间 -->
         <template #pagination-extra>
@@ -247,6 +260,8 @@ const rows = ref<AccessRow[]>([])
 const loading = ref(false)
 const loadError = ref('')
 const lastQueryAt = ref('')
+/** 搜索区显隐由页面持有：折叠时常驻摘要条，避免筛选状态不可见 */
+const searchVisible = ref(true)
 /** 时间窗内的全量记录数（/series/count，不受页面侧方向/结果过滤影响） */
 const seriesTotal = ref(0)
 /** 导出进行中（全量翻页拉取） */
@@ -411,6 +426,28 @@ const rangeLabel = computed(() => {
   if (r && r[0] && r[1]) return `${r[0].slice(5)} ~ ${r[1].slice(5)}`
   return '今日 00:00 至今'
 })
+
+/** 折叠态摘要：搜索收起时仍能看到当前生效的页面侧筛选，避免「看不见条件」误读 */
+const filterSummary = computed(() => {
+  const parts: string[] = [rangeLabel.value]
+  if (filters.deviceId) parts.push(selectedDevice.value?.deviceInfoName || '设备信息不可用')
+  if (filters.keyword.trim()) parts.push(`关键词「${filters.keyword.trim()}」`)
+  if (filters.eventType) parts.push(`事件 ${filters.eventType}`)
+  if (filters.direction !== 'all') {
+    parts.push(filters.direction === 'in' ? '进' : filters.direction === 'out' ? '出' : '未标注')
+  }
+  if (filters.verdict !== 'all') parts.push(filters.verdict === 'ok' ? '正常通行' : '异常')
+  return parts.join(' · ')
+})
+
+/** 列表只加载最近 1000 条（时序接口 limit），全量计数更大时页面侧筛选可能不全，必须显式提示 */
+const truncatedHint = computed(() => seriesTotal.value > 1000 && rows.value.length >= 1000)
+
+function isAccessKpiActive(key: string): boolean {
+  if (key === 'ok') return filters.verdict === 'ok'
+  if (key === 'bad') return filters.verdict === 'bad'
+  return false
+}
 
 const kpis = computed(() => [
   {

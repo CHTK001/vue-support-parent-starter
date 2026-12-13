@@ -273,7 +273,9 @@ export function fetchDataSources(sharedOnly = false): Promise<DataSourceInfo[]> 
   if (dataSourcesInflight && dataSourcesInflight.key === key) {
     return dataSourcesInflight.promise;
   }
-  const promise = get<DataSourceInfo[]>(`${hubBase}/list`, sharedOnly ? { sharedCollect: true } : undefined);
+  // 清单是管理台首屏的门：经 vite 代理打 194 时冷编译与后端抖动叠加可轻松过默认 15s，
+  // 一旦超时引导层就只剩默认主数据源、深链选源也无从命中。给清单单开 60s，其余元数据接口仍用默认超时。
+  const promise = get<DataSourceInfo[]>(`${hubBase}/list`, sharedOnly ? { sharedCollect: true } : undefined, { timeoutMs: 60000 });
   const entry = { key, promise };
   dataSourcesInflight = entry;
   const clear = () => {

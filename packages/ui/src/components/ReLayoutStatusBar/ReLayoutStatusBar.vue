@@ -58,7 +58,7 @@ const props = withDefaults(
           <ReIcon name="Share" :size="12" />
           {{ branch }}
           <span v-if="ahead" class="re-layout-status__sync">↑{{ ahead }}</span>
-          <span v-if="behind" class="re-layout-status__sync">↓{{ behind }}</span>
+          <span v-if="behind" class="re-layout-status__sync is-behind">↓{{ behind }}</span>
         </span>
         <span v-if="time" class="re-layout-status__item">{{ time }}</span>
         <span v-if="eol" class="re-layout-status__item">{{ eol }}</span>
@@ -108,13 +108,17 @@ const props = withDefaults(
 .re-layout-status__item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   height: 18px;
   padding: 0 5px;
   overflow: hidden;
   color: var(--ws-text-muted, var(--text-secondary));
   text-overflow: ellipsis;
   border-radius: 6px;
+}
+
+.re-layout-status__item > :first-child {
+  margin-right: 7px;
 }
 
 .re-layout-status__item:hover {
@@ -132,11 +136,16 @@ const props = withDefaults(
 }
 
 .re-layout-status__caret {
-  margin-left: -1px;
+  margin-left: 7px;
   color: var(--ws-text-dim, var(--text-tertiary));
 }
 
 .re-layout-status__sync {
+  margin-left: 7px;
   color: var(--ws-accent, var(--text-tertiary));
+}
+
+.re-layout-status__sync.is-behind {
+  color: var(--ws-git-added, var(--status-success));
 }
 </style>

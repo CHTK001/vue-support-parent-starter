@@ -108,6 +108,7 @@ export async function generateRsaKeyPair(options: KeyGenerationOptions): Promise
     fingerprint,
     fingerprintMd5,
     randomart,
-    createdAt: Date.now()
+    createdAt: Date.now(),
+    encrypted: Boolean(passphrase)
   }
 }

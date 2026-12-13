@@ -119,6 +119,18 @@ export function buildEchartsOption(
         : {}),
       ...option,
     };
+    // 调用方传了 categories 但没有给 xAxis.data 时（常见误用：只传了简版 categories），
+    // 把它补到类目轴上，否则 ECharts 会用 0,1,2… 当类名，横轴出现一串无意义数字。
+    // 调用方显式给了 xAxis.data（哪怕为空数组）就尊重它，不覆盖。
+    if (simple?.categories && simple.categories.length
+      && (type === "line" || type === "bar" || type === "area")) {
+      const m = merged as { xAxis?: { data?: unknown } };
+      if (m.xAxis && m.xAxis.data === undefined) {
+        m.xAxis = { ...m.xAxis, data: simple.categories };
+      } else if (!m.xAxis) {
+        m.xAxis = { type: "category", data: simple.categories } as never;
+      }
+    }
     return merged as EChartsOption;
   }
 
@@ -129,6 +141,10 @@ export function buildEchartsOption(
     case "area": {
       if (type === "area") withAreaFill(series);
       const base = cartesianBase({});
+      // 简版 categories 必须落到类目轴上，否则横轴显示 0,1,2…（ECharts 类目缺省）
+      if (simple?.categories && simple.categories.length) {
+        (base as { xAxis: { data?: string[] } }).xAxis.data = simple.categories;
+      }
       // 合并 series 与用户显式配置（坐标轴这些都走默认）
       (base as Record<string, unknown>).series = series.map((s) => ({
         type: resolveSeriesType(type, s),

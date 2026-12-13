@@ -256,16 +256,17 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
         />
       </template>
       <span class="re-layout-tree__chevron" :class="{ 'is-open': row.isOpen, 'is-empty': !row.hasChildren }" aria-hidden="true">
-        <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="10" />
+        <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="11" />
       </span>
       <span class="re-layout-tree__icon-wrap">
         <ReIcon :name="iconOf(row.node, row.isOpen)" :size="14" class="re-layout-tree__icon" :class="`is-${kindOf(row.node)}`" />
       </span>
-      <span class="re-layout-tree__label" :class="{ 'is-folder-label': row.hasChildren }" :title="row.node.label">{{ row.node.label }}</span>
+      <span class="re-layout-tree__label" :class="[{ 'is-folder-label': row.hasChildren }, row.node.status ? `is-git-${row.node.status.toLowerCase()}` : '']" :title="row.node.label">{{ row.node.label }}</span>
       <span class="re-layout-tree__actions" @click.stop>
         <slot name="actions" :node="row.node" :active="row.node.id === modelValue" :toggle="() => toggle(row.node)" />
       </span>
-      <span v-if="row.node.status" class="re-layout-tree__status" :class="`is-${row.node.status.toLowerCase()}`">{{ row.node.status }}</span>
+      <span v-if="row.node.status && row.hasChildren" class="re-layout-tree__status-dot" :class="`is-${row.node.status.toLowerCase()}`" aria-hidden="true" />
+      <span v-else-if="row.node.status" class="re-layout-tree__status" :class="`is-${row.node.status.toLowerCase()}`">{{ row.node.status }}</span>
     </div>
 
     <p v-if="!rows.length" class="re-layout-tree__empty">
@@ -289,12 +290,12 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 0;
   box-sizing: border-box;
-  width: 100%;
+  width: auto;
   height: 24px;
-  margin: 0 8px;
-  padding-right: 8px;
+  margin: 1px 8px 0;
+  padding-right: 0;
   border-radius: 6px;
   cursor: pointer;
 }
@@ -356,9 +357,10 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 12px;
+  width: 14px;
   height: 12px;
-  color: var(--text-tertiary);
+  margin-left: -3px;
+  color: var(--ws-text-dim, var(--text-tertiary));
   transition: transform var(--duration-fast, 0.12s) ease;
 }
 
@@ -373,6 +375,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   flex: none;
   width: 15px;
   height: 15px;
+  margin-left: 3px;
 }
 
 .re-layout-tree__icon {
@@ -414,16 +417,34 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
 }
 
 .re-layout-tree__label.is-folder-label {
-  color: var(--ws-text-muted, var(--text-secondary));
+  color: var(--ws-text, var(--text-primary));
 }
 
 .re-layout-tree__label {
   flex: 1;
   min-width: 0;
+  margin-left: 5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 20px;
+}
+
+.re-layout-tree__label.is-git-m {
+  color: var(--ws-git-modified, var(--status-warning));
+}
+
+.re-layout-tree__label.is-git-a,
+.re-layout-tree__label.is-git-u {
+  color: var(--ws-git-added, var(--status-success));
+}
+
+.re-layout-tree__label.is-git-d {
+  color: var(--ws-git-deleted, var(--status-error));
+}
+
+.re-layout-tree__label.is-git-c {
+  color: var(--ws-git-conflict, var(--status-error));
 }
 
 .re-layout-tree__actions {
@@ -442,10 +463,35 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
 
 .re-layout-tree__status {
   flex: none;
-  min-width: 12px;
-  font-size: 11px;
+  margin-right: 16px;
+  font-size: 12px;
   line-height: 1;
   text-align: right;
+}
+
+.re-layout-tree__status-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 16px;
+  border-radius: 50%;
+}
+
+.re-layout-tree__status-dot.is-m {
+  background: var(--ws-git-modified, var(--status-warning));
+}
+
+.re-layout-tree__status-dot.is-a,
+.re-layout-tree__status-dot.is-u {
+  background: var(--ws-git-added, var(--status-success));
+}
+
+.re-layout-tree__status-dot.is-d {
+  background: var(--ws-git-deleted, var(--status-error));
+}
+
+.re-layout-tree__status-dot.is-c {
+  background: var(--ws-git-conflict, var(--status-error));
 }
 
 .re-layout-tree__status.is-m {

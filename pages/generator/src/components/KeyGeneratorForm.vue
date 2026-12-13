@@ -6,7 +6,7 @@
  * 业务口径（私钥不出浏览器、关键字段从本地草稿恢复）与上游一致。
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ElTooltip } from 'element-plus'
 import ReButton from '@repo/ui/re-button'
 import ReIcon from '@repo/ui/re-icon'
@@ -20,15 +20,81 @@ const emit = defineEmits<{
   (e: 'generated', keyPair: KeyPair): void
 }>()
 
-const algorithm = ref<KeyAlgorithm>('ed25519')
-const comment = ref('')
+const GENERATOR_PREFERENCES_KEY = 'ssh-key-generator:browser-preferences:v1'
+
+interface BrowserGeneratorPreferences {
+  algorithm?: KeyAlgorithm
+  comment?: string
+}
+
+function loadBrowserPreferences(): BrowserGeneratorPreferences {
+  try {
+    const stored = localStorage.getItem(GENERATOR_PREFERENCES_KEY)
+    if (!stored) return {}
+    const parsed = JSON.parse(stored) as BrowserGeneratorPreferences
+    return {
+      algorithm:
+        parsed.algorithm === 'rsa-4096' || parsed.algorithm === 'rsa-2048' || parsed.algorithm === 'ed25519'
+          ? parsed.algorithm
+          : undefined,
+      comment: typeof parsed.comment === 'string' ? parsed.comment : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+
+const storedPreferences = loadBrowserPreferences()
+const algorithm = ref<KeyAlgorithm>(storedPreferences.algorithm ?? 'ed25519')
+const comment = ref(storedPreferences.comment ?? '')
 const passphrase = ref('')
 const confirmPassphrase = ref('')
 const showPassphrase = ref(false)
 const isGenerating = ref(false)
 const error = ref<'unsupported_browser' | 'generation_failed' | null>(null)
 
+watch(
+  [algorithm, comment],
+  () => {
+    try {
+      const preferences: BrowserGeneratorPreferences = {
+        algorithm: algorithm.value,
+        comment: comment.value,
+      }
+      localStorage.setItem(GENERATOR_PREFERENCES_KEY, JSON.stringify(preferences))
+    } catch {
+      // 本地存储不可用时静默降级，生成仍可用。
+    }
+  },
+  { immediate: true },
+)
+
 const hasPassphrase = computed(() => passphrase.value.length > 0)
+const passphraseStrengthScore = computed(() => {
+  const value = passphrase.value
+  if (!value) return 0
+  let score = 0
+  if (value.length >= 8) score += 1
+  if (value.length >= 12) score += 1
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1
+  if (/\d/.test(value)) score += 1
+  if (/[^A-Za-z0-9]/.test(value)) score += 1
+  return Math.min(score, 4)
+})
+const passphraseStrengthLabel = computed(() => {
+  switch (passphraseStrengthScore.value) {
+    case 4:
+      return zh.generator.strengthVeryStrong
+    case 3:
+      return zh.generator.strengthStrong
+    case 2:
+      return zh.generator.strengthFair
+    case 1:
+      return zh.generator.strengthWeak
+    default:
+      return ''
+  }
+})
 const passphraseError = computed(
   () => hasPassphrase.value && passphrase.value !== confirmPassphrase.value,
 )
@@ -58,6 +124,9 @@ async function handleGenerate() {
       comment: finalComment,
       passphrase: hasPassphrase.value ? passphrase.value : undefined,
     })
+    passphrase.value = ''
+    confirmPassphrase.value = ''
+    showPassphrase.value = false
     emit('generated', keyPair)
   } catch (err) {
     error.value =
@@ -128,6 +197,7 @@ async function handleGenerate() {
             :placeholder="zh.generator.passphrasePlaceholder"
             class="sg-field-control"
             autocomplete="off"
+            aria-describedby="sg-passphrase-strength sg-passphrase-length-hint"
           />
           <ReButton
             layout="square"
@@ -155,6 +225,28 @@ async function handleGenerate() {
         <p v-if="passphraseError" id="sg-passphrase-hint" class="sg-support sg-danger">
           {{ confirmPassphrase.length === 0 ? zh.workflow.confirmRequired : zh.generator.passphrasesMismatch }}
         </p>
+      </div>
+
+      <div v-if="hasPassphrase" class="sg-strength">
+        <div class="sg-strength__head">
+          <span id="sg-passphrase-strength-label" class="sg-support sg-muted">{{ zh.generator.passphraseStrength }}</span>
+          <span id="sg-passphrase-strength" class="sg-support">{{ passphraseStrengthLabel }}</span>
+        </div>
+        <div
+          class="sg-strength__bar"
+          role="progressbar"
+          aria-labelledby="sg-passphrase-strength-label sg-passphrase-strength"
+          aria-valuemin="0"
+          aria-valuemax="4"
+          :aria-valuenow="passphraseStrengthScore"
+        >
+          <span
+            class="sg-strength__fill"
+            :data-score="passphraseStrengthScore"
+            :style="{ width: `${passphraseStrengthScore * 25}%` }"
+          />
+        </div>
+        <p id="sg-passphrase-length-hint" class="sg-support sg-muted">{{ zh.generator.passphraseLengthHint }}</p>
       </div>
 
       <div v-if="!hasPassphrase" class="sg-alert sg-alert--warning">
@@ -195,6 +287,7 @@ async function handleGenerate() {
         <div class="sg-support">
           <p class="sg-alert__title sg-text-success">{{ zh.generator.securityTitle }}</p>
           <p class="sg-muted sg-alert__desc">{{ zh.generator.securityDesc }}</p>
+          <p class="sg-muted sg-alert__desc">{{ zh.generator.preferencesSaved }}</p>
         </div>
       </div>
     </div>
@@ -232,6 +325,42 @@ async function handleGenerate() {
 }
 .sg-danger {
   color: var(--status-error);
+}
+.sg-strength {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.sg-strength__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.sg-strength__bar {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--bg-fill);
+  overflow: hidden;
+}
+.sg-strength__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--status-error);
+  transition: width var(--ease-out), background-color var(--ease-out);
+}
+.sg-strength__fill[data-score='2'] {
+  background: var(--status-warning);
+}
+.sg-strength__fill[data-score='3'],
+.sg-strength__fill[data-score='4'] {
+  background: var(--status-success);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-strength__fill {
+    transition: none;
+  }
 }
 .sg-text-warning {
   color: var(--status-warning);

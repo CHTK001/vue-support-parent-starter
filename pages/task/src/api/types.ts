@@ -14,23 +14,53 @@ export interface ApiResult<T = unknown> {
 
 /* ================== 任务派发 ================== */
 
-/** 派发任务 */
+/** 派发任务（字段与后端 TaskDistributionController.listTasks 对齐：status + 毫秒时间戳） */
 export interface DispatchTask {
   taskId?: string;
   /** 任务类型 */
   taskType?: string;
-  /** 任务状态 */
-  taskStatus?: string;
+  /** 任务状态（PENDING/RUNNING/SUCCESS/FAILED/CANCELLED/PAUSED） */
+  status?: string;
   /** 任务内容（JSON 字符串） */
   taskJson?: string;
   /** 任务结果（JSON 字符串） */
   resultJson?: string;
   /** 重试次数 */
   retryCount?: number;
-  /** 创建时间 */
-  createdAt?: string;
-  /** 完成时间 */
-  completedAt?: string;
+  /** 创建时间（毫秒时间戳） */
+  createdAt?: number;
+  /** 完成时间（毫秒时间戳） */
+  completedAt?: number;
+  [key: string]: unknown;
+}
+
+/** 派发任务详情（GET /v2/taskdistribution/task/{id} 的 data） */
+export interface DispatchTaskDetail {
+  taskId?: string;
+  task?: {
+    taskId?: string;
+    traceId?: string;
+    taskType?: string;
+    payload?: string;
+    tags?: Record<string, string>;
+    shardCount?: number;
+    shardIndex?: number;
+    timeoutMs?: number;
+    maxRetries?: number;
+    priority?: string;
+    paused?: boolean;
+    sourceNodeId?: string;
+    [key: string]: unknown;
+  };
+  status?: string;
+  result?: {
+    taskId?: string;
+    success?: boolean;
+    errorMessage?: string;
+    workerNodeId?: string;
+    durationMs?: number;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 

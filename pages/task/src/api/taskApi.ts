@@ -7,7 +7,7 @@
  * 使用 http() 链式调用，返回 Promise<ApiResult<T>>。
  */
 import { http } from "@repo/utils";
-import type { ApiResult, DispatchNode, DispatchTask } from "./types";
+import type { ApiResult, DispatchNode, DispatchTask, DispatchTaskDetail } from "./types";
 
 /* ================== 任务派发 /v2/taskdistribution ================== */
 
@@ -22,7 +22,7 @@ export function listDispatchTasks() {
 export function getDispatchTask(taskId: string) {
   return http()
     .get(`/v2/taskdistribution/task/${taskId}`)
-    .then<ApiResult<DispatchTask>>((r) => r.data);
+    .then<ApiResult<DispatchTaskDetail>>((r) => r.data);
 }
 
 /** 取消任务 */

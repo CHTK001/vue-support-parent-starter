@@ -5,26 +5,23 @@
     monitor 注册的是 @pages/bigscreen 的 BigScreenGallery）
   - 不新开窗口、不跳页；未注册时只显示明确空态
   - 无边框线图标，悬停浅色底（与顶栏搜索/铃铛/齿轮一致）
-  - tooltip 用 #trigger 插槽接管 trigger 本体：默认插槽下 el-tooltip 会把子元素的
-    aria 属性通道接管（aria-haspopup/expanded 落不到 button 上，实测恒 null），
-    改走官方 trigger 插槽后 button 属性由本组件直出，再手动同步开合态。
+  - tooltip 只能用默认插槽（本版本 Element Plus 无 #trigger 插槽，具名插槽不会渲染）：
+    trigger 克隆会吞掉声明式 aria，故挂载后手动把开合态同步到真实 button 上。
 -->
 <template>
   <el-tooltip :content="$t('header.bigscreen')" placement="bottom" :show-after="300">
-    <template #trigger>
-      <button
-        ref="triggerRef"
-        type="button"
-        class="bigscreen-trigger"
-        aria-haspopup="dialog"
-        :aria-expanded="visible"
-        :aria-label="$t('header.bigscreen')"
-        @click="open"
-      >
-        <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
-        <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
-      </button>
-    </template>
+    <button
+      ref="triggerRef"
+      type="button"
+      class="bigscreen-trigger"
+      aria-haspopup="dialog"
+      :aria-expanded="visible"
+      :aria-label="$t('header.bigscreen')"
+      @click="open"
+    >
+      <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
+      <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
+    </button>
   </el-tooltip>
 
   <ReDialog
@@ -83,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, shallowRef, watch, type Component } from "vue";
+import { nextTick, onMounted, ref, shallowRef, watch, type Component } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
@@ -97,9 +94,8 @@ const page = shallowRef<Component>();
 const triggerRef = ref<HTMLButtonElement | null>(null);
 
 /**
- * el-tooltip 的 trigger 处理会重写子元素属性：开合态手动同步到 button 上，
- * 保证读屏与自动化都能读到 aria-expanded 的真实值（插槽直出后属性已直落，
- * 这里只兜底 tooltip 版本差异：属性缺失时按 visible 补写）。
+ * el-tooltip 的 trigger 克隆会吞掉声明式 aria：开合态手动同步到真实 button 上，
+ * 保证读屏与自动化都能读到 aria-expanded 的真实值（声明式属性只作初值，挂载后补齐）。
  */
 function syncTriggerExpanded(): void {
   const el = triggerRef.value;
@@ -109,7 +105,15 @@ function syncTriggerExpanded(): void {
   if (el.getAttribute("aria-haspopup") !== "dialog") el.setAttribute("aria-haspopup", "dialog");
 }
 
-watch(visible, () => void nextTick(syncTriggerExpanded));
+watch(visible, () => {
+  void nextTick(syncTriggerExpanded);
+  // tooltip trigger 克隆是异步的：visible 变化后立刻读 triggerRef 仍可能拿到克隆前的旧节点，
+  // 补一帧延迟再刷一次，保证 aria-expanded 跟开合态一致（实测打开后恒 null 的根因）。
+  window.setTimeout(syncTriggerExpanded, 120);
+});
+// 初始挂载即同步一次：tooltip trigger 克隆后声明式 aria 丢失，必须在挂载后补齐，
+// 否则未打开态下 aria-expanded 恒为缺失（实测自动化读到 null）。
+onMounted(() => void nextTick(syncTriggerExpanded));
 
 // 弹层打开期间权限被吊销 → 立即关弹层（条目侧 enabled 同步消失，口径一致）。
 watch(monitorMenuAccess, (allowed) => {

@@ -513,6 +513,7 @@ async function submitOperate(): Promise<void> {
         engine="element"
         class="pay-table"
         :toolbar="false"
+        :search-default-collapsed="false"
         v-model:search-model="searchModel"
         :search="SEARCH"
         :layout-table="{ fill: true }"

@@ -287,7 +287,7 @@ const props = withDefaults(
      * 让「表格壳已出来、数据在路上」更明确；关时回到空表体 + 居中转圈的旧行为。
      * 与 {@link minLoadingTime} 互补：门闸保证骨架至少看一帧。</p>
      *
-     * <p>仅 vxe 引擎（默认）实现；element 引擎保留其自带空态，传本项不渲染骨架。</p>
+     * <p>vxe 与 element 两引擎同口径实现：loading 且表体为空时在 `#empty` 位置渲染骨架行。</p>
      */
     loadingSkeleton?: boolean;
     /** 表格外观设置（受控，可被工具栏修改） */
@@ -845,8 +845,10 @@ const emit = defineEmits<{
   /**
    * 滚动分页每追加一批后触发（首批走 load 事件，不在这里重复）。
    * records 是本批新增行，total 是接口最新总数。
+   * requestedAt / loadedAt 与首批 load 同口径（performance.now 毫秒），
+   * 作差即本批追加的取数耗时（含门闸等待），供逐批埋点。
    */
-  (e: "load-more", payload: { page: number; records: Array<Record<string, unknown>>; total: number }): void;
+  (e: "load-more", payload: { page: number; records: Array<Record<string, unknown>>; total: number; requestedAt?: number; loadedAt?: number }): void;
   (e: "update:settings", settings: ReTableSettings): void;
   (e: "row-click", row: Record<string, unknown>): void;
   (e: "cell-click", payload: ReTableCellClickPayload): void;
@@ -3242,6 +3244,30 @@ function colWidth(col: ReTableColumn): string | number | undefined {
   return typeof w === "number" ? w : col.width;
 }
 
+/** 骨架单元格基线宽（px）：无明确列宽时统一用它，长文本列再按 colWidth 放大。 */
+const SKELETON_CELL_BASE = 72;
+
+/**
+ * 骨架单元格宽度：尽量贴近真实列宽，落地时跳动更小。
+ *
+ * <p>数值列宽（{@code col.width} 或拖拽后宽度）直接用、钳制到 [48, 320]；
+ * 无宽度 / `auto` 的列给基线宽。比例由模板用 {@code flexGrow} 承担，真实宽度
+ * 只在有明确数值时生效。</p>
+ */
+function skeletonCellWidth(col: ReTableColumn): number {
+  const w = colWidth(col);
+  if (typeof w === "number" && Number.isFinite(w) && w > 0) return Math.min(320, Math.max(48, w));
+  return SKELETON_CELL_BASE;
+}
+
+/** 骨架行数按表体高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）；无确定高度时默认 4 行，钳制 [1, 20]。 */
+const skeletonRowCount = computed<number>(() => {
+  const h = resolvedHeight.value ?? resolvedMaxHeight.value;
+  const num = typeof h === "number" ? h : typeof h === "string" ? Number.parseFloat(h) : NaN;
+  if (!Number.isFinite(num) || num <= 0) return 4;
+  return Math.min(20, Math.max(1, Math.ceil((num - 40) / 40)));
+});
+
 function colClassName(col: ReTableColumn): string | undefined {
   const classes = [col.className, isAutoWidth(col) ? "re-table-col-auto" : ""].filter(Boolean);
   return classes.length ? classes.join(" ") : undefined;
@@ -4403,6 +4429,8 @@ async function loadMoreForScroll(): Promise<void> {
 
   const gen = scrollGeneration;
   const nextPage = scrollPage.value + 1;
+  // 与首批 load 同口径的时间戳：发起时刻在进入取数前记，落地时刻在追加落盘后记
+  const requestedAt = nowMs();
   scrollLoadingMore.value = true;
   try {
     const { records, total } = await callLoader(nextPage, currentPageSize.value);
@@ -4419,7 +4447,7 @@ async function loadMoreForScroll(): Promise<void> {
       remoteTotal.value = total;
       emit("update:total", total);
     }
-    emit("load-more", { page: nextPage, records, total });
+    emit("load-more", { page: nextPage, records, total, requestedAt, loadedAt: nowMs() });
   } catch (e) {
     if (gen !== scrollGeneration) return;
     const err = e instanceof Error ? e : new Error(String(e));
@@ -7223,11 +7251,36 @@ const iconSelect = Select;
           </template>
         </ElTableColumn>
       </template>
-      <!-- 空态：未提供 #empty 插槽时回落到 el-empty（保持既有行为）
-           加载窗口内不渲染：loading 期间数据还没到，先画空态会在遮罩下闪「暂无数据」 -->
+      <!-- 空态与骨架：未提供 #empty 插槽时回落到默认。
+           loading 且开启骨架（loadingSkeleton，默认开）且表体为空时渲染骨架行，
+           与 vxe 引擎同口径；关骨架时保持既有空表体行为。 -->
       <template #empty>
         <slot name="empty" :description="emptyText">
-          <ReEmpty v-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
+          <div
+            v-if="loadingSkeleton && (loading || dataLoading) && pagedRows.length === 0"
+            class="re-table__skeleton"
+            role="status"
+            aria-label="正在加载"
+            aria-hidden="false"
+          >
+            <div
+              v-for="ri in skeletonRowCount"
+              :key="ri"
+              class="re-table__skeleton-row"
+            >
+              <span
+                v-for="(col, ci) in visibleColumns"
+                :key="col.prop || col.label"
+                class="re-table__skeleton-cell"
+                :style="{
+                  width: `${skeletonCellWidth(col)}px`,
+                  flexGrow: ci === visibleColumns.length - 1 ? 1 : 0,
+                  animationDelay: `${ri * 60}ms`,
+                }"
+              />
+            </div>
+          </div>
+          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
         </slot>
       </template>
       <slot />
@@ -7475,7 +7528,7 @@ const iconSelect = Select;
             aria-hidden="false"
           >
             <div
-              v-for="ri in 4"
+              v-for="ri in skeletonRowCount"
               :key="ri"
               class="re-table__skeleton-row"
             >
@@ -7483,7 +7536,11 @@ const iconSelect = Select;
                 v-for="(col, ci) in visibleColumns"
                 :key="col.prop || col.label"
                 class="re-table__skeleton-cell"
-                :style="{ flexGrow: ci === visibleColumns.length - 1 ? 1 : 0 }"
+                :style="{
+                  width: `${skeletonCellWidth(col)}px`,
+                  flexGrow: ci === visibleColumns.length - 1 ? 1 : 0,
+                  animationDelay: `${ri * 60}ms`,
+                }"
               />
             </div>
           </div>

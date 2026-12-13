@@ -252,8 +252,6 @@ interface ElTreeMethods {
   insertBefore(data: TreeNodeData, ref: TreeNodeData): void;
   insertAfter(data: TreeNodeData, ref: TreeNodeData): void;
   updateKeyChildren(key: string | number, data: TreeNodeData[]): void;
-  expandAll(): void;
-  collapseAll(): void;
 }
 
 /** 使用宽松的公开方法接口，匹配 el-tree 实例（官方类型不全，尤其是 expandAll/collapseAll） */
@@ -586,14 +584,31 @@ function filter(value: string): void {
   treeRef.value?.filter(value);
 }
 
+/**
+ * 经 el-tree 的 `store.root.childNodes` 递归展开/折叠。
+ *
+ * Element Plus 2.14 的 ElTree 本身没有 `expandAll/collapseAll` 方法（旧声明与
+ * 运行时不一致，直接调用会抛 `is not a function`）；节点模型上只有
+ * `Node.expand()/collapse()` 与 `childNodes`，故这里按深度优先遍历实现同一契约。
+ */
+function eachTreeNode(callback: (node: Node) => void): void {
+  const root = (treeRef.value as unknown as { store?: { root?: Node } } | null)?.store?.root;
+  if (!root) return;
+  const walk = (node: Node): void => {
+    callback(node);
+    for (const child of node.childNodes ?? []) walk(child);
+  };
+  for (const child of root.childNodes ?? []) walk(child);
+}
+
 /** 展开全部节点（工具栏按钮调用） */
 function expandAll(): void {
-  treeRef.value?.expandAll();
+  eachTreeNode((node) => node.expand());
 }
 
 /** 收起全部节点（工具栏按钮调用） */
 function collapseAll(): void {
-  treeRef.value?.collapseAll();
+  eachTreeNode((node) => node.collapse());
 }
 
 function getCheckedNodes(leafOnly?: boolean): ReTreeItem[] {

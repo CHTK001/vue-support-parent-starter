@@ -70,12 +70,22 @@
               v-model="providerSearch"
               size="small"
               clearable
-              placeholder="搜索供应商"
+              placeholder="搜索名称 / 标识 / 平台"
             >
               <template #prefix>
                 <el-icon :size="13"><SearchOutlined /></el-icon>
               </template>
             </el-input>
+          </div>
+
+          <div v-if="providersError" class="mw-runtime-alert is-error" role="alert">
+            <span class="mw-runtime-alert-text">
+              {{ providersError }}<template v-if="providers.length">（显示上次列表）</template>
+            </span>
+            <button type="button" class="mw-runtime-retry" :disabled="providersLoading" @click="reload">重试</button>
+          </div>
+          <div v-else-if="providersLoading && !providers.length" class="mw-runtime-alert is-loading" role="status">
+            读取供应商列表…
           </div>
 
           <!-- 运行态：首次读取占位；刷新失败保留旧读数并提示重试 -->
@@ -130,7 +140,7 @@
                 </span>
                 <ProviderLogo :logo="p.logo" :pid="getProviderIcon(p)" :name="p.name" size="md" />
                 <div class="mw-item-text">
-                  <span class="mw-item-name">{{ p.name }}</span>
+                  <span class="mw-item-name" :title="p.name">{{ p.name }}</span>
                   <!-- 一条模型都没有：提示独占一行，不跟计数挤在一起；
                        右侧空状态里还有「从上游获取」入口。 -->
                   <span v-if="(p.models?.length || 0) === 0" class="mw-item-hint">待获取</span>
@@ -222,8 +232,11 @@
             </li>
             </template>
             </template>
-            <li v-if="providers.length === 0" class="mw-list-empty">
+            <li v-if="providers.length === 0 && !providersError" class="mw-list-empty">
               暂无供应商，请从模板库添加
+            </li>
+            <li v-else-if="providers.length === 0 && providersError" class="mw-list-empty">
+              供应商列表加载失败，请点上方「重试」
             </li>
             <li v-else-if="visibleProviders.length === 0" class="mw-list-empty">
               没有匹配「{{ providerSearch }}」的供应商
@@ -746,8 +759,20 @@ const capsOf = (p: any) => {
     .map((def) => ({ ...def, n: counts.get(def.key) ?? 0 }))
 }
 
+/** 供应商列表加载状态：失败时保留旧列表并明确提示，避免把接口失败误读成真空库 */
+const providersLoading = ref(false)
+const providersError = ref('')
+
+const providerLoadErrorText = (e: any): string => {
+  const status = Number(e?.response?.status || e?.status || 0)
+  if (status === 401 || status === 403) return '无权读取供应商列表（登录可能已过期）'
+  if (/timeout|网络|Network/i.test(String(e?.message || ''))) return '供应商列表加载失败，请检查后端后重试'
+  return String(e?.message || '供应商列表加载失败').slice(0, 80)
+}
+
 // 加载供应商与模型
 const reload = async () => {
+  providersLoading.value = true
   try {
     // 与 model.api.ts fetchModels 同口径：显式 enabled_only=0 取全量，
     // 模型管理页要看到停用行才能重新开启（接口缺省只返回已开启的模型）
@@ -755,6 +780,7 @@ const reload = async () => {
     const rawList = Array.isArray(body) ? body : body?.data || []
     const list = rawList.map(mapProvider)
     providers.value = list
+    providersError.value = ''
 
     const allModels: any[] = []
     list.forEach((p: any) => {
@@ -772,6 +798,9 @@ const reload = async () => {
     }
   } catch (e) {
     console.warn('加载供应商列表失败:', e)
+    providersError.value = providerLoadErrorText(e)
+  } finally {
+    providersLoading.value = false
   }
 }
 
@@ -934,6 +963,9 @@ const creditWarnTitle = (p: any): string => {
  * @param p 供应商对象
  * @returns 标签 / 数值 / 竖向条高度（0~100）/ 悬浮说明
  */
+/** 已请求过余额但没有可展示读数的供应商：区分「待查/失败」与「本就不支持余额」 */
+const creditMissed = ref<Record<string, boolean>>({})
+
 const cardStat = (p: any) => {
   const c = creditOf(p)
   if (c.remain !== null) {
@@ -946,6 +978,16 @@ const cardStat = (p: any) => {
     }
   }
   const total = p?.models?.length || 0
+  const key = String(p?.providerId || p?.id || '')
+  if (key && creditQueryable(p) && creditMissed.value[key]) {
+    return {
+      credit: false,
+      label: '余额待查',
+      value: '—',
+      percent: 0,
+      title: '该供应商可查余额，但本次未读到读数（上游未返回或查询失败），不把启用数冒充余额',
+    }
+  }
   return {
     credit: false,
     label: '启用',
@@ -991,10 +1033,19 @@ async function loadCredit(p: any) {
         if (total === null) total = numOrNull(okRows[0]?.total)
       }
     }
-    if (remain === null) return
+    if (remain === null) {
+      creditMissed.value = { ...creditMissed.value, [key]: true }
+      return
+    }
     creditMap.value = { ...creditMap.value, [key]: { remain, total, currency, warn: data?.warn ?? null } }
+    if (creditMissed.value[key]) {
+      const next = { ...creditMissed.value }
+      delete next[key]
+      creditMissed.value = next
+    }
   } catch {
-    // 单张卡片查不到余额不是页面错误：它继续显示启用模型汇总
+    // 单张卡片查不到余额不是页面错误：标为待查并保留启用汇总，不显示假余额
+    creditMissed.value = { ...creditMissed.value, [key]: true }
   }
 }
 
@@ -1412,6 +1463,12 @@ onMounted(async () => {
   border-color: var(--border-subtle, var(--color-surface-border));
   background: var(--el-fill-color-light);
   color: var(--color-text-disabled);
+}
+/* 供应商列表加载失败条：用 danger 色与并发警告条区分，保留旧列表时仍可辨认 */
+.mw-runtime-alert.is-error {
+  border-color: color-mix(in srgb, var(--el-color-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
+  color: var(--el-color-danger);
 }
 .mw-runtime-alert-text { flex: 1; min-width: 0; }
 .mw-runtime-retry {

@@ -6,7 +6,7 @@
  * 命令文本由 `sshCommands.ts` 按平台 quoting 生成（与上游逐行一致）。
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ReIcon from '@repo/ui/re-icon'
 import ReInput from '@repo/ui/re-input'
 import ReSelect from '@repo/ui/re-select'
@@ -22,10 +22,60 @@ import {
 } from '../core/ssh/sshCommands'
 import type { KeyAlgorithm } from '../types/keys'
 
-const algorithm = ref<KeyAlgorithm>('ed25519')
-const comment = ref('user@example.com')
-const filename = ref('')
-const platform = ref<SSHCommandPlatform>('macos')
+const COMMAND_PREFERENCES_KEY = 'ssh-key-generator:command-preferences:v1'
+
+interface CommandPreferences {
+  algorithm?: KeyAlgorithm
+  comment?: string
+  filename?: string
+  platform?: SSHCommandPlatform
+}
+
+function loadCommandPreferences(): CommandPreferences {
+  try {
+    const stored = localStorage.getItem(COMMAND_PREFERENCES_KEY)
+    if (!stored) return {}
+    const parsed = JSON.parse(stored) as CommandPreferences
+    return {
+      algorithm:
+        parsed.algorithm === 'rsa-4096' || parsed.algorithm === 'rsa-2048' || parsed.algorithm === 'ed25519'
+          ? parsed.algorithm
+          : undefined,
+      comment: typeof parsed.comment === 'string' ? parsed.comment : undefined,
+      filename: typeof parsed.filename === 'string' ? parsed.filename : undefined,
+      platform:
+        parsed.platform === 'linux' || parsed.platform === 'macos' || parsed.platform === 'windows'
+          ? parsed.platform
+          : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+
+const storedCommandPreferences = loadCommandPreferences()
+const algorithm = ref<KeyAlgorithm>(storedCommandPreferences.algorithm ?? 'ed25519')
+const comment = ref(storedCommandPreferences.comment ?? 'user@example.com')
+const filename = ref(storedCommandPreferences.filename ?? '')
+const platform = ref<SSHCommandPlatform>(storedCommandPreferences.platform ?? 'macos')
+
+watch(
+  [algorithm, comment, filename, platform],
+  () => {
+    try {
+      const preferences: CommandPreferences = {
+        algorithm: algorithm.value,
+        comment: comment.value,
+        filename: filename.value,
+        platform: platform.value,
+      }
+      localStorage.setItem(COMMAND_PREFERENCES_KEY, JSON.stringify(preferences))
+    } catch {
+      // 本地存储不可用时静默降级。
+    }
+  },
+  { immediate: true },
+)
 
 const options = computed(() => ({
   algorithm: algorithm.value,

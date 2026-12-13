@@ -299,7 +299,7 @@ export const demoGroups: DemoGroup[] = [
   {
     key: "layout",
     title: "导航与布局",
-    description: "卡片、滚动条、滚动导航、页签、分栏、命令面板与 ReKit 组合件",
+    description: "卡片、滚动条、滚动导航、页签、分栏、命令面板、IDE 布局壳与 ReKit 组合件",
     items: [
       { name: "ReCard", props: { title: "示例卡片" }, slot: "卡片内容", note: "卡片容器" },
       {
@@ -376,6 +376,114 @@ export const demoGroups: DemoGroup[] = [
             ],
           },
         ],
+      },
+      {
+        name: "ReLayout",
+        props: {
+          title: "工作区",
+          modelValue: "overview",
+          tabs: [
+            { id: "overview", label: "概览", icon: "HomeFilled", closable: true },
+            { id: "settings", label: "设置", icon: "Setting", closable: true, dirty: true },
+          ],
+          bottomTabs: [
+            { id: "terminal", label: "终端" },
+            { id: "problems", label: "问题", icon: "WarningFilled" },
+          ],
+          bottomActive: "terminal",
+          showBottomPanel: true,
+        },
+        note: "IDE 布局壳（页签 + 资源管理器 + 底部面板）",
+        children: [
+          { name: "div", props: { class: "tpl-scroll-line" }, slot: "概览面板：左侧资源树、右侧编辑区" },
+          { name: "div", props: { class: "tpl-scroll-line" }, slot: "设置面板" },
+        ],
+      },
+      {
+        name: "ReLayoutTabs",
+        props: {
+          modelValue: "overview",
+          tabs: [
+            { id: "overview", label: "概览", icon: "HomeFilled", closable: true },
+            { id: "settings", label: "设置", closable: true, dirty: true },
+          ],
+        },
+        note: "布局页签条（可关闭/新建/右键菜单）",
+      },
+      {
+        name: "ReLayoutTags",
+        props: {
+          modelValue: "overview",
+          tabs: [
+            { id: "overview", label: "概览", icon: "HomeFilled", closable: true },
+            { id: "settings", label: "设置", closable: true },
+          ],
+        },
+        note: "布局页签的兼容入口（与 ReLayoutTabs 同实现）",
+      },
+      {
+        name: "ReLayoutTree",
+        props: {
+          modelValue: "app",
+          nodes: [
+            { id: "root", label: "示例工作区", kind: "root", children: [
+              { id: "src", label: "src", kind: "folder", children: [
+                { id: "app", label: "App.vue", kind: "file" },
+                { id: "main", label: "main.ts", kind: "file", status: "M" },
+              ] },
+              { id: "readme", label: "README.md", kind: "md" },
+            ] },
+          ],
+        },
+        note: "资源管理器树（选中/展开/当前文件三态）",
+      },
+      {
+        name: "ReLayoutStatusBar",
+        props: {
+          path: "apps/vue-support-template-starter/src",
+          workspace: "示例工作区",
+          branch: "main",
+          ahead: 2,
+          behind: 1,
+          time: "20:12",
+          eol: "CRLF",
+          encoding: "UTF-8",
+          indent: "空格: 4",
+          language: "Vue",
+        },
+        note: "底部状态栏（路径/分支/行尾/编码）",
+      },
+      {
+        name: "ReLayoutSearch",
+        props: {
+          query: "ReLayout",
+          files: [
+            { id: "f1", label: "ReLayout.vue", matches: [{ line: 44, text: "const props = withDefaults(defineProps<{", start: 20, length: 8 }] },
+            { id: "f2", label: "types.ts", matches: [{ line: 3, text: "export interface ReLayoutTab {", start: 17, length: 8 }] },
+          ],
+        },
+        note: "全局搜索（查找/替换 + 按文件分组结果）",
+      },
+      {
+        name: "ReLayoutMapCode",
+        props: {
+          lines: ["const title = '工作区'", "const tabs = ['概览', '设置']", "export default defineComponent({})"],
+          activeLine: 2,
+          activeColumn: 1,
+        },
+        note: "代码区（行号/缩略图/轻量着色）",
+      },
+      {
+        name: "ReLayoutSwitcher",
+        props: {
+          modelValue: "files",
+          items: [
+            { id: "files", title: "文件", icon: "FolderOpened" },
+            { id: "search", title: "搜索", icon: "Search", badge: 3 },
+            { id: "git", title: "源代码管理", icon: "Share", badge: true },
+          ],
+        },
+        note: "侧栏视图切换（图标 + 角标）",
       },
     ],
   },

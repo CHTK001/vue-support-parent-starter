@@ -103,6 +103,19 @@ function toggle(id: keyof typeof props & string, next: boolean): void {
   emit(`update:${id}` as never, next as never);
 }
 
+type TextKind = "query" | "replace" | "include" | "exclude";
+
+function emitText(kind: TextKind, value: string): void {
+  if (kind === "query") emit("update:query", value);
+  else if (kind === "replace") emit("update:replace", value);
+  else if (kind === "include") emit("update:include", value);
+  else emit("update:exclude", value);
+}
+
+function onTextInput(kind: TextKind, value: string | number | null | undefined): void {
+  emitText(kind, String(value ?? ""));
+}
+
 function isCollapsed(id: string): boolean {
   return collapsed.value.has(id);
 }
@@ -167,7 +180,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         size="small"
         :placeholder="placeholder"
         aria-label="查找"
-        @update:model-value="(value: string) => emit('update:query', value)"
+        @update:model-value="(value: string | number | null | undefined) => onTextInput('query', value)"
         @keyup.enter="emit('search', query)"
       />
       <button
@@ -219,7 +232,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         size="small"
         placeholder="替换"
         aria-label="替换"
-        @update:model-value="(value: string) => emit('update:replace', value)"
+        @update:model-value="(value: string | number | null | undefined) => onTextInput('replace', value)"
       />
       <button
         type="button"
@@ -242,7 +255,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
           size="small"
           placeholder="包含（如 **/*.java）"
           aria-label="包含文件掩码"
-          @update:model-value="(value: string) => emit('update:include', value)"
+          @update:model-value="(value: string | number | null | undefined) => onTextInput('include', value)"
         />
         <button
           type="button"
@@ -275,7 +288,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
           size="small"
           placeholder="排除（如 **/target/**）"
           aria-label="排除文件掩码"
-          @update:model-value="(value: string) => emit('update:exclude', value)"
+          @update:model-value="(value: string | number | null | undefined) => onTextInput('exclude', value)"
         />
         <button
           type="button"
@@ -363,7 +376,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 0 8px 8px;
+  padding: 0 0 8px;
   color: var(--ws-text, var(--text-primary));
   font-size: 13px;
   user-select: none;
@@ -374,7 +387,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
   align-items: center;
   flex: none;
   height: 32px;
-  padding: 0;
+  padding: 0 8px;
 }
 
 .re-layout-search__spacer {
@@ -409,6 +422,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
   flex: none;
   gap: 2px;
   height: 24px;
+  margin: 0 8px;
 }
 
 .re-layout-search__expand {
@@ -462,6 +476,10 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
   border: 0;
   border-radius: 6px;
   cursor: pointer;
+}
+
+.re-layout-search__field > .re-layout-search__toggle:last-child {
+  margin-right: 2px;
 }
 
 .re-layout-search__toggle:hover {
@@ -582,7 +600,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 .re-layout-search__hit {
   padding: 0 1px;
   color: inherit;
-  background: color-mix(in srgb, var(--ws-git-added, var(--status-success)) 28%, transparent);
+  background: var(--ws-search-match, color-mix(in srgb, var(--ws-git-added, var(--status-success)) 28%, transparent));
   border-radius: 3px;
 }
 
