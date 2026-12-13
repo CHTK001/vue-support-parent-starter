@@ -52,12 +52,23 @@ export function createKoiWindowFront() {
 }
 
 /**
+ * 弹窗与抽屉共用的浮标栈（进程内单例）。
+ *
+ * <p>两类浮层各建一条栈时，两条栈的 bottom 都从 16px 起算，同时最小化会完全重叠：
+ * 一个浮标被另一个压住，被压的那个窗口无法从浮标恢复。因此这里给两者同一条栈，
+ * 浮标按收起顺序自下而上排列（16 / 56 / 96 …）。</p>
+ */
+let sharedStack: ReturnType<typeof createKoiWindowShellStack> | null = null;
+
+export function sharedKoiWindowShellStack() {
+  return (sharedStack ??= createKoiWindowShellStack());
+}
+
+/**
  * 创建一套独立的「最小化浮标」堆叠栈。
  *
- * <p>弹窗（ReDialog）与抽屉（ReDrawer）各自的模块里调用一次，拿到自己的
- * {@code useKoiWindowShell}：两类浮层的浮标互不影响堆叠顺序，与合并前行为一致。
- * 需要两类浮标共用同一条竖排（避免都停在 bottom:16px 相互压住）时，
- * 改成共享同一个实例即可，调用方代码不用动。</p>
+ * <p>需要与其它浮层共用一条竖排时用 {@link sharedKoiWindowShellStack}；
+ * 这个工厂只用于需要完全隔离排列的场景（如独立演示页）。</p>
  */
 export function createKoiWindowShellStack() {
   let dockSeq = 0;

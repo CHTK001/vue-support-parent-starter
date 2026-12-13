@@ -1,11 +1,12 @@
-import { createKoiWindowShellStack } from "../../../shared/koiWindowShell";
+import { sharedKoiWindowShellStack } from "../../../shared/koiWindowShell";
 
 export * from "../../../shared/koiWindowShell";
 
 /**
- * 弹窗（ReDialog）的窗口壳：收起至左下角浮标、全屏切换。
+ * 弹窗（ReDialog）的窗口壳：收起至左下角浮标、最大化、全屏切换。
  *
- * <p>实现只有一份，见 {@code shared/koiWindowShell}；这里只绑定一条独立的
- * 浮标堆叠栈，保证弹窗与抽屉的浮标互不改变对方的排列顺序。</p>
+ * <p>实现只有一份，见 {@code shared/koiWindowShell}。浮标栈与抽屉共用同一条
+ * （{@code sharedKoiWindowShellStack}）：两者各建一条时都从 bottom:16px 起算，
+ * 同时最小化会完全重叠，被压住的窗口无法从浮标恢复。</p>
  */
-export const useKoiWindowShell = createKoiWindowShellStack();
+export const useKoiWindowShell = sharedKoiWindowShellStack();
