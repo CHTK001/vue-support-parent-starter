@@ -100,4 +100,11 @@ export function bootCollabPrefetch(): void {
       pendingHub.delete(id);
     }
   });
+  // 详情一到就判断类型：office 文档立即并行预拉编辑器 chunk，
+  // 与详情快照处理/视图挂载重叠，省去「等类型→再 import」的一跳。
+  void started.then((detail) => {
+    if (detail.type === "excel" || detail.type === "word") {
+      void import("../components/collab/FileCollabEditor.vue");
+    }
+  }).catch(() => undefined);
 }

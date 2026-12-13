@@ -17,10 +17,11 @@
 import { createContextApp } from "@repo/app";
 import { defineComponent, h } from "vue";
 import { createRouter, createWebHashHistory, RouterView, type RouteRecordRaw } from "vue-router";
+// 静态 import 预取工具：首帧同步发出详情+hub+视图 chunk（延迟 import 会多等一跳）
+import { bootCollabPrefetch } from "@pages/filesystem/src/utils/collabOpenPrefetch";
 
-// 延迟 import 预取工具：非编辑/分享入口 chunk 不进首屏模块图（与主入口同口径）
 if (/^#?\/?(?:file-collabs\/)?(?:edit|share)\//.test(window.location.hash || "")) {
-  void import("@pages/filesystem/src/utils/collabOpenPrefetch").then((m) => m.bootCollabPrefetch());
+  bootCollabPrefetch();
 }
 
 const routes: RouteRecordRaw[] = [
