@@ -40,6 +40,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReSegmented from "@repo/ui/re-segmented";
 import BackupHistoryTable from "./BackupHistoryTable.vue";
+import DatasourceOperLogPanel from "../../metrics/DatasourceOperLogPanel.vue";
 import { fetchDataSources, fetchDatasourceTableInfos } from "../../api";
 import type { CollectTable } from "../../api";
 import { isJdbcFamilyType } from "../../jdbcTypes";
@@ -142,6 +143,8 @@ const retryQueue = ref<BackupQueueItem[]>([]);
 const retryingTaskId = ref<number | null>(null);
 /** 队列抽屉：入口是备份记录标题栏的图标按钮（含排队/执行中数量徽标） */
 const queueDrawerVisible = ref(false);
+/** 操作日志抽屉：入口是备份记录标题栏的图标按钮（数据源操作时间线 + 备份动作）。 */
+const operLogVisible = ref(false);
 /**
  * 左侧控制栏宽度：交给 ReRailSplit 拖拽 / 双击复位 / ←→ 微调，
  * 宽度偏好写入 localStorage 后刷新保持（沿用数据源页同一把尺）。
@@ -166,12 +169,14 @@ const selectedDatasourceId = computed(() => selectedTarget.value?.datasourceId ?
 const selectedTargetAvailable = computed(
   () => !!selectedTarget.value && selectedTarget.value.available !== false,
 );
-/** 后端可备份目标（连接信息不可解析的目标不展示） */
-const backupTargets = computed(() => targets.value.filter((target) => target.available !== false));
-/** 当前目标是否支持恢复（SQLite 文件快照暂不支持恢复） */
-const restoreTargetAvailable = computed(
+/** 左栏「恢复数据库」入口可用性：当前选中目标是否支持恢复（决定按钮 disabled） */
+const selectedRestoreAvailable = computed(
   () => selectedTargetAvailable.value && selectedTarget.value?.restoreSupported !== false,
 );
+/** 后端可备份目标（连接信息不可解析的目标不展示） */
+const backupTargets = computed(() => targets.value.filter((target) => target.available !== false));
+/** 行内预检/恢复可用性与左栏「当前选中目标可恢复」一致（目标定位由记录本身决定，弹窗里可换） */
+const restoreRowActionAvailable = computed(() => selectedRestoreAvailable.value);
 
 // ==================== 客户端工具配置 / 在线下载 ====================
 
@@ -542,7 +547,7 @@ const purgingStale = ref(false);
 const filterStatus = ref<"all" | "success" | "failure">("all");
 /** 历史表排序：最新 / 最久 / 耗时最长 */
 const filterOrder = ref<"timeDesc" | "timeAsc" | "costDesc">("timeDesc");
-/** 当前页中产物已不存在（available=false）的记录数：决定「清理失效记录」是否可点 */
+/** 当前页中产物已不存在（available=false）的记录数：只决定按钮可用性，实际清理范围为全库 */
 const unavailableCount = computed(() => history.value.filter((r) => r.available === false).length);
 /** 筛选排序后的历史数据（状态与排序在当前页内生效；关键字由服务端处理） */
 const filteredHistory = computed<BackupHistoryRow[]>(() => {
@@ -1640,6 +1645,14 @@ async function retryRowBackup(row: BackupHistoryRow): Promise<void> {
 const restoreVisible = ref(false);
 const restoring = ref(false);
 const restoreTargetId = ref(APP_DATABASE_BACKUP);
+/** 恢复目标切换时同步 datasourceId（v-model 只写 id 字符串，这一步把对应数字 ID 带上） */
+function onRestoreTargetChange(value: string | number | (string | number)[] | null): void {
+  const id = value == null ? null : String(value);
+  if (!id) return;
+  const target = targets.value.find((item: BackupTarget) => item.id === id);
+  restoreTargetId.value = id;
+  restoreDatasourceId.value = target?.datasourceId ?? null;
+}
 const restoreDatasourceId = ref<number | null>(null);
 const restoreForm = reactive({
   scriptFile: "",
@@ -1713,12 +1726,16 @@ function openRestore(row: BackupHistoryRow): void {
 
 /** dropBeforeCreate + skipEmptyCheck 同开 = 清库重建，页面动态升级警告 */
 const restoreExtremeRisk = computed(() => restoreForm.dropBeforeCreate && restoreForm.skipEmptyCheck);
+/** 恢复弹窗所选目标当前是否可恢复（目标下拉的 disabled 口径保持一致） */
+const restoreTargetAvailable = computed(
+  () => targets.value.some((item) => item.id === restoreTargetId.value && item.available !== false && item.restoreSupported !== false),
+);
 
 /** 提交恢复（confirm 必须为 true，后端才接受） */
 async function submitRestore(): Promise<void> {
   if (restoring.value) return;
   const target = targets.value.find((item: BackupTarget) => item.id === restoreTargetId.value);
-  if (!target || target.available === false) {
+  if (!target || target.available === false || target.restoreSupported === false) {
     message.warning("恢复目标不存在或当前不可用，请关闭窗口后重新打开");
     return;
   }
@@ -1757,6 +1774,16 @@ async function submitRestore(): Promise<void> {
 const preflightVisible = ref(false);
 const preflighting = ref(false);
 const preflightTargetId = ref(APP_DATABASE_BACKUP);
+/** 预检目标切换时同步 datasourceId（v-model 只写 id 字符串，这一步把对应数字 ID 带上） */
+function onPreflightTargetChange(value: string | number | (string | number)[] | null): void {
+  const id = value == null ? null : String(value);
+  if (!id) return;
+  const target = targets.value.find((item: BackupTarget) => item.id === id);
+  preflightTargetId.value = id;
+  preflightDatasourceId.value = target?.datasourceId ?? null;
+  preflightResult.value = null;
+  preflightError.value = "";
+}
 const preflightDatasourceId = ref<number | null>(null);
 const preflightForm = reactive({
   scriptFile: "",
@@ -1808,7 +1835,7 @@ function openPreflight(row: BackupHistoryRow): void {
 async function submitPreflight(): Promise<void> {
   if (preflighting.value) return;
   const target = targets.value.find((item: BackupTarget) => item.id === preflightTargetId.value);
-  if (!target || target.available === false) {
+  if (!target || target.available === false || target.restoreSupported === false) {
     message.warning("预检目标不存在或当前不可用，请关闭窗口后重新打开");
     return;
   }
@@ -2130,7 +2157,7 @@ onBeforeUnmount(() => {
           >立即备份</ReButton>
           <ReButton
             icon="RefreshLeft"
-            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || running || !restoreTargetAvailable"
+            :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || running || !selectedRestoreAvailable"
             @click="openRestoreWithScript('')"
           >恢复数据库</ReButton>
         </div>
@@ -2187,6 +2214,13 @@ onBeforeUnmount(() => {
             </div>
             <div class="dbb-table-head__aside">
               <span v-if="!historyLoading && !historyError" class="dbb-toolbar__count dbb-muted">{{ filteredHistory.length }} / {{ history.length }} 条</span>
+              <ReButton
+                icon="Tickets"
+                layout="square"
+                tip="操作日志（备份/恢复与数据源操作）"
+                class="dbb-queue-entry"
+                @click="operLogVisible = true"
+              />
               <ReBadge :value="activeQueueCount" :max="99" type="warning" :hidden="activeQueueCount === 0">
                 <ReButton
                   icon="Tickets"
@@ -2230,7 +2264,7 @@ onBeforeUnmount(() => {
               plain
               :loading="purgingStale"
               :disabled="unavailableCount === 0"
-              :tip="unavailableCount === 0 ? '当前页没有产物已不存在的记录' : `清理 ${unavailableCount} 条失效记录（只删记录，不动磁盘产物）`"
+              :tip="unavailableCount === 0 ? '当前页没有产物已不存在的记录' : `清理全部 ${unavailableCount} 条失效记录（本页可见数；只删记录，不动磁盘产物）`"
               @click="purgeStale"
             >清理失效记录</ReButton>
             <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
@@ -2310,8 +2344,8 @@ onBeforeUnmount(() => {
             <template #col-actions="{ row }">
               <div class="dbb-ops">
                 <ReButton icon="Document" layout="square" :title="row.available === false ? '产物已不存在，无法校验' : '校验产物（SHA-256）'" aria-label="校验产物（SHA-256）" class="dbb-op" :disabled="refreshingAll || row.available === false" @click="verifyRow(row)" />
-                <ReButton icon="Search" layout="square" :title="row.available === false ? '产物已被清理，无法预检' : '恢复预检'" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable || row.available === false" @click="openPreflight(row)" />
-                <ReButton icon="RefreshLeft" layout="square" :title="row.available === false ? '产物已被清理，无法恢复' : '恢复'" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !restoreTargetAvailable || row.available === false" @click="openRestore(row)" />
+                <ReButton icon="Search" layout="square" :title="row.available === false ? '产物已被清理，无法预检' : '恢复预检'" aria-label="恢复预检" class="dbb-op" :disabled="refreshingAll || !restoreRowActionAvailable || row.available === false" @click="openPreflight(row)" />
+                <ReButton icon="RefreshLeft" layout="square" :title="row.available === false ? '产物已被清理，无法恢复' : '恢复'" aria-label="恢复" class="dbb-op" :disabled="refreshingAll || !restoreRowActionAvailable || row.available === false" @click="openRestore(row)" />
                 <ReButton
                   v-if="!isSuccess(row)"
                   icon="RefreshRight"
@@ -2388,6 +2422,25 @@ onBeforeUnmount(() => {
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetLabel(restoreTargetId) }}</p>
         <div class="dbb-form__item">
+          <label class="dbb-form__label" for="dbb-restore-target">恢复目标数据源</label>
+          <ReSelect
+            id="dbb-restore-target"
+            v-model="restoreTargetId"
+            class="dbb-target-select"
+            aria-label="恢复目标数据源"
+            :disabled="restoring"
+            @update:model-value="onRestoreTargetChange"
+          >
+            <ReOption
+              v-for="target in backupTargets"
+              :key="target.id"
+              :label="`${target.name}${target.dbName ? ` · ${target.dbName}` : ''}${target.product ? ` · ${target.product}` : ''}`"
+              :value="target.id"
+              :disabled="target.available === false || target.restoreSupported === false"
+            />
+          </ReSelect>
+        </div>
+        <div class="dbb-form__item">
           <label class="dbb-form__label dbb-form__label--tip">
             脚本文件（.sql 或 .zip）
             <el-tooltip content="可从历史备份中选择，或输入备份目录内的 .sql/.zip 绝对路径" :trigger="['hover', 'focus', 'click']">
@@ -2438,7 +2491,7 @@ onBeforeUnmount(() => {
       </div>
       <template #footer>
         <ReButton :disabled="restoring" @click="restoreVisible = false">取消</ReButton>
-        <ReButton type="danger" :loading="restoring" :disabled="!restoreForm.confirmAck || !selectedTargetAvailable" @click="submitRestore">确认恢复</ReButton>
+        <ReButton type="danger" :loading="restoring" :disabled="!restoreForm.confirmAck || !restoreTargetAvailable" @click="submitRestore">确认恢复</ReButton>
       </template>
     </ReDialog>
 
@@ -2446,6 +2499,25 @@ onBeforeUnmount(() => {
     <ReDialog v-if="preflightVisible" v-model="preflightVisible" title="恢复预检" width="min(560px, 92vw)" :close-on-click-modal="false">
       <div class="dbb-form">
         <p class="dbb-target-note">目标数据源：{{ targetLabel(preflightTargetId) }}</p>
+        <div class="dbb-form__item">
+          <label class="dbb-form__label" for="dbb-preflight-target">预检目标数据源</label>
+          <ReSelect
+            id="dbb-preflight-target"
+            v-model="preflightTargetId"
+            class="dbb-target-select"
+            aria-label="预检目标数据源"
+            :disabled="preflighting"
+            @update:model-value="onPreflightTargetChange"
+          >
+            <ReOption
+              v-for="target in backupTargets"
+              :key="target.id"
+              :label="`${target.name}${target.dbName ? ` · ${target.dbName}` : ''}${target.product ? ` · ${target.product}` : ''}`"
+              :value="target.id"
+              :disabled="target.available === false || target.restoreSupported === false"
+            />
+          </ReSelect>
+        </div>
         <div class="dbb-form__item">
           <label class="dbb-form__label dbb-form__label--tip">
             脚本文件（.sql 或 .zip）
@@ -2699,6 +2771,18 @@ onBeforeUnmount(() => {
             </el-table-column>
           </el-table>
         </div>
+      </div>
+    </ReDrawer>
+
+    <!-- 操作日志抽屉：操作时间线 + 本页备份动作（BACKUP/RESTORE/校验/删除）。
+         宿主默认主库以 datasource_id=0 哨兵存放，面板只在 id 为 undefined 时跳过加载；
+         因此这里把无数据源的目标传成 0，默认库日志也能看到。 -->
+    <ReDrawer v-model="operLogVisible" title="操作日志" :size="820" :footer-hidden="true">
+      <div class="dbb-oplog-panel">
+        <p class="dbb-table-head__desc">
+          {{ selectedTarget?.name || "当前目标" }} · 与数据源操作（新建/修改/测试/控制台）同源
+        </p>
+        <DatasourceOperLogPanel :datasource-id="selectedDatasourceId ?? 0" />
       </div>
     </ReDrawer>
 

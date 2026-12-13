@@ -882,13 +882,16 @@ function runCheck(): FlowStructureIssue[] {
 }
 
 function zoom(delta: number) {
-  engine.value?.zoomBy(delta);
-  ui.scale = engine.value?.getScale() ?? 1;
+  const inst = engine.value;
+  if (typeof inst?.zoomBy === 'function') inst.zoomBy(delta);
+  ui.scale = inst?.getScale() ?? 1;
 }
 
 function fit() {
-  engine.value?.fitCenter();
-  ui.scale = engine.value?.getScale() ?? 1;
+  // 引擎异步实例化途中 fitCenter 可能不存在；未就绪时静默跳过，待实例就绪后由宿主/工具条再调
+  const inst = engine.value;
+  if (typeof inst?.fitCenter === 'function') inst.fitCenter();
+  ui.scale = inst?.getScale() ?? 1;
 }
 
 /**
@@ -897,8 +900,9 @@ function fit() {
  * <p>重排会改坐标，因此走 change 事件让宿主把新位置写回 DSL；整理完顺带缩放到能看全。</p>
  */
 function tidy() {
-  engine.value?.tidy();
-  ui.scale = engine.value?.getScale() ?? 1;
+  const inst = engine.value;
+  if (typeof inst?.tidy === 'function') inst.tidy();
+  ui.scale = inst?.getScale() ?? 1;
 }
 
 function resetZoom() {

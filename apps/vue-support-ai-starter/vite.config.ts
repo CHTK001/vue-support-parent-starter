@@ -66,6 +66,17 @@ function aiProxyHeaders(): PluginOption {
         next()
       })
     },
+    configurePreviewServer(server) {
+      server.middlewares.use((req, _res, next) => {
+        if (req.url?.startsWith('/api/v1') || req.url?.startsWith('/api') || req.url?.startsWith('/v2')) {
+          delete req.headers.origin
+          delete req.headers.referer
+          req.headers['x-trace-id'] = `e2e-${Date.now().toString(16)}${FIRST_PARTY_MARKER}`
+          req.headers['x-requested-with'] = `XMLHttpRequest${FIRST_PARTY_MARKER}`
+        }
+        next()
+      })
+    },
   }
 }
 

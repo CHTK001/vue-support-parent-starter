@@ -5,20 +5,26 @@
     monitor 注册的是 @pages/bigscreen 的 BigScreenGallery）
   - 不新开窗口、不跳页；未注册时只显示明确空态
   - 无边框线图标，悬停浅色底（与顶栏搜索/铃铛/齿轮一致）
+  - tooltip 用 #trigger 插槽接管 trigger 本体：默认插槽下 el-tooltip 会把子元素的
+    aria 属性通道接管（aria-haspopup/expanded 落不到 button 上，实测恒 null），
+    改走官方 trigger 插槽后 button 属性由本组件直出，再手动同步开合态。
 -->
 <template>
   <el-tooltip :content="$t('header.bigscreen')" placement="bottom" :show-after="300">
-    <button
-      type="button"
-      class="bigscreen-trigger"
-      aria-haspopup="dialog"
-      :aria-expanded="visible"
-      :aria-label="$t('header.bigscreen')"
-      @click="open"
-    >
-      <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
-      <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
-    </button>
+    <template #trigger>
+      <button
+        ref="triggerRef"
+        type="button"
+        class="bigscreen-trigger"
+        aria-haspopup="dialog"
+        :aria-expanded="visible"
+        :aria-label="$t('header.bigscreen')"
+        @click="open"
+      >
+        <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
+        <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />
+      </button>
+    </template>
   </el-tooltip>
 
   <ReDialog
@@ -77,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, watch, type Component } from "vue";
+import { nextTick, ref, shallowRef, watch, type Component } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
@@ -88,6 +94,22 @@ const loading = ref(false);
 const error = ref("");
 const canRetry = ref(false);
 const page = shallowRef<Component>();
+const triggerRef = ref<HTMLButtonElement | null>(null);
+
+/**
+ * el-tooltip 的 trigger 处理会重写子元素属性：开合态手动同步到 button 上，
+ * 保证读屏与自动化都能读到 aria-expanded 的真实值（插槽直出后属性已直落，
+ * 这里只兜底 tooltip 版本差异：属性缺失时按 visible 补写）。
+ */
+function syncTriggerExpanded(): void {
+  const el = triggerRef.value;
+  if (!el) return;
+  const want = visible.value ? "true" : "false";
+  if (el.getAttribute("aria-expanded") !== want) el.setAttribute("aria-expanded", want);
+  if (el.getAttribute("aria-haspopup") !== "dialog") el.setAttribute("aria-haspopup", "dialog");
+}
+
+watch(visible, () => void nextTick(syncTriggerExpanded));
 
 // 弹层打开期间权限被吊销 → 立即关弹层（条目侧 enabled 同步消失，口径一致）。
 watch(monitorMenuAccess, (allowed) => {

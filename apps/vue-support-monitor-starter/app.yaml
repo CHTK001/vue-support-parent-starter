@@ -115,10 +115,43 @@ otherConfig:
   wallpaper:
     enable: true
   toolbar:
+    # items 配了就「只渲染声明的」：必须把本应用要的内置条目逐项列全
+    # （顺序与未配 items 时的固有顺序等价），未列出的条目不渲染。
+    # codecBadge 为扩展条目（HEADER_EXTRA_ITEMS)，必须显式声明才出现。
     items:
       - key: codecBadge
         visible: true
         priority: high
+      - key: topMenus
+        visible: true
+      - key: searchMenu
+        visible: true
+      - key: refresh
+        visible: true
+      - key: message
+        visible: true
+      - key: quickNote
+        visible: true
+      - key: dark
+        visible: true
+      - key: language
+        visible: true
+      - key: fullScreen
+        visible: true
+      - key: themeSetting
+        visible: true
+      - key: user
+        visible: true
+      - key: bigscreen
+        visible: true
+      - key: timer
+        visible: true
+      - key: weather
+        visible: true
+      - key: exchangeRate
+        visible: true
+      - key: typhoon
+        visible: true
     # 平台公告接口属 system 服务，监控后端未实现（同 collect 应用）
     announcement: false
   # 大屏：/bigscreen 路由已由 src/router/index.ts 的 createBigScreenRoutes 注册。

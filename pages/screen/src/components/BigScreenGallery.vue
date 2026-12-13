@@ -190,7 +190,7 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
 
     <div class="bs-gallery__body">
       <nav class="bs-gallery__rail" aria-label="大屏目录">
-        <div role="tablist" aria-label="大屏" aria-orientation="vertical" @keydown="onRailKeydown($event, screens.findIndex((s) => s.id === activeId))">
+        <div role="tablist" aria-label="大屏" aria-orientation="vertical">
           <button
             v-for="(screen, index) in screens"
             :key="screen.id"
@@ -204,6 +204,7 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
             :id="'bs-gallery-tab-' + screen.id"
             :tabindex="screen.id === activeId ? 0 : -1"
             @click="selectScreen(screen.id)"
+            @keydown="onRailKeydown($event, index)"
           >
             <span v-if="previewFailed[screen.id]" class="bs-gallery__thumb bs-gallery__thumb--fallback" aria-hidden="true">
               {{ screen.title.slice(0, 1) }}

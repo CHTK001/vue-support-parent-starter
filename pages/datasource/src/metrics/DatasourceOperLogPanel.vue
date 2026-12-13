@@ -23,6 +23,8 @@
       <ReButton icon="Refresh" :loading="loading" tip="刷新" @click="reload" />
     </div>
 
+    <p v-if="idRef === undefined" class="ds-oplog__note oc-muted">请选择数据源后查看操作日志。</p>
+
     <p v-if="error" class="ds-oplog__error">{{ error }}</p>
 
     <div class="ds-oplog__table">
@@ -112,6 +114,8 @@ const ACTION_LABELS: Record<string, string> = {
   BACKUP: "备份",
   RESTORE: "恢复",
   RESTORE_PREFLIGHT: "恢复预检",
+  BACKUP_VERIFY: "校验备份产物",
+  BACKUP_DELETE: "删除备份产物",
 };
 
 /** 后端返回 actionName 时优先用它（新增操作码不必等前端跟上） */
@@ -179,7 +183,8 @@ const idRef = toRef(props, "datasourceId");
 
 async function reload(): Promise<void> {
   const id = idRef.value;
-  if (!id) {
+  // 0 是「宿主默认主数据源」的合法哨兵（备份日志写在这里），只有真正缺省（undefined）才跳过加载
+  if (id === undefined) {
     rows.value = [];
     total.value = 0;
     return;

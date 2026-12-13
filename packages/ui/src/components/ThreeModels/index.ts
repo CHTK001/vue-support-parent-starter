@@ -522,7 +522,7 @@ function buildOcta(color: THREE.Color, structure: THREE.Color, width: number, he
 
   // 八面体：判断节点的「分叉」语义
   const body = new THREE.Mesh(
-    new THREE.OctahedronGeometry(radius, 0),
+    octaGeometry(radius),
     material(color, { roughness: 0.32, metalness: 0.35, emissive: 0.06 }),
   );
   group.add(body);
