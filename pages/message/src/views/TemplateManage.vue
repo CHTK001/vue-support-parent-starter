@@ -253,7 +253,7 @@ onMounted(() => {
         <ReButton icon="Search" size="small" type="primary" tip="按条件查询" @click="loadList">查询</ReButton>
         <ReButton icon="Refresh" size="small" tip="重置查询条件" @click="handleReset">重置</ReButton>
       </div>
-      <!-- 表格统一 ReTable（engine="element" 沿用原 el-table 的 DOM）；
+      <!-- 表格统一 ReTable（缺省引擎）；
            原表没有 border → :settings="{ border: false }"；分页仍由下方 el-pagination 自管。 -->
       <ReTable
         :loading="loading"
@@ -261,7 +261,6 @@ onMounted(() => {
         :columns="templateColumns"
         stripe
         class="w-full"
-        engine="element"
         :pagination="false"
         :toolbar="false"
         :layout-table="{ minHeight: 0 }"

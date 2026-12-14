@@ -16,7 +16,7 @@
         </div>
       </template>
 
-      <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM；
+      <!-- 表格统一 ReTable（缺省引擎）；
            pagination/toolbar 关闭，不新增页码控件与工具栏按钮；
            style="width: 100%" 原样保留；原表未写 border → settings.border=false 抑制默认边框；
            原表无 height/maxHeight → layout-table.minHeight=0：抑制 ReTable 缺省开启的
@@ -25,7 +25,6 @@
         :data="filteredAssets"
         :columns="assetColumns"
         :loading="loading"
-        engine="element"
         :layout-table="{ minHeight: 0 }"
         :settings="{ border: false }"
         style="width: 100%"
