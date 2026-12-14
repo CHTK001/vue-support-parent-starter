@@ -3539,6 +3539,38 @@ onBeforeUnmount(() => {
 .dbb-toolbar__count {
   margin-left: auto;
 }
+/* 历史统计带：与工具条同卡，单行平铺；成功率低时整带转警告色，读数过期时只压暗不清空 */
+.dbb-stats {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 6px 8px 2px;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.dbb-stats--warn {
+  color: var(--el-color-warning);
+}
+.dbb-stats--stale {
+  opacity: 0.65;
+}
+.dbb-stats__item b {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+.dbb-stats--warn .dbb-stats__item b {
+  color: inherit;
+}
+.dbb-stats__fail {
+  color: var(--el-color-danger);
+}
+.dbb-stats__stale {
+  margin-left: auto;
+  color: var(--el-text-color-placeholder);
+  font-size: 12px;
+}
 .dbb-table-card :deep(.re-table) {
   padding: 0;
   background: transparent;
