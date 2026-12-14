@@ -611,6 +611,11 @@ const visibleTimeline = computed(() => {
 /** 总页数 */
 const memberTotalPages = computed(() => Math.max(1, Math.ceil(memberTotal.value / Math.max(1, memberPageSize.value))));
 
+/** 拓扑选中行在成员表中的高亮类（无选中返回空串） */
+function memberRowClassName(row: ScatterMember): string {
+  return row.serverId === selectedTopologyId.value ? "sp-row-selected" : "";
+}
+
 /** 定位成员：优先在当前页找，找不到则按关键字服务端重查 */
 async function locateMember(serverId?: string): Promise<void> {
   if (!serverId) return;
@@ -1246,9 +1251,15 @@ async function applyWeight(): Promise<void> {
             >
               {{ st("breaker") }} {{ b.serverId }}（{{ st("remaining", { n: Math.ceil(b.cooldownRemainingMillis / 1000) }) }}）· {{ st("viewBreaker") }}
             </button>
-            <span v-if="faults.topFailurePeers?.length" class="sp-warn">
+            <button
+              v-if="faults.topFailurePeers?.length"
+              type="button"
+              class="sp-fault-link sp-warn"
+              :title="st('viewTopPeer')"
+              @click="locateMember(faults.topFailurePeers[0].serverId)"
+            >
               {{ st("viewTopPeer") }}：{{ faults.topFailurePeers[0].serverId }}
-            </span>
+            </button>
             <span v-if="faults.rejectedMembers > 0" class="sp-warn">{{ st("rejectedMembers", { n: faults.rejectedMembers }) }}</span>
           </div>
           <div v-if="showHealthDetail && healthChecks.length" class="sp-health-detail">
@@ -1362,7 +1373,7 @@ async function applyWeight(): Promise<void> {
                   { label: st('sortDesc'), value: 'desc' },
                 ]" />
               </div>
-              <el-table :data="visibleMembers" size="small" height="260" class="sp-table">
+              <el-table :data="visibleMembers" size="small" height="260" class="sp-table" :row-class-name="memberRowClassName">
                 <el-table-column :label="st('colNode')" prop="serverId" show-overflow-tooltip min-width="170" />
                 <el-table-column :label="st('colAddress')" min-width="140">
                   <template #default="{ row }">{{ row.host }}:{{ row.port }}</template>
@@ -2141,5 +2152,8 @@ async function applyWeight(): Promise<void> {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+::v-deep(.sp-table .sp-row-selected td) {
+  background: var(--brand-50) !important;
 }
 </style>
