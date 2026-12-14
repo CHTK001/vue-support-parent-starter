@@ -12,12 +12,8 @@
         留着两个永远不生效的按钮比没有按钮更让人困惑。
       -->
       <div v-if="!editable" class="mc-card__tools">
-        <button class="mc-tool" title="卡片设置" aria-label="卡片设置" @click="emit('settings', card)">
-          <el-icon :size="13"><Setting /></el-icon>
-        </button>
-        <button class="mc-tool mc-tool--danger" title="移除卡片" aria-label="移除卡片" @click="emit('remove', card.id)">
-          <el-icon :size="13"><Close /></el-icon>
-        </button>
+        <ReButton layout="square" size="mini" class="mc-tool" icon="Setting" tip="卡片设置" aria-label="卡片设置" @click="emit('settings', card)" />
+        <ReButton layout="square" size="mini" type="danger" class="mc-tool mc-tool--danger" icon="Close" tip="移除卡片" aria-label="移除卡片" @click="emit('remove', card.id)" />
       </div>
     </div>
 
@@ -46,7 +42,7 @@
       <div v-else class="mc-card__placeholder mc-card__placeholder--error" role="alert">
         <el-icon :size="18"><WarningFilled /></el-icon>
         <span>{{ card.title }} 加载失败</span>
-        <button class="mc-mini-btn" @click="loader.reload()">重试</button>
+        <ReButton size="small" class="mc-mini-btn" @click="loader.reload()">重试</ReButton>
       </div>
     </div>
   </div>
@@ -69,10 +65,11 @@
  * 将来某张卡片想用 {@code v-model} 就会撞车。</p>
  */
 import { computed, markRaw } from "vue";
-import { Box, Close, DataBoard, Loading, Setting, WarningFilled } from "@element-plus/icons-vue";
+import { Box, DataBoard, Loading, WarningFilled } from "@element-plus/icons-vue";
 import type { MonitorCardItem } from "./types";
 import { getMonitorCardRegistration } from "./registry";
 import { useCardLoader } from "./useCardLoader";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   card: MonitorCardItem;

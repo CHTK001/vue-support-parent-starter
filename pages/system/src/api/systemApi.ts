@@ -511,8 +511,11 @@ export function deleteDictItem(sysDictItemId: number) {
 
 /** 在线用户列表 */
 export function listOnline(params?: { username?: string; ip?: string }) {
+  // 显式 30s：在线列表要回源 OAuth 并逐行补登录历史，好窗口外常慢于框架默认 10s，
+  // 不写死时统计区会长时间挂骨架且最终只显示「尚未成功加载」。
   return http()
     .get("/v2/online/list")
+    .timeout(30_000)
     .query((params ?? {}) as Record<string, unknown>)
     .then<ApiResult<OnlineUser[]>>((r) => r.data);
 }
@@ -526,6 +529,7 @@ export function listOnline(params?: { username?: string; ip?: string }) {
 export function getOnlineLoginHistory(params: { username: string; days?: number }) {
   return http()
     .get("/v2/online/login-history")
+    .timeout(30_000)
     .query(params as Record<string, unknown>)
     .then<ApiResult<OnlineLoginHistory>>((r) => r.data);
 }
@@ -534,6 +538,7 @@ export function getOnlineLoginHistory(params: { username: string; days?: number 
 export function countOnline() {
   return http()
     .get("/v2/online/count")
+    .timeout(30_000)
     .then<ApiResult<number>>((r) => r.data);
 }
 
@@ -541,6 +546,7 @@ export function countOnline() {
 export function kickUser(userId: string) {
   return http()
     .delete(`/v2/online/kick/${userId}`)
+    .timeout(30_000)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
@@ -548,6 +554,7 @@ export function kickUser(userId: string) {
 export function kickUsers(userIds: string[]) {
   return http()
     .delete("/v2/online/kick/batch")
+    .timeout(30_000)
     .data(userIds)
     .then<ApiResult<number>>((r) => r.data);
 }

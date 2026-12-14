@@ -140,7 +140,7 @@
           </div>
           <span class="bar-grow"></span>
           <span class="hint mono">{{ coords }}</span>
-          <ReButton layout="square" size="small" icon="FullScreen" tip="全屏画面" aria-label="全屏画面" :disabled="!videoRef" @click="toggleFullscreen" />
+          <ReButton layout="square" size="small" :icon="isFullscreen ? 'Close' : 'FullScreen'" :tip="isFullscreen ? '退出全屏' : '全屏画面'" :aria-label="isFullscreen ? '退出全屏' : '全屏画面'" :aria-pressed="isFullscreen" :disabled="!videoRef" @click="toggleFullscreen" />
         </header>
 
         <div v-show="activeTab === 'video'" id="ctrl-panel-video" role="tabpanel" aria-labelledby="ctrl-tab-video" class="stage"
@@ -301,10 +301,14 @@ import ReButton from '@repo/ui/re-button'
   const streamRtt = ref<number | null>(null)
   const streamBitrate = ref<number | null>(null)
   const streamFramesRate = ref<number | null>(null)
+  let prevBytesReceived: number | null = null
+  let prevStatsAt = 0
   let statsTimer: ReturnType<typeof setInterval> | null = null
   let fpsTimer: ReturnType<typeof setInterval> | null = null
   let fpsFrames = 0
   let fpsWindowStart = 0
+  /** FPS 循环开关：rAF 回调没有句柄可取消，停转靠此标志在下一帧自停 */
+  let fpsRunning = false
   const selectingScreenId = ref<string | null>(null)
 
   /** 面板状态：日志抽屉、右侧页签、加载中、后端可用性 */
@@ -339,13 +343,19 @@ import ReButton from '@repo/ui/re-button'
 
   /** 鼠标坐标显示（未进入画面时是占位符，不代表连接状态） */
   const coords = ref('—')
+  /** 是否处于全屏（由 fullscreenchange 同步，Esc 退出也会回落） */
+  const isFullscreen = ref(false)
+
+  function onFullscreenChange(): void {
+    isFullscreen.value = !!document.fullscreenElement
+  }
 
   /** 画面徽标：已连接显示实测 FPS、分辨率、码率与 RTT；未连接只显示配置帧率并明确未测 */
   const streamMeta = computed(() => {
     if (controls.connected && measuredFps.value != null) {
       const fps = streamFramesRate.value != null ? streamFramesRate.value.toFixed(1) : measuredFps.value.toFixed(1)
       const quality: string[] = []
-      if (streamBitrate.value != null) quality.push(`${(streamBitrate.value / 1000).toFixed(0)} kbps`)
+      if (streamBitrate.value != null) quality.push(streamBitrate.value >= 1000000 ? `${(streamBitrate.value / 1000000).toFixed(1)} Mbps` : `${(streamBitrate.value / 1000).toFixed(0)} kbps`)
       if (streamRtt.value != null) quality.push(`RTT ${Math.round(streamRtt.value * 1000)} ms`)
       return `实测 ${fps} FPS · ${streamSize.value || '—'}${quality.length ? ` · ${quality.join(' · ')}` : ''}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
     }
@@ -411,6 +421,8 @@ import ReButton from '@repo/ui/re-button'
       clearInterval(statsTimer)
       statsTimer = null
     }
+    prevBytesReceived = null
+    prevStatsAt = 0
     if (!keep) {
       streamRtt.value = null
       streamBitrate.value = null
@@ -423,7 +435,7 @@ import ReButton from '@repo/ui/re-button'
     try {
       const report = await pc.getStats()
       let rtt: number | null = null
-      let bitrate: number | null = null
+      let bytesReceived: number | null = null
       let frames: number | null = null
       report.forEach((s) => {
         const st = s as unknown as Record<string, unknown>
@@ -432,12 +444,21 @@ import ReButton from '@repo/ui/re-button'
         if (type === 'candidate-pair' && typeof st.currentRoundTripTime === 'number' && (st.state === 'succeeded' || st.nominated === true)) rtt = st.currentRoundTripTime as number
         if (type === 'inbound-rtp' && (st.mediaType === 'video' || st.kind === 'video')) {
           if (typeof st.framesPerSecond === 'number') frames = st.framesPerSecond as number
-          if (typeof st.bytesReceived === 'number') bitrate = st.bytesReceived as number
+          if (typeof st.bytesReceived === 'number') bytesReceived = st.bytesReceived as number
         }
       })
+      const now = performance.now()
       if (rtt != null) streamRtt.value = rtt
       if (frames != null) streamFramesRate.value = frames
-      if (bitrate != null) streamBitrate.value = bitrate
+      // 码率只能用相邻采样的字节增量推导：累计 bytesReceived 直接当 bps 会随连接时长线性虚增
+      if (bytesReceived != null) {
+        if (prevBytesReceived != null && prevStatsAt > 0 && now > prevStatsAt) {
+          const deltaBytes = bytesReceived - prevBytesReceived
+          if (deltaBytes >= 0) streamBitrate.value = (deltaBytes * 8) / ((now - prevStatsAt) / 1000)
+        }
+        prevBytesReceived = bytesReceived
+        prevStatsAt = now
+      }
     } catch {
       // getStats 失败只放弃本轮采样，不影响连接与控制
     }
@@ -551,7 +572,9 @@ import ReButton from '@repo/ui/re-button'
       startFpsMeter()
     }
 
+    const gen = connectGeneration
     rtc.onconnectionstatechange = () => {
+      if (gen !== connectGeneration) return
       const s = rtc.connectionState
       addLog('ok', `[state] ${s}`)
       switch (s) {
@@ -606,9 +629,11 @@ import ReButton from '@repo/ui/re-button'
   /** 实测 FPS：优先 requestVideoFrameCallback 逐帧计数，1 秒窗口出值；不支持时回落 rAF 近似 */
   function startFpsMeter(): void {
     stopFpsMeter()
+    fpsRunning = true
     fpsFrames = 0
     fpsWindowStart = performance.now()
     const tick = () => {
+      if (!fpsRunning) return
       const el = videoRef.value
       if (!el) return
       streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
@@ -617,6 +642,7 @@ import ReButton from '@repo/ui/re-button'
     }
     if (videoRef.value && 'requestVideoFrameCallback' in videoRef.value) {
       const onFrame = () => {
+        if (!fpsRunning) return
         fpsFrames++
         const el = videoRef.value
         if (el) streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
@@ -624,6 +650,7 @@ import ReButton from '@repo/ui/re-button'
       }
       ;(videoRef.value as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(onFrame)
     } else {
+      // 回落 rAF 时数的是显示帧而非视频帧，徽标仍标「实测」会高估；此处只作近似并收敛到视频帧率上限
       window.requestAnimationFrame(tick)
     }
     fpsTimer = setInterval(() => {
@@ -638,6 +665,7 @@ import ReButton from '@repo/ui/re-button'
   }
 
   function stopFpsMeter(): void {
+    fpsRunning = false
     if (fpsTimer) {
       clearInterval(fpsTimer)
       fpsTimer = null
@@ -661,29 +689,34 @@ import ReButton from '@repo/ui/re-button'
   /** 建立 WS 长连接（等待 onopen 完成；仅连接建立阶段的 onerror/onclose 才拒绝） */
   function connectWs(): Promise<void> {
     return new Promise<void>((resolve, reject) => {
+      const gen = connectGeneration
       const token = sessionToken.value || signalingToken.value
       ws = new WebSocket(withSignalingToken(form.wsUrl, token, form.sessionId, currentPeerId()))
       ws.binaryType = 'arraybuffer'
       let settled = false
       ws.onopen = () => {
+        if (gen !== connectGeneration) return
         addLog('ok', '[ws] connected')
         settled = true
         resolve()
       }
       ws.onclose = (ev: CloseEvent) => {
+        if (gen !== connectGeneration) return
         addLog('warn', `[ws] closed code=${ev.code}`)
         if (!settled) {
           settled = true
           reject(new Error(`WebSocket closed code=${ev.code}`))
         } else if (controls.connected || controls.connecting) {
-          // 已打开后被远端关闭：同步连接状态，避免胶囊仍显示「已连接」
+          // 已打开后被远端关闭：同步连接状态并走退避重连，避免胶囊仍显示「已连接」
           controls.connecting = false
           controls.connected = false
           controls.online = false
-          setStatus('error', '信令连接已断开')
+          setStatus('warning', '信令连接已断开，正在自动重连')
+          scheduleReconnect()
         }
       }
       ws.onerror = () => {
+        if (gen !== connectGeneration) return
         addLog('err', '[ws] error')
         if (!settled) {
           settled = true
@@ -691,6 +724,7 @@ import ReButton from '@repo/ui/re-button'
         }
       }
       ws.onmessage = (ev: MessageEvent) => {
+        if (gen !== connectGeneration) return
         handleFrame(ev.data)
       }
     })
@@ -783,15 +817,15 @@ import ReButton from '@repo/ui/re-button'
     }
   }
 
-  /** 发送原始控制事件 JSON（字段平铺到根节点） */
+  /** 发送原始控制事件 JSON（字段平铺到根节点）；label 为空表示静默（数据照发，不写日志） */
   function sendRaw(json: string, label: string): void {
     const ch = controlChannel
     if (!ch || ch.readyState !== 'open') {
-      addLog('warn', '[control] channel not ready')
+      if (label) addLog('warn', '[control] channel not ready')
       return
     }
     ch.send(json)
-    addLog('ok', `[control] ${label}`)
+    if (label) addLog('ok', `[control] ${label}`)
   }
 
   /** 发送鼠标事件；move 已在 flushMove 节流，此处只负责 press/release/wheel 的日志开关由调用方决定 */
@@ -878,6 +912,8 @@ import ReButton from '@repo/ui/re-button'
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempts = 0
   const MAX_RECONNECT = 3
+  /** 连接代次：每次新建连接递增，旧 pc/ws 的迟到事件按代次丢弃，避免重连后旧回调误改状态 */
+  let connectGeneration = 0
 
   function clearReconnect(): void {
     if (reconnectTimer) {
@@ -954,9 +990,22 @@ import ReButton from '@repo/ui/re-button'
       return
     }
     if (controls.connecting) return
+    // 代次递增并清掉上一轮残留连接：重连/重入时旧 ws/pc 的迟到回调不会再改状态
+    connectGeneration++
     controls.connecting = true
     controls.connected = false
     controls.online = false
+    stopFpsMeter()
+    stopStatsMeter()
+    if (pc) {
+      try { pc.close() } catch { /* 已关闭 */ }
+      pc = null
+    }
+    if (ws) {
+      try { ws.close() } catch { /* 已关闭 */ }
+      ws = null
+    }
+    controlChannel = null
     setStatus('warning', '连接中...')
     clearLog()
 
@@ -1257,6 +1306,7 @@ import ReButton from '@repo/ui/re-button'
   }
 
   onMounted(async () => {
+    document.addEventListener('fullscreenchange', onFullscreenChange)
     addLog('ok', '[control] loaded')
     setStatus('warning', '准备连接')
     await loadConfig()
@@ -1264,6 +1314,7 @@ import ReButton from '@repo/ui/re-button'
   })
 
   onBeforeUnmount(() => {
+    document.removeEventListener('fullscreenchange', onFullscreenChange)
     window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('keyup', onKeyUp, true)
     window.removeEventListener('blur', onWindowBlur)

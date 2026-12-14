@@ -45,6 +45,10 @@ export interface ScriptCacheOptions {
   timeout?: number;
   /** 是否允许跨域脚本（默认 false，只允许同源） */
   allowCrossOrigin?: boolean;
+  /** 条目数上限（0 = 不限制）；写入后按最旧条目淘汰，默认 200 */
+  maxEntries?: number;
+  /** 总字节上限（0 = 不限制，按 UTF-8 字节计）；写入后按最旧条目淘汰，默认 50MB */
+  maxBytes?: number;
 }
 
 /** 脚本缓存表句柄（最小够用面，避免把 Dexie 的 Table 泛型大表泄漏给调用方） */
@@ -80,6 +84,12 @@ export interface ScriptCacheStats {
 
 /** 默认 TTL：7 天（主入口 `scriptLoader.ts` 还会再导出同名常量供调用方引用） */
 export const DEFAULT_SCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 默认条目上限：超过后按最旧条目淘汰 */
+export const DEFAULT_SCRIPT_MAX_ENTRIES = 200;
+
+/** 默认总字节上限：50MB（按 UTF-8 字节计） */
+export const DEFAULT_SCRIPT_MAX_BYTES = 50 * 1024 * 1024;
 
 interface ScriptsTable {
   get(key: string): Promise<CachedScript | undefined>;
@@ -210,6 +220,41 @@ function isExpired(entry: CachedScript): boolean {
   return entry.ttl > 0 && Date.now() - entry.savedAt > entry.ttl;
 }
 
+function entryBytes(entry: CachedScript): number {
+  return new TextEncoder().encode(entry.code ?? "").byteLength;
+}
+
+async function pruneScriptCache(
+  store: ScriptCacheStore | null,
+  maxEntries: number,
+  maxBytes: number,
+  protectedKey?: string,
+): Promise<void> {
+  if (!store || (maxEntries <= 0 && maxBytes <= 0)) return;
+  const entries = await readAllCache(store);
+  if (!entries.length) return;
+  const sorted = [...entries].sort((a, b) => a.savedAt - b.savedAt);
+  const remove = new Set<string>();
+  let totalBytes = 0;
+  for (const entry of sorted) {
+    if (entry.id === protectedKey) continue;
+    if (isExpired(entry)) remove.add(entry.id);
+  }
+  const remaining = sorted.filter((entry) => !remove.has(entry.id));
+  for (const entry of remaining) totalBytes += entryBytes(entry);
+  for (const entry of remaining) {
+    if (entry.id === protectedKey) continue;
+    const overEntries = maxEntries > 0 && remaining.length - remove.size > maxEntries;
+    const overBytes = maxBytes > 0 && totalBytes > maxBytes;
+    if (!overEntries && !overBytes) break;
+    remove.add(entry.id);
+    totalBytes -= entryBytes(entry);
+  }
+  if (!remove.size) return;
+  for (const id of remove) memoryCache.delete(id);
+  await store.removeAll([...remove]);
+}
+
 async function verifyIntegrity(code: string, integrity?: string): Promise<void> {
   if (!integrity) return;
   const actual = await sha256Hex(code);
@@ -256,6 +301,8 @@ export async function getScriptCode(
     allowStale = true,
     timeout = 15000,
     allowCrossOrigin = false,
+    maxEntries = DEFAULT_SCRIPT_MAX_ENTRIES,
+    maxBytes = DEFAULT_SCRIPT_MAX_BYTES,
   } = options;
   const parsed = assertLoadableUrl(url, allowCrossOrigin);
   const href = parsed.href;

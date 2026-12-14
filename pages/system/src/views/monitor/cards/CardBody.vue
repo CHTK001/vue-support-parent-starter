@@ -18,7 +18,7 @@
       </div>
       <p class="mc-hint__text">{{ error || defaultHint }}</p>
       <div v-if="snippet" class="mc-hint__code"><code>{{ snippet }}</code></div>
-      <button class="mc-mini-btn" @click="emit('retry')">重新检测</button>
+      <ReButton size="small" class="mc-mini-btn" @click="emit('retry')">重新检测</ReButton>
     </div>
 
     <!-- 真故障：网络 / 500 / 解析失败，重试有意义 -->
@@ -28,7 +28,7 @@
         <b>加载失败</b>
       </div>
       <p class="mc-hint__text">{{ error || "未知错误" }}</p>
-      <button class="mc-mini-btn" @click="emit('retry')">重试</button>
+      <ReButton size="small" class="mc-mini-btn" @click="emit('retry')">重试</ReButton>
     </div>
 
     <slot v-else />
@@ -49,6 +49,7 @@
 import { computed } from "vue";
 import { CircleCloseFilled, Loading, WarningFilled } from "@element-plus/icons-vue";
 import type { ResourceState } from "./useCardResource";
+import ReButton from "@repo/ui/re-button";
 
 const props = withDefaults(
   defineProps<{

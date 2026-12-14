@@ -97,6 +97,8 @@ const {
   clearMinimized,
   clearMaximized,
   dockStackIndex,
+  dockCount,
+  restoreAllDocks,
 } = useKoiWindowShell(visible, undefined, () => props.maximize);
 
 /** 多实例置顶：开启后才由本抽屉管理层级 */
@@ -316,8 +318,10 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :title="title"
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
+    :dock-count="dockCount"
     @restore="restoreFromDock"
     @close="koiClose"
+    @restore-all="restoreAllDocks"
   />
 </template>
 

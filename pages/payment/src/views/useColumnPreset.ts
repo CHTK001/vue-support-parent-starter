@@ -10,11 +10,11 @@ export interface ColumnPreset<T extends string = string> {
 export function useColumnPreset<T extends string>(
   key: string,
   presets: ReadonlyArray<ColumnPreset<T>>,
-  options?: { narrowDefaultValue?: string; narrowMaxWidth?: number },
+  opts?: { narrowDefaultValue?: string; narrowMaxWidth?: number },
 ): { preset: ReturnType<typeof ref<string>>; options: Array<{ label: string; value: T }>; visible: (column: string) => boolean } {
   const stored = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-  const narrowValue = options?.narrowDefaultValue;
-  const isNarrow = typeof window !== "undefined" && window.innerWidth <= (options?.narrowMaxWidth ?? 600);
+  const narrowValue = opts?.narrowDefaultValue;
+  const isNarrow = typeof window !== "undefined" && window.innerWidth <= (opts?.narrowMaxWidth ?? 600);
   const initial =
     stored && presets.some((item) => item.value === stored)
       ? (stored as T)

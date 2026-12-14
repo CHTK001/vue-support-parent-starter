@@ -477,7 +477,7 @@ function closeTab(tab: ReLayoutTab): void {
             >
               <ReIcon
                 :name="panelCollapsedState ? 'ArrowRight' : 'ArrowDown'"
-                :size="11"
+                :size="10"
                 class="re-layout__panel-chevron"
               />
               <ReIcon v-if="panelIcon" :name="panelIcon" :size="13" class="re-layout__panel-icon" />
@@ -776,12 +776,11 @@ function closeTab(tab: ReLayoutTab): void {
   box-sizing: border-box;
   width: auto;
   height: 24px;
-  /* Winc outline header band：左右各内缩 8，箭头在其内 10，标题在箭头右 10 */
+  /* Winc outline header band：左右各内缩 8；标题字号为 ui_small 且不加字距 */
   margin: 8px 8px 0;
-  padding: 0 0 0 10px;
+  padding: 0 0 0 6px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
-  letter-spacing: 0.02em;
   text-align: left;
   background: transparent;
   border: 0;
@@ -806,8 +805,9 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__panel-title {
   flex: 1;
   min-width: 0;
-  /* 标题在箭头中心右 10px（箭头半宽按 11px 图标计约 5.5px，余量补到 10） */
-  margin-left: 5px;
+  /* 箭头中心距标题起点 20（TITLE - 无图标时的 ARROW 偏移）；10px 字形半宽后补 15px 间隔，
+     与下方大纲行 LABEL=48 的第一列文字对齐，不再额外撑宽 */
+  margin-left: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

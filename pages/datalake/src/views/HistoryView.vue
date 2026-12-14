@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ElEmpty, ElTag } from "element-plus";
+import { ElDatePicker, ElEmpty, ElInputNumber, ElTag } from "element-plus";
 import { getConfig } from "@repo/config";
-import { msgError } from "@repo/core";
+import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
-import { SHARD_KEY_OPTIONS, type DeltaEventRow, type DeltaOverview } from "../types/datalake";
+import { SHARD_KEY_OPTIONS, type DeltaEventRow, type DeltaOverview, type DeltaShardStat } from "../types/datalake";
 
 defineOptions({ name: "DatalakeHistory" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
@@ -29,6 +29,12 @@ const rangeTo = ref("");
 const seqFrom = ref<number | null>(null);
 const seqTo = ref<number | null>(null);
 const appliedMode = ref<"seq" | "time" | "range">("range");
+const pageNum = ref(1);
+const pageSize = ref(20);
+const pageTotal = ref(0);
+const pageTotalPages = ref(0);
+const exporting = ref(false);
+const shardStats = ref<DeltaShardStat[]>([]);
 
 const MODE_OPTIONS = [
   { label: "区间", value: "range" },
@@ -74,33 +80,64 @@ async function loadOverview(): Promise<void> {
   }
 }
 
-async function query(): Promise<void> {
+async function loadShards(): Promise<void> {
+  try {
+    shardStats.value = await api.deltaShards();
+  } catch {
+    shardStats.value = [];
+  }
+}
+
+function shardStatOf(table: string): DeltaShardStat | undefined {
+  return shardStats.value.find((row) => row.tableName === table);
+}
+
+function rangeParams(): { from?: string; to?: string; seqFrom?: number; seqTo?: number } {
+  return {
+    from: rangeFrom.value.trim() || undefined,
+    to: rangeTo.value.trim() || undefined,
+    seqFrom: seqFrom.value ?? undefined,
+    seqTo: seqTo.value ?? undefined,
+  };
+}
+
+async function loadPage(): Promise<void> {
+  const page = await api.deltaRangePage({ ...rangeParams(), pageNum: pageNum.value, pageSize: pageSize.value });
+  rows.value = page.rows;
+  pageTotal.value = page.total;
+  pageTotalPages.value = page.totalPages;
+  pageNum.value = page.pageNum;
+  pageSize.value = page.pageSize;
+}
+
+async function query(resetPage = true): Promise<void> {
   if (loading.value) return;
   loading.value = true;
   loadError.value = "";
   try {
     appliedMode.value = mode.value;
-    let result: DeltaEventRow[];
+    if (resetPage) pageNum.value = 1;
     if (mode.value === "seq") {
       const seq = seqAsOf.value ?? overview.value?.maxSeq ?? 0;
-      result = await api.deltaAsOfSeq(seq);
+      const result = await api.deltaAsOfSeq(seq);
+      rows.value = result;
+      pageTotal.value = result.length;
+      pageTotalPages.value = result.length ? 1 : 0;
     } else if (mode.value === "time") {
       if (!timeAsOf.value.trim()) {
-        msgError("请填写时刻（ISO 格式，如 2026-12-12T10:00:00）");
+        msgError("请选择时刻");
         return;
       }
-      result = await api.deltaAsOfTime(timeAsOf.value.trim());
+      const result = await api.deltaAsOfTime(timeAsOf.value.trim());
+      rows.value = result;
+      pageTotal.value = result.length;
+      pageTotalPages.value = result.length ? 1 : 0;
     } else {
-      result = await api.deltaRange({
-        from: rangeFrom.value.trim() || undefined,
-        to: rangeTo.value.trim() || undefined,
-        seqFrom: seqFrom.value ?? undefined,
-        seqTo: seqTo.value ?? undefined,
-      });
+      await loadPage();
     }
-    rows.value = result;
     notEnabled.value = false;
     await loadOverview();
+    await loadShards();
   } catch (error) {
     if (error instanceof DatalakeError && error.status === 404) notEnabled.value = true;
     else loadError.value = errorText(error);
@@ -110,12 +147,45 @@ async function query(): Promise<void> {
   }
 }
 
+function onPageChange(next: number): void {
+  pageNum.value = next;
+  void query(false);
+}
+
+function onPageSizeChange(next: number): void {
+  pageSize.value = next;
+  pageNum.value = 1;
+  void query(false);
+}
+
+async function exportCsv(): Promise<void> {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const blob = await api.deltaExportCsvBlob(rangeParams());
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "delta-history.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    msgSuccess("历史事件已导出");
+  } catch (error) {
+    msgError(errorText(error));
+  } finally {
+    exporting.value = false;
+  }
+}
+
 onMounted(() => {
   void (async () => {
     await loadOverview();
+    await loadShards();
     loading.value = true;
     try {
-      rows.value = await api.deltaRange({});
+      await loadPage();
     } catch (error) {
       if (error instanceof DatalakeError && error.status === 404) notEnabled.value = true;
       else loadError.value = errorText(error);
@@ -154,9 +224,11 @@ onMounted(() => {
               <span class="dl-hist-stat__value">{{ shardLabel }}</span>
             </div>
             <div class="dl-hist-shards">
-              <span class="dl-hist-stat__label">已建分片表</span>
+              <span class="dl-hist-stat__label">已建分片表（行数 · 受理跨度）</span>
               <span class="dl-hist-shard-list">
-                <ElTag v-for="table in overview?.shardTables ?? []" :key="table" size="small">{{ table }}</ElTag>
+                <ElTag v-for="table in overview?.shardTables ?? []" :key="table" size="small">
+                  {{ table }}<template v-if="shardStatOf(table)"> · {{ shardStatOf(table)?.rowCount }} 行<span v-if="shardStatOf(table)?.earliest"> · {{ shardStatOf(table)?.earliest }} ~ {{ shardStatOf(table)?.latest }}</span></template>
+                </ElTag>
                 <span v-if="!(overview?.shardTables ?? []).length" class="dl-hist-muted">暂无（写入事件后自动建表）</span>
               </span>
             </div>
@@ -166,29 +238,30 @@ onMounted(() => {
             <ReSegmented v-model="mode" :options="MODE_OPTIONS" aria-label="时间旅行模式" />
             <template v-if="mode === 'seq'">
               <label class="dl-hist-field">位点（≤）
-                <input v-model.number="seqAsOf" type="number" class="dl-hist-input dl-hist-input--num" placeholder="留空取最大位点" />
+                <ElInputNumber v-model="seqAsOf" :min="0" controls-position="right" placeholder="留空取最大位点" class="dl-hist-num" />
               </label>
             </template>
             <template v-else-if="mode === 'time'">
               <label class="dl-hist-field">时刻（≤）
-                <input v-model="timeAsOf" class="dl-hist-input" placeholder="2026-12-12T10:00:00" />
+                <ElDatePicker v-model="timeAsOf" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="请选择时刻" class="dl-hist-date" />
               </label>
             </template>
             <template v-else>
               <label class="dl-hist-field">时间从
-                <input v-model="rangeFrom" class="dl-hist-input" placeholder="2026-12-12T00:00:00" />
+                <ElDatePicker v-model="rangeFrom" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限下界" class="dl-hist-date" />
               </label>
               <label class="dl-hist-field">时间到
-                <input v-model="rangeTo" class="dl-hist-input" placeholder="2026-12-13T00:00:00" />
+                <ElDatePicker v-model="rangeTo" type="datetime" value-format="YYYY-MM-DDTHH:mm:ss" format="YYYY-MM-DD HH:mm:ss" placeholder="不限上界" class="dl-hist-date" />
               </label>
               <label class="dl-hist-field">位点从
-                <input v-model.number="seqFrom" type="number" class="dl-hist-input dl-hist-input--num" placeholder="不限" />
+                <ElInputNumber v-model="seqFrom" :min="0" controls-position="right" placeholder="不限" class="dl-hist-num" />
               </label>
               <label class="dl-hist-field">位点到
-                <input v-model.number="seqTo" type="number" class="dl-hist-input dl-hist-input--num" placeholder="读到最新" />
+                <ElInputNumber v-model="seqTo" :min="0" controls-position="right" placeholder="读到最新" class="dl-hist-num" />
               </label>
             </template>
             <ReButton size="small" type="primary" icon="Search" tip="查询历史事件" show-text :loading="loading" @click="query">查询</ReButton>
+            <ReButton size="small" icon="Download" tip="导出当前区间事件（CSV）" show-text :loading="exporting" @click="exportCsv">导出</ReButton>
           </div>
           <p class="dl-hist-note">
             分片粒度为部署配置项（{{ shardOptionLabels }}，默认按天），切换需改后端
@@ -216,7 +289,18 @@ onMounted(() => {
             :pagination="false"
           >
             <template #toolbar>
-              <span class="dl-hist-hint">命中 {{ displayRows.length }} 条（{{ appliedMode }}）</span>
+              <span class="dl-hist-hint">命中 {{ pageTotal }} 条（{{ appliedMode }}）· 第 {{ pageNum }} / {{ pageTotalPages || 1 }} 页</span>
+              <span class="dl-hist-pager">
+                <ReButton size="small" icon="ArrowLeft" tip="上一页" aria-label="历史上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
+                <ReButton size="small" icon="ArrowRight" tip="下一页" aria-label="历史下一页" :disabled="loading || !pageTotalPages || pageNum >= pageTotalPages" @click="onPageChange(pageNum + 1)" />
+                <label class="dl-hist-page-size">每页
+                  <select v-model.number="pageSize" class="dl-hist-page-select" aria-label="每页条数" @change="onPageSizeChange(pageSize)">
+                    <option :value="10">10</option>
+                    <option :value="20">20</option>
+                    <option :value="50">50</option>
+                  </select>
+                </label>
+              </span>
             </template>
             <template #payload="{ row }">
               <span class="dl-hist-mono">{{ row.payloadText }}</span>

@@ -2,7 +2,7 @@
  * 支付实时订阅：复用 @repo/core 的 SocketTemplate（SSE / Socket.IO / NDJSON），
  * 不重复实现传输。后端每 5 秒广播业务表签名，页面据此静默刷新。
  */
-import { onScopeDispose } from "vue";
+import { onScopeDispose, ref, type Ref } from "vue";
 import { createSseService, useSocketService, type SocketTemplate, type WsMessage } from "@repo/core";
 
 let fallbackSse: SocketTemplate | null = null;
@@ -47,6 +47,13 @@ export function usePaymentRealtime(handler: (changed: Set<PaymentRealtimeModule>
     if (changed.size) handler(changed);
   });
   onScopeDispose(off);
+}
+
+/** 实时连接是否就绪；未连接时页面应显示降级提示而不是假装实时。 */
+export function usePaymentRealtimeConnected(): Ref<boolean> {
+  const service = resolveService();
+  const connected = service?.connected ?? ref(false);
+  return connected as Ref<boolean>;
 }
 
 export function usePaymentRealtimeRefresh(

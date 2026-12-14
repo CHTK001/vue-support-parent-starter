@@ -883,6 +883,12 @@ const restoreSelectionFromUrl = () => {
     systemSelected.value = isSystemSource(found);
     currentId.value = found.id ?? null;
     openDetailsOnce();
+    // 地址栏带 detailTab 时恢复到指定档案页签（overview/tunnel/metrics/logs 等）；
+    // 未带时保持既有行为（停在概览），不猜测默认页签。
+    const detailTab = String(route.query.detailTab ?? "").trim();
+    if (detailTab && detailTab !== "overview") {
+      activeTab.value = detailTab;
+    }
   }
 };
 /** 概览趋势里的最新采样点，供趋势下方「其它信息」面板展示服务器指标 */
@@ -1112,12 +1118,18 @@ const testInDialog = async () => {
     if (result?.success) {
       message.success(result.message || "连接成功");
     } else {
-      message.error(result?.message || "连接失败");
+      const raw = result?.message || "连接失败";
+      const classified = classifyTestFailure(raw);
+      message.error(`${classified.title}：${raw}。${classified.hint}`);
     }
     // 后端在测试时回写连接延迟，重新拉一次让其它视图同步最新值
     if (seq === dialogTestRequestSeq) await load();
   } catch (e) {
-    if (seq === dialogTestRequestSeq) message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === dialogTestRequestSeq) {
+      const raw = String((e as Error)?.message ?? e);
+      const classified = classifyTestFailure(raw);
+      message.error(`${classified.title}：${classified.hint}`);
+    }
   } finally {
     dialogTesting.value = false;
   }
@@ -2175,10 +2187,16 @@ const test = async (item: DataSourceInfo) => {
       const versionHint = result?.version ? `，服务端版本 ${result.version}` : "";
       message.success(detail ? `${result.message || "连接成功"}（${detail}${versionHint}）` : `${result.message || "连接成功"}${versionHint}`);
     } else {
-      message.error(result?.message || "连接失败");
+      const raw = result?.message || "连接失败";
+      const classified = classifyTestFailure(raw);
+      message.error(`${classified.title}：${raw}。${classified.hint}`);
     }
   } catch (e) {
-    if (seq === listTestRequestSeq && !datasourceViewDisposed) message.error(`测试失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === listTestRequestSeq && !datasourceViewDisposed) {
+      const raw = String((e as Error)?.message ?? e);
+      const classified = classifyTestFailure(raw);
+      message.error(`${classified.title}：${classified.hint}`);
+    }
   } finally {
     testing.value = null;
   }
@@ -2257,6 +2275,30 @@ const toggleSharedCollect = async (item: DataSourceInfo) => {
   } catch (e) {
     message.error(`切换共享状态失败: ${String((e as Error)?.message ?? e)}`);
   }
+};
+
+/** 连接档案页签切换时同步地址栏（刷新/分享可回到同一页签）。 */
+watch(activeTab, (tab) => {
+  if (!current.value || !("datasourceId" in route.query)) return;
+  if (String(route.query.detailTab ?? "") === tab) return;
+  const query: LocationQueryRaw = { ...(route.query ?? {}) };
+  query.detailTab = tab;
+  void router.replace({ path: route.path, query }).catch(() => {});
+});
+
+/** 测试连接结果分类：把后端原始文案归成用户可行动的三类，避免只显示 HTTP 状态码。 */
+const classifyTestFailure = (raw: string): { title: string; hint: string } => {
+  const text = String(raw || "").trim();
+  if (/403|权限|forbidden|unauthor|无权|未授权/i.test(text)) {
+    return { title: "无权限", hint: "当前账号或连接凭据无权访问该数据源，请检查账号权限与密码后重试。" };
+  }
+  if (/000|502|503|timeout|timed out|connect|network|网络|超时|不可达|拒绝连接|econn/i.test(text)) {
+    return { title: "网络不可达", hint: "无法连接数据源服务，请检查地址、端口、网络与服务状态后重试。" };
+  }
+  if (/500|busy|繁忙|稍后|too many|429/i.test(text)) {
+    return { title: "服务繁忙", hint: "服务暂时繁忙，请稍后重试。" };
+  }
+  return { title: "连接失败", hint: text || "请检查连接配置后重试。" };
 };
 
 /** 把测试结果里的两个延迟拼成一句可读文本 */
@@ -2976,9 +3018,12 @@ const syncSelectedSourceToUrl = (item: DataSourceInfo): void => {
   // 不再因为清掉参数而回落到台账第一条。
   const target = isSystemSource(item) ? 0 : Number(item.id ?? 0);
   const existing = Number(route.query.datasourceId);
-  if ("datasourceId" in route.query && existing === target) return;
+  const existingTab = String(route.query.detailTab ?? "");
+  if ("datasourceId" in route.query && existing === target && existingTab === activeTab.value) return;
   const query: LocationQueryRaw = { ...(route.query ?? {}) };
   query.datasourceId = String(target);
+  // 连接档案页签同步进地址栏：刷新后停在同一页签，不再回落概览。
+  query.detailTab = activeTab.value;
   void router.replace({ path: route.path, query }).catch(() => {
     // 地址栏回写失败（如浏览器历史已关）不影响页面继续工作
   });
@@ -3343,6 +3388,11 @@ onMounted(load);
                     class="ds-item__latency mono"
                     :title="latencyTitleOf(item)"
                   >{{ latencyBadgeOf(item) }}</span>
+                  <span
+                    class="ds-item__status"
+                    :class="`is-${datasourceStatusKeyOf(item)}`"
+                    :title="datasourceStatusTextOf(item)"
+                  >{{ datasourceStatusTextOf(item) }}</span>
                   <i
                     class="ds-item__dot"
                     :class="`is-${datasourceStatusKeyOf(item)}`"
@@ -4393,8 +4443,12 @@ onMounted(load);
         <p v-if="!slowQuerySupported" class="ds-process__error">
           {{ slowQueryMessage || "该数据库内核不支持慢查询分析" }}
         </p>
+        <div v-else-if="!slowQueryLoading && slowQueryRows.length === 0" class="ds-process__empty">
+          <p class="ds-process__empty-title">暂无慢查询记录</p>
+          <p class="ds-process__empty-tip">当前数据源在统计窗口内没有超过阈值的慢查询。可能原因：阈值未触发、统计窗口刚重置，或该内核未开启慢查询统计。</p>
+        </div>
         <ReTable
-          v-else
+          v-else-if="slowQueryRows.length > 0"
           :data="slowQueryRows"
           :columns="slowQueryColumns"
           :loading="slowQueryLoading"
@@ -4929,6 +4983,18 @@ onMounted(load);
   color: var(--pulse-online, #2fbf71);
   background: color-mix(in srgb, var(--pulse-online, #2fbf71) 12%, transparent);
 }
+/* 状态文字：与状态点双通道表达，避免只靠颜色识别在线/异常/离线 */
+.ds-item__status {
+  flex: none;
+  margin-right: 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-tertiary, #6b7280);
+  white-space: nowrap;
+}
+.ds-item__status.is-online { color: var(--pulse-online, #2fbf71); }
+.ds-item__status.is-abnormal { color: var(--pulse-alarm, #f04a5d); }
+.ds-item__status.is-offline { color: var(--pulse-offline, #9aa3b2); }
 
 /* 底部新增按钮（虚线边框） */
 .ds-side__add {
@@ -6399,6 +6465,22 @@ onMounted(load);
 }
 .ds-process__muted {
   color: var(--el-text-color-placeholder);
+}
+.ds-process__empty {
+  padding: 24px 16px;
+  text-align: center;
+}
+.ds-process__empty-title {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.ds-process__empty-tip {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
 }
 /* 慢查询语句格：语句可能很长，必须让省略号生效，复制图标固定在右侧不参与压缩。
    图标默认半透明，hover 行或图标本身才提亮 —— 常显会喧宾夺主，看不见也不影响发现。 */

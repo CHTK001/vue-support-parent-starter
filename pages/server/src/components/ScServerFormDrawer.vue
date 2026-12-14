@@ -73,6 +73,10 @@ const COM_PROXY_FIELDS: ProtocolField[] = [
   { name: 'agentTimeoutMs', label: 'Agent 心跳超时(ms)', type: 'number', placeholder: '30000', defaultValue: '30000' },
   { name: 'device', label: '展示设备名（可选）', type: 'string', placeholder: '仅页面显示，不打开串口' },
 ];
+const MODBUS_FIELDS: ProtocolField[] = [
+  { name: 'unitId', label: '从站地址', type: 'number', placeholder: '1', defaultValue: '1' },
+  { name: 'poolSize', label: '连接线程数', type: 'number', placeholder: '8', defaultValue: '8' },
+];
 const currentProtocol = computed(() => props.protocols.find(p => p.alias === form.value.protocol));
 const protocolFields = computed(() => {
   const fields: ProtocolField[] = [];
@@ -82,6 +86,7 @@ const protocolFields = computed(() => {
   if (form.value.protocol === 'room') fields.push(...ROOM_FIELDS);
   if (form.value.protocol === 'com') fields.push(...COM_FIELDS);
   if (form.value.protocol === 'com-proxy') fields.push(...COM_PROXY_FIELDS);
+  if (['modbus', 'modbus-tcp'].includes(form.value.protocol)) fields.push(...MODBUS_FIELDS);
   if (['http', 'https', 'http2'].includes(form.value.protocol)) fields.push(...COMMON_FIELDS);
   for (const p of currentProtocol.value?.params ?? []) {
     if (!fields.some(f => f.name === p.name)) fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options, defaultValue: p.defaultValue });

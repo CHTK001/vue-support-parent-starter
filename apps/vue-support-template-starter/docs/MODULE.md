@@ -33,16 +33,16 @@
 ## 5. 任务：进行中
 
 - ReLayoutMapCode 大文件窗口化验收配合（开始 2026-12-14，跟随 @repo/ui 的窗口化改造复跑 `accept6-virtual.mjs`）
-- Obscura 五项聚焦复跑（开始 2026-12-14，修 `obscura-prod.cjs` 回读为预览/状态行/代码带 + A07/A08 双轨，单页串行复跑 A02/A03/A07/A08/A11）
+- Obscura 五项聚焦复跑（开始 2026-12-14；2026-12-14 已改每项独立页 + 原生失焦 + 代码带回读，续跑 A02/A04/A07/A08/A11；阻塞：9222 由外部 Obscura 持有（54064），复用不杀）
 
 ## 6. 任务：未完成
 
 - 全量类型检查基线清理（原因：`ReChart / ReInput / ReTable / ReDocsPage / Overview` 既有错误，非本轮引入；前置：各组件归属会话修复）
-- Obscura 环境缺口固化回归（原因：真实 WebSocket 链路为本地 shim 不可验，剪贴板/网络事件/分片并发拉取待本轮复跑定性；标准：Obscura 只验静态渲染/截图与构建产物交互，功能以 Chromium 轮为准，不得冒充真连）
+- Obscura 环境缺口固化回归（原因：真实 WebSocket 链路为本地 shim 不可验；2026-12-14 partial 轮证实同页串行污染与合成失焦锁死两类探针假象，改每项独立页后待续判定性；标准：Obscura 只验静态渲染/截图与构建产物交互，功能以 Chromium 轮为准，不得冒充真连）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`src/router/index.ts`（文档站+展厅路由）、`src/views/labs/ReLayoutLab.vue`（工作区实验室）、`docs.plugin.ts`（组件清单单一来源为 `install.ts`）；参数工作台入口 `src/views/docs/ReDocsPage.vue`，懒契约走 `virtual:re-component-meta:<Name>`。
 - 当前有效口径：验收一律打构建产物静态服务；端口与进程回收按工作区口径，同命令内起停，不复用死监听；Obscura 只作静态渲染/截图与构建产物交互通道，WebSocket 仅静态核查不冒充真连；数值参数回读以预览/状态行/代码带为准，面板草稿值不单独作 PASS 依据。
-- 易踩坑：实验室页引用深路径会整站构建失败，必须走 `@repo/ui/re-*` 公开入口；`ReSwitch` 点击面在外层 `.el-switch`，内层 input 隐藏不可点；Obscura 下 `fill` 后面板草稿可能被 Vue 恢复为旧值，需轮询预览/状态行落定再判定；`docs/` 目录曾两次为空，交接时先核文件存在再回写。
+- 易踩坑：实验室页引用深路径会整站构建失败，必须走 `@repo/ui/re-*` 公开入口；`ReSwitch` 点击面在外层 `.el-switch`，内层 input 隐藏不可点；Obscura 下 `fill` 后面板草稿可能被 Vue 恢复为旧值，需轮询预览/状态行/代码带落定再判定；同页串行会污染下一项（预览空/DOM 不变/未禁用），每项必须独立新页；合成 `focusout` + `body.click` 会锁死焦点链致 A05 后卡死，只用原生 `locator.blur()`；`docs/` 目录曾两次为空，交接时先核文件存在再回写。
 - 最近一次大任务结论：2026-12-14 重建并回写本 `docs/MODULE.md`（文件曾缺失两次）；参数工作台双轨验收结论为 Chromium 44/44 PASS 权威，Obscura 最新完整轮 6/11（A02/A03 为面板回读滞后、A07/A08/A11 为浏览器缺口），五项聚焦复跑进行中。

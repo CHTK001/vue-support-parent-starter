@@ -183,6 +183,24 @@ export interface DeltaEventRow {
   raw?: Record<string, unknown> | null;
 }
 
+/** 分页区间读（GET /v2/delta-history/range-page） */
+export interface DeltaPage {
+  rows: DeltaEventRow[];
+  total: number;
+  pageNum: number;
+  pageSize: number;
+  totalPages: number;
+  hasNext: boolean;
+}
+
+/** 物理分片盘点行（GET /v2/delta-history/shards） */
+export interface DeltaShardStat {
+  tableName: string;
+  rowCount: number;
+  earliest?: string | null;
+  latest?: string | null;
+}
+
 /** 配置版本行（GET /v2/delta-history/config/{bizKey}/versions） */
 export interface DeltaConfigRow {
   bizKey: string;

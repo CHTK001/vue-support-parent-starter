@@ -46,26 +46,28 @@
 
           <!-- 编辑态浮层：与首页自定义布局一致的「删除 / 设置」 -->
           <div v-if="editable" class="mc-canvas__overlay">
-            <button
-              type="button"
+            <ReButton
+              layout="square"
+              type="danger"
               class="mc-canvas__remove"
-              title="移除卡片"
+              icon="DeleteFilled"
+              native-type="button"
+              tip="移除卡片"
               aria-label="移除卡片"
               @click.stop="emit('remove', item.i)"
-            >
-              <el-icon class="mc-canvas__remove-icon"><DeleteFilled /></el-icon>
-            </button>
-            <button
+            />
+            <ReButton
               v-if="!isPageBlockType(cardById.get(item.i)!.type)"
-              type="button"
+              size="small"
               class="mc-canvas__settings"
-              title="卡片设置"
+              icon="Setting"
+              native-type="button"
+              tip="卡片设置"
               aria-label="卡片设置"
               @click.stop="emit('settings', cardById.get(item.i)!)"
             >
-              <el-icon class="mc-canvas__settings-icon"><Setting /></el-icon>
-              <span>设置</span>
-            </button>
+              设置
+            </ReButton>
           </div>
         </div>
       </GridItem>
@@ -97,8 +99,9 @@
  */
 import { computed } from "vue";
 import { GridLayout, GridItem } from "@repo/theme/koi/views/home/gridLayout";
-import { DataBoard, DeleteFilled, Setting } from "@element-plus/icons-vue";
+import { DataBoard } from "@element-plus/icons-vue";
 import { GRID_COLS } from "./gridCompat";
+import ReButton from "@repo/ui/re-button";
 import {
   MONITOR_GRID_MARGIN,
   MONITOR_MIN_H,

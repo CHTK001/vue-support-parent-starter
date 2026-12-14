@@ -11,9 +11,14 @@ export const KOI_MINIMIZED_DOCK_STEP = KOI_MINIMIZED_DOCK_ROW + KOI_MINIMIZED_DO
 
 /** 置顶层级下限：高于 Element Plus 常规弹层起点（2000） */
 export const KOI_WINDOW_Z_FLOOR = 2000;
+/** 置顶层级上限：超过后计数器回落到下限重新分配（与 ReFloatWindow 的 Z_MAX 同口径） */
+export const KOI_WINDOW_Z_CEILING = 3900;
 
 /** 置顶计数器（模块级）：热更新后仍延续，避免与在场窗口撞层 */
 let koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
+
+/** 最近一次 DOM 扫描得到的峰值，缓存下来避免每次点击都全量遍历 */
+let koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
 
 /**
  * 抬到最前：返回一个比「当前页面所有浮层」都大的层级。
@@ -22,9 +27,13 @@ let koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
  * Element Plus 的 PopupManager 按自己的计数器分配层级，只看自己的计数器会与它分叉，
  * 之后新打开的浮层可能落在本窗口之下。计数器仍要参与取大——连续 raise 时新层级
  * 下一帧才写进 DOM，只扫 DOM 会返回同一个值，多实例互相置顶失效。</p>
+ *
+ * <p>超过 {@link KOI_WINDOW_Z_CEILING} 时回落到下限重新分配：回落后再扫 DOM，
+ * 峰值会被在场浮层的层级重新抬过它们，因此不会切到别人下面。</p>
  */
 export function koiWindowRaiseZ(): number {
-  let top = koiWindowZSeq;
+  // 计数器与缓存峰值都算进来：连续 raise 时 DOM 里还来不及出现新层级时靠它们兜底单调性
+  let top = Math.max(koiWindowZSeq, koiWindowZPeak);
   if (typeof document !== "undefined") {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(".el-overlay, .rfw"))) {
       const raw = el.style.zIndex || getComputedStyle(el).zIndex;
@@ -32,8 +41,15 @@ export function koiWindowRaiseZ(): number {
       if (Number.isFinite(value) && value > top) top = value;
     }
   }
+  if (top >= KOI_WINDOW_Z_CEILING) {
+    // 本组层级已到顶：回落到下限，下一帧扫描会把峰值重新抬过在场浮层
+    koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
+    koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
+    top = KOI_WINDOW_Z_FLOOR;
+  }
   const next = Math.max(top, KOI_WINDOW_Z_FLOOR) + 1;
   koiWindowZSeq = next;
+  koiWindowZPeak = next;
   return next;
 }
 
@@ -73,6 +89,10 @@ export function sharedKoiWindowShellStack() {
 export function createKoiWindowShellStack() {
   let dockSeq = 0;
   const dockOrder = ref<number[]>([]);
+  // 每条浮标的恢复回调（按实例 ID）：「全部恢复」需要逐个触发各实例自己的 restoreFromDock，
+  // 因为它同时清 minimized 与驱动各自的 visible（弹窗/抽屉链路不同）
+  const restorers = new Map<number, () => void>();
+  const dockCount = computed(() => dockOrder.value.length);
 
   function pushDock(id: number) {
     if (!dockOrder.value.includes(id)) {
@@ -82,6 +102,12 @@ export function createKoiWindowShellStack() {
 
   function removeDock(id: number) {
     dockOrder.value = dockOrder.value.filter((x) => x !== id);
+    restorers.delete(id);
+  }
+
+  /** 恢复栈内全部最小化的窗口（逐个走各自的 restoreFromDock） */
+  function restoreAllDocks() {
+    for (const fn of restorers.values()) fn();
   }
 
   /**
@@ -114,6 +140,8 @@ export function createKoiWindowShellStack() {
     );
 
     onScopeDispose(() => removeDock(dockId));
+
+    restorers.set(dockId, restoreFromDock);
 
     const dockStackIndex = computed(() => dockOrder.value.indexOf(dockId));
 
@@ -170,6 +198,8 @@ export function createKoiWindowShellStack() {
       clearMinimized,
       clearMaximized,
       dockStackIndex,
+      dockCount,
+      restoreAllDocks,
     };
   };
 }

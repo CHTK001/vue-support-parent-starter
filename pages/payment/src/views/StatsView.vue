@@ -1,10 +1,12 @@
 <!-- 统计中心：整屏指挥大屏，全部指标与图表来自真实接口数据，无 mock。 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import ReEcharts from "@repo/ui/re-echarts";
 import ReErrorState from "@repo/ui/re-error-state";
-import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import { usePaymentRealtimeConnected, usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import { downloadCsv, stampSuffix } from "./payExport";
 import {
   aggregateByDay, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, stripTitle, topNWithOther,
 } from "./chartOptions";
@@ -159,7 +161,7 @@ const panels = computed<Panel[]>(() => {
     { key: "status", title: "订单状态分布", caption: "状态机实时分布", hasData: byStatus.length > 0, option: stripTitle(pieOption(topNWithOther(byStatus), "订单状态")) },
     { key: "refund", title: "退款金额趋势", caption: "按退款时间聚合", hasData: hasValues(refundTrend.values), option: stripTitle(lineOption(refundTrend.dates, refundTrend.values, "退款金额", "退款趋势")) },
     { key: "product-sales", title: "商品销售额 Top 8", caption: "按商品售卖金额", hasData: hasValues(topProducts.map((i) => i.value)), option: stripTitle(barOption(topProducts.map((i) => i.name), topProducts.map((i) => i.value), "商品销售额")) },
-    { key: "forecast", title: "订单金额预测", caption: "移动平均窗口 3 · 未来 7 天", hasData: hasValues(orderTrend.values), option: stripTitle(forecastOption(orderTrend.dates, orderTrend.values, forecast(orderTrend.values), "金额预测")) },
+    { key: "forecast", title: "订单金额预测", caption: "移动平均窗口 3 · 未来 7 天 · 仅供参考，非结算依据", hasData: hasValues(orderTrend.values), option: stripTitle(forecastOption(orderTrend.dates, orderTrend.values, forecast(orderTrend.values), "金额预测")) },
     { key: "wallet-flow", title: "钱包流水趋势", caption: "按流水创建时间聚合", hasData: hasValues(flowTrend.values), option: stripTitle(lineOption(flowTrend.dates, flowTrend.values, "流水", "钱包流水")) },
     { key: "merchant-rank", title: "商户支付排行 Top 8", caption: "按商户实付金额", hasData: hasValues(topMerchants.map((i) => i.value)), option: stripTitle(pieOption(topNWithOther(topMerchants, 8), "商户支付")) },
     {
@@ -187,6 +189,32 @@ const EMPTY_TEXT: Record<string, string> = {
   "product-radar": "暂无商品数据",
 };
 
+const router = useRouter();
+const realtimeConnected = usePaymentRealtimeConnected();
+
+function exportStats(): void {
+  downloadCsv(`支付统计-${stampSuffix()}`, [
+    { title: "指标", value: (r: (typeof kpis.value)[number]) => r.label },
+    { title: "数值", value: (r: (typeof kpis.value)[number]) => r.value },
+    { title: "口径", value: (r: (typeof kpis.value)[number]) => r.hint },
+  ], kpis.value);
+}
+
+const PANEL_DRILL: Record<string, { path: string; query?: Record<string, string>; label: string }> = {
+  "order-trend": { path: "/orders", label: "看订单列表" },
+  status: { path: "/orders", label: "看订单列表" },
+  refund: { path: "/refunds", label: "看退款列表" },
+  "product-sales": { path: "/products", label: "看商品台账" },
+  "wallet-flow": { path: "/transactions", label: "看交易流水" },
+  "merchant-rank": { path: "/merchant-channels", label: "看商户配置" },
+  "product-radar": { path: "/products", label: "看商品台账" },
+};
+
+function drillPanel(key: string): void {
+  const target = PANEL_DRILL[key];
+  if (target) void router.push({ path: target.path, query: target.query });
+}
+
 usePaymentRealtimeRefresh(["orders", "orderStates", "refunds", "walletOrders", "stocks"], () => { if (bootstrapped.value) void load(); });
 onMounted(() => { void load(); });
 </script>
@@ -201,7 +229,9 @@ onMounted(() => { void load(); });
       </div>
       <div class="dash-head__meta">
         <span v-if="degraded.length">部分数据源不可用：{{ degraded.join("、") }}</span>
+        <span v-else-if="!realtimeConnected" class="dash-live dash-live--off">实时未连接，显示当前快照 · 更新于 {{ updatedAt || "—" }}</span>
         <span v-else-if="updatedAt" class="dash-live"><i aria-hidden="true" />更新于 {{ updatedAt }}</span>
+        <ReButton size="small" icon="Download" tip="导出当前统计指标" aria-label="导出统计 CSV" @click="exportStats">导出统计</ReButton>
         <ReButton :loading="loading" icon="RefreshRight" tip="刷新统计" aria-label="刷新统计" @click="load">刷新</ReButton>
       </div>
     </header>
@@ -248,6 +278,14 @@ onMounted(() => { void load(); });
             <h2>{{ panel.title }}</h2>
             <span>{{ panel.caption }}</span>
           </div>
+          <ReButton
+            v-if="PANEL_DRILL[panel.key]"
+            layout="square"
+            icon="View"
+            :tip="PANEL_DRILL[panel.key].label"
+            :aria-label="PANEL_DRILL[panel.key].label"
+            @click="drillPanel(panel.key)"
+          />
         </header>
         <div class="dash-panel__body">
           <ReEcharts v-if="panel.hasData" :option="panel.option" height="100%" />
@@ -282,6 +320,7 @@ onMounted(() => { void load(); });
 .dash-title p.dash-title__scope { font-size: 11px; }
 .dash-head__meta { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; }
 .dash-live { display: inline-flex; align-items: center; gap: 6px; }
+.dash-live--off { color: var(--text-tertiary); }
 .dash-live i {
   width: 7px;
   height: 7px;

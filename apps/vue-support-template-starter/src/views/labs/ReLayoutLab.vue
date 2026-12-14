@@ -531,7 +531,7 @@ function onBranchAction(action: { id: string }): void {
             <span class="rl-lab__row">
               <ReIcon
                 :name="node.kind === 'class' ? 'Connection' : 'Coin'"
-                :size="13"
+                :size="12"
                 class="rl-lab__outline-icon"
                 :class="{ 'is-kind-method': node.kind !== 'class' }"
               />
@@ -692,7 +692,7 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 0;
   min-width: 0;
   flex: 1;
 }

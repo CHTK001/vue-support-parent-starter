@@ -413,8 +413,9 @@
                     <span
                       v-if="tableRowCounts[db + '.' + table.name] !== undefined"
                       class="dbm-tree-count dbm-table-row-count"
-                      :title="`约 ${tableRowCounts[db + '.' + table.name]} 行`"
-                    >{{ tableRowCounts[db + '.' + table.name] }}</span>
+                      :class="{ 'is-empty': tableRowCounts[db + '.' + table.name] === 0 }"
+                      :title="tableRowCounts[db + '.' + table.name] === 0 ? '0 行（空表）' : `约 ${tableRowCounts[db + '.' + table.name]} 行`"
+                    >{{ tableRowCounts[db + '.' + table.name] === 0 ? "0 行" : tableRowCounts[db + '.' + table.name] }}</span>
                     <span v-if="table.remark" class="dbm-tree-remark">{{ table.remark }}</span>
                   </div>
                   <div v-if="tableOpen(db, table.name)" class="dbm-tree-children">
@@ -11432,6 +11433,10 @@ onBeforeUnmount(() => {
    这里只撤销 margin-left:auto，其余药丸样式与 .dbm-tree-count 共用。 */
 .dbm-table-row-count {
   margin-left: 6px;
+}
+.dbm-table-row-count.is-empty {
+  color: var(--el-text-color-placeholder);
+  background: var(--el-fill-color-light);
 }
 .dbm-tree-node.active .dbm-tree-count {
   background: var(--el-color-primary-light-8);

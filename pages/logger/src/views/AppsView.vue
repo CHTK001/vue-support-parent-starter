@@ -19,12 +19,14 @@ import { ReLink } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReSwitch from "@repo/ui/re-switch";
+import ReErrorState from "@repo/ui/re-error-state";
 
 /** 超过该时长未上报视为近期无上报（灰显） */
 const RECENT_REPORT_MS = 5 * 60 * 1000;
 
 const rows = ref<LoggerAppInfo[]>([]);
 const loading = ref(false);
+const loadError = ref("");
 /** 接入指引常驻展开（有数据时可手动打开；无数据时空态区自动展示） */
 const guideOpen = ref(false);
 /** ReTable 内置搜索的过滤值；本地数据模式表格不自动过滤，由页面 watch 后自行计算 */
@@ -134,10 +136,11 @@ function drillToSearch(row: LoggerAppInfo): void {
 
 async function load(): Promise<void> {
   loading.value = true;
+  loadError.value = "";
   try {
     rows.value = (await fetchApps()) ?? [];
-  } catch {
-    // 错误提示由 http 层统一弹出
+  } catch (cause) {
+    loadError.value = cause instanceof Error ? cause.message : "应用实例加载失败";
   } finally {
     loading.value = false;
   }
@@ -170,9 +173,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="apps-view logger-scope">
+    <ReErrorState
+      v-if="loadError"
+      size="compact"
+      :description="`应用实例加载失败：${loadError}`"
+      retry-text="重试"
+      @retry="load"
+    />
     <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入；
          有数据时可通过工具条「接入指南」手动打开，内容与空态共用同一组件 -->
-    <IngestGuide v-if="(!loading && rows.length === 0) || guideOpen" class="apps-guide" />
+    <IngestGuide v-else-if="(!loading && rows.length === 0) || guideOpen" class="apps-guide" />
     <ReTable
       v-model:search-model="searchModel"
       :columns="columns"

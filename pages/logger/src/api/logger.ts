@@ -152,7 +152,7 @@ export function fetchApps(signal?: AbortSignal): Promise<LoggerAppInfo[]> {
   return loggerHttp.get<LoggerAppInfo[]>("/apps", undefined, signal);
 }
 
-export function fetchEvents(params: FetchEventsParams, signal?: AbortSignal): Promise<LoggerEventsPage> {
+export function fetchEvents(params: FetchEventsParams, signal?: AbortSignal, timeoutMs?: number): Promise<LoggerEventsPage> {
   const { level, startTs, endTs, ...rest } = params;
   return loggerHttp.get<LoggerEventsPage>("/events", {
     ...rest,
@@ -162,7 +162,7 @@ export function fetchEvents(params: FetchEventsParams, signal?: AbortSignal): Pr
     //（URL 同步用的键仍是 startTs / endTs，与后端参数名解耦）。
     start: startTs === undefined ? undefined : Number(startTs),
     end: endTs === undefined ? undefined : Number(endTs),
-  }, signal);
+  }, signal, false, timeoutMs);
 }
 
 /**

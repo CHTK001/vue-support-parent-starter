@@ -65,6 +65,18 @@
 /* 卡片间距收紧到 4px（与 ReTable 内部间距一致），避免大片留白 */
 .pay-page.pay-page { gap: 4px; }
 
+/* 密钥字段：输入框占满剩余宽度，显隐按钮贴右 */
+.pay-key-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+}
+.pay-key-field > .el-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 /* 钱包订单创建按钮单独成一条卡片操作行，不再裸露在页面底色上 */
 .pay-order-actions {
   margin: 0;
@@ -1640,6 +1652,25 @@
   --el-pagination-button-bg-color: var(--bg-container);
 }
 
+/* 状态次级文案：与标签同行/换行展示，不占整行高度 */
+.pay-status-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+.pay-status-sub {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.pay-placeholder {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 @media (max-width: 760px) {
   .pay-page--config {
     height: auto;
@@ -1744,5 +1775,22 @@
   .pay-config-actions {
     padding-right: 12px;
     padding-left: 12px;
+  }
+  /* 窄屏详情：描述列表单列，长编号允许换行，避免标签列竖排挤压 */
+  .pay-detail .el-descriptions__table {
+    table-layout: fixed;
+  }
+  .pay-detail .el-descriptions__label {
+    width: 84px;
+    overflow-wrap: anywhere;
+  }
+  .pay-detail .el-descriptions__content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+  .pay-detail .pay-no,
+  .pay-detail .el-descriptions__content {
+    overflow-wrap: anywhere;
   }
 }

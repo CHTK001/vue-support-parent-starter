@@ -3274,12 +3274,13 @@ function skeletonLastCellWidth(col: ReTableColumn): number {
 /** 骨架脉冲错峰延迟封顶（毫秒）：长表行多时避免相位回卷（周期 1.2s）。 */
 const SKELETON_STAGGER_CAP_MS = 600;
 
-/** 骨架行数按表体高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）；无确定高度时默认 4 行，钳制 [1, 20]。 */
+/** 骨架行数按表体高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）；无确定高度时默认 4 行，钳制 [1, 60]。
+ *  上限 60 行按 2400px 表体高封顶：高于此的大表骨架只填上部，避免几百行骨架 DOM 反成负担。 */
 const skeletonRowCount = computed<number>(() => {
   const h = resolvedHeight.value ?? resolvedMaxHeight.value;
   const num = typeof h === "number" ? h : typeof h === "string" ? Number.parseFloat(h) : NaN;
   if (!Number.isFinite(num) || num <= 0) return 4;
-  return Math.min(20, Math.max(1, Math.ceil((num - 40) / 40)));
+  return Math.min(60, Math.max(1, Math.ceil((num - 40) / 40)));
 });
 
 function colClassName(col: ReTableColumn): string | undefined {

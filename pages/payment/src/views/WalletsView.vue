@@ -487,9 +487,9 @@ const createForm = reactive({
 });
 
 const CREATE_TITLES: Record<typeof createKind.value, string> = {
-  recharge: "钱包充值",
-  transfer: "钱包转账",
-  withdraw: "钱包提现",
+  recharge: "钱包充值订单（待确认）",
+  transfer: "钱包转账订单（待确认）",
+  withdraw: "钱包提现订单（待确认）",
 };
 
 function openCreate(kind: "recharge" | "transfer" | "withdraw"): void {
@@ -1145,6 +1145,7 @@ const detailAccountName = computed(() => {
       width="520px"
       destroy-on-close
     >
+      <p class="pay-form-tip">本入口仅创建待确认订单，不立即入账；需到账/转账/提现终态确认后余额才变化。直接入账请用行内「账户充值」。</p>
       <el-form label-width="130px" :disabled="createSubmitting">
         <ReFormItem label="商户" required>
           <PayMerchantSelect

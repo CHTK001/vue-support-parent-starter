@@ -30,6 +30,8 @@ const sampleRefundNotifyUrl = ref<string | null>(null);
 const loaded = ref(false);
 /** 后端是否已配置支付宝应用私钥（私钥本身不回传，留空即不修改） */
 const alipayPrivateKeyConfigured = ref(false);
+/** 支付宝公钥默认掩码显示；切换只影响展示，保存仍提交表单真实值 */
+const publicKeyVisible = ref(false);
 const BOOLEAN_OPTIONS = [
   { label: "关闭", value: false },
   { label: "开启", value: true },
@@ -219,6 +221,15 @@ async function submit(): Promise<void> {
   if (!loaded.value || loading.value || saving.value) return;
   if (!form.paymentNotifyBaseUrl.trim()) {
     ElMessage.warning("请填写支付回调地址基址");
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      "本次保存会更新回调基址、提现规则与支付宝接入参数，并对全部渠道生效（渠道自有配置优先）。确认保存？",
+      "确认保存支付配置",
+      { type: "warning" },
+    );
+  } catch {
     return;
   }
   saving.value = true;
@@ -478,12 +489,13 @@ onMounted(() => {
           </el-input>
         </ReFormItem>
         <ReFormItem label="支付宝公钥">
-          <el-input
-            v-model="form.alipay.publicKey"
-            type="textarea"
-            :rows="3"
-            placeholder="粘贴支付宝公钥（RSA2 Base64），用于响应与异步通知验签"
-          >
+          <div class="pay-key-field">
+            <el-input
+              v-model="form.alipay.publicKey"
+              :type="publicKeyVisible ? 'textarea' : 'password'"
+              :rows="3"
+              placeholder="粘贴支付宝公钥（RSA2 Base64），用于响应与异步通知验签"
+            >
             <template #suffix
               ><el-tooltip
                 content="开放平台「接口加签方式」里展示的支付宝公钥，与支付宝公钥模式配合使用，仅用于验签，不是应用公钥。"
@@ -494,7 +506,15 @@ onMounted(() => {
                   aria-label="支付宝公钥说明"
                   ><InfoFilled /></el-icon></el-tooltip
             ></template>
-          </el-input>
+            </el-input>
+            <ReButton
+              size="small"
+              :tip="publicKeyVisible ? '隐藏公钥' : '显示公钥'"
+              :aria-label="publicKeyVisible ? '隐藏支付宝公钥' : '显示支付宝公钥'"
+              @click="publicKeyVisible = !publicKeyVisible"
+              >{{ publicKeyVisible ? "隐藏" : "显示" }}</ReButton
+            >
+          </div>
         </ReFormItem>
         <ReFormItem label="网关环境">
           <ReSegmented

@@ -1277,18 +1277,18 @@ function coreRowOpt(index: number): Opt {
       <div class="srv-detail srv-detail--in-dialog">
         <div class="srv-card__head srv-detail__head">
           <div class="srv-tabs" role="tablist">
-            <button
+            <ReButton
               v-for="t in tabItems"
               :key="t.key"
               class="srv-tabs__btn"
               :class="{ 'is-active': detailTab === t.key }"
+              :icon="t.icon"
               role="tab"
               :aria-selected="detailTab === t.key"
               @click="detailTab = t.key"
             >
-              <el-icon :size="13"><component :is="t.icon" /></el-icon>
               {{ t.label }}
-            </button>
+            </ReButton>
           </div>
         </div>
 
@@ -1566,9 +1566,7 @@ function coreRowOpt(index: number): Opt {
           <div class="srv-jvm2__card">
             <div class="srv-jvm2__head">
               <span class="srv-jvm2__title">类加载</span>
-              <button class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.classes }" @click="toggleJvmCard('classes')">
-                <el-icon><ArrowDown /></el-icon>
-              </button>
+              <ReButton layout="square" class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.classes }" icon="ArrowDown" tip="折叠/展开" aria-label="折叠或展开类加载" @click="toggleJvmCard('classes')" />
             </div>
             <div v-show="!jvmCollapsed.classes" class="srv-jvm2__class">
               <div class="srv-jvm2__class-item"><b>{{ info.loadedClassCount ?? 0 }}</b><span>已加载</span></div>

@@ -320,6 +320,27 @@ export interface BackupHistoryPageQuery {
   dbName?: string;
   /** 关键字：匹配库名 / 备份目录 / 错误信息 */
   keyword?: string;
+  /** 状态过滤：success / failure（可选，其余值后端视为不限） */
+  status?: "success" | "failure" | "all";
+  /** 范围过滤：database / table（可选） */
+  scope?: "database" | "table";
+  /** 导出内容过滤：true=含数据 / false=仅结构（可选） */
+  includeData?: boolean;
+  /** 排序：timeDesc（默认）/ timeAsc / costDesc */
+  order?: "timeDesc" | "timeAsc" | "costDesc";
+}
+
+/** 历史统计（同范围：按数据源/库名过滤；无样本时各计数为 0、成功率为 null） */
+export interface BackupHistoryStats {
+  total: number;
+  success: number;
+  failure: number;
+  /** 成功率 0~1；无样本时为 null（前端显示「暂无数据」而不是 0%） */
+  successRate?: number | null;
+  totalBytes: number;
+  lastFailureAt?: string | null;
+  lastFailureMsg?: string | null;
+  [key: string]: unknown;
 }
 
 /** 历史分页结果 */
@@ -439,7 +460,21 @@ export const fetchBackupHistoryPage = (query: BackupHistoryPageQuery = {}) => {
   if (query.datasourceId != null) params.push(`datasourceId=${query.datasourceId}`);
   if (query.dbName) params.push(`dbName=${encodeURIComponent(query.dbName)}`);
   if (query.keyword) params.push(`keyword=${encodeURIComponent(query.keyword)}`);
+  // 新筛选只在显式选择时才带参；「全部」不带，避免旧后端不认新参时误收窄
+  if (query.status && query.status !== "all") params.push(`status=${query.status}`);
+  if (query.scope) params.push(`scope=${query.scope}`);
+  if (query.includeData != null) params.push(`includeData=${query.includeData ? "true" : "false"}`);
+  if (query.order && query.order !== "timeDesc") params.push(`order=${query.order}`);
   return http().get(`${B}/history/page?${params.join("&")}`).then(r => unwrap<BackupHistoryPage>(r));
+};
+
+/** 历史统计（同数据源/库名范围；失败时由调用方保留上次读数并标过期） */
+export const fetchBackupHistoryStats = (query: { datasourceId?: number | null; dbName?: string } = {}) => {
+  const params: string[] = [];
+  if (query.datasourceId != null) params.push(`datasourceId=${query.datasourceId}`);
+  if (query.dbName) params.push(`dbName=${encodeURIComponent(query.dbName)}`);
+  const suffix = params.length ? `?${params.join("&")}` : "";
+  return http().get(`${B}/history/stats${suffix}`).then(r => unwrap<BackupHistoryStats>(r));
 };
 
 /**

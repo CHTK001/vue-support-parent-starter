@@ -11,7 +11,7 @@
     />
     <div v-else class="mc-custom__empty">
       <p>还没有配置要嵌入的页面地址。</p>
-      <button class="mc-custom__btn" @click="emit('open-settings')">去设置</button>
+      <ReButton size="small" class="mc-custom__btn" @click="emit('open-settings')">去设置</ReButton>
     </div>
   </div>
 
@@ -70,6 +70,7 @@
  */
 import { computed, watch } from "vue";
 import CardBody from "../CardBody.vue";
+import ReButton from "@repo/ui/re-button";
 import CardList from "../parts/CardList.vue";
 import { formatClock, flattenKv, pickByPath, toRows, useCardResource } from "../useCardResource";
 import { humanBytes } from "../useMetricRows";

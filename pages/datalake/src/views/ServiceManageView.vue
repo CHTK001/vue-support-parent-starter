@@ -216,6 +216,7 @@ onUnmounted(() => { streamActive = false; closeStream(); stopStreamReconnect(); 
           <div><dt>管线</dt><dd>{{ service.pipelineId }}</dd></div>
           <div><dt>采集器</dt><dd>{{ collectorSummary(service as DlService) }}</dd></div>
           <div><dt>收 / 投</dt><dd>{{ service.runtime?.received ?? 0 }} / {{ service.runtime?.delivered ?? 0 }}</dd></div>
+          <div v-if="(service.runtime?.eventTotal ?? 0) > 0"><dt>事件总数</dt><dd>{{ service.runtime?.eventTotal }}</dd></div>
           <div v-if="(service.runtime?.failed ?? 0) > 0 || (service.runtime?.dropped ?? 0) > 0">
             <dt>失败 / 丢弃</dt><dd>{{ service.runtime?.failed ?? 0 }} / {{ service.runtime?.dropped ?? 0 }}</dd>
           </div>

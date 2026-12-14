@@ -22,8 +22,9 @@
           <button
             v-for="w in WINDOWS" :key="w.key" type="button"
             class="v11-seg-i" :class="{ on: windowKey === w.key }"
+            :aria-pressed="windowKey === w.key"
             @click="windowKey = w.key"
-          >{{ w.label }}</button>
+          >{{ w.label }}<span v-if="bootstrapped && !loadError" class="v11-seg-count">{{ windowCounts[w.key] }}</span></button>
         </div>
         <span class="st-refreshed">{{ bootstrapped && !loadError ? refreshedText || "— 分钟前更新" : "—" }}</span>
         <ReButton layout="square" icon="Refresh" tip="刷新" :loading="loading" @click="refresh" />
@@ -218,11 +219,15 @@
           <div class="v11-cols"><span>源库 · 源表</span><span>同步任务</span><span>目标表</span></div>
           <div class="v11-lanes">
             <div
-              v-for="row in laneRows" :key="row.id"
+              v-for="(row, laneIndex) in laneRows" :key="row.id"
               class="v11-lane" :class="{ on: selectedTask?.id === row.id }"
               role="button" tabindex="0"
+              :data-task-id="row.id"
+              :aria-current="selectedTask?.id === row.id ? 'true' : undefined"
               @click="selectedTaskId = row.id"
               @keydown.enter="selectedTaskId = row.id"
+              @keydown.down.prevent="moveLaneSelection(laneIndex, 1)"
+              @keydown.up.prevent="moveLaneSelection(laneIndex, -1)"
             >
               <div class="v11-n src" :title="sourceFull(row)">
                 <span class="v11-dbp">{{ dsName(row.syncTaskSourceDatasourceId) }}</span>
@@ -2102,6 +2107,22 @@ const WINDOWS: Array<{ key: "today" | "7d" | "30d"; label: string }> = [
 /** 当前时间窗 */
 const windowKey = ref<"today" | "7d" | "30d">("today");
 const windowLabel = computed(() => WINDOWS.find(w => w.key === windowKey.value)?.label ?? "今日");
+/** 三档时间窗的真实执行数（点开前先看到差异，不用逐档点完才知道） */
+const windowCounts = computed<Record<"today" | "7d" | "30d", number>>(() => {
+  const counts: Record<"today" | "7d" | "30d", number> = { today: 0, "7d": 0, "30d": 0 };
+  const now = Date.now();
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+  const todayMs = todayStart.getTime();
+  for (const r of recentRuns.value) {
+    const t = parseRunTime(r.runTime);
+    if (t == null) continue;
+    if (t >= now - 30 * 86400_000) counts["30d"]++;
+    if (t >= now - 7 * 86400_000) counts["7d"]++;
+    if (t >= todayMs) counts.today++;
+  }
+  return counts;
+});
 /** 当前选中的任务（工作台的输入；默认落在第一条失败任务上） */
 const selectedTaskId = ref<number | null>(null);
 /** 拓扑默认只铺 5 条链路，其余收在「展开全部」里 */
@@ -2289,6 +2310,18 @@ const disabledLaneNames = computed(() => tasks.value.filter(t => t.syncTaskEnabl
 /** 拓扑任务节点的耗时（纯逻辑在 syncTaskDisplay；运行标记由页面传入） */
 function laneCostText(row: SyncTask): string {
   return laneCostTextPure(row, runningIds.value);
+}
+
+/** 链路键盘上下选择：移动选中并把焦点落到新行（Enter 再确认与点击同路径） */
+function moveLaneSelection(currentIndex: number, step: 1 | -1) {
+  const rows = laneRows.value;
+  if (!rows.length) return;
+  const next = rows[Math.min(rows.length - 1, Math.max(0, currentIndex + step))];
+  if (!next) return;
+  selectedTaskId.value = next.id;
+  nextTick(() => {
+    document.querySelector<HTMLElement>(`[data-task-id="${next.id}"]`)?.focus();
+  });
 }
 
 /** ③ 24h 密度条：优先用后端统计的逐小时分布，没有就退回本地最近 24h 桶 */

@@ -26,7 +26,7 @@
 
 ## 5. 任务：进行中
 
-- 暂无
+- 六页增强落地：Stats SSE 失败重试、Search 加载超时/取消/重试、Trace 空链路一键放宽、Console/Apps/Blocked 页内错误区统一、Obscura 中文字体回落（开始 2026-12-14）
 
 ## 6. 任务：未完成
 

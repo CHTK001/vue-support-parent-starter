@@ -79,8 +79,8 @@
       </template>
 
       <div class="mc-set__actions">
-        <button class="mc-btn" @click="visible = false">取消</button>
-        <button class="mc-btn mc-btn--primary" @click="onSave">保存</button>
+        <ReButton class="mc-btn" @click="visible = false">取消</ReButton>
+        <ReButton type="primary" class="mc-btn mc-btn--primary" @click="onSave">保存</ReButton>
       </div>
     </div>
   </ReDialog>
@@ -104,6 +104,7 @@ import { computed, reactive, ref, watch } from "vue";
 import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
+import ReButton from "@repo/ui/re-button";
 import type { MonitorCardItem, MonitorCardSourceConfig } from "./types";
 
 const props = defineProps<{

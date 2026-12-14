@@ -310,9 +310,15 @@ function revealCursor(): void {
   if (!el || !props.activeLine) return;
   const top = (props.activeLine - 1) * props.lineHeight;
   const bottom = top + props.lineHeight;
-  if (top < el.scrollTop) el.scrollTop = top;
-  else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
-  syncScrollTop();
+  // 必须先按光标行同步窗口并等 DOM 落盘，再滚——总高未就绪时 scrollTop 会被浏览器截断。
+  scrollTop.value = top;
+  viewportH.value = el.clientHeight;
+  nextTick(() => {
+    const target = el;
+    if (top < target.scrollTop) target.scrollTop = top;
+    else if (bottom > target.scrollTop + target.clientHeight) target.scrollTop = bottom - target.clientHeight;
+    syncScrollTop();
+  });
 }
 
 watch(
@@ -369,10 +375,15 @@ function onMapPointer(event: PointerEvent): void {
   const el = event.currentTarget as HTMLElement;
   el.setPointerCapture(event.pointerId);
   const rect = el.getBoundingClientRect();
-  const y = ((event.clientY - rect.top) / rect.height) * mapTotalH.value;
+  const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0;
+  const y = ratio * mapTotalH.value;
+  // 点击按点击点在缩略图里的相对位置定位窗口：点靠上取靠上，点到底取贴底（钳制到内容范围）。
+  // 中心对齐会让贴边点击差半个窗口高，贴边钳制后底点正好落在末屏。
   dragOffset = y - mapWindow.value.y;
   dragging.value = true;
-  scrollToMapY(y);
+  const windowH = mapWindow.value.h;
+  const targetTop = Math.max(0, Math.min(mapTotalH.value - windowH, y - windowH * ratio));
+  scrollToMapY(targetTop);
 }
 
 function onMapMove(event: PointerEvent): void {

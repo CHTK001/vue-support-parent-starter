@@ -3,7 +3,9 @@
  * 另加 logger 专属的 --log-level-* 级别色与状态色（不入主题包）。
  */
 /* 默认字体 Segoe UI：内置 woff2（源文件在主题包），与 koi 主题层共用同一份资源；
-   独立运行（logger-standalone）时也能拿到项目字体，不依赖操作系统安装。 */
+   独立运行（logger-standalone）时也能拿到项目字体，不依赖操作系统安装。
+   Segoe UI 只含拉丁字形，汉字靠系统字体栈回落（Microsoft YaHei / PingFang SC）；
+   Obscura 等无头截图环境须带 --font-dir 或复用系统字体，否则汉字显示为方框。 */
 @font-face {
   font-family: "Segoe UI";
   font-weight: 400;

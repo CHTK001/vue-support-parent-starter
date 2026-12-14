@@ -30,6 +30,18 @@
         <el-icon class="koi-shell-minimized-dock__close-icon"><Close /></el-icon>
       </button>
     </div>
+    <!-- 全部恢复：只在最底一条浮标上出现（同类窗口计数 > 1 时） -->
+    <button
+      v-if="visible && stackIndex === 0 && dockCount > 1"
+      type="button"
+      class="koi-shell-minimized-dock__restore-all"
+      :style="restoreAllStyle"
+      :aria-label="`全部恢复（${dockCount} 个窗口）`"
+      :title="`全部恢复（${dockCount} 个窗口）`"
+      @click="$emit('restoreAll')"
+    >
+      全部恢复 <span class="koi-shell-minimized-dock__count">{{ dockCount }}</span>
+    </button>
   </Teleport>
 </template>
 
@@ -47,16 +59,22 @@ import { computed } from "vue";
 import { Files, Close } from "@element-plus/icons-vue";
 import { KOI_MINIMIZED_DOCK_EDGE, KOI_MINIMIZED_DOCK_STEP } from "./koiWindowShell";
 
-const props = defineProps<{
-  visible: boolean;
-  title: string;
-  tooltip: string;
-  stackIndex: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    visible: boolean;
+    title: string;
+    tooltip: string;
+    stackIndex: number;
+    /** 同一浮标栈里当前最小化的窗口总数（>1 时最底浮标显示「全部恢复」） */
+    dockCount?: number;
+  }>(),
+  { dockCount: 1 },
+);
 
 defineEmits<{
   restore: [];
   close: [];
+  restoreAll: [];
 }>();
 
 const dockStyle = computed(() => {
@@ -66,6 +84,12 @@ const dockStyle = computed(() => {
     zIndex: 3000 + i,
   };
 });
+
+/** 「全部恢复」停在最高一条浮标正上方一行（按总数步进） */
+const restoreAllStyle = computed(() => ({
+  bottom: `${KOI_MINIMIZED_DOCK_EDGE + Math.max(1, props.dockCount) * KOI_MINIMIZED_DOCK_STEP}px`,
+  zIndex: 3000 + Math.max(0, props.stackIndex),
+}));
 </script>
 
 <style lang="scss" scoped>
@@ -175,8 +199,50 @@ const dockStyle = computed(() => {
   line-height: 1.35;
 }
 
+.koi-shell-minimized-dock__restore-all {
+  position: fixed;
+  left: 16px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 999px;
+  background: var(--el-bg-color-overlay);
+  color: var(--el-text-color-primary);
+  box-shadow: var(--el-box-shadow-light);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--el-color-primary) 50%, var(--el-border-color));
+    color: var(--el-color-primary);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+}
+
+.koi-shell-minimized-dock__count {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .koi-shell-minimized-dock,
-  .koi-shell-minimized-dock__close { transition: none; }
+  .koi-shell-minimized-dock__close,
+  .koi-shell-minimized-dock__restore-all { transition: none; }
 }
 </style>

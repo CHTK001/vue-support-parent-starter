@@ -8,10 +8,9 @@
     -->
     <div v-if="editing" class="mc-board__bar">
       <div class="mc-board__actions">
-        <button v-if="!libraryOpen" class="mc-board__btn" @click="libraryOpen = true">
-          <el-icon :size="13"><Grid /></el-icon>
+        <ReButton v-if="!libraryOpen" size="small" class="mc-board__btn" icon="Grid" @click="libraryOpen = true">
           组件目录
-        </button>
+        </ReButton>
       </div>
     </div>
 
@@ -90,7 +89,6 @@
  * 变成所有卡片的数据中心，任何一张卡片改数据源都得改这里）。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import { Grid } from "@element-plus/icons-vue";
 import { message } from "@repo/core";
 // 内置卡片 / 页面区块自注册（副作用导入）：放在「挂载看板」而不是应用入口，
 // 这样任何地方 import 本组件即拥有全部内置卡片；其他模块贡献的卡片仍走
@@ -104,6 +102,7 @@ import MonitorCardSettings from "./MonitorCardSettings.vue";
 import { useMonitorCards } from "./useMonitorCards";
 import { flushMonitorLayout } from "./useMonitorLayoutSync";
 import { getMonitorCardRegistration } from "./registry";
+import ReButton from "@repo/ui/re-button";
 import type { MonitorCardItem, MonitorCardType, MonitorGridItem, MonitorLayoutState } from "./types";
 
 const { cards, grid, add, remove, patch, updateGrid, restore, snapshot, load } = useMonitorCards();

@@ -36,6 +36,7 @@ import ReEmpty from "@repo/ui/re-empty";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
 import ReSwitch from "@repo/ui/re-switch";
+import ReErrorState from "@repo/ui/re-error-state";
 
 /** 缓冲上限：超出丢弃最旧 */
 const MAX_BUFFER = 1000;
@@ -59,6 +60,7 @@ const autoScroll = ref(true);
 const paused = ref(false);
 const connected = ref(false);
 const clearing = ref(false);
+const streamError = ref("");
 const expandedSeq = ref<number | null>(null);
 const listBody = ref<HTMLElement | null>(null);
 
@@ -228,6 +230,7 @@ function startStream(): void {
     },
     onOpen: () => {
       connected.value = true;
+      streamError.value = "";
       if (gapNotice) {
         ElMessage.info(`已恢复接收。${gapNotice}`);
         gapNotice = "";
@@ -240,6 +243,7 @@ function startStream(): void {
     onError: () => {
       hadError = true;
       connected.value = false;
+      streamError.value = paused.value ? "" : "实时连接已断开，正在自动重连；也可点重试立即重连。";
     },
   });
 }
@@ -516,6 +520,13 @@ onBeforeUnmount(() => {
 
     <!-- 日志流列表 -->
     <div class="logger-card console-panel">
+      <ReErrorState
+        v-if="streamError && !paused"
+        size="compact"
+        :description="streamError"
+        retry-text="立即重连"
+        @retry="startStream"
+      />
       <div ref="listBody" class="log-list">
         <ReEmpty v-if="filteredItems.length === 0" description="暂无日志，等待推送…" :image-size="72" class="log-empty" />
         <div

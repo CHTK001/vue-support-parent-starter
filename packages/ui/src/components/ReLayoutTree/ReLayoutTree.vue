@@ -242,7 +242,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
       :aria-selected="row.node.id === modelValue"
       :aria-expanded="row.hasChildren ? row.isOpen : undefined"
       :tabindex="row.node.id === modelValue ? 0 : -1"
-      :style="{ paddingLeft: `${6 + row.depth * indent}px` }"
+      :style="{ paddingLeft: `${14 + row.depth * indent}px` }"
       @click="onRowClick(row)"
       @contextmenu.prevent="emit('contextmenu', $event, row.node)"
     >
@@ -252,14 +252,19 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
           :key="level"
           class="re-layout-tree__guide"
           aria-hidden="true"
-          :style="{ left: `${6 + (level - 1) * indent + 4}px` }"
+          :style="{ left: `${14 + (level - 1) * indent + 4}px` }"
         />
       </template>
       <span class="re-layout-tree__chevron" :class="{ 'is-open': row.isOpen, 'is-empty': !row.hasChildren }" aria-hidden="true">
-        <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="11" />
+        <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="10" />
       </span>
       <span class="re-layout-tree__icon-wrap">
-        <ReIcon :name="iconOf(row.node, row.isOpen)" :size="14" class="re-layout-tree__icon" :class="`is-${kindOf(row.node)}`" />
+        <ReIcon
+          :name="iconOf(row.node, row.isOpen)"
+          :size="row.hasChildren ? 15 : 12"
+          class="re-layout-tree__icon"
+          :class="`is-${kindOf(row.node)}`"
+        />
       </span>
       <span class="re-layout-tree__label" :class="[{ 'is-folder-label': row.hasChildren }, row.node.status ? `is-git-${row.node.status.toLowerCase()}` : '']" :title="row.node.label">{{ row.node.label }}</span>
       <span class="re-layout-tree__actions" @click.stop>
@@ -357,9 +362,9 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 14px;
+  width: 8px;
   height: 12px;
-  margin-left: -3px;
+  margin-left: 0;
   color: var(--ws-text-dim, var(--text-tertiary));
   transition: transform var(--duration-fast, 0.12s) ease;
 }
@@ -375,7 +380,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   flex: none;
   width: 15px;
   height: 15px;
-  margin-left: 3px;
+  margin-left: 6px;
 }
 
 .re-layout-tree__icon {
@@ -428,6 +433,11 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 20px;
+}
+
+/* 文字起点：图标右缘 + 5；文件图标 12 宽同列居中后文字列与目录同列 */
+.re-layout-tree__row:not(.is-folder) .re-layout-tree__icon-wrap {
+  margin-left: 7.5px;
 }
 
 .re-layout-tree__label.is-git-m {

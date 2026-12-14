@@ -600,11 +600,22 @@ function statusSubText(row: OrderVO): string {
   return "";
 }
 
-/** 行点击开详情：按钮/链接区域已 stop，避免双触发 */
-function onOrderRowClick(row: Record<string, unknown>): void {
+/** 行点击开详情：操作区按钮点击已在其自身处理器中阻断冒泡，这里只处理普通单元格 */
+function onOrderRowClick(row: Record<string, unknown>, _column?: unknown, _cell?: unknown, event?: MouseEvent | PointerEvent): void {
+  const target = event?.target as HTMLElement | null;
+  if (target?.closest("button, a, .el-dropdown, .el-popover, input, textarea, select")) return;
   const order = row as unknown as OrderVO;
   if (order?.id != null) void openDetail(order);
 }
+
+/** 详情描述列数：窄屏单列，宽屏两列（随窗口变化） */
+const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1200);
+function onViewportResize(): void {
+  viewportWidth.value = window.innerWidth;
+}
+onMounted(() => window.addEventListener("resize", onViewportResize));
+onBeforeUnmount(() => window.removeEventListener("resize", onViewportResize));
+const detailColumnCount = computed(() => (viewportWidth.value <= 760 ? 1 : 2));
 
 // ---------- 详情与日志 ----------
 const detailVisible = ref(false);
@@ -1183,7 +1194,7 @@ function onCommand(command: string, row: OrderVO): void {
               >
                 {{ enumLabel(CHANNEL_TYPES, row.channelType) }}
               </ReTag>
-              <span v-else>-</span>
+              <span v-else class="pay-placeholder">{{ NAME_PLACEHOLDERS.channel }}</span>
             </template>
           </el-table-column>
           <el-table-column
@@ -1239,6 +1250,9 @@ function onCommand(command: string, row: OrderVO): void {
                     v-if="isPartialRefund(row)"
                     class="pay-amount-cell__net-tag"
                     >部分退款后</span
+                  >
+                  <span v-else-if="netIncome(row) === 0" class="pay-amount-cell__net-tag"
+                    >全额退款后实收 0</span
                   >
                 </div>
               </div>
@@ -1347,7 +1361,7 @@ function onCommand(command: string, row: OrderVO): void {
                 layout="square"
                 icon="View"
                 tip="详情"
-                @click="openDetail(row)"
+                @click.stop="openDetail(row)"
               />
               <ReButton
                 v-if="canShowQrCode(row)"
@@ -1355,7 +1369,7 @@ function onCommand(command: string, row: OrderVO): void {
                 icon="Grid"
                 tip="生成二维码"
                 aria-label="生成二维码"
-                @click="openQrCode(row)"
+                @click.stop="openQrCode(row)"
               />
               <ReDropdown
                 v-if="hasServiceAction(row)"
@@ -1405,7 +1419,7 @@ function onCommand(command: string, row: OrderVO): void {
       <div v-loading="detailLoading" class="pay-detail">
         <ElDescriptions
           v-if="detailRow"
-          :column="2"
+          :column="detailColumnCount"
           border
           size="small"
           class="pay-desc pay-desc--bordered"
@@ -1628,7 +1642,7 @@ function onCommand(command: string, row: OrderVO): void {
               />
             </div>
             <div v-if="selectedLog" class="pay-flow-log">
-              <ElDescriptions :column="2" size="small" border class="pay-desc pay-desc--bordered">
+              <ElDescriptions :column="detailColumnCount" size="small" border class="pay-desc pay-desc--bordered">
                 <ElDescriptionsItem label="时间">{{
                   fmtTime(selectedLog.createdAt)
                 }}</ElDescriptionsItem>

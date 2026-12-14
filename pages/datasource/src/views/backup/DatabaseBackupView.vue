@@ -55,6 +55,7 @@ import {
   fetchBackupDirs,
   fetchBackupHistory,
   fetchBackupHistoryPage,
+  fetchBackupHistoryStats,
   purgeUnavailableBackupHistory,
   fetchBackupQueue,
   fetchBackupQueueSettings,
@@ -77,6 +78,7 @@ import {
 import type {
   BackupConfig,
   BackupHistoryRow,
+  BackupHistoryStats,
   BackupPreflightResult,
   BackupProgressEvent,
   BackupQueueItem,
@@ -543,25 +545,83 @@ const historyKeyword = ref("");
 const historyAppliedKeyword = ref("");
 /** 批量清理失效记录进行中 */
 const purgingStale = ref(false);
-/** 历史表筛选：状态 */
+/** 历史表筛选：状态（服务端过滤，切换时重置页码并重查） */
 const filterStatus = ref<"all" | "success" | "failure">("all");
-/** 历史表排序：最新 / 最久 / 耗时最长 */
+/** 历史表排序：最新 / 最久 / 耗时最长（服务端排序） */
 const filterOrder = ref<"timeDesc" | "timeAsc" | "costDesc">("timeDesc");
+/** 历史范围筛选：全部 / 整库 / 选表 */
+const filterScope = ref<"all" | "database" | "table">("all");
+/** 历史导出内容筛选：全部 / 含数据 / 仅结构 */
+const filterIncludeData = ref<"all" | "data" | "schema">("all");
 /** 当前页中产物已不存在（available=false）的记录数：只决定按钮可用性，实际清理范围为全库 */
 const unavailableCount = computed(() => history.value.filter((r) => r.available === false).length);
-/** 筛选排序后的历史数据（状态与排序在当前页内生效；关键字由服务端处理） */
-const filteredHistory = computed<BackupHistoryRow[]>(() => {
-  const rows = history.value.filter((r) => {
-    if (filterStatus.value === "success" && !isSuccess(r)) return false;
-    if (filterStatus.value === "failure" && isSuccess(r)) return false;
-    return true;
-  });
-  const sorted = [...rows];
-  if (filterOrder.value === "timeAsc") sorted.reverse();
-  else if (filterOrder.value === "costDesc")
-    sorted.sort((a, b) => (b.durationMillis ?? 0) - (a.durationMillis ?? 0));
-  return sorted;
-});
+/**
+ * 历史统计带读数（同范围：总数/成功/失败/成功率/总大小/最近失败）。
+ *
+ * <p>取数失败时保留上次成功读数并标「已过期」，不把失败渲染成 0——
+ * 0 会被读成「确实没有备份」，而失败只是「这次没取到」。</p>
+ */
+const historyStats = ref<BackupHistoryStats | null>(null);
+const historyStatsStale = ref(false);
+const historyStatsLoading = ref(false);
+let historyStatsRequestId = 0;
+const historyStatsRateText = computed(() =>
+  historyStats.value?.successRate == null ? "暂无数据" : `${Math.round(historyStats.value.successRate * 100)}%`,
+);
+const historyStatsWarn = computed(
+  () => historyStats.value != null && historyStats.value.total >= 3 && (historyStats.value.successRate ?? 1) < 0.8,
+);
+/**
+ * 历史行（服务端已按状态/范围/排序过滤并分页；前端不再二次过滤，
+ * 否则翻到第 2 页后「仅失败」会把已加载页外的失败行全藏掉）。
+ */
+const filteredHistory = computed<BackupHistoryRow[]>(() => history.value);
+
+/** 拉取历史统计（与历史同范围）；静默刷新失败只标过期，不弹错、不清零。 */
+async function loadHistoryStats(options?: { silent?: boolean }): Promise<void> {
+  if (!viewAlive || !configReady.value) return;
+  const silent = options?.silent === true;
+  const requestTargetId = selectedTargetId.value;
+  const requestId = ++historyStatsRequestId;
+  const target = selectedTarget.value;
+  const datasourceId = target?.datasourceId ?? null;
+  const dbName = config.value.dbName || target?.dbName;
+  if (!silent) historyStatsLoading.value = true;
+  try {
+    const stats = await fetchBackupHistoryStats({ datasourceId, dbName: dbName || undefined });
+    if (viewAlive && requestId === historyStatsRequestId && requestTargetId === selectedTargetId.value) {
+      historyStats.value = stats;
+      historyStatsStale.value = false;
+    }
+  } catch {
+    if (viewAlive && requestId === historyStatsRequestId && requestTargetId === selectedTargetId.value) {
+      // 有旧读数才标过期；从未成功过就保持 null（统计带显示「暂无数据」）
+      if (historyStats.value) historyStatsStale.value = true;
+    }
+  } finally {
+    if (!silent && viewAlive && requestId === historyStatsRequestId) historyStatsLoading.value = false;
+  }
+}
+
+/** 状态/排序/范围筛选切换：回到第 1 页并按新条件服务端重查。 */
+function onHistoryFilterChange(): void {
+  historyPageNum.value = 1;
+  void loadHistory();
+}
+
+/** 历史行范围文案：整库 / 选表 N 张 / 缺失按整库兜底（与重试口径一致）。 */
+function rowScopeText(row: BackupHistoryRow): string {
+  const tables = recordTables(row);
+  if (row.backupScope === "table" || (row.backupScope == null && tables.length)) {
+    return tables.length ? `选表 ${tables.length} 张` : "选表";
+  }
+  return "整库";
+}
+
+/** 历史行导出内容文案：含数据 / 仅结构；旧行缺失时按含数据兜底（与重试口径一致）。 */
+function rowIncludeText(row: BackupHistoryRow): string {
+  return row.includeData === 0 ? "仅结构" : "结构+数据";
+}
 
 /** 导出当前筛选结果为 CSV（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
 function exportHistoryCsv(): void {  const rows = filteredHistory.value;
@@ -1146,6 +1206,10 @@ async function loadHistory(options?: { silent?: boolean }): Promise<void> {
       datasourceId,
       dbName: dbName || undefined,
       keyword: keyword || undefined,
+      status: filterStatus.value,
+      scope: filterScope.value === "all" ? undefined : filterScope.value,
+      includeData: filterIncludeData.value === "all" ? undefined : filterIncludeData.value === "data",
+      order: filterOrder.value,
     });
     if (
       viewAlive && requestId === historyRequestId &&

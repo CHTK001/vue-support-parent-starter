@@ -27,6 +27,7 @@ import { effectiveTraceId, traceProviderOf } from "../utils/traceId";
 import TraceEventDetail from "../components/TraceEventDetail.vue";
 import CopyButton from "../components/CopyButton.vue";
 import ReButton from "@repo/ui/re-button";
+import ReErrorState from "@repo/ui/re-error-state";
 
 interface SearchQuery {
   app: string;
@@ -54,7 +55,12 @@ const tableRef = ref<{ reload: () => void; goto: (page?: number) => void } | nul
 const expandedRows = ref<Set<string>>(new Set());
 /** 当前页已加载事件（导出只导当前页可见数据，不在前端另行全量拉取） */
 const currentPageEvents = ref<LoggerEvent[]>([]);
+/** 检索失败文案：页内错误区展示并提供重试，避免长期停在“正在加载更多…” */
+const searchError = ref("");
+const searchLoading = ref(false);
 const exporting = ref(false);
+let searchController: AbortController | null = null;
+const SEARCH_TIMEOUT_MS = 90_000;
 /** 列表密度：comfortable=双行视图，compact=紧凑单行 */
 const density = ref<"comfortable" | "compact">("comfortable");
 const DENSITY_STORAGE_KEY = "logger:search:density";
@@ -93,6 +99,7 @@ async function cursorForPage(
   pageSize: number,
   query: SearchQuery,
   generation: number,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   if (targetPage <= 1) return "";
   for (let previousPage = 1; previousPage < targetPage; previousPage += 1) {
@@ -114,7 +121,7 @@ async function cursorForPage(
       hasTrace: query.hasTrace ? true : undefined,
       startTs: query.range?.[0],
       endTs: query.range?.[1],
-    });
+    }, signal, SEARCH_TIMEOUT_MS);
     if (generation !== queryGeneration) return null;
     const nextCursor = response.cursor ?? "";
     cursorByPage.set(nextPage, nextCursor);
@@ -133,42 +140,59 @@ function naturalEventKey(row: Record<string, unknown>): string {
 const loader: ReTableLoader = async ({ page: requestedPage, pageSize }) => {
   const query = submitted.value;
   const generation = queryGeneration;
-  let targetPage = requestedPage;
-  const cursor = await cursorForPage(requestedPage, pageSize, query, generation);
-  if (generation !== queryGeneration || cursor === null) return { total: 0, items: [] };
-  if (requestedPage > 1 && !cursor) {
-    // The saved page may no longer exist after events were cleared or expired.
-    // Return to page 1 instead of showing first-page data under a stale page number.
-    targetPage = 1;
-    page.value = 1;
-    cursorByPage.clear();
+  searchController?.abort();
+  const controller = new AbortController();
+  searchController = controller;
+  searchLoading.value = true;
+  searchError.value = "";
+  try {
+    let targetPage = requestedPage;
+    const cursor = await cursorForPage(requestedPage, pageSize, query, generation, controller.signal);
+    if (generation !== queryGeneration || cursor === null) return { total: 0, items: [] };
+    if (requestedPage > 1 && !cursor) {
+      // The saved page may no longer exist after events were cleared or expired.
+      // Return to page 1 instead of showing first-page data under a stale page number.
+      targetPage = 1;
+      page.value = 1;
+      cursorByPage.clear();
+    }
+    const resp = await fetchEvents({
+      cursor,
+      limit: pageSize,
+      app: query.app || undefined,
+      instance: query.instance || undefined,
+      level: query.levels,
+      keyword: query.keyword || undefined,
+      traceId: query.traceId || undefined,
+      logger: query.logger || undefined,
+      hasTrace: query.hasTrace ? true : undefined,
+      startTs: query.range?.[0],
+      endTs: query.range?.[1],
+    }, controller.signal, SEARCH_TIMEOUT_MS);
+    if (generation !== queryGeneration) return { total: 0, items: [] };
+    cursorByPage.set(targetPage + 1, resp.cursor ?? "");
+    const items = (resp.items ?? []).map((item, index) => ({
+      ...item,
+      // ReTableView.rowKey is a field name, so keep the UI-only key on each record.
+      // Page + item index preserves distinct duplicate events without changing the API data.
+      __rowKey: `${targetPage}:${index}:${naturalEventKey(item)}`,
+    }));
+    currentPageEvents.value = (resp.items ?? []) as LoggerEvent[];
+    const seen = (targetPage - 1) * pageSize + items.length;
+    // cursor 分页没有总数：还有下一页时把 total 抬高一页，驱动分页器继续
+    const total = resp.cursor ? seen + 1 : seen;
+    return { total, items };
+  } catch (cause) {
+    if (generation === queryGeneration) {
+      const aborted = controller.signal.aborted;
+      searchError.value = aborted
+        ? `日志检索超过 ${Math.round(SEARCH_TIMEOUT_MS / 1000)} 秒，已停止等待；可缩小时间范围或重试`
+        : cause instanceof Error ? cause.message : "日志检索失败";
+    }
+    return { total: 0, items: [] };
+  } finally {
+    if (generation === queryGeneration) searchLoading.value = false;
   }
-  const resp = await fetchEvents({
-    cursor,
-    limit: pageSize,
-    app: query.app || undefined,
-    instance: query.instance || undefined,
-    level: query.levels,
-    keyword: query.keyword || undefined,
-    traceId: query.traceId || undefined,
-    logger: query.logger || undefined,
-    hasTrace: query.hasTrace ? true : undefined,
-    startTs: query.range?.[0],
-    endTs: query.range?.[1],
-  });
-  if (generation !== queryGeneration) return { total: 0, items: [] };
-  cursorByPage.set(targetPage + 1, resp.cursor ?? "");
-  const items = (resp.items ?? []).map((item, index) => ({
-    ...item,
-    // ReTableView.rowKey is a field name, so keep the UI-only key on each record.
-    // Page + item index preserves distinct duplicate events without changing the API data.
-    __rowKey: `${targetPage}:${index}:${naturalEventKey(item)}`,
-  }));
-  currentPageEvents.value = (resp.items ?? []) as LoggerEvent[];
-  const seen = (targetPage - 1) * pageSize + items.length;
-  // cursor 分页没有总数：还有下一页时把 total 抬高一页，驱动分页器继续
-  const total = resp.cursor ? seen + 1 : seen;
-  return { total, items };
 };
 
 /** 关键字命中切片：按「已提交」关键字（不区分大小写）切分文本，命中段标 hit（纯文本切片渲染，不用 v-html 防注入） */
@@ -335,6 +359,9 @@ const searchFilters = computed<ReTableSearchConfig>(() => ({
 }));
 
 function snapshot(): void {
+  searchController?.abort();
+  searchController = null;
+  searchError.value = "";
   queryGeneration += 1;
   submitted.value = {
     app: String(searchModel.value.app ?? ""),
@@ -641,6 +668,13 @@ presetFromRoute();
   <div class="search-view logger-scope">
     <div class="search-workspace">
       <section class="search-results">
+        <ReErrorState
+          v-if="searchError"
+          size="compact"
+          :description="searchError"
+          retry-text="重试检索"
+          @retry="doSearch"
+        />
         <ReTable
           ref="tableRef"
           v-model:page="page"

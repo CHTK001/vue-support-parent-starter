@@ -14,8 +14,8 @@
 import { message } from "@repo/core";
 import { formatBytes as formatBytesBase } from "@repo/utils";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Refresh, Timer } from "@element-plus/icons-vue";
 import ReEChart from "../components/ReEChart.vue";
+import ReButton from "@repo/ui/re-button";
 import { getServerInfo, getJvmInfo, getRestfulApiStats } from "../../api/systemApi";
 import type {
   ServerInfo,
@@ -321,12 +321,8 @@ const topUrlList = computed<RestfulTopUrl[]>(() => {
       </div>
       <div class="srv-header__ops">
         <span class="srv-info">{{ lastRefresh ? subTip : "未刷新" }}</span>
-        <button class="srv-icon-btn" :disabled="loading" @click="void loadAll()" title="立即刷新">
-          <el-icon :size="15"><Refresh /></el-icon>
-        </button>
-        <button class="srv-icon-btn" :class="{ 'is-active': autoPoll }" @click="autoPoll = !autoPoll" title="自动轮询">
-          <el-icon :size="15"><Timer /></el-icon>
-        </button>
+        <ReButton layout="square" class="srv-icon-btn" icon="Refresh" tip="立即刷新" aria-label="立即刷新" :disabled="loading" :loading="loading" @click="void loadAll()" />
+        <ReButton layout="square" class="srv-icon-btn" :class="{ 'is-active': autoPoll }" icon="Timer" tip="自动轮询" aria-label="自动轮询" :aria-pressed="autoPoll" @click="autoPoll = !autoPoll" />
       </div>
     </header>
 

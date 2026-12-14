@@ -851,6 +851,22 @@ function applyFilters(): void {
   }
 }
 
+/** 空链路一键放宽：清掉来源/错误过滤并放宽到近 24 小时，避免用户在空态里逐个猜筛选项。 */
+function widenTraceFilters(): void {
+  const end = Date.now();
+  const start = end - 1440 * 60_000;
+  traceSearchModel.value = {
+    ...traceSearchModel.value,
+    errorOnly: "all",
+    provider: "all",
+    range: [start, end],
+  };
+  errorOnly.value = false;
+  providerFilter.value = "all";
+  traceTimeRange.value = [start, end];
+  void loadTraces();
+}
+
 /** 点「重置」：草稿与条件复位后重查链路列表 */
 function resetFilters(): void {
   traceSearchModel.value = { app: "", traceId: "", errorOnly: "all", provider: "all", limit: 50, range: null };
@@ -1006,6 +1022,10 @@ onMounted(async () => {
       </div>
       <div v-loading="loading" class="trace-tree-wrap">
         <ReErrorState v-if="tracesError" size="compact" :description="tracesError" retry-text="重试" @retry="loadTraces" />
+        <div v-else-if="!loading && filteredTraces.length === 0" class="trace-empty-hint">
+          <span>当前条件没有链路。可放宽到近 24 小时并清掉来源/错误过滤后重新查询。</span>
+          <ReButton size="small" type="primary" plain @click="widenTraceFilters">放宽到近24小时</ReButton>
+        </div>
         <ReTree
           v-else
           node-key="id"

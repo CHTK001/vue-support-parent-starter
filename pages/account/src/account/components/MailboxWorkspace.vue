@@ -1,7 +1,7 @@
 <template>
   <div class="mailbox" :class="{ 'mb-workspace--dense': dense }">
-      <!-- 加载概览 -->
-      <div v-if="loadingOverview" class="mb-state">
+      <!-- 概览只在首次且无缓存时兜底；已有概览/列表时同步只更新工具栏状态，不整页遮罩 -->
+      <div v-if="loadingOverview && !overview" class="mb-state">
         <ReLoading :loading="true" :text="isEmail ? '正在连接收信服务' : '正在读取短信通道'" />
       </div>
 
@@ -44,9 +44,20 @@
                   <input
                     ref="searchInput"
                     v-model="keyword"
-                    :placeholder="isEmail ? '搜索主题 / 发件人' : '搜索内容 / 号码'"
+                    :placeholder="isEmail ? '搜索主题 / 发件人（Ctrl+K）' : '搜索内容 / 号码（Ctrl+K）'"
+                    aria-label="搜索当前文件夹"
                     @keyup.enter="reloadMessages()"
                   />
+                  <button
+                    v-if="keyword"
+                    type="button"
+                    class="mb-search__clear"
+                    aria-label="清空搜索"
+                    title="清空搜索"
+                    @click.stop="clearKeyword"
+                  >
+                    <ReIcon name="Close" :size="12" />
+                  </button>
                 </label>
                 <button
                   v-if="!inboxUnavailable"
@@ -98,12 +109,27 @@
                   tip="列表视图（密度 / 预览行数）"
                   aria-label="列表视图设置"
                   :aria-expanded="viewPanelOpen"
-                  @click="viewPanelOpen = !viewPanelOpen"
+                  @click="toggleViewPanel"
                 />
               </div>
 
-              <!-- 视图设置：密度与预览行数（对齐 Flectar 的列表密度/预览偏好，仅本页生效并记忆） -->
-              <div v-if="viewPanelOpen" class="mb-view-panel">
+              <div
+                v-if="syncStatusVisible"
+                class="mb-sync-state"
+                :class="{ 'is-error': !!syncError, 'is-pending': pendingPush && !syncing && !syncError }"
+                role="status"
+                :aria-live="syncError ? 'assertive' : 'polite'"
+                :title="syncError || lastSyncText"
+              >
+                <ReIcon v-if="syncError" name="Warning" :size="12" />
+                <ReLoading v-else-if="syncing" :loading="true" text="" />
+                <span class="ellipsis">{{ syncStatusText }}</span>
+                <button v-if="syncError" type="button" class="mb-sync-state__retry" @click="syncAll()">重试同步</button>
+                <button v-else-if="pendingPush && !syncing" type="button" class="mb-sync-state__retry" @click="syncAll()">立即同步</button>
+              </div>
+
+              <!-- 视图设置：密度与预览行数（悬浮面板，不再推挤列表；Esc/外部点击关闭） -->
+              <div v-if="viewPanelOpen" ref="viewPanel" class="mb-view-panel" role="dialog" aria-label="列表视图设置">
                 <label class="mb-view-panel__field">
                   <span class="mb-view-panel__label">密度</span>
                   <ReSegmented
@@ -234,11 +260,17 @@
                   </div>
                 </div>
 
-                <div v-if="loadingMessages" class="mb-rows__state">
+                <div v-if="loadingMessages && !messages.length" class="mb-rows__state">
                   <ReLoading :loading="true" :text="isEmail ? '正在读取邮件' : '正在读取消息'" />
                 </div>
                 <div v-else-if="!messages.length" class="mb-rows__empty">
                   <ReEmpty layout="modern" :description="emptyText" />
+                  <div class="mb-rows__empty-actions">
+                    <ReButton v-if="emptyAction === 'sync'" size="small" type="primary" icon="Refresh" :loading="syncing" @click="syncAll()">同步拉取</ReButton>
+                    <ReButton v-else-if="emptyAction === 'clear-search'" size="small" plain icon="Close" @click="clearKeyword">清空搜索</ReButton>
+                    <ReButton v-else-if="emptyAction === 'retry-sync'" size="small" plain icon="Refresh" :loading="syncing" @click="syncAll()">重新同步</ReButton>
+                    <ReButton v-else-if="emptyAction === 'clear-unread'" size="small" plain icon="Message" @click="toggleOnlyUnread">显示全部</ReButton>
+                  </div>
                 </div>
               </div>
               </RailScrollList>
@@ -633,6 +665,8 @@ const markingAll = ref(false);
 const deletingMessage = ref(false);
 /** 列表搜索框（Ctrl+K 聚焦） */
 const searchInput = ref<HTMLInputElement | null>(null);
+/** 视图设置悬浮面板根元素（外部点击/Esc 关闭） */
+const viewPanel = ref<HTMLElement | null>(null);
 /** 视图设置面板是否展开 */
 const viewPanelOpen = ref(false);
 /** 列表密度：comfortable 舒适 / compact 紧凑（对齐 Flectar 的列表密度偏好） */
@@ -724,6 +758,8 @@ const selectedIds = ref<Set<string>>(new Set());
 const batchBusy = ref(false);
 /** 正在同步（唯一会主动建 IMAP 连接的入口） */
 const syncing = ref(false);
+/** 最近一次同步/取信失败原因（常驻到下一次成功或手动重试；不把旧列表冒充已同步） */
+const syncError = ref('');
 /** 当前文件夹上次同步时间（毫秒）；null 表示本机还没同步过 */
 const lastSyncAt = ref<number | null>(null);
 /** 收到新邮件推送但还没同步 */
@@ -775,10 +811,32 @@ const lastSyncText = computed(() => {
   return `上次同步 ${formatTime(lastSyncAt.value)}`;
 });
 
-/** 列表空态文案：没同步过 ≠ 没有邮件 */
+/** 工具栏下常驻同步状态：无错误且无新推送时只在同步中/无缓存/有同步水位时占位，避免长期多一行 */
+const syncStatusVisible = computed(() => Boolean(syncError.value || syncing.value || pendingPush.value || lastSyncAt.value));
+const syncStatusText = computed(() => {
+  if (syncError.value) return `同步失败：${syncError.value}`;
+  if (syncing.value) return '同步中，正在连接收信服务…';
+  if (pendingPush.value) return `有新${isEmail.value ? '邮件' : '消息'}，尚未同步`;
+  return lastSyncText.value;
+});
+
+/** 列表空态文案：没同步过 ≠ 没有邮件；搜索/未读过滤无结果也要明确说清是过滤态 */
 const emptyText = computed(() => {
+  if (syncError.value && keyword.value.trim()) return `同步失败且未找到“${keyword.value.trim()}”`;
+  if (syncError.value) return '同步失败，本地列表未确认是最新结果';
+  if (keyword.value.trim()) return `没有匹配“${keyword.value.trim()}”的${isEmail.value ? '邮件' : '消息'}`;
+  if (onlyUnread.value) return isEmail.value ? '这个文件夹没有未读邮件' : '没有未读消息';
   if (!lastSyncAt.value) return '本机还没有这个文件夹的缓存，点「同步」拉取';
   return isEmail.value ? '这个文件夹没有邮件' : '没有短消息';
+});
+
+/** 空态唯一主动作：按当前状态只给一个可执行下一步，避免多个按钮互相误导 */
+const emptyAction = computed<'sync' | 'clear-search' | 'retry-sync' | 'clear-unread' | ''>(() => {
+  if (keyword.value.trim()) return syncError.value ? 'clear-search' : 'clear-search';
+  if (syncError.value) return 'retry-sync';
+  if (onlyUnread.value) return 'clear-unread';
+  if (!lastSyncAt.value) return 'sync';
+  return '';
 });
 
 /**
@@ -939,6 +997,8 @@ watch(
     activeMessage.value = null;
     selectedIds.value = new Set();
     keyword.value = '';
+    syncError.value = '';
+    viewPanelOpen.value = false;
     // 每次进入都从「全量 + 未读优先」开始，避免上次的筛选把新邮件藏起来
     onlyUnread.value = false;
     preferUnread.value = true;
@@ -965,6 +1025,8 @@ watch(
     activeFolder.value = next;
     mode.value = 'list';
     activeMessage.value = null;
+    syncError.value = '';
+    viewPanelOpen.value = false;
     void loadCachedMessages();
   },
 );
@@ -1099,6 +1161,36 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * 清空搜索并回到当前文件夹的本地缓存全量。
+ *
+ * <p>搜索框清空不能只清输入值：列表仍停在上一轮服务端关键词结果上会误导。
+ * 因此清词后立即按缓存重筛，不发远程请求（与进入工作台同一口径）。</p>
+ */
+function clearKeyword(): void {
+  keyword.value = '';
+  syncError.value = '';
+  void loadCachedMessages();
+  searchInput.value?.focus();
+}
+
+/**
+ * 开合视图设置悬浮面板。
+ *
+ * <p>按钮点击只负责开合；外部点击与 Esc 在文档层关闭，避免面板推挤列表后
+ * 用户还要再点一次小齿轮才能收起。</p>
+ */
+function toggleViewPanel(): void {
+  viewPanelOpen.value = !viewPanelOpen.value;
+}
+
+function onDocumentPointerDown(event: PointerEvent): void {
+  if (!viewPanelOpen.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('.mb-view-panel, .mb-view-toggle')) return;
+  viewPanelOpen.value = false;
+}
+
+/**
  * 列表内上下移动选中（对齐 Flectar 的 ↑/↓）。
  *
  * @param delta 方向：1 下一封、-1 上一封
@@ -1122,6 +1214,10 @@ function moveSelection(delta: number): void {
  * @param event 键盘事件
  */
 function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && viewPanelOpen.value) {
+    viewPanelOpen.value = false;
+    return;
+  }
   if (isTypingTarget(event.target)) return;
   const ctrl = event.ctrlKey || event.metaKey;
   if (ctrl && event.key.toLowerCase() === 'k') {

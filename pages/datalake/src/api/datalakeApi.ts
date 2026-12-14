@@ -24,6 +24,8 @@ import type {
   DeltaConfigRow,
   DeltaEventRow,
   DeltaOverview,
+  DeltaPage,
+  DeltaShardStat,
   DlCollectorSpec,
   DlService,
   DlSpiCatalog,
@@ -218,6 +220,51 @@ export function createDatalakeApi(apiBase = "") {
       if (params.seqTo !== undefined) query.set("seqTo", String(params.seqTo));
       const suffix = query.toString() ? `?${query.toString()}` : "";
       return request<DeltaEventRow[]>("GET", `/range${suffix}`, undefined, "", undefined, "/v2/delta-history");
+    },
+    /** 分页区间读（管理台分页浏览） */
+    deltaRangePage: (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number; pageNum?: number; pageSize?: number }) => {
+      const query = new URLSearchParams();
+      if (params.from) query.set("from", params.from);
+      if (params.to) query.set("to", params.to);
+      if (params.seqFrom !== undefined) query.set("seqFrom", String(params.seqFrom));
+      if (params.seqTo !== undefined) query.set("seqTo", String(params.seqTo));
+      query.set("pageNum", String(params.pageNum ?? 1));
+      query.set("pageSize", String(params.pageSize ?? 20));
+      return request<DeltaPage>("GET", `/range-page?${query.toString()}`, undefined, "", undefined, "/v2/delta-history");
+    },
+    /** 分片盘点（行数与受理时刻跨度，只读） */
+    deltaShards: () => request<DeltaShardStat[]>("GET", "/shards", undefined, "", undefined, "/v2/delta-history"),
+    /** 区间导出（CSV 下载地址；带登录令牌走 fetch 取 blob） */
+    deltaExportUrl: (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
+      const query = new URLSearchParams();
+      if (params.from) query.set("from", params.from);
+      if (params.to) query.set("to", params.to);
+      if (params.seqFrom !== undefined) query.set("seqFrom", String(params.seqFrom));
+      if (params.seqTo !== undefined) query.set("seqTo", String(params.seqTo));
+      const suffix = query.toString() ? `?${query.toString()}` : "";
+      return `/v2/delta-history/export${suffix}`;
+    },
+    /** 真实导出当前区间 CSV（带令牌取 blob 后由页面触发下载，不拼假地址） */
+    deltaExportCsvBlob: async (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
+      const url = `/v2/delta-history/export${(() => {
+        const q = new URLSearchParams();
+        if (params.from) q.set("from", params.from);
+        if (params.to) q.set("to", params.to);
+        if (params.seqFrom !== undefined) q.set("seqFrom", String(params.seqFrom));
+        if (params.seqTo !== undefined) q.set("seqTo", String(params.seqTo));
+        const s = q.toString();
+        return s ? `?${s}` : "";
+      })()}`;
+      const headers: Record<string, string> = { Accept: "text/csv" };
+      const token = getAccessToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const response = await fetch(url, { method: "GET", headers, credentials: "same-origin" });
+      if (response.status === 401) {
+        handleSessionExpired();
+        throw new DatalakeError("请先登录", 401);
+      }
+      if (!response.ok) throw await toError(response);
+      return response.blob();
     },
     /** 配置版本列表 */
     deltaConfigVersions: (bizKey: string) =>

@@ -368,7 +368,7 @@ onMounted(async () => {
       size="compact"
       :description="statsStreamError || '统计快照暂不可用'"
       retry-text="重试"
-      @retry="load"
+      @retry="restartStatsStream"
     />
     <div v-else class="stats-kpis">
       <div class="kpi-card">

@@ -433,9 +433,7 @@ async function copyCode() {
           </div>
           <div class="col-panel__head-right">
             <span class="col-badge">{{ modules.length }}项</span>
-            <button class="refresh-btn" :class="{ 'refresh-btn--spinning': refreshing }" @click="refreshAll" title="刷新">
-              <el-icon :size="16"><Refresh /></el-icon>
-            </button>
+            <ReButton layout="square" class="refresh-btn" :class="{ 'refresh-btn--spinning': refreshing }" icon="Refresh" tip="刷新" aria-label="刷新" :loading="refreshing" @click="refreshAll" />
           </div>
         </div>
         <div v-loading="moduleLoading" class="col-panel__body">
@@ -511,21 +509,16 @@ async function copyCode() {
             <span class="col-panel__title">缓存内容</span>
           </div>
           <div v-if="selectedKey" class="col-panel__head-right">
-            <el-tooltip
-              :content="canEditValue ? '编辑缓存值' : '该缓存不支持在线编辑（仅 Spring Cache 可编辑）'"
-              placement="top"
-            >
-              <button
-                class="head-icon-btn"
-                :disabled="!canEditValue || !cacheValue"
-                @click="openEditValue"
-              >
-                <el-icon :size="15"><Edit /></el-icon>
-              </button>
-            </el-tooltip>
-            <button class="del-circle-btn" title="删除此键" @click="handleClearValue">
-              <el-icon :size="16" color="var(--el-color-white)"><Delete /></el-icon>
-            </button>
+            <ReButton
+              layout="square"
+              class="head-icon-btn"
+              icon="Edit"
+              :disabled="!canEditValue || !cacheValue"
+              :tip="canEditValue ? '编辑缓存值' : '该缓存不支持在线编辑（仅 Spring Cache 可编辑）'"
+              :aria-label="canEditValue ? '编辑缓存值' : '该缓存不支持在线编辑（仅 Spring Cache 可编辑）'"
+              @click="openEditValue"
+            />
+            <ReButton layout="square" type="danger" class="del-circle-btn" icon="Delete" tip="删除此键" aria-label="删除此键" @click="handleClearValue" />
           </div>
         </div>
         <div v-loading="valueLoading" class="col-panel__body">
@@ -562,10 +555,7 @@ async function copyCode() {
               <span class="code-stats">
                 {{ codeStats.lines }} 行 · {{ formatNum(codeStats.chars) }} 字符
               </span>
-              <button type="button" class="code-copy" title="复制内容" @click="copyCode">
-                <el-icon :size="14"><CopyDocument /></el-icon>
-                <span>复制</span>
-              </button>
+              <ReButton size="small" native-type="button" class="code-copy" icon="CopyDocument" tip="复制内容" aria-label="复制内容" @click="copyCode">复制</ReButton>
             </div>
 
             <!-- 深色代码查看器 -->

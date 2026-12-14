@@ -139,6 +139,9 @@ function buildQuery(params?: Record<string, unknown>): string {
   return qs ? `?${qs}` : "";
 }
 
+/** 默认请求超时：检索/统计类慢接口由调用方显式传更长超时，避免无限等待。 */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
 async function request<T>(
   path: string,
   options: {
@@ -149,15 +152,27 @@ async function request<T>(
     headers?: Record<string, string>;
     /** 调用方自行承载错误状态时不再额外弹全局提示（如可选 SPI 目录探测）。 */
     silent?: boolean;
+    /** 请求超时（毫秒）；超时后按 AbortError 归一为可读超时错误，<=0 表示不超时。 */
+    timeoutMs?: number;
   } = {},
 ): Promise<T> {
-  const { method = "GET", params, body, signal, headers: extraHeaders, silent = false } = options;
+  const { method = "GET", params, body, signal: callerSignal, headers: extraHeaders, silent = false, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = options;
+  const timeoutController = timeoutMs > 0 ? new AbortController() : null;
+  const timeoutTimer = timeoutController
+    ? setTimeout(() => timeoutController.abort(new DOMException("timeout", "TimeoutError")), timeoutMs)
+    : null;
+  const signal = timeoutController
+    ? (typeof AbortSignal !== "undefined" && "any" in AbortSignal && callerSignal
+        ? (AbortSignal as { any: (signals: AbortSignal[]) => AbortSignal }).any([callerSignal, timeoutController.signal])
+        : callerSignal ?? timeoutController.signal)
+    : callerSignal;
   const headers: Record<string, string> = { ...extraHeaders };
   const token = tokenProvider?.();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const url = `${BASE}${path}${buildQuery(params)}`;
   let payload: Envelope<T>;
+  try {
   if (hostTransport) {
     let response: LoggerTransportResponse;
     try {
@@ -234,11 +249,14 @@ async function request<T>(
     throw error;
   }
   return payload.data as T;
+  } finally {
+    if (timeoutTimer) clearTimeout(timeoutTimer);
+  }
 }
 
 export const loggerHttp = {
-  get<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal, silent = false): Promise<T> {
-    return request<T>(path, { params, signal, silent });
+  get<T>(path: string, params?: Record<string, unknown>, signal?: AbortSignal, silent = false, timeoutMs?: number): Promise<T> {
+    return request<T>(path, { params, signal, silent, timeoutMs });
   },
   post<T>(path: string, body?: unknown, signal?: AbortSignal, headers?: Record<string, string>, silent = false): Promise<T> {
     return request<T>(path, { method: "POST", body, signal, headers, silent });

@@ -89,6 +89,7 @@
         </template>
         <template #taskName="{ row }">
           <span class="flow-task" :class="{ 'is-deleted': /已删除/.test(row.taskName) }">{{ row.taskName }}</span>
+          <span v-if="/已删除/.test(row.taskName)" class="flow-deleted-tag" :title="`任务记录 ${row.taskId ?? '未知'} 已删除，日志仍保留`">已删 · #{{ row.taskId ?? "—" }}</span>
         </template>
         <template #trigger="{ row }">
           <span class="flow-trigger" :class="`is-${row.trigger.toLowerCase()}`">{{ triggerLabel(row.trigger) }}</span>
@@ -244,7 +245,11 @@
                 :key="i"
                 :cx="pt.x" :cy="pt.y" r="2.6"
                 :class="pt.status === 'FAILED' ? 'flow-trend-dot is-fail' : 'flow-trend-dot is-ok'"
-              />
+                :title="`${pt.runTime} · ${pt.costMs ?? '—'} ms · ${pt.status}`"
+                @click="locateTrendPoint(pt)"
+              >
+                <title>{{ pt.runTime }} · {{ pt.costMs ?? "—" }} ms · {{ pt.status }}</title>
+              </circle>
             </svg>
           </div>
         </div>
@@ -254,19 +259,39 @@
           <div class="flow-detail-block-head">
             <span class="flow-detail-block-title">过程日志</span>
             <span class="flow-detail-block-hint">连源、SQL、列解析、映射、逐文件/逐批写入、增删变更、错误堆栈</span>
+            <span class="flow-detail-block-spacer" />
+            <ReButton size="small" icon="CopyDocument" :disabled="!visibleDetailLines.length" @click="copyVisibleLines">复制当前筛选</ReButton>
           </div>
-          <div v-if="detail.lines.length" class="flow-lines">
-            <div
-              v-for="(li, i) in detail.lines"
-              :key="i"
-              class="flow-line-row"
-              :class="`is-${li.level.toLowerCase()}`"
-            >
-              <span class="flow-line-time">{{ li.time }}</span>
-              <span class="flow-line-level">{{ li.level }}</span>
-              <span class="flow-line-msg">{{ li.message }}</span>
+          <div class="flow-lines-tools">
+            <ReSegmented v-model="detailLineFilter" :options="DETAIL_LINE_FILTERS" class="flow-seg" />
+            <span class="flow-lines-count">显示 {{ visibleDetailLines.length }} / {{ detail.lines.length }} 行</span>
+          </div>
+          <div v-if="visibleDetailLines.length" class="flow-lines">
+            <template v-for="(li, i) in visibleDetailLines" :key="i">
+              <div
+                v-if="isStackLine(li.message) && !stackExpanded"
+                class="flow-line-row is-stack-summary"
+              >
+                <span class="flow-line-time">{{ li.time }}</span>
+                <span class="flow-line-level">堆栈</span>
+                <span class="flow-line-msg">已折叠 {{ stackLineCount }} 行错误堆栈</span>
+                <button type="button" class="v11-linkbtn flow-stack-toggle" @click="stackExpanded = true">展开堆栈</button>
+              </div>
+              <div
+                v-else-if="!isStackLine(li.message) || stackExpanded"
+                class="flow-line-row"
+                :class="`is-${li.level.toLowerCase()}`"
+              >
+                <span class="flow-line-time">{{ li.time }}</span>
+                <span class="flow-line-level">{{ li.level }}</span>
+                <span class="flow-line-msg">{{ li.message }}</span>
+              </div>
+            </template>
+            <div v-if="stackExpanded && stackLineCount" class="flow-stack-collapse-row">
+              <button type="button" class="v11-linkbtn flow-stack-toggle" @click="stackExpanded = false">收起堆栈</button>
             </div>
           </div>
+          <div v-else-if="detail.lines.length" class="flow-lines-empty">当前筛选下没有过程日志行</div>
           <div v-else class="flow-lines-empty">该次执行没有过程日志行</div>
         </div>
       </div>
@@ -324,7 +349,9 @@ import ReButton from "@repo/ui/re-button";
 import ReIcon from "@repo/ui/re-icon";
 import ReDialog from "@repo/ui/re-dialog";
 import ReStatCard from "@repo/ui/re-stat-card";
+import ReSegmented from "@repo/ui/re-segmented";
 import { message } from "@repo/core";
+import { copyToClipboard } from "../../utils/clipboard";
 import {
   fetchSyncTasks,
   fetchSyncRunLogs,
@@ -729,6 +756,8 @@ const trendDots = computed(() => {
     x: 4 + (i * (trendW - 8)) / (pts.length - 1),
     y: trendH - 6 - ((p.costMs ?? 0) - min) * ((trendH - 12) / range),
     status: p.status,
+    runTime: p.runTime,
+    costMs: p.costMs,
   }));
 });
 
@@ -741,11 +770,55 @@ const detailVisible = ref(false);
 const detail = ref<SyncTaskRunLogDetail | null>(null);
 const detailLoading = ref(false);
 const rerunning = ref(false);
+const detailLineFilter = ref<string>("");
+const stackExpanded = ref(false);
+const DETAIL_LINE_FILTERS = [
+  { label: "全部", value: "" },
+  { label: "只看错误", value: "ERROR" },
+  { label: "只看阶段", value: "PHASE" },
+] as const;
+
+function isStackLine(messageText: string): boolean {
+  return /^\s*at\s+[\w.$]+\(/.test(messageText) || /^\s*(Caused by:|Suppressed:)/.test(messageText);
+}
+
+const stackLineCount = computed(() =>
+  (detail.value?.lines ?? []).filter(line => isStackLine(line.message)).length,
+);
+
+const visibleDetailLines = computed<SyncTaskRunLogLine[]>(() => {
+  const lines = detail.value?.lines ?? [];
+  if (detailLineFilter.value === "ERROR") {
+    return lines.filter(line => line.level.toUpperCase() === "ERROR");
+  }
+  if (detailLineFilter.value === "PHASE") {
+    return lines.filter(line => phaseOf(line.message) !== "other");
+  }
+  return lines;
+});
+
+function locateTrendPoint(point: { runTime: string; costMs: number | null; status: string }) {
+  detailLineFilter.value = point.status === "FAILED" ? "ERROR" : "";
+  stackExpanded.value = false;
+  message.info(`${point.runTime} · ${point.costMs ?? "—"} ms · ${point.status} 已定位到过程日志`);
+}
+
+async function copyVisibleLines() {
+  const text = visibleDetailLines.value
+    .map(line => `${line.time}\t${line.level}\t${line.message}`)
+    .join("\n");
+  if (!text) return;
+  const ok = await copyToClipboard(text);
+  if (ok) message.success(`已复制 ${visibleDetailLines.value.length} 行过程日志`);
+  else message.error("复制失败，请长按文本手动复制");
+}
 
 async function openDetail(row: SyncTaskRunLogItem) {
   detailVisible.value = true;
   detailLoading.value = true;
   detail.value = null;
+  detailLineFilter.value = "";
+  stackExpanded.value = false;
   phases.value = [];
   trendPoints.value = [];
   try {
@@ -827,6 +900,36 @@ onMounted(async () => {
   font-size: 12px;
   color: var(--text-tertiary);
 }
+.flow-deleted-tag {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+  border: 1px solid var(--border-default);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.flow-detail-block-spacer { flex: 1 1 auto; }
+.flow-lines-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.flow-lines-count { font-size: 12px; color: var(--text-tertiary); }
+.flow-line-row.is-stack-summary { color: var(--text-tertiary); }
+.flow-stack-toggle {
+  flex: none;
+  margin-left: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.flow-stack-collapse-row { display: flex; justify-content: flex-end; padding-top: 4px; }
+.flow-trend-dot { cursor: pointer; }
 /* 四卡一行（窄屏折行）。每格 = ReStatCard + 叠在卡内右下角的迷你趋势线 */
 .flow-health-stats {
   display: grid;

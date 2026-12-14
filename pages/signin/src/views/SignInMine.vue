@@ -11,7 +11,7 @@ import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
-import { checkToday, doSignIn, getCalendar, getLevelState, getPointsPage, getStats } from "../api/signinApi";
+import { checkToday, doSignIn, getCalendar, getLevelState, getPointsPage, getRank, getStats } from "../api/signinApi";
 import ReSignInStatCard from "../components/ReSignInStatCard.vue";
 import ReSignInCalendar from "../components/ReSignInCalendar.vue";
 import ReSignInActionCard from "../components/ReSignInActionCard.vue";
@@ -20,6 +20,7 @@ import type {
   SignInDay,
   SignInLevelState,
   SignInPointsPage,
+  SignInRankItem,
   SignInResult,
   SignInStats,
 } from "../api/types";
@@ -49,6 +50,10 @@ const pointsLoading = ref(false);
 const pointsFailed = ref(false);
 const pointsPageNo = ref(1);
 const pointsPageSize = 20;
+const rankRows = ref<SignInRankItem[]>([]);
+const rankLoading = ref(false);
+const rankFailed = ref(false);
+const rankPeriod = ref<7 | 30>(7);
 
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -119,6 +124,19 @@ async function loadPointsPage(page = pointsPageNo.value) {
   }
 }
 
+async function loadRank() {
+  rankLoading.value = true;
+  rankFailed.value = false;
+  try {
+    const res = await getRank(rankPeriod.value, 20);
+    rankRows.value = (res?.data ?? []) as SignInRankItem[];
+  } catch {
+    rankFailed.value = true;
+  } finally {
+    rankLoading.value = false;
+  }
+}
+
 async function loadData() {
   if (!userId.value) return;
   const month = calendarMonth.value;
@@ -154,6 +172,7 @@ async function loadData() {
   dataLoadFailed.value = failed;
   bootstrapped.value = true;
   void loadPointsPage(1);
+  void loadRank();
 }
 
 /** 展示本次签到获得的经验飘字，并按时收起升级反馈 */
@@ -372,6 +391,39 @@ onUnmounted(() => {
           </div>
           <p v-else class="signin-ledger__empty">暂无积分流水，完成签到后会显示在这里。</p>
         </section>
+
+        <section class="signin-rank" aria-label="Period ranking">
+          <div class="signin-rank__head">
+            <h2>签到排行榜</h2>
+            <div class="signin-rank__period" role="group" aria-label="排行榜周期">
+              <button type="button" :class="{ 'is-active': rankPeriod === 7 }" @click="rankPeriod = 7; loadRank()">近 7 日</button>
+              <button type="button" :class="{ 'is-active': rankPeriod === 30 }" @click="rankPeriod = 30; loadRank()">近 30 日</button>
+            </div>
+          </div>
+          <ReSkeleton v-if="rankLoading && !rankRows.length" :rows="4" animated />
+          <ReErrorState
+            v-else-if="rankFailed && !rankRows.length"
+            size="compact"
+            title="排行榜加载失败"
+            description="签到与等级不受影响，可重试榜单。"
+            retry-text="重试榜单"
+            @retry="loadRank"
+          />
+          <div v-else-if="rankRows.length" class="signin-rank__list">
+            <div
+              v-for="row in rankRows"
+              :key="row.userId"
+              class="signin-rank__row"
+              :class="{ 'is-me': row.userId === userId }"
+            >
+              <span class="signin-rank__no">{{ row.rank }}</span>
+              <span class="signin-rank__name">{{ row.displayName || "用户信息不可用" }}</span>
+              <span v-if="row.level != null" class="signin-rank__level">Lv.{{ row.level }} {{ row.levelTitle ?? "" }}</span>
+              <span class="signin-rank__meta">签到 {{ row.signInDays ?? 0 }} 天 · 本期 +{{ row.periodPoints ?? 0 }} · 累计 {{ row.totalPoints ?? 0 }}</span>
+            </div>
+          </div>
+          <p v-else class="signin-rank__empty">暂无榜单数据。</p>
+        </section>
       </template>
     </div>
   </div>
@@ -484,6 +536,94 @@ onUnmounted(() => {
   opacity: 0.6;
 }
 
+.signin-rank {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.signin-rank__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.signin-rank__head h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.signin-rank__period {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.signin-rank__period button {
+  padding: 5px 10px;
+  color: var(--text-secondary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.signin-rank__period button.is-active {
+  color: var(--text-inverse);
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+}
+
+.signin-rank__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.signin-rank__row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.signin-rank__row.is-me {
+  border-color: var(--brand-500);
+  background: color-mix(in srgb, var(--brand-500) 8%, var(--bg-container));
+}
+
+.signin-rank__no {
+  color: var(--brand-600);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.signin-rank__name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.signin-rank__level,
+.signin-rank__meta,
+.signin-rank__empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.signin-rank__meta {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 640px) {
   .signin-ledger__row {
     grid-template-columns: 1fr auto;
@@ -492,6 +632,19 @@ onUnmounted(() => {
   .signin-ledger__date,
   .signin-ledger__balance {
     grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  .signin-rank__row {
+    grid-template-columns: 32px 1fr;
+  }
+
+  .signin-rank__level,
+  .signin-rank__meta {
+    grid-column: 2;
+  }
+
+  .signin-rank__meta {
     text-align: left;
   }
 }

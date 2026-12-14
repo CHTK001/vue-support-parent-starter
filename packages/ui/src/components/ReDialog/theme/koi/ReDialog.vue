@@ -262,6 +262,8 @@ const {
   clearMinimized,
   clearMaximized,
   dockStackIndex,
+  dockCount,
+  restoreAllDocks,
 } = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize);
 
 /** 多实例置顶：开启后才由本窗口管理层级，未开启时层级仍交给 Element Plus */
@@ -355,6 +357,22 @@ function onDocumentMouseUp(): void {
   if (!props.draggable) return;
   const el = dialogEl();
   if (!el) return;
+
+  // 拖到视口顶边 = 最大化（与桌面窗口一致；仅在开启最大化按钮时生效，
+  // 放下时标题贴到顶边 0~2px 才算「拖顶」）。已最大化/全屏时跳过（它们没有拖拽语义）。
+  if (
+    props.showMaximize
+    && !props.headless
+    && !dialogFullscreen.value
+    && !dialogMaximized.value
+    && localOpen.value
+  ) {
+    const dragRect = el.getBoundingClientRect();
+    if (dragRect.top <= 2) {
+      toggleMaximize();
+      return;
+    }
+  }
 
   // 位置持久化开启：拖拽结束把位移折进自由定位坐标并落盘（位置与缩放共用同一套模型）
   if (props.windowStorageKey) {
@@ -573,40 +591,52 @@ const resizeStoreKey = computed(() => (props.resizeStorageKey ? `koi-dialog-size
 /** 窗口几何持久化 key（传了 windowStorageKey 才记忆） */
 const windowStoreKey = computed(() => (props.windowStorageKey ? `koi-dialog-window:${props.windowStorageKey}` : ""));
 
-/** 落盘窗口几何（left / top / width / height，自由定位坐标） */
+/** 落盘窗口几何（left / top / width / height 与最大化态，自由定位坐标） */
 function saveWindowRect(): void {
   if (!windowStoreKey.value) return;
-  const rect = freeRect.value;
-  if (!rect) return;
   try {
+    const rect = freeRect.value;
     localStorage.setItem(
       windowStoreKey.value,
-      JSON.stringify({ left: rect.left, top: rect.top, width: rect.width, height: rect.height }),
+      JSON.stringify({
+        left: rect?.left ?? null,
+        top: rect?.top ?? null,
+        width: rect?.width ?? null,
+        height: rect?.height ?? null,
+        maximized: windowMaximized.value,
+      }),
     );
   } catch {
     /* 隐私模式 / 配额满：留不下就按默认位置打开 */
   }
 }
 
-/** 读回窗口几何；脏数据当没存过 */
-function readWindowRect(): { left: number; top: number; width: number; height: number } | null {
-  if (!windowStoreKey.value) return null;
+/** 读回窗口几何与最大化态；脏数据当没存过 */
+function readWindowState(): { rect: { left: number; top: number; width: number; height: number } | null; maximized: boolean } {
+  if (!windowStoreKey.value) return { rect: null, maximized: false };
   try {
     const raw = localStorage.getItem(windowStoreKey.value);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { left?: unknown; top?: unknown; width?: unknown; height?: unknown };
-    if (
+    if (!raw) return { rect: null, maximized: false };
+    const parsed = JSON.parse(raw) as {
+      left?: unknown; top?: unknown; width?: unknown; height?: unknown; maximized?: unknown;
+    };
+    const rect =
       typeof parsed?.left === "number" &&
       typeof parsed?.top === "number" &&
       typeof parsed?.width === "number" &&
       typeof parsed?.height === "number"
-    ) {
-      return { left: parsed.left, top: parsed.top, width: parsed.width, height: parsed.height };
-    }
+        ? { left: parsed.left, top: parsed.top, width: parsed.width, height: parsed.height }
+        : null;
+    return { rect, maximized: parsed?.maximized === true };
   } catch {
     /* 脏数据当没存过 */
+    return { rect: null, maximized: false };
   }
-  return null;
+}
+
+/** 读回窗口几何；脏数据当没存过（兼容只记几何的旧数据） */
+function readWindowRect(): { left: number; top: number; width: number; height: number } | null {
+  return readWindowState().rect;
 }
 
 /**
@@ -1113,8 +1143,10 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :title="title"
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
+    :dock-count="dockCount"
     @restore="restoreFromDock"
     @close="koiClose"
+    @restore-all="restoreAllDocks"
   />
 </template>
 

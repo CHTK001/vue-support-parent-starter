@@ -5,9 +5,7 @@
         <div class="mc-lib__title">组件目录</div>
         <div class="mc-lib__hint">点击添加，添加后拖拽摆位置</div>
       </div>
-      <button class="mc-lib__close" title="收起目录" aria-label="收起目录" @click="emit('close')">
-        <el-icon :size="14"><Close /></el-icon>
-      </button>
+      <ReButton layout="square" size="mini" class="mc-lib__close" icon="Close" tip="收起目录" aria-label="收起目录" @click="emit('close')" />
     </div>
 
     <div class="mc-lib__body">
@@ -65,7 +63,6 @@ import { computed } from "vue";
 import {
   AlarmClock,
   CircleCheck,
-  Close,
   Coin,
   Collection,
   Connection,
@@ -89,6 +86,7 @@ import {
   type MonitorCardType,
 } from "./types";
 import { getMonitorCardRegistration, monitorCardCatalog } from "./registry";
+import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
   /** 已放置的卡片（用于计算「已加 N 张」与上限） */
