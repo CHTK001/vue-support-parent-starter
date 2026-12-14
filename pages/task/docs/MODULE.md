@@ -30,6 +30,7 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~任务派发页筛选/计数/详情抽屉/自动刷新/节点空态说明落地并截图复验~~（2026-12-14，证据：`D:\ch\验收报告\02-监控\任务派发页生产级验收\任务派发页生产级验收.md` 增强复验补充节 + `04-detail-drawer.png`/`03-seed-row.png`；探针 `temp/task-page-probe/probe-prod.mjs`）
+- ~~任务派发页筛选真点/关键词/暗色双验补测（34/35，业务全过）~~（2026-12-14，证据：同报告筛选/关键词/暗色补测节 + `04-filter-failed.png`/`05-keyword-empty.png`/`12-dark.png`/`result.json`，种子 `monitor-1797256843877-3`；探针 `temp/task-page-probe/probe-prod.mjs`）。
 
 ## 5. 任务：进行中
 
@@ -37,7 +38,7 @@
 
 ## 6. 任务：未完成
 
-- PENDING 暂停→恢复全链路、批量删除/取消、前端分页、暗色双验、scatter 真实集群发现、跨机远端派发未实测（原因见验收报告「未实测项」）。
+- PENDING 暂停→恢复全链路、批量删除/取消、前端分页、scatter 真实集群发现、跨机远端派发未实测（原因见验收报告「未实测项」；筛选/关键词/暗色已实测）。
 
 ## 7. 上下文说明（大任务后必更新）
 
