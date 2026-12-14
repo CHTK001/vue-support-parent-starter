@@ -6,7 +6,7 @@
  * <p>按 #436 结构重构的确认弹窗：60px 图标磁贴 + 标题 + 正文 + 双按钮等宽行，
  * danger 型用垃圾桶动画（盖掀起→文稿落入→桶身回弹），其余型换描边图标走同一
  * 入场/退场动画。颜色全部映射到 koi 令牌（--bg-container/--text 系/--border 系/
- * --status-*&#47;--brand-*），明暗随 html.dark 自动切换，不写死 hex。</p>
+ * --status 系/--brand 系），明暗随 html.dark 自动切换，不写死 hex。</p>
  *
  * <p>语义与 ElMessageBox 对齐：confirm 解析 true / 拒绝 false（由 msg.ts 层
  * 统一收口）；prompt 解析 { value }；alert 只渲染确认按钮。焦点陷阱（Tab 在

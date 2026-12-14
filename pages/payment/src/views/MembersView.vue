@@ -40,7 +40,14 @@ const SCOPE_OPTIONS = [
   { label: "指定商户", value: "MERCHANT" },
   { label: "指定商品", value: "PRODUCT" },
 ];
-const CHANNEL_TYPES = ["微信支付", "小程序支付", "钱包支付", "支付宝支付", "微信Web支付", "支付宝Web支付"];
+/** 渠道口径与后端枚举一致（WALLET/WECHAT/ALIPAY…），避免中文名与下单 channelType 对不上 */
+const CHANNEL_OPTIONS = [
+  { label: "钱包支付", value: "WALLET" },
+  { label: "微信支付", value: "WECHAT" },
+  { label: "支付宝支付", value: "ALIPAY" },
+  { label: "易支付", value: "EPAY" },
+  { label: "运营网关", value: "COMPOSITE" },
+];
 
 const loading = ref(false);
 const loadError = ref("");
@@ -216,7 +223,7 @@ async function removePlan(plan: MemberPlanVO): Promise<void> {
 /* ---------- 开通下单与支付收口 ---------- */
 const openMerchantId = ref<number | null>(null);
 const openUserId = ref<string>("");
-const openChannelType = ref("钱包支付");
+const openChannelType = ref("WALLET");
 const opening = ref(false);
 const lastOrder = ref<MemberOrderVO | null>(null);
 
@@ -489,7 +496,7 @@ onMounted(() => {
           <label class="members-field">
             <span>支付渠道</span>
             <el-select v-model="openChannelType" style="width: 160px" aria-label="支付渠道">
-              <el-option v-for="c in CHANNEL_TYPES" :key="c" :label="c" :value="c" />
+              <el-option v-for="c in CHANNEL_OPTIONS" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
           </label>
           <ReButton type="primary" :loading="opening" :disabled="!selectedPlan" @click="submitOpen">
@@ -605,7 +612,7 @@ onMounted(() => {
           <el-input v-model="planForm.scopeIds" placeholder="逗号分隔的商户/商品ID" maxlength="1024" />
         </el-form-item>
         <el-form-item label="支持渠道">
-          <el-input v-model="planForm.channelTypes" placeholder="逗号分隔渠道名，留空=全部渠道" maxlength="255" />
+          <el-input v-model="planForm.channelTypes" placeholder="逗号分隔渠道码（WALLET/WECHAT/ALIPAY），留空=全部渠道" maxlength="255" />
         </el-form-item>
         <el-form-item label="权益清单">
           <el-input v-model="planForm.benefits" type="textarea" :rows="3" placeholder="分号分隔，如 商品9折;优先客服" maxlength="1024" />

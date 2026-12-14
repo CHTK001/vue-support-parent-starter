@@ -24,6 +24,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~工具栏补 `user` 条目修复头像不渲染~~（2026-12-14，证据：`app.yaml` 的 `other.toolbar.items` 补 `key: user / visible: true`（原仅 `codecBadge` 一条，按注册表口径未列条目不渲染，与 monitor 壳同口径）；`git diff --check` 通过后重建产物 21:44:46，`dist` 含 `framework-5gTfVkIE.js` 复制文案，本机复验头像复制 8/8，报告 `04-系统/在线用户/在线用户.md` avatar-copy 段）
 
 ## 5. 任务：进行中
 

@@ -27,6 +27,7 @@
 ## 4. 任务：已完成
 
 - ~~在线用户统计与表格生产级浏览器验收~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md`，三段 43/43——chart 14/14（柱 7 根、峰值 50 次、指标切换与 hover/click）、table 14/14（展开搜索→无命中归 0→重置恢复→刷新）、batch 15/15（真实勾选→确认框→取消零 kick、单行确认框→取消零 kick）；同目录 13 张断言截图 + `results-*.json`）
+- ~~顶栏头像「复制个人信息」真实链路验收~~（2026-12-14，证据：同报告 avatar-copy 段 8/8（真实登录→下拉→真实点击→真实剪贴板读回且无令牌/内部标识泄漏→键盘聚焦环 `solid/2px`→应用主题链切暗色），`20/21/22-*.png` + `results-avatar-copy.json`（落盘脱敏）；同轮发现并修复 system 壳工具栏未声明 `user` 条目致头像不渲染，见应用壳 `docs/MODULE.md` §4）
 - ~~`RoleManage`/`MessageManage` 的 `el-button-group` 收敛~~（2026-12-14，证据：`rg "<el-button"` 在 `pages/system/src` 归零（`el-button-group` 已删）；`vue-tsc` 触及文件 0 新增错误）
 - ~~`ServerMonitor` 页头/卡片/JVM 弹窗 24 处裸 `<button>` 迁 `ReButton`~~（2026-12-14，证据：`rg "<button" ServerMonitor.vue` 归零；`layout="square" + icon + tip`，chip/primary 语义保留）
 - ~~monitor 子页普通动作裸按钮收口~~（2026-12-14，证据：`ServerDiagnosis`/`CacheMonitor`/`MonitorCardHost`/`MonitorCardCanvas`/`MonitorCardBoard`/`MonitorCardLibrary`/`CardBody`/`CustomDataCard`/`MonitorCardSettings` 的刷新、设置、移除、重试、去设置、组件目录、收起、复制、保存/取消已迁 `ReButton`；定向 `vue-tsc -p apps/vue-support-template-starter/tsconfig.json --noEmit` 无输出通过；monitor 目录剩余 15 处原生按钮均为页签导航、策略指标/流水线节点、分段选择等结构控件）

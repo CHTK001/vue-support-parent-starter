@@ -1537,6 +1537,7 @@ watch(group, () => {
   tableRef.value?.clearAllSelection()
   rememberGroups([group.value])
   if (viewMode.value !== 'table') void load(1)
+  else tableRef.value?.reload()
 })
 
 // 切回网格/列表时用最新检索条件补一次加载（表格期间可能改过条件）

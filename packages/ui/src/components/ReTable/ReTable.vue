@@ -4628,8 +4628,10 @@ watch(internalPage, (p, oldP) => {
   // 存档恢复期间不触发取数：恢复逻辑自己会 emit，首批取数也已经在 setup 期按
   // 恢复后的页码完成，这里再打一次就是"先取第 1 页再取第 2 页"的重复请求。
   if (isRestoringState) return;
-  if (!isRemote.value || !paginationCfg.value.autoReload) return;
+  // 本地模式也要回写 update:page：v-model:page 绑定的页面靠它同步页码，
+  // 否则方向键翻页内部动了、页面读到的还是旧值（探针实测：本地 ArrowRight 后 pageA 不变）。
   emit("update:page", p);
+  if (!isRemote.value || !paginationCfg.value.autoReload) return;
   void scheduleReload();
 });
 

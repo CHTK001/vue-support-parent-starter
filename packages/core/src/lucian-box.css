@@ -1,7 +1,7 @@
 /* Lucian MessageBox 样式（#436 结构适配，颜色全部映射到 koi 令牌）
    结构/动效数值按 #436 原样保留：图标磁贴 60px、圆角 18px、双按钮等宽 42px、
-   进场 scale .9→1、退场 .92、删除动画 1.25s。颜色走 --bg-*/--text-*/--border-*/
-   --status-*/--brand-*，明暗随 html.dark 自动切换。 */
+   进场 scale .9→1、退场 .92、删除动画 1.25s。颜色走 bg/text/border 系列令牌，
+   以及 status/brand 系列令牌，明暗随 html.dark 自动切换。 */
 .lucian-box-mask {
   position: fixed;
   inset: 0;

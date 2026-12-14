@@ -48,7 +48,9 @@ export const datalakeRoutes: RouteConfigsTable[] = [
     path: "/datalake/history",
     name: "DatalakeHistoryManage",
     component: () => import("../views/HistoryView.vue"),
-    meta: { title: "数据历史", icon: "Clock", showLink: true, keepAlive: true, rank: 6, isVisible: "1" },
+    // query 变化（pageNum/pageSize 等）不重挂载页面：宿主默认按 fullPath 作 key，
+    // 组件内分页状态会被重挂载洗回默认值（已实测「第 2 / 1 页」空表）。
+    meta: { title: "数据历史", icon: "Clock", showLink: true, keepAlive: true, rank: 6, isVisible: "1", reuseOnQueryChange: true },
   },
   {
     path: "/datalake/console",
