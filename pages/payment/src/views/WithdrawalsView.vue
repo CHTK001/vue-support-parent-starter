@@ -122,6 +122,21 @@ const SEARCH: ReTableSearchConfig = {
     },
   ],
 };
+/** 提现审批主表列定义（服务端分页 loader 供数，与原 element 子列逐列对齐） */
+const withdrawalColumns: ReTableColumn[] = [
+  { prop: "withdrawNo", label: "提现单号", slot: "withdrawNo", minWidth: 190, showOverflowTooltip: true },
+  { prop: "merchantName", label: "商户", slot: "merchantName", minWidth: 150, showOverflowTooltip: true },
+  { prop: "userName", label: "用户", slot: "userName", minWidth: 130, showOverflowTooltip: true },
+  { prop: "amount", label: "提现金额", slot: "amount", width: 120, align: "right" },
+  { prop: "accountName", label: "收款人", width: 110, showOverflowTooltip: true },
+  { prop: "bank", label: "银行", slot: "bank", minWidth: 150, showOverflowTooltip: true },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "operator", label: "审批人", slot: "operator", width: 110, showOverflowTooltip: true },
+  { prop: "approveTime", label: "审批时间", slot: "approveTime", width: 170 },
+  { prop: "createdAt", label: "申请时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 280, fixed: "right" },
+];
+
 const rows = ref<WalletWithdrawApproval[]>([]);
 /** 正在提交审批的行 id：资金审批必须防重复点击，同一行只允许一个在途请求。 */
 const approvingId = ref<number | null>(null);
@@ -526,7 +541,8 @@ async function submitOperate(): Promise<void> {
         v-model:page="pageNum"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50]"
-        engine="element"
+        :columns="withdrawalColumns"
+        row-key="id"
         class="pay-table"
         :toolbar="false"
         :search-default-collapsed="false"
@@ -547,114 +563,92 @@ async function submitOperate(): Promise<void> {
             @change="onStatusChange"
           />
         </template>
-        <el-table-column label="提现单号" min-width="190" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-popover
-              placement="right-start"
-              :width="360"
-              trigger="hover"
-              :show-after="120"
-              :hide-after="200"
-              popper-class="pay-withdraw-flow-popover"
-              :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
-            >
-              <template #reference>
-                <span class="pay-no pay-no--popover">{{ row.withdrawNo ?? "-" }}</span>
-              </template>
-              <div class="pay-withdraw-flow">
-                <div class="pay-toolbar">
-                  <span class="pay-toolbar-title">提现流程 · {{ row.withdrawNo ?? "-" }}</span>
-                </div>
-                <ReTimeline :items="flowItems(row)" size="small" mode="left" />
-              </div>
-            </el-popover>
-          </template>
-        </el-table-column>
-        <el-table-column label="商户" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.merchantName || "商户信息不可用" }}</template>
-        </el-table-column>
-        <el-table-column label="用户" min-width="130" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.userName || "用户信息不可用" }}</template>
-        </el-table-column>
-        <el-table-column label="提现金额" width="120" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount pay-amount--out">{{
-              fmtAmount(row.amount)
-            }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="收款人" width="110" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.accountName ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="银行" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }"
-            >{{ row.bankName ?? "-" }} {{ row.bankAccount ?? "" }}</template
+        <template #col-withdrawNo="{ row }">
+          <el-popover
+            placement="right-start"
+            :width="360"
+            trigger="hover"
+            :show-after="120"
+            :hide-after="200"
+            popper-class="pay-withdraw-flow-popover"
+            :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
           >
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <ReTag :type="statusTag(row.status)" size="small">
-              {{ enumLabel(WITHDRAW_APPROVAL_STATUSES, row.status) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="operator" label="审批人" width="110" show-overflow-tooltip>
-          <template #default="{ row }">{{ operatorLabel(row.operator) }}</template>
-        </el-table-column>
-        <el-table-column label="审批时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.approveTime) }}</template>
-        </el-table-column>
-        <el-table-column label="申请时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="280" fixed="right">
-          <template #default="{ row }">
+            <template #reference>
+              <span class="pay-no pay-no--popover">{{ (row as unknown as WalletWithdrawApproval).withdrawNo ?? "-" }}</span>
+            </template>
+            <div class="pay-withdraw-flow">
+              <div class="pay-toolbar">
+                <span class="pay-toolbar-title">提现流程 · {{ (row as unknown as WalletWithdrawApproval).withdrawNo ?? "-" }}</span>
+              </div>
+              <ReTimeline :items="flowItems(row as unknown as WalletWithdrawApproval)" size="small" mode="left" />
+            </div>
+          </el-popover>
+        </template>
+        <template #col-merchantName="{ row }">{{ (row as unknown as WalletWithdrawApproval).merchantName || "商户信息不可用" }}</template>
+        <template #col-userName="{ row }">{{ (row as unknown as WalletWithdrawApproval).userName || "用户信息不可用" }}</template>
+        <template #col-amount="{ row }">
+          <span class="pay-amount pay-amount--out">{{ fmtAmount((row as unknown as WalletWithdrawApproval).amount) }}</span>
+        </template>
+        <template #col-bank="{ row }">{{ (row as unknown as WalletWithdrawApproval).bankName ?? "-" }} {{ (row as unknown as WalletWithdrawApproval).bankAccount ?? "" }}</template>
+        <template #col-status="{ row }">
+          <ReTag :type="statusTag((row as unknown as WalletWithdrawApproval).status)" size="small">
+            {{ enumLabel(WITHDRAW_APPROVAL_STATUSES, (row as unknown as WalletWithdrawApproval).status) }}
+          </ReTag>
+        </template>
+        <template #col-operator="{ row }">{{ operatorLabel((row as unknown as WalletWithdrawApproval).operator) }}</template>
+        <template #col-approveTime="{ row }">{{ fmtTime((row as unknown as WalletWithdrawApproval).approveTime) }}</template>
+        <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as WalletWithdrawApproval).createdAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton
+            layout="square"
+            icon="View"
+            tip="详情"
+            aria-label="详情"
+            @click="openDetail(row as unknown as WalletWithdrawApproval)"
+          />
+          <template v-if="(row as unknown as WalletWithdrawApproval).status === 'PENDING'">
             <ReButton
               layout="square"
-              icon="View"
-              tip="详情"
-              @click="openDetail(row)"
+              type="success"
+              icon="Check"
+              tip="通过"
+              aria-label="通过"
+              :loading="approvingId === (row as unknown as WalletWithdrawApproval).id"
+              :disabled="approvingId !== null"
+              @click="onApprove(row as unknown as WalletWithdrawApproval)"
             />
-            <template v-if="row.status === 'PENDING'">
-              <ReButton
-                layout="square"
-                type="success"
-                icon="Check"
-                tip="通过"
-                :loading="approvingId === row.id"
-                :disabled="approvingId !== null"
-                @click="onApprove(row)"
-              />
-              <ReButton
-                layout="square"
-                type="danger"
-                icon="Close"
-                tip="拒绝"
-                :disabled="approvingId !== null"
-                @click="openOperate('reject', row)"
-              />
-            </template>
-            <template v-else-if="row.status === 'APPROVED'">
-              <ReButton
-                layout="square"
-                type="primary"
-                icon="CircleCheck"
-                tip="到账确认"
-                :disabled="approvingId !== null"
-                @click="openOperate('success', row)"
-              />
-              <ReButton
-                layout="square"
-                type="danger"
-                icon="CircleClose"
-                tip="提现失败"
-                :disabled="approvingId !== null"
-                @click="openOperate('fail', row)"
-              />
-            </template>
-            <span v-else class="pay-form-tip">无可执行操作</span>
+            <ReButton
+              layout="square"
+              type="danger"
+              icon="Close"
+              tip="拒绝"
+              aria-label="拒绝"
+              :disabled="approvingId !== null"
+              @click="openOperate('reject', row as unknown as WalletWithdrawApproval)"
+            />
           </template>
-        </el-table-column>
+          <template v-else-if="(row as unknown as WalletWithdrawApproval).status === 'APPROVED'">
+            <ReButton
+              layout="square"
+              type="primary"
+              icon="CircleCheck"
+              tip="到账确认"
+              aria-label="到账确认"
+              :disabled="approvingId !== null"
+              @click="openOperate('success', row as unknown as WalletWithdrawApproval)"
+            />
+            <ReButton
+              layout="square"
+              type="danger"
+              icon="CircleClose"
+              tip="提现失败"
+              aria-label="提现失败"
+              :disabled="approvingId !== null"
+              @click="openOperate('fail', row as unknown as WalletWithdrawApproval)"
+            />
+          </template>
+          <span v-else class="pay-form-tip">无可执行操作</span>
+        </template>
         <template #empty>
           <div class="pay-empty">暂无提现审批单</div>
         </template>
