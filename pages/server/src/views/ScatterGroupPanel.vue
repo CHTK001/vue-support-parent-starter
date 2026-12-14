@@ -12,6 +12,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import {
   getScatterStatus, getScatterMembersPage, getScatterPool, getScatterEvents, getScatterFaults, getScatterHealth, getScatterCluster,
   drainScatter, undrainScatter, setScatterStrategy, setScatterWeight,
@@ -796,6 +798,19 @@ function clusterHealthText(node: ScatterClusterNode): string {
   return "—";
 }
 
+/** ReTable 统一宽类型入口（与原 el-table 同一份集群节点数据，不做分页截断） */
+const clusterNodeRows = computed(() => (cluster.value?.nodes ?? []) as unknown as Array<Record<string, unknown>>);
+
+/** 跨节点聚合列定义与原 el-table 逐列对齐 */
+const clusterColumns = computed<ReTableColumn[]>(() => [
+  { prop: "nodeId", label: st("colNode"), minWidth: 170, showOverflowTooltip: true },
+  { prop: "address", label: st("colAddress"), slot: "address", minWidth: 140 },
+  { prop: "reach", label: st("colRole"), slot: "reach", width: 140 },
+  { prop: "health", label: st("clusterHealth"), slot: "health", width: 170 },
+  { prop: "forward", label: st("colBreakerForward"), slot: "forward", width: 180 },
+  { prop: "latency", label: st("clusterLatency"), slot: "latency", width: 110 },
+]);
+
 /** 服务池条目的悬停详情（serverId + 元数据摘要） */
 function instanceTie(instance: ScatterPoolInstance): string {
   const meta = instance.metadata ?? {};
@@ -1494,31 +1509,32 @@ async function applyWeight(): Promise<void> {
               </ReButton>
             </div>
             <div v-if="!cluster.enabled" class="sp-empty">{{ st("clusterDisabled") }}</div>
-            <el-table v-else :data="cluster.nodes" size="small" class="sp-table">
-              <el-table-column :label="st('colNode')" prop="nodeId" show-overflow-tooltip min-width="170" />
-              <el-table-column :label="st('colAddress')" min-width="140">
-                <template #default="{ row }">{{ row.host }}:{{ row.port }}</template>
-              </el-table-column>
-              <el-table-column :label="st('colRole')" width="140">
-                <template #default="{ row }">
-                  <span class="sp-tag" :class="{ 'is-self': row.self, 'is-seed': row.reach === 'unreachable' }">
-                    {{ clusterReachText(row) }}
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column :label="st('clusterHealth')" width="170">
-                <template #default="{ row }">{{ clusterHealthText(row) }}</template>
-              </el-table-column>
-              <el-table-column :label="st('colBreakerForward')" width="180">
-                <template #default="{ row }">
-                  <span v-if="row.reach === 'unreachable'" class="sp-warn" :title="row.error || ''">{{ row.error || "—" }}</span>
-                  <span v-else>{{ st("forwardedShort") }} {{ row.forwarded ?? 0 }} · {{ st("failedShort") }} {{ row.failed ?? 0 }} · {{ st("streamedShort") }} {{ row.streamed ?? 0 }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column :label="st('clusterLatency')" width="110">
-                <template #default="{ row }">{{ row.latencyMillis != null ? `${row.latencyMillis}ms` : "—" }}</template>
-              </el-table-column>
-            </el-table>
+            <ReTable
+              v-else
+              :data="clusterNodeRows"
+              :columns="clusterColumns"
+              :pagination="false"
+              :toolbar="false"
+              :virtual-scroll="true"
+              :layout-table="{ fill: false, height: 420 }"
+              :settings="{ border: true, size: 'small' }"
+              class="sp-table"
+              table-id="scatter-cluster-nodes"
+              :empty-text="st('empty')"
+            >
+              <template #col-address="{ row }">{{ (row as unknown as ScatterClusterNode).host }}:{{ (row as unknown as ScatterClusterNode).port }}</template>
+              <template #col-reach="{ row }">
+                <span class="sp-tag" :class="{ 'is-self': (row as unknown as ScatterClusterNode).self, 'is-seed': (row as unknown as ScatterClusterNode).reach === 'unreachable' }">
+                  {{ clusterReachText(row as unknown as ScatterClusterNode) }}
+                </span>
+              </template>
+              <template #col-health="{ row }">{{ clusterHealthText(row as unknown as ScatterClusterNode) }}</template>
+              <template #col-forward="{ row }">
+                <span v-if="(row as unknown as ScatterClusterNode).reach === 'unreachable'" class="sp-warn" :title="(row as unknown as ScatterClusterNode).error || ''">{{ (row as unknown as ScatterClusterNode).error || "—" }}</span>
+                <span v-else>{{ st("forwardedShort") }} {{ (row as unknown as ScatterClusterNode).forwarded ?? 0 }} · {{ st("failedShort") }} {{ (row as unknown as ScatterClusterNode).failed ?? 0 }} · {{ st("streamedShort") }} {{ (row as unknown as ScatterClusterNode).streamed ?? 0 }}</span>
+              </template>
+              <template #col-latency="{ row }">{{ (row as unknown as ScatterClusterNode).latencyMillis != null ? `${(row as unknown as ScatterClusterNode).latencyMillis}ms` : "—" }}</template>
+            </ReTable>
           </div>
 
           <div class="sp-grid">
