@@ -59,7 +59,6 @@
           <ReTable
             :data="callRows"
             :columns="callColumns"
-            engine="element"
             :loading="loading"
             :settings="{ border: false }"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
@@ -93,7 +92,6 @@
           <ReTable
             :data="nodeRows"
             :columns="nodeColumns"
-            engine="element"
             :loading="loading"
             :settings="{ border: false }"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"

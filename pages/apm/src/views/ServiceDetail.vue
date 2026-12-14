@@ -87,7 +87,6 @@
         <ReTable
           :data="instanceRows"
           :columns="instanceColumns"
-          engine="element"
           :loading="loading"
           :settings="{ border: false }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
@@ -129,7 +128,6 @@
         <ReTable
           :data="endpointRows"
           :columns="endpointColumns"
-          engine="element"
           :loading="endpointsLoading"
           :settings="{ border: false }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
