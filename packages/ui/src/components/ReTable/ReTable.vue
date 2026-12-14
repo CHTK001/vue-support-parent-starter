@@ -3260,6 +3260,20 @@ function skeletonCellWidth(col: ReTableColumn): number {
   return SKELETON_CELL_BASE;
 }
 
+/**
+ * 最后一列骨架单元格的上限宽（px）。
+ *
+ * <p>无确定宽的最后一列靠 `flexGrow` 占满剩余，长表上会拉成近一千像素的色块，
+ * 与其他短条不一致；给它一个上限（长文本列按 `minWidth` 走，再不超 320）。</p>
+ */
+function skeletonLastCellWidth(col: ReTableColumn): number {
+  const mw = typeof col.minWidth === "number" && Number.isFinite(col.minWidth) && col.minWidth > 0 ? col.minWidth : SKELETON_CELL_BASE;
+  return Math.min(320, Math.max(48, mw));
+}
+
+/** 骨架脉冲错峰延迟封顶（毫秒）：长表行多时避免相位回卷（周期 1.2s）。 */
+const SKELETON_STAGGER_CAP_MS = 600;
+
 /** 骨架行数按表体高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）；无确定高度时默认 4 行，钳制 [1, 20]。 */
 const skeletonRowCount = computed<number>(() => {
   const h = resolvedHeight.value ?? resolvedMaxHeight.value;
@@ -4295,10 +4309,10 @@ async function callLoader(
     if (cached) {
       // 缓存命中没有任何真实等待，按同步取数处理（minLoadingTime 开启时同样先出表格壳）
       await gateSyncLoading(startedAt, false);
-      // 命中时刻即落地时刻：requestedAt=本次发起、loadedAt=门闸后返回
-      cached.result.requestedAt = startedAt;
-      cached.result.loadedAt = nowMs();
-      return cached;
+      // 时间戳写在浅拷贝上：store 里的存档对象不被就地改写（下次命中仍是原始存档，
+      // records 同一性只要求 records 与 result 同属一次返回，拷贝后两者仍一致）。
+      const stamped: RePageResult = { ...cached.result, requestedAt: startedAt, loadedAt: nowMs() };
+      return { ...cached, result: stamped };
     }
   }
 
@@ -4416,11 +4430,25 @@ async function loadMoreForScroll(): Promise<void> {
   // 本地模式：不用取数，直接放出下一批切片
   if (!isRemote.value) {
     const gen = scrollGeneration;
+    // 与远程分支同口径的时间戳：发起时刻在推进切片前记，落地时刻在恢复选中后记。
+    // 本地分支此前不发 load-more，这里补发使逐批埋点在本地/远程口径一致。
+    const requestedAt = nowMs();
     scrollLoadingMore.value = true;
     try {
       scrollPage.value += 1;
       await nextTick();
       await restoreSelection();
+      if (gen !== scrollGeneration) return;
+      const size = currentPageSize.value;
+      const from = (scrollPage.value - 1) * size;
+      const to = Math.min(scrollPage.value * size, dataList.value?.length ?? 0);
+      emit("load-more", {
+        page: scrollPage.value,
+        records: (dataList.value ?? []).slice(from, to),
+        total: dataList.value?.length ?? 0,
+        requestedAt,
+        loadedAt: nowMs(),
+      });
     } finally {
       if (gen === scrollGeneration) scrollLoadingMore.value = false;
     }
@@ -4635,6 +4663,54 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * 表格级「全选当前页 / 取消当前页全选」（Ctrl/Cmd+A）。
+ *
+ * <p>与表头全选框同口径：作用域是当前激活表格的当前渲染页（{@link pagedRows}），
+ * 已全选时再次按下取消本页选中（跨页已选的记录保留）。引擎侧走各自的全选 API，
+ * 状态仍由 {@code onSelectionChange} 收口（vxe 编程式全选不派发 checkbox 事件，
+ * 故全选后需主动取勾选记录走同一出口）。</p>
+ */
+async function toggleSelectCurrentPageByShortcut(): Promise<void> {
+  if (!selectionEnabled.value && !batchSelectActive.value && !batchActionEnabled.value && !batchDeleteMode.value) return;
+  const rows = pagedRows.value ?? [];
+  if (!rows.length) return;
+  const allSelected = rows.every((row) => {
+    const key = String(row[props.rowKey] ?? "");
+    return key !== "" && !!selectedRowsMap.value[key];
+  });
+  const target = !allSelected;
+  if (useVxe.value) {
+    const table = vxeTableRef.value as unknown as
+      | {
+          setAllCheckboxRow?: (checked: boolean) => unknown;
+          getCheckboxRecords?: () => Array<Record<string, unknown>> | { records?: Array<Record<string, unknown>> };
+        }
+      | null;
+    table?.setAllCheckboxRow?.(target);
+    await nextTick();
+    const records = table?.getCheckboxRecords?.();
+    onSelectionChange(Array.isArray(records) ? records : records?.records ?? []);
+  } else {
+    const table = elTableRef.value as unknown as
+      | {
+          tableData?: Array<Record<string, unknown>>;
+          toggleAllSelection?: () => void;
+          toggleRowSelection?: (row: Record<string, unknown>, selected?: boolean) => void;
+        }
+      | null;
+    if (typeof table?.toggleAllSelection === "function") {
+      table.toggleAllSelection();
+    } else {
+      for (const row of rows) table?.toggleRowSelection?.(row, target);
+      onSelectionChange(rows.filter((row) => {
+        const key = String(row[props.rowKey] ?? "");
+        return key !== "" && !!selectedRowsMap.value[key];
+      }));
+    }
+  }
+}
+
+/**
  * 全局方向键处理。
  *
  * <p>只有「归属本表 + 快捷键开启 + 分页模式（非滚动分页）+ 有下一页」时才动作；
@@ -4644,6 +4720,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
  */
 function onShortcutKeydown(event: KeyboardEvent): void {
   if (!shortcutsEnabled.value || !ownsKeyboard.value) return;
+  // Ctrl/Cmd+A：选中当前页全部行（再次按下取消本页全选）。输入框里不拦截（全选文本是用户预期）。
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a") {
+    if (isEditableTarget(event.target)) return;
+    event.preventDefault();
+    void toggleSelectCurrentPageByShortcut();
+    return;
+  }
   if (!paginationCfg.value.enable || isScrollPaging.value) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
   if (isEditableTarget(event.target)) return;
@@ -7273,9 +7356,9 @@ const iconSelect = Select;
                 :key="col.prop || col.label"
                 class="re-table__skeleton-cell"
                 :style="{
-                  width: `${skeletonCellWidth(col)}px`,
-                  flexGrow: ci === visibleColumns.length - 1 ? 1 : 0,
-                  animationDelay: `${ri * 60}ms`,
+                  width: `${ci === visibleColumns.length - 1 ? skeletonLastCellWidth(col) : skeletonCellWidth(col)}px`,
+                  flexGrow: 0,
+                  animationDelay: `${Math.min((ri - 1) * 60, SKELETON_STAGGER_CAP_MS)}ms`,
                 }"
               />
             </div>
@@ -7537,9 +7620,9 @@ const iconSelect = Select;
                 :key="col.prop || col.label"
                 class="re-table__skeleton-cell"
                 :style="{
-                  width: `${skeletonCellWidth(col)}px`,
-                  flexGrow: ci === visibleColumns.length - 1 ? 1 : 0,
-                  animationDelay: `${ri * 60}ms`,
+                  width: `${ci === visibleColumns.length - 1 ? skeletonLastCellWidth(col) : skeletonCellWidth(col)}px`,
+                  flexGrow: 0,
+                  animationDelay: `${Math.min((ri - 1) * 60, SKELETON_STAGGER_CAP_MS)}ms`,
                 }"
               />
             </div>

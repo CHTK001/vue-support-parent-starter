@@ -140,7 +140,10 @@ const {
   preset: orderPreset,
   options: orderPresetOptions,
   visible: orderColumnVisible,
-} = useColumnPreset("payment:orders:column-preset", ORDER_COLUMN_PRESETS);
+} = useColumnPreset("payment:orders:column-preset", ORDER_COLUMN_PRESETS, {
+  narrowDefaultValue: "service",
+  narrowMaxWidth: 600,
+});
 
 /** ReFlowGraph 体积较大（含 Three.js 2.5D 内核），抽屉打开时才异步加载 */
 const ReFlowGraph = defineAsyncComponent({
@@ -583,6 +586,26 @@ function statusTag(status: string): TagType {
   return ORDER_STATE_TAG[status] ?? "info";
 }
 
+/** 状态次级文案：列表/详情共用，避免只看标签猜来源与时点 */
+function statusSubText(row: OrderVO): string {
+  if (row.status === "CANCELLED") {
+    return `${cancelTypeLabel(row)} · ${fmtTime(row.cancelTime ?? row.updatedAt)}`;
+  }
+  if (isPartialRefund(row)) return "部分退款后";
+  if (hasRefund(row)) return `退款完成 ${fmtTime(row.refundTime)}`;
+  if (row.status === "PAID" || row.status === "COMPLETED") {
+    return row.payTime ? `支付完成 ${fmtTime(row.payTime)}` : "";
+  }
+  if (isPendingCountdown(row)) return `到期 ${fmtTime(row.expireTime)}`;
+  return "";
+}
+
+/** 行点击开详情：按钮/链接区域已 stop，避免双触发 */
+function onOrderRowClick(row: Record<string, unknown>): void {
+  const order = row as unknown as OrderVO;
+  if (order?.id != null) void openDetail(order);
+}
+
 // ---------- 详情与日志 ----------
 const detailVisible = ref(false);
 const detailRow = ref<OrderVO | null>(null);
@@ -1018,6 +1041,7 @@ function onCommand(command: string, row: OrderVO): void {
           @search="load(1)"
           @search-reset="onSearchReset"
           @load="onRowsLoaded"
+          @row-click="onOrderRowClick"
         >
           <!-- 订单状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
           <template #search-nav>
@@ -1115,6 +1139,7 @@ function onCommand(command: string, row: OrderVO): void {
                       <ReTag :type="statusTag(row.status)" size="small">
                         {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
                       </ReTag>
+                      <span v-if="statusSubText(row)" class="pay-status-sub">{{ statusSubText(row) }}</span>
                     </ElDescriptionsItem>
                     <ElDescriptionsItem label="支付开始">{{ fmtTime(row.payTime) }}</ElDescriptionsItem>
                     <ElDescriptionsItem label="完成">{{ fmtTime(row.completeTime) }}</ElDescriptionsItem>
@@ -1226,16 +1251,19 @@ function onCommand(command: string, row: OrderVO): void {
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <template v-if="row.status === 'CANCELLED'">
-                <el-tooltip placement="top" :content="cancelTip(row)">
-                  <ReTag type="warning" size="small">{{
-                    cancelTypeLabel(row)
-                  }}</ReTag>
-                </el-tooltip>
-              </template>
-              <ReTag v-else :type="statusTag(row.status)" size="small">
-                {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
-              </ReTag>
+              <div class="pay-status-cell">
+                <template v-if="row.status === 'CANCELLED'">
+                  <el-tooltip placement="top" :content="cancelTip(row)">
+                    <ReTag type="warning" size="small">{{
+                      cancelTypeLabel(row)
+                    }}</ReTag>
+                  </el-tooltip>
+                </template>
+                <ReTag v-else :type="statusTag(row.status)" size="small">
+                  {{ displayStatusText(row.statusDesc, row.status, ORDER_STATES) }}
+                </ReTag>
+                <span v-if="statusSubText(row)" class="pay-status-sub">{{ statusSubText(row) }}</span>
+              </div>
             </template>
           </el-table-column>
           <el-table-column
@@ -1419,6 +1447,7 @@ function onCommand(command: string, row: OrderVO): void {
             <ReTag :type="statusTag(detailRow.status)" size="small">
               {{ displayStatusText(detailRow.statusDesc, detailRow.status, ORDER_STATES) }}
             </ReTag>
+            <span v-if="statusSubText(detailRow)" class="pay-status-sub">{{ statusSubText(detailRow) }}</span>
           </ElDescriptionsItem>
           <ElDescriptionsItem label="商品摘要" :span="2">{{
             detailRow.subject ?? "-"

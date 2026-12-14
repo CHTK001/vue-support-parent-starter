@@ -624,6 +624,9 @@ import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReFormItem, ReAlert } f
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import RePagination from "@repo/ui/re-pagination";
+import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
+import ReInputNumber from "@repo/ui/re-input-number";
 
 /** 排序字段：name 名称 / size 大小 / lastModified 修改时间 */
 type SortKey = "name" | "size" | "lastModified";
@@ -2502,6 +2505,27 @@ async function smartDownload(keys: string[]): Promise<void> {
     message.warning("请先选择对象");
     return;
   }
+  // 存在性前置：失效项先摘掉再下载（与 filterExisting 同口径）。
+  // 探测本身失败不冒充不存在，交给真实下载报错，避免误杀可用对象。
+  const checks = await Promise.all(
+    keys.map(async (k) => {
+      try {
+        return await existObject(bucket.value, k);
+      } catch {
+        return true;
+      }
+    }),
+  );
+  const aliveKeys = keys.filter((_, i) => checks[i]);
+  if (aliveKeys.length === 0) {
+    message.warning("所选对象在存储里已不存在，请刷新后重新选择");
+    await loadObjects();
+    return;
+  }
+  if (aliveKeys.length < keys.length) {
+    message.warning(`${keys.length - aliveKeys.length} 项已不存在，已跳过`);
+  }
+  keys = aliveKeys;
   if (keys.length === 1) {
     const only = keys[0];
     const onlyObj = objects.value.find((o) => fullKey(o.name) === only);
@@ -4670,6 +4694,34 @@ const previewTitle = computed(() => {
   return previewName.value;
 });
 
+/** 顶层预览导航池：当前可见顺序里的可预览文件，目录与压缩包结构层不参与切换 */
+const previewNavItems = computed(() =>
+  sortedObjects.value.filter((o) => !o.directory && isPreviewable(o.name)),
+);
+const previewNavIndex = computed(() => {
+  const byKey = previewNavItems.value.findIndex(
+    (o) => fullKey(o.name) === previewKey.value,
+  );
+  if (byKey >= 0) return byKey;
+  return previewNavItems.value.findIndex((o) => o.name === previewName.value);
+});
+const previewHasPrev = computed(() => previewNavIndex.value > 0);
+const previewHasNext = computed(
+  () => previewNavIndex.value >= 0 && previewNavIndex.value < previewNavItems.value.length - 1,
+);
+const previewNavText = computed(() =>
+  previewNavIndex.value < 0
+    ? ""
+    : `${previewNavIndex.value + 1} / ${previewNavItems.value.length}`,
+);
+
+function stepPreview(delta: 1 | -1): void {
+  if (previewInnerPath.value) return;
+  const target = previewNavItems.value[previewNavIndex.value + delta];
+  if (!target) return;
+  void openPreview(target);
+}
+
 
 async function openPreview(row: StorageObject, key?: string): Promise<void> {
   // 开关门禁必须在最前面：预览被关闭时既不能打开预览弹框，
@@ -5201,6 +5253,20 @@ function onOfficeError(payload?: { noFallback?: boolean; reason?: string; channe
 function onPreviewKeydown(e: KeyboardEvent): void {
   const tag = (e.target as HTMLElement)?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.key === "ArrowLeft") {
+    if (previewHasPrev.value) {
+      e.preventDefault();
+      stepPreview(-1);
+    }
+    return;
+  }
+  if (e.key === "ArrowRight") {
+    if (previewHasNext.value) {
+      e.preventDefault();
+      stepPreview(1);
+    }
+    return;
+  }
   if (e.key === "Escape") {
     if (document.fullscreenElement) {
       e.preventDefault();
@@ -6519,11 +6585,11 @@ onUnmounted(() => {
             <h3 class="fs-admin__title">系统配置</h3>
             <p class="fs-admin__subtitle">管理员设置 · 保存后立即生效</p>
           </div>
-          <el-input
+          <ReInput
             v-model="adminSearch"
             class="fs-admin__search"
             placeholder="搜索设置项..."
-            :prefix-icon="Search"
+            prefix-icon="Search"
             clearable
           />
         </div>
@@ -6593,7 +6659,7 @@ onUnmounted(() => {
             <!-- 三方 URL 预览：能力由后台 SPI 枚举，显式选择后才生效（不是开关） -->
             <div v-if="admHitAny(ADMIN_FILE_ITEM_TERMS.thirdUrlPreview)" class="fs-admin__field">
               <span class="fs-admin__label fs-admin__label--field">三方 URL 预览</span>
-              <el-select v-model="adminForm.thirdUrlPreview" class="fs-admin__select" popper-class="fs-admin-select-popper">
+              <ReSelect v-model="adminForm.thirdUrlPreview" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Link /></el-icon></template>
                 <ReOption
                   v-for="opt in urlPreviewerOptions"
@@ -6606,7 +6672,7 @@ onUnmounted(() => {
                     <span class="fs-admin__optdesc">{{ opt.description }}</span>
                   </span>
                 </ReOption>
-              </el-select>
+              </ReSelect>
               <p class="fs-admin__hint">
                 由文件服务按选中的能力拉取外部地址内容并预览（?url= 需传 base64 编码后的地址）。
               </p>
@@ -6706,7 +6772,7 @@ onUnmounted(() => {
 
               <div v-if="admHitAny(ADMIN_LAYOUT_ITEM_TERMS.ttl)" class="fs-admin__field">
                 <span class="fs-admin__label fs-admin__label--field">链接默认有效期</span>
-                <el-input
+                <ReInput
                   v-model="adminForm.oneTimeTtlMinutes"
                   placeholder="分钟，留空表示不修改"
                   clearable
@@ -6715,7 +6781,7 @@ onUnmounted(() => {
                   <template #suffix>
                     <span v-if="adminForm.oneTimeTtlMinutes.trim()" class="fs-admin__unit">分钟 · 留空表示不修改</span>
                   </template>
-                </el-input>
+                </ReInput>
               </div>
             </div>
           </section>
@@ -6726,7 +6792,7 @@ onUnmounted(() => {
 
             <div v-if="admHitAny(ADMIN_FILTER_ITEM_TERMS.imageFilter)" class="fs-admin__field fs-admin__field--wide">
               <span class="fs-admin__label fs-admin__label--field">图片滤镜</span>
-              <el-select v-model="adminForm.imageFilter" class="fs-admin__select" popper-class="fs-admin-select-popper">
+              <ReSelect v-model="adminForm.imageFilter" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Picture /></el-icon></template>
                 <ReOption v-for="opt in imageFilterOptions" :key="opt.value" :value="opt.value" :label="opt.label">
                   <span class="fs-admin__optiontext">
@@ -6736,7 +6802,7 @@ onUnmounted(() => {
                     <span v-else class="fs-admin__optdesc">原图，不处理</span>
                   </span>
                 </ReOption>
-              </el-select>
+              </ReSelect>
               <p class="fs-admin__hint">
                 选项来自后台 ImageFilter SPI；选中的滤镜对每张图片生效，不需要再打开「全局滤镜链」。
               </p>
@@ -6745,12 +6811,15 @@ onUnmounted(() => {
               </p>
               <ReButton
                 v-if="imageFilterLoadFailed"
+                layout="square"
                 class="fs-admin__retry"
-                text
                 type="primary"
+                icon="Refresh"
+                tip="重新加载能力"
+                aria-label="重新加载能力"
                 :loading="capabilitiesLoading"
                 @click="loadCapabilities"
-              >重新加载能力</ReButton>
+              />
             </div>
           </section>
 
@@ -6760,7 +6829,7 @@ onUnmounted(() => {
 
             <div v-if="admHitAny(ADMIN_IMAGE_ITEM_TERMS.caps)" class="fs-admin__field fs-admin__field--wide">
               <span class="fs-admin__label fs-admin__label--field">URL 参数能力</span>
-              <el-select v-model="adminForm.fileSettingKey" class="fs-admin__select" popper-class="fs-admin-select-popper">
+              <ReSelect v-model="adminForm.fileSettingKey" class="fs-admin__select" popper-class="fs-admin-select-popper">
                 <template #prefix><el-icon><Link /></el-icon></template>
                 <ReOption
                   v-for="opt in urlParamSettingOptions"
@@ -6773,7 +6842,7 @@ onUnmounted(() => {
                     <span v-if="opt.description" class="fs-admin__optdesc">{{ opt.description }}</span>
                   </span>
                 </ReOption>
-              </el-select>
+              </ReSelect>
               <div class="fs-admin__caps">
                 <span v-if="capabilitiesLoading" class="fs-admin__cap fs-admin__cap--muted">加载中…</span>
                 <span v-else-if="capabilitiesFailed" class="fs-admin__cap fs-admin__cap--muted">能力接口不可用</span>
@@ -6858,9 +6927,9 @@ onUnmounted(() => {
             <div class="fs-admin__group">水印与安全</div>
             <div v-if="admHitAny(ADMIN_SECURITY_ITEM_TERMS.watermark)" class="fs-admin__field">
               <span class="fs-admin__label fs-admin__label--field">水印文字</span>
-              <el-input v-model="adminForm.watermark" placeholder="如：内部资料" clearable>
+              <ReInput v-model="adminForm.watermark" placeholder="如：内部资料" clearable>
                 <template #prefix><el-icon><Stamp /></el-icon></template>
-              </el-input>
+              </ReInput>
               <p class="fs-admin__hint">叠加到图片/文档预览上；留空表示不加水印。</p>
             </div>
             <div v-if="admHitAny(ADMIN_SECURITY_ITEM_TERMS.pathGuard)" class="fs-admin__field">
@@ -6885,7 +6954,7 @@ onUnmounted(() => {
             <div class="fs-admin__group">管理员令牌</div>
             <div class="fs-admin__field">
               <span class="fs-admin__label fs-admin__label--field">访问令牌</span>
-              <el-input
+              <ReInput
                 v-model="adminToken"
                 type="password"
                 show-password
@@ -6899,7 +6968,7 @@ onUnmounted(() => {
                     @click="copyAdminToken"
                   ><CopyDocument /></el-icon>
                 </template>
-              </el-input>
+              </ReInput>
               <p class="fs-admin__hint">用于 API 鉴权，请妥善保管；服务重启后会重新生成，旧令牌立即失效。</p>
             </div>
           </section>
@@ -6951,7 +7020,7 @@ onUnmounted(() => {
         </p>
         <el-form label-width="88px" @submit.prevent>
           <ReFormItem label="后端接口">
-            <el-input
+            <ReInput
               v-model="connApiBase"
               data-testid="fs-conn-api"
               placeholder="如 http://cancon.hpccube.com:8082，留空 = 同源"
@@ -6960,7 +7029,7 @@ onUnmounted(() => {
             />
           </ReFormItem>
           <ReFormItem label="文件服务">
-            <el-input
+            <ReInput
               v-model="connServer"
               data-testid="fs-conn-server"
               placeholder="留空 = 使用后端下发地址"
@@ -6970,7 +7039,7 @@ onUnmounted(() => {
             />
           </ReFormItem>
           <ReFormItem label="存储桶">
-            <el-input
+            <ReInput
               v-model="connBucket"
               data-testid="fs-conn-bucket"
               placeholder="如 local"
@@ -7291,15 +7360,15 @@ onUnmounted(() => {
         </ReFormItem>
         <ReFormItem v-if="oneTimeType === 'expiry'" label="过期时间">
           <div style="display:flex;gap:8px;align-items:center;width:100%">
-            <el-input-number v-model="oneTimeExpiry" :min="10" :step="10" :controls="false" style="width:120px" />
+            <ReInputNumber v-model="oneTimeExpiry" :min="10" :step="10" :controls="false" style="width:120px" />
             <span class="fs-expiry-unit">秒</span>
-            <el-select v-model="oneTimeExpiry" placeholder="快捷选择" style="flex:1">
+            <ReSelect v-model="oneTimeExpiry" placeholder="快捷选择" style="flex:1">
               <ReOption v-for="opt in oneTimeExpiryOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
-            </el-select>
+            </ReSelect>
           </div>
         </ReFormItem>
         <ReFormItem label="链接">
-          <el-input v-model="oneTimeLink" placeholder="点击下方按钮生成" readonly :disabled="!oneTimeLink" />
+          <ReInput v-model="oneTimeLink" placeholder="点击下方按钮生成" readonly :disabled="!oneTimeLink" />
         </ReFormItem>
       </el-form>
       <template #footer>
@@ -7321,7 +7390,7 @@ onUnmounted(() => {
     >
       <el-form label-width="80px">
         <ReFormItem label="过期时间">
-          <el-input
+          <ReInput
             v-model="quickExpiryInput"
             placeholder="如 30s / 15m / 2h / 7d，或纯数字秒"
             clearable
@@ -7329,7 +7398,7 @@ onUnmounted(() => {
           />
         </ReFormItem>
         <ReFormItem label="链接">
-          <el-input v-model="quickExpiryResult" placeholder="填好过期时间后点生成" readonly :disabled="!quickExpiryResult" />
+          <ReInput v-model="quickExpiryResult" placeholder="填好过期时间后点生成" readonly :disabled="!quickExpiryResult" />
         </ReFormItem>
       </el-form>
       <p class="fs-admin__tip">支持 s/m/h/d 单位，最长 30 天；有效期内可多次访问，到期自动失效</p>
@@ -7526,6 +7595,14 @@ onUnmounted(() => {
             <ReButton layout="square" icon="ArrowLeft" tip="返回压缩包" aria-label="返回压缩包" @click="backToArchive" />
             <span class="fs-preview__inner-path" :title="previewInnerPath">{{ previewInnerPath }}</span>
           </div>
+          <div
+            v-else-if="!previewError && previewNavItems.length > 1 && previewNavIndex >= 0"
+            class="fs-preview__nav-bar"
+          >
+            <ReButton layout="square" icon="ArrowLeft" tip="上一张" aria-label="上一张" :disabled="!previewHasPrev" @click="stepPreview(-1)" />
+            <span class="fs-preview__nav-count">{{ previewNavText }}</span>
+            <ReButton layout="square" icon="ArrowRight" tip="下一张" aria-label="下一张" :disabled="!previewHasNext" @click="stepPreview(1)" />
+          </div>
           <!-- 压缩包结构面板（ArchivePreviewPanel）已拆到第一层弹层 fs-archive-dlg：
                本层只放包内条目 / 普通文件的内容链路，分支从 OFF/自研兜底起。 -->
           <!-- OFF：file-viewer renderer-3d 未登记，保留通用 3D 面板只接 OFF -->
@@ -7712,7 +7789,7 @@ onUnmounted(() => {
   justify-content: center;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   color: var(--el-text-color-secondary);
   cursor: pointer;
   transition: color var(--el-transition-duration, 0.2s), border-color var(--el-transition-duration, 0.2s);
@@ -7768,7 +7845,7 @@ onUnmounted(() => {
   padding: 10px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-xl, 16px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   overflow-y: auto;
 }
 
@@ -7833,7 +7910,7 @@ onUnmounted(() => {
   padding: 14px 16px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-xl, 16px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   overflow: hidden;
 }
 
@@ -7982,7 +8059,7 @@ onUnmounted(() => {
   padding: 0;
   border: 1px solid var(--el-border-color);
   border-radius: var(--el-radius-sm, 6px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   font-family: inherit;
   font-size: 12px;
@@ -8000,14 +8077,14 @@ onUnmounted(() => {
 .fs-insp__btn.is-primary {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary);
-  color: var(--text-inverse, var(--el-color-white, #fff));
+  color: var(--text-inverse);
   font-weight: 600;
 }
 
 .fs-insp__btn.is-primary:hover {
   border-color: var(--el-color-primary-light-3);
   background: var(--el-color-primary-light-3);
-  color: var(--text-inverse, var(--el-color-white, #fff));
+  color: var(--text-inverse);
 }
 
 .fs-insp__multi {
@@ -8134,7 +8211,7 @@ onUnmounted(() => {
   padding: 0 14px;
   border: 1px solid var(--el-border-color);
   border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   font-size: 13px;
   font-weight: 500;
@@ -8182,7 +8259,7 @@ onUnmounted(() => {
   padding: 0 12px;
   border: 1px solid var(--el-border-color);
   border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   color: var(--el-text-color-regular);
   font-size: 12px;
   font-family: inherit;
@@ -8246,7 +8323,7 @@ onUnmounted(() => {
   z-index: 5;
   padding-top: 8px;
   padding-bottom: 8px;
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   border-bottom: 1px solid var(--el-border-color-lighter);
   font-size: 12px;
   font-weight: 600;
@@ -8349,7 +8426,7 @@ onUnmounted(() => {
   padding: 20px 12px 14px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-lg, 12px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   cursor: pointer;
   user-select: none;
   transition: border-color var(--el-transition-duration, 0.2s), box-shadow var(--el-transition-duration, 0.2s), transform var(--el-transition-duration, 0.2s);
@@ -8567,7 +8644,7 @@ onUnmounted(() => {
   padding: 12px 14px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-lg, 12px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
 }
 
 .fs-link-row__icon {
@@ -8629,11 +8706,11 @@ onUnmounted(() => {
 .fs-recycle-head-title {
   font-size: 15px;
   font-weight: 700;
-  color: var(--text-primary, var(--el-text-color-primary, #303133));
+  color: var(--text-primary);
 }
 .fs-recycle-head-sub {
   font-size: 12px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary);
   flex: 1;
   min-width: 0;
 }
@@ -8648,17 +8725,17 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding-bottom: 6px;
-  border-bottom: 1px dashed var(--border-subtle, var(--el-border-color-lighter, #e8ebf0));
+  border-bottom: 1px dashed var(--border-subtle);
 }
 .fs-recycle-group-name {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-secondary, var(--el-text-color-secondary, #606266));
+  color: var(--text-secondary);
 }
 .fs-recycle-group-cnt {
   font-size: 11px;
-  color: var(--text-tertiary, #a8abb2);
-  background: var(--bg-subtle, #f4f4f5);
+  color: var(--text-tertiary);
+  background: var(--bg-subtle);
   border-radius: 999px;
   padding: 0 8px;
   line-height: 1.8;
@@ -8674,13 +8751,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border: 1px solid var(--border-subtle, var(--el-border-color-lighter, #eef0f3));
+  border: 1px solid var(--border-subtle);
   border-radius: var(--el-radius-md, 10px);
-  background: var(--bg-container, #fff);
+  background: var(--bg-container);
   transition: border-color var(--el-transition-duration, 0.2s), box-shadow var(--el-transition-duration, 0.2s);
 }
 .fs-recycle-row:hover {
-  border-color: var(--el-color-primary-light-7, #b3d8ff);
+  border-color: var(--el-color-primary-light-7);
   box-shadow: var(--shadow-sm);
 }
 .fs-recycle-ic {
@@ -8691,7 +8768,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: var(--bg-subtle, #f4f4f5);
+  background: var(--bg-subtle);
   filter: grayscale(0.4);
   opacity: 0.85;
 }
@@ -8708,14 +8785,14 @@ onUnmounted(() => {
 .fs-recycle-name {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-primary, var(--el-text-color-primary, #303133));
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .fs-recycle-meta {
   font-size: 11px;
-  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8790,6 +8867,27 @@ onUnmounted(() => {
   border: 1px solid var(--el-border-color-lighter);
   border-radius: var(--el-radius-md, 8px);
   background: var(--el-bg-color);
+}
+
+/* 顶层预览上一项/下一项：沿用当前列表顺序，只在内容弹层内切换，不改变包内条目路径 */
+.fs-preview__nav-bar {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-bg-color);
+}
+
+.fs-preview__nav-count {
+  min-width: 56px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .fs-preview__inner-path {
@@ -8887,7 +8985,7 @@ onUnmounted(() => {
   background:
     radial-gradient(
       ellipse at center,
-      color-mix(in srgb, var(--el-color-danger, #f56c6c) 6%, transparent) 0%,
+      color-mix(in srgb, var(--el-color-danger) 6%, transparent) 0%,
       transparent 70%
     );
 }
@@ -8903,7 +9001,7 @@ onUnmounted(() => {
 
 .fs-preview__loading-text {
   font-size: 13px;
-  color: var(--el-color-primary, #409eff);
+  color: var(--el-color-primary);
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   letter-spacing: 0.5px;
   animation: pulse-glow 2s ease-in-out infinite;
@@ -8911,16 +9009,16 @@ onUnmounted(() => {
 
 @keyframes pulse-glow {
   0%, 100% { opacity: 0.5; text-shadow: none; }
-  50% { opacity: 1; text-shadow: 0 0 8px var(--el-color-primary, #409eff); }
+  50% { opacity: 1; text-shadow: 0 0 8px var(--el-color-primary); }
 }
 
 .sk {
   border-radius: 6px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--el-color-primary, #409eff) 8%, var(--el-fill-color-light)) 25%,
-    color-mix(in srgb, var(--el-color-primary, #409eff) 18%, var(--el-fill-color)) 50%,
-    color-mix(in srgb, var(--el-color-primary, #409eff) 8%, var(--el-fill-color-light)) 75%
+    color-mix(in srgb, var(--el-color-primary) 8%, var(--el-fill-color-light)) 25%,
+    color-mix(in srgb, var(--el-color-primary) 18%, var(--el-fill-color)) 50%,
+    color-mix(in srgb, var(--el-color-primary) 8%, var(--el-fill-color-light)) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
@@ -9994,7 +10092,7 @@ onUnmounted(() => {
   padding: 0 10px;
   border: 1px solid var(--el-border-color);
   border-radius: var(--el-radius-full, 9999px);
-  background: var(--el-fill-color-blank, #fff);
+  background: var(--el-fill-color-blank);
   transition: border-color var(--el-transition-duration, 0.2s);
 }
 
@@ -10820,7 +10918,7 @@ onUnmounted(() => {
   padding: 2px 8px;
   border: 1px solid var(--el-color-primary);
   border-radius: var(--el-radius-sm, 6px);
-  background: var(--el-bg-color, #fff);
+  background: var(--el-bg-color);
   color: var(--el-text-color-primary);
   font: inherit;
   outline: none;

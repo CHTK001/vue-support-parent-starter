@@ -136,11 +136,12 @@ export function importSSHConfigText(text: string): { imported: number; skipped: 
     })
   }
 
-  if (nextHosts.length !== sshHosts.value.length) {
+  const imported = nextHosts.length - sshHosts.value.length
+  if (imported > 0) {
     sshHosts.value = nextHosts
     persistHosts(nextHosts)
   }
-  return { imported: nextHosts.length - sshHosts.value.length + skipped - skipped + (nextHosts.length - sshHosts.value.length ? 0 : 0), skipped }
+  return { imported, skipped }
 }
 
 export function updateHost(id: string, updates: Partial<SSHHost>): void {

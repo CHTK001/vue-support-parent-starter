@@ -536,6 +536,15 @@ export interface ScatterHealth {
   roundAgeMillis: number;
   memberCount: number;
   syncFailures: number;
+  checks?: ScatterHealthCheck[];
+}
+
+/** 健康结构化检查项（后端 checks，老客户端忽略） */
+export interface ScatterHealthCheck {
+  name: string;
+  passed: boolean;
+  status: string;
+  message: string;
 }
 
 /** 生效配置（只读；令牌只回显是否启用） */
@@ -659,12 +668,16 @@ export interface ScatterMembersPage {
 export const getScatterMembersPage = (params?: {
   keyword?: string;
   protocol?: string;
+  sort?: string;
+  order?: string;
   page?: number;
   pageSize?: number;
 }) => {
   const query = new URLSearchParams();
   if (params?.keyword) query.set("keyword", params.keyword);
   if (params?.protocol) query.set("protocol", params.protocol);
+  if (params?.sort) query.set("sort", params.sort);
+  if (params?.order) query.set("order", params.order);
   if (params?.page != null) query.set("page", String(params.page));
   if (params?.pageSize != null) query.set("pageSize", String(params.pageSize));
   const qs = query.toString();

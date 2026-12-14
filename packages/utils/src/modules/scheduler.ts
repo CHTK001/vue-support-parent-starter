@@ -28,15 +28,27 @@ const hasIdleCallback = typeof requestIdleCallback === "function";
  */
 export function yieldToMain(): Promise<void> {
   return new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      resolve();
+    };
+    // rAF 在后台页/无头环境可能长期不触发：100ms 后用宏任务兜底，避免整批数据卡在让帧这一步。
+    const fallback = setTimeout(finish, 100);
     if (typeof requestAnimationFrame === "function") {
       requestAnimationFrame(() => {
         // 再排一个宏任务：rAF 回调本身在「渲染前」执行，
         // 直接 resolve 的话这一帧的动画还没画出去。
-        setTimeout(resolve, 0);
+        setTimeout(() => {
+          clearTimeout(fallback);
+          finish();
+        }, 0);
       });
       return;
     }
-    setTimeout(resolve, 0);
+    clearTimeout(fallback);
+    setTimeout(finish, 0);
   });
 }
 

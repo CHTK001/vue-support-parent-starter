@@ -72,7 +72,11 @@ type ScatterKey =
   | "skipRouteMiss" | "skipCircuitOpen" | "skipDrained" | "skipUnknown"
   | "clusterTitle" | "clusterDisabled" | "clusterRefresh" | "clusterTotals" | "clusterUnreachable"
   | "clusterReachLocal" | "clusterReachRemote" | "clusterReachUnreachable" | "clusterHealth" | "clusterLatency"
-  | "frameUnknown" | "frameAuthFail" | "frameRejected" | "frameDiscRateLimited";
+  | "frameUnknown" | "frameAuthFail" | "frameRejected" | "frameDiscRateLimited"
+  | "healthDetail" | "schedulerCheck" | "lastRoundCheck" | "membersCheck" | "mainMetrics" | "secondaryMetrics"
+  | "staleData" | "viewMember" | "viewBreaker" | "viewTopPeer" | "timelineAll" | "timelineSearch" | "timelineAdmin"
+  | "syncCancel" | "syncIdle" | "poolOnlyUri" | "poolDetail" | "poolCollapse"
+  | "exportMembers" | "exportPool" | "exportCluster" | "pageJump" | "pageTotal" | "sortAsc" | "sortDesc" | "selfShort";
 function st(key: ScatterKey, params?: Record<string, unknown>): string {
   return params ? t(`menu.server.scatter.${key}`, params) : t(`menu.server.scatter.${key}`);
 }
@@ -103,6 +107,8 @@ const memberSortKey = ref<"serverId" | "weight" | "heartbeatFailures" | "lastSee
     ? queryText("scatterSort")
     : "serverId") as "serverId" | "weight" | "heartbeatFailures" | "lastSeenAtMillis",
 );
+/** 成员排序方向（写回 URL；缺省由后端按字段决定，前端显式传便于刷新恢复） */
+const memberSortOrder = ref<"asc" | "desc">(queryText("scatterOrder") === "asc" ? "asc" : "desc");
 /** 服务池查询路径（空 = 本节点分组；写回 URL） */
 const poolPathInput = ref(queryText("scatterPoolPath"));
 /** 服务池当前查询路径 */
@@ -119,10 +125,25 @@ const cluster = ref<ScatterClusterView | null>(null);
 const clusterLoading = ref(false);
 /** 成员服务端分页总数 */
 const memberTotal = ref(0);
-/** 成员页码 */
-const memberPage = ref(1);
-/** 成员每页条数 */
-const memberPageSize = ref(50);
+/** 成员页码（写回 URL） */
+const memberPage = ref(Math.max(1, Number(queryText("scatterPage")) || 1));
+/** 成员每页条数（写回 URL） */
+const memberPageSize = ref([20, 50, 100, 500].includes(Number(queryText("scatterPageSize")))
+  ? Number(queryText("scatterPageSize")) : 50);
+/** 健康诊断展开 */
+const showHealthDetail = ref(false);
+/** 拓扑选中节点（点击联动成员表定位） */
+const selectedTopologyId = ref("");
+/** 服务池展开详情的实例键 */
+const expandedPoolKey = ref("");
+/** 服务池只看某 uriSpec（空 = 全部） */
+const poolOnlyUri = ref(queryText("scatterPoolUri"));
+/** 时间线类型筛选 */
+const timelineFilter = ref<"all" | "added" | "removed" | "changed" | "admin">("all");
+/** 时间线关键字 */
+const timelineKeyword = ref("");
+/** 跳页输入 */
+const pageJumpInput = ref(1);
 /** SSE 连接（事件实时推送；失败自动回落轮询） */
 let eventSource: EventSource | undefined;
 /** SSE 是否已连通（用于展示实时标记，不连通不伪造） */
@@ -149,11 +170,15 @@ function syncFiltersToUrl(): void {
   put("scatterKeyword", memberKeyword.value.trim());
   put("scatterProtocol", memberProtocolFilter.value);
   put("scatterSort", memberSortKey.value === "serverId" ? "" : memberSortKey.value);
+  put("scatterOrder", memberSortOrder.value === "asc" ? "asc" : "desc");
+  put("scatterPage", memberPage.value > 1 ? String(memberPage.value) : "");
+  put("scatterPageSize", memberPageSize.value === 50 ? "" : String(memberPageSize.value));
   put("scatterPoolPath", poolPath.value);
+  put("scatterPoolUri", poolOnlyUri.value);
   void router.replace({ path: route.path, query });
 }
 
-watch([memberKeyword, memberProtocolFilter, memberSortKey, poolPath], syncFiltersToUrl);
+watch([memberKeyword, memberProtocolFilter, memberSortKey, memberSortOrder, poolPath, poolOnlyUri, memberPage, memberPageSize], syncFiltersToUrl);
 
 /** 当前自动刷新档位（秒；0 = 关闭；缺省 10 秒，避免打开面板看旧数） */
 const refreshSeconds = ref(10);
@@ -204,6 +229,8 @@ async function load(): Promise<void> {
       getScatterMembersPage({
         keyword: memberKeyword.value.trim() || undefined,
         protocol: memberProtocolFilter.value || undefined,
+        sort: memberSortKey.value,
+        order: memberSortOrder.value,
         page: memberPage.value,
         pageSize: memberPageSize.value,
       }).catch(() => null),
@@ -213,17 +240,18 @@ async function load(): Promise<void> {
       getScatterHealth().catch(() => null as ScatterHealth | null),
       getScatterCluster().catch(() => null as ScatterClusterView | null),
     ]);
-    status.value = nextStatus ?? null;
-    faults.value = nextFaults ?? null;
-    health.value = nextHealth ?? null;
+    status.value = nextStatus ?? status.value;
+    faults.value = nextFaults ?? faults.value;
+    health.value = nextHealth ?? health.value;
     if (nextCluster) {
       cluster.value = nextCluster;
     }
     if (nextMembers) {
       memberTotal.value = nextMembers.total ?? 0;
       applyMembers(Array.isArray(nextMembers.items) ? nextMembers.items : []);
+      pageJumpInput.value = memberPage.value;
     }
-    pool.value = nextPool ?? null;
+    pool.value = nextPool ?? pool.value;
     if (nextEvents?.items?.length) {
       mergeServerEvents(nextEvents.items);
     }
@@ -367,11 +395,98 @@ watch([memberKeyword, memberProtocolFilter], () => {
     void load();
   }, 300);
 });
+watch([memberSortKey, memberSortOrder], () => {
+  memberPage.value = 1;
+  void load();
+});
 watch(memberPage, () => void load());
 watch(memberPageSize, () => {
   memberPage.value = 1;
   void load();
 });
+
+/** 跳页：钳制到 1..总页数 */
+function jumpToPage(): void {
+  const target = Math.max(1, Math.min(memberTotalPages.value, Number(pageJumpInput.value) || 1));
+  pageJumpInput.value = target;
+  memberPage.value = target;
+}
+
+/** 浏览器下载 Blob（CSV 导出，带 BOM 保证 Excel 中文） */
+function downloadCsv(filename: string, rows: string[][]): void {
+  const esc = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const text = "\uFEFF" + rows.map((r) => r.map(esc).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/** 导出成员（当前已加载页口径，文件名带时刻） */
+function exportMembersCsv(): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  downloadCsv(`scatter-members-${stamp}.csv`, [
+    ["serverId", "host", "port", "protocol", "weight", "seed", "self", "heartbeatFailures", "lastSeenAtMillis"],
+    ...members.value.map((m) => [m.serverId, m.host, String(m.port), m.protocol, String(m.weight ?? ""), String(!!m.seed), String(!!m.self), String(m.heartbeatFailures ?? ""), String(m.lastSeenAtMillis ?? "")]),
+  ]);
+}
+
+/** 导出服务池（当前查询路径的全量已加载实例） */
+function exportPoolCsv(): void {
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  downloadCsv(`scatter-pool-${stamp}.csv`, [
+    ["servicePath", "uriSpec", "serverId", "host", "port", "protocol", "weight", "metadata"],
+    ...(pool.value?.instances ?? []).map((i) => [
+      pool.value?.servicePath || poolPath.value,
+      i.uriSpec || "",
+      i.serverId || "",
+      i.host,
+      String(i.port),
+      i.protocol,
+      String(i.weight ?? ""),
+      JSON.stringify(i.metadata ?? {}),
+    ]),
+  ]);
+}
+
+/** 导出跨节点聚合 */
+function exportClusterCsv(): void {
+  if (!cluster.value) return;
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+  downloadCsv(`scatter-cluster-${stamp}.csv`, [
+    ["nodeId", "serverId", "host", "port", "reach", "health", "forwarded", "failed", "streamed", "latencyMillis", "error"],
+    ...cluster.value.nodes.map((n) => [
+      n.nodeId,
+      n.serverId,
+      n.host,
+      String(n.port),
+      n.reach,
+      n.health || "",
+      String(n.forwarded ?? ""),
+      String(n.failed ?? ""),
+      String(n.streamed ?? ""),
+      String(n.latencyMillis ?? ""),
+      n.error || "",
+    ]),
+  ]);
+}
+
+/** 服务池实例展开键 */
+function poolInstanceKey(instance: ScatterPoolInstance): string {
+  return `${instance.serverId || `${instance.host}:${instance.port}`}:${instance.protocol}`;
+}
+
+/** 健康检查项文案（后端名走语言包） */
+function healthCheckLabel(name: string): string {
+  if (name === "scheduler") return st("schedulerCheck");
+  if (name === "lastRound") return st("lastRoundCheck");
+  if (name === "members") return st("membersCheck");
+  return name;
+}
 
 /** 打开 SSE 事件流（失败静默回落轮询，不伪造连通态） */
 function connectEvents(): void {
@@ -447,11 +562,26 @@ const meshMembers = computed(() => members.value.filter((m) => m.protocol !== "h
 /** 业务端点成员（http） */
 const businessMembers = computed(() => members.value.filter((m) => m.protocol === "http"));
 
-/** 服务池按 uriSpec 分组 */
+/** 成员列表（服务端已过滤排序分页；前端不再重排，避免与后端口径分叉） */
+const visibleMembers = computed(() => members.value);
+
+/** 主失败率（失败 / 转发+失败；无样本占位） */
+const mainFailureRateText = computed(() => {
+  const forwarded = status.value?.forward?.forwarded ?? 0;
+  const failed = status.value?.forward?.failed ?? 0;
+  const total = forwarded + failed;
+  return total > 0 ? failureRateText(failed / total) : "—";
+});
+
+/** 数据是否已过期（加载失败且已有旧结果） */
+const staleData = computed(() => !!errorText.value && loadedOnce.value && !!status.value);
+
+/** 服务池分组（支持只看某 uriSpec） */
 const poolGroups = computed<{ uriSpec: string; instances: ScatterPoolInstance[] }[]>(() => {
   const grouped = new Map<string, ScatterPoolInstance[]>();
   for (const instance of pool.value?.instances ?? []) {
     const key = instance.uriSpec || pool.value?.servicePath || "";
+    if (poolOnlyUri.value && key !== poolOnlyUri.value) continue;
     const list = grouped.get(key);
     if (list) {
       list.push(instance);
@@ -461,6 +591,37 @@ const poolGroups = computed<{ uriSpec: string; instances: ScatterPoolInstance[] 
   }
   return [...grouped.entries()].map(([uriSpec, instances]) => ({ uriSpec, instances }));
 });
+
+/** 健康结构化检查行（后端 checks 优先，老后端回落 reason） */
+const healthChecks = computed(() => health.value?.checks ?? []);
+
+/** 时间线筛选结果 */
+const visibleTimeline = computed(() => {
+  const kw = timelineKeyword.value.trim().toLowerCase();
+  return timeline.value.filter((item) => {
+    if (timelineFilter.value === "admin") {
+      if (!item.id.startsWith("admin:")) return false;
+    } else if (timelineFilter.value !== "all" && item.type !== timelineFilter.value) {
+      return false;
+    }
+    return !kw || `${item.id} ${item.text}`.toLowerCase().includes(kw);
+  });
+});
+
+/** 总页数 */
+const memberTotalPages = computed(() => Math.max(1, Math.ceil(memberTotal.value / Math.max(1, memberPageSize.value))));
+
+/** 定位成员：优先在当前页找，找不到则按关键字服务端重查 */
+async function locateMember(serverId?: string): Promise<void> {
+  if (!serverId) return;
+  selectedTopologyId.value = serverId;
+  if (members.value.some((m) => m.serverId === serverId) && !memberKeyword.value.trim()) {
+    return;
+  }
+  memberKeyword.value = serverId;
+  memberPage.value = 1;
+  await load();
+}
 
 /** 拓扑布局：本节点居中；seed 在内圈（r=56），普通成员外圈（r=92），各自均布（不含 http 业务端点） */
 const topology = computed(() => {
@@ -480,23 +641,6 @@ const topology = computed(() => {
   const seeds = peers.filter((m) => m.seed);
   const ordinary = peers.filter((m) => !m.seed);
   return { cx, cy, self, nodes: [...layoutRing(seeds, 56), ...layoutRing(ordinary, 92)] };
-});
-
-/** 成员排序后的列表（服务端已过滤分页，这里只排序当前页） */
-const visibleMembers = computed(() => {
-  const key = memberSortKey.value;
-  return [...members.value].sort((a, b) => {
-    if (key === "weight") {
-      return (b.weight ?? 0) - (a.weight ?? 0);
-    }
-    if (key === "heartbeatFailures") {
-      return (b.heartbeatFailures ?? 0) - (a.heartbeatFailures ?? 0);
-    }
-    if (key === "lastSeenAtMillis") {
-      return (b.lastSeenAtMillis ?? 0) - (a.lastSeenAtMillis ?? 0);
-    }
-    return String(a.serverId).localeCompare(String(b.serverId));
-  });
 });
 
 /** 转发时序（最近 60 分钟，升序；无数据时空） */
@@ -969,7 +1113,14 @@ async function applyWeight(): Promise<void> {
           <span class="card-h">{{ t("menu.server.scatter.title") }}</span>
           <span class="sp-scope">{{ t("menu.server.scatter.hostView") }}</span>
           <span v-if="sseLive" class="sp-live">{{ t("menu.server.scatter.live") }}</span>
-          <span v-if="healthText" class="sp-scope" :class="{ 'sp-warn': health?.health === 'DOWN' }">{{ healthText }}</span>
+          <button
+            v-if="healthText"
+            type="button"
+            class="sp-scope sp-health-toggle"
+            :class="{ 'sp-warn': health?.health === 'DOWN' }"
+            :aria-expanded="showHealthDetail"
+            @click="showHealthDetail = !showHealthDetail"
+          >{{ healthText }} · {{ st("healthDetail") }}</button>
           <span v-if="lastLoadedAt" class="sp-updated">{{ t("menu.server.scatter.updatedAt") }} {{ timeText(lastLoadedAt) }}</span>
           <div class="sp-actions">
             <span class="sp-refresh-label">{{ t("menu.server.scatter.autoRefresh") }}</span>
@@ -986,8 +1137,12 @@ async function applyWeight(): Promise<void> {
       </div>
 
       <template v-else>
-        <div v-if="errorText" class="sp-error">
+        <div v-if="errorText && !status" class="sp-error">
           <span>{{ t("menu.server.scatter.loadFailed") }}：{{ errorText }}</span>
+          <ReButton icon="RefreshRight" :show-text="true" size="small" @click="load">{{ t("menu.server.scatter.retry") }}</ReButton>
+        </div>
+        <div v-else-if="errorText && status" class="sp-stale-note" role="status">
+          <span>{{ t("menu.server.scatter.loadFailed") }}：{{ errorText }} · {{ st("staleData") }}</span>
           <ReButton icon="RefreshRight" :show-text="true" size="small" @click="load">{{ t("menu.server.scatter.retry") }}</ReButton>
         </div>
 
@@ -1007,7 +1162,7 @@ async function applyWeight(): Promise<void> {
                 <span v-if="status.node.balanceStrategy">{{ st("strategy") }} {{ status.node.balanceStrategy }}</span>
               </div>
             </div>
-            <div class="sp-metrics">
+            <div class="sp-metrics sp-metrics-main">
               <div class="sp-metric">
                 <span class="sp-metric-label">{{ st("members") }}</span>
                 <span class="sp-metric-value">{{ status.mesh.memberCount ?? members.length }}</span>
@@ -1017,38 +1172,26 @@ async function applyWeight(): Promise<void> {
                 <span class="sp-metric-value">{{ status.forward?.forwarded ?? 0 }}</span>
               </div>
               <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("local") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.local ?? 0 }}</span>
-              </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("skipped") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.skipped ?? 0 }}</span>
-              </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("failed") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.failed ?? 0 }}</span>
-              </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("retried") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.retried ?? 0 }}</span>
-              </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("streamed") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.streamed ?? 0 }}</span>
-              </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("streamBroken") }}</span>
-                <span class="sp-metric-value">{{ status.forward?.streamBroken ?? 0 }}</span>
+                <span class="sp-metric-label">{{ st("failureRate") }}</span>
+                <span class="sp-metric-value" :class="{ 'sp-warn': (status.forward?.failed ?? 0) > 0 }">{{ mainFailureRateText }}</span>
               </div>
               <div class="sp-metric">
                 <span class="sp-metric-label">p95</span>
                 <span class="sp-metric-value">{{ p95Text }}</span>
               </div>
-              <div class="sp-metric">
-                <span class="sp-metric-label">{{ st("avg") }}</span>
-                <span class="sp-metric-value">{{ avgText }}</span>
-              </div>
             </div>
+          </div>
+
+          <div class="sp-metrics-secondary">
+            <span>{{ st("secondaryMetrics") }}：</span>
+            <span>{{ st("local") }} {{ status.forward?.local ?? 0 }}</span>
+            <span>{{ st("skipped") }} {{ status.forward?.skipped ?? 0 }}</span>
+            <span>{{ st("failed") }} {{ status.forward?.failed ?? 0 }}</span>
+            <span>{{ st("retried") }} {{ status.forward?.retried ?? 0 }}</span>
+            <span>{{ st("streamed") }} {{ status.forward?.streamed ?? 0 }}</span>
+            <span>{{ st("streamBroken") }} {{ status.forward?.streamBroken ?? 0 }}</span>
+            <span>{{ st("avg") }} {{ avgText }}</span>
+            <ReButton icon="Download" :show-text="true" size="small" @click="exportMembersCsv">{{ st("exportMembers") }}</ReButton>
           </div>
 
           <div v-if="status.management" class="sp-ops">
@@ -1093,12 +1236,34 @@ async function applyWeight(): Promise<void> {
 
           <div v-if="faults && !faults.healthy" class="sp-faults" role="alert">
             <span v-if="faults.authFailFrames > 0" class="sp-warn">{{ st("authFailFrames", { n: faults.authFailFrames }) }} {{ st("authFailHint") }}</span>
-            <span v-for="b in faults.openBreakers" :key="'fb-' + b.serverId" class="sp-warn">
-              {{ st("breaker") }} {{ b.serverId }}（{{ st("remaining", { n: Math.ceil(b.cooldownRemainingMillis / 1000) }) }}）
+            <button
+              v-for="b in faults.openBreakers"
+              :key="'fb-' + b.serverId"
+              type="button"
+              class="sp-fault-link sp-warn"
+              :title="st('viewBreaker')"
+              @click="locateMember(b.serverId)"
+            >
+              {{ st("breaker") }} {{ b.serverId }}（{{ st("remaining", { n: Math.ceil(b.cooldownRemainingMillis / 1000) }) }}）· {{ st("viewBreaker") }}
+            </button>
+            <span v-if="faults.topFailurePeers?.length" class="sp-warn">
+              {{ st("viewTopPeer") }}：{{ faults.topFailurePeers[0].serverId }}
             </span>
             <span v-if="faults.rejectedMembers > 0" class="sp-warn">{{ st("rejectedMembers", { n: faults.rejectedMembers }) }}</span>
           </div>
-          <div v-if="syncTaskText" class="sp-sub">{{ syncTaskText }}</div>
+          <div v-if="showHealthDetail && healthChecks.length" class="sp-health-detail">
+            <span
+              v-for="checkItem in healthChecks"
+              :key="checkItem.name"
+              :class="{ 'sp-warn': !checkItem.passed }"
+            >{{ healthCheckLabel(checkItem.name) }}：{{ checkItem.message }}</span>
+          </div>
+
+          <div v-if="syncTaskText" class="sp-sync-line">
+            <span>{{ syncTaskText }}</span>
+            <ReButton icon="VideoPause" :show-text="true" size="small" type="warning" :loading="adminBusy" @click="onCancelSync">{{ st("syncCancel") }}</ReButton>
+          </div>
+          <div v-else-if="status.management?.writeEnabled" class="sp-sub">{{ st("syncIdle") }}</div>
 
           <div class="sp-mesh-stats">
             <span>{{ st("meshNodes") }} {{ status.mesh.nodeCount ?? meshMembers.length }} · {{ st("endpoints") }} {{ status.mesh.endpointCount ?? businessMembers.length }} · {{ st("entries") }} {{ status.mesh.memberCount ?? members.length }}</span>
@@ -1192,6 +1357,10 @@ async function applyWeight(): Promise<void> {
                   { label: st('sortByHeartbeat'), value: 'heartbeatFailures' },
                   { label: st('sortByRecent'), value: 'lastSeenAtMillis' },
                 ]" />
+                <ReSegmented v-model="memberSortOrder" :options="[
+                  { label: st('sortAsc'), value: 'asc' },
+                  { label: st('sortDesc'), value: 'desc' },
+                ]" />
               </div>
               <el-table :data="visibleMembers" size="small" height="260" class="sp-table">
                 <el-table-column :label="st('colNode')" prop="serverId" show-overflow-tooltip min-width="170" />
@@ -1244,8 +1413,10 @@ async function applyWeight(): Promise<void> {
               </div>
               <div class="sp-member-pager">
                 <ReButton icon="ArrowLeft" :show-text="false" size="small" :disabled="memberPage <= 1 || loading" :aria-label="st('prevPage')" @click="memberPage--" />
-                <span>{{ st("pageLabel", { n: memberPage }) }}</span>
-                <ReButton icon="ArrowRight" :show-text="false" size="small" :disabled="memberPage * memberPageSize >= memberTotal || loading" :aria-label="st('nextPage')" @click="memberPage++" />
+                <span>{{ st("pageLabel", { n: memberPage }) }} / {{ st("pageTotal", { n: memberTotalPages }) }}</span>
+                <ReButton icon="ArrowRight" :show-text="false" size="small" :disabled="memberPage >= memberTotalPages || loading" :aria-label="st('nextPage')" @click="memberPage++" />
+                <ReInputNumber v-model="pageJumpInput" :min="1" :max="memberTotalPages" :step="1" style="width: 86px" />
+                <ReButton icon="Search" :show-text="true" size="small" :loading="loading" @click="jumpToPage">{{ st("pageJump") }}</ReButton>
                 <ReSelect v-model="memberPageSize" style="width: 110px" :options="[
                   { label: st('perPage', { n: 20 }), value: 20 },
                   { label: st('perPage', { n: 50 }), value: 50 },
@@ -1256,7 +1427,7 @@ async function applyWeight(): Promise<void> {
               <div v-if="peerRows.length" class="sp-peer-stats">
                 <div class="sp-peer-title">{{ st("peerStatsTitle") }}</div>
                 <div v-for="peer in peerRows" :key="peer.serverId" class="sp-peer-row">
-                  <span class="sp-peer-id" :title="peer.serverId">{{ shortId(peer.serverId) }}</span>
+                  <button type="button" class="sp-peer-id sp-linklike" :title="peer.serverId" @click="locateMember(peer.serverId)">{{ shortId(peer.serverId) }}</button>
                   <span :title="peer.serverId">{{ peer.forwarded ?? 0 }} {{ st("forwardedShort") }} · {{ peer.failed ?? 0 }} {{ st("failedShort") }}</span>
                   <span :class="{ 'sp-warn': (peer.failureRate ?? 0) > 0 }">{{ st("failureRate") }} {{ failureRateText(peer.failureRate) }}</span>
                   <span>{{ st("peerAvg") }} {{ (peer.samples ?? 0) ? `${Math.round(peer.avgLatencyMillis ?? 0)}ms` : "—" }}</span>
@@ -1278,7 +1449,7 @@ async function applyWeight(): Promise<void> {
                   class="sp-edge"
                 />
                 <circle :cx="topology.cx" :cy="topology.cy" r="26" class="sp-self" />
-                <text :x="topology.cx" :y="topology.cy + 5" text-anchor="middle" class="sp-svg-text sp-svg-self">self</text>
+                <text :x="topology.cx" :y="topology.cy + 5" text-anchor="middle" class="sp-svg-text sp-svg-self">{{ st("selfShort") }}</text>
                 <g
                   v-for="n in topology.nodes"
                   :key="n.serverId"
@@ -1286,6 +1457,10 @@ async function applyWeight(): Promise<void> {
                   role="button"
                   :aria-label="`${n.serverId} ${n.host}:${n.port} ${n.protocol}${n.seed ? ' seed' : ''}`"
                   :title="`${n.serverId} · ${n.host}:${n.port} · ${n.protocol}`"
+                  :class="{ 'is-selected': selectedTopologyId === n.serverId, 'is-stale': isStale(n), 'is-cooling': !!breakerOf(n.serverId)?.open }"
+                  @click="locateMember(n.serverId)"
+                  @keydown.enter.prevent="locateMember(n.serverId)"
+                  @keydown.space.prevent="locateMember(n.serverId)"
                 >
                   <circle :cx="n.x" :cy="n.y" r="16" class="sp-peer" :class="{ 'is-seed': n.seed }" />
                   <text :x="n.x" :y="n.y + 34" text-anchor="middle" class="sp-svg-text">{{ shortId(n.serverId) }}</text>
@@ -1300,6 +1475,9 @@ async function applyWeight(): Promise<void> {
               <span>{{ st("clusterTitle") }}</span>
               <span v-if="cluster.enabled" class="sp-sub">{{ st("clusterTotals") }} · {{ st("forwarded") }} {{ cluster.totals.forwarded }} · {{ st("failed") }} {{ cluster.totals.failed }} · {{ st("local") }} {{ cluster.totals.local }} · {{ st("skipped") }} {{ cluster.totals.skipped }} · {{ st("retried") }} {{ cluster.totals.retried }} · {{ st("streamed") }} {{ cluster.totals.streamed }} · {{ st("streamBroken") }} {{ cluster.totals.streamBroken }}</span>
               <span v-if="cluster.unreachableCount > 0" class="sp-warn">{{ st("clusterUnreachable", { n: cluster.unreachableCount }) }}</span>
+              <ReButton icon="Download" :show-text="true" size="small" :loading="loading" @click="exportClusterCsv">
+                {{ st("exportCluster") }}
+              </ReButton>
               <ReButton icon="RefreshRight" :show-text="true" size="small" :loading="clusterLoading" @click="loadCluster">
                 {{ st("clusterRefresh") }}
               </ReButton>
@@ -1351,28 +1529,50 @@ async function applyWeight(): Promise<void> {
               </div>
               <div v-if="poolGroups.length" class="sp-pool">
                 <div v-for="group in poolGroups" :key="group.uriSpec" class="sp-pool-group">
-                  <div class="sp-pool-uri">{{ group.uriSpec }}</div>
+                  <div class="sp-pool-uri-row">
+                    <span class="sp-pool-uri">{{ group.uriSpec }}</span>
+                    <ReButton icon="Filter" :show-text="true" size="small" :loading="loading" @click="poolOnlyUri = poolOnlyUri === group.uriSpec ? '' : group.uriSpec">{{ st("poolOnlyUri") }}</ReButton>
+                  </div>
                   <div class="sp-chips">
-                    <span
+                    <button
                       v-for="instance in group.instances"
-                      :key="(instance.serverId || instance.host + ':' + instance.port) + ':' + instance.protocol"
-                      class="sp-chip"
+                      :key="poolInstanceKey(instance)"
+                      type="button"
+                      class="sp-chip sp-chip-button"
+                      :class="{ 'is-expanded': expandedPoolKey === poolInstanceKey(instance) }"
                       :title="`[${instance.serverId || ''}]${instanceTie(instance)}`"
+                      @click="expandedPoolKey = expandedPoolKey === poolInstanceKey(instance) ? '' : poolInstanceKey(instance)"
                     >
                       {{ instance.host }}:{{ instance.port }} · {{ instance.protocol }}
                       <template v-if="instance.weight"> · w={{ Number(instance.weight).toFixed(2) }}</template>
-                    </span>
+                    </button>
+                  </div>
+                  <div v-for="instance in group.instances" :key="'detail-' + poolInstanceKey(instance)">
+                    <div v-if="expandedPoolKey === poolInstanceKey(instance)" class="sp-pool-detail">
+                      {{ instance.serverId || "—" }} · {{ instance.host }}:{{ instance.port }} · {{ instance.protocol }}<span v-if="instanceTie(instance)">{{ instanceTie(instance) }}</span>
+                    </div>
                   </div>
                 </div>
               </div>
               <div v-else class="sp-empty">{{ t("menu.server.scatter.poolEmpty") }}</div>
+              <ReButton icon="Download" :show-text="true" size="small" :loading="loading" @click="exportPoolCsv">{{ st("exportPool") }}</ReButton>
             </div>
 
             <div class="sp-block">
               <div class="sp-block-h">{{ st("timelineTitle") }}</div>
-              <div v-if="timeline.length" class="sp-timeline">
+              <div class="sp-timeline-tools">
+                <ReSegmented v-model="timelineFilter" :options="[
+                  { label: st('timelineAll'), value: 'all' },
+                  { label: st('tlAdded'), value: 'added' },
+                  { label: st('tlRemoved'), value: 'removed' },
+                  { label: st('tlChanged'), value: 'changed' },
+                  { label: st('timelineAdmin'), value: 'admin' },
+                ]" />
+                <ReInput v-model="timelineKeyword" :placeholder="st('timelineSearch')" clearable style="width: 170px" />
+              </div>
+              <div v-if="visibleTimeline.length" class="sp-timeline">
                 <div
-                  v-for="(event, index) in timeline"
+                  v-for="(event, index) in visibleTimeline"
                   :key="event.time + '-' + event.id + '-' + index"
                   class="sp-tl-item"
                   :class="timelineClass(event.type)"
@@ -1826,6 +2026,115 @@ async function applyWeight(): Promise<void> {
 .sp-tl-item.tl-removed .sp-tl-type {
   border-color: var(--status-error);
   color: var(--status-error);
+}
+.sp-stale-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--status-warning);
+  background: var(--sev-p3-bg);
+  border: 1px solid var(--sev-p3-border);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.sp-health-toggle {
+  cursor: pointer;
+  font: inherit;
+}
+.sp-health-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 0 8px;
+}
+.sp-sync-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 0 8px;
+}
+.sp-metrics-secondary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0 0 10px;
+}
+.sp-linklike {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: left;
+}
+.sp-linklike:hover {
+  color: var(--brand-600);
+  text-decoration: underline;
+}
+.sp-fault-link {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+.sp-fault-link:hover {
+  text-decoration: underline;
+}
+.sp-pool-uri-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.sp-chip-button {
+  cursor: pointer;
+  font: inherit;
+}
+.sp-chip-button.is-expanded {
+  border-color: var(--brand-400);
+  color: var(--brand-600);
+  background: var(--brand-50);
+}
+.sp-pool-detail {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px;
+  word-break: break-all;
+}
+.sp-timeline-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.sp-svg g.is-selected .sp-peer {
+  stroke: var(--brand-500);
+  stroke-width: 3;
+}
+.sp-svg g.is-stale .sp-peer {
+  stroke: var(--sev-p3-border);
+}
+.sp-svg g.is-cooling .sp-peer {
+  stroke: var(--status-error);
+  fill: var(--sev-p2-bg);
 }
 .sp-tl-text {
   color: var(--text-secondary);

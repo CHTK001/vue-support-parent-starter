@@ -76,12 +76,12 @@ function copyPreviewUrl(): void {
       <el-form-item label="预览 URL">
         <el-input :model-value="previewUrl" readonly>
           <template #append>
-            <el-button
+            <ReButton
               :icon="'Link'"
               @click="copyPreviewUrl"
             >
               复制
-            </el-button>
+            </ReButton>
           </template>
         </el-input>
       </el-form-item>

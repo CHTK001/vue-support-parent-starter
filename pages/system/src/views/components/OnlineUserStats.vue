@@ -65,7 +65,8 @@
             <h3 class="ous-card__title">登录趋势</h3>
             <span class="ous-card__sub">去重账号近 {{ TREND_DAYS }} 天每日登录（成功 / 失败）</span>
           </header>
-          <ReChart type="line" :option="trendOption" height="300px" />
+          <ReChart v-if="hasTrendData" type="line" :option="trendOption" height="300px" />
+          <p v-else class="ous-card__empty">当前在线账号近 {{ TREND_DAYS }} 天没有登录记录，暂时没有可展示的趋势。</p>
         </section>
       </div>
 
@@ -149,8 +150,14 @@ function recentDayKeys(days: number): string[] {
 const heatDayKeys = computed(() => recentDayKeys(HEAT_DAYS));
 const trendDayKeys = computed(() => recentDayKeys(TREND_DAYS));
 
-/** 首次取数完成前显示骨架（loading 且还没有任何数据） */
-const showBoot = computed(() => props.loading && props.users.length === 0);
+/**
+ * 首载骨架：loading 中、还没有任何数据、且从未成功取数（generatedAt 为空）时显示。
+ * 只看 loading 会在「父级初始 loading=false」时闪一帧真实 0；generatedAt 由父级
+ * 每次成功取数后写入，失败保留上次值，故用它区分「未取数」与「确实为空」。
+ */
+const showBoot = computed(
+  () => props.loading && props.users.length === 0 && !props.generatedAt,
+);
 
 /** 在线会话数（同一用户可有多条会话，按行计） */
 const sessionCount = computed(() => props.users.length);
@@ -333,6 +340,9 @@ function onHeatSelect(payload: { rowKey: string; columnKey: string; metricKey: s
     `[OnlineUserStats] 热度图选中 ${row?.label ?? payload.rowKey} · ${col?.label ?? payload.columnKey} = ${payload.value} 次`,
   );
 }
+
+/** 近 30 天趋势是否有可展示的非零数据（无在线账号或全 0 时走卡片内空态，不画贴底空轴） */
+const hasTrendData = computed(() => loginTotal.value > 0);
 
 /** 近 30 天趋势：总量 + 成功 + 失败三条线（同源去重聚合） */
 const trendOption = computed(() => {

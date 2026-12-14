@@ -100,7 +100,7 @@ onMounted(() => {
         show-icon
         class="load-error"
       >
-        <el-button size="small" type="primary" plain @click="load()">重试</el-button>
+        <ReButton size="small" type="primary" plain @click="load()">重试</ReButton>
       </el-alert>
 
       <el-form label-width="140px" label-position="left" size="default">
@@ -147,8 +147,8 @@ onMounted(() => {
         </el-form-item>
 
         <el-form-item>
-          <el-button type="primary" :loading="saving" @click="onSave">保存设置</el-button>
-          <el-button @click="load">重置</el-button>
+          <ReButton type="primary" :loading="saving" @click="onSave">保存设置</ReButton>
+          <ReButton @click="load">重置</ReButton>
         </el-form-item>
       </el-form>
     </el-card>

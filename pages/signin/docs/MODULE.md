@@ -1,0 +1,48 @@
+
+模块：@pages/signin｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/signin｜构建：package.json｜最后更新：2026-12-14
+
+## 1. 模块说明
+
+- 一句话定位：签到页面包，提供用户签到页（统计、日历、等级卡、积分明细与流水）与管理员汇总/等级配置页，供宿主壳按路由挂载。
+- 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/utils`、`@repo/pinia`；下游为 system/monitor 等宿主应用（当前仅 system 壳临时接线，正式宿主另行定版）。
+- 边界：只调用 `/signin/**` 后端契约展示数据，不实现签到规则判定；积分与等级口径以后端返回为准，前端不自行计算连续奖励。
+- 装配入口：`src/index.ts` 导出路由/菜单，宿主在应用入口展开 `signinRoutes/signinMenus`；页面入口为 `SignInMine.vue` 与 `SignInManage.vue`。
+- 协作契约：`src/api/signinApi.ts` 封装 `/signin/*`，`src/api/types.ts` 定义响应类型；等级卡、统计卡、日历为纯展示组件。
+
+## 2. 功能矩阵
+
+| 功能 | 状态 | 依据 |
+| --- | --- | --- |
+| 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态；浏览器未实测 |
+| 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
+| 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
+| 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
+| 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；浏览器未实测 |
+| 管理汇总名称/等级列与逐条保存回执 | 支持 | `SignInManage.vue` 用 `Promise.allSettled` 汇总成功/失败，删除等级与保存配置均走确认框 |
+| i18n 与 koi 令牌全量收敛 | 未完成 | 现有标题/统计卡仍为英文与 Tailwind 字面色，待统一收敛 |
+
+## 3. SPI 支持矩阵
+
+| SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| - | - | - | - | 不支持 | 前端页面包无 SPI 提供与消费；模块仅通过 HTTP 契约调用后端 `/signin/**` |
+
+## 4. 任务：已完成
+
+- ~~用户页三态、签到后状态同步、积分明细与日历翻月~~（2026-12-14，证据：定向 `vue-tsc` 签到文件无新增错误；共享 8096 浏览器复验为加载失败态，不计业务通过）
+- ~~积分流水分页与下一里程碑展示~~（2026-12-14，证据：`SignInMine.vue` 流水区 + `ReSignInLevelCard.vue` 里程碑提示；定向 `vue-tsc` 签到文件无新增错误）
+
+## 5. 任务：进行中
+
+- 正式宿主接线与浏览器生产级复验（2026-12-14 开始）：当前阻塞为共享后端未装配，不新启进程；待后端同源发布后真点签到、流水与管理保存并截图归档。
+
+## 6. 任务：未完成
+
+- 英文文案与 Tailwind 字面色收敛待统一（原因：涉及整页样式与 i18n 词条；前置：确认宿主语言包归属）。
+
+## 7. 上下文说明（大任务后必更新）
+
+- 关键类/入口：`SignInMine.vue`（用户签到主链路与流水区）、`SignInManage.vue`（管理员汇总与配置）、`ReSignInLevelCard.vue`（等级卡）、`signinApi.ts`（唯一请求口）。
+- 当前有效口径：等级接口失败与 XP 关闭是两种状态，不得混同；签到成功以 POST 返回为准，后续回查失败不回滚已签到态；管理汇总缺名称时显示“用户信息不可用”，不拿内部 ID 冒名。
+- 易踩坑：`userId` 必须兼容 `sysUserId` 字段；日历翻月接口失败时不得清空已加载月份；`pointsBreakdown` 可能为空数组。
+- 最近一次大任务结论：前端三态、里程碑提示与流水分页已源码落地；共享 8096 后端未装配时只显示加载失败，浏览器业务结论仍为未实测。

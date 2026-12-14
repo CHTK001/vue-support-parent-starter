@@ -353,6 +353,12 @@ export const monitorRoutes: RouteConfigsTable[] = [
         meta: { title: "门禁记录", icon: "Door", showLink: true, rank: 15 },
       },
       {
+        path: "/device/vehicle",
+        name: "DeviceVehicle",
+        component: () => import("@pages/device/src/views/DeviceVehicleView.vue"),
+        meta: { title: "车辆管理", icon: "Van", showLink: true, rank: 16 },
+      },
+      {
         path: "/device/vehicle-pass",
         name: "DeviceVehiclePass",
         component: () => import("@pages/device/src/views/DeviceVehiclePassView.vue"),

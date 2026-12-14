@@ -772,11 +772,13 @@ function closeTab(tab: ReLayoutTab): void {
   display: flex;
   align-items: center;
   flex: none;
-  gap: 6px;
-  width: 100%;
+  gap: 0;
+  box-sizing: border-box;
+  width: auto;
   height: 24px;
+  /* Winc outline header band：左右各内缩 8，箭头在其内 10，标题在箭头右 10 */
   margin: 8px 8px 0;
-  padding: 0 10px 0 10px;
+  padding: 0 0 0 10px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
   letter-spacing: 0.02em;
@@ -804,6 +806,8 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__panel-title {
   flex: 1;
   min-width: 0;
+  /* 标题在箭头中心右 10px（箭头半宽按 11px 图标计约 5.5px，余量补到 10） */
+  margin-left: 5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

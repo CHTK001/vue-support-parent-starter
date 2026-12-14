@@ -144,8 +144,8 @@ async function onSubmit() {
     </div>
 
     <div class="panel-actions">
-      <el-button :loading="analyzing" :disabled="!canAnalyze" @click="onAnalyze">分析结构</el-button>
-      <el-button type="primary" :loading="submitting" @click="onSubmit">下载模型</el-button>
+      <ReButton :loading="analyzing" :disabled="!canAnalyze" @click="onAnalyze">分析结构</ReButton>
+      <ReButton type="primary" :loading="submitting" @click="onSubmit">下载模型</ReButton>
     </div>
   </div>
 </template>
@@ -157,7 +157,8 @@ async function onSubmit() {
 .estimate-row{display:flex;justify-content:space-between;padding:2px 0;font-size:13px;color:var(--el-text-color-regular)}
 .estimate-row b{color:var(--el-color-primary)}
 .panel-actions{display:flex;gap:8px}
-.panel-actions .el-button{flex:1}
+.panel-actions :deep(.el-button),
+.panel-actions :deep(.rs-btn) { flex: 1; }
 
 /* 尊重系统「减少动态效果」偏好：
    本面板自身无 transition/animation，需关掉的是查询期间的旋转指示 */

@@ -9,14 +9,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { ElCheckbox } from 'element-plus'
-import { msgSuccess } from '@repo/core'
+import { msgError, msgSuccess } from '@repo/core'
 import ReButton from '@repo/ui/re-button'
 import ReIcon from '@repo/ui/re-icon'
 import ReInput from '@repo/ui/re-input'
 import CopyButton from './CopyButton.vue'
 import DownloadButton from './DownloadButton.vue'
-import { zh } from '../i18n/locales/zh'
-import { addHost, removeHost, sshConfigText, sshHosts, updateHost } from '../stores/sshConfigStore'
+import { zh, applyTemplate } from '../i18n/locales/zh'
+import { addHost, importSSHConfigText, removeHost, sshConfigText, sshHosts, updateHost } from '../stores/sshConfigStore'
 import type { SSHHost } from '../types/sshConfig'
 
 interface HostFormData {
@@ -43,6 +43,8 @@ const formData = ref<HostFormData>(defaultFormData())
 const showAdvanced = ref(false)
 const editingId = ref<string | null>(null)
 const validationVisible = ref(false)
+const importText = ref('')
+const importStatus = ref('')
 
 const config = computed(() => sshConfigText.value)
 const isEditing = computed(() => editingId.value !== null)
@@ -82,6 +84,8 @@ const fieldErrors = computed<Partial<Record<HostFieldKey, string>>>(() => {
     errors.name = zh.sshConfig.duplicateHost
   }
 
+  void name
+
   if (!isValidHostname(hostname)) errors.hostname = zh.sshConfig.hostnameInvalid
   if (user && FORBIDDEN_SINGLE_VALUE_CHARS.test(user)) errors.user = zh.sshConfig.userInvalid
   if (identityFile && FORBIDDEN_PATH_CHARS.test(identityFile)) {
@@ -96,6 +100,13 @@ const fieldErrors = computed<Partial<Record<HostFieldKey, string>>>(() => {
 })
 
 const formErrors = computed(() => Object.values(fieldErrors.value).filter((message): message is string => Boolean(message)))
+const duplicateHost = computed(() => {
+  const name = formData.value.name.trim()
+  if (!name || !HOST_ALIAS_PATTERN.test(name)) return undefined
+  return sshHosts.value.find(
+    (host) => host.id !== editingId.value && host.name.toLocaleLowerCase() === name.toLocaleLowerCase(),
+  )
+})
 
 function resetForm(): void {
   formData.value = defaultFormData()
@@ -122,6 +133,35 @@ function startEdit(host: SSHHost): void {
 
 function cancelEdit(): void {
   resetForm()
+}
+
+function editDuplicateHost(): void {
+  if (!duplicateHost.value) return
+  startEdit(duplicateHost.value)
+}
+
+function handleImportConfig(): void {
+  const text = importText.value.trim()
+  if (!text) {
+    importStatus.value = zh.sshConfig.importEmpty
+    msgError(zh.sshConfig.importEmpty)
+    return
+  }
+  const result = importSSHConfigText(text)
+  const successText = applyTemplate(zh.sshConfig.importSuccess, {
+    count: String(result.imported),
+    skipped: String(result.skipped),
+  })
+  const skippedText = result.skipped > 0
+    ? applyTemplate(zh.sshConfig.importSkipped, { count: String(result.skipped) })
+    : ''
+  importStatus.value = [successText, skippedText].filter(Boolean).join(' ')
+  if (result.imported > 0) {
+    msgSuccess(successText)
+    importText.value = ''
+  } else {
+    msgError(importStatus.value)
+  }
 }
 
 function handleRemoveHost(host: SSHHost): void {
@@ -167,6 +207,26 @@ function handleSubmit() {
         <p class="sg-support sg-muted">{{ zh.sshConfig.description }}</p>
       </div>
 
+      <div class="sg-import-box">
+        <div class="sg-import-head">
+          <label for="sg-import-config-text" class="sg-ui">{{ zh.sshConfig.importTitle }}</label>
+          <ReButton size="small" class="sg-import-button" @click="handleImportConfig">
+            {{ zh.sshConfig.importButton }}
+          </ReButton>
+        </div>
+        <ReInput
+          v-model="importText"
+          type="textarea"
+          id="sg-import-config-text"
+          :rows="5"
+          :placeholder="zh.sshConfig.importPlaceholder"
+          aria-describedby="sg-import-status"
+        />
+        <p v-if="importStatus" id="sg-import-status" class="sg-support sg-muted" role="status">
+          {{ importStatus }}
+        </p>
+      </div>
+
       <form class="sg-config-form" novalidate @submit.prevent="handleSubmit">
         <div v-if="validationVisible && formErrors.length > 0" class="sg-form-alert" role="alert">
           <p class="sg-form-alert__title">{{ zh.sshConfig.formErrorTitle }}</p>
@@ -190,6 +250,17 @@ function handleSubmit() {
             <p v-if="validationVisible && fieldErrors.name" id="sg-field-error-name" class="sg-support sg-danger">
               {{ fieldErrors.name }}
             </p>
+            <ReButton
+              v-if="validationVisible && duplicateHost"
+              text
+              bg
+              size="small"
+              native-type="button"
+              class="sg-duplicate-edit"
+              @click="editDuplicateHost"
+            >
+              {{ zh.sshConfig.duplicateEditHost }}
+            </ReButton>
           </div>
           <div class="sg-field">
             <label for="sg-hostname" class="sg-ui">{{ zh.sshConfig.hostnameRequired }}</label>
@@ -478,6 +549,25 @@ function handleSubmit() {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-2);
+}
+.sg-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--bg-container) 55%, transparent);
+}
+.sg-import-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.sg-duplicate-edit {
+  align-self: flex-start;
 }
 .sg-divider {
   border-top: 1px solid color-mix(in srgb, var(--border-default) 50%, transparent);

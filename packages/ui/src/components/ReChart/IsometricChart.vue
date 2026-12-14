@@ -84,7 +84,7 @@
           >
             <polygon class="face face-right" :points="bar.rightPoints" :style="{ fill: rightFill(bar) }" />
             <polygon class="face face-top" :points="bar.topPoints" :style="{ fill: bar.color }" />
-            <polygon class="face face-front" :points="bar.frontPoints" :style="{ fill: frontFill(bar) }" />
+            <polygon class="face face-front face-front--solid" :points="bar.frontPoints" :style="{ fill: frontFill(bar) }" />
           </g>
 
           <!-- 峰值 / 悬停读数标在柱顶 -->
@@ -590,6 +590,14 @@ function pickBar(bar: IsoBar) {
   stroke: var(--border-default, #e3e6ef);
   stroke-width: 1;
   stroke-linejoin: round;
+}
+
+/* color-mix() 不可用时内联 fill 会被浏览器丢弃、柱面落黑；先落纯色再由内联覆盖 */
+.re-chart-iso__bar .face-front--solid {
+  fill: var(--graph-group-1);
+}
+.re-chart-iso__bar .face-right {
+  fill: var(--graph-group-1);
 }
 
 .re-chart-iso__bar:hover .face,

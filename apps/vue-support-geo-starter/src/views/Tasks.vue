@@ -247,8 +247,8 @@ onBeforeUnmount(() => {
         <el-tag type="info" effect="plain">{{ tasks.length }} 个任务</el-tag>
       </div>
       <div class="tasks-actions">
-        <el-button :icon="'Refresh'" :loading="loading" @click="refresh()">刷新</el-button>
-        <el-button type="primary" :icon="'Plus'" @click="goWorkspace" text>新建任务</el-button>
+        <ReButton :icon="'Refresh'" :loading="loading" @click="refresh()">刷新</ReButton>
+        <ReButton type="primary" :icon="'Plus'" @click="goWorkspace" text>新建任务</ReButton>
       </div>
     </div>
 
@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
       show-icon
       class="tasks-error"
     >
-      <el-button size="small" type="primary" plain @click="refresh()">重试</el-button>
+      <ReButton size="small" type="primary" plain @click="refresh()">重试</ReButton>
     </el-alert>
 
     <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM，
@@ -299,22 +299,11 @@ onBeforeUnmount(() => {
       </template>
       <template #col-fileSize="{ row }">{{ formatSize(rowSize(row)) }}</template>
       <template #col-actions="{ row }">
-        <el-button
-          link
-          type="warning"
-          v-if="canPause(row)"
-          @click="onPause(rowId(row))"
-        >
-          暂停
-        </el-button>
-        <el-button link type="success" v-if="row.status === 'paused'" @click="onPause(rowId(row))">
-          继续
-        </el-button>
-        <el-button link type="danger" @click="onCancel(rowId(row))">取消</el-button>
-        <el-button link type="primary" v-if="row.status === 'failed'" @click="onExportPartial(rowId(row))">
-          部分导出
-        </el-button>
-        <el-button link type="danger" @click="onRemove(rowId(row))">删除</el-button>
+        <ReButton layout="square" type="warning" icon="VideoPause" tip="暂停" aria-label="暂停" v-if="canPause(row)" @click="onPause(rowId(row))" />
+        <ReButton layout="square" type="success" icon="VideoPlay" tip="继续" aria-label="继续" v-if="row.status === 'paused'" @click="onPause(rowId(row))" />
+        <ReButton layout="square" type="danger" icon="CircleClose" tip="取消" aria-label="取消" @click="onCancel(rowId(row))" />
+        <ReButton layout="square" type="primary" icon="Download" tip="部分导出" aria-label="部分导出" v-if="row.status === 'failed'" @click="onExportPartial(rowId(row))" />
+        <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="onRemove(rowId(row))" />
       </template>
     </ReTable>
   </div>

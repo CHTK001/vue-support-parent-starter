@@ -23,6 +23,7 @@ import ReDialog from "@repo/ui/components/ReDialog/ReDialog.vue";
 import ReStatsCard from "@repo/ui/re-stats-card";
 import type { ReStatsCardItem } from "@repo/ui/re-stats-card";
 import ReButtonGroup from "@repo/ui/re-button-group";
+import ReButton from "@repo/ui/re-button";
 import type { ReButtonGroupOption } from "@repo/ui/re-button-group";
 import ReTable from "@repo/ui/re-table";
 import ReTime, { formatDuration } from "@repo/ui/re-time";
@@ -895,35 +896,28 @@ function coreRowOpt(index: number): Opt {
         </span>
         <span class="srv-page__time">{{ updateTime || "--:--:--" }}</span>
         <span class="srv-badge">近{{ MAX_POINTS }}秒</span>
-        <button class="srv-icon-btn" title="JVM 运行时" @click="jvmDialogVisible = true">
-          <el-icon :size="16"><Coffee /></el-icon>
-        </button>
-        <button class="srv-icon-btn" title="刷新" :disabled="loading" @click="loadInfo()">
-          <el-icon :size="16" :class="{ 'is-spin': loading }"><Refresh /></el-icon>
-        </button>
-        <button class="srv-icon-btn" :title="isFullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen">
-          <el-icon :size="16"><component :is="isFullscreen ? Aim : FullScreen" /></el-icon>
-        </button>
+        <ReButton layout="square" class="srv-icon-btn" icon="Coffee" tip="JVM 运行时" aria-label="JVM 运行时" @click="jvmDialogVisible = true" />
+        <ReButton layout="square" class="srv-icon-btn" icon="Refresh" tip="刷新" aria-label="刷新" :disabled="loading" :loading="loading" @click="loadInfo()" />
+        <ReButton layout="square" class="srv-icon-btn" :icon="isFullscreen ? 'Aim' : 'FullScreen'" :tip="isFullscreen ? '退出全屏' : '全屏'" :aria-label="isFullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen" />
         <!-- 编辑态才露出的第二个入口：退回进入编辑前的布局（改动即时落盘，这是唯一撤销口） -->
-        <button
+        <ReButton
           v-if="layoutEditing"
           class="srv-primary-btn srv-primary-btn--ghost"
-          title="恢复到进入编辑前的布局"
+          icon="RefreshLeft" tip="恢复到进入编辑前的布局" aria-label="恢复默认"
           @click="restoreLayout"
         >
-          <el-icon :size="15"><RefreshLeft /></el-icon>
           恢复默认
-        </button>
-        <button
+        </ReButton>
+        <ReButton
           class="srv-primary-btn"
           :class="{ 'srv-primary-btn--ghost': layoutEditing }"
-          :title="layoutEditing ? '保存当前布局并退出编辑' : '页头以下整页都可拖动摆放、缩放大小'"
+          :icon="layoutEditing ? 'Select' : 'Grid'"
+          :tip="layoutEditing ? '保存当前布局并退出编辑' : '页头以下整页都可拖动摆放、缩放大小'"
           @click="toggleCustomLayout"
         >
-          <el-icon :size="15"><component :is="layoutEditing ? Select : Grid" /></el-icon>
           {{ layoutEditing ? "保存" : "自定义" }}
-        </button>
-        <button class="srv-primary-btn" @click="openDetailDialog('system')">系统详情</button>
+        </ReButton>
+        <ReButton class="srv-primary-btn" @click="openDetailDialog('system')">系统详情</ReButton>
       </div>
     </div>
 
@@ -1085,7 +1079,7 @@ function coreRowOpt(index: number): Opt {
         >
           <div class="srv-card__head">
             <h3 class="srv-card__title">磁盘 & 网络</h3>
-            <button class="srv-chip" @click="openDetailDialog('disk')">分区</button>
+            <ReButton class="srv-chip" size="small" @click="openDetailDialog('disk')">分区</ReButton>
           </div>
           <div class="srv-side__block">
             <div class="srv-side__label">
@@ -1113,7 +1107,7 @@ function coreRowOpt(index: number): Opt {
                 <div class="srv-cell-bar__track"><div class="srv-cell-bar__fill" :style="{ width: Math.min(100, netTxNow / Math.max(1, ...((netRxTrend[mainNetIfc?.name || 'eth0'] ?? [1]).concat(netTxTrend[mainNetIfc?.name || 'eth0'] ?? [1])) ) * 100) + '%', background: colors.warning }" /></div>
               </div>
             </div>
-            <button class="srv-chip srv-chip--block" @click="openDetailDialog('network')">接口详情</button>
+            <ReButton class="srv-chip srv-chip--block" size="small" @click="openDetailDialog('network')">接口详情</ReButton>
           </div>
         </div>
 
@@ -1125,7 +1119,7 @@ function coreRowOpt(index: number): Opt {
         >
           <div class="srv-card__head">
             <h3 class="srv-card__title">GC 统计</h3>
-            <button class="srv-chip" @click="jvmDialogVisible = true">JVM</button>
+            <ReButton class="srv-chip" size="small" @click="jvmDialogVisible = true">JVM</ReButton>
           </div>
           <div class="srv-gc-stat">
             <div class="srv-gc-stat__row">
@@ -1214,7 +1208,7 @@ function coreRowOpt(index: number): Opt {
         >
           <div class="srv-card__head">
             <h3 class="srv-card__title">磁盘分区</h3>
-            <button class="srv-chip" @click="openDetailDialog('disk')">全部详情</button>
+            <ReButton class="srv-chip" size="small" @click="openDetailDialog('disk')">全部详情</ReButton>
           </div>
           <div class="srv-disk-list">
             <div v-for="d in info.disks ?? []" :key="d.path" class="srv-disk-item">
@@ -1252,7 +1246,7 @@ function coreRowOpt(index: number): Opt {
         >
           <div class="srv-card__head">
             <h3 class="srv-card__title">系统信息</h3>
-            <button class="srv-chip" @click="openDetailDialog('system')">更多</button>
+            <ReButton class="srv-chip" size="small" @click="openDetailDialog('system')">更多</ReButton>
           </div>
           <div class="srv-sys-quick">
             <div class="srv-sys-quick__row"><span>主机</span><b>{{ hostname }} · {{ info.server?.ip || '—' }}</b></div>
@@ -1395,7 +1389,7 @@ function coreRowOpt(index: number): Opt {
               <div class="srv-sys-card">
                 <div class="srv-sys-card__head">
                   <el-icon :size="14"><Document /></el-icon><span>主机</span>
-                  <button class="srv-sys-plus" title="展开" @click="openDetailDialog('system')">+</button>
+                  <ReButton layout="square" class="srv-sys-plus" icon="Plus" tip="展开" aria-label="展开" @click="openDetailDialog('system')" />
                 </div>
                 <div class="srv-sys-rows">
                   <div class="srv-sys-row"><span>主机名</span><b>{{ hostname }}</b></div>
@@ -1410,7 +1404,7 @@ function coreRowOpt(index: number): Opt {
               <div class="srv-sys-card">
                 <div class="srv-sys-card__head">
                   <el-icon :size="14"><Coin /></el-icon><span>JVM 内存池（{{ (info.memoryPools ?? []).length }}）</span>
-                  <button class="srv-sys-plus" title="展开" @click="openDetailDialog('system')">+</button>
+                  <ReButton layout="square" class="srv-sys-plus" icon="Plus" tip="展开" aria-label="展开" @click="openDetailDialog('system')" />
                 </div>
                 <div class="srv-pool-list">
                   <div v-for="p in info.memoryPools ?? []" :key="p.name" class="srv-pool">
@@ -1420,7 +1414,7 @@ function coreRowOpt(index: number): Opt {
                   </div>
                   <ReEmpty v-if="!(info.memoryPools ?? []).length" description="无内存池" :image-size="40" />
                 </div>
-                <button class="srv-primary-btn srv-sys-btn" @click.stop="jvmDialogVisible = true">JVM 详情（GC / 线程）</button>
+                <ReButton class="srv-primary-btn srv-sys-btn" @click.stop="jvmDialogVisible = true">JVM 详情（GC / 线程）</ReButton>
               </div>
             </div>
 
@@ -1430,7 +1424,7 @@ function coreRowOpt(index: number): Opt {
               <div class="srv-sys-card">
                 <div class="srv-sys-card__head">
                   <el-icon :size="14"><DataBoard /></el-icon><span>内存</span>
-                  <button class="srv-sys-plus" title="展开" @click="openDetailDialog('system')">+</button>
+                  <ReButton layout="square" class="srv-sys-plus" icon="Plus" tip="展开" aria-label="展开" @click="openDetailDialog('system')" />
                 </div>
                 <div class="srv-sys-rows">
                   <div class="srv-sys-row"><span>系统总量</span><b class="srv-sys-hl">{{ memCells(info.systemMemory).total }}</b></div>
@@ -1445,7 +1439,7 @@ function coreRowOpt(index: number): Opt {
               <div class="srv-sys-card">
                 <div class="srv-sys-card__head">
                   <el-icon :size="14"><Coffee /></el-icon><span>JVM</span>
-                  <button class="srv-sys-plus" title="展开" @click="openDetailDialog('system')">+</button>
+                  <ReButton layout="square" class="srv-sys-plus" icon="Plus" tip="展开" aria-label="展开" @click="openDetailDialog('system')" />
                 </div>
                 <div class="srv-sys-rows">
                   <div class="srv-sys-row"><span>版本</span><b>{{ info.jvm?.name ?? "—" }} {{ info.jvm?.version ?? "" }}</b></div>
@@ -1460,7 +1454,7 @@ function coreRowOpt(index: number): Opt {
               <div class="srv-sys-card">
                 <div class="srv-sys-card__head">
                   <el-icon :size="14"><DocumentCopy /></el-icon><span>Spring 核心参数</span>
-                  <button class="srv-sys-plus" title="展开" @click="openDetailDialog('system')">+</button>
+                  <ReButton layout="square" class="srv-sys-plus" icon="Plus" tip="展开" aria-label="展开" @click="openDetailDialog('system')" />
                 </div>
                 <div v-if="springEntries.length" class="srv-spring-list">
                   <div v-for="[k, v] in springEntries" :key="k" class="srv-spring-row">
@@ -1589,9 +1583,7 @@ function coreRowOpt(index: number): Opt {
           <div class="srv-jvm2__card">
             <div class="srv-jvm2__head">
               <span class="srv-jvm2__title">线程状态</span>
-              <button class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.threads }" @click="toggleJvmCard('threads')">
-                <el-icon><ArrowDown /></el-icon>
-              </button>
+              <ReButton layout="square" class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.threads }" icon="ArrowDown" tip="折叠/展开" aria-label="折叠或展开线程状态" @click="toggleJvmCard('threads')" />
             </div>
             <div v-show="!jvmCollapsed.threads">
               <ReEChart v-if="Object.keys(info.threadStates ?? {}).length > 0" :option="(threadStatesOpt as never)" height="170px" />
@@ -1604,9 +1596,7 @@ function coreRowOpt(index: number): Opt {
         <div class="srv-jvm2__card srv-jvm2__card--table">
           <div class="srv-jvm2__head">
             <span class="srv-jvm2__title">Top CPU 线程</span>
-            <button class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.top }" @click="toggleJvmCard('top')">
-              <el-icon><ArrowDown /></el-icon>
-            </button>
+            <ReButton layout="square" class="srv-jvm2__toggle" :class="{ 'is-collapsed': jvmCollapsed.top }" icon="ArrowDown" tip="折叠/展开" aria-label="折叠或展开 Top CPU 线程" @click="toggleJvmCard('top')" />
           </div>
           <div v-show="!jvmCollapsed.top">
             <ReTable :data="(info.topThreads ?? []) as unknown as Record<string, unknown>[]" :columns="topThreadColumns" :pagination="false" :layout-table="{ minHeight: 0 }" row-key="name" />
@@ -1615,9 +1605,9 @@ function coreRowOpt(index: number): Opt {
 
         <!-- 路径 -->
         <div class="srv-jvm2__card srv-jvm2__paths">
-          <div class="srv-path"><span class="srv-path__label">Java 路径</span><code class="srv-path__code">{{ info.jvm?.javaHome || "—" }}</code><button class="srv-icon-btn" title="复制" @click="copyText(info.jvm?.javaHome)"><el-icon :size="14"><DocumentCopy /></el-icon></button></div>
-          <div class="srv-path"><span class="srv-path__label">项目路径</span><code class="srv-path__code">{{ info.jvm?.projectPath || "—" }}</code><button class="srv-icon-btn" title="复制" @click="copyText(info.jvm?.projectPath)"><el-icon :size="14"><DocumentCopy /></el-icon></button></div>
-          <div class="srv-path srv-path--col"><span class="srv-path__label">运行参数</span><pre class="srv-path__pre">{{ (info.jvm?.inputArgs ?? []).join(" ") || "—" }}</pre><button class="srv-icon-btn" title="复制" @click="copyText((info.jvm?.inputArgs ?? []).join(' '))"><el-icon :size="14"><DocumentCopy /></el-icon></button></div>
+          <div class="srv-path"><span class="srv-path__label">Java 路径</span><code class="srv-path__code">{{ info.jvm?.javaHome || "—" }}</code><ReButton layout="square" class="srv-icon-btn" icon="DocumentCopy" tip="复制" aria-label="复制 Java 路径" @click="copyText(info.jvm?.javaHome)" /></div>
+          <div class="srv-path"><span class="srv-path__label">项目路径</span><code class="srv-path__code">{{ info.jvm?.projectPath || "—" }}</code><ReButton layout="square" class="srv-icon-btn" icon="DocumentCopy" tip="复制" aria-label="复制项目路径" @click="copyText(info.jvm?.projectPath)" /></div>
+          <div class="srv-path srv-path--col"><span class="srv-path__label">运行参数</span><pre class="srv-path__pre">{{ (info.jvm?.inputArgs ?? []).join(" ") || "—" }}</pre><ReButton layout="square" class="srv-icon-btn" icon="DocumentCopy" tip="复制" aria-label="复制运行参数" @click="copyText((info.jvm?.inputArgs ?? []).join(' '))" /></div>
         </div>
       </div>
     </ReDialog>

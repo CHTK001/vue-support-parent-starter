@@ -122,7 +122,7 @@ const { filters } = usePersistentFilters({
     logAction: "all",
     logOnlyProblem: false,
     logOpen: false,
-    rightTab: "log" as "log" | "services",
+    rightTab: "log" as "log" | "services" | "depot" | "registry",
     archOpen: true,
     archHeight: 340,
     /** 顶部实时诊断统计：默认折叠，把高度让给架构图/模块清单 */
@@ -781,18 +781,28 @@ const actionBars = computed(() => {
   }));
 });
 
-/** 右舱标签页：操作日志 / 服务总线（服务总线已从中间底部移入右舱） */
+/** 右舱标签页：操作日志 / 服务总线 / 部署与诊断 / 模块清单（后两页为左舱重内容与中舱底部清单的归口） */
 const rightTab = computed({
   get: () => filters.rightTab,
   set: value => {
     filters.rightTab = value;
   },
 });
+const rightTabName = computed<"log" | "services" | "depot" | "registry">({
+  get: () => (["log", "services", "depot", "registry"].includes(filters.rightTab) ? filters.rightTab : "log") as "log" | "services" | "depot" | "registry",
+  set: value => { filters.rightTab = value; },
+});
 /** 右舱标签项（带条数徽标，空值不显示） */
 const rightTabs = computed(() => [
   { name: "log", label: "操作日志", badge: visibleLogs.value.length || null },
   { name: "services", label: "服务总线", badge: serviceRegistrationCount.value ?? null },
+  { name: "depot", label: "部署与诊断", badge: jarsReady.value ? filteredJars.value.length : null },
+  { name: "registry", label: "模块清单", badge: rows.value.length || null },
 ]);
+
+/** 右舱标签直达：左舱底部入口先展开右舱再切页 */
+function openDepotTab(): void { logOpen.value = true; rightTabName.value = "depot"; }
+function openRegistryTab(): void { logOpen.value = true; rightTabName.value = "registry"; }
 
 /**
  * 顶部「实时诊断」统计区展开开关。
@@ -2970,6 +2980,364 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <!-- 左舱只留框架状态与体征条；趋势/统计/桥接/拒绝/运维/车辆段已移入右侧「部署与诊断」页，点此直达 -->
+        <div class="cr-rail__goto">
+          <ReButton size="small" icon="Guide" @click="openDepotTab">部署与诊断</ReButton>
+          <ReButton size="small" icon="List" @click="openRegistryTab">模块清单</ReButton>
+        </div>
+      </aside>
+
+      <!-- ============ 中舱：诊断 + 架构预览（清单已移右舱） ============ -->
+      <section class="cr-main">
+        <section class="cr-focus" :class="{ 'is-collapsed': !focusOpen }" aria-label="OSGi 实时诊断">
+          <div class="cr-focus__lead">
+            <div class="cr-focus__eyebrow">
+              <span class="cr-kicker">实时诊断</span>
+              <span class="cr-mono">{{ lastRefreshAt ? formatTime(lastRefreshAt) : "等待首轮采样" }}</span>
+              <!-- 折叠开关：默认折叠，把高度让给架构图与模块清单 -->
+              <button
+                type="button"
+                class="cr-focus__toggle"
+                :aria-expanded="focusOpen"
+                aria-controls="osgi-focus-detail"
+                :title="focusOpen ? '收起统计详情' : '展开统计详情'"
+                @click="focusOpen = !focusOpen"
+              >
+                {{ focusOpen ? "收起" : "详情" }}
+                <span class="cr-focus__toggle-caret" :class="{ 'is-open': focusOpen }" aria-hidden="true">▾</span>
+              </button>
+            </div>
+            <!-- 折叠态：一行关键读数，仍能一眼看出框架健康度 -->
+            <div v-if="!focusOpen" class="cr-focus__summary">
+              <span class="cr-focus__summary-item" :class="{ 'is-alert': failedStarts.size > 0 || snapshot?.frameworkActive === false }">
+                <i class="cr-led" :style="{ background: snapshot?.frameworkActive === false ? 'var(--status-error)' : 'var(--status-success)' }"></i>
+                {{ frameworkStatusText }}
+              </span>
+              <span class="cr-focus__summary-item cr-mono">
+                模块 <b>{{ stats?.totalBundles ?? (bundlesReady ? rows.length : '—') }}</b>
+              </span>
+              <span class="cr-focus__summary-item cr-mono">
+                服务 <b>{{ serviceRegistrationCount ?? '—' }}</b>
+              </span>
+              <span class="cr-focus__summary-item">
+                桥接 <b>{{ bridgeStatusText }}</b>
+              </span>
+              <span class="cr-focus__summary-item cr-mono" :class="{ 'is-alert': problemCount > 0 }">
+                异常 <b>{{ problemCount }}</b>
+              </span>
+            </div>
+            <template v-if="focusOpen">
+              <h1 v-if="failedStarts.size > 0">检测到 {{ failedStarts.size }} 个启动异常</h1>
+              <h1 v-else-if="snapshot?.frameworkActive === false">OSGi 框架未活跃</h1>
+              <h1 v-else-if="archError">部分观测读取失败</h1>
+              <h1 v-else>{{ frameworkStatusText }}</h1>
+              <p v-if="failedStarts.size > 0">
+                失败模块已在档案清单中标记。点击模块名可打开完整档案，点击失败原因可直接聚焦对应操作记录。
+              </p>
+              <p v-else-if="snapshot?.frameworkActive === false">
+                当前快照显示框架未处于活跃状态，请先检查端点与宿主生命周期。
+              </p>
+              <p v-else-if="archError">
+                读取失败的区域保留最近成功数据，可在对应区域重试；各区数据时间独立标注。
+              </p>
+              <p v-else-if="frameworkStatusText === 'OSGi 框架状态未知'">
+                尚未取得框架活跃状态读数；下方清单、桥接和服务区域会分别显示各自的读取状态。
+              </p>
+              <p v-else>
+                模块、桥接定义与服务登记分别读取；下方清单可打开模块档案。
+              </p>
+            </template>
+            <div class="cr-focus__actions">
+              <ReButton size="small" icon="Refresh" :loading="hasPendingRead" :disabled="hasPendingRead" @click="reloadAll">刷新快照</ReButton>
+              <ReButton size="small" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
+              <ReButton
+                size="small"
+                text
+                :disabled="rejectedCount === undefined || rejectedCount === 0"
+                @click="rejectOpen = !rejectOpen"
+              >
+                拒绝记录 {{ rejectedCount ?? '—' }}
+              </ReButton>
+            </div>
+            <pre v-if="rejectOpen && rejectedCount !== undefined && rejectedCount > 0" class="cr-focus__rejected cr-mono">{{ rejectedText }}</pre>
+          </div>
+          <div v-if="focusOpen" id="osgi-focus-detail" class="cr-focus__signals">
+            <div class="cr-signal cr-signal--primary">
+              <span>模块档案</span>
+              <strong class="cr-mono">{{ stats?.totalBundles ?? (bundlesReady ? rows.length : '—') }}</strong>
+              <small>bundle 总数</small>
+            </div>
+            <div class="cr-signal">
+              <span>服务映射</span>
+              <strong class="cr-mono">{{ serviceRegistrationCount ?? '—' }}</strong>
+              <small>当前登记</small>
+            </div>
+            <div class="cr-signal">
+              <span>桥接状态</span>
+              <strong>{{ bridgeStatusText }}</strong>
+              <small>{{ snapshot?.definitionCount ?? "—" }} 个定义</small>
+            </div>
+            <div class="cr-signal" :class="{ 'is-alert': problemCount > 0 }">
+              <span>操作时间线</span>
+              <strong class="cr-mono">{{ problemCount }}</strong>
+              <small>本地已接收异常 / 警告</small>
+            </div>
+          </div>
+        </section>
+
+        <!-- 架构预览：ReFlowGraph 实时绘制宿主 → 框架 → 模块 / 服务 → 桥接 -->
+        <section class="cr-arch" aria-label="OSGi 实时架构预览">
+          <div class="cr-arch__head">
+            <span class="cr-arch__title">
+              <span class="cr-kicker">架构预览</span>
+              <strong>实时拓扑</strong>
+              <span class="cr-arch__live" :class="{ 'is-off': !!archError }">
+                <i
+                  class="cr-led"
+                  :class="{ 'cr-led--breath': archReady && !archError && !archRetrying }"
+                  :style="{ background: archError ? 'var(--status-error)' : archReady ? 'var(--status-success)' : 'var(--text-tertiary)' }"
+                ></i>
+                {{ archRetrying ? "同步中" : archError ? "读取失败" : archReady ? "已同步" : "等待读取" }}
+              </span>
+            </span>
+            <span
+              class="cr-arch__meta cr-mono"
+              title="架构图最多展开 3 个模块与 3 类服务，已选节点保持稳定；此处为完整计数"
+            >
+              {{ archBundleCount ?? '—' }} 模块 · {{ archServiceTypeCount ?? '—' }} 类服务 · {{ serviceRegistrationCount ?? '—' }} 条登记
+              <template v-if="snapshot?.definitionCount !== undefined"> · {{ snapshot.definitionCount }} 定义</template>
+            </span>
+            <ReButton
+              size="small"
+              :icon="archOpen ? Fold : Expand"
+              :aria-label="archOpen ? '收起架构预览' : '展开架构预览'"
+              :aria-expanded="archOpen"
+              aria-controls="osgi-arch-canvas"
+              @click="toggleArch"
+            >
+              {{ archOpen ? "收起" : "展开" }}
+            </ReButton>
+          </div>
+          <div v-if="archOpen" id="osgi-arch-canvas" class="cr-arch__canvas" :style="{ height: `${archHeight}px` }">
+            <OsgiArchGraph
+              :bundles="rows"
+              :services="services"
+              :snapshot="snapshot"
+              :framework-version="framework?.version ?? ''"
+              :loading="archRetrying"
+              :bundles-ready="bundlesReady"
+              :services-ready="servicesReady"
+              :snapshot-ready="snapshotReady"
+              :error="archError"
+              :updated-at="archUpdatedAt"
+              :retry-loading="archRetrying"
+              @retry="retryArchitecture"
+              @open-bundle="openBundleByName"
+              @open-service="focusServiceType"
+            />
+          </div>
+          <div
+            v-if="archOpen"
+            class="cr-arch__resizer"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="拖拽调整架构预览高度，双击复位"
+            :title="`拖拽调整高度（当前 ${archHeight}px，双击复位）`"
+            @pointerdown="onArchResizeStart"
+            @dblclick="resetArchHeight"
+          ></div>
+        </section>
+
+        </div>
+
+      </section>
+
+      <!-- ============ 右舱：操作日志 / 服务总线（标签页切换，可整体折叠） ============ -->
+      <aside ref="logSection" class="cr-log" :class="{ 'is-collapsed': !logOpen }">
+        <!-- 折叠态：右侧竖向窄条，整条可点开；条数与异常在折叠态也能看见 -->
+        <button
+          v-if="!logOpen"
+          type="button"
+          class="cr-log__rail"
+          title="展开操作日志"
+          aria-label="展开操作日志"
+          :aria-expanded="false"
+          @click="logOpen = true"
+        >
+          <span class="cr-log__rail-caret" aria-hidden="true"><Expand /></span>
+          <span class="cr-log__rail-title">操作日志</span>
+          <span class="cr-log__rail-count cr-mono" :title="`${visibleLogs.length} 条日志`">{{ visibleLogs.length }}</span>
+          <span v-if="problemCount > 0" class="cr-log__rail-problem cr-mono" :title="`${problemCount} 条异常`">
+            {{ problemCount }}
+          </span>
+          <i
+            v-if="logChannelConnected === false"
+            class="cr-led cr-log__rail-offline"
+            title="日志通道已断开，正在尝试重连"
+            aria-label="日志通道已断开"
+            style="background: var(--status-error)"
+          ></i>
+        </button>
+        <template v-else>
+          <!-- 右舱标签页：操作日志 / 服务总线（服务总线从中间底部移到这里） -->
+          <ReTab
+            v-model="rightTabName"
+            class="cr-log__tabs"
+            variant="capsule"
+            :tabs="rightTabs"
+          />
+          <template v-if="rightTabName === 'log'">
+          <div v-if="logChannelConnected === false" class="cr-log__offline" role="alert">
+            日志通道已断开，正在尝试重连；断开期间的新日志暂无法接收
+          </div>
+          <!-- 从未接入通道：必须显式说明，否则「0 条」会被误读成后端没推送 -->
+          <div v-else-if="!logChannelReady" class="cr-log__offline cr-log__offline--info" role="status">
+            当前宿主未接入实时日志通道，操作日志不会自动推送；启停 / 安装等操作仍会真实执行并计入「操作统计」
+          </div>
+          <div class="cr-log__head">
+            <span class="cr-log__title">操作日志</span>
+            <span class="cr-log__head-right">
+              <span class="cr-log__count cr-mono">
+                {{ visibleLogs.length }} 条
+                <template v-if="problemCount > 0">
+                  · <b class="cr-log__problem">{{ problemCount }} 异常</b>
+                </template>
+              </span>
+              <ReButton
+                class="cr-log__fold"
+                layout="square"
+                size="mini"
+                :icon="Fold"
+                tip="折叠操作日志"
+                @click="logOpen = false"
+              />
+            </span>
+          </div>
+          <div class="cr-log__filters">
+            <el-input
+              ref="logSearchInput"
+              v-model="logSearch"
+              size="small"
+              class="cr-log__search"
+              placeholder="搜索内容 / 模块（按 / 聚焦）"
+              clearable
+              :prefix-icon="Search"
+            />
+            <el-select v-model="logLevel" size="small" class="cr-log__level" aria-label="日志级别筛选">
+              <ReOption label="全部级别" value="all" />
+              <ReOption label="ERROR" value="ERROR" />
+              <ReOption label="WARN" value="WARN" />
+              <ReOption label="INFO" value="INFO" />
+            </el-select>
+            <el-select v-model="logAction" size="small" class="cr-log__action">
+              <ReOption label="全部操作" value="all" />
+              <ReOption v-for="a in logActions" :key="a" :label="a" :value="a" />
+            </el-select>
+            <el-select v-model="logModule" size="small" class="cr-log__module" filterable>
+              <ReOption label="全部模块" value="all" />
+              <ReOption v-for="m in logModules" :key="m" :label="m" :value="m" />
+            </el-select>
+            <label class="cr-log__only">
+              <el-switch v-model="logOnlyProblem" size="small" />
+              <span>仅异常</span>
+            </label>
+          </div>
+          <div ref="logBox" class="cr-log__list" @scroll="onLogScroll">
+            <div
+              v-for="(l, i) in visibleLogs"
+              :key="`${l.startedAt}-${i}`"
+              class="cr-log__item"
+              :class="[`is-${l.level.toLowerCase()}`, { 'is-open': expandedLogs.has(l) }]"
+            >
+              <div class="cr-log__meta">
+                <span class="cr-log__time cr-mono">{{ logTime(l.startedAt) }}</span>
+                <span class="cr-log__level">{{ l.level }}</span>
+                <span class="cr-log__action">{{ l.action }}</span>
+                <span v-if="l.duration" class="cr-log__dur cr-mono">{{ l.duration }}ms</span>
+                <ReButton
+                  class="cr-log__copy"
+                  layout="square"
+                  size="mini"
+                  icon="CopyDocument"
+                  tip="复制这条日志全文"
+                  @click="copyLogEntry(l)"
+                />
+              </div>
+              <div class="cr-log__msg" title="点击展开或收起全文" @click="toggleLogExpand(l)">
+                {{ l.symbolicName ? `${l.symbolicName} — ` : "" }}{{ l.message }}
+              </div>
+            </div>
+            <div v-if="visibleLogs.length === 0" class="cr-empty">暂无匹配日志</div>
+          </div>
+          <button v-if="!logFollow && logUnseen > 0" type="button" class="cr-log__jump" @click="resumeLogFollow">
+            ↓ {{ logUnseen }} 条新日志
+          </button>
+          <div class="cr-log__foot">
+            <ReButton size="small" icon="Download" @click="exportLogsCsv">导出 CSV</ReButton>
+            <ReButton size="small" icon="Download" @click="exportLogsJson">导出 JSON</ReButton>
+            <ReButton size="small" icon="Delete" type="danger" text @click="clearLogs()">清空</ReButton>
+          </div>
+          </template>
+          <!-- 服务总线标签页：与日志共用右舱宽度，纵向铺满 -->
+          <div v-else-if="rightTabName === 'services'" class="cr-services cr-services--panel">
+            <div class="cr-services__tools">
+              <el-input
+                v-model="serviceSearch"
+                size="small"
+                class="cr-services__search"
+                placeholder="搜索接口 / 实现类 / PID"
+                clearable
+                aria-label="搜索服务登记"
+                :prefix-icon="Search"
+              />
+              <span class="cr-services__count cr-mono">
+                {{ serviceSearch.trim() ? `${serviceGrouped.reduce((n, g) => n + g.rows.length, 0)} / ${serviceRows.length}` : serviceRows.length }} 条
+              </span>
+            </div>
+            <ReErrorState
+              v-if="readStates.services.error" size="compact" title="服务登记读取失败"
+              :description="readErrorDescription('services')" :loading="readStates.services.loading"
+              @retry="retryRead('services')"
+            />
+            <div v-else class="cr-read-note" role="status">{{ readStateText('services') }}</div>
+            <div v-if="servicesReady && !readStates.services.error && serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
+            <div
+              v-else-if="servicesReady && !readStates.services.error && serviceGrouped.length === 0"
+              class="cr-none"
+            >没有匹配的服务，请调整搜索词</div>
+            <!-- 按包分组：接口多时先定位包，再看具体接口 -->
+            <div v-for="group in serviceGrouped" :key="group.pkg" class="cr-svc-group">
+              <div class="cr-svc-group__head" :title="group.pkg">
+                <span class="cr-svc-group__pkg cr-mono">{{ group.pkg }}</span>
+                <span class="cr-svc-group__n cr-mono">{{ group.rows.length }}</span>
+              </div>
+              <div
+                v-for="item in group.rows"
+                :key="item.svc.osgiServiceId"
+                class="cr-svc"
+                :class="{ 'is-open': serviceOpenId === item.svc.osgiServiceId }"
+                :data-osgi-svc="item.svc.osgiServiceId"
+              >
+                <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
+                  <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
+                  <span class="cr-svc__type cr-mono" :title="item.svc.type">{{ item.svc.type }}</span>
+                  <span v-if="item.effective" class="cr-badge is-on">生效</span>
+                  <span class="cr-svc__rank cr-mono">rank {{ item.svc.ranking }}</span>
+                </button>
+                <div v-if="serviceOpenId === item.svc.osgiServiceId" class="cr-svc__detail">
+                  <div class="cr-svc__kv"><span>接口全名</span><code class="cr-mono">{{ item.svc.type }}</code></div>
+                  <div class="cr-svc__kv"><span>实现类</span><code class="cr-mono">{{ item.svc.implClass || "—" }}</code></div>
+                  <div class="cr-svc__kv"><span>稳定标识</span><code class="cr-mono">{{ item.svc.stableId || "—" }}</code></div>
+                  <div class="cr-svc__kv"><span>服务 PID</span><code class="cr-mono">{{ item.svc.pid || "—" }}</code></div>
+                  <pre class="cr-svc__props cr-mono">{{ formatProps(item.svc.properties) }}</pre>
+                  <div class="cr-svc__actions">
+                    <ReButton size="mini" icon="CopyDocument" @click="copyServiceType(item.svc.type)">复制接口名</ReButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+          <!-- 部署与诊断标签页：左舱趋势/统计/桥接/拒绝/运维/车辆段整块归口 -->
+          <div v-else-if="rightTabName === 'depot'" class="cr-depot-panel">
         <div class="cr-section cr-trend">
           <div class="cr-section__title">
             体征趋势
@@ -3196,171 +3564,11 @@ onBeforeUnmount(() => {
                 @click="removeJar(jar)"
               />
             </li>
-          </ul>
-        </div>
-      </aside>
 
-      <!-- ============ 中舱：模块清单 + 服务总线 ============ -->
-      <section class="cr-main">
-        <section class="cr-focus" :class="{ 'is-collapsed': !focusOpen }" aria-label="OSGi 实时诊断">
-          <div class="cr-focus__lead">
-            <div class="cr-focus__eyebrow">
-              <span class="cr-kicker">实时诊断</span>
-              <span class="cr-mono">{{ lastRefreshAt ? formatTime(lastRefreshAt) : "等待首轮采样" }}</span>
-              <!-- 折叠开关：默认折叠，把高度让给架构图与模块清单 -->
-              <button
-                type="button"
-                class="cr-focus__toggle"
-                :aria-expanded="focusOpen"
-                aria-controls="osgi-focus-detail"
-                :title="focusOpen ? '收起统计详情' : '展开统计详情'"
-                @click="focusOpen = !focusOpen"
-              >
-                {{ focusOpen ? "收起" : "详情" }}
-                <span class="cr-focus__toggle-caret" :class="{ 'is-open': focusOpen }" aria-hidden="true">▾</span>
-              </button>
-            </div>
-            <!-- 折叠态：一行关键读数，仍能一眼看出框架健康度 -->
-            <div v-if="!focusOpen" class="cr-focus__summary">
-              <span class="cr-focus__summary-item" :class="{ 'is-alert': failedStarts.size > 0 || snapshot?.frameworkActive === false }">
-                <i class="cr-led" :style="{ background: snapshot?.frameworkActive === false ? 'var(--status-error)' : 'var(--status-success)' }"></i>
-                {{ frameworkStatusText }}
-              </span>
-              <span class="cr-focus__summary-item cr-mono">
-                模块 <b>{{ stats?.totalBundles ?? (bundlesReady ? rows.length : '—') }}</b>
-              </span>
-              <span class="cr-focus__summary-item cr-mono">
-                服务 <b>{{ serviceRegistrationCount ?? '—' }}</b>
-              </span>
-              <span class="cr-focus__summary-item">
-                桥接 <b>{{ bridgeStatusText }}</b>
-              </span>
-              <span class="cr-focus__summary-item cr-mono" :class="{ 'is-alert': problemCount > 0 }">
-                异常 <b>{{ problemCount }}</b>
-              </span>
-            </div>
-            <template v-if="focusOpen">
-              <h1 v-if="failedStarts.size > 0">检测到 {{ failedStarts.size }} 个启动异常</h1>
-              <h1 v-else-if="snapshot?.frameworkActive === false">OSGi 框架未活跃</h1>
-              <h1 v-else-if="archError">部分观测读取失败</h1>
-              <h1 v-else>{{ frameworkStatusText }}</h1>
-              <p v-if="failedStarts.size > 0">
-                失败模块已在档案清单中标记。点击模块名可打开完整档案，点击失败原因可直接聚焦对应操作记录。
-              </p>
-              <p v-else-if="snapshot?.frameworkActive === false">
-                当前快照显示框架未处于活跃状态，请先检查端点与宿主生命周期。
-              </p>
-              <p v-else-if="archError">
-                读取失败的区域保留最近成功数据，可在对应区域重试；各区数据时间独立标注。
-              </p>
-              <p v-else-if="frameworkStatusText === 'OSGi 框架状态未知'">
-                尚未取得框架活跃状态读数；下方清单、桥接和服务区域会分别显示各自的读取状态。
-              </p>
-              <p v-else>
-                模块、桥接定义与服务登记分别读取；下方清单可打开模块档案。
-              </p>
-            </template>
-            <div class="cr-focus__actions">
-              <ReButton size="small" icon="Refresh" :loading="hasPendingRead" :disabled="hasPendingRead" @click="reloadAll">刷新快照</ReButton>
-              <ReButton size="small" type="primary" :disabled="globalBusy" @click="pickInstall">上传安装</ReButton>
-              <ReButton
-                size="small"
-                text
-                :disabled="rejectedCount === undefined || rejectedCount === 0"
-                @click="rejectOpen = !rejectOpen"
-              >
-                拒绝记录 {{ rejectedCount ?? '—' }}
-              </ReButton>
-            </div>
-            <pre v-if="rejectOpen && rejectedCount !== undefined && rejectedCount > 0" class="cr-focus__rejected cr-mono">{{ rejectedText }}</pre>
           </div>
-          <div v-if="focusOpen" id="osgi-focus-detail" class="cr-focus__signals">
-            <div class="cr-signal cr-signal--primary">
-              <span>模块档案</span>
-              <strong class="cr-mono">{{ stats?.totalBundles ?? (bundlesReady ? rows.length : '—') }}</strong>
-              <small>bundle 总数</small>
-            </div>
-            <div class="cr-signal">
-              <span>服务映射</span>
-              <strong class="cr-mono">{{ serviceRegistrationCount ?? '—' }}</strong>
-              <small>当前登记</small>
-            </div>
-            <div class="cr-signal">
-              <span>桥接状态</span>
-              <strong>{{ bridgeStatusText }}</strong>
-              <small>{{ snapshot?.definitionCount ?? "—" }} 个定义</small>
-            </div>
-            <div class="cr-signal" :class="{ 'is-alert': problemCount > 0 }">
-              <span>操作时间线</span>
-              <strong class="cr-mono">{{ problemCount }}</strong>
-              <small>本地已接收异常 / 警告</small>
-            </div>
           </div>
-        </section>
-
-        <!-- 架构预览：ReFlowGraph 实时绘制宿主 → 框架 → 模块 / 服务 → 桥接 -->
-        <section class="cr-arch" aria-label="OSGi 实时架构预览">
-          <div class="cr-arch__head">
-            <span class="cr-arch__title">
-              <span class="cr-kicker">架构预览</span>
-              <strong>实时拓扑</strong>
-              <span class="cr-arch__live" :class="{ 'is-off': !!archError }">
-                <i
-                  class="cr-led"
-                  :class="{ 'cr-led--breath': archReady && !archError && !archRetrying }"
-                  :style="{ background: archError ? 'var(--status-error)' : archReady ? 'var(--status-success)' : 'var(--text-tertiary)' }"
-                ></i>
-                {{ archRetrying ? "同步中" : archError ? "读取失败" : archReady ? "已同步" : "等待读取" }}
-              </span>
-            </span>
-            <span
-              class="cr-arch__meta cr-mono"
-              title="架构图最多展开 3 个模块与 3 类服务，已选节点保持稳定；此处为完整计数"
-            >
-              {{ archBundleCount ?? '—' }} 模块 · {{ archServiceTypeCount ?? '—' }} 类服务 · {{ serviceRegistrationCount ?? '—' }} 条登记
-              <template v-if="snapshot?.definitionCount !== undefined"> · {{ snapshot.definitionCount }} 定义</template>
-            </span>
-            <ReButton
-              size="small"
-              :icon="archOpen ? Fold : Expand"
-              :aria-label="archOpen ? '收起架构预览' : '展开架构预览'"
-              :aria-expanded="archOpen"
-              aria-controls="osgi-arch-canvas"
-              @click="toggleArch"
-            >
-              {{ archOpen ? "收起" : "展开" }}
-            </ReButton>
-          </div>
-          <div v-if="archOpen" id="osgi-arch-canvas" class="cr-arch__canvas" :style="{ height: `${archHeight}px` }">
-            <OsgiArchGraph
-              :bundles="rows"
-              :services="services"
-              :snapshot="snapshot"
-              :framework-version="framework?.version ?? ''"
-              :loading="archRetrying"
-              :bundles-ready="bundlesReady"
-              :services-ready="servicesReady"
-              :snapshot-ready="snapshotReady"
-              :error="archError"
-              :updated-at="archUpdatedAt"
-              :retry-loading="archRetrying"
-              @retry="retryArchitecture"
-              @open-bundle="openBundleByName"
-              @open-service="focusServiceType"
-            />
-          </div>
-          <div
-            v-if="archOpen"
-            class="cr-arch__resizer"
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="拖拽调整架构预览高度，双击复位"
-            :title="`拖拽调整高度（当前 ${archHeight}px，双击复位）`"
-            @pointerdown="onArchResizeStart"
-            @dblclick="resetArchHeight"
-          ></div>
-        </section>
-
+          <!-- 模块清单标签页：原中舱底部工具栏/批量条/表头/清单/状态带整块归口 -->
+          <div v-else-if="rightTabName === 'registry'" class="cr-registry-panel">
         <div class="cr-toolbar">
           <div class="cr-toolbar__identity">
             <span class="cr-kicker">模块档案</span>
@@ -3558,194 +3766,7 @@ onBeforeUnmount(() => {
             :aria-label="`${stateText(s.state)} ${s.count} 个，点击筛选`"
             @click="pickStrip(s.state)"
           ></button>
-        </div>
 
-      </section>
-
-      <!-- ============ 右舱：操作日志 / 服务总线（标签页切换，可整体折叠） ============ -->
-      <aside ref="logSection" class="cr-log" :class="{ 'is-collapsed': !logOpen }">
-        <!-- 折叠态：右侧竖向窄条，整条可点开；条数与异常在折叠态也能看见 -->
-        <button
-          v-if="!logOpen"
-          type="button"
-          class="cr-log__rail"
-          title="展开操作日志"
-          aria-label="展开操作日志"
-          :aria-expanded="false"
-          @click="logOpen = true"
-        >
-          <span class="cr-log__rail-caret" aria-hidden="true"><Expand /></span>
-          <span class="cr-log__rail-title">操作日志</span>
-          <span class="cr-log__rail-count cr-mono" :title="`${visibleLogs.length} 条日志`">{{ visibleLogs.length }}</span>
-          <span v-if="problemCount > 0" class="cr-log__rail-problem cr-mono" :title="`${problemCount} 条异常`">
-            {{ problemCount }}
-          </span>
-          <i
-            v-if="logChannelConnected === false"
-            class="cr-led cr-log__rail-offline"
-            title="日志通道已断开，正在尝试重连"
-            aria-label="日志通道已断开"
-            style="background: var(--status-error)"
-          ></i>
-        </button>
-        <template v-else>
-          <!-- 右舱标签页：操作日志 / 服务总线（服务总线从中间底部移到这里） -->
-          <ReTab
-            v-model="rightTab"
-            class="cr-log__tabs"
-            variant="capsule"
-            :tabs="rightTabs"
-          />
-          <template v-if="rightTab === 'log'">
-          <div v-if="logChannelConnected === false" class="cr-log__offline" role="alert">
-            日志通道已断开，正在尝试重连；断开期间的新日志暂无法接收
-          </div>
-          <!-- 从未接入通道：必须显式说明，否则「0 条」会被误读成后端没推送 -->
-          <div v-else-if="!logChannelReady" class="cr-log__offline cr-log__offline--info" role="status">
-            当前宿主未接入实时日志通道，操作日志不会自动推送；启停 / 安装等操作仍会真实执行并计入「操作统计」
-          </div>
-          <div class="cr-log__head">
-            <span class="cr-log__title">操作日志</span>
-            <span class="cr-log__head-right">
-              <span class="cr-log__count cr-mono">
-                {{ visibleLogs.length }} 条
-                <template v-if="problemCount > 0">
-                  · <b class="cr-log__problem">{{ problemCount }} 异常</b>
-                </template>
-              </span>
-              <ReButton
-                class="cr-log__fold"
-                layout="square"
-                size="mini"
-                :icon="Fold"
-                tip="折叠操作日志"
-                @click="logOpen = false"
-              />
-            </span>
-          </div>
-          <div class="cr-log__filters">
-            <el-input
-              ref="logSearchInput"
-              v-model="logSearch"
-              size="small"
-              class="cr-log__search"
-              placeholder="搜索内容 / 模块（按 / 聚焦）"
-              clearable
-              :prefix-icon="Search"
-            />
-            <el-select v-model="logLevel" size="small" class="cr-log__level" aria-label="日志级别筛选">
-              <ReOption label="全部级别" value="all" />
-              <ReOption label="ERROR" value="ERROR" />
-              <ReOption label="WARN" value="WARN" />
-              <ReOption label="INFO" value="INFO" />
-            </el-select>
-            <el-select v-model="logAction" size="small" class="cr-log__action">
-              <ReOption label="全部操作" value="all" />
-              <ReOption v-for="a in logActions" :key="a" :label="a" :value="a" />
-            </el-select>
-            <el-select v-model="logModule" size="small" class="cr-log__module" filterable>
-              <ReOption label="全部模块" value="all" />
-              <ReOption v-for="m in logModules" :key="m" :label="m" :value="m" />
-            </el-select>
-            <label class="cr-log__only">
-              <el-switch v-model="logOnlyProblem" size="small" />
-              <span>仅异常</span>
-            </label>
-          </div>
-          <div ref="logBox" class="cr-log__list" @scroll="onLogScroll">
-            <div
-              v-for="(l, i) in visibleLogs"
-              :key="`${l.startedAt}-${i}`"
-              class="cr-log__item"
-              :class="[`is-${l.level.toLowerCase()}`, { 'is-open': expandedLogs.has(l) }]"
-            >
-              <div class="cr-log__meta">
-                <span class="cr-log__time cr-mono">{{ logTime(l.startedAt) }}</span>
-                <span class="cr-log__level">{{ l.level }}</span>
-                <span class="cr-log__action">{{ l.action }}</span>
-                <span v-if="l.duration" class="cr-log__dur cr-mono">{{ l.duration }}ms</span>
-                <ReButton
-                  class="cr-log__copy"
-                  layout="square"
-                  size="mini"
-                  icon="CopyDocument"
-                  tip="复制这条日志全文"
-                  @click="copyLogEntry(l)"
-                />
-              </div>
-              <div class="cr-log__msg" title="点击展开或收起全文" @click="toggleLogExpand(l)">
-                {{ l.symbolicName ? `${l.symbolicName} — ` : "" }}{{ l.message }}
-              </div>
-            </div>
-            <div v-if="visibleLogs.length === 0" class="cr-empty">暂无匹配日志</div>
-          </div>
-          <button v-if="!logFollow && logUnseen > 0" type="button" class="cr-log__jump" @click="resumeLogFollow">
-            ↓ {{ logUnseen }} 条新日志
-          </button>
-          <div class="cr-log__foot">
-            <ReButton size="small" icon="Download" @click="exportLogsCsv">导出 CSV</ReButton>
-            <ReButton size="small" icon="Download" @click="exportLogsJson">导出 JSON</ReButton>
-            <ReButton size="small" icon="Delete" type="danger" text @click="clearLogs()">清空</ReButton>
-          </div>
-          </template>
-          <!-- 服务总线标签页：与日志共用右舱宽度，纵向铺满 -->
-          <div v-else class="cr-services cr-services--panel">
-            <div class="cr-services__tools">
-              <el-input
-                v-model="serviceSearch"
-                size="small"
-                class="cr-services__search"
-                placeholder="搜索接口 / 实现类 / PID"
-                clearable
-                aria-label="搜索服务登记"
-                :prefix-icon="Search"
-              />
-              <span class="cr-services__count cr-mono">
-                {{ serviceSearch.trim() ? `${serviceGrouped.reduce((n, g) => n + g.rows.length, 0)} / ${serviceRows.length}` : serviceRows.length }} 条
-              </span>
-            </div>
-            <ReErrorState
-              v-if="readStates.services.error" size="compact" title="服务登记读取失败"
-              :description="readErrorDescription('services')" :loading="readStates.services.loading"
-              @retry="retryRead('services')"
-            />
-            <div v-else class="cr-read-note" role="status">{{ readStateText('services') }}</div>
-            <div v-if="servicesReady && !readStates.services.error && serviceRows.length === 0" class="cr-none">框架尚未注册任何服务</div>
-            <div
-              v-else-if="servicesReady && !readStates.services.error && serviceGrouped.length === 0"
-              class="cr-none"
-            >没有匹配的服务，请调整搜索词</div>
-            <!-- 按包分组：接口多时先定位包，再看具体接口 -->
-            <div v-for="group in serviceGrouped" :key="group.pkg" class="cr-svc-group">
-              <div class="cr-svc-group__head" :title="group.pkg">
-                <span class="cr-svc-group__pkg cr-mono">{{ group.pkg }}</span>
-                <span class="cr-svc-group__n cr-mono">{{ group.rows.length }}</span>
-              </div>
-              <div
-                v-for="item in group.rows"
-                :key="item.svc.osgiServiceId"
-                class="cr-svc"
-                :class="{ 'is-open': serviceOpenId === item.svc.osgiServiceId }"
-                :data-osgi-svc="item.svc.osgiServiceId"
-              >
-                <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
-                  <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
-                  <span class="cr-svc__type cr-mono" :title="item.svc.type">{{ item.svc.type }}</span>
-                  <span v-if="item.effective" class="cr-badge is-on">生效</span>
-                  <span class="cr-svc__rank cr-mono">rank {{ item.svc.ranking }}</span>
-                </button>
-                <div v-if="serviceOpenId === item.svc.osgiServiceId" class="cr-svc__detail">
-                  <div class="cr-svc__kv"><span>接口全名</span><code class="cr-mono">{{ item.svc.type }}</code></div>
-                  <div class="cr-svc__kv"><span>实现类</span><code class="cr-mono">{{ item.svc.implClass || "—" }}</code></div>
-                  <div class="cr-svc__kv"><span>稳定标识</span><code class="cr-mono">{{ item.svc.stableId || "—" }}</code></div>
-                  <div class="cr-svc__kv"><span>服务 PID</span><code class="cr-mono">{{ item.svc.pid || "—" }}</code></div>
-                  <pre class="cr-svc__props cr-mono">{{ formatProps(item.svc.properties) }}</pre>
-                  <div class="cr-svc__actions">
-                    <ReButton size="mini" icon="CopyDocument" @click="copyServiceType(item.svc.type)">复制接口名</ReButton>
-                  </div>
-                </div>
-              </div>
-            </div>
           </div>
         </template>
       </aside>
@@ -5510,6 +5531,30 @@ demo.impl.DefaultGreetingService</pre>
 }
 .cr-services--panel .cr-services__tools {
   flex: 0 0 auto;
+}
+/* 部署与诊断 / 模块清单面板：左舱重内容与中舱底部清单的归口，纵向铺满并内部滚动 */
+.cr-depot-panel,
+.cr-registry-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 10px 10px;
+}
+.cr-registry-panel .cr-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* 左舱底部直达入口：把展开后的右舱页签露在左舱，避免误以为内容被删 */
+.cr-rail__goto {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-default);
 }
 /* 折叠态：右舱收成约 44px 的竖向窄条 */
 .cr-log.is-collapsed {

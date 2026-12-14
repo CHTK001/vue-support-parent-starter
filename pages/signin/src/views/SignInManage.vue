@@ -166,6 +166,13 @@ async function handleSaveLevels() {
       return;
     }
   }
+  const switchText = levelConfig.value.enabled ? "开启" : "关闭";
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确定保存经验等级设置（${switchText}，${rules.length} 个等级）？门槛将立即影响所有用户等级。`,
+    "保存等级设置",
+  );
+  if (!confirmed) return;
   savingLevel.value = true;
   try {
     const res = await saveLevelConfig({ enabled: levelConfig.value.enabled, rules });
@@ -184,6 +191,12 @@ async function handleSaveLevels() {
 
 async function handleSavePoints() {
   if (savingPoints.value) return;
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确定保存 ${pointsRules.value.length} 条积分规则？新值将立即影响后续签到发放与等级计算。`,
+    "保存积分规则",
+  );
+  if (!confirmed) return;
   savingPoints.value = true;
   try {
     const results = await Promise.allSettled(

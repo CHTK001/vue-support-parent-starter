@@ -41,6 +41,9 @@
   --bg-container: #ffffff;
   --bg-elevated: #fbfbff;
   --bg-fill: #f5f7fa;
+  /* 次级底（列表/工具条衬底）：暗色对应块已单独定义，此处补齐亮色
+     （值与各业务页原 fallback #f4f4f5 一致，收敛后无视觉变化） */
+  --bg-subtle: #f4f4f5;
   --border-subtle: #eef0f6;
   --border-default: #e3e6ef;
   --text-primary: #1f2430;

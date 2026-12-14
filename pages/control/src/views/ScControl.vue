@@ -13,7 +13,7 @@
                  :disabled="!controls.connected" @click="onToggleKeyboard">
         {{ keyboardMode ? '键盘已开启' : '开启键盘' }}
       </ReButton>
-      <ReButton size="small" plain @click="toggleLog">
+      <ReButton size="small" plain :aria-expanded="logOpen" aria-controls="ctrl-log" @click="toggleLog">
         {{ logOpen ? '收起日志' : '展开日志' }}
       </ReButton>
       <ReButton size="small" type="danger" plain :loading="disconnecting" :disabled="!controls.connected || disconnecting" @click="onDisconnect">
@@ -47,11 +47,23 @@
               </div>
               <label class="field">
                 <span>会话 ID</span>
-                <el-input v-model="form.sessionId" placeholder="device-001" :disabled="controls.connected" />
+                <ReInput v-model="form.sessionId" placeholder="device-001" aria-label="会话 ID" clearable :disabled="controls.connected">
+                  <template #suffix>
+                    <el-tooltip content="与后端创建的会话一致；重复填写同一 ID 会复用会话" placement="top">
+                      <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
+                    </el-tooltip>
+                  </template>
+                </ReInput>
               </label>
               <label class="field">
                 <span>Peer ID</span>
-                <el-input v-model="form.peerId" placeholder="browser-001" :disabled="controls.connected" />
+                <ReInput v-model="form.peerId" placeholder="browser-001" aria-label="Peer ID" clearable :disabled="controls.connected">
+                  <template #suffix>
+                    <el-tooltip content="本浏览器在本会话中的连接标识；留空时按会话 ID 自动生成" placement="top">
+                      <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
+                    </el-tooltip>
+                  </template>
+                </ReInput>
               </label>
               <em class="field-tip">与后端会话一致；重复填写同一 ID 会复用会话</em>
             </div>
@@ -62,8 +74,14 @@
                 <span>信令地址</span>
               </div>
               <label class="field">
-                <el-input v-model="form.wsUrl" class="mono" placeholder="ws://host:10000/webrtc"
-                          :disabled="controls.connected" />
+                <span>信令地址</span>
+                <ReInput v-model="form.wsUrl" class="mono" placeholder="ws://host:10000/webrtc" aria-label="信令地址" clearable :disabled="controls.connected">
+                  <template #suffix>
+                    <el-tooltip content="后端 /control/config 下发的地址优先；手动修改只对本次连接生效" placement="top">
+                      <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
+                    </el-tooltip>
+                  </template>
+                </ReInput>
               </label>
             </div>
 
@@ -85,23 +103,26 @@
             </ReButton>
           </header>
           <div ref="railListRef" class="card-body tight" @scroll="onRailScroll">
-            <div v-for="s in pagedSessions" :key="s.sessionId" class="session" @click="onPickSession(s.sessionId)">
+            <div v-for="s in pagedSessions" :key="s.sessionId" class="session">
               <i class="dot" :class="s.capturing ? 'ok' : 'idle'"></i>
               <span class="session-id mono">{{ s.sessionId }}</span>
               <span class="session-meta">{{ s.peerCount }} 端</span>
-              <span class="session-pick">接入</span>
+              <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected" @click="onPickSession(s.sessionId)" />
             </div>
             <div v-if="!sessions.length && sessionLoading" class="empty-mini">加载中…</div>
             <div v-else-if="!sessions.length && sessionLoadError" class="empty-mini">会话列表加载失败，点「刷新」重试</div>
             <div v-else-if="!sessions.length && bootstrapped" class="empty-mini">无活跃会话</div>
-            <button
+            <ReButton
               v-if="railHiddenCount > 0"
-              type="button"
-              style="width: 100%; padding: 8px; border: 0; background: transparent; color: inherit; opacity: .65; font-size: 12px; text-align: center; cursor: pointer;"
+              class="rail-more"
+              size="small"
+              plain
+              icon="ArrowDown"
+              :aria-label="`加载更多会话，还剩 ${railHiddenCount} 条`"
               @click="loadMoreRail"
             >
               还有 {{ railHiddenCount }} 条 · 点击加载更多
-            </button>
+            </ReButton>
           </div>
         </section>
       </div>
@@ -109,19 +130,20 @@
       <!-- 右栏：画面 -->
       <section class="screen">
         <header class="screen-head">
-          <div class="tabs" role="tablist" aria-label="画面与屏幕源">
-            <button type="button" role="tab" :aria-selected="activeTab === 'video'" class="tab" :class="{ on: activeTab === 'video' }" @click="activeTab = 'video'">
+          <div class="tabs" role="tablist" aria-label="画面与屏幕源" @keydown="onTabsKeydown">
+            <button type="button" id="ctrl-tab-video" role="tab" aria-controls="ctrl-panel-video" :tabindex="activeTab === 'video' ? 0 : -1" :aria-selected="activeTab === 'video'" class="tab" :class="{ on: activeTab === 'video' }" @click="activeTab = 'video'">
               画面
             </button>
-            <button type="button" role="tab" :aria-selected="activeTab === 'screens'" class="tab" :class="{ on: activeTab === 'screens' }" @click="switchScreens">
+            <button type="button" id="ctrl-tab-screens" role="tab" aria-controls="ctrl-panel-screens" :tabindex="activeTab === 'screens' ? 0 : -1" :aria-selected="activeTab === 'screens'" class="tab" :class="{ on: activeTab === 'screens' }" @click="switchScreens">
               屏幕源
             </button>
           </div>
           <span class="bar-grow"></span>
           <span class="hint mono">{{ coords }}</span>
+          <ReButton layout="square" size="small" icon="FullScreen" tip="全屏画面" aria-label="全屏画面" :disabled="!videoRef" @click="toggleFullscreen" />
         </header>
 
-        <div v-show="activeTab === 'video'" class="stage"
+        <div v-show="activeTab === 'video'" id="ctrl-panel-video" role="tabpanel" aria-labelledby="ctrl-tab-video" class="stage"
              @mousedown="onMouseDown"
              @mouseup="onMouseUp"
              @mousemove="onMouseMove"
@@ -146,7 +168,7 @@
           <span class="stage-meta mono">{{ streamMeta }}</span>
         </div>
 
-        <div v-show="activeTab === 'screens'" class="screen-list">
+        <div v-show="activeTab === 'screens'" id="ctrl-panel-screens" role="tabpanel" aria-labelledby="ctrl-tab-screens" class="screen-list">
           <div class="screen-list-head">
             <span>桌面采集源</span>
             <span class="bar-grow"></span>
@@ -157,9 +179,7 @@
             <span class="screen-name">{{ s.name }}</span>
             <span class="mono">{{ s.width }} × {{ s.height }}</span>
             <span v-if="selectedScreenId === s.id" class="screen-current">当前</span>
-            <ReButton size="small" plain :loading="selectingScreenId === s.id" @click="onSelectScreen(s.id)">
-              切换
-            </ReButton>
+            <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`切换到屏幕 ${s.id}`" :aria-label="`切换到屏幕 ${s.id}`" :loading="selectingScreenId === s.id" @click="onSelectScreen(s.id)" />
           </div>
           <div v-if="!screens.length" class="empty-mini">
             {{ screenLoading ? '枚举中…' : '没有可用的桌面源（后端未提供采集实现时恒为空）' }}
@@ -169,7 +189,7 @@
     </div>
 
     <!-- 底部日志抽屉 -->
-    <section v-show="logOpen" class="log">
+    <section v-show="logOpen" id="ctrl-log" class="log">
       <header class="log-head">
         <span>输出日志</span>
         <span class="count">{{ logLines.length }}</span>
@@ -213,8 +233,8 @@
    * @since 4.0.0.50
    */
   import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
-  import { ElMessage } from 'element-plus'
-  import { Key } from '@element-plus/icons-vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { InfoFilled, Key } from '@element-plus/icons-vue'
   import {
     createControlSession,
     destroyControlSession,
@@ -228,7 +248,8 @@
     withSignalingToken,
   } from '../api/controlApi'
   import type { ControlIceServer, ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
-import ReButton from '@repo/ui/re-button';
+import ReButton from '@repo/ui/re-button'
+  import ReInput from '@repo/ui/re-input'
 
   /** WebRTC 信令服务端点 */
   const WS_URL = signalingUrl()
@@ -276,6 +297,11 @@ import ReButton from '@repo/ui/re-button';
   const measuredFps = ref<number | null>(null)
   /** 实测分辨率：来自 video.videoWidth/Height，未连通时为 — */
   const streamSize = ref('')
+  /** 连接质量：local-candidate 的 RTT 与 inbound-rtp 帧率/码率（getStats 真值，未拿到时为空，不臆造） */
+  const streamRtt = ref<number | null>(null)
+  const streamBitrate = ref<number | null>(null)
+  const streamFramesRate = ref<number | null>(null)
+  let statsTimer: ReturnType<typeof setInterval> | null = null
   let fpsTimer: ReturnType<typeof setInterval> | null = null
   let fpsFrames = 0
   let fpsWindowStart = 0
@@ -314,10 +340,14 @@ import ReButton from '@repo/ui/re-button';
   /** 鼠标坐标显示（未进入画面时是占位符，不代表连接状态） */
   const coords = ref('—')
 
-  /** 画面徽标：已连接显示实测 FPS 与分辨率，未连接只显示配置帧率并明确未测 */
+  /** 画面徽标：已连接显示实测 FPS、分辨率、码率与 RTT；未连接只显示配置帧率并明确未测 */
   const streamMeta = computed(() => {
     if (controls.connected && measuredFps.value != null) {
-      return `实测 ${measuredFps.value.toFixed(1)} FPS · ${streamSize.value || '—'}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
+      const fps = streamFramesRate.value != null ? streamFramesRate.value.toFixed(1) : measuredFps.value.toFixed(1)
+      const quality: string[] = []
+      if (streamBitrate.value != null) quality.push(`${(streamBitrate.value / 1000).toFixed(0)} kbps`)
+      if (streamRtt.value != null) quality.push(`RTT ${Math.round(streamRtt.value * 1000)} ms`)
+      return `实测 ${fps} FPS · ${streamSize.value || '—'}${quality.length ? ` · ${quality.join(' · ')}` : ''}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
     }
     if (controls.connected) return `连接中 · 配置 ${configFrameRate.value ?? '—'} FPS`
     return configFrameRate.value ? `配置 ${configFrameRate.value} FPS · 未连通未测` : '未连通 · FPS 未测'
@@ -336,6 +366,82 @@ import ReButton from '@repo/ui/re-button';
         return 'idle'
     }
   })
+
+  /** 页签键盘漫游：左右箭头/Home/End 切换并移动焦点（APG tablist 口径） */
+  function onTabsKeydown(e: KeyboardEvent): void {
+    const tabs: Array<'video' | 'screens'> = ['video', 'screens']
+    const idx = tabs.indexOf(activeTab.value)
+    let next: 'video' | 'screens' | null = null
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = tabs[(idx + 1) % tabs.length]
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = tabs[(idx + tabs.length - 1) % tabs.length]
+    else if (e.key === 'Home') next = tabs[0]
+    else if (e.key === 'End') next = tabs[tabs.length - 1]
+    else return
+    e.preventDefault()
+    if (next === 'screens') void switchScreens()
+    else activeTab.value = next
+    nextTick(() => document.getElementById(`ctrl-tab-${next}`)?.focus())
+  }
+
+  /** 全屏画面：优先元素全屏（宿主壳内可用），失败回落 requestFullscreen 到舞台 */
+  async function toggleFullscreen(): Promise<void> {
+    const el = videoRef.value
+    if (!el) return
+    try {
+      const stage = el.closest('.stage') as HTMLElement | null
+      const target = stage ?? el
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await target.requestFullscreen()
+    } catch (e) {
+      addLog('warn', `[media] 全屏失败: ${String(e)}`)
+      ElMessage.warning('全屏失败，请确认浏览器允许全屏')
+    }
+  }
+
+  /** 连接质量采样：2 秒读一次 getStats（RTT 取 local-candidate，码率/帧率取 inbound-rtp） */
+  function startStatsMeter(): void {
+    stopStatsMeter(true)
+    statsTimer = setInterval(() => {
+      void collectStreamStats()
+    }, 2000)
+  }
+
+  function stopStatsMeter(keep = false): void {
+    if (statsTimer) {
+      clearInterval(statsTimer)
+      statsTimer = null
+    }
+    if (!keep) {
+      streamRtt.value = null
+      streamBitrate.value = null
+      streamFramesRate.value = null
+    }
+  }
+
+  async function collectStreamStats(): Promise<void> {
+    if (!pc || pc.connectionState !== 'connected') return
+    try {
+      const report = await pc.getStats()
+      let rtt: number | null = null
+      let bitrate: number | null = null
+      let frames: number | null = null
+      report.forEach((s) => {
+        const st = s as unknown as Record<string, unknown>
+        const type = typeof st.type === 'string' ? st.type : ''
+        if (type === 'local-candidate' && typeof st.currentRoundTripTime === 'number') rtt = st.currentRoundTripTime as number
+        if (type === 'candidate-pair' && typeof st.currentRoundTripTime === 'number' && (st.state === 'succeeded' || st.nominated === true)) rtt = st.currentRoundTripTime as number
+        if (type === 'inbound-rtp' && (st.mediaType === 'video' || st.kind === 'video')) {
+          if (typeof st.framesPerSecond === 'number') frames = st.framesPerSecond as number
+          if (typeof st.bytesReceived === 'number') bitrate = st.bytesReceived as number
+        }
+      })
+      if (rtt != null) streamRtt.value = rtt
+      if (frames != null) streamFramesRate.value = frames
+      if (bitrate != null) streamBitrate.value = bitrate
+    } catch {
+      // getStats 失败只放弃本轮采样，不影响连接与控制
+    }
+  }
 
   function addLog(type: string, ...args: any[]): void {
     const now = new Date().toLocaleTimeString('zh-CN', { hour12: false })
@@ -453,7 +559,10 @@ import ReButton from '@repo/ui/re-button';
           controls.online = true
           controls.connected = true
           coords.value = '—'
+          clearReconnect()
           setStatus('success', '已连接')
+          startStatsMeter()
+          void collectStreamStats()
           // 会话在 onConnect 里才创建，挂载时那一次刷新拿不到；连上后补一次，
           // 左栏「活跃会话」才不会一直是 0。
           void refreshSessions()
@@ -464,6 +573,11 @@ import ReButton from '@repo/ui/re-button';
           setStatus('error', '连接失败')
           break
         case 'disconnected':
+          controls.connected = false
+          controls.online = false
+          setStatus('warning', '连接已断开，正在自动重连')
+          scheduleReconnect()
+          break
         case 'closed':
           controls.connected = false
           controls.online = false
@@ -739,9 +853,11 @@ import ReButton from '@repo/ui/re-button';
     pressedKeys.clear()
   }
 
-  /** 发送键盘事件 */
+  /** 发送键盘事件；松开(up)记一条日志，下按(down)静默，避免长按刷满抽屉 */
   function sendKeyboard(payload: KeyboardEventPayload): void {
-    sendRaw(keyboardEventJson(payload), `keyboard ${payload.action} keyCode=${payload.keyCode}`)
+    const json = keyboardEventJson(payload)
+    if (payload.action === 'up') sendRaw(json, `keyboard up keyCode=${payload.keyCode}`)
+    else sendRaw(json, '')
   }
 
   /** 连接时才吞掉右键菜单（未连接时保留浏览器原生菜单/右键刷新） */
@@ -758,12 +874,37 @@ import ReButton from '@repo/ui/re-button';
 
   /** 断开进行中：防止连点重复销毁同一会话 */
   const disconnecting = ref(false)
+  /** 断线重连：临时断联时按退避自动重连（上限 3 次），用户主动断开不触发 */
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let reconnectAttempts = 0
+  const MAX_RECONNECT = 3
+
+  function clearReconnect(): void {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer)
+      reconnectTimer = null
+    }
+    reconnectAttempts = 0
+  }
+
+  function scheduleReconnect(): void {
+    if (reconnectAttempts >= MAX_RECONNECT || disconnecting.value) return
+    reconnectAttempts++
+    const delay = Math.min(2000 * (2 ** (reconnectAttempts - 1)), 16000)
+    addLog('warn', `[ws] 将在 ${delay}ms 后重连（第 ${reconnectAttempts}/${MAX_RECONNECT} 次）`)
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      void onConnect()
+    }, delay)
+  }
 
   /** 退出连接 */
   async function onDisconnect(): Promise<void> {
     if (disconnecting.value) return
     disconnecting.value = true
+    clearReconnect()
     stopFpsMeter()
+    stopStatsMeter()
     releaseAllKeys()
     const sessionId = form.sessionId
     if (pc) {
@@ -995,6 +1136,14 @@ import ReButton from '@repo/ui/re-button';
   /** 选择要采集的屏幕（全局生效；已连接时后端会立即切换采集源） */
   async function onSelectScreen(screenId: string): Promise<void> {
     if (selectingScreenId.value) return
+    if (controls.connected && selectedScreenId.value && selectedScreenId.value !== screenId) {
+      try {
+        await ElMessageBox.confirm(`当前已连接，切换到屏幕 ${screenId} 会立即改变远端画面，确认切换？`, '切换屏幕确认', { confirmButtonText: '确认切换', cancelButtonText: '取消', type: 'warning' })
+      } catch {
+        addLog('warn', `[screen] 切换已取消: ${screenId}`)
+        return
+      }
+    }
     selectingScreenId.value = screenId
     try {
       await selectControlScreen(screenId)
@@ -1094,8 +1243,9 @@ import ReButton from '@repo/ui/re-button';
     // 已连接时才拦截默认滚动（滚轮转发给远端）；未连接时保持页面可正常滚动
     e.preventDefault()
     const { x, y } = mapPixel(e)
-    // 按 deltaY 力度分级：小滚动 1 格、中滚动 3 格、大滚动 5 格，避免大力度被压成 1 格
-    const mag = Math.abs(e.deltaY)
+    // 归一 deltaMode：0=像素、1=行、2=页，统一换算到像素再分级（大力度/整页滚动不被压成 1 格）
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+    const mag = Math.abs(e.deltaY) * unit
     const steps = mag >= 100 ? 5 : mag >= 40 ? 3 : 1
     const dir = e.deltaY > 0 ? -1 : 1
     for (let i = 0; i < steps; i++) {
@@ -1117,7 +1267,9 @@ import ReButton from '@repo/ui/re-button';
     window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('keyup', onKeyUp, true)
     window.removeEventListener('blur', onWindowBlur)
+    clearReconnect()
     stopFpsMeter()
+    stopStatsMeter()
     releaseAllKeys()
     void onDisconnect()
   })
@@ -1129,21 +1281,29 @@ import ReButton from '@repo/ui/re-button';
    * 这样本页被单独挂载时也不会退回自造暗色皮肤。
    */
   .sc-control {
-    --c-brand: var(--brand-500, #1677ff);
-    --c-brand-weak: #eef5ff;
-    --c-bg: var(--bg-layout, #f2f3f7);
-    --c-surface: var(--bg-container, #fff);
-    --c-fill: var(--bg-fill, #f5f7fa);
-    --c-line: var(--border-subtle, #e5e6eb);
-    --c-line-2: var(--border-secondary, #d0d3d8);
-    --c-text: var(--text-primary, #1d2129);
-    --c-text-2: var(--text-secondary, #4e5359);
-    --c-text-3: var(--text-tertiary, #8d9196);
-    --c-ok: var(--status-success, var(--pulse-online, #16a34a));
-    --c-warn: var(--status-warning, #d97706);
-    --c-err: var(--status-error, var(--status-danger, #dc2626));
+    --c-brand: var(--brand-500);
+    --c-brand-weak: var(--brand-50);
+    --c-bg: var(--bg-layout, var(--bg-container));
+    --c-surface: var(--bg-container);
+    --c-fill: var(--bg-fill, var(--bg-hover));
+    --c-line: var(--border-subtle);
+    --c-line-2: var(--border-secondary, var(--border-subtle));
+    --c-text: var(--text-primary);
+    --c-text-2: var(--text-secondary);
+    --c-text-3: var(--text-tertiary, var(--text-secondary));
+    --c-ok: var(--status-success, var(--pulse-online));
+    --c-warn: var(--status-warning, var(--pulse-unknown));
+    --c-err: var(--status-error);
     --c-radius: var(--radius-md, 8px);
     --c-mono: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+    --c-warn-bg: var(--sev-p2-bg);
+    --c-warn-text: var(--sev-p2-text);
+    --c-warn-line: var(--sev-p2-border);
+    --c-inverse: var(--text-inverse);
+    --c-stage-bg: var(--terminal-bg);
+    --c-stage-fg: var(--terminal-fg);
+    --c-stage-line: var(--border-subtle);
+    --c-overlay: var(--overlay-bg);
 
     display: flex;
     flex-direction: column;
@@ -1202,7 +1362,7 @@ import ReButton from '@repo/ui/re-button';
 
   .dot.ok {
     background: var(--c-ok);
-    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.16);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-ok) 16%, transparent);
   }
 
   .dot.warn {
@@ -1224,10 +1384,10 @@ import ReButton from '@repo/ui/re-button';
     gap: 8px;
     margin: 12px 16px 0;
     padding: 8px 12px;
-    border: 1px solid rgba(217, 119, 6, 0.35);
-    background: #fffbeb;
+    border: 1px solid var(--c-warn-line);
+    background: var(--c-warn-bg);
     border-radius: var(--c-radius);
-    color: #92400e;
+    color: var(--c-warn-text);
     font-size: 12.5px;
     flex: none;
   }
@@ -1237,7 +1397,7 @@ import ReButton from '@repo/ui/re-button';
     padding: 1px 6px;
     border-radius: 4px;
     background: var(--c-warn);
-    color: #fff;
+    color: var(--c-inverse);
     font-size: 11px;
   }
 
@@ -1321,7 +1481,7 @@ import ReButton from '@repo/ui/re-button';
     height: 18px;
     border-radius: 50%;
     background: var(--c-brand);
-    color: #fff;
+    color: var(--c-inverse);
     display: grid;
     place-items: center;
     font-size: 11px;
@@ -1358,6 +1518,24 @@ import ReButton from '@repo/ui/re-button';
     font-size: 11.5px;
     line-height: 1.5;
     color: var(--c-text-3);
+  }
+
+  .field-info {
+    display: inline-flex;
+    align-items: center;
+    color: var(--c-text-3);
+    cursor: help;
+    line-height: 1;
+  }
+
+  .field :deep(.el-input__wrapper),
+  .field :deep(.rm-input-wrap) {
+    padding-right: 28px;
+  }
+
+  .rail-more {
+    width: 100%;
+    margin-top: 4px;
   }
 
   .field.mono :deep(.el-input__inner),
@@ -1507,7 +1685,7 @@ import ReButton from '@repo/ui/re-button';
     position: relative;
     flex: 1;
     min-height: 0;
-    background: #0d1117;
+    background: var(--c-stage-bg);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1531,7 +1709,7 @@ import ReButton from '@repo/ui/re-button';
     gap: 12px;
     padding: 24px;
     text-align: center;
-    color: #93a1b5;
+    color: var(--c-text-3);
     pointer-events: none;
   }
 
@@ -1539,7 +1717,7 @@ import ReButton from '@repo/ui/re-button';
     margin: 0;
     font-size: 15px;
     font-weight: 600;
-    color: #d8e0ea;
+    color: var(--c-stage-fg);
   }
 
   .stage-empty p {
@@ -1552,11 +1730,11 @@ import ReButton from '@repo/ui/re-button';
   .ring {
     width: 52px;
     height: 52px;
-    border: 2px dashed #2a3444;
+    border: 2px dashed var(--c-line-2);
     border-radius: 50%;
     display: grid;
     place-items: center;
-    color: #6d7d92;
+    color: var(--c-text-3);
     font-size: 16px;
   }
 
@@ -1569,11 +1747,11 @@ import ReButton from '@repo/ui/re-button';
 
   .chips span {
     padding: 3px 10px;
-    border: 1px solid #2a3444;
-    background: #121a25;
+    border: 1px solid var(--c-line-2);
+    background: var(--c-surface);
     border-radius: 999px;
     font-size: 12px;
-    color: #9fb0c6;
+    color: var(--c-text-2);
   }
 
   .stage-badge {
@@ -1582,8 +1760,8 @@ import ReButton from '@repo/ui/re-button';
     right: 10px;
     padding: 2px 8px;
     border-radius: 4px;
-    background: rgba(6, 12, 20, 0.72);
-    color: #cfe0f6;
+    background: var(--c-overlay);
+    color: var(--c-inverse);
     font-family: var(--c-mono);
     font-size: 11px;
     letter-spacing: 0.06em;
@@ -1596,8 +1774,8 @@ import ReButton from '@repo/ui/re-button';
     left: 10px;
     padding: 2px 8px;
     border-radius: 4px;
-    background: rgba(6, 12, 20, 0.72);
-    color: #cfe0f6;
+    background: var(--c-overlay);
+    color: var(--c-inverse);
     font-size: 11px;
     pointer-events: none;
   }

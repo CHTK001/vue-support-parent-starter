@@ -37,8 +37,8 @@
             <el-input v-model="editText" type="textarea" :rows="5" :placeholder="t('bot.sessionDialog.editPlaceholder')"
               :disabled="editSaving" />
             <div class="message-edit__actions">
-              <el-button size="small" :disabled="editSaving" @click="cancelEdit">{{ t('common.cancel') }}</el-button>
-              <el-button size="small" type="primary" :loading="editSaving" @click="saveEdit">{{ t('common.ok') }}</el-button>
+              <ReButton size="small" :disabled="editSaving" @click="cancelEdit">{{ t('common.cancel') }}</ReButton>
+              <ReButton size="small" type="primary" :loading="editSaving" @click="saveEdit">{{ t('common.ok') }}</ReButton>
             </div>
           </div>
         </template>
@@ -68,6 +68,7 @@ import type { Session } from '@/types/session'
 // 若此处从 @/types/message 导入另一份定义，emit 回调会因结构不同而不兼容
 import type { Message } from '@/utils/messageUtils'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 
 const props = defineProps<{
   modelValue: boolean

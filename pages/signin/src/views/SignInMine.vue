@@ -11,12 +11,18 @@ import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
-import { checkToday, doSignIn, getCalendar, getLevelState, getStats } from "../api/signinApi";
+import { checkToday, doSignIn, getCalendar, getLevelState, getPointsPage, getStats } from "../api/signinApi";
 import ReSignInStatCard from "../components/ReSignInStatCard.vue";
 import ReSignInCalendar from "../components/ReSignInCalendar.vue";
 import ReSignInActionCard from "../components/ReSignInActionCard.vue";
 import ReSignInLevelCard from "../components/ReSignInLevelCard.vue";
-import type { SignInDay, SignInLevelState, SignInResult, SignInStats } from "../api/types";
+import type {
+  SignInDay,
+  SignInLevelState,
+  SignInPointsPage,
+  SignInResult,
+  SignInStats,
+} from "../api/types";
 
 const userStore = useUserStore();
 const userId = computed(() =>
@@ -38,6 +44,11 @@ const levelState = ref<SignInLevelState | null>(null);
 const levelUp = ref(false);
 const gainedXp = ref(0);
 const lastPointsBreakdown = ref<SignInResult["pointsBreakdown"]>([]);
+const pointsPage = ref<SignInPointsPage | null>(null);
+const pointsLoading = ref(false);
+const pointsFailed = ref(false);
+const pointsPageNo = ref(1);
+const pointsPageSize = 20;
 
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -80,9 +91,32 @@ function shiftCalendarMonth(delta: number) {
 async function loadCalendar() {
   if (!userId.value) return;
   const month = calendarMonth.value;
-  const res = await getCalendar(userId.value, month);
-  if (month !== calendarMonth.value) return;
-  buildCalendar((res?.data ?? []) as SignInDay[], month);
+  try {
+    const res = await getCalendar(userId.value, month);
+    if (month !== calendarMonth.value) return;
+    buildCalendar((res?.data ?? []) as SignInDay[], month);
+  } catch {
+    // 翻月失败时保留已加载月份，只提示不清空，避免用户误以为该月无签到。
+    if (month === calendarMonth.value) {
+      calendarMonth.value = currentMonth.value || month;
+      message.warning("月份加载失败，已保留当前月份");
+    }
+  }
+}
+
+async function loadPointsPage(page = pointsPageNo.value) {
+  if (!userId.value) return;
+  pointsLoading.value = true;
+  pointsFailed.value = false;
+  try {
+    const res = await getPointsPage(userId.value, page, pointsPageSize);
+    pointsPage.value = (res?.data ?? null) as SignInPointsPage | null;
+    pointsPageNo.value = res?.data?.page ?? page;
+  } catch {
+    pointsFailed.value = true;
+  } finally {
+    pointsLoading.value = false;
+  }
 }
 
 async function loadData() {
@@ -119,6 +153,7 @@ async function loadData() {
   }
   dataLoadFailed.value = failed;
   bootstrapped.value = true;
+  void loadPointsPage(1);
 }
 
 /** 展示本次签到获得的经验飘字，并按时收起升级反馈 */
@@ -301,6 +336,42 @@ onUnmounted(() => {
             @sign-in="handleSignIn"
           />
         </div>
+
+        <section class="signin-ledger" aria-label="Points ledger">
+          <div class="signin-ledger__head">
+            <h2>积分流水</h2>
+            <span v-if="pointsPage" class="signin-ledger__total">共 {{ pointsPage.total }} 条</span>
+          </div>
+          <ReSkeleton v-if="pointsLoading && !pointsPage" :rows="4" animated />
+          <ReErrorState
+            v-else-if="pointsFailed && !pointsPage"
+            size="compact"
+            title="积分流水加载失败"
+            description="签到与等级不受影响，可重试流水。"
+            retry-text="重试流水"
+            @retry="loadPointsPage(pointsPageNo)"
+          />
+          <div v-else-if="pointsPage?.records?.length" class="signin-ledger__list">
+            <div v-for="row in pointsPage.records" :key="row.id" class="signin-ledger__row">
+              <span class="signin-ledger__date">{{ row.signDate || row.createTime || "—" }}</span>
+              <span class="signin-ledger__rule">{{ row.ruleDescription || row.ruleType || "签到积分" }}</span>
+              <span class="signin-ledger__points">+{{ row.points ?? 0 }}</span>
+              <span class="signin-ledger__balance">余额 {{ row.balanceAfter ?? "—" }}</span>
+            </div>
+            <div class="signin-ledger__pager">
+              <button type="button" :disabled="pointsLoading || pointsPageNo <= 1" @click="loadPointsPage(pointsPageNo - 1)">上一页</button>
+              <span>第 {{ pointsPage.page }} 页</span>
+              <button
+                type="button"
+                :disabled="pointsLoading || pointsPageNo * pointsPageSize >= pointsPage.total"
+                @click="loadPointsPage(pointsPageNo + 1)"
+              >
+                下一页
+              </button>
+            </div>
+          </div>
+          <p v-else class="signin-ledger__empty">暂无积分流水，完成签到后会显示在这里。</p>
+        </section>
       </template>
     </div>
   </div>
@@ -330,5 +401,98 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.signin-ledger {
+  margin-top: 24px;
+  padding: 16px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.signin-ledger__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.signin-ledger__head h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+
+.signin-ledger__total,
+.signin-ledger__empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.signin-ledger__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.signin-ledger__row {
+  display: grid;
+  grid-template-columns: 120px 1fr 72px 110px;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+
+.signin-ledger__points {
+  color: var(--status-success);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.signin-ledger__balance {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.signin-ledger__pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.signin-ledger__pager button {
+  padding: 5px 10px;
+  color: var(--brand-600);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.signin-ledger__pager button:disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+  .signin-ledger__row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .signin-ledger__date,
+  .signin-ledger__balance {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
 }
 </style>

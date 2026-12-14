@@ -126,8 +126,8 @@ onMounted(loadVersions);
       </el-form-item>
     </el-form>
     <div class="panel-actions">
-      <el-button :loading="probing" :disabled="!hasBounds" @click="onProbe">探测最大级别</el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!hasBounds" @click="onSubmit">开始下载</el-button>
+      <ReButton :loading="probing" :disabled="!hasBounds" @click="onProbe">探测最大级别</ReButton>
+      <ReButton type="primary" :loading="submitting" :disabled="!hasBounds" @click="onSubmit">开始下载</ReButton>
     </div>
   </div>
 </template>
@@ -138,5 +138,6 @@ onMounted(loadVersions);
 .zoom-sep{font-size:12px;color:var(--el-text-color-secondary)}
 .hint{margin-top:4px;font-size:12px;color:var(--el-text-color-secondary)}
 .panel-actions{display:flex;gap:8px}
-.panel-actions .el-button{flex:1}
+.panel-actions :deep(.el-button),
+.panel-actions :deep(.rs-btn){flex:1}
 </style>

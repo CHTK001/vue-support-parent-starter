@@ -1,0 +1,45 @@
+模块：@pages/control｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/control｜构建：package.json｜最后更新：2026-12-14
+
+## 1. 模块说明
+
+- 一句话定位：设备远程控制页面包，提供 WebRTC 画面接入、信令连接、键鼠遥控与屏幕源切换；页面只消费后端契约，不实现采集与信令业务。
+- 依赖方向：上游依赖 `vue`、`vue-router`、`element-plus`、`@repo/core`、`@repo/ui`、`@repo/utils`、`@repo/app`；下游为挂载 `controlRoutes` 的宿主应用（monitor 壳）。
+- 边界：归属本模块的是远程控制页面、路由、REST 客户端与浏览器侧 WebRTC 协商；不归属桌面采集、信令服务端、会话令牌签发与键鼠执行，后端分别归 `spring-support-control-starter` 与 `utils-support-webrtc-starter`。见规则.md R1/R2：页面只调用 `/control/**` 契约与 `/webrtc` 信令，不直连后端表或采集实现。
+- 装配入口：`src/index.ts` 导出 `controlRoutes`、`ScControl` 与 `api/controlApi`；路由入口 `src/routes/index.ts` 的 `controlRoutes`（`/grp-control` → `/control/remote`）。
+- 协作契约（与相邻模块）：后端 `spring-support-control-starter` 提供 `GET /control/config`、`GET /control/sessions`、`POST /control/session/create`、`DELETE /control/session/destroy/{sessionId}`、`GET /control/screens`、`POST /control/screens/{screenId}/select`；信令走 WebSocket `/webrtc`，帧含 `sessionId`、`peerId`、`type`、`payload`，会话级短时令牌由创建响应下发，连接时优先于全局令牌。
+
+## 2. 功能矩阵
+
+| 功能 | 状态 | 依据 |
+| --- | --- | --- |
+| 远程控制页面与路由挂载 | 支持 | `src/routes/index.ts`（`/control/remote`）；`src/index.ts` 导出 `ScControl` |
+| 信令配置读取与运行态展示 | 未实测 | `src/api/controlApi.ts#getControlConfig`；2026-12-14 复核 194 `8082/control/config` 为 404，未取得 200 回显 |
+| 会话列表、创建、销毁 | 未实测 | `src/api/controlApi.ts` 的 `listControlSessions` / `createControlSession` / `destroyControlSession`；后端未挂载时页面进入可读错误态 |
+| 屏幕源枚举与切换 | 未实测 | `src/api/controlApi.ts#listControlScreens` / `selectControlScreen`；需后端采集实现可用后真点验收 |
+| WebRTC 信令协商与画面播放 | 未实测 | `src/views/ScControl.vue#createPeer/connectWs/handleFrame`；Obscura 的 WebSocket 为本地 shim，不作真实媒体证据 |
+| 键鼠遥控（鼠标移动合并、滚轮分级、键盘 VK 映射与复位） | 未实测 | `src/views/ScControl.vue` 的 `flushMove/onWheel/CODE_TO_VK/releaseAllKeys`；需真实 DataChannel 连通后逐项真点 |
+| 实测 FPS 与分辨率徽标 | 降级 | `src/views/ScControl.vue#startFpsMeter/streamMeta`；未连通时只显示配置帧率并标「未连通未测」，不冒充实测值 |
+
+## 3. SPI 支持矩阵
+
+本模块无 SPI 提供与消费：`src/` 内无 `ServiceProvider`、`META-INF/extensions` 或 `@Spi` 引用（2026-12-14 grep 命中均为路由导出、REST 接口与浏览器 `WebSocket`/`RTCPeerConnection`，无 SPI 索引）。本模块通过 REST 契约与信令 WebSocket 消费后端能力，不通过 SPI 取实现。
+
+## 4. 任务：已完成
+
+- ~~远程控制页面本地增强（ReInput 迁移、会话行方形按钮、切屏确认、连接质量读数、全屏、断线退避重连、页签漫游）~~（2026-12-14，证据：`ScControl.vue` 落盘，BOM=0/REPLACEMENT=0；真实浏览器验收受后端 404 与 vite dev 白屏阻塞，见 §6）
+
+## 5. 任务：进行中
+
+- 194 宿主挂载 control 模块后逐控件复验（2026-12-14 开始）：前置是 `8082/control/config` 返回 200，之后用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图
+
+## 6. 任务：未完成
+
+- 194 monitor 宿主挂载 control 模块并配置令牌：当前 `/control/config` 为 404 | 原因：后端未挂载或未启用；前置：宿主装配 `spring-support-control-starter` 且 `enabled=true`、配置 token 后复验
+- 真实信令、媒体、FPS 与键鼠逐控件验收：原因：后端未挂载且 Obscura WebSocket 为 shim、vite dev 在 Obscura 下白屏；前置：后端 200 与真实浏览器链路就绪后逐控件截图
+
+## 7. 上下文说明（大任务后必更新）
+
+- 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
+- 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。
+- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌。
+- 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连的本地实现；真实链路仍待后端挂载后浏览器复验，模块矩阵中未实测项不得提前标支持。

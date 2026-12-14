@@ -224,17 +224,17 @@ onMounted(async () => {
     </div>
 
     <div class="panel-actions">
-      <el-button :loading="estimating" :disabled="!hasBounds" @click="onEstimate">
+      <ReButton :loading="estimating" :disabled="!hasBounds" @click="onEstimate">
         估算
-      </el-button>
-      <el-button
+      </ReButton>
+      <ReButton
         type="primary"
         :loading="submitting"
         :disabled="!canSubmit"
         @click="onSubmit"
       >
         开始下载
-      </el-button>
+      </ReButton>
     </div>
   </div>
 </template>
@@ -278,7 +278,8 @@ onMounted(async () => {
   display: flex;
   gap: 8px;
 }
-.panel-actions .el-button {
+.panel-actions :deep(.el-button),
+.panel-actions :deep(.rs-btn) {
   flex: 1;
 }
 

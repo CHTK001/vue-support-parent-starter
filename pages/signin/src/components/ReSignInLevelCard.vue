@@ -68,6 +68,20 @@ const actionLabel = computed(() => {
 const progressAriaLabel = computed(
   () => `Lv.${props.state.level}，${props.state.xp ?? 0}/${props.state.nextLevelXp ?? props.state.xp ?? 0} XP`,
 );
+
+const milestoneHint = computed(() => {
+  const state = props.state;
+  const parts: string[] = [];
+  if (state.nextStreakDays != null && state.daysToNextStreak != null) {
+    parts.push(
+      `连续 ${state.nextStreakDays} 天奖励 +${state.nextStreakPoints ?? 0} XP（还差 ${state.daysToNextStreak} 天）`,
+    );
+  }
+  if (!state.maxLevel && state.daysToNextLevel != null) {
+    parts.push(`按每日 +${state.signInXp ?? 0} XP 预计 ${state.daysToNextLevel} 次签到升下一级`);
+  }
+  return parts.join(" · ");
+});
 </script>
 
 <template>
@@ -107,6 +121,7 @@ const progressAriaLabel = computed(
       <p class="rsl-hint">
         {{ state.maxLevel ? "Top level reached" : `${remainingXp} XP to next level` }}
       </p>
+      <p v-if="milestoneHint" class="rsl-hint rsl-hint--milestone">{{ milestoneHint }}</p>
     </div>
 
     <transition name="rsl-rise">
@@ -257,6 +272,11 @@ const progressAriaLabel = computed(
   margin: 0;
   font-size: 11px;
   color: var(--text-tertiary);
+}
+
+.rsl-hint--milestone {
+  color: var(--brand-600);
+  font-weight: 600;
 }
 
 .rsl-levelup {

@@ -223,9 +223,9 @@ onMounted(refresh);
         <span>下载历史</span>
         <el-tag type="info" effect="plain">{{ total }} 条记录</el-tag>
       </div>
-      <el-button type="danger" plain :disabled="allRecords.length === 0" @click="onClearAll">
+      <ReButton type="danger" plain :disabled="allRecords.length === 0" @click="onClearAll">
         清空历史
-      </el-button>
+      </ReButton>
     </div>
 
     <div class="history-filters">
@@ -252,7 +252,7 @@ onMounted(refresh);
       show-icon
       class="history-error"
     >
-      <el-button size="small" type="primary" plain @click="refresh">重试</el-button>
+      <ReButton size="small" type="primary" plain @click="refresh">重试</ReButton>
     </el-alert>
 
     <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM，
@@ -285,8 +285,8 @@ onMounted(refresh);
       <template #col-durationSecs="{ row }">{{ durationText(row) }}</template>
       <template #col-createdAt="{ row }">{{ row.createdAt ?? "-" }}</template>
       <template #col-actions="{ row }">
-        <el-button link type="primary" @click="onBuildPyramid(rowId(row))">金字塔</el-button>
-        <el-button link type="danger" @click="onDelete(rowId(row))">删除</el-button>
+        <ReButton layout="square" type="primary" icon="Operation" tip="金字塔" aria-label="金字塔" @click="onBuildPyramid(rowId(row))" />
+        <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="onDelete(rowId(row))" />
       </template>
     </ReTable>
 

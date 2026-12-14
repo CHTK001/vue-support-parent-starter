@@ -264,13 +264,19 @@ const viewportH = ref(0);
 /** 行窗口化：仅渲染视口附近行，上下用等高占位维持总高与滚动范围 */
 const VIRTUAL_THRESHOLD = 200;
 
+/**
+ * 可见行窗口只认实际滚动位置（scrollTop）。程序化跳行由 revealCursor 先把滚动位置
+ * 移到光标行再同步 scrollTop，窗口随之重算——窗口不单独以光标行为准，
+ * 否则行会被顶到占位区与滚动位置脱节、落在视口外白屏。
+ */
 const visibleRange = computed(() => {
   const total = rows.value.length;
   if (!props.virtualize || total <= VIRTUAL_THRESHOLD) return { start: 0, end: total };
   const overscan = Math.max(0, props.virtualOverscan);
   const first = Math.max(0, Math.floor(scrollTop.value / props.lineHeight) - overscan);
   const viewLines = Math.ceil((viewportH.value || props.lineHeight) / props.lineHeight) + overscan * 2;
-  return { start: first, end: Math.min(total, first + viewLines) };
+  const end = Math.min(total, first + viewLines);
+  return { start: first, end };
 });
 
 const visibleRows = computed(() =>
@@ -291,19 +297,32 @@ function onScroll(): void {
   emit("scroll", { top: el.scrollTop, firstLine: Math.floor(el.scrollTop / props.lineHeight) + 1 });
 }
 
+function syncScrollTop(): void {
+  const el = scrollEl.value;
+  if (!el) return;
+  scrollTop.value = el.scrollTop;
+  viewportH.value = el.clientHeight;
+}
+
+/** 把光标行滚进视口并同步滚动状态。DOM 更新后调用：此时占位总高已就绪，scrollTop 不会被截断。 */
+function revealCursor(): void {
+  const el = scrollEl.value;
+  if (!el || !props.activeLine) return;
+  const top = (props.activeLine - 1) * props.lineHeight;
+  const bottom = top + props.lineHeight;
+  if (top < el.scrollTop) el.scrollTop = top;
+  else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+  syncScrollTop();
+}
+
 watch(
   () => [props.activeLine, props.activeColumn],
   () => {
-    const el = scrollEl.value;
-    if (!el || !props.activeLine) return;
-    const top = (props.activeLine - 1) * props.lineHeight;
-    const bottom = top + props.lineHeight;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
-    // 窗口化时当前行可能还没渲染：同步一次滚动状态让窗口跟随光标，再算横向位置
-    scrollTop.value = el.scrollTop;
-    viewportH.value = el.clientHeight;
     nextTick(() => {
+      revealCursor();
+      requestAnimationFrame(() => revealCursor());
+      const el = scrollEl.value;
+      if (!el) return;
       const lineEl = el.querySelector<HTMLElement>(`[data-line="${props.activeLine}"] .re-layout-map__text`);
       if (!lineEl) return;
       const caretX = charWidth() * Math.max(0, props.activeColumn - 1);

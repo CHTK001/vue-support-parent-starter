@@ -9,53 +9,19 @@
     <div ref="mapRef" class="geo-map-container" />
     <!-- 工具栏 -->
     <div class="geo-map-toolbar">
-      <el-button-group>
-        <el-tooltip content="矩形选区">
-          <el-button
-            :type="activeTool === 'rect' ? 'primary' : 'default'"
-            @click="toggleTool('rect')"
-          >
-            <el-icon><FullScreen /></el-icon>
-          </el-button>
-        </el-tooltip>
-        <el-tooltip content="多边形选区">
-          <el-button
-            :type="activeTool === 'polygon' ? 'primary' : 'default'"
-            @click="toggleTool('polygon')"
-          >
-            <el-icon><EditPen /></el-icon>
-          </el-button>
-        </el-tooltip>
-        <el-tooltip content="清除选区">
-          <el-button @click="clearSelection">
-            <el-icon><Delete /></el-icon>
-          </el-button>
-        </el-tooltip>
-      </el-button-group>
-      <el-button-group class="ml-8">
-        <el-tooltip content="底图：高德路网">
-          <el-button
-            :type="currentBaseLayer === 'gaode' ? 'primary' : 'default'"
-            @click="switchBaseLayer('gaode')"
-          >高德</el-button>
-        </el-tooltip>
-        <el-tooltip content="底图：OSM">
-          <el-button
-            :type="currentBaseLayer === 'osm' ? 'primary' : 'default'"
-            @click="switchBaseLayer('osm')"
-          >OSM</el-button>
-        </el-tooltip>
-        <el-tooltip content="底图：高德影像">
-          <el-button
-            :type="currentBaseLayer === 'gaode_img' ? 'primary' : 'default'"
-            @click="switchBaseLayer('gaode_img')"
-          >影像</el-button>
-        </el-tooltip>
-      </el-button-group>
-      <el-button class="ml-8" @click="showBoundsInput = !showBoundsInput">
-        <el-icon><Aim /></el-icon>
+      <div class="geo-map-toolbar-group" role="group">
+        <ReButton layout="square" :type="activeTool === 'rect' ? 'primary' : 'default'" icon="FullScreen" tip="矩形选区" aria-label="矩形选区" @click="toggleTool('rect')" />
+        <ReButton layout="square" :type="activeTool === 'polygon' ? 'primary' : 'default'" icon="EditPen" tip="多边形选区" aria-label="多边形选区" @click="toggleTool('polygon')" />
+        <ReButton layout="square" icon="Delete" tip="清除选区" aria-label="清除选区" @click="clearSelection" />
+      </div>
+      <div class="geo-map-toolbar-group" role="group">
+        <ReButton layout="square" :type="currentBaseLayer === 'gaode' ? 'primary' : 'default'" icon="MapLocation" tip="底图：高德路网" aria-label="底图：高德路网" @click="switchBaseLayer('gaode')" />
+        <ReButton layout="square" :type="currentBaseLayer === 'osm' ? 'primary' : 'default'" icon="Location" tip="底图：OSM" aria-label="底图：OSM" @click="switchBaseLayer('osm')" />
+        <ReButton layout="square" :type="currentBaseLayer === 'gaode_img' ? 'primary' : 'default'" icon="Picture" tip="底图：高德影像" aria-label="底图：高德影像" @click="switchBaseLayer('gaode_img')" />
+      </div>
+      <ReButton class="ml-8" icon="Aim" @click="showBoundsInput = !showBoundsInput">
         手动四至
-      </el-button>
+      </ReButton>
     </div>
     <!-- 手动四至面板 -->
     <div v-show="showBoundsInput" class="geo-map-bounds-panel">
@@ -75,8 +41,8 @@
         </el-form-item>
       </el-form>
       <div class="bounds-actions">
-        <el-button type="primary" @click="applyManualBounds">应用</el-button>
-        <el-button @click="showBoundsInput = false">关闭</el-button>
+        <ReButton type="primary" @click="applyManualBounds">应用</ReButton>
+        <ReButton @click="showBoundsInput = false">关闭</ReButton>
       </div>
     </div>
   </div>
@@ -506,6 +472,16 @@ defineExpose({
   display: flex;
   gap: 8px;
   margin-top: 4px;
+}
+
+.geo-map-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+
+  :deep(.el-button + .el-button),
+  :deep(.rs-btn + .rs-btn) {
+    margin-left: -1px;
+  }
 }
 
 /* 尊重系统「减少动态效果」偏好：

@@ -102,7 +102,7 @@ async function onSubmit() {
           <el-tooltip :content="bboxText" placement="top">
             <span class="bbox-text">{{ bboxText }}</span>
           </el-tooltip>
-          <el-button type="primary" plain @click="fillBounds">填入查询</el-button>
+          <ReButton type="primary" plain @click="fillBounds">填入查询</ReButton>
         </div>
       </el-form-item>
 
@@ -129,8 +129,8 @@ async function onSubmit() {
     </div>
 
     <div class="panel-actions">
-      <el-button :loading="estimating" :disabled="!hasBounds" @click="onEstimate">估算</el-button>
-      <el-button type="primary" :loading="submitting" :disabled="!hasBounds" @click="onSubmit">开始下载</el-button>
+      <ReButton :loading="estimating" :disabled="!hasBounds" @click="onEstimate">估算</ReButton>
+      <ReButton type="primary" :loading="submitting" :disabled="!hasBounds" @click="onSubmit">开始下载</ReButton>
     </div>
   </div>
 </template>
@@ -144,7 +144,8 @@ async function onSubmit() {
 .estimate-row{display:flex;justify-content:space-between;padding:2px 0;font-size:13px;color:var(--el-text-color-regular)}
 .estimate-row b{color:var(--el-color-primary)}
 .panel-actions{display:flex;gap:8px}
-.panel-actions .el-button{flex:1}
+.panel-actions :deep(.el-button),
+.panel-actions :deep(.rs-btn) { flex: 1; }
 
 /* 尊重系统「减少动态效果」偏好：
    本面板自身无 transition/animation，需关掉的是查询期间的旋转指示 */

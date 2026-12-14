@@ -1,0 +1,44 @@
+# @pages/server 模块上下文
+
+模块：@pages/server｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/server｜构建：package.json｜最后更新：2026-12-14
+
+## 1. 模块说明
+
+- 一句话定位：服务器资产与服务节点管理前端包（主机工作台、服务管理、串口助手、证书与发布），供 monitor 宿主挂载；下游宿主为 `apps/vue-support-monitor-starter`。
+- 依赖方向：上游（本模块依赖）`@repo/app`、`@repo/core`、`@repo/ui`、`@repo/utils`、`@pages/monitor`、`@pages/room`；下游（依赖本模块）monitor 宿主与 template 宿主的 server 路由。
+- 边界：归属本模块——服务器主机/节点/服务管理的页面与 API 封装（`src/api/serviceManage.ts` 等）、节点表单与详情；不归属——后端规则与持久化（归 `spring-api-support-common-server-starter` 等后端模块，前端只展示与交互，见规则.md R1/R3）。
+- 装配入口：`src/index.ts`（包入口 `./src/index.ts`，exports `"."` 与 `"./*"`）；路由由 `src/routes/index.ts` 提供，宿主在 `apps/vue-support-monitor-starter/src/router` 挂载。
+- 协作契约（与相邻模块）：服务节点走 `GET/POST /ms/monitor/server/**` 与 `GET /ms/monitor/server/protocols`；协议目录与节点生命周期由后端 `ServerManageService` 提供，前端 `useServiceNodes` 门面统一取数/启停/删改（`ScServiceManage.vue` 注释口径）。
+
+## 2. 功能矩阵
+
+| 功能 | 状态 | 依据 |
+| --- | --- | --- |
+| 待扫描填充 | 未实测 | 待扫端点/入口后填真实功能行 |
+
+## 3. SPI 支持矩阵
+
+| SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| 待扫描填充 | - | - | @pages/server | 未实测 | 待扫 `META-INF/extensions` 索引与 `@Spi` 后填 |
+
+## 4. 任务：已完成
+
+- 暂无
+
+## 5. 任务：进行中
+
+- 组网面板增强：主次指标、失败保留旧数据、告警定位、健康展开、时间线筛选、服务池展开、分页跳页、导出（2026-12-14 开始；阻塞：无；下一步：类型检查与浏览器复验后回写完成）
+- 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
+- 服务管理工作台全控件验收续跑（2026-12-14 开始；探针：`test/server/svc-workbench-accept/seg-full-control.mjs`；当前阻塞：8082 间歇 502/000、8848 预构建互踩；下一步：修协议匹配/移动竞态/编排轮询后整跑，目标 `RESULT_FULL=PASS` 并写回本节）
+
+## 6. 任务：未完成
+
+- 功能矩阵与 SPI 矩阵待扫描填充（原因：模块文档新建；前置：扫端点/入口与 SPI 索引后逐行填依据）
+
+## 7. 上下文说明（大任务后必更新）
+
+- 关键类/入口：`src/views/ScServiceManage.vue`（服务节点工作台）、`src/components/ScServerFormDrawer.vue`（新建/编辑抽屉，协议字段来自 `/protocols` 的 `params` 与前端字段表）、`src/api/serviceManage.ts`（`listProtocols` 等端点封装）。
+- 当前有效口径：前端只展示与交互，不实现后端业务规则；节点启停删改只走 `useServiceNodes` 门面。
+- 易踩坑：`localhost:8848` 走 IPv6 会落空，必须用 `127.0.0.1:8848`；Vite dev 冷编译时长尾，探针需等挂载而非固定 sleep；探针裸调管理 API 无登录态会回 CSRF 403。
+- 最近一次大任务结论：服务管理页结构已定版为左清单筛选 + 右 ReTags 工作区，详情/插件/日志同源取数（见 `ScServiceManage.vue` 头注释）。

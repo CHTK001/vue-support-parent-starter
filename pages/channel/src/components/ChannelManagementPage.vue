@@ -7167,8 +7167,8 @@ const busyFor = (channel: string, key: 'sign' | 'models' | 'refresh' | 'login') 
   border-radius: 4px;
   font-weight: 500;
   letter-spacing: 0.04em;
-  color: #0f766e;
-  background: color-mix(in srgb, #0ea5a4 13%, transparent);
+  color: var(--status-success, #0f766e);
+  background: color-mix(in srgb, var(--status-success, #0ea5a4) 13%, transparent);
 }
 /* 折叠后的组头：只留一行标题，颜色压暗表示「整组收起来了」 */
 .chm-rail__group-head.is-collapsed {

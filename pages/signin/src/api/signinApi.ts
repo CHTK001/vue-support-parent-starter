@@ -10,8 +10,10 @@ import type {
   SignInDay,
   SignInLevelConfig,
   SignInLevelState,
+  SignInPointsPage,
   SignInPointsRule,
   SignInPointsRuleUpdate,
+  SignInRankItem,
   SignInResult,
   SignInStats,
   TodayStatus,
@@ -62,6 +64,22 @@ export function getLevelState(userId: number | string) {
   return http()
     .get(`${B}/level/${userId}`)
     .then<ApiResult<SignInLevelState>>((r) => r.data);
+}
+
+/** Get period ranking (7 or 30 days) */
+export function getRank(period: 7 | 30 = 7, limit = 20) {
+  return http()
+    .get(`${B}/rank`)
+    .query({ period, limit })
+    .then<ApiResult<SignInRankItem[]>>((r) => r.data);
+}
+
+/** Get paged points ledger for a user */
+export function getPointsPage(userId: number | string, page = 1, pageSize = 20) {
+  return http()
+    .get(`${B}/points-page/${userId}`)
+    .query({ page, pageSize })
+    .then<ApiResult<SignInPointsPage>>((r) => r.data);
 }
 
 /* ================== Admin ================== */

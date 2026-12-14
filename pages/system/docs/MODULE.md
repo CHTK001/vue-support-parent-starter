@@ -1,0 +1,44 @@
+模块：@pages/system｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/system｜构建：package.json｜最后更新：2026-12-14
+
+## 1. 模块说明
+
+- 一句话定位：系统管理页面包（用户/角色/菜单/字典/日志/公告/反馈/参数配置/在线用户/个人中心 + monitor 子页），供 system 壳（8096）与 monitor 宿主共享路由。
+- 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/theme`、`@repo/utils` 与同仓 `pages/*`；下游由 `apps/vue-support-system-starter` 与 `apps/vue-support-monitor-starter` 挂载。
+- 边界：归本模块的是系统管理页面与交互（权限/菜单/参数的呈现与提交）；不归本模块的是后端业务规则、权限判定与数据持久化（归 spring 侧 system/common 模块）。见规则.md R1/R2：前端只调后端契约，不实现后端规则。
+- 装配入口：`src/index.ts` 与各页面 `views/*.vue` 路由工厂；宿主通过 `@pages/system` 引入。
+- 协作契约（与相邻模块）：只调用后端 `/v2/**` 既有契约；按钮统一 `ReButton`（操作列 square），开关统一 `ReSegmented`，输入提示放 suffix（AGENTS §十三定版）。
+
+## 2. 功能矩阵
+
+| 功能 | 状态 | 依据 |
+| --- | --- | --- |
+| 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
+| 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
+| 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`，原 24 处裸 `<button>` 已清） |
+| 其余系统页（用户/菜单/字典/参数/公告等） | 未实测 | 待逐页浏览器复验后填依据；本轮未逐页真点 |
+
+## 3. SPI 支持矩阵
+
+| SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| 本模块无 SPI 提供与消费 | - | - | @pages/system | 不支持 | 前端页面包无 `META-INF/extensions` 索引与 `@Spi` 实现；后端能力一律走 HTTP 契约调用 |
+
+## 4. 任务：已完成
+
+- ~~`RoleManage`/`MessageManage` 的 `el-button-group` 收敛~~（2026-12-14，证据：`rg "<el-button"` 在 `pages/system/src` 归零（`el-button-group` 已删）；`vue-tsc` 触及文件 0 新增错误）
+- ~~`ServerMonitor` 页头/卡片/JVM 弹窗 24 处裸 `<button>` 迁 `ReButton`~~（2026-12-14，证据：`rg "<button" ServerMonitor.vue` 归零；`layout="square" + icon + tip`，chip/primary 语义保留）
+
+## 5. 任务：进行中
+
+- 无
+
+## 6. 任务：未完成
+
+- 其余系统页（用户/菜单/字典/参数等）的按钮面与全控件浏览器验收待逐页复验（原因：本轮只做了按钮收敛与类型检查，未逐页真点；前置：起 system 壳后逐页断言请求/界面/回读三一致）
+
+## 7. 上下文说明（大任务后必更新）
+
+- 关键类/入口：`src/views/RoleManage.vue`（权限树策略栏）、`src/views/MessageManage.vue`（模板富文本工具栏）、`src/views/monitor/ServerMonitor.vue`（监控大盘，SSE 实时数据）。
+- 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix。
+- 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处。
+- 最近一次大任务结论：2026-12-14 按钮面收敛完成（system 页 `<el-button`/裸 `<button>` 归零，`vue-tsc` 触及文件 0 新增错误；未做浏览器真点，见 §6）。

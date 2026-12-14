@@ -177,9 +177,9 @@ async function handleGenerate() {
           </ElTooltip>
         </div>
         <ReInput
-          id="sg-comment"
           v-model="comment"
           type="text"
+          id="sg-comment"
           :placeholder="zh.generator.commentPlaceholder"
           class="sg-field-control"
           :status="commentInvalid ? 'error' : undefined"

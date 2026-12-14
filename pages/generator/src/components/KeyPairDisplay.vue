@@ -39,11 +39,24 @@ function handleClearClick() {
     return
   }
   showClearConfirm.value = true
+  void nextTick(() => document.querySelector<HTMLElement>('.sg-clear-cancel')?.focus())
+}
+
+function cancelClear() {
+  showClearConfirm.value = false
+  void nextTick(() => document.querySelector<HTMLElement>('.sg-clear-trigger')?.focus())
 }
 
 function confirmClear() {
   showClearConfirm.value = false
   emit('clear')
+}
+
+function handleClearConfirmKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    cancelClear()
+  }
 }
 
 const algorithmLabel = computed(() => {
@@ -148,10 +161,10 @@ onMounted(focusHeadingOnMobile)
         <ReIcon :name="privateKeySaved ? 'CircleCheck' : 'Warning'" :size="14" :class="privateKeySaved ? 'sg-text-success' : 'sg-text-warning'" />
         <span>{{ privateKeySaveLabel }}</span>
       </p>
-      <div v-if="showClearConfirm" class="sg-clear-confirm" role="alert">
+      <div v-if="showClearConfirm" class="sg-clear-confirm" role="alert" @keydown="handleClearConfirmKeydown">
         <p class="sg-support">{{ zh.keyDisplay.clearConfirmText }}</p>
         <div class="sg-clear-confirm__actions">
-          <ReButton text bg class="sg-clear-cancel" @click="showClearConfirm = false">
+          <ReButton text bg class="sg-clear-cancel" @click="cancelClear">
             {{ zh.keyDisplay.clearCancel }}
           </ReButton>
           <ReButton type="danger" class="sg-clear-confirm-btn" @click="confirmClear">
@@ -160,7 +173,7 @@ onMounted(focusHeadingOnMobile)
         </div>
       </div>
       <div class="sg-result-actions">
-        <ReButton layout="square" icon="Delete" type="danger" :tip="zh.keyDisplay.clearKeysTip" :aria-label="zh.keyDisplay.clearKeys" @click="handleClearClick">
+        <ReButton layout="square" icon="Delete" type="danger" :tip="zh.keyDisplay.clearKeysTip" :aria-label="zh.keyDisplay.clearKeys" class="sg-clear-trigger" @click="handleClearClick">
           {{ zh.keyDisplay.clearKeys }}
         </ReButton>
       </div>

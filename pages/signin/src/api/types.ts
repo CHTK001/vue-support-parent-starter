@@ -85,6 +85,43 @@ export interface SignInLevelState {
   progress: number;
   maxLevel: boolean;
   signInXp: number;
+  nextStreakDays?: number | null;
+  nextStreakPoints?: number | null;
+  daysToNextStreak?: number | null;
+  daysToNextLevel?: number | null;
+}
+
+/** Points ledger row returned by /signin/points-page/{userId} */
+export interface SignInPointsRecordItem {
+  id: number;
+  userId: number;
+  signDate?: string | null;
+  ruleType?: string | null;
+  ruleDescription?: string | null;
+  points?: number | null;
+  balanceAfter?: number | null;
+  createTime?: string | null;
+}
+
+/** Points ledger page */
+export interface SignInPointsPage {
+  records: SignInPointsRecordItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Period ranking row */
+export interface SignInRankItem {
+  rank: number;
+  userId: number;
+  displayName?: string | null;
+  level?: number | null;
+  levelTitle?: string | null;
+  signInDays?: number | null;
+  periodPoints?: number | null;
+  totalPoints?: number | null;
+  currentStreak?: number | null;
 }
 
 /** Level rule (admin) */
