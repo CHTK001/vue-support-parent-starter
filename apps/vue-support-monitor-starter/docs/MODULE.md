@@ -14,22 +14,18 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 宿主路由与菜单装配 | 支持 | `src/router/index.ts`；8848 登录后菜单可见（历史验收 62 项） |
-| dev 代理（8082/18196 精确前缀） | 支持 | `vite.config.ts:663` 起；`curl /v2/delta-history/overview` 经 8848 返回 200 |
-| preview 代理与 dev 同口径 | 支持 | `vite.config.ts:942` 起（2026-12-13 补两条数据湖前缀，与 dev 一致） |
-| 数据湖四页 + 历史页路由 | 支持 | `@pages/datalake` 路由表；四页截图 `01-06` PASS（历史验收 §3） |
-| 数据历史页浏览器真点 | 未实测 | 登录态已激活历史页并回读总览（2026-12-14 截图 `07-数据历史.png`）；表格行因动态模块加载失败未渲染，三口径断言未齐 |
-| 构建产物 `dist` | 支持 | `dist/assets/HistoryView-*` 已生成（2026-12-14） |
+| 模块功能（自动扫描未发现端点/SPI/页面入口） | 未实测 | 扫描范围：pom.xml/package.json 与 src 源码（Java 13 个文件）；需人工指认入口后回填 |
 
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| 本模块无 SPI 提供与消费 | - | - | 本模块 | 不支持 | 前端宿主壳不走 `ServiceProvider` SPI；`grep -r ServiceProvider apps/vue-support-monitor-starter/src` 零命中（2026-12-14 核对），业务经 HTTP 契约与页面包组件协作 |
+| 无 | - | - | vue-support-monitor-starter | 不支持 | 扫描依据：前端包源码 13 个文件内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
 
 ## 4. 任务：已完成
 
 - ~~preview 代理补数据湖两条精确前缀~~（2026-12-13，证据：`vite.config.ts:942`；`dist` 含 `HistoryView-*`）
+- ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
 ## 5. 任务：进行中
 
@@ -41,6 +37,7 @@
 ## 6. 任务：未完成
 
 - 数据历史页浏览器真点截图（原因：同上；前置：8082 就绪，或 8848 空窗时在 8848 本端口同命令起 preview 跑完即停）
+- 矩阵入口待人工指认（原因：自动扫描未发现端点/SPI/页面入口；前置：人工指认入口后回填 §2）
 
 ## 7. 上下文说明（大任务后必更新）
 

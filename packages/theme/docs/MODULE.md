@@ -2,31 +2,72 @@
 
 ## 1. 模块说明
 
-- 一句话定位：
+- 一句话定位：@repo/theme 模块（vue-support-parent-starter/packages/theme，json 构建）
 - 依赖方向：上游（本模块依赖）／下游（依赖本模块）
 - 边界：归属本模块的业务／不归属（见规则.md R1/R2）
-- 装配入口：
+- 装配入口：包入口 ./src/index.ts；exports：.、./koi、./koi/*.ts、./koi/*、./styles/tokens.css、./*、./*.ts、./composables/*
+- 协作契约：提供 SPI：无；消费 SPI：无（ServiceProvider.of 命中 0 处）
 - 协作契约（与相邻模块）：
 
 ## 2. 功能矩阵
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 待扫描填充 | 未实测 | 待扫端点/入口后填真实功能行 |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/error/403.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/error/403.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/error/404.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/error/404.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/error/500.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/error/500.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/error/KoiErrorPage.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/error/KoiErrorPage.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeModulePieChart.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeModulePieChart.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeProjectAbout.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeProjectAbout.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeStatCards.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeStatCards.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeTradeLineChart.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeTradeLineChart.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeUserBarChart.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeUserBarChart.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeVisitLineChart.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/components/HomeVisitLineChart.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/CustomLayoutEditor.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/CustomLayoutEditor.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/gridCompat.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/gridCompat.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/gridLayout.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/gridLayout.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeGridView.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeGridView.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeLayoutToolbar.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeLayoutToolbar.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomePreview.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomePreview.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeWelcome.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/HomeWelcome.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/index.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/index.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/registry.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/registry.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/types.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/types.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useFillRowHeight.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useFillRowHeight.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useHomeLayout.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useHomeLayout.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useWidgetLoader.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useWidgetLoader.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useWidgetRefresh.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/useWidgetRefresh.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/WidgetLibrary.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/WidgetLibrary.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/WidgetRenderer.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/WidgetRenderer.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/alarm.worker.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/alarm.worker.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/AlarmWidget.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/AlarmWidget.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/BookmarkWidget.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/BookmarkWidget.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/CalendarHolidayDialog.vue | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/CalendarHolidayDialog.vue |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/dateKey.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/dateKey.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/dayInfo.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/dayInfo.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/festivals.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/festivals.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/index.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/index.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/lunar.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/lunar.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/remoteHolidays.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/remoteHolidays.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/solarTerms.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/solarTerms.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/statutory.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendar/statutory.ts |
+| 页面/视图 vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendarCategories.ts | 支持 | vue-support-parent-starter/packages/theme/src/themes/koi/views/home/widgets/calendarCategories.ts |
+| 其余页面/视图（共 87 个） | 支持 | 扫描计数页面文件 87 个 |
 
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| 待扫描填充 | - | - | @repo/theme | 未实测 | 待扫 `META-INF/extensions` 索引与 `@Spi` 后填 |
+| 无 | - | - | @repo/theme | 不支持 | 扫描依据：前端包源码 215 个文件内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
 
 ## 4. 任务：已完成
 
-- 暂无
+- ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
 ## 5. 任务：进行中
 
-- 新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）（2026-12-14 开始；进展：store `themeSkin` 默认 `default`、`useTheme` 落 `html.skin-spring-festival` 类并滤入监听、tokens.css 补 `--season-*`、新增 `skins/spring-festival.scss` 与 `SeasonDeco` 装饰层、ThemeConfig 皮肤段 + 中英字典 + 导入导出均已落盘，编码 `BOM=0/NOT_UTF8=0/FFFD=0`、定向 vue-tsc 触碰文件零新增错误；阻塞/下一步：浏览器明暗两态真机验收待 8848 就绪后跑，删线进 §4 需带截图证据）
+- 新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）（2026-12-14 开始；进展：store `themeSkin` 默认 `default`、`useTheme` 落 `html.skin-spring-festival` 类并滤入监听、tokens.css 补 `--season-*`、新增 `skins/spring-festival.scss` 与 `SeasonDeco` 装饰层、ThemeConfig 皮肤段 + 中英字典 + 导入导出均已落盘，编码 `BOM=0/NOT_UTF8=0/FFFD=0`、定向 vue-tsc 触碰文件零新增错误；上一轮浏览器探针 5/21 的失败是 8848 跑旧 preview 构建（store 无 `themeSkin` 字段、`#app.__vue_app__` 未水合），非皮肤逻辑缺陷——探针已修水合等待与空串口径；当前阻塞：无构建席位空位（heavy 队列排队中，票 #38 等唤醒后 claim 构建并复跑，删线进 §4 需带新构建三态截图证据））
 - 补齐亮色 `--bg-subtle` 令牌（2026-12-14 开始，阻塞/下一步：已在 tokens.css 亮色块补 `--bg-subtle: #f4f4f5` 与业务页原 fallback 等价，待消费方（filesystem 页 fallback 清零已落盘）过类型检查与浏览器明暗验收后移 §4）
 - 顶栏大屏入口与弹出层生产级浏览器验收（2026-12-14 开始；当前阻塞：8082 启动失败/登录链路不稳定、8848 预构建哈希漂移；下一步：8082 单次稳定就绪后重跑 `accept-final.mjs` 并归档截图）
 - 顶栏 codec 徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且 tooltip 无未同步说明；下一步：登录态同步成功/失败两态对照后定版）
@@ -34,7 +75,7 @@
 
 ## 6. 任务：未完成
 
-- 功能矩阵与 SPI 矩阵待扫描填充（原因：模块文档新建；前置：扫端点/入口与 SPI 索引后逐行填依据）
+- 暂无
 
 ## 7. 上下文说明（大任务后必更新）
 

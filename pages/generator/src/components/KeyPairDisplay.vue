@@ -484,22 +484,6 @@ onMounted(focusHeadingOnMobile)
 .sg-next-hint {
   margin-top: var(--space-1);
 }
-.sg-next-links {
-  margin-top: var(--space-2);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-}
-.sg-link {
-  font-size: var(--font-size-small);
-  line-height: 1.6;
-  color: var(--brand-500);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-.sg-link:hover {
-  color: var(--brand-600);
-}
 .sg-fingerprint-head {
   margin-bottom: var(--space-3);
 }

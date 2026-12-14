@@ -252,6 +252,14 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
           component: () => import("../views/release/HostFilesView.vue"),
           meta: { title: "主机文件", icon: "FolderOpened", showLink: true },
         },
+        {
+          // SSH 密钥生成器：@pages/generator 的真实实现，宿主只展开主机管理分组即自动开启，
+          // 不再在 monitor/其它宿主单独注册一遍（避免同名路由双注册）。
+          path: "/generator/ssh",
+          name: "SshKeyGenerator",
+          component: () => import("@pages/generator/src/views/GeneratorCatalogView.vue"),
+          meta: { title: "SSH密钥生成", icon: "Key", showLink: true, keepAlive: true, activeMenu },
+        },
       ],
     },
     {

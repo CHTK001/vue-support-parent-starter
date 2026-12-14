@@ -2,27 +2,68 @@
 
 ## 1. 模块说明
 
-- 一句话定位：
+- 一句话定位：@pages/filesystem 模块（vue-support-parent-starter/pages/filesystem，json 构建）
 - 依赖方向：上游（本模块依赖）／下游（依赖本模块）
 - 边界：归属本模块的业务／不归属（见规则.md R1/R2）
-- 装配入口：
+- 装配入口：包入口 src/index.ts；exports：.、./*
+- 协作契约：提供 SPI：无；消费 SPI：无（ServiceProvider.of 命中 0 处）
 - 协作契约（与相邻模块）：
 
 ## 2. 功能矩阵
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 待扫描填充 | 未实测 | 待扫端点/入口后填真实功能行 |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/api/connection.ts | 支持 | vue-support-parent-starter/pages/filesystem/src/api/connection.ts |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/api/filestorageApi.ts | 支持 | vue-support-parent-starter/pages/filesystem/src/api/filestorageApi.ts |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/api/objectTicket.ts | 支持 | vue-support-parent-starter/pages/filesystem/src/api/objectTicket.ts |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/assets/vendor/drawio-viewer.min.js | 支持 | vue-support-parent-starter/pages/filesystem/src/assets/vendor/drawio-viewer.min.js |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/commands.ts | 支持 | vue-support-parent-starter/pages/filesystem/src/commands.ts |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/ArchivePreviewPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/ArchivePreviewPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/collab/FileCollabEditor.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/collab/FileCollabEditor.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/collab/TextCollabEditor.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/collab/TextCollabEditor.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/DataPreviewPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/DataPreviewPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/FileScanProgress.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/FileScanProgress.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvArchivePanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvArchivePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvArrowPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvArrowPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvBinaryPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvBinaryPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvCadPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvCadPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvChmPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvChmPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvClassPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvClassPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvDataPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvDataPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvDesignPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvDesignPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvDicomPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvDicomPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvDocPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvDocPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvDrawingPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvDrawingPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvEdaPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvEdaPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvGeoPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvGeoPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvImagePanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvImagePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvJxlPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvJxlPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvLoadingCard.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvLoadingCard.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvLogAnalyzePanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvLogAnalyzePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvMediaPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvMediaPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvModelPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvModelPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvOutlinePanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvOutlinePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvPanelBase.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvPanelBase.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvSignaturePanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvSignaturePanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvTextPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvTextPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/fv/FvTypstPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/fv/FvTypstPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/HeicPreviewPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/HeicPreviewPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/InlineRenameLabel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/InlineRenameLabel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/PreviewBpmnPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/PreviewBpmnPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/PreviewDicomPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/PreviewDicomPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/PreviewDrawioPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/PreviewDrawioPanel.vue |
+| 页面/视图 vue-support-parent-starter/pages/filesystem/src/components/PreviewGeoPanel.vue | 支持 | vue-support-parent-starter/pages/filesystem/src/components/PreviewGeoPanel.vue |
+| 其余页面/视图（共 100 个） | 支持 | 扫描计数页面文件 100 个 |
 
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| 待扫描填充 | - | - | @pages/filesystem | 未实测 | 待扫 `META-INF/extensions` 索引与 `@Spi` 后填 |
+| 无 | - | - | @pages/filesystem | 不支持 | 扫描依据：前端包源码 100 个文件内 @Spi/ServiceProvider 命中 0 处、无 META-INF/extensions 索引；本模块无 SPI 提供与消费 |
 
 ## 4. 任务：已完成
 
-- 暂无
+- ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
 ## 5. 任务：进行中
 
@@ -31,7 +72,6 @@
 
 ## 6. 任务：未完成
 
-- 功能矩阵与 SPI 矩阵待扫描填充（原因：模块文档新建；前置：扫端点/入口与 SPI 索引后逐行填依据）
 - 生产级补充验收（暗色主题、640 窄屏、批量下载/压缩事件、属性弹窗、预览层按键隔离、最后一行几何）未实测（原因：共享 8848 登录未稳定挂载且 8082 曾处启动窗口；前置：稳定窗口后真点验收并留截图）
 
 ## 7. 上下文说明（大任务后必更新）

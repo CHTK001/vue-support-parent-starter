@@ -15,6 +15,7 @@
 | 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
 | 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
 | 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`；同轮 monitor 其余页面普通动作按钮继续收口，结构页签/分段控件保留原生按钮） |
+| 参数配置页脚本缓存状态面板（统计/列表/单条刷新/单条删除/清空） | 降级 | `src/views/SettingManage.vue` 右栏检查器下半区已接入 `@repo/utils` 的 `getScriptCacheStats/listScriptCache/removeScriptCache/refreshScriptCache/clearScriptCache`；本轮未拿到登录态截图，见 §5 |
 | 其余系统页（用户/菜单/字典/参数/公告等） | 未实测 | 待逐页浏览器复验后填依据；本轮未逐页真点 |
 
 ## 3. SPI 支持矩阵

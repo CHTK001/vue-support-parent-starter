@@ -144,7 +144,6 @@ export const zh = {
   guides: {
     title: "平台设置指南",
     description: "在主流 Git 平台上设置 SSH 密钥的分步说明。",
-    officialDocs: "官方文档",
     sshSetup: "{platform} SSH 设置",
     github: {
       step1Title: "生成 SSH 密钥",
@@ -235,7 +234,6 @@ export const zh = {
     addKey: "添加密钥到 Agent",
     permissions: "设置权限",
     publicKey: "公钥",
-    source: "官方文档",
   },
   workflow: {
     resultsTitle: "SSH 密钥已就绪",
@@ -252,11 +250,8 @@ export const zh = {
     saveHint: "下载到设备并妥善保密。",
     installTitle: "安装公钥",
     installHint: "仅将公钥添加到 GitHub、GitLab 或服务器。",
-    serverGuide: "服务器配置指南",
     testTitle: "测试连接",
     testHint: "按照对应平台的指南验证访问。",
-    githubDocs: "GitHub SSH 文档",
-    gitlabDocs: "GitLab SSH 文档",
   },
   interaction: {
     copyFailed: "复制失败，请选中文本后手动复制。",

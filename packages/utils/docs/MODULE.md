@@ -2,39 +2,47 @@
 
 ## 1. 模块说明
 
-- 一句话定位：
-- 依赖方向：上游（本模块依赖）／下游（依赖本模块）
-- 边界：归属本模块的业务／不归属（见规则.md R1/R2）
-- 装配入口：
-- 协作契约（与相邻模块）：
+- 一句话定位：前端基础工具包（HTTP、Dexie/IndexedDB、脚本缓存、离线缓冲、加密桥与通用格式化），供 core/ui/pages 复用。
+- 依赖方向：上游依赖 `@repo/config`、Dexie、VueUse 与浏览器原生 API；下游由 `@repo/core`、`@repo/ui`、`@pages/*` 与各 app 壳消费。
+- 边界：归本模块的是无业务语义的通用能力与浏览器存储/网络基础封装；不归本模块的是页面业务规则、后端契约判定与权限语义（见规则.md R1/R2）。
+- 装配入口：`src/index.ts` 汇总导出；脚本缓存入口为 `src/modules/scriptLoader.ts`，底层为 `scriptCacheCore.ts`，离线入口为 `httpOffline.ts` / `httpOffline.worker.ts`。
+- 协作契约（与相邻模块）：core 在 `createApp` 第①步加载 wasm 并安装加密桥；脚本缓存按应用 `systemCode` 隔离库名，主线与离线 Worker 共用同一脚本库。
 
 ## 2. 功能矩阵
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 待扫描填充 | 未实测 | 待扫端点/入口后填真实功能行 |
+| 远程脚本 IndexedDB 缓存（同源、绝对键、TTL、single-flight） | 支持 | `src/modules/scriptCacheCore.ts` `getScriptCode`；浏览器验收 11/11（`D:\ch\验收报告\07-平台能力\远程脚本存储缓存\01-增强落地生产级验收.png`） |
+| 脚本完整性校验与上下文错误 | 支持 | `ScriptCacheIntegrityError`；错 hash + 离线时拒绝返回旧代码并带拉取/完整性双原因 |
+| 脚本缓存统计 / 列表 / 单条删除 / 强制刷新 | 支持 | `listScriptCache` / `getScriptCacheStats` / `removeScriptCache` / `refreshScriptCache`；11/11 验收含回读与单删 |
+| 配额淘汰（条目数 + 总字节，过期优先） | 支持 | `pruneScriptCache`，默认 200 条 / 50MB；验收含 `quota keeps newest and prunes oldest` |
+| 模块 Promise 缓存（32 条上限） | 支持 | `src/modules/scriptLoader.ts` `loadScriptModule` / `rememberModule`；失败自动淘汰 |
+| 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；Worker 探针未单独复验，见 §6 |
+| 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；两阶段浏览器探针未单独复验，见 §6 |
+| HTTP 离线缓冲与断网队列 | 支持 | `src/modules/httpOffline.ts`、`httpOffline.worker.ts`；既有探针 16/16（见全局规则 AGENTS.md HTTP 离线章节） |
 
 ## 3. SPI 支持矩阵
 
 | SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
 | --- | --- | --- | --- | --- | --- |
-| 待扫描填充 | - | - | @repo/utils | 未实测 | 待扫 `META-INF/extensions` 索引与 `@Spi` 后填 |
+| 本模块无 SPI 提供与消费 | - | - | @repo/utils | 不支持 | 前端工具包以包入口导出能力，无 `META-INF/extensions` 索引与 `@Spi` 实现；与后端的契约一律走 HTTP / Worker 消息协议 |
 
 ## 4. 任务：已完成
 
-- 暂无
+- ~~脚本缓存配额/LRU、模块缓存上限、跨上下文失效通知与完整性错误上下文~~（2026-12-14，证据：`UTILS_TSC=0`、`CORE_TSC=0`；真实入口验收 11/11，截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 
 ## 5. 任务：进行中
 
-- 完成脚本缓存增强收口（2026-12-14 开始）：配额/LRU、配置就绪后的库名迁移、模块缓存上限、跨上下文失效通知与错误上下文；状态面板已接入但尚未登录态复验。
+- 配置就绪后的库名迁移两阶段浏览器复验（2026-12-14 开始）：当前仅源码审计与主线等待逻辑已落地，待用早期默认库 → 真实 `systemCode` 两阶段探针验证条目可见性。
 
 ## 6. 任务：未完成
 
-- 功能矩阵与 SPI 矩阵待扫描填充（原因：模块文档新建；前置：扫端点/入口与 SPI 索引后逐行填依据）
+- 跨上下文失效的 Worker 探针未单独复验（原因：本轮只验证了同页核心链路与源码审计；前置：起 Worker 后触发清理/删除并断言另一上下文内存副本失效）
+- 功能矩阵其余工具（HTTP/Dexie/格式化等）未逐项浏览器复验（原因：本轮只收口脚本缓存与离线入口；前置：按模块能力逐项补探针后再标支持）
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：
-- 当前有效口径：
-- 易踩坑：
-- 最近一次大任务结论：
+- 关键类/入口：`scriptLoader.ts`（主线门面、库名、模块缓存）、`scriptCacheCore.ts`（Dexie 落盘、TTL、完整性、配额、统计/列表/删除）、`httpOffline.ts` + `httpOffline.worker.ts`（离线队列与 Worker 共用脚本库）。
+- 当前有效口径：脚本按规范化绝对 URL + version 入键；默认 TTL 7 天、200 条 / 50MB 配额（过期优先、再按最旧淘汰）；写入始终存 SHA-256；模块 Promise 按 URL+version+integrity 缓存且上限 32；清理/删除通过 `BroadcastChannel` 同库失效。
+- 易踩坑：配置与 wasm 并行启动时，首次取脚本可能先落到默认库；`initScriptCache` 现在会在目标库不同时迁移旧条目并切换后续读写，迁移失败保留旧库。内存缓存不能盖过持久化统计，`readAllCache` 必须合并持久化与内存。
+- 最近一次大任务结论：2026-12-14 脚本缓存增强收口完成（核心 11/11 浏览器验收、类型检查通过；见 §4）。

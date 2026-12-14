@@ -14,6 +14,12 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams } from "@repo/ui/re
 
 defineOptions({ name: "ReTableVirtCacheLab" });
 
+const cacheTableRef = ref<InstanceType<typeof ReTable> | null>(null);
+
+async function refreshCacheTable(): Promise<void> {
+  await cacheTableRef.value?.reload?.();
+}
+
 interface TimingRecord {
   zone: string;
   shellAt: number | null;
@@ -127,6 +133,7 @@ defineExpose({ loadStamps, moreStamps });
     <section data-zone="cache-hit">
       <h2>cache-hit：异步 loader + 开缓存（命中走浅拷贝时间戳）</h2>
       <ReTable
+        ref="cacheTableRef"
         :loader="cacheLoader"
         :columns="columns"
         row-key="id"
@@ -139,7 +146,7 @@ defineExpose({ loadStamps, moreStamps });
         :config="{ selection: { enable: false }, pagination: { enable: false } }"
         @load="(p) => onZoneLoad('cache-hit', p)"
       />
-      <button data-cache-refresh type="button" style="margin-top: 8px">刷新（绕过缓存再取一次）</button>
+      <button data-cache-refresh type="button" style="margin-top: 8px" @click="refreshCacheTable">刷新（绕过缓存再取一次）</button>
     </section>
 
     <pre data-timings>{{ JSON.stringify({ counts, loadStamps, moreStamps, timings: timings.map((t) => ({ zone: t.zone, shellAt: round(t.shellAt), firstRowAt: round(t.firstRowAt), loadingGoneAt: round(t.loadingGoneAt) })) }, null, 2) }}</pre>

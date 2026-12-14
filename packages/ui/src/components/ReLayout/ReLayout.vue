@@ -769,6 +769,7 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__panel-head {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
@@ -776,9 +777,10 @@ function closeTab(tab: ReLayoutTab): void {
   box-sizing: border-box;
   width: auto;
   height: 24px;
-  /* Winc outline header band：左右各内缩 8；标题字号为 ui_small 且不加字距 */
+  /* 与 Winc outline band 同列：band 左缘距面板 8，箭头中心距 band 10，
+     标题距 band 20。这里 band 左缘即按钮左缘，内边距承担 8 的列位。 */
   margin: 8px 8px 0;
-  padding: 0 0 0 6px;
+  padding: 0 0 0 8px;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
   text-align: left;
@@ -799,15 +801,23 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__panel-chevron {
+  position: absolute;
+  /* band 左内边距 8 + ARROW 10；图标按中心对齐 */
+  left: 18px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  transform: translate(-50%, -50%);
   color: var(--ws-text-dim, var(--text-tertiary));
+  pointer-events: none;
 }
 
 .re-layout__panel-title {
   flex: 1;
   min-width: 0;
-  /* 箭头中心距标题起点 20（TITLE - 无图标时的 ARROW 偏移）；10px 字形半宽后补 15px 间隔，
-     与下方大纲行 LABEL=48 的第一列文字对齐，不再额外撑宽 */
-  margin-left: 15px;
+  /* 标题起点距 band 左缘 20（TITLE）：内边距 8 之外再补 12，
+     有图标时图标占位在同一列内，不改标题列位 */
+  margin-left: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
