@@ -7,7 +7,7 @@ import ReDrawer from "@repo/ui/re-drawer";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReTimeline, { type ReTimelineItem } from "@repo/ui/re-timeline";
 import ReSegmented from "@repo/ui/re-segmented";
-import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
 import PayTableState from "../components/PayTableState.vue";
@@ -48,6 +48,27 @@ const SEARCH: ReTableSearchConfig = {
     { key: "keyword", label: "关键词", type: "input", placeholder: "商品名称或编码" },
   ],
 };
+
+/** 库存主表列定义（服务端分页 loader 供数，列与原 element 子列逐列对齐） */
+const stockColumns: ReTableColumn[] = [
+  { prop: "productName", label: "商品", slot: "product", minWidth: 220 },
+  { prop: "quantity", label: "实时数量", width: 120, align: "right" },
+  { prop: "safetyStock", label: "安全库存", width: 120, align: "right" },
+  { prop: "status", label: "状态", slot: "status", width: 110 },
+  { prop: "updatedAt", label: "更新时间", slot: "updatedAt", width: 165 },
+  { prop: "actions", label: "操作", slot: "actions", width: 150, fixed: "right" },
+];
+
+/** 出入库日志列定义（抽屉内服务端分页 loader 供数） */
+const stockLogColumns: ReTableColumn[] = [
+  { prop: "productName", label: "商品", slot: "productName", minWidth: 220 },
+  { prop: "changeType", label: "类型", slot: "changeType", width: 90 },
+  { prop: "delta", label: "增减", slot: "delta", width: 90, align: "right" },
+  { prop: "quantityRange", label: "变更前 → 变更后", slot: "quantityRange", minWidth: 140, align: "right" },
+  { prop: "operator", label: "操作人", slot: "operator", width: 120 },
+  { prop: "createdAt", label: "时间", slot: "createdAt", width: 165 },
+  { prop: "reason", label: "原因", minWidth: 160, showOverflowTooltip: true },
+];
 
 const rows = ref<ProductStockVO[]>([]);
 const total = ref(0);
@@ -252,8 +273,8 @@ onMounted(() => { void loadAlerts(); });
     </section>
     <div class="pay-card pay-card--stock">
       <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="reload(1)">
-        <ReTable ref="table" table-id="payment-stock" class="pay-table" :loader="load" :loading="loading"
-          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
+        <ReTable ref="table" table-id="payment-stock" class="pay-table" :loader="load" :columns="stockColumns" :loading="loading"
+          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]"
           :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="onSearchReset">
           <!-- 库存状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
@@ -271,49 +292,43 @@ onMounted(() => { void loadAlerts(); });
               <ReButton :loading="initializing" icon="Plus" @click="initMissing">初始化缺失库存</ReButton>
             </div>
           </template>
-          <el-table-column label="商品" min-width="220">
-            <template #default="{ row }">
-              <el-popover
-                placement="right-start"
-                :width="420"
-                trigger="hover"
-                :show-after="120"
-                :hide-after="200"
-                popper-class="pay-stock-popover"
-                :popper-options="STOCK_POPPER_OPTIONS"
-                @show="loadHoverLogs(row)"
-                @hide="clearHoverLogs"
-              >
-                <template #reference>
-                  <button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName(row.productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row)"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></button>
-                </template>
-                <div class="stock-hover">
-                  <div class="pay-toolbar">
-                    <span class="pay-toolbar-title">最近出入库 · {{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</span>
-                  </div>
-                  <ReTimeline :items="hoverLogs.map(logToTimelineItem)" size="small" mode="left">
-                    <template #empty><span class="pay-empty">该商品暂无出入库记录</span></template>
-                  </ReTimeline>
+          <template #col-product="{ row }">
+            <el-popover
+              placement="right-start"
+              :width="420"
+              trigger="hover"
+              :show-after="120"
+              :hide-after="200"
+              popper-class="pay-stock-popover"
+              :popper-options="STOCK_POPPER_OPTIONS"
+              @show="loadHoverLogs(row as unknown as ProductStockVO)"
+              @hide="clearHoverLogs"
+            >
+              <template #reference>
+                <button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row as unknown as ProductStockVO)"><b>{{ displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ (row as unknown as ProductStockVO).productNo || "—" }}</span></button>
+              </template>
+              <div class="stock-hover">
+                <div class="pay-toolbar">
+                  <span class="pay-toolbar-title">最近出入库 · {{ displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product) }}</span>
                 </div>
-              </el-popover>
-            </template>
-          </el-table-column>
-          <el-table-column label="实时数量" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.quantity }}</span></template></el-table-column>
-          <el-table-column label="安全库存" width="120" align="right"><template #default="{ row }"><span class="num">{{ row.safetyStock }}</span></template></el-table-column>
-          <el-table-column label="状态" width="110"><template #default="{ row }"><ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag></template></el-table-column>
-          <el-table-column label="更新时间" width="165"><template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template></el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <div class="stock-actions">
-                <ReButton v-if="row.status === 'MISSING'" layout="square" icon="Plus" tip="初始化" aria-label="初始化" @click="initOne(row)" />
-                <template v-else>
-                  <ReButton layout="square" icon="Setting" tip="设置库存" aria-label="设置库存" @click="openSet(row)" />
-                  <ReButton layout="square" type="primary" icon="RefreshRight" tip="调整库存" aria-label="调整库存" @click="openAdjust(row)" />
-                  <ReButton layout="square" icon="Document" tip="出入库记录" aria-label="出入库记录" @click="openLogsFor(row)" />
-                </template>
+                <ReTimeline :items="hoverLogs.map(logToTimelineItem)" size="small" mode="left">
+                  <template #empty><span class="pay-empty">该商品暂无出入库记录</span></template>
+                </ReTimeline>
               </div>
-            </template>
-          </el-table-column>
+            </el-popover>
+          </template>
+          <template #col-status="{ row }"><ReTag :type="statusTag((row as unknown as ProductStockVO).status)" size="small">{{ statusLabel((row as unknown as ProductStockVO).status) }}</ReTag></template>
+          <template #col-updatedAt="{ row }">{{ fmtTime((row as unknown as ProductStockVO).updatedAt) }}</template>
+          <template #col-actions="{ row }">
+            <div class="stock-actions">
+              <ReButton v-if="(row as unknown as ProductStockVO).status === 'MISSING'" layout="square" icon="Plus" tip="初始化" aria-label="初始化" @click="initOne(row as unknown as ProductStockVO)" />
+              <template v-else>
+                <ReButton layout="square" icon="Setting" tip="设置库存" aria-label="设置库存" @click="openSet(row as unknown as ProductStockVO)" />
+                <ReButton layout="square" type="primary" icon="RefreshRight" tip="调整库存" aria-label="调整库存" @click="openAdjust(row as unknown as ProductStockVO)" />
+                <ReButton layout="square" icon="Document" tip="出入库记录" aria-label="出入库记录" @click="openLogsFor(row as unknown as ProductStockVO)" />
+              </template>
+            </div>
+          </template>
         </ReTable>
       </PayTableState>
     </div>
@@ -332,16 +347,15 @@ onMounted(() => { void loadAlerts(); });
         <div class="pay-toolbar">
           <span class="pay-toolbar-title">出入库明细</span>
         </div>
-        <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :loading="logsLoading"
-          v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]" engine="element"
+        <ReTable ref="logsTable" table-id="payment-stock-logs" class="pay-table" :loader="loadLogs" :columns="stockLogColumns" :loading="logsLoading"
+          v-model:page="logsPageNo" v-model:page-size="logsPageSize" :page-sizes="[10,20,50]"
           :config="{ selection: { enable: false } }">
-          <el-table-column label="商品" min-width="220"><template #default="{ row }"><div class="stock-name"><b>{{ displayName(row.productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div></template></el-table-column>
-          <el-table-column label="类型" width="90"><template #default="{ row }"><ReTag :type="changeTypeTag(row.changeType)" size="small">{{ changeTypeLabel(row.changeType) }}</ReTag></template></el-table-column>
-          <el-table-column label="增减" width="90" align="right"><template #default="{ row }"><span class="num">{{ deltaText(row.delta) }}</span></template></el-table-column>
-          <el-table-column label="变更前 → 变更后" min-width="140" align="right"><template #default="{ row }"><span class="num">{{ row.beforeQuantity ?? "-" }} → {{ row.afterQuantity ?? "-" }}</span></template></el-table-column>
-          <el-table-column label="操作人" width="120"><template #default="{ row }">{{ operatorText(row.operator) }}</template></el-table-column>
-          <el-table-column label="时间" width="165"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
-          <el-table-column label="原因" min-width="160" show-overflow-tooltip><template #default="{ row }">{{ row.reason || "—" }}</template></el-table-column>
+          <template #col-productName="{ row }"><div class="stock-name"><b>{{ displayName((row as unknown as ProductStockLogVO).productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ (row as unknown as ProductStockLogVO).productNo || "—" }}</span></div></template>
+          <template #col-changeType="{ row }"><ReTag :type="changeTypeTag((row as unknown as ProductStockLogVO).changeType)" size="small">{{ changeTypeLabel((row as unknown as ProductStockLogVO).changeType) }}</ReTag></template>
+          <template #col-delta="{ row }"><span class="num">{{ deltaText((row as unknown as ProductStockLogVO).delta) }}</span></template>
+          <template #col-quantityRange="{ row }"><span class="num">{{ (row as unknown as ProductStockLogVO).beforeQuantity ?? "-" }} → {{ (row as unknown as ProductStockLogVO).afterQuantity ?? "-" }}</span></template>
+          <template #col-operator="{ row }">{{ operatorText((row as unknown as ProductStockLogVO).operator) }}</template>
+          <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as ProductStockLogVO).createdAt) }}</template>
           <template #empty><div class="pay-empty">该商品暂无出入库记录</div></template>
         </ReTable>
       </PayTableState>
