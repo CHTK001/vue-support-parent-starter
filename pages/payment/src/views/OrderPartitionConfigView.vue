@@ -12,6 +12,7 @@ import { onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import PaymentSummary from "../components/PaymentSummary.vue";
 import PayTableState from "../components/PayTableState.vue";
 import {
@@ -35,6 +36,28 @@ const GRANULARITIES = [
 ] as const;
 
 const rows = ref<OrderPartitionConfigVO[]>([]);
+/** ReTable 统一宽类型入口（与原 element 引擎子列同一份全量配置数据） */
+const partitionRows = computed<Array<Record<string, unknown>>>(
+  () => rows.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 分表配置列定义与原 el-table 子列逐列对齐 */
+const partitionColumns: ReTableColumn[] = [
+  { prop: "businessType", label: "业务类型", slot: "businessType", width: 150, fixed: "left" },
+  { prop: "sourceTable", label: "源表", slot: "sourceTable", minWidth: 180, showOverflowTooltip: true },
+  { prop: "partitionPrefix", label: "分表前缀", slot: "partitionPrefix", minWidth: 160, showOverflowTooltip: true },
+  { prop: "partitionGranularity", label: "粒度", slot: "granularity", width: 80 },
+  { prop: "retentionDays", label: "保留天数", width: 90, align: "right" },
+  { prop: "createAheadDays", label: "提前建表", width: 90, align: "right" },
+  { prop: "migrateBeforeDays", label: "迁移截止", width: 90, align: "right" },
+  { prop: "autoCreateEnabled", label: "自动建表", slot: "autoCreate", width: 90 },
+  { prop: "autoMigrateEnabled", label: "自动迁移", slot: "autoMigrate", width: 90 },
+  { prop: "migrationDryRun", label: "迁移模式", slot: "migrationMode", width: 100 },
+  { prop: "lastPartitionTable", label: "当前分表", slot: "lastPartitionTable", minWidth: 170, showOverflowTooltip: true },
+  { prop: "lastPartitionAt", label: "最近建表", slot: "lastPartitionAt", width: 170 },
+  { prop: "lastMigrateAt", label: "最近迁移", slot: "lastMigrateAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 250, fixed: "right" },
+];
 const loading = ref(false);
 /** 首载完成标志（含失败），驱动骨架屏 */
 const ready = ref(false);
@@ -283,88 +306,69 @@ onMounted(() => {
         </div>
       </div>
       <PayTableState :bootstrapped="ready" :error="loadError" @retry="load">
-      <ReTable :data="rows" table-id="payment-order-partitions" :loading="loading" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: true }" :config="{ selection: { enable: false } }">
-        <el-table-column label="业务类型" width="150" fixed="left">
-          <template #default="{ row }">
-            <ReTag size="small" type="info">{{ row.businessType }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="源表" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }"><span class="pay-no">{{ row.sourceTable ?? "-" }}</span></template>
-        </el-table-column>
-        <el-table-column label="分表前缀" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }"><span class="pay-no">{{ row.partitionPrefix ?? "-" }}</span></template>
-        </el-table-column>
-        <el-table-column label="粒度" width="80">
-          <template #default="{ row }">
-            {{ row.partitionGranularity === "DAY" ? "按天" : row.partitionGranularity === "MONTH" ? "按月" : (row.partitionGranularity ?? "-") }}
-          </template>
-        </el-table-column>
-        <el-table-column label="保留天数" width="90" align="right">
-          <template #default="{ row }">{{ row.retentionDays ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="提前建表" width="90" align="right">
-          <template #default="{ row }">{{ row.createAheadDays ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="迁移截止" width="90" align="right">
-          <template #default="{ row }">{{ row.migrateBeforeDays ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="自动建表" width="90">
-          <template #default="{ row }">
-            <ReTag :type="row.autoCreateEnabled ? 'success' : 'info'" size="small">
-              {{ row.autoCreateEnabled ? "开" : "关" }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="自动迁移" width="90">
-          <template #default="{ row }">
-            <ReTag :type="row.autoMigrateEnabled ? 'success' : 'info'" size="small">
-              {{ row.autoMigrateEnabled ? "开" : "关" }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="迁移模式" width="100">
-          <template #default="{ row }">
-            <ReTag :type="row.migrationDryRun ? 'warning' : 'danger'" size="small">
-              {{ row.migrationDryRun ? "演练" : "真实" }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="当前分表" min-width="170" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="pay-no">{{ row.lastPartitionTable ?? "-" }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="最近建表" width="170">
-          <template #default="{ row }">{{ fmtTime(row.lastPartitionAt) }}</template>
-        </el-table-column>
-        <el-table-column label="最近迁移" width="170">
-          <template #default="{ row }">{{ fmtTime(row.lastMigrateAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="250" fixed="right">
-          <template #default="{ row }">
-            <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEdit(row)" />
-            <ReButton layout="square" type="primary" icon="View" tip="预览" @click="openPreview(row)" />
-            <ReButton
-              layout="square"
-              type="primary"
-              icon="Plus"
-              tip="建表"
-              :loading="triggering === `${row.businessType}:create`"
-              @click="onCreateNow(row)"
-            />
-            <ReButton
-              layout="square"
-              type="warning"
-              icon="Refresh"
-              tip="迁移"
-              :loading="triggering === `${row.businessType}:migrate`"
-              @click="onMigrateNow(row)"
-            />
-          </template>
-        </el-table-column>
-        <template #empty>
-          <div class="pay-empty">暂无分表配置（后端按业务类型内置默认，只在保存后出现在本表）</div>
+      <ReTable
+        :data="partitionRows"
+        :columns="partitionColumns"
+        table-id="payment-order-partitions"
+        :loading="loading"
+        class="pay-table"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: true }"
+        :config="{ selection: { enable: false } }"
+        row-key="businessType"
+        empty-text="暂无分表配置（后端按业务类型内置默认，只在保存后出现在本表）"
+      >
+        <template #col-businessType="{ row }">
+          <ReTag size="small" type="info">{{ (row as unknown as OrderPartitionConfigVO).businessType }}</ReTag>
+        </template>
+        <template #col-sourceTable="{ row }"><span class="pay-no">{{ (row as unknown as OrderPartitionConfigVO).sourceTable ?? "-" }}</span></template>
+        <template #col-partitionPrefix="{ row }"><span class="pay-no">{{ (row as unknown as OrderPartitionConfigVO).partitionPrefix ?? "-" }}</span></template>
+        <template #col-granularity="{ row }">
+          {{ (row as unknown as OrderPartitionConfigVO).partitionGranularity === "DAY" ? "按天" : (row as unknown as OrderPartitionConfigVO).partitionGranularity === "MONTH" ? "按月" : ((row as unknown as OrderPartitionConfigVO).partitionGranularity ?? "-") }}
+        </template>
+        <template #col-autoCreate="{ row }">
+          <ReTag :type="(row as unknown as OrderPartitionConfigVO).autoCreateEnabled ? 'success' : 'info'" size="small">
+            {{ (row as unknown as OrderPartitionConfigVO).autoCreateEnabled ? "开" : "关" }}
+          </ReTag>
+        </template>
+        <template #col-autoMigrate="{ row }">
+          <ReTag :type="(row as unknown as OrderPartitionConfigVO).autoMigrateEnabled ? 'success' : 'info'" size="small">
+            {{ (row as unknown as OrderPartitionConfigVO).autoMigrateEnabled ? "开" : "关" }}
+          </ReTag>
+        </template>
+        <template #col-migrationMode="{ row }">
+          <ReTag :type="(row as unknown as OrderPartitionConfigVO).migrationDryRun ? 'warning' : 'danger'" size="small">
+            {{ (row as unknown as OrderPartitionConfigVO).migrationDryRun ? "演练" : "真实" }}
+          </ReTag>
+        </template>
+        <template #col-lastPartitionTable="{ row }">
+          <span class="pay-no">{{ (row as unknown as OrderPartitionConfigVO).lastPartitionTable ?? "-" }}</span>
+        </template>
+        <template #col-lastPartitionAt="{ row }">{{ fmtTime((row as unknown as OrderPartitionConfigVO).lastPartitionAt) }}</template>
+        <template #col-lastMigrateAt="{ row }">{{ fmtTime((row as unknown as OrderPartitionConfigVO).lastMigrateAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row as unknown as OrderPartitionConfigVO)" />
+          <ReButton layout="square" type="primary" icon="View" tip="预览" aria-label="预览" @click="openPreview(row as unknown as OrderPartitionConfigVO)" />
+          <ReButton
+            layout="square"
+            type="primary"
+            icon="Plus"
+            tip="建表"
+            aria-label="建表"
+            :loading="triggering === `${(row as unknown as OrderPartitionConfigVO).businessType}:create`"
+            @click="onCreateNow(row as unknown as OrderPartitionConfigVO)"
+          />
+          <ReButton
+            layout="square"
+            type="warning"
+            icon="Refresh"
+            tip="迁移"
+            aria-label="迁移"
+            :loading="triggering === `${(row as unknown as OrderPartitionConfigVO).businessType}:migrate`"
+            @click="onMigrateNow(row as unknown as OrderPartitionConfigVO)"
+          />
         </template>
       </ReTable>
       </PayTableState>
