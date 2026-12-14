@@ -62,7 +62,6 @@
       v-else
       :data="filtered"
       :columns="columns"
-      engine="element"
       :loading="loading"
       :settings="{ border: false }"
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"

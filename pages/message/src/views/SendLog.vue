@@ -266,7 +266,6 @@ onMounted(() => {
         :columns="logColumns"
         stripe
         class="log-table"
-        engine="element"
         :pagination="false"
         :toolbar="false"
         :layout-table="{ minHeight: 0 }"

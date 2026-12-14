@@ -391,7 +391,6 @@ onMounted(reload);
           <ReTable
             :data="reportRows"
             :columns="columns"
-            engine="element"
             size="small"
             :pagination="false"
             :toolbar="false"
