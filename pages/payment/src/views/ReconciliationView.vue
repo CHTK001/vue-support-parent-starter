@@ -14,6 +14,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -128,6 +129,44 @@ const SEARCH_STATEMENT: ReTableSearchConfig = {
   ],
 };
 const rows = ref<ReconciliationStatementVO[]>([]);
+/** 对账单列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const statementColumns: ReTableColumn[] = [
+  { prop: "statementNo", label: "对账单号", slot: "statementNo", minWidth: 190, showOverflowTooltip: true },
+  { prop: "merchantId", label: "商户ID", width: 90, align: "center" },
+  { prop: "channelType", label: "渠道类型", slot: "channelType", width: 110 },
+  { prop: "billDate", label: "账期", slot: "billDate", width: 110 },
+  { prop: "channelCount", label: "渠道笔数", width: 100, align: "right" },
+  { prop: "channelAmount", label: "渠道金额", slot: "channelAmount", width: 120, align: "right" },
+  { prop: "localCount", label: "本地笔数", width: 100, align: "right" },
+  { prop: "localAmount", label: "本地金额", slot: "localAmount", width: 120, align: "right" },
+  { prop: "diffCount", label: "差异数", slot: "diffCount", width: 90, align: "center" },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "failReason", label: "失败原因", slot: "failReason", minWidth: 140, showOverflowTooltip: true },
+  { prop: "createdAt", label: "生成时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 250, fixed: "right" },
+];
+/** 差异列表列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const diffColumns: ReTableColumn[] = [
+  { prop: "statementNo", label: "对账单号", slot: "statementNo", minWidth: 190, showOverflowTooltip: true },
+  { prop: "diffType", label: "差异类型", slot: "diffType", width: 140 },
+  { prop: "orderNo", label: "本地订单号", slot: "orderNo", minWidth: 170, showOverflowTooltip: true },
+  { prop: "thirdPartyNo", label: "渠道单号", slot: "thirdPartyNo", minWidth: 170, showOverflowTooltip: true },
+  { prop: "channelAmount", label: "渠道金额", slot: "channelAmount", width: 120, align: "right" },
+  { prop: "localAmount", label: "本地金额", slot: "localAmount", width: 120, align: "right" },
+  { prop: "diffAmount", label: "差额", slot: "diffAmount", width: 110, align: "right" },
+  { prop: "remark", label: "备注", slot: "remark", minWidth: 140, showOverflowTooltip: true },
+  { prop: "billDate", label: "账期", slot: "billDate", width: 110 },
+  { prop: "createdAt", label: "发现时间", slot: "createdAt", width: 170 },
+];
+/** 详情抽屉差异列定义（两个抽屉共用同一份差异口径，列宽按原内嵌表对齐） */
+const detailDiffColumns: ReTableColumn[] = [
+  { prop: "diffType", label: "差异类型", slot: "diffType", width: 140 },
+  { prop: "orderNo", label: "本地订单号", slot: "orderNo", minWidth: 165, showOverflowTooltip: true },
+  { prop: "thirdPartyNo", label: "渠道单号", slot: "thirdPartyNo", minWidth: 165, showOverflowTooltip: true },
+  { prop: "channelAmount", label: "渠道金额", slot: "channelAmount", width: 110, align: "right" },
+  { prop: "localAmount", label: "本地金额", slot: "localAmount", width: 110, align: "right" },
+  { prop: "diffAmount", label: "差额", slot: "diffAmount", width: 100, align: "right" },
+];
 const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(10);
@@ -279,6 +318,10 @@ async function submitRun(): Promise<void> {
 const statementDetailVisible = ref(false);
 const statementDetail = ref<ReconciliationStatementVO | null>(null);
 const statementDiffs = ref<ReconciliationDiffVO[]>([]);
+/** 详情抽屉 ReTable 统一宽类型入口（与原 element 内嵌表同一份差异数据） */
+const statementDiffRows = computed<Array<Record<string, unknown>>>(
+  () => statementDiffs.value as unknown as Array<Record<string, unknown>>
+);
 const statementDiffsLoading = ref(false);
 const statementDetailError = ref("");
 const statementDiffsError = ref("");
@@ -317,6 +360,10 @@ async function openStatementDetail(
 const detailVisible = ref(false);
 const detailStatement = ref<ReconciliationStatementVO | null>(null);
 const detailRows = ref<ReconciliationDiffVO[]>([]);
+/** 单据差异抽屉 ReTable 统一宽类型入口 */
+const detailDiffRows = computed<Array<Record<string, unknown>>>(
+  () => detailRows.value as unknown as Array<Record<string, unknown>>
+);
 const detailLoading = ref(false);
 const detailError = ref("");
 
@@ -493,7 +540,8 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             v-model:page="pageNum"
             v-model:page-size="pageSize"
             :page-sizes="[10, 20, 50]"
-            engine="element"
+            :columns="statementColumns"
+            row-key="statementNo"
             class="pay-table"
             :toolbar="true"
             :search-default-collapsed="false"
@@ -523,103 +571,35 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
                 </el-tooltip>
               </div>
             </template>
-            <el-table-column
-              label="对账单号"
-              min-width="190"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }"
-                ><span class="pay-no">{{ row.statementNo }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="商户ID" width="90" align="center">
-              <template #default="{ row }">{{ row.merchantId }}</template>
-            </el-table-column>
-            <el-table-column label="渠道类型" width="110">
-              <template #default="{ row }">{{
-                enumLabel(CHANNEL_TYPES, row.channelType)
-              }}</template>
-            </el-table-column>
-            <el-table-column label="账期" width="110">
-              <template #default="{ row }">{{ row.billDate ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="渠道笔数" width="100" align="right">
-              <template #default="{ row }">{{
-                row.channelCount ?? 0
-              }}</template>
-            </el-table-column>
-            <el-table-column label="渠道金额" width="120" align="right">
-              <template #default="{ row }"
-                ><span class="pay-amount">{{
-                  fmtAmount(row.channelAmount)
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="本地笔数" width="100" align="right">
-              <template #default="{ row }">{{ row.localCount ?? 0 }}</template>
-            </el-table-column>
-            <el-table-column label="本地金额" width="120" align="right">
-              <template #default="{ row }"
-                ><span class="pay-amount">{{
-                  fmtAmount(row.localAmount)
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="差异数" width="90" align="center">
-              <template #default="{ row }">
-                <ReTag
-                  :type="(row.diffCount ?? 0) > 0 ? 'danger' : 'success'"
-                  size="small"
-                >
-                  {{ row.diffCount ?? 0 }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="状态" width="100">
-              <template #default="{ row }">
-                <ReTag :type="statusTag(row.status)" size="small">{{
-                  statusText(row.statusDesc, row.status, RECON_STATUSES)
-                }}</ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column
-              label="失败原因"
-              min-width="140"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }">{{
-                row.failReason ?? "-"
-              }}</template>
-            </el-table-column>
-            <el-table-column label="生成时间" width="170">
-              <template #default="{ row }">{{
-                fmtTime(row.createdAt)
-              }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="250" fixed="right">
-              <template #default="{ row }">
-                <ReButton
-                  layout="square"
-                  icon="View"
-                  tip="详情"
-                  @click="openStatementDetail(row)"
-                />
-                <ReButton
-                  layout="square"
-                  type="primary"
-                  icon="Document"
-                  tip="差异明细"
-                  @click="openDetail(row)"
-                />
-                <ReButton
-                  layout="square"
-                  icon="Position"
-                  tip="去差异列表"
-                  :disabled="(row.diffCount ?? 0) === 0"
-                  @click="jumpToDiffs(row)"
-                />
-              </template>
-            </el-table-column>
+            <template #col-statementNo="{ row }"><span class="pay-no">{{ (row as unknown as ReconciliationStatementVO).statementNo }}</span></template>
+            <template #col-channelType="{ row }">{{ enumLabel(CHANNEL_TYPES, (row as unknown as ReconciliationStatementVO).channelType) }}</template>
+            <template #col-billDate="{ row }">{{ (row as unknown as ReconciliationStatementVO).billDate ?? "-" }}</template>
+            <template #col-channelAmount="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as ReconciliationStatementVO).channelAmount) }}</span></template>
+            <template #col-localAmount="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as ReconciliationStatementVO).localAmount) }}</span></template>
+            <template #col-diffCount="{ row }">
+              <ReTag :type="((row as unknown as ReconciliationStatementVO).diffCount ?? 0) > 0 ? 'danger' : 'success'" size="small">
+                {{ (row as unknown as ReconciliationStatementVO).diffCount ?? 0 }}
+              </ReTag>
+            </template>
+            <template #col-status="{ row }">
+              <ReTag :type="statusTag((row as unknown as ReconciliationStatementVO).status)" size="small">
+                {{ statusText((row as unknown as ReconciliationStatementVO).statusDesc, (row as unknown as ReconciliationStatementVO).status, RECON_STATUSES) }}
+              </ReTag>
+            </template>
+            <template #col-failReason="{ row }">{{ (row as unknown as ReconciliationStatementVO).failReason ?? "-" }}</template>
+            <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as ReconciliationStatementVO).createdAt) }}</template>
+            <template #col-actions="{ row }">
+              <ReButton layout="square" icon="View" tip="详情" aria-label="详情" @click="openStatementDetail(row as unknown as ReconciliationStatementVO)" />
+              <ReButton layout="square" type="primary" icon="Document" tip="差异明细" aria-label="差异明细" @click="openDetail(row as unknown as ReconciliationStatementVO)" />
+              <ReButton
+                layout="square"
+                icon="Position"
+                tip="去差异列表"
+                aria-label="去差异列表"
+                :disabled="((row as unknown as ReconciliationStatementVO).diffCount ?? 0) === 0"
+                @click="jumpToDiffs(row as unknown as ReconciliationStatementVO)"
+              />
+            </template>
             <template #empty>
               <div class="pay-empty">暂无对账单</div>
             </template>
@@ -637,7 +617,8 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
             v-model:page="dPageNum"
             v-model:page-size="dPageSize"
             :page-sizes="[10, 20, 50]"
-            engine="element"
+            :columns="diffColumns"
+            row-key="id"
             class="pay-table"
             :toolbar="true"
             :search-default-collapsed="false"
@@ -667,79 +648,20 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
                 </el-tooltip>
               </div>
             </template>
-            <el-table-column
-              label="对账单号"
-              min-width="190"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }"
-                ><span class="pay-no">{{
-                  row.statementNo ?? "-"
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="差异类型" width="140">
-              <template #default="{ row }">
-                <ReTag :type="diffTag(row.diffType)" size="small">
-                  {{
-                    row.diffTypeDesc ??
-                    enumLabel(RECON_DIFF_TYPES, row.diffType)
-                  }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column
-              label="本地订单号"
-              min-width="170"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }"
-                ><span class="pay-no">{{ row.orderNo ?? "-" }}</span></template
-              >
-            </el-table-column>
-            <el-table-column
-              label="渠道单号"
-              min-width="170"
-              show-overflow-tooltip
-            >
-              <template #default="{ row }"
-                ><span class="pay-no">{{
-                  row.thirdPartyNo ?? "-"
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="渠道金额" width="120" align="right">
-              <template #default="{ row }"
-                ><span class="pay-amount">{{
-                  fmtAmount(row.channelAmount)
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="本地金额" width="120" align="right">
-              <template #default="{ row }"
-                ><span class="pay-amount">{{
-                  fmtAmount(row.localAmount)
-                }}</span></template
-              >
-            </el-table-column>
-            <el-table-column label="差额" width="110" align="right">
-              <template #default="{ row }">
-                <span class="pay-amount pay-amount--out">{{
-                  fmtAmount(row.diffAmount)
-                }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="备注" min-width="140" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.remark ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="账期" width="110">
-              <template #default="{ row }">{{ row.billDate ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="发现时间" width="170">
-              <template #default="{ row }">{{
-                fmtTime(row.createdAt)
-              }}</template>
-            </el-table-column>
+            <template #col-statementNo="{ row }"><span class="pay-no">{{ (row as unknown as ReconciliationDiffVO).statementNo ?? "-" }}</span></template>
+            <template #col-diffType="{ row }">
+              <ReTag :type="diffTag((row as unknown as ReconciliationDiffVO).diffType)" size="small">
+                {{ (row as unknown as ReconciliationDiffVO).diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, (row as unknown as ReconciliationDiffVO).diffType) }}
+              </ReTag>
+            </template>
+            <template #col-orderNo="{ row }"><span class="pay-no">{{ (row as unknown as ReconciliationDiffVO).orderNo ?? "-" }}</span></template>
+            <template #col-thirdPartyNo="{ row }"><span class="pay-no">{{ (row as unknown as ReconciliationDiffVO).thirdPartyNo ?? "-" }}</span></template>
+            <template #col-channelAmount="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as ReconciliationDiffVO).channelAmount) }}</span></template>
+            <template #col-localAmount="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as ReconciliationDiffVO).localAmount) }}</span></template>
+            <template #col-diffAmount="{ row }"><span class="pay-amount pay-amount--out">{{ fmtAmount((row as unknown as ReconciliationDiffVO).diffAmount) }}</span></template>
+            <template #col-remark="{ row }">{{ (row as unknown as ReconciliationDiffVO).remark ?? "-" }}</template>
+            <template #col-billDate="{ row }">{{ (row as unknown as ReconciliationDiffVO).billDate ?? "-" }}</template>
+            <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as ReconciliationDiffVO).createdAt) }}</template>
             <template #empty>
               <div class="pay-empty">暂无对账差异</div>
             </template>
@@ -857,61 +779,30 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
         </ReDescriptionsItem>
       </ReDescriptions>
       <ReTable
-        :data="detailRows"
+        :data="detailDiffRows"
+        :columns="detailDiffColumns"
         :loading="detailLoading"
-        engine="element"
+        row-key="id"
         class="pay-table"
         size="small"
         :toolbar="false"
-        :layout-table="{ fill: false, minHeight: 0 }"
+        :pagination="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 320 }"
         :config="{ selection: { enable: false } }"
+        empty-text="该对账单无差异"
         style="margin-top: 4px"
       >
-        <el-table-column label="差异类型" width="140">
-          <template #default="{ row }">
-            <ReTag :type="diffTag(row.diffType)" size="small">
-              {{
-                row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType)
-              }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="本地订单号"
-          min-width="160"
-          show-overflow-tooltip
-        >
-          <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="渠道单号" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.thirdPartyNo ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="渠道金额" width="110" align="right">
-          <template #default="{ row }">{{
-            fmtAmount(row.channelAmount)
-          }}</template>
-        </el-table-column>
-        <el-table-column label="本地金额" width="110" align="right">
-          <template #default="{ row }">{{
-            fmtAmount(row.localAmount)
-          }}</template>
-        </el-table-column>
-        <el-table-column label="差额" width="100" align="right">
-          <template #default="{ row }">{{
-            fmtAmount(row.diffAmount)
-          }}</template>
-        </el-table-column>
-        <template #empty>
-          <div class="pay-empty">
-            {{
-              detailLoading
-                ? "正在查询差异"
-                : detailError
-                  ? "差异加载失败"
-                  : "该对账单无差异"
-            }}
-          </div>
+        <template #col-diffType="{ row }">
+          <ReTag :type="diffTag((row as unknown as ReconciliationDiffVO).diffType)" size="small">
+            {{ (row as unknown as ReconciliationDiffVO).diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, (row as unknown as ReconciliationDiffVO).diffType) }}
+          </ReTag>
         </template>
+        <template #col-orderNo="{ row }">{{ (row as unknown as ReconciliationDiffVO).orderNo ?? "-" }}</template>
+        <template #col-thirdPartyNo="{ row }">{{ (row as unknown as ReconciliationDiffVO).thirdPartyNo ?? "-" }}</template>
+        <template #col-channelAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).channelAmount) }}</template>
+        <template #col-localAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).localAmount) }}</template>
+        <template #col-diffAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).diffAmount) }}</template>
       </ReTable>
       <template #footer>
         <ReButton @click="detailVisible = false">关闭</ReButton>
@@ -1013,65 +904,28 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
           :closable="false"
         />
         <ReTable
-          :data="statementDiffs"
-          engine="element"
+          :data="statementDiffRows"
+          :columns="detailDiffColumns"
+          row-key="id"
           class="pay-table"
           size="small"
           :toolbar="false"
-          :layout-table="{ fill: false, minHeight: 0 }"
+          :pagination="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 320 }"
           :config="{ selection: { enable: false } }"
+          empty-text="该对账单无差异"
         >
-          <el-table-column label="差异类型" width="140">
-            <template #default="{ row }">
-              <ReTag :type="diffTag(row.diffType)" size="small">
-                {{
-                  row.diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, row.diffType)
-                }}
-              </ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column
-            label="本地订单号"
-            min-width="170"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ row.orderNo ?? "-" }}</template>
-          </el-table-column>
-          <el-table-column
-            label="渠道单号"
-            min-width="170"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{
-              row.thirdPartyNo ?? "-"
-            }}</template>
-          </el-table-column>
-          <el-table-column label="渠道金额" width="110" align="right">
-            <template #default="{ row }">{{
-              fmtAmount(row.channelAmount)
-            }}</template>
-          </el-table-column>
-          <el-table-column label="本地金额" width="110" align="right">
-            <template #default="{ row }">{{
-              fmtAmount(row.localAmount)
-            }}</template>
-          </el-table-column>
-          <el-table-column label="差额" width="100" align="right">
-            <template #default="{ row }">{{
-              fmtAmount(row.diffAmount)
-            }}</template>
-          </el-table-column>
-          <template #empty>
-            <div class="pay-empty">
-              {{
-                statementDiffsLoading
-                  ? "正在查询差异"
-                  : statementDiffsError
-                    ? "差异加载失败"
-                    : "该对账单无差异"
-              }}
-            </div>
+          <template #col-diffType="{ row }">
+            <ReTag :type="diffTag((row as unknown as ReconciliationDiffVO).diffType)" size="small">
+              {{ (row as unknown as ReconciliationDiffVO).diffTypeDesc ?? enumLabel(RECON_DIFF_TYPES, (row as unknown as ReconciliationDiffVO).diffType) }}
+            </ReTag>
           </template>
+          <template #col-orderNo="{ row }">{{ (row as unknown as ReconciliationDiffVO).orderNo ?? "-" }}</template>
+          <template #col-thirdPartyNo="{ row }">{{ (row as unknown as ReconciliationDiffVO).thirdPartyNo ?? "-" }}</template>
+          <template #col-channelAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).channelAmount) }}</template>
+          <template #col-localAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).localAmount) }}</template>
+          <template #col-diffAmount="{ row }">{{ fmtAmount((row as unknown as ReconciliationDiffVO).diffAmount) }}</template>
         </ReTable>
       </div>
       <template #footer>
