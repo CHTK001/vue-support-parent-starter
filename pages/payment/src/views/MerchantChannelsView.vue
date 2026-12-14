@@ -15,6 +15,7 @@ import ReDrawer from "@repo/ui/re-drawer";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -68,6 +69,19 @@ const merchantSearch = ref<Record<string, unknown>>({
 const MERCHANT_STATUS_OPTIONS = [
   { label: "全部", value: "" },
   ...MERCHANT_STATUSES.map((s) => ({ label: s.label, value: s.value })),
+];
+/** 商户主表列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const merchantColumns: ReTableColumn[] = [
+  { prop: "id", label: "商户ID", slot: "id", width: 80, align: "center" },
+  { prop: "merchantNo", label: "商户编号", slot: "merchantNo", width: 150, showOverflowTooltip: true },
+  { prop: "merchantName", label: "商户名称", slot: "merchantName", minWidth: 210 },
+  { prop: "contactName", label: "联系人", slot: "contactName", width: 110 },
+  { prop: "contactPhone", label: "联系电话", slot: "contactPhone", width: 130 },
+  { prop: "channelCount", label: "渠道数", slot: "channelCount", width: 80, align: "center" },
+  { prop: "paymentWalletEnabled", label: "钱包", slot: "wallet", width: 80, align: "center" },
+  { prop: "status", label: "状态", slot: "status", width: 90 },
+  { prop: "createdAt", label: "创建时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 220, fixed: "right" },
 ];
 const merchantStatusFilter = ref<string | number>("");
 
@@ -1305,7 +1319,8 @@ onMounted(() => {
         v-model:page="mPage"
         v-model:page-size="mSize"
         :page-sizes="[10, 20, 50]"
-        engine="element"
+        :columns="merchantColumns"
+        row-key="id"
         class="pay-table"
         :toolbar="false"
         v-model:search-model="merchantSearch"
@@ -1331,122 +1346,79 @@ onMounted(() => {
             >
           </div>
         </template>
-        <el-table-column label="商户ID" width="80" align="center">
-          <template #default="{ row }">{{ row.id }}</template>
-        </el-table-column>
-        <el-table-column label="商户编号" width="150" show-overflow-tooltip>
-          <template #default="{ row }"
-            ><span class="pay-no">{{ row.merchantNo ?? "-" }}</span></template
-          >
-        </el-table-column>
-        <el-table-column prop="merchantName" label="商户名称" min-width="210">
-          <template #default="{ row }">
-            <div class="pay-merchant-name">
-              <span>{{ row.merchantName }}</span>
-              <ReTags
-                class="pay-merchant-methods"
-                layout="stack"
-                shape="rounded"
-                aria-label="商户支付方式"
-                expand-direction="auto"
-                :items="merchantMethodItems(row)"
-              >
-                <template #icon="{ item }">
-                  <PaymentMethodLogo
-                    :type="methodLogoType(item.name)"
-                    :label="item.label"
-                  />
-                </template>
-              </ReTags>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="联系人" width="110">
-          <template #default="{ row }">{{ row.contactName ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="联系电话" width="130">
-          <template #default="{ row }">{{ row.contactPhone ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="渠道数" width="80" align="center">
-          <template #default="{ row }">{{ row.channelCount ?? 0 }}</template>
-        </el-table-column>
-        <el-table-column label="钱包" width="80" align="center">
-          <template #default="{ row }">
-            <ReTag
-              :type="row.paymentWalletEnabled ? 'success' : 'info'"
-              size="small"
+        <template #col-id="{ row }">{{ (row as unknown as MerchantVO).id }}</template>
+        <template #col-merchantNo="{ row }"><span class="pay-no">{{ (row as unknown as MerchantVO).merchantNo ?? "-" }}</span></template>
+        <template #col-merchantName="{ row }">
+          <div class="pay-merchant-name">
+            <span>{{ (row as unknown as MerchantVO).merchantName }}</span>
+            <ReTags
+              class="pay-merchant-methods"
+              layout="stack"
+              shape="rounded"
+              aria-label="商户支付方式"
+              expand-direction="auto"
+              :items="merchantMethodItems(row as unknown as MerchantVO)"
             >
-              {{ row.paymentWalletEnabled ? "开启" : "关闭" }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="90">
-          <template #default="{ row }">
-            <ReTag :type="merchantStatusTag(row.status)" size="small">
-              {{ statusText(row.statusDesc, row.status, MERCHANT_STATUSES) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <ReButton
-              layout="square"
-              icon="Edit"
-              aria-label="编辑商户"
-              tip="编辑商户"
-              @click="openMerchantEdit(row)"
-            />
-            <ReButton
-              layout="square"
-              icon="Setting"
-              aria-label="商户设置"
-              tip="商户设置"
-              @click="openMerchantConfig(row)"
-            />
-            <ReButton
-              layout="square"
-              icon="CreditCard"
-              aria-label="支付方式"
-              tip="支付方式"
-              @click="openChannels(row)"
-            />
-            <ReButton
-              v-if="row.status !== 1"
-              layout="square"
-              icon="CircleCheck"
-              type="success"
-              aria-label="激活商户"
-              tip="激活商户"
-              :loading="merchantBusyId === row.id"
-              :disabled="merchantBusyId !== null"
-              @click="onMerchantOperate(row, 'activate')"
-            />
-            <ReButton
-              v-if="row.status === 1"
-              layout="square"
-              icon="SwitchButton"
-              type="warning"
-              aria-label="停用商户"
-              tip="停用商户"
-              :loading="merchantBusyId === row.id"
-              :disabled="merchantBusyId !== null"
-              @click="onMerchantOperate(row, 'deactivate')"
-            />
-            <ReButton
-              layout="square"
-              icon="Delete"
-              type="danger"
-              aria-label="删除商户"
-              tip="删除商户"
-              :loading="merchantBusyId === row.id"
-              :disabled="merchantBusyId !== null"
-              @click="onMerchantDelete(row)"
-            />
-          </template>
-        </el-table-column>
+              <template #icon="{ item }">
+                <PaymentMethodLogo
+                  :type="methodLogoType(item.name)"
+                  :label="item.label"
+                />
+              </template>
+            </ReTags>
+          </div>
+        </template>
+        <template #col-contactName="{ row }">{{ (row as unknown as MerchantVO).contactName ?? "-" }}</template>
+        <template #col-contactPhone="{ row }">{{ (row as unknown as MerchantVO).contactPhone ?? "-" }}</template>
+        <template #col-channelCount="{ row }">{{ (row as unknown as MerchantVO).channelCount ?? 0 }}</template>
+        <template #col-wallet="{ row }">
+          <ReTag :type="(row as unknown as MerchantVO).paymentWalletEnabled ? 'success' : 'info'" size="small">
+            {{ (row as unknown as MerchantVO).paymentWalletEnabled ? "开启" : "关闭" }}
+          </ReTag>
+        </template>
+        <template #col-status="{ row }">
+          <ReTag :type="merchantStatusTag((row as unknown as MerchantVO).status)" size="small">
+            {{ statusText((row as unknown as MerchantVO).statusDesc, (row as unknown as MerchantVO).status, MERCHANT_STATUSES) }}
+          </ReTag>
+        </template>
+        <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as MerchantVO).createdAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton layout="square" icon="Edit" aria-label="编辑商户" tip="编辑商户" @click="openMerchantEdit(row as unknown as MerchantVO)" />
+          <ReButton layout="square" icon="Setting" aria-label="商户设置" tip="商户设置" @click="openMerchantConfig(row as unknown as MerchantVO)" />
+          <ReButton layout="square" icon="CreditCard" aria-label="支付方式" tip="支付方式" @click="openChannels(row as unknown as MerchantVO)" />
+          <ReButton
+            v-if="(row as unknown as MerchantVO).status !== 1"
+            layout="square"
+            icon="CircleCheck"
+            type="success"
+            aria-label="激活商户"
+            tip="激活商户"
+            :loading="merchantBusyId === (row as unknown as MerchantVO).id"
+            :disabled="merchantBusyId !== null"
+            @click="onMerchantOperate(row as unknown as MerchantVO, 'activate')"
+          />
+          <ReButton
+            v-if="(row as unknown as MerchantVO).status === 1"
+            layout="square"
+            icon="SwitchButton"
+            type="warning"
+            aria-label="停用商户"
+            tip="停用商户"
+            :loading="merchantBusyId === (row as unknown as MerchantVO).id"
+            :disabled="merchantBusyId !== null"
+            @click="onMerchantOperate(row as unknown as MerchantVO, 'deactivate')"
+          />
+          <ReButton
+            layout="square"
+            icon="Delete"
+            type="danger"
+            aria-label="删除商户"
+            tip="删除商户"
+            :loading="merchantBusyId === (row as unknown as MerchantVO).id"
+            :disabled="merchantBusyId !== null"
+            @click="onMerchantDelete(row as unknown as MerchantVO)"
+          />
+        </template>
         <template #empty>
           <div class="pay-empty">暂无商户</div>
         </template>
