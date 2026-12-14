@@ -12,7 +12,7 @@ import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReSegmented from "@repo/ui/re-segmented";
-import ReTable, { type RePageResult, type ReTableLoadParams } from "@repo/ui/re-table";
+import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams } from "@repo/ui/re-table";
 import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
@@ -99,6 +99,35 @@ function resetSummary(): void {
 }
 
 // ---------- 回调审计 / 订单号策略 ----------
+/** ReTable 统一宽类型入口（与原 element 子列同一份全量审计数据） */
+const callbackAuditRows = computed<Array<Record<string, unknown>>>(
+  () => callbackAudits.value as unknown as Array<Record<string, unknown>>
+);
+const orderNumberStrategyRows = computed<Array<Record<string, unknown>>>(
+  () => orderNumberStrategies.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 回调审计列定义与原 element 子列逐列对齐 */
+const callbackAuditColumns: ReTableColumn[] = [
+  { prop: "callbackType", label: "回调类型", minWidth: 130, showOverflowTooltip: true },
+  { prop: "callbackName", label: "名称", minWidth: 150, showOverflowTooltip: true },
+  { prop: "recommendedPattern", label: "推荐匹配", minWidth: 200, showOverflowTooltip: true },
+  { prop: "scopedIdentifier", label: "作用域标识", minWidth: 160, showOverflowTooltip: true },
+  { prop: "strictScoped", label: "严格作用域", slot: "strictScoped", width: 110, align: "center" },
+  { prop: "effectivePriority", label: "优先级", width: 90, align: "right" },
+  { prop: "notes", label: "说明", minWidth: 220, showOverflowTooltip: true },
+];
+
+/** 订单号策略列定义与原 element 子列逐列对齐 */
+const orderNumberStrategyColumns: ReTableColumn[] = [
+  { prop: "businessType", label: "业务类型", minWidth: 140, showOverflowTooltip: true },
+  { prop: "fieldName", label: "字段", minWidth: 120, showOverflowTooltip: true },
+  { prop: "generationRule", label: "生成规则", minWidth: 220, showOverflowTooltip: true },
+  { prop: "callerOverrideField", label: "调用方可覆盖", minWidth: 150, showOverflowTooltip: true },
+  { prop: "idempotentRule", label: "幂等规则", minWidth: 180, showOverflowTooltip: true },
+  { prop: "notes", label: "说明", minWidth: 220, showOverflowTooltip: true },
+];
+
 const callbackAudits = ref<PaymentCallbackAuditVO[]>([]);
 const orderNumberStrategies = ref<PaymentOrderNumberStrategyVO[]>([]);
 const overviewLoading = ref(false);
@@ -318,39 +347,18 @@ onMounted(() => {
             <div class="pay-toolbar">
               <span class="pay-toolbar-title">回调入口审计</span>
             </div>
-            <ReTable :data="callbackAudits" table-id="payment-ops-callback-audits" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
-              <el-table-column prop="callbackType" label="回调类型" min-width="130" show-overflow-tooltip />
-              <el-table-column prop="callbackName" label="名称" min-width="150" show-overflow-tooltip />
-              <el-table-column prop="recommendedPattern" label="推荐匹配" min-width="200" show-overflow-tooltip />
-              <el-table-column prop="scopedIdentifier" label="作用域标识" min-width="160" show-overflow-tooltip />
-              <el-table-column label="严格作用域" width="110" align="center">
-                <template #default="{ row }">
-                  <ReTag :type="row.strictScoped ? 'success' : 'info'" size="small">
-                    {{ row.strictScoped ? "是" : "否" }}
-                  </ReTag>
-                </template>
-              </el-table-column>
-              <el-table-column prop="effectivePriority" label="优先级" width="90" align="right" />
-              <el-table-column prop="notes" label="说明" min-width="220" show-overflow-tooltip />
-              <template #empty>
-                <div class="pay-empty">暂无回调审计数据</div>
+            <ReTable :data="callbackAuditRows" :columns="callbackAuditColumns" table-id="payment-ops-callback-audits" row-key="callbackType" class="pay-table" :pagination="false" :toolbar="false" :virtual-scroll="true" :layout-table="{ fill: false, height: 360 }" :config="{ selection: { enable: false } }" empty-text="暂无回调审计数据">
+              <template #col-strictScoped="{ row }">
+                <ReTag :type="(row as unknown as PaymentCallbackAuditVO).strictScoped ? 'success' : 'info'" size="small">
+                  {{ (row as unknown as PaymentCallbackAuditVO).strictScoped ? "是" : "否" }}
+                </ReTag>
               </template>
             </ReTable>
 
             <div class="pay-toolbar" style="margin-top: 4px">
               <span class="pay-toolbar-title">订单号生成策略</span>
             </div>
-            <ReTable :data="orderNumberStrategies" table-id="payment-ops-order-number-strategies" engine="element" class="pay-table" :pagination="false" :toolbar="false" :layout-table="{ fill: false, minHeight: 0 }" :config="{ selection: { enable: false } }">
-              <el-table-column prop="businessType" label="业务类型" min-width="140" show-overflow-tooltip />
-              <el-table-column prop="fieldName" label="字段" min-width="120" show-overflow-tooltip />
-              <el-table-column prop="generationRule" label="生成规则" min-width="220" show-overflow-tooltip />
-              <el-table-column prop="callerOverrideField" label="调用方可覆盖" min-width="150" show-overflow-tooltip />
-              <el-table-column prop="idempotentRule" label="幂等规则" min-width="180" show-overflow-tooltip />
-              <el-table-column prop="notes" label="说明" min-width="220" show-overflow-tooltip />
-              <template #empty>
-                <div class="pay-empty">暂无订单号策略数据</div>
-              </template>
-            </ReTable>
+            <ReTable :data="orderNumberStrategyRows" :columns="orderNumberStrategyColumns" table-id="payment-ops-order-number-strategies" row-key="businessType" class="pay-table" :pagination="false" :toolbar="false" :virtual-scroll="true" :layout-table="{ fill: false, height: 360 }" :config="{ selection: { enable: false } }" empty-text="暂无订单号策略数据" />
           </div>
         </el-tab-pane>
 
