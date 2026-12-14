@@ -31,6 +31,7 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~任务派发页筛选/计数/详情抽屉/自动刷新/节点空态说明落地并截图复验~~（2026-12-14，证据：`D:\ch\验收报告\02-监控\任务派发页生产级验收\任务派发页生产级验收.md` 增强复验补充节 + `04-detail-drawer.png`/`03-seed-row.png`；探针 `temp/task-page-probe/probe-prod.mjs`）
 - ~~任务派发页筛选真点/关键词/暗色双验补测（34/35，业务全过）~~（2026-12-14，证据：同报告筛选/关键词/暗色补测节 + `04-filter-failed.png`/`05-keyword-empty.png`/`12-dark.png`/`result.json`，种子 `monitor-1797256843877-3`；探针 `temp/task-page-probe/probe-prod.mjs`）。
+- ~~路径穿透全量误杀修复后复跑（34/35，业务全过）~~（2026-12-15，证据：报告 2026-12-15 节 + spring 提交 `45e4f85c5`；种子 `monitor-1797264015027-1`；截图 `01-home.png`…`13-deleted.png` + `result.json`）。
 
 ## 5. 任务：进行中
 
