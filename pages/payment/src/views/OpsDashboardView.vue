@@ -160,6 +160,32 @@ const ERROR_STATUS_FILTER_OPTIONS = [
 ];
 
 const logFilters = reactive({ notifyType: "", processStatus: "", orderNo: "", refundNo: "" });
+/** 回调日志列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const callbackLogColumns: ReTableColumn[] = [
+  { prop: "notifyType", label: "回调类型", slot: "notifyType", width: 110 },
+  { prop: "orderNo", label: "订单号", slot: "orderNo", minWidth: 190, showOverflowTooltip: true },
+  { prop: "refundNo", label: "退款单号", slot: "refundNo", minWidth: 170, showOverflowTooltip: true },
+  { prop: "channelType", label: "渠道", width: 100 },
+  { prop: "signVerified", label: "验签", slot: "signVerified", width: 80, align: "center" },
+  { prop: "processStatus", label: "处理状态", slot: "processStatus", width: 110 },
+  { prop: "retryCount", label: "重试", width: 70, align: "right" },
+  { prop: "receivedTime", label: "接收时间", slot: "receivedTime", width: 170 },
+  { prop: "processedTime", label: "处理时间", slot: "processedTime", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 80, fixed: "right" },
+];
+
+/** 失败回调列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const callbackErrorColumns: ReTableColumn[] = [
+  { prop: "notifyType", label: "回调类型", width: 110 },
+  { prop: "orderNo", label: "订单号", slot: "orderNo", minWidth: 180, showOverflowTooltip: true },
+  { prop: "errorType", label: "错误类型", width: 120, showOverflowTooltip: true },
+  { prop: "errorMessage", label: "错误信息", minWidth: 220, showOverflowTooltip: true },
+  { prop: "retry", label: "重试", slot: "retry", width: 90, align: "right" },
+  { prop: "nextRetryTime", label: "下次重试", slot: "nextRetryTime", width: 170 },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "actions", label: "操作", slot: "actions", width: 150, fixed: "right" },
+];
+
 const logRows = ref<PaymentNotifyLog[]>([]);
 const logTotal = ref(0);
 const logPageNo = ref(1);
@@ -417,62 +443,37 @@ onMounted(() => {
             v-model:page="logPageNo"
             v-model:page-size="logPageSize"
             :page-sizes="[10, 20, 50]"
-            engine="element"
+            :columns="callbackLogColumns"
+            row-key="id"
             class="pay-table"
             :toolbar="false"
             :layout-table="{ fill: false, minHeight: 0 }"
             :config="{ selection: { enable: false } }"
             @load="onLogsLoaded"
           >
-            <el-table-column label="回调类型" width="110">
-              <template #default="{ row }">{{ row.notifyType ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="订单号" min-width="190" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span class="pay-no">{{ row.orderNo ?? "-" }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="退款单号" min-width="170" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span class="pay-no">{{ row.refundNo ?? "-" }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="渠道" width="100">
-              <template #default="{ row }">{{ row.channelType ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="验签" width="80" align="center">
-              <template #default="{ row }">
-                <ReTag :type="row.signVerified === 1 ? 'success' : 'danger'" size="small">
-                  {{ row.signVerified === 1 ? "通过" : "失败" }}
-                </ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="处理状态" width="110">
-              <template #default="{ row }">
-                <ReTag
-                  v-if="row.processStatus"
-                  :type="NOTIFY_PROCESS_STATUS_TAG[row.processStatus] ?? 'info'"
-                  size="small"
-                >
-                  {{ row.processStatus }}
-                </ReTag>
-                <span v-else>-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="重试" width="70" align="right">
-              <template #default="{ row }">{{ row.retryCount ?? 0 }}</template>
-            </el-table-column>
-            <el-table-column label="接收时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.receivedTime ?? row.receivedAt) }}</template>
-            </el-table-column>
-            <el-table-column label="处理时间" width="170">
-              <template #default="{ row }">{{ fmtTime(row.processedTime ?? row.processedAt) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="80" fixed="right">
-              <template #default="{ row }">
-                <ReButton layout="square" icon="View" tip="详情" @click="openLogDetail(row)" />
-              </template>
-            </el-table-column>
+            <template #col-notifyType="{ row }">{{ (row as unknown as PaymentNotifyLog).notifyType ?? "-" }}</template>
+            <template #col-orderNo="{ row }"><span class="pay-no">{{ (row as unknown as PaymentNotifyLog).orderNo ?? "-" }}</span></template>
+            <template #col-refundNo="{ row }"><span class="pay-no">{{ (row as unknown as PaymentNotifyLog).refundNo ?? "-" }}</span></template>
+            <template #col-signVerified="{ row }">
+              <ReTag :type="(row as unknown as PaymentNotifyLog).signVerified === 1 ? 'success' : 'danger'" size="small">
+                {{ (row as unknown as PaymentNotifyLog).signVerified === 1 ? "通过" : "失败" }}
+              </ReTag>
+            </template>
+            <template #col-processStatus="{ row }">
+              <ReTag
+                v-if="(row as unknown as PaymentNotifyLog).processStatus"
+                :type="NOTIFY_PROCESS_STATUS_TAG[(row as unknown as PaymentNotifyLog).processStatus!] ?? 'info'"
+                size="small"
+              >
+                {{ (row as unknown as PaymentNotifyLog).processStatus }}
+              </ReTag>
+              <span v-else>-</span>
+            </template>
+            <template #col-receivedTime="{ row }">{{ fmtTime((row as unknown as PaymentNotifyLog).receivedTime ?? (row as unknown as PaymentNotifyLog).receivedAt) }}</template>
+            <template #col-processedTime="{ row }">{{ fmtTime((row as unknown as PaymentNotifyLog).processedTime ?? (row as unknown as PaymentNotifyLog).processedAt) }}</template>
+            <template #col-actions="{ row }">
+              <ReButton layout="square" icon="View" tip="详情" aria-label="详情" @click="openLogDetail(row as unknown as PaymentNotifyLog)" />
+            </template>
             <template #empty>
               <div class="pay-empty">暂无回调日志</div>
             </template>
@@ -534,55 +535,36 @@ onMounted(() => {
             v-model:page="errorPageNo"
             v-model:page-size="errorPageSize"
             :page-sizes="[10, 20, 50]"
-            engine="element"
+            :columns="callbackErrorColumns"
+            row-key="id"
             class="pay-table"
             :toolbar="false"
             :layout-table="{ fill: false, minHeight: 0 }"
             :config="{ selection: { enable: false } }"
             @load="onErrorsLoaded"
           >
-            <el-table-column label="回调类型" width="110">
-              <template #default="{ row }">{{ row.notifyType ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="订单号" min-width="180" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span class="pay-no">{{ row.orderNo ?? "-" }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="错误类型" width="120" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.errorType ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="错误信息" min-width="220" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.errorMessage ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="重试" width="90" align="right">
-              <template #default="{ row }">{{ row.retryCount ?? 0 }} / {{ row.maxRetryCount ?? "-" }}</template>
-            </el-table-column>
-            <el-table-column label="下次重试" width="170">
-              <template #default="{ row }">{{ fmtTime(row.nextRetryTime) }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="100">
-              <template #default="{ row }">
-                <ReTag v-if="row.status" :type="NOTIFY_ERROR_STATUS_TAG[row.status] ?? 'info'" size="small">
-                  {{ row.status }}
-                </ReTag>
-                <span v-else>-</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
-              <template #default="{ row }">
-                <ReButton layout="square" icon="View" tip="详情" @click="openErrorDetail(row)" />
-                <ReButton
-                  layout="square"
-                  type="primary"
-                  icon="Refresh"
-                  tip="重试"
-                  :loading="retryingId === row.id"
-                  :disabled="retryingId !== null"
-                  @click="onRetry(row)"
-                />
-              </template>
-            </el-table-column>
+            <template #col-orderNo="{ row }"><span class="pay-no">{{ (row as unknown as PaymentNotifyError).orderNo ?? "-" }}</span></template>
+            <template #col-retry="{ row }">{{ (row as unknown as PaymentNotifyError).retryCount ?? 0 }} / {{ (row as unknown as PaymentNotifyError).maxRetryCount ?? "-" }}</template>
+            <template #col-nextRetryTime="{ row }">{{ fmtTime((row as unknown as PaymentNotifyError).nextRetryTime) }}</template>
+            <template #col-status="{ row }">
+              <ReTag v-if="(row as unknown as PaymentNotifyError).status" :type="NOTIFY_ERROR_STATUS_TAG[(row as unknown as PaymentNotifyError).status!] ?? 'info'" size="small">
+                {{ (row as unknown as PaymentNotifyError).status }}
+              </ReTag>
+              <span v-else>-</span>
+            </template>
+            <template #col-actions="{ row }">
+              <ReButton layout="square" icon="View" tip="详情" aria-label="详情" @click="openErrorDetail(row as unknown as PaymentNotifyError)" />
+              <ReButton
+                layout="square"
+                type="primary"
+                icon="Refresh"
+                tip="重试"
+                aria-label="重试"
+                :loading="retryingId === (row as unknown as PaymentNotifyError).id"
+                :disabled="retryingId !== null"
+                @click="onRetry(row as unknown as PaymentNotifyError)"
+              />
+            </template>
             <template #empty>
               <div class="pay-empty">暂无失败回调</div>
             </template>
