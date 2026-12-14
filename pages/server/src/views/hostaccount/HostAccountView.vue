@@ -289,7 +289,7 @@ const stats = computed(() => {
   const list = accounts.value;
   const hostLogin = list.filter((a) => {
     const t = normAuth(a.authType);
-    return t === "PASSWORD" || t === "PUBLIC_KEY" || t === "NONE";
+    return t === "PASSWORD" || t === "PUBLIC_KEY" || t === "SSH_AGENT" || t === "NONE";
   }).length;
   const publicKey = list.filter((a) => normAuth(a.authType) === "PUBLIC_KEY").length;
   const bound = list.filter((a) => a.hostIds.length > 0).length;
@@ -545,6 +545,7 @@ function exportCsv(): void {
 const AUTH_TYPE_OPTIONS = [
   { value: "PASSWORD", label: "密码登录", group: "主机登录" },
   { value: "PUBLIC_KEY", label: "公钥登录", group: "主机登录" },
+  { value: "SSH_AGENT", label: "ssh-agent", group: "主机登录" },
   { value: "NONE", label: "免密登录", group: "主机登录" },
   { value: "MAILBOX", label: "邮箱账号", group: "通用凭据" },
   { value: "TOKEN", label: "Token", group: "通用凭据" },
@@ -583,6 +584,7 @@ const keyOptions = computed(() =>
 const secretLabel = computed(() => {
   switch (normAuth(form.value.serverIdentityAuthType)) {
     case "PUBLIC_KEY":
+    case "SSH_AGENT":
     case "NONE": return "";
     case "MAILBOX": return "IMAP 授权码";
     case "TOKEN": return "Token";
@@ -1102,7 +1104,7 @@ function isMailbox(a: HaAccount): boolean {
       </div>
       <div class="ha-stat a-info">
         <span class="ha-stat__v">{{ stats.hostLogin }}</span>
-        <span class="ha-stat__k">主机登录 <b>密码 / 免密 {{ stats.hostLogin - stats.publicKey }}</b></span>
+        <span class="ha-stat__k">主机登录 <b>密码 / 免密 / agent {{ stats.hostLogin - stats.publicKey }}</b></span>
       </div>
       <div class="ha-stat a-warn">
         <span class="ha-stat__v">{{ stats.publicKey }}</span>
@@ -1586,6 +1588,9 @@ function isMailbox(a: HaAccount): boolean {
             placeholder="从密钥库选择"
             :options="keyOptions"
           />
+        </ReFormItem>
+        <ReFormItem v-if="normAuth(form.serverIdentityAuthType) === 'SSH_AGENT'" label="ssh-agent 说明">
+          <span class="ha-form-hint">经服务端所在机器的 ssh-agent（SSH_AUTH_SOCK）做公钥认证，私钥不出 agent、不落库；请先在服务端执行 ssh-add 加载身份。只需填登录用户名。</span>
         </ReFormItem>
         <ReFormItem v-if="normAuth(form.serverIdentityAuthType) === 'NONE'" label="免密说明">
           <span class="ha-form-hint">目标主机需已放行该账号（authorized_keys 已配置平台公钥，或 sshd 允许空口令）。平台只凭用户名连接，不保存密码 / 私钥。</span>

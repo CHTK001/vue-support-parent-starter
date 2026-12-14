@@ -214,6 +214,7 @@
                     class="mw-item-clone"
                     type="button"
                     :title="t('settings.providerDetail.cloneProvider')"
+                    :aria-label="`${t('settings.providerDetail.cloneProvider')}：${p.name}`"
                     @click.stop="handleCloneProvider(p)"
                   >
                     <el-icon :size="15"><ContentCopyOutlined /></el-icon>
@@ -223,6 +224,7 @@
                     class="mw-item-del"
                     type="button"
                     title="删除供应商"
+                    :aria-label="`删除供应商：${p.name}`"
                     @click.stop="handleDeleteProvider(p)"
                   >
                     <el-icon :size="15"><DeleteOutlined /></el-icon>
@@ -308,7 +310,7 @@
         <aside
           v-if="showAiNews"
           class="mw-news"
-          :class="{ 'is-collapsed': newsCollapsed }"
+          :class="{ 'is-collapsed': newsEffectivelyCollapsed }"
           data-testid="ai-news-panel"
         >
           <div class="mw-news-head">
@@ -321,9 +323,9 @@
               <button
                 type="button"
                 class="mw-news-toggle"
-                :class="{ 'is-open': !newsCollapsed }"
-                :title="newsCollapsed ? '展开资讯' : '收起资讯'"
-                :aria-expanded="!newsCollapsed"
+                :class="{ 'is-open': !newsEffectivelyCollapsed }"
+                :title="newsEffectivelyCollapsed ? '展开资讯' : '收起资讯'"
+                :aria-expanded="!newsEffectivelyCollapsed"
                 aria-controls="ai-news-list"
                 @click="toggleNewsCollapsed"
               >
@@ -350,7 +352,7 @@
             class="mw-news-collapsed"
             :title="`展开 AI 资讯（${relatedNews.length} 条）`"
             :aria-expanded="false"
-            @click="toggleNewsCollapsed"
+            @click="toggleNewsCollapsed(false)"
           >
             <span class="mw-news-collapsed-title">AI 资讯</span>
             <span class="mw-news-collapsed-count">{{ relatedNews.length }}</span>
@@ -1132,11 +1134,14 @@ const aiNews = ref<AiNewsItem[]>([])
  * 折叠偏好用 localStorage 记住，刷新 / 换页后保持，不随每次进入页面回弹。
  */
 const NEWS_COLLAPSE_KEY = 'ai.news.collapsed'
-const newsCollapsed = ref(localStorage.getItem(NEWS_COLLAPSE_KEY) === '1')
+/** 手动折叠意图：'1' 收起 / '0' 展开 / 未设置为自动（无命中时收起）。自动态不写存储，
+ *  这样手动展开一次后不会被自动收起顶回去，切换供应商再按新命中情况重新判定。 */
+const newsCollapsedPref = ref<string>(localStorage.getItem(NEWS_COLLAPSE_KEY) || '')
 
-const toggleNewsCollapsed = () => {
-  newsCollapsed.value = !newsCollapsed.value
-  localStorage.setItem(NEWS_COLLAPSE_KEY, newsCollapsed.value ? '1' : '0')
+const toggleNewsCollapsed = (target?: boolean) => {
+  const next = target !== undefined ? target : !newsEffectivelyCollapsed.value
+  newsCollapsedPref.value = next ? '1' : '0'
+  localStorage.setItem(NEWS_COLLAPSE_KEY, newsCollapsedPref.value)
 }
 
 /**
@@ -1194,6 +1199,17 @@ const relatedNews = computed<AiNewsItem[]>(() => {
     const hay = `${n.title || ''} ${n.summary || ''}`.toLowerCase()
     return keys.some((k) => hay.includes(k))
   })
+})
+
+/**
+ * 资讯列实际折叠态：手动意图优先（'1' 收起 / '0' 展开）；
+ * 未设手动意图时，当前供应商无匹配资讯自动收起为竖条，不占整列 300px，
+ * 未选中供应商的全局资讯不自动收起。展开竖条会写入手动展开意图，不会被自动收起顶回。
+ */
+const newsEffectivelyCollapsed = computed(() => {
+  if (newsCollapsedPref.value === '1') return true
+  if (newsCollapsedPref.value === '0') return false
+  return newsKeywords.value.length > 0 && relatedNews.value.length === 0
 })
 
 const loadAiNews = async () => {

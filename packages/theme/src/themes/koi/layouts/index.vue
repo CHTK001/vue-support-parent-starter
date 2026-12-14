@@ -167,7 +167,7 @@ const LayoutComponent: Record<LayoutType, Component> = {
 const globalStore = useGlobalStore();
 // 登录页/具体 Header 首次建立的主题 watch 会随其卸载；框架常驻层继续同步。
 const { applyTheme } = useTheme();
-watch(() => [globalStore.layout, globalStore.themeMode, globalStore.isDark, globalStore.themeColor, globalStore.asideInverted, globalStore.headerInverted], applyTheme, { immediate: true });
+watch(() => [globalStore.layout, globalStore.themeMode, globalStore.themeSkin, globalStore.isDark, globalStore.themeColor, globalStore.asideInverted, globalStore.headerInverted], applyTheme, { immediate: true });
 watch(() => globalStore.menuActiveStyle, (style) => {
   document.documentElement.dataset.koiMenuActive = style || "bracket";
 }, { immediate: true });

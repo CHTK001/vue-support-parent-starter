@@ -20,6 +20,7 @@
               <div class="dms-mp-main">
                 <div class="dms-mp-line">
                   <span class="dms-mp-name">{{ model.model }}</span>
+                  <span v-if="isNotReady(model)" class="dms-mp-notready" title="权重或目录尚未就绪，调用时后端会明确报错">未就绪</span>
                   <span class="dms-mp-tags">
                     <ReTag v-for="tag in model.displayTags" :key="tag.value" :type="tag.tagType">
                       {{ tag.label }}
@@ -175,6 +176,20 @@ const latencyTextOf = (model: any): string => {
   return Number.isFinite(latency) && latency > 0 ? `延迟 ${Math.round(latency)}ms` : ''
 }
 
+/**
+ * safetensors 未就绪判定：仅看本地模型行的就绪三字段。
+ * available/external/supported 任一为真即视为可运行；三者皆非真且行本身是
+ * safetensors（providerId=safetensors 或模型名含 qwen-svg）时显示「未就绪」。
+ * 普通云端模型不走此路，不会被误标。
+ */
+function isNotReady(model: any): boolean {
+  const pid = String(model?.providerId || '').toLowerCase()
+  const name = String(model?.model || model?.modelName || '').toLowerCase()
+  const isSafetensors = pid === 'safetensors' || name.includes('qwen-svg') || name.includes('qwen_svg')
+  if (!isSafetensors) return false
+  return model?.available !== true && model?.external !== true && model?.supported !== true
+}
+
 function pick(id: string) {
   if (!id) return
   search.value = ''
@@ -209,6 +224,15 @@ function pick(id: string) {
 .dms-mp-io .io-i.kind-vector { color: var(--el-color-success); }
 .dms-mp-latency { overflow: hidden; text-overflow: ellipsis; }
 .dms-mp-name { font-size: 13px; color: var(--el-text-color-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dms-mp-notready {
+  flex: none;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--el-color-warning);
+  border: 1px solid var(--el-color-warning);
+  border-radius: 999px;
+}
 .dms-mp-tags { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .dms-mp-check { color: var(--el-color-primary); flex-shrink: 0; }
 .dms-mp-empty { padding: 40px 0; text-align: center; }

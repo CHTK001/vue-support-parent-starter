@@ -130,6 +130,12 @@
             :messages="turn.assistants" />
 
           <!--
+            模型直接产出的内联 SVG：正文里出现完整 <svg>…</svg> 时就地渲染成
+            沙箱预览卡（ReSvgPreview 双层净化）；无完整 SVG 静默跳过。
+          -->
+          <MessageOutputSvg v-if="turn.assistants?.length" :messages="turn.assistants" />
+
+          <!--
             执行计时徽标已并入下方「工作中」状态行的右侧（见本组件流式区块）。
             原先是内容区居中的独立徽标，与左下角的「工作中」分成两处，
             同一个数字和状态文字被拆到对角，读起来像两件事。
@@ -326,6 +332,7 @@ import ProcessTimeline from './message-item/ProcessTimeline.vue';
 import ThinkingPlaceholder from './message-item/ThinkingPlaceholder.vue';
 import MessageOutputImages from './message-item/MessageOutputImages.vue';
 import MessageOutputHtml from './message-item/MessageOutputHtml.vue';
+import MessageOutputSvg from './message-item/MessageOutputSvg.vue';
 import MessageActions from './message-item/MessageActions.vue';
 import FileChangesBar from './message-item/FileChangesBar.vue';
 import FileDiffDialog from './message-item/FileDiffDialog.vue';

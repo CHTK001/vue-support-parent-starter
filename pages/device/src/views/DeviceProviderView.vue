@@ -992,40 +992,39 @@
             />
             <ReButton size="small" type="primary" :loading="probing" @click="runProbe">只读接口探活</ReButton>
           </div>
-          <el-table :data="catalogApis" size="small" max-height="430" border>
-            <el-table-column prop="code" label="接口编码" min-width="150" show-overflow-tooltip />
-            <el-table-column prop="name" label="接口名" min-width="140" show-overflow-tooltip />
-            <el-table-column prop="method" label="方法" width="66" align="center" />
-            <el-table-column prop="path" label="路径" min-width="190" show-overflow-tooltip />
-            <el-table-column prop="version" label="版本" width="66" align="center" />
-            <el-table-column prop="auth" label="认证" width="78" align="center" />
-            <el-table-column label="探活" width="150">
-              <template #default="{ row }">
-                <span
-                  v-if="probeMap[row.code]"
-                  class="dpv-catalog__probe"
-                  :class="probeMap[row.code].ok ? 'is-ok' : 'is-bad'"
-                >
-                  {{
-                    probeMap[row.code].ok
-                      ? probeMap[row.code].empty
-                        ? '通·无数据'
-                        : '可用'
-                      : '失败'
-                  }}
-                  · {{ probeMap[row.code].elapsedMs }}ms
-                </span>
-                <span v-else class="dpv-catalog__probe is-idle">未探测</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="76" align="center">
-              <template #default="{ row }">
-                <ReButton link type="primary" size="small" :loading="invokingCode === row.code" @click="invokeApi(row)">
-                  调试
-                </ReButton>
-              </template>
-            </el-table-column>
-          </el-table>
+          <ReTable
+            :data="catalogApiRows"
+            :columns="catalogColumns"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 430 }"
+            :settings="{ border: true, size: 'small' }"
+            row-key="code"
+            table-id="device-platform-api-catalog"
+            empty-text="暂无接口"
+          >
+            <template #col-probe="{ row }">
+              <span
+                v-if="probeMap[String(row.code)]"
+                class="dpv-catalog__probe"
+                :class="probeMap[String(row.code)].ok ? 'is-ok' : 'is-bad'"
+              >
+                {{
+                  probeMap[String(row.code)].ok
+                    ? probeMap[String(row.code)].empty
+                      ? '通·无数据'
+                      : '可用'
+                    : '失败'
+                }}
+                · {{ probeMap[String(row.code)].elapsedMs }}ms
+              </span>
+              <span v-else class="dpv-catalog__probe is-idle">未探测</span>
+            </template>
+            <template #col-actions="{ row }">
+              <ReButton layout="square" size="small" type="primary" icon="Tools" tip="调试" :loading="invokingCode === String(row.code)" @click="invokeApi(row as unknown as PlatformApiSpec)" />
+            </template>
+          </ReTable>
           <p class="dpv-catalog__hint">探活只打只读接口（查询 / 列表类），写操作接口不探测，避免产生副作用；调试调用按填写的参数透传执行一次。</p>
         </template>
       </div>
@@ -2304,6 +2303,23 @@ const catalogApis = computed(() => {
   if (!catalogDomain.value) return apis
   return apis.filter((a) => a.domain === catalogDomain.value)
 })
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份接口目录数据，不做分页截断） */
+const catalogApiRows = computed<Array<Record<string, unknown>>>(
+  () => catalogApis.value as unknown as Array<Record<string, unknown>>
+)
+
+/** 接口目录列定义与原 el-table 逐列对齐 */
+const catalogColumns: ReTableColumn[] = [
+  { prop: 'code', label: '接口编码', minWidth: 150, showOverflowTooltip: true },
+  { prop: 'name', label: '接口名', minWidth: 140, showOverflowTooltip: true },
+  { prop: 'method', label: '方法', width: 66, align: 'center' },
+  { prop: 'path', label: '路径', minWidth: 190, showOverflowTooltip: true },
+  { prop: 'version', label: '版本', width: 66, align: 'center' },
+  { prop: 'auth', label: '认证', width: 78, align: 'center' },
+  { prop: 'probe', label: '探活', slot: 'probe', width: 150 },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 76, align: 'center' },
+]
 
 /** 打开目录弹窗：拉取该凭据对应平台的接口目录 */
 async function openCatalog(row: ProviderCredential) {

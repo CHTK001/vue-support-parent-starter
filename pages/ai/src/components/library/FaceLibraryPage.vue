@@ -32,26 +32,16 @@
           -->
           <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人脸图显示" />
           <span class="lib-privacy-hint">{{ showFaces ? '人脸图已显示' : '人脸图已隐藏' }}</span>
-          <button type="button" class="il-btn" :disabled="loading" @click="load(page)">
-            <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
-          </button>
-          <button type="button" class="il-btn il-btn--primary" :disabled="loading || !canEnroll" @click="openEnroll">
-            <el-icon class="il-ico"><Upload /></el-icon><span>人脸登记入库</span>
-          </button>
-          <button type="button" class="il-btn" :disabled="loading || !canEnroll"
-            title="一次拖入多张人脸照片，文件名作为姓名批量登记" @click="openBatchImport">
-            <el-icon class="il-ico"><Files /></el-icon><span>批量导入</span>
-          </button>
+          <ReButton icon="Refresh" :disabled="loading" @click="load(page)">刷新</ReButton>
+          <ReButton type="primary" icon="Upload" :disabled="loading || !canEnroll" @click="openEnroll">人脸登记入库</ReButton>
+          <ReButton icon="Files" :disabled="loading || !canEnroll"
+            tip="一次拖入多张人脸照片，文件名作为姓名批量登记" @click="openBatchImport">批量导入</ReButton>
           <!-- 登记前查重：先用待登记照片做一次 1:N 检索，≥ 阈值的命中按「疑似重复」警示 -->
-          <button type="button" class="il-btn" :disabled="loading || !canEnroll"
-            title="登记前先查重：与当前分组已登记人脸比对，避免同一人重复入库" @click="openDupCheck">
-            <el-icon class="il-ico"><Search /></el-icon><span>登记查重</span>
-          </button>
+          <ReButton icon="Search" :disabled="loading || !canEnroll"
+            tip="登记前先查重：与当前分组已登记人脸比对，避免同一人重复入库" @click="openDupCheck">登记查重</ReButton>
           <!-- 1:1 比对：两张照片走后端 compare，给出相似度与是否同一人 -->
-          <button type="button" class="il-btn" :disabled="loading || !canEnroll"
-            title="两张人脸照片做 1:1 比对，验证是否同一人" @click="openCompare">
-            <el-icon class="il-ico"><Switch /></el-icon><span>1:1 比对</span>
-          </button>
+          <ReButton icon="Switch" :disabled="loading || !canEnroll"
+            tip="两张人脸照片做 1:1 比对，验证是否同一人" @click="openCompare">1:1 比对</ReButton>
         </div>
       </template>
     </PageHeader>
@@ -64,25 +54,15 @@
       <div class="lib-tools">
         <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人脸图显示" />
         <span class="lib-privacy-hint">{{ showFaces ? '人脸图已显示' : '人脸图已隐藏' }}</span>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading" @click="load(page)">
-          <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm il-btn--primary" :disabled="loading || !canEnroll"
-          @click="openEnroll">
-          <el-icon class="il-ico"><Upload /></el-icon><span>人脸登记入库</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading || !canEnroll"
-          title="一次拖入多张人脸照片，文件名作为姓名批量登记" @click="openBatchImport">
-          <el-icon class="il-ico"><Files /></el-icon><span>批量导入</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading || !canEnroll"
-          title="登记前先查重：与当前分组已登记人脸比对，避免同一人重复入库" @click="openDupCheck">
-          <el-icon class="il-ico"><Search /></el-icon><span>登记查重</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading || !canEnroll"
-          title="两张人脸照片做 1:1 比对，验证是否同一人" @click="openCompare">
-          <el-icon class="il-ico"><Switch /></el-icon><span>1:1 比对</span>
-        </button>
+        <ReButton size="small" icon="Refresh" :disabled="loading" @click="load(page)">刷新</ReButton>
+        <ReButton size="small" type="primary" icon="Upload" :disabled="loading || !canEnroll"
+          @click="openEnroll">人脸登记入库</ReButton>
+        <ReButton size="small" icon="Files" :disabled="loading || !canEnroll"
+          tip="一次拖入多张人脸照片，文件名作为姓名批量登记" @click="openBatchImport">批量导入</ReButton>
+        <ReButton size="small" icon="Search" :disabled="loading || !canEnroll"
+          tip="登记前先查重：与当前分组已登记人脸比对，避免同一人重复入库" @click="openDupCheck">登记查重</ReButton>
+        <ReButton size="small" icon="Switch" :disabled="loading || !canEnroll"
+          tip="两张人脸照片做 1:1 比对，验证是否同一人" @click="openCompare">1:1 比对</ReButton>
       </div>
     </div>
 
@@ -157,9 +137,7 @@
         @clear="clearSearchFile"
       />
       <div class="fl-search-bar">
-        <button type="button" class="il-btn il-btn--primary" :disabled="!searchFile || searching" @click="runSearch">
-          <el-icon class="il-ico"><Search /></el-icon><span>开始检索</span>
-        </button>
+        <ReButton type="primary" icon="Search" :disabled="!searchFile || searching" @click="runSearch">开始检索</ReButton>
         <span class="fl-search-hint">与登记同一条特征管线；命中即可查看档案</span>
       </div>
 
@@ -174,9 +152,7 @@
         <el-slider v-model="searchMinScorePct" :min="0" :max="100" :step="1" class="fl-threshold-slider"
           title="低于该相似度的命中将被隐藏（不影响后端检索）" />
         <span class="fl-opt-value">≥ {{ searchMinScorePct }}%</span>
-        <button type="button" class="il-btn il-btn--sm" :disabled="!searchHitsView.length" @click="exportSearchHits">
-          <el-icon class="il-ico"><Download /></el-icon><span>导出命中</span>
-        </button>
+        <ReButton size="small" icon="Download" :disabled="!searchHitsView.length" @click="exportSearchHits">导出命中</ReButton>
       </div>
 
       <template v-if="searchResult">
@@ -185,9 +161,7 @@
             title="没有命中任何人脸"
             description="换一张更清晰的正面照再试，或确认该人已登记在当前分组。" />
           <div v-if="canEnroll && searchFile" class="fl-search-bar">
-            <button type="button" class="il-btn il-btn--primary" @click="enrollFromSearch">
-              <el-icon class="il-ico"><Plus /></el-icon><span>将这张照片登记为新人</span>
-            </button>
+            <ReButton type="primary" icon="Plus" @click="enrollFromSearch">将这张照片登记为新人</ReButton>
             <span class="fl-search-hint">检索未命中时直接打开登记弹窗，照片无需重选</span>
           </div>
         </template>
@@ -250,9 +224,7 @@
         <span class="fl-opt-value">≥ {{ dupThresholdPct }}%</span>
       </div>
       <div class="fl-search-bar">
-        <button type="button" class="il-btn il-btn--primary" :disabled="!dupFile || dupChecking" @click="runDupCheck">
-          <el-icon class="il-ico"><Search /></el-icon><span>开始查重</span>
-        </button>
+        <ReButton type="primary" icon="Search" :disabled="!dupFile || dupChecking" @click="runDupCheck">开始查重</ReButton>
         <span class="fl-search-hint">登记前先查重，避免同一人重复入库</span>
       </div>
       <template v-if="dupResult">
@@ -263,10 +235,8 @@
           <div class="fl-dup-quick">
             <el-input v-model="dupEnrollName" class="fl-dup-quick-name" maxlength="40"
               placeholder="登记姓名（必填）" :disabled="dupEnrolling" @keyup.enter="quickEnrollFromDup" />
-            <button type="button" class="il-btn il-btn--primary" :disabled="dupEnrolling || !dupEnrollName.trim()"
-              @click="quickEnrollFromDup">
-              <el-icon class="il-ico"><Plus /></el-icon><span>直接登记该照片</span>
-            </button>
+            <ReButton type="primary" icon="Plus" :disabled="dupEnrolling || !dupEnrollName.trim()"
+              @click="quickEnrollFromDup">直接登记该照片</ReButton>
           </div>
         </template>
         <template v-else>
@@ -316,10 +286,8 @@
         </div>
       </div>
       <div class="fl-search-bar">
-        <button type="button" class="il-btn il-btn--primary"
-          :disabled="!cmpSlots[0]?.file || !cmpSlots[1]?.file || cmpChecking" @click="runCompare">
-          <el-icon class="il-ico"><Switch /></el-icon><span>开始比对</span>
-        </button>
+        <ReButton type="primary" icon="Switch"
+          :disabled="!cmpSlots[0]?.file || !cmpSlots[1]?.file || cmpChecking" @click="runCompare">开始比对</ReButton>
         <span class="fl-search-hint">两张照片各检测一张人脸后做 1:1 特征比对</span>
       </div>
       <ReAlert v-if="cmpError" class="fl-search-empty" type="error" :closable="false" show-icon :title="cmpError" />
@@ -354,25 +322,19 @@
             {{ f.status === 'ok' ? '成功' : f.status === 'fail' ? '失败' : f.status === 'running' ? '登记中' : '待处理' }}
           </span>
           <span v-if="f.error" class="fl-batch-error" :title="f.error">{{ f.error }}</span>
-          <button v-if="f.status === 'pending'" type="button" class="fl-batch-remove" title="从列表移除"
-            :disabled="batchRunning" @click="removeBatchFile(i)">
-            <el-icon><Close /></el-icon>
-          </button>
+          <ReButton v-if="f.status === 'pending'" layout="square" size="mini" icon="Close" tip="从列表移除" aria-label="从列表移除"
+            class="fl-batch-remove" :disabled="batchRunning" @click="removeBatchFile(i)" />
         </li>
       </ul>
       <el-progress v-if="batchRunning || batchDoneCount > 0" class="fl-batch-progress" :percentage="batchPercent"
         :stroke-width="8" />
       <div class="fl-batch-bar">
-        <button type="button" class="il-btn il-btn--primary"
-          :disabled="!batchFiles.length || batchRunning || batchPrechecking" @click="runBatchImport">
-          <span>开始导入（{{ batchFiles.length }} 张）</span>
-        </button>
-        <button v-if="!batchRunning" type="button" class="il-btn" :disabled="!batchFiles.length"
-          @click="batchFiles = []"><span>清空列表</span></button>
-        <button v-if="!batchRunning && batchFailCount" type="button" class="il-btn"
-          title="只重新导入失败的条目；已成功的保持不动，不会重复入库" @click="retryFailedBatch">
-          <el-icon class="il-ico"><RefreshRight /></el-icon><span>重试失败（{{ batchFailCount }}）</span>
-        </button>
+        <ReButton type="primary"
+          :disabled="!batchFiles.length || batchRunning || batchPrechecking" @click="runBatchImport">开始导入（{{ batchFiles.length }} 张）</ReButton>
+        <ReButton v-if="!batchRunning" :disabled="!batchFiles.length"
+          @click="batchFiles = []">清空列表</ReButton>
+        <ReButton v-if="!batchRunning && batchFailCount"
+          tip="只重新导入失败的条目；已成功的保持不动，不会重复入库" icon="RefreshRight" @click="retryFailedBatch">重试失败（{{ batchFailCount }}）</ReButton>
         <span v-if="batchBadCount" class="fl-search-hint">{{ batchBadCount }} 张预检未通过，导入时将自动跳过</span>
         <span v-else class="fl-search-hint">入库前逐张预检人脸（无脸 / 多脸自动跳过，活体存疑仅提示）；单张失败不影响其余</span>
       </div>
@@ -392,9 +354,9 @@
       </el-select>
       <el-progress v-if="moving" class="fl-batch-progress" :percentage="movePercent" :stroke-width="8" />
       <template #footer>
-        <button type="button" class="il-btn" @click="moveVisible = false"><span>取消</span></button>
-        <button type="button" class="il-btn il-btn--primary" :disabled="moving || !moveTarget.trim()"
-          @click="moveSelected"><span>开始移动</span></button>
+        <ReButton @click="moveVisible = false">取消</ReButton>
+        <ReButton type="primary" :disabled="moving || !moveTarget.trim()"
+          @click="moveSelected">开始移动</ReButton>
       </template>
     </ReDialog>
 
@@ -467,14 +429,10 @@
         />
 
         <!-- 以图搜人：上传一张脸走后端 1:N 检索，命中按相似度排序，可一键打开档案 -->
-        <button type="button" class="il-btn lib-search-face" :disabled="loading" @click="openSearch">
-          <el-icon class="il-ico"><Search /></el-icon><span>以图搜人</span>
-        </button>
+        <ReButton icon="Search" :disabled="loading" @click="openSearch">以图搜人</ReButton>
 
         <!-- 导出台账：按当前分组 + 检索词 + 状态筛选拉全量，前端生成 CSV 下载 -->
-        <button type="button" class="il-btn lib-export" :disabled="exporting" @click="exportLedger">
-          <el-icon class="il-ico"><Download /></el-icon><span>导出台账</span>
-        </button>
+        <ReButton icon="Download" :loading="exporting" :disabled="exporting" @click="exportLedger">导出台账</ReButton>
       </div>
 
       <!-- 网格视图：viewerjs 挂在本容器上，点任意图即可缩放/左右切换 -->
@@ -509,24 +467,16 @@
             </span>
 
             <div class="lib-actions">
-              <button v-if="landmarkReady" type="button" class="lib-act" title="查看特征点"
-                @click.stop="openLandmark(item)">
-                <el-icon><Aim /></el-icon>
-              </button>
-              <button v-if="restoreReady" type="button" class="lib-act" title="修复人脸并重新入库"
-                :disabled="busy" @click.stop="repairOne(item)">
-                <el-icon><MagicStick /></el-icon>
-              </button>
-              <button type="button" class="lib-act" title="编辑信息" @click.stop="openEdit(item)">
-                <el-icon><EditPen /></el-icon>
-              </button>
-              <button type="button" class="lib-act" title="查看大图" @click.stop="preview(item)">
-                <el-icon><ZoomIn /></el-icon>
-              </button>
-              <button type="button" class="lib-act is-danger" title="删除" :disabled="busy"
-                @click.stop="removeOne(item)">
-                <el-icon><Delete /></el-icon>
-              </button>
+              <ReButton v-if="landmarkReady" layout="square" icon="Aim" tip="查看特征点" aria-label="查看特征点"
+                @click.stop="openLandmark(item)" />
+              <ReButton v-if="restoreReady" layout="square" icon="MagicStick" tip="修复人脸并重新入库" aria-label="修复人脸并重新入库"
+                :disabled="busy" @click.stop="repairOne(item)" />
+              <ReButton layout="square" icon="EditPen" tip="编辑信息" aria-label="编辑信息"
+                @click.stop="openEdit(item)" />
+              <ReButton layout="square" icon="ZoomIn" tip="查看大图" aria-label="查看大图"
+                @click.stop="preview(item)" />
+              <ReButton layout="square" icon="Delete" type="danger" tip="删除" aria-label="删除"
+                :disabled="busy" @click.stop="removeOne(item)" />
             </div>
           </div>
 
@@ -551,7 +501,7 @@
           <el-icon :size="30"><Warning /></el-icon>
           <b>底库加载失败</b>
           <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
-          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
+          <ReButton type="primary" :disabled="loading" @click="load(page)">重新加载</ReButton>
         </div>
         <ReEmpty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸"
           class="lib-empty" />
@@ -588,21 +538,16 @@
             <span v-if="item.hasImage" class="lib-badge is-ok">有图片</span>
             <span v-else class="lib-badge is-warn">无图片</span>
           </span>
-          <button v-if="landmarkReady" type="button" class="lib-act is-onlight" title="查看特征点"
-            @click.stop="openLandmark(item)">
-            <el-icon><Aim /></el-icon>
-          </button>
-          <button v-if="restoreReady" type="button" class="lib-act is-onlight" title="修复人脸并重新入库"
-            :disabled="busy" @click.stop="repairOne(item)">
-            <el-icon><MagicStick /></el-icon>
-          </button>
-          <button type="button" class="lib-act is-onlight" title="编辑信息" @click.stop="openEdit(item)">
-            <el-icon><EditPen /></el-icon>
-          </button>
-          <button type="button" class="lib-act is-danger is-onlight" title="删除" :disabled="busy"
-            @click.stop="removeOne(item)">
-            <el-icon><Delete /></el-icon>
-          </button>
+          <ReButton v-if="landmarkReady" layout="square" icon="Aim" tip="查看特征点" aria-label="查看特征点"
+            @click.stop="openLandmark(item)" />
+          <ReButton v-if="restoreReady" layout="square" icon="MagicStick" tip="修复人脸并重新入库" aria-label="修复人脸并重新入库"
+            :disabled="busy" @click.stop="repairOne(item)" />
+          <ReButton layout="square" icon="EditPen" tip="编辑信息" aria-label="编辑信息"
+            @click.stop="openEdit(item)" />
+          <ReButton layout="square" icon="ZoomIn" tip="查看大图" aria-label="查看大图"
+            @click.stop="preview(item)" />
+          <ReButton layout="square" icon="Delete" type="danger" tip="删除" aria-label="删除"
+            :disabled="busy" @click.stop="removeOne(item)" />
         </div>
 
         <!-- 首屏骨架（列表视图） -->
@@ -620,7 +565,7 @@
           <el-icon :size="30"><Warning /></el-icon>
           <b>底库加载失败</b>
           <span>网络或服务暂时不可用，请重试。</span>
-          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load(page)">重新加载</button>
+          <ReButton type="primary" :disabled="loading" @click="load(page)">重新加载</ReButton>
         </div>
         <ReEmpty v-else-if="!loading && visibleItems.length === 0" description="没有符合条件的人脸" />
       </div>
@@ -637,7 +582,7 @@
           <el-icon :size="30"><Warning /></el-icon>
           <b>底库加载失败</b>
           <span>网络或服务暂时不可用，请重试。</span>
-          <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="retryTableLoad">重新加载</button>
+          <ReButton type="primary" :disabled="loading" @click="retryTableLoad">重新加载</ReButton>
         </div>
         <ReTable
           v-show="loading || !loadError"
@@ -719,9 +664,9 @@
 
       <!-- 翻页（表格视图用 ReTable 自带分页器） -->
       <div v-if="viewMode !== 'table' && total > pageSize" class="lib-pager">
-        <button type="button" class="il-btn" :disabled="page <= 1 || loading" @click="load(page - 1)"><span>上一页</span></button>
+        <ReButton :disabled="page <= 1 || loading" @click="load(page - 1)">上一页</ReButton>
         <span class="lib-pager-text">{{ page }} / {{ pageCount }}</span>
-        <button type="button" class="il-btn" :disabled="page >= pageCount || loading" @click="load(page + 1)"><span>下一页</span></button>
+        <ReButton :disabled="page >= pageCount || loading" @click="load(page + 1)">下一页</ReButton>
       </div>
 
       <!--
@@ -736,9 +681,8 @@
               <span class="fl-drawer-name" :title="activeRow.name">{{ activeRow.name || '未命名' }}</span>
               <span class="fl-drawer-sub">{{ activeRow.group }} · {{ ageBucket(activeRow.age) }}</span>
             </div>
-            <button type="button" class="fl-drawer-close" title="收起档案" @click="closeActive">
-              <el-icon><Close /></el-icon>
-            </button>
+            <ReButton layout="square" size="mini" icon="Close" tip="收起档案" aria-label="收起档案"
+              class="fl-drawer-close" @click="closeActive" />
           </header>
 
           <div class="fl-drawer-tags">
@@ -810,10 +754,8 @@
                 <dt>登记坐标</dt>
                 <dd class="fl-mono">
                   {{ formatGeo(activeRow) || '—' }}
-                  <button v-if="activeRow.lat != null || activeRow.lng != null" type="button"
-                    class="il-btn il-btn--link fl-geo-link" title="在地图中查看该坐标" @click="openMapLink(activeRow)">
-                    <el-icon class="il-ico"><Location /></el-icon><span>地图</span>
-                  </button>
+                  <ReButton v-if="activeRow.lat != null || activeRow.lng != null" link type="primary" size="small"
+                    icon="Location" tip="在地图中查看该坐标" class="fl-geo-link" @click="openMapLink(activeRow)">地图</ReButton>
                 </dd>
               </div>
               <div class="fl-field is-block">
@@ -824,19 +766,11 @@
           </div>
 
           <footer class="fl-drawer-actions">
-            <button type="button" class="il-btn il-btn--sm" @click="openEdit(activeRow)">
-              <el-icon class="il-ico"><EditPen /></el-icon><span>编辑档案</span>
-            </button>
-            <button v-if="landmarkReady" type="button" class="il-btn il-btn--sm" @click="openLandmark(activeRow)">
-              <el-icon class="il-ico"><Aim /></el-icon><span>特征点</span>
-            </button>
-            <button v-if="restoreReady" type="button" class="il-btn il-btn--sm" :disabled="busy"
-              @click="repairOne(activeRow)">
-              <el-icon class="il-ico"><MagicStick /></el-icon><span>修复</span>
-            </button>
-            <button type="button" class="il-btn il-btn--sm il-btn--danger" :disabled="busy" @click="removeOne(activeRow)">
-              <el-icon class="il-ico"><Delete /></el-icon><span>删除</span>
-            </button>
+            <ReButton size="small" icon="EditPen" @click="openEdit(activeRow)">编辑档案</ReButton>
+            <ReButton v-if="landmarkReady" size="small" icon="Aim" @click="openLandmark(activeRow)">特征点</ReButton>
+            <ReButton v-if="restoreReady" size="small" icon="MagicStick" :disabled="busy"
+              @click="repairOne(activeRow)">修复</ReButton>
+            <ReButton size="small" type="danger" icon="Delete" :disabled="busy" @click="removeOne(activeRow)">删除</ReButton>
           </footer>
         </template>
 
@@ -852,21 +786,13 @@
     <footer class="lib-batch" :class="{ 'is-visible': selected.size > 0 }">
       <span class="lib-batch-count">已选 {{ selected.size }} 条</span>
       <div class="lib-batch-actions">
-        <button type="button" class="il-btn" :disabled="busy" @click="clearSelection"><span>取消选择</span></button>
-        <button type="button" class="il-btn" :disabled="busy"
-          title="把勾选的条目移到另一个分组（复用登记图与档案）" @click="openMoveSelected">
-          <el-icon class="il-ico"><Position /></el-icon><span>移动分组</span>
-        </button>
-        <button v-if="restoreReady" type="button" class="il-btn" :disabled="busy || repairingBatch"
-          title="对勾选的条目逐张执行画质修复并重新入库" @click="repairSelected">
-          <el-icon class="il-ico"><MagicStick /></el-icon><span>批量修复</span>
-        </button>
-        <button type="button" class="il-btn" :disabled="busy" title="只把勾选的条目导出为 CSV" @click="exportSelected">
-          <el-icon class="il-ico"><Download /></el-icon><span>导出选中</span>
-        </button>
-        <button type="button" class="il-btn il-btn--danger" :disabled="busy" @click="removeSelected">
-          <el-icon class="il-ico"><Delete /></el-icon><span>删除</span>
-        </button>
+        <ReButton :disabled="busy" @click="clearSelection">取消选择</ReButton>
+        <ReButton icon="Position" :disabled="busy"
+          tip="把勾选的条目移到另一个分组（复用登记图与档案）" @click="openMoveSelected">移动分组</ReButton>
+        <ReButton v-if="restoreReady" icon="MagicStick" :disabled="busy || repairingBatch"
+          tip="对勾选的条目逐张执行画质修复并重新入库" @click="repairSelected">批量修复</ReButton>
+        <ReButton icon="Download" :disabled="busy" tip="只把勾选的条目导出为 CSV" @click="exportSelected">导出选中</ReButton>
+        <ReButton type="danger" icon="Delete" :disabled="busy" @click="removeSelected">删除</ReButton>
       </div>
     </footer>
 
@@ -878,10 +804,8 @@
       </span>
       <span v-if="faceUnregisteredMsg" class="lib-foot-warn">
         <span>{{ faceUnregisteredMsg }}</span>
-        <button type="button" class="il-btn il-btn--sm il-btn--warn" :disabled="fixingModels"
-          @click="fixUnregisteredModels">
-          <span>一键修复模型名</span>
-        </button>
+        <ReButton size="small" type="warning" :disabled="fixingModels"
+          @click="fixUnregisteredModels">一键修复模型名</ReButton>
       </span>
     </div>
   </div>
@@ -1132,13 +1056,18 @@ const faceUnregistered = computed(() => modelConfig.unregisteredConfigured)
 
 /** 登记入口不可点时的可读原因：与 canEnroll 同源，底栏直接上屏，不再只靠按钮置灰猜原因。 */
 const faceReadyText = computed(() => {
-  if (!modelConfig.loaded) return '模型状态加载中'
+  if (!modelConfig.loaded) return modelConfig.loadError ? '模型状态读取失败' : '模型状态加载中'
   if (modelConfig.faceModelsError) return '模型清单读取失败'
   if (!modelConfig.faceReady) return '模型未配置'
   if (modelConfig.unregisteredConfigured.length) return '模型未注册'
   return '模型已就绪'
 })
 const faceReadyWarn = computed(() => {
+  if (modelConfig.loadError) {
+    return modelConfig.loaded
+      ? '模型配置读取失败，已保留上次真值；请刷新后重试。'
+      : '模型配置读取失败，登记入口暂不可用；请刷新后重试。'
+  }
   if (modelConfig.loaded && modelConfig.faceModelsError) {
     return '人脸模型清单读取失败，请刷新后重试；登记入口暂不可用。'
   }
@@ -1703,10 +1632,21 @@ async function load(target = 1) {
     featureModel.value = modelConfig.faceFeatureModel
     landmarkModel.value = configuredValue(modelConfig.faceMerged, 'landmark_model')
     restoreModel.value = configuredValue(modelConfig.faceMerged, 'restore_model')
-    // 实际维度走后端解析口径（声明维度优先），失败只清底栏这一项，不挡列表主流程
-    try {
-      faceRuntime.value = await apiService.getFaceRuntimeConfig()
-    } catch {
+    // 实际维度走后端解析口径（声明维度优先）：短暂失败先有界重试，仍失败保留上次真值，
+    // 首次读取就失败才清空底栏这一项，且不挡列表主流程。
+    let runtimeOk = false
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        faceRuntime.value = await apiService.getFaceRuntimeConfig()
+        runtimeOk = true
+        break
+      } catch {
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)))
+      }
+    }
+    if (!runtimeOk && faceRuntime.value?.effectiveDimension) {
+      // 已有真值时保留，不因瞬断把底栏打成「实际维度未取到」
+    } else if (!runtimeOk) {
       faceRuntime.value = null
     }
     await mountViewer()

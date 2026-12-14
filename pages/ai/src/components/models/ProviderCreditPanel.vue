@@ -90,9 +90,9 @@
       <span v-else-if="!rows.length" class="pc-bar__err">
         {{ loading ? '正在查询余额…' : '没有可查的 Key' }}
       </span>
-      <!-- 全部 Key 都没查到数：把自动识别试过哪几条口径摆出来（单条失败原因在胶囊的 tooltip 里） -->
-      <span v-else-if="!revalidating && !anyOk && attempted" class="pc-bar__chain" :title="firstError">
-        已尝试：{{ attempted }}
+      <!-- 全部 Key 都没查到数：吸底条只露首要失败原因，完整链路在展开详情里看 -->
+      <span v-else-if="!revalidating && !anyOk && firstError" class="pc-bar__chain" :title="firstError">
+        {{ firstErrorShort }}
       </span>
 
       <!-- 折叠态也要露出登录入口：没有令牌时用户不必先展开详情卡才能登录 -->
@@ -410,7 +410,11 @@
       </button>
       <span v-if="loginTip" class="pc-login__tip" :class="{ 'is-ok': loginOk }">{{ loginTip }}</span>
     </div>
-    <p v-if="!loading && !revalidating && !anyOk && attempted" class="pc-chain">已尝试：{{ attempted }}</p>
+    <details v-if="!loading && !revalidating && !anyOk && attempted" class="pc-chain-details">
+      <summary class="pc-chain-summary">已尝试口径（{{ attempted.split(' → ').length }} 条）</summary>
+      <p class="pc-chain">已尝试：{{ attempted }}</p>
+      <p v-if="firstError" class="pc-chain">首要失败：{{ firstError }}</p>
+    </details>
 
     <div v-if="!rows.length" class="pc-empty">
       {{ loading ? '正在查询余额…' : (shownError ? '这次没查到读数' : '没有可查的 Key。') }}
@@ -1496,6 +1500,15 @@ const attempted = computed(() => (meta.value.candidates || [])
 const firstError = computed(() => {
   const bad = rows.value.find((row) => !row.ok)
   return bad && bad.error ? String(bad.error) : ''
+})
+
+/** 吸底条首要失败短文案：取冒号/分号前的可读片段，避免长链路在窄条内被截断不可读 */
+const firstErrorShort = computed(() => {
+  const raw = String(firstError.value || '').trim()
+  if (!raw) return ''
+  const cut = raw.split(/[：:;；·]/)[0].trim()
+  const text = (cut || raw).replace(/\s+/g, ' ')
+  return text.length > 36 ? text.slice(0, 36) + '…' : text
 })
 
 /** 吸底条胶囊悬浮说明（纯逻辑在 creditDisplay；金额口径共用同一份 money） */
@@ -3308,6 +3321,15 @@ onMounted(loadFresh)
   color: var(--text-tertiary, var(--el-text-color-placeholder));
   word-break: break-all;
 }
+.pc-chain-details { margin-top: 6px; }
+.pc-chain-summary {
+  font-size: 11px;
+  color: var(--el-color-primary);
+  cursor: pointer;
+  user-select: none;
+  width: fit-content;
+}
+.pc-chain-summary:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 4px; }
 
 /* 每个 Key 一张卡：一行两列（容器够宽时） */
 .pc-list {

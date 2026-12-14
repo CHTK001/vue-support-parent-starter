@@ -569,7 +569,7 @@
     "d3-force": "^3.0.0",
     "d3-sankey": "^0.12.3",
     "dom-zindex": "1.0.7",
-    "dompurify": "catalog:",
+    "dompurify": "^3.4.16",
     "echarts": "catalog:",
     "element-plus": "catalog:",
     "framer-motion": "catalog:",

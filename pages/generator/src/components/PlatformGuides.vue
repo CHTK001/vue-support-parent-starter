@@ -23,7 +23,6 @@ interface PlatformDef {
   id: keyof typeof zh.guides
   name: string
   icon: string
-  docsUrl: string
   steps: StepDef[]
 }
 
@@ -32,7 +31,6 @@ const platforms: PlatformDef[] = [
     id: 'github',
     name: 'GitHub',
     icon: 'ChromeFilled',
-    docsUrl: 'https://docs.github.com/en/authentication/connecting-to-github-with-ssh',
     steps: [
       { titleKey: 'github.step1Title', descKey: 'github.step1Desc', command: 'ssh-keygen -t ed25519 -C "your_email@example.com"' },
       { titleKey: 'github.step2Title', descKey: 'github.step2Desc', command: 'eval "$(ssh-agent -s)"' },
@@ -50,7 +48,6 @@ const platforms: PlatformDef[] = [
     id: 'gitlab',
     name: 'GitLab',
     icon: 'Connection',
-    docsUrl: 'https://docs.gitlab.com/ee/user/ssh.html',
     steps: [
       { titleKey: 'gitlab.step1Title', descKey: 'gitlab.step1Desc', command: 'ssh-keygen -t ed25519 -C "your_email@example.com"' },
       { titleKey: 'gitlab.step2Title', descKey: 'gitlab.step2Desc', command: 'eval "$(ssh-agent -s)" && ssh-add ~/.ssh/id_ed25519' },
@@ -63,7 +60,6 @@ const platforms: PlatformDef[] = [
     id: 'bitbucket',
     name: 'Bitbucket',
     icon: 'Box',
-    docsUrl: 'https://support.atlassian.com/bitbucket-cloud/docs/configure-ssh-and-two-step-verification/',
     steps: [
       { titleKey: 'bitbucket.step1Title', descKey: 'bitbucket.step1Desc', command: 'ssh-keygen -t ed25519 -b 4096 -C "your_email@example.com"' },
       { titleKey: 'bitbucket.step2Title', descKey: 'bitbucket.step2Desc', command: 'eval "$(ssh-agent -s)" && ssh-add ~/.ssh/id_ed25519' },
@@ -76,7 +72,6 @@ const platforms: PlatformDef[] = [
     id: 'aws',
     name: 'AWS EC2',
     icon: 'Cloudy',
-    docsUrl: 'https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-key-pairs.html',
     steps: [
       { titleKey: 'aws.step1Title', descKey: 'aws.step1Desc', command: 'ssh-keygen -t ed25519 -C "aws-ec2-key"' },
       { titleKey: 'aws.step2Title', descKey: 'aws.step2Desc', command: 'cat ~/.ssh/id_ed25519.pub' },
@@ -89,7 +84,6 @@ const platforms: PlatformDef[] = [
     id: 'azure',
     name: 'Azure VMs',
     icon: 'Server',
-    docsUrl: 'https://learn.microsoft.com/en-us/azure/virtual-machines/linux/create-ssh-keys-detailed',
     steps: [
       { titleKey: 'azure.step1Title', descKey: 'azure.step1Desc', command: 'ssh-keygen -t ed25519 -C "azure-vm-key"' },
       { titleKey: 'azure.step2Title', descKey: 'azure.step2Desc', command: 'cat ~/.ssh/id_ed25519.pub' },
@@ -106,7 +100,6 @@ const platforms: PlatformDef[] = [
     id: 'digitalocean',
     name: 'DigitalOcean',
     icon: 'Sell',
-    docsUrl: 'https://docs.digitalocean.com/products/droplets/how-to/add-ssh-keys/',
     steps: [
       { titleKey: 'digitalocean.step1Title', descKey: 'digitalocean.step1Desc', command: 'ssh-keygen -t ed25519 -C "digitalocean-droplet"' },
       { titleKey: 'digitalocean.step2Title', descKey: 'digitalocean.step2Desc', command: 'cat ~/.ssh/id_ed25519.pub' },
@@ -145,9 +138,6 @@ function guideText(platformId: keyof typeof zh.guides, key: string): string {
               <ReIcon :name="platform.icon" :size="16" />
               {{ applyTemplate(zh.guides.sshSetup, { platform: platform.name }) }}
             </h3>
-            <ReButton plain size="small" icon="Link" tag="a" :href="platform.docsUrl" target="_blank" rel="noopener noreferrer">
-              {{ zh.guides.officialDocs }}
-            </ReButton>
           </div>
 
           <ol class="sg-steps">

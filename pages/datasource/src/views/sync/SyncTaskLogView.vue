@@ -209,7 +209,7 @@
         <div v-if="phases.length" class="flow-waterfall">
           <div class="flow-detail-block-head">
             <span class="flow-detail-block-title">执行阶段瀑布</span>
-            <span class="flow-detail-block-hint">每段按真实时间比例定位，悬停看起止</span>
+            <span class="flow-detail-block-hint">每段按真实时间比例定位，点击段定位到过程日志</span>
           </div>
           <div class="flow-waterfall-rows">
             <button
@@ -219,7 +219,9 @@
               class="flow-waterfall-row"
               :class="`is-${p.tone}`"
               :style="{ left: p.leftPct + '%', width: p.widthPct + '%' }"
-              :title="`${p.name} · 起点 ${p.fromMs} ms · 跨度 ${p.spanMs} ms · ${p.count} 行`"
+              :title="`${p.name} · 起点 ${p.fromMs} ms · 跨度 ${p.spanMs} ms · ${p.count} 行 · 点击定位`"
+              :aria-label="`定位到${p.name}过程日志`"
+              @click="locatePhase(p)"
             >
               <span class="flow-waterfall-name">{{ p.name }}</span>
               <span class="flow-waterfall-meta">{{ p.spanMs }} ms</span>
@@ -255,7 +257,7 @@
         </div>
 
         <!-- 过程日志 -->
-        <div class="flow-detail-block">
+        <div ref="detailLinesRef" class="flow-detail-block">
           <div class="flow-detail-block-head">
             <span class="flow-detail-block-title">过程日志</span>
             <span class="flow-detail-block-hint">连源、SQL、列解析、映射、逐文件/逐批写入、增删变更、错误堆栈</span>
@@ -801,6 +803,24 @@ function locateTrendPoint(point: { runTime: string; costMs: number | null; statu
   detailLineFilter.value = point.status === "FAILED" ? "ERROR" : "";
   stackExpanded.value = false;
   message.info(`${point.runTime} · ${point.costMs ?? "—"} ms · ${point.status} 已定位到过程日志`);
+  scrollDetailLinesToTop();
+}
+
+const detailLinesRef = ref<HTMLElement | null>(null);
+
+function scrollDetailLinesToTop() {
+  nextTick(() => {
+    const box = detailLinesRef.value?.querySelector<HTMLElement>(".flow-lines");
+    if (box) box.scrollTop = 0;
+    detailLinesRef.value?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+function locatePhase(p: Phase) {
+  detailLineFilter.value = "PHASE";
+  stackExpanded.value = false;
+  message.info(`已定位到「${p.name}」阶段过程日志`);
+  scrollDetailLinesToTop();
 }
 
 async function copyVisibleLines() {
@@ -1123,6 +1143,7 @@ onMounted(async () => {
 .flow-waterfall-row.is-write { background: color-mix(in srgb, var(--status-success) 82%, #fff); }
 .flow-waterfall-row.is-final { background: color-mix(in srgb, var(--status-warning) 80%, #fff); }
 .flow-waterfall-row.is-other { background: color-mix(in srgb, var(--text-tertiary) 70%, #fff); }
+.flow-waterfall-row { cursor: pointer; }
 .flow-waterfall-name { overflow: hidden; text-overflow: ellipsis; }
 .flow-waterfall-meta { font-variant-numeric: tabular-nums; opacity: .85; }
 

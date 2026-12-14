@@ -99,6 +99,7 @@ export interface Host {
 export function identityAuthSuffix(type: string | null | undefined): string {
   const t = String(type ?? "").toUpperCase();
   if (t === "PUBLIC_KEY") return "私钥";
+  if (t === "SSH_AGENT") return "ssh-agent";
   if (t === "NONE") return "免密";
   return "密码";
 }

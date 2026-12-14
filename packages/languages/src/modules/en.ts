@@ -396,6 +396,8 @@ export default {
     sections: {
       userConfig: "User Config",
       themeMode: "Theme Mode",
+      themeSkin: "Theme Skin",
+      skinDefHint: "The default skin carries no decoration; a skin only overlays seasonal dressing and never changes light/dark/follow-system.",
       themeColor: "Theme Color",
       colorStatus: "Color Status",
       layoutStyle: "Layout Style",
@@ -440,6 +442,10 @@ export default {
       light: "Light",
       dark: "Dark",
       auto: "Auto",
+    },
+    themeSkinTabs: {
+      default: "Default",
+      springFestival: "Spring Festival",
     },
     msgStatus: {
       success: "Success",

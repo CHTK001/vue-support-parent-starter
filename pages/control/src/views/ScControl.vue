@@ -609,13 +609,16 @@ import ReButton from '@repo/ui/re-button'
           void refreshSessions()
           break
         case 'failed':
+          controls.connecting = false
           controls.connected = false
           controls.online = false
           stopFpsMeter()
           stopStatsMeter()
-          setStatus('error', '连接失败')
+          setStatus('warning', '连接失败，正在自动重连')
+          scheduleReconnect()
           break
         case 'disconnected':
+          controls.connecting = false
           controls.connected = false
           controls.online = false
           stopFpsMeter()
@@ -624,6 +627,7 @@ import ReButton from '@repo/ui/re-button'
           scheduleReconnect()
           break
         case 'closed':
+          controls.connecting = false
           controls.connected = false
           controls.online = false
           stopFpsMeter()
@@ -948,7 +952,7 @@ import ReButton from '@repo/ui/re-button'
   }
 
   function scheduleReconnect(): void {
-    if (reconnectAttempts >= MAX_RECONNECT || disconnecting.value) return
+    if (reconnectTimer || reconnectAttempts >= MAX_RECONNECT || disconnecting.value) return
     reconnectAttempts++
     const delay = Math.min(2000 * (2 ** (reconnectAttempts - 1)), 16000)
     addLog('warn', `[ws] 将在 ${delay}ms 后重连（第 ${reconnectAttempts}/${MAX_RECONNECT} 次）`)
@@ -1072,15 +1076,16 @@ import ReButton from '@repo/ui/re-button'
       addLog('err', `[ws] signaling fail: ${String(e)}`)
       ElMessage.error('信令连接失败：请确认后端信令服务已运行且地址可达（当前地址 ' + form.wsUrl + '）')
       // 失败后必须落回可重试的状态，否则顶部胶囊会一直停在「连接中...」
-      // 先取局部变量再判空：await 后 TS 会把模块变量窄化，直接判会剩 never
-      const failedWs: WebSocket | null = ws
-      if (failedWs) {
-        failedWs.onclose = null
-        failedWs.onerror = null
-        failedWs.onmessage = null
-        try { failedWs.close() } catch { /* 已关闭 */ }
-        if (ws === failedWs) ws = null
+      // await 后 TS 会把模块变量窄化成 never，清理由显式类型的参数函数承接
+      const cleanupFailedWs = (sock: WebSocket | null): void => {
+        if (!sock) return
+        sock.onclose = null
+        sock.onerror = null
+        sock.onmessage = null
+        try { sock.close() } catch { /* 已关闭 */ }
+        if (ws === sock) ws = null
       }
+      cleanupFailedWs(ws)
       controls.connecting = false
       controls.connected = false
       controls.online = false

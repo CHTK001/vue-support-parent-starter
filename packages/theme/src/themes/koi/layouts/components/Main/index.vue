@@ -1,5 +1,7 @@
 <template>
   <div class="main-wrapper">
+    <!-- 春节皮肤装饰层：themeSkin === "spring-festival" 时挂载（默认皮肤不渲染） -->
+    <SeasonDeco />
     <ReMaximize />
     <RePerfMonitor />
     <!-- 模块注册的浮动组件（如 @pages/ai 的 AI 悬浮球，经 ../floatingWidgets.ts 注入） -->
@@ -115,6 +117,7 @@ import { useDebounceFn } from "@vueuse/core";
 import Tabs from "@repo/theme/koi/layouts/components/Tabs/index.vue";
 import AnnouncementBar from "@repo/theme/koi/layouts/components/AnnouncementBar/index.vue";
 import RePerfMonitor from "@repo/theme/koi/layouts/components/RePerfMonitor.vue";
+import SeasonDeco from "@repo/theme/koi/layouts/components/SeasonDeco/index.vue";
 import { storeToRefs } from "pinia";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
 import useGlobalStore from "@repo/pinia/modules/global";

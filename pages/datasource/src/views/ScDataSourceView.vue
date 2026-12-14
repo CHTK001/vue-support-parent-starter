@@ -2788,12 +2788,17 @@ const groupedSources = computed(() => {
     members.push(item);
     groups.set(item.type, members);
   }
-  return [...groups.entries()].map(([type, items]) => ({
-    type,
-    label: typeMeta(type).label,
-    items,
-    online: statusCounts(items).online,
-  }));
+  return [...groups.entries()].map(([type, items]) => {
+    const counts = statusCounts(items);
+    return {
+      type,
+      label: typeMeta(type).label,
+      items,
+      online: counts.online,
+      abnormal: counts.abnormal,
+      offline: counts.offline,
+    };
+  });
 });
 watch(() => current.value?.type, type => {
   if (type && collapsedTypes.value.has(type)) toggleTypeGroup(type);
@@ -3367,7 +3372,7 @@ onMounted(load);
                 <button type="button" class="ds-rail-group__head" :aria-expanded="!collapsedTypes.has(group.type)" @click="toggleTypeGroup(group.type)">
                   <ReIcon :name="collapsedTypes.has(group.type) ? 'ArrowRight' : 'ArrowDown'" :size="11" />
                   <i class="ds-rail-group__dot" :style="{ background: typeMeta(group.type).color }" />
-                  <span>{{ group.label }}</span><small><b>{{ group.online }}</b>/{{ group.items.length }}</small>
+                  <span>{{ group.label }}</span><small><b>{{ group.online }}</b>/{{ group.items.length }}<span v-if="group.abnormal" class="ds-rail-group__abnormal"> · 异常 {{ group.abnormal }}</span><span v-if="group.offline" class="ds-rail-group__offline"> · 离线 {{ group.offline }}</span></small>
                 </button>
                 <template v-if="!collapsedTypes.has(group.type)">
               <div
@@ -3598,6 +3603,10 @@ onMounted(load);
               <span class="ds-detail__badge" :class="detailBadgeClass">
                 <span class="ds-detail__badge-dot" />{{ detailBadgeText }}
               </span>
+              <span v-if="!isSystemSource(current) && current.lastTestTime" class="ds-detail__last-test mono" :title="`最近测试 ${current.lastTestTime}${current.connectLatencyMs != null ? ` · 连接 ${current.connectLatencyMs}ms` : ''}`">
+                最近测试 <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" /><template v-if="current.connectLatencyMs != null"> · {{ connectLatencyText }}</template>
+              </span>
+              <span v-else-if="!isSystemSource(current)" class="ds-detail__last-test">未测试</span>
             </template>
           </div>
           <div class="ds-selection__actions">
@@ -5545,6 +5554,8 @@ onMounted(load);
 .ds-rail-group__head small b {
   color: var(--status-success);
 }
+.ds-rail-group__abnormal { color: var(--status-warning); }
+.ds-rail-group__offline { color: var(--status-error); }
 .ds-rail-group__dot {
   flex: none;
   width: 6px;
@@ -5786,6 +5797,13 @@ onMounted(load);
   height: 6px;
   border-radius: 50%;
   background: currentColor;
+}
+.ds-detail__last-test {
+  flex: none;
+  font-size: 11px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------------- 概览：统计卡 + 双栏面板 ---------------- */

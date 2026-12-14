@@ -63,25 +63,48 @@ export function scriptCacheDbName(): string {
   return `koi-script-cache-${systemCode || "system"}`;
 }
 
+let migrationTask: Promise<void> | null = null;
+
 /**
  * 配置就绪后固定脚本缓存库名。
  *
- * <p>此时主线程的首次 wasm 取脚本已经完成，实际库名不能再切换；
- * 本函数只把当前已生效配置对应的库名记录下来，供离线 Worker 复用。
- * 若尚未取过脚本，则按传入的 `systemCode` 初始化对应库。</p>
+ * <p>首次取脚本若发生在配置合并前，只能落到默认库；此时本函数把旧库条目
+ * 迁到真实库并切换后续读写，未取过脚本则直接初始化真实库。
+ * 迁移失败时保留已生效库名，避免同一启动周期内的脚本落到两个库。</p>
  */
 export function initScriptCache(systemCode?: string): string {
   const code = (systemCode ?? getConfig().app?.systemCode ?? "").trim();
   const dbName = `koi-script-cache-${code || "system"}`;
   if (holder.initialized) {
-    // 首次取脚本时库名已经实际生效，后续只能沿用它，不能事后切换，
-    // 否则同一启动周期内的脚本会落到两个库里。
-    return initializedDbName || dbName;
+    if (!initializedDbName || initializedDbName === dbName) return initializedDbName || dbName;
+    migrationTask = migrateScriptCacheDb(initializedDbName, dbName);
+    return initializedDbName;
   }
   initializedDbName = dbName;
   holder.store = createScriptCacheStore(dbName);
   holder.initialized = true;
   return dbName;
+}
+
+/** 把早期默认库的条目迁到真实库；迁移完成后切换后续读写，失败时保留旧库继续可用。 */
+async function migrateScriptCacheDb(fromDbName: string, toDbName: string): Promise<void> {
+  if (!holder.store || fromDbName === toDbName) return;
+  const fromStore = holder.store;
+  const toStore = createScriptCacheStore(toDbName);
+  if (!toStore) return;
+  try {
+    const entries = await fromStore.getAll();
+    for (const entry of entries) await toStore.put(entry);
+    initializedDbName = toDbName;
+    holder.store = toStore;
+    moduleCache.clear();
+    log.info("scriptLoader", `脚本缓存已从 ${fromDbName} 迁移到 ${toDbName}（${entries.length} 条）`);
+  } catch (error) {
+    log.warn(
+      "scriptLoader",
+      `脚本缓存迁移失败，继续使用 ${fromDbName}：${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
 }
 
 type StoreHolder = {
@@ -99,6 +122,19 @@ function cacheStore(): ScriptCacheStore | null {
   return holder.store;
 }
 
+async function readyStore(): Promise<ScriptCacheStore | null> {
+  if (migrationTask) {
+    try {
+      await migrationTask;
+    } catch {
+      // 迁移失败时 migrateScriptCacheDb 已保留旧库，继续用当前 store
+    } finally {
+      migrationTask = null;
+    }
+  }
+  return cacheStore();
+}
+
 const hooks: ScriptCacheHooks = {
   warn: (message) => log.warn("scriptLoader", message),
   debug: (message) => log.debug("scriptLoader", message),
@@ -110,7 +146,7 @@ const hooks: ScriptCacheHooks = {
  * @returns 脚本源码文本
  */
 export async function getScriptCode(url: string, options: ScriptCacheOptions = {}): Promise<string> {
-  return getScriptCodeCore(url, options, cacheStore(), hooks);
+  return getScriptCodeCore(url, options, await readyStore(), hooks);
 }
 
 /**
@@ -172,22 +208,22 @@ export async function preloadScript(url: string, options: ScriptCacheOptions = {
 /** 清理脚本缓存：不传 prefix 清全部；传 url 前缀只清该前缀的条目 */
 export async function clearScriptCache(prefix?: string): Promise<void> {
   moduleCache.clear();
-  await clearScriptCacheCore(cacheStore(), prefix, hooks);
+  await clearScriptCacheCore(await readyStore(), prefix, hooks);
 }
 
 /** 列出脚本缓存条目（不含代码正文，供设置页 / 状态面板展示） */
 export async function listScriptCache(): Promise<Array<Omit<CachedScript, "code"> & { bytes: number }>> {
-  return listScriptCacheCore(cacheStore());
+  return listScriptCacheCore(await readyStore());
 }
 
 /** 读取脚本缓存统计（条目数 / 过期数 / 总字节 / 时间范围 / hash 覆盖） */
 export async function getScriptCacheStats(): Promise<ScriptCacheStats> {
-  return getScriptCacheStatsCore(cacheStore());
+  return getScriptCacheStatsCore(await readyStore());
 }
 
 /** 删除单条脚本缓存，并evict同键模块 Promise */
 export async function removeScriptCache(url: string, options: ScriptCacheOptions = {}): Promise<boolean> {
-  const removed = await removeScriptCacheCore(url, cacheStore(), options.version, options.allowCrossOrigin);
+  const removed = await removeScriptCacheCore(url, await readyStore(), options.version, options.allowCrossOrigin);
   moduleCache.delete(moduleCacheKey(url, options));
   return removed;
 }

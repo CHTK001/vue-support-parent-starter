@@ -329,7 +329,7 @@ const topUrlList = computed<RestfulTopUrl[]>(() => {
     <!-- ===== 诊断 Tab ===== -->
     <nav class="srv-nav">
       <div class="srv-nav__head">
-        <button class="srv-nav__list" role="tablist">
+        <div class="srv-nav__list" role="tablist">
           <template v-for="t in tabItems" :key="t.key">
             <button class="srv-nav__item" :class="{ 'is-active': activeTab === t.key }"
                     :role="activeTab === t.key ? 'tab' : undefined"
@@ -339,7 +339,7 @@ const topUrlList = computed<RestfulTopUrl[]>(() => {
               <span class="srv-nav__name">{{ t.label }}</span>
             </button>
           </template>
-        </button>
+        </div>
       </div>
     </nav>
 

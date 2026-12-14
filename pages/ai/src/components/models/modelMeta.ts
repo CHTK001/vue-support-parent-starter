@@ -239,6 +239,11 @@ export function mapProviderModel(provider: any, m: any) {
     inputKinds: traits.inputCapabilities,
     outputKinds: traits.outputCapabilities,
     latencyMs,
+    // safetensors 就绪口径透传：available/external/supported 任一为真即视为可运行，
+    // 全缺失/为假时弹框显示「未就绪」（当前 qwen-svg 权重未发布即走此路）。
+    available: m?.available,
+    external: m?.external,
+    supported: m?.supported,
     ...meta,
   }
 }

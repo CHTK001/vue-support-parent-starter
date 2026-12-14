@@ -111,11 +111,6 @@ const platformTabs = [
 ]
 
 const windowsAgentCommands = generateWindowsAgentCommands()
-const sourceHref = computed(() =>
-  platform.value === 'windows'
-    ? 'https://learn.microsoft.com/en-us/windows-server/administration/openssh/openssh_keymanagement'
-    : 'https://man.openbsd.org/ssh-keygen',
-)
 </script>
 
 <template>
@@ -209,10 +204,6 @@ const sourceHref = computed(() =>
                 <pre dir="ltr" class="sg-codeblock sg-codeblock--setup"><code>{{ setup }}</code></pre>
               </div>
             </template>
-
-            <a :href="sourceHref" target="_blank" rel="noopener noreferrer" class="sg-link sg-support">
-              {{ zh.commandUx.source }}
-            </a>
           </div>
         </template>
       </ReTab>

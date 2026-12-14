@@ -185,6 +185,26 @@
               </div>
             </div>
 
+            <!-- 主题皮肤：默认 / 春节（与明暗正交，默认皮肤为系统默认、零装饰） -->
+            <div class="config-section">
+              <div class="section-header">
+                <el-icon :size="18" class="section-icon"><Star /></el-icon>
+                <span class="section-title">{{ t("themeConfig.sections.themeSkin") }}</span>
+              </div>
+
+              <div class="section-card">
+                <ReTab
+                  :tabs="themeSkinTabs"
+                  :model-value="themeSkin"
+                  variant="capsule"
+                  nav-only
+                  class="theme-skin-tabs"
+                  @update:model-value="(val: string) => changeThemeSkin(val as 'default' | 'spring-festival')"
+                />
+                <p class="skin-hint">{{ t("themeConfig.sections.skinDefHint") }}</p>
+              </div>
+            </div>
+
             <!-- 主题颜色选择器 -->
             <div class="config-section">
               <div class="section-header">
@@ -916,7 +936,7 @@ import ReSettingPerformance from "./components/ReSettingPerformance.vue";
 import { isHeaderFlagKey } from "../Header/components/headerKeys";
 import { TAB_MIN_WIDTH_RANGE, useTabsBarSettings } from "../Tabs/tabsSettings";
 import { sectionsForTab, resolveSectionComponent } from "./registry";
- import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight, InfoFilled } from "@element-plus/icons-vue";
+ import { ArrowDown, Delete, Plus, Clock, Files, Download, Upload, Sunny, Moon, Star, Present, Check, Bell, Operation, HomeFilled, Connection, Loading, RefreshRight, InfoFilled } from "@element-plus/icons-vue";
 const { t } = useI18n();
 const globalStore = useGlobalStore();
 const appConfig = getConfig();
@@ -949,7 +969,7 @@ const configTabs: ReTabItem[] = [
   { name: "advanced", label: t("themeConfig.tabs.advanced"), icon: "Setting" },
 ];
 
-const { changeThemeColor, changeGreyOrWeak, changeThemeMode } = useTheme();
+const { changeThemeColor, changeGreyOrWeak, changeThemeMode, changeThemeSkin } = useTheme();
 const {
    layout,
    isCollapse,
@@ -964,6 +984,7 @@ const {
    isHeaderShown,
    isTabsShown,
    themeMode,
+   themeSkin,
    isDark
  } = storeToRefs(globalStore);
 
@@ -1055,6 +1076,12 @@ const themeModeTabs = computed<ReTabItem[]>(() => [
   { name: "light", label: t("themeConfig.themeModeTabs.light"), icon: "Sunny" },
   { name: "dark", label: t("themeConfig.themeModeTabs.dark"), icon: "Moon" },
   { name: "auto", label: t("themeConfig.themeModeTabs.auto"), icon: "Monitor" },
+]);
+
+// 主题皮肤选项（默认 / 春节）→ 胶囊式分段控件；默认皮肤为系统默认、零装饰
+const themeSkinTabs = computed<ReTabItem[]>(() => [
+  { name: "default", label: t("themeConfig.themeSkinTabs.default"), icon: "Star" },
+  { name: "spring-festival", label: t("themeConfig.themeSkinTabs.springFestival"), icon: "Present" },
 ]);
 
 /** 路由动画选项：悬停时由选项内的微型预览循环演示，不改变当前选择。 */
@@ -1442,6 +1469,7 @@ function currentGlobalPreference(): PlainRecord {
   return {
     themeColor: globalStore.themeColor,
     themeMode: globalStore.themeMode,
+    themeSkin: globalStore.themeSkin,
     layout: globalStore.layout,
     loginStyle: globalStore.loginStyle,
     transition: globalStore.transition,
@@ -1511,6 +1539,7 @@ function applyGlobalPreference(value: unknown): void {
   const setters: Array<[string, unknown]> = [
     ["themeColor", typeof g.themeColor === "string" ? g.themeColor : undefined],
     ["themeMode", ["light", "dark", "auto"].includes(String(g.themeMode)) ? g.themeMode : undefined],
+    ["themeSkin", ["default", "spring-festival"].includes(String(g.themeSkin)) ? g.themeSkin : "default"],
     ["layout", typeof g.layout === "string" ? g.layout : undefined],
     ["loginStyle", typeof g.loginStyle === "string" ? g.loginStyle : undefined],
     ["transition", typeof g.transition === "string" ? g.transition : undefined],
@@ -2100,6 +2129,38 @@ html.dark .theme-mode-tabs {
   :deep(.re-tab-capsule__item.is-active .re-tab-capsule__icon) {
     color: #6db4ff;
   }
+}
+
+/* 主题皮肤页签：与主题模式同款胶囊，选中春节时叠一圈金环暗示节日装饰 */
+.theme-skin-tabs {
+  width: 100%;
+
+  :deep(.re-tab-capsule__nav) {
+    padding: 3px;
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 12px;
+  }
+
+  :deep(.re-tab-capsule__item) {
+    padding: 6px 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+
+    &.is-active {
+      background: var(--el-bg-color);
+      border-color: var(--el-color-primary);
+      color: var(--el-color-primary);
+      box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+    }
+  }
+}
+
+.skin-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
 }
 
 /** 自定义颜色区域：左预览方块 + 中文字 + 右亮度/深浅滑条 */

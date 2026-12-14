@@ -71,6 +71,7 @@ export function authLabelOf(type: string | null | undefined): string {
   switch (normAuth(type)) {
     case "PASSWORD": return "密码登录";
     case "PUBLIC_KEY": return "公钥登录";
+    case "SSH_AGENT": return "ssh-agent";
     case "NONE": return "免密登录";
     case "MAILBOX": return "邮箱账号";
     case "TOKEN": return "Token";
@@ -100,6 +101,7 @@ export function authToneOf(type: string | null | undefined): string {
   switch (normAuth(type)) {
     case "PASSWORD": return "a-info";
     case "PUBLIC_KEY": return "a-warn";
+    case "SSH_AGENT": return "a-warn";
     case "NONE": return "a-ok";
     case "MAILBOX": return "a-ok";
     case "TOKEN":
@@ -112,7 +114,7 @@ export function authToneOf(type: string | null | undefined): string {
 export function authGroupOf(type: string | null | undefined): "password" | "key" | "generic" {
   const t = normAuth(type);
   if (t === "PASSWORD" || t === "NONE") return "password";
-  if (t === "PUBLIC_KEY") return "key";
+  if (t === "PUBLIC_KEY" || t === "SSH_AGENT") return "key";
   return "generic";
 }
 

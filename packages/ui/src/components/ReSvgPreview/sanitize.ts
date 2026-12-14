@@ -42,7 +42,7 @@ let domPurifyPromise: Promise<any> | null = null;
 
 function loadDomPurify(): Promise<any> {
   if (!domPurifyPromise) {
-    domPurifyPromise = import("dompurify").then((m) => (m as any).default ?? m);
+    domPurifyPromise = import("dompurify").then((m: any) => m?.default ?? m);
   }
   return domPurifyPromise;
 }
@@ -55,8 +55,8 @@ export async function sanitizeSvgDom(svg: string): Promise<string> {
   if (!svg) return "";
   if (typeof window === "undefined" || typeof document === "undefined") return svg;
   try {
-    const DOMPurify = await loadDomPurify();
-    const cleaned = DOMPurify.sanitize(svg, {
+    const DOMPurify: any = await loadDomPurify();
+    const cleaned: string = DOMPurify.sanitize(svg, {
       USE_PROFILES: { svg: true, svgFilters: true },
       FORBID_TAGS: ["script", "foreignObject", "iframe", "object", "embed", "link", "meta"],
       FORBID_ATTR: ["onload", "onclick", "href", "xlink:href", "src"],

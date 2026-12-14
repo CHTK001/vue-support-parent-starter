@@ -408,6 +408,8 @@ export default {
     sections: {
       userConfig: "用户配置",
       themeMode: "主题模式",
+      themeSkin: "主题皮肤",
+      skinDefHint: "默认皮肤不带任何装饰；皮肤只叠加节日装饰，不改变明亮/黑暗/跟随系统。",
       themeColor: "主题颜色",
       colorStatus: "颜色状态",
       layoutStyle: "布局样式",
@@ -452,6 +454,10 @@ export default {
       light: "明亮",
       dark: "黑暗",
       auto: "自动",
+    },
+    themeSkinTabs: {
+      default: "默认",
+      springFestival: "春节",
     },
     msgStatus: {
       success: "成功",

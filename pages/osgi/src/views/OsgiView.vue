@@ -3148,8 +3148,6 @@ onBeforeUnmount(() => {
           ></div>
         </section>
 
-        </div>
-
       </section>
 
       <!-- ============ 右舱：操作日志 / 服务总线（标签页切换，可整体折叠） ============ -->
@@ -3336,6 +3334,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
+          </div>
           <!-- 部署与诊断标签页：左舱趋势/统计/桥接/拒绝/运维/车辆段整块归口 -->
           <div v-else-if="rightTabName === 'depot'" class="cr-depot-panel">
         <div class="cr-section cr-trend">
@@ -3564,8 +3563,8 @@ onBeforeUnmount(() => {
                 @click="removeJar(jar)"
               />
             </li>
-
-          </div>
+          </ul>
+        </div>
           </div>
           <!-- 模块清单标签页：原中舱底部工具栏/批量条/表头/清单/状态带整块归口 -->
           <div v-else-if="rightTabName === 'registry'" class="cr-registry-panel">
@@ -3766,7 +3765,7 @@ onBeforeUnmount(() => {
             :aria-label="`${stateText(s.state)} ${s.count} 个，点击筛选`"
             @click="pickStrip(s.state)"
           ></button>
-
+        </div>
           </div>
         </template>
       </aside>

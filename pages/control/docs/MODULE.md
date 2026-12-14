@@ -26,7 +26,7 @@
 
 ## 4. 任务：已完成
 
-- ~~远程控制页面本地增强（ReInput 迁移、会话行方形按钮、切屏确认、连接质量读数、全屏、断线退避重连、页签漫游）~~（2026-12-14，证据：`ScControl.vue` 落盘，BOM=0/REPLACEMENT=0；真实浏览器验收受后端 404 与 vite dev 白屏阻塞，见 §6）
+- ~~远程控制页面本地增强（ReInput 迁移、会话行方形按钮、切屏确认、连接质量读数、全屏、断线退避重连、页签漫游）~~（2026-12-14，证据：`ScControl.vue` 落盘，BOM=0/REPLACEMENT=0，定向 `vue-tsc -p pages/control/tsconfig.json` 于 `temp/control-typecheck8.log` 复跑：TOTAL=5（ReInput×2、ReTable×2、ReSliderVerify×1 既有错）、CONTROL=0；真实浏览器验收受后端 404 与 vite dev 白屏阻塞，见 §6）
 
 ## 5. 任务：进行中
 
@@ -42,4 +42,4 @@
 - 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
 - 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。
 - 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌。
-- 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连的本地实现；真实链路仍待后端挂载后浏览器复验，模块矩阵中未实测项不得提前标支持。
+- 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连（含失败终态与定时防重入）的本地实现；真实链路仍待后端挂载后浏览器复验，模块矩阵中未实测项不得提前标支持。定向类型检查已实测归零（`temp/control-typecheck8.log`：TOTAL=5 既有错、CONTROL=0）；`ScControl.vue` 与本文件当前仍为工作区未提交改动。

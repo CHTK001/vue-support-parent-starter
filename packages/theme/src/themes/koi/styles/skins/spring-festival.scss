@@ -23,7 +23,7 @@ html.skin-spring-festival {
   --season-paper: #fdf6ec;
   --season-deco-opacity: 1;
 
-  .dark & {
+  &.dark {
     --season-accent: #c93a2c;
     --season-accent-strong: #a02c1e;
     --season-accent-soft: #3a2418;
@@ -67,11 +67,17 @@ html.skin-spring-festival .dark .layout-tabs-bar__item.is-active {
 
 /* 当前页签右上角挂金币「福」：用 ::after 画圆 + 内容字，伪元素即可，
    不插入真实 DOM、不改页签宽度计算、不拦截关闭按钮点击。 */
+html.skin-spring-festival .layout-tabs-bar__item.is-active {
+  /* 福字角挂在标题的右上缘：右内边距让开标题与右缘，避免盖住标题尾字；
+     关闭按钮在标签外侧绝对定位，不与本角挂相撞。 */
+  padding-right: 26px !important;
+}
+
 html.skin-spring-festival .layout-tabs-bar__item.is-active::after {
   content: "福";
   position: absolute;
   top: -4px;
-  right: -4px;
+  right: 2px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -101,13 +107,31 @@ html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text) {
   box-shadow: inset 0 0 0 1px var(--season-gold);
 }
 
-/* ---------- 内容区装饰层（.season-deco，由 LayoutMain 在皮肤激活时挂载） ---------- */
+/* ---------- 内容区装饰层（.season-deco，由 LayoutMain 在皮肤激活时挂载） ----------
+   定位落在内容区（页签栏之下、侧栏右侧）：挂载点在 Main 内，
+   用 fixed + 内容区左偏量避开侧栏；高度从顶栏+页签栏之下起，
+   飘雪只在内容区可见，不盖侧栏与页签。 */
 .season-deco {
   position: fixed;
-  inset: 0;
+  top: 96px;
+  right: 0;
+  bottom: 0;
+  left: 220px;
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
+}
+
+/* 内容区底部暖金光晕（低透明 radial，深浅两态同规则） */
+.season-deco::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+  background: radial-gradient(ellipse 70% 100% at 50% 100%, var(--season-gold) 0%, transparent 70%);
+  opacity: 0.10;
 }
 
 /* 剪纸花边：内容区顶部的细金线花纹带 */
@@ -132,8 +156,8 @@ html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text) {
   transform-origin: top center;
 }
 
-.season-deco__lantern--left { left: 168px; }
-.season-deco__lantern--right { right: 108px; animation-delay: -2.4s; }
+.season-deco__lantern--left { left: 24px; }
+.season-deco__lantern--right { right: 24px; animation-delay: -2.4s; }
 
 @keyframes season-sway {
   0%, 100% { transform: rotate(-2.2deg); }
@@ -143,7 +167,7 @@ html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text) {
 /* 梅枝：内容区右上角斜枝（纯装饰 SVG 内联于组件模板，本处只定盒与透明度） */
 .season-deco__blossom {
   position: absolute;
-  top: 96px;
+  top: 52px;
   right: 14px;
   width: 120px;
   opacity: 0.65;
@@ -165,7 +189,7 @@ html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text) {
 /* 飘落金屑：3 层背景粒子随风下飘（纯 CSS，无 JS 定时器） */
 .season-deco__snow {
   position: absolute;
-  inset: -10% 0 0;
+  inset: 0;
   background-image:
     radial-gradient(circle, var(--season-gold) 1.2px, transparent 1.8px),
     radial-gradient(circle, var(--season-accent) 1px, transparent 1.6px),

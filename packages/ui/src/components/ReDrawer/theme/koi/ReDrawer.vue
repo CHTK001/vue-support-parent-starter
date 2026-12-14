@@ -134,7 +134,14 @@ function saveStoredDrawerSize(): void {
 }
 
 watch(visible, (open) => {
-  if (open) readStoredDrawerSize();
+  if (open) {
+    readStoredDrawerSize();
+  } else if (windowStoreKey.value) {
+    // 关闭时把当前宽度落盘：业务在开着时改了 size，重开仍按上次的宽度
+    const parsed = parseFloat(String(props.size));
+    if (Number.isFinite(parsed) && parsed > 0) storedDrawerSize.value = parsed;
+    saveStoredDrawerSize();
+  }
 }, { immediate: true });
 
 /** 多实例置顶：开启后才由本抽屉管理层级 */

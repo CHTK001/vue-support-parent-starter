@@ -21,19 +21,11 @@
           <!-- 隐私显示开关（口径同人脸底库：默认关闭 = 全部不预览；人员照片同属敏感个人信息） -->
           <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人员照片显示" />
           <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
-          <button type="button" class="il-btn" :disabled="loading" @click="load">
-            <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
-          </button>
-          <button type="button" class="il-btn" :disabled="loading || !filtered.length"
-            title="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">
-            <el-icon class="il-ico"><Download /></el-icon><span>导出 CSV</span>
-          </button>
-          <button v-if="!available" type="button" class="il-btn" @click="gotoModelConfig">
-            <el-icon class="il-ico"><Setting /></el-icon><span>配置模型</span>
-          </button>
-          <button type="button" class="il-btn il-btn--primary" :disabled="loading || !available" @click="openEnroll">
-            <el-icon class="il-ico"><Upload /></el-icon><span>登记入库</span>
-          </button>
+          <ReButton icon="Refresh" :disabled="loading" @click="load">刷新</ReButton>
+          <ReButton icon="Download" :disabled="loading || !filtered.length"
+            tip="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">导出 CSV</ReButton>
+          <ReButton v-if="!available" icon="Setting" @click="gotoModelConfig">配置模型</ReButton>
+          <ReButton type="primary" icon="Upload" :disabled="loading || !available" @click="openEnroll">登记入库</ReButton>
         </div>
       </template>
     </PageHeader>
@@ -46,20 +38,12 @@
       <div class="lib-tools">
         <ReSegmented v-model="showFacesModel" :options="SHOW_FACES_OPTIONS" size="small" aria-label="人员照片显示" />
         <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading" @click="load">
-          <el-icon class="il-ico"><Refresh /></el-icon><span>刷新</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm" :disabled="loading || !filtered.length"
-          title="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">
-          <el-icon class="il-ico"><Download /></el-icon><span>导出 CSV</span>
-        </button>
-        <button v-if="!available" type="button" class="il-btn il-btn--sm" @click="gotoModelConfig">
-          <el-icon class="il-ico"><Setting /></el-icon><span>配置模型</span>
-        </button>
-        <button type="button" class="il-btn il-btn--sm il-btn--primary" :disabled="loading || !available"
-          @click="openEnroll">
-          <el-icon class="il-ico"><Upload /></el-icon><span>登记入库</span>
-        </button>
+        <ReButton size="small" icon="Refresh" :disabled="loading" @click="load">刷新</ReButton>
+        <ReButton size="small" icon="Download" :disabled="loading || !filtered.length"
+          tip="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">导出 CSV</ReButton>
+        <ReButton v-if="!available" size="small" icon="Setting" @click="gotoModelConfig">配置模型</ReButton>
+        <ReButton size="small" type="primary" icon="Upload" :disabled="loading || !available"
+          @click="openEnroll">登记入库</ReButton>
       </div>
     </div>
 
@@ -210,7 +194,7 @@
             <el-icon :size="30"><Warning /></el-icon>
             <b>列表加载失败</b>
             <span>网络或服务暂时不可用；持续失败请查看服务端日志。</span>
-            <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
+            <ReButton type="primary" :disabled="loading" @click="load">重新加载</ReButton>
           </div>
           <ReEmpty v-else-if="!loading && filtered.length === 0" class="lib-empty"
             :description="(keyword.trim() || statFilter) ? '没有匹配的人员：换个关键词、或再点一次统计卡清掉筛选' : '还没有导入人员：点上方『登记入库』添加'" />
@@ -262,7 +246,7 @@
             <el-icon :size="30"><Warning /></el-icon>
             <b>列表加载失败</b>
             <span>网络或服务暂时不可用，请重试。</span>
-            <button type="button" class="il-btn il-btn--primary" :disabled="loading" @click="load">重新加载</button>
+            <ReButton type="primary" :disabled="loading" @click="load">重新加载</ReButton>
           </div>
           <ReEmpty v-else-if="!loading && filtered.length === 0"
             :description="(keyword.trim() || statFilter) ? '没有匹配的人员' : '还没有导入人员'" />
@@ -273,17 +257,11 @@
       <footer class="lib-batch" :class="{ 'is-visible': selected.size > 0 }">
         <span class="lib-batch-count">已选 {{ selected.size }} 条</span>
         <div class="lib-batch-actions">
-          <button type="button" class="il-btn" :disabled="busy" @click="clearSelection"><span>取消选择</span></button>
-          <button type="button" class="il-btn" :disabled="busy"
-            title="把勾选的条目移到另一个分组（新组登记成功后才删本组）" @click="openMoveSelected">
-            <el-icon class="il-ico"><Position /></el-icon><span>移动分组</span>
-          </button>
-          <button type="button" class="il-btn" :disabled="busy" title="只把勾选的条目导出为 CSV" @click="exportSelected">
-            <el-icon class="il-ico"><Download /></el-icon><span>导出选中</span>
-          </button>
-          <button type="button" class="il-btn il-btn--danger" :disabled="busy" @click="removeSelected">
-            <el-icon class="il-ico"><Delete /></el-icon><span>删除</span>
-          </button>
+          <ReButton :disabled="busy" @click="clearSelection">取消选择</ReButton>
+          <ReButton icon="Position" :disabled="busy"
+            tip="把勾选的条目移到另一个分组（新组登记成功后才删本组）" @click="openMoveSelected">移动分组</ReButton>
+          <ReButton icon="Download" :disabled="busy" tip="只把勾选的条目导出为 CSV" @click="exportSelected">导出选中</ReButton>
+          <ReButton type="danger" icon="Delete" :disabled="busy" @click="removeSelected">删除</ReButton>
         </div>
       </footer>
 
@@ -301,9 +279,9 @@
         </el-select>
         <el-progress v-if="moving" class="fl-batch-progress" :percentage="movePercent" :stroke-width="8" />
         <template #footer>
-          <button type="button" class="il-btn" @click="moveVisible = false"><span>取消</span></button>
-          <button type="button" class="il-btn il-btn--primary" :disabled="moving || !moveTarget.trim()"
-            @click="moveSelected"><span>开始移动</span></button>
+          <ReButton @click="moveVisible = false">取消</ReButton>
+          <ReButton type="primary" :disabled="moving || !moveTarget.trim()"
+            @click="moveSelected">开始移动</ReButton>
         </template>
       </ReDialog>
 
@@ -362,8 +340,8 @@
         </el-form>
       </div>
       <template #footer>
-        <button type="button" class="il-btn" :disabled="enrolling" @click="enrollVisible = false"><span>取消</span></button>
-        <button type="button" class="il-btn il-btn--primary" :disabled="enrolling" @click="submitEnroll"><span>登记</span></button>
+        <ReButton :disabled="enrolling" @click="enrollVisible = false">取消</ReButton>
+        <ReButton type="primary" :disabled="enrolling" @click="submitEnroll">登记</ReButton>
       </template>
     </ReDialog>
 
@@ -413,8 +391,8 @@
         </el-form>
       </div>
       <template #footer>
-        <button type="button" class="il-btn" :disabled="editSaving" @click="editVisible = false"><span>取消</span></button>
-        <button type="button" class="il-btn il-btn--primary" :disabled="editSaving" @click="submitEdit"><span>保存修改</span></button>
+        <ReButton :disabled="editSaving" @click="editVisible = false">取消</ReButton>
+        <ReButton type="primary" :disabled="editSaving" @click="submitEdit">保存修改</ReButton>
       </template>
     </ReDialog>
   </div>

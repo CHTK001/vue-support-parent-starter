@@ -246,6 +246,7 @@ const authMethods = [
   { label: "默认身份（绑定）", value: "IDENTITY" },
   { label: "账号密码", value: "PASSWORD" },
   { label: "SSH 私钥", value: "PUBLIC_KEY" },
+  { label: "ssh-agent", value: "SSH_AGENT" },
   { label: "免密登录", value: "NONE" },
 ];
 const collectModes = [
@@ -652,6 +653,13 @@ async function submitForm(): Promise<void> {
     form.value.serverHostPassword = null;
     form.value.serverHostPrivateKey = formPrivateKey.value || null;
     form.value.serverHostAuthType = null;
+  } else if (formAuthMethod.value === "SSH_AGENT") {
+    // ssh-agent 登录：私钥留在服务端所在机器的 agent 内不落库，
+    // 只提交类型标记与登录账号，后端创建 SSH_AGENT 身份（无密码/私钥）
+    form.value.serverHostAccount = formAccount.value || null;
+    form.value.serverHostPassword = null;
+    form.value.serverHostPrivateKey = null;
+    form.value.serverHostAuthType = "ssh_agent";
   } else if (formAuthMethod.value === "NONE") {
     // 免密登录：账号不再从地址推导，本机主机可由后端取平台运行账号，
     // 只提交类型标记，后端创建免密（NONE）身份
@@ -741,6 +749,9 @@ watch(() => props.modelValue, (v) => {
         .find(i => i.id === bindList[0]);
       if (firstBound && String(firstBound.serverIdentityAuthType ?? "").toUpperCase() === "NONE") {
         formAuthMethod.value = "NONE";
+        formAccount.value = firstBound.serverIdentityUsername ?? "";
+      } else if (firstBound && String(firstBound.serverIdentityAuthType ?? "").toUpperCase() === "SSH_AGENT") {
+        formAuthMethod.value = "SSH_AGENT";
         formAccount.value = firstBound.serverIdentityUsername ?? "";
       }
       // 本机：详情回填后仅在地址为空时用系统识别的网卡 IP 兜底。
@@ -881,6 +892,14 @@ watch(() => props.modelValue, (v) => {
           </ReFormItem>
           <ReFormItem label="私钥" class="col-span-2">
             <ReInput v-model="formPrivateKey" type="textarea" :rows="3" placeholder="粘贴 PEM 格式私钥内容（OpenSSH 免密登录用）" style="width:100%" />
+          </ReFormItem>
+        </template>
+        <template v-if="formAuthMethod === 'SSH_AGENT'">
+          <ReFormItem label="登录账号">
+            <ReInput v-model="formAccount" :placeholder="accountPlaceholder" style="width:100%" />
+          </ReFormItem>
+          <ReFormItem label="ssh-agent 说明" class="col-span-2">
+            <ReText type="info">经服务端所在机器的 ssh-agent（<code>SSH_AUTH_SOCK</code>）做公钥认证，私钥不出 agent、不落库；请先在服务端执行 <code>ssh-add</code> 加载身份，agent 未启动或无身份时连接会明确报错。Windows 原生 OpenSSH 的命名管道不受支持，请改用私钥或在 WSL 里起 agent。</ReText>
           </ReFormItem>
         </template>
         <template v-if="formAuthMethod === 'NONE'">

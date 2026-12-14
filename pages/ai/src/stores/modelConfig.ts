@@ -288,14 +288,29 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
     if (!force && loaded.value) return
     if (inflight) return inflight
     inflight = (async () => {
-      const [faceItems, imageItems, colorizeItems, asrItems, ttsItems, ocrItems] = await Promise.all([
-        fetchMerged('face'),
-        fetchMerged('image_search'),
-        fetchMerged('image'),
-        fetchMerged('asr'),
-        fetchMerged('tts'),
-        fetchMerged('ocr'),
-      ])
+      let faceItems: MergedSettingItem[]
+      let imageItems: MergedSettingItem[]
+      let colorizeItems: MergedSettingItem[]
+      let asrItems: MergedSettingItem[]
+      let ttsItems: MergedSettingItem[]
+      let ocrItems: MergedSettingItem[]
+      try {
+        ;[faceItems, imageItems, colorizeItems, asrItems, ttsItems, ocrItems] = await Promise.all([
+          fetchMerged('face'),
+          fetchMerged('image_search'),
+          fetchMerged('image'),
+          fetchMerged('asr'),
+          fetchMerged('tts'),
+          fetchMerged('ocr'),
+        ])
+      } catch (e) {
+        // 瞬断保留上次真值：不清空已就绪的 modelConfig，只显式标记读取失败。
+        // 首次读取就失败时 loaded 仍为 false，页面按「加载中/读取失败」展示，不渲成未配置假空态。
+        loadError.value = true
+        console.warn('加载模型合并视图失败，保留上次真值:', e)
+        return
+      }
+      loadError.value = false
       applyFace(faceItems)
       applyImage(imageItems)
       applyColorize(colorizeItems)
@@ -325,6 +340,7 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
 
   return {
     loaded,
+    loadError,
     faceReady,
     faceModelsError,
     imageReady,

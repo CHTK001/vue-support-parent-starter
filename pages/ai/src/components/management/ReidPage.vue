@@ -50,7 +50,11 @@
 
           <!-- 图片 + 检测框叠加层 -->
           <div v-else class="reid-canvas" :class="{ 'is-busy': busy }">
-            <img :src="previewUrl" class="reid-img" alt="待观测画面" />
+            <div v-if="previewBroken" class="reid-preview-broken" role="status">
+              <el-icon :size="28"><Warning /></el-icon>
+              <span>预览加载失败，请更换图片后重试</span>
+            </div>
+            <img v-else :src="previewUrl" class="reid-img" alt="待观测画面" @error="previewBroken = true" @load="previewBroken = false" />
 
             <!--
               叠加层与图片用同一 viewBox + 同一 preserveAspectRatio，
@@ -215,11 +219,12 @@
           </button>
         </nav>
 
-        <!-- 记录筛选（全部页签）：关键词 + 跨镜，与分组共同收窄右栏 -->
-        <div v-if="activeTab === 'all'" class="reid-filters">
-          <el-input v-model="recordKeyword" placeholder="按姓名 / 摄像头 / 记录名筛选" clearable class="reid-filter-keyword">
+        <!-- 记录筛选：两页签常驻；命中页签展示说明但不改变命中结果口径 -->
+        <div class="reid-filters">
+          <el-input v-if="activeTab === 'all'" v-model="recordKeyword" placeholder="按姓名 / 摄像头 / 记录名筛选" clearable class="reid-filter-keyword">
             <template #prefix><el-icon><Search /></el-icon></template>
           </el-input>
+          <span v-else class="reid-filter-hit-hint">命中页签只显示本次检索结果；切回「全部」可按关键词筛选底库记录</span>
           <ReSegmented v-model="crossFilter" :options="MODE_FILTER_OPTIONS" aria-label="跨镜筛选" />
         </div>
 
@@ -401,6 +406,8 @@ const activeTab = ref("all");
 
 /** 图片预览地址。 */
 const previewUrl = ref("");
+/** 预览图加载失败：blob 失效/解码失败时舞台不再空白误判为未检出。 */
+const previewBroken = ref(false);
 
 /** 图片原始尺寸（叠框 viewBox 用）。 */
 const natural = ref({ w: 0, h: 0 });
@@ -800,6 +807,7 @@ function onStagePicked(files: File[]) {
 /** 选图后的收尾：清上帧结果、建预览、取原图尺寸（叠框几何依赖它）。 */
 function setStageFile(file: File) {
   lastFile.value = file;
+  previewBroken.value = false;
   faces.value = [];
   faceResults.value = [];
   observeResult.value = null;
@@ -1274,6 +1282,21 @@ onUnmounted(() => {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.reid-preview-broken {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--reid-muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 24px;
+  box-sizing: border-box;
 }
 
 .reid-overlay {
@@ -1754,6 +1777,14 @@ onUnmounted(() => {
 .reid-filter-keyword {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+.reid-filter-hit-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--reid-muted);
 }
 
 /* 首载骨架：与真实卡片同盒形（独立类名，不冒充真卡） */

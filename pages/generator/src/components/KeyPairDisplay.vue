@@ -257,20 +257,6 @@ onMounted(focusHeadingOnMobile)
         <li>
           <p class="sg-next-step-title">{{ zh.workflow.installTitle }}</p>
           <p class="sg-support sg-muted sg-next-hint">{{ zh.workflow.installHint }}</p>
-          <div class="sg-next-links">
-            <a
-              href="https://docs.github.com/en/authentication/connecting-to-github-with-ssh"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="sg-link"
-            >{{ zh.workflow.githubDocs }}</a>
-            <a
-              href="https://docs.gitlab.com/user/ssh/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="sg-link"
-            >{{ zh.workflow.gitlabDocs }}</a>
-          </div>
         </li>
         <li>
           <p class="sg-next-step-title">{{ zh.workflow.testTitle }}</p>

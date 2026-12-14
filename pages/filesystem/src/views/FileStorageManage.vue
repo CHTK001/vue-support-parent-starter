@@ -5248,7 +5248,7 @@ function onOfficeError(payload?: { noFallback?: boolean; reason?: string; channe
  * {@code + - 0 R F ?}：留着只会让按键「看起来有反应」却什么都不做，
  * 例如 R 在图片面板里是旋转、在父组件里曾被当成重置缩放，两边含义还不一致。</p>
  *
- * <p>只保留 Esc：退出全屏，或在图片态直接关掉弹层。</p>
+ * <p>保留 Esc：退出全屏，或在图片态直接关掉弹层；左右方向键切换同层可预览项（包内条目不参与）。</p>
  */
 function onPreviewKeydown(e: KeyboardEvent): void {
   const tag = (e.target as HTMLElement)?.tagName;
@@ -7596,7 +7596,7 @@ onUnmounted(() => {
             <span class="fs-preview__inner-path" :title="previewInnerPath">{{ previewInnerPath }}</span>
           </div>
           <div
-            v-else-if="!previewError && previewNavItems.length > 1 && previewNavIndex >= 0"
+            v-else-if="!previewError && !previewInnerPath && previewNavItems.length > 1 && previewNavIndex >= 0"
             class="fs-preview__nav-bar"
           >
             <ReButton layout="square" icon="ArrowLeft" tip="上一张" aria-label="上一张" :disabled="!previewHasPrev" @click="stepPreview(-1)" />
