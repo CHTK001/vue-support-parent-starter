@@ -88,14 +88,29 @@ function openDetail(row: Record<string, unknown>) {
   detailVisible.value = true;
 }
 
-/** 请求参数 JSON 美化（解析失败则原样展示） */
+/**
+ * 请求参数展示：美化 JSON，并对敏感键做防御性掩码。
+ *
+ * 后端自 2026-12-14 起在写入日志时已脱敏（logger 基类
+ * `AbstractLoggerPointcutAdvisor.maskSensitiveParams`），但存量历史行
+ * 仍可能带明文密码。按与后端同源的键片段（password/passwd/salt/totp/
+ * secret/credential/card/token）做展示层兜底：命中的字符串值只在
+ * 页面上换成 `***`，不回写任何数据。
+ */
+const SENSITIVE_PARAM_RE =
+  /("(?:[^"\\]|\\.)*(?:password|passwd|salt|totp|secret|credential|card|token)(?:[^"\\]|\\.)*"\s*:\s*)"(?:[^"\\]|\\.)*"/gi;
+
+function maskSensitiveParamsText(text: string): string {
+  return text.replace(SENSITIVE_PARAM_RE, '$1"***"');
+}
+
 function prettyParams(raw: unknown): string {
   if (!raw) return "-";
   const text = String(raw);
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    return maskSensitiveParamsText(JSON.stringify(JSON.parse(text), null, 2));
   } catch {
-    return text;
+    return maskSensitiveParamsText(text);
   }
 }
 
