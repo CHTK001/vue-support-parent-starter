@@ -167,18 +167,23 @@
                   <el-icon class="mr-1"><Search /></el-icon>查询录像
                 </ReButton>
               </div>
-              <el-table :data="recordFiles" size="small" max-height="220" class="mt-2" empty-text="没有录像文件，请先按时间窗查询">
-                <el-table-column prop="startTime" label="开始时间" min-width="160" />
-                <el-table-column prop="endTime" label="结束时间" min-width="160" />
-                <el-table-column label="大小" width="110">
-                  <template #default="{ row }">{{ formatRecordSize(row.size) }}</template>
-                </el-table-column>
-                <el-table-column label="操作" width="80" fixed="right">
-                  <template #default="{ row }">
-                    <ReButton link type="primary" :disabled="!playable" @click="playRecord(row)">回放</ReButton>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <ReTable
+                :data="recordFileRows"
+                :columns="recordFileColumns"
+                :pagination="false"
+                :toolbar="false"
+                :virtual-scroll="true"
+                :layout-table="{ fill: false, height: 220 }"
+                :settings="{ size: 'small' }"
+                class="mt-2"
+                table-id="device-detail-record-files"
+                empty-text="没有录像文件，请先按时间窗查询"
+              >
+                <template #col-size="{ row }">{{ formatRecordSize((row as unknown as RecordFileItem).size) }}</template>
+                <template #col-actions="{ row }">
+                  <ReButton layout="square" type="primary" icon="VideoPlay" tip="回放" :disabled="!playable" @click="playRecord(row as unknown as RecordFileItem)" />
+                </template>
+              </ReTable>
             </div>
           </div>
         </el-tab-pane>
@@ -215,31 +220,40 @@
               <ReButton size="small" type="primary" @click="openGateDialog()">新增车闸</ReButton>
             </div>
           </div>
-          <el-table v-loading="barrierLoading" :data="barriers" size="small" border>
-            <el-table-column prop="deviceBarrierGateName" label="车闸名称" min-width="140" />
-            <el-table-column label="方向" width="90">
-              <template #default="{ row }">{{ barrierDirectionText(row.deviceBarrierGateDirection) }}</template>
-            </el-table-column>
-            <el-table-column prop="deviceBarrierGateChannelNo" label="通道号" width="80" />
-            <el-table-column label="状态" width="90">
-              <template #default="{ row }">{{ gateStatusText(row.deviceBarrierGateStatus) }}</template>
-            </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right">
-              <template #default="{ row }">
-                <ReButton link type="primary" @click="openGateDialog(row)">编辑</ReButton>
-                <ReButton link type="danger" @click="removeGate(row)">删除</ReButton>
-              </template>
-            </el-table-column>
-          </el-table>
-          <div v-if="!barrierLoading && !barriers.length" class="ddp-barrier-empty">该设备暂无车闸点位</div>
+          <ReTable
+            :data="barrierRows"
+            :columns="barrierColumns"
+            :loading="barrierLoading"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 260 }"
+            :settings="{ border: true, size: 'small' }"
+            table-id="device-detail-barriers"
+            :empty-text="barrierLoading ? '正在加载车闸点位…' : '该设备暂无车闸点位'"
+          >
+            <template #col-direction="{ row }">{{ barrierDirectionText(String((row as Record<string, unknown>).deviceBarrierGateDirection ?? '')) }}</template>
+            <template #col-status="{ row }">{{ gateStatusText(String((row as Record<string, unknown>).deviceBarrierGateStatus ?? '')) }}</template>
+            <template #col-actions="{ row }">
+              <ReButton layout="square" type="primary" icon="EditPen" tip="编辑" @click="openGateDialog(row as Record<string, unknown>)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除" @click="removeGate(row as Record<string, unknown>)" />
+            </template>
+          </ReTable>
           <ReDivider content-position="left">该设备过车记录</ReDivider>
-          <el-table v-loading="barrierLoading" :data="barrierPasses" size="small" border>
-            <el-table-column prop="deviceVehiclePassPlateNo" label="车牌号" min-width="120" />
-            <el-table-column label="方向" width="80">
-              <template #default="{ row }">{{ passDirectionText(row.deviceVehiclePassDirection) }}</template>
-            </el-table-column>
-            <el-table-column prop="deviceVehiclePassTime" label="过车时间" min-width="170" />
-          </el-table>
+          <ReTable
+            :data="barrierPassRows"
+            :columns="barrierPassColumns"
+            :loading="barrierLoading"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 260 }"
+            :settings="{ border: true, size: 'small' }"
+            table-id="device-detail-barrier-passes"
+            empty-text="暂无过车记录"
+          >
+            <template #col-direction="{ row }">{{ passDirectionText(String((row as Record<string, unknown>).deviceVehiclePassDirection ?? '')) }}</template>
+          </ReTable>
         </el-tab-pane>
 
         <el-tab-pane label="事件" name="events">
@@ -406,6 +420,8 @@ import { ReRadioGroup, ReRadioButton, ReDescriptions, ReDescriptionsItem, ReOpti
 import ReButton from '@repo/ui/re-button'
 import ReTag from '@repo/ui/re-tag'
 import ReDatePicker from '@repo/ui/re-date-picker'
+import ReTable from '@repo/ui/re-table'
+import type { ReTableColumn } from '@repo/ui/re-table'
 
 const props = defineProps<{
   device: DeviceInfo | null
@@ -435,6 +451,41 @@ const barriers = ref<Record<string, any>[]>([])
 const barrierPasses = ref<Record<string, any>[]>([])
 /** 车闸加载中 */
 const barrierLoading = ref(false)
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份静态数据，不做分页截断） */
+const recordFileRows = computed<Array<Record<string, unknown>>>(
+  () => recordFiles.value as unknown as Array<Record<string, unknown>>
+)
+const barrierRows = computed<Array<Record<string, unknown>>>(
+  () => barriers.value as unknown as Array<Record<string, unknown>>
+)
+const barrierPassRows = computed<Array<Record<string, unknown>>>(
+  () => barrierPasses.value as unknown as Array<Record<string, unknown>>
+)
+
+/** 录像文件列定义与原 el-table 逐列对齐 */
+const recordFileColumns: ReTableColumn[] = [
+  { prop: 'startTime', label: '开始时间', minWidth: 160 },
+  { prop: 'endTime', label: '结束时间', minWidth: 160 },
+  { prop: 'size', label: '大小', slot: 'size', width: 110 },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 80, fixed: 'right' },
+]
+
+/** 车闸点位列定义与原 el-table 逐列对齐 */
+const barrierColumns: ReTableColumn[] = [
+  { prop: 'deviceBarrierGateName', label: '车闸名称', minWidth: 140 },
+  { prop: 'deviceBarrierGateDirection', label: '方向', slot: 'direction', width: 90 },
+  { prop: 'deviceBarrierGateChannelNo', label: '通道号', width: 80 },
+  { prop: 'deviceBarrierGateStatus', label: '状态', slot: 'status', width: 90 },
+  { prop: 'actions', label: '操作', slot: 'actions', width: 120, fixed: 'right' },
+]
+
+/** 过车记录列定义与原 el-table 逐列对齐 */
+const barrierPassColumns: ReTableColumn[] = [
+  { prop: 'deviceVehiclePassPlateNo', label: '车牌号', minWidth: 120 },
+  { prop: 'deviceVehiclePassDirection', label: '方向', slot: 'direction', width: 80 },
+  { prop: 'deviceVehiclePassTime', label: '过车时间', minWidth: 170 },
+]
 /** 车闸编辑弹窗是否可见 */
 const gateDialogVisible = ref(false)
 /** 车闸保存中 */
