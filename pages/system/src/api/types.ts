@@ -411,6 +411,18 @@ export interface OnlineUser {
   loginDays?: OnlineLoginDay[];
 }
 
+/** 在线用户列表返回（样本 + 未截断总数 + 截断/历史可用标记） */
+export interface OnlineListResult {
+  /** 本页返回的在线会话（样本口径） */
+  users?: OnlineUser[];
+  /** 在线会话总数（未截断口径，取数失败时由后端走错误返回） */
+  total?: number | null;
+  /** 样本是否被上限截断 */
+  truncated?: boolean;
+  /** 登录历史是否已补齐；false 时近 30 天统计应明示不可用 */
+  loginActivityReady?: boolean;
+}
+
 /* ================== 系统设置 ================== */
 
 /** 系统设置（编辑/新增） */

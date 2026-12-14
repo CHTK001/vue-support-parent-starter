@@ -141,6 +141,7 @@ export default createVite({
     // APM 观测台：卡片贡献从这里进（业务以 "@pages/apm/src/..." 深导入，
     // 与 monitor 应用同口径；包 exports 的 "./*" 不会给 src 前缀让路）。
     "@pages/apm": "pages/apm",
+    "@pages/attendance": "pages/attendance",
   },
   server: {
     port: 8096,

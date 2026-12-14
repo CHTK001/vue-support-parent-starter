@@ -30,6 +30,9 @@ export default {
     javaVersion: '后端未以 Java 预览特性启动，请在启动参数中加入 --enable-preview 后重试',
     serverError: '服务器出错，请稍后重试或联系管理员',
     checking: '检测中…',
+    checkingDesc: '正在检测 RAG 配置，稍后会显示结果。',
+    failedTitle: '检测失败',
+    failedDesc: '暂时无法确认 RAG 是否可用。请稍后重试；在此之前不会把未配置信息当作真实结论。',
     // 语义能力：与「配置齐不齐」分开。占位引擎能建库、能传文档，但检索恒定 0 命中。
     semanticCheck: '语义能力',
     semanticUnavailable: '当前 embedding 引擎不具备语义能力，检索结果会恒为空。',

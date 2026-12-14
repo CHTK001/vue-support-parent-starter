@@ -64,15 +64,15 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）~~（2026-12-14，证据：定向 vue-tsc 触碰文件零新增错误、编码 `BOM=0/NOT_UTF8=0/FFFD=0`、新构建浏览器三态真点 21/21 PASS（默认 4/4、春节明亮 9/9、春节黑暗 5/5、明暗回切+还原 2/2，主按钮工作台无样本记跳过），报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`，截图 `shots/01-04`）
 
 ## 5. 任务：进行中
 
-- 新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）（2026-12-14 开始；进展：store `themeSkin` 默认 `default`、`useTheme` 落 `html.skin-spring-festival` 类并滤入监听、tokens.css 补 `--season-*`、新增 `skins/spring-festival.scss` 与 `SeasonDeco` 装饰层、ThemeConfig 皮肤段 + 中英字典 + 导入导出均已落盘，编码 `BOM=0/NOT_UTF8=0/FFFD=0`、定向 vue-tsc 触碰文件零新增错误；上一轮浏览器探针 5/21 的失败是 8848 跑旧 preview 构建（store 无 `themeSkin` 字段、`#app.__vue_app__` 未水合），非皮肤逻辑缺陷——探针已修水合等待与空串口径；当前阻塞：无构建席位空位（heavy 队列排队中，票 #38 等唤醒后 claim 构建并复跑，删线进 §4 需带新构建三态截图证据））
+- 扩展春节皮肤覆盖面：整页签标签换装（激活/非激活/悬停/关闭钮）、顶部头像金环、主按钮三态（实心/描边/文字）（2026-12-14 开始；进展：三项样式已落码并 scoped 于 `html.skin-spring-festival`，皮肤套件本体已收敛到通用框架层 `src/styles/skins/spring-festival.scss`（koi 仅转发 `@use`），探针断言已补至整签/头像/按钮同源口径，编码 `BOM=0/NOT_UTF8=0/FFFD=0`；阻塞/下一步：194 后端 8082 不通（`/ms/server/host` 000、登录 502），待后端恢复 200 后同命令重起预览复跑三态并留新截图；默认皮肤保持现状不回退）
+
 - 补齐亮色 `--bg-subtle` 令牌（2026-12-14 开始，阻塞/下一步：已在 tokens.css 亮色块补 `--bg-subtle: #f4f4f5` 与业务页原 fallback 等价，待消费方（filesystem 页 fallback 清零已落盘）过类型检查与浏览器明暗验收后移 §4）
 - 顶栏大屏入口与弹出层生产级浏览器验收（2026-12-14 开始；当前阻塞：8082 启动失败/登录链路不稳定、8848 预构建哈希漂移；下一步：8082 单次稳定就绪后重跑 `accept-final.mjs` 并归档截图）
 - 顶栏 codec 徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且 tooltip 无未同步说明；下一步：登录态同步成功/失败两态对照后定版）
-- 功能矩阵与 SPI 矩阵待扫描填充（原因：文档新建；前置：扫端点/入口与 SPI 索引后逐行填依据）
-
 ## 6. 任务：未完成
 
 - 暂无
@@ -82,4 +82,4 @@
 - 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 皮肤同步）、`src/themes/koi/styles/skins/spring-festival.scss`（春节皮肤装饰套件）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（装饰层挂载）
 - 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`）与明暗正交，默认 `default` 零装饰，皮肤只叠装饰套件不改 light/dark/auto 解析；装饰色只经 `--season-*` 令牌
 - 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致
-- 最近一次大任务结论：2026-12-14 新增主题皮肤体系（默认 + 春节 A 雅致克制，代码与配置面板已落盘，浏览器明暗两态验收待 8848 就绪）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）
+- 最近一次大任务结论：2026-12-14 新增主题皮肤体系（默认 + 春节 A 雅致克制，代码与配置面板已落盘，新构建浏览器三态真点 21/21 通过，报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）

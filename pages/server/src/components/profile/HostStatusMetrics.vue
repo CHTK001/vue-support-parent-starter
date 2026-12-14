@@ -334,13 +334,15 @@ const topLabel = computed(() => (active.value === "cpu" ? "占用最高" : "使�
   z-index: 3000;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
   box-shadow: var(--shadow-lg);
   color: var(--text-secondary);
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
 }
 .hsm-pop__head {
   display: flex;
@@ -363,7 +365,7 @@ const topLabel = computed(() => (active.value === "cpu" ? "占用最高" : "使�
   gap: var(--space-2);
 }
 .hsm-pop__big b {
-  font-size: 34px;
+  font-size: 28px;
   font-weight: 650;
   line-height: 1;
   color: var(--text-primary);
@@ -375,8 +377,9 @@ const topLabel = computed(() => (active.value === "cpu" ? "占用最高" : "使�
 .hsm-spark {
   flex: 1 1 auto;
   min-width: 60px;
-  height: 34px;
+  height: 44px;
   color: var(--metric-cpu);
+  overflow: visible;
 }
 .hsm-pop__facts {
   display: flex;

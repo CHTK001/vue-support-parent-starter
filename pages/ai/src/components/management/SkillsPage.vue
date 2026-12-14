@@ -27,30 +27,30 @@
         <div v-for="row in installed" :key="keyOf(row)" class="mg-cell"
           :class="{ 'mg-cell--off': !row.enabled }"
           @click="openDetail(row)">
-          <PluginIcon :icon="row.icon" :name="row.name" size="md" class="mg-cell-icon" />
-          <div class="mg-cell-body">
-            <div class="mg-cell-title">{{ row.name }}</div>
-            <div class="mg-cell-desc">{{ row.description || '（无描述）' }}</div>
+          <div class="mg-cell-top">
+            <PluginIcon :icon="row.icon" :name="row.name" size="md" class="mg-cell-icon" />
+            <div class="mg-cell-title" :title="row.name">{{ row.name }}</div>
+            <div class="mg-cell-actions" @click.stop>
+              <el-tooltip v-if="row.source === 'custom'" content="卸载" placement="top">
+                <button type="button" class="mg-cell-uninstall" aria-label="卸载"
+                  @click="handleUninstall(row)">
+                  <el-icon><Delete /></el-icon>
+                </button>
+              </el-tooltip>
+              <el-switch
+                v-model="row.enabled"
+                :loading="toggling === keyOf(row)"
+                @change="() => handleToggle(row)"
+              />
+            </div>
           </div>
-          <div class="mg-cell-actions" @click.stop>
-            <el-tooltip v-if="row.source === 'custom'" content="卸载" placement="top">
-              <button type="button" class="mg-cell-uninstall" aria-label="卸载"
-                @click="handleUninstall(row)">
-                <el-icon><Delete /></el-icon>
-              </button>
-            </el-tooltip>
-            <el-switch
-              v-model="row.enabled"
-
-              :loading="toggling === keyOf(row)"
-              @change="() => handleToggle(row)"
-            />
-          </div>
+          <div class="mg-cell-desc" :title="row.description || '（无描述）'">{{ row.description || '（无描述）' }}</div>
         </div>
       </div>
-      <div v-else-if="!loading" class="h-full min-h-[240px] flex flex-col items-center justify-center gap-3">
-        <el-icon :size="40" class="text-gray-300"><Files /></el-icon>
-        <span class="text-sm text-gray-400">暂无技能，点「搜索技能」从市场安装</span>
+      <div v-else-if="!loading" class="h-full min-h-[240px] flex flex-col items-center justify-center">
+        <ReEmpty description="暂无技能，点「搜索技能」从市场安装" :image-size="60">
+          <ReButton type="primary" @click="openSearch">搜索技能</ReButton>
+        </ReEmpty>
       </div>
     </div>
 
@@ -449,8 +449,20 @@ onMounted(loadInstalled);
 /* 已安装技能卡片：与技能市场卡片样式一致，右侧多「启用开关 + 卸载」 */
 .mg-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px;
+}
+
+.mg-cell-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.mg-cell-top .mg-cell-title {
+  flex: 1;
+  min-width: 0;
 }
 .mg-cell {
   display: flex;
@@ -492,7 +504,6 @@ onMounted(loadInstalled);
   overflow-wrap: anywhere;
 }
 .mg-cell-desc {
-  margin-top: 3px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--el-text-color-secondary);
@@ -501,6 +512,12 @@ onMounted(loadInstalled);
   line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+@media (max-width: 560px) {
+  .mg-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .mg-cell-actions {
   flex: none;

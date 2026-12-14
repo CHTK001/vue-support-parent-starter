@@ -9,13 +9,26 @@
         @rename-group="handleRenameGroup" @delete-group="handleDeleteGroup" @docs="openDocs"
         @imported="handleImported" @market="openMarket" />
 
-      <section class="cwb-host__editor" v-loading="loadingDetails" :aria-busy="loadingDetails">
-        <CharacterSettingPanel v-if="hasSelection" ref="settingPanelRef" :data="current" :is-new="isNew"
+      <section class="cwb-host__editor" :aria-busy="loadingDetails">
+        <!-- 加载中渲染与真实表单同盒形的骨架（标题/字段行），不整区模糊、不显示假空态 -->
+        <div v-if="loadingDetails" class="cwb-editor-skeleton" role="status">
+          <div class="cwb-editor-skeleton__head">
+            <span class="cwb-editor-skeleton__avatar" />
+            <span class="cwb-editor-skeleton__line cwb-editor-skeleton__line--title" />
+            <span class="cwb-editor-skeleton__line cwb-editor-skeleton__line--short" />
+          </div>
+          <span class="cwb-editor-skeleton__line" />
+          <span class="cwb-editor-skeleton__line cwb-editor-skeleton__line--short" />
+          <span class="cwb-editor-skeleton__line" />
+          <span class="cwb-editor-skeleton__box" />
+        </div>
+        <CharacterSettingPanel v-else-if="hasSelection" ref="settingPanelRef" :data="current" :is-new="isNew"
           :saving="saving" :groups="groups" @save="handleSave" @use="startNewChat(current)" @remove="handleRemoveCurrent" />
         <div v-else class="cwb-host__empty">
           <el-icon size="40"><InfoCircleOutlined /></el-icon>
           <p class="cwb-host__empty-title">{{ t('characters.wb.editorEmptyTitle') }}</p>
           <p class="cwb-host__empty-desc">{{ t('characters.wb.editorEmptyDesc') }}</p>
+          <ReButton type="primary" @click="createCharacter">{{ t('characters.wb.createAssistant') }}</ReButton>
         </div>
       </section>
     </div>
@@ -50,6 +63,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import CharacterRoster from './CharacterRoster.vue'
 import CharacterSettingPanel from './CharacterSettingPanel.vue'
 import ReDialog from '@repo/ui/re-dialog'
+import ReButton from '@repo/ui/re-button'
 // 令牌桥：为页面宿主（名录卡片 / 空态）提供 --ax-* 变量
 import './workbench.css'
 import { apiService } from '../../services/ApiService'
@@ -436,6 +450,66 @@ onBeforeUnmount((): void => {
 
 .cwb-host__empty-desc {
   font-size: 12px;
+}
+
+/* 编辑区加载骨架：与真实表单同盒形（头/字段行/大框），令牌填充色，reduced-motion 静止 */
+.cwb-editor-skeleton {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--ax-line);
+  border-radius: var(--ax-r-lg);
+  background: var(--ax-surface);
+}
+
+.cwb-editor-skeleton__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cwb-editor-skeleton__avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--el-fill-color);
+}
+
+.cwb-editor-skeleton__line {
+  display: block;
+  height: 14px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--el-fill-color);
+}
+
+.cwb-editor-skeleton__line--title {
+  width: 180px;
+  max-width: 45%;
+}
+
+.cwb-editor-skeleton__line--short {
+  width: 120px;
+  max-width: 30%;
+}
+
+.cwb-editor-skeleton__box {
+  display: block;
+  flex: 1;
+  min-height: 180px;
+  border-radius: var(--ax-r-lg);
+  background: var(--el-fill-color);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cwb-editor-skeleton__avatar,
+  .cwb-editor-skeleton__line,
+  .cwb-editor-skeleton__box {
+    animation: none;
+  }
 }
 
 /* 使用说明弹层 Teleport 到 body，直接使用全局 koi 令牌。 */

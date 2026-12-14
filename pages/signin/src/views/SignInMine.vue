@@ -6,6 +6,7 @@
  * 经验等级关闭或等级服务不可用时回退到原有签到动作卡片，签到与积分链路保持不变。</p>
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
@@ -25,6 +26,7 @@ import type {
   SignInStats,
 } from "../api/types";
 
+const { t } = useI18n();
 const userStore = useUserStore();
 const userId = computed(() =>
   userStore.userInfo?.userId ?? userStore.userInfo?.sysUserId ?? userStore.userId,
@@ -277,13 +279,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4 dark:from-slate-900 dark:to-slate-800 sm:p-6 lg:p-8">
+  <div class="min-h-screen bg-[var(--bg-page)] p-4 sm:p-6 lg:p-8">
     <div class="mx-auto max-w-6xl">
       <div class="mb-8">
-        <h1 class="bg-gradient-to-r from-emerald-500 to-teal-600 bg-clip-text text-3xl font-bold text-transparent dark:from-emerald-400 dark:to-teal-400">
-          Daily Sign-in
+        <h1 class="bg-gradient-to-r from-[var(--brand-500)] to-[var(--brand-600)] bg-clip-text text-3xl font-bold text-transparent">
+          {{ t("pageCommands.signin.title") }}
         </h1>
-        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Sign in every day to earn points and keep your streak</p>
+        <p class="mt-2 text-sm text-[var(--text-secondary)]">{{ t("pageCommands.signin.subtitle") }}</p>
       </div>
 
       <ReSkeleton v-if="!bootstrapped" :rows="5" animated class="mb-8" />
@@ -298,10 +300,10 @@ onUnmounted(() => {
       />
       <template v-else>
         <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <ReSignInStatCard title="Total Days" :value="stats.totalDays ?? 0" gradient="from-sky-400 to-blue-500" emoji="📅" shadow-class="from-sky-500/10" />
-          <ReSignInStatCard title="Current Streak" :value="stats.currentStreak ?? 0" gradient="from-emerald-400 to-teal-500" emoji="🔥" shadow-class="from-emerald-500/10" />
-          <ReSignInStatCard title="Max Streak" :value="stats.maxStreak ?? 0" gradient="from-amber-400 to-orange-500" emoji="🏆" shadow-class="from-amber-500/10" />
-          <ReSignInStatCard title="Total Points" :value="stats.totalPoints ?? 0" gradient="from-violet-400 to-purple-500" emoji="⭐" shadow-class="from-violet-500/10" />
+          <ReSignInStatCard :title="t('pageCommands.signin.totalDays')" :value="stats.totalDays ?? 0" emoji="📅" />
+          <ReSignInStatCard :title="t('pageCommands.signin.currentStreak')" :value="stats.currentStreak ?? 0" emoji="🔥" />
+          <ReSignInStatCard :title="t('pageCommands.signin.maxStreak')" :value="stats.maxStreak ?? 0" emoji="🏆" />
+          <ReSignInStatCard :title="t('pageCommands.signin.totalPoints')" :value="stats.totalPoints ?? 0" emoji="⭐" />
         </div>
 
         <div v-if="lastPointsBreakdown?.length" class="signin-breakdown" role="status" aria-live="polite">

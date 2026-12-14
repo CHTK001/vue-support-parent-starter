@@ -190,7 +190,10 @@ const restoreAllStyle = computed(() => ({
 }
 
 .koi-shell-minimized-dock__title {
-  flex: 0 1 auto;
+  /* 不能缩：flex:0 1 auto + min-width:0 时内在尺寸只算 min-content，标题被压到两字。
+     改为 flex:0 0 auto 并靠 max-width 钳制，长标题走省略号截断。 */
+  flex: 0 0 auto;
+  max-width: 168px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

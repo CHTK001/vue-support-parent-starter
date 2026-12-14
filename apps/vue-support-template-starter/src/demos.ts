@@ -561,7 +561,20 @@ export const demoGroups: DemoGroup[] = [
         note: "关系图",
       },
       { name: "ReThree", note: "Three.js 三维场景（WebGL）" },
-      { name: "ReMap3D", note: "三维地图（WebGL）" },
+      {
+        name: "ReMap3D",
+        props: {
+          engine: "mars3d",
+          height: 420,
+          location: { lat: 39.9042, lng: 116.4074, zoom: 4 },
+          pins: [
+            { name: "北京节点", lat: 39.9042, lng: 116.4074, type: "server" },
+            { name: "上海节点", lat: 31.2304, lng: 121.4737, type: "redis" },
+            { name: "东京节点", lat: 35.6762, lng: 139.6503, type: "mysql" },
+          ],
+        },
+        note: "三维地图（Mars3D/MapLibre/Google 3D 三引擎）",
+      },
       { name: "ReAvatar3D", note: "3D 头像" },
       { name: "ReCanvasUi", note: "Canvas 界面元素" },
     ],

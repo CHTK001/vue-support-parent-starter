@@ -1,22 +1,23 @@
 /**
  * ReMap3D —— 多引擎 3D 地图嵌入组件
  *
- * 支持两个引擎：
- * - mars3d: 基于 mars.js 的三维地球可视化引擎
- * - maplibre: 基于 maplibre-gl 的可定制 3D 地图引擎
+ * 支持三个引擎（三者共用 pins/location/事件契约，宿主可运行时切换）：
+ * - mars3d：Three.js 程序化地球（球体/线框/点阵，纯前端无需外网）
+ * - maplibre：MapLibre GL 矢量地图（地形 + 3D 建筑，天地图形源可配置）
+ * - google3d：CesiumJS + Google Photorealistic 3D Tiles
+ *   （必须由宿主注入 `googleApiKey` prop；缺失时显示未配置错误态，
+ *    绝不写死密钥、绝不伪造画面。Cesium 仅在选中 google3d 时动态加载。）
  *
  * 用法：
  *   import ReMap3D from '@repo/ui/re-map3d'
  *
- *   <!-- 默认使用 mars3d 引擎，显示全球 3D 地球 -->
- *   <ReMap3D :height="500" />
- *
- *   <!-- 切换为 maplibre 引擎，显示街道视图 -->
- *   <ReMap3D type="maplibre" :location="{ lat: 22.5431, lng: 114.0579, zoom: 13 }" />
- *
- *   <!-- mars3d 引擎的球体模式 -->
- *   <ReMap3D engine="mars3d" mode="globe" />
+ *   <ReMap3D engine="mars3d" :height="500" :pins="pins" />
+ *   <ReMap3D engine="maplibre" :location="{ lat: 22.5431, lng: 114.0579, zoom: 13 }" />
+ *   <ReMap3D engine="google3d" :google-api-key="key" :location="{ lat: 39.9042, lng: 116.4074 }" />
  */
+// 公开类型集中在 types.ts（宿主只依赖契约，不感知引擎私有类型）
+export type { MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation, ReMap3DExpose } from "./types";
+export { MAP_STYLES, MAP_PIN_TOKEN_MAP } from "./mapStyles";
 import type { App, Plugin } from "vue";
 import ReMap3D from "./ReMap3D.vue";
 

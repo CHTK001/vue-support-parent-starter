@@ -1516,25 +1516,26 @@ onUnmounted(() => {
   margin: 0 24px 8px;
   padding: 8px 12px;
   border-radius: var(--size-dialog-rounded-radius, 8px);
-  border: 1px solid color-mix(in srgb, var(--el-color-warning) 28%, transparent);
-  background: var(--el-color-warning-light-9);
+  border: 1px solid var(--sev-p2-border);
+  background: var(--sev-p2-bg);
 }
 
 .backend-banner__icon {
   width: 14px;
   height: 14px;
-  color: var(--el-color-warning);
+  color: var(--sev-p2-text);
 }
 
 .backend-banner__text {
   font-size: 12.5px;
   line-height: 1.5;
-  color: var(--color-text, var(--el-text-color-primary));
+  color: var(--sev-p2-text);
 }
 
 .backend-banner__desc {
   margin-left: 8px;
-  color: var(--color-text-secondary, var(--el-text-color-secondary));
+  color: var(--sev-p2-text);
+  opacity: 0.85;
 }
 
 .backend-banner-enter-active,

@@ -287,7 +287,9 @@ function place(): void {
   }
   if (anchor instanceof HTMLElement) {
     const rect = anchor.getBoundingClientRect();
-    left.value = Math.max(8, Math.min(rect.left, window.innerWidth - props.width - 8));
+    // 状态栏等底部触发：浮层右缘与触发按钮右缘对齐，整体贴在按钮上方，不再按视口居中/左缘硬贴
+    const alignedLeft = rect.right - props.width;
+    left.value = Math.max(8, Math.min(alignedLeft, window.innerWidth - props.width - 8));
     const below = rect.bottom + 6;
     const fitsBelow = below + estimatedHeight <= window.innerHeight - 8;
     top.value = fitsBelow ? below : Math.max(8, rect.top - estimatedHeight - 6);

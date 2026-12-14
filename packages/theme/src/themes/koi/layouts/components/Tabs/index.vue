@@ -109,6 +109,13 @@
             class="layout-tabs-bar__multi-select-ring"
             aria-hidden="true"
           ></span>
+          <!-- 春节皮肤福字角挂：仅皮肤激活且当前页签时渲染（默认皮肤零 DOM；
+               CSS 再限定 html.skin-* 双保险），绝对定位贴标题右上缘，不参与布局 -->
+          <span
+            v-if="activeTab === item.path && globalStore.themeSkin === 'spring-festival'"
+            class="layout-tabs-bar__season-charm"
+            aria-hidden="true"
+          >福</span>
         </div>
       </div>
       <!--

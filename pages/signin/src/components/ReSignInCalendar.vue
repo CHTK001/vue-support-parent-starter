@@ -30,18 +30,18 @@ function cellLabel(cell: SignInDay) {
 </script>
 
 <template>
-  <ReCard :radius="16" :padding="0" class="overflow-hidden border border-slate-200/60 bg-white/90 backdrop-blur-lg dark:border-slate-700/60 dark:bg-slate-800/90 lg:col-span-2">
-    <div class="flex items-center justify-between border-b border-slate-200/60 px-6 py-4 dark:border-slate-700/60">
+  <ReCard :radius="16" :padding="0" class="overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-container)] lg:col-span-2">
+    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] px-6 py-4">
       <div class="calendar-nav">
         <ReButton layout="square" icon="ArrowLeft" tip="上个月" aria-label="上个月" @click="emit('prev-month')" />
-        <span class="font-semibold text-slate-700 dark:text-slate-200">{{ currentMonth }}</span>
+        <span class="font-semibold text-[var(--text-primary)]">{{ currentMonth }}</span>
         <ReButton layout="square" icon="ArrowRight" tip="下个月" aria-label="下个月" @click="emit('next-month')" />
       </div>
       <ReTag v-if="isCurrentMonth && signed" type="success" effect="dark" class="!rounded-full">Signed Today</ReTag>
       <ReTag v-else-if="isCurrentMonth" type="warning" effect="plain" class="!rounded-full">Not Signed</ReTag>
     </div>
     <div class="p-6">
-      <div class="mb-2 grid grid-cols-7 gap-1 text-center text-xs text-slate-400 dark:text-slate-500">
+      <div class="mb-2 grid grid-cols-7 gap-1 text-center text-xs text-[var(--text-tertiary)]">
         <div v-for="d in daysLabels" :key="d" class="py-1 font-medium">{{ d }}</div>
       </div>
       <div class="grid grid-cols-7 gap-1">
@@ -51,8 +51,8 @@ function cellLabel(cell: SignInDay) {
             class="calendar-cell flex h-14 items-center justify-center rounded-lg border border-solid transition-all duration-200"
             :class="[
               cell.signed
-                ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-900/30'
-                : 'border-slate-200 dark:border-slate-600',
+                ? 'border-[var(--status-success)] bg-[var(--bg-fill)]'
+                : 'border-[var(--border-subtle)]',
               { 'is-today': cell.date === today, 'is-future': cell.date > today },
             ]"
             :aria-label="cellLabel(cell)"
@@ -63,12 +63,12 @@ function cellLabel(cell: SignInDay) {
                 <span
                   class="text-sm"
                   :class="cell.signed
-                    ? 'font-semibold text-emerald-600 dark:text-emerald-400'
-                    : 'text-slate-600 dark:text-slate-300'"
+                    ? 'font-semibold text-[var(--status-success)]'
+                    : 'text-[var(--text-secondary)]'"
                 >
                   {{ cell.date.slice(8) }}
                 </span>
-                <span v-if="cell.signed" class="text-emerald-500 dark:text-emerald-400">✓</span>
+                <span v-if="cell.signed" class="text-[var(--status-success)]">✓</span>
               </div>
               <div v-if="cell.signed && cell.points" class="calendar-points">+{{ cell.points }}</div>
             </div>

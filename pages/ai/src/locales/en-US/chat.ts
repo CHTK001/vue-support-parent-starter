@@ -393,6 +393,8 @@ export default {
     retryPending: 'Retrying…',
     errorCopyDetail: 'Copy error detail',
     errorModelUnavailable: 'No model is available in the current channel — retrying may fail again, consider switching the model',
+    errorSwitchModel: 'Switch model',
+    modelUnavailableBadge: 'Unavailable',
     requestTimeout: 'Request Timeout',
     routeTitle: 'Provider that actually served this reply',
     routeUnknownProvider: 'Unknown provider',

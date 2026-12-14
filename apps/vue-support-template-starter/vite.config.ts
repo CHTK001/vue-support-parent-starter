@@ -48,7 +48,7 @@ config.optimizeDeps = {
   ...config.optimizeDeps,
   // 公共 HTML 在请求时生成，依赖扫描需显式从真实 Vue 入口开始。
   entries: ['src/main.ts'],
-  exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui'],
+  exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui', 'cesium', 'maplibre-gl'],
   include: [
     'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue',
     '@repo/core > nprogress', '@repo/core > devtools-detector', '@repo/core > secure-render-text', '@repo/core > socket.io-client',

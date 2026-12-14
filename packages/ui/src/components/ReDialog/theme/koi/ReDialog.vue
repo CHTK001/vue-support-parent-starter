@@ -266,6 +266,20 @@ const {
   restoreAllDocks,
 } = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize);
 
+/**
+ * 快捷键最小化：Ctrl/Cmd+M（带 showMinimize 配置时）。
+ *
+ * <p>与 Esc 关闭不同（后者走 el-dialog 原生语义），本条只补充「最小化」，
+ * 避免与浏览器刷新（Ctrl+R）冲突。需要显式 prop 才生效，默认不拦截任何快捷键。</p>
+ */
+function onShellKeydown(e: KeyboardEvent): void {
+  if (!localOpen.value || !props.showMinimize) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") {
+    e.preventDefault();
+    minimize();
+  }
+}
+
 /** 多实例置顶：开启后才由本窗口管理层级，未开启时层级仍交给 Element Plus */
 const front = createKoiWindowFront();
 
@@ -449,6 +463,7 @@ watch(visible, (open) => {
   if (open) {
     document.addEventListener("mouseup", onDocumentMouseUp);
     document.addEventListener("keydown", onDocumentKeydown, true);
+    document.addEventListener("keydown", onShellKeydown, true);
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
     // 几何记忆：windowStorageKey 自带宽高与最大化态、优先级最高；其次才是 resizeStorageKey 的纯尺寸记忆
     const windowState = props.windowStorageKey ? readWindowState() : null;
@@ -481,6 +496,7 @@ watch(visible, (open) => {
   } else {
     document.removeEventListener("mouseup", onDocumentMouseUp);
     document.removeEventListener("keydown", onDocumentKeydown, true);
+    document.removeEventListener("keydown", onShellKeydown, true);
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   }
 }, { immediate: true });
@@ -494,6 +510,7 @@ onBeforeUnmount(() => {
   if (typeof document !== "undefined") {
     document.removeEventListener("mouseup", onDocumentMouseUp);
     document.removeEventListener("keydown", onDocumentKeydown, true);
+    document.removeEventListener("keydown", onShellKeydown, true);
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
     document.removeEventListener("pointermove", onResizeMove);
     document.removeEventListener("pointerup", onResizeEnd);
@@ -523,6 +540,25 @@ const maximizeRect = computed(() => {
     width: Math.max(0, windowWidth.value - MAXIMIZE_INSET * 2),
     height: Math.max(0, windowHeight.value - MAXIMIZE_INSET * 2),
   };
+});
+
+/**
+ * 进入最大化前的自由矩形备份：还原时回到备份几何，而不是居中默认尺寸。
+ * 只在经历过业务尺寸（自由定位/记忆尺寸）时非空；从未进自由定位时备份为空，还原走居中。
+ */
+const preMaximizeRect = ref<{ left: number; top: number; width: number; height: number } | null>(null);
+
+/**
+ * 监听最大化/全屏切换，翻转为最大化瞬间把当前自由矩形存一份（非自由定位时存 null）；
+ * 还原时若备份存在则恢复备份，否则保持居中既有行为。
+ */
+watch(dialogMaximized, (max) => {
+  if (max) {
+    preMaximizeRect.value = freeRect.value ? { ...freeRect.value } : null;
+  } else if (preMaximizeRect.value && localOpen.value) {
+    freeRect.value = { ...preMaximizeRect.value };
+    preMaximizeRect.value = null;
+  }
 });
 
 const dialogWidth = computed(() => {

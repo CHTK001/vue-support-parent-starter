@@ -70,6 +70,20 @@ function handleReset() {
   tableRef.value?.reload();
 }
 
+/**
+ * 立体柱点击下钻：真实登录类型才写表格筛选并重载表格；
+ * 「未返回登录方式」组没有可筛的真实类型，只提示不乱筛（筛选无意义）。
+ */
+function onHeatDrill(payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; value: number }) {
+  const key = String(payload.loginTypeKey ?? "").trim();
+  if (!key || key === "__UNKNOWN__" || key === "OTHER_MERGED") {
+    message.warning(key === "OTHER_MERGED" ? "该组为多个登录方式合并，无法按单一方式筛选表格" : "该组未返回登录方式，无法按登录方式筛选表格");
+    return;
+  }
+  query.value = { ...query.value, page: 1, loginType: key };
+  tableRef.value?.reload();
+}
+
 /** 在线用户总数（顶部徽标） */
 const onlineTotal = ref<number | null>(null);
 
@@ -94,6 +108,10 @@ async function refreshTotal() {
 const statsUsers = ref<OnlineUser[]>([]);
 const statsLoading = ref(false);
 const statsError = ref<string | null>(null);
+/** 样本是否被上限截断（后端标记；见 statsTotal） */
+const statsTruncated = ref(false);
+/** 登录历史是否可用（后端标记；false 时近 30 天统计应明示不可用） */
+const statsLoginReady = ref(true);
 /** 最后一次成功取数时刻（仅成功时推进，失败保留上次成功时刻供统计区标注过期） */
 const statsGeneratedAt = ref<string | null>(null);
 
@@ -108,7 +126,13 @@ async function loadStats() {
   statsError.value = null;
   try {
     const res = await listOnline();
-    statsUsers.value = (res?.data ?? []) as OnlineUser[];
+    // 兼容旧响应（裸数组）：新后端已部署后走 users 对象，旧部署回退到数组本身
+    const payload = res?.data as unknown;
+    const users = Array.isArray(payload) ? payload : (payload as { users?: OnlineUser[] } | null)?.users;
+    statsUsers.value = (users ?? []) as OnlineUser[];
+    statsTruncated.value = Array.isArray(payload) ? false : ((payload as { truncated?: boolean } | null)?.truncated ?? false);
+    statsLoginReady.value = Array.isArray(payload) ? true : ((payload as { loginActivityReady?: boolean } | null)?.loginActivityReady ?? true);
+    if (!Array.isArray(payload) && (payload as { total?: number | null } | null)?.total != null) onlineTotal.value = (payload as { total: number }).total;
     statsGeneratedAt.value = nowText();
   } catch (e) {
     // 保留上一次成功的数据：刷新失败只提示，不清空图表（统计区会标「上次成功数据」）
@@ -130,7 +154,8 @@ async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promis
   // 后端 /v2/online/list 返回的是「整份在线名单」而非分页对象（在线人数一般不大），
   // 这里整份渲染，把 total 设为名单长度以复用 ReTable 分页/空态语义。
   const res = await listOnline({ username, ip });
-  const rawArr = (res?.data ?? []) as OnlineUser[];
+  const rawPayload = res?.data as unknown;
+  const rawArr = (Array.isArray(rawPayload) ? rawPayload : (rawPayload as { users?: OnlineUser[] } | null)?.users ?? []) as OnlineUser[];
   // 登录方式筛选是前端过滤（后端 list 无 loginType 参数）：只收窄当前页数据，
   // 不影响统计区全量口径；空值=全部。
   const arr = loginType
@@ -422,7 +447,10 @@ const columns: ReTableColumn[] = [
       :loading="statsLoading"
       :error="statsError"
       :generated-at="statsGeneratedAt"
+      :truncated="statsTruncated"
+      :login-activity-ready="statsLoginReady"
       @retry="loadStats"
+      @heat-select="onHeatDrill"
     />
 
     <ReTable

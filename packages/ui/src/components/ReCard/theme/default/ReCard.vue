@@ -89,7 +89,7 @@ const mergedBodyStyle = computed<Record<string, string>>(() => ({
     ]"
     :style="customStyle"
   >
-    <template v-if="finalHeader" #header>
+    <template v-if="finalHeader || $slots.header" #header>
       <slot name="header">
         <div class="re-card__header-inner">
           <div class="re-card__header-main">

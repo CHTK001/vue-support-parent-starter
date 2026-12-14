@@ -21,6 +21,7 @@ import ReInput from '@repo/ui/re-input'
 import ReIcon from '@repo/ui/re-icon'
 import ReButton from '@repo/ui/re-button'
 import ReSwitch from '@repo/ui/re-switch'
+import ReDialog from '@repo/ui/re-dialog'
 import type { ReLayoutTab } from '@repo/ui/re-layout'
 import type { ReTreeItem } from '@repo/ui/re-tree'
 
@@ -337,6 +338,7 @@ const activeLine = ref(53)
 /* ---------- 大文件与字号（窗口化/缩放验收用） ---------- */
 
 const baseCodeLines = [...codeLines.value]
+const configOpen = ref(false)
 const bigFile = ref(false)
 const editorFontSize = ref(12)
 const editorLineHeight = computed(() => Math.round(editorFontSize.value * 20 / 13))
@@ -398,11 +400,11 @@ const branchActions = [
   { id: 'new-worktree', label: '新建工作树', icon: 'Share' },
 ]
 
-function onStatusClick(event: MouseEvent): void {
-  const target = event.target as HTMLElement | null
-  if (target?.closest('.re-layout-status__item') && target.textContent?.includes('master')) {
-    branchPicker.value?.open({ x: event.clientX - 120, y: event.clientY - 8 })
-  }
+function onStatusSelect(key: string, event: MouseEvent): void {
+  if (key !== 'branch' && key !== 'workspace') return
+  const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+  if (!anchor) return
+  branchPicker.value?.open(anchor)
 }
 
 function onBranchSelect(item: { label: string }): void {
@@ -432,23 +434,23 @@ function onBranchAction(action: { id: string }): void {
     >
       <template #toolbar>
         <div class="rl-lab__switcher-row">
-          <ReButton layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
-          <ReLayoutSwitcher
-            v-model="sidebarView"
-            :items="[
-              { id: 'files', icon: 'Files', title: '文件' },
-              { id: 'search', icon: 'Search', title: '搜索' },
-              { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
-            ]"
-          >
-            <template #actions>
-              <span class="rl-lab__spacer" />
-            </template>
-          </ReLayoutSwitcher>
+          <span class="rl-lab__tb-slot rl-lab__tb-slot--left">
+            <ReButton layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
+            <ReLayoutSwitcher
+              v-model="sidebarView"
+              :items="[
+                { id: 'files', icon: 'Files', title: '文件' },
+                { id: 'search', icon: 'Search', title: '搜索' },
+                { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
+              ]"
+            >
+              <template #actions>
+                <span class="rl-lab__spacer" />
+              </template>
+            </ReLayoutSwitcher>
+          </span>
           <span class="rl-lab__spacer" />
-          <ReButton layout="square" size="mini" icon="Minus" tip="最小化" aria-label="最小化" />
-          <ReButton layout="square" size="mini" icon="FullScreen" tip="最大化" aria-label="最大化" />
-          <ReButton layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭" />
+          <span class="rl-lab__tb-slot rl-lab__tb-slot--right" aria-hidden="true" />
         </div>
       </template>
 
@@ -464,11 +466,7 @@ function onBranchAction(action: { id: string }): void {
         />
       </template>
       <template #explorer-actions>
-        <ReButton layout="square" size="mini" icon="Plus" tip="新建文件" aria-label="新建文件" />
-        <ReButton layout="square" size="mini" icon="FolderAdd" tip="新建文件夹" aria-label="新建文件夹" />
-        <ReButton layout="square" size="mini" icon="Refresh" tip="刷新" aria-label="刷新" />
-        <ReButton layout="square" size="mini" icon="ArrowDown" tip="全部折叠" aria-label="全部折叠" />
-        <ReButton layout="square" size="mini" icon="Aim" tip="定位当前文件" aria-label="定位当前文件" />
+        <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="configOpen = true" />
       </template>
 
       <template #search>
@@ -541,36 +539,16 @@ function onBranchAction(action: { id: string }): void {
         </ReTree>
       </template>
 
-      <div class="rl-lab__editor-wrap">
-        <div class="rl-lab__editor-tools">
-          <label class="rl-lab__editor-tool">
-            <span>大文件 5000 行</span>
-            <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
-          </label>
-          <label class="rl-lab__editor-tool">
-            <span>字号 {{ editorFontSize }}px</span>
-            <input
-              v-model.number="editorFontSize"
-              class="rl-lab__font-range"
-              type="range"
-              min="11"
-              max="18"
-              step="1"
-              aria-label="编辑区字号"
-            />
-          </label>
-        </div>
-        <ReLayoutMapCode
-          class="rl-lab__editor"
-          :lines="codeLines"
-          :active-line="activeLine"
-          :active-column="activeColumn"
-          :font-size="editorFontSize"
-          :line-height="editorLineHeight"
-          @update:active-line="(line: number) => (activeLine = line)"
-          @update:active-column="(column: number) => (activeColumn = column)"
-        />
-      </div>
+      <ReLayoutMapCode
+        class="rl-lab__editor"
+        :lines="codeLines"
+        :active-line="activeLine"
+        :active-column="activeColumn"
+        :font-size="editorFontSize"
+        :line-height="editorLineHeight"
+        @update:active-line="(line: number) => (activeLine = line)"
+        @update:active-column="(column: number) => (activeColumn = column)"
+      />
 
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
@@ -586,22 +564,45 @@ function onBranchAction(action: { id: string }): void {
           encoding="UTF-8"
           indent="空格: 4"
           language="XML"
-          @click="onStatusClick"
+          @select="onStatusSelect"
         >
           <template #actions>
-            <span class="rl-lab__status-ico"><ReIcon name="Setting" :size="14" /></span>
+            <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="configOpen = true" />
           </template>
         </ReLayoutStatusBar>
       </template>
     </ReLayout>
 
-    <!-- 分支选择（Winc 式）：点状态栏分支位展开 -->
+    <ReDialog v-model="configOpen" title="工作区配置" width="520px">
+      <template #default>
+        <div class="rl-lab__config-body">
+          <label class="rl-lab__config-row">
+            <span>大文件（5000 行窗口化）</span>
+            <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
+          </label>
+          <label class="rl-lab__config-row">
+            <span>编辑区字号 {{ editorFontSize }}px</span>
+            <input
+              v-model.number="editorFontSize"
+              class="rl-lab__font-range"
+              type="range"
+              min="11"
+              max="18"
+              step="1"
+              aria-label="编辑区字号"
+            />
+          </label>
+        </div>
+      </template>
+    </ReDialog>
+
+    <!-- 分支选择：状态栏点击经 Popover 锚定打开（定位/翻转/外部关闭由组件处理） -->
     <ReQuickPick
       ref="branchPicker"
       :items="branchItems"
       :groups="branchGroups"
       :actions="branchActions"
-      actions-placement="top"
+      placement="top"
       placeholder="搜索或新建分支"
       :width="320"
       @select="onBranchSelect"
@@ -670,12 +671,23 @@ function onBranchAction(action: { id: string }): void {
   white-space: nowrap;
 }
 
-/* 侧栏顶部：视图切换胶囊 + 窗口按钮（贴窗框顶边，与 Winc 顶栏同行） */
+/* 顶部一条：左侧开关 + 视图切换，右侧空槽（窗口按钮属宿主壳，不在实验室里另造一排） */
 .rl-lab__switcher-row {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 6px 8px 0 8px;
+}
+
+.rl-lab__tb-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rl-lab__tb-slot--right {
+  min-width: 1px;
 }
 
 .rl-lab__title-hint {
@@ -731,40 +743,31 @@ function onBranchAction(action: { id: string }): void {
   color: var(--ws-syntax-property, var(--brand-500));
 }
 
-/* 编辑区由 ReLayoutMapCode 提供（行号 + 代码 + 右侧缩略图），这里只占满高度 */
-.rl-lab__editor-wrap {
+/* 配置入口在顶部配置钮，设置项进配置页，不占编辑区上方一行 */
+.rl-lab__config-body {
   display: flex;
   flex-direction: column;
-  height: 100%;
-  min-height: 0;
+  gap: 12px;
+  padding: 8px 4px;
 }
 
-.rl-lab__editor-tools {
+.rl-lab__config-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
-  flex: none;
-  padding: 6px 12px;
-  color: var(--ws-text-muted, var(--text-secondary));
-  font-size: 12px;
-  background: var(--ws-card, var(--bg-container));
-  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
-}
-
-.rl-lab__editor-tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  color: var(--ws-text, var(--text-primary));
+  font-size: 13px;
 }
 
 .rl-lab__font-range {
-  width: 120px;
+  width: 160px;
   accent-color: var(--ws-accent, var(--brand-500));
 }
 
+/* 编辑区由 ReLayoutMapCode 提供（行号 + 代码 + 右侧缩略图），这里只占满高度 */
 .rl-lab__editor {
-  flex: 1;
-  height: auto;
+  height: 100%;
   min-height: 0;
 }
 </style>

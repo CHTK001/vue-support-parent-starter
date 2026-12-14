@@ -1,6 +1,8 @@
-# ReMap3D - Dual-Engine 3D Map Component (Enhanced)
+# ReMap3D - Triple-Engine 3D Map Component
 
-基于双引擎的 3D 地图组件，支持 **Mars3D**（Three.js 三维地球）和 **MapLibre GL**（矢量地图）两种引擎。增强版包含更多交互功能和工具。
+基于三引擎的 3D 地图组件，支持 **Mars3D**（Three.js 三维地球）、**MapLibre GL**（矢量地图：地形 + 3D 建筑）和 **Google 3D**（Cesium Photorealistic 3D Tiles）三种引擎，三者共用 `pins`/`location`/事件契约，宿主可运行时切换。
+
+> Google 3D 必须由宿主通过 `googleApiKey` prop 注入已启用 Map Tiles API 的密钥（建议限制 HTTP referrer）；缺失时组件显示「未配置」错误态，绝不内置密钥、绝不伪造画面。Cesium 仅在选中 google3d 时动态加载，不进首屏。
 
 ## 🎯 核心特性
 
@@ -469,8 +471,8 @@ export function latLonToVec3(lat: number, lng: number, r: number): THREE.Vector3
 }
 
 .debug-panel {
-  background: rgba(0, 0, 0, 0.9);
-  color: #0f0;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
 }
 ```
 

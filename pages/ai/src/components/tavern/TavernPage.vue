@@ -51,7 +51,8 @@
             stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 11.5a8.38 8.38 0 0 1-8.5 8.5 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 8.5-8.5 8.38 8.38 0 0 1 8.5 8.5Z" />
           </svg>
-          <p>{{ groups.length ? '没有匹配的群' : '还没有群，点右上角 + 创建' }}</p>
+          <p>{{ groups.length ? '没有匹配的群' : '还没有群，点下方创建' }}</p>
+          <ReButton v-if="!groups.length" type="primary" @click="openCreateGroup">创建群聊</ReButton>
         </div>
       </div>
     </aside>

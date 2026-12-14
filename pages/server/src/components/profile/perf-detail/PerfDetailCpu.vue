@@ -79,7 +79,7 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
         :categories="catsOf(model.cpuHist.length)"
         :series="[{ name: 'CPU', data: model.cpuHist }]"
         :theme="chartTheme"
-        height="220px"
+        height="180px"
         :engine-selector="false"
       />
       <p v-else class="pdc-empty">采样中，至少需要两个数据点才显示曲线</p>
@@ -113,24 +113,24 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
-.pdc { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.pdc { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
 .pdc-head { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
 .pdc-head__main { display: flex; flex-direction: column; gap: 2px; }
-.pdc-big { font-size: 40px; font-weight: 650; line-height: 1; color: var(--text-primary); }
+.pdc-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdc-big small { margin-left: 4px; font-size: var(--font-size-title); color: var(--text-secondary); }
 .pdc-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdc-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
 .pdc-chart {
   flex: none;
-  min-height: 220px;
+  min-height: 180px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-container);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
 }
-.pdc-empty { display: grid; place-items: center; height: 200px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
+.pdc-empty { display: grid; place-items: center; height: 160px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
 .pdc-empty--inline { height: auto; place-items: start; padding: var(--space-2) 0; }
-.pdc-block { display: flex; flex-direction: column; gap: var(--space-2); }
+.pdc-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .pdc-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdc-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .pdc-cores {
@@ -142,20 +142,20 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
   border-radius: var(--radius-md);
   background: var(--bg-container);
 }
-.pdc-core { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 72px; gap: 2px; }
+.pdc-core { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 56px; gap: 2px; }
 .pdc-core i { display: block; width: 100%; max-width: 26px; border-radius: 2px 2px 0 0; background: var(--metric-cpu); }
 .pdc-core__idx { font-size: 10px; color: var(--text-tertiary); }
 .pdc-specs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
   margin: 0;
 }
 .pdc-specs > div {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
   background: var(--bg-container);

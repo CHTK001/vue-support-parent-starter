@@ -103,7 +103,7 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
         :categories="catsOf(model.memHist.length)"
         :series="[{ name: '使用率', data: model.memHist }]"
         :theme="chartTheme"
-        height="180px"
+        height="160px"
         :engine-selector="false"
       />
       <p v-else class="pdm-empty">采样中，至少需要两个数据点才显示曲线</p>
@@ -123,17 +123,17 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
 
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
-.pdm { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.pdm { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
 .pdm-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .pdm-head__main { display: flex; align-items: baseline; gap: var(--space-2); }
-.pdm-big { font-size: 40px; font-weight: 650; line-height: 1; color: var(--text-primary); }
+.pdm-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdm-sub { font-size: var(--font-size-title); color: var(--text-secondary); }
 .pdm-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.pdm-block { display: flex; flex-direction: column; gap: var(--space-2); }
+.pdm-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .pdm-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdm-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
-.pdm-usage { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
-.pdm-bar { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--bg-fill); }
+.pdm-usage { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
+.pdm-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--bg-fill); }
 .pdm-bar--thin { height: 8px; border-radius: 4px; }
 .pdm-bar__used { display: block; height: 100%; background: var(--metric-mem); }
 .pdm-bar__free { display: block; height: 100%; background: var(--bg-fill); }
@@ -144,14 +144,14 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
 .lg--used { background: var(--metric-mem); }
 .lg--free { background: var(--bg-fill); border: 1px solid var(--border-default); }
 .lg--unknown { background: var(--border-subtle); }
-.pdm-page { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
+.pdm-page { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
 .pdm-page .pdm-bar { flex: 1 1 auto; }
 .pdm-page__text { font-size: var(--font-size-caption); color: var(--text-secondary); white-space: nowrap; }
-.pdm-chart { min-height: 180px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-2); }
-.pdm-empty { display: grid; place-items: center; min-height: 120px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
+.pdm-chart { min-height: 160px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-1) var(--space-2); }
+.pdm-empty { display: grid; place-items: center; min-height: 100px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
 .pdm-empty--inline { min-height: 0; place-items: start; padding: var(--space-1) 0; }
-.pdm-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-2); margin: 0; }
-.pdm-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; }
+.pdm-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }
+.pdm-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; }
 .pdm-specs dt { font-size: 10.5px; color: var(--text-tertiary); }
 .pdm-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdm-specs dd.is-dim { color: var(--text-tertiary); }

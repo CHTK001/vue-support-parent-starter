@@ -7,7 +7,7 @@
  * 关闭类命令在本组件内直接结算成 {@code close} / {@code close-many} 事件，
  * 其余命令原样抛出 {@code command} 交宿主处理。</p>
  */
-import { computed, nextTick, ref } from "vue";
+import { computed, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReContextMenu from "../ReContextMenu";
 import type { ReContextMenuItem } from "../ReContextMenu";
@@ -87,14 +87,18 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   ];
 });
 
+const contextMenuRef = ref<InstanceType<typeof ReContextMenu> | null>(null);
+
 function openMenu(event: MouseEvent, tab: ReLayoutTab): void {
   if (!props.menu) return;
   event.preventDefault();
+  event.stopPropagation();
   menuTab.value = tab;
   menuX.value = event.clientX;
   menuY.value = event.clientY;
-  menuVisible.value = true;
-  void nextTick(() => undefined);
+  // 直接走 ref open：声明式 visible 同步在 contextmenu 当拍会被外部 contextmenu 关闭抑制吞掉，
+  // 程序化打开不依赖下一帧的 v-model 回写时序。
+  contextMenuRef.value?.open(event.clientX, event.clientY);
 }
 
 function onMenuCommand(command: string): void {
@@ -167,6 +171,7 @@ function onMenuCommand(command: string): void {
     <slot name="actions" />
 
     <ReContextMenu
+      ref="contextMenuRef"
       :visible="menuVisible"
       :x="menuX"
       :y="menuY"

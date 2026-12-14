@@ -364,10 +364,10 @@
     <Teleport to="body">
       <ReProgressDialog v-if="repairTask" layout="floating" :tasks="[repairTask]" @close="dismissRepairTask">
         <template #actions>
-          <button v-if="!repairTask.finished" type="button" class="fl-repair-act" :disabled="repairCancelling"
+          <ReButton v-if="!repairTask.finished" size="small" :disabled="repairCancelling"
             @click="repairCancelling = true">
             {{ repairCancelling ? '正在取消…' : '取消修复' }}
-          </button>
+          </ReButton>
         </template>
       </ReProgressDialog>
     </Teleport>
@@ -3490,7 +3490,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--rm-border, var(--el-border-color-lighter));
 }
 
-.fl-drawer-actions .il-btn {
+.fl-drawer-actions .re-button {
   flex: 1 1 auto;
   min-width: 92px;
 }

@@ -22,16 +22,35 @@
             </ReTag>
           </template>
 
+          <!-- 三态分离（验收增强）：检测中只骨架；失败只原因；未配置才出三项检查与清单。
+               检测完成前不得先红字误判，失败时不得渲染假清单。 -->
+          <div v-if="ragChecking" class="kb-gate-checking mt-2" role="status" aria-live="polite">
+            <p class="text-sm text-[var(--rm-text-secondary)] leading-relaxed m-0">
+              {{ t('knowledge.ragGate.checkingDesc') }}
+            </p>
+            <div class="mt-3 space-y-2" aria-hidden="true">
+              <span class="block h-3 w-3/4 rounded bg-[var(--el-fill-color)]" />
+              <span class="block h-3 w-1/2 rounded bg-[var(--el-fill-color)]" />
+              <span class="block h-6 w-40 rounded bg-[var(--el-fill-color)]" />
+            </div>
+          </div>
+          <div v-else-if="ragStatusFailed" class="mt-2 space-y-2">
+            <ReTag type="warning" size="small" class="text-[10px]">{{ t('knowledge.ragGate.failedTitle') }}</ReTag>
+            <p class="text-sm text-[var(--rm-text-secondary)] leading-relaxed m-0">
+              {{ ragStatus?.embeddingIssue || ragStatus?.message || t('knowledge.ragGate.failedDesc') }}
+            </p>
+          </div>
+
           <!-- 左右分屏：左「为什么要配 + 三项检查」，右「配置清单」回显 /v2/rag/status 真实读数 -->
           <div
-            class="grid grid-cols-1 gap-6 mt-2"
-            :class="ragStatusFailed ? '' : 'lg:grid-cols-2'"
+            v-else
+            class="grid grid-cols-1 gap-6 mt-2 lg:grid-cols-2"
           >
             <div class="space-y-3">
               <p class="text-sm text-[var(--rm-text-secondary)] leading-relaxed">
                 {{ ragStatus?.embeddingIssue || ragStatus?.message || t('knowledge.ragGate.desc') }}
               </p>
-              <div v-if="!ragStatusFailed" class="flex flex-wrap gap-2">
+              <div class="flex flex-wrap gap-2">
                 <ReTag
                   v-for="check in ragGateChecks"
                   :key="check.key"
@@ -60,7 +79,6 @@
             </div>
 
             <div
-              v-if="!ragStatusFailed"
               class="border border-[var(--rm-border-light)] rounded-lg p-3 bg-[var(--el-bg-color)]"
             >
               <h3 class="text-xs font-semibold text-[var(--rm-text-secondary)] uppercase tracking-wider mb-3">
@@ -104,6 +122,7 @@
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <ReButton
+                  v-if="!ragChecking && !ragStatusFailed"
                   type="primary"
                   :round="false"
                   :disabled="!ragStatus?.configPath"
@@ -112,6 +131,17 @@
                   {{ t('knowledge.ragGate.goConfig') }}
                 </ReButton>
                 <ReButton
+                  v-if="ragStatusFailed && !ragChecking"
+                  type="primary"
+                  :round="false"
+                  :loading="ragChecking"
+                  :disabled="ragChecking"
+                  @click="fetchRagStatus"
+                >
+                  {{ t('knowledge.ragGate.recheck') }}
+                </ReButton>
+                <ReButton
+                  v-else-if="!ragChecking"
                   type="default"
                   :round="false"
                   :loading="ragChecking"

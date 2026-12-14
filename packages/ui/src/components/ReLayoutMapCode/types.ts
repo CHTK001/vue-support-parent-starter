@@ -25,3 +25,12 @@ export interface ReLayoutMapLine {
   /** 该行每个词元的占比与语义（顺序与原文一致） */
   tokens: { width: number; kind: ReLayoutTokenKind }[];
 }
+
+/**
+ * 高亮提供者（插件）：宿主注入的词法/高亮实现，组件不内置规则。
+ * 返回每行分段；带状态的提供者负责跨行延续（块注释等）。
+ */
+export interface ReLayoutHighlightProvider {
+  /** 按语言切分整段文本（逐行分段） */
+  tokenizeLines(texts: string[], language?: string): ReLayoutToken[][];
+}

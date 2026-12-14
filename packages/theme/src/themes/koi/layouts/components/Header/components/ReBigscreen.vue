@@ -80,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onMounted, ref, shallowRef, watch, type Component } from "vue";
+import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect, type Component } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
@@ -96,7 +96,31 @@ const triggerRef = ref<HTMLButtonElement | null>(null);
 /**
  * el-tooltip 的 trigger 克隆会吞掉声明式 aria：开合态手动同步到真实 button 上，
  * 保证读屏与自动化都能读到 aria-expanded 的真实值（声明式属性只作初值，挂载后补齐）。
+ *
+ * <p>仅在挂载/开合时各刷一次不够：关闭后 Tooltip 重新克隆触发器会把已写入的
+ * aria-expanded 再次抹成 null（实测 ESC 关闭后恒 null）。故对触发器做属性监听，
+ * 一旦克隆把值抹掉或改错就立即按当前开合态回写；值已正确时不重复写，避免自触发循环。
+ * 监听只盯当前 triggerRef 指向的节点；节点被替换（重挂）时先解绑旧节点再绑新节点。</p>
  */
+let triggerObserver: MutationObserver | null = null;
+let observedTrigger: HTMLButtonElement | null = null;
+
+function disconnectTriggerObserver(): void {
+  triggerObserver?.disconnect();
+  triggerObserver = null;
+  observedTrigger = null;
+}
+
+function observeTrigger(): void {
+  const el = triggerRef.value;
+  if (!el || el === observedTrigger) return;
+  disconnectTriggerObserver();
+  observedTrigger = el;
+  if (typeof MutationObserver === "undefined") return;
+  triggerObserver = new MutationObserver(() => syncTriggerExpanded());
+  triggerObserver.observe(el, { attributes: true, attributeFilter: ["aria-expanded", "aria-haspopup"] });
+}
+
 function syncTriggerExpanded(): void {
   const el = triggerRef.value;
   if (!el) return;
@@ -111,9 +135,18 @@ watch(visible, () => {
   // 补一帧延迟再刷一次，保证 aria-expanded 跟开合态一致（实测打开后恒 null 的根因）。
   window.setTimeout(syncTriggerExpanded, 120);
 });
+// 持续同步：triggerRef 指向的节点变化（Tooltip 重挂）或开合态变化时，
+// 先绑监听再回写，保证关闭态（visible=false）也被克隆抹除时立即补回 false。
+watchEffect(() => {
+  void visible.value;
+  void triggerRef.value;
+  observeTrigger();
+  syncTriggerExpanded();
+});
 // 初始挂载即同步一次：tooltip trigger 克隆后声明式 aria 丢失，必须在挂载后补齐，
 // 否则未打开态下 aria-expanded 恒为缺失（实测自动化读到 null）。
 onMounted(() => void nextTick(syncTriggerExpanded));
+onBeforeUnmount(() => disconnectTriggerObserver());
 
 // 弹层打开期间权限被吊销 → 立即关弹层（条目侧 enabled 同步消失，口径一致）。
 watch(monitorMenuAccess, (allowed) => {

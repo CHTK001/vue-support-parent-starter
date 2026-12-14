@@ -6,8 +6,8 @@
  * 当前行行号更亮；当前行只留极淡底（对齐 `current_line`），没有左竖条。缩进参考线按
  * 每级一条竖线绘制（Winc `draw_tree_indent_guides` 同口径）。</p>
  *
- * <p>语法着色：宿主传 `segments` 时逐段上色；未传时按 `language` 走本仓轻量词法
- * （见 `highlight.ts`，无外部依赖，覆盖关键字/类型/函数/字符串/数字/注释/注解/属性）。
+ * <p>语法着色：宿主传 `segments` 时逐段上色；未传时走注入的 `highlighter` 提供者
+ * （见 `./highlight.ts` 的内置轻量提供者）。组件只消费分段结果，规则由提供者实现。
  * 颜色一律走 `--ws-syntax-*` 令牌，明暗主题自动跟随。</p>
  *
  * <p>右侧缩略图按分段词元真投影：每行在缩略图里占固定行高，词元按原文字符数比例
@@ -19,8 +19,8 @@
  * 光标以单字符竖线绘制在当前列。</p>
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { tokenizeLines } from "./highlight";
-import type { ReLayoutCodeLine, ReLayoutCodeSelection, ReLayoutMapLine, ReLayoutToken, ReLayoutTokenKind } from "./types";
+import { builtinHighlightProvider } from "./highlight";
+import type { ReLayoutCodeLine, ReLayoutCodeSelection, ReLayoutHighlightProvider, ReLayoutMapLine, ReLayoutToken, ReLayoutTokenKind } from "./types";
 
 defineOptions({ name: "ReLayoutMapCode", inheritAttrs: false });
 
@@ -44,8 +44,10 @@ const props = withDefaults(
     fontSize?: number;
     /** 行高（px），Winc 默认 18（12 × 20/13 取整） */
     lineHeight?: number;
-    /** 是否启用轻量词法着色（传 segments 时自动让位，逐行优先） */
+    /** 语言名（透传给高亮提供者）；未传提供者时内置轻量词法按语言分词 */
     language?: string;
+    /** 高亮提供者（插件）；未传用内置轻量提供者。组件只消费其分段结果。 */
+    highlighter?: ReLayoutHighlightProvider;
     /** 是否可编辑（键盘直写，input 回传全文） */
     editable?: boolean;
     /** 是否启用行窗口化渲染；行数较少时自动全量渲染 */
@@ -59,7 +61,7 @@ const props = withDefaults(
     activeColumn: 1,
     showLineNumbers: true,
     minimap: true,
-    minimapWidth: 72,
+    minimapWidth: 56,
     minimapRowHeight: 2,
     fontSize: 12,
     lineHeight: 18,
@@ -85,10 +87,11 @@ function normalize(line: string | ReLayoutCodeLine): ReLayoutCodeLine {
 
 const rows = computed(() => props.lines.map(normalize));
 
-/** 每行最终分段：宿主 segments 优先，否则轻量词法（块注释跨行状态） */
+/** 每行最终分段：宿主 segments 优先，否则走高亮提供者（块注释跨行状态由提供者负责） */
 const rowTokens = computed<ReLayoutToken[][]>(() => {
   const texts = rows.value.map((row) => row.text);
-  const auto = props.language ? tokenizeLines(texts) : texts.map((text) => [[text || " ", "text"] as ReLayoutToken]);
+  const provider = props.highlighter ?? builtinHighlightProvider;
+  const auto = props.language ? provider.tokenizeLines(texts, props.language) : texts.map((text) => [[text || " ", "text"] as ReLayoutToken]);
   return rows.value.map((row, index) => row.segments?.length ? row.segments : auto[index]!);
 });
 
@@ -377,14 +380,12 @@ function onMapPointer(event: PointerEvent): void {
   const rect = el.getBoundingClientRect();
   const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0;
   const y = ratio * mapTotalH.value;
-  // 点击按点击比例直接映射到内容滚动范围：比例 0 落顶、比例 1 落底（含钳制）。
-  // 窗口中点对齐点击点会让贴边点击差半屏，必须按比例贴边。
   dragOffset = y - mapWindow.value.y;
   dragging.value = true;
   const contentH = rows.value.length * props.lineHeight;
   const maxScroll = Math.max(0, contentH - (scrollEl.value?.clientHeight || 0));
-  // scrollToMapY 内部再按 map 比例换算一次，这里直接给它目标 scrollTop 对应的 map Y，
-  // 两处比例相乘会双算一层缩略图比例（顶部点击落到中段即源于此）。
+  // scrollToMapY 期望缩略图 Y（内部再乘 mapScale 得 scrollTop）。
+  // 点击比例直接映射到可滚动范围，内部换算后即落到 ratio * maxScroll，贴边即到顶/到底。
   const mapScale = mapTotalH.value > 0 ? contentH / mapTotalH.value : 1;
   scrollToMapY((ratio * maxScroll) / (mapScale || 1));
 }
@@ -557,6 +558,22 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
   min-height: 0;
   overflow: auto;
   outline: none;
+  scrollbar-width: none;
+}
+
+.re-layout-map__scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.re-layout-map__scroll:hover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.re-layout-map__scroll:hover::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
 .re-layout-map__scroll:focus-visible {

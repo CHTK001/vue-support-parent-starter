@@ -13,6 +13,7 @@ import type {
   CacheStats,
   FeedbackIssue,
   FeedbackStatistic,
+  OnlineListResult,
   OnlineLoginHistory,
   OnlineUser,
   PageResult,
@@ -517,7 +518,7 @@ export function listOnline(params?: { username?: string; ip?: string }) {
     .get("/v2/online/list")
     .timeout(30_000)
     .query((params ?? {}) as Record<string, unknown>)
-    .then<ApiResult<OnlineUser[]>>((r) => r.data);
+    .then<ApiResult<OnlineListResult>>((r) => r.data);
 }
 
 /**
@@ -2097,6 +2098,81 @@ export function policyHitDetail(type: string, key: string) {
     .get("/v2/policy/hit/detail")
     .query({ type, key })
     .then<ApiResult<PolicyHitDetail>>((r) => r.data);
+}
+
+/* ================== 统一策略中心（common PolicyModule 台账） ================== */
+
+/** 策略模块台账项：模块键、显示名、配置键、当前配置（密钥已掩码） */
+export interface PolicyCenterModule {
+  name: string;
+  displayName: string;
+  keys: string[];
+  config: Record<string, unknown>;
+}
+
+/** 策略应用回执：applied=已真实生效，requiresRestart=需重启后生效 */
+export interface PolicyCenterApplyResult {
+  module: string;
+  applied: boolean;
+  requiresRestart: boolean;
+  message: string;
+  config: Record<string, unknown>;
+}
+
+/** 策略行台账项 */
+export interface PolicyCenterRow {
+  module: string;
+  configKey: string;
+  configValue: string;
+  valueType: string;
+  description: string;
+  enabled: string;
+  updatedAt: string;
+}
+
+/** 策略模块列表（含当前配置，密钥掩码） */
+export function listPolicyCenterModules() {
+  return http()
+    .get("/v2/policy-center/modules")
+    .then<ApiResult<PolicyCenterModule[]>>((r) => r.data);
+}
+
+/** 全部策略行台账 */
+export function listPolicyCenterRows() {
+  return http()
+    .get("/v2/policy-center/rows")
+    .then<ApiResult<PolicyCenterRow[]>>((r) => r.data);
+}
+
+/** 保存单键并热更新，返回真实生效状态 */
+export function savePolicyCenterKey(body: { module: string; key: string; value: unknown; valueType?: string; description?: string }) {
+  return http()
+    .post("/v2/policy-center/save")
+    .data(body as JsonRequestObject<typeof body>)
+    .then<ApiResult<PolicyCenterApplyResult>>((r) => r.data);
+}
+
+/** 整模块保存（表单提交口径） */
+export function savePolicyCenterModule(module: string, config: Record<string, unknown>) {
+  return http()
+    .put(`/v2/policy-center/modules/${encodeURIComponent(module)}`)
+    .data(config as JsonRequestObject<Record<string, unknown>>)
+    .then<ApiResult<PolicyCenterApplyResult>>((r) => r.data);
+}
+
+/** 删除单键并回落默认 */
+export function deletePolicyCenterKey(module: string, key: string) {
+  return http()
+    .delete("/v2/policy-center/keys")
+    .query({ module, key })
+    .then<ApiResult<PolicyCenterApplyResult>>((r) => r.data);
+}
+
+/** 重新应用模块当前配置（手工改文件后的补救） */
+export function applyPolicyCenterModule(module: string) {
+  return http()
+    .post(`/v2/policy-center/modules/${encodeURIComponent(module)}/apply`)
+    .then<ApiResult<PolicyCenterApplyResult>>((r) => r.data);
 }
 
 /* ================== 策略控制台 - 消息头拦截 ================== */

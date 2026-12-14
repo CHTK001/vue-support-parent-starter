@@ -401,6 +401,8 @@ export default {
     retryPending: '重试中…',
     errorCopyDetail: '复制错误详情',
     errorModelUnavailable: '当前渠道暂无可用模型，重试可能同样失败，建议更换模型后重试',
+    errorSwitchModel: '更换模型',
+    modelUnavailableBadge: '不可用',
     requestTimeout: '请求超时',
     routeTitle: '本轮实际应答的供应商',
     routeUnknownProvider: '未知供应商',

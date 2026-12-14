@@ -167,10 +167,10 @@ const gpuSub = computed(() => {
 .hs {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: 0;
   height: 100%;
-  padding: var(--space-3);
+  padding: var(--space-2);
   overflow: auto;
   background: var(--bg-elevated);
 }
@@ -234,18 +234,20 @@ const gpuSub = computed(() => {
 .hs__item {
   display: flex;
   gap: var(--space-2);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-container);
   min-width: 0;
+  min-height: 48px;
+  align-items: center;
 }
 
 .hs__icon {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex: none;
   border-radius: var(--radius-sm);
   background: var(--bg-fill);

@@ -194,9 +194,18 @@ export interface ImportAllModelsResponse {
   models?: Model[];
 }
 
+export interface ChatCapability {
+  available: boolean;
+  reason?: string | null;
+  provider?: string | null;
+  model?: string | null;
+}
+
 export interface ModelApi {
   fetchModels(): Promise<PaginatedResponse<ModelProvider>>;
   fetchAllModels(): Promise<PaginatedResponse<ModelProvider>>;
+  /** 只读探测默认对话客户端是否可解析（GET /v2/chat/capability，不发真实请求） */
+  fetchChatCapability(): Promise<ChatCapability>;
   fetchRemoteModels(providerId: string): Promise<RemoteModelsResponse>;
   /** 拉取该提供商的全部远端模型并一次性批量录入（幂等） */
   importAllModels(providerId: string, opts?: { tryFix?: boolean; models?: string[] }): Promise<ImportAllModelsResponse>;
@@ -437,6 +446,17 @@ export const modelApi: ModelApi = {
 
   async fetchAllModels(this: ApiContext) {
     return await this._request("/models/all");
+  },
+
+  async fetchChatCapability(this: ApiContext): Promise<ChatCapability> {
+    const body: any = await this._request("/chat/capability");
+    const data = body && typeof body === 'object' && 'data' in body ? body.data : body;
+    return {
+      available: data?.available === true,
+      reason: data?.reason ?? null,
+      provider: data?.provider ?? null,
+      model: data?.model ?? null,
+    };
   },
 
   async fetchRemoteModels(this: ApiContext, providerId: string) {

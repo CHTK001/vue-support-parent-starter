@@ -140,3 +140,12 @@ export function tokenizeLines(texts: string[]): ReLayoutToken[][] {
   const state: State = { inBlockComment: false };
   return texts.map((text) => tokenizeLine(text, state));
 }
+
+/** 内置轻量高亮提供者：组件默认注入它；宿主可替换为自有词法/插件实现。 */
+export const builtinHighlightProvider: {
+  tokenizeLines(texts: string[], language?: string): ReLayoutToken[][];
+} = {
+  tokenizeLines(texts: string[]) {
+    return tokenizeLines(texts);
+  },
+};

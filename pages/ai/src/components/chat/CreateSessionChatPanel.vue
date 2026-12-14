@@ -14,7 +14,7 @@
       </div>
       <div class="welcome-copy">
         <div class="welcome-eyebrow">{{ t('chat.welcome.workbenchLabel') }}</div>
-        <h1 class="welcome-title">
+        <h1 class="welcome-title" @click="skipTypewriter">
           <span class="typewriter-text">{{ displayedText }}</span>
           <span class="typewriter-cursor" :class="{ 'cursor-blink': isTypingComplete }"></span>
         </h1>
@@ -226,6 +226,14 @@ const startTypewriter = (): void => {
   };
 
   typeNextChar();
+};
+
+/** 点击标题跳过打字机：直接显示全文；已完成时无副作用 */
+const skipTypewriter = (): void => {
+  if (isTypingComplete.value) return;
+  clearTypewriterTimer();
+  displayedText.value = fullText;
+  isTypingComplete.value = true;
 };
 
 /**

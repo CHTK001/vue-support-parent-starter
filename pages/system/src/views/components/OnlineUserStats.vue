@@ -32,6 +32,8 @@
         </span>
         <span v-if="props.error" class="ous-scope__stale">刷新失败，显示上次成功数据</span>
         <span v-else-if="props.loading" class="ous-scope__loading">更新中…</span>
+        <span v-if="truncatedSampleText" class="ous-scope__stale">{{ truncatedSampleText }}</span>
+        <span v-if="!loginActivityReady" class="ous-scope__stale">登录记录不可用，近 30 天统计为 0 口径</span>
       </div>
 
       <div class="ous-kpi">
@@ -123,11 +125,19 @@ const props = withDefaults(
     error?: string | null;
     /** 最后一次成功加载时刻（父级在每次成功取数后传入） */
     generatedAt?: string | null;
+    /** 样本是否被后端上限截断（截断时口径行提示样本/总数） */
+    truncated?: boolean;
+    /** 登录历史是否可用（不可用时近 30 天统计明示不可用） */
+    loginActivityReady?: boolean;
   }>(),
-  { users: () => [], total: null, loading: false, error: null, generatedAt: null },
+  { users: () => [], total: null, loading: false, error: null, generatedAt: null, truncated: false, loginActivityReady: true },
 );
 
-const emit = defineEmits<{ retry: [] }>();
+const emit = defineEmits<{
+  retry: [];
+  /** 立体柱点击下钻：按登录方式筛选表格（空串=全部） */
+  "heat-select": [payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; value: number }];
+}>();
 
 /** 热度图窗口（天） */
 const HEAT_DAYS = 7;
@@ -161,6 +171,14 @@ const showBoot = computed(
 
 /** 在线会话数（同一用户可有多条会话，按行计） */
 const sessionCount = computed(() => props.users.length);
+
+/** 截断提示：样本数小于总数时明示，避免拿样本冒充全量 */
+const truncatedSampleText = computed(() => {
+  if (!props.truncated) return "";
+  const total = props.total == null ? null : Number(props.total);
+  if (total == null || !Number.isFinite(total)) return "仅显示部分在线会话（样本已截断）";
+  return `仅显示 ${sessionCount.value} / ${total} 个在线会话（样本已截断）`;
+});
 
 /** 去重账号（统计聚合的唯一真源：KPI / 热度图 / 趋势共用） */
 const accounts = computed<OnlineAccountStat[]>(() => aggregateOnlineAccounts(props.users));
@@ -332,13 +350,15 @@ const heatData = computed<ReChartIsometricData | null>(() => {
   };
 });
 
-/** 立体柱图点击：当前只做反馈（宿主未接下钻），不伪造跳转 */
+/** 立体柱图点击：下钻到表格按该组登录方式筛选（父级接筛选状态） */
 function onHeatSelect(payload: { rowKey: string; columnKey: string; metricKey: string; value: number }) {
   const row = heatData.value?.rows.find((r) => r.key === payload.rowKey);
-  const col = heatData.value?.columns.find((c) => c.key === payload.columnKey);
-  console.debug(
-    `[OnlineUserStats] 热度图选中 ${row?.label ?? payload.rowKey} · ${col?.label ?? payload.columnKey} = ${payload.value} 次`,
-  );
+  emit("heat-select", {
+    loginTypeKey: payload.rowKey,
+    loginTypeLabel: row?.label ?? payload.rowKey,
+    dayKey: payload.columnKey,
+    value: payload.value,
+  });
 }
 
 /** 近 30 天趋势是否有可展示的非零数据（无在线账号或全 0 时走卡片内空态，不画贴底空轴） */

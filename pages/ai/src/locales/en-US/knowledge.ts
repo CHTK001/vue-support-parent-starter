@@ -30,6 +30,9 @@ export default {
     javaVersion: 'Backend not started with Java preview features; add --enable-preview to startup args and retry',
     serverError: 'Server error, please retry later or contact administrator',
     checking: 'Checking…',
+    checkingDesc: 'Checking the RAG configuration now.',
+    failedTitle: 'Check failed',
+    failedDesc: 'Unable to confirm whether RAG is available right now. Please retry later; unconfigured information will not be shown as a real result before then.',
     // Semantic capability: separate from "is it configured". A placeholder engine can create bases
     // and accept documents, yet retrieval always returns zero hits.
     semanticCheck: 'Semantic capability',

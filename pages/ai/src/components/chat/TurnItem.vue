@@ -178,7 +178,11 @@
               {{ t('chat.turn.errorModelUnavailable') }}
             </div>
             <div v-if="isLast" class="mt-2 flex items-center gap-2">
-              <ReButton size="small" type="primary" plain :loading="retrying"
+              <ReButton v-if="errorKind === 'no-client'" size="small" type="primary" plain
+                :disabled="streamingState.isStreaming" @click="emit('switchModel')">
+                {{ t('chat.turn.errorSwitchModel') }}
+              </ReButton>
+              <ReButton v-else size="small" type="primary" plain :loading="retrying"
                 :disabled="retrying || streamingState.isStreaming" @click="handleRetry">
                 {{ retrying ? t('chat.turn.retryPending') : t('chat.turn.retryReply') }}
               </ReButton>
@@ -408,6 +412,8 @@ const emit = defineEmits<{
   fork: [message: Message]
   /** 终止本轮执行：运行中工具行展开后的「停止」（需求 7/8） */
   abort: []
+  /** 无可用 ChatClient 时直达模型选择浮层：由 ChatPanel 转发为输入区信号，不在此盲目重试 */
+  switchModel: []
   resumeConfirmation: [payload: { replyId: string; confirmed: boolean; items: any[]; mode?: 'once' | 'always'; feedback?: string }]
 }>();
 

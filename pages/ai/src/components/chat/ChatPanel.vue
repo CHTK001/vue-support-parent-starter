@@ -49,6 +49,7 @@
               :allow-generate="!isStreaming && index === lastUserMessageIndex"
               :animate-in="animateIds.includes(turn.user.id)" @delete="deleteMessage" @edit="editMessage"
               @copy="copyMessage" @generate="generateResponse" @regenerate="regenerateResponse"
+              @switch-model="handleSwitchModelFromError"
               @continue="continueResponse"
               @rewind="rewindFromHere" @fork="forkFromHere"
               @resume-confirmation="resumeConfirmation"
@@ -175,6 +176,7 @@
             <ChatInput ref="chatInputRef" v-model:value="inputMessage.content" v-model:files="inputMessage.files"
               :session-id="effectiveSessionId" :editing="!!editMode" :character-id="props.session?.characterId != null ? String(props.session.characterId) : ''"
               :config="chatInputConfig" :streaming="isStreaming" :readonly="readonly" mode="chat"
+              :open-model-panel-signal="openModelPanelSignal"
               :send-failure-signal="inputRestoreSignal"
               :send-failure-id="inputRestoreId"
               :backdrop="hasWallpaper" :history="promptHistory" :history-has-more="hasMoreMessages && !!currentSessionId"
@@ -393,6 +395,11 @@ const {
 // 响应式数据
 const scrollContainerRef = ref<any>(null);
 const chatInputRef = ref<InstanceType<typeof ChatInput> | null>(null);
+/** 失败卡「更换模型」信号：每次 +1，ChatInput 据此打开模型浮层（单向信号，防递归环） */
+const openModelPanelSignal = ref(0);
+const handleSwitchModelFromError = () => {
+  openModelPanelSignal.value += 1;
+};
 const needScrollToBottom = ref(true);
 let scrollTicking = false;
 let lastScrollTop = 0;

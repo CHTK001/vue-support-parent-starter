@@ -186,6 +186,8 @@
       "@pages/task": ["pages/task/src"],
       "@pages/signin": ["pages/signin/src"],
       "@pages/signin/*": ["pages/signin/*"],
+      "@pages/attendance": ["pages/attendance/src"],
+      "@pages/attendance/*": ["pages/attendance/*"],
       "@pages/monitor": ["pages/monitor/src"],
       "@pages/tunnel": ["pages/tunnel/src"],
       // 通配符必须落在「页面根」而不是「src」，与运行期 vite alias（"@pages/monitor" → pages/monitor）

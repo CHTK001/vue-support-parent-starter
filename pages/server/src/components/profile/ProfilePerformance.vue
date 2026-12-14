@@ -304,6 +304,7 @@ function sampleCount(card: PerfCard): number {
       <header class="perf-card__head">
         <span class="perf-card__dot" :style="{ background: card.color }" aria-hidden="true"></span>
         <span class="perf-card__name">{{ card.name }}</span>
+        <span class="perf-card__now pf-mono">{{ card.value }}<small>{{ card.unit }}</small></span>
         <!-- 放大：同一份数据的大图，按钮与弹窗都由 ProfilePopout 提供 -->
         <ProfilePopout
           v-model="popout[card.key]"
@@ -331,38 +332,38 @@ function sampleCount(card: PerfCard): number {
         </ProfilePopout>
       </header>
 
-      <div class="perf-card__readout">
-        <b class="perf-card__val">{{ card.value }}</b><small class="perf-card__unit">{{ card.unit }}</small>
-      </div>
-
-      <div v-if="!compact" class="perf-card__chart">
-        <ReChart
-          v-if="chartable(card)"
-          type="area"
-          :categories="card.categories"
-          :series="card.series"
-          :theme="chartTheme"
-          height="84px"
-          :engine-selector="false"
-          :not-merge="false"
-        />
-        <p v-else class="perf-card__empty">采样中，至少需要两个数据点才显示曲线</p>
-      </div>
-
-      <!-- 每核占用：cpuCoreUsage 有值才渲染，每核一根竖条，颜色走 --metric-cpu -->
-      <div
-        v-if="card.key === 'cpu' && coreBars.length"
-        class="perf-card__cores"
-        role="img"
-        :aria-label="`每核 CPU 占用：共 ${coreBars.length} 核，最高 ${fmt1(Math.max(...coreBars.map(c => c.pct)))}%`"
-      >
-        <div
-          v-for="bar in coreBars"
-          :key="bar.idx"
-          class="perf-core"
-          :title="`核 ${bar.idx}：${fmt1(bar.pct)}%`"
-        >
-          <i class="perf-core__bar" :style="{ height: `${Math.max(2, bar.pct)}%` }"></i>
+      <div class="perf-card__body">
+        <div class="perf-card__readout">
+          <b class="perf-card__val">{{ card.value }}</b><small class="perf-card__unit">{{ card.unit }}</small>
+          <!-- 每核占用：cpuCoreUsage 有值才渲染，每核一根竖条，颜色走 --metric-cpu -->
+          <div
+            v-if="card.key === 'cpu' && coreBars.length"
+            class="perf-card__cores"
+            role="img"
+            :aria-label="`每核 CPU 占用：共 ${coreBars.length} 核，最高 ${fmt1(Math.max(...coreBars.map(c => c.pct)))}%`"
+          >
+            <div
+              v-for="bar in coreBars"
+              :key="bar.idx"
+              class="perf-core"
+              :title="`核 ${bar.idx}：${fmt1(bar.pct)}%`"
+            >
+              <i class="perf-core__bar" :style="{ height: `${Math.max(2, bar.pct)}%` }"></i>
+            </div>
+          </div>
+        </div>
+        <div v-if="!compact" class="perf-card__chart">
+          <ReChart
+            v-if="chartable(card)"
+            type="area"
+            :categories="card.categories"
+            :series="card.series"
+            :theme="chartTheme"
+            height="64px"
+            :engine-selector="false"
+            :not-merge="false"
+          />
+          <p v-else class="perf-card__empty">采样中 · ≥2 点显示曲线</p>
         </div>
       </div>
 
@@ -375,10 +376,10 @@ function sampleCount(card: PerfCard): number {
 
 <style scoped lang="scss">
 .perf {
-  /* 与 Argus 一致：顶部一行 5 张等宽窄卡（不是 2 列大卡） */
+  /* Argus 式：顶部一行 5 张等宽窄卡（紧凑密度，不留大空框） */
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: 0;
 }
 @media (max-width: 1280px) {
@@ -391,13 +392,16 @@ function sampleCount(card: PerfCard): number {
 .perf-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
   min-width: 0;
-  padding: var(--space-3);
+  height: 150px;
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
+  overflow: hidden;
 }
+.perf.perf--ready .perf-card { height: 150px; }
 /* GPU 卡没有曲线，占满一行的视觉空洞不如让它和其它卡同高 */
 .perf-card--gpu .perf-card__chart {
   display: none;
@@ -407,6 +411,7 @@ function sampleCount(card: PerfCard): number {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: 22px;
 }
 .perf-card__dot {
   width: 8px;
@@ -420,28 +425,52 @@ function sampleCount(card: PerfCard): number {
   flex: 1;
   min-width: 0;
 }
+.perf-card__now {
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+.perf-card__now small {
+  margin-left: 2px;
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+  color: var(--text-tertiary);
+}
+
+.perf-card__body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 64px;
+}
 
 .perf-card__readout {
   display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   min-width: 0;
 }
 .perf-card__val {
-  font-size: clamp(20px, 1.8vw, 26px);
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+  line-height: 1.1;
 }
 .perf-card__unit {
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-caption);
   color: var(--text-tertiary);
 }
 
 .perf-card__chart {
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 56px;
+  max-width: 58%;
 }
 .perf-card__empty {
   margin: 0;
@@ -452,15 +481,16 @@ function sampleCount(card: PerfCard): number {
   color: var(--text-tertiary);
   border: 1px dashed var(--border-default);
   border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  text-align: center;
 }
 
-/* 每核占用条：只在通道给出 cpuCoreUsage 时渲染，一根一核 */
+/* 每核占用条：只在通道给出 cpuCoreUsage 时渲染，一根一核；收进读数列下缘，不再单独占一行大空框 */
 .perf-card__cores {
   display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 56px;
-  padding: var(--space-1) 0;
+  height: 28px;
   min-width: 0;
 }
 .perf-core {
@@ -485,10 +515,15 @@ function sampleCount(card: PerfCard): number {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   font-size: var(--font-size-caption);
   color: var(--text-tertiary);
-  line-height: 1.6;
+  line-height: 1.45;
+}
+.perf-card__subs li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .perf-big {

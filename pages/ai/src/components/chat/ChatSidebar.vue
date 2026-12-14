@@ -47,7 +47,7 @@
                 :name="session.character?.title || session.title" type="assistant" round /> -->
 
               <div class="session-info flex-1 min-w-0 flex items-center">
-                <div class="session-title truncate text-sm font-medium w-full">
+                <div class="session-title truncate text-sm font-medium w-full" :title="session.title">
                   {{ session.title }}
                 </div>
               </div>

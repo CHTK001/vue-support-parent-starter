@@ -66,10 +66,10 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
-.pdg { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.pdg { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
 .pdg-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .pdg-head__main { display: flex; flex-direction: column; gap: 2px; }
-.pdg-big { font-size: 40px; font-weight: 650; line-height: 1; color: var(--text-primary); }
+.pdg-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdg-big small { margin-left: 4px; font-size: var(--font-size-title); color: var(--text-secondary); }
 .pdg-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdg-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }

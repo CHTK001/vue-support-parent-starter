@@ -33,18 +33,23 @@
           >
             <!-- ==================== 列表 ==================== -->
             <template v-if="mode !== 'compose'">
-              <!-- 列表工具条：Flectar desktop-mail-toolbar-height 64；图标按钮 36、间距 6、左右内边距 12 -->
+              <!-- 列表工具条（原版 WorkspaceSearchToolbar）：leading 折叠侧栏 + 搜索 flex + 筛选/排序/刷新尾部；高度 64 -->
               <div class="mb-toolbar">
-                <span class="mb-title">
-                  {{ activeFolderName }}
-                  <em v-if="keyword" class="mb-keyword">“{{ keyword }}”</em>
-                </span>
+                <button
+                  type="button"
+                  class="mb-toolbar__lead"
+                  :title="activeFolderName"
+                  :aria-label="activeFolderName"
+                  @click="toggleOnlyUnread"
+                >
+                  <ReIcon :name="onlyUnread ? 'Message' : 'Filter'" :size="16" />
+                </button>
                 <label class="mb-search">
                   <ReIcon name="Search" :size="16" />
                   <input
                     ref="searchInput"
                     v-model="keyword"
-                    :placeholder="isEmail ? '搜索主题 / 发件人（Ctrl+K）' : '搜索内容 / 号码（Ctrl+K）'"
+                    :placeholder="isEmail ? '搜索邮件（Ctrl+K）' : '搜索内容 / 号码（Ctrl+K）'"
                     aria-label="搜索当前文件夹"
                     @keyup.enter="reloadMessages()"
                   />
@@ -76,20 +81,10 @@
                   layout="square"
                   size="large"
                   icon="Refresh"
-                  tip="同步当前文件夹"
+                  tip="检查新邮件"
                   aria-label="同步当前文件夹"
                   :loading="syncing"
                   @click="syncAll()"
-                />
-                <ReButton
-                  v-if="overview?.sendable"
-                  layout="square"
-                  size="large"
-                  type="primary"
-                  icon="EditPen"
-                  :tip="isEmail ? '写信' : '写短信'"
-                  :aria-label="isEmail ? '写信' : '写短信'"
-                  @click="startCompose()"
                 />
                 <ReButton
                   v-if="!inboxUnavailable && folderUnread"
@@ -113,8 +108,17 @@
                 />
               </div>
 
+              <!-- 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位，不再占工具栏 -->
+              <div class="mb-folderbar">
+                <span class="mb-folderbar__name ellipsis" :title="activeFolderName">{{ activeFolderName }}</span>
+                <em v-if="keyword" class="mb-keyword">“{{ keyword }}”</em>
+                <span class="mb-folderbar__spacer" />
+                <span v-if="syncStatusVisible" class="mb-folderbar__sync ellipsis" :title="syncError || lastSyncText">{{ syncStatusText }}</span>
+              </div>
+
+              <!-- 同步状态细条：失败/有新推送时常驻在分组行下方；正常水位已并入分组行，不再重复占位 -->
               <div
-                v-if="syncStatusVisible"
+                v-if="syncError || (pendingPush && !syncing)"
                 class="mb-sync-state"
                 :class="{ 'is-error': !!syncError, 'is-pending': pendingPush && !syncing && !syncError }"
                 role="status"
@@ -122,10 +126,9 @@
                 :title="syncError || lastSyncText"
               >
                 <ReIcon v-if="syncError" name="Warning" :size="12" />
-                <ReLoading v-else-if="syncing" :loading="true" text="" />
                 <span class="ellipsis">{{ syncStatusText }}</span>
                 <button v-if="syncError" type="button" class="mb-sync-state__retry" @click="syncAll()">重试同步</button>
-                <button v-else-if="pendingPush && !syncing" type="button" class="mb-sync-state__retry" @click="syncAll()">立即同步</button>
+                <button v-else type="button" class="mb-sync-state__retry" @click="syncAll()">立即同步</button>
               </div>
 
               <!-- 视图设置：密度与预览行数（悬浮面板，不再推挤列表；Esc/外部点击关闭） -->
@@ -224,12 +227,14 @@
                       <span class="mb-row__from ellipsis" :title="row.from">
                         {{ row.from || (isEmail ? '（未知发件人）' : '（未知号码）') }}
                       </span>
+                      <span class="mb-row__indicators" aria-hidden="true">
+                        <ReIcon v-if="row.flagged" name="StarFilled" :size="14" class="mb-star" />
+                        <ReIcon v-if="row.hasAttachment" name="Paperclip" :size="14" class="mb-attach-icon" />
+                      </span>
                       <span class="mb-row__time">{{ formatTime(row.sentAt) }}</span>
                     </div>
                     <div class="mb-row__subject">
-                      <ReIcon v-if="row.flagged" name="StarFilled" :size="12" class="mb-star" />
                       <span class="ellipsis" :title="messageTitle(row)">{{ messageTitle(row) }}</span>
-                      <ReTag v-if="row.hasAttachment" type="info" size="small" effect="plain">附件</ReTag>
                       <em
                         v-if="threadCountOf(row) > 1"
                         class="mb-thread-badge"
@@ -417,22 +422,31 @@
                     {{ formatTime(sibling.sentAt) }} · {{ pickAddress(sibling.from) }}
                   </button>
                 </div>
-                <!-- 线程头：对齐 Flectar mail-reading-pane 的 MessageHeaderCard
-                     （头像 38 / x 16、发件人行 23、明细行 24，总高 17+23+24=64；
-                      第二行打开时显示地址·收件人，短信显示号码与接收号码） -->
-                <div class="mb-thread-head">
-                  <span class="mb-thread-head__avatar" aria-hidden="true">{{ initialsOf(activeMessage) }}</span>
-                  <div class="mb-thread-head__main">
-                    <div class="mb-thread-head__sender">
-                      <span class="mb-thread-head__from ellipsis" :title="activeMessage.from">{{ activeMessage.from || '—' }}</span>
-                      <span class="mb-thread-head__time">{{ formatTime(activeMessage.sentAt) }}</span>
-                    </div>
-                    <div class="mb-thread-head__detail ellipsis" :title="threadDetailText">
-                      {{ threadDetailText }}
-                    </div>
-                  </div>
+                <!-- 线程头：对齐 Flectar ThreadMessageHeader
+                     （头像 38 / x 16、内容 x64、发件人行 23、明细行 24，总高 17+23+24=64；
+                      点开发件人行展开明细（原版 details popup），正文紧跟其下） -->
+                <div class="mb-thread-head" :class="{ 'is-open': detailOpen }">
+                  <button
+                    type="button"
+                    class="mb-thread-head__hit"
+                    :aria-expanded="detailOpen"
+                    aria-label="展开邮件明细"
+                    @click="detailOpen = !detailOpen"
+                  >
+                    <span class="mb-thread-head__avatar" aria-hidden="true">{{ initialsOf(activeMessage) }}</span>
+                    <span class="mb-thread-head__main">
+                      <span class="mb-thread-head__sender">
+                        <span class="mb-thread-head__from ellipsis" :title="activeMessage.from">{{ activeMessage.from || '—' }}</span>
+                        <span class="mb-thread-head__time">{{ formatTime(activeMessage.sentAt) }}</span>
+                        <ReIcon :name="detailOpen ? 'ArrowUp' : 'ArrowDown'" :size="14" class="mb-thread-head__chev" />
+                      </span>
+                      <span class="mb-thread-head__detail ellipsis" :title="threadDetailText">
+                        {{ threadDetailText }}
+                      </span>
+                    </span>
+                  </button>
                 </div>
-                <dl class="mb-head">
+                <dl v-if="detailOpen" class="mb-head">
                   <div><dt>{{ isEmail ? '发件人' : '发送号码' }}</dt><dd>{{ activeMessage.from || '—' }}</dd></div>
                   <div><dt>{{ isEmail ? '收件人' : '接收号码' }}</dt><dd>{{ activeMessage.to || '—' }}</dd></div>
                   <div v-if="activeMessage.cc"><dt>抄送</dt><dd>{{ activeMessage.cc }}</dd></div>
@@ -619,6 +633,8 @@ const props = defineProps<{
   dense?: boolean;
   /** 外部选中的文件夹（侧栏点击时传入；为空则用内部默认收件箱） */
   folder?: string;
+  /** 侧栏主按钮触发写信的序号（变化时进入写信；0=未触发） */
+  composeRequest?: number;
 }>();
 
 const emit = defineEmits<{
@@ -1028,6 +1044,15 @@ watch(
     syncError.value = '';
     viewPanelOpen.value = false;
     void loadCachedMessages();
+  },
+);
+
+// 侧栏主按钮触发写信：外部序号变化时进入写信（仅当后端允许发信）
+watch(
+  () => props.composeRequest,
+  seq => {
+    if (!seq) return;
+    if (overview.value?.sendable) startCompose();
   },
 );
 
@@ -1515,6 +1540,7 @@ async function openMessage(row: Record<string, unknown>): Promise<void> {
   const id = String(row.id ?? '');
   if (!id || !account?.accountId) return;
   mode.value = 'detail';
+  detailOpen.value = false;
   activeMessage.value = { ...(row as unknown as MailboxMessage) };
   loadingMessage.value = true;
   let hadCache = false;
@@ -2229,6 +2255,7 @@ const detailCodeConfirmed = computed(() => isConfirmedCode(activeMessage.value))
  * 线程头第二行明细（对齐 Flectar 打开态 detail-line）：发件地址 + 收件人。
  * 短信无地址概念，显示发送号码与接收号码。
  */
+const detailOpen = ref(false);
 const threadDetailText = computed(() => {
   const msg = activeMessage.value;
   if (!msg) return '';
@@ -2585,8 +2612,7 @@ function pad(value: number): string {
   flex: 1 1 auto;
 }
 
-/* 列表工具条 = Flectar desktop-mail-toolbar-height 64；按钮 36、间距 6、内边距 12。
-   390 宽装不下全部控件时横向滚动，不换行（Flectar 靠 toolbar-clearance 隐藏，这里用滚动代替）。 */
+/* 列表工具条（原版 WorkspaceSearchToolbar）：高 64、内边距 12、搜索 flex 占满，尾部图标 36 */
 .mb-toolbar {
   display: flex;
   flex: none;
@@ -2595,7 +2621,6 @@ function pad(value: number): string {
   gap: 6px;
   height: var(--fm-toolbar-h);
   padding: 0 var(--fm-content-inset);
-  margin-bottom: 8px;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -2605,14 +2630,67 @@ function pad(value: number): string {
   display: none;
 }
 
-/* 同步状态常驻细条：只在同步中/有新推送/失败/已有同步水位时出现，不整页遮罩已有列表 */
+.mb-toolbar__lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--fm-ctl-md);
+  height: var(--fm-ctl-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fm-radius-card);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mb-toolbar__lead:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位 */
+.mb-folderbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 var(--fm-content-inset);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+  font-size: var(--fm-fs-body);
+}
+
+.mb-folderbar__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mb-folderbar__spacer {
+  flex: 1;
+}
+
+.mb-folderbar__sync {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-caption);
+  white-space: nowrap;
+}
+
+/* 同步状态细条：仅失败/有新推送时出现（正常水位已并入分组行），不整页遮罩 */
 .mb-sync-state {
   display: flex;
   flex: none;
   align-items: center;
   gap: 6px;
   min-height: 24px;
-  margin: 0 var(--fm-content-inset) 8px;
+  margin: 8px var(--fm-content-inset) 0;
   padding: 3px 8px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm, 6px);
@@ -2788,8 +2866,8 @@ function pad(value: number): string {
 }
 
 /* Flectar 行解剖（源码 mail-list-pane.slint）：
-   row-top 8 / sender-line 22 / line-gap 5 / subject-line 22 / line-gap 5 / detail-line 20 / row-bottom 14 = 96
-   avatar x=20 size=38，正文 x=32+38=70（头像与正文间距 12） */
+   row-top 8 / sender-line ≥22 / line-gap 5 / subject-line ≥22 / line-gap 5 / detail-line ≥20 / row-bottom 14 = 96
+   avatar x=20 size=38，正文 x=32+38=70；行圆角 small-radius 6，选中 accent-soft、悬停 muted */
 .mb-row {
   position: relative;
   box-sizing: border-box;
@@ -2797,19 +2875,10 @@ function pad(value: number): string {
   align-items: flex-start;
   gap: 12px;
   min-height: 96px;
-  padding: 8px 16px 14px 20px;
+  margin: 0 6px;
+  padding: 8px 12px 14px 20px;
+  border-radius: var(--fm-radius-sm, 6px);
   cursor: pointer;
-}
-
-/* 分隔线用绝对定位伪元素：不参与盒高，行高才能精确等于 Flectar 的 96 */
-.mb-row::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--border-subtle);
 }
 
 .mb-row:hover {
@@ -2820,10 +2889,14 @@ function pad(value: number): string {
   background: var(--brand-50);
 }
 
-/* 未读圆点：Flectar 8px accent 圆 */
+.mb-row.is-checked {
+  background: var(--brand-50);
+}
+
+/* 未读圆点：原版 x=6、8px accent 圆（见 sender 线起首） */
 .mb-row__dot {
   position: absolute;
-  left: 8px;
+  left: 6px;
   top: 19px;
   width: 8px;
   height: 8px;
@@ -2875,48 +2948,63 @@ function pad(value: number): string {
   min-width: 0;
 }
 
-/* sender-line 22 */
+/* sender-line ≥22：发件人 body-large(15)，未读 700 / 已读 400（原版 sender-title） */
 .mb-row__head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   min-height: 22px;
+  height: 22px;
 }
 
 .mb-row__from {
   flex: 1;
   min-width: 0;
-  color: var(--text-secondary);
-  font-size: var(--fm-fs-secondary);
-  font-weight: 600;
+  color: var(--text-primary);
+  font-size: var(--fm-fs-body-lg);
+  font-weight: 400;
+  line-height: 22px;
 }
 
 .mb-row.is-unread .mb-row__from {
-  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.mb-row__indicators {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-tertiary);
 }
 
 .mb-row__time {
   flex: none;
+  width: 70px;
   color: var(--text-tertiary);
-  font-size: var(--fm-fs-overline);
+  font-size: var(--fm-fs-caption);
+  text-align: right;
   white-space: nowrap;
 }
 
-/* subject-line 22，与上一行间距 5 */
+/* subject-line ≥22：主题 body(14)，未读 700 / 已读 400（原版 subject-label） */
 .mb-row__subject {
   display: flex;
   align-items: center;
   gap: 6px;
   margin-top: 5px;
   min-height: 22px;
+  height: 22px;
   color: var(--text-secondary);
-  font-size: var(--fm-fs-secondary);
+  font-size: var(--fm-fs-body);
+  font-weight: 400;
+  line-height: 22px;
   min-width: 0;
 }
 
 .mb-row.is-unread .mb-row__subject {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* 紧凑 = Flectar dense：行高 44、头像 28、单行、预览隐藏 */
@@ -3068,15 +3156,22 @@ function pad(value: number): string {
   font-style: normal;
 }
 
-/* 会话：列表角标 + 阅读区线程条 */
+/* 会话：列表角标（原版 thread-count 36/42/48×22，accent-soft）+ 阅读区线程条 */
 .mb-thread-badge {
   flex: none;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--bg-fill);
-  color: var(--text-tertiary);
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 11px;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: var(--fm-fs-caption);
+  font-weight: 700;
   font-style: normal;
+  line-height: 22px;
 }
 
 .mb-thread {
@@ -3205,18 +3300,40 @@ function pad(value: number): string {
   flex-direction: column;
 }
 
-/* 线程头（Flectar MessageHeaderCard）：高 17+23+24=64；头像 38、x 16 → 内容 x 64（16+38+10） */
+/* 线程头（Flectar ThreadMessageHeader）：高 17+23+24=64；头像 38、x 16 → 内容 x 64 */
 .mb-thread-head {
   position: relative;
-  display: flex;
-  align-items: center;
   flex: none;
   height: 64px;
-  padding: 0 16px;
   margin-bottom: 12px;
   border: 1px solid var(--border-subtle, #ebeef5);
   border-radius: var(--radius-md, 8px);
   background: var(--bg-container, #fff);
+  overflow: hidden;
+}
+
+.mb-thread-head.is-open {
+  background: transparent;
+  border-color: transparent;
+}
+
+.mb-thread-head__hit {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mb-thread-head__chev {
+  flex: none;
+  color: var(--text-tertiary);
 }
 
 .mb-thread-head__avatar {

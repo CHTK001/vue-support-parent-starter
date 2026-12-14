@@ -169,7 +169,7 @@
                   <div class="flex flex-items-center gap-8px">
                     <el-input
                       v-model="emailCode"
-                      class="flex-1"
+                      class="flex-1 min-w-0"
                       :placeholder="`请输入 ${emailCodeLength} 位验证码`"
                       :maxlength="emailCodeLength"
                       inputmode="numeric"
@@ -179,7 +179,7 @@
                       clearable
                       @keyup.enter="handleEmailVerifyConfirm"
                     />
-                    <el-button type="primary" plain :loading="emailSending" :disabled="emailCountdown > 0 || emailVerifying" @click="handleSendEmailCode">
+                    <el-button class="shrink-0 whitespace-nowrap" type="primary" plain :loading="emailSending" :disabled="emailCountdown > 0 || emailVerifying" @click="handleSendEmailCode">
                       {{ emailCountdown > 0 ? `${emailCountdown}s` : emailSent ? "重新发送" : "获取验证码" }}
                     </el-button>
                   </div>

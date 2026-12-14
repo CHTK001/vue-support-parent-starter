@@ -756,6 +756,22 @@ function closeTab(tab: ReLayoutTab): void {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: none;
+}
+
+.re-layout__sidebar-body::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.re-layout__sidebar-body:hover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.re-layout__sidebar-body:hover::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
 /* ---------- 侧边栏底部折叠面板（大纲 / 结构树） ---------- */
@@ -777,10 +793,10 @@ function closeTab(tab: ReLayoutTab): void {
   box-sizing: border-box;
   width: auto;
   height: 24px;
-  /* 与 Winc outline band 同列：band 左缘距面板 8，箭头中心距 band 10，
-     标题距 band 20。这里 band 左缘即按钮左缘，内边距承担 8 的列位。 */
-  margin: 8px 8px 0;
-  padding: 0 0 0 8px;
+  /* 与 Winc outline band 同一行：面板顶部留 4，band 左右各留 8，
+     箭头中心距面板 8+10=18、标题距面板 8+20=28，与首层数据行箭头/图标列同一竖线。 */
+  margin: 4px 8px 0;
+  padding: 0;
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
   text-align: left;
@@ -802,8 +818,8 @@ function closeTab(tab: ReLayoutTab): void {
 
 .re-layout__panel-chevron {
   position: absolute;
-  /* band 左内边距 8 + ARROW 10；图标按中心对齐 */
-  left: 18px;
+  /* 箭头中心距面板左缘 18（行留白 8 + ARROW 10）；按钮左缘即面板+8，故 left 为 10 */
+  left: 10px;
   top: 50%;
   width: 12px;
   height: 12px;
@@ -815,9 +831,9 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__panel-title {
   flex: 1;
   min-width: 0;
-  /* 标题起点距 band 左缘 20（TITLE）：内边距 8 之外再补 12，
-     有图标时图标占位在同一列内，不改标题列位 */
-  margin-left: 12px;
+  /* 标题起点距面板左缘 28（行留白 8 + TITLE 20）：按钮内边距已为 0，
+     箭头绝对定位不占位，标题用 padding-left 落到同一列 */
+  padding-left: 20px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -839,6 +855,22 @@ function closeTab(tab: ReLayoutTab): void {
 .re-layout__panel-body {
   min-height: 0;
   overflow: auto;
+  scrollbar-width: none;
+}
+
+.re-layout__panel-body::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.re-layout__panel-body:hover {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) transparent;
+}
+
+.re-layout__panel-body:hover::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 
 .re-layout__sash {

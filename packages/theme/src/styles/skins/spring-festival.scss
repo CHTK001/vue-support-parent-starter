@@ -1,0 +1,343 @@
+/**
+ * 春节皮肤（themeSkin = "spring-festival"）装饰套件 —— 通用框架层（A 雅致克制方向）
+ *
+ * 归属：@repo/theme 通用框架样式（与 tokens.css 同层），不属于任一主题框架私有实现；
+ * koi 仅通过 styles/index.scss 的 @use 转发进来，其他主题框架同样 @use 本文件即可生效。
+ *
+ * 挂载方式：html.skin-spring-festival 类开启（由 useTheme.applyTheme 落地）。
+ * 未激活时本文件全部规则零生效，默认皮肤（default）视觉与改造前逐字节一致。
+ *
+ * 设计口径（与令牌同源，不在页面写字面色值）：
+ *  - 颜色只引用 --season-* 令牌（tokens.css 默认值回落中性色，皮肤下偏移）；
+ *  - 红色只出现在激活态（页签当前项、菜单激活项、主按钮描边），常规信息层级不动；
+ *  - 装饰（剪纸条 / 灯笼 / 福字角挂 / 梅枝）全部 pointer-events: none 且不拦截点击；
+ *  - prefers-reduced-motion 时关闭摇摆与飘落动画。
+ */
+
+/* ---------- 令牌偏移：把季节层指向春节红金 ----------
+   默认皮肤下 --season-* 回落品牌/中性色（见 tokens.css）；
+   春节皮肤下偏移为红金暖纸色，用户自选 themeColor 仍优先（品牌色阶由
+   applyPrimaryColorVars 写入 html 内联样式，优先级高于此类规则）。 */
+html.skin-spring-festival {
+  --season-accent: #b03024;
+  --season-accent-strong: #8f2115;
+  --season-accent-soft: #fdf0dc;
+  --season-gold: #d4a017;
+  --season-paper: #fdf6ec;
+  --season-deco-opacity: 1;
+
+  &.dark {
+    --season-accent: #c93a2c;
+    --season-accent-strong: #a02c1e;
+    --season-accent-soft: #3a2418;
+    --season-gold: #e8b64c;
+    --season-paper: #221a14;
+  }
+}
+
+/* ---------- 主内容区剪纸条（内容区顶边金红细带 + 圆点镂空纹） ----------
+   原挂 .layout-header::before 未命中（vertical 布局顶栏结构不以该伪元素为载体），
+   改挂 .main-content::before（Main 已验证可命中）；装饰层 .season-deco__cut 同纹样双保险。 */
+html.skin-spring-festival .main-content {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 5px;
+    pointer-events: none;
+    z-index: 3;
+    background:
+      radial-gradient(circle at 10px 0, transparent 4.5px, var(--season-gold) 5px, var(--season-gold) 6px, transparent 6.5px) 0 0 / 22px 5px repeat-x,
+      linear-gradient(90deg, var(--season-accent), var(--season-gold) 55%, var(--season-accent));
+  }
+}
+
+/* 页面底色暖纸化（仅底色，不动容器/文字色） */
+html.skin-spring-festival body {
+  background-color: var(--season-paper);
+}
+
+/* ---------- 页签栏：整签换装（激活/非激活/悬停/关闭钮） ---------- */
+/* 页签栏底座暖化（仅底色与顶边，不动高度与滚动逻辑） */
+html.skin-spring-festival .layout-tabs-bar {
+  background-color: var(--season-paper);
+  border-top-color: var(--season-tile-edge);
+}
+
+/* 非激活签：暖灰纸签 + 细金描边（三种 tabsStyle 共用基类，先垫底再由各风格覆盖局部） */
+html.skin-spring-festival .layout-tabs-bar__item:not(.is-active) {
+  background-color: color-mix(in srgb, var(--season-paper) 72%, var(--season-accent-soft));
+  border-color: color-mix(in srgb, var(--season-gold) 45%, transparent);
+  color: var(--el-text-color-regular);
+}
+
+html.skin-spring-festival .layout-tabs-bar__item:not(.is-active):hover {
+  background-color: var(--season-accent-soft);
+  border-color: var(--season-gold);
+  color: var(--season-accent-strong);
+  transform: translateY(-1px);
+}
+
+/* 激活签整签：暖纸底 + 红金边框 + 金色下划线（边框由各风格 border 定义，本处只叠底色/文字/底线） */
+html.skin-spring-festival .layout-tabs-bar__item.is-active {
+  background-color: var(--season-tile-fill) !important;
+  border-color: var(--season-accent) !important;
+  box-shadow: inset 0 -2px 0 0 var(--season-gold), 0 2px 8px rgb(143 33 21 / 0.14);
+  color: var(--season-accent-strong) !important;
+  font-weight: 600;
+}
+
+html.skin-spring-festival .dark .layout-tabs-bar__item.is-active {
+  background-color: #4a2018 !important;
+  border-color: var(--season-gold) !important;
+  color: var(--season-gold) !important;
+  box-shadow: inset 0 -2px 0 0 var(--season-gold), 0 2px 10px rgb(0 0 0 / 0.45);
+}
+
+/* 激活签图标与关闭钮同色（关闭钮在 tablist 外侧，靠 is-active 类驱动） */
+html.skin-spring-festival .layout-tabs-bar__item.is-active .el-icon,
+html.skin-spring-festival .layout-tabs-bar__close--abs.is-active {
+  color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .dark .layout-tabs-bar__item.is-active .el-icon,
+html.skin-spring-festival .dark .layout-tabs-bar__close--abs.is-active {
+  color: var(--season-gold) !important;
+}
+
+html.skin-spring-festival .layout-tabs-bar__close--abs:hover {
+  color: var(--season-accent) !important;
+  background-color: var(--season-accent-soft) !important;
+}
+
+/* 当前页签右上角挂金币「福」角标（真实子元素 .layout-tabs-bar__season-charm，
+   由 Tabs 组件仅在当前页签渲染）：google 页签样式已占用 ::before/::after 画底部圆角，
+   伪元素方案会被覆盖，故走真实节点；绝对定位贴标题右上缘，不参与布局宽度计算。 */
+html.skin-spring-festival .layout-tabs-bar__item.is-active {
+  /* 角挂在标题右上缘：右内边距让开标题与右缘，避免盖住标题尾字；
+     关闭按钮在标签外侧绝对定位，不与本角挂相撞。 */
+  padding-right: 26px !important;
+}
+
+html.skin-spring-festival .layout-tabs-bar__season-charm {
+  position: absolute;
+  top: -4px;
+  right: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #7c2d12;
+  background: radial-gradient(circle at 35% 30%, #f6d47c, var(--season-gold));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 默认皮肤：角标节点即使被渲染也不出形（与 Tabs 的 v-if 双保险） */
+.layout-tabs-bar__season-charm {
+  display: none !important;
+}
+
+html.skin-spring-festival .layout-tabs-bar__season-charm {
+  display: grid !important;
+}
+
+/* ---------- 侧栏菜单激活项：暖纸底 + 红金左缘 ----------
+   实际菜单走 koi 导航类（.koi-nav-item / .koi-nav-branch，见 navigation.scss，
+   激活态带 !important），故本规则同步带 !important 才能压过基础激活契约；
+   EP 原生类名一并保留，兼容未走 koi 导航的布局。 */
+html.skin-spring-festival .el-menu-item.is-active,
+html.skin-spring-festival .el-sub-menu .el-menu-item.is-active,
+html.skin-spring-festival .koi-nav-item:is(.is-active, .is-active-leaf, .is-active-chain),
+html.skin-spring-festival .koi-nav-branch.is-active > .el-sub-menu__title {
+  background-color: var(--season-accent-soft) !important;
+  box-shadow: inset 3px 0 0 0 var(--season-accent) !important;
+}
+
+/* ---------- 主按钮（primary）：春节红底金环 ----------
+   实心主按钮：春节红底（覆盖 EP 色阶的背景）+ 金环；悬停/按下提亮一档；
+   描边按钮：暖纸底 + 红边；文字按钮：红金 hover。
+   只动皮肤激活态，色阶变量不改，默认皮肤零影响。danger/success 等语义按钮不动。 */
+html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text) {
+  background-color: var(--season-accent) !important;
+  border-color: var(--season-accent-strong) !important;
+  color: #fff7e8 !important;
+  box-shadow:
+    inset 0 0 0 1px var(--season-gold),
+    0 1px 6px rgb(143 33 21 / 0.28);
+}
+
+html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text):hover {
+  background-color: var(--season-accent-strong) !important;
+  box-shadow:
+    inset 0 0 0 1px var(--season-gold),
+    0 2px 12px rgb(143 33 21 / 0.38);
+}
+
+html.skin-spring-festival .el-button--primary:not(.is-plain):not(.is-text):active {
+  background-color: color-mix(in srgb, var(--season-accent-strong) 88%, #000) !important;
+}
+
+/* 描边主按钮：暖纸底 + 红边金字 */
+html.skin-spring-festival .el-button--primary.is-plain {
+  background-color: var(--season-accent-soft) !important;
+  border-color: var(--season-accent) !important;
+  color: var(--season-accent-strong) !important;
+}
+
+html.skin-spring-festival .el-button--primary.is-plain:hover {
+  background-color: color-mix(in srgb, var(--season-accent-soft) 72%, var(--season-gold)) !important;
+  border-color: var(--season-gold) !important;
+}
+
+/* 文字主按钮：红字，金色下划线 hover */
+html.skin-spring-festival .el-button--primary.is-text {
+  color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .el-button--primary.is-text:hover {
+  color: var(--season-accent-strong) !important;
+  text-decoration: underline;
+  text-decoration-color: var(--season-gold);
+  text-underline-offset: 3px;
+}
+
+/* ---------- 顶部头像：金环光圈（顶栏小头像 + 下拉卡片大头像） ----------
+   .user-avatar-ring 是顶栏头像外框（ReUser.vue），.user-menu__avatar 是下拉卡片头像位；
+   只叠金环与暖光，不改头像框业务逻辑（佩戴头像框时仍由业务层决定显隐）。 */
+html.skin-spring-festival .user-avatar-ring {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--season-gold),
+    0 0 10px rgb(212 160 23 / 0.45);
+}
+
+html.skin-spring-festival .user-avatar-ring:hover {
+  box-shadow:
+    0 0 0 2px var(--season-accent),
+    0 0 14px rgb(212 160 23 / 0.65);
+}
+
+html.skin-spring-festival .user-menu__avatar {
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--season-gold),
+    0 0 12px rgb(212 160 23 / 0.4);
+}
+
+html.skin-spring-festival .koi-avatar-default-frame {
+  border-color: var(--season-gold) !important;
+}
+
+/* ---------- 内容区装饰层（.season-deco，由 LayoutMain 在皮肤激活时挂载） ----------
+   定位落在内容区（页签栏之下、侧栏右侧）：挂载点在 Main 内，
+   用 fixed + 内容区左偏量避开侧栏；高度从顶栏+页签栏之下起，
+   飘雪只在内容区可见，不盖侧栏与页签。 */
+.season-deco {
+  position: fixed;
+  top: 96px;
+  right: 0;
+  bottom: 0;
+  left: 220px;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* 内容区底部暖金光晕（低透明 radial，深浅两态同规则） */
+.season-deco::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 180px;
+  background: radial-gradient(ellipse 70% 100% at 50% 100%, var(--season-gold) 0%, transparent 70%);
+  opacity: 0.10;
+}
+
+/* 剪纸花边：内容区顶部的细金线花纹带 */
+.season-deco__cut {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  opacity: 0.9;
+  background:
+    radial-gradient(circle at 7px 0, transparent 3.5px, var(--season-gold) 4px, var(--season-gold) 5px, transparent 5.5px) 0 0 / 18px 6px repeat-x,
+    linear-gradient(90deg, transparent, var(--season-accent) 30%, var(--season-gold) 55%, var(--season-accent) 80%, transparent);
+}
+
+/* 灯笼：双灯笼悬于顶栏左右，缓慢摇摆（reduced-motion 时静止） */
+.season-deco__lantern {
+  position: absolute;
+  top: 0;
+  width: 34px;
+  animation: season-sway 5.5s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+.season-deco__lantern--left { left: 24px; }
+.season-deco__lantern--right { right: 24px; animation-delay: -2.4s; }
+
+@keyframes season-sway {
+  0%, 100% { transform: rotate(-2.2deg); }
+  50% { transform: rotate(2.2deg); }
+}
+
+/* 梅枝：内容区右上角斜枝（纯装饰 SVG 内联于组件模板，本处只定盒与透明度） */
+.season-deco__blossom {
+  position: absolute;
+  top: 52px;
+  right: 14px;
+  width: 120px;
+  opacity: 0.65;
+}
+
+/* 福字水印：侧栏底部大字（低透明金字，不压菜单文字） */
+.season-deco__fu {
+  position: absolute;
+  left: 8px;
+  bottom: 10px;
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--season-gold);
+  opacity: 0.16;
+  user-select: none;
+}
+
+/* 飘落金屑：3 层背景粒子随风下飘（纯 CSS，无 JS 定时器） */
+.season-deco__snow {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, var(--season-gold) 1.2px, transparent 1.8px),
+    radial-gradient(circle, var(--season-accent) 1px, transparent 1.6px),
+    radial-gradient(circle, var(--season-gold) 0.8px, transparent 1.4px);
+  background-size: 130px 170px, 90px 130px, 210px 260px;
+  background-position: 0 0, 40px 60px, 120px 20px;
+  opacity: 0.35;
+  animation: season-fall 16s linear infinite;
+}
+
+@keyframes season-fall {
+  to { background-position: 30px 340px, 70px 260px, 140px 520px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-deco__lantern,
+  .season-deco__snow {
+    animation: none;
+  }
+}

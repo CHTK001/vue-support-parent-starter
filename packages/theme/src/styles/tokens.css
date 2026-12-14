@@ -53,8 +53,8 @@
   --text-inverse: #ffffff;
 
   /* 季节皮肤装饰层（--season-*）：与明暗正交，默认值即默认皮肤的零装饰语义，
-     春节皮肤在 html.skin-spring-festival 下偏移本组值（见 skins/spring-festival.scss）。
-     业务页只引用本组令牌，不得在页面私设色值。 */
+     春节皮肤在 html.skin-spring-festival 下偏移本组值（见 src/styles/skins/spring-festival.scss，
+     通用框架层，koi 仅 @use 转发）。业务页只引用本组令牌，不得在页面私设色值。 */
   --season-accent: var(--brand-500);
   --season-accent-strong: var(--brand-600);
   --season-accent-soft: var(--brand-50);

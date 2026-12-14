@@ -1,40 +1,62 @@
 <script setup lang="ts">
 /**
- * 签到统计卡片组件
+ * 签到统计卡片组件（颜色全走 koi 令牌，不再传 Tailwind 渐变类）
  */
 import ReCard from "@repo/ui/re-card";
 
 defineProps<{
   title: string;
   value: number;
-  gradient: string;
   emoji: string;
-  shadowClass: string;
 }>();
 </script>
 
 <template>
-  <ReCard
-    hoverable
-    :radius="16"
-    :padding="20"
-    class="group relative overflow-hidden border border-slate-200/60 bg-white/80 backdrop-blur-lg transition-all duration-300 hover:shadow-xl hover:scale-[1.02] dark:border-slate-700/60 dark:bg-slate-800/80"
-  >
-    <div
-      class="absolute inset-0 bg-gradient-to-br opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-      :class="shadowClass"
-    />
+  <ReCard hoverable :radius="16" :padding="20" class="signin-stat">
     <div class="relative flex items-center gap-4">
-      <div
-        class="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-xl text-white shadow-lg transition-transform duration-300 group-hover:scale-110"
-        :class="gradient"
-      >
+      <div class="signin-stat__icon">
         <span>{{ emoji }}</span>
       </div>
       <div>
-        <div class="text-2xl font-bold text-slate-800 dark:text-white">{{ value }}</div>
-        <div class="text-xs font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ title }}</div>
+        <div class="signin-stat__value">{{ value }}</div>
+        <div class="signin-stat__title">{{ title }}</div>
       </div>
     </div>
   </ReCard>
 </template>
+
+<style scoped>
+.signin-stat {
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+}
+
+.signin-stat__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  border-radius: var(--radius-lg);
+  background: var(--brand-gradient);
+  color: var(--text-inverse);
+  font-size: 20px;
+  box-shadow: var(--shadow-sm);
+}
+
+.signin-stat__value {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.signin-stat__title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+}
+</style>

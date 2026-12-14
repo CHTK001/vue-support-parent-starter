@@ -6,7 +6,7 @@
 - 依赖方向：上游依赖 `vue`、`vue-router`、`element-plus`、`@repo/core`、`@repo/ui`、`@repo/utils`、`@repo/app`；下游为挂载 `controlRoutes` 的宿主应用（monitor 壳）。
 - 边界：归属本模块的是远程控制页面、路由、REST 客户端与浏览器侧 WebRTC 协商；不归属桌面采集、信令服务端、会话令牌签发与键鼠执行，后端分别归 `spring-support-control-starter` 与 `utils-support-webrtc-starter`。见规则.md R1/R2：页面只调用 `/control/**` 契约与 `/webrtc` 信令，不直连后端表或采集实现。
 - 装配入口：`src/index.ts` 导出 `controlRoutes`、`ScControl` 与 `api/controlApi`；路由入口 `src/routes/index.ts` 的 `controlRoutes`（`/grp-control` → `/control/remote`）。
-- 协作契约（与相邻模块）：后端 `spring-support-control-starter` 提供 `GET /control/config`、`GET /control/sessions`、`POST /control/session/create`、`DELETE /control/session/destroy/{sessionId}`、`GET /control/screens`、`POST /control/screens/{screenId}/select`；信令走 WebSocket `/webrtc`，帧含 `sessionId`、`peerId`、`type`、`payload`，会话级短时令牌由创建响应下发，连接时优先于全局令牌。
+- 协作契约（与相邻模块）：后端 `spring-support-control-starter` 提供 `GET /control/config`、`GET /control/sessions`、`POST /control/session/create`、`DELETE /control/session/destroy/{sessionId}`、`GET /control/screens`、`POST /control/screens/{screenId}/select`；信令走 WebSocket `/webrtc`，帧含 `sessionId`、`peerId`、`type`、`payload`，会话级短时令牌由创建响应下发，连接时优先于全局令牌。宿主模板：`spring-api-support-monitor-starter` 的 `application.yml` 已补 control 注释段（2026-12-14，默认不启用、不写明文令牌），启用仍须 `control.webrtc.enabled=true` 且 token 非空。
 
 ## 2. 功能矩阵
 
@@ -30,7 +30,7 @@
 
 ## 5. 任务：进行中
 
-- 194 宿主挂载 control 模块后逐控件复验（2026-12-14 开始）：前置是 `8082/control/config` 返回 200，之后用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图
+- 194 宿主挂载 control 模块后逐控件复验（2026-12-14 开始）：前置是 `8082/control/config` 返回 200，之后用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图；构建产物验收在重型队列槽位释放后以 `temp/control-prod-accept/run-dist.ps1`（8848 同命令起停静态服务）复跑，探针登录等待已改为只认密码框挂载
 
 ## 6. 任务：未完成
 
@@ -41,5 +41,5 @@
 
 - 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
 - 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。
-- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌。
+- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 不在跑时只准同命令内起停 `serve-dist-8848.cjs` 静态服务，已有监听直接复用。
 - 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连（含失败终态与定时防重入）的本地实现；真实链路仍待后端挂载后浏览器复验，模块矩阵中未实测项不得提前标支持。定向类型检查已实测归零（`temp/control-typecheck8.log`：TOTAL=5 既有错、CONTROL=0）；`ScControl.vue` 与本文件当前仍为工作区未提交改动。

@@ -17,8 +17,8 @@
 | 脚本缓存统计 / 列表 / 单条删除 / 强制刷新 | 支持 | `listScriptCache` / `getScriptCacheStats` / `removeScriptCache` / `refreshScriptCache`；11/11 验收含回读与单删 |
 | 配额淘汰（条目数 + 总字节，过期优先） | 支持 | `pruneScriptCache`，默认 200 条 / 50MB；验收含 `quota keeps newest and prunes oldest` |
 | 模块 Promise 缓存（32 条上限） | 支持 | `src/modules/scriptLoader.ts` `loadScriptModule` / `rememberModule`；失败自动淘汰 |
-| 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；Worker 探针未单独复验，见 §6 |
-| 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；两阶段浏览器探针未单独复验，见 §6 |
+| 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；分离收发通道 13/13 验收含 `broadcast channel observable`，专用 Worker 探针见 §6 |
+| 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；核心两库复制 13/13 已验，真实 `createApp` 两阶段时序见 §6 |
 | HTTP 离线缓冲与断网队列 | 支持 | `src/modules/httpOffline.ts`、`httpOffline.worker.ts`；既有探针 16/16（见全局规则 AGENTS.md HTTP 离线章节） |
 
 ## 3. SPI 支持矩阵
@@ -30,14 +30,14 @@
 ## 4. 任务：已完成
 
 - ~~脚本缓存配额/LRU、模块缓存上限、跨上下文失效通知与完整性错误上下文~~（2026-12-14，证据：`UTILS_TSC=0`、`CORE_TSC=0`；真实入口验收 11/11，截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
+- ~~配置就绪后的库名迁移与跨上下文广播复验~~（2026-12-14，证据：真实入口验收扩展为 13/13，含 `two-DB migration copy visible` 与 `broadcast channel observable`；截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 
 ## 5. 任务：进行中
 
-- 配置就绪后的库名迁移两阶段浏览器复验（2026-12-14 开始）：当前仅源码审计与主线等待逻辑已落地，待用早期默认库 → 真实 `systemCode` 两阶段探针验证条目可见性。
+- 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
 
 ## 6. 任务：未完成
 
-- 跨上下文失效的 Worker 探针未单独复验（原因：本轮只验证了同页核心链路与源码审计；前置：起 Worker 后触发清理/删除并断言另一上下文内存副本失效）
 - 功能矩阵其余工具（HTTP/Dexie/格式化等）未逐项浏览器复验（原因：本轮只收口脚本缓存与离线入口；前置：按模块能力逐项补探针后再标支持）
 
 ## 7. 上下文说明（大任务后必更新）

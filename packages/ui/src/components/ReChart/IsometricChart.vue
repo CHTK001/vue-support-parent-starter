@@ -73,7 +73,7 @@
             tabindex="0"
             role="button"
             :aria-label="barAria(bar)"
-            :style="{ opacity: barOpacity(bar) }"
+            :style="{ opacity: barOpacity(bar), '--iso-color': bar.color }"
             @mouseenter="onBarHover(bar, $event)"
             @mousemove="onBarHover(bar, $event)"
             @click="pickBar(bar)"
@@ -592,12 +592,12 @@ function pickBar(bar: IsoBar) {
   stroke-linejoin: round;
 }
 
-/* color-mix() 不可用时内联 fill 会被浏览器丢弃、柱面落黑；先落纯色再由内联覆盖 */
+/* color-mix() 不可用时内联 fill 会被浏览器丢弃、柱面落黑；先按行落纯色再由内联覆盖 */
 .re-chart-iso__bar .face-front--solid {
-  fill: var(--graph-group-1);
+  fill: var(--iso-color, var(--graph-group-1));
 }
 .re-chart-iso__bar .face-right {
-  fill: var(--graph-group-1);
+  fill: var(--iso-color, var(--graph-group-1));
 }
 
 .re-chart-iso__bar:hover .face,

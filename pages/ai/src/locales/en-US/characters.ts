@@ -58,6 +58,7 @@ export default {
     rosterEmptyHint: 'Click "New Assistant" at the bottom left to create your first assistant',
     groupRenameHint: 'Right-click to rename group',
     editorEmptyTitle: 'No assistant selected',
+    createAssistant: 'New assistant',
     editorEmptyDesc: 'Pick an assistant from the roster to start editing, or create a new one',
     switchDirtyTitle: 'Unsaved changes',
     switchDirtyConfirm: 'The current assistant has unsaved changes that will be lost. Leave anyway?',

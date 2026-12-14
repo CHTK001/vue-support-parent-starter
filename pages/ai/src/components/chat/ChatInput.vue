@@ -207,6 +207,11 @@
                 <span class="model-chip__text model-name-text">{{ currentModelNameOnly }}</span>
               </button>
             </LTooltip>
+            <span v-if="showModelUnavailableBadge"
+              class="model-unavailable-badge" role="status"
+              :title="chatCapability?.reason || modelsLoadError || undefined">
+              {{ t('chat.turn.modelUnavailableBadge') }}
+            </span>
             <template v-if="modelReasoningVisible">
               <span class="model-chip__sep" aria-hidden="true">/</span>
               <LTooltip :content="t('chat.input.thinkingLevelTitle')" placement="top">
@@ -467,6 +472,11 @@ const modelsLoadFailed = ref(false);
  * 存字符串既满足类型，也把真实原因带到提示里。
  */
 const modelsLoadError = ref("");
+/**
+ * 默认对话可用性只读探测（GET /v2/chat/capability，不发真实请求）。
+ * null=未知（探测中/失败），不得渲染成不可用；只有后端明确 available=false 才标徽标。
+ */
+const chatCapability = ref<{ available: boolean; reason?: string | null } | null>(null);
 // 弹窗触发按钮引用
 const modelButtonRef = ref<any>(null);
 // Token 上限 popover
@@ -865,6 +875,11 @@ const props = defineProps({
    */
   sendFailureSignal: { type: Number, default: 0 },
   sendFailureId: { type: String, default: '' },
+  /**
+   * 打开模型面板信号：父组件（ChatPanel 失败卡「更换模型」）每次 +1。
+   * 与 sendFailureSignal 同口径的单向信号 prop，不回写，避免递归环。
+   */
+  openModelPanelSignal: { type: Number, default: 0 },
 });
 
 // 切会话：旧会话草稿立刻落盘（不等防抖），再回填新会话的草稿。
@@ -1137,6 +1152,17 @@ const currentModelIsFrontend = computed(() => isFrontendModel(currentModel.value
  * 用户看到的是「写着自动、按了没反应」（2026-11-19 实测 G7）。</p>
  */
 const noModelAvailable = computed(() => !modelsLoaded.value || models.value.length === 0);
+
+/**
+ * 发送前「不可用」徽标的真实信号：
+ * - 模型目录加载失败：明确失败态；
+ * - 后端只读探测明确 available=false 且当前选择不是浏览器本地模型：默认链路不可用。
+ * 探测未知/失败时不显示，避免把「还没问到」误标成不可用。
+ */
+const showModelUnavailableBadge = computed(() =>
+  modelsLoadFailed.value
+  || (!currentModelIsFrontend.value && chatCapability.value?.available === false),
+);
 
 // 根据模型特性动态控制按钮显示
 watch(() => currentModel.value?.config, (config) => {
@@ -1586,6 +1612,12 @@ const openModelPanel = async () => {
   // 直接显示弹框，没有动画
   modelPanelVisible.value = true
 };
+
+// 失败卡「更换模型」直达：信号 +1 打开浮层（已打开时 openModelPanel 会收起，故先判可见态）
+watch(() => props.openModelPanelSignal, (now, before) => {
+  if (now <= (before ?? 0)) return;
+  if (!modelPanelVisible.value) void openModelPanel();
+});
 
 // 外部点击或 ESC 关闭弹窗时，反向收起按钮
 watch(modelPanelVisible, (val) => {
@@ -3034,6 +3066,9 @@ onMounted(() => {
   });
   adjustTextareaHeight();
   loadModels();
+  void apiService.fetchChatCapability()
+    .then((cap) => { chatCapability.value = cap; })
+    .catch(() => { chatCapability.value = null; });
   loadPromptForms(); // 形态列表来自角色配置，决定徽标文案/图标与切换浮层的选项
   initThinkingEffort(); // 初始化思考强度
   document.addEventListener('click', handleClickOutside);
@@ -3862,6 +3897,21 @@ html.dark .input-area--continues-banner {
 .model-chip__name:focus-visible,
 .model-chip__effort:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+/* 模型不可用前置徽标：目录已就绪且为空，或加载失败时贴在模型按钮旁。
+   加载中（modelsLoaded=false 且未失败）不显示，避免把「还没回来」误标成不可用。 */
+.model-unavailable-badge {
+  flex: none;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 6px);
+  border: 1px solid var(--sev-p2-border, var(--el-border-color));
+  background: var(--sev-p2-bg, var(--el-bg-color));
+  color: var(--sev-p2-text, var(--el-color-warning));
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
 /* 并排生成（P1-3）入口：与模型选择器同组的方形图标钮，默认透明、悬停浅底（与工具条一致） */

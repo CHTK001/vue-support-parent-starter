@@ -3,191 +3,183 @@
     <template #header>
       <div class="map3d-head">
         <div class="map3d-title-wrap">
-          <ReIcon v-if="engine === 'mars3d'" name="Earth" :size="16" />
+          <ReIcon v-if="currentEngine === 'mars3d'" name="Earth" :size="16" />
           <ReIcon v-else name="LayerGroup" :size="16" />
           <span class="map3d-title">{{ titleText }}</span>
-          <el-tag v-if="showStatus && isReady" type="success" size="small" round effect="plain" class="status-tag">✓</el-tag>
+          <ReTag v-if="showStatus && isReady" type="success" size="small" round>就绪</ReTag>
         </div>
 
         <div class="map3d-controls">
-          <!-- Engine selector -->
-          <ReRadioGroup
+          <!-- 引擎切换：开关统一 ReSegmented，变化只同步选中态，真正的初始化在 watch -->
+          <ReSegmented
             v-model="selectedEngine"
             class="engine-select"
-            @change="(val: string | number | boolean | undefined) => onEngineChange(val as MapEngine)"
-          >
-            <ReRadioButton value="mars3d">Mars3D</ReRadioButton>
-            <ReRadioButton value="maplibre">MapLibre</ReRadioButton>
-          </ReRadioGroup>
+            :options="engineOptions"
+            size="small"
+            aria-label="地图引擎"
+          />
 
-          <!-- Engine-specific controls -->
-          <template v-if="engine === 'mars3d'">
-            <ReRadioGroup v-model="globeMode" class="map-mode" size="small">
-              <ReRadioButton value="globe">球体</ReRadioButton>
-              <ReRadioButton value="wireframe">线框</ReRadioButton>
-              <ReRadioButton value="dots">点阵</ReRadioButton>
-            </ReRadioGroup>
-
-            <!-- Mars3D advanced controls -->
-            <el-dropdown trigger="click" @command="handleMars3DDropdown">
-              <el-button plain size="small"><ReIcon name="Setting" /><el-icon><ArrowDown /></el-icon></el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="toggleOrbit" :disabled="!globeGroup">切换轨道</el-dropdown-item>
-                  <el-dropdown-item command="toggleLights" :disabled="!sceneReady">灯光效果</el-dropdown-item>
-                  <el-dropdown-item command="resetView">重置视角</el-dropdown-item>
-                  <el-dropdown-item command="flyToPin">飞抵标记</el-dropdown-item>
-                  <el-dropdown-item command="toggleDebug" :disabled="!debugEnabled">调试模式</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+          <!-- Mars3D 模式 -->
+          <template v-if="currentEngine === 'mars3d'">
+            <ReSegmented
+              v-model="globeMode"
+              class="map-mode"
+              :options="globeModeOptions"
+              size="small"
+              aria-label="地球模式"
+            />
+            <ReButton layout="square" icon="Setting" :icon-size="16" tip="轨道与灯光" aria-label="轨道与灯光设置" @click="toggleMarsAdvanced" />
           </template>
 
-          <template v-else>
-            <ReRadioGroup v-model="viewStyle" class="map-style" size="small">
-              <ReRadioButton value="streets">街道</ReRadioButton>
-              <ReRadioButton value="satellite">卫星</ReRadioButton>
-              <ReRadioButton value="dark">暗黑</ReRadioButton>
-            </ReRadioGroup>
-
-            <!-- MapLibre advanced controls -->
-            <el-dropdown trigger="click" @command="handleMapLibreDropdown">
-              <el-button plain size="small"><ReIcon name="Setting" /><el-icon><ArrowDown /></el-icon></el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="fitBounds">适配边界</el-dropdown-item>
-                  <el-dropdown-item command="centerPin">中心到标记</el-dropdown-item>
-                  <el-dropdown-item command="toggleAttribution">版权信息</el-dropdown-item>
-                  <el-dropdown-item command="exportImage">导出图像</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+          <!-- MapLibre 样式 -->
+          <template v-else-if="currentEngine === 'maplibre'">
+            <ReSegmented
+              v-model="viewStyle"
+              class="map-style"
+              :options="mapStyleOptions"
+              size="small"
+              aria-label="地图样式"
+            />
           </template>
 
-          <el-button-group class="map-nav">
-            <el-button plain @click="resetView"><ReIcon name="HomeFilled" /></el-button>
-            <el-button
-              v-if="canAutoRotate"
-              plain
-              :icon="autoRotate ? '' : ''"
-              @click="toggleRotate"
-              :class="{ active: autoRotate }"
-            >
-              <ReIcon name="RefreshRight" />
-            </el-button>
-            <el-button plain @click="toggleFullscreen" v-if="supportFullscreen">
-              <ReIcon name="FullScreen" />
-            </el-button>
-          </el-button-group>
+          <!-- Google3D 无额外模式控件：瓦片集本身即真实三维网格 -->
+          <ReButton layout="square" icon="HomeFilled" :icon-size="16" tip="回到初始视点" aria-label="回到初始视点" @click="resetView" />
+          <ReButton
+            v-if="currentEngine === 'mars3d'"
+            layout="square"
+            icon="RefreshRight"
+            :icon-size="16"
+            :tip="autoRotate ? '暂停自动旋转' : '自动旋转'"
+            :aria-label="autoRotate ? '暂停自动旋转' : '自动旋转'"
+            :type="autoRotate ? 'primary' : undefined"
+            @click="toggleRotate"
+          />
+          <ReButton v-if="supportFullscreen" layout="square" icon="FullScreen" :icon-size="16" tip="全屏" aria-label="全屏" @click="toggleFullscreen" />
         </div>
+      </div>
+      <!-- Mars3D 轨道/灯光开关（独立一行，避免下拉把状态塞进浮层丢焦点） -->
+      <div v-if="currentEngine === 'mars3d' && showMarsAdvanced" class="map3d-advanced">
+        <ReButton layout="square" icon="Connection" :icon-size="16" :tip="toggleOrbit ? '关闭轨道环' : '显示轨道环'" :aria-label="toggleOrbit ? '关闭轨道环' : '显示轨道环'" :type="toggleOrbit ? 'primary' : undefined" @click="toggleOrbit = !toggleOrbit" />
+        <ReButton layout="square" icon="Sunny" :icon-size="16" :tip="toggleLights ? '关闭灯光' : '开启灯光'" :aria-label="toggleLights ? '关闭灯光' : '开启灯光'" :type="toggleLights ? 'primary' : undefined" @click="toggleLights = !toggleLights" />
+        <ReButton layout="square" icon="Location" :icon-size="16" tip="飞到第一个标记" aria-label="飞到第一个标记" :disabled="!pins.length" @click="flyToFirstPin" />
       </div>
     </template>
 
-    <div class="map3d-body" :style="{ height: geBodyHeight }">
-      <!-- Mars3D engine -->
-      <div v-if="engine === 'mars3d'" class="mars3d-container" ref="marsContainer">
+    <div ref="bodyRef" class="map3d-body" :style="{ height: geBodyHeight }">
+      <!-- Mars3D 引擎（Three.js 程序化地球） -->
+      <div v-if="currentEngine === 'mars3d'" class="engine-container" ref="marsContainer">
         <ReThree
-          v-if="initialized"
+          :key="marsEpoch"
           :render="renderMars3D"
           :animate="animateMars3D"
           :auto-rotate="autoRotate"
           :auto-rotate-speed="autoRotateSpeed"
           @ready="onMarsReady"
         />
-        <div v-else class="loading-mask">正在加载 Mars3D...</div>
       </div>
 
-      <!-- MapLibre engine -->
-      <div v-else class="maplibre-container" ref="maplibreContainer">
-        <div v-if="!maplibreLoaded" class="loading-mask">正在加载 MapLibre...</div>
-        <div id="map" style="width: 100%; height: 100%;" v-else></div>
+      <!-- MapLibre 引擎（容器由 ref/fn 传入 Map，杜绝全局 #map 多实例串扰） -->
+      <div v-else-if="currentEngine === 'maplibre'" class="engine-container maplibre-container" ref="maplibreContainer" />
+
+      <!-- Google3D 引擎（Cesium 画布由 Viewer 托管，同样按实例容器隔离） -->
+      <div v-else-if="currentEngine === 'google3d'" class="engine-container cesium-container" ref="cesiumContainer" />
+
+      <!-- 加载/未配置/失败态：统一 ReErrorState，不用纯文本或骨架冒充真实值 -->
+      <div v-if="showStateOverlay" class="state-overlay">
+        <ReErrorState
+          v-if="loadError && !isLoading"
+          :type="loadErrorType"
+          :title="loadErrorTitle"
+          :description="loadErrorDescription"
+          :loading="isRetrying"
+          retry-text="重新加载"
+          @retry="retryEngine"
+        />
+        <ReErrorState
+          v-else-if="isLoading"
+          type="loading"
+          title="正在加载地图"
+          description="引擎初始化中（瓦片与底图按需加载，不阻塞页面其余内容）。"
+          size="compact"
+        />
       </div>
     </div>
 
-    <!-- Status bar (always visible) -->
+    <!-- 状态栏：只展示真实计数与署名，不伪造坐标/缩放读数 -->
     <div v-if="showFooter" class="map3d-footer">
-      <el-space :size="24">
-        <span class="map3d-info">
-          <ReIcon name="InfoFilled" />
-          {{ pins.length }} 个标记
-        </span>
-        <span class="map3d-stat" v-if="engine === 'mars3d'">
-          <ReIcon name="Monitor" />
-          旋转 {{ autoRotate ? '开' : '关' }} · 速度 {{ autoRotateSpeed.toFixed(2) }}x
-        </span>
-        <span class="map3d-stat" v-else>
-          <ReIcon name="ZoomIn" />
-          缩放 {{ currentZoom?.toFixed(1) }}x
-        </span>
-        <span class="map3d-coords">
-          <ReIcon name="Location" />
-          {{ focalCoords }}
-        </span>
-      </el-space>
+      <span class="map3d-info">
+        <ReIcon name="InfoFilled" />
+        {{ pins.length }} 个标记
+      </span>
+      <span class="map3d-stat">
+        <ReIcon name="Monitor" />
+        {{ footerStat }}
+      </span>
+      <span class="map3d-coords">
+        <ReIcon name="Location" />
+        {{ focalCoords }}
+      </span>
+      <span v-if="attributionText" class="map3d-attribution">{{ attributionText }}</span>
     </div>
 
-    <!-- Debug overlay (Mars3D only) -->
-    <div v-if="engine === 'mars3d' && debugEnabled" class="debug-overlay">
+    <!-- 调试浮层（仅 Mars3D）：颜色全部走令牌，不再写死深底绿字 -->
+    <div v-if="currentEngine === 'mars3d' && debugEnabled" class="debug-overlay">
       <div class="debug-panel">
         <h4>调试信息</h4>
-        <div class="debug-row">帧率：<span id="fps-counter">{{ fps }}</span> FPS</div>
-        <div class="debug-row">网格数：<span>{{ meshVertexCount }}</span></div>
-        <div class="debug-row">物体数：<span>{{ sceneObjectsCount }}</span></div>
+        <div class="debug-row">帧率：<span>{{ fps }}</span> FPS</div>
+        <div class="debug-row">网格顶点：<span>{{ meshVertexCount }}</span></div>
+        <div class="debug-row">场景对象：<span>{{ sceneObjectsCount }}</span></div>
       </div>
     </div>
   </ReCard>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, shallowRef, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
-import * as THREE from 'three'
-import type { ReThreeContext } from '@repo/ui/re-three'
-import { ElMessage } from 'element-plus'
-import { ArrowDown } from '@element-plus/icons-vue'
-import { ReRadioGroup, ReRadioButton } from "@repo/ui/re-kit";
+import { ref, computed, shallowRef, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import * as THREE from "three";
+import type { ReThreeContext } from "@repo/ui/re-three";
+import { ElMessage } from "element-plus";
+import ReButton from "../ReButton";
+import ReSegmented from "../ReSegmented";
+import ReErrorState from "../ReErrorState";
+import ReTag from "../ReTag";
+import ReCard from "../ReCard";
+import ReIcon from "../ReIcon";
+import ReThree from "../ReThree";
+import { MAP_PIN_TOKEN_MAP, MAP_STYLES, resolveTokenColor } from "./mapStyles";
+import type { MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation } from "./types";
 
-// Engine types
-export type MapEngine = 'mars3d' | 'maplibre'
-
-export interface ReMap3DPin {
-  name: string
-  lat: number
-  lng: number
-  type?: string
-  color?: string
-  value?: number
-}
-
-export interface ReMap3DLocation {
-  lat: number
-  lng: number
-  zoom?: number
-}
+defineOptions({ name: "ReMap3D" });
 
 const props = withDefaults(
   defineProps<{
-    engine?: MapEngine
-    pins?: ReMap3DPin[]
-    location?: ReMap3DLocation | string
-    height?: number | string
-    autoRotate?: boolean
-    showFooter?: boolean
-    showStatus?: boolean
-    debugEnabled?: boolean
-    supportFullscreen?: boolean
-    enableExportImage?: boolean
-    autoResetOnResize?: boolean
+    /** 初始引擎（可运行时切换，切换会发出 engine-change）。 */
+    engine?: MapEngine;
+    /**
+     * 宿主注入的 Google Maps API Key（Map Tiles API 已启用）。
+     * 仅 google3d 引擎使用；缺失时显示「未配置」错误态，绝不内置任何密钥。
+     */
+    googleApiKey?: string;
+    /** 标记点（缺省为空，不再内置写死城市假数据）。 */
+    pins?: ReMap3DPin[];
+    location?: ReMap3DLocation;
+    height?: number | string;
+    autoRotate?: boolean;
+    showFooter?: boolean;
+    showStatus?: boolean;
+    debugEnabled?: boolean;
+    supportFullscreen?: boolean;
+    enableExportImage?: boolean;
+    autoResetOnResize?: boolean;
+    /** 覆盖 MapLibre 某个视图样式的 style URL（私有瓦片时由宿主提供）。 */
+    mapStyleUrl?: string;
+    /** Google3D 瓦片根地址覆盖（代理/镜像场景由宿主提供，缺省走官方端点）。 */
+    googleTilesetUrl?: string;
   }>(),
   {
-    engine: 'mars3d',
-    pins: () => [
-      { name: '北京', lat: 39.9042, lng: 116.4074, type: 'server', value: 3 },
-      { name: '上海', lat: 31.2304, lng: 121.4737, type: 'redis', value: 2 },
-      { name: '东京', lat: 35.6762, lng: 139.6503, type: 'mysql', value: 1 },
-      { name: '法兰克福', lat: 50.1109, lng: 8.6821, type: 'server', value: 4 },
-      { name: '圣何塞', lat: 37.3382, lng: -121.8863, type: 'alert', value: 5 },
-      { name: '圣保罗', lat: -23.5505, lng: -46.6333, type: 'server', value: 2 },
-    ],
+    engine: "mars3d",
+    googleApiKey: "",
+    pins: () => [],
     location: undefined,
     height: 500,
     autoRotate: true,
@@ -197,752 +189,1135 @@ const props = withDefaults(
     supportFullscreen: true,
     enableExportImage: true,
     autoResetOnResize: true,
+    mapStyleUrl: undefined,
+    googleTilesetUrl: undefined,
   },
-)
+);
 
 const emit = defineEmits<{
-  (e: 'pin-click', pin: ReMap3DPin): void
-  (e: 'engine-change', engine: MapEngine): void
-  (e: 'ready'): void
-  (e: 'load-error', error: Error): void
-}>()
+  (e: "pin-click", pin: ReMap3DPin): void;
+  (e: "engine-change", engine: MapEngine): void;
+  (e: "ready"): void;
+  (e: "load-error", error: Error): void;
+  (e: "update:engine", engine: MapEngine): void;
+}>();
 
-const selectedEngine = ref<MapEngine>(props.engine)
-const initialized = ref(false)
-const maplibreLoaded = ref(false)
-const isReady = ref(false)
-const sceneReady = ref(false)
-const canAutoRotate = ref(true)
-const autoRotate = ref(props.autoRotate)
+const engineOptions = [
+  { label: "Mars3D", value: "mars3d" },
+  { label: "MapLibre", value: "maplibre" },
+  { label: "Google 3D", value: "google3d" },
+];
+const globeModeOptions = [
+  { label: "球体", value: "globe" },
+  { label: "线框", value: "wireframe" },
+  { label: "点阵", value: "dots" },
+];
+const mapStyleOptions = [
+  { label: "街道", value: "streets" },
+  { label: "卫星", value: "satellite" },
+  { label: "暗黑", value: "dark" },
+];
 
-// Mars3D specific
-const globeMode = ref<'globe' | 'wireframe' | 'dots'>('globe')
-const autoRotateSpeed = ref(0.2)
-const toggleOrbit = ref(true)
-const toggleLights = ref(true)
-const debugMode = ref(false)
-const fps = ref(0)
-let lastTime = performance.now()
-let frameCount = 0
+const selectedEngine = ref<MapEngine>(props.engine);
+const currentEngine = computed<MapEngine>(() => selectedEngine.value);
+const isReady = ref(false);
+const isLoading = ref(false);
+const isRetrying = ref(false);
+const loadError = ref<Error | null>(null);
+const loadErrorTitle = ref("地图加载失败");
+const loadErrorDescription = ref("");
+const autoRotate = ref(props.autoRotate);
+const showMarsAdvanced = ref(false);
 
-// MapLibre specific
-const viewStyle = ref<'streets' | 'satellite' | 'dark'>('streets')
-const currentZoom = ref<number>(1)
-const showAttribution = ref(true)
+// Mars3D 专属
+const globeMode = ref<MarsGlobeMode>("globe");
+const autoRotateSpeed = ref(0.2);
+const toggleOrbit = ref(true);
+const toggleLights = ref(true);
+const fps = ref(0);
+const marsEpoch = ref(0);
+let lastTime = performance.now();
+let frameCount = 0;
 
-const marsContainer = ref<HTMLDivElement>()
-const maplibreContainer = ref<HTMLDivElement>()
-let mapInstance: any = null
+// MapLibre 专属
+const viewStyle = ref<MapLibreViewStyle>("streets");
+const currentZoom = ref<number | null>(null);
 
-// ========== ReThree / Globe shared state ==========
-const globeMesh = shallowRef<THREE.Mesh | null>(null)
-const wireframeMesh = shallowRef<THREE.Mesh | null>(null)
-const dotCloud = shallowRef<THREE.Points | null>(null)
-const pinGroup = shallowRef<THREE.Group | null>(null)
-const ringGroup = shallowRef<THREE.Group | null>(null)
-const globeGroup = shallowRef<THREE.Group | null>(null)
-let ctx: ReThreeContext | null = null
+// 容器 refs（实例作用域，杜绝全局选择器串扰）
+const bodyRef = ref<HTMLDivElement>();
+const marsContainer = ref<HTMLDivElement>();
+const maplibreContainer = ref<HTMLDivElement>();
+const cesiumContainer = ref<HTMLDivElement>();
+let mapLibreMap: InstanceType<typeof import("maplibre-gl").Map> | null = null;
+let mapLibreMarkers: Array<{ remove: () => void }> = [];
+let cesiumViewer: InstanceType<typeof import("cesium").Viewer> | null = null;
+let cesiumHandler: InstanceType<typeof import("cesium").ScreenSpaceEventHandler> | null = null;
+let cesiumPinEntities: unknown[] = [];
+let disposed = false;
+let engineSeq = 0;
 
-const titleText = computed(() => selectedEngine.value === 'mars3d' ? '3D 地球' : '3D 地图')
+// ========== 共享状态（ReThree / Globe） ==========
+const globeMesh = shallowRef<THREE.Mesh | null>(null);
+const dotCloud = shallowRef<THREE.Points | null>(null);
+const pinGroup = shallowRef<THREE.Group | null>(null);
+const ringGroup = shallowRef<THREE.Group | null>(null);
+const globeGroup = shallowRef<THREE.Group | null>(null);
+let ctx: ReThreeContext | null = null;
 
-const geBodyHeight = computed(() =>
-  typeof props.height === 'number' ? `${props.height}px` : props.height
-)
+const titleText = computed(() =>
+  currentEngine.value === "mars3d" ? "3D 地球" : currentEngine.value === "google3d" ? "Google 3D 地图" : "3D 地图",
+);
+
+const geBodyHeight = computed(() => (typeof props.height === "number" ? `${props.height}px` : props.height));
 
 const focalCoords = computed(() => {
-  if (props.location && typeof props.location === 'object') {
-    return `${props.location.lat.toFixed(2)}, ${props.location.lng.toFixed(2)}`
-  }
-  const p = props.pins[0]
-  return p ? `${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}` : '0, 0'
-})
+  if (props.location) return `${props.location.lat.toFixed(2)}, ${props.location.lng.toFixed(2)}`;
+  const p = props.pins[0];
+  return p ? `${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}` : "—";
+});
 
-const sceneObjectsCount = computed(() => {
-  return (globeMesh.value ? 1 : 0) + (wireframeMesh.value ? 1 : 0) + (dotCloud.value ? 1 : 0)
-})
+const footerStat = computed(() => {
+  if (currentEngine.value === "mars3d") return `旋转 ${autoRotate.value ? "开" : "关"} · 速度 ${autoRotateSpeed.value.toFixed(2)}x`;
+  if (currentEngine.value === "maplibre") return currentZoom.value != null ? `缩放 ${currentZoom.value.toFixed(1)}x` : "缩放 —";
+  return isReady.value ? "Google Photorealistic 3D Tiles" : "Google 3D 未就绪";
+});
 
-/**
- * 网格顶点数（调试面板用）：three r125+ 已把 BufferGeometry.vertices 移到
- * attributes.position.count，旧的 .vertices 只是兼容残留，类型上已不存在。
- * 这里只读一个数值展示，不做其它用途。
- */
+const attributionText = computed(() => {
+  if (currentEngine.value === "maplibre") return MAP_STYLES[viewStyle.value].attribution;
+  if (currentEngine.value === "google3d") return "© Google · Map Tiles API";
+  return "";
+});
+
+const showStateOverlay = computed(() => isLoading.value || loadError.value != null);
+const loadErrorType = computed<"error" | "network" | "auth">(() => {
+  const msg = loadError.value?.message ?? "";
+  if (/key|unauthorized|401|403|api/i.test(msg)) return "auth";
+  if (/network|fetch|timeout|timed out|连接|网络/i.test(msg)) return "network";
+  return "error";
+});
+
+const sceneObjectsCount = computed(
+  () => (globeMesh.value ? 1 : 0) + (dotCloud.value ? 1 : 0) + (pinGroup.value ? 1 : 0),
+);
+
 const meshVertexCount = computed<number>(() => {
-  const g = globeMesh.value?.geometry
-  const pos = (g as unknown as { attributes?: { position?: { count?: number } } })?.attributes?.position
-  return pos?.count ?? 0
-})
+  const g = globeMesh.value?.geometry as unknown as { attributes?: { position?: { count?: number } } } | undefined;
+  return g?.attributes?.position?.count ?? 0;
+});
 
-const pinColorMap: Record<string, string> = {
-  server: '#5b8def',
-  redis: '#f59e0b',
-  mysql: '#22c55e',
-  alert: '#ef4444',
-  custom: '#a855f7',
+/** 标记色解析：优先宿主自定义色，其次按业务类型映射 koi 令牌，运行时取实色。 */
+function pinColorCss(pin: ReMap3DPin): string {
+  if (pin.color) return pin.color;
+  const token = MAP_PIN_TOKEN_MAP[pin.type ?? "custom"] ?? "--text-tertiary";
+  return resolveTokenColor(bodyRef.value ?? null, token);
 }
 
-const pinColor = (type: string) => pinColorMap[type] || '#94a3b8'
-
 function latLonToVec3(lat: number, lng: number, r: number): THREE.Vector3 {
-  const phi = (90 - lat) * (Math.PI / 180)
-  const theta = (lng + 180) * (Math.PI / 180)
+  const phi = (90 - lat) * (Math.PI / 180);
+  const theta = (lng + 180) * (Math.PI / 180);
   return new THREE.Vector3(
     -r * Math.sin(phi) * Math.cos(theta),
     r * Math.cos(phi),
     r * Math.sin(phi) * Math.sin(theta),
-  )
+  );
 }
 
-// Watch engine changes
-watch(selectedEngine, async (newEngine) => {
-  if (newEngine !== props.engine) {
-    emit('engine-change', newEngine)
-    await onEngineChange(newEngine)
-    await nextTick()
-  }
-})
-
-async function onEngineChange(engine: MapEngine) {
-  // Cleanup old instance
-  if (mapInstance) {
-    mapInstance.remove()
-    mapInstance = null
-  }
-
-  initialized.value = false
-  maplibreLoaded.value = false
-  isReady.value = false
-
-  if (engine === 'mars3d') {
-    // Mars3D needs reinitialization
-    await nextTick()
-    await nextTick()
-    initialized.value = true
-  } else {
-    // MapLibre will load on next tick
-    await nextTick()
-    initMapLibre()
-  }
+function setLoadError(title: string, description: string, error?: unknown) {
+  const err =
+    error instanceof Error ? error : new Error(typeof error === "string" && error ? error : description || title);
+  loadError.value = err;
+  loadErrorTitle.value = title;
+  loadErrorDescription.value = description;
+  isLoading.value = false;
+  isReady.value = false;
+  emit("load-error", err);
 }
 
-// ========== Mars3D implementations ==========
-function renderMars3D(tctx: ReThreeContext) {
-  const { scene } = tctx
-  ctx = tctx
-  const grp = new THREE.Group()
-  scene.add(grp)
-  globeGroup.value = grp
+function clearLoadState() {
+  loadError.value = null;
+  loadErrorTitle.value = "地图加载失败";
+  loadErrorDescription.value = "";
+  isRetrying.value = false;
+}
 
-  const R = 20
-  const mode = globeMode.value
-
-  if (mode === 'globe') {
-    const geo = new THREE.SphereGeometry(R * 0.98, 64, 48)
-    const mat = new THREE.MeshPhongMaterial({
-      color: 0x1e293b,
-      transparent: true,
-      opacity: 0.9,
-      shininess: 40,
-    })
-    const mesh = new THREE.Mesh(geo, mat)
-    grp.add(mesh)
-    globeMesh.value = mesh
-  }
-
-  if (mode === 'wireframe' || mode === 'globe') {
-    const wireGeo = new THREE.SphereGeometry(R * 1.0, 24, 16)
-    const wireMat = new THREE.MeshBasicMaterial({
-      color: 0x334155, wireframe: true, transparent: true, opacity: mode === 'wireframe' ? 0.6 : 0.15,
-    })
-    const wire = new THREE.Mesh(wireGeo, wireMat)
-    grp.add(wire)
-    wireframeMesh.value = wire
-  }
-
-  if (mode === 'dots' || mode === 'globe') {
-    const count = 2000
-    const positions = new Float32Array(count * 3)
-    const opacities = new Float32Array(count)
-    for (let i = 0; i < count; i++) {
-      const lat = (Math.random() - 0.5) * 180
-      const lng = (Math.random() - 0.5) * 360
-      const v = latLonToVec3(lat, lng, R * 1.01)
-      positions[i * 3] = v.x
-      positions[i * 3 + 1] = v.y
-      positions[i * 3 + 2] = v.z
-      opacities[i] = Math.random()
+function destroyMapLibre() {
+  for (const marker of mapLibreMarkers) {
+    try {
+      marker.remove();
+    } catch {
+      /* 已移除的标记忽略 */
     }
-    const dotGeo = new THREE.BufferGeometry()
-    dotGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
-    const dotMat = new THREE.PointsMaterial({
-      size: mode === 'dots' ? 0.4 : 0.25,
-      color: 0x64748b,
-      transparent: true,
-      opacity: mode === 'dots' ? 0.8 : 0.4,
-      sizeAttenuation: true,
-    })
-    const dots = new THREE.Points(dotGeo, dotMat)
-    grp.add(dots)
-    dotCloud.value = dots
   }
-
-  const pinGrp = new THREE.Group()
-  grp.add(pinGrp)
-  pinGroup.value = pinGrp
-
-  props.pins.forEach(pin => {
-    const pos = latLonToVec3(pin.lat, pin.lng, R)
-    const col = new THREE.Color(pin.color || pinColor(pin.type || 'custom'))
-
-    const pinGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.5, 8)
-    pinGeo.translate(0, 0.75, 0)
-    const pinMat = new THREE.MeshPhongMaterial({ color: col, transparent: true, opacity: 0.9, shininess: 80 })
-    const pinMesh = new THREE.Mesh(pinGeo, pinMat)
-    pinMesh.position.copy(pos)
-    pinMesh.lookAt(0, 0, 0)
-    pinMesh.rotateX(Math.PI / 2)
-    pinGrp.add(pinMesh)
-
-    const headGeo = new THREE.SphereGeometry(0.4, 12, 12)
-    const headMesh = new THREE.Mesh(headGeo, pinMat)
-    headMesh.position.copy(pos)
-    headMesh.position.multiplyScalar(1.08)
-    pinGrp.add(headMesh)
-
-    const ringGeo = new THREE.RingGeometry(0.5, 0.6, 24)
-    const ringMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
-    const ring1 = new THREE.Mesh(ringGeo, ringMat)
-    ring1.position.copy(pos)
-    ring1.lookAt(0, 0, 0)
-    pinGrp.add(ring1)
-
-    const ring2 = ring1.clone()
-    ring2.scale.set(1.8, 1.8, 1.8)
-    pinGrp.add(ring2)
-  })
-
-  const rGrp = new THREE.Group()
-  grp.add(rGrp)
-  ringGroup.value = rGrp
-
-  const orbitGeo = new THREE.TorusGeometry(R * 1.15, 0.03, 8, 100)
-  const orbitMat = new THREE.MeshBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.4 })
-  const orbit1 = new THREE.Mesh(orbitGeo, orbitMat)
-  orbit1.rotation.x = Math.PI / 3
-  rGrp.add(orbit1)
-
-  const orbit2 = new THREE.Mesh(orbitGeo, orbitMat.clone())
-  orbit2.rotation.x = -Math.PI / 4
-  orbit2.rotation.y = Math.PI / 6
-  orbit2.scale.set(1.05, 0.95, 0.95)
-  rGrp.add(orbit2)
-
-  // Lighting controls
-  const amb = new THREE.AmbientLight(0xffffff, debugMode.value ? 0.8 : toggleLights.value ? 0.3 : 0)
-  scene.add(amb)
-
-  const dir = new THREE.DirectionalLight(0xffffff, debugMode.value ? 1.2 : toggleLights.value ? 0.8 : 0)
-  dir.position.set(50, 30, 40)
-  scene.add(dir)
-
-  const back = new THREE.DirectionalLight(0x5b8def, debugMode.value ? 0.5 : toggleLights.value ? 0.3 : 0)
-  back.position.set(-40, -20, -30)
-  scene.add(back)
-
-  ctx.camera.position.set(0, 10, 70)
-  ctx.camera.lookAt(0, 0, 0)
-
-  isReady.value = true
+  mapLibreMarkers = [];
+  if (mapLibreMap) {
+    try {
+      mapLibreMap.remove();
+    } catch {
+      /* 忽略重复销毁 */
+    }
+    mapLibreMap = null;
+  }
 }
 
-function animateMars3D(tctx: ReThreeContext) {
-  const t = Date.now() * 0.001
+function destroyCesium() {
+  cesiumPinEntities = [];
+  if (cesiumHandler) {
+    try {
+      cesiumHandler.destroy();
+    } catch {
+      /* 忽略 */
+    }
+    cesiumHandler = null;
+  }
+  if (cesiumViewer) {
+    try {
+      cesiumViewer.destroy();
+    } catch {
+      /* 忽略 */
+    }
+    cesiumViewer = null;
+  }
+}
 
-  // FPS counter
-  frameCount++
-  const now = performance.now()
+function destroyCurrentEngine(except?: MapEngine) {
+  if (except !== "maplibre") destroyMapLibre();
+  if (except !== "google3d") destroyCesium();
+  if (except !== "mars3d") {
+    globeMesh.value = null;
+    dotCloud.value = null;
+    pinGroup.value = null;
+    ringGroup.value = null;
+    globeGroup.value = null;
+    ctx = null;
+  }
+}
+
+// 引擎切换（含外部 prop 变化）：销毁旧引擎 → 初始化新引擎；seq 防快速切换竞态
+watch(selectedEngine, async (next) => {
+  if (next === props.engine) return;
+  emit("update:engine", next);
+  emit("engine-change", next);
+  await initEngine(next);
+});
+
+watch(
+  () => props.engine,
+  (next) => {
+    if (next !== selectedEngine.value) selectedEngine.value = next;
+  },
+);
+
+watch(
+  () => props.googleApiKey,
+  () => {
+    if (currentEngine.value === "google3d" && loadError.value) void initEngine("google3d");
+  },
+);
+
+watch(
+  () => props.pins,
+  (pins) => {
+    if (currentEngine.value === "maplibre" && mapLibreMap) void syncMapLibrePins(pins);
+    if (currentEngine.value === "google3d" && cesiumViewer) void syncCesiumPins(pins);
+    if (currentEngine.value === "mars3d") marsEpoch.value += 1;
+  },
+  { deep: true },
+);
+
+watch(
+  () => props.location,
+  (loc) => {
+    if (loc) flyTo(loc);
+  },
+  { deep: true },
+);
+
+watch(viewStyle, () => {
+  if (currentEngine.value === "maplibre") void initEngine("maplibre");
+});
+
+watch(globeMode, () => {
+  if (currentEngine.value === "mars3d") marsEpoch.value += 1;
+});
+
+/**
+ * 等待当前引擎的容器真实挂载（nextTick 只等本组件一帧，主题异步组件
+ * 的容器在下一帧才出现；靠死等两帧会让第二实例容器恒为空）。
+ * 最多等 30 帧（约 0.5s），仍无容器才走明确错误态，不静默失败。
+ */
+async function waitForContainer(engine: MapEngine): Promise<boolean> {
+  const pick = () =>
+    engine === "maplibre" ? maplibreContainer.value : engine === "google3d" ? cesiumContainer.value : marsContainer.value;
+  const deadline = performance.now() + 3000;
+  while (!disposed && performance.now() < deadline) {
+    if (pick()) return true;
+    await nextTick();
+    await new Promise((r) => setTimeout(r, 16));
+  }
+  return !!pick();
+}
+
+async function initEngine(engine: MapEngine) {
+  const seq = ++engineSeq;
+  destroyCurrentEngine(engine);
+  clearLoadState();
+  isReady.value = false;
+  isLoading.value = true;
+  await nextTick();
+  await nextTick();
+  if (disposed || seq !== engineSeq) return;
+  if (engine !== "mars3d") {
+    const ready = await waitForContainer(engine);
+    if (disposed || seq !== engineSeq) return;
+    if (!ready) {
+      setLoadError(
+        "地图容器未就绪",
+        engine === "maplibre" ? "MapLibre 容器尚未挂载，请点「重新加载」重试。" : "Cesium 容器尚未挂载，请点「重新加载」重试。",
+        new Error(engine === "maplibre" ? "MapLibre 容器未挂载" : "Cesium 容器未挂载"),
+      );
+      return;
+    }
+  }
+  if (engine === "mars3d") {
+    marsEpoch.value += 1;
+    isLoading.value = false;
+    return;
+  }
+  if (engine === "maplibre") {
+    await initMapLibre(seq);
+    return;
+  }
+  await initGoogle3D(seq);
+}
+
+async function retryEngine() {
+  isRetrying.value = true;
+  loadError.value = null;
+  await initEngine(currentEngine.value);
+  isRetrying.value = false;
+}
+
+// ========== Mars3D（Three.js 程序化地球） ==========
+const MARS_RADIUS = 20;
+
+function renderMars3D(tctx: ReThreeContext) {
+  const { scene } = tctx;
+  ctx = tctx;
+  const grp = new THREE.Group();
+  scene.add(grp);
+  globeGroup.value = grp;
+
+  // 材质色全部经运行时从 koi 令牌解析，明暗主题跟随；不再写死十六进制
+  const host = marsContainer.value ?? bodyRef.value ?? null;
+  const sphereColor = new THREE.Color(resolveTokenColor(host, "--bg-elevated"));
+  const wireColor = new THREE.Color(resolveTokenColor(host, "--border-default"));
+  const dotColor = new THREE.Color(resolveTokenColor(host, "--text-tertiary"));
+  const orbitColor = new THREE.Color(resolveTokenColor(host, "--border-subtle"));
+
+  const R = MARS_RADIUS;
+  const mode = globeMode.value;
+
+  if (mode === "globe") {
+    const geo = new THREE.SphereGeometry(R * 0.98, 64, 48);
+    const mat = new THREE.MeshPhongMaterial({
+      color: sphereColor,
+      transparent: true,
+      opacity: 0.92,
+      shininess: 40,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.name = "mars-globe";
+    grp.add(mesh);
+    globeMesh.value = mesh;
+  }
+
+  if (mode === "wireframe" || mode === "globe") {
+    const wireGeo = new THREE.SphereGeometry(R, 24, 16);
+    const wireMat = new THREE.MeshBasicMaterial({
+      color: wireColor,
+      wireframe: true,
+      transparent: true,
+      opacity: mode === "wireframe" ? 0.65 : 0.18,
+    });
+    const wire = new THREE.Mesh(wireGeo, wireMat);
+    wire.name = "mars-wireframe";
+    grp.add(wire);
+  }
+
+  if (mode === "dots" || mode === "globe") {
+    const count = 2000;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const lat = (Math.random() - 0.5) * 180;
+      const lng = (Math.random() - 0.5) * 360;
+      const v = latLonToVec3(lat, lng, R * 1.01);
+      positions[i * 3] = v.x;
+      positions[i * 3 + 1] = v.y;
+      positions[i * 3 + 2] = v.z;
+    }
+    const dotGeo = new THREE.BufferGeometry();
+    dotGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    const dotMat = new THREE.PointsMaterial({
+      size: mode === "dots" ? 0.4 : 0.25,
+      color: dotColor,
+      transparent: true,
+      opacity: mode === "dots" ? 0.85 : 0.4,
+      sizeAttenuation: true,
+    });
+    const dots = new THREE.Points(dotGeo, dotMat);
+    dots.name = "mars-dots";
+    grp.add(dots);
+    dotCloud.value = dots;
+  }
+
+  const pinGrp = new THREE.Group();
+  pinGrp.name = "mars-pins";
+  grp.add(pinGrp);
+  pinGroup.value = pinGrp;
+
+  for (const pin of props.pins) {
+    const pos = latLonToVec3(pin.lat, pin.lng, R);
+    const col = new THREE.Color(pinColorCss(pin));
+
+    const pinGeo = new THREE.CylinderGeometry(0.15, 0.15, 1.5, 8);
+    pinGeo.translate(0, 0.75, 0);
+    const pinMat = new THREE.MeshPhongMaterial({ color: col, transparent: true, opacity: 0.9, shininess: 80 });
+    const pinMesh = new THREE.Mesh(pinGeo, pinMat);
+    pinMesh.position.copy(pos);
+    pinMesh.lookAt(0, 0, 0);
+    pinMesh.rotateX(Math.PI / 2);
+    pinMesh.userData.pin = pin;
+    pinMesh.name = `pin:${pin.name}`;
+    pinGrp.add(pinMesh);
+
+    const headGeo = new THREE.SphereGeometry(0.4, 12, 12);
+    const headMesh = new THREE.Mesh(headGeo, pinMat);
+    headMesh.position.copy(pos);
+    headMesh.position.multiplyScalar(1.08);
+    headMesh.userData.pin = pin;
+    headMesh.name = `pin:${pin.name}`;
+    pinGrp.add(headMesh);
+
+    const ringGeo = new THREE.RingGeometry(0.5, 0.6, 24);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: col,
+      transparent: true,
+      opacity: 0.5,
+      side: THREE.DoubleSide,
+    });
+    const ring1 = new THREE.Mesh(ringGeo, ringMat);
+    ring1.position.copy(pos);
+    ring1.lookAt(0, 0, 0);
+    ring1.name = "pin-ring";
+    pinGrp.add(ring1);
+
+    const ring2 = ring1.clone();
+    ring2.scale.set(1.8, 1.8, 1.8);
+    ring2.name = "pin-ring";
+    pinGrp.add(ring2);
+  }
+
+  const rGrp = new THREE.Group();
+  rGrp.name = "mars-orbit";
+  grp.add(rGrp);
+  ringGroup.value = rGrp;
+
+  const orbitGeo = new THREE.TorusGeometry(R * 1.15, 0.03, 8, 100);
+  const orbitMat = new THREE.MeshBasicMaterial({ color: orbitColor, transparent: true, opacity: 0.45 });
+  const orbit1 = new THREE.Mesh(orbitGeo, orbitMat);
+  orbit1.rotation.x = Math.PI / 3;
+  rGrp.add(orbit1);
+
+  const orbit2 = new THREE.Mesh(orbitGeo, orbitMat.clone());
+  orbit2.rotation.x = -Math.PI / 4;
+  orbit2.rotation.y = Math.PI / 6;
+  orbit2.scale.set(1.05, 0.95, 0.95);
+  rGrp.add(orbit2);
+
+  // 灯光：ReThree 已自带环境光与方向光，这里只补背光，不重复叠加导致过曝
+  const backColor = new THREE.Color(resolveTokenColor(host, "--brand-500"));
+  const back = new THREE.DirectionalLight(backColor, toggleLights.value ? 0.35 : 0);
+  back.position.set(-40, -20, -30);
+  scene.add(back);
+
+  ctx.camera.position.set(0, 10, 70);
+  ctx.camera.lookAt(0, 0, 0);
+
+  // 标记拾取：射线命中 pin 网格（带 userData.pin）→ pin-click；与 MapLibre/Google 同契约
+  const dom = tctx.renderer.domElement;
+  dom.addEventListener("pointerdown", onMarsPointerDown);
+}
+
+let marsPickDom: HTMLCanvasElement | null = null;
+
+function onMarsPointerDown(event: PointerEvent) {
+  if (!ctx || !pinGroup.value) return;
+  const rect = ctx.renderer.domElement.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -(((event.clientY - rect.top) / rect.height) * 2 - 1),
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(ndc, ctx.camera);
+  const hits = raycaster.intersectObjects(pinGroup.value.children, false);
+  for (const hit of hits) {
+    const pin = hit.object.userData.pin as ReMap3DPin | undefined;
+    if (pin && !(hit.object as THREE.Mesh).name.startsWith("pin-ring")) {
+      emit("pin-click", pin);
+      return;
+    }
+  }
+}
+
+function onMarsReady(tctx: ReThreeContext) {
+  marsPickDom = tctx.renderer.domElement;
+  isReady.value = true;
+  isLoading.value = false;
+  emit("ready");
+}
+
+function animateMars3D() {
+  const t = Date.now() * 0.001;
+
+  frameCount++;
+  const now = performance.now();
   if (now - lastTime >= 1000) {
-    fps.value = frameCount
-    frameCount = 0
-    lastTime = now
+    fps.value = frameCount;
+    frameCount = 0;
+    lastTime = now;
   }
 
   if (pinGroup.value) {
     pinGroup.value.children.forEach((child, i) => {
-      if (child instanceof THREE.Mesh && child.geometry.type === 'RingGeometry') {
-        const s = 1 + Math.sin(t * 2 + i * 0.5) * 0.6
-        child.scale.set(s, s, s)
-        const mat = Array.isArray(child.material) ? child.material[0] : child.material
-        if (mat && 'opacity' in mat) {
-          mat.opacity = Math.max(0, 0.5 - Math.abs(s - 1) * 0.4)
-        }
+      if (child instanceof THREE.Mesh && child.name === "pin-ring") {
+        const s = 1 + Math.sin(t * 2 + i * 0.5) * 0.6;
+        child.scale.set(s, s, s);
+        const mat = child.material as THREE.Material & { opacity?: number };
+        if (mat && "opacity" in mat) mat.opacity = Math.max(0, 0.5 - Math.abs(s - 1) * 0.4);
       }
-    })
+    });
   }
 
   if (ringGroup.value) {
-    ringGroup.value.rotation.y = toggleOrbit.value ? t * 0.1 : 0
+    ringGroup.value.rotation.y = toggleOrbit.value ? t * 0.1 : 0;
+    ringGroup.value.visible = toggleOrbit.value;
   }
 
   if (dotCloud.value) {
-    const mat = Array.isArray(dotCloud.value.material)
-      ? dotCloud.value.material[0]
-      : dotCloud.value.material
-    if (mat && 'opacity' in mat) {
-      mat.opacity = 0.3 + Math.sin(t * 1.5) * 0.15
-    }
+    const mat = dotCloud.value.material as THREE.Material & { opacity?: number };
+    if (mat && "opacity" in mat) mat.opacity = 0.3 + Math.sin(t * 1.5) * 0.15;
   }
 }
 
-// ========== MapLibre implementations ==========
-async function initMapLibre() {
-  if (maplibreLoaded.value) return
+function toggleMarsAdvanced() {
+  showMarsAdvanced.value = !showMarsAdvanced.value;
+}
 
+function flyToFirstPin() {
+  const pin = props.pins[0];
+  if (!pin) return;
+  flyTo({ lat: pin.lat, lng: pin.lng });
+  ElMessage.success(`已飞向 ${pin.name}`);
+}
+
+// ========== MapLibre（矢量地图：地形 + 3D 建筑，免 Key） ==========
+function getMapCenter(): [number, number] {
+  if (props.location) return [props.location.lng, props.location.lat];
+  const first = props.pins[0];
+  if (first) return [first.lng, first.lat];
+  return [105, 35];
+}
+
+function getMapStyleUrl(): string | import("maplibre-gl").StyleSpecification {
+  const custom = props.mapStyleUrl?.trim();
+  if (custom) return custom;
+  if (viewStyle.value === "satellite") {
+    // 栅格瓦片模板不是合法 style JSON，必须内联成 raster style 才能喂给 MapLibre
+    return {
+      version: 8,
+      sources: {
+        satellite: {
+          type: "raster",
+          tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+          tileSize: 256,
+          attribution: "Esri World Imagery",
+        },
+      },
+      layers: [{ id: "satellite", type: "raster", source: "satellite" }],
+    } as import("maplibre-gl").StyleSpecification;
+  }
+  return MAP_STYLES[viewStyle.value].url;
+}
+
+async function initMapLibre(seq: number) {
+  const container = maplibreContainer.value;
+  if (!container) {
+    setLoadError("地图容器未就绪", "MapLibre 容器尚未挂载，请稍后重试。", new Error("MapLibre 容器未挂载"));
+    return;
+  }
   try {
-    // Try to import maplibre-gl
-    const maplibreGL = await import('maplibre-gl')
+    const maplibreGL = await import("maplibre-gl");
+    await import("maplibre-gl/dist/maplibre-gl.css");
+    if (disposed || seq !== engineSeq || currentEngine.value !== "maplibre") return;
+    destroyMapLibre();
 
-    if (!(maplibreGL as unknown as { Map?: unknown; util?: unknown }).Map || !(maplibreGL as unknown as { util?: unknown }).util) {
-      throw new Error('maplibre-gl not found')
-    }
-
-    const { Map } = maplibreGL
-
-    // Set tile server URL based on view style
-    const styles = {
-      streets: 'https://demotiles.maplibre.org/style.json',
-      satellite: 'https://carto-basemaps-v4.s3.amazonaws.com/styles/v4/positron_global_all/z/0/x/0/y.mvt',
-      dark: 'https://basemaps.mapbox.com/api/maps/dark-v2/style?access_token=pk.eyJ1IjoibWFwYm94IiwiYSI6ImNpejY4NXVycTA2emYycXBndHRqcmZ3N3gifQ.rJcFIG21lAriBMTyIuQg'
-    }
-
-    const container = maplibreContainer.value
-    if (!container) return
-
-    const mapEl = container.querySelector('#map')
-    if (!mapEl) return
-
-    mapInstance = new Map({
-      container: 'map',
-      style: styles[viewStyle.value],
-      center: getCenter(),
-      zoom: props.location && typeof props.location === 'object'
-        ? (props.location.zoom || 12) : 2,
+    const map = new maplibreGL.Map({
+      container,
+      style: getMapStyleUrl(),
+      center: getMapCenter(),
+      zoom: props.location?.zoom ?? 4,
       minZoom: 0.5,
       maxZoom: 20,
       attributionControl: false,
-      pitch: 45,  // 倾斜视角
-      bearing: 0   // 旋转角度
-    })
+      pitch: 45,
+      bearing: 0,
+    });
+    mapLibreMap = map;
 
-    // Add controls
-    mapInstance.addControl(new maplibreGL.NavigationControl(), 'top-right')
-    mapInstance.addControl(new maplibreGL.ScaleControl(), 'bottom-left')
+    map.addControl(new maplibreGL.NavigationControl({ visualizePitch: true }), "top-right");
+    map.addControl(new maplibreGL.ScaleControl({ unit: "metric" }), "bottom-left");
 
-    // Load markers
-    props.pins.forEach(pin => {
-      createMarker(mapInstance, pin, maplibreGL)
-    })
-
-    // Listen to zoom changes
-    mapInstance.on('move', () => {
-      currentZoom.value = mapInstance.getZoom()
-    })
-
-    mapInstance.once('load', () => {
-      maplibreLoaded.value = true
-      initialized.value = true
-      isReady.value = true
-
-      // Fly to default location
-      if (props.location && typeof props.location === 'object') {
-        mapInstance.flyTo({
-          center: [props.location.lng, props.location.lat],
-          zoom: props.location.zoom || 12,
-          speed: 1.5
-        })
-      } else {
-        mapInstance.flyTo({
-          center: [105.0, 35.0],  // China center
-          zoom: 4,
-          speed: 1.5
-        })
+    currentZoom.value = map.getZoom();
+    map.on("move", () => {
+      currentZoom.value = map.getZoom();
+    });
+    map.on("error", (event: unknown) => {
+      if (disposed || seq !== engineSeq) return;
+      const message = (event as { error?: { message?: string } })?.error?.message ?? "";
+      // 解析单条瓦片失败只降级该瓦片（地图本体仍可用），不弹整引擎错误态冒充不可用
+      if (/Failed to parse|404|瓦片|tile/i.test(message) || !message) {
+        console.warn("[ReMap3D] MapLibre 瓦片解析失败，已降级为空瓦片继续渲染", message);
+        return;
       }
-    })
+      setLoadError("地图底图加载失败", message, new Error(message));
+    });
 
-    // Handle errors
-    mapInstance.on('error', (e: unknown) => {
-      console.warn('MapLibre error:', e)
-      emit('load-error', new Error((e as any)?.message || 'Map loading failed'))
-    })
+    await syncMapLibrePins(props.pins);
 
+    map.once("load", () => {
+      if (disposed || seq !== engineSeq) return;
+      isReady.value = true;
+      isLoading.value = false;
+      emit("ready");
+      addTerrainAndBuildings(map, maplibreGL);
+    });
   } catch (err) {
-    console.error('Failed to load maplibre-gl:', err)
-    emit('load-error', err instanceof Error ? err : new Error('Failed to load map engine'))
-    maplibreLoaded.value = false
+    if (disposed || seq !== engineSeq) return;
+    setLoadError("地图加载失败", "MapLibre 引擎初始化失败，请检查网络后重试。", err);
   }
 }
 
-function getCenter(): [number, number] {
-  if (props.location && typeof props.location === 'object') {
-    return [props.location.lng, props.location.lat]
-  }
-  // Default to China center
-  return [105.0, 35.0]
-}
-
-function createMarker(map: any, pin: ReMap3DPin, maplibreGL: any) {
-  const el = document.createElement('div')
-  el.className = 'custom-marker'
-  el.style.cssText = `
-    width: 24px;
-    height: 24px;
-    background-color: ${pin.color || pinColor(pin.type || 'custom')};
-    border-radius: 50%;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
-    cursor: pointer;
-  `
-
-  el.addEventListener('click', (e) => {
-    e.stopPropagation()
-    emit('pin-click', pin)
-  })
-
-  new maplibreGL.Marker({ element: el })
-    .setLngLat([pin.lng, pin.lat])
-    .addTo(map)
-}
-
-// ========== Common methods ==========
-function resetView() {
-  if (selectedEngine.value === 'mars3d') {
-    if (globeGroup.value) {
-      globeGroup.value.rotation.y = 0
+function addTerrainAndBuildings(
+  map: InstanceType<typeof import("maplibre-gl").Map>,
+  maplibreGL: typeof import("maplibre-gl"),
+) {
+  // 地形（公开 DEM 瓦片）+ 建筑拉伸只在街道样式可用；卫星/暗黑加载无建筑源时跳过
+  if (viewStyle.value !== "streets") return;
+  try {
+    if (!map.getSource("terrain-dem")) {
+      map.addSource("terrain-dem", {
+        type: "raster-dem",
+        tiles: ["https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png"],
+        tileSize: 256,
+        encoding: "terrarium",
+        maxzoom: 15,
+      });
     }
-  } else if (mapInstance) {
-    mapInstance.flyTo({
-      center: getCenter(),
-      zoom: props.location && typeof props.location === 'object'
-        ? (props.location.zoom || 12) : 2,
-      speed: 1.2,
-      curve: 1,
-      easing: (t: number) => t
-    })
+    map.setTerrain({ source: "terrain-dem", exaggeration: 1 });
+  } catch {
+    /* 无 DEM 或样式不支持 terrain 时保持平面，不中断地图 */
+  }
+  try {
+    const style = map.getStyle() as { sources?: Record<string, unknown> } | undefined;
+    const sourceId = style?.sources && "openmaptiles" in style.sources ? "openmaptiles" : null;
+    if (sourceId && !map.getLayer("buildings-3d")) {
+      map.addLayer({
+        id: "buildings-3d",
+        source: sourceId,
+        "source-layer": "building",
+        filter: ["!=", ["get", "hide_3d"], true] as never,
+        type: "fill-extrusion",
+        minzoom: 14,
+        paint: {
+          "fill-extrusion-color": resolveTokenColor(maplibreContainer.value ?? null, "--brand-300"),
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 10] as never,
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0] as never,
+          "fill-extrusion-opacity": 0.85,
+        },
+      });
+    }
+  } catch {
+    /* 建筑源不可用时静默跳过三维建筑（二维底图仍可用） */
+  }
+  void maplibreGL;
+}
+
+async function syncMapLibrePins(pins: ReMap3DPin[]) {
+  if (!mapLibreMap) return;
+  const maplibreGL = await import("maplibre-gl");
+  for (const marker of mapLibreMarkers) {
+    try {
+      marker.remove();
+    } catch {
+      /* 忽略 */
+    }
+  }
+  mapLibreMarkers = [];
+  for (const pin of pins) {
+    const el = document.createElement("div");
+    el.className = "custom-marker";
+    el.style.backgroundColor = pinColorCss(pin);
+    el.title = pin.name;
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", pin.name);
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      emit("pin-click", pin);
+    });
+    const marker = new maplibreGL.Marker({ element: el }).setLngLat([pin.lng, pin.lat]).addTo(mapLibreMap);
+    mapLibreMarkers.push(marker as unknown as { remove: () => void });
   }
 }
 
+// ========== Google3D（Cesium + Photorealistic 3D Tiles） ==========
+async function initGoogle3D(seq: number) {
+  const container = cesiumContainer.value;
+  if (!container) {
+    setLoadError("地图容器未就绪", "Cesium 容器尚未挂载，请稍后重试。", new Error("Cesium 容器未挂载"));
+    return;
+  }
+  const apiKey = props.googleApiKey?.trim();
+  if (!apiKey) {
+    setLoadError(
+      "Google 3D 未配置密钥",
+      "请由宿主通过 google-api-key prop 注入已启用 Map Tiles API 的 Google Maps API Key（建议限制 HTTP referrer）；组件不会内置任何密钥，也不会用假画面冒充。",
+      new Error("Google Maps API Key 未配置（googleApiKey 为空）"),
+    );
+    return;
+  }
+  try {
+    const Cesium = await import("cesium");
+    if (disposed || seq !== engineSeq || currentEngine.value !== "google3d") return;
+    await import("cesium/Build/Cesium/Widgets/widgets.css");
+    if (!cesiumContainer.value || disposed || seq !== engineSeq) return;
+    destroyCesium();
+
+    const viewer = new Cesium.Viewer(cesiumContainer.value, {
+      geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
+      globe: false,
+      baseLayerPicker: false,
+      fullscreenButton: false,
+      vrButton: false,
+      selectionIndicator: false,
+      infoBox: false,
+      animation: false,
+      timeline: false,
+      sceneModePicker: false,
+      navigationHelpButton: false,
+      homeButton: false,
+      creditContainer: document.createElement("div"),
+    });
+    cesiumViewer = viewer;
+
+    // 将根瓦片集请求重定向到官方端点（带 key）；宿主给了代理地址时用代理
+    const tileset = props.googleTilesetUrl?.trim()
+      ? await Cesium.Cesium3DTileset.fromUrl(props.googleTilesetUrl, { maximumScreenSpaceError: 16 })
+      : await Cesium.createGooglePhotorealistic3DTileset({
+          key: apiKey,
+          onlyUsingWithGoogleGeocoder: true,
+        });
+    if (disposed || seq !== engineSeq) {
+      viewer.destroy();
+      return;
+    }
+    viewer.scene.primitives.add(tileset);
+
+    await syncCesiumPins(props.pins, Cesium);
+
+    cesiumHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+    cesiumHandler.setInputAction((movement: { position: import("cesium").Cartesian2 }) => {
+      const picked = viewer.scene.pick(movement.position);
+      const entity = picked?.id as { properties?: { pin?: ReMap3DPin } } | undefined;
+      const pin = entity?.properties?.pin;
+      if (pin) emit("pin-click", pin);
+    }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+    flyTo(props.location ?? (props.pins[0] ? { lat: props.pins[0].lat, lng: props.pins[0].lng, zoom: 15 } : { lat: 35.6762, lng: 139.6503, zoom: 13 }), Cesium);
+    isReady.value = true;
+    isLoading.value = false;
+    emit("ready");
+    ElMessage.success("Google 3D 瓦片已加载（Photorealistic 3D Tiles）");
+  } catch (err) {
+    if (disposed || seq !== engineSeq) return;
+    const message = err instanceof Error ? err.message : "未知错误";
+    setLoadError(
+      "Google 3D 加载失败",
+      `Photorealistic 3D Tiles 加载失败（${message}）。请确认密钥已启用 Map Tiles API、已绑定结算、且当前网络可达 tile.googleapis.com。`,
+      err,
+    );
+  }
+}
+
+async function syncCesiumPins(pins: ReMap3DPin[], CesiumModule?: typeof import("cesium")) {
+  if (!cesiumViewer) return;
+  const Cesium = CesiumModule ?? (await import("cesium"));
+  for (const entity of cesiumPinEntities as Array<{ remove?: () => void }>) {
+    try {
+      cesiumViewer.entities.remove(entity as never);
+    } catch {
+      /* 忽略 */
+    }
+  }
+  cesiumPinEntities = [];
+  for (const pin of pins) {
+    const entity = cesiumViewer.entities.add({
+      name: pin.name,
+      position: Cesium.Cartesian3.fromDegrees(pin.lng, pin.lat, 0),
+      point: {
+        pixelSize: 12,
+        color: Cesium.Color.fromCssColorString(pinColorCss(pin)),
+        outlineColor: Cesium.Color.WHITE,
+        outlineWidth: 2,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      },
+      label: {
+        text: pin.name,
+        font: "12px sans-serif",
+        fillColor: Cesium.Color.WHITE,
+        outlineColor: Cesium.Color.BLACK,
+        outlineWidth: 2,
+        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+        pixelOffset: new Cesium.Cartesian2(0, -18),
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+      },
+    });
+    (entity as unknown as { properties: { pin: ReMap3DPin } }).properties = { pin };
+    cesiumPinEntities.push(entity);
+  }
+}
+
+// ========== 通用命令（fitBounds / flyTo / resetView / 导出 / 全屏） ==========
 function toggleRotate() {
-  autoRotate.value = !autoRotate.value
+  autoRotate.value = !autoRotate.value;
 }
 
-function onMarsReady() {
-  initialized.value = true
-  sceneReady.value = true
-  isReady.value = true
-  emit('ready')
-}
-
-// Mars3D advanced controls
-async function handleMars3DDropdown(command: string) {
-  switch (command) {
-    case 'toggleOrbit':
-      toggleOrbit.value = !toggleOrbit.value
-      ElMessage.success(toggleOrbit.value ? '轨道已开启' : '轨道已关闭')
-      break
-
-    case 'toggleLights':
-      toggleLights.value = !toggleLights.value
-      ElMessage.success(toggleLights.value ? '灯光已开启' : '灯光已关闭')
-      break
-
-    case 'resetView':
-      resetView()
-      ElMessage.info('视角已重置')
-      break
-
-    case 'flyToPin':
-      if (props.pins[0]) {
-        const pos = latLonToVec3(props.pins[0].lat, props.pins[0].lng, 25)
-        if (ctx) {
-          ctx.camera.position.set(pos.x, pos.y, pos.z)
-          ctx.camera.lookAt(0, 0, 0)
-        }
-        ElMessage.success(`已飞向 ${props.pins[0].name}`)
-      }
-      break
-
-    case 'toggleDebug':
-      debugMode.value = !debugMode.value
-      ElMessage.info(debugMode.value ? '调试模式已开启' : '调试模式已关闭')
-      break
-  }
-}
-
-// MapLibre advanced controls
-async function handleMapLibreDropdown(command: string) {
-  switch (command) {
-    case 'fitBounds':
-      // Fit bounds to pins
-      if (props.pins.length > 0 && mapInstance) {
-        const maplibreGL = await import('maplibre-gl')
-        const bounds = new maplibreGL.LngLatBounds()
-        props.pins.forEach(pin => {
-          bounds.extend([pin.lng, pin.lat])
-        })
-        mapInstance.fitBounds(bounds, { padding: 50, maxZoom: 15 })
-        ElMessage.success('已适配所有标记点')
-      } else {
-        ElMessage.warning('没有可用的标记点')
-      }
-      break
-
-    case 'centerPin':
-      if (props.pins[0] && mapInstance) {
-        mapInstance.flyTo({
-          center: [props.pins[0].lng, props.pins[0].lat],
-          zoom: 14,
-          speed: 1.5
-        })
-        ElMessage.success(`已中心到 ${props.pins[0].name}`)
-      }
-      break
-
-    case 'toggleAttribution':
-      showAttribution.value = !showAttribution.value
-      ElMessage.info(showAttribution.value ? '版权信息已显示' : '版权信息已隐藏')
-      break
-
-    case 'exportImage':
-      await exportMapImage()
-      break
-  }
-}
-
-// Fullscreen support
 async function toggleFullscreen() {
   try {
-    const container = selectedEngine.value === 'mars3d' ? marsContainer.value : maplibreContainer.value
-    if (!container) return
-
+    const container =
+      currentEngine.value === "mars3d"
+        ? marsContainer.value
+        : currentEngine.value === "maplibre"
+          ? maplibreContainer.value
+          : cesiumContainer.value;
+    if (!container) return;
     if (!document.fullscreenElement) {
-      await container.requestFullscreen()
-      ElMessage.success('已进入全屏模式')
+      await container.requestFullscreen();
     } else {
-      await document.exitFullscreen()
-      ElMessage.info('已退出全屏模式')
+      await document.exitFullscreen();
     }
-  } catch (err) {
-    console.warn('Fullscreen not supported:', err)
+  } catch {
+    ElMessage.warning("全屏不可用（浏览器未授权或当前引擎不支持）");
   }
 }
 
-// Export image for MapLibre
-async function exportMapImage() {
-  if (!mapInstance || !maplibreLoaded.value) return
+function resetView() {
+  const loc = props.location ?? (props.pins[0] ? { lat: props.pins[0].lat, lng: props.pins[0].lng, zoom: 12 } : undefined);
+  if (loc) {
+    flyTo(loc);
+    return;
+  }
+  if (currentEngine.value === "maplibre" && mapLibreMap) {
+    mapLibreMap.flyTo({ center: [105, 35], zoom: 2, speed: 1.2 });
+  } else if (currentEngine.value === "mars3d" && globeGroup.value) {
+    globeGroup.value.rotation.set(0, 0, 0);
+    if (ctx) {
+      ctx.camera.position.set(0, 10, 70);
+      ctx.camera.lookAt(0, 0, 0);
+    }
+  }
+}
 
+function fitBounds() {
+  if (!props.pins.length) {
+    resetView();
+    return;
+  }
+  if (currentEngine.value === "maplibre" && mapLibreMap) {
+    void import("maplibre-gl").then((maplibreGL) => {
+      if (!mapLibreMap) return;
+      const bounds = new maplibreGL.LngLatBounds();
+      for (const pin of props.pins) bounds.extend([pin.lng, pin.lat]);
+      mapLibreMap.fitBounds(bounds, { padding: 60, maxZoom: 15 });
+    });
+    return;
+  }
+  if (currentEngine.value === "google3d" && cesiumViewer) {
+    const first = props.pins[0];
+    flyTo({ lat: first.lat, lng: first.lng, zoom: props.pins.length > 1 ? 2 : 15 });
+    return;
+  }
+  // Mars3D：居中到首个标记的经纬方向
+  flyToFirstPin();
+}
+
+function flyTo(location: ReMap3DLocation, CesiumModule?: typeof import("cesium")) {
+  if (currentEngine.value === "maplibre" && mapLibreMap) {
+    mapLibreMap.flyTo({
+      center: [location.lng, location.lat],
+      zoom: location.zoom ?? 12,
+      speed: 1.4,
+    });
+    return;
+  }
+  if (currentEngine.value === "google3d" && cesiumViewer) {
+    const Cesium = CesiumModule as typeof import("cesium") | undefined;
+    const fly = () => {
+      if (!cesiumViewer || !Cesium) return;
+      const height = location.altitude ?? zoomToAltitude(location.zoom ?? 13);
+      cesiumViewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(location.lng, location.lat, height),
+        orientation: {
+          heading: Cesium.Math.toRadians(location.heading ?? 0),
+          pitch: Cesium.Math.toRadians(location.pitch ?? -55),
+          roll: 0,
+        },
+        duration: 1.6,
+      });
+    };
+    if (Cesium) {
+      fly();
+    } else {
+      void import("cesium").then((mod) => {
+        // 异步取到的模块只在仍是 google3d 时生效
+        if (currentEngine.value === "google3d") {
+          const keep = CesiumModule;
+          void keep;
+          flyTo(location, mod);
+        }
+      });
+    }
+    return;
+  }
+  // Mars3D：把相机放到标记方向的球外
+  if (ctx) {
+    const pos = latLonToVec3(location.lat, location.lng, MARS_RADIUS * 1.8);
+    ctx.camera.position.copy(pos);
+    ctx.camera.lookAt(0, 0, 0);
+  }
+}
+
+function zoomToAltitude(zoom: number): number {
+  // 粗略映射：zoom 越大高度越低（仅用于首屏定位，宿主可传 altitude 精确控制）
+  const clamped = Math.max(0, Math.min(20, zoom));
+  return Math.pow(2, 20 - clamped) * 120;
+}
+
+function exportImage() {
+  if (!props.enableExportImage) {
+    ElMessage.warning("导出图像未启用（enableExportImage=false）");
+    return;
+  }
+  const canvas =
+    currentEngine.value === "maplibre"
+      ? (maplibreContainer.value?.querySelector("canvas") as HTMLCanvasElement | null)
+      : currentEngine.value === "google3d"
+        ? (cesiumContainer.value?.querySelector("canvas") as HTMLCanvasElement | null)
+        : marsContainer.value?.querySelector("canvas") ?? null;
+  if (!canvas) {
+    ElMessage.warning("当前引擎暂无可导出画布");
+    return;
+  }
   try {
-    ElMessage.info('正在生成图像...')
-
-    // Use the canvas directly
-    const canvas = document.querySelector('#map canvas') as HTMLCanvasElement
-    if (!canvas) throw new Error('Canvas not found')
-
-    const link = document.createElement('a')
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-    link.download = `map-${timestamp}.png`
-    link.href = canvas.toDataURL('image/png')
-    link.click()
-
-    ElMessage.success('图像已导出')
-  } catch (err) {
-    ElMessage.error('导出失败：' + (err instanceof Error ? err.message : '未知错误'))
+    const link = document.createElement("a");
+    link.download = `map3d-${currentEngine.value}-${new Date().toISOString().replace(/[:.]/g, "-")}.png`;
+    link.href = canvas.toDataURL("image/png");
+    link.click();
+    ElMessage.success("图像已导出");
+  } catch {
+    ElMessage.error("导出失败：画布被跨域污染或尚未渲染完成");
   }
 }
 
-// Lifecycle hooks
+// 对外命令式 API
+defineExpose({
+  flyTo,
+  fitBounds,
+  resetView,
+  exportImage,
+});
+
+// ========== 生命周期 ==========
+let resizeObserver: ResizeObserver | null = null;
+
 onMounted(async () => {
-  if (selectedEngine.value === 'maplibre') {
-    await nextTick()
-    await nextTick()
-    initMapLibre()
-  } else {
-    initialized.value = true
+  await initEngine(currentEngine.value);
+  if (props.autoResetOnResize && bodyRef.value) {
+    resizeObserver = new ResizeObserver(() => {
+      if (currentEngine.value === "maplibre" && mapLibreMap) mapLibreMap.resize();
+      if (currentEngine.value === "google3d" && cesiumViewer) cesiumViewer.resize();
+    });
+    resizeObserver.observe(bodyRef.value);
   }
-})
+});
 
 onBeforeUnmount(() => {
-  if (mapInstance) {
-    mapInstance.remove()
-    mapInstance = null
+  disposed = true;
+  engineSeq += 1;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (marsPickDom) {
+    marsPickDom.removeEventListener("pointerdown", onMarsPointerDown);
+    marsPickDom = null;
   }
-})
-
-// Resize handler
-let resizeObserver: ResizeObserver | null = null
-
-if (props.autoResetOnResize) {
-  onMounted(() => {
-    const body = document.querySelector('.map3d-body')
-    if (body) {
-      resizeObserver = new ResizeObserver((entries) => {
-        if (selectedEngine.value === 'maplibre' && mapInstance) {
-          mapInstance.resize()
-        }
-      })
-      resizeObserver.observe(body)
-    }
-  })
-
-  onBeforeUnmount(() => {
-    resizeObserver?.disconnect()
-  })
-}
+  destroyMapLibre();
+  destroyCesium();
+});
 </script>
 
 <style scoped>
-.re-map3d-card { display: flex; flex-direction: column; height: 100%; }
+.re-map3d-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 
-.map3d-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.map3d-title-wrap { display: flex; align-items: center; gap: 8px; }
-.map3d-title { font-size: 14px; font-weight: 600; color: var(--el-text-color-primary); }
+.map3d-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.map3d-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+.map3d-title {
+  font-size: 14px;
+  font-weight: 600;
+}
 
-/* Status tag */
-.status-tag { margin-left: 8px; font-weight: bold; font-size: 10px; padding: 0 6px; }
+.map3d-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.map3d-advanced {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
 
-.map3d-controls { display: flex; align-items: center; gap: 10px; }
-
-/* Engine selector（分段控件） */
-.engine-select :deep(.el-segmented__item-label) {
+.engine-select :deep(.el-segmented__item-label),
+.map-mode :deep(.el-segmented__item-label),
+.map-style :deep(.el-segmented__item-label) {
   padding: 0 10px;
   font-size: 12px;
   min-width: 70px;
   justify-content: center;
 }
 
-/* Mode controls */
-.map-mode :deep(.el-segmented__item-label),
-.map-style :deep(.el-segmented__item-label) {
-  padding: 0 10px;
-  font-size: 12px;
-}
-.map-nav :deep(.el-button) { border-radius: 6px; padding: 5px 8px; }
-.map-nav .active :deep() { color: var(--el-color-primary); }
-
 .map3d-body {
   width: 100%;
   flex: 1;
   overflow: hidden;
-  border-top: 1px solid var(--el-border-color-light);
+  border-top: 1px solid var(--border-default);
   position: relative;
+  background: var(--bg-fill);
 }
 
-/* Mars3D container */
-.mars3d-container {
+.engine-container {
   width: 100%;
   height: 100%;
-  position: relative;
-}
-
-.loading-mask {
   position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  color: var(--el-text-color-secondary);
-  font-size: 14px;
+  inset: 0;
 }
 
-/* MapLibre container */
-.maplibre-container {
-  width: 100%;
-  height: 100%;
-  position: relative;
+.state-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--bg-container) 88%, transparent);
+  backdrop-filter: blur(2px);
+  z-index: 5;
 }
 
-#map {
-  width: 100%;
-  height: 100%;
-}
-
-/* Debug overlay */
+/* 调试浮层（仅 Mars3D）：颜色全部走令牌，明暗自动跟随 */
 .debug-overlay {
   position: absolute;
-  bottom: 80px;
+  bottom: 12px;
   left: 10px;
-  z-index: 100;
+  z-index: 6;
 }
-
 .debug-panel {
-  background: rgba(0, 0, 0, 0.8);
-  color: #0f0;
-  padding: 12px;
-  border-radius: 6px;
-  font-family: 'Consolas', 'Monaco', monospace;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-default);
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  font-family: "Consolas", "Monaco", monospace;
   font-size: 12px;
   line-height: 1.6;
-  max-width: 200px;
-  backdrop-filter: blur(8px);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.3);
+  max-width: 220px;
+  box-shadow: var(--shadow-md);
 }
-
 .debug-panel h4 {
-  margin: 0 0 8px 0;
+  margin: 0 0 6px;
   font-size: 13px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-  padding-bottom: 4px;
+  color: var(--text-primary);
 }
-
 .debug-row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   margin: 2px 0;
 }
-
 .debug-row span:last-child {
-  color: #fff;
+  color: var(--text-primary);
   font-weight: bold;
 }
 
-/* Footer */
+/* 状态栏：间距由布局 gap 控制，不再额外叠加外层 padding 冒充组件内边距 */
 .map3d-footer {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 24px;
   padding: 8px 16px;
-  border-top: 1px solid var(--el-border-color-light);
-  background: var(--el-fill-color-light);
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-fill);
   font-size: 12px;
 }
-
-.map3d-info, .map3d-stat, .map3d-coords {
-  display: flex;
+.map3d-info,
+.map3d-stat,
+.map3d-coords {
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
+}
+.map3d-attribution {
+  margin-left: auto;
+  color: var(--text-tertiary);
 }
 
-.map3d-stats-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* Custom markers for MapLibre */
+/* MapLibre 标记（JS 创建的 DOM 节点，背景色由 JS 按令牌实色写入） */
 :deep(.custom-marker) {
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--bg-container);
+  box-shadow: var(--shadow-md);
   cursor: pointer;
+  transition: transform 0.18s ease;
 }
 :deep(.custom-marker:hover) {
-  transform: scale(1.2);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4);
-}
-
-/* Dropdown menu styles */
-:deep(.el-dropdown-menu__item) {
-  font-size: 13px;
-}
-
-:deep(.el-button--small) {
-  padding: 6px 8px;
-  font-size: 12px;
+  transform: scale(1.25);
 }
 </style>

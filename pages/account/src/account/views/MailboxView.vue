@@ -63,8 +63,23 @@
         <div class="fmail-side">
           <!-- 账号树仅邮件视图展示：日历/联系人/文件后端未接入，不渲染邮件账号 -->
           <template v-if="activeView === 'mail'">
-          <!-- Flectar 侧栏分组标题：小号 overline -->
-          <div class="fmail-side__overline">账号</div>
+          <!-- 侧栏顶部主动作（原版 sidebar-action-top 15 / 高 36）：可发信时为“写信”，否则为“添加账号” -->
+          <button
+            type="button"
+            class="fmail-side__cta"
+            :class="{ 'is-add': !account }"
+            @click="onSideCta"
+          >
+            <ReIcon :name="account ? 'EditPen' : 'Plus'" :size="16" />
+            <span>{{ account ? '写信' : '添加账号' }}</span>
+          </button>
+          <!-- Flectar 侧栏分组标题：小号 overline + 添加账号动作（原版 ACCOUNTS 组标签 has-action） -->
+          <div class="fmail-side__overline">
+            <span>账号</span>
+            <button type="button" class="fmail-side__overline-add" aria-label="添加账号" title="添加账号" @click.stop="goAssets">
+              <ReIcon name="Plus" :size="12" />
+            </button>
+          </div>
           <!-- 账号树：每个账号一个可折叠分组，组下是文件夹 -->
           <div
             v-for="group in groups.accounts"
@@ -145,6 +160,7 @@
         v-if="account"
         :account="account"
         :folder="activeFolder"
+        :compose-request="composeRequest"
         @unread="onUnread"
         @folders="onFolders"
         @folder-change="activeFolder = $event"
@@ -222,6 +238,8 @@ const openGroups = ref<Record<string, boolean>>({});
 const account = ref<SysAccount | null>(null);
 /** 当前文件夹 */
 const activeFolder = ref('');
+/** 侧栏主按钮触发写信的请求序号（每次点击 +1，工作台 watch 后进入写信） */
+const composeRequest = ref(0);
 /** 当前账号的文件夹 */
 const folders = ref<MailboxFolder[]>([]);
 /** 搜索词 */
@@ -382,6 +400,15 @@ function goAssets(): void {
   void router.push('/account-assets');
 }
 
+/** 侧栏顶部主按钮：已选账号且可发信时进写信，否则去添加账号（原版 New email / Add an account） */
+function onSideCta(): void {
+  if (account.value) {
+    composeRequest.value++;
+    return;
+  }
+  goAssets();
+}
+
 /**
  * 账号状态点配色。
  *
@@ -451,12 +478,24 @@ watch(
   --fm-icon: 18px;               /* icon-size */
   --fm-icon-sm: 16px;            /* small-icon-size */
   --fm-sidebar-inset: 12px;      /* sidebar-inset */
+  --fm-sidebar-gutter: 12px;     /* sidebar-scrollbar-gutter */
+  --fm-sidebar-action-top: 15px; /* sidebar-action-top */
   --fm-content-inset: 12px;      /* content-inset */
   --fm-row-inset: 12px;          /* list-row-inset */
+  --fm-list-gutter: 12px;        /* list-scrollbar-gutter */
   --fm-toolbar-h: 64px;          /* desktop-mail-toolbar-height */
   --fm-ctl-sm: 32px;             /* small-control-height */
   --fm-ctl-md: 36px;             /* medium-control-height（desktop-icon-button-size） */
   --fm-ctl-lg: 40px;             /* control-height */
+  --fm-action-h: 36px;           /* sidebar-action-height = medium-control-height */
+  --fm-group-gap: 12px;          /* groups 之间的间隔 */
+  --fm-group-label-h: 28px;      /* group-label-height */
+  --fm-group-label-below: 4px;   /* group-label-below */
+  --fm-icon-left: 22px;          /* SidebarStyle.icon-left */
+  --fm-label-offset: 30px;       /* SidebarStyle.label-offset */
+  --fm-branch-indent: 16px;      /* SidebarStyle.branch-indent */
+  --fm-row-gap: 2px;             /* SidebarStyle.row-gap */
+  --fm-account-row-h: 44px;      /* 7 + max(20,name) + max(15,detail) + 2 */
   --fm-radius: 10px;             /* container-radius（corner-base 默认 10） */
   --fm-radius-card: 8px;         /* corner-radius = base * 0.8 */
   --fm-radius-sm: 6px;           /* small-radius = base * 0.6 */
@@ -557,10 +596,50 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 0;
+  padding: var(--fm-sidebar-action-top) var(--fm-sidebar-inset) 12px;
   height: 100%;
   min-height: 0;
   overflow: auto;
+}
+
+.fmail-side__cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--fm-action-h);
+  margin-bottom: 6px;
+  border: 0;
+  border-radius: var(--fm-radius-card);
+  background: var(--brand-500);
+  color: var(--text-inverse);
+  font-size: var(--fm-fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fmail-side__cta:hover {
+  background: var(--brand-600);
+}
+
+.fmail-side__overline-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fm-radius-sm);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.fmail-side__overline-add:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .fmail-side__search {
@@ -619,8 +698,8 @@ watch(
   align-items: center;
   gap: 18px;
   width: 100%;
-  height: var(--fm-ctl-sm);
-  padding: 0 8px 0 22px;
+  height: var(--fm-account-row-h);
+  padding: 3px 8px 4px var(--fm-icon-left);
   border: 0;
   border-radius: var(--fm-radius-card);
   background: transparent;
@@ -686,12 +765,13 @@ watch(
   font-size: var(--fm-fs-overline);
 }
 
-/* 文件夹行 */
+/* 文件夹行：原版左距 = icon-left(22) + branch-indent(16)，图标 18，标签偏移 30 */
 .fmail-folders {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding: 2px 0 6px 40px;
+  padding: 2px 0 6px;
+  padding-left: calc(var(--fm-icon-left) + var(--fm-branch-indent));
   gap: 2px;
 }
 

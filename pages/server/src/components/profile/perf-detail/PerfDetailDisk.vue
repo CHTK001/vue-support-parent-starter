@@ -73,7 +73,7 @@ const partitions = computed(() =>
         :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))"
         :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]"
         :theme="chartTheme"
-        height="200px"
+        height="170px"
         :engine-selector="false"
       />
       <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
@@ -114,16 +114,16 @@ const partitions = computed(() =>
 
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
-.pdd { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; }
+.pdd { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
 .pdd-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
 .pdd-head__main { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
-.pdd-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
+.pdd-big { font-size: 28px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdd-big2 { font-size: 22px; font-weight: 600; color: var(--text-secondary); }
 .pdd-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdd-sep { color: var(--border-default); }
 .pdd-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.pdd-chart { min-height: 200px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-2); }
-.pdd-block { display: flex; flex-direction: column; gap: var(--space-2); }
+.pdd-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-1) var(--space-2); }
+.pdd-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .pdd-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdd-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .pdd-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2); }

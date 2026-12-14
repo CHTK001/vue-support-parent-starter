@@ -65,22 +65,23 @@
 
 ## 4. 任务：已完成
 
-- ~~主机认证 SSH_AGENT：`HostFormDialog` 登录方式补 ssh-agent（提交 `ssh_agent`、编辑回填）、`hostDisplay` 后缀、`hostaccount/types` 标签/语气/分组、`HostAccountView` 选项/统计/说明条~~（2026-12-14，证据：定向 `vue-tsc` 触碰四文件零命中（背景 27 个错误均为既有 packages/theme 文件）；编码 BOM=0/NOT_UTF8=0/FFFD=0；浏览器逐控件验收未实测）
+- ~~主机认证 SSH_AGENT：`HostFormDialog` 登录方式补 ssh-agent（提交 `ssh_agent`、编辑回填）、`hostDisplay` 后缀、`hostaccount/types` 标签/语气/分组、`HostAccountView` 选项/统计/说明条~~（2026-12-14，证据：定向 `vue-tsc` 触碰四文件零命中（背景 27 个错误均为既有 packages/theme 文件）；编码 BOM=0/NOT_UTF8=0/FFFD=0；后端真链路已测（真实 OpenSSH 密码/公钥 PASS），浏览器逐控件验收未实测）
 - ~~组网面板增强：主次指标、失败保留旧数据、告警定位、健康展开、时间线筛选、服务池展开、分页跳页、导出~~（2026-12-14，证据：定向 `vue-tsc` EXIT=0；后端门户测试 10/10）
 - ~~服务管理协议目录增强：MODBUS 进目录、SPI 协议标注默认端口/需后端/引擎、右侧空态引导、Modbus 参数后端回填与前后端校验~~（2026-12-14，证据：modbus-starter `install` EXIT=0、`ModbusServerTest` 5/5、`ServerManageServiceProtocolTest` 4/4、monitor `clean compile` EXIT=0、定向 `vue-tsc` 三文件零命中、编码 BOM=0/FFFD=0；浏览器逐控件验收与 8082 真链路未实测）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 
 ## 5. 任务：进行中
 
+- Argus 主机画像像素级复刻重构（2026-12-14 开始）：按参考图直接复刻 Argus 前端布局/密度/曲线（性能五卡、进程表、详情右栏、服务/启动/连接、历史双视图、底部状态栏）到 Vue koi 令牌体系，接口走自有后端、前端适配字段；当前阻塞：无 Argus 源码、仅有参考图与现有实现，需按图重排组件；下一步：盘点现有 profile 组件 → 逐页重排为 Argus 式紧凑布局 → 8848 真机逐控件验收并截图
 - 暂无（SSH_AGENT 已完成，见 §4）
 - 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
-- 服务管理工作台全控件验收续跑（2026-12-14 开始；探针：`test/server/svc-workbench-accept/seg-full-control.mjs`；当前阻塞：8082 间歇 502/000、8848 预构建互踩；下一步：修协议匹配/移动竞态/编排轮询后整跑，目标 `RESULT_FULL=PASS` 并写回本节）
 - ACME 证书逐控件生产级浏览器验收与截图（2026-12-14 开始；探针：`temp/acme-ui-check/accept.mjs`；当前阻塞：8082 间歇超时、Obscura 对 dev 页挂载不稳；下一步：8082 就绪后以构建产物复用会话逐控件真点并落图，完成后回写 §4）
-- SSH 密钥生成器集成到主机管理并自动开启（2026-12-14 开始；下一步：`createServerHostRoutes` 并入生成器叶子路由，monitor 宿主去掉重复单独注册，复跑验证菜单与路由，完成后回写 §4）
+- ~~SSH 密钥生成器集成到主机管理并自动开启~~（2026-12-14，证据：`createServerHostRoutes` 含 `/generator/ssh` 叶子、monitor 宿主已无 `createGeneratorRoutes` 重复注册、完整矩阵 131/131，报告《SSH密钥生成器》）
 
 ## 6. 任务：未完成
 
-- 暂无
+- 服务管理工作台全控件验收移动段复跑（原因：`run-prod30` 在插件上移/下移点击后整机 502/`fetch failed`，后端未回写顺序，只能记未实测；前置：8082 稳定探活 + 8848 预构建就绪后整跑 `test/server/svc-workbench-accept/seg-full-control.mjs`，目标 `RESULT_FULL=PASS`；已通过项见验收报告续验记录）
+- 操作日志筛选需隐藏或标注 `CREATE`（原因：后端监听器按设计丢弃新建事件，筛选必为空；前置：确认产品口径后改 `ScServerOperLogPanel.vue` 选项或加说明）
 
 ## 7. 上下文说明（大任务后必更新）
 

@@ -311,6 +311,24 @@ export default {
       500: {
         name: "500 Page"
       }
+    },
+    signin: {
+      auth: "Sign-in",
+      mine: {
+        name: "My Sign-in"
+      },
+      manage: {
+        name: "Sign-in Manage"
+      }
+    },
+    attendance: {
+      auth: "Attendance",
+      mine: {
+        name: "My Check-in"
+      },
+      manage: {
+        name: "Attendance Manage"
+      }
     }
   },
   button: {
@@ -1510,6 +1528,12 @@ export default {
       groupLabel: "Check-in Management",
       mine: "My Check-ins",
       manage: "Check-in Management",
+      title: "Daily Sign-in",
+      subtitle: "Sign in every day to earn points and keep your streak",
+      totalDays: "Total Days",
+      currentStreak: "Current Streak",
+      maxStreak: "Max Streak",
+      totalPoints: "Total Points",
     },
     tenant: {
       groupLabel: "Tenant Management",
@@ -1719,6 +1743,7 @@ export default {
       gray: { label: "Gray Release", caption: "Traffic split" },
       header: { label: "Header Block", caption: "UA & crawlers" },
       route: { label: "API Control", caption: "Disable & forward" },
+      center: { label: "Policy Center", caption: "CORS & crypto hot reload" },
       rate: {
         interface: "By endpoint",
         ip: "By IP",
@@ -1728,6 +1753,56 @@ export default {
         ip: "IP list",
         account: "Account list"
       }
+    },
+    pcenter: {
+      pickModule: "Select policy module",
+      secretPlaceholder: "Leave blank to keep current (never echoed)",
+      loadFailed: "Failed to load policy center",
+      saveFailed: "Failed to save policy",
+      deleteFailed: "Failed to delete policy",
+      savedApplied: "Saved and applied",
+      savedRestart: "Saved; restart required: {msg}",
+      saveNoApply: "Saved but not applied at runtime",
+      deleted: "Deleted; fell back to defaults",
+      reapplied: "Re-applied",
+      reapply: "Re-apply",
+      resultApplied: "Applied",
+      resultRestart: "Restart required",
+      resultFailed: "Not applied",
+      noModule: "No policy modules (host must load the common policy center)",
+      ledgerTitle: "Policy row ledger",
+      ledgerEmpty: "No persisted policy rows yet",
+      deleteKey: "Delete {key}",
+      deleteBody: "Delete {key}? It will fall back to YAML/defaults.",
+      col: {
+        module: "Module",
+        key: "Key",
+        value: "Value",
+        type: "Type",
+        updatedAt: "Updated at",
+      },
+      fields: {
+        allowedOrigins: "CORS origin allowlist, comma separated; empty = allow no cross-origin source",
+        allowedMethods: "Allowed CORS methods, comma separated; empty = all methods",
+        allowCredentials: "Allow credentials cross-origin; origins must be allowlisted first",
+        CodecRequestOpen: "Request encryption switch",
+        CodecResponseOpen: "Response encryption switch (bound to request material)",
+        CodecTraceOpen: "Chunked transfer switch (traceId protocol)",
+        CodecSniffOpen: "Bot sniff challenge switch",
+        CodecType: "aes or keylog; empty keeps current algorithm",
+        ApiSignOpen: "Require signatures; missing headers get 403",
+        enabled: "Module policy switch",
+        excludePaths: "Excluded paths (Ant style), comma separated",
+        dynamicWhitelist: "OAuth dynamic whitelist (Ant style), comma separated; effective immediately",
+        useDefaultWhitelist: "Enable the built-in default whitelist",
+        model: "Moderation model",
+        threshold: "Trigger threshold (ledger only for now)",
+        globalEnabled: "Global rate-limit switch (rules still apply independently)",
+        globalQps: "Global requests per second",
+        globalBurst: "Burst size (reserved)",
+        globalDimension: "Rate-limit dimension",
+        windowSeconds: "Signature window in seconds; requires restart",
+      },
     },
     overview: {
       chain: "Pipeline",

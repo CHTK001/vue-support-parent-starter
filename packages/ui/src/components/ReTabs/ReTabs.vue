@@ -756,61 +756,57 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--mini .re-tabs__trigger { padding-left: 7px; }
 
-/* IDEA：无框下划线页签。默认透明、无边框、无底色，文字用次级色；
-   激活：主色粗字 + 底部 2px 主色下划线 + 左侧主色圆点（::before）；悬停：浅灰圆角底，仅未激活生效。
-   底/线/字都只认主题色 --el-color-primary（经 color-mix 混合），不依赖 light-9
-   （亮色下是浅底、暗色下压黑，曾经是“没拿到主题色”的根源）。
-   选中态文字不能回落到 --el-text-color-primary（基类 .re-tabs__tab.is-active 已设主色，
-   本块只补下划线与圆点，不要把 color 写回次级色）。
-   计数徽标：激活时用主色实底白字，否则用填充灰底次级字 —— 仅 .re-tabs__badge，
-   不新增结构。关闭按钮默认隐藏，悬停/聚焦/激活时出现；多选虚线框继承基类并放大内缩。
+/* IDEA（T3 文件夹舌）：页签条是浅灰槽（--bg-fill），激活页签变成与容器同色的「舌」，
+   顶缘一条主色线、下边与内容缝合（border-bottom 透明 + 负 margin 吃掉 bar 的底边线），
+   和下方内容看起来是同一张纸。未激活页签透明，悬停时半透容器色浮起。
+   主题色只认 --el-color-primary（themeColor.ts 运行时写入），不依赖 light-9
+   （亮色下是极浅底、暗色下压黑，曾经是“没拿到主题色”的根源）。
+   中性色一律 koi 变量（--bg-* / --border-* / --text-*），不写回 --el-fill-color 等映射层。
+   选中态文字颜色由基类 .re-tabs__tab.is-active 的主色提供，本块只补舌的边框与顶线，
+   不要把 color 写回次级色。计数徽标：激活时主色实底白字，否则填充灰底次级字。
+   关闭按钮默认隐藏，悬停/聚焦/激活时出现；多选虚线框沿舌形保留。
    左右各留 6px：页签与关闭按钮不能贴到卡片边沿，否则会被圆角切掉一角。 */
-.re-tags--idea .re-tabs__bar { padding-inline: 6px; }
+.re-tags--idea .re-tabs__bar {
+  padding-inline: 6px;
+  background: var(--bg-fill);
+}
 .re-tags--idea .re-tabs__nav { padding-block: 5px; }
 .re-tags--idea .re-tabs__list {
   gap: 2px;
+  align-items: flex-end;
 }
 .re-tags--idea .re-tabs__tab {
   position: relative;
-  height: 32px;
+  height: 30px;
   max-width: 280px;
   padding-inline: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom-color: transparent;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: transparent;
-  color: var(--el-text-color-secondary);
+  color: var(--text-secondary);
   font-size: var(--font-size-small);
-  box-shadow: inset 0 -2px 0 transparent;
-}
-.re-tags--idea .re-tabs__tab::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 10px;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--el-color-primary);
-  transform: translateY(-50%) scale(0);
-  transition: transform var(--el-transition-duration, 0.2s) ease;
 }
 .re-tags--idea .re-tabs__tab:hover:not(.is-disabled):not(.is-active) {
-  background: var(--el-fill-color);
-  color: var(--el-text-color-primary);
+  background: color-mix(in srgb, var(--bg-container) 55%, transparent);
+  color: var(--text-primary);
 }
 .re-tags--idea .re-tabs__tab.is-active {
+  background: var(--bg-container);
+  border-color: var(--border-default);
+  border-bottom-color: transparent;
   color: var(--el-color-primary);
   font-weight: 650;
-  box-shadow: inset 0 -2px 0 var(--el-color-primary);
+  box-shadow: inset 0 2px 0 var(--el-color-primary);
 }
-.re-tags--idea .re-tabs__tab.is-active::before { transform: translateY(-50%) scale(1); }
-.re-tags--idea .re-tabs__tab.is-multi-selected { border-radius: var(--radius-sm); }
-.re-tags--idea .re-tabs__trigger { padding-inline: 14px 3px; }
-.re-tags--idea .re-tabs__tab.is-active .re-tabs__trigger { padding-inline-start: 20px; }
+.re-tags--idea .re-tabs__tab.is-multi-selected { border-radius: var(--radius-md) var(--radius-md) 0 0; }
+.re-tags--idea .re-tabs__trigger { padding-inline: 10px 3px; }
 .re-tags--idea .re-tabs__text { flex-direction: row; align-items: center; gap: 5px; }
 .re-tags--idea .re-tabs__label { font-weight: inherit; }
-.re-tags--idea .re-tabs__hint { font-size: inherit; line-height: inherit; color: var(--el-text-color-secondary); }
+.re-tags--idea .re-tabs__hint { font-size: inherit; line-height: inherit; color: var(--text-tertiary); }
 .re-tags--idea .re-tabs__hint::before { content: "·"; margin-inline-end: 5px; }
+.re-tags--idea .re-tabs__tab.is-active .re-tabs__hint { color: var(--el-color-primary); opacity: .75; }
 .re-tags--idea .re-tabs__badge {
   display: inline-flex;
   align-items: center;
@@ -819,15 +815,15 @@ function statusClass(status?: string | null): string {
   height: 16px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
 }
 .re-tags--idea .re-tabs__tab.is-active .re-tabs__badge {
   background: var(--el-color-primary);
-  color: var(--el-color-white, #fff);
+  color: var(--text-inverse);
 }
 .re-tags--idea .re-tabs__close { opacity: 0; }
 .re-tags--idea .re-tabs__tab:is(:hover, :focus-within, .is-active) .re-tabs__close { opacity: 1; }
@@ -953,7 +949,7 @@ function statusClass(status?: string | null): string {
 
 .re-tabs__tab.is-active .re-tabs__badge {
   color: var(--el-color-primary);
-  background: var(--el-color-primary-light-8);
+  background: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
 }
 
 /* 弹出按钮：与关闭按钮同列，默认隐身，hover / 激活时显形 */

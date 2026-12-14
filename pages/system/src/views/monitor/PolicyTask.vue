@@ -41,6 +41,7 @@ import PolicyHotReloadTab from "./policy/tabs/PolicyHotReloadTab.vue";
 import PolicyRateLimitTab from "./policy/tabs/PolicyRateLimitTab.vue";
 import PolicyBlackWhiteTab from "./policy/tabs/PolicyBlackWhiteTab.vue";
 import PolicyOverviewTab from "./policy/tabs/PolicyOverviewTab.vue";
+import PolicyCenterTab from "./policy/tabs/PolicyCenterTab.vue";
 import { usePolicyHit } from "./policy/composables/usePolicyHit";
 import { POLICY_HIT_KEY } from "./policy/composables/policyHitContext";
 import { TABLE_TOOLBAR, rowKeyOf } from "./policy/shared/policyTable";
@@ -80,7 +81,15 @@ provide(POLICY_HIT_KEY, policyHit);
  */
 const { openHitDetail, loadHitCounts } = policyHit;
 
-type MainTabName = "overview" | "hotreload" | "ratelimit" | "blackwhite" | "header" | "gray" | "route";
+type MainTabName =
+  | "overview"
+  | "hotreload"
+  | "ratelimit"
+  | "blackwhite"
+  | "header"
+  | "gray"
+  | "route"
+  | "center";
 
 interface TableReloadRef {
   reload: () => Promise<void> | void;
@@ -95,6 +104,7 @@ interface TableReloadRef {
 const grayTabRef = ref<TableReloadRef>();
 const headerTabRef = ref<TableReloadRef>();
 const routeTabRef = ref<TableReloadRef>();
+const centerTabRef = ref<TableReloadRef>();
 /** 热更新页签也是独立组件，表格在它自己内部 */
 const hotReloadTabRef = ref<TableReloadRef>();
 /** 限流页签同样独立；它自己 setup 里已 load()，这里只备着重载入口 */
@@ -126,6 +136,7 @@ const loadedMainTabs = ref<Record<MainTabName, boolean>>({
   gray: false,
   header: false,
   route: false,
+  center: false,
 });
 
 const mainTabs = computed(() => [
@@ -136,6 +147,7 @@ const mainTabs = computed(() => [
   { name: "gray", label: t("policy.nav.gray.label"), caption: t("policy.nav.gray.caption"), icon: "DataAnalysis" },
   { name: "header", label: t("policy.nav.header.label"), caption: t("policy.nav.header.caption"), icon: "Filter" },
   { name: "route", label: t("policy.nav.route.label"), caption: t("policy.nav.route.caption"), icon: "Link" },
+  { name: "center", label: t("policy.nav.center.label"), caption: t("policy.nav.center.caption"), icon: "Lock" },
 ]);
 const activeMainMeta = computed(() => mainTabs.value.find((item) => item.name === activeMainTab.value) ?? mainTabs.value[0]);
 
@@ -222,6 +234,10 @@ async function refreshCurrentSection(): Promise<void> {
   if (activeMainTab.value === "route") {
     await refreshSection(() => routeTabRef.value?.reload());
     void loadHitCounts();
+    return;
+  }
+  if (activeMainTab.value === "center") {
+    await refreshSection(() => centerTabRef.value?.reload());
     return;
   }
   // 剩下只有「访问名单」，它内部还有 ip / account 两个子表，由组件自己判断刷哪张
@@ -355,6 +371,9 @@ onMounted(() => {
 
         <!-- 接口管控 -->
         <PolicyRouteTab v-else-if="activeMainTab === 'route'" ref="routeTabRef" />
+
+        <!-- 统一策略中心（CORS / Codec / 防重放 / 路径穿透 / OAuth / AI 审查） -->
+        <PolicyCenterTab v-else-if="activeMainTab === 'center'" ref="centerTabRef" />
       </main>
     </div>
 

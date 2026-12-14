@@ -8,6 +8,10 @@
 import ReIcon from "../ReIcon";
 import type { ReLayoutStatusItem } from "./types";
 
+const emit = defineEmits<{
+  (e: "select", key: string, event: MouseEvent): void;
+}>();
+
 defineOptions({ name: "ReLayoutStatusBar", inheritAttrs: false });
 
 const props = withDefaults(
@@ -49,26 +53,26 @@ const props = withDefaults(
 
     <div class="re-layout-status__group re-layout-status__group--right">
       <slot name="right">
-        <span v-if="workspace" class="re-layout-status__item">
-          <ReIcon name="FolderOpened" :size="12" />
-          {{ workspace }}
+        <button v-if="workspace" type="button" class="re-layout-status__item" @click="$emit('select', 'workspace', $event)">
+          <ReIcon name="FolderOpened" :size="12" class="re-layout-status__icon" />
+          <span class="re-layout-status__text">{{ workspace }}</span>
           <ReIcon name="ArrowDown" :size="10" class="re-layout-status__caret" />
-        </span>
-        <span v-if="branch" class="re-layout-status__item">
-          <ReIcon name="Share" :size="12" />
-          {{ branch }}
+        </button>
+        <button v-if="branch" type="button" class="re-layout-status__item" @click="$emit('select', 'branch', $event)">
+          <ReIcon name="Share" :size="12" class="re-layout-status__icon" />
+          <span class="re-layout-status__text">{{ branch }}</span>
           <span v-if="ahead" class="re-layout-status__sync">↑{{ ahead }}</span>
           <span v-if="behind" class="re-layout-status__sync is-behind">↓{{ behind }}</span>
-        </span>
-        <span v-if="time" class="re-layout-status__item">{{ time }}</span>
-        <span v-if="eol" class="re-layout-status__item">{{ eol }}</span>
-        <span v-if="encoding" class="re-layout-status__item">{{ encoding }}</span>
-        <span v-if="indent" class="re-layout-status__item">{{ indent }}</span>
-        <span v-if="language" class="re-layout-status__item">{{ language }}</span>
-        <span v-for="item in items" :key="item.id" class="re-layout-status__item" :title="item.title">
-          <ReIcon v-if="item.icon" :name="item.icon" :size="12" />
-          {{ item.label }}
-        </span>
+        </button>
+        <button v-if="time" type="button" class="re-layout-status__item" @click="$emit('select', 'time', $event)"><span class="re-layout-status__text">{{ time }}</span></button>
+        <button v-if="eol" type="button" class="re-layout-status__item" @click="$emit('select', 'eol', $event)"><span class="re-layout-status__text">{{ eol }}</span></button>
+        <button v-if="encoding" type="button" class="re-layout-status__item" @click="$emit('select', 'encoding', $event)"><span class="re-layout-status__text">{{ encoding }}</span></button>
+        <button v-if="indent" type="button" class="re-layout-status__item" @click="$emit('select', 'indent', $event)"><span class="re-layout-status__text">{{ indent }}</span></button>
+        <button v-if="language" type="button" class="re-layout-status__item" @click="$emit('select', 'language', $event)"><span class="re-layout-status__text">{{ language }}</span></button>
+        <button v-for="item in items" :key="item.id" type="button" class="re-layout-status__item" :title="item.title" @click="$emit('select', item.id, $event)">
+          <ReIcon v-if="item.icon" :name="item.icon" :size="12" class="re-layout-status__icon" />
+          <span class="re-layout-status__text">{{ item.label }}</span>
+        </button>
       </slot>
       <slot name="actions" />
     </div>
@@ -109,15 +113,32 @@ const props = withDefaults(
   display: inline-flex;
   align-items: center;
   gap: 0;
-  height: 18px;
+  height: 20px;
   padding: 0 5px;
   overflow: hidden;
   color: var(--ws-text-muted, var(--text-secondary));
+  font: inherit;
   text-overflow: ellipsis;
+  background: transparent;
+  border: 0;
   border-radius: 6px;
+  cursor: pointer;
+  pointer-events: auto;
 }
 
-.re-layout-status__item > :first-child {
+.re-layout-status__icon,
+.re-layout-status__caret {
+  pointer-events: none;
+}
+
+.re-layout-status__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.re-layout-status__item > .re-layout-status__icon {
   margin-right: 7px;
 }
 

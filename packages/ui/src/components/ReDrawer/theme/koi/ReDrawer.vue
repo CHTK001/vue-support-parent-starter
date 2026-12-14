@@ -225,19 +225,33 @@ function onHeaderDblClick(e: MouseEvent): void {
   toggleMaximize();
 }
 
+/** 快捷键最小化：Ctrl/Cmd+M（与弹窗同口径；需开启最小化按钮才生效） */
+function onShellKeydown(e: KeyboardEvent): void {
+  if (!visible.value || props.closeOnly) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "m") {
+    e.preventDefault();
+    minimize();
+  }
+}
+
 /** 置顶：打开时抬层级 + 挂捕获监听；关闭时摘监听（避免常驻全局监听） */
 watch(visible, (open) => {
   if (typeof document === "undefined") return;
   if (open) {
     if (props.windowFront) front.raise();
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
+    document.addEventListener("keydown", onShellKeydown, true);
   } else {
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    document.removeEventListener("keydown", onShellKeydown, true);
   }
 }, { immediate: true });
 
 onBeforeUnmount(() => {
-  if (typeof document !== "undefined") document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+  if (typeof document !== "undefined") {
+    document.removeEventListener("pointerdown", onDocumentPointerDown, true);
+    document.removeEventListener("keydown", onShellKeydown, true);
+  }
 });
 
 const emit = defineEmits<{

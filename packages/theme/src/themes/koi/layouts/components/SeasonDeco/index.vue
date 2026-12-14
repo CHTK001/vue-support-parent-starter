@@ -2,7 +2,7 @@
   <!-- 春节皮肤装饰层：仅 themeSkin === "spring-festival" 时挂载（默认皮肤零 DOM）。
        全部装饰 pointer-events: none、aria-hidden，不拦截点击、不参与布局；
        颜色只引用 --season-* 令牌（tokens.css），本组件不写字面色值（SVG 描边除外，
-       且描边色取令牌变量）。视觉定义见 styles/skins/spring-festival.scss。 -->
+       且描边色取令牌变量）。视觉定义见通用框架层 src/styles/skins/spring-festival.scss。 -->
   <div v-if="isSpringFestival" class="season-deco" aria-hidden="true">
     <div class="season-deco__snow" />
     <div class="season-deco__cut" />
@@ -46,8 +46,8 @@ import useGlobalStore from "@repo/pinia/modules/global";
 /**
  * 春节皮肤装饰层入口。
  * 仅当全局 themeSkin === "spring-festival" 时渲染；默认皮肤（default）零 DOM、零开销。
- * 装饰本体（剪纸条 / 灯笼摇摆 / 梅枝 / 福字水印 / 金屑飘落）样式见
- * styles/skins/spring-festival.scss，颜色全部经 --season-* 令牌。
+ * 装饰本体（剪纸条 / 灯笼摇摆 / 梅枝 / 福字水印 / 金屑飘落）样式见通用框架层
+ * src/styles/skins/spring-festival.scss，颜色全部经 --season-* 令牌。
  */
 const globalStore = useGlobalStore();
 const isSpringFestival = computed(() => globalStore.themeSkin === "spring-festival");

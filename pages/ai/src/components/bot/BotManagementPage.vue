@@ -46,6 +46,10 @@
             </el-icon>
             <p class="text-lg text-gray-500 dark:text-gray-400">{{ t('bot.management.empty') }}</p>
             <p class="text-sm mt-1 text-gray-400 dark:text-gray-400">{{ t('bot.management.emptyHint') }}</p>
+            <ReButton type="primary" class="mt-4" @click="showCreateDialog">
+              <template #icon><Plus /></template>
+              {{ t('bot.management.create') }}
+            </ReButton>
           </div>
         </div>
       </div>

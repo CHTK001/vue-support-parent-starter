@@ -59,6 +59,7 @@ export default {
     groupRenameHint: '右键重命名分组',
     editorEmptyTitle: '尚未选择助手',
     editorEmptyDesc: '从左侧名录选择一个助手开始编辑，或新建一个助手',
+    createAssistant: '新建助手',
     switchDirtyTitle: '有未保存的修改',
     switchDirtyConfirm: '当前助手的修改尚未保存，离开后将丢失。确定要离开吗？',
     secBasic: '基础配置',

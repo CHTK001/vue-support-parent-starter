@@ -15,7 +15,7 @@
 | 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
 | 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
 | 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`；同轮 monitor 其余页面普通动作按钮继续收口，结构页签/分段控件保留原生按钮） |
-| 参数配置页脚本缓存状态面板（统计/列表/单条刷新/单条删除/清空） | 降级 | `src/views/SettingManage.vue` 右栏检查器下半区已接入 `@repo/utils` 的 `getScriptCacheStats/listScriptCache/removeScriptCache/refreshScriptCache/clearScriptCache`；本轮未拿到登录态截图，见 §5 |
+| 在线用户（统计/搜索/强制下线） | 支持 | `src/views/OnlineUserManage.vue` + `src/views/components/OnlineUserStats.vue`；报告 `04-系统/在线用户/在线用户.md` 三段 43/43（2026-12-14） |
 | 其余系统页（用户/菜单/字典/参数/公告等） | 未实测 | 待逐页浏览器复验后填依据；本轮未逐页真点 |
 
 ## 3. SPI 支持矩阵
@@ -26,9 +26,11 @@
 
 ## 4. 任务：已完成
 
+- ~~在线用户统计与表格生产级浏览器验收~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md`，三段 43/43——chart 14/14（柱 7 根、峰值 50 次、指标切换与 hover/click）、table 14/14（展开搜索→无命中归 0→重置恢复→刷新）、batch 15/15（真实勾选→确认框→取消零 kick、单行确认框→取消零 kick）；同目录 13 张断言截图 + `results-*.json`）
 - ~~`RoleManage`/`MessageManage` 的 `el-button-group` 收敛~~（2026-12-14，证据：`rg "<el-button"` 在 `pages/system/src` 归零（`el-button-group` 已删）；`vue-tsc` 触及文件 0 新增错误）
 - ~~`ServerMonitor` 页头/卡片/JVM 弹窗 24 处裸 `<button>` 迁 `ReButton`~~（2026-12-14，证据：`rg "<button" ServerMonitor.vue` 归零；`layout="square" + icon + tip`，chip/primary 语义保留）
 - ~~monitor 子页普通动作裸按钮收口~~（2026-12-14，证据：`ServerDiagnosis`/`CacheMonitor`/`MonitorCardHost`/`MonitorCardCanvas`/`MonitorCardBoard`/`MonitorCardLibrary`/`CardBody`/`CustomDataCard`/`MonitorCardSettings` 的刷新、设置、移除、重试、去设置、组件目录、收起、复制、保存/取消已迁 `ReButton`；定向 `vue-tsc -p apps/vue-support-template-starter/tsconfig.json --noEmit` 无输出通过；monitor 目录剩余 15 处原生按钮均为页签导航、策略指标/流水线节点、分段选择等结构控件）
+- ~~参数配置页脚本缓存面板接入~~（2026-12-14，证据：`src/views/SettingManage.vue` 右栏已接入统计/列表/单条刷新/单条删除/清空；核心真实链路 13/13 验收见 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 
 ## 5. 任务：进行中
 
@@ -36,11 +38,14 @@
 
 ## 6. 任务：未完成
 
+- 立体柱点击下钻未接（`OnlineUserStats.onHeatSelect` 目前只打日志）、暗色主题下柱面与趋势未逐项截图、真实踢人成功路径需专用可恢复账号另行验收并还原（原因：成功下线会影响当前登录会话本身；前置：准备可恢复测试账号后在好窗口补验）
+- 后端数据口径三项未闭环：在线列表上限 1000 与总数口径不一致、`loginType` 未透传导致分组单组、部门名恒空（前置：后端补服务端聚合统计与字段透传后前端再接入）
+
 - 其余系统页（用户/菜单/字典/参数等）的按钮面与全控件浏览器验收待逐页复验（原因：本轮只做了按钮收敛与类型检查，未逐页真点；前置：起 system 壳后逐页断言请求/界面/回读三一致）
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：`src/views/RoleManage.vue`（权限树策略栏）、`src/views/MessageManage.vue`（模板富文本工具栏）、`src/views/monitor/ServerMonitor.vue`（监控大盘，SSE 实时数据）。
-- 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix。
-- 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处。
-- 最近一次大任务结论：2026-12-14 按钮面收敛完成（普通动作按钮统一 `ReButton`；页签导航、策略指标/流水线节点、分段选择等结构控件保留语义原生按钮；定向 `vue-tsc` 无输出通过；未做浏览器真点，见 §6）。
+- 关键类/入口：`src/views/RoleManage.vue`（权限树策略栏）、`src/views/MessageManage.vue`（模板富文本工具栏）、`src/views/monitor/ServerMonitor.vue`（监控大盘，SSE 实时数据）、`src/views/SettingManage.vue`（参数配置 + 右栏脚本缓存状态面板）。
+- 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix；脚本缓存面板只读本机 IndexedDB，写操作必须确认并回读。
+- 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处；脚本缓存库名以首次实际取脚本时生效的配置为准，后续只能靠 `initScriptCache` 迁移，不能直接改名。`ServerDiagnosis.vue` 全仓零引用（无路由、无本地视图映射），属未挂载页面；其页签外层原为与内层页签同为 `<button>` 的嵌套写法，已改为 `<div role="tablist">` 包页签按钮，浏览器不可达、不得据此标已验收。
+- 最近一次大任务结论：2026-12-14 脚本缓存面板已接入参数配置页右栏（统计/列表/单条刷新/单条删除/清空），核心链路 13/13 浏览器验收通过；登录态截图待补，见 §5。
