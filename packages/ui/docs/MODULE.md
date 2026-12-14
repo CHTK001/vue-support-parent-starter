@@ -14,14 +14,18 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标/全屏互斥） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`（110/110） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标/全屏互斥） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（117/117） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
 | 抽屉宽度记忆（windowStorageKey） | 支持 | `ReDrawer.vue:saveStoredDrawerSize`（关闭时落盘）；同报告 h17 |
 | 最大化/还原几何过渡（180ms，接 reduced-motion） | 支持 | `ReDialog.vue`/`ReDrawer.vue` 的 `.koi-*-shell` transition；同报告 h18/h19 |
+| 最大化前几何备份（还原回原自由矩形） | 支持 | `ReDialog.vue:preMaximizeRect`；同报告 h21 |
+| Ctrl/Cmd+M 快捷键最小化 | 支持 | `ReDialog.vue/ReDrawer.vue:onShellKeydown`（需开最小化按钮才生效）；同报告 h21 |
 | 多实例置顶与层级回落重排 | 支持 | `koiWindowShell.ts:KOI_WINDOW_Z_CEILING`（到顶回落不切到在场浮层之下）；同报告 h7 |
 | ReMap3D 三引擎（mars3d/maplibre/google3d） | 支持 | `components/ReMap3D/ReMap3D.vue` 三引擎共用 pins/location/事件契约；google3d 经 Cesium `createGooglePhotorealistic3DTileset`，密钥仅由宿主 `googleApiKey` 注入 |
+| ReMap3D 多坐标系自动转换（wgs84/gcj02/bd09/webmercator） | 支持 | `components/ReMap3D/coord.ts`（`toWgs84/fromWgs84/convertCoord`，组件级 `coordType` 默认 + 单点 `coordType` 覆盖，入口统一转 WGS84） |
+| ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
 
 ## 3. SPI 支持矩阵
@@ -43,12 +47,15 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
 - ~~窗口壳最大化/还原几何过渡（180ms）+ reduced-motion 关闭规则~~（2026-12-14，证据：浏览器 h18 6/6、h19 1/1（全套 117/117）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`）
+- ~~最大化前几何备份（还原回原自由矩形）+ Ctrl/Cmd+M 快捷键最小化 + 浮标标题完整显示~~（2026-12-14，证据：浏览器 h21 7/7；报告同上）
 
 ## 5. 任务：进行中
 
+- ReTable 多表键盘归属独占（2026-12-14 开始）：同一页面多张 ReTable 时快捷键只作用于激活表（焦点优先、hover 兜底，全局唯一 owner）；下一步为代码仲裁改造与浏览器验收。
+
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
-- ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 12/12（双实例 canvas/markers 隔离、pin-click 回传、Google 无 Key 错误态+重试、Mars 三模式）；vue-tsc 定向零新增；组件内本地导入 ReCard/ReIcon/ReThree 修复未解析；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
+- ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 16/16（双实例 canvas/markers 隔离、pin-click 回传、四系同点规一化、2D/3D 维度切换、Google 无 Key 错误态+重试、Mars 三模式）；vue-tsc 定向零新增；组件内本地导入 ReCard/ReIcon/ReThree 修复未解析；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
 
 ## 6. 任务：未完成
 
