@@ -54,7 +54,6 @@
         v-if="filteredChannels.length"
         :data="filteredChannels"
         :columns="columns"
-        engine="element"
         table-id="device-channels"
         row-key="deviceChannelId"
         :pagination="true"
