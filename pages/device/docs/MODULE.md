@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | 设备资产卡片/表格、筛选统计、加载失败重试 | 支持 | `src/views/DeviceView.vue`；失败时显示 `ReErrorBar`，统计显示不可用，隐藏空态 |
 | 过车记录列表与入场/出场筛选 | 支持 | `src/views/DeviceVehiclePassView.vue`；截图证据 `18-过车记录全部.png`、`19-过车记录入场筛选.png` |
+| 同步记录回调结果表 | 支持 | `src/views/DeviceSyncRecordView.vue`；提交 `42fe4293d`，回调结果迁移至 ReTable 虚拟滚动 |
 | 设备详情、通道、日志、拓扑页签 | 未实测 | 本轮未完成逐控件真实链路验收 |
 | 车辆管理 `/device/vehicle` | 未实测 | monitor 宿主已补注册至 `DeviceVehicleView.vue`；待浏览器真实进入后确认 |
 
@@ -26,6 +27,7 @@
 ## 4. 任务：已完成
 
 - ~~设备资产加载失败三态收口~~（2026-12-14，证据：`DeviceView.vue` 提交 `d768e87e9`、定向 vue-tsc 基线对照无新增错误）
+- ~~同步记录回调结果表迁移~~（2026-12-14，证据：`DeviceSyncRecordView.vue` 提交 `42fe4293d`；定向检查因重型队列认领失败未完成，浏览器逐控件复验仍在 §5）
 
 ## 5. 任务：进行中
 
