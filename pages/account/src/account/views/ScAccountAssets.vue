@@ -3490,6 +3490,8 @@ onBeforeUnmount(() => {
 .account-assets {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   gap: 10px;
