@@ -1802,13 +1802,10 @@ onMounted(() => {
             <ReButton type="primary" :loading="batchLoading" @click="handleViewBatch">查看批次</ReButton>
             <ReButton v-if="batchMode" link type="info" @click="exitBatchMode">返回普通查看</ReButton>
           </div>
-          <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-               边框/斑马纹样式；pagination=false / toolbar=false —— 不新增页码与工具栏按钮；
-               原 el-table 的 border 走 ReTable 默认（border: true），stripe 走同名 prop。 -->
+          <!-- 设置历史：ReTable 缺省引擎，无分页/无工具栏；border 走默认，stripe 走同名 prop。 -->
           <ReTable
             :data="batchMode ? batchList : historyList"
             :columns="historyColumns"
-            engine="element"
             :pagination="false"
             :toolbar="false"
             :layout-table="{ minHeight: 0 }"

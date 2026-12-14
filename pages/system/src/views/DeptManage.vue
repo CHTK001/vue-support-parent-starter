@@ -538,15 +538,11 @@ onMounted(loadList);
             <ElIcon><User /></ElIcon>
             <span>机构用户（{{ deptUsers.length }}）</span>
           </div>
-          <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-               斑马纹样式；pagination=false / toolbar=false —— 无分页、不新增工具栏按钮；
-               原 el-table 没有 border，用 settings.border=false 抑制 ReTable 默认边框；
-               height="260" 收进 layout-table；type="index" 列换成 show-index（宽 50，表头 #）。 -->
+          <!-- 机构用户：ReTable 缺省引擎，无分页/无工具栏；原表无 border 用 settings.border=false，index 列换成 show-index。 -->
           <ReTable
             :loading="deptUsersLoading"
             :data="deptUsers"
             :columns="deptUserColumns"
-            engine="element"
             :settings="{ border: false }"
             :layout-table="{ height: 260 }"
             stripe

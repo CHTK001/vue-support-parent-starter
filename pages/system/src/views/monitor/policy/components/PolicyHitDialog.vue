@@ -89,14 +89,10 @@ const hitIpColumns = computed<ReTableColumn[]>(() => [
           </div>
 
           <h4 class="policy-hit__sub">{{ t("policy.hit.detailTitle") }}</h4>
-          <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-               边框样式；pagination=false / toolbar=false —— 无分页、不新增工具栏按钮；
-               原 el-table 的 border 走 ReTable 默认（border: true）；
-               max-height="300" 收进 layout-table；列标题带 t()，列数组写成 computed。 -->
+          <!-- 策略命中明细：ReTable 缺省引擎，无分页/无工具栏；border 走默认，max-height 收进 layout-table。 -->
           <ReTable
             :data="hitDetail.topIps"
             :columns="hitIpColumns"
-            engine="element"
             :layout-table="{ maxHeight: 300 }"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
           />
