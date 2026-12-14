@@ -4634,39 +4634,64 @@ function onPageClick(p: number) {
   // watch internalPage 会自动 emit update:page 和 dsReload
 }
 
-/** ========== 键盘快捷键（←/→ 上一页/下一页） ========== */
+/** ========== 键盘快捷键（←/→ 上一页/下一页，Ctrl+A 全选当前页，Esc 清空当前页，Home/End 首/末页） ========== */
 
 /** 快捷键是否开启（表格设置里可关，默认开） */
 const shortcutsEnabled = computed<boolean>(() => localSettings.value.shortcuts !== false);
 
 /**
- * 键盘归属：focus 优先、其次 hover。
+ * 多表键盘归属仲裁（模块级单例，全页唯一）。
  *
- * <p>一页里可能有多张表，而 keydown 是 document 级的 —— 不加归属判定，一次按键会同时
- * 翻动所有表格。规则：焦点在表内（focusin）时归它；否则鼠标悬停的那张表归它；
- * 都没有则不响应。</p>
+ * <p>一页多张 ReTable 时，keydown 是 document 级的 —— 若每张表各自按
+ * 「焦点在表内 或 鼠标悬停」判定，一次按键会同时翻动所有满足条件的表
+ * （焦点优先的表 + 被 hover 的表同时响应）。改为全局唯一 owner：
+ * 焦点表优先获得归属；焦点表失焦后归属释放，hover 表才兜底获得；
+ * 两者都没有则无人响应。</p>
  */
-const keyboardHovered = ref(false);
-const keyboardFocused = ref(false);
-const ownsKeyboard = computed<boolean>(() => keyboardFocused.value || keyboardHovered.value);
+let keyboardOwnerId: number | null = null;
+let keyboardOwnerKind: "focus" | "hover" | null = null;
+let keyboardOwnerSeq = 0;
+const keyboardInstanceId = ++keyboardOwnerSeq;
+
+/** 本表是否当前键盘归属 owner（全局仲裁，见上方说明） */
+function isKeyboardOwner(): boolean {
+  return keyboardOwnerId === keyboardInstanceId;
+}
 
 /** 焦点是否仍在表格内（用于 focusout：移到兄弟元素时不应释放归属） */
 function onRootFocusout(event: FocusEvent): void {
   const next = event.relatedTarget as Node | null;
   if (next && rootRef.value?.contains(next)) return;
-  keyboardFocused.value = false;
+  if (keyboardOwnerId === keyboardInstanceId && keyboardOwnerKind === "focus") {
+    keyboardOwnerId = null;
+    keyboardOwnerKind = null;
+  }
 }
 
-/** 鼠标进入：取得键盘归属（focus 优先，见 ownsKeyboard） */
+/** 焦点进入：本表成为全局唯一键盘归属（抢占 hover 归属） */
+function onRootFocusin(): void {
+  keyboardOwnerId = keyboardInstanceId;
+  keyboardOwnerKind = "focus";
+}
+
+/** 鼠标进入：无焦点归属时兜底取得归属；已有焦点归属时不抢占 */
 function onRootMouseenter(): void {
-  keyboardHovered.value = true;
+  if (keyboardOwnerKind === "focus" && keyboardOwnerId !== keyboardInstanceId) return;
+  keyboardOwnerId = keyboardInstanceId;
+  keyboardOwnerKind = "hover";
 }
 
 /** 鼠标离开：释放 hover 归属，同时清掉十字高亮（原 @mouseleave 的职责） */
 function onRootMouseleave(): void {
-  keyboardHovered.value = false;
+  if (keyboardOwnerId === keyboardInstanceId && keyboardOwnerKind === "hover") {
+    keyboardOwnerId = null;
+    keyboardOwnerKind = null;
+  }
   clearCrosshair();
 }
+
+/** 本表是否当前页面的唯一键盘归属（快捷键唯一入口；普通变量而非 computed——模块级变量变化不触发响应式） */
+const ownsKeyboard = computed<boolean>(() => isKeyboardOwner());
 
 /**
  * 事件目标是否是可编辑控件。
@@ -4772,7 +4797,7 @@ async function toggleSelectCurrentPageByShortcut(): Promise<void> {
  * @param event 键盘事件
  */
 function onShortcutKeydown(event: KeyboardEvent): void {
-  if (!shortcutsEnabled.value || !ownsKeyboard.value) return;
+  if (!shortcutsEnabled.value || !isKeyboardOwner()) return;
   // Esc：清空当前页选中（与 Ctrl+A 对称）。编辑控件内放行（Esc 的原生脱焦语义优先）。
   if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     if (isEditableTarget(event.target)) return;
@@ -4786,7 +4811,7 @@ function onShortcutKeydown(event: KeyboardEvent): void {
     clearCurrentPageSelectionByShortcut();
     return;
   }
-  // Ctrl/Cmd+A：选中当前页全部行  // Ctrl/Cmd+A：选中当前页全部行（再次按下取消本页全选）。输入框里不拦截（全选文本是用户预期）。
+  // Ctrl/Cmd+A：选中当前页全部行（再次按下取消本页全选）。输入框里不拦截（全选文本是用户预期）。
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a") {
     if (isEditableTarget(event.target)) return;
     event.preventDefault();
@@ -6617,6 +6642,14 @@ defineExpose({
   get batchEditing(): boolean {
     return batchEditing.value;
   },
+  /** 键盘归属探针（验收用）：本表是否当前全局 owner、归属类型 */
+  get keyboardOwner(): { owned: boolean; kind: "focus" | "hover" | null } {
+    return { owned: isKeyboardOwner(), kind: keyboardOwnerKind };
+  },
+  /** 快捷键是否开启（验收用，与表格设置同一来源） */
+  get shortcutsEnabled(): boolean {
+    return shortcutsEnabled.value;
+  },
 });
 
 /** ========== toolbarConfig 解析 ========== */
@@ -6934,7 +6967,7 @@ const iconSelect = Select;
     @mouseover="onCrosshairOver"
     @mouseenter="onRootMouseenter"
     @mouseleave="onRootMouseleave"
-    @focusin="keyboardFocused = true"
+    @focusin="onRootFocusin"
     @focusout="onRootFocusout"
     @dragstart="onRootDragStart"
     @dragend="onRootDragEnd"
