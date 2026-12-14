@@ -2,9 +2,9 @@
 /**
  * ReDialog koi 主题 —— 弹窗组件（KoiDialog 移植）
  *
- * 提供窗口壳能力：最小化浮标、全屏切换、关闭二次确认。
+ * 提供窗口壳能力：最小化浮标、最大化切换、关闭二次确认。
  * 使用方式与 default 主题对齐（v-model 控制显隐），
- * 额外支持 koi 专属能力：showWindowShell / fullscreen / footerHidden / embedded。
+ * 额外支持 koi 专属能力：showWindowShell / fullscreen（@deprecated，已合并到最大化）/ footerHidden / embedded。
  *
  * <p>{@code embedded} 是内嵌渲染：不弹浮层（无遮罩、不 teleport、不定位），
  * 把标题 / 正文 / 底栏直接渲染在页面容器里，方便嵌进分栏或面板显示预览、
@@ -75,7 +75,9 @@ const props = withDefaults(
     confirmText?: string;
     cancelText?: string;
     destroyOnClose?: boolean;
-    /** 打开时是否全屏（可用右上角按钮切换） */
+    /**
+     * @deprecated 全屏已合并到最大化，保留以兼容旧调用：传 true 打开时即最大化。
+     */
     fullscreen?: boolean;
     loading?: boolean;
     /** 确认按钮忙态，与通用 ReDialog 对齐；旧 loading 仍然有效。 */
@@ -96,11 +98,11 @@ const props = withDefaults(
      * 原生关闭按钮必须补上，否则弹窗只能靠底部「关闭」按钮兜底。</p>
      */
     showClose?: boolean;
-    /** 是否显示右上角窗口壳操作区（收起 / 全屏 / 关闭） */
+    /** 是否显示右上角窗口壳操作区（收起 / 最大化 / 关闭） */
     showWindowShell?: boolean;
     /** 最小化按钮是否显示（默认仅关闭可见） */
     showMinimize?: boolean;
-    /** 全屏按钮是否显示（默认显示，传 false 关闭） */
+    /** @deprecated 全屏已合并到最大化；保留以兼容旧调用（传 false 不渲染最大化入口） */
     showFullscreen?: boolean;
     /** headless：隐藏标题栏，右上角圆形悬浮关闭按钮替代 */
     headless?: boolean;
@@ -109,7 +111,7 @@ const props = withDefaults(
      * 直接渲染在页面容器里，方便把预览、查看器、编辑器等组件嵌进分栏或面板显示。
      *
      * <p>内嵌模式是「容器」而不是「弹窗」：<b>常驻渲染、不受 v-model 控制</b>，
-     * 需要显隐请用 {@code v-if}；同时不参与拖拽、最小化、最大化、全屏与缩放，
+     * 需要显隐请用 {@code v-if}；同时不参与拖拽、最小化、最大化与缩放，
      * 也不注册窗口几何持久化。标题栏默认保留（可用 {@code #header} 改写），
      * 右上角壳按钮不渲染，业务自定义操作走 {@code #header-actions} 插槽。</p>
      */
@@ -144,7 +146,7 @@ const props = withDefaults(
      *
      * <p>开启后弹窗第一次被缩放时会从 overlay 的居中流转成 `position: fixed` 自由定位，
      * 之后可按八个方向「对边固定」拉伸；关闭弹窗后恢复默认尺寸（要跨开合记忆尺寸就传
-     * {@link resizeStorageKey}）。全屏状态下热区不渲染。</p>
+     * {@link resizeStorageKey}）。最大化状态下热区不渲染。</p>
      */
     resizable?: boolean;
     /** 缩放下限宽度（px，低于 320 按 320 算） */
@@ -170,7 +172,7 @@ const props = withDefaults(
     windowStorageKey?: string;
     /** 最大化按钮是否显示（默认不显示，业务显式开启） */
     showMaximize?: boolean;
-    /** 打开时是否直接最大化（与 {@link fullscreen} 互斥） */
+    /** 打开时是否直接最大化 */
     maximize?: boolean;
     /**
      * 多实例置顶：开启后本窗口自己管理层级，打开与点击时抬到页面所有浮层之上。
@@ -213,7 +215,7 @@ const props = withDefaults(
     showClose: true,
     showWindowShell: true,
     showMinimize: false,
-    // 全屏按钮默认显示（与 default 主题 fullscreenable 默认值对齐）
+    // @deprecated 全屏已合并到最大化：保留 prop 兼容（默认 true 与旧行为一致），实际走最大化入口
     showFullscreen: true,
     headless: false,
     embedded: false,
@@ -253,11 +255,9 @@ const confirmBusy = computed(() => props.confirmLoading || loading.value);
 
 const {
   minimized,
-  fullscreen: windowFullscreen,
   maximized: windowMaximized,
   minimize,
   restoreFromDock,
-  toggleFullscreen,
   toggleMaximize,
   clearMinimized,
   clearMaximized,
@@ -312,8 +312,6 @@ watch(localOpen, (v) => {
  */
 const elMounted = ref(false);
 watch(localOpen, (v) => { if (v) elMounted.value = true; }, { immediate: true });
-
-const dialogFullscreen = computed(() => windowFullscreen.value);
 
 
 
@@ -373,11 +371,10 @@ function onDocumentMouseUp(): void {
   if (!el) return;
 
   // 拖到视口顶边 = 最大化（与桌面窗口一致；仅在开启最大化按钮时生效，
-  // 放下时标题贴到顶边 0~2px 才算「拖顶」）。已最大化/全屏时跳过（它们没有拖拽语义）。
+  // 放下时标题贴到顶边 0~2px 才算「拖顶」）。已最大化时跳过（它没有拖拽语义）。
   if (
     props.showMaximize
     && !props.headless
-    && !dialogFullscreen.value
     && !dialogMaximized.value
     && localOpen.value
   ) {
@@ -523,8 +520,8 @@ onBeforeUnmount(() => {
 const windowWidth = ref(window.innerWidth);
 const windowHeight = ref(window.innerHeight);
 
-/** 最大化生效态：全屏优先，两者互斥，全屏时不按最大化排版 */
-const dialogMaximized = computed(() => windowMaximized.value && !windowFullscreen.value);
+/** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
+const dialogMaximized = computed(() => windowMaximized.value);
 
 /**
  * 最大化几何：视口内缩 16px，与 ReFloatWindow 的最大化口径一致
@@ -562,7 +559,6 @@ watch(dialogMaximized, (max) => {
 });
 
 const dialogWidth = computed(() => {
-  if (dialogFullscreen.value) return "100%";
   const maximizedRect = maximizeRect.value;
   // 缩放与最大化后的尺寸是精确 px（已按视口钳制过），不再走响应式百分比兜底
   if (maximizedRect) return `${maximizedRect.width}px`;
@@ -790,7 +786,7 @@ let resizeDir: ResizeDir = "e";
 let resizeStart = { x: 0, y: 0, left: 0, top: 0, width: 0, height: 0 };
 
 function onResizeStart(e: PointerEvent, dir: ResizeDir): void {
-  if (!props.resizable || dialogFullscreen.value || e.button !== 0) return;
+  if (!props.resizable || dialogMaximized.value || e.button !== 0) return;
   const el = dialogEl();
   if (!el) return;
   e.preventDefault();
@@ -862,7 +858,6 @@ function onResizeEnd(): void {
 
 /** 弹窗根元素的自由定位样式（非缩放/最大化态返回 undefined，交回 ElDialog 自己管） */
 const shellStyle = computed<CSSProperties | undefined>(() => {
-  if (dialogFullscreen.value) return undefined;
   const rect = maximizeRect.value ?? freeRect.value;
   if (!rect) return undefined;
   return {
@@ -879,8 +874,8 @@ const shellStyle = computed<CSSProperties | undefined>(() => {
 
 /** 内容区：自由尺寸 / 最大化下放开 height 上限，让中间剩余空间自己撑开并内部滚动 */
 const contentWrapperStyle = computed<CSSProperties>(() => {
-  if ((freeRect.value || maximizeRect.value) && !dialogFullscreen.value) return { maxHeight: "none" };
-  return dialogFullscreen.value || !height.value ? { height: "auto" } : { maxHeight: `${height.value}px` };
+  if (freeRect.value || maximizeRect.value) return { maxHeight: "none" };
+  return !height.value ? { height: "auto" } : { maxHeight: `${height.value}px` };
 });
 
 function handleResize() {
@@ -944,7 +939,7 @@ function onWindowActivate(): void {
  * （双击本身不会移动窗口，el-dialog 的拖拽只在按住移动时生效）。</p>
  */
 function onHeaderDblClick(e: MouseEvent): void {
-  if (!props.showMaximize || props.headless || dialogFullscreen.value) return;
+  if (!props.showMaximize || props.headless) return;
   const target = e.target as HTMLElement | null;
   if (target?.closest(".koi-shell-header-actions")) return;
   toggleMaximize();
@@ -1098,7 +1093,6 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :draggable="draggable && !dialogMaximized"
     :overflow="effectiveOverflow"
     :destroy-on-close="destroyOnClose"
-    :fullscreen="dialogFullscreen"
     :z-index="effectiveZIndex"
     :loading="loading"
     :aria-busy="confirmBusy"
@@ -1127,17 +1121,15 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
             <span v-else class="el-dialog__title">{{ title }}</span>
           </span>
           <KoiShellHeaderActions
-            :is-fullscreen="dialogFullscreen"
             :is-maximized="dialogMaximized"
             :show-minimize="showMinimize"
-            :show-maximize="showMaximize"
-            :show-fullscreen="showFullscreen"
+            :show-maximize="showMaximize || showFullscreen"
+            :show-fullscreen="false"
             @minimize="minimize"
             @toggle-maximize="toggleMaximize"
-            @toggle-fullscreen="toggleFullscreen"
             @close="koiClose"
           >
-            <!-- 右上角操作区插槽：业务自定义内容排在壳按钮（收起/全屏/关闭）左侧 -->
+            <!-- 右上角操作区插槽：业务自定义内容排在壳按钮（收起/最大化/关闭）左侧 -->
             <slot name="header-actions" />
           </KoiShellHeaderActions>
         </template>
@@ -1161,8 +1153,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
         <slot></slot>
       </slot>
     </div>
-    <!-- 边缘 / 四角缩放热区：resizable 开启且非全屏时才渲染（全屏没有缩放语义） -->
-    <template v-if="resizable && !dialogFullscreen">
+    <!-- 边缘 / 四角缩放热区：resizable 开启且非最大化时才渲染（最大化没有缩放语义） -->
+    <template v-if="resizable && !dialogMaximized">
       <div
         v-for="dir in RESIZE_DIRS"
         :key="dir"
@@ -1505,8 +1497,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   border-top-color: transparent;
 }
 
-/* 全屏时内容区放开最大高度，允许铺满整个屏幕 */
-.koi-dialog-shell.is-fullscreen > .el-dialog__body > .dialog-content-wrapper {
+/* 最大化时内容区放开最大高度，允许铺满内缩后的窗口 */
+.koi-dialog-shell.koi-dialog--maximized > .el-dialog__body > .dialog-content-wrapper {
   max-height: none;
 }
 
@@ -1531,10 +1523,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 .koi-dialog-shell > .el-dialog__footer {
   flex: 0 0 auto;
 }
-/* 全屏时铺满，不受 94vh 限制 */
-.koi-dialog-shell.is-fullscreen {
-  max-height: 100vh;
-}
+/* 最大化已由 .koi-dialog--maximized 规则放开 94vh 上限（内缩 16px），不再有全屏态 */
 
 /* 底栏使用浅底分区，compact 保留独立密度。 */
 .koi-dialog-shell > .el-dialog__footer {

@@ -2,7 +2,7 @@
 /**
  * ReDrawer koi 主题 —— 抽屉组件（KoiDrawer 移植）
  *
- * 提供窗口壳能力：最小化浮标、全屏切换、关闭二次确认。
+ * 提供窗口壳能力：最小化浮标、最大化切换、关闭二次确认。
  * 使用方式与 default 主题对齐（v-model 控制显隐）。
  */
 import { message } from "@repo/core";
@@ -36,18 +36,18 @@ const props = withDefaults(
     showWindowShell?: boolean;
     /** 最小化按钮是否显示（默认仅关闭可见） */
     showMinimize?: boolean;
-    /** 全屏按钮是否显示（默认仅关闭可见） */
+    /** @deprecated 全屏已合并到最大化；保留以兼容旧调用（传 true 走最大化入口），默认关闭 */
     showFullscreen?: boolean;
     lockScroll?: boolean;
     modalClass?: string;
     drawerClass?: string;
     /** 关闭是否二次确认（默认 false 直接关闭） */
     closeConfirm?: boolean;
-    /** 仅保留关闭按钮（隐藏最小化/最大化/全屏），设置类抽屉使用 */
+    /** 仅保留关闭按钮（隐藏最小化/最大化），设置类抽屉使用 */
     closeOnly?: boolean;
     /** 最大化按钮是否显示（默认不显示，业务显式开启） */
     showMaximize?: boolean;
-    /** 打开时是否直接最大化（与全屏互斥） */
+    /** 打开时是否直接最大化 */
     maximize?: boolean;
     /**
      * 多实例置顶：开启后本抽屉自己管理层级，打开与点击时抬到页面所有浮层之上。
@@ -94,11 +94,9 @@ const confirmLoading = ref(loading);
 
 const {
   minimized,
-  fullscreen: windowFullscreen,
   maximized: windowMaximized,
   minimize,
   restoreFromDock,
-  toggleFullscreen,
   toggleMaximize,
   clearMinimized,
   clearMaximized,
@@ -160,8 +158,8 @@ function drawerEl(): HTMLElement | null {
   return drawerInstance.value?.$el ?? null;
 }
 
-/** 最大化生效态：全屏优先，两者互斥 */
-const drawerMaximized = computed(() => windowMaximized.value && !windowFullscreen.value);
+/** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
+const drawerMaximized = computed(() => windowMaximized.value);
 
 const windowWidth = ref(window.innerWidth);
 
@@ -183,7 +181,6 @@ const baseDrawerSize = computed(() => {
 });
 
 const mergedDrawerSize = computed(() => {
-  if (windowFullscreen.value) return "100%";
   // 记忆宽度优先（与 props.size 同口径 clamp）；未存过就用 prop
   const stored = storedDrawerSize.value;
   if (stored === null) return baseDrawerSize.value;
@@ -216,10 +213,10 @@ onUnmounted(() => window.removeEventListener("resize", handleResize));
 
 /**
  * 双击标题栏 = 最大化 / 还原（与弹窗口径一致）。
- * 点在壳按钮上不触发；全屏或 closeOnly（只剩关闭）时不做。
+ * 点在壳按钮上不触发；closeOnly（只剩关闭）时不做。
  */
 function onHeaderDblClick(e: MouseEvent): void {
-  if (!props.showMaximize || props.closeOnly || windowFullscreen.value) return;
+  if (!props.showMaximize || props.closeOnly) return;
   const target = e.target as HTMLElement | null;
   if (target?.closest(".koi-shell-header-actions")) return;
   toggleMaximize();
@@ -312,7 +309,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 <template>
   <ElDrawer
     ref="drawerInstance"
-    :class="['koi-drawer-shell', drawerClass, { 'is-window-fullscreen': windowFullscreen, 'is-window-maximized': drawerMaximized }]"
+    :class="['koi-drawer-shell', drawerClass, { 'is-window-maximized': drawerMaximized }]"
     v-model="visible"
     :title="title"
     :size="mergedDrawerSize"
@@ -336,16 +333,15 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
           <span :id="titleId" :class="titleClass">{{ title }}</span>
         </span>
         <KoiShellHeaderActions
-          :is-fullscreen="windowFullscreen"
           :is-maximized="drawerMaximized"
+          :is-fullscreen="drawerMaximized"
           size="md"
           :show-minimize="!closeOnly"
-          :show-maximize="!closeOnly && showMaximize"
-          :show-fullscreen="!closeOnly"
+          :show-maximize="!closeOnly && (showMaximize || showFullscreen)"
+          :show-fullscreen="false"
           :close-only="closeOnly"
           @minimize="minimize"
           @toggle-maximize="toggleMaximize"
-          @toggle-fullscreen="toggleFullscreen"
           @close="koiClose"
         />
       </div>

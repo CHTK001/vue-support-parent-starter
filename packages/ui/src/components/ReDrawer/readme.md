@@ -27,12 +27,13 @@ const emit = defineEmits<{ confirm: [] }>()
 | `footerHidden` | `true` 隐藏底栏，`false` 显示内置操作；标准主题未传只显示业务 footer |
 | `closeOnClickModal` / `destroyOnClose` | 遮罩关闭与销毁策略 |
 | `closeConfirm` | Koi 关闭二次确认 |
-| `showMinimize` / `showFullscreen` / `closeOnly` | Koi 窗口操作；显隐沿用窗口壳原契约 |
-| `showMaximize` / `maximize` | Koi 最大化：视口内缩 16px 的浮动窗口，与全屏互斥；默认关闭 |
+| `showMinimize` / `closeOnly` | Koi 窗口操作；显隐沿用窗口壳原契约 |
+| `showFullscreen` | @deprecated：全屏已合并到最大化，传 `true` 时走最大化入口 |
+| `showMaximize` / `maximize` | Koi 最大化：视口内缩 16px 的浮动窗口；默认关闭 |
 | `windowFront` | Koi 多实例置顶：打开与点击时抬到页面所有浮层之上；不开启仍由 Element Plus 分配层级 |
 
 事件：`confirm`、`cancel`；标准主题确认还会发 `ok`。取消按钮关闭抽屉。
 两种主题保留默认内容与 `footer` 插槽，Koi 兼容 `content` 插槽。
 底栏的 `loading` 触发按钮旋转和移动进度线；减少动画偏好下保留静态提示。
 
-实时效果：模板项目 `/template/style`，提供标准/Koi 两种布局、提交动画、最小化与全屏操作。
+实时效果：模板项目 `/template/style`，提供标准/Koi 两种布局、提交动画、最小化与最大化操作。

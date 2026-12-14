@@ -13,8 +13,7 @@
   --el-dialog-border-radius: var(--rm-radius-xl);
   border-radius: var(--el-dialog-border-radius);
 }
-.el-dialog.re-dialog.is-fullscreen,
-.el-dialog.koi-dialog-shell.is-fullscreen { border-radius: 0; }
+.el-dialog.re-dialog.is-fullscreen { border-radius: 0; }
 .el-overlay.re-dialog-modal,
 .el-overlay.koi-dialog-modal { background: var(--rm-overlay); }
 .el-drawer.re-drawer.rtl,
@@ -25,7 +24,7 @@
 .el-drawer.koi-drawer-shell.ttb { border-radius: 0 0 var(--rm-radius-xl) var(--rm-radius-xl); }
 .el-drawer.re-drawer.btt,
 .el-drawer.koi-drawer-shell.btt { border-radius: var(--rm-radius-xl) var(--rm-radius-xl) 0 0; }
-.el-drawer.koi-drawer-shell.is-window-fullscreen { border-radius: 0; }
+/* koi 抽屉全屏态已下线（合并到最大化），不再有 is-window-fullscreen 规则 */
 .re-dialog__header-actions .el-button,
 .re-dialog > .el-dialog__header > .el-dialog__headerbtn,
 .re-drawer .el-drawer__close-btn {

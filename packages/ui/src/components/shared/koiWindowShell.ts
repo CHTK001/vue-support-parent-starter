@@ -139,14 +139,15 @@ export function createKoiWindowShellStack() {
   }
 
   /**
-   * 弹窗 / 抽屉：收起至左下角浮标、最大化、全屏切换；多实例收起时在左侧自下而上排列。
+   * 弹窗 / 抽屉：收起至左下角浮标、最大化切换；多实例收起时在左侧自下而上排列。
    *
    * <p>注意 {@code minimize()} 会同时把 {@code visible} 置假 —— 收起走的是与
    * 「关闭」同一条 v-model 链路，父组件会看到弹窗关闭；浮标由 {@code minimized}
    * 状态单独维持。要「不惊动父级 v-model」的窗口语义请用 ReFloatWindow。</p>
    *
-   * <p>{@code maximized} 与 {@code fullscreen} 互斥：两者都让窗口铺满视口，同时生效时
-   * 只有全屏可见，切换一个就把另一个关掉。</p>
+   * <p>koi 窗口壳只有一种「铺满」：最大化（内缩 16px、保留窗口外观）。
+   * 全屏已下线（与最大化仅差 16px，两个入口只会互相混淆）；toggleFullscreen 保留为
+   * 兼容别名，内部即切换最大化，签名对旧调用方不变。</p>
    */
   return function useKoiWindowShell(
     visible: Ref<boolean>,
@@ -154,8 +155,9 @@ export function createKoiWindowShellStack() {
     getInitialMaximize?: () => boolean,
   ) {
     const minimized = ref(false);
-    const fullscreen = ref(getInitialFullscreen?.() ?? false);
-    const maximized = ref(getInitialMaximize?.() ?? false);
+    // 初始最大化 = maximize 或旧 fullscreen（兼容别名）：两个 prop 都有默认值 false，
+    // 用 ?? 会被默认 false 短路，所以必须用 || 合并
+    const maximized = ref(getInitialMaximize?.() === true || getInitialFullscreen?.() === true);
     const dockId = ++dockSeq;
 
     watch(
@@ -176,8 +178,8 @@ export function createKoiWindowShellStack() {
     watch(visible, (v) => {
       if (v) {
         minimized.value = false;
-        if (getInitialFullscreen) fullscreen.value = getInitialFullscreen();
-        if (getInitialMaximize) maximized.value = getInitialMaximize();
+        // 初始形态：maximize 或旧 fullscreen 任一为真即最大化（下线兼容）
+        maximized.value = getInitialMaximize?.() === true || getInitialFullscreen?.() === true;
       }
     });
 
@@ -193,18 +195,16 @@ export function createKoiWindowShellStack() {
       visible.value = true;
     }
 
-    function toggleFullscreen() {
-      fullscreen.value = !fullscreen.value;
-      // 全屏与最大化互斥：切一个就把另一个关掉
-      if (fullscreen.value) maximized.value = false;
+    function toggleMaximize() {
+      maximized.value = !maximized.value;
       queueMicrotask(() => {
         window.dispatchEvent(new Event("resize"));
       });
     }
 
-    function toggleMaximize() {
-      maximized.value = !maximized.value;
-      if (maximized.value) fullscreen.value = false;
+    /** @deprecated 全屏已下线合并到最大化；保留同名别名转发到 toggleMaximize，避免旧调用方编译断裂。 */
+    function toggleFullscreen() {
+      toggleMaximize();
     }
 
     function clearMinimized() {
@@ -217,8 +217,11 @@ export function createKoiWindowShellStack() {
 
     return {
       minimized,
-      fullscreen,
       maximized,
+      /** @deprecated 全屏已合并到 maximized；保留同名只读别名（值与 maximized 同步）。 */
+      get fullscreen() {
+        return maximized;
+      },
       minimize,
       restoreFromDock,
       toggleFullscreen,

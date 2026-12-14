@@ -9,33 +9,18 @@
       </button>
     </el-tooltip>
     <el-tooltip
-      v-if="!closeOnly && showMaximize"
-      :content="isMaximized ? '还原' : '最大化'"
+      v-if="!closeOnly && (showMaximize || showFullscreen)"
+      :content="isShownMaximized ? '还原' : '最大化'"
       placement="bottom"
     >
       <button
         type="button"
         class="koi-toolbar-btn"
-        :aria-label="isMaximized ? '还原' : '最大化'"
-        @click="$emit('toggleMaximize')"
+        :aria-label="isShownMaximized ? '还原' : '最大化'"
+        @click="emitMaximize"
       >
-        <el-icon :size="iconSize" v-if="!isMaximized"><Expand /></el-icon>
+        <el-icon :size="iconSize" v-if="!isShownMaximized"><Expand /></el-icon>
         <el-icon :size="iconSize" v-else><ScaleToOriginal /></el-icon>
-      </button>
-    </el-tooltip>
-    <el-tooltip
-      v-if="!closeOnly && showFullscreen"
-      :content="isFullscreen ? '退出全屏' : '全屏'"
-      placement="bottom"
-    >
-      <button
-        type="button"
-        class="koi-toolbar-btn"
-        :aria-label="isFullscreen ? '退出全屏' : '全屏'"
-        @click="$emit('toggleFullscreen')"
-      >
-        <el-icon :size="iconSize" v-if="!isFullscreen"><FullScreen /></el-icon>
-        <el-icon :size="iconSize" v-else><Aim /></el-icon>
       </button>
     </el-tooltip>
     <el-tooltip content="关闭" placement="bottom">
@@ -48,17 +33,22 @@
 
 <script setup lang="ts">
 /**
- * 弹窗（ReDialog）/ 抽屉（ReDrawer）共用的窗口壳操作区：最小化 / 最大化 / 全屏 / 关闭。
+ * 弹窗 / 抽屉共用的窗口壳操作区：最小化 / 最大化 / 关闭。
  *
  * <p>两处只有视觉档位不同（弹窗头部更紧凑用 14px 图标，抽屉用 18px），
  * 用 {@code size} 切换；行为与显隐规则完全一致，实现只有这一份。</p>
+ *
+ * <p>全屏与最大化仅差 16px 内缩，已合并：只保留最大化入口。全屏相关 props/emits
+ * 作为兼容别名保留（`isFullscreen`/`showFullscreen`/`toggleFullscreen` 转发到最大化），
+ * 不再渲染独立按钮；宿主继续传旧 prop 不会报错，实际行为与最大化一致。</p>
  */
 import { computed } from "vue";
-import { Minus, Expand, ScaleToOriginal, FullScreen, Close, Aim } from "@element-plus/icons-vue";
+import { Minus, Expand, ScaleToOriginal, Close } from "@element-plus/icons-vue";
 
 const props = withDefaults(
   defineProps<{
-    isFullscreen: boolean;
+    /** @deprecated 全屏已合并到最大化；仅兼容旧调用方，按 maximized 展示 */
+    isFullscreen?: boolean;
     /** 是否处于最大化（决定按钮的图标与提示文案） */
     isMaximized?: boolean;
     /** 视觉档位：sm = 弹窗头部（14px 图标），md = 抽屉头部（18px 图标） */
@@ -67,13 +57,14 @@ const props = withDefaults(
     showMinimize?: boolean;
     /** 是否显示最大化按钮 */
     showMaximize?: boolean;
-    /** 是否显示全屏按钮 */
+    /** @deprecated 全屏已合并到最大化；开启后走最大化按钮（保留以兼容旧调用） */
     showFullscreen?: boolean;
-    /** 仅保留关闭按钮（隐藏最小化/最大化/全屏），设置类抽屉使用 */
+    /** 仅保留关闭按钮（隐藏最小化/最大化），设置类抽屉使用 */
     closeOnly?: boolean;
   }>(),
   {
     size: "sm",
+    isFullscreen: false,
     isMaximized: false,
     showMinimize: false,
     showMaximize: false,
@@ -82,12 +73,22 @@ const props = withDefaults(
   },
 );
 
-defineEmits<{
+const emit = defineEmits<{
   minimize: [];
   toggleMaximize: [];
+  /** @deprecated 转发到最大化切换 */
   toggleFullscreen: [];
   close: [];
 }>();
+
+/** 实际展示状态：最大化镜像（fullscreen 已合并，取两者之或） */
+const isShownMaximized = computed(() => props.isMaximized === true || props.isFullscreen === true);
+
+function emitMaximize(): void {
+  emit("toggleMaximize");
+  // 旧监听方仍能收到全屏事件（此时 maximized 即旧 fullscreen 语义）
+  emit("toggleFullscreen");
+}
 
 const iconSize = computed(() => (props.size === "md" ? 18 : 14));
 </script>
