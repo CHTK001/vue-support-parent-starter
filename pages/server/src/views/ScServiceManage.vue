@@ -848,7 +848,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             </div>
           </template>
           <template #empty>
-            <ReEmpty description="选择服务后，详情和过滤器配置会显示在这里">
+            <ReEmpty description="点左侧服务查看详情，右键可打开过滤器配置；没有服务时可直接新建">
               <ReButton v-if="vm.summary.total === 0" layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
             </ReEmpty>
           </template>

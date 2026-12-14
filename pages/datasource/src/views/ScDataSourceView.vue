@@ -5427,6 +5427,34 @@ onMounted(load);
 .ds-rail-chip.is-active b {
   color: var(--brand-500);
 }
+.ds-rail-abnormal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ds-rail-abnormal__item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  color: var(--status-warning);
+  background: var(--bg-fill);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.ds-rail-abnormal__item:hover { border-color: var(--status-warning); }
+.ds-rail-abnormal__item span { flex: none; font-weight: 600; }
+.ds-rail-abnormal__item small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ds-rail-strip {
   display: flex;
   flex: 1;

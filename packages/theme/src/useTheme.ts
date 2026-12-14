@@ -14,6 +14,7 @@
  * └─────────────────────────────────────────────────────────────┘
  *
  * html class 与 store 映射（applyTheme）：
+ *   skin-spring-festival ← themeSkin === "spring-festival"（默认皮肤 default 不写装饰类）
  *   dark              ← isDark
  *   header-inverted   ← headerInverted && !isDark（暗色下反转无意义，由 dark 覆盖）
  *   aside-inverted    ← asideInverted && !isDark
@@ -32,6 +33,19 @@ import { applyPrimaryColorVars, applyMessageColorVars } from "@repo/utils";
 import { getThemeContext } from "./appContext";
 
 type ThemeModeValue = "light" | "dark" | "auto";
+
+/** 主题皮肤：default=默认皮肤（零装饰，默认激活）/ spring-festival=春节皮肤，与明暗正交 */
+export type ThemeSkinValue = "default" | "spring-festival";
+
+/** 合法皮肤值（导入配置 / 持久化水合时收敛，未知值一律回落默认皮肤） */
+export const THEME_SKIN_VALUES: ThemeSkinValue[] = ["default", "spring-festival"];
+
+/** 皮肤值收敛：非字符串或不在名单内一律回落默认皮肤，保证默认皮肤始终可达 */
+export function normalizeThemeSkin(value: unknown): ThemeSkinValue {
+  return typeof value === "string" && (THEME_SKIN_VALUES as string[]).includes(value)
+    ? (value as ThemeSkinValue)
+    : "default";
+}
 
 interface ViewTransitionLike {
   ready: Promise<void>;
@@ -74,6 +88,7 @@ export const useTheme = () => {
   const layout = refs.layout as import("vue").Ref<string>;
   const isDark = refs.isDark as import("vue").Ref<boolean>;
   const themeMode = refs.themeMode as import("vue").Ref<string>;
+  const themeSkin = refs.themeSkin as import("vue").Ref<string> | undefined;
   const themeColor = refs.themeColor as import("vue").Ref<string>;
   const isGrey = refs.isGrey as import("vue").Ref<boolean>;
   const isWeak = refs.isWeak as import("vue").Ref<boolean>;
@@ -103,6 +118,12 @@ export const useTheme = () => {
       setGlobalState("isDark", effectiveDark);
     }
     html.classList.toggle("dark", effectiveDark);
+    /* 皮肤层（与明暗正交）：html.skin-<皮肤> 类只开/关装饰套件；默认皮肤不写任何装饰类。
+       删除旧皮肤类再写当前类，保证切换皮肤时旧装饰不残留；未知值收敛为默认皮肤（不加类）。 */
+    const skin = normalizeThemeSkin(themeSkin?.value);
+    for (const value of THEME_SKIN_VALUES) {
+      if (value !== "default") html.classList.toggle(`skin-${value}`, skin === value);
+    }
     html.style.colorScheme = effectiveDark ? "dark" : "light";
     /* vxe-table 自带一套明暗两套配色，只认根元素上的 data-vxe-ui-theme 属性：
        [data-vxe-ui-theme=light] 给 --vxe-ui-layout-background-color: #fff、
@@ -135,7 +156,7 @@ export const useTheme = () => {
 
   if (!themeWatcherInitialized) {
     themeWatcherInitialized = true;
-    watch([layout, isDark, themeMode, themeColor, asideInverted, headerInverted], applyTheme, { immediate: true });
+    watch([layout, isDark, themeMode, themeSkin, themeColor, asideInverted, headerInverted].filter(Boolean) as never, applyTheme, { immediate: true });
     watch(() => getConfig().other.statusColors, applyTheme, { deep: true });
     watch([isGrey, isWeak], applyGreyOrWeak, { immediate: true });
     // auto 模式：监听系统主题变化
@@ -238,6 +259,16 @@ export const useTheme = () => {
     });
   };
 
+  /**
+   * 设置主题皮肤（default / spring-festival）。
+   * 皮肤与明暗正交：只切换 html.skin-* 装饰类，不改 themeMode/isDark，
+   * 明亮/黑暗/自动三态在任一皮肤下行为一致；未知值收敛为默认皮肤。
+   */
+  const changeThemeSkin = (skin: ThemeSkinValue) => {
+    setGlobalState("themeSkin", normalizeThemeSkin(skin));
+    applyTheme();
+  };
+
   /** App.vue 挂载时调用，与 watch immediate 效果重叠，保留以兼容显式初始化 */
   const initThemeConfig = () => {
     applyTheme();
@@ -249,6 +280,7 @@ export const useTheme = () => {
     switchDark,
     changeThemeColor,
     changeThemeMode,
+    changeThemeSkin,
     changeGreyOrWeak,
     applyTheme
   };

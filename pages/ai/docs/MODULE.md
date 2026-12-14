@@ -15,9 +15,9 @@
 | 人脸底库（登记/查重/1:N/1:1/抽屉/编辑/导出） | 支持 | `pages/ai/src/components/library/FaceLibraryPage.vue`；完整基线轮浏览器断言 45/46，报告《人脸重识别》 |
 | 重识别库（双特征登记/编辑/移动分组/导出） | 支持 | `pages/ai/src/components/library/ReidLibraryPage.vue`；同上基线轮 |
 | 人脸重识别工作台（观测/以图搜人/记录筛选） | 支持 | `pages/ai/src/components/management/ReidPage.vue`；同上基线轮 |
-| 人脸维度上屏与就绪原因 | 未实测 | `FaceLibraryPage.vue` 已落码（`faceReadyText/faceReadyWarn`），待浏览器复验后改状态 |
-| 经纬度尾部提示 | 未实测 | `ReidPage.vue`、`ReidLibraryPage.vue` 已落码 `#suffix` 提示，待复验 |
-| 工作台页签键盘导航 | 未实测 | `ReidPage.vue` 已落码 roving tabindex 与方向键，待复验 |
+| 人脸维度上屏与就绪原因 | 支持 | `FaceLibraryPage.vue` 已落码并分段复验（`face-ready-text/face-ready-warn-consistent`），报告《人脸重识别》 |
+| 经纬度尾部提示 | 支持 | `ReidPage.vue`、`ReidLibraryPage.vue` 已落码 `#suffix` 提示；传图补验 `geo-suffix-rendered` 为真，tooltip 弹层文案在 Obscura 下未抓到（部分实测） |
+| 工作台页签键盘导航 | 支持 | `ReidPage.vue` 已落码 roving tabindex 与方向键；分段复验 `reid-tab-arrow` 为真 |
 
 ## 3. SPI 支持矩阵
 
@@ -28,15 +28,16 @@
 ## 4. 任务：已完成
 
 - ~~人脸与 ReID 真链路基线验收（维度口径、命中剥离、双特征徽标）~~（2026-12-13，证据：报告《人脸重识别》完整基线轮 45/46 与清理回读）
+- ~~人脸重识别三处增强分段复验（就绪原因/经纬度提示/页签键盘）~~（2026-12-14，证据：报告《人脸重识别》分段复验 10/11 与截图 `v2-01/v2-02/v2-04`）
 - ~~AI 配置中心 b6 段（远程工作区/分组管理/归档管理/会话配置）逐控件验收~~（2026-12-14，证据：`results-conn.json`、`results-sessiongroups.json`、`results-sessioncfg.json`、`results-sessionarchived.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`）
 
 ## 5. 任务：进行中
 
+- 模型管理（ModelsPage）列表错误态与余额三态增强复验（2026-12-14 开始；已落码待随下一次构建发布后在 15689 预览复验截图；下一步：回读 §11.1 证据后划完成）
 - AI 配置中心（SystemSettings）全量逐控件验收（2026-12-14 开始；阻塞：8787 与 15689 共享端口窗口不稳定，下一步继续 b7 后续批次）
-
-- 人脸重识别增强复验（2026-12-14 开始；阻塞：Obscura 长跑被页面关闭/内存不足中断，下一步分段探针复验就绪原因、经纬度提示与页签键盘）
 - Agent 管理（AgentSettings + AgentsPage）生产级浏览器验收与 UI/功能增强（2026-12-14 开始；阻塞：194 的 8787 当前不可达、8082 曾恢复后需复核，下一步先恢复可用后端后逐段真点截图并回写主报告 §7.11）
 - Qwen-SVG 增强落地（2026-12-14 开始）：TurnItem 内联 SVG 卡片（ReSvgPreview + 复制/下载/放大）、模型弹框 safetensors 未就绪提示、ReSvgPreview DOMPurify 二道净化；阻塞：官方权重未发布，端到端生成未测
+- 人脸重识别生产级收尾（2026-12-14 开始）：只读接口瞬断容错、工具栏与弹窗按钮收敛、命中态筛选常驻与预览失败占位；下一步按只读容错先行落码并分段复验
 
 ## 6. 任务：未完成
 
@@ -49,4 +50,4 @@
 - 关键类/入口：`FaceLibraryPage.vue`（人脸底库）、`ReidLibraryPage.vue`（重识别库）、`ReidPage.vue`（工作台）、`services/modules/face.api.ts` 与 `reid.api.ts`（契约层）。
 - 当前有效口径：维度以模型声明优先（当前 `effective=256/source=MODEL`，配置 512 仅告警）；命中响应不向浏览器返回特征向量；观测落库、检索只读、库只放登记入库行。
 - 易踩坑：分组是第一层隔离，统计/列表/底栏必须同源；只读接口慢窗口失败不得渲成 0 条；Obscura 无 `DataTransfer` 时文件注入走 CDP 原生设文件并校验大小非 0。
-- 最近一次大任务结论：完整基线轮证明三页主链路可跑通；后续半程轮多次被浏览器稳定性中断，不能冒充完整通过。2026-12-14 已落码三处最小增强，待分段复验后再更新本节结论。
+- 最近一次大任务结论：完整基线轮证明三页主链路可跑通；后续半程轮多次被浏览器稳定性中断，不能冒充完整通过。2026-12-14 三处最小增强（就绪原因/经纬度提示/页签键盘）已落码并分段复验通过（10/11，tooltip 弹层文案在 Obscura 下未抓到按部分实测）；未完成项仍为按钮体系收敛、只读接口容错与命中态筛选常驻。

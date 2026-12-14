@@ -2,11 +2,9 @@
  * SVG 净化纯函数（与服务端 SvgSanitizer 同口径的保守删规则）。
  *
  * Qwen-SVG 一类模型生成的是可执行 SVG，可能带 <script>、内联事件、
- * javascript:/data:text/html 外链与 <foreignObject>。这里在浏览器侧做
- * 第二道防线：渲染前先剥掉这些危险部分；渲染本身仍必须走 sandbox iframe。
- *
- * 注意：这里刻意不做 DOMPurify 式完整解析，只做删除式保守处理——
- * 它是“纵深防御”，不是替代 sandbox。
+ * javascript:/data:text/html 外链与 <foreignObject>。这里先做删除式保守处理，
+ * 浏览器侧再用 DOMPurify 做一遍结构化白名单复核（`sanitizeSvgDom`）；
+ * 渲染本身仍必须走 sandbox iframe。两层缺一都保留另一层，不互相冒充。
  */
 
 const DANGEROUS_BLOCK = /<\s*(script|foreignObject|iframe|object|embed|link|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
@@ -37,6 +35,36 @@ export function sanitizeSvg(svg: string | null | undefined): string {
   text = text.replace(EXTERNAL_URL, "");
   text = text.replace(CSS_EXPRESSION, "");
   return /<svg\b/i.test(text) ? text : "";
+}
+
+/** 浏览器侧二道净化：DOMPurify 在 SVG profile 下再删一遍危险节点/属性。 */
+let domPurifyPromise: Promise<any> | null = null;
+
+function loadDomPurify(): Promise<any> {
+  if (!domPurifyPromise) {
+    domPurifyPromise = import("dompurify").then((m) => (m as any).default ?? m);
+  }
+  return domPurifyPromise;
+}
+
+/**
+ * 在删除式净化之后再过一次 DOMPurify（SVG profile）。
+ * Node/无 DOM 环境直接回退入参，保证纯函数探针仍可跑。
+ */
+export async function sanitizeSvgDom(svg: string): Promise<string> {
+  if (!svg) return "";
+  if (typeof window === "undefined" || typeof document === "undefined") return svg;
+  try {
+    const DOMPurify = await loadDomPurify();
+    const cleaned = DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ["script", "foreignObject", "iframe", "object", "embed", "link", "meta"],
+      FORBID_ATTR: ["onload", "onclick", "href", "xlink:href", "src"],
+    });
+    return /<svg\b/i.test(cleaned) ? cleaned : svg;
+  } catch {
+    return svg;
+  }
 }
 
 /**

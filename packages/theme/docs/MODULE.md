@@ -26,6 +26,7 @@
 
 ## 5. 任务：进行中
 
+- 新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）（2026-12-14 开始；下一步：global store 加 `themeSkin`（默认 `default`）→ `useTheme` 落 `html.skin-*` 类 → tokens.css 补 `--season-*` 令牌与皮肤色块 → 新增 `skins/spring-festival.css` 装饰套件并挂 koi 样式入口 → ThemeConfig 面板加皮肤选择段 → 语言字典补皮肤文案 → LayoutMain 挂装饰节点 → 定向类型检查 + 浏览器明暗两态验收）
 - 补齐亮色 `--bg-subtle` 令牌（2026-12-14 开始，阻塞/下一步：已在 tokens.css 亮色块补 `--bg-subtle: #f4f4f5` 与业务页原 fallback 等价，待消费方（filesystem 页 fallback 清零已落盘）过类型检查与浏览器明暗验收后移 §4）
 - 顶栏大屏入口与弹出层生产级浏览器验收（2026-12-14 开始；当前阻塞：8082 启动失败/登录链路不稳定、8848 预构建哈希漂移；下一步：8082 单次稳定就绪后重跑 `accept-final.mjs` 并归档截图）
 - 顶栏 codec 徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且 tooltip 无未同步说明；下一步：登录态同步成功/失败两态对照后定版）

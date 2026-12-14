@@ -98,6 +98,24 @@ export function validateServerNodeForm(
       return { ok: false, message: 'Agent 心跳超时必须为正数（毫秒）' };
     }
   }
+  if (['modbus', 'modbus-tcp', 'modbus-udp'].includes(protocol)) {
+    const unitId = form.config?.unitId;
+    if (isFilled(unitId)) {
+      const value = Number(unitId);
+      if (!Number.isInteger(value) || value < 0 || value > 255) {
+        return { ok: false, message: 'Modbus 从站地址必须为 0-255 的整数' };
+      }
+    }
+    if (protocol !== 'modbus-udp') {
+      const poolSize = form.config?.poolSize;
+      if (isFilled(poolSize)) {
+        const value = Number(poolSize);
+        if (!Number.isInteger(value) || value < 1) {
+          return { ok: false, message: 'Modbus 连接线程数必须为不小于 1 的整数' };
+        }
+      }
+    }
+  }
   const names = form.filters.map(f => f.name);
   if (new Set(names).size !== names.length) {
     return { ok: false, message: '过滤器名称存在重复，请调整后再保存' };

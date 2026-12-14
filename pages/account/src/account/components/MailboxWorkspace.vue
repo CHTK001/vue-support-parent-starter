@@ -832,7 +832,7 @@ const emptyText = computed(() => {
 
 /** 空态唯一主动作：按当前状态只给一个可执行下一步，避免多个按钮互相误导 */
 const emptyAction = computed<'sync' | 'clear-search' | 'retry-sync' | 'clear-unread' | ''>(() => {
-  if (keyword.value.trim()) return syncError.value ? 'clear-search' : 'clear-search';
+  if (keyword.value.trim()) return 'clear-search';
   if (syncError.value) return 'retry-sync';
   if (onlyUnread.value) return 'clear-unread';
   if (!lastSyncAt.value) return 'sync';
@@ -1253,6 +1253,7 @@ onMounted(() => {
   loadViewPrefs();
   document.addEventListener('visibilitychange', onVisibilityChange);
   document.addEventListener('keydown', onKeydown);
+  document.addEventListener('pointerdown', onDocumentPointerDown, true);
   const events = useAccountEvents();
   const unsubs = [
     events.subscribe('account', 'new-mail', onMailboxPush),
@@ -1267,6 +1268,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange);
   document.removeEventListener('keydown', onKeydown);
+  document.removeEventListener('pointerdown', onDocumentPointerDown, true);
   unsubMailboxPush?.();
   unsubMailboxPush = null;
   if (codeTickTimer) {
@@ -1286,6 +1288,7 @@ function toggleOnlyUnread(): void {
   onlyUnread.value = !onlyUnread.value;
   mode.value = 'list';
   activeMessage.value = null;
+  syncError.value = '';
   void loadCachedMessages();
 }
 
@@ -1301,6 +1304,7 @@ async function syncAll(quiet = false): Promise<void> {
   const account = props.account;
   if (!account?.accountId || syncing.value) return;
   syncing.value = true;
+  syncError.value = '';
   if (!quiet && !overview.value) loadingOverview.value = true;
   try {
     const data = await getMailboxOverview(account.accountId);
@@ -1310,7 +1314,11 @@ async function syncAll(quiet = false): Promise<void> {
     await syncMessages(quiet);
     pendingPush.value = false;
   } catch (e: any) {
-    if (!quiet) message.error(e?.message || (isEmail.value ? '同步邮箱失败' : '同步短信失败'));
+    const reason = e?.message || (isEmail.value ? '同步邮箱失败' : '同步短信失败');
+    if (!quiet) {
+      syncError.value = reason;
+      message.error(reason);
+    }
   } finally {
     syncing.value = false;
     if (!quiet) loadingOverview.value = false;
@@ -1426,6 +1434,7 @@ async function syncMessages(quiet = false): Promise<void> {
     });
     messages.value = rows ?? [];
     hasMore.value = messages.value.length >= PAGE_SIZE;
+    if (!quiet) syncError.value = '';
     // 写回本地：下次进入直接读缓存，不再等 IMAP
     await writeCachedMessages(account.accountId, activeFolder.value, messages.value);
     const folder = folders.value.find(item => item.key === activeFolder.value);
@@ -1433,7 +1442,9 @@ async function syncMessages(quiet = false): Promise<void> {
     lastSyncAt.value = Date.now();
   } catch (e: any) {
     if (quiet) return;
-    message.error(e?.message || (isEmail.value ? '收取邮件失败' : '读取消息失败'));
+    const reason = e?.message || (isEmail.value ? '收取邮件失败' : '读取消息失败');
+    syncError.value = reason;
+    message.error(reason);
   } finally {
     if (!quiet) loadingMessages.value = false;
   }
@@ -2529,6 +2540,7 @@ function pad(value: number): string {
 
 /* 第二栏（列表）：Flectar 的 list-pane-width = 390px，可被外层容器压缩 */
 .mb-list {
+  position: relative;
   display: flex;
   flex: 0 0 var(--fm-list);
   min-width: 320px;
@@ -2585,11 +2597,78 @@ function pad(value: number): string {
   padding: 0 var(--fm-content-inset);
   margin-bottom: 8px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
 .mb-toolbar::-webkit-scrollbar {
   display: none;
+}
+
+/* 同步状态常驻细条：只在同步中/有新推送/失败/已有同步水位时出现，不整页遮罩已有列表 */
+.mb-sync-state {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  margin: 0 var(--fm-content-inset) 8px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.mb-sync-state.is-error {
+  border-color: var(--status-error);
+  background: var(--sev-p2-bg);
+  color: var(--text-secondary);
+}
+
+.mb-sync-state.is-pending {
+  border-color: var(--brand-300);
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.mb-sync-state .ellipsis {
+  flex: 1;
+  min-width: 0;
+}
+
+.mb-sync-state__retry {
+  flex: none;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand-500);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mb-search__clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+
+.mb-search__clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 /* 已合并为单行 64，保留占位注释避免误解 */
@@ -2678,6 +2757,8 @@ function pad(value: number): string {
 }
 
 .mb-search input {
+  flex: 1;
+  min-width: 0;
   width: 168px;
   border: 0;
   outline: none;
@@ -2881,6 +2962,17 @@ function pad(value: number): string {
   padding: 32px 12px;
 }
 
+.mb-rows__empty {
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.mb-rows__empty-actions {
+  display: flex;
+  justify-content: center;
+}
+
 .mb-from {
   display: flex;
   align-items: center;
@@ -3055,17 +3147,26 @@ function pad(value: number): string {
   -webkit-line-clamp: 2;
 }
 
-/* 视图设置面板（密度 / 预览行数）：只影响列表，不改全局主题 */
+/* 视图设置悬浮面板（密度 / 预览行数）：覆盖在工具栏下方，不再把列表往下推；同步细条出现时同步下移 */
 .mb-view-panel {
+  position: absolute;
+  top: calc(var(--fm-toolbar-h) + 8px);
+  right: var(--fm-content-inset);
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 14px;
-  margin-bottom: 8px;
-  padding: 6px 10px;
+  max-width: calc(100% - var(--fm-content-inset) * 2);
+  padding: 8px 10px;
   border: 1px solid var(--border-subtle, #ebeef5);
   border-radius: var(--radius-sm, 6px);
-  background: var(--bg-fill, #f7f8fa);
+  background: var(--bg-container, #fff);
+  box-shadow: var(--shadow-lg);
+}
+
+.mb-list:has(.mb-sync-state) .mb-view-panel {
+  top: calc(var(--fm-toolbar-h) + 41px);
 }
 
 .mb-view-panel__field {
@@ -3445,5 +3546,32 @@ function pad(value: number): string {
 .mb-sender em {
   font-style: normal;
   color: var(--status-warning, #e6a23c);
+}
+
+/* 窄宽工具栏：只收标题与搜索，不缩放 36px 方形按钮；同步状态细条继续单行省略 */
+@media (max-width: 460px) {
+  .mb-toolbar {
+    gap: 4px;
+    padding: 0 8px;
+  }
+
+  .mb-title {
+    max-width: 56px;
+  }
+
+  .mb-search {
+    min-width: 72px;
+    padding: 0 6px;
+  }
+
+  .mb-sync-state {
+    margin-inline: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-row__check {
+    transition: none;
+  }
 }
 </style>

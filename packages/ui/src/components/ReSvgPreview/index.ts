@@ -6,4 +6,4 @@ import ReSvgPreview from "./index.vue";
 const plugin: Plugin = { install(app: App) { app.component("ReSvgPreview", ReSvgPreview); } };
 export { plugin as install };
 export default ReSvgPreview;
-export { sanitizeSvg, dangerousHits } from "./sanitize";
+export { sanitizeSvg, sanitizeSvgDom, dangerousHits } from "./sanitize";

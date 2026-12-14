@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
 | 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
-| 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`，原 24 处裸 `<button>` 已清） |
+| 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`；同轮 monitor 其余页面普通动作按钮继续收口，结构页签/分段控件保留原生按钮） |
 | 其余系统页（用户/菜单/字典/参数/公告等） | 未实测 | 待逐页浏览器复验后填依据；本轮未逐页真点 |
 
 ## 3. SPI 支持矩阵
@@ -27,6 +27,7 @@
 
 - ~~`RoleManage`/`MessageManage` 的 `el-button-group` 收敛~~（2026-12-14，证据：`rg "<el-button"` 在 `pages/system/src` 归零（`el-button-group` 已删）；`vue-tsc` 触及文件 0 新增错误）
 - ~~`ServerMonitor` 页头/卡片/JVM 弹窗 24 处裸 `<button>` 迁 `ReButton`~~（2026-12-14，证据：`rg "<button" ServerMonitor.vue` 归零；`layout="square" + icon + tip`，chip/primary 语义保留）
+- ~~monitor 子页普通动作裸按钮收口~~（2026-12-14，证据：`ServerDiagnosis`/`CacheMonitor`/`MonitorCardHost`/`MonitorCardCanvas`/`MonitorCardBoard`/`MonitorCardLibrary`/`CardBody`/`CustomDataCard`/`MonitorCardSettings` 的刷新、设置、移除、重试、去设置、组件目录、收起、复制、保存/取消已迁 `ReButton`；定向 `vue-tsc -p apps/vue-support-template-starter/tsconfig.json --noEmit` 无输出通过；monitor 目录剩余 15 处原生按钮均为页签导航、策略指标/流水线节点、分段选择等结构控件）
 
 ## 5. 任务：进行中
 
@@ -41,4 +42,4 @@
 - 关键类/入口：`src/views/RoleManage.vue`（权限树策略栏）、`src/views/MessageManage.vue`（模板富文本工具栏）、`src/views/monitor/ServerMonitor.vue`（监控大盘，SSE 实时数据）。
 - 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix。
 - 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处。
-- 最近一次大任务结论：2026-12-14 按钮面收敛完成（system 页 `<el-button`/裸 `<button>` 归零，`vue-tsc` 触及文件 0 新增错误；未做浏览器真点，见 §6）。
+- 最近一次大任务结论：2026-12-14 按钮面收敛完成（普通动作按钮统一 `ReButton`；页签导航、策略指标/流水线节点、分段选择等结构控件保留语义原生按钮；定向 `vue-tsc` 无输出通过；未做浏览器真点，见 §6）。

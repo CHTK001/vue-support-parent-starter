@@ -103,11 +103,21 @@
             </ReButton>
           </header>
           <div ref="railListRef" class="card-body tight" @scroll="onRailScroll">
-            <div v-for="s in pagedSessions" :key="s.sessionId" class="session">
+            <div
+              v-for="s in pagedSessions"
+              :key="s.sessionId"
+              class="session"
+              role="button"
+              tabindex="0"
+              :aria-label="`接入会话 ${s.sessionId}，${s.peerCount} 端`"
+              @click="onPickSession(s.sessionId)"
+              @keydown.enter.prevent="onPickSession(s.sessionId)"
+              @keydown.space.prevent="onPickSession(s.sessionId)"
+            >
               <i class="dot" :class="s.capturing ? 'ok' : 'idle'"></i>
               <span class="session-id mono">{{ s.sessionId }}</span>
               <span class="session-meta">{{ s.peerCount }} 端</span>
-              <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected" @click="onPickSession(s.sessionId)" />
+              <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected" @click.stop="onPickSession(s.sessionId)" />
             </div>
             <div v-if="!sessions.length && sessionLoading" class="empty-mini">加载中…</div>
             <div v-else-if="!sessions.length && sessionLoadError" class="empty-mini">会话列表加载失败，点「刷新」重试</div>
@@ -115,13 +125,15 @@
             <ReButton
               v-if="railHiddenCount > 0"
               class="rail-more"
+              layout="square"
               size="small"
               plain
               icon="ArrowDown"
+              :tip="`加载更多会话，还剩 ${railHiddenCount} 条`"
               :aria-label="`加载更多会话，还剩 ${railHiddenCount} 条`"
               @click="loadMoreRail"
             >
-              还有 {{ railHiddenCount }} 条 · 点击加载更多
+              还有 {{ railHiddenCount }} 条
             </ReButton>
           </div>
         </section>
@@ -542,7 +554,9 @@ import ReButton from '@repo/ui/re-button'
     // 后端加轨被 Chrome 丢弃 —— 表现为「已连接、DataChannel 通、但没有画面、video 宽高为 0」。
     rtc.addTransceiver('video', { direction: 'recvonly' })
 
+    const genEarly = connectGeneration
     rtc.ondatachannel = (e: RTCDataChannelEvent) => {
+      if (genEarly !== connectGeneration) return
       const ch = e.channel
       addLog('ok', `[channel] ${ch.readyState} → ${ch.label}`)
       ch.onopen = () => {
@@ -564,6 +578,7 @@ import ReButton from '@repo/ui/re-button'
     }
 
     rtc.ontrack = (e: RTCTrackEvent) => {
+      if (genEarly !== connectGeneration) return
       addLog('ok', `[media] remote track: ${e.track?.id} streams=${e.streams.length}`)
       const stream = e.streams[0] ?? new MediaStream([e.track])
       if (remoteStream.value) remoteStream.value.getTracks().forEach((t) => t.stop())
@@ -596,17 +611,23 @@ import ReButton from '@repo/ui/re-button'
         case 'failed':
           controls.connected = false
           controls.online = false
+          stopFpsMeter()
+          stopStatsMeter()
           setStatus('error', '连接失败')
           break
         case 'disconnected':
           controls.connected = false
           controls.online = false
+          stopFpsMeter()
+          stopStatsMeter()
           setStatus('warning', '连接已断开，正在自动重连')
           scheduleReconnect()
           break
         case 'closed':
           controls.connected = false
           controls.online = false
+          stopFpsMeter()
+          stopStatsMeter()
           setStatus('info', '连接已断开')
           break
       }
@@ -1008,6 +1029,14 @@ import ReButton from '@repo/ui/re-button'
       try { ws.close() } catch { /* 已关闭 */ }
       ws = null
     }
+    if (remoteStream.value) {
+      remoteStream.value.getTracks().forEach((t) => t.stop())
+      remoteStream.value = null
+    }
+    if (videoRef.value) {
+      videoRef.value.srcObject = null
+      videoRef.value.pause()
+    }
     controlChannel = null
     setStatus('warning', '连接中...')
     clearLog()
@@ -1043,12 +1072,14 @@ import ReButton from '@repo/ui/re-button'
       addLog('err', `[ws] signaling fail: ${String(e)}`)
       ElMessage.error('信令连接失败：请确认后端信令服务已运行且地址可达（当前地址 ' + form.wsUrl + '）')
       // 失败后必须落回可重试的状态，否则顶部胶囊会一直停在「连接中...」
-      if (ws) {
-        ws.onclose = null
-        ws.onerror = null
-        ws.onmessage = null
-        try { ws.close() } catch { /* 已关闭 */ }
-        ws = null
+      // 先取局部变量再判空：await 后 TS 会把模块变量窄化，直接判会剩 never
+      const failedWs: WebSocket | null = ws
+      if (failedWs) {
+        failedWs.onclose = null
+        failedWs.onerror = null
+        failedWs.onmessage = null
+        try { failedWs.close() } catch { /* 已关闭 */ }
+        if (ws === failedWs) ws = null
       }
       controls.connecting = false
       controls.connected = false
@@ -1580,11 +1611,6 @@ import ReButton from '@repo/ui/re-button'
     color: var(--c-text-3);
     cursor: help;
     line-height: 1;
-  }
-
-  .field :deep(.el-input__wrapper),
-  .field :deep(.rm-input-wrap) {
-    padding-right: 28px;
   }
 
   .rail-more {

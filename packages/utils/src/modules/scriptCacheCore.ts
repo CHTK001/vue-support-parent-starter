@@ -53,6 +53,8 @@ export interface ScriptCacheOptions {
 
 /** 脚本缓存表句柄（最小够用面，避免把 Dexie 的 Table 泛型大表泄漏给调用方） */
 export interface ScriptCacheStore {
+  /** 所属数据库名（失效广播与诊断用） */
+  dbName: string;
   get(key: string): Promise<CachedScript | undefined>;
   put(entry: CachedScript): Promise<unknown>;
   clear(): Promise<void>;
@@ -113,7 +115,9 @@ export function createScriptCacheStore(dbName: string): ScriptCacheStore | null 
       dbCache.set(dbName, db);
     }
     const table = db.table("scripts") as unknown as ScriptsTable;
+    listenInvalidation(dbName);
     return {
+      dbName,
       get: (key) => table.get(key),
       put: (entry) => table.put(entry),
       clear: () => table.clear(),
@@ -130,6 +134,38 @@ const memoryCache = new Map<string, CachedScript>();
 
 /** 同 URL 并发合并 */
 const inFlight = new Map<string, Promise<string>>();
+
+/** 跨上下文失效通道名（主线程与 Worker 共用同一库时，清理后通知彼此丢弃内存副本） */
+const INVALIDATE_CHANNEL = "koi-script-cache-invalidate";
+
+type ScriptCacheInvalidation = { dbName: string; key?: string };
+
+function broadcastInvalidation(dbName: string, key?: string): void {
+  try {
+    const channel = new BroadcastChannel(INVALIDATE_CHANNEL);
+    channel.postMessage({ dbName, key } satisfies ScriptCacheInvalidation);
+    channel.close();
+  } catch {
+    // BroadcastChannel 不可用时忽略：IndexedDB 仍是权威存储
+  }
+}
+
+const listeningDbs = new Set<string>();
+
+function listenInvalidation(dbName: string): void {
+  if (listeningDbs.has(dbName)) return;
+  listeningDbs.add(dbName);
+  try {
+    const channel = new BroadcastChannel(INVALIDATE_CHANNEL);
+    channel.onmessage = (event: MessageEvent<ScriptCacheInvalidation>) => {
+      if (event.data?.dbName !== dbName) return;
+      if (event.data.key) memoryCache.delete(event.data.key);
+      else memoryCache.clear();
+    };
+  } catch {
+    // 同上：不可用时静默降级
+  }
+}
 
 function cacheKey(url: string, version?: string): string {
   return `${version ?? ""}|${url}`;
@@ -172,13 +208,15 @@ async function readCache(
 }
 
 async function readAllCache(store: ScriptCacheStore | null): Promise<CachedScript[]> {
-  const fromMemory = [...memoryCache.values()];
-  if (fromMemory.length) return fromMemory;
-  if (!store) return [];
+  if (!store) return [...memoryCache.values()];
   try {
-    return await store.getAll();
+    const persisted = await store.getAll();
+    const merged = new Map<string, CachedScript>();
+    for (const entry of persisted) merged.set(entry.id, entry);
+    for (const entry of memoryCache.values()) merged.set(entry.id, entry);
+    return [...merged.values()];
   } catch {
-    return [];
+    return [...memoryCache.values()];
   }
 }
 
@@ -255,12 +293,22 @@ async function pruneScriptCache(
   await store.removeAll([...remove]);
 }
 
+/** 脚本缓存错误（完整性失败时带上下文，便于调用方区分离线与篡改） */
+export class ScriptCacheIntegrityError extends Error {
+  readonly cause?: unknown;
+  constructor(message: string, cause?: unknown) {
+    super(message);
+    this.name = "ScriptCacheIntegrityError";
+    this.cause = cause;
+  }
+}
+
 async function verifyIntegrity(code: string, integrity?: string): Promise<void> {
   if (!integrity) return;
   const actual = await sha256Hex(code);
   const expected = integrity.trim().toLowerCase().replace(/^sha256-/i, "");
   if (actual !== expected) {
-    throw new Error(
+    throw new ScriptCacheIntegrityError(
       `脚本完整性校验失败（期望 ${expected.slice(0, 12)}…，实际 ${actual.slice(0, 12)}…）`,
     );
   }
@@ -332,11 +380,13 @@ export async function getScriptCode(
       if (cached && allowStale) {
         // 传了 integrity 时旧缓存也要先过校验：校验不过的旧代码宁可抛错也不能执行
         let staleOk = true;
+        let staleError: unknown;
         if (integrity) {
           try {
             await verifyIntegrity(cached.code, integrity);
-          } catch {
+          } catch (e) {
             staleOk = false;
+            staleError = e;
           }
         }
         if (staleOk) {
@@ -345,6 +395,12 @@ export async function getScriptCode(
           );
           return cached.code;
         }
+        throw new ScriptCacheIntegrityError(
+          `脚本完整性校验失败且无法拉取新代码：${url}（拉取失败：${
+            error instanceof Error ? error.message : String(error)
+          }；缓存完整性：${staleError instanceof Error ? staleError.message : String(staleError ?? "")}）`,
+          error,
+        );
       }
       throw error;
     }
@@ -369,11 +425,15 @@ export async function clearScriptCache(
   try {
     if (!prefix) {
       await store.clear();
+      broadcastInvalidation(store.dbName);
       return;
     }
     const all = await store.getAll();
     const keys = all.filter((entry) => entry.url.startsWith(prefix)).map((entry) => entry.id);
-    if (keys.length) await store.removeAll(keys);
+    if (keys.length) {
+      await store.removeAll(keys);
+      for (const key of keys) broadcastInvalidation(store.dbName, key);
+    }
   } catch (error) {
     hooks?.debug?.(
       `清理脚本缓存失败：${error instanceof Error ? error.message : String(error)}`,
@@ -414,5 +474,6 @@ export async function removeScriptCache(
   const persisted = await readCache(key, store);
   if (!persisted && !inMemory) return false;
   await store.removeAll([key]);
+  broadcastInvalidation(store.dbName, key);
   return true;
 }

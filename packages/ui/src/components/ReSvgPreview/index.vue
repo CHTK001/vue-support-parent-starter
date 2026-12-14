@@ -14,6 +14,11 @@
 -->
 <template>
   <div class="re-svg-preview" :class="{ 'is-dark': isDark }">
+    <div v-if="status === 'ready' && sanitized" class="re-svg-preview__toolbar">
+      <ReButton layout="square" icon="CopyDocument" tip="复制 SVG 源码" aria-label="复制 SVG 源码" @click="copySvg" />
+      <ReButton layout="square" icon="Download" tip="下载 SVG 文件" aria-label="下载 SVG 文件" @click="downloadSvg" />
+      <ReButton layout="square" icon="ZoomIn" tip="放大预览" aria-label="放大预览" @click="zoomOpen = true" />
+    </div>
     <!-- 成功：沙箱 iframe -->
     <iframe
       v-if="status === 'ready' && frameSrcdoc"
@@ -48,12 +53,18 @@
 
     <!-- 源码只读（调试/审计） -->
     <pre v-if="showSource" class="re-svg-preview__source">{{ sanitized || props.svg }}</pre>
+
+    <ElDialog v-model="zoomOpen" :title="title" width="92%" top="4vh" destroy-on-close append-to-body>
+      <iframe v-if="zoomOpen && frameSrcdoc" :srcdoc="frameSrcdoc" class="re-svg-preview__frame re-svg-preview__frame--zoom"
+        :sandbox="sandboxAttr" :title="title" referrerpolicy="no-referrer" />
+    </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { sanitizeSvg } from "./sanitize";
+import { ElDialog } from "element-plus";
+import { sanitizeSvg, sanitizeSvgDom } from "./sanitize";
 import ReButton from "../ReButton/index";
 
 /**
@@ -108,14 +119,52 @@ const emit = defineEmits<{
   ready: [];
 }>();
 
-/** 净化后的 SVG；为空表示不可渲染 */
-const sanitized = computed(() => sanitizeSvg(props.svg));
+const zoomOpen = ref(false);
+
+/** 先删除式净化，再进 DOMPurify 复核；为空表示不可渲染 */
+const baseSanitized = computed(() => sanitizeSvg(props.svg));
+const sanitized = ref("");
+watch(
+  baseSanitized,
+  (value) => {
+    if (!value) {
+      sanitized.value = "";
+      return;
+    }
+    void sanitizeSvgDom(value).then((cleaned) => {
+      sanitized.value = cleaned;
+    });
+  },
+  { immediate: true },
+);
+
+async function copySvg(): Promise<void> {
+  if (!sanitized.value) return;
+  try {
+    await navigator.clipboard.writeText(sanitized.value);
+  } catch {
+    /* 剪贴板不可用时静默失败，不伪造成功提示 */
+  }
+}
+
+function downloadSvg(): void {
+  if (!sanitized.value) return;
+  const blob = new Blob([sanitized.value], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "qwen-svg.svg";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 /** 渲染状态 */
 const status = computed<"ready" | "loading" | "error" | "empty">(() => {
   if (props.loading) return "loading";
   if (props.error) return "error";
-  if (sanitized.value) return "ready";
+  if (baseSanitized.value) return "ready";
   // 有原始输入但净化后为空 = 不可用（截断/无 svg），不是“暂无”
   if (props.svg && props.svg.trim()) return "error";
   return "empty";
@@ -137,8 +186,9 @@ const sandboxAttr = computed(() => {
 
 /** 注入 iframe 的文档（只放净化后的 svg 本身，不拼宿主脚本） */
 const frameSrcdoc = computed(() => {
-  if (!sanitized.value) return "";
-  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:100%;height:100%}</style></head><body>${sanitized.value}</body></html>`;
+  const value = sanitized.value || baseSanitized.value;
+  if (!value) return "";
+  return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:100%;height:100%}</style></head><body>${value}</body></html>`;
 });
 
 /** 画布高度（数字按 px） */
@@ -189,11 +239,19 @@ onBeforeUnmount(() => darkObserver?.disconnect());
   --rsp-fg: var(--text-primary);
   --rsp-muted: var(--text-secondary);
 }
+.re-svg-preview__toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .re-svg-preview__frame {
   width: 100%;
   border: 1px solid var(--rsp-border);
   border-radius: 8px;
   background: transparent;
+}
+.re-svg-preview__frame--zoom {
+  height: 78vh;
 }
 .re-svg-preview__skeleton {
   border: 1px dashed var(--rsp-border);

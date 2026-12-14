@@ -20,6 +20,8 @@
 @use "./avatar-frame.scss";
 // 动画配置
 @use "./transition.scss";
+// 春节皮肤装饰套件（html.skin-spring-festival 才生效，默认皮肤零影响）
+@use "./skins/spring-festival.scss";
 
 /* 为webkit浏览器设置纵向和横向滚动条宽度和高度 */
 ::-webkit-scrollbar {

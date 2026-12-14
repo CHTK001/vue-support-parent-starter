@@ -1276,6 +1276,8 @@ async function loadHistory(options?: { silent?: boolean }): Promise<void> {
     history.value = [];
     historyTotal.value = 0;
     historyAppliedKeyword.value = "";
+    historyStats.value = null;
+    historyStatsStale.value = false;
     historyLoading.value = false;
     return;
   }
@@ -1305,6 +1307,7 @@ async function loadHistory(options?: { silent?: boolean }): Promise<void> {
     ) {
       history.value = page?.records ?? [];
       historyTotal.value = Number(page?.total ?? 0);
+      selectedHistoryRows.value = [];
     }
   } catch (e) {
     if (
@@ -1315,6 +1318,8 @@ async function loadHistory(options?: { silent?: boolean }): Promise<void> {
       historyError.value = `加载备份记录失败: ${errText(e)}`;
     }
   } finally {
+    // 统计带与历史同范围：历史落定后顺带刷新（筛选/排序不改变统计口径，静默失败只标过期）
+    void loadHistoryStats({ silent });
     // 只要仍是最后一次 loadHistory 请求就复位骨架：targetRequestId 变化代表目标已切换，
     // 由新的 loadTargetData 接管 loading；旧请求若因版本不一致而不复位，会让骨架永久卡住
     // （实测 historyLoading 停在 true，表格一直不渲染）。静默刷新从未置真，不参与复位。
@@ -1700,7 +1705,7 @@ async function enqueueBackup(): Promise<void> {
   }
   starting.value = true;
   try {
-    await enqueueDatabaseBackup({
+    const taskId = await enqueueDatabaseBackup({
       datasourceId: selectedDatasourceId.value,
       tables: submitTables.value,
       includeData: scopeMode.value === "full",
@@ -1709,7 +1714,7 @@ async function enqueueBackup(): Promise<void> {
       resumeMode: resumeMode.value,
     });
     if (!viewAlive) return;
-    message.success(`已加入备份队列（${scopeText.value} · ${resumeMode.value === "RESUME" ? "按表续跑" : "整任务重跑"}）`);
+    message.success(`已加入备份队列${taskId != null ? ` #${taskId}` : ""}（${scopeText.value} · ${resumeMode.value === "RESUME" ? "按表续跑" : "整任务重跑"}）`);
     // 队列任务由后台唤醒立即开跑；先刷新一次以便徽标与抽屉立刻反映新任务
     await Promise.all([loadQueue(), loadHistory({ silent: true })]);
   } catch (e) {
@@ -2404,19 +2409,52 @@ onBeforeUnmount(() => {
               </ReBadge>
             </div>
           </div>
-          <!-- 历史工具条：状态筛选/排序（当前页内）+ 服务端关键字检索 + 批量清理 + CSV 导出
+          <!-- 历史统计带：同范围聚合（总数/成功率/大小/最近失败）；取数失败保留上次读数并标过期 -->
+          <div
+            v-if="!historyLoading && !historyError && configReady"
+            class="dbb-stats"
+            :class="{ 'dbb-stats--warn': historyStatsWarn, 'dbb-stats--stale': historyStatsStale }"
+            role="status"
+            aria-label="备份历史统计"
+          >
+            <template v-if="historyStats">
+              <span class="dbb-stats__item">共 <b>{{ historyStats.total }}</b> 条</span>
+              <span class="dbb-stats__item">成功 <b>{{ historyStats.success }}</b> · 失败 <b>{{ historyStats.failure }}</b></span>
+              <span class="dbb-stats__item">成功率 <b>{{ historyStatsRateText }}</b></span>
+              <span class="dbb-stats__item">产物总量 <b>{{ formatBytes(historyStats.totalBytes) }}</b></span>
+              <span v-if="historyStats.lastFailureAt" class="dbb-stats__item dbb-stats__fail" :title="historyStats.lastFailureMsg || ''">
+                最近失败 {{ formatDateTime(historyStats.lastFailureAt) }}
+              </span>
+              <span v-else-if="historyStats.total > 0" class="dbb-stats__item">暂无失败</span>
+              <span v-if="historyStatsStale" class="dbb-stats__stale">统计已过期，点「重新加载」刷新</span>
+            </template>
+            <template v-else>
+              <span class="dbb-stats__item">{{ historyStatsLoading ? "统计加载中…" : "统计暂无数据" }}</span>
+            </template>
+          </div>
+          <!-- 历史工具条：状态/范围/内容筛选 + 排序（服务端）+ 关键字检索 + 批量动作 + 清理/导出
                检索无命中时 history/total 都为 0，但工具条必须保留（否则用户无法清空关键字恢复，
                只能刷新页面）；有失效记录时也保留（此时才能点「清理失效记录」） -->
           <div
             v-if="!historyLoading && !historyError && (history.length || historyTotal || historyKeyword.trim() || historyAppliedKeyword || unavailableCount > 0)"
             class="dbb-toolbar"
           >
-            <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选">
+            <el-select v-model="filterStatus" class="dbb-toolbar__select" size="small" aria-label="按备份状态筛选" @change="onHistoryFilterChange">
               <ReOption label="全部状态" value="all" />
               <ReOption label="仅成功" value="success" />
               <ReOption label="仅失败" value="failure" />
             </el-select>
-            <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small" aria-label="备份记录排序">
+            <el-select v-model="filterScope" class="dbb-toolbar__select" size="small" aria-label="按备份范围筛选" @change="onHistoryFilterChange">
+              <ReOption label="全部范围" value="all" />
+              <ReOption label="整库" value="database" />
+              <ReOption label="选表" value="table" />
+            </el-select>
+            <el-select v-model="filterIncludeData" class="dbb-toolbar__select" size="small" aria-label="按导出内容筛选" @change="onHistoryFilterChange">
+              <ReOption label="全部内容" value="all" />
+              <ReOption label="结构+数据" value="data" />
+              <ReOption label="仅结构" value="schema" />
+            </el-select>
+            <el-select v-model="filterOrder" class="dbb-toolbar__select" size="small" aria-label="备份记录排序" @change="onHistoryFilterChange">
               <ReOption label="最新优先" value="timeDesc" />
               <ReOption label="最久优先" value="timeAsc" />
               <ReOption label="耗时最长" value="costDesc" />
@@ -2430,6 +2468,24 @@ onBeforeUnmount(() => {
               @clear="applyHistorySearch"
             />
             <ReButton icon="Search" @click="applyHistorySearch">搜索</ReButton>
+            <ReButton
+              icon="CircleCheck"
+              type="primary"
+              plain
+              :loading="batchBusy"
+              :disabled="!batchVerifiableRows.length"
+              :tip="!selectedHistoryRows.length ? '先勾选要校验的行' : batchVerifiableRows.length ? `校验已选 ${batchVerifiableRows.length} 条产物（SHA-256）` : '已选行产物均已不存在，无法校验'"
+              @click="batchVerify"
+            >批量校验<template v-if="selectedHistoryRows.length">（{{ selectedHistoryRows.length }}）</template></ReButton>
+            <ReButton
+              icon="Delete"
+              type="danger"
+              plain
+              :loading="batchBusy"
+              :disabled="!batchDeletableRows.length"
+              :tip="!selectedHistoryRows.length ? '先勾选要删除的行' : `删除已选 ${batchDeletableRows.length} 条产物文件`"
+              @click="batchDelete"
+            >批量删除<template v-if="selectedHistoryRows.length">（{{ selectedHistoryRows.length }}）</template></ReButton>
             <ReButton
               icon="Delete"
               type="danger"
@@ -2470,6 +2526,10 @@ onBeforeUnmount(() => {
             :columns="[
               { prop: 'success', label: '状态', width: 90, slot: 'success' },
               { prop: 'dbName', label: '数据库', width: 140 },
+              { prop: 'backupScope', label: '范围', width: 110, slot: 'scope' },
+              { prop: 'includeData', label: '导出内容', width: 110, slot: 'includeData' },
+              { prop: 'trigger', label: '触发', width: 80, slot: 'trigger' },
+              { prop: 'operator', label: '操作人', width: 90, slot: 'operator' },
               { prop: 'backupPath', label: '备份目录', minWidth: 220, slot: 'backupPath' },
               { prop: 'fileCount', label: '文件数', width: 90 },
               { prop: 'totalSizeBytes', label: '大小', width: 110, slot: 'size' },
@@ -2481,13 +2541,28 @@ onBeforeUnmount(() => {
             size="default"
             :border="false"
             :stripe="false"
+            row-key="id"
+            :config="{ selection: { enable: true, dragSelect: false } }"
             table-id="db-backup-history"
             class="dbb-table"
+            @selection-change="onHistorySelectionChange"
           >
             <template #col-success="{ row }">
               <ReTag size="small" :type="isSuccess(row) ? 'success' : 'danger'" effect="plain">
                 {{ isSuccess(row) ? "成功" : "失败" }}
               </ReTag>
+            </template>
+            <template #col-scope="{ row }">
+              <span>{{ rowScopeText(row) }}</span>
+            </template>
+            <template #col-includeData="{ row }">
+              <span>{{ rowIncludeText(row) }}</span>
+            </template>
+            <template #col-trigger="{ row }">
+              <ReTag size="small" effect="plain" :type="rowTriggerText(row) === '队列' ? 'info' : 'primary'">{{ rowTriggerText(row) }}</ReTag>
+            </template>
+            <template #col-operator="{ row }">
+              <span>{{ row.operator || "—" }}</span>
             </template>
             <template #col-backupPath="{ row }">
               <span

@@ -228,6 +228,7 @@ async function exportCsv(): Promise<void> {
 
 onMounted(() => {
   void (async () => {
+    restoreFiltersFromUrl();
     await loadOverview();
     await loadShards();
     loading.value = true;

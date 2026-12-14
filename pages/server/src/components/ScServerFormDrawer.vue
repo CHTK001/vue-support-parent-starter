@@ -75,6 +75,9 @@ const COM_PROXY_FIELDS: ProtocolField[] = [
 ];
 const MODBUS_FIELDS: ProtocolField[] = [
   { name: 'unitId', label: '从站地址', type: 'number', placeholder: '1', defaultValue: '1' },
+];
+const MODBUS_TCP_FIELDS: ProtocolField[] = [
+  ...MODBUS_FIELDS,
   { name: 'poolSize', label: '连接线程数', type: 'number', placeholder: '8', defaultValue: '8' },
 ];
 const currentProtocol = computed(() => props.protocols.find(p => p.alias === form.value.protocol));
@@ -86,10 +89,17 @@ const protocolFields = computed(() => {
   if (form.value.protocol === 'room') fields.push(...ROOM_FIELDS);
   if (form.value.protocol === 'com') fields.push(...COM_FIELDS);
   if (form.value.protocol === 'com-proxy') fields.push(...COM_PROXY_FIELDS);
-  if (['modbus', 'modbus-tcp'].includes(form.value.protocol)) fields.push(...MODBUS_FIELDS);
+  if (['modbus', 'modbus-tcp'].includes(form.value.protocol)) fields.push(...MODBUS_TCP_FIELDS);
+  else if (form.value.protocol === 'modbus-udp') fields.push(...MODBUS_FIELDS);
   if (['http', 'https', 'http2'].includes(form.value.protocol)) fields.push(...COMMON_FIELDS);
   for (const p of currentProtocol.value?.params ?? []) {
-    if (!fields.some(f => f.name === p.name)) fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options, defaultValue: p.defaultValue });
+    const existing = fields.find(f => f.name === p.name);
+    if (existing) {
+      if (!existing.placeholder && p.desc) existing.placeholder = p.desc;
+      if ((existing.defaultValue == null || existing.defaultValue === '') && p.defaultValue) existing.defaultValue = p.defaultValue;
+    } else {
+      fields.push({ name: p.name, label: p.name, type: p.type ?? 'string', placeholder: p.desc, options: p.options, defaultValue: p.defaultValue });
+    }
   }
   return fields;
 });
@@ -97,10 +107,17 @@ const engineOptions = computed(() => {
   const meta = currentProtocol.value;
   return (meta?.engines?.length ? meta.engines : [meta?.defaultEngine || 'jdk']).map(value => ({ label: value, value }));
 });
-const protocolOptions = computed(() => props.protocols.map((protocol: ProtocolMeta) => ({
-  label: `${protocol.alias}${protocol.spi ? '（SPI）' : ''} - ${protocol.desc}`,
-  value: protocol.alias,
-})));
+const protocolOptions = computed(() => props.protocols.map((protocol: ProtocolMeta) => {
+  const hints = [
+    ...(protocol.defaultPort ? [`默认端口 ${protocol.defaultPort}`] : []),
+    ...(protocol.requiresBackend ? ['需填后端地址'] : []),
+    ...(protocol.defaultEngine ? [`引擎 ${protocol.defaultEngine}`] : []),
+  ];
+  return {
+    label: `${protocol.alias}${protocol.spi ? '（SPI）' : ''} - ${protocol.desc}${hints.length ? ` · ${hints.join(' · ')}` : ''}`,
+    value: protocol.alias,
+  };
+}));
 
 function optionItems(field: ProtocolField): Array<{ label: string; value: string }> {
   return (field.options ?? []).map((value: string) => ({ label: value, value }));

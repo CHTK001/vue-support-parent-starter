@@ -54,6 +54,11 @@ const props = withDefaults(
      * 不开启时层级仍由 Element Plus 自动分配，与开启前完全一致。
      */
     windowFront?: boolean;
+    /**
+     * 宽度记忆 key：传了才把当前 size 落 `localStorage`（`koi-drawer-window:<key>`），
+     * 下次打开按记忆宽度显示（仍按视口钳制）。贴边语义下只记宽度，不记位置。
+     */
+    windowStorageKey?: string;
   }>(),
   {
     title: "ReDrawer",
@@ -78,6 +83,7 @@ const props = withDefaults(
     showMaximize: false,
     maximize: false,
     windowFront: false,
+    windowStorageKey: "",
   },
 );
 
@@ -100,6 +106,36 @@ const {
   dockCount,
   restoreAllDocks,
 } = useKoiWindowShell(visible, undefined, () => props.maximize);
+
+/** 记忆抽屉宽度：传了 windowStorageKey 才把当前 size 落盘（key 前缀 koi-drawer-window:） */
+const windowStoreKey = computed(() => (props.windowStorageKey ? `koi-drawer-window:${props.windowStorageKey}` : ""));
+
+const storedDrawerSize = ref<number | null>(null);
+
+function readStoredDrawerSize(): void {
+  if (!windowStoreKey.value) return;
+  try {
+    const raw = localStorage.getItem(windowStoreKey.value);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as { size?: unknown };
+    if (typeof parsed?.size === "number" && parsed.size > 0) storedDrawerSize.value = parsed.size;
+  } catch {
+    /* 脏数据当没存过 */
+  }
+}
+
+function saveStoredDrawerSize(): void {
+  if (!windowStoreKey.value) return;
+  try {
+    localStorage.setItem(windowStoreKey.value, JSON.stringify({ size: storedDrawerSize.value ?? parseFloat(String(props.size)) }));
+  } catch {
+    /* 隐私模式 / 配额满 */
+  }
+}
+
+watch(visible, (open) => {
+  if (open) readStoredDrawerSize();
+}, { immediate: true });
 
 /** 多实例置顶：开启后才由本抽屉管理层级 */
 const front = createKoiWindowFront();
@@ -139,7 +175,21 @@ const baseDrawerSize = computed(() => {
   return props.size;
 });
 
-const mergedDrawerSize = computed(() => (windowFullscreen.value ? "100%" : baseDrawerSize.value));
+const mergedDrawerSize = computed(() => {
+  if (windowFullscreen.value) return "100%";
+  // 记忆宽度优先（与 props.size 同口径 clamp）；未存过就用 prop
+  const stored = storedDrawerSize.value;
+  if (stored === null) return baseDrawerSize.value;
+  const isHorizontal = props.direction === "ltr" || props.direction === "rtl";
+  if (isHorizontal) {
+    if (windowWidth.value < 600) return "86%";
+    if (stored > windowWidth.value) return "86%";
+    if (stored > windowWidth.value * 0.9) return "90%";
+  } else if (windowWidth.value < 600) {
+    return "60%";
+  }
+  return `${stored}`;
+});
 
 /**
  * 点击抽屉即抬到最前（仅开启 windowFront 时生效）。

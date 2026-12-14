@@ -112,17 +112,29 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
   const registeredLoaded = ref(false)
   /** 已配置但当前不在注册清单里的模型 id 列表（含未匹配上的字段） */
   const unregisteredConfigured = ref<string[]>([])
+  /** 合并视图读取是否失败：失败时保留上次真值并显式标记，不把瞬断渲成未配置/0 条 */
+  const loadError = ref(false)
   const loaded = ref(false)
   let inflight: Promise<void> | null = null
 
   async function fetchMerged(group: string): Promise<MergedSettingItem[]> {
     const tk = getAccessToken()
-    const r = await fetch(`/v2/settings/${group}/merged`, {
-      headers: { 'x-oauth-token': tk || '' },
-    })
-    const j = await r.json()
-    const items = (j?.data?.data || j?.data || []) as MergedSettingItem[]
-    return Array.isArray(items) ? items : []
+    let lastError: unknown = null
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`/v2/settings/${group}/merged`, {
+          headers: { 'x-oauth-token': tk || '' },
+        })
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        const j = await r.json()
+        const items = (j?.data?.data || j?.data || []) as MergedSettingItem[]
+        return Array.isArray(items) ? items : []
+      } catch (e) {
+        lastError = e
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)))
+      }
+    }
+    throw lastError ?? new Error(`合并视图读取失败: ${group}`)
   }
 
   /** 拉取 /api/providers，收集当前注册且可用的模型 id（providerId:modelName）。 */

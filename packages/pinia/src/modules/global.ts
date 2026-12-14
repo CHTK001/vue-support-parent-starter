@@ -56,6 +56,11 @@ const globalStore = defineStore("global", {
       isDark: false,
       /** 主题模式：light=明亮 / dark=黑暗 / auto=跟随系统 */
       themeMode: "light",
+      /**
+       * 主题皮肤（与明暗正交的节日/季节装饰层）：default=默认皮肤（零装饰，默认激活）/
+       * spring-festival=春节皮肤。皮肤只叠装饰与强调色，不改变 light/dark/auto 解析结果。
+       */
+      themeSkin: "default" as "default" | "spring-festival",
       dimension: "default",
       maximize: false,
       language: "zh",

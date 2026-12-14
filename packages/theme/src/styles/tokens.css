@@ -51,6 +51,19 @@
   --text-tertiary: #6b7280;
   /* 反色文字：白字（品牌渐变底 / 徽标 / 头像） */
   --text-inverse: #ffffff;
+
+  /* 季节皮肤装饰层（--season-*）：与明暗正交，默认值即默认皮肤的零装饰语义，
+     春节皮肤在 html.skin-spring-festival 下偏移本组值（见 skins/spring-festival.scss）。
+     业务页只引用本组令牌，不得在页面私设色值。 */
+  --season-accent: var(--brand-500);
+  --season-accent-strong: var(--brand-600);
+  --season-accent-soft: var(--brand-50);
+  --season-gold: var(--brand-400);
+  --season-paper: var(--bg-page);
+  --season-tile-fill: var(--bg-container);
+  --season-tile-edge: var(--border-default);
+  --season-deco-opacity: 0;
+  --season-blossom: var(--critter-cheek);
   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
   --text-on-warning: #1f2430;
 

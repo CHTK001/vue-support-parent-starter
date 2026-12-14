@@ -535,6 +535,38 @@ const filteredTraces = computed<LoggerTraceSummary[]>(() => {
   return list;
 });
 
+/** 耗时条最大值：当前过滤链路中的最大耗时（毫秒），无数据时回落当前链路耗时 */
+const maxTraceDurationMs = computed(() => {
+  const values = filteredTraces.value.map((item) => Number(item.durationMs ?? 0)).filter((value) => Number.isFinite(value) && value > 0);
+  if (values.length > 0) return Math.max(...values);
+  return Number(summary.value?.durationMs ?? 0) || 0;
+});
+
+const summaryDurationPct = computed(() => {
+  const max = maxTraceDurationMs.value;
+  const current = Number(summary.value?.durationMs ?? 0);
+  if (!max || !Number.isFinite(current) || current <= 0) return 0;
+  return Math.min(100, Math.max(0, (current / max) * 100));
+});
+
+/** 耗时条开关：默认开启，localStorage 持久化，关闭时整行不渲染。 */
+const durationBarEnabled = ref(true);
+const DURATION_BAR_KEY = "logger:trace:duration-bar";
+try {
+  const saved = localStorage.getItem(DURATION_BAR_KEY);
+  if (saved === "off") durationBarEnabled.value = false;
+  else if (saved === "on") durationBarEnabled.value = true;
+} catch {
+  // localStorage 不可用时保持默认开启
+}
+watch(durationBarEnabled, (value) => {
+  try {
+    localStorage.setItem(DURATION_BAR_KEY, value ? "on" : "off");
+  } catch {
+    // 隐私模式等场景下静默忽略
+  }
+});
+
 /** 链路来源徽标文案（列表行与详情头共用） */
 function providerLabel(provider?: string): string {
   const value = String(provider ?? "").toLowerCase();
@@ -1047,6 +1079,15 @@ onMounted(async () => {
                 <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
                 <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
                 <span class="meta-badge">{{ formatDuration(tn(node).durationMs) }}</span>
+                <span
+                  v-if="durationBarEnabled && maxTraceDurationMs > 0"
+                  class="trace-row-duration"
+                  :title="`耗时 ${formatDuration(tn(node).durationMs)} / 最大 ${formatDuration(maxTraceDurationMs)}`"
+                >
+                  <span class="trace-row-duration-track">
+                    <span class="trace-row-duration-fill" :style="{ width: `${Math.min(100, (Number(tn(node).durationMs ?? 0) / maxTraceDurationMs) * 100)}%` }" />
+                  </span>
+                </span>
               </span>
               <span class="trace-time">{{ formatTs(tn(node).firstTs, true) }} ~ {{ formatTs(tn(node).lastTs, true) }}</span>
               <span
@@ -1077,6 +1118,27 @@ onMounted(async () => {
           <div><strong>{{ formatDuration(summary.durationMs) }}</strong><span>{{ durationLabel }}</span></div>
           <div><strong>{{ summary.count ?? 0 }}</strong><span>日志事件</span></div>
           <div :class="{ 'has-errors': Number(summary.errorCount) > 0 }"><strong>{{ summary.errorCount ?? 0 }}</strong><span>错误事件</span></div>
+        </div>
+        <div class="trace-duration-row">
+          <span class="trace-duration-label">耗时对比</span>
+          <span class="trace-duration-switch">
+            <ReSwitch v-model="durationBarEnabled" size="small" aria-label="显示耗时进度条" />
+            <span>{{ durationBarEnabled ? "开启" : "关闭" }}</span>
+          </span>
+        </div>
+        <div v-if="durationBarEnabled" class="trace-duration-bar-row">
+          <div
+            class="trace-duration-track"
+            role="progressbar"
+            :aria-valuemin="0"
+            :aria-valuemax="100"
+            :aria-valuenow="Math.round(summaryDurationPct)"
+            :aria-label="`当前链路耗时 ${formatDuration(summary.durationMs)}，占最大耗时 ${formatDuration(maxTraceDurationMs)} 的 ${summaryDurationPct.toFixed(1)}%`"
+            :title="`当前 ${formatDuration(summary.durationMs)} / 最大 ${formatDuration(maxTraceDurationMs)}（${summaryDurationPct.toFixed(1)}%）`"
+          >
+            <span class="trace-duration-fill" :style="{ width: `${summaryDurationPct}%` }" />
+          </div>
+          <span class="trace-duration-meta">{{ formatDuration(summary.durationMs) }} / 最大 {{ formatDuration(maxTraceDurationMs) }} · {{ summaryDurationPct.toFixed(1) }}%</span>
         </div>
         <div class="trace-summary-meta">
           <span>来源 {{ providerLabel(summary.traceProvider) }}</span>
@@ -1808,6 +1870,80 @@ onMounted(async () => {
 
 .trace-summary-meta time {
   font-family: var(--font-mono);
+}
+
+.trace-duration-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.trace-duration-label {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.trace-duration-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.trace-duration-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.trace-duration-track {
+  flex: 1;
+  min-width: 0;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-fill);
+}
+
+.trace-duration-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500);
+  transition: width var(--duration-normal) var(--ease-out);
+}
+
+.trace-duration-meta {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.trace-row-duration {
+  display: inline-flex;
+  align-items: center;
+  width: 72px;
+  flex: none;
+}
+
+.trace-row-duration-track {
+  display: block;
+  width: 100%;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--bg-fill);
+}
+
+.trace-row-duration-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand-500);
 }
 
 .trace-summary-source {

@@ -34,6 +34,9 @@ import {
   getScriptCode as getScriptCodeCore,
   listScriptCache as listScriptCacheCore,
   removeScriptCache as removeScriptCacheCore,
+  DEFAULT_SCRIPT_MAX_BYTES,
+  DEFAULT_SCRIPT_MAX_ENTRIES,
+  ScriptCacheIntegrityError,
   type CachedScript,
   type ScriptCacheHooks,
   type ScriptCacheOptions,
@@ -41,6 +44,11 @@ import {
   type ScriptCacheStore,
 } from "./scriptCacheCore";
 
+export {
+  DEFAULT_SCRIPT_MAX_BYTES,
+  DEFAULT_SCRIPT_MAX_ENTRIES,
+  ScriptCacheIntegrityError,
+};
 export type { CachedScript, ScriptCacheOptions, ScriptCacheStats, ScriptCacheStore };
 
 /** 默认 TTL：7 天 */

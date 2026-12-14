@@ -381,8 +381,12 @@ function onMapPointer(event: PointerEvent): void {
   // 窗口中点对齐点击点会让贴边点击差半屏，必须按比例贴边。
   dragOffset = y - mapWindow.value.y;
   dragging.value = true;
-  const maxScroll = Math.max(0, rows.value.length * props.lineHeight - (scrollEl.value?.clientHeight || 0));
-  scrollToMapY(ratio * maxScroll / (props.lineHeight * rows.value.length || 1) * (props.lineHeight * rows.value.length));
+  const contentH = rows.value.length * props.lineHeight;
+  const maxScroll = Math.max(0, contentH - (scrollEl.value?.clientHeight || 0));
+  // scrollToMapY 内部再按 map 比例换算一次，这里直接给它目标 scrollTop 对应的 map Y，
+  // 两处比例相乘会双算一层缩略图比例（顶部点击落到中段即源于此）。
+  const mapScale = mapTotalH.value > 0 ? contentH / mapTotalH.value : 1;
+  scrollToMapY((ratio * maxScroll) / (mapScale || 1));
 }
 
 function onMapMove(event: PointerEvent): void {
