@@ -40,6 +40,8 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReSelect from "@repo/ui/re-select";
 import ReSegmented from "@repo/ui/re-segmented";
 import BackupHistoryTable from "./BackupHistoryTable.vue";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import DatasourceOperLogPanel from "../../metrics/DatasourceOperLogPanel.vue";
 import { fetchDataSources, fetchDatasourceTableInfos } from "../../api";
 import type { CollectTable } from "../../api";
@@ -1530,6 +1532,34 @@ function queueScope(task: BackupQueueItem["task"]): string {
   return task.taskIncludeData === 0 ? `${scope} · 仅结构` : scope;
 }
 
+/** ReTable 统一宽类型入口（补 taskId 供 row-key 与列插槽使用，与原 el-table 同一份队列数据） */
+const queueRows = computed<Array<Record<string, unknown>>>(
+  () => queue.value.map((row) => ({ ...(row as unknown as Record<string, unknown>), taskId: row.task.id })) as unknown as Array<Record<string, unknown>>
+);
+const retryQueueRows = computed<Array<Record<string, unknown>>>(
+  () => retryQueue.value.map((row) => ({ ...(row as unknown as Record<string, unknown>), taskId: row.task.id })) as unknown as Array<Record<string, unknown>>
+);
+
+/** 队列列定义与原 el-table 逐列对齐（# 列展示任务 table.id） */
+const queueColumns: ReTableColumn[] = [
+  { prop: "taskId", label: "#", slot: "taskId", width: 64 },
+  { prop: "taskStatus", label: "状态", slot: "taskStatus", width: 96 },
+  { prop: "scope", label: "范围", slot: "scope", minWidth: 150 },
+  { prop: "progress", label: "进度", slot: "progress", width: 120 },
+  { prop: "resumeMode", label: "恢复策略", slot: "resumeMode", width: 110 },
+  { prop: "actions", label: "操作", slot: "actions", width: 150 },
+];
+
+/** 最近失败/取消队列列定义与原 el-table 逐列对齐 */
+const retryQueueColumns: ReTableColumn[] = [
+  { prop: "taskId", label: "#", slot: "taskId", width: 64 },
+  { prop: "taskStatus", label: "状态", slot: "taskStatus", width: 96 },
+  { prop: "scope", label: "范围", slot: "scope", minWidth: 130 },
+  { prop: "progress", label: "进度", slot: "progress", width: 110 },
+  { prop: "taskError", label: "错误", slot: "taskError", minWidth: 160 },
+  { prop: "actions", label: "操作", slot: "actions", width: 76, align: "center" },
+];
+
 /** 排队中 / 进行中的任务数：队列图标入口的徽标，0 时隐藏 */
 const activeQueueCount = computed(
   () => queue.value.filter((row) => row.task.taskStatus === "PENDING" || row.task.taskStatus === "RUNNING").length,
@@ -2950,73 +2980,77 @@ onBeforeUnmount(() => {
             <span class="dbb-muted dbb-queue-panel__hint">{{ queueSettingsText }}</span>
           </div>
         </div>
-        <el-table :data="queue" size="small" empty-text="队列为空（没有未开始或进行中的任务）" class="dbb-queue-table">
-          <el-table-column label="#" width="64">
-            <template #default="{ row }">{{ row.task.id }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="96">
-            <template #default="{ row }">
-              <ReTag size="small" :type="queueStatusType(row.task.taskStatus)">{{ queueStatusText(row.task.taskStatus) }}</ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column label="范围" min-width="150">
-            <template #default="{ row }">{{ queueScope(row.task) }}</template>
-          </el-table-column>
-          <el-table-column label="进度" width="120">
-            <template #default="{ row }">
-              {{ row.done }}/{{ row.total }}
-              <span v-if="row.failed" class="dbb-error">（失败 {{ row.failed }}）</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="恢复策略" width="110">
-            <template #default="{ row }">{{ row.task.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑" }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="200">
-            <template #default="{ row }">
-              <ReButton v-if="row.done > 0" size="small" @click="mergeQueueTask(row.task)">合并恢复</ReButton>
-              <ReButton v-if="row.task.taskStatus === 'PENDING'" size="small" @click="cancelQueueTask(row.task.id)">取消</ReButton>
-              <span v-if="row.task.taskStatus === 'RUNNING'" class="dbb-muted">进行中…</span>
-            </template>
-          </el-table-column>
-        </el-table>
+        <ReTable
+          :data="queueRows"
+          :columns="queueColumns"
+          :loading="queueLoading"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 360 }"
+          :settings="{ size: 'small' }"
+          row-key="taskId"
+          class="dbb-queue-table"
+          table-id="database-backup-queue"
+          empty-text="队列为空（没有未开始或进行中的任务）"
+        >
+          <template #col-taskId="{ row }">{{ (row as unknown as BackupQueueItem).task.id }}</template>
+          <template #col-taskStatus="{ row }">
+            <ReTag size="small" :type="queueStatusType((row as unknown as BackupQueueItem).task.taskStatus)">{{ queueStatusText((row as unknown as BackupQueueItem).task.taskStatus) }}</ReTag>
+          </template>
+          <template #col-scope="{ row }">{{ queueScope((row as unknown as BackupQueueItem).task) }}</template>
+          <template #col-progress="{ row }">
+            {{ (row as unknown as BackupQueueItem).done }}/{{ (row as unknown as BackupQueueItem).total }}
+            <span v-if="(row as unknown as BackupQueueItem).failed" class="dbb-error">（失败 {{ (row as unknown as BackupQueueItem).failed }}）</span>
+          </template>
+          <template #col-resumeMode="{ row }">{{ (row as unknown as BackupQueueItem).task.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑" }}</template>
+          <template #col-actions="{ row }">
+            <ReButton v-if="(row as unknown as BackupQueueItem).done > 0" layout="square" type="primary" icon="MergeCellsHorizontal" tip="合并恢复" aria-label="合并恢复" @click="mergeQueueTask((row as unknown as BackupQueueItem).task)" />
+            <ReButton v-if="(row as unknown as BackupQueueItem).task.taskStatus === 'PENDING'" layout="square" type="danger" icon="Delete" tip="取消任务" aria-label="取消任务" @click="cancelQueueTask((row as unknown as BackupQueueItem).task.id)" />
+            <span v-if="(row as unknown as BackupQueueItem).task.taskStatus === 'RUNNING'" class="dbb-muted">进行中…</span>
+          </template>
+        </ReTable>
 
         <!-- 失败 / 取消的任务已退出队列视图，只留一条备份记录；这里单独列出并给出重试入口，
              否则用户找不到「重试」，只能整条重来。 -->
         <div v-if="retryQueue.length" class="dbb-queue-panel__retry">
           <p class="dbb-queue-panel__sub">最近失败 / 已取消（{{ retryQueue.length }}）· 可重试，按任务自身的续跑或重跑策略重置</p>
-          <el-table :data="retryQueue" size="small" class="dbb-queue-table dbb-queue-table--retry">
-            <el-table-column label="#" width="64">
-              <template #default="{ row }">{{ row.task.id }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="96">
-              <template #default="{ row }">
-                <ReTag size="small" type="danger" effect="plain">{{ queueStatusText(row.task.taskStatus) }}</ReTag>
-              </template>
-            </el-table-column>
-            <el-table-column label="范围" min-width="130">
-              <template #default="{ row }">{{ queueScope(row.task) }}</template>
-            </el-table-column>
-            <el-table-column label="进度" width="110">
-              <template #default="{ row }">{{ row.done }}/{{ row.total }}</template>
-            </el-table-column>
-            <el-table-column label="错误" min-width="160">
-              <template #default="{ row }">
-                <span v-if="row.task.taskError" class="dbb-error dbb-error--cell" :title="row.task.taskError">{{ row.task.taskError }}</span>
-                <span v-else class="dbb-dash">—</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="110">
-              <template #default="{ row }">
-                <ReButton
-                  size="small"
-                  type="primary"
-                  icon="RefreshRight"
-                  :loading="retryingTaskId === row.task.id"
-                  @click="retryQueueTask(row.task.id)"
-                >重试</ReButton>
-              </template>
-            </el-table-column>
-          </el-table>
+          <ReTable
+            :data="retryQueueRows"
+            :columns="retryQueueColumns"
+            :loading="queueLoading"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 300 }"
+            :settings="{ size: 'small' }"
+            row-key="taskId"
+            class="dbb-queue-table dbb-queue-table--retry"
+            table-id="database-backup-retry-queue"
+            empty-text="暂无失败或已取消任务"
+          >
+            <template #col-taskId="{ row }">{{ (row as unknown as BackupQueueItem).task.id }}</template>
+            <template #col-taskStatus="{ row }">
+              <ReTag size="small" type="danger" effect="plain">{{ queueStatusText((row as unknown as BackupQueueItem).task.taskStatus) }}</ReTag>
+            </template>
+            <template #col-scope="{ row }">{{ queueScope((row as unknown as BackupQueueItem).task) }}</template>
+            <template #col-progress="{ row }">{{ (row as unknown as BackupQueueItem).done }}/{{ (row as unknown as BackupQueueItem).total }}</template>
+            <template #col-taskError="{ row }">
+              <span v-if="(row as unknown as BackupQueueItem).task.taskError" class="dbb-error dbb-error--cell" :title="(row as unknown as BackupQueueItem).task.taskError">{{ (row as unknown as BackupQueueItem).task.taskError }}</span>
+              <span v-else class="dbb-dash">—</span>
+            </template>
+            <template #col-actions="{ row }">
+              <ReButton
+                layout="square"
+                type="primary"
+                icon="RefreshRight"
+                tip="重试"
+                aria-label="重试"
+                :loading="retryingTaskId === (row as unknown as BackupQueueItem).task.id"
+                @click="retryQueueTask((row as unknown as BackupQueueItem).task.id)"
+              />
+            </template>
+          </ReTable>
         </div>
       </div>
     </ReDrawer>
