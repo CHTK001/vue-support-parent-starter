@@ -296,6 +296,8 @@ const props = withDefaults(
     stripe?: boolean;
     /** 行 key 字段 */
     rowKey?: string;
+    /** 按行返回额外类名（element 引擎走 el-table row-class-name，vxe 引擎走 row-class-name） */
+    rowClassName?: (row: Record<string, unknown>, rowIndex: number) => string;
     /** vxe 表格可选固定行高；虚拟滚动时按此高度裁切溢出内容，跳过逐格量高。 */
     rowHeight?: number;
     /** 空数据文案 */
@@ -7185,6 +7187,7 @@ const iconSelect = Select;
       :fit="true"
       :size="elementTableSize"
       :row-key="rowKey"
+      :row-class-name="rowClassName"
       :show-header="showHeaderValue"
       :height="resolvedHeight"
       :max-height="resolvedMaxHeight"
