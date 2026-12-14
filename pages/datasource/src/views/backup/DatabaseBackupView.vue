@@ -2565,8 +2565,8 @@ onBeforeUnmount(() => {
               { prop: 'totalSizeBytes', label: '大小', width: 90, slot: 'size' },
               { prop: 'durationMillis', label: '耗时', width: 90, slot: 'duration' },
               { prop: 'startTime', label: '开始时间', width: 150, slot: 'startTime' },
-              { prop: 'errorMessage', label: '错误', minWidth: 140, slot: 'error' },
-              { prop: 'actions', label: '操作', width: 200, fixed: 'right', slot: 'actions' },
+              { prop: 'errorMessage', label: '错误', width: 180, slot: 'error' },
+              { prop: 'actions', label: '操作', width: 200, slot: 'actions' },
             ]"
             size="default"
             :border="false"
