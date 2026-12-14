@@ -250,6 +250,8 @@ const nodesPlugins = computed(() => nodesSummary.value?.plugins ?? 0);
 /** 后端告警趋势（按后端返回的时间轴正序） */
 const trendMax = computed(() => Math.max(1, ...alarmTrendData.value.map(b => b.count)));
 const trendTotal = computed(() => alarmTrendData.value.reduce((sum, b) => sum + b.count, 0));
+/** 峰值展示：真零时不显示 1/时（trendMax 的下限 1 仅用于柱高比例，不能冒充峰值） */
+const trendPeakText = computed(() => (trendTotal.value > 0 ? `${trendMax.value}/时` : "—"));
 const trendLabels = computed(() =>
   [0, 6, 12, 18, 23]
     .map(i => alarmTrendData.value[i])
@@ -1287,7 +1289,7 @@ onBeforeUnmount(() => {
         <header class="card-head">
           <div>
             <span class="card-title">告警趋势</span>
-            <span class="card-sub">{{ statsReady ? `近 24 小时 · ${trendTotal} 条 · 峰值 ${trendMax}/时` : "统计暂不可用" }}</span>
+            <span class="card-sub">{{ statsReady ? `近 24 小时 · ${trendTotal} 条 · 峰值 ${trendPeakText}` : "统计暂不可用" }}</span>
           </div>
         </header>
         <div v-if="statsError && !statsReady" class="section-error">

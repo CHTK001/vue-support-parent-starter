@@ -302,6 +302,34 @@
   }
 }
 
+/* ---------- ReRadio / ReRadioButton：锁定态（#410「Essential 恒开」口径） ----------
+ * 锁定项恒选中语义：disabled 渲染但保持选中高亮，点击只摇头不切换。
+ * 锁徽标跟随文字色；摇头动画 0.4s（#410 的 u410-nope 参数）。 */
+.re-radio-lock {
+  flex: none;
+  vertical-align: -1px;
+  margin-left: 2px;
+}
+.re-radio-item--locked,
+.re-radio-button--locked {
+  cursor: not-allowed;
+}
+.re-radio-item--locked.is-nope,
+.re-radio-button--locked.is-nope {
+  animation: re-radio-nope 0.4s ease;
+}
+@keyframes re-radio-nope {
+  25% { transform: translateX(4px) rotate(-3deg); }
+  55% { transform: translateX(-3px) rotate(2deg); }
+  80% { transform: translateX(1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-radio-item--locked.is-nope,
+  .re-radio-button--locked.is-nope {
+    animation: none;
+  }
+}
+
 /* ---------- ReDescriptions：扁平化描述列表 ---------- */
 .re-descriptions .el-descriptions__table {
   border-radius: var(--rm-radius, 8px);

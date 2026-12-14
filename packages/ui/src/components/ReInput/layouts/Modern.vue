@@ -101,6 +101,10 @@ const props = withDefaults(
      * 「粘贴多行」触发，且一旦为 true 不再退回，避免编辑途中控件重建丢焦点。</p>
      */
     multiline?: boolean;
+    /** ghost 自动补全后缀（由 ReInput 按历史算好传入；空串不渲染） */
+    ghostSuffix?: string;
+    /** ghost 是否可见（启用且有后缀时为 true） */
+    ghostVisible?: boolean;
   }>(),
   {
     type: "text",
@@ -123,6 +127,8 @@ const props = withDefaults(
     focusRight: false,
     trim: true,
     multiline: false,
+    ghostSuffix: "",
+    ghostVisible: false,
   },
 );
 
@@ -224,7 +230,23 @@ function focusAt(position: number): void {
   el.setSelectionRange(pos, pos);
 }
 
-defineExpose({ focusAt });
+/** 单行 input 元素 ref（历史浮层定位与 ghost 对齐用；textarea 时为 null） */
+const inputElRef = ref<HTMLInputElement | null>(null);
+
+/** 聚焦并把光标移到末尾（历史回填后用） */
+function focusTextEnd(): void {
+  const el = inputElRef.value ?? textareaElRef.value;
+  if (!el) return;
+  el.focus();
+  const len = el.value.length;
+  try {
+    el.setSelectionRange(len, len);
+  } catch {
+    /* password 等类型不支持选区，忽略即可 */
+  }
+}
+
+defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
 </script>
 
 <template>
@@ -264,21 +286,28 @@ defineExpose({ focusAt });
       @focus="onFocus"
       @blur="onBlur"
     />
-    <input
-      v-else
-      :type="inputType"
-      :value="displayValue"
-      :placeholder="placeholder"
-      :disabled="disabled"
-      :readonly="readonly"
-      :maxlength="maxlength as any"
-      :minlength="minlength as any"
-      class="rm-input__inner"
-      v-bind="controlAttrs"
-      @input="onInput"
-      @focus="onFocus"
-      @blur="onBlur"
-    />
+    <span v-else class="rm-input__ghost-wrap">
+      <span
+        v-if="ghostVisible && ghostSuffix"
+        class="rm-input__ghost"
+        aria-hidden="true"
+      ><span class="rm-input__ghost-typed">{{ displayValue }}</span><span class="rm-input__ghost-suffix">{{ ghostSuffix }}</span></span>
+      <input
+        ref="inputElRef"
+        :type="inputType"
+        :value="displayValue"
+        :placeholder="placeholder"
+        :disabled="disabled"
+        :readonly="readonly"
+        :maxlength="maxlength as any"
+        :minlength="minlength as any"
+        class="rm-input__inner"
+        v-bind="controlAttrs"
+        @input="onInput"
+        @focus="onFocus"
+        @blur="onBlur"
+      />
+    </span>
 
     <div class="rm-input__suffix">
       <slot name="suffix" />
@@ -400,6 +429,34 @@ defineExpose({ focusAt });
 .rm-input-wrap--disabled .rm-input__inner,
 .rm-input-wrap--disabled .rm-input__textarea {
   cursor: not-allowed;
+}
+
+/* ghost 自动补全：与真实 input 同盒叠放，已输入部分藏起、后缀低对比显示（#034 口径） */
+.rm-input__ghost-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: block;
+}
+.rm-input__ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: inherit;
+  font-family: inherit;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--rm-text-disabled);
+}
+.rm-input__ghost-typed {
+  visibility: hidden;
+}
+.rm-input__ghost .rm-input__inner {
+  position: relative;
 }
 
 /* Inner input */

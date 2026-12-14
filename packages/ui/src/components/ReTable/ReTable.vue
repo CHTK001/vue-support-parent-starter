@@ -4654,45 +4654,55 @@ const shortcutsEnabled = computed<boolean>(() => localSettings.value.shortcuts !
  * （焦点优先的表 + 被 hover 的表同时响应）。改为全局唯一 owner：
  * 焦点表优先获得归属；焦点表失焦后归属释放，hover 表才兜底获得；
  * 两者都没有则无人响应。</p>
+ *
+ * <p>状态挂在单个 window 单例对象上（setup 内声明的普通变量每个实例
+ * 各有一份，仲裁不成立——实测双表同翻）。本对象只存状态与自增序列。</p>
  */
-let keyboardOwnerId: number | null = null;
-let keyboardOwnerKind: "focus" | "hover" | null = null;
-let keyboardOwnerSeq = 0;
-const keyboardInstanceId = ++keyboardOwnerSeq;
+interface KeyboardOwnerState {
+  id: number | null;
+  kind: "focus" | "hover" | null;
+  seq: number;
+}
+const keyboardOwnerState: KeyboardOwnerState = ((window as unknown as { __reTableKeyboardOwner?: KeyboardOwnerState }).__reTableKeyboardOwner ??= {
+  id: null,
+  kind: null,
+  seq: 0,
+});
+const keyboardInstanceId = ++keyboardOwnerState.seq;
 
 /** 本表是否当前键盘归属 owner（全局仲裁，见上方说明） */
 function isKeyboardOwner(): boolean {
-  return keyboardOwnerId === keyboardInstanceId;
+  return keyboardOwnerState.id === keyboardInstanceId;
 }
 
 /** 焦点是否仍在表格内（用于 focusout：移到兄弟元素时不应释放归属） */
 function onRootFocusout(event: FocusEvent): void {
   const next = event.relatedTarget as Node | null;
   if (next && rootRef.value?.contains(next)) return;
-  if (keyboardOwnerId === keyboardInstanceId && keyboardOwnerKind === "focus") {
-    keyboardOwnerId = null;
-    keyboardOwnerKind = null;
+  if (keyboardOwnerState.id === keyboardInstanceId && keyboardOwnerState.kind === "focus") {
+    keyboardOwnerState.id = null;
+    keyboardOwnerState.kind = null;
   }
 }
 
 /** 焦点进入：本表成为全局唯一键盘归属（抢占 hover 归属） */
 function onRootFocusin(): void {
-  keyboardOwnerId = keyboardInstanceId;
-  keyboardOwnerKind = "focus";
+  keyboardOwnerState.id = keyboardInstanceId;
+  keyboardOwnerState.kind = "focus";
 }
 
 /** 鼠标进入：无焦点归属时兜底取得归属；已有焦点归属时不抢占 */
 function onRootMouseenter(): void {
-  if (keyboardOwnerKind === "focus" && keyboardOwnerId !== keyboardInstanceId) return;
-  keyboardOwnerId = keyboardInstanceId;
-  keyboardOwnerKind = "hover";
+  if (keyboardOwnerState.kind === "focus" && keyboardOwnerState.id !== keyboardInstanceId) return;
+  keyboardOwnerState.id = keyboardInstanceId;
+  keyboardOwnerState.kind = "hover";
 }
 
 /** 鼠标离开：释放 hover 归属，同时清掉十字高亮（原 @mouseleave 的职责） */
 function onRootMouseleave(): void {
-  if (keyboardOwnerId === keyboardInstanceId && keyboardOwnerKind === "hover") {
-    keyboardOwnerId = null;
-    keyboardOwnerKind = null;
+  if (keyboardOwnerState.id === keyboardInstanceId && keyboardOwnerState.kind === "hover") {
+    keyboardOwnerState.id = null;
+    keyboardOwnerState.kind = null;
   }
   clearCrosshair();
 }
@@ -6651,7 +6661,7 @@ defineExpose({
   },
   /** 键盘归属探针（验收用）：本表是否当前全局 owner、归属类型 */
   get keyboardOwner(): { owned: boolean; kind: "focus" | "hover" | null } {
-    return { owned: isKeyboardOwner(), kind: keyboardOwnerKind };
+    return { owned: isKeyboardOwner(), kind: keyboardOwnerState.kind };
   },
   /** 快捷键是否开启（验收用，与表格设置同一来源） */
   get shortcutsEnabled(): boolean {

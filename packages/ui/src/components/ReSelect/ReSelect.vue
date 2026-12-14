@@ -47,6 +47,8 @@ const model = defineModel<string | number | (string | number)[] | null>({ defaul
 /** 内层 el-select 实例：只为对外暴露 focus()（default 布局），不参与其它逻辑 */
 const elSelectRef = ref<InstanceType<typeof ElSelect> | null>(null);
 
+const attrs = useAttrs();
+
 const props = withDefaults(
   defineProps<{
     /** 静态选项数组；传函数则等价于 loader，走远程加载（与 ReTree / ReTable 同一口径） */
@@ -409,6 +411,15 @@ const visibleList = computed<ReOption[]>(() => {
   return list.filter(o => String(o.label ?? o.value ?? "").toLowerCase().includes(kw));
 });
 
+/** allow-create 已建补录项并入可见尾部（远程模式下同样回显刚建的值） */
+const displayList = computed<ReOption[]>(() => {
+  const base = visibleList.value;
+  const extra = createdValues.value
+    .filter((v) => !base.some((o) => o.value === v))
+    .map((v) => ({ label: v, value: v }));
+  return extra.length ? [...base, ...extra] : base;
+});
+
 // 自动重新加载：当 params 或 keyword 变化时（防抖 300ms，替代原 fetch 版 GET 防抖）
 const debouncedReload = debounce(() => {
   if (isRemote.value) dsReload();
@@ -454,12 +465,13 @@ const isRichLayout = computed<boolean>(() => resolvedLayout.value === "table");
 /** 紧凑模式：square 布局默认开启，其它布局默认关闭（显式开关） */
 const isCompact = computed<boolean>(() => props.compact ?? resolvedLayout.value === "square");
 
-/** 多选切换 */
+/** 多选切换（新增选中记历史；取消选中不记） */
 function onToggleSelect(option: ReOption): void {
   if (props.disabled || option.disabled) return;
   const v = option.value;
   if (!props.multiple) {
     model.value = v as string | number;
+    rememberHistoryValue(v as string | number);
     return;
   }
   const cur = Array.isArray(model.value) ? [...(model.value as Array<string | number>)] : [];
@@ -468,6 +480,7 @@ function onToggleSelect(option: ReOption): void {
     cur.splice(idx, 1);
   } else {
     cur.push(v as string | number);
+    rememberHistoryValue(v as string | number);
   }
   model.value = cur;
 }
@@ -478,6 +491,135 @@ function isChecked(option: ReOption): boolean {
   if (Array.isArray(model.value)) return model.value.includes(v as string | number);
   return model.value === v;
 }
+
+/* ========== 「最近」历史（存 id；key 解析：historyKey > attrs.name > attrs.id，无则不启用） ========== */
+
+const historyKeyResolved = computed<string>(() => {
+  if (props.historyKey?.trim()) return props.historyKey.trim();
+  const a = attrs as Record<string, unknown>;
+  const name = typeof a.name === "string" ? a.name.trim() : "";
+  if (name) return name;
+  const id = typeof a.id === "string" ? a.id.trim() : "";
+  return id;
+});
+
+const historyItems = ref<(string | number)[]>([]);
+
+function readHistory(): void {
+  historyItems.value = historyKeyResolved.value
+    ? loadFieldHistory<string | number>(historyKeyResolved.value, props.historyLimit)
+    : [];
+}
+
+/** 记一条历史（单选选中 / 多选新增 / allow-create 建项时调用；取消选中不记） */
+function rememberHistoryValue(value: string | number): void {
+  if (!props.history || !historyKeyResolved.value) return;
+  historyItems.value = rememberFieldHistory(historyKeyResolved.value, value, props.historyLimit);
+}
+
+/** 从历史区移除一条（不影响当前选中） */
+function removeHistoryValue(value: string | number): void {
+  if (!historyKeyResolved.value) return;
+  historyItems.value = removeFieldHistory(historyKeyResolved.value, value);
+}
+
+/** 清空本字段全部历史 */
+function clearHistory(): void {
+  if (!historyKeyResolved.value) return;
+  clearFieldHistory(historyKeyResolved.value);
+  historyItems.value = [];
+}
+
+/** 历史 id 在当前数据源里对应的选项（取不到的 id 不渲染——数据已下线不该摆回来吓人） */
+const historyOptions = computed<ReOption[]>(() => {
+  if (!props.history || !historyKeyResolved.value) return [];
+  const all = dataList.value ?? [];
+  const out: ReOption[] = [];
+  for (const id of historyItems.value) {
+    const hit = all.find((o) => o.value === id);
+    if (hit) out.push(hit);
+  }
+  return out;
+});
+
+/** 历史区可见性：启用 + 有key + 有可回显项 + 非搜索态（搜索时整区隐藏，同 #027 口径） */
+const historyVisible = computed<boolean>(() =>
+  historyOptions.value.length > 0 && !keyword.value.trim(),
+);
+
+/** 点历史行重选：单选直接选中；多选追加（已在选区则摘掉，与 toggle 同语义） */
+function pickHistory(opt: ReOption): void {
+  if (props.disabled || opt.disabled) return;
+  if (!props.multiple) {
+    model.value = opt.value as string | number;
+    rememberHistoryValue(opt.value as string | number);
+    return;
+  }
+  const cur = Array.isArray(model.value) ? [...(model.value as Array<string | number>)] : [];
+  const idx = cur.indexOf(opt.value as string | number);
+  if (idx >= 0) {
+    cur.splice(idx, 1);
+  } else {
+    cur.push(opt.value as string | number);
+    rememberHistoryValue(opt.value as string | number);
+  }
+  model.value = cur;
+}
+
+/** 重复创建已存在值时的 bump 反馈计数（#473 的 is-bump 同口径） */
+const createBumpKey = ref(0);
+
+/** allow-create 创建行：当前关键词非空且与现有选项 label 无完全相等项时可建 */
+const createCandidate = computed<string>(() => {
+  const kw = keyword.value.trim();
+  if (!props.allowCreate || !props.filterable || !kw) return "";
+  const all = dataList.value ?? [];
+  return all.some((o) => o.label === kw) ? "" : kw;
+});
+
+const createdValues = ref<string[]>([]);
+
+/** 历史 id 在选项中取不到 label 时的兜底文案（id 本身不上屏，用业务占位） */
+function historyFallbackLabel(opt: ReOption): string {
+  return opt.label || "已下线选项";
+}
+
+/**
+ * 建项：单选直接成值并记历史；多选追加。重复建已存在值只 bump 不重复写。
+ * 卡片路径搜索词在子组件内，经 create-item 事件把当前候选文本带过来。
+ */
+function createFromKeyword(withText?: string): void {
+  const text = (withText ?? createCandidate.value).trim();
+  if (!text || props.disabled) return;
+  const all = dataList.value ?? [];
+  if (all.some((o) => o.label === text) || createdValues.value.includes(text)) {
+    createBumpKey.value += 1;
+    return;
+  }
+  createdValues.value = [...createdValues.value, text];
+  if (!props.multiple) {
+    model.value = text;
+  } else {
+    const cur = Array.isArray(model.value) ? [...(model.value as Array<string | number>)] : [];
+    if (!cur.includes(text)) cur.push(text);
+    model.value = cur;
+  }
+  rememberHistoryValue(text);
+  keyword.value = "";
+}
+
+// 历史区首显时读档：挂载读一次，key 变化（同字段换绑）再读一次
+watch(historyKeyResolved, () => readHistory(), { immediate: true });
+
+// el-select 的 value 变化统一记历史：单选直选、多选每次新增都落盘；全选/反选的批量值不逐个记
+watch(model, (next, prev) => {
+  if (!props.history || !historyKeyResolved.value || props.disabled) return;
+  const nextVals = Array.isArray(next) ? next : next === "" || next == null ? [] : [next];
+  const prevVals = Array.isArray(prev) ? prev : prev === "" || prev == null ? [] : [prev];
+  for (const v of nextVals) {
+    if (!prevVals.includes(v as string | number)) rememberHistoryValue(v as string | number);
+  }
+});
 
 /** 全选（多选模式） */
 function selectAll(): void {
@@ -507,12 +649,27 @@ function onInput(value: string): void {
   keyword.value = value;
 }
 
+/**
+ * 下拉内键盘：Enter 无已选 hover 项时走创建行（#473 口径）；
+ * 其余键盘（上下导航/选中）由 EP 内部处理，这里只拦 Enter 建项这一种情形。
+ * hoveringIndex 在实例内部不可靠（EP 2.14 无公开 getter），用公开的
+ * selectedLabel 近似：已选中的 hover 项才拦截建项，避免吞掉本该选中的 Enter。
+ */
+function onDropdownKeydown(e: KeyboardEvent): void {
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+  if (!createCandidate.value) return;
+  const inst = elSelectRef.value as unknown as { states?: { hoveringIndex?: number } } | null;
+  if (inst?.states && typeof inst.states.hoveringIndex === "number" && inst.states.hoveringIndex > -1) return;
+  e.preventDefault();
+  e.stopPropagation();
+  createFromKeyword();
+}
+
 /** 透传给 Modern 布局的 props（排除 layout，避免循环分发） */
 const modernProps = computed(() => {
   const { layout: _, ...rest } = props;
   return rest;
 });
-const attrs = useAttrs();
 const modernBind = computed(() => ({ ...modernProps.value, ...attrs }));
 
 /**
@@ -560,7 +717,7 @@ defineExpose({
     v-if="resolvedLayout === 'card' || resolvedLayout === 'card-dropdown'"
     :model-value="model"
     @update:model-value="(v: any) => model = v"
-    :options="(visibleList ?? []) as any"
+    :options="(displayList ?? []) as any"
     :multiple="multiple"
     :disabled="disabled"
     :loading="loading || dataLoading"
@@ -572,6 +729,15 @@ defineExpose({
     :compact="isCompact"
     :bulk-actions="bulkActions"
     :control-size="controlSize"
+    :history-options="historyOptions"
+    :history-label="historyLabel"
+    :history-visible="historyVisible"
+    :allow-create="allowCreate && filterable"
+    :create-bump="createBumpKey > 0"
+    @pick-history="pickHistory"
+    @remove-history="removeHistoryValue"
+    @clear-history="clearHistory"
+    @create-item="(text: string) => createFromKeyword(text)"
     v-bind="$attrs"
   >
     <template v-if="$slots.option" #option="slotProps">
@@ -584,7 +750,7 @@ defineExpose({
     v-else-if="resolvedLayout === 'square'"
     :model-value="(model ?? '') as string | number | (string | number)[]"
     @update:model-value="(v: any) => model = v"
-    :options="(visibleList ?? []) as any"
+    :options="(displayList ?? []) as any"
     :multiple="multiple"
     :disabled="disabled"
     :icon-only="iconOnly"
@@ -607,14 +773,15 @@ defineExpose({
     :clearable="clearable"
     :filterable="filterable"
     :fit-input-width="fitInputWidth"
-    :allow-create="allowCreate"
-    :default-first-option="allowCreate"
+    :allow-create="false"
+    :default-first-option="false"
     :multiple="multiple"
     :collapse-tags="collapseTags"
     :disabled="disabled"
     :loading="loading || dataLoading"
     :size="elSelectSize"
     :filter-method="onInput"
+    @keydown="onDropdownKeydown"
     :popper-class="isRichLayout ? 're-select__popper re-select__popper--rich' : 're-select__popper'"
     :teleported="true"
     class="re-select"
@@ -629,11 +796,70 @@ defineExpose({
       </slot>
     </template>
 
+    <!-- 头部区：最近历史 + 创建行（头部插槽在滚动区之外，不随列表滚动） -->
+    <template v-if="historyVisible || createCandidate" #header>
+      <div class="re-select__dropdown-head">
+        <div v-if="historyVisible" class="re-select__history">
+          <div class="re-select__history-title">
+            <span>{{ historyLabel }}</span>
+            <button
+              type="button"
+              class="re-select__history-clear"
+              aria-label="清空最近"
+              :disabled="disabled"
+              @mousedown.prevent
+              @click.stop="clearHistory"
+            >
+              清空
+            </button>
+          </div>
+          <div class="re-select__history-list" role="listbox" aria-label="最近使用">
+            <button
+              v-for="opt in historyOptions"
+              :key="`hist-${opt.value}`"
+              type="button"
+              class="re-select__history-item"
+              :class="{ 'is-selected': isChecked(opt), 'is-disabled': opt.disabled }"
+              :disabled="disabled || opt.disabled"
+              @mousedown.prevent
+              @click.stop="pickHistory(opt)"
+            >
+              <span class="re-select__history-label">{{ historyFallbackLabel(opt) }}</span>
+              <span
+                class="re-select__history-remove"
+                role="button"
+                tabindex="-1"
+                :aria-label="`移除最近：${opt.label}`"
+                :title="`移除：${opt.label}`"
+                @mousedown.prevent
+                @click.stop="removeHistoryValue(opt.value as string | number)"
+              >
+                ×
+              </span>
+            </button>
+          </div>
+        </div>
+        <button
+          v-if="createCandidate"
+          type="button"
+          class="re-select__create-row"
+          :class="{ 'is-bump': createBumpKey }"
+          :disabled="disabled"
+          @mousedown.prevent
+          @click.stop="createFromKeyword"
+        >
+          <span class="re-select__create-plus" aria-hidden="true">+</span>
+          <span class="re-select__create-text">新建「{{ createCandidate }}」</span>
+          <kbd class="re-select__create-kbd">Enter</kbd>
+        </button>
+      </div>
+    </template>
+
     <!-- default 布局：透传使用方子选项（el-option 等）+ 数据源选项 -->
     <template v-if="resolvedLayout === 'el'">
       <slot />
       <ElOption
-        v-for="opt in visibleList ?? []"
+        v-for="opt in displayList ?? []"
         :key="String(opt.value)"
         :label="opt.label"
         :value="opt.value"
@@ -661,7 +887,7 @@ defineExpose({
         <span v-if="multiple" class="re-select__table-check">{{ '已选' }}</span>
       </div>
       <ElOption
-        v-for="opt in visibleList ?? []"
+        v-for="opt in displayList ?? []"
         :key="String(opt.value)"
         :label="opt.label"
         :value="opt.value"
@@ -949,5 +1175,169 @@ defineExpose({
 .re-select__popper--rich .el-select-dropdown__item.selected {
   font-weight: normal;
   color: inherit;
+}
+/* 头部区（最近 + 创建行）：teleport 后在 popper 内，必须非 scoped。
+   行式历史项与现有选项行同语言（40px 高、8px 圆角、hover 浅底），不用 #027 的胶囊 chips。 */
+.re-select__popper .re-select__dropdown-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 2px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 4px;
+}
+.re-select__popper .re-select__history-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 8px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+.re-select__popper .re-select__history-clear {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.re-select__popper .re-select__history-clear:hover:not(:disabled) {
+  color: var(--brand-600);
+}
+.re-select__popper .re-select__history-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.re-select__popper .re-select__history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.re-select__popper .re-select__history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.re-select__popper .re-select__history-item:hover:not(.is-disabled) {
+  background: var(--bg-hover);
+}
+.re-select__popper .re-select__history-item.is-selected {
+  color: var(--brand-600);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
+}
+.re-select__popper .re-select__history-item.is-disabled {
+  color: var(--text-tertiary);
+  cursor: not-allowed;
+}
+.re-select__popper .re-select__history-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-select__popper .re-select__history-remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+}
+.re-select__popper .re-select__history-item:hover .re-select__history-remove,
+.re-select__popper .re-select__history-item:focus-visible .re-select__history-remove {
+  opacity: 1;
+}
+.re-select__popper .re-select__history-remove:hover {
+  background: var(--bg-fill);
+  color: var(--text-primary);
+}
+.re-select__popper .re-select__create-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--brand-500) 7%, transparent);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 550;
+  color: var(--brand-600);
+  text-align: left;
+  cursor: pointer;
+}
+.re-select__popper .re-select__create-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+}
+.re-select__popper .re-select__create-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.re-select__popper .re-select__create-row.is-bump {
+  animation: re-select-create-bump 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+@keyframes re-select-create-bump {
+  40% { transform: scale(1.04); }
+}
+.re-select__popper .re-select__create-plus {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brand-500);
+  color: var(--text-inverse);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+.re-select__popper .re-select__create-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-select__popper .re-select__create-kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-container);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-select__popper .re-select__create-row.is-bump {
+    animation: none;
+  }
 }
 </style>

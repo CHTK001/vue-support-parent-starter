@@ -59,17 +59,12 @@ import ReMap3D from '@repo/ui/re-map3d'
   <!-- 默认的 Mars3D 球体模式 -->
   <ReMap3D :height="500" />
   
-  <!-- 线框模式 + 灯光控制 -->
-  <ReMap3D 
-    engine="mars3d" 
-    mode="wireframe" 
+  <!-- 线框 / 点阵模式由头部「地球模式」分段内部切换（无 mode prop） -->
+  <ReMap3D
+    engine="mars3d"
     height="500"
     :auto-rotate="true"
-    :auto-rotate-speed="0.5"
   />
-  
-  <!-- 点阵模式 -->
-  <ReMap3D engine="mars3d" mode="dots" :height="500" />
   
   <!-- 自定义标记点 -->
   <ReMap3D 
@@ -90,14 +85,19 @@ import ReMap3D from '@repo/ui/re-map3d'
 </script>
 
 <template>
-  <!-- 默认的街道视图 -->
+  <!-- 默认街道视图；底图（街道/卫星/暗黑/天地图/高德/Google）由头部底图分段内部切换 -->
   <ReMap3D engine="maplibre" :height="500" />
-  
-  <!-- 卫星视图 -->
-  <ReMap3D engine="maplibre" view-style="satellite" :height="500" />
-  
-  <!-- 暗黑模式 -->
-  <ReMap3D engine="maplibre" view-style="dark" :height="500" />
+
+  <!-- 天地图（需宿主注入 tk）-->
+  <ReMap3D engine="maplibre" :tianditu-key="tk" :height="500" />
+
+  <!-- 多坐标系：组件级默认 + 单点覆盖 -->
+  <ReMap3D
+    engine="maplibre"
+    coord-type="gcj02"
+    :pins="[{ name: '高德点', lat: 39.91, lng: 116.4134, coordType: 'gcj02' }]"
+    :height="500"
+  />
   
   <!-- 指定位置 + 图像导出 -->
   <ReMap3D 
@@ -116,7 +116,7 @@ import ReMap3D from '@repo/ui/re-map3d'
 import ReMap3D from '@repo/ui/re-map3d'
 import { ref } from 'vue'
 
-const selectedEngine = ref<'mars3d' | 'maplibre'>('mars3d')
+const selectedEngine = ref<'mars3d' | 'maplibre' | 'google3d'>('mars3d')
 
 function onEngineChange(engine: string) {
   console.log('Engine switched to:', engine)

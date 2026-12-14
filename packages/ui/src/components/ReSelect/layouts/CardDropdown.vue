@@ -36,8 +36,9 @@
           :name="triggerIconName"
           :size="triggerIconSize"
           class="re-card-select__trigger-avatar"
+          :class="{ 'is-new': triggerSwapping }"
         />
-        <span class="re-card-select__trigger-text">
+        <span class="re-card-select__trigger-text" :class="{ 'is-new': triggerSwapping }">
           <span class="re-card-select__trigger-label" :class="{ 'is-placeholder': !hasSelection }">
             {{ triggerLabel || placeholder }}
           </span>
@@ -81,29 +82,124 @@
           v-model="searchText"
           class="re-card-select__search-input"
           type="text"
+          role="combobox"
+          aria-expanded="true"
+          aria-autocomplete="list"
+          :aria-controls="listboxId"
+          :aria-activedescendant="actDescendant"
           :placeholder="placeholder"
+          @keydown="onSearchKeydown"
         />
       </div>
+
+      <!-- 最近区（#027 口径：搜索词为空时显示；选中即记历史由父层负责，这里只上抛事件） -->
+      <div
+        v-if="historyVisible && !searchText.trim()"
+        class="re-card-select__history"
+      >
+        <div class="re-card-select__history-head">
+          <span>{{ historyLabel }}</span>
+          <button
+            type="button"
+            class="re-card-select__history-clear"
+            :disabled="disabled"
+            @mousedown.prevent
+            @click.stop="emit('clear-history')"
+          >
+            清空
+          </button>
+        </div>
+        <div class="re-card-select__history-list" role="listbox" :aria-label="historyLabel">
+          <button
+            v-for="opt in historyOptions"
+            :key="`hist-${opt.value}`"
+            type="button"
+            role="option"
+            :aria-selected="isSelected(opt)"
+            class="re-card-select__history-item"
+            :class="{
+              'is-selected': isSelected(opt),
+              'is-disabled': opt.disabled,
+            }"
+            :disabled="disabled || opt.disabled"
+            @mousedown.prevent
+            @click.stop="emit('pick-history', opt)"
+          >
+            <ReStateIcon
+              v-if="hasOptionIcon(opt)"
+              class="re-card-select__option-icon"
+              :active="isSelected(opt)"
+              :icon="(opt.icon as string) || undefined"
+              :active-icon="(opt.activeIcon as string) || undefined"
+              :inactive-icon="(opt.inactiveIcon as string) || undefined"
+              :preset="(opt.preset as string) || undefined"
+              :size="20"
+            />
+            <span v-else-if="opt.image" class="re-card-select__option-icon">
+              <img :src="opt.image" alt="" />
+            </span>
+            <span class="re-card-select__history-label">{{ opt.label }}</span>
+            <span
+              class="re-card-select__history-remove"
+              role="button"
+              tabindex="-1"
+              :aria-label="`移除最近：${opt.label}`"
+              :title="`移除：${opt.label}`"
+              @mousedown.prevent
+              @click.stop="emit('remove-history', opt.value as string | number)"
+            >
+              ×
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 创建行（#473 口径：搜索词无完全相等项时置顶，Enter/点击建项；重复建已存在值由父层 bump） -->
+      <button
+        v-if="createCandidateLocal && !loading"
+        type="button"
+        class="re-card-select__create-row"
+        :class="{ 'is-bump': createBump }"
+        :disabled="disabled"
+        @mousedown.prevent
+        @click.stop="emit('create-item', createCandidateLocal)"
+      >
+        <span class="re-card-select__create-plus" aria-hidden="true">+</span>
+        <span class="re-card-select__create-text">新建「{{ createCandidateLocal }}」</span>
+        <kbd class="re-card-select__create-kbd">Enter</kbd>
+      </button>
 
       <div v-if="loading" class="re-card-select__loading">
         <span class="re-card-select__spinner" aria-hidden="true"></span>
         <span>加载中…</span>
       </div>
 
-      <div v-else-if="groupedOptions.length" class="re-card-select__list">
+      <div
+        v-else-if="groupedOptions.length"
+        :id="listboxId"
+        class="re-card-select__list"
+        role="listbox"
+        :aria-label="title || placeholder"
+      >
         <template v-for="(group, gIdx) in groupedOptions" :key="gIdx">
           <div v-if="group.label" class="re-card-select__group-title">{{ group.label }}</div>
           <div
             v-for="opt in group.items"
             :key="String(opt.value)"
+            :id="optionDomId(opt.value)"
+            :data-value="String(opt.value)"
+            role="option"
+            :aria-selected="isSelected(opt)"
             class="re-card-select__option"
             :class="{
               'is-selected': isSelected(opt),
+              'is-act': actValue !== undefined && String(actValue) === String(opt.value),
               'is-disabled': opt.disabled,
               'is-premium': Boolean(opt.premium),
             }"
             :style="{ '--i': optionIndexMap.get(opt.value) ?? 0 }"
             :title="opt.tip"
+            @mouseenter="actValue = opt.value"
             @click="toggle(opt)"
           >
             <slot name="option" :opt="opt" :selected="isSelected(opt)" :toggle="toggle">
@@ -245,6 +341,16 @@ const props = withDefaults(
     compact?: boolean;
     /** 多选时是否显示全选 / 反选 */
     bulkActions?: boolean;
+    /** 最近历史项（由父层 ReSelect 解析 id 并回显 label，这里只负责展示与上抛事件） */
+    historyOptions?: CardOption[];
+    /** 最近区标题（默认「最近」） */
+    historyLabel?: string;
+    /** 最近区是否可见（启用 + 有key + 有可回显项 + 非搜索态由父层判定） */
+    historyVisible?: boolean;
+    /** 是否允许创建（allow-create；候选文本由本组件按内部搜索词计算） */
+    allowCreate?: boolean;
+    /** 创建行 bump 反馈（重复建已存在值时父层置真，这里只做一帧动画） */
+    createBump?: boolean;
     /**
      * 控件尺寸档位（small / default / large / mini）。
      *
@@ -270,16 +376,30 @@ const props = withDefaults(
     popoverWidth: 300,
     compact: false,
     bulkActions: false,
+    historyOptions: () => [],
+    historyLabel: "最近",
+    historyVisible: false,
+    allowCreate: false,
+    createBump: false,
     controlSize: "default",
     triggerIcon: true,
     emptyText: "暂无匹配选项",
   },
 );
 
+const emit = defineEmits<{
+  (e: "pick-history", opt: CardOption): void;
+  (e: "remove-history", value: string | number): void;
+  (e: "clear-history"): void;
+  (e: "create-item", text: string): void;
+}>();
+
 const modelValue = defineModel<string | number | (string | number)[] | null>({ default: "" });
 
 const isOpen = ref(false);
 const searchText = ref("");
+/** 触发栏内容切换动画开关（#430 的 is-new swap）：单选关闭后短暂置真 */
+const triggerSwapping = ref(false);
 
 /* ===== 宽度自适应：popover 与触发栏同宽 ===== */
 const triggerRef = ref<HTMLElement | null>(null);
@@ -331,11 +451,82 @@ function isSelected(opt: CardOption): boolean {
   return selectedSet.value.has(opt.value);
 }
 
+/* ===== 键盘导航（#430 口径：act 态与 selected 态分离，列表 role=listbox） ===== */
+const listboxId = `re-card-select-list-${Math.random().toString(36).slice(2, 8)}`;
+const actValue = ref<string | number | undefined>(undefined);
+const actDescendant = computed<string>(() =>
+  actValue.value !== undefined ? optionDomId(actValue.value) : "",
+);
+
+function optionDomId(value: string | number): string {
+  return `${listboxId}-${String(value).replace(/[^\w-]/g, "_")}`;
+}
+
+/** 扁平可导航项（搜索过滤后、去掉禁用项） */
+const navigableOptions = computed<CardOption[]>(() => {
+  const out: CardOption[] = [];
+  for (const g of groupedOptions.value) {
+    for (const o of g.items) if (!o.disabled) out.push(o);
+  }
+  return out;
+});
+
+/** 打开时 act 落到当前选中项（无选中则首项）；搜索时落到首项 */
+function resetAct(): void {
+  const list = navigableOptions.value;
+  if (!list.length) {
+    actValue.value = undefined;
+    return;
+  }
+  const sel = selectedOption.value;
+  const hit = sel ? list.find((o) => o.value === sel.value) : undefined;
+  actValue.value = (hit ?? list[0]).value;
+}
+
+watch(isOpen, (v) => {
+  if (v) void nextTick(resetAct);
+  // 重新打开时清掉上次的延迟关闭（触发栏二次点击以打开为准）
+  if (v && closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+});
+
+watch(searchText, () => {
+  if (isOpen.value) resetAct();
+});
+
+// act 移动后把对应行滚进视口（长列表键盘导航不丢行）
+watch(actValue, (v) => {
+  if (v === undefined || !isOpen.value) return;
+  void nextTick(() => {
+    const el = document.getElementById(optionDomId(v));
+    el?.scrollIntoView({ block: "nearest" });
+  });
+});
+
+let closeTimer: ReturnType<typeof setTimeout> | null = null;
+
 function toggle(opt: CardOption) {
   if (props.disabled || opt.disabled) return;
   if (!props.multiple) {
     modelValue.value = opt.value;
-    isOpen.value = false;
+    // #430 口径：选中后延迟 380ms 收起，让对勾弹入与触发栏内容 swap 看得见；
+    // reduced-motion 时立即收起。期间再次点击触发栏以最后一次打开为准（清定时器）。
+    if (closeTimer) clearTimeout(closeTimer);
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 380;
+    closeTimer = setTimeout(() => {
+      isOpen.value = false;
+      closeTimer = null;
+      if (delay > 0) {
+        triggerSwapping.value = true;
+        void nextTick(() => {
+          setTimeout(() => {
+            triggerSwapping.value = false;
+          }, 500);
+        });
+      }
+    }, delay);
     return;
   }
   const cur = Array.isArray(modelValue.value) ? [...modelValue.value] : [];
@@ -463,6 +654,60 @@ const triggerDescription = computed<string>(() => {
   if (props.multiple) return "";
   if (props.controlSize === "small" || props.controlSize === "mini") return "";
   return (selectedOption.value?.description as string | undefined) ?? "";
+});
+
+/**
+ * 本地创建候选：内部搜索词非空、未与现有选项 label 完全相等、且 allowCreate 开启时可建。
+ * 父层 keyword 对卡片路径不生效（搜索词在子组件内），故这里按 options 自行比较。
+ */
+const createCandidateLocal = computed<string>(() => {
+  const kw = searchText.value.trim();
+  if (!props.allowCreate || !kw) return "";
+  return props.options.some((o) => o.label === kw) ? "" : kw;
+});
+
+/**
+ * 搜索框键盘：↑↓ 移动 act、Enter 选中 act 项（无 act 且有创建候选时建项）、Esc 关闭还焦点。
+ * 输入法组字期间（isComposing / keyCode 229）不拦截，避免吞掉拼音上屏。
+ */
+function onSearchKeydown(e: KeyboardEvent): void {
+  if (e.isComposing || e.keyCode === 229) return;
+  const list = navigableOptions.value;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!list.length) return;
+    e.preventDefault();
+    const dir = e.key === "ArrowDown" ? 1 : -1;
+    const idx = actValue.value !== undefined
+      ? list.findIndex((o) => String(o.value) === String(actValue.value))
+      : -1;
+    const next = list[(idx + dir + list.length) % list.length];
+    if (next) actValue.value = next.value;
+    return;
+  }
+  if (e.key === "Enter") {
+    const target = actValue.value !== undefined
+      ? list.find((o) => String(o.value) === String(actValue.value))
+      : undefined;
+    if (target) {
+      e.preventDefault();
+      toggle(target);
+    } else if (createCandidateLocal.value) {
+      e.preventDefault();
+      emit("create-item", createCandidateLocal.value);
+    }
+    return;
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    isOpen.value = false;
+    triggerRef.value?.focus();
+  }
+}
+
+onBeforeUnmount(() => {
+  if (closeTimer) clearTimeout(closeTimer);
+  closeTimer = null;
 });
 </script>
 
@@ -640,6 +885,20 @@ const triggerDescription = computed<string>(() => {
 }
 .re-card-select__arrow.is-up {
   transform: rotate(180deg);
+}
+
+/* 触发栏内容切换动画（#430 的 .is-new swap：新值自下方 8px 上滑淡入） */
+.re-card-select__trigger-text.is-new {
+  animation: re-card-select-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.re-card-select__trigger-avatar.is-new {
+  animation: re-card-select-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes re-card-select-swap {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 /* ============================================================
@@ -959,6 +1218,174 @@ const triggerDescription = computed<string>(() => {
   stroke-width: 2.6;
 }
 
+/* ===== 最近区（#027 口径：标题小写距 + 行式历史项，与组标题同一语言） ===== */
+.re-card-select__history {
+  flex-shrink: 0;
+  padding: 2px 10px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: 6px;
+}
+.re-card-select__history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 2px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-tertiary);
+}
+.re-card-select__history-clear {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.re-card-select__history-clear:hover:not(:disabled) {
+  color: var(--brand-600);
+}
+.re-card-select__history-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.re-card-select__history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.re-card-select__history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.re-card-select__history-item:hover:not(.is-disabled) {
+  background: var(--bg-hover);
+}
+.re-card-select__history-item.is-selected {
+  background: color-mix(in srgb, var(--brand-500) 9%, transparent);
+}
+.re-card-select__history-item.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.re-card-select__history-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+}
+.re-card-select__history-item.is-selected .re-card-select__history-label {
+  color: var(--brand-600);
+  font-weight: 650;
+}
+.re-card-select__history-remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+}
+.re-card-select__history-item:hover .re-card-select__history-remove,
+.re-card-select__history-item:focus-visible .re-card-select__history-remove {
+  opacity: 1;
+}
+.re-card-select__history-remove:hover {
+  background: var(--bg-fill);
+  color: var(--text-primary);
+}
+
+/* ===== 创建行（#473 口径：品牌浅底条 + 圆形加号 + kbd 提示） ===== */
+.re-card-select__create-row {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: calc(100% - 20px);
+  min-height: 40px;
+  margin: 2px 10px 8px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--brand-500) 7%, transparent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--brand-600);
+  text-align: left;
+  cursor: pointer;
+}
+.re-card-select__create-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--brand-500) 12%, transparent);
+}
+.re-card-select__create-row:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.re-card-select__create-row.is-bump {
+  animation: re-card-select-create-bump 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+@keyframes re-card-select-create-bump {
+  40% { transform: scale(1.03); }
+}
+.re-card-select__create-plus {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--brand-500);
+  color: var(--text-inverse);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+.re-card-select__create-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-card-select__create-kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-default);
+  background: var(--bg-container);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+/* 键盘 act 态（#430 的 is-act：与 selected 分离的浅灰底） */
+.re-card-select__option.is-act {
+  background: color-mix(in srgb, var(--brand-500) 6%, transparent);
+}
+
 /* 空状态 */
 .re-card-select__empty {
   display: flex;
@@ -997,6 +1424,13 @@ const triggerDescription = computed<string>(() => {
     transform: none;
   }
   .re-card-select__option {
+    animation: none;
+  }
+  .re-card-select__create-row.is-bump {
+    animation: none;
+  }
+  .re-card-select__trigger-text.is-new,
+  .re-card-select__trigger-avatar.is-new {
     animation: none;
   }
   .re-card-select__spinner {

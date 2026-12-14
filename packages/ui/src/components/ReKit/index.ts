@@ -279,7 +279,34 @@ const ReCol = defineComponent({
  * <p>{@code index} 是子项在原插槽里的序号：el-segmented 的默认插槽只回传 item，
  * 不回传 index，渲染富内容（图标 / 计数 / 自定义 span）时按它回原插槽取 children。</p>
  */
-type ReRadioOption = { label: string; value: unknown; disabled: boolean; index: number };
+type ReRadioOption = { label: string; value: unknown; disabled: boolean; locked: boolean; index: number };
+
+/** 锁徽标（#410 滑块内锁图标形态）：12px 描边锁，颜色跟随 currentColor */
+function lockBadgeVNode(): VNode {
+  return h(
+    "svg",
+    {
+      class: "re-radio-lock",
+      viewBox: "0 0 12 12",
+      width: 12,
+      height: 12,
+      "aria-hidden": "true",
+      focusable: "false",
+    },
+    [
+      h("rect", { x: 2, y: 5, width: 8, height: 6, rx: 1.5, fill: "currentColor", stroke: "none" }),
+      h("path", { d: "M4 5V3.8a2 2 0 0 1 4 0V5", fill: "none", stroke: "currentColor", "stroke-width": 1.4, "stroke-linecap": "round" }),
+    ],
+  );
+}
+
+/** 锁定项的摇头动画容器 class 切换：重挂动画需要先摘类再强制回流 */
+function shakeLockedEl(el: HTMLElement | null): void {
+  if (!el) return;
+  el.classList.remove("is-nope");
+  void el.offsetWidth;
+  el.classList.add("is-nope");
+}
 
 /** 认得出「单选项」的组件名：ReKit 自己的两个 + Element Plus 的两个（迁移期混用） */
 const RADIO_ITEM_NAMES = new Set([
@@ -385,7 +412,8 @@ function toRadioOption(node: VNode, index: number): ReRadioOption {
   const propLabel = typeof props.label === "string" || typeof props.label === "number" ? String(props.label) : "";
   const label = textOfVNode(node.children) || propLabel || String(value ?? "");
   const disabled = props.disabled !== undefined && props.disabled !== false;
-  return { label, value, disabled, index };
+  const locked = props.locked !== undefined && props.locked !== false;
+  return { label, value, disabled: disabled || locked, locked, index };
 }
 
 const ReRadioGroup = defineComponent({
@@ -467,6 +495,16 @@ const ReRadioGroup = defineComponent({
       }
 
       const options = readRadioItems(slots.default).map(toRadioOption);
+      // 锁定项的值集合：点击拦截后不回写任何事件（#410「Essential 恒开」口径由子项自身表达）
+      const lockedValues = new Set(options.filter((o) => o.locked).map((o) => o.value));
+      const guardedUpdate = (v: unknown) => {
+        if (lockedValues.has(v)) return;
+        emit("update:modelValue", v);
+      };
+      const guardedChange = (v: unknown) => {
+        if (lockedValues.has(v)) return;
+        emit("change", v);
+      };
       return h(
         ReSegmented,
         {
@@ -479,8 +517,8 @@ const ReRadioGroup = defineComponent({
           direction: props.direction,
           options,
           class: ["re-radio", (attrs as any).class],
-          "onUpdate:modelValue": (v: unknown) => emit("update:modelValue", v),
-          onChange: (v: unknown) => emit("change", v),
+          "onUpdate:modelValue": guardedUpdate,
+          onChange: guardedChange,
         } as any,
         {
           default: ({ item }: { item: ReRadioOption }) => {
@@ -512,6 +550,7 @@ const ReRadioGroup = defineComponent({
               nodes.push(...renderableChildren(children));
             }
             if (!nodes.length) nodes.push(item.label);
+            if (item.locked) nodes.push(lockBadgeVNode());
             return sourceProps.class
               ? h("span", { class: sourceProps.class as any }, nodes as any)
               : (nodes as any);
@@ -582,6 +621,12 @@ const ReRadio = defineComponent({
     value: { type: [String, Number, Boolean, Object], default: "" },
     label: { type: [String, Number, Object] },
     disabled: { type: Boolean, default: false },
+    /**
+     * 锁定（#410）：恒选中语义——渲染为「已选 + disabled」，控件内嵌小锁徽标，
+     * 点击只摇头不发任何事件。锁定的值由分组当前值决定（本子项只表达锁定态，
+     * 不回写父级 v-model）。
+     */
+    locked: { type: Boolean, default: false },
     border: { type: Boolean, default: false },
     size: { type: String },
     /** 通用图标（两态相同）；activeIcon / inactiveIcon 未配置时回落到它 */
@@ -598,11 +643,13 @@ const ReRadio = defineComponent({
   setup(props, { attrs, slots }) {
     const radioState = useRadioState();
     return () => {
-      const childSlots = props.icon || props.activeIcon || props.inactiveIcon || props.preset
+      const locked = props.locked;
+      const checked = isRadioChecked(radioState, props.value);
+      const baseSlots = props.icon || props.activeIcon || props.inactiveIcon || props.preset
         ? {
             default: () =>
               renderRadioContent({
-                checked: isRadioChecked(radioState, props.value),
+                checked,
                 label: props.label,
                 slots,
                 icon: props.icon,
@@ -617,16 +664,36 @@ const ReRadio = defineComponent({
             // 「Non-function value encountered for default slot」。同 ReRadioGroup。
             default: () => slots.default?.(),
           };
+      const childSlots = locked
+        ? {
+            default: () => {
+              const content = baseSlots.default();
+              const arr = content == null ? [] : Array.isArray(content) ? content : [content];
+              return [...arr, lockBadgeVNode()];
+            },
+          }
+        : baseSlots;
       return h(
         ElRadio,
         {
           ...attrs,
           value: props.value,
           label: props.label,
-          disabled: props.disabled,
+          disabled: locked ? true : props.disabled,
           border: props.border,
           size: props.size,
-          class: ["re-radio-item", (attrs as any).class],
+          class: ["re-radio-item", locked ? "re-radio-item--locked" : null, (attrs as any).class],
+          "aria-disabled": locked ? true : undefined,
+          "aria-label": locked
+            ? `${typeof props.label === "string" ? props.label : String(props.value ?? "")}（已锁定）`
+            : (attrs as any)["aria-label"],
+          onClick: (e: MouseEvent) => {
+            if (locked) {
+              e.preventDefault();
+              e.stopPropagation();
+              shakeLockedEl(e.currentTarget as HTMLElement | null);
+            }
+          },
         } as any,
         childSlots,
       );
@@ -641,6 +708,12 @@ const ReRadioButton = defineComponent({
     value: { type: [String, Number, Boolean, Object], default: "" },
     label: { type: [String, Number, Object] },
     disabled: { type: Boolean, default: false },
+    /**
+     * 锁定（#410）：恒选中语义——渲染为「已选 + disabled」，控件内嵌小锁徽标，
+     * 点击只摇头不发任何事件。锁定的值由分组当前值决定（本子项只表达锁定态，
+     * 不回写父级 v-model）。
+     */
+    locked: { type: Boolean, default: false },
     /** 通用图标（两态相同）；activeIcon / inactiveIcon 未配置时回落到它 */
     icon: { type: String, default: "" },
     /** 激活态图标名 */
@@ -655,11 +728,13 @@ const ReRadioButton = defineComponent({
   setup(props, { attrs, slots }) {
     const radioState = useRadioState();
     return () => {
-      const childSlots = props.icon || props.activeIcon || props.inactiveIcon || props.preset
+      const locked = props.locked;
+      const checked = isRadioChecked(radioState, props.value);
+      const baseSlots = props.icon || props.activeIcon || props.inactiveIcon || props.preset
         ? {
             default: () =>
               renderRadioContent({
-                checked: isRadioChecked(radioState, props.value),
+                checked,
                 label: props.label,
                 slots,
                 icon: props.icon,
@@ -673,9 +748,35 @@ const ReRadioButton = defineComponent({
             // 同 ReRadio：必须用函数插槽，否则 Element Plus 报警告
             default: () => slots.default?.(),
           };
+      const childSlots = locked
+        ? {
+            default: () => {
+              const content = baseSlots.default();
+              const arr = content == null ? [] : Array.isArray(content) ? content : [content];
+              return [...arr, lockBadgeVNode()];
+            },
+          }
+        : baseSlots;
       return h(
         ElRadioButton,
-        { ...attrs, value: props.value, label: props.label, disabled: props.disabled } as any,
+        {
+          ...attrs,
+          value: props.value,
+          label: props.label,
+          disabled: locked ? true : props.disabled,
+          class: locked ? "re-radio-button--locked" : (attrs as any).class,
+          "aria-disabled": locked ? true : undefined,
+          "aria-label": locked
+            ? `${typeof props.label === "string" ? props.label : String(props.value ?? "")}（已锁定）`
+            : (attrs as any)["aria-label"],
+          onClick: (e: MouseEvent) => {
+            if (locked) {
+              e.preventDefault();
+              e.stopPropagation();
+              shakeLockedEl(e.currentTarget as HTMLElement | null);
+            }
+          },
+        } as any,
         childSlots,
       );
     };

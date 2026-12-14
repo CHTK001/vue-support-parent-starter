@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { ElDatePicker, ElEmpty, ElInputNumber, ElTag } from "element-plus";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import { getConfig } from "@repo/config";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -37,7 +37,6 @@ const pageTotalPages = ref(0);
 const exporting = ref(false);
 const shardStats = ref<DeltaShardStat[]>([]);
 const route = useRoute();
-const router = useRouter();
 
 const MODE_OPTIONS = [
   { label: "区间", value: "range" },
@@ -106,26 +105,12 @@ function queryNumber(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function syncFiltersToUrl(): void {
-  const query: Record<string, string> = { ...route.query } as Record<string, string>;
-  const setOrDelete = (key: string, value: string) => {
-    if (value.trim()) query[key] = value.trim();
-    else delete query[key];
-  };
-  setOrDelete("mode", mode.value === "range" ? "" : mode.value);
-  setOrDelete("seqAsOf", seqAsOf.value == null ? "" : String(seqAsOf.value));
-  setOrDelete("timeAsOf", timeAsOf.value);
-  setOrDelete("rangeFrom", rangeFrom.value);
-  setOrDelete("rangeTo", rangeTo.value);
-  setOrDelete("seqFrom", seqFrom.value == null ? "" : String(seqFrom.value));
-  setOrDelete("seqTo", seqTo.value == null ? "" : String(seqTo.value));
-  setOrDelete("pageNum", pageNum.value > 1 ? String(pageNum.value) : "");
-  // pageSize 必须同步进 URL：宿主按 fullPath 重挂载页面组件时组件内状态会丢失，
-  // 只带 pageNum 不带 pageSize 会以默认 20 请求第 2 页（总数更小时即「第 2 / 1 页」空表）。
-  setOrDelete("pageSize", pageSize.value !== 20 ? String(pageSize.value) : "");
-  void router.replace({ query }).catch(() => {});
-}
-
+/**
+ * 查询后不回写路由：宿主按 fullPath 重挂载页面组件时，旧实例的 router.replace 与
+ * 新实例的 route.query watch 会互相覆盖状态（pageNum 递增、pageSize 被洗回默认），
+ * 已实测复现「第 3 / 2 页」空表。筛选条件只在挂载时从 URL 恢复一次（深链兼容），
+ * 运行期以组件内状态为准，不再改写地址栏。
+ */
 function restoreFiltersFromUrl(): void {
   const m = queryText(route.query.mode);
   if (m === "seq" || m === "time" || m === "range") mode.value = m;
@@ -140,8 +125,6 @@ function restoreFiltersFromUrl(): void {
   const ps = queryNumber(route.query.pageSize);
   if (ps != null && [10, 20, 50].includes(ps)) pageSize.value = ps;
 }
-
-watch(() => route.query, () => restoreFiltersFromUrl());
 
 function rangeParams(): { from?: string; to?: string; seqFrom?: number; seqTo?: number } {
   return {
@@ -197,7 +180,6 @@ async function query(resetPage = true): Promise<void> {
       await loadPage();
     }
     notEnabled.value = false;
-    syncFiltersToUrl();
     await loadOverview();
     await loadShards();
   } catch (error) {
@@ -357,7 +339,7 @@ onMounted(() => {
                 <ReButton size="small" icon="ArrowLeft" tip="上一页" aria-label="历史上一页" :disabled="loading || pageNum <= 1" @click="onPageChange(pageNum - 1)" />
                 <ReButton size="small" icon="ArrowRight" tip="下一页" aria-label="历史下一页" :disabled="loading || !pageTotalPages || pageNum >= pageTotalPages" @click="onPageChange(pageNum + 1)" />
                 <label class="dl-hist-page-size">每页
-                  <select v-model.number="pageSize" class="dl-hist-page-select" aria-label="每页条数" @change="onPageSizeChange(pageSize)">
+                  <select :value="pageSize" class="dl-hist-page-select" aria-label="每页条数" @change="onPageSizeChange(Number(($event.target as HTMLSelectElement).value))">
                     <option :value="10">10</option>
                     <option :value="20">20</option>
                     <option :value="50">50</option>

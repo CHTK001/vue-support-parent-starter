@@ -73,10 +73,16 @@ function formatTime(time: string): string {
  *
  * <p>只列已知操作码：从库里反查出现过的码要先拉一次全量数据，
  * 而「筛选器要先查一次全量才能用」是个循环。</p>
+ *
+ * <p>{@code CREATE} 不进筛选：新建事件在后端监听器里按设计丢弃
+ * （新建时拿不到节点 ID），库里不会有这类行，列出来只会得到恒空结果；
+ * 标签映射保留是为了历史行 / 后端文案兜底，不删码。</p>
  */
 const actionOptions = computed(() => [
   { label: '全部操作', value: '' },
-  ...Object.entries(ACTION_LABELS).map(([value, label]) => ({ label, value })),
+  ...Object.entries(ACTION_LABELS)
+    .filter(([value]) => value !== 'CREATE')
+    .map(([value, label]) => ({ label, value })),
 ]);
 
 const columns: ReTableColumn[] = [

@@ -17,8 +17,9 @@
  * 早期两层都 `inheritAttrs: true` 又显式 v-bind，会让 `@keyup.enter` 这类原生
  * 监听随冒泡触发两次（一次回车两个请求），此处一并收口。
  */
-import { computed, defineAsyncComponent, nextTick, ref, useAttrs, watch, type Component } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
+import { loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import "../shared/modern-vars.css";
 
@@ -129,6 +130,26 @@ const props = withDefaults(
     randomLabel?: string;
     /** 浏览器自动填充提示，默认关闭（表单多为业务录入，避免命中历史值） */
     autocomplete?: string;
+    /**
+     * 历史记忆（默认开启）：失焦/回车时把当前文本记进本机存储，聚焦或输入时
+     * 以浮层列出历史可回填。仅文本类类型参与（与 autoTextarea 同白名单：
+     * text/search/email/tel/url）；password/number/date/textarea 不参与。
+     *
+     * <p>定位 key 的口径（无则不启用，绝不猜测）：historyKey 显式传 > attrs.name > attrs.id。
+     * 定位不到时浮层不渲染、选中也不落盘。历史文本按原样存储（trim 后），
+     * 敏感字段请把 {@code history} 关掉或把 historyKey 拼上账号前缀隔离。</p>
+     */
+    history?: boolean;
+    /** 历史存储的业务 key（与其它字段区分；缺省回落 name/id attrs） */
+    historyKey?: string;
+    /** 历史保留条数（默认 8） */
+    historyLimit?: number;
+    /**
+     * ghost 自动补全（默认开启）：输入前缀命中历史首条时在光标后叠显候选后缀，
+     * Tab 或光标右移接受、继续输入即重新匹配（#034 口径）。
+     * ghost 层只叠文本，不改边框与 placeholder（全局禁改口径）。
+     */
+    ghostComplete?: boolean;
   }>(),
   {
     layout: "el",
@@ -161,6 +182,10 @@ const props = withDefaults(
     randomLength: 12,
     randomLabel: "生成随机编号",
     autocomplete: "off",
+    history: true,
+    historyKey: "",
+    historyLimit: 8,
+    ghostComplete: true,
   },
 );
 
@@ -316,6 +341,7 @@ function onChangeEl(value: string | number | null | undefined): void {
     if (trimmed !== model.value) model.value = trimmed as never;
   }
   emit("change", model.value ?? value);
+  rememberCurrentHistory();
 }
 
 /**
@@ -328,14 +354,259 @@ function onChangeEl(value: string | number | null | undefined): void {
 function onChangeNative(e: Event): void {
   const t = e.target as HTMLInputElement | null;
   emit("change", t ? t.value : model.value);
+  rememberCurrentHistory();
 }
 
 /** 点 × 清空：ElInput 会 emit update:model-value("")，这里回写 model 后再把 clear 向外透传。 */
 function onClear(): void {
   emit("clear");
+  hideHistoryPanel();
 }
 
 const attrs = useAttrs();
+
+/* ========== 历史记忆 + ghost 自动补全（el/modern 两布局共用，状态在本层） ========== */
+
+/** 历史参与的类型：与 autoTextarea 同白名单（password 解密面、日期/数字无文本语义） */
+const HISTORY_TYPES = ["", "text", "search", "email", "tel", "url"];
+
+/** 历史 key 解析：historyKey > attrs.name > attrs.id，无则空串（不启用） */
+const historyKeyResolved = computed<string>(() => {
+  if (!props.history) return "";
+  if (props.historyKey?.trim()) return props.historyKey.trim();
+  const a = attrs as Record<string, unknown>;
+  const name = typeof a.name === "string" ? a.name.trim() : "";
+  if (name) return name;
+  const id = typeof a.id === "string" ? a.id.trim() : "";
+  return id;
+});
+
+/** 历史是否对当前类型启用 */
+const historyEnabled = computed<boolean>(() =>
+  Boolean(historyKeyResolved.value) && HISTORY_TYPES.includes(String(props.type ?? "").toLowerCase()) && !isMultiline.value,
+);
+
+const historyItems = ref<string[]>([]);
+
+/** 历史浮层是否打开（聚焦且有候选时开） */
+const historyOpen = ref(false);
+/** 浮层键盘 act 下标（-1 = 无选中，回车走当前输入值） */
+const historyAct = ref(-1);
+
+function readHistory(): void {
+  historyItems.value = historyEnabled.value
+    ? loadFieldHistory<string>(historyKeyResolved.value, props.historyLimit)
+    : [];
+}
+
+// key 变化 / 类型变化时重读；挂载也读一次（首帧浮层即可用）
+watch(
+  [historyEnabled, historyKeyResolved],
+  () => readHistory(),
+  { immediate: true },
+);
+
+/** 当前文本（string 形态；number 等非字符串不入历史） */
+const currentText = computed<string>(() =>
+  typeof model.value === "string" ? model.value : "",
+);
+
+/** 浮层候选：当前输入为空时列全部历史，非空时按包含过滤（#429 口径） */
+const historyCandidates = computed<string[]>(() => {
+  if (!historyEnabled.value) return [];
+  const q = currentText.value.trim().toLowerCase();
+  if (!q) return historyItems.value;
+  return historyItems.value.filter((t) => t.toLowerCase().includes(q));
+});
+
+/** ghost 候选后缀：前缀命中的首条历史去掉已输入部分 */
+const ghostSuffix = computed<string>(() => {
+  if (!historyEnabled.value || !props.ghostComplete) return "";
+  const q = currentText.value;
+  if (!q) return "";
+  const hit = historyItems.value.find((t) => t !== q && t.toLowerCase().startsWith(q.toLowerCase()));
+  return hit ? hit.slice(q.length) : "";
+});
+
+/** 浮层打开条件：启用 + 聚焦中 + 有候选 */
+const historyPanelVisible = computed<boolean>(() =>
+  historyOpen.value && historyEnabled.value && historyCandidates.value.length > 0 && !focusOpen.value,
+);
+
+function showHistoryPanel(): void {
+  if (!historyEnabled.value || props.disabled || props.readonly) return;
+  readHistory();
+  historyAct.value = historyCandidates.value.length ? 0 : -1;
+  historyOpen.value = true;
+  void nextTick(measurePanel);
+}
+
+function hideHistoryPanel(): void {
+  historyOpen.value = false;
+  historyAct.value = -1;
+}
+
+/** 把当前值（trim 后非空）记进历史并刷新浮层数据 */
+function rememberCurrentHistory(): void {
+  if (!historyEnabled.value) return;
+  const val = currentText.value.trim();
+  if (!val) return;
+  historyItems.value = rememberFieldHistory(historyKeyResolved.value, val, props.historyLimit);
+}
+
+/** 浮层/键盘选中一条：回填走完整 input 事件链（parser/trim/emit 同口径），并置顶 */
+function pickHistoryItem(text: string): void {
+  onInput(text);
+  rememberFieldHistory(historyKeyResolved.value, text.trim(), props.historyLimit);
+  readHistory();
+  hideHistoryPanel();
+  void nextTick(() => {
+    if (props.layout === "modern") {
+      modernRef.value?.focusTextEnd?.();
+    } else {
+      elInputRef.value?.focus();
+    }
+  });
+}
+
+/**
+ * ghost 接受（Tab 或光标右移）：把候选整条写回，值与事件链同 pickHistoryItem。
+ */
+function acceptGhost(): void {
+  if (!ghostSuffix.value) return;
+  const full = currentText.value + ghostSuffix.value;
+  pickHistoryItem(full);
+}
+
+/** 从浮层单条移除（不改变当前输入） */
+function removeHistoryItem(text: string): void {
+  historyItems.value = removeFieldHistory(historyKeyResolved.value, text);
+  if (historyItems.value.length === 0) hideHistoryPanel();
+}
+
+/**
+ * 历史键盘：仅在浮层打开时拦截 ↑↓/Enter/Escape/Tab；
+ * 未打开时 Tab 接受 ghost、其余放行（不与父级 @keydown 双触发——
+ * 本组件的键盘挂在包裹层，事件冒泡只到这一层）。
+ */
+function onHistoryKeydown(e: KeyboardEvent): void {
+  if (!historyEnabled.value || props.disabled || props.readonly) return;
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!historyPanelVisible.value) {
+    if (e.key === "Tab" && ghostSuffix.value && !e.shiftKey) {
+      e.preventDefault();
+      acceptGhost();
+    }
+    return;
+  }
+  const list = historyCandidates.value;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    const dir = e.key === "ArrowDown" ? 1 : -1;
+    historyAct.value = ((historyAct.value + dir) % list.length + list.length) % list.length;
+    return;
+  }
+  if (e.key === "Enter") {
+    if (historyAct.value >= 0 && list[historyAct.value]) {
+      e.preventDefault();
+      e.stopPropagation();
+      pickHistoryItem(list[historyAct.value]);
+    }
+    return;
+  }
+  if (e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    hideHistoryPanel();
+    return;
+  }
+  if (e.key === "Tab" && ghostSuffix.value && !e.shiftKey) {
+    e.preventDefault();
+    acceptGhost();
+    return;
+  }
+  // 浮层开着时继续输入 → 候选重算后 act 复位到首项
+  if (e.key.length === 1) {
+    historyAct.value = 0;
+  }
+}
+
+/** 聚焦时尝试打开浮层（el 布局入口；modern 由包裹层 focus 事件转调） */
+function onHistoryFocus(): void {
+  showHistoryPanel();
+}
+
+/** 失焦：延迟一帧关浮层（等浮层点击先落地），值记历史在 change 侧统一做 */
+function onHistoryBlur(): void {
+  setTimeout(() => hideHistoryPanel(), 120);
+}
+
+/* 浮层定位：fixed 按输入框 rect 算（与 ghost 层同口径，不被祖先 overflow 裁剪） */
+const historyPanelStyle = ref<Record<string, string>>({});
+const ghostStyle = ref<Record<string, string>>({});
+
+/** 真实输入框元素（el 取内层 input，modern 经实例 ref 的 inputEl） */
+function nativeInputEl(): HTMLInputElement | null {
+  if (props.layout === "modern") {
+    return (modernRef.value as unknown as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null;
+  }
+  const root = (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
+  return (root?.querySelector("input.el-input__inner") as HTMLInputElement | null) ?? null;
+}
+
+function measurePanel(): void {
+  const el = nativeInputEl();
+  if (!el || typeof window === "undefined") return;
+  const r = el.getBoundingClientRect();
+  const width = Math.max(r.width, 180);
+  historyPanelStyle.value = {
+    left: `${r.left}px`,
+    top: `${r.bottom + 6}px`,
+    width: `${width}px`,
+    maxWidth: "calc(100vw - 16px)",
+  };
+  // ghost 层贴回输入框文本区：左偏 = 输入框左内边距 + 已输入文本宽（用 canvas 近似量宽）
+  ghostStyle.value = {
+    left: `${r.left}px`,
+    top: `${r.top}px`,
+    width: `${r.width}px`,
+    height: `${r.height}px`,
+    lineHeight: `${r.height}px`,
+  };
+  ghostOffsetLeft.value = buildGhostOffset(el);
+}
+
+/** ghost 左偏移：已输入文本在输入框字体下的像素宽（canvas 测宽，与输入字体同栈） */
+const ghostOffsetLeft = ref(0);
+
+function buildGhostOffset(el: HTMLInputElement): number {
+  const cs = window.getComputedStyle(el);
+  const padLeft = Number.parseFloat(cs.paddingLeft || "0");
+  const canvas = buildGhostOffset.canvas ??= document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return padLeft;
+  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  return padLeft + ctx.measureText(currentText.value).width - el.scrollLeft;
+}
+
+function onWindowResizeOrScroll(): void {
+  if (historyPanelVisible.value || ghostSuffix.value) measurePanel();
+}
+
+if (typeof window !== "undefined") {
+  watch([historyPanelVisible, ghostSuffix], (v) => {
+    if (v[0] || v[1]) measurePanel();
+  });
+  window.addEventListener("resize", onWindowResizeOrScroll);
+  window.addEventListener("scroll", onWindowResizeOrScroll, true);
+}
+
+onBeforeUnmount(() => {
+  if (typeof window !== "undefined") {
+    window.removeEventListener("resize", onWindowResizeOrScroll);
+    window.removeEventListener("scroll", onWindowResizeOrScroll, true);
+  }
+});
 /**
  * el 布局透传属性：剥离 onBlur。
  *
@@ -417,9 +688,14 @@ function onElBlur(e: FocusEvent): void {
       v-if="layout === 'modern'"
       ref="modernRef"
       :model-value="model"
+      :ghost-suffix="ghostSuffix"
+      :ghost-visible="historyEnabled && Boolean(ghostSuffix)"
       @update:model-value="onInput"
       @change="onChangeNative"
       @paste="onPaste"
+      @focus="onHistoryFocus"
+      @blur="onHistoryBlur"
+      @keydown="onHistoryKeydown"
       v-bind="$attrs"
       :type="type"
       :multiline="isMultiline"
@@ -511,6 +787,8 @@ function onElBlur(e: FocusEvent): void {
       @clear="onClear"
       @blur="onElBlur"
       @paste="onPaste"
+      @focus="onHistoryFocus"
+      @keydown="onHistoryKeydown"
     >
       <template v-if="$slots.prefix || prefixIconComponent" #prefix>
         <slot name="prefix" />
@@ -569,6 +847,60 @@ function onElBlur(e: FocusEvent): void {
         <slot name="append" />
       </template>
     </ElInput>
+
+    <!-- ghost 自动补全层（el 布局）：fixed 叠在真实 input 之上，只显后缀文本，不改边框/placeholder -->
+    <Teleport to="body">
+      <div
+        v-if="layout === 'el' && historyEnabled && ghostSuffix"
+        class="re-input-ghost"
+        :style="ghostStyle"
+        aria-hidden="true"
+      >
+        <span class="re-input-ghost__typed" :style="{ visibility: 'hidden' }">{{ currentText }}</span><span class="re-input-ghost__suffix">{{ ghostSuffix }}</span>
+      </div>
+    </Teleport>
+
+    <!-- 历史浮层（el/modern 共用）：fixed 跟随输入框 rect，不被祖先 overflow 裁剪 -->
+    <Teleport to="body">
+      <div
+        v-if="historyPanelVisible"
+        class="re-input-history"
+        :style="historyPanelStyle"
+        role="listbox"
+        aria-label="历史输入"
+        @mousedown.prevent
+      >
+        <div
+          v-for="(item, idx) in historyCandidates"
+          :key="item + idx"
+          role="option"
+          :aria-selected="idx === historyAct"
+          class="re-input-history__item"
+          :class="{ 'is-act': idx === historyAct }"
+          @mouseenter="historyAct = idx"
+          @click.stop="pickHistoryItem(item)"
+        >
+          <span class="re-input-history__text">{{ item }}</span>
+          <span
+            v-if="idx === historyAct"
+            class="re-input-history__enter"
+            aria-hidden="true"
+            title="回填"
+          >↵</span>
+          <button
+            type="button"
+            class="re-input-history__remove"
+            :aria-label="`移除历史：${item}`"
+            :title="`移除：${item}`"
+            @mousedown.prevent
+            @click.stop="removeHistoryItem(item)"
+          >
+            ×
+          </button>
+        </div>
+        <div v-if="!historyCandidates.length" class="re-input-history__empty">暂无历史</div>
+      </div>
+    </Teleport>
 
     <!-- 专注编辑弹层（el 布局）：挂在 body 上，不受表格单元格裁剪与层级影响 -->
     <Teleport to="body">
@@ -835,5 +1167,108 @@ function onElBlur(e: FocusEvent): void {
   border-color: var(--el-color-primary-light-3);
   background: var(--el-color-primary-light-3);
   color: var(--el-color-white);
+}
+
+/* ===== ghost 自动补全（el 布局，Teleport 到 body 的 fixed 层） ===== */
+.re-input-ghost {
+  position: fixed;
+  z-index: 3001;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  font-size: var(--rm-font-md, 14px);
+  font-family: inherit;
+  font-weight: 400;
+  color: var(--el-text-color-placeholder);
+}
+.re-input-ghost__typed {
+  visibility: hidden;
+}
+
+/* ===== 历史浮层（fixed 跟随输入框，Teleport 到 body） ===== */
+.re-input-history {
+  position: fixed;
+  z-index: 3002;
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-border-radius-base, 8px);
+  background: var(--el-bg-color);
+  box-shadow: var(--el-box-shadow-light);
+  box-sizing: border-box;
+}
+.re-input-history__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: var(--el-border-radius-small, 6px);
+  cursor: pointer;
+  color: var(--el-text-color-primary);
+}
+.re-input-history__item:hover,
+.re-input-history__item.is-act {
+  background: var(--el-fill-color-light);
+}
+.re-input-history__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.re-input-history__enter {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--el-border-color);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+}
+.re-input-history__remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.re-input-history__item:hover .re-input-history__remove,
+.re-input-history__item.is-act .re-input-history__remove {
+  opacity: 1;
+}
+.re-input-history__remove:hover {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+.re-input-history__empty {
+  padding: 12px 10px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-input-history,
+  .re-input-ghost {
+    transition: none;
+  }
 }
 </style>

@@ -56,6 +56,7 @@
 
 ## 5. 任务：进行中
 
+- 抽屉四向缩放与上下限验收（2026-12-14 开始）：宿主已补 direction/minSize/maxSize 控件、探针新增 h24（ltr 东/ttb 南/btt 北三向 + minSize/maxSize 钳制）；下一步为重建隔离宿主、单跑 h24 后跑全量回归并回写计数。
 - ReSelect/ReInput/ReRadio 改造（2026-12-14 开始）：ReSelect 最近信息（存 id）+ card 按 #430 重构 + create 行按 #473；ReInput 历史记忆默认开 + ghost 自动补全（参考 #429/#034）；ReRadio 锁定（参考 #410）；下一步为逐项真点验收。
 - ReTable 多表键盘归属独占（2026-12-14 开始）：同一页面多张 ReTable 时快捷键只作用于激活表（焦点优先、hover 兜底，全局唯一 owner）；下一步为代码仲裁改造与浏览器验收。
 
