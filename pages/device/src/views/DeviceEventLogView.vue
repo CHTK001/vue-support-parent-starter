@@ -23,7 +23,6 @@
         :columns="columns"
         :search="searchConfig"
         v-model:search-model="searchModel"
-        engine="element"
         table-id="device-events"
         row-key="deviceEventRecordId"
         :loading="loading"

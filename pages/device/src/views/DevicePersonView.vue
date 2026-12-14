@@ -27,7 +27,6 @@
       :columns="columns"
       :loader="loadPersons"
       :params="tableParams"
-      engine="element"
       row-key="devicePersonId"
       :pagination="true"
       :page-size="20"
