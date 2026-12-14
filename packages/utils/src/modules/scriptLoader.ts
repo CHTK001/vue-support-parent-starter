@@ -114,6 +114,18 @@ export async function getScriptCode(url: string, options: ScriptCacheOptions = {
  */
 const moduleCache = new Map<string, Promise<unknown>>();
 
+/** 模块 Promise 缓存上限：超过后按插入顺序淘汰最旧条目 */
+const MAX_MODULE_CACHE_ENTRIES = 32;
+
+function rememberModule(key: string, work: Promise<unknown>): void {
+  moduleCache.set(key, work);
+  while (moduleCache.size > MAX_MODULE_CACHE_ENTRIES) {
+    const oldest = moduleCache.keys().next().value;
+    if (oldest === undefined) break;
+    moduleCache.delete(oldest);
+  }
+}
+
 function moduleCacheKey(url: string, options: ScriptCacheOptions): string {
   const href = new URL(url, typeof location !== "undefined" ? location.href : undefined).href;
   return `${options.version ?? ""}|${href}|${options.integrity ?? ""}`;
@@ -135,7 +147,7 @@ export async function loadScriptModule<T = Record<string, unknown>>(
       URL.revokeObjectURL(blobUrl);
     }
   })();
-  moduleCache.set(key, work);
+  rememberModule(key, work);
   try {
     return await work;
   } catch (error) {

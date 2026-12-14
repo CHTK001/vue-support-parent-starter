@@ -2821,6 +2821,23 @@ watch(filteredList, () => {
 
 /** 左栏状态过滤项与计数；三类互斥可加（online + abnormal + offline === all） */
 const sourceCounts = computed(() => statusCounts(list.value));
+
+/** 异常聚合：按类型汇总启用中最近测试失败的数据源（原因文案后端未返回，不臆造分因） */
+const abnormalGroups = computed(() => {
+  const groups = new Map<string, { type: string; label: string; count: number; names: string[]; latestTestTime?: string | null }>();
+  for (const item of list.value) {
+    if (!isAbnormal(item)) continue;
+    const type = item.type || "未知类型";
+    const row = groups.get(type) ?? { type, label: typeMeta(type).label, count: 0, names: [], latestTestTime: null as string | null };
+    row.count++;
+    if (row.names.length < 3) row.names.push(item.name);
+    if (item.lastTestTime && (!row.latestTestTime || item.lastTestTime > row.latestTestTime)) {
+      row.latestTestTime = item.lastTestTime;
+    }
+    groups.set(type, row);
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
+});
 const statusFilters = computed<StatusFilterItem[]>(() => {
   const counts = sourceCounts.value;
   return [
@@ -3281,6 +3298,19 @@ onMounted(load);
             />
           <div class="ds-rail-filters" role="group" aria-label="按状态过滤数据源">
             <button v-for="filter in statusFilters" :key="filter.key" type="button" class="ds-rail-chip" :class="{ 'is-active': statusKey === filter.key }" :aria-pressed="statusKey === filter.key" @click="statusKey = filter.key"><span>{{ filter.label }}</span><b>{{ filter.count }}</b></button>
+          </div>
+          <div v-if="abnormalGroups.length" class="ds-rail-abnormal" aria-label="异常数据源聚合">
+            <button
+              v-for="group in abnormalGroups"
+              :key="group.type"
+              type="button"
+              class="ds-rail-abnormal__item"
+              :title="`${group.label}：${group.names.join('、')}${group.count > group.names.length ? ` 等 ${group.count} 条` : ''}${group.latestTestTime ? `；最近测试 ${group.latestTestTime}` : ''}`"
+              @click="statusKey = 'abnormal'"
+            >
+              <span>{{ group.label }}异常 {{ group.count }}</span>
+              <small>{{ group.names.join('、') }}{{ group.count > group.names.length ? ` 等 ${group.count} 条` : "" }}</small>
+            </button>
           </div>
 
           <!-- 批量操作条：批量模式下固定显示，随勾选数量联动；

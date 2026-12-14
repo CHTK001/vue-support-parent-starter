@@ -163,6 +163,20 @@ const visibleVersions = computed(() => {
   return versions.value;
 });
 
+/** ReTable 统一宽类型入口（与原 el-table 同一份版本数据，不做分页截断） */
+const visibleVersionRows = computed(() => visibleVersions.value as unknown as Array<Record<string, unknown>>);
+
+/** 版本弹窗列定义与原 el-table 逐列对齐；操作列仅管理账号可见 */
+const versionColumns = computed<ReTableColumn[]>(() => [
+  { prop: "version", label: "版本", width: 140 },
+  { prop: "fileName", label: "文件", minWidth: 180, showOverflowTooltip: true },
+  { prop: "sizeBytes", label: "大小", slot: "sizeBytes", width: 100 },
+  { prop: "sha256", label: "SHA256", slot: "sha256", width: 150 },
+  { prop: "downloaded", label: "已下载", slot: "downloaded", width: 90 },
+  { prop: "publishedAt", label: "发布时间", width: 150 },
+  ...(canManage.value ? [{ prop: "actions", label: "操作", slot: "actions", width: 168, fixed: "right" } as ReTableColumn] : []),
+]);
+
 function shortSha(sha?: string): string {
   const value = (sha ?? "").trim();
   if (!value) return "—";
@@ -507,32 +521,34 @@ onMounted(() => {
       </div>
       <div v-if="versionsLoading" class="sw-empty">正在加载版本…</div>
       <div v-else-if="!visibleVersions.length" class="sw-empty">{{ versions.length ? "当前筛选下暂无版本。" : "该软件暂无版本记录。" }}</div>
-      <el-table v-else :data="visibleVersions" size="small" stripe @selection-change="versionSelection = $event">
-        <el-table-column v-if="canManage" type="selection" width="44" />
-        <el-table-column prop="version" label="版本" width="140" />
-        <el-table-column prop="fileName" label="文件" min-width="180" show-overflow-tooltip />
-        <el-table-column label="大小" width="100">
-          <template #default="{ row }">{{ formatBytes((row as SwVersion).sizeBytes) }}</template>
-        </el-table-column>
-        <el-table-column label="SHA256" width="150">
-          <template #default="{ row }"><span :title="(row as SwVersion).sha256 || ''">{{ shortSha((row as SwVersion).sha256) }}</span></template>
-        </el-table-column>
-        <el-table-column label="已下载" width="90">
-          <template #default="{ row }">
-            <ReTag size="small" :type="(row as SwVersion).downloaded === 1 ? 'success' : 'info'">{{ (row as SwVersion).downloaded === 1 ? "已备份" : "未下载" }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="publishedAt" label="发布时间" width="150" />
-        <el-table-column v-if="canManage" label="操作" width="168" fixed="right">
-          <template #default="{ row }">
-            <div class="sw-versions-ops">
-              <ReButton v-if="(row as SwVersion).downloaded !== 1" layout="square" size="small" type="primary" icon="Download" tip="下载此版本" :disabled="versionBusy" @click="downloadOneVersion(row as SwVersion)" />
-              <ReButton v-if="(row as SwVersion).downloaded === 1" layout="square" size="small" type="warning" icon="Delete" tip="删除落盘文件" :disabled="versionBusy" @click="removeVersionFile(row as SwVersion)" />
-              <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除版本记录" :disabled="versionBusy" @click="removeVersion(row as SwVersion)" />
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
+      <ReTable
+        v-else
+        :data="visibleVersionRows"
+        :columns="versionColumns"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 420 }"
+        :config="{ selection: { enable: canManage } }"
+        stripe
+        row-key="id"
+        table-id="sw-software-versions"
+        empty-text="暂无版本"
+        @selection-change="versionSelection = $event as unknown as SwVersion[]"
+      >
+        <template #col-sizeBytes="{ row }">{{ formatBytes((row as unknown as SwVersion).sizeBytes) }}</template>
+        <template #col-sha256="{ row }"><span :title="(row as unknown as SwVersion).sha256 || ''">{{ shortSha((row as unknown as SwVersion).sha256) }}</span></template>
+        <template #col-downloaded="{ row }">
+          <ReTag size="small" :type="(row as unknown as SwVersion).downloaded === 1 ? 'success' : 'info'">{{ (row as unknown as SwVersion).downloaded === 1 ? "已备份" : "未下载" }}</ReTag>
+        </template>
+        <template #col-actions="{ row }">
+          <div class="sw-versions-ops">
+            <ReButton v-if="(row as unknown as SwVersion).downloaded !== 1" layout="square" size="small" type="primary" icon="Download" tip="下载此版本" :disabled="versionBusy" @click="downloadOneVersion(row as unknown as SwVersion)" />
+            <ReButton v-if="(row as unknown as SwVersion).downloaded === 1" layout="square" size="small" type="warning" icon="Delete" tip="删除落盘文件" :disabled="versionBusy" @click="removeVersionFile(row as unknown as SwVersion)" />
+            <ReButton layout="square" size="small" type="danger" icon="Delete" tip="删除版本记录" :disabled="versionBusy" @click="removeVersion(row as unknown as SwVersion)" />
+          </div>
+        </template>
+      </ReTable>
     </ReDialog>
 
     <ReDialog v-model="editVisible" title="编辑软件" width="520" :footer-hidden="false" confirm-text="保存" cancel-text="取消" @ok="saveEdit" @cancel="editVisible = false">

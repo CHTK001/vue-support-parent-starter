@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, ref } from "vue";
+import { computed, onActivated, onMounted, ref, watch } from "vue";
 import { ElDialog, ElEmpty, ElInput, ElInputNumber, ElTag } from "element-plus";
+import { useRoute, useRouter } from "vue-router";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -23,6 +24,12 @@ const mutating = ref("");
 const createVisible = ref(false);
 const creating = ref(false);
 const form = ref({ id: "", url: "", topics: "", secret: "", timeoutMillis: 0 });
+const replayVisible = ref(false);
+const replaying = ref(false);
+const replayTarget = ref<DlSubscription | null>(null);
+const replayForm = ref<{ from: number | null; to: number | null }>({ from: 0, to: null });
+const route = useRoute();
+const router = useRouter();
 
 const ENABLED_OPTIONS = [
   { label: "启用", value: "enabled" },
@@ -48,16 +55,40 @@ const visibleRows = computed(() => {
       .some((text) => String(text ?? "").toLowerCase().includes(kw));
   });
 });
+function queryText(value: unknown): string {
+  return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
+}
+
+function syncSearchToUrl(): void {
+  const query: Record<string, string> = { ...route.query } as Record<string, string>;
+  if (applied.value.keyword.trim()) query.keyword = applied.value.keyword.trim();
+  else delete query.keyword;
+  if (applied.value.enabledState) query.enabledState = applied.value.enabledState;
+  else delete query.enabledState;
+  void router.replace({ query }).catch(() => {});
+}
+
+function restoreSearchFromUrl(): void {
+  const keyword = queryText(route.query.keyword);
+  const enabledState = queryText(route.query.enabledState);
+  searchModel.value = { keyword, enabledState };
+  applied.value = { keyword, enabledState };
+}
+
 function applySearch(): void {
   applied.value = {
     keyword: String(searchModel.value.keyword ?? ""),
     enabledState: String(searchModel.value.enabledState ?? ""),
   };
+  syncSearchToUrl();
 }
 function resetSearch(): void {
   searchModel.value = { keyword: "", enabledState: "" };
   applied.value = { keyword: "", enabledState: "" };
+  syncSearchToUrl();
 }
+
+watch(() => [route.query.keyword, route.query.enabledState], () => restoreSearchFromUrl());
 const columns: ReTableColumn[] = [
   { prop: "subscriberId", label: "订阅器", minWidth: 200, showOverflowTooltip: true },
   { prop: "type", label: "类型", width: 180, slot: "type" },
@@ -98,20 +129,33 @@ async function toggle(row: DlSubscription): Promise<void> {
   finally { mutating.value = ""; }
 }
 
-async function replay(row: DlSubscription): Promise<void> {
-  if (mutating.value) return;
-  try { await message.confirm(`按历史日志从位点 0 起向「${row.subscriberId}」全量重投？`, "全量重放", "重放"); } catch { return; }
-  mutating.value = row.subscriberId;
+function openReplay(row: DlSubscription): void {
+  replayTarget.value = row;
+  replayForm.value = { from: 0, to: null };
+  replayVisible.value = true;
+}
+
+async function confirmReplay(): Promise<void> {
+  const row = replayTarget.value;
+  if (!row || replaying.value) return;
+  const from = replayForm.value.from ?? 0;
+  const to = replayForm.value.to ?? undefined;
+  if (to !== undefined && to <= from) {
+    msgError("结束位点必须大于起始位点");
+    return;
+  }
+  replaying.value = true;
   try {
-    const result = await api.replaySubscriber(row.subscriberId, 0);
+    const result = await api.replaySubscriber(row.subscriberId, from, to);
     if (result.error) {
       msgError(`已投 ${result.delivered ?? 0} 条后失败：${result.error}`);
     } else {
       msgSuccess(result.delivered === undefined ? `位点已推进为 ${result.offset}` : `已重投 ${result.delivered} 条，位点 ${result.offset}`);
+      replayVisible.value = false;
     }
     await load();
   } catch (error) { msgError(errorText(error)); }
-  finally { mutating.value = ""; }
+  finally { replaying.value = false; }
 }
 
 async function remove(row: DlSubscription): Promise<void> {
@@ -149,7 +193,7 @@ async function create(): Promise<void> {
   finally { creating.value = false; }
 }
 
-onMounted(() => { void load(); });
+onMounted(() => { restoreSearchFromUrl(); void load(); });
 onActivated(() => { void load(); });
 </script>
 
@@ -220,11 +264,11 @@ onActivated(() => { void load(); });
               <ReButton
                 layout="square"
                 icon="RefreshRight"
-                tip="全量重放"
-                aria-label="全量重放"
+                tip="区间重放"
+                aria-label="区间重放"
                 :loading="mutating === (row as unknown as DlSubscription).subscriberId"
                 :disabled="!!mutating && mutating !== (row as unknown as DlSubscription).subscriberId"
-                @click="replay(row as unknown as DlSubscription)"
+                @click="openReplay(row as unknown as DlSubscription)"
               />
               <ReButton
                 layout="square"
@@ -247,6 +291,16 @@ onActivated(() => { void load(); });
         </ReTable>
       </div>
     </div>
+
+    <ElDialog v-model="replayVisible" title="历史区间重放" width="480px" :close-on-click-modal="false">
+      <p class="dl-sub-replay-tip">按历史日志位点区间向「{{ replayTarget?.subscriberId }}」重投；结束位点留空表示读到最新。</p>
+      <div class="dl-sub-field"><label for="dl-replay-from">起始位点（闭）</label><ElInputNumber id="dl-replay-from" v-model="replayForm.from" :min="0" controls-position="right" style="width: 100%" /></div>
+      <div class="dl-sub-field"><label for="dl-replay-to">结束位点（开，留空不限）</label><ElInputNumber id="dl-replay-to" v-model="replayForm.to" :min="0" controls-position="right" style="width: 100%" /></div>
+      <template #footer>
+        <ElButton :disabled="replaying" @click="replayVisible = false">取消</ElButton>
+        <ElButton type="primary" :loading="replaying" @click="confirmReplay">开始重放</ElButton>
+      </template>
+    </ElDialog>
 
     <ElDialog v-model="createVisible" title="新建 webhook 订阅器" width="520px" :close-on-click-modal="false">
       <div class="dl-sub-field"><label for="dl-sub-id">订阅器标识</label><ElInput id="dl-sub-id" v-model="form.id" placeholder="如 warehouse-events" /></div>
@@ -277,6 +331,7 @@ onActivated(() => { void load(); });
 .dl-sub-actions { display: inline-flex; gap: var(--space-2); justify-content: flex-end; align-items: center; }
 .dl-sub-mono { font-family: var(--font-family-mono); font-size: var(--font-size-small); }
 .dl-sub-topics { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.dl-sub-replay-tip { margin: 0 0 var(--space-3); color: var(--text-secondary); font-size: var(--font-size-small); }
 .dl-sub-field { display: flex; flex-direction: column; gap: var(--space-2); margin-bottom: var(--space-3); }
 .dl-sub-field label { color: var(--text-secondary); font-size: var(--font-size-small); }
 </style>

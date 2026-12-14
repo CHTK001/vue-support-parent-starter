@@ -623,6 +623,90 @@ function rowIncludeText(row: BackupHistoryRow): string {
   return row.includeData === 0 ? "仅结构" : "结构+数据";
 }
 
+/** 历史行触发方式：队列任务落库时 recordId 形如 queue-<任务ID>-<时间>，其余为手动触发 */
+function rowTriggerText(row: BackupHistoryRow): string {
+  return (row.recordId || "").startsWith("queue-") ? "队列" : "手动";
+}
+
+/** 已勾选的历史行（批量动作只作用于当前页可见勾选，跨页不累积） */
+const selectedHistoryRows = ref<BackupHistoryRow[]>([]);
+const batchBusy = ref(false);
+
+function onHistorySelectionChange(rows: Record<string, unknown>[]): void {
+  selectedHistoryRows.value = rows as unknown as BackupHistoryRow[];
+}
+
+const batchVerifiableRows = computed(() => selectedHistoryRows.value.filter((r) => r.available !== false));
+const batchDeletableRows = computed(() => selectedHistoryRows.value);
+
+/**
+ * 批量校验产物：逐条走既有 verify 接口（只读，不写库），汇总成功/失败数。
+ * 校验是只读操作，不弹逐条 toast，结果以汇总提示 + 操作日志为准（后端已逐条落 BACKUP_VERIFY）。
+ */
+async function batchVerify(): Promise<void> {
+  if (batchBusy.value || !batchVerifiableRows.value.length) return;
+  batchBusy.value = true;
+  let ok = 0;
+  let fail = 0;
+  try {
+    for (const row of batchVerifiableRows.value) {
+      try {
+        const r = await verifyDatabaseBackup(relTarget(row));
+        if (r.success) ok++;
+        else fail++;
+      } catch {
+        fail++;
+      }
+    }
+    if (ok && !fail) message.success(`批量校验完成：${ok} 条通过`);
+    else if (fail && !ok) message.error(`批量校验完成：${fail} 条未通过`);
+    else message.warning(`批量校验完成：${ok} 条通过，${fail} 条未通过`);
+    await loadHistoryStats({ silent: true });
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
+/**
+ * 批量删除产物：复用既有删除接口逐条执行（后端白名单与归属日志不变），
+ * 确认后逐条删、汇总计数；成功后本地摘行 + 静默回查，不整表重挂。
+ */
+async function batchDelete(): Promise<void> {
+  if (batchBusy.value || !batchDeletableRows.value.length) return;
+  const rows = [...batchDeletableRows.value];
+  try {
+    await message.confirm(`将删除已选 ${rows.length} 条备份的产物文件？该操作不可恢复`, "批量删除确认");
+  } catch {
+    return;
+  }
+  batchBusy.value = true;
+  let removedFiles = 0;
+  let removedRows = 0;
+  let fail = 0;
+  try {
+    for (const row of rows) {
+      try {
+        removedFiles += (await deleteDatabaseBackupFiles(relTarget(row))) ?? 0;
+        removedRows++;
+      } catch {
+        fail++;
+      }
+    }
+    if (removedRows) {
+      const ids = new Set(rows.slice(0, removedRows).map((r) => r.id));
+      history.value = history.value.filter((r) => !ids.has(r.id));
+      historyTotal.value = Math.max(0, historyTotal.value - removedRows);
+      selectedHistoryRows.value = [];
+    }
+    if (fail) message.warning(`批量删除完成：成功 ${removedRows} 条（${removedFiles} 个文件），失败 ${fail} 条`);
+    else message.success(`批量删除完成：${removedRows} 条（${removedFiles} 个文件）`);
+    await loadHistory({ silent: true });
+    await loadHistoryStats({ silent: true });
+  } finally {
+    batchBusy.value = false;
+  }
+}
+
 /** 导出当前筛选结果为 CSV（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
 function exportHistoryCsv(): void {  const rows = filteredHistory.value;
   if (!rows.length) {
@@ -1353,11 +1437,15 @@ watch(selectedTargetId, () => {
   tableOptions.value = [];
   tablesVisible.value = false;
   tableKeyword.value = "";
-  // 换目标后历史是另一批记录，必须回到第一页并清空关键字
+  // 换目标后历史是另一批记录，必须回到第一页并清空关键字与筛选
   historyPageNum.value = 1;
   historyKeyword.value = "";
   historyAppliedKeyword.value = "";
   filterStatus.value = "all";
+  filterScope.value = "all";
+  filterIncludeData.value = "all";
+  filterOrder.value = "timeDesc";
+  selectedHistoryRows.value = [];
 });
 
 /** 打开选表弹窗，按真实数据源拉取表清单（含表注释与表类型） */

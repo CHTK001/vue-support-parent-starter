@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { ElDatePicker, ElEmpty, ElInputNumber, ElTag } from "element-plus";
+import { useRoute, useRouter } from "vue-router";
 import { getConfig } from "@repo/config";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
@@ -35,6 +36,8 @@ const pageTotal = ref(0);
 const pageTotalPages = ref(0);
 const exporting = ref(false);
 const shardStats = ref<DeltaShardStat[]>([]);
+const route = useRoute();
+const router = useRouter();
 
 const MODE_OPTIONS = [
   { label: "区间", value: "range" },
@@ -92,6 +95,49 @@ function shardStatOf(table: string): DeltaShardStat | undefined {
   return shardStats.value.find((row) => row.tableName === table);
 }
 
+function queryText(value: unknown): string {
+  return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
+}
+
+function queryNumber(value: unknown): number | null {
+  const text = queryText(value).trim();
+  if (!text) return null;
+  const n = Number(text);
+  return Number.isFinite(n) ? n : null;
+}
+
+function syncFiltersToUrl(): void {
+  const query: Record<string, string> = { ...route.query } as Record<string, string>;
+  const setOrDelete = (key: string, value: string) => {
+    if (value.trim()) query[key] = value.trim();
+    else delete query[key];
+  };
+  setOrDelete("mode", mode.value === "range" ? "" : mode.value);
+  setOrDelete("seqAsOf", seqAsOf.value == null ? "" : String(seqAsOf.value));
+  setOrDelete("timeAsOf", timeAsOf.value);
+  setOrDelete("rangeFrom", rangeFrom.value);
+  setOrDelete("rangeTo", rangeTo.value);
+  setOrDelete("seqFrom", seqFrom.value == null ? "" : String(seqFrom.value));
+  setOrDelete("seqTo", seqTo.value == null ? "" : String(seqTo.value));
+  setOrDelete("pageNum", pageNum.value > 1 ? String(pageNum.value) : "");
+  void router.replace({ query }).catch(() => {});
+}
+
+function restoreFiltersFromUrl(): void {
+  const m = queryText(route.query.mode);
+  if (m === "seq" || m === "time" || m === "range") mode.value = m;
+  seqAsOf.value = queryNumber(route.query.seqAsOf);
+  timeAsOf.value = queryText(route.query.timeAsOf);
+  rangeFrom.value = queryText(route.query.rangeFrom);
+  rangeTo.value = queryText(route.query.rangeTo);
+  seqFrom.value = queryNumber(route.query.seqFrom);
+  seqTo.value = queryNumber(route.query.seqTo);
+  const pn = queryNumber(route.query.pageNum);
+  if (pn != null && pn >= 1) pageNum.value = pn;
+}
+
+watch(() => route.query, () => restoreFiltersFromUrl());
+
 function rangeParams(): { from?: string; to?: string; seqFrom?: number; seqTo?: number } {
   return {
     from: rangeFrom.value.trim() || undefined,
@@ -136,6 +182,7 @@ async function query(resetPage = true): Promise<void> {
       await loadPage();
     }
     notEnabled.value = false;
+    syncFiltersToUrl();
     await loadOverview();
     await loadShards();
   } catch (error) {

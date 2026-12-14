@@ -15,8 +15,9 @@
 | ReTable 远程/本地分页与渲染 | 支持 | `packages/ui/src/components/ReTable/ReTable.vue`；验收 `06-设计系统与组件/ReTable加载体验/验收报告.md` |
 | ReTable 卡片/视图模式与虚拟化 | 支持 | `ReTableCardView.vue` / `ReTableView.vue`（`useVirtualizer` 行带窗口化）；同上报告 |
 | ReTable `minLoadingTime` 最短加载门闸（表格壳先出） | 支持 | `ReTable.vue:gateSyncLoading`；报告「ReTable加载体验」§历史复验记录（10/10） |
-| ReTable `loadingSkeleton` 骨架行（列宽比例 + 高度估算行数，双引擎） | 支持 | `skeletonCellWidth`/`skeletonRowCount`；报告同上（11/11，骨架比例 `[60,240,90,924]`） |
-| ReTable `load`/`load-more` 时间戳（`requestedAt`/`loadedAt`） | 支持 | `RePageResult` 可选字段 + `callLoader`/`loadMoreForScroll` 写入；报告同上（首批与追加均实测） |
+| ReTable `loadingSkeleton` 骨架行（列宽比例 + 高度估算行数 [1,60]，末列上限宽，错峰封顶 600ms，双引擎） | 支持 | `skeletonCellWidth`/`skeletonLastCellWidth`/`skeletonRowCount`；报告同上（骨架 `[60,240,90,260]`、错峰 ≤600ms） |
+| ReTable `load`/`load-more` 时间戳（`requestedAt`/`loadedAt`，本地/远程追加同口径） | 支持 | `RePageResult` 可选字段 + `callLoader`/`loadMoreForScroll`（含本地分支）写入，缓存命中浅拷贝；报告同上（首批与远程/本地追加均实测） |
+| ReTable 键盘快捷键（←/→ 翻页、Ctrl/Cmd+A 全选/取消当前页，输入框避让） | 支持 | `onShortcutKeydown` + `toggleSelectCurrentPageByShortcut`；报告同上「增强收尾」17/17（Ctrl+A 60/0 + 输入避让） |
 | ReDialog/ReDrawer 窗口壳与最小化浮标 | 支持 | 报告「06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收」 |
 | ReFlowGraph 多内核（baklava 缺省、svg/x6/25d 可选） | 支持 | `packages/ui/src/components/ReFlowGraph/internals/`；报告「ReFlowGraph默认内核与SVG渲染增强验收」 |
 | ReSvgPreview SVG 沙箱预览（前端净化 + sandbox iframe，空令牌渲染 `sandbox=""`） | 支持 | `packages/ui/src/components/ReSvgPreview/`；前端探针 17/17、vue-tsc `EXIT=0`；后端 `SvgSanitizerTest` 10/10；验收 `01-AI控制台/Qwen-SVG生产级验收/证据/` |
@@ -35,20 +36,22 @@
 - ~~ReTable 加载骨架行 + `load` 首批时间戳~~（2026-12-13，证据：同报告 13/13，提交 `4ad71c0e3`）
 - ~~骨架按列宽比例/高度估算行数 + `load-more` 时间戳 + element 骨架~~（2026-12-13，证据：同报告 11/11）
 - ~~ReSvgPreview 沙箱预览组件（前端净化 + sandbox iframe，空令牌渲染 `sandbox=""`）~~（2026-12-14，证据：前端探针 17/17、vue-tsc `EXIT=0`；后端 `SvgSanitizerTest` 10/10；验收报告 `01-AI控制台/Qwen-SVG生产级验收`）
+- ~~ReTable 骨架与时间戳增强收尾（最后一列上限、错峰封顶、本地追加时间戳、缓存浅拷贝）+ Ctrl+A 全选当前页~~（2026-12-14，证据：同报告「增强收尾」17/17；骨架 `[60,240,90,260]`、错峰 ≤600ms、两路 `load-more` 时间戳、Ctrl+A 60/0 与输入框避让）
 
 ## 5. 任务：进行中
 
-- ReTable 骨架与时间戳增强收尾（2026-12-14 开始）：最后一列骨架宽上限、错峰延迟封顶、本地滚动分支补 `load-more` 时间戳、缓存命中浅拷贝写时间戳；下一步为浏览器验收（骨架比例/行数、本地追加时间戳、暗色）与报告追加。
+- 暂无
 
 ## 6. 任务：未完成
 
 - 功能矩阵与 SPI 矩阵其余组件待扫描填充（原因：`docs/MODULE.md` 2026-12-14 新建；前置：逐组件挂载矩阵复验后逐行填依据）
-- 虚拟表长数据滚动时骨架不重现的用例未测（原因：本轮 virt 区只验首批落地；前置：补虚拟表 + 长滚动用例）
-- 时间戳写在 loader 返回对象上，页面复用结果对象会被就地改写（已在类型注释注明；无别名冲突时可接受，前置：发现别名问题再改浅拷贝）
+- 虚拟表长数据滚动时骨架不重现的用例未测（原因：virt 区只验首批落地；前置：补虚拟表 + 长滚动用例）
+- 缓存命中浅拷贝未单测（原因：本轮未单测缓存路径；前置：补 `cache:true` 命中用例，断言存档对象不被改写）
+- 高表骨架封顶已由 [1,20] 放宽至 [1,60]（2400px 封顶），全高填充大表骨架只占上部；如需全高自适应再评估 ResizeObserver 量表体高（原因：防几百行骨架 DOM 成负担）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）。
-- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳；骨架行用 div 占位不用 `<tr>`，双引擎同口径，颜色只用 `--el-*`。
+- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算 [1,60]；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（归属判定 `ownsKeyboard`、输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）。
 - 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。

@@ -326,6 +326,7 @@ export async function getScriptCode(
       await verifyIntegrity(code, integrity);
       const hash = await sha256Hex(code);
       await writeCache({ id: key, url: href, code, hash, savedAt: Date.now(), ttl, version }, store, hooks);
+      await pruneScriptCache(store, maxEntries, maxBytes, key);
       return code;
     } catch (error) {
       if (cached && allowStale) {

@@ -97,6 +97,36 @@
   width: 120px;
 }
 
+.dl-hist-date {
+  width: 210px;
+}
+
+.dl-hist-num {
+  width: 140px;
+}
+
+.dl-hist-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dl-hist-page-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.dl-hist-page-select {
+  height: 28px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-container);
+  color: var(--text-primary);
+}
+
 .dl-hist-note {
   margin: 0;
   font-size: 12px;

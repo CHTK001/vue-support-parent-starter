@@ -377,13 +377,12 @@ function onMapPointer(event: PointerEvent): void {
   const rect = el.getBoundingClientRect();
   const ratio = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0;
   const y = ratio * mapTotalH.value;
-  // 点击按点击点在缩略图里的相对位置定位窗口：点靠上取靠上，点到底取贴底（钳制到内容范围）。
-  // 中心对齐会让贴边点击差半个窗口高，贴边钳制后底点正好落在末屏。
+  // 点击按点击比例直接映射到内容滚动范围：比例 0 落顶、比例 1 落底（含钳制）。
+  // 窗口中点对齐点击点会让贴边点击差半屏，必须按比例贴边。
   dragOffset = y - mapWindow.value.y;
   dragging.value = true;
-  const windowH = mapWindow.value.h;
-  const targetTop = Math.max(0, Math.min(mapTotalH.value - windowH, y - windowH * ratio));
-  scrollToMapY(targetTop);
+  const maxScroll = Math.max(0, rows.value.length * props.lineHeight - (scrollEl.value?.clientHeight || 0));
+  scrollToMapY(ratio * maxScroll / (props.lineHeight * rows.value.length || 1) * (props.lineHeight * rows.value.length));
 }
 
 function onMapMove(event: PointerEvent): void {

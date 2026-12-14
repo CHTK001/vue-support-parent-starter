@@ -3925,6 +3925,13 @@ onUnmounted(() => {
   font-weight: 600;
   box-shadow: var(--shadow-sm);
 }
+.v11-seg-count {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-tertiary);
+  font-weight: 500;
+}
+.v11-seg-i.on .v11-seg-count { color: var(--el-color-primary); }
 .v11-step {
   flex: none;
   display: flex;

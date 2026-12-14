@@ -450,8 +450,9 @@ watch(visible, (open) => {
     document.addEventListener("mouseup", onDocumentMouseUp);
     document.addEventListener("keydown", onDocumentKeydown, true);
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
-    // 几何记忆：windowStorageKey 自带宽高、优先级最高；其次才是 resizeStorageKey 的纯尺寸记忆
-    const storedRect = props.windowStorageKey ? readWindowRect() : null;
+    // 几何记忆：windowStorageKey 自带宽高与最大化态、优先级最高；其次才是 resizeStorageKey 的纯尺寸记忆
+    const windowState = props.windowStorageKey ? readWindowState() : null;
+    const storedRect = windowState?.rect ?? null;
     if (storedRect) {
       const vp = viewportSize();
       const storedWidth = Math.min(storedRect.width, vp.width);
@@ -472,6 +473,9 @@ watch(visible, (open) => {
         );
       }
     }
+    // 最大化态记忆：geometry key 记过「上次关窗时最大化」就重现（与 prop 的 maximize 初值互相覆盖：
+    // 没记忆时由 hook 的 watch 按 prop 初值取——见 useKoiWindowShell 的 visible watch）
+    if (windowState?.maximized) windowMaximized.value = true;
     // 多实例置顶：打开即抬到页面所有浮层之上
     if (props.windowFront) front.raise();
   } else {
@@ -480,6 +484,11 @@ watch(visible, (open) => {
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   }
 }, { immediate: true });
+
+/** 最大化态变化时同步落盘（重开按上次形态恢复） */
+watch(windowMaximized, () => {
+  if (props.windowStorageKey && localOpen.value) saveWindowRect();
+});
 
 onBeforeUnmount(() => {
   if (typeof document !== "undefined") {

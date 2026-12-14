@@ -353,11 +353,14 @@ import ReButton from '@repo/ui/re-button'
   /** 画面徽标：已连接显示实测 FPS、分辨率、码率与 RTT；未连接只显示配置帧率并明确未测 */
   const streamMeta = computed(() => {
     if (controls.connected && measuredFps.value != null) {
-      const fps = streamFramesRate.value != null ? streamFramesRate.value.toFixed(1) : measuredFps.value.toFixed(1)
+      // 有 getStats 的 inbound-rtp framesPerSecond 时以它为准；本地 rAF 回落是显示帧近似，不冒充视频实测
+      const fps = streamFramesRate.value != null
+        ? `${streamFramesRate.value.toFixed(1)} FPS`
+        : `约 ${measuredFps.value.toFixed(1)} FPS(近似)`
       const quality: string[] = []
       if (streamBitrate.value != null) quality.push(streamBitrate.value >= 1000000 ? `${(streamBitrate.value / 1000000).toFixed(1)} Mbps` : `${(streamBitrate.value / 1000).toFixed(0)} kbps`)
       if (streamRtt.value != null) quality.push(`RTT ${Math.round(streamRtt.value * 1000)} ms`)
-      return `实测 ${fps} FPS · ${streamSize.value || '—'}${quality.length ? ` · ${quality.join(' · ')}` : ''}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
+      return `实测 ${fps} · ${streamSize.value || '—'}${quality.length ? ` · ${quality.join(' · ')}` : ''}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
     }
     if (controls.connected) return `连接中 · 配置 ${configFrameRate.value ?? '—'} FPS`
     return configFrameRate.value ? `配置 ${configFrameRate.value} FPS · 未连通未测` : '未连通 · FPS 未测'
