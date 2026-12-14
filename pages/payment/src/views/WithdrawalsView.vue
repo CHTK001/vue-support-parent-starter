@@ -15,6 +15,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -286,6 +287,21 @@ const detail = ref<WalletWithdrawApproval | null>(null);
 const detailWalletOrder = ref<WalletOrderVO | null>(null);
 const detailLogs = ref<WalletAccountLog[]>([]);
 const detailAccount = ref<WalletAccountVO | null>(null);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份详情流水数据，不做分页截断） */
+const detailLogRows = computed<Array<Record<string, unknown>>>(
+  () => detailLogs.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 详情流水列定义与原 el-table 逐列对齐 */
+const detailLogColumns: ReTableColumn[] = [
+  { prop: "bizType", label: "类型", minWidth: 150 },
+  { prop: "changeType", label: "收支", slot: "changeType", width: 70, align: "center" },
+  { prop: "changeAmount", label: "金额", slot: "changeAmount", width: 110, align: "right" },
+  { prop: "balanceBefore", label: "变动前", slot: "balanceBefore", width: 120, align: "right" },
+  { prop: "balanceAfter", label: "变动后", slot: "balanceAfter", width: 120, align: "right" },
+  { prop: "createdAt", label: "时间", slot: "createdAt", width: 165 },
+];
 
 async function openDetail(row: WalletWithdrawApproval): Promise<void> {
   detail.value = null;
@@ -776,24 +792,24 @@ async function submitOperate(): Promise<void> {
           <div class="pay-toolbar">
             <span class="pay-toolbar-title">该单资金流水</span>
           </div>
-          <el-table :data="detailLogs" size="small" border>
-            <el-table-column label="类型" prop="bizType" min-width="150" />
-            <el-table-column label="收支" width="70">
-              <template #default="{ row }">{{ row.changeType === "IN" ? "入账" : "支出" }}</template>
-            </el-table-column>
-            <el-table-column label="金额" width="110" align="right">
-              <template #default="{ row }">{{ fmtAmount(row.changeAmount) }}</template>
-            </el-table-column>
-            <el-table-column label="变动前" width="120" align="right">
-              <template #default="{ row }">{{ fmtAmount(row.balanceBefore) }}</template>
-            </el-table-column>
-            <el-table-column label="变动后" width="120" align="right">
-              <template #default="{ row }">{{ fmtAmount(row.balanceAfter) }}</template>
-            </el-table-column>
-            <el-table-column label="时间" width="165">
-              <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-            </el-table-column>
-          </el-table>
+          <ReTable
+            :data="detailLogRows"
+            :columns="detailLogColumns"
+            :loading="detailLoading"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 300 }"
+            :settings="{ border: true, size: 'small' }"
+            table-id="payment-withdraw-detail-logs"
+            empty-text="暂无资金流水"
+          >
+            <template #col-changeType="{ row }">{{ (row as unknown as WalletAccountLog).changeType === "IN" ? "入账" : "支出" }}</template>
+            <template #col-changeAmount="{ row }">{{ fmtAmount((row as unknown as WalletAccountLog).changeAmount) }}</template>
+            <template #col-balanceBefore="{ row }">{{ fmtAmount((row as unknown as WalletAccountLog).balanceBefore) }}</template>
+            <template #col-balanceAfter="{ row }">{{ fmtAmount((row as unknown as WalletAccountLog).balanceAfter) }}</template>
+            <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as WalletAccountLog).createdAt) }}</template>
+          </ReTable>
         </div>
         <div v-else-if="!detailLoading && !detailError" class="pay-empty">
           暂无详情
