@@ -12,7 +12,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import { useRouter } from "vue-router";
 import ReDialog from "@repo/ui/re-dialog";
 import ReDrawer from "@repo/ui/re-drawer";
-import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import PaymentStatSummary from "../components/PaymentStatSummary.vue";
 import PayTableState from "../components/PayTableState.vue";
 import { DATE_RANGE_SHORTCUTS, dateRangeParams } from "../components/payDateRange";
@@ -73,6 +73,19 @@ const SEARCH: ReTableSearchConfig = {
     { key: "dateRange", label: "创建时间", type: "daterange", span: 2, attrs: { shortcuts: DATE_RANGE_SHORTCUTS } },
   ],
 };
+/** 退款主表列定义（服务端分页 loader 供数，与原 element 子列逐列对齐） */
+const refundColumns: ReTableColumn[] = [
+  { prop: "refundNo", label: "退款单号", slot: "refundNo", minWidth: 200, showOverflowTooltip: true },
+  { prop: "orderNo", label: "订单号", slot: "orderNo", minWidth: 200, showOverflowTooltip: true },
+  { prop: "merchantName", label: "商户", slot: "merchantName", minWidth: 140, showOverflowTooltip: true },
+  { prop: "refundAmount", label: "退款金额", slot: "refundAmount", width: 120, align: "right" },
+  { prop: "status", label: "状态", slot: "status", width: 110 },
+  { prop: "reason", label: "退款原因", slot: "reason", minWidth: 140, showOverflowTooltip: true },
+  { prop: "operator", label: "操作人", width: 100, showOverflowTooltip: true },
+  { prop: "createdAt", label: "创建时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 220, fixed: "right" },
+];
+
 const rows = ref<RefundOrderVO[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
@@ -346,7 +359,8 @@ function goOrder(orderNo: string | null | undefined): void {
         v-model:page="pageNum"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50]"
-        engine="element"
+        :columns="refundColumns"
+        row-key="id"
         class="pay-table"
         :toolbar="true"
         :search-default-collapsed="false"
@@ -357,7 +371,7 @@ function goOrder(orderNo: string | null | undefined): void {
         @search="load(1)"
         @search-reset="onSearchReset"
         @load="onRowsLoaded"
-        @selection-change="onSelectionChange"
+        @selection-change="(rows: Record<string, unknown>[]) => onSelectionChange(rows as unknown as RefundOrderVO[])"
       >
         <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
         <template #search-nav>
@@ -373,55 +387,32 @@ function goOrder(orderNo: string | null | undefined): void {
             <ReButton layout="square" icon="DataAnalysis" tip="查看退款趋势图" aria-label="查看退款趋势图" @click="router.push({ path: '/stats', query: { tab: 'refunds' } })" />
           </div>
         </template>
-        <el-table-column label="退款单号" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="pay-no">{{ row.refundNo }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="订单号" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <ReButton
-              v-if="row.orderNo"
-              link
-              type="primary"
-              :title="`查看订单 ${row.orderNo}`"
-              @click="goOrder(row.orderNo)"
-              >{{ row.orderNo }}</ReButton
-            >
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="商户" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.merchantName ?? row.merchantId }}</template>
-        </el-table-column>
-        <el-table-column label="退款金额" width="120" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount pay-amount--out">{{ fmtAmount(row.refundAmount) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="110">
-          <template #default="{ row }">
-            <ReTag :type="statusTag(row.status)" size="small">
-              {{ statusText(row.statusDesc, row.status, REFUND_STATUSES) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="reason" label="退款原因" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.reason ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column prop="operator" label="操作人" width="100">
-          <template #default="{ row }">{{ row.operator ?? "-" }}</template>
-        </el-table-column>
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="220" fixed="right">
-          <template #default="{ row }">
-            <ReButton layout="square" icon="View" tip="详情" @click="openDetail(row)" />
-            <ReButton layout="square" type="success" icon="Check" tip="标记成功" @click="openOperate('success', row)" />
-            <ReButton layout="square" type="danger" icon="Close" tip="标记失败" @click="openOperate('fail', row)" />
-          </template>
-        </el-table-column>
+        <template #col-refundNo="{ row }"><span class="pay-no">{{ (row as unknown as RefundOrderVO).refundNo }}</span></template>
+        <template #col-orderNo="{ row }">
+          <ReButton
+            v-if="(row as unknown as RefundOrderVO).orderNo"
+            link
+            type="primary"
+            :title="`查看订单 ${(row as unknown as RefundOrderVO).orderNo}`"
+            @click="goOrder((row as unknown as RefundOrderVO).orderNo!)"
+            >{{ (row as unknown as RefundOrderVO).orderNo }}</ReButton
+          >
+          <span v-else>-</span>
+        </template>
+        <template #col-merchantName="{ row }">{{ (row as unknown as RefundOrderVO).merchantName ?? (row as unknown as RefundOrderVO).merchantId }}</template>
+        <template #col-refundAmount="{ row }"><span class="pay-amount pay-amount--out">{{ fmtAmount((row as unknown as RefundOrderVO).refundAmount) }}</span></template>
+        <template #col-status="{ row }">
+          <ReTag :type="statusTag((row as unknown as RefundOrderVO).status)" size="small">
+            {{ statusText((row as unknown as RefundOrderVO).statusDesc, (row as unknown as RefundOrderVO).status, REFUND_STATUSES) }}
+          </ReTag>
+        </template>
+        <template #col-reason="{ row }">{{ (row as unknown as RefundOrderVO).reason ?? "-" }}</template>
+        <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as RefundOrderVO).createdAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton layout="square" icon="View" tip="详情" aria-label="详情" @click="openDetail(row as unknown as RefundOrderVO)" />
+          <ReButton layout="square" type="success" icon="Check" tip="标记成功" aria-label="标记成功" @click="openOperate('success', row as unknown as RefundOrderVO)" />
+          <ReButton layout="square" type="danger" icon="Close" tip="标记失败" aria-label="标记失败" @click="openOperate('fail', row as unknown as RefundOrderVO)" />
+        </template>
         <template #empty>
           <div class="pay-empty">暂无退款单</div>
         </template>
