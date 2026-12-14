@@ -4,7 +4,7 @@ import { onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import ReButton from "@repo/ui/re-button";
 import ReSegmented from "@repo/ui/re-segmented";
-import ReTable, { type RePageResult, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
+import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import PayTableState from "../components/PayTableState.vue";
 import {
@@ -46,6 +46,19 @@ const SEARCH: ReTableSearchConfig = {
     { key: "keyword", label: "关键词", type: "input", placeholder: "销售商名称 / 编号" },
   ],
 };
+/** 销售商列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const sellerColumns: ReTableColumn[] = [
+  { prop: "merchantName", label: "销售商", slot: "seller", minWidth: 200 },
+  { prop: "location", label: "地点", slot: "location", minWidth: 160 },
+  { prop: "contactName", label: "负责人", slot: "contactName", width: 110 },
+  { prop: "contact", label: "联系方式", slot: "contact", width: 170 },
+  { prop: "qualification", label: "资质证书", slot: "qualification", minWidth: 150 },
+  { prop: "businessHours", label: "营业时间", slot: "businessHours", width: 140 },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "createdAt", label: "创建时间", slot: "createdAt", width: 160 },
+  { prop: "actions", label: "操作", slot: "actions", width: 150, fixed: "right" },
+];
+
 const rows = ref<MerchantVO[]>([]);
 const total = ref(0);
 const pageNo = ref(1);
@@ -132,8 +145,8 @@ onMounted(() => { void reload(1); });
   <div class="pay-page pay-page--sellers">
     <div class="pay-card pay-card--sellers">
       <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="reload(1)">
-        <ReTable ref="table" table-id="payment-sellers" class="pay-table" :loader="load" :loading="loading"
-          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" engine="element"
+        <ReTable ref="table" table-id="payment-sellers" class="pay-table" :loader="load" :columns="sellerColumns" :loading="loading"
+          v-model:page="pageNo" v-model:page-size="pageSize" :page-sizes="[10,20,50]" row-key="id"
           :toolbar="true" :search="SEARCH" v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }" @search="reload(1)" @search-reset="onSearchReset">
           <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
@@ -148,23 +161,21 @@ onMounted(() => { void reload(1); });
           <template #toolbar>
             <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><el-tooltip placement="top" content="销售商即商户台账；商品页「关联商户」支持多选销售商"><ReButton type="primary" icon="Plus" tip="新增销售商（销售商即商户台账）" aria-label="新增销售商" @click="openCreate">新增销售商</ReButton></el-tooltip></div>
           </template>
-          <el-table-column label="销售商" min-width="200"><template #default="{ row }"><b>{{ row.merchantName }}</b><div class="seller-no">{{ row.merchantNo || "—" }}</div></template></el-table-column>
-          <el-table-column label="地点" min-width="160"><template #default="{ row }">{{ extraOf(row.remark).location || "-" }}</template></el-table-column>
-          <el-table-column label="负责人" width="110"><template #default="{ row }">{{ displayName(row.contactName, "负责人信息不可用") }}</template></el-table-column>
-          <el-table-column label="联系方式" width="170"><template #default="{ row }">{{ row.contactPhone || row.contactEmail || "-" }}</template></el-table-column>
-          <el-table-column label="资质证书" min-width="150"><template #default="{ row }">{{ row.businessLicense || extraOf(row.remark).qualification || "-" }}</template></el-table-column>
-          <el-table-column label="营业时间" width="140"><template #default="{ row }">{{ extraOf(row.remark).businessHours || "-" }}</template></el-table-column>
-          <el-table-column label="状态" width="100"><template #default="{ row }"><ReTag :type="MERCHANT_STATUS_TAG[row.status] || 'info'" size="small">{{ row.statusDesc || (row.status === 1 ? "启用" : "停用") }}</ReTag></template></el-table-column>
-          <el-table-column label="创建时间" width="160"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
-          <el-table-column label="操作" width="150" fixed="right">
-            <template #default="{ row }">
-              <div class="seller-actions">
-                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" :loading="busyId === row.id" :disabled="busyId !== null" @click="openEdit(row)" />
-                <ReButton layout="square" :type="row.status === 1 ? 'warning' : 'success'" :icon="row.status === 1 ? 'SwitchButton' : 'CircleCheck'" :tip="row.status === 1 ? '停用' : '启用'" :aria-label="row.status === 1 ? '停用' : '启用'" :loading="busyId === row.id" :disabled="busyId !== null" @click="toggle(row)" />
-                <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" :loading="busyId === row.id" :disabled="busyId !== null" @click="remove(row)" />
-              </div>
-            </template>
-          </el-table-column>
+          <template #col-seller="{ row }"><b>{{ (row as unknown as MerchantVO).merchantName }}</b><div class="seller-no">{{ (row as unknown as MerchantVO).merchantNo || "—" }}</div></template>
+          <template #col-location="{ row }">{{ extraOf((row as unknown as MerchantVO).remark).location || "-" }}</template>
+          <template #col-contactName="{ row }">{{ displayName((row as unknown as MerchantVO).contactName, "负责人信息不可用") }}</template>
+          <template #col-contact="{ row }">{{ (row as unknown as MerchantVO).contactPhone || (row as unknown as MerchantVO).contactEmail || "-" }}</template>
+          <template #col-qualification="{ row }">{{ (row as unknown as MerchantVO).businessLicense || extraOf((row as unknown as MerchantVO).remark).qualification || "-" }}</template>
+          <template #col-businessHours="{ row }">{{ extraOf((row as unknown as MerchantVO).remark).businessHours || "-" }}</template>
+          <template #col-status="{ row }"><ReTag :type="MERCHANT_STATUS_TAG[(row as unknown as MerchantVO).status] || 'info'" size="small">{{ (row as unknown as MerchantVO).statusDesc || ((row as unknown as MerchantVO).status === 1 ? "启用" : "停用") }}</ReTag></template>
+          <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as MerchantVO).createdAt) }}</template>
+          <template #col-actions="{ row }">
+            <div class="seller-actions">
+              <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" :loading="busyId === (row as unknown as MerchantVO).id" :disabled="busyId !== null" @click="openEdit(row as unknown as MerchantVO)" />
+              <ReButton layout="square" :type="(row as unknown as MerchantVO).status === 1 ? 'warning' : 'success'" :icon="(row as unknown as MerchantVO).status === 1 ? 'SwitchButton' : 'CircleCheck'" :tip="(row as unknown as MerchantVO).status === 1 ? '停用' : '启用'" :aria-label="(row as unknown as MerchantVO).status === 1 ? '停用' : '启用'" :loading="busyId === (row as unknown as MerchantVO).id" :disabled="busyId !== null" @click="toggle(row as unknown as MerchantVO)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" :loading="busyId === (row as unknown as MerchantVO).id" :disabled="busyId !== null" @click="remove(row as unknown as MerchantVO)" />
+            </div>
+          </template>
         </ReTable>
       </PayTableState>
     </div>
