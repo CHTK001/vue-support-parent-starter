@@ -67,6 +67,15 @@
                 >
                   验证
                 </el-button>
+                <el-button
+                  v-if="mine.email"
+                  link
+                  type="danger"
+                  :loading="emailUnbinding"
+                  @click="handleEmailUnbind"
+                >
+                  解绑
+                </el-button>
               </div>
             </div>
             <div class="flex flex-justify-between flex-wrap p-y-12px">
@@ -826,6 +835,7 @@ const emailCode = ref("");
 const emailCodeLength = ref(6);
 const emailSending = ref(false);
 const emailVerifying = ref(false);
+const emailUnbinding = ref(false);
 const emailSent = ref(false);
 const maskedEmailTarget = ref("");
 const emailCountdown = ref(0);
@@ -988,6 +998,35 @@ async function handleEmailVerifyConfirm(): Promise<void> {
     if (emailCurrent(generation)) emailVerifying.value = false;
   }
 }
+
+/** 解绑邮箱：确认后调用本人解绑端点，成功后刷新 /me 与表单（该邮箱随后可被其他账号绑定） */
+const handleEmailUnbind = async () => {
+  if (emailUnbinding.value || !mine.value.email) return;
+  try {
+    await msgBox("解绑后该邮箱将不再属于当前账号，确认解绑？", "解绑邮箱", "确定", "取消", "warning");
+  } catch {
+    return;
+  }
+  emailUnbinding.value = true;
+  try {
+    const { getApiHttp } = await import("@repo/core");
+    const res = await getApiHttp()
+      .post("/v2/user/verify-code/unbind")
+      .data({})
+      .then<{ msg?: string; success?: boolean; data?: boolean }>((r) => r.data);
+    if (Http.isSuccessful(res)) {
+      msgSuccess("邮箱已解绑");
+      await authStore.getLoginUserInfo();
+      refreshMine();
+    } else {
+      msgError(res?.msg || "解绑失败");
+    }
+  } catch (e) {
+    msgError("解绑失败：" + ((e as Error)?.message || "网络异常"));
+  } finally {
+    emailUnbinding.value = false;
+  }
+};
 
 onUnmounted(() => {
   emailDisposed = true;
