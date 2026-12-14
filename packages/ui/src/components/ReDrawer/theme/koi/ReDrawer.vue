@@ -488,10 +488,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 /**
  * 最大化：抽屉脱离贴边尺寸，改为视口内缩 16px 的浮动窗口。
  *
- * <p>Element Plus 把宽度写在内联 `style.width` 上（{@code useResizable} 的 size），
+ * <p>Element Plus 把宽度写在内联 `style.width` 上（`useResizable` 的 size），
  * 内联样式无法用普通类选择器覆盖，所以这里用 `!important` 抢下来。`position` 也显式
  * 写成 fixed：宿主可能只按需引入了部分组件样式（文档站就没引 drawer 的
  * `position: absolute`），不写死定位时 left/top 在 `position: static` 下完全不生效。</p>
+ *
+ * <p>展开/还原带 180ms 几何过渡；还原回贴边态时走同一组过渡，避免单向跳变。</p>
  */
 .el-drawer.koi-drawer-shell.is-window-maximized {
   position: fixed !important;
@@ -503,5 +505,18 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   height: calc(100vh - 32px) !important;
   border-radius: var(--rm-radius-xl);
   overflow: hidden;
+  transition: left 0.18s, top 0.18s, width 0.18s, height 0.18s;
+}
+
+/* 还原贴边时只有 width 由 EP 内联给出，同样需要过渡才不跳变 */
+.el-drawer.koi-drawer-shell {
+  transition: width 0.18s, height 0.18s, left 0.18s, top 0.18s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-drawer.koi-drawer-shell,
+  .el-drawer.koi-drawer-shell.is-window-maximized {
+    transition: none;
+  }
 }
 </style>

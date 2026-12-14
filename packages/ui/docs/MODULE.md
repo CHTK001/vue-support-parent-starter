@@ -19,7 +19,10 @@
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
 | 抽屉宽度记忆（windowStorageKey） | 支持 | `ReDrawer.vue:saveStoredDrawerSize`（关闭时落盘）；同报告 h17 |
+| 最大化/还原几何过渡（180ms，接 reduced-motion） | 支持 | `ReDialog.vue`/`ReDrawer.vue` 的 `.koi-*-shell` transition；同报告 h18/h19 |
 | 多实例置顶与层级回落重排 | 支持 | `koiWindowShell.ts:KOI_WINDOW_Z_CEILING`（到顶回落不切到在场浮层之下）；同报告 h7 |
+| ReMap3D 三引擎（mars3d/maplibre/google3d） | 支持 | `components/ReMap3D/ReMap3D.vue` 三引擎共用 pins/location/事件契约；google3d 经 Cesium `createGooglePhotorealistic3DTileset`，密钥仅由宿主 `googleApiKey` 注入 |
+| ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
 
 ## 3. SPI 支持矩阵
 
@@ -37,11 +40,14 @@
 - ~~ReTable 骨架与时间戳增强收尾（最后一列上限、错峰封顶、本地追加时间戳、缓存浅拷贝）+ Ctrl+A 全选当前页~~（2026-12-14，证据：同报告「增强收尾」17/17；骨架 `[60,240,90,260]`、错峰 ≤600ms、两路 `load-more` 时间戳、Ctrl+A 60/0 与输入框避让）
 - ~~ReTable 虚拟表追加骨架不重现 + 缓存浅拷贝~~（2026-12-14，证据：同报告「增强续验」6/6；虚拟追加 363ms 且骨架恒 0、缓存刷新时间戳两次不同）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
-- ~~窗口壳增强：拖顶边最大化 + 几何/最大化态持久化 + 抽屉宽度记忆 + 浮标全部恢复/角标 + 置顶层级上限回落~~（2026-12-14，证据：行为探针 40/40、浏览器 h13b/h16/h17 全绿（全套 110/110）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`，提交 `38b2ad415`）
+- ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
+- ~~窗口壳最大化/还原几何过渡（180ms）+ reduced-motion 关闭规则~~（2026-12-14，证据：浏览器 h18 6/6、h19 1/1（全套 117/117）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`）
 
 ## 5. 任务：进行中
 
+- ReTable 快捷键增量（Esc 清空本页选中、Home/End 首/末页）+ 高表骨架按表体实测高估算（2026-12-14 开始）：Esc/Ctrl+A 对称、Home/End 与左右翻页同源；骨架行数改读表体实测高（fillTableHeight/容器高）替代固定钳制，上限 60 行不变；下一步为浏览器验收与报告追加。
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
+- ReMap3D 增强 + Google 3D 引擎（2026-12-14 开始）：删硬编码假 pins 与 Mapbox 公开 token、多实例 `#map` 写死改为实例作用域、底图换真实可配置源并跟随明暗、标记色与 three 材质改读 koi 令牌、控件收敛到 ReSegmented/ReButton square；新增 `google3d` 引擎（Cesium `createGooglePhotorealistic3DTileset`，宿主传 `googleApiKey` prop、缺失走 ReErrorState 不伪造画面）；秘密文件只有已失效的旧 AIza Key 与 Gemini 的 AQ. Key（实测瓦片接口 401），不写入源码。
 
 ## 6. 任务：未完成
 

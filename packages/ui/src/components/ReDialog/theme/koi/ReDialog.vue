@@ -1468,11 +1468,13 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 }
 
 /* 整个弹窗：flex 纵向布局，整体不超过视口高度（头尾固定、中间 body 滚动）
-   max-height 由 92vh 提到 94vh：头尾压薄省下的高度之外，再多留 2vh 给内容 */
+   max-height 由 92vh 提到 94vh：头尾压薄省下的高度之外，再多留 2vh 给内容；
+   max-height 本身也在过渡里（94vh↔100vh 切全屏时不跳） */
 .koi-dialog-shell {
   display: flex;
   flex-direction: column;
   max-height: 94vh;
+  transition: max-height 0.18s;
 }
 .koi-dialog-shell > .el-dialog__header {
   flex: 0 0 auto;
@@ -1706,12 +1708,31 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
  *
  * <p>几何由内联 left/top/width/height 给出（见 {@code maximizeRect}），这里只补
  * 自由定位需要的 margin 归零与 94vh 上限放开；圆角与阴影保留，看得出是窗口。</p>
+ *
+ * <p>展开/还原均带 180ms 过渡（只过渡几何四属性，不碰 opacity/缩放，
+ * 以免与 Element 的开合动画叠加）；还原时同时淡出再收起更自然，但那会和 EP 的
+ * `dialog-fade` 叠加成双层动画，故只做几何过渡。</p>
  */
 .el-dialog.koi-dialog-shell.koi-dialog--maximized {
   margin: 0 !important;
   max-height: none !important;
+  transition: left 0.18s, top 0.18s, width 0.18s, height 0.18s, max-height 0.18s;
 }
 .koi-dialog-shell.koi-dialog--maximized > .el-dialog__body > .dialog-content-wrapper {
   max-height: none;
+}
+
+/* 还原到居中态时几何从过渡终点回到 EP 的布局（margin 定位），
+   用同一组过渡补齐最后一程，避免「最大化有动画、还原跳变」的单向手感。 */
+.el-dialog.koi-dialog-shell {
+  transition: left 0.18s, top 0.18s, width 0.18s, height 0.18s, max-height 0.18s;
+}
+
+/* 减少动态效果：关掉窗口几何过渡（布局仍正确，只是跳变） */
+@media (prefers-reduced-motion: reduce) {
+  .el-dialog.koi-dialog-shell,
+  .koi-dialog-shell {
+    transition: none;
+  }
 }
 </style>
