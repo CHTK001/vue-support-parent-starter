@@ -42,7 +42,22 @@ export function koiWindowRaiseZ(): number {
     }
   }
   if (top >= KOI_WINDOW_Z_CEILING) {
-    // 本组层级已到顶：回落到下限，下一帧扫描会把峰值重新抬过在场浮层
+    // 本组层级已到顶：回落到下限，下一帧扫描会把峰值重新抬过在场浮层。
+    // 但如果 DOM 峰值本身就已经 >= 上限（外部浮层把层级抬到了顶），
+    // 回落后下一层必须仍然超过它，不能直接返回下限+1——那会切到别人下面。
+    let domPeak = KOI_WINDOW_Z_FLOOR;
+    if (typeof document !== "undefined") {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>(".el-overlay, .rfw"))) {
+        const value = Number.parseInt(el.style.zIndex || getComputedStyle(el).zIndex, 10);
+        if (Number.isFinite(value) && value > domPeak) domPeak = value;
+      }
+    }
+    if (domPeak >= KOI_WINDOW_Z_CEILING) {
+      const next = domPeak + 1;
+      koiWindowZSeq = next;
+      koiWindowZPeak = next;
+      return next;
+    }
     koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
     koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
     top = KOI_WINDOW_Z_FLOOR;
