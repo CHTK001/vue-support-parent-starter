@@ -24,16 +24,19 @@
       <template #expand="{ row }">
         <div class="expand-body">
           <div class="expand-title">成员明细（{{ ((row as unknown as DsCalciteFederation).memberList ?? []).length }} 个）</div>
-          <el-table :data="(row as unknown as DsCalciteFederation).memberList ?? []" border size="small">
-            <el-table-column prop="schemaName" label="Schema 名" min-width="120" />
-            <el-table-column prop="url" label="JDBC URL" min-width="260" show-overflow-tooltip />
-            <el-table-column label="用户名" min-width="110">
-              <template #default="{ row: m }">{{ m.username || "-" }}</template>
-            </el-table-column>
-            <el-table-column label="驱动类" min-width="170">
-              <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
-            </el-table-column>
-          </el-table>
+          <ReTable
+            :data="((row as unknown as DsCalciteFederation).memberList ?? []) as unknown as Array<Record<string, unknown>>"
+            :columns="memberDetailColumns"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 320 }"
+            :settings="{ border: true, size: 'small' }"
+            class="ds-member-detail-table"
+          >
+            <template #col-username="{ row: m }">{{ (m as unknown as Record<string, unknown>).username || "-" }}</template>
+            <template #col-driverClassName="{ row: m }">{{ (m as unknown as Record<string, unknown>).driverClassName || "自动探测" }}</template>
+          </ReTable>
         </div>
       </template>
       <template #col-memberCount="{ row }">{{ (row as unknown as DsCalciteFederation).memberList?.length ?? 0 }}</template>
@@ -307,6 +310,14 @@ const healthColumns: ReTableColumn[] = [
   { prop: "latency", label: "时延", slot: "latency", width: 90, align: "right" },
   { prop: "server", label: "服务器", slot: "server", minWidth: 150 },
   { prop: "message", label: "说明", slot: "message", minWidth: 200, showOverflowTooltip: true },
+];
+
+/** 展开内嵌成员列定义与原 el-table 逐列对齐（只读详情，无编辑控件） */
+const memberDetailColumns: ReTableColumn[] = [
+  { prop: "schemaName", label: "Schema 名", minWidth: 120 },
+  { prop: "url", label: "JDBC URL", minWidth: 260, showOverflowTooltip: true },
+  { prop: "username", label: "用户名", slot: "username", minWidth: 110 },
+  { prop: "driverClassName", label: "驱动类", slot: "driverClassName", minWidth: 170 },
 ];
 
 function onHealthCheck() {

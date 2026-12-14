@@ -31,18 +31,20 @@
       <template #expand="{ row }">
         <div class="expand-body">
           <div class="expand-title">分库成员明细（{{ ((row as unknown as DsShardingRule).dbMemberList ?? []).length }} 个）</div>
-          <el-table :data="(row as unknown as DsShardingRule).dbMemberList ?? []" border size="small">
-            <el-table-column prop="name" label="分库名" min-width="110" />
-            <el-table-column label="JDBC URL" min-width="260" show-overflow-tooltip>
-              <template #default="{ row: m }">{{ m.url || "（引用已注册数据源名，运行时解析）" }}</template>
-            </el-table-column>
-            <el-table-column label="用户名" min-width="110">
-              <template #default="{ row: m }">{{ m.username || "-" }}</template>
-            </el-table-column>
-            <el-table-column label="驱动类" min-width="170">
-              <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
-            </el-table-column>
-          </el-table>
+          <ReTable
+            :data="((row as unknown as DsShardingRule).dbMemberList ?? []) as unknown as Array<Record<string, unknown>>"
+            :columns="memberDetailColumns"
+            :pagination="false"
+            :toolbar="false"
+            :virtual-scroll="true"
+            :layout-table="{ fill: false, height: 320 }"
+            :settings="{ border: true, size: 'small' }"
+            class="ds-member-detail-table"
+          >
+            <template #col-url="{ row: m }">{{ (m as unknown as Record<string, unknown>).url || "（引用已注册数据源名，运行时解析）" }}</template>
+            <template #col-username="{ row: m }">{{ (m as unknown as Record<string, unknown>).username || "-" }}</template>
+            <template #col-driverClassName="{ row: m }">{{ (m as unknown as Record<string, unknown>).driverClassName || "自动探测" }}</template>
+          </ReTable>
         </div>
       </template>
       <template #col-algorithm="{ row }">
@@ -288,6 +290,14 @@ const routePreviewColumns: ReTableColumn[] = [
   { prop: "dbMember", label: "分库", slot: "dbMember", minWidth: 110 },
   { prop: "tableIndex", label: "分片下标", slot: "tableIndex", width: 90, align: "center" },
   { prop: "note", label: "说明", slot: "note", minWidth: 180, showOverflowTooltip: true },
+];
+
+/** 展开内嵌分库成员列定义与原 el-table 逐列对齐（只读详情，无编辑控件） */
+const memberDetailColumns: ReTableColumn[] = [
+  { prop: "name", label: "分库名", minWidth: 110 },
+  { prop: "url", label: "JDBC URL", slot: "url", minWidth: 260, showOverflowTooltip: true },
+  { prop: "username", label: "用户名", slot: "username", minWidth: 110 },
+  { prop: "driverClassName", label: "驱动类", slot: "driverClassName", minWidth: 170 },
 ];
 
 /**
