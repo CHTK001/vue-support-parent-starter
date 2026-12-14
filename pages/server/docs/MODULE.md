@@ -14,7 +14,10 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 待扫描填充 | 未实测 | 待扫端点/入口后填真实功能行 |
+| 组网面板（ScatterGroupPanel） | 支持 | `pages/server/src/views/ScatterGroupPanel.vue`；主次指标、健康展开、时间线筛选、服务池展开、分页跳页与 CSV 导出已落地 |
+| 组网 API 封装 | 支持 | `pages/server/src/api/serviceManage.ts` 的 `getScatterMembersPage(sort/order)`、`ScatterHealth.checks` |
+| 服务发现路由 | 支持 | `pages/server/src/routes/index.ts` 的 `createServerDiscoveryRoutes`（隐藏路由，`?view=scatter` 直达） |
+| 待扫描填充 | 未实测 | 其余页面待扫端点/入口后填真实功能行 |
 
 ## 3. SPI 支持矩阵
 
@@ -28,6 +31,7 @@
 
 ## 5. 任务：进行中
 
+- 服务管理协议目录增强：MODBUS 进目录、SPI 协议标注需后端/默认端口、右侧空态引导（2026-12-14 开始；下一步：宿主补 modbus 依赖并复验 /protocols 与节点创建）
 - 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
 - 服务管理工作台全控件验收续跑（2026-12-14 开始；探针：`test/server/svc-workbench-accept/seg-full-control.mjs`；当前阻塞：8082 间歇 502/000、8848 预构建互踩；下一步：修协议匹配/移动竞态/编排轮询后整跑，目标 `RESULT_FULL=PASS` 并写回本节）
 - ACME 证书逐控件生产级浏览器验收与截图（2026-12-14 开始；探针：`temp/acme-ui-check/accept.mjs`；当前阻塞：8082 间歇超时、Obscura 对 dev 页挂载不稳；下一步：8082 就绪后以构建产物复用会话逐控件真点并落图，完成后回写 §4）
@@ -38,7 +42,7 @@
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：`src/views/ScServiceManage.vue`（服务节点工作台）、`src/components/ScServerFormDrawer.vue`（新建/编辑抽屉，协议字段来自 `/protocols` 的 `params` 与前端字段表）、`src/api/serviceManage.ts`（`listProtocols` 等端点封装）。
-- 当前有效口径：前端只展示与交互，不实现后端业务规则；节点启停删改只走 `useServiceNodes` 门面。
-- 易踩坑：`localhost:8848` 走 IPv6 会落空，必须用 `127.0.0.1:8848`；Vite dev 冷编译时长尾，探针需等挂载而非固定 sleep；探针裸调管理 API 无登录态会回 CSRF 403。
-- 最近一次大任务结论：服务管理页结构已定版为左清单筛选 + 右 ReTags 工作区，详情/插件/日志同源取数（见 `ScServiceManage.vue` 头注释）。
+- 关键类/入口：`src/views/ScServiceManage.vue`（服务节点工作台）、`src/views/ScatterGroupPanel.vue`（组网态势面板）、`src/views/DiscoveryView.vue`（`?view=scatter` 直达组网）、`src/components/ScServerFormDrawer.vue`（新建/编辑抽屉，协议字段来自 `/protocols` 的 `params` 与前端字段表）、`src/api/serviceManage.ts`（`listProtocols` 等端点封装）。
+- 当前有效口径：前端只展示与交互，不实现后端业务规则；节点启停删改只走 `useServiceNodes` 门面；组网成员排序由后端 `sort/order` 决定，前端不再本地重排。
+- 易踩坑：`localhost:8848` 走 IPv6 会落空，必须用 `127.0.0.1:8848`；Vite dev 冷编译时长尾，探针需等挂载而非固定 sleep；探针裸调管理 API 无登录态会回 CSRF 403；组网面板直达必须等异步 chunk 挂载，hash 赋值后先轮询 `.scatter-panel`。
+- 最近一次大任务结论：服务管理页结构已定版为左清单筛选 + 右 ReTags 工作区，详情/插件/日志同源取数（见 `ScServiceManage.vue` 头注释）；组网面板增强已落地（主次指标、失败保留、告警定位、健康展开、时间线筛选、服务池展开、跳页与导出），定向类型检查通过，浏览器逐控件验收仍未打通。
