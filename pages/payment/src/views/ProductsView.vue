@@ -7,6 +7,7 @@ import { InfoFilled } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
   type ReTableSearchFilter,
@@ -53,6 +54,28 @@ const mode = ref<"all" | "mine">("all");
 const viewMode = ref<"table" | "chart">("table");
 /** 图表态表格只保留关键列，避免半屏宽度下被横向滚动吞掉 */
 const compactTable = computed(() => viewMode.value === "chart");
+
+/** 商品主表列定义：图表态 compact 时只保留关键列，表格态保留全部列 */
+const productColumns = computed<ReTableColumn[]>(() => {
+  const compact = compactTable.value;
+  return [
+    { prop: "name", label: "商品", slot: "product", minWidth: compact ? 180 : 220 },
+    { prop: "price", label: "售价", slot: "price", width: compact ? 90 : 130, align: "right" },
+    ...(compact ? [] : [{ prop: "discountRate", label: "折扣", slot: "discount", width: 110 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "unit", label: "单位", slot: "unit", width: 70 } as ReTableColumn]),
+    { prop: "saleCount", label: "销量", width: compact ? 70 : 90, align: "right" },
+    ...(compact ? [] : [{ prop: "saleAmount", label: "销售额", slot: "saleAmount", width: 110, align: "right" } as ReTableColumn]),
+    { prop: "stockQuantity", label: "库存", slot: "stock", width: compact ? 80 : 100, align: "right" },
+    ...(compact ? [] : [{ prop: "stockStatus", label: "库存状态", slot: "stockStatus", width: 100 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "merchantNames", label: "商户", slot: "merchantNames", minWidth: 130 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "creatorName", label: "添加人", slot: "creatorName", width: 100 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "ownerName", label: "负责人", slot: "ownerName", width: 100 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "createdAt", label: "添加时间", slot: "createdAt", width: 155 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "auditStatus", label: "审核", slot: "auditStatus", width: 100 } as ReTableColumn]),
+    ...(compact ? [] : [{ prop: "status", label: "状态", slot: "status", width: 100 } as ReTableColumn]),
+    { prop: "actions", label: "操作", slot: "actions", width: compact ? 100 : 220, fixed: "right" },
+  ];
+});
 const rows = ref<ProductVO[]>([]);
 /** 商品名列悬停浮层：触发点固定在第一列，避免整行虚拟锚点把浮层推出视口 */
 const PRODUCT_POPPER_OPTIONS = {
@@ -452,7 +475,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
         <ReTable
           ref="table" table-id="payment-products-v2" class="pay-table"
           :loader="load" :loading="loading" v-model:page="pageNo" v-model:page-size="pageSize"
-          :page-sizes="[10, 20, 50]" engine="element" :toolbar="true" :search="SEARCH"
+          :page-sizes="[10, 20, 50]" :columns="productColumns" row-key="id" :toolbar="true" :search="SEARCH"
           v-model:search-model="searchModel" :search-default-collapsed="false"
           :layout-table="{ fill: true }" :config="{ selection: { enable: false } }"
           @search="reload(1)" @search-reset="onSearchReset"
@@ -485,69 +508,64 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               <ReButton type="primary" icon="Plus" @click="openCreate">{{ mode === 'mine' ? '提交商品' : '新增商品' }}</ReButton>
             </div>
           </template>
-          <el-table-column label="商品" :min-width="compactTable ? 180 : 220">
-            <template #default="{ row }">
-              <el-popover
-                placement="right-start"
-                :width="360"
-                trigger="hover"
-                :show-after="120"
-                :hide-after="200"
-                popper-class="pay-product-popover"
-                :popper-options="PRODUCT_POPPER_OPTIONS"
-              >
-                <template #reference>
-                  <div class="prod-name" @click="selectedRow = row">
-                    <div class="prod-name__images">
-                      <img v-for="(image, index) in (row.images || []).slice(0, 2)" :key="index" :src="mediaUrl(image)" width="34" height="34" alt="商品图片" />
-                      <span v-if="!(row.images || []).length" class="prod-name__noimg">无图</span>
-                    </div>
-                    <div class="prod-name__text"><b>{{ displayName(row.name, NAME_PLACEHOLDERS.product) }}</b><span>{{ row.productNo || "—" }}</span></div>
+          <template #col-product="{ row }">
+            <el-popover
+              placement="right-start"
+              :width="360"
+              trigger="hover"
+              :show-after="120"
+              :hide-after="200"
+              popper-class="pay-product-popover"
+              :popper-options="PRODUCT_POPPER_OPTIONS"
+            >
+              <template #reference>
+                <div class="prod-name" @click="selectedRow = row as unknown as ProductVO">
+                  <div class="prod-name__images">
+                    <img v-for="(image, index) in ((row as unknown as ProductVO).images || []).slice(0, 2)" :key="index" :src="mediaUrl(image)" width="34" height="34" alt="商品图片" />
+                    <span v-if="!((row as unknown as ProductVO).images || []).length" class="prod-name__noimg">无图</span>
                   </div>
-                </template>
-                <div class="prod-popover">
-                  <div class="prod-popover__head">商品详情 · {{ row.productNo || "—" }}</div>
-                  <div class="prod-popover__row"><span>商品</span><b>{{ displayName(row.name, NAME_PLACEHOLDERS.product) }}</b></div>
-                  <div class="prod-popover__row"><span>售价</span><b>¥{{ discountedPrice(row) }}</b></div>
-                  <div class="prod-popover__row"><span>折扣</span><b>{{ fmtDiscountRate(row.discountRate) }}</b></div>
-                  <div class="prod-popover__row"><span>单位</span><b>{{ row.unit || "件" }}</b></div>
-                  <div class="prod-popover__row"><span>销量 / 销售额</span><b>{{ row.saleCount ?? 0 }} · ¥{{ fmtAmount(row.saleAmount) }}</b></div>
-                  <div class="prod-popover__row"><span>库存</span><b>{{ fmtAmount(row.stockQuantity) }}（{{ stockLabel(row.stockStatus) }}）</b></div>
-                  <div class="prod-popover__row"><span>商户</span><b>{{ (row.merchantNames || []).length ? (row.merchantNames || []).join("、") : "未关联商户" }}</b></div>
-                  <div class="prod-popover__row"><span>添加人 / 负责人</span><b>{{ displayName(row.creatorName, NAME_PLACEHOLDERS.user) }} / {{ displayName(row.ownerName, NAME_PLACEHOLDERS.user) }}</b></div>
-                  <div class="prod-popover__row"><span>审核 / 状态</span><b>{{ auditLabel(row.auditStatus) }} / {{ enumLabel(PRODUCT_STATUSES, row.status) }}</b></div>
-                  <div class="prod-popover__row"><span>添加时间</span><b>{{ fmtTime(row.createdAt) }}</b></div>
-                  <div v-if="row.description" class="prod-popover__desc">{{ row.description }}</div>
+                  <div class="prod-name__text"><b>{{ displayName((row as unknown as ProductVO).name, NAME_PLACEHOLDERS.product) }}</b><span>{{ (row as unknown as ProductVO).productNo || "—" }}</span></div>
                 </div>
-              </el-popover>
-            </template>
-          </el-table-column>
-          <el-table-column label="售价" :width="compactTable ? 90 : 130" align="right"><template #default="{ row }"><b class="num">¥{{ discountedPrice(row) }}</b></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="折扣" width="110"><template #default="{ row }"><ReTag :type="discountPercent(row) < 100 ? 'warning' : 'info'" size="small">{{ fmtDiscountRate(row.discountRate) }}</ReTag></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="单位" width="70"><template #default="{ row }">{{ row.unit || "件" }}</template></el-table-column>
-          <el-table-column label="销量" :width="compactTable ? 70 : 90" align="right"><template #default="{ row }"><span class="num">{{ row.saleCount ?? 0 }}</span></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="销售额" width="110" align="right"><template #default="{ row }"><span class="num">¥{{ fmtAmount(row.saleAmount) }}</span></template></el-table-column>
-          <el-table-column label="库存" :width="compactTable ? 80 : 100" align="right"><template #default="{ row }"><span class="num">{{ fmtAmount(row.stockQuantity) }}</span></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="库存状态" width="100"><template #default="{ row }"><ReTag :type="stockTag(row.stockStatus)" size="small">{{ stockLabel(row.stockStatus) }}</ReTag></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="商户" min-width="130"><template #default="{ row }"><span v-if="(row.merchantNames || []).length">{{ (row.merchantNames || []).join("、") }}</span><span v-else class="lg-muted">未关联商户</span></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="添加人" width="100"><template #default="{ row }">{{ displayName(row.creatorName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
-          <el-table-column v-if="!compactTable" label="负责人" width="100"><template #default="{ row }">{{ displayName(row.ownerName, NAME_PLACEHOLDERS.user) }}</template></el-table-column>
-          <el-table-column v-if="!compactTable" label="添加时间" width="155"><template #default="{ row }">{{ fmtTime(row.createdAt) }}</template></el-table-column>
-          <el-table-column v-if="!compactTable" label="审核" width="100"><template #default="{ row }"><ReTag :type="auditTag(row.auditStatus)" size="small">{{ auditLabel(row.auditStatus) }}</ReTag></template></el-table-column>
-          <el-table-column v-if="!compactTable" label="状态" width="100"><template #default="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[row.status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, row.status) }}</ReTag></template></el-table-column>
-          <el-table-column label="操作" :width="compactTable ? 100 : 220" fixed="right">
-            <template #default="{ row }">
-              <div class="prod-actions">
-                <ReButton layout="square" icon="Box" tip="库存" aria-label="库存" @click="openStock(row)" />
-                <ReButton v-if="!compactTable" layout="square" icon="MagicStick" tip="3D 查看" aria-label="3D 查看" @click="open3d(row)" />
-                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row)" />
-                <template v-if="!compactTable && mode === 'all' && row.auditStatus === 'PENDING'">
-                  <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" :loading="rowBusyId === row.id" :disabled="rowBusyId !== null" @click="onAudit(row, 'APPROVED')" />
-                  <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" :loading="rowBusyId === row.id" :disabled="rowBusyId !== null" @click="onAudit(row, 'REJECTED')" />
-                </template>
+              </template>
+              <div class="prod-popover">
+                <div class="prod-popover__head">商品详情 · {{ (row as unknown as ProductVO).productNo || "—" }}</div>
+                <div class="prod-popover__row"><span>商品</span><b>{{ displayName((row as unknown as ProductVO).name, NAME_PLACEHOLDERS.product) }}</b></div>
+                <div class="prod-popover__row"><span>售价</span><b>¥{{ discountedPrice(row as unknown as ProductVO) }}</b></div>
+                <div class="prod-popover__row"><span>折扣</span><b>{{ fmtDiscountRate((row as unknown as ProductVO).discountRate) }}</b></div>
+                <div class="prod-popover__row"><span>单位</span><b>{{ (row as unknown as ProductVO).unit || "件" }}</b></div>
+                <div class="prod-popover__row"><span>销量 / 销售额</span><b>{{ (row as unknown as ProductVO).saleCount ?? 0 }} · ¥{{ fmtAmount((row as unknown as ProductVO).saleAmount) }}</b></div>
+                <div class="prod-popover__row"><span>库存</span><b>{{ fmtAmount((row as unknown as ProductVO).stockQuantity) }}（{{ stockLabel((row as unknown as ProductVO).stockStatus) }}）</b></div>
+                <div class="prod-popover__row"><span>商户</span><b>{{ ((row as unknown as ProductVO).merchantNames || []).length ? ((row as unknown as ProductVO).merchantNames || []).join("、") : "未关联商户" }}</b></div>
+                <div class="prod-popover__row"><span>添加人 / 负责人</span><b>{{ displayName((row as unknown as ProductVO).creatorName, NAME_PLACEHOLDERS.user) }} / {{ displayName((row as unknown as ProductVO).ownerName, NAME_PLACEHOLDERS.user) }}</b></div>
+                <div class="prod-popover__row"><span>审核 / 状态</span><b>{{ auditLabel((row as unknown as ProductVO).auditStatus) }} / {{ enumLabel(PRODUCT_STATUSES, (row as unknown as ProductVO).status) }}</b></div>
+                <div class="prod-popover__row"><span>添加时间</span><b>{{ fmtTime((row as unknown as ProductVO).createdAt) }}</b></div>
+                <div v-if="(row as unknown as ProductVO).description" class="prod-popover__desc">{{ (row as unknown as ProductVO).description }}</div>
               </div>
-            </template>
-          </el-table-column>
+            </el-popover>
+          </template>
+          <template #col-price="{ row }"><b class="num">¥{{ discountedPrice(row as unknown as ProductVO) }}</b></template>
+          <template #col-discount="{ row }"><ReTag :type="discountPercent(row as unknown as ProductVO) < 100 ? 'warning' : 'info'" size="small">{{ fmtDiscountRate((row as unknown as ProductVO).discountRate) }}</ReTag></template>
+          <template #col-unit="{ row }">{{ (row as unknown as ProductVO).unit || "件" }}</template>
+          <template #col-saleAmount="{ row }"><span class="num">¥{{ fmtAmount((row as unknown as ProductVO).saleAmount) }}</span></template>
+          <template #col-stock="{ row }"><span class="num">{{ fmtAmount((row as unknown as ProductVO).stockQuantity) }}</span></template>
+          <template #col-stockStatus="{ row }"><ReTag :type="stockTag((row as unknown as ProductVO).stockStatus)" size="small">{{ stockLabel((row as unknown as ProductVO).stockStatus) }}</ReTag></template>
+          <template #col-merchantNames="{ row }"><span v-if="((row as unknown as ProductVO).merchantNames || []).length">{{ ((row as unknown as ProductVO).merchantNames || []).join("、") }}</span><span v-else class="lg-muted">未关联商户</span></template>
+          <template #col-creatorName="{ row }">{{ displayName((row as unknown as ProductVO).creatorName, NAME_PLACEHOLDERS.user) }}</template>
+          <template #col-ownerName="{ row }">{{ displayName((row as unknown as ProductVO).ownerName, NAME_PLACEHOLDERS.user) }}</template>
+          <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as ProductVO).createdAt) }}</template>
+          <template #col-auditStatus="{ row }"><ReTag :type="auditTag((row as unknown as ProductVO).auditStatus)" size="small">{{ auditLabel((row as unknown as ProductVO).auditStatus) }}</ReTag></template>
+          <template #col-status="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[(row as unknown as ProductVO).status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, (row as unknown as ProductVO).status) }}</ReTag></template>
+          <template #col-actions="{ row }">
+            <div class="prod-actions">
+              <ReButton layout="square" icon="Box" tip="库存" aria-label="库存" @click="openStock(row as unknown as ProductVO)" />
+              <ReButton v-if="!compactTable" layout="square" icon="MagicStick" tip="3D 查看" aria-label="3D 查看" @click="open3d(row as unknown as ProductVO)" />
+              <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="编辑" @click="openEdit(row as unknown as ProductVO)" />
+              <template v-if="!compactTable && mode === 'all' && (row as unknown as ProductVO).auditStatus === 'PENDING'">
+                <ReButton layout="square" type="primary" icon="Check" tip="审核通过" aria-label="审核通过" :loading="rowBusyId === (row as unknown as ProductVO).id" :disabled="rowBusyId !== null" @click="onAudit(row as unknown as ProductVO, 'APPROVED')" />
+                <ReButton layout="square" type="danger" icon="Close" tip="审核驳回" aria-label="审核驳回" :loading="rowBusyId === (row as unknown as ProductVO).id" :disabled="rowBusyId !== null" @click="onAudit(row as unknown as ProductVO, 'REJECTED')" />
+              </template>
+            </div>
+          </template>
         </ReTable>
       </PayTableState>
       <aside v-if="viewMode === 'chart'" class="prod-charts">
