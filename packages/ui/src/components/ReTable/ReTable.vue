@@ -3276,14 +3276,33 @@ function skeletonLastCellWidth(col: ReTableColumn): number {
 /** 骨架脉冲错峰延迟封顶（毫秒）：长表行多时避免相位回卷（周期 1.2s）。 */
 const SKELETON_STAGGER_CAP_MS = 600;
 
-/** 骨架行数按表体高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）；无确定高度时默认 4 行，钳制 [1, 60]。
- *  上限 60 行按 2400px 表体高封顶：高于此的大表骨架只填上部，避免几百行骨架 DOM 反成负担。 */
+/** 骨架行数按表体实测高度估算（40px 行高，与 `.re-table__skeleton-row` 同高）。
+ *
+ * <p>优先级：fill 模式读 RO 实测的 `fillTableHeight`（表格元素盒高）；非 fill 读
+ * `resolvedHeight ?? resolvedMaxHeight`（页面传的确定高度）；都没有时在挂载后
+ * 量一次引擎根元素盒高兜底（{@link skeletonMeasuredHeight}）。无确定高度默认 4 行，
+ * 钳制 [1, 60]（2400px 表体封顶：高于此的大表骨架只填上部，避免几百行骨架 DOM 成负担）。</p>
+ */
+const skeletonMeasuredHeight = ref(0);
 const skeletonRowCount = computed<number>(() => {
-  const h = resolvedHeight.value ?? resolvedMaxHeight.value;
-  const num = typeof h === "number" ? h : typeof h === "string" ? Number.parseFloat(h) : NaN;
-  if (!Number.isFinite(num) || num <= 0) return 4;
+  const pick = (h: string | number | undefined): number => {
+    const n = typeof h === "number" ? h : typeof h === "string" ? Number.parseFloat(h) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const num = pick(fillActive.value ? fillTableHeight.value : resolvedHeight.value ?? resolvedMaxHeight.value)
+    || pick(resolvedHeight.value ?? resolvedMaxHeight.value)
+    || skeletonMeasuredHeight.value;
+  if (!num || num <= 0) return 4;
   return Math.min(60, Math.max(1, Math.ceil((num - 40) / 40)));
 });
+
+/** 非 fill 且无确定高度时量一次引擎根元素盒高（供骨架行数兜底）；已有高度信号时跳过。 */
+function measureSkeletonHeight(): void {
+  if (fillActive.value || resolvedHeight.value || resolvedMaxHeight.value) return;
+  const el = fillTableEl(mainRef.value);
+  const h = el ? Math.floor(el.getBoundingClientRect().height) : 0;
+  if (h > 0 && h !== skeletonMeasuredHeight.value) skeletonMeasuredHeight.value = h;
+}
 
 function colClassName(col: ReTableColumn): string | undefined {
   const classes = [col.className, isAutoWidth(col) ? "re-table-col-auto" : ""].filter(Boolean);
@@ -4666,6 +4685,37 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
+ * Esc：清空当前页选中（与 Ctrl+A 对称；跨页已选保留，与 Ctrl+A 取消本页同口径）。
+ *
+ * <p>作用域与 {@link toggleSelectCurrentPageByShortcut} 一致（当前渲染页），
+ * 只在确有当前页选中时动作；无选中时放行（不拦截 Esc 的原生语义）。</p>
+ */
+function clearCurrentPageSelectionByShortcut(): void {
+  const rows = pagedRows.value ?? [];
+  if (!rows.length) return;
+  const keys = new Set<string>();
+  for (const row of rows) {
+    const key = String(row[props.rowKey] ?? "");
+    if (key && selectedRowsMap.value[key]) keys.add(key);
+  }
+  if (!keys.size) return;
+  for (const key of keys) delete selectedRowsMap.value[key];
+  currentPageSelection.value = [];
+  saveSelectionToStorage(selectedRowsMap.value);
+  if (useVxe.value) {
+    vxeTableRef.value?.clearCheckboxRow();
+  } else {
+    elTableRef.value?.clearSelection();
+    // el 侧 clearSelection 不回填已选回退行：按保留集逐行恢复（跨页已选）
+    for (const row of Object.values(selectedRowsMap.value)) {
+      elTableRef.value?.toggleRowSelection(row, true);
+    }
+  }
+  emit("selection-change", allSelectedRows.value);
+}
+
+/**
+ * 表格级「全选当前页/**
  * 表格级「全选当前页 / 取消当前页全选」（Ctrl/Cmd+A）。
  *
  * <p>与表头全选框同口径：作用域是当前激活表格的当前渲染页（{@link pagedRows}），
@@ -4723,7 +4773,20 @@ async function toggleSelectCurrentPageByShortcut(): Promise<void> {
  */
 function onShortcutKeydown(event: KeyboardEvent): void {
   if (!shortcutsEnabled.value || !ownsKeyboard.value) return;
-  // Ctrl/Cmd+A：选中当前页全部行（再次按下取消本页全选）。输入框里不拦截（全选文本是用户预期）。
+  // Esc：清空当前页选中（与 Ctrl+A 对称）。编辑控件内放行（Esc 的原生脱焦语义优先）。
+  if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (isEditableTarget(event.target)) return;
+    const rows = pagedRows.value ?? [];
+    const hasCurrentPageSelection = rows.some((row) => {
+      const key = String(row[props.rowKey] ?? "");
+      return key !== "" && !!selectedRowsMap.value[key];
+    });
+    if (!hasCurrentPageSelection) return;
+    event.preventDefault();
+    clearCurrentPageSelectionByShortcut();
+    return;
+  }
+  // Ctrl/Cmd+A：选中当前页全部行  // Ctrl/Cmd+A：选中当前页全部行（再次按下取消本页全选）。输入框里不拦截（全选文本是用户预期）。
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "a") {
     if (isEditableTarget(event.target)) return;
     event.preventDefault();
@@ -4731,14 +4794,20 @@ function onShortcutKeydown(event: KeyboardEvent): void {
     return;
   }
   if (!paginationCfg.value.enable || isScrollPaging.value) return;
-  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
   if (isEditableTarget(event.target)) return;
   // 组合键（Ctrl/⌘/Alt/Shift + ←）留给浏览器与系统快捷键
   if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const maxPage = Math.max(1, Math.ceil(totalToShow.value / currentPageSize.value));
   if (maxPage <= 1) return;
-  const next = event.key === "ArrowLeft" ? internalPage.value - 1 : internalPage.value + 1;
-  if (next < 1 || next > maxPage) return;
+  const next = event.key === "ArrowLeft"
+    ? internalPage.value - 1
+    : event.key === "ArrowRight"
+      ? internalPage.value + 1
+      : event.key === "Home"
+        ? 1
+        : maxPage;
+  if (next < 1 || next > maxPage || next === internalPage.value) return;
   event.preventDefault();
   onPageClick(next);
 }
@@ -7187,7 +7256,6 @@ const iconSelect = Select;
       :fit="true"
       :size="elementTableSize"
       :row-key="rowKey"
-      :row-class-name="rowClassName"
       :show-header="showHeaderValue"
       :height="resolvedHeight"
       :max-height="resolvedMaxHeight"

@@ -39,15 +39,16 @@
 - ~~ReSvgPreview 沙箱预览组件（前端净化 + sandbox iframe，空令牌渲染 `sandbox=""`）~~（2026-12-14，证据：前端探针 17/17、vue-tsc `EXIT=0`；后端 `SvgSanitizerTest` 10/10；验收报告 `01-AI控制台/Qwen-SVG生产级验收`）
 - ~~ReTable 骨架与时间戳增强收尾（最后一列上限、错峰封顶、本地追加时间戳、缓存浅拷贝）+ Ctrl+A 全选当前页~~（2026-12-14，证据：同报告「增强收尾」17/17；骨架 `[60,240,90,260]`、错峰 ≤600ms、两路 `load-more` 时间戳、Ctrl+A 60/0 与输入框避让）
 - ~~ReTable 虚拟表追加骨架不重现 + 缓存浅拷贝~~（2026-12-14，证据：同报告「增强续验」6/6；虚拟追加 363ms 且骨架恒 0、缓存刷新时间戳两次不同）
+- ~~ReTable 快捷键增量（Esc 清空本页、Home/End 首/末页）+ 高表骨架按实测高估算~~（2026-12-14，证据：同报告「快捷键增量」8/8；Ctrl+A 10/0、End→51/Home→1、高表骨架 26 行）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
 - ~~窗口壳最大化/还原几何过渡（180ms）+ reduced-motion 关闭规则~~（2026-12-14，证据：浏览器 h18 6/6、h19 1/1（全套 117/117）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`）
 
 ## 5. 任务：进行中
 
-- ReTable 快捷键增量（Esc 清空本页选中、Home/End 首/末页）+ 高表骨架按表体实测高估算（2026-12-14 开始）：Esc/Ctrl+A 对称、Home/End 与左右翻页同源；骨架行数改读表体实测高（fillTableHeight/容器高）替代固定钳制，上限 60 行不变；下一步为浏览器验收与报告追加。
+- Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
-- ReMap3D 增强 + Google 3D 引擎（2026-12-14 开始）：删硬编码假 pins 与 Mapbox 公开 token、多实例 `#map` 写死改为实例作用域、底图换真实可配置源并跟随明暗、标记色与 three 材质改读 koi 令牌、控件收敛到 ReSegmented/ReButton square；新增 `google3d` 引擎（Cesium `createGooglePhotorealistic3DTileset`，宿主传 `googleApiKey` prop、缺失走 ReErrorState 不伪造画面）；秘密文件只有已失效的旧 AIza Key 与 Gemini 的 AQ. Key（实测瓦片接口 401），不写入源码。
+- ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 12/12（双实例 canvas/markers 隔离、pin-click 回传、Google 无 Key 错误态+重试、Mars 三模式）；vue-tsc 定向零新增；组件内本地导入 ReCard/ReIcon/ReThree 修复未解析；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
 
 ## 6. 任务：未完成
 
