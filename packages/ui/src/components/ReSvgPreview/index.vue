@@ -47,7 +47,7 @@
     </div>
 
     <!-- 源码只读（调试/审计） -->
-    <pre v-if="showSource" class="re-svg-preview__source">{{ sanitized || source }}</pre>
+    <pre v-if="showSource" class="re-svg-preview__source">{{ sanitized || props.svg }}</pre>
   </div>
 </template>
 
@@ -88,14 +88,14 @@ export interface ReSvgPreviewProps {
 
 const props = withDefaults(defineProps<ReSvgPreviewProps>(), {
   svg: "",
-  title: "SVG preview",
+  title: "SVG 预览",
   allowScripts: false,
   loading: false,
-  loadingText: "Generating SVG…",
-  emptyText: "No result yet",
+  loadingText: "正在生成 SVG…",
+  emptyText: "还没有生成结果",
   error: "",
   retryable: true,
-  retryLabel: "Retry",
+  retryLabel: "重试生成",
   showSource: false,
   sameOrigin: false,
   height: 260,

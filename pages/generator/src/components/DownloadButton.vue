@@ -21,6 +21,7 @@ const props = withDefaults(
   }>(),
   { size: 'small', variant: 'default' },
 )
+const emit = defineEmits<{ (e: 'downloaded'): void }>()
 
 const downloadFailed = ref(false)
 
@@ -37,6 +38,7 @@ const handleDownload = () => {
     document.body.appendChild(anchor)
     anchor.click()
     msgSuccess(zh.interaction.downloaded)
+    emit('downloaded')
   } catch {
     downloadFailed.value = true
     msgError(zh.interaction.downloadFailed)

@@ -20,6 +20,7 @@ import type { ReLayoutTreeNode } from '@repo/ui/re-layout-tree'
 import ReInput from '@repo/ui/re-input'
 import ReIcon from '@repo/ui/re-icon'
 import ReButton from '@repo/ui/re-button'
+import ReSwitch from '@repo/ui/re-switch'
 import type { ReLayoutTab } from '@repo/ui/re-layout'
 import type { ReTreeItem } from '@repo/ui/re-tree'
 
@@ -333,6 +334,35 @@ const codeLines = ref<string[]>([
 
 const activeLine = ref(53)
 
+/* ---------- 大文件与字号（窗口化/缩放验收用） ---------- */
+
+const baseCodeLines = [...codeLines.value]
+const bigFile = ref(false)
+const editorFontSize = ref(12)
+const editorLineHeight = computed(() => Math.round(editorFontSize.value * 20 / 13))
+
+function onBigFileChange(enabled: boolean): void {
+  bigFile.value = enabled
+  if (enabled) {
+    const generated = baseCodeLines.map((text, index) => {
+      if (index === 0) return text
+      if (index === 1) return ''
+      return text
+    })
+    const extra: string[] = []
+    for (let line = 67; line <= 5000; line += 1) {
+      extra.push(`    // generated line ${line}: DebeziumPolledDirectory viewport probe`)
+    }
+    codeLines.value = [...generated, ...extra]
+    activeLine.value = 2500
+    activeColumn.value = 1
+  } else {
+    codeLines.value = [...baseCodeLines]
+    activeLine.value = 53
+    activeColumn.value = 1
+  }
+}
+
 /** 状态栏路径：Windows 反斜杠在模板表达式里容易被二次转义，放脚本里 */
 const statusPath = 'D:\\ch\\project\\spring-support-parent-starter\\spring-support-datapool-starter\\.flattened-pom.xml'
 
@@ -511,14 +541,36 @@ function onBranchAction(action: { id: string }): void {
         </ReTree>
       </template>
 
-      <ReLayoutMapCode
-        class="rl-lab__editor"
-        :lines="codeLines"
-        :active-line="activeLine"
-        :active-column="activeColumn"
-        @update:active-line="(line: number) => (activeLine = line)"
-        @update:active-column="(column: number) => (activeColumn = column)"
-      />
+      <div class="rl-lab__editor-wrap">
+        <div class="rl-lab__editor-tools">
+          <label class="rl-lab__editor-tool">
+            <span>大文件 5000 行</span>
+            <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
+          </label>
+          <label class="rl-lab__editor-tool">
+            <span>字号 {{ editorFontSize }}px</span>
+            <input
+              v-model.number="editorFontSize"
+              class="rl-lab__font-range"
+              type="range"
+              min="11"
+              max="18"
+              step="1"
+              aria-label="编辑区字号"
+            />
+          </label>
+        </div>
+        <ReLayoutMapCode
+          class="rl-lab__editor"
+          :lines="codeLines"
+          :active-line="activeLine"
+          :active-column="activeColumn"
+          :font-size="editorFontSize"
+          :line-height="editorLineHeight"
+          @update:active-line="(line: number) => (activeLine = line)"
+          @update:active-column="(column: number) => (activeColumn = column)"
+        />
+      </div>
 
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
@@ -680,8 +732,39 @@ function onBranchAction(action: { id: string }): void {
 }
 
 /* 编辑区由 ReLayoutMapCode 提供（行号 + 代码 + 右侧缩略图），这里只占满高度 */
-.rl-lab__editor {
+.rl-lab__editor-wrap {
+  display: flex;
+  flex-direction: column;
   height: 100%;
+  min-height: 0;
+}
+
+.rl-lab__editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 6px 12px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 12px;
+  background: var(--ws-card, var(--bg-container));
+  border-bottom: 1px solid var(--ws-separator, var(--border-subtle));
+}
+
+.rl-lab__editor-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rl-lab__font-range {
+  width: 120px;
+  accent-color: var(--ws-accent, var(--brand-500));
+}
+
+.rl-lab__editor {
+  flex: 1;
+  height: auto;
   min-height: 0;
 }
 </style>

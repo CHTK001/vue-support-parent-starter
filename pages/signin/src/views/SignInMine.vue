@@ -9,7 +9,6 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
-import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import { checkToday, doSignIn, getCalendar, getLevelState, getStats } from "../api/signinApi";
@@ -135,6 +134,22 @@ function flashFeedback(gained: number, leveledUp: boolean) {
   }, 2400);
 }
 
+function applySignInResult(result: SignInResult) {
+  signed.value = true;
+  lastPointsBreakdown.value = result.pointsBreakdown ?? [];
+  stats.value = {
+    ...stats.value,
+    totalDays: result.totalDays,
+    currentStreak: result.streak,
+    totalPoints: result.totalPoints,
+    signedToday: true,
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  calendarDays.value = calendarDays.value.map((cell) =>
+    cell?.date === today ? { ...cell, signed: true, points: result.todayPoints ?? cell.points } : cell,
+  );
+}
+
 /** 重新加载数据并对比等级，返回是否升级以及最新的等级快照 */
 async function refreshWithLevelFeedback(gained: number) {
   const beforeLevel = levelState.value?.enabled ? (levelState.value.level ?? 0) : 0;
@@ -152,8 +167,12 @@ async function handleSignIn() {
     const res = await doSignIn(userId.value);
     const result = res?.data as SignInResult;
     if (result?.success) {
-      signed.value = true;
-      const { leveledUp, after } = await refreshWithLevelFeedback(result.todayPoints ?? 0);
+      const beforeLevel = levelState.value?.enabled ? (levelState.value.level ?? 0) : 0;
+      applySignInResult(result);
+      await loadData();
+      const after = levelState.value;
+      const leveledUp = !!after?.enabled && (after.level ?? 0) > beforeLevel && beforeLevel > 0;
+      flashFeedback(result.todayPoints ?? 0, leveledUp);
       if (leveledUp && after) {
         message.success(`签到成功！获得 ${result.todayPoints} 积分，升到 Lv.${after.level} ${after.title ?? ""}`.trim());
       } else {
@@ -161,7 +180,10 @@ async function handleSignIn() {
       }
     } else {
       message.warning(result?.msg ?? "签到失败");
-      if (result?.alreadySigned) signed.value = true;
+      if (result?.alreadySigned) {
+        signed.value = true;
+        stats.value = { ...stats.value, signedToday: true };
+      }
     }
   } catch (e) {
     message.error((e as Error)?.message ?? "签到失败");
@@ -180,7 +202,7 @@ function bindSocket() {
     if (!payload) return;
     const result = payload.result as SignInResult | undefined;
     if (result && !result.alreadySigned) {
-      signed.value = true;
+      applySignInResult(result);
       message.success(`签到成功！获得 ${result.todayPoints} 积分`);
       void refreshWithLevelFeedback(result.todayPoints ?? 0);
     }
@@ -210,35 +232,103 @@ onUnmounted(() => {
         <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">Sign in every day to earn points and keep your streak</p>
       </div>
 
-      <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <ReSignInStatCard title="Total Days" :value="stats.totalDays ?? 0" gradient="from-sky-400 to-blue-500" emoji="📅" shadow-class="from-sky-500/10" />
-        <ReSignInStatCard title="Current Streak" :value="stats.currentStreak ?? 0" gradient="from-emerald-400 to-teal-500" emoji="🔥" shadow-class="from-emerald-500/10" />
-        <ReSignInStatCard title="Max Streak" :value="stats.maxStreak ?? 0" gradient="from-amber-400 to-orange-500" emoji="🏆" shadow-class="from-amber-500/10" />
-        <ReSignInStatCard title="Total Points" :value="stats.totalPoints ?? 0" gradient="from-violet-400 to-purple-500" emoji="⭐" shadow-class="from-violet-500/10" />
-      </div>
+      <ReSkeleton v-if="!bootstrapped" :rows="5" animated class="mb-8" />
+      <ReErrorState
+        v-else-if="dataLoadFailed && !Object.keys(stats).length"
+        class="mb-8"
+        size="compact"
+        title="签到数据加载失败"
+        description="网络或服务暂时不可用，已有数据不会被清零。请重试。"
+        retry-text="重试"
+        @retry="loadData"
+      />
+      <template v-else>
+        <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <ReSignInStatCard title="Total Days" :value="stats.totalDays ?? 0" gradient="from-sky-400 to-blue-500" emoji="📅" shadow-class="from-sky-500/10" />
+          <ReSignInStatCard title="Current Streak" :value="stats.currentStreak ?? 0" gradient="from-emerald-400 to-teal-500" emoji="🔥" shadow-class="from-emerald-500/10" />
+          <ReSignInStatCard title="Max Streak" :value="stats.maxStreak ?? 0" gradient="from-amber-400 to-orange-500" emoji="🏆" shadow-class="from-amber-500/10" />
+          <ReSignInStatCard title="Total Points" :value="stats.totalPoints ?? 0" gradient="from-violet-400 to-purple-500" emoji="⭐" shadow-class="from-violet-500/10" />
+        </div>
 
-      <div class="grid gap-6 lg:grid-cols-3">
-        <ReSignInCalendar :days="calendarDays" :current-month="currentMonth" :signed="signed" />
-        <ReSignInLevelCard
-          v-if="levelState && levelState.enabled"
-          :state="levelState"
-          :signed="signed"
-          :signing="signing"
-          :avatar="avatar"
-          :user-name="userName"
-          :level-up="levelUp"
-          :gained-xp="gainedXp"
-          @sign-in="handleSignIn"
-        />
-        <ReSignInActionCard
-          v-else
-          :signed="signed"
-          :signing="signing"
-          :current-streak="stats.currentStreak ?? 0"
-          :total-points="stats.totalPoints ?? 0"
-          @sign-in="handleSignIn"
-        />
-      </div>
+        <div v-if="lastPointsBreakdown?.length" class="signin-breakdown" role="status" aria-live="polite">
+          <span class="signin-breakdown__title">本次获得</span>
+          <span v-for="item in lastPointsBreakdown" :key="`${item.ruleType}-${item.description}`">
+            {{ item.description || item.ruleType }} +{{ item.points }}
+          </span>
+        </div>
+
+        <div class="grid gap-6 lg:grid-cols-3">
+          <ReSignInCalendar
+            :days="calendarDays"
+            :current-month="currentMonth"
+            :signed="signed"
+            @prev-month="shiftCalendarMonth(-1)"
+            @next-month="shiftCalendarMonth(1)"
+          />
+          <ReSignInLevelCard
+            v-if="levelState && levelState.enabled && !levelLoadFailed"
+            :state="levelState"
+            :signed="signed"
+            :signing="signing"
+            :avatar="avatar"
+            :user-name="userName"
+            :level-up="levelUp"
+            :gained-xp="gainedXp"
+            @sign-in="handleSignIn"
+          />
+          <div v-else-if="levelLoadFailed" class="signin-level-error">
+            <ReErrorState
+              size="compact"
+              title="经验等级暂时不可用"
+              description="签到与积分不受影响，可重试等级数据。"
+              retry-text="重试等级"
+              @retry="loadData"
+            />
+            <ReSignInActionCard
+              :signed="signed"
+              :signing="signing"
+              :current-streak="stats.currentStreak ?? 0"
+              :total-points="stats.totalPoints ?? 0"
+              @sign-in="handleSignIn"
+            />
+          </div>
+          <ReSignInActionCard
+            v-else
+            :signed="signed"
+            :signing="signing"
+            :current-streak="stats.currentStreak ?? 0"
+            :total-points="stats.totalPoints ?? 0"
+            @sign-in="handleSignIn"
+          />
+        </div>
+      </template>
     </div>
   </div>
 </template>
+
+<style scoped>
+.signin-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 10px 14px;
+  color: var(--text-secondary);
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  font-size: 13px;
+}
+
+.signin-breakdown__title {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.signin-level-error {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+</style>

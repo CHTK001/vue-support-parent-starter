@@ -20,6 +20,7 @@ const props = withDefaults(
   }>(),
   { size: 'small', variant: 'default' },
 )
+const emit = defineEmits<{ (e: 'copied'): void }>()
 
 const copied = ref(false)
 const copyFailed = ref(false)
@@ -38,6 +39,7 @@ const handleCopy = async () => {
     copied.value = true
     resetTimer = setTimeout(() => (copied.value = false), 2000)
     msgSuccess(zh.keyDisplay.copied)
+    emit('copied')
   } catch {
     copyFailed.value = true
     msgError(zh.interaction.copyFailed)

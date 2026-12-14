@@ -140,6 +140,17 @@ const socketTarget = computed(() => {
 
 const enabledCount = computed(() => hosts.value.filter(h => Number(h.serverHostStatus) !== 0).length);
 const onlineCount = computed(() => hosts.value.filter(h => Number(h.serverHostOnline) === 1).length);
+/**
+ * 统计三态（P0 假零修复）：
+ * - hostsReady：主机接口已成功返回过。失败时 hosts 仍是初始 []，若直接渲染 hosts.length 会把故障伪装成「0 台资产」。
+ * - alarmsReady：告警事件接口已成功返回过。失败时 events 仍是初始 []，不能借此渲染未处理/今日/分布的 0。
+ * - statsReady：告警统计接口已成功返回过。失败时只能说明统计不可用，不能拿事件列表兜底冒充全表累计分布。
+ * 首次 loading 时四项均为 false，卡片显示「—」，由 ReSkeleton 承担加载反馈；后续轮询失败保留最后一次真值，
+ * 不用新错误清空已展示数据，也不把错误伪装成真零。
+ */
+const hostsReady = ref(false);
+const alarmsReady = ref(false);
+const statsReady = ref(false);
 const unhandledCount = computed(() => alarmSummary.value?.unprocessed ?? events.value.filter(isUnhandled).length);
 const totalAlarms = computed(() => alarmSummary.value?.todayTotal ?? events.value.length);
 const levelCounts = computed(() => {
@@ -523,6 +534,7 @@ async function loadHosts(): Promise<void> {
   hostsLoading = true;
   try {
     hosts.value = (await queryHosts({})) ?? [];
+    hostsReady.value = true;
     hostsError.value = "";
     stampClock();
   } catch (e) {
@@ -538,6 +550,7 @@ async function loadAlarms(): Promise<void> {
   alarmsLoading = true;
   try {
     events.value = (await fetchAlarmEvents()) ?? [];
+    alarmsReady.value = true;
     alarmsError.value = "";
     stampClock();
   } catch (e) {
@@ -587,6 +600,7 @@ async function loadAlarmStats(): Promise<void> {
     const [summary, trend] = await Promise.all([getAlarmSummary(), getAlarmTrend(24)]);
     alarmSummary.value = summary;
     alarmTrendData.value = trend ?? [];
+    statsReady.value = true;
     statsError.value = "";
   } catch (e) {
     // 统计是增强项：失败时保留事件列表口径的兜底数字，不遮挡最近告警表
@@ -1091,8 +1105,8 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/assets')"
         >
           <div class="stat-label">资产总数</div>
-          <div class="stat-value"><ReCountup :value="hosts.length" /></div>
-          <div class="stat-trend">已启用 {{ enabledCount }} · 在线 {{ onlineCount }}</div>
+          <div class="stat-value"><ReCountup v-if="hostsReady" :value="hosts.length" /><span v-else>—</span></div>
+          <div class="stat-trend">{{ hostsReady ? `已启用 ${enabledCount} · 在线 ${onlineCount}` : "暂不可用" }}</div>
         </div>
         <div
           class="stat-card is-clickable"
@@ -1104,8 +1118,8 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">未处理告警</div>
-          <div class="stat-value"><ReCountup :value="unhandledCount" /></div>
-          <div class="stat-trend">累计待办 · 今日新增 {{ totalAlarms }}</div>
+          <div class="stat-value"><ReCountup v-if="alarmsReady || statsReady" :value="unhandledCount" /><span v-else>—</span></div>
+          <div class="stat-trend">{{ alarmsReady || statsReady ? `累计待办 · 今日新增 ${totalAlarms}` : "暂不可用" }}</div>
         </div>
         <div
           class="stat-card is-clickable"
@@ -1117,8 +1131,8 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">高危累计 P0+P1</div>
-          <div class="stat-value"><ReCountup :value="highRiskCount" /></div>
-          <div class="stat-trend">含已处理/误报 · 占累计 {{ highRiskShare }}</div>
+          <div class="stat-value"><ReCountup v-if="statsReady" :value="highRiskCount" /><span v-else>—</span></div>
+          <div class="stat-trend">{{ statsReady ? `含已处理/误报 · 占累计 ${highRiskShare}` : "暂不可用" }}</div>
         </div>
         <div
           class="stat-card is-clickable"
@@ -1130,8 +1144,8 @@ onBeforeUnmount(() => {
           @keydown.enter="router.push('/alarms')"
         >
           <div class="stat-label">中危累计 P2</div>
-          <div class="stat-value"><ReCountup :value="midRiskCount" /></div>
-          <div class="stat-trend">含已处理/误报 · 占累计 {{ midRiskShare }}</div>
+          <div class="stat-value"><ReCountup v-if="statsReady" :value="midRiskCount" /><span v-else>—</span></div>
+          <div class="stat-trend">{{ statsReady ? `含已处理/误报 · 占累计 ${midRiskShare}` : "暂不可用" }}</div>
         </div>
       </div>
     </ReSkeleton>
@@ -1245,24 +1259,24 @@ onBeforeUnmount(() => {
         <header class="card-head">
           <div>
             <span class="card-title">告警构成</span>
-            <span class="card-sub">未处理 {{ unhandledCount }} · 累计 {{ levelTotal }} · 今日 {{ totalAlarms }}</span>
+            <span class="card-sub">{{ statsReady ? `未处理 ${unhandledCount} · 累计 ${levelTotal} · 今日 ${totalAlarms}` : "统计暂不可用" }}</span>
           </div>
           <ReButton text size="small" icon="ArrowRight" @click="router.push('/alarms')">告警中心</ReButton>
         </header>
         <div v-if="statsError" class="section-error">
-          <span>统计接口不可用，数字暂按事件列表口径：{{ statsError }}</span>
+          <span>统计接口暂不可用{{ statsReady ? "，以下保留上次成功数据" : "" }}：{{ statsError }}</span>
         </div>
         <div class="donut-wrap">
           <div class="donut" :style="donutStyle">
             <div class="donut-center">
-              <div class="donut-value">{{ levelTotal }}</div>
+              <div class="donut-value">{{ statsReady ? levelTotal : "—" }}</div>
             </div>
           </div>
           <div class="donut-legend">
             <div v-for="lv in LEVELS" :key="lv" class="legend-item">
               <span class="legend-dot" :style="{ background: LEVEL_COLORS[lv] }" />
               <span class="legend-label">{{ lv }} · {{ LEVEL_LABELS[lv] }}</span>
-              <span class="tag" :class="`sev-${lv}`">{{ levelCounts[lv] ?? 0 }}</span>
+              <span class="tag" :class="`sev-${lv}`">{{ statsReady ? (levelCounts[lv] ?? 0) : "—" }}</span>
             </div>
           </div>
         </div>
@@ -1273,10 +1287,16 @@ onBeforeUnmount(() => {
         <header class="card-head">
           <div>
             <span class="card-title">告警趋势</span>
-            <span class="card-sub">近 24 小时 · {{ trendTotal }} 条 · 峰值 {{ trendMax }}/时</span>
+            <span class="card-sub">{{ statsReady ? `近 24 小时 · ${trendTotal} 条 · 峰值 ${trendMax}/时` : "统计暂不可用" }}</span>
           </div>
         </header>
-        <div class="trend" :class="{ 'is-empty': trendTotal === 0 }">
+        <div v-if="statsError && !statsReady" class="section-error">
+          <span>趋势统计暂不可用：{{ statsError }}</span>
+        </div>
+        <div v-else-if="statsError" class="section-error">
+          <span>趋势统计更新失败，以下保留上次成功数据：{{ statsError }}</span>
+        </div>
+        <div v-else class="trend" :class="{ 'is-empty': statsReady && trendTotal === 0 }">
           <div class="trend-bars">
             <span
               v-for="(b, i) in alarmTrendData"
@@ -1295,7 +1315,7 @@ onBeforeUnmount(() => {
           <div class="trend-foot">
             <span class="trend-foot-note">{{ alarmTrendData.length ? trendLastHint : "" }}</span>
           </div>
-          <div v-if="trendTotal === 0" class="trend-empty">过去 24 小时无告警</div>
+          <div v-if="statsReady && trendTotal === 0" class="trend-empty">过去 24 小时无告警</div>
         </div>
       </section>
 

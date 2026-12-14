@@ -12,8 +12,10 @@
 const DANGEROUS_BLOCK = /<\s*(script|foreignObject|iframe|object|embed|link|meta)\b[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi;
 const DANGEROUS_ORPHAN = /<\s*\/?\s*(script|foreignObject|iframe|object|embed|link|meta)\b[^>]*>/gi;
 const EVENT_HANDLER = /\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
-const SCRIPT_URL = (/(href|xlink:href|src)\s*=\s*("|')\s*(javascript:|data:text\/html|vbscript:)/gi);
-const EXTERNAL_URL = /(href|xlink:href|src)\s*=\s*("|')\s*(https?:)?\/\//gi;
+const SCRIPT_URL =
+  /\s+(?:href|xlink:href|src)\s*=\s*(?:"[^"]*(?:javascript:|data:text\/html|vbscript:)[^"]*"|'[^']*(?:javascript:|data:text\/html|vbscript:)[^']*')/gi;
+const EXTERNAL_URL =
+  /\s+(?:href|xlink:href|src)\s*=\s*(?:"\s*(?:https?:)?\/\/[^"]*"|'\s*(?:https?:)?\/\/[^']*')/gi;
 const CSS_EXPRESSION = /(expression\s*\(|@import)/gi;
 const SVG_COMPLETE = /<svg\b[\s\S]*?<\/svg>/i;
 
@@ -31,8 +33,8 @@ export function sanitizeSvg(svg: string | null | undefined): string {
   text = text.replace(DANGEROUS_BLOCK, "");
   text = text.replace(DANGEROUS_ORPHAN, "");
   text = text.replace(EVENT_HANDLER, "");
-  text = text.replace(SCRIPT_URL, "$1=$2");
-  text = text.replace(EXTERNAL_URL, "$1=$2");
+  text = text.replace(SCRIPT_URL, "");
+  text = text.replace(EXTERNAL_URL, "");
   text = text.replace(CSS_EXPRESSION, "");
   return /<svg\b/i.test(text) ? text : "";
 }

@@ -312,6 +312,7 @@ export const useModelConfigStore = defineStore('modelConfig', () => {
   }
 
   return {
+    loaded,
     faceReady,
     faceModelsError,
     imageReady,

@@ -65,7 +65,18 @@ import type {
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, RePageResult } from "@repo/ui/re-table";
 import ReTime from "@repo/ui/re-time";
-import { costMs } from "@repo/utils";
+import {
+  costMs,
+  formatBytes,
+  formatDateTime,
+  clearScriptCache,
+  getScriptCacheStats,
+  listScriptCache,
+  refreshScriptCache,
+  removeScriptCache,
+  scriptCacheDbName,
+  type ScriptCacheStats,
+} from "@repo/utils";
 import { settingTypeOptions, normType, typeLabel, isBooleanType, isBooleanTruthy, booleanText } from "../settingUtils";
 import { settingLabel, THIRD_PARTY_SETTING_GROUPS } from "../settingLabels";
 import { listAccountsCached } from "../api/accountApi";
@@ -1126,6 +1137,85 @@ function visibleSocketUrls(row?: SysSetting | null): string[] {
   return urls.slice(0, SOCKET_CHIP_COLLAPSE_AT);
 }
 
+/* ================== 脚本缓存状态面板 ================== */
+
+type ScriptCacheEntryRow = Awaited<ReturnType<typeof listScriptCache>>[number];
+
+const scriptCacheStats = ref<ScriptCacheStats | null>(null);
+const scriptCacheEntries = ref<ScriptCacheEntryRow[]>([]);
+const scriptCacheLoading = ref(false);
+const scriptCacheDb = computed(() => scriptCacheDbName());
+
+const scriptCacheExpired = computed(() => scriptCacheStats.value?.expired ?? 0);
+const scriptCacheBytesText = computed(() => formatBytes(scriptCacheStats.value?.bytes ?? 0));
+const scriptCacheOldestText = computed(() =>
+  scriptCacheStats.value?.oldestSavedAt ? formatDateTime(scriptCacheStats.value.oldestSavedAt) : "-",
+);
+const scriptCacheNewestText = computed(() =>
+  scriptCacheStats.value?.newestSavedAt ? formatDateTime(scriptCacheStats.value.newestSavedAt) : "-",
+);
+
+function scriptCacheIsExpired(row: ScriptCacheEntryRow): boolean {
+  return row.ttl > 0 && Date.now() - row.savedAt > row.ttl;
+}
+
+function scriptCacheTtlText(row: ScriptCacheEntryRow): string {
+  if (row.ttl <= 0) return "不过期";
+  const left = row.savedAt + row.ttl - Date.now();
+  if (left <= 0) return "已过期";
+  if (left >= 24 * 60 * 60 * 1000) return `剩余 ${(left / (24 * 60 * 60 * 1000)).toFixed(1)} 天`;
+  if (left >= 60 * 60 * 1000) return `剩余 ${(left / (60 * 60 * 1000)).toFixed(1)} 小时`;
+  return `剩余 ${Math.max(1, Math.round(left / 60000))} 分钟`;
+}
+
+async function loadScriptCachePanel() {
+  scriptCacheLoading.value = true;
+  try {
+    const [stats, entries] = await Promise.all([getScriptCacheStats(), listScriptCache()]);
+    scriptCacheStats.value = stats;
+    scriptCacheEntries.value = entries;
+  } catch (error) {
+    message.error((error as Error)?.message ?? "脚本缓存状态加载失败");
+  } finally {
+    scriptCacheLoading.value = false;
+  }
+}
+
+async function handleScriptCacheRefresh(row: ScriptCacheEntryRow) {
+  try {
+    await refreshScriptCache(row.url, { version: row.version });
+    message.success("已刷新该脚本缓存");
+  } catch (error) {
+    message.error((error as Error)?.message ?? "刷新脚本缓存失败");
+  } finally {
+    await loadScriptCachePanel();
+  }
+}
+
+async function handleScriptCacheRemove(row: ScriptCacheEntryRow) {
+  await message.confirm(`确认删除脚本缓存「${row.url}」？下次使用时会重新拉取。`, "删除脚本缓存");
+  try {
+    const removed = await removeScriptCache(row.url, { version: row.version });
+    message.success(removed ? "脚本缓存已删除" : "该条目已不存在");
+  } catch (error) {
+    message.error((error as Error)?.message ?? "删除脚本缓存失败");
+  } finally {
+    await loadScriptCachePanel();
+  }
+}
+
+async function handleScriptCacheClear() {
+  await message.confirm("确认清空当前应用的全部脚本缓存？下次使用时会重新拉取。", "清空脚本缓存");
+  try {
+    await clearScriptCache();
+    message.success("脚本缓存已清空");
+  } catch (error) {
+    message.error((error as Error)?.message ?? "清空脚本缓存失败");
+  } finally {
+    await loadScriptCachePanel();
+  }
+}
+
 /** 检查器是否展示 SocketUrl 来源行 */
 const selectedIsSocketUrl = computed(() => isSocketUrlRow(selectedSetting.value));
 /** 检查器 SocketUrl 来源文本 */
@@ -1137,6 +1227,8 @@ onMounted(() => {
   void loadAccountBriefs();
   // SocketUrl 行来源标注：服务发现存活聚合 vs DB 兜底（失败静默，不影响配置页）
   void loadSocketAggregate();
+  // 脚本缓存状态：只读本机 IndexedDB，不发后端请求；失败只提示，不阻塞配置页
+  void loadScriptCachePanel();
 });
 </script>
 
@@ -1520,6 +1612,57 @@ onMounted(() => {
         <span class="config-insp__empty-icon"><ReIcon name="Tools" :size="22" /></span>
         <p>在左侧选择分组，再点选清单里的配置项，这里会常驻显示它的完整属性。</p>
       </div>
+
+      <section class="script-cache-panel" aria-label="脚本缓存状态">
+        <div class="script-cache-panel__head">
+          <span class="script-cache-panel__title">脚本缓存</span>
+          <span class="script-cache-panel__actions">
+            <ReButton layout="square" icon="Refresh" tip="刷新脚本缓存状态" :loading="scriptCacheLoading" @click="loadScriptCachePanel" />
+            <ReButton layout="square" type="danger" icon="Delete" tip="清空脚本缓存" :disabled="!scriptCacheStats?.entries" @click="handleScriptCacheClear" />
+          </span>
+        </div>
+        <dl class="insp-list script-cache-panel__stats">
+          <div class="insp-row">
+            <dt>数据库</dt>
+            <dd><code class="insp-val">{{ scriptCacheDb }}</code></dd>
+          </div>
+          <div class="insp-row">
+            <dt>条目</dt>
+            <dd>{{ scriptCacheStats?.entries ?? 0 }} 条<span v-if="scriptCacheExpired"> · {{ scriptCacheExpired }} 条过期</span></dd>
+          </div>
+          <div class="insp-row">
+            <dt>占用</dt>
+            <dd>{{ scriptCacheBytesText }}</dd>
+          </div>
+          <div class="insp-row">
+            <dt>完整性</dt>
+            <dd>{{ scriptCacheStats?.withHash ?? 0 }} / {{ scriptCacheStats?.entries ?? 0 }} 条带 hash</dd>
+          </div>
+          <div class="insp-row">
+            <dt>保存时间</dt>
+            <dd>{{ scriptCacheOldestText }} ～ {{ scriptCacheNewestText }}</dd>
+          </div>
+        </dl>
+        <div v-if="scriptCacheLoading" class="script-cache-panel__hint">正在读取本机脚本缓存…</div>
+        <div v-else-if="!scriptCacheEntries.length" class="script-cache-panel__hint">暂无脚本缓存条目；wasm 等远程脚本首次拉取后会出现在这里。</div>
+        <ul v-else class="script-cache-panel__list">
+          <li v-for="row in scriptCacheEntries" :key="row.id" class="script-cache-panel__item">
+            <div class="script-cache-panel__itemmain">
+              <code class="script-cache-panel__url" :title="row.url">{{ row.url }}</code>
+              <span class="script-cache-panel__meta">
+                {{ formatBytes(row.bytes) }} · {{ scriptCacheTtlText(row) }}
+                <ReTag v-if="scriptCacheIsExpired(row)" size="small" type="warning" effect="plain" round>过期</ReTag>
+                <ReTag v-else size="small" type="success" effect="plain" round>有效</ReTag>
+                <template v-if="row.hash"> · hash {{ row.hash.slice(0, 12) }}…</template>
+              </span>
+            </div>
+            <span class="script-cache-panel__itemactions">
+              <ReButton layout="square" type="primary" icon="Refresh" tip="重新拉取" aria-label="重新拉取脚本缓存" @click="handleScriptCacheRefresh(row)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除该条" aria-label="删除脚本缓存条目" @click="handleScriptCacheRemove(row)" />
+            </span>
+          </li>
+        </ul>
+      </section>
     </aside>
 
 
@@ -2587,6 +2730,87 @@ onMounted(() => {
   font-size: 13px;
   color: var(--el-text-color-regular);
   word-break: break-all;
+}
+
+/* 脚本缓存状态面板：只读本机 IndexedDB 的统计与条目，行操作为单条刷新/删除 */
+.script-cache-panel {
+  flex: 0 0 auto;
+  margin: 12px;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-bg-color);
+}
+.script-cache-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.script-cache-panel__title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: var(--el-text-color-regular);
+}
+.script-cache-panel__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.script-cache-panel__stats {
+  margin: 0;
+}
+.script-cache-panel__hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.6;
+}
+.script-cache-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.script-cache-panel__item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-sm, 6px);
+  background: var(--el-fill-color-blank);
+}
+.script-cache-panel__itemmain {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.script-cache-panel__url {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--el-text-color-primary);
+}
+.script-cache-panel__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--el-text-color-secondary);
+}
+.script-cache-panel__itemactions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
 }
 
 /* 尊重系统「减少动态效果」偏好：把本页自己的过渡一并关掉

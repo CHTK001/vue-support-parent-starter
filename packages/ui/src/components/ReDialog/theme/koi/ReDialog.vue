@@ -856,6 +856,19 @@ function onWindowActivate(): void {
 }
 
 /**
+ * 双击标题栏 = 最大化 / 还原（桌面窗口惯例）。
+ *
+ * <p>点在壳按钮上不触发；全屏、headless、未开启最大化时不做，避免和拖拽手势打架
+ * （双击本身不会移动窗口，el-dialog 的拖拽只在按住移动时生效）。</p>
+ */
+function onHeaderDblClick(e: MouseEvent): void {
+  if (!props.showMaximize || props.headless || dialogFullscreen.value) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest(".koi-shell-header-actions")) return;
+  toggleMaximize();
+}
+
+/**
  * 文档捕获阶段的按下监听：点在本弹窗内部才抬层级。
  *
  * <p>el-dialog 不对外 emit mousedown，绑定在组件上只会变成 attrs 透传到根元素；
@@ -1019,7 +1032,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     </template>
     <!-- 无业务 header 时，showWindowShell/headless 使用窗口壳（默认标题 + 壳操作） -->
     <template v-else-if="showWindowShell || headless" #header>
-      <div class="koi-dialog-custom-header" :class="{ 'is-empty': headless }">
+      <div class="koi-dialog-custom-header" :class="{ 'is-empty': headless }" @dblclick="onHeaderDblClick">
         <template v-if="!headless">
           <span class="koi-dialog-header-left">
             <span v-if="icon" class="koi-dialog-header-icon-wrap">
@@ -1101,6 +1114,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
     @restore="restoreFromDock"
+    @close="koiClose"
   />
 </template>
 

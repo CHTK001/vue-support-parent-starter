@@ -24,6 +24,27 @@ const emit = defineEmits<{ (e: 'clear'): void }>()
 const revealed = ref(false)
 const fingerprintTab = ref('sha256')
 const headingRef = ref<HTMLElement | null>(null)
+const privateKeySaved = ref<false | 'copy' | 'download'>(false)
+const showClearConfirm = ref(false)
+
+const privateKeySaveLabel = computed(() => {
+  if (privateKeySaved.value === 'copy') return zh.keyDisplay.privateKeySavedByCopy
+  if (privateKeySaved.value === 'download') return zh.keyDisplay.privateKeySavedByDownload
+  return zh.keyDisplay.privateKeyUnsaved
+})
+
+function handleClearClick() {
+  if (privateKeySaved.value) {
+    emit('clear')
+    return
+  }
+  showClearConfirm.value = true
+}
+
+function confirmClear() {
+  showClearConfirm.value = false
+  emit('clear')
+}
 
 const algorithmLabel = computed(() => {
   switch (props.keyPair.algorithm) {
@@ -85,6 +106,8 @@ watch(
   () => props.keyPair,
   () => {
     revealed.value = false
+    privateKeySaved.value = false
+    showClearConfirm.value = false
     nextTick(focusHeadingOnMobile)
   },
   { immediate: false },
@@ -121,8 +144,23 @@ onMounted(focusHeadingOnMobile)
           <dd>{{ keyPair.encrypted ? zh.keyDisplay.protected : zh.keyDisplay.unprotected }}</dd>
         </div>
       </dl>
+      <p class="sg-support sg-private-save-state" role="status">
+        <ReIcon :name="privateKeySaved ? 'CircleCheck' : 'Warning'" :size="14" :class="privateKeySaved ? 'sg-text-success' : 'sg-text-warning'" />
+        <span>{{ privateKeySaveLabel }}</span>
+      </p>
+      <div v-if="showClearConfirm" class="sg-clear-confirm" role="alert">
+        <p class="sg-support">{{ zh.keyDisplay.clearConfirmText }}</p>
+        <div class="sg-clear-confirm__actions">
+          <ReButton text bg class="sg-clear-cancel" @click="showClearConfirm = false">
+            {{ zh.keyDisplay.clearCancel }}
+          </ReButton>
+          <ReButton type="danger" class="sg-clear-confirm-btn" @click="confirmClear">
+            {{ zh.keyDisplay.clearConfirm }}
+          </ReButton>
+        </div>
+      </div>
       <div class="sg-result-actions">
-        <ReButton layout="square" icon="Delete" type="danger" :tip="zh.keyDisplay.clearKeysTip" :aria-label="zh.keyDisplay.clearKeys" @click="emit('clear')">
+        <ReButton layout="square" icon="Delete" type="danger" :tip="zh.keyDisplay.clearKeysTip" :aria-label="zh.keyDisplay.clearKeys" @click="handleClearClick">
           {{ zh.keyDisplay.clearKeys }}
         </ReButton>
       </div>
@@ -168,11 +206,12 @@ onMounted(focusHeadingOnMobile)
             :aria-label="revealed ? zh.keyDisplay.hide : zh.keyDisplay.reveal"
             @click="revealed = !revealed"
           />
-          <CopyButton :text="keyPair.privateKey" :label="zh.keyDisplay.copy" />
+          <CopyButton :text="keyPair.privateKey" :label="zh.keyDisplay.copy" @copied="privateKeySaved = 'copy'" />
           <DownloadButton
             :content="keyPair.privateKey"
             :filename="privateKeyFilename"
             :label="zh.keyDisplay.download"
+            @downloaded="privateKeySaved = 'download'"
           />
         </div>
       </div>
@@ -315,6 +354,29 @@ onMounted(focusHeadingOnMobile)
   margin-top: var(--space-3);
   display: flex;
   justify-content: flex-end;
+}
+.sg-private-save-state {
+  margin-top: var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+.sg-clear-confirm {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--status-warning) 45%, var(--border-default));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--status-warning) 8%, var(--bg-container));
+}
+.sg-clear-confirm p {
+  margin: 0;
+}
+.sg-clear-confirm__actions {
+  margin-top: var(--space-3);
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 @media (max-width: 640px) {
   .sg-key-meta {

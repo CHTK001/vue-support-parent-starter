@@ -27,7 +27,7 @@
         <span class="dar-panel__bar" />
         <span>门禁点位</span>
         <span class="dar-panel__count">{{ doors.length }}</span>
-        <span class="dar-panel__hint">{{ selectedDevice?.deviceInfoName || filters.deviceId }}</span>
+        <span class="dar-panel__hint">{{ selectedDevice?.deviceInfoName || '设备信息不可用' }}</span>
         <div class="dar-panel__ops">
           <ReButton
             icon="RefreshRight"
@@ -155,7 +155,7 @@
           <span class="dar-mono">{{ row.time }}</span>
         </template>
         <template #col-device="{ row }">
-          <span class="dar-device">{{ row.deviceName }}</span>
+          <span class="dar-device" :title="row.deviceId">{{ row.deviceName }}</span>
         </template>
         <template #col-direction="{ row }">
           <ReTag
@@ -584,7 +584,8 @@ function toRow(point: DeviceSeriesPoint): AccessRow {
     rid: `${point.deviceId}-${time}-${doorId}-${cardNo}`,
     time,
     deviceId: point.deviceId,
-    deviceName: device?.deviceInfoName || point.deviceId || '—',
+    // 名称取不到时不拿裸 ID 冒名（全局口径：UI 只显示业务名称）；原始 ID 在模板 tooltip 里
+    deviceName: device?.deviceInfoName || (point.deviceId ? '设备信息不可用' : '—'),
     doorName: door?.deviceDoorName || (doorId ? `门 ${doorId}` : '—'),
     userName,
     cardNo: cardNo || '—',
@@ -879,6 +880,38 @@ onMounted(async () => {
 .dar-kpi--clickable:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
+}
+.dar-kpi--active {
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
+}
+.dar-filter-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin: 0 0 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-lg, 12px);
+  background: var(--el-bg-color);
+}
+.dar-filter-summary__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--el-text-color-secondary);
+}
+.dar-limit-hint {
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-color-warning-light-7);
+  border-radius: var(--el-radius-lg, 12px);
+  background: var(--el-color-warning-light-9);
+  color: var(--el-text-color-regular);
+  font-size: 12.5px;
+  line-height: 1.6;
 }
 
 /* 搜索条里的页面标题与口径（原记录面板标题行的内容） */

@@ -16,7 +16,7 @@ import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
-import { message } from "@repo/core";
+import { confirmThen, message } from "@repo/core";
 import {
   getLevelConfig,
   getPointsRules,
@@ -27,17 +27,29 @@ import {
 import type { SignInLevelConfig, SignInLevelRule, SignInPointsRule } from "../api/types";
 
 const columns: ReTableColumn[] = [
-  { prop: "userId", label: "User ID", minWidth: 120 },
-  { prop: "signInDays", label: "Sign-in Days", width: 160, slot: "signInDays" },
-  { prop: "totalPoints", label: "Total Points", minWidth: 160, slot: "totalPoints" },
+  { prop: "displayName", label: "用户", minWidth: 180, slot: "displayName" },
+  { prop: "level", label: "等级", width: 150, slot: "level" },
+  { prop: "signInDays", label: "Sign-in Days", width: 140, slot: "signInDays" },
+  { prop: "currentStreak", label: "当前连续", width: 120, slot: "currentStreak" },
+  { prop: "totalPoints", label: "Total Points", minWidth: 140, slot: "totalPoints" },
+  { prop: "lastSignInDate", label: "最近签到", width: 140, slot: "lastSignInDate" },
 ];
+
+function summaryDisplayName(row: Record<string, unknown>): string {
+  const name = row.displayName ?? row.nickname ?? row.userName;
+  return typeof name === "string" && name.trim() ? name.trim() : "用户信息不可用";
+}
 
 async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
   const res = await pageUserSummary({ page, pageSize });
   const data = res?.data;
+  const records = ((data?.records ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
+    ...row,
+    displayName: summaryDisplayName(row),
+  }));
   return {
     total: data?.total ?? 0,
-    data: (data?.records ?? []) as unknown as Record<string, unknown>[],
+    data: records,
   };
 }
 
@@ -119,14 +131,21 @@ function addLevelRule() {
   });
 }
 
-function removeLevelRule(index: number) {
+async function removeLevelRule(index: number) {
   if (levelConfig.value.rules.length <= 1) {
     message.warning("至少保留一个等级");
     return;
   }
+  const rule = levelConfig.value.rules[index];
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确定删除 Lv.${index + 1}「${rule?.title ?? ""}」？保存前可重新添加。`,
+    "删除等级",
+  );
+  if (!confirmed) return;
   levelConfig.value.rules.splice(index, 1);
-  levelConfig.value.rules.forEach((rule, ruleIndex) => {
-    rule.levelNo = ruleIndex + 1;
+  levelConfig.value.rules.forEach((item, ruleIndex) => {
+    item.levelNo = ruleIndex + 1;
   });
 }
 
@@ -167,7 +186,7 @@ async function handleSavePoints() {
   if (savingPoints.value) return;
   savingPoints.value = true;
   try {
-    const results = await Promise.all(
+    const results = await Promise.allSettled(
       pointsRules.value.map((rule) => {
         const payload = {
           points: rule.points,
@@ -177,8 +196,14 @@ async function handleSavePoints() {
         return updatePointsRule(rule.id, payload);
       }),
     );
-    results.forEach((res, index) => {
-      const updated = res?.data;
+    let succeeded = 0;
+    let failed = 0;
+    results.forEach((result, index) => {
+      if (result.status !== "fulfilled") {
+        failed += 1;
+        return;
+      }
+      const updated = result.value?.data;
       if (updated && pointsRules.value[index]) {
         pointsRules.value[index] = {
           ...pointsRules.value[index],
@@ -186,10 +211,13 @@ async function handleSavePoints() {
           description: updated.description ?? "",
         };
       }
+      succeeded += 1;
     });
-    message.success("积分规则已保存");
-  } catch (e) {
-    message.error((e as Error)?.message ?? "保存失败");
+    if (failed) {
+      message.warning(`积分规则保存完成：成功 ${succeeded} 条，失败 ${failed} 条，请检查失败项后重试`);
+    } else {
+      message.success("积分规则已保存");
+    }
   } finally {
     savingPoints.value = false;
   }
@@ -216,11 +244,26 @@ onMounted(() => {
         :pagination="true"
         row-key="userId"
       >
+        <template #displayName="{ row }">
+          <span>{{ row.displayName || "用户信息不可用" }}</span>
+        </template>
+        <template #level="{ row }">
+          <span v-if="row.level != null">Lv.{{ row.level }} {{ row.levelTitle ?? "" }}</span>
+          <span v-else>—</span>
+        </template>
         <template #signInDays="{ row }">
           <ReTag type="primary" effect="plain" class="metric-tag metric-tag--days">{{ row.signInDays }}</ReTag>
         </template>
+        <template #currentStreak="{ row }">
+          <span v-if="row.currentStreak != null">{{ row.currentStreak }} 天</span>
+          <span v-else>—</span>
+        </template>
         <template #totalPoints="{ row }">
           <ReTag type="warning" effect="plain" class="metric-tag metric-tag--points">{{ row.totalPoints }}</ReTag>
+        </template>
+        <template #lastSignInDate="{ row }">
+          <span v-if="row.lastSignInDate">{{ row.lastSignInDate }}</span>
+          <span v-else>—</span>
         </template>
       </ReTable>
     </ReCard>

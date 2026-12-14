@@ -23,7 +23,7 @@
         v-for="k in kpis"
         :key="k.key"
         class="dal-kpi"
-        :class="[`is-${k.key}`, { 'dal-kpi--clickable': k.clickable }]"
+        :class="[`is-${k.key}`, { 'dal-kpi--clickable': k.clickable, 'dal-kpi--active': k.clickable && isAlarmKpiActive(k.key) }]"
         size="compact"
         :title="k.title"
         :value="k.value"
@@ -32,6 +32,7 @@
         :icon-color="k.iconColor"
         :tabindex="k.clickable ? 0 : undefined"
         :role="k.clickable ? 'button' : undefined"
+        :aria-pressed="k.clickable ? isAlarmKpiActive(k.key) : undefined"
         :aria-label="k.clickable ? `按${k.title}筛选` : undefined"
         @click="k.clickable && applyAlarmKpiDrill(k.key)"
         @keyup.enter="k.clickable && applyAlarmKpiDrill(k.key)"
@@ -110,6 +111,9 @@
     <section v-if="selection.length" class="dal-batch">
       <span class="dal-batch__text">已选 <b>{{ selection.length }}</b> 条告警</span>
       <span class="dal-grow" />
+      <ReButton icon="Clock" size="small" :show-text="true" @click="batchHandle('handling')">
+        批量处理中
+      </ReButton>
       <ReButton icon="Check" size="small" type="primary" :show-text="true" @click="batchHandle('resolved')">
         批量解决
       </ReButton>
@@ -138,7 +142,10 @@
       @row-click="onRowClick"
     >
       <template #col-occurredAt="{ row }">
-        <span class="dal-mono">{{ fmtTime(row.deviceAlarmOccurredAt) }}</span>
+        <span class="dal-time">
+          <span class="dal-mono">{{ fmtTime(row.deviceAlarmOccurredAt) }}</span>
+          <span class="dal-time__rel">{{ relativeTime(row.deviceAlarmOccurredAt) }}</span>
+        </span>
       </template>
       <template #col-type="{ row }">
         <ReTag :type="typeMeta(row.deviceAlarmType).tag" size="small" effect="plain">
@@ -162,7 +169,7 @@
         </button>
       </template>
       <template #col-device="{ row }">
-        <span class="dal-device">{{ deviceNameOf(row.deviceAlarmDeviceId) }}</span>
+        <span class="dal-device" :title="row.deviceAlarmDeviceId">{{ deviceNameOf(row.deviceAlarmDeviceId) }}</span>
       </template>
       <template #col-actions="{ row }">
         <div class="dal-actions" @click.stop>
@@ -412,8 +419,10 @@ function onSelectionChange(rows: Array<Record<string, unknown>>): void {
  * 的不重复处理；完成后清空勾选并刷新列表与 KPI。</p>
  */
 async function batchHandle(status: string): Promise<void> {
-  const targets = selection.value.filter(
-    (row) => row.deviceAlarmStatus === 'unhandled' || row.deviceAlarmStatus === 'handling',
+  const targets = selection.value.filter((row) =>
+    status === 'handling'
+      ? row.deviceAlarmStatus === 'unhandled'
+      : row.deviceAlarmStatus === 'unhandled' || row.deviceAlarmStatus === 'handling',
   )
   if (!targets.length) {
     ElMessage.warning('选中的告警里没有待处理的（已解决 / 已忽略的不再重复处理）')
@@ -526,6 +535,17 @@ const kpis = computed(() => [
 ])
 
 /** KPI 下钻：再次点击同一卡取消对应筛选 */
+function isAlarmKpiActive(key: string): boolean {
+  if (key === 'unhandled') return filters.status === 'unhandled'
+  if (key === 'critical') return filters.level === 'critical'
+  if (key === 'today') {
+    const day = new Date()
+    const start = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')} 00:00:00`
+    return filters.range?.[0] === start
+  }
+  return false
+}
+
 function applyAlarmKpiDrill(key: string): void {
   if (key === 'unhandled') {
     filters.status = filters.status === 'unhandled' ? '' : 'unhandled'
@@ -757,6 +777,18 @@ function fmtTime(time?: string | null): string {
   return time.replace('T', ' ').replace(/\.\d+.*$/, '')
 }
 
+/** 相对时间：列表副行一眼看出未处理时长（绝对时间仍保留在主行） */
+function relativeTime(time?: string | null): string {
+  if (!time) return ''
+  const t = new Date(time.replace(' ', 'T')).getTime()
+  if (!Number.isFinite(t)) return ''
+  const diff = Date.now() - t
+  if (diff < 60_000) return '刚刚'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`
+  return `${Math.floor(diff / 86_400_000)} 天前`
+}
+
 /**
  * 导出文件时间戳：本地时区 `YYYY-MM-DDHHmmss`。
  *
@@ -828,8 +860,9 @@ async function onExport(): Promise<void> {
 
 function deviceNameOf(deviceId?: string): string {
   const d = devices.value.find((item) => item.deviceInfoId === deviceId)
-  if (!d) return deviceId ?? '未知设备'
-  return d.deviceInfoName || d.deviceInfoIp || deviceId || '未知设备'
+  // 名称取不到时不拿裸 ID 冒名（全局口径：UI 只显示业务名称）；原始 ID 在模板 tooltip 里
+  if (!d) return deviceId ? '设备信息不可用' : '未知设备'
+  return d.deviceInfoName || '设备信息不可用'
 }
 
 /** 列定义：与告警表字段一一对应，标题列自带两行（标题 + 详情） */
@@ -879,6 +912,19 @@ onMounted(async () => {
 .dal-kpi--clickable:focus-visible {
   outline: 2px solid var(--el-color-primary);
   outline-offset: 2px;
+}
+.dal-kpi--active {
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
+}
+.dal-time {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.35;
+}
+.dal-time__rel {
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
 }
 
 /* ---------- 批量工具条：勾选后出现 ---------- */

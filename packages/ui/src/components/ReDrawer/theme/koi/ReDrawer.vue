@@ -155,6 +155,17 @@ function onDocumentPointerDown(e: PointerEvent): void {
 onMounted(() => window.addEventListener("resize", handleResize));
 onUnmounted(() => window.removeEventListener("resize", handleResize));
 
+/**
+ * 双击标题栏 = 最大化 / 还原（与弹窗口径一致）。
+ * 点在壳按钮上不触发；全屏或 closeOnly（只剩关闭）时不做。
+ */
+function onHeaderDblClick(e: MouseEvent): void {
+  if (!props.showMaximize || props.closeOnly || windowFullscreen.value) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest(".koi-shell-header-actions")) return;
+  toggleMaximize();
+}
+
 /** 置顶：打开时抬层级 + 挂捕获监听；关闭时摘监听（避免常驻全局监听） */
 watch(visible, (open) => {
   if (typeof document === "undefined") return;
@@ -244,7 +255,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :modal-class="modalClass"
   >
     <template v-if="showWindowShell" #header="{ titleId, titleClass }">
-      <div class="koi-drawer-custom-header">
+      <div class="koi-drawer-custom-header" @dblclick="onHeaderDblClick">
         <span class="koi-drawer-header-left">
           <span v-if="icon" class="koi-drawer-header-icon-wrap">
             <el-icon class="koi-drawer-header-icon"><component :is="icon" /></el-icon>
@@ -306,6 +317,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
     @restore="restoreFromDock"
+    @close="koiClose"
   />
 </template>
 

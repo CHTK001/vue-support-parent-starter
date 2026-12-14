@@ -30,14 +30,18 @@ import { log } from "../log";
 import {
   clearScriptCache as clearScriptCacheCore,
   createScriptCacheStore,
+  getScriptCacheStats as getScriptCacheStatsCore,
   getScriptCode as getScriptCodeCore,
+  listScriptCache as listScriptCacheCore,
+  removeScriptCache as removeScriptCacheCore,
   type CachedScript,
   type ScriptCacheHooks,
   type ScriptCacheOptions,
+  type ScriptCacheStats,
   type ScriptCacheStore,
 } from "./scriptCacheCore";
 
-export type { CachedScript, ScriptCacheOptions, ScriptCacheStore };
+export type { CachedScript, ScriptCacheOptions, ScriptCacheStats, ScriptCacheStore };
 
 /** 默认 TTL：7 天 */
 export const DEFAULT_SCRIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -102,21 +106,41 @@ export async function getScriptCode(url: string, options: ScriptCacheOptions = {
 }
 
 /**
- * 加载并执行远程脚本模块（同进程只对每个 key 动态 import 一次，返回模块命名空间）。
+ * 加载并执行远程脚本模块（同进程按规范化 URL + version 缓存模块 Promise，
+ * 重复调用直接复用已导入模块，不再重复创建 Blob URL）。
  *
  * @example
  * const crypto = await loadScriptModule<CryptoModule>("/wasm/crypto-wasm.js", { integrity });
  */
+const moduleCache = new Map<string, Promise<unknown>>();
+
+function moduleCacheKey(url: string, options: ScriptCacheOptions): string {
+  const href = new URL(url, typeof location !== "undefined" ? location.href : undefined).href;
+  return `${options.version ?? ""}|${href}|${options.integrity ?? ""}`;
+}
+
 export async function loadScriptModule<T = Record<string, unknown>>(
   url: string,
   options: ScriptCacheOptions = {},
 ): Promise<T> {
-  const code = await getScriptCode(url, options);
-  const blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  const key = moduleCacheKey(url, options);
+  const cached = moduleCache.get(key);
+  if (cached) return cached as Promise<T>;
+  const work = (async (): Promise<T> => {
+    const code = await getScriptCode(url, options);
+    const blobUrl = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+    try {
+      return (await import(/* @vite-ignore */ blobUrl)) as T;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  })();
+  moduleCache.set(key, work);
   try {
-    return (await import(/* @vite-ignore */ blobUrl)) as T;
-  } finally {
-    URL.revokeObjectURL(blobUrl);
+    return await work;
+  } catch (error) {
+    moduleCache.delete(key);
+    throw error;
   }
 }
 
@@ -127,5 +151,29 @@ export async function preloadScript(url: string, options: ScriptCacheOptions = {
 
 /** 清理脚本缓存：不传 prefix 清全部；传 url 前缀只清该前缀的条目 */
 export async function clearScriptCache(prefix?: string): Promise<void> {
+  moduleCache.clear();
   await clearScriptCacheCore(cacheStore(), prefix, hooks);
+}
+
+/** 列出脚本缓存条目（不含代码正文，供设置页 / 状态面板展示） */
+export async function listScriptCache(): Promise<Array<Omit<CachedScript, "code"> & { bytes: number }>> {
+  return listScriptCacheCore(cacheStore());
+}
+
+/** 读取脚本缓存统计（条目数 / 过期数 / 总字节 / 时间范围 / hash 覆盖） */
+export async function getScriptCacheStats(): Promise<ScriptCacheStats> {
+  return getScriptCacheStatsCore(cacheStore());
+}
+
+/** 删除单条脚本缓存，并evict同键模块 Promise */
+export async function removeScriptCache(url: string, options: ScriptCacheOptions = {}): Promise<boolean> {
+  const removed = await removeScriptCacheCore(url, cacheStore(), options.version, options.allowCrossOrigin);
+  moduleCache.delete(moduleCacheKey(url, options));
+  return removed;
+}
+
+/** 强制重新拉取并覆盖单条脚本缓存，同时evict同键模块 Promise */
+export async function refreshScriptCache(url: string, options: ScriptCacheOptions = {}): Promise<string> {
+  moduleCache.delete(moduleCacheKey(url, options));
+  return getScriptCode(url, { ...options, forceRefresh: true });
 }

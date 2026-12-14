@@ -48,6 +48,10 @@ const props = withDefaults(
     language?: string;
     /** 是否可编辑（键盘直写，input 回传全文） */
     editable?: boolean;
+    /** 是否启用行窗口化渲染；行数较少时自动全量渲染 */
+    virtualize?: boolean;
+    /** 窗口化时视口外多渲染的行数 */
+    virtualOverscan?: number;
   }>(),
   {
     lines: () => [],
@@ -61,6 +65,8 @@ const props = withDefaults(
     lineHeight: 18,
     language: "java",
     editable: false,
+    virtualize: true,
+    virtualOverscan: 12,
   },
 );
 
@@ -255,6 +261,28 @@ const scrollEl = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
 const viewportH = ref(0);
 
+/** 行窗口化：仅渲染视口附近行，上下用等高占位维持总高与滚动范围 */
+const VIRTUAL_THRESHOLD = 200;
+
+const visibleRange = computed(() => {
+  const total = rows.value.length;
+  if (!props.virtualize || total <= VIRTUAL_THRESHOLD) return { start: 0, end: total };
+  const overscan = Math.max(0, props.virtualOverscan);
+  const first = Math.max(0, Math.floor(scrollTop.value / props.lineHeight) - overscan);
+  const viewLines = Math.ceil((viewportH.value || props.lineHeight) / props.lineHeight) + overscan * 2;
+  return { start: first, end: Math.min(total, first + viewLines) };
+});
+
+const visibleRows = computed(() =>
+  rows.value.slice(visibleRange.value.start, visibleRange.value.end).map((row, offset) => {
+    const index = visibleRange.value.start + offset;
+    return { row, index, line: index + 1 };
+  }),
+);
+
+const topSpacerH = computed(() => visibleRange.value.start * props.lineHeight);
+const bottomSpacerH = computed(() => Math.max(0, rows.value.length - visibleRange.value.end) * props.lineHeight);
+
 function onScroll(): void {
   const el = scrollEl.value;
   if (!el) return;
@@ -272,13 +300,17 @@ watch(
     const bottom = top + props.lineHeight;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
-    const lineEl = el.querySelector<HTMLElement>(`[data-line="${props.activeLine}"] .re-layout-map__text`);
-    if (lineEl) {
+    // 窗口化时当前行可能还没渲染：同步一次滚动状态让窗口跟随光标，再算横向位置
+    scrollTop.value = el.scrollTop;
+    viewportH.value = el.clientHeight;
+    nextTick(() => {
+      const lineEl = el.querySelector<HTMLElement>(`[data-line="${props.activeLine}"] .re-layout-map__text`);
+      if (!lineEl) return;
       const caretX = charWidth() * Math.max(0, props.activeColumn - 1);
       const viewW = el.clientWidth;
       if (caretX < el.scrollLeft) el.scrollLeft = caretX;
       else if (caretX > el.scrollLeft + viewW - 80) el.scrollLeft = caretX - viewW + 80;
-    }
+    });
   },
 );
 
@@ -386,8 +418,9 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
         class="re-layout-map__code"
         :style="{ fontSize: `${fontSize}px`, lineHeight: `${lineHeight}px` }"
       >
+        <div v-if="topSpacerH" class="re-layout-map__spacer" :style="{ height: `${topSpacerH}px` }" aria-hidden="true" />
         <div
-          v-for="(row, index) in rows"
+          v-for="{ row, index } in visibleRows"
           :key="index"
           class="re-layout-map__line"
           :class="{ 'is-active': index + 1 === activeLine }"
@@ -431,6 +464,7 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
             }"
           />
         </div>
+        <div v-if="bottomSpacerH" class="re-layout-map__spacer" :style="{ height: `${bottomSpacerH}px` }" aria-hidden="true" />
         <p v-if="!rows.length" class="re-layout-map__empty">没有内容</p>
       </div>
     </div>
@@ -501,6 +535,12 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
   min-width: max-content;
   padding: 10px 0;
   font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+
+.re-layout-map__spacer {
+  flex: none;
+  width: 100%;
+  pointer-events: none;
 }
 
 .re-layout-map__line {

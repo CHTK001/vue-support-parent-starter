@@ -1046,12 +1046,45 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const color = toThreeColor(visual.color, this.container, "#4f7cff");
     const modelKind = this.nodeModelKind(node);
     if (modelKind === "slab") {
+      // A 平面卡+立体描边（designed-to-scale 图解语言）：卡面近白、类型色只做描边与左侧条，
+      // 不再整卡纯色填充；文字/图标/摘要合成为同一张面片贴正面，避免色块与文字两层漂移。
+      const tint = color;
+      const surface = toThreeColor("var(--bg-container)", this.container, "#ffffff");
       const bodyGeometry = new THREE.ExtrudeGeometry(roundedShape(visual.width, visual.height, 9, visual.diamond), {
         depth: CARD_DEPTH, bevelEnabled: true, bevelSegments: 2, bevelSize: 1.2, bevelThickness: 1.2, curveSegments: 6,
       });
-      const body = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial({ color, roughness: 0.46, metalness: 0.05 }));
+      const body = new THREE.Mesh(bodyGeometry, new THREE.MeshStandardMaterial({ color: surface, roughness: 0.55, metalness: 0.02 }));
       body.userData = { kind: "node", id } satisfies EntityHit;
       group.add(body);
+
+      // 类型色边框：沿卡外轮廓一圈细线（正面 z 处），与边框令牌同在正面合成视觉
+      const borderPoints = this.cardOutlinePoints(visual.width, visual.height, visual.diamond, 9);
+      if (borderPoints.length > 1) {
+        const border = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(borderPoints.map(([x, y]) => new THREE.Vector3(x, y, CARD_DEPTH + 1.6))),
+          new THREE.LineBasicMaterial({ color: tint }),
+        );
+        border.userData = { kind: "node", id } satisfies EntityHit;
+        group.add(border);
+      }
+      // 左侧类型色条：窄高条贴在卡面左缘内侧（非菱形）
+      if (!visual.diamond) {
+        const bar = new THREE.Mesh(
+          new THREE.PlaneGeometry(5, visual.height - 12),
+          new THREE.MeshBasicMaterial({ color: tint }),
+        );
+        bar.position.set(-visual.width / 2 + 5.5, 0, CARD_DEPTH + 1.4);
+        bar.userData = { kind: "node", id } satisfies EntityHit;
+        group.add(bar);
+      }
+      // 底部投影：卡下方一层柔和暗面（正交相机下只见偏移暗边，制造“浮起的卡”而非实心砖）
+      const shadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(visual.width, visual.height),
+        new THREE.MeshBasicMaterial({ color: toThreeColor("var(--text-primary)", this.container, "#20242b"), transparent: true, opacity: 0.12, depthWrite: false }),
+      );
+      shadow.position.set(3.5, -4.5, 0.6);
+      shadow.userData = { kind: "node", id } satisfies EntityHit;
+      group.add(shadow);
 
       const canvas = document.createElement("canvas"); canvas.width = 768; canvas.height = 240;
       this.drawCard(canvas, node, visual);
@@ -1173,6 +1206,25 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     );
   }
 
+  /** 卡外轮廓点（正面边框线用）：与 roundedShape 同尺寸，菱形走四点、卡片走圆角矩形采样。 */
+  private cardOutlinePoints(width: number, height: number, diamond: boolean, radius: number): Array<[number, number]> {
+    const hw = width / 2; const hh = height / 2;
+    if (diamond) return [[0, hh], [hw, 0], [0, -hh], [-hw, 0], [0, hh]];
+    const r = Math.min(radius, hw, hh);
+    const pts: Array<[number, number]> = [];
+    const corners: Array<[number, number, number]> = [
+      [hw - r, hh - r, 0], [-hw + r, hh - r, Math.PI / 2], [-hw + r, -hh + r, Math.PI], [hw - r, -hh + r, Math.PI * 1.5],
+    ];
+    for (const [cx, cy, start] of corners) {
+      for (let i = 0; i <= 4; i++) {
+        const a = start + (i / 4) * (Math.PI / 2);
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+    }
+    pts.push(pts[0]);
+    return pts;
+  }
+
   private drawCard(canvas: HTMLCanvasElement, node: FlowNode, visual: NodeVisual): void {
     const ctx = canvas.getContext("2d"); if (!ctx) return;
     const w = canvas.width; const h = canvas.height;
@@ -1182,16 +1234,11 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     const border = cssValue(this.container, "--border-default", "#d7dce5");
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    ctx.beginPath();
     if (visual.diamond) {
+      // 菱形仍在面片上画白底+边框（无 3D 边框线补充）；卡片面片改透明底，由 3D 卡体+边框线+左条承载底与框
+      ctx.beginPath();
       ctx.moveTo(w / 2, 2); ctx.lineTo(w - 2, h / 2); ctx.lineTo(w / 2, h - 2); ctx.lineTo(2, h / 2); ctx.closePath();
-    } else {
-      const r = 26; ctx.roundRect(2, 2, w - 4, h - 4, r);
-    }
-    ctx.fillStyle = surface; ctx.fill(); ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke();
-    if (!visual.diamond) {
-      ctx.beginPath(); ctx.roundRect(2, 2, 13, h - 4, [26, 0, 0, 26]);
-      ctx.fillStyle = toThreeColor(visual.color, this.container, "#4f7cff").getStyle(); ctx.fill();
+      ctx.fillStyle = surface; ctx.fill(); ctx.strokeStyle = border; ctx.lineWidth = 4; ctx.stroke();
     }
     const iconX = visual.diamond ? w / 2 : 78;
     const iconY = visual.diamond ? h * 0.33 : h / 2;

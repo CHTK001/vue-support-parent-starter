@@ -872,7 +872,10 @@
 
     <!-- 底栏：把当前生效的识别参数与实际建库维度亮出来，排查「搜不到」时先看这三项 -->
     <div class="lib-foot">
-      <span class="lib-foot-value">人脸检测模型：{{ detectorModel || '未配置' }} · 特征模型：{{ featureModel || '未配置' }} · {{ faceDimensionText }}</span>
+      <span class="lib-foot-value">人脸检测模型：{{ detectorModel || '未配置' }} · 特征模型：{{ featureModel || '未配置' }} · {{ faceDimensionText }} · {{ faceReadyText }}</span>
+      <span v-if="faceReadyWarn" class="lib-foot-warn">
+        <span>{{ faceReadyWarn }}</span>
+      </span>
       <span v-if="faceUnregisteredMsg" class="lib-foot-warn">
         <span>{{ faceUnregisteredMsg }}</span>
         <button type="button" class="il-btn il-btn--sm il-btn--warn" :disabled="fixingModels"
@@ -1126,6 +1129,24 @@ const restoreReady = computed(() => String(restoreModel.value ?? '').trim() !== 
 
 /** 已配置但模型已从注册清单消失（登记/识别必然后端报“模型未注册”） */
 const faceUnregistered = computed(() => modelConfig.unregisteredConfigured)
+
+/** 登记入口不可点时的可读原因：与 canEnroll 同源，底栏直接上屏，不再只靠按钮置灰猜原因。 */
+const faceReadyText = computed(() => {
+  if (!modelConfig.loaded) return '模型状态加载中'
+  if (modelConfig.faceModelsError) return '模型清单读取失败'
+  if (!modelConfig.faceReady) return '模型未配置'
+  if (modelConfig.unregisteredConfigured.length) return '模型未注册'
+  return '模型已就绪'
+})
+const faceReadyWarn = computed(() => {
+  if (modelConfig.loaded && modelConfig.faceModelsError) {
+    return '人脸模型清单读取失败，请刷新后重试；登记入口暂不可用。'
+  }
+  if (modelConfig.loaded && !modelConfig.faceReady) {
+    return '人脸检测/特征模型未配置（检测模型或特征模型为空）时，登记、查重与比对入口不可用；请到「系统设置 → 默认模型 → 人脸识别」配置后刷新。'
+  }
+  return ''
+})
 
 /** 登记是否可点：既要求字段真配置，也要求模型当前仍在 /api/providers 注册可用 */
 const canEnroll = computed(() =>

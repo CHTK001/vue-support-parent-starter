@@ -154,7 +154,16 @@
         <ReIcon :name="activeView === 'mail' ? 'Message' : viewMeta().icon" :size="22" />
         <span class="fmail-empty__title">{{ emptyTitle }}</span>
         <span class="fmail-empty__desc">{{ emptyDesc }}</span>
-        <ReButton v-if="activeView === 'mail'" size="small" plain icon="ArrowRight" @click="goAssets">
+        <ReButton
+          v-if="activeView === 'mail' && error"
+          size="small"
+          type="primary"
+          icon="Refresh"
+          @click="reload"
+        >
+          重试读取账号
+        </ReButton>
+        <ReButton v-else-if="activeView === 'mail' && !accounts.length" size="small" plain icon="ArrowRight" @click="goAssets">
           前往账号资产
         </ReButton>
       </div>
@@ -247,9 +256,10 @@ const groups = computed(() => {
   };
 });
 
-/** 空态标题 */
+/** 空态标题（失败优先于空账号：读取失败不是“没有账号”，不能误导去新增） */
 const emptyTitle = computed(() => {
   if (activeView.value !== 'mail') return `${viewMeta().label}未接入`;
+  if (error.value) return '读取账号失败';
   return accounts.value.length ? '从左侧选择一个账号' : '还没有可用的邮箱账号';
 });
 
@@ -258,6 +268,7 @@ const emptyDesc = computed(() => {
   if (activeView.value !== 'mail') {
     return '该功能的协议后端（CalDAV / CardDAV / WebDAV）尚未接入，本页不展示演示数据。';
   }
+  if (error.value) return `${error.value}。请检查后端服务后重试，账号可能仍然存在。`;
   return accounts.value.length
     ? '点击左侧任意账号开始收发邮件或短信。'
     : '请先在「账号资产」里添加邮箱或短信账号，再回到这里。';

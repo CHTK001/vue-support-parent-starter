@@ -38,6 +38,111 @@ export function addHost(host: Omit<SSHHost, 'id'>): void {
   persistHosts(hosts)
 }
 
+interface ParsedSSHConfigHost {
+  name: string
+  hostname?: string
+  user?: string
+  port?: number
+  identityFile?: string
+  forwardAgent?: boolean
+  proxyJump?: string
+}
+
+const IMPORT_HOST_ALIAS_PATTERN = /^[^\s*?!]+$/u
+const IMPORT_FORBIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u
+
+function importValueIsClean(value: string | undefined): boolean {
+  return !value || (!IMPORT_FORBIDDEN_CHARS.test(value) && !/\s/u.test(value))
+}
+
+export function parseSSHConfigText(text: string): ParsedSSHConfigHost[] {
+  const hosts: ParsedSSHConfigHost[] = []
+  let current: ParsedSSHConfigHost | null = null
+
+  const flush = () => {
+    if (current) hosts.push(current)
+    current = null
+  }
+
+  for (const rawLine of text.split(/\r?\n/u)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) continue
+
+    const hostMatch = /^Host\s+(.+)$/iu.exec(line)
+    if (hostMatch) {
+      flush()
+      const name = hostMatch[1].trim()
+      if (name && !name.includes('*') && !name.includes('?') && !name.includes('!')) {
+        current = { name }
+      }
+      continue
+    }
+
+    if (!current) continue
+    const kv = /^([A-Za-z][A-Za-z0-9]*)\s+(.+)$/u.exec(line)
+    if (!kv) continue
+    const key = kv[1].toLocaleLowerCase()
+    const value = kv[2].trim()
+    if (key === 'hostname') current.hostname = value
+    else if (key === 'user') current.user = value
+    else if (key === 'port') {
+      const port = Number(value)
+      if (Number.isInteger(port)) current.port = port
+    } else if (key === 'identityfile') current.identityFile = value
+    else if (key === 'proxyjump') current.proxyJump = value
+    else if (key === 'forwardagent') {
+      const normalized = value.toLocaleLowerCase()
+      if (normalized === 'yes' || normalized === 'true' || normalized === '1') current.forwardAgent = true
+    }
+  }
+  flush()
+  return hosts
+}
+
+export function importSSHConfigText(text: string): { imported: number; skipped: number } {
+  const parsed = parseSSHConfigText(text)
+  const existingNames = new Set(sshHosts.value.map((host) => host.name.toLocaleLowerCase()))
+  const nextHosts = [...sshHosts.value]
+  let skipped = 0
+
+  for (const host of parsed) {
+    const name = host.name.trim()
+    const hostname = host.hostname?.trim()
+    const valid =
+      IMPORT_HOST_ALIAS_PATTERN.test(name) &&
+      Boolean(hostname) &&
+      importValueIsClean(name) &&
+      importValueIsClean(hostname) &&
+      importValueIsClean(host.user) &&
+      importValueIsClean(host.identityFile) &&
+      importValueIsClean(host.proxyJump) &&
+      (host.port === undefined || (Number.isInteger(host.port) && host.port >= 1 && host.port <= 65535))
+
+    if (!valid || existingNames.has(name.toLocaleLowerCase())) {
+      skipped += 1
+      continue
+    }
+
+    existingNames.add(name.toLocaleLowerCase())
+    nextHosts.push({
+      id: `h-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+      name,
+      hostname: hostname as string,
+      user: host.user?.trim() || undefined,
+      port: host.port,
+      identityFile: host.identityFile?.trim() || undefined,
+      forwardAgent: host.forwardAgent || undefined,
+      proxyJump: host.proxyJump?.trim() || undefined,
+    })
+  }
+
+  if (nextHosts.length !== sshHosts.value.length) {
+    sshHosts.value = nextHosts
+    persistHosts(nextHosts)
+  }
+  return { imported: nextHosts.length - sshHosts.value.length + skipped - skipped + (nextHosts.length - sshHosts.value.length ? 0 : 0), skipped }
+}
+
 export function updateHost(id: string, updates: Partial<SSHHost>): void {
   const hosts = sshHosts.value.map((h) => (h.id === id ? { ...h, ...updates } : h))
   sshHosts.value = hosts

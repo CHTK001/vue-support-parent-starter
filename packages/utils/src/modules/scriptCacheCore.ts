@@ -29,7 +29,7 @@ export interface CachedScript {
   version?: string;
 }
 
-/** 加载选项 */
+/** 脚本缓存加载选项 */
 export interface ScriptCacheOptions {
   /** 缓存有效期（毫秒，0 = 不过期，默认 7 天） */
   ttl?: number;
@@ -60,6 +60,22 @@ export interface ScriptCacheStore {
 export interface ScriptCacheHooks {
   warn?: (message: string) => void;
   debug?: (message: string) => void;
+}
+
+/** 脚本缓存统计（状态面板 / 设置页只读展示用） */
+export interface ScriptCacheStats {
+  /** 条目总数 */
+  entries: number;
+  /** 过期条目数 */
+  expired: number;
+  /** 代码总字节数（按 UTF-8 字节计） */
+  bytes: number;
+  /** 最旧一条的保存时间（无条目时为 0） */
+  oldestSavedAt: number;
+  /** 最新一条的保存时间（无条目时为 0） */
+  newestSavedAt: number;
+  /** 是否持有 hash 的条目数 */
+  withHash: number;
 }
 
 /** 默认 TTL：7 天（主入口 `scriptLoader.ts` 还会再导出同名常量供调用方引用） */
@@ -143,6 +159,35 @@ async function readCache(
   } catch {
     return null;
   }
+}
+
+async function readAllCache(store: ScriptCacheStore | null): Promise<CachedScript[]> {
+  const fromMemory = [...memoryCache.values()];
+  if (fromMemory.length) return fromMemory;
+  if (!store) return [];
+  try {
+    return await store.getAll();
+  } catch {
+    return [];
+  }
+}
+
+function scriptCacheStatsOf(entries: CachedScript[]): ScriptCacheStats {
+  let bytes = 0;
+  let expired = 0;
+  let oldestSavedAt = 0;
+  let newestSavedAt = 0;
+  let withHash = 0;
+  const now = Date.now();
+  const encoder = new TextEncoder();
+  for (const entry of entries) {
+    bytes += encoder.encode(entry.code ?? "").byteLength;
+    if (entry.ttl > 0 && now - entry.savedAt > entry.ttl) expired += 1;
+    if (entry.hash) withHash += 1;
+    if (oldestSavedAt === 0 || entry.savedAt < oldestSavedAt) oldestSavedAt = entry.savedAt;
+    if (entry.savedAt > newestSavedAt) newestSavedAt = entry.savedAt;
+  }
+  return { entries: entries.length, expired, bytes, oldestSavedAt, newestSavedAt, withHash };
 }
 
 async function writeCache(
@@ -232,7 +277,7 @@ export async function getScriptCode(
     try {
       const code = await fetchScriptText(href, timeout);
       await verifyIntegrity(code, integrity);
-      const hash = integrity ? await sha256Hex(code) : undefined;
+      const hash = await sha256Hex(code);
       await writeCache({ id: key, url: href, code, hash, savedAt: Date.now(), ttl, version }, store, hooks);
       return code;
     } catch (error) {
@@ -286,4 +331,40 @@ export async function clearScriptCache(
       `清理脚本缓存失败：${error instanceof Error ? error.message : String(error)}`,
     );
   }
+}
+
+/** 列出脚本缓存条目（不含代码正文，供状态面板展示） */
+export async function listScriptCache(
+  store: ScriptCacheStore | null,
+): Promise<Array<Omit<CachedScript, "code"> & { bytes: number }>> {
+  const entries = await readAllCache(store);
+  const encoder = new TextEncoder();
+  return entries
+    .map((entry) => {
+      const { code: _code, ...rest } = entry;
+      return { ...rest, bytes: encoder.encode(entry.code ?? "").byteLength };
+    })
+    .sort((a, b) => b.savedAt - a.savedAt);
+}
+
+/** 读取脚本缓存统计（条目数 / 过期数 / 总字节 / 时间范围 / hash 覆盖） */
+export async function getScriptCacheStats(store: ScriptCacheStore | null): Promise<ScriptCacheStats> {
+  return scriptCacheStatsOf(await readAllCache(store));
+}
+
+/** 删除单条脚本缓存；相对地址与绝对地址按同一规范化键定位 */
+export async function removeScriptCache(
+  url: string,
+  store: ScriptCacheStore | null,
+  version?: string,
+  allowCrossOrigin = false,
+): Promise<boolean> {
+  const href = assertLoadableUrl(url, allowCrossOrigin).href;
+  const key = cacheKey(href, version);
+  const inMemory = memoryCache.delete(key);
+  if (!store) return inMemory;
+  const persisted = await readCache(key, store);
+  if (!persisted && !inMemory) return false;
+  await store.removeAll([key]);
+  return true;
 }

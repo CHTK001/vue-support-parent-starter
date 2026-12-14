@@ -393,13 +393,17 @@
             <ReCol :span="12">
               <ReFormItem label="纬度">
                 <el-input-number v-model="editLat" :precision="7" :step="0.0001" :controls="false"
-                  placeholder="选填，如 31.2304" style="width: 100%" />
+                  placeholder="选填，如 31.2304" style="width: 100%">
+                  <template #suffix><el-tooltip content="选填，范围 -90~90；留空表示不记录坐标"><span tabindex="0" aria-label="纬度范围说明"><el-icon><InfoFilled /></el-icon></span></el-tooltip></template>
+                </el-input-number>
               </ReFormItem>
             </ReCol>
             <ReCol :span="12">
               <ReFormItem label="经度">
                 <el-input-number v-model="editLng" :precision="7" :step="0.0001" :controls="false"
-                  placeholder="选填，如 121.4737" style="width: 100%" />
+                  placeholder="选填，如 121.4737" style="width: 100%">
+                  <template #suffix><el-tooltip content="选填，范围 -180~180；留空表示不记录坐标"><span tabindex="0" aria-label="经度范围说明"><el-icon><InfoFilled /></el-icon></span></el-tooltip></template>
+                </el-input-number>
               </ReFormItem>
             </ReCol>
           </ReRow>
@@ -427,7 +431,7 @@ import ReSegmented from '@repo/ui/re-segmented'
 import Viewer from 'viewerjs'
 import 'viewerjs/dist/viewer.css'
 import {
-  CircleCheck, Delete, Download, Edit, Files, Hide, Position, Postcard, Refresh, Search, Select, Setting, Plus,
+  CircleCheck, Delete, Download, Edit, Files, Hide, InfoFilled, Position, Postcard, Refresh, Search, Select, Setting, Plus,
   Upload, UploadFilled, UserFilled, View, Warning, ZoomIn,
 } from '@element-plus/icons-vue'
 import { apiService } from '@/services/ApiService'

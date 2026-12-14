@@ -98,6 +98,9 @@ const passphraseStrengthLabel = computed(() => {
 const passphraseError = computed(
   () => hasPassphrase.value && passphrase.value !== confirmPassphrase.value,
 )
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u
+const commentInvalid = computed(() => CONTROL_CHARACTERS.test(comment.value))
+const formInvalid = computed(() => passphraseError.value || commentInvalid.value)
 
 const algorithms = computed(() => [
   { value: 'ed25519' as KeyAlgorithm, label: zh.algorithms.ed25519, description: zh.algorithms.ed25519Desc },
@@ -110,7 +113,7 @@ function togglePassphraseVisible() {
 }
 
 async function handleGenerate() {
-  if (passphraseError.value || isGenerating.value) return
+  if (formInvalid.value || isGenerating.value) return
   const finalComment = comment.value.trim() || `key-${Date.now()}`
   isGenerating.value = true
   error.value = null
@@ -179,7 +182,13 @@ async function handleGenerate() {
           type="text"
           :placeholder="zh.generator.commentPlaceholder"
           class="sg-field-control"
+          :status="commentInvalid ? 'error' : undefined"
+          :aria-invalid="commentInvalid"
+          :aria-describedby="commentInvalid ? 'sg-comment-hint' : undefined"
         />
+        <p v-if="commentInvalid" id="sg-comment-hint" class="sg-support sg-danger" role="alert">
+          {{ zh.generator.commentInvalid }}
+        </p>
       </div>
 
       <div class="sg-field">
@@ -273,7 +282,7 @@ async function handleGenerate() {
       <ReButton
         type="primary"
         :loading="isGenerating"
-        :disabled="isGenerating || passphraseError"
+        :disabled="isGenerating || formInvalid"
         :icon="error ? undefined : 'Key'"
         class="sg-generate-btn"
         @click="handleGenerate"

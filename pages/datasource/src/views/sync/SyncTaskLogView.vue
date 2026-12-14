@@ -2,6 +2,7 @@
   <div class="flow-page data-workspace">
     <!-- 健康度总览：有执行记录才展示（ReStatCard 四卡 + 失败原因归类）——没有数据时整块隐藏，避免一片 0 值卡片占位 -->
     <section v-if="statsLoaded && !noRunData" class="flow-health">
+      <div v-if="statsStale" class="flow-health-stale">统计暂不可用，以下为上次成功读数</div>
       <div class="flow-health-stats">
         <div v-for="k in kpiCards" :key="k.key" class="flow-health-cell">
           <ReStatCard
@@ -159,7 +160,7 @@
     </div>
 
     <div class="flow-ledger-foot">
-      <span>当前筛选共 <b>{{ filteredTotal }}</b> 条执行记录 · 保留 30 天<span v-if="statsStale"> · 统计暂不可用，以下为上次成功读数</span></span>
+      <span>当前筛选共 <b>{{ filteredTotal }}</b> 条执行记录 · 保留 30 天</span>
       <span class="flow-ledger-foot__hint">展开行可快速查看本次执行摘要，完整过程日志仍在详情弹窗</span>
     </div>
 
@@ -821,6 +822,10 @@ onMounted(async () => {
   flex-direction: column;
   gap: 12px;
   padding: 0px;
+}
+.flow-health-stale {
+  font-size: 12px;
+  color: var(--text-tertiary);
 }
 /* 四卡一行（窄屏折行）。每格 = ReStatCard + 叠在卡内右下角的迷你趋势线 */
 .flow-health-stats {

@@ -143,6 +143,7 @@
           </div>
 
           <span class="stage-badge">{{ controls.connected ? 'LIVE' : 'OFFLINE' }}</span>
+          <span class="stage-meta mono">{{ streamMeta }}</span>
         </div>
 
         <div v-show="activeTab === 'screens'" class="screen-list">
@@ -269,6 +270,15 @@ import ReButton from '@repo/ui/re-button';
   const selectedScreenId = ref<string | null>(null)
   /** 信令服务是否在跑（/control/config 回显；false 时连接必失败，先给明确结论） */
   const signalRunning = ref<boolean | null>(null)
+  /** 后端配置的采集帧率（/control/config 回显；未连通时只作配置展示，不冒充实测） */
+  const configFrameRate = ref<number | null>(null)
+  /** 实测帧率：由 video.requestVideoFrameCallback 统计，未连通时为 — */
+  const measuredFps = ref<number | null>(null)
+  /** 实测分辨率：来自 video.videoWidth/Height，未连通时为 — */
+  const streamSize = ref('')
+  let fpsTimer: ReturnType<typeof setInterval> | null = null
+  let fpsFrames = 0
+  let fpsWindowStart = 0
   const selectingScreenId = ref<string | null>(null)
 
   /** 面板状态：日志抽屉、右侧页签、加载中、后端可用性 */
@@ -303,6 +313,15 @@ import ReButton from '@repo/ui/re-button';
 
   /** 鼠标坐标显示（未进入画面时是占位符，不代表连接状态） */
   const coords = ref('—')
+
+  /** 画面徽标：已连接显示实测 FPS 与分辨率，未连接只显示配置帧率并明确未测 */
+  const streamMeta = computed(() => {
+    if (controls.connected && measuredFps.value != null) {
+      return `实测 ${measuredFps.value.toFixed(1)} FPS · ${streamSize.value || '—'}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
+    }
+    if (controls.connected) return `连接中 · 配置 ${configFrameRate.value ?? '—'} FPS`
+    return configFrameRate.value ? `配置 ${configFrameRate.value} FPS · 未连通未测` : '未连通 · FPS 未测'
+  })
 
   /** 状态胶囊的色调 */
   const statusTone = computed(() => {
@@ -423,6 +442,7 @@ import ReButton from '@repo/ui/re-button';
         videoRef.value.srcObject = stream
         playVideo()
       }
+      startFpsMeter()
     }
 
     rtc.onconnectionstatechange = () => {
@@ -467,6 +487,50 @@ import ReButton from '@repo/ui/re-button';
       addLog('ok', `[ice] sent candidate: ${init.sdp}`)
     }
     return rtc
+  }
+
+  /** 实测 FPS：优先 requestVideoFrameCallback 逐帧计数，1 秒窗口出值；不支持时回落 rAF 近似 */
+  function startFpsMeter(): void {
+    stopFpsMeter()
+    fpsFrames = 0
+    fpsWindowStart = performance.now()
+    const tick = () => {
+      const el = videoRef.value
+      if (!el) return
+      streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
+      fpsFrames++
+      window.requestAnimationFrame(tick)
+    }
+    if (videoRef.value && 'requestVideoFrameCallback' in videoRef.value) {
+      const onFrame = () => {
+        fpsFrames++
+        const el = videoRef.value
+        if (el) streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
+        ;(el as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number })?.requestVideoFrameCallback?.(onFrame)
+      }
+      ;(videoRef.value as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(onFrame)
+    } else {
+      window.requestAnimationFrame(tick)
+    }
+    fpsTimer = setInterval(() => {
+      const now = performance.now()
+      const elapsed = (now - fpsWindowStart) / 1000
+      if (elapsed >= 1 && fpsFrames > 0) {
+        measuredFps.value = fpsFrames / elapsed
+        fpsFrames = 0
+        fpsWindowStart = now
+      }
+    }, 1000)
+  }
+
+  function stopFpsMeter(): void {
+    if (fpsTimer) {
+      clearInterval(fpsTimer)
+      fpsTimer = null
+    }
+    measuredFps.value = null
+    streamSize.value = ''
+    fpsFrames = 0
   }
 
   /** 手动暴露远程桌面视频流 */
@@ -616,9 +680,63 @@ import ReButton from '@repo/ui/re-button';
     addLog('ok', `[control] ${label}`)
   }
 
-  /** 发送鼠标事件 */
+  /** 发送鼠标事件；move 已在 flushMove 节流，此处只负责 press/release/wheel 的日志开关由调用方决定 */
   function sendMouse(payload: MouseEventPayload): void {
     sendRaw(mouseEventJson(payload), `mouse ${payload.action} (${payload.x},${payload.y})`)
+  }
+
+  /** 发送鼠标事件（静默）：数据照发，不写日志，适合高频 press/release 之外的批量帧 */
+  function sendMouseSilent(payload: MouseEventPayload): void {
+    sendRaw(mouseEventJson(payload), '')
+  }
+
+  /** 已按下按键：长按自动重复时只发一次 down，松开/失焦/关闭时统一补 up */
+  const pressedKeys = new Set<string>()
+
+  /** 浏览器 KeyboardEvent.code → Java AWT VK 码（契约只认 keyCode，故在前端映射） */
+  const CODE_TO_VK: Record<string, number> = {
+    Escape: 27, Digit1: 49, Digit2: 50, Digit3: 51, Digit4: 52, Digit5: 53, Digit6: 54, Digit7: 55, Digit8: 56, Digit9: 57, Digit0: 48,
+    Minus: 45, Equal: 61, Backspace: 8, Tab: 9,
+    KeyQ: 81, KeyW: 87, KeyE: 69, KeyR: 82, KeyT: 84, KeyY: 89, KeyU: 85, KeyI: 73, KeyO: 79, KeyP: 80,
+    BracketLeft: 91, BracketRight: 93, Enter: 10,
+    KeyA: 65, KeyS: 83, KeyD: 68, KeyF: 70, KeyG: 71, KeyH: 72, KeyJ: 74, KeyK: 75, KeyL: 76,
+    Semicolon: 59, Quote: 222, Backquote: 192,
+    Backslash: 92,
+    KeyZ: 90, KeyX: 88, KeyC: 67, KeyV: 86, KeyB: 66, KeyN: 78, KeyM: 77,
+    Comma: 44, Period: 46, Slash: 47,
+    Space: 32,
+    F1: 112, F2: 113, F3: 114, F4: 115, F5: 116, F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, F11: 122, F12: 123,
+    CapsLock: 20, ShiftLeft: 16, ShiftRight: 16, ControlLeft: 17, ControlRight: 17, AltLeft: 18, AltRight: 18, MetaLeft: 157, MetaRight: 157,
+    ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40,
+    Insert: 155, Delete: 127, Home: 36, End: 35, PageUp: 33, PageDown: 34,
+    Numpad0: 96, Numpad1: 97, Numpad2: 98, Numpad3: 99, Numpad4: 100, Numpad5: 101, Numpad6: 102, Numpad7: 103, Numpad8: 104, Numpad9: 105,
+    NumpadMultiply: 106, NumpadAdd: 107, NumpadSubtract: 109, NumpadDecimal: 110, NumpadDivide: 111,
+  }
+
+  /** 取 AWT VK 码：优先 code（布局无关），缺失时回退 keyCode */
+  function resolveVkCode(e: KeyboardEvent): number {
+    return CODE_TO_VK[e.code] ?? e.keyCode ?? 0
+  }
+
+  function sendKeyboardEvent(code: string, vk: number, action: 'down' | 'up', e?: KeyboardEvent): void {
+    if (action === 'down') {
+      if (pressedKeys.has(code)) return
+      pressedKeys.add(code)
+    } else {
+      pressedKeys.delete(code)
+    }
+    sendKeyboard({
+      type: 'keyboard', path: 'control', timestamp: Date.now(), keyCode: vk, action,
+      control: e?.ctrlKey ?? false, alt: e?.altKey ?? false, shift: e?.shiftKey ?? false, meta: e?.metaKey ?? false,
+    })
+  }
+
+  /** 失焦/断开/关闭键盘模式时把所有已按下键补发 up，避免远端卡键 */
+  function releaseAllKeys(): void {
+    for (const code of [...pressedKeys]) {
+      sendKeyboardEvent(code, CODE_TO_VK[code] ?? 0, 'up')
+    }
+    pressedKeys.clear()
   }
 
   /** 发送键盘事件 */
@@ -645,6 +763,8 @@ import ReButton from '@repo/ui/re-button';
   async function onDisconnect(): Promise<void> {
     if (disconnecting.value) return
     disconnecting.value = true
+    stopFpsMeter()
+    releaseAllKeys()
     const sessionId = form.sessionId
     if (pc) {
       pc.close()
@@ -860,6 +980,7 @@ import ReButton from '@repo/ui/re-button';
       iceServers.value = cfg?.iceServers ?? []
       selectedScreenId.value = cfg?.selectedScreenId ?? null
       signalRunning.value = cfg?.running ?? null
+      configFrameRate.value = cfg?.frameRate ?? null
       backendNotice.value = signalRunning.value === false
         ? '信令服务已挂载但未运行：请先在后端启用远程控制（control.webrtc.enabled=true 并配置 token）后重新检测。'
         : ''
@@ -900,43 +1021,31 @@ import ReButton from '@repo/ui/re-button';
     if (keyboardMode.value) {
       window.addEventListener('keydown', onKeyDown, true)
       window.addEventListener('keyup', onKeyUp, true)
+      window.addEventListener('blur', onWindowBlur)
     } else {
+      releaseAllKeys()
       window.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('blur', onWindowBlur)
     }
     ElMessage.info(keyboardMode.value ? '已进入键盘控制模式' : '已退出键盘控制模式')
+  }
+
+  function onWindowBlur(): void {
+    releaseAllKeys()
   }
 
   function onKeyDown(e: KeyboardEvent): void {
     if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
     e.preventDefault()
-    sendKeyboard({
-      type: 'keyboard',
-      path: 'control',
-      timestamp: Date.now(),
-      keyCode: e.keyCode,
-      action: 'down',
-      control: e.ctrlKey,
-      alt: e.altKey,
-      shift: e.shiftKey,
-      meta: e.metaKey,
-    })
+    if (e.repeat) return
+    sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'down', e)
   }
 
   function onKeyUp(e: KeyboardEvent): void {
     if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
     e.preventDefault()
-    sendKeyboard({
-      type: 'keyboard',
-      path: 'control',
-      timestamp: Date.now(),
-      keyCode: e.keyCode,
-      action: 'up',
-      control: e.ctrlKey,
-      alt: e.altKey,
-      shift: e.shiftKey,
-      meta: e.metaKey,
-    })
+    sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'up', e)
   }
 
   function onMouseDown(e: MouseEvent): void {
@@ -965,7 +1074,7 @@ import ReButton from '@repo/ui/re-button';
       lastMoveLoggedAt = now
       sendMouse(payload)
     } else {
-      sendRaw(mouseEventJson(payload), '')
+      sendMouseSilent(payload)
     }
   }
 
@@ -985,8 +1094,16 @@ import ReButton from '@repo/ui/re-button';
     // 已连接时才拦截默认滚动（滚轮转发给远端）；未连接时保持页面可正常滚动
     e.preventDefault()
     const { x, y } = mapPixel(e)
-    const delta = e.deltaY > 0 ? -1 : 1
-    sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button: 'middle', action: 'wheel', delta })
+    // 按 deltaY 力度分级：小滚动 1 格、中滚动 3 格、大滚动 5 格，避免大力度被压成 1 格
+    const mag = Math.abs(e.deltaY)
+    const steps = mag >= 100 ? 5 : mag >= 40 ? 3 : 1
+    const dir = e.deltaY > 0 ? -1 : 1
+    for (let i = 0; i < steps; i++) {
+      // 首帧记日志，后续批量帧静默，避免一次大滚动刷满抽屉
+      const payload: MouseEventPayload = { type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button: 'middle', action: 'wheel', delta: dir }
+      if (i === 0) sendMouse(payload)
+      else sendMouseSilent(payload)
+    }
   }
 
   onMounted(async () => {
@@ -999,7 +1116,10 @@ import ReButton from '@repo/ui/re-button';
   onBeforeUnmount(() => {
     window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('keyup', onKeyUp, true)
-    onDisconnect()
+    window.removeEventListener('blur', onWindowBlur)
+    stopFpsMeter()
+    releaseAllKeys()
+    void onDisconnect()
   })
 </script>
 
@@ -1467,6 +1587,18 @@ import ReButton from '@repo/ui/re-button';
     font-family: var(--c-mono);
     font-size: 11px;
     letter-spacing: 0.06em;
+    pointer-events: none;
+  }
+
+  .stage-meta {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(6, 12, 20, 0.72);
+    color: #cfe0f6;
+    font-size: 11px;
     pointer-events: none;
   }
 

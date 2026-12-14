@@ -61,8 +61,13 @@ const actionLabel = computed(() => {
   if (props.signing) {
     return "Checking in...";
   }
-  return `Check in +${props.state.signInXp ?? 0} XP`;
+  const xp = props.state.signInXp ?? 0;
+  return xp > 0 ? `Check in +${xp} XP` : "Check in";
 });
+
+const progressAriaLabel = computed(
+  () => `Lv.${props.state.level}，${props.state.xp ?? 0}/${props.state.nextLevelXp ?? props.state.xp ?? 0} XP`,
+);
 </script>
 
 <template>
@@ -95,8 +100,9 @@ const actionLabel = computed(() => {
         :progress="progress / 100"
         color="primary"
         :height="10"
-        :stripe="!signed"
-        :aria-label="`Level progress ${progress}%`"
+        :stripe="false"
+        :aria-label="progressAriaLabel"
+        :aria-valuetext="progressAriaLabel"
       />
       <p class="rsl-hint">
         {{ state.maxLevel ? "Top level reached" : `${remainingXp} XP to next level` }}

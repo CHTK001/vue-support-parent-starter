@@ -139,8 +139,12 @@
             <el-input v-model="sourceId" placeholder="来源帧（留空自动生成）" class="reid-param">
               <template #suffix><el-tooltip content="留空自动生成 frame-时间戳"><el-icon><Aim /></el-icon></el-tooltip></template>
             </el-input>
-            <el-input-number v-model="lat" :precision="7" :controls="false" placeholder="纬度（非必填）" class="reid-param-num" />
-            <el-input-number v-model="lng" :precision="7" :controls="false" placeholder="经度（非必填）" class="reid-param-num" />
+            <el-input-number v-model="lat" :precision="7" :controls="false" placeholder="纬度（非必填）" class="reid-param-num">
+              <template #suffix><el-tooltip content="选填，范围 -90~90；留空表示不记录坐标"><span tabindex="0" aria-label="纬度范围说明"><el-icon><InfoFilled /></el-icon></span></el-tooltip></template>
+            </el-input-number>
+            <el-input-number v-model="lng" :precision="7" :controls="false" placeholder="经度（非必填）" class="reid-param-num">
+              <template #suffix><el-tooltip content="选填，范围 -180~180；留空表示不记录坐标"><span tabindex="0" aria-label="经度范围说明"><el-icon><InfoFilled /></el-icon></span></el-tooltip></template>
+            </el-input-number>
           </div>
 
           <!-- 操作条 -->
@@ -184,15 +188,17 @@
         </header>
 
         <!-- 分类切换 -->
-        <nav class="reid-tabs" aria-label="人员记录分类">
+        <nav class="reid-tabs" aria-label="人员记录分类" @keydown="onTabListKeydown">
           <button
             v-for="t in TABS"
             :key="t.key"
             type="button"
             role="tab"
             class="reid-tab"
+            :data-tab-key="t.key"
             :class="{ 'is-active': activeTab === t.key }"
             :aria-selected="activeTab === t.key ? 'true' : 'false'"
+            :tabindex="activeTab === t.key ? 0 : -1"
             :title="t.hint"
             @click="switchTab(t.key)"
           >
@@ -335,7 +341,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { message } from "@repo/core";
 import { downloadCsv, fileTimestamp, formatPercent } from "@repo/utils";
 import { useRouter } from "vue-router";
-import { Aim, Collection, FolderOpened, Picture, Search, Setting, User, Warning } from "@element-plus/icons-vue";
+import { Aim, Collection, FolderOpened, InfoFilled, Picture, Search, Setting, User, Warning } from "@element-plus/icons-vue";
 import ReLoader from "@repo/ui/re-loader";
 import { apiService } from "@/services/ApiService";
 import { DEFAULT_GROUP, useLibraryGroups } from "@/composables/useLibraryGroups";
@@ -835,6 +841,28 @@ function setMode(next: Mode) {
  */
 function switchTab(key: string) {
   activeTab.value = key;
+}
+
+/** 页签键盘：左右方向键在「全部/命中」间移动，Home/End 到首尾；Enter/空格沿用按钮原生激活。 */
+function onTabListKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null;
+  if (!target?.classList.contains("reid-tab") || target.classList.contains("reid-tab-export")) return;
+  const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  event.preventDefault();
+  const current = TABS.findIndex((t) => t.key === activeTab.value);
+  let next = current;
+  if (event.key === "ArrowLeft") next = Math.max(0, current - 1);
+  if (event.key === "ArrowRight") next = Math.min(TABS.length - 1, current + 1);
+  if (event.key === "Home") next = 0;
+  if (event.key === "End") next = TABS.length - 1;
+  const tab = TABS[next];
+  if (!tab) return;
+  switchTab(tab.key);
+  requestAnimationFrame(() => {
+    const btn = document.querySelector<HTMLButtonElement>(`.reid-tab[data-tab-key="${tab.key}"]`);
+    btn?.focus();
+  });
 }
 
 /**
