@@ -176,7 +176,7 @@
 
     <!-- ==================== 列表：ReTable 自带分页，后端 loader 供数 ==================== -->
     <ReTable ref="tableRef" class="dsr-table" :columns="columns" :loader="loadPage" :params="tableParams"
-      engine="element" :table-id="tableId" :row-key="mode === 'records' ? 'deviceSyncRecordId' : 'deviceSyncOutboxId'"
+      :table-id="tableId" :row-key="mode === 'records' ? 'deviceSyncRecordId' : 'deviceSyncOutboxId'"
       :pagination="true" :page-size="20" :page-sizes="[10, 20, 50, 100]" :toolbar="false"
       :layout-table="{ fill: true }" :key="mode" :show-selection="mode === 'outbox'" :config="tableConfig"
       @selection-change="onOutboxSelectionChange">
