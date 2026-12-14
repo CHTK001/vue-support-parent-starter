@@ -567,6 +567,23 @@ const businessMembers = computed(() => members.value.filter((m) => m.protocol ==
 /** 成员列表（服务端已过滤排序分页；前端不再重排，避免与后端口径分叉） */
 const visibleMembers = computed(() => members.value);
 
+/** ReTable 统一宽类型入口（与原 el-table 同一份服务端分页结果，不做二次分页） */
+const memberRows = computed<Array<Record<string, unknown>>>(
+  () => visibleMembers.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 成员列定义与原 el-table 逐列对齐 */
+const memberColumns = computed<ReTableColumn[]>(() => [
+  { prop: "serverId", label: st("colNode"), slot: "serverId", minWidth: 170, showOverflowTooltip: true },
+  { prop: "address", label: st("colAddress"), slot: "address", minWidth: 140 },
+  { prop: "protocol", label: st("colProtocol"), width: 76 },
+  { prop: "role", label: st("colRole"), slot: "role", width: 86 },
+  { prop: "weight", label: st("colWeight"), slot: "weight", width: 120 },
+  { prop: "heartbeatFailures", label: st("colHeartbeatFailures"), slot: "heartbeatFailures", width: 88 },
+  { prop: "lastSeenAtMillis", label: st("colLastSeen"), slot: "lastSeen", width: 110 },
+  { prop: "breaker", label: st("colBreakerForward"), slot: "breaker", width: 150 },
+]);
+
 /** 主失败率（失败 / 转发+失败；无样本占位） */
 const mainFailureRateText = computed(() => {
   const forwarded = status.value?.forward?.forwarded ?? 0;
@@ -612,11 +629,6 @@ const visibleTimeline = computed(() => {
 
 /** 总页数 */
 const memberTotalPages = computed(() => Math.max(1, Math.ceil(memberTotal.value / Math.max(1, memberPageSize.value))));
-
-/** 拓扑选中行在成员表中的高亮类（无选中返回空串） */
-function memberRowClassName(row: ScatterMember): string {
-  return row.serverId === selectedTopologyId.value ? "sp-row-selected" : "";
-}
 
 /** 定位成员：优先在当前页找，找不到则按关键字服务端重查 */
 async function locateMember(serverId?: string): Promise<void> {
@@ -1388,51 +1400,53 @@ async function applyWeight(): Promise<void> {
                   { label: st('sortDesc'), value: 'desc' },
                 ]" />
               </div>
-              <el-table :data="visibleMembers" size="small" height="260" class="sp-table" :row-class-name="memberRowClassName">
-                <el-table-column :label="st('colNode')" prop="serverId" show-overflow-tooltip min-width="170" />
-                <el-table-column :label="st('colAddress')" min-width="140">
-                  <template #default="{ row }">{{ row.host }}:{{ row.port }}</template>
-                </el-table-column>
-                <el-table-column :label="st('colProtocol')" prop="protocol" width="76" />
-                <el-table-column :label="st('colRole')" width="86">
-                  <template #default="{ row }">
-                    <span class="sp-tag" :class="{ 'is-self': row.self, 'is-seed': row.seed && !row.self }">
-                      {{ roleText(row) }}
+              <ReTable
+                :data="memberRows"
+                :columns="memberColumns"
+                :loading="loading"
+                :pagination="false"
+                :toolbar="false"
+                :virtual-scroll="true"
+                :layout-table="{ fill: false, height: 260 }"
+                :settings="{ size: 'small' }"
+                row-key="serverId"
+                class="sp-table"
+                table-id="scatter-members"
+                :empty-text="st('empty')"
+              >
+                <template #col-serverId="{ row }">
+                  <span :class="{ 'sp-row-selected-text': String((row as unknown as ScatterMember).serverId ?? '') === selectedTopologyId }">{{ (row as unknown as ScatterMember).serverId }}</span>
+                </template>
+                <template #col-address="{ row }">{{ (row as unknown as ScatterMember).host }}:{{ (row as unknown as ScatterMember).port }}</template>
+                <template #col-role="{ row }">
+                  <span class="sp-tag" :class="{ 'is-self': (row as unknown as ScatterMember).self, 'is-seed': (row as unknown as ScatterMember).seed && !(row as unknown as ScatterMember).self }">
+                    {{ roleText(row as unknown as ScatterMember) }}
+                  </span>
+                </template>
+                <template #col-weight="{ row }">
+                  <div class="sp-weight-cell">
+                    <span class="sp-weight-num">{{ Number((row as unknown as ScatterMember).weight ?? 0).toFixed(2) }}</span>
+                    <span class="sp-weight-bar" aria-hidden="true">
+                      <i :style="{ width: `${Math.max(0, Math.min(100, Number((row as unknown as ScatterMember).weight ?? 0) * 100))}%` }" />
                     </span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="st('colWeight')" width="120">
-                  <template #default="{ row }">
-                    <div class="sp-weight-cell">
-                      <span class="sp-weight-num">{{ Number(row.weight ?? 0).toFixed(2) }}</span>
-                      <span class="sp-weight-bar" aria-hidden="true">
-                        <i :style="{ width: `${Math.max(0, Math.min(100, Number(row.weight ?? 0) * 100))}%` }" />
-                      </span>
-                    </div>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="st('colHeartbeatFailures')" width="88">
-                  <template #default="{ row }">
-                    <span :class="{ 'sp-warn': row.heartbeatFailures > 0 }">{{ row.heartbeatFailures }}</span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="st('colLastSeen')" width="110">
-                  <template #default="{ row }">
-                    <span :class="{ 'sp-stale': isStale(row) }" :title="isStale(row) ? st('staleHint') : ''">
-                      {{ relativeTime(row.lastSeenAtMillis) }}
-                    </span>
-                  </template>
-                </el-table-column>
-                <el-table-column :label="st('colBreakerForward')" width="150">
-                  <template #default="{ row }">
-                    <span v-if="breakerOf(row.serverId)?.open" class="sp-warn">{{ st("cooling") }}</span>
-                    <span v-else-if="peerOf(row.serverId)">
-                      {{ st("forwardedShort") }} {{ peerOf(row.serverId)?.forwarded ?? 0 }} · {{ st("failedShort") }} {{ peerOf(row.serverId)?.failed ?? 0 }}
-                    </span>
-                    <span v-else>—</span>
-                  </template>
-                </el-table-column>
-              </el-table>
+                  </div>
+                </template>
+                <template #col-heartbeatFailures="{ row }">
+                  <span :class="{ 'sp-warn': (row as unknown as ScatterMember).heartbeatFailures > 0 }">{{ (row as unknown as ScatterMember).heartbeatFailures }}</span>
+                </template>
+                <template #col-lastSeen="{ row }">
+                  <span :class="{ 'sp-stale': isStale(row as unknown as ScatterMember) }" :title="isStale(row as unknown as ScatterMember) ? st('staleHint') : ''">
+                    {{ relativeTime((row as unknown as ScatterMember).lastSeenAtMillis) }}
+                  </span>
+                </template>
+                <template #col-breaker="{ row }">
+                  <span v-if="breakerOf((row as unknown as ScatterMember).serverId)?.open" class="sp-warn">{{ st("cooling") }}</span>
+                  <span v-else-if="peerOf((row as unknown as ScatterMember).serverId)">
+                    {{ st("forwardedShort") }} {{ peerOf((row as unknown as ScatterMember).serverId)?.forwarded ?? 0 }} · {{ st("failedShort") }} {{ peerOf((row as unknown as ScatterMember).serverId)?.failed ?? 0 }}
+                  </span>
+                  <span v-else>—</span>
+                </template>
+              </ReTable>
               <div class="sp-sub">
                 {{ st("pageCount", { total: memberTotal }) }} · {{ st("meshCountThisPage", { n: meshMembers.length }) }} · {{ st("endpointCountThisPage", { n: businessMembers.length }) }}
                 <template v-if="selfMember"> · {{ st("selfWeight") }} {{ Number(selfMember.weight ?? 0).toFixed(2) }}</template>
@@ -2169,7 +2183,8 @@ async function applyWeight(): Promise<void> {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-::v-deep(.sp-table .sp-row-selected td) {
-  background: var(--brand-50) !important;
+.sp-row-selected-text {
+  color: var(--brand-600);
+  font-weight: 600;
 }
 </style>
