@@ -20,6 +20,29 @@ let koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
 /** 最近一次 DOM 扫描得到的峰值，缓存下来避免每次点击都全量遍历 */
 let koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
 
+/** 一次激活内的 DOM 扫描结果缓存（key = 扫描时刻的计数器值） */
+let koiWindowScanCache: { seq: number; result: number; algo: () => number } | null = null;
+
+/**
+ * 峰值记账：DOM 扫描的增量 delta（外部到底抬了多少）只跨窗口累计一次——
+ * 连续点击同一窗口时 delta 被缓存命中直接复用，不重扫 DOM。
+ */
+function koiWindowScan(): { domPeak: number; algo: () => number } {
+  if (koiWindowScanCache && koiWindowScanCache.seq === koiWindowZSeq) {
+    return { domPeak: koiWindowScanCache.result, algo: koiWindowScanCache.algo };
+  }
+  let domPeak = KOI_WINDOW_Z_FLOOR;
+  if (typeof document !== "undefined") {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>(".el-overlay, .rfw"))) {
+      const value = Number.parseInt(el.style.zIndex || getComputedStyle(el).zIndex, 10);
+      if (Number.isFinite(value) && value > domPeak) domPeak = value;
+    }
+  }
+  const algo = () => Math.max(koiWindowZSeq, koiWindowZPeak, domPeak);
+  koiWindowScanCache = { seq: koiWindowZSeq, result: domPeak, algo };
+  return { domPeak, algo };
+}
+
 /**
  * 抬到最前：返回一个比「当前页面所有浮层」都大的层级。
  *
@@ -33,38 +56,28 @@ let koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
  */
 export function koiWindowRaiseZ(): number {
   // 计数器与缓存峰值都算进来：连续 raise 时 DOM 里还来不及出现新层级时靠它们兜底单调性
-  let top = Math.max(koiWindowZSeq, koiWindowZPeak);
-  if (typeof document !== "undefined") {
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>(".el-overlay, .rfw"))) {
-      const raw = el.style.zIndex || getComputedStyle(el).zIndex;
-      const value = Number.parseInt(raw, 10);
-      if (Number.isFinite(value) && value > top) top = value;
-    }
-  }
+  const { domPeak, algo } = koiWindowScan();
+  let top = algo();
   if (top >= KOI_WINDOW_Z_CEILING) {
     // 本组层级已到顶：回落到下限，下一帧扫描会把峰值重新抬过在场浮层。
     // 但如果 DOM 峰值本身就已经 >= 上限（外部浮层把层级抬到了顶），
     // 回落后下一层必须仍然超过它，不能直接返回下限+1——那会切到别人下面。
-    let domPeak = KOI_WINDOW_Z_FLOOR;
-    if (typeof document !== "undefined") {
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>(".el-overlay, .rfw"))) {
-        const value = Number.parseInt(el.style.zIndex || getComputedStyle(el).zIndex, 10);
-        if (Number.isFinite(value) && value > domPeak) domPeak = value;
-      }
-    }
     if (domPeak >= KOI_WINDOW_Z_CEILING) {
       const next = domPeak + 1;
       koiWindowZSeq = next;
       koiWindowZPeak = next;
+      koiWindowScanCache = null;
       return next;
     }
     koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
     koiWindowZPeak = KOI_WINDOW_Z_FLOOR;
+    koiWindowScanCache = null;
     top = KOI_WINDOW_Z_FLOOR;
   }
   const next = Math.max(top, KOI_WINDOW_Z_FLOOR) + 1;
   koiWindowZSeq = next;
   koiWindowZPeak = next;
+  koiWindowScanCache = null;
   return next;
 }
 

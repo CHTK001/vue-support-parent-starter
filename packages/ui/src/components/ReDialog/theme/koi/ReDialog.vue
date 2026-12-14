@@ -717,16 +717,23 @@ function centerRect(width: number, height: number): { left: number; top: number;
   };
 }
 
-/** 把自由定位矩形收回视口内（位置持久化且未放开 overflow 时使用） */
+/**
+ * 把自由定位矩形收回视口内（位置持久化且未放开 overflow 时使用）。
+ *
+ * <p>钳制口径与非持久化分支统一：四边至少留 {@code DRAG_KEEP_VISIBLE}（56px）可见，
+ * 标题栏始终能抓到；窗口比视口还大时让视口赢（下限钳到 0）。此前持久化分支是
+ * 「整窗收回」，与非持久化分支的「整窗丢失才回位」不一致，本轮统一为此口径。</p>
+ */
 function clampFreeRectIntoView(): void {
   const rect = freeRect.value;
   if (!rect) return;
   const vp = viewportSize();
+  const keep = Math.min(DRAG_KEEP_VISIBLE, vp.width, vp.height);
   freeRect.value = {
     width: rect.width,
     height: rect.height,
-    left: clampValue(rect.left, 0, Math.max(0, vp.width - rect.width)),
-    top: clampValue(rect.top, 0, Math.max(0, vp.height - rect.height)),
+    left: clampValue(rect.left, keep - rect.width, Math.max(keep - rect.width, vp.width - keep)),
+    top: clampValue(rect.top, keep - rect.height, Math.max(keep - rect.height, vp.height - keep)),
   };
 }
 
