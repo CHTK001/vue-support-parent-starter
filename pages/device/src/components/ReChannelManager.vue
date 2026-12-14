@@ -7,7 +7,7 @@
       </ReButton>
     </div>
 
-    <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM；
+    <!-- 表格统一 ReTable（缺省引擎）；
          pagination/toolbar 关闭，不新增页码控件与工具栏按钮；
          v-loading → :loading（同语义透传）；
          原表未写 border → settings.border=false 显式抑制默认边框；
@@ -16,7 +16,6 @@
     <ReTable
       :data="channels"
       :columns="channelColumns"
-      engine="element"
       :loading="loading"
       :layout-table="{ minHeight: 0 }"
       style="width: 100%"

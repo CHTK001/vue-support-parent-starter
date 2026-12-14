@@ -22,8 +22,7 @@
       <el-switch :model-value="realtime" active-text="实时" inactive-text="轮询" @update:model-value="(v: boolean) => emit('update:realtime', v)" />
     </div>
 
-    <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM，
-         既有 :deep(.el-table…) 覆盖与 e2e 选择器一概不失效；
+    <!-- 表格统一 ReTable（缺省引擎）；
          pagination/toolbar 关闭 —— 不新增页码控件与工具栏按钮，按钮清单与改造前一致；
          原表未写 border → settings.border=false 显式抑制 ReTable 默认边框；
          max-height="500" → layout-table.maxHeight（已给固定高度，hasFixedHeight 为真，
@@ -33,7 +32,6 @@
     <ReTable
       :data="events as unknown as Record<string, unknown>[]"
       :columns="eventColumns"
-      engine="element"
       :layout-table="{ maxHeight: 500 }"
       style="width:100%"
       :config="{ pagination: { enable: false }, toolbar: { enable: false } }"

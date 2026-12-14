@@ -25,7 +25,7 @@
           <el-icon class="mr-1"><Refresh /></el-icon>刷新
         </ReButton>
       </div>
-      <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM；
+      <!-- 表格统一 ReTable（缺省引擎）；
            pagination/toolbar 关闭，不新增页码控件与工具栏按钮；
            原表未写 border → settings.border=false 显式抑制默认边框；
            原表无 height/maxHeight → layout-table.minHeight=0：抑制 ReTable 缺省开启的
@@ -35,7 +35,6 @@
       <ReTable
         :data="events as unknown as Record<string, unknown>[]"
         :columns="accessEventColumns"
-        engine="element"
         :layout-table="{ minHeight: 0 }"
         style="width:100%"
         :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
