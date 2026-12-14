@@ -195,7 +195,6 @@
           <ReTable
             :data="candidateRows"
             :columns="candidateColumns"
-            engine="element"
             :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
             :settings="{ border: false }"
             empty-text="没有探测到任何 APM 引擎"

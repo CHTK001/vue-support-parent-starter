@@ -58,7 +58,6 @@
         <ReTable
           :data="summaryRows as unknown as Record<string, unknown>[]"
           :columns="summaryColumns"
-          engine="element"
           :settings="{ border: false }"
           :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
           empty-text="没有数据"

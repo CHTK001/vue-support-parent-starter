@@ -321,7 +321,7 @@ onMounted(() => {
 
     <!-- 提供商列表 -->
     <div class="table-card">
-      <!-- 表格统一 ReTable（engine="element" 沿用原 el-table 的 DOM）；
+      <!-- 表格统一 ReTable（缺省引擎）；
            原表没有 border → :settings="{ border: false }"；分页仍由下方 el-pagination 自管。 -->
       <ReTable
         :loading="loading"
@@ -329,7 +329,6 @@ onMounted(() => {
         :columns="providerColumns"
         stripe
         class="w-full"
-        engine="element"
         :pagination="false"
         :toolbar="false"
         :layout-table="{ minHeight: 0 }"
