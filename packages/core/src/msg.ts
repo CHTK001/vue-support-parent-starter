@@ -9,6 +9,8 @@
  * 构建期由 unplugin-element-plus 转换为按需子路径导入。
  */
 import { ElNotification, ElMessageBox, ElMessage } from "element-plus";
+import { openLucianBox, closeLucianBox } from "./messageBoxLucian";
+import "./lucian-box.css";
 
 type MessageType = "primary" | "info" | "success" | "error" | "warning";
 
@@ -80,11 +82,39 @@ export function msgInfo(message: any, plain = true, duration = 2000) {
   msg(message, plain, duration, "info");
 }
 
+/** MessageBox 布局：el（默认，ElMessageBox）/ lucian（#436 适配） */
+export type MessageBoxLayout = "el" | "lucian";
+
+let _messageBoxLayout: MessageBoxLayout = "el";
+
+/** 全局设置 MessageBox 布局（后续所有 confirm/prompt/alert 生效）；默认 el 不破存量 */
+export function setMessageBoxLayout(layout: MessageBoxLayout): void {
+  _messageBoxLayout = layout === "lucian" ? "lucian" : "el";
+}
+
+/** 读取当前 MessageBox 布局 */
+export function getMessageBoxLayout(): MessageBoxLayout {
+  return _messageBoxLayout;
+}
+
+/** 解析本次调用的布局：options.layout 优先，缺省用全局配置 */
+function resolveBoxLayout(options?: Record<string, unknown>): MessageBoxLayout {
+  const raw = options?.layout;
+  if (raw === "lucian" || raw === "el") return raw;
+  return _messageBoxLayout;
+}
+
+/** 文案转纯文本：插值用户数据时防注入（与 ElMessageBox 原生一致） */
+function toPlainText(value: unknown): string {
+  return value == null ? "" : String(value);
+}
+
 /**
  * 确认框，默认 warning。
  * 文案默认按纯文本渲染（与 ElMessageBox 原生一致），需要 HTML 时经 options 显式开启，
  * 避免把插值了用户数据（文件名、账号名等）的确认文案变成注入面。
- * 第 6 参 options 透传 ElMessageBox 配置（confirmButtonClass、closeOnClickModal、customClass 等）。
+ * 第 6 参 options 透传 ElMessageBox 配置（confirmButtonClass、closeOnClickModal、customClass 等），
+ * 并支持 layout:"lucian" 单次覆盖全局布局（见 setMessageBoxLayout）。
  */
 export function msgBox(
   message: any = "您确定进行关闭么？",
@@ -94,14 +124,34 @@ export function msgBox(
   type: string = "warning",
   options?: Record<string, unknown>
 ): Promise<boolean> {
+  const layout = resolveBoxLayout(options);
+  if (layout === "lucian") {
+    return openLucianBox({
+      title: toPlainText(title),
+      message: toPlainText(message),
+      confirmButtonText,
+      cancelButtonText,
+      type,
+      closeOnClickModal: options?.closeOnClickModal as boolean | undefined,
+      customClass: options?.customClass as string | undefined,
+    })
+      .then((r) => r.action === "confirm")
+      .catch(() => false)
+      .then((ok) => {
+        // 保持既有 Promise 口径：确认 resolve(true)、取消 reject(false)
+        if (ok) return true;
+        throw false;
+      });
+  }
   return new Promise((resolve, reject) => {
+    const { layout: _layout, ...rest } = options ?? {};
     ElMessageBox.confirm(message as any, title as any, {
       confirmButtonText,
       cancelButtonText,
       type,
       draggable: true,
       dangerouslyUseHTMLString: false,
-      ...(options ?? {}),
+      ...rest,
     } as any)
       .then(() => resolve(true))
       .catch(() => reject(false));
@@ -117,31 +167,72 @@ export function msgBoxPrompt(
   type: string = "info",
   options?: Record<string, unknown>
 ): Promise<any> {
+  const layout = resolveBoxLayout(options);
+  if (layout === "lucian") {
+    return openLucianBox({
+      title: toPlainText(title),
+      message: toPlainText(message),
+      confirmButtonText,
+      cancelButtonText,
+      type,
+      showInput: true,
+      inputPlaceholder: (options?.inputPlaceholder as string) ?? undefined,
+      inputValue: (options?.inputValue as string) ?? undefined,
+      closeOnClickModal: options?.closeOnClickModal as boolean | undefined,
+      customClass: options?.customClass as string | undefined,
+    })
+      .then((r) => ({ action: "confirm", value: r.value ?? "" }))
+      .catch(() => {
+        throw false;
+      });
+  }
   return new Promise((resolve, reject) => {
+    const { layout: _layout, ...rest } = options ?? {};
     ElMessageBox.prompt(message as any, title as any, {
       confirmButtonText,
       cancelButtonText,
       type,
       draggable: true,
-      ...(options ?? {}),
+      ...rest,
     } as any)
       .then((res) => resolve(res as any))
       .catch(() => reject(false));
   });
 }
 
-/** Alert 类型的消息框 */
+/** Alert 类型的消息框（第 5 参 options 支持 layout 单次覆盖） */
 export function msgBoxAlert(
   message: any = "请输入需要修改的数据？",
   title: string = "温馨提示：",
   confirmButtonText: string = "确定",
-  type: string = "info"
+  type: string = "info",
+  options?: Record<string, unknown>
 ): Promise<boolean> {
+  const layout = resolveBoxLayout(options);
+  if (layout === "lucian") {
+    return openLucianBox({
+      title: toPlainText(title),
+      message: toPlainText(message),
+      confirmButtonText,
+      cancelButtonText: "",
+      type,
+      closeOnClickModal: options?.closeOnClickModal as boolean | undefined,
+      customClass: options?.customClass as string | undefined,
+    })
+      .then((r) => r.action === "confirm")
+      .catch(() => false)
+      .then((ok) => {
+        if (ok) return true;
+        throw false;
+      });
+  }
   return new Promise((resolve, reject) => {
+    const { layout: _layout, ...rest } = options ?? {};
     ElMessageBox.alert(message as any, title as any, {
       confirmButtonText,
       type,
       draggable: true,
+      ...rest,
     } as any)
       .then(() => resolve(true))
       .catch(() => reject(false));
@@ -233,7 +324,10 @@ export const messageBox = {
   confirm: msgBox,
   prompt: msgBoxPrompt,
   alert: msgBoxAlert,
-  close: () => ElMessageBox.close(),
+  close: () => {
+    ElMessageBox.close();
+    closeLucianBox();
+  },
 };
 
 /** 对象风格 message（ElMessage + ElMessageBox + ElNotification） */

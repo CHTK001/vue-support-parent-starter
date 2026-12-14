@@ -2560,13 +2560,13 @@ onBeforeUnmount(() => {
               { prop: 'includeData', label: '导出内容', width: 110, slot: 'includeData' },
               { prop: 'trigger', label: '触发', width: 80, slot: 'trigger' },
               { prop: 'operator', label: '操作人', width: 90, slot: 'operator' },
-              { prop: 'backupPath', label: '备份目录', minWidth: 220, slot: 'backupPath' },
+              { prop: 'backupPath', label: '备份目录', minWidth: 160, slot: 'backupPath' },
               { prop: 'fileCount', label: '文件数', width: 90 },
               { prop: 'totalSizeBytes', label: '大小', width: 110, slot: 'size' },
               { prop: 'durationMillis', label: '耗时', width: 110, slot: 'duration' },
               { prop: 'startTime', label: '开始时间', width: 170, slot: 'startTime' },
               { prop: 'errorMessage', label: '错误', minWidth: 160, slot: 'error' },
-              { prop: 'actions', label: '操作', width: 230, slot: 'actions' },
+              { prop: 'actions', label: '操作', width: 230, fixed: 'right', slot: 'actions' },
             ]"
             size="default"
             :border="false"

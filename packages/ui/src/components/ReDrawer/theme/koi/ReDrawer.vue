@@ -630,6 +630,9 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     left: 0;
     height: 5px;
     cursor: ns-resize;
+    /* EP 标题栏（__header）是流式块、没有定位上下文，会盖住贴在根顶边的热区；
+       向下让出标题栏高度，热区落在标题栏下方的正文滚动区顶边（仍可命中） */
+    margin-top: 68px;
   }
 
   &--s {

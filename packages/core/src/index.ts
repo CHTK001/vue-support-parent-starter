@@ -22,7 +22,7 @@ export * from "./router";
 export * from "./api";
 export * from "./setting";
 export * from "./loginEntry";
-export { message, messageBox, msg, msgPrimary, msgSuccess, msgError, msgWarning, msgInfo, msgBox, msgBoxPrompt, msgBoxAlert, confirmThen, notice, noticeSuccess, noticeError, noticeWarning, noticeInfo } from "./msg";
+export { message, messageBox, msg, msgPrimary, msgSuccess, msgError, msgWarning, msgInfo, msgBox, msgBoxPrompt, msgBoxAlert, confirmThen, notice, noticeSuccess, noticeError, noticeWarning, noticeInfo, setMessageBoxLayout, getMessageBoxLayout, type MessageBoxLayout } from "./msg";
 export * from "./hooks/useDataSource";
 export * from "./hooks/useStationMessage";
 export * from "./obfuscation/fontObfuscator";

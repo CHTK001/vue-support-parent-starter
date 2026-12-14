@@ -158,19 +158,18 @@ function handleError(error: Error) {
 </template>
 ```
 
-#### MapLibre 边界适配
+#### MapLibre 边界适配（命令式 API）
 ```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import type { ReMap3DExpose } from '@repo/ui/re-map3d'
+const mapRef = ref<ReMap3DExpose | null>(null)
+function fitAll() { mapRef.value?.fitBounds() }
+</script>
+
 <template>
-  <ReMap3D 
-    engine="maplibre"
-    :height="500"
-    @pin-click="handlePinClick"
-  >
-    <template #dropdown-menu>
-      <!-- 可以通过下拉菜单调用 fitBounds -->
-      <el-dropdown-item command="fitBounds">适配所有标记点</el-dropdown-item>
-    </template>
-  </ReMap3D>
+  <ReMap3D ref="mapRef" engine="maplibre" :height="500" @pin-click="handlePinClick" />
+  <button type="button" @click="fitAll">适配所有标记点</button>
 </template>
 ```
 
@@ -216,12 +215,12 @@ function handleError(error: Error) {
 </template>
 ```
 
-### 2. 组合使用多个实例
+### 2. 组合使用多个实例（容器按实例隔离，可同屏）
 ```vue
 <template>
   <div class="dual-map">
-    <ReMap3D engine="mars3d" height="400" title="全球视角" />
-    <ReMap3D engine="maplibre" height="400" title="区域地图" />
+    <ReMap3D engine="mars3d" :height="400" :pins="pins" />
+    <ReMap3D engine="maplibre" :height="400" :pins="pins" />
   </div>
 </template>
 
@@ -238,14 +237,16 @@ function handleError(error: Error) {
 ```vue
 <script setup lang="ts">
 import ReMap3D from '@repo/ui/re-map3d'
+import type { ReMap3DExpose } from '@repo/ui/re-map3d'
 import { ref } from 'vue'
 
-const marsInstance = ref(null)
+const marsInstance = ref<ReMap3DExpose | null>(null)
 
-// 可以通过 ref 访问内部方法
 function flyToBeijing() {
-  // 实现飞渡逻辑
+  marsInstance.value?.flyTo({ lat: 39.9042, lng: 116.4074, zoom: 12 })
 }
+function fitAll() { marsInstance.value?.fitBounds() }
+function toOwn() { marsInstance.value?.setDimension('2d') }
 </script>
 ```
 
@@ -253,9 +254,14 @@ function flyToBeijing() {
 
 | 参数 | 说明 | 类型 | 默认值 |
 |------|------|------|--------|
-| `engine` | 地图引擎类型 | `'mars3d' \| 'maplibre'` | `'mars3d'` |
-| `pins` | 标记点列表 | `ReMap3DPin[]` | 默认定位城市 |
-| `location` | 初始位置 | `ReMap3DLocation \| string` | `undefined` |
+| `engine`（`v-model:engine`） | 地图引擎类型 | `'mars3d' \| 'maplibre' \| 'google3d'` | `'mars3d'` |
+| `pins` | 标记点列表（每点可带 `coordType`） | `ReMap3DPin[]` | `[]` |
+| `location` | 初始位置（可带 `coordType`） | `ReMap3DLocation` | `undefined` |
+| `coordType` | 组件级默认坐标系 | `'wgs84' \| 'gcj02' \| 'bd09' \| 'webmercator'`（含别名） | `'wgs84'` |
+| `dimension`（`v-model:dimension`） | 初始维度 | `'2d' \| '3d'` | 按引擎缺省（`3d`） |
+| `googleApiKey` | Google 3D 密钥（仅 `google3d`） | `string` | `''`（未配置走错误态） |
+| `tiandituKey` | 天地图 tk（仅天地图底图） | `string` | `''`（未配置走错误态） |
+| `mapStyleUrl` | 底图样式 URL 覆盖 | `string` | `undefined` |
 | `height` | 容器高度 | `number \| string` | `500` |
 | `autoRotate` | 是否自动旋转 | `boolean` | `true` |
 | `showFooter` | 显示底部信息栏 | `boolean` | `true` |
@@ -265,47 +271,48 @@ function flyToBeijing() {
 | `enableExportImage` | 是否支持图像导出 | `boolean` | `true` |
 | `autoResetOnResize` | 窗口 resize 后自动重置 | `boolean` | `true` |
 
-### Mars3D 专用 Props
+### Mars3D 专用
 
-| 参数 | 说明 | 类型 | 默认值 |
-|------|------|------|--------|
-| `mode` | 地球展示模式 | `'globe' \| 'wireframe' \| 'dots'` | `'globe'` |
-| `autoRotateSpeed` | 自动旋转速度 | `number` | `0.2` |
+地球模式（球体/线框/点阵）与旋转由头部控件内部切换，无对外 `mode` prop。
 
-### MapLibre 专用 Props
+### MapLibre 专用
 
-| 参数 | 说明 | 类型 | 默认值 |
-|------|------|------|--------|
-| `viewStyle` | 地图样式（仅 MapLibre） | `'streets' \| 'satellite' \| 'dark'` | `'streets'` |
+底图（街道/卫星/暗黑/天地图/高德/Google）由头部底图分段内部切换，无对外 `viewStyle` prop；初始底图为街道，私有瓦片用 `mapStyleUrl` 覆盖。
 
 ## 🔧 Events
 
 | 事件名 | 说明 | 参数 |
 |--------|------|------|
-| `pin-click` | 点击标记点 | `(pin: ReMap3DPin)` |
-| `engine-change` | 引擎切换 | `(engine: 'mars3d' \| 'maplibre')` |
+| `pin-click` | 点击标记点（回传含 `wgs84` 规一化坐标） | `(pin: ReMap3DPin)` |
+| `engine-change` / `update:engine` | 引擎切换 | `(engine: 'mars3d' \| 'maplibre' \| 'google3d')` |
+| `dimension-change` / `update:dimension` | 维度切换 | `(dimension: '2d' \| '3d')` |
 | `ready` | 地图初始化完成 | - |
-| `load-error` | 地图加载失败 | `(error: Error)` |
+| `load-error` | 地图加载失败（含未配置密钥） | `(error: Error)` |
 
 ## 🎯 Types
 
 ```typescript
 export interface ReMap3DPin {
   name: string        // 标记名称
-  lat: number         // 纬度
-  lng: number         // 经度
+  lat: number         // 纬度（webmercator 时为投影 Y 米）
+  lng: number         // 经度（webmercator 时为投影 X 米）
+  coordType?: string  // 该点坐标系，缺省回落组件级 coordType
   type?: string       // 标记类型（用于颜色）
   color?: string      // 自定义颜色
   value?: number      // 数值标识
+  wgs84?: { lng: number; lat: number } // 点击回传时附带的规一化坐标
 }
 
 export interface ReMap3DLocation {
   lat: number
   lng: number
-  zoom?: number       // 缩放级别（MapLibre 专用）
+  coordType?: string
+  zoom?: number       // 缩放级别（MapLibre/Google3D）
+  altitude?: number   // 高度米（Google3D）
 }
 
-export type MapEngine = 'mars3d' | 'maplibre'
+export type MapEngine = 'mars3d' | 'maplibre' | 'google3d'
+export type CoordType = 'wgs84' | 'gcj02' | 'bd09' | 'webmercator'
 ```
 
 ## 🌟 功能特性
@@ -320,7 +327,7 @@ export type MapEngine = 'mars3d' | 'maplibre'
 
 ### MapLibre GL 引擎
 - ✅ 高性能 WebGL 矢量地图
-- ✅ 三种地图样式：街道/卫星/暗黑
+- ✅ 六种底图：街道/卫星/暗黑/天地图/高德/Google（头部底图分段内部切换）
 - ✅ 交互式平移缩放
 - ✅ 自定义标记点
 - ✅ 导航控件与比例尺
@@ -363,7 +370,7 @@ import ReMap3D from '@repo/ui/re-map3d'
 import { ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
-const engine = ref<'mars3d' | 'maplibre'>('mars3d')
+const engine = ref<'mars3d' | 'maplibre' | 'google3d'>('mars3d')
 
 // 自定义标记点
 const customPins = ref([
@@ -387,7 +394,7 @@ function handleError(error: Error) {
 </script>
 
 <template>
-  <ReCard title="双引擎 3D 地图展示" shadow="always">
+  <ReCard title="三引擎 3D 地图展示" shadow="always">
     <ReMap3D 
       :engine="engine"
       :pins="customPins"
@@ -403,6 +410,7 @@ function handleError(error: Error) {
       <el-radio-group v-model="engine" size="small">
         <el-radio-button value="mars3d">Mars3D</el-radio-button>
         <el-radio-button value="maplibre">MapLibre</el-radio-button>
+        <el-radio-button value="google3d">Google 3D</el-radio-button>
       </el-radio-group>
     </el-button-group>
   </ReCard>
@@ -449,7 +457,8 @@ export interface ReMap3DLocation {
   zoom?: number        // 缩放级别（仅 MapLibre）
 }
 
-export type MapEngine = 'mars3d' | 'maplibre'
+export type MapEngine = 'mars3d' | 'maplibre' | 'google3d'
+export type CoordType = 'wgs84' | 'gcj02' | 'bd09' | 'webmercator'
 ```
 
 ### 工具函数
