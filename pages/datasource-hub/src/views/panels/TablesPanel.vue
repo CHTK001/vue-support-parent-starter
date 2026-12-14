@@ -14,17 +14,24 @@
           <span>已存在物理表（information_schema 前缀匹配）</span>
           <el-input v-model="ptTagFilter" class="pt-filter" size="small" clearable placeholder="按分库 / 物理表名过滤" />
         </div>
-        <el-table v-loading="ptLoading" :data="ptRowsFiltered" border size="small">
-          <el-table-column prop="db" label="分库" width="220" />
-          <el-table-column label="物理表" min-width="400">
-            <template #default="{ row }">
-              <template v-if="row.tables.length">
-                <ReTag v-for="t in row.tables" :key="t" size="small" class="pt-tag">{{ t }}</ReTag>
-              </template>
-              <span v-else class="pt-none">（无）</span>
+        <ReTable
+          :data="physicalRows"
+          :columns="physicalColumns"
+          :loading="ptLoading"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 420 }"
+          :settings="{ border: true, size: 'small' }"
+          table-id="ds-physical-tables"
+        >
+          <template #col-tables="{ row }">
+            <template v-if="row.tables?.length">
+              <ReTag v-for="t in (row.tables as string[])" :key="t" size="small" class="pt-tag">{{ t }}</ReTag>
             </template>
-          </el-table-column>
-        </el-table>
+            <span v-else class="pt-none">（无）</span>
+          </template>
+        </ReTable>
       </div>
 
       <div class="pt-section">
@@ -67,7 +74,7 @@
  * @since 4.0.0.51
  */
 import { computed, ref, watch } from "vue";
-import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTable, ElTableColumn, ElTag } from "element-plus";
+import { ElButton, ElInput, ElMessage, ElMessageBox, ElOption, ElSelect, ElTag } from "element-plus";
 import {
   applyAddColumn,
   applyCreate,
@@ -84,6 +91,8 @@ import DdlResultTable from "../../components/DdlResultTable";
 import { ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 
 const { rules, ptRuleId, loadAll } = useDsHubCore();
 
@@ -118,6 +127,15 @@ const ptRowsFiltered = computed(() => {
     }))
     .filter((row) => row.tables.length > 0);
 });
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份物理表盘点数据，不做分页截断） */
+const physicalRows = computed(() => ptRowsFiltered.value as unknown as Array<Record<string, unknown>>);
+
+/** 物理表列定义与原 el-table 逐列对齐 */
+const physicalColumns: ReTableColumn[] = [
+  { prop: "db", label: "分库", width: 220 },
+  { prop: "tables", label: "物理表", slot: "tables", minWidth: 400 },
+];
 
 /** 切换规则/删除规则后清空上一规则的 DDL 草稿与结果，避免误用残留内容 */
 function resetPhysicalEditor() {
