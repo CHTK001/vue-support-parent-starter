@@ -74,7 +74,7 @@
       <ReTable
         :data="tableRows"
         :columns="columns"
-        engine="element"
+        :virtual-scroll="true"
         :size="actuatorTableSize"
         :pagination="false"
         :toolbar="false"
@@ -115,7 +115,7 @@
         v-else
         :data="exchanges"
         :columns="exchangeColumns"
-        engine="element"
+        :virtual-scroll="true"
         size="small"
         :pagination="false"
         :toolbar="false"
