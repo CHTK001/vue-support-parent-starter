@@ -70,10 +70,11 @@
 - ~~服务管理协议目录增强：MODBUS 进目录、SPI 协议标注默认端口/需后端/引擎、右侧空态引导、Modbus 参数后端回填与前后端校验~~（2026-12-14，证据：modbus-starter `install` EXIT=0、`ModbusServerTest` 5/5、`ServerManageServiceProtocolTest` 4/4、monitor `clean compile` EXIT=0、定向 `vue-tsc` 三文件零命中、编码 BOM=0/FFFD=0；浏览器逐控件验收与 8082 真链路未实测）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~服务管理工作台全控件验收收尾~~（2026-12-14，证据：`run-prod40` 与复跑 `run-prod42` 均 `RESULT_FULL=PASS checks=77 failed=0`、节点 `p-073806`/id187 与 `p-013782`/id189 已删、后端 summary 归零、截图 94 张在验收目录同名子目录）
+- ~~操作日志筛选隐藏 CREATE~~（2026-12-15，证据：`ScServerOperLogPanel.vue` 筛选选项过滤 `value !== 'CREATE'`、历史行文案映射保留；整跑 `run-prod55` `RESULT_FULL=PASS checks=78 failed=0`，含「日志筛选不列 CREATE」「冲突横幅出现且草稿保留」，节点 `p-817914`/id198 已删、后端 summary 归零、日志 `temp/svc-workbench-accept/run-prod55.log`）
 
 ## 5. 任务：进行中
 
-- 操作日志筛选隐藏 CREATE（2026-12-14 开始；依据：后端监听器按设计丢弃新建事件，筛选必为空；下一步：前端只隐藏筛选选项，保留历史行文案映射，整跑探针后回写 §4）
+- 暂无（操作日志筛选隐藏 CREATE 已完成，见 §4）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：上游源码 `Ray-lea/Argus`（`resources/theme.json`、`src-gpui/src/frontend/pages/performance.rs`/`vitals.rs`/`layout.rs`/`lists.rs`/`details.rs`/`history/*`、`crates/argus-view-logic/src/columns.rs`；GPUI Rust 无 CSS，按几何直译到 Vue koi）；已按源码直译性能页结构（`perf_head` 26px 标题+右侧型号基线、`stat` 20px 大数+12px note、`perf_stats` 双栏 gap 28/堆叠 20、`card_frame` 14/16/16+8px 圆角；栅格 auto-fill minmax(120px,1fr)、gap 20×14、图高 120/80/64）、详情左栏 248、进程右栏 348、进程列宽（名称 220/CPU 70/内存 96/磁盘 104/IO 92/GPU 70/网络 92/线程 76/句柄 86/路径 300）、历史 MIN_LANE=76→主图 228 与 ←/→ 步进；接口走自有后端、前端适配字段；当前阻塞：浏览器复测受 8082 无响应阻塞；下一步：8082 恢复后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图回写
 - 暂无（SSH_AGENT 已完成，见 §4）
 - 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
@@ -82,8 +83,7 @@
 
 ## 6. 任务：未完成
 
-- 服务管理工作台全控件验收移动段复跑已闭环（`run-prod40` 与 `run-prod42` 均已通过：上移 `firewall,ip -> ip,firewall`、下移还原，`RESULT_FULL=PASS`；剩余仅操作日志 `CREATE` 筛选口径待产品确认）
-- 操作日志筛选需隐藏或标注 `CREATE`（原因：后端监听器按设计丢弃新建事件，筛选必为空；前置：确认产品口径后改 `ScServerOperLogPanel.vue` 选项或加说明）
+- 暂无本模块未完成项（操作日志筛选隐藏 CREATE 已于 2026-12-15 完成，见 §4）
 
 ## 7. 上下文说明（大任务后必更新）
 
