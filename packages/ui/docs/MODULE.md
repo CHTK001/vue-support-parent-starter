@@ -14,7 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（149/149） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（150/150） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
@@ -54,6 +54,7 @@
 - ~~koi 全屏合并为最大化（A 方案：无独立全屏按钮，旧 props/emits 保留兼容别名，default/modern 主题不动）~~（2026-12-14，证据：浏览器 h4 3/3、h22 3/3，全套 131/131；行为探针 42/42；报告同上）
 - ~~ReDrawer 内侧边缩放（resizable）：共享缩放核心弹窗/抽屉共用，抽屉按 direction 只开内侧边，松手经 windowStorageKey 落盘~~（2026-12-14，证据：浏览器 h23 5/5，全套 136/136；行为探针 42/42；报告同上）
 - ~~抽屉四向缩放与上下限验收（h24）：ltr 东/ttb 南/btt 北三向贴边不动 + minSize/maxSize 钳制到界外停界上~~（2026-12-14，证据：浏览器 h24 8/8，全套 149/149；报告同上）
+- ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
 
 ## 5. 任务：进行中
 
