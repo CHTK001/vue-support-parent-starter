@@ -1547,14 +1547,7 @@ onMounted(() => {
               </div>
             </div>
             <!-- 按钮权限表格 -->
-            <!--
-              按钮权限表格：ReTable 缺省引擎，stripe 走同名 prop；
-              pagination=false —— 本表原本就没有分页；toolbar=false 不新增工具栏按钮；
-              原 el-table 的 border 走 ReTable 默认（border: true）；
-              type="selection" → show-selection，type="index"（表头「序号」/ 宽 70）→ show-index。
-              .menu-button-table.el-table 这条「表格外壳」选择器已升为 .menu-button-table.re-table
-              （ReTable 根是普通 div，不再是 el-table 本体）。
-            -->
+            <!-- 按钮权限表：ReTable 缺省引擎，无分页/无工具栏；selection/index 列由 show-selection/show-index 承载。 -->
             <ReTable
               v-else
               :data="buttonPerms"
