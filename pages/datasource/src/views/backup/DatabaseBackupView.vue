@@ -633,11 +633,14 @@ function exportHistoryCsv(): void {  const rows = filteredHistory.value;
     const s = v == null ? "" : String(v);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ["状态", "数据库", "备份目录", "文件数", "大小(字节)", "耗时(毫秒)", "开始时间", "错误"];
+  const head = ["状态", "数据库", "范围", "导出内容", "备份模式", "备份目录", "文件数", "大小(字节)", "耗时(毫秒)", "开始时间", "错误"];
   const body = rows.map((r) =>
     [
       isSuccess(r) ? "成功" : "失败",
       r.dbName ?? "",
+      rowScopeText(r),
+      rowIncludeText(r),
+      r.backupMode ?? "",
       r.backupPath ?? "",
       r.fileCount ?? 0,
       r.totalSizeBytes ?? 0,

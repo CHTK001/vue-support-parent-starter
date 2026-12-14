@@ -1410,6 +1410,16 @@ onMounted(async () => {
   overflow: auto;
 }
 
+.trace-empty-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .trace-tree-wrap :deep(.el-tree-node__content) {
   height: auto;
   min-height: 36px;
