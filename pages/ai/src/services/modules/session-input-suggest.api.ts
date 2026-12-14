@@ -32,16 +32,18 @@ export interface SessionInputSuggestApi {
    *
    * @param sessionId 会话标识
    * @param model     当前会话选中的模型（可空；后端按配置与生效模型链解析）
+   * @param draft     编辑器现有草稿（可空）：非空时只续写光标后的缺失部分，
+   *                  返回的 suggestion 是续写段、不含草稿原文；为空走整句预测
    * @returns 预测结果
    */
-  suggestSessionInput(sessionId: string, model?: string | null): Promise<InputSuggestion>;
+  suggestSessionInput(sessionId: string, model?: string | null, draft?: string | null): Promise<InputSuggestion>;
 }
 
 export const sessionInputSuggestApi: SessionInputSuggestApi = {
-  async suggestSessionInput(this: ApiContext, sessionId, model) {
+  async suggestSessionInput(this: ApiContext, sessionId, model, draft) {
     return await this._request<InputSuggestion>(
       `/sessions/${encodeURIComponent(sessionId)}/suggest-input`,
-      { method: "POST", data: { model: model || "" } },
+      { method: "POST", data: { model: model || "", draft: draft || "" } },
     );
   },
 };

@@ -39,11 +39,15 @@
         <span class="cmd-pop__avatar" aria-hidden="true" :style="avatarStyle(item)">
           {{ initialOf(item) }}
         </span>
-        <span class="cmd-pop__name">
-          <template v-for="(seg, si) in segments(item)" :key="si">
-            <mark v-if="seg.hit">{{ seg.text }}</mark>
-            <template v-else>{{ seg.text }}</template>
-          </template>
+        <span class="cmd-pop__body">
+          <span class="cmd-pop__name">
+            <template v-for="(seg, si) in segments(item)" :key="si">
+              <mark v-if="seg.hit">{{ seg.text }}</mark>
+              <template v-else>{{ seg.text }}</template>
+            </template>
+          </span>
+          <!-- # 片段没有独立描述列，条目自带的 description 就是正文预览（单行截断） -->
+          <span v-if="trigger === 'prompt' && item?.description" class="cmd-pop__desc">{{ item.description }}</span>
         </span>
         <span class="cmd-pop__kind">{{ kindLabel(item) }}</span>
       </button>
@@ -86,7 +90,7 @@ const props = withDefaults(
     items: any[]
     query: string
     selectedIndex: number
-    trigger: 'slash' | 'mention' | 'skill'
+    trigger: 'slash' | 'mention' | 'skill' | 'prompt'
     /** 候选集还在加载：空列表时显示「加载中」而不是「未找到」 */
     loading?: boolean
     /** 光标锚点；缺失时退化为视口居中偏下 */
@@ -102,10 +106,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-/** 单行高度：pill 位移与滚动定位共用同一常量 */
+/** 单行高度：pill 位移与滚动定位共用同一常量。# 片段带正文预览行，比普通条目高一档。 */
 const ROW = 38
+const PROMPT_ROW = 52
 /** pill 相对列表内容顶部的偏移（列表 5px 内边距） */
 const PILL_TOP = 5
+const rowHeight = computed(() => (props.trigger === 'prompt' ? PROMPT_ROW : ROW))
 
 const pickerRef = ref<HTMLElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
@@ -123,10 +129,12 @@ const popStyle = computed(() => {
 })
 
 const pillStyle = computed(() => ({
-  transform: `translateY(${localSelectedIndex.value * ROW}px)`,
+  transform: `translateY(${localSelectedIndex.value * rowHeight.value}px)`,
+  height: `${rowHeight.value}px`,
 }))
 
 const listLabel = computed(() => {
+  if (props.trigger === 'prompt') return '提示词片段选择'
   if (props.trigger === 'skill') return '技能选择'
   return props.trigger === 'mention' ? '提及选择' : '命令选择'
 })
@@ -220,13 +228,14 @@ function avatarStyle(item: any): Record<string, string> {
 /** 右侧类型标签：按 providerId 归类，未知回落触发字符 */
 function kindLabel(item: any): string {
   const provider = String(item?.providerId || '').toLowerCase()
+  if (provider === 'prompt') return '片段'
   if (provider === 'skill') return '技能'
   if (provider === 'mcp') return 'MCP'
   if (provider === 'file') return '文件'
   if (provider === 'image') return '图片'
   if (provider === 'knowledge') return '知识库'
   if (item?.builtin) return '内置'
-  return props.trigger === 'mention' ? '提及' : '命令'
+  return props.trigger === 'prompt' ? '片段' : props.trigger === 'mention' ? '提及' : '命令'
 }
 
 function scrollToSelectedItem() {
@@ -382,6 +391,32 @@ defineExpose({
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color 0.15s var(--ease-out);
+}
+
+/* 条目主体：名称在上，# 片段的正文预览在下（两行条目比普通条目高一档） */
+.cmd-pop__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cmd-pop__desc {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmd-pop--prompt .cmd-pop__opt {
+  height: 52px;
+}
+
+.cmd-pop--prompt .cmd-pop__pill {
+  height: 52px;
 }
 
 .cmd-pop__name mark {

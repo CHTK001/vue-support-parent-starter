@@ -40,5 +40,5 @@
 
 - 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
 - 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。
-- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 不在跑时只准同命令内起停 `serve-dist-8848.cjs` 静态服务，已有监听直接复用。
+- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 不在跑时只准同命令内起停 `serve-dist-8848.cjs` 静态服务，已有监听直接复用；194 后端整体回 `400 请求路径不合法` 时先用不存在路径交叉判别（`/nonexistent-xyz` 同样 400 才是宿主前置拦截，不是 control 单点故障）。
 - 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连（含失败终态与定时防重入）的本地实现；后端已于 2026-12-14 在 194 部署（`monitor.args` 启用 control、信令绑 `0.0.0.0:10000`，`/control/config` 返 200；同日晚进程退出后已经计划任务重新拉起并复核双端口监听），真实浏览器逐控件复验待重型队列槽位释放后执行；模块矩阵中未实测项不得提前标支持。定向类型检查已实测归零（`temp/control-typecheck8.log`：TOTAL=5 既有错、CONTROL=0）；`ScControl.vue` 与本文件当前仍为工作区未提交改动。

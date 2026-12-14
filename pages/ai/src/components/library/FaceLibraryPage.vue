@@ -938,8 +938,8 @@ const { group, groupOptions, loadGroups, rememberGroups } = useLibraryGroups('fa
 /** 命中总数（受 keyword/status 影响）与全库统计（不受影响）——都以服务端为准 */
 const total = ref(0)
 const stats = ref({ total: 0, withImage: 0, withIdCard: 0 })
-const detectorModel = ref('')
-const featureModel = ref('')
+const detectorModel = computed(() => modelConfig.faceDetectorModel)
+const featureModel = computed(() => modelConfig.faceFeatureModel)
 /**
  * 后端解析出的实际建库维度（模型声明优先）。
  *
@@ -969,9 +969,9 @@ const modelConfig = useModelConfigStore()
  * {@code GET /v2/settings/face/merged} 同一口径。读失败按未配置处理（fail-closed）：
  * 宁可不给入口，也不显示一个点了必然报「能力未启用」的按钮。</p>
  */
-const landmarkModel = ref('')
+const landmarkModel = computed(() => configuredValue(modelConfig.faceMerged, 'landmark_model'))
 /** 修复模型（`restore_model`）对当前用户的生效值；空 = 未配置，隐藏「修复」入口 */
-const restoreModel = ref('')
+const restoreModel = computed(() => configuredValue(modelConfig.faceMerged, 'restore_model'))
 const registry = useFaceRegistry()
 const gridRef = ref<HTMLElement | null>(null)
 /** 列表视图容器：viewerjs 宿主（与网格同一条预览通路） */
@@ -1638,22 +1638,14 @@ async function load(target = 1) {
     // 种子默认值（SYSTEM_DEFAULT）不算已配置，读失败按未配置处理（fail-closed）。
     // 与列表并行补齐：合并视图与维度探测各设整体预算，超时只保留上次真值并由底栏上屏，不拖住主流程。
     const startedAt = Date.now()
-    const applyModelConfig = () => {
-      detectorModel.value = modelConfig.faceDetectorModel
-      featureModel.value = modelConfig.faceFeatureModel
-      landmarkModel.value = configuredValue(modelConfig.faceMerged, 'landmark_model')
-      restoreModel.value = configuredValue(modelConfig.faceMerged, 'restore_model')
-    }
     try {
       await Promise.race([
-        modelConfig.load().then(applyModelConfig).catch(() => { /* 已由 store 的 loadError 上屏，不再叠 toast */ }),
+        modelConfig.load().catch(() => { /* 已由 store 的 loadError 上屏，不再叠 toast */ }),
         new Promise((_, reject) => setTimeout(() => reject(new Error('模型状态读取超时')), 15000)),
       ])
     } catch {
-      // 超时只关 loading 并保留上次真值；首次读取失败时由 faceReadyText 显示读取失败，不渲成未配置。
-      // 超时后若 load 仍在途，下次 load 会走 inflight 短路：loaded 尚未置位时在 catch 里补一次 apply，
-      // 保证底栏镜像与 store 同步，不出现「store 已就绪、底栏仍未配置」的矛盾。
-      applyModelConfig()
+      // 超时只关 loading 并保留上次真值；底栏镜像已改为跟随 store，超时后 store 落地即自动同步，
+      // 不再需要本地回填，也不会出现「store 已就绪、底栏仍未配置」的矛盾。
     }
     // 实际维度走后端解析口径（声明维度优先）：短暂失败先有界重试，仍失败保留上次真值，
     // 首次读取就失败才清空底栏这一项，且不挡列表主流程。

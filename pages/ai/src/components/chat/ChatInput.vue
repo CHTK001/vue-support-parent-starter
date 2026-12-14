@@ -83,7 +83,7 @@
       </div>
 
       <!-- Tiptap 编辑器（替换 textarea） -->
-      <div class="editor-container" :class="{ 'has-prediction': showPrediction }">
+      <div class="editor-container" ref="editorContainerRef" :class="{ 'has-prediction': showPrediction }">
         <template v-if="props.readonly">
           <div class="readonly-placeholder"
             style="min-height: 58px; padding: 0 8px; font-size: var(--size-text-base, 14px); line-height: 1.8; color: var(--el-text-color-placeholder, #a8abb2); display: flex; align-items: center;">
@@ -96,7 +96,11 @@
                它只是一个提示：按 Tab 才填进编辑器，填入后是普通可编辑草稿，发不发由用户决定。
                只在输入框为空且没有正在生成时出现，用户一打字就收起。
                之所以用覆盖层而不是 Placeholder：Placeholder 的文案是静态的，改它要动扩展实例。 -->
-          <div v-if="showPrediction" class="input-prediction" :aria-label="t('chat.input.suggestAria')">
+          <!-- 草稿续写（2026-12-15）：已有草稿时灰字跟随光标贴在末尾，只显示续写段本身；
+               空草稿时灰字仍盖在第一行。Tab / → 采纳，Esc 收起（Lucian #456）。 -->
+          <div v-if="showPrediction" class="input-prediction"
+            :class="{ 'input-prediction--tail': predictionIsTail }"
+            :style="predictionStyle" :aria-label="t('chat.input.suggestAria')">
             <span class="input-prediction__text" aria-hidden="true">{{ predictionText }}</span>
             <button type="button" class="input-prediction__kbd" :title="predictionTitle"
               @mousedown.prevent="acceptPrediction">Tab</button>
@@ -260,24 +264,22 @@
           <RunModePopover v-if="admin" v-model:visible="runModePopoverVisible" :anchor-el="runModeButtonRef"
             :current-value="currentRunMode" :options="runModeOptions" @select="handleRunModeChange" />
 
-          <!-- 发送 / 入队 / 停止（2026-11-12）
-               流式中「停止」常驻：动作条与时间线的停止已按需求去掉，若这里只在
-               输入框为空时换成停止，用户一旦往输入框里打了字就没有任何终止入口了。
-               顺序是 [停止][入队/发送]：发送位永远在最右，不会因为停止出现而跳动。 -->
-          <LTooltip v-if="streaming" :content="t('chat.input.stopGenerating')" placement="top">
-            <button class="send-btn stop-btn" :aria-label="t('chat.input.stopGenerating')" @click="abortResponse">
-              <svg class="stop-glyph" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
+          <!-- 发送 / 入队 / 停止收敛成一个状态按钮（2026-12-15 用户口径）：
+               未生成 → 发送；生成中且已有草稿 → 入队；生成中且草稿为空 → 停止。
+               不再同框并排两枚，发送位（最右）不动，动作只随状态变。 -->
+          <LTooltip
+            :content="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueue') : t('chat.input.stopGenerating')) : t('chat.input.send')"
+            placement="top">
+            <button class="send-btn" :class="{ 'queue-btn': props.streaming && (hasDraftText || uploadFiles.length), 'stop-btn': props.streaming && !hasDraftText && !uploadFiles.length }"
+              :aria-label="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueue') : t('chat.input.stopGenerating')) : t('chat.input.send')"
+              :data-mode="props.streaming ? (hasDraftText || uploadFiles.length ? 'enqueue' : 'stop') : 'send'"
+              @click="handleSendButtonClick"
+              :disabled="!props.streaming && (props.readonly || (!inputContent.trim() && uploadFiles.length === 0) || noModelAvailable)">
+              <svg v-if="props.streaming && !hasDraftText && !uploadFiles.length" class="stop-glyph" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
                 aria-hidden="true">
                 <rect x="5.2" y="5.2" width="9.6" height="9.6" rx="1.4" />
               </svg>
-            </button>
-          </LTooltip>
-          <LTooltip v-if="!streaming || inputContent.trim()"
-            :content="streaming ? t('chat.input.enqueue') : t('chat.input.send')" placement="top">
-            <button class="send-btn" :class="{ 'queue-btn': streaming }"
-              :aria-label="streaming ? t('chat.input.enqueue') : t('chat.input.send')" @click="sendMessage"
-              :disabled="props.readonly || (!inputContent.trim() && uploadFiles.length === 0) || noModelAvailable">
-              <svg class="send-glyph" viewBox="0 0 24 24" aria-hidden="true">
+              <svg v-else class="send-glyph" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 4.4 19.1 12 6 19.6V4.4Z" />
               </svg>
             </button>
@@ -493,14 +495,73 @@ const commandPickerVisible = ref(false);
 const pickerQuery = ref('');
 const selectedIndex = ref(0);
 /**
- * 触发符：/ 命令、@ 提及、$ 技能（与输入框占位文案「@ 提及，$ 技能，/ 命令」一致）。
+ * 触发符：/ 命令、@ 提及、$ 技能、# 提示片段（与输入框占位文案「@ 提及，$ 技能，/ 命令」同源，
+ * # 是 2026-12-15 补的提示词片段入口，语义是「插入一段可编辑正文」）。
  */
-type CommandTrigger = 'slash' | 'mention' | 'skill';
+type CommandTrigger = 'slash' | 'mention' | 'skill' | 'prompt';
 
 const commandsCache = reactive<{ slash: any[]; mention: any[] }>({
   slash: [],
   mention: [],
 });
+
+/**
+ * # 提示词片段的来源（2026-12-15）：没有后端片段目录，片段来自两份真实数据 ——
+ *   ① 图像生成页「常用提示词夹」同一把本地键（{@code ai-guada:generate-prompt-favs}），
+ *      免得用户在图像页收藏的提示词在会话页看不见；
+ *   ② 本会话已经发出过的用户消息（props.history），去重后取前 12 条。
+ * 条目形态与命令弹层一致（name=首行截断、description=正文预览、fragment=要插入的正文），
+ * 插入时写的是可编辑正文而不是命令徽标：片段是给用户改着发的，不是引用记号。
+ */
+type PromptFragmentItem = {
+  name: string;
+  label: string;
+  description: string;
+  fragment: string;
+  providerId: string;
+};
+
+const PROMPT_FAV_KEY = 'ai-guada:generate-prompt-favs';
+const PROMPT_FAV_MAX = 50;
+const PROMPT_FRAGMENT_LIMIT = 12;
+
+const fencePromptText = (text: string): { name: string; description: string } => {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return {
+    name: flat.length > 28 ? `${flat.slice(0, 28)}…` : flat,
+    description: flat.length > 60 ? `${flat.slice(0, 60)}…` : flat,
+  };
+};
+
+const loadPromptFragmentItems = (): PromptFragmentItem[] => {
+  const items: PromptFragmentItem[] = [];
+  const seen = new Set<string>();
+  let stored: string[] = [];
+  try {
+    const raw = localStorage.getItem(PROMPT_FAV_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    if (Array.isArray(list)) {
+      stored = list.filter((s): s is string => typeof s === 'string' && s.trim() !== '').slice(0, PROMPT_FAV_MAX);
+    }
+  } catch {
+    stored = [];
+  }
+  for (const text of stored) {
+    if (seen.has(text)) continue;
+    seen.add(text);
+    const preview = fencePromptText(text);
+    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt' });
+  }
+  for (const h of props.history) {
+    const text = (h?.text || '').trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    const preview = fencePromptText(text);
+    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt' });
+    if (items.length >= PROMPT_FRAGMENT_LIMIT) break;
+  }
+  return items.slice(0, PROMPT_FRAGMENT_LIMIT);
+};
 const commandTrigger = ref<CommandTrigger>('slash');
 /** 指令候选是否在加载：只用于弹层的「加载中」占位，绝不阻塞弹层打开 */
 const commandsLoading = ref(false);
@@ -776,6 +837,7 @@ function openModelCompare() {
 }
 // 输入区统一弹层（指令 / 附件 / MCP）：锚点是输入卡本身，宽度与卡片对齐
 const inputAreaRef = ref<HTMLElement | null>(null)
+const editorContainerRef = ref<HTMLElement | null>(null)
 const plusButtonRef = ref<any>(null)
 const inputMenuVisible = ref(false)
 // MCP 数据在挂载时预取；打开面板时只读缓存，不再等接口
@@ -2379,14 +2441,78 @@ let predictionSeq = 0;
 /** 延迟请求的定时器（流式收尾后避让一下再取，避免读到还没落库的消息） */
 let predictionTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** 是否展示预测：输入框为空、不在生成、不在只读/编辑态、有会话 */
+/**
+ * 是否展示预测：不在生成、不在只读/编辑态、有会话。
+ *  空草稿 → 整句预测；有草稿 → 草稿续写（灰字贴在光标末尾），统一由 predictionIsTail 区分形态。
+ */
 const showPrediction = computed(() =>
   !!predictionText.value
   && !props.readonly
   && !props.editing
-  && !props.streaming
-  && !inputContent.value.trim(),
+  && !props.streaming,
 );
+
+/** 当前预测是不是草稿续写：有草稿文本时预测值只代表「光标后缺的那段」 */
+const predictionIsTail = computed(() => editorContent.value.trim().length > 0);
+
+/**
+ * 续写用的草稿纯文本：刻意不走 getText（命令节点会序列化成 [/skill:..]），
+ * 与发送时 extractSendContent 的下行口径一致，只取普通文本行。
+ */
+const draftPlainText = computed(() => {
+  if (!editor.value) return editorContent.value;
+  const blocks: string[] = [];
+  editor.value.state.doc.forEach((block: any) => {
+    let line = '';
+    block.descendants((node: any) => {
+      if (node.type.name === 'text') line += node.text || '';
+      else if (node.type.name === 'hardBreak') line += '\n';
+      return true;
+    });
+    blocks.push(line);
+  });
+  return blocks.join('\n');
+});
+
+/** 本次请求发出时的草稿指纹（会话 + 草稿签名）：回来时指纹对不上就丢弃，防止旧续写贴到新草稿上 */
+const predictionDraftKey = ref('');
+
+/** 草稿指纹：会话 id + 草稿纯文本（续写期间草稿一变就应重新请求，见 onUpdate） */
+const currentDraftKey = () => `${props.sessionId == null ? '' : String(props.sessionId)}|${draftPlainText.value}`;
+
+/**
+ * 续写灰字跟随光标：用 Tiptap coordsAtPos 取光标右缘，再减去编辑器容器的左缘，
+ * 定位到光标正后方（见 .input-prediction--tail）。取不到时回落整行形态。
+ */
+const predictionTail = ref<{ left: number; top: number } | null>(null);
+
+const predictionStyle = computed(() => {
+  if (!predictionIsTail.value || !predictionTail.value) return undefined;
+  return {
+    left: `${Math.max(0, predictionTail.value.left)}px`,
+    top: `${Math.max(0, predictionTail.value.top)}px`,
+  };
+});
+
+const measurePredictionTail = () => {
+  if (!predictionIsTail.value || !editor.value) {
+    predictionTail.value = null;
+    return;
+  }
+  const container = editorContainerRef.value;
+  if (!container) return;
+  try {
+    const view = editor.value.view;
+    const coords = view.coordsAtPos(view.state.selection.from);
+    const box = container.getBoundingClientRect();
+    predictionTail.value = {
+      left: Math.round(coords.right - box.left),
+      top: Math.round(coords.top - box.top),
+    };
+  } catch {
+    predictionTail.value = null;
+  }
+};
 
 /** 悬停提示：操作说明 + 实际使用的模型 */
 const predictionTitle = computed(() => {
@@ -2395,9 +2521,9 @@ const predictionTitle = computed(() => {
 });
 
 /**
- * 当前是否值得请求预测。
+ * 当前是否值得请求预测（draft 续写与空草稿整句共用同一判据，差别只在传不传 draft）。
  *
- * @returns true 表示会话已就绪、输入框为空且没有正在生成
+ * @returns true 表示会话已就绪、没有正在生成
  */
 const canPredict = () => {
   const sid = props.sessionId == null ? '' : String(props.sessionId);
@@ -2405,7 +2531,7 @@ const canPredict = () => {
     && !props.readonly
     && !props.editing
     && !props.streaming
-    && !inputContent.value.trim();
+    && !commandPickerVisible.value;
 };
 
 /** 收起预测，并让所有在途请求作废 */
@@ -2413,6 +2539,8 @@ const clearPrediction = () => {
   predictionSeq += 1;
   predictionText.value = '';
   predictionModel.value = '';
+  predictionDraftKey.value = '';
+  predictionTail.value = null;
   if (predictionTimer) {
     clearTimeout(predictionTimer);
     predictionTimer = null;
@@ -2423,7 +2551,8 @@ const clearPrediction = () => {
  * 请求一次预测。
  *
  * <p>失败、未开启、会话没消息时后端给空建议，这里一律按「没有建议」处理：
- * 预测是辅助能力，不能因为它弹错误或打断输入。</p>
+ * 预测是辅助能力，不能因为它弹错误或打断输入。草稿非空时把草稿一起发给后端
+ * 只续写缺失部分；草稿为空时后端回到整句预测（旧口径）。</p>
  */
 const requestPrediction = async () => {
   if (!canPredict()) {
@@ -2431,18 +2560,24 @@ const requestPrediction = async () => {
     return;
   }
   const sid = String(props.sessionId);
+  const draftKey = currentDraftKey();
+  const draft = draftPlainText.value.trim() ? draftPlainText.value : '';
   const seq = ++predictionSeq;
+  predictionDraftKey.value = draftKey;
   try {
-    const res = await apiService.suggestSessionInput(sid, props.config?.modelId || '');
-    // 迟到响应：会话已切走、用户已开始打字或已经在生成 → 直接丢弃
-    if (seq !== predictionSeq || !canPredict()) return;
+    const res = await apiService.suggestSessionInput(sid, props.config?.modelId || '', draft);
+    // 迟到响应：序号过期、会话已切走、草稿已变、转入生成 → 直接丢弃
+    if (seq !== predictionSeq || predictionDraftKey.value !== draftKey || !canPredict() || currentDraftKey() !== draftKey) return;
     const text = (res?.suggestion || '').trim();
     predictionText.value = text;
     predictionModel.value = text ? (res?.model || '') : '';
+    if (text) nextTick(() => measurePredictionTail());
   } catch (error) {
     if (seq !== predictionSeq) return;
     predictionText.value = '';
     predictionModel.value = '';
+    predictionDraftKey.value = '';
+    predictionTail.value = null;
     console.debug('[ChatInput] 输入预测不可用:', error);
   }
 };
@@ -2637,6 +2772,19 @@ const abortResponse = () => {
   emit('abort')
 }
 
+/**
+ * 右下角单按钮的分流（2026-12-15 三态合一）：
+ * 生成中且草稿为空 → 停止；其余（未生成发送、生成中带草稿入队）→ sendMessage。
+ * 按钮 disabled 只在未生成时算，生成中停止必须可点。
+ */
+const handleSendButtonClick = () => {
+  if (props.streaming && !hasDraftText.value && uploadFiles.value.length === 0) {
+    abortResponse();
+    return;
+  }
+  void sendMessage();
+};
+
 
 // ==================== 命令选择弹窗（斜杠/艾特） ====================
 /**
@@ -2691,6 +2839,10 @@ const openCommandPicker = (query: string = '', trigger: CommandTrigger = 'slash'
     if (!commandsCache.slash.length) void loadCommands('slash');
     return;
   }
+  // # 片段只读本地数据（收藏夹 + 本会话历史），同步可得，不走网络
+  if (trigger === 'prompt') {
+    return;
+  }
   if (!commandsCache[trigger].length) void loadCommands(trigger);
 };
 
@@ -2700,6 +2852,9 @@ const openCommandPicker = (query: string = '', trigger: CommandTrigger = 'slash'
  * （后端没标 providerId 时退化为「非内置条目」，避免 $ 弹层一片空白）。
  */
 const pickerItems = computed(() => {
+  if (commandTrigger.value === 'prompt') {
+    return loadPromptFragmentItems();
+  }
   if (commandTrigger.value === 'skill') {
     const all = commandsCache.slash || [];
     const skills = all.filter((item) => item?.providerId === 'skill');
@@ -2761,6 +2916,21 @@ const checkCommandTrigger = () => {
       const query = textBefore.slice(lastDollarIndex + 1);
       if (!query.includes(' ')) {
         openCommandPicker(query, 'skill');
+        return;
+      }
+    }
+  }
+
+  // 检测 # 触发（提示词片段，2026-12-15）：边界同 $（前一字符不是字母/数字/下划线），
+  // 且查询串里不出现 /（挡住 URL / 路径里的 #），选完插入片段正文（可编辑），不是徽标。
+  const lastHashIndex = textBefore.lastIndexOf('#');
+  if (lastHashIndex >= 0) {
+    const charBeforeHash = textBefore[lastHashIndex - 1];
+    const hashBoundary = lastHashIndex === 0 || !/[A-Za-z0-9_]/.test(charBeforeHash || '');
+    if (hashBoundary) {
+      const query = textBefore.slice(lastHashIndex + 1);
+      if (!query.includes(' ') && !query.includes('/')) {
+        openCommandPicker(query, 'prompt');
         return;
       }
     }
@@ -2830,11 +3000,12 @@ const selectCommand = (item: any) => {
 
   const textBefore = $from.parent.textBetween(0, $from.parentOffset, '\n', '\n');
 
-  // 删除触发字符（/、@ 或 $）及其后的查询文本
+  // 删除触发字符（/、@、$ 或 #）及其后的查询文本
   const triggerIndex = textBefore.lastIndexOf('/');
   const atIndex = textBefore.lastIndexOf('@');
   const dollarIndex = textBefore.lastIndexOf('$');
-  const delIndex = Math.max(triggerIndex, atIndex, dollarIndex);
+  const hashIndex = textBefore.lastIndexOf('#');
+  const delIndex = Math.max(triggerIndex, atIndex, dollarIndex, hashIndex);
 
   if (delIndex >= 0) {
     const from = $from.start() + delIndex;
@@ -2846,6 +3017,21 @@ const selectCommand = (item: any) => {
   if (item && item.builtin) {
     closeCommandPicker();
     void runBuiltinCommand(item.builtin);
+    return;
+  }
+
+  // # 片段是可编辑正文，不是引用记号：直接插入条目自带的 fragment 全文（保持换行形态）
+  if (commandTrigger.value === 'prompt' && typeof item?.fragment === 'string' && item.fragment) {
+    if (item.fragment.includes('\n')) {
+      const paragraphs = item.fragment.split(/\r?\n/).map((line: string) =>
+        line ? { type: 'paragraph', content: [{ type: 'text', text: line }] } : { type: 'paragraph' },
+      );
+      editor.value.chain().focus().insertContent(paragraphs).run();
+    } else {
+      editor.value.chain().focus().insertContent(item.fragment).run();
+    }
+    editorContent.value = editor.value.getText();
+    closeCommandPicker();
     return;
   }
 
@@ -3158,11 +3344,21 @@ onMounted(() => {
           }
           // 输入预测：Tab 采纳成可编辑草稿，Escape 收起。
           // 放在「/ 弹层」之后：弹层可见时它的 Esc 是关弹层，不能先被这里吃掉。
+          // 草稿续写再多一条 Right：只有光标已在文档末尾时才接管（Lucian #456），
+          // 否则 → 必须是移动光标，不能被续写吞掉。
           if (predictionText.value && !event.altKey && !event.ctrlKey && !event.metaKey) {
             if (event.key === 'Tab' && !event.shiftKey) {
               event.preventDefault();
               acceptPrediction();
               return true;
+            }
+            if (event.key === 'ArrowRight' && !event.shiftKey && predictionIsTail.value) {
+              const sel = _view.state.selection;
+              if (sel.empty && sel.from >= _view.state.doc.content.size - 2) {
+                event.preventDefault();
+                acceptPrediction();
+                return true;
+              }
             }
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -3229,11 +3425,15 @@ onMounted(() => {
         if (historyVisible.value && editorContent.value.trim()) {
           closeHistory();
         }
-        // 用户一开始打字，预测就作废：灰字与草稿并排会让人分不清哪句是自己写的
-        if (editorContent.value.trim() && predictionText.value) {
-          clearPrediction();
+        // 草稿续写（2026-12-15）：草稿非空就等手停 900ms 后按新草稿重新续写。
+        // 判据不能挂在 predictionText 上：切会话时的空草稿预测大概率返回空，
+        // 那样 predictionText 恒空，用户第一次写草稿永远不会触发续写（本轮验收实证）。
+        // 旧续写与新草稿指纹对不上会被 requestPrediction 的迟到响应守卫丢掉。
+        if (editorContent.value.trim() && !commandPickerVisible.value) {
+          schedulePrediction(900);
         }
         checkCommandTrigger();
+        measurePredictionTail();
         nextTick(() => {
           const pmEl = document.querySelector('.message-editor .ProseMirror') as HTMLElement | null;
           if (pmEl) {
@@ -3552,9 +3752,18 @@ html.dark .input-area--continues-banner {
 
 /* 输入框预测：灰字提示盖在空编辑器的第一行上。
    与正文同字号/行高，位置对齐 ProseMirror 的 4px 内边距；
-   此时 Placeholder 文案必须让位，否则两段灰字会叠在一起。 */
+   此时 Placeholder 文案必须让位，否则两段灰字会叠在一起。
+   草稿续写走 --tail：贴在光标正后方（left/top 由 measurePredictionTail 写入内联 style），
+   占位文案也随之让位；续写文本不换行截断，采纳只走 Tab / →（Lucian #456）。 */
 .editor-container.has-prediction :deep(.message-editor .ProseMirror p.is-editor-empty:first-child::before) {
   content: none;
+}
+
+.editor-container .input-prediction--tail {
+  left: auto;
+  right: auto;
+  align-items: baseline;
+  white-space: nowrap;
 }
 
 .input-prediction {
