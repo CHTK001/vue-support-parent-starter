@@ -1548,10 +1548,9 @@ onMounted(() => {
             </div>
             <!-- 按钮权限表格 -->
             <!--
-              表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-              边框/斑马纹样式，页面里 .menu-button-table 的既有覆盖照常生效；
+              按钮权限表格：ReTable 缺省引擎，stripe 走同名 prop；
               pagination=false —— 本表原本就没有分页；toolbar=false 不新增工具栏按钮；
-              原 el-table 的 border 走 ReTable 默认（border: true），stripe 走同名 prop；
+              原 el-table 的 border 走 ReTable 默认（border: true）；
               type="selection" → show-selection，type="index"（表头「序号」/ 宽 70）→ show-index。
               .menu-button-table.el-table 这条「表格外壳」选择器已升为 .menu-button-table.re-table
               （ReTable 根是普通 div，不再是 el-table 本体）。
@@ -1561,7 +1560,6 @@ onMounted(() => {
               :data="buttonPerms"
               :columns="buttonPermColumns"
               class="menu-button-table"
-              engine="element"
               :layout-table="{ minHeight: 0 }"
               empty-text="暂无数据"
               stripe
