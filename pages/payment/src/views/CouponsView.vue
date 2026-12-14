@@ -19,6 +19,7 @@ import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -729,6 +730,21 @@ async function submitIssue(): Promise<void> {
 }
 
 // ---------- 用户优惠券 ----------
+/** 用户优惠券列定义与原 element 子列逐列对齐（服务端分页 loader 供数） */
+const couponColumns: ReTableColumn[] = [
+  { prop: "couponNo", label: "券号", slot: "couponNo", minWidth: 240 },
+  { prop: "name", label: "券名称", minWidth: 150, showOverflowTooltip: true },
+  { prop: "type", label: "类型", slot: "type", width: 100 },
+  { prop: "amount", label: "优惠金额", slot: "amount", width: 110, align: "right" },
+  { prop: "minOrderAmount", label: "最低订单额", slot: "minOrderAmount", width: 120, align: "right" },
+  { prop: "merchantName", label: "商户", slot: "merchantName", minWidth: 140, showOverflowTooltip: true },
+  { prop: "userName", label: "用户", slot: "userName", minWidth: 160, showOverflowTooltip: true },
+  { prop: "status", label: "状态", slot: "status", width: 110 },
+  { prop: "orderNo", label: "关联订单", slot: "orderNo", minWidth: 240 },
+  { prop: "expireAt", label: "过期时间", slot: "expireAt", width: 170 },
+  { prop: "usedAt", label: "使用时间", slot: "usedAt", width: 170 },
+];
+
 const couponRows = ref<CouponVO[]>([]);
 const couponTotal = ref(0);
 const couponPageNo = ref(1);
@@ -972,7 +988,8 @@ function retryCoupons(): void {
           v-model:page="couponPageNo"
           v-model:page-size="couponPageSize"
           :page-sizes="[10, 20, 50]"
-          engine="element"
+          :columns="couponColumns"
+          row-key="couponNo"
           class="pay-table"
           :toolbar="false"
           :search-default-collapsed="false"
@@ -992,92 +1009,64 @@ function retryCoupons(): void {
               @change="onCouponStatusChange"
             />
           </template>
-          <el-table-column label="券号" min-width="240">
-            <template #default="{ row }">
-              <span class="pay-coupon-cell">
-                <span class="pay-no">{{ row.couponNo }}</span>
-                <ReButton
-                  layout="square"
-                  size="mini"
-                  icon="CopyDocument"
-                  tip="复制券号"
-                  aria-label="复制券号"
-                  @click="copyText(row.couponNo, '券号')"
-                />
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column
-            prop="name"
-            label="券名称"
-            min-width="150"
-            show-overflow-tooltip
-          />
-          <el-table-column label="类型" width="100">
-            <template #default="{ row }">
-              {{ row.typeDesc ?? enumLabel(COUPON_TYPES, row.type) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="优惠金额" width="110" align="right">
-            <template #default="{ row }">
-              <span class="pay-amount">{{ fmtAmount(row.amount) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="最低订单额" width="120" align="right">
-            <template #default="{ row }">
-              <span class="pay-amount">{{
-                fmtAmount(row.minOrderAmount)
-              }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="商户" min-width="140" show-overflow-tooltip>
-            <template #default="{ row }">{{
-              row.merchantName || "商户信息不可用"
-            }}</template>
-          </el-table-column>
-          <el-table-column label="用户" min-width="160" show-overflow-tooltip>
-            <template #default="{ row }">{{
-              row.userName || "用户信息不可用"
-            }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="110">
-            <template #default="{ row }">
-              <ReTag
-                :type="COUPON_STATUS_TAG[row.status] ?? 'info'"
-                size="small"
+          <template #col-couponNo="{ row }">
+            <span class="pay-coupon-cell">
+              <span class="pay-no">{{ (row as unknown as CouponVO).couponNo }}</span>
+              <ReButton
+                layout="square"
+                size="mini"
+                icon="CopyDocument"
+                tip="复制券号"
+                aria-label="复制券号"
+                @click="copyText((row as unknown as CouponVO).couponNo, '券号')"
+              />
+            </span>
+          </template>
+          <template #col-type="{ row }">
+            {{ (row as unknown as CouponVO).typeDesc ?? enumLabel(COUPON_TYPES, (row as unknown as CouponVO).type) }}
+          </template>
+          <template #col-amount="{ row }">
+            <span class="pay-amount">{{ fmtAmount((row as unknown as CouponVO).amount) }}</span>
+          </template>
+          <template #col-minOrderAmount="{ row }">
+            <span class="pay-amount">{{ fmtAmount((row as unknown as CouponVO).minOrderAmount) }}</span>
+          </template>
+          <template #col-merchantName="{ row }">{{
+            (row as unknown as CouponVO).merchantName || "商户信息不可用"
+          }}</template>
+          <template #col-userName="{ row }">{{
+            (row as unknown as CouponVO).userName || "用户信息不可用"
+          }}</template>
+          <template #col-status="{ row }">
+            <ReTag
+              :type="COUPON_STATUS_TAG[(row as unknown as CouponVO).status] ?? 'info'"
+              size="small"
+            >
+              {{ statusText((row as unknown as CouponVO).statusDesc, (row as unknown as CouponVO).status, COUPON_STATUSES) }}
+            </ReTag>
+          </template>
+          <template #col-orderNo="{ row }">
+            <span v-if="(row as unknown as CouponVO).orderNo" class="pay-coupon-cell">
+              <ReButton
+                link
+                type="primary"
+                :title="`查看订单 ${(row as unknown as CouponVO).orderNo}`"
+                @click="goOrder((row as unknown as CouponVO).orderNo!)"
+                >{{ (row as unknown as CouponVO).orderNo }}</ReButton
               >
-                {{ statusText(row.statusDesc, row.status, COUPON_STATUSES) }}
-              </ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column label="关联订单" min-width="240">
-            <template #default="{ row }">
-              <span v-if="row.orderNo" class="pay-coupon-cell">
-                <ReButton
-                  link
-                  type="primary"
-                  :title="`查看订单 ${row.orderNo}`"
-                  @click="goOrder(row.orderNo)"
-                  >{{ row.orderNo }}</ReButton
-                >
-                <ReButton
-                  layout="square"
-                  size="mini"
-                  icon="CopyDocument"
-                  tip="复制关联订单号"
-                  aria-label="复制关联订单号"
-                  @click="copyText(row.orderNo, '关联订单号')"
-                />
-              </span>
-              <span v-else>-</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="过期时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.expireAt) }}</template>
-          </el-table-column>
-          <el-table-column label="使用时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.usedAt) }}</template>
-          </el-table-column>
+              <ReButton
+                layout="square"
+                size="mini"
+                icon="CopyDocument"
+                tip="复制关联订单号"
+                aria-label="复制关联订单号"
+                @click="copyText((row as unknown as CouponVO).orderNo!, '关联订单号')"
+              />
+            </span>
+            <span v-else>-</span>
+          </template>
+          <template #col-expireAt="{ row }">{{ fmtTime((row as unknown as CouponVO).expireAt) }}</template>
+          <template #col-usedAt="{ row }">{{ fmtTime((row as unknown as CouponVO).usedAt) }}</template>
           <template #empty>
             <div class="pay-empty">
               {{
