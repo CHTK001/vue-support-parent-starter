@@ -12,6 +12,7 @@
 import ReMoney from "@repo/ui/re-money";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -137,6 +138,21 @@ const SEARCH: ReTableSearchConfig = {
     },
   ],
 };
+
+/** 交易流水主表列定义（服务端分页 loader 供数，与原 element 子列逐列对齐） */
+const transactionColumns: ReTableColumn[] = [
+  { prop: "transactionNo", label: "交易流水号", slot: "transactionNo", minWidth: 200, showOverflowTooltip: true },
+  { prop: "transactionType", label: "交易类型", slot: "transactionType", width: 100 },
+  { prop: "amount", label: "金额", slot: "amount", width: 120, align: "right" },
+  { prop: "channel", label: "渠道", slot: "channel", width: 140, showOverflowTooltip: true },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "orderNo", label: "订单号", slot: "orderNo", minWidth: 190, showOverflowTooltip: true },
+  { prop: "thirdPartyTransactionNo", label: "第三方交易号", slot: "thirdPartyTransactionNo", minWidth: 180, showOverflowTooltip: true },
+  { prop: "merchantName", label: "商户", slot: "merchantName", minWidth: 150, showOverflowTooltip: true },
+  { prop: "createdAt", label: "时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 90, fixed: "right" },
+];
+
 const rows = ref<TransactionRecord[]>([]);
 const total = ref(0);
 const pageNum = ref(1);
@@ -534,7 +550,8 @@ function statusTag(status: number | null): TagType {
         v-model:page="pageNum"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50]"
-        engine="element"
+        :columns="transactionColumns"
+        row-key="transactionNo"
         class="pay-table"
         :toolbar="false"
         :search-default-collapsed="false"
@@ -555,132 +572,109 @@ function statusTag(status: number | null): TagType {
             @change="onStatusChange"
           />
         </template>
-        <el-table-column label="交易流水号" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-popover
-              placement="right-start"
-              :width="560"
-              trigger="hover"
-              :show-after="120"
-              :hide-after="200"
-              popper-class="pay-tx-flow-popover"
-              :popper-options="FLOW_POPPER_OPTIONS"
-              @show="loadPreview(row)"
-            >
-              <template #reference>
-                <span class="pay-no pay-no--popover">{{ row.transactionNo }}</span>
-              </template>
-              <div class="pay-tx-flow">
-                <div class="pay-tx-flow__head">
-                  <span>生命周期 · {{ row.transactionNo }}</span>
-                  <ReButton
-                    layout="square"
-                    icon="View"
-                    tip="打开详情"
-                    aria-label="打开详情"
-                    @click="openDetail(row)"
-                  />
-                </div>
-                <div v-loading="previewLoading" class="pay-tx-flow__body">
-                  <ReFlowGraph
-                    v-if="previewLifecycle.nodes.length"
-                    :data="previewLifecycle"
-                    :node-types="LIFECYCLE_NODE_TYPES"
-                    engine="25d"
-                    readonly
-                    :show-toolbar="false"
-                    :show-palette="false"
-                    :show-properties="false"
-                    :zoom="true"
-                    :wheel-zoom-requires-modifier="false"
-                    :panning="true"
-                    height="240px"
-                  />
-                  <div v-else-if="!previewLoading" class="pay-empty">暂无生命周期数据</div>
-                </div>
+        <template #col-transactionNo="{ row }">
+          <el-popover
+            placement="right-start"
+            :width="560"
+            trigger="hover"
+            :show-after="120"
+            :hide-after="200"
+            popper-class="pay-tx-flow-popover"
+            :popper-options="FLOW_POPPER_OPTIONS"
+            @show="loadPreview(row as unknown as TransactionRecord)"
+          >
+            <template #reference>
+              <span class="pay-no pay-no--popover">{{ (row as unknown as TransactionRecord).transactionNo }}</span>
+            </template>
+            <div class="pay-tx-flow">
+              <div class="pay-tx-flow__head">
+                <span>生命周期 · {{ (row as unknown as TransactionRecord).transactionNo }}</span>
+                <ReButton
+                  layout="square"
+                  icon="View"
+                  tip="打开详情"
+                  aria-label="打开详情"
+                  @click="openDetail(row as unknown as TransactionRecord)"
+                />
               </div>
-            </el-popover>
-          </template>
-        </el-table-column>
-        <el-table-column label="交易类型" width="100">
-          <template #default="{ row }">
-            <ReTag :type="typeTag(row.transactionType)" size="small">
-              {{ enumLabel(TRANSACTION_TYPES, row.transactionType) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="金额" width="120" align="right">
-          <template #default="{ row }">
-            <span
-              class="pay-amount"
-              :class="
-                row.transactionType === 'REFUND'
-                  ? 'pay-amount--out'
-                  : 'pay-amount--in'
-              "
-            >
-              <ReMoney class="pay-amount__icon" aria-hidden="true" />
-              {{ fmtAmount(row.amount) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="渠道" width="140" show-overflow-tooltip>
-          <template #default="{ row }">
-            <ReTag
-              v-if="row.channelType || row.channelName"
-              :type="channelTag(row)"
-              size="small"
-            >
-              {{ channelLabel(row) }}
-            </ReTag>
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" width="100">
-          <template #default="{ row }">
-            <ReTag :type="statusTag(row.status)" size="small">
-              {{ enumLabel(TRANSACTION_STATUSES, row.status) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="订单号" min-width="190" show-overflow-tooltip>
-          <template #default="{ row }">
-            <ReButton
-              v-if="row.orderNo"
-              link
-              type="primary"
-              :title="`查看订单 ${row.orderNo}`"
-              @click="goOrder(row.orderNo)"
-              >{{ row.orderNo }}</ReButton
-            >
-            <span v-else>-</span>
-          </template>
-        </el-table-column>
-        <el-table-column
-          label="第三方交易号"
-          min-width="180"
-          show-overflow-tooltip
-        >
-          <template #default="{ row }">
-            <span class="pay-no">{{ row.thirdPartyTransactionNo ?? "-" }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="商户" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ merchantLabel(row) }}</template>
-        </el-table-column>
-        <el-table-column label="时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="90" fixed="right">
-          <template #default="{ row }">
-            <ReButton
-              layout="square"
-              icon="View"
-              tip="详情"
-              @click="openDetail(row)"
-            />
-          </template>
-        </el-table-column>
+              <div v-loading="previewLoading" class="pay-tx-flow__body">
+                <ReFlowGraph
+                  v-if="previewLifecycle.nodes.length"
+                  :data="previewLifecycle"
+                  :node-types="LIFECYCLE_NODE_TYPES"
+                  engine="25d"
+                  readonly
+                  :show-toolbar="false"
+                  :show-palette="false"
+                  :show-properties="false"
+                  :zoom="true"
+                  :wheel-zoom-requires-modifier="false"
+                  :panning="true"
+                  height="240px"
+                />
+                <div v-else-if="!previewLoading" class="pay-empty">暂无生命周期数据</div>
+              </div>
+            </div>
+          </el-popover>
+        </template>
+        <template #col-transactionType="{ row }">
+          <ReTag :type="typeTag((row as unknown as TransactionRecord).transactionType)" size="small">
+            {{ enumLabel(TRANSACTION_TYPES, (row as unknown as TransactionRecord).transactionType) }}
+          </ReTag>
+        </template>
+        <template #col-amount="{ row }">
+          <span
+            class="pay-amount"
+            :class="
+              (row as unknown as TransactionRecord).transactionType === 'REFUND'
+                ? 'pay-amount--out'
+                : 'pay-amount--in'
+            "
+          >
+            <ReMoney class="pay-amount__icon" aria-hidden="true" />
+            {{ fmtAmount((row as unknown as TransactionRecord).amount) }}
+          </span>
+        </template>
+        <template #col-channel="{ row }">
+          <ReTag
+            v-if="(row as unknown as TransactionRecord).channelType || (row as unknown as TransactionRecord).channelName"
+            :type="channelTag(row as unknown as TransactionRecord)"
+            size="small"
+          >
+            {{ channelLabel(row as unknown as TransactionRecord) }}
+          </ReTag>
+          <span v-else>-</span>
+        </template>
+        <template #col-status="{ row }">
+          <ReTag :type="statusTag((row as unknown as TransactionRecord).status)" size="small">
+            {{ enumLabel(TRANSACTION_STATUSES, (row as unknown as TransactionRecord).status) }}
+          </ReTag>
+        </template>
+        <template #col-orderNo="{ row }">
+          <ReButton
+            v-if="(row as unknown as TransactionRecord).orderNo"
+            link
+            type="primary"
+            :title="`查看订单 ${(row as unknown as TransactionRecord).orderNo}`"
+            @click="goOrder((row as unknown as TransactionRecord).orderNo!)"
+            >{{ (row as unknown as TransactionRecord).orderNo }}</ReButton
+          >
+          <span v-else>-</span>
+        </template>
+        <template #col-thirdPartyTransactionNo="{ row }">
+          <span class="pay-no">{{ (row as unknown as TransactionRecord).thirdPartyTransactionNo ?? "-" }}</span>
+        </template>
+        <template #col-merchantName="{ row }">{{ merchantLabel(row as unknown as TransactionRecord) }}</template>
+        <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as TransactionRecord).createdAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton
+            layout="square"
+            icon="View"
+            tip="详情"
+            aria-label="详情"
+            @click="openDetail(row as unknown as TransactionRecord)"
+          />
+        </template>
         <template #empty>
           <div class="pay-empty">暂无交易流水</div>
         </template>
