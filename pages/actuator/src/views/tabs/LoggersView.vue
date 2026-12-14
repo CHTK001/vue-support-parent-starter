@@ -35,7 +35,7 @@
       <ReTable
         :data="tableRows"
         :columns="columns"
-        engine="element"
+        :virtual-scroll="true"
         :size="actuatorTableSize"
         :pagination="false"
         :toolbar="false"
