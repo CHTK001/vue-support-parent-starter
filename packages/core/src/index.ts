@@ -15,6 +15,7 @@ export * from "./httpCrypto";
 export * from "./httpCodecRuntime";
 export * from "./botSniff";
 export * from "./progress";
+export * from "./profileExtensions";
 export * from "./storage";
 export { default as nprogress, startLoading, doneLoading, forceDoneLoading } from "./progress";
 export * from "./router";

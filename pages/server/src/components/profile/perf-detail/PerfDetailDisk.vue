@@ -55,15 +55,17 @@ const partitions = computed(() =>
 
 <template>
   <div class="pdd">
+    <!-- Argus perf_head：标题 26px 在左，全机合计在同一基线右侧 -->
     <div class="pdd-head">
-      <div class="pdd-head__main">
-        <b class="pdd-big pf-mono">{{ fmtRate(model.diskReadKbs) }}</b>
-        <span class="pdd-sub">读取</span>
-        <span class="pdd-sep">·</span>
-        <b class="pdd-big2 pf-mono">{{ fmtRate(model.diskWriteKbs) }}</b>
-        <span class="pdd-sub">写入</span>
-      </div>
-      <span class="pdd-head__meta">全机合计 IO</span>
+      <span class="pdd-title">磁盘</span>
+      <span class="pdd-model">全机合计 IO</span>
+    </div>
+    <div class="pdd-bigrow">
+      <b class="pdd-big pf-mono">{{ fmtRate(model.diskReadKbs) }}</b>
+      <span class="pdd-sub">读取</span>
+      <span class="pdd-sep">·</span>
+      <b class="pdd-big2 pf-mono">{{ fmtRate(model.diskWriteKbs) }}</b>
+      <span class="pdd-sub">写入</span>
     </div>
 
     <div class="pdd-chart">
@@ -115,14 +117,16 @@ const partitions = computed(() =>
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
 .pdd { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
-.pdd-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.pdd-head__main { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.pdd-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; }
+.pdd-title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
+.pdd-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+.pdd-bigrow { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .pdd-big { font-size: 28px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdd-big2 { font-size: 22px; font-weight: 600; color: var(--text-secondary); }
 .pdd-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdd-sep { color: var(--border-default); }
 .pdd-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.pdd-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-1) var(--space-2); }
+.pdd-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); padding: 14px 16px 16px; }
 .pdd-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .pdd-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdd-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }

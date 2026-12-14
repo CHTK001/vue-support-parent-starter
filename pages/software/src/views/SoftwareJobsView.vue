@@ -206,7 +206,8 @@ function canRetry(job: SwJob): boolean {
 }
 
 async function retry(row: SwJob) {
-  const ok = await message.confirm(`按原参数重试任务「${row.title}」？将新建一条任务记录。`, "重试任务").then(() => true, () => false);
+  const retryText = row.retryOf ? `（第 ${row.retryRound ?? 1} 次重试）` : "";
+  const ok = await message.confirm(`按原参数重试任务「${row.title}」${retryText}？将新建一条任务记录。`, "重试任务").then(() => true, () => false);
   if (!ok) return;
   busy.value[row.id] = true;
   try {
@@ -284,7 +285,12 @@ onMounted(() => {
         <div v-if="bootstrapped" class="sw-empty">暂无任务，去「软件管理」提交扫描，或在「提供商管理」检查更新</div>
       </template>
       <template #col-title="{ row }">
-        <span>{{ (row as SwJob).title }}</span>
+        <div class="sw-job-title">
+          <span>{{ jobOf(row as SwJob).title }}</span>
+          <span v-if="jobOf(row as SwJob).retryOf" class="sw-job-retry">
+            第 {{ jobOf(row as SwJob).retryRound ?? 1 }} 次重试 · {{ jobOf(row as SwJob).error || jobOf(row as SwJob).message || "已按原参数重新提交" }}
+          </span>
+        </div>
       </template>
       <template #col-type="{ row }">
         <ReTag size="small" type="info">{{ TYPE_LABELS[(row as SwJob).type] ?? (row as SwJob).type }}</ReTag>
@@ -325,7 +331,7 @@ onMounted(() => {
         <ReDescriptionsItem v-if="detail.error" label="错误">{{ detail.error }}</ReDescriptionsItem>
         <ReDescriptionsItem label="提交时间">{{ detail.createdAt || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="结束时间">{{ detail.finishedAt || "—" }}</ReDescriptionsItem>
-        <ReDescriptionsItem v-if="detail.retryOf" label="重试链">来源任务 #{{ detail.retryOf }} · 第 {{ detail.retryRound ?? "—" }} 次</ReDescriptionsItem>
+        <ReDescriptionsItem v-if="detail.retryOf" label="重试链">第 {{ detail.retryRound ?? "—" }} 次重试 · 来源任务「{{ detail.retryOf }}」</ReDescriptionsItem>
         <ReDescriptionsItem label="参数"><pre class="sw-json">{{ detailParams ? JSON.stringify(detailParams, null, 2) : (detail.params || "—") }}</pre></ReDescriptionsItem>
         <ReDescriptionsItem label="结果"><pre class="sw-json">{{ detailResult ? JSON.stringify(detailResult, null, 2) : (detail.result || "—") }}</pre></ReDescriptionsItem>
       </ReDescriptions>
@@ -336,6 +342,8 @@ onMounted(() => {
 <style scoped>
 .sw-job-progress { display: flex; flex-direction: column; gap: 4px; }
 .sw-job-progress .sw-dim { font-size: 12px; }
+.sw-job-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sw-job-retry { font-size: 12px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw-json {
   margin: 0;
   max-height: 200px;

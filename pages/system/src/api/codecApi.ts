@@ -40,12 +40,16 @@ export interface CodecPrecheckRow {
 
 /** 全部算法能力清单 */
 export function listCodecCapabilities(): Promise<ApiResult<CodecCapabilityRow[]>> {
-  return http().get("/v2/codec/capabilities");
+  return http()
+    .get("/v2/codec/capabilities")
+    .then<ApiResult<CodecCapabilityRow[]>>((r) => r.data);
 }
 
 /** 单个算法能力行 */
 export function getCodecCapability(type: string): Promise<ApiResult<CodecCapabilityRow>> {
-  return http().get(`/v2/codec/capabilities/${encodeURIComponent(type)}`);
+  return http()
+    .get(`/v2/codec/capabilities/${encodeURIComponent(type)}`)
+    .then<ApiResult<CodecCapabilityRow>>((r) => r.data);
 }
 
 /**
@@ -57,5 +61,8 @@ export function getCodecCapability(type: string): Promise<ApiResult<CodecCapabil
 export function precheckCodec(type: string, key?: string): Promise<ApiResult<CodecPrecheckRow>> {
   const query: Record<string, string> = {};
   if (key != null && key !== "") query.key = key;
-  return http().get(`/v2/codec/precheck/${encodeURIComponent(type)}`).query(query);
+  return http()
+    .get(`/v2/codec/precheck/${encodeURIComponent(type)}`)
+    .query(query)
+    .then<ApiResult<CodecPrecheckRow>>((r) => r.data);
 }

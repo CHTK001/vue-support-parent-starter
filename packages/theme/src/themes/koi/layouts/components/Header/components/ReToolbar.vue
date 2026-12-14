@@ -23,13 +23,21 @@
     -->
     <template v-for="item in renderItems" :key="item.key">
       <div v-if="item.keepMounted" v-show="item.visible">
-        <component :is="item.component" v-bind="item.props" />
+        <component :is="item.component" v-bind="item.props">
+          <template v-if="item.key === 'user' && $slots['user-menu-extra']" #user-menu-extra>
+            <slot name="user-menu-extra"></slot>
+          </template>
+        </component>
       </div>
       <component
         v-else-if="item.visible"
         :is="item.component"
         v-bind="item.props"
-      />
+      >
+        <template v-if="item.key === 'user' && $slots['user-menu-extra']" #user-menu-extra>
+          <slot name="user-menu-extra"></slot>
+        </template>
+      </component>
     </template>
 
     <!-- 工具栏折叠（始终显示；默认折叠只显示头像，点击展开/收起图标） -->

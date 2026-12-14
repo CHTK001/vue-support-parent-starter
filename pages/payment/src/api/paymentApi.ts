@@ -521,6 +521,7 @@ export interface PaymentGlobalConfigVO {
   withdrawMode: string | null;
   withdrawSingleLimit: number | null;
   withdrawDailyLimit: number | null;
+  memberRepeatPurchase: boolean | null;
   paymentAmountAlwaysVisible: boolean | null;
   alipay: AlipaySettingsVO | null;
   updatedAt: string | null;
@@ -801,6 +802,7 @@ export interface PaymentGlobalConfigDTO {
   withdrawMode?: string;
   withdrawSingleLimit?: number;
   withdrawDailyLimit?: number;
+  memberRepeatPurchase?: boolean;
   paymentAmountAlwaysVisible?: boolean;
   alipay?: AlipaySettingsDTO;
   remark?: string;
@@ -1287,6 +1289,199 @@ export async function fetchGlobalConfig(): Promise<PaymentGlobalConfigVO> {
 export async function saveGlobalConfig(body: PaymentGlobalConfigDTO): Promise<PaymentGlobalConfigVO> {
   const res = await http().put("/api/payment-global-config").data(body as unknown as Record<string, unknown>);
   return unwrapResult<PaymentGlobalConfigVO>(res);
+}
+
+/** 会员套餐（后端 MemberPlanVO：pay_member_plan） */
+export interface MemberPlanVO {
+  id: number;
+  merchantId: number | null;
+  name: string;
+  level: number | null;
+  description: string | null;
+  monthPrice: MoneyValue;
+  yearPrice: MoneyValue;
+  durationDays: number | null;
+  discountRate: string | number | null;
+  scopeType: string | null;
+  scopeIds: string | null;
+  channelTypes: string | null;
+  benefits: string | null;
+  sortNo: number | null;
+  recommended: boolean | null;
+  status: string | null;
+  remark: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** 用户会员（后端 MemberUserVO：pay_member_user） */
+export interface MemberUserVO {
+  id: number;
+  planId: number;
+  planName: string | null;
+  merchantId: number;
+  userId: number;
+  status: string | null;
+  startAt: string | null;
+  expireAt: string | null;
+  active: boolean | null;
+  openOrderNo: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** 会员开通订单（后端 MemberOrderVO：pay_member_order） */
+export interface MemberOrderVO {
+  id: number;
+  orderNo: string;
+  planId: number;
+  planName: string | null;
+  merchantId: number;
+  userId: number;
+  billingCycle: string | null;
+  amount: MoneyValue;
+  paidAmount: MoneyValue | null;
+  currency: string | null;
+  status: string | null;
+  payChannelType: string | null;
+  payOrderNo: string | null;
+  thirdPartyNo: string | null;
+  effectStartAt: string | null;
+  effectExpireAt: string | null;
+  remark: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** 会员套餐新建/编辑入参（后端 MemberPlanDTO record） */
+export interface MemberPlanDTO {
+  merchantId?: number | null;
+  name: string;
+  level?: number;
+  description?: string;
+  monthPrice: string;
+  yearPrice?: string;
+  durationDays?: number;
+  discountRate?: string;
+  scopeType?: string;
+  scopeIds?: string;
+  channelTypes?: string;
+  benefits?: string;
+  sortNo?: number;
+  recommended?: boolean;
+  status?: string;
+  remark?: string;
+}
+
+/** 会员折扣试算结果（后端 MemberDiscountPreviewVO） */
+export interface MemberDiscountPreviewVO {
+  memberActive: boolean | null;
+  planId: number | null;
+  planName: string | null;
+  discountRate: string | number | null;
+  originalAmount: MoneyValue;
+  payableAmount: MoneyValue;
+  discountAmount: MoneyValue;
+}
+
+/** 会员套餐分页（GET /api/member/plan/page） */
+export async function fetchMemberPlanPage(params: {
+  pageNum?: number;
+  pageSize?: number;
+  merchantId?: number;
+  name?: string;
+  status?: string;
+}): Promise<PageResult<MemberPlanVO>> {
+  const res = await http().get("/api/member/plan/page").query({ ...params });
+  return unwrapPage<MemberPlanVO>(res);
+}
+
+/** 会员套餐详情 */
+export async function fetchMemberPlan(id: number): Promise<MemberPlanVO> {
+  const res = await http().get(`/api/member/plan/${id}`);
+  return unwrapResult<MemberPlanVO>(res);
+}
+
+/** 新建会员套餐 */
+export async function createMemberPlan(body: MemberPlanDTO): Promise<MemberPlanVO> {
+  const res = await http().post("/api/member/plan").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<MemberPlanVO>(res);
+}
+
+/** 编辑会员套餐 */
+export async function updateMemberPlan(id: number, body: MemberPlanDTO): Promise<MemberPlanVO> {
+  const res = await http().put(`/api/member/plan/${id}`).data(body as unknown as Record<string, unknown>);
+  return unwrapResult<MemberPlanVO>(res);
+}
+
+/** 删除会员套餐 */
+export async function deleteMemberPlan(id: number): Promise<boolean> {
+  const res = await http().delete(`/api/member/plan/${id}`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 创建会员开通订单（待支付；不允许重复购买且仍有效时后端拒绝） */
+export async function createMemberOpenOrder(body: {
+  merchantId: number;
+  userId: number;
+  planId: number;
+  billingCycle?: string;
+  payChannelType?: string;
+  remark?: string;
+}): Promise<MemberOrderVO> {
+  const res = await http().post("/api/member/open-order").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<MemberOrderVO>(res);
+}
+
+/** 会员开通订单支付收口（开通/续期，幂等） */
+export async function payMemberOpenOrder(
+  id: number,
+  body?: { paidAmount?: string; payOrderNo?: string; thirdPartyNo?: string; payChannelType?: string },
+): Promise<MemberOrderVO> {
+  const res = await http().post(`/api/member/open-order/${id}/pay`).data((body ?? {}) as unknown as Record<string, unknown>);
+  return unwrapResult<MemberOrderVO>(res);
+}
+
+/** 取消会员开通订单 */
+export async function cancelMemberOpenOrder(id: number): Promise<boolean> {
+  const res = await http().post(`/api/member/open-order/${id}/cancel`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 会员开通订单分页 */
+export async function fetchMemberOrderPage(params: {
+  pageNum?: number;
+  pageSize?: number;
+  merchantId?: number;
+  userId?: number;
+  status?: string;
+}): Promise<PageResult<MemberOrderVO>> {
+  const res = await http().get("/api/member/open-order/page").query({ ...params });
+  return unwrapPage<MemberOrderVO>(res);
+}
+
+/** 查询用户当前有效会员（无则 null） */
+export async function fetchActiveMember(merchantId: number, userId: number): Promise<MemberUserVO | null> {
+  const res = await http().get("/api/member/user/active").query({ merchantId, userId });
+  return unwrapResult<MemberUserVO | null>(res);
+}
+
+/** 查询用户全部会员行 */
+export async function fetchUserMembers(merchantId: number, userId: number): Promise<MemberUserVO[]> {
+  const res = await http().get("/api/member/user/list").query({ merchantId, userId });
+  return unwrapResult<MemberUserVO[]>(res) ?? [];
+}
+
+/** 会员折扣试算（只读） */
+export async function fetchMemberDiscountPreview(params: {
+  merchantId: number;
+  userId: number;
+  productId?: number;
+  channelType?: string;
+  originalAmount: string;
+}): Promise<MemberDiscountPreviewVO> {
+  const res = await http().get("/api/member/discount-preview").query({ ...params });
+  return unwrapResult<MemberDiscountPreviewVO>(res);
 }
 
 // ==================== 8. 渠道对账 /reconciliation ====================

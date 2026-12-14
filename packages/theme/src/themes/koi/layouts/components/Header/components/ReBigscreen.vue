@@ -18,6 +18,8 @@
       :aria-expanded="visible"
       :aria-label="$t('header.bigscreen')"
       @click="open"
+      @keydown.enter.prevent="open"
+      @keydown.space.prevent="open"
     >
       <!-- 动画图标（hover/focus 播放）；上游无 Monitor，取分屏栅格表达「多屏大屏」 -->
       <ReIcon name="anim:tabler:layout-grid" :size="18" aria-hidden="true" />

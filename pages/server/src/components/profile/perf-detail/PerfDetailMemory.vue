@@ -58,12 +58,14 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
 
 <template>
   <div class="pdm">
+    <!-- Argus perf_head：标题 26px 在左，型号/总量在同一基线右侧 -->
     <div class="pdm-head">
-      <div class="pdm-head__main">
-        <b class="pdm-big pf-mono">{{ used > 0 ? fmtMb(used) : "—" }}</b>
-        <span class="pdm-sub">/ {{ total > 0 ? fmtMb(total) : "—" }}<template v-if="usedPct != null"> · {{ fmt1(usedPct) }}%</template></span>
-      </div>
-      <span class="pdm-head__meta">物理内存</span>
+      <span class="pdm-title">内存</span>
+      <span class="pdm-model">物理内存<template v-if="usedPct != null"> · {{ fmt1(usedPct) }}%</template></span>
+    </div>
+    <div class="pdm-bigrow">
+      <b class="pdm-big pf-mono">{{ used > 0 ? fmtMb(used) : "—" }}</b>
+      <span class="pdm-sub">/ {{ total > 0 ? fmtMb(total) : "—" }}</span>
     </div>
 
     <section class="pdm-block">
@@ -124,8 +126,10 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
 .pdm { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
-.pdm-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.pdm-head__main { display: flex; align-items: baseline; gap: var(--space-2); }
+.pdm-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; }
+.pdm-title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
+.pdm-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+.pdm-bigrow { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .pdm-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdm-sub { font-size: var(--font-size-title); color: var(--text-secondary); }
 .pdm-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
@@ -147,7 +151,7 @@ const specs = computed<Array<{ label: string; value: string }>>(() => [
 .pdm-page { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); }
 .pdm-page .pdm-bar { flex: 1 1 auto; }
 .pdm-page__text { font-size: var(--font-size-caption); color: var(--text-secondary); white-space: nowrap; }
-.pdm-chart { min-height: 160px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-1) var(--space-2); }
+.pdm-chart { min-height: 160px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); padding: 14px 16px 16px; }
 .pdm-empty { display: grid; place-items: center; min-height: 100px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
 .pdm-empty--inline { min-height: 0; place-items: start; padding: var(--space-1) 0; }
 .pdm-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }

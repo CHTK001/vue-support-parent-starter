@@ -68,7 +68,7 @@ async function loadTable({ page, pageSize, params }: ReTableLoadParams): Promise
       if (!bootstrapped.value) {
         bootstrapped.value = true;
       }
-      return { data: [], total: 0, page, pageSize };
+      return { data: [], total: 0 };
     }
     bootstrapped.value = true;
   }
@@ -80,7 +80,7 @@ async function loadTable({ page, pageSize, params }: ReTableLoadParams): Promise
     );
   }
   const start = (page - 1) * pageSize;
-  return { data: rows.slice(start, start + pageSize) as never[], total: rows.length, page, pageSize };
+  return { data: rows.slice(start, start + pageSize) as never[], total: rows.length };
 }
 
 function reload() {

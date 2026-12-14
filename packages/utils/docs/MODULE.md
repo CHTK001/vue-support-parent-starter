@@ -35,9 +35,12 @@
 ## 5. 任务：进行中
 
 - 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
+- 字段历史存储（2026-12-14 开始）：新增 `fieldHistory.ts` 供 ReSelect/ReInput 历史记忆共用（MRU/去重/上限、localStorage 同步读写、key 经 `getStorageKey("field-history:<key>")`）；下一步为类型检查与浏览器验收。
 
 ## 6. 任务：未完成
 
+- 真实 `createApp` 两阶段时序探针未单独复验（原因：已验核心两库复制与源码审计；前置：在登录态实例里先以默认库取脚本、再切真实 `systemCode` 并断言后续只读新库）
+- 专用 Worker 进程的跨上下文失效探针未通过（原因：2026-12-14 探针里 Worker 报 `Cannot use import statement outside a module`，未拿到同库读取结果；前置：换与产品 `httpOffline.worker.ts` 同款的同源 worker 入口后复验）
 - 功能矩阵其余工具（HTTP/Dexie/格式化等）未逐项浏览器复验（原因：本轮只收口脚本缓存与离线入口；前置：按模块能力逐项补探针后再标支持）
 
 ## 7. 上下文说明（大任务后必更新）

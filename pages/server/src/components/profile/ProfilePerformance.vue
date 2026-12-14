@@ -302,10 +302,8 @@ function sampleCount(card: PerfCard): number {
   <div class="perf">
     <article v-for="card in cards" :key="card.key" class="perf-card" :class="`perf-card--${card.key}`">
       <header class="perf-card__head">
-        <span class="perf-card__dot" :style="{ background: card.color }" aria-hidden="true"></span>
         <span class="perf-card__name">{{ card.name }}</span>
-        <span class="perf-card__now pf-mono">{{ card.value }}<small>{{ card.unit }}</small></span>
-        <!-- 放大：同一份数据的大图，按钮与弹窗都由 ProfilePopout 提供 -->
+        <span class="perf-card__dot" :style="{ background: card.color }" aria-hidden="true"></span>
         <ProfilePopout
           v-model="popout[card.key]"
           :title="`${card.name} · 性能详情`"
@@ -332,27 +330,13 @@ function sampleCount(card: PerfCard): number {
         </ProfilePopout>
       </header>
 
-      <div class="perf-card__body">
-        <div class="perf-card__readout">
-          <b class="perf-card__val">{{ card.value }}</b><small class="perf-card__unit">{{ card.unit }}</small>
-          <!-- 每核占用：cpuCoreUsage 有值才渲染，每核一根竖条，颜色走 --metric-cpu -->
-          <div
-            v-if="card.key === 'cpu' && coreBars.length"
-            class="perf-card__cores"
-            role="img"
-            :aria-label="`每核 CPU 占用：共 ${coreBars.length} 核，最高 ${fmt1(Math.max(...coreBars.map(c => c.pct)))}%`"
-          >
-            <div
-              v-for="bar in coreBars"
-              :key="bar.idx"
-              class="perf-core"
-              :title="`核 ${bar.idx}：${fmt1(bar.pct)}%`"
-            >
-              <i class="perf-core__bar" :style="{ height: `${Math.max(2, bar.pct)}%` }"></i>
-            </div>
-          </div>
-        </div>
-        <div v-if="!compact" class="perf-card__chart">
+      <!-- Argus stat 结构：大读数（metricSize=20）在上，note（12px）在下；曲线在卡身下半区 -->
+      <div class="perf-card__stat">
+        <b class="perf-card__val pf-mono">{{ card.value }}<small v-if="card.unit" class="perf-card__unit">{{ card.unit }}</small></b>
+        <div
+          v-if="!compact && card.key !== 'gpu'"
+          class="perf-card__chart"
+        >
           <ReChart
             v-if="chartable(card)"
             type="area"
@@ -365,43 +349,52 @@ function sampleCount(card: PerfCard): number {
           />
           <p v-else class="perf-card__empty">采样中 · ≥2 点显示曲线</p>
         </div>
+        <div
+          v-if="card.key === 'cpu' && coreBars.length"
+          class="perf-card__cores"
+          role="img"
+          :aria-label="`每核 CPU 占用：共 ${coreBars.length} 核，最高 ${fmt1(Math.max(...coreBars.map(c => c.pct)))}%`"
+        >
+          <div
+            v-for="bar in coreBars"
+            :key="bar.idx"
+            class="perf-core"
+            :title="`核 ${bar.idx}：${fmt1(bar.pct)}%`"
+          >
+            <i class="perf-core__bar" :style="{ height: `${Math.max(2, bar.pct)}%` }"></i>
+          </div>
+        </div>
+        <ul class="perf-card__subs">
+          <li v-for="s in card.subs" :key="s">{{ s }}</li>
+        </ul>
       </div>
-
-      <ul class="perf-card__subs">
-        <li v-for="s in card.subs" :key="s">{{ s }}</li>
-      </ul>
     </article>
   </div>
 </template>
 
 <style scoped lang="scss">
 .perf {
-  /* Argus 式：顶部一行 5 张等宽窄卡（紧凑密度，不留大空框） */
+  /* Argus performance.rs 直译：live figures 用 repeat(auto-fill, minmax(120px,1fr))，gap 20×14；
+     不是固定 5 列大卡，窄宽时自动换行。图表最小高 MAIN_MIN=120。 */
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 14px 20px;
   min-height: 0;
-}
-@media (max-width: 1280px) {
-  .perf { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 860px) {
-  .perf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .perf-card {
+  /* Argus card_frame：pt 14 / px 16 / pb 16，rounded 8，1px stroke */
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  height: 150px;
-  padding: var(--space-2) var(--space-3);
+  height: 168px;
+  padding: 14px 16px 16px;
   border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--bg-elevated);
   overflow: hidden;
 }
-.perf.perf--ready .perf-card { height: 150px; }
 /* GPU 卡没有曲线，占满一行的视觉空洞不如让它和其它卡同高 */
 .perf-card--gpu .perf-card__chart {
   display: none;
@@ -425,44 +418,29 @@ function sampleCount(card: PerfCard): number {
   flex: 1;
   min-width: 0;
 }
-.perf-card__now {
-  font-size: var(--font-size-small);
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.perf-card__now small {
-  margin-left: 2px;
-  font-size: var(--font-size-caption);
-  font-weight: 400;
-  color: var(--text-tertiary);
-}
+.perf-card__now { display: none; }
 
-.perf-card__body {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-2);
-  min-height: 64px;
-}
-
-.perf-card__readout {
+.perf-card__stat {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 .perf-card__val {
-  font-size: 22px;
+  /* Argus stat：metricSize=20，display 字体，单位 13px muted */
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -.02em;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
-  line-height: 1.1;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .perf-card__unit {
-  font-size: var(--font-size-caption);
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
   color: var(--text-tertiary);
 }
 
@@ -470,7 +448,6 @@ function sampleCount(card: PerfCard): number {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 56px;
-  max-width: 58%;
 }
 .perf-card__empty {
   margin: 0;

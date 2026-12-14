@@ -47,13 +47,13 @@ const AUDIT_OPTIONS = [
 const AUDIT_TAG: Record<string, TagType> = { PENDING: "warning", APPROVED: "success", REJECTED: "danger" };
 const STOCK_TAG: Record<string, TagType> = { OUT: "danger", LOW: "warning", NORMAL: "success" };
 const VIEW_OPTIONS: Array<{ label: string; value: string }> = [
-  { label: "表格", value: "table" }, { label: "图表", value: "chart" },
+  { label: "表格", value: "table" }, { label: "图表", value: "chart" }, { label: "预览", value: "preview" },
 ];
 
 const mode = ref<"all" | "mine">("all");
-const viewMode = ref<"table" | "chart">("table");
-/** 图表态表格只保留关键列，避免半屏宽度下被横向滚动吞掉 */
-const compactTable = computed(() => viewMode.value === "chart");
+const viewMode = ref<"table" | "chart" | "preview">("table");
+/** 图表/预览态表格只保留关键列，避免半屏宽度下被横向滚动吞掉 */
+const compactTable = computed(() => viewMode.value !== "table");
 
 /** 商品主表列定义：图表态 compact 时只保留关键列，表格态保留全部列 */
 const productColumns = computed<ReTableColumn[]>(() => {
@@ -470,7 +470,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
       <div v-else class="prod-stats__error">尚未成功加载统计</div>
     </section>
 
-    <div class="pay-card pay-card--products" :class="{ 'is-chart': viewMode === 'chart' }">
+    <div class="pay-card pay-card--products" :class="{ 'is-chart': viewMode === 'chart', 'is-preview': viewMode === 'preview' }">
       <PayTableState :bootstrapped="bootstrapped" :error="loadError" @retry="reload(1)">
         <ReTable
           ref="table" table-id="payment-products-v2" class="pay-table"
@@ -505,6 +505,9 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               <ReButton layout="square" :icon="viewMode === 'chart' ? 'List' : 'DataAnalysis'"
                 :tip="viewMode === 'chart' ? '切回表格' : '切换到图表'" :aria-label="viewMode === 'chart' ? '切回表格' : '切换到图表'"
                 @click="viewMode = viewMode === 'chart' ? 'table' : 'chart'" />
+              <ReButton layout="square" :icon="viewMode === 'preview' ? 'List' : 'View'"
+                :tip="viewMode === 'preview' ? '切回表格' : '商品预览'" :aria-label="viewMode === 'preview' ? '切回表格' : '商品预览'"
+                @click="viewMode = viewMode === 'preview' ? 'table' : 'preview'" />
               <ReButton type="primary" icon="Plus" @click="openCreate">{{ mode === 'mine' ? '提交商品' : '新增商品' }}</ReButton>
             </div>
           </template>
@@ -574,6 +577,68 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           <ReButton v-if="selectedRow" layout="square" icon="Back" tip="返回本页汇总图表" aria-label="返回本页汇总图表" @click="selectedRow = null" />
         </div>
         <ChartGrid :charts="charts" />
+      </aside>
+      <aside v-if="viewMode === 'preview'" class="prod-preview" aria-label="商品预览">
+        <div v-if="!selectedRow" class="prod-preview__empty">
+          <p>点击左侧表格行查看商品预览</p>
+          <span>左侧为属性，右侧为商品展示</span>
+        </div>
+        <template v-else>
+          <div class="prod-preview__attrs">
+            <div class="prod-preview__head">
+              <span>商品属性</span>
+              <ReButton layout="square" icon="Back" tip="返回汇总" aria-label="返回汇总" @click="selectedRow = null" />
+            </div>
+            <div class="prod-preview__row"><span>商品</span><b>{{ displayName(selectedRow.name, NAME_PLACEHOLDERS.product) }}</b></div>
+            <div class="prod-preview__row"><span>商品编码</span><b>{{ selectedRow.productNo || "—" }}</b></div>
+            <div class="prod-preview__row"><span>售价</span><b>¥{{ discountedPrice(selectedRow) }}</b></div>
+            <div class="prod-preview__row"><span>原价</span><b>¥{{ fmtAmount(selectedRow.unitPrice) }}</b></div>
+            <div class="prod-preview__row"><span>折扣</span><b>{{ fmtDiscountRate(selectedRow.discountRate) }}</b></div>
+            <div class="prod-preview__row"><span>单位</span><b>{{ selectedRow.unit || "件" }}</b></div>
+            <div class="prod-preview__row"><span>销量 / 销售额</span><b>{{ selectedRow.saleCount ?? 0 }} · ¥{{ fmtAmount(selectedRow.saleAmount) }}</b></div>
+            <div class="prod-preview__row"><span>库存</span><b>{{ fmtAmount(selectedRow.stockQuantity) }}（{{ stockLabel(selectedRow.stockStatus) }}）</b></div>
+            <div class="prod-preview__row"><span>商户</span><b>{{ (selectedRow.merchantNames || []).length ? (selectedRow.merchantNames || []).join("、") : "未关联商户" }}</b></div>
+            <div class="prod-preview__row"><span>添加人 / 负责人</span><b>{{ displayName(selectedRow.creatorName, NAME_PLACEHOLDERS.user) }} / {{ displayName(selectedRow.ownerName, NAME_PLACEHOLDERS.user) }}</b></div>
+            <div class="prod-preview__row"><span>审核 / 状态</span><b>{{ auditLabel(selectedRow.auditStatus) }} / {{ enumLabel(PRODUCT_STATUSES, selectedRow.status) }}</b></div>
+            <div class="prod-preview__row"><span>添加时间</span><b>{{ fmtTime(selectedRow.createdAt) }}</b></div>
+            <div v-if="selectedRow.description" class="prod-preview__desc">{{ selectedRow.description }}</div>
+          </div>
+          <div class="prod-preview__goods">
+            <div class="prod-preview__stage">
+              <span class="prod-preview__badge">{{ selectedRow.status === "ENABLED" ? "在售" : statusText(selectedRow.status) }}</span>
+              <img
+                v-if="(selectedRow.images || []).length"
+                class="prod-preview__img"
+                :src="mediaUrl((selectedRow.images || [])[0])"
+                alt="商品图片"
+              />
+              <span v-else class="prod-preview__noimg">无图</span>
+              <span class="prod-preview__shadow" aria-hidden="true" />
+            </div>
+            <div class="prod-preview__info">
+              <div class="prod-preview__title-row">
+                <span class="prod-preview__name">{{ displayName(selectedRow.name, NAME_PLACEHOLDERS.product) }}</span>
+                <span class="prod-preview__price">¥{{ discountedPrice(selectedRow) }}</span>
+              </div>
+              <p class="prod-preview__sub">{{ selectedRow.unit || "件" }} · {{ fmtDiscountRate(selectedRow.discountRate) }} · {{ stockLabel(selectedRow.stockStatus) }}</p>
+              <div class="prod-preview__thumbs" v-if="(selectedRow.images || []).length > 1">
+                <img
+                  v-for="(image, index) in (selectedRow.images || []).slice(0, 4)"
+                  :key="index"
+                  :src="mediaUrl(image)"
+                  width="44"
+                  height="44"
+                  alt="商品图片"
+                />
+              </div>
+              <div class="prod-preview__actions">
+                <ReButton layout="square" icon="Box" tip="库存" aria-label="预览库存" @click="openStock(selectedRow)" />
+                <ReButton layout="square" icon="MagicStick" tip="3D 查看" aria-label="预览3D查看" @click="open3d(selectedRow)" />
+                <ReButton layout="square" icon="EditPen" tip="编辑" aria-label="预览编辑" @click="openEdit(selectedRow)" />
+              </div>
+            </div>
+          </div>
+        </template>
       </aside>
     </div>
 
@@ -655,6 +720,33 @@ export default { name: "ProductsView" };
 /* 表格与图表各占一半 */
 .pay-card--products.is-chart .pay-table { flex: 1 1 0; min-width: 0; }
 .prod-charts { flex: 1 1 0; min-width: 0; min-height: 0; padding: 8px; border-left: 1px solid var(--border-subtle); }
+/* 商品预览：左侧属性、右侧商品展示（#051 形态的台账版，不引入新色值） */
+.pay-card--products.is-preview { flex-direction: row; }
+.pay-card--products.is-preview .pay-table { flex: 1 1 0; min-width: 0; }
+.prod-preview { flex: 1 1 0; min-width: 0; min-height: 0; padding: 12px; border-left: 1px solid var(--border-subtle); display: flex; gap: 14px; overflow-y: auto; }
+.prod-preview__empty { margin: auto; text-align: center; color: var(--text-tertiary); }
+.prod-preview__empty p { margin: 0 0 4px; font-size: 14px; color: var(--text-secondary); }
+.prod-preview__empty span { font-size: 12px; }
+.prod-preview__attrs { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.prod-preview__head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--text-primary); font-size: 13px; padding-bottom: 6px; border-bottom: 1px solid var(--border-subtle); }
+.prod-preview__row { display: flex; justify-content: space-between; gap: 12px; }
+.prod-preview__row span { color: var(--text-tertiary); white-space: nowrap; }
+.prod-preview__row b { color: var(--text-primary); text-align: right; word-break: break-all; font-weight: 500; }
+.prod-preview__desc { color: var(--text-secondary); padding-top: 6px; border-top: 1px solid var(--border-subtle); white-space: pre-wrap; }
+.prod-preview__goods { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--bg-container); overflow: hidden; }
+.prod-preview__stage { position: relative; display: grid; place-items: center; padding: 18px; background: var(--bg-fill); min-height: 150px; }
+.prod-preview__badge { position: absolute; left: 10px; top: 10px; height: 22px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; background: var(--bg-container); border: 1px solid var(--border-subtle); font-size: 11px; font-weight: 700; color: var(--text-secondary); }
+.prod-preview__img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-md); }
+.prod-preview__noimg { width: 120px; height: 120px; display: grid; place-items: center; border-radius: var(--radius-md); background: var(--bg-container); border: 1px dashed var(--border-default); color: var(--text-tertiary); font-size: 12px; }
+.prod-preview__shadow { position: absolute; left: 50%; bottom: 10px; width: 110px; height: 14px; margin-left: -55px; border-radius: 50%; background: var(--bg-fill); opacity: .7; }
+.prod-preview__info { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 6px; }
+.prod-preview__title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.prod-preview__name { font-size: 16px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prod-preview__price { font-size: 18px; font-weight: 800; color: var(--brand-600); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.prod-preview__sub { margin: 0; font-size: 12px; color: var(--text-tertiary); }
+.prod-preview__thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.prod-preview__thumbs img { border-radius: var(--radius-sm); object-fit: cover; }
+.prod-preview__actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 4px; }
 .prod-charts__hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-tertiary); margin-bottom: 6px; }
 .prod-toolbar { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: flex-end; }
 .prod-toolbar__spacer { flex: 1 1 auto; }
@@ -679,5 +771,5 @@ export default { name: "ProductsView" };
 .prod-rule { display: grid; grid-template-columns: 1.2fr 1.2fr 1.2fr 0.7fr auto; gap: 6px; align-items: center; }
 .num { font-variant-numeric: tabular-nums; }
 .lg-muted { color: var(--text-tertiary); }
-@media (max-width: 1100px) { .pay-card--products.is-chart { flex-direction: column; } .pay-card--products.is-chart .pay-table { flex: 1 1 0; } .prod-charts { border-left: 0; border-top: 1px solid var(--border-subtle); } }
+@media (max-width: 1100px) { .pay-card--products.is-chart { flex-direction: column; } .pay-card--products.is-chart .pay-table { flex: 1 1 0; } .prod-charts { border-left: 0; border-top: 1px solid var(--border-subtle); } .pay-card--products.is-preview { flex-direction: column; } .prod-preview { border-left: 0; border-top: 1px solid var(--border-subtle); flex-direction: column; } }
 </style>

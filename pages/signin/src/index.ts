@@ -10,11 +10,28 @@
  *          /signin/level-config, /signin/points-rules
  *   - Socket: signin:done event listener
  */
-import { registerMenuViewModules } from "@repo/core";
+import { registerMenuViewModules, registerProfileMenuExtensions, registerProfileTabExtensions } from "@repo/core";
+import { Calendar } from "@element-plus/icons-vue";
 
 registerMenuViewModules({
   "views/signin/mine/index.vue": () => import("./views/SignInMine.vue"),
   "views/signin/manage/index.vue": () => import("./views/SignInManage.vue"),
+});
+
+// 个人中心埋点：安装本包即在顶部账户菜单出现签到快捷入口，点开个人中心「签到」页签
+registerProfileMenuExtensions({
+  id: "signin",
+  label: "每日签到",
+  icon: Calendar,
+  order: 10,
+  target: { type: "tab", tabId: "signin" },
+});
+registerProfileTabExtensions({
+  id: "signin",
+  label: "签到",
+  icon: Calendar,
+  order: 10,
+  loader: () => import("./views/SignInMine.vue"),
 });
 
 export { signinRoutes, signinMenus } from "./routes";

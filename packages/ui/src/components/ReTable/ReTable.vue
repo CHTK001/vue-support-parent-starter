@@ -3362,6 +3362,13 @@ function armHeaderClickGuard(): void {
  * @param e 根节点捕获到的点击事件
  */
 function onRootClickCapture(e: MouseEvent): void {
+  // 点击任意区域先建立键盘归属（根元素 tabindex="-1" 聚焦 → focusin 仲裁）；
+  // 输入控件内不抢焦点（打字/编辑语义优先）。
+  const root = rootRef.value;
+  const targetEl = e.target as HTMLElement | null;
+  if (root && document.activeElement !== root && !targetEl?.closest("input, textarea, select")) {
+    root.focus({ preventScroll: true });
+  }
   if (!swallowHeaderClickAfterResize) return;
   const target = e.target as Element | null;
   if (!target || typeof target.closest !== "function") return;
@@ -6969,6 +6976,7 @@ const iconSelect = Select;
     @mouseleave="onRootMouseleave"
     @focusin="onRootFocusin"
     @focusout="onRootFocusout"
+    tabindex="-1"
     @dragstart="onRootDragStart"
     @dragend="onRootDragEnd"
     :class="{

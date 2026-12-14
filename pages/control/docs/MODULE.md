@@ -13,7 +13,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 远程控制页面与路由挂载 | 支持 | `src/routes/index.ts`（`/control/remote`）；`src/index.ts` 导出 `ScControl` |
-| 信令配置读取与运行态展示 | 未实测 | `src/api/controlApi.ts#getControlConfig`；2026-12-14 复核 194 `8082/control/config` 为 404，未取得 200 回显 |
+| 信令配置读取与运行态展示 | 支持 | `src/api/controlApi.ts#getControlConfig`；2026-12-14 194 部署后复核 `8082/control/config` 返回 200（`code=00000`，`wsUrl=ws://172.16.9.194:10000/webrtc`、`frameRate=15`、`1280×720`、`tokenPresent=True`，令牌值不落文档） |
 | 会话列表、创建、销毁 | 未实测 | `src/api/controlApi.ts` 的 `listControlSessions` / `createControlSession` / `destroyControlSession`；后端未挂载时页面进入可读错误态 |
 | 屏幕源枚举与切换 | 未实测 | `src/api/controlApi.ts#listControlScreens` / `selectControlScreen`；需后端采集实现可用后真点验收 |
 | WebRTC 信令协商与画面播放 | 未实测 | `src/views/ScControl.vue#createPeer/connectWs/handleFrame`；Obscura 的 WebSocket 为本地 shim，不作真实媒体证据 |
@@ -30,16 +30,15 @@
 
 ## 5. 任务：进行中
 
-- 194 宿主挂载 control 模块后逐控件复验（2026-12-14 开始）：前置是 `8082/control/config` 返回 200，之后用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图；构建产物验收在重型队列槽位释放后以 `temp/control-prod-accept/run-dist.ps1`（8848 同命令起停静态服务）复跑，探针登录等待已改为只认密码框挂载
+- 194 宿主 control 逐控件复验（2026-12-14 开始）：后端已部署（`8082/control/config` 返回 200、信令绑 `0.0.0.0:10000`），待用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图；构建产物验收在重型队列槽位释放后以 `temp/control-prod-accept/run-dist.ps1`（8848 同命令起停静态服务）复跑，探针登录等待已改为只认密码框挂载
 
 ## 6. 任务：未完成
 
-- 194 monitor 宿主挂载 control 模块并配置令牌：当前 `/control/config` 为 404 | 原因：后端未挂载或未启用；前置：宿主装配 `spring-support-control-starter` 且 `enabled=true`、配置 token 后复验
-- 真实信令、媒体、FPS 与键鼠逐控件验收：原因：后端未挂载且 Obscura WebSocket 为 shim、vite dev 在 Obscura 下白屏；前置：后端 200 与真实浏览器链路就绪后逐控件截图
+- 真实信令、媒体、FPS 与键鼠逐控件验收：后端已部署（2026-12-14，194 `monitor.args` 启用 control 且信令绑 `0.0.0.0:10000`）；原因：Obscura WebSocket 为 shim、vite dev 在 Obscura 下白屏；前置：用构建产物或真实浏览器链路就绪后逐控件截图，FPS 只认连通后的实测徽标
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
 - 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。
 - 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道，不能据此宣称真实媒体连通；未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 不在跑时只准同命令内起停 `serve-dist-8848.cjs` 静态服务，已有监听直接复用。
-- 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连（含失败终态与定时防重入）的本地实现；真实链路仍待后端挂载后浏览器复验，模块矩阵中未实测项不得提前标支持。定向类型检查已实测归零（`temp/control-typecheck8.log`：TOTAL=5 既有错、CONTROL=0）；`ScControl.vue` 与本文件当前仍为工作区未提交改动。
+- 最近一次大任务结论：页面已具备会话回收、WS 关后状态收口、首载三态、键鼠复位、FPS/码率/RTT 徽标、全屏与断线退避重连（含失败终态与定时防重入）的本地实现；后端已于 2026-12-14 在 194 部署（`monitor.args` 启用 control、信令绑 `0.0.0.0:10000`，`/control/config` 返 200），真实浏览器逐控件复验待重型队列槽位释放后执行；模块矩阵中未实测项不得提前标支持。定向类型检查已实测归零（`temp/control-typecheck8.log`：TOTAL=5 既有错、CONTROL=0）；`ScControl.vue` 与本文件当前仍为工作区未提交改动。

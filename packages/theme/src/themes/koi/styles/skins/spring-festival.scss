@@ -2,4 +2,4 @@
  * 转发层：春节皮肤的本体已收敛到通用框架层（src/styles/skins/spring-festival.scss），
  * 本文件只保 koi 既有 @use 路径不破，新增皮肤一律落通用层、禁止在此复刻第二份。
  */
-@use "../../../styles/skins/spring-festival.scss";
+@use "../../../../styles/skins/spring-festival.scss";

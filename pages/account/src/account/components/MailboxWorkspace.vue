@@ -33,16 +33,17 @@
           >
             <!-- ==================== 列表 ==================== -->
             <template v-if="mode !== 'compose'">
-              <!-- 列表工具条（原版 WorkspaceSearchToolbar）：leading 折叠侧栏 + 搜索 flex + 筛选/排序/刷新尾部；高度 64 -->
+              <!-- 列表工具条（原版 WorkspaceSearchToolbar）：leading 折叠侧栏 + 搜索 flex + 筛选/排序/刷新；高度 64 -->
               <div class="mb-toolbar">
                 <button
                   type="button"
                   class="mb-toolbar__lead"
-                  :title="activeFolderName"
-                  :aria-label="activeFolderName"
-                  @click="toggleOnlyUnread"
+                  :title="sidebarCollapsed ? '显示文件夹' : '隐藏文件夹'"
+                  :aria-label="sidebarCollapsed ? '显示文件夹' : '隐藏文件夹'"
+                  :aria-expanded="!sidebarCollapsed"
+                  @click="emit('toggle-sidebar')"
                 >
-                  <ReIcon :name="onlyUnread ? 'Message' : 'Filter'" :size="16" />
+                  <ReIcon :name="sidebarCollapsed ? 'Expand' : 'Fold'" :size="16" />
                 </button>
                 <label class="mb-search">
                   <ReIcon name="Search" :size="16" />
@@ -65,23 +66,22 @@
                   </button>
                 </label>
                 <button
-                  v-if="!inboxUnavailable"
                   type="button"
-                  class="mb-unread"
-                  :class="{ 'is-on': onlyUnread }"
-                  :aria-pressed="onlyUnread"
-                  :title="onlyUnread ? (isEmail ? '显示全部邮件' : '显示全部消息') : (isEmail ? '只看未读邮件' : '只看未读消息')"
-                  @click="toggleOnlyUnread"
+                  class="mb-toolbar__icon"
+                  :class="{ 'is-active': filterActive }"
+                  :aria-expanded="filterOpen"
+                  aria-label="筛选和排序邮件"
+                  title="筛选和排序邮件"
+                  @click.stop="filterOpen = !filterOpen"
                 >
-                  <ReIcon name="Message" :size="12" />
-                  <b v-if="folderUnread">{{ folderUnread }}</b>
+                  <ReIcon :name="filterActive ? 'FilterFilled' : 'Filter'" :size="16" />
                 </button>
                 <ReButton
                   class="mb-sync-btn"
                   layout="square"
                   size="large"
                   icon="Refresh"
-                  tip="检查新邮件"
+                  tip="同步当前文件夹"
                   aria-label="同步当前文件夹"
                   :loading="syncing"
                   @click="syncAll()"
@@ -106,6 +106,32 @@
                   :aria-expanded="viewPanelOpen"
                   @click="toggleViewPanel"
                 />
+              </div>
+
+              <!-- 筛选/排序面板（原版 filters + oldest-first）：Unread 走服务端，其余本地过滤已加载行 -->
+              <div v-if="filterOpen" class="mb-filter-panel">
+                <div class="mb-filter-panel__row" role="radiogroup" aria-label="筛选">
+                  <button
+                    v-for="opt in filterOptions"
+                    :key="opt.value"
+                    type="button"
+                    class="mb-filter-chip"
+                    :class="{ 'is-on': searchFilter === opt.value }"
+                    role="radio"
+                    :aria-checked="searchFilter === opt.value"
+                    @click="setSearchFilter(opt.value)"
+                  >{{ opt.label }}</button>
+                </div>
+                <button
+                  type="button"
+                  class="mb-filter-sort"
+                  :aria-pressed="oldestFirst"
+                  @click="toggleOldestFirst"
+                >
+                  <ReIcon :name="oldestFirst ? 'SortUp' : 'SortDown'" :size="14" />
+                  <span>{{ oldestFirst ? '最旧在前' : '最新在前' }}</span>
+                </button>
+                <span class="mb-filter-panel__note">星标 / 附件为本地过滤已加载邮件；未读走服务端搜索</span>
               </div>
 
               <!-- 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位，不再占工具栏 -->
@@ -155,6 +181,55 @@
                 </label>
               </div>
 
+              <!-- 批量工具条（原版 bulk-toolbar 44）：在滚动区外，全选框对齐 leading，动作在右 -->
+              <div v-if="selectedIds.size > 0" class="mb-batchbar" role="toolbar" aria-label="批量操作">
+                <label class="mb-batchbar__all">
+                  <input
+                    type="checkbox"
+                    :checked="messages.length > 0 && selectedIds.size >= messages.length"
+                    :indeterminate="selectedIds.size > 0 && selectedIds.size < messages.length"
+                    aria-label="选择全部邮件"
+                    @change="toggleSelectAll($event)"
+                  />
+                </label>
+                <span class="mb-batch-count">已选 {{ selectedIds.size }} 封</span>
+                <span class="mb-batchbar__spacer" />
+                <ReButton
+                  v-if="overview?.flaggable"
+                  layout="square"
+                  size="large"
+                  icon="Star"
+                  tip="标星"
+                  aria-label="批量标星"
+                  :loading="batchBusy"
+                  @click="batchFlag"
+                />
+                <ReButton
+                  v-if="overview?.modifiable"
+                  layout="square"
+                  size="large"
+                  icon="Message"
+                  tip="标为已读"
+                  aria-label="批量标为已读"
+                  :loading="batchBusy"
+                  @click="batchMarkSeen"
+                />
+                <ReButton
+                  v-if="overview?.deletable"
+                  layout="square"
+                  size="large"
+                  type="danger"
+                  icon="Delete"
+                  tip="删除"
+                  aria-label="批量删除"
+                  :loading="batchBusy"
+                  @click="batchDelete"
+                />
+                <button type="button" class="mb-batchbar__clear" aria-label="取消选择" title="取消选择" @click="clearSelection">
+                  <ReIcon name="Close" :size="16" />
+                </button>
+              </div>
+
               <RailScrollList
                 v-if="!inboxUnavailable"
                 :loading="loadingMessages"
@@ -164,47 +239,18 @@
                 @load-more="loadMore"
               >
               <div class="mb-rows" role="list" :aria-busy="loadingMessages">
-                <!-- 批量条：勾选后出现在列表上方，只作用于当前已勾选的行 -->
-                <div v-if="selectedIds.size > 0" class="mb-batch">
-                  <span class="mb-batch-count">已选 {{ selectedIds.size }} 封</span>
-                  <ReButton
-                    v-if="overview?.modifiable"
-                    size="small"
-                    plain
-                    icon="Message"
-                    :loading="batchBusy"
-                    @click="batchMarkSeen"
-                  >
-                    标为已读
-                  </ReButton>
-                  <ReButton
-                    v-if="overview?.flaggable"
-                    size="small"
-                    plain
-                    icon="Star"
-                    :loading="batchBusy"
-                    @click="batchFlag"
-                  >
-                    标星
-                  </ReButton>
-                  <ReButton
-                    v-if="overview?.deletable"
-                    size="small"
-                    plain
-                    type="danger"
-                    icon="Delete"
-                    :loading="batchBusy"
-                    @click="batchDelete"
-                  >
-                    删除
-                  </ReButton>
-                  <ReButton size="small" plain @click="clearSelection">取消选择</ReButton>
-                </div>
-
-                <!-- Flectar 行：头像 + 发件人/时间一行 + 主题一行 + 预览 -->
+                <!-- Flectar 行：分组行 + 头像 + 发件人/时间一行 + 主题一行 + 预览 -->
                 <div
-                  v-for="row in messages"
+                  v-for="(row, rowIndex) in messages"
                   :key="row.id"
+                  class="mb-row-wrap"
+                >
+                  <div
+                    v-if="rowIndex === 0 || groupTitleOf(row.sentAt) !== groupTitleOf(messages[rowIndex - 1]?.sentAt)"
+                    class="mb-group-row"
+                    role="presentation"
+                  >{{ groupTitleOf(row.sentAt) }}</div>
+                  <div
                   class="mb-row"
                   :class="{ 'is-unread': row.unread, 'is-on': activeMessage?.id === row.id, 'is-checked': selectedIds.has(String(row.id)) }"
                   role="listitem"
@@ -263,6 +309,7 @@
                       <span>{{ copiedCode === codeOf(row) ? '已复制 ✓' : '复制' }}</span>
                     </button>
                   </div>
+                  </div>
                 </div>
 
                 <div v-if="loadingMessages && !messages.length" class="mb-rows__state">
@@ -284,15 +331,23 @@
                 <ReIcon name="Message" :size="18" />
                 <span>
                   {{
-                    !overview
-                      ? '本机还没有这个账号的缓存，点「同步」拉取文件夹与邮件'
-                      : isEmail
-                        ? '这个账号还没有可用的收件文件夹'
-                        : isTempPhoneAccount
-                          ? '暂无短信，新短信到达后会实时出现'
-                          : '短信账号没有收件箱，可直接写短信发送'
+                    keyword.trim()
+                      ? `没有匹配“${keyword.trim()}”的${isEmail ? '邮件' : '消息'}`
+                      : syncError
+                        ? '同步失败，本地列表未确认是最新结果'
+                        : !overview
+                          ? '本机还没有这个账号的缓存，点「同步」拉取文件夹与邮件'
+                          : isEmail
+                            ? '这个账号还没有可用的收件文件夹'
+                            : isTempPhoneAccount
+                              ? '暂无短信，新短信到达后会实时出现'
+                              : '短信账号没有收件箱，可直接写短信发送'
                   }}
                 </span>
+                <div v-if="keyword.trim() || syncError" class="mb-rows__empty-actions">
+                  <ReButton v-if="keyword.trim()" size="small" plain icon="Close" @click="clearKeyword">清空搜索</ReButton>
+                  <ReButton v-else-if="syncError" size="small" plain icon="Refresh" :loading="syncing" @click="syncAll()">重新同步</ReButton>
+                </div>
               </div>
             </template>
           </section>
@@ -408,19 +463,32 @@
                   </div>
                   <span class="mb-code-expire" :class="{ 'is-out': codeRemainMs <= 0 }">{{ codeExpireText }}</span>
                 </div>
-                <!-- 会话：同一线程的其它邮件（只含已加载的部分） -->
-                <div v-if="threadSiblings.length > 1" class="mb-thread">
-                  <span class="mb-thread-title">会话 {{ threadSiblings.length }} 封</span>
-                  <button
+                <!-- 会话手风琴（原版 ThreadMessageHeader accordion）：每封一个头，展开看正文；仅含已加载兄弟 -->
+                <div v-if="threadSiblings.length > 1" class="mb-accordion">
+                  <div
                     v-for="sibling in threadSiblings"
                     :key="sibling.id"
-                    type="button"
-                    class="mb-thread-item"
-                    :class="{ 'is-on': sibling.id === activeMessage.id }"
-                    @click="openThreadMessage(sibling)"
+                    class="mb-accordion__item"
+                    :class="{ 'is-open': sibling.id === activeMessage.id }"
                   >
-                    {{ formatTime(sibling.sentAt) }} · {{ pickAddress(sibling.from) }}
-                  </button>
+                    <button
+                      type="button"
+                      class="mb-thread-head mb-thread-head--row"
+                      :aria-expanded="sibling.id === activeMessage.id"
+                      :aria-label="`${pickAddress(sibling.from)}，${formatFullTime(sibling.sentAt)}`"
+                      @click="openThreadMessage(sibling)"
+                    >
+                      <span class="mb-thread-head__avatar" aria-hidden="true">{{ initialsOf(sibling as unknown as Record<string, unknown>) }}</span>
+                      <span class="mb-thread-head__main">
+                        <span class="mb-thread-head__sender">
+                          <span class="mb-thread-head__from ellipsis" :title="sibling.from">{{ sibling.id === activeMessage.id ? (activeMessage.from || '—') : (sibling.from || '—') }}</span>
+                          <span class="mb-thread-head__time">{{ formatTime(sibling.sentAt) }}</span>
+                        </span>
+                        <span class="mb-thread-head__detail ellipsis">{{ sibling.id === activeMessage.id ? threadDetailText : siblingPreviewOf(sibling) }}</span>
+                      </span>
+                      <ReIcon v-if="sibling.id === activeMessage.id" name="ArrowUp" :size="14" class="mb-thread-head__chev" />
+                    </button>
+                  </div>
                 </div>
                 <!-- 线程头：对齐 Flectar ThreadMessageHeader
                      （头像 38 / x 16、内容 x64、发件人行 23、明细行 24，总高 17+23+24=64；
@@ -633,6 +701,8 @@ const props = defineProps<{
   dense?: boolean;
   /** 外部选中的文件夹（侧栏点击时传入；为空则用内部默认收件箱） */
   folder?: string;
+  /** 侧栏折叠状态（工具栏 leading 图标按原版 sidebar-expand/collapse 切换） */
+  sidebarCollapsed?: boolean;
   /** 侧栏主按钮触发写信的序号（变化时进入写信；0=未触发） */
   composeRequest?: number;
 }>();
@@ -644,6 +714,8 @@ const emit = defineEmits<{
   (e: 'folders', value: MailboxFolder[]): void;
   /** 当前文件夹变化（外层侧栏高亮） */
   (e: 'folder-change', value: string): void;
+  /** 工具栏 leading 折叠/展开侧栏（原版 mail_sidebar_collapsed） */
+  (e: 'toggle-sidebar'): void;
 }>();
 
 /** 每页取多少封 */
@@ -782,6 +854,12 @@ const lastSyncAt = ref<number | null>(null);
 const pendingPush = ref(false);
 /** 只看未读（工具栏开关；进入时若收件箱有未读则默认打开） */
 const onlyUnread = ref(false);
+/** 搜索筛选（原版 search_filter：All mail/Unread/Starred/Has attachments；Unread 与 onlyUnread 同源，Starred/附件本地过滤已加载行） */
+const searchFilter = ref<'all' | 'unread' | 'starred' | 'attachments'>('all');
+/** 排序：最旧在前（原版 oldest-first，仅本地已加载行重排，不发新请求） */
+const oldestFirst = ref(false);
+/** 筛选面板是否展开（原版 filter 弹出层） */
+const filterOpen = ref(false);
 /** 首屏是否已按「未读优先」加载过（翻页与刷新都不再重排） */
 const preferUnread = ref(true);
 
@@ -873,6 +951,49 @@ const folderUnread = computed(() => {
 
 /** 进入后是否真的按「未读优先」排了序（用于工具栏提示） */
 const unreadFirstActive = computed(() => preferUnread.value && !onlyUnread.value && folderUnread.value > 0);
+
+/** 筛选选项（原版 WorkspaceSearchToolbar.filters 四项） */
+const filterOptions = [
+  { label: '全部邮件', value: 'all' as const },
+  { label: '未读', value: 'unread' as const },
+  { label: '已标星', value: 'starred' as const },
+  { label: '带附件', value: 'attachments' as const },
+];
+
+/** 筛选是否激活（工具栏图标点亮口径，原版 filter-active） */
+const filterActive = computed(() => searchFilter.value !== 'all' || oldestFirst.value);
+
+/** 切换搜索筛选：Unread 走服务端 unreadOnly，其余只重筛已加载缓存（不伪造服务端搜索） */
+function setSearchFilter(value: 'all' | 'unread' | 'starred' | 'attachments'): void {
+  searchFilter.value = value;
+  onlyUnread.value = value === 'unread';
+  mode.value = 'list';
+  activeMessage.value = null;
+  syncError.value = '';
+  void loadCachedMessages();
+}
+
+/** 切换排序：只重排已加载行（原版 oldest-first 从头分页；本地无全量索引，不发新请求冒充全量排序） */
+function toggleOldestFirst(): void {
+  oldestFirst.value = !oldestFirst.value;
+  messages.value = [...messages.value].sort((a, b) => ((a.sentAt ?? 0) - (b.sentAt ?? 0)) * (oldestFirst.value ? 1 : -1));
+}
+
+/** 日期分组行（原版 group-title：Today/Yesterday/This week/Last week/This month/Last month/Earlier） */
+function groupTitleOf(at?: number | null): string {
+  if (!at) return '更早';
+  const d = new Date(at);
+  const now = new Date();
+  const startOfDay = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diffDays = Math.floor((startOfDay(now) - startOfDay(d)) / 86400000);
+  if (diffDays <= 0) return '今天';
+  if (diffDays === 1) return '昨天';
+  if (diffDays < 7) return '本周';
+  if (diffDays < 14) return '上周';
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return '本月';
+  if (diffDays < 62) return '上月';
+  return '更早';
+}
 
 /**
  * 会话归并：把「回复的回复」收进同一会话。
@@ -1307,10 +1428,11 @@ onBeforeUnmount(() => {
 });
 
 /**
- * 切换「只看未读」。
+ * 切换「只看未读」（与 searchFilter=unread 同源）。
  */
 function toggleOnlyUnread(): void {
   onlyUnread.value = !onlyUnread.value;
+  searchFilter.value = onlyUnread.value ? 'unread' : 'all';
   mode.value = 'list';
   activeMessage.value = null;
   syncError.value = '';
@@ -1412,9 +1534,11 @@ function filterLocal(rows: MailboxMessage[]): MailboxMessage[] {
   const kw = keyword.value.trim().toLowerCase();
   return rows.filter(row => {
     if (onlyUnread.value && !row.unread) return false;
+    if (searchFilter.value === 'starred' && !row.flagged) return false;
+    if (searchFilter.value === 'attachments' && !row.hasAttachment) return false;
     if (!kw) return true;
     return [row.subject, row.from, row.to, row.preview].some(value => (value || '').toLowerCase().includes(kw));
-  });
+  }).sort((a, b) => ((a.sentAt ?? 0) - (b.sentAt ?? 0)) * (oldestFirst.value ? 1 : -1));
 }
 
 /**
@@ -1776,6 +1900,12 @@ function clearSelection(): void {
   selectedIds.value = new Set();
 }
 
+/** 全选/取消全选当前已加载行（原版 SelectionCheckBox 三态口径） */
+function toggleSelectAll(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked;
+  selectedIds.value = checked ? new Set(messages.value.map(m => String(m.id))) : new Set();
+}
+
 /** 当前勾选的 id 列表（批量入口统一用它，不依赖行对象） */
 function selectedIdList(): string[] {
   return Array.from(selectedIds.value);
@@ -1976,6 +2106,13 @@ function pickAddress(raw?: string): string {
   const text = (raw || '').trim();
   const matched = text.match(/<([^>]+)>/);
   return (matched ? matched[1] : text).trim();
+}
+
+/** 折叠兄弟的明细行：地址 + 预览（原版折叠头第二行放 preview） */
+function siblingPreviewOf(msg: MailboxMessage): string {
+  const fromText = isEmail.value ? pickAddress(msg.from) : (msg.from || '—');
+  const preview = (msg.preview || '').trim();
+  return preview ? `${fromText} · ${preview}` : fromText;
 }
 
 /** 生成引用正文：只保留文本，HTML 先剥标签 */
@@ -2650,6 +2787,153 @@ function pad(value: number): string {
   color: var(--text-primary);
 }
 
+.mb-toolbar__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--fm-ctl-md);
+  height: var(--fm-ctl-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fm-radius-card);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mb-toolbar__icon:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mb-toolbar__icon.is-active {
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+/* 筛选面板（原版 filters + oldest-first）：紧贴工具栏下方，不推挤列表高度口径 */
+.mb-filter-panel {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px var(--fm-content-inset) 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+
+.mb-filter-panel__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mb-filter-chip {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fm-fs-caption);
+  cursor: pointer;
+}
+
+.mb-filter-chip.is-on {
+  border-color: var(--brand-500);
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-weight: 600;
+}
+
+.mb-filter-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: var(--fm-fs-caption);
+  cursor: pointer;
+}
+
+.mb-filter-panel__note {
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-micro);
+}
+
+/* 批量条（原版 bulk-toolbar 44 = 36+8）：滚动区外展开 */
+.mb-batchbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 4px var(--fm-content-inset);
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+
+.mb-batchbar__all {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--fm-ctl-md);
+  height: var(--fm-ctl-md);
+}
+
+.mb-batchbar__all input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-500);
+}
+
+.mb-batchbar__spacer {
+  flex: 1;
+}
+
+.mb-batchbar__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fm-ctl-md);
+  height: var(--fm-ctl-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fm-radius-card);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mb-batchbar__clear:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+/* 日期分组行（原版 group-row 40） */
+.mb-group-row {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 var(--fm-content-inset);
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-caption);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.mb-row-wrap {
+  display: block;
+}
+
 /* 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位 */
 .mb-folderbar {
   display: flex;
@@ -3174,40 +3458,32 @@ function pad(value: number): string {
   line-height: 22px;
 }
 
-.mb-thread {
+/* 会话手风琴（原版 accordion）：每封一个线程头，展开项透明融入正文卡 */
+.mb-accordion {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 6px;
-  margin-bottom: 8px;
-  padding: 6px 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-fill);
+  margin-bottom: 12px;
 }
 
-.mb-thread-title {
-  color: var(--text-secondary);
-  font-size: 12px;
+.mb-accordion__item {
+  display: block;
 }
 
-.mb-thread-item {
-  padding: 2px 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 12px;
+.mb-thread-head--row {
+  width: 100%;
+  margin-bottom: 0;
+  border: 1px solid var(--border-subtle, #ebeef5);
+  background: var(--bg-container, #fff);
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 
-.mb-thread-item:hover {
-  border-color: var(--border-subtle);
-}
-
-.mb-thread-item.is-on {
-  border-color: var(--brand-500);
-  color: var(--brand-500);
+.mb-accordion__item.is-open .mb-thread-head--row {
+  border-color: transparent;
+  background: transparent;
 }
 
 /* 仅读屏可见：给原生 select 一个可访问名称 */

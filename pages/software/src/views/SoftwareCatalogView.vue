@@ -179,8 +179,14 @@ const versionColumns = computed<ReTableColumn[]>(() => [
 
 function shortSha(sha?: string): string {
   const value = (sha ?? "").trim();
-  if (!value) return "—";
+  if (!value) return "未校验";
   return value.length > 18 ? `${value.slice(0, 18)}…` : value;
+}
+
+function versionIntegrity(row: SwVersion): { text: string; type: "success" | "info" | "warning" } {
+  if (row.downloaded !== 1) return { text: "未下载", type: "info" };
+  const sha = (row.sha256 ?? "").trim();
+  return sha ? { text: "完整", type: "success" } : { text: "待校验", type: "warning" };
 }
 
 async function openVersions(row: SwSoftware) {
@@ -514,9 +520,9 @@ onMounted(() => {
           <span class="sw-dim">共 {{ versions.length }} 个版本，已选 {{ versionSelection.length }} 个</span>
         </div>
         <div v-if="canManage" class="sw-versions-batch">
-          <ReButton size="small" icon="Download" tip="批量下载已选版本" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDownloadVersions">批量下载</ReButton>
-          <ReButton size="small" type="warning" icon="Delete" tip="批量删除已选版本落盘文件" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersionFiles">删文件</ReButton>
-          <ReButton size="small" type="danger" icon="Delete" tip="批量删除已选版本记录" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersions">删记录</ReButton>
+          <ReButton size="small" icon="Download" tip="批量下载已选版本" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDownloadVersions">批量下载{{ versionSelection.length ? `（${versionSelection.length}）` : "" }}</ReButton>
+          <ReButton size="small" type="warning" icon="Delete" tip="批量删除已选版本落盘文件" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersionFiles">删文件{{ versionSelection.length ? `（${versionSelection.length}）` : "" }}</ReButton>
+          <ReButton size="small" type="danger" icon="Delete" tip="批量删除已选版本记录" show-text :disabled="!versionSelection.length || versionBusy" @click="batchDeleteVersions">删记录{{ versionSelection.length ? `（${versionSelection.length}）` : "" }}</ReButton>
         </div>
       </div>
       <div v-if="versionsLoading" class="sw-empty">正在加载版本…</div>
@@ -539,7 +545,7 @@ onMounted(() => {
         <template #col-sizeBytes="{ row }">{{ formatBytes((row as unknown as SwVersion).sizeBytes) }}</template>
         <template #col-sha256="{ row }"><span :title="(row as unknown as SwVersion).sha256 || ''">{{ shortSha((row as unknown as SwVersion).sha256) }}</span></template>
         <template #col-downloaded="{ row }">
-          <ReTag size="small" :type="(row as unknown as SwVersion).downloaded === 1 ? 'success' : 'info'">{{ (row as unknown as SwVersion).downloaded === 1 ? "已备份" : "未下载" }}</ReTag>
+          <ReTag size="small" :type="versionIntegrity(row as unknown as SwVersion).type">{{ versionIntegrity(row as unknown as SwVersion).text }}</ReTag>
         </template>
         <template #col-actions="{ row }">
           <div class="sw-versions-ops">

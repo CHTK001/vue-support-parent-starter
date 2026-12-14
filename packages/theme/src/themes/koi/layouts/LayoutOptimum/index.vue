@@ -61,7 +61,14 @@
             </div>
           </div>
           <!-- 工具栏 -->
-          <ReToolbar @widthChange="handleToolbarWidthChange"></ReToolbar>
+          <ReToolbar @widthChange="handleToolbarWidthChange">
+            <template #header-extra>
+              <slot name="header-extra"></slot>
+            </template>
+            <template v-if="$slots['user-menu-extra']" #user-menu-extra>
+              <slot name="user-menu-extra"></slot>
+            </template>
+          </ReToolbar>
         </div>
       </el-header>
       <!-- 路由页面 -->

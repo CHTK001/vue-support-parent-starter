@@ -25,6 +25,7 @@
       title="邮箱管理"
       icon="Message"
       storage-key="fmail.layout.v1"
+      v-model:show-sidebar="sidebarVisible"
       :sidebar-width="230"
       :min-width="200"
       :max-width="340"
@@ -72,6 +73,13 @@
           >
             <ReIcon :name="account ? 'EditPen' : 'Plus'" :size="16" />
             <span>{{ account ? '写信' : '添加账号' }}</span>
+          </button>
+          <!-- 统一区（原版 ALL ACCOUNTS / All Inboxes）：后端暂无跨账号聚合接口，置灰提示不造假数据 -->
+          <div class="fmail-side__overline fmail-side__overline--plain">全部账号</div>
+          <button type="button" class="fmail-folder is-off" disabled title="统一收件箱后端未接入">
+            <ReIcon name="Message" :size="18" class="fmail-folder__icon is-inbox" />
+            <span class="fmail-folder__name">统一收件箱</span>
+            <span class="fmail-folder__off">未接入</span>
           </button>
           <!-- Flectar 侧栏分组标题：小号 overline + 添加账号动作（原版 ACCOUNTS 组标签 has-action） -->
           <div class="fmail-side__overline">
@@ -161,6 +169,8 @@
         :account="account"
         :folder="activeFolder"
         :compose-request="composeRequest"
+        :sidebar-collapsed="!sidebarVisible"
+        @toggle-sidebar="sidebarVisible = !sidebarVisible"
         @unread="onUnread"
         @folders="onFolders"
         @folder-change="activeFolder = $event"
@@ -240,6 +250,8 @@ const account = ref<SysAccount | null>(null);
 const activeFolder = ref('');
 /** 侧栏主按钮触发写信的请求序号（每次点击 +1，工作台 watch 后进入写信） */
 const composeRequest = ref(0);
+/** 侧栏是否显示（工具栏 leading 折叠/展开，原版 mail_sidebar_collapsed） */
+const sidebarVisible = ref(true);
 /** 当前账号的文件夹 */
 const folders = ref<MailboxFolder[]>([]);
 /** 搜索词 */
@@ -801,6 +813,17 @@ watch(
   background: var(--brand-50);
   color: var(--brand-600);
   font-weight: 600;
+}
+
+.fmail-folder.is-off {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fmail-folder__off {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-micro);
 }
 
 .fmail-folder__icon {

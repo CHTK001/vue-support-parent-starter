@@ -25,5 +25,6 @@ export { default as ProfitSharingView } from "./views/ProfitSharingView.vue";
 export { default as OrderPartitionConfigView } from "./views/OrderPartitionConfigView.vue";
 export { default as OpsDashboardView } from "./views/OpsDashboardView.vue";
 export { default as StatConfigView } from "./views/StatConfigView.vue";
+export { default as MembersView } from "./views/MembersView.vue";
 
 export * from "./api/paymentApi";

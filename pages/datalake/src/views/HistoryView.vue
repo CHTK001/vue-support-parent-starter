@@ -120,6 +120,9 @@ function syncFiltersToUrl(): void {
   setOrDelete("seqFrom", seqFrom.value == null ? "" : String(seqFrom.value));
   setOrDelete("seqTo", seqTo.value == null ? "" : String(seqTo.value));
   setOrDelete("pageNum", pageNum.value > 1 ? String(pageNum.value) : "");
+  // pageSize 必须同步进 URL：宿主按 fullPath 重挂载页面组件时组件内状态会丢失，
+  // 只带 pageNum 不带 pageSize 会以默认 20 请求第 2 页（总数更小时即「第 2 / 1 页」空表）。
+  setOrDelete("pageSize", pageSize.value !== 20 ? String(pageSize.value) : "");
   void router.replace({ query }).catch(() => {});
 }
 
@@ -134,6 +137,8 @@ function restoreFiltersFromUrl(): void {
   seqTo.value = queryNumber(route.query.seqTo);
   const pn = queryNumber(route.query.pageNum);
   if (pn != null && pn >= 1) pageNum.value = pn;
+  const ps = queryNumber(route.query.pageSize);
+  if (ps != null && [10, 20, 50].includes(ps)) pageSize.value = ps;
 }
 
 watch(() => route.query, () => restoreFiltersFromUrl());
@@ -154,6 +159,16 @@ async function loadPage(): Promise<void> {
   pageTotalPages.value = page.totalPages;
   pageNum.value = page.pageNum;
   pageSize.value = page.pageSize;
+  // 越界页（如旧链接带 pageNum=2 但总数只够 1 页）自动收敛到最后一页，避免空页冒充「该区间无事件」
+  if (page.total > 0 && page.pageNum > page.totalPages) {
+    pageNum.value = page.totalPages;
+    const last = await api.deltaRangePage({ ...rangeParams(), pageNum: page.totalPages, pageSize: page.pageSize });
+    rows.value = last.rows;
+    pageTotal.value = last.total;
+    pageTotalPages.value = last.totalPages;
+    pageNum.value = last.pageNum;
+    pageSize.value = last.pageSize;
+  }
 }
 
 async function query(resetPage = true): Promise<void> {

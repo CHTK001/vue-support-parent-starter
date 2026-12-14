@@ -29,11 +29,12 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 <template>
   <div class="pdg">
     <div class="pdg-head">
-      <div class="pdg-head__main">
-        <b class="pdg-big pf-mono">{{ model.gpuPercent == null ? "—" : fmt1(clampPct(model.gpuPercent)) }}<small v-if="model.gpuPercent != null">%</small></b>
-        <span class="pdg-sub">{{ model.gpuText?.trim() || "显示适配器型号未采集" }}</span>
-      </div>
-      <span class="pdg-head__meta">GPU 占用</span>
+      <span class="pdg-title">GPU</span>
+      <span class="pdg-model">GPU 占用</span>
+    </div>
+    <div class="pdg-bigrow">
+      <b class="pdg-big pf-mono">{{ model.gpuPercent == null ? "—" : fmt1(clampPct(model.gpuPercent)) }}<small v-if="model.gpuPercent != null">%</small></b>
+      <span class="pdg-sub">{{ model.gpuText?.trim() || "显示适配器型号未采集" }}</span>
     </div>
 
     <div class="pdg-note">
@@ -67,8 +68,10 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
 .pdg { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
-.pdg-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.pdg-head__main { display: flex; flex-direction: column; gap: 2px; }
+.pdg-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; }
+.pdg-title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
+.pdg-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+.pdg-bigrow { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .pdg-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdg-big small { margin-left: 4px; font-size: var(--font-size-title); color: var(--text-secondary); }
 .pdg-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }

@@ -793,6 +793,7 @@ function closeTab(tab: ReLayoutTab): void {
   box-sizing: border-box;
   width: auto;
   height: 24px;
+  min-width: 0;
   /* 与 Winc outline band 同一行：面板顶部留 4，band 左右各留 8，
      箭头中心距面板 8+10=18、标题距面板 8+20=28，与首层数据行箭头/图标列同一竖线。 */
   margin: 4px 8px 0;
@@ -800,6 +801,7 @@ function closeTab(tab: ReLayoutTab): void {
   color: var(--ws-text-muted, var(--text-secondary));
   font-size: 12px;
   text-align: left;
+  white-space: nowrap;
   background: transparent;
   border: 0;
   border-radius: 6px;
@@ -829,10 +831,10 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__panel-title {
-  flex: 1;
+  /* 标题与数据同一行：不收缩、不换行，截断靠 ellipsis；
+     起点距面板左缘 28（行留白 8 + TITLE 20），箭头绝对定位不占位 */
+  flex: 0 1 auto;
   min-width: 0;
-  /* 标题起点距面板左缘 28（行留白 8 + TITLE 20）：按钮内边距已为 0，
-     箭头绝对定位不占位，标题用 padding-left 落到同一列 */
   padding-left: 20px;
   overflow: hidden;
   text-overflow: ellipsis;

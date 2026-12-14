@@ -6,10 +6,14 @@
       <!-- 面包屑（app.yaml other.toolbar.breadcrumb 控制） -->
       <ReBreadCrumb v-if="showBreadCrumb && isToolbarVisible('breadcrumb')" class="<md:hidden"></ReBreadCrumb>
     </div>
-    <!-- 工具栏（#header-extra 用于注入顶部操作入口，如大屏按钮） -->
+    <!-- 工具栏（#header-extra 用于注入顶部操作入口，如大屏按钮；
+         #user-menu-extra 用于注入账户菜单扩展，如签到/打卡快捷入口） -->
     <ReToolbar>
       <template #header-extra>
         <slot name="header-extra"></slot>
+      </template>
+      <template v-if="$slots['user-menu-extra']" #user-menu-extra>
+        <slot name="user-menu-extra"></slot>
       </template>
     </ReToolbar>
   </div>

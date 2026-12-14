@@ -33,7 +33,7 @@ import { computed, onMounted, ref, useAttrs, watch } from "vue";
 import { ElSelect, ElOption, ElCheckbox, ElTooltip } from "element-plus";
 import { getApiHttp, useDataSource, type ReDataSource } from "@repo/core";
 import type { ReOption, ReSelectCacheStorage, ReSelectLayout, ReSelectLoader, ReSelectSize } from "./types";
-import { debounce, createStorage, browserLocalStorage, browserSessionStorage, yieldToMain, type StorageWrapper } from "@repo/utils";
+import { debounce, createStorage, browserLocalStorage, browserSessionStorage, loadFieldHistory, rememberFieldHistory, removeFieldHistory, clearFieldHistory, yieldToMain, type StorageWrapper } from "@repo/utils";
 import { getStorageKey } from "@repo/config";
 import "../shared/modern-vars.css";
 import CardDropdownLayout from "./layouts/CardDropdown.vue";
@@ -148,6 +148,22 @@ const props = withDefaults(
     compact?: boolean;
     /** 卡片多选时：是否显示全选 / 反选（默认 false） */
     bulkActions?: boolean;
+    /**
+     * 「最近」历史（默认开启）：选中过的 id 记进本机存储，下拉首部显示为可重选的历史行。
+     *
+     * <p>定位 key 的口径（无则不启用，绝不猜测）：historyKey 显式传 > attrs.name > attrs.id。
+     * 定位不到时历史区不渲染、选中也不落盘。只存 value（id），不存 label——
+     * label 随数据源变化会过期，重开下拉时按当前选项回显 label。</p>
+     *
+     * <p>多选时每次新增一个值记一条；全选不批量记（全选语义是「全部」，不是「最近用过」）。</p>
+     */
+    history?: boolean;
+    /** 历史存储的业务 key（与其它字段区分；缺省回落 name/id attrs） */
+    historyKey?: string;
+    /** 历史保留条数（默认 8） */
+    historyLimit?: number;
+    /** 历史区标题（默认「最近」） */
+    historyLabel?: string;
   }>(),
   {
     data: undefined,
@@ -183,6 +199,10 @@ const props = withDefaults(
     preset: undefined,
     compact: undefined,
     bulkActions: false,
+    history: true,
+    historyKey: "",
+    historyLimit: 8,
+    historyLabel: "最近",
   },
 );
 

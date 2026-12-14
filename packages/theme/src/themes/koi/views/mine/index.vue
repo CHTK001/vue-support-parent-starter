@@ -513,6 +513,22 @@
                 </template>
               </div>
             </el-tab-pane>
+
+            <!-- 扩展页签：页面包经 registerProfileTabExtensions 登记，懒加载内容组件 -->
+            <el-tab-pane
+              v-for="ext in profileTabs"
+              :key="ext.id"
+              :name="`ext:${ext.id}`"
+            >
+              <template #label>
+                <span class="flex items-center gap-4px">
+                  <el-icon v-if="ext.icon" :size="15"><component :is="ext.icon" /></el-icon>
+                  <span>{{ ext.label }}</span>
+                  <span v-if="ext.badge != null && ext.badge !== ''" class="mine-ext-badge">{{ ext.badge }}</span>
+                </span>
+              </template>
+              <component :is="ext.component" />
+            </el-tab-pane>
           </el-tabs>
         </el-card>
       </el-col>
@@ -523,9 +539,10 @@
 
 <script setup lang="ts" name="minePage">
 // @ts-nocheck
-import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent } from "vue";
+import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent, markRaw } from "vue";
 import { UserFilled, User, Iphone, Message, Collection, Lock, Key, Picture, PictureFilled, Document, MagicStick, Star } from "@element-plus/icons-vue";
-import { msgError, msgSuccess, msgBox } from "@repo/core";
+import { msgError, msgSuccess, msgBox, useProfileTabExtensions } from "@repo/core";
+import { useRoute } from "vue-router";
 import type { VerifyCodeSentResult } from "@repo/core";
 import { getUserInfo, getAccessToken, normalizeUrl, resolveUserDisplayInfo, Http, sha256Hex } from "@repo/utils";
 import { getConfig } from "@repo/config";
@@ -626,6 +643,39 @@ const mine = ref({
 
 /** el-card 标签选择 name */
 const activeName = ref("first");
+
+/**
+ * 扩展页签：页面包经 registerProfileTabExtensions 登记（签到/打卡等）。
+ * loader 是动态 import，模板渲染时包装成 defineAsyncComponent 并缓存，避免重复加载；
+ * 排序与启停由 core 注册表统一口径。
+ */
+const route = useRoute();
+const registeredProfileTabs = useProfileTabExtensions();
+const profileTabCache = new Map<string, ReturnType<typeof defineAsyncComponent>>();
+const profileTabs = computed(() =>
+  registeredProfileTabs.value.map((ext) => {
+    let comp = profileTabCache.get(ext.id);
+    if (!comp) {
+      comp = defineAsyncComponent(() =>
+        ext.loader().then((m: any) => markRaw(m?.default ?? m)),
+      );
+      profileTabCache.set(ext.id, comp);
+    }
+    return { ...ext, component: comp };
+  }),
+);
+
+/** 菜单快捷入口的 tab 参数跳过来时定位到对应扩展页签（无参数或未登记则保持默认页签） */
+watch(
+  () => route.query.tab,
+  (tab) => {
+    const id = Array.isArray(tab) ? tab[0] : tab;
+    if (typeof id === "string" && id && profileTabs.value.some((e) => e.id === id)) {
+      activeName.value = `ext:${id}`;
+    }
+  },
+  { immediate: true },
+);
 
 /** 能力开关：进入系统时由 /v2/setting/default 下发（sys_setting_code = other.xxx.enable），默认开启 */
 const frameEnabled = computed(() => getConfig()?.other?.avatarFrame?.enable ?? true);
@@ -1430,6 +1480,18 @@ onMounted(async () => {
 </script>
 
 <style scoped lang="scss">
+/* 扩展页签角标：与顶栏菜单计数徽标同款灰底 */
+.mine-ext-badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 /* 页面壳高度：外层卡片至少补足内容区可视高度（el-main 内容高减去上下各 10px 外边距），
    页面内容更高时继续随内容增长，由 el-main 滚动，不固定高度、不裁切。
    卡片 body 的 flex 列布局由 :body-style 提供，下面的 flex 链才能把高度传给右侧页签卡片。 */

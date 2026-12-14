@@ -36,7 +36,7 @@
 - ~~私钥保存状态追踪、未保存清除防误点、生成注释控制字符拦截、SSH 配置导入与重复跳转编辑~~（2026-12-14，证据：save-state 12/12 + 九段复跑全绿，报告《SSH密钥生成器》）
 - ~~键盘全遍历与读屏播报专项审计~~（2026-12-14，证据：a11y-theme 9/9，生成页 26 个落点、配置页 30 个落点，报告《SSH密钥生成器》）
 - ~~宿主明暗主题按钮单独逐点切换验收~~（2026-12-14，证据：a11y-theme `theme-toggle-flips-tokens`/`theme-toggle-restores`，`--bg-page` 由 `#f6f7fb` 切为 `#0f1117` 后还原，报告《SSH密钥生成器》）
-- ~~删除全部外网链接并集成到 `@pages/server` 自动开启~~（2026-12-14，证据：生成器源码 `https?://` 与 `_blank` 均为 0，server 路由含 `/generator/ssh` 叶子且 monitor 无重复注册，完整矩阵 131/131，报告《SSH密钥生成器》）
+- ~~删除全部外网链接并集成到 `@pages/server` 自动开启~~（2026-12-14，证据：生成器源码 `https?://` 与 `_blank` 均为 0，server 路由含 `/generator/ssh` 叶子且 monitor 无重复注册，完整矩阵 135/135，报告《SSH密钥生成器》）
 
 ## 5. 任务：进行中
 
@@ -51,4 +51,4 @@
 - 关键类/入口：`GeneratorCatalogView.vue`（四页签）、`KeyGeneratorForm.vue`（生成与偏好）、`KeyPairDisplay.vue`（结果与保存状态）、`CommandGenerator.vue`（本机命令）、`SSHConfigBuilder.vue` + `stores/sshConfigStore.ts`（配置与导入）、`core/ssh/*`（加密核心）。
 - 当前有效口径：私钥与口令永不落盘，只存算法/注释等非密钥偏好与 SSH 主机元数据；拷贝/下载成功才标记私钥已保存，未保存清除必须二次确认；验收走构建产物托管（8796）+ 真实 Chrome CDP，Obscura 不支持 WebCrypto 生成，不得冒充通过；9333 已被 Obscura 占用时改用干净端口并校验真实 Chrome 签名。
 - 易踩坑：页签状态只存组件本地 `mode`、深链只认首次 `query.mode`，回写 query 会被宿主 fullPath 重建冲掉；`IdentityFile` 路径只禁空格/控制字符，不禁斜杠；ReInput 的 `id` 落在根容器，label/探针定位必须用 `id`（包内无 `input-id` prop，勿误用）。
-- 最近一次大任务结论：2026-12-14 保存状态与导入增强收口（122/122），同日补键盘全遍历与明暗主题真实切换专项 9/9，合计 131/131，报告《SSH密钥生成器》。
+- 最近一次大任务结论：2026-12-14 保存状态与导入增强收口（122/122），同日补键盘全遍历与明暗主题真实切换专项 9/9，并完成 monitor 壳内登录后菜单点验 10/10，合计 135/135（guide-docs 已并入 extra 无外链断言），报告《SSH密钥生成器》。

@@ -60,11 +60,13 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 
 <template>
   <div class="pdc">
+    <!-- Argus perf_head：标题（pageTitleSize=26）在左、型号在同一基线右侧 -->
     <div class="pdc-head">
-      <div class="pdc-head__main">
-        <b class="pdc-big pf-mono">{{ model.cpuUsage == null ? "—" : fmt1(clampPct(model.cpuUsage)) }}<small>%</small></b>
-        <span class="pdc-sub">{{ cpuName?.trim() || "处理器型号未采集" }}</span>
-      </div>
+      <span class="pdc-title">CPU</span>
+      <span class="pdc-model">{{ cpuName?.trim() || "处理器型号未采集" }}</span>
+    </div>
+    <div class="pdc-bigrow">
+      <b class="pdc-big pf-mono">{{ model.cpuUsage == null ? "—" : fmt1(clampPct(model.cpuUsage)) }}<small>%</small></b>
       <span class="pdc-head__meta">
         {{ model.cpuCores ? `${model.cpuCores} 个逻辑处理器` : "核数未采集" }}
         <template v-if="model.cpuFreqMhz != null"> · {{ fmtFreq(model.cpuFreqMhz) }}</template>
@@ -79,47 +81,58 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
         :categories="catsOf(model.cpuHist.length)"
         :series="[{ name: 'CPU', data: model.cpuHist }]"
         :theme="chartTheme"
-        height="180px"
+        height="168px"
         :engine-selector="false"
       />
       <p v-else class="pdc-empty">采样中，至少需要两个数据点才显示曲线</p>
     </div>
 
-    <section class="pdc-block">
-      <header class="pdc-block__head">
-        <ReIcon name="Grid" :size="14" /><strong>每个逻辑核的占用</strong>
-        <span v-if="cores.length" class="pdc-block__hint">最高 {{ fmt1(Math.max(...cores.map(c => c.pct))) }}%</span>
-      </header>
-      <div v-if="cores.length" class="pdc-cores" role="img" :aria-label="`每核占用：共 ${cores.length} 核`">
-        <div v-for="c in cores" :key="c.idx" class="pdc-core" :title="`核 ${c.idx}：${fmt1(c.pct)}%`">
-          <i :style="{ height: Math.max(3, c.pct) + '%' }" />
-          <span class="pdc-core__idx">{{ c.idx }}</span>
+    <!-- Argus perf_stats：figures 与 specs 并排（gap 28），窄时上下堆叠（gap 20） -->
+    <div class="pdc-layout">
+      <section class="pdc-block pdc-block--figures">
+        <header class="pdc-block__head">
+          <strong>每个逻辑核的占用</strong>
+          <span v-if="cores.length" class="pdc-block__hint">最高 {{ fmt1(Math.max(...cores.map(c => c.pct))) }}%</span>
+        </header>
+        <div v-if="cores.length" class="pdc-cores" role="img" :aria-label="`每核占用：共 ${cores.length} 核`">
+          <div v-for="c in cores" :key="c.idx" class="pdc-core" :title="`核 ${c.idx}：${fmt1(c.pct)}%`">
+            <i :style="{ height: Math.max(3, c.pct) + '%' }" />
+            <span class="pdc-core__idx">{{ c.idx }}</span>
+          </div>
         </div>
-      </div>
-      <p v-else class="pdc-empty pdc-empty--inline">每核占用：通道未提供（该主机的采集通道只回传整机均值）</p>
-    </section>
+        <p v-else class="pdc-empty pdc-empty--inline">每核占用：通道未提供（该主机的采集通道只回传整机均值）</p>
+      </section>
 
-    <section class="pdc-block">
-      <header class="pdc-block__head"><ReIcon name="Cpu" :size="14" /><strong>处理器信息</strong></header>
-      <dl class="pdc-specs">
-        <div v-for="s in specs" :key="s.label">
-          <dt>{{ s.label }}</dt>
-          <dd :class="{ 'is-dim': s.value === '通道未提供' }">{{ s.value }}</dd>
-        </div>
-      </dl>
-    </section>
+      <section class="pdc-block pdc-block--specs">
+        <header class="pdc-block__head"><strong>处理器信息</strong></header>
+        <dl class="pdc-specs">
+          <div v-for="s in specs" :key="s.label">
+            <dt>{{ s.label }}</dt>
+            <dd :class="{ 'is-dim': s.value === '通道未提供' }">{{ s.value }}</dd>
+          </div>
+        </dl>
+      </section>
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
 .pdc { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
-.pdc-head { display: flex; align-items: flex-end; gap: var(--space-3); flex-wrap: wrap; }
-.pdc-head__main { display: flex; flex-direction: column; gap: 2px; }
+.pdc-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; margin-bottom: 0; }
+.pdc-title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
+.pdc-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+.pdc-bigrow { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
 .pdc-big { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdc-big small { margin-left: 4px; font-size: var(--font-size-title); color: var(--text-secondary); }
-.pdc-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
-.pdc-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
+.pdc-head__meta { font-size: var(--font-size-caption); color: var(--text-tertiary); white-space: nowrap; }
+.pdc-layout { display: flex; gap: 28px; align-items: flex-start; }
+.pdc-layout .pdc-block--figures { flex: 1 1 0; min-width: 0; }
+.pdc-layout .pdc-block--specs { flex: 1 1 0; min-width: 0; }
+@media (max-width: 900px) {
+  .pdc-layout { flex-direction: column; gap: 20px; }
+  .pdc-layout .pdc-block--figures, .pdc-layout .pdc-block--specs { width: 100%; }
+}
 .pdc-chart {
   flex: none;
   min-height: 180px;

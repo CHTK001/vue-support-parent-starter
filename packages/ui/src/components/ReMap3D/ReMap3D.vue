@@ -10,6 +10,14 @@
         </div>
 
         <div class="map3d-controls">
+          <!-- 维度切换（2D/3D 内部切换）：常驻分段，切到 2D 时引擎同步降为平面视角 -->
+          <ReSegmented
+            v-model="selectedDimension"
+            class="dimension-select"
+            :options="dimensionOptions"
+            size="small"
+            aria-label="地图维度"
+          />
           <!-- 引擎切换：开关统一 ReSegmented，变化只同步选中态，真正的初始化在 watch -->
           <ReSegmented
             v-model="selectedEngine"
@@ -109,7 +117,7 @@
     <div v-if="showFooter" class="map3d-footer">
       <span class="map3d-info">
         <ReIcon name="InfoFilled" />
-        {{ pins.length }} 个标记
+        {{ normalizedPins.length }} 个标记
       </span>
       <span class="map3d-stat">
         <ReIcon name="Monitor" />
@@ -146,8 +154,9 @@ import ReTag from "../ReTag";
 import ReCard from "../ReCard";
 import ReIcon from "../ReIcon";
 import ReThree from "../ReThree";
-import { MAP_PIN_TOKEN_MAP, MAP_STYLES, resolveTokenColor } from "./mapStyles";
-import type { MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation } from "./types";
+import { MAP_PIN_TOKEN_MAP, MAP_STYLES, buildGaodeStyle, buildGoogleStyle, buildTiandituStyle, resolveTokenColor } from "./mapStyles";
+import { fromWgs84, normalizeCoordType, toWgs84 } from "./coord";
+import type { CoordPoint, CoordType, MapDimension, MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation } from "./types";
 
 defineOptions({ name: "ReMap3D" });
 
@@ -175,6 +184,21 @@ const props = withDefaults(
     mapStyleUrl?: string;
     /** Google3D 瓦片根地址覆盖（代理/镜像场景由宿主提供，缺省走官方端点）。 */
     googleTilesetUrl?: string;
+    /**
+     * 天地图 tk（仅 tianditu 底图使用）。必须由宿主注入，缺失时切到天地图给出
+     * 「未配置」错误态；组件不内置任何 tk。另有 mapStyleUrl 覆盖优先级更高。
+     */
+    tiandituKey?: string;
+    /**
+     * 组件级默认坐标系（wgs84/gcj02/bd09/webmercator，含别名）。
+     * pins/location 自带 coordType 时以单点为准；组件内统一转 WGS84 后渲染。
+     */
+    coordType?: CoordType | string;
+    /**
+     * 初始维度（2d 平面 / 3d 立体）。维度分段在头部常驻，切换会同步到引擎：
+     * maplibre 切 pitch/terrain/建筑，google3d 切 SceneMode，mars3d 忽略（恒 3D 球体）。
+     */
+    dimension?: MapDimension;
   }>(),
   {
     engine: "mars3d",
@@ -191,6 +215,9 @@ const props = withDefaults(
     autoResetOnResize: true,
     mapStyleUrl: undefined,
     googleTilesetUrl: undefined,
+    tiandituKey: "",
+    coordType: "wgs84",
+    dimension: undefined,
   },
 );
 
@@ -200,6 +227,8 @@ const emit = defineEmits<{
   (e: "ready"): void;
   (e: "load-error", error: Error): void;
   (e: "update:engine", engine: MapEngine): void;
+  (e: "update:dimension", dimension: MapDimension): void;
+  (e: "dimension-change", dimension: MapDimension): void;
 }>();
 
 const engineOptions = [
@@ -216,10 +245,53 @@ const mapStyleOptions = [
   { label: "街道", value: "streets" },
   { label: "卫星", value: "satellite" },
   { label: "暗黑", value: "dark" },
+  { label: "天地图", value: "tianditu" },
+  { label: "高德", value: "gaode" },
+  { label: "Google", value: "google" },
+];
+const dimensionOptions = [
+  { label: "2D", value: "2d" },
+  { label: "3D", value: "3d" },
 ];
 
 const selectedEngine = ref<MapEngine>(props.engine);
 const currentEngine = computed<MapEngine>(() => selectedEngine.value);
+
+// 组件级默认坐标系（每点 coordType 优先；非法字面量归一化时 warn 一次）
+const defaultCoordType = computed<CoordType>(() => normalizeCoordType(props.coordType));
+
+/**
+ * 维度状态：prop 优先，未传时按引擎缺省（maplibre/google3d → 3d，mars3d 恒 3d）。
+ * 内部切换通过 selectedDimension 驱动，外部 prop 变化再同步回来。
+ */
+function defaultDimensionFor(engine: MapEngine): MapDimension {
+  return engine === "mars3d" ? "3d" : "3d";
+}
+const selectedDimension = ref<MapDimension>(props.dimension ?? defaultDimensionFor(props.engine));
+const currentDimension = computed<MapDimension>(() => selectedDimension.value);
+
+/** 坐标规一化：任意声明系 → WGS84 经纬度（所有引擎入口先过这里）。 */
+function toWgs84Point(point: CoordPoint): { lng: number; lat: number } {
+  return toWgs84(point, defaultCoordType.value);
+}
+
+/** 标记规一化列表（WGS84 + 回填 wgs84 供点击事件直接取用）。 */
+const normalizedPins = computed<ReMap3DPin[]>(() =>
+  props.pins.map((pin) => {
+    const wgs = toWgs84Point(pin);
+    return { ...pin, lng: wgs.lng, lat: wgs.lat, wgs84: { lng: wgs.lng, lat: wgs.lat } };
+  }),
+);
+
+/** 视点规一化（无视点时回落首个标记）。 */
+const normalizedLocation = computed<ReMap3DLocation | undefined>(() => {
+  if (props.location) {
+    const wgs = toWgs84Point(props.location);
+    return { ...props.location, lng: wgs.lng, lat: wgs.lat };
+  }
+  const first = normalizedPins.value[0];
+  return first ? { lat: first.lat, lng: first.lng, zoom: 12 } : undefined;
+});
 const isReady = ref(false);
 const isLoading = ref(false);
 const isRetrying = ref(false);
@@ -271,8 +343,9 @@ const titleText = computed(() =>
 const geBodyHeight = computed(() => (typeof props.height === "number" ? `${props.height}px` : props.height));
 
 const focalCoords = computed(() => {
-  if (props.location) return `${props.location.lat.toFixed(2)}, ${props.location.lng.toFixed(2)}`;
-  const p = props.pins[0];
+  const loc = normalizedLocation.value;
+  if (loc) return `${loc.lat.toFixed(2)}, ${loc.lng.toFixed(2)}`;
+  const p = normalizedPins.value[0];
   return p ? `${p.lat.toFixed(2)}, ${p.lng.toFixed(2)}` : "—";
 });
 
@@ -415,8 +488,16 @@ watch(
 );
 
 watch(
+  () => props.tiandituKey,
+  () => {
+    if (currentEngine.value === "maplibre" && viewStyle.value === "tianditu" && loadError.value) void initEngine("maplibre");
+  },
+);
+
+watch(
   () => props.pins,
-  (pins) => {
+  () => {
+    const pins = normalizedPins.value;
     if (currentEngine.value === "maplibre" && mapLibreMap) void syncMapLibrePins(pins);
     if (currentEngine.value === "google3d" && cesiumViewer) void syncCesiumPins(pins);
     if (currentEngine.value === "mars3d") marsEpoch.value += 1;
@@ -431,6 +512,19 @@ watch(
   },
   { deep: true },
 );
+
+watch(
+  () => props.dimension,
+  (next) => {
+    if (next && next !== selectedDimension.value) selectedDimension.value = next;
+  },
+);
+
+watch(selectedDimension, (next) => {
+  emit("update:dimension", next);
+  emit("dimension-change", next);
+  applyDimension(next);
+});
 
 watch(viewStyle, () => {
   if (currentEngine.value === "maplibre") void initEngine("maplibre");
@@ -575,7 +669,7 @@ function renderMars3D(tctx: ReThreeContext) {
   grp.add(pinGrp);
   pinGroup.value = pinGrp;
 
-  for (const pin of props.pins) {
+  for (const pin of normalizedPins.value) {
     const pos = latLonToVec3(pin.lat, pin.lng, R);
     const col = new THREE.Color(pinColorCss(pin));
 
@@ -714,7 +808,7 @@ function toggleMarsAdvanced() {
 }
 
 function flyToFirstPin() {
-  const pin = props.pins[0];
+  const pin = normalizedPins.value[0];
   if (!pin) return;
   flyTo({ lat: pin.lat, lng: pin.lng });
   ElMessage.success(`已飞向 ${pin.name}`);
@@ -722,13 +816,33 @@ function flyToFirstPin() {
 
 // ========== MapLibre（矢量地图：地形 + 3D 建筑，免 Key） ==========
 function getMapCenter(): [number, number] {
-  if (props.location) return [props.location.lng, props.location.lat];
-  const first = props.pins[0];
+  const loc = normalizedLocation.value;
+  if (loc) return [loc.lng, loc.lat];
+  const first = normalizedPins.value[0];
   if (first) return [first.lng, first.lat];
   return [105, 35];
 }
 
-function getMapStyleUrl(): string | import("maplibre-gl").StyleSpecification {
+/**
+ * 当前底图的坐标系（底图瓦片所在系）：
+ * - gaode 底图是 GCJ02 网格，内部 WGS84 标记/视点须转 GCJ02 才能对齐；
+ * - tianditu（CGCS2000 ≈ WGS84）与 google/streets/satellite/dark 均为 WGS84 直连。
+ * 无单独底图坐标系时返回 wgs84。
+ */
+function basemapCoordType(): "wgs84" | "gcj02" {
+  if (props.mapStyleUrl?.trim()) return "wgs84";
+  return viewStyle.value === "gaode" ? "gcj02" : "wgs84";
+}
+
+/** 把内部 WGS84 坐标投影到当前底图坐标系（高德底图时 WGS84 → GCJ02）。 */
+function toBasemapPoint(point: { lng: number; lat: number }): [number, number] {
+  const target = basemapCoordType();
+  if (target === "wgs84") return [point.lng, point.lat];
+  const converted = fromWgs84(point, target);
+  return [converted.lng, converted.lat];
+}
+
+function getMapStyleUrl(): string | import("maplibre-gl").StyleSpecification | null {
   const custom = props.mapStyleUrl?.trim();
   if (custom) return custom;
   if (viewStyle.value === "satellite") {
@@ -746,6 +860,17 @@ function getMapStyleUrl(): string | import("maplibre-gl").StyleSpecification {
       layers: [{ id: "satellite", type: "raster", source: "satellite" }],
     } as import("maplibre-gl").StyleSpecification;
   }
+  if (viewStyle.value === "tianditu") {
+    const style = buildTiandituStyle(props.tiandituKey);
+    // 缺 tk 时返回 null，由 initMapLibre 走明确错误态，不拼假 URL
+    return style ? (style as import("maplibre-gl").StyleSpecification) : null;
+  }
+  if (viewStyle.value === "gaode") {
+    return buildGaodeStyle() as import("maplibre-gl").StyleSpecification;
+  }
+  if (viewStyle.value === "google") {
+    return buildGoogleStyle() as import("maplibre-gl").StyleSpecification;
+  }
   return MAP_STYLES[viewStyle.value].url;
 }
 
@@ -755,21 +880,39 @@ async function initMapLibre(seq: number) {
     setLoadError("地图容器未就绪", "MapLibre 容器尚未挂载，请稍后重试。", new Error("MapLibre 容器未挂载"));
     return;
   }
+  // 天地图缺 tk 时不建图：给出可操作的未配置态（与 Google3D 无 Key 同口径）
+  if (viewStyle.value === "tianditu" && !props.mapStyleUrl?.trim() && !props.tiandituKey?.trim()) {
+    setLoadError(
+      "天地图未配置密钥",
+      "请由宿主通过 tianditu-key prop 注入天地图 tk（在 tianditu.gov.cn 申请）；组件不会内置任何 tk，也不会用假瓦片冒充。",
+      new Error("天地图 tk 未配置（tiandituKey 为空）"),
+    );
+    return;
+  }
   try {
     const maplibreGL = await import("maplibre-gl");
     await import("maplibre-gl/dist/maplibre-gl.css");
     if (disposed || seq !== engineSeq || currentEngine.value !== "maplibre") return;
     destroyMapLibre();
 
+    const style = getMapStyleUrl();
+    if (!style) {
+      setLoadError(
+        "天地图未配置密钥",
+        "请由宿主通过 tianditu-key prop 注入天地图 tk；组件不会内置任何 tk，也不会用假瓦片冒充。",
+        new Error("天地图 tk 未配置（tiandituKey 为空）"),
+      );
+      return;
+    }
     const map = new maplibreGL.Map({
       container,
-      style: getMapStyleUrl(),
-      center: getMapCenter(),
-      zoom: props.location?.zoom ?? 4,
+      style,
+      center: toBasemapPoint({ lng: getMapCenter()[0], lat: getMapCenter()[1] }),
+      zoom: normalizedLocation.value?.zoom ?? 4,
       minZoom: 0.5,
       maxZoom: 20,
       attributionControl: false,
-      pitch: 45,
+      pitch: currentDimension.value === "3d" ? 45 : 0,
       bearing: 0,
     });
     mapLibreMap = map;
@@ -792,7 +935,7 @@ async function initMapLibre(seq: number) {
       setLoadError("地图底图加载失败", message, new Error(message));
     });
 
-    await syncMapLibrePins(props.pins);
+    await syncMapLibrePins(normalizedPins.value);
 
     map.once("load", () => {
       if (disposed || seq !== engineSeq) return;
@@ -874,7 +1017,7 @@ async function syncMapLibrePins(pins: ReMap3DPin[]) {
       event.stopPropagation();
       emit("pin-click", pin);
     });
-    const marker = new maplibreGL.Marker({ element: el }).setLngLat([pin.lng, pin.lat]).addTo(mapLibreMap);
+    const marker = new maplibreGL.Marker({ element: el }).setLngLat(toBasemapPoint(pin)).addTo(mapLibreMap);
     mapLibreMarkers.push(marker as unknown as { remove: () => void });
   }
 }
@@ -932,7 +1075,7 @@ async function initGoogle3D(seq: number) {
     }
     viewer.scene.primitives.add(tileset);
 
-    await syncCesiumPins(props.pins, Cesium);
+    await syncCesiumPins(normalizedPins.value, Cesium);
 
     cesiumHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
     cesiumHandler.setInputAction((movement: { position: import("cesium").Cartesian2 }) => {
@@ -942,7 +1085,7 @@ async function initGoogle3D(seq: number) {
       if (pin) emit("pin-click", pin);
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 
-    flyTo(props.location ?? (props.pins[0] ? { lat: props.pins[0].lat, lng: props.pins[0].lng, zoom: 15 } : { lat: 35.6762, lng: 139.6503, zoom: 13 }), Cesium);
+    flyTo(normalizedLocation.value ?? { lat: 35.6762, lng: 139.6503, zoom: 13 }, Cesium);
     isReady.value = true;
     isLoading.value = false;
     emit("ready");
@@ -1021,7 +1164,7 @@ async function toggleFullscreen() {
 }
 
 function resetView() {
-  const loc = props.location ?? (props.pins[0] ? { lat: props.pins[0].lat, lng: props.pins[0].lng, zoom: 12 } : undefined);
+  const loc = normalizedLocation.value;
   if (loc) {
     flyTo(loc);
     return;
@@ -1038,7 +1181,8 @@ function resetView() {
 }
 
 function fitBounds() {
-  if (!props.pins.length) {
+  const pins = normalizedPins.value;
+  if (!pins.length) {
     resetView();
     return;
   }
@@ -1046,26 +1190,30 @@ function fitBounds() {
     void import("maplibre-gl").then((maplibreGL) => {
       if (!mapLibreMap) return;
       const bounds = new maplibreGL.LngLatBounds();
-      for (const pin of props.pins) bounds.extend([pin.lng, pin.lat]);
+      for (const pin of pins) bounds.extend([pin.lng, pin.lat]);
       mapLibreMap.fitBounds(bounds, { padding: 60, maxZoom: 15 });
     });
     return;
   }
   if (currentEngine.value === "google3d" && cesiumViewer) {
-    const first = props.pins[0];
-    flyTo({ lat: first.lat, lng: first.lng, zoom: props.pins.length > 1 ? 2 : 15 });
+    const first = pins[0];
+    flyTo({ lat: first.lat, lng: first.lng, zoom: pins.length > 1 ? 2 : 15 });
     return;
   }
   // Mars3D：居中到首个标记的经纬方向
   flyToFirstPin();
 }
 
-function flyTo(location: ReMap3DLocation, CesiumModule?: typeof import("cesium")) {
+function flyTo(rawLocation: ReMap3DLocation, CesiumModule?: typeof import("cesium")) {
+  // 命令式飞渡同样先规一化（location.coordType 优先，其次组件级 coordType）
+  const wgs = toWgs84Point(rawLocation);
+  const location: ReMap3DLocation = { ...rawLocation, lng: wgs.lng, lat: wgs.lat };
   if (currentEngine.value === "maplibre" && mapLibreMap) {
     mapLibreMap.flyTo({
       center: [location.lng, location.lat],
       zoom: location.zoom ?? 12,
       speed: 1.4,
+      pitch: currentDimension.value === "3d" ? (location.pitch ?? 45) : 0,
     });
     return;
   }
@@ -1078,7 +1226,7 @@ function flyTo(location: ReMap3DLocation, CesiumModule?: typeof import("cesium")
         destination: Cesium.Cartesian3.fromDegrees(location.lng, location.lat, height),
         orientation: {
           heading: Cesium.Math.toRadians(location.heading ?? 0),
-          pitch: Cesium.Math.toRadians(location.pitch ?? -55),
+          pitch: Cesium.Math.toRadians(currentDimension.value === "2d" ? -90 : (location.pitch ?? -55)),
           roll: 0,
         },
         duration: 1.6,
@@ -1089,11 +1237,7 @@ function flyTo(location: ReMap3DLocation, CesiumModule?: typeof import("cesium")
     } else {
       void import("cesium").then((mod) => {
         // 异步取到的模块只在仍是 google3d 时生效
-        if (currentEngine.value === "google3d") {
-          const keep = CesiumModule;
-          void keep;
-          flyTo(location, mod);
-        }
+        if (currentEngine.value === "google3d") flyTo(rawLocation, mod);
       });
     }
     return;
@@ -1138,12 +1282,69 @@ function exportImage() {
   }
 }
 
+/**
+ * 维度同步（2D/3D 内部切换的落点）：
+ * - maplibre：2D 关地形、pitch 归 0、隐藏 buildings-3d；3D 开地形、pitch 45、显示建筑。
+ * - google3d：2D 切 SCENE2D flat 俯视；3D 切 SCENE3D 倾斜。
+ * - mars3d：恒为球体 3D，维度分段仅同步状态（切 2D 时暂停自动旋转，不伪造平面图）。
+ */
+async function applyDimension(dimension: MapDimension) {
+  if (currentEngine.value === "maplibre" && mapLibreMap) {
+    const map = mapLibreMap;
+    try {
+      const hasTerrain = !!map.getSource("terrain-dem");
+      if (dimension === "2d") {
+        map.setTerrain(null);
+        if (map.getLayer("buildings-3d")) map.setLayoutProperty("buildings-3d", "visibility", "none");
+        map.easeTo({ pitch: 0, duration: 600 });
+      } else {
+        if (hasTerrain) map.setTerrain({ source: "terrain-dem", exaggeration: 1 });
+        if (map.getLayer("buildings-3d")) map.setLayoutProperty("buildings-3d", "visibility", "visible");
+        map.easeTo({ pitch: 45, duration: 600 });
+      }
+    } catch {
+      /* 地形/图层不可用时只同步视角 pitch，不中断切换 */
+      try {
+        map.easeTo({ pitch: dimension === "3d" ? 45 : 0, duration: 600 });
+      } catch {
+        /* 忽略 */
+      }
+    }
+    return;
+  }
+  if (currentEngine.value === "google3d" && cesiumViewer) {
+    const Cesium = await import("cesium");
+    if (currentEngine.value !== "google3d" || !cesiumViewer) return;
+    if (dimension === "2d") {
+      cesiumViewer.scene.mode = Cesium.SceneMode.SCENE2D;
+    } else {
+      cesiumViewer.scene.mode = Cesium.SceneMode.SCENE3D;
+    }
+    return;
+  }
+  if (currentEngine.value === "mars3d") {
+    // 程序化地球没有平面形态：切 2D 时暂停自转并收起轨道，状态仍同步供宿主读取
+    if (dimension === "2d") autoRotate.value = false;
+  }
+}
+
+function setDimension(dimension: MapDimension) {
+  selectedDimension.value = dimension;
+}
+
+/** 对外转换入口（与内部同一套实现，点自带 coordType 优先于入参）。 */
+function toWgs84Expose(point: CoordPoint, coordType?: CoordType | string) {
+  return toWgs84(point, coordType ?? defaultCoordType.value);
+}
+
 // 对外命令式 API
 defineExpose({
   flyTo,
   fitBounds,
   resetView,
   exportImage,
+  setDimension,
+  toWgs84: toWgs84Expose,
 });
 
 // ========== 生命周期 ==========
@@ -1246,6 +1447,11 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--bg-container) 88%, transparent);
   backdrop-filter: blur(2px);
   z-index: 5;
+  /* 加载中浮层不拦截地图交互（标记点击须可达）；错误态浮层恢复拦截见下 */
+  pointer-events: none;
+}
+.state-overlay:has(.re-error-state:not(.re-error-state--loading)) {
+  pointer-events: auto;
 }
 
 /* 调试浮层（仅 Mars3D）：颜色全部走令牌，明暗自动跟随 */

@@ -83,7 +83,7 @@ const navItems = computed<Array<{ key: SectionKey; label: string; icon: string; 
 @use "./_profile-kit.scss";
 .pfd {
   display: flex;
-  gap: var(--space-3);
+  gap: 14px;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -92,7 +92,8 @@ const navItems = computed<Array<{ key: SectionKey; label: string; icon: string; 
   flex-direction: column;
   gap: 2px;
   flex: none;
-  width: 152px;
+  /* Argus theme.json deviceRailWidth=248（性能详情左栏同源） */
+  width: 248px;
   padding: var(--space-1);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);

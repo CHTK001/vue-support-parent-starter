@@ -16,6 +16,12 @@ import "../../../shared/modern-vars.css";
 import "../../../shared/overlay-shell.css";
 import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
+import {
+  KOI_RESIZE_DIRS,
+  koiResizeBounds,
+  useKoiWindowResize,
+  type KoiResizeRect,
+} from "../../../shared/koiWindowResize";
 import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import ReDialogCloseFab from "../../CloseFab.vue";
@@ -478,7 +484,12 @@ watch(visible, (open) => {
     } else if (props.resizable) {
       const stored = readSize();
       if (stored) {
-        const { minW, minH, maxW, maxH } = resizeBounds();
+        const { minW, minH, maxW, maxH } = koiResizeBounds({
+          minWidth: props.minWidth,
+          minHeight: props.minHeight,
+          maxWidth: props.maxWidth,
+          maxHeight: props.maxHeight,
+        });
         freeRect.value = centerRect(
           clampValue(stored.width, minW, maxW),
           clampValue(stored.height, minH, maxH),
@@ -509,11 +520,6 @@ onBeforeUnmount(() => {
     document.removeEventListener("keydown", onDocumentKeydown, true);
     document.removeEventListener("keydown", onShellKeydown, true);
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
-    document.removeEventListener("pointermove", onResizeMove);
-    document.removeEventListener("pointerup", onResizeEnd);
-    document.removeEventListener("pointercancel", onResizeEnd);
-    document.body.style.userSelect = "";
-    document.body.style.cursor = "";
   }
 });
 
@@ -576,23 +582,6 @@ const dialogWidth = computed(() => {
 
 /* ==================== 边缘 / 四角缩放 ==================== */
 
-type ResizeDir = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
-
-/** 八个热区：四条边 + 四个角（模板 v-for 渲染） */
-const RESIZE_DIRS: ResizeDir[] = ["n", "s", "e", "w", "ne", "nw", "se", "sw"];
-
-/** 缩放时给 body 的光标（拖出弹窗范围也保持手感一致） */
-const RESIZE_CURSOR: Record<ResizeDir, string> = {
-  n: "ns-resize",
-  s: "ns-resize",
-  e: "ew-resize",
-  w: "ew-resize",
-  ne: "nesw-resize",
-  sw: "nesw-resize",
-  nw: "nwse-resize",
-  se: "nwse-resize",
-};
-
 /**
  * 自由尺寸：非空时弹窗脱离 overlay 的居中流，按 left/top/width/height 定位。
  *
@@ -600,15 +589,7 @@ const RESIZE_CURSOR: Record<ResizeDir, string> = {
  * flex item，此时 `left/top` 完全不生效，只有右下角能对准指针；西/北边一拖就是反方向漂。
  * 转成 `position: fixed` 后八个方向才能做到「对边固定、被拖边跟手」。</p>
  */
-const freeRect = ref<{ left: number; top: number; width: number; height: number } | null>(null);
-
-const isResizing = ref(false);
-
-/**
- * 缩放下限兜底：再小弹窗头部（标题 + 壳操作）和 footer 按钮会挤成一团。
- * 业务传的 minWidth / minHeight 只可能把下限抬高，不会被压得更低。
- */
-const RESIZE_FLOOR = { width: 320, height: 200 };
+const freeRect = ref<KoiResizeRect | null>(null);
 
 function clampValue(v: number, min: number, max: number): number {
   return Math.min(Math.max(v, min), Math.max(min, max));
@@ -769,92 +750,25 @@ function clampFreeRectIntoView(): void {
   };
 }
 
-/** 当前尺寸的合法区间（视口 + 业务上下限；视口比下限还小时让视口赢，避免弹窗比屏幕还宽） */
-function resizeBounds(): { minW: number; minH: number; maxW: number; maxH: number } {
-  const vp = viewportSize();
-  const maxW = Math.min(props.maxWidth || vp.width, vp.width);
-  const maxH = Math.min(props.maxHeight || vp.height, vp.height);
-  return {
-    minW: Math.min(Math.max(RESIZE_FLOOR.width, props.minWidth || 0), maxW),
-    minH: Math.min(Math.max(RESIZE_FLOOR.height, props.minHeight || 0), maxH),
-    maxW,
-    maxH,
-  };
-}
-
-let resizeDir: ResizeDir = "e";
-let resizeStart = { x: 0, y: 0, left: 0, top: 0, width: 0, height: 0 };
-
-function onResizeStart(e: PointerEvent, dir: ResizeDir): void {
-  if (!props.resizable || dialogMaximized.value || e.button !== 0) return;
-  const el = dialogEl();
-  if (!el) return;
-  e.preventDefault();
-  e.stopPropagation();
-
-  const rect = el.getBoundingClientRect();
+const { isResizing, onResizeStart } = useKoiWindowResize({
+  canResize: () => props.resizable && !dialogMaximized.value,
+  getElement: dialogEl,
   // 先归零 el-dialog 的拖拽位移：进入自由定位后 left/top 是唯一坐标来源，
   // 留着 useDraggable 的 transform 会和 left/top 叠加，缩放时整块弹窗反向漂
-  dialogInstance.value?.resetPosition?.();
-  freeRect.value = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-  resizeDir = dir;
-  resizeStart = { x: e.clientX, y: e.clientY, ...freeRect.value };
-  isResizing.value = true;
-  document.body.style.userSelect = "none";
-  document.body.style.cursor = RESIZE_CURSOR[dir];
-  document.addEventListener("pointermove", onResizeMove);
-  document.addEventListener("pointerup", onResizeEnd);
-  document.addEventListener("pointercancel", onResizeEnd);
-}
-
-function onResizeMove(e: PointerEvent): void {
-  if (!isResizing.value) return;
-  const vp = viewportSize();
-  const { minW, minH, maxW, maxH } = resizeBounds();
-  const dx = e.clientX - resizeStart.x;
-  const dy = e.clientY - resizeStart.y;
-  // 拖动前弹窗的对边（西/北边缩放时它固定不动）；先按视口收一次，
-  // 弹窗此前被拖出视口时也能把对边拉回可见区
-  const right = Math.min(resizeStart.left + resizeStart.width, vp.width);
-  const bottom = Math.min(resizeStart.top + resizeStart.height, vp.height);
-
-  let { left, top, width, height } = resizeStart;
-
-  // 东/南边：左上角固定，宽高跟手，且不越出视口
-  if (resizeDir.includes("e")) {
-    width = clampValue(resizeStart.width + dx, minW, Math.min(maxW, vp.width - left));
-  }
-  if (resizeDir.includes("s")) {
-    height = clampValue(resizeStart.height + dy, minH, Math.min(maxH, vp.height - top));
-  }
-  // 西/北边：对边固定，先按位移算宽高，再反推 left/top
-  if (resizeDir.includes("w")) {
-    width = clampValue(resizeStart.width - dx, minW, Math.min(maxW, right));
-    left = right - width;
-  }
-  if (resizeDir.includes("n")) {
-    height = clampValue(resizeStart.height - dy, minH, Math.min(maxH, bottom));
-    top = bottom - height;
-  }
-
-  freeRect.value = { left, top, width, height };
-  emit("resize", { width, height });
-}
-
-function onResizeEnd(): void {
-  if (!isResizing.value) return;
-  isResizing.value = false;
-  document.body.style.userSelect = "";
-  document.body.style.cursor = "";
-  document.removeEventListener("pointermove", onResizeMove);
-  document.removeEventListener("pointerup", onResizeEnd);
-  document.removeEventListener("pointercancel", onResizeEnd);
-  if (freeRect.value) {
-    saveSize({ width: freeRect.value.width, height: freeRect.value.height });
+  beforeResize: () => dialogInstance.value?.resetPosition?.(),
+  rect: freeRect,
+  getAllowedDirs: () => KOI_RESIZE_DIRS,
+  getMinWidth: () => props.minWidth,
+  getMinHeight: () => props.minHeight,
+  getMaxWidth: () => props.maxWidth,
+  getMaxHeight: () => props.maxHeight,
+  onMove: (rect) => emit("resize", { width: rect.width, height: rect.height }),
+  onEnd: (rect) => {
+    saveSize({ width: rect.width, height: rect.height });
     saveWindowRect();
-    emit("resize-end", { width: freeRect.value.width, height: freeRect.value.height });
-  }
-}
+    emit("resize-end", { width: rect.width, height: rect.height });
+  },
+});
 
 /** 弹窗根元素的自由定位样式（非缩放/最大化态返回 undefined，交回 ElDialog 自己管） */
 const shellStyle = computed<CSSProperties | undefined>(() => {
@@ -1156,7 +1070,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     <!-- 边缘 / 四角缩放热区：resizable 开启且非最大化时才渲染（最大化没有缩放语义） -->
     <template v-if="resizable && !dialogMaximized">
       <div
-        v-for="dir in RESIZE_DIRS"
+        v-for="dir in KOI_RESIZE_DIRS"
         :key="dir"
         class="koi-dialog-resize"
         :class="`koi-dialog-resize--${dir}`"

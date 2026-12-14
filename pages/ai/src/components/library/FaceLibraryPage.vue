@@ -1625,34 +1625,56 @@ async function load(target = 1) {
       await load(pageCount.value)
       return
     }
+    // 列表已经落地：先关 loading 并挂 viewer/表格重查，底栏信息不进这条临界路径。
+    // 否则 merged/runtime-config 任一慢窗口都会把整页按钮（含登记/搜人）全禁用，看着像「未配置」。
+    loading.value = false
+    void mountViewer()
+    // 表格模式下的删除/登记等动作：本函数顺带把表格也重查一遍（stats 以本次为准）
+    if (viewMode.value === 'table' && target === page.value) {
+      tableRef.value?.reload()
+    }
     // 底栏与特征点/修复入口统一取设置中心同源的合并视图；
     // 种子默认值（SYSTEM_DEFAULT）不算已配置，读失败按未配置处理（fail-closed）。
-    await modelConfig.load()
-    detectorModel.value = modelConfig.faceDetectorModel
-    featureModel.value = modelConfig.faceFeatureModel
-    landmarkModel.value = configuredValue(modelConfig.faceMerged, 'landmark_model')
-    restoreModel.value = configuredValue(modelConfig.faceMerged, 'restore_model')
+    // 与列表并行补齐：合并视图与维度探测各设整体预算，超时只保留上次真值并由底栏上屏，不拖住主流程。
+    const startedAt = Date.now()
+    const applyModelConfig = () => {
+      detectorModel.value = modelConfig.faceDetectorModel
+      featureModel.value = modelConfig.faceFeatureModel
+      landmarkModel.value = configuredValue(modelConfig.faceMerged, 'landmark_model')
+      restoreModel.value = configuredValue(modelConfig.faceMerged, 'restore_model')
+    }
+    try {
+      await Promise.race([
+        modelConfig.load().then(applyModelConfig).catch(() => { /* 已由 store 的 loadError 上屏，不再叠 toast */ }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('模型状态读取超时')), 15000)),
+      ])
+    } catch {
+      // 超时只关 loading 并保留上次真值；首次读取失败时由 faceReadyText 显示读取失败，不渲成未配置。
+      // 超时后若 load 仍在途，下次 load 会走 inflight 短路：loaded 尚未置位时在 catch 里补一次 apply，
+      // 保证底栏镜像与 store 同步，不出现「store 已就绪、底栏仍未配置」的矛盾。
+      applyModelConfig()
+    }
     // 实际维度走后端解析口径（声明维度优先）：短暂失败先有界重试，仍失败保留上次真值，
     // 首次读取就失败才清空底栏这一项，且不挡列表主流程。
     let runtimeOk = false
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        faceRuntime.value = await apiService.getFaceRuntimeConfig()
+        const timeoutMs = Math.max(2000, 15000 - (Date.now() - startedAt))
+        faceRuntime.value = await Promise.race<Awaited<ReturnType<typeof apiService.getFaceRuntimeConfig>>>([
+          apiService.getFaceRuntimeConfig(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('维度读取超时')), timeoutMs)),
+        ])
         runtimeOk = true
         break
       } catch {
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)))
+        if (attempt < 2 && Date.now() - startedAt < 13000) await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)))
+        else break
       }
     }
     if (!runtimeOk && faceRuntime.value?.effectiveDimension) {
       // 已有真值时保留，不因瞬断把底栏打成「实际维度未取到」
     } else if (!runtimeOk) {
       faceRuntime.value = null
-    }
-    await mountViewer()
-    // 表格模式下的删除/登记等动作：本函数顺带把表格也重查一遍（stats 以本次为准）
-    if (viewMode.value === 'table' && target === page.value) {
-      tableRef.value?.reload()
     }
   } catch (e: any) {
     // 失败与「没有数据」是两回事：置错误态，模板里给重试入口

@@ -30,6 +30,7 @@ const emit = defineEmits<{ confirm: [] }>()
 | `showMinimize` / `closeOnly` | Koi 窗口操作；显隐沿用窗口壳原契约 |
 | `showFullscreen` | @deprecated：全屏已合并到最大化，传 `true` 时走最大化入口 |
 | `showMaximize` / `maximize` | Koi 最大化：视口内缩 16px 的浮动窗口；默认关闭 |
+| `resizable` / `minSize` / `maxSize` | Koi 内侧边拖拽缩放（按 `direction` 只开远离贴边的一边）；默认关闭，松手后经 `windowStorageKey` 落盘 |
 | `windowFront` | Koi 多实例置顶：打开与点击时抬到页面所有浮层之上；不开启仍由 Element Plus 分配层级 |
 
 事件：`confirm`、`cancel`；标准主题确认还会发 `ok`。取消按钮关闭抽屉。

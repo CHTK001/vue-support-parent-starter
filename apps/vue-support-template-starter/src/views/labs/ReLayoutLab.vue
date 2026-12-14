@@ -400,11 +400,38 @@ const branchActions = [
   { id: 'new-worktree', label: '新建工作树', icon: 'Share' },
 ]
 
+const statusEol = ref('CRLF')
+const statusEncoding = ref('UTF-8')
+const statusIndent = ref('空格: 4')
+const statusLanguage = ref('XML')
+const statusTime = ref('15:19')
+
 function onStatusSelect(key: string, event: MouseEvent): void {
-  if (key !== 'branch' && key !== 'workspace') return
   const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
   if (!anchor) return
-  branchPicker.value?.open(anchor)
+  if (key === 'branch' || key === 'workspace') {
+    branchPicker.value?.open(anchor)
+    return
+  }
+  if (key === 'eol') {
+    statusEol.value = statusEol.value === 'CRLF' ? 'LF' : 'CRLF'
+    return
+  }
+  if (key === 'encoding') {
+    statusEncoding.value = statusEncoding.value === 'UTF-8' ? 'GBK' : 'UTF-8'
+    return
+  }
+  if (key === 'indent') {
+    statusIndent.value = statusIndent.value === '空格: 4' ? 'Tab' : '空格: 4'
+    return
+  }
+  if (key === 'language') {
+    statusLanguage.value = statusLanguage.value === 'XML' ? 'Java' : 'XML'
+    return
+  }
+  if (key === 'time') {
+    statusTime.value = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
+  }
 }
 
 function onBranchSelect(item: { label: string }): void {
@@ -559,11 +586,11 @@ function onBranchAction(action: { id: string }): void {
           workspace="主工作树"
           :branch="currentBranch"
           :ahead="17"
-          time="15:19"
-          eol="CRLF"
-          encoding="UTF-8"
-          indent="空格: 4"
-          language="XML"
+          :time="statusTime"
+          :eol="statusEol"
+          :encoding="statusEncoding"
+          :indent="statusIndent"
+          :language="statusLanguage"
           @select="onStatusSelect"
         >
           <template #actions>

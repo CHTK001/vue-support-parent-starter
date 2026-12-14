@@ -5,7 +5,8 @@
  * <p>上半部分为用户签到汇总列表；下半部分为经验等级与签到积分规则设置。
  * 经验（XP）= 累计签到积分：积分规则决定每次签到获得多少经验，等级规则把累计经验换算成等级。</p>
  */
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import ReCard from "@repo/ui/re-card";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
@@ -26,12 +27,14 @@ import {
 } from "../api/signinApi";
 import type { SignInLevelConfig, SignInLevelRule, SignInPointsRule } from "../api/types";
 
+const { t } = useI18n();
+
 const columns: ReTableColumn[] = [
   { prop: "displayName", label: "用户", minWidth: 180, slot: "displayName" },
   { prop: "level", label: "等级", width: 150, slot: "level" },
-  { prop: "signInDays", label: "Sign-in Days", width: 140, slot: "signInDays" },
-  { prop: "currentStreak", label: "当前连续", width: 120, slot: "currentStreak" },
-  { prop: "totalPoints", label: "Total Points", minWidth: 140, slot: "totalPoints" },
+  { prop: "signInDays", label: t("pageCommands.signin.signInDays"), width: 140, slot: "signInDays" },
+  { prop: "currentStreak", label: t("pageCommands.signin.currentStreak"), width: 120, slot: "currentStreak" },
+  { prop: "totalPoints", label: t("pageCommands.signin.totalPoints"), minWidth: 140, slot: "totalPoints" },
   { prop: "lastSignInDate", label: "最近签到", width: 140, slot: "lastSignInDate" },
 ];
 
@@ -62,25 +65,24 @@ const configError = ref(false);
 const savingLevel = ref(false);
 const savingPoints = ref(false);
 
-const enabledOptions = [
-  { label: "Enabled", value: "on" },
-  { label: "Disabled", value: "off" },
-];
+const enabledOptions = computed(() => [
+  { label: t("pageCommands.signin.enabledOn"), value: "on" },
+  { label: t("pageCommands.signin.enabledOff"), value: "off" },
+]);
 
-const statusOptions = [
-  { label: "On", value: "on" },
-  { label: "Off", value: "off" },
-];
-
-const pointsTypeLabels: Record<string, string> = {
-  DAILY_SIGN: "Daily sign-in",
-  STREAK_BONUS_3: "3-day streak bonus",
-  STREAK_BONUS_7: "7-day streak bonus",
-  STREAK_BONUS_30: "30-day streak bonus",
-};
+const statusOptions = computed(() => [
+  { label: t("pageCommands.signin.statusOn"), value: "on" },
+  { label: t("pageCommands.signin.statusOff"), value: "off" },
+]);
 
 function pointsTypeLabel(type: string): string {
-  return pointsTypeLabels[type] ?? type;
+  const labels: Record<string, string> = {
+    DAILY_SIGN: t("pageCommands.signin.pointsDailySign"),
+    STREAK_BONUS_3: t("pageCommands.signin.pointsStreak3"),
+    STREAK_BONUS_7: t("pageCommands.signin.pointsStreak7"),
+    STREAK_BONUS_30: t("pageCommands.signin.pointsStreak30"),
+  };
+  return labels[type] ?? type;
 }
 
 /** 统一整理等级规则：按经验门槛升序并重排等级序号 */
@@ -245,8 +247,8 @@ onMounted(() => {
   <div class="signin-manage sc-page">
     <ReSectionHead
       class="page-head"
-      title="Sign-in Summary"
-      description="User-wise sign-in days and points overview"
+      :title="t('pageCommands.signin.summaryTitle')"
+      :description="t('pageCommands.signin.summaryDescription')"
     />
 
     <ReCard class="summary-card" :padding="16">
@@ -283,26 +285,26 @@ onMounted(() => {
 
     <ReCard class="settings-card" :padding="16">
       <ReSectionHead
-        title="XP & Level Settings"
-        description="XP equals cumulative sign-in points; levels are derived from the thresholds below."
+        :title="t('pageCommands.signin.xpSettingsTitle')"
+        :description="t('pageCommands.signin.xpSettingsDescription')"
       />
 
-      <div v-if="configLoading" class="settings-loading">Loading settings...</div>
+      <div v-if="configLoading" class="settings-loading">{{ t("pageCommands.signin.loadingSettings") }}</div>
       <ReErrorState
         v-else-if="configError"
         class="settings-error"
         size="compact"
-        title="Settings could not be loaded"
-        description="Check the admin session or retry to load the sign-in settings."
-        retry-text="Retry"
+        :title="t('pageCommands.signin.settingsLoadFailedTitle')"
+        :description="t('pageCommands.signin.settingsLoadFailedDescription')"
+        :retry-text="t('pageCommands.signin.retry')"
         @retry="loadLevelSettings"
       />
       <div v-else class="settings-body">
         <section class="settings-section">
           <div class="settings-row">
             <div>
-              <p class="settings-label">Experience & levels</p>
-              <p class="settings-hint">When disabled, sign-in points are still granted but the level card is hidden.</p>
+              <p class="settings-label">{{ t("pageCommands.signin.experienceLevels") }}</p>
+              <p class="settings-hint">{{ t("pageCommands.signin.experienceLevelsHint") }}</p>
             </div>
             <ReSegmented
               :model-value="levelConfig.enabled ? 'on' : 'off'"
@@ -313,10 +315,10 @@ onMounted(() => {
 
           <div class="rule-table">
             <div class="rule-table__head rule-table__row--levels">
-              <span>Level</span>
-              <span>XP threshold</span>
-              <span>Title</span>
-              <span>Status</span>
+              <span>{{ t("pageCommands.signin.levelColumn") }}</span>
+              <span>{{ t("pageCommands.signin.xpThresholdColumn") }}</span>
+              <span>{{ t("pageCommands.signin.titleColumn") }}</span>
+              <span>{{ t("pageCommands.signin.statusColumn") }}</span>
               <span />
             </div>
             <div
@@ -333,7 +335,7 @@ onMounted(() => {
               />
               <ReInput
                 :model-value="rule.title ?? ''"
-                placeholder="Level title"
+                :placeholder="t('pageCommands.signin.levelTitlePlaceholder')"
                 @update:model-value="(value: string | number | null | undefined) => (rule.title = String(value ?? ''))"
               />
               <ReSegmented
@@ -346,17 +348,17 @@ onMounted(() => {
                 layout="square"
                 type="danger"
                 icon="Delete"
-                tip="Remove level"
-                aria-label="Remove level"
+                :tip="t('pageCommands.signin.removeLevel')"
+                :aria-label="t('pageCommands.signin.removeLevel')"
                 @click="removeLevelRule(index)"
               />
             </div>
           </div>
 
           <div class="settings-actions">
-            <ReButton icon="Plus" @click="addLevelRule">Add level</ReButton>
+            <ReButton icon="Plus" @click="addLevelRule">{{ t("pageCommands.signin.addLevel") }}</ReButton>
             <ReButton type="primary" icon="Check" :loading="savingLevel" @click="handleSaveLevels">
-              Save level settings
+              {{ t("pageCommands.signin.saveLevelSettings") }}
             </ReButton>
           </div>
         </section>
@@ -364,17 +366,17 @@ onMounted(() => {
         <section class="settings-section">
           <div class="settings-row">
             <div>
-              <p class="settings-label">Sign-in XP rules</p>
-              <p class="settings-hint">Only the XP value, description and on/off state are editable.</p>
+              <p class="settings-label">{{ t("pageCommands.signin.xpRulesTitle") }}</p>
+              <p class="settings-hint">{{ t("pageCommands.signin.xpRulesHint") }}</p>
             </div>
           </div>
 
           <div class="rule-table">
             <div class="rule-table__head rule-table__row--points">
-              <span>Rule</span>
-              <span>XP</span>
-              <span>Description</span>
-              <span>Status</span>
+              <span>{{ t("pageCommands.signin.ruleColumn") }}</span>
+              <span>{{ t("pageCommands.signin.xpColumn") }}</span>
+              <span>{{ t("pageCommands.signin.descriptionColumn") }}</span>
+              <span>{{ t("pageCommands.signin.statusColumn") }}</span>
             </div>
             <div v-for="rule in pointsRules" :key="rule.id" class="rule-table__row rule-table__row--points">
               <span class="rule-name">{{ pointsTypeLabel(rule.type) }}</span>
@@ -386,7 +388,7 @@ onMounted(() => {
               />
               <ReInput
                 :model-value="rule.description ?? ''"
-                placeholder="Rule description"
+                :placeholder="t('pageCommands.signin.ruleDescriptionPlaceholder')"
                 @update:model-value="(value: string | number | null | undefined) => (rule.description = String(value ?? ''))"
               />
               <ReSegmented
@@ -406,7 +408,7 @@ onMounted(() => {
               :disabled="!pointsRules.length"
               @click="handleSavePoints"
             >
-              Save XP rules
+              {{ t("pageCommands.signin.saveXpRules") }}
             </ReButton>
           </div>
         </section>

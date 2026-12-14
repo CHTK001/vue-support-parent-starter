@@ -61,14 +61,15 @@ const nics = computed<Array<PerfNicRow & { up: boolean }>>(() => {
 <template>
   <div class="pdn">
     <div class="pdn-head">
-      <div class="pdn-head__main">
-        <b class="pdn-big pf-mono">{{ fmtRate(model.netRxKb) }}</b>
-        <span class="pdn-sub">接收</span>
-        <span class="pdn-sep">·</span>
-        <b class="pdn-big2 pf-mono">{{ fmtRate(model.netTxKb) }}</b>
-        <span class="pdn-sub">发送</span>
-      </div>
-      <span class="pdn-head__meta">全机合计</span>
+      <span class="pdn-title">网络</span>
+      <span class="pdn-model">全机合计</span>
+    </div>
+    <div class="pdn-bigrow">
+      <b class="pdn-big pf-mono">{{ fmtRate(model.netRxKb) }}</b>
+      <span class="pdn-sub">接收</span>
+      <span class="pdn-sep">·</span>
+      <b class="pdn-big2 pf-mono">{{ fmtRate(model.netTxKb) }}</b>
+      <span class="pdn-sub">发送</span>
     </div>
 
     <div class="pdn-chart">
@@ -115,14 +116,16 @@ const nics = computed<Array<PerfNicRow & { up: boolean }>>(() => {
 <style scoped lang="scss">
 @use "../_profile-kit.scss";
 .pdn { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; }
-.pdn-head { display: flex; align-items: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.pdn-head__main { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
+.pdn-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; }
+.pdn-title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
+.pdn-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+.pdn-bigrow { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .pdn-big { font-size: 28px; font-weight: 650; line-height: 1; color: var(--text-primary); }
 .pdn-big2 { font-size: 22px; font-weight: 600; color: var(--text-secondary); }
 .pdn-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdn-sep { color: var(--border-default); }
 .pdn-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.pdn-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-container); padding: var(--space-1) var(--space-2); }
+.pdn-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); padding: 14px 16px 16px; }
 .pdn-block { display: flex; flex-direction: column; gap: var(--space-1); }
 .pdn-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdn-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }

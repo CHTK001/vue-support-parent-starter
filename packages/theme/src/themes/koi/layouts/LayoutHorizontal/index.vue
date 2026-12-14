@@ -56,7 +56,14 @@
             </div>
           </div>
           <div class="layout-horizontal-toolbar-wrap">
-            <ReToolbar />
+            <ReToolbar>
+              <template #header-extra>
+                <slot name="header-extra"></slot>
+              </template>
+              <template v-if="$slots['user-menu-extra']" #user-menu-extra>
+                <slot name="user-menu-extra"></slot>
+              </template>
+            </ReToolbar>
           </div>
         </div>
       </header>

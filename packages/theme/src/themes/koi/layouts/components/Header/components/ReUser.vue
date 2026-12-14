@@ -1,5 +1,6 @@
 <template>
   <div class="user-container">
+    <!-- Lucian UX/UI Prompt #054 · MIT License (c) 2026 Seokwoooo · https://lucianlabs.dev/uxui-prompt/#054 -->
     <el-popover
       v-model:visible="menuOpen"
       placement="bottom-end"
@@ -53,11 +54,58 @@
               <b class="user-name" :style="nameplateStyle()">{{ userName }}</b>
               <small>{{ userPhone || "当前账号" }}</small>
             </span>
+            <span
+              class="user-menu__copy"
+              :class="{ 'is-copied': copyState === 'copied' }"
+              role="button"
+              tabindex="0"
+              :aria-label="copyState === 'copied' ? '已复制个人信息' : '复制个人信息'"
+              :aria-pressed="copyState === 'copied'"
+              @pointerenter="(e: Event) => setHighlight('account', e)"
+              @focus="(e: Event) => setHighlight('account', e)"
+              @click.stop="handleCopyProfile"
+              @keydown.enter.prevent.stop="handleCopyProfile"
+              @keydown.space.prevent.stop="handleCopyProfile"
+            >
+              <span class="user-menu__copy-label user-menu__copy-label--idle">
+                <el-icon :size="15"><CopyDocument /></el-icon>
+                复制
+              </span>
+              <span class="user-menu__copy-label user-menu__copy-label--done" aria-hidden="true">
+                <el-icon :size="15"><Check /></el-icon>
+                已复制
+              </span>
+            </span>
             <svg class="user-menu__check" viewBox="0 0 18 18" aria-hidden="true">
               <path d="M4 9.5l3.5 3.5L14 6" />
             </svg>
           </button>
         </div>
+
+        <div v-if="showProfileExtensions" class="user-menu__sep" role="separator"></div>
+        <template v-if="showProfileExtensions">
+          <p class="user-menu__section">快捷入口</p>
+          <div class="user-menu__list">
+            <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('extensions')"></span>
+            <button
+              v-for="ext in profileExtensions"
+              :key="ext.id"
+              type="button"
+              class="user-menu__item"
+              role="menuitem"
+              @pointerenter="setHighlight('extensions', $event)"
+              @focus="setHighlight('extensions', $event)"
+              @click="runProfileExtension(ext)"
+            >
+              <span v-if="ext.icon" class="user-menu__icon">
+                <el-icon :size="19"><component :is="ext.icon" /></el-icon>
+              </span>
+              <span class="user-menu__label">{{ ext.label }}</span>
+              <span v-if="ext.badge != null && ext.badge !== ''" class="user-menu__badge">{{ ext.badge }}</span>
+            </button>
+            <slot name="user-menu-extra"></slot>
+          </div>
+        </template>
 
         <div class="user-menu__sep" role="separator"></div>
         <p class="user-menu__section">操作</p>
@@ -87,16 +135,17 @@
 </template>
 
 <script setup lang="ts">
-import { message, hasRouter, getRouter } from "@repo/core";
-import { computed, onMounted, reactive, ref, type Component } from "vue";
+import { message, hasRouter, getRouter, useProfileMenuExtensions, type ProfileMenuExtension } from "@repo/core";
+import { computed, onBeforeUnmount, onMounted, reactive, ref, useSlots, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 
-import { User, Lock, RefreshRight, SwitchButton } from "@element-plus/icons-vue";
+import { User, Lock, RefreshRight, SwitchButton, CopyDocument, Check } from "@element-plus/icons-vue";
 import {
   clearSessionStorage,
   resolveUserDisplayInfo,
   getAccessToken,
   clearAuthCacheKeepToken,
+  copyText,
 } from "@repo/utils";
 import { resetRouter, registerDynamicRoutes } from "@repo/pinia";
 import { LOGIN_URL, getConfig } from "@repo/config";
@@ -116,7 +165,12 @@ const { t } = useI18n();
 
 const toolbarConfig = computed(() => getConfig().other.toolbar);
 
-/** 头像菜单显隐（点击打开，与设计稿的账户菜单一致） */
+/** 个人入口快捷项：页面包安装时经 registerProfileMenuExtensions 登记，未登记时为空不渲染 */
+const profileExtensions = useProfileMenuExtensions();
+const slots = useSlots();
+const hasUserMenuExtra = computed(() => Boolean(slots["user-menu-extra"]));
+
+/** 账户菜单显隐（点击打开，与设计稿的账户菜单一致） */
 const menuOpen = ref(false);
 
 const authStore = useAuthStore();
@@ -157,13 +211,59 @@ const {
 // 是否已登录：accessToken 存在即视为登录态（应对 token 过期但路由未拦截的边界场景）
 const isLoggedIn = computed(() => Boolean(userStore.accessToken || userStore.token || getAccessToken()));
 
+// 快捷段仅登录态展示（与操作区同一登录门槛）；扩展槽位同样只在登录态露出
+const showProfileExtensions = computed(
+  () => isLoggedIn.value && (profileExtensions.value.length > 0 || hasUserMenuExtra.value),
+);
+
 /** 账户行是否可进入个人中心（未登录或个人中心被关闭时只展示当前账号） */
 const canOpenProfile = computed(() => isLoggedIn.value && Boolean(toolbarConfig.value.userMenu.personalCenter));
 
-/** 鼠标/焦点所在行的滑动高亮；两个列表各自维护一条高亮条 */
+/** 复制个人信息：idle → copied 两态，1.6s 后回到 idle（借 #054 的 Follow→Following 双标签切换） */
+type CopyState = "idle" | "copied";
+const copyState = ref<CopyState>("idle");
+let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** 当前可复制的个人信息文本：只含展示字段，空字段不输出，不带 userId/令牌等内部标识 */
+const profileCopyText = computed(() => {
+  const d = display.value;
+  const lines: string[] = [];
+  const nickname = String(d.nickname || "").trim();
+  const username = String(d.username || userStore.username || "").trim();
+  const phone = String(d.phone || "").trim();
+  const email = String(d.email || "").trim();
+  if (nickname) lines.push(`昵称：${nickname}`);
+  if (username && username !== nickname) lines.push(`账号：${username}`);
+  if (phone) lines.push(`手机：${phone}`);
+  if (email) lines.push(`邮箱：${email}`);
+  return lines.join("\n");
+});
+
+async function handleCopyProfile(): Promise<void> {
+  const text = profileCopyText.value;
+  if (!text) {
+    message.warning("暂无可复制的个人信息");
+    return;
+  }
+  const ok = await copyText(text).catch(() => false);
+  if (!ok) {
+    message.error("复制失败，请手动选择复制");
+    return;
+  }
+  copyState.value = "copied";
+  message.success("已复制个人信息");
+  if (copyTimer) clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copyState.value = "idle";
+    copyTimer = undefined;
+  }, 1600);
+}
+
+/** 鼠标/焦点所在行的滑动高亮；账户/快捷入口/操作三列表各自维护一条高亮条 */
 type MenuHighlight = { top: number; height: number } | null;
-const highlights = reactive<{ account: MenuHighlight; actions: MenuHighlight }>({
+const highlights = reactive<{ account: MenuHighlight; extensions: MenuHighlight; actions: MenuHighlight }>({
   account: null,
+  extensions: null,
   actions: null,
 });
 
@@ -173,21 +273,30 @@ const highlights = reactive<{ account: MenuHighlight; actions: MenuHighlight }>(
  * <p>用 offsetTop 而不是 getBoundingClientRect：高亮条绝对定位在列表内，
  * 行相对列表的偏移不受浮层滚动/缩放影响。</p>
  */
-function setHighlight(section: "account" | "actions", event: Event): void {
+function setHighlight(section: "account" | "extensions" | "actions", event: Event): void {
   const item = event.currentTarget as HTMLElement | null;
   if (!item) return;
-  // 两个列表各自只有一条高亮：进入一个列表时清掉另一个，避免两条同时亮。
-  if (section === "account") highlights.actions = null;
-  else highlights.account = null;
+  // 三个列表各自只有一条高亮：进入一个列表时清掉其余两个，避免两条同时亮。
+  if (section === "account") {
+    highlights.actions = null;
+    highlights.extensions = null;
+  } else if (section === "actions") {
+    highlights.account = null;
+    highlights.extensions = null;
+  } else {
+    highlights.account = null;
+    highlights.actions = null;
+  }
   highlights[section] = { top: item.offsetTop, height: item.offsetHeight };
 }
 
 function clearHighlights(): void {
   highlights.account = null;
+  highlights.extensions = null;
   highlights.actions = null;
 }
 
-function highlightStyle(section: "account" | "actions"): Record<string, string> {
+function highlightStyle(section: "account" | "extensions" | "actions"): Record<string, string> {
   const current = highlights[section];
   return {
     transform: `translateY(${current?.top ?? 0}px)`,
@@ -199,6 +308,10 @@ function highlightStyle(section: "account" | "actions"): Record<string, string> 
 // 登录后的全局入口：拉一次饰品目录与我佩戴（开关关闭时内部直接早退，不发请求）
 onMounted(() => {
   void syncOrnaments();
+});
+
+onBeforeUnmount(() => {
+  if (copyTimer) clearTimeout(copyTimer);
 });
 
 /** 退出登录 */
@@ -316,6 +429,20 @@ async function runAction(command: UserMenuAction["command"]): Promise<void> {
   }
   menuOpen.value = false;
   handleCommand(command);
+}
+
+/** 快捷入口行：收起菜单后按登记的 target 跳转（页签型带 tab 参数打开个人中心） */
+function runProfileExtension(ext: ProfileMenuExtension): void {
+  menuOpen.value = false;
+  const target = ext.target;
+  if (target.type === "tab") {
+    void router.push({
+      path: getConfig().route.personagePath || "/personage",
+      query: { tab: target.tabId },
+    });
+  } else {
+    void router.push({ path: target.path, query: target.query ?? {} });
+  }
 }
 
 // 下拉折叠
@@ -528,6 +655,18 @@ const handleCommand = (command: string | number) => {
   white-space: nowrap;
 }
 
+.user-menu__badge {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
 .user-menu__text {
   display: flex;
   flex-direction: column;
@@ -565,6 +704,71 @@ const handleCommand = (command: string | number) => {
   stroke-linejoin: round;
 }
 
+/* 复制个人信息：借 #054 的 Follow→Following 双标签切换，成功后短时回到「复制」 */
+.user-menu__copy {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 64px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background-color 0.3s var(--ease-out),
+    color 0.3s var(--ease-out),
+    transform 0.3s var(--ease-spring);
+
+  &:active {
+    transform: scale(0.94);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand-500);
+    outline-offset: 2px;
+  }
+
+  &.is-copied {
+    background: var(--status-success);
+    color: var(--text-inverse);
+  }
+}
+
+.user-menu__copy-label {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition:
+    transform 0.35s var(--ease-out),
+    opacity 0.25s var(--ease-out);
+}
+
+.user-menu__copy-label--done {
+  transform: translateY(110%);
+  opacity: 0;
+}
+
+.user-menu__copy.is-copied .user-menu__copy-label--idle {
+  transform: translateY(-110%);
+  opacity: 0;
+}
+
+.user-menu__copy.is-copied .user-menu__copy-label--done {
+  transform: none;
+  opacity: 1;
+}
+
 .user-menu__avatar {
   position: relative;
   display: flex;
@@ -582,7 +786,9 @@ const handleCommand = (command: string | number) => {
 @media (prefers-reduced-motion: reduce) {
   .user-avatar,
   .user-menu__highlight,
-  .user-menu__item {
+  .user-menu__item,
+  .user-menu__copy,
+  .user-menu__copy-label {
     transition: none;
   }
 }

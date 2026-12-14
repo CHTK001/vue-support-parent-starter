@@ -4,6 +4,9 @@
  */
 import ReCard from "@repo/ui/re-card";
 import { Calendar, Check, Right } from "@element-plus/icons-vue";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 defineProps<{
   signed: boolean;
@@ -20,7 +23,7 @@ const emit = defineEmits<{
 <template>
   <ReCard :radius="16" :padding="0" class="overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-container)]">
     <div class="border-b border-[var(--border-subtle)] px-6 py-4">
-      <span class="font-semibold text-[var(--text-primary)]">Sign In</span>
+      <span class="font-semibold text-[var(--text-primary)]">{{ t("pageCommands.signin.actionTitle") }}</span>
     </div>
     <div class="flex flex-col items-center gap-4 px-6 py-8">
       <div
@@ -41,13 +44,13 @@ const emit = defineEmits<{
         @click="emit('sign-in')"
       >
         <el-icon v-if="!signed && !signing" class="mr-1"><Right /></el-icon>
-        <span v-if="signing">Signing in...</span>
-        <span v-else-if="signed">Already Signed</span>
-        <span v-else>Sign In Now</span>
+        <span v-if="signing">{{ t("pageCommands.signin.signing") }}</span>
+        <span v-else-if="signed">{{ t("pageCommands.signin.alreadySigned") }}</span>
+        <span v-else>{{ t("pageCommands.signin.signNow") }}</span>
       </button>
       <div class="text-center text-sm text-[var(--text-secondary)]">
-        <p>Current streak: <span class="font-semibold text-[var(--status-success)]">{{ currentStreak }}</span> days</p>
-        <p class="mt-1">Total points: <span class="font-semibold text-[var(--status-warning)]">{{ totalPoints }}</span></p>
+        <p><span class="font-semibold text-[var(--status-success)]">{{ t("pageCommands.signin.streakDays", { days: currentStreak }) }}</span></p>
+        <p class="mt-1"><span class="font-semibold text-[var(--status-warning)]">{{ t("pageCommands.signin.pointsTotal", { points: totalPoints }) }}</span></p>
       </div>
     </div>
   </ReCard>

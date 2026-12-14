@@ -25,6 +25,7 @@ import StockView from "../views/StockView.vue";
 import StatsView from "../views/StatsView.vue";
 import SellersView from "../views/SellersView.vue";
 import MyWalletView from "../views/MyWalletView.vue";
+import MembersView from "../views/MembersView.vue";
 
 export const paymentRoutes: RouteConfigsTable[] = [
   group("/grp-payment-mine", "GroupPaymentMine", "我的资金", "Wallet", [
@@ -84,6 +85,12 @@ export const paymentRoutes: RouteConfigsTable[] = [
     },
   ]),
   group("/grp-payment-marketing", "GroupPaymentMarketing", "营销管理", "Discount", [
+    {
+      path: "/members",
+      name: "PaymentMembers",
+      component: MembersView,
+      meta: { title: "会员管理", icon: "Medal", showLink: true, rank: 9 },
+    },
     {
       path: "/coupons",
       name: "PaymentCoupons",

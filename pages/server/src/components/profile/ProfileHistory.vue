@@ -310,11 +310,17 @@ function fmtRateSafe(v: unknown): string {
   return `${Math.round(n)} KB/s`;
 }
 
-/**  Esc 清除暂停（历史页全局键） */
+/**  Esc 清除暂停（历史页全局键）；←/→ 在已暂停时步进一个采样点（Argus history_step 口径，Shift 步进 10 点） */
 function onHistoryKeydown(ev: KeyboardEvent): void {
   if (ev.key === "Escape" && pausedIndex.value != null) {
     pausedIndex.value = null;
+    return;
   }
+  if (pausedIndex.value == null || points.value.length < 2) return;
+  if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+  const step = ev.shiftKey ? 10 : 1;
+  const next = pausedIndex.value + (ev.key === "ArrowLeft" ? -step : step);
+  pausedIndex.value = Math.min(points.value.length - 1, Math.max(0, next));
 }
 
 /** 右键点击回到最新（与标记浮层「右键单击回到最新」同口径），并阻止浏览器默认菜单 */
@@ -551,7 +557,7 @@ const rangeText = computed(() => {
 
         <p v-if="!isEmpty && mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
         <p v-if="!isEmpty" class="hist-note hist-note--tip">
-          在曲线上按住并拖动可框选区间，松开后放大到该区间；<b>单击曲线可暂停在该时刻</b>，暂停时点「回到最新」或按 Esc 恢复。
+          在曲线上按住并拖动可框选区间，松开后放大到该区间；<b>单击曲线可暂停在该时刻</b>，暂停时点「回到最新」、按 Esc 恢复，或用 ←/→ 步进（Shift 步进 10 点）。
         </p>
       </ReSkeleton>
     </div>
@@ -667,7 +673,7 @@ const rangeText = computed(() => {
 
 .hist-body {
   flex: 1 1 auto;
-  min-height: 260px;
+  min-height: 228px;
   display: flex;
   flex-direction: column;
 }
@@ -675,7 +681,8 @@ const rangeText = computed(() => {
 .hist-chart {
   position: relative;
   flex: 1 1 auto;
-  min-height: 260px;
+  /* Argus history MIN_LANE=76 为单轨道最小高；本页单图多序列取 228（≈3 轨道节奏），仍可拖拽框选 */
+  min-height: 228px;
   cursor: crosshair;
   touch-action: none;
 }
@@ -696,7 +703,7 @@ const rangeText = computed(() => {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: 260px;
+  min-height: 228px;
 }
 .hist-empty small {
   font-size: var(--font-size-caption);

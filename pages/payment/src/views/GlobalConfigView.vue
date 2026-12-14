@@ -70,6 +70,7 @@ const EMPTY_FORM = {
   withdrawMode: "BOTH",
   withdrawSingleLimit: 50,
   withdrawDailyLimit: 200,
+  memberRepeatPurchase: false,
   paymentAmountAlwaysVisible: false,
   remark: "",
   alipay: { ...EMPTY_ALIPAY },
@@ -89,6 +90,7 @@ function snapshotToForm(source: {
   withdrawMode: string;
   withdrawSingleLimit: number;
   withdrawDailyLimit: number;
+  memberRepeatPurchase: boolean;
   paymentAmountAlwaysVisible: boolean;
   remark: string;
   alipay: typeof EMPTY_ALIPAY;
@@ -101,6 +103,7 @@ function snapshotToForm(source: {
   form.withdrawMode = source.withdrawMode;
   form.withdrawSingleLimit = source.withdrawSingleLimit;
   form.withdrawDailyLimit = source.withdrawDailyLimit;
+  form.memberRepeatPurchase = source.memberRepeatPurchase;
   form.paymentAmountAlwaysVisible = source.paymentAmountAlwaysVisible;
   form.remark = source.remark;
   Object.assign(form.alipay, source.alipay);
@@ -118,6 +121,7 @@ const dirty = computed(
     form.withdrawMode !== baseline.value.withdrawMode ||
     form.withdrawSingleLimit !== baseline.value.withdrawSingleLimit ||
     form.withdrawDailyLimit !== baseline.value.withdrawDailyLimit ||
+    form.memberRepeatPurchase !== baseline.value.memberRepeatPurchase ||
     form.paymentAmountAlwaysVisible !== baseline.value.paymentAmountAlwaysVisible ||
     form.remark !== baseline.value.remark ||
     form.alipay.privateKey.trim() !== "" ||
@@ -149,6 +153,7 @@ async function load(): Promise<void> {
       withdrawMode: cfg.withdrawMode ?? "BOTH",
       withdrawSingleLimit: Number(cfg.withdrawSingleLimit ?? 50),
       withdrawDailyLimit: Number(cfg.withdrawDailyLimit ?? 200),
+      memberRepeatPurchase: cfg.memberRepeatPurchase ?? false,
       paymentAmountAlwaysVisible: cfg.paymentAmountAlwaysVisible ?? false,
       remark: cfg.remark ?? "",
       alipay: {
@@ -248,6 +253,7 @@ async function submit(): Promise<void> {
       withdrawMode: form.withdrawMode,
       withdrawSingleLimit: form.withdrawSingleLimit,
       withdrawDailyLimit: form.withdrawDailyLimit,
+      memberRepeatPurchase: form.memberRepeatPurchase,
       paymentAmountAlwaysVisible: form.paymentAmountAlwaysVisible,
       remark: form.remark.trim() || undefined,
       alipay: {
@@ -428,6 +434,22 @@ onMounted(() => {
               class="pay-input-tip"
               tabindex="0"
               aria-label="全局日累计提现上限说明"
+              ><InfoFilled /></el-icon
+          ></el-tooltip>
+        </ReFormItem>
+        <ReFormItem label="会员允许重复购买">
+          <ReSegmented
+            v-model="form.memberRepeatPurchase"
+            :options="BOOLEAN_OPTIONS"
+            aria-label="会员允许重复购买"
+          />
+          <el-tooltip
+            content="关闭：用户会员未过期时不可再次购买同套餐（到期后可买）；开启：未过期再次购买按套餐时长从当前到期时刻叠加续期。"
+            :trigger="['hover', 'focus', 'click']"
+            ><el-icon
+              class="pay-input-tip"
+              tabindex="0"
+              aria-label="会员重复购买说明"
               ><InfoFilled /></el-icon
           ></el-tooltip>
         </ReFormItem>

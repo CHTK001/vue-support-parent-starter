@@ -10,6 +10,11 @@ import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, 
 import { ElDrawer, ElButton, ElMessageBox } from "element-plus";
 import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
+import {
+  useKoiWindowResize,
+  type KoiResizeDir,
+  type KoiResizeRect,
+} from "../../../shared/koiWindowResize";
 import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import "../../../shared/modern-vars.css";
@@ -55,6 +60,15 @@ const props = withDefaults(
      */
     windowFront?: boolean;
     /**
+     * 是否允许拖拽内侧边缩放（默认 false）。开启后按 direction 只开放远离贴边的一边：
+     * rtl→西边、ltr→东边、ttb→南边、btt→北边；最大化时不渲染热区。
+     */
+    resizable?: boolean;
+    /** 缩放下限（px）；横向抽屉约束宽度、纵向抽屉约束高度。低于 320/200 的兜底由共享缩放核心钳制 */
+    minSize?: number;
+    /** 缩放上限（px）；未传按视口 */
+    maxSize?: number;
+    /**
      * 宽度记忆 key：传了才把当前 size 落 `localStorage`（`koi-drawer-window:<key>`），
      * 下次打开按记忆宽度显示（仍按视口钳制）。贴边语义下只记宽度，不记位置。
      */
@@ -83,6 +97,9 @@ const props = withDefaults(
     showMaximize: false,
     maximize: false,
     windowFront: false,
+    resizable: false,
+    minSize: undefined,
+    maxSize: undefined,
     windowStorageKey: "",
   },
 );
@@ -104,6 +121,9 @@ const {
   dockCount,
   restoreAllDocks,
 } = useKoiWindowShell(visible, undefined, () => props.maximize);
+
+/** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
+const drawerMaximized = computed(() => windowMaximized.value);
 
 /** 记忆抽屉宽度：传了 windowStorageKey 才把当前 size 落盘（key 前缀 koi-drawer-window:） */
 const windowStoreKey = computed(() => (props.windowStorageKey ? `koi-drawer-window:${props.windowStorageKey}` : ""));
@@ -135,9 +155,9 @@ watch(visible, (open) => {
   if (open) {
     readStoredDrawerSize();
   } else if (windowStoreKey.value) {
-    // 关闭时把当前宽度落盘：业务在开着时改了 size，重开仍按上次的宽度
-    const parsed = parseFloat(String(props.size));
-    if (Number.isFinite(parsed) && parsed > 0) storedDrawerSize.value = parsed;
+    // 关闭时把当前生效尺寸落盘：业务改了 size、或本次拖拽改过，都按上次的尺寸重开
+    const current = resizedDrawerSize.value ?? storedDrawerSize.value ?? parseFloat(String(props.size));
+    if (Number.isFinite(current) && current > 0) storedDrawerSize.value = current;
     saveStoredDrawerSize();
   }
 }, { immediate: true });
@@ -151,20 +171,23 @@ const effectiveZIndex = computed<number | undefined>(() => {
   return props.windowFront ? (front.z.value ?? undefined) : undefined;
 });
 
-/** 抽屉根元素（.el-drawer）；关闭态下没有 DOM，返回 null */
+/** 抽屉根元素（.el-drawer）；ref 落在 ElDrawer 组件实例上，根元素取 $el */
 const drawerInstance = ref<{ $el?: HTMLElement } | null>(null);
 
 function drawerEl(): HTMLElement | null {
-  return drawerInstance.value?.$el ?? null;
+  const target = drawerInstance.value?.$el as HTMLElement | undefined;
+  if (target && typeof target.getBoundingClientRect === "function") return target;
+  // 生产构建下组件实例的 $el 不一定是 DOM 元素（ref 落在实例上时可能是代理对象）：
+  // 热区就挂在抽屉根下，直接按根类名取可达的那个 .koi-drawer-shell
+  return document.querySelector<HTMLElement>(".koi-drawer-shell");
 }
 
-/** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
-const drawerMaximized = computed(() => windowMaximized.value);
-
 const windowWidth = ref(window.innerWidth);
+const windowHeight = ref(window.innerHeight);
 
 const handleResize = () => {
   windowWidth.value = window.innerWidth;
+  windowHeight.value = window.innerHeight;
 };
 
 const baseDrawerSize = computed(() => {
@@ -181,6 +204,8 @@ const baseDrawerSize = computed(() => {
 });
 
 const mergedDrawerSize = computed(() => {
+  // 拖拽中优先用临时尺寸（EP 只认 size 入参，松手后由 storedDrawerSize 接管）
+  if (resizedDrawerSize.value !== null) return `${resizedDrawerSize.value}`;
   // 记忆宽度优先（与 props.size 同口径 clamp）；未存过就用 prop
   const stored = storedDrawerSize.value;
   if (stored === null) return baseDrawerSize.value;
@@ -189,10 +214,47 @@ const mergedDrawerSize = computed(() => {
     if (windowWidth.value < 600) return "86%";
     if (stored > windowWidth.value) return "86%";
     if (stored > windowWidth.value * 0.9) return "90%";
-  } else if (windowWidth.value < 600) {
+  } else if (windowHeight.value < 600) {
     return "60%";
   }
   return `${stored}`;
+});
+
+/** 内侧边方向：rtl→西、ltr→东、ttb→南、btt→北（贴边那侧固定不动） */
+function drawerResizeDir(): KoiResizeDir {
+  switch (props.direction) {
+    case "ltr":
+      return "e";
+    case "ttb":
+      return "s";
+    case "btt":
+      return "n";
+    default:
+      return "w";
+  }
+}
+
+const drawerResizeRect = ref<KoiResizeRect | null>(null);
+const resizedDrawerSize = ref<number | null>(null);
+
+const { isResizing: drawerResizing, onResizeStart: onDrawerResizeStart } = useKoiWindowResize({
+  canResize: () => props.resizable && !drawerMaximized.value && visible.value,
+  getElement: drawerEl,
+  rect: drawerResizeRect,
+  getAllowedDirs: () => [drawerResizeDir()],
+  getMinWidth: () => (props.direction === "ltr" || props.direction === "rtl" ? props.minSize : undefined),
+  getMinHeight: () => (props.direction === "ttb" || props.direction === "btt" ? props.minSize : undefined),
+  getMaxWidth: () => (props.direction === "ltr" || props.direction === "rtl" ? props.maxSize : undefined),
+  getMaxHeight: () => (props.direction === "ttb" || props.direction === "btt" ? props.maxSize : undefined),
+  onMove: (rect, dir) => {
+    resizedDrawerSize.value = Math.round(dir === "e" || dir === "w" ? rect.width : rect.height);
+  },
+  onEnd: (rect, dir) => {
+    const size = Math.round(dir === "e" || dir === "w" ? rect.width : rect.height);
+    resizedDrawerSize.value = size;
+    storedDrawerSize.value = size;
+    saveStoredDrawerSize();
+  },
 });
 
 /**
@@ -309,7 +371,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 <template>
   <ElDrawer
     ref="drawerInstance"
-    :class="['koi-drawer-shell', drawerClass, { 'is-window-maximized': drawerMaximized }]"
+    :class="['koi-drawer-shell', drawerClass, { 'is-window-maximized': drawerMaximized, 'is-resizing': drawerResizing }]"
     v-model="visible"
     :title="title"
     :size="mergedDrawerSize"
@@ -379,6 +441,15 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
         </template>
       </div>
     </div>
+    <!-- 内侧边缩放热区：resizable 开启且非最大化时渲染（贴边那侧没有缩放语义） -->
+    <div
+      v-if="resizable && !drawerMaximized"
+      class="koi-drawer-resize"
+      :class="`koi-drawer-resize--${drawerResizeDir()}`"
+      role="separator"
+      :aria-label="drawerResizeDir() === 'w' ? '缩放抽屉（西）' : drawerResizeDir() === 'e' ? '缩放抽屉（东）' : drawerResizeDir() === 'n' ? '缩放抽屉（北）' : '缩放抽屉（南）'"
+      @pointerdown="onDrawerResizeStart($event, drawerResizeDir())"
+    />
   </ElDrawer>
   <KoiShellMinimizedDock
     :visible="minimized"
@@ -521,6 +592,53 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 /* 还原贴边时只有 width 由 EP 内联给出，同样需要过渡才不跳变 */
 .el-drawer.koi-drawer-shell {
   transition: width 0.18s, height 0.18s, left 0.18s, top 0.18s;
+}
+
+/* 缩放中：关掉尺寸过渡，避免尺寸变化比指针慢半拍 */
+.el-drawer.koi-drawer-shell.is-resizing {
+  transition: none !important;
+}
+
+/**
+ * 内侧边缩放热区：贴在抽屉内缘（不向外偏移），四向按 direction 只开远离贴边的一边。
+ * 热区宽度与弹窗同口径（5px 边、12px 两端让位角区）。
+ */
+.koi-drawer-resize {
+  position: absolute;
+  z-index: 20;
+  touch-action: none;
+
+  &--w {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  &--e {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 5px;
+    cursor: ew-resize;
+  }
+
+  &--n {
+    top: 0;
+    right: 0;
+    left: 0;
+    height: 5px;
+    cursor: ns-resize;
+  }
+
+  &--s {
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 5px;
+    cursor: ns-resize;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

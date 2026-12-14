@@ -1,11 +1,18 @@
 /**
  * ReMap3D 的 MapLibre 底图样式表。
  *
- * 三项样式全部使用可公开访问、无需 API Key 的真实数据源，
- * 不再使用 Mapbox 公开 token（pk.eyJ1...）与 demotiles 演示源：
+ * 免 Key 的三项始终可用（真实公开源），不再使用 Mapbox 公开 token 与 demotiles 演示源：
  * - streets：OpenFreeMap Liberty（OSM 矢量瓦片，含建筑图层，可拉伸 3D 建筑）
  * - satellite：Esri World Imagery 影像瓦片（raster，真实卫星影像）
  * - dark：Carto dark_matter 矢量瓦片（暗色底图）
+ *
+ * 国内底图三项为栅格源（无矢量地形/建筑拉伸，切到这三项时 3D 建筑与 DEM 地形 automatically 跳过）：
+ * - tianditu：天地图 vec_w 矢量栅格，需宿主传 `tiandituKey`（tk 参数）；缺失时由组件给出明确错误态，
+ *   不写死任何 tk、不伪造画面。天地图坐标系为 CGCS2000（≈WGS84），与内部 WGS84 直接对齐。
+ * - gaode：高德栅格道路图（webrd），无 Key 可直接加载（高德公开栅格端点）；高德坐标系为 GCJ02，
+ *   底图瓦片本身已是 GCJ02 网格，内部 WGS84 标记点须先转 GCJ02 再投影（见 ReMap3D 的底图坐标系处理）。
+ * - google：Google 栅格道路图（mt2.google.com vt lyrs=m），无 Key 经浏览器加载；
+ *   Google 坐标系为 WGS84，与内部直连。国内网络可达性由部署环境决定，失败时只降级该瓦片。
  *
  * 宿主需要私有瓦片时传 `mapStyleUrl` prop 覆盖任意一项的 style URL。
  */
@@ -32,7 +39,82 @@ export const MAP_STYLES: Record<MapLibreViewStyle, MapStyleEntry> = {
     url: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
     attribution: "© OpenStreetMap contributors · © CARTO",
   },
+  tianditu: {
+    // 占位模板，真实 URL 由 buildTiandituStyle(key) 按宿主 tk 生成（见下方）
+    url: "data:,tianditu" as never,
+    attribution: "© 天地图 tianditu.gov.cn",
+  },
+  gaode: {
+    url: "data:,gaode" as never,
+    attribution: "© 高德地图 AutoNavi",
+  },
+  google: {
+    url: "data:,google" as never,
+    attribution: "© Google Maps",
+  },
 };
+
+/** 内联栅格 style 工厂：国内三源（天地图/高德/Google）都是 raster 瓦片，统一这样喂给 MapLibre。 */
+export function rasterStyle(
+  id: string,
+  tiles: string[],
+  attribution: string,
+): Record<string, unknown> {
+  return {
+    version: 8,
+    sources: {
+      [id]: { type: "raster", tiles, tileSize: 256, attribution },
+    },
+    layers: [{ id, type: "raster", source: id }],
+  };
+}
+
+/**
+ * 天地图 style（vec_w 路网 + cva_w 注记叠加层）。
+ * tk 必须由宿主注入（tiandituKey prop），缺失时返回 null 由组件走错误态，不拼假 URL。
+ */
+export function buildTiandituStyle(tk: string | undefined | null): Record<string, unknown> | null {
+  const key = tk?.trim();
+  if (!key) return null;
+  const sub = ["0", "1", "2", "3", "4", "5", "6", "7"];
+  const vecTiles = sub.map(
+    (s) =>
+      `https://t${s}.tianditu.gov.cn/vec_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=vec&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${encodeURIComponent(key)}`,
+  );
+  const cvaTiles = sub.map(
+    (s) =>
+      `https://t${s}.tianditu.gov.cn/cva_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=cva&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${encodeURIComponent(key)}`,
+  );
+  return {
+    version: 8,
+    sources: {
+      "tianditu-vec": { type: "raster", tiles: vecTiles, tileSize: 256, attribution: "© 天地图 tianditu.gov.cn" },
+      "tianditu-cva": { type: "raster", tiles: cvaTiles, tileSize: 256 },
+    },
+    layers: [
+      { id: "tianditu-vec", type: "raster", source: "tianditu-vec" },
+      { id: "tianditu-cva", type: "raster", source: "tianditu-cva" },
+    ],
+  };
+}
+
+/** 高德栅格道路图 style（webrd 公开端点，无需 Key）。 */
+export function buildGaodeStyle(): Record<string, unknown> {
+  return rasterStyle(
+    "gaode",
+    ["https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"],
+    "© 高德地图 AutoNavi",
+  );
+}
+
+/** Google 栅格道路图 style（mt2 vt lyrs=m，无需 Key 的浏览器加载端点）。 */
+export function buildGoogleStyle(): Record<string, unknown> {
+  return rasterStyle(
+    "google",
+    ["https://mt2.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"],
+    "© Google Maps",
+  );
+}
 
 /**
  * 标记点业务类型 → koi 语义令牌（运行时经 getComputedStyle 解析为实色）。

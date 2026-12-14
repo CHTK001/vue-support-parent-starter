@@ -1770,7 +1770,7 @@ function onContextMenuSelect(command: string): void {
 .proc-workspace,
 .proc-head,
 .proc-main { --proc-cols: var(--proc-cols-wide, 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px)); }
-.proc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 32%); gap: var(--space-4); min-height: 0; height: 100%; }
+.proc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 14px; min-height: 0; height: 100%; }
 .proc-workspace > .proc-list { grid-area: 1 / 1; min-width: 0; overflow: auto; padding: 1px; }
 .proc-inspector { grid-area: 1 / 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
 /* 检视栏顶部动作条：只放图标按钮，标题由下方详情面板自己出 */
