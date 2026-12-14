@@ -198,7 +198,6 @@ const clearPreview = () => {
     :page-sizes="[10, 20, 50, 100]"
     :columns="columns"
     size="small"
-    engine="element"
     :pagination="!!loader"
     :toolbar="!!loader"
     :loading="loading"

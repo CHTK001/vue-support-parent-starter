@@ -11,24 +11,13 @@
       <span class="mr-count">共 {{ tasks.length }} 份</span>
     </div>
 
-    <!--
-      窄屏用卡片、宽屏用表格。6 列固定宽度合计 800px（任务号220/类型90/状态100/
-      阶段120/时间170/操作100），在 390px 手机上 element-plus 按 fixed 布局把
-      表头裁到 334px 宽且不随表体同步 —— 结果是「后 4 列看不见列名、还得左右拖」。
-      这是用户投诉 #1「高度无自适应响应式」在列表页上的真实形态。
-      两套都渲染、只用 CSS 切换：不引 viewport 状态，就没有 resize 监听和
-      首帧闪一下表格的问题。
-    -->
-    <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-         边框样式（border 走 ReTable 默认 true）；分页/工具栏关闭（原表没有）；
-         minHeight:0 关掉 fill 与空态 440px 强撑；v-loading → :loading。下同。 -->
+    <!-- 学生记录：宽屏 ReTable 缺省引擎、窄屏卡片，CSS 只切换不引 viewport 状态。 -->
     <ReTable
       :loading="loading"
       class="mr-wide"
       :data="tasks"
       :columns="taskColumns"
       size="small"
-      engine="element"
       :layout-table="{ minHeight: 0 }"
       :config="{ toolbar: { enable: false } }"
     >
@@ -66,12 +55,11 @@
           得分 <b>{{ result.totalScore }}</b> · 共 {{ result.results.length }} 题 ·
           {{ result.finished ? "已批改" : "批改中" }}
         </p>
-        <!-- 表格统一 ReTable（替换裸 el-table）：同上；border 走 ReTable 默认 -->
+        <!-- 答题详情：ReTable 缺省引擎，border 走默认。 -->
         <ReTable
           :data="result.results"
           :columns="resultColumns"
           size="small"
-          engine="element"
           :layout-table="{ minHeight: 0 }"
           :config="{ toolbar: { enable: false } }"
         >

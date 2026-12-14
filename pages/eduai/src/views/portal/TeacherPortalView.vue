@@ -100,16 +100,13 @@
                 </div>
               </div>
 
-              <!-- 表格统一 ReTable（替换裸 el-table）：engine="element" 沿用原 el-table 的 DOM 与
-                   边框样式（border 走 ReTable 默认 true）；分页/工具栏关闭（原表没有）；
-                   minHeight:0 关掉 fill 与空态 440px 强撑；v-loading → :loading。下同。 -->
+              <!-- 学生表：ReTable 缺省引擎，border 走默认；分页/工具栏关闭，minHeight:0 关掉 fill 与空态强撑。 -->
               <ReTable
                 :loading="stuLoading"
                 :data="students"
                 :columns="studentColumns"
                 size="small"
                 class="tp-table"
-                engine="element"
                 :layout-table="{ minHeight: 0 }"
                 :config="{ toolbar: { enable: false } }"
               >
@@ -153,7 +150,6 @@
             :columns="paperColumns"
             size="small"
             class="tp-table"
-            engine="element"
             :layout-table="{ minHeight: 0 }"
             :config="{ toolbar: { enable: false } }"
           >
@@ -193,7 +189,6 @@
               :columns="assignColumns"
               size="small"
               class="tp-table"
-              engine="element"
               :layout-table="{ minHeight: 0 }"
               :config="{ toolbar: { enable: false } }"
             >
