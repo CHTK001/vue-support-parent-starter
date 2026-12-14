@@ -14,6 +14,12 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标/全屏互斥） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`（110/110） |
+| 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
+| 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
+| 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
+| 抽屉宽度记忆（windowStorageKey） | 支持 | `ReDrawer.vue:saveStoredDrawerSize`（关闭时落盘）；同报告 h17 |
+| 多实例置顶与层级回落重排 | 支持 | `koiWindowShell.ts:KOI_WINDOW_Z_CEILING`（到顶回落不切到在场浮层之下）；同报告 h7 |
 
 ## 3. SPI 支持矩阵
 
@@ -30,6 +36,7 @@
 - ~~ReSvgPreview 沙箱预览组件（前端净化 + sandbox iframe，空令牌渲染 `sandbox=""`）~~（2026-12-14，证据：前端探针 17/17、vue-tsc `EXIT=0`；后端 `SvgSanitizerTest` 10/10；验收报告 `01-AI控制台/Qwen-SVG生产级验收`）
 - ~~ReTable 骨架与时间戳增强收尾（最后一列上限、错峰封顶、本地追加时间戳、缓存浅拷贝）+ Ctrl+A 全选当前页~~（2026-12-14，证据：同报告「增强收尾」17/17；骨架 `[60,240,90,260]`、错峰 ≤600ms、两路 `load-more` 时间戳、Ctrl+A 60/0 与输入框避让）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~窗口壳增强：拖顶边最大化 + 几何/最大化态持久化 + 抽屉宽度记忆 + 浮标全部恢复/角标 + 置顶层级上限回落~~（2026-12-14，证据：行为探针 40/40、浏览器 h13b/h16/h17 全绿（全套 110/110）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`，提交 `38b2ad415`）
 
 ## 5. 任务：进行中
 
@@ -42,7 +49,7 @@
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）。
+- 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）；窗口壳唯一实现在 `components/shared/koiWindowShell.ts`（`createKoiWindowShellStack`/`sharedKoiWindowShellStack`/`koiWindowRaiseZ`）与 `KoiShellMinimizedDock.vue`，两侧主题只绑钩子。
 - 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算 [1,60]；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（归属判定 `ownsKeyboard`、输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）。
-- 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）。
+- 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。
