@@ -1172,10 +1172,7 @@ onMounted(() => {
       :footer-hidden="true"
     >
       <template #content>
-        <!-- 表格统一 ReTable（缺省引擎）；
-             pagination=false / toolbar=false —— 无分页、不新增工具栏按钮；
-             原 el-table 的 border 走 ReTable 默认（border: true），stripe 走同名 prop；
-             type="index" 列换成 show-index（表头 # / 宽 60 / 居中与 ReTable 默认一致）。 -->
+        <!-- 角色用户：ReTable 缺省引擎，无分页/无工具栏；type="index" 列换成 show-index。 -->
         <ReTable
           :loading="usersLoading"
           :data="roleUsers"
