@@ -16,6 +16,8 @@ import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTag from "@repo/ui/re-tag";
+import ReTable from "@repo/ui/re-table";
+import type { ReTableColumn } from "@repo/ui/re-table";
 import { ReDescriptions, ReDescriptionsItem, ReFormItem } from "@repo/ui/re-kit";
 import { message as appMessage, confirmThen } from "@repo/core/msg";
 import {
@@ -55,6 +57,22 @@ const appStatus = ref<string>("");
 const pageNo = ref(1);
 const pageSize = ref(10);
 const total = ref(0);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份本人申请分页结果，不做二次分页） */
+const applicationRows = computed<Array<Record<string, unknown>>>(
+  () => applications.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 我的提现申请列定义与原 el-table 逐列对齐 */
+const applicationColumns: ReTableColumn[] = [
+  { prop: "withdrawNo", label: "提现单号", minWidth: 190, showOverflowTooltip: true },
+  { prop: "amount", label: "金额", slot: "amount", width: 120 },
+  { prop: "bankName", label: "收款银行", minWidth: 120, showOverflowTooltip: true },
+  { prop: "bankAccount", label: "银行账号", slot: "bankAccount", minWidth: 150, showOverflowTooltip: true },
+  { prop: "status", label: "状态", slot: "status", width: 110 },
+  { prop: "createdAt", label: "申请时间", slot: "createdAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 100, fixed: "right" },
+];
 
 const submitting = ref(false);
 /** 正在取消的提现单 id：同一时刻只允许一张在途取消。 */
@@ -319,42 +337,39 @@ onMounted(async () => {
           <ReButton size="small" :loading="appLoading" @click="loadApplications">刷新</ReButton>
         </div>
       </div>
-      <el-table v-loading="appLoading" :data="applications" size="small" border>
-        <el-table-column label="提现单号" prop="withdrawNo" min-width="190" show-overflow-tooltip />
-        <el-table-column label="金额" width="120">
-          <template #default="{ row }">{{ maskMoney(row.amount) }}</template>
-        </el-table-column>
-        <el-table-column label="收款银行" prop="bankName" min-width="120" show-overflow-tooltip />
-        <el-table-column label="银行账号" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.bankAccount ? `****${String(row.bankAccount).slice(-4)}` : "-" }}</template>
-        </el-table-column>
-        <el-table-column label="状态" width="110">
-          <template #default="{ row }">
-            <ReTag :type="statusTag(row.status)" size="small">{{ statusLabel(row.status) }}</ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column label="申请时间" width="170">
-          <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
-          <template #default="{ row }">
-            <ReButton
-              v-if="row.status === 'PENDING'"
-              layout="square"
-              type="danger"
-              icon="Close"
-              tip="取消申请"
-              aria-label="取消申请"
-              :loading="cancelBusyId === row.id"
-              :disabled="cancelBusyId !== null"
-              @click="cancelApply(row)"
-            />
-          </template>
-        </el-table-column>
-        <template #empty>
-          <div class="pay-empty">暂无提现申请</div>
+      <ReTable
+        :data="applicationRows"
+        :columns="applicationColumns"
+        :loading="appLoading"
+        :pagination="false"
+        :toolbar="false"
+        :virtual-scroll="true"
+        :layout-table="{ fill: false, height: 360 }"
+        :settings="{ border: true, size: 'small' }"
+        row-key="withdrawNo"
+        table-id="payment-my-withdraw-applications"
+        empty-text="暂无提现申请"
+      >
+        <template #col-amount="{ row }">{{ maskMoney((row as unknown as WalletWithdrawApproval).amount) }}</template>
+        <template #col-bankAccount="{ row }">{{ (row as unknown as WalletWithdrawApproval).bankAccount ? `****${String((row as unknown as WalletWithdrawApproval).bankAccount).slice(-4)}` : "-" }}</template>
+        <template #col-status="{ row }">
+          <ReTag :type="statusTag((row as unknown as WalletWithdrawApproval).status)" size="small">{{ statusLabel((row as unknown as WalletWithdrawApproval).status) }}</ReTag>
         </template>
-      </el-table>
+        <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as WalletWithdrawApproval).createdAt) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton
+            v-if="(row as unknown as WalletWithdrawApproval).status === 'PENDING'"
+            layout="square"
+            type="danger"
+            icon="Close"
+            tip="取消申请"
+            aria-label="取消申请"
+            :loading="cancelBusyId === (row as unknown as WalletWithdrawApproval).id"
+            :disabled="cancelBusyId !== null"
+            @click="cancelApply(row as unknown as WalletWithdrawApproval)"
+          />
+        </template>
+      </ReTable>
       <div v-if="total > pageSize" class="pay-toolbar pay-form-actions">
         <ReButton size="small" :disabled="pageNo <= 1" @click="pageNo -= 1; loadApplications()">上一页</ReButton>
         <span class="pay-toolbar-tip">{{ pageNo }} / {{ Math.max(1, Math.ceil(total / pageSize)) }}</span>
