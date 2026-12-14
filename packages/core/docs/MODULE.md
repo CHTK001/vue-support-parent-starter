@@ -1,4 +1,4 @@
-模块：@repo/core｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/core｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/core｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/core｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -14,6 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
+| MessageBox layout 切换（el/lucian，默认 el） | 支持 | `src/msg.ts`（`setMessageBoxLayout` + 单次 `options.layout`）、`src/messageBoxLucian.ts`（#436）；真点验收 31/31，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 
 ## 3. SPI 支持矩阵
 
@@ -25,11 +26,11 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~顶部个人中心扩展注册契约~~（2026-12-14，证据：`packages/core/src/profileExtensions.ts` 已落地并由 `packages/core/src/index.ts` 导出；按 id upsert、order 排序、tab 型菜单仅在对应页签启用时显示；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
+- ~~MessageBox layout 切换（el/lucian 双布局，默认 el 不破存量）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 
 ## 5. 任务：进行中
 
 - codec 运行时同步标记与徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且无未同步说明；下一步：8096/8848 登录态各一轮同步成功/失败对照后定版）
-- MessageBox layout 切换（2026-12-14 开始）：`msg.ts` 已增加 `el|lucian` 双布局（默认 el 不破存量）与 lucian 实现（#436），core 定向 tsc 与编码检查已过；剩余真点验收（共享 8848 未监听、未私自启动进程，前置：宿主就绪后逐项真点并截图），验收前不划完成。
 
 ## 6. 任务：未完成
 

@@ -589,7 +589,9 @@ function historyFallbackLabel(opt: ReOption): string {
  * 卡片路径搜索词在子组件内，经 create-item 事件把当前候选文本带过来。
  */
 function createFromKeyword(withText?: string): void {
-  const text = (withText ?? createCandidate.value).trim();
+  // 模板里 @click="createFromKeyword" 会把 MouseEvent 当首参传进来，必须只认字符串入参
+  const raw = typeof withText === "string" ? withText : createCandidate.value;
+  const text = String(raw ?? "").trim();
   if (!text || props.disabled) return;
   const all = dataList.value ?? [];
   if (all.some((o) => o.label === text) || createdValues.value.includes(text)) {

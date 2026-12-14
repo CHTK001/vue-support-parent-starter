@@ -1,4 +1,4 @@
-模块：@repo/utils｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/utils｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/utils｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/utils｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -20,6 +20,7 @@
 | 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；分离收发通道 13/13 验收含 `broadcast channel observable`，专用 Worker 探针见 §6 |
 | 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；核心两库复制 13/13 已验，真实 `createApp` 两阶段时序见 §6 |
 | HTTP 离线缓冲与断网队列 | 支持 | `src/modules/httpOffline.ts`、`httpOffline.worker.ts`；既有探针 16/16（见全局规则 AGENTS.md HTTP 离线章节） |
+| 字段历史存储（ReSelect/ReInput 共用） | 支持 | `src/modules/fieldHistory.ts`（MRU、默认 8 条、`getStorageKey("field-history:<key>")`）；真点验收 31/31，探针 `temp/history-accept/probe.mjs`，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 
 ## 3. SPI 支持矩阵
 
@@ -31,11 +32,11 @@
 
 - ~~脚本缓存配额/LRU、模块缓存上限、跨上下文失效通知与完整性错误上下文~~（2026-12-14，证据：`UTILS_TSC=0`、`CORE_TSC=0`；真实入口验收 11/11，截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 - ~~配置就绪后的库名迁移与跨上下文广播复验~~（2026-12-14，证据：真实入口验收扩展为 13/13，含 `two-DB migration copy visible` 与 `broadcast channel observable`；截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
+- ~~字段历史存储（fieldHistory 共用实现）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张 + results.json）
 
 ## 5. 任务：进行中
 
 - 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
-- 字段历史存储（2026-12-14 开始）：`fieldHistory.ts` 已落地并导出，类型检查与编码检查已过；剩余浏览器真点验收（共享 8848 未监听、8096 不可达，未私自启动进程补测，前置：宿主就绪后逐项真点并截图），验收前不划完成。
 
 ## 6. 任务：未完成
 

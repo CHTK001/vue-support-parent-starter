@@ -121,12 +121,15 @@ export function openLucianBox(opts: LucianBoxOptions): Promise<{ action: "confir
     let disposed = false;
 
     const later = (fn: () => void, ms: number) => {
-      timers.push(setTimeout(() => { if (!disposed) fn(); }, ms));
+      // 注意：finish 里先置 disposed=true 再排退场定时器，回调不能再判 disposed，
+      // 否则退场清理永远不执行、弹窗 DOM 残留拦截后续点击（2026-12-15 验收实证）。
+      timers.push(setTimeout(fn, ms));
     };
 
     const cleanup = () => {
       timers.forEach(clearTimeout);
       timers = [];
+      document.removeEventListener("keydown", onKeydown, true);
       if (app) {
         try { app.unmount(); } catch { /* ignore */ }
         app = null;
