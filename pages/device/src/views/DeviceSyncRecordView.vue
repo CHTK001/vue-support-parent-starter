@@ -90,20 +90,26 @@
           <span class="dsr-grow" />
           <ReButton size="small" type="primary" :loading="cbDispatching" @click="dispatchCallback">重放事件</ReButton>
         </div>
-        <el-table v-if="cbResults.length" :data="cbResults" size="small" border max-height="220">
-          <el-table-column prop="callback" label="回调" min-width="200" show-overflow-tooltip />
-          <el-table-column label="结果" width="90" align="center">
-            <template #default="{ row }">
-              <ReTag :type="row.ok ? 'success' : 'danger'" size="small" effect="plain">
-                {{ row.ok ? '成功' : '失败' }}
-              </ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="message" label="说明" min-width="180" show-overflow-tooltip />
-          <el-table-column label="耗时" width="90" align="center">
-            <template #default="{ row }">{{ row.elapsedMs }}ms</template>
-          </el-table-column>
-        </el-table>
+        <ReTable
+          v-if="cbResults.length"
+          :data="cbResultRows"
+          :columns="cbResultColumns"
+          :pagination="false"
+          :toolbar="false"
+          :virtual-scroll="true"
+          :layout-table="{ fill: false, height: 220 }"
+          :settings="{ border: true, size: 'small' }"
+          row-key="callback"
+          table-id="device-sync-callback-results"
+          empty-text="暂无回调结果"
+        >
+          <template #col-ok="{ row }">
+            <ReTag :type="(row as unknown as DeviceCallbackResult).ok ? 'success' : 'danger'" size="small" effect="plain">
+              {{ (row as unknown as DeviceCallbackResult).ok ? '成功' : '失败' }}
+            </ReTag>
+          </template>
+          <template #col-elapsedMs="{ row }">{{ (row as unknown as DeviceCallbackResult).elapsedMs }}ms</template>
+        </ReTable>
       </div>
     </section>
 
@@ -371,6 +377,19 @@ const cbLoading = ref(false)
 const cbDispatching = ref(false)
 const callbacks = ref<string[]>([])
 const cbResults = ref<DeviceCallbackResult[]>([])
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份回调结果数据，不做分页截断） */
+const cbResultRows = computed<Array<Record<string, unknown>>>(
+  () => cbResults.value as unknown as Array<Record<string, unknown>>
+)
+
+/** 回调结果列定义与原 el-table 逐列对齐 */
+const cbResultColumns: ReTableColumn[] = [
+  { prop: 'callback', label: '回调', minWidth: 200, showOverflowTooltip: true },
+  { prop: 'ok', label: '结果', slot: 'ok', width: 90, align: 'center' },
+  { prop: 'message', label: '说明', minWidth: 180, showOverflowTooltip: true },
+  { prop: 'elapsedMs', label: '耗时', slot: 'elapsedMs', width: 90, align: 'center' },
+]
 const cbForm = reactive({
   eventType: 'ALARM_RECEIVED',
   phase: 'SUCCESS',
