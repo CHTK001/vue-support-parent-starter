@@ -101,7 +101,6 @@
       <ReTable
         :data="pointRows"
         :columns="pointColumns"
-        engine="element"
         :settings="{ border: false }"
         :config="{ pagination: { enable: true, pageSize: 10 }, toolbar: { enable: false } }"
         :layout-table="{ maxHeight: 420 }"

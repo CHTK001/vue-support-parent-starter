@@ -97,7 +97,6 @@
           <ReTable
             :data="segmentsOf(task.id) as unknown as Record<string, unknown>[]"
             :columns="segmentColumns"
-            engine="element"
             :settings="{ border: false }"
             :config="{ pagination: { enable: true, pageSize: 5 }, toolbar: { enable: false } }"
             empty-text="该任务没有采到慢请求"
