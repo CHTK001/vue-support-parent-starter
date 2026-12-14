@@ -26,6 +26,7 @@ import ReInput from "@repo/ui/re-input";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTable, {
   type RePageResult,
+  type ReTableColumn,
   type ReTableLoadParams,
   type ReTableSearchConfig,
 } from "@repo/ui/re-table";
@@ -105,6 +106,42 @@ const SEARCH_ACCOUNT: ReTableSearchConfig = {
     },
   ],
 };
+/** 账户主表列定义：按当前列预设的可见性动态组装，与原 element 子列逐列对齐 */
+const accountColumns = computed<ReTableColumn[]>(() => [
+  ...(accountColumnVisible("merchant") ? [{ prop: "merchantName", label: "商户", slot: "merchant", minWidth: 160, showOverflowTooltip: true } as ReTableColumn] : []),
+  ...(accountColumnVisible("user") ? [{ prop: "userName", label: "用户", slot: "user", minWidth: 150, showOverflowTooltip: true } as ReTableColumn] : []),
+  ...(accountColumnVisible("available") ? [{ prop: "availableBalance", label: "可用余额", slot: "available", width: 130, align: "right" } as ReTableColumn] : []),
+  ...(accountColumnVisible("frozen") ? [{ prop: "frozenBalance", label: "提现冻结", slot: "frozen", width: 120, align: "right" } as ReTableColumn] : []),
+  ...(accountColumnVisible("withdrawable") ? [{ prop: "withdrawableBalance", label: "可提现", slot: "withdrawable", width: 120, align: "right" } as ReTableColumn] : []),
+  ...(accountColumnVisible("coupon") ? [{ prop: "couponFrozenAmount", label: "券冻结", slot: "coupon", width: 120, align: "right" } as ReTableColumn] : []),
+  ...(accountColumnVisible("status") ? [{ prop: "status", label: "状态", slot: "status", width: 100 } as ReTableColumn] : []),
+  ...(accountColumnVisible("lastTrade") ? [{ prop: "lastTrade", label: "最近消费时间", slot: "lastTrade", width: 180 } as ReTableColumn] : []),
+  ...(accountColumnVisible("actions") ? [{ prop: "actions", label: "操作", slot: "actions", width: 120, fixed: "right" } as ReTableColumn] : []),
+]);
+
+/** 钱包订单列定义与原 element 子列逐列对齐 */
+const walletOrderColumns: ReTableColumn[] = [
+  { prop: "orderNo", label: "钱包订单号", slot: "orderNo", minWidth: 180, showOverflowTooltip: true },
+  { prop: "orderType", label: "类型", slot: "orderType", width: 90 },
+  { prop: "amount", label: "金额", slot: "amount", width: 110, align: "right" },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "createTime", label: "创建时间", slot: "createTime", width: 170 },
+  { prop: "completedAt", label: "完成时间", slot: "completedAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 80, fixed: "right" },
+];
+
+/** 钱包流水列定义与原 element 子列逐列对齐 */
+const walletLogColumns: ReTableColumn[] = [
+  { prop: "bizNo", label: "业务单号", slot: "bizNo", minWidth: 180, showOverflowTooltip: true },
+  { prop: "bizType", label: "业务类型", slot: "bizType", width: 100 },
+  { prop: "changeType", label: "变动类型", slot: "changeType", width: 90 },
+  { prop: "changeAmount", label: "变动金额", slot: "changeAmount", width: 110, align: "right" },
+  { prop: "balanceBefore", label: "变动前", slot: "balanceBefore", width: 100, align: "right" },
+  { prop: "balanceAfter", label: "变动后", slot: "balanceAfter", width: 100, align: "right" },
+  { prop: "operator", label: "操作人", width: 90, showOverflowTooltip: true },
+  { prop: "createdAt", label: "时间", slot: "createdAt", width: 170 },
+];
+
 const accounts = ref<WalletAccountVO[]>([]);
 const total = ref(0);
 const pageNo = ref(1);
@@ -658,7 +695,8 @@ const detailAccountName = computed(() => {
         v-model:page="pageNo"
         v-model:page-size="pageSize"
         :page-sizes="[10, 20, 50]"
-        engine="element"
+        :columns="accountColumns"
+        row-key="id"
         class="pay-table"
         :toolbar="true"
         :search-default-collapsed="false"
@@ -675,94 +713,74 @@ const detailAccountName = computed(() => {
             <ReButton layout="square" icon="DataAnalysis" tip="查看钱包/用户趋势图" aria-label="查看钱包/用户趋势图" @click="router.push({ path: '/stats', query: { tab: 'users' } })" />
           </div>
         </template>
-        <el-table-column v-if="accountColumnVisible('merchant')" label="商户" min-width="160" show-overflow-tooltip>
-          <template #default="{ row }">{{
-            displayName(row.merchantName, NAME_PLACEHOLDERS.merchant)
-          }}</template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('user')" label="用户" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-popover
-              placement="right-start"
-              :width="380"
-              trigger="hover"
-              :show-after="120"
-              :hide-after="200"
-              popper-class="pay-wallet-recent-popover"
-              :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
-              @show="loadRecentOrders(row)"
-              @hide="clearRecentOrders"
-            >
-              <template #reference>
-                <span class="pay-link-text">{{ displayName(row.userName, NAME_PLACEHOLDERS.user) }}</span>
-              </template>
-              <div class="pay-wallet-recent" v-loading="recentLoading">
-                <div class="pay-toolbar">
-                  <span class="pay-toolbar-title">最近消费 · {{ displayName(row.userName, NAME_PLACEHOLDERS.user) }}</span>
-                </div>
-                <div v-if="recentOrders.length" class="pay-wallet-recent__list">
-                  <div v-for="o in recentOrders" :key="o.id" class="pay-wallet-recent__row">
-                    <span class="pay-wallet-recent__type">{{ walletOrderTypeLabel(o.orderType) }}</span>
-                    <span class="pay-wallet-recent__amount">{{ fmtAmount(o.amount) }}</span>
-                    <ReTag :type="WALLET_ORDER_STATUS_TAG[o.status ?? ''] ?? 'info'" size="small">{{ enumLabel(WALLET_ORDER_STATUSES, o.status) }}</ReTag>
-                    <span class="pay-wallet-recent__time">{{ fmtTime(o.createTime) }}</span>
-                  </div>
-                </div>
-                <div v-else-if="!recentLoading" class="pay-empty">该账户暂无消费订单</div>
+        <template #col-merchant="{ row }">{{
+          displayName((row as unknown as WalletAccountVO).merchantName, NAME_PLACEHOLDERS.merchant)
+        }}</template>
+        <template #col-user="{ row }">
+          <el-popover
+            placement="right-start"
+            :width="380"
+            trigger="hover"
+            :show-after="120"
+            :hide-after="200"
+            popper-class="pay-wallet-recent-popover"
+            :popper-options="{ modifiers: [{ name: 'flip', options: { fallbackPlacements: ['left-start', 'top'] } }] }"
+            @show="loadRecentOrders(row as unknown as WalletAccountVO)"
+            @hide="clearRecentOrders"
+          >
+            <template #reference>
+              <span class="pay-link-text">{{ displayName((row as unknown as WalletAccountVO).userName, NAME_PLACEHOLDERS.user) }}</span>
+            </template>
+            <div class="pay-wallet-recent" v-loading="recentLoading">
+              <div class="pay-toolbar">
+                <span class="pay-toolbar-title">最近消费 · {{ displayName((row as unknown as WalletAccountVO).userName, NAME_PLACEHOLDERS.user) }}</span>
               </div>
-            </el-popover>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('available')" label="可用余额" width="130" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount pay-amount--in">{{
-              maskMoney(row.availableBalance)
-            }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('frozen')" label="提现冻结" width="120" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount">{{ maskMoney(row.frozenBalance) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('withdrawable')" label="可提现" width="120" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount">{{ maskMoney(row.withdrawableBalance) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('coupon')" label="券冻结" width="120" align="right">
-          <template #default="{ row }">
-            <span class="pay-amount">{{
-              maskMoney(row.couponFrozenAmount)
-            }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('status')" label="状态" width="100">
-          <template #default="{ row }">
-            <ReTag :type="accountStatusTag(row.status)" size="small">
-              {{ accountStatusLabel(row.status) }}
-            </ReTag>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('lastTrade')" label="最近消费时间" width="180">
-          <template #default="{ row }">{{ lastTradeLabel(row) }}</template>
-        </el-table-column>
-        <el-table-column v-if="accountColumnVisible('actions')" label="操作" width="120" fixed="right">
-          <template #default="{ row }">
-            <ReButton
-              layout="square"
-              icon="View"
-              tip="详情"
-              @click="openAccountDetail(row)"
-            />
-            <ReButton
-              layout="square"
-              icon="Money"
-              tip="账户充值"
-              @click="openRecharge(row)"
-            />
-          </template>
-        </el-table-column>
+              <div v-if="recentOrders.length" class="pay-wallet-recent__list">
+                <div v-for="o in recentOrders" :key="o.id" class="pay-wallet-recent__row">
+                  <span class="pay-wallet-recent__type">{{ walletOrderTypeLabel(o.orderType) }}</span>
+                  <span class="pay-wallet-recent__amount">{{ fmtAmount(o.amount) }}</span>
+                  <ReTag :type="WALLET_ORDER_STATUS_TAG[o.status ?? ''] ?? 'info'" size="small">{{ enumLabel(WALLET_ORDER_STATUSES, o.status) }}</ReTag>
+                  <span class="pay-wallet-recent__time">{{ fmtTime(o.createTime) }}</span>
+                </div>
+              </div>
+              <div v-else-if="!recentLoading" class="pay-empty">该账户暂无消费订单</div>
+            </div>
+          </el-popover>
+        </template>
+        <template #col-available="{ row }">
+          <span class="pay-amount pay-amount--in">{{ maskMoney((row as unknown as WalletAccountVO).availableBalance) }}</span>
+        </template>
+        <template #col-frozen="{ row }">
+          <span class="pay-amount">{{ maskMoney((row as unknown as WalletAccountVO).frozenBalance) }}</span>
+        </template>
+        <template #col-withdrawable="{ row }">
+          <span class="pay-amount">{{ maskMoney((row as unknown as WalletAccountVO).withdrawableBalance) }}</span>
+        </template>
+        <template #col-coupon="{ row }">
+          <span class="pay-amount">{{ maskMoney((row as unknown as WalletAccountVO).couponFrozenAmount) }}</span>
+        </template>
+        <template #col-status="{ row }">
+          <ReTag :type="accountStatusTag((row as unknown as WalletAccountVO).status)" size="small">
+            {{ accountStatusLabel((row as unknown as WalletAccountVO).status) }}
+          </ReTag>
+        </template>
+        <template #col-lastTrade="{ row }">{{ lastTradeLabel(row as unknown as WalletAccountVO) }}</template>
+        <template #col-actions="{ row }">
+          <ReButton
+            layout="square"
+            icon="View"
+            tip="详情"
+            aria-label="详情"
+            @click="openAccountDetail(row as unknown as WalletAccountVO)"
+          />
+          <ReButton
+            layout="square"
+            icon="Money"
+            tip="账户充值"
+            aria-label="账户充值"
+            @click="openRecharge(row as unknown as WalletAccountVO)"
+          />
+        </template>
         <template #empty>
           <div class="pay-empty">
             {{
@@ -874,66 +892,44 @@ const detailAccountName = computed(() => {
           v-model:page="detailOrdersPage"
           v-model:page-size="detailOrdersSize"
           :page-sizes="[5, 10, 20]"
-          engine="element"
+          :columns="walletOrderColumns"
+          row-key="id"
           class="pay-table"
           :toolbar="false"
           :layout-table="{ fill: false, minHeight: 0 }"
           :config="{ selection: { enable: false } }"
           @load="onDetailOrdersLoaded"
         >
-          <el-table-column
-            label="钱包订单号"
-            min-width="180"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">
-              <span class="pay-no">{{ row.orderNo }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="类型" width="90">
-            <template #default="{ row }">{{
-              enumLabel(WALLET_ORDER_TYPES, row.orderType)
-            }}</template>
-          </el-table-column>
-          <el-table-column label="金额" width="110" align="right">
-            <template #default="{ row }">
-              <span
-                class="pay-amount"
-                :class="
-                  row.orderType === 'WITHDRAW'
-                    ? 'pay-amount--out'
-                    : 'pay-amount--in'
-                "
-              >
-                {{ fmtAmount(row.amount) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">
-              <ReTag :type="orderStatusTag(row.status)" size="small">
-                {{ orderStatusLabel(row.status) }}
-              </ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column label="创建时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.createTime) }}</template>
-          </el-table-column>
-          <el-table-column label="完成时间" width="170">
-            <template #default="{ row }">{{
-              fmtTime(row.completedAt)
-            }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="80" fixed="right">
-            <template #default="{ row }">
-              <ReButton
-                layout="square"
-                icon="View"
-                tip="订单详情"
-                @click="openWalletOrderDetail(row)"
-              />
-            </template>
-          </el-table-column>
+          <template #col-orderNo="{ row }"><span class="pay-no">{{ (row as unknown as WalletOrderVO).orderNo }}</span></template>
+          <template #col-orderType="{ row }">{{ enumLabel(WALLET_ORDER_TYPES, (row as unknown as WalletOrderVO).orderType) }}</template>
+          <template #col-amount="{ row }">
+            <span
+              class="pay-amount"
+              :class="
+                (row as unknown as WalletOrderVO).orderType === 'WITHDRAW'
+                  ? 'pay-amount--out'
+                  : 'pay-amount--in'
+              "
+            >
+              {{ fmtAmount((row as unknown as WalletOrderVO).amount) }}
+            </span>
+          </template>
+          <template #col-status="{ row }">
+            <ReTag :type="orderStatusTag((row as unknown as WalletOrderVO).status)" size="small">
+              {{ orderStatusLabel((row as unknown as WalletOrderVO).status) }}
+            </ReTag>
+          </template>
+          <template #col-createTime="{ row }">{{ fmtTime((row as unknown as WalletOrderVO).createTime) }}</template>
+          <template #col-completedAt="{ row }">{{ fmtTime((row as unknown as WalletOrderVO).completedAt) }}</template>
+          <template #col-actions="{ row }">
+            <ReButton
+              layout="square"
+              icon="View"
+              tip="订单详情"
+              aria-label="订单详情"
+              @click="openWalletOrderDetail(row as unknown as WalletOrderVO)"
+            />
+          </template>
           <template #empty>
             <div class="pay-empty">暂无消费订单</div>
           </template>
@@ -949,64 +945,34 @@ const detailAccountName = computed(() => {
           v-model:page="detailLogsPage"
           v-model:page-size="detailLogsSize"
           :page-sizes="[5, 10, 20]"
-          engine="element"
+          :columns="walletLogColumns"
+          row-key="id"
           class="pay-table"
           :toolbar="false"
           :layout-table="{ fill: false, minHeight: 0 }"
           :config="{ selection: { enable: false } }"
           @load="onDetailLogsLoaded"
         >
-          <el-table-column
-            label="业务单号"
-            min-width="180"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">
-              <span class="pay-no">{{ row.bizNo ?? "-" }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="业务类型" width="100">
-            <template #default="{ row }">{{
-              enumLabel(WALLET_BIZ_TYPES, row.bizType)
-            }}</template>
-          </el-table-column>
-          <el-table-column label="变动类型" width="90">
-            <template #default="{ row }">{{
-              CHANGE_TYPE_LABELS[row.changeType ?? ""] ?? row.changeType ?? "-"
-            }}</template>
-          </el-table-column>
-          <el-table-column label="变动金额" width="110" align="right">
-            <template #default="{ row }">
-              <span
-                class="pay-amount"
-                :class="
-                  row.changeType === 'OUT'
-                    ? 'pay-amount--out'
-                    : row.changeType === 'IN'
-                      ? 'pay-amount--in'
-                      : ''
-                "
-              >
-                {{ fmtAmount(row.changeAmount) }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column label="变动前" width="100" align="right">
-            <template #default="{ row }">
-              <span class="pay-amount">{{ fmtAmount(row.balanceBefore) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="变动后" width="100" align="right">
-            <template #default="{ row }">
-              <span class="pay-amount">{{ fmtAmount(row.balanceAfter) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="operator" label="操作人" width="90">
-            <template #default="{ row }">{{ row.operator ?? "-" }}</template>
-          </el-table-column>
-          <el-table-column label="时间" width="170">
-            <template #default="{ row }">{{ fmtTime(row.createdAt) }}</template>
-          </el-table-column>
+          <template #col-bizNo="{ row }"><span class="pay-no">{{ (row as unknown as WalletAccountLog).bizNo ?? "-" }}</span></template>
+          <template #col-bizType="{ row }">{{ enumLabel(WALLET_BIZ_TYPES, (row as unknown as WalletAccountLog).bizType) }}</template>
+          <template #col-changeType="{ row }">{{ CHANGE_TYPE_LABELS[(row as unknown as WalletAccountLog).changeType ?? ""] ?? (row as unknown as WalletAccountLog).changeType ?? "-" }}</template>
+          <template #col-changeAmount="{ row }">
+            <span
+              class="pay-amount"
+              :class="
+                (row as unknown as WalletAccountLog).changeType === 'OUT'
+                  ? 'pay-amount--out'
+                  : (row as unknown as WalletAccountLog).changeType === 'IN'
+                    ? 'pay-amount--in'
+                    : ''
+              "
+            >
+              {{ fmtAmount((row as unknown as WalletAccountLog).changeAmount) }}
+            </span>
+          </template>
+          <template #col-balanceBefore="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as WalletAccountLog).balanceBefore) }}</span></template>
+          <template #col-balanceAfter="{ row }"><span class="pay-amount">{{ fmtAmount((row as unknown as WalletAccountLog).balanceAfter) }}</span></template>
+          <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as WalletAccountLog).createdAt) }}</template>
           <template #empty>
             <div class="pay-empty">暂无钱包流水</div>
           </template>
