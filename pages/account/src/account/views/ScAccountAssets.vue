@@ -3547,6 +3547,13 @@ onBeforeUnmount(() => {
   min-width: 0;
   overflow-x: auto;
 }
+/* 极窄宿主下搜索/筛选仍保持可输入宽度，动作区靠右不被压没 */
+.bar-selects {
+  min-width: min(100%, 320px);
+}
+.bar-search {
+  min-width: min(100%, 180px);
+}
 /* ---------- 索引筛选下拉：与搜索框同一套高度与边框语言 ---------- */
 .bar-selects {
   flex: none;
