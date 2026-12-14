@@ -34,16 +34,15 @@
 
     <!-- 数据表格 -->
     <div class="flex-1 overflow-auto p-6">
-      <!-- 数据表格：裸 el-table → ReTable。列由 props.columns 动态生成；每列原有一个
+      <!-- 数据表格：裸 el-table → ReTable（缺省引擎）。列由 props.columns 动态生成；每列原有一个
            <template #default>（转发页面自己的 cell-<prop> 插槽），ReTable 的列插槽在这里用
            动态插槽名 #col-<prop> 一一承接，内层再透传给外部插槽，调用方签名不变。
-           engine="element" 保持原 el-table DOM；原表带 border → ReTable 默认（省略 settings）；
+           原表带 border → ReTable 默认（省略 settings）；
            分页由下方 el-pagination 自管 → :pagination="false"；toolbar 关闭。 -->
       <ReTable
         :data="tableData"
         :columns="tableColumns"
         :loading="loading"
-        engine="element"
         :pagination="false"
         :toolbar="false"
         :layout-table="{ minHeight: 0 }"

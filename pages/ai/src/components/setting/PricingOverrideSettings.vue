@@ -20,7 +20,6 @@
         :data="rows"
         :columns="tableColumns"
         :loading="loading"
-        engine="element"
         :pagination="false"
         :toolbar="false"
         :settings="{ border: false }"
