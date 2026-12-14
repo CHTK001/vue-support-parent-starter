@@ -129,7 +129,6 @@
       :columns="columns"
       :loader="loadAlarms"
       :params="tableParams"
-      engine="element"
       table-id="device-alarms"
       row-key="deviceAlarmId"
       :pagination="true"

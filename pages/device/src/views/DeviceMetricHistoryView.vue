@@ -467,7 +467,6 @@ onMounted(async () => {
         :columns="columns"
         :search="searchConfig"
         v-model:search-model="searchModel"
-        engine="element"
         table-id="device-metric-history"
         row-key="rid"
         :loading="loading"

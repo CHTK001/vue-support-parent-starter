@@ -41,7 +41,6 @@
       :columns="columns"
       :loader="loadRecords"
       :params="tableParams"
-      engine="element"
       row-key="deviceAttendanceRecordId"
       :pagination="true"
       :page-size="20"

@@ -91,7 +91,6 @@
         :search="searchConfig"
         v-model:search-model="searchModel"
         v-model:search-visible="searchVisible"
-        engine="element"
         table-id="device-access-records"
         row-key="rid"
         :loading="loading"
