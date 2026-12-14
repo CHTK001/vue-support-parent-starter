@@ -6,46 +6,47 @@
       <ReButton :loading="healthChecking" @click="onHealthCheck">健康检查</ReButton>
       <el-input v-model="fedKeyword" class="list-filter" size="small" clearable placeholder="按 Schema 名 / 备注筛选" />
     </div>
-    <el-table v-loading="listLoading" :data="fedFiltered" border size="small">
-      <el-table-column type="expand">
-        <template #default="{ row }">
-          <div class="expand-body">
-            <div class="expand-title">成员明细（{{ (row.memberList ?? []).length }} 个）</div>
-            <el-table :data="row.memberList ?? []" border size="small">
-              <el-table-column prop="schemaName" label="Schema 名" min-width="120" />
-              <el-table-column prop="url" label="JDBC URL" min-width="260" show-overflow-tooltip />
-              <el-table-column label="用户名" min-width="110">
-                <template #default="{ row: m }">{{ m.username || "-" }}</template>
-              </el-table-column>
-              <el-table-column label="驱动类" min-width="170">
-                <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
-              </el-table-column>
-            </el-table>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="schemaName" label="Schema 名" min-width="130" />
-      <el-table-column prop="defaultSchema" label="默认 Schema" min-width="120" />
-      <el-table-column label="成员数" width="80">
-        <template #default="{ row }">{{ row.memberList?.length ?? 0 }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="80">
-        <template #default="{ row }">
-          <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `f-${row.id}`"
-            @change="(v: string | number | boolean) => toggleFederation(row as DsCalciteFederation, Boolean(v))" />
-        </template>
-      </el-table-column>
-      <el-table-column prop="remark" label="备注" min-width="140" show-overflow-tooltip />
-      <el-table-column label="更新时间" width="160">
-        <template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="140" fixed="right">
-        <template #default="{ row }">
-          <ReButton link type="primary" size="small" @click="openFederationDialog(row as DsCalciteFederation)">编辑</ReButton>
-          <ReButton link type="danger" size="small" @click="removeFederation(row as DsCalciteFederation)">删除</ReButton>
-        </template>
-      </el-table-column>
-    </el-table>
+    <ReTable
+      :data="federationTableRows"
+      :columns="federationColumns"
+      :loading="listLoading"
+      :pagination="false"
+      :toolbar="false"
+      :virtual-scroll="true"
+      expandable
+      :layout-table="{ fill: false, height: 520 }"
+      :settings="{ border: true, size: 'small' }"
+      row-key="id"
+      class="ds-federation-table"
+      table-id="ds-calcite-federations"
+      empty-text="暂无联邦"
+    >
+      <template #expand="{ row }">
+        <div class="expand-body">
+          <div class="expand-title">成员明细（{{ ((row as unknown as DsCalciteFederation).memberList ?? []).length }} 个）</div>
+          <el-table :data="(row as unknown as DsCalciteFederation).memberList ?? []" border size="small">
+            <el-table-column prop="schemaName" label="Schema 名" min-width="120" />
+            <el-table-column prop="url" label="JDBC URL" min-width="260" show-overflow-tooltip />
+            <el-table-column label="用户名" min-width="110">
+              <template #default="{ row: m }">{{ m.username || "-" }}</template>
+            </el-table-column>
+            <el-table-column label="驱动类" min-width="170">
+              <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </template>
+      <template #col-memberCount="{ row }">{{ (row as unknown as DsCalciteFederation).memberList?.length ?? 0 }}</template>
+      <template #col-enabled="{ row }">
+        <el-switch :model-value="(row as unknown as DsCalciteFederation).enabled === 1" :loading="togglingKey === `f-${(row as unknown as DsCalciteFederation).id}`"
+          @change="(v: string | number | boolean) => toggleFederation(row as unknown as DsCalciteFederation, Boolean(v))" />
+      </template>
+      <template #col-updatedAt="{ row }">{{ fmtTime((row as unknown as DsCalciteFederation).updatedAt) }}</template>
+      <template #col-actions="{ row }">
+        <ReButton layout="square" type="primary" icon="EditPen" tip="编辑" aria-label="编辑" @click="openFederationDialog(row as unknown as DsCalciteFederation)" />
+        <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="removeFederation(row as unknown as DsCalciteFederation)" />
+      </template>
+    </ReTable>
 
     <div class="sql-box">
       <div class="sql-title">联邦 SQL 试跑（仅 SELECT / WITH / SHOW / EXPLAIN，最多返回 200 行）</div>
@@ -278,6 +279,22 @@ async function submitFederation() {
 
 // ==================== 联邦成员健康检查（弹窗归属本面板，核心只管数据） ====================
 const healthVisible = ref(false);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份联邦筛选结果） */
+const federationTableRows = computed<Array<Record<string, unknown>>>(
+  () => fedFiltered.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 联邦主表列定义与原 el-table 逐列对齐（展开内容由 #expand 插槽提供） */
+const federationColumns: ReTableColumn[] = [
+  { prop: "schemaName", label: "Schema 名", minWidth: 130 },
+  { prop: "defaultSchema", label: "默认 Schema", minWidth: 120 },
+  { prop: "memberCount", label: "成员数", slot: "memberCount", width: 80 },
+  { prop: "enabled", label: "状态", slot: "enabled", width: 80 },
+  { prop: "remark", label: "备注", minWidth: 140, showOverflowTooltip: true },
+  { prop: "updatedAt", label: "更新时间", slot: "updatedAt", width: 160 },
+  { prop: "actions", label: "操作", slot: "actions", width: 120, fixed: "right" },
+];
 
 /** ReTable 统一宽类型入口（与原 el-table 同一份健康结果，不做分页截断） */
 const healthTableRows = computed(() => healthRows.value as unknown as Array<Record<string, unknown>>);

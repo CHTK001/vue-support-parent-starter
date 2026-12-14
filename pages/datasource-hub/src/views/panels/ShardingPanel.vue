@@ -13,56 +13,55 @@
         <ReOption label="停用" value="0" />
       </el-select>
     </div>
-    <el-table v-loading="listLoading" :data="rulesFiltered" border size="small">
-      <el-table-column type="expand">
-        <template #default="{ row }">
-          <div class="expand-body">
-            <div class="expand-title">分库成员明细（{{ (row.dbMemberList ?? []).length }} 个）</div>
-            <el-table :data="row.dbMemberList ?? []" border size="small">
-              <el-table-column prop="name" label="分库名" min-width="110" />
-              <el-table-column label="JDBC URL" min-width="260" show-overflow-tooltip>
-                <template #default="{ row: m }">{{ m.url || "（引用已注册数据源名，运行时解析）" }}</template>
-              </el-table-column>
-              <el-table-column label="用户名" min-width="110">
-                <template #default="{ row: m }">{{ m.username || "-" }}</template>
-              </el-table-column>
-              <el-table-column label="驱动类" min-width="170">
-                <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
-              </el-table-column>
-            </el-table>
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column prop="logicTable" label="逻辑表" min-width="130" />
-      <el-table-column prop="shardingColumn" label="分片列" min-width="110" />
-      <el-table-column label="算法" width="170">
-        <template #default="{ row }">
-          <ReTag size="small" type="info">{{ row.algorithm }}</ReTag>
-          <span v-if="row.algorithm === 'MOD'" class="algo-detail">× {{ row.shardCount }}</span>
-          <span v-else class="algo-detail">{{ row.timeUnit }} {{ row.timeLower }}~{{ row.timeUpper }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="分库数" width="80">
-        <template #default="{ row }">{{ row.dbMemberList?.length ?? 0 }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="80">
-        <template #default="{ row }">
-          <el-switch :model-value="row.enabled === 1" :loading="togglingKey === `s-${row.id}`"
-            @change="(v: string | number | boolean) => toggleRule(row as DsShardingRule, Boolean(v))" />
-        </template>
-      </el-table-column>
-      <el-table-column prop="remark" label="备注" min-width="120" show-overflow-tooltip />
-      <el-table-column label="更新时间" width="160">
-        <template #default="{ row }">{{ fmtTime(row.updatedAt) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="200" fixed="right">
-        <template #default="{ row }">
-          <ReButton link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule)">编辑</ReButton>
-          <ReButton link type="primary" size="small" @click="openRuleDialog(row as DsShardingRule, true)">克隆</ReButton>
-          <ReButton link type="danger" size="small" @click="removeRule(row as DsShardingRule)">删除</ReButton>
-        </template>
-      </el-table-column>
-    </el-table>
+    <ReTable
+      :data="ruleTableRows"
+      :columns="ruleColumns"
+      :loading="listLoading"
+      :pagination="false"
+      :toolbar="false"
+      :virtual-scroll="true"
+      expandable
+      :layout-table="{ fill: false, height: 520 }"
+      :settings="{ border: true, size: 'small' }"
+      row-key="id"
+      class="ds-rule-table"
+      table-id="ds-sharding-rules"
+      empty-text="暂无分片规则"
+    >
+      <template #expand="{ row }">
+        <div class="expand-body">
+          <div class="expand-title">分库成员明细（{{ ((row as unknown as DsShardingRule).dbMemberList ?? []).length }} 个）</div>
+          <el-table :data="(row as unknown as DsShardingRule).dbMemberList ?? []" border size="small">
+            <el-table-column prop="name" label="分库名" min-width="110" />
+            <el-table-column label="JDBC URL" min-width="260" show-overflow-tooltip>
+              <template #default="{ row: m }">{{ m.url || "（引用已注册数据源名，运行时解析）" }}</template>
+            </el-table-column>
+            <el-table-column label="用户名" min-width="110">
+              <template #default="{ row: m }">{{ m.username || "-" }}</template>
+            </el-table-column>
+            <el-table-column label="驱动类" min-width="170">
+              <template #default="{ row: m }">{{ m.driverClassName || "自动探测" }}</template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </template>
+      <template #col-algorithm="{ row }">
+        <ReTag size="small" type="info">{{ (row as unknown as DsShardingRule).algorithm }}</ReTag>
+        <span v-if="(row as unknown as DsShardingRule).algorithm === 'MOD'" class="algo-detail">× {{ (row as unknown as DsShardingRule).shardCount }}</span>
+        <span v-else class="algo-detail">{{ (row as unknown as DsShardingRule).timeUnit }} {{ (row as unknown as DsShardingRule).timeLower }}~{{ (row as unknown as DsShardingRule).timeUpper }}</span>
+      </template>
+      <template #col-memberCount="{ row }">{{ (row as unknown as DsShardingRule).dbMemberList?.length ?? 0 }}</template>
+      <template #col-enabled="{ row }">
+        <el-switch :model-value="(row as unknown as DsShardingRule).enabled === 1" :loading="togglingKey === `s-${(row as unknown as DsShardingRule).id}`"
+          @change="(v: string | number | boolean) => toggleRule(row as unknown as DsShardingRule, Boolean(v))" />
+      </template>
+      <template #col-updatedAt="{ row }">{{ fmtTime((row as unknown as DsShardingRule).updatedAt) }}</template>
+      <template #col-actions="{ row }">
+        <ReButton layout="square" type="primary" icon="EditPen" tip="编辑" aria-label="编辑" @click="openRuleDialog(row as unknown as DsShardingRule)" />
+        <ReButton layout="square" type="primary" icon="CopyDocument" tip="克隆" aria-label="克隆" @click="openRuleDialog(row as unknown as DsShardingRule, true)" />
+        <ReButton layout="square" type="danger" icon="Delete" tip="删除" aria-label="删除" @click="removeRule(row as unknown as DsShardingRule)" />
+      </template>
+    </ReTable>
 
     <div class="sql-box">
       <div class="sql-title">分片 SQL 试跑（SELECT 类，最多返回 200 行）</div>
@@ -261,6 +260,23 @@ interface RoutePreviewRow extends RoutePreviewResult {
   value: string;
 }
 const routePreviewRows = ref<RoutePreviewRow[]>([]);
+
+/** ReTable 统一宽类型入口（与原 el-table 同一份分片规则筛选结果） */
+const ruleTableRows = computed<Array<Record<string, unknown>>>(
+  () => rulesFiltered.value as unknown as Array<Record<string, unknown>>
+);
+
+/** 分片规则列定义与原 el-table 主表逐列对齐（展开内容由 #expand 插槽提供） */
+const ruleColumns: ReTableColumn[] = [
+  { prop: "logicTable", label: "逻辑表", minWidth: 130 },
+  { prop: "shardingColumn", label: "分片列", minWidth: 110 },
+  { prop: "algorithm", label: "算法", slot: "algorithm", width: 170 },
+  { prop: "memberCount", label: "分库数", slot: "memberCount", width: 80 },
+  { prop: "enabled", label: "状态", slot: "enabled", width: 80 },
+  { prop: "remark", label: "备注", minWidth: 120, showOverflowTooltip: true },
+  { prop: "updatedAt", label: "更新时间", slot: "updatedAt", width: 160 },
+  { prop: "actions", label: "操作", slot: "actions", width: 150, fixed: "right" },
+];
 
 /** ReTable 统一宽类型入口（与原 el-table 同一份预览结果，不做分页截断） */
 const routePreviewTableRows = computed(() => routePreviewRows.value as unknown as Array<Record<string, unknown>>);
