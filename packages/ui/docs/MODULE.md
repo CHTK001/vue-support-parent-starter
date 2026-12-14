@@ -14,12 +14,12 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（136/136） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（149/149） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
 | 抽屉宽度记忆（windowStorageKey） | 支持 | `ReDrawer.vue:saveStoredDrawerSize`（关闭时落盘）；同报告 h17 |
-| 抽屉内侧边缩放（resizable/minSize/maxSize） | 支持 | `shared/koiWindowResize.ts`（弹窗八向与抽屉共用）、`ReDrawer.vue:drawerResizeDir`；同报告 h23 |
+| 抽屉内侧边缩放（resizable/minSize/maxSize，四向） | 支持 | `shared/koiWindowResize.ts`（弹窗八向与抽屉共用）、`ReDrawer.vue:drawerResizeDir`；同报告 h23/h24 |
 | 最大化/还原几何过渡（180ms，接 reduced-motion） | 支持 | `ReDialog.vue`/`ReDrawer.vue` 的 `.koi-*-shell` transition；同报告 h18/h19 |
 | 全屏合并为最大化（兼容别名：fullscreen/showFullscreen/toggleFullscreen/isFullscreen 转发最大化） | 支持 | `koiWindowShell.ts`（初值 `||` 合并，勿用 `??`）、`KoiShellHeaderActions.vue`（弹窗侧显式 `show-fullscreen=false`）；同报告 h4/h22 |
 | 最大化前几何备份（还原回原自由矩形） | 支持 | `ReDialog.vue:preMaximizeRect`；同报告 h21 |
@@ -53,10 +53,10 @@
 - ~~最大化前几何备份（还原回原自由矩形）+ Ctrl/Cmd+M 快捷键最小化 + 浮标标题完整显示~~（2026-12-14，证据：浏览器 h21 7/7；报告同上）
 - ~~koi 全屏合并为最大化（A 方案：无独立全屏按钮，旧 props/emits 保留兼容别名，default/modern 主题不动）~~（2026-12-14，证据：浏览器 h4 3/3、h22 3/3，全套 131/131；行为探针 42/42；报告同上）
 - ~~ReDrawer 内侧边缩放（resizable）：共享缩放核心弹窗/抽屉共用，抽屉按 direction 只开内侧边，松手经 windowStorageKey 落盘~~（2026-12-14，证据：浏览器 h23 5/5，全套 136/136；行为探针 42/42；报告同上）
+- ~~抽屉四向缩放与上下限验收（h24）：ltr 东/ttb 南/btt 北三向贴边不动 + minSize/maxSize 钳制到界外停界上~~（2026-12-14，证据：浏览器 h24 8/8，全套 149/149；报告同上）
 
 ## 5. 任务：进行中
 
-- 抽屉四向缩放与上下限验收（2026-12-14 开始）：宿主已补 direction/minSize/maxSize 控件、探针新增 h24（ltr 东/ttb 南/btt 北三向 + minSize/maxSize 钳制）；下一步为重建隔离宿主、单跑 h24 后跑全量回归并回写计数。
 - ReSelect/ReInput/ReRadio 改造（2026-12-14 开始）：ReSelect 最近信息（存 id）+ card 按 #430 重构 + create 行按 #473；ReInput 历史记忆默认开 + ghost 自动补全（参考 #429/#034）；ReRadio 锁定（参考 #410）；下一步为逐项真点验收。
 - ReTable 多表键盘归属独占（2026-12-14 开始）：同一页面多张 ReTable 时快捷键只作用于激活表（焦点优先、hover 兜底，全局唯一 owner）；下一步为代码仲裁改造与浏览器验收。
 
@@ -72,5 +72,5 @@
 
 - 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）；窗口壳唯一实现在 `components/shared/koiWindowShell.ts`（`createKoiWindowShellStack`/`sharedKoiWindowShellStack`/`koiWindowRaiseZ`）与 `KoiShellMinimizedDock.vue`，两侧主题只绑钩子。
 - 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算 [1,60]；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（归属判定 `ownsKeyboard`、输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）。
-- 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）；koi 全屏已合并：`fullscreen`/`showFullscreen` 等旧入参在两组件都有默认值 `false`，共享钩子初值必须用 `||` 合并（用 `??` 会被默认 false 短路，h22 实测），弹窗侧须显式给 `KoiShellHeaderActions` 传 `show-fullscreen=false`，否则子组件默认 `true` 会让「关旧入口」仍冒出最大化按钮；缩放取根元素不能只信组件实例 `$el`（生产构建下可能是代理对象、没有 `getBoundingClientRect`，h23 首跑实测），`drawerEl()` 已加 `.koi-drawer-shell` DOM 兜底；Obscura 只发 mouse 不发后续 pointermove/up，共享缩放核心拖拽中同时监听 `mousemove/mouseup` 兜底。
+- 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）；koi 全屏已合并：`fullscreen`/`showFullscreen` 等旧入参在两组件都有默认值 `false`，共享钩子初值必须用 `||` 合并（用 `??` 会被默认 false 短路，h22 实测），弹窗侧须显式给 `KoiShellHeaderActions` 传 `show-fullscreen=false`，否则子组件默认 `true` 会让「关旧入口」仍冒出最大化按钮；缩放取根元素不能只信组件实例 `$el`（生产构建下可能是代理对象、没有 `getBoundingClientRect`，h23 首跑实测），`drawerEl()` 已加 `.koi-drawer-shell` DOM 兜底；Obscura 只发 mouse 不发后续 pointermove/up，共享缩放核心拖拽中同时监听 `mousemove/mouseup` 兜底；EP 标题栏是流式块、无定位上下文，会盖住贴在抽屉根顶边的北边热区（h24 首跑实测 `elementFromPoint` 命中 `__header`），`--n` 已用 `margin-top:68px` 让到标题栏下方正文顶边。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。
