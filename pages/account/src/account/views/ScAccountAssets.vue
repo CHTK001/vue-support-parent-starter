@@ -3534,8 +3534,9 @@ onBeforeUnmount(() => {
 /* 搜索框复用左栏那套 .search：高度与过滤胶囊对齐成同一条横线。
    .search 在本文件靠后、同权重会覆盖，这里用双类名压过去。 */
 .search.bar-search {
-  flex: none;
-  width: 220px;
+  /* 可伸缩但保底 180px：宽屏吃满顶部条剩余空间，窄屏仍可输入，不被其他控件挤没 */
+  flex: 1 1 220px;
+  max-width: 420px;
   min-width: 180px;
   height: 26px;
   padding: 0 9px;
@@ -3543,6 +3544,8 @@ onBeforeUnmount(() => {
 /* 顶栏放不下时允许换行，禁止横向截断 */
 .bar {
   flex-wrap: wrap;
+  min-width: 0;
+  overflow-x: auto;
 }
 /* ---------- 索引筛选下拉：与搜索框同一套高度与边框语言 ---------- */
 .bar-selects {
