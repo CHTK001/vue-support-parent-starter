@@ -280,7 +280,8 @@
                   </template>
                   <template v-else>
                     <span class="da-batch__text">
-                      共 <b>{{ filtered.length }}</b> 台设备
+                      <template v-if="loadError">统计不可用</template>
+                      <template v-else>共 <b>{{ filtered.length }}</b> 台设备</template>
                       <span v-if="filterState" class="da-batch__filter">
                         · 已筛选「{{ filterLabel }}」
                         <button type="button" class="da-batch__clear" @click="filterState = undefined">清除</button>
@@ -402,7 +403,7 @@
                     </article>
                   </div>
                 </ReScrollbar>
-                <div v-else class="da-empty">
+                <div v-else-if="!loadError" class="da-empty">
                   <span class="da-empty__icon"><ReIcon name="Files" :size="22" /></span>
                   <b class="da-empty__title">没有符合条件的设备</b>
                   <span class="da-empty__text">试试清除筛选，或点左上角「+」新增设备</span>
@@ -547,9 +548,14 @@
                   <div class="da-bar__id">
                     <span class="da-bar__name">设备资产</span>
                   </div>
-                  <div class="da-bar__item">共 <b>{{ filtered.length }}</b> 台</div>
-                  <div class="da-bar__item"><ReIcon name="Position" :size="12" />在线 {{ onlineCount }}</div>
-                  <div class="da-bar__item"><ReIcon name="LocationInformation" :size="12" />已定位 {{ locatedCount }}</div>
+                  <template v-if="loadError">
+                    <div class="da-bar__item">统计不可用</div>
+                  </template>
+                  <template v-else>
+                    <div class="da-bar__item">共 <b>{{ filtered.length }}</b> 台</div>
+                    <div class="da-bar__item"><ReIcon name="Position" :size="12" />在线 {{ onlineCount }}</div>
+                    <div class="da-bar__item"><ReIcon name="LocationInformation" :size="12" />已定位 {{ locatedCount }}</div>
+                  </template>
                   <div class="da-bar__gap" />
                   <span class="da-bar__hint">点选设备查看基础信息，右键打开功能菜单</span>
                 </template>

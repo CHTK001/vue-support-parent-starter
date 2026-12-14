@@ -1416,8 +1416,23 @@ async function retryQueueTask(id: number): Promise<void> {
   }
 }
 
+/** 同一页面只允许一个备份浮层：打开新浮层前先关闭其他浮层，避免抽屉与恢复弹窗叠层遮挡 */
+function closeOtherBackupOverlays(except: "queue" | "operLog" | "restore" | "preflight"): void {
+  if (except !== "queue") queueDrawerVisible.value = false;
+  if (except !== "operLog") operLogVisible.value = false;
+  if (except !== "restore") restoreVisible.value = false;
+  if (except !== "preflight") preflightVisible.value = false;
+}
+
+/** 打开操作日志抽屉：先关闭队列与恢复相关浮层 */
+function openOperLogDrawer(): void {
+  closeOtherBackupOverlays("operLog");
+  operLogVisible.value = true;
+}
+
 /** 打开队列抽屉：每次打开都拉一次最新任务，避免看到旧快照 */
 async function openQueueDrawer(): Promise<void> {
+  closeOtherBackupOverlays("queue");
   queueDrawerVisible.value = true;
   await Promise.all([loadQueue(), loadQueueSettings()]);
 }
@@ -1696,6 +1711,7 @@ function openRestoreWithScript(scriptFile: string, datasourceId?: number | null,
     message.error("找不到恢复目标数据源，请先在左栏选择目标");
     return;
   }
+  closeOtherBackupOverlays("restore");
   restoreTargetId.value = target.id;
   restoreDatasourceId.value = target.datasourceId ?? null;
   restoreForm.scriptFile = scriptFile;
@@ -1822,6 +1838,7 @@ function openPreflight(row: BackupHistoryRow): void {
     message.error(`找不到该记录的数据源（${row.dbName || "未知库"}），无法预检`);
     return;
   }
+  closeOtherBackupOverlays("preflight");
   preflightTargetId.value = target.id;
   preflightDatasourceId.value = target.datasourceId ?? null;
   preflightForm.scriptFile = deriveScriptFile(row) || "";
@@ -2219,7 +2236,7 @@ onBeforeUnmount(() => {
                 layout="square"
                 tip="操作日志（备份/恢复与数据源操作）"
                 class="dbb-queue-entry"
-                @click="operLogVisible = true"
+                @click="openOperLogDrawer"
               />
               <ReBadge :value="activeQueueCount" :max="99" type="warning" :hidden="activeQueueCount === 0">
                 <ReButton
