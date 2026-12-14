@@ -152,6 +152,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     component: () => import('../views/labs/ReSvgPreviewLab.vue'),
     meta: { title: 'SVG 沙箱预览验收', showcase: true },
   },
+  {
+    path: '/re-history-lab',
+    name: 'showcase-re-history-lab',
+    component: () => import('../views/labs/ReHistoryLab.vue'),
+    meta: { title: '历史与锁定验收', showcase: true },
+  },
 ]
 
 /** 完整路由表：组件文档为首页，展厅 + 登录页示例，未知路径回落文档。 */

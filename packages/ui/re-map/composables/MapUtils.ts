@@ -207,11 +207,14 @@ export function bufferExtent(extent: number[], buffer: number): number[] {
 export function getCoordSystemByMapType(mapType: MapType): CoordSystem {
   switch (mapType) {
     case MapType.GAODE:
+    case MapType.TENCENT:
       return CoordSystem.GCJ02;
     case MapType.BAIDU:
       return CoordSystem.BD09;
     case MapType.TIANDITU:
+    case MapType.GOOGLE:
     case MapType.OSM:
+    case MapType.CUSTOM:
     default:
       return CoordSystem.WGS84;
   }

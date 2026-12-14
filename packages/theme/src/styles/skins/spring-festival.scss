@@ -98,7 +98,7 @@ html.skin-spring-festival .dark .layout-tabs-bar__item.is-active {
   box-shadow: inset 0 -2px 0 0 var(--season-gold), 0 2px 10px rgb(0 0 0 / 0.45);
 }
 
-/* 三种 tabsStyle 的激活底色各带 !important 之外的实例权重，须同特异性同层级再压一次：
+/* 三种 tabsStyle 的激活底色各带 important 之外的实例权重，须同特异性同层级再压一次：
    卡片/谷歌用 primary-light-9 浅蓝底，不压会把整签红边吃掉（探针实测 border 仍 EP 蓝）。 */
 html.skin-spring-festival .layout-tabs--glass-cards .layout-tabs-bar__item.is-active,
 html.skin-spring-festival .layout-tabs--google .layout-tabs-bar__item.is-active,
@@ -132,6 +132,50 @@ html.skin-spring-festival .layout-tabs--google .layout-tabs-bar__item.is-active:
 html.skin-spring-festival .dark .layout-tabs--google .layout-tabs-bar__item.is-active::before,
 html.skin-spring-festival .dark .layout-tabs--google .layout-tabs-bar__item.is-active::after {
   box-shadow: 0 0 0 30px #4a2018 !important;
+}
+
+/* editor（IDEA 舌）款：激活节点是 .re-tabs__tab.is-active（ReTags idea 外观），
+   不是 .layout-tabs-bar__item；整签换装须对这一款单独补，舌底走暖纸、顶线走金红。 */
+html.skin-spring-festival .re-tags--idea .re-tabs__bar {
+  background: var(--season-paper);
+}
+
+html.skin-spring-festival .re-tags--idea .re-tabs__tab {
+  color: var(--el-text-color-regular);
+}
+
+html.skin-spring-festival .re-tags--idea .re-tabs__tab:hover:not(.is-disabled):not(.is-active) {
+  background: var(--season-accent-soft);
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival .re-tags--idea .re-tabs__tab.is-active {
+  background: var(--season-tile-fill) !important;
+  border-color: var(--season-accent) !important;
+  border-bottom-color: transparent !important;
+  color: var(--season-accent-strong) !important;
+  box-shadow: inset 0 2px 0 var(--season-gold) !important;
+}
+
+html.skin-spring-festival .re-tags--idea .re-tabs__tab.is-active .re-tabs__badge {
+  background: var(--season-accent) !important;
+  color: #fff7e8 !important;
+}
+
+html.skin-spring-festival .dark .re-tags--idea .re-tabs__bar {
+  background: #221a14;
+}
+
+html.skin-spring-festival .dark .re-tags--idea .re-tabs__tab.is-active {
+  background: #4a2018 !important;
+  border-color: var(--season-gold) !important;
+  color: var(--season-gold) !important;
+  box-shadow: inset 0 2px 0 var(--season-gold) !important;
+}
+
+html.skin-spring-festival .dark .re-tags--idea .re-tabs__tab.is-active .re-tabs__badge {
+  background: var(--season-gold) !important;
+  color: #4a2018 !important;
 }
 
 /* 激活签图标与关闭钮同色（关闭钮在 tablist 外侧，靠 is-active 类驱动） */

@@ -70,10 +70,10 @@ export const DEFAULT_MAP_CONFIG: Record<string, any> = {
       maxZoom: 19,
     },
   },
-  // 谷歌地图配置
+  // 谷歌地图配置（mt2 vt 栅格，必须 https，否则 https 页面会被混合内容拦截）
   GOOGLE: {
     normal: {
-      url: "http://mt{s}.google.cn/vt/lyrs=m&x={x}&y={y}&z={z}",
+      url: "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
       subdomains: ["0", "1", "2", "3"],
       attribution:
         '&copy; <a href="https://www.google.com/maps">Google Maps</a>',
@@ -81,7 +81,7 @@ export const DEFAULT_MAP_CONFIG: Record<string, any> = {
       maxZoom: 19,
     },
     satellite: {
-      url: "http://mt{s}.google.cn/vt/lyrs=s&x={x}&y={y}&z={z}",
+      url: "https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}",
       subdomains: ["0", "1", "2", "3"],
       attribution:
         '&copy; <a href="https://www.google.com/maps">Google Maps</a>',
@@ -89,7 +89,7 @@ export const DEFAULT_MAP_CONFIG: Record<string, any> = {
       maxZoom: 19,
     },
     terrain: {
-      url: "http://mt{s}.google.cn/vt/lyrs=p&x={x}&y={y}&z={z}",
+      url: "https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}",
       subdomains: ["0", "1", "2", "3"],
       attribution:
         '&copy; <a href="https://www.google.com/maps">Google Maps</a>',

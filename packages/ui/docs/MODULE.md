@@ -63,6 +63,7 @@
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
 - ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 21/21（双实例隔离、pin-click、四系同点规一化、2D/3D 维度、六底图切换含天地图无 Key 错误态+高德/Google canvas、Mars 三模式）；vue-tsc 定向零新增；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
+- ~~2D 地图（@repo/re-map）底图与坐标对齐 + 双门户测试（2026-12-14，证据：re-map Google 瓦片改 https mt2、getCoordSystemByMapType 补 GOOGLE/TENCENT/CUSTOM→WGS84/GCJ02；ReMap3D coord.portal.test 10/10、re-map coord.portal.test 4/4；编码 BOM=0/FFFD=0）~~
 
 ## 6. 任务：未完成
 

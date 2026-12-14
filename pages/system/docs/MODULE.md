@@ -15,7 +15,7 @@
 | 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
 | 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
 | 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`；同轮 monitor 其余页面普通动作按钮继续收口，结构页签/分段控件保留原生按钮） |
-| 在线用户（统计/搜索/强制下线） | 支持 | `src/views/OnlineUserManage.vue` + `src/views/components/OnlineUserStats.vue`；报告 `04-系统/在线用户/在线用户.md` 三段 43/43（2026-12-14） |
+| 在线用户（统计/搜索/强制下线） | 支持 | `src/views/OnlineUserManage.vue` + `src/views/components/OnlineUserStats.vue`；报告 `04-系统/在线用户/在线用户.md` 三段 43/43 + 头像复制 8/8（2026-12-14） |
 | 其余系统页（用户/菜单/字典/参数/公告等） | 未实测 | 待逐页浏览器复验后填依据；本轮未逐页真点 |
 
 ## 3. SPI 支持矩阵
@@ -47,6 +47,6 @@
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`src/views/RoleManage.vue`（权限树策略栏）、`src/views/MessageManage.vue`（模板富文本工具栏）、`src/views/monitor/ServerMonitor.vue`（监控大盘，SSE 实时数据）、`src/views/SettingManage.vue`（参数配置 + 右栏脚本缓存状态面板）。
-- 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix；脚本缓存面板只读本机 IndexedDB，写操作必须确认并回读。
-- 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处；脚本缓存库名以首次实际取脚本时生效的配置为准，后续只能靠 `initScriptCache` 迁移，不能直接改名。`ServerDiagnosis.vue` 全仓零引用（无路由、无本地视图映射），属未挂载页面；其页签外层原为与内层页签同为 `<button>` 的嵌套写法，已改为 `<div role="tablist">` 包页签按钮，浏览器不可达、不得据此标已验收。
-- 最近一次大任务结论：2026-12-14 脚本缓存面板已接入参数配置页右栏（统计/列表/单条刷新/单条删除/清空），核心链路 13/13 浏览器验收通过；登录态截图待补，见 §5。
+- 当前有效口径：成组命令按钮用原生 `<div role="group">` + 相邻 `-1px` 拼接（`ReButtonGroup` 是单选分段语义，不适配多操作组）；页头图标按钮走 `ReButton layout="square" + tip`；开关统一 `ReSegmented`；输入提示放 suffix；脚本缓存面板只读本机 IndexedDB，写操作必须确认并回读。顶栏头像复制归主题包 `ReUser`，页面包只验收：下拉账户行右侧双标签钮（`复制个人信息`→`已复制个人信息`，1.6 秒回 idle）经 `copyText` 写真实剪贴板，只含昵称/账号/手机/邮箱展示字段，空字段不输出；system 壳须在工具栏条目表声明 `user` 才渲染头像（见应用壳文档）。
+- 易踩坑：`el-button-group` 的拼接是 Element 自带两端圆角逻辑，换原生组后必须自补相邻 `-1px`（本轮已给 `perm-toolbar__ops`/`rich-editor__group` 补上）；宿主壳在 8096 与 monitor 8848 共用本页时，`/v2/**` 代理目标不同，别拿一处的 200 冒充另一处；脚本缓存库名以首次实际取脚本时生效的配置为准，后续只能靠 `initScriptCache` 迁移，不能直接改名。`ServerDiagnosis.vue` 全仓零引用（无路由、无本地视图映射），属未挂载页面；其页签外层原为与内层页签同为 `<button>` 的嵌套写法，已改为 `<div role="tablist">` 包页签按钮，浏览器不可达、不得据此标已验收。头像定位取不到先查宿主 `app.yaml` 的 `other.toolbar.items` 是否声明 `user`（未列条目按注册表口径不渲染，与默认 `toolbar.user:true` 无关），不要先归因水合或折叠。
+- 最近一次大任务结论：2026-12-14 脚本缓存面板已接入参数配置页右栏（统计/列表/单条刷新/单条删除/清空），核心链路 13/13 浏览器验收通过；登录态截图待补，见 §5。另：顶栏头像「复制个人信息」8/8 已验（下拉账户行双标签钮，真实剪贴板、无令牌泄漏；system 壳工具栏须声明 `user` 条目才渲染头像，见易踩坑条与应用壳文档 §4）。

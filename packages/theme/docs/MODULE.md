@@ -66,7 +66,7 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~新增主题皮肤体系 + 春节皮肤（A 雅致克制方向）~~（2026-12-14，证据：定向 vue-tsc 触碰文件零新增错误、编码 `BOM=0/NOT_UTF8=0/FFFD=0`、新构建浏览器三态真点 21/21 PASS（默认 4/4、春节明亮 9/9、春节黑暗 5/5、明暗回切+还原 2/2，主按钮工作台无样本记跳过），报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`，截图 `shots/01-04`）
 - ~~扩展春节皮肤覆盖面：整页签换装、顶部头像金环、主按钮三态~~（2026-12-14，证据：新构建浏览器三态复验 31/31 PASS（默认 7/7、春节明亮 17/17 含头像金环与整签红边、春节黑暗 5/5、明暗回切+还原 2/2，关闭钮/主按钮工作台无样本记跳过），皮肤本体已收敛通用框架层 `src/styles/skins/spring-festival.scss`，报告同上，截图 `shots/01-04` 已覆盖）
-- ~~顶部个人入口与个人中心扩展页签渲染~~（2026-12-14，证据：Header / LayoutHorizontal / LayoutOptimum 均透传 `user-menu-extra` 槽位且无槽位时不造空模板；ReUser 登录态渲染「快捷入口」段；mine 页按 `?tab=` 激活扩展页签并缓存懒加载组件；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6，其中账户菜单打开与快捷入口渲染已借头像复制 8/8 一并实测，签到/打卡页签仍单列 §6）
+- ~~顶部个人入口与个人中心扩展页签渲染~~（2026-12-14，证据：Header / LayoutHorizontal / LayoutOptimum 均透传 `user-menu-extra` 槽位且无槽位时不造空模板；ReUser 登录态渲染「快捷入口」段；mine 页按 `?tab=` 激活扩展页签并缓存懒加载组件；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验部分单列 §6，其中账户菜单打开与下拉内「快捷入口」段渲染已在 system 壳登录态实测（头像复制 8/8 截图可见该段），经快捷入口进签到/打卡页签仍单列 §6）
 - ~~头像下拉「复制个人信息」~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` avatar-copy 段 8/8（真实登录→头像环→下拉→真实点击→真实剪贴板读回→键盘聚焦环 `solid/2px`→应用主题链切暗色，`results-avatar-copy.json` + `20/21/22-*.png`）；实现落 `ReUser.vue` 双标签钮经 `copyText`，只含昵称/账号/手机/邮箱展示字段；同轮补 system 壳 `app.yaml` 工具栏 `user` 条目，否则头像按注册表口径不渲染，构建产物已复验 `key: user` 与复制文案同在）
 
 ## 5. 任务：进行中
@@ -82,5 +82,5 @@
 
 - 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 皮肤同步）、`src/themes/koi/styles/skins/spring-festival.scss`（春节皮肤装饰套件）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（装饰层挂载）
 - 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`）与明暗正交，默认 `default` 零装饰，皮肤只叠装饰套件不改 light/dark/auto 解析；装饰色只经 `--season-*` 令牌
-- 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致；koi 转发通用层皮肤的 `@use` 相对路径曾少一层 `../`（`../../../` 应为 `../../../../`，Sass 报 Can't find stylesheet，已用 sass 编译 koi 入口验证 `HAS_SKIN=True`）
-- 最近一次大任务结论：2026-12-14 新增主题皮肤体系并扩展覆盖面（默认 + 春节 A 雅致克制，含整签/头像金环/按钮三态，本体已收敛通用框架层 `src/styles/skins/`，新构建浏览器三态真点 31/31 通过，报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）
+- 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致；koi 转发通用层皮肤的 `@use` 相对路径曾少一层 `../`（`../../../` 应为 `../../../../`，Sass 报 Can't find stylesheet，已用 sass 编译 koi 入口验证 `HAS_SKIN=True`）；头像条目按 `headerItems` 注册表渲染：宿主配了 `other.toolbar.items` 时只渲染列出的条目，`other.toolbar.user:true` 只控显隐开关、不决定是否出现，漏列 `user` 头像环即不存在（system 壳曾因此整段不可达，已补条目）。
+- 最近一次大任务结论：2026-12-14 新增主题皮肤体系并扩展覆盖面（默认 + 春节 A 雅致克制，含整签/头像金环/按钮三态，本体已收敛通用框架层 `src/styles/skins/`，新构建浏览器三态真点 31/31 通过，报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）；同日补头像下拉「复制个人信息」并修 system 壳工具栏漏列 `user` 条目（注册表口径下未列条目不渲染、与 `toolbar.user` 开关无关），头像复制 8/8 复验收口

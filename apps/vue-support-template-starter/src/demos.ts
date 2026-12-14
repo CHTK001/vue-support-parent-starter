@@ -566,11 +566,12 @@ export const demoGroups: DemoGroup[] = [
         props: {
           engine: "mars3d",
           height: 420,
-          location: { lat: 39.9042, lng: 116.4074, zoom: 4 },
+          coordType: "wgs84",
+          location: { lat: 39.9042, lng: 116.4074, zoom: 4, coordType: "wgs84" },
           pins: [
-            { name: "北京节点", lat: 39.9042, lng: 116.4074, type: "server" },
-            { name: "上海节点", lat: 31.2304, lng: 121.4737, type: "redis" },
-            { name: "东京节点", lat: 35.6762, lng: 139.6503, type: "mysql" },
+            { name: "北京节点", lat: 39.9042, lng: 116.4074, type: "server", coordType: "wgs84" },
+            { name: "上海节点", lat: 31.2304, lng: 121.4737, type: "redis", coordType: "wgs84" },
+            { name: "东京节点", lat: 35.6762, lng: 139.6503, type: "mysql", coordType: "wgs84" },
           ],
         },
         note: "三维地图（Mars3D/MapLibre/Google 3D 三引擎）",

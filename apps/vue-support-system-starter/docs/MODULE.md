@@ -37,6 +37,6 @@
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：未识别到显式入口类（见 §2 扫描范围）
-- 当前有效口径：前端包 vue-support-system-starter；入口 待人工指认；依赖内部包 18 个
-- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 当前有效口径：前端包 vue-support-system-starter；入口 待人工指认；依赖内部包 18 个。工具栏条目以 `app.yaml` 的 `other.toolbar.items` 为准（配了 items 只渲染列出条目）：现声明 `codecBadge`（high）+ `user`，头像下拉「复制个人信息」在该条目内（`ReUser`），宿主改条目表必须同步核条目集合，不要只改 `other.toolbar.user` 开关。
+- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核。曾因条目表只列 `codecBadge` 漏 `user`，登录态顶栏无头像环、探针恒取不到 `.user-avatar-ring`（误判水合慢），补 `user` 条目并重建后恢复（报告 `04-系统/在线用户/在线用户.md` avatar-copy 段）。
+- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）；同日修工具栏条目表漏列 `user` 致登录态无头像环（补 `- key: user` 并重建 dist 21:44:46），头像复制 8/8 复验通过（报告 `04-系统/在线用户/在线用户.md` avatar-copy 段）
