@@ -523,6 +523,16 @@
               >
                 <el-icon :size="15"><Timer /></el-icon>
               </button>
+              <button
+                v-if="canWrite && !isLocalProvider && !isRouterGroup"
+                class="mc-btn"
+                :title="model.hasNativeId === false ? '该模型无原生记录，暂无法试聊' : '试聊（发一句话验证可用性）'"
+                :disabled="trialBusyId === getModelId(model) || model.hasNativeId === false"
+                :aria-label="`试聊 ${getModelDisplayName(model.modelName)}`"
+                @click="openTrial(model)"
+              >
+                <el-icon :size="15"><ChatLineRound /></el-icon>
+              </button>
               <button v-if="canWrite" class="mc-btn" :title="t('common.edit')" @click="handleEdit(model)">
                 <el-icon :size="15"><SettingsOutlined /></el-icon>
               </button>
@@ -722,6 +732,16 @@
                   @click="testLatency(model)"
                 >
                   <el-icon :size="16"><Timer /></el-icon>
+                </button>
+                <button
+                  v-if="!isRouterGroup"
+                  class="mc-btn"
+                  :title="model.hasNativeId === false ? '该模型无原生记录，暂无法试聊' : '试聊（发一句话验证可用性）'"
+                  :disabled="trialBusyId === getModelId(model) || model.hasNativeId === false"
+                  :aria-label="`试聊 ${getModelDisplayName(model.modelName)}`"
+                  @click="openTrial(model)"
+                >
+                  <el-icon :size="16"><ChatLineRound /></el-icon>
                 </button>
                 <button class="mc-btn" :title="t('common.edit')" @click="handleEdit(model)">
                   <el-icon :size="16"><SettingsOutlined /></el-icon>
@@ -928,6 +948,80 @@
     />
     <!-- 单模型六维能力雷达（真实指标库；无指标数据的模型弹空态） -->
     <ModelRadarDialog ref="radarRef" />
+
+    <!-- 逐模型试聊：临时会话真实发送一句话，SSE 流式累加正文，看完即删会话 -->
+    <el-dialog
+      v-model="trialVisible"
+      :title="trialModel ? `试聊 · ${getModelDisplayName(trialModel.modelName)}` : '试聊'"
+      width="620px"
+      append-to-body
+      class="trial-dialog"
+      @closed="cleanupTrialSession"
+    >
+      <div class="trial-body">
+        <div class="trial-meta">
+          <span class="trial-meta-item">
+            <span class="trial-meta-k">模型</span>
+            <span class="trial-meta-v" :title="trialModel?.modelName">{{ trialModel?.modelName || '—' }}</span>
+          </span>
+          <span class="trial-meta-item">
+            <span class="trial-meta-k">模式</span>
+            <span class="trial-meta-v">单轮 · SSE · 临时会话</span>
+          </span>
+          <span v-if="trialStartedAt" class="trial-meta-item">
+            <span class="trial-meta-k">耗时</span>
+            <span class="trial-meta-v">{{ trialElapsedText }}</span>
+          </span>
+          <span v-if="trialFinishReason" class="trial-meta-item">
+            <span class="trial-meta-k">结束</span>
+            <span class="trial-meta-v">{{ trialFinishReason }}</span>
+          </span>
+        </div>
+
+        <div v-if="trialError" class="trial-error" role="alert">{{ trialError }}</div>
+        <div v-if="trialDone && !trialError" class="trial-ok">
+          {{ trialContent.trim() ? '已收到回复（临时会话将删除）' : '已结束但正文为空（可能是推理额度不足，试提高 max_tokens 或换提示）' }}
+        </div>
+
+        <div class="trial-transcript" aria-live="polite">
+          <div v-if="trialContent || trialReasoning" class="trial-bubble is-bot">
+            <div v-if="trialReasoning" class="trial-think">{{ trialReasoning }}</div>
+            <div class="trial-text">{{ trialContent || '（思考中…）' }}</div>
+          </div>
+          <div v-else-if="trialRunning" class="trial-bubble is-bot is-pending">等待模型回复…</div>
+          <div v-else class="trial-empty">发送一句话后，回复会流式出现在这里。</div>
+        </div>
+
+        <div class="trial-input-row">
+          <el-input
+            v-model="trialPrompt"
+            type="textarea"
+            :rows="2"
+            maxlength="500"
+            show-word-limit
+            placeholder="输入要试聊的话（默认：只回复 PONG）"
+            :disabled="trialRunning"
+            @keydown.enter.prevent="runTrial"
+          >
+            <template #suffix>
+              <el-tooltip content="默认只回 PONG；问答会自动给推理模型留足额度" placement="top">
+                <el-icon :size="14"><DataAnalysis /></el-icon>
+              </el-tooltip>
+            </template>
+          </el-input>
+        </div>
+      </div>
+      <template #footer>
+        <div class="trial-footer">
+          <span v-if="trialRunning" class="trial-status">生成中…</span>
+          <span v-else-if="trialSessionId" class="trial-status">临时会话 {{ trialSessionId }}（关窗删除）</span>
+          <ReButton round :disabled="trialRunning" @click="trialVisible = false">关闭</ReButton>
+          <ReButton type="primary" round :loading="trialRunning" :disabled="!trialModel || trialModel.hasNativeId === false" @click="runTrial">
+            {{ trialRunning ? '生成中…' : (trialContent || trialError ? '再试一次' : '发送') }}
+          </ReButton>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -949,7 +1043,7 @@ import {
   Speaker224Regular, Video24Regular, Group24Regular, Scan24Regular,
   Folder24Regular,
 } from '@vicons/fluent'
-import { Timer, Download, CopyDocument, Key, DataAnalysis } from '@element-plus/icons-vue'
+import { Timer, Download, CopyDocument, Key, DataAnalysis, ChatLineRound } from '@element-plus/icons-vue'
 import ModelRadarDialog from './ModelRadarDialog.vue'
 import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
@@ -1033,6 +1127,162 @@ const radarRef = ref<any>(null)
 
 /** 打开模型能力雷达：传原始模型 ID（后端按指标键归一化匹配） */
 const openRadar = (model: any) => radarRef.value?.open(model?.modelName, model?.alias || model?.modelName)
+
+/* ==================== 逐模型试聊（临时会话） ==================== */
+
+/** 试聊状态：临时会话、提示、流式正文与结束原因 */
+const trialVisible = ref(false)
+const trialModel = ref<any>(null)
+const trialPrompt = ref('只回复 PONG')
+const trialRunning = ref(false)
+const trialDone = ref(false)
+const trialContent = ref('')
+const trialReasoning = ref('')
+const trialError = ref('')
+const trialFinishReason = ref('')
+const trialSessionId = ref('')
+const trialBusyId = ref('')
+const trialStartedAt = ref(0)
+const trialElapsedMs = ref(0)
+let trialTimer: ReturnType<typeof setInterval> | undefined
+let trialAbort: (() => void) | null = null
+/** 通用助手角色 id 缓存（试聊临时会话复用它，不新建角色） */
+let trialCharacterId: string | null = null
+
+const trialElapsedText = computed(() => {
+  const ms = trialElapsedMs.value
+  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
+})
+
+const trialModelIdOf = (model: any): string => {
+  if (!model) return ''
+  const name = String(model.modelName || model.model || model.name || '').trim()
+  if (!name) return ''
+  // 会话模型参数用裸模型名；带 :free 等后缀时后端按真实 id 路由，试聊不猜测改写
+  return name
+}
+
+const openTrial = (model: any) => {
+  trialModel.value = model
+  trialPrompt.value = '只回复 PONG'
+  trialContent.value = ''
+  trialReasoning.value = ''
+  trialError.value = ''
+  trialFinishReason.value = ''
+  trialDone.value = false
+  trialElapsedMs.value = 0
+  trialVisible.value = true
+}
+
+const cleanupTrialSession = async () => {
+  trialBusyId.value = ''
+  trialRunning.value = false
+  if (trialAbort) {
+    try { trialAbort() } catch { /* 已结束的流忽略 */ }
+    trialAbort = null
+  }
+  if (trialTimer) { clearInterval(trialTimer); trialTimer = undefined }
+  const id = trialSessionId.value
+  trialSessionId.value = ''
+  if (!id) return
+  try {
+    await apiService.deleteSession(id, true)
+  } catch {
+    /* 临时会话删除失败不挡关窗；下次进列表可再清理 */
+  }
+}
+
+const resolveTrialCharacterId = async (): Promise<string> => {
+  if (trialCharacterId) return trialCharacterId
+  const res: any = await apiService.fetchCharacters()
+  const items: any[] = Array.isArray(res?.items) ? res.items : Array.isArray(res) ? res : []
+  const general = items.find((c: any) => String(c?.code || '') === 'general-assistant') || items[0]
+  const id = general ? String(general.id ?? general.characterId ?? '') : ''
+  if (!id) throw new Error('未找到可用角色（通用助手），无法创建试聊会话')
+  trialCharacterId = id
+  return id
+}
+
+const runTrial = async () => {
+  const model = trialModel.value
+  if (!model || trialRunning.value) return
+  const modelId = trialModelIdOf(model)
+  if (!modelId) {
+    trialError.value = '该模型没有可用的模型名称'
+    return
+  }
+  const prompt = trialPrompt.value.trim() || '只回复 PONG'
+  trialRunning.value = true
+  trialBusyId.value = getModelId(model)
+  trialDone.value = false
+  trialError.value = ''
+  trialReasoning.value = ''
+  trialContent.value = ''
+  trialFinishReason.value = ''
+  trialElapsedMs.value = 0
+  trialStartedAt.value = Date.now()
+  if (trialTimer) clearInterval(trialTimer)
+  trialTimer = setInterval(() => {
+    if (trialStartedAt.value) trialElapsedMs.value = Date.now() - trialStartedAt.value
+  }, 100)
+  const startedAt = Date.now()
+  try {
+    await cleanupTrialSession()
+    trialBusyId.value = getModelId(model)
+    const characterId = await resolveTrialCharacterId()
+    const session: any = await apiService.createSession({
+      characterId,
+      modelId,
+      title: `试聊·${model.modelName}`,
+      settings: {},
+      workspacePath: null,
+      groupId: null,
+    })
+    const sessionId = String(session?.id ?? session?.data?.id ?? '')
+    if (!sessionId) throw new Error('临时会话创建失败：未返回会话 id')
+    trialSessionId.value = sessionId
+
+    let firstTextAt = 0
+    for await (const ev of apiService.chat({
+      sessionId,
+      userMessage: { content: prompt },
+      model: modelId,
+      characterId,
+      think: false,
+      search: false,
+      mode: 'plan',
+      transport: 'sse',
+    } as any)) {
+      const e: any = ev
+      if (!firstTextAt && (e.type === 'text' || e.type === 'think')) firstTextAt = Date.now()
+      if (e.type === 'text') trialContent.value += String(e.content || '')
+      else if (e.type === 'think') trialReasoning.value += String(e.reasoningContent || '')
+      else if (e.type === 'finish' || e.type === 'turn_end') {
+        if (e.finishReason) trialFinishReason.value = String(e.finishReason)
+        if (e.error) trialError.value = String(e.error)
+        if (e.type === 'turn_end' && e.content && !trialContent.value) trialContent.value = String(e.content)
+        if (e.type === 'turn_end' && e.reasoningContent && !trialReasoning.value) trialReasoning.value = String(e.reasoningContent)
+      } else if (e.type === 'retry') {
+        trialFinishReason.value = `重试 ${e.attempt ?? ''}`.trim()
+      }
+    }
+    trialDone.value = true
+    trialElapsedMs.value = Date.now() - startedAt
+    if (!trialError.value && !trialContent.value.trim()) {
+      trialFinishReason.value = trialFinishReason.value || 'done'
+    }
+  } catch (e: any) {
+    const detail = e?.response?.data?.message || e?.response?.data?.msg || e?.message || '试聊失败'
+    trialError.value = String(detail).slice(0, 300)
+    trialDone.value = true
+    trialElapsedMs.value = Date.now() - startedAt
+  } finally {
+    trialRunning.value = false
+    trialBusyId.value = ''
+    if (trialTimer) { clearInterval(trialTimer); trialTimer = undefined }
+    trialAbort = null
+  }
+}
 
 /* ==================== 上下文大小过滤（与模型选择卡片共用同一套标签） ==================== */
 
