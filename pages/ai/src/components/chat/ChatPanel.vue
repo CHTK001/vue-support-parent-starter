@@ -82,12 +82,14 @@
           <Transition name="queue-drawer">
             <div v-if="queueLength > 0"
               class="queue-drawer bg-(--color-surface)/80 backdrop-blur-xl rounded-(--size-dialog-rounded-radius) w-[calc(100%-48px)] margin-auto px-0.5 py-0.5 border-radius-6px mx-auto mb-2">
-              <QueuedMessages :queue="messageQueue" 
-                @edit="handleEditQueued" 
-                @remove="handleRemoveQueued" 
+              <QueuedMessages :queue="messageQueue"
+                @edit="handleEditQueued"
+                @remove="handleRemoveQueued"
                 @reorder="handleReorderQueue"
                 @sendNow="handleSendNow"
-                @moveToFront="handleMoveToFront" />
+                @moveToFront="handleMoveToFront"
+                @sendAll="handleSendAllQueued"
+                @clearAll="handleClearQueued" />
             </div>
           </Transition>
 
@@ -175,7 +177,7 @@
 
             <ChatInput ref="chatInputRef" v-model:value="inputMessage.content" v-model:files="inputMessage.files"
               :session-id="effectiveSessionId" :editing="!!editMode" :character-id="props.session?.characterId != null ? String(props.session.characterId) : ''"
-              :config="chatInputConfig" :streaming="isStreaming" :readonly="readonly" mode="chat"
+              :config="chatInputConfig" :streaming="isStreaming" :readonly="readonly" mode="chat" :queue-count="queueLength"
               :open-model-panel-signal="openModelPanelSignal"
               :send-failure-signal="inputRestoreSignal"
               :send-failure-id="inputRestoreId"
@@ -2204,6 +2206,22 @@ async function handleSendNow(item: QueuedMessage) {
 function handleMoveToFront(msgId: string) {
   if (currentSessionId.value) {
     sessionStore.moveToFront(currentSessionId.value, msgId)
+  }
+}
+
+/** 队列头部「全部发送」：按当前顺序逐条消费（流式中只排到队首等待，drainQueue 在结束时自动续） */
+async function handleSendAllQueued() {
+  const sid = currentSessionId.value
+  if (!sid) return
+  if (!sessionStore.sessionIsStreaming(sid)) await drainQueue(sid)
+}
+
+/** 队列头部「清空队列」：只删未发送/失败项，正在发送的不动 */
+function handleClearQueued() {
+  const sid = currentSessionId.value
+  if (!sid) return
+  for (const item of [...sessionStore.getMessageQueue(sid)]) {
+    if (item.status !== 'sending') sessionStore.removeQueuedMessage(sid, item.id)
   }
 }
 

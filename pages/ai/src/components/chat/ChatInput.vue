@@ -104,6 +104,12 @@
             <span class="input-prediction__text" aria-hidden="true">{{ predictionText }}</span>
             <button type="button" class="input-prediction__kbd" :title="predictionTitle"
               @mousedown.prevent="acceptPrediction">Tab</button>
+            <button type="button" class="input-prediction__kbd" :title="t('chat.input.suggestRefresh')"
+              :aria-label="t('chat.input.suggestRefresh')" :disabled="predictionLoading"
+              @mousedown.prevent="refreshPredictionNow">↻</button>
+            <button type="button" class="input-prediction__kbd" :title="t('chat.input.suggestDisableSession')"
+              :aria-label="t('chat.input.suggestDisableSession')"
+              @mousedown.prevent="disablePredictionForSession">×</button>
           </div>
         </template>
       </div>
@@ -115,6 +121,7 @@
       <CommandPicker v-if="commandPickerVisible" ref="commandPickerRef" :visible="commandPickerVisible"
         :items="pickerItems" :query="pickerQuery" :selected-index="selectedIndex" :loading="commandsLoading"
         :trigger="commandTrigger" :anchor="pickerAnchor" @select="selectCommand" @close="closeCommandPicker"
+        @save-prompt="savePromptFragment" @delete-prompt="deletePromptFragment"
         @update:selected-index="selectedIndex = $event" />
 
       <!-- 隐藏的文件输入框 -->
@@ -214,7 +221,11 @@
             <span v-if="showModelUnavailableBadge"
               class="model-unavailable-badge" role="status"
               :title="chatCapability?.reason || modelsLoadError || undefined">
-              {{ t('chat.turn.modelUnavailableBadge') }}
+              {{ currentProviderBlockedBadge === 'no-credential'
+                ? t('chat.turn.modelNoCredentialBadge')
+                : currentProviderBlockedBadge === 'disabled'
+                  ? t('chat.turn.modelDisabledBadge')
+                  : t('chat.turn.modelUnavailableBadge') }}
             </span>
             <template v-if="modelReasoningVisible">
               <span class="model-chip__sep" aria-hidden="true">/</span>
@@ -268,13 +279,15 @@
                未生成 → 发送；生成中且已有草稿 → 入队；生成中且草稿为空 → 停止。
                不再同框并排两枚，发送位（最右）不动，动作只随状态变。 -->
           <LTooltip
-            :content="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueue') : t('chat.input.stopGenerating')) : t('chat.input.send')"
+            :content="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueueWithCount', { n: queueCount }) : t('chat.input.stopGenerating')) : t('chat.input.send')"
             placement="top">
             <button class="send-btn" :class="{ 'queue-btn': props.streaming && (hasDraftText || uploadFiles.length), 'stop-btn': props.streaming && !hasDraftText && !uploadFiles.length }"
-              :aria-label="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueue') : t('chat.input.stopGenerating')) : t('chat.input.send')"
+              :aria-label="props.streaming ? (hasDraftText || uploadFiles.length ? t('chat.input.enqueueWithCount', { n: queueCount }) : t('chat.input.stopGenerating')) : t('chat.input.send')"
               :data-mode="props.streaming ? (hasDraftText || uploadFiles.length ? 'enqueue' : 'stop') : 'send'"
+              :data-queue-count="queueCount"
               @click="handleSendButtonClick"
               :disabled="!props.streaming && (props.readonly || (!inputContent.trim() && uploadFiles.length === 0) || noModelAvailable)">
+              <span v-if="queueCount > 0" class="send-queue-badge" aria-hidden="true">{{ queueCount > 99 ? '99+' : queueCount }}</span>
               <svg v-if="props.streaming && !hasDraftText && !uploadFiles.length" class="stop-glyph" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
                 aria-hidden="true">
                 <rect x="5.2" y="5.2" width="9.6" height="9.6" rx="1.4" />
@@ -519,11 +532,33 @@ type PromptFragmentItem = {
   description: string;
   fragment: string;
   providerId: string;
+  /** 来源：收藏夹 / 本会话历史 —— `#` 弹层据此显来源标签，删除只删收藏夹项 */
+  source: 'fav' | 'history';
+  favIndex?: number;
 };
 
 const PROMPT_FAV_KEY = 'ai-guada:generate-prompt-favs';
 const PROMPT_FAV_MAX = 50;
-const PROMPT_FRAGMENT_LIMIT = 12;
+const PROMPT_FRAGMENT_LIMIT = 20;
+/** 收藏夹版本号：save/delete 后递增，pickerItems 计算属性据此重读 localStorage（否则删/存后列表不变） */
+const promptFavVersion = ref(0);
+
+const loadStoredPromptFavs = (): string[] => {
+  try {
+    const raw = localStorage.getItem(PROMPT_FAV_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(list)
+      ? list.filter((s): s is string => typeof s === 'string' && s.trim() !== '').slice(0, PROMPT_FAV_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveStoredPromptFavs = (list: string[]) => {
+  try { localStorage.setItem(PROMPT_FAV_KEY, JSON.stringify(list.slice(0, PROMPT_FAV_MAX))); } catch { /* 隐私模式静默 */ }
+  promptFavVersion.value += 1;
+};
 
 const fencePromptText = (text: string): { name: string; description: string } => {
   const flat = text.replace(/\s+/g, ' ').trim();
@@ -536,31 +571,38 @@ const fencePromptText = (text: string): { name: string; description: string } =>
 const loadPromptFragmentItems = (): PromptFragmentItem[] => {
   const items: PromptFragmentItem[] = [];
   const seen = new Set<string>();
-  let stored: string[] = [];
-  try {
-    const raw = localStorage.getItem(PROMPT_FAV_KEY);
-    const list = raw ? (JSON.parse(raw) as unknown) : [];
-    if (Array.isArray(list)) {
-      stored = list.filter((s): s is string => typeof s === 'string' && s.trim() !== '').slice(0, PROMPT_FAV_MAX);
-    }
-  } catch {
-    stored = [];
-  }
-  for (const text of stored) {
-    if (seen.has(text)) continue;
+  const stored = loadStoredPromptFavs();
+  stored.forEach((text, favIndex) => {
+    if (seen.has(text)) return;
     seen.add(text);
     const preview = fencePromptText(text);
-    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt' });
-  }
+    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt', source: 'fav', favIndex });
+  });
   for (const h of props.history) {
     const text = (h?.text || '').trim();
     if (!text || seen.has(text)) continue;
     seen.add(text);
     const preview = fencePromptText(text);
-    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt' });
+    items.push({ name: preview.name, label: preview.name, description: preview.description, fragment: text, providerId: 'prompt', source: 'history' });
     if (items.length >= PROMPT_FRAGMENT_LIMIT) break;
   }
   return items.slice(0, PROMPT_FRAGMENT_LIMIT);
+};
+
+/** 收藏当前草稿为片段（悬停片段条目时把会话历史项存入收藏夹，走同一把本地键） */
+const savePromptFragment = (text: string) => {
+  const value = (text || '').trim();
+  if (!value) return;
+  const stored = loadStoredPromptFavs();
+  if (stored.includes(value)) return;
+  saveStoredPromptFavs([value, ...stored]);
+};
+
+const deletePromptFragment = (item: PromptFragmentItem) => {
+  if (item.source !== 'fav' || item.favIndex == null) return;
+  const stored = loadStoredPromptFavs();
+  stored.splice(item.favIndex, 1);
+  saveStoredPromptFavs(stored);
 };
 const commandTrigger = ref<CommandTrigger>('slash');
 /** 指令候选是否在加载：只用于弹层的「加载中」占位，绝不阻塞弹层打开 */
@@ -900,6 +942,8 @@ const props = defineProps({
   buttons: { type: Object as PropType<Record<string, boolean>>, default: () => ({}) },
   class: { type: String, default: '' },
   sessionId: { type: [String, Number], default: null },
+  /** 流式期间已排队消息数：发送按钮角标与入队提示共用，缺省 0（不显示角标） */
+  queueCount: { type: Number, default: 0 },
   characterId: { type: String, default: null },
   // 模式：create 为创建会话模式，chat 为对话模式
   mode: { type: String, default: 'chat' },
@@ -1216,14 +1260,62 @@ const currentModelIsFrontend = computed(() => isFrontendModel(currentModel.value
 const noModelAvailable = computed(() => !modelsLoaded.value || models.value.length === 0);
 
 /**
- * 发送前「不可用」徽标的真实信号：
+ * 发送前「不可用」徽标的真实信号（2026-12-15 收紧为按所选模型判定）：
  * - 模型目录加载失败：明确失败态；
+ * - 当前所选供应商明确停用（isActive===false）或明确未配置密钥（apiKeySet===false）：
+ *   只认显式 false，字段缺失/旧数据按未知处理，不误标；
  * - 后端只读探测明确 available=false 且当前选择不是浏览器本地模型：默认链路不可用。
+ *   该端点只判默认模型，故仅当「无显式所选模型（自动）」或「所选模型即默认模型」时才据此显示，
+ *   用户已手动选到别的模型时不再拿默认结论冒充所选结论。
  * 探测未知/失败时不显示，避免把「还没问到」误标成不可用。
  */
+const currentProvider = computed(() => {
+  const m: any = currentModel.value;
+  if (!m) return null;
+  const pid = String(m.providerId || m.provider_id || '');
+  if (!pid) return null;
+  return providers.value.find((p: any) =>
+    String(p.provider_id || p.providerId || p.id || '') === pid) || null;
+});
+
+/** 按所选供应商的显式字段：停用 / 未配密钥（undefined 不算，三态里只认 false） */
+const currentProviderBlockedBadge = computed<'unavailable' | 'no-credential' | 'disabled' | null>(() => {
+  const p: any = currentProvider.value;
+  if (!p) return null;
+  if (p.isActive === false) return 'disabled';
+  if (p.apiKeySet === false) return 'no-credential';
+  return null;
+});
+
+/**
+ * 默认 capability 只判默认模型：仅当用户没显式选模型（自动走默认），
+ * 或所选模型与后端返回的 provider/model 对得上时，才把该结论贴到当前选择上。
+ * 后端未回 provider/model 时按「无法证明是别的模型」保守显示（与旧口径一致）。
+ */
+const capabilityAppliesToCurrent = computed(() => {
+  const cap: any = chatCapability.value;
+  if (!cap) return false;
+  const selectedId = String(props.config?.modelId || '');
+  if (!selectedId) return true;
+  const capProvider = String(cap.provider || '');
+  const capModel = String(cap.model || '');
+  if (!capProvider && !capModel) return true;
+  const m: any = currentModel.value;
+  if (!m) return false;
+  const modelName = String(m.model || m.modelName || m.id || '');
+  // 复合 id 为 providerId:modelName；后端 model 可能裸名也可能复合，两边都比
+  const capBareModel = capModel.includes(':') ? capModel.slice(capModel.indexOf(':') + 1) : capModel;
+  if (capProvider && String(m.providerId || m.provider_id || '') !== capProvider) return false;
+  if (capModel && modelName !== capModel && modelName !== capBareModel && m.id !== capModel) return false;
+  return true;
+});
+
 const showModelUnavailableBadge = computed(() =>
   modelsLoadFailed.value
-  || (!currentModelIsFrontend.value && chatCapability.value?.available === false),
+  || !!currentProviderBlockedBadge.value
+  || (!currentModelIsFrontend.value
+    && chatCapability.value?.available === false
+    && capabilityAppliesToCurrent.value),
 );
 
 // 根据模型特性动态控制按钮显示
@@ -2430,6 +2522,27 @@ const handleOptimize = async () => {
 const predictionText = ref('');
 /** 产出该预测的模型（悬停提示里显示，便于用户知道用的是哪个模型） */
 const predictionModel = ref('');
+/** 预测请求在途：手动刷新按钮禁用，避免连点重复打模型 */
+const predictionLoading = ref(false);
+/** 本会话预测开关（localStorage，按会话隔离）：Esc 只收起当前一条，× 才停本会话后续预测 */
+const PREDICTION_OFF_KEY = 'ai-guada:input-suggest-off:';
+const predictionDisabledSessions = ref<Set<string>>(new Set());
+const predictionDisabledVersion = ref(0);
+const predictionDisabled = computed(() => {
+  void predictionDisabledVersion.value;
+  const sid = props.sessionId == null ? '' : String(props.sessionId);
+  return !!sid && predictionDisabledSessions.value.has(sid);
+});
+const loadPredictionDisabled = () => {
+  const sid = props.sessionId == null ? '' : String(props.sessionId);
+  if (!sid) return;
+  try {
+    if (localStorage.getItem(`${PREDICTION_OFF_KEY}${sid}`) === '1' && !predictionDisabledSessions.value.has(sid)) {
+      predictionDisabledSessions.value.add(sid);
+      predictionDisabledVersion.value += 1;
+    }
+  } catch { /* 无存储时按开启处理 */ }
+};
 
 /**
  * 每次预测请求的序号。
@@ -2447,6 +2560,7 @@ let predictionTimer: ReturnType<typeof setTimeout> | null = null;
  */
 const showPrediction = computed(() =>
   !!predictionText.value
+  && !predictionDisabled.value
   && !props.readonly
   && !props.editing
   && !props.streaming,
@@ -2514,10 +2628,11 @@ const measurePredictionTail = () => {
   }
 };
 
-/** 悬停提示：操作说明 + 实际使用的模型 */
+/** 悬停提示：操作说明 + 实际使用的模型（后端解析口径，命中配置模型时显示其标识） */
 const predictionTitle = computed(() => {
   const hint = t('chat.input.suggestHint');
-  return predictionModel.value ? `${hint}（${predictionModel.value}）` : hint;
+  const model = predictionModel.value || props.config?.modelId || '';
+  return model ? `${hint}（${t('chat.input.suggestModelLabel')}：${model}）` : hint;
 });
 
 /**
@@ -2528,6 +2643,7 @@ const predictionTitle = computed(() => {
 const canPredict = () => {
   const sid = props.sessionId == null ? '' : String(props.sessionId);
   return !!sid
+    && !predictionDisabled.value
     && !props.readonly
     && !props.editing
     && !props.streaming
@@ -2564,6 +2680,7 @@ const requestPrediction = async () => {
   const draft = draftPlainText.value.trim() ? draftPlainText.value : '';
   const seq = ++predictionSeq;
   predictionDraftKey.value = draftKey;
+  predictionLoading.value = true;
   try {
     const res = await apiService.suggestSessionInput(sid, props.config?.modelId || '', draft);
     // 迟到响应：序号过期、会话已切走、草稿已变、转入生成 → 直接丢弃
@@ -2579,6 +2696,8 @@ const requestPrediction = async () => {
     predictionDraftKey.value = '';
     predictionTail.value = null;
     console.debug('[ChatInput] 输入预测不可用:', error);
+  } finally {
+    if (seq === predictionSeq) predictionLoading.value = false;
   }
 };
 
@@ -2607,8 +2726,26 @@ const acceptPrediction = () => {
   editor.value.chain().focus().insertContent(text).run();
 };
 
+/** 手动重新预测：清掉当前灰字后立刻按当前草稿再取一条（不走 900ms 防抖） */
+const refreshPredictionNow = () => {
+  if (predictionLoading.value || predictionDisabled.value) return;
+  clearPrediction();
+  void requestPrediction();
+};
+
+/** 关闭本会话预测：落本机标记，切会话再切回来仍关；Esc 只收起当前一条 */
+const disablePredictionForSession = () => {
+  const sid = props.sessionId == null ? '' : String(props.sessionId);
+  if (!sid) return;
+  predictionDisabledSessions.value.add(sid);
+  predictionDisabledVersion.value += 1;
+  try { localStorage.setItem(`${PREDICTION_OFF_KEY}${sid}`, '1'); } catch { /* 内存态足够 */ }
+  clearPrediction();
+};
+
 // 切会话：旧建议立刻作废，新会话静一会儿再取（避免加载期抢跑）
 watch(() => props.sessionId, () => {
+  loadPredictionDisabled();
   clearPrediction();
   schedulePrediction(400);
 }, { immediate: true });
@@ -2853,6 +2990,8 @@ const openCommandPicker = (query: string = '', trigger: CommandTrigger = 'slash'
  */
 const pickerItems = computed(() => {
   if (commandTrigger.value === 'prompt') {
+    // 读版本号建立依赖：收藏/删除后列表立即重算，不必关弹层重开
+    void promptFavVersion.value;
     return loadPromptFragmentItems();
   }
   if (commandTrigger.value === 'skill') {
@@ -4348,6 +4487,27 @@ html.dark .input-area--continues-banner {
   color: var(--el-color-primary);
 }
 
+.send-btn {
+  position: relative;
+}
+
+.send-queue-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-full, 9999px);
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* ========== 粘贴文本预览弹窗样式 ========== */
 
 /* 弹窗 body 利用 el-dialog 原生滚动 */
@@ -4382,13 +4542,24 @@ html.dark .input-area--continues-banner {
   }
 }
 
-/* 窄宽度下的收缩顺序（2026-11-12）
+/* 窄宽度下的收缩顺序（2026-11-12；2026-12-15 第二批补不可用徽标）
    目标：发送按钮永远留在第一行。链路上的可收缩项只有模型名与思考档位文案
    （.model-chip__name / .model-chip__effort，均 min-width: 0 且文本 ellipsis），
-   形态徽标与发送按钮 flex-shrink: 0 不参与。空间仍然不够时，.right-actions 收缩到
-   自己的 min-content 后由 .input-actions 的 flex-wrap 整组换行（极端宽度兜底）。
-
+   不可用徽标再极端时只留边框不挤模型名；形态徽标与发送按钮 flex-shrink: 0 不参与。
+   空间仍然不够时，.right-actions 收缩到自己的 min-content 后由 .input-actions
+   的 flex-wrap 整组换行（极端宽度兜底）。
    这里刻意不用容器查询：.input-actions 一旦设 container-type，就会给它加上 layout
    containment，成为 fixed 后代的包含块，而 McpSelectorPopover / WorkspaceSelectorPopover
    等是就地渲染（无 Teleport）并按 getBoundingClientRect 算视口坐标的，弹层会整体错位。 */
+@media (max-width: 640px) {
+  .token-estimate {
+    display: none;
+  }
+
+  .model-unavailable-badge {
+    max-width: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
 </style>

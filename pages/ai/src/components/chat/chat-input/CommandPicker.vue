@@ -49,7 +49,15 @@
           <!-- # 片段没有独立描述列，条目自带的 description 就是正文预览（单行截断） -->
           <span v-if="trigger === 'prompt' && item?.description" class="cmd-pop__desc">{{ item.description }}</span>
         </span>
+        <span v-if="trigger === 'prompt' && item?.source" class="cmd-pop__source"
+          :class="`cmd-pop__source--${item.source}`">{{ item.source === 'fav' ? t('chat.input.promptSourceFav') : t('chat.input.promptSourceHistory') }}</span>
         <span class="cmd-pop__kind">{{ kindLabel(item) }}</span>
+        <button v-if="trigger === 'prompt' && item?.source === 'history'" type="button" class="cmd-pop__save"
+          :aria-label="t('chat.input.promptSave')" :title="t('chat.input.promptSave')"
+          @mousedown.prevent.stop @click.stop="emit('save-prompt', item.fragment)">＋</button>
+        <button v-if="trigger === 'prompt' && item?.source === 'fav'" type="button" class="cmd-pop__save"
+          :aria-label="t('chat.input.promptDelete')" :title="t('chat.input.promptDelete')"
+          @mousedown.prevent.stop @click.stop="emit('delete-prompt', item)">×</button>
       </button>
 
       <p v-if="!loading && filteredCommands.length === 0" class="cmd-pop__empty">
@@ -104,6 +112,10 @@ const emit = defineEmits<{
   'update:selected-index': [value: number]
   select: [item: any]
   close: []
+  /** # 历史片段存入收藏夹（正文） */
+  'save-prompt': [text: string]
+  /** # 收藏片段删除（条目本身，含 favIndex） */
+  'delete-prompt': [item: any]
 }>()
 
 /** 单行高度：pill 位移与滚动定位共用同一常量。# 片段带正文预览行，比普通条目高一档。 */
@@ -433,6 +445,47 @@ defineExpose({
   flex: none;
   color: var(--text-tertiary);
   font-size: 11.5px;
+}
+
+.cmd-pop__source {
+  flex: none;
+  padding: 0 5px;
+  border-radius: var(--radius-sm, 6px);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--text-tertiary);
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.cmd-pop__source--fav {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+}
+
+.cmd-pop__save {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cmd-pop__save:hover {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 10%, transparent);
+}
+
+.cmd-pop--prompt {
+  width: min(340px, calc(100vw - 16px));
 }
 
 .cmd-pop__empty {

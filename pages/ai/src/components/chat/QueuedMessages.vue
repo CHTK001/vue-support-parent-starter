@@ -1,4 +1,12 @@
 <template>
+  <div>
+    <div class="queue-head">
+      <span class="queue-head__title">{{ t('chat.queue.title', { n: queue.length }) }}</span>
+      <span class="queue-head__actions">
+        <button type="button" class="queue-head__btn" :aria-label="t('chat.queue.sendAll')" @click="emit('sendAll')">{{ t('chat.queue.sendAll') }}</button>
+        <button type="button" class="queue-head__btn queue-head__btn--danger" :aria-label="t('chat.queue.clearAll')" @click="emit('clearAll')">{{ t('chat.queue.clearAll') }}</button>
+      </span>
+    </div>
   <TransitionGroup name="queue" tag="div" class="queued-messages">
     <div v-for="item in queue" :key="item.id" class="queue-item"
       :class="{ 'is-sending': item.status === 'sending', 'dragging': draggingId === item.id }"
@@ -37,22 +45,23 @@
       <!-- 操作按钮 -->
       <div class="queue-actions" v-if="item.status !== 'sending'">
         <!-- 提前发送 -->
-        <button class="queue-action-btn" @click="emit('moveToFront', item.id)" title="提前发送">
+        <button class="queue-action-btn" @click="emit('moveToFront', item.id)" :title="t('chat.queue.moveFront')" :aria-label="t('chat.queue.moveFront')">
           <el-icon size="14"><ArrowUp24Regular /></el-icon>
         </button>
         <!-- 手动发送 -->
-        <button class="send-now-btn" @click="emit('sendNow', item)" title="立即发送">
-          {{ item.status === 'failed' ? '核对后重试' : '发送' }}
+        <button class="send-now-btn" @click="emit('sendNow', item)" :title="t('chat.queue.sendNow')" :aria-label="t('chat.queue.sendNow')">
+          {{ item.status === 'failed' ? t('chat.queue.retryAfterCheck') : t('chat.queue.sendNow') }}
         </button>
-        <button v-if="item.status === 'queued'" class="queue-action-btn" @click="emit('edit', item)" :title="t('chat.queue.edit')">
+        <button v-if="item.status === 'queued'" class="queue-action-btn" @click="emit('edit', item)" :title="t('chat.queue.edit')" :aria-label="t('chat.queue.edit')">
           <el-icon size="14"><Edit24Regular /></el-icon>
         </button>
-        <button class="queue-action-btn" @click="emit('remove', item.id)" :title="t('chat.queue.withdraw')">
+        <button class="queue-action-btn" @click="emit('remove', item.id)" :title="t('chat.queue.withdraw')" :aria-label="t('chat.queue.withdraw')">
           <el-icon size="14"><Dismiss24Regular /></el-icon>
         </button>
       </div>
     </div>
   </TransitionGroup>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -74,6 +83,8 @@ const emit = defineEmits<{
   sendNow: [item: QueuedMessage]
   moveToFront: [id: string]
   reorder: [fromId: string, toId: string]
+  sendAll: []
+  clearAll: []
 }>()
 
 const draggingId = ref<string | null>(null)
@@ -127,6 +138,45 @@ const handleDrop = (e: DragEvent, targetItem: QueuedMessage) => {
   flex-direction: column;
   gap: 2px;
   width: 100%;
+}
+
+.queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 12px 6px;
+}
+
+.queue-head__title {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.queue-head__actions {
+  display: flex;
+  gap: 6px;
+}
+
+.queue-head__btn {
+  padding: 2px 8px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: var(--el-radius-xs, 4px);
+  background: transparent;
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.queue-head__btn:hover {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary);
+}
+
+.queue-head__btn--danger:hover {
+  color: var(--el-color-danger);
+  border-color: var(--el-color-danger);
 }
 
 .queue-item {
