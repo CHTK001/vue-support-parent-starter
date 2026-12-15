@@ -1,4 +1,4 @@
-模块：@pages/system｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/system｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/system｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/system｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -13,6 +13,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 角色管理（权限树展开/收起、全选/反选、清空） | 支持 | `src/views/RoleManage.vue`（2026-12-14：原 `el-button-group` 两组改原生 `<div role="group">` + 拼接样式，按钮本就是 `ReButton`） |
+| 策略中心页签（模块台账/分模块配置/保存回执） | 支持 | `src/views/monitor/policy/tabs/PolicyCenterTab.vue` + `systemApi.ts` 的 `/v2/policy-center/**` 调用（2026-12-15 落地） |
 | 消息模板管理（富文本工具栏加粗/斜体/下划线/列表/对齐） | 支持 | `src/views/MessageManage.vue`（2026-12-14：三组 `el-button-group` 改原生组容器，样式 `rich-editor__group` 同步） |
 | 服务器监控大盘（KPI/趋势/内存池/磁盘网络/JVM 详情） | 支持 | `src/views/monitor/ServerMonitor.vue`（2026-12-14：页头图标按钮、卡片 chip、JVM 展开/复制全部迁 `ReButton`；同轮 monitor 其余页面普通动作按钮继续收口，结构页签/分段控件保留原生按钮） |
 | 在线用户（统计/搜索/强制下线） | 支持 | `src/views/OnlineUserManage.vue` + `src/views/components/OnlineUserStats.vue`；报告 `04-系统/在线用户/在线用户.md` 三段 43/43 + 头像复制 8/8（2026-12-14） |
