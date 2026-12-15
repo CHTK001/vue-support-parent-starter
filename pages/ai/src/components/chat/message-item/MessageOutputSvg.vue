@@ -5,20 +5,27 @@
     与 MessageOutputHtml 同构：无完整 SVG 静默跳过；截断/半成品不渲染，
     流式结束后再尝试一次（见下 watch）。
   -->
-  <div v-if="cards.length" class="output-svg">
-    <section v-for="item in cards" :key="item.key" class="output-svg__card">
+  <div v-if="cards.length || hiddenCount" class="output-svg">
+    <section v-for="(item, idx) in cards" :key="item.key" class="output-svg__card">
       <header class="output-svg__head">
         <span class="output-svg__badge">SVG</span>
         <span class="output-svg__name" :title="item.name">{{ item.name }}</span>
         <span class="output-svg__spacer"></span>
+        <button
+          v-if="idx === cards.length - 1 && hiddenCount && !expanded"
+          type="button"
+          class="output-svg__more"
+          :aria-label="`还有 ${hiddenCount} 张未展示，点击展开`"
+          @click="expanded = true"
+        >还有 {{ hiddenCount }} 张</button>
       </header>
-      <ReSvgPreview :svg="item.svg" title="SVG 预览" />
+      <ReSvgPreview :svg="item.svg" :download-name="item.name" title="SVG 预览" />
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import ReSvgPreview from "@repo/ui/re-svg-preview";
 import type { Message } from "@/utils/messageUtils";
 
@@ -36,7 +43,10 @@ const props = defineProps<{
 }>();
 
 const MAX_CARDS = 3;
+const MAX_EXPANDED = 12;
 const MAX_CHARS = 200 * 1024;
+
+const expanded = ref(false);
 
 interface SvgCard {
   key: string;
@@ -63,7 +73,7 @@ function extractSvgsFromText(text: string): string[] {
   return out;
 }
 
-const cards = computed<SvgCard[]>(() => {
+const allCards = computed<SvgCard[]>(() => {
   const seen = new Set<string>();
   const list: SvgCard[] = [];
   for (const msg of props.messages ?? []) {
@@ -75,13 +85,16 @@ const cards = computed<SvgCard[]>(() => {
         const key = svg.replace(/\s+/g, " ").trim().slice(0, 512);
         if (seen.has(key)) continue;
         seen.add(key);
-        list.push({ key, name: "生成 SVG", svg });
-        if (list.length >= MAX_CARDS) return list;
+        list.push({ key, name: `生成 SVG ${list.length + 1}`, svg });
       }
     }
   }
   return list;
 });
+
+const visibleLimit = computed(() => (expanded.value ? MAX_EXPANDED : MAX_CARDS));
+const cards = computed<SvgCard[]>(() => allCards.value.slice(0, visibleLimit.value));
+const hiddenCount = computed(() => Math.max(0, allCards.value.length - cards.value.length));
 </script>
 
 <style scoped>
@@ -129,5 +142,21 @@ const cards = computed<SvgCard[]>(() => {
 
 .output-svg__spacer {
   flex: 1 1 auto;
+}
+
+.output-svg__more {
+  flex: none;
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--el-color-primary);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.output-svg__more:hover {
+  background: var(--el-fill-color-light);
 }
 </style>

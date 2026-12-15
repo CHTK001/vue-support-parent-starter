@@ -7,6 +7,10 @@
  *   - 黄色（中）：fast ≤ cost < slow（默认 1000ms）
  *   - 红色（慢）：cost ≥ slow
  *
+ * 展示口径：1000ms 以下仍显示毫秒；达到秒级后自动进位为 `s`、`m s`、`h m`，
+ * 避免运行记录里出现 `3371762ms` 这类无法与 19 秒横向比较的裸大数。
+ * 颜色阈值不变，只改数字的展示单位。
+ *
  * 用法：
  *   <ReCostText :cost="row.sysLogCost" />
  *   <ReCostText :cost="c" :fast="200" :slow="800" />
@@ -40,13 +44,26 @@ const level = computed(() => {
   if (c < props.slow) return "re-cost-text--mid";
   return "re-cost-text--slow";
 });
+
+const display = computed(() => {
+  if (props.cost === null || props.cost === undefined) return { value: "", unit: "" };
+  const c = Number(props.cost);
+  if (!Number.isFinite(c) || c < 0) return { value: String(props.cost), unit: props.unit ? "ms" : "" };
+  if (c < 1000) return { value: String(Math.round(c)), unit: props.unit ? "ms" : "" };
+  const totalSeconds = c / 1000;
+  if (totalSeconds < 60) return { value: totalSeconds.toFixed(totalSeconds < 10 ? 1 : 0).replace(/\.0$/, ""), unit: "s" };
+  const minutes = Math.floor(totalSeconds / 60);
+  if (minutes < 60) return { value: `${minutes}m ${Math.round(totalSeconds - minutes * 60)}s`, unit: "" };
+  const hours = Math.floor(minutes / 60);
+  return { value: `${hours}h ${minutes - hours * 60}m`, unit: "" };
+});
 </script>
 
 <template>
   <span class="re-cost-text" :class="level">
     <slot>
       <template v-if="cost === null || cost === undefined">-</template>
-      <template v-else>{{ cost }}<small v-if="unit">ms</small></template>
+      <template v-else>{{ display.value }}<small v-if="display.unit">{{ display.unit }}</small></template>
     </slot>
   </span>
 </template>

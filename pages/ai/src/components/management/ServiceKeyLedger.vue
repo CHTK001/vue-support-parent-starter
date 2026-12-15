@@ -19,6 +19,16 @@
           @click="quotaFilter = q.v"
         >{{ q.t }}</button>
       </div>
+      <div class="svc-seg" role="group" aria-label="按状态筛选">
+        <button
+          v-for="s in STATUS_FILTERS"
+          :key="s.v"
+          class="svc-seg__btn"
+          :class="{ 'is-active': statusFilter === s.v }"
+          :aria-pressed="statusFilter === s.v"
+          @click="statusFilter = s.v"
+        >{{ s.t }}</button>
+      </div>
       <ReButton class="svc-btn" :loading="loading" @click="load">刷新</ReButton>
       <ReButton type="primary" @click="openCreate">
         <el-icon class="svc-btn__icon" aria-hidden="true"><AddIcon /></el-icon>
@@ -146,6 +156,14 @@
               @click="openRecharge(row)"
             >
               <el-icon><CoinIcon /></el-icon>
+            </button>
+            <button
+              class="svc-ico"
+              title="充值/消费流水"
+              aria-label="充值消费流水"
+              @click="openBill(row)"
+            >
+              <el-icon><BillIcon /></el-icon>
             </button>
             <button
               class="svc-ico"
@@ -355,6 +373,48 @@
       </template>
     </ReDialog>
 
+    <!-- ════════════ 充值/消费流水 ════════════ -->
+    <ReDialog v-model="showBill" :title="'充值/消费流水 · ' + (billTarget?.name || '')" width="min(700px, 94vw)" append-to-body>
+      <div class="svc">
+        <p class="svc-quotaform__lead" v-if="billTarget">
+          <b>{{ billTarget.name }}</b>
+          <i>余额 ¥{{ billTarget.balanceText }}</i>
+        </p>
+        <div class="svc-alert is-danger" v-if="billError">
+          <span class="svc-alert__text">流水加载失败：{{ billError }}</span>
+          <button class="svc-alert__act" @click="loadBill(billTarget)">重试</button>
+        </div>
+        <ReTable
+          :data="billRows"
+          :columns="billColumns"
+          :loading="billLoading"
+          :settings="{ border: false, stripe: true }"
+          :config="{ pagination: { enable: false }, toolbar: { enable: false } }"
+          :layout-table="{ maxHeight: 420 }"
+          class="svc-table"
+        >
+          <template #col-type="{ row }">
+            <span class="svc-chip" :class="billTypeCls(row.type)">{{ billTypeLabel(row.type) }}</span>
+          </template>
+          <template #col-amount="{ row }">
+            <span class="svc-num" :class="Number(row.amount) >= 0 ? 'is-ok' : 'is-down'">
+              {{ Number(row.amount) > 0 ? '+' : '' }}{{ row.amount }}
+            </span>
+          </template>
+          <template #empty>
+            <div class="svc-empty">
+              <span class="svc-empty__mark" aria-hidden="true"></span>
+              <b>{{ billLoading ? '流水加载中…' : '暂无流水' }}</b>
+              <i v-if="!billLoading">充值与消费都会在这里留痕</i>
+            </div>
+          </template>
+        </ReTable>
+      </div>
+      <template #footer>
+        <ReButton @click="showBill = false">关闭</ReButton>
+      </template>
+    </ReDialog>
+
     <!-- ════════════ 充值余额 ════════════ -->
     <ReDialog v-model="showRecharge" title="充值余额" width="min(400px, 92vw)" append-to-body>
       <div class="svc">
@@ -460,6 +520,7 @@ const CopyIcon = Copy24Regular
 const EditIcon = Edit24Regular
 const QuotaIcon = History24Regular
 const CoinIcon = Money24Regular
+const BillIcon = History24Regular
 const DeleteIcon = Delete
 const LockIcon = Lock
 const UnlockIcon = Unlock
@@ -473,6 +534,13 @@ const QUOTA_MODES = [
   { v: 'balance', t: '按余额' },
 ]
 const QUOTA_FILTERS = [{ v: 'all', t: '全部' }, ...QUOTA_MODES]
+const STATUS_FILTERS = [
+  { v: 'all', t: '全部状态' },
+  { v: 'enabled', t: '启用' },
+  { v: 'disabled', t: '停用' },
+  { v: 'soon', t: '将过期' },
+  { v: 'expired', t: '已到期' },
+]
 const QUOTA_LABEL: Record<string, string> = {
   time: '按时间',
   count: '按次数',
@@ -586,6 +654,7 @@ const loading = ref(false)
 const error = ref('')
 const keyword = ref('')
 const quotaFilter = ref('all')
+const statusFilter = ref('all')
 const showForm = ref(false)
 const editing = ref<any>(null)
 const saving = ref(false)
@@ -595,6 +664,60 @@ const quotaNewTotal = ref(0)
 const quotaReset = ref(false)
 const adjusting = ref(false)
 const showRecharge = ref(false)
+const showBill = ref(false)
+const billTarget = ref<any>(null)
+const billRows = ref<any[]>([])
+const billLoading = ref(false)
+const billError = ref('')
+
+const billColumns: ReTableColumn[] = [
+  { prop: 'createdAt', label: '流水时间', minWidth: 150 },
+  { prop: 'type', label: '类型', width: 96, align: 'center', slot: 'type' },
+  { prop: 'amount', label: '金额(元)', width: 120, align: 'right', slot: 'amount' },
+  { prop: 'balanceBefore', label: '变动前余额', width: 130, align: 'right' },
+  { prop: 'balanceAfter', label: '变动后余额', width: 130, align: 'right' },
+  { prop: 'remark', label: '备注', minWidth: 150 },
+]
+
+function billTypeLabel(type: string): string {
+  switch (type) {
+    case 'RECHARGE': return '充值'
+    case 'CONSUME': return '消费'
+    case 'REFUND': return '退款'
+    case 'ADJUST': return '调整'
+    default: return type || '—'
+  }
+}
+
+function billTypeCls(type: string): string {
+  if (type === 'RECHARGE') return 'is-ok'
+  if (type === 'CONSUME') return 'is-protocol'
+  if (type === 'REFUND') return 'is-warn'
+  return 'is-empty'
+}
+
+async function loadBill(row: any) {
+  if (!row) return
+  billLoading.value = true
+  billError.value = ''
+  try {
+    const res: any = await topupApi.list(row.id)
+    billRows.value = asList(pick(res))
+  } catch (e: any) {
+    billError.value = e?.message || String(e)
+    billRows.value = []
+  } finally {
+    billLoading.value = false
+  }
+}
+
+function openBill(row: any) {
+  billTarget.value = row
+  billRows.value = []
+  billError.value = ''
+  showBill.value = true
+  loadBill(row)
+}
 const rechargeTarget = ref<any>(null)
 const rechargeAmount = ref(100)
 const rechargeRemark = ref('')
@@ -731,22 +854,31 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: 'remain', label: '余量', minWidth: 172, slot: 'remain' },
   { prop: 'lastUsedAt', label: '最近使用', width: 96, slot: 'last' },
   { prop: 'status', label: '状态', width: 88, slot: 'status' },
-  { prop: 'actions', label: '操作', width: 170, slot: 'actions' },
+  { prop: 'actions', label: '操作', width: 212, slot: 'actions' },
 ])
 
 const filteredRows = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   return rows.value.filter((r) => {
     if (quotaFilter.value !== 'all' && r.quotaType !== quotaFilter.value) return false
+    if (statusFilter.value !== 'all' && statusOf(r) !== statusFilter.value) return false
     if (!kw) return true
     return (r.name + ' ' + r.key + ' ' + r.models.join(' ') + ' ' + r.groupName).toLowerCase().includes(kw)
   })
 })
 
+/** 状态筛选复用 decorate 已算好的状态文本，避免第二套推导 */
+function statusOf(r: any): string {
+  if (!r.enabled) return 'disabled'
+  if (r.statusText === '已到期') return 'expired'
+  if (r.statusText === '即将到期') return 'soon'
+  return 'enabled'
+}
+
 const emptyText = computed(() => (rows.value.length ? '没有匹配的 Key' : '还没有 AppKey'))
 const emptyHint = computed(() =>
   rows.value.length
-    ? '换个关键词，或把配额方式筛选切回「全部」'
+    ? '换个关键词，或把配额/状态筛选切回「全部」'
     : '新建后即可用这把 Key 调用服务实例与网关；模型范围来自分组与限定模型，额度可按时间 / 次数 / 余额计',
 )
 const modelHint = computed(() =>

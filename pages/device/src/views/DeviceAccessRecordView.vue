@@ -69,6 +69,9 @@
     <section v-else-if="filters.deviceId" class="dar-panel dar-door-empty">
       <span class="dar-panel__hint">该设备暂无门点，请确认设备门点配置；记录列表不受影响。</span>
     </section>
+    <section v-else-if="!accessDevices.length && !loading" class="dar-panel dar-door-empty">
+      <span class="dar-panel__hint">台账暂无门禁设备，记录仍可按时间与关键词查询；补齐门禁设备后可在此远程开门。</span>
+    </section>
 
     <!-- 门禁记录：筛选走 ReTable 自带 ReSearch，标题色条与口径信息都放进搜索条 -->
     <section class="dar-panel dar-panel--plain dar-panel--fill">
@@ -79,7 +82,7 @@
         <ReButton size="small" :show-text="true" @click="searchVisible = true">展开筛选</ReButton>
       </div>
       <p v-if="!loadError && truncatedHint" class="dar-limit-hint">
-        时间窗内共有 {{ seriesTotal }} 条，本页仅加载最近 1000 条，页面侧筛选结果可能不全；请缩小时间范围或选择单台设备后查询。
+        时间窗内共有 {{ seriesTotal }} 条，本页仅加载 {{ rows.length }} 条，页面侧筛选结果可能不全；请缩小时间范围或选择单台设备后查询。
       </p>
       <p v-if="!loadError && !filteredRows.length" class="dar-empty-hint">
         所选条件下没有门禁记录；门禁默认只查今日，放宽时间或清空关键词后再查
@@ -112,6 +115,8 @@
         <template #search-title-extra>
           <span class="rec-title">门禁记录</span>
           <span class="rec-meta">{{ filteredRows.length }} 条</span>
+          <span v-if="realtimeMode" class="rec-meta dar-realtime" :data-mode="realtimeMode">{{ realtimeMode === 'socket' ? '实时' : '轮询' }}</span>
+          <span v-if="loading && loadingProgress" class="rec-meta">拉取中 {{ loadingProgress }} 条</span>
           <ReButton
             icon="Download"
             size="small"
@@ -121,7 +126,7 @@
             :loading="exporting"
             @click="exportCsv"
           >
-            导出 CSV
+            {{ exporting && exportProgress ? `导出中 ${exportProgress} 条` : '导出 CSV' }}
           </ReButton>
         </template>
         <!-- 分页左侧：进 / 出、范围与查询时间 -->
@@ -194,6 +199,7 @@
  * @since 4.0.0.42
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from '@repo/core'
 import { ElMessage } from 'element-plus'
 import { CircleCheck, Lock, Picture, Tickets, Warning } from '@element-plus/icons-vue'
@@ -206,6 +212,7 @@ import ReTag from '@repo/ui/re-tag'
 
 import deviceApi from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
+import { useDeviceRealtime } from '../composables/useDeviceRealtime'
 import type { DeviceCategory, DeviceDoor, DeviceInfo, DeviceSeriesPoint } from '../types/device'
 import type { DirectionKey } from '../utils/accessDirection'
 import { directionOf } from '../utils/accessDirection'
@@ -265,6 +272,11 @@ const searchVisible = ref(true)
 const seriesTotal = ref(0)
 /** 导出进行中（全量翻页拉取） */
 const exporting = ref(false)
+const exportProgress = ref(0)
+/** 列表拉取进度：整窗分页拉取时显示已拉条数 */
+const loadingProgress = ref(0)
+/** 实时状态（socket 已连 / 轮询兜底）：工具条直接显形，避免只剩「查询于」时刻 */
+const realtimeMode = ref<'socket' | 'polling' | ''>('')
 const doorHintVisible = ref(false)
 
 const allDevices = ref<DeviceInfo[]>([])
@@ -287,6 +299,56 @@ const filters = reactive<{
   direction: 'all',
   keyword: '',
 })
+
+/* URL 同步：筛选写进地址栏，刷新/分享可还原（仅 history.replaceState，不触发重挂载） */
+const route = useRoute()
+function queryValue(name: string): string {
+  const raw = route.query[name]
+  const fromRoute = Array.isArray(raw) ? raw[0] : raw
+  if (typeof fromRoute === 'string' && fromRoute) return fromRoute
+  try {
+    const hash = window.location.hash || ''
+    const q = hash.indexOf('?')
+    return new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '').get(name) ?? ''
+  } catch {
+    return ''
+  }
+}
+filters.deviceId = queryValue('deviceId')
+filters.eventType = queryValue('eventType')
+filters.verdict = queryValue('verdict') || 'all'
+filters.direction = queryValue('direction') || 'all'
+filters.keyword = queryValue('keyword')
+{
+  const start = queryValue('start')
+  const end = queryValue('end')
+  if (start && end) filters.range = [start, end]
+}
+function syncQuery(): void {
+  try {
+    const url = new URL(window.location.href)
+    const hash = url.hash || '#/'
+    const q = hash.indexOf('?')
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '')
+    const setOrDel = (key: string, value: string): void => {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    setOrDel('deviceId', filters.deviceId)
+    setOrDel('eventType', filters.eventType)
+    setOrDel('verdict', filters.verdict !== 'all' ? filters.verdict : '')
+    setOrDel('direction', filters.direction !== 'all' ? filters.direction : '')
+    setOrDel('keyword', filters.keyword.trim())
+    setOrDel('start', filters.range?.[0] ?? '')
+    setOrDel('end', filters.range?.[1] ?? '')
+    const qs = params.toString()
+    url.hash = `${hash.slice(0, q >= 0 ? q : hash.length)}${qs ? `?${qs}` : ''}`
+    window.history.replaceState(window.history.state, '', url.href)
+  } catch {
+    // URL 写失败不影响页面功能
+  }
+}
+watch(filters, () => syncQuery(), { deep: true })
 
 /**
  * ReSearch 的筛选值 ↔ 页面 filters 的双向桥。
@@ -421,9 +483,9 @@ const inCount = computed(() => filteredRows.value.filter((r) => r.direction === 
 const outCount = computed(() => filteredRows.value.filter((r) => r.direction === 'out').length)
 
 const rangeLabel = computed(() => {
-  const r = filters.range
-  if (r && r[0] && r[1]) return `${r[0].slice(5)} ~ ${r[1].slice(5)}`
-  return '今日 00:00 至今'
+  const [start, end] = effectiveRange()
+  if (filters.range?.[0] && filters.range?.[1]) return `${start.slice(5)} ~ ${end.slice(5)}`
+  return `${start.slice(5)} ~ ${end.slice(11)}（今日全天）`
 })
 
 /** 折叠态摘要：搜索收起时仍能看到当前生效的页面侧筛选，避免「看不见条件」误读 */
@@ -440,7 +502,7 @@ const filterSummary = computed(() => {
 })
 
 /** 列表只加载最近 1000 条（时序接口 limit），全量计数更大时页面侧筛选可能不全，必须显式提示 */
-const truncatedHint = computed(() => seriesTotal.value > 1000 && rows.value.length >= 1000)
+const truncatedHint = computed(() => seriesTotal.value > rows.value.length && rows.value.length >= 1000)
 
 function isAccessKpiActive(key: string): boolean {
   if (key === 'ok') return filters.verdict === 'ok'
@@ -624,37 +686,58 @@ async function loadDoors(deviceId?: string): Promise<void> {
 /**
  * 拉取记录：列表走时序存储（key=卡号或人员，value=事件类型，extra 带门点/方向/抓拍），
  * 记录条数 KPI 走 /series/count（时间窗全量计数，不受页面侧过滤影响）。
+ * 整窗按时间升序分页拉全（单轮 5000 = 后端上限），再在页面侧过滤，避免 >1000 条时漏查；
+ * 拉取中用 loadingProgress 显形已拉条数，拉全后截断提示自动消失。
  */
 async function query(): Promise<void> {
   loading.value = true
   loadError.value = ''
+  loadingProgress.value = 0
+  const seq = ++querySeq
   try {
     const [start, end] = effectiveRange()
-    const [list, count] = await Promise.all([
-      deviceApi.queryAccessSeries({
-        deviceId: filters.deviceId || undefined,
-        start,
-        end,
-        limit: 1000,
-        order: 'desc',
-      }),
-      deviceApi.seriesCount({
-        category: 'access',
-        deviceId: filters.deviceId || undefined,
-        start,
-        end,
-      }),
-    ])
-    rows.value = (list || []).map((point) => toRow(point))
+    const count = await deviceApi.seriesCount({
+      category: 'access',
+      deviceId: filters.deviceId || undefined,
+      start,
+      end,
+    })
+    if (seq !== querySeq) return
     seriesTotal.value = Number(count ?? 0)
+    const collected: AccessRow[] = []
+    let cursor = start
+    let rounds = 0
+    for (;;) {
+      if (++rounds > 200) break
+      const list = await deviceApi.queryAccessSeries({
+        deviceId: filters.deviceId || undefined,
+        start: cursor,
+        end,
+        limit: 5000,
+        order: 'asc',
+      })
+      if (seq !== querySeq) return
+      if (!list?.length) break
+      for (const point of list) collected.push(toRow(point))
+      loadingProgress.value = collected.length
+      if (list.length < 5000) break
+      cursor = nextSecond(fmtTime(list[list.length - 1].time))
+      if (cursor >= end) break
+    }
+    if (seq !== querySeq) return
+    rows.value = collected.reverse()
     lastQueryAt.value = new Date().toLocaleTimeString()
   } catch (e: unknown) {
     // 失败保留上一次有效列表，仅在错误条上显形（无成功数据时仍为空表）
     loadError.value = errText(e)
   } finally {
-    loading.value = false
+    if (seq === querySeq) {
+      loading.value = false
+      loadingProgress.value = 0
+    }
   }
 }
+let querySeq = 0
 
 async function onUnlock(door: DeviceDoor): Promise<void> {
   if (!filters.deviceId) return
@@ -709,6 +792,7 @@ function nextSecond(t: string): string {
  */
 async function exportCsv(): Promise<void> {
   exporting.value = true
+  exportProgress.value = 0
   try {
     const [start, end] = effectiveRange()
     const header = ['时间', '设备', '门/点位', '方向', '人员', '卡号', '事件', '结果', '抓拍']
@@ -730,6 +814,7 @@ async function exportCsv(): Promise<void> {
         order: 'asc',
       })
       if (!list?.length) break
+      exportProgress.value += list.length
       for (const point of list) {
         const r = toRow(point)
         if (!matchFilters(r)) continue
@@ -767,6 +852,7 @@ async function exportCsv(): Promise<void> {
     ElMessage.error('导出失败：' + errText(e))
   } finally {
     exporting.value = false
+    exportProgress.value = 0
   }
 }
 
@@ -780,6 +866,13 @@ function resetFilters(): void {
   filters.keyword = ''
   loadError.value = ''
 }
+
+/** 实时订阅：socket 优先，轮询兜底刷新当前窗 */
+const realtime = useDeviceRealtime({
+  onRefresh: () => void query(),
+  pollInterval: 30000,
+})
+watch(realtime.mode, (m) => { realtimeMode.value = m }, { immediate: true })
 
 /** 切换设备：点位跟着刷新，记录也重查（记录本来就是按设备取的） */
 watch(
@@ -932,6 +1025,7 @@ onMounted(async () => {
   color: var(--el-text-color-secondary);
   white-space: nowrap;
 }
+.dar-realtime { color: var(--el-color-success); }
 
 .dar-doors {
   display: grid;

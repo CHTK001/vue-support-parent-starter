@@ -19,6 +19,7 @@
 | WebRTC 信令协商与画面播放 | 未实测 | `src/views/ScControl.vue#createPeer/connectWs/handleFrame`；Obscura 的 WebSocket 为本地 shim，不作真实媒体证据 |
 | 键鼠遥控（鼠标移动合并、滚轮分级、键盘 VK 映射与复位） | 未实测 | `src/views/ScControl.vue` 的 `flushMove/onWheel/CODE_TO_VK/releaseAllKeys`；需真实 DataChannel 连通后逐项真点 |
 | 实测 FPS 与分辨率徽标 | 降级 | `src/views/ScControl.vue#startFpsMeter/streamMeta`；未连通时只显示配置帧率并标「未连通未测」，不冒充实测值 |
+| 未连通未实测徽标（顶部工具条） | 支持 | `ScControl.vue` 工具条 `data-cap-note="未实测徽标"`（`!controls.connected` 时显示「未实测 · 未连通」）；2026-12-15 注（整站登录验收见 §6：后端 8082 当前拒绝连接，登录失败非本徽标问题） |
 
 ## 3. SPI 支持矩阵
 
@@ -31,6 +32,7 @@
 ## 5. 任务：进行中
 
 - 194 宿主 control 逐控件复验（2026-12-14 开始）：后端已部署（`8082/control/config` 返回 200、信令绑 `0.0.0.0:10000`），待用构建产物或共享 8848 真点输入、连接、切屏、全屏、页签与日志并留截图；构建产物验收在重型队列槽位释放后以 `temp/control-prod-accept/run-dist.ps1`（8848 同命令起停静态服务）复跑，探针登录等待已改为只认密码框挂载
+- UI 与功能增强（2026-12-15 开始）：连接中间态与 DataChannel 就绪态、令牌日志脱敏、业务错误透传、页签/会话行组件合规、keepAlive 停用释放、连接阶段与质量面板、触摸 Pointer 支持、随机 Peer ID 与日志跟随开关；后端契约同步：配置只回 `tokenPresent`（不再下发全局明文令牌），会话级短时令牌原文只随已鉴权创建响应下发一次（列表恒空、禁入日志与截图，日志只记 `tokenIssued` 布尔），`capturing` 改为按会话已连接 Peer 判定
 
 ## 6. 任务：未完成
 

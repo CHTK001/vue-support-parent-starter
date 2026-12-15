@@ -743,9 +743,12 @@ defineExpose({
   gap: 4px;
   padding: 2px 0;
   border-radius: 4px;
+  flex-wrap: nowrap;
 }
 
 .re-tree__node-label {
+  display: flex;
+  align-items: center;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -796,6 +799,19 @@ defineExpose({
   margin: 0 8px;
   padding-right: 6px;
   border-radius: 6px;
+  flex-wrap: nowrap;
+}
+
+.re-tree--compact .re-tree__custom-node {
+  height: 24px;
+  align-items: center;
+}
+
+.re-tree--compact .re-tree__node-label {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  min-width: 0;
 }
 
 .re-tree--compact :deep(.el-tree-node__content:hover) {

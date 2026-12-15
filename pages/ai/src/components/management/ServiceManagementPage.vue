@@ -9,11 +9,11 @@
         <template v-if="runningPorts"> · 对外端口 {{ runningPorts }}</template>
       </template>
       <template #actions>
-        <!-- 统计窗口：左栏 6 格读数与实例折线共用同一窗口，避免两处口径打架 -->
-        <el-select v-model.number="statsWindowHours" class="svc-select svc-select--fixed" aria-label="统计窗口">
-          <ReOption label="近 24 小时" :value="24" />
-          <ReOption label="近 7 天" :value="168" />
-          <ReOption label="近 30 天" :value="720" />
+        <!-- 统计窗口：左栏 6 格读数与实例折线共用同一窗口，避免两处口径打架；日志窗口独立标注 -->
+        <el-select v-model.number="statsWindowHours" class="svc-select svc-select--fixed" aria-label="指标统计窗口">
+          <ReOption label="指标近 24 小时" :value="24" />
+          <ReOption label="指标近 7 天" :value="168" />
+          <ReOption label="指标近 30 天" :value="720" />
         </el-select>
         <!-- 静默轮询的「数据新鲜度」信号：6px 圆点 + 等宽时间戳，不遮罩正在读的那行 -->
         <span class="svc-stamp" :class="{ 'is-live': runtimeLoading }">
@@ -143,10 +143,10 @@
               </span>
               <span class="svc-tile__usage">用量 {{ t.logUsage ? '开' : '关' }}</span>
             </div>
-            <!-- 请求量迷你折线：窗口内切 24 个桶，形状可比 -->
-            <div class="svc-tile__spark" v-if="isActive(t) && t.spark && t.spark.length" aria-hidden="true">
+            <!-- 请求量迷你折线：每卡常显（无样本画平线占位），窗口口径与页头统计窗口一致 -->
+            <div class="svc-tile__spark" aria-hidden="true" :title="`近 ${statsWindowHours} 小时请求量`">
               <svg viewBox="0 0 100 26" preserveAspectRatio="none">
-                <polyline :points="sparkPoints(t.spark)" />
+                <polyline :points="sparkPoints(t.spark?.length ? t.spark : [0,0,0,0])" />
               </svg>
             </div>
             <!-- 近 N 小时的真实读数（后端按 instance_id 聚合）；无样本显示「—」 -->
@@ -170,6 +170,13 @@
           </button>
           <button class="svc-railbtn" @click="copyEndpoint(activeInstance)">
             <el-icon><CopyIcon /></el-icon>复制地址
+          </button>
+          <button class="svc-railbtn" :disabled="testing[activeInstance.id] === true" @click="testInstance(activeInstance)">
+            <el-icon><component :is="testing[activeInstance.id] ? StopIcon : PlayIcon" /></el-icon>
+            {{ testing[activeInstance.id] ? '测试中' : '连通测试' }}
+          </button>
+          <button class="svc-railbtn" @click="openSnippet(activeInstance)">
+            <el-icon><TagIcon /></el-icon>接入片段
           </button>
           <button class="svc-railbtn" @click="openEndpoints(activeInstance)">
             <el-icon><TagIcon /></el-icon>接口开关
@@ -298,10 +305,10 @@
                   <ReOption v-for="i in instances" :key="i.id" :label="`${i.name} :${i.port}`" :value="i.id" />
                 </el-select>
                 <el-select v-model.number="logHours" class="svc-select svc-select--fixed" aria-label="日志时间窗">
-                  <ReOption label="最近 1 小时" :value="1" />
-                  <ReOption label="最近 6 小时" :value="6" />
-                  <ReOption label="最近 24 小时" :value="24" />
-                  <ReOption label="最近 7 天" :value="168" />
+                  <ReOption label="日志最近 1 小时" :value="1" />
+                  <ReOption label="日志最近 6 小时" :value="6" />
+                  <ReOption label="日志最近 24 小时" :value="24" />
+                  <ReOption label="日志最近 7 天" :value="168" />
                 </el-select>
                 <div class="svc-seg" role="group" aria-label="按结果过滤">
                   <button class="svc-seg__btn" :class="{ 'is-active': !logOnlyFailed }"
@@ -349,15 +356,22 @@
                     </div>
                   </template>
                   <template #col-endpoint="{ row }">
-                    <!-- 行悬浮详情：4 字段任一缺失 → popover 整体不出现 -->
+                    <!-- 行悬浮详情：补 Token 拆分 / 耗时 / AppKey / 路由组，logId 可一键复制 -->
                     <el-tooltip placement="top" :disabled="!hasDetail(row)" :show-after="180">
                       <template #content>
                         <div class="svc-logdetail">
                           <div><span class="svc-logdetail__k">端点</span>{{ row.endpoint }}</div>
                           <div><span class="svc-logdetail__k">方法</span>{{ row.method }}</div>
+                          <div><span class="svc-logdetail__k">协议</span>{{ row.protocol || '—' }}</div>
                           <div><span class="svc-logdetail__k">来源</span>{{ row.clientIp }}</div>
                           <div><span class="svc-logdetail__k">用户</span>{{ row.userId }}</div>
-                          <div><span class="svc-logdetail__k">logId</span>{{ row.logId }}</div>
+                          <div><span class="svc-logdetail__k">AppKey</span>{{ row.appKey || '—' }}</div>
+                          <div><span class="svc-logdetail__k">路由组</span>{{ row.routerGroup || '—' }}</div>
+                          <div><span class="svc-logdetail__k">Token</span>{{ rowTotalTokens(row) }}（{{ row.promptTokens ?? '—' }} / {{ row.completionTokens ?? '—' }}）</div>
+                          <div><span class="svc-logdetail__k">耗时</span>{{ formatLatency(row.latency) }}</div>
+                          <div><span class="svc-logdetail__k">logId</span>{{ row.logId }}
+                            <button type="button" class="svc-logdetail__copy" @click.stop="copyLogId(row.logId)">复制</button>
+                          </div>
                         </div>
                       </template>
                       <div class="svc-ep">
@@ -420,7 +434,7 @@
             <span>{{ keyStats.total }} 把 · {{ keyStats.usable }} 可用</span>
           </div>
           <div class="svc-keys" v-if="keyStats.items.length">
-            <button v-for="k in keyStats.items" :key="k.id" class="svc-keyrow" @click="openSheet('keys')">
+            <button v-for="k in keyStats.items" :key="k.id" class="svc-keyrow" :title="`打开台账查看 ${k.name}`" @click="openSheet('keys')">
               <span class="svc-keyrow__top">
                 <b class="svc-keyrow__name" :title="k.name">{{ k.name }}</b>
                 <i class="svc-keyrow__status" :class="k.statusCls">{{ k.statusText }}</i>
@@ -515,14 +529,12 @@
           </ReFormItem>
           <!-- 端点级开关：一个接口一个开关。关掉后该路径返回 404 endpoint_disabled -->
           <ReFormItem label="接口开关">
-            <div class="svc-switches">
-              <el-checkbox v-model="newInstance.enableChat">Chat（/v1/chat/completions）</el-checkbox>
-              <el-checkbox v-model="newInstance.enableResponses">Responses（/v1/responses）</el-checkbox>
-              <el-checkbox v-model="newInstance.enableClaude">Claude（/v1/messages）</el-checkbox>
-              <el-checkbox v-model="newInstance.enableSystemone">System One（/v1/systemone）</el-checkbox>
-              <el-checkbox v-model="newInstance.enableGemini">Gemini 生成</el-checkbox>
-              <el-checkbox v-model="newInstance.enableModels">模型清单（/v1/models）</el-checkbox>
-              <el-checkbox v-model="newInstance.enablePricing">价格（/v1/pricing）</el-checkbox>
+            <div class="svc-eps">
+              <label v-for="ep in ENDPOINTS" :key="ep.key" class="svc-eps__row">
+                <el-switch v-model="(newInstance as any)[endpointField(ep.key)]" />
+                <span class="svc-eps__name">{{ ep.label }}</span>
+                <code class="svc-eps__path">{{ ep.path }}</code>
+              </label>
             </div>
             <span class="svc-form__hint">至少开一个，否则没有客户端能对接；关闭的接口返回 404</span>
           </ReFormItem>
@@ -540,18 +552,20 @@
     <!-- 网关提示词：所有经实例转发的请求都会追加到 system 位 -->
     <ReDialog v-model="showPromptDialog" title="网关提示词" width="min(560px, 92vw)" append-to-body>
       <div class="svc">
+        <p class="svc-eps__lead">影响面：当前 {{ instances.length }} 个实例（{{ runningCount }} 个运行中）下一次请求即生效；留空表示不注入。</p>
         <el-form label-position="top" class="svc-form">
           <ReFormItem label="提示词">
             <el-input v-model="gatewayPromptDraft" type="textarea" :rows="8" maxlength="8000" show-word-limit
                       placeholder="留空表示不注入">
               <template #suffix>
                 <el-tooltip placement="top" :show-after="200"
-                  content="留空表示不注入。填写后，所有经本网关实例转发的请求（OpenAI / Claude / Gemini / Responses / System One，含 WebSocket 多轮）都会把这段提示词追加到 system 位；调用方自带的 system 会被保留，提示词追加在其后。保存后运行中的实例在下一次请求即生效，无需重启。">
-                  <ReButton text circle size="small" native-type="button" :icon="QuestionFilled"
+                  content="填写后，所有经本网关实例转发的请求（OpenAI / Claude / Gemini / Responses / System One，含 WebSocket 多轮）都会把这段提示词追加到 system 位；调用方自带的 system 会被保留，提示词追加在其后。保存后运行中的实例在下一次请求即生效，无需重启。">
+                  <ReButton text circle size="small" native-type="button" :icon="QuestionFilled" icon-size="20" class="svc-prompt-help"
                     tip="网关提示词说明" aria-label="网关提示词说明" />
                 </el-tooltip>
               </template>
             </el-input>
+            <span class="svc-form__hint" :class="{ 'is-warn': promptRemain < 500 }">还可输入 {{ promptRemain }} 字（上限 8000）</span>
           </ReFormItem>
         </el-form>
       </div>
@@ -579,6 +593,44 @@
       <template #footer>
         <ReButton @click="showEndpointDialog = false">取消</ReButton>
         <ReButton type="primary" :loading="savingEndpoints" @click="saveEndpoints">保存</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 接入片段：只按该实例已启用的端点生成，不猜模型；Key 用占位符 -->
+    <ReDialog v-model="showSnippetDialog" title="接入片段" width="min(640px, 94vw)" append-to-body>
+      <div class="svc">
+        <p class="svc-eps__lead" v-if="snippetInstance">
+          {{ snippetInstance.name }} <span class="svc-eps__port">:{{ snippetInstance.port }}</span>
+          <span class="svc-eps__note">把 YOUR_APP_KEY 换成台账中的 AppKey</span>
+        </p>
+        <div class="svc-seg" role="group" aria-label="选择接入片段类型">
+          <button
+            v-for="s in SNIPPETS"
+            :key="s.key"
+            class="svc-seg__btn"
+            :class="{ 'is-active': snippetType === s.key }"
+            :aria-pressed="snippetType === s.key"
+            @click="snippetType = s.key"
+          >{{ s.label }}</button>
+        </div>
+        <pre class="svc-snippet">{{ snippetText }}</pre>
+        <p class="svc-eps__note" v-if="!snippetInstance?.endpoint">服务端尚未提供接入地址，请刷新实例列表</p>
+      </div>
+      <template #footer>
+        <ReButton @click="showSnippetDialog = false">关闭</ReButton>
+        <ReButton type="primary" :disabled="!snippetText" @click="copySnippet">复制片段</ReButton>
+      </template>
+    </ReDialog>
+
+    <!-- 连通测试结果：真实探测该实例当前登录态，不伪造上游结论 -->
+    <ReDialog v-model="showTestDialog" title="连通测试" width="min(560px, 94vw)" append-to-body>
+      <div class="svc">
+        <p class="svc-eps__lead" v-if="testInstanceRef">{{ testInstanceRef.name }} <span class="svc-eps__port">:{{ testInstanceRef.port }}</span></p>
+        <p class="svc-eps__note" v-if="testResult">{{ testResultText }}</p>
+        <div class="svc-alert is-danger" v-if="testError">{{ testError }}</div>
+      </div>
+      <template #footer>
+        <ReButton @click="showTestDialog = false">关闭</ReButton>
       </template>
     </ReDialog>
   </div>
@@ -824,6 +876,8 @@ function mapLog(r: any) {
     latency: r.latencyMs ?? r.latency,
     clientIp: r.clientIp,
     userId: r.userId,
+    appKey: r.appKey,
+    routerGroup: r.routerGroup,
   }
 }
 
@@ -866,6 +920,20 @@ const showEndpointDialog = ref(false)
 const endpointInstance = ref<any>(null)
 const endpointDraft = ref<Record<string, boolean>>({})
 const savingEndpoints = ref(false)
+/** 连通测试与接入片段：测试走后端真实探测，片段只用已启用端点生成 */
+const testing = ref<Record<string, boolean>>({})
+const showTestDialog = ref(false)
+const testInstanceRef = ref<any>(null)
+const testResult = ref<any>(null)
+const testError = ref('')
+const showSnippetDialog = ref(false)
+const snippetInstance = ref<any>(null)
+const snippetType = ref('curl')
+const SNIPPETS = [
+  { key: 'curl', label: 'curl' },
+  { key: 'openai', label: 'OpenAI JS' },
+  { key: 'python', label: 'Python' },
+] as const
 const activeId = ref<any>(null)
 /** 中栏只有两块工作区：访问日志与运行日志。Key / 分组移到右栏与台账弹层 */
 const activeTab = ref<'access' | 'runtime'>('access')
@@ -997,6 +1065,7 @@ const lastSyncText = computed(() => toClock(lastSyncAt.value))
  * 接口开关清单：与后端端点一一对应。
  * key 是提交给 /v2/service/instances/{id} 的字段名，label 给人看，path 给排障看。
  */
+/** 接口开关清单：与后端端点一一对应。key 是提交字段名，label 给人看，path 给排障看 */
 const ENDPOINTS = [
   { key: 'chat', label: 'Chat Completions', path: '/v1/chat/completions' },
   { key: 'responses', label: 'Responses', path: '/v1/responses' },
@@ -1006,6 +1075,15 @@ const ENDPOINTS = [
   { key: 'models', label: '模型清单', path: '/v1/models' },
   { key: 'pricing', label: '模型价格', path: '/v1/pricing' },
 ]
+
+/** 端点键 → 新建表单字段名（与编辑弹层草稿同源，避免两份映射） */
+function endpointField(key: string): string {
+  const map: Record<string, string> = {
+    chat: 'enableChat', responses: 'enableResponses', claude: 'enableClaude',
+    systemone: 'enableSystemone', gemini: 'enableGemini', models: 'enableModels', pricing: 'enablePricing',
+  }
+  return map[key] || key
+}
 
 const newInstance = ref({
   name: '',
@@ -1739,7 +1817,14 @@ async function openGatewayPrompt() {
 }
 
 /** 保存网关提示词；空串表示关闭注入。 */
-async function saveGatewayPrompt() {  savingPrompt.value = true
+const promptRemain = computed(() => Math.max(0, 8000 - (gatewayPromptDraft.value || '').length))
+
+async function saveGatewayPrompt() {
+  if ((gatewayPromptDraft.value || '').length > 8000) {
+    message.warning('提示词超过 8000 字上限，请精简后保存')
+    return
+  }
+  savingPrompt.value = true
   try {
     const res = await http.put('/service/gateway-prompt', { prompt: gatewayPromptDraft.value })
     const d = res.data || {}
@@ -1785,6 +1870,83 @@ async function copyEndpoint(t: any) {
     message.success(`已复制接入地址 ${url}`)
   } catch {
     message.warning(`接入地址：${url}`)
+  }
+}
+
+async function copyLogId(logId: any) {
+  if (logId == null || logId === '') return
+  try {
+    await navigator.clipboard.writeText(String(logId))
+    message.success('已复制 logId')
+  } catch {
+    message.warning(`logId：${logId}`)
+  }
+}
+
+/** 连通测试结果文案：后端给状态码与耗时，前端只做可读转写，不臆造上游结论 */
+const testResultText = computed(() => {
+  const r = testResult.value
+  if (!r) return ''
+  if (r.ok === false) return `不可达：${r.error || '请求失败'}`
+  const parts = [`HTTP ${r.status ?? '—'}`]
+  if (r.latencyMs != null) parts.push(`耗时 ${formatLatency(r.latencyMs)}`)
+  if (r.endpoint) parts.push(r.endpoint)
+  return `可达（${parts.join(' · ')}）`
+})
+
+/** 连通测试：真实请求该实例的已启用端点，失败写清原因而不是假装通过 */
+async function testInstance(t: any) {
+  if (!t || testing.value[t.id] === true) return
+  testing.value = { ...testing.value, [t.id]: true }
+  testInstanceRef.value = t
+  testResult.value = null
+  testError.value = ''
+  showTestDialog.value = true
+  try {
+    const res: any = await http.post(`/service/instances/${t.id}/test`, {})
+    const d = res?.data ?? res
+    if (d?.ok === false) {
+      testError.value = d.error || '连通测试失败'
+      return
+    }
+    testResult.value = d
+  } catch (e: any) {
+    testError.value = '连通测试失败: ' + (e?.message || e)
+  } finally {
+    testing.value = { ...testing.value, [t.id]: false }
+  }
+}
+
+function openSnippet(t: any) {
+  snippetInstance.value = t
+  snippetType.value = 'curl'
+  showSnippetDialog.value = true
+}
+
+/** 接入片段只用该实例已启用的聊天端点生成；模型名用 ${MODEL} 占位，不猜上游模型 */
+const snippetText = computed(() => {
+  const t = snippetInstance.value
+  const base = String(t?.endpoint || '').replace(/\/$/, '')
+  if (!base) return ''
+  const on = (key: string) => t?.[`enable${key[0].toUpperCase()}${key.slice(1)}`] === true
+  const isChatEnabled = on('chat') || on('responses')
+  if (!isChatEnabled) return '该实例未启用 Chat / Responses，未生成接入片段。'
+  if (snippetType.value === 'curl') {
+    return `curl ${base}/chat/completions \\\n  -H "Authorization: Bearer YOUR_APP_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"YOUR_MODEL","messages":[{"role":"user","content":"你好"}]}'`
+  }
+  if (snippetType.value === 'openai') {
+    return `import OpenAI from "openai";\n\nconst client = new OpenAI({\n  baseURL: "${base}",\n  apiKey: "YOUR_APP_KEY",\n});\n\nconst res = await client.chat.completions.create({\n  model: "YOUR_MODEL",\n  messages: [{ role: "user", content: "你好" }],\n});\nconsole.log(res.choices[0].message.content);`
+  }
+  return `from openai import OpenAI\n\nclient = OpenAI(base_url="${base}", api_key="YOUR_APP_KEY")\n\nres = client.chat.completions.create(\n    model="YOUR_MODEL",\n    messages=[{"role": "user", "content": "你好"}],\n)\nprint(res.choices[0].message.content)`
+})
+
+async function copySnippet() {
+  if (!snippetText.value) return
+  try {
+    await navigator.clipboard.writeText(snippetText.value)
+    message.success('已复制接入片段')
+  } catch {
+    message.warning('复制失败，请手动选择片段文本复制')
   }
 }
 

@@ -1794,3 +1794,12 @@
     overflow-wrap: anywhere;
   }
 }
+/* credential check result row on channel cards */
+.pay-credential-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}

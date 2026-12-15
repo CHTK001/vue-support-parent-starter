@@ -953,7 +953,7 @@ import { Timer, Download, CopyDocument, Key, DataAnalysis } from '@element-plus/
 import ModelRadarDialog from './ModelRadarDialog.vue'
 import { apiService } from '../../services/ApiService'
 import { adminApi } from '@/framework/context'
-import { modelApi } from '@/services/javaApi'
+import { modelApi, usageApi } from '@/services/javaApi'
 import { usePopup } from '../../composables/usePopup'
 import type { ProviderConcurrencyStatus } from '../../composables/useProviderConcurrency'
 import {
@@ -2830,6 +2830,49 @@ const openCompare = () => {
     return
   }
   compareVisible.value = true
+  void loadCompareUsage()
+}
+
+/** 对比「近7天调用」读数：打开对比时按模型批量拉 /v2/usage/statistics（7 天窗口），失败留空不冒充 */
+interface CompareUsage { calls: number | null }
+const compareUsageByKey = ref<Record<string, CompareUsage>>({})
+/** 正在拉取的对比用量 key，防重复出网 */
+const compareUsageInflight = new Set<string>()
+
+const compareUsageOf = (model: any): CompareUsage | null => {
+  const key = getModelId(model)
+  return key ? (compareUsageByKey.value[key] ?? null) : null
+}
+
+const fmtDateTime = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`
+
+const loadCompareUsage = async () => {
+  const end = new Date()
+  const start = new Date(end.getTime() - 7 * 24 * 60 * 60 * 1000)
+  const params = {
+    startTime: fmtDateTime(start),
+    endTime: fmtDateTime(end),
+    size: 1,
+  }
+  for (const col of compareColumns.value) {
+    const key = getModelId(col.model)
+    if (!key || compareUsageByKey.value[key] || compareUsageInflight.has(key)) continue
+    compareUsageInflight.add(key)
+    try {
+      const res: any = await usageApi.statistics({ ...params, model: col.model.modelName })
+      const data = res?.data ?? res
+      const calls = numOrNull(data?.totalCalls ?? data?.total_calls ?? data?.calls)
+      compareUsageByKey.value = {
+        ...compareUsageByKey.value,
+        [key]: { calls },
+      }
+    } catch {
+      compareUsageByKey.value = { ...compareUsageByKey.value, [key]: { calls: null } }
+    } finally {
+      compareUsageInflight.delete(key)
+    }
+  }
 }
 
 /** 对比列：按勾选顺序取模型，并预计算各自的指标格（cardMeta） */
@@ -2884,6 +2927,21 @@ const compareRows = computed(() => {
       sub: (c) => c.metas[idx]?.sub || '',
       title: (c) => c.metas[idx]?.title || '',
     })
+  })
+  // 近 7 天调用量：后端 /v2/usage/statistics 按模型过滤的真实汇总；查不到显示 —，不参与最优
+  rows.push({
+    key: 'usage-7d',
+    label: '近7天调用',
+    best: '',
+    value: (c) => {
+      const u = compareUsageOf(c.model)
+      return u?.calls == null ? '—' : u.calls.toLocaleString('zh-CN')
+    },
+    sub: (c) => {
+      const u = compareUsageOf(c.model)
+      return u?.calls == null ? '' : '次'
+    },
+    title: () => '近 7 天成功调用次数（/v2/usage/statistics，按当前登录口径；查不到不冒充）',
   })
   // 费用估算：按指标表单价，1M 输入 + 1M 输出一次的合计（USD）。
   // 与「价格」行同源（同为 pIn+pOut 双边合计），这里不再做最优高亮——

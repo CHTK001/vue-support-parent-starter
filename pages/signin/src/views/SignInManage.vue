@@ -16,16 +16,18 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReButton from "@repo/ui/re-button";
+import ReDrawer from "@repo/ui/re-drawer";
 import ReErrorState from "@repo/ui/re-error-state";
 import { confirmThen, message } from "@repo/core";
 import {
   getLevelConfig,
   getPointsRules,
+  pageConfigAudit,
   pageUserSummary,
   saveLevelConfig,
   updatePointsRule,
 } from "../api/signinApi";
-import type { SignInLevelConfig, SignInLevelRule, SignInPointsRule } from "../api/types";
+import type { SignInConfigAuditItem, SignInLevelConfig, SignInLevelRule, SignInPointsRule } from "../api/types";
 
 const { t } = useI18n();
 
@@ -64,6 +66,55 @@ const configLoading = ref(false);
 const configError = ref(false);
 const savingLevel = ref(false);
 const savingPoints = ref(false);
+
+/** 配置审计抽屉：分页展示等级/积分规则变更的操作人与前后快照 */
+const auditVisible = ref(false);
+const auditRows = ref<SignInConfigAuditItem[]>([]);
+const auditLoading = ref(false);
+const auditFailed = ref(false);
+const auditPage = ref(1);
+const auditTotal = ref(0);
+const auditActionFilter = ref("");
+
+async function loadAudit() {
+  auditLoading.value = true;
+  auditFailed.value = false;
+  try {
+    const res = await pageConfigAudit({
+      action: auditActionFilter.value || undefined,
+      page: auditPage.value,
+      pageSize: 20,
+    });
+    const data = res?.data;
+    auditRows.value = (data?.records ?? []) as SignInConfigAuditItem[];
+    auditTotal.value = data?.total ?? 0;
+  } catch {
+    auditFailed.value = true;
+  } finally {
+    auditLoading.value = false;
+  }
+}
+
+function openAudit() {
+  auditVisible.value = true;
+  auditPage.value = 1;
+  void loadAudit();
+}
+
+function auditActionLabel(action: string): string {
+  if (action === "LEVEL_CONFIG") return "等级配置";
+  if (action === "POINTS_RULE") return "积分规则";
+  return action;
+}
+
+function parseAuditJson(text?: string | null): string {
+  if (!text) return "—";
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
 
 const enabledOptions = computed(() => [
   { label: t("pageCommands.signin.enabledOn"), value: "on" },
@@ -369,6 +420,7 @@ onMounted(() => {
               <p class="settings-label">{{ t("pageCommands.signin.xpRulesTitle") }}</p>
               <p class="settings-hint">{{ t("pageCommands.signin.xpRulesHint") }}</p>
             </div>
+            <ReButton icon="Document" @click="openAudit">配置审计</ReButton>
           </div>
 
           <div class="rule-table">
@@ -414,6 +466,65 @@ onMounted(() => {
         </section>
       </div>
     </ReCard>
+
+    <!-- 配置审计抽屉：仅展示，不改数据 -->
+    <ReDrawer v-model="auditVisible" title="签到配置审计" size="640px" append-to-body>
+      <div class="audit-body">
+        <div class="audit-filters">
+          <ReSegmented
+            :model-value="auditActionFilter"
+            :options="[
+              { label: '全部', value: '' },
+              { label: '等级配置', value: 'LEVEL_CONFIG' },
+              { label: '积分规则', value: 'POINTS_RULE' },
+            ]"
+            aria-label="审计动作筛选"
+            @update:model-value="(v: string | number | boolean) => { auditActionFilter = String(v ?? ''); auditPage = 1; void loadAudit(); }"
+          />
+          <span class="audit-total">共 {{ auditTotal }} 条</span>
+        </div>
+
+        <div v-if="auditLoading && !auditRows.length" class="audit-loading">正在加载审计记录…</div>
+        <ReErrorState
+          v-else-if="auditFailed && !auditRows.length"
+          size="compact"
+          title="审计记录加载失败"
+          description="配置保存与回读不受影响，可重试审计列表。"
+          retry-text="重试"
+          @retry="loadAudit"
+        />
+        <div v-else-if="auditRows.length" class="audit-list">
+          <div v-for="row in auditRows" :key="row.id" class="audit-row">
+            <div class="audit-row__head">
+              <ReTag type="primary" effect="plain">{{ auditActionLabel(row.action) }}</ReTag>
+              <span class="audit-operator">{{ row.operatorName || "用户信息不可用" }}</span>
+              <span class="audit-time">{{ row.createTime || "" }}</span>
+            </div>
+            <div class="audit-snapshots">
+              <div>
+                <p class="audit-snap-label">变更前</p>
+                <pre class="audit-pre">{{ parseAuditJson(row.beforeJson) }}</pre>
+              </div>
+              <div>
+                <p class="audit-snap-label">变更后</p>
+                <pre class="audit-pre">{{ parseAuditJson(row.afterJson) }}</pre>
+              </div>
+            </div>
+          </div>
+          <div class="audit-pager">
+            <ReButton size="small" :disabled="auditLoading || auditPage <= 1" @click="auditPage -= 1; loadAudit()">上一页</ReButton>
+            <span>第 {{ auditPage }} 页</span>
+            <ReButton size="small" :disabled="auditLoading || auditPage * 20 >= auditTotal" @click="auditPage += 1; loadAudit()">下一页</ReButton>
+          </div>
+        </div>
+        <p v-else class="audit-empty">暂无配置审计记录（尚无人保存过等级或积分规则）。</p>
+      </div>
+      <template #footer>
+        <div class="audit-footer">
+          <ReButton @click="auditVisible = false">关闭</ReButton>
+        </div>
+      </template>
+    </ReDrawer>
   </div>
 </template>
 
@@ -553,6 +664,100 @@ onMounted(() => {
   color: var(--status-warning);
   border-color: color-mix(in srgb, var(--status-warning) 30%, transparent);
   background: color-mix(in srgb, var(--status-warning) 8%, transparent);
+}
+
+.audit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.audit-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.audit-total,
+.audit-loading,
+.audit-empty {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.audit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.audit-row {
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.audit-row__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.audit-operator {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.audit-time {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audit-snapshots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.audit-snap-label {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.audit-pre {
+  max-height: 180px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.audit-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.audit-footer {
+  display: flex;
+  justify-content: flex-end;
 }
 
 @media (max-width: 768px) {

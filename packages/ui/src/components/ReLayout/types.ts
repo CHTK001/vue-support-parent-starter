@@ -6,12 +6,16 @@ export interface ReLayoutTab {
   id: string;
   /** 页签文案 */
   label: string;
-  /** 页签图标（ReIcon name） */
+  /** 页签图标（ReIcon name；与描边图标同名时自动走描边） */
   icon?: string;
   /** 是否可关闭，默认 false */
   closable?: boolean;
   /** 是否有未保存改动（标题后显示圆点） */
   dirty?: boolean;
+  /** 预览页签（标题斜体，与普通页签区分） */
+  preview?: boolean;
+  /** 文件路径（同名页签时据此显示上级目录后缀，如 src/main） */
+  path?: string;
   /** 验收锚点 */
   testId?: string;
 }

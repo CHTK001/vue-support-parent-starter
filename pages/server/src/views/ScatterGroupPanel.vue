@@ -78,7 +78,11 @@ type ScatterKey =
   | "healthDetail" | "schedulerCheck" | "lastRoundCheck" | "membersCheck" | "mainMetrics" | "secondaryMetrics"
   | "staleData" | "viewMember" | "viewBreaker" | "viewTopPeer" | "timelineAll" | "timelineSearch" | "timelineAdmin"
   | "syncCancel" | "syncIdle" | "poolOnlyUri" | "poolDetail" | "poolCollapse"
-  | "exportMembers" | "exportPool" | "exportCluster" | "pageJump" | "pageTotal" | "sortAsc" | "sortDesc" | "selfShort";
+  | "exportMembers" | "exportPool" | "exportCluster" | "pageJump" | "pageTotal" | "sortAsc" | "sortDesc" | "selfShort"
+  | "peerDetail" | "peerDetailHint" | "peerForwarded" | "peerFailed" | "peerSamples" | "peerBreakerOpen" | "peerBreakerClosed" | "peerLocate"
+  | "syncProgress" | "syncTaskId" | "syncRounds" | "metricChanged"
+  | "topologyStale" | "topologyCooling" | "faultAuth" | "faultBreaker" | "faultRejected" | "faultTopPeer" | "faultGoto"
+  | "poolGroupCount" | "clusterSource" | "clusterSourceLocal" | "poolOnlyUriClear";
 function st(key: ScatterKey, params?: Record<string, unknown>): string {
   return params ? t(`menu.server.scatter.${key}`, params) : t(`menu.server.scatter.${key}`);
 }
@@ -154,6 +158,16 @@ const sseLive = ref(false);
 let syncPollTimer: ReturnType<typeof setInterval> | undefined;
 /** 同步任务进行中文案 */
 const syncTaskText = ref("");
+/** 同步任务 ID（进行时常驻展示） */
+const syncTaskId = ref<number | null>(null);
+/** 同步已跑轮数（后端回读） */
+const syncRoundsRun = ref<number | null>(null);
+/** 对端详情选中（点按对端行展开） */
+const selectedPeerId = ref("");
+/** 主指标上一帧值（变化高亮用） */
+const prevMainMetrics = ref<Record<string, string>>({});
+/** 主指标变化集合（本次刷新与上帧不同） */
+const changedMetrics = ref<Set<string>>(new Set());
 /** 最近一次真实加载时刻（毫秒；加载完成时刷新，失败保留旧时刻） */
 const lastLoadedAt = ref(0);
 
@@ -258,6 +272,21 @@ async function load(): Promise<void> {
       mergeServerEvents(nextEvents.items);
     }
     lastLoadedAt.value = Date.now();
+    // 主指标变化高亮：与上一帧对比，变化项本轮标.changed（下一轮自然覆盖）
+    {
+      const cur: Record<string, string> = {
+        members: String(nextStatus?.mesh?.memberCount ?? members.value.length),
+        forwarded: String(nextStatus?.forward?.forwarded ?? 0),
+        failureRate: mainFailureRateText.value,
+        p95: p95Text.value,
+      };
+      const changed = new Set<string>();
+      for (const [k, v] of Object.entries(cur)) {
+        if (prevMainMetrics.value[k] !== undefined && prevMainMetrics.value[k] !== v) changed.add(k);
+      }
+      changedMetrics.value = changed;
+      prevMainMetrics.value = cur;
+    }
     if (!adminBusy.value && nextStatus?.management) {
       drainMode.value = nextStatus.management.drained ? "drain" : "normal";
       const override = nextStatus.management.strategyOverride;
@@ -1028,6 +1057,8 @@ async function onSyncNow(): Promise<void> {
   try {
     const state = await syncScatterNow();
     const taskId = state?.syncTaskId;
+    syncTaskId.value = taskId ?? null;
+    syncRoundsRun.value = state?.discoveryRounds ?? null;
     ElMessage.success(taskId != null ? st("syncAcceptedTask", { id: taskId }) : st("syncAccepted"));
     await pollSyncTask();
     await load();
@@ -1052,6 +1083,8 @@ async function pollSyncTask(): Promise<void> {
       try {
         const state = await getScatterSyncState();
         const taskState = state?.syncTaskState;
+        if (state?.syncTaskId != null) syncTaskId.value = state.syncTaskId;
+        if (state?.discoveryRounds != null) syncRoundsRun.value = state.discoveryRounds;
         if (taskState === "RUNNING") {
           syncTaskText.value = st("syncRunning", { id: state?.syncTaskId ?? "" });
           if (tries >= 30) {
@@ -1195,19 +1228,19 @@ async function applyWeight(): Promise<void> {
               </div>
             </div>
             <div class="sp-metrics sp-metrics-main">
-              <div class="sp-metric">
+              <div class="sp-metric" :class="{ 'is-changed': changedMetrics.has('members') }">
                 <span class="sp-metric-label">{{ st("members") }}</span>
                 <span class="sp-metric-value">{{ status.mesh.memberCount ?? members.length }}</span>
               </div>
-              <div class="sp-metric">
+              <div class="sp-metric" :class="{ 'is-changed': changedMetrics.has('forwarded') }">
                 <span class="sp-metric-label">{{ st("forwarded") }}</span>
                 <span class="sp-metric-value">{{ status.forward?.forwarded ?? 0 }}</span>
               </div>
-              <div class="sp-metric">
+              <div class="sp-metric" :class="{ 'is-changed': changedMetrics.has('failureRate') }">
                 <span class="sp-metric-label">{{ st("failureRate") }}</span>
                 <span class="sp-metric-value" :class="{ 'sp-warn': (status.forward?.failed ?? 0) > 0 }">{{ mainFailureRateText }}</span>
               </div>
-              <div class="sp-metric">
+              <div class="sp-metric" :class="{ 'is-changed': changedMetrics.has('p95') }">
                 <span class="sp-metric-label">p95</span>
                 <span class="sp-metric-value">{{ p95Text }}</span>
               </div>
@@ -1267,27 +1300,39 @@ async function applyWeight(): Promise<void> {
           </div>
 
           <div v-if="faults && !faults.healthy" class="sp-faults" role="alert">
-            <span v-if="faults.authFailFrames > 0" class="sp-warn">{{ st("authFailFrames", { n: faults.authFailFrames }) }} {{ st("authFailHint") }}</span>
-            <button
-              v-for="b in faults.openBreakers"
-              :key="'fb-' + b.serverId"
-              type="button"
-              class="sp-fault-link sp-warn"
-              :title="st('viewBreaker')"
-              @click="locateMember(b.serverId)"
-            >
-              {{ st("breaker") }} {{ b.serverId }}（{{ st("remaining", { n: Math.ceil(b.cooldownRemainingMillis / 1000) }) }}）· {{ st("viewBreaker") }}
-            </button>
-            <button
-              v-if="faults.topFailurePeers?.length"
-              type="button"
-              class="sp-fault-link sp-warn"
-              :title="st('viewTopPeer')"
-              @click="locateMember(faults.topFailurePeers[0].serverId)"
-            >
-              {{ st("viewTopPeer") }}：{{ faults.topFailurePeers[0].serverId }}
-            </button>
-            <span v-if="faults.rejectedMembers > 0" class="sp-warn">{{ st("rejectedMembers", { n: faults.rejectedMembers }) }}</span>
+            <span v-if="faults.authFailFrames > 0" class="sp-fault-item">
+              <span class="sp-fault-kind">{{ st("faultAuth") }}</span>
+              <span class="sp-warn">{{ st("authFailFrames", { n: faults.authFailFrames }) }} {{ st("authFailHint") }}</span>
+            </span>
+            <span v-if="faults.openBreakers?.length" class="sp-fault-item">
+              <span class="sp-fault-kind">{{ st("faultBreaker") }}</span>
+              <button
+                v-for="b in faults.openBreakers"
+                :key="'fb-' + b.serverId"
+                type="button"
+                class="sp-fault-link sp-warn"
+                :title="st('viewBreaker')"
+                @click="locateMember(b.serverId)"
+              >
+                {{ b.serverId }}（{{ st("remaining", { n: Math.ceil(b.cooldownRemainingMillis / 1000) }) }}）· {{ st("faultGoto") }}
+              </button>
+            </span>
+            <span v-if="faults.topFailurePeers?.length" class="sp-fault-item">
+              <span class="sp-fault-kind">{{ st("faultTopPeer") }}</span>
+              <button
+                type="button"
+                class="sp-fault-link sp-warn"
+                :title="st('viewTopPeer')"
+                @click="locateMember(faults.topFailurePeers[0].serverId)"
+              >
+                {{ faults.topFailurePeers[0].serverId }} · {{ st("faultGoto") }}
+              </button>
+            </span>
+            <span v-if="faults.rejectedMembers > 0" class="sp-fault-item">
+              <span class="sp-fault-kind">{{ st("faultRejected") }}</span>
+              <span class="sp-warn">{{ st("rejectedMembers", { n: faults.rejectedMembers }) }}</span>
+              <button type="button" class="sp-fault-link" @click="timelineFilter = 'admin'">{{ st("faultGoto") }}</button>
+            </span>
           </div>
           <div v-if="showHealthDetail && healthChecks.length" class="sp-health-detail">
             <span
@@ -1297,7 +1342,10 @@ async function applyWeight(): Promise<void> {
             >{{ healthCheckLabel(checkItem.name) }}：{{ checkItem.message }}</span>
           </div>
 
-          <div v-if="syncTaskText" class="sp-sync-line">
+          <div v-if="syncTaskText || syncTaskId != null" class="sp-sync-line">
+            <span>{{ st("syncProgress") }}</span>
+            <span v-if="syncTaskId != null">{{ st("syncTaskId", { id: syncTaskId }) }}</span>
+            <span v-if="syncRoundsRun != null">{{ st("syncRounds", { n: syncRoundsRun }) }}</span>
             <span>{{ syncTaskText }}</span>
             <ReButton icon="VideoPause" :show-text="true" size="small" type="warning" :loading="adminBusy" @click="onCancelSync">{{ st("syncCancel") }}</ReButton>
           </div>
@@ -1465,12 +1513,20 @@ async function applyWeight(): Promise<void> {
                 ]" />
               </div>
               <div v-if="peerRows.length" class="sp-peer-stats">
-                <div class="sp-peer-title">{{ st("peerStatsTitle") }}</div>
-                <div v-for="peer in peerRows" :key="peer.serverId" class="sp-peer-row">
-                  <button type="button" class="sp-peer-id sp-linklike" :title="peer.serverId" @click="locateMember(peer.serverId)">{{ shortId(peer.serverId) }}</button>
-                  <span :title="peer.serverId">{{ peer.forwarded ?? 0 }} {{ st("forwardedShort") }} · {{ peer.failed ?? 0 }} {{ st("failedShort") }}</span>
-                  <span :class="{ 'sp-warn': (peer.failureRate ?? 0) > 0 }">{{ st("failureRate") }} {{ failureRateText(peer.failureRate) }}</span>
-                  <span>{{ st("peerAvg") }} {{ (peer.samples ?? 0) ? `${Math.round(peer.avgLatencyMillis ?? 0)}ms` : "—" }}</span>
+                <div class="sp-peer-title">{{ st("peerStatsTitle") }} · {{ st("peerDetailHint") }}</div>
+                <div v-for="peer in peerRows" :key="peer.serverId">
+                  <div class="sp-peer-row">
+                    <button type="button" class="sp-peer-id sp-linklike" :title="peer.serverId" @click="selectedPeerId = selectedPeerId === peer.serverId ? '' : peer.serverId">{{ shortId(peer.serverId) }}</button>
+                    <span :title="peer.serverId">{{ peer.forwarded ?? 0 }} {{ st("forwardedShort") }} · {{ peer.failed ?? 0 }} {{ st("failedShort") }}</span>
+                    <span :class="{ 'sp-warn': (peer.failureRate ?? 0) > 0 }">{{ st("failureRate") }} {{ failureRateText(peer.failureRate) }}</span>
+                    <span>{{ st("peerAvg") }} {{ (peer.samples ?? 0) ? `${Math.round(peer.avgLatencyMillis ?? 0)}ms` : "—" }}</span>
+                  </div>
+                  <div v-if="selectedPeerId === peer.serverId" class="sp-peer-detail">
+                    <span>{{ st("peerForwarded", { n: peer.forwarded ?? 0 }) }} · {{ st("peerFailed", { n: peer.failed ?? 0 }) }} · {{ st("peerSamples", { n: peer.samples ?? 0 }) }} · {{ st("peerAvg") }} {{ (peer.samples ?? 0) ? `${Math.round(peer.avgLatencyMillis ?? 0)}ms` : "—" }}</span>
+                    <span v-if="breakerOf(peer.serverId)?.open" class="sp-warn">{{ st("peerBreakerOpen", { s: Math.ceil((breakerOf(peer.serverId)?.cooldownRemainingMillis ?? 0) / 1000) }) }}</span>
+                    <span v-else>{{ st("peerBreakerClosed") }}</span>
+                    <button type="button" class="sp-linklike" @click="locateMember(peer.serverId)">{{ st("peerLocate") }}</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1504,6 +1560,8 @@ async function applyWeight(): Promise<void> {
                 >
                   <circle :cx="n.x" :cy="n.y" r="16" class="sp-peer" :class="{ 'is-seed': n.seed }" />
                   <text :x="n.x" :y="n.y + 34" text-anchor="middle" class="sp-svg-text">{{ shortId(n.serverId) }}</text>
+                  <text v-if="isStale(n)" :x="n.x" :y="n.y - 20" text-anchor="middle" class="sp-svg-badge sp-svg-badge-stale">{{ st("topologyStale") }}</text>
+                  <text v-else-if="breakerOf(n.serverId)?.open" :x="n.x" :y="n.y - 20" text-anchor="middle" class="sp-svg-badge sp-svg-badge-cooling">{{ st("topologyCooling") }}</text>
                 </g>
               </svg>
               <div v-if="topology.nodes.length === 0" class="sp-empty">{{ t("menu.server.scatter.singleNode") }}</div>
@@ -1572,7 +1630,8 @@ async function applyWeight(): Promise<void> {
                 <div v-for="group in poolGroups" :key="group.uriSpec" class="sp-pool-group">
                   <div class="sp-pool-uri-row">
                     <span class="sp-pool-uri">{{ group.uriSpec }}</span>
-                    <ReButton icon="Filter" :show-text="true" size="small" :loading="loading" @click="poolOnlyUri = poolOnlyUri === group.uriSpec ? '' : group.uriSpec">{{ st("poolOnlyUri") }}</ReButton>
+                    <span class="sp-sub">{{ st("poolGroupCount", { n: group.instances.length }) }}</span>
+                    <ReButton icon="Filter" :show-text="true" size="small" :loading="loading" @click="poolOnlyUri = poolOnlyUri === group.uriSpec ? '' : group.uriSpec">{{ poolOnlyUri === group.uriSpec ? st("poolOnlyUriClear") : st("poolOnlyUri") }}</ReButton>
                   </div>
                   <div class="sp-chips">
                     <button
@@ -1744,6 +1803,9 @@ async function applyWeight(): Promise<void> {
   font-weight: 600;
   color: var(--text-primary);
 }
+.sp-metric.is-changed .sp-metric-value {
+  color: var(--brand-600);
+}
 .sp-mesh-stats {
   display: flex;
   flex-wrap: wrap;
@@ -1843,6 +1905,16 @@ async function applyWeight(): Promise<void> {
   background: var(--sev-p2-bg);
   border: 1px solid var(--sev-p2-border);
   border-radius: var(--radius-md);
+}
+.sp-fault-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sp-fault-kind {
+  font-weight: 600;
+  color: var(--sev-p2-text);
 }
 .sp-live {
   font-size: 12px;
@@ -1945,6 +2017,17 @@ async function applyWeight(): Promise<void> {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.sp-peer-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--bg-fill);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  margin: 2px 0 6px;
+}
 .sp-config {
   margin-top: 10px;
 }
@@ -2002,6 +2085,16 @@ async function applyWeight(): Promise<void> {
 .sp-svg-text {
   font-size: 11px;
   fill: var(--text-secondary);
+}
+.sp-svg-badge {
+  font-size: 10px;
+  font-weight: 600;
+}
+.sp-svg-badge-stale {
+  fill: var(--status-warning);
+}
+.sp-svg-badge-cooling {
+  fill: var(--status-error);
 }
 .sp-svg-self {
   fill: var(--text-inverse);

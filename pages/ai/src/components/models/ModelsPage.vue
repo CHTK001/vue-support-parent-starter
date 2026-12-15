@@ -77,6 +77,27 @@
               </template>
             </el-input>
           </div>
+          <div class="mw-aside-filter">
+            <ReSegmented
+              v-model="providerStatusFilter"
+              :options="providerStatusOptions"
+              size="small"
+              aria-label="筛选供应商状态"
+            />
+            <el-select
+              v-model="providerSortMode"
+              size="small"
+              class="mw-aside-sort"
+              title="供应商排序"
+              aria-label="供应商排序"
+            >
+              <ReOption label="默认排序" value="default" />
+              <ReOption label="名称 A→Z" value="name-asc" />
+              <ReOption label="启用占比高" value="enabled-desc" />
+              <ReOption label="模型数多" value="models-desc" />
+              <ReOption label="余额高" value="balance-desc" />
+            </el-select>
+          </div>
 
           <div v-if="providersError" class="mw-runtime-alert is-error" role="alert">
             <span class="mw-runtime-alert-text">
@@ -84,8 +105,8 @@
             </span>
             <button type="button" class="mw-runtime-retry" :disabled="providersLoading" @click="reload">重试</button>
           </div>
-          <div v-else-if="providersLoading && !providers.length" class="mw-runtime-alert is-loading" role="status">
-            读取供应商列表…
+          <div v-else-if="providersLoading && !providers.length" class="mw-skeleton-rows" role="status" aria-label="读取供应商列表">
+            <ReSkeleton :rows="5" animated />
           </div>
 
           <!-- 运行态：首次读取占位；刷新失败保留旧读数并提示重试 -->
@@ -119,14 +140,17 @@
             </li>
             <template v-if="!group.multi || isGroupOpen(group.vendor)">
             <li
-              v-for="p in group.providers"
+              v-for="(p, pi) in group.providers"
               :key="p.id"
               class="mw-item"
               :class="{ 'is-child': group.multi, active: p.id === currentProviderId, selected: isSelected(p) }"
               tabindex="0"
               role="button"
+              :data-provider-id="p.id"
               @click="selectProvider(p)"
               @keydown.enter.prevent="selectProvider(p)"
+              @keydown.down.prevent="focusProviderRow(group, pi, 1)"
+              @keydown.up.prevent="focusProviderRow(group, pi, -1)"
             >
               <div class="mw-item-row">
                 <!-- 供应商勾选框：平时隐形（保留占位，避免悬停时整行左右跳），
@@ -208,6 +232,21 @@
                 >低于阈值</span>
                 <span class="mw-item-tail">
                   <span class="mw-item-status" :class="enabledOf(p) > 0 ? 'on' : 'off'"></span>
+                  <!-- 行级启停前置：只发 enabled，其余字段后端按 containsKey 保留；更新后回读列表确认 -->
+                  <button
+                    v-if="canWrite && p.id !== 'agent' && !isKeylessChannelProvider(p)"
+                    class="mw-item-toggle"
+                    type="button"
+                    :disabled="togglingProviderId === p.id"
+                    :title="p.enabled === false ? '启用供应商' : '停用供应商'"
+                    :aria-label="`${p.enabled === false ? '启用' : '停用'}供应商：${p.name}`"
+                    :aria-pressed="p.enabled !== false"
+                    @click.stop="toggleProviderEnabled(p)"
+                  >
+                    <el-icon :size="15">
+                      <component :is="p.enabled === false ? PlayCircleOutlined : PauseCircleOutlined" />
+                    </el-icon>
+                  </button>
                   <!-- 克隆：连同模型与连接复制一份，用于快速搭一个同款渠道调参数 -->
                   <button
                     v-if="canWrite && p.id !== 'agent'"
@@ -364,7 +403,7 @@
 
     <!-- 弹窗 -->
     <ProviderFormDialog ref="formRef" @saved="handleSaved" @back="openCatalog" @goToChannelManagement="handleGoToChannelManagement" />
-    <TemplateCatalogDialog ref="catalogRef" :templates="availableTemplates" @select="handleTemplateClick" />
+    <TemplateCatalogDialog ref="catalogRef" :templates="availableTemplates" :added-ids="addedTemplateIds" @select="handleTemplateClick" />
     <ConfigImportDialog ref="importRef" @imported="handleSaved" />
     <!-- 能力评估：TOP 榜抽屉 + 单模型六维雷达弹窗 + 模型统计 -->
     <ModelCapabilityRankingDrawer ref="capabilityRef" @radar="openRadarFromRow" />
@@ -377,7 +416,7 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { AddOutlined, CloudOutlined, StorefrontOutlined, DeleteOutlined, ContentCopyOutlined, SearchOutlined, ExpandMoreOutlined, UploadOutlined } from '@vicons/material'
+import { AddOutlined, CloudOutlined, StorefrontOutlined, DeleteOutlined, ContentCopyOutlined, SearchOutlined, ExpandMoreOutlined, UploadOutlined, PlayCircleOutlined, PauseCircleOutlined } from '@vicons/material'
 import {
   TextT24Regular, Image24Regular, Video24Regular, Speaker224Regular,
 } from '@vicons/fluent'
@@ -398,6 +437,9 @@ import { adminApi } from '@/framework/context'
 import { message, isAdmin } from '@repo/core'
 import { usePopup } from '../../composables/usePopup'
 import { useProviderConcurrency } from '../../composables/useProviderConcurrency'
+import ReSegmented from '@repo/ui/re-segmented'
+import { ReOption } from '@repo/ui/re-kit'
+import ReSkeleton from '@repo/ui/re-skeleton'
 import { PROVIDER_TEMPLATES, sortTemplatesByHot, resolveVendorName, isKeylessChannelProvider } from './model.constants'
 import ProviderLogo from './ProviderLogo.vue'
 import { mapProvider, mapModel, inferModelType } from './model.utils'
@@ -594,6 +636,49 @@ const batchDeleteProviders = async () => {
 
 const getProviderIcon = (item: any) => item.provider || item.id
 
+/** 行级启停防重复：同一供应商切换中禁用按钮 */
+const togglingProviderId = ref<string | null>(null)
+
+/**
+ * 行级启停：只发送 enabled（后端按 containsKey 增量更新，不冲其它字段），
+ * 成功后回读整表确认落库，未变则回滚文案——不说「已切换」假话。
+ */
+const toggleProviderEnabled = async (p: any) => {
+  const id = String(p?.id || '')
+  if (!id || togglingProviderId.value === id || !canWrite.value) return
+  const next = p.enabled === false
+  togglingProviderId.value = id
+  try {
+    const body: any = await apiService.updateProvider(id, { enabled: next })
+    const row = body?.data ?? body
+    if (row && typeof row === 'object' && 'enabled' in row && Boolean(row.enabled) !== next) {
+      message.error(`「${p.name}」${next ? '启用' : '停用'}未生效，请重试`)
+      return
+    }
+    message.success(next ? `已启用「${p.name}」` : `已停用「${p.name}」`)
+    await reload()
+  } catch (e: any) {
+    message.error(e?.message || '供应商启停失败')
+  } finally {
+    togglingProviderId.value = null
+  }
+}
+
+/**
+ * 左栏键盘漫游（↑/↓）：在当前厂商组内上下移动焦点；到组界跨到相邻组首/末行。
+ * 折叠组的行不在 DOM 里，跨组时取下一个可见同厂商行——用 data-provider-id 定位更稳。
+ */
+const focusProviderRow = (group: ProviderGroup, index: number, delta: 1 | -1) => {
+  const list = visibleProviderGroups.value.flatMap((g) => g.providers)
+  const cur = group.providers[index]
+  const at = cur ? list.findIndex((p: any) => p.id === cur.id) : -1
+  if (at < 0) return
+  const target = list[at + delta]
+  if (!target) return
+  const el = document.querySelector(`[data-provider-id="${CSS.escape(String(target.id))}"]`) as HTMLElement | null
+  el?.focus()
+}
+
 const enabledOf = (p: any) =>
   (Array.isArray(p.models) ? p.models : []).filter((m: any) => m.enabled !== false).length
 
@@ -625,6 +710,44 @@ const enablePercentOf = (p: any): number => {
   return total > 0 ? Math.round((enabledOf(p) / total) * 100) : 0
 }
 
+/** 左栏供应商筛选：全部 / 可用的 / 有模型 / 停用（只做本地过滤，不再请求目录） */
+type ProviderStatusFilter = 'all' | 'ready' | 'hasModels' | 'disabled'
+const PROVIDER_STATUS_FILTER_KEY = 'ai.models.providerStatusFilter'
+const PROVIDER_STATUS_FILTERS: ProviderStatusFilter[] = ['all', 'ready', 'hasModels', 'disabled']
+const readProviderStatusFilter = (): ProviderStatusFilter => {
+  try {
+    const v = localStorage.getItem(PROVIDER_STATUS_FILTER_KEY)
+    if (v && (PROVIDER_STATUS_FILTERS as string[]).includes(v)) return v as ProviderStatusFilter
+  } catch { /* 脏数据回默认 */ }
+  return 'all'
+}
+const providerStatusFilter = ref<ProviderStatusFilter>(readProviderStatusFilter())
+const providerStatusOptions = [
+  { label: '全部', value: 'all' },
+  { label: '可用的', value: 'ready' },
+  { label: '有模型', value: 'hasModels' },
+  { label: '停用', value: 'disabled' },
+]
+watch(providerStatusFilter, (v) => {
+  try { localStorage.setItem(PROVIDER_STATUS_FILTER_KEY, v) } catch { /* 记不住偏好不提示 */ }
+})
+
+/** 左栏排序：默认（后端序）/ 名称 / 启用占比 / 模型数 / 余额；余额取已查读数，查不到排最后 */
+type ProviderSortMode = 'default' | 'name-asc' | 'enabled-desc' | 'models-desc' | 'balance-desc'
+const PROVIDER_SORT_KEY = 'ai.models.providerSort'
+const PROVIDER_SORT_VALUES: ProviderSortMode[] = ['default', 'name-asc', 'enabled-desc', 'models-desc', 'balance-desc']
+const readProviderSortMode = (): ProviderSortMode => {
+  try {
+    const v = localStorage.getItem(PROVIDER_SORT_KEY)
+    if (v && (PROVIDER_SORT_VALUES as string[]).includes(v)) return v as ProviderSortMode
+  } catch { /* 脏数据回默认 */ }
+  return 'default'
+}
+const providerSortMode = ref<ProviderSortMode>(readProviderSortMode())
+watch(providerSortMode, (v) => {
+  try { localStorage.setItem(PROVIDER_SORT_KEY, v) } catch { /* 记不住偏好不提示 */ }
+})
+
 /** 左栏供应商搜索词（匹配名称 / 标识 / 平台） */
 const providerSearch = ref('')
 
@@ -634,11 +757,41 @@ const providerSearch = ref('')
  * <p>没有搜索词时原样返回，保持后端给的顺序；搜索只做本地过滤，
  * 不重新请求 `/api/providers`（供应商数量是一屏级别，本地过滤足够）。</p>
  */
+const providerBalanceOf = (p: any): number | null => {
+  const key = String(p?.providerId || p?.id || '')
+  const row = key ? creditMap.value[key] : null
+  return row ? numOrNull(row.remain) : null
+}
+
 const visibleProviders = computed(() => {
   const keyword = providerSearch.value.trim().toLowerCase()
-  if (!keyword) return providers.value
-  return providers.value.filter((p: any) => [p.name, p.id, p.provider, p.rawPlatform]
-    .some((field) => String(field ?? '').toLowerCase().includes(keyword)))
+  let list = providers.value
+  // 状态筛选：可用的 = 已开启且至少有 1 个启用模型；有模型 = 模型数 > 0；停用 = 渠道未启用
+  const f = providerStatusFilter.value
+  if (f === 'ready') list = list.filter((p: any) => p.enabled !== false && enabledOf(p) > 0)
+  else if (f === 'hasModels') list = list.filter((p: any) => (Array.isArray(p.models) ? p.models.length : 0) > 0)
+  else if (f === 'disabled') list = list.filter((p: any) => p.enabled === false)
+  if (keyword) {
+    list = list.filter((p: any) => [p.name, p.id, p.provider, p.rawPlatform]
+      .some((field) => String(field ?? '').toLowerCase().includes(keyword)))
+  }
+  const mode = providerSortMode.value
+  if (mode === 'default') return list
+  const sorted = [...list]
+  if (mode === 'name-asc') sorted.sort((a: any, b: any) => String(a.name || '').localeCompare(String(b.name || ''), 'zh-Hans-CN'))
+  else if (mode === 'enabled-desc') sorted.sort((a: any, b: any) => enablePercentOf(b) - enablePercentOf(a))
+  else if (mode === 'models-desc') sorted.sort((a: any, b: any) => ((b.models?.length || 0) - (a.models?.length || 0)))
+  else if (mode === 'balance-desc') {
+    sorted.sort((a: any, b: any) => {
+      const va = providerBalanceOf(a)
+      const vb = providerBalanceOf(b)
+      if (va == null && vb == null) return 0
+      if (va == null) return 1
+      if (vb == null) return -1
+      return vb - va
+    })
+  }
+  return sorted
 })
 
 /**
@@ -1078,6 +1231,10 @@ watch(() => providers.value, (list) => {
   for (const p of list) if (creditQueryable(p)) queueCredit(p)
 }, { immediate: true })
 
+// 已添加平台清单（与 availableTemplates 过滤同源）：模板库据此把已添加卡片显式标灰，
+// 不再静默消失，用户能分清「模板库未收录」与「已经建过」。
+const addedTemplateIds = computed(() => providers.value.map((p: any) => String(p.provider || '')).filter(Boolean))
+
 // 可添加模板：过滤已添加类型，热门供应商置顶（顺序见 HOT_PROVIDER_IDS）。
 // 路由组例外：同一平台允许建多个不同策略的组（后端对 router-group 不做平台+名称判重），
 // 因此不按品牌去重，始终保留，用户可创建「主力组 / 备用组」等多个路由组。
@@ -1320,6 +1477,15 @@ onMounted(async () => {
 }
 /* 供应商搜索：与列表左右内边距对齐，控件本身自带边框，不再加外框 */
 .mw-aside-search { padding: 0 10px 8px; }
+.mw-aside-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 8px;
+}
+.mw-aside-filter :deep(.re-segmented) { flex: 1; min-width: 0; }
+.mw-aside-sort { width: 118px; flex-shrink: 0; }
+.mw-skeleton-rows { padding: 2px 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 /* 一条模型都没有的供应商：提示独占一行（不与计数挤在一行），
    避免「0 模型 · 0 启用 待获取」挤成一串读不出重点 */
 .mw-item-hint {
@@ -1600,6 +1766,26 @@ onMounted(async () => {
   color: var(--el-color-danger);
   background: color-mix(in srgb, var(--el-color-danger) 12%, transparent);
 }
+.mw-item-toggle {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--el-radius-md, 8px);
+  background: transparent;
+  color: var(--color-text-gray);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.mw-item-toggle:hover {
+  color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+.mw-item-toggle:disabled { opacity: 0.45; cursor: default; }
+.mw-item-toggle:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .mw-item-clone:hover {
   color: var(--el-color-primary);
   background: color-mix(in srgb, var(--el-color-primary) 12%, transparent);

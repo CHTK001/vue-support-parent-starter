@@ -20,7 +20,21 @@
           </svg>
         </div>
       </div>
-
+      <div v-if="stats.failureGroups.length" class="flow-health-fail" aria-label="失败原因归类">
+        <span class="flow-health-chart-title">失败归类</span>
+        <span class="flow-health-chart-hint">点任意一类直接按关键词筛日志</span>
+        <button
+          v-for="g in stats.failureGroups"
+          :key="g.label"
+          type="button"
+          class="flow-fail-chip"
+          :class="{ 'is-active': keyword === g.label }"
+          :title="`${g.label} · ${g.count} 次失败，点击筛日志`"
+          @click="applyFailureFilter(g.label)"
+        >
+          <span>{{ g.label }}</span><span class="flow-fail-chip-count">{{ g.count }}</span>
+        </button>
+      </div>
     </section>
 
     <!-- 筛选卡片：任务 / 状态 / 触发 / 关键词横向排列，空间不足时换行 -->
@@ -56,6 +70,7 @@
           <ReButton :loading="loading" class="flow-filter-search-btn" @click="applyKeyword">搜索</ReButton>
         </template>
       </el-input>
+      <ReButton v-if="hasActiveFilters" size="small" icon="RefreshLeft" @click="resetFilters">重置筛选</ReButton>
       <span class="flow-filters-hint">保留 30 天 · 每天 03:30 自动清理过期记录</span>
     </section>
 
@@ -203,6 +218,10 @@
           <span v-if="detail.readCount != null || detail.writeCount != null" class="flow-detail-meta flow-rw">
             读 <b class="flow-mono">{{ detail.readCount ?? "—" }}</b> / 写 <b class="flow-mono">{{ detail.writeCount ?? "—" }}</b> 行
           </span>
+        </div>
+        <div v-if="detail.status === 'FAILED' && firstErrorSummary" class="flow-detail-fail-summary" :title="firstErrorSummary">
+          <span class="flow-detail-fail-summary__label">首个错误</span>
+          <span class="flow-detail-fail-summary__text mono">{{ firstErrorSummary }}</span>
         </div>
 
         <!-- 阶段瀑布：按真实时间比例定位的过程分段 -->
@@ -486,6 +505,33 @@ async function applyFailureFilter(label: string) {
   keywordInput.value = label;
   keyword.value = label;
   pageQuery.keyword = label;
+  pageQuery.page = 1;
+  await nextTick();
+  void tableRef.value?.reload();
+}
+
+/** 是否有未清空的筛选（任务/状态/触发/关键词任意一项非空即显示重置入口） */
+const hasActiveFilters = computed(() => {
+  return (
+    filters.taskId != null ||
+    !!filters.status ||
+    !!filters.trigger ||
+    pageQuery.keyword !== "" ||
+    keywordInput.value.trim() !== ""
+  );
+});
+
+/** 一键重置全部筛选并回到第一页 */
+async function resetFilters() {
+  filters.taskId = null;
+  filters.status = "";
+  filters.trigger = "";
+  keywordInput.value = "";
+  keyword.value = "";
+  pageQuery.taskId = null;
+  pageQuery.status = "";
+  pageQuery.trigger = "";
+  pageQuery.keyword = "";
   pageQuery.page = 1;
   await nextTick();
   void tableRef.value?.reload();
@@ -821,6 +867,13 @@ const visibleStackLineCount = computed(() =>
 
 const stackLineCount = computed(() => visibleStackLineCount.value);
 
+/** 首个 ERROR 的首行摘要（整段堆栈只取第一物理行，避免详情头部被长栈占满） */
+const firstErrorSummary = computed<string>(() => {
+  const line = expandedDetailLines.value.find(l => l.level.toUpperCase() === "ERROR");
+  if (!line) return "";
+  return line.message.split(/\r?\n/)[0]?.trim() ?? "";
+});
+
 function locateTrendPoint(point: { runTime: string; costMs: number | null; status: string }) {
   detailLineFilter.value = point.status === "FAILED" ? "ERROR" : "";
   stackExpanded.value = false;
@@ -1131,6 +1184,24 @@ onMounted(async () => {
 .flow-line.bad { background: var(--status-error); }
 
 .flow-detail-summary { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.flow-detail-fail-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--status-error);
+  background: var(--bg-fill);
+}
+.flow-detail-fail-summary__label { flex: none; font-size: 12px; font-weight: 700; color: var(--status-error); }
+.flow-detail-fail-summary__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
 .flow-detail-meta { font-size: 12px; color: var(--text-secondary); }
 
 .flow-detail-block { display: flex; flex-direction: column; gap: 8px; }

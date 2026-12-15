@@ -64,6 +64,10 @@
   --season-tile-edge: var(--border-default);
   --season-deco-opacity: 0;
   --season-blossom: var(--critter-cheek);
+  /* 角标金币高光/描边与暖金阴影：并入令牌，季节皮肤文件内不再写字面色 */
+  --season-charm-hi: var(--brand-300);
+  --season-charm-ink: var(--brand-600);
+  --season-shadow: rgb(143 33 21 / 0.14);
   /* 警告色实心背景上的文字：保持深色墨色，明暗主题均满足可读性。 */
   --text-on-warning: #1f2430;
 
@@ -192,6 +196,33 @@
   --terminal-bg: #0d1117;
   /* 终端前景文字：深底浅字，明暗主题共用 */
   --terminal-fg: #d7dae0;
+
+  /* 大屏观测台专用语义色（@pages/bigscreen 画廊/舞台消费）：深色观测台气质在两套主题下保持一致，
+     具体色值只在令牌层出现，页面一律引用 var(--screen-*)，不得写字面色值。 */
+  --screen-bg: #070b14;
+  --screen-panel: #0f172a;
+  --screen-stage: #0b0f1a;
+  --screen-thumb: #0b1220;
+  --screen-text: #e2e8f0;
+  --screen-text-secondary: #94a3b8;
+  --screen-text-muted: #64748b;
+  --screen-accent: #38bdf8;
+  --screen-accent-soft: #7dd3fc;
+  --screen-border: rgba(148, 163, 184, 0.16);
+  --screen-border-strong: rgba(148, 163, 184, 0.25);
+  --screen-card: rgba(15, 23, 42, 0.55);
+  --screen-card-hover-border: rgba(56, 189, 248, 0.4);
+  --screen-card-active-border: rgba(56, 189, 248, 0.65);
+  --screen-card-active-bg: rgba(56, 189, 248, 0.1);
+  --screen-chip-bg: rgba(148, 163, 184, 0.12);
+  --screen-glow-a: rgba(56, 189, 248, 0.08);
+  --screen-glow-b: rgba(129, 140, 248, 0.07);
+  --screen-fullscreen-border: rgba(56, 189, 248, 0.35);
+  --screen-fullscreen-bg: rgba(56, 189, 248, 0.08);
+  --screen-fullscreen-hover-bg: rgba(56, 189, 248, 0.16);
+  --screen-error-text: #fca5a5;
+  --screen-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  --screen-orbit-border: rgba(56, 189, 248, 0.25);
 
   /* 告警错误色（用于错误提示框） */
   --status-error-bg: #fdecef;
@@ -545,6 +576,32 @@ html.dark {
   --status-error-text: #fca5a5;
   /* 暗色下纯红 #ff4c4c 对比度不足，提到 red-400 档保证状态原因仍清晰可读 */
   --status-error: #ff6b6b;
+
+  /* 大屏观测台专用语义色（dark）：与亮色块同名成对，观测台保持深色气质 */
+  --screen-bg: #070b14;
+  --screen-panel: #0f172a;
+  --screen-stage: #0b0f1a;
+  --screen-thumb: #0b1220;
+  --screen-text: #e2e8f0;
+  --screen-text-secondary: #94a3b8;
+  --screen-text-muted: #64748b;
+  --screen-accent: #38bdf8;
+  --screen-accent-soft: #7dd3fc;
+  --screen-border: rgba(148, 163, 184, 0.16);
+  --screen-border-strong: rgba(148, 163, 184, 0.25);
+  --screen-card: rgba(15, 23, 42, 0.55);
+  --screen-card-hover-border: rgba(56, 189, 248, 0.4);
+  --screen-card-active-border: rgba(56, 189, 248, 0.65);
+  --screen-card-active-bg: rgba(56, 189, 248, 0.1);
+  --screen-chip-bg: rgba(148, 163, 184, 0.12);
+  --screen-glow-a: rgba(56, 189, 248, 0.08);
+  --screen-glow-b: rgba(129, 140, 248, 0.07);
+  --screen-fullscreen-border: rgba(56, 189, 248, 0.35);
+  --screen-fullscreen-bg: rgba(56, 189, 248, 0.08);
+  --screen-fullscreen-hover-bg: rgba(56, 189, 248, 0.16);
+  --screen-error-text: #fca5a5;
+  --screen-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  --screen-orbit-border: rgba(56, 189, 248, 0.25);
 
   --empty-bg-gradient: rgba(109, 93, 252, 0.08);
   --focus-ring: inset 0 0 0 3px rgba(109, 93, 252, 0.25);

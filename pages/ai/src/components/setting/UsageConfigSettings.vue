@@ -11,6 +11,13 @@
       </template>
     </ReAlert>
 
+    <ReAlert v-else-if="slowLoading" type="info" :closable="false" show-icon class="usage-load-slow">
+      <template #title>
+        <span>用量配置读取较慢（已等待 {{ slowSeconds }} 秒），控件暂不可编辑。</span>
+        <ReButton size="small" :loading="loading" @click="load(true)">重新读取</ReButton>
+      </template>
+    </ReAlert>
+
     <!-- 用量统计 -->
     <SettingsCard title="用量统计">
       <SettingsRow v-for="item in switchItems" :key="item.field"
@@ -28,6 +35,7 @@
           :disabled="controlsDisabled" aria-label="余额定时刷新，开启或关闭" />
       </SettingsRow>
       <SettingsRow label="余额刷新间隔" description="余额定时刷新的执行周期，最小 60 秒，默认 300（5 分钟）；保存后下一轮生效"
+        :risk="riskFor('credit_refresh_interval')" :risk-tip="riskTipFor('credit_refresh_interval')"
         :disabled="controlsDisabled || !byField('credit_refresh_enabled').value"
         :readout="String(byField('credit_refresh_interval').value) + ' 秒（' + formatDuration(byField('credit_refresh_interval').value) + '）'">
         <ReNumberInput v-model="byField('credit_refresh_interval').value"
@@ -35,6 +43,7 @@
           :disabled="controlsDisabled || !byField('credit_refresh_enabled').value" />
       </SettingsRow>
       <SettingsRow label="定时聚合间隔" description="最小 60 秒，默认 3600（1 小时）"
+        :risk="riskFor('usage_report_interval')" :risk-tip="riskTipFor('usage_report_interval')"
         :readout="String(byField('usage_report_interval').value) + ' 秒（' + formatDuration(byField('usage_report_interval').value) + '）'">
         <ReNumberInput v-model="byField('usage_report_interval').value"
           :min="60" :step="60" controls-position="right"
@@ -42,13 +51,12 @@
       </SettingsRow>
       <SettingsRow label="Provider 白名单"
         description="选择需要采集的外部数据源，留空 = 全部启用。小米 MiMo（mimo）同时覆盖 MiMo Code 命令行与 MiMo 桌面软件，两者同源，无需分别勾选。"
+        :risk="riskFor('usage_sync_providers')" :risk-tip="riskTipFor('usage_sync_providers')"
         :disabled="controlsDisabled" :readout="providerReadout">
         <div class="provider-select">
-          <el-select v-model="selectedProviders" multiple collapse-tags collapse-tags-tooltip
+          <ReSelect v-model="selectedProviders" layout="el" multiple collapse-tags collapse-tags-tooltip
             filterable clearable placeholder="留空 = 全部启用" class="w-full" :loading="parsersLoading"
-            :disabled="controlsDisabled" aria-label="Provider 白名单" @change="validateProviders">
-            <ReOption v-for="p in usageParsers" :key="p.name" :label="parserLabelWithState(p)" :value="p.name" />
-          </el-select>
+            :disabled="controlsDisabled" aria-label="Provider 白名单" :data="providerOptions" @change="validateProviders" />
           <div v-if="parsersLoadFailed" class="provider-error">
             数据源列表读取失败，白名单暂按「全部启用」处理。
             <ReButton size="small" :loading="parsersLoading" @click="loadParsers(true)">重新读取</ReButton>
@@ -99,11 +107,9 @@
 
     <!-- 单位设置 -->
     <SettingsCard title="单位设置">
-      <SettingsRow label="货币单位" description="用量管理页所有费用显示的货币">
-        <el-select v-model="byField('usage_currency').value" :disabled="controlsDisabled" aria-label="货币单位">
-          <ReOption v-for="opt in byField('usage_currency').options"
-            :key="opt.value" :label="opt.label" :value="opt.value" />
-        </el-select>
+      <SettingsRow label="货币单位" description="用量管理页所有费用显示的货币"
+        :risk="riskFor('usage_currency')" :risk-tip="riskTipFor('usage_currency')">
+        <ReSelect v-model="byField('usage_currency').value" layout="el" :disabled="controlsDisabled" aria-label="货币单位" :data="byField('usage_currency').options" />
       </SettingsRow>
       <SettingsRow label="货币自动换算" description="开启后切换货币按汇率换算金额，关闭则仅切换符号"
         :readout="currencyPreview">
@@ -113,12 +119,14 @@
       </SettingsRow>
       <template v-if="byField('usage_currency_auto_convert').value">
         <SettingsRow label="美元汇率 (CNY / USD)" description="1 美元可兑换的人民币数量"
+          :risk="riskFor('usage_rate_usd')" :risk-tip="riskTipFor('usage_rate_usd')"
           :disabled="controlsDisabled || byField('usage_currency').value === 'CNY'">
           <ReNumberInput v-model="byField('usage_rate_usd').value"
             :min="0.01" :step="0.1" :precision="3" controls-position="right"
             :disabled="controlsDisabled || byField('usage_currency').value === 'CNY'" />
         </SettingsRow>
         <SettingsRow label="欧元汇率 (CNY / EUR)" description="1 欧元可兑换的人民币数量"
+          :risk="riskFor('usage_rate_eur')" :risk-tip="riskTipFor('usage_rate_eur')"
           :disabled="controlsDisabled || byField('usage_currency').value === 'CNY'">
           <ReNumberInput v-model="byField('usage_rate_eur').value"
             :min="0.01" :step="0.1" :precision="3" controls-position="right"
@@ -134,6 +142,7 @@
     <!-- 数据同步 -->
     <SettingsCard title="数据同步">
       <div class="sync-wrap">
+        <div class="sync-desc">全量回填会重新聚合全部历史用量到日汇总表（耗时取决于数据量，期间可点「取消」终止）。执行期间请勿重复触发；已聚合的汇总会被覆盖重算，明细不受影响。</div>
         <ReAlert v-if="syncAllProgress.running || syncAllProgress.error"
           :title="syncAllProgress.error ? `全量回填失败：${syncAllProgress.error}` : `全量回填进行中：已处理 ${syncAllProgress.processed} / ${syncAllProgress.total}（${syncAllProgress.percent}%）`"
           :type="syncAllProgress.error ? 'error' : 'info'" :closable="false" show-icon />
@@ -148,8 +157,9 @@
       </div>
     </SettingsCard>
 
-    <div class="actions-bar">
-      <span v-if="dirtyFields.length" class="dirty-summary">已修改 {{ dirtyFields.length }} 项</span>
+    <div class="actions-bar" :class="{ 'is-loading': loading }">
+      <span v-if="!loading && dirtyFields.length" class="dirty-summary">已修改 {{ dirtyFields.length }} 项</span>
+      <span v-else-if="loading" class="dirty-summary is-loading-hint">正在读取服务端值…</span>
       <ReButton :disabled="controlsDisabled || !dirtyFields.length || loading" @click="handleReset">恢复服务端值</ReButton>
       <ReButton type="primary" :loading="saving" :disabled="controlsDisabled || !dirtyFields.length || !!validationError" @click="save">
         {{ saving ? '保存中…' : '保存配置' }}
@@ -170,9 +180,10 @@ import { usageApi } from '@/services/javaApi';
 import SettingsCard from './SettingsCard.vue';
 import SettingsRow from './SettingsRow.vue';
 import ReNumberInput from '@repo/ui/re-input-number';
-import { ReAlert, ReOption } from '@repo/ui/re-kit';
+import { ReAlert } from '@repo/ui/re-kit';
 import ReButton from '@repo/ui/re-button';
 import ReSegmented from '@repo/ui/re-segmented';
+import ReSelect from '@repo/ui/re-select';
 import { QuestionFilled } from '@element-plus/icons-vue';
 
 interface SettingSchema {
@@ -219,6 +230,25 @@ const schema = reactive<SettingSchema[]>([
 
 const loading = ref(true);
 const loadFailed = ref(false);
+const slowLoading = ref(false);
+const slowSeconds = ref(0);
+let slowTimer: ReturnType<typeof setInterval> | null = null;
+function startSlowWatch() {
+  stopSlowWatch();
+  slowLoading.value = false;
+  slowSeconds.value = 0;
+  const startedAt = Date.now();
+  slowTimer = setInterval(() => {
+    const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+    slowSeconds.value = elapsed;
+    slowLoading.value = elapsed >= 10;
+  }, 1000);
+}
+function stopSlowWatch() {
+  if (slowTimer) { clearInterval(slowTimer); slowTimer = null; }
+  slowLoading.value = false;
+  slowSeconds.value = 0;
+}
 const parsersLoadFailed = ref(false);
 const parsersLoaded = ref(false);
 const baselineSnapshot = ref<Record<string, any>>({});
@@ -245,6 +275,10 @@ const dirtyFields = computed(() => schema
 
 function riskFor(field: string): 'high' | 'medium' | undefined {
   if (['enable_usage_analysis', 'enable_usage_recorder', 'usage_timewheel_enabled'].includes(field)) return 'medium';
+  if (field === 'usage_sync_providers') return 'medium';
+  if (field === 'usage_currency') return 'medium';
+  if (field === 'credit_refresh_interval' || field === 'usage_report_interval') return 'medium';
+  if (field === 'usage_rate_usd' || field === 'usage_rate_eur') return 'medium';
   return undefined;
 }
 
@@ -252,6 +286,11 @@ function riskTipFor(field: string): string {
   if (field === 'enable_usage_analysis') return '关闭后停止定时同步与聚合，已记录数据仍保留，后续可重新开启。';
   if (field === 'enable_usage_recorder') return '关闭期间的调用不会写入用量明细，之后无法补记。';
   if (field === 'usage_timewheel_enabled') return '调度方式变更在保存后下一轮生效，请留意同步是否按新方式运行。';
+  if (field === 'usage_sync_providers') return '收窄白名单后未选中的数据源将不再采集用量；留空 = 全部启用。';
+  if (field === 'usage_currency') return '切换货币会影响用量管理页全部费用显示口径；开启自动换算时按汇率换算金额。';
+  if (field === 'credit_refresh_interval') return '间隔越小余额刷新越频繁（最小 60 秒），频繁刷新可能增加上游接口压力。';
+  if (field === 'usage_report_interval') return '间隔越小聚合越频繁（最小 60 秒），会影响数据库负载。';
+  if (field === 'usage_rate_usd' || field === 'usage_rate_eur') return '汇率会影响换算后金额的显示值，保存前请确认数值正确。';
   return '';
 }
 
@@ -446,8 +485,13 @@ const validationError = computed(() => {
 });
 
 function validateProviders() {
-  // 白名单选择由 el-select 约束为已注册项；保留入口供后续服务端值校验扩展。
+  // 白名单选择由 ReSelect 约束为已注册项；保留入口供后续服务端值校验扩展。
 }
+
+const providerOptions = computed(() => usageParsers.value.map((p) => ({
+  label: parserLabelWithState(p),
+  value: p.name,
+})));
 
 async function loadParsers(retry = false) {
   if (retry) parsersLoadFailed.value = false;
@@ -493,6 +537,7 @@ function restoreBaseline() {
 async function load(retry = false) {
   loading.value = true;
   loadFailed.value = false;
+  startSlowWatch();
   try {
     const res = await usageApi.config();
     const list = res?.data || res;
@@ -510,6 +555,7 @@ async function load(retry = false) {
     return false;
   } finally {
     loading.value = false;
+    stopSlowWatch();
   }
 }
 
@@ -594,6 +640,17 @@ function closeEventSource() {
 
 async function handleSyncAll() {
   if (syncAllProgress.running) return;
+  try {
+    await message.confirm(
+      '将重新聚合全部历史用量到日汇总表，耗时取决于数据量；已聚合的汇总会被覆盖重算，明细不受影响。继续吗？',
+      '立即全量同步',
+      '开始同步',
+      '取消',
+      'warning',
+    );
+  } catch {
+    return;
+  }
   syncAllLoading.value = true;
   try {
     await usageApi.syncAll();
@@ -683,12 +740,14 @@ function beforeUnload(event: BeforeUnloadEvent) {
 }
 
 onBeforeUnmount(() => {
+  stopSlowWatch();
   closeEventSource();
   window.removeEventListener('beforeunload', beforeUnload);
 });
 </script>
 
 <style scoped>
+.usage-config { padding-bottom: 72px; }
 .usage-intro { margin-bottom: 18px; }
 /* 白名单读取失败/为空时的兜底说明。静默留空会被误解成「没装任何工具」，
    而真实原因往往是接口失败，用户无从下手。 */
@@ -699,6 +758,7 @@ onBeforeUnmount(() => {
 }
 
 .sync-wrap { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.sync-desc { font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
 .sync-actions { display: flex; gap: 12px; }
 .sync-outcome { font-size: 12px; color: var(--el-text-color-secondary); }
 
@@ -712,6 +772,8 @@ onBeforeUnmount(() => {
 .field-error { margin-top: 6px; font-size: 12px; line-height: 1.6; color: var(--el-color-danger); }
 
 .usage-load-error :deep(.el-alert__title) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.usage-load-slow { margin-bottom: 18px; }
+.usage-load-slow :deep(.el-alert__title) { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .actions-bar {
   position: sticky; bottom: 0; z-index: 3;
   display: flex; align-items: center; justify-content: flex-end; gap: 10px;

@@ -7,7 +7,7 @@
  * 不在这里发请求。</p>
  */
 import { computed, ref, watch } from "vue";
-import ReIcon from "../ReIcon";
+import ReLayoutStrokeIcon from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
 import type { ReLayoutTreeNode } from "./types";
 
 defineOptions({ name: "ReLayoutTree", inheritAttrs: false });
@@ -30,6 +30,8 @@ const props = withDefaults(
     showGuides?: boolean;
     /** 搜索关键字（只保留命中节点及其祖先，命中路径自动展开） */
     keyword?: string;
+    /** 是否折叠长路径（多段路径中间折成 …，悬停展开全名），Winc 同口径，默认开 */
+    foldLongLabels?: boolean;
   }>(),
   {
     nodes: () => [],
@@ -40,6 +42,7 @@ const props = withDefaults(
     currentFileId: "",
     showGuides: true,
     keyword: "",
+    foldLongLabels: true,
   },
 );
 
@@ -193,48 +196,48 @@ const rootEl = ref<HTMLElement | null>(null);
 /* ---------- 图标与配色 ---------- */
 
 const icons: Record<string, string> = {
-  java: "Coffee",
-  xml: "Files",
-  md: "Document",
-  json: "DataAnalysis",
-  yml: "Setting",
-  toml: "Setting",
-  properties: "Tickets",
-  package: "CollectionTag",
-  npm: "CollectionTag",
-  rust: "Tools",
-  go: "Connection",
-  python: "Document",
-  code: "Document",
-  js: "Document",
-  ts: "Document",
-  react: "Document",
-  kotlin: "Document",
-  swift: "Document",
-  c: "Document",
-  cpp: "Document",
-  csharp: "Document",
-  ruby: "Document",
-  dart: "Document",
-  shell: "Monitor",
-  docker: "ShoppingCartFull",
-  git: "Share",
-  lock: "Lock",
-  license: "Medal",
-  info: "InfoFilled",
-  key: "Key",
-  table: "Grid",
-  database: "Coin",
-  image: "Picture",
-  audio: "Headset",
-  video: "VideoCamera",
-  font: "Document",
-  archive: "Box",
-  binary: "Document",
-  data: "Tickets",
-  text: "Document",
-  tex: "Document",
-  file: "Document",
+  java: "java",
+  xml: "xml",
+  md: "md",
+  json: "json",
+  yml: "yml",
+  toml: "toml",
+  properties: "properties",
+  package: "package",
+  npm: "npm",
+  rust: "rust",
+  go: "go",
+  python: "python",
+  code: "code",
+  js: "js",
+  ts: "ts",
+  react: "react",
+  kotlin: "kotlin",
+  swift: "swift",
+  c: "c",
+  cpp: "cpp",
+  csharp: "csharp",
+  ruby: "ruby",
+  dart: "dart",
+  shell: "shell",
+  docker: "docker",
+  git: "git",
+  lock: "lock",
+  license: "license",
+  info: "info",
+  key: "key",
+  table: "table",
+  database: "database",
+  image: "image",
+  audio: "audio",
+  video: "video",
+  font: "font",
+  archive: "archive",
+  binary: "binary",
+  data: "data",
+  text: "text",
+  tex: "tex",
+  file: "file",
 };
 
 /** 按文件名认类型（Winc file_kind 口径：先整名，再扩展名） */
@@ -256,7 +259,7 @@ function kindOf(node: ReLayoutTreeNode): string {
   if (stem.startsWith("license") || stem.startsWith("licence") || stem === "copying") return "license";
   if (stem.startsWith("readme")) return "info";
 
-  const ext = name.startsWith(".") && !name.slice(1).includes(".") ? name.slice(1) : (name.rsplit?.(".")[1] ?? name.split(".").pop() ?? name);
+  const ext = name.startsWith(".") && !name.slice(1).includes(".") ? name.slice(1) : (name.split(".").pop() ?? name);
   const byExt: Record<string, string> = {
     java: "java", xml: "xml", xsd: "xml", xsl: "xml", xslt: "xml", plist: "xml", props: "xml", targets: "xml", xib: "xml", storyboard: "xml", wsdl: "xml", xaml: "xml", axaml: "xml", rss: "xml", atom: "xml", kml: "xml", gpx: "xml",
     md: "md", markdown: "md", mdx: "md", qmd: "md",
@@ -301,8 +304,18 @@ function kindOf(node: ReLayoutTreeNode): string {
 }
 
 function iconOf(node: ReLayoutTreeNode, open: boolean): string {
-  if (node.kind === "root" || node.kind === "folder") return open ? "FolderOpened" : "Folder";
-  return icons[kindOf(node)] ?? "Document";
+  if (node.kind === "root" || node.kind === "folder") return open ? "folder-open" : "folder";
+  return icons[kindOf(node)] ?? "file";
+}
+
+/** 长路径折叠：多段路径（a / b / c）中间段收成 …，保留首段与末段；单段原样 */
+function displayLabel(node: ReLayoutTreeNode): string {
+  if (!props.foldLongLabels) return node.label;
+  const trimmed = node.label.trim();
+  if (!trimmed.includes(" / ")) return node.label;
+  const parts = trimmed.split(/\s*\/\s*/).filter(Boolean);
+  if (parts.length <= 2) return node.label;
+  return `${parts[0]} / … / ${parts[parts.length - 1]}`;
 }
 </script>
 
@@ -351,20 +364,21 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
         :style="{ left: `${6 + row.depth * indent + 4}px` }"
         aria-hidden="true"
       >
-        <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="10" />
+        <ReLayoutStrokeIcon v-if="row.hasChildren" :name="row.isOpen ? 'chevron-down' : 'chevron-right'" :size="8" />
       </span>
       <span
         class="re-layout-tree__icon-wrap"
         :style="{ left: `${6 + row.depth * indent + 14}px` }"
       >
-        <ReIcon
+        <ReLayoutStrokeIcon
           :name="iconOf(row.node, row.isOpen)"
-          :size="row.hasChildren ? 15 : 12"
+          :width="row.hasChildren ? 15 : 12"
+          :height="row.hasChildren ? 12 : 15"
           class="re-layout-tree__icon"
           :class="`is-${kindOf(row.node)}`"
         />
       </span>
-      <span class="re-layout-tree__label" :class="[{ 'is-folder-label': row.hasChildren }, row.node.status ? `is-git-${row.node.status.toLowerCase()}` : '']" :title="row.node.label">{{ row.node.label }}</span>
+      <span class="re-layout-tree__label" :class="[{ 'is-folder-label': row.hasChildren }, row.node.status ? `is-git-${row.node.status.toLowerCase()}` : '']" :title="row.node.label"><template v-if="displayLabel(row.node) !== row.node.label"><span class="re-layout-tree__label-folded">{{ displayLabel(row.node) }}</span><span class="re-layout-tree__label-full">{{ row.node.label }}</span></template><template v-else>{{ row.node.label }}</template></span>
       <span class="re-layout-tree__actions" @click.stop>
         <slot name="actions" :node="row.node" :active="row.node.id === modelValue" :toggle="() => toggle(row.node)" />
       </span>
@@ -588,6 +602,21 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   text-overflow: ellipsis;
   white-space: nowrap;
   line-height: 20px;
+}
+
+/* 长路径折叠：常态显示首段…末段，悬停展开全名 */
+.re-layout-tree__label-full {
+  display: none;
+}
+
+.re-layout-tree__row:hover .re-layout-tree__label-full,
+.re-layout-tree__row:focus-within .re-layout-tree__label-full {
+  display: inline;
+}
+
+.re-layout-tree__row:hover .re-layout-tree__label-folded,
+.re-layout-tree__row:focus-within .re-layout-tree__label-folded {
+  display: none;
 }
 
 .re-layout-tree__label.is-git-m {

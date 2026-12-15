@@ -10,6 +10,13 @@
       >
         <template #prefix><el-icon><Search /></el-icon></template>
       </el-input>
+      <el-select v-model="statusFilter" aria-label="按状态筛选" style="width: 136px" @change="currentPage = 1">
+        <ReOption label="全部状态" value="all" />
+        <ReOption label="启用" value="enabled" />
+        <ReOption label="停用" value="disabled" />
+        <ReOption label="即将到期" value="soon" />
+        <ReOption label="已到期" value="expired" />
+      </el-select>
       <ReButton type="primary" @click="openCreateDialog">
         <el-icon><Plus /></el-icon> 新增AppKey
       </ReButton>
@@ -64,7 +71,7 @@
            此前用的是 appName / appKey / status / createTime，后端不认这 4 个名字，
            导致列表整列空白、编辑保存把名称写空。 -->
       <template #col-key="{ row }">
-        <span class="key-text">{{ row.key }}</span>
+        <span class="key-text" :title="row.providerName || row.provider || ''">{{ shortKeyOf(row.key) }}</span>
         <ReButton link type="primary" @click="copyKey(row.key)">复制</ReButton>
       </template>
       <template #col-provider="{ row }">
@@ -124,14 +131,80 @@
           <el-input v-model="form.key" :placeholder="isEdit ? '留空则不修改密钥' : '留空由服务端签发'" show-password />
         </ReFormItem>
         <ReFormItem label="提供商" prop="provider">
-          <el-select v-model="form.provider" placeholder="请选择提供商" style="width: 100%">
-            <ReOption label="OpenAI" value="openai" />
-            <ReOption label="Anthropic" value="anthropic" />
-            <ReOption label="DeepSeek" value="deepseek" />
-            <ReOption label="Qwen" value="qwen" />
-            <ReOption label="Ollama" value="ollama" />
-            <ReOption label="自定义" value="custom" />
+          <el-select v-model="form.provider" :loading="providersLoading" placeholder="请选择提供商" style="width: 100%">
+            <ReOption v-for="p in providerOptions" :key="p.value" :label="p.label" :value="p.value" />
           </el-select>
+        </ReFormItem>
+        <ReFormItem label="所属分组">
+          <el-select
+            v-model="form.groupId"
+            clearable
+            filterable
+            :loading="groupsLoading"
+            placeholder="选择分组（留空＝未分组）"
+            style="width: 100%"
+          >
+            <ReOption v-for="g in groupOptions" :key="g.id" :label="g.name" :value="g.id" />
+          </el-select>
+          <span class="svc-form__hint">可用模型 = 分组清单 ∩ 本 Key 的限定模型</span>
+        </ReFormItem>
+        <ReFormItem label="限定模型">
+          <el-select
+            v-model="form.models"
+            multiple
+            filterable
+            collapse-tags
+            collapse-tags-tooltip
+            :loading="modelsLoading"
+            placeholder="留空＝随分组"
+            style="width: 100%"
+          >
+            <el-option-group v-for="g in modelGroups" :key="g.key" :label="g.label">
+              <ReOption v-for="code in g.models" :key="code" :label="code" :value="code" />
+            </el-option-group>
+          </el-select>
+        </ReFormItem>
+        <ReFormItem label="配额方式">
+          <div class="appkey-seg" role="group" aria-label="配额方式">
+            <button
+              v-for="q in QUOTAS"
+              :key="q.v"
+              type="button"
+              class="appkey-seg__btn"
+              :class="{ 'is-active': form.quotaType === q.v }"
+              :aria-pressed="form.quotaType === q.v"
+              @click="form.quotaType = q.v"
+            >{{ q.t }}</button>
+          </div>
+        </ReFormItem>
+        <ReFormItem v-if="form.quotaType === 'time'" label="到期时间" required>
+          <el-date-picker
+            v-model="form.expireTime"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="选择到期时间"
+            style="width: 100%"
+          />
+        </ReFormItem>
+        <ReFormItem v-if="form.quotaType === 'count'" label="可用次数" required>
+          <el-input-number v-model="form.maxUse" :min="1" :step="100" style="width: 100%" />
+          <span class="svc-form__hint">累计调用（含失败）用尽即失效</span>
+        </ReFormItem>
+        <ReFormItem v-if="form.quotaType === 'balance'" label="Token 总量" required>
+          <el-input-number v-model="form.maxTokens" :min="1" :step="100000" style="width: 100%" />
+          <span class="svc-form__hint">余额 = 总量 − 已耗 Token，用尽即失效</span>
+        </ReFormItem>
+        <ReFormItem label="IP 白名单">
+          <el-input
+            v-model="form.ipWhitelist"
+            clearable
+            placeholder="留空 = 不限制；多个用英文逗号分隔"
+          />
+          <span class="svc-form__hint">取不到客户端 IP 时不判定，避免误挡代理后的请求</span>
+        </ReFormItem>
+        <ReFormItem label="允许透支">
+          <el-switch v-model="form.overdraftEnabled" />
+          <span class="svc-form__hint">关闭时余额为负会被 402 拦下；开启后余额可继续走负</span>
         </ReFormItem>
         <ReFormItem label="状态">
           <el-switch v-model="form.enabled" />
@@ -199,7 +272,8 @@ import { ElMessageBox } from 'element-plus';
 import { Search, Plus, Refresh, Edit, Delete, Money, RefreshRight } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
-import { appKeyApi, topupApi } from '@/services/javaApi';
+import { appKeyApi, groupApi, topupApi } from '@/services/javaApi';
+import { adminApi } from '@/framework/context';
 import ReDialog from '@repo/ui/re-dialog';
 import RePage from '@/components/ui/RePage.vue';
 import ReButton from '@repo/ui/re-button';
@@ -334,8 +408,66 @@ const logsLoading = ref(false);
 const topupLogs = ref<any[]>([]);
 const currentAppKey = ref({ name: '', id: '' });
 
-const defaultForm = () => ({ id: '', name: '', key: '', provider: '', enabled: true, remark: '' });
+const defaultForm = () => ({
+  id: '', name: '', key: '', provider: '', enabled: true, remark: '',
+  groupId: null as number | null,
+  models: [] as string[],
+  quotaType: 'time',
+  expireTime: '',
+  maxUse: 1000,
+  maxTokens: 1000000,
+  ipWhitelist: '',
+  overdraftEnabled: false,
+});
 const form = ref(defaultForm());
+const statusFilter = ref('all');
+const QUOTAS = [
+  { v: 'time', t: '按时间' },
+  { v: 'count', t: '按次数' },
+  { v: 'balance', t: '按余额' },
+] as const;
+const groupOptions = ref<Array<{ id: number; name: string }>>([]);
+const groupsLoading = ref(false);
+const modelGroups = ref<Array<{ key: string; label: string; models: string[] }>>([]);
+const modelsLoading = ref(false);
+const providerOptions = ref<Array<{ label: string; value: string }>>([]);
+const providersLoading = ref(false);
+
+/** Key 只露尾部 8 位：与服务台账同一口径，明文只走复制动作 */
+function shortKeyOf(t: string): string {
+  const s = t || '';
+  return s.length <= 12 ? s : '…' + s.slice(-8);
+}
+
+/** 状态只做展示筛选：停用 > 到期 > 即将到期 > 启用 */
+function keyStateOf(item: any): string {
+  if (!item?.enabled) return 'disabled';
+  const exp = item?.expireTime ? new Date(String(item.expireTime).replace(' ', 'T')).getTime() : NaN;
+  if (!isFinite(exp)) return 'enabled';
+  const left = exp - Date.now();
+  if (left <= 0) return 'expired';
+  if (left <= 7 * 86400000) return 'soon';
+  return 'enabled';
+}
+
+/** 配额方式只做前端表单分组，提交时只带当前方式那一项、其余显式 null */
+function quotaOf(item: any): string {
+  if (item?.expireTime) return 'time';
+  if (item?.maxUse != null && Number(item.maxUse) > 0) return 'count';
+  if (item?.maxTokens != null && Number(item.maxTokens) > 0) return 'balance';
+  return 'time';
+}
+
+function splitModelsOf(raw: unknown): string[] {
+  if (raw == null || raw === '') return [];
+  const parts = Array.isArray(raw) ? raw.map(String) : String(raw).split(',');
+  const seen: string[] = [];
+  for (const p of parts) {
+    const v = p.trim();
+    if (v && !seen.includes(v)) seen.push(v);
+  }
+  return seen;
+}
 const rules = {
   name: [{ required: true, message: '请输入应用名称', trigger: 'blur' }],
   provider: [{ required: true, message: '请选择提供商', trigger: 'change' }],
@@ -351,6 +483,9 @@ const filteredData = computed(() => {
   let result = dataList.value;
   if (searchKeyword.value) {
     result = result.filter((item) => item.name?.includes(searchKeyword.value));
+  }
+  if (statusFilter.value !== 'all') {
+    result = result.filter((item) => keyStateOf(item) === statusFilter.value);
   }
   return result;
 });
@@ -395,10 +530,68 @@ const copyKey = (key: string) => {
   message.success('已复制到剪贴板');
 };
 
+/** 分组、模型与提供商候选与服务端同源：分组走 /v2/groups，模型与提供商走 /api/providers */
+async function loadFormOptions() {
+  groupsLoading.value = true;
+  try {
+    const res: any = await groupApi.list();
+    groupOptions.value = unwrapList(res)
+      .map((g: any) => ({
+        id: Number(g.groupId ?? g.id),
+        name: String(g.groupName ?? g.name ?? `分组 ${g.groupId ?? g.id}`),
+      }))
+      .filter((g: any) => isFinite(g.id));
+  } catch {
+    if (!groupOptions.value.length) groupOptions.value = [];
+  } finally {
+    groupsLoading.value = false;
+  }
+
+  modelsLoading.value = true;
+  providersLoading.value = true;
+  try {
+    const body: any = await adminApi.get('/api/providers');
+    const list = Array.isArray(body) ? body : (body?.data || []);
+    const groups: Array<{ key: string; label: string; models: string[] }> = [];
+    const providers: Array<{ label: string; value: string }> = [];
+    const seen = new Set<string>();
+    for (const p of list) {
+      const arr = Array.isArray(p?.models) ? p.models : [];
+      const codes: string[] = [];
+      for (const m of arr) {
+        if (!m) continue;
+        const code = String(m.model || m.modelName || m.name || '').trim();
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        codes.push(code);
+      }
+      const label = String(p.name || p.provider || p.platform || '未命名供应商');
+      const value = String(p.platform || p.provider || p.provider_id || p.id || label);
+      if (value && !providers.some((x) => x.value === value)) providers.push({ label, value });
+      if (codes.length) {
+        groups.push({
+          key: String(p.provider_id || p.id || p.platform || groups.length),
+          label,
+          models: codes,
+        });
+      }
+    }
+    modelGroups.value = groups;
+    providerOptions.value = providers;
+  } catch {
+    if (!modelGroups.value.length) modelGroups.value = [];
+    if (!providerOptions.value.length) providerOptions.value = [];
+  } finally {
+    modelsLoading.value = false;
+    providersLoading.value = false;
+  }
+}
+
 const openCreateDialog = () => {
   isEdit.value = false;
   editingRow.value = null;
   form.value = defaultForm();
+  loadFormOptions();
   dialogVisible.value = true;
 };
 
@@ -412,7 +605,16 @@ const openEditDialog = (row: any) => {
     provider: row.provider ?? '',
     enabled: row.enabled !== false,
     remark: row.remark ?? '',
+    groupId: row.groupId ?? null,
+    models: splitModelsOf(row.model),
+    quotaType: quotaOf(row),
+    expireTime: row.expireTime ? String(row.expireTime).replace('T', ' ') : '',
+    maxUse: row.maxUse && Number(row.maxUse) > 0 ? Number(row.maxUse) : 1000,
+    maxTokens: row.maxTokens && Number(row.maxTokens) > 0 ? Number(row.maxTokens) : 1000000,
+    ipWhitelist: row.ipWhitelist ?? '',
+    overdraftEnabled: row.overdraftEnabled === true,
   };
+  loadFormOptions();
   dialogVisible.value = true;
 };
 
@@ -430,6 +632,13 @@ const buildPayload = () => {
     provider: f.provider || null,
     enabled: !!f.enabled,
     remark: f.remark || null,
+    groupId: f.groupId ?? null,
+    model: (f.models || []).join(','),
+    expireTime: f.quotaType === 'time' ? (f.expireTime || null) : null,
+    maxUse: f.quotaType === 'count' ? Number(f.maxUse) : null,
+    maxTokens: f.quotaType === 'balance' ? Number(f.maxTokens) : null,
+    ipWhitelist: f.ipWhitelist && String(f.ipWhitelist).trim() ? String(f.ipWhitelist).trim() : null,
+    overdraftEnabled: !!f.overdraftEnabled,
   };
   // 密钥留空 = 不修改（后端同样只在非空时才写 key/secret）
   if (f.key && f.key.trim()) payload.key = f.key.trim();
@@ -440,21 +649,15 @@ const submitForm = async () => {
   if (!formRef.value) return;
   await formRef.value.validate(async (valid: boolean) => {
     if (!valid) return;
+    const f = form.value;
+    if (f.quotaType === 'time' && !f.expireTime) { message.warning('请选择到期时间'); return; }
+    if (f.quotaType === 'count' && !(Number(f.maxUse) > 0)) { message.warning('请填写大于 0 的可用次数'); return; }
+    if (f.quotaType === 'balance' && !(Number(f.maxTokens) > 0)) { message.warning('请填写大于 0 的 Token 总量'); return; }
     submitting.value = true;
     try {
       if (isEdit.value) {
-        const src: any = editingRow.value || {};
-        await appKeyApi.update(form.value.id, {
-          ...buildPayload(),
-          // 非本弹窗负责的字段：原样带回，避免被「全量覆盖」写成 null
-          groupId: src.groupId ?? null,
-          model: src.model ?? null,
-          maxUse: src.maxUse ?? null,
-          maxTokens: src.maxTokens ?? null,
-          ipWhitelist: src.ipWhitelist ?? null,
-          expireTime: src.expireTime ?? null,
-          overdraftEnabled: src.overdraftEnabled ?? false,
-        });
+        // 表单字段已与服务端全量覆盖口径对齐；密钥留空不写，见 buildPayload
+        await appKeyApi.update(form.value.id, buildPayload());
         message.success('更新成功');
       } else {
         await appKeyApi.create(buildPayload());
@@ -666,4 +869,14 @@ onMounted(() => loadData());
 .live-tokens { font-variant-numeric: tabular-nums; }
 .live-idle { color: var(--text-tertiary); font-size: 12px; }
 /* 注：原 .pagination-wrapper（页面自写 el-pagination 的容器）已随分页收口到 ReTable 内部而移除。 */
+
+/* 配额方式分段：与服务台账同一形态，二态以上用分段而非三个单选 */
+.appkey-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--bg-fill, var(--el-fill-color-light)); }
+.appkey-seg__btn {
+  border: 0; border-radius: 999px; padding: 4px 14px; cursor: pointer;
+  background: transparent; color: var(--text-secondary, var(--el-text-color-secondary));
+  font-size: 13px; line-height: 1.4;
+}
+.appkey-seg__btn.is-active { background: var(--el-color-primary); color: var(--el-color-white, #fff); }
+.svc-form__hint { display: block; margin-top: 4px; font-size: 12px; color: var(--text-tertiary, var(--el-text-color-secondary)); }
 </style>

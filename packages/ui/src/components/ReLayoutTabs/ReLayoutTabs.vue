@@ -7,10 +7,11 @@
  * 关闭类命令在本组件内直接结算成 {@code close} / {@code close-many} 事件，
  * 其余命令原样抛出 {@code command} 交宿主处理。</p>
  */
-import { computed, ref } from "vue";
+import { computed, onMounted, onUpdated, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReContextMenu from "../ReContextMenu";
 import type { ReContextMenuItem } from "../ReContextMenu";
+import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
 import type { ReLayoutTab } from "../ReLayout/types";
 
 defineOptions({ name: "ReLayoutTabs", inheritAttrs: false });
@@ -27,8 +28,10 @@ const props = withDefaults(
     menu?: boolean;
     /** 业务自定义菜单项（追加在默认项之后） */
     extraMenu?: ReContextMenuItem[];
+    /** 是否按文本贴合宽度（Winc tab_label_width：80–180 钳制）；关闭恢复固定 80–180 */
+    fitWidth?: boolean;
   }>(),
-  { tabs: () => [], modelValue: "", addable: true, menu: true, extraMenu: () => [] },
+  { tabs: () => [], modelValue: "", addable: true, menu: true, extraMenu: () => [], fitWidth: true },
 );
 
 const emit = defineEmits<{
@@ -37,6 +40,7 @@ const emit = defineEmits<{
   (e: "close-many", ids: string[]): void;
   (e: "add"): void;
   (e: "command", payload: { command: string; tabId: string }): void;
+  (e: "menu-command", payload: { command: string; tabId: string }): void;
 }>();
 
 const activeId = computed(() => props.modelValue || props.tabs[0]?.id || "");
@@ -45,7 +49,66 @@ function select(id: string): void {
   if (id !== activeId.value) emit("update:modelValue", id);
 }
 
+/* ---------- 同名页签的目录后缀（Winc tab_folder 口径） ---------- */
+
+const nameCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const tab of props.tabs) counts.set(tab.label, (counts.get(tab.label) ?? 0) + 1);
+  return counts;
+});
+
+/** 同名时取 path 的上级目录段（src/main/java），无 path 不显示 */
+function folderSuffix(tab: ReLayoutTab): string {
+  if (!tab.path || (nameCounts.value.get(tab.label) ?? 0) <= 1) return "";
+  const parts = tab.path.replace(/\\/g, "/").split("/").filter(Boolean);
+  if (parts.length <= 1) return "";
+  parts.pop();
+  return parts.join("/");
+}
+
+/* ---------- 关闭后宽度锁定（Winc TabBar::width_lock） ---------- */
+
+const scrollEl = ref<HTMLElement | null>(null);
+const scrollState = ref({ left: 0, max: 0 });
+
+function onTabScroll(): void {
+  const el = scrollEl.value;
+  if (!el) return;
+  scrollState.value = { left: el.scrollLeft, max: Math.max(0, el.scrollWidth - el.clientWidth) };
+}
+const widthLocks = ref(new Map<string, number>());
+const tabWidths = ref(new Map<string, number>());
+
+function measureLockedWidths(): void {
+  if (!scrollEl.value) return;
+  let changed = false;
+  const next = new Map(tabWidths.value);
+  scrollEl.value.querySelectorAll<HTMLElement>("[data-tab-id]").forEach((el) => {
+    const id = el.dataset.tabId;
+    if (!id) return;
+    const w = el.offsetWidth;
+    if (next.get(id) !== w) {
+      next.set(id, w);
+      changed = true;
+    }
+  });
+  if (changed) tabWidths.value = next;
+}
+
+onMounted(measureLockedWidths);
+onUpdated(measureLockedWidths);
+
 function closeTab(id: string): void {
+  const index = props.tabs.findIndex((tab) => tab.id === id);
+  const nextId = props.tabs[index + 1]?.id ?? props.tabs[index - 1]?.id;
+  if (nextId) {
+    const w = tabWidths.value.get(id);
+    if (w) {
+      const locks = new Map(widthLocks.value);
+      locks.set(nextId, w);
+      widthLocks.value = locks;
+    }
+  }
   emit("close", id);
 }
 
@@ -128,18 +191,21 @@ function onMenuCommand(command: string): void {
     default:
       emit("command", { command, tabId: tab.id });
   }
+  emit("menu-command", { command, tabId: tab.id });
 }
 </script>
 
 <template>
   <div v-bind="$attrs" class="re-layout-tabs" role="tablist" aria-label="工作区页签">
-    <div class="re-layout-tabs__scroll">
+    <div ref="scrollEl" class="re-layout-tabs__scroll" :class="{ 'is-fade-left': scrollState.left > 0, 'is-fade-right': scrollState.left < scrollState.max }" @scroll="onTabScroll">
       <button
         v-for="tab in tabs"
         :key="tab.id"
         type="button"
         class="re-layout-tabs__tab"
-        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty }"
+        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty, 'is-preview': tab.preview }"
+        :data-tab-id="tab.id"
+        :style="fitWidth ? { width: `${widthLocks.get(tab.id) ?? ''}` } : undefined"
         role="tab"
         :aria-selected="tab.id === activeId"
         :title="tab.label"
@@ -147,8 +213,10 @@ function onMenuCommand(command: string): void {
         @mousedown.middle.prevent="tab.closable !== false ? closeTab(tab.id) : undefined"
         @contextmenu="openMenu($event, tab)"
       >
-        <ReIcon v-if="tab.icon" :name="tab.icon" :size="13" class="re-layout-tabs__icon" />
+        <ReLayoutStrokeIcon v-if="tab.icon && STROKE_ICON_NAMES.has(tab.icon)" :name="tab.icon" :width="12" :height="15" class="re-layout-tabs__icon" />
+        <ReIcon v-else-if="tab.icon" :name="tab.icon" :size="13" class="re-layout-tabs__icon" />
         <span class="re-layout-tabs__label">{{ tab.label }}</span>
+        <span v-if="folderSuffix(tab)" class="re-layout-tabs__folder" :title="tab.path">{{ folderSuffix(tab) }}</span>
         <span class="re-layout-tabs__dirty" aria-hidden="true" />
         <span
           v-if="tab.closable !== false"
@@ -159,13 +227,13 @@ function onMenuCommand(command: string): void {
           aria-label="关闭"
           @click.stop="closeTab(tab.id)"
         >
-          <ReIcon name="Close" :size="11" />
+          <ReLayoutStrokeIcon name="close" :size="11" />
         </span>
       </button>
     </div>
 
     <button v-if="addable" type="button" class="re-layout-tabs__add" title="新建页签" aria-label="新建页签" @click="emit('add')">
-      <ReIcon name="Plus" :size="13" />
+      <ReLayoutStrokeIcon name="plus" :size="13" />
     </button>
     <div class="re-layout-tabs__spacer" />
     <slot name="actions" />
@@ -184,6 +252,7 @@ function onMenuCommand(command: string): void {
 
 <style scoped>
 .re-layout-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   box-sizing: border-box;
@@ -197,6 +266,7 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__scroll {
+  position: relative;
   display: flex;
   align-items: center;
   flex: 0 1 auto;
@@ -205,6 +275,19 @@ function onMenuCommand(command: string): void {
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  /* 默认先给容器兜底渐隐，由类控制强度（Winc TAB_FADE=24 线性） */
+  --tab-fade-left: 0;
+  --tab-fade-right: 0;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, currentColor calc(var(--tab-fade-left) * 1px), currentColor calc(100% - var(--tab-fade-right) * 1px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, currentColor calc(var(--tab-fade-left) * 1px), currentColor calc(100% - var(--tab-fade-right) * 1px), transparent 100%);
+}
+
+.re-layout-tabs__scroll.is-fade-left {
+  --tab-fade-left: 24;
+}
+
+.re-layout-tabs__scroll.is-fade-right {
+  --tab-fade-right: 24;
 }
 
 .re-layout-tabs__scroll::-webkit-scrollbar {
@@ -252,6 +335,20 @@ function onMenuCommand(command: string): void {
 
 .re-layout-tabs__label {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.re-layout-tabs__tab.is-preview .re-layout-tabs__label {
+  font-style: italic;
+}
+
+.re-layout-tabs__folder {
+  flex: none;
+  margin-left: 6px;
+  overflow: hidden;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

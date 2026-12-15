@@ -70,8 +70,34 @@ export function rasterStyle(
 }
 
 /**
- * 天地图 style（vec_w 路网 + cva_w 注记叠加层）。
- * tk 必须由宿主注入（tiandituKey prop），缺失时返回 null 由组件走错误态，不拼假 URL。
+ * 天地图后端代理 style（vec + cva 双层，瓦片经服务端按张代理）。
+ *
+ * 生产口径：tk 只存在于服务端配置（geo.tianditu-token），前端只请求
+ * `{proxyBase}/v1/geo/tile-proxy/tianditu_vec/{z}/{x}/{y}`，URL 里不含 tk。
+ * proxyBase 缺省 `/geo/api`（geo 服务 context-path）；宿主可经 tiandituProxyBase 覆盖。
+ * 本函数生成的瓦片 URL 不再拼 tk；`tiandituKey` prop 仅供本地测试直连覆盖（见 buildTiandituStyle）。
+ */
+export function buildTiandituProxyStyle(proxyBase: string): Record<string, unknown> {
+  const base = proxyBase.replace(/\/+$/, "");
+  const vecTiles = [`${base}/v1/geo/tile-proxy/tianditu_vec/{z}/{x}/{y}`];
+  const cvaTiles = [`${base}/v1/geo/tile-proxy/tianditu_cva/{z}/{x}/{y}`];
+  return {
+    version: 8,
+    sources: {
+      "tianditu-vec": { type: "raster", tiles: vecTiles, tileSize: 256, attribution: "© 天地图 tianditu.gov.cn（后端代理）" },
+      "tianditu-cva": { type: "raster", tiles: cvaTiles, tileSize: 256 },
+    },
+    layers: [
+      { id: "tianditu-vec", type: "raster", source: "tianditu-vec" },
+      { id: "tianditu-cva", type: "raster", source: "tianditu-cva" },
+    ],
+  };
+}
+
+/**
+ * 天地图测试直连 style（vec_w 路网 + cva_w 注记叠加层）。
+ * 仅供本地测试：tk 经 tiandituKey prop 注入时拼进 URL；生产走后端代理（buildTiandituProxyStyle）。
+ * 未注入时由组件走后端代理，再降级到免 Key 路网（见 buildTiandituFallbackStyle）。
  */
 export function buildTiandituStyle(tk: string | undefined | null): Record<string, unknown> | null {
   const key = tk?.trim();
@@ -104,6 +130,19 @@ export function buildGaodeStyle(): Record<string, unknown> {
     "gaode",
     ["https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"],
     "© 高德地图 AutoNavi",
+  );
+}
+
+/**
+ * 天地图无 tk 降级 style：与天地图同为中文路网观感的免 Key 栅格（高德 webrd）。
+ * 用户已定口径：不提供密钥时统一走可直接加载的栅格端点，不拼假 tk、不空白。
+ * 注意与高德底图的坐标系差异：本降级仍按 GCJ02 网格投影标记（basemapCoordType 同 gaode）。
+ */
+export function buildTiandituFallbackStyle(): Record<string, unknown> {
+  return rasterStyle(
+    "gaode-fallback",
+    ["https://webrd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}"],
+    "© 高德地图 AutoNavi（天地图未配置 tk 时的回退底图）",
   );
 }
 

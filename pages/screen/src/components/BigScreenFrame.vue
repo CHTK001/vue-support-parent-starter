@@ -21,8 +21,10 @@ const props = withDefaults(
     height: number;
     /** 文档仍在异步拼装 */
     loading?: boolean;
+    /** 当前屏标题（用于 iframe 无障碍名称） */
+    title?: string;
   }>(),
-  { doc: null, loading: false },
+  { doc: null, loading: false, title: "可视化大屏舞台" },
 );
 
 const emit = defineEmits<{ (e: "loaded"): void }>();
@@ -38,6 +40,12 @@ watch(
 
 const stageStyle = computed(() => ({ aspectRatio: `${props.width} / ${props.height}` }));
 
+const hint = computed(() => {
+  if (props.loading || !props.doc) return "正在拼装大屏…";
+  if (!rendered.value) return "正在装载大屏…";
+  return "";
+});
+
 function onLoad(): void {
   rendered.value = true;
   emit("loaded");
@@ -49,13 +57,14 @@ function onLoad(): void {
     <iframe
       v-if="doc"
       class="bs-frame__stage"
-      title="可视化大屏舞台"
+      :title="`${title}舞台`"
+      sandbox="allow-scripts"
       :srcdoc="doc"
       @load="onLoad"
     />
-    <div v-if="loading || !doc || !rendered" class="bs-frame__veil">
+    <div v-if="loading || !doc || !rendered" class="bs-frame__veil" role="status" aria-live="polite">
       <span class="bs-frame__orbit" aria-hidden="true" />
-      <span class="bs-frame__hint">正在装载大屏…</span>
+      <span class="bs-frame__hint">{{ hint }}</span>
     </div>
   </div>
 </template>
@@ -66,11 +75,11 @@ function onLoad(): void {
   width: 100%;
   max-width: 100%;
   margin: 0 auto;
-  background: #070b14;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 12px;
+  background: var(--screen-bg);
+  border: 1px solid var(--screen-border);
+  border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.55);
+  box-shadow: var(--screen-shadow);
 }
 
 .bs-frame__stage {
@@ -78,7 +87,7 @@ function onLoad(): void {
   width: 100%;
   height: 100%;
   border: 0;
-  background: #070b14;
+  background: var(--screen-bg);
 }
 
 .bs-frame__veil {
@@ -89,8 +98,8 @@ function onLoad(): void {
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  background: #070b14;
-  color: #94a3b8;
+  background: var(--screen-bg);
+  color: var(--screen-text-secondary);
   font-size: 0.85rem;
   letter-spacing: 0.08em;
 }
@@ -99,9 +108,15 @@ function onLoad(): void {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 50%;
-  border: 2px solid rgba(56, 189, 248, 0.25);
-  border-top-color: #38bdf8;
+  border: 2px solid var(--screen-orbit-border);
+  border-top-color: var(--screen-accent);
   animation: bs-frame-spin 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-frame__orbit {
+    animation: none;
+  }
 }
 
 @keyframes bs-frame-spin {

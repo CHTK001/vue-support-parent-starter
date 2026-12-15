@@ -55,8 +55,24 @@ export const GRID_MENU_VIEW: ReTableContextMenuItem[] = [
  * @param tableName 对象名（仅用于回显，动作在页面的 onTreeMenuSelect 里从上下文取）
  * @param database 库名
  * @param isView 是否视图节点
+ * @param readOnly 是否只读数据源（本地表格文件）：只留打开/查询/复制表名/导出/刷新
  */
-export function buildTableMenuItems(tableName: string, database: string, isView: boolean): ReContextMenuItem[] {
+export function buildTableMenuItems(tableName: string, database: string, isView: boolean, readOnly = false): ReContextMenuItem[] {
+  if (readOnly) {
+    return [
+      { label: "打开表", icon: "Grid", command: "table:open" },
+      { label: "查询数据", icon: "EditPen", command: "table:query" },
+      { label: "复制表名", icon: "CopyDocument", command: "table:copy-name" },
+      { separator: true },
+      { label: "导出数据（CSV 只读）", icon: "Download", command: "table:export" },
+      {
+        label: "刷新",
+        icon: "Refresh",
+        hint: database || "",
+        command: "table:refresh",
+      },
+    ];
+  }
   const items: ReContextMenuItem[] = [
     { label: "打开表", icon: "Grid", command: "table:open" },
     { label: "设计表", icon: "Edit", command: "table:design" },
@@ -104,8 +120,17 @@ export function buildTableMenuItems(tableName: string, database: string, isView:
  *
  * @param database 库名
  * @param clipboard 当前的表剪贴板（决定「粘贴表」是否可用与提示文案）
+ * @param readOnly 是否只读数据源（本地表格文件）：只留查询/刷新/复制库名
  */
-export function buildDatabaseMenuItems(database: string, clipboard: DbTableClipboard | null): ReContextMenuItem[] {
+export function buildDatabaseMenuItems(database: string, clipboard: DbTableClipboard | null, readOnly = false): ReContextMenuItem[] {
+  if (readOnly) {
+    return [
+      { label: "新建查询", icon: "EditPen", command: "db:query" },
+      { label: "复制库名", icon: "CopyDocument", command: "db:copy-name" },
+      { separator: true },
+      { label: "刷新", icon: "Refresh", hint: database, command: "db:refresh" },
+    ];
+  }
   return [
     { label: "新建表", icon: "Plus", command: "db:create-table" },
     {
@@ -133,7 +158,14 @@ export function buildDatabaseMenuItems(database: string, clipboard: DbTableClipb
 }
 
 /** 数据源根节点菜单 */
-export function buildRootMenuItems(): ReContextMenuItem[] {
+export function buildRootMenuItems(readOnly = false): ReContextMenuItem[] {
+  if (readOnly) {
+    return [
+      { label: "新建查询", icon: "EditPen", command: "root:query" },
+      { separator: true },
+      { label: "刷新", icon: "Refresh", command: "root:refresh" },
+    ];
+  }
   return [
     { label: "查看数据库文档", icon: "View", command: "root:doc" },
     { label: "新建数据库", icon: "FolderAdd", command: "root:create-db" },
@@ -157,7 +189,14 @@ export function buildTabMenuItems(): ReContextMenuItem[] {
 }
 
 /** 空白区域菜单（无上下文：只给新建与刷新） */
-export function buildBlankMenuItems(): ReContextMenuItem[] {
+export function buildBlankMenuItems(readOnly = false): ReContextMenuItem[] {
+  if (readOnly) {
+    return [
+      { label: "新建查询", icon: "EditPen", command: "blank:query" },
+      { separator: true },
+      { label: "刷新", icon: "Refresh", command: "blank:refresh" },
+    ];
+  }
   return [
     { label: "新建数据库", icon: "FolderAdd", command: "blank:create-db" },
     { label: "新建表", icon: "Plus", command: "blank:create-table" },

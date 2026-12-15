@@ -1,4 +1,4 @@
-模块：@pages/bigscreen｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/screen｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/bigscreen｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/screen｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -67,7 +67,7 @@
 
 ## 5. 任务：进行中
 
-- 大屏展厅生产级浏览器验收（2026-12-14 开始；当前阻塞：8082 登录链路不稳定、8848 预构建哈希漂移；下一步：环境稳定后重跑 `accept-final.mjs` 并归档截图）
+- 大屏展厅 UI/功能增强与浏览器验收（2026-12-15 开始；内容：移除硬编码色值改走主题专用 `--screen-*` 令牌、单屏加载失败可重试并清除失败缓存、iframe 动态标题与最小沙箱、减少动态效果收口、当前屏说明展示；完成后经 monitor 宿主构建做增量复跑，原 41/41 基线见报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md`）
 ## 6. 任务：未完成
 
 - 暂无

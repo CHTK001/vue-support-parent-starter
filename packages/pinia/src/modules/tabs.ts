@@ -62,6 +62,12 @@ const tabsStore = defineStore("tabs", {
     async setTab(tabList: any[]) {
       this.tabList = tabList;
     },
+    async setTabDirty(tabPath: string, dirty: boolean) {
+      const tab = this.tabList.find((item: any) => item.path === tabPath);
+      if (!tab) return;
+      if (dirty) tab.dirty = true;
+      else delete tab.dirty;
+    },
     async setTabTitle(title: string) {
       this.tabList.forEach((item) => {
         if (item.path == getUrlWithParams()) item.title = title;

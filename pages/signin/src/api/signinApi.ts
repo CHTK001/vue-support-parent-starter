@@ -7,6 +7,7 @@ import { http } from "@repo/utils";
 import type {
   ApiResult,
   PageResult,
+  SignInConfigAuditPage,
   SignInDay,
   SignInLevelConfig,
   SignInLevelState,
@@ -120,4 +121,12 @@ export function updatePointsRule(id: number, payload: SignInPointsRuleUpdate) {
     .put(`${B}/points-rules/${id}`)
     .data(body(payload))
     .then<ApiResult<SignInPointsRule>>((r) => r.data);
+}
+
+/** Get config audit page (admin) */
+export function pageConfigAudit(params: { action?: string; page?: number; pageSize?: number } = {}) {
+  return http()
+    .get(`${B}/config-audit/page`)
+    .query(params as Record<string, unknown>)
+    .then<ApiResult<SignInConfigAuditPage>>((r) => r.data);
 }

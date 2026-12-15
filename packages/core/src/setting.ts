@@ -15,7 +15,7 @@
  */
 import { getConfig, applyConfig, CONFIG_VERSION_CHANGE_EVENT, getRemoteSettingList, hasRemoteSettingFetched, normalizeTopKey, REMOTE_INJECTABLE_TOP_KEYS, REMOTE_INJECTABLE_PATH_PREFIXES, safeSetDotted, isDeploymentCapabilityOff } from "@repo/config";
 import { getApiHttp, getDefaultSetting, BOOT_REQUEST_TIMEOUT, type SettingItem } from "./api";
-import { applyHttpCodecSettings } from "./httpCodecRuntime";
+import { applyHttpCodecSettings, markHttpCodecSyncFailed, markHttpCodecSynced, markHttpCodecSyncing } from "./httpCodecRuntime";
 import { log, getAccessToken } from "@repo/utils";
 
 function shouldFetchRemoteSetting(): boolean {
@@ -219,6 +219,7 @@ export async function refreshHttpCodecSetting(): Promise<boolean> {
   if (!isLoggedIn()) {
     return false;
   }
+  markHttpCodecSyncing();
   try {
     const response = await getApiHttp()
       .get("/v2/setting/list")
@@ -236,8 +237,13 @@ export async function refreshHttpCodecSetting(): Promise<boolean> {
         ? ((payload as { data: unknown[] }).data)
         : [];
     applyHttpCodecSettings(rows as SettingItem[]);
+    // 拿到响应即算同步成功：服务端无 codec 行时保持当前值，但同步态必须离开 never/error，
+    // 否则徽章无法区分“真未配置”与“从未拉取”。空列表按同步成功处理并保留旧运行时值。
+    markHttpCodecSynced();
     return rows.length > 0;
   } catch (error) {
+    const reason = error instanceof Error && error.message ? error.message : "codec 配置拉取失败";
+    markHttpCodecSyncFailed(reason);
     log.warn("[setting] codec 开关拉取失败，保持当前运行时配置", error);
     return false;
   }

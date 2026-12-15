@@ -17,7 +17,7 @@
       <p v-else-if="(catalogKeyword.trim() || catalogFilter !== 'all') && settingsState === 'ready'" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
       <button v-for="item in filteredAgents" :key="item.agent_id" type="button" class="agent-catalog-item"
         :data-agent-id="item.agent_id"
-        :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
+        :class="{ 'is-active': selectedId === item.agent_id }" :aria-current="selectedId === item.agent_id ? 'true' : undefined"
         :tabindex="catalogTabIndex(item.agent_id)" :disabled="saving" @click="selectAgent(item.agent_id)">
         <el-icon aria-hidden="true"><Cpu /></el-icon>
         <span><strong>{{ item.name }}</strong><small>{{ draftChangedLabel(item.agent_id) || (item.enabled === false ? '已停用' : '独立配置') }}</small></span>
@@ -30,6 +30,7 @@
       <p v-else-if="(catalogKeyword.trim() || catalogFilter !== 'all') && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent，请调整搜索或筛选</p>
       <p v-else-if="!filteredAgents.length && settingsState === 'ready' && !catalogKeyword.trim() && catalogFilter === 'all'" class="agent-catalog-empty" role="status">暂无 Agent，点击下方「创建 Agent」添加</p>
       <button type="button" class="agent-catalog-item agent-catalog-create" :data-agent-id="NEW_ID" :class="{ 'is-active': selectedId === NEW_ID }"
+        :aria-current="selectedId === NEW_ID ? 'true' : undefined"
         :tabindex="catalogTabIndex(NEW_ID)"
         :disabled="saving || settingsState === 'loading' || settingsState === 'error'" @click="createAgentDraft">
         <el-icon aria-hidden="true"><Plus /></el-icon><span>{{ selectedId === NEW_ID || drafts[NEW_ID] ? '新 Agent 草稿' : '创建 Agent' }}</span>
@@ -51,6 +52,7 @@
           type="button"
           class="agent-bookmark"
           role="tab"
+          :id="`bookmark-${group.id}`"
           :data-group="group.id"
           :aria-selected="activeGroup === group.id"
           :tabindex="activeGroup === group.id ? 0 : -1"
@@ -115,7 +117,7 @@
           </div>
 
           <!-- v-show 只切换编辑分组；全部字段持续绑定同一份草稿。 -->
-          <div v-show="settingsState === 'ready' && activeGroup === 'identity'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'identity'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-identity`">
             <SettingsRow stack label="Agent 名称" description="为这个 Agent 设置唯一名称。创建并保存后，可按名称解析该 Agent。">
               <div class="agent-name-controls">
                 <el-input
@@ -125,7 +127,10 @@
                   aria-label="Agent 名称"
                   placeholder="输入 Agent 唯一名称"
                   :disabled="saving"
+                  :aria-invalid="!!nameError"
+                  aria-describedby="agent-name-error"
                 />
+                <p v-if="nameError" id="agent-name-error" class="agent-field-error" role="alert">{{ nameError }}</p>
                 <ReButton :disabled="selectedId === NEW_ID || form.agentName.trim() !== saved.agentName || saving" :loading="testing" @click="testResolve">测试解析</ReButton>
               </div>
             </SettingsRow>
@@ -145,10 +150,12 @@
             </SettingsRow>
             <SettingsRow stack label="绑定模型" description="选择渠道和模型。同名模型按渠道分别列出；启用前必须完成绑定。">
               <el-select v-model="selectedModelKey" filterable clearable class="agent-wide-select" aria-label="绑定模型"
-                :disabled="saving" :loading="modelsLoading" placeholder="选择渠道 / 模型">
+                :disabled="saving" :loading="modelsLoading" placeholder="选择渠道 / 模型"
+                :aria-invalid="!!modelError" aria-describedby="agent-model-error">
                 <ReOption v-if="unlistedModel" :value="unlistedModel.key" :label="unlistedModel.label" disabled />
                 <ReOption v-for="item in modelOptions" :key="item.key" :value="item.key" :label="item.label" />
               </el-select>
+              <p v-if="modelError" id="agent-model-error" class="agent-field-error" role="alert">{{ modelError }}</p>
               <p v-if="modelsError" class="agent-field-error" role="status">{{ modelsError }} <ReButton size="small" @click="loadModels">重试</ReButton></p>
             </SettingsRow>
             <SettingsRow stack label="启用 Agent" description="启用后注册独立实例；停用后保留配置并释放该实例的私有连接。">
@@ -163,7 +170,7 @@
             </div>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'prompts'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'prompts'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-prompts`">
             <SettingsRow stack label="Agent 描述" description="用于识别该 Agent 的用途和职责。">
               <el-input v-model="form.description" :disabled="saving" type="textarea" :rows="3" aria-label="Agent 描述" />
             </SettingsRow>
@@ -178,7 +185,7 @@
             </SettingsRow>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'tools'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'tools'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-tools`">
             <SettingsRow stack label="Shell 工具" description="允许使用命令工具，仍受账号权限和审批约束。引擎无法表达禁用限制时，后端会拒绝执行。">
               <div class="agent-switch-control"><ReSegmented v-model="form.shellTool" :options="booleanOptions" :disabled="saving" aria-label="Shell 工具" /></div>
               <p v-if="readOnlyRuntime" class="agent-runtime-note" role="status">原生只读限制始终生效；开启平台 Shell 不会赋予原生写入能力，实际支持范围以引擎能力清单为准。</p>
@@ -226,7 +233,7 @@
             <p v-if="form.mcpMode === 'off'" class="agent-chapter-note">MCP 已强制关闭。服务器清单保留，重新开启后可继续编辑。</p>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'collaboration'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'collaboration'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-collaboration`">
             <SettingsRow stack label="编排模式" description="按引擎能力选择。PIPELINE / FAN_OUT 仅编排子 Agent；主 Agent 可限总 Token，决策、重试、压缩与规划须在子 Agent 配置，主 Agent 开启将被拒绝。">
               <el-select v-model="form.mode" class="agent-wide-select" :disabled="saving" aria-label="Agent 编排模式">
                 <ReOption label="沿用现有编排规则" value="" />
@@ -275,7 +282,7 @@
             </SettingsRow>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'thinking'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'thinking'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-thinking`">
             <SettingsRow stack label="记忆体" description="默认在当前 Agent 实例内保留会话上下文；长期保存由 AI 业务后端管理。关闭记忆需所选引擎支持。">
               <div class="agent-switch-control">
                 <ReSegmented v-model="form.memory" :options="booleanOptions" :disabled="saving" aria-label="记忆体" />
@@ -293,7 +300,8 @@
               <div class="agent-switch-control"><ReSegmented v-model="form.compressionEnabled" :options="booleanOptions" :disabled="saving" aria-label="Agent 上下文压缩" /></div>
             </SettingsRow>
             <SettingsRow stack label="压缩触发消息数" :disabled="!form.compressionEnabled">
-              <ReInputNumber layout="default" v-model="form.compressionThreshold" :disabled="saving || !form.compressionEnabled" aria-label="压缩触发消息数" :min="2" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.compressionThreshold" :disabled="saving || !form.compressionEnabled" aria-label="压缩触发消息数" :min="2" :max="2147483647" :precision="0" controls-position="right" :aria-invalid="!!compressionError" aria-describedby="agent-compression-error" />
+              <p v-if="compressionError" id="agent-compression-error" class="agent-field-error" role="alert">{{ compressionError }}</p>
             </SettingsRow>
             <SettingsRow stack label="偏差纠正轮数" :disabled="!form.compressionEnabled">
               <ReInputNumber layout="default" v-model="form.deviationThreshold" :disabled="saving || !form.compressionEnabled" aria-label="偏差纠正轮数" :min="1" :max="2147483647" :precision="0" controls-position="right" />
@@ -303,16 +311,17 @@
             </SettingsRow>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'decision'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'decision'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-decision`">
             <p v-if="decisionRuntimeWarning" class="agent-chapter-note" role="status">{{ decisionRuntimeWarning }}</p>
             <SettingsRow stack label="AI 决策" description="为这个 Agent 配置独立决策客户端。关闭时沿用基础审批规则；开启后由配置的决策模型提供能力。">
               <div class="agent-switch-control"><ReSegmented v-model="form.decisionEnabled" :options="booleanOptions" :disabled="saving" aria-label="启用 AI 决策" /></div>
             </SettingsRow>
             <SettingsRow stack label="决策供应商" description="决策协议独立于对话模型，候选来自已启用的渠道目录。" :disabled="!form.decisionEnabled">
-              <el-select v-model="form.decisionProviderId" filterable clearable class="agent-wide-select" :disabled="saving || !form.decisionEnabled" :loading="decisionsLoading" aria-label="决策供应商" placeholder="选择决策供应商" @change="form.decisionModel = ''">
+              <el-select v-model="form.decisionProviderId" filterable clearable class="agent-wide-select" :disabled="saving || !form.decisionEnabled" :loading="decisionsLoading" aria-label="决策供应商" placeholder="选择决策供应商" :aria-invalid="!!decisionProviderError" aria-describedby="agent-decision-error" @change="form.decisionModel = ''">
                 <ReOption v-if="unlistedDecision" :value="unlistedDecision" :label="`${unlistedDecision}（目录暂不可选）`" disabled />
                 <ReOption v-for="item in decisionProviders" :key="item.provider_id" :value="item.provider_id || ''" :label="`${item.name || item.provider_id}${item.model ? ` / ${item.model}` : ''}`" />
               </el-select>
+              <p v-if="decisionProviderError" id="agent-decision-error" class="agent-field-error" role="alert">{{ decisionProviderError }}</p>
               <p v-if="decisionsError" class="agent-field-error" role="status">{{ decisionsError }} <ReButton size="small" @click="loadDecisionProviders">重试</ReButton></p>
             </SettingsRow>
             <SettingsRow stack label="决策模型覆盖" description="选择当前决策渠道已启用的模型；留空使用渠道配置的默认决策模型。" :disabled="!form.decisionEnabled">
@@ -336,7 +345,7 @@
             </SettingsRow>
           </div>
 
-          <div v-show="settingsState === 'ready' && activeGroup === 'limits'" class="agent-chapter-fields">
+          <div v-show="settingsState === 'ready' && activeGroup === 'limits'" class="agent-chapter-fields" role="tabpanel" :aria-labelledby="`bookmark-limits`">
             <SettingsRow stack label="工具循环轮数上限" description="0=沿用运行时默认。数值越大，耗时与费用也越高。">
               <ReInputNumber layout="default" v-model="form.maxToolIterations" :disabled="saving" aria-label="工具循环轮数上限" :min="0" :max="2147483647" :step="1" :precision="0" controls-position="right" />
             </SettingsRow>
@@ -360,7 +369,8 @@
               </el-select>
             </SettingsRow>
             <SettingsRow stack label="基础等待时间（毫秒）">
-              <ReInputNumber layout="default" v-model="form.retryBaseDelay" :disabled="saving || !form.maxRetries" aria-label="重试基础等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
+              <ReInputNumber layout="default" v-model="form.retryBaseDelay" :disabled="saving || !form.maxRetries" aria-label="重试基础等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" :aria-invalid="!!retryDelayError" aria-describedby="agent-retry-error" />
+              <p v-if="retryDelayError" id="agent-retry-error" class="agent-field-error" role="alert">{{ retryDelayError }}</p>
             </SettingsRow>
             <SettingsRow stack label="最大等待时间（毫秒）" description="不得小于基础等待时间。">
               <ReInputNumber layout="default" v-model="form.retryMaxDelay" :disabled="saving || !form.maxRetries" aria-label="重试最大等待毫秒" :min="0" :max="2147483647" :precision="0" controls-position="right" />
@@ -378,13 +388,21 @@
               <div class="agent-change-list">
                 <div v-for="group in changedGroupDetails" :key="group.id" class="agent-change-group">
                   <button type="button" class="agent-change-group__label" @click="focusBookmark(group.id)">{{ group.label }} · {{ group.count }} 项</button>
-                  <span class="agent-change-group__fields">{{ group.fields.join('、') }}</span>
+                  <div class="agent-change-group__items">
+                    <span v-for="detail in group.items" :key="detail.label" class="agent-change-item">
+                      <span class="agent-change-item__label">{{ detail.label }}</span>
+                      <span class="agent-change-item__from">{{ detail.from }}</span>
+                      <span class="agent-change-item__arrow" aria-hidden="true">→</span>
+                      <span class="agent-change-item__to">{{ detail.to }}</span>
+                    </span>
+                  </div>
+                  <ReButton size="small" :disabled="saving" @click="restoreGroup(group.id)">恢复本组</ReButton>
                 </div>
               </div>
             </div>
             <div class="agent-actions" aria-label="保存 Agent 配置">
               <span class="agent-actions__hint" :class="{ 'is-dirty': dirty }" role="status" aria-live="polite">
-                {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致' }}
+                {{ settingsState !== 'ready' ? '等待读取已保存配置' : dirty ? '有未保存改动' : '草稿与已保存配置一致' }}
               </span>
               <ReButton :disabled="!dirty || saving" @click="resetForm">撤销改动</ReButton>
               <ReButton type="primary" :loading="saving" :disabled="(!dirty && selectedId !== NEW_ID) || !form.agentName.trim() || settingsState !== 'ready'" @click="save">{{ selectedId === NEW_ID ? '创建 Agent' : '保存配置' }}</ReButton>
@@ -407,7 +425,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { Component } from 'vue'
 import { message } from '@repo/core'
 import { Aim, CircleCheckFilled, CircleCloseFilled, Collection, Connection, Cpu, Plus, Share } from '@element-plus/icons-vue'
-import { adminApi } from '@/framework/context'
+import { adminApi, cachedUserInfo } from '@/framework/context'
 import { agentApi, mcpApi } from '@/services/javaApi'
 import { apiService } from '@/services/ApiService'
 import AgentCapabilityMap from './AgentCapabilityMap.vue'
@@ -472,7 +490,7 @@ const props = withDefaults(defineProps<{
   parentAgentId?: string
   initialSortOrder?: number
 }>(), { embedded: false, agentId: '', parentAgentId: '', initialSortOrder: 0 })
-const emit = defineEmits<{ saved: [record: ManagedAgent]; saving: [busy: boolean]; deleted: [id: string] }>()
+const emit = defineEmits<{ saved: [record: ManagedAgent]; saving: [busy: boolean]; deleted: [id: string]; dirty: [isDirty: boolean] }>()
 let disposed = false
 
 const form = reactive<AgentForm>(createForm())
@@ -541,6 +559,62 @@ function rememberDraft(): void {
   if (!selectedId.value) return
   if (dirty.value) drafts[selectedId.value] = cloneForm(form)
   else delete drafts[selectedId.value]
+  persistDrafts()
+}
+
+/** 草稿跨弹窗关闭保留：会话级持久化，按当前用户 + 记录隔离；基线指纹不一致时丢弃，避免覆盖新基线。 */
+const DRAFT_STORAGE_PREFIX = 'ai-agent-draft:v1:'
+function draftStorageKey(id: string): string {
+  const user = cachedUserInfo<Record<string, unknown>>()
+  const uid = String(user?.sysUserId ?? user?.userId ?? user?.id ?? user?.sysUserUsername ?? 'anon')
+  const scope = props.embedded ? `embedded:${props.agentId || 'new'}:${props.parentAgentId || ''}` : 'catalog'
+  return `${DRAFT_STORAGE_PREFIX}${uid}:${scope}:${id}`
+}
+function draftFingerprint(formValue: AgentForm): string {
+  return JSON.stringify(formValue)
+}
+function persistDrafts(): void {
+  try {
+    for (const id of Object.keys(drafts)) {
+      sessionStorage.setItem(draftStorageKey(id), JSON.stringify({
+        baseline: draftFingerprint(normalizeForm(agents.value.find((item) => item.agent_id === id))),
+        draft: drafts[id],
+        updatedAt: Date.now(),
+      }))
+    }
+    // 清掉已不存在的同前缀键（嵌入/目录各自作用域）
+    const prefixes = [draftStorageKey('__probe__').split(':').slice(0, -1).join(':') + ':']
+    for (const prefix of prefixes) {
+      const keys: string[] = []
+      for (let i = 0; i < sessionStorage.length; i += 1) {
+        const key = sessionStorage.key(i)
+        if (key?.startsWith(prefix)) keys.push(key)
+      }
+      for (const key of keys) {
+        const id = key.slice(prefix.length)
+        if (!drafts[id]) sessionStorage.removeItem(key)
+      }
+    }
+  } catch { /* 隐私模式/配额满时降级为内存草稿 */ }
+}
+function clearPersistedDraft(id: string): void {
+  try { sessionStorage.removeItem(draftStorageKey(id)) } catch { /* ignore */ }
+}
+function loadPersistedDraft(id: string): AgentForm | null {
+  try {
+    const raw = sessionStorage.getItem(draftStorageKey(id))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { baseline?: string; draft?: AgentForm }
+    if (!parsed.draft) return null
+    const baseline = draftFingerprint(normalizeForm(agents.value.find((item) => item.agent_id === id)))
+    if (parsed.baseline && parsed.baseline !== baseline) {
+      clearPersistedDraft(id)
+      return null
+    }
+    return normalizeForm({ ...parsed.draft })
+  } catch {
+    return null
+  }
 }
 
 function selectAgent(id: string): void {
@@ -550,7 +624,9 @@ function selectAgent(id: string): void {
   selectedId.value = id
   const record = agents.value.find((item) => item.agent_id === id)
   saved.value = normalizeForm(record)
-  Object.assign(form, cloneForm(drafts[id] ?? saved.value))
+  const restored = drafts[id] ?? loadPersistedDraft(id)
+  if (restored && !drafts[id] && JSON.stringify(restored) !== JSON.stringify(saved.value)) drafts[id] = cloneForm(restored)
+  Object.assign(form, cloneForm(restored ?? saved.value))
   testResult.value = null
   testing.value = false
   statusLoading.value = false
@@ -630,6 +706,23 @@ const executionErrorGroup = computed(() => {
   return /决策/.test(executionError.value) ? 'decision' : 'limits'
 })
 const executionErrorGroupLabel = computed(() => executionErrorGroup.value === 'decision' ? 'AI 决策' : executionErrorGroup.value === 'limits' ? '执行边界' : '')
+/** 字段级错误：名称/模型/决策供应商/压缩/重试延时，字段下方与控件 aria-invalid 同源 */
+const nameError = computed(() => !form.agentName.trim() ? '请输入 Agent 名称' : '')
+const modelError = computed(() => form.enabled && (!form.providerId || !form.model) ? '启用前请选择渠道和模型' : '')
+const decisionProviderError = computed(() => form.decisionEnabled && !form.decisionProviderId ? '启用 AI 决策前请选择决策供应商' : '')
+const compressionError = computed(() => (form.compressionThreshold < 2 || form.deviationThreshold < 1 || form.retainMessages < 0 || form.retainMessages >= form.compressionThreshold)
+  ? '压缩阈值至少为 2，纠正轮数至少为 1，保留消息数须小于压缩阈值' : '')
+const retryDelayError = computed(() => form.retryMaxDelay < form.retryBaseDelay ? '最大重试等待不能小于基础等待时间' : '')
+const saveErrorField = computed(() => {
+  if (!saveError.value) return ''
+  if (nameError.value && saveError.value === nameError.value) return 'Agent 名称'
+  if (modelError.value && saveError.value === modelError.value) return '绑定模型'
+  if (decisionProviderError.value && saveError.value === decisionProviderError.value) return '决策供应商'
+  if (compressionError.value && saveError.value === compressionError.value) return '压缩触发消息数'
+  if (retryDelayError.value && saveError.value === retryDelayError.value) return '重试基础等待毫秒'
+  if (budgetError.value && saveError.value === budgetError.value) return 'Token 预算上限'
+  return ''
+})
 const saveErrorGroup = computed(() => {
   if (!saveError.value) return ''
   if (budgetError.value && saveError.value === budgetError.value) return 'limits'
@@ -686,7 +779,24 @@ watch([dirty, saving, saveError], () => {
   panelState.dirty = dirty.value || Object.keys(drafts).length > 0
   panelState.saving = saving.value
   panelState.error = saveError.value
+  emit('dirty', dirty.value)
+  // 持续落盘：当前选中项一变脏即写会话存储，弹窗关闭/重开不丢（基线指纹校验在恢复时做）
+  if (dirty.value && selectedId.value) {
+    drafts[selectedId.value] = cloneForm(form)
+    persistDrafts()
+  }
 }, { flush: 'post' })
+
+/** 父弹窗确认放弃时调用：清内存与会话存储中的当前草稿，回到已保存基线。 */
+function discardCurrentDraft(): void {
+  if (!selectedId.value) return
+  delete drafts[selectedId.value]
+  clearPersistedDraft(selectedId.value)
+  persistDrafts()
+  Object.assign(form, cloneForm(saved.value))
+  testResult.value = null
+}
+defineExpose({ discardCurrentDraft })
 
 /** 三态能力开关的中文短标签 */
 const capabilityText = (value: CapabilitySwitch): string =>
@@ -763,6 +873,13 @@ const fieldLabels: Partial<Record<keyof AgentForm, string>> = {
   deviationThreshold: '偏差纠正轮数',
   retainMessages: '保留消息数',
 }
+const formatChangeValue = (value: unknown): string => {
+  if (value == null || value === '') return '（空）'
+  if (Array.isArray(value)) return value.length ? value.join('、') : '（空）'
+  if (typeof value === 'boolean') return value ? '开启' : '关闭'
+  const text = String(value)
+  return text.length > 48 ? `${text.slice(0, 48)}…` : text
+}
 const changedGroupDetails = computed(() => editorGroups.map((group) => {
   const changedKeys = group.keys.filter((key) => JSON.stringify(form[key]) !== JSON.stringify(saved.value[key]))
   return {
@@ -770,8 +887,24 @@ const changedGroupDetails = computed(() => editorGroups.map((group) => {
     label: group.label,
     count: changedKeys.length,
     fields: changedKeys.map((key) => fieldLabels[key] || String(key)),
+    items: changedKeys.map((key) => ({
+      label: fieldLabels[key] || String(key),
+      from: formatChangeValue(saved.value[key]),
+      to: formatChangeValue(form[key]),
+    })),
   }
 }).filter((group) => group.count > 0))
+
+/** 只恢复某一分组的字段，其它分组的未保存改动保留。 */
+function restoreGroup(groupId: string): void {
+  const group = editorGroups.find((item) => item.id === groupId)
+  if (!group) return
+  for (const key of group.keys) {
+    ;(form as unknown as Record<string, unknown>)[key] = cloneForm(saved.value)[key]
+  }
+  rememberDraft()
+  testResult.value = null
+}
 
 function focusBookmark(groupId: string): void {
   activeGroup.value = groupId
@@ -820,14 +953,18 @@ const groupErrorFieldLabel: Record<string, string> = {
   limits: 'Token 预算上限',
 }
 
-function focusErrorField(groupId: string): void {
+function focusErrorField(groupId: string, fieldLabel?: string): void {
   focusBookmark(groupId)
-  const label = groupErrorFieldLabel[groupId]
+  const label = fieldLabel || saveErrorField.value || groupErrorFieldLabel[groupId]
   const editor = document.querySelector<HTMLElement>('#agent-workbook-editor')
   if (!label || !editor) return
   requestAnimationFrame(() => {
-    const field = Array.from(editor.querySelectorAll<HTMLElement>('[aria-label], input, textarea, select, button'))
-      .find((el) => (el.getAttribute('aria-label') || '').trim() === label && el.offsetParent !== null)
+    const candidates = Array.from(editor.querySelectorAll<HTMLElement>('[aria-label], input, textarea, select, button'))
+      .filter((el) => el.offsetParent !== null)
+    const labelled = candidates.find((el) => (el.getAttribute('aria-label') || '').trim() === label)
+    // EP/Re 组件的 aria-label 常落在 wrapper 上：优先聚焦内部真实 input/select/textarea/button
+    const inner = labelled?.matches('input, textarea, select, button') ? labelled : labelled?.querySelector<HTMLElement>('input, textarea, select, button')
+    const field = inner ?? labelled
     if (!field) return
     field.scrollIntoView?.({ block: 'center' })
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) field.focus()
@@ -856,6 +993,10 @@ function onBookmarkKeydown(event: KeyboardEvent): void {
 /** 全部从草稿派生，避免把节点摘要误读为服务端运行状态。 */
 const capabilityNodes = computed(() => {
   const summaries: Record<string, { value: string; detail: string }> = {
+    prompts: {
+      value: form.agentName?.trim() ? '已配置' : '未命名',
+      detail: form.systemPrompt?.trim() ? '完整提示词已填写' : form.instruction?.trim() ? '系统指令已填写' : '沿用自动生成',
+    },
     tools: {
       value: capabilityText(form.mcpMode),
       detail: form.mcpMode === 'off' ? '服务器选择已暂停' : form.mcpInherit ? '继承已启用目录' : form.mcpServers.length ? `${form.mcpServers.length} 项独立选择` : '不连接服务器',
@@ -865,12 +1006,16 @@ const capabilityNodes = computed(() => {
       detail: form.skillsInherit ? '继承已启用目录' : form.defaultSkills.length ? `${form.defaultSkills.length} 项默认技能` : '不注入技能',
     },
     thinking: { value: form.memory ? '记忆开启' : '记忆关闭', detail: form.planning ? '允许只读规划' : '未开启规划' },
+    decision: {
+      value: form.decisionEnabled ? '决策已开启' : '决策关闭',
+      detail: form.decisionEnabled ? (form.decisionProviderId ? '供应商已选择' : '待选供应商') : '沿用基础审批规则',
+    },
     limits: {
       value: form.maxToolIterations > 0 ? `工具循环 ${form.maxToolIterations} 轮` : '运行时默认轮数',
       detail: budgetError.value ? '预算格式待修正' : decimalText(form.maxTotalTokens) !== '0' ? `${formatTokens(decimalText(form.maxTotalTokens))} Token` : 'Token 预算不限',
     },
   }
-  return editorGroups.filter((group) => ['tools', 'collaboration', 'thinking', 'limits'].includes(group.id)).map((group) => ({
+  return editorGroups.filter((group) => ['prompts', 'tools', 'collaboration', 'thinking', 'decision', 'limits'].includes(group.id)).map((group) => ({
     id: group.id,
     label: group.label,
     icon: group.icon,
@@ -1127,6 +1272,8 @@ async function removeCurrentAgent(): Promise<void> {
   }
   agents.value = agents.value.filter((item) => item.agent_id !== id)
   delete drafts[id]
+  clearPersistedDraft(id)
+  persistDrafts()
   emit('deleted', id)
   message.success('Agent 已删除')
   if (props.embedded) {
@@ -1179,6 +1326,8 @@ async function save(): Promise<void> {
     if (!record?.agent_id) throw new Error('保存响应缺少 Agent 标识，请重新加载核对')
     agents.value = id === NEW_ID ? [...agents.value, record] : agents.value.map((item) => item.agent_id === id ? record : item)
     delete drafts[id]
+    clearPersistedDraft(id)
+    persistDrafts()
     selectedId.value = record.agent_id
     selectionRevision++
     // 写入成功后记录本次提交值；数组深拷贝，避免草稿修改污染已保存快照。
@@ -1198,7 +1347,7 @@ async function save(): Promise<void> {
     const group = saveErrorGroup.value
     if (group) {
       activeGroup.value = group
-      requestAnimationFrame(() => focusErrorField(group))
+      requestAnimationFrame(() => focusErrorField(group, saveErrorField.value || undefined))
     }
   } finally {
     saving.value = false
@@ -1399,6 +1548,12 @@ onBeforeUnmount(() => {
 }
 .agent-change-group__label:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .agent-change-group__fields { color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.6; }
+.agent-change-group__items { display: flex; flex-direction: column; gap: var(--space-1); flex-basis: 100%; }
+.agent-change-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); font-size: var(--font-size-caption); line-height: 1.6; }
+.agent-change-item__label { color: var(--text-secondary); font-weight: 600; }
+.agent-change-item__from { color: var(--text-tertiary); overflow-wrap: anywhere; }
+.agent-change-item__arrow { color: var(--text-tertiary); }
+.agent-change-item__to { color: var(--text-primary); overflow-wrap: anywhere; }
 .agent-danger-zone {
   display: flex;
   justify-content: flex-end;

@@ -1,6 +1,21 @@
 <template>
-  <div class="cwb-scope" v-loading="pageLoading" :element-loading-text="t('characters.setting.loading')">
-    <div class="cwb-panel">
+  <div class="cwb-scope" :aria-busy="pageLoading">
+    <!-- 首载骨架：数据未就绪前渲染与真实编辑区同盒形的占位（标题行 + 字段行 + 编辑框），
+         不用整块 v-loading 遮罩（遮罩会闪白并盖住已填表单），且骨架自带可读状态文本。 -->
+    <div v-if="pageLoading && !hasLoadedOnce" class="cwb-page-skeleton" role="status" :aria-label="t('characters.setting.loading')">
+      <div class="cwb-page-skeleton__head">
+        <span class="cwb-page-skeleton__avatar" />
+        <span class="cwb-page-skeleton__lines">
+          <span class="cwb-page-skeleton__line cwb-page-skeleton__line--title" />
+          <span class="cwb-page-skeleton__line cwb-page-skeleton__line--short" />
+        </span>
+      </div>
+      <span class="cwb-page-skeleton__line" />
+      <span class="cwb-page-skeleton__line" />
+      <span class="cwb-page-skeleton__box" />
+      <span class="cwb-page-skeleton__loading-text">{{ t('characters.setting.loading') }}</span>
+    </div>
+    <div v-else class="cwb-panel">
       <!-- 中栏：编辑区 -->
       <div class="cwb-main">
         <!-- 头部 -->
@@ -774,6 +789,8 @@ const isGenericAssistant = computed(() =>
   props.data?.code === 'general-assistant' || props.data?.sysAiRoleCode === 'general-assistant'
 )
 const pageLoading = ref(false)
+/** 已完成过至少一次全量加载：首载走骨架，之后刷新保留已填表单（不再整块换骨架） */
+const hasLoadedOnce = ref(false)
 
 // 模型数据
 const models = ref([]);
@@ -1598,8 +1615,11 @@ async function loadAllData() {
 
     // 所有数据就绪后记录初始快照
     _initialFormData.value = getFormData()
+    hasLoadedOnce.value = true
   } catch (err) {
     console.error('加载角色设置数据失败', err)
+    // 失败也收口首载标志，避免骨架永久停在加载态（提示走既有 console/空态口径）
+    hasLoadedOnce.value = true
   } finally {
     pageLoading.value = false
   }
@@ -2271,6 +2291,89 @@ defineExpose({
 .cwb-scope {
   height: 100%;
   min-height: 0;
+}
+
+/* 首载骨架：与真实编辑区同盒形（头部行 + 两条字段行 + 编辑框），
+   数据到达即由真实面板替换；刷新保留已填表单，不再整块闪骨架。 */
+.cwb-page-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  min-height: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--ax-line);
+  border-radius: var(--ax-r-lg);
+  background: var(--ax-surface);
+  box-sizing: border-box;
+}
+
+.cwb-page-skeleton__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cwb-page-skeleton__avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ax-fill);
+}
+
+.cwb-page-skeleton__lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cwb-page-skeleton__line {
+  height: 14px;
+  border-radius: 4px;
+  background: var(--ax-fill);
+}
+
+.cwb-page-skeleton__line--title {
+  width: 42%;
+}
+
+.cwb-page-skeleton__line--short {
+  width: 68%;
+}
+
+.cwb-page-skeleton__box {
+  flex: 1;
+  min-height: 120px;
+  border-radius: var(--ax-r-md);
+  background: var(--ax-fill);
+}
+
+.cwb-page-skeleton__loading-text {
+  font-size: 12px;
+  color: var(--ax-text-3);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cwb-page-skeleton__avatar,
+  .cwb-page-skeleton__line,
+  .cwb-page-skeleton__box {
+    animation: cwb-skel-pulse 1.4s var(--ax-ease, ease) infinite;
+  }
+  @keyframes cwb-skel-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cwb-page-skeleton__avatar,
+  .cwb-page-skeleton__line,
+  .cwb-page-skeleton__box {
+    animation: none;
+  }
 }
 
 .cwb-panel {

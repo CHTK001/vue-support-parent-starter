@@ -2,17 +2,22 @@
 /**
  * 任务派发页
  *
- * 派发任务列表 + 详情/取消/暂停/恢复/删除 + 节点列表/删除
+ * 派发任务列表 + 新建派发 + 详情/取消/暂停/恢复/删除 + 节点列表/删除
  */
 import { message } from "@repo/core";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReInput from "@repo/ui/re-input";
+import ReDialog from "@repo/ui/re-dialog";
+import ReSelect from "@repo/ui/re-select";
+import ReInputNumber from "@repo/ui/re-input-number";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { CircleClose, Delete, Monitor, VideoPause, VideoPlay, View } from "@element-plus/icons-vue";
+import { CircleClose, Delete, Monitor, Plus, VideoPause, VideoPlay, View } from "@element-plus/icons-vue";
 import {
   cancelDispatchTask,
+  createDispatchTask,
   deleteDispatchTask,
+  getDispatchMeta,
   getDispatchTask,
   listDispatchNodes,
   listDispatchTasks,
@@ -20,7 +25,7 @@ import {
   removeDispatchNode,
   resumeDispatchTask,
 } from "../api/taskApi";
-import type { DispatchNode, DispatchTask, DispatchTaskDetail } from "../api/types";
+import type { DispatchMeta, DispatchNode, DispatchTask, DispatchTaskDetail } from "../api/types";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import type { ReTableColumn } from "@repo/ui/re-table";
@@ -39,42 +44,73 @@ const taskStatusMap: Record<string, { label: string; type: "success" | "warning"
   FAILED: { label: "失败", type: "danger" },
   CANCELLED: { label: "已取消", type: "warning" },
   PAUSED: { label: "已暂停", type: "warning" },
+  TIMEOUT: { label: "超时", type: "danger" },
 };
 
 function statusMeta(status?: string) {
   return taskStatusMap[String(status ?? "").toUpperCase()] ?? { label: status || "未知", type: "info" as const };
 }
 
-/** 毫秒时间戳格式化为可读时间（空值显示 -） */
+function statusOf(task: DispatchTask): string {
+  return String(task.status ?? "").toUpperCase();
+}
+
+const TERMINAL_STATUSES = ["SUCCESS", "FAILED", "CANCELLED", "TIMEOUT"];
+
+/** 毫秒时间戳格式化为可读时间（空/0 显示 -） */
 function fmtTime(ts?: number | string): string {
   if (ts == null || ts === "") return "-";
   const n = typeof ts === "number" ? ts : Number(ts);
-  if (!Number.isFinite(n) || n <= 0) return String(ts);
+  if (!Number.isFinite(n) || n <= 0) return "-";
   const d = new Date(n);
   const p = (v: number) => String(v).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-/* ---- 筛选（状态快捷筛选 + 关键词，前端过滤不改接口） ---- */
+/** 相对时间（节点心跳用），无法解析时回落原值 */
+function fmtRelative(ts?: string): string {
+  if (!ts) return "-";
+  const t = Date.parse(ts.replace(" ", "T"));
+  if (!Number.isFinite(t)) return ts;
+  const diff = Date.now() - t;
+  if (diff < 0) return ts;
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return sec + " 秒前";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return min + " 分钟前";
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return hour + " 小时前";
+  return Math.floor(hour / 24) + " 天前";
+}
+
+/* ---- 筛选（状态快捷筛选 + 关键词，前端过滤；默认按创建时间倒序） ---- */
 const quickStatus = ref("");
 const keyword = ref("");
 const statusOptions = computed(() => [
   { label: `全部 (${tasks.value.length})`, value: "" },
-  { label: `待处理 (${tasks.value.filter((t) => String(t.status).toUpperCase() === "PENDING").length})`, value: "PENDING" },
-  { label: `执行中 (${tasks.value.filter((t) => String(t.status).toUpperCase() === "RUNNING").length})`, value: "RUNNING" },
-  { label: `失败 (${tasks.value.filter((t) => String(t.status).toUpperCase() === "FAILED").length})`, value: "FAILED" },
-  { label: `已暂停 (${tasks.value.filter((t) => String(t.status).toUpperCase() === "PAUSED").length})`, value: "PAUSED" },
-  { label: `已取消 (${tasks.value.filter((t) => String(t.status).toUpperCase() === "CANCELLED").length})`, value: "CANCELLED" },
+  { label: `待处理 (${tasks.value.filter((t) => statusOf(t) === "PENDING").length})`, value: "PENDING" },
+  { label: `执行中 (${tasks.value.filter((t) => statusOf(t) === "RUNNING").length})`, value: "RUNNING" },
+  { label: `成功 (${tasks.value.filter((t) => statusOf(t) === "SUCCESS").length})`, value: "SUCCESS" },
+  { label: `失败 (${tasks.value.filter((t) => statusOf(t) === "FAILED").length})`, value: "FAILED" },
+  { label: `已暂停 (${tasks.value.filter((t) => statusOf(t) === "PAUSED").length})`, value: "PAUSED" },
+  { label: `已取消 (${tasks.value.filter((t) => statusOf(t) === "CANCELLED").length})`, value: "CANCELLED" },
+  { label: `超时 (${tasks.value.filter((t) => statusOf(t) === "TIMEOUT").length})`, value: "TIMEOUT" },
 ]);
-const activeCount = computed(() => tasks.value.filter((t) => ["PENDING", "RUNNING"].includes(String(t.status).toUpperCase())).length);
+const activeCount = computed(() => tasks.value.filter((t) => ["PENDING", "RUNNING"].includes(statusOf(t))).length);
+const sortedTasks = computed(() => [...tasks.value].sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0)));
 const filteredTasks = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return tasks.value.filter((t) => {
-    if (quickStatus.value && String(t.status).toUpperCase() !== quickStatus.value) return false;
+  return sortedTasks.value.filter((t) => {
+    if (quickStatus.value && statusOf(t) !== quickStatus.value) return false;
     if (!kw) return true;
     return `${t.taskId ?? ""} ${t.taskType ?? ""}`.toLowerCase().includes(kw);
   });
 });
+const isFiltering = computed(() => quickStatus.value !== "" || keyword.value.trim() !== "");
+function clearFilters() {
+  quickStatus.value = "";
+  keyword.value = "";
+}
 
 /* ---- 有活跃任务时自动静默刷新（无活跃任务自动停） ---- */
 const autoTimer = ref<ReturnType<typeof setInterval> | null>(null);
@@ -88,28 +124,39 @@ watch(activeCount, syncAutoRefresh);
 onBeforeUnmount(() => { if (autoTimer.value) clearInterval(autoTimer.value); });
 
 const lastUpdated = ref<Date | null>(null);
+const loadError = ref("");
+const staleData = ref(false);
 async function loadTasks(silent = false) {
   if (!silent) loading.value = true;
   try {
     const res = await listDispatchTasks();
     tasks.value = (res?.data ?? []) as DispatchTask[];
     lastUpdated.value = new Date();
+    loadError.value = "";
+    staleData.value = false;
   } catch (e) {
-    if (!silent) message.error((e as Error)?.message ?? "加载任务失败");
+    const msg = (e as Error)?.message ?? "加载任务失败";
+    loadError.value = msg;
+    staleData.value = tasks.value.length > 0;
+    if (!silent) message.error(msg);
   } finally {
     if (!silent) loading.value = false;
   }
 }
 
-async function loadNodes() {
-  nodeLoading.value = true;
+const nodeError = ref("");
+async function loadNodes(silent = false) {
+  if (!silent) nodeLoading.value = true;
   try {
     const res = await listDispatchNodes();
     nodes.value = (res?.data ?? []) as DispatchNode[];
+    nodeError.value = "";
   } catch (e) {
-    message.error((e as Error)?.message ?? "加载节点失败");
+    const msg = (e as Error)?.message ?? "加载节点失败";
+    nodeError.value = msg;
+    if (!silent) message.error(msg);
   } finally {
-    nodeLoading.value = false;
+    if (!silent) nodeLoading.value = false;
   }
 }
 
@@ -117,6 +164,24 @@ async function loadNodes() {
 
 const opTaskId = ref("");
 const opNodeId = ref("");
+const selectedTasks = ref<DispatchTask[]>([]);
+const batchBusy = ref(false);
+
+function onTaskSelectionChange(rows: DispatchTask[]) {
+  selectedTasks.value = rows ?? [];
+}
+
+async function runTaskAction(action: "cancel" | "pause" | "resume" | "delete", task: DispatchTask) {
+  const fn = {
+    cancel: cancelDispatchTask,
+    pause: pauseDispatchTask,
+    resume: resumeDispatchTask,
+    delete: deleteDispatchTask,
+  }[action];
+  const res = await fn(task.taskId!);
+  const ok = (res?.data as { success?: boolean } | undefined)?.success;
+  return ok !== false;
+}
 
 async function handleTaskAction(action: "cancel" | "pause" | "resume" | "delete", task: DispatchTask) {
   if (opTaskId.value) return;
@@ -130,25 +195,52 @@ async function handleTaskAction(action: "cancel" | "pause" | "resume" | "delete"
   }
   opTaskId.value = task.taskId!;
   try {
-    const fn = {
-      cancel: cancelDispatchTask,
-      pause: pauseDispatchTask,
-      resume: resumeDispatchTask,
-      delete: deleteDispatchTask,
-    }[action];
-    const res = await fn(task.taskId!);
-    // 后端 cancel/pause/resume 返回 {success:boolean}：终态任务返回 false 不得冒充成功
-    const ok = (res?.data as { success?: boolean } | undefined)?.success;
-    if (ok === false) {
+    const ok = await runTaskAction(action, task);
+    if (!ok) {
       message.error("任务当前状态不可执行该操作（可能已结束），已刷新列表");
     } else {
       message.success({ cancel: "已取消", pause: "已暂停", resume: "已恢复", delete: "已删除" }[action]);
     }
     await loadTasks();
+    if (action === "delete" && detailTaskId.value === task.taskId) detailOpen.value = false;
   } catch (e) {
     message.error((e as Error)?.message ?? "操作失败");
   } finally {
     opTaskId.value = "";
+  }
+}
+
+async function handleBatch(action: "cancel" | "delete") {
+  if (batchBusy.value || !selectedTasks.value.length) return;
+  const targets = [...selectedTasks.value];
+  const label = action === "delete" ? "删除" : "取消";
+  try {
+    await message.confirm(`确认${label}选中的 ${targets.length} 个任务？`, "提示", `确认${label}`);
+  } catch {
+    return;
+  }
+  batchBusy.value = true;
+  let okCount = 0;
+  const failures: string[] = [];
+  try {
+    for (const task of targets) {
+      try {
+        const ok = await runTaskAction(action, task);
+        if (ok) okCount += 1;
+        else failures.push(task.taskId ?? "未知任务");
+      } catch {
+        failures.push(task.taskId ?? "未知任务");
+      }
+    }
+    if (failures.length) {
+      message.error(`批量${label}完成：成功 ${okCount}，失败 ${failures.length}（${failures.slice(0, 3).join("、")}）`);
+    } else {
+      message.success(`已${label} ${okCount} 个任务`);
+    }
+    selectedTasks.value = [];
+    await loadTasks();
+  } finally {
+    batchBusy.value = false;
   }
 }
 
@@ -157,22 +249,47 @@ const detailOpen = ref(false);
 const detailLoading = ref(false);
 const detail = ref<DispatchTaskDetail | null>(null);
 const detailError = ref("");
-async function openDetail(task: DispatchTask) {
-  if (!task.taskId) return;
-  detailOpen.value = true;
-  detailLoading.value = true;
-  detailError.value = "";
-  detail.value = null;
+const detailTaskId = ref("");
+const detailTimer = ref<ReturnType<typeof setInterval> | null>(null);
+
+function stopDetailRefresh() {
+  if (detailTimer.value) { clearInterval(detailTimer.value); detailTimer.value = null; }
+}
+
+async function refreshDetail() {
+  const id = detailTaskId.value;
+  if (!id) return;
   try {
-    const res = await getDispatchTask(task.taskId);
-    detail.value = (res?.data ?? null) as DispatchTaskDetail | null;
-    if (!detail.value) detailError.value = "未取到任务详情";
+    const res = await getDispatchTask(id);
+    const next = (res?.data ?? null) as DispatchTaskDetail | null;
+    if (next) {
+      detail.value = next;
+      detailError.value = "";
+      const st = String(next.status ?? "").toUpperCase();
+      if (TERMINAL_STATUSES.includes(st)) stopDetailRefresh();
+      return;
+    }
+    detailError.value = "未取到任务详情";
   } catch (e) {
     detailError.value = (e as Error)?.message ?? "加载任务详情失败";
   } finally {
     detailLoading.value = false;
   }
 }
+
+async function openDetail(task: DispatchTask) {
+  if (!task.taskId) return;
+  detailTaskId.value = task.taskId;
+  detailOpen.value = true;
+  detailLoading.value = true;
+  detailError.value = "";
+  detail.value = null;
+  stopDetailRefresh();
+  await refreshDetail();
+  detailTimer.value = setInterval(() => { void refreshDetail(); }, 5000);
+}
+
+watch(detailOpen, (open) => { if (!open) stopDetailRefresh(); });
 function detailRows() {
   const d = detail.value;
   if (!d) return [] as { label: string; value: string }[];
@@ -189,13 +306,122 @@ function detailRows() {
     { label: "分片", value: t.shardCount != null ? `${t.shardIndex ?? -1}/${t.shardCount}` : "-" },
     { label: "已暂停标记", value: t.paused ? "是" : "否" },
   ];
-  if (t.payload != null && String(t.payload) !== "") rows.push({ label: "载荷", value: String(t.payload) });
+  if (t.payload != null && String(t.payload) !== "") rows.push({ label: "载荷", value: prettifyPayload(String(t.payload)) });
   const tagText = t.tags && Object.keys(t.tags).length ? Object.entries(t.tags).map(([k, v]) => `${k}=${v}`).join("，") : "-";
   rows.push({ label: "标签", value: tagText });
   if (r.errorMessage) rows.push({ label: "失败原因", value: r.errorMessage });
   if (r.workerNodeId) rows.push({ label: "工作端", value: r.workerNodeId });
   if (r.durationMs != null) rows.push({ label: "耗时（毫秒）", value: String(r.durationMs) });
   return rows;
+}
+
+function prettifyPayload(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+function copyDetailText() {
+  const id = detailTaskId.value;
+  const t = tasks.value.find((x) => x.taskId === id);
+  const text = id ? `${id}` : "";
+  if (!text || !navigator.clipboard) return;
+  void navigator.clipboard.writeText(text);
+  message.success(t ? "已复制任务 ID" : "已复制");
+}
+
+/* ---- 新建派发 ---- */
+const meta = ref<DispatchMeta | null>(null);
+const metaError = ref("");
+const createOpen = ref(false);
+const createBusy = ref(false);
+const createForm = ref({
+  taskType: "",
+  payload: "",
+  timeoutMs: 30000,
+  maxRetries: 3,
+  priority: "MEDIUM",
+  strategy: "ROUND",
+  remote: false,
+  targetNodeId: "",
+  tagsText: "",
+  traceId: "",
+  idempotencyKey: "",
+});
+
+const executorTypeOptions = computed(() =>
+  (meta.value?.executorTypes ?? []).map((v) => ({ label: v, value: v })),
+);
+const priorityOptions = [
+  { label: "低", value: "LOW" },
+  { label: "中", value: "MEDIUM" },
+  { label: "高", value: "HIGH" },
+];
+const strategyOptions = [
+  { label: "轮询", value: "ROUND" },
+  { label: "随机", value: "RANDOM" },
+  { label: "权重", value: "WEIGHT" },
+  { label: "标签", value: "TAG" },
+];
+
+async function loadMeta() {
+  try {
+    const res = await getDispatchMeta();
+    meta.value = (res?.data ?? null) as DispatchMeta | null;
+    metaError.value = "";
+  } catch (e) {
+    metaError.value = (e as Error)?.message ?? "加载元信息失败";
+  }
+}
+
+function parseTags(text: string): Record<string, string> {
+  const tags: Record<string, string> = {};
+  for (const part of text.split(/[,\n]/)) {
+    const item = part.trim();
+    if (!item) continue;
+    const idx = item.indexOf("=");
+    if (idx <= 0) continue;
+    tags[item.slice(0, idx).trim()] = item.slice(idx + 1).trim();
+  }
+  return tags;
+}
+
+async function submitCreate() {
+  const taskType = createForm.value.taskType.trim();
+  if (!taskType) {
+    message.error("请填写任务类型");
+    return;
+  }
+  createBusy.value = true;
+  try {
+    const res = await createDispatchTask({
+      taskType,
+      payload: createForm.value.payload,
+      tags: parseTags(createForm.value.tagsText),
+      timeoutMs: createForm.value.timeoutMs,
+      maxRetries: createForm.value.maxRetries,
+      priority: createForm.value.priority,
+      strategy: createForm.value.strategy,
+      remote: createForm.value.remote,
+      targetNodeId: createForm.value.targetNodeId.trim() || undefined,
+      traceId: createForm.value.traceId.trim() || undefined,
+      idempotencyKey: createForm.value.idempotencyKey.trim() || undefined,
+    });
+    const data = res?.data as { success?: boolean; taskId?: string; message?: string } | undefined;
+    if (!data?.success || !data.taskId) {
+      message.error(data?.message ?? "新建派发失败");
+      return;
+    }
+    message.success(`已派发任务 ${data.taskId}`);
+    createOpen.value = false;
+    await loadTasks();
+  } catch (e) {
+    message.error((e as Error)?.message ?? "新建派发失败");
+  } finally {
+    createBusy.value = false;
+  }
 }
 
 async function handleRemoveNode(node: DispatchNode) {
@@ -234,13 +460,18 @@ const nodeColumns: ReTableColumn[] = [
   { prop: "tags", label: "标签", minWidth: 120, slot: "tags" },
   { prop: "weight", label: "权重", width: 80, align: "center" },
   { prop: "online", label: "在线", width: 80, slot: "online", align: "center" },
-  { prop: "lastHeartbeat", label: "最后心跳", minWidth: 160 },
+  { prop: "lastHeartbeat", label: "最后心跳", minWidth: 160, slot: "lastHeartbeat" },
   { prop: "action", label: "操作", width: 100, slot: "action", fixed: "right" },
 ];
 
 onMounted(() => {
   loadTasks();
   loadNodes();
+  loadMeta();
+});
+onBeforeUnmount(() => {
+  if (autoTimer.value) { clearInterval(autoTimer.value); autoTimer.value = null; }
+  stopDetailRefresh();
 });
 </script>
 
@@ -251,17 +482,39 @@ onMounted(() => {
         <h2 class="task-page__title">任务派发</h2>
         <p class="task-page__subtitle">分布式任务派发、取消、暂停与节点管理</p>
       </div>
-      <ReButton layout="modern" icon="Refresh" :loading="loading" @click="loadTasks">刷新</ReButton>
+      <span class="task-page__header-actions">
+        <ReButton layout="modern" icon="Refresh" :loading="loading" @click="loadTasks">刷新</ReButton>
+        <ReButton layout="modern" type="primary" :icon="Plus" aria-label="新建派发" tip="新建派发" @click="createOpen = true">新建派发</ReButton>
+      </span>
     </div>
 
     <div class="task-page__filters">
       <ReSegmented v-model="quickStatus" :options="statusOptions" aria-label="任务状态快捷筛选"/>
       <ReInput v-model="keyword" placeholder="搜索任务ID / 类型" aria-label="搜索任务" class="task-page__keyword"/>
-      <span class="task-page__meta">共 {{ tasks.length }} 个任务<span v-if="activeCount"> · 活跃 {{ activeCount }}</span><span v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</span></span>
+      <span class="task-page__meta">共 {{ tasks.length }} 个任务<span v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 个</span><span v-if="activeCount"> · 活跃 {{ activeCount }}</span><span v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</span><span v-if="staleData" class="task-page__stale">（数据可能过期）</span></span>
+      <ReButton v-if="isFiltering" layout="modern" @click="clearFilters">清空筛选</ReButton>
+    </div>
+
+    <div v-if="selectedTasks.length" class="task-page__batch">
+      <span>已选 {{ selectedTasks.length }} 个任务</span>
+      <ReButton layout="modern" type="warning" :loading="batchBusy" @click="handleBatch('cancel')">批量取消</ReButton>
+      <ReButton layout="modern" type="danger" :loading="batchBusy" @click="handleBatch('delete')">批量删除</ReButton>
     </div>
 
     <el-card shadow="never" class="task-page__card">
       <ReSkeleton v-if="loading && !tasks.length" :rows="6" animated loading/>
+      <div v-else-if="loadError && !tasks.length" class="task-page__state">
+        <p>任务列表加载失败：{{ loadError }}</p>
+        <ReButton layout="modern" @click="loadTasks">重试</ReButton>
+      </div>
+      <div v-else-if="!tasks.length" class="task-page__state">
+        <p>暂无派发任务</p>
+        <ReButton layout="modern" type="primary" @click="createOpen = true">新建派发</ReButton>
+      </div>
+      <div v-else-if="!filteredTasks.length" class="task-page__state">
+        <p>当前筛选无结果</p>
+        <ReButton layout="modern" @click="clearFilters">清空筛选</ReButton>
+      </div>
       <ReTable
         v-else
         ref="taskTableRef"
@@ -269,8 +522,10 @@ onMounted(() => {
         :columns="taskColumns"
         :data="filteredTasks"
         row-key="taskId"
+        show-selection
         v-loading="loading"
         :config="{ pagination: { enable: false } }"
+        @selection-change="onTaskSelectionChange"
       >
         <template #taskType="{ row }">
           <ReTag type="primary" effect="plain" >{{ row.taskType || "-" }}</ReTag>
@@ -289,11 +544,21 @@ onMounted(() => {
         <template #action="{ row }">
           <span class="task-actions">
             <ReButton layout="square" :icon="View" tip="详情" aria-label="详情" @click="openDetail(row)"/>
-            <ReButton v-if="['SUCCESS', 'FAILED', 'CANCELLED', 'TIMEOUT'].includes(String(row.status).toUpperCase())" layout="square" type="danger" :icon="Delete" :loading="opTaskId === row.taskId" tip="删除" aria-label="删除" @click="handleTaskAction('delete', row)"/>
+            <template v-if="TERMINAL_STATUSES.includes(statusOf(row))">
+              <ReButton layout="square" type="danger" :icon="Delete" :loading="opTaskId === row.taskId" tip="删除" aria-label="删除" @click="handleTaskAction('delete', row)"/>
+            </template>
+            <template v-else-if="statusOf(row) === 'PAUSED'">
+              <ReButton layout="square" type="success" :icon="VideoPlay" :loading="opTaskId === row.taskId" tip="恢复" aria-label="恢复" @click="handleTaskAction('resume', row)"/>
+              <ReButton layout="square" type="warning" :icon="CircleClose" :loading="opTaskId === row.taskId" tip="取消" aria-label="取消" @click="handleTaskAction('cancel', row)"/>
+              <ReButton layout="square" type="danger" :icon="Delete" :loading="opTaskId === row.taskId" tip="删除" aria-label="删除" @click="handleTaskAction('delete', row)"/>
+            </template>
+            <template v-else-if="statusOf(row) === 'PENDING'">
+              <ReButton layout="square" type="warning" :icon="VideoPause" :loading="opTaskId === row.taskId" tip="暂停" aria-label="暂停" @click="handleTaskAction('pause', row)"/>
+              <ReButton layout="square" type="warning" :icon="CircleClose" :loading="opTaskId === row.taskId" tip="取消" aria-label="取消" @click="handleTaskAction('cancel', row)"/>
+              <ReButton layout="square" type="danger" :icon="Delete" :loading="opTaskId === row.taskId" tip="删除" aria-label="删除" @click="handleTaskAction('delete', row)"/>
+            </template>
             <template v-else>
               <ReButton layout="square" type="warning" :icon="CircleClose" :loading="opTaskId === row.taskId" tip="取消" aria-label="取消" @click="handleTaskAction('cancel', row)"/>
-              <ReButton v-if="String(row.status).toUpperCase() === 'PAUSED'" layout="square" type="success" :icon="VideoPlay" :loading="opTaskId === row.taskId" tip="恢复" aria-label="恢复" @click="handleTaskAction('resume', row)"/>
-              <ReButton v-else layout="square" type="warning" :icon="VideoPause" :loading="opTaskId === row.taskId" tip="暂停" aria-label="暂停" @click="handleTaskAction('pause', row)"/>
               <ReButton layout="square" type="danger" :icon="Delete" :loading="opTaskId === row.taskId" tip="删除" aria-label="删除" @click="handleTaskAction('delete', row)"/>
             </template>
           </span>
@@ -308,10 +573,17 @@ onMounted(() => {
             <el-icon class="task-page__card-icon"><Monitor /></el-icon>
             执行节点
           </span>
-          <span class="task-page__card-count">共 {{ nodes.length }} 个节点</span>
+          <span class="task-page__card-head-actions">
+            <span class="task-page__card-count">共 {{ nodes.length }} 个节点<span v-if="nodes.length"> · 在线 {{ nodes.filter((n) => n.online).length }}</span></span>
+            <ReButton layout="square" tip="刷新节点" aria-label="刷新节点" :loading="nodeLoading" @click="loadNodes()">刷新</ReButton>
+          </span>
         </div>
       </template>
       <ReSkeleton v-if="nodeLoading && !nodes.length" :rows="5" animated loading/>
+      <div v-else-if="nodeError && !nodes.length" class="task-page__state">
+        <p>节点列表加载失败：{{ nodeError }}</p>
+        <ReButton layout="modern" @click="loadNodes()">重试</ReButton>
+      </div>
       <ReTable
         v-else
         ref="nodeTableRef"
@@ -337,6 +609,10 @@ onMounted(() => {
             {{ row.online ? "在线" : "离线" }}
           </span>
         </template>
+        <template #lastHeartbeat="{ row }">
+          <span v-if="row.lastHeartbeat" :title="row.lastHeartbeat">{{ fmtRelative(row.lastHeartbeat) }}</span>
+          <span v-else class="task-dim">-</span>
+        </template>
         <template #action="{ row }">
           <ReButton layout="square" type="danger" :icon="Delete" :loading="opNodeId === row.nodeId" tip="移除" aria-label="移除" @click="handleRemoveNode(row)"/>
         </template>
@@ -345,15 +621,96 @@ onMounted(() => {
     </el-card>
 
     <el-drawer v-model="detailOpen" title="任务详情" size="420px">
-      <ReSkeleton v-if="detailLoading" :rows="8" animated loading/>
-      <p v-else-if="detailError" class="task-detail__error">{{ detailError }}</p>
-      <dl v-else class="task-detail__list">
-        <div v-for="row in detailRows()" :key="row.label" class="task-detail__row">
-          <dt>{{ row.label }}</dt>
-          <dd>{{ row.value }}</dd>
+      <ReSkeleton v-if="detailLoading && !detail" :rows="8" animated loading/>
+      <div v-else-if="detailError && !detail" class="task-page__state">
+        <p class="task-detail__error">{{ detailError }}</p>
+        <ReButton layout="modern" @click="refreshDetail">重试</ReButton>
+      </div>
+      <template v-else>
+        <div class="task-detail__head">
+          <ReTag :type="statusMeta(detail?.status).type" effect="plain">{{ statusMeta(detail?.status).label }}</ReTag>
+          <ReButton layout="modern" @click="copyDetailText">复制任务 ID</ReButton>
         </div>
-      </dl>
+        <dl class="task-detail__list">
+          <div v-for="row in detailRows()" :key="row.label" class="task-detail__row">
+            <dt>{{ row.label }}</dt>
+            <dd :class="{ 'task-detail__payload': row.label === '载荷' }">{{ row.value }}</dd>
+          </div>
+        </dl>
+        <div v-if="detail" class="task-detail__actions">
+          <ReButton v-if="String(detail.status ?? '').toUpperCase() === 'PENDING'" layout="modern" type="warning" :loading="opTaskId === detailTaskId" @click="handleTaskAction('pause', { taskId: detailTaskId } as DispatchTask)">暂停</ReButton>
+          <ReButton v-if="String(detail.status ?? '').toUpperCase() === 'PAUSED'" layout="modern" type="success" :loading="opTaskId === detailTaskId" @click="handleTaskAction('resume', { taskId: detailTaskId } as DispatchTask)">恢复</ReButton>
+          <ReButton v-if="!TERMINAL_STATUSES.includes(String(detail.status ?? '').toUpperCase())" layout="modern" type="warning" :loading="opTaskId === detailTaskId" @click="handleTaskAction('cancel', { taskId: detailTaskId } as DispatchTask)">取消</ReButton>
+          <ReButton layout="modern" type="danger" :loading="opTaskId === detailTaskId" @click="handleTaskAction('delete', { taskId: detailTaskId } as DispatchTask)">删除</ReButton>
+        </div>
+      </template>
     </el-drawer>
+
+    <ReDialog v-model="createOpen" title="新建派发" width="560" layout="modern">
+      <div class="task-create">
+        <label class="task-create__field">
+          <span>任务类型</span>
+          <ReSelect v-if="executorTypeOptions.length" v-model="createForm.taskType" :options="executorTypeOptions" placeholder="选择已注册执行器" aria-label="任务类型" allow-input />
+          <ReInput v-else v-model="createForm.taskType" placeholder="填写执行器类型" aria-label="任务类型" />
+        </label>
+        <label class="task-create__field">
+          <span>业务载荷（JSON 文本或纯文本）</span>
+          <ReInput v-model="createForm.payload" type="textarea" :rows="4" placeholder='JSON 文本或纯文本' aria-label="业务载荷" />
+        </label>
+        <div class="task-create__row">
+          <label class="task-create__field">
+            <span>执行超时（毫秒）</span>
+            <ReInputNumber v-model="createForm.timeoutMs" :min="1000" :step="1000" aria-label="执行超时" />
+          </label>
+          <label class="task-create__field">
+            <span>最大重试</span>
+            <ReInputNumber v-model="createForm.maxRetries" :min="0" :max="10" aria-label="最大重试" />
+          </label>
+        </div>
+        <div class="task-create__row">
+          <label class="task-create__field">
+            <span>优先级</span>
+            <ReSelect v-model="createForm.priority" :options="priorityOptions" aria-label="优先级" />
+          </label>
+          <label class="task-create__field">
+            <span>多节点策略</span>
+            <ReSelect v-model="createForm.strategy" :options="strategyOptions" aria-label="多节点策略" />
+          </label>
+        </div>
+        <div class="task-create__row">
+          <label class="task-create__field">
+            <span>目标节点（可选）</span>
+            <ReInput v-model="createForm.targetNodeId" placeholder="留空按策略选择" aria-label="目标节点" />
+          </label>
+          <label class="task-create__field">
+            <span>允许远端</span>
+            <ReSegmented v-model="createForm.remote" :options="[{ label: '仅本机', value: false }, { label: '允许远端', value: true }]" aria-label="允许远端" />
+          </label>
+        </div>
+        <label class="task-create__field">
+          <span>节点标签（key=value，逗号分隔）</span>
+          <ReInput v-model="createForm.tagsText" placeholder="region=cn,gpu=true" aria-label="节点标签" />
+        </label>
+        <div class="task-create__row">
+          <label class="task-create__field">
+            <span>链路标识（可选）</span>
+            <ReInput v-model="createForm.traceId" aria-label="链路标识" />
+          </label>
+          <label class="task-create__field">
+            <span>幂等键（可选）</span>
+            <ReInput v-model="createForm.idempotencyKey" aria-label="幂等键" />
+          </label>
+        </div>
+        <p v-if="metaError" class="task-create__error">执行器元信息加载失败：{{ metaError }}（仍可手动填写类型）</p>
+        <p v-else-if="meta && !(meta.executorTypes?.length)" class="task-create__error">当前宿主未注册执行器，提交后任务将失败并回传原因。</p>
+      </div>
+      <template #footer>
+        <span class="task-create__footer">
+          <ReButton layout="modern" @click="createOpen = false">取消</ReButton>
+          <ReButton layout="modern" type="primary" :loading="createBusy" @click="submitCreate">派发</ReButton>
+        </span>
+      </template>
+    </ReDialog>
   </div>
 </template>
 
@@ -424,6 +781,97 @@ onMounted(() => {
 .task-page__card-count {
   font-size: 12px;
   color: var(--text-secondary, var(--el-text-color-secondary));
+}
+
+.task-page__header-actions,
+.task-page__card-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-page__batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg, var(--el-radius-lg, 12px));
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+  background: var(--bg-container, var(--el-bg-color));
+  font-size: 13px;
+}
+
+.task-page__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px 4px;
+  font-size: 13px;
+  color: var(--text-secondary, var(--el-text-color-secondary));
+}
+
+.task-page__state p {
+  margin: 0;
+}
+
+.task-page__stale {
+  color: var(--status-warning, var(--el-color-warning));
+}
+
+.task-detail__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.task-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.task-detail__payload {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+}
+
+.task-create {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-create__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.task-create__row {
+  display: flex;
+  gap: 12px;
+}
+
+.task-create__error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--status-warning, var(--el-color-warning));
+}
+
+.task-create__footer {
+  display: inline-flex;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 .task-actions {

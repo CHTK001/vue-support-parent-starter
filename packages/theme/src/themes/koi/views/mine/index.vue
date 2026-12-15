@@ -151,18 +151,25 @@
                   </el-col>
                   <el-col :sm="{ span: 24 }" :xs="{ span: 24 }" class="mt-6px">
                     <el-form-item>
-                      <el-button
-                        type="primary"
-                        plain
-                        :loading="mineSaving"
-                        @click="handleMineSave"
-                      >
-                        保存
-                      </el-button>
-                      <el-button type="danger" plain @click="resetMineForm">重置</el-button>
-                      <span v-if="!mineUpdateSupported" class="text-12px text-#909399 ml-8px">
-                        当前部署未开放资料编辑
-                      </span>
+                      <div class="flex flex-items-center justify-between w-full">
+                        <span v-if="!mineUpdateSupported" class="text-12px text-[--el-text-color-secondary]">
+                          当前部署未开放资料编辑
+                        </span>
+                        <span v-else-if="mineDirty" class="text-12px text-[--el-text-color-secondary]">有未保存的修改</span>
+                        <span v-else />
+                        <div class="flex items-center gap-8px">
+                          <el-button type="danger" plain @click="resetMineForm">重置</el-button>
+                          <el-button
+                            type="primary"
+                            plain
+                            :loading="mineSaving"
+                            :disabled="!mineDirty"
+                            @click="handleMineSave"
+                          >
+                            保存
+                          </el-button>
+                        </div>
+                      </div>
                     </el-form-item>
                   </el-col>
                 </el-row>
@@ -253,9 +260,24 @@
                   <div class="secure-panel__icon">
                     <el-icon :size="26"><Iphone /></el-icon>
                   </div>
-                  <div class="secure-panel__title">两步验证（TOTP）</div>
+                  <div class="secure-panel__title">二次验证（短信 / 邮箱 / 动态口令三选一）</div>
                   <div class="secure-panel__desc">
-                    开启后登录需额外输入验证器 App 生成的 6 位动态码；需系统设置「登录校验动态验证码」同时开启才会生效
+                    登录成功后按你选择的任意一种方式再验一次；全局总闸关闭时全部放行。未选择时仅凭密码即可登录。
+                  </div>
+                </div>
+
+                <div class="sfpref">
+                  <el-radio-group v-model="sfMethod" :disabled="sfSaving">
+                    <el-radio value="NONE" border>不开启</el-radio>
+                    <el-radio value="SMS" border :disabled="!sfHasPhone">短信验证码</el-radio>
+                    <el-radio value="EMAIL" border :disabled="!sfEmailVerified">邮箱验证码</el-radio>
+                    <el-radio value="TOTP" border :disabled="!totpEnabled">动态口令（验证器）</el-radio>
+                  </el-radio-group>
+                  <div class="sfpref__hint">{{ sfHint }}</div>
+                  <div class="sfpref__actions">
+                    <el-button type="primary" plain size="small" :loading="sfSaving" :disabled="!sfDirty" @click="saveSecondFactorPreference">
+                      保存二次验证方式
+                    </el-button>
                   </div>
                 </div>
 
@@ -519,17 +541,36 @@
               v-for="ext in profileTabs"
               :key="ext.id"
               :name="`ext:${ext.id}`"
+              lazy
             >
               <template #label>
                 <span class="flex items-center gap-4px">
                   <el-icon v-if="ext.icon" :size="15"><component :is="ext.icon" /></el-icon>
                   <span>{{ ext.label }}</span>
-                  <span v-if="ext.badge != null && ext.badge !== ''" class="mine-ext-badge">{{ ext.badge }}</span>
+                  <span v-if="badgeText(ext) != null" class="mine-ext-badge" :class="badgeClass(ext)">{{ badgeText(ext) }}</span>
                 </span>
               </template>
-              <component :is="ext.component" />
+              <component :is="ext.component" :key="ext.retryKey" />
             </el-tab-pane>
           </el-tabs>
+
+          <!-- 开发调试面板：仅 dev 构建展示已登记的个人扩展，便于宿主验收登记结果 -->
+          <div v-if="showProfileDebug" class="mine-ext-debug">
+            <div class="mine-ext-debug__title">个人扩展（开发调试）</div>
+            <el-table :data="profileDebugSnapshot" size="small" border>
+              <el-table-column prop="kind" label="类型" width="70" />
+              <el-table-column prop="id" label="标识" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="label" label="标题" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="source" label="来源" min-width="100" show-overflow-tooltip />
+              <el-table-column prop="target" label="目标" min-width="140" show-overflow-tooltip />
+              <el-table-column prop="enabled" label="启用" width="70">
+                <template #default="{ row }">
+                  <el-tag :type="row.enabled ? 'success' : 'info'" size="small">{{ row.enabled ? "是" : "否" }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="badgeTone" label="角标" width="90" />
+            </el-table>
+          </div>
         </el-card>
       </el-col>
     </el-row>
@@ -541,8 +582,8 @@
 // @ts-nocheck
 import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent, markRaw } from "vue";
 import { UserFilled, User, Iphone, Message, Collection, Lock, Key, Picture, PictureFilled, Document, MagicStick, Star } from "@element-plus/icons-vue";
-import { msgError, msgSuccess, msgBox, useProfileTabExtensions } from "@repo/core";
-import { useRoute } from "vue-router";
+import { msgError, msgSuccess, msgBox, useProfileTabExtensions, resolveProfileBadge, getProfileExtensionDebugSnapshot, type ProfileTabExtension, type ProfileVisibilityContext } from "@repo/core";
+import { useRoute, useRouter } from "vue-router";
 import type { VerifyCodeSentResult } from "@repo/core";
 import { getUserInfo, getAccessToken, normalizeUrl, resolveUserDisplayInfo, Http, sha256Hex } from "@repo/utils";
 import { getConfig } from "@repo/config";
@@ -650,20 +691,77 @@ const activeName = ref("first");
  * 排序与启停由 core 注册表统一口径。
  */
 const route = useRoute();
+const router = useRouter();
+/** 扩展页签懒加载占位：骨架 + 加载/失败文案（error 组件在失败后由框架自动切换） */
+const ProfileTabLoading = markRaw({
+  template: `<div class="mine-ext-loading" role="status" aria-live="polite"><span class="mine-ext-loading__bar"></span><span>正在加载…</span></div>`,
+});
+const ProfileTabError = markRaw({
+  template: `<div class="mine-ext-error" role="alert"><span>该页签加载失败，请切换其他页签后重试。</span></div>`,
+});
 const registeredProfileTabs = useProfileTabExtensions();
 const profileTabCache = new Map<string, ReturnType<typeof defineAsyncComponent>>();
-const profileTabs = computed(() =>
-  registeredProfileTabs.value.map((ext) => {
-    let comp = profileTabCache.get(ext.id);
-    if (!comp) {
-      comp = defineAsyncComponent(() =>
-        ext.loader().then((m: any) => markRaw(m?.default ?? m)),
-      );
-      profileTabCache.set(ext.id, comp);
+const profileTabRetry = ref<Record<string, number>>({});
+
+/** 权限可见性上下文：与顶栏 ReUser 同口径，权限码/角色取 user 与 auth 两处并集 */
+const visibilityContext = computed<ProfileVisibilityContext>(() => ({
+  permissions: [...new Set([...(userStore.perms ?? []), ...(authStore.buttonList ?? [])])],
+  roles: [...new Set([...(userStore.roles ?? []), ...(authStore.roleList ?? [])])],
+  loggedIn: Boolean(userStore.accessToken || userStore.token || getAccessToken()),
+}));
+
+/** 按权限谓词过滤后的扩展页签；谓词抛错时降级为隐藏 */
+const visibleProfileTabs = computed(() =>
+  registeredProfileTabs.value.filter((ext) => {
+    if (!ext.visible) return true;
+    try {
+      return ext.visible(visibilityContext.value) !== false;
+    } catch {
+      return false;
     }
-    return { ...ext, component: comp };
   }),
 );
+
+const profileTabs = computed(() =>
+  visibleProfileTabs.value.map((ext) => {
+    let comp = profileTabCache.get(ext.id);
+    if (!comp) {
+      comp = defineAsyncComponent({
+        loader: () =>
+          ext.loader().then((m: any) => markRaw(m?.default ?? m)),
+        loadingComponent: ProfileTabLoading,
+        errorComponent: ProfileTabError,
+        onError: (error, retry, fail) => {
+          // 首次失败给一次自动重试机会；再失败才展示错误占位并切到重试态
+          const retries = profileTabRetry.value[ext.id] ?? 0;
+          if (retries < 1) {
+            profileTabRetry.value = { ...profileTabRetry.value, [ext.id]: retries + 1 };
+            retry();
+          } else {
+            fail();
+          }
+          console.warn(`[mine] 扩展页签加载失败: ${ext.id}`, error);
+        },
+      });
+      profileTabCache.set(ext.id, comp);
+    }
+    return { ...ext, component: comp, retryKey: profileTabRetry.value[ext.id] ?? 0 };
+  }),
+);
+
+/** 角标求值：空值不渲染 */
+function badgeText(ext: ProfileTabExtension): string | number | null {
+  return resolveProfileBadge(ext.badge);
+}
+
+/** 角标语义类名 */
+function badgeClass(ext: ProfileTabExtension): string {
+  return `mine-ext-badge--${ext.badgeTone ?? "neutral"}`;
+}
+
+/** 开发调试快照：仅 dev 构建渲染，便于宿主验收登记结果 */
+const profileDebugSnapshot = computed(() => getProfileExtensionDebugSnapshot());
+const showProfileDebug = computed(() => import.meta.env.DEV && profileDebugSnapshot.value.length > 0);
 
 /** 菜单快捷入口的 tab 参数跳过来时定位到对应扩展页签（无参数或未登记则保持默认页签） */
 watch(
@@ -676,6 +774,21 @@ watch(
   },
   { immediate: true },
 );
+
+/** 手动切到扩展页签时同步回 URL（刷新/分享可直达），切回内置页签时清掉 tab 参数 */
+watch(activeName, (name) => {
+  const currentTab = Array.isArray(route.query.tab) ? route.query.tab[0] : route.query.tab;
+  if (typeof name === "string" && name.startsWith("ext:")) {
+    const id = name.slice(4);
+    if (currentTab !== id) {
+      void router.replace({ query: { ...route.query, tab: id } }).catch(() => {});
+    }
+  } else if (currentTab) {
+    const query = { ...route.query };
+    delete query.tab;
+    void router.replace({ query }).catch(() => {});
+  }
+});
 
 /** 能力开关：进入系统时由 /v2/setting/default 下发（sys_setting_code = other.xxx.enable），默认开启 */
 const frameEnabled = computed(() => getConfig()?.other?.avatarFrame?.enable ?? true);
@@ -766,6 +879,28 @@ const mineForm = ref<any>({
   sysUserSex: 0,
 });
 
+/** 上次回填的表单快照：用于脏状态判定与只发改动字段（避免整表保存触发无关守卫） */
+const mineBaseline = ref<Record<string, unknown>>({});
+watch(
+  () => ({ ...mineForm.value }),
+  (cur) => {
+    if (Object.keys(mineBaseline.value).length === 0) {
+      mineBaseline.value = { ...cur };
+    }
+  },
+  { immediate: true },
+);
+const mineDirty = computed(() =>
+  Object.keys(mineBaseline.value).some(
+    (k) => String(mineForm.value[k] ?? "") !== String(mineBaseline.value[k] ?? ""),
+  ),
+);
+
+/** 保存成功后刷新基准快照 */
+function snapshotMineBaseline() {
+  mineBaseline.value = { ...mineForm.value };
+}
+
 /** 清空表单数据并回填当前用户信息 */
 const resetMineForm = () => {
   nextTick(() => {
@@ -854,14 +989,33 @@ const handleMineSave = () => {
       // sysUserId 不外发：目标行由令牌决定，带上会被判成「更新他人」
       // 从而撞上管理员校验（非管理员报「没有权限操作」）
       void sysUserId;
-      const res = await saveSelfProfile(payload as Record<string, unknown>);
+      // 只发改动字段：手机号未改时不携带，避免触发手机号守卫误拦改邮箱
+      const changed: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(payload)) {
+        if (String(v ?? "") !== String(mineBaseline.value[k] ?? "")) {
+          changed[k] = v;
+        }
+      }
+      if (Object.keys(changed).length === 0) {
+        msgWarning("没有需要保存的修改");
+        return;
+      }
+      const res = await saveSelfProfile(changed as Record<string, unknown>);
       if (Http.isSuccessful(res)) {
         msgSuccess("保存成功");
         // 刷新用户信息到 storage 与 auth store
         await authStore.getLoginUserInfo();
+        snapshotMineBaseline();
         refreshMine();
       } else {
-        msgError(res?.msg || "保存失败");
+        // 字段级错误：后端文案含手机号/邮箱时落到对应表单项，其余保持全局提示
+        const errText = res?.msg || "";
+        if (errText.includes("手机号")) {
+          mineFormRef.value?.validateField?.("sysUserPhone", (m: string) => m || errText).catch?.(() => {});
+        } else if (errText.includes("邮箱")) {
+          mineFormRef.value?.validateField?.("sysUserEmail", (m: string) => m || errText).catch?.(() => {});
+        }
+        msgError(errText || "保存失败");
       }
     } catch (e) {
       if (isEndpointMissing(e)) {
@@ -1175,6 +1329,63 @@ const totpQrcode = ref("");
 /** 本次是否由「未开启」状态新拉取了密钥：取消时需回滚，否则会留下未验证的密钥 */
 const totpPendingRollback = ref(false);
 
+/** 二次验证偏好（用户自选三选一；未选时已绑 TOTP 推断为 TOTP） */
+const sfMethod = ref("NONE");
+const sfChosen = ref("");
+const sfSaving = ref(false);
+const sfEmailVerified = computed(() => mine.value.emailVerified === 1);
+const sfHasPhone = computed(() => /^1[3-9]\d{9}$/.test(String(mine.value.phone || "")));
+const sfDirty = computed(() => sfMethod.value !== sfChosen.value);
+const sfHint = computed(() => {
+  if (!sfHasPhone.value && !sfEmailVerified.value && !totpEnabled.value) {
+    return "尚未绑定可用方式：先在基本资料绑定并验证邮箱/手机号，或在下方绑定验证器。";
+  }
+  if (sfMethod.value === "EMAIL") return "将通过已验证邮箱接收验证码。";
+  if (sfMethod.value === "SMS") return "将通过已绑定手机号接收验证码。";
+  if (sfMethod.value === "TOTP") return "将通过验证器 App 动态码校验。";
+  return "不开启时仅凭一级登录方式进入系统。";
+});
+
+/** 读取本人二次验证偏好 */
+async function loadSecondFactorPreference() {
+  try {
+    const { getApiHttp } = await import("@repo/core");
+    const res = await getApiHttp()
+      .get("/v2/user/second-factor/preference")
+      .then((r: any) => r.data);
+    const d = res?.data || {};
+    const eff = String(d.effective || "").toUpperCase();
+    const chosen = String(d.chosen || "").toUpperCase();
+    sfChosen.value = chosen || eff || "NONE";
+    sfMethod.value = sfChosen.value;
+  } catch (e) {
+    console.error("[mine] 读取二次验证偏好失败", e);
+  }
+}
+
+/** 保存本人二次验证偏好 */
+async function saveSecondFactorPreference() {
+  if (sfSaving.value || !sfDirty.value) return;
+  sfSaving.value = true;
+  try {
+    const { getApiHttp } = await import("@repo/core");
+    const res = await getApiHttp()
+      .post("/v2/user/second-factor/preference")
+      .data({ method: sfMethod.value })
+      .then((r: any) => r.data);
+    if (Http.isSuccessful(res)) {
+      msgSuccess("二次验证方式已保存");
+      sfChosen.value = sfMethod.value;
+    } else {
+      msgError(res?.msg || "保存失败");
+    }
+  } catch (e) {
+    msgError("保存失败：" + ((e as Error)?.message || "网络异常"));
+  } finally {
+    sfSaving.value = false;
+  }
+}
+
 /** 动态码校验使用的账号名（verify 接口按用户名查库） */
 const totpUsername = computed(() => mine.value.loginName || userStore.username || "");
 
@@ -1468,6 +1679,7 @@ onMounted(async () => {
   refreshMine();
   initLockState();
   loadTotpStatus();
+  loadSecondFactorPreference();
   // 登录日志预载：端点未部署时在用户点开前就把「登录日志」页签隐藏
   void loadLoginLogs();
   // 监听 Storage 事件（跨标签页同步）
@@ -1490,6 +1702,65 @@ onMounted(async () => {
   font-size: 11px;
   font-weight: 700;
   line-height: 1.5;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &--urgent {
+    background: var(--status-error-bg);
+    color: var(--status-error-text);
+  }
+
+  &--warning {
+    background: var(--sev-p2-bg);
+    color: var(--sev-p2-text);
+  }
+
+  &--ok {
+    background: var(--sev-p3-bg);
+    color: var(--sev-p3-text);
+  }
+}
+
+/* 扩展页签懒加载占位：骨架条 + 文案，同页签盒形 */
+.mine-ext-loading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 120px;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+
+.mine-ext-loading__bar {
+  width: 120px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+}
+
+.mine-ext-error {
+  display: flex;
+  align-items: center;
+  min-height: 120px;
+  color: var(--status-error-text);
+  font-size: 13px;
+}
+
+/* 开发调试面板：只在 dev 构建渲染 */
+.mine-ext-debug {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mine-ext-debug__title {
+  margin-bottom: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 /* 页面壳高度：外层卡片至少补足内容区可视高度（el-main 内容高减去上下各 10px 外边距），
@@ -1656,6 +1927,25 @@ onMounted(async () => {
   margin-top: 12px;
   font-size: 13px;
   color: var(--el-text-color-secondary);
+}
+
+/* 二次验证偏好卡：与账号安全面板同视觉规范 */
+.sfpref {
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  background: var(--bg-container);
+}
+.sfpref__hint {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.sfpref__actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 /* 账号安全面板复用锁屏面板的视觉规范 */

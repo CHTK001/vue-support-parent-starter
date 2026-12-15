@@ -95,15 +95,16 @@
                （同一份状态源，不是两份实现）。
                顶栏只留表名与动作，数据区多出一整行高度。 -->
           <span class="dbm-spacer" />
-          <ReButton layout="square" type="primary" icon="Plus" tip="新增行" @click="openAddRowDialog" />
+          <ReButton v-if="!isCurrentFileTable" layout="square" type="primary" icon="Plus" tip="新增行" @click="openAddRowDialog" />
           <ReButton
             layout="square"
             icon="Download"
-            tip="导出数据"
+            :tip="isCurrentFileTable ? '导出只读 CSV' : '导出数据'"
             @click="openExportDialog(activeTabObj.tableName, activeTabObj.database)"
           />
           <ReButton layout="square" icon="Refresh" tip="刷新数据" @click="refreshTableData" />
           <ReButton
+            v-if="!isCurrentFileTable"
             layout="square"
             type="danger"
             plain
@@ -121,7 +122,7 @@
           >空列折叠 {{ autoHiddenColumns.length }}</span>
           <span v-if="selection.length" class="dbm-sel-count">已选 {{ selection.length }} 行</span>
           <ReButton
-            v-if="selection.length"
+            v-if="selection.length && !isCurrentFileTable"
             layout="square"
             type="danger"
             plain
@@ -166,8 +167,8 @@
         />
         <!-- 单元格编辑撤销 / 重做：只对当前页签生效（切页签即清栈）。
              键盘 Ctrl+Z / Ctrl+Y 走同一个入口，按钮是为了可发现。 -->
-        <span v-if="activeTabObj && activeTabObj.type === 'table'" class="dbm-toolbar-sep" />
-        <template v-if="activeTabObj && activeTabObj.type === 'table'">
+        <span v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable" class="dbm-toolbar-sep" />
+        <template v-if="activeTabObj && activeTabObj.type === 'table' && !isCurrentFileTable">
           <ReButton
             layout="square"
             icon="RefreshLeft"
@@ -355,6 +356,11 @@
             >
               <ReIcon name="Close" :size="12" />
             </button>
+          </div>
+          <div class="dbm-tree-empty-filter" role="group" aria-label="按空表筛选">
+            <button type="button" :class="{ 'is-active': treeEmptyFilter === 'all' }" @click="treeEmptyFilter = 'all'">全部</button>
+            <button type="button" :class="{ 'is-active': treeEmptyFilter === 'empty' }" @click="treeEmptyFilter = 'empty'">仅空表</button>
+            <button type="button" :class="{ 'is-active': treeEmptyFilter === 'nonempty' }" @click="treeEmptyFilter = 'nonempty'">仅非空</button>
           </div>
         </div>
         <div class="dbm-tree" @contextmenu.prevent="onSidebarContextMenu">
@@ -674,7 +680,7 @@
             stripe
             size="mini"
             :height="findOpen ? 'calc(100% - 46px)' : '100%'"
-            :context-menu="gridMenuItems"
+            :context-menu="isCurrentFileTable ? undefined : gridMenuItems"
             area-select
             :area-clip="false"
             @header-contextmenu="onGridHeaderContextMenu"
@@ -771,7 +777,7 @@
                     'dbm-cell-hit': findHit?.row === row && findHit?.column === col,
                   }"
                   :title="cellTitles.get(col) || ''"
-                  @click="startEditCell(row, col, value)"
+                  @click="isCurrentFileTable ? undefined : startEditCell(row, col, value)"
                 >{{ formatCellValue(value) }}</span>
                 <span v-if="showRowComments && columnComment(col)" class="dbm-cell-comment">{{ columnComment(col) }}</span>
               </div>
@@ -806,6 +812,7 @@
              表名 + 子页签 + 动作合成**一行**：此前是「工具条」与「动作条」两行，
              且两个「刷新」按钮指向同一个动作。主内容区因此少掉约 36px。 -->
         <div v-if="activeTabObj && activeTabObj.type === 'design'" class="dbm-design-view">
+          <div v-if="isCurrentFileTable" class="dbm-col-hint">表格文件数据源仅支持只读浏览：表结构由文件表头决定，不支持设计与 DDL。请关闭此页签。</div>
           <div class="dbm-design-toolbar">
             <span class="dbm-table-name">{{ qualified(activeTabObj) }}</span>
             <div class="dbm-subtabs">
@@ -915,12 +922,12 @@
           <div class="dbm-query-editor">
             <div class="dbm-query-toolbar">
               <ReButton layout="square" type="primary" icon="VideoPlay" tip="执行（Ctrl+Enter）" :disabled="activeQueryRunning" @click="executeQuery" />
-              <ReButton layout="square" icon="Files" tip="执行脚本（逐条出结果）" :disabled="activeQueryRunning" @click="executeScript" />
-              <ReButton layout="square" icon="Tickets" tip="执行计划" :disabled="activeQueryRunning" @click="executeExplain" />
+              <ReButton v-if="!isCurrentFileTable" layout="square" icon="Files" tip="执行脚本（逐条出结果）" :disabled="activeQueryRunning" @click="executeScript" />
+              <ReButton v-if="!isCurrentFileTable" layout="square" icon="Tickets" tip="执行计划" :disabled="activeQueryRunning" @click="executeExplain" />
               <ReButton layout="square" icon="Operation" tip="查询参数" @click="openParamDialog" />
               <!-- 事务开关：关着时一切照旧（各自独立自动提交），
                    开着时执行会挂进一个未提交的事务，由「提交/回滚」收尾 -->
-              <label class="dbm-switch dbm-tx-switch" :class="{ on: txWanted || !!txId }">
+              <label v-if="!isCurrentFileTable" class="dbm-switch dbm-tx-switch" :class="{ on: txWanted || !!txId }">
                 <ReSwitch v-model="txWanted" aria-label="事务" />
                 <span>事务</span>
               </label>
@@ -2595,7 +2602,7 @@ import { COLUMN_TYPE_GROUPS, SCALE_ALLOWED, SIZE_REQUIRED, UNSIGNED_ALLOWED, for
 import { resolveTemporalKind, toTemporalPickerValue } from "../../utils/dbTemporal";
 import type { DbTemporalKind } from "../../utils/dbTemporal";
 // 「管理台可见」类型判定：jdbc / clickhouse / duckdb / file（后端非 JDBC 只读分支）
-import { isJdbcFamilyType, isDbManagerType } from "../../jdbcTypes";
+import { isJdbcFamilyType, isDbManagerType, isFileTableType } from "../../jdbcTypes";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableContextMenuItem } from "@repo/ui/re-table";
 import ReContextMenu from "@repo/ui/re-context-menu";
@@ -2815,6 +2822,13 @@ const currentDatasourceName = computed(() => {
   const ds = datasources.value.find(d => d.id === currentDatasourceId.value);
   return ds ? ds.name : DEFAULT_DATASOURCE.name;
 });
+
+/** 当前数据源是否为本地表格文件（type=file，只读浏览）。 */
+const currentDatasourceType = computed(() => {
+  const ds = datasources.value.find(d => d.id === currentDatasourceId.value);
+  return ds ? String(ds.type || "").toLowerCase() : "";
+});
+const isCurrentFileTable = computed(() => isFileTableType(currentDatasourceType.value));
 
 /**
  * 非 JDBC 的数据源类型：它们各自有专属管理页（Redis/Influx/Nacos…），
@@ -3355,6 +3369,8 @@ const columnLoading = reactive<Record<string, boolean>>({});
 // ==================== 树：搜索过滤 ====================
 /** 侧栏搜索词：命中库 / 表 / 视图 / 字段名与备注 */
 const treeQuery = ref("");
+/** 空表筛选：all=全部 / empty=仅空表 / nonempty=仅非空表（行数已知时生效；未知行数不误伤） */
+const treeEmptyFilter = ref<"all" | "empty" | "nonempty">("all");
 /** 搜索框引用：活动栏的「搜索」图标把焦点交给它，不另造一套搜索弹层 */
 const treeSearchRef = ref<HTMLInputElement | null>(null);
 /** 活动栏搜索入口：树被隐藏时先展开，再把焦点落到搜索框 */
@@ -3395,9 +3411,16 @@ function tableOpen(db: string, table: string): boolean {
  * @param db 库名
  */
 function treeDbVisible(db: string): boolean {
-  if (!treeKeyword()) return true;
+  if (!treeKeyword() && treeEmptyFilter.value === "all") return true;
   if (treeHit(db)) return true;
-  return getTablesForDb(db).some(t => treeHit(t.name, t.remark) || columnsOf(db, t.name).some(c => treeHit(c.name, c.remark)));
+  return getTablesForDb(db).some(t => tablePassesEmptyFilter(db, t.name) && (treeHit(t.name, t.remark) || columnsOf(db, t.name).some(c => treeHit(c.name, c.remark))));
+}
+/** 空表筛选判定：行数未知时不隐藏（避免把没展开过的表误当空表藏掉） */
+function tablePassesEmptyFilter(db: string, table: string): boolean {
+  if (treeEmptyFilter.value === "all") return true;
+  const count = tableRowCounts.value[db + '.' + table];
+  if (count === undefined) return true;
+  return treeEmptyFilter.value === "empty" ? count === 0 : count > 0;
 }
 /**
  * 搜索过滤后的表清单（库名命中时不过滤）
@@ -3405,8 +3428,9 @@ function treeDbVisible(db: string): boolean {
  */
 function treeTables(db: string): DbTableInfo[] {
   const list = tablesOf(db);
-  if (treeHit(db)) return list;
-  return list.filter(t => treeHit(t.name, t.remark) || columnsOf(db, t.name).some(c => treeHit(c.name, c.remark)));
+  const byEmpty = list.filter(t => tablePassesEmptyFilter(db, t.name));
+  if (treeHit(db)) return byEmpty;
+  return byEmpty.filter(t => treeHit(t.name, t.remark) || columnsOf(db, t.name).some(c => treeHit(c.name, c.remark)));
 }
 /**
  * 搜索过滤后的视图清单（库名命中时不过滤）
@@ -7376,6 +7400,10 @@ async function selectTab(id: string): Promise<void> {
  * @param database 所属库，缺省用当前选中库
  */
 async function openTableDesign(tableName: string, database = activeDatabase.value): Promise<void> {
+  if (isCurrentFileTable.value) {
+    message.warning("表格文件数据源仅支持只读浏览，不支持设计表");
+    return;
+  }
   if (!tableName) {
     message.warning("请先在左侧选择一个表");
     return;
@@ -9807,12 +9835,12 @@ function autoFitFromHeaderMenu(scope: "column" | "all"): void {
  */
 const treeMenuItems = computed<ReContextMenuItem[]>(() => {
   if (contextMenu.tableName) {
-    return buildTableMenuItems(contextMenu.tableName, contextMenu.database, contextMenu.isView);
+    return buildTableMenuItems(contextMenu.tableName, contextMenu.database, contextMenu.isView, isCurrentFileTable.value);
   }
-  if (contextMenu.database) return buildDatabaseMenuItems(contextMenu.database, tableClipboard.value);
-  if (contextMenu.root) return buildRootMenuItems();
+  if (contextMenu.database) return buildDatabaseMenuItems(contextMenu.database, tableClipboard.value, isCurrentFileTable.value);
+  if (contextMenu.root) return buildRootMenuItems(isCurrentFileTable.value);
   if (contextMenu.tabId) return buildTabMenuItems();
-  return buildBlankMenuItems();
+  return buildBlankMenuItems(isCurrentFileTable.value);
 });
 
 /**
@@ -11350,6 +11378,29 @@ onBeforeUnmount(() => {
   transition: background 0.15s ease, color 0.15s ease;
 }
 .dbm-tree-search__clear:hover { background: var(--el-fill-color); color: var(--el-color-primary); }
+.dbm-tree-empty-filter {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.dbm-tree-empty-filter button {
+  flex: 1 1 0;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 999px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.dbm-tree-empty-filter button.is-active {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
 
 .dbm-tree {
   flex: 1;

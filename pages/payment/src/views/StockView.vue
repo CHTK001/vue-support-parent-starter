@@ -12,6 +12,7 @@ import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
 import PayTableState from "../components/PayTableState.vue";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 import {
   adjustProductStock, ensureProductStock, fetchProductPage, fetchStockAlerts, fetchStockLogs, fetchStockPage,
   initMissingProductStocks, setProductStock, type ProductStockLogVO, type ProductStockVO,
@@ -26,6 +27,8 @@ const STOCK_TAG: Record<string, TagType> = { OUT: "danger", LOW: "warning", NORM
 const ADJUST_OPTIONS: Array<{ label: string; value: string }> = [{ label: "入库", value: "in" }, { label: "出库", value: "out" }];
 
 const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原同一组条件
+useSearchUrlSync(searchModel);
 /** 库存状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const statusFilter = ref<string | number>("");
 
@@ -317,7 +320,12 @@ onMounted(() => { void loadAlerts(); });
               </div>
             </el-popover>
           </template>
-          <template #col-status="{ row }"><ReTag :type="statusTag((row as unknown as ProductStockVO).status)" size="small">{{ statusLabel((row as unknown as ProductStockVO).status) }}</ReTag></template>
+          <template #col-status="{ row }">
+            <div class="pay-status-cell">
+              <ReTag :type="statusTag((row as unknown as ProductStockVO).status)" size="small">{{ statusLabel((row as unknown as ProductStockVO).status) }}</ReTag>
+              <span v-if="(row as unknown as ProductStockVO).updatedAt" class="pay-status-sub">更新于 {{ fmtTime((row as unknown as ProductStockVO).updatedAt) }}</span>
+            </div>
+          </template>
           <template #col-updatedAt="{ row }">{{ fmtTime((row as unknown as ProductStockVO).updatedAt) }}</template>
           <template #col-actions="{ row }">
             <div class="stock-actions">

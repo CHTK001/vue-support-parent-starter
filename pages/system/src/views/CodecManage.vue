@@ -9,6 +9,7 @@
 import { message } from "@repo/core";
 import { computed, onMounted, ref } from "vue";
 import { listCodecCapabilities, precheckCodec, type CodecCapabilityRow, type CodecPrecheckRow } from "../api/codecApi";
+import { getHttpCodecRuntime } from "@repo/core";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
@@ -47,6 +48,12 @@ function recommendedTone(value: string): "success" | "warning" | "info" {
   if (value === "RECOMMENDED") return "success";
   if (value === "LEGACY_ONLY") return "warning";
   return "info";
+}
+
+const currentCodecType = computed(() => getHttpCodecRuntime().type);
+function isCurrentCodec(row: CodecCapabilityRow): boolean {
+  const type = currentCodecType.value.toLowerCase();
+  return row.type.toLowerCase() === type || (row.aliases ?? []).some((a) => a.toLowerCase() === type);
 }
 
 async function loadCapabilities(): Promise<CodecCapabilityRow[]> {
@@ -221,6 +228,7 @@ onMounted(() => {
         <span v-if="(row as CodecCapabilityRow).aliases?.length" class="codec-alias">
           （{{ (row as CodecCapabilityRow).aliases.join(", ") }}）
         </span>
+        <ReTag v-if="isCurrentCodec(row as CodecCapabilityRow)" size="small" type="primary" class="codec-current">当前使用</ReTag>
       </template>
       <template #direction="{ row }">
         <ReTag size="small">{{ directionText[(row as CodecCapabilityRow).direction] ?? (row as CodecCapabilityRow).direction }}</ReTag>
@@ -341,6 +349,9 @@ onMounted(() => {
 .codec-type {
   font-weight: 600;
   color: var(--brand-500);
+}
+.codec-current {
+  margin-left: 6px;
 }
 .codec-alias,
 .codec-muted {

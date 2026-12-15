@@ -36,6 +36,7 @@ import {
 } from "../api/paymentApi";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { fmtAmount, fmtTime } from "./payCommon";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 const CYCLE_OPTIONS = [
   { label: "月付", value: "MONTH" },
@@ -320,6 +321,8 @@ async function cancelOrder(order: MemberOrderVO): Promise<void> {
 
 /* ---------- 开通订单列表（ReTable 服务端分页） ---------- */
 const orderSearchModel = ref<Record<string, unknown>>({ merchantId: "", userId: "", status: "" });
+// 开通订单筛选与 URL 同步：刷新/收藏/分享都能还原同一组条件
+useSearchUrlSync(orderSearchModel);
 const ORDER_STATUS_OPTIONS = [
   { label: "全部", value: "" },
   { label: "待支付", value: "PENDING" },
@@ -695,7 +698,10 @@ onMounted(() => {
           <template #col-billingCycle="{ row }">{{ (row as unknown as MemberOrderVO).billingCycle === "YEAR" ? "年付" : "月付" }}</template>
           <template #col-amount="{ row }">¥{{ fmtAmount((row as unknown as MemberOrderVO).amount) }}</template>
           <template #col-status="{ row }">
-            <ReTag :type="orderStatusTag((row as unknown as MemberOrderVO).status)" size="small">{{ orderStatusText((row as unknown as MemberOrderVO).status) }}</ReTag>
+            <div class="pay-status-cell">
+              <ReTag :type="orderStatusTag((row as unknown as MemberOrderVO).status)" size="small">{{ orderStatusText((row as unknown as MemberOrderVO).status) }}</ReTag>
+              <span v-if="(row as unknown as MemberOrderVO).updatedAt" class="pay-status-sub">更新于 {{ fmtTime((row as unknown as MemberOrderVO).updatedAt) }}</span>
+            </div>
           </template>
           <template #col-effectExpireAt="{ row }">{{ fmtTime((row as unknown as MemberOrderVO).effectExpireAt) }}</template>
           <template #col-actions="{ row }">

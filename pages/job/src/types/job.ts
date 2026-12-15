@@ -64,6 +64,8 @@ export interface JobRuntime {
   lastExecuteCode?: string | null;
   /** 最近一次执行的触发时刻（毫秒），空表示尚无执行记录 */
   lastExecuteTime?: number | null;
+  /** 任务类型：SCHEDULED=调度任务；DISPATCH=一次性派发任务（NONE 且停用） */
+  taskType?: string | null;
   /** 乐观锁版本：编辑保存时原样回传，后端据此判断台账是否已被他人修改 */
   version?: number | null;
 }
@@ -273,6 +275,8 @@ export interface JobLogQuery {
   keyword?: string;
   jobKey?: string;
   executeCode?: string;
+  /** 触发方式精确匹配：CRON / API / MANUAL 等，空为全部 */
+  triggerType?: string;
   startTime?: number;
   endTime?: number;
 }

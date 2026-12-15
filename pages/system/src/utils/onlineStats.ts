@@ -15,22 +15,54 @@ import type { OnlineUser } from "../api/types";
 
 /** 登录类型文案（与在线用户表格同一份映射；空值显示「未返回登录方式」） */
 export function loginTypeLabel(v: unknown): string {
-  const s = String(v ?? "").trim().toUpperCase();
-  if (!s) return "未返回登录方式";
+  const s = normalizeLoginType(v);
+  if (!s || s === "UNKNOWN") return "未返回登录方式";
   const map: Record<string, string> = {
     WEB: "网页",
     APP: "应用",
     GITEE: "Gitee",
+    GITHUB: "GitHub",
     SMS: "短信",
+    EMAIL: "邮箱",
+    WECHAT: "微信",
+    WECHAT_ENTERPRISE: "企业微信",
+    WX_MINI_APP: "微信小程序",
+    THIRD_PARTY: "第三方",
+    OAUTH2: "OAuth2",
+    TENANT: "租户",
+    TOKEN: "令牌",
+    STUDENT: "学生",
+    TEACHER: "教师",
+    TEMPORARY: "临时",
+    STATIC: "静态账号",
+    SYSTEM: "系统",
   };
-  return map[s] ?? s;
+  return map[s] ?? `其他（${s}）`;
+}
+
+/** 登录类型归一：去空白、转大写、下划线化；空值归一为 UNKNOWN */
+export function normalizeLoginType(v: unknown): string {
+  const s = String(v ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+  return s || "UNKNOWN";
 }
 
 /** 登录类型稳定键（与 {@link loginTypeLabel} 同源派生） */
 export function loginTypeKey(v: unknown): string {
-  const s = String(v ?? "").trim().toUpperCase();
-  return s || "__UNKNOWN__";
+  return normalizeLoginType(v);
 }
+
+/** 日维度按登录类型拆分的计数（同一天按类型分别计） */
+export interface AccountDayTypeStat {
+  total: number;
+  success: number;
+  fail: number;
+}
+
+/** 登录类型键（与稳定键同源，供热度图分组） */
+export type LoginTypeKey = string;
 
 /** 账号级稳定键：userId 优先，缺失时用 username；都为空返回空串 */
 export function accountKeyOf(user: OnlineUser): string {
@@ -59,8 +91,12 @@ export interface OnlineAccountStat {
   loginTypeKey: string;
   /** 登录类型文案 */
   loginTypeLabel: string;
+  /** 该账号在线会话出现过的登录类型键集合 */
+  loginTypeKeys: string[];
   /** 日期 → 该账号当日登录口径（同日多行取最大值） */
   days: Map<string, AccountDayStat>;
+  /** 日期 → 登录类型键 → 该类型当日计数（热度图按真实类型拆分用） */
+  daysByType: Map<string, Map<string, AccountDayTypeStat>>;
 }
 
 /**
@@ -83,12 +119,18 @@ export function aggregateOnlineAccounts(users: OnlineUser[]): OnlineAccountStat[
         sessions: 0,
         loginTypeKey: loginTypeKey(user.loginType),
         loginTypeLabel: loginTypeLabel(user.loginType),
+        loginTypeKeys: [loginTypeKey(user.loginType)],
         days: new Map(),
+        daysByType: new Map(),
       };
       byKey.set(key, stat);
       order.push(key);
     }
     stat.sessions += 1;
+    const typeKey = loginTypeKey(user.loginType);
+    if (!stat.loginTypeKeys.includes(typeKey)) {
+      stat.loginTypeKeys.push(typeKey);
+    }
     for (const day of user.loginDays ?? []) {
       if (!day?.date) continue;
       const total = Number(day.total ?? 0);
@@ -100,6 +142,22 @@ export function aggregateOnlineAccounts(users: OnlineUser[]): OnlineAccountStat[
       const prev = stat.days.get(day.date);
       if (!prev || total > prev.total) {
         stat.days.set(day.date, { total, success, fail });
+      }
+      // 按类型拆分：同一天同一类型多行取最大值（与总量口径一致，避免会话副本放大）
+      // 旧后端未带 loginType 时回落到本会话登录类型，保证热度图仍可按在线类型归组
+      const rawDayType = (day as { loginType?: unknown }).loginType;
+      const dayType =
+        rawDayType != null && String(rawDayType).trim() !== ""
+          ? normalizeLoginType(rawDayType)
+          : typeKey;
+      let typeMap = stat.daysByType.get(day.date);
+      if (!typeMap) {
+        typeMap = new Map();
+        stat.daysByType.set(day.date, typeMap);
+      }
+      const prevType = typeMap.get(dayType);
+      if (!prevType || total > prevType.total) {
+        typeMap.set(dayType, { total, success, fail });
       }
     }
   }
@@ -113,6 +171,26 @@ export function sumAccountsOnDay(accounts: OnlineAccountStat[], dayKey: string):
   let fail = 0;
   for (const account of accounts) {
     const day = account.days.get(dayKey);
+    if (!day) continue;
+    total += day.total;
+    success += day.success;
+    fail += day.fail;
+  }
+  return { total, success, fail };
+}
+
+/** 某天、某登录类型下全体账号（已去重）的登录口径合计 */
+export function sumAccountsOnDayByType(
+  accounts: OnlineAccountStat[],
+  dayKey: string,
+  typeKey: string,
+): AccountDayStat {
+  let total = 0;
+  let success = 0;
+  let fail = 0;
+  const wanted = normalizeLoginType(typeKey);
+  for (const account of accounts) {
+    const day = account.daysByType.get(dayKey)?.get(wanted);
     if (!day) continue;
     total += day.total;
     success += day.success;

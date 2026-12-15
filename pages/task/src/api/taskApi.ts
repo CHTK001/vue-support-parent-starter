@@ -7,7 +7,7 @@
  * 使用 http() 链式调用，返回 Promise<ApiResult<T>>。
  */
 import { http } from "@repo/utils";
-import type { ApiResult, DispatchNode, DispatchTask, DispatchTaskDetail } from "./types";
+import type { ApiResult, DispatchCreateRequest, DispatchMeta, DispatchNode, DispatchTask, DispatchTaskDetail } from "./types";
 
 /* ================== 任务派发 /v2/taskdistribution ================== */
 
@@ -65,4 +65,18 @@ export function removeDispatchNode(nodeId: string) {
   return http()
     .delete(`/v2/taskdistribution/node/${nodeId}`)
     .then<ApiResult<boolean>>((r) => r.data);
+}
+
+/** 管理端元信息 */
+export function getDispatchMeta() {
+  return http()
+    .get("/v2/taskdistribution/meta")
+    .then<ApiResult<DispatchMeta>>((r) => r.data);
+}
+
+/** 管理端新建派发 */
+export function createDispatchTask(body: DispatchCreateRequest) {
+  return http()
+    .post("/v2/taskdistribution/task/create", body)
+    .then<ApiResult<{ success?: boolean; taskId?: string; status?: string; message?: string }>>((r) => r.data);
 }

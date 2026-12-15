@@ -1,6 +1,6 @@
 import ReTabMenu from "@repo/theme/koi/layouts/components/Tabs/components/ReTabMenu.vue";
 import { resolveRouteMenuMeta } from "@repo/theme/koi/layouts/useLayoutTitle";
-import { msgWarning, msgError } from "@repo/core";
+import { msgWarning, msgError, messageBox, confirmThen } from "@repo/core";
 import { getMenuLanguage } from "@repo/languages";
 import { HOME_URL } from "@repo/config";
 import useTabsStore from "@repo/pinia/modules/tabs";
@@ -118,11 +118,26 @@ export function useLayoutTabs(
     tabsStore.addTab(tab);
   };
 
-  const removeTab = (fullPath: string) => {
+  const removeTab = async (fullPath: string) => {
     const tabCount = tabsStore.tabList.filter((item: any) => typeof item === "object").length;
     if (tabCount === 1) {
       msgWarning("到我的底线了，哼");
       return;
+    }
+    const targetPath = tabList.value.find((item: any) => item.path === fullPath)?.path
+      ?? (fullPath === route.fullPath ? route.path : fullPath);
+    const target = tabList.value.find((item: any) => item.path === targetPath);
+    if (target?.dirty) {
+      const title = target.title ? String(target.title) : targetPath;
+      const ok = await confirmThen(
+        messageBox.confirm as (...args: unknown[]) => Promise<unknown>,
+        t("tabs.dirtyCloseBody", { title }),
+        t("tabs.dirtyCloseTitle"),
+        t("tabs.dirtyCloseConfirm"),
+        "取消",
+        "warning",
+      );
+      if (!ok) return;
     }
     tabsStore.removeTab(fullPath, fullPath === route.fullPath, route.fullPath);
   };

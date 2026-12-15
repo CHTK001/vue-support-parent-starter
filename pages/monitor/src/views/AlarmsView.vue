@@ -43,6 +43,8 @@
         icon="Finished"
         show-text
         :loading="batchHandling"
+        :disabled="!pendingViews.length"
+        :tip="pendingViews.length ? undefined : '当前筛选下没有未处理告警'"
         @click="onBatchHandle(false)"
       >批量处理</ReButton>
       <ReButton
@@ -50,6 +52,8 @@
         icon="WarningFilled"
         show-text
         :loading="batchHandling"
+        :disabled="!pendingViews.length"
+        :tip="pendingViews.length ? undefined : '当前筛选下没有未处理告警'"
         @click="onBatchHandle(true)"
       >批量标记误报</ReButton>
       <span class="live" :class="`is-${liveMode}`" :title="liveTitle">

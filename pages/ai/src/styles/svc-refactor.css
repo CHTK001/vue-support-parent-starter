@@ -1140,6 +1140,25 @@ html.dark .svc {
 .svc-eps__note { margin: 10px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--svc-ink-3); }
 .svc-eps__note code { font-family: var(--svc-mono); font-size: 11px; }
 
+/* 接入片段：等宽代码块，横向可滚，不撑破弹窗 */
+.svc-snippet {
+  margin: 10px 0 0; padding: 10px 12px; max-height: 280px; overflow: auto;
+  border-radius: var(--svc-r-sm); background: var(--svc-surface-2);
+  font-family: var(--svc-mono); font-size: 12px; line-height: 1.6; color: var(--svc-ink);
+  white-space: pre-wrap; word-break: break-all;
+}
+/* 日志详情复制：小字按钮，贴在 logId 后 */
+.svc-logdetail__copy {
+  margin-left: 8px; padding: 1px 8px; border: 1px solid var(--svc-line);
+  border-radius: 999px; background: transparent; color: var(--svc-ink-2);
+  font-size: 11px; cursor: pointer;
+}
+.svc-logdetail__copy:hover { border-color: var(--svc-accent); color: var(--svc-accent); }
+
+/* 网关提示词 suffix 问号：只限图标盒尺寸，不改通用输入边框/placeholder 口径 */
+.svc-prompt-help { width: 20px !important; height: 20px !important; min-width: 20px !important; padding: 0 !important; }
+.svc-prompt-help svg, .svc-prompt-help .el-icon svg { width: 14px !important; height: 14px !important; }
+
 /* 到期快捷预设：一组可点的 chip（把「算日期」这件事从用户手里拿走） */
 .svc-presets { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; width: 100%; margin-top: 6px; }
 button.svc-chip.is-act { cursor: pointer; transition: border-color var(--svc-dur-fast) ease, color var(--svc-dur-fast) ease; }

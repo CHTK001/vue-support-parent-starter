@@ -11,6 +11,8 @@
 import type { SettingItem } from "./api";
 import { clearSniffTicket } from "./botSniff";
 
+export type HttpCodecSyncState = "never" | "syncing" | "synced" | "stale" | "error";
+
 /** 前端 codec 运行时配置 */
 export interface HttpCodecRuntime {
   /** 请求体加密开关（后端 CodecRequestOpen） */
@@ -30,6 +32,12 @@ export interface HttpCodecRuntime {
    * 仅 type=keylog 时使用：客户端每请求生成临时密钥对，与服务端公钥交换并派生密钥。
    */
   serverPublicKey: string;
+  /** 同步状态：never=从未成功拉取，syncing=拉取中，synced=已同步，stale=有旧值但最近一次拉取失败，error=从未成功且拉取失败 */
+  syncState: HttpCodecSyncState;
+  /** 最近一次成功同步时间（epoch ms），从未成功为 0 */
+  lastSyncedAt: number;
+  /** 最近一次拉取失败的可读原因；成功后清空 */
+  lastSyncError: string;
 }
 
 const DEFAULT_RUNTIME: HttpCodecRuntime = {
@@ -40,6 +48,9 @@ const DEFAULT_RUNTIME: HttpCodecRuntime = {
   key: "",
   type: "aes",
   serverPublicKey: "",
+  syncState: "never",
+  lastSyncedAt: 0,
+  lastSyncError: "",
 };
 
 let runtime: HttpCodecRuntime = { ...DEFAULT_RUNTIME };
@@ -97,11 +108,33 @@ export function setHttpCodecRuntime(patch: Partial<HttpCodecRuntime>): void {
     next.sniffOpen !== runtime.sniffOpen ||
     next.key !== runtime.key ||
     next.type !== runtime.type ||
-    next.serverPublicKey !== runtime.serverPublicKey;
+    next.serverPublicKey !== runtime.serverPublicKey ||
+    next.syncState !== runtime.syncState ||
+    next.lastSyncedAt !== runtime.lastSyncedAt ||
+    next.lastSyncError !== runtime.lastSyncError;
   runtime = next;
   if (changed) {
     emitRuntime();
   }
+}
+
+/** 标记 codec 拉取开始（已有成功值时保持 synced 语义由调用方决定，这里统一进入 syncing） */
+export function markHttpCodecSyncing(): void {
+  if (runtime.syncState === "syncing") return;
+  setHttpCodecRuntime({ syncState: "syncing" });
+}
+
+/** 标记 codec 拉取成功：记录时刻并清空错误；业务值由 applyHttpCodecSettings 写入 */
+export function markHttpCodecSynced(at: number = Date.now()): void {
+  setHttpCodecRuntime({ syncState: "synced", lastSyncedAt: at, lastSyncError: "" });
+}
+
+/** 标记 codec 拉取失败：有过成功值时为 stale（旧值仍可用），否则为 error（当前只能显示未同步） */
+export function markHttpCodecSyncFailed(message: string): void {
+  setHttpCodecRuntime({
+    syncState: runtime.lastSyncedAt > 0 ? "stale" : "error",
+    lastSyncError: message || "codec 配置拉取失败",
+  });
 }
 
 /** 恢复默认全关状态（登出/测试用）。 */
@@ -113,7 +146,10 @@ export function resetHttpCodecRuntime(): void {
     runtime.sniffOpen !== DEFAULT_RUNTIME.sniffOpen ||
     runtime.key !== DEFAULT_RUNTIME.key ||
     runtime.type !== DEFAULT_RUNTIME.type ||
-    runtime.serverPublicKey !== DEFAULT_RUNTIME.serverPublicKey;
+    runtime.serverPublicKey !== DEFAULT_RUNTIME.serverPublicKey ||
+    runtime.syncState !== DEFAULT_RUNTIME.syncState ||
+    runtime.lastSyncedAt !== DEFAULT_RUNTIME.lastSyncedAt ||
+    runtime.lastSyncError !== DEFAULT_RUNTIME.lastSyncError;
   runtime = { ...DEFAULT_RUNTIME };
   if (changed) {
     emitRuntime();
@@ -122,11 +158,15 @@ export function resetHttpCodecRuntime(): void {
   clearSniffTicket();
 }
 
+const CODEC_TRUE_VALUES = new Set(["true", "1", "on", "yes", "是", "开启"]);
+const CODEC_FALSE_VALUES = new Set(["false", "0", "off", "no", "否", "关闭"]);
+
 function asBool(value: unknown): boolean | undefined {
   if (typeof value === "boolean") return value;
   const text = String(value ?? "").trim().toLowerCase();
-  if (text === "true" || text === "1") return true;
-  if (text === "false" || text === "0" || text === "") return false;
+  // 与 @pages/system 的 settingUtils.isBooleanTruthy 同一套真值表，避免列表与运行时对历史值判定不一致。
+  if (CODEC_TRUE_VALUES.has(text)) return true;
+  if (CODEC_FALSE_VALUES.has(text) || text === "") return false;
   return undefined;
 }
 

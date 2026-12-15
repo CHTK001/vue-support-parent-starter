@@ -208,9 +208,15 @@ export function createDatalakeApi(apiBase = "") {
     deltaOverview: () => request<DeltaOverview>("GET", "/overview", undefined, "", undefined, "/v2/delta-history"),
     /** 时间旅行（按位点）：读 seq <= 指定值 */
     deltaAsOfSeq: (seq: number) => request<DeltaEventRow[]>("GET", `/as-of-seq/${seq}`, undefined, "", undefined, "/v2/delta-history"),
+    /** 时间旅行（按位点，分页）：与全量同窗，后端截断分页 */
+    deltaAsOfSeqPage: (seq: number, pageNum = 1, pageSize = 20) =>
+      request<DeltaPage>("GET", `/as-of-seq/${encodeURIComponent(String(seq))}/page?pageNum=${pageNum}&pageSize=${pageSize}`, undefined, "", undefined, "/v2/delta-history"),
     /** 时间旅行（按时刻）：读受理时刻 <= 指定时刻 */
     deltaAsOfTime: (asOf: string) =>
       request<DeltaEventRow[]>("GET", `/as-of-time?asOf=${encodeURIComponent(asOf)}`, undefined, "", undefined, "/v2/delta-history"),
+    /** 时间旅行（按时刻，分页）：与全量同窗，后端截断分页 */
+    deltaAsOfTimePage: (asOf: string, pageNum = 1, pageSize = 20) =>
+      request<DeltaPage>("GET", `/as-of-time/page?asOf=${encodeURIComponent(asOf)}&pageNum=${pageNum}&pageSize=${pageSize}`, undefined, "", undefined, "/v2/delta-history"),
     /** 区间读（时间窗与位点窗取交集） */
     deltaRange: (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
       const query = new URLSearchParams();
@@ -235,8 +241,9 @@ export function createDatalakeApi(apiBase = "") {
     /** 分片盘点（行数与受理时刻跨度，只读） */
     deltaShards: () => request<DeltaShardStat[]>("GET", "/shards", undefined, "", undefined, "/v2/delta-history"),
     /** 区间导出（CSV 下载地址；带登录令牌走 fetch 取 blob） */
-    deltaExportUrl: (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
+    deltaExportUrl: (params: { mode?: string; from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
       const query = new URLSearchParams();
+      if (params.mode) query.set("mode", params.mode);
       if (params.from) query.set("from", params.from);
       if (params.to) query.set("to", params.to);
       if (params.seqFrom !== undefined) query.set("seqFrom", String(params.seqFrom));
@@ -244,10 +251,11 @@ export function createDatalakeApi(apiBase = "") {
       const suffix = query.toString() ? `?${query.toString()}` : "";
       return `/v2/delta-history/export${suffix}`;
     },
-    /** 真实导出当前区间 CSV（带令牌取 blob 后由页面触发下载，不拼假地址） */
-    deltaExportCsvBlob: async (params: { from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
+    /** 真实导出当前模式集合 CSV（带令牌取 blob 后由页面触发下载，不拼假地址） */
+    deltaExportCsvBlob: async (params: { mode?: string; from?: string; to?: string; seqFrom?: number; seqTo?: number }) => {
       const url = `/v2/delta-history/export${(() => {
         const q = new URLSearchParams();
+        if (params.mode) q.set("mode", params.mode);
         if (params.from) q.set("from", params.from);
         if (params.to) q.set("to", params.to);
         if (params.seqFrom !== undefined) q.set("seqFrom", String(params.seqFrom));

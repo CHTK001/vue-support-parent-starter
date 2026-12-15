@@ -28,7 +28,7 @@
 
   <ReDialog
     v-model="visible"
-    title="可视化大屏"
+    :title="$t('header.bigscreenTitle')"
     width="92vw"
     top="4vh"
     destroy-on-close
@@ -52,7 +52,7 @@
           <span class="bigscreen-skeleton__card" />
           <span class="bigscreen-skeleton__stage" />
         </div>
-        <span class="bigscreen-stage__loading-text">正在加载大屏…</span>
+        <span class="bigscreen-stage__loading-text">{{ $t('header.bigscreenLoading') }}</span>
       </div>
       <div v-else-if="error" class="bigscreen-stage__state bigscreen-stage__state--error" role="alert">
         <span>{{ error }}</span>
@@ -60,8 +60,8 @@
           v-if="canRetry"
           layout="square"
           icon="Refresh"
-          tip="重试"
-          aria-label="重试"
+          :tip="$t('header.bigscreenRetry')"
+          :aria-label="$t('header.bigscreenRetry')"
           @click="open"
         />
       </div>
@@ -72,8 +72,8 @@
           v-if="canRetry"
           layout="square"
           icon="Refresh"
-          tip="重试"
-          aria-label="重试"
+          :tip="$t('header.bigscreenRetry')"
+          :aria-label="$t('header.bigscreenRetry')"
           @click="open"
         />
       </div>
@@ -83,10 +83,13 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, watchEffect, type Component } from "vue";
+import { useI18n } from "vue-i18n";
 import ReDialog from "@repo/ui/re-dialog";
 import ReButton from "@repo/ui/re-button";
 import { readHeaderBigscreenLoader } from "./bigscreenRegistry";
 import { monitorMenuAccess } from "./headerPermissions";
+
+const { t } = useI18n();
 
 const visible = ref(false);
 const loading = ref(false);
@@ -166,7 +169,7 @@ function open(): void {
   if (loading.value) return;
   const load = readHeaderBigscreenLoader();
   if (!load) {
-    error.value = "当前应用未注册大屏页面";
+    error.value = t("header.bigscreenUnavailable");
     canRetry.value = false;
     return;
   }
@@ -178,7 +181,8 @@ function open(): void {
       page.value = resolved;
     })
     .catch((reason: unknown) => {
-      error.value = `大屏加载失败：${reason instanceof Error ? reason.message : String(reason)}`;
+      console.error("[bigscreen] 大屏页面装载失败：", reason);
+      error.value = t("header.bigscreenLoadFailed");
       canRetry.value = true;
     })
     .finally(() => {

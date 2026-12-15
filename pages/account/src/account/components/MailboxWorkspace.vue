@@ -108,7 +108,7 @@
                 />
               </div>
 
-              <!-- 筛选/排序面板（原版 filters + oldest-first）：Unread 走服务端，其余本地过滤已加载行 -->
+              <!-- 筛选/排序面板（原版 filters + oldest-first）：四项均走服务端参数 -->
               <div v-if="filterOpen" class="mb-filter-panel">
                 <div class="mb-filter-panel__row" role="radiogroup" aria-label="筛选">
                   <button
@@ -131,7 +131,7 @@
                   <ReIcon :name="oldestFirst ? 'SortUp' : 'SortDown'" :size="14" />
                   <span>{{ oldestFirst ? '最旧在前' : '最新在前' }}</span>
                 </button>
-                <span class="mb-filter-panel__note">星标 / 附件为本地过滤已加载邮件；未读走服务端搜索</span>
+                <span class="mb-filter-panel__note">筛选与排序均走服务端搜索</span>
               </div>
 
               <!-- 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位，不再占工具栏 -->
@@ -142,7 +142,21 @@
                 <span v-if="syncStatusVisible" class="mb-folderbar__sync ellipsis" :title="syncError || lastSyncText">{{ syncStatusText }}</span>
               </div>
 
+              <!-- 同步进度细条：同步中显示不确定进度条（无百分比不伪造），与消息行同高不跳动 -->
+              <div v-if="syncing" class="mb-sync-progress" role="progressbar" aria-label="正在同步" aria-busy="true">
+                <span class="mb-sync-progress__bar"></span>
+              </div>
               <!-- 同步状态细条：失败/有新推送时常驻在分组行下方；正常水位已并入分组行，不再重复占位 -->
+              <div
+                v-if="unifiedFailures.length"
+                class="mb-sync-state is-error"
+                role="status"
+                aria-live="polite"
+                :title="unifiedFailures.join('；')"
+              >
+                <ReIcon name="Warning" :size="12" />
+                <span class="ellipsis">{{ unifiedFailures.length }} 个账号取信失败：{{ unifiedFailures.join('；') }}</span>
+              </div>
               <div
                 v-if="syncError || (pendingPush && !syncing)"
                 class="mb-sync-state"
@@ -242,7 +256,7 @@
                 <!-- Flectar 行：分组行 + 头像 + 发件人/时间一行 + 主题一行 + 预览 -->
                 <div
                   v-for="(row, rowIndex) in messages"
-                  :key="row.id"
+                  :key="rowKey(row)"
                   class="mb-row-wrap"
                 >
                   <div
@@ -252,7 +266,7 @@
                   >{{ groupTitleOf(row.sentAt) }}</div>
                   <div
                   class="mb-row"
-                  :class="{ 'is-unread': row.unread, 'is-on': activeMessage?.id === row.id, 'is-checked': selectedIds.has(String(row.id)) }"
+                  :class="{ 'is-unread': row.unread, 'is-on': activeMessage && rowKey(activeMessage) === rowKey(row), 'is-checked': selectedIds.has(rowKey(row)) }"
                   role="listitem"
                   tabindex="0"
                   @click="openMessage(row)"
@@ -262,7 +276,7 @@
                   <label class="mb-row__check" @click.stop>
                     <input
                       type="checkbox"
-                      :checked="selectedIds.has(String(row.id))"
+                      :checked="selectedIds.has(rowKey(row))"
                       :aria-label="`选择 ${messageTitle(row)}`"
                       @change="toggleRowSelected(row)"
                     />
@@ -275,8 +289,12 @@
                       </span>
                       <span class="mb-row__indicators" aria-hidden="true">
                         <ReIcon v-if="row.flagged" name="StarFilled" :size="14" class="mb-star" />
-                        <ReIcon v-if="row.hasAttachment" name="Paperclip" :size="14" class="mb-attach-icon" />
                       </span>
+                      <span v-if="row.hasAttachment" class="mb-attach-count" :title="attachCountText(row)">
+                        <ReIcon name="Paperclip" :size="14" class="mb-attach-icon" />
+                        <em v-if="attachCountOf(row) > 1">{{ attachCountOf(row) }}</em>
+                      </span>
+                      <em v-if="props.unified && row.accountLabel" class="mb-row__account" :title="row.accountLabel">{{ row.accountLabel }}</em>
                       <span class="mb-row__time">{{ formatTime(row.sentAt) }}</span>
                     </div>
                     <div class="mb-row__subject">
@@ -308,11 +326,65 @@
                       <b>{{ codeOf(row) }}</b>
                       <span>{{ copiedCode === codeOf(row) ? '已复制 ✓' : '复制' }}</span>
                     </button>
+                    <!-- 行内快速动作：悬停/聚焦时在时间位浮现，点按不触发行点击；能力位按所属账号概览 -->
+                    <div class="mb-row__quick" role="toolbar" :aria-label="`邮件快捷操作 ${messageTitle(row)}`">
+                      <ReButton
+                        v-if="overviewOf(row)?.modifiable"
+                        layout="square"
+                        size="small"
+                        :icon="row.unread ? 'Message' : 'View'"
+                        :tip="row.unread ? '标为已读' : '标为未读'"
+                        :aria-label="row.unread ? '标为已读' : '标为未读'"
+                        :loading="!!rowBusy[rowKey(row)]"
+                        @click.stop="rowToggleSeen(row)"
+                      />
+                      <ReButton
+                        v-if="overviewOf(row)?.flaggable"
+                        layout="square"
+                        size="small"
+                        :icon="row.flagged ? 'StarFilled' : 'Star'"
+                        :tip="row.flagged ? '取消标星' : '标星'"
+                        :aria-label="row.flagged ? '取消标星' : '标星'"
+                        :loading="!!rowBusy[rowKey(row)]"
+                        @click.stop="rowToggleFlag(row)"
+                      />
+                      <ReButton
+                        v-if="overviewOf(row)?.movable"
+                        layout="square"
+                        size="small"
+                        icon="Box"
+                        tip="归档"
+                        aria-label="归档"
+                        :loading="!!rowBusy[rowKey(row)]"
+                        @click.stop="rowArchive(row)"
+                      />
+                      <ReButton
+                        v-if="overviewOf(row)?.deletable"
+                        layout="square"
+                        size="small"
+                        type="danger"
+                        icon="Delete"
+                        tip="删除"
+                        aria-label="删除"
+                        :loading="!!rowBusy[rowKey(row)]"
+                        @click.stop="rowRemove(row)"
+                      />
+                    </div>
                   </div>
                   </div>
                 </div>
 
-                <div v-if="loadingMessages && !messages.length" class="mb-rows__state">
+                <div v-if="loadingMessages && !messages.length" class="mb-rows__state" aria-busy="true">
+                  <div class="mb-skel" aria-hidden="true">
+                    <div v-for="n in 5" :key="n" class="mb-skel__row">
+                      <span class="mb-skel__avatar"></span>
+                      <span class="mb-skel__lines">
+                        <span class="mb-skel__bar mb-skel__bar--from"></span>
+                        <span class="mb-skel__bar mb-skel__bar--subject"></span>
+                        <span class="mb-skel__bar mb-skel__bar--preview"></span>
+                      </span>
+                    </div>
+                  </div>
                   <ReLoading :loading="true" :text="isEmail ? '正在读取邮件' : '正在读取消息'" />
                 </div>
                 <div v-else-if="!messages.length" class="mb-rows__empty">
@@ -379,7 +451,7 @@
                   <ReButton v-if="isEmail" layout="square" size="large" icon="ChatLineRound" tip="回复全部" aria-label="回复全部" @click="replyAll" />
                   <ReButton v-if="isEmail" layout="square" size="large" icon="Share" tip="转发" aria-label="转发" @click="forwardMessage" />
                   <ReButton
-                    v-if="overview?.flaggable"
+                    v-if="detailOverview?.flaggable"
                     layout="square"
                     size="large"
                     :icon="activeMessage.flagged ? 'StarFilled' : 'Star'"
@@ -388,18 +460,18 @@
                     :loading="flagging"
                     @click="toggleFlag"
                   />
-                  <ReButton v-if="archiveFolder" layout="square" size="large" icon="Box" tip="归档" aria-label="归档" :loading="moving" @click="archiveMessage" />
-                  <label v-if="overview?.movable && moveTargets.length" class="mb-move">
+                  <ReButton v-if="detailArchiveFolder" layout="square" size="large" icon="Box" tip="归档" aria-label="归档" :loading="moving" @click="archiveMessage" />
+                  <label v-if="detailOverview?.movable && detailMoveTargets.length" class="mb-move">
                     <span class="mb-sr">移动到文件夹</span>
                     <select class="mb-select" :value="''" :disabled="moving" @change="onMoveChange">
                       <option value="" disabled>移动到…</option>
-                      <option v-for="folder in moveTargets" :key="folder.key" :value="folder.key">
+                      <option v-for="folder in detailMoveTargets" :key="folder.key" :value="folder.key">
                         {{ folder.name }}
                       </option>
                     </select>
                   </label>
                   <ReButton
-                    v-if="overview?.modifiable"
+                    v-if="detailOverview?.modifiable"
                     layout="square"
                     size="large"
                     :icon="activeMessage.unread ? 'Message' : 'View'"
@@ -409,7 +481,7 @@
                     @click="toggleSeen"
                   />
                   <ReButton
-                    v-if="overview?.deletable"
+                    v-if="detailOverview?.deletable"
                     layout="square"
                     size="large"
                     icon="Delete"
@@ -420,7 +492,7 @@
                     @click="removeMessage"
                   />
                   <ReButton
-                    v-if="overview?.rawable"
+                    v-if="detailOverview?.rawable"
                     layout="square"
                     size="large"
                     icon="Download"
@@ -467,26 +539,26 @@
                 <div v-if="threadSiblings.length > 1" class="mb-accordion">
                   <div
                     v-for="sibling in threadSiblings"
-                    :key="sibling.id"
+                    :key="rowKey(sibling)"
                     class="mb-accordion__item"
-                    :class="{ 'is-open': sibling.id === activeMessage.id }"
+                    :class="{ 'is-open': rowKey(sibling) === rowKey(activeMessage) }"
                   >
                     <button
                       type="button"
                       class="mb-thread-head mb-thread-head--row"
-                      :aria-expanded="sibling.id === activeMessage.id"
+                      :aria-expanded="rowKey(sibling) === rowKey(activeMessage)"
                       :aria-label="`${pickAddress(sibling.from)}，${formatFullTime(sibling.sentAt)}`"
                       @click="openThreadMessage(sibling)"
                     >
                       <span class="mb-thread-head__avatar" aria-hidden="true">{{ initialsOf(sibling as unknown as Record<string, unknown>) }}</span>
                       <span class="mb-thread-head__main">
                         <span class="mb-thread-head__sender">
-                          <span class="mb-thread-head__from ellipsis" :title="sibling.from">{{ sibling.id === activeMessage.id ? (activeMessage.from || '—') : (sibling.from || '—') }}</span>
+                          <span class="mb-thread-head__from ellipsis" :title="sibling.from">{{ rowKey(sibling) === rowKey(activeMessage) ? (activeMessage.from || '—') : (sibling.from || '—') }}</span>
                           <span class="mb-thread-head__time">{{ formatTime(sibling.sentAt) }}</span>
                         </span>
-                        <span class="mb-thread-head__detail ellipsis">{{ sibling.id === activeMessage.id ? threadDetailText : siblingPreviewOf(sibling) }}</span>
+                        <span class="mb-thread-head__detail ellipsis">{{ rowKey(sibling) === rowKey(activeMessage) ? threadDetailText : siblingPreviewOf(sibling) }}</span>
                       </span>
-                      <ReIcon v-if="sibling.id === activeMessage.id" name="ArrowUp" :size="14" class="mb-thread-head__chev" />
+                      <ReIcon v-if="rowKey(sibling) === rowKey(activeMessage)" name="ArrowUp" :size="14" class="mb-thread-head__chev" />
                     </button>
                   </div>
                 </div>
@@ -538,14 +610,14 @@
                         <span class="mb-attach-name" :title="file.name">{{ file.name }}</span>
                         <em v-if="(file.size ?? -1) >= 0" class="mb-attach-size">{{ fileSize(file.size) }}</em>
                         <ReButton
-                          v-if="overview?.attachable && file.index >= 0 && canPreviewAttachment(file)"
+                          v-if="detailOverview?.attachable && file.index >= 0 && canPreviewAttachment(file)"
                           layout="square"
                           icon="View"
                           :tip="`预览 ${file.name}`"
                           @click="previewAttachment(file)"
                         />
                         <ReButton
-                          v-if="overview?.attachable && file.index >= 0"
+                          v-if="detailOverview?.attachable && file.index >= 0"
                           layout="square"
                           icon="Download"
                           :tip="`下载 ${file.name}`"
@@ -553,7 +625,7 @@
                           @click="downloadAttachment(file)"
                         />
                       </div>
-                      <span v-if="!overview?.attachable" class="mb-attach-tip">
+                      <span v-if="!detailOverview?.attachable" class="mb-attach-tip">
                         该收信来源只提供附件名，暂不支持下载
                       </span>
                     </dd>
@@ -592,6 +664,11 @@
                   <input v-model="form.cc" class="mb-input" placeholder="可空，多个用逗号分隔" />
                 </label>
                 <label v-if="isEmail" class="mb-field">
+                  <span class="mb-label">密送</span>
+                  <input v-model="form.bcc" class="mb-input" placeholder="后端暂未支持密送" disabled />
+                  <span class="mb-field__hint" title="后端暂未支持密送">未接入</span>
+                </label>
+                <label v-if="isEmail" class="mb-field">
                   <span class="mb-label">主题</span>
                   <input v-model="form.subject" class="mb-input" placeholder="邮件主题" />
                 </label>
@@ -602,6 +679,11 @@
                 <label class="mb-field mb-field--body">
                   <span class="mb-label">正文</span>
                   <textarea v-model="form.content" class="mb-textarea" rows="10" placeholder="正文内容"></textarea>
+                </label>
+                <label v-if="isEmail" class="mb-field">
+                  <span class="mb-label">附件</span>
+                  <input class="mb-input" placeholder="后端暂未支持附件发送" disabled />
+                  <span class="mb-field__hint" title="后端暂未支持附件发送">未接入</span>
                 </label>
 
                 <div class="mb-compose-foot">
@@ -668,6 +750,7 @@ import {
   getMailboxMessage,
   getMailboxOverview,
   listMailboxMessages,
+  listUnifiedMailboxMessages,
   markMailboxMessageSeen,
   moveMailboxMessage,
   saveMailboxDraft,
@@ -695,6 +778,8 @@ import {
 
 const props = defineProps<{
   account?: SysAccount | null;
+  /** 统一收件箱模式：列表走聚合接口，详情/写动作按行 accountId 路由 */
+  unified?: boolean;
   /** 登录页地址（兜底提示：IMAP/SMTP 连不通时可去网页版） */
   consoleUrl?: string;
   /** 紧凑模式：抽屉里列表与阅读区互斥切换；页面模式下两者并排 */
@@ -840,8 +925,12 @@ function setPreviewLines(value: string | number | boolean): void {
   previewLines.value = (lines === 0 || lines === 1 || lines === 2 ? lines : 1) as 0 | 1 | 2;
   saveViewPrefs();
 }
-/** 当前勾选的邮件 id（vxe 的 reserve 会跨页保留，因此这里是全量已选集合） */
+/** 当前勾选的邮件 id（vxe 的 reserve 会跨页保留，因此这里是全量已选集合；统一模式下带账号前缀） */
 const selectedIds = ref<Set<string>>(new Set());
+/** 逐账号概览缓存（统一模式行动作的能力位与文件夹按所属账号取） */
+const accountOverviews = ref<Record<string, MailboxOverview>>({});
+/** 统一收件箱取信失败的账号（只提示不中断其余账号） */
+const unifiedFailures = ref<string[]>([]);
 /** 批量操作进行中 */
 const batchBusy = ref(false);
 /** 正在同步（唯一会主动建 IMAP 连接的入口） */
@@ -863,20 +952,60 @@ const filterOpen = ref(false);
 /** 首屏是否已按「未读优先」加载过（翻页与刷新都不再重排） */
 const preferUnread = ref(true);
 
-/** 写信表单 */
+/** 写信表单（bcc 仅占位：后端未支持密送，发送时不提交） */
 const form = reactive({
   to: '',
   cc: '',
+  bcc: '',
   subject: '',
   content: '',
   templateCode: '',
 });
+/** 写信发件账号（单账号模式用当前账号；统一模式回复默认用原邮件所属账号） */
+const composeAccountId = ref('');
 
-/** 是否邮件账号 */
-const isEmail = computed(() => props.account?.kind === 'EMAIL');
+/** 是否邮件账号（统一模式下恒为邮件聚合，短信不进统一收件箱） */
+const isEmail = computed(() => props.unified ? true : props.account?.kind === 'EMAIL');
 
 /** 是否手机号收信箱账号（临时 / 常规：只收短信的收信箱，无发送能力） */
-const isTempPhoneAccount = computed(() => props.account?.kind === 'TEMP_PHONE' || props.account?.kind === 'PHONE');
+const isTempPhoneAccount = computed(() => props.unified ? false : (props.account?.kind === 'TEMP_PHONE' || props.account?.kind === 'PHONE'));
+
+/** 行的账号标识：统一行带 accountId，单账号行沿用当前账号 */
+function rowAccountId(msg: MailboxMessage | null | undefined): string {
+  return String(msg?.accountId || props.account?.accountId || '');
+}
+
+/** 行的操作文件夹：统一行用其 folder（聚合默认 INBOX），否则当前文件夹 */
+function rowFolder(msg: MailboxMessage | null | undefined): string {
+  return String(msg?.folder || activeFolder.value || 'INBOX');
+}
+
+/** 复合行键（统一模式下不同账号 id 可能重复，必须带账号前缀） */
+function rowKey(msg: MailboxMessage): string {
+  const accountId = String(msg?.accountId || '');
+  return accountId ? `${accountId}::${msg.id}` : String(msg.id);
+}
+
+/** 详情能用的概览（统一模式按所属账号取缓存，单账号用当前概览） */
+function overviewOf(msg: MailboxMessage | null | undefined): MailboxOverview | null {
+  const accountId = rowAccountId(msg);
+  if (props.unified) return accountOverviews.value[accountId] ?? null;
+  return overview.value;
+}
+
+/** 统一模式下按需拉取并缓存某账号概览（供归档/删除等能力位判断） */
+async function ensureOverview(accountId: string): Promise<MailboxOverview | null> {
+  if (!accountId) return null;
+  const cached = accountOverviews.value[accountId];
+  if (cached) return cached;
+  try {
+    const data = await getMailboxOverview(accountId);
+    if (data) accountOverviews.value = { ...accountOverviews.value, [accountId]: data };
+    return data;
+  } catch {
+    return null;
+  }
+}
 
 /** 是否显示文件夹轨：短信没有收件箱，只有真的返回收信文件夹才显示 */
 const showFolderRail = computed(() => isEmail.value || folders.value.length > 0);
@@ -893,9 +1022,37 @@ function messageTitle(msg: MailboxMessage): string {
 
 /** 当前文件夹展示名 */
 const activeFolderName = computed(() => {
+  if (props.unified) return '统一收件箱';
   const found = folders.value.find(folder => folder.key === activeFolder.value)?.name;
   if (found) return found;
   return isEmail.value ? '收件箱' : '短消息';
+});
+
+/** 附件个数（列表行只有 hasAttachment 时回落 1） */
+function attachCountOf(row: MailboxMessage): number {
+  const n = row.attachments?.length ?? 0;
+  return n > 0 ? n : (row.hasAttachment ? 1 : 0);
+}
+
+/** 附件计数提示（个数 + 名称；取不到字节数不编造大小） */
+function attachCountText(row: MailboxMessage): string {
+  const n = attachCountOf(row);
+  const names = (row.attachments ?? []).map(item => item.name).filter(Boolean);
+  return names.length ? `${n} 个附件：${names.join('、')}` : `${n} 个附件`;
+}
+
+/** 当前详情的概览（统一模式按所属账号取，单账号用当前概览） */
+const detailOverview = computed(() => overviewOf(activeMessage.value));
+/** 当前详情可移动的目标文件夹（按所属账号概览过滤当前文件夹） */
+const detailMoveTargets = computed(() => {
+  const all = detailOverview.value?.folders ?? folders.value;
+  const current = rowFolder(activeMessage.value);
+  return all.filter(folder => folder.key !== current);
+});
+/** 当前详情的归档文件夹（按所属账号概览） */
+const detailArchiveFolder = computed(() => {
+  const all = detailOverview.value?.folders ?? folders.value;
+  return all.find(folder => folder.role === 'ARCHIVE');
 });
 
 /** 同步状态文案 */
@@ -940,7 +1097,7 @@ const emptyAction = computed<'sync' | 'clear-search' | 'retry-sync' | 'clear-unr
  * {@code folders} 为空。此时不该再渲染一张空表格（用户会以为「真的没信」），
  * 而应直说这个账号没有收件箱；发信能力是独立的，写信入口照旧可用。</p>
  */
-const inboxUnavailable = computed(() => !activeFolder.value);
+const inboxUnavailable = computed(() => props.unified ? false : !activeFolder.value);
 
 /** 当前文件夹的未读数（收件箱角色优先，回退到第一个文件夹） */
 const folderUnread = computed(() => {
@@ -963,20 +1120,37 @@ const filterOptions = [
 /** 筛选是否激活（工具栏图标点亮口径，原版 filter-active） */
 const filterActive = computed(() => searchFilter.value !== 'all' || oldestFirst.value);
 
-/** 切换搜索筛选：Unread 走服务端 unreadOnly，其余只重筛已加载缓存（不伪造服务端搜索） */
+/** 当前筛选参数（统一走服务端：未读 / 已标星 / 带附件 / 最旧在前） */
+function currentQueryParams() {
+  return {
+    unreadOnly: onlyUnread.value || undefined,
+    flaggedOnly: searchFilter.value === 'starred' ? true : undefined,
+    attachmentOnly: searchFilter.value === 'attachments' ? true : undefined,
+    oldestFirst: oldestFirst.value || undefined,
+  };
+}
+
+/** 切换搜索筛选：四项全部走服务端（unreadOnly / flaggedOnly / attachmentOnly）；统一模式无单账号缓存，直接同步取数 */
 function setSearchFilter(value: 'all' | 'unread' | 'starred' | 'attachments'): void {
   searchFilter.value = value;
   onlyUnread.value = value === 'unread';
   mode.value = 'list';
   activeMessage.value = null;
   syncError.value = '';
-  void loadCachedMessages();
+  if (props.unified) {
+    void syncMessages(false);
+  } else {
+    void loadCachedMessages();
+  }
 }
 
-/** 切换排序：只重排已加载行（原版 oldest-first 从头分页；本地无全量索引，不发新请求冒充全量排序） */
+/** 切换排序：走服务端 oldestFirst 从头分页，不再只重排已加载行 */
 function toggleOldestFirst(): void {
   oldestFirst.value = !oldestFirst.value;
-  messages.value = [...messages.value].sort((a, b) => ((a.sentAt ?? 0) - (b.sentAt ?? 0)) * (oldestFirst.value ? 1 : -1));
+  mode.value = 'list';
+  activeMessage.value = null;
+  syncError.value = '';
+  void syncMessages(false);
 }
 
 /** 日期分组行（原版 group-title：Today/Yesterday/This week/Last week/This month/Last month/Earlier） */
@@ -1017,7 +1191,7 @@ const threadRoots = computed(() => {
       seen.add(key);
       key = parent.get(key) as string;
     }
-    roots.set(msg.id, key);
+    roots.set(rowKey(msg), key);
   }
   return roots;
 });
@@ -1035,10 +1209,10 @@ const threadCounts = computed(() => {
 const threadSiblings = computed(() => {
   const current = activeMessage.value;
   if (!current) return [] as MailboxMessage[];
-  const root = threadRoots.value.get(current.id);
+  const root = threadRoots.value.get(rowKey(current));
   if (!root || (threadCounts.value.get(root) ?? 0) < 2) return [] as MailboxMessage[];
   return messages.value
-    .filter(msg => threadRoots.value.get(msg.id) === root)
+    .filter(msg => threadRoots.value.get(rowKey(msg)) === root)
     .slice()
     .sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0));
 });
@@ -1049,7 +1223,7 @@ const threadSiblings = computed(() => {
  * @param row 行数据
  */
 function threadCountOf(row: Record<string, unknown>): number {
-  const root = threadRoots.value.get(String(row.id ?? ''));
+  const root = threadRoots.value.get(rowKey(row as unknown as MailboxMessage));
   return root ? (threadCounts.value.get(root) ?? 0) : 0;
 }
 
@@ -1124,10 +1298,10 @@ function inlineImagesOf(html: string, images?: Record<string, string> | null): s
     });
 }
 
-/** 账号变化（含首次挂载）时重置并加载 */
+/** 账号变化（含首次挂载）时重置并加载；统一模式不依赖当前账号 */
 watch(
-  () => props.account?.accountId,
-  accountId => {
+  () => [props.account?.accountId || '', props.unified ? 'unified' : 'single'] as const,
+  ([accountId, modeFlag]) => {
     mode.value = 'list';
     autoComposeDone.value = false;
     messages.value = [];
@@ -1135,11 +1309,18 @@ watch(
     selectedIds.value = new Set();
     keyword.value = '';
     syncError.value = '';
+    unifiedFailures.value = [];
     viewPanelOpen.value = false;
     // 每次进入都从「全量 + 未读优先」开始，避免上次的筛选把新邮件藏起来
     onlyUnread.value = false;
     preferUnread.value = true;
     resetForm();
+    if (modeFlag === 'unified') {
+      overview.value = null;
+      folders.value = [];
+      activeFolder.value = 'INBOX';
+      return;
+    }
     if (!accountId) {
       overview.value = null;
       folders.value = [];
@@ -1171,8 +1352,12 @@ watch(
 // 侧栏主按钮触发写信：外部序号变化时进入写信（仅当后端允许发信）
 watch(
   () => props.composeRequest,
-  seq => {
+  async seq => {
     if (!seq) return;
+    if (props.unified) {
+      startCompose();
+      return;
+    }
     if (overview.value?.sendable) startCompose();
   },
 );
@@ -1315,7 +1500,11 @@ function isTypingTarget(target: EventTarget | null): boolean {
 function clearKeyword(): void {
   keyword.value = '';
   syncError.value = '';
-  void loadCachedMessages();
+  if (props.unified) {
+    void syncMessages(false);
+  } else {
+    void loadCachedMessages();
+  }
   searchInput.value?.focus();
 }
 
@@ -1343,11 +1532,11 @@ function onDocumentPointerDown(event: PointerEvent): void {
  */
 function moveSelection(delta: number): void {
   if (!messages.value.length) return;
-  const currentId = activeMessage.value?.id;
-  const index = currentId ? messages.value.findIndex(item => item.id === currentId) : -1;
+  const currentKey = activeMessage.value ? rowKey(activeMessage.value) : '';
+  const index = currentKey ? messages.value.findIndex(item => rowKey(item) === currentKey) : -1;
   const next = Math.min(messages.value.length - 1, Math.max(0, index + delta));
   const row = messages.value[next];
-  if (!row || row.id === currentId) return;
+  if (!row || rowKey(row) === currentKey) return;
   void openMessage(row as unknown as Record<string, unknown>);
 }
 
@@ -1382,10 +1571,10 @@ function onKeydown(event: KeyboardEvent): void {
     moveSelection(-1);
     return;
   }
-  if (!ctrl && !event.altKey && event.key.toLowerCase() === 'a') {
-    if (!activeMessage.value || !archiveFolder.value) return;
+  if (event.key.toLowerCase() === 'a' && !ctrl && !event.altKey) {
+    if (!activeMessage.value) return;
     event.preventDefault();
-    archiveMessage();
+    void archiveMessage();
     return;
   }
   if (!ctrl && (event.key === 'Delete' || event.key === 'Backspace')) {
@@ -1430,13 +1619,17 @@ onBeforeUnmount(() => {
 /**
  * 切换「只看未读」（与 searchFilter=unread 同源）。
  */
-function toggleOnlyUnread(): void {
+async function toggleOnlyUnread(): Promise<void> {
   onlyUnread.value = !onlyUnread.value;
   searchFilter.value = onlyUnread.value ? 'unread' : 'all';
   mode.value = 'list';
   activeMessage.value = null;
   syncError.value = '';
-  void loadCachedMessages();
+  if (props.unified) {
+    await syncMessages(false);
+  } else {
+    await loadCachedMessages();
+  }
 }
 
 /**
@@ -1448,6 +1641,24 @@ function toggleOnlyUnread(): void {
  * @param quiet 静默刷新（不显示加载态、不弹错误，用于写操作后刷新）
  */
 async function syncAll(quiet = false): Promise<void> {
+  if (syncing.value) return;
+  if (props.unified) {
+    syncing.value = true;
+    syncError.value = '';
+    try {
+      await syncMessages(quiet);
+      pendingPush.value = false;
+    } catch (e: any) {
+      const reason = e?.message || '同步统一收件箱失败';
+      if (!quiet) {
+        syncError.value = reason;
+        message.error(reason);
+      }
+    } finally {
+      syncing.value = false;
+    }
+    return;
+  }
   const account = props.account;
   if (!account?.accountId || syncing.value) return;
   syncing.value = true;
@@ -1507,6 +1718,15 @@ function applyOverview(data: MailboxOverview | null): void {
  * 只读本地缓存（进入工作台 / 切文件夹）：不发任何远程请求。
  */
 async function loadFromCache(): Promise<void> {
+  if (props.unified) {
+    overview.value = null;
+    folders.value = [];
+    loadingOverview.value = false;
+    messages.value = [];
+    hasMore.value = false;
+    activeFolder.value = 'INBOX';
+    return;
+  }
   const account = props.account;
   if (!account?.accountId) {
     overview.value = null;
@@ -1545,6 +1765,11 @@ function filterLocal(rows: MailboxMessage[]): MailboxMessage[] {
  * 装载当前文件夹的本地缓存（不发远程请求）。
  */
 async function loadCachedMessages(): Promise<void> {
+  if (props.unified) {
+    messages.value = [];
+    hasMore.value = false;
+    return;
+  }
   const account = props.account;
   if (!account?.accountId || !activeFolder.value) {
     messages.value = [];
@@ -1565,29 +1790,39 @@ async function loadCachedMessages(): Promise<void> {
  */
 async function syncMessages(quiet = false): Promise<void> {
   const account = props.account;
-  if (!account?.accountId || !activeFolder.value) {
+  if (!props.unified && (!account?.accountId || !activeFolder.value)) {
     messages.value = [];
     hasMore.value = false;
     return;
   }
   if (!quiet) loadingMessages.value = true;
   try {
-    const rows = await listMailboxMessages(account.accountId, {
-      folder: activeFolder.value,
+    const params = {
+      folder: props.unified ? 'INBOX' : activeFolder.value,
       limit: PAGE_SIZE,
       offset: 0,
-      unreadOnly: onlyUnread.value || undefined,
-      // 首屏未读优先：服务端 SEARCH UNSEEN 把未读排到前面，已读补足一页
-      preferUnread: !onlyUnread.value && preferUnread.value ? true : undefined,
+      ...currentQueryParams(),
+      // 首屏未读优先：服务端把未读排到前面；筛选/最旧在前时互斥，不再叠加
+      preferUnread: !props.unified && searchFilter.value === 'all' && !oldestFirst.value && !onlyUnread.value && preferUnread.value ? true : undefined,
       keyword: keyword.value.trim() || undefined,
-    });
-    messages.value = rows ?? [];
+    };
+    const rows = props.unified
+      ? (await listUnifiedMailboxMessages(params)).messages ?? []
+      : (await listMailboxMessages(account!.accountId, params)) ?? [];
+    messages.value = rows;
     hasMore.value = messages.value.length >= PAGE_SIZE;
     if (!quiet) syncError.value = '';
-    // 写回本地：下次进入直接读缓存，不再等 IMAP
-    await writeCachedMessages(account.accountId, activeFolder.value, messages.value);
-    const folder = folders.value.find(item => item.key === activeFolder.value);
-    await stampSync(account.accountId, activeFolder.value, folder?.total, folder?.unread);
+    // 写回本地：下次进入直接读缓存，不再等 IMAP（统一模式按行归属账号分开落）
+    if (props.unified) {
+      for (const row of rows) {
+        const owner = rowAccountId(row);
+        if (owner) void writeCachedMessages(owner, rowFolder(row), [row]);
+      }
+    } else {
+      await writeCachedMessages(account!.accountId, activeFolder.value, messages.value);
+      const folder = folders.value.find(item => item.key === activeFolder.value);
+      await stampSync(account!.accountId, activeFolder.value, folder?.total, folder?.unread);
+    }
     lastSyncAt.value = Date.now();
   } catch (e: any) {
     if (quiet) return;
@@ -1611,22 +1846,31 @@ async function reloadMessages(quiet = false): Promise<void> {
  * 出现同一封邮件重复出现或整段被跳过。</p>
  */
 async function loadMore(): Promise<void> {
-  if (!props.account?.accountId || loadingMessages.value) return;
+  if ((!props.unified && !props.account?.accountId) || loadingMessages.value) return;
   loadingMessages.value = true;
   try {
-    const rows = await listMailboxMessages(props.account.accountId, {
-      folder: activeFolder.value,
+    const params = {
+      folder: props.unified ? 'INBOX' : activeFolder.value,
       limit: PAGE_SIZE,
       offset: messages.value.length,
-      unreadOnly: onlyUnread.value || undefined,
+      ...currentQueryParams(),
       keyword: keyword.value.trim() || undefined,
-    });
-    const next = rows ?? [];
-    messages.value = [...messages.value, ...next];
+    };
+    const next = props.unified
+      ? (await listUnifiedMailboxMessages(params)).messages ?? []
+      : (await listMailboxMessages(props.account!.accountId, params)) ?? [];
+    const seen = new Set(messages.value.map(m => rowKey(m)));
+    const fresh = next.filter(row => !seen.has(rowKey(row)));
+    messages.value = [...messages.value, ...fresh];
     hasMore.value = next.length >= PAGE_SIZE;
     // 追加页也写缓存：翻过的位置下次直接读，不再从第一页重拉
-    if (props.account?.accountId) {
-      await writeCachedMessages(props.account.accountId, activeFolder.value, next);
+    if (props.unified) {
+      for (const row of fresh) {
+        const owner = rowAccountId(row);
+        if (owner) void writeCachedMessages(owner, rowFolder(row), [row]);
+      }
+    } else if (props.account?.accountId) {
+      await writeCachedMessages(props.account.accountId, activeFolder.value, fresh);
     }
   } catch (e: any) {
     message.error(e?.message || '加载更多失败');
@@ -1660,27 +1904,30 @@ function selectFolder(key: string): void {
  * @param row 行数据
  */
 async function openMessage(row: Record<string, unknown>): Promise<void> {
-  const account = props.account;
   const id = String(row.id ?? '');
-  if (!id || !account?.accountId) return;
+  const msg = row as unknown as MailboxMessage;
+  const accountId = rowAccountId(msg);
+  const folder = rowFolder(msg);
+  if (!id || !accountId) return;
   mode.value = 'detail';
   detailOpen.value = false;
   activeMessage.value = { ...(row as unknown as MailboxMessage) };
   loadingMessage.value = true;
   let hadCache = false;
   try {
-    const cached = await readCachedMessage(account.accountId, activeFolder.value, id);
+    const cached = await readCachedMessage(accountId, folder, id);
     if (cached) {
       activeMessage.value = cached;
       hadCache = true;
       loadingMessage.value = false;
     }
-    const detail = await getMailboxMessage(account.accountId, id, activeFolder.value);
+    const detail = await getMailboxMessage(accountId, id, folder);
     activeMessage.value = detail;
-    await writeCachedMessages(account.accountId, activeFolder.value, [detail]);
+    await writeCachedMessages(accountId, folder, [detail]);
     // 打开即视为已读（与主流邮件客户端一致）；只读来源静默失败，不影响阅读
-    if (detail?.unread && overview.value?.modifiable) {
-      void autoMarkRead(detail);
+    if (detail?.unread) {
+      const ov = await ensureOverview(accountId);
+      if (ov?.modifiable) void autoMarkRead(detail);
     }
   } catch (e: any) {
     // 远程失败但本地有缓存：保留缓存内容继续展示，只提示一次
@@ -1705,10 +1952,10 @@ function backToList(): void {
  * @param detail 已加载的邮件详情
  */
 async function autoMarkRead(detail: MailboxMessage): Promise<void> {
-  const account = props.account;
-  if (!account?.accountId) return;
+  const accountId = rowAccountId(detail);
+  if (!accountId) return;
   try {
-    await markMailboxMessageSeen(account.accountId, detail.id, activeFolder.value, true);
+    await markMailboxMessageSeen(accountId, detail.id, rowFolder(detail), true);
     applySeen(true);
   } catch {
     // 只读收信来源无法回写标记，保持未读即可
@@ -1722,15 +1969,15 @@ async function autoMarkRead(detail: MailboxMessage): Promise<void> {
  * 期间按钮必须有反馈；失败时回滚并给出原因（只读来源会明确报「不支持」）。</p>
  */
 async function toggleSeen(): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || markingBusy.value) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || markingBusy.value) return;
   // 当前未读 → 按钮是「标为已读」（seen=true）；当前已读 → 按钮是「标为未读」（seen=false）。
   // 这里算的是「目标 seen」，因此正好等于当前的 unread，不能取反。
   const target = Boolean(current.unread);
   markingBusy.value = true;
   try {
-    await markMailboxMessageSeen(account.accountId, current.id, activeFolder.value, target);
+    await markMailboxMessageSeen(accountId, current.id, rowFolder(current), target);
     applySeen(target);
     message.success(target ? '已标为已读' : '已标为未读');
     void refreshFolderCounters();
@@ -1748,9 +1995,9 @@ async function toggleSeen(): Promise<void> {
  * 否则左侧「未读」会停在旧值。</p>
  */
 async function removeMessage(): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || deletingMessage.value) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || deletingMessage.value) return;
   const confirmed = await confirmThen(
     message.confirm,
     `确认删除「${messageTitle(current)}」？删除后无法从本界面恢复。`,
@@ -1759,8 +2006,8 @@ async function removeMessage(): Promise<void> {
   if (!confirmed) return;
   deletingMessage.value = true;
   try {
-    await deleteMailboxMessage(account.accountId, current.id, activeFolder.value);
-    await removeCachedMessage(account.accountId, activeFolder.value, current.id);
+    await deleteMailboxMessage(accountId, current.id, rowFolder(current));
+    await removeCachedMessage(accountId, rowFolder(current), current.id);
     message.success(isEmail.value ? '邮件已删除' : '消息已删除');
     mode.value = 'list';
     activeMessage.value = null;
@@ -1793,15 +2040,15 @@ const moving = ref(false);
  * 失败回滚并给出原因（只读来源会明确报「不支持」）。</p>
  */
 async function toggleFlag(): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || flagging.value) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || flagging.value) return;
   const target = !current.flagged;
   flagging.value = true;
   try {
-    await flagMailboxMessage(account.accountId, current.id, activeFolder.value, target);
+    await flagMailboxMessage(accountId, current.id, rowFolder(current), target);
     current.flagged = target;
-    const hit = messages.value.find(item => item.id === current.id);
+    const hit = messages.value.find(item => rowKey(item) === rowKey(current));
     if (hit) hit.flagged = target;
     message.success(target ? '已标星' : '已取消标星');
   } catch (e: any) {
@@ -1817,14 +2064,14 @@ async function toggleFlag(): Promise<void> {
  * @param targetFolder 目标文件夹的服务端名
  */
 async function moveTo(targetFolder: string): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || !targetFolder || moving.value) return;
-  if (targetFolder === activeFolder.value) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || !targetFolder || moving.value) return;
+  if (targetFolder === rowFolder(current)) return;
   moving.value = true;
   try {
-    await moveMailboxMessage(account.accountId, current.id, activeFolder.value, targetFolder);
-    await removeCachedMessage(account.accountId, activeFolder.value, current.id);
+    await moveMailboxMessage(accountId, current.id, rowFolder(current), targetFolder);
+    await removeCachedMessage(accountId, rowFolder(current), current.id);
     const label = folders.value.find(folder => folder.key === targetFolder)?.name || targetFolder;
     message.success(`已移动到「${label}」`);
     mode.value = 'list';
@@ -1853,27 +2100,131 @@ function onMoveChange(event: Event): void {
   if (target) void moveTo(target);
 }
 
-/** 归档：移动到 ARCHIVE 角色的文件夹 */
-function archiveMessage(): void {
-  const target = archiveFolder.value;
+/** 归档：移动到 ARCHIVE 角色的文件夹（统一模式按行所属账号取概览） */
+async function archiveMessage(): Promise<void> {
+  const target = props.unified
+    ? (await ensureOverview(rowAccountId(activeMessage.value)))?.folders?.find(folder => folder.role === 'ARCHIVE')
+    : archiveFolder.value;
   if (target) void moveTo(target.key);
 }
 
 /**
- * 单行勾选切换（自绘行没有表格的勾选模型，按 id 记，跨追加加载保留）。
+ * 行内快速动作进行中（按行 key 记，避免同一行连点打出双请求）。
+ */
+const rowBusy = ref<Record<string, boolean>>({});
+
+/** 行内动作：标为已读/未读（乐观更新，失败回滚并提示） */
+async function rowToggleSeen(row: MailboxMessage): Promise<void> {
+  const key = rowKey(row);
+  if (rowBusy.value[key]) return;
+  const target = Boolean(row.unread);
+  const prev = Boolean(row.unread);
+  row.unread = !target;
+  rowBusy.value = { ...rowBusy.value, [key]: true };
+  try {
+    await markMailboxMessageSeen(rowAccountId(row), row.id, rowFolder(row), target);
+    if (activeMessage.value && rowKey(activeMessage.value) === key) applySeen(target);
+    void refreshFolderCounters();
+  } catch (e: any) {
+    row.unread = prev;
+    message.error(e?.message || '修改已读状态失败');
+  } finally {
+    rowBusy.value = { ...rowBusy.value, [key]: false };
+  }
+}
+
+/** 行内动作：标星/取消（乐观更新，失败回滚） */
+async function rowToggleFlag(row: MailboxMessage): Promise<void> {
+  const key = rowKey(row);
+  if (rowBusy.value[key]) return;
+  const target = !row.flagged;
+  const prev = Boolean(row.flagged);
+  row.flagged = target;
+  rowBusy.value = { ...rowBusy.value, [key]: true };
+  try {
+    await flagMailboxMessage(rowAccountId(row), row.id, rowFolder(row), target);
+    if (activeMessage.value && rowKey(activeMessage.value) === key) activeMessage.value.flagged = target;
+  } catch (e: any) {
+    row.flagged = prev;
+    message.error(e?.message || '修改标星状态失败');
+  } finally {
+    rowBusy.value = { ...rowBusy.value, [key]: false };
+  }
+}
+
+/** 行内动作：归档（按所属账号概览找 ARCHIVE） */
+async function rowArchive(row: MailboxMessage): Promise<void> {
+  const key = rowKey(row);
+  if (rowBusy.value[key]) return;
+  const ov = await ensureOverview(rowAccountId(row));
+  const target = ov?.folders?.find(folder => folder.role === 'ARCHIVE');
+  if (!target) {
+    message.warning('该账号没有归档文件夹');
+    return;
+  }
+  rowBusy.value = { ...rowBusy.value, [key]: true };
+  try {
+    await moveMailboxMessage(rowAccountId(row), row.id, rowFolder(row), target.key);
+    await removeCachedMessage(rowAccountId(row), rowFolder(row), row.id);
+    messages.value = messages.value.filter(item => rowKey(item) !== key);
+    selectedIds.value = new Set(Array.from(selectedIds.value).filter(id => id !== key));
+    if (activeMessage.value && rowKey(activeMessage.value) === key) {
+      mode.value = 'list';
+      activeMessage.value = null;
+    }
+    message.success('已归档');
+    void refreshFolderCounters();
+  } catch (e: any) {
+    message.error(e?.message || '归档失败');
+  } finally {
+    rowBusy.value = { ...rowBusy.value, [key]: false };
+  }
+}
+
+/** 行内动作：删除（二次确认，取消时零请求） */
+async function rowRemove(row: MailboxMessage): Promise<void> {
+  const key = rowKey(row);
+  if (rowBusy.value[key]) return;
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确认删除「${messageTitle(row)}」？删除后无法从本界面恢复。`,
+    isEmail.value ? '删除邮件' : '删除消息',
+  );
+  if (!confirmed) return;
+  rowBusy.value = { ...rowBusy.value, [key]: true };
+  try {
+    await deleteMailboxMessage(rowAccountId(row), row.id, rowFolder(row));
+    await removeCachedMessage(rowAccountId(row), rowFolder(row), row.id);
+    messages.value = messages.value.filter(item => rowKey(item) !== key);
+    selectedIds.value = new Set(Array.from(selectedIds.value).filter(id => id !== key));
+    if (activeMessage.value && rowKey(activeMessage.value) === key) {
+      mode.value = 'list';
+      activeMessage.value = null;
+    }
+    message.success(isEmail.value ? '邮件已删除' : '消息已删除');
+    void refreshFolderCounters();
+  } catch (e: any) {
+    message.error(e?.message || '删除失败');
+  } finally {
+    rowBusy.value = { ...rowBusy.value, [key]: false };
+  }
+}
+
+/**
+ * 单行勾选切换（自绘行没有表格的勾选模型，按复合 key 记，跨追加加载保留）。
  *
  * @param row 行数据
  */
 function toggleRowSelected(row: Record<string, unknown>): void {
-  const id = String(row.id ?? '');
-  if (!id) {
+  const key = rowKey(row as unknown as MailboxMessage);
+  if (!key) {
     return;
   }
   const next = new Set(selectedIds.value);
-  if (next.has(id)) {
-    next.delete(id);
+  if (next.has(key)) {
+    next.delete(key);
   } else {
-    next.add(id);
+    next.add(key);
   }
   selectedIds.value = next;
 }
@@ -1903,12 +2254,13 @@ function clearSelection(): void {
 /** 全选/取消全选当前已加载行（原版 SelectionCheckBox 三态口径） */
 function toggleSelectAll(event: Event): void {
   const checked = (event.target as HTMLInputElement).checked;
-  selectedIds.value = checked ? new Set(messages.value.map(m => String(m.id))) : new Set();
+  selectedIds.value = checked ? new Set(messages.value.map(m => rowKey(m))) : new Set();
 }
 
-/** 当前勾选的 id 列表（批量入口统一用它，不依赖行对象） */
-function selectedIdList(): string[] {
-  return Array.from(selectedIds.value);
+/** 当前勾选的行（批量入口统一用它，不依赖裸 id——统一模式下同 id 跨账号需区分） */
+function selectedRows(): MailboxMessage[] {
+  const wanted = new Set(selectedIds.value);
+  return messages.value.filter(row => wanted.has(rowKey(row)));
 }
 
 /**
@@ -1918,15 +2270,14 @@ function selectedIdList(): string[] {
  * 最后按成功数汇报，不假装全部成功。</p>
  */
 async function batchMarkSeen(): Promise<void> {
-  const account = props.account;
-  const ids = selectedIdList();
-  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  const rows = selectedRows();
+  if (!rows.length || batchBusy.value) return;
   batchBusy.value = true;
   let done = 0;
   try {
-    for (const id of ids) {
+    for (const row of rows) {
       try {
-        await markMailboxMessageSeen(account.accountId, id, activeFolder.value, true);
+        await markMailboxMessageSeen(rowAccountId(row), row.id, rowFolder(row), true);
         done += 1;
       } catch {
         // 只读来源或已删除的单封失败，继续处理其余
@@ -1947,15 +2298,14 @@ async function batchMarkSeen(): Promise<void> {
 
 /** 批量标星 */
 async function batchFlag(): Promise<void> {
-  const account = props.account;
-  const ids = selectedIdList();
-  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  const rows = selectedRows();
+  if (!rows.length || batchBusy.value) return;
   batchBusy.value = true;
   let done = 0;
   try {
-    for (const id of ids) {
+    for (const row of rows) {
       try {
-        await flagMailboxMessage(account.accountId, id, activeFolder.value, true);
+        await flagMailboxMessage(rowAccountId(row), row.id, rowFolder(row), true);
         done += 1;
       } catch {
         // 同上：单封失败不影响其余
@@ -1979,22 +2329,21 @@ async function batchFlag(): Promise<void> {
  * <p>删除是远端不可逆操作，必须先确认；成功数逐封累计。</p>
  */
 async function batchDelete(): Promise<void> {
-  const account = props.account;
-  const ids = selectedIdList();
-  if (!account?.accountId || !ids.length || batchBusy.value) return;
+  const rows = selectedRows();
+  if (!rows.length || batchBusy.value) return;
   const confirmed = await confirmThen(
     message.confirm,
-    `确认删除已选的 ${ids.length} 封邮件？删除后无法从本界面恢复。`,
+    `确认删除已选的 ${rows.length} 封邮件？删除后无法从本界面恢复。`,
     isEmail.value ? '批量删除邮件' : '批量删除消息',
   );
   if (!confirmed) return;
   batchBusy.value = true;
   let done = 0;
   try {
-    for (const id of ids) {
+    for (const row of rows) {
       try {
-        await deleteMailboxMessage(account.accountId, id, activeFolder.value);
-        await removeCachedMessage(account.accountId, activeFolder.value, id);
+        await deleteMailboxMessage(rowAccountId(row), row.id, rowFolder(row));
+        await removeCachedMessage(rowAccountId(row), rowFolder(row), row.id);
         done += 1;
       } catch {
         // 单封失败继续
@@ -2022,18 +2371,18 @@ function applySeen(seen: boolean): void {
   const current = activeMessage.value;
   if (current) {
     current.unread = !seen;
-    const hit = messages.value.find(item => item.id === current.id);
+    const hit = messages.value.find(item => rowKey(item) === rowKey(current));
     if (hit) hit.unread = !seen;
   }
-  const folder = folders.value.find(item => item.key === activeFolder.value);
+  const folder = folders.value.find(item => item.key === rowFolder(current));
   if (folder && typeof folder.unread === 'number') {
     const next = folder.unread + (seen ? -1 : 1);
     folder.unread = Math.max(0, next);
   }
-  // 同步本地缓存：离线时已读状态也要对得上
-  const account = props.account;
-  if (account?.accountId && current) {
-    void writeCachedMessages(account.accountId, activeFolder.value, [current]);
+  // 同步本地缓存：离线时已读状态也要对得上（按行所属账号/文件夹）
+  const accountId = rowAccountId(current);
+  if (accountId && current) {
+    void writeCachedMessages(accountId, rowFolder(current), [current]);
   }
 }
 
@@ -2041,6 +2390,7 @@ function applySeen(seen: boolean): void {
  * 只刷新文件夹计数（不重载当前列表，避免打断阅读位置）。
  */
 async function refreshFolderCounters(): Promise<void> {
+  if (props.unified) return;
   const account = props.account;
   if (!account?.accountId) return;
   try {
@@ -2060,8 +2410,8 @@ async function refreshFolderCounters(): Promise<void> {
  * 再逐封回写；每封完成都即时更新本地状态，中途失败也保留已完成的部分。</p>
  */
 async function markAllRead(): Promise<void> {
+  if (props.unified || !props.account?.accountId || !activeFolder.value || markingAll.value) return;
   const account = props.account;
-  if (!account?.accountId || !activeFolder.value || markingAll.value) return;
   markingAll.value = true;
   let done = 0;
   try {
@@ -2193,6 +2543,8 @@ function forwardMessage(): void {
  */
 function startCompose(prefill?: { to?: string; cc?: string; subject?: string; content?: string }): void {
   resetForm();
+  // 统一模式回复默认用原邮件所属账号；新建邮件无预填时保持当前账号
+  composeAccountId.value = props.unified && activeMessage.value ? rowAccountId(activeMessage.value) : (props.account?.accountId || '');
   if (prefill) {
     form.to = prefill.to ?? '';
     form.cc = prefill.cc ?? '';
@@ -2206,6 +2558,7 @@ function startCompose(prefill?: { to?: string; cc?: string; subject?: string; co
 function resetForm(): void {
   form.to = '';
   form.cc = '';
+  form.bcc = '';
   form.subject = '';
   form.content = '';
   form.templateCode = '';
@@ -2221,15 +2574,15 @@ const savingDraft = ref(false);
  * 只会在草稿箱里堆垃圾。</p>
  */
 async function saveDraft(): Promise<void> {
-  const account = props.account;
-  if (!account?.accountId || savingDraft.value) return;
+  const accountId = composeAccountId.value || props.account?.accountId || '';
+  if (!accountId || savingDraft.value) return;
   if (!form.to.trim() && !form.subject.trim() && !form.content.trim()) {
     message.warning('草稿还是空的');
     return;
   }
   savingDraft.value = true;
   try {
-    await saveMailboxDraft(account.accountId, {
+    await saveMailboxDraft(accountId, {
       to: form.to.trim(),
       cc: splitAddress(form.cc),
       subject: isEmail.value ? form.subject.trim() : undefined,
@@ -2246,7 +2599,8 @@ async function saveDraft(): Promise<void> {
 
 /** 提交发送 */
 async function submitSend(): Promise<void> {
-  if (!props.account?.accountId || sending.value) return;
+  const accountId = composeAccountId.value || props.account?.accountId || '';
+  if (!accountId || sending.value) return;
   if (!form.to.trim()) {
     message.warning(isEmail.value ? '请填写收件人' : '请填写手机号');
     return;
@@ -2257,7 +2611,7 @@ async function submitSend(): Promise<void> {
   }
   sending.value = true;
   try {
-    const result = await sendMailboxMessage(props.account.accountId, {
+    const result = await sendMailboxMessage(accountId, {
       to: form.to.trim(),
       cc: splitAddress(form.cc),
       subject: isEmail.value ? form.subject.trim() : undefined,
@@ -2534,12 +2888,12 @@ function canPreviewAttachment(file: MailboxAttachment): boolean {
  * @param file 附件
  */
 async function downloadAttachment(file: MailboxAttachment): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || downloadingIndex.value !== null) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || downloadingIndex.value !== null) return;
   downloadingIndex.value = file.index;
   try {
-    const blob = await downloadMailboxAttachment(account.accountId, current.id, file.index, activeFolder.value);
+    const blob = await downloadMailboxAttachment(accountId, current.id, file.index, rowFolder(current));
     downloadBlob(blob, file.name || `attachment-${file.index}`);
   } catch (e: any) {
     message.error(e?.message || '下载附件失败');
@@ -2557,12 +2911,12 @@ const exportingRaw = ref(false);
  * <p>文件名用主题清洗后截断：主题里可能含 / \ : 等非法字符，直接用会保存失败。</p>
  */
 async function exportRaw(): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current || exportingRaw.value) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current || exportingRaw.value) return;
   exportingRaw.value = true;
   try {
-    const blob = await downloadMailboxMessageRaw(account.accountId, current.id, activeFolder.value);
+    const blob = await downloadMailboxMessageRaw(accountId, current.id, rowFolder(current));
     const base = (current.subject || 'mail').replace(/[\\/:*?"<>|\r\n]+/g, '_').trim().slice(0, 60) || 'mail';
     downloadBlob(blob, `${base}.eml`);
   } catch (e: any) {
@@ -2578,11 +2932,11 @@ async function exportRaw(): Promise<void> {
  * @param file 附件
  */
 async function previewAttachment(file: MailboxAttachment): Promise<void> {
-  const account = props.account;
   const current = activeMessage.value;
-  if (!account?.accountId || !current) return;
+  const accountId = rowAccountId(current);
+  if (!accountId || !current) return;
   try {
-    const blob = await downloadMailboxAttachment(account.accountId, current.id, file.index, activeFolder.value);
+    const blob = await downloadMailboxAttachment(accountId, current.id, file.index, rowFolder(current));
     const typed = new Blob([blob], { type: file.contentType || blob.type || 'application/octet-stream' });
     const url = URL.createObjectURL(typed);
     const anchor = document.createElement('a');
@@ -3268,6 +3622,168 @@ function pad(value: number): string {
   color: var(--text-tertiary);
   font-size: var(--fm-fs-caption);
   text-align: right;
+  white-space: nowrap;
+}
+
+.mb-row__account {
+  flex: none;
+  max-width: 110px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-attach-count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-tertiary);
+}
+
+.mb-attach-count em {
+  font-size: 10px;
+  font-style: normal;
+  line-height: 1;
+}
+
+/* 行内快速动作：悬停/聚焦时浮现在行尾时间位上方，不占布局、不改行高 */
+.mb-row__quick {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+.mb-row:hover .mb-row__quick,
+.mb-row:focus-within .mb-row__quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mb-row__quick .rs-btn {
+  width: 28px;
+  height: 28px;
+}
+
+/* 同步不确定进度条：4px 高、品牌色滑动，不伪造百分比 */
+.mb-sync-progress {
+  position: relative;
+  flex: none;
+  height: 4px;
+  margin: 0 var(--fm-content-inset);
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-fill);
+}
+
+.mb-sync-progress__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--brand-500);
+  animation: mb-sync-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes mb-sync-indeterminate {
+  0% { left: -40%; }
+  100% { left: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mb-sync-progress__bar {
+    animation: none;
+    left: 0;
+    width: 100%;
+  }
+  .mb-row__quick {
+    transition: none;
+  }
+}
+
+/* 首载骨架：与真实行同盒形（头像 38 + 三行条） */
+.mb-skel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mb-skel__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 96px;
+  padding: 8px 12px 14px 20px;
+  box-sizing: border-box;
+}
+
+.mb-skel__avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--bg-fill);
+}
+
+.mb-skel__lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 3px;
+}
+
+.mb-skel__bar {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--bg-fill);
+}
+
+.mb-skel__bar--from { width: 45%; }
+.mb-skel__bar--subject { width: 78%; }
+.mb-skel__bar--preview { width: 62%; height: 12px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .mb-skel__avatar,
+  .mb-skel__bar {
+    animation: mb-skel-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes mb-skel-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.mb-field__hint {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  line-height: 16px;
   white-space: nowrap;
 }
 

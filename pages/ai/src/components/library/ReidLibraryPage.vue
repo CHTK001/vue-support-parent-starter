@@ -23,7 +23,7 @@
           <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
           <ReButton icon="Refresh" :disabled="loading" @click="load">刷新</ReButton>
           <ReButton icon="Download" :disabled="loading || !filtered.length"
-            tip="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">导出 CSV</ReButton>
+            :tip="`导出分组「${group}」${keyword.trim() ? `关键词「${keyword.trim()}」` : '全部'}${statFilter ? (statFilter === 'dual' ? ' · 双特征齐全' : ' · 缺人脸特征') : ''}，共 ${filtered.length} 条 CSV`" @click="exportCsv">导出 CSV</ReButton>
           <ReButton v-if="!available" icon="Setting" @click="gotoModelConfig">配置模型</ReButton>
           <ReButton type="primary" icon="Upload" :disabled="loading || !available" @click="openEnroll">登记入库</ReButton>
         </div>
@@ -40,7 +40,7 @@
         <span class="lib-privacy-hint">{{ showFaces ? '人员照片已显示' : '人员照片已隐藏' }}</span>
         <ReButton size="small" icon="Refresh" :disabled="loading" @click="load">刷新</ReButton>
         <ReButton size="small" icon="Download" :disabled="loading || !filtered.length"
-          tip="导出当前筛选后的人员清单（CSV，Excel 可直接打开）" @click="exportCsv">导出 CSV</ReButton>
+          :tip="`导出分组「${group}」${keyword.trim() ? `关键词「${keyword.trim()}」` : '全部'}${statFilter ? (statFilter === 'dual' ? ' · 双特征齐全' : ' · 缺人脸特征') : ''}，共 ${filtered.length} 条 CSV`" @click="exportCsv">导出 CSV</ReButton>
         <ReButton v-if="!available" size="small" icon="Setting" @click="gotoModelConfig">配置模型</ReButton>
         <ReButton size="small" type="primary" icon="Upload" :disabled="loading || !available"
           @click="openEnroll">登记入库</ReButton>
@@ -141,7 +141,7 @@
         </div>
 
         <!-- 网格 -->
-        <div v-if="viewMode === 'grid'" v-loading="loading" class="lib-grid">
+        <div v-if="viewMode === 'grid'" v-loading="loading" v-loading-text="loading && filtered.length ? '正在加载新分组…' : undefined" class="lib-grid">
           <figure v-for="item in filtered" :key="item.id" class="lib-cell"
             :class="{ 'is-selected': selected.has(item.id) }">
             <div class="lib-thumb">
@@ -201,7 +201,7 @@
         </div>
 
         <!-- 列表 -->
-        <div v-else v-loading="loading" class="lib-list">
+        <div v-else v-loading="loading" v-loading-text="loading && filtered.length ? '正在加载新分组…' : undefined" class="lib-list">
           <div v-for="item in filtered" :key="item.id" class="lib-row"
             :class="{ 'is-selected': selected.has(item.id) }">
             <span class="lib-check is-inline" @click.stop="toggleSelect(item)">
@@ -255,8 +255,10 @@
 
       <!-- ── 批量条 ─────────────────────────────────────── -->
       <footer class="lib-batch" :class="{ 'is-visible': selected.size > 0 }">
-        <span class="lib-batch-count">已选 {{ selected.size }} 条</span>
+        <span class="lib-batch-count">已选 {{ selected.size }} 条<span v-if="filtered.length"> / 筛选共 {{ filtered.length }} 条</span></span>
         <div class="lib-batch-actions">
+          <ReButton :disabled="busy || !filtered.length"
+            :tip="allFilteredSelected ? '已选全部筛选结果' : `全选当前筛选的 ${filtered.length} 条`" @click="selectAllFiltered">全选筛选结果</ReButton>
           <ReButton :disabled="busy" @click="clearSelection">取消选择</ReButton>
           <ReButton icon="Position" :disabled="busy"
             tip="把勾选的条目移到另一个分组（新组登记成功后才删本组）" @click="openMoveSelected">移动分组</ReButton>
@@ -617,6 +619,14 @@ function toggleSelect(item: ReidLibraryRow) {
 /** 清空勾选。 */
 function clearSelection() {
   selected.value = new Set()
+}
+
+/** 是否已选全部筛选结果（批量条全选按钮的禁用/提示口径）。 */
+const allFilteredSelected = computed(() => filtered.value.length > 0 && filtered.value.every((r) => selected.value.has(r.id)))
+
+/** 全选当前筛选结果：只选过滤后可见行，跨筛选的旧勾选保留。 */
+function selectAllFiltered() {
+  selected.value = new Set([...selected.value, ...filtered.value.map((r) => r.id)])
 }
 
 /* ── 缩略图加载失败兜底：改画占位图标，不出现裂图 ── */

@@ -6,8 +6,9 @@
  * 用于目视核对 ReLayout 的分栏、页签、折叠面板与 ReTree 的 compact 树样式。
  * 数据全部是本地演示数据，不触达任何接口。</p>
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import ReLayout from '@repo/ui/re-layout'
+import ReLayoutStrokeIcon from '@repo/ui/re-layout-stroke-icon'
 import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
 import ReLayoutTabs from '@repo/ui/re-layout-tabs'
 import ReLayoutStatusBar from '@repo/ui/re-layout-status-bar'
@@ -25,13 +26,99 @@ import ReDialog from '@repo/ui/re-dialog'
 import type { ReLayoutTab } from '@repo/ui/re-layout'
 import type { ReTreeItem } from '@repo/ui/re-tree'
 
+import hljs from 'highlight.js/lib/core'
+import java from 'highlight.js/lib/languages/java'
+import xml from 'highlight.js/lib/languages/xml'
+import javascript from 'highlight.js/lib/languages/javascript'
+import typescript from 'highlight.js/lib/languages/typescript'
+import json from 'highlight.js/lib/languages/json'
+import css from 'highlight.js/lib/languages/css'
+import bash from 'highlight.js/lib/languages/bash'
+import sql from 'highlight.js/lib/languages/sql'
+import yaml from 'highlight.js/lib/languages/yaml'
+
+hljs.registerLanguage('java', java)
+hljs.registerLanguage('xml', xml)
+hljs.registerLanguage('javascript', javascript)
+hljs.registerLanguage('typescript', typescript)
+hljs.registerLanguage('json', json)
+hljs.registerLanguage('css', css)
+hljs.registerLanguage('bash', bash)
+hljs.registerLanguage('sql', sql)
+hljs.registerLanguage('yaml', yaml)
+
+/** 真高亮提供者：highlight.js 逐行分段（按语言分发）；组件只消费结果 */
+const labHighlighter = {
+  tokenizeLines(texts: string[]) {
+    return texts.map((text) => [[text || ' ', 'text'] as [string, 'text']])
+  },
+  async tokenizeLinesAsync(texts: string[], language?: string) {
+    const lang = (language || 'java').toLowerCase()
+    const name = lang === 'ts' ? 'typescript' : lang === 'js' ? 'javascript' : lang === 'yml' ? 'yaml' : lang === 'sh' ? 'bash' : lang
+    const source = texts.join('\n')
+    if (!hljs.getLanguage(name)) return texts.map((text) => [[text || ' ', 'text'] as [string, 'text']])
+    const html = hljs.highlight(source, { language: name, ignoreIllegals: true }).value
+    const root = document.createElement('div')
+    root.innerHTML = html
+    const kindOf = (node: Element | null): 'keyword' | 'function' | 'builtin' | 'string' | 'number' | 'comment' | 'decorator' | 'property' | 'text' => {
+      let el: Element | null = node
+      while (el) {
+        const c = el.className
+        if (c.includes('hljs-keyword') || c.includes('hljs-meta')) return 'keyword'
+        if (c.includes('hljs-comment') || c.includes('hljs-quote')) return 'comment'
+        if (c.includes('hljs-string') || c.includes('hljs-regexp')) return 'string'
+        if (c.includes('hljs-number')) return 'number'
+        if (c.includes('hljs-title') || c.includes('hljs-name')) return 'function'
+        if (c.includes('hljs-built_in') || c.includes('hljs-literal')) return 'builtin'
+        if (c.includes('hljs-attr') || c.includes('hljs-attribute')) return 'property'
+        if (c.includes('hljs-tag')) return 'decorator'
+        el = el.parentElement
+      }
+      return 'text'
+    }
+    const walk = (node: Node, out: [string, 'keyword' | 'function' | 'builtin' | 'string' | 'number' | 'comment' | 'decorator' | 'property' | 'text'][], current: Element | null) => {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const t = node.textContent ?? ''
+        if (!t) return
+        const kind = kindOf(current)
+        const last = out[out.length - 1]
+        if (last && last[1] === kind) last[0] += t
+        else out.push([t, kind])
+        return
+      }
+      if (node instanceof Element) {
+        node.childNodes.forEach((child) => walk(child, out, node))
+      }
+    }
+    const flat: [string, 'keyword' | 'function' | 'builtin' | 'string' | 'number' | 'comment' | 'decorator' | 'property' | 'text'][] = []
+    root.childNodes.forEach((child) => walk(child, flat, null))
+    const joined = flat.map(([t]) => t).join('')
+    if (joined !== source) return texts.map((text) => [[text || ' ', 'text'] as [string, 'text']])
+    const perLine: [string, 'keyword' | 'function' | 'builtin' | 'string' | 'number' | 'comment' | 'decorator' | 'property' | 'text'][][] = texts.map(() => [])
+    let lineIdx = 0
+    for (const [text, kind] of flat) {
+      const parts = text.split('\n')
+      parts.forEach((part, pi) => {
+        if (pi > 0) lineIdx += 1
+        if (!part) return
+        const row = perLine[lineIdx]!
+        const last = row[row.length - 1]
+        if (last && last[1] === kind) last[0] += part
+        else row.push([part, kind])
+      })
+    }
+    return perLine.map((row, i) => (row.length ? row : [[texts[i] || ' ', 'text'] as [string, 'text']]))
+  },
+}
+
 /* ---------- 页签 ---------- */
 
 const tabs = ref<ReLayoutTab[]>([
-  { id: 'pom', label: '.flattened-pom.xml', icon: 'Document', closable: true },
-  { id: 'java', label: 'DebeziumPolledDirectory.java', icon: 'Document', closable: true },
-  { id: 'arch', label: '架构图.md', icon: 'Document' },
-  { id: 'readme', label: 'README.md', icon: 'Document', dirty: true, closable: true },
+  { id: 'pom', label: '.flattened-pom.xml', icon: 'xml', closable: true, path: 'spring-support-parent-starter/spring-support-datapool-starter/.flattened-pom.xml' },
+  { id: 'java', label: 'DebeziumPolledDirectory.java', icon: 'java', closable: true, path: 'spring-support-parent-starter/spring-support-datapool-starter/src/main/java/com/chua/debezium/support/directory/DebeziumPolledDirectory.java', preview: true },
+  { id: 'arch', label: '架构图.md', icon: 'md', path: 'docs/架构图.md' },
+  { id: 'readme', label: 'README.md', icon: 'md', dirty: true, closable: true, path: 'README.md' },
+  { id: 'java-copy', label: 'DebeziumPolledDirectory.java', icon: 'java', closable: true, path: 'backup/DebeziumPolledDirectory.java' },
 ])
 const activeTab = ref('pom')
 
@@ -45,9 +132,80 @@ function closeMany(ids: string[]): void {
   if (closing.has(activeTab.value)) activeTab.value = tabs.value[Math.max(0, index - 1)]?.id ?? tabs.value[0]?.id ?? ''
 }
 
+const tabNotice = ref('')
+let tabNoticeTimer: ReturnType<typeof setTimeout> | null = null
+
+function showTabNotice(text: string): void {
+  tabNotice.value = text
+  if (tabNoticeTimer) clearTimeout(tabNoticeTimer)
+  tabNoticeTimer = setTimeout(() => { tabNotice.value = '' }, 4000)
+}
+
+function onMenuCommandNotice(payload: { command: string; tabId: string }): void {
+  const tab = tabs.value.find((item) => item.id === payload.tabId)
+  const label = tab?.label ?? payload.tabId
+  const names: Record<string, string> = {
+    'close-others': '关闭其他标签页',
+    'close-left': '关闭左侧标签页',
+    'close-right': '关闭右侧标签页',
+    'close-saved': '关闭已保存的标签页',
+    'close-all': '关闭所有标签页',
+    close: '关闭',
+  }
+  if (names[payload.command]) showTabNotice(`${names[payload.command]}：${label}`)
+}
+
 function onTabCommand(payload: { command: string; tabId: string }): void {
-  // 拆分 / 复制路径等命令在实验室里没有真实落点，只做可观测的演示
-  console.log('[ReLayoutTabs]', payload.command, payload.tabId)
+  const tab = tabs.value.find((item) => item.id === payload.tabId)
+  if (!tab) return
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      showTabNotice(`已复制：${text}`)
+    } catch {
+      showTabNotice(`复制失败：${text}`)
+    }
+  }
+  switch (payload.command) {
+    case 'copy-path':
+      void copyText(tab.path ?? tab.label)
+      break
+    case 'copy-relative-path':
+      void copyText(tab.path ?? tab.label)
+      break
+    case 'toggle-readonly':
+      showTabNotice(`${tab.label}：只读切换（实验室演示态）`)
+      break
+    case 'reveal-tree': {
+      const base = tab.label
+      const found = (function find(nodes: ReLayoutTreeNode[]): ReLayoutTreeNode | null {
+        for (const n of nodes) {
+          if (n.label === base) return n
+          const r = n.children ? find(n.children) : null
+          if (r) return r
+        }
+        return null
+      })(fileTree)
+      if (found) {
+        activeFileId.value = found.id
+        showTabNotice(`已在文件树定位：${found.label}`)
+      } else {
+        showTabNotice(`文件树中未找到：${base}`)
+      }
+      break
+    }
+    case 'reveal-explorer':
+      showTabNotice(`资源管理器定位（演示）：${tab.path ?? tab.label}`)
+      break
+    case 'split-right':
+    case 'split-down':
+    case 'move-right':
+    case 'move-down':
+      showTabNotice(`拆分未启用（实验室单窗格）：${tab.label}`)
+      break
+    default:
+      showTabNotice(`[ReLayoutTabs] ${payload.command} ${payload.tabId}`)
+  }
 }
 
 function closeTab(id: string): void {
@@ -141,11 +299,176 @@ const outlineTree: ReTreeItem[] = [
       { id: 'm6', label: 'upgrade', kind: 'method' },
       { id: 'm7', label: 'isDelegatedOperatingSystem', kind: 'method' },
       { id: 'm8', label: 'close', kind: 'method' },
+      { id: 'h1', label: '## 使用说明', kind: 'heading' },
     ],
   },
 ]
 
 const outlineRef = ref<InstanceType<typeof ReTree> | null>(null)
+
+/* ---------- 正式演示：每个文件节点对应一份右侧内容（写死在页内） ---------- */
+
+const docContents: Record<string, string[]> = {
+  cfg1: [
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+    '  <modelVersion>4.0.0</modelVersion>',
+    '  <groupId>com.chua</groupId>',
+    '  <artifactId>utils-support-debezium-starter</artifactId>',
+    '  <version>4.0.0.51</version>',
+    '',
+    '  <properties>',
+    '    <debezium.version>2.7.0.Final</debezium.version>',
+    '    <jdk.version>21</jdk.version>',
+    '  </properties>',
+    '',
+    '  <dependencies>',
+    '    <dependency>',
+    '      <groupId>io.debezium</groupId>',
+    '      <artifactId>debezium-api</artifactId>',
+    '    </dependency>',
+    '  </dependencies>',
+    '</project>',
+  ],
+  cfg2: [
+    'package com.chua.datasource.support.config.debezium;',
+    '',
+    'import java.util.Properties;',
+    '',
+    '/**',
+    ' * Debezium 环境装配：把连接串、表清单与轮询间隔收成一份配置。',
+    ' */',
+    'public final class DebeziumEnvironmentSetup {',
+    '',
+    '    private DebeziumEnvironmentSetup() {',
+    '    }',
+    '',
+    '    public static Properties create(String jdbcUrl, String tables) {',
+    '        Properties props = new Properties();',
+    '        props.setProperty("connector.class", "io.debezium.embedded.EmbeddedEngine");',
+    '        props.setProperty("database.hostname", jdbcUrl);',
+    '        props.setProperty("poll.interval.ms", "1000");',
+    '        return props;',
+    '    }',
+    '}',
+  ],
+  dir2: [
+    'package com.chua.debezium.support.directory;',
+    '',
+    'import com.chua.common.support.lang.directory.environment.DirectoryPollerEnvironment;',
+    '',
+    '/**',
+    ' * 目录轮询环境：封装轮询线程池与监听路径解析。',
+    ' */',
+    'public class DebeziumEnvironment implements DirectoryPollerEnvironment {',
+    '',
+    '    private final String listenPath;',
+    '',
+    '    public DebeziumEnvironment(String listenPath) {',
+    '        this.listenPath = listenPath;',
+    '    }',
+    '',
+    '    @Override',
+    '    public String listenPath() {',
+    '        return listenPath;',
+    '    }',
+    '}',
+  ],
+  pom: [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">',
+    '  <modelVersion>4.0.0</modelVersion>',
+    '  <groupId>com.chua</groupId>',
+    '  <artifactId>utils-support-parent-starter</artifactId>',
+    '  <packaging>pom</packaging>',
+    '  <modules>',
+    '    <module>utils-support-debezium-starter</module>',
+    '    <module>utils-support-datalake-parent</module>',
+    '  </modules>',
+    '</project>',
+  ],
+  rd: [
+    '# utils-support-parent-starter',
+    '',
+    '共享基础能力父工程。',
+    '',
+    '## 模块',
+    '',
+    '- `utils-support-common-starter`：通用契约与 SPI',
+    '- `utils-support-datasource-starter`：数据源引擎',
+    '- `utils-support-debezium-starter`：CDC 目录轮询',
+    '',
+    '## 约定',
+    '',
+    '每个 starter 是一套完整业务，宿主引入即获得全部能力。',
+  ],
+  arch: [
+    '# 架构图',
+    '',
+    '## 菜单分组',
+    '',
+    '| 分组 | 说明 |',
+    '|---|---|',
+    '| 数据中心 | 数据源、备份中心 |',
+    '| 系统 | 账号、菜单、参数 |',
+    '',
+    '## 数据流',
+    '',
+    '前端经 Vite 代理直连后端，真实接口优先环路。',
+  ],
+  dir1: [
+    'package com.chua.debezium.support.directory;',
+    '',
+    'import com.chua.common.support.lang.directory.PolledDirectory;',
+    '',
+    '/**',
+    ' * Debezium CDC 目录轮询实现，基于 Debezium Engine。',
+    ' */',
+    'public class DebeziumPolledDirectory implements PolledDirectory {',
+    '',
+    '    private final String listenPath;',
+    '',
+    '    @Override',
+    '    public void start() {',
+    '        // 轮询中（演示内容）',
+    '    }',
+    '}',
+  ],
+}
+
+/** 文档存储：key = 页签 id，值 = 该页签行数组；切换页签时先存当前再载目标 */
+const docStore = ref<Record<string, string[]>>({})
+
+/** 初始页签 id → 文件内容 key（写死演示数据与页签一一对应） */
+const TAB_FILE_MAP: Record<string, string> = {
+  pom: 'pom',
+  java: 'dir1',
+  arch: 'arch',
+  readme: 'rd',
+  'java-copy': 'dir1',
+}
+
+/** 当前编辑区行：直接读写 docStore[activeTab]，搜索替换仍走同一份数据 */
+const editorLines = computed<string[]>({
+  get: () => docStore.value[activeTab.value] ?? [],
+  set: (next: string[]) => {
+    docStore.value = { ...docStore.value, [activeTab.value]: next }
+  },
+})
+
+/** 编辑区语言随当前页签切换（xml/md/java），状态栏语言与之同源 */
+const editorLanguage = computed(() => {
+  const label = tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? ''
+  if (label.endsWith('.xml')) return 'xml'
+  if (label.endsWith('.md')) return 'markdown'
+  return 'java'
+})
+
+function seedDoc(tabId: string, fileNodeId?: string): void {
+  if (docStore.value[tabId]?.length) return
+  const key = fileNodeId ?? TAB_FILE_MAP[tabId]
+  const lines = key ? docContents[key] : undefined
+  docStore.value = { ...docStore.value, [tabId]: lines ? [...lines] : [...codeLines.value] }
+}
 
 /* ---------- 文件树选中 → 打开页签 ---------- */
 
@@ -156,9 +479,11 @@ function onFileSelect(node: ReLayoutTreeNode): void {
   if (node.kind === 'folder' || node.kind === 'root') return
   const id = `file:${node.id}`
   if (!tabs.value.some((tab) => tab.id === id)) {
-    tabs.value = [...tabs.value, { id, label: node.label, icon: 'Document', closable: true }]
+    tabs.value = [...tabs.value, { id, label: node.label, icon: node.label.endsWith('.java') ? 'java' : node.label.endsWith('.xml') ? 'xml' : 'md', closable: true, path: node.label }]
   }
+  seedDoc(id, node.id)
   activeTab.value = id
+  activeFileId.value = node.id
 }
 
 /* ---------- 会话内搜索过滤 ---------- */
@@ -178,6 +503,8 @@ const searchShowFilters = ref(false)
 const searchApplyMask = ref(true)
 const searchOpenOnly = ref(false)
 const searchIncludeIgnored = ref(false)
+const searchHistory = ref<string[]>([])
+const searchViewMode = ref<'tree' | 'list'>('tree')
 const dismissedMatches = ref<Set<string>>(new Set())
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -213,7 +540,7 @@ const searchFiles = computed(() => {
   const pattern = buildSearchPattern(searchQuery.value)
   if (!pattern) return []
   const matches: { line: number; text: string; start: number; length: number }[] = []
-  codeLines.value.forEach((text, index) => {
+  editorLines.value.forEach((text, index) => {
     pattern.lastIndex = 0
     let hit: RegExpExecArray | null
     while ((hit = pattern.exec(text)) !== null) {
@@ -226,14 +553,24 @@ const searchFiles = computed(() => {
 })
 
 function replaceInLine(line: number, start: number, length: number, replacement: string): void {
-  const text = codeLines.value[line - 1]
+  const text = editorLines.value[line - 1]
   if (text === undefined) return
-  const next = [...codeLines.value]
+  const next = [...editorLines.value]
   next[line - 1] = text.slice(0, start) + replacement + text.slice(start + length)
-  codeLines.value = next
+  editorLines.value = next
 }
 
 const activeColumn = ref(1)
+
+function onSearchHistoryPick(term: string): void {
+  searchQuery.value = term
+}
+
+function onSearchSubmit(query: string): void {
+  const term = query.trim()
+  if (!term) return
+  searchHistory.value = [term, ...searchHistory.value.filter((item) => item !== term)].slice(0, 8)
+}
 
 function onSearchPick(_file: unknown, match: { line: number; start?: number }): void {
   activeLine.value = match.line
@@ -254,7 +591,7 @@ function onSearchReplaceAll(): void {
   const pattern = buildSearchPattern(searchQuery.value)
   if (!pattern) return
   const replacement = searchReplace.value
-  codeLines.value = codeLines.value.map((text) => text.replace(pattern, replacement))
+  editorLines.value = editorLines.value.map((text) => text.replace(pattern, replacement))
   dismissedMatches.value = new Set()
 }
 
@@ -338,10 +675,48 @@ const activeLine = ref(53)
 /* ---------- 大文件与字号（窗口化/缩放验收用） ---------- */
 
 const baseCodeLines = [...codeLines.value]
+for (const tab of tabs.value) seedDoc(tab.id)
+watch(activeTab, (next) => {
+  if (next) seedDoc(next, next.startsWith('file:') ? next.slice(5) : undefined)
+})
 const configOpen = ref(false)
+const configPopStyle = ref<Record<string, string>>({})
 const bigFile = ref(false)
 const editorFontSize = ref(12)
 const editorLineHeight = computed(() => Math.round(editorFontSize.value * 20 / 13))
+
+/* ---------- 配置落盘（字号/大文件，重启恢复） ---------- */
+
+const LAB_CONFIG_KEY = 'lab.re-layout.config.v1'
+
+interface LabConfig { fontSize: number; bigFile: boolean }
+
+function readLabConfig(): LabConfig {
+  try {
+    const raw = localStorage.getItem(LAB_CONFIG_KEY)
+    if (!raw) return { fontSize: 12, bigFile: false }
+    const parsed = JSON.parse(raw) as Partial<LabConfig>
+    return {
+      fontSize: typeof parsed.fontSize === 'number' && parsed.fontSize >= 11 && parsed.fontSize <= 18 ? parsed.fontSize : 12,
+      bigFile: parsed.bigFile === true,
+    }
+  } catch {
+    return { fontSize: 12, bigFile: false }
+  }
+}
+
+function saveLabConfig(): void {
+  try {
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ fontSize: editorFontSize.value, bigFile: bigFile.value }))
+  } catch {
+    /* 隐私模式：只影响本次会话 */
+  }
+}
+
+const restoredConfig = readLabConfig()
+editorFontSize.value = restoredConfig.fontSize
+
+watch([editorFontSize, bigFile], saveLabConfig)
 
 function onBigFileChange(enabled: boolean): void {
   bigFile.value = enabled
@@ -355,14 +730,40 @@ function onBigFileChange(enabled: boolean): void {
     for (let line = 67; line <= 5000; line += 1) {
       extra.push(`    // generated line ${line}: DebeziumPolledDirectory viewport probe`)
     }
-    codeLines.value = [...generated, ...extra]
+    editorLines.value = [...generated, ...extra]
     activeLine.value = 2500
     activeColumn.value = 1
   } else {
-    codeLines.value = [...baseCodeLines]
+    const key = TAB_FILE_MAP[activeTab.value]
+    const restored = (key ? docContents[key] : undefined) ?? baseCodeLines
+    editorLines.value = [...restored]
     activeLine.value = 53
     activeColumn.value = 1
   }
+}
+
+/** 配置浮层：锚定触发按钮上方（底部状态栏专用），空间不足翻到下方，右缘与按钮右缘对齐 */
+function openConfigPop(event: MouseEvent): void {
+  if (configOpen.value) {
+    configOpen.value = false
+    return
+  }
+  const target = event.currentTarget as HTMLElement
+  const rect = target.getBoundingClientRect()
+  const width = 320
+  const height = 150
+  const gap = 8
+  let left = rect.right - width
+  left = Math.max(8, Math.min(left, window.innerWidth - width - 8))
+  let top = rect.top - height - gap
+  if (top < 8) top = rect.bottom + gap
+  configPopStyle.value = { left: `${left}px`, top: `${top}px`, width: `${width}px` }
+  configOpen.value = true
+}
+
+if (restoredConfig.bigFile) {
+  bigFile.value = true
+  onBigFileChange(true)
 }
 
 /** 状态栏路径：Windows 反斜杠在模板表达式里容易被二次转义，放脚本里 */
@@ -403,8 +804,27 @@ const branchActions = [
 const statusEol = ref('CRLF')
 const statusEncoding = ref('UTF-8')
 const statusIndent = ref('空格: 4')
-const statusLanguage = ref('XML')
+const statusLanguage = ref('Java')
 const statusTime = ref('15:19')
+const statusPicker = ref<InstanceType<typeof ReQuickPick> | null>(null)
+const statusMenuKey = ref('')
+
+/** 状态栏语言与当前页签语言同源（editorLanguage 计算），手动选语言时反向驱动页签选择才有意义，这里只读回显 */
+watch(editorLanguage, (lang) => {
+  statusLanguage.value = lang === 'xml' ? 'XML' : lang === 'markdown' ? 'Markdown' : 'Java'
+}, { immediate: true })
+
+const statusMenuItems = computed(() => {
+  const pick = (options: string[], current: string) =>
+    options.map((label) => ({ id: label, label, active: label === current }))
+  if (statusMenuKey.value === 'eol') return pick(['LF', 'CRLF'], statusEol.value)
+  if (statusMenuKey.value === 'encoding') return pick(['UTF-8', 'GBK', 'UTF-16LE'], statusEncoding.value)
+  if (statusMenuKey.value === 'indent') return pick(['空格: 2', '空格: 4', 'Tab'], statusIndent.value)
+  if (statusMenuKey.value === 'language') return pick(['Java', 'XML', 'TypeScript', 'Markdown'], statusLanguage.value)
+  return []
+})
+
+const statusCursorText = computed(() => `行 ${activeLine.value}，列 ${activeColumn.value}`)
 
 function onStatusSelect(key: string, event: MouseEvent): void {
   const anchor = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
@@ -413,25 +833,21 @@ function onStatusSelect(key: string, event: MouseEvent): void {
     branchPicker.value?.open(anchor)
     return
   }
-  if (key === 'eol') {
-    statusEol.value = statusEol.value === 'CRLF' ? 'LF' : 'CRLF'
-    return
-  }
-  if (key === 'encoding') {
-    statusEncoding.value = statusEncoding.value === 'UTF-8' ? 'GBK' : 'UTF-8'
-    return
-  }
-  if (key === 'indent') {
-    statusIndent.value = statusIndent.value === '空格: 4' ? 'Tab' : '空格: 4'
-    return
-  }
-  if (key === 'language') {
-    statusLanguage.value = statusLanguage.value === 'XML' ? 'Java' : 'XML'
+  if (key === 'eol' || key === 'encoding' || key === 'indent' || key === 'language') {
+    statusMenuKey.value = key
+    statusPicker.value?.open(anchor)
     return
   }
   if (key === 'time') {
     statusTime.value = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date())
   }
+}
+
+function onStatusMenuPick(item: { label: string }): void {
+  if (statusMenuKey.value === 'eol') statusEol.value = item.label
+  else if (statusMenuKey.value === 'encoding') statusEncoding.value = item.label
+  else if (statusMenuKey.value === 'indent') statusIndent.value = item.label
+  else if (statusMenuKey.value === 'language') statusLanguage.value = item.label
 }
 
 function onBranchSelect(item: { label: string }): void {
@@ -490,10 +906,11 @@ function onBranchAction(action: { id: string }): void {
           @close-many="closeMany"
           @add="onAddTab"
           @command="onTabCommand"
+          @menu-command="onMenuCommandNotice"
         />
       </template>
       <template #explorer-actions>
-        <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="configOpen = true" />
+        <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="openConfigPop($event)" />
       </template>
 
       <template #search>
@@ -523,6 +940,10 @@ function onBranchAction(action: { id: string }): void {
           v-model:open-files-only="searchOpenOnly"
           v-model:include-ignored="searchIncludeIgnored"
           :files="searchFiles"
+          :history="searchHistory"
+          v-model:view-mode="searchViewMode"
+          @search="onSearchSubmit"
+          @history-pick="onSearchHistoryPick"
           @pick="onSearchPick"
           @dismiss="onSearchDismiss"
           @replace="onSearchReplace"
@@ -554,9 +975,10 @@ function onBranchAction(action: { id: string }): void {
         >
           <template #label="{ node }">
             <span class="rl-lab__row">
-              <ReIcon
-                :name="node.kind === 'class' ? 'Connection' : 'Coin'"
-                :size="12"
+              <ReLayoutStrokeIcon
+                :name="node.kind === 'class' ? 'class' : node.kind === 'heading' ? 'heading' : 'method'"
+                :width="12"
+                :height="15"
                 class="rl-lab__outline-icon"
                 :class="{ 'is-kind-method': node.kind !== 'class' }"
               />
@@ -568,17 +990,21 @@ function onBranchAction(action: { id: string }): void {
 
       <ReLayoutMapCode
         class="rl-lab__editor"
-        :lines="codeLines"
+        :lines="editorLines"
         :active-line="activeLine"
         :active-column="activeColumn"
         :font-size="editorFontSize"
         :line-height="editorLineHeight"
+        :highlighter="labHighlighter"
+        :language="editorLanguage"
+        @input="(next: string[]) => (editorLines = next)"
         @update:active-line="(line: number) => (activeLine = line)"
         @update:active-column="(column: number) => (activeColumn = column)"
       />
 
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
+        <span class="rl-lab__status-cursor">{{ statusCursorText }}</span>
       </template>
       <template #status-right>
         <ReLayoutStatusBar
@@ -594,34 +1020,48 @@ function onBranchAction(action: { id: string }): void {
           @select="onStatusSelect"
         >
           <template #actions>
-            <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="configOpen = true" />
+            <ReButton layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="openConfigPop($event)" />
           </template>
         </ReLayoutStatusBar>
       </template>
     </ReLayout>
 
-    <ReDialog v-model="configOpen" title="工作区配置" width="520px">
-      <template #default>
-        <div class="rl-lab__config-body">
-          <label class="rl-lab__config-row">
-            <span>大文件（5000 行窗口化）</span>
-            <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
-          </label>
-          <label class="rl-lab__config-row">
-            <span>编辑区字号 {{ editorFontSize }}px</span>
-            <input
-              v-model.number="editorFontSize"
-              class="rl-lab__font-range"
-              type="range"
-              min="11"
-              max="18"
-              step="1"
-              aria-label="编辑区字号"
-            />
-          </label>
-        </div>
-      </template>
-    </ReDialog>
+    <div v-if="tabNotice" class="rl-lab__tab-toast" role="status" aria-live="polite">{{ tabNotice }}</div>
+
+    <div v-if="configOpen" class="rl-lab__config-pop" :style="configPopStyle" role="dialog" aria-label="工作区配置">
+      <div class="rl-lab__config-head">
+        <span>工作区配置</span>
+        <ReButton layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭配置" @click="configOpen = false" />
+      </div>
+      <div class="rl-lab__config-body">
+        <label class="rl-lab__config-row">
+          <span>大文件（5000 行窗口化）</span>
+          <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
+        </label>
+        <label class="rl-lab__config-row">
+          <span>编辑区字号 {{ editorFontSize }}px</span>
+          <input
+            v-model.number="editorFontSize"
+            class="rl-lab__font-range"
+            type="range"
+            min="11"
+            max="18"
+            step="1"
+            aria-label="编辑区字号"
+          />
+        </label>
+      </div>
+    </div>
+
+    <!-- 状态栏菜单（行尾/编码/缩进/语言）：锚定打开，选中即回写 -->
+    <ReQuickPick
+      ref="statusPicker"
+      :items="statusMenuItems"
+      :width="220"
+      :searchable="false"
+      placeholder="选择"
+      @select="onStatusMenuPick"
+    />
 
     <!-- 分支选择：状态栏点击经 Popover 锚定打开（定位/翻转/外部关闭由组件处理） -->
     <ReQuickPick
@@ -681,6 +1121,14 @@ function onBranchAction(action: { id: string }): void {
   white-space: nowrap;
 }
 
+.rl-lab__status-cursor {
+  flex: none;
+  margin-left: 16px;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .rl-lab__status-ico {
   display: inline-flex;
   align-items: center;
@@ -717,6 +1165,34 @@ function onBranchAction(action: { id: string }): void {
   min-width: 1px;
 }
 
+.rl-lab__tab-notice {
+  overflow: hidden;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--ws-text-muted, var(--text-tertiary));
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-lab__tab-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 40px;
+  z-index: 3000;
+  max-width: 420px;
+  padding: 8px 12px;
+  overflow: hidden;
+  color: var(--ws-text, var(--text-primary));
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--ws-popup, var(--bg-container));
+  border: 1px solid var(--ws-separator, var(--border-default));
+  border-radius: 8px;
+  box-shadow: var(--shadow-lg, 0 10px 28px rgba(0, 0, 0, 0.2));
+}
+
 .rl-lab__title-hint {
   color: var(--text-tertiary);
   font-size: 11.5px;
@@ -731,9 +1207,11 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__row {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 6px;
   min-width: 0;
   flex: 1;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .rl-lab__row-icon {
@@ -770,12 +1248,32 @@ function onBranchAction(action: { id: string }): void {
   color: var(--ws-syntax-property, var(--brand-500));
 }
 
-/* 配置入口在顶部配置钮，设置项进配置页，不占编辑区上方一行 */
+/* 配置浮层：锚定状态栏按钮上方弹出，不居中 */
+.rl-lab__config-pop {
+  position: fixed;
+  z-index: 2900;
+  padding: 10px 12px 12px;
+  background: var(--ws-popup, var(--bg-container));
+  border: 1px solid var(--ws-separator, var(--border-default));
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.22));
+}
+
+.rl-lab__config-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  color: var(--ws-text, var(--text-primary));
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .rl-lab__config-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 8px 4px;
+  padding: 2px 0 0;
 }
 
 .rl-lab__config-row {

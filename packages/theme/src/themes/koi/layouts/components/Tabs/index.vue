@@ -34,6 +34,8 @@
         <ReIcon v-if="tab.icon" :name="tab.icon" size="16" />
         <span class="layout-tabs-bar__title">{{ tab.label }}</span>
         <ReIcon v-if="!tab.closable" name="koi-affixed" width="16" height="16" />
+        <span v-if="tab.dirty" class="layout-tabs-bar__dirty-dot" role="img" :aria-label="t('tabs.unsavedHint')" :title="t('tabs.unsavedHint')" />
+        <span v-if="splitPane?.isSelected(tab.name)" class="layout-tabs-bar__multi-select-ring" aria-hidden="true"></span>
         <span v-if="sleep.isSleeping(tab.name)" class="layout-tabs-bar__sleep-dot" :aria-label="t('tabs.sleeping')" role="img" />
       </template>
     </ReTags>
@@ -101,6 +103,13 @@
               class="layout-tabs-bar__sleep-dot"
               :aria-label="t('tabs.sleeping')"
               role="img"
+            ></span>
+            <span
+              v-if="item.dirty"
+              class="layout-tabs-bar__dirty-dot"
+              role="img"
+              :aria-label="t('tabs.unsavedHint')"
+              :title="t('tabs.unsavedHint')"
             ></span>
           </div>
           <!-- Ctrl 多选中的页签：虚线框叠在页签最上层，不参与布局 -->
@@ -334,6 +343,7 @@ const ideaTabs = computed<ReTagsItem[]>(() => (tabList.value ?? []).map(item => 
   title: "",
   icon: tabIcon.value ? item.icon : undefined,
   closable: getClosable(item),
+  dirty: Boolean(item.dirty),
 })));
 
 /**
@@ -646,6 +656,16 @@ watch(
   height: 4px;
   margin-left: 4px;
   background-color: var(--el-text-color-placeholder);
+  border-radius: 50%;
+}
+
+/* 未保存标记：警告色小点，名称只通过 title/aria-label 暴露，不占标题宽度 */
+.layout-tabs-bar__dirty-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  background-color: var(--status-warning);
   border-radius: 50%;
 }
 

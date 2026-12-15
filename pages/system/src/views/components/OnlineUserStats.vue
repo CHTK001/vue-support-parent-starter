@@ -67,7 +67,13 @@
             <h3 class="ous-card__title">登录趋势</h3>
             <span class="ous-card__sub">去重账号近 {{ TREND_DAYS }} 天每日登录（成功 / 失败）</span>
           </header>
-          <ReChart v-if="hasTrendData" type="line" :option="trendOption" height="300px" />
+          <ReChart
+            v-if="hasTrendData"
+            type="line"
+            :option="trendOption"
+            height="300px"
+            @click="onTrendClick"
+          />
           <p v-else class="ous-card__empty">当前在线账号近 {{ TREND_DAYS }} 天没有登录记录，暂时没有可展示的趋势。</p>
         </section>
       </div>
@@ -76,7 +82,7 @@
         在线名单为空：统计口径只含当前在线会话所对应的账号登录记录。
       </p>
       <p v-else-if="hasMissingLoginType" class="ous-note">
-        登录方式未返回：当前环境后端未透传 loginType，分组降级展示为单组总量。
+        登录方式未返回：部分会话未带登录方式，分组降级展示为单组总量。
       </p>
     </template>
   </section>
@@ -102,7 +108,9 @@ import {
   aggregateOnlineAccounts,
   loginTypeKey,
   loginTypeLabel,
+  normalizeLoginType,
   sumAccountsOnDay,
+  sumAccountsOnDayByType,
   type OnlineAccountStat,
 } from "../../utils/onlineStats";
 
@@ -136,7 +144,9 @@ const props = withDefaults(
 const emit = defineEmits<{
   retry: [];
   /** 立体柱点击下钻：按登录方式筛选表格（空串=全部） */
-  "heat-select": [payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; value: number }];
+  "heat-select": [payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; metricKey: string; value: number }];
+  /** 趋势点击下钻：按日期筛选表格（日期 + 指标） */
+  "trend-select": [payload: { dayKey: string; metricKey: string; value: number }];
 }>();
 
 /** 热度图窗口（天） */
@@ -234,7 +244,7 @@ const kpis = computed(() => {
     },
     {
       key: "login",
-      label: `近 ${TREND_DAYS} 天登录`,
+      label: `在线账号近 ${TREND_DAYS} 天登录`,
       value: numberText(loginTotal.value),
       hint: failHint,
     },
@@ -266,24 +276,22 @@ interface HeatGroup {
 
 const heatGroups = computed<HeatGroup[]>(() => {
   const map = new Map<string, HeatGroup>();
+  // 按账号的全部在线类型计账号（多类型账号在每个出现过的组各计一次，与柱图拆分口径一致）
   for (const account of accounts.value) {
-    const key = account.loginTypeKey;
-    const hit = map.get(key) ?? {
-      key,
-      label: account.loginTypeLabel,
-      accounts: 0,
-      sessions: 0,
-      typeKeys: [key],
-    };
-    hit.accounts += 1;
-    hit.sessions += account.sessions;
-    map.set(key, hit);
+    for (const key of account.loginTypeKeys) {
+      const hit = map.get(key) ?? {
+        key,
+        label: loginTypeLabel(key),
+        accounts: 0,
+        sessions: 0,
+        typeKeys: [key],
+      };
+      hit.accounts += 1;
+      map.set(key, hit);
+    }
   }
-  // 无账号（userId/username 都为空的行）也计会话：归入未返回组，避免图与会话数脱节
+  // sessions 按会话真实类型逐行计（含无账号行），避免多类型账号会话被重复归组
   for (const user of props.users) {
-    const hasAccount =
-      String(user.userId ?? "").trim() || String(user.username ?? "").trim();
-    if (hasAccount) continue;
     const key = loginTypeKey(user.loginType);
     const hit = map.get(key) ?? {
       key,
@@ -311,7 +319,7 @@ const heatGroups = computed<HeatGroup[]>(() => {
 
 /** 是否存在登录方式未返回的行（分组降级提示用） */
 const hasMissingLoginType = computed(() =>
-  props.users.some((u) => !String(u.loginType ?? "").trim()),
+  props.users.some((u) => normalizeLoginType(u.loginType) === "UNKNOWN"),
 );
 
 /** 立体柱图数据：columns=近 7 天，rows=登录类型，metrics=登录次数/成功/失败 */
@@ -329,12 +337,14 @@ const heatData = computed<ReChartIsometricData | null>(() => {
   const buildMatrix = (field: "total" | "success" | "fail") =>
     groups.map((g) =>
       keys.map((day) => {
-        let sum = 0;
-        for (const account of accounts.value) {
-          if (!g.typeKeys.includes(account.loginTypeKey)) continue;
-          sum += account.days.get(day)?.[field] ?? 0;
+        if (g.key === "OTHER_MERGED") {
+          let sum = 0;
+          for (const typeKey of g.typeKeys) {
+            sum += sumAccountsOnDayByType(accounts.value, day, typeKey)[field];
+          }
+          return sum;
         }
-        return sum;
+        return sumAccountsOnDayByType(accounts.value, day, g.key)[field];
       }),
     );
   return {
@@ -357,8 +367,28 @@ function onHeatSelect(payload: { rowKey: string; columnKey: string; metricKey: s
     loginTypeKey: payload.rowKey,
     loginTypeLabel: row?.label ?? payload.rowKey,
     dayKey: payload.columnKey,
+    metricKey: payload.metricKey,
     value: payload.value,
   });
+}
+
+/** 趋势点击：把 ECharts 点击载荷归一为日期 + 指标下钻 */
+function onTrendClick(payload: { name?: string; seriesName?: string; value?: unknown; dataIndex?: number }) {
+  const keys = trendDayKeys.value;
+  let dayKey = "";
+  const name = String(payload?.name ?? "").trim();
+  if (name) {
+    const hit = keys.find((k) => k.slice(5) === name || k === name);
+    if (hit) dayKey = hit;
+  }
+  if (!dayKey && typeof payload?.dataIndex === "number") {
+    dayKey = keys[payload.dataIndex] ?? "";
+  }
+  if (!dayKey) return;
+  const seriesName = String(payload?.seriesName ?? "登录次数");
+  const metricKey = seriesName === "成功" ? "success" : seriesName === "失败" ? "fail" : "total";
+  const value = typeof payload?.value === "number" ? payload.value : 0;
+  emit("trend-select", { dayKey, metricKey, value });
 }
 
 /** 近 30 天趋势是否有可展示的非零数据（无在线账号或全 0 时走卡片内空态，不画贴底空轴） */

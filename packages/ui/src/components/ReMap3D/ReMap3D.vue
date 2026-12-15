@@ -154,7 +154,7 @@ import ReTag from "../ReTag";
 import ReCard from "../ReCard";
 import ReIcon from "../ReIcon";
 import ReThree from "../ReThree";
-import { MAP_PIN_TOKEN_MAP, MAP_STYLES, buildGaodeStyle, buildGoogleStyle, buildTiandituStyle, resolveTokenColor } from "./mapStyles";
+import { MAP_PIN_TOKEN_MAP, MAP_STYLES, buildGaodeStyle, buildGoogleStyle, buildTiandituFallbackStyle, buildTiandituProxyStyle, buildTiandituStyle, resolveTokenColor } from "./mapStyles";
 import { fromWgs84, normalizeCoordType, toWgs84 } from "./coord";
 import type { CoordPoint, CoordType, MapDimension, MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation } from "./types";
 
@@ -185,10 +185,18 @@ const props = withDefaults(
     /** Google3D 瓦片根地址覆盖（代理/镜像场景由宿主提供，缺省走官方端点）。 */
     googleTilesetUrl?: string;
     /**
-     * 天地图 tk（仅 tianditu 底图使用）。必须由宿主注入，缺失时切到天地图给出
-     * 「未配置」错误态；组件不内置任何 tk。另有 mapStyleUrl 覆盖优先级更高。
+     * 天地图 tk（仅本地测试直连时使用，生产不要配置）。
+     * 生产口径：tk 只在服务端（geo.tianditu-token），前端经 tiandituProxyBase
+     * 走后端按张代理取图，URL 不含 tk。仅当宿主显式传非空 tiandituKey 时才
+     * 直连天地图官方端点（便于隔离调试）；组件不内置任何 tk。
+     * mapStyleUrl 覆盖优先级最高，其次后端代理，最后才是本测试直连。
      */
     tiandituKey?: string;
+    /**
+     * 天地图后端代理基址（geo 服务 context-path），缺省 `/geo/api`。
+     * 宿主经 vite 代理转发到 geo 服务时保持缺省即可（如本地 127.0.0.1:18171/geo/api）。
+     */
+    tiandituProxyBase?: string;
     /**
      * 组件级默认坐标系（wgs84/gcj02/bd09/webmercator，含别名）。
      * pins/location 自带 coordType 时以单点为准；组件内统一转 WGS84 后渲染。
@@ -216,6 +224,7 @@ const props = withDefaults(
     mapStyleUrl: undefined,
     googleTilesetUrl: undefined,
     tiandituKey: "",
+    tiandituProxyBase: "/geo/api",
     coordType: "wgs84",
     dimension: undefined,
   },
@@ -351,13 +360,25 @@ const focalCoords = computed(() => {
 
 const footerStat = computed(() => {
   if (currentEngine.value === "mars3d") return `旋转 ${autoRotate.value ? "开" : "关"} · 速度 ${autoRotateSpeed.value.toFixed(2)}x`;
-  if (currentEngine.value === "maplibre") return currentZoom.value != null ? `缩放 ${currentZoom.value.toFixed(1)}x` : "缩放 —";
+  if (currentEngine.value === "maplibre") {
+    const zoomText = currentZoom.value != null ? `缩放 ${currentZoom.value.toFixed(1)}x` : "缩放 —";
+    return tiandituDegraded.value ? `${zoomText} · 天地图未配 tk，已回退高德路网` : zoomText;
+  }
+  if (!props.googleApiKey?.trim() && !props.googleTilesetUrl?.trim()) {
+    return isReady.value ? "Google 栅格地球（未配 Key 降级卫星影像）" : "Google 3D 未就绪";
+  }
   return isReady.value ? "Google Photorealistic 3D Tiles" : "Google 3D 未就绪";
 });
 
 const attributionText = computed(() => {
-  if (currentEngine.value === "maplibre") return MAP_STYLES[viewStyle.value].attribution;
-  if (currentEngine.value === "google3d") return "© Google · Map Tiles API";
+  if (currentEngine.value === "maplibre") {
+    return tiandituDegraded.value ? "© 高德地图 AutoNavi（天地图未配 tk 时的回退底图）" : MAP_STYLES[viewStyle.value].attribution;
+  }
+  if (currentEngine.value === "google3d") {
+    return props.googleApiKey?.trim() || props.googleTilesetUrl?.trim()
+      ? "© Google · Map Tiles API"
+      : "© Esri World Imagery（Google 3D 未配 Key 时的卫星栅格地球）";
+  }
   return "";
 });
 
@@ -831,8 +852,24 @@ function getMapCenter(): [number, number] {
  */
 function basemapCoordType(): "wgs84" | "gcj02" {
   if (props.mapStyleUrl?.trim()) return "wgs84";
-  return viewStyle.value === "gaode" ? "gcj02" : "wgs84";
+  // gaode 底图与天地图（代理或直连均为 CGCS2000≈WGS84）不同：仅 gaode 走 GCJ02；
+  // 天地图无 tk 的高德回退源仍是 GCJ02（见 tiandituDegraded），其余底图直连 WGS84。
+  if (viewStyle.value === "gaode") return "gcj02";
+  if (viewStyle.value === "tianditu" && tiandituDegraded.value) return "gcj02";
+  return "wgs84";
 }
+
+/**
+ * 天地图是否处于高德回退降级：仅当既无后端代理、也无测试直连 tk、也无自定义样式时。
+ * 后端代理可用时（默认）走天地图真瓦片（CGCS2000），页脚不再提示降级。
+ */
+const tiandituDegraded = computed(
+  () =>
+    viewStyle.value === "tianditu" &&
+    !props.mapStyleUrl?.trim() &&
+    !props.tiandituKey?.trim() &&
+    !props.tiandituProxyBase?.trim(),
+);
 
 /** 把内部 WGS84 坐标投影到当前底图坐标系（高德底图时 WGS84 → GCJ02）。 */
 function toBasemapPoint(point: { lng: number; lat: number }): [number, number] {
@@ -861,9 +898,14 @@ function getMapStyleUrl(): string | import("maplibre-gl").StyleSpecification | n
     } as import("maplibre-gl").StyleSpecification;
   }
   if (viewStyle.value === "tianditu") {
-    const style = buildTiandituStyle(props.tiandituKey);
-    // 缺 tk 时返回 null，由 initMapLibre 走明确错误态，不拼假 URL
-    return style ? (style as import("maplibre-gl").StyleSpecification) : null;
+    // 优先级：测试直连 tk（仅本地调试）> 后端代理（生产默认）> 高德路网降级兜底
+    if (props.tiandituKey?.trim()) {
+      return buildTiandituStyle(props.tiandituKey) as import("maplibre-gl").StyleSpecification;
+    }
+    if (props.tiandituProxyBase?.trim()) {
+      return buildTiandituProxyStyle(props.tiandituProxyBase) as import("maplibre-gl").StyleSpecification;
+    }
+    return buildTiandituFallbackStyle() as import("maplibre-gl").StyleSpecification;
   }
   if (viewStyle.value === "gaode") {
     return buildGaodeStyle() as import("maplibre-gl").StyleSpecification;
@@ -880,15 +922,7 @@ async function initMapLibre(seq: number) {
     setLoadError("地图容器未就绪", "MapLibre 容器尚未挂载，请稍后重试。", new Error("MapLibre 容器未挂载"));
     return;
   }
-  // 天地图缺 tk 时不建图：给出可操作的未配置态（与 Google3D 无 Key 同口径）
-  if (viewStyle.value === "tianditu" && !props.mapStyleUrl?.trim() && !props.tiandituKey?.trim()) {
-    setLoadError(
-      "天地图未配置密钥",
-      "请由宿主通过 tianditu-key prop 注入天地图 tk（在 tianditu.gov.cn 申请）；组件不会内置任何 tk，也不会用假瓦片冒充。",
-      new Error("天地图 tk 未配置（tiandituKey 为空）"),
-    );
-    return;
-  }
+  // 天地图缺 tk 时直接走高德路网降级样式建图（页脚明示），不再硬拦截
   try {
     const maplibreGL = await import("maplibre-gl");
     await import("maplibre-gl/dist/maplibre-gl.css");
@@ -896,14 +930,7 @@ async function initMapLibre(seq: number) {
     destroyMapLibre();
 
     const style = getMapStyleUrl();
-    if (!style) {
-      setLoadError(
-        "天地图未配置密钥",
-        "请由宿主通过 tianditu-key prop 注入天地图 tk；组件不会内置任何 tk，也不会用假瓦片冒充。",
-        new Error("天地图 tk 未配置（tiandituKey 为空）"),
-      );
-      return;
-    }
+    if (!style) return;
     const map = new maplibreGL.Map({
       container,
       style,
@@ -1030,14 +1057,10 @@ async function initGoogle3D(seq: number) {
     return;
   }
   const apiKey = props.googleApiKey?.trim();
-  if (!apiKey) {
-    setLoadError(
-      "Google 3D 未配置密钥",
-      "请由宿主通过 google-api-key prop 注入已启用 Map Tiles API 的 Google Maps API Key（建议限制 HTTP referrer）；组件不会内置任何密钥，也不会用假画面冒充。",
-      new Error("Google Maps API Key 未配置（googleApiKey 为空）"),
-    );
-    return;
-  }
+  const hasTilesetUrl = !!props.googleTilesetUrl?.trim();
+  // 无 Key 且无自定义瓦片集时走卫星栅格地球降级（真影像、真标记拾取），不再硬拦截；
+  // 页脚会明示「Google 栅格地球（未配 Key 降级卫星影像）」，宿主注入 Key 后自动走真实三维瓦片。
+  const usePhotorealistic = !!apiKey || hasTilesetUrl;
   try {
     const Cesium = await import("cesium");
     if (disposed || seq !== engineSeq || currentEngine.value !== "google3d") return;
@@ -1047,7 +1070,7 @@ async function initGoogle3D(seq: number) {
 
     const viewer = new Cesium.Viewer(cesiumContainer.value, {
       geocoder: Cesium.IonGeocodeProviderType.GOOGLE,
-      globe: false,
+      globe: usePhotorealistic ? false : undefined,
       baseLayerPicker: false,
       fullscreenButton: false,
       vrButton: false,
@@ -1059,21 +1082,33 @@ async function initGoogle3D(seq: number) {
       navigationHelpButton: false,
       homeButton: false,
       creditContainer: document.createElement("div"),
+      ...(usePhotorealistic
+        ? {}
+        : {
+            // 无 Key 降级：Esri 卫星栅格影像挂到地球表面（与 2D satellite 底图同源）
+            imageryProvider: new Cesium.UrlTemplateImageryProvider({
+              url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+              credit: "Esri World Imagery",
+              maximumLevel: 18,
+            }),
+          }),
     });
     cesiumViewer = viewer;
 
-    // 将根瓦片集请求重定向到官方端点（带 key）；宿主给了代理地址时用代理
-    const tileset = props.googleTilesetUrl?.trim()
-      ? await Cesium.Cesium3DTileset.fromUrl(props.googleTilesetUrl, { maximumScreenSpaceError: 16 })
-      : await Cesium.createGooglePhotorealistic3DTileset({
-          key: apiKey,
-          onlyUsingWithGoogleGeocoder: true,
-        });
-    if (disposed || seq !== engineSeq) {
-      viewer.destroy();
-      return;
+    if (usePhotorealistic) {
+      // 有 Key（或宿主自定义根地址）时走真实三维瓦片网络络
+      const tileset = props.googleTilesetUrl?.trim()
+        ? await Cesium.Cesium3DTileset.fromUrl(props.googleTilesetUrl, { maximumScreenSpaceError: 16 })
+        : await Cesium.createGooglePhotorealistic3DTileset({
+            key: apiKey,
+            onlyUsingWithGoogleGeocoder: true,
+          });
+      if (disposed || seq !== engineSeq) {
+        viewer.destroy();
+        return;
+      }
+      viewer.scene.primitives.add(tileset);
     }
-    viewer.scene.primitives.add(tileset);
 
     await syncCesiumPins(normalizedPins.value, Cesium);
 
@@ -1089,13 +1124,17 @@ async function initGoogle3D(seq: number) {
     isReady.value = true;
     isLoading.value = false;
     emit("ready");
-    ElMessage.success("Google 3D 瓦片已加载（Photorealistic 3D Tiles）");
+    ElMessage.success(
+      usePhotorealistic ? "Google 3D 瓦片已加载（Photorealistic 3D Tiles）" : "Google 栅格地球已加载（卫星影像降级，未配 Key）",
+    );
   } catch (err) {
     if (disposed || seq !== engineSeq) return;
     const message = err instanceof Error ? err.message : "未知错误";
     setLoadError(
       "Google 3D 加载失败",
-      `Photorealistic 3D Tiles 加载失败（${message}）。请确认密钥已启用 Map Tiles API、已绑定结算、且当前网络可达 tile.googleapis.com。`,
+      usePhotorealistic
+        ? `Photorealistic 3D Tiles 加载失败（${message}）。请确认密钥已启用 Map Tiles API、已绑定结算、且当前网络可达 tile.googleapis.com。`
+        : `卫星栅格地球加载失败（${message}）。请检查网络后点「重新加载」重试。`,
       err,
     );
   }

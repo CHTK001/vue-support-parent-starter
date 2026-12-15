@@ -146,7 +146,14 @@
                 />
                 <div class="fetch-main">
                   <div class="fetch-id">
-                    <span class="fetch-name">{{ model.modelName }}</span>
+                    <span class="fetch-name" :title="fetchRowName(model)">{{ fetchRowDisplayName(model) }}</span>
+                    <button
+                      v-if="fetchRowId(model)"
+                      type="button"
+                      class="fetch-real-id"
+                      :title="`真实模型 id：${fetchRowId(model)}（点击复制）`"
+                      @click.stop="copyFetchId(model)"
+                    >{{ fetchRowId(model) }}</button>
                     <!-- 价格 / 免费：上游 pricing 经后端归一成每百万 token 美元 -->
                     <span
                       v-if="modelPriceOf(model).known"
@@ -337,6 +344,34 @@ let existingModels: any[] = []
 const knownPresent = reactive(new Set<string>())
 /** 拉取列表行的模型名（上游条目字段名不统一，modelName/name/id 三处都可能有） */
 const fetchRowName = (m: any) => String(m?.modelName ?? m?.name ?? m?.id ?? '')
+
+/**
+ * 行内展示名：优先别名（用户好记的展示名），无别名回退模型名。
+ * 真实可调用 id 另外以次行展示（fetchRowId），避免「看懂了名字却复制不到 id」。
+ */
+const fetchRowDisplayName = (m: any): string => {
+  const alias = String(m?.alias ?? '').trim()
+  return alias || fetchRowName(m)
+}
+
+/** 行内真实 id（落库键）：优先上游 id，其次模型名；与展示名相同则不重复展示。 */
+const fetchRowId = (m: any): string => {
+  const id = String(m?.id ?? m?.model ?? m?.modelName ?? m?.name ?? '').trim()
+  const name = fetchRowName(m)
+  return id && id !== name ? id : ''
+}
+
+/** 复制真实 id（行点击是勾选，复制钮必须 stop 冒泡，避免误勾选）。 */
+const copyFetchId = async (m: any) => {
+  const id = fetchRowId(m)
+  if (!id) return
+  try {
+    await navigator.clipboard.writeText(id)
+    message.success(`已复制模型 id：${id}`, { duration: 2000 })
+  } catch {
+    message.warning(`模型 id：${id}`, { duration: 3000 })
+  }
+}
 
 /** 非空数组优先，否则回退推导值 */
 const listOr = (primary: any, fallback: any) =>
@@ -1607,6 +1642,21 @@ const doImport = async (rows: any[], isAll: boolean) => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.fetch-real-id {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--el-text-color-secondary);
+  background: var(--el-fill-color-light);
+  border: 1px dashed var(--el-border-color);
+  border-radius: var(--el-radius-md, 8px);
+  padding: 1px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fetch-real-id:hover { color: var(--el-color-primary); border-color: var(--el-color-primary); }
+.fetch-real-id:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 1px; }
 /* .fetch-badge / .fetch-feature 已随标签改造移除：
    类型、来源、管线角色、特性统一由 ModelTagStrip 以「图标 + tooltip」渲染，
    不再有纯文字徽标，配色也由该组件的 kind-* 负责。 */

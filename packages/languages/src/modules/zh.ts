@@ -311,6 +311,29 @@ export default {
         sortAsc: "升序",
         sortDesc: "降序",
         selfShort: "本机",
+        peerDetail: "对端详情",
+        peerDetailHint: "点击对端查看转发与熔断详情",
+        peerForwarded: "转发 {n}",
+        peerFailed: "失败 {n}",
+        peerSamples: "样本 {n}",
+        peerBreakerOpen: "熔断中，剩余 {s}s",
+        peerBreakerClosed: "未熔断",
+        peerLocate: "定位到成员表",
+        syncProgress: "同步进度",
+        syncTaskId: "任务 #{id}",
+        syncRounds: "已跑 {n} 轮",
+        metricChanged: "有变化",
+        topologyStale: "陈旧",
+        topologyCooling: "冷却",
+        faultAuth: "鉴权失败",
+        faultBreaker: "冷却对端",
+        faultRejected: "被拒成员",
+        faultTopPeer: "失败率最高",
+        faultGoto: "定位",
+        poolGroupCount: "{n} 个实例",
+        clusterSource: "来源",
+        clusterSourceLocal: "本机成员表",
+        poolOnlyUriClear: "看全部",
       },
     },
     system: {
@@ -629,6 +652,20 @@ export default {
     exitSplitView: "退出分屏",
     /** 分屏分隔条的悬浮提示 */
     splitHandleHint: "拖动调整宽度，双击退出分屏",
+    /** 右键将当前页签加入分屏选择 */
+    addToSplitSelection: "加入分屏选择",
+    /** 右键将当前页签移出分屏选择 */
+    removeFromSplitSelection: "移出分屏选择",
+    /** 右键已选满两个页签时再次加入的提示 */
+    splitSelectionHint: "再选一个页签即可分屏（也可按 Ctrl 点选）",
+    /** 未保存页签右键关闭确认：正文固定句，{title} 为页签名称 */
+    dirtyCloseBody: "「{title}」有未保存的改动，关闭后将丢失。确定要关闭吗？",
+    /** 未保存页签右键关闭确认：标题 */
+    dirtyCloseTitle: "关闭未保存的页签",
+    /** 未保存页签右键关闭确认：确认按钮 */
+    dirtyCloseConfirm: "仍要关闭",
+    /** 页签未保存标记的无障碍/悬浮说明 */
+    unsavedHint: "有未保存的改动",
   },
   themeConfig: {
     title: "主题配置",
@@ -646,6 +683,8 @@ export default {
       themeMode: "主题模式",
       themeSkin: "主题皮肤",
       skinDefHint: "默认皮肤不带任何装饰；皮肤只叠加节日装饰，不改变明亮/黑暗/跟随系统。",
+      skinDensityHint: "精简装饰只保留剪纸条与页签角标，灯笼、梅枝与飘雪收起；窄屏自动降级到精简。",
+      skinLoginLockedHint: "春节皮肤下登录页不叠装饰，此处版式已锁定；切回默认皮肤即恢复可选。",
       themeColor: "主题颜色",
       colorStatus: "颜色状态",
       layoutStyle: "布局样式",
@@ -694,6 +733,8 @@ export default {
     themeSkinTabs: {
       default: "默认",
       springFestival: "春节",
+      densityFull: "全量装饰",
+      densityMinimal: "精简装饰",
     },
     msgStatus: {
       success: "成功",
@@ -1289,6 +1330,11 @@ export default {
     fullScreen: "全屏",
     exitFullScreen: "退出全屏",
     bigscreen: "大屏",
+    bigscreenTitle: "可视化大屏",
+    bigscreenLoading: "正在加载大屏…",
+    bigscreenUnavailable: "当前应用未注册大屏页面",
+    bigscreenLoadFailed: "大屏加载失败，请稍后重试。",
+    bigscreenRetry: "重试加载大屏",
     collapseToolbar: "收起工具栏",
     expandToolbar: "展开工具栏",
     timer: {
@@ -1375,7 +1421,17 @@ export default {
       off: "关闭",
       open: "开",
       close: "关",
-      hint: "开关在系统配置页修改，当前值来自前端运行时",
+      sync: "同步状态",
+      syncNever: "尚未同步",
+      syncing: "同步中",
+      synced: "已同步",
+      stale: "已过期（保留上次值）",
+      syncError: "同步失败",
+      lastSynced: "最后同步",
+      unsynced: "传输加密未同步",
+      syncingShort: "传输加密同步中",
+      staleShort: "已过期",
+      hint: "开关在系统配置页修改；未同步时显示占位，当前值来自前端运行时",
       aria: "传输加密 {type}，请求{request}，响应{response}，分片{trace}，挑战{sniff}",
     },
     alerts: {
@@ -1809,6 +1865,10 @@ export default {
         account: "账号名单",
       },
     },
+    converge: {
+      text: "可写入口已统一收在「策略中心」页签（模块：{module}），本页签只读查看、不再双写。",
+      goto: "去策略中心配置",
+    },
     pcenter: {
       pickModule: "选策略模块",
       secretPlaceholder: "留空表示不变（已配置不回显）",
@@ -1829,12 +1889,31 @@ export default {
       ledgerEmpty: "暂无已落盘的策略行",
       deleteKey: "删除 {key}",
       deleteBody: "确定删除 {key} 吗？删除后回落 YAML/默认配置。",
+      validRejected: "校验未通过，已阻止保存：{msg}",
+      partialFailed: "部分键未生效（{keys}）：{msg}",
+      replay: {
+        prev: "上一步",
+        next: "下一步",
+        position: "当前：{at}",
+      },
+      registeredYes: "已注册生效",
+      registeredNo: "模块未注册",
+      auditTitle: "变更审计（最近）",
+      auditEmpty: "暂无变更记录",
       col: {
         module: "模块",
         key: "键",
         value: "值",
         type: "类型",
+        registered: "注册状态",
         updatedAt: "更新时间",
+      },
+      audit: {
+        col: {
+          at: "时间",
+          action: "动作",
+          applied: "生效状态",
+        },
       },
       fields: {
         allowedOrigins: "跨域来源白名单，逗号分隔；留空 = 不放行任何跨域来源（同源不受影响）",

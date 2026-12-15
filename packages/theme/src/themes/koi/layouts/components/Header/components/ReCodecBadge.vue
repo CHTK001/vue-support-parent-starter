@@ -2,6 +2,9 @@
   <el-tooltip placement="bottom" :show-after="200">
     <template #content>
       <div class="koi-codec-badge__tip">
+        <div>{{ t("header.codecBadge.sync") }}：{{ syncLabel }}</div>
+        <div v-if="lastSyncedText">{{ t("header.codecBadge.lastSynced") }}：{{ lastSyncedText }}</div>
+        <div v-if="codec.lastSyncError" class="koi-codec-badge__error">{{ codec.lastSyncError }}</div>
         <div>{{ t("header.codecBadge.algorithm") }}：{{ codec.type }}</div>
         <div>{{ t("header.codecBadge.request") }}：{{ codec.requestOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
         <div>{{ t("header.codecBadge.response") }}：{{ codec.responseOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
@@ -36,6 +39,7 @@ import {
   getHttpCodecRuntime,
   subscribeHttpCodecRuntime,
   type HttpCodecRuntime,
+  type HttpCodecSyncState,
 } from "@repo/core";
 
 const { t } = useI18n();
@@ -54,12 +58,28 @@ onBeforeUnmount(() => {
   unsubscribe = null;
 });
 
-/** 任一方向开启为 success，全关为 info，避免「看起来像没配」与真关闭混淆时给出明确语义 */
-const tone = computed<"success" | "info">(() =>
-  codec.value.requestOpen || codec.value.responseOpen || codec.value.traceOpen || codec.value.sniffOpen
+const SYNC_I18N_KEY: Record<HttpCodecSyncState, string> = {
+  never: "header.codecBadge.syncNever",
+  syncing: "header.codecBadge.syncing",
+  synced: "header.codecBadge.synced",
+  stale: "header.codecBadge.stale",
+  error: "header.codecBadge.syncError",
+};
+const syncLabel = computed(() => t(SYNC_I18N_KEY[codec.value.syncState] ?? "header.codecBadge.syncNever"));
+const lastSyncedText = computed(() => {
+  const at = codec.value.lastSyncedAt;
+  if (!at) return "";
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+});
+
+/** 未同步/失败优先 warning，避免把默认快照误读成后端真值；已同步且有任一开启为 success，全关为 info */
+const tone = computed<"success" | "info" | "warning">(() => {
+  if (codec.value.syncState === "never" || codec.value.syncState === "error") return "warning";
+  if (codec.value.syncState === "stale") return "warning";
+  return codec.value.requestOpen || codec.value.responseOpen || codec.value.traceOpen || codec.value.sniffOpen
     ? "success"
-    : "info",
-);
+    : "info";
+});
 
 const stateWord = (on: boolean) => (on ? t("header.codecBadge.open") : t("header.codecBadge.close"));
 
@@ -70,17 +90,20 @@ const ariaLabel = computed(() =>
     response: stateWord(codec.value.responseOpen),
     trace: stateWord(codec.value.traceOpen),
     sniff: stateWord(codec.value.sniffOpen),
-  }),
+  }) + `，${t("header.codecBadge.sync")}：${syncLabel.value}`,
 );
 
 const displayLabel = computed(() => {
   const c = codec.value;
+  if (c.syncState === "never" || c.syncState === "error") return t("header.codecBadge.unsynced");
+  if (c.syncState === "syncing" && !c.lastSyncedAt) return t("header.codecBadge.syncingShort");
+  const syncSuffix = c.syncState === "stale" ? ` · ${t("header.codecBadge.staleShort")}` : "";
   const parts: string[] = [c.type];
   parts.push(`${t("header.codecBadge.request")}${stateWord(c.requestOpen)}`);
   parts.push(`${t("header.codecBadge.response")}${stateWord(c.responseOpen)}`);
   if (c.traceOpen) parts.push(`${t("header.codecBadge.trace")}${stateWord(true)}`);
   if (c.sniffOpen) parts.push(`${t("header.codecBadge.sniff")}${stateWord(true)}`);
-  return parts.join(" · ");
+  return parts.join(" · ") + syncSuffix;
 });
 </script>
 
@@ -126,6 +149,12 @@ const displayLabel = computed(() => {
   border-color: color-mix(in srgb, var(--el-color-info) 32%, transparent);
 }
 
+.koi-codec-badge.is-warning {
+  color: var(--el-color-warning);
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  border-color: color-mix(in srgb, var(--el-color-warning) 32%, transparent);
+}
+
 .koi-codec-badge__tip {
   display: flex;
   flex-direction: column;
@@ -138,6 +167,11 @@ const displayLabel = computed(() => {
   margin-top: 4px;
   color: var(--el-text-color-secondary);
   font-size: 11px;
+}
+
+.koi-codec-badge__error {
+  color: var(--el-color-warning);
+  word-break: break-all;
 }
 
 @media (prefers-reduced-motion: reduce) {

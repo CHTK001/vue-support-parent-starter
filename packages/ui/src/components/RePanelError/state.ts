@@ -19,18 +19,29 @@ export function toErrorMessage(err: unknown): string {
   if (!err) return "未知错误";
   const e = err as {
     message?: string;
+    msg?: string;
+    code?: string;
     status?: number;
     response?: { status?: number; data?: unknown };
   };
   const status = e.response?.status ?? e.status;
   const data = e.response?.data;
-  if (typeof data === "string" && data.trim()) return `${status ? `[${status}] ` : ""}${data.slice(0, 200)}`;
+  const clean = (text: unknown): string => {
+    const value = typeof text === "string" ? text.trim() : "";
+    return !value || /^[A-Za-z]*Error$/.test(value) ? "" : value;
+  };
+  if (typeof data === "string" && clean(data)) return `${status ? `[${status}] ` : ""}${clean(data).slice(0, 200)}`;
   if (data && typeof data === "object") {
-    const msg = (data as { message?: string; error?: string }).message ?? (data as { error?: string }).error;
+    const msg = clean((data as { msg?: string; message?: string; error?: string }).msg ?? (data as { message?: string; error?: string }).message ?? (data as { error?: string }).error);
     if (msg) return `${status ? `[${status}] ` : ""}${msg}`;
   }
-  if (e.message) return e.message;
-  return String(err);
+  const message = clean(e.msg ?? e.message);
+  if (message) return status && !message.includes(String(status)) ? `${message}（HTTP ${status}）` : message;
+  if (status === 502 || status === 503 || status === 504) return `[${status}] 服务暂时不可用，请确认对应后端服务已启动`;
+  if (status) return `[${status}] 请求失败`;
+  if (e.code === "ERR_NETWORK") return "网络连接失败，请确认对应后端服务已启动";
+  if (e.code === "ECONNABORTED" || e.code === "ETIMEDOUT" || e.code === "ERR_TIMEOUT") return "请求超时，请稍后重试";
+  return "数据加载失败，请稍后重试";
 }
 
 /**

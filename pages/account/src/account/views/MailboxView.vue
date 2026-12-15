@@ -68,18 +68,24 @@
           <button
             type="button"
             class="fmail-side__cta"
-            :class="{ 'is-add': !account }"
+            :class="{ 'is-add': !account && !unifiedMode }"
             @click="onSideCta"
           >
-            <ReIcon :name="account ? 'EditPen' : 'Plus'" :size="16" />
-            <span>{{ account ? '写信' : '添加账号' }}</span>
+            <ReIcon :name="account || unifiedMode ? 'EditPen' : 'Plus'" :size="16" />
+            <span>{{ account || unifiedMode ? '写信' : '添加账号' }}</span>
           </button>
-          <!-- 统一区（原版 ALL ACCOUNTS / All Inboxes）：后端暂无跨账号聚合接口，置灰提示不造假数据 -->
+          <!-- 统一区（原版 ALL ACCOUNTS / All Inboxes）：后端聚合接口已接入，点击进入统一收件箱 -->
           <div class="fmail-side__overline fmail-side__overline--plain">全部账号</div>
-          <button type="button" class="fmail-folder is-off" disabled title="统一收件箱后端未接入">
+          <button
+            type="button"
+            class="fmail-folder"
+            :class="{ 'is-on': unifiedMode }"
+            title="统一收件箱"
+            @click="enterUnified"
+          >
             <ReIcon name="Message" :size="18" class="fmail-folder__icon is-inbox" />
             <span class="fmail-folder__name">统一收件箱</span>
-            <span class="fmail-folder__off">未接入</span>
+            <b v-if="unifiedMode && currentUnread" class="fmail-folder__count">{{ currentUnread }}</b>
           </button>
           <!-- Flectar 侧栏分组标题：小号 overline + 添加账号动作（原版 ACCOUNTS 组标签 has-action） -->
           <div class="fmail-side__overline">
@@ -165,8 +171,9 @@
 
       <!-- 主区：工作台 / 未接入提示 -->
       <MailboxWorkspace
-        v-if="account"
+        v-if="unifiedMode || account"
         :account="account"
+        :unified="unifiedMode"
         :folder="activeFolder"
         :compose-request="composeRequest"
         :sidebar-collapsed="!sidebarVisible"
@@ -261,8 +268,9 @@ const loading = ref(false);
 /** 错误 */
 const error = ref('');
 
-/** 路由上的账号 id */
+/** 路由上的账号 id（统一模式用 __unified__ 占位） */
 const activeId = computed(() => String(route.query.accountId ?? '').trim());
+const unifiedMode = computed(() => activeId.value === '__unified__');
 
 /** 账号树（按侧栏搜索词过滤账号；文件夹在展开后按名过滤） */
 const groups = computed(() => {
@@ -330,10 +338,16 @@ async function loadAccounts(): Promise<void> {
   }
 }
 
-/** 按路由解析当前账号 */
+/** 按路由解析当前账号（统一模式不解析单账号） */
 async function resolve(): Promise<void> {
   const id = activeId.value;
   error.value = '';
+  if (unifiedMode.value) {
+    account.value = null;
+    folders.value = [];
+    await loadAccounts();
+    return;
+  }
   if (!id) {
     account.value = null;
     folders.value = [];
@@ -357,6 +371,12 @@ async function resolve(): Promise<void> {
 /** 重试 */
 function reload(): void {
   void resolve();
+}
+
+/** 进入统一收件箱（聚合全部可见邮箱账号） */
+function enterUnified(): void {
+  if (unifiedMode.value) return;
+  void router.replace({ query: { ...route.query, accountId: '__unified__' } });
 }
 
 /**
@@ -413,7 +433,18 @@ function goAssets(): void {
 }
 
 /** 侧栏顶部主按钮：已选账号且可发信时进写信，否则去添加账号（原版 New email / Add an account） */
-function onSideCta(): void {
+async function onSideCta(): Promise<void> {
+  if (unifiedMode.value) {
+    // 统一模式无预选发件账号：先选第一个可发信账号再进写信，没有则去添加账号
+    const target = accounts.value.find(item => item.kind === 'EMAIL');
+    if (!target) {
+      goAssets();
+      return;
+    }
+    await router.replace({ query: { ...route.query, accountId: target.accountId } });
+    composeRequest.value++;
+    return;
+  }
   if (account.value) {
     composeRequest.value++;
     return;

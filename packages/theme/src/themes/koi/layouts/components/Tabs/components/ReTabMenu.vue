@@ -13,6 +13,9 @@
         <div @click="handleSplit()" class="tab-menu-item" v-if="canSplitSelected">
           <el-icon size="16" class="m-r-5px"><Grid class="icon-bounce" /></el-icon>{{ $t("tabs.splitView") }}
         </div>
+        <div @click="handleToggleSplitSelection()" class="tab-menu-item" v-if="canToggleSplitSelection">
+          <el-icon size="16" class="m-r-5px"><Grid class="icon-bounce" /></el-icon>{{ splitSelectionLabel }}
+        </div>
         <div @click="handleExitSplit()" class="tab-menu-item" v-if="isSplitActive">
           <el-icon size="16" class="m-r-5px"><CopyDocument class="icon-bounce" /></el-icon>{{ $t("tabs.exitSplitView") }}
         </div>
@@ -63,7 +66,7 @@ import useTabsStore from "@repo/pinia/modules/tabs";
 import useKeepAliveStore from "@repo/pinia/modules/keepAlive";
 import { isRouteKeepAlive, resolveKeepAliveName } from "../keepAliveName";
 import useGlobalStore from "@repo/pinia/modules/global";
-import { msgWarning } from "@repo/core";
+import { msgWarning, messageBox, confirmThen } from "@repo/core";
 import { useScreenStore } from "@repo/utils";
 import { useI18n } from "vue-i18n";
 import { HOME_URL } from "@repo/config";
@@ -97,10 +100,26 @@ const canSplitSelected = computed(() => {
   return splitPane.canSplit.value && splitPane.selectedPaths.value.includes(choosePath.value);
 });
 const isSplitActive = computed(() => splitPane?.splitActive.value ?? false);
+const isInSplitSelection = computed(() => Boolean(splitPane && choosePath.value && splitPane.isSelected(choosePath.value)));
+const canToggleSplitSelection = computed(() => Boolean(
+  splitPane
+  && choosePath.value
+  && tabsStore.tabList.some((item: any) => item.path === choosePath.value),
+));
+const splitSelectionLabel = computed(() => isInSplitSelection.value
+  ? t("tabs.removeFromSplitSelection")
+  : t("tabs.addToSplitSelection"));
 
 /** 进入分屏：左右顺序沿用 Ctrl 选择的先后顺序 */
 const handleSplit = () => {
   splitPane?.enterSplitFromSelection();
+};
+
+/** 显式加入/移出分屏选择；选满两个后自动进入分屏，不要求用户再按 Ctrl。 */
+const handleToggleSplitSelection = () => {
+  if (!splitPane || !choosePath.value) return;
+  splitPane.toggleSelection(choosePath.value);
+  if (splitPane.selectedPaths.value.length === 1) msgWarning(t("tabs.splitSelectionHint"));
 };
 
 const handleExitSplit = () => {
@@ -359,18 +378,53 @@ const handleMaximize = () => {
   globalStore.setGlobalState("maximize", !globalStore.maximize);
 };
 
+/** 是否还有页签未保存改动需要保护 */
+const isDirtyTab = (path: string) => Boolean(
+  tabsStore.tabList.find((item: any) => item.path === path)?.dirty,
+);
+
+const tabTitleOf = (path: string) => {
+  const item = tabsStore.tabList.find((entry: any) => entry.path === path);
+  return item?.title ? String(item.title) : path;
+};
+
+/** dirty 页签关闭确认（复用 messageBox.confirm，经 confirmThen 转布尔；取消不执行关闭） */
+async function confirmDirtyClose(path: string): Promise<boolean> {
+  if (!isDirtyTab(path)) return true;
+  const body = t("tabs.dirtyCloseBody", { title: tabTitleOf(path) });
+  return confirmThen(
+    messageBox.confirm as (...args: unknown[]) => Promise<unknown>,
+    body,
+    t("tabs.dirtyCloseTitle"),
+    t("tabs.dirtyCloseConfirm"),
+    t("tabs.dirtyCloseTitle")?.includes("Close") ? "Cancel" : "取消",
+    "warning",
+  );
+}
+
 /** 关闭左边 OR 右边选项卡 */
-const handleCloseSideTabs = (direction: any) => {
+const handleCloseSideTabs = async (direction: any) => {
   // console.log("关闭左边 OR 右边选项卡", direction);
-  if (choosePath.value) {
-    tabsStore.closeSideTabs(choosePath.value, direction);
-  } else {
+  if (!choosePath.value) {
     tabsStore.closeSideTabs(route.fullPath, direction);
+    return;
   }
+  const index = tabsStore.tabList.findIndex((item: any) => item.path === choosePath.value);
+  if (index < 0) return;
+  const range = direction === "left" ? [0, index] : [index + 1, tabsStore.tabList.length];
+  const dirtyClosable = tabsStore.tabList
+    .slice(range[0], range[1])
+    .filter((item: any) => item.dirty && item.isAffix !== "1");
+  for (const item of dirtyClosable) {
+    if (!(await confirmDirtyClose(item.path))) return;
+  }
+  tabsStore.closeSideTabs(choosePath.value, direction);
 };
 
 /** 关闭当前选项卡 */
-const handleCloseCurrentTab = () => {
+const handleCloseCurrentTab = async () => {
+  const path = choosePath.value || route.fullPath;
+  if (!(await confirmDirtyClose(path))) return;
   if (choosePath.value) {
     tabsStore.removeTab(choosePath.value, true, route.fullPath);
   } else {
@@ -379,17 +433,25 @@ const handleCloseCurrentTab = () => {
 };
 
 /** 关闭其他选项卡 */
-const handleCloseOtherTabs = () => {
-  if (choosePath.value) {
-    tabsStore.closeManyTabs(choosePath.value);
-    router.push(choosePath.value);
-  } else {
+const handleCloseOtherTabs = async () => {
+  if (!choosePath.value) {
     tabsStore.closeManyTabs(route.fullPath);
+    return;
   }
+  const dirtyClosable = tabsStore.tabList.filter((item: any) => item.path !== choosePath.value && item.dirty && item.isAffix !== "1");
+  for (const item of dirtyClosable) {
+    if (!(await confirmDirtyClose(item.path))) return;
+  }
+  tabsStore.closeManyTabs(choosePath.value);
+  router.push(choosePath.value);
 };
 
 /** 关闭全部选项卡 */
-const handleCloseAllTabs = () => {
+const handleCloseAllTabs = async () => {
+  const dirtyClosable = tabsStore.tabList.filter((item: any) => item.dirty && item.isAffix !== "1");
+  for (const item of dirtyClosable) {
+    if (!(await confirmDirtyClose(item.path))) return;
+  }
   tabsStore.closeManyTabs();
   router.push(HOME_URL);
 };

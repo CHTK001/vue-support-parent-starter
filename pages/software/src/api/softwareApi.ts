@@ -160,6 +160,13 @@ export async function checkSoftware(id: number, download = false, directoryId?: 
   );
 }
 
+/** 批量检查选中的软件（只作用于请求集合，不扩大到全部提供商） */
+export async function checkSoftwaresBatch(softwareIds: number[], download = false, directoryId?: number): Promise<SwJob> {
+  return unwrap<SwJob>(
+    await http().post("/ms/software/softwares/check-batch").data(body({ softwareIds, download, directoryId })),
+  );
+}
+
 /**
  * 下载某软件的最新版本（文件不存在时由后端按直链抓取）。
  *

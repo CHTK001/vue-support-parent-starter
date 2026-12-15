@@ -15,6 +15,8 @@
 <template>
   <div class="re-svg-preview" :class="{ 'is-dark': isDark }">
     <div v-if="status === 'ready' && sanitized" class="re-svg-preview__toolbar">
+      <span v-if="copyState === 'copied'" class="re-svg-preview__copy-ok" role="status">已复制</span>
+      <span v-else-if="copyState === 'failed'" class="re-svg-preview__copy-fail" role="alert">复制失败</span>
       <ReButton layout="square" icon="CopyDocument" tip="复制 SVG 源码" aria-label="复制 SVG 源码" @click="copySvg" />
       <ReButton layout="square" icon="Download" tip="下载 SVG 文件" aria-label="下载 SVG 文件" @click="downloadSvg" />
       <ReButton layout="square" icon="ZoomIn" tip="放大预览" aria-label="放大预览" @click="zoomOpen = true" />
@@ -55,6 +57,12 @@
     <pre v-if="showSource" class="re-svg-preview__source">{{ sanitized || props.svg }}</pre>
 
     <ElDialog v-model="zoomOpen" :title="title" width="92%" top="4vh" destroy-on-close append-to-body>
+      <div v-if="frameSrcdoc" class="re-svg-preview__toolbar re-svg-preview__toolbar--zoom">
+        <span v-if="copyState === 'copied'" class="re-svg-preview__copy-ok" role="status">已复制</span>
+        <span v-else-if="copyState === 'failed'" class="re-svg-preview__copy-fail" role="alert">复制失败</span>
+        <ReButton layout="square" icon="CopyDocument" tip="复制 SVG 源码" aria-label="复制 SVG 源码" @click="copySvg" />
+        <ReButton layout="square" icon="Download" tip="下载 SVG 文件" aria-label="下载 SVG 文件" @click="downloadSvg" />
+      </div>
       <iframe v-if="zoomOpen && frameSrcdoc" :srcdoc="frameSrcdoc" class="re-svg-preview__frame re-svg-preview__frame--zoom"
         :sandbox="sandboxAttr" :title="title" referrerpolicy="no-referrer" />
     </ElDialog>
@@ -95,6 +103,8 @@ export interface ReSvgPreviewProps {
   sameOrigin?: boolean;
   /** 画布高度（px 或 CSS 值）；缺省 "<height>px" */
   height?: number | string;
+  /** 下载文件名（不含扩展名亦可，会自动补 .svg）；缺省按会话序号命名 */
+  downloadName?: string;
 }
 
 const props = withDefaults(defineProps<ReSvgPreviewProps>(), {
@@ -110,6 +120,7 @@ const props = withDefaults(defineProps<ReSvgPreviewProps>(), {
   showSource: false,
   sameOrigin: false,
   height: 260,
+  downloadName: "",
 });
 
 const emit = defineEmits<{
@@ -138,14 +149,29 @@ watch(
   { immediate: true },
 );
 
+const copyState = ref<"idle" | "copied" | "failed">("idle");
+let copyTimer: ReturnType<typeof setTimeout> | null = null;
+
 async function copySvg(): Promise<void> {
   if (!sanitized.value) return;
   try {
     await navigator.clipboard.writeText(sanitized.value);
+    copyState.value = "copied";
   } catch {
-    /* 剪贴板不可用时静默失败，不伪造成功提示 */
+    // 剪贴板不可用（如非安全上下文）时明确失败态，不伪造成功
+    copyState.value = "failed";
   }
+  if (copyTimer) clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => {
+    copyState.value = "idle";
+  }, 2000);
 }
+
+const resolvedDownloadName = computed(() => {
+  const raw = (props.downloadName || "").trim();
+  const base = raw ? raw.replace(/\.svg$/i, "") : "generated-svg";
+  return `${base}.svg`;
+});
 
 function downloadSvg(): void {
   if (!sanitized.value) return;
@@ -153,7 +179,7 @@ function downloadSvg(): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "qwen-svg.svg";
+  a.download = resolvedDownloadName.value;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -191,8 +217,22 @@ const frameSrcdoc = computed(() => {
   return `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent}svg{display:block;width:100%;height:100%}</style></head><body>${value}</body></html>`;
 });
 
-/** 画布高度（数字按 px） */
-const frameHeight = computed(() => (typeof props.height === "number" ? `${props.height}px` : props.height));
+/** 画布高度：优先按 viewBox 宽高比自适应（夹在 180~560px），无比例时回退固定高 */
+const frameHeight = computed(() => {
+  if (typeof props.height === "string") return props.height;
+  const value = sanitized.value || baseSanitized.value;
+  const m = value.match(/viewBox\s*=\s*["']\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*["']/i);
+  if (m) {
+    const w = Number(m[3]);
+    const h = Number(m[4]);
+    if (Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0) {
+      const ratio = h / w;
+      const adaptive = Math.round(Math.min(560, Math.max(180, 640 * ratio)));
+      return `${adaptive}px`;
+    }
+  }
+  return `${props.height}px`;
+});
 
 function onFrameLoad() {
   emit("ready");
@@ -213,7 +253,10 @@ if (typeof MutationObserver !== "undefined") {
   });
   darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 }
-onBeforeUnmount(() => darkObserver?.disconnect());
+onBeforeUnmount(() => {
+  darkObserver?.disconnect();
+  if (copyTimer) clearTimeout(copyTimer);
+});
 </script>
 
 <style scoped>
@@ -242,7 +285,19 @@ onBeforeUnmount(() => darkObserver?.disconnect());
 .re-svg-preview__toolbar {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
   gap: 6px;
+}
+.re-svg-preview__toolbar--zoom {
+  margin-bottom: 10px;
+}
+.re-svg-preview__copy-ok {
+  font-size: 12px;
+  color: var(--status-success);
+}
+.re-svg-preview__copy-fail {
+  font-size: 12px;
+  color: var(--status-error);
 }
 .re-svg-preview__frame {
   width: 100%;

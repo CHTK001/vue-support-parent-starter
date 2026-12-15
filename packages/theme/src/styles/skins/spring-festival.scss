@@ -25,6 +25,9 @@ html.skin-spring-festival {
   --season-gold: #d4a017;
   --season-paper: #fdf6ec;
   --season-deco-opacity: 1;
+  --season-charm-hi: #f6d47c;
+  --season-charm-ink: #7c2d12;
+  --season-shadow: rgb(143 33 21 / 0.14);
 
   &.dark {
     --season-accent: #c93a2c;
@@ -32,7 +35,177 @@ html.skin-spring-festival {
     --season-accent-soft: #3a2418;
     --season-gold: #e8b64c;
     --season-paper: #221a14;
+    --season-charm-hi: #ffe1a1;
+    --season-charm-ink: #7c2d12;
+    --season-shadow: rgb(0 0 0 / 0.45);
   }
+}
+
+/* 切肤过渡：仅皮肤切换瞬间给底座/顶栏/整签/tag/主按钮一帧过渡，避免整页硬切闪烁；
+   reduced-motion 下关闭（见文件末尾媒体查询同口径）。
+   过渡只挂在皮肤类下，切回默认时由 useTheme 的 View Transition 接管揭幕，两路不叠。 */
+html.skin-spring-festival body,
+html.skin-spring-festival .layout-header,
+html.skin-spring-festival .header-right,
+html.skin-spring-festival .layout-tabs-bar,
+html.skin-spring-festival .layout-tabs-bar__item,
+html.skin-spring-festival .re-tabs__tab,
+html.skin-spring-festival .el-button,
+html.skin-spring-festival .rs-btn,
+html.skin-spring-festival .rm-btn,
+html.skin-spring-festival .el-tag,
+html.skin-spring-festival .re-tag {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* ---------- 顶部 Header 切换（变量层，7 个布局共用） ----------
+   只偏移 header 语义变量：底色暖纸、文字深墨、图标 hover 暖纸、折叠钮暖金、optimum 同步。
+   暗色下底色走暖深、文字走暖白，不照搬亮色暖纸。 */
+html.skin-spring-festival {
+  --el-header-bg-color: var(--season-paper);
+  --el-header-text-color: #3a2418;
+  --el-header-text-regular-color: #6b4a35;
+  --el-header-logo-text-color: #3a2418;
+  --el-header-toolbar-border-color: var(--season-tile-edge);
+  --el-header-icon-hover-bg-color: var(--season-accent-soft);
+  --el-header-toolbar-collapse-bg-color: var(--season-accent-soft);
+  --el-header-toolbar-collapse-hover-bg-color: color-mix(in srgb, var(--season-accent-soft) 72%, var(--season-gold));
+  --koi-surface-header: var(--season-paper);
+  --el-header-optimum-color: var(--el-header-text-color);
+  --el-header-optimum-hover-color: var(--season-accent-strong);
+  --el-header-optimum-active-color: var(--season-accent-strong);
+  --el-header-optimum-hover-bg-color: var(--season-accent-soft);
+  --el-header-optimum-active-bg-color: var(--season-accent-soft);
+  --el-header-optimum-nav-btn-border-color: var(--season-gold);
+  --el-header-optimum-nav-btn-hover-border-color: var(--season-accent);
+  --el-header-optimum-nav-btn-hover-bg-color: var(--season-accent-soft);
+
+  &.dark {
+    --el-header-bg-color: #221a14;
+    --el-header-text-color: #f3e2c7;
+    --el-header-text-regular-color: #d9c3a5;
+    --el-header-logo-text-color: #f3e2c7;
+    --el-header-toolbar-border-color: #574233;
+    --el-header-icon-hover-bg-color: #3a2418;
+    --el-header-toolbar-collapse-bg-color: #3a2418;
+    --el-header-toolbar-collapse-hover-bg-color: #4a2018;
+    --koi-surface-header: #221a14;
+    --el-header-optimum-hover-color: var(--season-gold);
+    --el-header-optimum-active-color: var(--season-gold);
+    --el-header-optimum-hover-bg-color: #3a2418;
+    --el-header-optimum-active-bg-color: #4a2018;
+    --el-header-optimum-nav-btn-border-color: var(--season-gold);
+    --el-header-optimum-nav-btn-hover-border-color: var(--season-gold);
+    --el-header-optimum-nav-btn-hover-bg-color: #3a2418;
+  }
+}
+
+/* 顶栏条目图标：皮肤下走季节深红，悬停暖纸底（折叠钮/搜索/刷新/设置同口径） */
+html.skin-spring-festival .layout-header .koi-icon,
+html.skin-spring-festival .header-right .koi-icon {
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival .layout-header .koi-icon:hover,
+html.skin-spring-festival .header-right .koi-icon:hover {
+  background-color: var(--season-accent-soft);
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival .dark .layout-header .koi-icon,
+html.skin-spring-festival .dark .header-right .koi-icon {
+  color: var(--season-gold);
+}
+
+/* ---------- Tag 切换（变量层 + 各 type 微调） ----------
+   只偏移 EP tag 变量：默认/primary 走季节红金，success/warning/danger/info 仅描边收口、
+   底色不动语义；plain 款暖纸底、dark 款季节红实底。暗色下底色降饱和避免荧光。 */
+html.skin-spring-festival {
+  --el-tag-bg-color: var(--season-accent-soft);
+  --el-tag-border-color: color-mix(in srgb, var(--season-accent) 38%, var(--season-gold));
+  --el-tag-text-color: var(--season-accent-strong);
+  --el-tag-hover-color: var(--season-accent);
+
+  &.dark {
+    --el-tag-bg-color: #3a2418;
+    --el-tag-border-color: color-mix(in srgb, var(--season-gold) 55%, transparent);
+    --el-tag-text-color: var(--season-gold);
+    --el-tag-hover-color: var(--season-gold);
+  }
+}
+
+html.skin-spring-festival .el-tag--primary {
+  --el-tag-bg-color: var(--season-accent);
+  --el-tag-border-color: var(--season-accent-strong);
+  --el-tag-text-color: #fff7e8;
+}
+
+/* EP 的 plain/dark 是 effect，不是 type：不能靠 .el-tag--plain 区分。
+   默认款 plain 暖纸底，dark 款季节红实底；success/warning/danger/info 仍保留语义色。 */
+html.skin-spring-festival .el-tag--plain:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+  background-color: var(--season-paper);
+}
+
+html.skin-spring-festival .el-tag--dark:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+  --el-tag-bg-color: var(--season-accent);
+  --el-tag-border-color: var(--season-accent-strong);
+  --el-tag-text-color: #fff7e8;
+}
+
+/* 图标叠放标签（ReTags stack）的单枚标签：底色随季节暖纸、激活金环 */
+html.skin-spring-festival .re-tags-stack__item {
+  background-color: var(--season-paper);
+  border-color: color-mix(in srgb, var(--season-gold) 52%, transparent);
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival .re-tags-stack__item.is-active {
+  border-color: var(--season-gold);
+  background-color: color-mix(in srgb, var(--season-accent-soft) 72%, var(--season-paper));
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival .dark .re-tags-stack__item {
+  background-color: #33261b;
+  border-color: color-mix(in srgb, var(--season-gold) 55%, transparent);
+  color: var(--season-gold);
+}
+
+html.skin-spring-festival .dark .re-tags-stack__item.is-active {
+  background-color: #3a2418;
+  color: var(--season-gold);
+}
+
+html.skin-spring-festival .re-tags-stack__active {
+  color: var(--season-gold);
+}
+
+html.skin-spring-festival .el-tag--success,
+html.skin-spring-festival .el-tag--warning,
+html.skin-spring-festival .el-tag--danger,
+html.skin-spring-festival .el-tag--info {
+  border-color: color-mix(in srgb, currentColor 52%, var(--season-gold));
+}
+
+html.skin-spring-festival .dark .el-tag--primary {
+  --el-tag-bg-color: var(--season-accent);
+  --el-tag-border-color: var(--season-gold);
+  --el-tag-text-color: #fff7e8;
+}
+
+html.skin-spring-festival .dark .el-tag--plain:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+  background-color: #33261b;
+}
+
+html.skin-spring-festival .dark .el-tag--dark:not(.el-tag--success):not(.el-tag--warning):not(.el-tag--danger):not(.el-tag--info):not(.el-tag--primary) {
+  --el-tag-bg-color: var(--season-accent);
+  --el-tag-border-color: var(--season-gold);
+  --el-tag-text-color: #fff7e8;
+}
+
+/* 焦点环季节化：皮肤下键盘焦点走金环（仍画在盒内，不外溢） */
+html.skin-spring-festival :focus-visible {
+  outline-color: var(--season-gold) !important;
 }
 
 /* ---------- 主内容区剪纸条（内容区顶边金红细带 + 圆点镂空纹） ----------
@@ -86,7 +259,7 @@ html.skin-spring-festival .layout-tabs-bar__item:not(.is-active):hover {
 html.skin-spring-festival .layout-tabs-bar__item.is-active {
   background-color: var(--season-tile-fill) !important;
   border-color: var(--season-accent) !important;
-  box-shadow: inset 0 -2px 0 0 var(--season-gold), 0 2px 8px rgb(143 33 21 / 0.14);
+  box-shadow: inset 0 -2px 0 0 var(--season-gold), 0 2px 8px var(--season-shadow);
   color: var(--season-accent-strong) !important;
   font-weight: 600;
 }
@@ -227,6 +400,27 @@ html.skin-spring-festival .layout-tabs-bar__close--abs:hover {
   background-color: var(--season-accent-soft) !important;
 }
 
+/* 页签特殊态（四款共用）：多选虚线框、休眠点与休眠标题、禁用态 */
+html.skin-spring-festival .layout-tabs-bar__multi-select-ring {
+  border-color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .layout-tabs-bar__sleep-dot {
+  background-color: var(--season-gold) !important;
+}
+
+html.skin-spring-festival .layout-tabs-bar__item.is-sleeping .layout-tabs-bar__title {
+  color: color-mix(in srgb, var(--el-text-color-secondary) 82%, var(--season-accent)) !important;
+}
+
+html.skin-spring-festival .re-tabs__tab.is-multi-selected {
+  outline-color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .re-tags--idea .re-tabs__tab.is-disabled {
+  opacity: 0.45;
+}
+
 /* 当前页签右上角挂金币「福」角标（真实子元素 .layout-tabs-bar__season-charm，
    由 Tabs 组件仅在当前页签渲染）：google 页签样式已占用 ::before/::after 画底部圆角，
    伪元素方案会被覆盖，故走真实节点；绝对定位贴标题右上缘，不参与布局宽度计算。 */
@@ -248,8 +442,8 @@ html.skin-spring-festival .layout-tabs-bar__season-charm {
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
-  color: #7c2d12;
-  background: radial-gradient(circle at 35% 30%, #f6d47c, var(--season-gold));
+  color: var(--season-charm-ink);
+  background: radial-gradient(circle at 35% 30%, var(--season-charm-hi), var(--season-gold));
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
   pointer-events: none;
   z-index: 2;
@@ -322,6 +516,100 @@ html.skin-spring-festival .el-button--primary.is-text:hover {
   text-decoration: underline;
   text-decoration-color: var(--season-gold);
   text-underline-offset: 3px;
+}
+
+/* 语义色按钮：只统一描边与悬停，不改各自语义底色（success/warning/danger/info/default） */
+html.skin-spring-festival .el-button--success:not(.is-plain):not(.is-text),
+html.skin-spring-festival .el-button--warning:not(.is-plain):not(.is-text),
+html.skin-spring-festival .el-button--danger:not(.is-plain):not(.is-text),
+html.skin-spring-festival .el-button--info:not(.is-plain):not(.is-text) {
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .el-button--success.is-plain,
+html.skin-spring-festival .el-button--warning.is-plain,
+html.skin-spring-festival .el-button--danger.is-plain,
+html.skin-spring-festival .el-button--info.is-plain {
+  border-color: color-mix(in srgb, currentColor 55%, var(--season-gold));
+}
+
+html.skin-spring-festival .el-button--success.is-text:hover,
+html.skin-spring-festival .el-button--warning.is-text:hover,
+html.skin-spring-festival .el-button--danger.is-text:hover,
+html.skin-spring-festival .el-button--info.is-text:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--season-gold);
+  text-underline-offset: 3px;
+}
+
+/* 禁用与加载：皮肤下不提亮、不加金环，避免误读为可点 */
+html.skin-spring-festival .el-button.is-disabled,
+html.skin-spring-festival .el-button:disabled {
+  box-shadow: none !important;
+  opacity: 0.55;
+}
+
+html.skin-spring-festival .el-button.is-loading {
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+/* ReButton 自绘布局（square 纯图标 / modern 扁平）：primary 走季节红，其余语义色只加金环 */
+html.skin-spring-festival .rs-btn--primary:not(.rs-btn--decorative) {
+  background-color: var(--season-accent) !important;
+  border-color: var(--season-accent-strong) !important;
+  color: #fff7e8 !important;
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .rs-btn--plain.rs-btn--primary:not(.rs-btn--decorative) {
+  background-color: var(--season-accent-soft) !important;
+  border-color: var(--season-accent) !important;
+  color: var(--season-accent-strong) !important;
+}
+
+html.skin-spring-festival .rs-btn--success:not(.rs-btn--decorative),
+html.skin-spring-festival .rs-btn--warning:not(.rs-btn--decorative),
+html.skin-spring-festival .rs-btn--danger:not(.rs-btn--decorative),
+html.skin-spring-festival .rs-btn--info:not(.rs-btn--decorative) {
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .rm-btn--primary:not(.is-disabled):not(:disabled) {
+  background-color: var(--season-accent) !important;
+  border-color: var(--season-accent-strong) !important;
+  color: #fff7e8 !important;
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .rm-btn--plain.rm-btn--primary:not(.is-disabled):not(:disabled) {
+  background-color: var(--season-accent-soft) !important;
+  border-color: var(--season-accent) !important;
+  color: var(--season-accent-strong) !important;
+}
+
+html.skin-spring-festival .rm-btn--success:not(.is-disabled):not(:disabled),
+html.skin-spring-festival .rm-btn--warning:not(.is-disabled):not(:disabled),
+html.skin-spring-festival .rm-btn--danger:not(.is-disabled):not(:disabled),
+html.skin-spring-festival .rm-btn--info:not(.is-disabled):not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .rm-btn--link:not(.is-disabled):not(:disabled),
+html.skin-spring-festival .rm-btn--text:not(.is-disabled):not(:disabled) {
+  color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .rm-btn--link:hover:not(.is-disabled):not(:disabled),
+html.skin-spring-festival .rm-btn--text:hover:not(.is-disabled):not(:disabled) {
+  color: var(--season-accent-strong) !important;
+  text-decoration: underline;
+  text-decoration-color: var(--season-gold);
+  text-underline-offset: 3px;
+}
+
+html.skin-spring-festival .rs-btn.is-loading,
+html.skin-spring-festival .rm-btn.is-loading {
+  box-shadow: inset 0 0 0 1px var(--season-gold);
 }
 
 /* ---------- 顶部头像：金环光圈（顶栏小头像 + 下拉卡片大头像） ----------
@@ -448,9 +736,40 @@ html.skin-spring-festival .koi-avatar-default-frame {
   to { background-position: 30px 340px, 70px 260px, 140px 520px; }
 }
 
+/* 装饰密度 minimal（面板可调）：只留内容区剪纸条与页签角标，灯笼/梅枝/飘雪/水印收起 */
+html.skin-spring-festival.season-density-minimal .season-deco__lantern,
+html.skin-spring-festival.season-density-minimal .season-deco__blossom,
+html.skin-spring-festival.season-density-minimal .season-deco__snow,
+html.skin-spring-festival.season-density-minimal .season-deco__fu {
+  display: none !important;
+}
+
+/* 窄屏自动降级：隐藏梅枝与飘雪，灯笼收一半、左偏量跟侧栏收窄 */
+@media (max-width: 1100px) {
+  .season-deco { left: 120px; }
+  .season-deco__blossom { display: none; }
+  .season-deco__snow { opacity: 0.18; }
+  .season-deco__lantern--left { left: 8px; }
+  .season-deco__lantern--right { right: 8px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .season-deco__lantern,
   .season-deco__snow {
     animation: none;
+  }
+
+  html.skin-spring-festival body,
+  html.skin-spring-festival .layout-header,
+  html.skin-spring-festival .header-right,
+  html.skin-spring-festival .layout-tabs-bar,
+  html.skin-spring-festival .layout-tabs-bar__item,
+  html.skin-spring-festival .re-tabs__tab,
+  html.skin-spring-festival .el-button,
+  html.skin-spring-festival .rs-btn,
+  html.skin-spring-festival .rm-btn,
+  html.skin-spring-festival .el-tag,
+  html.skin-spring-festival .re-tag {
+    transition: none !important;
   }
 }

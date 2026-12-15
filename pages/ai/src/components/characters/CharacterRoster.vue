@@ -24,8 +24,18 @@
       </button>
     </div>
 
-    <!-- 名录列表 -->
-    <div class="roster__list ax-scroll" v-loading="loading">
+    <!-- 名录列表：首载用与真实行同盒形的骨架（刷新时保留已加载行，不整块遮罩） -->
+    <div class="roster__list ax-scroll" :aria-busy="loading">
+      <template v-if="loading && characters.length === 0">
+        <div v-for="n in 5" :key="`rsk-${n}`" class="roster__skel" aria-hidden="true">
+          <span class="roster__skel-av" />
+          <span class="roster__skel-lines">
+            <span class="roster__skel-line roster__skel-line--name" />
+            <span class="roster__skel-line roster__skel-line--desc" />
+          </span>
+        </div>
+        <span class="roster__skel-sr" role="status">{{ t('characters.setting.loading') }}</span>
+      </template>
       <button v-for="c in characters" :key="c.id" type="button" class="roster__item"
         :class="{ 'is-on': String(c.id) === selectedId }" @click="emit('select', c)">
         <Avatar class="roster__av" :src="c.avatarUrl" :name="c.title" type="assistant" />
@@ -305,6 +315,74 @@ function isGenericAssistant(character: any): boolean {
 .roster__empty-hint {
   font-size: 11px;
   opacity: 0.8;
+}
+
+/* 首载骨架：与 roster__item 同盒形（34px 头像 + 两行文字），数据到达即替换，不闪假空态 */
+.roster__skel {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--ax-r-md);
+}
+
+.roster__skel-av {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ax-fill, var(--bg-fill, transparent));
+}
+
+.roster__skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.roster__skel-line {
+  border-radius: 4px;
+  background: var(--ax-fill, var(--bg-fill, transparent));
+}
+
+.roster__skel-line--name {
+  width: 55%;
+  height: 13px;
+}
+
+.roster__skel-line--desc {
+  width: 82%;
+  height: 11px;
+}
+
+.roster__skel-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .roster__skel-av,
+  .roster__skel-line {
+    animation: roster-skel-pulse 1.4s var(--ax-ease, ease) infinite;
+  }
+  @keyframes roster-skel-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roster__skel-av,
+  .roster__skel-line {
+    animation: none;
+  }
 }
 
 /* 底部操作 */

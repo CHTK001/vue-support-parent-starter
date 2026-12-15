@@ -37,6 +37,7 @@
 - ~~历史页 pageSize 未入 URL 缺陷二次修复（源码）~~（2026-12-14，证据：`HistoryView.vue` 查询不再改写 URL、仅挂载时恢复一次并去掉下拉双写，路由补 `reuseOnQueryChange`，编码 `BOM=0 FFFD=0`）
 - ~~历史页每页 10 分页与订阅回放弹窗确认 生产级真点闭环~~（2026-12-15，证据：验收报告《数据湖四页面验收》§8.4 第 1、2 点，截图 `07k-数据历史-每页10第二页-最终构建.png`、`08*-最终.png`，webhook 日志 `08-webhook-replay-final.log`；订阅验后精确删除并回读归零）
 - ~~socket 实时推送前端同源订阅~~（2026-12-15，证据：总览/服务管理经 `createSseService` 订阅 `("datalake","services")`，经 8848 代理 POST `/sse/connect` 实测 `connected`+`message` 两帧，截图 `10-总览-socket复验.png`）
+- ~~服务配置补 TCP/UDP/KCP/EIP 结构化字段~~（2026-12-15，证据：`ServiceConfigView` 网络子表单 host/port/间隔/超时/请求 + KCP 主题/客户端标识 + EIP 服务码/CIP 路径，定向 vue-tsc 本文件 0 新增错误；18196 SPI 目录已列 KCP/EIP）
 
 ## 5. 任务：进行中
 

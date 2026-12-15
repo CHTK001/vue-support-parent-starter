@@ -154,3 +154,23 @@ export interface SignInPointsRuleUpdate {
   description?: string | null;
   status?: number;
 }
+
+/** Config audit row (admin) */
+export interface SignInConfigAuditItem {
+  id: number;
+  operatorId?: number | null;
+  operatorName?: string | null;
+  action: string;
+  targetId?: number | null;
+  beforeJson?: string | null;
+  afterJson?: string | null;
+  createTime?: string | null;
+}
+
+/** Config audit page */
+export interface SignInConfigAuditPage {
+  records: SignInConfigAuditItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

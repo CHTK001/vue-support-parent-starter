@@ -54,8 +54,17 @@ export function markBackendDegraded(reason: 'timeout' | 'error'): void {
   backendDegraded.value = true;
 }
 
+/** 最近一次成功同步到数据的时刻（毫秒）：降级条据此显示「数据更新于 …」，从不伪造 */
+export const backendUpdatedAt = ref<number>(0);
+
+/** 记录一次成功数据同步（由数据源在拿到真实数据时调用） */
+export function markBackendSynced(at: number = Date.now()): void {
+  if (at > 0) backendUpdatedAt.value = at;
+}
+
 /** 恢复健康：提示条收起 */
 export function markBackendHealthy(): void {
   backendDegraded.value = false;
   backendDegradedReason.value = '';
+  markBackendSynced();
 }

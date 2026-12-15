@@ -85,24 +85,32 @@
         <div v-if="showProfileExtensions" class="user-menu__sep" role="separator"></div>
         <template v-if="showProfileExtensions">
           <p class="user-menu__section">快捷入口</p>
-          <div class="user-menu__list">
+          <div class="user-menu__list" @keydown="handleMenuKeydown">
             <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('extensions')"></span>
-            <button
+            <el-tooltip
               v-for="ext in profileExtensions"
               :key="ext.id"
-              type="button"
-              class="user-menu__item"
-              role="menuitem"
-              @pointerenter="setHighlight('extensions', $event)"
-              @focus="setHighlight('extensions', $event)"
-              @click="runProfileExtension(ext)"
+              :content="ext.tip || ext.label"
+              :disabled="!ext.tip"
+              placement="left"
+              :show-after="300"
             >
-              <span v-if="ext.icon" class="user-menu__icon">
-                <el-icon :size="19"><component :is="ext.icon" /></el-icon>
-              </span>
-              <span class="user-menu__label">{{ ext.label }}</span>
-              <span v-if="ext.badge != null && ext.badge !== ''" class="user-menu__badge">{{ ext.badge }}</span>
-            </button>
+              <button
+                type="button"
+                class="user-menu__item"
+                role="menuitem"
+                :aria-label="ext.label"
+                @pointerenter="setHighlight('extensions', $event)"
+                @focus="setHighlight('extensions', $event)"
+                @click="runProfileExtension(ext)"
+              >
+                <span v-if="ext.icon" class="user-menu__icon">
+                  <el-icon :size="19"><component :is="ext.icon" /></el-icon>
+                </span>
+                <span class="user-menu__label">{{ ext.label }}</span>
+                <span v-if="badgeText(ext) != null" class="user-menu__badge" :class="badgeClass(ext)">{{ badgeText(ext) }}</span>
+              </button>
+            </el-tooltip>
             <slot name="user-menu-extra"></slot>
           </div>
         </template>
@@ -135,8 +143,8 @@
 </template>
 
 <script setup lang="ts">
-import { message, hasRouter, getRouter, useProfileMenuExtensions, type ProfileMenuExtension } from "@repo/core";
-import { computed, onBeforeUnmount, onMounted, reactive, ref, useSlots, type Component } from "vue";
+import { message, hasRouter, getRouter, useProfileMenuExtensions, resolveProfileBadge, type ProfileMenuExtension, type ProfileVisibilityContext } from "@repo/core";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useSlots, watch, type Component } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { User, Lock, RefreshRight, SwitchButton, CopyDocument, Check } from "@element-plus/icons-vue";
@@ -166,9 +174,38 @@ const { t } = useI18n();
 const toolbarConfig = computed(() => getConfig().other.toolbar);
 
 /** 个人入口快捷项：页面包安装时经 registerProfileMenuExtensions 登记，未登记时为空不渲染 */
-const profileExtensions = useProfileMenuExtensions();
+const registeredProfileExtensions = useProfileMenuExtensions();
 const slots = useSlots();
 const hasUserMenuExtra = computed(() => Boolean(slots["user-menu-extra"]));
+
+/** 权限可见性上下文：权限码取 userStore.perms 与 authStore.buttonList 并集，角色取 userStore.roles 与 authStore.roleList 并集 */
+const visibilityContext = computed<ProfileVisibilityContext>(() => ({
+  permissions: [...new Set([...(userStore.perms ?? []), ...(authStore.buttonList ?? [])])],
+  roles: [...new Set([...(userStore.roles ?? []), ...(authStore.roleList ?? [])])],
+  loggedIn: isLoggedIn.value,
+}));
+
+/** 按权限谓词过滤后的快捷项：谓词抛错时降级为隐藏，不冒泡到菜单渲染 */
+const profileExtensions = computed(() =>
+  registeredProfileExtensions.value.filter((ext) => {
+    if (!ext.visible) return true;
+    try {
+      return ext.visible(visibilityContext.value) !== false;
+    } catch {
+      return false;
+    }
+  }),
+);
+
+/** 角标求值并归一化显示值：空值不渲染，数字 0 显示为 0（仍是有效计数） */
+function badgeText(ext: ProfileMenuExtension): string | number | null {
+  return resolveProfileBadge(ext.badge);
+}
+
+/** 角标语义类名：neutral 灰底 / urgent 紧急 / warning 提醒 / ok 正常 */
+function badgeClass(ext: ProfileMenuExtension): string {
+  return `user-menu__badge--${ext.badgeTone ?? "neutral"}`;
+}
 
 /** 账户菜单显隐（点击打开，与设计稿的账户菜单一致） */
 const menuOpen = ref(false);
@@ -305,6 +342,56 @@ function highlightStyle(section: "account" | "extensions" | "actions"): Record<s
   };
 }
 
+/**
+ * 账户菜单键盘漫游：上下键在可见菜单项间移动，Home/End 跳首尾，Esc 收起并把焦点还给头像钮。
+ *
+ * <p>只处理当前浮层内的可聚焦菜单项（含插槽内容）；输入框内不劫持方向键。</p>
+ */
+async function handleMenuKeydown(event: KeyboardEvent): Promise<void> {
+  const target = event.target as HTMLElement | null;
+  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+  const root = (event.currentTarget as HTMLElement | null)?.closest(".user-menu") as HTMLElement | null;
+  if (!root) return;
+  const items = Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [role="menuitem"], [role="menuitemradio"], [tabindex="0"]',
+    ),
+  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+  if (!items.length) return;
+  const idx = items.indexOf(document.activeElement as HTMLElement);
+  if (event.key === "Escape") {
+    event.preventDefault();
+    menuOpen.value = false;
+    await nextTick();
+    document.querySelector<HTMLElement>(".user-avatar-ring")?.focus();
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const next =
+      event.key === "ArrowDown"
+        ? items[(idx + 1 + items.length) % items.length]
+        : items[(idx - 1 + items.length) % items.length];
+    next?.focus();
+    return;
+  }
+  if (event.key === "Home") {
+    event.preventDefault();
+    items[0]?.focus();
+  } else if (event.key === "End") {
+    event.preventDefault();
+    items[items.length - 1]?.focus();
+  }
+}
+
+/** 菜单打开后把焦点落到第一项（账户行），便于键盘直接漫游；无可聚焦项时不处理 */
+watch(menuOpen, async (open: boolean) => {
+  if (!open) return;
+  await nextTick();
+  const first = document.querySelector<HTMLElement>('.user-menu [role="menuitemradio"], .user-menu [role="menuitem"]');
+  first?.focus();
+});
+
 // 登录后的全局入口：拉一次饰品目录与我佩戴（开关关闭时内部直接早退，不发请求）
 onMounted(() => {
   void syncOrnaments();
@@ -438,7 +525,7 @@ function runProfileExtension(ext: ProfileMenuExtension): void {
   if (target.type === "tab") {
     void router.push({
       path: getConfig().route.personagePath || "/personage",
-      query: { tab: target.tabId },
+      query: { tab: target.tabId, ...(target.query ?? {}) },
     });
   } else {
     void router.push({ path: target.path, query: target.query ?? {} });
@@ -665,6 +752,25 @@ const handleCommand = (command: string | number) => {
   font-size: 11px;
   font-weight: 700;
   line-height: 1.4;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &--urgent {
+    background: var(--status-error-bg);
+    color: var(--status-error-text);
+  }
+
+  &--warning {
+    background: var(--sev-p2-bg);
+    color: var(--sev-p2-text);
+  }
+
+  &--ok {
+    background: var(--sev-p3-bg);
+    color: var(--sev-p3-text);
+  }
 }
 
 .user-menu__text {

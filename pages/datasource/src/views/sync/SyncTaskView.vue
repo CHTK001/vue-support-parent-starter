@@ -444,6 +444,7 @@
           <div v-for="(p, pi) in recentForSelected" :key="pi" class="v11-rr" :class="{ last: pi === recentForSelected.length - 1 }">
             <span class="mono">{{ shortTime(p.runTime) }}</span>
             <em class="v11-tag" :class="p.status === 'SUCCESS' ? 't-success' : 't-err'">{{ p.status === "SUCCESS" ? "成功" : "失败" }}</em>
+            <span class="rr-rw mono" :title="p.readCount == null && p.writeCount == null ? '本次执行未入库读/写行数' : `读 ${p.readCount ?? '—'} / 写 ${p.writeCount ?? '—'} 行`">读 {{ p.readCount ?? "—" }} / 写 {{ p.writeCount ?? "—" }}</span>
             <span class="rt mono">{{ formatCost(p.costMs) }}</span>
           </div>
           <div v-if="!recentForSelected.length" class="v11-empty-s">暂无执行记录</div>
@@ -2497,8 +2498,19 @@ const trendAxis = computed(() => {
   const sameDay = raw.every(l => l.slice(0, 5) === raw[0].slice(0, 5));
   return [...new Set(raw.map(l => (sameDay ? l.slice(6, 11) : l.slice(0, 5))))];
 });
-/** 最近 2 次执行（趋势降序前两条） */
-const recentForSelected = computed(() => [...trendPoints.value].reverse().slice(0, 2));
+/** 最近 2 次执行：以已加载跨任务日志为准补读/写行数，趋势点仅作时间与耗时骨架 */
+const recentForSelected = computed(() => {
+  const id = selectedTask.value?.id;
+  const byRunTime = new Map(recentRuns.value.filter(r => r.taskId === id).map(r => [r.runTime, r]));
+  return [...trendPoints.value].reverse().slice(0, 2).map(p => {
+    const hit = byRunTime.get(p.runTime);
+    return {
+      ...p,
+      readCount: hit?.readCount ?? null,
+      writeCount: hit?.writeCount ?? null,
+    };
+  });
+});
 
 /** 字段映射：任务上存的 JSON 数组（空 = 同名自动配对） */
 const parsedMapping = computed<SyncFieldMapping[]>(() => {
@@ -4523,7 +4535,7 @@ onUnmounted(() => {
 .v11-map > div.re span { color: var(--el-color-primary); }
 .v11-rr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 46px 46px;
+  grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr) 46px;
   align-items: center;
   gap: 8px;
   height: 21px;
@@ -4534,6 +4546,7 @@ onUnmounted(() => {
 }
 .v11-rr.last { border-bottom: 0; }
 .v11-rr .v11-tag { height: 16px; justify-self: start; }
+.v11-rr .rr-rw { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); }
 .v11-rr .rt { text-align: right; color: var(--text-tertiary); }
 .v11-todo { flex: none; padding: 0 12px 6px; }
 .v11-todo-hd { display: flex; align-items: center; justify-content: space-between; height: 30px; }

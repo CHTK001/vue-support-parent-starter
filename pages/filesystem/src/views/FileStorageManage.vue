@@ -37,6 +37,7 @@ import {
   Aim,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Box,
   CircleCheck,
   Clock,
@@ -937,6 +938,12 @@ const scanRequired = computed(() => filterActive.value || sortNeedsFullScan.valu
 const FILTER_SCAN_LIMIT = 1000;
 /** 本次列表是否为整目录扫描（状态栏据此隐藏分页并提示扫描口径） */
 const scanMode = ref(false);
+/** 当前整目录扫描实际加载上限（初始 FILTER_SCAN_LIMIT，用户点「继续加载下一批」后递增；路径或桶变化时在 loadObjects 里重置） */
+const scanLimit = ref(FILTER_SCAN_LIMIT);
+/** scanLimit 归属的「桶 + 路径」；与当前值不一致时重置，防止在甲目录放大的上限带到乙目录 */
+const scanLimitScope = ref("");
+/** 继续加载下一批进行中（防连点） */
+const scanLoadingMore = ref(false);
 
 /** 类型胶囊选项（模板按此渲染，顺序即展示顺序） */
 const TYPE_OPTIONS: ReadonlyArray<{ key: FilterTypeKey; label: string }> = [
@@ -1450,17 +1457,21 @@ function selectAllVisible(): void {
 
 /** 选中文件数 */
 const selectedCount = computed(() => selected.value.size);
+/** 选中文件夹数（批量条与检查器多选汇总用；与选中总大小同源，均按当前目录/当前列解析） */
+const selectedDirCount = computed(() =>
+  currentObjectsForSelection().filter((obj) => selected.value.has(obj.name) && obj.directory).length,
+);
 /** 选中文件总大小 */
 const selectedSize = computed(() => {
   let sum = 0;
-  for (const obj of objects.value) {
+  for (const obj of currentObjectsForSelection()) {
     if (selected.value.has(obj.name) && !obj.directory) sum += obj.size || 0;
   }
   return sum;
 });
-/** 当前选中的对象实体（按选中名从当前目录对象列表解析） */
+/** 当前选中的对象实体（分栏只取当前列，普通视图取当前目录；避免祖先列同名项被误计） */
 const selectedObjects = computed<StorageObject[]>(() =>
-  objects.value.filter((obj) => selected.value.has(obj.name)),
+  currentObjectsForSelection().filter((obj) => selected.value.has(obj.name)),
 );
 /** 是否可解压：恰好选中一个非目录的压缩包（与右键菜单的解压显隐条件保持一致） */
 const canUnzip = computed(() => {
@@ -1579,6 +1590,25 @@ function downloadInspector(): void {
   const obj = inspectorObject.value;
   if (!obj || obj.directory) return;
   void smartDownload([fullKey(obj.name)]);
+}
+
+/** 检查器：复制当前选中对象的完整路径（桶内相对键，单选才可用） */
+async function copyInspectorPath(): Promise<void> {
+  const obj = inspectorObject.value;
+  if (!obj) return;
+  const text = fullKey(obj.name);
+  const done = () => message.success("路径已复制");
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      done();
+      return;
+    } catch {
+      fallbackCopyToken(text, done);
+      return;
+    }
+  }
+  fallbackCopyToken(text, done);
 }
 
 /* ================== 左侧导航（目录树 + 快捷访问）/ 回收站 ================== */
@@ -1776,12 +1806,22 @@ async function ensureRecycleDir(): Promise<void> {
 /**
  * 将对象移入回收站（删除语义：先入回收站，可还原/彻底删除）
  *
+ * @param targets 待删除对象的完整键（普通视图与分栏共用同一通道；禁止再用名称拼当前目录键）
+ */
+async function moveToRecycleByKeys(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  await ensureRecycleDir();
+  await moveObjects(bucket.value, keys, RECYCLE_DIR);
+}
+
+/**
+ * 将对象移入回收站（兼容旧签名：targets 仍按当前目录解析，仅供当前目录单对象调用）
+ *
  * @param targets 待删除对象
  */
 async function moveToRecycle(targets: StorageObject[]): Promise<void> {
   if (!targets.length) return;
-  await ensureRecycleDir();
-  await moveObjects(bucket.value, targets.map((t) => fullKey(t.name)), RECYCLE_DIR);
+  await moveToRecycleByKeys(targets.map((t) => fullKey(t.name)));
 }
 
 /** 从回收站还原对象 */
@@ -1931,8 +1971,13 @@ async function loadObjects(): Promise<void> {
     //（列表 stat + 缩略图票据都只发生在当前页上）
     const scan = scanRequired.value;
     scanMode.value = scan;
+    const scope = `${bucket.value}\n${currentPath.value}`;
+    if (scanLimitScope.value !== scope) {
+      scanLimitScope.value = scope;
+      scanLimit.value = FILTER_SCAN_LIMIT;
+    }
     const paged = scan
-      ? await listAllObjects(currentPath.value, FILTER_SCAN_LIMIT)
+      ? await listAllObjects(currentPath.value, scanLimit.value)
       : await listObjectsPaged(bucket.value, currentPath.value, {
           limit: PAGE_SIZE,
           offset: (page.value - 1) * PAGE_SIZE,
@@ -2019,6 +2064,19 @@ async function loadObjects(): Promise<void> {
   }
 }
 
+/** 继续加载下一批整目录扫描数据（状态栏「继续加载下一批」入口） */
+async function loadMoreScan(): Promise<void> {
+  if (!scanMode.value || scanLoadingMore.value || loading.value) return;
+  if (listTotal.value <= scanLimit.value) return;
+  scanLoadingMore.value = true;
+  scanLimit.value += FILTER_SCAN_LIMIT;
+  try {
+    await loadObjects();
+  } finally {
+    scanLoadingMore.value = false;
+  }
+}
+
 /** 非分栏视图翻页：回源请求当前页（防连点，成功后回到列表顶部） */
 async function onPageChange(next: number): Promise<void> {
   if (pageBusy.value || next === page.value || next < 1) return;
@@ -2089,46 +2147,44 @@ function downloadSelected(): void {
 }
 
 /**
- * 批量操作前置存在性探测：逐项确认对象仍在存储里。
+ * 批量操作前置存在性探测（键级）：逐项确认完整键仍在存储里。
  *
- * <p>目录已被他人刷新/删除时，列表里可能留着失效项——先摘掉并如实提示，
- * 不让它们走完确认框才在 move/delete 时整批失败。单项探测失败（网络等）
- * 不摘除，留待真实操作报错。</p>
+ * <p>普通视图与分栏共用此入口：入参是 {@link selectedKeys} 的完整键，
+ * 不再按名称拼当前目录键，避免祖先列同名项误判。</p>
  *
- * @param targets 待操作的列表项
- * @return 仍存在的项；若全部失效返回空数组并已提示
+ * @param keys 待探测的完整键
+ * @return 仍存在的键；若全部失效返回空数组并已提示
  */
-async function filterExisting(targets: StorageObject[]): Promise<StorageObject[]> {
-  if (targets.length === 0) return targets;
+async function filterExistingKeys(keys: string[]): Promise<string[]> {
+  if (keys.length === 0) return keys;
   const checks = await Promise.all(
-    targets.map(async (o) => {
+    keys.map(async (k) => {
       try {
-        return await existObject(bucket.value, fullKey(o.name));
+        return await existObject(bucket.value, k);
       } catch {
-        return true; // 探测本身失败不冒充不存在，交给真实操作报错
+        return true;
       }
     }),
   );
-  const alive = targets.filter((_, i) => checks[i]);
+  const alive = keys.filter((_, i) => checks[i]);
   if (alive.length === 0) {
     message.warning("选中项在存储里已不存在，请刷新后重新选择");
-  } else if (alive.length < targets.length) {
-    message.warning(`${targets.length - alive.length} 项已不存在，已跳过`);
+  } else if (alive.length < keys.length) {
+    message.warning(`${keys.length - alive.length} 项已不存在，已跳过`);
   }
   return alive;
 }
 
-/** 删除选中对象（含目录） */
+/** 删除选中对象（含目录；普通视图与分栏共用完整键通道） */
 async function deleteSelected(): Promise<void> {
   if (selectedCount.value === 0) return;
-  const listed = objects.value.filter((o) => selected.value.has(o.name));
-  if (!listed.length) {
-    // 目录已被他人刷新/删除时，selected 里可能只剩失效名称；不能按 0 项继续确认。
+  const listedKeys = selectedKeys();
+  if (!listedKeys.length) {
     message.warning("选中项已不在当前目录，请重新选择");
     clearSelect();
     return;
   }
-  const targets = await filterExisting(listed);
+  const targets = await filterExistingKeys(listedKeys);
   if (!targets.length) {
     clearSelect();
     await Promise.all([loadObjects(), loadRecycle()]);
@@ -2138,10 +2194,10 @@ async function deleteSelected(): Promise<void> {
     await message.confirm(`确认将选中的 ${targets.length} 个对象移入回收站？`, "移入回收站");
   } catch { return; }
   try {
-    await moveToRecycle(targets);
+    await moveToRecycleByKeys(targets);
     message.success(`已移入回收站 ${targets.length} 个对象`);
     clearSelect();
-    await Promise.all([loadObjects(), loadRecycle()]);
+    await refreshAfterAction();
   } catch (e) { message.error((e as Error)?.message ?? "删除失败"); }
 }
 
@@ -2221,22 +2277,25 @@ const actionRunning = ref(false);
 /** 拖拽悬停的目标目录键（高亮用） */
 const dragOverDir = ref("");
 
-/** 当前选中对象的完整键列表（普通视图取当前目录；分栏视图中祖先列选中项也纳入） */
+/**
+ * 批量操作目标键：只取当前目录/当前列（selected 按名称存储，分栏祖先列同名项不得混入）。
+ *
+ * <p>普通视图取 {@link objects}（当前目录）；分栏只取最后一列缓存
+ * （{@code colObjects[currentPath]}），祖先列选中先由点击逻辑切到该列，
+ * 不在这里跨列猜测完整键。</p>
+ */
+function currentObjectsForSelection(): StorageObject[] {
+  if (viewMode.value === "columns") {
+    return colObjects.value[currentPath.value] ?? [];
+  }
+  return objects.value;
+}
+
+/** 当前可操作对象的完整键列表（当前目录/当前列） */
 function selectedKeys(): string[] {
-  const out: string[] = [];
-  const push = (key: string): void => {
-    if (!out.includes(key)) out.push(key);
-  };
-  for (const o of objects.value) {
-    if (selected.value.has(o.name)) push(fullKey(o.name));
-  }
-  if (out.length) return out;
-  for (const [path, list] of Object.entries(colObjects.value)) {
-    for (const o of list) {
-      if (selected.value.has(o.name)) push(joinKey(path, o.name));
-    }
-  }
-  return out;
+  return currentObjectsForSelection()
+    .filter((o) => selected.value.has(o.name))
+    .map((o) => joinKey(currentPath.value, o.name));
 }
 
 /** 名称输入弹窗（取消返回 null） */
@@ -2457,6 +2516,47 @@ function onCutSelected(): void {
   message.success(`已剪切 ${keys.length} 项，进入目标目录后粘贴`);
 }
 
+/** 目标目录下已存在的名称集合（粘贴重名预检用；分页累积，单次 limit 仍按 PAGE_SIZE） */
+async function listTargetNames(dir: string): Promise<Set<string>> {
+  const names = new Set<string>();
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  while (offset < total) {
+    const paged = await listObjectsPaged(bucket.value, dir, {
+      limit: PAGE_SIZE,
+      offset,
+    });
+    total = paged.total;
+    if (!paged.items.length) break;
+    for (const item of paged.items) names.add(item.name);
+    offset += paged.items.length;
+  }
+  return names;
+}
+
+/** 粘贴前重名预检：同名项默认跳过并明确提示，不静默覆盖/报错整批 */
+async function filterPasteKeys(keys: string[], dir: string): Promise<string[]> {
+  const alive = await filterExistingKeys(keys);
+  if (!alive.length) return alive;
+  const existing = await listTargetNames(dir);
+  const conflicts: string[] = [];
+  const kept: string[] = [];
+  for (const key of alive) {
+    const name = key.slice(key.lastIndexOf("/") + 1);
+    const sourceDir = key.includes("/") ? key.slice(0, key.lastIndexOf("/")) : "";
+    if (sourceDir === dir) {
+      kept.push(key);
+      continue;
+    }
+    if (existing.has(name)) conflicts.push(name);
+    else kept.push(key);
+  }
+  if (conflicts.length) {
+    message.warning(`目标目录已存在同名对象，已跳过 ${conflicts.length} 项：${conflicts.join("、")}`);
+  }
+  return kept;
+}
+
 /** 粘贴剪贴板对象到指定目录（缺省为当前目录） */
 async function onPaste(targetDir?: string): Promise<void> {
   const board = clipboard.value;
@@ -2467,13 +2567,18 @@ async function onPaste(targetDir?: string): Promise<void> {
   const dir = targetDir ?? currentPath.value;
   actionRunning.value = true;
   try {
+    const keys = await filterPasteKeys(board.keys, dir);
+    if (!keys.length) {
+      message.warning("没有可粘贴的对象（源已失效或目标已存在同名项）");
+      return;
+    }
     if (board.mode === "copy") {
-      await copyObjects(bucket.value, board.keys, dir);
-      message.success("粘贴成功");
+      await copyObjects(bucket.value, keys, dir);
+      message.success(`粘贴成功（${keys.length} 项）`);
     } else {
-      await moveObjects(bucket.value, board.keys, dir);
-      message.success("移动成功");
-      clipboard.value = null;
+      await moveObjects(bucket.value, keys, dir);
+      message.success(`移动成功（${keys.length} 项）`);
+      if (keys.length === board.keys.length) clipboard.value = null;
     }
     await refreshAfterAction();
   } catch (e) {
@@ -3828,6 +3933,7 @@ function isTrailDir(colPath: string, item: StorageObject, colIndex: number): boo
  * @return 是否选中
  */
 function isColumnSelected(colIndex: number, item: StorageObject): boolean {
+  // 分栏选中只认当前列（最后一列）内同名项；祖先列同名项不再借显，避免批量条选中数与高亮不一致。
   return colIndex === segmentPaths.value.length - 1 && isSelected(item.name);
 }
 
@@ -5327,9 +5433,7 @@ function onFileKeydown(e: KeyboardEvent): void {
     return;
   }
   if (e.key === "Delete") {
-    // 分栏视图的选中项可能来自祖先列，而 deleteSelected 只按当前目录解析名称，
-    // 同名对象存在时可能删错；该视图暂不开放键盘批量删除，继续走右键菜单。
-    if (viewMode.value === "columns" || selectedCount.value === 0) return;
+    if (selectedCount.value === 0) return;
     e.preventDefault();
     void deleteSelected();
     return;
@@ -5413,17 +5517,17 @@ async function handleExist(row: StorageObject): Promise<void> {
 }
 
 async function handleDelete(row: StorageObject): Promise<void> {
-  // 多选模式：删除选中集中的所有文件（目录保留单独删除）
-  const targets = selected.value.size > 1 && selected.value.has(row.name)
-    ? [...selected.value].map((name) => ({ name } as StorageObject))
-    : [row];
-  const label = targets.length > 1 ? `确认将选中的 ${targets.length} 个对象移入回收站？` : `确认将「${row.name}」移入回收站？`;
+  // 多选模式（右键项已在选中集中且多于一项）：整批经完整键通道删除；
+  // 单项右键走该项完整键（分栏祖先列右键已先切到该列，currentPath 即其父目录）。
+  const useSelection = selected.value.size > 1 && selected.value.has(row.name);
+  const keys = useSelection ? selectedKeys() : [fullKey(row.name)];
+  const label = keys.length > 1 ? `确认将选中的 ${keys.length} 个对象移入回收站？` : `确认将「${row.name}」移入回收站？`;
   try { await message.confirm(label, "移入回收站"); } catch { return; }
   try {
-    await moveToRecycle(targets);
-    message.success(`已移入回收站 ${targets.length} 个对象`);
+    await moveToRecycleByKeys(keys);
+    message.success(`已移入回收站 ${keys.length} 个对象`);
     clearSelect();
-    await Promise.all([loadObjects(), loadRecycle()]);
+    await refreshAfterAction();
   } catch (e) { message.error((e as Error)?.message ?? "删除失败"); }
 }
 
@@ -5952,7 +6056,7 @@ onUnmounted(() => {
         </div>
       </aside>
 
-      <main class="fs-main" :class="{ 'fs-main--selected': selectedCount > 0 && viewMode !== 'columns' }">
+      <main class="fs-main" :class="{ 'fs-main--selected': selectedCount > 0 }">
         <!-- 路径栏：后退 / 刷新 / 面包屑 -->
         <div class="fs-pathbar">
           <button
@@ -5964,6 +6068,26 @@ onUnmounted(() => {
             @click="goBack"
           >
             <el-icon :size="16"><ArrowLeft /></el-icon>
+          </button>
+          <button
+            type="button"
+            class="fs-icon-btn"
+            title="前进"
+            aria-label="前进"
+            :disabled="!canGoForward"
+            @click="goForward"
+          >
+            <el-icon :size="16"><ArrowRight /></el-icon>
+          </button>
+          <button
+            type="button"
+            class="fs-icon-btn"
+            title="上级目录"
+            aria-label="上级目录"
+            :disabled="!currentPath"
+            @click="goUp"
+          >
+            <el-icon :size="16"><ArrowUp /></el-icon>
           </button>
           <button
             type="button"
@@ -6017,6 +6141,12 @@ onUnmounted(() => {
           <!-- 上传/链接管理：原在搜索工具栏那一行，该行按需求整行删除后并入路径栏尾部，
                保证上传入口不丢（那一整块曾被误删过一次，openUpload 一度成为孤儿）。
                选中项的数量与批量动作统一放在下方批量操作条，避免两处重复。 -->
+          <button type="button" class="fs-tb-btn" title="新建文件夹（在当前目录）" aria-label="新建文件夹" :disabled="nav !== 'all' || actionRunning" @click="() => void onCreateDir()">
+            <el-icon :size="15"><FolderAdd /></el-icon>新建文件夹
+          </button>
+          <button type="button" class="fs-tb-btn" title="新建文件（在当前目录）" aria-label="新建文件" :disabled="nav !== 'all' || actionRunning" @click="() => void onCreateFile()">
+            <el-icon :size="15"><Document /></el-icon>新建文件
+          </button>
           <button type="button" class="fs-tb-btn" title="上传" :disabled="nav !== 'all'" @click="openUpload">
             <el-icon :size="15"><Upload /></el-icon>上传
           </button>
@@ -6035,13 +6165,14 @@ onUnmounted(() => {
         <!-- 选中态批量操作条：把原先只存在于右键菜单的批量能力显式化；
              取消选择后整条消失，不占用日常浏览空间。 -->
         <div
-          v-if="nav === 'all' && selectedCount > 0 && viewMode !== 'columns'"
+          v-if="nav === 'all' && selectedCount > 0"
           class="fs-batchbar"
           role="toolbar"
           aria-label="批量操作"
         >
           <span class="fs-batchbar__count">
             已选 <b>{{ selectedCount }}</b> 项
+            <template v-if="selectedDirCount > 0">· {{ selectedDirCount }} 个文件夹</template>
             <template v-if="selectedSize > 0">· {{ formatSize(selectedSize) }}</template>
           </span>
           <div class="fs-batchbar__actions">
@@ -6466,6 +6597,14 @@ onUnmounted(() => {
                 <button
                   type="button"
                   class="fs-insp__btn"
+                  title="复制路径"
+                  aria-label="复制路径"
+                  data-act="copyPath"
+                  @click="copyInspectorPath"
+                ><el-icon :size="15"><CopyDocument /></el-icon></button>
+                <button
+                  type="button"
+                  class="fs-insp__btn"
                   title="取消选择"
                   aria-label="取消选择"
                   data-act="clear"
@@ -6477,8 +6616,8 @@ onUnmounted(() => {
             <template v-else-if="selectedCount > 1">
               <div class="fs-insp__multi">
                 <b>已选 {{ selectedCount }} 项</b>
-                <span>共 {{ formatSize(selectedSize) }}</span>
-                <small>选中单项可查看缩略图与详细属性</small>
+                <span>共 {{ formatSize(selectedSize) }}<template v-if="selectedDirCount > 0"> · {{ selectedDirCount }} 个文件夹</template></span>
+                <small>下载 / 复制 / 剪切 / 压缩 / 移入回收站与批量条同口径</small>
               </div>
               <div class="fs-insp__acts">
                 <button
@@ -6489,6 +6628,42 @@ onUnmounted(() => {
                   data-act="download"
                   @click="downloadSelected"
                 ><el-icon :size="15"><Download /></el-icon></button>
+                <button
+                  type="button"
+                  class="fs-insp__btn"
+                  title="复制"
+                  aria-label="复制"
+                  data-act="copy"
+                  :disabled="actionRunning"
+                  @click="onCopySelected"
+                ><el-icon :size="15"><CopyDocument /></el-icon></button>
+                <button
+                  type="button"
+                  class="fs-insp__btn"
+                  title="剪切"
+                  aria-label="剪切"
+                  data-act="cut"
+                  :disabled="actionRunning"
+                  @click="onCutSelected"
+                ><el-icon :size="15"><Scissor /></el-icon></button>
+                <button
+                  type="button"
+                  class="fs-insp__btn"
+                  title="压缩"
+                  aria-label="压缩"
+                  data-act="zip"
+                  :disabled="actionRunning"
+                  @click="onZipSelected"
+                ><el-icon :size="15"><Box /></el-icon></button>
+                <button
+                  type="button"
+                  class="fs-insp__btn fs-insp__btn--danger"
+                  title="移入回收站"
+                  aria-label="移入回收站"
+                  data-act="delete"
+                  :disabled="actionRunning"
+                  @click="deleteSelected"
+                ><el-icon :size="15"><Delete /></el-icon></button>
                 <button
                   type="button"
                   class="fs-insp__btn"
@@ -6517,9 +6692,15 @@ onUnmounted(() => {
             <template v-else>{{ listTotal > 0 ? listTotal : sortedObjects.length }} 个项</template>
             <template v-if="selectedCount > 0">（已选 {{ selectedCount }} 项）</template>
           </span>
-          <!-- 整目录扫描有上限：超出部分没参与筛选/排序，必须写出来 -->
-          <span v-if="scanMode && listTotal > FILTER_SCAN_LIMIT" class="fs-statusbar__scan">
-            仅加载前 {{ FILTER_SCAN_LIMIT }} 项（筛选/排序基于此范围）
+          <!-- 整目录扫描有上限：超出部分没参与筛选/排序，必须写出来，并允许继续加载下一批 -->
+          <span v-if="scanMode && listTotal > scanLimit" class="fs-statusbar__scan">
+            已加载 {{ objects.length }} / {{ listTotal }} 项（筛选/排序基于此范围）
+            <button
+              type="button"
+              class="fs-statusbar__scan-btn"
+              :disabled="scanLoadingMore || loading"
+              @click="loadMoreScan"
+            >{{ scanLoadingMore ? "加载中…" : "继续加载下一批" }}</button>
           </span>
           <!-- 过滤态是整目录扫描，没有「当前页」可言，分页器一并隐藏 -->
           <div v-if="nav === 'all' && !scanMode && viewMode !== 'columns' && listTotal > PAGE_SIZE" class="fs-statusbar__pages">
@@ -8085,6 +8266,21 @@ onUnmounted(() => {
   border-color: var(--el-color-primary-light-3);
   background: var(--el-color-primary-light-3);
   color: var(--text-inverse);
+}
+
+.fs-insp__btn--danger {
+  color: var(--el-color-danger);
+}
+
+.fs-insp__btn--danger:hover:not(:disabled) {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+  color: var(--el-color-danger);
+}
+
+.fs-insp__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .fs-insp__multi {
@@ -10254,6 +10450,20 @@ onUnmounted(() => {
   height: 40px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--el-border-color-extra-light, var(--el-border-color-lighter));
+  overflow-x: auto;
+}
+
+/* 面包屑在路径栏内横向滚动，窄屏下不把右侧按钮挤出视口 */
+@media (max-width: 640px) {
+  .fs-pathbar {
+    flex-wrap: nowrap;
+  }
+
+  .fs-pathbar .fs-crumbs {
+    flex: 1 1 auto;
+    min-width: 120px;
+    overflow-x: auto;
+  }
 }
 
 .fs-icon-btn {
@@ -10569,15 +10779,39 @@ onUnmounted(() => {
   color: var(--el-text-color-secondary);
 }
 
-/* 整目录扫描上限提示（过滤态 + 目录条数超过 FILTER_SCAN_LIMIT 时出现） */
+/* 整目录扫描上限提示（过滤态 + 目录条数超过当前扫描上限时出现，可继续加载下一批） */
 .fs-statusbar__scan {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 1px 8px;
   border-radius: var(--el-radius-full, 9999px);
   background: var(--el-color-warning-light-9);
   color: var(--el-color-warning);
   font-size: 11px;
   white-space: nowrap;
+}
+
+.fs-statusbar__scan-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--el-color-primary);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fs-statusbar__scan-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.fs-statusbar__scan-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* 分页器：非分栏视图多页时显示（分栏视图自行截断，不重复分页） */

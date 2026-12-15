@@ -108,6 +108,10 @@ let quickSearchTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** 当前页数据：仅用于本页在线/禁用等即时指标，不做跨页推断 */
 const pageRows = ref<Record<string, unknown>[]>([]);
+/** 列表首载/失败状态：失败不得显示 0 冒充真实空数据 */
+const usersBootstrapped = ref(false);
+const usersLoadError = ref("");
+const usersLoadedAt = ref(0);
 
 /** 本页用户第三方绑定：userId -> 绑定列表（类型列展示 + 管理员解绑入口） */
 const bindingMap = ref<Map<number, ThirdBinding[]>>(new Map());
@@ -126,14 +130,25 @@ function hasThirdBinding(row: Record<string, unknown>): boolean {
 }
 
 async function loadUsers({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
-  const res = await pageForUser({
-    page,
-    pageSize,
-    sysUserName: quickKeyword.value.trim() || (params.sysUserName as string) || undefined,
-    sysUserPhone: (params.sysUserPhone as string) || undefined,
-    sysUserStatus: params.sysUserStatus === "" ? undefined : (params.sysUserStatus as number),
-    sysDeptId: params.sysDeptId === "" ? undefined : (params.sysDeptId as number),
-  });
+  let res;
+  try {
+    res = await pageForUser({
+      page,
+      pageSize,
+      sysUserName: quickKeyword.value.trim() || (params.sysUserName as string) || undefined,
+      sysUserPhone: (params.sysUserPhone as string) || undefined,
+      sysUserStatus: params.sysUserStatus === "" ? undefined : (params.sysUserStatus as number),
+      sysDeptId: params.sysDeptId === "" ? undefined : (params.sysDeptId as number),
+    });
+  } catch (e) {
+    usersLoadError.value = e instanceof Error && e.message ? e.message : "用户列表加载失败，请稍后重试";
+    usersBootstrapped.value = true;
+    if (!pageRows.value.length) total.value = 0;
+    throw e;
+  }
+  usersLoadError.value = "";
+  usersBootstrapped.value = true;
+  usersLoadedAt.value = Date.now();
   const rows = (res?.data?.data ?? []) as Record<string, unknown>[];
   // 记录 id -> 完整行，供 el-dropdown 命令回调可靠取行（避免命令处理器闭包捕获到 el-table 的空占位行）
   rows.forEach((r) => {
@@ -325,21 +340,29 @@ function isSelf(user: SysUser): boolean {
   return user.sysUserUsername === userStore.loginName || user.sysUserUsername === userStore.username;
 }
 
-/** ReTable 批量删除 handler：删除选中行（自动跳过当前登录账号）；失败抛错以保留选择模式 */
+/** ReTable 批量删除 handler：预先排除当前账号与内置账号；失败抛错以保留选择模式 */
 async function handleBatchDeleteRows(rows: Record<string, unknown>[]): Promise<void> {
   const selfId = String(authStore.loginUser?.userId ?? "");
-  const picked = rows
-    .map((r) => (r as unknown as SysUser).sysUserId)
+  const pickedUsers = rows.map((r) => r as unknown as SysUser);
+  const picked = pickedUsers
+    .map((u) => u.sysUserId)
     .filter((v): v is number => v != null);
-  const selfHit = picked.some((id) => String(id) === selfId);
-  const ids = picked.filter((id) => String(id) !== selfId);
+  const skippedSelf = pickedUsers.filter((u) => u.sysUserId != null && String(u.sysUserId) === selfId);
+  const skippedSystem = pickedUsers.filter((u) => isInSystem(u) && !(u.sysUserId != null && String(u.sysUserId) === selfId));
+  const skippedIds = new Set([...skippedSelf, ...skippedSystem].map((u) => u.sysUserId).filter((v): v is number => v != null));
+  const ids = picked.filter((id) => !skippedIds.has(id));
   if (!ids.length) {
-    message.warning(selfHit ? "不允许删除当前登录账号" : "请选择要删除的用户");
+    message.warning(skippedSelf.length ? "不允许删除当前登录账号" : skippedSystem.length ? "所选账号均为内置账号，不可删除" : "请选择要删除的用户");
     throw new Error("no-valid-delete-target");
   }
+  if (skippedIds.size) {
+    const skippedNames = [...skippedSelf, ...skippedSystem]
+      .map((u) => u.sysUserUsername || String(u.sysUserId))
+      .join("、");
+    message.warning(`将跳过不可删除账号：${skippedNames}`);
+  }
   await deleteUsers(ids);
-  message.success(`已删除 ${ids.length} 个用户`);
-  if (selfHit) message.warning("已自动跳过当前登录账号");
+  message.success(`已删除 ${ids.length} 个用户${skippedIds.size ? `，跳过 ${skippedIds.size} 个不可删除账号` : ""}`);
 }
 
 /**
@@ -552,16 +575,28 @@ async function handleDownloadTemplate() {
   }
 }
 
-/** 导出当前筛选结果 */
+/** 导出当前筛选结果（与列表加载同一份有效条件：快捷词优先于筛选面板账号） */
 async function handleExport() {
   exporting.value = true;
   try {
     const blob = await exportUsers({
-      sysUserName: query.value.sysUserName,
+      sysUserName: quickKeyword.value.trim() || query.value.sysUserName,
       sysUserPhone: query.value.sysUserPhone,
       sysUserStatus: query.value.sysUserStatus,
       sysDeptId: query.value.sysDeptId,
     });
+    const text = await blob.slice(0, 512).text().catch(() => "");
+    const looksLikeErrorEnvelope = /^\s*\{[\s\S]*"(?:code|success|msg|message)"\s*:/.test(text) && !blob.type.includes("spreadsheet");
+    if (looksLikeErrorEnvelope) {
+      let reason = "导出接口返回错误，请稍后重试";
+      try {
+        const parsed = JSON.parse(text) as { msg?: string; message?: string };
+        reason = parsed.msg || parsed.message || reason;
+      } catch {
+        /* 保持默认可读原因 */
+      }
+      throw new Error(reason);
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -1154,29 +1189,40 @@ onUnmounted(() => {
           <ReButton v-admin type="primary" icon="Plus" @click="handleAdd">添加用户</ReButton>
         </div>
 
-        <!-- 指标条：数值全部来自本次分页结果，不做跨页推断 -->
+        <div v-if="quickKeyword.trim()" class="user-active-filter" role="status">
+          快捷搜索“{{ quickKeyword.trim() }}”正在生效，列表与导出均按该条件查询。
+          <ReButton plain size="small" @click="clearQuickSearch">清除快捷搜索</ReButton>
+        </div>
+        <div v-if="usersLoadError" class="user-load-error" role="alert">
+          用户列表加载失败：{{ usersLoadError }}
+          <span v-if="usersLoadedAt">（最后成功 {{ new Date(usersLoadedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }}）</span>
+          <ReButton type="primary" plain icon="Refresh" @click="() => tableRef?.reload()">重试</ReButton>
+        </div>
+
+        <!-- 指标条：数值全部来自本次分页结果，不做跨页推断；加载失败时不显示 0 冒充真实值 -->
         <div class="user-metrics">
           <div class="user-metric">
             <span class="user-metric__label">用户总数</span>
-            <strong class="user-metric__value">{{ total }}</strong>
-            <span class="user-metric__hint">{{ scopeLabel }}</span>
+            <strong class="user-metric__value">{{ usersLoadError && !usersLoadedAt ? "不可用" : total }}</strong>
+            <span class="user-metric__hint">{{ usersLoadError ? "统计不可用" : scopeLabel }}</span>
           </div>
           <div class="user-metric">
             <span class="user-metric__label">本页在线</span>
-            <strong class="user-metric__value is-online">{{ onlineCount }}</strong>
-            <span class="user-metric__hint">共 {{ pageRows.length }} 条</span>
+            <strong class="user-metric__value is-online">{{ usersLoadError && !usersLoadedAt ? "不可用" : onlineCount }}</strong>
+            <span class="user-metric__hint">{{ usersLoadError ? "统计不可用" : `共 ${pageRows.length} 条` }}</span>
           </div>
           <div class="user-metric">
             <span class="user-metric__label">本页禁用</span>
-            <strong class="user-metric__value is-disabled">{{ disabledCount }}</strong>
-            <span class="user-metric__hint">需复核账号</span>
+            <strong class="user-metric__value is-disabled">{{ usersLoadError && !usersLoadedAt ? "不可用" : disabledCount }}</strong>
+            <span class="user-metric__hint">{{ usersLoadError ? "统计不可用" : "需复核账号" }}</span>
           </div>
           <div class="user-metric">
             <span class="user-metric__label">本页 2FA</span>
             <strong class="user-metric__value">
-              {{ totpCount }}<span class="user-metric__unit">/ {{ pageRows.length }}</span>
+              <template v-if="usersLoadError && !usersLoadedAt">不可用</template>
+              <template v-else>{{ totpCount }}<span class="user-metric__unit">/ {{ pageRows.length }}</span></template>
             </strong>
-            <span class="user-metric__hint">已开启双因子</span>
+            <span class="user-metric__hint">{{ usersLoadError ? "统计不可用" : "已开启双因子" }}</span>
           </div>
         </div>
 
@@ -1983,6 +2029,24 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 500;
   line-height: 1;
+}
+.user-active-filter,
+.user-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.user-load-error {
+  background: var(--sev-p2-bg);
+  color: var(--sev-p2-text);
 }
 /* ===== 指标条（当前页真实数据） ===== */
 .user-metrics {

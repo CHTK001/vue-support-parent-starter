@@ -42,7 +42,7 @@ import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem, ReAlert } from "@repo/ui/re-kit";
 import { loader } from "@repo/ui/re-loader";
-import ReTime, { formatDuration } from "@repo/ui/re-time";
+import ReTime, { formatDuration, relativeTime } from "@repo/ui/re-time";
 import { costMs, http, unwrapResult } from "@repo/utils";
 import { getConfig } from "@repo/config";
 // 左栏右键菜单：同包内组件，采集台/监控台都能用（不能 import 宿主应用的东西）
@@ -154,6 +154,7 @@ const SYSTEM_MANAGER_ROUTE = "/db-manager";
 
 const list = ref<DataSourceInfo[]>([]);
 const loading = ref(false);
+const listLoadError = ref("");
 const relationshipListReady = ref(false);
 const types = ref<string[]>([]);
 
@@ -1152,8 +1153,26 @@ const load = async (options?: { silent?: boolean }) => {
     syncSelection(list.value);
     restoreSelectionFromUrl();
     relationshipListReady.value = true;
+    listLoadError.value = "";
   } catch (e) {
-    if (seq === listLoadRequestSeq && !datasourceViewDisposed) message.error(`加载失败: ${String((e as Error)?.message ?? e)}`);
+    if (seq === listLoadRequestSeq && !datasourceViewDisposed) {
+      const err = e as { message?: string; msg?: string; code?: string; status?: number; response?: { status?: number; data?: { msg?: string; message?: string } } };
+      const status = err?.status ?? err?.response?.status;
+      const bodyMsg = err?.response?.data?.msg ?? err?.response?.data?.message;
+      const rawMsg = bodyMsg || err?.msg || err?.message || "";
+      const msg = /^[A-Za-z]*Error$/.test(rawMsg.trim()) ? "" : rawMsg.trim();
+      listLoadError.value = msg
+        ? (status && !msg.includes(String(status)) ? `${msg}（HTTP ${status}）` : msg)
+        : status === 502 || status === 503 || status === 504
+          ? `服务暂时不可用（HTTP ${status}），请确认对应后端服务已启动`
+          : status
+            ? `请求失败（HTTP ${status}）`
+            : err?.code === "ERR_NETWORK"
+              ? "网络连接失败，请确认对应后端服务已启动"
+              : err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT" || err?.code === "ERR_TIMEOUT"
+                ? "请求超时，请稍后重试"
+                : "数据源列表加载失败，请稍后重试";
+    }
   } finally {
     if (!silent && seq === listLoadRequestSeq && !datasourceViewDisposed) loading.value = false;
   }
@@ -2210,6 +2229,12 @@ const latencyBadgeOf = (item: DataSourceInfo): string | null => {
   return `${item.connectLatencyMs}ms`;
 };
 
+/** 左栏卡片最近测试相对时间：无时间不显示，有则补「· 3 分钟前」帮助判断陈旧度 */
+const lastTestRelativeOf = (item: DataSourceInfo): string => {
+  if (!item.lastTestTime) return "";
+  return relativeTime(item.lastTestTime);
+};
+
 /** 徽标悬浮提示：连接/会话延迟 + 最近测试时间（数据均由后端测试时回写） */
 const latencyTitleOf = (item: DataSourceInfo): string => {
   const parts: string[] = [];
@@ -2936,6 +2961,15 @@ const latencyLegendText = computed<string>(() => {
   return typeof v === "number" ? `${v}ms` : "-";
 });
 
+/** 最近测试是否已过期：超过 24 小时仍显示「在线」会误导，详情头改为琥珀色提示。 */
+const lastTestStale = computed<boolean>(() => {
+  const raw = current.value?.lastTestTime;
+  if (!raw) return false;
+  const ts = Date.parse(raw.replace(" ", "T"));
+  return Number.isFinite(ts) && Date.now() - ts > 24 * 60 * 60 * 1000;
+});
+const lastTestStaleText = computed<string>(() => (lastTestStale.value ? "数据可能已过期，请重新测试" : ""));
+
 /** 地址展示：host(:port)；缺省时回落占位符 */
 const formatAddress = (item: DataSourceInfo): string => {
   if (isSystemSource(item)) {
@@ -3416,7 +3450,7 @@ onMounted(load);
                       <span v-if="item.topFlag === 1" class="ds-item__pin" title="已置顶">顶</span>
                       <span v-if="item.sharedCollect === 1" class="ds-item__pin ds-item__pin--shared" title="已共享给采集平台">采</span>
                     </span>
-                    <span class="ds-item__addr mono">{{ formatAddress(item) }}</span>
+                    <span class="ds-item__addr mono">{{ formatAddress(item) }}<span v-if="lastTestRelativeOf(item)" class="ds-item__last-test"> · {{ lastTestRelativeOf(item) }}</span></span>
                   </span>
                   <span
                     v-if="latencyBadgeOf(item)"
@@ -3559,7 +3593,7 @@ onMounted(load);
               <span><i class="ds-relations__legend-dot ds-relations__legend-dot--source" />{{ relationshipSources.length }} 个连接</span>
               <span><i class="ds-relations__legend-dot ds-relations__legend-dot--federation" />{{ relationshipFederations.length }} 个联邦</span>
               <span><i class="ds-relations__legend-line" />{{ relationshipLinks.length }} 条成员关系</span>
-              <ReButton icon="Connection" :show-text="true" size="small" @click="openMergeDialog">创建联邦</ReButton>
+              <ReButton icon="Connection" :show-text="true" size="small" :disabled="!!listLoadError || loading" :tip="listLoadError ? '数据源列表未加载成功，请先重试加载' : undefined" @click="openMergeDialog">创建联邦</ReButton>
               <ReButton v-if="runtimeHubAvailable" icon="Operation" :show-text="true" size="small" @click="openRuntimeHub">运行时管理</ReButton>
             </div>
           </div>
@@ -3585,10 +3619,15 @@ onMounted(load);
               @ready="onRelationshipReady"
               @node-click="onRelationshipNodeClick"
             />
-            <div v-if="!relationshipFederations.length" class="ds-relations__empty">
+            <div v-if="listLoadError" class="ds-relations__empty" role="alert">
+              <ReIcon name="WarningFilled" :size="18" />
+              <span>数据源列表加载失败：{{ listLoadError }}</span>
+              <button type="button" class="ds-text-action" @click="load()">重新加载列表</button>
+            </div>
+            <div v-else-if="!relationshipFederations.length" class="ds-relations__empty">
               <ReIcon name="Connection" :size="18" />
               <span>尚未配置 Calcite 联邦关系</span>
-              <button type="button" class="ds-text-action" @click="openMergeDialog">创建联邦关系</button>
+              <button type="button" class="ds-text-action" :disabled="loading" @click="openMergeDialog">创建联邦关系</button>
             </div>
 
           </div>
@@ -3603,8 +3642,8 @@ onMounted(load);
               <span class="ds-detail__badge" :class="detailBadgeClass">
                 <span class="ds-detail__badge-dot" />{{ detailBadgeText }}
               </span>
-              <span v-if="!isSystemSource(current) && current.lastTestTime" class="ds-detail__last-test mono" :title="`最近测试 ${current.lastTestTime}${current.connectLatencyMs != null ? ` · 连接 ${current.connectLatencyMs}ms` : ''}`">
-                最近测试 <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" /><template v-if="current.connectLatencyMs != null"> · {{ connectLatencyText }}</template>
+              <span v-if="!isSystemSource(current) && current.lastTestTime" class="ds-detail__last-test mono" :class="{ 'is-stale': lastTestStale }" :title="lastTestStale ? `最近测试 ${current.lastTestTime}，已超过 24 小时，请重新测试` : `最近测试 ${current.lastTestTime}${current.connectLatencyMs != null ? ` · 连接 ${current.connectLatencyMs}ms` : ''}`">
+                最近测试 <ReTime :value="current.lastTestTime" format="YYYY-MM-DD HH:mm:ss" :relative="true" /><template v-if="current.connectLatencyMs != null"> · {{ connectLatencyText }}</template><span v-if="lastTestStale" class="ds-detail__stale">（{{ lastTestStaleText }}）</span>
               </span>
               <span v-else-if="!isSystemSource(current)" class="ds-detail__last-test">未测试</span>
             </template>
@@ -4993,6 +5032,10 @@ onMounted(load);
   font-size: 11px;
   color: var(--text-tertiary, #6b7280);
 }
+.ds-item__last-test {
+  color: var(--text-tertiary);
+  font-size: 10px;
+}
 /* 右侧在线状态点：名称过长时先压缩名字，状态点永远可见 */
 .ds-item__dot {
   flex: none;
@@ -5804,6 +5847,12 @@ onMounted(load);
   color: var(--text-tertiary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+.ds-detail__last-test.is-stale {
+  color: var(--status-warning, var(--el-color-warning));
+}
+.ds-detail__stale {
+  color: var(--status-warning, var(--el-color-warning));
 }
 
 /* ---------------- 概览：统计卡 + 双栏面板 ---------------- */

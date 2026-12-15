@@ -6,6 +6,7 @@
  * 的固定顺序排布；都可单独省略，也支持 {@code items} 追加自定义项与左右插槽。</p>
  */
 import ReIcon from "../ReIcon";
+import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
 import type { ReLayoutStatusItem } from "./types";
 
 const emit = defineEmits<{
@@ -13,6 +14,10 @@ const emit = defineEmits<{
 }>();
 
 defineOptions({ name: "ReLayoutStatusBar", inheritAttrs: false });
+
+function isStroke(name?: string): boolean {
+  return !!name && STROKE_ICON_NAMES.has(name);
+}
 
 const props = withDefaults(
   defineProps<{
@@ -54,12 +59,14 @@ const props = withDefaults(
     <div class="re-layout-status__group re-layout-status__group--right">
       <slot name="right">
         <button v-if="workspace" type="button" class="re-layout-status__item" @click="$emit('select', 'workspace', $event)">
-          <ReIcon name="FolderOpened" :size="12" class="re-layout-status__icon" />
+          <ReLayoutStrokeIcon v-if="isStroke('workspace')" name="workspace" :width="15" :height="12" class="re-layout-status__icon" />
+          <ReIcon v-else name="FolderOpened" :size="12" class="re-layout-status__icon" />
           <span class="re-layout-status__text">{{ workspace }}</span>
-          <ReIcon name="ArrowDown" :size="10" class="re-layout-status__caret" />
+          <ReLayoutStrokeIcon name="chevron-down" :width="8" :height="12" class="re-layout-status__caret" />
         </button>
         <button v-if="branch" type="button" class="re-layout-status__item" @click="$emit('select', 'branch', $event)">
-          <ReIcon name="Share" :size="12" class="re-layout-status__icon" />
+          <ReLayoutStrokeIcon v-if="isStroke('branch')" name="branch" :width="12" :height="15" class="re-layout-status__icon" />
+          <ReIcon v-else name="Share" :size="12" class="re-layout-status__icon" />
           <span class="re-layout-status__text">{{ branch }}</span>
           <span v-if="ahead" class="re-layout-status__sync">↑{{ ahead }}</span>
           <span v-if="behind" class="re-layout-status__sync is-behind">↓{{ behind }}</span>
@@ -70,7 +77,8 @@ const props = withDefaults(
         <button v-if="indent" type="button" class="re-layout-status__item" @click="$emit('select', 'indent', $event)"><span class="re-layout-status__text">{{ indent }}</span></button>
         <button v-if="language" type="button" class="re-layout-status__item" @click="$emit('select', 'language', $event)"><span class="re-layout-status__text">{{ language }}</span></button>
         <button v-for="item in items" :key="item.id" type="button" class="re-layout-status__item" :title="item.title" @click="$emit('select', item.id, $event)">
-          <ReIcon v-if="item.icon" :name="item.icon" :size="12" class="re-layout-status__icon" />
+          <ReLayoutStrokeIcon v-if="item.icon && isStroke(item.icon)" :name="item.icon" :width="12" :height="15" class="re-layout-status__icon" />
+          <ReIcon v-else-if="item.icon" :name="item.icon" :size="12" class="re-layout-status__icon" />
           <span class="re-layout-status__text">{{ item.label }}</span>
         </button>
       </slot>

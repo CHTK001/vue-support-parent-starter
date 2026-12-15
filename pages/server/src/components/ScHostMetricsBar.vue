@@ -299,8 +299,8 @@ const bars = computed(() => [
 
     <div class="hmb__spacer" />
 
-    <!-- 常驻指标：CPU / 内存 / 磁盘（hover 环形图，点击看历史） -->
-    <div class="hmb__metrics" :title="sourceText">
+    <!-- 常驻指标：CPU / 内存 / 磁盘（hover 环形图，点击看历史）；未选主机时不摆占位指标 -->
+    <div v-if="online !== null" class="hmb__metrics" :title="sourceText">
       <el-popover
         v-for="b in bars"
         :key="b.key"

@@ -59,7 +59,8 @@
         <template #search-title-extra>
           <span class="rec-title">过车记录</span>
           <span class="rec-meta">{{ total }} 条</span>
-          <ReButton icon="Download" size="small" :show-text="true" :disabled="!total" :loading="exporting" @click="exportCsv">导出 CSV</ReButton>
+          <span v-if="realtimeMode" class="rec-meta dvp-realtime" :data-mode="realtimeMode">{{ realtimeMode === 'socket' ? '实时' : '轮询' }}</span>
+          <ReButton icon="Download" size="small" :show-text="true" :disabled="!total" :loading="exporting" @click="exportCsv">{{ exporting && exportProgress ? `导出中 ${exportProgress} 条` : '导出 CSV' }}</ReButton>
           <ReButton icon="Plus" size="small" :show-text="true" @click="openRecordDialog">登记过车</ReButton>
           <ReButton icon="Refresh" size="small" :show-text="true" @click="openPullDialog">从设备拉取</ReButton>
         </template>
@@ -112,6 +113,8 @@
         <ReDatePicker v-model="pullRange" type="datetimerange" style="width: 100%" range-separator="至"
           start-placeholder="开始时间" end-placeholder="结束时间" value-format="YYYY-MM-DD HH:mm:ss" />
         <p class="dvp-pull__hint">按时间范围从设备侧拉取过车记录并写入时序库；设备离线或厂商接口不通时会提示失败原因。</p>
+        <p v-if="pullError" class="dvp-pull__error">{{ pullError }}</p>
+        <p v-else-if="pullResult" class="dvp-pull__ok">{{ pullResult }}</p>
       </div>
       <template #footer>
         <ReButton @click="pullVisible = false">取消</ReButton>
@@ -162,7 +165,8 @@
  * @author CH
  * @since 4.0.0.52
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Coin, Van } from '@element-plus/icons-vue'
 
@@ -174,6 +178,7 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfi
 
 import { deviceApi } from '../api/deviceApi'
 import { TIME_SHORTCUTS } from '../constants/timeShortcuts'
+import { useDeviceRealtime } from '../composables/useDeviceRealtime'
 import ReVehicleArchive from '../components/ReVehicleArchive.vue'
 import type { DeviceIndexItem } from '../types/device'
 import { ReOption } from '@repo/ui/re-kit'
@@ -188,6 +193,10 @@ const searchVisible = ref(true)
 const rows = ref<VehicleRow[]>([])
 const total = ref(0)
 const exporting = ref(false)
+const exportProgress = ref(0)
+const realtimeMode = ref<'socket' | 'polling' | ''>('')
+const pullResult = ref('')
+const pullError = ref('')
 const devices = ref<DeviceIndexItem[]>([])
 /** 筛选统计（总数/入场/出场/涉及车闸）：与分页列表同一套筛选条件，用户可感知；旧后端 404 时回退当前页口径并明示 */
 const passStats = ref<{ total: number; inCount: number; outCount: number; gateCount: number } | null>(null)
@@ -222,6 +231,55 @@ const searchModel = ref<Record<string, unknown>>({
   direction: '',
   range: null,
 })
+
+/* URL 同步：筛选写进地址栏，刷新/分享可还原（仅 history.replaceState，不触发重挂载） */
+const route = useRoute()
+function queryValue(name: string): string {
+  const raw = route.query[name]
+  const fromRoute = Array.isArray(raw) ? raw[0] : raw
+  if (typeof fromRoute === 'string' && fromRoute) return fromRoute
+  try {
+    const hash = window.location.hash || ''
+    const q = hash.indexOf('?')
+    return new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '').get(name) ?? ''
+  } catch {
+    return ''
+  }
+}
+searchModel.value.deviceId = queryValue('deviceId')
+searchModel.value.plateNo = queryValue('plateNo')
+searchModel.value.gateId = queryValue('gateId')
+searchModel.value.direction = queryValue('direction') || ''
+{
+  const start = queryValue('start')
+  const end = queryValue('end')
+  if (start && end) searchModel.value.range = [start, end]
+}
+function syncQuery(): void {
+  try {
+    const url = new URL(window.location.href)
+    const hash = url.hash || '#/'
+    const q = hash.indexOf('?')
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '')
+    const setOrDel = (key: string, value: string): void => {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    setOrDel('deviceId', String(searchModel.value.deviceId ?? ''))
+    setOrDel('plateNo', String(searchModel.value.plateNo ?? '').trim())
+    setOrDel('gateId', String(searchModel.value.gateId ?? '').trim())
+    setOrDel('direction', String(searchModel.value.direction ?? ''))
+    const range = searchModel.value.range as [string, string] | null
+    setOrDel('start', range?.[0] ?? '')
+    setOrDel('end', range?.[1] ?? '')
+    const qs = params.toString()
+    url.hash = `${hash.slice(0, q >= 0 ? q : hash.length)}${qs ? `?${qs}` : ''}`
+    window.history.replaceState(window.history.state, '', url.href)
+  } catch {
+    // URL 写失败不影响页面功能
+  }
+}
+watch(searchModel, () => syncQuery(), { deep: true })
 
 /** 归一后的筛选条件 */
 const filters = computed(() => ({
@@ -501,6 +559,8 @@ function exportStamp(d: Date): string {
 
 /** 打开拉取弹窗：设备默认取当前筛选，时间默认最近 24 小时 */
 function openPullDialog(): void {
+  pullError.value = ''
+  pullResult.value = ''
   pullDeviceId.value = String(filters.value.deviceId || '')
   const now = new Date()
   pullRange.value = [fmtDateTime(new Date(now.getTime() - 24 * 3600 * 1000)), fmtDateTime(now)]
@@ -518,13 +578,16 @@ async function confirmPull(): Promise<void> {
     return
   }
   pulling.value = true
+  pullError.value = ''
+  pullResult.value = ''
   try {
     const count = await deviceApi.pullVehiclePasses(pullDeviceId.value, pullRange.value[0], pullRange.value[1])
-    ElMessage.success(`拉取完成：新增 ${Number(count ?? 0)} 条过车记录`)
-    pullVisible.value = false
+    pullResult.value = `拉取完成：新增 ${Number(count ?? 0)} 条过车记录`
+    ElMessage.success(pullResult.value)
     reloadPasses()
   } catch (e: unknown) {
-    ElMessage.error('拉取失败：' + errText(e))
+    pullError.value = '拉取失败：' + errText(e)
+    ElMessage.error(pullError.value)
   } finally {
     pulling.value = false
   }
@@ -544,6 +607,7 @@ async function exportCsv(): Promise<void> {
     return
   }
   exporting.value = true
+  exportProgress.value = 0
   try {
     const header = ['过车时间', '车牌号', '设备', '车闸 ID', '方向', '车辆类型', '抓拍']
     const size = 500
@@ -567,6 +631,7 @@ async function exportCsv(): Promise<void> {
         ])
       }
       exported += list.length
+      exportProgress.value = exported
       // 少于整页说明已到末页；page 上限是防御，避免异常 total 导致死循环
       if (list.length < size || page >= 1000) break
       page += 1
@@ -584,8 +649,16 @@ async function exportCsv(): Promise<void> {
     ElMessage.error('导出失败：' + errText(e))
   } finally {
     exporting.value = false
+    exportProgress.value = 0
   }
 }
+
+/** 实时订阅：socket 优先，轮询兜底刷新当前页 */
+const realtime = useDeviceRealtime({
+  onRefresh: () => { reloadPasses(); void refreshPassStats() },
+  pollInterval: 30000,
+})
+watch(realtime.mode, (m) => { realtimeMode.value = m }, { immediate: true })
 
 /* ==================== 登记过车（人工补录） ==================== */
 const recordVisible = ref(false)
@@ -747,6 +820,9 @@ onMounted(() => {
   line-height: 1.6;
   color: var(--el-text-color-secondary);
 }
+.dvp-pull__error { margin: 8px 0 0; font-size: 12px; color: var(--el-color-danger); }
+.dvp-pull__ok { margin: 8px 0 0; font-size: 12px; color: var(--el-color-success); }
+.dvp-realtime { color: var(--el-color-success); }
 
 /* 抓拍图缩略图：点开大图预览，加载失败给占位 */
 .dvp-photo {

@@ -32,9 +32,9 @@ export interface ControlSession {
   sessionId: string;
   /** 连接数（浏览器端 peer 数） */
   peerCount: number;
-  /** 是否在录制桌面 */
+  /** 该会话是否已有连接端在采集 */
   capturing: boolean;
-  /** 会话级短时令牌（仅创建响应下发，列表为空） */
+  /** 会话级短时令牌（仅已鉴权创建响应下发一次，列表恒空；禁止写日志与截图） */
   sessionToken?: string | null;
 }
 
@@ -67,8 +67,8 @@ export interface ControlConfig {
   path: string;
   /** 完整 ws 地址 */
   wsUrl: string;
-  /** 全局信令令牌（仅管理员页面可见；会话连接优先用 sessionToken） */
-  token?: string;
+  /** 全局信令令牌是否已在服务端配置（原文不下发；连接只用会话级短时令牌） */
+  tokenPresent?: boolean;
   /** 采集帧率 */
   frameRate: number;
   /** 采集最大宽度 */
@@ -120,16 +120,27 @@ const SUCCESS_CODES = new Set(["0", "200", "00000"]);
  */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const resp = await fetch(`${GATEWAY_HTTP}${path}`, init);
-  if (!resp.ok) {
-    throw new Error(`${resp.status} ${resp.statusText}`);
+  // 先解析业务信封再判状态：后端业务错误（如 409 会话已存在）也带 {code,msg}，
+  // 直接抛 HTTP 状态码会把可执行的业务提示吞掉。
+  const text = await resp.text();
+  let body: ReturnResult<T> | T | null = null;
+  try {
+    body = (text ? JSON.parse(text) : null) as ReturnResult<T> | T | null;
+  } catch {
+    body = null;
   }
-  const body = (await resp.json()) as ReturnResult<T> | T;
   if (body && typeof body === "object" && "data" in (body as ReturnResult<T>)) {
     const result = body as ReturnResult<T>;
     if (result.code && !SUCCESS_CODES.has(result.code)) {
-      throw new Error(result.msg || `请求失败(${result.code})`);
+      throw new Error(`${resp.status} ${result.msg || `请求失败(${result.code})`}`);
+    }
+    if (!resp.ok) {
+      throw new Error(`${resp.status} ${result.msg || resp.statusText}`);
     }
     return result.data as T;
+  }
+  if (!resp.ok) {
+    throw new Error(`${resp.status} ${resp.statusText}`);
   }
   return body as T;
 }

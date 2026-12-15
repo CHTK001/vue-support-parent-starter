@@ -17,7 +17,7 @@
  */
 // 公开类型集中在 types.ts（宿主只依赖契约，不感知引擎私有类型）
 export type { CoordPoint, CoordType, MapDimension, MapEngine, MapLibreViewStyle, MarsGlobeMode, ReMap3DPin, ReMap3DLocation, ReMap3DExpose } from "./types";
-export { MAP_STYLES, MAP_PIN_TOKEN_MAP, buildGaodeStyle, buildGoogleStyle, buildTiandituStyle, rasterStyle } from "./mapStyles";
+export { MAP_STYLES, MAP_PIN_TOKEN_MAP, buildGaodeStyle, buildGoogleStyle, buildTiandituProxyStyle, buildTiandituStyle, rasterStyle } from "./mapStyles";
 export { toWgs84, fromWgs84, convertCoord, normalizeCoordType, wgs84ToGcj02, gcj02ToWgs84, wgs84ToBd09, bd09ToWgs84, gcj02ToBd09, bd09ToGcj02, wgs84ToWebMercator, webMercatorToWgs84 } from "./coord";
 import type { App, Plugin } from "vue";
 import ReMap3D from "./ReMap3D.vue";

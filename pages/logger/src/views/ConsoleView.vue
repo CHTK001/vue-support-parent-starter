@@ -490,10 +490,11 @@ onBeforeUnmount(() => {
         <ReButton size="small" plain :title="consoleDensity === 'compact' ? '切到舒适密度' : '切到紧凑密度'" @click="consoleDensity = consoleDensity === 'compact' ? 'comfortable' : 'compact'">{{ consoleDensity === 'compact' ? '舒适密度' : '紧凑密度' }}</ReButton>
       </div>
       <div class="toolbar-actions">
-        <span class="conn-state" :class="connected ? 'is-on' : 'is-off'">
+        <span class="conn-state" role="status" :aria-label="connected ? '实时接收中' : paused ? '已暂停，日志未接收' : '等待连接'" :class="connected ? 'is-on' : 'is-off'">
           <span class="conn-dot"></span>
           {{ connected ? "实时接收中" : paused ? "已暂停·漏收中" : "等待连接…" }}
         </span>
+        <span v-if="paused" class="conn-gap-hint" role="status">{{ hasGap ? "暂停期间有空窗，可补拉" : "暂停中，恢复后不含空窗内容" }}</span>
         <span v-if="errorAlert && newErrorCount > 0" class="err-alert-chip" title="暂停/上次查看以来新到达的 ERROR 条数，点任意日志行后清零">
           新错误 {{ newErrorCount > 99 ? "99+" : newErrorCount }}
         </span>

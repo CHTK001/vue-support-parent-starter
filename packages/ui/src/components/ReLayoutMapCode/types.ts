@@ -33,4 +33,6 @@ export interface ReLayoutMapLine {
 export interface ReLayoutHighlightProvider {
   /** 按语言切分整段文本（逐行分段） */
   tokenizeLines(texts: string[], language?: string): ReLayoutToken[][];
+  /** 异步切分（可选）：宿主用真高亮库（highlight.js 等）时走这条；结果回来前用同步结果兜底 */
+  tokenizeLinesAsync?(texts: string[], language?: string): Promise<ReLayoutToken[][]>;
 }

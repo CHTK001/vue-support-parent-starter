@@ -21,6 +21,9 @@ registerProfileMenuExtensions({
   label: "上下班打卡",
   icon: Clock,
   order: 20,
+  source: "attendance",
+  tip: "打开个人中心打卡页签",
+  visible: (ctx) => ctx.loggedIn,
   target: { type: "tab", tabId: "attendance" },
 });
 registerProfileTabExtensions({
@@ -28,6 +31,8 @@ registerProfileTabExtensions({
   label: "打卡",
   icon: Clock,
   order: 20,
+  source: "attendance",
+  visible: (ctx) => ctx.loggedIn,
   loader: () => import("./views/AttMine.vue"),
 });
 

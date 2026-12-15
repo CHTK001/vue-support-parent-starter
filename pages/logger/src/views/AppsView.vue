@@ -179,7 +179,12 @@ onBeforeUnmount(() => {
       :description="`应用实例加载失败：${loadError}`"
       retry-text="重试"
       @retry="load"
-    />
+    >
+      <template #action>
+        <ReButton size="small" plain :aria-expanded="guideOpen" @click="guideOpen = !guideOpen">接入指南</ReButton>
+        <ReButton size="small" plain :loading="loading" @click="load">刷新</ReButton>
+      </template>
+    </ReErrorState>
     <!-- 空态接入指引：尚无任何应用上报时，给出 SDK 引入与 ingest 上报示例，引导接入；
          有数据时可通过工具条「接入指南」手动打开，内容与空态共用同一组件 -->
     <IngestGuide v-else-if="(!loading && rows.length === 0) || guideOpen" class="apps-guide" />

@@ -12,6 +12,7 @@ import {
   type MerchantDTO, type MerchantVO,
 } from "../api/paymentApi";
 import { MERCHANT_STATUS_TAG, displayName, fmtTime } from "./payCommon";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 interface SellerExtra { location?: string; businessHours?: string; qualification?: string }
 function extraOf(remark: string | null | undefined): SellerExtra {
@@ -19,6 +20,8 @@ function extraOf(remark: string | null | undefined): SellerExtra {
 }
 
 const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "" });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原同一组条件
+useSearchUrlSync(searchModel);
 /** 状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATUS_OPTIONS = [
   { label: "全部", value: "" },

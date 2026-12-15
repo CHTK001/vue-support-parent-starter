@@ -174,17 +174,30 @@
           -->
           <ReAlert v-if="assistantMetadata?.finishReason === 'error'" :title="t('chat.turn.apiError')" type="error" :closable="false">
             <div>{{ safeErrorDetail }}</div>
-            <div v-if="errorKind === 'no-client'" class="mt-1 text-xs opacity-80">
-              {{ t('chat.turn.errorModelUnavailable') }}
+            <div class="mt-1 text-xs opacity-80">
+              {{ t(errorHintKey) }}
             </div>
             <div v-if="isLast" class="mt-2 flex items-center gap-2">
               <ReButton v-if="errorKind === 'no-client'" size="small" type="primary" plain
                 :disabled="streamingState.isStreaming" @click="emit('switchModel')">
                 {{ t('chat.turn.errorSwitchModel') }}
               </ReButton>
+              <template v-else-if="errorKind === 'rate-limited' || errorKind === 'balance'">
+                <ReButton size="small" type="primary" plain :loading="retrying"
+                  :disabled="retrying || streamingState.isStreaming" @click="handleRetry">
+                  {{ retrying ? t('chat.turn.retryPending') : t('chat.turn.errorRetryLater') }}
+                </ReButton>
+                <ReButton size="small" plain :disabled="streamingState.isStreaming" @click="emit('switchModel')">
+                  {{ t('chat.turn.errorSwitchModelHint') }}
+                </ReButton>
+              </template>
+              <ReButton v-else-if="errorKind === 'auth'" size="small" type="primary" plain
+                :disabled="streamingState.isStreaming" @click="openModelManage">
+                {{ t('chat.turn.errorOpenModelManage') }}
+              </ReButton>
               <ReButton v-else size="small" type="primary" plain :loading="retrying"
                 :disabled="retrying || streamingState.isStreaming" @click="handleRetry">
-                {{ retrying ? t('chat.turn.retryPending') : t('chat.turn.retryReply') }}
+                {{ retrying ? t('chat.turn.retryPending') : (errorKind === 'network' ? t('chat.turn.errorRetryLater') : t('chat.turn.retryReply')) }}
               </ReButton>
               <ReButton size="small" text @click="copyErrorDetail">
                 {{ t('chat.turn.errorCopyDetail') }}
@@ -320,6 +333,7 @@
 import { computed, ref, watch, nextTick, inject, onMounted } from "vue";
 import { ElAlert, ElIcon, ElImageViewer, ElButton } from "element-plus";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
 import { InsightsTwotone, MenuBookOutlined, CodeOutlined } from "@vicons/material";
 import { Alert16Regular, BrainCircuit20Regular, Wrench24Filled, ChevronDown12Regular, GlobeShield20Regular } from "@vicons/fluent";
 // 计划已决终态图标走 Element Plus，与卡片按钮同源（vicons/fluent 无 CircleCheck20Regular）
@@ -350,7 +364,16 @@ import ReButton from '@repo/ui/re-button';
 
 const { toast } = usePopup();
 const { t } = useI18n();
+const router = useRouter();
 const authStore = useAuthStore();
+
+/**
+ * 鉴权类失败的下一步：去模型管理核对该渠道密钥（路由名 Models，与 main.js 同源）。
+ * 跳转失败（如嵌入页无此路由）时静默吞，错误卡仍保留复制详情兜底。
+ */
+function openModelManage(): void {
+  void router.push({ name: 'Models' }).catch(() => { /* 无模型管理路由时不打断聊天 */ });
+}
 
 // 读取缓存（含 in-flight 去重）复用 message.api.ts 里 initial_load_turns 的同源共享缓存：
 // 会话切换时多个回合实例会连续读同一份 session 配置，共享的 Promise 保证一个页面生命周期
@@ -778,17 +801,37 @@ const assistantMetadata = computed<Record<string, any> | null>(() => {
 });
 
 /**
- * 错误详情分类：决定错误卡片给什么引导。
+ * 错误详情分类：决定错误卡片给什么引导（2026-12-15 补限流/鉴权/余额/网络分型）。
  *
  * <p>「No available ChatClient for model: ...」（渠道侧没有可用客户端）是确定性
  * 失败——渠道/模型配置问题不因重试而改变，盲目点重试大概率再失败一次，
  * 卡片上就多给一句「建议更换模型」的说明，而不是把重试当成唯一出口。</p>
+ *
+ * <p>其余按原始详情（脱敏前原文，只读不渲染）分型：429/限流给「稍后重试 + 更换模型」，
+ * 401/403/鉴权给「去模型管理核密钥」，余额类给充值/换渠道提示，网络类给稍后重试。
+ * 判不准一律落 other（只给重试），不猜测、不伪造动作。</p>
  */
-const errorKind = computed<'no-client' | 'other'>(() => {
+type TurnErrorKind = 'no-client' | 'rate-limited' | 'auth' | 'balance' | 'network' | 'other';
+const errorKind = computed<TurnErrorKind>(() => {
   const detail = String(assistantMetadata.value?.errorDetail || '');
-  return /no available chatclient|no chatclient|chatclient.*not available|无可用.*(chatclient|客户端)/i.test(detail)
-    ? 'no-client'
-    : 'other';
+  if (/no available chatclient|no chatclient|chatclient.*not available|无可用.*(chatclient|客户端)/i.test(detail)) return 'no-client';
+  if (/\b429\b|rate.?limit|too many requests|限流|请求过于频繁/i.test(detail)) return 'rate-limited';
+  if (/\b401\b|\b403\b|unauthorized|forbidden|invalid (api )?key|鉴权|未授权|密钥.*(失效|无效|过期)/i.test(detail)) return 'auth';
+  if (/insufficient (balance|credit|quota)|余额不足|额度不足|quota exceeded|balance.*(insufficient|low)/i.test(detail)) return 'balance';
+  if (/failed to fetch|network error|connection (refused|reset|timeout)|ECONNREFUSED|connect timed out|网络.*(失败|不通|不可达)/i.test(detail)) return 'network';
+  return 'other';
+});
+
+/** 分型提示文案键：no-client 继续沿用原句，其余按类型给可执行下一步；other 给通用兜底句 */
+const errorHintKey = computed<string>(() => {
+  switch (errorKind.value) {
+    case 'no-client': return 'chat.turn.errorModelUnavailable';
+    case 'rate-limited': return 'chat.turn.errorRateLimited';
+    case 'auth': return 'chat.turn.errorAuthFailed';
+    case 'balance': return 'chat.turn.errorBalanceInsufficient';
+    case 'network': return 'chat.turn.errorNetworkFailed';
+    default: return 'chat.turn.errorUnknownHint';
+  }
 });
 
 /**

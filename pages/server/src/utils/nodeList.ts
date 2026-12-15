@@ -218,7 +218,9 @@ export function formatListenText(node: ServerNodeView | null | undefined): strin
  * 协议下拉选项。
  *
  * <p>SPI 动态发现的协议加「（SPI）」后缀，与既有列表展示保持一致，
- * 避免同一个协议在筛选框和表格里长得不一样。</p>
+ * 避免同一个协议在筛选框和表格里长得不一样。选项末尾拼接默认端口 / 需后端 / 默认引擎
+ * 提示，与新建抽屉同一拼装口径（`ScServerFormDrawer.protocolOptions`），
+ * 两个下拉看到同一协议时文案一致。</p>
  *
  * @param protocols 协议元数据
  * @return 下拉选项
@@ -231,10 +233,17 @@ export function buildProtocolOptions(
   }
   return protocols
     .filter(p => !!p?.alias)
-    .map(p => ({
-      label: `${p.alias}${p.spi ? "（SPI）" : ""} - ${p.desc ?? ""}`,
-      value: p.alias,
-    }));
+    .map(p => {
+      const hints = [
+        ...(p.defaultPort ? [`默认端口 ${p.defaultPort}`] : []),
+        ...(p.requiresBackend ? ["需填后端地址"] : []),
+        ...(p.defaultEngine ? [`引擎 ${p.defaultEngine}`] : []),
+      ];
+      return {
+        label: `${p.alias}${p.spi ? "（SPI）" : ""} - ${p.desc ?? ""}${hints.length ? ` · ${hints.join(" · ")}` : ""}`,
+        value: p.alias,
+      };
+    });
 }
 
 /**

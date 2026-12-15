@@ -88,12 +88,151 @@ function normalize(line: string | ReLayoutCodeLine): ReLayoutCodeLine {
 const rows = computed(() => props.lines.map(normalize));
 
 /** 每行最终分段：宿主 segments 优先，否则走高亮提供者（块注释跨行状态由提供者负责） */
+const asyncTokens = ref<ReLayoutToken[][] | null>(null);
+let asyncSeq = 0;
+
+watch(
+  () => [props.lines, props.language, props.highlighter] as const,
+  () => {
+    const provider = props.highlighter;
+    if (!provider?.tokenizeLinesAsync || !props.language) { asyncTokens.value = null; return; }
+    const texts = (props.lines ?? []).map((line) => (typeof line === "string" ? line : line.text));
+    const seq = ++asyncSeq;
+    provider.tokenizeLinesAsync([...texts], props.language).then((res) => {
+      if (seq === asyncSeq) asyncTokens.value = res;
+    }).catch(() => { if (seq === asyncSeq) asyncTokens.value = null; });
+  },
+  { deep: true, immediate: true },
+);
+
 const rowTokens = computed<ReLayoutToken[][]>(() => {
   const texts = rows.value.map((row) => row.text);
   const provider = props.highlighter ?? builtinHighlightProvider;
+  const asyncRes = asyncTokens.value && asyncTokens.value.length === texts.length ? asyncTokens.value : null;
+  if (asyncRes) return rows.value.map((row, index) => row.segments?.length ? row.segments : asyncRes[index]!);
   const auto = props.language ? provider.tokenizeLines(texts, props.language) : texts.map((text) => [[text || " ", "text"] as ReLayoutToken]);
   return rows.value.map((row, index) => row.segments?.length ? row.segments : auto[index]!);
 });
+
+/* ---------- 编辑区内查找（Ctrl/Cmd+F）与同词/括号高亮 ---------- */
+
+const findOpen = ref(false);
+const findQuery = ref("");
+const findMatchIndex = ref(-1);
+const findInputEl = ref<HTMLInputElement | null>(null);
+
+interface FindMatch { line: number; column: number; length: number }
+
+const findMatches = computed<FindMatch[]>(() => {
+  const q = findQuery.value;
+  if (!q) return [];
+  const out: FindMatch[] = [];
+  rows.value.forEach((row, li) => {
+    let from = 0;
+    for (;;) {
+      const at = row.text.indexOf(q, from);
+      if (at < 0) break;
+      out.push({ line: li + 1, column: at + 1, length: q.length });
+      from = at + Math.max(1, q.length);
+    }
+  });
+  return out;
+});
+
+const findStatusText = computed(() => {
+  if (!findQuery.value) return "";
+  if (!findMatches.value.length) return "无结果";
+  const idx = findMatchIndex.value >= 0 ? findMatchIndex.value + 1 : 1;
+  return `${idx}/${findMatches.value.length}`;
+});
+
+function goFindMatch(delta: number): void {
+  const list = findMatches.value;
+  if (!list.length) return;
+  const next = ((findMatchIndex.value + delta) % list.length + list.length) % list.length;
+  findMatchIndex.value = next;
+  const m = list[next]!;
+  setCursor(m.line, m.column);
+}
+
+function openFind(): void {
+  findOpen.value = true;
+  const sel = selectionText();
+  if (sel && !findQuery.value) findQuery.value = sel;
+  nextTick(() => { findInputEl.value?.focus(); findInputEl.value?.select(); });
+}
+
+function closeFind(): void {
+  findOpen.value = false;
+}
+
+function selectionText(): string {
+  const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
+  if (sel.startLine === sel.endLine) return (rows.value[sel.startLine - 1]?.text ?? "").slice(sel.startColumn - 1, sel.endColumn - 1);
+  const first = (rows.value[sel.startLine - 1]?.text ?? "").slice(sel.startColumn - 1);
+  const last = (rows.value[sel.endLine - 1]?.text ?? "").slice(0, sel.endColumn - 1);
+  const mid = rows.value.slice(sel.startLine, sel.endLine - 1).map((r) => r.text);
+  return [first, ...mid, last].join("\n");
+}
+
+/** 光标处词（同词高亮）：标识符词元 */
+const wordAtCursor = computed(() => {
+  const text = rows.value[props.activeLine - 1]?.text ?? "";
+  const col0 = Math.max(0, props.activeColumn - 1);
+  const isWord = (c: string) => /[A-Za-z0-9_$]/.test(c);
+  if (col0 >= text.length || !isWord(text[col0] ?? "")) return "";
+  let s = col0; while (s > 0 && isWord(text[s - 1]!)) s -= 1;
+  let e = col0; while (e < text.length && isWord(text[e]!)) e += 1;
+  const w = text.slice(s, e);
+  return w.length >= 2 ? w : "";
+});
+
+/** 括号配对：光标在括号上或紧挨括号时算出配对落点 */
+const bracketPair = computed(() => {
+  const text = rows.value[props.activeLine - 1]?.text ?? "";
+  const col0 = props.activeColumn - 1;
+  const opens: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
+  const closes: Record<string, string> = { ")": "(", "]": "[", "}": "{" };
+  const pick = (idx: number) => {
+    const ch = text[idx] ?? "";
+    if (opens[ch]) return { at: idx, open: ch, close: opens[ch]! };
+    if (closes[ch]) return { at: idx, open: closes[ch]!, close: ch };
+    return null;
+  };
+  const hit = pick(col0) ?? pick(col0 - 1);
+  if (!hit) return null;
+  const isOpen = opens[hit.open] === hit.close && text[hit.at] === hit.open;
+  let depth = 0;
+  if (isOpen) {
+    for (let i = hit.at; i < text.length; i += 1) {
+      const c = text[i]!;
+      if (c === hit.open) depth += 1;
+      else if (c === hit.close) { depth -= 1; if (depth === 0) return { from: hit.at + 1, to: i + 1 }; }
+    }
+  } else {
+    for (let i = hit.at; i >= 0; i -= 1) {
+      const c = text[i]!;
+      if (c === hit.close) depth += 1;
+      else if (c === hit.open) { depth -= 1; if (depth === 0) return { from: i + 1, to: hit.at + 1 }; }
+    }
+  }
+  return null;
+});
+
+/** 某行内的命中区间列表（查找 + 同词 + 括号），供字符级底纹 */
+function rangesInLine(line: number): { start: number; end: number; kind: string }[] {
+  const out: { start: number; end: number; kind: string }[] = [];
+  const text = rows.value[line - 1]?.text ?? "";
+  for (const m of findMatches.value) if (m.line === line) out.push({ start: m.column, end: m.column + m.length, kind: "find" });
+  const w = wordAtCursor.value;
+  if (w && !findQuery.value) {
+    let from = 0;
+    for (;;) { const at = text.indexOf(w, from); if (at < 0) break; out.push({ start: at + 1, end: at + 1 + w.length, kind: "word" }); from = at + w.length; }
+  }
+  const bp = bracketPair.value;
+  if (bp && line === props.activeLine) out.push({ start: bp.from, end: bp.to, kind: "bracket" });
+  return out;
+}
 
 /* ---------- 光标与选区 ---------- */
 
@@ -147,6 +286,17 @@ function onLineClick(event: MouseEvent, index: number): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
+    event.preventDefault();
+    openFind();
+    return;
+  }
+  if (event.key === "Escape" && findOpen.value) {
+    event.preventDefault();
+    closeFind();
+    scrollEl.value?.focus();
+    return;
+  }
   const pos = { line: props.activeLine, column: props.activeColumn };
   const extend = event.shiftKey;
   if (event.key === "ArrowDown") {
@@ -431,10 +581,33 @@ function segmentClass(semantic: string): string {
 function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
   return token[1];
 }
+
+/** token 在行内的起始列（1 基）：逐个累加前序 token 长度 */
+function tokenStart(lineIndex: number, tokenIndex: number): number {
+  const tokens = rowTokens.value[lineIndex] ?? [];
+  let col = 1;
+  for (let i = 0; i < tokenIndex; i += 1) col += (tokens[i]?.[0] ?? "").length;
+  return col;
+}
+
+/** 字符级底纹：全局列命中查找/同词/括号区间时给对应类 */
+function charRangeClass(line: number, column: number): string {
+  for (const r of rangesInLine(line)) {
+    if (column >= r.start && column < r.end) return `is-${r.kind}`;
+  }
+  return "";
+}
 </script>
 
 <template>
   <div class="re-layout-map" :class="{ 'is-editable': editable, 'is-focused': focused }">
+    <div v-if="findOpen" class="re-layout-map__find" @keydown.stop>
+      <input ref="findInputEl" v-model="findQuery" class="re-layout-map__find-input" type="text" placeholder="查找" aria-label="在编辑区内查找" @input="findMatchIndex = -1" @keydown.enter.prevent="goFindMatch(event.shiftKey ? -1 : 1)" @keydown.escape.prevent="closeFind" />
+      <span class="re-layout-map__find-status" aria-live="polite">{{ findStatusText }}</span>
+      <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="上一个匹配" @click="goFindMatch(-1)">↑</button>
+      <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="下一个匹配" @click="goFindMatch(1)">↓</button>
+      <button type="button" class="re-layout-map__find-btn" aria-label="关闭查找" @click="closeFind">×</button>
+    </div>
     <div
       ref="scrollEl"
       class="re-layout-map__scroll"
@@ -474,9 +647,9 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
               <span
                 v-for="(ch, charIndex) in text.split('')"
                 :key="charIndex"
-                :class="segmentClass(tokenKind([text, kind]))"
+                :class="[segmentClass(kind), charRangeClass(index + 1, tokenStart(index, tokenIndex) + charIndex + 1)]"
                 :data-char="ch"
-                :data-offset="charIndex + 1"
+                :data-offset="tokenStart(index, tokenIndex) + charIndex + 1"
                 class="re-layout-map__char"
               >{{ ch }}</span>
             </template>
@@ -544,6 +717,7 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
 
 <style scoped>
 .re-layout-map {
+  position: relative;
   display: flex;
   height: 100%;
   min-height: 0;
@@ -645,6 +819,88 @@ function tokenKind(token: ReLayoutToken): ReLayoutTokenKind {
 
 .re-layout-map__char {
   display: inline-block;
+}
+
+.re-layout-map__char.is-find {
+  background: var(--ws-search-match, color-mix(in srgb, var(--ws-accent, var(--brand-500)) 18%, transparent));
+  border-radius: 2px;
+}
+
+.re-layout-map__char.is-word {
+  background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 12%, transparent);
+  border-radius: 2px;
+}
+
+.re-layout-map__char.is-bracket {
+  background: color-mix(in srgb, var(--ws-accent, var(--brand-500)) 22%, transparent);
+  border-radius: 2px;
+}
+
+.re-layout-map__find {
+  position: absolute;
+  top: 8px;
+  right: 64px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  background: var(--ws-popup, var(--bg-container));
+  border: 1px solid var(--ws-separator, var(--border-default));
+  border-radius: 6px;
+  box-shadow: var(--shadow-overlay, 0 6px 18px rgba(0, 0, 0, 0.14));
+}
+
+.re-layout-map__find-input {
+  width: 160px;
+  height: 22px;
+  padding: 0 6px;
+  color: var(--ws-text, var(--text-primary));
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.re-layout-map__find-input::placeholder {
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-weight: 400;
+}
+
+.re-layout-map__find-status {
+  min-width: 44px;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.re-layout-map__find-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font: inherit;
+  font-size: 13px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.re-layout-map__find-btn:hover:not(:disabled) {
+  background: var(--ws-hover, var(--bg-hover));
+  color: var(--ws-text, var(--text-primary));
+}
+
+.re-layout-map__find-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .re-layout-map__text .is-keyword {

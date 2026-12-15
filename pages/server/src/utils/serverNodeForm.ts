@@ -46,6 +46,12 @@ export interface ValidationResult {
   ok: boolean;
   /** 不通过时的可展示文案 */
   message?: string;
+  /**
+   * 首个错误字段键（表单控件 id 尾段）：基础字段为 name/protocol/port/host，
+   * 协议配置字段为 config 键名（如 backendHost/unitId，原样）。
+   * 抽屉据此聚焦并滚动到该字段；缺省（过滤器类错误）不聚焦。
+   */
+  field?: string;
 }
 
 /**
@@ -61,41 +67,59 @@ export function validateServerNodeForm(
   facts: ServerNodeFormFacts,
   existingNames?: string[],
 ): ValidationResult {
+  const fail = (message: string, field?: string): ValidationResult => ({ ok: false, message, field });
   const name = String(form.name ?? '').trim();
   if (!name) {
-    return { ok: false, message: '请填写服务名称' };
+    return fail('请填写服务名称', 'name');
   }
   if (!form.protocol) {
-    return { ok: false, message: '请选择协议类型' };
+    return fail('请选择协议类型', 'protocol');
   }
   // 用 == null 判断：port=0 是合法值但 !port===true，不能用 ! 判空
   if (form.port == null) {
-    return { ok: false, message: '请填写监听端口' };
+    return fail('请填写监听端口', 'port');
   }
   if (form.port < 1 || form.port > 65535) {
-    return { ok: false, message: '端口必须在 1-65535 范围内' };
+    return fail('端口必须在 1-65535 范围内', 'port');
+  }
+  const hostText = String(form.host ?? '').trim();
+  if (!hostText) {
+    return fail('请填写监听地址', 'host');
+  }
+  if (!isValidListenHost(hostText)) {
+    return fail('监听地址不合法，请填 IP 或主机名（如 0.0.0.0、127.0.0.1、localhost）', 'host');
   }
   if (facts.requiresBackend) {
     const host = form.config?.backendHost;
     const port = form.config?.backendPort;
-    if (!isFilled(host) || !isFilled(port)) {
-      return { ok: false, message: '代理类服务必须填写后端地址与后端端口' };
+    if (!isFilled(host)) {
+      return fail('代理类服务必须填写后端地址', 'backendHost');
+    }
+    if (!isFilled(port)) {
+      return fail('代理类服务必须填写后端端口', 'backendPort');
+    }
+    if (!isValidListenHost(String(host).trim())) {
+      return fail('后端地址不合法，请填 IP 或主机名', 'backendHost');
+    }
+    const backendPort = Number(port);
+    if (!Number.isInteger(backendPort) || backendPort < 1 || backendPort > 65535) {
+      return fail('后端端口必须为 1-65535 的整数', 'backendPort');
     }
   }
   const protocol = String(facts.protocol ?? form.protocol ?? '').trim().toLowerCase();
   if (protocol === 'com') {
     if (!isFilled(form.config?.device)) {
-      return { ok: false, message: '本机串口服务必须填写串口设备（如 COM3）' };
+      return fail('本机串口服务必须填写串口设备（如 COM3）', 'device');
     }
     const baudRate = form.config?.baudRate;
     if (isFilled(baudRate) && (!Number.isFinite(Number(baudRate)) || Number(baudRate) <= 0)) {
-      return { ok: false, message: '波特率必须为正数' };
+      return fail('波特率必须为正数', 'baudRate');
     }
   }
   if (protocol === 'com-proxy') {
     const timeout = form.config?.agentTimeoutMs;
     if (isFilled(timeout) && (!Number.isFinite(Number(timeout)) || Number(timeout) <= 0)) {
-      return { ok: false, message: 'Agent 心跳超时必须为正数（毫秒）' };
+      return fail('Agent 心跳超时必须为正数（毫秒）', 'agentTimeoutMs');
     }
   }
   if (['modbus', 'modbus-tcp', 'modbus-udp'].includes(protocol)) {
@@ -103,7 +127,7 @@ export function validateServerNodeForm(
     if (isFilled(unitId)) {
       const value = Number(unitId);
       if (!Number.isInteger(value) || value < 0 || value > 255) {
-        return { ok: false, message: 'Modbus 从站地址必须为 0-255 的整数' };
+        return fail('Modbus 从站地址必须为 0-255 的整数', 'unitId');
       }
     }
     if (protocol !== 'modbus-udp') {
@@ -111,22 +135,22 @@ export function validateServerNodeForm(
       if (isFilled(poolSize)) {
         const value = Number(poolSize);
         if (!Number.isInteger(value) || value < 1) {
-          return { ok: false, message: 'Modbus 连接线程数必须为不小于 1 的整数' };
+          return fail('Modbus 连接线程数必须为不小于 1 的整数', 'poolSize');
         }
       }
     }
   }
   const names = form.filters.map(f => f.name);
   if (new Set(names).size !== names.length) {
-    return { ok: false, message: '过滤器名称存在重复，请调整后再保存' };
+    return fail('过滤器名称存在重复，请调整后再保存');
   }
   const emptyType = form.filters.find(f => !String(f.type ?? '').trim());
   if (emptyType) {
-    return { ok: false, message: `插件 ${emptyType.name} 缺少类型，请重新添加` };
+    return fail(`插件 ${emptyType.name} 缺少类型，请重新添加`);
   }
   // 名称重复校验：传入 existingNames 时同名即拦
   if (existingNames?.length && existingNames.includes(name)) {
-    return { ok: false, message: `服务名称「${name}」已存在，请换一个` };
+    return fail(`服务名称「${name}」已存在，请换一个`, 'name');
   }
   return { ok: true };
 }
@@ -169,4 +193,43 @@ function isFilled(value: unknown): boolean {
   }
   const text = String(value).trim();
   return text.length > 0;
+}
+
+/**
+ * 监听/后端地址语法校验：必须是单个 IP 或主机名，不接受 URL、端口后缀或空白。
+ * 放行：0.0.0.0 / :: / [::1] / IPv4 / localhost / _a-b.example / 局域网主机名。
+ */
+export function isValidListenHost(raw: string): boolean {
+  const host = raw.trim();
+  if (!host) return false;
+  if (host === '::' || host === '[::]') return true;
+  const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+  if (bare.includes('::')) {
+    // IPv6（含 ::1 这类压缩写法）：只做字符与结构粗检，不做完整 inet_pton，
+    // 完整合法性由后端 bind 时裁决，这里只拦明显的 URL/空格/端口后缀误填。
+    return /^[0-9a-fA-F:]+$/.test(bare) && !bare.endsWith(':') && !bare.startsWith(':::');
+  }
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) {
+    return bare.split('.').every(part => {
+      const n = Number(part);
+      return Number.isInteger(n) && n >= 0 && n <= 255;
+    });
+  }
+  return /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/.test(bare);
+}
+
+/** 敏感配置键判定：命中后详情掩码、表单用密码布局 */
+export function isSensitiveConfigKey(key: string): boolean {
+  const k = key.toLowerCase();
+  return k.includes('password') || k.includes('passwd') || k.includes('secret')
+    || k === 'token' || k.endsWith('token') || k.includes('apikey') || k.includes('api_key')
+    || k.includes('credential') || k.includes('privatekey') || k.includes('accesskey')
+    || k.includes('pwd');
+}
+
+/** 敏感值掩码：保留前后各 2 位，中间星号；过短全星 */
+export function maskSensitiveValue(value: string): string {
+  const v = String(value ?? '');
+  if (v.length <= 4) return '****';
+  return `${v.slice(0, 2)}${'*'.repeat(Math.min(8, v.length - 4))}${v.slice(-2)}`;
 }

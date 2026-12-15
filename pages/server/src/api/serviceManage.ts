@@ -200,6 +200,76 @@ export interface ServerHotUpdateResult {
   message: string;
 }
 
+/** 节点预检结果（dry-run，不落库不启服；对齐后端 ServerNodePrecheckVO） */
+export interface ServerNodePrecheck {
+  ok: boolean;
+  issues: Array<{
+    level: 'ERROR' | 'WARNING';
+    field: string;
+    message: string;
+    conflictNodeId?: number | null;
+    conflictNodeName?: string;
+  }>;
+  resolvedHost: string;
+  resolvedPort: number | null;
+}
+
+/** 批量结果单条（对齐后端 ServerNodeBatchResultVO.Item） */
+export interface ServerNodeBatchItem {
+  id: number;
+  name: string;
+  ok: boolean;
+  message: string;
+}
+
+/** 批量结果汇总（对齐后端 ServerNodeBatchResultVO） */
+export interface ServerNodeBatchResult {
+  requested: number;
+  succeeded: number;
+  failed: number;
+  items: ServerNodeBatchItem[];
+}
+
+/** 节点模板（对齐后端 ServerNodeTemplateVO.Template；request 只回填表单不落库） */
+export interface ServerNodeTemplate {
+  id: string;
+  name: string;
+  description: string;
+  request: ServerNodeRequest;
+}
+
+/** 节点导出包（对齐后端 ServerNodeTemplateVO.ExportBundle；敏感值已掩码） */
+export interface ServerNodeExportBundle {
+  version: number;
+  exportedAt?: string;
+  nodes: ServerNodeRequest[];
+}
+
+/** 节点导入请求（对齐后端 ServerNodeTemplateVO.ImportRequest） */
+export interface ServerNodeImportRequest {
+  version?: number;
+  nodes: ServerNodeRequest[];
+  /** 同名策略：skip 跳过 / rename 自动改名 */
+  onConflict?: 'skip' | 'rename';
+  /** 允许透传扩展字段（与 ServerNodeRequest 同口径，供 http data 的 Record 约束通过） */
+  [key: string]: unknown;
+}
+
+/** 节点导入结果（对齐后端 ServerNodeTemplateVO.ImportResult） */
+export interface ServerNodeImportResult {
+  requested: number;
+  created: number;
+  skipped: number;
+  failed: number;
+  items: Array<{
+    name: string;
+    finalName: string;
+    outcome: 'created' | 'skipped' | 'failed';
+    message: string;
+  }>;
+  nodes: ServerNodeView[];
+}
+
 // ===== 节点 CRUD =====
 export const listServerNodes = () =>
   http().get(B).then(r => unwrapResult<ServerNodeView[]>(r));
@@ -345,6 +415,55 @@ export const updateServerNode = (id: number, d: ServerNodeRequest) =>
 /** 热更新：过滤器链就地替换，仅监听参数变更时才重启 */
 export const hotUpdateServerNode = (id: number, d: ServerNodeRequest) =>
   http().post(`${B}/${id}/hot-update`).data(d).then(r => unwrapResult<ServerHotUpdateResult>(r));
+
+/** 节点预检（dry-run）：校验名称/协议/地址/端口/后端与过滤器并探活监听端口，不落库不启服；excludeId 为编辑场景排除自身，新建传 null */
+export const precheckServerNode = (d: ServerNodeRequest, excludeId?: number | null) =>
+  http()
+    .post(`${B}/precheck${excludeId != null ? `?excludeId=${excludeId}` : ''}`)
+    .data(d)
+    .then(r => unwrapResult<ServerNodePrecheck>(r));
+
+/** 批量结果解包：部分失败时后端以 error 信封承载汇总，unwrapResult 会抛错并把汇总挂在 error.data 上；前端在此还原成结果对象，避免整批被误判失败 */
+function unwrapBatchResult<T>(promise: Promise<unknown>): Promise<T> {
+  return promise.then(
+    r => unwrapResult<T>(r),
+    (e: unknown) => {
+      const data = (e as { data?: unknown } | null)?.data;
+      if (data && typeof data === 'object') return data as T;
+      throw e;
+    },
+  );
+}
+
+/** 批量启停/删除共用出口：逐条执行、单条失败不中断其余；部分失败时以汇总结果 resolve */
+function batchServerNodes(action: 'start' | 'stop' | 'delete', ids: number[]) {
+  return unwrapBatchResult<ServerNodeBatchResult>(
+    http().post(`${B}/batch/${action}`).data({ ids }).then(r => r),
+  );
+}
+
+/** 批量启动：逐条执行、已在运行幂等跳过计成功，单条失败不中断其余；部分失败时以汇总结果 resolve */
+export const batchStartServerNodes = (ids: number[]) => batchServerNodes('start', ids);
+
+/** 批量停止：逐条执行，仅停止运行实例，定义保留 */
+export const batchStopServerNodes = (ids: number[]) => batchServerNodes('stop', ids);
+
+/** 批量删除：逐条先停止再删除定义并清操作日志，单条失败不中断其余 */
+export const batchDeleteServerNodes = (ids: number[]) => batchServerNodes('delete', ids);
+
+/** 节点模板列表：预设请求体，只回填表单不落库（套用后默认停止态） */
+export const listServerNodeTemplates = () =>
+  http().get(`${B}/templates`).then(r => unwrapResult<ServerNodeTemplate[]>(r));
+
+/** 导出选中节点：敏感配置已掩码，不含运行态与主键 */
+export const exportServerNodes = (ids: number[]) =>
+  http().post(`${B}/export`).data({ ids }).then(r => unwrapResult<ServerNodeExportBundle>(r));
+
+/** 导入节点：逐条建为停止态不自动启服；同名按 skip 跳过或 rename 改名；部分失败时以逐条结果 resolve */
+export const importServerNodes = (d: ServerNodeImportRequest) =>
+  unwrapBatchResult<ServerNodeImportResult>(
+    http().post(`${B}/import`).data(d).then(r => r),
+  );
 
 export const deleteServerNode = (id: number) =>
   http().delete(`${B}/${id}`).then(r => unwrapResult<void>(r));

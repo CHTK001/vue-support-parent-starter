@@ -568,6 +568,12 @@ const nodeStates = computed<Record<string, { summary: string; color: string }>>(
 
 const engine = shallowRef<FlowGraphEngine | null>(null);
 const ready = ref(false);
+/** 画布真实节点/连线数（与折叠行同口径，共用 graphData；空时显式等待而非假 0） */
+const graphCounts = computed(() => ({
+  nodes: graphData.value.nodes.length,
+  edges: graphData.value.edges.length,
+}));
+const graphPending = computed(() => firstReadPending.value && graphCounts.value.nodes === 0);
 const wrap = ref<HTMLElement | null>(null);
 let viewActive = true;
 
@@ -808,11 +814,15 @@ onBeforeUnmount(() => {
       <span><i class="oa__dot" style="background: var(--brand-500)"></i>已解析 / 停止</span>
       <span><i class="oa__dot" style="background: var(--text-tertiary)"></i>未运行 / 未装配</span>
       <span class="oa__hint">点击节点下钻</span>
+      <span class="oa__counts cr-mono" role="status">
+        <template v-if="graphPending">等待数据 · {{ graphCounts.nodes }} 节点 / {{ graphCounts.edges }} 连线</template>
+        <template v-else>{{ graphCounts.nodes }} 节点 · {{ graphCounts.edges }} 连线</template>
+      </span>
     </div>
 
     <div v-if="firstReadPending && !props.error" class="oa__empty">
-      <strong>正在读取框架快照</strong>
-      <span>/osgi/bundles · /osgi/services · /osgi/snapshot</span>
+      <strong>正在读取框架快照，暂无可绘制节点</strong>
+      <span>/osgi/bundles · /osgi/services · /osgi/snapshot 就绪后自动绘制；导出在数据就绪前不可用</span>
     </div>
     <ReErrorState
       v-else-if="props.error && !hasGraphData"

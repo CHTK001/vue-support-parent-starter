@@ -32,6 +32,7 @@
 - ~~人脸重识别生产级收尾（只读容错/按钮收敛/筛选常驻/预览占位）落码与分段复验~~（2026-12-14，证据：报告《人脸重识别》本轮收尾改动与截图 `v2-04-geo-suffix.png`；完整构建已补跑通过，全量复验列 §6 未完成）
 - ~~AI 配置中心 b6 段（远程工作区/分组管理/归档管理/会话配置）逐控件验收~~（2026-12-14，证据：`results-conn.json`、`results-sessiongroups.json`、`results-sessioncfg.json`、`results-sessionarchived.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`）
 - ~~AI 配置中心 b7 段（账号安全/用量配置/模型指标采集/时间轮同步）逐控件验收~~（2026-12-14，证据：`results-security.json`、`results-usage.json`、`results-modelmetrics.json`、`results-timewheel.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\` 与 `01-AI控制台\AI配置中心UI打磨验收2\证据-并发\`）
+- ~~AI 配置中心 b9 段（告警规则/图像库/人脸底库/重识别库）逐控件验收~~（2026-12-15，证据：`results-alerts.json`、`results-imglib.json`、`results-facelib.json`、`results-reidlib.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`；后三段运行窗内 settings 接口 502、页面保留“获取通用设置失败”提示）
 - ~~模型管理增强（列表错误态/余额三态/链路展开/资讯自动收起/图标 aria-label）落码与浏览器复验~~（2026-12-14，证据：报告《AI提供商余额与价格解析能力矩阵》§11.1 14/14、§11.2 补充复验、§11.3 未实测三项 7/7 与 §11.4 资讯手动展开 5/5，截图 `prod-05`~`prod-15`）
 - ~~人工单价与通用管理列表切换至 ReTable 缺省引擎~~（2026-12-14，证据：提交 `3201a98ff`；`PricingOverrideSettings.vue` 与 `GenericManagementPage.vue` diff 与编码 BOM=0/FFFD=0；`ModelMetricsSettings.vue` 因锁定行内编辑保留 `engine="element"` 见 §6）
 - ~~用量配置界面生产级浏览器交付验收补跑~~（2026-12-14，证据：Obscura 构建产物同源预览全控件分段通过——开关/货币/数字步进/Provider 51 项/目录帮助与无效校验/脏摘要与恢复取消/真实保存 PUT 200 回读还原/同步入口/暗色，截图 `生产级-01`~`19` 在 `D:\ch\验收报告\01-AI控制台\用量配置界面验收\`，主报告《用量配置界面验收》已更新含 UI/功能增强分析；未实测：真实全量同步仅验入口、目录修正与确认恢复在 Obscura 下定位超时、390px 窄屏截图超时）
@@ -41,16 +42,24 @@
 - ~~会话输入后续任务/草稿续写幽灵文本~~（2026-12-15，证据：`suggestSessionInput(sessionId, model, draft)`，空草稿整句预测、非空尾随续写，Tab/Right 采纳、Esc dismiss；Obscura 聚焦终验 `probe-ghost.mjs` 13/13：`ghost-visible/ghost-tab-accept` PASS，截图 `23-ghost-tail`/`24-ghost-accepted`；后端 `[InputSuggest]` 日志 raw 与 cleaned 一致非空）
 - ~~会话输入发送/排队/停止单按钮状态~~（2026-12-15，证据：单状态按钮 `data-mode=send|enqueue|stop`，流式+有草稿/附件=排队图标、流式+空草稿=停止图标；验收 `button-send-mode/button-stop-when-streaming-empty/button-enqueue-when-streaming-with-draft` PASS，截图 `25-button-send`/`26-button-stop`/`27-button-enqueue`）
 - ~~新增 FortyTwo Network 与 EXAONE 供应商注册（模板/品牌解析/分类/图标）~~（2026-12-15，证据：`PROVIDER_ICONS`、`DOMAIN_BRANDS`、`NAME_BRANDS` 与 `PROVIDER_TEMPLATES` 落点齐全；`fortytwo.svg` 已入 `apps/vue-support-ai-starter/public/images/providers/`；8787 回读 `platform=fortytwo/exaone`、模型 4/1 均 enabled，连通测试 success；定向 vue-tsc EXIT=0）
+- ~~模型管理增强（左栏筛选/排序、行级启停、键盘漫游、对比近7天调用、模板补充信息、骨架空态）~~（2026-12-15，证据：定向 vue-tsc EXIT=0；浏览器同命令起停验收筛选 22→10、排序首行变化、键盘 ↓ 移动焦点、启停按钮与模板 meta 均 PASS，截图 `temp\enhance-accept\01~04`；启停走 `PUT /api/providers/{id}` 只发 `enabled` 后回读确认）
 
 ## 5. 任务：进行中
 
 - 供应商上游门户登录生产级验收补跑（2026-12-14 开始；范围：模型管理页登录/筛选/编辑弹窗/余额区/live 弹层/响应体截获成功提示/密钥行同步/余额测试查询逐控件真点并断言级截图；阻塞：192.168.200.200 迁移后 8787 健康待核、194 stub 需预热；下一步：按 Obscura 静态产物口径跑完整段并回写主报告）
+- 用量配置界面增强落码与浏览器验收（2026-12-15 开始；已落码：首载脏摘要抑制+慢窗口提示、吸底占位、货币/Provider 统一 ReSelect、全量同步二次确认与风险说明、间隔/汇率/白名单风险点、侧栏当前项自动滚动；浏览器复验部分通过：侧栏定位/假脏抑制/风险点 9 个/货币 ReSelect 切 USD，截图 `增强-01`~`03`，构建 `BUILD_EXIT=0`；阻塞：194 lib 缺 `PolicyModule` 启动失败（`WebAccBackend` 已停用），Provider/同步确认/窄屏尾段待整包一致后按 `SEG_START=tail` 复跑；未触发真实全量回填）
 
 - AI 配置中心（SystemSettings）全量逐控件验收（2026-12-14 开始；阻塞：8787 与 15689 共享端口窗口不稳定，下一步继续 b7 后续批次）
 - Agent 管理（AgentSettings + AgentsPage）生产级浏览器验收与 UI/功能增强（2026-12-14 开始；状态：分段复跑中，接口语义 16/18 与列表页筛选/刷新/安装弹窗已真实通过，书签/草稿/删除闭环在 Obscura 下仍未形成完整业务结论；阻塞：194 的 8787 当前不可达、8082 登录口径不稳，下一步在好窗口复跑 `accept-seg.mjs` 各段并回写主报告 §7.11）
-- Agent 管理六项增强落码（2026-12-15 开始；范围：设置页首屏收敛与能力地图降高、脏状态吸底条与保存失败字段聚焦、目录/列表空态错误态分层、列表页禁用 tip 与空值占位、编排弹窗分区与 JSON 校验、安装弹窗搜索防重、目录方向键漫游与方形按钮 aria-label；状态：三文件落码完成，编码 BOM=0/FFFD=0、宿主全包 vue-tsc EXIT=0、生产构建 EXIT=0 且 dist/index.html 存在、Obscura 静态冒烟登录页可见；未实测：真登录各段交互（8787/8082 当前 000/超时不可达）、明暗焦点环与目录漫游在 Obscura 下的真点、编排保存/运行与安装搜索在途态；阻塞：后端好窗口待核，下一步在好窗口复跑 `accept-seg.mjs` 各段并回写主报告 §7.11/§7.12）
-- Qwen-SVG 增强落地（2026-12-14 开始）：TurnItem 内联 SVG 卡片（ReSvgPreview + 复制/下载/放大）、模型弹框 safetensors 未就绪提示、ReSvgPreview DOMPurify 二道净化；阻塞：官方权重未发布，端到端生成未测
+- Agent 管理六项增强落码（2026-12-15 开始；范围：设置页首屏收敛与能力地图降高、脏状态吸底条与保存失败字段聚焦、目录/列表空态错误态分层、列表页禁用 tip 与空值占位、编排弹窗分区与 JSON 校验、安装弹窗搜索防重、目录方向键漫游与方形按钮 aria-label；状态：三文件落码完成，编码 BOM=0/FFFD=0、宿主全包 vue-tsc EXIT=0、生产构建 EXIT=0；浏览器复跑：8787 好窗口下 login-settings 6/6（目录真读 3 条）、catalog 6/15、bookmarks 3/4、draft 部分、agents 0/0，194 收尾复核 22/8787/8082 均不可达；未实测：目录漫游/吸底条/错误聚焦/空态分层真点、编排保存与格式化、安装在途态、明暗焦点环；阻塞：194 服务整体不可达，下一步待恢复后按单段复跑并回写主报告 §7.13）
+- Agent 管理第二批增强（2026-12-15 开始；范围：弹窗防丢草稿与草稿持久化、字段级错误与真实内部控件聚焦、变更明细 old→new 与分组恢复、子 Agent/编排区内错误态、运行状态三态拆分、能力地图补 prompts/decision 节点与 tabpanel 语义、列表空值占位统一、页脚脏提示去重；状态：三文件落码完成（+349/-58），编码 BOM=0/FFFD=0、宿主全包 vue-tsc EXIT=0、生产构建 EXIT=0；浏览器三轮复跑：8082 轮 login-settings 5/6、catalog/bookmarks 1/3、draft 4/6；8787 轮 agents 3/4；自有承载轮 agents 7/13（列表接口中途 ECONNREFUSED、整表错误态真实上屏，chunk 拉取失败使弹窗断言无对象）；未实测：防丢确认/草稿恢复、变更回显与恢复本组、字段聚焦真点、编排区内错误、复制为新 Agent 创建回读；阻塞：194 双端间歇掉线，下一步待连续好窗口按单段补跑并回写主报告 §7.14）
+- Qwen-SVG 全量增强（2026-12-15 开始）：生成入口与参数面板（未就绪禁用、走真实 `/infer` qwen_svg，不伪造结果）、ReSvgPreview 自适应高度/复制反馈/下载命名/放大工具条、MessageOutputSvg 多图提示与真实文件名；阻塞：官方权重未发布，真实生成未测，下一步落码后浏览器验收并回写完成态。
 - AI 验收完整增强并验收（2026-12-14 开始；范围：P0 失败卡更换模型直达 + 知识库三态 + 模型可用性前置提示、P1 角色骨架 + Skills 密度 + 侧栏 title/顶栏可达 + 横幅令牌、P2 打字机跳过/减少动态 + 空态统一主按钮；阻塞：8787/Obscura 环境待核，下一步落码后同命令真点验收并回写主报告）
+- 模型试聊后端接口（复用会话链路建会话发一条消息并清理；前置：8787 握手/登录可用、会话创建与流式消费口径确认；本轮未做，逐模型「试一句话」入口待此接口）
+- 人脸/重识别 UI 与功能增强（2026-12-15 开始；范围：分组页签键盘、增量加载骨架、只读请求超时分档、ReID 全选筛选结果、导出提示带筛选与条数；阻塞：8787 慢窗口待好窗口；下一步：落码后定向类型检查、构建并浏览器复验）
+- 模型管理与用量页三项增强（模板卡真按钮与已添加态、拉取行真实 id 与别名双显、用量明细三态计费标签）（2026-12-15 开始；状态：落码中；阻塞：8787 当前 000，真链路待恢复后补验）
+- AI 验收增强续跑（2026-12-15 开始；范围：按所选模型收紧不可用徽标、失败卡分型动作（限流/鉴权/余额/网络）、后端不可达真实原因与重试入口、剩余 v-loading 收口与窄屏/键盘可达；状态：静态落码完成（TurnItem 分型 + ChatInput 按所选供应商/默认模型收紧徽标 + ChatPage/backendStatus 原因与更新时间 + Roster/SettingPanel/Skills 同盒形骨架与键盘可达，双语文案齐）；证据：定向 vue-tsc 当前轮与 HEAD 基线同为 14 行且归一化 diff 为空、目标 9 文件 0 诊断，编码 BOM=0/NOT_UTF8=0/REPLACEMENT=0；阻塞：按现行约束未启页未探活，动态结论待 8787 恢复后复用既有实例补验（徽标随所选模型增减、限流/鉴权/余额/网络四类卡动作、降级条原因与时间、骨架退出、390px 窄屏））
+- 约束更正（2026-12-15 用户最新，现行）：默认不私启任何常驻进程（前端/后端/隧道/vite/浏览器均算），验收复用已在跑实例，确需一次性启动先征同意、用完按精确 PID 停并报告；本机 AI 栈端口定死（后端 8787、前端 15689），不得自选端口；只改业务代码时连只读探测（netstat/curl/日志）也不做，静态检查过后把待浏览器/重启验证项列清等用户侧环境恢复。§5 中“同命令起停静态验收”与更早的重启/探活口径一律以本条为准。
 
 ## 6. 任务：未完成
 

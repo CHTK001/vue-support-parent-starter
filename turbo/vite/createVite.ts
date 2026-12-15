@@ -543,8 +543,11 @@ function envNamesOf(files: string[]): string[] {
  * 用于 createApp 默认约定 fetch `/apps/{appName}/app.yaml`。
  * 应用无需各自维护 app.yaml：缺失时自动回退到公共模板 app.example.yaml。
  */
-function serveAppConfig(appName: string, appRoot: string): Plugin {
-  // 只暴露配置类文件，避免泄露 app 源码
+function serveAppConfig(appName: string, _appRoot: string): Plugin {
+  // 只暴露配置类文件，避免泄露 app 源码。
+  // appRoot 由 createVite 以 process.cwd() 传入；WMI 拉起的 dev 进程 cwd 不是应用目录时，
+  // 必须按 appName 从工作区根定位真实应用目录，否则会误判“无 app.yaml”并回退模板覆盖 baseUrl。
+  const appRoot = path.resolve(WORKSPACE_ROOT, "apps", appName);
   const ALLOWED_EXT = [".yaml", ".yml", ".json"];
   const urlPrefix = `/apps/${appName}`;
 
@@ -552,6 +555,19 @@ function serveAppConfig(appName: string, appRoot: string): Plugin {
   const resolveConfigFile = (urlPath: string): string | null => {
     const ext = path.extname(urlPath).toLowerCase();
     if (!ALLOWED_EXT.includes(ext)) return null;
+    // 非根 base（如 system-starter 的 /system/）下，浏览器请求 `/apps/...` 会先被
+    // Vite 的 base 校验回退到 publicDir 的 SPA/模板资源，最终拿到 app.example.yaml
+    // 并把 http.baseUrl 覆盖成模板空串。此处先按应用配置文件反查真实路径，
+    // 命中真实 app.yaml 时直接返回，避免模板污染应用配置。
+    const appConfigName = path.basename(urlPath);
+    const directAppFile = path.resolve(appRoot, appConfigName);
+    if (
+      (appConfigName === "app.yaml" || appConfigName === "app.yml" || appConfigName === "app.json" || /^app\..+\.(ya?ml|json)$/i.test(appConfigName)) &&
+      fs.existsSync(directAppFile) &&
+      !fs.statSync(directAppFile).isDirectory()
+    ) {
+      return directAppFile;
+    }
     const appFilePath = path.resolve(appRoot, `.${urlPath}`);
     if (appFilePath.startsWith(path.resolve(appRoot)) && fs.existsSync(appFilePath) && !fs.statSync(appFilePath).isDirectory()) {
       return appFilePath;
@@ -584,9 +600,22 @@ function serveAppConfig(appName: string, appRoot: string): Plugin {
   return {
     name: `serve-app-config-${appName}`,
     configureServer(server) {
-      server.middlewares.use(urlPrefix, (req: any, res: any, next: any) => {
-        serveFile(req.url ?? "/", req.url ?? "/", res, next);
-      });
+      const handler = (req: any, res: any, next: any) => {
+        const rawUrl = String(req.url ?? "/").split("?")[0];
+        // 非根 base 时请求仍带 /system/ 前缀；前置拦截所有应用配置路径，
+        // 避免落入 Vite 静态/publicDir 回退后拿到 app.example.yaml 模板。
+        const rawBase = server.config.base ?? "/";
+        const basePrefix = rawBase === "/" ? "" : rawBase.replace(/\/+$/, "");
+        const stripped = basePrefix && rawUrl.startsWith(`${basePrefix}/`) ? rawUrl.slice(basePrefix.length) : rawUrl;
+        // 根路径请求（/apps/...）在非根 base 下会被 Vite base 校验提前拒绝；
+        // 这里同时识别原路径与剥 base 后的路径，两路都走真实 app.yaml。
+        const pathname = stripped.startsWith(`${urlPrefix}/`) ? stripped : rawUrl;
+        if (!pathname.startsWith(`${urlPrefix}/`)) return next();
+        serveFile(pathname.slice(urlPrefix.length) || "/", pathname, res, next);
+      };
+      // 直接注册：configureServer 阶段的 use 已在 Vite 静态服务/base 校验前，
+      // 可覆盖非根 base 下的 /apps/... 配置请求，避免被回退到模板。
+      server.middlewares.use((req: any, res: any, next: any) => handler(req, res, next));
     },
     closeBundle() {
       // 构建产物里同步输出 app.yaml，保证部署后 createApp 默认约定仍可用

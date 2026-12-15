@@ -44,6 +44,14 @@ const router = useRouter();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** 触发方式筛选：空为全部，与后端 triggerType 精确匹配口径一致 */
+const TRIGGER_OPTIONS: ReOption[] = [
+  { label: "全部触发", value: "" },
+  { label: "定时触发", value: "CRON" },
+  { label: "接口触发", value: "API" },
+  { label: "手动触发", value: "MANUAL" },
+];
+
 const CODE_OPTIONS: ReOption[] = [
   { label: "成功 SUCCESS", value: "SUCCESS" },
   { label: "失败 FAILURE", value: "FAILURE" },
@@ -73,6 +81,7 @@ function routeFilters(): Record<string, unknown> {
   return {
     keyword: text("keyword"), jobKey: text("jobKey"),
     executeCode: CODE_OPTIONS.some(option => option.value === text("executeCode")) ? text("executeCode") : "",
+    triggerType: TRIGGER_OPTIONS.some(option => option.value === text("triggerType")) ? text("triggerType") : "",
     rangeDays: RANGE_OPTIONS.some(option => option.value === Number(text("rangeDays"))) ? Number(text("rangeDays")) : "",
     customRange: text("fromDate") && text("toDate") ? [text("fromDate"), text("toDate")] : null,
     startTime: time("startTime"), endTime: time("endTime"),
@@ -97,7 +106,7 @@ function rememberFilters(): void {
   logsLoadGeneration++;
   const params = searchModel.value;
   const next: Record<string, string> = {};
-  for (const key of ["keyword", "jobKey", "executeCode", "rangeDays", "startTime", "endTime"]) {
+  for (const key of ["keyword", "jobKey", "executeCode", "triggerType", "rangeDays", "startTime", "endTime"]) {
     if (params[key] !== undefined && params[key] !== null && params[key] !== "") next[key] = String(params[key]);
   }
   if (Array.isArray(params.customRange) && params.customRange.length === 2) {
@@ -172,6 +181,7 @@ const SEARCH = computed<ReTableSearchConfig>(() => ({
     { key: "keyword", label: "关键字", type: "input", placeholder: "任务 / 编号 / 节点 / 说明" },
     { key: "jobKey", label: "任务", type: "select", placeholder: "全部任务", options: taskOptions.value },
     { key: "executeCode", label: "结果", type: "select", placeholder: "全部结果", options: CODE_OPTIONS },
+    { key: "triggerType", label: "触发方式", type: "select", placeholder: "全部触发", options: TRIGGER_OPTIONS },
     { key: "rangeDays", label: "时间窗", type: "select", placeholder: "不限", options: RANGE_OPTIONS },
     {
       key: "customRange",
@@ -332,6 +342,7 @@ async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<
       keyword: params.keyword as string | undefined,
       jobKey: params.jobKey as string | undefined,
       executeCode: params.executeCode as string | undefined,
+      triggerType: (params.triggerType as string | undefined) || undefined,
       ...resolveRange(params),
     });
     if (!pageActive || generation !== logsLoadGeneration) throw new Error("页面或检索条件已变化，本次查询已取消");

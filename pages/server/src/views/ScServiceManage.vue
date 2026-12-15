@@ -23,7 +23,7 @@
  * @since 4.0.0
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { message } from '@repo/core';
+import { confirmThen, message } from '@repo/core';
 import { useRoute } from 'vue-router';
 import ReButton from '@repo/ui/re-button';
 import ReInput from '@repo/ui/re-input';
@@ -118,6 +118,37 @@ function statusDotClass(node: ServerNodeView): string {
   return tone === 'success' ? 'is-run' : tone === 'danger' ? 'is-err' : 'is-stop';
 }
 
+/**
+ * 左栏运行指标摘要。
+ *
+ * <p>只读后端快照（{@code runtimeMetrics}），不计算、不探活：有样本时显示
+ * 平均 RPS、错误率与 p99；无样本（未运行或实现未提供）返回空串，模板不渲染，
+ * 绝不把「暂无样本」画成 0。完整口径见详情「运行指标」。</p>
+ */
+function metricsBrief(node: ServerNodeView): string {
+  const m = node.runtimeMetrics;
+  if (!m) return '';
+  const rps = m.averageRps ?? m.averageQps;
+  const parts: string[] = [];
+  if (typeof rps === 'number' && Number.isFinite(rps)) parts.push(`${rps} RPS`);
+  if (typeof m.errorRate === 'number' && Number.isFinite(m.errorRate)) parts.push(`错误 ${(m.errorRate * 100).toFixed(1)}%`);
+  if (typeof m.p99Ms === 'number' && Number.isFinite(m.p99Ms)) parts.push(`p99 ${m.p99Ms}ms`);
+  return parts.join(' · ');
+}
+
+/** 行内过滤器摘要：启用数/总数，与左栏「× 个过滤器」同一口径（总数含旁路） */
+function filterBrief(node: ServerNodeView): string {
+  const filters = node.filters ?? [];
+  if (!filters.length) return '';
+  const enabled = filters.filter(f => f.enabled !== false).length;
+  return `过滤器 ${enabled}/${filters.length}`;
+}
+
+/** 行忙碌态：启停/删除进行中（actingId 在门面层维护），行上明确标出且主操作禁用 */
+function isRowBusy(node: ServerNodeView): boolean {
+  return vm.actingId != null && vm.actingId === node.id;
+}
+
 function isRoomNode(node: ServerNodeView): boolean {
   return String(node.protocol || '').trim().toLowerCase() === 'room';
 }
@@ -167,7 +198,7 @@ async function loadServicePage(reset = false): Promise<void> {
     listTotal.value = result.total;
     listExhausted.value = result.records.length < 20;
     if (reset && listViewport.value) listViewport.value.scrollTop = 0;
-    if (selectedId.value == null && !workspaceClosed.value && result.records.length) {
+    if (selectedId.value == null && !workspaceClosed.value && !openTabs.value.length && result.records.length) {
       openOverview(result.records[0]);
     }
   } catch (e) {
@@ -190,6 +221,7 @@ function refreshServiceList(): void {
 
 watch(tableParams, () => {
   selectedId.value = null;
+  checkedIds.value = new Set();
   serviceRecords.value = [];
   listPage.value = 0;
   listTotal.value = 0;
@@ -204,6 +236,98 @@ function onListScroll(): void {
 
 /** 当前在清单高亮（= 右侧工作区当前服务） */
 const selectedId = ref<number | null>(null);
+
+/** 批量勾选集（按节点 id 记；筛选变化清空，滚动追加不清空已勾） */
+const checkedIds = ref<Set<number>>(new Set());
+const checkedCount = computed(() => checkedIds.value.size);
+const batchBusy = computed(() => vm.batchBusy);
+const importInputRef = ref<HTMLInputElement | null>(null);
+const importConflict = ref<'skip' | 'rename'>('skip');
+const importResult = ref<import('../api/serviceManage').ServerNodeImportResult | null>(null);
+const templateNotice = ref('');
+
+function toggleChecked(node: ServerNodeView, checked: boolean): void {
+  const next = new Set(checkedIds.value);
+  if (checked) next.add(node.id);
+  else next.delete(node.id);
+  checkedIds.value = next;
+}
+
+function clearChecked(): void {
+  checkedIds.value = new Set();
+}
+
+/** 批量启动/停止：走门面批量端点，单条失败不中断整批，完成后清勾选并回读汇总 */
+async function runBatch(action: 'start' | 'stop', label: string): Promise<void> {
+  if (!checkedIds.value.size || batchBusy.value) return;
+  const ids = [...checkedIds.value];
+  const result = await vm.batchAction(action, ids);
+  if (result) clearChecked();
+}
+
+/** 批量删除：先确认再逐条删除；取消零请求。删成功才摘对应页签，与单条删除同口径 */
+async function runBatchDelete(): Promise<void> {
+  if (!checkedIds.value.size || batchBusy.value) return;
+  const ids = [...checkedIds.value];
+  const names = serviceRecords.value.filter(n => ids.includes(n.id)).map(n => n.name);
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确认删除已选 ${ids.length} 个服务（${names.slice(0, 3).join('、')}${names.length > 3 ? ' 等' : ''}）？运行中的实例会先被停止。`,
+    '批量删除服务',
+  );
+  if (!confirmed) return;
+  const result = await vm.batchAction('delete', ids);
+  if (result) {
+    const deleted = result.items.filter(i => i.ok).map(i => i.id);
+    deleted.forEach(dropTabsOf);
+    if (selectedId.value != null && deleted.includes(selectedId.value)) selectedId.value = null;
+    clearChecked();
+  }
+}
+
+/** 导出：勾选了导勾选，未勾选导当前已加载清单；敏感值后端已掩码 */
+async function onExportNodes(): Promise<void> {
+  const ids = checkedIds.value.size ? [...checkedIds.value] : serviceRecords.value.map(n => n.id);
+  if (!ids.length) {
+    message.warning('暂无可导出的服务');
+    return;
+  }
+  await vm.exportNodes(ids);
+}
+
+/** 导入：选文件后解析并经后端逐条建成停止态；结果汇总留在工具条下方供核对 */
+function pickImportFile(): void {
+  importInputRef.value?.click();
+}
+
+async function onImportFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const result = await vm.importNodes(file, importConflict.value);
+    importResult.value = result;
+    if (result.failed > 0) {
+      const first = result.items.find(i => i.outcome === 'failed');
+      message.warning(`导入完成：建成 ${result.created} / 跳过 ${result.skipped} / 失败 ${result.failed}${first ? `；首条失败「${first.name}」${first.message}` : ''}`);
+    } else {
+      message.success(`导入完成：建成 ${result.created} / 跳过 ${result.skipped}（均为停止态）`);
+    }
+  } catch (e) {
+    message.error(reasonText(e));
+  }
+}
+
+/** 模板入口：拉后端清单后逐条以小条展示，点一条即以该预设打开新建抽屉（不落库） */
+async function openTemplates(): Promise<void> {
+  try {
+    await vm.loadTemplates();
+    templateNotice.value = vm.templates.length ? `共 ${vm.templates.length} 个模板，点下方任意模板以预设打开新建` : '后端暂无可用模板';
+  } catch (e) {
+    message.error(`模板加载失败：${reasonText(e)}`);
+  }
+}
 
 /** 左侧服务栏宽度，沿用主机工作台的可拖拽分栏交互。 */
 const SERVICE_RAIL_WIDTH_KEY = 'service-manage.rail.width.v1';
@@ -241,6 +365,54 @@ function filterTabName(nodeId: number, filter: ServerFilterDescriptor): string {
 
 const openTabs = ref<ServiceTab[]>([]);
 const activeTab = ref('');
+
+/** 工作区页签持久化键：只存页签身份（name/kind/nodeId/过滤器身份/活动页签），不存草稿内容与节点全量快照 */
+const SERVICE_TABS_KEY = 'service-manage.tabs.v1';
+
+/** 读上次打开的页签（刷新恢复）；解析失败或结构不符按空处理，不抛错打断挂载 */
+function readPersistedTabs(): { tabs: ServiceTab[]; active: string } {
+  try {
+    const raw = localStorage.getItem(SERVICE_TABS_KEY);
+    if (!raw) return { tabs: [], active: '' };
+    const parsed = JSON.parse(raw) as { tabs?: unknown; active?: unknown };
+    if (!Array.isArray(parsed.tabs)) return { tabs: [], active: '' };
+    const tabs = parsed.tabs.filter((t): t is ServiceTab => {
+      if (!t || typeof t !== 'object') return false;
+      const tab = t as Record<string, unknown>;
+      return typeof tab.name === 'string' && tab.name !== ''
+        && typeof tab.kind === 'string'
+        && typeof tab.nodeId === 'number' && Number.isFinite(tab.nodeId)
+        && typeof tab.nodeName === 'string';
+    }).map(t => ({
+      ...t,
+      // dirty 是瞬时草稿状态，不跨刷新恢复；closable 恒按可关恢复（页签本身均可关）
+      dirty: false,
+      closable: true,
+    }));
+    const active = typeof parsed.active === 'string' && tabs.some(t => t.name === parsed.active)
+      ? parsed.active
+      : (tabs[tabs.length - 1]?.name ?? '');
+    return { tabs, active };
+  } catch {
+    return { tabs: [], active: '' };
+  }
+}
+
+/** 落盘当前页签身份；写入失败（隐私模式/超限）静默，不影响页签功能 */
+function persistTabs(): void {
+  try {
+    const payload = {
+      tabs: openTabs.value.map(t => ({
+        name: t.name, kind: t.kind, nodeId: t.nodeId, nodeName: t.nodeName,
+        label: t.label, hint: t.hint, icon: t.icon, closable: t.closable,
+        filterIndex: t.filterIndex, filterName: t.filterName,
+        filterIdentityName: t.filterIdentityName, filterType: t.filterType,
+      })),
+      active: activeTab.value,
+    };
+    localStorage.setItem(SERVICE_TABS_KEY, JSON.stringify(payload));
+  } catch { /* 持久化失败不影响本次会话 */ }
+}
 
 /** 插件类型的中文短名 / 图标（菜单与页签共用，来源仍是后端 type） */
 const FILTER_META: Record<string, { label: string; icon: string }> = {
@@ -354,10 +526,19 @@ function openFilterTab(node: ServerNodeView, index: number, filter: ServerFilter
   activeTab.value = name;
 }
 
-/** 关闭单个页签。 */
-function closeTab(name: string): void {
+/** 关闭单个页签。参数页有未保存草稿时先确认，取消则保留页签。 */
+async function closeTab(name: string): Promise<void> {
   const idx = openTabs.value.findIndex(t => t.name === name);
   if (idx < 0 || !openTabs.value[idx].closable) return;
+  const tab = openTabs.value[idx];
+  if (tab.dirty) {
+    const ok = await confirmThen(
+      message.confirm,
+      `该页签有未保存的参数修改，关闭将丢弃这些修改。确定关闭吗？`,
+      '关闭页签',
+    );
+    if (!ok) return;
+  }
   const rest = openTabs.value.filter(t => t.name !== name);
   openTabs.value = rest;
   if (!rest.length) workspaceClosed.value = true;
@@ -371,6 +552,9 @@ watch(activeTab, name => {
   const tab = openTabs.value.find(item => item.name === name);
   selectedId.value = tab?.nodeId ?? null;
 });
+
+/** 页签集合或活动页签变化即落盘（恢复只认身份，不带草稿） */
+watch([openTabs, activeTab], () => persistTabs(), { deep: true });
 
 /** 关闭全部后回到工作区空态。 */
 function closeAllTabs(): void {
@@ -388,11 +572,18 @@ const tabContextMenu = computed<ReTagsContextItem[]>(() => [
 
 function onTabCommand(payload: { key: string; tab: ReTagsItem }): void {
   const name = payload.tab.name;
-  if (payload.key === 'close') closeTab(name);
+  if (payload.key === 'close') void closeTab(name);
   else if (payload.key === 'close-others') {
     openTabs.value = openTabs.value.filter(t => t.name === name);
     activeTab.value = name;
   } else if (payload.key === 'close-all') closeAllTabs();
+}
+
+/** 详情参数草稿脏状态回写到对应工作区页签（filter 页签才有草稿） */
+function onTabDirty(tabName: string, dirty: boolean): void {
+  const tab = openTabs.value.find(t => t.name === tabName);
+  if (!tab || tab.dirty === dirty) return;
+  tab.dirty = dirty;
 }
 
 /** 服务被删除后，把它名下的所有页签一起摘掉，避免残留指向已删节点 */
@@ -612,6 +803,7 @@ const statusFilters = computed(() => [
   { value: 'RUNNING' as const, label: '运行', count: vm.statusCounts.running, tone: 'is-run' },
   { value: 'ERROR' as const, label: '异常', count: vm.statusCounts.error, tone: 'is-err' },
   { value: 'STOPPED' as const, label: '停止', count: vm.statusCounts.stopped, tone: 'is-stop' },
+  { value: 'UNKNOWN' as const, label: '未知', count: vm.statusCounts.unknown, tone: 'is-unknown' },
 ]);
 
 /** ReTags 只渲页签条：状态项以标签形式展示，计数放 badge */
@@ -689,6 +881,15 @@ function buildComProxyWs(node: ServerNodeView, wsPath?: string): string {
 
 onMounted(() => {
   vm.setRowRefresher(refreshServiceList);
+  // 恢复上次打开的工作区页签（刷新不丢）；有恢复页签时不再自动选中首行，
+  // 否则首行概览会覆盖恢复的活动页签。节点已删的页签由详情加载失败态呈现，
+  // 不在此处预删（删节点时 dropTabsOf 已同步摘除）。
+  const restored = readPersistedTabs();
+  if (restored.tabs.length) {
+    openTabs.value = restored.tabs;
+    activeTab.value = restored.active;
+    workspaceClosed.value = !restored.tabs.length;
+  }
   void loadServicePage(true);
   void openDeepLinkRoom();
 });
@@ -746,6 +947,9 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             <div class="svm-rail__actions">
               <b>{{ vm.summary.total }}</b>
               <ReButton layout="square" icon="Connection" tip="串口助手（SerialBot UI 复刻）" aria-label="串口助手" @click="openSerialConsole" />
+              <ReButton layout="square" icon="Files" tip="从模板新建（预设只回填表单）" aria-label="从模板新建" @click="openTemplates" />
+              <ReButton layout="square" icon="Upload" tip="导入服务节点（建成停止态）" aria-label="导入服务节点" @click="pickImportFile" />
+              <ReButton layout="square" icon="Download" tip="导出服务节点（敏感配置已掩码）" aria-label="导出服务节点" @click="onExportNodes" />
               <ReButton layout="square" type="primary" icon="Plus" tip="新增服务" aria-label="新增服务" @click="vm.openCreate()" />
             </div>
           </div>
@@ -753,6 +957,26 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
             <ReInput v-model="vm.keyword" placeholder="搜索服务名称、端口或地址" clearable />
             <ReButton layout="square" icon="Refresh" tip="刷新服务" :loading="vm.loading" @click="reloadAll" />
           </div>
+          <div v-if="templateNotice || vm.templates.length" class="svm-templates" aria-label="节点模板">
+            <span v-if="templateNotice">{{ templateNotice }}</span>
+            <button v-for="tpl in vm.templates" :key="tpl.id" type="button" class="svm-template-chip" :title="tpl.description" @click="vm.openTemplate(tpl)">{{ tpl.name }}</button>
+          </div>
+          <div v-if="checkedCount" class="svm-batch-bar" role="toolbar" aria-label="批量操作">
+            <span>已选 {{ checkedCount }}</span>
+            <ReButton layout="square" icon="VideoPlay" type="success" tip="批量启动已选服务" aria-label="批量启动" :disabled="batchBusy" :loading="batchBusy" @click="runBatch('start', '启动')" />
+            <ReButton layout="square" icon="VideoPause" tip="批量停止已选服务" aria-label="批量停止" :disabled="batchBusy" @click="runBatch('stop', '停止')" />
+            <ReButton layout="square" icon="Delete" type="danger" tip="批量删除已选服务（先确认）" aria-label="批量删除" :disabled="batchBusy" @click="runBatchDelete" />
+            <ReButton layout="square" icon="Close" tip="取消勾选" aria-label="取消勾选" :disabled="batchBusy" @click="clearChecked" />
+          </div>
+          <div class="svm-import-bar">
+            <span>导入同名策略</span>
+            <ReSelect v-model="importConflict" :data="[{ label: '跳过同名', value: 'skip' }, { label: '自动改名导入', value: 'rename' }]" aria-label="导入同名策略" />
+          </div>
+          <div v-if="importResult" class="svm-import-result" role="status">
+            <span>导入：建成 {{ importResult.created }} · 跳过 {{ importResult.skipped }} · 失败 {{ importResult.failed }}</span>
+            <span v-for="(item, idx) in importResult.items.filter(i => i.outcome !== 'created')" :key="idx" :title="item.message">{{ item.name || '（未命名）' }}：{{ item.message }}</span>
+          </div>
+          <input ref="importInputRef" type="file" accept=".json,application/json" hidden aria-label="导入文件" @change="onImportFile" />
           <ReTags
             class="svm-status-filters"
             header-only
@@ -776,16 +1000,23 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
               <button
                 type="button"
                 class="directory-service"
-                :class="{ 'is-selected': selectedId === node.id }"
+                :class="{ 'is-selected': selectedId === node.id, 'is-busy': isRowBusy(node) }"
                 :aria-current="selectedId === node.id ? 'true' : undefined"
+                :aria-busy="isRowBusy(node) ? 'true' : undefined"
+                :disabled="isRowBusy(node)"
                 @click="onRowClick(node)"
                 @contextmenu.prevent="openServiceMenu($event, node)"
                 @keydown.shift.f10.prevent="openServiceMenuAtRow($event, node)"
               >
+                <span class="directory-service__check" @click.stop @contextmenu.stop>
+                  <input type="checkbox" :checked="checkedIds.has(node.id)" :aria-label="`勾选 ${node.name} 批量操作`" @change="toggleChecked(node, ($event.target as HTMLInputElement).checked)" />
+                </span>
                 <i class="svm-kpi__dot" :class="statusDotClass(node)" aria-hidden="true" />
                 <span class="directory-service__text">
                   <b :title="node.name">{{ node.name }}</b>
-                  <span class="directory-service__meta"><span>{{ node.protocolDesc || node.protocol || '—' }}</span><span class="svm-mono">{{ listenText(node) }}</span></span>
+                  <span class="directory-service__meta"><span>{{ node.protocolDesc || node.protocol || '—' }}</span><span class="svm-mono">{{ listenText(node) }}</span><span v-if="filterBrief(node)">{{ filterBrief(node) }}</span></span>
+                  <span v-if="isRowBusy(node)" class="directory-service__busy">操作中…</span>
+                  <span v-if="metricsBrief(node)" class="directory-service__metrics" :title="metricsBrief(node)" :aria-label="`运行指标：${metricsBrief(node)}`">{{ metricsBrief(node) }}</span>
                   <span v-if="errorBrief(node)" class="directory-service__error" :title="node.error">{{ errorBrief(node) }}</span>
                 </span>
                 <ReTag :type="deriveStatusMeta(node).tone === 'success' ? 'success' : deriveStatusMeta(node).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(node).text }}</ReTag>
@@ -839,6 +1070,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
                 :filter-type="tabCtx(tab.name)?.filterType"
                 :revision="vm.revision"
                 @changed="onChanged"
+                @dirty-change="(dirty: boolean) => onTabDirty(tab.name, dirty)"
                 @open-detail-page="vm.openDetailPage"
                 @open-config="openConfigTab"
                 @open-overview="openOverview"
@@ -863,6 +1095,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
       :protocols="vm.protocols"
       :existing-names="vm.existingNames"
       :clone-source="vm.editingNode?.id === 0 ? vm.editingNode : null"
+      :template-source="vm.templateSource"
       @saved="vm.refresh()"
     />
 
@@ -928,6 +1161,16 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   overflow: hidden;
   color: var(--el-color-danger);
   font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.directory-service__metrics {
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1025,6 +1268,59 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   > :first-child { flex: 1; min-width: 0; }
 }
 
+.svm-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.svm-template-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.svm-template-chip:hover { background: var(--brand-50); color: var(--brand-600); }
+
+.svm-batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.svm-batch-bar > span { margin-right: auto; }
+.svm-import-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.svm-import-bar > :deep(*) { flex: 1; min-width: 0; }
+.svm-import-result {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-md);
+  background: var(--sev-p2-bg);
+  color: var(--sev-p2-text);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.directory-service__check { display: inline-flex; align-items: center; flex: none; }
+
 /* 状态筛选改用 ReTags（headerOnly）：透明标签条，铺满侧栏宽度 */
 .svm-status-filters {
   min-width: 0;
@@ -1048,6 +1344,12 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 
   :deep(.re-tabs__hint) {
     display: none;
+  }
+
+  /* 未知态分桶用告警弱色，与运行/异常/停止区分；计数为 0 时仍渲染，页签不消失 */
+  :deep(.re-tabs__tab[data-tab="UNKNOWN"] .re-tabs__badge) {
+    color: var(--el-color-warning-dark-2, var(--text-secondary));
+    background: var(--el-color-warning-light-9, var(--bg-fill));
   }
 }
 
@@ -1094,6 +1396,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   > .directory-service__text { flex: 1; }
   &.is-selected { background: var(--brand-50); }
   &.is-selected b { color: var(--brand-600); }
+  &.is-busy { cursor: progress; opacity: 0.72; }
   &:hover { background: var(--bg-fill); }
   &:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 }
@@ -1125,6 +1428,10 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   font-size: 10px;
   > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+.directory-service__busy {
+  color: var(--el-color-warning-dark-2, var(--text-secondary));
+  font-size: 10px;
+}
 
 @media (max-width: 760px) {
   .svm-directory { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(190px, 36%) minmax(0, 1fr); gap: 8px; }
@@ -1132,6 +1439,13 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   .svm-rail__head { gap: 7px; padding: 9px; }
   .svm-rail,
   .svm-work { border-radius: var(--radius-md); }
+  .directory-service { min-height: 52px; padding: 7px 8px; }
+}
+
+@media (max-width: 720px) {
+  .svm-rail__search { flex-wrap: nowrap; }
+  .svm-status-filters :deep(.re-tabs__tab) { flex: 1 1 0; min-width: 0; }
+  .directory-service__metrics { font-size: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

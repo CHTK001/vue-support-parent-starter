@@ -38,7 +38,7 @@ import {
   syncMessageTemplate,
 } from "../api/systemApi";
 import type { SysSetting } from "../api/types";
-import { normType, typeLabel } from "../settingUtils";
+import { normType, typeLabel, validateSettingValue, isBooleanType, isBooleanTruthy, booleanText } from "../settingUtils";
 import { settingLabel } from "../settingLabels";
 import { codecDependencyError } from "../codecSettings";
 import { listAccountsCached, type AccountKind, type SysAccountBrief } from "../api/accountApi";
@@ -46,6 +46,7 @@ import SettingValueEditor from "./components/SettingValueEditor.vue";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
 import ReInput from "@repo/ui/re-input";
+import ReErrorState from "@repo/ui/re-error-state";
 
 /* ================== 模块元信息 ================== */
 
@@ -109,6 +110,9 @@ function settingIcon(row: SysSetting): unknown {
 const allSettings = ref<SysSetting[]>([]);
 const originalMap = new Map<number, string>();
 const loading = ref(false);
+const bootstrapped = ref(false);
+const loadError = ref("");
+const lastLoadedAt = ref(0);
 
 async function loadAll() {
   loading.value = true;
@@ -122,10 +126,15 @@ async function loadAll() {
     allSettings.value.forEach((s) => {
       if (s.sysSettingId != null) originalMap.set(s.sysSettingId, s.sysSettingValue ?? "");
     });
-  } catch {
-    allSettings.value = [];
+    loadError.value = "";
+    lastLoadedAt.value = Date.now();
+  } catch (e) {
+    // 失败不得冒充空配置：无数据时走错误态，有旧数据时保留并提示可能过期。
+    loadError.value = e instanceof Error && e.message ? e.message : "配置加载失败，请稍后重试";
+    if (!bootstrapped.value) allSettings.value = [];
   } finally {
     loading.value = false;
+    bootstrapped.value = true;
   }
 }
 function unwrapPage(res: any): { rows: Record<string, unknown>[] } {
@@ -410,21 +419,68 @@ const watermarkPreview = computed(() => {
 /* ================== 全局搜索 ================== */
 
 const keyword = ref("");
-const searchResults = computed(() => {
+const SEARCH_LIMIT = 50;
+const highlightedSettingId = ref<number | null>(null);
+
+function sectionTitleOf(row: SysSetting): string {
+  const group = row.sysSettingGroup || "default";
+  const rules = SECTION_RULES[group];
+  return rules?.[tokenOf(row)]?.title ?? moduleMeta[group]?.name ?? group;
+}
+
+interface SearchHit {
+  row: SysSetting;
+  fields: string[];
+  sectionTitle: string;
+}
+
+const searchHits = computed<SearchHit[]>(() => {
   const kw = keyword.value.trim().toLowerCase();
   if (!kw) return [];
-  return allSettings.value
-    .filter((r) => (r.sysSettingGroup ? MODULE_ORDER.includes(r.sysSettingGroup) : true))
-    .filter((r) =>
-      [r.sysSettingName, r.sysSettingCode, r.sysSettingRemark]
-        .filter(Boolean)
-        .some((s) => String(s).toLowerCase().includes(kw)),
-    )
-    .slice(0, 50);
+  const isSensitiveRow = (r: SysSetting) => Number((r as unknown as Record<string, unknown>).sysSettingIsSensitive) === 1;
+  const hits: SearchHit[] = [];
+  for (const r of allSettings.value) {
+    if (r.sysSettingGroup && !MODULE_ORDER.includes(r.sysSettingGroup)) continue;
+    const sectionTitle = sectionTitleOf(r);
+    const boolText = isBooleanType(r.sysSettingValueType)
+      ? `${booleanText(r.sysSettingValue)} ${isBooleanTruthy(r.sysSettingValue) ? "开启 打开 true 1" : "关闭 false 0"}`
+      : "";
+    const candidates: Array<[string, string]> = [
+      ["中文标签", settingLabel(r)],
+      ["名称", String(r.sysSettingName ?? "")],
+      ["编码", String(r.sysSettingCode ?? "")],
+      ["备注", String(r.sysSettingRemark ?? "")],
+      ["模块", moduleMeta[r.sysSettingGroup || "default"]?.name ?? ""],
+      ["分区", sectionTitle],
+      ["类型", typeLabel(r.sysSettingValueType)],
+      // 敏感值只索引“已设置”这一业务事实，不把原文写入搜索索引。
+      ["状态", isSensitiveRow(r) ? (r.sysSettingValue ? "已设置" : "未设置") : boolText],
+    ];
+    const fields = candidates.filter(([, val]) => val && val.toLowerCase().includes(kw)).map(([name]) => name);
+    if (fields.length) hits.push({ row: r, fields, sectionTitle });
+    if (hits.length >= SEARCH_LIMIT) break;
+  }
+  return hits;
 });
-function jumpResult(r: SysSetting) {
+const searchResults = computed(() => searchHits.value.map((h) => h.row));
+const searchTotal = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  if (!kw) return 0;
+  return allSettings.value.filter((r) => searchHits.value.some((h) => h.row.sysSettingId === r.sysSettingId)).length;
+});
+async function jumpResult(r: SysSetting) {
   activeGroup.value = r.sysSettingGroup || "default";
+  highlightedSettingId.value = r.sysSettingId ?? null;
   keyword.value = "";
+  await nextTick();
+  window.setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`[data-setting-id="${r.sysSettingId}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.querySelector<HTMLElement>("input,button,[tabindex]")?.focus?.({ preventScroll: true });
+  }, 60);
+  window.setTimeout(() => {
+    if (highlightedSettingId.value === r.sysSettingId) highlightedSettingId.value = null;
+  }, 2400);
 }
 
 /* ================== 分区内拖拽（交换 sort） ================== */
@@ -517,10 +573,32 @@ function discardAll() {
   dirtyRows.value.forEach((s) => {
     if (s.sysSettingId != null) s.sysSettingValue = originalMap.get(s.sysSettingId) ?? "";
   });
+  rowErrors.value = {};
 }
+const rowErrors = ref<Record<number, string>>({});
+function validateDirtyRows(): string {
+  const errors: Record<number, string> = {};
+  let first = "";
+  for (const row of dirtyRows.value) {
+    if (row.sysSettingId == null) continue;
+    const err = validateSettingValue(row);
+    if (err) {
+      errors[row.sysSettingId] = err;
+      if (!first) first = `${settingLabel(row)}：${err}`;
+    }
+  }
+  rowErrors.value = errors;
+  return first;
+}
+
 /** 批量保存全部脏行（updateBatch），成功后重拉以同步版本号 */
 async function saveAll() {
   if (!dirtyRows.value.length || savingAll.value) return;
+  const validationErr = validateDirtyRows();
+  if (validationErr) {
+    message.error(validationErr);
+    return;
+  }
   // 响应加密依赖请求加密（材料来自请求侧协商），单独打开响应开关后端不产出信封，
   // 必须在保存前显式拦截而不是静默落库假生效。判定基于保存后的全量值。
   const depErr = codecDependencyError(allSettings.value);
@@ -545,17 +623,56 @@ function isSensitive(row: SysSetting): boolean {
 const sensitiveVisible = ref(false);
 const sensitiveRow = ref<SysSetting | null>(null);
 const sensitiveValue = ref("");
+type SensitiveAction = "keep" | "replace" | "clear";
+const sensitiveAction = ref<SensitiveAction>("keep");
+const sensitiveOptions = [
+  { label: "保持不变", value: "keep" },
+  { label: "替换新值", value: "replace" },
+  { label: "明确清除", value: "clear" },
+];
 function openSensitive(row: SysSetting) {
   sensitiveRow.value = row;
   sensitiveValue.value = "";
+  sensitiveAction.value = "keep";
   sensitiveVisible.value = true;
 }
 async function submitSensitive() {
   if (!sensitiveRow.value) return;
-  // 仅写回当前行（变为脏），由底部保存条统一批量保存
-  sensitiveRow.value.sysSettingValue = sensitiveValue.value;
+  if (sensitiveAction.value === "replace") {
+    if (!sensitiveValue.value) {
+      rowErrors.value[sensitiveRow.value.sysSettingId ?? -1] = "替换新值不能为空，请填写新值或选择保持不变";
+      return;
+    }
+    sensitiveRow.value.sysSettingValue = sensitiveValue.value;
+  } else if (sensitiveAction.value === "clear") {
+    sensitiveRow.value.sysSettingValue = "";
+  }
+  // keep：不触碰原值，避免空输入误清空已设置密钥；仅写回当前行后由底部保存条统一批量保存。
   sensitiveVisible.value = false;
 }
+
+function configValueByName(name: string): string {
+  const row = allSettings.value.find((r) => r.sysSettingName === name);
+  return row?.sysSettingValue ?? "";
+}
+const transportHealth = computed(() => {
+  const type = configValueByName("CodecType").trim().toLowerCase() || "aes";
+  const requestOpen = isBooleanTruthy(configValueByName("CodecRequestOpen"));
+  const responseOpen = isBooleanTruthy(configValueByName("CodecResponseOpen"));
+  const issues: string[] = [];
+  if (type !== "aes" && type !== "keylog") issues.push(`算法类型“${type}”不受支持，仅支持 aes / keylog`);
+  if (type === "keylog" && !configValueByName("CodecServerPublicKey")) issues.push("keylog 缺少服务端公钥，请求加密不可用");
+  if (type === "aes" && !configValueByName("CodecRequestKey")) issues.push("aes 缺少请求加密密钥");
+  if (responseOpen && !requestOpen) issues.push("响应加密已开，但请求加密未开，响应不会产出信封");
+  return { type, requestOpen, responseOpen, issues };
+});
+const transportStateText = computed(() => {
+  const h = transportHealth.value;
+  const material = h.type === "keylog"
+    ? (configValueByName("CodecServerPublicKey") ? "公钥已就绪" : "公钥缺失")
+    : (configValueByName("CodecRequestKey") ? "密钥已就绪" : "密钥缺失");
+  return `${h.type} · 请求${h.requestOpen ? "开" : "关"} · 响应${h.responseOpen ? "开" : "关"} · ${material}`;
+});
 
 /* 长文本（TEXTAREA）：点击弹出大编辑框 */
 const textVisible = ref(false);
@@ -672,32 +789,54 @@ onBeforeUnmount(destroySortables);
             <span class="rail__state" :class="moduleReady(m.group) ? 'is-ready' : 'is-empty'">
               {{ moduleReady(m.group) ? "已配置" : "未配置" }}
             </span>
+            <span v-if="m.group === 'config'" class="rail__transport">{{ transportStateText }}</span>
           </span>
         </button>
       </nav>
 
       <!-- 主区 -->
       <main class="main">
+        <div v-if="loadError && allSettings.length" class="console__stale" role="status">
+          配置刷新失败，当前显示上次成功加载的数据（最后成功 {{ new Date(lastLoadedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }}）：{{ loadError }}
+          <ReButton type="primary" plain icon="Refresh" :loading="loading" @click="loadAll">重新加载</ReButton>
+        </div>
+        <ReErrorState
+          v-else-if="loadError && !allSettings.length"
+          type="error"
+          title="配置加载失败"
+          :description="loadError"
+          show-retry
+          @retry="loadAll"
+        />
+
         <!-- 搜索结果 -->
-        <section v-if="keyword" class="search-view">
-          <div class="search-view__head">“{{ keyword }}” 的搜索结果（{{ searchResults.length }}）</div>
+        <section v-else-if="keyword" class="search-view">
+          <div class="search-view__head">
+            “{{ keyword }}” 的搜索结果（{{ searchResults.length }}）
+            <span v-if="searchResults.length >= SEARCH_LIMIT" class="search-view__truncated">仅显示前 {{ SEARCH_LIMIT }} 条，请缩小关键词范围</span>
+          </div>
           <ReEmpty v-if="!searchResults.length" description="未找到匹配的配置项" />
-          <div
-            v-for="r in searchResults"
-            :key="r.sysSettingId"
+          <button
+            v-for="hit in searchHits"
+            :key="hit.row.sysSettingId"
+            type="button"
             class="search-row"
-            @click="jumpResult(r)"
+            :aria-label="`定位到配置：${settingLabel(hit.row)}`"
+            @click="jumpResult(hit.row)"
           >
-            <el-icon class="search-row__icon"><component :is="settingIcon(r)" /></el-icon>
+            <el-icon class="search-row__icon"><component :is="settingIcon(hit.row)" /></el-icon>
             <div class="search-row__text">
               <div class="search-row__name">
-                {{ settingLabel(r) }}
-                <code>{{ r.sysSettingCode || r.sysSettingName }}</code>
+                {{ settingLabel(hit.row) }}
+                <code>{{ hit.row.sysSettingCode || hit.row.sysSettingName }}</code>
               </div>
-              <div class="search-row__desc">{{ r.sysSettingRemark || moduleMeta[r.sysSettingGroup || 'default']?.name }}</div>
+              <div class="search-row__desc">
+                {{ moduleMeta[hit.row.sysSettingGroup || 'default']?.name }} · {{ hit.sectionTitle }} · 命中：{{ hit.fields.join("、") }}
+                <template v-if="hit.row.sysSettingRemark"> · {{ hit.row.sysSettingRemark }}</template>
+              </div>
             </div>
             <el-icon class="search-row__go"><EditPen /></el-icon>
-          </div>
+          </button>
         </section>
 
         <!-- 模块内容 -->
@@ -727,6 +866,10 @@ onBeforeUnmount(destroySortables);
               <span class="hero__state" :class="moduleReady(activeGroup) ? 'is-ready' : 'is-empty'">
                 <span class="hero__dot" />
                 {{ moduleReady(activeGroup) ? "已配置" : "尚未配置完成" }}
+              </span>
+              <span v-if="activeGroup === 'config'" class="hero__transport">
+                传输加密：{{ transportStateText }}
+                <span v-for="issue in transportHealth.issues" :key="issue" class="hero__transport-issue">{{ issue }}；</span>
               </span>
             </div>
 
@@ -879,7 +1022,13 @@ onBeforeUnmount(destroySortables);
                 :data-sec="s.key"
                 :ref="(el) => setSectionEl(el, i)"
               >
-                <div v-for="row in s.rows" :key="row.sysSettingId" class="srow">
+                <div
+                  v-for="row in s.rows"
+                  :key="row.sysSettingId"
+                  class="srow"
+                  :class="{ 'is-highlighted': highlightedSettingId === row.sysSettingId, 'has-error': !!rowErrors[row.sysSettingId ?? -1] }"
+                  :data-setting-id="row.sysSettingId"
+                >
                   <span class="srow__drag" title="拖动交换顺序" tabindex="0" aria-label="拖动交换顺序">
                     <el-icon :size="15"><Rank /></el-icon>
                   </span>
@@ -892,17 +1041,18 @@ onBeforeUnmount(destroySortables);
                       <code>{{ row.sysSettingCode || row.sysSettingName }}</code>
                     </div>
                     <div class="srow__desc">{{ row.sysSettingRemark || typeLabel(row.sysSettingValueType) }}</div>
+                    <div v-if="rowErrors[row.sysSettingId ?? -1]" class="srow__error" role="alert">{{ rowErrors[row.sysSettingId ?? -1] }}</div>
                   </div>
                   <div class="srow__value">
                     <div v-if="isSensitive(row)" class="srow__secret">
-                      <code>••••••••</code>
-                      <ReButton layout="square" type="primary" icon="EditPen" @click="openSensitive(row)" />
+                      <code>{{ row.sysSettingValue ? "已设置" : "未设置" }}</code>
+                      <ReButton layout="square" type="primary" icon="EditPen" tip="修改敏感配置" aria-label="修改敏感配置" @click="openSensitive(row)" />
                     </div>
                     <button v-else-if="isTextarea(row)" class="srow__longtext" @click="openText(row)">
                       <span>{{ row.sysSettingValue || "点击编辑…" }}</span>
                       <el-icon><EditPen /></el-icon>
                     </button>
-                    <SettingValueEditor v-else :row="row" />
+                    <SettingValueEditor v-else :row="row" @dirty="rowErrors[row.sysSettingId ?? -1] = ''" />
                   </div>
                 </div>
               </div>
@@ -929,18 +1079,33 @@ onBeforeUnmount(destroySortables);
     <ReDialog
       v-model="sensitiveVisible"
       title="修改敏感配置"
-      width="440"
+      width="460"
       layout="modern"
       compact
       :footer-hidden="false" @ok="submitSensitive"
     >
-      <ReInput
-        layout="modern"
-        v-model="sensitiveValue"
-        type="password"
-        placeholder="请输入新值"
-        show-password
-      />
+      <div class="sensitive-editor">
+        <div class="sensitive-editor__state">
+          当前状态：{{ sensitiveRow?.sysSettingValue ? "已设置" : "未设置" }}
+        </div>
+        <el-radio-group v-model="sensitiveAction" class="sensitive-editor__actions">
+          <el-radio-button v-for="o in sensitiveOptions" :key="o.value" :value="o.value" :label="o.value">{{ o.label }}</el-radio-button>
+        </el-radio-group>
+        <ReInput
+          v-if="sensitiveAction === 'replace'"
+          layout="modern"
+          v-model="sensitiveValue"
+          type="password"
+          placeholder="请输入新值"
+          show-password
+        />
+        <p v-else-if="sensitiveAction === 'clear'" class="sensitive-editor__hint">
+          保存后该配置值将被清空；请确认确需解除或轮换该密钥。
+        </p>
+        <p v-else class="sensitive-editor__hint">
+          保持不变不会改动已设置值；输入框留空不再等同于清除。
+        </p>
+      </div>
     </ReDialog>
 
     <ReDialog
@@ -1147,6 +1312,14 @@ onBeforeUnmount(destroySortables);
 .rail__state.is-empty {
   color: var(--el-text-color-placeholder);
 }
+.rail__transport {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 /* ============ 主区 ============ */
 .main {
@@ -1225,6 +1398,16 @@ onBeforeUnmount(destroySortables);
 }
 .hero__state.is-empty .hero__dot {
   background: var(--el-text-color-placeholder);
+}
+.hero__transport {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+.hero__transport-issue {
+  color: var(--el-color-warning);
 }
 .hero__preview {
   flex: 0 0 232px;
@@ -1573,6 +1756,51 @@ onBeforeUnmount(destroySortables);
 .srow:hover {
   background: var(--el-fill-color-light);
 }
+.srow.is-highlighted {
+  background: var(--el-color-primary-light-9);
+  box-shadow: inset 0 0 0 1px var(--el-color-primary-light-6);
+}
+.srow.has-error {
+  box-shadow: inset 0 0 0 1px var(--el-color-danger-light-6);
+}
+.srow__error {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--el-color-danger);
+}
+.sensitive-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.sensitive-editor__state {
+  font-size: 12.5px;
+  color: var(--el-text-color-regular);
+}
+.sensitive-editor__actions {
+  align-self: flex-start;
+}
+.sensitive-editor__hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--el-text-color-secondary);
+}
+.console__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
 .srow__drag {
   display: flex;
   align-items: center;
@@ -1682,7 +1910,14 @@ onBeforeUnmount(destroySortables);
   color: var(--el-text-color-secondary);
   margin-bottom: 12px;
 }
+.search-view__truncated {
+  margin-left: 8px;
+  color: var(--el-color-warning);
+}
 .search-row {
+  width: 100%;
+  font: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   gap: 12px;

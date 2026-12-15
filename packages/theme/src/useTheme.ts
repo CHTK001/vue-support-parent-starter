@@ -37,14 +37,36 @@ type ThemeModeValue = "light" | "dark" | "auto";
 /** 主题皮肤：default=默认皮肤（零装饰，默认激活）/ spring-festival=春节皮肤，与明暗正交 */
 export type ThemeSkinValue = "default" | "spring-festival";
 
+/** 装饰密度（仅季节皮肤生效）：full=全量 / minimal=仅剪纸条与角标 */
+export type SeasonDecoDensityValue = "full" | "minimal";
+
 /** 合法皮肤值（导入配置 / 持久化水合时收敛，未知值一律回落默认皮肤） */
 export const THEME_SKIN_VALUES: ThemeSkinValue[] = ["default", "spring-festival"];
 
-/** 皮肤值收敛：非字符串或不在名单内一律回落默认皮肤，保证默认皮肤始终可达 */
+/** 皮肤注册表：新增皮肤只需在此登记一行 + 落一份 skins/<id>.scss；
+    ThemeConfig 面板、导入校验与 html 类生成都读这一份，不再三处硬编码。 */
+export interface ThemeSkinDef {
+  /** 值（与 html.skin-<id> 类、store 值一致） */
+  id: ThemeSkinValue;
+  /** 样式文件相对 src/styles/skins 的路径（koi 经 @use 转发引入） */
+  style: string;
+}
+
+export const THEME_SKINS: ThemeSkinDef[] = [
+  { id: "default", style: "" },
+  { id: "spring-festival", style: "skins/spring-festival.scss" },
+];
+
+/** 皮肤值收敛：非字符串或不在注册表内一律回落默认皮肤，保证默认皮肤始终可达 */
 export function normalizeThemeSkin(value: unknown): ThemeSkinValue {
-  return typeof value === "string" && (THEME_SKIN_VALUES as string[]).includes(value)
+  return typeof value === "string" && THEME_SKINS.some((s) => s.id === value)
     ? (value as ThemeSkinValue)
     : "default";
+}
+
+/** 装饰密度收敛：未知值回落 full */
+export function normalizeSeasonDensity(value: unknown): SeasonDecoDensityValue {
+  return value === "minimal" ? "minimal" : "full";
 }
 
 interface ViewTransitionLike {
@@ -89,6 +111,7 @@ export const useTheme = () => {
   const isDark = refs.isDark as import("vue").Ref<boolean>;
   const themeMode = refs.themeMode as import("vue").Ref<string>;
   const themeSkin = refs.themeSkin as import("vue").Ref<string> | undefined;
+  const seasonDecoDensity = refs.seasonDecoDensity as import("vue").Ref<string> | undefined;
   const themeColor = refs.themeColor as import("vue").Ref<string>;
   const isGrey = refs.isGrey as import("vue").Ref<boolean>;
   const isWeak = refs.isWeak as import("vue").Ref<boolean>;
@@ -121,9 +144,11 @@ export const useTheme = () => {
     /* 皮肤层（与明暗正交）：html.skin-<皮肤> 类只开/关装饰套件；默认皮肤不写任何装饰类。
        删除旧皮肤类再写当前类，保证切换皮肤时旧装饰不残留；未知值收敛为默认皮肤（不加类）。 */
     const skin = normalizeThemeSkin(themeSkin?.value);
-    for (const value of THEME_SKIN_VALUES) {
-      if (value !== "default") html.classList.toggle(`skin-${value}`, skin === value);
+    for (const def of THEME_SKINS) {
+      if (def.id !== "default") html.classList.toggle(`skin-${def.id}`, skin === def.id);
     }
+    /* 装饰密度：仅季节皮肤下生效，minimal 时收起灯笼/梅枝/飘雪/水印（窄屏另由 CSS 媒体查询降级） */
+    html.classList.toggle("season-density-minimal", skin !== "default" && normalizeSeasonDensity(seasonDecoDensity?.value) === "minimal");
     html.style.colorScheme = effectiveDark ? "dark" : "light";
     /* vxe-table 自带一套明暗两套配色，只认根元素上的 data-vxe-ui-theme 属性：
        [data-vxe-ui-theme=light] 给 --vxe-ui-layout-background-color: #fff、
@@ -156,7 +181,7 @@ export const useTheme = () => {
 
   if (!themeWatcherInitialized) {
     themeWatcherInitialized = true;
-    watch([layout, isDark, themeMode, themeSkin, themeColor, asideInverted, headerInverted].filter(Boolean) as never, applyTheme, { immediate: true });
+    watch([layout, isDark, themeMode, themeSkin, seasonDecoDensity, themeColor, asideInverted, headerInverted].filter(Boolean) as never, applyTheme, { immediate: true });
     watch(() => getConfig().other.statusColors, applyTheme, { deep: true });
     watch([isGrey, isWeak], applyGreyOrWeak, { immediate: true });
     // auto 模式：监听系统主题变化
@@ -187,6 +212,53 @@ export const useTheme = () => {
   };
 
   /**
+   * 观感统一的切换外壳：支持 View Transition 时把 update 包进同一帧快照，
+   * 揭幕圆心与明暗切换一致（顶条右端），进场/退场方向可由 revealNew 指定；
+   * 不支持或 reduced-motion 时直接同步更新。连续快速切换时上一帧会被
+   * 浏览器自动取消，update 仍照常落地，失败不回滚状态，只收口异常。
+   */
+  const runThemeTransition = (update: () => void, revealNew: boolean) => {
+    const doc = typeof document === "undefined" ? undefined : (document as ViewTransitionDocument);
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!doc?.startViewTransition || reducedMotion) {
+      update();
+      return;
+    }
+    let transition: ViewTransitionLike;
+    try {
+      transition = doc.startViewTransition(update);
+    } catch {
+      // View Transition API 可能被策略或旧实现拒绝，主题切换不能因此失败。
+      update();
+      return;
+    }
+    void transition.ready.then(() => {
+      const revealCenter = "calc(100% - 24px) 0";
+      const expandClipPath = [
+        `circle(0px at ${revealCenter})`,
+        `circle(150vmax at ${revealCenter})`,
+      ];
+      const shrinkClipPath = [
+        `circle(150vmax at ${revealCenter})`,
+        `circle(0px at ${revealCenter})`,
+      ];
+      document.documentElement.animate(
+        { clipPath: revealNew ? expandClipPath : shrinkClipPath },
+        {
+          duration: 420,
+          easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+          fill: "both",
+          pseudoElement: revealNew ? "::view-transition-new(root)" : "::view-transition-old(root)",
+        },
+      );
+    }).catch(() => {
+      // ready 被取消时 DOM 已按 update 更新，无需回滚主题状态。
+    });
+  };
+
+  /**
    * 设置主题模式（light / dark / auto），并统一驱动明暗切换动画。
    *
    * 主题模式不只从顶栏切换：主题配置面板和命令面板也会调用这里。
@@ -207,65 +279,38 @@ export const useTheme = () => {
       applyTheme();
     };
 
-    const doc = typeof document === "undefined" ? undefined : (document as ViewTransitionDocument);
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (!doc?.startViewTransition || reducedMotion) {
-      updateTheme();
-      return;
-    }
-
+    /*
+     * 半圆揭幕：圆心压在顶条右端（与主题设置入口同一侧），y=0 让视口内
+     * 可见区域是一块半圆而不是四分之一圆。暗色由半圆边界从右上向左下铺开；
+     * 明亮用同一条边界反向收回（暗色向顶右收，浅色从底左露出来）。
+     */
     const effectiveDark = mode === "dark"
       ? true
       : mode === "light"
         ? false
         : systemDarkQuery()?.matches ?? false;
-    let transition: ViewTransitionLike;
-    try {
-      transition = doc.startViewTransition(updateTheme);
-    } catch {
-      // View Transition API 可能被策略或旧实现拒绝，主题切换不能因此失败。
-      updateTheme();
-      return;
-    }
-
-    void transition.ready.then(() => {
-      /*
-       * 半圆揭幕：圆心压在顶条右端（与主题设置入口同一侧），y=0 让视口内
-       * 可见区域是一块半圆而不是四分之一圆。暗色由半圆边界从右上向左下铺开；
-       * 明亮用同一条边界反向收回（暗色向顶右收，浅色从底左露出来）。
-       */
-      const revealCenter = "calc(100% - 24px) 0";
-      const darkClipPath = [
-        `circle(0px at ${revealCenter})`,
-        `circle(150vmax at ${revealCenter})`,
-      ];
-      const lightClipPath = [
-        `circle(150vmax at ${revealCenter})`,
-        `circle(0px at ${revealCenter})`,
-      ];
-      document.documentElement.animate(
-        { clipPath: effectiveDark ? darkClipPath : lightClipPath },
-        {
-          duration: 420,
-          easing: "cubic-bezier(0.4, 0, 0.2, 1)",
-          fill: "both",
-          pseudoElement: effectiveDark ? "::view-transition-new(root)" : "::view-transition-old(root)",
-        },
-      );
-    }).catch(() => {
-      // ready 被取消时 DOM 已按 updateTheme 更新，无需回滚主题状态。
-    });
+    runThemeTransition(updateTheme, effectiveDark);
   };
 
   /**
    * 设置主题皮肤（default / spring-festival）。
    * 皮肤与明暗正交：只切换 html.skin-* 装饰类，不改 themeMode/isDark，
    * 明亮/黑暗/自动三态在任一皮肤下行为一致；未知值收敛为默认皮肤。
+   * 切换观感与明暗共用同一套揭幕：进季节皮肤时新帧铺开、退回默认时旧帧收回，
+   * reduced-motion 直接硬切（与 spring-festival.scss 的过渡关闭同口径）。
    */
   const changeThemeSkin = (skin: ThemeSkinValue) => {
-    setGlobalState("themeSkin", normalizeThemeSkin(skin));
+    const nextSkin = normalizeThemeSkin(skin);
+    const enterSeason = nextSkin !== "default";
+    runThemeTransition(() => {
+      setGlobalState("themeSkin", nextSkin);
+      applyTheme();
+    }, enterSeason);
+  };
+
+  /** 设置装饰密度（full / minimal；仅季节皮肤生效，未知值收敛为 full） */
+  const changeSeasonDecoDensity = (density: SeasonDecoDensityValue) => {
+    setGlobalState("seasonDecoDensity", normalizeSeasonDensity(density));
     applyTheme();
   };
 
@@ -281,6 +326,7 @@ export const useTheme = () => {
     changeThemeColor,
     changeThemeMode,
     changeThemeSkin,
+    changeSeasonDecoDensity,
     changeGreyOrWeak,
     applyTheme
   };

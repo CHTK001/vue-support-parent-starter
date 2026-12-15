@@ -2,8 +2,9 @@
   <!--
     用量管理 · 明细表（业务区块，三个变体共享）
 
-    <p>原 {@code UsagePage.vue} 用量明细区块原样抽出：14 列全部保留（时间钉左 +
-    模型速率 popover + Token 明细 + 耗时指示 + 费用敏感开关 + 类型/调用标签 +
+    <p>原 {@code UsagePage.vue} 用量明细区块原样抽出：15 列全部保留（含计费口径三态：
+    本地定价 / 上游自报 / 上游估算，口径与后端 {@code SysAiUsageServiceImpl} 落库一致；
+    时间列 + 模型速率 popover + Token 明细 + 耗时指示 + 费用敏感开关 + 类型/调用标签 +
     ReIpText 等），数据/loader 全部来自 {@code board}（由各变体 {@code reactive(useUsageBoard())} 注入）。</p>
   -->
   <section class="usage-detail" :class="{ 'is-compact': compact }">
@@ -185,6 +186,9 @@
             </div>
           </el-popover>
         </template>
+        <template #col-billing="{ row }">
+          <ReTag :type="board.billingModeTag(row)" :title="board.billingModeTitle(row)">{{ board.billingModeLabel(row) }}</ReTag>
+        </template>
         <template #col-cost="{ row }">
           <!-- 敏感数据：默认只给眼睛图标，由「用量明细」头部的显示费用开关统一控制 -->
           <span v-if="board.costVisible" class="ud-cell-cost">{{ board.money(row.sysAiUsageTotalCost) }}</span>
@@ -312,7 +316,7 @@ const layoutTable = computed(() =>
 );
 
 /**
- * 列显隐：14 列在 1280~1600 宽度下必然横滚，给用户一个「只留关心的几列」的出口。
+ * 列显隐：15 列在 1280~1600 宽度下必然横滚，给用户一个「只留关心的几列」的出口。
  *
  * <p>状态只活在本组件（不写 localStorage）：明细表是排查用的临时视图，
  * 下次进来回到默认列组比记住上次的裁剪更可预期。</p>

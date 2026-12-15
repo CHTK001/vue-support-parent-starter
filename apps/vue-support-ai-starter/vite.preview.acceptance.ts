@@ -19,10 +19,11 @@ const strip = (proxy: any) => {
   });
 };
 const proxy = {
-  '/api/v1': { target, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/api\/v1/, '/v2'), configure: strip },
+  // /v2 必须在 /api 之前：长前缀优先会先命中 /api 规则导致改写丢失
   '/v2': { target, changeOrigin: true, configure: strip },
-  '/api': { target, changeOrigin: true, configure: strip },
   '/service': { target, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/service/, '/v2/service'), configure: strip },
+  '/api/v1': { target, changeOrigin: true, rewrite: (p: string) => p.replace(/^\/api\/v1/, '/v2'), configure: strip },
+  '/api': { target, changeOrigin: true, configure: strip },
   '/static': { target, changeOrigin: true, configure: strip },
   '/ws/chat': { target, changeOrigin: true, ws: true },
   '/ws/terminal': { target, changeOrigin: true, ws: true },

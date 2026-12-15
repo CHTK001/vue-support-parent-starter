@@ -137,6 +137,51 @@ const dirty = computed(
     form.alipay.keepAliveDuration !== baseline.value.alipay.keepAliveDuration,
 );
 
+/** 已改字段分组清单：保存确认按此列示实际影响面，与 dirty 同源判定 */
+const dirtyGroups = computed<Array<{ title: string; fields: string[] }>>(() => {
+  const b = baseline.value;
+  const groups: Array<{ title: string; fields: string[] }> = [
+    {
+      title: "回调地址",
+      fields: [
+        form.paymentNotifyBaseUrl !== b.paymentNotifyBaseUrl ? "支付回调地址基址" : "",
+        form.paymentReturnUrl !== b.paymentReturnUrl ? "支付回跳地址" : "",
+        form.paymentCallbackPathTemplate !== b.paymentCallbackPathTemplate ? "回调路径模板" : "",
+      ].filter(Boolean),
+    },
+    {
+      title: "支付体验与提现规则",
+      fields: [
+        form.paymentAutoRefreshSeconds !== b.paymentAutoRefreshSeconds ? "支付页自动刷新间隔" : "",
+        form.couponDeductWithdrawable !== b.couponDeductWithdrawable ? "优惠券抵扣金额可提现" : "",
+        form.withdrawMode !== b.withdrawMode ? "提现模式" : "",
+        form.withdrawSingleLimit !== b.withdrawSingleLimit ? "单笔提现上限" : "",
+        form.withdrawDailyLimit !== b.withdrawDailyLimit ? "日累计提现上限" : "",
+        form.memberRepeatPurchase !== b.memberRepeatPurchase ? "会员重复购买" : "",
+        form.paymentAmountAlwaysVisible !== b.paymentAmountAlwaysVisible ? "金额始终显示" : "",
+        form.remark !== b.remark ? "备注" : "",
+      ].filter(Boolean),
+    },
+    {
+      title: "支付宝接入参数",
+      fields: [
+        form.alipay.privateKey.trim() !== "" ? "应用私钥（留空不改）" : "",
+        form.alipay.appId !== b.alipay.appId ? "支付宝 APPID" : "",
+        form.alipay.publicKey !== b.alipay.publicKey ? "支付宝公钥" : "",
+        form.alipay.sandbox !== b.alipay.sandbox ? "网关环境" : "",
+        form.alipay.serverUrl !== b.alipay.serverUrl ? "网关地址" : "",
+        form.alipay.signType !== b.alipay.signType ? "签名类型" : "",
+        form.alipay.charset !== b.alipay.charset ? "字符集" : "",
+        form.alipay.format !== b.alipay.format ? "报文格式" : "",
+        form.alipay.connectTimeout !== b.alipay.connectTimeout ? "连接超时" : "",
+        form.alipay.readTimeout !== b.alipay.readTimeout ? "读取超时" : "",
+        form.alipay.keepAliveDuration !== b.alipay.keepAliveDuration ? "连接保活" : "",
+      ].filter(Boolean),
+    },
+  ];
+  return groups.filter((g) => g.fields.length > 0);
+});
+
 async function load(): Promise<void> {
   loading.value = true;
   loaded.value = false;
@@ -229,8 +274,11 @@ async function submit(): Promise<void> {
     return;
   }
   try {
+    const detail = dirtyGroups.value.length
+      ? dirtyGroups.value.map((g) => `${g.title}：${g.fields.join("、")}`).join("；")
+      : "当前表单与后端一致，无字段变更";
     await ElMessageBox.confirm(
-      "本次保存会更新回调基址、提现规则与支付宝接入参数，并对全部渠道生效（渠道自有配置优先）。确认保存？",
+      dirtyGroups.value.length ? `本次将修改 ${detail}，并对全部渠道生效（渠道自有配置优先）。确认保存？` : `${detail}，仍按当前表单整体保存。确认保存？`,
       "确认保存支付配置",
       { type: "warning" },
     );

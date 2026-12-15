@@ -28,7 +28,7 @@
         type="text"
         placeholder="搜索供应商，如 DeepSeek、千问、Gemini…"
       />
-      <button v-if="keyword" class="tc-search-clear" @click="keyword = ''">
+      <button v-if="keyword" type="button" class="tc-search-clear" aria-label="清空搜索" @click="keyword = ''">
         <el-icon :size="15"><CloseOutlined /></el-icon>
       </button>
     </div>
@@ -42,6 +42,7 @@
         type="button"
         class="tc-cat"
         :class="{ on: activeCategory === '' }"
+        :aria-pressed="activeCategory === ''"
         @click="activeCategory = ''"
       >全部<span class="tc-cat-n">{{ templates.length }}</span></button>
       <button
@@ -50,6 +51,7 @@
         type="button"
         class="tc-cat"
         :class="{ on: activeCategory === meta.key }"
+        :aria-pressed="activeCategory === meta.key"
         @click="activeCategory = meta.key"
       >{{ meta.label }}<span class="tc-cat-n">{{ countOfCategory(meta.key) }}</span></button>
     </div>
@@ -66,30 +68,39 @@
     </div>
 
     <div class="tc-grid">
-      <article
+      <button
         v-for="tpl in filtered"
         :key="`${tpl.id}|${tpl.name}`"
+        type="button"
         class="tc-card"
+        :class="{ 'is-added': isAddedTemplate(tpl) }"
+        :disabled="isAddedTemplate(tpl)"
+        :aria-label="isAddedTemplate(tpl) ? `已添加：${tpl.name}` : `添加供应商：${tpl.name}`"
         @click="choose(tpl)"
       >
-        <div class="tc-logo">
+        <span class="tc-logo">
           <ProviderLogo :pid="tpl.id" :name="tpl.name" size="md" />
-        </div>
-        <div class="tc-info">
-          <div class="tc-title">
+        </span>
+        <span class="tc-info">
+          <span class="tc-title">
             <span class="tc-name">{{ tpl.name }}</span>
             <span v-if="isHotTemplate(tpl)" class="tc-hot">热门</span>
             <span class="tc-kind">{{ categoryLabelOf(tpl) }}</span>
-          </div>
+          </span>
           <span v-if="tpl.description" class="tc-desc">{{ tpl.description }}</span>
+          <span class="tc-meta">
+            <span v-if="tpl.protocol" class="tc-meta-item">{{ protocolLabel(tpl.protocol) }}</span>
+            <span class="tc-meta-item">{{ tpl.defaultAuthMode ? authModeLabel(tpl.defaultAuthMode) : 'API Key' }}</span>
+            <span v-if="tpl.defaultApiUrl" class="tc-meta-item tc-meta-url" :title="tpl.defaultApiUrl">{{ hostOf(tpl.defaultApiUrl) }}</span>
+          </span>
           <span v-if="tpl.keywords?.length" class="tc-tags">
             <span v-for="kw in tpl.keywords.slice(0, 3)" :key="kw" class="tc-tag">{{ kw }}</span>
           </span>
-        </div>
-        <span class="tc-add">
-          <el-icon :size="14"><AddOutlined /></el-icon>添加
         </span>
-      </article>
+        <span class="tc-add" :class="{ 'is-added': isAddedTemplate(tpl) }">
+          <el-icon v-if="!isAddedTemplate(tpl)" :size="14"><AddOutlined /></el-icon>{{ isAddedTemplate(tpl) ? '已添加' : '添加' }}
+        </span>
+      </button>
       <div v-if="filtered.length === 0" class="tc-no">
         <el-icon :size="40" style="opacity: 0.4"><SearchOutlined /></el-icon>
         <p>未找到匹配的供应商</p>
@@ -106,7 +117,7 @@ import ReDialog from '@repo/ui/re-dialog'
 import ProviderLogo from './ProviderLogo.vue'
 import { isHotTemplate, PROVIDER_CATEGORY_META, providerCategoryOf, type ProviderCategory } from './model.constants'
 
-const props = defineProps<{ templates: any[] }>()
+const props = defineProps<{ templates: any[]; addedIds?: string[] }>()
 const emit = defineEmits<{ select: [template: any] }>()
 
 const visible = ref(false)
@@ -125,6 +136,8 @@ const filtered = computed(() => {
       t.name.toLowerCase().includes(k) ||
       (t.description || '').toLowerCase().includes(k) ||
       t.id.toLowerCase().includes(k) ||
+      (t.protocol || '').toLowerCase().includes(k) ||
+      (t.defaultApiUrl || '').toLowerCase().includes(k) ||
       (t.keywords || []).some((kw: string) => kw.toLowerCase().includes(k))
     )
   })
@@ -138,7 +151,35 @@ const countOfCategory = (key: ProviderCategory) =>
 const categoryLabelOf = (tpl: any) =>
   PROVIDER_CATEGORY_META.find((m) => m.key === providerCategoryOf(tpl))?.label || ''
 
+/** 协议小标：与 ProviderFormDialog 的协议分段同口径 */
+const PROTOCOL_LABELS: Record<string, string> = {
+  openai: 'OpenAI 兼容',
+  'openai-response': 'OpenAI Response',
+  anthropic: 'Anthropic',
+  gemini: 'Gemini',
+}
+const protocolLabel = (p: string) => PROTOCOL_LABELS[p] || p
+
+/** 鉴权小标：模板未声明时默认 API Key */
+const AUTH_MODE_LABELS: Record<string, string> = {
+  bearer: 'Bearer',
+  api_key: 'API Key',
+  none: '免登录',
+  custom: '自定义头',
+}
+const authModeLabel = (m: string) => AUTH_MODE_LABELS[m] || 'API Key'
+
+/** 端点域名小标（只显示主机名，长地址走 title） */
+const hostOf = (url: string) => {
+  try { return new URL(url).host } catch { return url }
+}
+
+/** 该平台是否已建过渠道：已添加的模板只展示状态，不再触发添加（与父组件过滤同口径，用户能分清「未收录」与「已添加」）。 */
+const isAddedTemplate = (tpl: any): boolean =>
+  tpl?.id !== 'router-group' && (props.addedIds || []).includes(String(tpl?.id || ''))
+
 const choose = (tpl: any) => {
+  if (isAddedTemplate(tpl)) return
   visible.value = false
   emit('select', tpl)
 }
@@ -327,11 +368,32 @@ defineExpose({ open })
   position: relative;
   min-width: 0;
   max-width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  width: 100%;
 }
 .tc-card:hover {
   border-color: color-mix(in srgb, var(--el-color-primary) 55%, var(--el-border-color-light));
   box-shadow: var(--el-box-shadow-light);
   transform: translateY(-1px);
+}
+.tc-card:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 2px;
+}
+.tc-card.is-added {
+  cursor: default;
+  opacity: 0.62;
+}
+.tc-card.is-added:hover {
+  border-color: var(--el-border-color-light);
+  box-shadow: none;
+  transform: none;
+}
+.tc-card.is-added .tc-add.is-added {
+  background: var(--el-fill-color);
+  color: var(--el-text-color-regular);
 }
 .tc-logo { flex-shrink: 0; }
 .tc-info {
@@ -378,6 +440,21 @@ defineExpose({ open })
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+}
+.tc-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 10px;
+  color: var(--el-text-color-secondary);
+}
+.tc-meta-item { flex-shrink: 0; }
+.tc-meta-url {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tc-tag {
   font-size: 10px;

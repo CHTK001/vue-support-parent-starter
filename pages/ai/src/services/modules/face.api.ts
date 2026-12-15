@@ -271,6 +271,9 @@ function toForm(file: File | Blob, filename = "face.png"): FormData {
  */
 const MULTIPART: RequestOptions = {};
 
+/** 只读请求统一 15s 预算：慢窗口下先收敛为可重试状态，不让页面干等框架默认超时。 */
+const READONLY_TIMEOUT_MS = 15000;
+
 /**
  * 分组参数归一化：空白视为「没传」。
  *
@@ -347,11 +350,12 @@ export const faceApi: FaceApi = {
   },
 
   async getFaceRuntimeConfig(this: ApiContext) {
-    return unwrap<FaceRuntimeConfig>(await this._request("/face/runtime-config"));
+    return unwrap<FaceRuntimeConfig>(await this._request("/face/runtime-config", { timeout: READONLY_TIMEOUT_MS }));
   },
 
   async listFaces(this: ApiContext, params?: FaceListParams) {
     const res = await this._request("/face/list", {
+      timeout: READONLY_TIMEOUT_MS,
       params: params
         ? {
             page: params.page,
@@ -543,7 +547,7 @@ export const faceApi: FaceApi = {
   },
 
   async listFaceGroups(this: ApiContext): Promise<string[]> {
-    const res = await this._request("/face/groups");
+    const res = await this._request("/face/groups", { timeout: READONLY_TIMEOUT_MS });
     return toGroups(res);
   },
 };

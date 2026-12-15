@@ -2,11 +2,12 @@
 /**
  * 用户打卡页
  *
- * <p>展示今日应打窗口、已打进度与打卡动作。打卡写入由后端幂等去重
- * （用户+日期+窗口序号），前端连点只会命中同一窗口已有记录；
- * 节假日跳过/休息日由后端返回 {@code workdayRequired=false} 时明确提示，不伪造可打状态。</p>
+ * <p>展示今日应打窗口、已打进度与打卡动作。窗口状态（DONE/OPEN/UPCOMING/MISSED）
+ * 与状态原因由后端 {@code AttTodayDTO} 给出，前端只展示不重算；
+ * 区域开启时先取浏览器定位再打卡，定位失败明确报错，不用假坐标绕过；
+ * 区域未开启时不发起定位请求。</p>
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
@@ -16,7 +17,7 @@ import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
 import { doCheckin, getToday } from "../api/attendanceApi";
-import type { AttTodayState } from "../api/types";
+import type { AttTodayState, AttWindowItem } from "../api/types";
 
 const userStore = useUserStore();
 const userId = computed(() =>
@@ -26,9 +27,56 @@ const userId = computed(() =>
 const today = ref<AttTodayState | null>(null);
 const loading = ref(false);
 const bootstrapped = ref(false);
+const loadError = ref("");
 const checking = ref(false);
+const locError = ref("");
+const locAccuracy = ref<number | null>(null);
+let refreshTimer: ReturnType<typeof setInterval> | null = null;
 
 const checkedSet = computed(() => new Set(today.value?.checkedSlots ?? []));
+
+/** 窗口列表：优先用后端 windows；旧后端无此字段时按 checkedSlots 推导（全部标 UPCOMING/DONE） */
+const windows = computed<AttWindowItem[]>(() => {
+  const t = today.value;
+  if (!t) return [];
+  if (t.windows?.length) return t.windows;
+  return Array.from({ length: Math.max(t.checkinCount, 1) }, (_, i) => ({
+    slotNo: i + 1,
+    startTime: null,
+    endTime: null,
+    status: checkedSet.value.has(i + 1) ? "DONE" : "UPCOMING",
+    locationRequired: !!t.locationRequired,
+    recordId: null,
+  }));
+});
+
+const statusReasonText = computed(() => {
+  const r = today.value?.statusReason;
+  switch (r) {
+    case "HOLIDAY_SKIP": return "今日节假日，按规则跳过打卡";
+    case "REST_DAY": return "今日为休息日，无需打卡";
+    case "LEAVE": return "今日已请假，无需打卡";
+    case "NO_SCHEDULE": return "今日无排班，按工作日口径判断";
+    case "NO_RULE": return "尚未配置可用打卡规则，请联系管理员";
+    default: return "";
+  }
+});
+
+function windowTagType(status: string): "success" | "warning" | "info" | "danger" {
+  if (status === "DONE") return "success";
+  if (status === "OPEN") return "warning";
+  if (status === "MISSED") return "danger";
+  return "info";
+}
+
+function windowTagText(w: AttWindowItem): string {
+  const range = w.startTime && w.endTime ? `${w.startTime}-${w.endTime}` : "";
+  const label =
+    w.status === "DONE" ? "已打" :
+    w.status === "OPEN" ? "当前可打" :
+    w.status === "MISSED" ? "已错过" : "未开始";
+  return range ? `${label} ${range}` : label;
+}
 
 async function loadToday() {
   if (!userId.value) return;
@@ -38,6 +86,7 @@ async function loadToday() {
     today.value = (res?.data ?? null) as AttTodayState | null;
   } catch {
     today.value = null;
+    loadError.value = "网络或服务暂时不可用，请稍后重试；已打记录不会因此丢失。";
   } finally {
     loading.value = false;
     bootstrapped.value = true;
@@ -45,26 +94,33 @@ async function loadToday() {
 }
 
 async function handleCheckin() {
-  if (!userId.value || checking.value || !today.value?.nextSlot) return;
+  if (!userId.value || checking.value) return;
+  const slot = today.value?.nextSlot;
+  if (!slot) return;
   checking.value = true;
+  locError.value = "";
+  locAccuracy.value = null;
   try {
     let lat: number | null = null;
     let lng: number | null = null;
-    // 区域开启时后端要求坐标；浏览器拒绝定位时明确报错，不用假坐标绕过。
-    try {
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        if (!navigator.geolocation) {
-          reject(new Error("浏览器不支持定位"));
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
-      });
-      lat = pos.coords.latitude;
-      lng = pos.coords.longitude;
-    } catch {
-      // 未开启区域时允许无坐标打卡；开启时后端会拒绝并给出明确文案。
-      lat = null;
-      lng = null;
+    // 仅区域开启时才取定位；未开启直接无坐标打卡，不多余地等浏览器定位。
+    if (today.value?.locationRequired) {
+      try {
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+          if (!navigator.geolocation) {
+            reject(new Error("浏览器不支持定位"));
+            return;
+          }
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
+        });
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+        locAccuracy.value = Math.round(pos.coords.accuracy ?? 0);
+      } catch (e) {
+        locError.value = (e as Error)?.message ?? "定位失败";
+        message.error(`定位失败：${locError.value}，已开启区域打卡时无法打卡`);
+        return;
+      }
     }
     const res = await doCheckin(userId.value, lat, lng);
     const record = res?.data;
@@ -85,6 +141,12 @@ async function handleCheckin() {
 
 onMounted(() => {
   if (userId.value) void loadToday();
+  // 每分钟刷新一次：跨窗口/跨日后状态自动跟随，不靠用户手动刷新
+  refreshTimer = setInterval(() => { if (userId.value) void loadToday(); }, 60000);
+});
+
+onUnmounted(() => {
+  if (refreshTimer) clearInterval(refreshTimer);
 });
 </script>
 
@@ -100,7 +162,7 @@ onMounted(() => {
       v-else-if="!today"
       size="compact"
       title="打卡状态加载失败"
-      description="网络或服务暂时不可用，请重试。"
+      :description="loadError || '网络或服务暂时不可用，请重试。'"
       retry-text="重试"
       @retry="loadToday"
     />
@@ -109,21 +171,28 @@ onMounted(() => {
         <div class="att-row">
           <span class="att-label">今日应打</span>
           <strong>{{ today.checkinCount }} 次</strong>
+          <ReTag type="info" effect="plain" data-cap-note="未实测徽标">定位与打卡待真机复验</ReTag>
           <ReTag v-if="today.holidaySkip" type="info" effect="plain">节假日跳过</ReTag>
           <ReTag v-else-if="!today.workdayRequired" type="info" effect="plain">休息日</ReTag>
           <ReTag v-else-if="today.nextSlot == null" type="success" effect="plain">已打完</ReTag>
-          <ReTag v-else type="warning" effect="plain">待打第 {{ today.nextSlot }} 次</ReTag>
+          <ReTag v-else type="warning" effect="plain">待打第 {{ today.nextSlot }} 次<template v-if="today.nextWindowStart"> · {{ today.nextWindowStart }} 开始</template></ReTag>
+          <ReTag v-if="today.locationRequired" type="warning" effect="plain">需定位</ReTag>
+          <ReTag v-if="today.holidayProviderAvailable === false" type="info" effect="plain">节假日数据源未接入</ReTag>
         </div>
+
+        <p v-if="statusReasonText" class="att-reason">{{ statusReasonText }}</p>
+        <p v-if="locError" class="att-loc-error" role="alert">定位失败：{{ locError }}</p>
+        <p v-else-if="locAccuracy != null" class="att-loc-ok">定位精度约 {{ locAccuracy }} 米</p>
 
         <div class="att-slots">
           <span
-            v-for="slot in Math.max(today.checkinCount, 1)"
-            :key="slot"
+            v-for="win in windows"
+            :key="win.slotNo"
             class="att-slot"
-            :class="{ 'is-done': checkedSet.has(slot), 'is-next': today.nextSlot === slot }"
+            :class="{ 'is-done': win.status === 'DONE', 'is-open': win.status === 'OPEN', 'is-missed': win.status === 'MISSED' }"
           >
-            第 {{ slot }} 次
-            <template v-if="checkedSet.has(slot)">✓</template>
+            第 {{ win.slotNo }} 次 · {{ windowTagText(win) }}
+            <template v-if="win.status === 'DONE'">✓</template>
           </span>
         </div>
 
@@ -192,6 +261,24 @@ onMounted(() => {
   font-size: 13px;
 }
 
+.att-reason {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.att-loc-error {
+  margin: 0 0 10px;
+  color: var(--status-danger, var(--text-secondary));
+  font-size: 13px;
+}
+
+.att-loc-ok {
+  margin: 0 0 10px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
 .att-slots {
   display: flex;
   gap: 8px;
@@ -213,10 +300,16 @@ onMounted(() => {
   border-color: color-mix(in srgb, var(--status-success) 40%, transparent);
 }
 
-.att-slot.is-next {
+.att-slot.is-open {
   color: var(--brand-600);
   border-color: var(--brand-500);
   font-weight: 700;
+}
+
+.att-slot.is-missed {
+  color: var(--status-danger, var(--text-secondary));
+  border-color: color-mix(in srgb, var(--status-danger, var(--text-secondary)) 40%, transparent);
+  text-decoration: line-through;
 }
 
 .att-records {

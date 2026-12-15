@@ -221,6 +221,15 @@ function drillLogger(logger: string): void {
   });
 }
 
+/** 链路覆盖率下钻：跳检索页只看带链路事件 */
+function drillCoverage(): void {
+  goSearch(router, {
+    app: appFilter.value || undefined,
+    instance: instanceFilter.value || undefined,
+    hasTrace: true,
+  });
+}
+
 /** 应用选项（去重） */
 const appOptions = computed<string[]>(() =>
   Array.from(new Set(appInfos.value.map((item) => item.app || "").filter(Boolean))),
@@ -340,6 +349,9 @@ onMounted(async () => {
         <span>SkyWalking {{ fmtNum(traceCoverage.skywalking ?? 0) }}</span>
         <span>Logger {{ fmtNum(traceCoverage.logger ?? 0) }}</span>
         <span>未带链路 {{ fmtNum(Math.max(0, (traceCoverage.total ?? 0) - (traceCoverage.traced ?? 0))) }}</span>
+      </div>
+      <div class="trace-coverage-actions">
+        <ReButton size="small" plain @click="drillCoverage">查看带链路日志</ReButton>
       </div>
     </div>
 
@@ -483,12 +495,15 @@ onMounted(async () => {
         <h3 class="stat-title">级别分布<span class="stat-meta">按条数</span></h3>
         <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
         <ReEmpty v-else-if="levelBars.length === 0" description="暂无数据" :image-size="60" />
-        <div
+        <button
           v-for="bar in levelBars"
           :key="bar.lv"
-          class="level-bar-row"
+          type="button"
+          class="level-bar-row level-bar-row--btn"
           :class="{ 'is-drillable': bar.count > 0 }"
+          :disabled="bar.count <= 0"
           :title="bar.count > 0 ? `查看 ${bar.lv} 级别日志` : undefined"
+          :aria-label="bar.count > 0 ? `查看 ${bar.lv} 级别日志` : `${bar.lv} 级别暂无日志`"
           @click="bar.count > 0 && drillLevel(bar.lv)"
         >
           <span class="level-bar-label">{{ bar.lv }}</span>
@@ -496,7 +511,7 @@ onMounted(async () => {
             <div class="level-bar-fill" :class="`level-fill--${bar.lv.toLowerCase()}`" :style="{ width: `${bar.pct}%` }"></div>
           </div>
           <span class="level-bar-value">{{ bar.count }}（{{ bar.share }}%）</span>
-        </div>
+        </button>
       </div>
     </div>
 
@@ -505,11 +520,13 @@ onMounted(async () => {
       <h3 class="stat-title">Top Logger<span class="stat-meta">按条数</span></h3>
       <ReEmpty v-if="!hasSnapshot" description="统计快照不可用" :image-size="60" />
       <ReEmpty v-else-if="topLoggers.length === 0" description="暂无数据" :image-size="60" />
-      <div
+      <button
         v-for="(item, index) in topLoggers"
         :key="item.logger"
-        class="top-row is-drillable"
+        type="button"
+        class="top-row top-row--btn is-drillable"
         :title="`查看 ${item.logger} 的日志`"
+        :aria-label="`查看 ${item.logger} 的日志`"
         @click="drillLogger(item.logger)"
       >
         <span class="top-rank">{{ index + 1 }}</span>
@@ -518,12 +535,34 @@ onMounted(async () => {
           <div class="top-fill" :style="{ width: `${item.pct}%` }"></div>
         </div>
         <span class="top-count">{{ fmtNum(item.count) }}<i class="top-share">{{ item.share }}%</i></span>
-      </div>
+      </button>
     </div>
   </div>
 </template>
 
 <style scoped>
+.level-bar-row--btn,
+.top-row--btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.level-bar-row--btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.level-bar-row--btn:focus-visible,
+.top-row--btn:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+
 .kpi-card--skeleton {
   display: flex;
   flex-direction: column;
@@ -566,6 +605,11 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.trace-coverage-actions {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .trace-coverage-head {

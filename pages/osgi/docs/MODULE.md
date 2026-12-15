@@ -37,7 +37,7 @@
 
 ## 5. 任务：进行中
 
-- 暂无
+- P0/P1 增强浏览器验收（2026-12-15 开始；代码已落，四项增强 SFC parse errors=0；全量 vite build 被他会话在途三文件挡住：`pages/logger/StatsView.vue:498`、`pages/datalake/PipelineManageView.vue:35`、`pages/job/JobView.vue:1`，与本模块无关，待其落定后同窗构建再真人点击截图回填）
 
 ## 6. 任务：未完成
 

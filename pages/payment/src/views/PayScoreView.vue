@@ -19,9 +19,12 @@ import {
 } from "../api/paymentApi";
 import { fmtAmount, fmtTime } from "./payCommon";
 import { useDetailColumnCount } from "./useDetailColumnCount";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 const detailColumnCount = useDetailColumnCount();
 const searchModel = ref<Record<string, unknown>>({ merchantId: "", channelId: "", openId: "", state: "" });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原同一组条件
+useSearchUrlSync(searchModel);
 const stateFilter = ref<string | number>("");
 function onStateChange(value: string | number | boolean): void {
   const next = String(value ?? "");
@@ -102,6 +105,13 @@ function stateTag(state: string | null): "primary" | "success" | "warning" | "in
   return "info";
 }
 
+/** 状态次级文案：终态取完成/取消时间，其余取最近更新时间（与订单页同口径） */
+function stateSubText(row: WechatPayScoreOrderVO): string {
+  if (row.state === "USER_PAID" || row.state === "MCH_COMPLETE") return row.completedAt ? `已完成 ${fmtTime(row.completedAt)}` : `更新于 ${fmtTime(row.updateTime)}`;
+  if (row.state === "MCH_CANCELLED" || row.state === "EXPIRED") return row.cancelledAt ? `已取消 ${fmtTime(row.cancelledAt)}` : `更新于 ${fmtTime(row.updateTime)}`;
+  return row.updateTime ? `更新于 ${fmtTime(row.updateTime)}` : "";
+}
+
 const detail = ref<WechatPayScoreOrderVO | null>(null);
 const detailVisible = ref(false);
 async function openDetail(row: WechatPayScoreOrderVO): Promise<void> {
@@ -168,7 +178,10 @@ onMounted(() => { void reload(1); });
           <template #col-outOrderNo="{ row }"><b>{{ (row as unknown as WechatPayScoreOrderVO).outOrderNo || "—" }}</b></template>
           <template #col-serviceOrderNo="{ row }">{{ (row as unknown as WechatPayScoreOrderVO).serviceOrderNo || "—" }}</template>
           <template #col-state="{ row }">
-            <ReTag :type="stateTag((row as unknown as WechatPayScoreOrderVO).state)" size="small">{{ stateText((row as unknown as WechatPayScoreOrderVO).state) }}</ReTag>
+            <div class="pay-status-cell">
+              <ReTag :type="stateTag((row as unknown as WechatPayScoreOrderVO).state)" size="small">{{ stateText((row as unknown as WechatPayScoreOrderVO).state) }}</ReTag>
+              <span v-if="stateSubText(row as unknown as WechatPayScoreOrderVO)" class="pay-status-sub">{{ stateSubText(row as unknown as WechatPayScoreOrderVO) }}</span>
+            </div>
           </template>
           <template #col-totalAmount="{ row }">¥{{ fmtAmount((row as unknown as WechatPayScoreOrderVO).totalAmount) }}</template>
           <template #col-createTime="{ row }">{{ fmtTime((row as unknown as WechatPayScoreOrderVO).createTime) }}</template>

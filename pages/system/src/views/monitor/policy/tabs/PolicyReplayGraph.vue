@@ -20,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: "select", at: string): void }>();
 
 /** 回放图节点类型目录（ReFlowGraph 只渲染登记过的 type） */
-export const replayNodeTypes: FlowNodeTypeDef[] = [
+const replayNodeTypes: FlowNodeTypeDef[] = [
   { type: "change", label: "变更" },
   { type: "latest", label: "当前步" },
 ];

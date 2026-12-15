@@ -28,6 +28,8 @@ const replayVisible = ref(false);
 const replaying = ref(false);
 const replayTarget = ref<DlSubscription | null>(null);
 const replayForm = ref<{ from: number | null; to: number | null }>({ from: 0, to: null });
+const replayEstimate = ref<{ total: number; topics?: string[] } | null>(null);
+const replayEstimating = ref(false);
 const route = useRoute();
 const router = useRouter();
 
@@ -132,8 +134,33 @@ async function toggle(row: DlSubscription): Promise<void> {
 function openReplay(row: DlSubscription): void {
   replayTarget.value = row;
   replayForm.value = { from: 0, to: null };
+  replayEstimate.value = null;
   replayVisible.value = true;
+  void estimateReplay();
 }
+
+/** 区间预估：后端区间计数（不拉明细）；订阅器主题只在前端提示命中口径，真实投递仍以后端为准 */
+async function estimateReplay(): Promise<void> {
+  if (replayEstimating.value) return;
+  replayEstimating.value = true;
+  try {
+    const from = replayForm.value.from ?? 0;
+    const to = replayForm.value.to ?? undefined;
+    if (to !== undefined && to <= from) {
+      replayEstimate.value = null;
+      return;
+    }
+    const page = await api.deltaRangePage({ seqFrom: from, seqTo: to, pageNum: 1, pageSize: 1 });
+    replayEstimate.value = { total: page.total, topics: replayTarget.value?.topics ?? [] };
+  } catch {
+    replayEstimate.value = null;
+  } finally {
+    replayEstimating.value = false;
+  }
+}
+watch([() => replayForm.value.from, () => replayForm.value.to], () => {
+  if (replayVisible.value) void estimateReplay();
+});
 
 async function confirmReplay(): Promise<void> {
   const row = replayTarget.value;
@@ -143,6 +170,15 @@ async function confirmReplay(): Promise<void> {
   if (to !== undefined && to <= from) {
     msgError("结束位点必须大于起始位点");
     return;
+  }
+  // 全量/大区间强确认：弹窗预估不准时至少让用户看清范围再投
+  const estimate = replayEstimate.value?.total ?? 0;
+  if (from === 0 && to === undefined) {
+    try {
+      await message.confirm(`将从位点 0 全量重投（预估约 ${estimate} 条，主题 ${replayTarget.value?.topics?.length ? replayTarget.value.topics.join("、") : "全部"}），确定执行？`, "区间重放", "开始重放");
+    } catch {
+      return;
+    }
   }
   replaying.value = true;
   try {
@@ -296,6 +332,9 @@ onActivated(() => { void load(); });
       <p class="dl-sub-replay-tip">按历史日志位点区间向「{{ replayTarget?.subscriberId }}」重投；结束位点留空表示读到最新。</p>
       <div class="dl-sub-field"><label for="dl-replay-from">起始位点（闭）</label><ElInputNumber id="dl-replay-from" v-model="replayForm.from" :min="0" controls-position="right" style="width: 100%" /></div>
       <div class="dl-sub-field"><label for="dl-replay-to">结束位点（开，留空不限）</label><ElInputNumber id="dl-replay-to" v-model="replayForm.to" :min="0" controls-position="right" style="width: 100%" /></div>
+      <p class="dl-sub-replay-tip" role="status">
+        {{ replayEstimating ? "正在预估区间条数…" : replayEstimate ? `预估约 ${replayEstimate.total} 条（订阅主题：${replayEstimate.topics?.length ? replayEstimate.topics.join("、") : "全部"}，真实投递以后端主题过滤为准）` : "区间条数预估失败，仍可按所填区间重放" }}
+      </p>
       <template #footer>
         <ElButton :disabled="replaying" @click="replayVisible = false">取消</ElButton>
         <ElButton type="primary" :loading="replaying" @click="confirmReplay">开始重放</ElButton>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref } from "vue";
+import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElButton, ElEmpty, ElInput, ElOption, ElSelect, ElTag } from "element-plus";
 import { Delete, Plus, VideoPause, VideoPlay } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
 import { createSseService } from "@repo/core";
@@ -14,6 +14,7 @@ defineOptions({ name: "DatalakeServiceManage" });
 const props = defineProps<{ apiBase?: string; embedded?: boolean }>();
 const api = createDatalakeApi(props.apiBase ?? getConfig().http?.baseUrl ?? "");
 const router = useRouter();
+const route = useRoute();
 
 const services = ref<DlService[]>([]);
 const bootstrapped = ref(false);
@@ -33,6 +34,40 @@ const notEnabled = ref(false);
 const mutating = ref("");
 const keyword = ref("");
 const runningFilter = ref("");
+const sortKey = ref("name");
+const batchMutating = ref(false);
+
+const SORT_OPTIONS = [
+  { label: "名称", value: "name" },
+  { label: "运行态优先", value: "running" },
+  { label: "投递量", value: "delivered" },
+  { label: "失败数", value: "failed" },
+];
+
+function queryText(value: unknown): string {
+  return Array.isArray(value) ? String(value[0] ?? "") : String(value ?? "");
+}
+
+/** 筛选入 URL（仅挂载恢复一次 + 应用时回写）：刷新/深链可恢复，与订阅页同口径；
+ *  查询本身不改写路由，避免宿主按 fullPath 重挂载洗状态。 */
+function restoreFiltersFromUrl(): void {
+  keyword.value = queryText(route.query.keyword);
+  const state = queryText(route.query.state);
+  if (state === "running" || state === "stopped") runningFilter.value = state;
+  const sort = queryText(route.query.sort);
+  if (SORT_OPTIONS.some((item) => item.value === sort)) sortKey.value = sort;
+}
+function syncFiltersToUrl(): void {
+  const query: Record<string, string> = { ...(route.query as Record<string, string>) };
+  if (keyword.value.trim()) query.keyword = keyword.value.trim();
+  else delete query.keyword;
+  if (runningFilter.value) query.state = runningFilter.value;
+  else delete query.state;
+  if (sortKey.value && sortKey.value !== "name") query.sort = sortKey.value;
+  else delete query.sort;
+  void router.replace({ query }).catch(() => {});
+}
+watch([keyword, runningFilter, sortKey], () => syncFiltersToUrl());
 
 /** 展示用服务列表：SSE 帧的 runtime 覆盖加载快照（计数/运行态），结构仍取服务定义 */
 const displayServices = computed(() =>
@@ -43,12 +78,23 @@ const displayServices = computed(() =>
 );
 const filteredServices = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
-  return displayServices.value.filter((row) => {
+  const rows = displayServices.value.filter((row) => {
     if (runningFilter.value === "running" && !row.runtime?.running) return false;
     if (runningFilter.value === "stopped" && row.runtime?.running) return false;
     if (!kw) return true;
     return [row.id, row.name, row.pipelineId].some((text) => String(text ?? "").toLowerCase().includes(kw));
   });
+  const byName = (a: DlService, b: DlService) => String(a.name || a.id).localeCompare(String(b.name || b.id), "zh-CN");
+  if (sortKey.value === "running") {
+    return [...rows].sort((a, b) => Number(b.runtime?.running ?? false) - Number(a.runtime?.running ?? false) || byName(a, b));
+  }
+  if (sortKey.value === "delivered") {
+    return [...rows].sort((a, b) => (b.runtime?.delivered ?? 0) - (a.runtime?.delivered ?? 0) || byName(a, b));
+  }
+  if (sortKey.value === "failed") {
+    return [...rows].sort((a, b) => (b.runtime?.failed ?? 0) - (a.runtime?.failed ?? 0) || byName(a, b));
+  }
+  return [...rows].sort(byName);
 });
 const searchActive = computed(() => Boolean(keyword.value.trim() || runningFilter.value));
 
@@ -107,6 +153,36 @@ async function remove(service: DlService): Promise<void> {
   } finally {
     mutating.value = "";
   }
+}
+
+async function batchToggle(run: boolean): Promise<void> {
+  if (batchMutating.value || mutating.value) return;
+  const rows = filteredServices.value.filter((row) => Boolean(row.runtime?.running) !== run);
+  if (!rows.length) {
+    msgError(run ? "当前筛选下没有已停止的服务" : "当前筛选下没有运行中的服务");
+    return;
+  }
+  try {
+    await message.confirm(`将${run ? "启动" : "停止"}当前筛选下 ${rows.length} 个服务？`, run ? "批量启动" : "批量停止", run ? "启动" : "停止");
+  } catch {
+    return;
+  }
+  batchMutating.value = true;
+  let ok = 0;
+  const failures: string[] = [];
+  for (const row of rows) {
+    try {
+      if (run) await api.startService(row.id);
+      else await api.stopService(row.id);
+      ok += 1;
+    } catch (error) {
+      failures.push(`${row.name || row.id}：${errorText(error)}`);
+    }
+  }
+  batchMutating.value = false;
+  await load();
+  if (failures.length) msgError(`成功 ${ok} 个，失败 ${failures.length} 个：${failures.slice(0, 2).join("；")}`);
+  else msgSuccess(`${run ? "启动" : "停止"}完成，共 ${ok} 个服务`);
 }
 
 function openConfig(id: string): void { void router.push(`/datalake/services/${id}`); }
@@ -203,7 +279,7 @@ function closeSocket(): void {
   socketStream = undefined;
 }
 
-onMounted(() => { streamActive = true; void load(); openStream(); openSocket(); });
+onMounted(() => { streamActive = true; restoreFiltersFromUrl(); void load(); openStream(); openSocket(); });
 onActivated(() => { streamActive = true; void load(); openStream(); openSocket(); });
 onDeactivated(() => { streamActive = false; closeStream(); closeSocket(); stopStreamReconnect(); });
 onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStreamReconnect(); });
@@ -221,7 +297,12 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
         <ElOption label="运行中" value="running" />
         <ElOption label="已停止" value="stopped" />
       </ElSelect>
+      <ElSelect v-model="sortKey" class="dl-sm-state" placeholder="排序" aria-label="服务排序">
+        <ElOption v-for="option in SORT_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
+      </ElSelect>
       <div class="workspace-tools__actions">
+        <ReButton size="small" icon="VideoPlay" tip="批量启动当前筛选" show-text :loading="batchMutating" @click="batchToggle(true)">批量启动</ReButton>
+        <ReButton size="small" icon="VideoPause" tip="批量停止当前筛选" show-text :loading="batchMutating" @click="batchToggle(false)">批量停止</ReButton>
         <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="Plus" tip="新建服务" show-text @click="create">新建服务</ReButton>
       </div>
@@ -259,10 +340,9 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
           <div><dt>管线</dt><dd>{{ service.pipelineId }}</dd></div>
           <div><dt>采集器</dt><dd>{{ collectorSummary(service as DlService) }}</dd></div>
           <div><dt>收 / 投</dt><dd>{{ service.runtime?.received ?? 0 }} / {{ service.runtime?.delivered ?? 0 }}</dd></div>
-          <div v-if="(service.runtime?.eventTotal ?? 0) > 0"><dt>事件总数</dt><dd>{{ service.runtime?.eventTotal }}</dd></div>
-          <div v-if="(service.runtime?.failed ?? 0) > 0 || (service.runtime?.dropped ?? 0) > 0">
-            <dt>失败 / 丢弃</dt><dd>{{ service.runtime?.failed ?? 0 }} / {{ service.runtime?.dropped ?? 0 }}</dd>
-          </div>
+          <div><dt>事件总数</dt><dd>{{ service.runtime?.eventTotal ?? 0 }}</dd></div>
+          <div><dt>失败 / 丢弃</dt><dd>{{ service.runtime?.failed ?? 0 }} / {{ service.runtime?.dropped ?? 0 }}</dd></div>
+          <div v-if="(service.runtime?.queueDepth ?? 0) > 0"><dt>队列深度</dt><dd>{{ service.runtime?.queueDepth }}</dd></div>
           <div v-if="service.runtime?.lastTraceId"><dt>最近 trace</dt><dd class="dl-sm-mono">{{ service.runtime.lastTraceId }}</dd></div>
         </dl>
         <footer>

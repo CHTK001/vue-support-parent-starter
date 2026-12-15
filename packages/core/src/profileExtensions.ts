@@ -23,9 +23,42 @@ import { log } from "@repo/utils";
 /** 个人入口菜单的跳转目标 */
 export type ProfileMenuTarget =
   /** 打开个人中心并激活指定扩展页签（tabId 与页签注册的 id 对应） */
-  | { type: "tab"; tabId: string }
+  | { type: "tab"; tabId: string; query?: Record<string, string> }
   /** 跳转任意应用内路由 */
   | { type: "route"; path: string; query?: Record<string, string> };
+
+/**
+ * 个人扩展可见性上下文（由主题层组装，core 不依赖 pinia store）。
+ *
+ * <p>页面包声明权限谓词时只读这份上下文，不需要 import 主题或 store。
+ * `permissions` 为当前用户的按钮权限/权限码集合，`roles` 为角色集合；
+ * 两者为空表示当前宿主未下发对应权限（谓词应据此决定显隐）。</p>
+ */
+export interface ProfileVisibilityContext {
+  /** 当前用户权限码集合（userStore.perms / authStore.buttonList） */
+  permissions: readonly string[];
+  /** 当前用户角色集合 */
+  roles: readonly string[];
+  /** 是否已登录 */
+  loggedIn: boolean;
+}
+
+/** 可见性谓词：返回 false 时该菜单/页签不渲染 */
+export type ProfileVisiblePredicate = (ctx: ProfileVisibilityContext) => boolean;
+
+/**
+ * 角标值：静态值、函数、ref/computed 三种形态。
+ *
+ * <p>函数与 ref 在主题渲染时求值；函数抛错时降级为不显示角标，不阻断菜单渲染。</p>
+ */
+export type ProfileBadgeValue =
+  | string
+  | number
+  | (() => string | number | null | undefined)
+  | { value: string | number | null | undefined };
+
+/** 角标语义色调：neutral=灰底计数（默认）/ urgent=紧急 / warning=提醒 / ok=正常 */
+export type ProfileBadgeTone = "neutral" | "urgent" | "warning" | "ok";
 
 /** 顶部个人入口菜单里登记的一条快捷入口 */
 export interface ProfileMenuExtension {
@@ -37,12 +70,20 @@ export interface ProfileMenuExtension {
   icon?: Component | string;
   /** 排序（小在前），同值按登记先后 */
   order?: number;
-  /** 可选角标（如待办数，灰色 `bg-fill` 计数徽标），不填不显示 */
-  badge?: string | number;
+  /** 可选角标（如待办数，支持函数/ref 实时求值），不填不显示 */
+  badge?: ProfileBadgeValue;
+  /** 角标语义色调，缺省 neutral */
+  badgeTone?: ProfileBadgeTone;
+  /** 来源包标识（批量注销用，如 "signin"）；不填时回落 id */
+  source?: string;
+  /** 悬浮提示文案；不填不显示 tooltip */
+  tip?: string;
   /** 目标：tab 型与页签注册对应；route 型为应用内任意路由 */
   target: ProfileMenuTarget;
   /** 是否启用，false 时快捷段不渲染该条 */
   enabled?: boolean;
+  /** 权限可见性谓词；返回 false 时不渲染（主题层按当前用户权限求值） */
+  visible?: ProfileVisiblePredicate;
 }
 
 /** 个人中心页里登记的一个扩展页签 */
@@ -55,12 +96,18 @@ export interface ProfileTabExtension {
   icon?: Component | string;
   /** 排序（小在前），同值按登记先后 */
   order?: number;
-  /** 可选角标，不填不显示 */
-  badge?: string | number;
+  /** 可选角标，支持函数/ref 实时求值；不填不显示 */
+  badge?: ProfileBadgeValue;
+  /** 角标语义色调，缺省 neutral */
+  badgeTone?: ProfileBadgeTone;
+  /** 来源包标识（批量注销用）；不填时回落 id */
+  source?: string;
   /** 页签内容组件的懒加载器（动态 import，模块需默认导出组件） */
   loader: () => Promise<unknown>;
   /** 是否启用，false 时不渲染页签（菜单里对应入口应同步停用） */
   enabled?: boolean;
+  /** 权限可见性谓词；返回 false 时不渲染页签 */
+  visible?: ProfileVisiblePredicate;
 }
 
 const menuExtensions = ref<ProfileMenuExtension[]>([]);
@@ -141,6 +188,95 @@ export function unregisterProfileTabExtension(id: string): void {
   const idx = tabExtensions.value.findIndex((e) => e.id === id);
   if (idx >= 0) tabExtensions.value.splice(idx, 1);
   tabSeq.delete(id);
+}
+
+/** 按来源包批量注销快捷入口（如宿主裁剪某个 pages 包时一次清干净） */
+export function unregisterProfileMenuExtensionsBySource(source: string): void {
+  if (!source) return;
+  for (let i = menuExtensions.value.length - 1; i >= 0; i--) {
+    const e = menuExtensions.value[i];
+    if ((e.source ?? e.id) === source) {
+      menuSeq.delete(e.id);
+      menuExtensions.value.splice(i, 1);
+    }
+  }
+}
+
+/** 按来源包批量注销个人中心页签 */
+export function unregisterProfileTabExtensionsBySource(source: string): void {
+  if (!source) return;
+  for (let i = tabExtensions.value.length - 1; i >= 0; i--) {
+    const e = tabExtensions.value[i];
+    if ((e.source ?? e.id) === source) {
+      tabSeq.delete(e.id);
+      tabExtensions.value.splice(i, 1);
+    }
+  }
+}
+
+/**
+ * 求值角标（主题层渲染时统一调用）。
+ *
+ * <p>支持静态值、函数、ref/computed（`.value`）；函数抛错或返回空时降级为不显示，
+ * 不向上冒泡，避免一个数据源坏掉拖垮整段菜单。</p>
+ */
+export function resolveProfileBadge(
+  badge: ProfileBadgeValue | undefined,
+): string | number | null {
+  if (badge == null || badge === "") return null;
+  try {
+    const v =
+      typeof badge === "function"
+        ? (badge as () => string | number | null | undefined)()
+        : typeof badge === "object" && "value" in (badge as object)
+          ? (badge as { value: string | number | null | undefined }).value
+          : (badge as string | number);
+    return v == null || v === "" ? null : v;
+  } catch {
+    return null;
+  }
+}
+
+/** 调试快照项（开发面板用）：只含可序列化字段，不含 loader 函数本体 */
+export interface ProfileExtensionDebugItem {
+  kind: "menu" | "tab";
+  id: string;
+  label: string;
+  source: string;
+  order: number;
+  enabled: boolean;
+  hasBadge: boolean;
+  badgeTone: ProfileBadgeTone;
+  target?: string;
+}
+
+/** 当前已登记的个人扩展快照（开发调试面板与宿主验收用） */
+export function getProfileExtensionDebugSnapshot(): ProfileExtensionDebugItem[] {
+  const menus: ProfileExtensionDebugItem[] = menuExtensions.value.map((e) => ({
+    kind: "menu",
+    id: e.id,
+    label: e.label,
+    source: e.source ?? e.id,
+    order: e.order ?? 0,
+    enabled: e.enabled !== false,
+    hasBadge: resolveProfileBadge(e.badge) != null,
+    badgeTone: e.badgeTone ?? "neutral",
+    target:
+      e.target.type === "tab" ? `tab:${e.target.tabId}` : `route:${e.target.path}`,
+  }));
+  const tabs: ProfileExtensionDebugItem[] = tabExtensions.value.map((e) => ({
+    kind: "tab",
+    id: e.id,
+    label: e.label,
+    source: e.source ?? e.id,
+    order: e.order ?? 0,
+    enabled: e.enabled !== false,
+    hasBadge: resolveProfileBadge(e.badge) != null,
+    badgeTone: e.badgeTone ?? "neutral",
+  }));
+  return [...menus, ...tabs].sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id),
+  );
 }
 
 function byOrder<T extends { id: string; order?: number }>(seq: Map<string, number>) {

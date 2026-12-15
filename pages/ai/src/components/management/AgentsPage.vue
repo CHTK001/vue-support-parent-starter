@@ -42,6 +42,14 @@
           </template>
         </div>
       </template>
+      <template #col-description="{ row }">
+        <span v-if="row.description" class="agent-cell-text" :title="row.description">{{ row.description }}</span>
+        <span v-else class="agent-cell-none">—</span>
+      </template>
+      <template #col-model="{ row }">
+        <span v-if="row.model" class="agent-cell-text" :title="row.model">{{ row.model }}</span>
+        <span v-else class="agent-cell-none">未绑定</span>
+      </template>
       <template #col-runtime="{ row }">
         <el-tooltip v-if="row.runtimeDetail" placement="top" :show-after="150">
           <template #content>
@@ -51,14 +59,16 @@
             <span class="agent-runtime__dot" aria-hidden="true" />
             <span class="agent-runtime__name">{{ row.runtimeLabel || row.runtimeStateLabel || '—' }}</span>
             <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
-            <span v-else class="agent-runtime__count agent-runtime__count--none">未配置</span>
+            <span v-else-if="!row.runtimeProvider" class="agent-runtime__count agent-runtime__count--none">继承平台</span>
+            <span v-else class="agent-runtime__count agent-runtime__count--none">未声明能力</span>
           </div>
         </el-tooltip>
         <div v-else class="agent-runtime" :class="row.runtimeStateClass">
           <span class="agent-runtime__dot" aria-hidden="true" />
           <span class="agent-runtime__name">{{ row.runtimeLabel || row.runtimeStateLabel || '—' }}</span>
           <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
-          <span v-else class="agent-runtime__count agent-runtime__count--none">未配置</span>
+          <span v-else-if="!row.runtimeProvider" class="agent-runtime__count agent-runtime__count--none">继承平台</span>
+          <span v-else class="agent-runtime__count agent-runtime__count--none">未声明能力</span>
         </div>
       </template>
       <template #col-registered="{ row }">
@@ -81,6 +91,7 @@
           <ReButton layout="square" type="primary" :icon="Share" tip="工作流配置" aria-label="工作流配置" @click="handleConfig(row)" />
           <ReButton layout="square" type="success" :icon="Promotion" :tip="row.registeredModelName ? `已注册为模型 ${row.registeredModelName}，点击更新注册` : '注册为模型'" :aria-label="row.registeredModelName ? `更新模型注册 ${row.registeredModelName}` : '注册为模型'" @click="handleRegister(row)" />
           <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" :aria-label="`编辑 ${row.name || 'Agent'}`" @click="handleEdit(row)" />
+          <ReButton layout="square" type="default" :icon="CopyDocument" :loading="copyingRow === String(row.id)" :disabled="copyingRow === String(row.id)" :tip="copyingRow === String(row.id) ? '复制中…' : '复制为新 Agent'" :aria-label="`复制为新 Agent ${row.name || ''}`" @click="handleCopyAsNew(row)" />
           <ReButton layout="square" type="danger" :icon="Delete" tip="删除" :aria-label="`删除 ${row.name || 'Agent'}`" @click="handleDelete(row)" />
         </div>
       </template>
@@ -112,8 +123,17 @@
           <ReButton type="primary" @click="installDialogVisible = true">安装智能体</ReButton>
         </div>
       </template>
+      <template #col-packageModel="{ row }">
+        <span v-if="row.model" class="agent-cell-text" :title="row.model">{{ row.model }}</span>
+        <span v-else class="agent-cell-none">未绑定</span>
+      </template>
+      <template #col-packageSubAgents="{ row }">
+        <span v-if="row.sub_agents != null && row.sub_agents !== ''">{{ row.sub_agents }}</span>
+        <span v-else class="agent-cell-none">—</span>
+      </template>
       <template #col-source="{ row }">
-        <ReTag :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</ReTag>
+        <ReTag v-if="row.source" :type="row.source === 'builtin' ? 'info' : 'success'">{{ row.source }}</ReTag>
+        <span v-else class="agent-cell-none">—</span>
       </template>
       <template #col-installed="{ row }">
         <ReTag :type="row.installed ? 'success' : 'warning'">{{ row.installed ? '是' : '否' }}</ReTag>
@@ -143,9 +163,10 @@
 
     <!-- 新增/编辑弹窗 -->
     <ReDialog v-model="editDialogVisible" :title="editingId ? '编辑Agent' : '新增Agent'" width="min(1280px, 96vw)" top="4vh"
-      :show-close="!editorSaving" :close-on-click-modal="!editorSaving" :close-on-press-escape="!editorSaving">
-      <AgentSettings v-if="editDialogVisible" :key="editingId || 'new-agent'" embedded :agent-id="editingId || undefined"
-        @saving="editorSaving = $event" @saved="handleAgentSaved" @deleted="handleAgentDeleted" />
+      :show-close="!editorSaving" :close-on-click-modal="!editorSaving" :close-on-press-escape="!editorSaving"
+      @update:model-value="onEditDialogModelChange">
+      <AgentSettings v-if="editDialogVisible" ref="editSettingsRef" :key="editingId || 'new-agent'" embedded :agent-id="editingId || undefined"
+        @saving="editorSaving = $event" @dirty="editorDirty = $event" @saved="handleAgentSaved" @deleted="handleAgentDeleted" />
     </ReDialog>
 
     <!-- 工作流配置弹窗 -->
@@ -162,7 +183,9 @@
             </ReButton>
           </div>
           <!-- 子Agent表：裸 el-table → ReTable（border 走默认；对话框内无分页） -->
+          <ReErrorState v-if="subAgentsError" size="compact" title="子 Agent 读取失败" :description="subAgentsError" @retry="loadSubAgents" />
           <ReTable
+            v-else
             :data="subAgentList"
             :columns="subAgentColumns"
             :loading="loadingSubAgents"
@@ -222,10 +245,13 @@
               :aria-invalid="!!orchestrationJsonError"
             />
           </section>
-          <section v-if="orchestrationResult" class="orch-section" aria-label="编排执行结果区">
+          <section v-if="orchestrationResult || orchestrationError" class="orch-section" aria-label="编排执行结果区">
             <p class="orch-section__title">执行结果</p>
-            <ReAlert title="本次编排执行结果" type="success" :closable="false" />
-            <pre class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
+            <ReAlert v-if="orchestrationError" :title="orchestrationError" type="error" :closable="false" />
+            <template v-else>
+              <ReAlert title="本次编排执行结果" type="success" :closable="false" />
+              <pre class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
+            </template>
           </section>
         </el-tab-pane>
 
@@ -258,10 +284,11 @@
 
     <!-- 子Agent编辑弹窗 -->
     <ReDialog v-model="subAgentDialogVisible" :title="editingSubId ? '编辑子Agent' : '添加子Agent'" width="min(1280px, 96vw)" top="4vh"
-      :show-close="!subEditorSaving" :close-on-click-modal="!subEditorSaving" :close-on-press-escape="!subEditorSaving">
-      <AgentSettings v-if="subAgentDialogVisible && currentAgent?.id" :key="`${currentAgent.id}:${editingSubId || 'new'}`" embedded
+      :show-close="!subEditorSaving" :close-on-click-modal="!subEditorSaving" :close-on-press-escape="!subEditorSaving"
+      @update:model-value="onSubDialogModelChange">
+      <AgentSettings v-if="subAgentDialogVisible && currentAgent?.id" ref="subSettingsRef" :key="`${currentAgent.id}:${editingSubId || 'new'}`" embedded
         :agent-id="editingSubId || undefined" :parent-agent-id="currentAgent.id" :initial-sort-order="subAgentList.length + 1"
-        @saving="subEditorSaving = $event" @saved="handleSubAgentSaved" @deleted="handleSubAgentDeleted" />
+        @saving="subEditorSaving = $event" @dirty="subEditorDirty = $event" @saved="handleSubAgentSaved" @deleted="handleSubAgentDeleted" />
     </ReDialog>
 
     <!-- 安装智能体 -->
@@ -294,7 +321,7 @@
             </template>
             <template #col-actions="{ row }">
               <div class="row-actions">
-                <ReButton layout="square" type="primary" :icon="Download" tip="安装" :aria-label="`安装 ${row.name || '智能体'}`"
+                <ReButton layout="square" type="primary" :icon="Download" :tip="installingRow === rowKey(row) ? '安装中…' : '安装'" :disabled="installingRow === rowKey(row)" :loading="installingRow === rowKey(row)" :aria-label="`安装 ${row.name || '智能体'}`"
                   @click="handleInstallFromMarket(row)" />
               </div>
             </template>
@@ -330,7 +357,7 @@
 import { usePopup } from "@/composables/usePopup";
 import { ref, computed, onMounted } from 'vue';
 import { ElAutocomplete } from 'element-plus';
-import { Plus, Refresh, Download, Edit, Delete, Share, Promotion } from '@element-plus/icons-vue';
+import { Plus, Refresh, Download, Edit, Delete, Share, Promotion, CopyDocument } from '@element-plus/icons-vue';
 import ReTable from '@repo/ui/re-table';
 import type { ReTableColumn } from '@repo/ui/re-table';
 import { agentApi } from '@/services/javaApi';
@@ -354,22 +381,22 @@ const { toast } = popup;
 /** Agent 列表：类型 / 状态 / 操作原本无 prop 或带默认插槽 → slot。 */
 const agentColumns: ReTableColumn[] = [
   { prop: 'name', label: 'Agent名称', minWidth: 150 },
-  { prop: 'description', label: '描述', minWidth: 200, showOverflowTooltip: true },
+  { prop: 'description', label: '描述', minWidth: 200, slot: 'description' },
   { prop: 'runtime', label: '运行状态', width: 190, slot: 'runtime' },
   { prop: 'registered', label: '已注册模型', width: 150, slot: 'registered' },
-  { prop: 'model', label: '绑定模型', minWidth: 120 },
+  { prop: 'model', label: '绑定模型', minWidth: 120, slot: 'model' },
   { prop: 'type', label: '类型', width: 100, slot: 'type' },
   { prop: 'status', label: '状态', width: 80, slot: 'status' },
-  { prop: 'actions', label: '操作', width: 200, fixed: 'right', slot: 'actions' },
+  { prop: 'actions', label: '操作', width: 250, fixed: 'right', slot: 'actions' },
 ];
 
 /** 智能体包列表：来源 / 已落库 / 启用 / 操作 → slot（后三列原为无 prop 的模板列）。 */
 const packageColumns: ReTableColumn[] = [
   { prop: 'name', label: '包名', minWidth: 140 },
   { prop: 'description', label: '描述', minWidth: 200, showOverflowTooltip: true },
-  { prop: 'model', label: '绑定模型', minWidth: 120 },
+  { prop: 'model', label: '绑定模型', minWidth: 120, slot: 'packageModel' },
   { prop: 'source', label: '来源', width: 90, slot: 'source' },
-  { prop: 'sub_agents', label: '子智能体', width: 90, align: 'center' },
+  { prop: 'sub_agents', label: '子智能体', width: 90, align: 'center', slot: 'packageSubAgents' },
   { prop: 'installed', label: '已落库', width: 80, align: 'center', slot: 'installed' },
   { prop: 'enabled', label: '启用', width: 80, align: 'center', slot: 'enabled' },
   { prop: 'actions', label: '操作', width: 100, fixed: 'right', slot: 'actions' },
@@ -484,7 +511,7 @@ const resolveRuntime = (agent: any) => {
       runtimeStateClass = 'agent-runtime--idle';
     }
   }
-  const stateLabel = runtimeState === 'running' ? '运行中' : runtimeState === 'idle' ? '未启动' : runtimeState === 'disabled' ? '已停用' : '';
+  const stateLabel = runtimeState === 'running' ? '运行中' : runtimeState === 'idle' ? '未启动' : runtimeState === 'disabled' ? '已停用' : '状态未检测';
 
   const wrap = (base: { runtimeLabel: string; runtimeFeatures: string; runtimeDetail: string }) => ({
     ...base,
@@ -658,6 +685,8 @@ const marketSourceList = ref<any[]>([]);
 const marketKeyword = ref('');
 const marketItems = ref<any[]>([]);
 const searchingMarket = ref(false);
+const installingRow = ref('');
+const rowKey = (row: any) => `${row?.source || ''}:${row?.path || row?.url || row?.name || ''}`;
 
 const loadMarketSources = async () => {
   try {
@@ -689,6 +718,9 @@ const handleMarketSearch = async () => {
 };
 
 const handleInstallFromMarket = async (row: any) => {
+  const key = rowKey(row);
+  if (installingRow.value) return;
+  installingRow.value = key;
   installing.value = true;
   try {
     await agentApi.installPackage({ source: row.source, path: row.path, url: row.url });
@@ -699,6 +731,7 @@ const handleInstallFromMarket = async (row: any) => {
     toast.error('安装失败: ' + (e?.message || ''));
   } finally {
     installing.value = false;
+    if (installingRow.value === key) installingRow.value = '';
   }
 };
 
@@ -749,25 +782,109 @@ const handleZipSelected = async (uploadFile: any) => {
 const editDialogVisible = ref(false);
 const editingId = ref<string | null>(null);
 const editorSaving = ref(false);
+const subEditorSaving = ref(false);
+const editorDirty = ref(false);
+const subEditorDirty = ref(false);
+const editorClosingConfirmed = ref(false);
+const subEditorClosingConfirmed = ref(false);
+const editSettingsRef = ref<{ discardCurrentDraft?: () => void } | null>(null);
+const subSettingsRef = ref<{ discardCurrentDraft?: () => void } | null>(null);
+
+const confirmDiscardEditor = async () => popup.confirm('放弃未保存的修改？', '当前编辑尚未保存，关闭后将丢失本次修改。确定关闭吗？');
+const onEditDialogModelChange = async (visible: boolean) => {
+  if (visible || !editDialogVisible.value) return;
+  if (editorClosingConfirmed.value) return;
+  if (!editorDirty.value || editorSaving.value) return;
+  const confirmed = await confirmDiscardEditor();
+  if (!confirmed) {
+    editDialogVisible.value = true;
+    return;
+  }
+  editorClosingConfirmed.value = true;
+  editSettingsRef.value?.discardCurrentDraft?.();
+  editorDirty.value = false;
+  editDialogVisible.value = false;
+};
+const onSubDialogModelChange = async (visible: boolean) => {
+  if (visible || !subAgentDialogVisible.value) return;
+  if (subEditorClosingConfirmed.value) return;
+  if (!subEditorDirty.value || subEditorSaving.value) return;
+  const confirmed = await confirmDiscardEditor();
+  if (!confirmed) {
+    subAgentDialogVisible.value = true;
+    return;
+  }
+  subEditorClosingConfirmed.value = true;
+  subSettingsRef.value?.discardCurrentDraft?.();
+  subEditorDirty.value = false;
+  subAgentDialogVisible.value = false;
+};
 
 const handleAdd = () => {
   editingId.value = null;
   editorSaving.value = false;
+  editorDirty.value = false;
+  editorClosingConfirmed.value = false;
   editDialogVisible.value = true;
 };
 
 const handleEdit = (row: any) => {
   editingId.value = row.id;
   editorSaving.value = false;
+  editorDirty.value = false;
+  editorClosingConfirmed.value = false;
   editDialogVisible.value = true;
 };
 
+const copyingRow = ref('');
+const lastCopiedName = ref('');
+const handleCopyAsNew = async (row: any) => {
+  if (!row?.id || copyingRow.value) return;
+  copyingRow.value = String(row.id);
+  try {
+    const res: any = await agentApi.get(row.id);
+    const detail = res?.data || res || {};
+    const payload: Record<string, unknown> = JSON.parse(JSON.stringify({
+      name: detail.name || row.name,
+      description: detail.description ?? row.description ?? '',
+      role: detail.role ?? row.role ?? '',
+      instruction: detail.instruction ?? row.instruction ?? '',
+      system_prompt: detail.system_prompt ?? detail.systemPrompt ?? row.systemPrompt ?? '',
+      provider_id: detail.provider_id ?? row.providerId ?? '',
+      model: detail.model ?? row.model ?? '',
+      enabled: false,
+      mcp_ids: detail.mcp_ids ?? row.mcpIds ?? null,
+      skill_ids: detail.skill_ids ?? row.skillIds ?? null,
+      strategy: detail.strategy ?? row.strategy ?? {},
+      sort_order: detail.sort_order ?? row.sortOrder ?? 0,
+    }));
+    const baseName = String(payload.name || row.name || 'Agent').trim() || 'Agent';
+    const existing = new Set(agentRows.value.map((item: any) => String(item.name || '')));
+    let candidate = `${baseName}-副本`;
+    let suffix = 2;
+    while (existing.has(candidate)) candidate = `${baseName}-副本-${suffix++}`;
+    payload.name = candidate;
+    await agentApi.create(payload);
+    lastCopiedName.value = candidate;
+    toast.success(`已复制为新 Agent：${candidate}`);
+    await loadAgents();
+  } catch (e: any) {
+    toast.error('复制失败: ' + (e?.message || '请稍后重试'));
+  } finally {
+    copyingRow.value = '';
+  }
+};
+
 const handleAgentSaved = async () => {
+  editorDirty.value = false;
+  editorClosingConfirmed.value = true;
   editDialogVisible.value = false;
   await loadAgents();
 };
 
 const handleAgentDeleted = async () => {
+  editorDirty.value = false;
+  editorClosingConfirmed.value = true;
   editDialogVisible.value = false;
   await loadAgents();
 };
@@ -805,9 +922,9 @@ const handleConfig = (row: any) => {
 // ==================== 子Agent管理 ====================
 const subAgentList = ref<any[]>([]);
 const loadingSubAgents = ref(false);
+const subAgentsError = ref('');
 const subAgentDialogVisible = ref(false);
 const editingSubId = ref<string | null>(null);
-const subEditorSaving = ref(false);
 
 /** 后端 Agent 响应使用 snake_case；表格与表单使用稳定的 camelCase 视图模型。 */
 const normalizeSubAgent = (agent: any) => ({
@@ -826,6 +943,7 @@ const loadSubAgents = async () => {
   if (!currentAgent.value?.id) return;
   const agentId = currentAgent.value.id;
   loadingSubAgents.value = true;
+  subAgentsError.value = '';
   try {
     const res = await agentApi.get(agentId);
     if (currentAgent.value?.id !== agentId) return;
@@ -836,7 +954,7 @@ const loadSubAgents = async () => {
   } catch (e: any) {
     if (currentAgent.value?.id !== agentId) return;
     subAgentList.value = [];
-    toast.error('加载子Agent失败: ' + (e?.message || ''));
+    subAgentsError.value = e?.message || '加载子Agent失败，请重试';
   } finally {
     if (currentAgent.value?.id === agentId) loadingSubAgents.value = false;
   }
@@ -845,21 +963,29 @@ const loadSubAgents = async () => {
 const handleAddSubAgent = () => {
   editingSubId.value = null;
   subEditorSaving.value = false;
+  subEditorDirty.value = false;
+  subEditorClosingConfirmed.value = false;
   subAgentDialogVisible.value = true;
 };
 
 const handleEditSubAgent = (row: any) => {
   editingSubId.value = row.id;
   subEditorSaving.value = false;
+  subEditorDirty.value = false;
+  subEditorClosingConfirmed.value = false;
   subAgentDialogVisible.value = true;
 };
 
 const handleSubAgentSaved = async () => {
+  subEditorDirty.value = false;
+  subEditorClosingConfirmed.value = true;
   subAgentDialogVisible.value = false;
   await Promise.all([loadSubAgents(), loadAgents()]);
 };
 
 const handleSubAgentDeleted = async () => {
+  subEditorDirty.value = false;
+  subEditorClosingConfirmed.value = true;
   subAgentDialogVisible.value = false;
   await Promise.all([loadSubAgents(), loadAgents()]);
 };
@@ -884,6 +1010,7 @@ const runningOrchestration = ref(false);
 const loadingOrchestration = ref(false);
 const orchestrationInput = ref('');
 const orchestrationResult = ref<Record<string, unknown> | null>(null);
+const orchestrationError = ref('');
 
 const parseOrchestration = () => {
   const config = JSON.parse(orchestrationConfig.value);
@@ -927,13 +1054,14 @@ const loadOrchestration = async () => {
   const agentId = currentAgent.value.id;
   loadingOrchestration.value = true;
   orchestrationResult.value = null;
+  orchestrationError.value = '';
   try {
     const res = await agentApi.getOrchestration(agentId);
     if (currentAgent.value?.id !== agentId) return;
     const data = res?.data || res;
     orchestrationConfig.value = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
   } catch (e: any) {
-    toast.error('加载编排失败: ' + (e.message || ''));
+    orchestrationError.value = '加载编排失败: ' + (e.message || '请重试');
   } finally {
     if (currentAgent.value?.id === agentId) loadingOrchestration.value = false;
   }
@@ -946,9 +1074,10 @@ const saveOrchestration = async () => {
   try {
     const config = parseOrchestration();
     await agentApi.saveOrchestration(currentAgent.value.id, config);
+    orchestrationError.value = '';
     toast.success('编排配置保存成功');
   } catch (e: any) {
-    toast.error('保存失败: ' + (e.message || ''));
+    orchestrationError.value = '保存失败: ' + (e.message || '请检查 JSON 后重试');
   } finally {
     savingOrchestration.value = false;
   }
@@ -965,6 +1094,7 @@ const runOrchestration = async () => {
   const input = orchestrationInput.value;
   runningOrchestration.value = true;
   orchestrationResult.value = null;
+  orchestrationError.value = '';
   try {
     await agentApi.saveOrchestration(agentId, parseOrchestration());
     const result = await agentApi.runOrchestration(agentId, { input });
@@ -972,7 +1102,7 @@ const runOrchestration = async () => {
     orchestrationResult.value = result?.data ?? result;
     toast.success('编排执行完成');
   } catch (e: any) {
-    toast.error('运行失败: ' + (e.message || ''));
+    orchestrationError.value = '运行失败: ' + (e.message || '请检查编排与测试输入后重试');
   } finally {
     runningOrchestration.value = false;
   }
@@ -1161,6 +1291,20 @@ onMounted(() => {
 .agent-registered-none {
   color: var(--text-disabled);
   font-size: var(--font-size-caption);
+}
+
+.agent-cell-none {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
+.agent-cell-text {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .agent-empty {

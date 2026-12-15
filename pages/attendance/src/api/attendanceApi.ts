@@ -14,6 +14,7 @@ import type {
   AttScheduleItem,
   AttScheduleUpdate,
   AttStatsItem,
+  AttStatsPage,
   AttTodayState,
 } from "./types";
 
@@ -77,12 +78,21 @@ export function updateSchedule(id: number, payload: AttScheduleUpdate) {
     .then<ApiResult<AttScheduleItem>>((r) => r.data);
 }
 
-/** 打卡统计（管理员） */
-export function getStats(start?: string, end?: string) {
+/** 打卡统计分页（管理员）：page/pageSize 由服务端分页，前端不再本地切片 */
+export function getStatsPage(start?: string, end?: string, displayName?: string, page = 1, pageSize = 20) {
   const q = http().get(`${B}/stats`);
-  const params: Record<string, unknown> = {};
+  const params: Record<string, unknown> = { page, pageSize };
   if (start) params.start = start;
   if (end) params.end = end;
-  if (Object.keys(params).length) q.query(params);
-  return q.then<ApiResult<AttStatsItem[]>>((r) => r.data);
+  if (displayName) params.displayName = displayName;
+  q.query(params);
+  return q.then<ApiResult<AttStatsPage>>((r) => r.data);
+}
+
+/** 打卡统计全量（兼容旧调用）：等价于第一页大页码 */
+export function getStats(start?: string, end?: string) {
+  return getStatsPage(start, end, undefined, 1, 100).then((r) => ({
+    ...r,
+    data: ((r?.data?.records ?? []) as AttStatsItem[]) as unknown as AttStatsPage,
+  }));
 }

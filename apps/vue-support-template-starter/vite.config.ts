@@ -48,9 +48,11 @@ config.optimizeDeps = {
   ...config.optimizeDeps,
   // 公共 HTML 在请求时生成，依赖扫描需显式从真实 Vue 入口开始。
   entries: ['src/main.ts'],
-  exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui', 'cesium', 'maplibre-gl'],
+  exclude: [...(config.optimizeDeps?.exclude ?? []), '@repo/app', '@repo/core', '@repo/utils', '@repo/theme', '@repo/config', '@repo/pinia', '@repo/languages', '@repo/ui', 'maplibre-gl'],
+  // cesium 整包进预构建：其深层 CJS 依赖（mersenne-twister/urijs 等）以默认导入被 engine 引用，
+  // 排除预构建会直引裸 CJS 报无 default 导出（与隔离宿主同口径，已验 21/21）。
   include: [
-    'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue',
+    'vue', 'vue-router', 'element-plus', '@element-plus/icons-vue', 'cesium',
     '@repo/core > nprogress', '@repo/core > devtools-detector', '@repo/core > secure-render-text', '@repo/core > socket.io-client',
     '@repo/utils > dexie', '@repo/utils > mitt', '@repo/pinia > pinia-plugin-persistedstate', '@repo/theme > qrcode',
     '@repo/ui > cropperjs', '@repo/ui > @antv/g6', '@repo/ui > @antv/x6', '@repo/ui > @antv/x6-plugin-keyboard',

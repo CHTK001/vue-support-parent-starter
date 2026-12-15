@@ -368,6 +368,8 @@ export interface OnlineLoginDay {
   ips?: string[];
   /** 当日最近登录时间 */
   lastTime?: string;
+  /** 登录类型（大写，缺失为 UNKNOWN） */
+  loginType?: string;
 }
 
 /** 在线用户登录时间轴 */

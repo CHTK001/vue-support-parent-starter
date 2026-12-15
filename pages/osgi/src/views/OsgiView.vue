@@ -1085,6 +1085,15 @@ function toggleService(svc: OsgiService): void {
   serviceOpenId.value = serviceOpenId.value === svc.osgiServiceId ? null : svc.osgiServiceId;
 }
 
+/** 服务行短名：接口取末段类名，实现类取末段，完整 FQN 留 title/复制（避免同组 13 条全截成同一前缀） */
+function svcShortName(full: string): string {
+  const seg = (full || '').split('.').filter(Boolean);
+  return seg.length ? seg[seg.length - 1] : full;
+}
+function svcImplShort(full: string): string {
+  return svcShortName(full);
+}
+
 // 桥接定义明细面板是否展开
 const defsOpen = ref(false);
 /** 已注册服务类型明细面板是否展开 */
@@ -3265,7 +3274,7 @@ onBeforeUnmount(() => {
                 {{ l.symbolicName ? `${l.symbolicName} — ` : "" }}{{ l.message }}
               </div>
             </div>
-            <div v-if="visibleLogs.length === 0" class="cr-empty">暂无匹配日志</div>
+            <div v-if="visibleLogs.length === 0" class="cr-empty">{{ !logChannelReady ? '暂无日志（实时通道未接入，操作仍计入操作统计）' : '暂无匹配日志' }}</div>
           </div>
           <button v-if="!logFollow && logUnseen > 0" type="button" class="cr-log__jump" @click="resumeLogFollow">
             ↓ {{ logUnseen }} 条新日志
@@ -3318,7 +3327,7 @@ onBeforeUnmount(() => {
               >
                 <button type="button" class="cr-svc__row" @click="toggleService(item.svc)">
                   <i class="cr-led" :style="{ background: item.effective ? 'var(--status-success)' : 'var(--border-default)' }"></i>
-                  <span class="cr-svc__type cr-mono" :title="item.svc.type">{{ item.svc.type }}</span>
+                  <span class="cr-svc__type cr-mono" :title="item.svc.type + (item.svc.implClass ? ' — ' + item.svc.implClass : '')">{{ svcShortName(item.svc.type) }}<span v-if="item.svc.implClass" class="cr-svc__impl"> · {{ svcImplShort(item.svc.implClass) }}</span></span>
                   <span v-if="item.effective" class="cr-badge is-on">生效</span>
                   <span class="cr-svc__rank cr-mono">rank {{ item.svc.ranking }}</span>
                 </button>
@@ -3780,6 +3789,12 @@ onBeforeUnmount(() => {
       />
       <div v-else class="cr-read-note" role="status">{{ inspectReadNote }}</div>
       <template v-if="inspectDetail">
+        <!-- F3 结论上提首屏：满足/缺失条数先行，明细仍在下方未满足依赖区 -->
+        <div class="cr-drawer__verdict" role="status">
+          <span v-if="inspectDetail.state === 'ACTIVE'" class="cr-badge is-on">依赖均已满足</span>
+          <span v-else-if="inspectUnresolved.length" class="cr-badge is-on" style="background: var(--status-warning)">缺失依赖 {{ inspectUnresolved.length }} 项</span>
+          <span v-else>未检测到未满足依赖</span>
+        </div>
         <div class="cr-drawer__actions">
           <ReButton
             size="small"
@@ -4550,6 +4565,15 @@ demo.impl.DefaultGreetingService</pre>
 }
 .cr-drawer__actions :deep(.el-button + .el-button) {
   margin-left: 0;
+}
+/* 抽屉首屏结论条（F3）：满足/缺失先行，明细在下方 */
+.cr-drawer__verdict {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
 }
 .cr-kv {
   display: flex;

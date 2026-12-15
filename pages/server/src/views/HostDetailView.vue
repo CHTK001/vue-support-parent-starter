@@ -724,7 +724,7 @@ async function requestAnalysis(): Promise<void> {
     aiUsedModel.value = res?.model ?? "";
     if (!aiResult.value) aiError.value = "模型未返回内容，请稍后重试。";
   } catch (e: unknown) {
-    aiError.value = String((e as { message?: string })?.message ?? e);
+    aiError.value = reasonText(e);
   } finally {
     aiLoading.value = false;
   }
@@ -1376,7 +1376,7 @@ async function loadProfileSection(): Promise<void> {
     }
   } catch (e) {
     if (req !== profileReq) return;
-    profileError.value = String((e as Error)?.message ?? e);
+    profileError.value = reasonText(e);
   } finally {
     if (req === profileReq) profileLoading.value = false;
   }

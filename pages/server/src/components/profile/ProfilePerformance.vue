@@ -264,7 +264,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 .perf-cores { display: flex; align-items: flex-end; gap: 2px; height: 28px; min-width: 0; }
 .perf-core { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; background: var(--bg-fill); border-radius: 2px; }
 .perf-core i { display: block; width: 100%; background: var(--metric-cpu); border-radius: 2px; }
-.perf-specs { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.perf-specs { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; margin: 0; }
 .perf-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; overflow: hidden; }
 .perf-specs dt { font-size: 10.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .perf-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow-wrap: anywhere; line-height: 1.4; }

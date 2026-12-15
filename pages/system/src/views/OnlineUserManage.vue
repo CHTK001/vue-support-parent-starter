@@ -23,17 +23,41 @@ import type { OnlineLoginDay, OnlineLoginHistory, OnlineLoginIp, OnlineUser } fr
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/re-table";
 import OnlineUserStats from "./components/OnlineUserStats.vue";
-import { loginTypeLabel, loginTypeKey } from "../utils/onlineStats";
+import { loginTypeLabel, loginTypeKey, normalizeLoginType } from "../utils/onlineStats";
 
 /** IP 折叠阈值：超过这个数量用「+N」收进 popover */
 const IP_PREVIEW_COUNT = 2;
 /** 登录时间轴窗口天数（与后端默认值保持一致） */
 const LOGIN_WINDOW_DAYS = 30;
 
-const query = ref<{ page: number; pageSize: number; username?: string; ip?: string; loginType?: string }>({
+const query = ref<{ page: number; pageSize: number; username?: string; ip?: string; loginType?: string; dayKey?: string; metricKey?: string }>({
   page: 1,
   pageSize: 20,
 });
+
+/** 图表下钻标签（柱图/趋势点击后展示，可一键清除） */
+const drillLabel = ref<string | null>(null);
+
+/** 同步当前下钻标签文案 */
+function syncDrillLabel() {
+  if (!query.value.loginType && !query.value.dayKey) {
+    drillLabel.value = null;
+    return;
+  }
+  const parts: string[] = [];
+  if (query.value.loginType) parts.push(`登录方式：${loginTypeLabel(query.value.loginType)}`);
+  if (query.value.dayKey) parts.push(`日期：${query.value.dayKey}`);
+  if (query.value.metricKey && query.value.metricKey !== "total") {
+    parts.push(`指标：${query.value.metricKey === "success" ? "成功" : "失败"}`);
+  }
+  drillLabel.value = parts.join(" · ");
+}
+
+function clearDrill() {
+  query.value = { ...query.value, page: 1, loginType: undefined, dayKey: undefined, metricKey: undefined };
+  drillLabel.value = null;
+  tableRef.value?.reload();
+}
 
 /** 登录类型筛选选项（与表格列文案同源；空值=全部） */
 const loginTypeOptions = computed(() => {
@@ -67,6 +91,7 @@ const searchFilters = computed(() => {
 
 function handleReset() {
   query.value = { page: 1, pageSize: 20 };
+  drillLabel.value = null;
   tableRef.value?.reload();
 }
 
@@ -74,13 +99,33 @@ function handleReset() {
  * 立体柱点击下钻：真实登录类型才写表格筛选并重载表格；
  * 「未返回登录方式」组没有可筛的真实类型，只提示不乱筛（筛选无意义）。
  */
-function onHeatDrill(payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; value: number }) {
-  const key = String(payload.loginTypeKey ?? "").trim();
-  if (!key || key === "__UNKNOWN__" || key === "OTHER_MERGED") {
+function onHeatDrill(payload: { loginTypeKey: string; loginTypeLabel: string; dayKey: string; metricKey?: string; value: number }) {
+  const key = normalizeLoginType(payload.loginTypeKey);
+  if (!key || key === "UNKNOWN" || key === "OTHER_MERGED") {
     message.warning(key === "OTHER_MERGED" ? "该组为多个登录方式合并，无法按单一方式筛选表格" : "该组未返回登录方式，无法按登录方式筛选表格");
     return;
   }
-  query.value = { ...query.value, page: 1, loginType: key };
+  query.value = {
+    ...query.value,
+    page: 1,
+    loginType: key,
+    dayKey: payload.dayKey || undefined,
+    metricKey: payload.metricKey || undefined,
+  };
+  syncDrillLabel();
+  tableRef.value?.reload();
+}
+
+/** 趋势点击下钻：按日期（+指标）筛选表格，不改登录方式筛选 */
+function onTrendDrill(payload: { dayKey: string; metricKey: string; value: number }) {
+  if (!payload.dayKey) return;
+  query.value = {
+    ...query.value,
+    page: 1,
+    dayKey: payload.dayKey,
+    metricKey: payload.metricKey || undefined,
+  };
+  syncDrillLabel();
   tableRef.value?.reload();
 }
 
@@ -151,21 +196,100 @@ async function loadOnline({ page, pageSize, params }: ReTableLoadParams): Promis
   const username = (params.username as string)?.trim() || undefined;
   const ip = (params.ip as string)?.trim() || undefined;
   const loginType = (params.loginType as string)?.trim() || undefined;
+  const dayKey = (params.dayKey as string)?.trim() || undefined;
+  const metricKey = (params.metricKey as string)?.trim() || undefined;
+  void page;
+  void pageSize;
   // 后端 /v2/online/list 返回的是「整份在线名单」而非分页对象（在线人数一般不大），
   // 这里整份渲染，把 total 设为名单长度以复用 ReTable 分页/空态语义。
   const res = await listOnline({ username, ip });
   const rawPayload = res?.data as unknown;
   const rawArr = (Array.isArray(rawPayload) ? rawPayload : (rawPayload as { users?: OnlineUser[] } | null)?.users ?? []) as OnlineUser[];
-  // 登录方式筛选是前端过滤（后端 list 无 loginType 参数）：只收窄当前页数据，
-  // 不影响统计区全量口径；空值=全部。
-  const arr = loginType
-    ? rawArr.filter((r) => loginTypeKey(r.loginType) === loginType.toUpperCase())
-    : rawArr;
+  // 登录方式 / 日期 / 指标筛选是前端过滤（后端 list 无对应参数）：只收窄当前页数据，
+  // 不影响统计区全量口径；空值=全部。日期下钻只保留当天有对应指标登录的行。
+  let arr = loginType
+    ? rawArr.filter((r) => loginTypeKey(r.loginType) === normalizeLoginType(loginType))
+    : [...rawArr];
+  if (dayKey) {
+    const field = metricKey === "success" ? "success" : metricKey === "fail" ? "fail" : "total";
+    arr = arr.filter((r) => {
+      const hit = (r.loginDays ?? []).find((d) => d?.date === dayKey);
+      return Number(hit?.[field] ?? 0) > 0;
+    });
+  }
   // 名单按「在线会话」返回：同一用户可同时有多条（userId 不唯一），而 vxe 的
   // keyField 需要行唯一键。这里补「userId+序号」合成键 _rowKey 供 row-key 使用，
   // 消除 vxe「主键重复」告警；行数据本身不变，同一用户的多条会话照常展示。
-  const rows = arr.map((r, i) => ({ ...r, _rowKey: `${r.userId ?? r.username ?? "u"}-${i}` }));
+  let rows = arr.map((r, i) => ({ ...r, _rowKey: `${r.userId ?? r.username ?? "u"}-${i}` }));
+  if (viewMode.value === "account") {
+    rows = aggregateRowsByAccount(rows);
+  }
+  if (loginDaysSort.value) {
+    const dir = loginDaysSort.value === "desc" ? -1 : 1;
+    rows.sort((a, b) => {
+      const ta = (a.loginDays ?? []).reduce((s, d) => s + Number(d?.total ?? 0), 0);
+      const tb = (b.loginDays ?? []).reduce((s, d) => s + Number(d?.total ?? 0), 0);
+      return (ta - tb) * dir;
+    });
+  }
   return { total: rows.length, data: rows as unknown as Record<string, unknown>[] };
+}
+
+/** 视图模式：会话明细（默认）/ 按账号聚合 */
+const viewMode = ref<"session" | "account">("session");
+
+type OnlineRow = OnlineUser & { _rowKey: string; _sessionCount?: number };
+
+/** 按账号聚合行：同账号多会话收成一行（会话数、最近登录、IP 数、30 天量取首行/合并） */
+function aggregateRowsByAccount(rows: OnlineRow[]): OnlineRow[] {
+  const byKey = new Map<string, OnlineRow>();
+  const order: string[] = [];
+  for (const row of rows) {
+    const key = row.userId ?? row.username ?? row._rowKey;
+    const hit = byKey.get(key);
+    if (!hit) {
+      byKey.set(key, { ...row, _sessionCount: 1 });
+      order.push(key);
+      continue;
+    }
+    hit._sessionCount = (hit._sessionCount ?? 1) + 1;
+    // 最近登录取更晚者；登录时间取更早者（该账号最早会话）
+    if (String(row.lastAccessTime ?? "") > String(hit.lastAccessTime ?? "")) {
+      hit.lastAccessTime = row.lastAccessTime;
+    }
+    if (String(row.loginTime ?? "") < String(hit.loginTime ?? "")) {
+      hit.loginTime = row.loginTime;
+    }
+    // IP 并集（当前会话 IP + 历史 IP），供折叠展示
+    const merged = new Map<string, OnlineLoginIp>();
+    for (const ip of [...(hit.loginIps ?? []), ...(row.loginIps ?? [])]) {
+      if (ip?.ip && !merged.has(ip.ip)) merged.set(ip.ip, ip);
+    }
+    hit.loginIps = [...merged.values()];
+    // 30 天量：同账号副本一致，取首行即可（与统计去重口径同源）
+  }
+  return order.map((k) => byKey.get(k) as OnlineRow);
+}
+
+/** 日期下钻命中行高亮（仅下钻生效时） */
+function rowClassName(row: Record<string, unknown>): string {
+  if (!query.value.dayKey) return "";
+  const user = row as unknown as OnlineUser;
+  const hit = (user.loginDays ?? []).find((d) => d?.date === query.value.dayKey);
+  const field = query.value.metricKey === "success" ? "success" : query.value.metricKey === "fail" ? "fail" : "total";
+  return Number(hit?.[field] ?? 0) > 0 ? "oo-row-hit" : "";
+}
+
+/** 复制 IP（抽屉与表格共用，走系统既有剪贴板口径） */
+async function copyIp(ip?: string) {
+  const text = String(ip ?? "").trim();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    message.success("已复制 IP");
+  } catch {
+    message.warning("复制失败");
+  }
 }
 
 const tableRef = ref();
@@ -232,7 +356,9 @@ async function handleKick(row: OnlineUser) {
 async function handleBatchKick() {
   if (!selectedRows.value.length) return;
   const userIds = [...new Set(selectedRows.value.map((r) => String(r.userId ?? "")).filter(Boolean))];
-  const sessionCount = selectedRows.value.length;
+  const sessionCount = viewMode.value === "account"
+    ? selectedRows.value.reduce((s, r) => s + Number((r as OnlineRow)._sessionCount ?? 1), 0)
+    : selectedRows.value.length;
   try {
     await message.confirm(
       `确认将选中的 ${userIds.length} 个账号（共 ${sessionCount} 条会话）全部强制下线？所有会话将被吊销，需重新登录。`,
@@ -363,6 +489,17 @@ function daysTotal(row: OnlineUser): number {
   return dayCellsOf(row).reduce((sum, cell) => sum + cell.total, 0);
 }
 
+/** 稀疏条整条可读摘要（键盘/读屏用，不依赖逐格 title） */
+function daysSummary(row: OnlineUser): string {
+  const cells = dayCellsOf(row);
+  const total = cells.reduce((sum, c) => sum + c.total, 0);
+  const active = cells.filter((c) => c.total > 0);
+  const last = [...active].reverse()[0];
+  const name = row.username ?? row.userId ?? "该用户";
+  if (!total) return `${name} 近 ${LOGIN_WINDOW_DAYS} 天无登录`;
+  return `${name} 近 ${LOGIN_WINDOW_DAYS} 天共登录 ${total} 次，活跃 ${active.length} 天${last ? `，最近 ${last.date}` : ""}`;
+}
+
 /** 格子悬浮说明 */
 function cellTip(cell: DayCell): string {
   if (!cell.total) return `${cell.date} 无登录`;
@@ -384,6 +521,14 @@ const history = ref<OnlineLoginHistory | null>(null);
 const historyDays = computed<OnlineLoginDay[]>(() =>
   (history.value?.items ?? []).filter((day) => (day.total ?? 0) > 0).slice().reverse(),
 );
+
+/** 抽屉明细过滤：全部 / 成功 / 失败（只影响展示，不改统计口径） */
+const historyFilter = ref<"all" | "success" | "fail">("all");
+const historyDaysVisible = computed<OnlineLoginDay[]>(() => {
+  if (historyFilter.value === "success") return historyDays.value.filter((d) => (d.success ?? 0) > 0);
+  if (historyFilter.value === "fail") return historyDays.value.filter((d) => (d.fail ?? 0) > 0);
+  return historyDays.value;
+});
 
 /** 打开某用户的登录时间轴 */
 async function openHistory(row: OnlineUser) {
@@ -431,11 +576,19 @@ const columns: ReTableColumn[] = [
   { prop: "ip", label: "IP / 归属地", minWidth: 180, slot: "ip" },
   { prop: "browser", label: "浏览器 / 系统", minWidth: 150, slot: "info" },
   { prop: "loginType", label: "登录方式", width: 100, slot: "loginType" },
-  { prop: "loginTime", label: "登录时间", width: 165 },
-  { prop: "lastAccessTime", label: "最后访问", width: 165 },
-  { prop: "loginDays", label: "近 30 天登录", width: 232, slot: "days" },
+  { prop: "loginTime", label: "登录时间", width: 165, sortable: true },
+  { prop: "lastAccessTime", label: "最后访问", width: 165, sortable: true },
+  { prop: "loginDays", label: "近 30 天登录", width: 232, slot: "days", sortable: "custom" },
   { prop: "action", label: "操作", width: 120, slot: "action", fixed: "right", align: "center" },
 ];
+
+/** 近 30 天登录量排序（custom：只对已加载整份名单做本地排序，升/降切换） */
+const loginDaysSort = ref<"asc" | "desc" | null>(null);
+function onSortChange(payload: { prop?: string; order?: string | null }) {
+  if (payload.prop !== "loginDays") return;
+  loginDaysSort.value = payload.order === "ascending" ? "asc" : payload.order === "descending" ? "desc" : null;
+  tableRef.value?.reload();
+}
 </script>
 
 <template>
@@ -451,7 +604,13 @@ const columns: ReTableColumn[] = [
       :login-activity-ready="statsLoginReady"
       @retry="loadStats"
       @heat-select="onHeatDrill"
+      @trend-select="onTrendDrill"
     />
+
+    <div v-if="drillLabel" class="oo-drill">
+      <span class="oo-drill__text">下钻：{{ drillLabel }}</span>
+      <ReButton size="small" icon="Close" @click="clearDrill">清除下钻</ReButton>
+    </div>
 
     <ReTable
       ref="tableRef"
@@ -469,12 +628,28 @@ const columns: ReTableColumn[] = [
       v-model:page-size="query.pageSize"
       :show-selection="true"
       @selection-change="onSelectionChange"
+      :row-class-name="rowClassName"
+      @sort-change="onSortChange"
     >
       <template #toolbar>
         <span v-if="onlineTotal != null" class="online-total">
           <span class="online-total__dot" />
           当前在线 {{ onlineTotal }} 个会话
         </span>
+        <ReButton
+          :type="viewMode === 'session' ? 'primary' : undefined"
+          icon="List"
+          @click="viewMode = 'session'; tableRef?.reload()"
+        >
+          按会话
+        </ReButton>
+        <ReButton
+          :type="viewMode === 'account' ? 'primary' : undefined"
+          icon="User"
+          @click="viewMode = 'account'; tableRef?.reload()"
+        >
+          按账号聚合
+        </ReButton>
         <ReButton
           v-if="selectedRows.length"
           v-admin
@@ -499,6 +674,9 @@ const columns: ReTableColumn[] = [
       </template>
       <template #username="{ row }">
         <span class="online-user">{{ row.username ?? '-' }}</span>
+        <span v-if="(row as OnlineRow)._sessionCount && (row as OnlineRow)._sessionCount! > 1" class="oo-session-count">
+          {{ (row as OnlineRow)._sessionCount }} 个会话
+        </span>
       </template>
       <template #dept="{ row }">
         <span v-if="row.deptName">{{ row.deptName }}</span>
@@ -507,12 +685,14 @@ const columns: ReTableColumn[] = [
       <template #ip="{ row }">
         <div class="online-ip">
           <div v-if="loginIpsOf(row as OnlineUser).length" class="online-ip__line">
-            <span
-              v-for="(item, idx) in previewIps(row as OnlineUser)"
-              :key="item.ip"
-              class="online-ip__ip"
-              :title="item.address ? `${item.ip}（${item.address}）` : item.ip"
-            >{{ item.ip }}<span v-if="idx < previewIps(row as OnlineUser).length - 1" class="online-ip__sep">,</span></span>
+            <template v-for="(item, idx) in previewIps(row as OnlineUser)" :key="item.ip">
+              <span
+                class="online-ip__ip"
+                :title="item.address ? `${item.ip}（${item.address}）` : item.ip"
+              >{{ item.ip }}</span>
+              <ReButton layout="square" icon="CopyDocument" tip="复制 IP" :aria-label="`复制 IP ${item.ip}`" @click="copyIp(item.ip)" />
+              <span v-if="idx < previewIps(row as OnlineUser).length - 1" class="online-ip__sep">,</span>
+            </template>
             <el-popover
               v-if="hiddenIpCount(row as OnlineUser) > 0"
               placement="bottom-start"
@@ -534,6 +714,7 @@ const columns: ReTableColumn[] = [
                     <div class="ip-pop__row">
                       <span class="ip-pop__ip">{{ item.ip }}</span>
                       <ReTag v-if="item.ip === row.ip" size="small" effect="plain" type="success">当前</ReTag>
+                      <ReButton layout="square" icon="CopyDocument" tip="复制 IP" :aria-label="`复制 IP ${item.ip}`" @click="copyIp(item.ip)" />
                     </div>
                     <div class="ip-pop__meta">
                       <span v-if="item.address" class="ip-pop__addr">{{ item.address }}</span>
@@ -564,7 +745,7 @@ const columns: ReTableColumn[] = [
           <button
             type="button"
             class="online-days__strip"
-            :aria-label="`查看 ${row.username ?? ''} 最近 ${LOGIN_WINDOW_DAYS} 天登录时间轴`"
+            :aria-label="`${daysSummary(row as OnlineUser)}，点击查看登录时间轴`"
             @click="openHistory(row as OnlineUser)"
           >
             <span
@@ -592,6 +773,20 @@ const columns: ReTableColumn[] = [
     >
       <div v-loading="historyLoading" class="history">
         <template v-if="history">
+          <div class="history__actions">
+            <ReButton
+              v-admin
+              type="danger"
+              icon="SwitchButton"
+              @click="historyUser && handleKick(historyUser)"
+            >
+              强制下线该用户全部会话
+            </ReButton>
+            <span class="history__filter-label">明细</span>
+            <ReButton size="small" :type="historyFilter === 'all' ? 'primary' : undefined" @click="historyFilter = 'all'">全部</ReButton>
+            <ReButton size="small" :type="historyFilter === 'success' ? 'primary' : undefined" @click="historyFilter = 'success'">成功</ReButton>
+            <ReButton size="small" :type="historyFilter === 'fail' ? 'primary' : undefined" @click="historyFilter = 'fail'">失败</ReButton>
+          </div>
           <div class="history__summary">
             <div class="history__stat">
               <span class="history__num">{{ history.total ?? 0 }}</span>
@@ -611,9 +806,9 @@ const columns: ReTableColumn[] = [
             <span v-if="history.ips?.length">登录 IP {{ history.ips.length }} 个</span>
           </div>
 
-          <div v-if="historyDays.length" class="history__timeline">
+          <div v-if="historyDaysVisible.length" class="history__timeline">
             <div
-              v-for="day in historyDays"
+              v-for="day in historyDaysVisible"
               :key="day.date"
               class="history__item"
               :class="`is-${dayTone(day)}`"
@@ -668,6 +863,37 @@ const columns: ReTableColumn[] = [
 .online-page {
   height: auto;
   min-height: 100%;
+}
+.oo-drill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+.oo-session-count {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--el-text-color-secondary);
+}
+.oo-row-hit {
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+}
+.history__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.history__filter-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 .online-total {
   display: inline-flex;

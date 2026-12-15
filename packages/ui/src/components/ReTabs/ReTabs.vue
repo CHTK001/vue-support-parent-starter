@@ -16,6 +16,7 @@
  * @since 4.0.0
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { messageBox, confirmThen } from "@repo/core";
 import ReTab from "../ReTab";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import ReContextMenu from "../ReContextMenu/ReContextMenu.vue";
@@ -46,6 +47,8 @@ const props = withDefaults(
     showCloseAll?: boolean;
     /** 无页签时的空态文案 */
     emptyText?: string;
+    /** IDEA 页签的溢出计数是否可点击滚到右侧（宿主为 false 时只显示不可点状态，现版本默认可点） */
+    overflowClickable?: boolean;
     /**
      * 持久化标识：给出时把当前页签写进 localStorage（键 `re-tabs:<id>`），
      * 下次挂载且父级未指定页签时自动恢复。
@@ -78,6 +81,7 @@ const props = withDefaults(
     minTabWidth: 0,
     showCloseAll: false,
     emptyText: "从左侧选择主机，右键打开功能",
+    overflowClickable: true,
     id: "",
     size: "default",
     position: "top",
@@ -228,7 +232,12 @@ watch(active, (name) => storeActive(name));
  */
 function activate(tab: ReTabsItem, event?: MouseEvent): void {
   if (tab.disabled) return;
-  if (tab.name === active.value && !(event?.ctrlKey || event?.metaKey)) return;
+  // Ctrl/Cmd 多选：只切换选择，不触发导航——但事件仍要回传给宿主切换选中态。
+  if (event?.ctrlKey || event?.metaKey) {
+    emit("update:modelValue", tab.name, event);
+    return;
+  }
+  if (tab.name === active.value) return;
   emit("update:modelValue", tab.name, event);
 }
 
@@ -240,14 +249,57 @@ function tabTabindex(tab: ReTabsItem): number {
 }
 
 /**
+ * 未保存页签关闭确认。
+ *
+ * <p>dirty 页签直接关会丢未保存内容，先弹统一确认入口
+ * （{@code message.confirm} 经 {@code confirmThen} 转布尔，取消不抛错）。
+ * 非 dirty 页签保持原行为：直接关闭，不多一次点击。</p>
+ *
+ * @param tab 目标页签
+ * @returns 用户是否同意关闭
+ */
+async function confirmCloseDirty(tab: ReTabsItem): Promise<boolean> {
+  if (!tab.dirty) return true;
+  return confirmThen(
+    messageBox.confirm as (...args: unknown[]) => Promise<unknown>,
+    `「${tab.label}」有未保存的改动，关闭后将丢失。确定要关闭吗？`,
+    "关闭未保存的页签",
+    "仍要关闭",
+    "取消",
+    "warning",
+  );
+}
+
+/**
+ * 关闭全部页签：含未保存页签时先确认（一次），只关未保存的才弹窗。
+ */
+async function closeAllTabs(): Promise<void> {
+  const dirtyClosable = props.tabs.filter((tab) => tab.dirty && canClose(tab));
+  if (dirtyClosable.length > 0) {
+    const names = dirtyClosable.map((tab) => tab.label).join("、");
+    const ok = await confirmThen(
+      messageBox.confirm as (...args: unknown[]) => Promise<unknown>,
+      `以下页签有未保存的改动，关闭后将丢失：${names}。确定要全部关闭吗？`,
+      "关闭全部页签",
+      "仍要关闭",
+      "取消",
+      "warning",
+    );
+    if (!ok) return;
+  }
+  emit("close-all");
+}
+
+/**
  * 关闭页签。
  *
  * @param event 点击事件（阻止冒泡到页签激活）
  * @param tab 目标页签
  */
-function closeTab(event: MouseEvent, tab: ReTabsItem): void {
+async function closeTab(event: MouseEvent, tab: ReTabsItem): Promise<void> {
   event.stopPropagation();
   if (!canClose(tab)) return;
+  if (!(await confirmCloseDirty(tab))) return;
   emit("close", tab.name);
 }
 
@@ -332,6 +384,8 @@ onBeforeUnmount(() => {
 const scrollable = ref(false);
 const canScrollPrev = ref(false);
 const canScrollNext = ref(false);
+/** 溢出计数：视口两侧未完全显示的页签数（仅 IDEA 条展示） */
+const overflowHiddenCount = ref(0);
 let resizeObserver: ResizeObserver | undefined;
 
 function updateScrollState(): void {
@@ -343,6 +397,17 @@ function updateScrollState(): void {
   scrollable.value = nav.scrollWidth > fullWidth + 2;
   canScrollPrev.value = nav.scrollLeft > 2;
   canScrollNext.value = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+  if (!scrollable.value) {
+    overflowHiddenCount.value = 0;
+    return;
+  }
+  const navRect = nav.getBoundingClientRect();
+  let hidden = 0;
+  nav.querySelectorAll<HTMLElement>(".re-tabs__tab").forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.right > navRect.right + 2 || r.left < navRect.left - 2) hidden += 1;
+  });
+  overflowHiddenCount.value = hidden;
 }
 
 /**
@@ -407,7 +472,7 @@ function onTabKeydown(event: KeyboardEvent, tab: ReTabsItem): void {
   else if (event.key === "End") next = enabled[enabled.length - 1];
   else if (event.key === "Delete" && canClose(tab)) {
     event.preventDefault();
-    emit("close", tab.name);
+    void closeTab(new MouseEvent("click"), tab);
     return;
   } else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
     event.preventDefault();
@@ -551,6 +616,15 @@ function statusClass(status?: string | null): string {
         <button type="button" class="re-tabs__scroll is-left" title="向左滚动" aria-label="向左滚动" :disabled="!canScrollPrev" @click="scrollNav(-1)">
           <ReIcon name="ArrowLeft" :size="12" />
         </button>
+        <button
+          v-if="resolvedLayout === 'idea' && overflowHiddenCount > 0"
+          type="button"
+          class="re-tabs__overflow-count"
+          :disabled="!overflowClickable"
+          :title="overflowClickable ? `还有 ${overflowHiddenCount} 个页签未显示，点击滚到右侧` : `还有 ${overflowHiddenCount} 个页签未显示`"
+          :aria-label="overflowClickable ? `还有 ${overflowHiddenCount} 个页签未显示，点击滚到右侧` : `还有 ${overflowHiddenCount} 个页签未显示`"
+          @click="overflowClickable && scrollNav(1)"
+        >+{{ overflowHiddenCount }}</button>
         <button type="button" class="re-tabs__scroll is-right" title="向右滚动" aria-label="向右滚动" :disabled="!canScrollNext" @click="scrollNav(1)">
           <ReIcon name="ArrowRight" :size="12" />
         </button>
@@ -565,7 +639,7 @@ function statusClass(status?: string | null): string {
           class="re-tabs__close-all"
           title="关闭全部页签"
           aria-label="关闭全部页签"
-          @click="emit('close-all')"
+          @click="closeAllTabs"
         >
           <ReIcon name="CircleClose" :size="13" />
         </button>
@@ -788,6 +862,8 @@ function statusClass(status?: string | null): string {
   color: var(--text-secondary);
   font-size: var(--font-size-small);
 }
+html.dark .re-tags--idea .re-tabs__tab:not(.is-active) { color: var(--text-secondary); }
+html.dark .re-tags--idea .re-tabs__tab:not(.is-active):hover:not(.is-disabled) { color: var(--text-primary); }
 .re-tags--idea .re-tabs__tab:hover:not(.is-disabled):not(.is-active) {
   background: color-mix(in srgb, var(--bg-container) 55%, transparent);
   color: var(--text-primary);
@@ -828,6 +904,36 @@ function statusClass(status?: string | null): string {
 .re-tags--idea .re-tabs__close { opacity: 0; }
 .re-tags--idea .re-tabs__tab:is(:hover, :focus-within, .is-active) .re-tabs__close { opacity: 1; }
 .re-tags--idea .re-tabs__tab.is-disabled .re-tabs__close { opacity: 0; }
+
+/* 溢出计数：放不下的页签折叠提示，点它滚到右侧（不新造下拉） */
+.re-tags--idea .re-tabs__overflow-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-container);
+  color: var(--brand-600);
+  font-size: var(--font-size-caption);
+  font-weight: 650;
+  cursor: pointer;
+}
+html.dark .re-tags--idea .re-tabs__overflow-count { color: var(--brand-400); }
+.re-tags--idea .re-tabs__overflow-count:hover:not(:disabled) { border-color: var(--brand-500); color: var(--brand-500); }
+.re-tags--idea .re-tabs__overflow-count:disabled { cursor: default; opacity: 0.65; }
+
+/* 暗色激活提亮：深底上原主色对比不足，文字与顶线提亮一档，亮色不变 */
+html.dark .re-tags--idea .re-tabs__tab.is-active {
+  color: var(--brand-400);
+  box-shadow: inset 0 2px 0 var(--brand-400);
+}
+html.dark .re-tags--idea .re-tabs__tab.is-active .re-tabs__hint { color: var(--brand-400); }
+html.dark .re-tags--idea .re-tabs__tab.is-active .re-tabs__badge {
+  background: var(--brand-400);
+  color: var(--text-inverse);
+}
 
 @media (hover: none) { .re-tags--idea .re-tabs__close { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {

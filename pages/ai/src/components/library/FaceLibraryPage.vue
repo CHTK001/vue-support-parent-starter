@@ -373,13 +373,15 @@
     </Teleport>
 
     <!-- ── 分组页签（07 方向：分组 = 顶部横向 Tabs，带人数角标）── -->
-    <div class="fl07-tabs" role="tablist" aria-label="人脸底库分组">
+    <div class="fl07-tabs" role="tablist" aria-label="人脸底库分组" @keydown="onGroupTabKeydown">
       <button
         v-for="g in groupOptions"
         :key="g"
         type="button"
         role="tab"
         class="fl07-tab"
+        :data-group="g"
+        :tabindex="g === group ? 0 : -1"
         :class="{ 'is-active': g === group }"
         :aria-selected="g === group ? 'true' : 'false'"
         @click="group = g"
@@ -432,11 +434,12 @@
         <ReButton icon="Search" :disabled="loading" @click="openSearch">以图搜人</ReButton>
 
         <!-- 导出台账：按当前分组 + 检索词 + 状态筛选拉全量，前端生成 CSV 下载 -->
-        <ReButton icon="Download" :loading="exporting" :disabled="exporting" @click="exportLedger">导出台账</ReButton>
+        <ReButton icon="Download" :loading="exporting" :disabled="exporting"
+          :tip="`导出分组「${group}」${kwApplied ? `关键词「${kwApplied}」` : '全部'}${statusFilter !== 'all' ? (statusFilter === 'thumb' ? ' · 有图片' : ' · 无图片') : ''}，共 ${total} 条 CSV`" @click="exportLedger">导出台账</ReButton>
       </div>
 
       <!-- 网格视图：viewerjs 挂在本容器上，点任意图即可缩放/左右切换 -->
-      <div v-if="viewMode === 'grid'" ref="gridRef" v-loading="loading" class="lib-grid">
+      <div v-if="viewMode === 'grid'" ref="gridRef" v-loading="loading" v-loading-text="loading && visibleItems.length ? '正在加载新分组…' : undefined" class="lib-grid">
         <figure v-for="item in visibleItems" :key="item.id" class="lib-cell"
           :class="{ 'is-selected': selected.has(item.id), 'is-active': isActive(item) }"
           @click="activate(item)">
@@ -508,7 +511,7 @@
       </div>
 
       <!-- 列表视图 -->
-      <div v-else-if="viewMode === 'list'" ref="listRef" v-loading="loading" class="lib-list">
+      <div v-else-if="viewMode === 'list'" ref="listRef" v-loading="loading" v-loading-text="loading && visibleItems.length ? '正在加载新分组…' : undefined" class="lib-list">
         <div v-for="item in visibleItems" :key="item.id" class="lib-row"
           :class="{ 'is-selected': selected.has(item.id), 'is-active': isActive(item) }"
           @click="activate(item)">
@@ -1539,6 +1542,28 @@ watch(group, () => {
   if (viewMode.value !== 'table') void load(1)
   else tableRef.value?.reload()
 })
+
+/** 分组页签键盘：左右方向键在分组间移动，Home/End 到首尾；焦点跟随选中页签（roving tabindex）。 */
+function onGroupTabKeydown(event: KeyboardEvent) {
+  const target = event.target as HTMLElement | null
+  if (!target?.classList.contains('fl07-tab')) return
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const options = groupOptions.value
+  const current = Math.max(0, options.indexOf(group.value))
+  let next = current
+  if (event.key === 'ArrowLeft') next = Math.max(0, current - 1)
+  if (event.key === 'ArrowRight') next = Math.min(options.length - 1, current + 1)
+  if (event.key === 'Home') next = 0
+  if (event.key === 'End') next = options.length - 1
+  const nextGroup = options[next]
+  if (!nextGroup) return
+  group.value = nextGroup
+  requestAnimationFrame(() => {
+    document.querySelector<HTMLButtonElement>(`.fl07-tab[data-group="${CSS.escape(nextGroup)}"]`)?.focus()
+  })
+}
 
 // 切回网格/列表时用最新检索条件补一次加载（表格期间可能改过条件）
 watch(viewMode, (m) => {

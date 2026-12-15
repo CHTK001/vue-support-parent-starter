@@ -10,9 +10,10 @@
       </div>
       <div class="dal-top__ops">
         <span v-if="lastQueryAt" class="dal-top__at">查询于 {{ lastQueryAt }}</span>
+        <span v-if="realtimeMode" class="dal-top__at dal-realtime" :data-mode="realtimeMode">{{ realtimeMode === 'socket' ? '实时' : '轮询' }}</span>
         <ReButton icon="RefreshRight" layout="square" size="small" tip="重新拉取" :loading="loading" @click="query" />
         <ReButton icon="Download" size="small" :show-text="true" :disabled="!total" :loading="exporting" @click="onExport">
-          导出 CSV
+          {{ exporting && exportProgress ? `导出中 ${exportProgress} 条` : '导出 CSV' }}
         </ReButton>
       </div>
     </header>
@@ -108,8 +109,9 @@
     <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="query" />
 
     <!-- ==================== 批量工具条：勾选后出现，与台账批量条同语言 ==================== -->
-    <section v-if="selection.length" class="dal-batch">
+    <section v-if="selection.length || batchResult" class="dal-batch">
       <span class="dal-batch__text">已选 <b>{{ selection.length }}</b> 条告警</span>
+      <span v-if="batchResult" class="dal-batch__result">{{ batchResult }}</span>
       <span class="dal-grow" />
       <ReButton icon="Clock" size="small" :show-text="true" @click="batchHandle('handling')">
         批量处理中
@@ -160,6 +162,7 @@
         <ReTag :type="statusMeta(row.deviceAlarmStatus).tag" size="small" effect="dark">
           {{ statusMeta(row.deviceAlarmStatus).label }}
         </ReTag>
+        <span v-if="isOverdue(asAlarm(row))" class="dal-overdue" title="未处理已超时">逾期</span>
       </template>
       <template #col-title="{ row }">
         <button type="button" class="dal-title" @click.stop="openDetail(asAlarm(row))">
@@ -313,7 +316,8 @@
  * @author CH
  * @since 4.0.0.51
  */
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { message } from '@repo/core'
 import { ElMessage } from 'element-plus'
 import { h } from 'vue'
@@ -377,6 +381,9 @@ const devices = ref<DeviceInfo[]>([])
 const rows = ref<DeviceAlarm[]>([])
 const loading = ref(false)
 const exporting = ref(false)
+const exportProgress = ref(0)
+const batchResult = ref('')
+const realtimeMode = ref<'socket' | 'polling' | ''>('')
 const loadError = ref('')
 const total = ref(0)
 const lastQueryAt = ref('')
@@ -397,6 +404,56 @@ const filters = reactive<{
   keyword: '',
   range: null,
 })
+
+/* URL 同步：筛选写进地址栏，刷新/分享可还原（仅 history.replaceState，不触发重挂载） */
+const route = useRoute()
+function queryValue(name: string): string {
+  const raw = route.query[name]
+  const fromRoute = Array.isArray(raw) ? raw[0] : raw
+  if (typeof fromRoute === 'string' && fromRoute) return fromRoute
+  try {
+    const hash = window.location.hash || ''
+    const q = hash.indexOf('?')
+    return new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '').get(name) ?? ''
+  } catch {
+    return ''
+  }
+}
+if (!filters.deviceId) filters.deviceId = queryValue('deviceId')
+filters.level = queryValue('level')
+filters.status = queryValue('status')
+filters.type = queryValue('type')
+filters.keyword = queryValue('keyword')
+{
+  const start = queryValue('start')
+  const end = queryValue('end')
+  if (start && end) filters.range = [start, end]
+}
+function syncQuery(): void {
+  try {
+    const url = new URL(window.location.href)
+    const hash = url.hash || '#/'
+    const q = hash.indexOf('?')
+    const params = new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '')
+    const setOrDel = (key: string, value: string): void => {
+      if (value) params.set(key, value)
+      else params.delete(key)
+    }
+    setOrDel('deviceId', filters.deviceId)
+    setOrDel('level', filters.level)
+    setOrDel('status', filters.status)
+    setOrDel('type', filters.type)
+    setOrDel('keyword', filters.keyword.trim())
+    setOrDel('start', filters.range?.[0] ?? '')
+    setOrDel('end', filters.range?.[1] ?? '')
+    const qs = params.toString()
+    url.hash = `${hash.slice(0, q >= 0 ? q : hash.length)}${qs ? `?${qs}` : ''}`
+    window.history.replaceState(window.history.state, '', url.href)
+  } catch {
+    // URL 写失败不影响页面功能
+  }
+}
+watch(filters, () => syncQuery(), { deep: true })
 
 /** 详情弹窗 */
 const detailVisible = ref(false)
@@ -446,12 +503,14 @@ async function batchHandle(status: string): Promise<void> {
       status,
       resolveUserDisplayInfo().username || undefined,
     )
-    ElMessage.success(`已把 ${updated} 条告警标记为 ${statusMeta(status).label}`)
+    batchResult.value = `已把 ${updated} 条告警标记为 ${statusMeta(status).label}（共选 ${targets.length} 条）`
+    ElMessage.success(batchResult.value)
     tableRef.value?.clearAllSelection()
     selection.value = []
     await Promise.all([tableRef.value?.reload(), refreshStats()])
   } catch (err) {
-    ElMessage.error('批量处理失败：' + errorText(err))
+    batchResult.value = '批量处理失败：' + errorText(err)
+    ElMessage.error(batchResult.value)
   }
 }
 
@@ -466,6 +525,18 @@ const deviceOptions = computed(() =>
 const currentDeviceName = computed(
   () => devices.value.find((d) => d.deviceInfoId === filters.deviceId)?.deviceInfoName || '全部设备',
 )
+
+/** 未处理最老一条的已等待时长（给 KPI 副标题，避免值守逐行看时间） */
+const oldestUnhandledText = computed(() => {
+  const open = rows.value.filter((r) => r.deviceAlarmStatus === 'unhandled' && r.deviceAlarmOccurredAt)
+  if (!open.length) return ''
+  const oldest = open.reduce((min, r) => {
+    const t = new Date(String(r.deviceAlarmOccurredAt).replace(' ', 'T')).getTime()
+    return Number.isFinite(t) && t < min ? t : min
+  }, Number.POSITIVE_INFINITY)
+  if (!Number.isFinite(oldest)) return ''
+  return relativeTime(new Date(oldest).toISOString().replace('T', ' ').slice(0, 19))
+})
 
 /** 有任何筛选条件时，空态文案要说「放宽条件」而不是「还没收到告警」 */
 const hasFilter = computed(
@@ -508,7 +579,7 @@ const kpis = computed(() => [
     key: 'unhandled',
     title: '未处理',
     value: stats.value.unhandled ?? '--',
-    desc: '点击筛选未处理',
+    desc: oldestUnhandledText.value ? `最老未处理 ${oldestUnhandledText.value} · 点击筛选` : '点击筛选未处理',
     icon: Bell,
     iconColor: 'var(--el-color-warning)',
     clickable: true,
@@ -622,7 +693,7 @@ async function refreshStats(): Promise<void> {
 }
 
 /** 实时订阅：新告警到达即刷新 KPI 并重载当前页；socket 不可用时 30s 轮询 KPI 兜底 */
-useDeviceRealtime({
+const realtime = useDeviceRealtime({
   onAlarm: () => {
     void refreshStats()
     void tableRef.value?.reload()
@@ -630,6 +701,7 @@ useDeviceRealtime({
   onRefresh: () => refreshStats(),
   pollInterval: 30000
 })
+watch(realtime.mode, (m) => { realtimeMode.value = m }, { immediate: true })
 
 /** 清空筛选（设备由外部页签固定时保留设备） */
 function resetFilters(): void {
@@ -788,6 +860,16 @@ function relativeTime(time?: string | null): string {
   return `${Math.floor(diff / 86_400_000)} 天前`
 }
 
+/** 逾期：未处理超过 1 小时（严重/重要优先显形） */
+function isOverdue(row: DeviceAlarm): boolean {
+  if (row.deviceAlarmStatus !== 'unhandled' || !row.deviceAlarmOccurredAt) return false
+  const t = new Date(String(row.deviceAlarmOccurredAt).replace(' ', 'T')).getTime()
+  if (!Number.isFinite(t)) return false
+  const ageMs = Date.now() - t
+  if (row.deviceAlarmLevel === 'critical' || row.deviceAlarmLevel === 'major') return ageMs >= 60 * 60 * 1000
+  return ageMs >= 4 * 60 * 60 * 1000
+}
+
 /**
  * 导出文件时间戳：本地时区 `YYYY-MM-DDHHmmss`。
  *
@@ -812,6 +894,7 @@ async function onExport(): Promise<void> {
     return
   }
   exporting.value = true
+  exportProgress.value = 0
   try {
     const header = ['告警ID', '级别', '类型', '标题', '详情', '设备', '状态', '发生时间']
     const size = 500
@@ -835,6 +918,7 @@ async function onExport(): Promise<void> {
         ])
       }
       exported += list.length
+      exportProgress.value = exported
       if (list.length < size || page >= 1000) break
       page += 1
     }
@@ -854,6 +938,7 @@ async function onExport(): Promise<void> {
     ElMessage.error('导出失败：' + errorText(err))
   } finally {
     exporting.value = false
+    exportProgress.value = 0
   }
 }
 
@@ -947,6 +1032,16 @@ onMounted(async () => {
   font-family: var(--el-font-family-mono, ui-monospace, monospace);
   color: var(--el-color-primary);
 }
+.dal-batch__result { font-size: 12px; color: var(--el-text-color-secondary); }
+.dal-overdue {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 11px;
+  white-space: nowrap;
+}
 
 /* ---------- 顶部标题条 ---------- */
 .dal-top {
@@ -1010,6 +1105,7 @@ onMounted(async () => {
   color: var(--el-text-color-placeholder);
   white-space: nowrap;
 }
+.dal-realtime { color: var(--el-color-success); }
 
 /* ---------- 概览卡：用左侧色条区分四个口径 ---------- */
 .dal-kpis {

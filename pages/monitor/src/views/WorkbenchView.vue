@@ -392,10 +392,23 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 function describeError(e: unknown): string {
-  const err = e as { message?: string; status?: number; response?: { status?: number } };
+  const err = e as {
+    message?: string;
+    msg?: string;
+    code?: string;
+    status?: number;
+    response?: { status?: number; data?: { msg?: string; message?: string } };
+  };
   const status = err?.status ?? err?.response?.status;
-  const msg = err?.message || String(e);
-  return status ? `${status} ${msg}` : msg;
+  const bodyMsg = err?.response?.data?.msg ?? err?.response?.data?.message;
+  const rawMsg = bodyMsg || err?.msg || err?.message || "";
+  const msg = /^[A-Za-z]*Error$/.test(rawMsg.trim()) ? "" : rawMsg.trim();
+  if (msg) return status ? `${status} ${msg}` : msg;
+  if (status === 502 || status === 503 || status === 504) return `服务暂时不可用（HTTP ${status}），请确认对应后端服务已启动`;
+  if (status) return `请求失败（HTTP ${status}）`;
+  if (err?.code === "ERR_NETWORK") return "网络连接失败，请确认对应后端服务已启动";
+  if (err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT" || err?.code === "ERR_TIMEOUT") return "请求超时，请稍后重试";
+  return "数据加载失败，请稍后重试";
 }
 /**
  * 诊断项的可读失败原因。
@@ -1108,7 +1121,7 @@ onBeforeUnmount(() => {
         >
           <div class="stat-label">资产总数</div>
           <div class="stat-value"><ReCountup v-if="hostsReady" :value="hosts.length" /><span v-else>—</span></div>
-          <div class="stat-trend">{{ hostsReady ? `已启用 ${enabledCount} · 在线 ${onlineCount}` : "暂不可用" }}</div>
+          <div class="stat-trend">{{ hostsReady ? `已启用 ${enabledCount} · 在线 ${onlineCount}${lastRefresh ? ` · 更新于 ${lastRefresh}` : ""}` : "暂不可用" }}</div>
         </div>
         <div
           class="stat-card is-clickable"

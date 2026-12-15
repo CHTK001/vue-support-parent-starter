@@ -1462,6 +1462,34 @@ function onCommand(command: string, row: OrderVO): void {
           }}</ElDescriptionsItem>
         </ElDescriptions>
 
+        <div v-if="detailRow?.channelPayload" class="pay-channel-payload">
+          <div class="pay-toolbar">
+            <span class="pay-toolbar-title">渠道报文</span>
+          </div>
+          <p class="pay-form-tip">
+            最近一笔流水的请求/响应原文（密钥已在服务端脱敏）；渠道交易号
+            {{ detailRow.channelPayload.thirdPartyOrderNo || detailRow.thirdPartyOrderNo || "-" }}
+            <template v-if="detailRow.channelPayload.latestTransactionNo">
+              · 流水 {{ detailRow.channelPayload.latestTransactionNo }}
+              <template v-if="detailRow.channelPayload.latestTransactionType">
+                （{{ detailRow.channelPayload.latestTransactionType }}）
+              </template>
+            </template>
+          </p>
+          <el-collapse>
+            <el-collapse-item title="请求报文" name="channel-request">
+              <pre class="pay-channel-payload__pre">{{
+                detailRow.channelPayload.latestRequestPayload || "无请求报文记录"
+              }}</pre>
+            </el-collapse-item>
+            <el-collapse-item title="响应报文" name="channel-response">
+              <pre class="pay-channel-payload__pre">{{
+                detailRow.channelPayload.latestResponsePayload || "无响应报文记录"
+              }}</pre>
+            </el-collapse-item>
+          </el-collapse>
+        </div>
+
         <div class="pay-toolbar">
           <span class="pay-toolbar-title">商品明细</span>
         </div>
@@ -1754,5 +1782,23 @@ function onCommand(command: string, row: OrderVO): void {
 .qr-actions {
   display: flex;
   justify-content: flex-end;
+}
+.pay-channel-payload {
+  margin-top: 16px;
+}
+.pay-channel-payload__pre {
+  margin: 0;
+  padding: 12px;
+  max-height: 320px;
+  overflow: auto;
+  background: var(--bg-container);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md, 8px);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-all;
 }
 </style>

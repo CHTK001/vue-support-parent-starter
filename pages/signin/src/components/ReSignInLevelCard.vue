@@ -56,13 +56,13 @@ const remainingXp = computed(() => {
 
 const actionLabel = computed(() => {
   if (props.signed) {
-    return "Checked in today";
+    return "今日已签到";
   }
   if (props.signing) {
-    return "Checking in...";
+    return "签到中…";
   }
   const xp = props.state.signInXp ?? 0;
-  return xp > 0 ? `Check in +${xp} XP` : "Check in";
+  return xp > 0 ? `签到 +${xp} XP` : "签到";
 });
 
 const progressAriaLabel = computed(
@@ -85,7 +85,7 @@ const milestoneHint = computed(() => {
 </script>
 
 <template>
-  <section class="rsl-card" aria-label="Level and experience">
+  <section class="rsl-card" aria-label="等级与经验">
     <header class="rsl-head">
       <div class="rsl-avatar-wrap">
         <div
@@ -98,17 +98,17 @@ const milestoneHint = computed(() => {
         <span class="rsl-level-badge">Lv.{{ state.level }}</span>
       </div>
       <div class="rsl-identity">
-        <p class="rsl-name">{{ userName || "Player" }}</p>
+        <p class="rsl-name">{{ userName || "用户" }}</p>
         <p class="rsl-title">{{ state.title || `Lv.${state.level}` }}</p>
       </div>
-      <span class="rsl-state" :class="{ 'is-signed': signed }">{{ signed ? "Signed" : "Not signed" }}</span>
+      <span class="rsl-state" :class="{ 'is-signed': signed }">{{ signed ? "已签到" : "未签到" }}</span>
     </header>
 
     <div class="rsl-progress">
       <div class="rsl-progress-meta">
         <span class="rsl-xp">{{ xpText }}</span>
-        <span v-if="state.maxLevel" class="rsl-next">Max level</span>
-        <span v-else class="rsl-next">Next: {{ state.nextTitle || `Lv.${state.level + 1}` }}</span>
+        <span v-if="state.maxLevel" class="rsl-next">已满级</span>
+        <span v-else class="rsl-next">下一级：{{ state.nextTitle || `Lv.${state.level + 1}` }}</span>
       </div>
       <ReProgress
         :progress="progress / 100"
@@ -119,14 +119,14 @@ const milestoneHint = computed(() => {
         :aria-valuetext="progressAriaLabel"
       />
       <p class="rsl-hint">
-        {{ state.maxLevel ? "Top level reached" : `${remainingXp} XP to next level` }}
+        {{ state.maxLevel ? "已达最高等级" : `还差 ${remainingXp} XP 升下一级` }}
       </p>
       <p v-if="milestoneHint" class="rsl-hint rsl-hint--milestone">{{ milestoneHint }}</p>
     </div>
 
     <transition name="rsl-rise">
       <div v-if="levelUp" class="rsl-levelup" role="status" aria-live="polite">
-        <span class="rsl-levelup__title">Level up!</span>
+        <span class="rsl-levelup__title">升级！</span>
         <span class="rsl-levelup__desc">Lv.{{ state.level }} {{ state.title }}</span>
       </div>
     </transition>

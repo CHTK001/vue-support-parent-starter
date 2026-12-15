@@ -2900,6 +2900,7 @@ export function useUsageBoard() {
     { prop: "user", label: "账号", width: 90, slot: "user" },
     { prop: "provider", label: "服务商", width: 150, slot: "provider" },
     { prop: "tokens", label: "Token", width: 170, slot: "tokens" },
+    { prop: "billing", label: "计费口径", width: 120, slot: "billing" },
     { prop: "cost", label: `费用(${currencySymbol.value})`, width: 90, slot: "cost" },
     { prop: "latency", label: "耗时", width: 150, slot: "latency" },
     { prop: "type", label: "类型", width: 130, slot: "type" },
@@ -3153,6 +3154,35 @@ export function useUsageBoard() {
     return "入站:" + (ep || "/v1/chat/completions");
   }
 
+  /**
+   * 计费口径标签（三种真实口径，与后端落库一致）：
+   * 本地定价 pay_as_you_go、上游自报花费 upstream_reported、上游单价估算 upstream_estimated。
+   * 其余值（空/默认/历史行）统一归「本地定价」之外的未标注，不编造。
+   */
+  function billingModeLabel(row: any): string {
+    const m = String(row?.sysAiUsageBillingMode || row?.sys_ai_usage_billing_mode || '').trim().toLowerCase();
+    if (m === 'upstream_reported') return '上游自报';
+    if (m === 'upstream_estimated') return '上游估算';
+    if (m === 'pay_as_you_go') return '本地定价';
+    return '未标注';
+  }
+
+  function billingModeTag(row: any): "primary" | "info" | "warning" | "success" {
+    const m = String(row?.sysAiUsageBillingMode || row?.sys_ai_usage_billing_mode || '').trim().toLowerCase();
+    if (m === 'upstream_reported') return 'success';
+    if (m === 'upstream_estimated') return 'warning';
+    if (m === 'pay_as_you_go') return 'primary';
+    return 'info';
+  }
+
+  function billingModeTitle(row: any): string {
+    const m = String(row?.sysAiUsageBillingMode || row?.sys_ai_usage_billing_mode || '').trim();
+    if (m === 'upstream_reported') return '上游在响应中自报本次花费（真实账单口径）';
+    if (m === 'upstream_estimated') return '按上游路由观测的输入单价折算的估算花费（不含输出侧价格）';
+    if (m === 'pay_as_you_go') return '本地价格库定价（人工价/同步价/指标价）';
+    return m ? `计费模式：${m}` : '未标注计费口径';
+  }
+
   function typeTagType(t: string | null | undefined): "primary" | "info" | "warning" | "success" {
     if (t === "chat_stream" || t === "chat") return "primary";
     if (t === "external" || t === "third_party") return "info";
@@ -3214,7 +3244,7 @@ export function useUsageBoard() {
     detailColumns, detailQueryParams, loadDetailPage, hasAnyUsage, registerDetailReloader,
     fmtToken, formatNumber, money, formatLatency, formatSpeed,
     speedColor, speedTitle, decodeWindowMs, decodeWindowColor, getFirstColor, getTotalColor, latencyBarGradient,
-    formatTypeLabel, typeTagType, callModeLabel, callModeTag, cacheRatePct, cacheRateText,
+    formatTypeLabel, typeTagType, callModeLabel, callModeTag, billingModeLabel, billingModeTag, billingModeTitle, cacheRatePct, cacheRateText,
     endpointDisplay, providerDisplay, providerTag, nameColor, isSuspiciousSpeed, formatTime,
     currencySymbol,
     routeErrors,

@@ -26,7 +26,7 @@ import installSystemAvatarFrames from "@pages/system/avatar-frames/install";
 import { actuatorContribution, actuatorRoutes } from "@pages/actuator";
 import { apmContribution } from "@pages/apm/src/monitor";
 import "@pages/filesystem";
-import "@pages/job";
+// TEMP-ISOLATED-FOR-ONLINE-BUILD import "@pages/job";
 import "@pages/task";
 // AI 提供商管理（= pages/ai 的模型管理页）以内部普通页面菜单嵌入宿主。
 // 深导入 /menu 而非包根：包根 index.ts 会 re-export main.js（ai-guada 启动壳入口），

@@ -328,10 +328,13 @@ function go(path: string): void {
   void router.push(resolveHostPath(router, path));
 }
 
-function createJob(handler?: string): void {
+function createJob(handler?: string, source?: string): void {
   const query: Record<string, string> = { create: "1" };
   if (handler) {
     query.task = handler;
+  }
+  if (source) {
+    query.source = source;
   }
   void router.push({ path: resolveHostPath(router, "/collect/job"), query });
 }
@@ -426,20 +429,18 @@ const processorColumns: ReTableColumn[] = [
         </dl>
 
         <div v-if="(node.handlers || []).length" class="node-card__handlers">
-          <ReTag
+          <ReButton
             v-for="handler in node.handlers"
             :key="handler"
-            class="node-handler"
-            role="button"
-            tabindex="0"
-            effect="plain"
+            layout="square"
             size="small"
-            title="点击创建调度作业"
-            @click="createJob(handler)"
-            @keydown.enter.space="createJob(handler)"
+            icon="Plus"
+            :tip="`为处理器 ${handler} 创建调度作业（来源：${remoteNodeName(node)}）`"
+            :aria-label="`为处理器 ${handler} 创建调度作业`"
+            @click="createJob(handler, remoteNodeName(node))"
           >
             {{ handler }}
-          </ReTag>
+          </ReButton>
         </div>
         <span v-else class="node-card__none">该节点未上报处理器</span>
 
@@ -476,20 +477,18 @@ const processorColumns: ReTableColumn[] = [
         </dl>
 
         <div v-if="localHandlers.length" class="node-card__handlers">
-          <ReTag
+          <ReButton
             v-for="handler in localHandlers"
             :key="handler"
-            class="node-handler"
-            role="button"
-            tabindex="0"
-            effect="plain"
+            layout="square"
             size="small"
-            title="点击创建调度作业"
-            @click="createJob(handler)"
-            @keydown.enter.space="createJob(handler)"
+            icon="Plus"
+            :tip="`为处理器 ${handler} 创建调度作业（来源：本机）`"
+            :aria-label="`为处理器 ${handler} 创建调度作业`"
+            @click="createJob(handler, '本机')"
           >
             {{ handler }}
-          </ReTag>
+          </ReButton>
         </div>
         <span v-else-if="states.executors === 'ready'" class="node-card__none">本机暂无已注册处理器</span>
         <span v-else class="node-card__none">本机处理器清单待获取</span>

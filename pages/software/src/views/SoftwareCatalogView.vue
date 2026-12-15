@@ -19,6 +19,7 @@ import type { RePageResult, ReTableColumn, ReTableLoader, ReTableSearchConfig } 
 import { useSoftwareEvents } from "../api/softwareEvents";
 import {
   checkSoftware,
+  checkSoftwaresBatch,
   deleteSoftware,
   deleteVersionFile,
   deleteVersionFilesBatch,
@@ -51,6 +52,8 @@ const architectureOptions = ref<string[]>([]);
 const tagOptions = ref<string[]>([]);
 
 const busy = ref<Record<number, boolean>>({});
+const softwareSelection = ref<SwSoftware[]>([]);
+const batchChecking = ref(false);
 
 const searchConfig = computed<ReTableSearchConfig>(() => ({
   title: "筛选软件",
@@ -350,6 +353,30 @@ async function downloadLatest(row: SwSoftware) {
   }
 }
 
+function toggleSoftwareSelection(row: SwSoftware, checked: boolean) {
+  if (checked) {
+    if (!softwareSelection.value.some((item) => item.id === row.id)) {
+      softwareSelection.value = [...softwareSelection.value, row];
+    }
+  } else {
+    softwareSelection.value = softwareSelection.value.filter((item) => item.id !== row.id);
+  }
+}
+
+async function batchCheck() {
+  const ids = softwareSelection.value.map((row) => row.id).filter((id) => Number.isFinite(id));
+  if (!ids.length || batchChecking.value) return;
+  batchChecking.value = true;
+  try {
+    const job = await checkSoftwaresBatch(ids, false);
+    message.success(`已提交批量检查任务：${job.title || `${ids.length} 个软件`}`);
+  } catch (e) {
+    message.error((e as Error)?.message ?? "批量检查提交失败");
+  } finally {
+    batchChecking.value = false;
+  }
+}
+
 async function scanAll() {
   scanning.value = true;
   try {
@@ -457,6 +484,7 @@ onMounted(() => {
         <div class="sw-soft-toolbar">
           <ReButton size="small" icon="Refresh" tip="刷新" show-text @click="tableRef?.reload()">刷新</ReButton>
           <ReButton v-if="canManage" size="small" icon="Aim" tip="扫描全部已启用目录" show-text :loading="scanning" @click="scanAll">扫描全部</ReButton>
+          <ReButton v-if="canManage" size="small" type="primary" icon="Search" tip="批量检查选中的软件" show-text :loading="batchChecking" :disabled="!softwareSelection.length" @click="batchCheck">批量检查{{ softwareSelection.length ? `（${softwareSelection.length}）` : "" }}</ReButton>
         </div>
       </template>
 
@@ -494,6 +522,14 @@ onMounted(() => {
             </div>
           </div>
           <div class="sw-soft-item__actions">
+            <el-checkbox
+              v-if="canManage"
+              class="sw-soft-check"
+              :model-value="softwareSelection.some((item) => item.id === (row as SwSoftware).id)"
+              aria-label="选择软件进行批量检查"
+              @change="(checked: boolean) => toggleSoftwareSelection(row as SwSoftware, checked)"
+              @click.stop
+            />
             <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as SwSoftware)" />
             <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[(row as SwSoftware).id]" @click="check(row as SwSoftware)" />
             <ReButton
@@ -577,6 +613,15 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   justify-content: flex-end;
+}
+.sw-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sw-soft-check {
+  flex: 0 0 auto;
+  margin-right: 2px;
 }
 .sw-soft-item {
   display: flex;

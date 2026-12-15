@@ -312,6 +312,29 @@ export default {
         sortAsc: "Asc",
         sortDesc: "Desc",
         selfShort: "Self",
+        peerDetail: "Peer detail",
+        peerDetailHint: "Click a peer to view forward and breaker detail",
+        peerForwarded: "forwarded {n}",
+        peerFailed: "failed {n}",
+        peerSamples: "samples {n}",
+        peerBreakerOpen: "open, {s}s left",
+        peerBreakerClosed: "closed",
+        peerLocate: "Locate in members",
+        syncProgress: "Sync progress",
+        syncTaskId: "task #{id}",
+        syncRounds: "{n} rounds run",
+        metricChanged: "changed",
+        topologyStale: "stale",
+        topologyCooling: "cooling",
+        faultAuth: "Auth failures",
+        faultBreaker: "Cooling peers",
+        faultRejected: "Rejected members",
+        faultTopPeer: "Worst failure rate",
+        faultGoto: "Locate",
+        poolGroupCount: "{n} instances",
+        clusterSource: "Source",
+        clusterSourceLocal: "Local members",
+        poolOnlyUriClear: "Show all",
       }
     },
     system: {
@@ -617,7 +640,14 @@ export default {
     memoryUnsupported: "Memory sampling is not supported in this browser",
     splitView: "Split View",
     exitSplitView: "Exit Split View",
-    splitHandleHint: "Drag to resize, double-click to exit split view"
+    splitHandleHint: "Drag to resize, double-click to exit split view",
+    addToSplitSelection: "Add to Split Selection",
+    removeFromSplitSelection: "Remove from Split Selection",
+    splitSelectionHint: "Select one more tab to split (or Ctrl-click tabs)",
+    dirtyCloseBody: "\u201C{title}\u201D has unsaved changes. Closing will lose them. Close anyway?",
+    dirtyCloseTitle: "Close Unsaved Tab",
+    dirtyCloseConfirm: "Close Anyway",
+    unsavedHint: "Has unsaved changes"
   },
   themeConfig: {
     title: "Theme Config",
@@ -634,6 +664,8 @@ export default {
       themeMode: "Theme Mode",
       themeSkin: "Theme Skin",
       skinDefHint: "The default skin carries no decoration; a skin only overlays seasonal dressing and never changes light/dark/follow-system.",
+      skinDensityHint: "Minimal keeps only the paper-cut strip and tab charm; lanterns, plum branch and snow are hidden. Narrow screens degrade automatically.",
+      skinLoginLockedHint: "Under the festival skin the login page carries no decoration, so this layout picker is locked. Switch back to the default skin to re-enable it.",
       themeColor: "Theme Color",
       colorStatus: "Color Status",
       layoutStyle: "Layout Style",
@@ -682,6 +714,8 @@ export default {
     themeSkinTabs: {
       default: "Default",
       springFestival: "Spring Festival",
+      densityFull: "Full decor",
+      densityMinimal: "Minimal decor",
     },
     msgStatus: {
       success: "Success",
@@ -1277,6 +1311,11 @@ export default {
     fullScreen: "Full Screen",
     exitFullScreen: "Exit Full Screen",
     bigscreen: "Bigscreen",
+    bigscreenTitle: "Visualization Dashboard",
+    bigscreenLoading: "Loading bigscreen…",
+    bigscreenUnavailable: "No bigscreen page is registered for this app",
+    bigscreenLoadFailed: "Failed to load the bigscreen. Please try again later.",
+    bigscreenRetry: "Retry loading bigscreen",
     collapseToolbar: "Collapse toolbar",
     expandToolbar: "Expand toolbar",
     timer: {
@@ -1362,7 +1401,17 @@ export default {
       off: "Off",
       open: "on",
       close: "off",
-      hint: "Toggle in System Config; values come from the frontend runtime",
+      sync: "Sync state",
+      syncNever: "Not synced yet",
+      syncing: "Syncing",
+      synced: "Synced",
+      stale: "Stale (keeping last value)",
+      syncError: "Sync failed",
+      lastSynced: "Last synced",
+      unsynced: "Transport encryption not synced",
+      syncingShort: "Syncing transport encryption",
+      staleShort: "stale",
+      hint: "Toggle in System Config; shows a placeholder while unsynced, values come from the frontend runtime",
       aria: "Transport encryption {type}, request {request}, response {response}, chunked {trace}, challenge {sniff}"
     },
     alerts: {
@@ -1796,6 +1845,10 @@ export default {
         account: "Account list"
       }
     },
+    converge: {
+      text: "Writable entries now live in the Policy Center tab (module: {module}); this tab is read-only.",
+      goto: "Open Policy Center",
+    },
     pcenter: {
       pickModule: "Select policy module",
       secretPlaceholder: "Leave blank to keep current (never echoed)",
@@ -1816,12 +1869,31 @@ export default {
       ledgerEmpty: "No persisted policy rows yet",
       deleteKey: "Delete {key}",
       deleteBody: "Delete {key}? It will fall back to YAML/defaults.",
+      validRejected: "Validation failed; save blocked: {msg}",
+      partialFailed: "Some keys not applied ({keys}): {msg}",
+      replay: {
+        prev: "Previous step",
+        next: "Next step",
+        position: "Current: {at}",
+      },
+      registeredYes: "Registered",
+      registeredNo: "Not registered",
+      auditTitle: "Change audit (recent)",
+      auditEmpty: "No changes yet",
       col: {
         module: "Module",
         key: "Key",
         value: "Value",
         type: "Type",
+        registered: "Registration",
         updatedAt: "Updated at",
+      },
+      audit: {
+        col: {
+          at: "Time",
+          action: "Action",
+          applied: "Applied",
+        },
       },
       fields: {
         allowedOrigins: "CORS origin allowlist, comma separated; empty = allow no cross-origin source",

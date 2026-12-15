@@ -58,6 +58,14 @@ export const setJobStatus = (jobKey: string, enabled: boolean) =>
  */
 export const triggerJob = (jobKey: string) => post<boolean>(`${apiPrefix()}/trigger`, undefined, { jobKey });
 
+/** 一次性派发（免登记）：给已注册处理器投递一次，不写长期台账、不覆盖既有任务；同幂等键窗口内只投递一次 */
+export const dispatchOnce = (handlerName: string, executeParam?: string, idempotencyKey?: string) =>
+  post<boolean>(`${apiPrefix()}/dispatch-once`, undefined, {
+    handlerName,
+    executeParam: executeParam || undefined,
+    idempotencyKey: idempotencyKey || undefined,
+  });
+
 /** 删除任务（先停调度再删台账行） */
 export const deleteJob = (jobKey: string) => del<boolean>(`${apiPrefix()}/${encodeURIComponent(jobKey)}`);
 

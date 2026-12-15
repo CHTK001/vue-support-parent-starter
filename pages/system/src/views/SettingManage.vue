@@ -77,7 +77,7 @@ import {
   scriptCacheDbName,
   type ScriptCacheStats,
 } from "@repo/utils";
-import { settingTypeOptions, normType, typeLabel, isBooleanType, isBooleanTruthy, booleanText } from "../settingUtils";
+import { settingTypeOptions, normType, typeLabel, isBooleanType, isBooleanTruthy, booleanText, validateSettingValue } from "../settingUtils";
 import { settingLabel, THIRD_PARTY_SETTING_GROUPS } from "../settingLabels";
 import { listAccountsCached } from "../api/accountApi";
 import type { AccountKind, SysAccountBrief } from "../api/accountApi";
@@ -88,6 +88,8 @@ import ReTag from "@repo/ui/re-tag";
 import ReEmpty from "@repo/ui/re-empty";
 import RePagination from "@repo/ui/re-pagination";
 import ReInput from "@repo/ui/re-input";
+import ReInputNumber from "@repo/ui/re-input-number";
+import ReSwitch from "@repo/ui/re-switch";
 
 /* ================== 页面模式 ==================
  * manage：配置管理（创建/删除配置定义，菜单入口）
@@ -595,10 +597,25 @@ const saving = ref(false);
 const isEdit = ref(false);
 const form = ref<SysSetting>({});
 const editRevealSensitive = ref(false);
+const formError = ref("");
+const CODEC_TYPE_OPTIONS = [
+  { label: "keylog（每请求临时密钥交换）", value: "keylog" },
+  { label: "aes（共享密钥）", value: "aes" },
+];
+const isCodecTypeRow = computed(() => isEdit.value && String(form.value.sysSettingName ?? "") === "CodecType");
+function isSensitiveSetting(row: SysSetting): boolean {
+  return Number((row as unknown as Record<string, unknown>).sysSettingIsSensitive) === 1;
+}
+function settingValueChanged(): boolean {
+  if (!isEdit.value) return true;
+  const original = allSettings.value.find((r) => r.sysSettingId === form.value.sysSettingId);
+  return (form.value.sysSettingValue ?? "") !== (original?.sysSettingValue ?? "");
+}
 
 function handleAdd() {
   isEdit.value = false;
   editRevealSensitive.value = false;
+  formError.value = "";
   form.value = {
     sysSettingValueType: "STRING",
     sysSettingSort: 0,
@@ -612,6 +629,7 @@ function handleAdd() {
 async function handleEdit(row: SysSetting) {
   isEdit.value = true;
   editRevealSensitive.value = false;
+  formError.value = "";
   form.value = {
     ...row,
     sysSettingValueType: normType(row.sysSettingValueType),
@@ -647,21 +665,40 @@ async function handleSubmit() {
     return;
   }
   form.value.sysSettingValueType = normType(form.value.sysSettingValueType);
-  // 敏感行当前值仍是掩码（解密未成功回填）时禁止提交：这个字面量会被当成新值落库，
-  // 把真实密钥覆盖成六个星号。改其它字段请先完成解密查看；后端同时兜底恢复真实值。
+  formError.value = "";
+  // 敏感行仍是掩码时：只有“值确实被改”才拦截；改备注/排序等非值字段时恢复服务端原值提交，
+  // 避免把真实密钥覆盖成六个星号，也避免用户改个备注就被整单挡住。
   if (isEdit.value && form.value.sysSettingValue === "******") {
-    message.warning("敏感配置当前值仍是掩码占位，请先点「显示明文」解密后再改值保存");
+    if (settingValueChanged()) {
+      formError.value = "敏感配置当前值仍是掩码占位，请先点「显示明文」解密后再改值保存";
+      return;
+    }
+    const original = allSettings.value.find((r) => r.sysSettingId === form.value.sysSettingId);
+    form.value.sysSettingValue = original?.sysSettingValue ?? "";
+  }
+  const valueErr = validateSettingValue(form.value);
+  if (valueErr) {
+    formError.value = valueErr;
     return;
+  }
+  if (isCodecTypeRow.value) {
+    const codecType = String(form.value.sysSettingValue ?? "").trim().toLowerCase();
+    if (codecType !== "aes" && codecType !== "keylog") {
+      formError.value = "加解密算法只支持 keylog / aes，请重新选择";
+      return;
+    }
+    form.value.sysSettingValue = codecType;
   }
   // 响应加密依赖请求加密：编辑行本身就是响应开关且值为开、而全量配置里请求开关未开时拦截，
   // 避免把无效组合落库成「已开启」的假象。与系统配置页同一份判定。
+  let depErr = "";
   if (isEdit.value) {
     const candidate = allSettings.value.map((r) =>
       r.sysSettingId === form.value.sysSettingId ? { ...r, sysSettingValue: form.value.sysSettingValue ?? "" } : r,
     );
-    const depErr = codecDependencyError(candidate);
+    depErr = codecDependencyError(candidate);
     if (depErr) {
-      message.warning(depErr);
+      formError.value = depErr;
       return;
     }
   }
@@ -1694,15 +1731,44 @@ onMounted(() => {
           </el-select>
         </ReFormItem>
         <ReFormItem v-if="isEdit" label="当前值">
-          <!-- 值与元数据在同一弹窗：此前弹窗只有默认值，改当前值必须去系统配置页，来回找入口 -->
+          <!-- 值与元数据在同一弹窗：按配置类型渲染控件，避免布尔/算法手填字符串 -->
+          <el-select
+            v-if="isCodecTypeRow"
+            v-model="form.sysSettingValue"
+            class="w-full"
+            placeholder="请选择算法类型"
+            @change="formError = ''"
+          >
+            <ReOption v-for="o in CODEC_TYPE_OPTIONS" :key="o.value" :label="o.label" :value="o.value" />
+          </el-select>
+          <ReSwitch
+            v-else-if="isBooleanType(form.sysSettingValueType)"
+            layout="square"
+            :model-value="isBooleanTruthy(form.sysSettingValue)"
+            @update:model-value="(v: string | number | boolean) => { form.sysSettingValue = String(Boolean(v)); formError = ''; }"
+          />
+          <ReInputNumber
+            v-else-if="normType(form.sysSettingValueType) === 'NUMBER'"
+            layout="modern"
+            :model-value="form.sysSettingValue === '' || form.sysSettingValue == null ? undefined : Number(form.sysSettingValue)"
+            class="!w-full"
+            @update:model-value="(v: number | null | undefined) => { form.sysSettingValue = v == null ? '' : String(v); formError = ''; }"
+          />
           <ReInput
+            v-else
             layout="modern"
             v-model="form.sysSettingValue"
-            :type="isSensitive(form) && !editRevealSensitive ? 'password' : 'text'"
+            :type="isSensitive(form) && !editRevealSensitive ? 'password' : normType(form.sysSettingValueType) === 'TEXTAREA' || normType(form.sysSettingValueType) === 'JSON' || normType(form.sysSettingValueType) === 'ARRAY' ? 'textarea' : 'text'"
+            :rows="normType(form.sysSettingValueType) === 'TEXTAREA' || normType(form.sysSettingValueType) === 'JSON' || normType(form.sysSettingValueType) === 'ARRAY' ? 4 : 1"
             placeholder="当前值（留空字符串会清空该配置值）"
             maxlength="4096"
             show-word-limit
+            @input="formError = ''"
           />
+          <div v-if="formError" class="form-error" role="alert">{{ formError }}</div>
+          <div v-else-if="isSensitiveSetting(form)" class="form-hint">
+            敏感值：{{ form.sysSettingValue && form.sysSettingValue !== '******' ? '已设置' : form.sysSettingValue === '******' ? '掩码占位，未解密前不得改值' : '未设置' }}
+          </div>
         </ReFormItem>
         <ReFormItem label="默认值">
           <ReInput
@@ -1728,7 +1794,7 @@ onMounted(() => {
           <ReSwitch
             layout="square"
             :model-value="form.sysSettingInSystem === 1"
-            @update:model-value="(v: boolean) => (form.sysSettingInSystem = v ? 1 : 0)"
+            @update:model-value="(v: string | number | boolean) => (form.sysSettingInSystem = v ? 1 : 0)"
           />
         </ReFormItem>
         <ReFormItem label="备注">
@@ -1982,6 +2048,21 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
+.form-error {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.form-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+}
 /* 三栏之间只留 4px：面板靠 1px 描边分界，不靠间距建立层级。
    全局 system-page.css 给的是纵向 flex，这里改成横向（scoped 选择器权重更高，无需 !important）。 */
 .system-page {

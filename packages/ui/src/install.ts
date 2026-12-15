@@ -134,6 +134,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReLayoutStatusBar: () => import("./components/ReLayoutStatusBar"),
   ReLayoutSearch: () => import("./components/ReLayoutSearch"),
   ReLayoutMapCode: () => import("./components/ReLayoutMapCode"),
+  ReLayoutStrokeIcon: () => import("./components/ReLayoutStrokeIcon"),
   ReQuickPick: () => import("./components/ReQuickPick"),
   ReElementPicker: () => import("./components/ReElementPicker"),
   RePlaceholderPicker: () => import("./components/RePlaceholderPicker"),

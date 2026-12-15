@@ -202,6 +202,17 @@
                   @update:model-value="(val: string) => changeThemeSkin(val as 'default' | 'spring-festival')"
                 />
                 <p class="skin-hint">{{ t("themeConfig.sections.skinDefHint") }}</p>
+                <template v-if="themeSkin !== 'default'">
+                  <ReTab
+                    :tabs="seasonDensityTabs"
+                    :model-value="seasonDecoDensity"
+                    variant="capsule"
+                    nav-only
+                    class="theme-skin-density-tabs"
+                    @update:model-value="(val: string) => changeSeasonDecoDensity(val as 'full' | 'minimal')"
+                  />
+                  <p class="skin-hint">{{ t("themeConfig.sections.skinDensityHint") }}</p>
+                </template>
               </div>
             </div>
 
@@ -505,15 +516,17 @@
               </div>
             </div>
 
-            <!-- 登录页样式选择器（与登录页同一组件，数据/预览统一） -->
+            <!-- 登录页样式选择器（与登录页同一组件，数据/预览统一）；
+                 春节皮肤下登录页不叠装饰：选择器禁用（真锁定，不只是灰字提示），切回默认即恢复 -->
             <div class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Monitor /></el-icon>
                 <span class="section-title">{{ t("themeConfig.sections.loginStyle") }}</span>
               </div>
 
-              <div class="section-card">
-                <ReLoginStyleSelector />
+              <div class="section-card" :class="{ 'is-skin-locked': themeSkin !== 'default' }">
+                <ReLoginStyleSelector :disabled="themeSkin !== 'default'" />
+                <p v-if="themeSkin !== 'default'" class="skin-hint">{{ t("themeConfig.sections.skinLoginLockedHint") }}</p>
               </div>
             </div>
 
@@ -897,7 +910,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onUnmounted, watch, computed } from "vue";
 import { DEFAULT_THEME } from "@repo/config";
-import { useTheme } from "@repo/theme";
+import { THEME_SKINS, useTheme } from "@repo/theme";
 import { storeToRefs } from "pinia";
 import { mittBus, applyMessageColorVars, mixColor, normalizeThemeColor, Http } from "@repo/utils";
 import useGlobalStore from "@repo/pinia/modules/global";
@@ -969,7 +982,7 @@ const configTabs: ReTabItem[] = [
   { name: "advanced", label: t("themeConfig.tabs.advanced"), icon: "Setting" },
 ];
 
-const { changeThemeColor, changeGreyOrWeak, changeThemeMode, changeThemeSkin } = useTheme();
+const { changeThemeColor, changeGreyOrWeak, changeThemeMode, changeThemeSkin, changeSeasonDecoDensity } = useTheme();
 const {
    layout,
    isCollapse,
@@ -985,6 +998,7 @@ const {
    isTabsShown,
    themeMode,
    themeSkin,
+   seasonDecoDensity,
    isDark
  } = storeToRefs(globalStore);
 
@@ -1082,6 +1096,12 @@ const themeModeTabs = computed<ReTabItem[]>(() => [
 const themeSkinTabs = computed<ReTabItem[]>(() => [
   { name: "default", label: t("themeConfig.themeSkinTabs.default"), icon: "Star" },
   { name: "spring-festival", label: t("themeConfig.themeSkinTabs.springFestival"), icon: "Present" },
+]);
+
+// 装饰密度选项（全量 / 精简）：仅季节皮肤可见，精简只留剪纸条与角标
+const seasonDensityTabs = computed<ReTabItem[]>(() => [
+  { name: "full", label: t("themeConfig.themeSkinTabs.densityFull"), icon: "Sparkle" },
+  { name: "minimal", label: t("themeConfig.themeSkinTabs.densityMinimal"), icon: "Filter" },
 ]);
 
 /** 路由动画选项：悬停时由选项内的微型预览循环演示，不改变当前选择。 */
@@ -1470,6 +1490,7 @@ function currentGlobalPreference(): PlainRecord {
     themeColor: globalStore.themeColor,
     themeMode: globalStore.themeMode,
     themeSkin: globalStore.themeSkin,
+    seasonDecoDensity: globalStore.seasonDecoDensity,
     layout: globalStore.layout,
     loginStyle: globalStore.loginStyle,
     transition: globalStore.transition,
@@ -1539,7 +1560,8 @@ function applyGlobalPreference(value: unknown): void {
   const setters: Array<[string, unknown]> = [
     ["themeColor", typeof g.themeColor === "string" ? g.themeColor : undefined],
     ["themeMode", ["light", "dark", "auto"].includes(String(g.themeMode)) ? g.themeMode : undefined],
-    ["themeSkin", ["default", "spring-festival"].includes(String(g.themeSkin)) ? g.themeSkin : "default"],
+    ["themeSkin", THEME_SKINS.some((s) => s.id === String(g.themeSkin)) ? g.themeSkin : "default"],
+    ["seasonDecoDensity", g.seasonDecoDensity === "minimal" ? "minimal" : "full"],
     ["layout", typeof g.layout === "string" ? g.layout : undefined],
     ["loginStyle", typeof g.loginStyle === "string" ? g.loginStyle : undefined],
     ["transition", typeof g.transition === "string" ? g.transition : undefined],
@@ -2161,6 +2183,38 @@ html.dark .theme-mode-tabs {
   font-size: 12px;
   line-height: 1.5;
   color: var(--el-text-color-secondary);
+}
+
+/* 装饰密度页签：与皮肤页签同款，仅季节皮肤下出现 */
+.theme-skin-density-tabs {
+  width: 100%;
+  margin-top: 10px;
+
+  :deep(.re-tab-capsule__nav) {
+    padding: 3px;
+    background: var(--el-fill-color-light);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 12px;
+  }
+
+  :deep(.re-tab-capsule__item) {
+    padding: 6px 0;
+    border: 1px solid transparent;
+    border-radius: 9px;
+
+    &.is-active {
+      background: var(--el-bg-color);
+      border-color: var(--season-gold, #d4a017);
+      color: var(--season-accent, #b03024);
+      box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+    }
+  }
+}
+
+/* 登录页在季节皮肤下真锁定：整段灰化且不可交互 */
+.is-skin-locked {
+  opacity: 0.55;
+  pointer-events: none;
 }
 
 /** 自定义颜色区域：左预览方块 + 中文字 + 右亮度/深浅滑条 */

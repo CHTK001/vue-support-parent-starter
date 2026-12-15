@@ -117,6 +117,7 @@ import microsoftIcon from "../../../assets/third-party/microsoft.svg?url";
 import {
   msgError,
   msgSuccess,
+  msgBox,
   takeThirdCallbackParams,
   THIRD_PARTY_POPUP_CHANNEL_PREFIX,
   THIRD_PARTY_POPUP_CALLBACK_EVENT,
@@ -339,6 +340,11 @@ async function handleBind(loginType: string): Promise<void> {
 }
 
 async function handleUnbind(loginType: string): Promise<void> {
+  try {
+    await msgBox(`解绑后将无法使用 ${label(loginType)} 登录，确认解绑？`, "解绑第三方账号", "确定", "取消", "warning");
+  } catch {
+    return;
+  }
   acting.value = loginType;
   try {
     await thirdUnbind({ loginType });

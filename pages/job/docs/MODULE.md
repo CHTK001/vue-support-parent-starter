@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | 调度概览（KPI、趋势、失败 Top、未注册处理器下钻） | 支持 | `src/views/JobOverviewView.vue` + `src/api/jobApi.ts` 的 `getSummary/getJobLogTrend/getJobFailureTop`；浏览器未实测 |
 | 调度作业台账（分页、详情、保存、启停、单次派发、删除） | 支持 | `src/views/JobView.vue` + `pageJobs/getJob/saveJob/setJobStatus/triggerJob/deleteJob`；保存含脚本同步预编译等待上限 60 秒 |
-| 任务类型：调度任务（cron/频率自动调度）与派发任务（登记停用行后立即投递一次） | 未实测 | 常量 `TASK_TYPE_OPTIONS` 已入库（`src/constants/jobOptions.ts`），但新建弹层接线未落（`JobView.vue` 为存量单行文件，本轮未交付）；派发口径定为 `scheduleType=NONE + enabled=false` 登记后立即 `triggerJob`。浏览器未实测 |
+| 任务类型：调度任务（cron/频率自动调度）与派发任务（登记停用行后立即投递一次） | 支持 | 新建弹层顶部任务类型卡：派发任务走 `scheduleType=NONE + enabled=false` 登记后立即 `triggerJob`，不进自动调度序列；编辑仍按调度任务口径。浏览器未实测 |
 | 调度总览卡片间距 | 支持 | `JobOverviewView.vue` 的 `.ov-body` 纵向 flex + `--sched-gap` 统一页头/KPI/事实卡/面板行间距（HEAD 已含，`ov-body` 800/1169 行）；栅格横向 gap 原已存在。浏览器未实测 |
 | 远程节点（节点清单、处理器分布、跳转作业/日志） | 支持 | `src/views/RemoteNodeView.vue` + `listNodes/listExecutors` |
 | 作业日志（分页、趋势/失败/耗时聚合、日志正文读取、清理预览与执行） | 支持 | `src/views/JobLogView.vue` + `pageJobLogs/readJobLogContent/cleanupJobLogs/previewCleanupJobLogs`；清理执行为写操作，浏览器未实测 |
@@ -37,7 +37,8 @@
 ## 5. 任务：进行中
 
 - 调度四页浏览器生产级验收（2026-12-14 开始）：待双宿主任一登录态就绪后逐页真点（概览下钻、作业保存/启停、日志清理确认框取消路径）并截图归档；当前阻塞为共享 8848 登录态与后端出口未在本轮核实，不新启进程。
-- 派发任务弹层接线（2026-12-15 开始）：常量已入库；`JobView.vue` 为存量单行文件，需先按单行/换行口径解开后再落任务类型卡与 `NONE+停用` 登记后立即触发分支，完成后再做浏览器真点（选处理器→保存投递→作业日志回读）。
+- 派发任务弹层接线浏览器复验（2026-12-15 开始）：源码已落（任务类型卡、`NONE+停用` 登记后立即触发、调度配置区派发隐藏）；待共享 8848 稳定登录态真点新建派发任务（选处理器→保存投递→作业日志回读）与总览间距截图，再回写 §4 证据。
+- 调度增强前端补强（2026-12-15 开始）：台账类型列、停用派发行立即触发放行、远程节点处理器方形按钮+来源预填、日志触发方式筛选已落，派发提交已改走后端免登记入口（`dispatchOnce`+幂等键）；浏览器真点待稳定登录态（本轮 9222 新页 `#app` 0 子节点/导航超时未挂载，不冒充通过）。
 
 ## 6. 任务：未完成
 

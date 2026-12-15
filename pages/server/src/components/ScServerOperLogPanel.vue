@@ -16,6 +16,7 @@ import { computed, onMounted, ref, toRef, watch } from 'vue';
 import { ElPagination } from 'element-plus';
 import ReButton from '@repo/ui/re-button';
 import ReEmpty from '@repo/ui/re-empty';
+import ReInput from '@repo/ui/re-input';
 import ReSelect from '@repo/ui/re-select';
 import ReTable from '@repo/ui/re-table';
 import { costMs } from '@repo/utils';
@@ -39,6 +40,8 @@ const total = ref(0);
 const page = ref(1);
 const size = ref(20);
 const actionFilter = ref<string>('');
+const keywordFilter = ref('');
+const successFilter = ref<string>('');
 const loading = ref(false);
 const error = ref<string | null>(null);
 
@@ -84,6 +87,12 @@ const actionOptions = computed(() => [
     .filter(([value]) => value !== 'CREATE')
     .map(([value, label]) => ({ label, value })),
 ]);
+
+const successOptions = [
+  { label: '全部结果', value: '' },
+  { label: '成功', value: '1' },
+  { label: '失败', value: '0' },
+];
 
 const columns: ReTableColumn[] = [
   {
@@ -138,6 +147,8 @@ async function reload(): Promise<void> {
   try {
     const query: ServerOperLogQuery = {
       action: actionFilter.value || null,
+      keyword: keywordFilter.value.trim() || null,
+      success: successFilter.value === '' ? null : Number(successFilter.value),
       page: page.value,
       size: size.value,
     };
@@ -170,6 +181,22 @@ function onActionChange(): void {
   void reload();
 }
 
+/** 结果筛选变化后回到第 1 页 */
+function onSuccessChange(): void {
+  page.value = 1;
+  void reload();
+}
+
+let keywordTimer: ReturnType<typeof setTimeout> | null = null;
+/** 关键字输入防抖 320ms 后查询，回到第 1 页 */
+function onKeywordInput(): void {
+  if (keywordTimer) clearTimeout(keywordTimer);
+  keywordTimer = setTimeout(() => {
+    page.value = 1;
+    void reload();
+  }, 320);
+}
+
 watch(idRef, () => {
   page.value = 1;
   void reload();
@@ -189,6 +216,22 @@ defineExpose({ reload });
         placeholder="全部操作"
         :options="actionOptions"
         @update:model-value="onActionChange"
+      />
+      <ReSelect
+        v-model="successFilter"
+        class="sv-oplog__filter sv-oplog__filter--result"
+        placeholder="全部结果"
+        :options="successOptions"
+        @update:model-value="onSuccessChange"
+      />
+      <ReInput
+        v-model="keywordFilter"
+        class="sv-oplog__keyword"
+        placeholder="搜索对象 / 说明 / 操作人 / 路径"
+        clearable
+        aria-label="关键字搜索操作日志"
+        @input="onKeywordInput"
+        @clear="() => { page = 1; void reload(); }"
       />
       <span class="sv-oplog__hint">
         {{ nodeName ? `${nodeName} · ` : '' }}共 {{ total }} 条
@@ -250,6 +293,14 @@ defineExpose({ reload });
 
 .sv-oplog__filter {
   width: 160px;
+}
+.sv-oplog__filter--result {
+  width: 110px;
+}
+.sv-oplog__keyword {
+  flex: 1 1 180px;
+  min-width: 140px;
+  max-width: 280px;
 }
 
 .sv-oplog__hint {

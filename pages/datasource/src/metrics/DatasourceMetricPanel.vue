@@ -51,8 +51,9 @@
         >
       </p>
     </div>
-    <div v-else class="ds-metrics__empty">
-      <ReEmpty :description="emptyText" :image-size="80" />
+    <div v-else class="ds-metrics__empty" :class="{ 'is-compact': embedded }">
+      <ReEmpty :description="emptyText" :image-size="embedded ? 48 : 80" />
+      <p v-if="embedded" class="ds-metrics__empty-hint">采集启动后将自动显示趋势；可先点右上角「测试连接」刷新当前值。</p>
     </div>
   </div>
 </template>
@@ -533,6 +534,20 @@ defineExpose({ close });
   align-items: center;
   justify-content: center;
   padding: 24px 0;
+}
+/* 嵌入概览：空态紧凑收敛，不再用整页高度撑满趋势面板 */
+.ds-metrics__empty.is-compact {
+  flex: none;
+  min-height: 120px;
+  padding: 12px 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.ds-metrics__empty-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  text-align: center;
 }
 
 /* 指标卡响应式：容器不够宽时降列数，数值字号按容器宽度缩放（clamp） */

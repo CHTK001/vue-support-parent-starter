@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { ElDatePicker, ElEmpty, ElInputNumber, ElTag } from "element-plus";
+import { ElDatePicker, ElDrawer, ElEmpty, ElInputNumber, ElTag } from "element-plus";
 import { useRoute } from "vue-router";
 import { getConfig } from "@repo/config";
 import { msgError, msgSuccess } from "@repo/core";
@@ -36,6 +36,11 @@ const pageTotal = ref(0);
 const pageTotalPages = ref(0);
 const exporting = ref(false);
 const shardStats = ref<DeltaShardStat[]>([]);
+const detailRow = ref<DeltaEventRow | null>(null);
+const detailOpen = computed({
+  get: () => detailRow.value !== null,
+  set: (open: boolean) => { if (!open) detailRow.value = null; },
+});
 const route = useRoute();
 
 const MODE_OPTIONS = [
@@ -52,6 +57,7 @@ const columns: ReTableColumn[] = [
   { prop: "serviceId", label: "服务", minWidth: 140, showOverflowTooltip: true },
   { prop: "ingestTime", label: "受理时刻", width: 180 },
   { prop: "payloadText", label: "业务数据", minWidth: 360, slot: "payload" },
+  { prop: "action", label: "操作", width: 90, slot: "action", fixed: "right" },
 ];
 const displayRows = computed(() =>
   rows.value.map((row) => ({
@@ -137,45 +143,39 @@ function rangeParams(): { from?: string; to?: string; seqFrom?: number; seqTo?: 
 
 async function loadPage(): Promise<void> {
   const page = await api.deltaRangePage({ ...rangeParams(), pageNum: pageNum.value, pageSize: pageSize.value });
+  applyPage(page);
+  // 越界页（如旧链接带 pageNum=2 但总数只够 1 页）自动收敛到最后一页，避免空页冒充「该区间无事件」
+  if (page.total > 0 && page.pageNum > page.totalPages) {
+    const last = await api.deltaRangePage({ ...rangeParams(), pageNum: page.totalPages, pageSize: page.pageSize });
+    applyPage(last);
+  }
+}
+
+/** 三口径分页结果统一落表（区间/按位点/按时刻同口径，后端截断分页） */
+function applyPage(page: { rows: DeltaEventRow[]; total: number; pageNum: number; pageSize: number; totalPages: number }): void {
   rows.value = page.rows;
   pageTotal.value = page.total;
   pageTotalPages.value = page.totalPages;
   pageNum.value = page.pageNum;
   pageSize.value = page.pageSize;
-  // 越界页（如旧链接带 pageNum=2 但总数只够 1 页）自动收敛到最后一页，避免空页冒充「该区间无事件」
-  if (page.total > 0 && page.pageNum > page.totalPages) {
-    pageNum.value = page.totalPages;
-    const last = await api.deltaRangePage({ ...rangeParams(), pageNum: page.totalPages, pageSize: page.pageSize });
-    rows.value = last.rows;
-    pageTotal.value = last.total;
-    pageTotalPages.value = last.totalPages;
-    pageNum.value = last.pageNum;
-    pageSize.value = last.pageSize;
-  }
 }
 
-async function query(resetPage = true): Promise<void> {
+async function query(resetPage: boolean | MouseEvent = true): Promise<void> {
   if (loading.value) return;
   loading.value = true;
   loadError.value = "";
   try {
     appliedMode.value = mode.value;
-    if (resetPage) pageNum.value = 1;
+    if (resetPage !== false) pageNum.value = 1;
     if (mode.value === "seq") {
       const seq = seqAsOf.value ?? overview.value?.maxSeq ?? 0;
-      const result = await api.deltaAsOfSeq(seq);
-      rows.value = result;
-      pageTotal.value = result.length;
-      pageTotalPages.value = result.length ? 1 : 0;
+      applyPage(await api.deltaAsOfSeqPage(seq, pageNum.value, pageSize.value));
     } else if (mode.value === "time") {
       if (!timeAsOf.value.trim()) {
         msgError("请选择时刻");
         return;
       }
-      const result = await api.deltaAsOfTime(timeAsOf.value.trim());
-      rows.value = result;
-      pageTotal.value = result.length;
-      pageTotalPages.value = result.length ? 1 : 0;
+      applyPage(await api.deltaAsOfTimePage(timeAsOf.value.trim(), pageNum.value, pageSize.value));
     } else {
       await loadPage();
     }
@@ -206,7 +206,13 @@ async function exportCsv(): Promise<void> {
   if (exporting.value) return;
   exporting.value = true;
   try {
-    const blob = await api.deltaExportCsvBlob(rangeParams());
+    // 导出集合与屏幕所见同口径：按已应用模式（appliedMode）而非当前编辑中的 mode
+    const params = appliedMode.value === "seq"
+      ? { mode: "seq", seqTo: seqAsOf.value ?? overview.value?.maxSeq ?? 0 }
+      : appliedMode.value === "time"
+        ? { mode: "time", to: timeAsOf.value.trim() || undefined }
+        : { mode: "range", ...rangeParams() };
+    const blob = await api.deltaExportCsvBlob(params);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -350,6 +356,9 @@ onMounted(() => {
             <template #payload="{ row }">
               <span class="dl-hist-mono">{{ row.payloadText }}</span>
             </template>
+            <template #action="{ row }">
+              <ReButton size="small" icon="View" tip="查看事件详情" aria-label="查看事件详情" @click="detailRow = row as unknown as DeltaEventRow" />
+            </template>
             <template #empty>
               <ReEmpty layout="modern" description="该区间内还没有历史事件" />
             </template>
@@ -357,6 +366,24 @@ onMounted(() => {
         </template>
       </div>
     </div>
+    <ElDrawer v-model="detailOpen" title="事件详情" size="520px">
+      <template v-if="detailRow">
+        <dl class="dl-hist-detail">
+          <div><dt>位点</dt><dd>{{ detailRow.seq }}</dd></div>
+          <div><dt>追踪</dt><dd>{{ detailRow.traceId || "—" }}</dd></div>
+          <div><dt>管线</dt><dd>{{ detailRow.pipelineId || "—" }}</dd></div>
+          <div><dt>服务</dt><dd>{{ detailRow.serviceId || "—" }}</dd></div>
+          <div><dt>来源</dt><dd>{{ detailRow.source || "—" }}</dd></div>
+          <div><dt>主题</dt><dd>{{ (detailRow.topics ?? []).join("、") || "—" }}</dd></div>
+          <div><dt>事件时刻</dt><dd>{{ detailRow.eventTime || "—" }}</dd></div>
+          <div><dt>受理时刻</dt><dd>{{ detailRow.ingestTime || "—" }}</dd></div>
+        </dl>
+        <h4>业务数据（payload）</h4>
+        <pre class="dl-hist-detail-json">{{ JSON.stringify(detailRow.payload ?? {}, null, 2) }}</pre>
+        <h4>原文（raw）</h4>
+        <pre class="dl-hist-detail-json">{{ detailRow.raw == null ? "—" : JSON.stringify(detailRow.raw, null, 2) }}</pre>
+      </template>
+    </ElDrawer>
   </div>
 </template>
 

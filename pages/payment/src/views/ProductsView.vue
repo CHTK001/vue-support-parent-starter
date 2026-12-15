@@ -20,6 +20,7 @@ import PayTableState from "../components/PayTableState.vue";
 import PaymentStatSummary from "../components/PaymentStatSummary.vue";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 import {
   aggregateByDay, barLineOption, barOption, forecast, forecastOption, groupByName, lineOption, pieOption, radarOption, round2, stripTitle, topNWithOther,
 } from "./chartOptions";
@@ -95,6 +96,8 @@ const orderRows = ref<OrderVO[]>([]);
 const merchantOptions = ref<Array<{ id: number; merchantName: string | null }>>([]);
 const ownerOptions = ref<UserOption[]>([]);
 const searchModel = ref<Record<string, unknown>>({ keyword: "", merchantId: "", status: "", auditStatus: "" });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原同一组条件
+useSearchUrlSync(searchModel);
 
 /** 上架状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATUS_OPTIONS = [
@@ -556,8 +559,18 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           <template #col-creatorName="{ row }">{{ displayName((row as unknown as ProductVO).creatorName, NAME_PLACEHOLDERS.user) }}</template>
           <template #col-ownerName="{ row }">{{ displayName((row as unknown as ProductVO).ownerName, NAME_PLACEHOLDERS.user) }}</template>
           <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as ProductVO).createdAt) }}</template>
-          <template #col-auditStatus="{ row }"><ReTag :type="auditTag((row as unknown as ProductVO).auditStatus)" size="small">{{ auditLabel((row as unknown as ProductVO).auditStatus) }}</ReTag></template>
-          <template #col-status="{ row }"><ReTag :type="PRODUCT_STATUS_TAG[(row as unknown as ProductVO).status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, (row as unknown as ProductVO).status) }}</ReTag></template>
+          <template #col-auditStatus="{ row }">
+            <div class="pay-status-cell">
+              <ReTag :type="auditTag((row as unknown as ProductVO).auditStatus)" size="small">{{ auditLabel((row as unknown as ProductVO).auditStatus) }}</ReTag>
+              <span v-if="(row as unknown as ProductVO).auditedAt" class="pay-status-sub">审核于 {{ fmtTime((row as unknown as ProductVO).auditedAt) }}</span>
+            </div>
+          </template>
+          <template #col-status="{ row }">
+            <div class="pay-status-cell">
+              <ReTag :type="PRODUCT_STATUS_TAG[(row as unknown as ProductVO).status] || 'info'" size="small">{{ enumLabel(PRODUCT_STATUSES, (row as unknown as ProductVO).status) }}</ReTag>
+              <span v-if="(row as unknown as ProductVO).updatedAt" class="pay-status-sub">更新于 {{ fmtTime((row as unknown as ProductVO).updatedAt) }}</span>
+            </div>
+          </template>
           <template #col-actions="{ row }">
             <div class="prod-actions">
               <ReButton layout="square" icon="Box" tip="库存" aria-label="库存" @click="openStock(row as unknown as ProductVO)" />

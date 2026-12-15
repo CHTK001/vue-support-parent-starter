@@ -182,11 +182,15 @@ const EVENTS_LIMIT = 500;
 /** 实时跟随的内存保护上限：超出后丢弃最旧事件 */
 const EVENTS_HARD_CAP = 2000;
 
-/** 链路内事件过滤（级别 / 关键字）：只作用于当前链路已加载事件，时间轴 / 流程图 / 抽屉共用 */
+/** 链路内事件过滤（级别 / 关键字 / 仅错误）：只作用于当前链路已加载事件，时间轴 / 流程图 / 抽屉共用 */
 const eventLevelFilter = ref("all");
 const eventKeyword = ref("");
+const eventErrorOnly = ref(false);
 const visibleEvents = computed<LoggerEvent[]>(() => {
   let list = traceEvents.value;
+  if (eventErrorOnly.value) {
+    list = list.filter((event) => normLevel(event.level) === "ERROR");
+  }
   if (eventLevelFilter.value !== "all") {
     const level = eventLevelFilter.value.toUpperCase();
     list = list.filter((event) => normLevel(event.level) === level);
@@ -1082,6 +1086,8 @@ onMounted(async () => {
                 <span
                   v-if="durationBarEnabled && maxTraceDurationMs > 0"
                   class="trace-row-duration"
+                  role="img"
+                  :aria-label="`耗时 ${formatDuration(tn(node).durationMs)}，占最大耗时 ${formatDuration(maxTraceDurationMs)} 的 ${maxTraceDurationMs > 0 ? ((Number(tn(node).durationMs ?? 0) / maxTraceDurationMs) * 100).toFixed(1) : '0.0'}%`"
                   :title="`耗时 ${formatDuration(tn(node).durationMs)} / 最大 ${formatDuration(maxTraceDurationMs)}`"
                 >
                   <span class="trace-row-duration-track">
@@ -1177,6 +1183,8 @@ onMounted(async () => {
            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13ZM7 8.5h10M7 12h6M7 15.5h8" /></svg>
          </ReButton>
         <span class="event-filters">
+          <ReSwitch v-model="eventErrorOnly" size="small" aria-label="仅看错误事件" />
+          <span class="field-label">仅错误</span>
           <ReSelect v-model="eventLevelFilter" size="small" class="level-filter" aria-label="链路事件级别" title="按级别过滤链路内事件">
             <ReOption label="全部级别" value="all" />
             <ReOption v-for="lv in LOG_LEVELS" :key="lv" :label="lv" :value="lv" />

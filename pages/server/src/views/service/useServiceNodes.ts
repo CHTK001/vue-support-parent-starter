@@ -29,9 +29,15 @@ import { useRouter } from 'vue-router'
 import { usePersistentFilters } from '@repo/utils'
 import type { SseClient } from '@repo/utils'
 import {
+  batchDeleteServerNodes,
+  batchStartServerNodes,
+  batchStopServerNodes,
   deleteServerNode,
+  exportServerNodes,
+  importServerNodes,
   listFilterTypes,
   listProtocols,
+  listServerNodeTemplates,
   pageServerNodes,
   restartServerNode,
   serverNodeSummary,
@@ -40,7 +46,11 @@ import {
   subscribeServerStream,
   type FilterTypeMeta,
   type ProtocolMeta,
+  type ServerNodeBatchResult,
+  type ServerNodeImportResult,
+  type ServerNodeRequest,
   type ServerNodeSummary,
+  type ServerNodeTemplate,
   type ServerNodeView,
 } from '../../api/serviceManage'
 import { confirmThen } from '@repo/core'
@@ -48,8 +58,8 @@ import { resolveFilterDetail } from '../../utils/filterDetail'
 import { describeMetaLoad, type MetaLoadNotice } from '../../utils/metaLoad'
 import { buildProtocolOptions, type NodeStats } from '../../utils/nodeList'
 
-/** 状态页签取值：空串为「全部」 */
-export type ServiceStatusFilter = '' | 'RUNNING' | 'STOPPED' | 'ERROR'
+/** 状态页签取值：空串为「全部」；UNKNOWN 为未知态分桶名（后端按非三枚举行匹配，非字面状态值） */
+export type ServiceStatusFilter = '' | 'RUNNING' | 'STOPPED' | 'ERROR' | 'UNKNOWN'
 
 /** 排序口径：名称 / 端口 / 状态 */
 export type ServiceSort = 'name' | 'port' | 'status'
@@ -80,7 +90,7 @@ export interface ServiceNodesVm {
   /** 统计（沿用 NodeStats 口径，模板不必知道后端字段名） */
   stats: NodeStats
   /** 各状态计数（左栏筛选用） */
-  statusCounts: { all: number; running: number; stopped: number; error: number }
+  statusCounts: { all: number; running: number; stopped: number; error: number; unknown: number }
   /** 协议元数据 */
   protocols: ProtocolMeta[]
   /** 插件元数据 */
@@ -102,9 +112,26 @@ export interface ServiceNodesVm {
   revision: number
   actingId: number | null
   notice: MetaLoadNotice
+  // ---- 批量与模板 ----
+  /** 批量操作是否在途（启停/删除共用，按钮据此禁用） */
+  batchBusy: boolean
+  /** 批量启停/删除结果汇总（逐条明细由调用方展示，门面只维护在途态与刷新） */
+  batchAction: (action: 'start' | 'stop' | 'delete', ids: number[]) => Promise<ServerNodeBatchResult | null>
+  /** 节点模板清单（后端预设，只回填表单不落库） */
+  templates: ServerNodeTemplate[]
+  /** 拉取模板清单（已拉过则直接返回缓存） */
+  loadTemplates: () => Promise<ServerNodeTemplate[]>
+  /** 从模板打开新建抽屉（id 置零、停止态，名称后缀 -clone 与克隆同口径） */
+  openTemplate: (template: ServerNodeTemplate) => void
+  /** 导出选中节点为 JSON 文件并触发浏览器下载（敏感值后端已掩码；ids 为空导出当前已加载清单由页面传入） */
+  exportNodes: (ids: number[]) => Promise<boolean>
+  /** 导入节点：解析文件后经后端逐条建成停止态，同名按策略跳过或改名；返回逐条结果供页面汇总展示 */
+  importNodes: (file: File, onConflict: 'skip' | 'rename') => Promise<ServerNodeImportResult>
   // ---- 抽屉 ----
   formVisible: boolean
   editingNode: ServerNodeView | null
+  /** 从模板新建时的预设源（与克隆源严格分开：模板不拼 -clone 后缀） */
+  templateSource: ServerNodeView | null
   existingNames: string[]
   // ---- 动作 ----
   /** 服务清单后端分页查询 */
@@ -157,7 +184,10 @@ function httpStatusOf(e: unknown): number | undefined {
  * @param e 异常
  */
 export function reasonText(e: unknown): string {
-  if (e instanceof Error && e.message) return e.message
+  // 纯类名消息（如拦截器把 message 清空后剩下的 "AxiosError"）不是给用户看的文案，
+  // 必须落到下面的状态码/错误码分支，否则横幅会直出英文异常类名。
+  const bareClassName = (s: string) => /^[A-Z][A-Za-z]*Error$/.test(s.trim())
+  if (e instanceof Error && e.message && !bareClassName(e.message)) return e.message
   if (e && typeof e === 'object') {
     const obj = e as Record<string, unknown>
     const msg = obj.msg
@@ -165,7 +195,7 @@ export function reasonText(e: unknown): string {
     // 响应体信封里的 msg（拦截器 reject 的 AxiosError 上 response.data 仍带后端原文）
     const envelope = (obj.response as { data?: { msg?: unknown; message?: unknown } } | undefined)?.data
     const envelopeMsg = envelope?.msg ?? envelope?.message
-    if (typeof envelopeMsg === 'string' && envelopeMsg) return envelopeMsg
+    if (typeof envelopeMsg === 'string' && envelopeMsg && !bareClassName(envelopeMsg)) return envelopeMsg
   }
   // HTTP 状态码要排在泛化的 code/name 之前：5xx 的 AxiosError 同时带
   // status=500 与 code=ERR_BAD_RESPONSE，"HTTP 500（服务端错误）"比后者精确得多
@@ -186,11 +216,12 @@ export function reasonText(e: unknown): string {
     if (typeof code === 'string' && code) return `请求失败（${code}）`
     if (typeof name === 'string' && name && name !== 'Error') return `请求失败（${name}）`
   }
-  if (typeof e === 'string' && e) return e
+  if (typeof e === 'string' && e && !bareClassName(e)) return e
+  if (typeof e === 'string' && e) return '未知错误'
   if (e == null) return '未知错误'
   try {
     const text = String(e)
-    return text && text !== '[object Object]' ? text : '未知错误'
+    return text && text !== '[object Object]' && !bareClassName(text) ? text : '未知错误'
   } catch {
     return '未知错误'
   }
@@ -216,6 +247,10 @@ export function useServiceNodes(): ServiceNodesVm {
 
   const formVisible = ref(false)
   const editingNode = ref<ServerNodeView | null>(null)
+  const templateSource = ref<ServerNodeView | null>(null)
+  const batchBusy = ref(false)
+  const templates = ref<ServerNodeTemplate[]>([])
+  let templatesLoaded = false
 
   // 筛选条件持久化：刷新 / 切走再回来不丢（仅 localStorage 记忆，不同步 URL，
   // 避免与 ?roomId= 深链争抢 query）。模板仍按单个字段 v-model 读写，
@@ -276,6 +311,7 @@ export function useServiceNodes(): ServiceNodesVm {
     running: summary.value.running,
     stopped: summary.value.stopped,
     error: summary.value.error,
+    unknown: summary.value.unknown,
   }))
 
   const protocolOptions = computed(() => buildProtocolOptions(protocols.value))
@@ -427,6 +463,88 @@ export function useServiceNodes(): ServiceNodesVm {
   })
 
   /**
+   * 批量启停/删除：去重后调用后端批量端点，单条失败不中断其余；
+   * 部分失败时后端以 error 信封承载汇总，前端 API 层已还原为结果对象，这里只负责在途态、toast 与刷新。
+   */
+  async function batchAction(
+    action: 'start' | 'stop' | 'delete',
+    ids: number[],
+  ): Promise<ServerNodeBatchResult | null> {
+    const unique = [...new Set(ids.filter(id => Number.isFinite(id)))]
+    if (!unique.length || batchBusy.value) return null
+    batchBusy.value = true
+    try {
+      const run = action === 'start' ? batchStartServerNodes : action === 'stop' ? batchStopServerNodes : batchDeleteServerNodes
+      const result = await run(unique)
+      const label = action === 'start' ? '启动' : action === 'stop' ? '停止' : '删除'
+      if (result.failed > 0) {
+        const first = result.items.find(i => !i.ok)
+        message.warning(`批量${label}完成：成功 ${result.succeeded} / 失败 ${result.failed}${first ? `；首条失败「${first.name || first.id}」${first.message}` : ''}`)
+      } else {
+        message.success(`批量${label}完成：成功 ${result.succeeded} / ${result.requested}`)
+      }
+      await refresh()
+      return result
+    } catch (e) {
+      message.error(reasonText(e))
+      return null
+    } finally {
+      batchBusy.value = false
+    }
+  }
+
+  /** 拉取模板清单（后端预设请求体）；已拉过直接返回缓存，失败抛错由页面提示 */
+  async function loadTemplates(): Promise<ServerNodeTemplate[]> {
+    if (templatesLoaded) return templates.value
+    const list = await listServerNodeTemplates()
+    templates.value = list ?? []
+    templatesLoaded = true
+    return templates.value
+  }
+
+  /** 导出选中节点：调后端拿掩码后的便携包并触发浏览器下载 JSON 文件 */
+  async function exportNodes(ids: number[]): Promise<boolean> {
+    try {
+      const bundle = await exportServerNodes([...new Set(ids)])
+      const text = JSON.stringify(bundle, null, 2)
+      const blob = new Blob([text], { type: 'application/json;charset=utf-8' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `service-nodes-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      message.success(`已导出 ${bundle.nodes?.length ?? 0} 个节点（敏感配置已掩码）`)
+      return true
+    } catch (e) {
+      message.error(reasonText(e))
+      return false
+    }
+  }
+
+  /**
+   * 导入节点文件：只接受后端导出包形态（{version,nodes[]}），逐条建成停止态；
+   * 同名按策略跳过或改名，敏感掩码值原样落库（导入后须人工核对凭据）。
+   */
+  async function importNodes(file: File, onConflict: 'skip' | 'rename'): Promise<ServerNodeImportResult> {
+    const text = await file.text()
+    let parsed: { version?: number; nodes?: ServerNodeRequest[] }
+    try {
+      parsed = JSON.parse(text) as { version?: number; nodes?: ServerNodeRequest[] }
+    } catch {
+      throw new Error('导入文件不是合法 JSON，请选择后端导出的节点包')
+    }
+    if (!parsed || !Array.isArray(parsed.nodes) || !parsed.nodes.length) {
+      throw new Error('导入包缺少 nodes 数组或为空，请选择后端导出的节点包')
+    }
+    const result = await importServerNodes({ version: parsed.version ?? 1, nodes: parsed.nodes, onConflict })
+    if (result.created > 0 || result.skipped > 0 || result.failed > 0) await refresh()
+    return result
+  }
+
+  /**
    * 打开插件深度查看页。
    *
    * <p>node 型的深度页由插件自身 HTTP 服务托管（新窗口直开节点地址）；
@@ -483,8 +601,34 @@ export function useServiceNodes(): ServiceNodesVm {
     revision,
     actingId,
     notice,
+    batchBusy,
+    batchAction,
+    templates,
+    loadTemplates,
+    openTemplate: (template: ServerNodeTemplate) => {
+      const req = template.request
+      editingNode.value = null
+      templateSource.value = {
+        id: 0,
+        name: req.name || template.id,
+        protocol: req.protocol || '',
+        protocolDesc: template.description,
+        engine: req.engine,
+        host: req.host || '0.0.0.0',
+        port: req.port ?? null,
+        enabled: req.enabled ?? 0,
+        remark: req.remark || '',
+        config: { ...(req.config ?? {}) },
+        filters: (req.filters ?? []).map(f => ({ ...f, params: { ...(f.params ?? {}) } })),
+        status: 'STOPPED',
+      } as ServerNodeView
+      formVisible.value = true
+    },
+    exportNodes,
+    importNodes,
     formVisible,
     editingNode,
+    templateSource,
     existingNames,
     loadPage,
     refresh,
@@ -493,10 +637,12 @@ export function useServiceNodes(): ServiceNodesVm {
     },
     openCreate: () => {
       editingNode.value = null
+      templateSource.value = null
       formVisible.value = true
     },
     openEdit: (node: ServerNodeView) => {
       editingNode.value = node
+      templateSource.value = null
       formVisible.value = true
     },
     /**
@@ -509,6 +655,7 @@ export function useServiceNodes(): ServiceNodesVm {
      * @param node 源节点
      */
     openClone: (node: ServerNodeView) => {
+      templateSource.value = null
       editingNode.value = {
         ...node,
         id: 0,

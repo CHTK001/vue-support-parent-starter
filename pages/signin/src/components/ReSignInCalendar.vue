@@ -27,6 +27,15 @@ function cellLabel(cell: SignInDay) {
   const state = cell.signed ? `已签到，+${cell.points ?? 0} 积分` : "未签到";
   return `${cell.date}${cell.date === today ? "，今天" : ""}，${state}`;
 }
+
+function onCellKeydown(ev: KeyboardEvent, idx: number) {
+  if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+  ev.preventDefault();
+  const delta = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : ev.key === "ArrowDown" ? 7 : -7;
+  const nextIdx = Math.min(props.days.length - 1, Math.max(0, idx + delta));
+  const el = document.querySelectorAll(".calendar-cell")[nextIdx] as HTMLElement | undefined;
+  el?.focus();
+}
 </script>
 
 <template>
@@ -49,6 +58,8 @@ function cellLabel(cell: SignInDay) {
           <div
             v-if="cell"
             class="calendar-cell flex h-14 items-center justify-center rounded-lg border border-solid transition-all duration-200"
+            tabindex="0"
+            role="button"
             :class="[
               cell.signed
                 ? 'border-[var(--status-success)] bg-[var(--bg-fill)]'
@@ -57,6 +68,7 @@ function cellLabel(cell: SignInDay) {
             ]"
             :aria-label="cellLabel(cell)"
             :title="cellLabel(cell)"
+            @keydown="onCellKeydown($event, idx)"
           >
             <div class="text-center">
               <div class="flex items-center gap-1">

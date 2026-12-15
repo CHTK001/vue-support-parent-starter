@@ -48,6 +48,10 @@ const props = withDefaults(
     summary?: string;
     /** 查找输入框占位 */
     placeholder?: string;
+    /** 历史搜索词（下拉可选；宿主持有，本组件只展示与回传） */
+    history?: string[];
+    /** 结果布局：tree（按文件分组，默认）/ list（平铺全部匹配） */
+    viewMode?: "tree" | "list";
   }>(),
   {
     query: "",
@@ -65,6 +69,8 @@ const props = withDefaults(
     searching: false,
     summary: "",
     placeholder: "搜索",
+    history: () => [],
+    viewMode: "tree",
   },
 );
 
@@ -81,6 +87,8 @@ const emit = defineEmits<{
   (e: "update:applyMask", value: boolean): void;
   (e: "update:showFilters", value: boolean): void;
   (e: "search", query: string): void;
+  (e: "history-pick", query: string): void;
+  (e: "update:viewMode", mode: "tree" | "list"): void;
   (e: "pick", file: ReLayoutSearchFile, match: ReLayoutSearchMatch): void;
   (e: "replace", file: ReLayoutSearchFile, match: ReLayoutSearchMatch): void;
   (e: "replace-all"): void;
@@ -91,6 +99,36 @@ const emit = defineEmits<{
 
 const replaceOpen = ref(false);
 const collapsed = ref<Set<string>>(new Set());
+const historyOpen = ref(false);
+const localHistory = ref<string[]>([]);
+
+const visibleHistory = computed(() => (props.history?.length ? props.history : localHistory.value));
+
+function submitSearch(): void {
+  const term = props.query.trim();
+  if (term && !props.history?.length) {
+    localHistory.value = [term, ...localHistory.value.filter((item) => item !== term)].slice(0, 8);
+  }
+  if (visibleHistory.value.length) historyOpen.value = true;
+  emit("search", props.query);
+}
+
+const flatMatches = computed(() =>
+  props.files.flatMap((file) => file.matches.map((match) => ({ file, match }))),
+);
+
+function pickFlat(item: { file: ReLayoutSearchFile; match: ReLayoutSearchMatch }): void {
+  emit("pick", item.file, item.match);
+}
+
+function pickHistory(term: string): void {
+  historyOpen.value = false;
+  emit("history-pick", term);
+}
+
+function toggleViewMode(): void {
+  emit("update:viewMode", props.viewMode === "tree" ? "list" : "tree");
+}
 
 const totalMatches = computed(() => props.files.reduce((sum, file) => sum + file.matches.length, 0));
 const summaryText = computed(() => {
@@ -143,7 +181,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 </script>
 
 <template>
-  <div v-bind="$attrs" class="re-layout-search">
+  <div v-bind="$attrs" class="re-layout-search" @keydown.enter="submitSearch()">
     <!-- 工具行：刷新 / 清除 / 在对话框打开 / 列表·树形 / 全部折叠 -->
     <div class="re-layout-search__tools">
       <button type="button" class="re-layout-search__tool" title="重新搜索" aria-label="重新搜索" @click="emit('refresh')">
@@ -153,8 +191,8 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         <ReIcon name="Close" :size="14" />
       </button>
       <span class="re-layout-search__spacer" />
-      <button type="button" class="re-layout-search__tool" title="在列表和树形之间切换" aria-label="切换结果布局">
-        <ReIcon name="List" :size="14" />
+      <button type="button" class="re-layout-search__tool" :title="viewMode === 'tree' ? '切换到列表' : '切换到树形'" aria-label="切换结果布局" @click="toggleViewMode">
+        <ReIcon :name="viewMode === 'tree' ? 'List' : 'Files'" :size="14" />
       </button>
       <button type="button" class="re-layout-search__tool" :title="collapsed.size ? '全部展开' : '全部折叠'" :aria-label="collapsed.size ? '全部展开' : '全部折叠'" @click="collapsed = collapsed.size ? new Set() : new Set(files.map((f) => f.id))">
         <ReIcon name="ArrowDown" :size="14" />
@@ -181,8 +219,21 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         :placeholder="placeholder"
         aria-label="查找"
         @update:model-value="(value: string | number | null | undefined) => onTextInput('query', value)"
-        @keyup.enter="emit('search', query)"
+        @focus="historyOpen = visibleHistory.length > 0"
+        @blur="historyOpen = false"
+        @keyup.enter="submitSearch()"
+        @keydown.enter="submitSearch()"
       />
+      <div v-if="historyOpen && visibleHistory.length" class="re-layout-search__history" role="listbox" aria-label="搜索历史">
+        <button
+          v-for="term in visibleHistory"
+          :key="term"
+          type="button"
+          class="re-layout-search__history-item"
+          role="option"
+          @mousedown.prevent="pickHistory(term)"
+        >{{ term }}</button>
+      </div>
       <button
         type="button"
         class="re-layout-search__toggle"
@@ -314,7 +365,44 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         <p v-if="!files.length" class="re-layout-search__empty">
           {{ query.trim() ? "没有结果" : "输入关键词开始搜索" }}
         </p>
-        <template v-for="file in files" :key="file.id">
+        <template v-else-if="viewMode === 'list'">
+          <div
+            v-for="(item, flatIndex) in flatMatches"
+            :key="`${item.file.id}:${item.match.line}:${flatIndex}`"
+            class="re-layout-search__row"
+            role="button"
+            tabindex="0"
+            :title="`${item.file.label}:${item.match.line}`"
+            @click="pickFlat(item)"
+            @keydown.enter.prevent="pickFlat(item)"
+          >
+            <span class="re-layout-search__line-no">{{ item.match.line }}</span>
+            <span class="re-layout-search__preview"><span>{{ segments(item.match)[0] }}</span><mark class="re-layout-search__hit">{{ segments(item.match)[1] }}</mark><span>{{ segments(item.match)[2] }}</span></span>
+            <span class="re-layout-search__row-file">{{ item.file.label }}</span>
+            <span class="re-layout-search__row-actions" @click.stop>
+              <button
+                v-if="replaceOpen"
+                type="button"
+                class="re-layout-search__row-action"
+                title="替换此行"
+                aria-label="替换此行"
+                @click="emit('replace', item.file, item.match)"
+              >
+                <ReIcon name="Check" :size="12" />
+              </button>
+              <button
+                type="button"
+                class="re-layout-search__row-action"
+                title="从结果中移除此行"
+                aria-label="从结果中移除此行"
+                @click="emit('dismiss', item.file, item.match)"
+              >
+                <ReIcon name="Close" :size="12" />
+              </button>
+            </span>
+          </div>
+        </template>
+        <template v-for="file in files" v-else :key="file.id">
           <button
             type="button"
             class="re-layout-search__file"
@@ -417,12 +505,60 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 }
 
 .re-layout-search__field {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
   gap: 2px;
   height: 24px;
   margin: 0 8px;
+}
+
+.re-layout-search__history {
+  position: absolute;
+  top: 26px;
+  left: 24px;
+  right: 0;
+  z-index: 20;
+  max-height: 180px;
+  padding: 4px;
+  overflow: auto;
+  background: var(--ws-popup, var(--bg-container));
+  border: 1px solid var(--ws-separator, var(--border-default));
+  border-radius: 8px;
+  box-shadow: var(--shadow-overlay, 0 8px 24px rgba(0, 0, 0, 0.18));
+}
+
+.re-layout-search__history-item {
+  display: block;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  overflow: hidden;
+  color: var(--ws-text, var(--text-primary));
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.re-layout-search__history-item:hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.re-layout-search__row-file {
+  flex: none;
+  max-width: 120px;
+  overflow: hidden;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .re-layout-search__expand {

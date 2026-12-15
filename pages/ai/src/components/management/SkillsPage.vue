@@ -21,12 +21,25 @@
       </ReButton>
     </template>
 
-    <!-- 内容区已由 RePage(fill) 提供滚动与留白，这里只保留加载态 -->
-    <div v-loading="loading">
-      <div v-if="installed.length" class="mg-grid">
+    <!-- 首载用与真实卡片同盒形的骨架（刷新保留已加载卡片，不整块遮罩、不闪假空态） -->
+    <div :aria-busy="loading">
+      <div v-if="loading && installed.length === 0" class="mg-grid mg-grid--skeleton" role="status" aria-label="加载中">
+        <div v-for="n in 6" :key="`sk-${n}`" class="mg-cell mg-cell--skeleton" aria-hidden="true">
+          <div class="mg-cell-top">
+            <span class="mg-skel mg-skel--icon" />
+            <span class="mg-skel-lines">
+              <span class="mg-skel mg-skel--title" />
+              <span class="mg-skel mg-skel--desc" />
+            </span>
+          </div>
+          <span class="mg-skel mg-skel--body" />
+        </div>
+      </div>
+      <div v-else-if="installed.length" class="mg-grid">
         <div v-for="row in installed" :key="keyOf(row)" class="mg-cell"
           :class="{ 'mg-cell--off': !row.enabled }"
-          @click="openDetail(row)">
+          role="button" tabindex="0" :aria-label="row.name"
+          @click="openDetail(row)" @keydown.enter.prevent="openDetail(row)" @keydown.space.prevent="openDetail(row)">
           <div class="mg-cell-top">
             <PluginIcon :icon="row.icon" :name="row.name" size="md" class="mg-cell-icon" />
             <div class="mg-cell-title" :title="row.name">{{ row.name }}</div>
@@ -53,6 +66,7 @@
         </ReEmpty>
       </div>
     </div>
+    <div v-if="loading && installed.length" class="mg-refresh-hint" role="status">刷新中…</div>
 
     <!-- 技能搜索弹层：已安装 + 推荐 + 市场结果 -->
     <ReDialog v-model="showSearch" title="技能搜索" width="880px" top="6vh">
@@ -583,4 +597,57 @@ onMounted(loadInstalled);
    点击拦截壳（防止开关/卸载的点击冒泡到卡片），自身既无 tabindex 也不可聚焦，
    给它写 :focus-visible 规则永远不会命中，属于死代码，因此未在此改动。
    同理 .mg-cell-uninstall 是原生 <button>，自带焦点环，也不需要补。 */
+.mg-cell--skeleton {
+  cursor: default;
+  pointer-events: none;
+}
+.mg-skel {
+  display: block;
+  border-radius: 6px;
+  background: var(--el-fill-color-light, var(--el-bg-color));
+}
+.mg-skel--icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 8px;
+}
+.mg-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+.mg-skel--title {
+  width: 58%;
+  height: 13px;
+}
+.mg-skel--desc {
+  width: 84%;
+  height: 11px;
+}
+.mg-skel--body {
+  width: 100%;
+  height: 34px;
+}
+.mg-refresh-hint {
+  padding: 6px 2px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mg-skel {
+    animation: mg-skel-pulse 1.4s ease infinite;
+  }
+  @keyframes mg-skel-pulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mg-skel {
+    animation: none;
+  }
+}
 </style>

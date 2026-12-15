@@ -188,6 +188,53 @@ export function createAppRouter(options: CreateAppRouterOptions = {}) {
     router.replace = ((to: RouteLocationRaw) => replaceRaw(asRaw(to))) as typeof router.replace;
     router.resolve = ((to: RouteLocationRaw, current?: Parameters<typeof resolveRaw>[1]) =>
       resolveRaw(asRaw(to), current)) as typeof router.resolve;
+
+    // 直写 history 的收口：不少页面为了「不触发宿主按 fullPath 重挂载」故意绕开
+    // router，用 history.replaceState 直写 hash query（如日志链路 traceId、设备筛选）。
+    // 这类直写不会经过 stringifyQuery，是地址栏明文的最后一个缺口：在工厂层统一
+    // 拦截 pushState/replaceState，只改写「# 路由段内的 query」，search 段与路径不动；
+    // 白名单参数保持明文，与 stringifyQuery 口径一致。vue-router 自己的导航走
+    // history 包裹后的 push/replace 并自带已加密的 fullPath，encodeQueryObject
+    // 对 enc1~ 前缀幂等，不会二次加密。原始 wrapped 记在闭包里，页面再次写时
+    // 仍能读到明文 query（本拦截只改写入参数，不改 location 的读取面）。
+    const encryptHashQueryInUrl = (rawUrl: unknown): string | unknown => {
+      if (typeof rawUrl !== "string" || !rawUrl) return rawUrl;
+      const hashPos = rawUrl.indexOf("#");
+      if (hashPos < 0) return rawUrl;
+      const hashPart = rawUrl.slice(hashPos + 1);
+      const searchPos = hashPart.indexOf("?");
+      if (searchPos < 0) return rawUrl;
+      const search = hashPart.slice(searchPos + 1);
+      if (!search) return rawUrl;
+      const encoded = stringifyQueryRaw(encodeQueryObject(parseQueryRaw(search), queryCryptoOptions));
+      if (!encoded || encoded === search) return rawUrl;
+      return `${rawUrl.slice(0, hashPos + 1 + searchPos)}?${encoded}`;
+    };
+    if (typeof window !== "undefined" && window.history) {
+      const hist = window.history;
+      const pushStateRaw = hist.pushState.bind(hist);
+      const replaceStateRaw = hist.replaceState.bind(hist);
+      hist.pushState = ((state: unknown, title: string, url?: string | URL | null) =>
+        pushStateRaw(state, title, url == null ? url : (encryptHashQueryInUrl(String(url)) as string))) as typeof hist.pushState;
+      hist.replaceState = ((state: unknown, title: string, url?: string | URL | null) =>
+        replaceStateRaw(state, title, url == null ? url : (encryptHashQueryInUrl(String(url)) as string))) as typeof hist.replaceState;
+    }
+
+    // 初始深链明文改写：用户粘贴的明文链接（datasourceId=5）先被 parseQuery 解成
+    // 明文停在地址栏，直到下一次导航才会被 stringifyQuery 加密。这里启动时把
+    // 当前 hash 里的明文业务参数就地改写为密文（replaceState，不新增历史项、
+    // 不触发路由重解析）；已是密文或全在白名单时 encryptHashQueryInUrl 原样返回。
+    if (mode === "hash" && typeof window !== "undefined" && window.location.hash) {
+      const current = window.location.href;
+      const encrypted = encryptHashQueryInUrl(current);
+      if (typeof encrypted === "string" && encrypted !== current) {
+        try {
+          window.history.replaceState(window.history.state, "", encrypted);
+        } catch {
+          // 地址栏被嵌入环境限制时不阻断启动，明文链接仍可正常解析
+        }
+      }
+    }
   }
 
   // hash 模式启动归一化：把遗留的 pathname（如 /login、/collect/datasource/list）改回 base，

@@ -12,7 +12,9 @@
         </svg>
         <span class="backend-banner__text flex-1 min-w-0">
           {{ t('chat.panel.backendBusy') }}
-          <span class="backend-banner__desc">{{ t('chat.panel.backendBusyDesc') }}</span>
+          <span class="backend-banner__desc">{{ t(backendDegradedReason === 'timeout' ? 'chat.panel.backendBusyTimeout' : backendDegradedReason === 'error' ? 'chat.panel.backendBusyError' : 'chat.panel.backendBusyDesc') }}
+            <span v-if="backendUpdatedAt" class="backend-banner__updated">{{ t('chat.panel.backendBusyUpdatedAt', { time: backendUpdatedAtLabel }) }}</span>
+          </span>
         </span>
         <ReButton size="small" text :loading="backendRetrying" @click="retryBackendBanner">{{ t('chat.panel.backendBusyRetry') }}</ReButton>
         <ReButton size="small" text @click="dismissBackendBanner">{{ t('chat.panel.backendBusyDismiss') }}</ReButton>
@@ -235,13 +237,20 @@ import { previewUrl } from "@/utils/workspacePreview";
 import { sessionHash, isSessionHash } from "@/utils/sessionHash";
 import WorkspaceHoverCard from "./workspace/WorkspaceHoverCard.vue";
 // 后端繁忙窗口降级状态（全局响应式单例）：模型目录等读接口超时/失败时置位
-import { backendDegraded, backendRetrying, retryBackendRequest, markBackendHealthy } from '@/services/backendStatus';
+import { backendDegraded, backendDegradedReason, backendUpdatedAt, backendRetrying, retryBackendRequest, markBackendHealthy } from '@/services/backendStatus';
 import ReButton from "@repo/ui/re-button";
 
 /** 提示条「重试」：重新拉取触发降级的数据（当前为模型目录） */
 async function retryBackendBanner() {
   await retryBackendRequest();
 }
+
+/** 降级条上的「数据更新于 …」：只显示真实同步时刻，无记录时不渲染（不伪造） */
+const backendUpdatedAtLabel = computed(() => {
+  const at = backendUpdatedAt.value;
+  if (!at) return '';
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+});
 
 /** 提示条「知道了」：收起提示条（后台刷新仍在继续，成功后会写回缓存） */
 function dismissBackendBanner() {
@@ -1536,6 +1545,11 @@ onUnmounted(() => {
   margin-left: 8px;
   color: var(--sev-p2-text);
   opacity: 0.85;
+}
+
+.backend-banner__updated {
+  margin-left: 8px;
+  white-space: nowrap;
 }
 
 .backend-banner-enter-active,

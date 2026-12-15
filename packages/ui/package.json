@@ -487,6 +487,10 @@
       "types": "./src/components/ReLayoutMapCode/index.ts",
       "default": "./src/components/ReLayoutMapCode/index.ts"
     },
+    "./re-layout-stroke-icon": {
+      "types": "./src/components/ReLayoutStrokeIcon/index.ts",
+      "default": "./src/components/ReLayoutStrokeIcon/index.ts"
+    },
     "./re-quick-pick": {
       "types": "./src/components/ReQuickPick/index.ts",
       "default": "./src/components/ReQuickPick/index.ts"

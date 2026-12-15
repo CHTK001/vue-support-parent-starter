@@ -23,8 +23,8 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
 
 <template>
   <div class="agent-map" role="group" aria-label="草稿能力图，选择节点编辑配置">
-    <svg class="agent-map__connections" viewBox="0 0 440 376" preserveAspectRatio="none" aria-hidden="true">
-      <path d="M96 76 L220 188 L344 76 M96 300 L220 188 L344 300" />
+    <svg class="agent-map__connections" viewBox="0 0 440 300" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M96 44 L220 150 L344 44 M96 150 L220 150 L344 150 M96 256 L220 150 L344 256" />
     </svg>
 
     <button
@@ -75,7 +75,7 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(88px, auto) minmax(124px, auto) minmax(88px, auto);
+  grid-template-rows: minmax(88px, auto) minmax(88px, auto) minmax(88px, auto);
   gap: var(--space-2) var(--space-6);
   isolation: isolate;
 }
@@ -131,9 +131,11 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   padding: var(--space-3);
 }
 
-.agent-map__node--tools { grid-area: 1 / 1; }
-.agent-map__node--collaboration { grid-area: 1 / 2; }
-.agent-map__node--thinking { grid-area: 3 / 1; }
+.agent-map__node--prompts { grid-area: 1 / 1; }
+.agent-map__node--tools { grid-area: 1 / 2; }
+.agent-map__node--collaboration { grid-area: 2 / 1; }
+.agent-map__node--thinking { grid-area: 2 / 2; }
+.agent-map__node--decision { grid-area: 3 / 1; }
 .agent-map__node--limits { grid-area: 3 / 2; }
 
 .agent-map__node-label {
@@ -151,10 +153,12 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
 .agent-map__node strong, .agent-map__node small { overflow-wrap: anywhere; }
 
 .agent-map__identity {
-  grid-area: 2 / 1 / 3 / 3;
-  justify-self: center;
-  align-self: center;
-  width: 68%;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 1;
+  width: 46%;
   display: flex;
   align-items: center;
   flex-direction: column;

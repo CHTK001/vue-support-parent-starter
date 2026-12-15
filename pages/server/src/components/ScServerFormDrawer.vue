@@ -3,14 +3,16 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import {
-  createServerNode, getServerNode, updateServerNode, hotUpdateServerNode,
-  type ProtocolMeta, type ServerNodeView,
+  createServerNode, getServerNode, updateServerNode, hotUpdateServerNode, precheckServerNode,
+  type ProtocolMeta, type ServerNodePrecheck, type ServerNodeView,
 } from '../api/serviceManage';
 import { buildServerNodePayload, isSensitiveConfigKey, validateServerNodeForm, type ServerNodeFormModel } from '../utils/serverNodeForm';
 
 const props = defineProps<{
   node: ServerNodeView | null;
   cloneSource?: ServerNodeView | null;
+  /** 从模板新建时的预设源（id=0）；与克隆源严格分开，模板不拼 -clone 后缀 */
+  templateSource?: ServerNodeView | null;
   protocols: ProtocolMeta[];
   existingNames?: string[];
 }>();
@@ -18,9 +20,13 @@ const emit = defineEmits<{ (e: 'saved'): void }>();
 const visible = defineModel<boolean>({ default: false });
 const isCreating = computed(() => !props.node || props.node.id === 0);
 const isClone = computed(() => !props.node && !!props.cloneSource);
+const isTemplate = computed(() => !props.node && !!props.templateSource);
 const drawerTitle = computed(() => isClone.value ? `克隆服务 - ${props.cloneSource?.name || ''}`
+  : isTemplate.value ? `从模板新建 - ${props.templateSource?.name || ''}`
   : isCreating.value ? '新增服务' : `编辑服务 - ${props.node?.name || ''}`);
 const submitting = ref(false);
+const prechecking = ref(false);
+const precheckResult = ref<ServerNodePrecheck | null>(null);
 const form = ref<ServerNodeFormModel>({
   name: '', protocol: 'http', engine: 'jdk', host: '0.0.0.0', port: 18080,
   enabled: 1, remark: '', config: {}, filters: [],
@@ -170,11 +176,13 @@ let initializing = false;
 let openingId = 0;
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; openingId += 1; });
-watch([visible, () => props.node, () => props.cloneSource], ([open]) => {
+watch([visible, () => props.node, () => props.cloneSource, () => props.templateSource], ([open]) => {
   openingId += 1;
   if (!open) return;
+  precheckResult.value = null;
+  prechecking.value = false;
   initializing = true;
-  const n = props.node ?? props.cloneSource;
+  const n = props.node ?? props.cloneSource ?? props.templateSource;
   const first = props.protocols[0];
   form.value = n ? {
     name: isClone.value ? `${n.name}-clone` : n.name,
@@ -197,6 +205,43 @@ watch(() => form.value.protocol, (next, prev) => {
   }
   form.value.config = pruneConfigToFields(applyFieldDefaults(form.value.config, protocolFields.value), protocolFields.value);
 }, { flush: 'sync' });
+
+/** 表单任意变化后旧预检结果作废，避免拿旧结论冒充当前表单状态 */
+watch(form, () => {
+  if (!initializing) precheckResult.value = null;
+}, { deep: true });
+
+/** 点击预检：先跑前端本地校验，过了再问后端 dry-run（探活端口+库内冲突）；预检只探活不落库、不启服 */
+async function runPrecheck(): Promise<void> {
+  if (prechecking.value || submitting.value || disposed || !visible.value) return;
+  const local = validateServerNodeForm(form.value, { requiresBackend: !!currentProtocol.value?.requiresBackend }, props.existingNames);
+  if (!local.ok) {
+    message.warning(local.message || '表单校验未通过');
+    focusFirstError(local.field);
+    return;
+  }
+  const submissionOpenId = openingId;
+  prechecking.value = true;
+  try {
+    const excludeId = isCreating.value ? null : props.node!.id;
+    const result = await precheckServerNode(buildServerNodePayload(form.value), excludeId);
+    if (disposed || !visible.value || openingId !== submissionOpenId) return;
+    precheckResult.value = result;
+    const errors = result.issues.filter(i => i.level === 'ERROR');
+    if (errors.length) {
+      message.warning(`预检发现 ${errors.length} 个阻断问题`);
+      focusFirstError(errors[0].field);
+    } else if (result.issues.length) {
+      message.warning(`预检通过，另有 ${result.issues.length} 个提示`);
+    } else {
+      message.success(`预检通过：${result.resolvedHost}:${result.resolvedPort ?? '-'} 可用`);
+    }
+  } catch (e) {
+    if (!disposed && openingId === submissionOpenId) message.error((e as Error).message || '预检失败');
+  } finally {
+    if (!disposed && openingId === submissionOpenId) prechecking.value = false;
+  }
+}
 
 function configValue(name: string) { return form.value.config[name] ?? ''; }
 function setConfig(name: string, value: unknown) {
@@ -328,10 +373,20 @@ async function submit(hot = false) {
           </div>
           <p v-if="!protocolFields.length" class="server-form-note">当前协议没有额外配置项。</p>
         </section>
+        <section v-if="precheckResult" class="server-form-section server-precheck" aria-label="预检结果">
+          <h3>预检结果 {{ precheckResult.ok ? '· 可保存' : '· 存在阻断问题' }} <span class="server-precheck__listen">{{ precheckResult.resolvedHost }}:{{ precheckResult.resolvedPort ?? '-' }}</span></h3>
+          <ul v-if="precheckResult.issues.length" class="server-precheck__list">
+            <li v-for="(issue, idx) in precheckResult.issues" :key="idx" :class="issue.level === 'ERROR' ? 'is-error' : 'is-warning'">
+              <span>{{ issue.level === 'ERROR' ? '阻断' : '提示' }} · {{ issue.field }}</span><span>{{ issue.message }}</span>
+            </li>
+          </ul>
+          <p v-else class="server-form-note">名称、协议、监听地址/端口、后端与过滤器均通过；未发现端口冲突。</p>
+        </section>
       </div>
     </template>
     <template #footer>
       <span class="server-form-note">{{ isCreating ? '创建后可在插件管理中配置请求处理链' : '监听参数变更会重启服务' }}</span>
+      <ReButton layout="square" icon="DocumentChecked" tip="预检（查冲突与端口探活，不落库不启服）" aria-label="预检服务" :loading="prechecking" :disabled="submitting || prechecking" @click="runPrecheck" />
       <ReButton layout="square" icon="Close" tip="取消" :disabled="submitting" @click="visible = false" />
       <ReButton layout="square" icon="Check" :tip="isCreating ? '创建服务' : '保存并重新装配服务'" :loading="submitting" :disabled="submitting" @click="submit()" />
       <ReButton v-if="!isCreating" layout="square" icon="Lightning" type="primary" tip="保存并热更新" :loading="submitting" :disabled="submitting" @click="submit(true)" />
@@ -349,5 +404,11 @@ async function submit(hot = false) {
 .server-field > :not(label) { max-width: 100%; }
 .server-field :deep(.re-input), .server-field :deep(.re-select), .server-field :deep(.re-input-number) { width: 100%; }
 .server-form-note { margin: 0; margin-right: auto; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.server-precheck { grid-column: 1 / -1; }
+.server-precheck__listen { color: var(--text-tertiary); font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+.server-precheck__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.server-precheck__list li { display: flex; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); font-size: 12px; overflow-wrap: anywhere; }
+.server-precheck__list li.is-error { border-color: var(--sev-p1-border); background: var(--sev-p1-bg); color: var(--sev-p1-text); }
+.server-precheck__list li.is-warning { border-color: var(--sev-p2-border); background: var(--sev-p2-bg); color: var(--sev-p2-text); }
 @media (max-width: 680px) { .server-form { grid-template-columns: minmax(0, 1fr); } }
 </style>

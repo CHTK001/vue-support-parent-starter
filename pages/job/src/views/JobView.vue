@@ -1,1 +1,2421 @@
-﻿<!--  璋冨害宸ヤ綔鍙帮細璋冨害涓績鐨勮惤鍦伴〉锛屾暣椤靛氨涓€寮犱换鍔″垪琛ㄣ€?  杩愯鎬佸垎椤碉紙JobRuntimeVO锛夛紝鍏抽敭瀛楄蛋 ReTable 鍐呯疆鎼滅储鍖鸿緭鍏ユ锛岀姸鎬佹槸涓嬫媺妗嗭紙鍚€屽叏閮ㄧ姸鎬併€嶈繖涓€妗ｏ紝  閫変腑鍗抽殢涓嬫鏌ヨ鐢熸晥锛夛紝鍒嗗彂浠嶆槸绾浘鏍囨寜閽紡鐩寸偣锛堝瓧娈垫爣绛惧湪涓婏紝鍚箟涓嶉潬鏂囧瓧鐚滐級銆傚伐鍏锋爮鍙湁銆屾柊寤轰换鍔°€嶏紝  鍒锋柊涓庤嚜鍔ㄥ埛鏂伴兘鐢ㄨ〃鏍艰嚜甯︾殑鑳藉姏锛?auto-refresh锛岃疆璇㈠畾鏃跺櫒鐢?ReTable 鎸佹湁锛夛紝鎵ц鍣ㄦ竻鍗曞湪杩涢〉闈笌姣忔  鍐欏叆鍚庤嚜鍔ㄩ噸鍙栵紝閫愯鐨勫惎鍋滀笌鎿嶄綔閮藉湪銆屾搷浣溿€嶅垪涓娿€傝鐪嬪崟杞淳鍙戠殑璇︽儏鍘汇€屼綔涓氭棩蹇椼€嶉〉锛屾棩蹇楁竻鐞嗕篃鍦ㄩ偅涓€椤碉紝  杩欓噷涓嶅啀澶嶅埗涓€浠戒晶鏍忋€?  鏂板缓/缂栬緫浠诲姟鐨勫脊灞傛槸鎵嬪啓鐨勫崱鐗囧紡甯冨眬锛堟ā鏉块噷鐨?task-form 鍒嗘敮锛夛細椤堕儴涓夊紶鍗＄墖鍒囨墽琛岀被鍨嬶紙瀵硅薄 / 鑴氭湰 / 鐗囨锛夛紝  鑴氭湰涓庣墖娈靛啀鎸?SPI 鏋氫妇鍑虹殑銆岃瑷€銆嶄笅鎷夌粏鍒嗗紩鎿庯紱寰€涓嬫寜銆屽熀鏈俊鎭?/ 浠ｇ爜姝ｆ枃 / 璋冨害閰嶇疆 / 绛栫暐涓庡憡璀︺€嶅垎鍖猴紝  瀛楁闆嗗彧鍦ㄨ繖涓€澶勭淮鎶わ紱cron 鐢?ReCron 鏀跺彛锛屾绉掗棿闅旀寜璋冨害绫诲瀷鏄鹃殣銆傛柊寤轰笌缂栬緫鍏辩敤鍚屼竴濂楀瓧娈甸泦鈥斺€?  鑴氭湰/鐗囨琛岀殑銆屼换鍔℃爣璇嗐€嶄袱绉嶆ā寮忛兘鍗犲悓涓€鏍忥紙鏂板缓鐣欑┖銆佺敱鍚庣鐢熸垚锛岀紪杈戝彧璇诲洖鏄撅級锛?  涓嶅啀鍑虹幇缂栬緫姣旀柊寤哄涓€鏍忋€佷袱寮犺〃鍗曢暱寰椾笉涓€鏍风殑鎯呭喌銆傚彧鏈夈€岀紪杈戞祦绋嬭皟搴︺€嶅彟涓€绉嶅脊灞傜姸鎬?  璧?ReForm schema锛團LOW_FIELDS锛夈€?  涓ょ被琛岀殑鍐欏叆鍙ｄ笉鍚岋紝杩欓噷鎸夊垎缁勫垎娴侊細  - group=collect-flow 鐨勮鏄噰闆嗘祦绋嬬殑璋冨害闀滃儚锛屾敼鍚?鏀?cron/鍒犻櫎涓€寰嬭蛋閲囬泦娴佺▼鎺ュ彛    锛堟祦绋嬭〃鏄敮涓€鍐欏叆鏂癸紝鍙拌处闀滃儚鐢卞悗绔噸鏂扮櫥璁帮級锛屽惎鍋滀笌杩愯涔熷洖钀藉埌娴佺▼鎺ュ彛锛?  - 鍏朵綑鏄閮ㄤ綔涓氾紝璧拌皟搴︽帶鍒跺彴鐨?/v2/scheduler/** 娌荤悊鎺ュ彛銆?   銆岀珛鍗宠Е鍙戙€嶇粡 JobOperator 鍛戒护閫氶亾鎶曢€掍竴娆＄珛鍗虫淳鍙戯紝涓嶆敼鍙樺惎鍋滅姸鎬侊紱鍋滅敤鐨勪换鍔′笉浼氳   鑷姩娲惧彂锛屾墍浠ュ仠鐢ㄨ鐨勮Е鍙戞寜閽鐢ㄣ€傝繙绋嬪垎鍙戯紙dispatchMode=REMOTE锛夌殑琛屾湰鏈轰笉棰嗗彇锛氭湰鑺傜偣涓嶆槸璋冨害涓績鏃讹紝   杩欑被琛屽湪銆屾墽琛屽櫒銆嶅垪鎵撱€岃繙绋嬨€嶆爣璁帮紙甯﹀綊灞炴彁绀猴級銆併€屼笅娆¤Е鍙戙€嶅垪鐩存帴鍐欍€岄潪鏈満鎵ц銆嶏紝宸ュ叿鏉′笂缁欏嚭鏈満涓嶉鍙栫殑   鏉℃暟锛岃€屼笉鏄浜哄鐫€涓€涓案杩滀笉鏉ョ殑鏃跺埢绛夈€?   銆屼笅娆¤Е鍙戙€嶅垪鏄袱琛岋細鍙拌处閲岀殑瑙﹀彂鏃跺埢鍘熸牱鐣欏湪绗竴琛岋紝绗簩琛屾槸琛屽唴鍊掕鏃躲€傛瘡绉掗兘鍦ㄥ彉鐨勬枃鏈敹鍦?   琛屽唴缁勪欢锛團ireCountdown锛夐噷鍚勮嚜璁㈤槄鍏变韩蹇冭烦锛坲tils/ticker.ts锛屾暣椤靛彧璺戜竴涓畾鏃跺櫒銆佽闃呰€呭綊闆跺嵆鍋滐級锛?   鐖剁粍浠朵笉鎸佹湁銆屽綋鍓嶆椂鍒汇€嶁€斺€斿惁鍒欐瘡娆?tick 閮戒細璁╂暣寮?ReTable 閲嶆柊 diff锛岃鏁颁竴澶氬氨涓庤〃鏍艰嚜甯︾殑鑷姩鍒锋柊   鍙犲湪涓€璧枫€傚凡鍒扮偣浣嗗彴璐﹁繕娌″埛鏂版椂绗簩琛屽啓銆屽凡鍒扮偣銆嶏紝涓嶆樉绀鸿礋鏁般€佷篃涓嶆妸浜鸿瀵兼垚浠诲姟鍧忎簡銆?   椤堕儴鐘舵€佹潯鎶?summary 閲岀殑鑺傜偣韬唤涓€娆¤瀹岋細瑙掕壊 / 鏄惁 Leader / 鑺傜偣鏍囪瘑 / 鍙拌处鏋勬垚 / 鏈敞鍐屽鐞嗗櫒 /   鍦ㄧ嚎鎵ц鍣紝璁┿€屾湰鏈哄埌搴曚細涓嶄細娲惧彂銆嶅湪杩涢〉闈㈢涓€鐪煎氨鏈夌瓟妗堬紝涓嶅繀閫愯缈绘壘鏍囪銆傝鍐呫€岃鎯呫€嶅洖鏄?   /detail 鐨勫畬鏁磋繍琛屾€侊紙鍚剼鏈鏂囦笌閲嶈瘯/瓒呮椂绛栫暐锛夛紝寮瑰眰搴曢儴鍙洿鎺ョ紪杈戞垨绔嬪嵆瑙﹀彂锛岀渷鍘诲叧寮瑰眰鍐嶆壘琛岋紱   銆屽鍒躲€嶆寜琛岀被鍨嬪垎娴侊細娴佺▼琛岃蛋閲囬泦鐨勬祦绋嬪鍒躲€佸閮ㄤ换鍔￠濉柊寤鸿〃鍗曪紝閮戒笉鏀瑰彉婧愪换鍔°€傚垪琛ㄥ紑鍚父椹诲嬀閫夛紝   宸ュ叿鏉＄殑鎵归噺鍚仠/鎵归噺鍒犻櫎瀵瑰嬀閫夎閫愪釜鎵ц骞堕€愯鎶ラ敊锛屼换涓€澶辫触涓嶄細涓柇鏁存壒銆?--><script setup lang="ts">import { computed, nextTick, onActivated, onDeactivated, reactive, ref, watch } from "vue";import { useRoute, useRouter } from "vue-router";import { msgError, msgInfo, msgSuccess, msgWarning, useDataSource } from "@repo/core";import { CronExpression } from "@repo/utils";import ReButton from "@repo/ui/re-button";import ReCron from "@repo/ui/re-cron";import ReDialog from "@repo/ui/re-dialog";import ReForm from "@repo/ui/re-form";import ReInput from "@repo/ui/re-input";import ReInputNumber from "@repo/ui/re-input-number";import RePanelError from "@repo/ui/re-panel-error";import ReSelect from "@repo/ui/re-select";import ReSegmented from "@repo/ui/re-segmented";import ReErrorState from "@repo/ui/re-error-state";import ReTable from "@repo/ui/re-table";import { useTableExport } from "@repo/ui/re-table";import ReTag from "@repo/ui/re-tag";import ReTime from "@repo/ui/re-time";import type { ReOption } from "@repo/ui/re-select";import type { ReFormField } from "@repo/ui/re-form";import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";import {  deleteJob,  getJob,  getSummary,  listExecutors,  listGlueEngines,  pageJobs,  saveJob,  setJobStatus,  triggerJob,} from "../api/jobApi";import { copyFlow, deleteFlow, getFlow, setFlowStatus, updateFlow } from "@pages/collect";import {  COLLECT_FLOW_GROUP,  type JobExecutor,  type JobRuntime,  type JobSave,  type JobSummary,} from "../types/job";import type { CollectFlow } from "@pages/collect";import FireCountdown from "../components/FireCountdown.vue";import FireTrail from "../components/FireTrail.vue";import ScriptSourceField from "../components/ScriptSourceField.vue";import JobDetailDialog from "../components/JobDetailDialog.vue";import JobFireTimesDialog from "../components/JobFireTimesDialog.vue";import { confirmAction, errText } from "../composables/useCollectView";import { fmtMs } from "../utils/time";import { resolveHostPath } from "../utils/hostPath";import ReIcon from "@repo/ui/re-icon";import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";import {  ALARM_TYPE_OPTIONS,  DEFAULT_GLUE_ENGINE,  DISPATCH_OPTIONS,  FORM_MSG_DURATION,  GLUE_BEAN,  GLUE_ENGINE_LABELS,  GLUE_FRAGMENT_PREFIX,  MISFIRE_OPTIONS,  SCHEDULE_NAME,  SCHEDULE_OPTIONS,  SCHEDULE_TIME_HINT,  STATUS_OPTIONS, TASK_TYPE_OPTIONS,} from "../constants/jobOptions";import {  canPreviewFireTimes,  engineOfGlueType,  flowIdOf,  glueEngineLabel,  glueKindLabel,  groupLabelOf,  isFlowRow,  isScriptJob,  kindOfGlueType,  scheduleText,} from "../utils/jobFormat";defineOptions({ name: "CollectJob" });const router = useRouter();const route = useRoute();/** 鍒嗛〉蹇収锛歱age/pageSize 鐢?ReTable 鍚屾锛岃繃婊ゆ潯浠惰蛋鍐呯疆鎼滅储鍖?*/const query = ref({ page: 1, pageSize: 20 });/** 鍐呯疆鎼滅储鍖虹殑瀹炴椂鑽夌鍊硷紝ReTable 浼氭妸瀹冨苟杩?loader 鐨?params */const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", dispatchMode: "" });const SEARCH: ReTableSearchConfig = {  title: "鎼滅储浠诲姟",  showToggle: true,  showSearchBtn: true,  showResetBtn: true,  filters: [    { key: "keyword", label: "鍏抽敭瀛?, type: "input", placeholder: "浠诲姟鍚?/ 澶勭悊鍣?/ 缂栧彿 / 璐熻矗浜? },    {      key: "status",      label: "鐘舵€?,      type: "select",      placeholder: "鍏ㄩ儴鐘舵€?,      options: STATUS_OPTIONS,      attrs: { clearable: false },    },    // 鍒嗗彂绛涢€夛細ReTable 鐨勬悳绱㈣繃婊ゆ帶浠跺凡涓嶅啀鏀寔 square锛堝垎娈垫寜閽級锛?    // 涓庣浉閭荤殑銆岀姸鎬併€嶇瓫閫夊彇鍚屼竴绉?select 褰㈡€侊紱DISPATCH_OPTIONS 棣栭」鍗炽€屽叏閮ㄥ垎鍙戙€嶃€?    {      key: "dispatchMode",      label: "鍒嗗彂",      type: "select",      placeholder: "鍏ㄩ儴鍒嗗彂",      options: DISPATCH_OPTIONS,      attrs: { clearable: false },    },  ],};const tableRef = ref<{  reload: () => void;  goto: (page?: number) => void;  clearAllSelection: () => void;  pruneSelection: (keys: string[]) => void;} | null>(null);const busyKey = ref("");const saving = ref(false);const statusOptions = [{ label: "鍚敤", value: true }, { label: "鍋滅敤", value: false }];const quickStatus = computed(() => searchModel.value.status === 1 ? "enabled" : searchModel.value.status === 0 ? "disabled" : "all");function selectQuickStatus(value: string | number | boolean): void {  searchModel.value = { ...searchModel.value, status: value === "enabled" ? 1 : value === "disabled" ? 0 : "" };  tableRef.value?.goto(1);}/** 瀵煎嚭涓殑鍗犱綅锛氫笌鍙拌处鍒锋柊浜掍笉褰卞搷锛屽彧闃茶繛鐐瑰鍑哄浠?*/const exporting = ref(false);/** 鏈€杩戜竴娆℃垚鍔熷彇鏁扮殑鎬绘潯鏁帮紙瀵煎嚭鍓嶇疆鍒ゆ柇涓庢彁绀虹敤锛?*/const jobsTotal = ref(0);const { exportToCsv } = useTableExport({ enabled: true });/** * 瀵煎嚭褰撳墠绛涢€夌殑璋冨害鍙拌处涓?CSV銆? * * <p>鍙拌处鏄€屽摢浜涗换鍔″湪琚皟搴︺€嶇殑娓呭崟锛屼氦鎺ャ€佸贰妫€銆佹瘮瀵规椂蹇呴』鑳藉甫璧般€? * 鍒椾笌鍒楄〃鍚屽彛寰勶紝浣嗙姸鎬?/ 璋冨害 / 鍒嗗彂閮芥崲鎴愬彲璇绘枃鏈紱鎸夊綋鍓嶇瓫閫夊垎椤垫媺鍏紝 * 涓婇檺涓庡叾瀹冭〃鏍间竴鑷达紙绾墠绔鍑猴紝瓒呰繃涓婇檺鎻愮ず缂╁皬鑼冨洿锛夈€?/p> */async function exportJobs(): Promise<void> {  if (exporting.value) {    return;  }  if (!jobsTotal.value) {    msgInfo("褰撳墠绛涢€変笅娌℃湁鍙鍑虹殑璋冨害浠诲姟");    return;  }  const CAP = 5000;  if (jobsTotal.value > CAP) {    msgWarning(`褰撳墠绛涢€夊叡 ${jobsTotal.value} 鏉★紝瓒呰繃鍓嶇瀵煎嚭涓婇檺 ${CAP} 鏉★紝璇风敤鍏抽敭瀛?/ 鐘舵€佺缉灏忚寖鍥碻);    return;  }  exporting.value = true;  try {    const rows: JobRuntime[] = [];    const pageSize = 200;    for (let pageNo = 1; rows.length < jobsTotal.value; pageNo += 1) {      const pageResult = await pageJobs({        pageNum: pageNo,        pageSize,        keyword: searchModel.value.keyword as string | undefined,        status: (searchModel.value.status === "" ? undefined : searchModel.value.status) as number | undefined,        dispatchMode: (searchModel.value.dispatchMode === "" ? undefined : searchModel.value.dispatchMode) as string | undefined,      });      const batch = Array.isArray(pageResult?.data) ? pageResult.data : [];      rows.push(...batch);      if (!batch.length) {        break;      }    }    await exportToCsv(rows.map(row => ({      浠诲姟鍚? row.jobName || row.jobKey,      浠诲姟閿? row.jobKey,      鍒嗙粍: groupLabelOf(row),      璋冨害: scheduleText(row),      鎵ц绫诲瀷: glueKindLabel(row),      寮曟搸: glueEngineLabel(engineOfGlueType(row.glueType)),      鐘舵€? row.enabled ? "鍚敤" : "鍋滅敤",      鍒嗗彂: row.dispatchMode === "REMOTE" ? "杩滅▼" : "鏈湴",      涓嬫瑙﹀彂: row.nextFireTime ? new Date(Number(row.nextFireTime)).toLocaleString("zh-CN") : "",      鏈€杩戣Е鍙? row.lastFireTime ? new Date(Number(row.lastFireTime)).toLocaleString("zh-CN") : "",      璐熻矗浜? row.author || "",      澶辫触閲嶈瘯: row.failRetry ?? "",      瓒呮椂绉? row.executeTimeout ?? "",    })), {      filename: `璋冨害鍙拌处_${Date.now()}`,    });    msgSuccess(`宸插鍑?${rows.length} 鏉¤皟搴︿换鍔);  } catch (error) {    msgError(errText(error));  } finally {    exporting.value = false;  }}/** 鍙栨暟鐘舵€佷笌琛ㄦ牸鏁版嵁鍒嗗紑锛氬け璐ヤ笉浠ｈ〃绌哄彴璐︼紝鍒锋柊澶辫触鏃剁户缁睍绀轰笂娆℃垚鍔熺粨鏋溿€?*/const jobsLoading = ref(true);const jobsError = ref("");const jobsLastLoadedAt = ref<number | null>(null);let jobsLoadGeneration = 0;/** 涓や釜鑷彇鏁扮殑寮瑰眰缁勪欢锛氳鎯呰嚜宸辨媺 /detail锛岄瑙堣嚜宸辩畻 cron 鍚庣画鏃堕棿 */const detailRef = ref<InstanceType<typeof JobDetailDialog> | null>(null);const fireTimesRef = ref<InstanceType<typeof JobFireTimesDialog> | null>(null);/** 褰撳墠鍕鹃€夎锛堣法椤碉紝鐢?ReTable 甯搁┗鍕鹃€夊垪鍥炰紶锛夛紝鎵归噺鍚仠涓庢壒閲忓垹闄ょ殑杈撳叆 */const selectedRows = ref<JobRuntime[]>([]);const selectedCount = computed(() => selectedRows.value.length);/** 鏈妭鐐瑰凡娉ㄥ唽鎵ц鍣ㄦ竻鍗曪紙@Job 鎵弿 + 涓夋柟娉ㄥ叆锛夛紝琛ㄥ崟閫夐」涓庛€屾湭娉ㄥ唽銆嶆爣璁伴兘浠ユ涓哄噯 */const executorResource = useDataSource<JobExecutor[]>(async () => {  const value = await listExecutors();  if (!Array.isArray(value)) throw new Error("澶勭悊鍣ㄦ竻鍗曡繑鍥炵殑鏁版嵁鏍煎紡寮傚父");  return value;});const summaryResource = useDataSource<JobSummary>(async () => {  const value = await getSummary();  if (!value || typeof value !== "object") throw new Error("璋冨害姒傝杩斿洖鐨勬暟鎹牸寮忓紓甯?);  return value;});const executors = computed(() => executorResource.data.value ?? []);const executorLoading = executorResource.loading;const executorError = computed(() => executorResource.error.value ? errText(executorResource.error.value) : "");const executorReady = computed(() => executorResource.data.value !== null && !executorResource.error.value);const summaryError = computed(() => summaryResource.error.value ? errText(summaryResource.error.value) : "");const registeredNames = computed(() => new Set(executors.value.map(item => item.name)));const executorOptions = computed<ReOption[]>(() =>  executors.value.map(item => ({    label: `[${executorSourceLabel(item.source)}] ${item.name}${item.desc ? ` 路 ${item.desc}` : ""}`,    value: item.name,  })),);/** 鎵ц鍣ㄦ潵婧愭爣绛撅細杩滅涓婃姤璇存槑鏈妭鐐规病鏈夎澶勭悊鍣紝浠诲姟鐢辨墽琛屽櫒鑺傜偣鎵ц */function executorSourceLabel(source: JobExecutor["source"]): string {  if (source === "REMOTE") {    return "鎵ц鍣?;  }  return source === "INJECTED" ? "娉ㄥ叆" : "@Job";}/** 浠诲姟閫夋嫨鍣ㄧ殑鍗＄墖鏁版嵁锛氬崱鐗囨ā寮忓睍绀烘潵婧愪笌鎻忚堪锛屽苟鐢?tag 鏄庣‘鏍囪銆屾湰鏈?/ 杩滅▼銆?*/const executorCardOptions = computed<ReOption[]>(() =>  executors.value.map(item => {    const remote = item.source === "REMOTE";    return {      value: item.name,      label: item.name,      description: `${executorSourceLabel(item.source)}${item.desc ? ` 路 ${item.desc}` : ""}`,      group: remote ? "鍦ㄧ嚎鎵ц鍣紙杩滅▼锛? : "鏈妭鐐?,      tag: remote ? "杩滅▼" : "鏈満",      tagColor: remote        ? "var(--el-color-warning-light-8)"        : "var(--el-color-primary-light-8)",    };  }),);/** 鍙敤鑴氭湰寮曟搸锛圫PI 杩愯鏃舵灇涓撅級锛氶┍鍔ㄣ€岃瑷€銆嶄笅鎷夛紝瑁呬簡鏂板紩鎿庤嚜鍔ㄥ嚭鐜?*/const glueResource = useDataSource<string[]>(async () => {  const listed = await listGlueEngines();  if (!Array.isArray(listed)) throw new Error("鑴氭湰寮曟搸娓呭崟杩斿洖鐨勬暟鎹牸寮忓紓甯?);  return [...new Set(listed.map(name => String(name ?? "")).filter(Boolean).map(name => name.toLowerCase()))];});const glueEngines = computed(() => glueResource.data.value ?? []);const glueLoading = glueResource.loading;const glueError = computed(() => glueResource.error.value ? errText(glueResource.error.value) : "");const glueReady = computed(() => glueResource.data.value !== null && !glueResource.error.value);/** 鐢ㄦ埛涓婃閫夎繃鐨勮瑷€锛氬垏銆岃剼鏈?/ 鐗囨銆嶆椂淇濇寔涓嶅彉锛岄娆￠粯璁?groovy */const lastGlueEngine = ref(DEFAULT_GLUE_ENGINE);/** 璇█涓嬫媺閫夐」锛歭abel 鏄犲皠鍒?Java / Groovy锛屾湭鏀跺綍鐨勫紩鎿庡悕鍘熸牱灞曠ず */const glueEngineOptions = computed<ReOption[]>(() =>  glueEngines.value.map(engine => ({ label: GLUE_ENGINE_LABELS[engine] ?? engine, value: engine })),);/** 寮曟搸鍙敤鎬у彧璁よ繍琛屾椂鏋氫妇锛涘け璐ユ椂淇濈暀鑽夌涓庝笂娆＄粨鏋滐紝涓嶅亣璁惧畨瑁呬簡鏌愮璇█銆?*/async function loadGlueEngines(): Promise<void> {  if (!glueLoading.value) await glueResource.reload();}watch(glueEngines, engines => {  if (engines.length && !engines.includes(lastGlueEngine.value)) lastGlueEngine.value = engines[0]!;});const columns = computed<ReTableColumn[]>(() => [  { prop: "jobName", label: "浠诲姟鍚?, minWidth: 80, slot: "name", showOverflowTooltip: true },  { prop: "scheduleType", label: "璋冨害琛ㄨ揪寮?, width: 186, slot: "schedule" },  { prop: "jobKey", label: "鎵ц鍣?, minWidth: 60, slot: "executor", showOverflowTooltip: true },  { prop: "enabled", label: "鐘舵€佸紑鍏?, width: 132, slot: "status", align: "center" },  { prop: "nextFireTime", label: "涓嬫瑙﹀彂", width: 180, slot: "next" },  /* 瑙﹀彂杞ㄨ抗锛氬乏杩囧幓銆佸彸鏈潵鍚?N 涓偣锛屼竴鐪肩湅鍑鸿繖鏉?cron 鏄€屽垰璺戣繃銆嶈繕鏄€屽緢涔呬笉鍔ㄣ€嶃€?     涓庛€屼笅娆¤Е鍙戙€嶅垪鍒嗗伐鈥斺€旈偅涓€鍒楀洖绛斻€岃繕鏈夊涔呫€嶏紝杩欎竴鍒楀洖绛斻€岃妭濂忛暱浠€涔堟牱銆嶃€?*/  { prop: "fireTrail", label: "瑙﹀彂杞ㄨ抗", width: 172, slot: "trail" },  { prop: "lastFireTime", label: "鏈€杩戣Е鍙?, width: 180, slot: "last" },  { prop: "author", label: "璐熻矗浜?, width: 74, slot: "author" },  /* 鎿嶄綔鍒楋細4 涓父鐢ㄦ柟褰㈡寜閽?+ 1 涓€屾洿澶氥€嶄笅鎷夎Е鍙戝櫒锛屽皬妗ｆ寜閽?28px + 闂磋窛 8px锛?     4脳28 + 3脳8锛堟寜閽棿锛? 30锛堟洿澶氾紝鍚嚜韬?8px 闂磋窛锛? 182px锛沜ell 宸﹀彸鍚?12px padding     鍖呭湪 180px 瀹介噷鏀句笉涓嬬 5 椤癸紝鍒楀 210 鍒氬ソ瀹逛笅銆?*/  { prop: "action", label: "鎿嶄綔", width: 210, slot: "action", fixed: "right" },]);/** 娉ㄥ唽琛ㄩ噷娌℃湁鍚屽悕澶勭悊鍣?= 杩欎竴杞淳鍙戝繀鐒惰澶勭悊鍣ㄦ湭娉ㄥ唽锛涙湰鏈轰笉棰嗗彇鐨勮繙绋嬭涓庤剼鏈换鍔￠櫎澶?*/function executorMissing(job: JobRuntime): boolean {  return executorReady.value && (job.dispatchMode !== "REMOTE" || summaryResource.data.value !== null && !summaryResource.error.value)    && Boolean(job.jobKey) && !isScriptJob(job)    && !registeredNames.value.has(job.jobKey) && !remoteIdleFor(job);}/** 鏈妭鐐硅繍琛屾€侊細姒傝鎺ュ彛涓€娆＄粰鍏紙鎵ц鍣ㄦ竻鍗?+ 鏈満涓嶉鍙栫殑杩滅▼浠诲姟鏁帮級锛屽啓鍏ュ悗闅忓垪琛ㄤ竴璧峰洖璇?*/const summary = summaryResource.data;async function loadExecutors(): Promise<void> {  await Promise.all([retryExecutors(), retrySummary()]);}async function retryExecutors(): Promise<void> {  if (!executorLoading.value) await executorResource.reload();}async function retrySummary(): Promise<void> {  if (!summaryResource.loading.value) await summaryResource.reload();}/** 杩滅▼琛岀殑褰掑睘锛氭湰鏈轰笉鏄皟搴︿腑蹇冩椂锛屽惎鐢ㄧ殑杩滅▼浠诲姟鍦ㄨ繖閲屾棦涓嶉鍙栦篃涓嶄笅鍙戯紝鍙細闈欓粯涓嶅嚭鏃ュ織 */const remoteIdleHere = computed(() => summaryError.value ? 0 : summary.value?.unclaimedRemoteJobs ?? 0);const remoteOwnedByMe = computed(() => summary.value?.remoteDispatchOwnedByMe === true);const remoteTagTip = computed(() => (!summary.value || summaryResource.error.value  ? "杩滅▼鍒嗗彂锛氳皟搴﹁妭鐐瑰綊灞炴殏鏈彇寰楋紝璇烽噸璇曡鍙栬皟搴︽瑙?  : remoteOwnedByMe.value  ? "杩滅▼鍒嗗彂锛氭湰鑺傜偣浣滀负璋冨害涓績鎶婂畠涓嬪彂缁欒繛鎺ョ殑鎵ц鍣ㄨ妭鐐?  : "杩滅▼鍒嗗彂锛氭湰鏈轰笉棰嗗彇涔熶笉涓嬪彂锛岃繖涓€琛屽彧鍦ㄨ皟搴︿腑蹇冭妭鐐逛笂璺戯紱瑕佽鏈満鎵ц璇锋妸鍒嗗彂鏀规垚鏈湴"));/** 鍗曡鏄惁鍦ㄦ湰鏈烘牴鏈笉浼氳窇锛氬惎鐢ㄧ殑杩滅▼琛?+ 鏈妭鐐逛笉鏄笅鍙戞柟 */function remoteIdleFor(job: JobRuntime): boolean {  return summary.value !== null && !summaryResource.error.value    && job.dispatchMode === "REMOTE" && job.enabled === true && !remoteOwnedByMe.value;}async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {  const generation = ++jobsLoadGeneration;  jobsLoading.value = true;  try {    const result = await pageJobs({      pageNum: page,      pageSize,      keyword: params.keyword as string | undefined,      // 鎸夐挳寮忕瓫閫夌殑銆屽叏閮ㄣ€嶆槸绌轰覆鍗犱綅锛岃繃绛涚瓑浠蜂簬涓嶅甫璇ユ潯浠?      status: (params.status === "" ? undefined : params.status) as number | undefined,      dispatchMode: (params.dispatchMode === "" ? undefined : params.dispatchMode) as string | undefined,    });    if (!result || !Array.isArray(result.data) || !Number.isFinite(result.total) || result.total < 0) {      throw new Error("璋冨害浣滀笟杩斿洖鐨勬暟鎹牸寮忓紓甯革紝璇烽噸璇?);    }    // 鍚敤浼樺厛锛氬悓涓€椤靛唴鍚庣婵€娲荤殑琛屾帓鍦ㄥ墠闈紝鍋滅敤琛岄潬鍚庯紝鏂逛究涓€鐪肩湅鍒板綋鍓嶅彲璺戠殑浣滀笟    const rows = [...result.data].sort((a, b) => Number(b.enabled === true) - Number(a.enabled === true));    jobsTotal.value = result.total;    return { total: result.total, data: rows as unknown as Record<string, unknown>[] };  } catch (error) {    if (generation === jobsLoadGeneration) {      jobsError.value = errText(error);      jobsLoading.value = false;    }    // 璁?ReTable 涓婃姤澶辫触骞朵繚鐣欎笂涓€浠借鏁版嵁涓庢€绘暟锛屼笉鑳借繑鍥炰吉閫犵殑绌哄垎椤点€?    throw error;  }}/** ReTable 鎺ュ彈鏈€鏂板搷搴斿苟鍐欏叆鎬绘暟鍚庢墠璁版垚鍔燂紝閬垮厤棣栧睆鍏堥湶鍑洪粯璁ょ殑 0 鏉°€?*/function onJobsLoaded(): void {  jobsError.value = "";  jobsLastLoadedAt.value = Date.now();  jobsLoading.value = false;  void loadExecutors();}/** 琛岀姸鎬佺被锛氬仠鐢ㄨ鐏板簳锛涘惎鐢ㄤ笖鏈€杩戜竴娆℃墽琛屽け璐ユ椂绾㈠簳锛堟渶杩戞墽琛岀粨鏋滅敱鍚庣 /page 鎵归噺鍥炲～锛?*/function jobRowClassName(data: { row: Record<string, unknown>; rowIndex: number }): string {  const job = data.row as unknown as JobRuntime;  if (job.enabled !== true) {    return "job-row job-row--disabled";  }  // 浼樺厛鐢ㄥ悗绔洖濉殑鏈€杩戜竴娆℃墽琛岀粨鏋滅爜锛涙棫瀛楁 lastStatus/executeCode 浠呬綔鍏煎鍥為€€  const status = String(job.lastExecuteCode ?? data.row.lastStatus ?? data.row.executeCode ?? "").toUpperCase();  if (status === "FAILED" || status === "FAILURE") {    return "job-row job-row--failed";  }  return "job-row";}/** 鍒楄〃閲嶅彇锛氳皟搴︽槸鍚庡彴绾跨▼鍦ㄥ姩锛屾敼瀹岄厤缃绔嬪埢鍥炶鎵嶈兘鐪嬪埌涓嬩竴鎷嶇殑鍙ｅ緞 */function reloadJobs(): void {  tableRef.value?.reload();}/** ReTable 甯搁┗鍕鹃€夊垪鍥炰紶鐨勮法椤甸€変腑琛?*/function onSelectionChange(rows: Record<string, unknown>[]): void {  selectedRows.value = rows as unknown as JobRuntime[];}/** 娓呯┖鍕鹃€夛細鎵归噺鍔ㄤ綔鏀跺熬涓庣敤鎴锋墜鍔ㄦ竻绌哄叡鐢?*/function clearSelection(): void {  tableRef.value?.clearAllSelection();}/** 甯︾潃绛涢€夋潯浠剁殑绌哄垪琛ㄥ拰銆屽彴璐︾湡鐨勬病浠诲姟銆嶄笉鏄竴鍥炰簨锛岀┖鎬佹枃妗堣鍒嗗紑璇?*/const filteredEmpty = computed<boolean>(() => {  const m = searchModel.value;  const picked = (v: unknown) => v !== undefined && v !== null && v !== "";  return picked(m.keyword) || picked(m.status) || picked(m.dispatchMode);});const jobsEmptyState = computed(() => {  if (jobsLoading.value) {    return { title: "姝ｅ湪鍔犺浇璋冨害浣滀笟", description: "姝ｅ湪璇诲彇浠诲姟涓庢€绘暟锛岃绋嶅€欍€?, icon: "Refresh" };  }  if (jobsError.value) {    return {      title: "璋冨害浣滀笟鍔犺浇澶辫触",      description: jobsLastLoadedAt.value        ? "褰撳墠淇濈暀涓婃鎴愬姛鍔犺浇鐨勭粨鏋滐紝鏈浠诲姟涓庢€绘暟灏氭湭鏇存柊銆?        : "灏氭湭鑾峰彇浠诲姟涓庢€绘暟锛岃閲嶈瘯銆?,      icon: "Warning",    };  }  return {    title: filteredEmpty.value ? "娌℃湁绗﹀悎褰撳墠鏉′欢鐨勪换鍔? : "杩樻病鏈夎皟搴︿綔涓?,    description: filteredEmpty.value      ? "鎹釜鍏抽敭瀛楁垨鐘舵€侊紝鎴栫偣鎼滅储鍖虹殑銆岄噸缃€嶇湅鍏ㄩ儴銆?      : "璋冨害浣滀笟鐢辫皟搴︿腑蹇冩寜 cron 娲惧彂锛涙柊寤轰竴涓换鍔★紝鎴栧湪娴佺▼璁捐椤电粰娴佺▼閰?cron 鍚庝細鍑虹幇鍦ㄨ繖閲屻€?,    icon: "AlarmClock",  };});/** 涓€娆″彧璁╀竴琛屽湪椋烇紝閬垮厤杩炵偣鎶婂彴璐︾姸鎬佹墦涔?*/async function withRow(job: JobRuntime, action: () => Promise<unknown>): Promise<void> {  if (busyKey.value) {    return;  }  busyKey.value = job.jobKey;  try {    await action();    reloadJobs();  } catch (error) {    msgError(errText(error));  } finally {    busyKey.value = "";  }}async function toggle(job: JobRuntime, enabled: boolean): Promise<void> {  if (busyKey.value || enabled === job.enabled) return;  if (!enabled && !(await confirmAction(`纭鍋滅敤銆?{job.jobName || job.jobKey}銆嶇殑鑷姩璋冨害锛熷凡娲惧彂鐨勬墽琛屼笉浼氬洜姝ゅ彇娑堛€俙, "鍋滅敤璋冨害"))) return;  await withRow(job, async () => {    if (isFlowRow(job)) {      const flowId = flowIdOf(job);      if (!flowId) {        throw new Error("鍙拌处琛岀己灏戞祦绋?ID锛岃鍘绘祦绋嬭璁￠〉閲嶆柊淇濆瓨璇ユ祦绋?);      }      await setFlowStatus(flowId, enabled ? 1 : 0);    } else {      if (await setJobStatus(job.jobKey, enabled) !== true) throw new Error("璋冨害鐘舵€佸彉鏇存湭琚彈鐞?);    }    msgSuccess(enabled ? "宸插惎鐢ㄨ皟搴? : "宸插仠姝㈣皟搴?);  });}async function runNow(job: JobRuntime): Promise<void> {  await withRow(job, async () => {    // 涓ょ被浠诲姟閮藉彧璧拌皟搴︽淳鍙戯細鐩存帴璋冮噰闆嗘帴鍙ｄ細璁╄繖涓€璺戝湪鍙拌处鍜屼綔涓氭棩蹇楅噷鏌ユ棤姝や簨    // 鎺ュ彛鍙洖甯冨皵锛屾湰娆¤€楁椂鐢卞墠绔疄娴嬶紙鍙戣捣 鈫?杩斿洖鐨勫線杩旓級锛岃銆岀偣浜嗘病鍙嶅簲銆嶆湁鎰熺煡    const started = performance.now();    if (await triggerJob(job.jobKey) !== true) throw new Error("绔嬪嵆瑙﹀彂鏈鍙楃悊锛岃鍒锋柊鏍稿浠诲姟鍚庡啀璇?);    const costMs = Math.max(1, Math.round(performance.now() - started));    const verb = isFlowRow(job) ? "宸茶姹傜珛鍗宠繍琛岋紝绛夊緟璋冨害娲惧彂" : "宸茶姹傜珛鍗宠Е鍙戯紝绛夊緟璋冨害鍣ㄤ笅涓€杞淳鍙?;    msgInfo(`${verb} 路 鎺ュ彛鑰楁椂 ${costMs} ms`);  });}async function remove(job: JobRuntime): Promise<void> {  if (isFlowRow(job)) {    const flowId = flowIdOf(job);    if (!flowId) {      msgError("鍙拌处琛岀己灏戞祦绋?ID锛岃鍒版祦绋嬭璁￠〉鍒犻櫎璇ユ祦绋?);      return;    }    if (      !(await confirmAction(        `纭鍒犻櫎娴佺▼銆?{job.jobName ?? job.jobKey}銆嶏紵娴佺▼瀹氫箟銆侀噰闆嗙粨鏋滀笌瀹冪殑璋冨害鍙拌处琛屼竴骞跺垹闄ゃ€俙,        "鍒犻櫎閲囬泦娴佺▼",      ))    ) {      return;    }    await withRow(job, async () => {      await deleteFlow(flowId);      msgSuccess("娴佺▼鍙婂叾璋冨害鍙拌处宸插垹闄?);      await loadExecutors();    });    return;  }  if (!(await confirmAction(`纭鍒犻櫎浠诲姟 ${job.jobName ?? job.jobKey}锛熷垹闄ゅ悗涓嶅啀鑷姩璋冨害銆俙, "鍒犻櫎浠诲姟"))) {    return;  }  await withRow(job, async () => {    if (await deleteJob(job.jobKey) !== true) throw new Error("鍒犻櫎鏈鍙楃悊锛岃鍒锋柊鏍稿浠诲姟鍚庡啀璇?);    msgSuccess("浠诲姟宸插垹闄?);  });  await loadExecutors();}type BatchAction = "enable" | "disable" | "remove";const batchLabels: Record<BatchAction, string> = { enable: "鍚敤", disable: "鍋滅敤", remove: "鍒犻櫎" };const batchResult = ref<{ action: BatchAction; total: number; success: number; failures: { job: JobRuntime; message: string }[] } | null>(null);const batchProgress = ref({ done: 0, total: 0 });/** 涓変釜宸ヤ綔妲藉叡浜槦鍒楋紱娴佺▼鍐欏叆鍙ｄ繚鎸佸垎娴侊紝鍙噸璇曟槑纭け璐ョ殑浠诲姟銆?*/async function executeBatch(action: BatchAction, input: JobRuntime[]): Promise<void> {  if (busyKey.value || !input.length) return;  const rows = [...new Map(input.map(job => [job.jobKey, job])).values()];  const result = { action, total: rows.length, success: 0, failures: [] as { job: JobRuntime; message: string }[] };  busyKey.value = "__batch__";  batchResult.value = null;  batchProgress.value = { done: 0, total: rows.length };  let cursor = 0;  const worker = async () => {    while (cursor < rows.length) {      const job = rows[cursor++]!;      try {        if (isFlowRow(job)) {          const id = flowIdOf(job);          if (!id) throw new Error("缂哄皯娴佺▼ ID锛岃鍒版祦绋嬭璁￠〉鏍稿");          if (action === "remove") await deleteFlow(id);          else await setFlowStatus(id, action === "enable" ? 1 : 0);        } else {          const accepted = action === "remove" ? await deleteJob(job.jobKey) : await setJobStatus(job.jobKey, action === "enable");          if (accepted !== true) throw new Error("鏈嶅姟绔湭鍙楃悊鏈鎿嶄綔锛岃鍒锋柊鏍稿鍚庡啀璇?);        }        result.success++;      } catch (error) {        result.failures.push({ job, message: errText(error) });      } finally {        batchProgress.value.done++;      }    }  };  try {    await Promise.all(Array.from({ length: Math.min(3, rows.length) }, worker));    batchResult.value = result;    tableRef.value?.pruneSelection(result.failures.map(item => item.job.jobKey));    const text = `鎵归噺${batchLabels[action]}锛氭垚鍔?${result.success} 椤癸紝澶辫触 ${result.failures.length} 椤筦;    if (result.failures.length) (result.success ? msgWarning : msgError)(text);    else msgSuccess(text);    reloadJobs();    await loadExecutors();  } finally {    busyKey.value = "";  }}/** 鍋滅敤涓庡垹闄ゅ潎鍦ㄥ彂閫佷换浣曞啓璇锋眰涔嬪墠纭銆?*/async function batchToggle(enabled: boolean): Promise<void> {  const rows = [...selectedRows.value];  if (!rows.length || busyKey.value) return;  if (!enabled && !(await confirmAction(`纭鍋滅敤閫変腑鐨?${rows.length} 涓换鍔★紵宸叉淳鍙戠殑鎵ц涓嶄細鍥犳鍙栨秷銆俙, "鎵归噺鍋滅敤"))) return;  await executeBatch(enabled ? "enable" : "disable", rows);}/** * 鎵归噺鍒犻櫎锛氭祦绋嬭鍒犻櫎娴佺▼瀹氫箟涓庤皟搴﹂暅鍍忥紝澶栭儴琛屽垹闄ゅ彴璐﹁銆傜‘璁ゆ枃妗堟寜涓ょ被鏋勬垚鍒嗗埆璇存槑锛? * 閫愯鎵ц骞堕€愯鎶ラ敊銆? */async function batchRemove(): Promise<void> {  const rows = [...selectedRows.value];  if (!rows.length || busyKey.value) {    return;  }  const flowCount = rows.filter(isFlowRow).length;  const otherCount = rows.length - flowCount;  const parts: string[] = [];  if (flowCount) {    parts.push(`${flowCount} 涓噰闆嗘祦绋嬶紙瀹氫箟銆佺粨鏋滀笌璋冨害鍙拌处涓€骞跺垹闄わ級`);  }  if (otherCount) {    parts.push(`${otherCount} 涓閮ㄤ换鍔);  }  if (!(await confirmAction(`纭鍒犻櫎鍕鹃€夌殑 ${rows.length} 涓换鍔★紵鍚?${parts.join("銆?)}銆俙, "鎵归噺鍒犻櫎"))) {    return;  }  await executeBatch("remove", rows);}async function retryBatch(): Promise<void> {  const result = batchResult.value;  if (!result || busyKey.value) return;  if (result.action !== "enable" && !(await confirmAction(`纭浠呴噸璇?${result.failures.length} 涓?{batchLabels[result.action]}澶辫触椤癸紵`, "閲嶈瘯澶辫触椤?))) return;  await executeBatch(result.action, result.failures.map(item => item.job));}/** * 璺冲埌浣滀笟鏃ュ織椤靛苟鎸夎浠诲姟棰勭瓫銆? * * 鍒楄〃琛岀殑銆屾洿澶?鈫?鏌ョ湅鏃ュ織銆嶄笌璇︽儏寮瑰眰搴曢儴鐨勩€屾煡鐪嬫棩蹇椼€嶅叡鐢ㄨ繖涓€鏉″姩绾匡細 * 涓ゅ鍚勫啓涓€浠借烦杞弬鏁帮紝鏃ュ悗鍙敼鍏朵竴浼氳鍏ュ彛琛屼负鍒嗗弶銆? * * @param job 鍙拌处琛? */function openLogs(job: JobRuntime): void {  if (!job?.jobKey) {    return;  }  // 鏈涓诲彛寰勫彲鑳芥槸 /collect/job-log锛堥噰闆嗭級鎴?/job/log锛堢郴缁熺鐞嗭級锛屾寜璺敱琛ㄦ嫨涓€  void router.push({ path: resolveHostPath(router, "/collect/job-log"), query: { jobKey: job.jobKey } });}/** 澶嶅埗锛氭祦绋嬭璧伴噰闆嗙殑娴佺▼澶嶅埗锛堝壇鏈粯璁ゅ仠鐢級锛屽閮ㄤ换鍔￠濉柊寤鸿〃鍗曪紙鍚剼鏈鏂囦笌绛栫暐锛?*/async function copy(job: JobRuntime): Promise<void> {  if (isFlowRow(job)) {    const flowId = flowIdOf(job);    if (!flowId) {      msgError("鍙拌处琛岀己灏戞祦绋?ID锛岃鍒版祦绋嬭璁￠〉澶嶅埗璇ユ祦绋?);      return;    }    await withRow(job, async () => {      await copyFlow(flowId);      await loadExecutors();      msgSuccess("娴佺▼宸插鍒朵负鍓湰锛堥粯璁ゅ仠鐢級锛屽埌娴佺▼璁捐椤靛彲缁х画缂栬緫");    });    return;  }  openEdit(job);  formMode.value = "create";  form.jobKey = "";  form.originJobKey = "";  form.version = 0;  form.jobName = `${job.jobName || job.jobKey}-鍓湰`;  form.enabled = false;  cronBroken.value = false;  clearFormValidate();}const formVisible = ref(false);const formMode = ref<"create" | "edit" | "flow">("create");const taskType = ref<"SCHEDULED" | "DISPATCH">("SCHEDULED");const cronBroken = ref(false);const form = reactive<JobSave & {  flowId: number;  flowName: string;  flowCron: string;  flowRemark: string;  flowDsl: CollectFlow["dsl"] | null;  flowCategoryId: number;  flowCode: string;  flowConcurrency: number;  flowThreadCount: number;}>({  jobKey: "",  originJobKey: "",  version: 0,  jobName: "",  group: "",  dispatchMode: "LOCAL",  remoteExecutorAddress: "",  scheduleType: "CRON",  scheduleTime: "",  executeParam: "",  author: "",  failRetry: 0,  retryInterval: 0,  executeTimeout: 0,  misfireStrategy: "DO_NOTHING",  glueType: GLUE_BEAN,  glueSource: "",  retryCallbackBean: "",  exceptionCallbackBean: "",  alarmEmail: "",  alarmType: "",  enabled: false,  desc: "",  flowId: 0,  flowName: "",  flowCron: "",  flowRemark: "",  flowDsl: null,  flowCategoryId: 0,  flowCode: "",  flowConcurrency: 0,  flowThreadCount: 0,});/** * 鎵嬪啓鍗＄墖琛ㄥ崟鐨勫瓧娈甸敊璇細key 涓庢ā鏉块噷鐨?data-field 涓€涓€瀵瑰簲銆? * * 鏂板缓/缂栬緫浠诲姟鐨勮〃鍗曚笉鏄?el-form锛堟病鏈?rules 鍙寕锛夛紝蹇呭～鍙兘鑷繁绠楋細 * 鎻愪氦鏃堕€愰」鍒ゅ畾鍐欒繘杩欓噷锛屽け璐ラ」鍦ㄥ瓧娈典笅闈㈢暀涓€琛岀孩瀛楋紝骞舵妸瑙嗗浘婊氬埌绗竴澶勩€? * 鍙脊 toast 鐨勯棶棰樻槸瀹冧細鑷繁娑堝け锛岀敤鎴峰洖澶村氨涓嶇煡閬撴槸鍝竴椤规病濉€斺€? * 銆岃皟搴︾被鍨嬮€変簡 CRON 鍗存病濉?cron銆嶆鏄繖鏍疯婕忔帀鐨勩€? */const formErrors = reactive<Record<string, string>>({});/** 鍗＄墖琛ㄥ崟鏍硅妭鐐癸細鏍￠獙澶辫触鏃跺湪閲岄潰鎸?data-field 鎵惧埌绗竴澶勯敊璇苟婊氳繃鍘?*/const taskFormRef = ref<HTMLElement | null>(null);/** 娓呮帀鍏ㄩ儴瀛楁閿欒锛堝脊灞傞噸寮€ / 鍒囨崲鎵ц绫诲瀷鏃剁敤锛?*/function clearFieldErrors(): void {  Object.keys(formErrors).forEach((key) => delete formErrors[key]);}/** 鎶婅鍥炬粴鍒扮涓€澶勯敊璇細绾㈠瓧鍙兘鍦ㄨ鍙ｅ锛岀敤鎴峰彧浼氱湅鍒?toast 鑷繁娑堝け */function scrollToFirstError(): void {  void nextTick(() => {    const key = Object.keys(formErrors)[0];    if (!key) {      return;    }    taskFormRef.value      ?.querySelector(`[data-field="${key}"]`)      ?.scrollIntoView({ block: "center", behavior: "smooth" });  });}/** 鐢ㄦ埛涓€鍔ㄨ皟搴︾被鍨嬫垨璋冨害閰嶇疆灏辨挙鎺夌孩瀛楋紝閬垮厤銆屽凡缁忔敼浜嗚繕鏍囩孩銆?*/watch([() => form.scheduleType, () => form.scheduleTime], () => {  delete formErrors.scheduleTime;});/** 鍏朵綑蹇呭～椤瑰悓鐞嗭細鏀逛簡灏辨挙鎺夎嚜宸辩殑绾㈠瓧锛屼笉鐗佃繛鍒殑瀛楁 */watch(() => form.jobKey, () => {  delete formErrors.jobKey;});watch(() => form.jobName, () => {  delete formErrors.jobName;});watch(() => form.glueSource, () => {  delete formErrors.glueSource;});watch([() => form.alarmEmail, () => form.alarmType], () => {  delete formErrors.alarmEmail;});/** * 鍛婅鐩爣澶氶€夐潰鏉匡細ReSelect 鐨?v-model 鏄暟缁勶紙鏂版爣绛惧垪琛級锛屽瓨搴撲粛鐢ㄩ€楀彿瀛楃涓诧紝 * 鎵撳紑寮瑰眰/鏀舵淳鍓嶆墜鍔ㄨ浆涓€娆★紝璁＄畻涓庢牎楠岄兘涓嶄緷璧栬绠楀睘鎬ч棿鎺ヨЕ鍙戞椂鏈恒€? */const alarmEmails = ref<string[]>([]);/** 鏍囩闈㈡澘涓€鏀瑰姩锛岃嚜宸辩殑绾㈠瓧灏卞厛鎾ゆ帀锛屼笉璁╂姤閿欐€佽创鍦ㄥ悗闈?*/watch(alarmEmails, () => {  delete formErrors.alarmEmail;});const isScriptForm = computed(() => Boolean(form.glueType) && form.glueType !== GLUE_BEAN);/** * 褰㈡€佹淳鐢燂細浠?form.glueType 涓哄敮涓€鐪熸簮銆? * BEAN 鈫?bean锛涗互 GLUE_ 寮€澶?鈫?fragment锛涘叾浣欓潪绌哄€?鈫?script銆? */const taskKind = computed<"bean" | "script" | "fragment">(() => kindOfGlueType(form.glueType));/** 褰撳墠寮曟搸鍚嶏細鐗囨鍘绘帀 GLUE_ 鍓嶇紑锛岃剼鏈師鏍凤紱瀵硅薄涓虹┖涓?*/const glueEngine = computed(() => engineOfGlueType(form.glueType));/** * ScriptSourceField 鐨?lang锛氬紩鎿庡綊涓€鎴?java / groovy锛屾湭鐭ュ紩鎿庡師鏍疯繑鍥炲瓧绗︿覆 * 锛堟ā鏉挎寜 groovy 鍏滃簳锛夛紱瀵硅薄绫诲瀷钀藉埌璁颁綇鐨勮瑷€锛屼粎浣滃厹搴曞彇鍊笺€? */const glueLang = computed<string>(() => glueEngine.value || lastGlueEngine.value || DEFAULT_GLUE_ENGINE);/** * 璇█涓嬫媺鐨勫綋鍓嶅€硷紱璁剧疆浜嗗氨鎸夊綋鍓嶅舰鎬佸洖鍐?glueType锛堢墖娈电户缁墖娈点€佽剼鏈户缁剼鏈級銆? * 绫诲瀷鏀惧鍒?ReSelect 鐨?model 鑱斿悎绫诲瀷锛屼繚璇佺粍浠?v-model 璧嬪€间笉鎶ョ被鍨嬮敊銆? */const glueEngineModel = computed<string | number | (string | number)[] | null>({  get: () => glueEngine.value || lastGlueEngine.value,  set: (value) => {    const engine = typeof value === "string" ? value : "";    if (engine) {      setGlueEngine(engine);    }  },});/** 姝ｆ枃鍖烘爣棰橈細褰㈡€?+ 璇█锛涜剼鏈啓瀹屾暣鏂囦欢銆佺墖娈靛啓鏂规硶浣?*/const glueSourceTitle = computed(() => {  const label = glueEngineLabel(glueLang.value);  return taskKind.value === "fragment"    ? `${label} 鐗囨${label === "Java" ? "锛堟柟娉曚綋锛? : ""}`    : `${label} 鑴氭湰锛?{label === "Java" ? "瀹屾暣绫? : "瀹屾暣鏂囦欢"}锛塦;});/** 姝ｆ枃鍖哄崰浣嶏細鑴氭湰涓庣墖娈电殑鍐欐硶瑕佹眰涓嶅悓锛屾彁绀哄繀椤诲垎寮€璇?*/const glueSourcePlaceholder = computed(() => {  if (glueLang.value === "kotlin") {    return taskKind.value === "fragment"      ? "鐐瑰嚮缂栬緫 Kotlin 鑴氭湰姝ｆ枃锛氬啓 .kts 椤跺眰璇彞锛屾墽琛屽弬鏁板湪 args[0]锛屾爣鍑嗚緭鍑哄嵆缁撴灉"      : "鐐瑰嚮缂栬緫瀹屾暣 Kotlin 鑴氭湰锛?kts锛夛細鏁翠唤鐢?kotlinc -script 杩愯锛屾爣鍑嗚緭鍑哄嵆缁撴灉";  }  if (glueLang.value === "python") {    return taskKind.value === "fragment"      ? "鐐瑰嚮缂栬緫 Python 鐗囨锛氬彧鍐欒鍙ユ垨 execute(ctx) / main(ctx) 鍏ュ彛锛岃繑鍥炲€煎嵆缁撴灉"      : "鐐瑰嚮缂栬緫瀹屾暣 Python 鑴氭湰锛氬彲 import銆佸畾涔夊嚱鏁颁笌绫伙紝鍏ュ彛涓?execute(ctx) / main(ctx)";  }  if (taskKind.value === "fragment") {    return glueLang.value === "java"      ? "鐐瑰嚮缂栬緫锛氬彧鍐?@Job 鏂规硶鐨勬柟娉曚綋锛堜笉瑕佸啓 package / class / import / @Job锛夛紝鍚庣浼氬悎鎴愬畬鏁寸被"      : "鐐瑰嚮缂栬緫锛氬彧鍐?@Job 鏂规硶鐨勬柟娉曚綋锛圙roovy 瑁歌鍙ワ級锛屽叆鍙ｄ笌绫诲悕鐢卞悗绔悎鎴?;  }  return glueLang.value === "java"    ? "鐐瑰嚮缂栬緫瀹屾暣 Java 绫绘簮鐮侊細package / class / @Job 鍏ュ彛鏂规硶閮借嚜宸卞啓锛屼繚瀛樻椂鍚庣棰勭紪璇戞牎楠?    : "鐐瑰嚮缂栬緫瀹屾暣 Groovy 鑴氭湰鏂囦欢锛屼繚瀛樻椂鍚庣棰勭紪璇戞牎楠?;});/** * 鐗囨姝ｆ枃闀垮害涓婇檺锛氫笌鍙拌处鍒?sys_job_glue_source 鍚屽銆? * * DDL锛圴1.0__init_all_job.sql锛夋妸銆屽ぇ鏂囨湰缁熶竴 VARCHAR(4000)銆嶅垪涓鸿法搴撳吋瀹圭害鏉? * 锛圤racle VARCHAR2 涓婇檺锛夛紝鏄埢鎰忚璁★紝涓嶈兘涓轰簡濉為暱鑴氭湰鍘绘斁瀹解€斺€斾笁搴撲細澶遍厤銆? * 鎵€浠ヤ笂闄愬彇 4000锛屽墠鍚庣涓€鑷达紝瓒呴檺鍦ㄦ彁浜ゅ墠灏辫鎷︿笅锛屼笉浼氱瓑鍒板瓨搴撴墠鎶?500銆? */const GLUE_SOURCE_LIMIT = 4000;const glueSourceDesc = computed(() => {  const length = String(form.glueSource ?? "").length;  if (length <= GLUE_SOURCE_LIMIT) {    return `姝ｆ枃鍙樻洿鑷姩閫掑鐗堟湰骞跺埛鏂版墽琛屽櫒缂撳瓨锛涘綋鍓?${length} / ${GLUE_SOURCE_LIMIT} 瀛楃`;  }  return `褰撳墠 ${length} 瀛楃锛屽凡瓒呬笂闄?${GLUE_SOURCE_LIMIT}锛屼繚瀛樹細琚嫆缁濃€斺€旇绮剧畝姝ｆ枃`;});/** * 搴旂敤鎵ц绫诲瀷锛堝舰鎬?+ 寮曟搸锛夊埌琛ㄥ崟锛屽苟鍦ㄨ惤搴撳€肩湡鐨勫彉鍖栨椂娓呯┖姝ｆ枃銆? * * 绫诲瀷鎴栬瑷€涓€鍙橈紝鍘熸鏂囧氨涓€瀹氫笉鍚堟硶锛圙roovy 姝ｆ枃褰?Java 婧愮爜缂栬瘧蹇呯劧澶辫触锛屽弽涔嬩害鐒讹級锛? * 鎵€浠ラ『鎵嬫竻绌猴紱涓嶆竻鐨勮瘽鐢ㄦ埛浼氬鐫€涓婁竴娈垫鏂囧弽澶嶈俯缂栬瘧閿欍€? * * @param kind   鐩爣褰㈡€侊細bean / script / fragment * @param engine 鐩爣寮曟搸鍚嶏紙瀵硅薄褰㈡€佸拷鐣ワ級 */function applyGlueType(kind: "bean" | "script" | "fragment", engine: string): void {  const next = kind === "bean"    ? GLUE_BEAN    : kind === "fragment"      ? GLUE_FRAGMENT_PREFIX + engine.toUpperCase()      : engine;  if (form.glueType !== next) {    form.glueSource = "";  }  form.glueType = next;  clearFormErrors();}/** 鍒囥€屽璞?/ 鑴氭湰 / 鐗囨銆嶏細鑴氭湰涓庣墖娈垫部鐢ㄨ浣忕殑璇█锛屼笉鍥犲垏褰㈡€佷涪璇█ */function setTaskKind(kind: "bean" | "script" | "fragment"): void {  if (kind === "bean") {    applyGlueType("bean", "");    return;  }  applyGlueType(kind, lastGlueEngine.value || DEFAULT_GLUE_ENGINE);}/** 鍒囪瑷€锛氫繚鎸佸綋鍓嶅舰鎬佸綊灞烇紝鑴氭湰鈫旇剼鏈€佺墖娈碘啍鐗囨锛屽苟璁颁綇杩欐閫夋嫨 */function setGlueEngine(engine: string): void {  lastGlueEngine.value = engine;  const kind = taskKind.value === "bean" ? "script" : taskKind.value;  applyGlueType(kind, engine);}/** ReForm 瀹炰緥锛氬繀濉牎楠屼氦缁?el-form 瑙勫垯锛屽脊灞傞噸寮€鏃惰娓呮帀涓婁竴娆＄殑鎶ラ敊鎬?*/const formRef = ref<{ validate: () => Promise<boolean>; clearValidate: () => void } | null>(null);/** ReForm 鐨?model 鐩存帴澶嶇敤杩欏紶 reactive 琛ㄥ崟锛歴chema 瀛楁鎸夊睘鎬у悕璇诲啓鍚屼竴涓唬鐞嗭紝涓嶅彟瀛樹竴浠借崏绋?*/const formModel = form as unknown as Record<string, unknown>;/** 寮瑰眰閲岀殑琛ㄥ崟鏄鐢ㄥ疄渚嬶紝閲嶅紑鏃舵妸涓婁竴娆＄殑绾㈣壊鎶ラ敊涓€璧锋竻鎺?*/function clearFormValidate(): void {  clearFieldErrors();  void nextTick(() => formRef.value?.clearValidate());}/** 寮瑰眰閲屾墍鏈夋帶浠剁粺涓€璧?Re 浣撶郴鐨?default 妗ｏ紙34px 鍩虹嚎锛屼笌 ReInput/ReSelect/ReInputNumber 鐨勫榻愬彛寰勪竴鑷达級 */const FIELD_SIZE = { size: "default" } as const;/** ReCron 鍙樻洿锛氫粎鍦ㄦ槑纭垽瀹氶潪娉曪紙绗簩鍙備负 false锛変笖琛ㄨ揪寮忛潪绌烘椂鏍囪锛屾彁浜ゅ墠鎷︽埅銆? * * @param expression cron 琛ㄨ揪寮? * @param valid      ReCron 缁欏嚭鐨勫悎娉曟€э紱鏈彁渚涙椂涓嶅仛鍒ゆ柇 */function onCronChange(expression: string, valid?: boolean): void {  const text = String(expression ?? "").trim();  cronBroken.value = text.length > 0 && valid === false;}/** 鎵ц绫诲瀷/鑴氭湰姝ｆ枃鍙樻洿鍚庢竻鎺変笂涓€娆＄殑绾㈣壊鏍￠獙鎬侊細閬垮厤"宸茬粡濉簡杩樻爣绾? */function clearFormErrors(): void {  clearFieldErrors();  void nextTick(() => formRef.value?.clearValidate());}/** * 閲囬泦娴佺▼璋冨害鐨勭紪杈?schema锛圧eForm 鏍呮牸妗ｏ紝span 涔嬪拰 24 涓€琛岋紝鏍囩鍦ㄦ帶浠朵笂鏂癸級銆? * * 鍙湇鍔°€岀紪杈戞祦绋嬭皟搴︺€嶈繖涓€绉嶅脊灞傜姸鎬侊細娴佺▼琛岀殑鍐欏叆鍙ｆ槸閲囬泦娴佺▼琛紙鍚嶇О / cron / 澶囨敞锛夛紝 * 鐢诲竷缁撴瀯鍘熸牱鍥炲啓锛屾墍浠ヨ繖閲屽彧鏈変笁涓瓧娈点€傞潪娴佺▼浠诲姟锛堟柊寤?/ 缂栬緫澶栭儴浠诲姟锛夎蛋妯℃澘閲岀殑 * task-form 鍗＄墖寮忓竷灞€锛屽瓧娈甸泦鍙湪閭ｅ効缁存姢涓€浠解€斺€斾袱浠借〃鍗曚笉鍚屾杩囦竴娆★紝鏂板椤瑰樊鐐瑰叏涓€? * * 鎺т欢閮芥樉寮忓甫 size锛歊eInput/ReCron 鑷繁澹版槑浜?size 灞炴€э紙榛樿 default锛夛紝浼氱洊鎺?el-form * 寰€涓嬩紶鐨勬。锛屽彧鍦?ReForm 涓婅 size 浼氬嚭鐜板悓涓€寮犺〃閲屼袱绉嶉珮搴︺€? */const FLOW_FIELDS = computed<ReFormField[]>(() => [  {    prop: "flowName",    label: "娴佺▼鍚嶇О",    span: 24,    required: true,    component: ReInput,    attrs: { ...FIELD_SIZE, maxlength: 64, placeholder: "娴佺▼鍚嶇О" },  },  {    prop: "flowCron",    label: "cron 琛ㄨ揪寮?,    span: 24,    component: ReCron,    attrs: {      /* 5 鏉★細UI 绋跨殑銆屼笅娆¤Е鍙戙€嶅乏鏍忔槸 4~5 琛屻€? 鏉″彧鑳界湅鍑?鍗婂皬鏃朵竴娆?锛?         5 鏉¤兘鐪嬪嚭璺ㄦ暣鐐?璺ㄥぉ鐨勫舰鎬侊紙濡傛瘡澶?09:00 杩炵潃鎺?5 澶╋級锛?         鑰屽脊灞傚唴瀹?~600px 浠嶈繙灏忎簬鍙敤楂樺害锛屽涓よ涓嶆崲婊氬姩鏉°€?*/      previewCount: 5,      placeholder: "鐣欑┖琛ㄧず鍙櫥璁板彴璐︺€佷笉鑷姩璋冨害",      onChange: onCronChange,    },  },  {    prop: "flowRemark",    label: "澶囨敞",    span: 24,    component: ReInput,    attrs: { ...FIELD_SIZE, type: "textarea", rows: 2, maxlength: 200, placeholder: "娴佺▼鐢ㄩ€? },    help: "鏀硅繖閲岀瓑浜庢敼娴佺▼瀹氫箟鏈韩锛岀敾甯冪粨鏋勫師鏍蜂繚鐣欙紱鍚仠浠嶇敱鍒楄〃鐨勫紑鍏虫帶鍒讹紝璋冨害鍛ㄦ湡浠ユ澶勪负鍑嗐€?,  },]);/** 閲囬泦娴佺▼琛岀殑璋冨害缂栬緫锛氬彧鏀规祦绋嬭〃鐨勫悕绉?cron/澶囨敞锛屽彴璐﹂暅鍍忕敱鍚庣閲嶆柊鐧昏 */async function openFlowSchedule(job: JobRuntime): Promise<void> {  const flowId = flowIdOf(job);  if (!flowId) {    msgError("鍙拌处琛岀己灏戞祦绋?ID锛岃鍒版祦绋嬭璁￠〉缁存姢璇ユ祦绋?);    return;  }  try {    const flow = await getFlow(flowId);    if (!flow?.dsl?.nodes) {      msgError("鏈彇鍒版祦绋嬬粨鏋勶紝璇峰埌娴佺▼璁捐椤电淮鎶よ娴佺▼");      return;    }    formMode.value = "flow";    form.flowId = flow.collectFlowId;    form.flowName = flow.collectFlowName ?? "";    form.flowCron = flow.collectFlowCron ?? "";    form.flowRemark = flow.collectFlowRemark ?? "";    form.flowDsl = flow.dsl;    form.flowCategoryId = flow.collectFlowCategoryId;    form.flowCode = flow.collectFlowCode;    form.flowConcurrency = flow.collectFlowConcurrency;    form.flowThreadCount = flow.collectFlowThreadCount;    cronBroken.value = false;    formVisible.value = true;    clearFormValidate();  } catch (error) {    msgError(errText(error));  }}function openCreate(): void {  formMode.value = "create";  taskType.value = "SCHEDULED";  Object.assign(form, {    jobKey: "",    originJobKey: "",    version: 0,    jobName: "",    // 榛樿钀藉埌鏈皟搴︿腑蹇冨垎缁勶細Leader 鍙淳鍙戝悓缁勪换鍔★紝鐣欑┖钀?default 浼?鐧昏鎴愬姛浣嗘案涓嶆淳鍙?    group: summary.value?.group ?? "",    dispatchMode: "LOCAL",    remoteExecutorAddress: "",    scheduleType: "CRON",    scheduleTime: "",    executeParam: "",    author: "",    failRetry: 0,    retryInterval: 0,    executeTimeout: 0,    misfireStrategy: "DO_NOTHING",    glueType: GLUE_BEAN,    glueSource: "",    retryCallbackBean: "",    exceptionCallbackBean: "",    alarmEmail: "",    alarmType: "",    enabled: false,    desc: "",    flowId: 0,    flowName: "",    flowCron: "",    flowRemark: "",    flowDsl: null,    flowCategoryId: 0,    flowCode: "",    flowConcurrency: 0,    flowThreadCount: 0,  });  cronBroken.value = false;  alarmEmails.value = [];  formVisible.value = true;  clearFormValidate();}function openEdit(job: JobRuntime): void {  if (isFlowRow(job)) {    void openFlowSchedule(job);    return;  }  formMode.value = "edit";  Object.assign(form, {    jobKey: job.jobKey,    originJobKey: job.jobKey,    version: job.version ?? 0,    jobName: job.jobName ?? "",    group: job.group ?? "",    dispatchMode: job.dispatchMode === "REMOTE" ? "REMOTE" : "LOCAL",    remoteExecutorAddress: job.remoteExecutorAddress ?? "",    scheduleType: job.scheduleType || "NONE",    scheduleTime: job.scheduleTime ?? "",    executeParam: job.executeParam ?? "",    author: job.author ?? "",    failRetry: job.failRetry ?? 0,    retryInterval: job.retryInterval ?? 0,    executeTimeout: job.executeTimeout ?? 0,    misfireStrategy: job.misfireStrategy || "DO_NOTHING",    glueType: job.glueType || GLUE_BEAN,    glueSource: job.glueSource ?? "",    retryCallbackBean: job.retryCallbackBean ?? "",    exceptionCallbackBean: job.exceptionCallbackBean ?? "",    alarmEmail: job.alarmEmail ?? "",    alarmType: job.alarmType ?? "",    enabled: job.enabled,    desc: job.desc ?? "",  });  // 鍛婅鐩爣鍥炴樉锛歊eSelect 璇荤殑鏄暟缁勶紝鎶婂瓨閲忕殑閫楀彿鍒楄〃鎷嗘垚鏍囩  alarmEmails.value = String(form.alarmEmail ?? "")    .split(",")    .map((s) => s.trim())    .filter(Boolean);  // 缂栬緫鍥炴樉锛氭妸瀛橀噺浠诲姟鐨勫紩鎿庡悓姝ヨ繘銆屼笂娆￠€夋嫨銆嶏紝涔嬪悗鍒囪剼鏈?/ 鐗囨鏃惰瑷€涓嶈烦  const restoredEngine = engineOfGlueType(job.glueType);  if (restoredEngine) {    lastGlueEngine.value = restoredEngine;  }  cronBroken.value = false;  formVisible.value = true;  clearFormValidate();}/** * 鏌ュ彴璐﹂噷鏄惁宸叉湁杩欎釜浠诲姟閿€? * * 瀵硅薄绫诲瀷寤烘。鏄?*鎸?jobKey 瑕嗙洊**宸叉湁鍙拌处琛岋紙鑴氭湰 / 鐗囨鐨?jobKey 鐢卞悗绔敓鎴愶紝涓嶄細鎾烇級锛? * 鎵€浠ュ湪銆屾柊寤恒€嶈矾寰勪笂閫変腑涓€涓凡鐧昏鐨勫鐞嗗櫒锛岀瓑浜庨潤榛樻敼鎺夐偅涓€琛岀殑鍚嶇О銆佸垎缁勩€? * 璋冨害涓庡惎鐢ㄧ姸鎬併€傛病鏈夎繖涓€姝ユ彁绀烘椂锛屾搷浣滆€呯湅鍒扮殑鏄€屼繚瀛樻垚鍔熴€嶏紝绾夸笂浠诲姟鍗村凡琚敼銆? * * @param jobKey 寰呮煡鐨勪换鍔￠敭 * @returns 宸插瓨鍦ㄧ殑杩愯鎬侊紱鏌ヤ笉鍒帮紙鏂板缓锛夋垨鏌ヨ寮傚父閮借繑鍥?null */async function loadExistingForOverwrite(jobKey: string): Promise<JobRuntime | null> {  try {    return (await getJob(jobKey)) ?? null;  } catch {    // 鏌ヤ笉鍒板氨鎸夋柊寤哄鐞嗭細涓嶄负涓€娆″瓨鍦ㄦ€ф鏌ユ尅浣忕敤鎴凤紝涔熶笉鍥犱负缃戠粶鎶栧姩鎶婁汉鎷﹀湪闂ㄥ    return null;  }}/** * 鎷艰鐩栧墠鐨勫樊寮傝鏄庛€? * * 鍙垪**浼氬彉**鐨勫瓧娈碉細鍏ㄩ噺缃楀垪浼氳鐪熸鐨勬敼鍔ㄦ饭娌″湪鏈彉椤归噷锛岀偣浜嗙‘璁や篃涓嶇煡閬撴敼浜嗕粈涔堛€? * * @param existing 鍙拌处閲屽凡瀛樺湪鐨勪换鍔? * @param next 鏈瑕佷繚瀛樼殑鍐呭 * @returns 鍙洿鎺ユ斁杩涚‘璁ゆ鐨勫樊寮傛枃妗? */function describeOverwriteDiff(existing: JobRuntime, next: JobSave): string {  const changes: string[] = [];  const name = String(next.jobName ?? "").trim();  if (name && name !== String(existing.jobName ?? "").trim()) {    changes.push(`浠诲姟鍚嶇О銆?{existing.jobName || "绌?}銆嶆敼涓恒€?{name}銆峘);  }  const group = String(next.group ?? "").trim();  if (group !== String(existing.group ?? "").trim()) {    changes.push(`鍒嗙粍銆?{existing.group || "绌?}銆嶆敼涓恒€?{group || "绌?}銆峘);  }  const scheduleType = next.scheduleType ?? "";  if (scheduleType !== String(existing.scheduleType ?? "")) {    changes.push(`璋冨害绫诲瀷銆?{existing.scheduleType || "绌?}銆嶆敼涓恒€?{scheduleType}銆峘);  }  const scheduleTime = String(next.scheduleTime ?? "").trim();  if (scheduleTime !== String(existing.scheduleTime ?? "").trim()) {    changes.push(`璋冨害閰嶇疆銆?{existing.scheduleTime || "绌?}銆嶆敼涓恒€?{scheduleTime || "绌?}銆峘);  }  if (Boolean(next.enabled) !== Boolean(existing.enabled)) {    changes.push(`鐧昏鍚庡惎鐢ㄣ€?{existing.enabled ? "鏄? : "鍚?}銆嶆敼涓恒€?{next.enabled ? "鏄? : "鍚?}銆峘);  }  return changes.length > 0 ? changes.join("锛?) : "鏈娌℃湁瀛楁鍙樺寲";}async function submit(): Promise<void> {  if (saving.value || busyKey.value) return;  saving.value = true;  try { await submitForm(); } finally { saving.value = false; }}function validCron(expression: string): boolean {  try { new CronExpression(expression); return true; } catch { return false; }}async function submitForm(): Promise<void> {  if (formMode.value !== "flow" && isScriptForm.value    && (!glueReady.value || !glueEngines.value.includes(glueEngine.value))) {    msgError(glueError.value || "璇峰厛鍙栧緱鍙敤鑴氭湰寮曟搸娓呭崟骞堕€夋嫨宸插畨瑁呯殑寮曟搸锛屾鏂囪崏绋垮凡淇濈暀");    return;  }  /** 娴佺▼璋冨害缂栬緫锛氳蛋閲囬泦娴佺▼鎺ュ彛锛岀敾甯?dsl 鍘熸牱鍥炲啓 */  if (formMode.value === "flow") {    const dsl = form.flowDsl;    if (!dsl) {      msgError("鏈彇鍒版祦绋嬬粨鏋勶紝璇峰埌娴佺▼璁捐椤电淮鎶よ娴佺▼");      return;    }    const name = form.flowName.trim();    if (!name) {      msgError("娴佺▼鍚嶇О涓嶈兘涓虹┖");      return;    }    if (form.flowCron.trim() && !validCron(form.flowCron.trim())) {      msgError("cron 琛ㄨ揪寮忎笉鍚堟硶");      return;    }    try {      await updateFlow({        collectFlowId: form.flowId,        collectFlowName: name,        collectFlowCategoryId: form.flowCategoryId,        collectFlowCode: form.flowCode,        collectFlowCron: form.flowCron.trim(),        collectFlowConcurrency: form.flowConcurrency,        collectFlowThreadCount: form.flowThreadCount,        collectFlowRemark: form.flowRemark.trim(),        dsl,      });      msgSuccess("娴佺▼璋冨害宸叉洿鏂?);      formVisible.value = false;      reloadJobs();      await loadExecutors();    } catch (error) {      msgError(errText(error));    }    return;  }  // 澶氶€夐潰鏉垮洖鍐欙細鎵嬪姩鎷︽埅涓庝笅闈㈢殑 payload 閮借 form.alarmEmail锛屽厛鎶婃爣绛惧垪琛ㄦ眹杩涘幓  // 淇濊瘉鈥滄湭淇濆瓨灏辩偣纭畾鈥濇椂璇诲埌鐨勫缁堟槸闈㈡澘閲屾渶鏂扮殑鏍囩闆嗗悎  form.alarmEmail = alarmEmails.value.join(",");  const isScriptTask = isScriptForm.value;  let jobKey = String(form.jobKey ?? "").trim();  if (isScriptTask && formMode.value !== "edit") {    jobKey = "";  }  // 娴佺▼璋冨害璧?ReForm锛屽繀濉氦缁?el-form 瑙勫垯锛涗笅闈㈢殑鍗＄墖琛ㄥ崟鏄墜鍐欑殑锛岃鍒欐寕涓嶄笂锛?  // 鎵€浠ュ厛娓呯┖涓婁竴娆＄殑瀛楁閿欒锛屽啀鎶婃墜鍐欒〃鍗曠殑蹇呭～涓€娆℃€х畻榻愶紙涓嶈閬囬敊灏?return锛?  // 鍚﹀垯鐢ㄦ埛鏀瑰畬绗竴澶勬墠鍙戠幇绗簩澶勪篃绌虹潃锛夈€?  clearFieldErrors();  if ((await formRef.value?.validate()) === false) {    return;  }  // 浠诲姟鍚嶇О涓ょ妯″紡閮藉繀濉紙鍒楄〃涓庝綔涓氭棩蹇楁寜瀹冨睍绀猴級  const jobName = String(form.jobName ?? "").trim();  if (!jobName) {    formErrors.jobName = "浠诲姟鍚嶇О涓嶈兘涓虹┖";  }  if (isScriptTask) {    // 鑴氭湰浠诲姟涓嶉渶瑕佺敤鎴峰～浠诲姟閿細缂栬緫淇濇寔鍘熸爣璇嗭紱鏂板缓鐣欑┖锛岀敱鍚庣鐢?IdUtils 鐢熸垚鍏ㄥ眬鍞竴鏍囪瘑    jobKey = formMode.value === "edit" && String(form.originJobKey ?? "").trim()      ? String(form.originJobKey).trim()      : "";  } else if (!jobKey) {    formErrors.jobKey = "璇蜂粠宸叉敞鍐屼换鍔′腑閫夋嫨涓€涓墽琛屽璞?;  }  const isDispatchCreate = formMode.value === "create" && taskType.value === "DISPATCH"; if (isDispatchCreate && isScriptTask) formErrors.glueSource = "派发任务只支持对象处理器，请切回对象或改选调度任务"; if (!isDispatchCreate && form.scheduleType === "CRON" && String(form.scheduleTime ?? "").trim() && !validCron(String(form.scheduleTime).trim())) {    formErrors.scheduleTime = "cron 琛ㄨ揪寮忎笉鍚堟硶锛岃妫€鏌ユ牸寮忥紙6 娈碉紝渚嬪 0 0/30 * * * ?锛?;  } else if (!isDispatchCreate && form.scheduleType !== "NONE" && !String(form.scheduleTime ?? "").trim()) {    // 鎻愮ず瑕佸悓鏃惰娓呫€屽摢涓瓧娈点€嶅拰銆屽彟涓€鏉¤矾鎬庝箞璧般€嶏細榛樿璋冨害绫诲瀷灏辨槸 CRON锛?    // 涓嶅啓娓呭瓧娈靛悕鍜屾浛浠ｉ€夐」鏃讹紝鐢ㄦ埛鍙湅鍒颁竴鍙ャ€屽繀椤荤粰璋冨害閰嶇疆銆嶄細涓嶇煡閬撲粠鍝敼璧枫€?    formErrors.scheduleTime = `璋冨害绫诲瀷閫変簡銆?{SCHEDULE_NAME[form.scheduleType] ?? form.scheduleType}銆嶏紝`      + `璇峰～鍐欙細${SCHEDULE_TIME_HINT[form.scheduleType] ?? "璋冨害閰嶇疆"}锛涗笉闇€瑕佽嚜鍔ㄨ皟搴﹁鎶婅皟搴︾被鍨嬫敼鎴愩€屼笉鑷姩璋冨害銆峘;  }  if (!isDispatchCreate && ["FIXED", "DELAY"].includes(form.scheduleType) && !/^[1-9]\d*$/.test(String(form.scheduleTime ?? "").trim())) {    formErrors.scheduleTime = "璋冨害闂撮殧蹇呴』鏄ぇ浜?0 鐨勬暣鏁版绉?;  }  for (const key of ["failRetry", "retryInterval", "executeTimeout"] as const) {    const value = form[key];    if (value != null && (!Number.isSafeInteger(value) || value < 0)) formErrors[key] = "璇疯緭鍏ヤ笉灏忎簬 0 鐨勬暣鏁?;  }  if (isScriptTask && !String(form.glueSource ?? "").trim()) {    formErrors.glueSource = "浠ｇ爜鐗囨浠诲姟蹇呴』濉啓姝ｆ枃";  } else if (isScriptTask && String(form.glueSource ?? "").length > GLUE_SOURCE_LIMIT) {    formErrors.glueSource = `姝ｆ枃杩囬暱锛堜笂闄?${GLUE_SOURCE_LIMIT} 瀛楃锛屼笌鍙拌处鍒?sys_job_glue_source 鍚屽锛塦;  }  if (String(form.alarmType ?? "").trim() && !String(form.alarmEmail ?? "").trim()) {    formErrors.alarmEmail = "閫夋嫨浜嗗憡璀︾被鍨嬪氨蹇呴』濉啓鍛婅鐩爣锛屽惁鍒欎换鍔″け璐ユ椂涓嶄細鍛婅";  }  // 鏈夐敊灏卞彧寮逛竴鏉°€岃繕鏈夊嚑椤瑰緟琛ャ€嶏紝閫愰」绾㈠瓧鐣欏湪瀛楁涓嬮潰锛屽苟鎶婅鍥炬粴鍒扮涓€澶?  const errorCount = Object.keys(formErrors).length;  if (errorCount > 0) {    msgError(      errorCount === 1 ? Object.values(formErrors)[0] : `杩樻湁 ${errorCount} 椤瑰繀濉湭瀹屾垚锛屽凡鍦ㄥ搴斿瓧娈典笅鏍囩孩`,      true,      FORM_MSG_DURATION,    );    scrollToFirstError();    return;  }  const originJobKey = formMode.value === "edit" ? String(form.originJobKey ?? "").trim() : "";  const payload: JobSave = {    ...form,    version: formMode.value === "edit" ? form.version : undefined,    jobKey,    originJobKey: originJobKey && originJobKey !== jobKey ? originJobKey : undefined,    jobName, ...(isDispatchCreate ? { scheduleType: "NONE", scheduleTime: "", enabled: false } : {}),    // 閲囬泦鏍堢粺涓€銆屾爣鍑嗘淳鍙戙€嶏細鐢辨湰鑺傜偣璋冨害寰幆棰嗗彇锛堣皟搴︿腑蹇冭鑹茬粡闀块摼涓嬪彂缁欏湪绾挎墽琛屽櫒锛夛紱    // 鏄惁鍦ㄨ繙绋嬭妭鐐规墽琛岀敱鎵ц鍣ㄦ嫇鎵戝喅瀹氾紝涓嶇敱鍙拌处瀛楁鍐冲畾锛屾晠鍥哄畾 LOCAL    dispatchMode: "LOCAL",    remoteExecutorAddress: "",  };  if (!isScriptTask) {    payload.glueType = GLUE_BEAN;    payload.glueSource = "";  }  // 瑕嗙洊鎶ゆ爮锛氬璞＄被鍨嬫柊寤烘椂鑻?jobKey 宸插湪鍙拌处锛屽厛鎽嗗嚭宸紓鍐嶅喅瀹氳涓嶈瑕嗙洊  if (formMode.value === "create" && !isScriptTask && jobKey) {    const existing = await loadExistingForOverwrite(jobKey);    if (existing) {      const diff = describeOverwriteDiff(existing, payload);      const ok = await confirmAction(        `浠诲姟銆?{jobKey}銆嶅凡鍦ㄥ彴璐︿腑锛屼繚瀛樹細瑕嗙洊瀹冪殑閰嶇疆锛?{diff}銆傜‘璁よ鐩栵紵`,        "璇ヤ换鍔″凡瀛樺湪",      );      if (!ok) {        return;      }      // 瑕嗙洊纭鍩轰簬鍒氳鍒扮殑杩欎竴鐗堬細鐢ㄥ畠鐨勭増鏈仛 CAS锛屾湡闂磋鍒汉鏀硅繃灏辨嫆缁濊鐩栬€屼笉鏄洊鎺夊埆浜虹殑鏀瑰姩      payload.version = existing.version ?? undefined;    }  }  try {    if (!await saveJob(payload)) throw new Error("鏈嶅姟绔湭鍙楃悊淇濆瓨锛岃鏍稿鍚庨噸璇?);    if (isDispatchCreate) { if (!await triggerJob(jobKey)) throw new Error("任务已登记，但立即派发未被受理，请在列表点立即触发重试"); msgSuccess(`派发任务已登记并投递一次：${jobKey}`); formVisible.value = false; reloadJobs(); await loadExecutors(); return; } msgSuccess(formMode.value === "create" ? `宸茬櫥璁颁换鍔?${jobKey}` : "浠诲姟宸叉洿鏂?);    // 杩炵画鏂板缓锛氫繚瀛樻垚鍔燂紙鍙槸濉〃淇℃伅鍙樹簡锛変繚鐣欏脊灞傦紝鎵撳紑涓€寮犲凡鎿﹀噣鐨勮崏绋跨户缁啓锛?    // 缂栬緫鍒欏叧绐楋紝鍒妸鏂板缓鍜岀紪杈戠殑娴佸嚭宸紓娣峰湪涓€璧枫€?    if (formMode.value === "create") {      openCreate();    } else {      formVisible.value = false;    }    reloadJobs();    await loadExecutors();  } catch (error) {    msgError(errText(error));  }}/** keep-alive 鍛戒腑鍚庢寕杞藉彧璺戜竴娆★紝閲嶈繘椤甸潰闈犳縺娲婚挬瀛愬彇鏂版暟鎹紙鎵ц鍣ㄦ竻鍗曞彲鑳借鏂版祦绋嬫敼鍐欙級 */let firstActivation = true;let pageActive = true;/** * 棣栨鎸傝浇鍙栦竴娆℃墽琛屽櫒娓呭崟銆? * * <p>鎵ц鍣ㄦ竻鍗曞師鏉ュ彧鎸傚湪 {@code onActivated} 涓婏紝浣嗗彧鏈夎 keep-alive 缂撳瓨鐨勮鍥炬墠浼氳Е鍙戝畠锛? * 绯荤粺绠＄悊瀹夸富锛坮oute.mode=remote锛変笅瀹炴祴杩涘叆璋冨害绠＄悊鍙姹備簡 {@code /v2/job/page}锛? * {@code /v2/job/executors} 浠庢湭鍙戝嚭锛屼簬鏄€屾柊寤轰换鍔?鈫?瀵硅薄銆嶇殑浠诲姟閫夋嫨鍣ㄦ案杩滄槸 * 銆屾殏鏃犲尮閰嶉€夐」銆嶏紝瀵硅薄绫诲瀷浠诲姟鏍规湰寤轰笉鍑烘潵銆傛暟鎹簮鍦?setup 鍗冲彂璧烽鍙栵紝涓嶄緷璧?keep-alive銆?/p> */// 涓変唤杈呭姪鏁版嵁鐢?useDataSource 棣栨鍙栨暟锛岄伩鍏?mounted / activated 閲嶅璇锋眰銆?onActivated(() => {  pageActive = true;  applyCreateQuery();  if (firstActivation) {    firstActivation = false;    // 鏁版嵁婧愬凡寮€濮嬮鍙栵紝杩欓噷涓嶉噸澶嶈姹傘€?    return;  }  void loadExecutors();  reloadJobs();});onDeactivated(() => {  pageActive = false;  formVisible.value = false;});/** 浠庛€岃繙绋嬭妭鐐广€嶅鐞嗗櫒鏍囩璺冲叆锛?create=1[&task=澶勭悊鍣╙ 棰勫～骞舵墦寮€鏂板缓寮瑰眰銆? * 娉ㄦ剰锛氳繖閲屼笉鑳藉紑瀹屽氨 router.replace 娓呭弬鈥斺€斿澹虫寜 route.fullPath 浣?key * 锛坘oi Main/index.vue锛夛紝娓呭弬浼氶攢姣侀噸寤烘湰缁勪欢锛屽脊灞傛椿涓嶈繃绾?290ms锛堝疄娴嬶級銆? * 娓呭弬鐢?onFormClosed 鍦ㄥ脊灞傜鍦哄悗鎵ц锛岀紦瀛樼殑闈炴縺娲诲疄渚嬩笉鍝嶅簲棰勫～銆?*/function applyCreateQuery(): void {  const create = String(route.query.create ?? "");  if (!pageActive || formVisible.value || create !== "1") {    return;  }  const task = String(route.query.task ?? "").trim();  openCreate();  if (task) {    form.jobKey = task;    form.jobName = task;    form.scheduleType = "NONE";  }}// 绛夎矾鐢辨覆鏌撳畬鎴愬啀鍝嶅簲 query锛岄伩鍏嶅皻鏈仠鐢ㄧ殑鏃х紦瀛樺疄渚嬪悓姝ユ墦寮€绗簩浠?teleport 寮瑰眰銆?watch(() => route.query, () => void nextTick(applyCreateQuery), { immediate: true });// 绛夊脊灞傜鍦虹粨鏉熷啀娓呭弬锛氬涓绘寜 fullPath 缂撳瓨椤甸潰锛岃繃鏃╂崲璺敱浼氱暀涓嬫棫瀹炰緥鐨?teleport 寮瑰眰銆?function onFormClosed(): void {  if (pageActive && String(route.query.create ?? "") === "1") {    void router.replace({ path: route.path });  }}</script><template>  <div class="collect-page job-page">    <ReErrorState v-if="jobsError" size="compact" title="璋冨害浣滀笟鍔犺浇澶辫触"      :description="`${jobsError}锛?{jobsLastLoadedAt ? '淇濈暀涓婃鎴愬姛鍒楄〃锛屾湰娆℃煡璇㈠皻鏈洿鏂? : '灏氭湭鍙栧緱浠诲姟涓庢€绘暟'}`"      :loading="jobsLoading" retry-text="閲嶈瘯" @retry="reloadJobs" />    <div      v-if="jobsLoading && !jobsError"      class="job-load-state"      :class="{ 'job-load-state--error': jobsError && !jobsLoading }"      role="status"      aria-live="polite"      :aria-busy="jobsLoading"    >      <div class="job-load-state__content">        <strong>{{ jobsLoading ? '姝ｅ湪鍔犺浇璋冨害浣滀笟' : '璋冨害浣滀笟鍔犺浇澶辫触' }}</strong>        <span v-if="jobsLastLoadedAt">          褰撳墠鍒楄〃涓庢€绘暟淇濈暀鑷?          <ReTime :value="jobsLastLoadedAt" format="YYYY-MM-DD HH:mm:ss" />          鐨勬垚鍔熺粨鏋滐紝鏈鏌ヨ灏氭湭鏇存柊銆?        </span>        <span v-else>{{ jobsLoading ? '姝ｅ湪璇诲彇浠诲姟涓庢€绘暟锛岃绋嶅€欍€? : '灏氭湭鑾峰彇浠诲姟涓庢€绘暟锛岃閲嶈瘯銆? }}</span>        <span v-if="jobsError && !jobsLoading" class="job-load-state__reason">{{ jobsError }}</span>      </div>      <ReButton v-if="jobsError" icon="Refresh" :loading="jobsLoading" :disabled="jobsLoading" @click="reloadJobs">        {{ jobsLoading ? '姝ｅ湪閲嶈瘯' : '閲嶈瘯' }}      </ReButton>    </div>    <RePanelError v-if="executorError" state="error" title="澶勭悊鍣ㄦ竻鍗曡幏鍙栧け璐?      :message="`${executorError}锛?{executorResource.data.value === null ? '灏氭湭鍙栧緱娉ㄥ唽鐘舵€? : '淇濈暀涓婃澶勭悊鍣ㄦ竻鍗曪紝褰撳墠娉ㄥ唽鐘舵€佸緟鍒锋柊'}`"      :retry-loading="executorLoading" compact @retry="retryExecutors" />    <RePanelError v-if="summaryError" state="error" title="璋冨害鑺傜偣姒傝鑾峰彇澶辫触"      :message="`${summaryError}锛涜繙绋嬩换鍔″綊灞炴殏鏈‘璁"      :retry-loading="summaryResource.loading.value" compact @retry="retrySummary" />    <div v-if="busyKey === '__batch__'" role="status" aria-live="polite" class="job-batch-result">      姝ｅ湪澶勭悊 {{ batchProgress.done }} / {{ batchProgress.total }} 椤癸紙鏈€澶氬苟鍙?3 椤癸級    </div>    <section v-if="batchResult" class="job-batch-result" aria-label="鎵归噺鎿嶄綔缁撴灉" aria-live="polite">      <strong>鎵归噺{{ batchLabels[batchResult.action] }}锛氭垚鍔?{{ batchResult.success }} 椤癸紝澶辫触 {{ batchResult.failures.length }} 椤?/strong>      <template v-if="batchResult.failures.length">        <ReButton icon="RefreshRight" :disabled="Boolean(busyKey)" @click="retryBatch">浠呴噸璇曞け璐ラ」</ReButton>        <details><summary>鏌ョ湅澶辫触鏄庣粏</summary><ul><li v-for="item in batchResult.failures" :key="item.job.jobKey">{{ item.job.jobName || item.job.jobKey }}锛歿{ item.message }}</li></ul></details>      </template>      <ReButton text :disabled="Boolean(busyKey)" @click="batchResult = null">鏀惰捣缁撴灉</ReButton>    </section>      <ReTable        ref="tableRef"        class="job-table"        table-id="collect-job"        :loader="loadJobs"        :params="query"        :columns="columns"        row-key="jobKey"        :row-class-name="jobRowClassName"        show-selection        :layout-switch="false"        @load="onJobsLoaded"        @selection-change="onSelectionChange"        v-model:page="query.page"        v-model:page-size="query.pageSize"        v-model:search-model="searchModel"        :search="SEARCH"        :auto-refresh="{ defaultOn: true, interval: 30000, paused: formVisible || Boolean(busyKey) || saving }"        :config="{ pagination: { hideWhenEmpty: jobsLastLoadedAt === null } }"        :page-sizes="[10, 20, 50, 100]"        :empty-text="jobsEmptyState.description"        @search="query.page !== 1 && tableRef?.goto(1)"        @search-reset="tableRef?.goto(1)"      >        <template #toolbar>          <ReSegmented :model-value="quickStatus" :options="[{ label: '鍏ㄩ儴', value: 'all' }, { label: '鍚敤', value: 'enabled' }, { label: '鍋滅敤', value: 'disabled' }]" aria-label="浠诲姟鐘舵€佸揩鎹风瓫閫? @update:model-value="selectQuickStatus" />          <ReButton            icon="Download"            layout="square"            :loading="exporting"            :disabled="!jobsTotal || exporting"            tip="瀵煎嚭褰撳墠绛涢€夌殑鍏ㄩ儴璋冨害鍙拌处涓?CSV锛堟渶澶?5000 鏉★級"            @click="exportJobs"/>          <ReButton text type="primary" icon="Plus" @click="openCreate">鏂板缓浠诲姟</ReButton>          <template v-if="selectedCount">            <span class="job-toolbar-selected">宸查€?{{ selectedCount }} 椤?/span>            <ReButton text type="success" icon="CircleCheck" :disabled="Boolean(busyKey)" @click="batchToggle(true)">鎵归噺鍚敤</ReButton>            <ReButton text type="warning" icon="CircleClose" :disabled="Boolean(busyKey)" @click="batchToggle(false)">鎵归噺鍋滅敤</ReButton>            <ReButton text type="danger" icon="Delete" :disabled="Boolean(busyKey)" @click="batchRemove">鎵归噺鍒犻櫎</ReButton>            <ReButton text icon="RefreshLeft" :disabled="Boolean(busyKey)" @click="clearSelection">娓呯┖閫夋嫨</ReButton>          </template>          <span v-if="remoteIdleHere > 0" class="job-toolbar-hint">            {{ remoteIdleHere }} 涓繙绋嬩换鍔＄敱璋冨害涓績涓嬪彂锛屾湰鏈轰笉棰嗗彇          </span>        </template>        <!--          鍙搷浣滅┖鎬侊細榛樿鐨?el-empty 鍙兘鐪嬩笉鑳藉仛銆?          鍏堝尯鍒嗗姞杞姐€佸け璐ュ拰鎴愬姛锛屽啀鍖哄垎绛涢€変负绌轰笌鍙拌处涓虹┖锛涘彧鏈夋垚鍔熻鍙栦负绌烘椂          鎵嶇粰鏂板缓寮曞銆俥mpty-text 涓庢彃妲藉叡鐢ㄦ枃妗堬紝閬垮厤涓嶅悓琛ㄦ牸寮曟搸鏄剧ず涓嶅悓缁撹銆?          鏈〉鐨?page-empty 鏍峰紡鍦ㄤ笅鏂?scoped 閲岃嚜甯︿竴浠斤紝鍘熷洜瑙侀偅娈垫敞閲娿€?        -->        <template #empty>          <div class="page-empty">            <span class="page-empty__icon" aria-hidden="true"><ReIcon :name="jobsEmptyState.icon" :size="22" /></span>            <span class="page-empty__title">{{ jobsEmptyState.title }}</span>            <span class="page-empty__desc">{{ jobsEmptyState.description }}</span>            <span v-if="!jobsLoading" class="page-empty__actions">              <ReButton v-if="!jobsError && !filteredEmpty" type="primary" icon="Plus" @click="openCreate">鏂板缓浠诲姟</ReButton>              <ReButton icon="Refresh" @click="reloadJobs">{{ jobsError ? '閲嶈瘯' : '鍒锋柊' }}</ReButton>            </span>          </div>        </template>        <template #name="{ row }">        <div class="flex justify">          <span>{{ row.jobName || row.jobKey }}</span>          <ReTag v-if="isFlowRow(row as unknown as JobRuntime)" class="collect-tag-inline"  type="primary" effect="plain">            閲囬泦娴佺▼          </ReTag>          <ReTag            v-else-if="kindOfGlueType((row as unknown as JobRuntime).glueType) === 'fragment'"            class="collect-tag-inline"            type="warning"            effect="plain"          >            {{ glueKindLabel(row as unknown as JobRuntime) }}          </ReTag>          <ReTag            v-else-if="isScriptJob(row as unknown as JobRuntime)"            class="collect-tag-inline"            type="success"            effect="plain"          >            {{ glueKindLabel(row as unknown as JobRuntime) }}          </ReTag>          <ReTag            v-else-if="row.group"            class="collect-tag-inline"            :type="row.group === COLLECT_FLOW_GROUP ? 'primary' : 'info'"            effect="plain"          >            {{ groupLabelOf(row as unknown as JobRuntime) }}          </ReTag>        </div>      </template>      <template #schedule="{ row }">        <!-- CRON 琛岀敤 ReCron 鏂囨湰妯″紡锛氳〃杈惧紡 + 浜鸿瘽涓庢牎楠屽紩鎿庡悓婧愶紙琛ㄦ牸閲屽啓姝绘弿杩板繀鐒舵紓绉伙級锛?            鍥哄畾闂撮殧绛夐潪 CRON 绫诲瀷涓庛€屼笉鑷姩璋冨害銆嶄繚鎸佺函鏂囨湰 -->        <ReCron          v-if="canPreviewFireTimes(row as unknown as JobRuntime)"          :model-value="row.scheduleTime"          mode="text"        />        <span v-else class="collect-cell-mono collect-cell-ellipsis">{{ scheduleText(row as unknown as JobRuntime) }}</span>      </template>      <template #executor="{ row }">        <span class="collect-cell-mono">{{ row.jobKey }}</span>        <ReTag          v-if="executorMissing(row as unknown as JobRuntime)"          class="collect-tag-inline"          dot          type="danger"          effect="plain"        >          鏈敞鍐?        </ReTag>        <ReTag          v-if="row.dispatchMode === 'REMOTE'"          class="collect-tag-inline"                    type="warning"          effect="plain"          :title="remoteTagTip"        >          杩滅▼        </ReTag>      </template>      <template #status="{ row }">        <ReSegmented          :model-value="row.enabled === true"          :options="statusOptions"          :disabled="Boolean(busyKey) || saving"          aria-label="鍚敤鑷姩璋冨害"          @update:model-value="toggle(row as unknown as JobRuntime, $event === true)"        />      </template>      <!-- 鍊掕鏃舵斁鍦ㄨ鍐呯粍浠堕噷鑷繁璺筹細鐖剁粍浠朵笉鎸佹湁銆屽綋鍓嶆椂鍒汇€嶏紝鏁村紶琛ㄤ笉浼氭瘡绉掗噸娓叉煋涓€閬?-->      <template #next="{ row }">        <span          v-if="remoteIdleFor(row as unknown as JobRuntime)"          class="collect-hint collect-hint--muted"          :title="`鏈妭鐐逛笉棰嗗彇杩滅▼浠诲姟锛涜繖琛岀殑涓嬫瑙﹀彂 ${fmtMs(row.nextFireTime)} 鍙湪璋冨害涓績鑺傜偣涓婄敓鏁坄"        >          闈炴湰鏈烘墽琛?        </span>        <FireCountdown v-else :at="row.enabled ? row.nextFireTime : null" />      </template>      <!--        瑙﹀彂杞ㄨ抗锛氬彧瀵?cron 浠诲姟绠楋紙鍥哄畾闂撮殧鐨勪笅涓€娆″彇鍐充簬涓婁竴鎷嶇殑瀹為檯瀹屾垚鏃跺埢锛屼簨鍏堟帹涓嶅嚭鏉ワ級銆?        鍋滅敤琛屾寜绌虹櫧澶勭悊鈥斺€斿仠鐢ㄧ殑浠诲姟涓嶄細鏈変笅涓€鎷嶏紝鐢讳竴鏉¤建杩圭瓑浜庢壙璇哄畠杩樹細璺戙€?      -->      <template #trail="{ row }">        <FireTrail          v-if="row.enabled === true && canPreviewFireTimes(row as unknown as JobRuntime)"          :cron="String(row.scheduleTime ?? '')"          :last-fire-time="row.lastFireTime"        />        <span v-else class="collect-hint collect-hint--muted">鈥?/span>      </template>      <template #last="{ row }">        <span class="collect-num">          <ReTime :value="row.lastFireTime" format="YYYY-MM-DD HH:mm:ss" placeholder="鈥? />        </span>      </template>      <template #author="{ row }">{{ row.author || "鈥? }}</template>      <template #action="{ row }">        <ReButton          layout="square"          size="small"          icon="View"          tip="鏌ョ湅浠诲姟璇︽儏"          aria-label="鏌ョ湅浠诲姟璇︽儏"          @click="detailRef?.open(row as unknown as JobRuntime)"        />        <ReButton          layout="square"          size="small"          icon="VideoPlay"          type="primary"          aria-label="绔嬪嵆瑙﹀彂浠诲姟"          :disabled="Boolean(busyKey) || row.enabled !== true"          :tip="            row.enabled === true              ? isFlowRow(row as unknown as JobRuntime) ? '绔嬪嵆杩愯' : '绔嬪嵆瑙﹀彂'              : '浠诲姟宸插仠鐢紝瑙﹀彂涓嶄細琚淳鍙戯紝璇峰厛鍚敤璋冨害'          "          @click="runNow(row as unknown as JobRuntime)"        />        <ReButton          layout="square"          size="small"          icon="Edit"          aria-label="缂栬緫浠诲姟"          :disabled="Boolean(busyKey)"          :tip="isFlowRow(row as unknown as JobRuntime) ? '缂栬緫娴佺▼璋冨害' : '缂栬緫浠诲姟'"          @click="openEdit(row as unknown as JobRuntime)"        />        <ReButton          layout="square"          size="small"          icon="Tickets"          tip="浣滀笟鏃ュ織"          aria-label="浣滀笟鏃ュ織"          :disabled="Boolean(busyKey)"          @click="openLogs(row as unknown as JobRuntime)"        />        <!--          浣庨/鍗遍櫓鍔ㄤ綔鏀惰繘銆屾洿澶氥€嶏細鎿嶄綔鍒楀钩閾?6 涓柟褰㈡寜閽椂锛屾寜閽棿璺?38px 绱Н鍒?          228px锛屽涓€鐐圭殑鍒椾篃鏀句笉涓嬶紝鍒犻櫎鎸夐挳浼氳鎸ゅ埌绗簩琛屻€傜暀 4 涓父鐢ㄥ姩浣滃湪澶栵紝          澶嶅埗/鍚庣画鎵ц鏃堕棿/鍒犻櫎鎸夐鐜囦笌椋庨櫓闄嶇骇鍒颁笅鎷夐噷銆?        -->        <ReDropdown trigger="click" :disabled="Boolean(busyKey)">          <!--            瑙﹀彂鍣ㄥ繀椤绘槸**鍘熺敓 button**锛歊eButton 鐨勬牴鑺傜偣鏄?ElTooltip / 寮傛鍔犺浇鐨?            SquareLayout锛岄兘鏄粍浠惰€屼笉鏄厓绱狅紝ElDropdown 瑙ｆ瀽涓嶅埌瑙﹀彂鍏冪礌锛?            popper 浼氭寕杞藉嵈姘歌繙涓嶆樉绀猴紙鐐逛笂鍘汇€屽儚娌″弽搴斻€嶏級銆傚瑙傜敱 .job-action__more            澶嶅埗 Square.vue 鐨勬柟褰㈡寜閽牱寮忥紝涓庢梺杈逛笁涓寜閽繚鎸佷竴鑷淬€?          -->          <button            type="button"            class="job-action__more"            title="鏇村鎿嶄綔"            aria-label="鏇村鎿嶄綔"            :disabled="Boolean(busyKey)"          >            <ReIcon name="MoreFilled" />          </button>          <template #dropdown>            <ReDropdownMenu>              <ReDropdownItem :disabled="Boolean(busyKey)" @click="openLogs(row as unknown as JobRuntime)">                鏌ョ湅鏃ュ織              </ReDropdownItem>              <ReDropdownItem                v-if="canPreviewFireTimes(row as unknown as JobRuntime)"                :disabled="Boolean(busyKey)"                @click="fireTimesRef?.open(row as unknown as JobRuntime)"              >                鍚庣画 5 娆℃墽琛屾椂闂?              </ReDropdownItem>              <ReDropdownItem :disabled="Boolean(busyKey)" @click="copy(row as unknown as JobRuntime)">                {{ isFlowRow(row as unknown as JobRuntime) ? "澶嶅埗娴佺▼" : "澶嶅埗涓烘柊寤? }}              </ReDropdownItem>              <ReDropdownItem                divided                :disabled="Boolean(busyKey)"                class="job-action__danger"                @click="remove(row as unknown as JobRuntime)"              >                {{ isFlowRow(row as unknown as JobRuntime) ? "鍒犻櫎娴佺▼" : "鍒犻櫎浠诲姟" }}              </ReDropdownItem>            </ReDropdownMenu>          </template>        </ReDropdown>      </template>    </ReTable>    <ReDialog      v-model="formVisible"      :title="formMode === 'create' ? '鏂板缓璋冨害浠诲姟' : formMode === 'flow' ? '缂栬緫娴佺▼璋冨害' : `缂栬緫璋冨害浠诲姟 路 ${form.jobKey}`"      width="820px"      top="6vh"      :footer-hidden="false"      :confirm-loading="saving"      @ok="submit"      @closed="onFormClosed"    >      <ReForm        v-if="formMode === 'flow'"        ref="formRef"        :model-value="formModel"        :fields="FLOW_FIELDS"        label-position="top"        size="default"      />      <div v-else ref="taskFormRef" class="task-form">        <div v-if="formMode === 'create'" class="task-form__type-block">          <div class="task-form__type-title">任务类型<i class="task-form__req" aria-hidden="true">*</i></div>          <ReSegmented v-model="taskType" :options="TASK_TYPE_OPTIONS" aria-label="新建任务类型" />          <em class="task-form__help">{{ taskType === 'DISPATCH' ? '派发任务：保存后登记为不自动调度的台账行，并立即投递一次给已注册处理器；执行节点由调度中心长链决定。' : '调度任务：按 cron / 固定频率自动调度，可启停与立即触发。' }}</em>        </div>        <div class="task-form__type-block">          <div class="task-form__type-title">            鎵ц绫诲瀷<i class="task-form__req" aria-hidden="true">*</i>          </div>          <div class="task-form__type">            <button              type="button"              class="task-form__type-card"              :class="{ 'is-active': taskKind === 'bean' }"              :aria-pressed="taskKind === 'bean'"              @click="setTaskKind('bean')"            >              <span class="task-form__type-head">                <ReIcon name="Box" :size="16" />                <strong>瀵硅薄</strong>              </span>              <span>浣跨敤宸叉敞鍐岀殑鎵ц鍣ㄥ璞★紙Bean锛夋墽琛岋紝浠庝换鍔″垪琛ㄤ腑閫夋嫨</span>            </button>            <button              type="button"              class="task-form__type-card"              :class="{ 'is-active': taskKind === 'script' }"              :aria-pressed="taskKind === 'script'"              @click="setTaskKind('script')"            >              <span class="task-form__type-head">                <ReIcon name="Document" :size="16" />                <strong>鑴氭湰</strong>              </span>              <span>鍐欏畬鏁存枃浠讹紙瀹屾暣 Java 绫?/ 瀹屾暣 Groovy 鑴氭湰锛夛紝淇濆瓨鏃跺悗绔缂栬瘧鏍￠獙</span>            </button>            <button              type="button"              class="task-form__type-card"              :class="{ 'is-active': taskKind === 'fragment' }"              :aria-pressed="taskKind === 'fragment'"              @click="setTaskKind('fragment')"            >              <span class="task-form__type-head">                <ReIcon name="MagicStick" :size="16" />                <strong>鐗囨</strong>              </span>              <span>鍙啓 @Job 鏂规硶鐨勬柟娉曚綋锛岀被鍚嶄笌鍏ュ彛鐢卞悗绔悎鎴?/span>            </button>          </div>        </div>        <label v-if="taskKind !== 'bean'" class="task-form__engine">          <span>璇█</span>          <ReSelect            v-model="glueEngineModel"            :data="glueEngineOptions"            :loading="glueLoading"            :disabled="!glueReady || glueLoading || !glueEngines.length"            :clearable="false"            :placeholder="glueLoading ? '姝ｅ湪璇诲彇鍙敤寮曟搸' : glueError ? '寮曟搸娓呭崟鑾峰彇澶辫触锛岃閲嶈瘯' : '閫夋嫨鑴氭湰寮曟搸'"          />          <em class="task-form__help">            寮曟搸娓呭崟鏉ヨ嚜鏈繘绋嬬殑 SPI 杩愯鏃舵灇涓撅紙{{ taskKind === 'fragment' ? '鍐欐柟娉曚綋' : '鍐欏畬鏁存枃浠? }}锛?          </em>        </label>        <RePanelError v-if="taskKind !== 'bean' && glueError" state="error" title="鑴氭湰寮曟搸娓呭崟鑾峰彇澶辫触"          :message="`${glueError}锛涗唬鐮佽崏绋垮凡淇濈暀锛岃閲嶈瘯鍚庨€夋嫨瀹為檯瀹夎鐨勫紩鎿巂"          :retry-loading="glueLoading" compact @retry="loadGlueEngines" />        <p v-if="taskKind !== 'bean' && glueReady && !glueEngines.length" class="task-form__help">          褰撳墠鍚庣娌℃湁宸插畨瑁呯殑鑴氭湰寮曟搸銆?          <ReButton text size="small" :loading="glueLoading" @click="loadGlueEngines">閲嶆柊璇诲彇</ReButton>        </p>        <RePanelError v-if="executorError" state="error" title="澶勭悊鍣ㄦ竻鍗曡幏鍙栧け璐?          :message="`${executorError}锛涘凡濉啓鐨勪换鍔″拰鍥炶皟淇濇寔涓嶅彉`" :retry-loading="executorLoading" compact @retry="retryExecutors" />        <section class="task-form__section">          <h3>鍩烘湰淇℃伅</h3>          <div class="task-form__grid">            <label              v-if="!isScriptForm"              class="task-form__field"              data-field="jobKey"              :class="{ 'is-error': formErrors.jobKey }"            >              <span>閫夋嫨浠诲姟<i class="task-form__req" aria-hidden="true">*</i></span>              <ReSelect                v-model="form.jobKey"                :data="executorCardOptions"                :loading="executorLoading"                :disabled="!executorReady || executorLoading"                layout="card"                size="mini"                filterable                :clearable="false"                :placeholder="executorLoading ? '姝ｅ湪璇诲彇宸叉敞鍐屼换鍔? : executorError ? '澶勭悊鍣ㄦ竻鍗曡幏鍙栧け璐ワ紝璇烽噸璇? : '浠庡凡娉ㄥ唽浠诲姟閲岄€夋嫨'"              />              <em v-if="formErrors.jobKey" class="task-form__error">{{ formErrors.jobKey }}</em>              <em v-else class="task-form__help">銆擛Job銆?銆旀敞鍏ャ€曚负鏈妭鐐瑰鐞嗗櫒锛屻€旀墽琛屽櫒銆曚负鍦ㄧ嚎鎵ц鍣ㄤ笂鎶ョ殑杩滅澶勭悊鍣?/em>            </label>            <!-- 浠诲姟鏍囪瘑鏂板缓涓庣紪杈戦兘鍗犲悓涓€鏍忥細鏂板缓鏃剁暀绌虹敱鍚庣鐢熸垚锛岀紪杈戞椂鍙鍥炴樉锛?                 涓ゅ甯冨眬涓€鑷达紝涓嶅繀鍥犱负澶氫竴涓瓧娈靛氨璁╀袱寮犺〃鍗曢暱寰椾笉涓€鏍?-->            <label v-else class="task-form__field">              <span>浠诲姟鏍囪瘑</span>              <ReInput                :model-value="formMode === 'create' ? '' : form.jobKey"                disabled                :placeholder="formMode === 'create' ? '淇濆瓨鏃剁敱绯荤粺鐢熸垚' : ''"              />              <em class="task-form__help">                {{ formMode === "create"                  ? "鏍囪瘑鐢辩郴缁熷湪淇濆瓨鏃剁敓鎴愶紱鏂板缓涓庣紪杈戠湅鍒扮殑鏄悓涓€鏍?                  : "浠ｇ爜鐗囨浠诲姟鏍囪瘑鐢辩郴缁熺敓鎴愶紝鍒涘缓鍚庝繚鎸佷笉鍙? }}              </em>            </label>            <label              class="task-form__field"              data-field="jobName"              :class="{ 'is-error': formErrors.jobName }"            >              <span>浠诲姟鍚嶇О<i class="task-form__req" aria-hidden="true">*</i></span>              <ReInput v-model="form.jobName" maxlength="64" placeholder="璇疯緭鍏ヤ换鍔″悕绉? />              <em v-if="formErrors.jobName" class="task-form__error">{{ formErrors.jobName }}</em>              <em v-else-if="isScriptForm" class="task-form__help">鍒楄〃涓庝綔涓氭棩蹇楃殑灞曠ず鍚嶏紱浠诲姟鏍囪瘑鐢辩郴缁熻嚜鍔ㄧ敓鎴?/em>            </label>            <label class="task-form__field">              <span>鍒嗙粍</span>              <ReInput v-model="form.group" maxlength="32" :placeholder="summary?.group ? `鐣欑┖鎸夋湰璋冨害涓績鍒嗙粍锛?{summary.group}锛夌櫥璁癭 : '鐣欑┖鐢卞悗绔寜璋冨害涓績鍒嗙粍鐧昏'" />              <em class="task-form__help">                鍙湁涓庤皟搴︿腑蹇冨悓鍒嗙粍鐨勪换鍔℃墠浼氳鑷姩娲惧彂锛涚暀绌轰細鑷姩钀藉埌鏈腑蹇冨垎缁勶紝                濉垚鍏跺畠鍒嗙粍鍒欏彧鐧昏鍙拌处銆佷笉浼氳嚜鍔ㄨ繍琛岋紙鎵嬪姩瑙﹀彂浠嶅彲鐢級銆?              </em>            </label>            <label class="task-form__field">              <span>璐熻矗浜?/span>              <ReInput v-model="form.author" maxlength="32" placeholder="渚夸簬鎸変汉杩囨护" />            </label>            <label class="task-form__field">              <span>閿欒繃绛栫暐</span>              <ReSelect v-model="form.misfireStrategy" :data="MISFIRE_OPTIONS" />              <em class="task-form__help">閿欒繃瑙﹀彂鏃跺埢鏃讹細琛ヨ窇涓€娆★紝鎴栫洿鎺ヨ烦杩?/em>            </label>          </div>        </section>        <section          v-if="isScriptForm"          class="task-form__section"          data-field="glueSource"          :class="{ 'is-error': formErrors.glueSource }"        >          <h3>{{ glueSourceTitle }}<i class="task-form__req" aria-hidden="true">*</i></h3>          <ScriptSourceField            v-model="form.glueSource"            :lang="glueLang"            :mode="taskKind === 'fragment' ? 'fragment' : 'file'"            :placeholder="glueSourcePlaceholder"            :description="glueSourceDesc"          />          <em v-if="formErrors.glueSource" class="task-form__error">{{ formErrors.glueSource }}</em>        </section>        <section class="task-form__section">          <h3>璋冨害閰嶇疆</h3>          <div class="task-form__grid task-form__grid--schedule">            <label class="task-form__field">              <span>璋冨害绫诲瀷<i class="task-form__req" aria-hidden="true">*</i></span>              <ReSelect v-model="form.scheduleType" :data="SCHEDULE_OPTIONS" />            </label>            <div class="task-form__switch-field">              <span>鐧昏鍚庡惎鐢?/span>              <ReSegmented v-model="form.enabled" :options="statusOptions" aria-label="鑷姩璋冨害鐘舵€? />              <em class="task-form__help">鍏抽棴琛ㄧず鍙櫥璁板彴璐︼紝涓嶈繘鍏ヨ嚜鍔ㄨ皟搴?/em>            </div>            <label              v-if="form.scheduleType === 'CRON'"              data-field="scheduleTime"              class="task-form__field task-form__field--wide"              :class="{ 'is-error': formErrors.scheduleTime }"            >              <span>cron 琛ㄨ揪寮?i class="task-form__req" aria-hidden="true">*</i></span>              <ReCron                v-model="form.scheduleTime"                :preview-count="5"                placeholder="6 娈佃〃杈惧紡锛屼緥濡?0 0/30 * * * ?"                @change="onCronChange"              />              <em v-if="formErrors.scheduleTime" class="task-form__error">{{ formErrors.scheduleTime }}</em>              <em v-else class="task-form__help">淇濆瓨鍓嶄細鎸?6 娈佃鍒欐牎楠岋紝涔熷彲鍦ㄣ€屾棩鍘嗐€嶆ā寮忛噷鎸夊ぉ鐐归€?/em>            </label>            <label              v-else-if="form.scheduleType !== 'NONE'"              data-field="scheduleTime"              class="task-form__field task-form__field--wide"              :class="{ 'is-error': formErrors.scheduleTime }"            >              <span>璋冨害閰嶇疆<i class="task-form__req" aria-hidden="true">*</i></span>              <ReInput v-model="form.scheduleTime" placeholder="姣鏁帮紝渚嬪 60000" />              <em v-if="formErrors.scheduleTime" class="task-form__error">{{ formErrors.scheduleTime }}</em>              <em v-else class="task-form__help">鍥哄畾棰戠巼 / 鍥哄畾寤惰繜濉绉掗棿闅?/em>            </label>            <label class="task-form__field task-form__field--wide">              <span>鎵ц鍙傛暟</span>              <ReInput v-model="form.executeParam" type="textarea" :rows="2" placeholder="鍙€夛紝鎵ц鍣ㄦ帴鏀剁殑鍘熷鍙傛暟锛屽彲鐩存帴绮樿创 JSON" />            </label>          </div>        </section>        <section class="task-form__section">          <h3>绛栫暐涓庡憡璀?/h3>          <div class="task-form__grid">            <label class="task-form__field">              <span>澶辫触閲嶈瘯</span>              <ReInputNumber v-model="form.failRetry" :min="0" :max="5" controls-position="right" />              <em v-if="formErrors.failRetry" class="task-form__error">{{ formErrors.failRetry }}</em>            </label>            <label class="task-form__field">              <span>閲嶈瘯闂撮殧锛堢锛?/span>              <ReInputNumber                v-model="form.retryInterval"                :min="0"                :max="3600"                controls-position="right"                :disabled="Number(form.failRetry ?? 0) <= 0"              />              <em v-if="formErrors.retryInterval" class="task-form__error">{{ formErrors.retryInterval }}</em>              <em class="task-form__help">0 涓虹珛鍗抽噸璇曪紱闇€鍏堣缃け璐ラ噸璇曟鏁?/em>            </label>            <label class="task-form__field">              <span>閲嶈瘯鍥炶皟</span>              <ReSelect                v-model="form.retryCallbackBean"                :data="executorOptions"                :loading="executorLoading"                :disabled="!executorReady || executorLoading"                filterable                clearable                placeholder="姣忔閲嶈瘯鍓嶈皟鐢ㄧ殑澶勭悊鍣紝鐣欑┖涓嶅洖璋?              />              <em class="task-form__help">澶勭悊鍣ㄥ悕锛屾湭娉ㄥ唽鍙璀﹀憡锛屼笉褰卞搷閲嶈瘯</em>            </label>            <label class="task-form__field">              <span>寮傚父鍥炶皟</span>              <ReSelect                v-model="form.exceptionCallbackBean"                :data="executorOptions"                :loading="executorLoading"                :disabled="!executorReady || executorLoading"                filterable                clearable                placeholder="鏈€缁堝け璐ユ椂璋冪敤鐨勫鐞嗗櫒锛岀暀绌轰笉鍥炶皟"              />            </label>            <label class="task-form__field">              <span>鎵ц瓒呮椂锛堢锛?/span>              <ReInputNumber v-model="form.executeTimeout" :min="0" :max="3600" controls-position="right" />              <em v-if="formErrors.executeTimeout" class="task-form__error">{{ formErrors.executeTimeout }}</em>              <em class="task-form__help">0 涓轰笉闄?/em>            </label>            <label class="task-form__field">              <span>鍛婅绫诲瀷</span>              <ReSelect v-model="form.alarmType" :data="ALARM_TYPE_OPTIONS" />              <em class="task-form__help">瀹夸富鎸夌被鍨嬭矾鐢卞埌瀵瑰簲瀹炵幇锛屾湭鎺ュ叆鍙啓杩愯鏃ュ織</em>            </label>            <label              class="task-form__field task-form__field--wide"              data-field="alarmEmail"              :class="{ 'is-error': formErrors.alarmEmail }"            >              <span>                鍛婅鐩爣<i v-if="form.alarmType" class="task-form__req" aria-hidden="true">*</i>              </span>              <ReSelect                v-model="alarmEmails"                multiple                filterable                allow-create                clearable                collapse-tags                :disabled="!form.alarmType"                :placeholder="form.alarmType === 'WEBHOOK'                  ? 'http(s):// 鍥炶皟鍦板潃锛屾帴鏀?JSON POST'                  : '澶辫触鏃堕€氱煡鐨勯偖绠憋紝澶氫釜鐢ㄩ€楀彿鍒嗛殧'"                style="width: 100%"              />              <em v-if="formErrors.alarmEmail" class="task-form__error">{{ formErrors.alarmEmail }}</em>              <em v-else-if="form.alarmType" class="task-form__help">                閫変簡鍛婅绫诲瀷灏卞繀椤荤粰鐩爣锛屽惁鍒欎换鍔″け璐ユ椂鏃犳帴鏀舵柟锛屽彧浼氬湪杩愯鏃ュ織閲岀暀涓€琛岃褰?              </em>            </label>            <label class="task-form__field task-form__field--wide">              <span>璇存槑</span>              <ReInput v-model="form.desc" type="textarea" :rows="4" maxlength="200" placeholder="浠诲姟鐢ㄩ€? />            </label>          </div>        </section>      </div>    </ReDialog>    <JobDetailDialog      ref="detailRef"      @edit="openEdit"      @trigger="runNow"      @logs="openLogs"    />    <JobFireTimesDialog ref="fireTimesRef" />  </div></template><style scoped>/* * 鏍硅妭鐐规寕 collect-page 涓庡叾浣?11 涓鍥惧榻愶紝鎷垮叡浜殑 flex 鍒楀竷灞€涓庨棿璺濄€? * * 杩欓噷瀵?ReTable 鍋氫簡涓夊椤靛唴璋冩暣锛岄兘鏄€屾湰椤靛氨璇ヨ繖鏍枫€嶏紝涓嶅姩缁勪欢榛樿鍊硷細 *  1) 鍏虫帀甯冨眬鍒囨崲鍣紙瑙佹ā鏉?:layout-switch="false"锛夛細璋冨害鍙拌处鍙浠ヨ〃鏍煎憟鐜帮紝 *     缁勪欢榛樿寮€鐫€涓?monitor 搴旂敤鐨?e2e 鏄庣‘鏂█銆岄粯璁ゅ彲瑙併€嶏紝 *     鎵€浠ュ彧鑳芥寜椤靛叧闂紝涓嶈兘缈荤粍浠堕粯璁ゅ€笺€? *  2) 鍘绘帀澶栧眰鍗＄墖鑳屾櫙锛氬彴璐︾洿鎺ラ摵鍦ㄩ〉闈㈠簳涓婏紝涓嶅啀濂椾竴灞傜櫧鍗°€? *     --rt-bg 鍚屾椂琚敤鏉ョ敾琛屽簳鑹诧紙--el-table-tr-bg-color锛夛紝涓嶈兘鏀瑰畠锛? *     鍙妸澶栧眰 .re-table 鑷韩鐨?background 缃€忔槑銆? *  3) 琛ュ洖婊氬姩鏉★細ReTable 鍙湪璋冪敤鏂逛紶 layout-table 楂樺害鏃惰〃浣撴墠鍐呮粴锛? *     鏈〉娌′紶锛岃€?.job-table 鍘熷厛鏄?flex:1+min-height:0 鈥斺€?琛ㄦ牸琚帇鍒板鍣ㄩ珮搴︺€? *     鍐呭婧㈠嚭涓旈〉闈?overflow:visible锛岀瓑浜庢病鏈夋粴鍔ㄦ潯銆? *     鏀逛负鎸夊唴瀹硅嚜鐒堕珮搴﹀睍寮€ + 椤甸潰绾靛悜婊氬姩锛岃涓烘渶鍙鏈熴€? */.job-page {  width: 100%;  overflow-y: auto;}.job-batch-result {  display: flex;  flex-wrap: wrap;  align-items: center;  gap: 8px;  color: var(--text-primary);}.job-batch-result details { flex-basis: 100%; }.job-batch-result summary { cursor: pointer; }.job-table {  width: 100%;  /* 涓嶅啀鍚冩帀鍓╀綑楂樺害锛氳琛ㄦ牸鎸夊唴瀹规拺寮€锛岀敱 .job-page 婊氬姩 */  flex: 0 0 auto;  min-height: 0;}/* * 鍘昏儗鏅甯︾鍏堥€夋嫨鍣細ReTable 鑷韩鐨?`.re-table[data-v-child]` 涓庢湰鏂囦欢鐨? * `.job-table[data-v-parent]` 鐗瑰紓鎬х浉鍚岋紙0,2,0锛夛紝瀛愮粍浠舵牱寮忓湪鏂囨。閲岄潬鍚庯紝 * 鍚岀壒寮傛€т笅浼氱洊鎺夋湰鏂囦欢銆傚姞 `.job-page` 鍓嶇紑鎻愬埌 0,4,0 鎵嶇ǔ銆? */.job-page .job-table {  background: transparent;}.job-load-state {  display: flex;  align-items: center;  flex-wrap: wrap;  flex: 0 0 auto;  gap: 12px;  color: var(--text-secondary);  font-size: 13px;  line-height: 1.6;}.job-load-state__content {  display: flex;  flex-direction: column;  flex: 1 1 240px;  min-width: 0;  gap: 2px;  overflow-wrap: anywhere;}.job-load-state__content strong {  color: var(--text-primary);  font-size: 14px;  font-weight: 600;}.job-load-state--error .job-load-state__content strong,.job-load-state__reason {  color: var(--status-error-text);}/* 鐘舵€佽搴曡壊锛歷xe 榛樿寮曟搸锛沞lement 寮曟搸鐨勫吋瀹瑰垎鏀篃涓€骞惰鐩栥€?   鍋滅敤浼樺厛浜庡け璐ワ紝閬垮厤鍏抽棴鍚庣殑琛屽悓鏃惰绾?鐏颁袱鑹插彔鑺便€?*/.job-page .job-table :deep(tr.job-row--disabled td) {  background-color: color-mix(in srgb, var(--bg-fill, var(--el-fill-color-lighter)) 78%, transparent) !important;}.job-page .job-table :deep(tr.job-row--failed td) {  background-color:    color-mix(in srgb, var(--status-error, var(--el-color-danger)) 7%, var(--bg-container)) !important;}.job-toolbar-selected,.job-toolbar-hint {  margin-left: 12px;  color: var(--el-text-color-secondary);  font-size: 13px;}.job-toolbar-hint {  color: var(--el-color-warning);}/* 銆屾洿澶氥€嶄笅鎷夐噷鐨勫垹闄ら」锛氫笌鍏朵綑椤瑰悓涓€琛岄珮锛屽彧鐢ㄦ枃瀛楄壊鍖哄垎鍗遍櫓绾э紝涓嶅仛鏁磋绾㈠簳锛堟槗涓庣鐢ㄦ€佹贩娣嗭級 */.job-action__danger {  color: var(--el-color-danger);}/*  銆屾洿澶氥€嶈Е鍙戞寜閽細澶嶅埗 ReButton Square.vue 鐨勬柟褰㈡寜閽瑙傦紙30脳30 / 鍦嗚 / 杈规鍚岃壊锛夈€?  涓嶅鐢?.rs-btn 绫荤殑鍘熷洜鏄偅濂楁牱寮忔槸 Square.vue 鐨?scoped CSS锛屽甫鑷韩浣滅敤鍩熸爣璁帮紝  鍦ㄥ埆鐨勭粍浠舵ā鏉块噷鍐欏悓鍚?class 鎷夸笉鍒般€備箣鎵€浠ヤ笉鐢?ReButton 缁勪欢锛屾槸涓轰簡璁?  el-dropdown 鎷垮埌鍘熺敓鍏冪礌鍋氳Е鍙戝櫒锛堣妯℃澘閲岀殑娉ㄩ噴锛夈€?  鍦嗚锛歋quare.vue 鍐欐鐨勬槸 10px锛宬oi 浠ょ墝閲屾病鏈?10 杩欎竴妗ｏ紝鍙栨渶杩戠殑  --el-radius-md(8px)锛涗笌鏃佽竟涓変釜鏂瑰舰鎸夐挳鏈?2px 瑙傛劅宸紝瑕佸畬鍏ㄥ榻愬緱鏀?UI 鍖呮湰韬紝鏈〉涓嶈秺鐣屾敼銆?*/.job-action__more {  display: inline-flex;  align-items: center;  justify-content: center;  margin: 0 4px;  width: 30px;  height: 30px;  padding: 0;  /* 鍘熻繖鍑犺鐢ㄧ殑鏄€寁ar(--el-border-color, 鍐欐 hex)銆嶈繖绉嶅甫 hex 鍏滃簳鐨勫啓娉曪紝     鍏滃簳鑹插凡鍘绘帀锛歬oi 涓婚蹇呭畾瀹氫箟杩欎簺鍙橀噺锛岀暀涓€浠藉啓姝昏壊鍙嶈€屽湪鎹㈣偆 / 鏆楄壊涓嬮湶鍑洪┈鑴氾紙鍏滃簳鑹叉槸浜壊鐨勶級 */  border: 1px solid var(--el-border-color);  border-radius: var(--el-radius-md, 8px);  background: var(--el-bg-color);  color: var(--el-text-color-secondary);  font-family: inherit;  font-size: 14px;  cursor: pointer;  user-select: none;  outline: none;  flex-shrink: 0;  transition: all var(--el-transition-duration, 0.2s) ease;}.job-action__more:hover:not(:disabled) {  border-color: var(--el-color-primary-light-3);  color: var(--el-color-primary);  background: var(--el-color-primary-light-9);}.job-action__more:active:not(:disabled) {  transform: scale(0.92);}.job-action__more:disabled {  opacity: 0.5;  cursor: not-allowed;}/* 閿洏鍙揪锛氬師鐢?button 榛樿鏈夌劍鐐圭幆锛屼絾杩欓噷鐢?transform 鍋氭寜鍘嬪弽棣堬紝   鐒︾偣鐜細琚?el-button 鐨勬牱寮忓帇鎺夛紝鏄惧紡琛ヤ竴鍦?koi 鐒︾偣鐜?*/.job-action__more:focus-visible {  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);}.task-form {  display: flex;  flex-direction: column;  gap: 14px;}.task-form__type-block {  display: flex;  flex-direction: column;  gap: 8px;}/* 绫诲瀷鍗＄墖鐨勭粍鏍囬锛氫笌瀛楁鏍囬鍚屾。锛屽繀濉槦鍙疯窡瀛楁鍏辩敤涓€濂楀彛寰?*/.task-form__type-title {  font-size: 12px;  line-height: 1.5;  color: var(--el-text-color-regular);}/* * 蹇呭～鏍囪锛氭墜鍐欒〃鍗曟病鏈?el-form 鐨?is-required 鏄熷彿锛岃繖閲岃嚜宸辫ˉ涓€涓紝 * 涓?ReForm Modern 甯冨眬鐨?::before 鍚岃壊鍚屽昂瀵革紝涓ゅ琛ㄥ崟鐪嬭捣鏉ヤ竴鑷淬€? */.task-form__req {  margin-left: 2px;  color: var(--el-color-danger);  font-size: 13px;  font-style: normal;  font-weight: 600;  line-height: 1;}.task-form__type {  display: grid;  /*    涓夊紶绫诲瀷鍗＄墖锛堝璞?/ 鑴氭湰 / 鐗囨锛夛細鎸夊鍣ㄥ疄闄呭搴﹁嚜閫傚簲锛屼笉鍐欐鍒楁暟銆?    鍐欐垚 repeat(3, minmax(0,1fr)) 鍦ㄧ獎寮瑰眰涓嬩細鎶婁笁寮犲崱鍚勬尋鎴?~72px銆佹枃妗堟姌鎴愮珫绾匡紱    auto-fit + minmax(200px,1fr) 鐨勮涓烘槸锛氬鍣ㄥ瀹藉氨涓€琛屼笁鍒楋紝~420px 涓ゅ垪锛屽啀绐勪竴鍒楋紝    涓嶄細鍑虹幇缁嗘潯銆傚垽鏂緷鎹槸瀹瑰櫒瀹藉害鑰岄潪瑙嗗彛瀹藉害鈥斺€斿脊灞傚疄闄呭搴﹀彈 dialog width 涓?    瑙嗗彛鍙岄噸绾︽潫锛屼袱鑰呬笉涓€瀹氬悓姝ワ紝绾?media query 浼氬垽閿欍€?  */  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));  gap: 12px;}/* 绫诲瀷鍗＄墖灏辨槸鎸夐挳鏈綋锛氱偣涓€涓嬪嵆鍒囨崲锛屼笉鍐嶅湪閲岄潰濂楀紑鍏?*/.task-form__type-card {  display: flex;  flex-direction: column;  gap: 6px;  padding: 12px 14px;  text-align: left;  border-radius: var(--el-radius-lg);  border: 1px solid var(--el-border-color-lighter);  background: var(--el-bg-color-overlay);  cursor: pointer;  /* 鍘熷啓姝?0.15s锛屾敼鐢?--el-transition-duration 涓庡叏绔欒繃娓″悓妗?*/  transition:    border-color var(--el-transition-duration, 0.2s) ease,    background-color var(--el-transition-duration, 0.2s) ease;}.task-form__type-card:hover {  border-color: color-mix(in srgb, var(--el-color-primary) 40%, var(--el-border-color-lighter));}.task-form__type-card.is-active {  border-color: var(--el-color-primary);  background: color-mix(in srgb, var(--el-color-primary) 8%, var(--el-bg-color-overlay));}.task-form__type-card strong {  color: var(--el-text-color-primary);  font-size: 14px;  font-weight: 600;  line-height: 1.4;}/* * 鍗＄墖鏍囬琛岋細鍥炬爣 + 鏂囧瓧妯帓銆? * * 鍥炬爣鍙?element-plus 閲岃涔夋渶鎺ヨ繎鐨勪笁涓紙瀵硅薄=Box锛岃剼鏈?Document锛岀墖娈?MagicStick锛? * 鍚庤€呭搴斻€岀被鍚嶄笌鏂规硶绛惧悕鐢卞悗绔悎鎴愩€嶏級锛涘昂瀵搁攣 16px 骞剁敤 currentColor锛? * 鏈€変腑鏃惰窡鏍囬鍚岀伆銆侀€変腑鍚庤窡涓昏壊涓€璧峰彉锛屼笉棰濆寮曞叆绗簩绉嶇姸鎬佽壊銆? */.task-form__type-head {  display: flex;  align-items: center;  gap: 8px;  color: var(--el-text-color-regular);}.task-form__type-card.is-active .task-form__type-head {  color: var(--el-color-primary);}.task-form__type-head strong {  font-size: 14px;  font-weight: 600;  line-height: 1.4;}.task-form__type-card.is-active strong {  color: var(--el-color-primary);}/* 璇存槑鏂囧瓧锛氭帓闄ゆ爣棰樿锛屽惁鍒欐爣棰樿浼氳褰撴垚 12px 鐨勬瑕佹枃妗?*/.task-form__type-card > span:not(.task-form__type-head) {  color: var(--el-text-color-secondary);  font-size: 12px;  line-height: 1.5;}/*  鍗曚釜瀛楁鐨勭旱鍚戦鏋讹紙鏍囬鍦ㄤ笂銆佹帶浠跺湪涓€佽鏄庡湪涓嬶級銆?  .task-form__switch-field 涓?.task-form__engine 鍚屾瀯锛屼竴骞跺湪杩欓噷缁欏熀纭€鎺掔増锛?  鍚勮嚜鍙啀琛ュ榻?闂磋窛鈥斺€旀墍浠ヤ笅闈?.task-form__switch-field 鍙啓浜嗕袱鏉″樊寮傚睘鎬с€?*/.task-form__field,.task-form__switch-field,.task-form__engine {  display: flex;  flex-direction: column;  gap: 6px;  min-width: 0;}/* 璇█閫夋嫨琛岋細涓庢櫘閫氬瓧娈靛悓鏋勶紝鍗犳弧鏁磋锛堝璞＄被鍨嬩笅鏁翠釜 label 涓嶆覆鏌擄級 */.task-form__engine > span {  font-size: 12px;  font-style: normal;  line-height: 1.5;}/* 鍥涗釜鍒嗗尯锛堝熀鏈俊鎭?/ 浠ｇ爜姝ｆ枃 / 璋冨害閰嶇疆 / 绛栫暐涓庡憡璀︼級锛氫竴涓祬搴曞崱鐗囦竴鍧?*/.task-form__section {  display: flex;  flex-direction: column;  gap: 12px;  padding: 14px 16px;  border: 1px solid var(--el-border-color-lighter);  border-radius: var(--el-radius-lg);  background: var(--el-bg-color-overlay);}.task-form__section h3 {  margin: 0;  color: var(--el-text-color-primary);  font-size: 14px;  font-weight: 600;  line-height: 1.5;}/*  瀛楁缃戞牸锛氫袱鍒楃瓑瀹斤紝minmax(0,1fr) 鍏佽鍐呴儴鎺т欢鏀剁缉鑰屼笉鎾戠牬鍒椼€?  绐勫睆濉屾垚涓€鍒楃敱鏂囦欢鏈熬鐨?@media (max-width: 640px) 璐熻矗銆?*/.task-form__grid {  display: grid;  grid-template-columns: repeat(2, minmax(0, 1fr));  gap: 12px 16px;}/* 璋冨害閰嶇疆鍖虹殑鎺т欢鏇村锛坈ron 杈撳叆妗嗐€佸弬鏁版枃鏈煙锛夛紝缁欎笁鍒?*/.task-form__grid--schedule {  grid-template-columns: repeat(3, minmax(0, 1fr));}/* 瀛楁涓嬫柟鐨勮ˉ鍏呰鏄庯細鐏板瓧灏忓瓧锛?em> 榛樿鏂滀綋瑕佹樉寮忓帇鎺?*/.task-form__help {  color: var(--el-text-color-secondary);  font-size: 12px;  font-style: normal;  line-height: 1.5;}/* 瀛楁鏍囬锛堟瘡涓?task-form__field 鐨勯涓?span锛夛細font-style: normal 鏄负浜嗗帇鎺?   宓屽 <em> 鍦ㄩ儴鍒嗕富棰樹笅鐨勬枩浣擄紝涓庝笅鏂?.task-form__error 鍚屼竴濂楀彛寰勩€?*/.task-form__field > span {  font-size: 12px;  font-style: normal;  line-height: 1.5;}/* 璋冨害閰嶇疆缂哄け鏃剁殑鍐呰仈閿欒锛氳创鍦ㄥ瓧娈典笅闈紝姣?toast 鏇存寔涔呫€佷篃鏇撮潬杩戝嚭閿欎綅缃?*/.task-form__error {  color: var(--el-color-danger);  font-size: 12px;  font-style: normal;  line-height: 1.5;}.task-form__field.is-error > span {  color: var(--el-color-danger);}.task-form__field--wide {  grid-column: 1 / -1;}.task-form :deep(.re-cron .el-input__wrapper) {  outline: none;  box-shadow: 0 0 0 1px var(--el-border-color) inset !important;}.task-form :deep(.re-cron .el-input__wrapper:focus-within) {  box-shadow: 0 0 0 1px var(--el-color-primary) inset !important;}.task-form :deep(.re-cron .el-input__inner) {  outline: none;}.task-form__switch-field {  justify-content: center;  padding-bottom: 2px;}.task-form__switch-field .el-switch {  --el-switch-on-color: var(--el-color-primary);}@media (max-width: 640px) {  .task-form__type,  .task-form__grid,  .task-form__grid--schedule {    grid-template-columns: 1fr;  }  .task-form__field--wide {    grid-column: auto;  }  .task-form__switch-field {    align-items: flex-start;  }}</style>
+<!--
+  调度工作台：调度中心的落地页，整页就一张任务列表。
+
+  运行态分页（JobRuntimeVO），关键字走 ReTable 内置搜索区输入框，状态是下拉框（含「全部状态」这一档，
+  选中即随下次查询生效），分发仍是纯图标按钮式直点（字段标签在上，含义不靠文字猜）。工具栏只有「新建任务」，
+  刷新与自动刷新都用表格自带的能力（:auto-refresh，轮询定时器由 ReTable 持有），执行器清单在进页面与每次
+  写入后自动重取，逐行的启停与操作都在「操作」列上。要看单轮派发的详情去「作业日志」页，日志清理也在那一页，
+  这里不再复制一份侧栏。
+
+  新建/编辑任务的弹层是手写的卡片式布局（模板里的 task-form 分支）：顶部三张卡片切执行类型（对象 / 脚本 / 片段），
+  脚本与片段再按 SPI 枚举出的「语言」下拉细分引擎；往下按「基本信息 / 代码正文 / 调度配置 / 策略与告警」分区，
+  字段集只在这一处维护；cron 用 ReCron 收口，毫秒间隔按调度类型显隐。新建与编辑共用同一套字段集——
+  脚本/片段行的「任务标识」两种模式都占同一栏（新建留空、由后端生成，编辑只读回显），
+  不再出现编辑比新建多一栏、两张表单长得不一样的情况。只有「编辑流程调度」另一种弹层状态
+  走 ReForm schema（FLOW_FIELDS）。
+
+  两类行的写入口不同，这里按分组分流：
+  - group=collect-flow 的行是采集流程的调度镜像，改名/改 cron/删除一律走采集流程接口
+    （流程表是唯一写入方，台账镜像由后端重新登记），启停与运行也回落到流程接口；
+  - 其余是外部作业，走调度控制台的 /v2/scheduler/** 治理接口。
+
+   「立即触发」经 JobOperator 命令通道投递一次立即派发，不改变启停状态；停用的任务不会被
+   自动派发，所以停用行的触发按钮禁用。远程分发（dispatchMode=REMOTE）的行本机不领取：本节点不是调度中心时，
+   这类行在「执行器」列打「远程」标记（带归属提示）、「下次触发」列直接写「非本机执行」，工具条上给出本机不领取的
+   条数，而不是让人对着一个永远不来的时刻等。
+
+   「下次触发」列是两行：台账里的触发时刻原样留在第一行，第二行是行内倒计时。每秒都在变的文本收在
+   行内组件（FireCountdown）里各自订阅共享心跳（utils/ticker.ts，整页只跑一个定时器、订阅者归零即停），
+   父组件不持有「当前时刻」——否则每次 tick 都会让整张 ReTable 重新 diff，行数一多就与表格自带的自动刷新
+   叠在一起。已到点但台账还没刷新时第二行写「已到点」，不显示负数、也不把人误导成任务坏了。
+
+   顶部状态条把 summary 里的节点身份一次说完：角色 / 是否 Leader / 节点标识 / 台账构成 / 未注册处理器 /
+   在线执行器，让「本机到底会不会派发」在进页面第一眼就有答案，不必逐行翻找标记。行内「详情」回显
+   /detail 的完整运行态（含脚本正文与重试/超时策略），弹层底部可直接编辑或立即触发，省去关弹层再找行；
+   「复制」按行类型分流：流程行走采集的流程复制、外部任务预填新建表单，都不改变源任务。列表开启常驻勾选，
+   工具条的批量启停/批量删除对勾选行逐个执行并逐行报错，任一失败不会中断整批。
+-->
+<script setup lang="ts">
+import { computed, nextTick, onActivated, onDeactivated, reactive, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { msgError, msgInfo, msgSuccess, msgWarning, useDataSource } from "@repo/core";
+import { CronExpression } from "@repo/utils";
+import ReButton from "@repo/ui/re-button";
+import ReCron from "@repo/ui/re-cron";
+import ReDialog from "@repo/ui/re-dialog";
+import ReForm from "@repo/ui/re-form";
+import ReInput from "@repo/ui/re-input";
+import ReInputNumber from "@repo/ui/re-input-number";
+import RePanelError from "@repo/ui/re-panel-error";
+import ReSelect from "@repo/ui/re-select";
+import ReSegmented from "@repo/ui/re-segmented";
+import ReErrorState from "@repo/ui/re-error-state";
+import ReTable from "@repo/ui/re-table";
+import { useTableExport } from "@repo/ui/re-table";
+import ReTag from "@repo/ui/re-tag";
+import ReTime from "@repo/ui/re-time";
+import type { ReOption } from "@repo/ui/re-select";
+import type { ReFormField } from "@repo/ui/re-form";
+import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";
+import {
+  deleteJob,
+  getJob,
+  getSummary,
+  listExecutors,
+  listGlueEngines,
+  pageJobs,
+  saveJob,
+  setJobStatus,
+  triggerJob,
+  dispatchOnce,
+} from "../api/jobApi";
+import { copyFlow, deleteFlow, getFlow, setFlowStatus, updateFlow } from "@pages/collect";
+import {
+  COLLECT_FLOW_GROUP,
+  type JobExecutor,
+  type JobRuntime,
+  type JobSave,
+  type JobSummary,
+} from "../types/job";
+import type { CollectFlow } from "@pages/collect";
+import FireCountdown from "../components/FireCountdown.vue";
+import FireTrail from "../components/FireTrail.vue";
+import ScriptSourceField from "../components/ScriptSourceField.vue";
+import JobDetailDialog from "../components/JobDetailDialog.vue";
+import JobFireTimesDialog from "../components/JobFireTimesDialog.vue";
+import { confirmAction, errText } from "../composables/useCollectView";
+import { fmtMs } from "../utils/time";
+import { resolveHostPath } from "../utils/hostPath";
+import ReIcon from "@repo/ui/re-icon";
+import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
+import {
+  ALARM_TYPE_OPTIONS,
+  DEFAULT_GLUE_ENGINE,
+  DISPATCH_OPTIONS,
+  FORM_MSG_DURATION,
+  GLUE_BEAN,
+  GLUE_ENGINE_LABELS,
+  GLUE_FRAGMENT_PREFIX,
+  MISFIRE_OPTIONS,
+  SCHEDULE_NAME,
+  SCHEDULE_OPTIONS,
+  SCHEDULE_TIME_HINT,
+  STATUS_OPTIONS,
+  TASK_TYPE_OPTIONS,
+} from "../constants/jobOptions";
+import {
+  canPreviewFireTimes,
+  engineOfGlueType,
+  flowIdOf,
+  glueEngineLabel,
+  glueKindLabel,
+  groupLabelOf,
+  isFlowRow,
+  isScriptJob,
+  kindOfGlueType,
+  scheduleText,
+} from "../utils/jobFormat";
+
+defineOptions({ name: "CollectJob" });
+
+const router = useRouter();
+const route = useRoute();
+
+/** 分页快照：page/pageSize 由 ReTable 同步，过滤条件走内置搜索区 */
+const query = ref({ page: 1, pageSize: 20 });
+
+/** 内置搜索区的实时草稿值，ReTable 会把它并进 loader 的 params */
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", dispatchMode: "" });
+
+const SEARCH: ReTableSearchConfig = {
+  title: "搜索任务",
+  showToggle: true,
+  showSearchBtn: true,
+  showResetBtn: true,
+  filters: [
+    { key: "keyword", label: "关键字", type: "input", placeholder: "任务名 / 处理器 / 编号 / 负责人" },
+    {
+      key: "status",
+      label: "状态",
+      type: "select",
+      placeholder: "全部状态",
+      options: STATUS_OPTIONS,
+      attrs: { clearable: false },
+    },
+    // 分发筛选：ReTable 的搜索过滤控件已不再支持 square（分段按钮），
+    // 与相邻的「状态」筛选取同一种 select 形态；DISPATCH_OPTIONS 首项即「全部分发」。
+    {
+      key: "dispatchMode",
+      label: "分发",
+      type: "select",
+      placeholder: "全部分发",
+      options: DISPATCH_OPTIONS,
+      attrs: { clearable: false },
+    },
+  ],
+};
+
+const tableRef = ref<{
+  reload: () => void;
+  goto: (page?: number) => void;
+  clearAllSelection: () => void;
+  pruneSelection: (keys: string[]) => void;
+} | null>(null);
+
+const busyKey = ref("");
+const saving = ref(false);
+const statusOptions = [{ label: "启用", value: true }, { label: "停用", value: false }];
+const quickStatus = computed(() => searchModel.value.status === 1 ? "enabled" : searchModel.value.status === 0 ? "disabled" : "all");
+function selectQuickStatus(value: string | number | boolean): void {
+  searchModel.value = { ...searchModel.value, status: value === "enabled" ? 1 : value === "disabled" ? 0 : "" };
+  tableRef.value?.goto(1);
+}
+
+/** 导出中的占位：与台账刷新互不影响，只防连点导出多份 */
+const exporting = ref(false);
+/** 最近一次成功取数的总条数（导出前置判断与提示用） */
+const jobsTotal = ref(0);
+const { exportToCsv } = useTableExport({ enabled: true });
+
+/**
+ * 导出当前筛选的调度台账为 CSV。
+ *
+ * <p>台账是「哪些任务在被调度」的清单，交接、巡检、比对时必须能带走。
+ * 列与列表同口径，但状态 / 调度 / 分发都换成可读文本；按当前筛选分页拉全，
+ * 上限与其它表格一致（纯前端导出，超过上限提示缩小范围）。</p>
+ */
+async function exportJobs(): Promise<void> {
+  if (exporting.value) {
+    return;
+  }
+  if (!jobsTotal.value) {
+    msgInfo("当前筛选下没有可导出的调度任务");
+    return;
+  }
+  const CAP = 5000;
+  if (jobsTotal.value > CAP) {
+    msgWarning(`当前筛选共 ${jobsTotal.value} 条，超过前端导出上限 ${CAP} 条，请用关键字 / 状态缩小范围`);
+    return;
+  }
+  exporting.value = true;
+  try {
+    const rows: JobRuntime[] = [];
+    const pageSize = 200;
+    for (let pageNo = 1; rows.length < jobsTotal.value; pageNo += 1) {
+      const pageResult = await pageJobs({
+        pageNum: pageNo,
+        pageSize,
+        keyword: searchModel.value.keyword as string | undefined,
+        status: (searchModel.value.status === "" ? undefined : searchModel.value.status) as number | undefined,
+        dispatchMode: (searchModel.value.dispatchMode === "" ? undefined : searchModel.value.dispatchMode) as string | undefined,
+      });
+      const batch = Array.isArray(pageResult?.data) ? pageResult.data : [];
+      rows.push(...batch);
+      if (!batch.length) {
+        break;
+      }
+    }
+    await exportToCsv(rows.map(row => ({
+      任务名: row.jobName || row.jobKey,
+      任务键: row.jobKey,
+      分组: groupLabelOf(row),
+      调度: scheduleText(row),
+      执行类型: glueKindLabel(row),
+      引擎: glueEngineLabel(engineOfGlueType(row.glueType)),
+      状态: row.enabled ? "启用" : "停用",
+      分发: row.dispatchMode === "REMOTE" ? "远程" : "本地",
+      下次触发: row.nextFireTime ? new Date(Number(row.nextFireTime)).toLocaleString("zh-CN") : "",
+      最近触发: row.lastFireTime ? new Date(Number(row.lastFireTime)).toLocaleString("zh-CN") : "",
+      负责人: row.author || "",
+      失败重试: row.failRetry ?? "",
+      超时秒: row.executeTimeout ?? "",
+    })), {
+      filename: `调度台账_${Date.now()}`,
+    });
+    msgSuccess(`已导出 ${rows.length} 条调度任务`);
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    exporting.value = false;
+  }
+}
+
+/** 取数状态与表格数据分开：失败不代表空台账，刷新失败时继续展示上次成功结果。 */
+const jobsLoading = ref(true);
+const jobsError = ref("");const jobsLastLoadedAt = ref<number | null>(null);
+let jobsLoadGeneration = 0;
+
+/** 两个自取数的弹层组件：详情自己拉 /detail，预览自己算 cron 后续时间 */
+const detailRef = ref<InstanceType<typeof JobDetailDialog> | null>(null);
+const fireTimesRef = ref<InstanceType<typeof JobFireTimesDialog> | null>(null);
+
+/** 当前勾选行（跨页，由 ReTable 常驻勾选列回传），批量启停与批量删除的输入 */
+const selectedRows = ref<JobRuntime[]>([]);
+const selectedCount = computed(() => selectedRows.value.length);
+
+/** 本节点已注册执行器清单（@Job 扫描 + 三方注入），表单选项与「未注册」标记都以此为准 */
+const executorResource = useDataSource<JobExecutor[]>(async () => {
+  const value = await listExecutors();
+  if (!Array.isArray(value)) throw new Error("处理器清单返回的数据格式异常");
+  return value;
+});
+const summaryResource = useDataSource<JobSummary>(async () => {
+  const value = await getSummary();
+  if (!value || typeof value !== "object") throw new Error("调度概览返回的数据格式异常");
+  return value;
+});
+const executors = computed(() => executorResource.data.value ?? []);
+const executorLoading = executorResource.loading;
+const executorError = computed(() => executorResource.error.value ? errText(executorResource.error.value) : "");
+const executorReady = computed(() => executorResource.data.value !== null && !executorResource.error.value);
+const summaryError = computed(() => summaryResource.error.value ? errText(summaryResource.error.value) : "");
+const registeredNames = computed(() => new Set(executors.value.map(item => item.name)));
+const executorOptions = computed<ReOption[]>(() =>
+  executors.value.map(item => ({
+    label: `[${executorSourceLabel(item.source)}] ${item.name}${item.desc ? ` · ${item.desc}` : ""}`,
+    value: item.name,
+  })),
+);
+
+/** 执行器来源标签：远端上报说明本节点没有该处理器，任务由执行器节点执行 */
+function executorSourceLabel(source: JobExecutor["source"]): string {
+  if (source === "REMOTE") {
+    return "执行器";
+  }
+  return source === "INJECTED" ? "注入" : "@Job";
+}
+
+/** 任务选择器的卡片数据：卡片模式展示来源与描述，并用 tag 明确标记「本机 / 远程」 */
+const executorCardOptions = computed<ReOption[]>(() =>
+  executors.value.map(item => {
+    const remote = item.source === "REMOTE";
+    return {
+      value: item.name,
+      label: item.name,
+      description: `${executorSourceLabel(item.source)}${item.desc ? ` · ${item.desc}` : ""}`,
+      group: remote ? "在线执行器（远程）" : "本节点",
+      tag: remote ? "远程" : "本机",
+      tagColor: remote
+        ? "var(--el-color-warning-light-8)"
+        : "var(--el-color-primary-light-8)",
+    };
+  }),
+);
+
+/** 可用脚本引擎（SPI 运行时枚举）：驱动「语言」下拉，装了新引擎自动出现 */
+const glueResource = useDataSource<string[]>(async () => {
+  const listed = await listGlueEngines();
+  if (!Array.isArray(listed)) throw new Error("脚本引擎清单返回的数据格式异常");
+  return [...new Set(listed.map(name => String(name ?? "")).filter(Boolean).map(name => name.toLowerCase()))];
+});
+const glueEngines = computed(() => glueResource.data.value ?? []);
+const glueLoading = glueResource.loading;
+const glueError = computed(() => glueResource.error.value ? errText(glueResource.error.value) : "");
+const glueReady = computed(() => glueResource.data.value !== null && !glueResource.error.value);
+/** 用户上次选过的语言：切「脚本 / 片段」时保持不变，首次默认 groovy */
+const lastGlueEngine = ref(DEFAULT_GLUE_ENGINE);
+
+/** 语言下拉选项：label 映射到 Java / Groovy，未收录的引擎名原样展示 */
+const glueEngineOptions = computed<ReOption[]>(() =>
+  glueEngines.value.map(engine => ({ label: GLUE_ENGINE_LABELS[engine] ?? engine, value: engine })),
+);
+
+/** 引擎可用性只认运行时枚举；失败时保留草稿与上次结果，不假设安装了某种语言。 */
+async function loadGlueEngines(): Promise<void> {
+  if (!glueLoading.value) await glueResource.reload();
+}
+watch(glueEngines, engines => {
+  if (engines.length && !engines.includes(lastGlueEngine.value)) lastGlueEngine.value = engines[0]!;
+});
+
+const columns = computed<ReTableColumn[]>(() => [
+  { prop: "jobName", label: "任务名", minWidth: 80, slot: "name", showOverflowTooltip: true },
+  { prop: "scheduleType", label: "调度表达式", width: 186, slot: "schedule" },
+  { prop: "taskType", label: "任务类型", width: 92, slot: "taskType", align: "center" },
+  { prop: "jobKey", label: "执行器", minWidth: 60, slot: "executor", showOverflowTooltip: true },
+  { prop: "enabled", label: "状态开关", width: 132, slot: "status", align: "center" },
+  { prop: "nextFireTime", label: "下次触发", width: 180, slot: "next" },
+  /* 触发轨迹：左过去、右未来各 N 个点，一眼看出这条 cron 是「刚跑过」还是「很久不动」。
+     与「下次触发」列分工——那一列回答「还有多久」，这一列回答「节奏长什么样」。 */
+  { prop: "fireTrail", label: "触发轨迹", width: 172, slot: "trail" },
+  { prop: "lastFireTime", label: "最近触发", width: 180, slot: "last" },
+  { prop: "author", label: "负责人", width: 74, slot: "author" },
+  /* 操作列：4 个常用方形按钮 + 1 个「更多」下拉触发器，小档按钮 28px + 间距 8px，
+     4×28 + 3×8（按钮间）+ 30（更多，含自身 8px 间距）= 182px；cell 左右各 12px padding
+     包在 180px 宽里放不下第 5 项，列宽 210 刚好容下。 */
+  { prop: "action", label: "操作", width: 210, slot: "action", fixed: "right" },
+]);
+
+
+/** 注册表里没有同名处理器 = 这一轮派发必然记处理器未注册；本机不领取的远程行与脚本任务除外 */
+function executorMissing(job: JobRuntime): boolean {
+  return executorReady.value && (job.dispatchMode !== "REMOTE" || summaryResource.data.value !== null && !summaryResource.error.value)
+    && Boolean(job.jobKey) && !isScriptJob(job)
+    && !registeredNames.value.has(job.jobKey) && !remoteIdleFor(job);
+}
+
+/** 本节点运行态：概览接口一次给全（执行器清单 + 本机不领取的远程任务数），写入后随列表一起回读 */
+const summary = summaryResource.data;
+
+async function loadExecutors(): Promise<void> {
+  await Promise.all([retryExecutors(), retrySummary()]);
+}
+async function retryExecutors(): Promise<void> {
+  if (!executorLoading.value) await executorResource.reload();
+}
+async function retrySummary(): Promise<void> {
+  if (!summaryResource.loading.value) await summaryResource.reload();
+}
+
+/** 远程行的归属：本机不是调度中心时，启用的远程任务在这里既不领取也不下发，只会静默不出日志 */
+const remoteIdleHere = computed(() => summaryError.value ? 0 : summary.value?.unclaimedRemoteJobs ?? 0);
+const remoteOwnedByMe = computed(() => summary.value?.remoteDispatchOwnedByMe === true);
+const remoteTagTip = computed(() => (!summary.value || summaryResource.error.value
+  ? "远程分发：调度节点归属暂未取得，请重试读取调度概览"
+  : remoteOwnedByMe.value
+  ? "远程分发：本节点作为调度中心把它下发给连接的执行器节点"
+  : "远程分发：本机不领取也不下发，这一行只在调度中心节点上跑；要让本机执行请把分发改成本地"));
+
+/** 单行是否在本机根本不会跑：启用的远程行 + 本节点不是下发方 */
+function remoteIdleFor(job: JobRuntime): boolean {
+  return summary.value !== null && !summaryResource.error.value
+    && job.dispatchMode === "REMOTE" && job.enabled === true && !remoteOwnedByMe.value;
+}
+
+async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
+  const generation = ++jobsLoadGeneration;
+  jobsLoading.value = true;
+  try {
+    const result = await pageJobs({
+      pageNum: page,
+      pageSize,
+      keyword: params.keyword as string | undefined,
+      // 按钮式筛选的「全部」是空串占位，过筛等价于不带该条件
+      status: (params.status === "" ? undefined : params.status) as number | undefined,
+      dispatchMode: (params.dispatchMode === "" ? undefined : params.dispatchMode) as string | undefined,
+    });
+    if (!result || !Array.isArray(result.data) || !Number.isFinite(result.total) || result.total < 0) {
+      throw new Error("调度作业返回的数据格式异常，请重试");
+    }
+    // 启用优先：同一页内后端激活的行排在前面，停用行靠后，方便一眼看到当前可跑的作业
+    const rows = [...result.data].sort((a, b) => Number(b.enabled === true) - Number(a.enabled === true));
+    jobsTotal.value = result.total;
+    return { total: result.total, data: rows as unknown as Record<string, unknown>[] };
+  } catch (error) {
+    if (generation === jobsLoadGeneration) {
+      jobsError.value = errText(error);
+      jobsLoading.value = false;
+    }
+    // 让 ReTable 上报失败并保留上一份行数据与总数，不能返回伪造的空分页。
+    throw error;
+  }
+}
+
+/** ReTable 接受最新响应并写入总数后才记成功，避免首屏先露出默认的 0 条。 */
+function onJobsLoaded(): void {
+  jobsError.value = "";
+  jobsLastLoadedAt.value = Date.now();
+  jobsLoading.value = false;
+  void loadExecutors();
+}
+
+/** 行状态类：停用行灰底；启用且最近一次执行失败时红底（最近执行结果由后端 /page 批量回填） */
+function jobRowClassName(data: { row: Record<string, unknown>; rowIndex: number }): string {
+  const job = data.row as unknown as JobRuntime;
+  if (job.enabled !== true) {
+    return "job-row job-row--disabled";
+  }
+  // 优先用后端回填的最近一次执行结果码；旧字段 lastStatus/executeCode 仅作兼容回退
+  const status = String(job.lastExecuteCode ?? data.row.lastStatus ?? data.row.executeCode ?? "").toUpperCase();
+  if (status === "FAILED" || status === "FAILURE") {
+    return "job-row job-row--failed";
+  }
+  return "job-row";
+}
+
+/** 列表重取：调度是后台线程在动，改完配置要立刻回读才能看到下一拍的口径 */
+function reloadJobs(): void {
+  tableRef.value?.reload();
+}
+
+/** ReTable 常驻勾选列回传的跨页选中行 */
+function onSelectionChange(rows: Record<string, unknown>[]): void {
+  selectedRows.value = rows as unknown as JobRuntime[];
+}
+
+/** 清空勾选：批量动作收尾与用户手动清空共用 */
+function clearSelection(): void {
+  tableRef.value?.clearAllSelection();
+}
+
+/** 带着筛选条件的空列表和「台账真的没任务」不是一回事，空态文案要分开说 */
+const filteredEmpty = computed<boolean>(() => {
+  const m = searchModel.value;
+  const picked = (v: unknown) => v !== undefined && v !== null && v !== "";
+  return picked(m.keyword) || picked(m.status) || picked(m.dispatchMode);
+});
+
+const jobsEmptyState = computed(() => {
+  if (jobsLoading.value) {
+    return { title: "正在加载调度作业", description: "正在读取任务与总数，请稍候。", icon: "Refresh" };
+  }
+  if (jobsError.value) {
+    return {
+      title: "调度作业加载失败",
+      description: jobsLastLoadedAt.value
+        ? "当前保留上次成功加载的结果，本次任务与总数尚未更新。"
+        : "尚未获取任务与总数，请重试。",
+      icon: "Warning",
+    };
+  }
+  return {
+    title: filteredEmpty.value ? "没有符合当前条件的任务" : "还没有调度作业",
+    description: filteredEmpty.value
+      ? "换个关键字或状态，或点搜索区的「重置」看全部。"
+      : "调度作业由调度中心按 cron 派发；新建一个任务，或在流程设计页给流程配 cron 后会出现在这里。",
+    icon: "AlarmClock",
+  };
+});
+
+/** 一次只让一行在飞，避免连点把台账状态打乱 */
+async function withRow(job: JobRuntime, action: () => Promise<unknown>): Promise<void> {
+  if (busyKey.value) {
+    return;
+  }
+  busyKey.value = job.jobKey;
+  try {
+    await action();
+    reloadJobs();
+  } catch (error) {
+    msgError(errText(error));
+  } finally {
+    busyKey.value = "";
+  }
+}
+
+async function toggle(job: JobRuntime, enabled: boolean): Promise<void> {
+  if (busyKey.value || enabled === job.enabled) return;
+  if (!enabled && !(await confirmAction(`确认停用「${job.jobName || job.jobKey}」的自动调度？已派发的执行不会因此取消。`, "停用调度"))) return;
+  await withRow(job, async () => {
+    if (isFlowRow(job)) {
+      const flowId = flowIdOf(job);
+      if (!flowId) {
+        throw new Error("台账行缺少流程 ID，请去流程设计页重新保存该流程");
+      }
+      await setFlowStatus(flowId, enabled ? 1 : 0);
+    } else {
+      if (await setJobStatus(job.jobKey, enabled) !== true) throw new Error("调度状态变更未被受理");
+    }
+    msgSuccess(enabled ? "已启用调度" : "已停止调度");
+  });
+}
+
+async function runNow(job: JobRuntime): Promise<void> {
+  await withRow(job, async () => {
+    // 两类任务都只走调度派发：直接调采集接口会让这一跑在台账和作业日志里查无此事
+    // 接口只回布尔，本次耗时由前端实测（发起 → 返回的往返），让「点了没反应」有感知
+    const started = performance.now();
+    if (await triggerJob(job.jobKey) !== true) throw new Error("立即触发未被受理，请刷新核对任务后再试");
+    const costMs = Math.max(1, Math.round(performance.now() - started));
+    const verb = isFlowRow(job) ? "已请求立即运行，等待调度派发" : "已请求立即触发，等待调度器下一轮派发";
+    msgInfo(`${verb} · 接口耗时 ${costMs} ms`);
+  });
+}
+
+async function remove(job: JobRuntime): Promise<void> {
+  if (isFlowRow(job)) {
+    const flowId = flowIdOf(job);
+    if (!flowId) {
+      msgError("台账行缺少流程 ID，请到流程设计页删除该流程");
+      return;
+    }
+    if (
+      !(await confirmAction(
+        `确认删除流程「${job.jobName ?? job.jobKey}」？流程定义、采集结果与它的调度台账行一并删除。`,
+        "删除采集流程",
+      ))
+    ) {
+      return;
+    }
+    await withRow(job, async () => {
+      await deleteFlow(flowId);
+      msgSuccess("流程及其调度台账已删除");
+      await loadExecutors();
+    });
+    return;
+  }
+  if (!(await confirmAction(`确认删除任务 ${job.jobName ?? job.jobKey}？删除后不再自动调度。`, "删除任务"))) {
+    return;
+  }
+  await withRow(job, async () => {
+    if (await deleteJob(job.jobKey) !== true) throw new Error("删除未被受理，请刷新核对任务后再试");
+    msgSuccess("任务已删除");
+  });
+  await loadExecutors();
+}
+
+type BatchAction = "enable" | "disable" | "remove";
+const batchLabels: Record<BatchAction, string> = { enable: "启用", disable: "停用", remove: "删除" };
+const batchResult = ref<{ action: BatchAction; total: number; success: number; failures: { job: JobRuntime; message: string }[] } | null>(null);
+const batchProgress = ref({ done: 0, total: 0 });
+
+/** 三个工作槽共享队列；流程写入口保持分流，只重试明确失败的任务。 */
+async function executeBatch(action: BatchAction, input: JobRuntime[]): Promise<void> {
+  if (busyKey.value || !input.length) return;
+  const rows = [...new Map(input.map(job => [job.jobKey, job])).values()];
+  const result = { action, total: rows.length, success: 0, failures: [] as { job: JobRuntime; message: string }[] };
+  busyKey.value = "__batch__";
+  batchResult.value = null;
+  batchProgress.value = { done: 0, total: rows.length };
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < rows.length) {
+      const job = rows[cursor++]!;
+      try {
+        if (isFlowRow(job)) {
+          const id = flowIdOf(job);
+          if (!id) throw new Error("缺少流程 ID，请到流程设计页核对");
+          if (action === "remove") await deleteFlow(id);
+          else await setFlowStatus(id, action === "enable" ? 1 : 0);
+        } else {
+          const accepted = action === "remove" ? await deleteJob(job.jobKey) : await setJobStatus(job.jobKey, action === "enable");
+          if (accepted !== true) throw new Error("服务端未受理本次操作，请刷新核对后再试");
+        }
+        result.success++;
+      } catch (error) {
+        result.failures.push({ job, message: errText(error) });
+      } finally {
+        batchProgress.value.done++;
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(3, rows.length) }, worker));
+    batchResult.value = result;
+    tableRef.value?.pruneSelection(result.failures.map(item => item.job.jobKey));
+    const text = `批量${batchLabels[action]}：成功 ${result.success} 项，失败 ${result.failures.length} 项`;
+    if (result.failures.length) (result.success ? msgWarning : msgError)(text);
+    else msgSuccess(text);
+    reloadJobs();
+    await loadExecutors();
+  } finally {
+    busyKey.value = "";
+  }
+}
+
+/** 停用与删除均在发送任何写请求之前确认。 */
+async function batchToggle(enabled: boolean): Promise<void> {
+  const rows = [...selectedRows.value];
+  if (!rows.length || busyKey.value) return;
+  if (!enabled && !(await confirmAction(`确认停用选中的 ${rows.length} 个任务？已派发的执行不会因此取消。`, "批量停用"))) return;
+  await executeBatch(enabled ? "enable" : "disable", rows);
+}
+
+/**
+ * 批量删除：流程行删除流程定义与调度镜像，外部行删除台账行。确认文案按两类构成分别说明，
+ * 逐行执行并逐行报错。
+ */
+async function batchRemove(): Promise<void> {
+  const rows = [...selectedRows.value];
+  if (!rows.length || busyKey.value) {
+    return;
+  }
+  const flowCount = rows.filter(isFlowRow).length;
+  const otherCount = rows.length - flowCount;
+  const parts: string[] = [];
+  if (flowCount) {
+    parts.push(`${flowCount} 个采集流程（定义、结果与调度台账一并删除）`);
+  }
+  if (otherCount) {
+    parts.push(`${otherCount} 个外部任务`);
+  }
+  if (!(await confirmAction(`确认删除勾选的 ${rows.length} 个任务？含 ${parts.join("、")}。`, "批量删除"))) {
+    return;
+  }
+  await executeBatch("remove", rows);
+}
+
+async function retryBatch(): Promise<void> {
+  const result = batchResult.value;
+  if (!result || busyKey.value) return;
+  if (result.action !== "enable" && !(await confirmAction(`确认仅重试 ${result.failures.length} 个${batchLabels[result.action]}失败项？`, "重试失败项"))) return;
+  await executeBatch(result.action, result.failures.map(item => item.job));
+}
+
+
+/**
+ * 跳到作业日志页并按该任务预筛。
+ *
+ * 列表行的「更多 → 查看日志」与详情弹层底部的「查看日志」共用这一条动线：
+ * 两处各写一份跳转参数，日后只改其一会让入口行为分叉。
+ *
+ * @param job 台账行
+ */
+function openLogs(job: JobRuntime): void {
+  if (!job?.jobKey) {
+    return;
+  }
+  // 本宿主口径可能是 /collect/job-log（采集）或 /job/log（系统管理），按路由表择一
+  void router.push({ path: resolveHostPath(router, "/collect/job-log"), query: { jobKey: job.jobKey } });
+}
+
+/** 复制：流程行走采集的流程复制（副本默认停用），外部任务预填新建表单（含脚本正文与策略） */
+async function copy(job: JobRuntime): Promise<void> {
+  if (isFlowRow(job)) {
+    const flowId = flowIdOf(job);
+    if (!flowId) {
+      msgError("台账行缺少流程 ID，请到流程设计页复制该流程");
+      return;
+    }
+    await withRow(job, async () => {
+      await copyFlow(flowId);
+      await loadExecutors();
+      msgSuccess("流程已复制为副本（默认停用），到流程设计页可继续编辑");
+    });
+    return;
+  }
+  openEdit(job);
+  formMode.value = "create";
+  form.jobKey = "";
+  form.originJobKey = "";
+  form.version = 0;
+  form.jobName = `${job.jobName || job.jobKey}-副本`;
+  form.enabled = false;
+  cronBroken.value = false;
+  clearFormValidate();
+}
+
+const formVisible = ref(false);
+const formMode = ref<"create" | "edit" | "flow">("create");
+const taskType = ref<"SCHEDULED" | "DISPATCH">("SCHEDULED");
+const cronBroken = ref(false);
+const form = reactive<JobSave & {
+  flowId: number;
+  flowName: string;
+  flowCron: string;
+  flowRemark: string;
+  flowDsl: CollectFlow["dsl"] | null;
+  flowCategoryId: number;
+  flowCode: string;
+  flowConcurrency: number;
+  flowThreadCount: number;
+}>({
+  jobKey: "",
+  originJobKey: "",
+  version: 0,
+  jobName: "",
+  group: "",
+  dispatchMode: "LOCAL",
+  remoteExecutorAddress: "",
+  scheduleType: "CRON",
+  scheduleTime: "",
+  executeParam: "",
+  author: "",
+  failRetry: 0,
+  retryInterval: 0,
+  executeTimeout: 0,
+  misfireStrategy: "DO_NOTHING",
+  glueType: GLUE_BEAN,
+  glueSource: "",
+  retryCallbackBean: "",
+  exceptionCallbackBean: "",
+  alarmEmail: "",
+  alarmType: "",
+  enabled: false,
+  desc: "",
+  flowId: 0,
+  flowName: "",
+  flowCron: "",
+  flowRemark: "",
+  flowDsl: null,
+  flowCategoryId: 0,
+  flowCode: "",
+  flowConcurrency: 0,
+  flowThreadCount: 0,
+});
+
+/**
+ * 手写卡片表单的字段错误：key 与模板里的 data-field 一一对应。
+ *
+ * 新建/编辑任务的表单不是 el-form（没有 rules 可挂），必填只能自己算：
+ * 提交时逐项判定写进这里，失败项在字段下面留一行红字，并把视图滚到第一处。
+ * 只弹 toast 的问题是它会自己消失，用户回头就不知道是哪一项没填——
+ * 「调度类型选了 CRON 却没填 cron」正是这样被漏掉的。
+ */
+const formErrors = reactive<Record<string, string>>({});
+
+/** 卡片表单根节点：校验失败时在里面按 data-field 找到第一处错误并滚过去 */
+const taskFormRef = ref<HTMLElement | null>(null);
+
+/** 清掉全部字段错误（弹层重开 / 切换执行类型时用） */
+function clearFieldErrors(): void {
+  Object.keys(formErrors).forEach((key) => delete formErrors[key]);
+}
+
+/** 把视图滚到第一处错误：红字可能在视口外，用户只会看到 toast 自己消失 */
+function scrollToFirstError(): void {
+  void nextTick(() => {
+    const key = Object.keys(formErrors)[0];
+    if (!key) {
+      return;
+    }
+    taskFormRef.value
+      ?.querySelector(`[data-field="${key}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
+}
+
+/** 用户一动调度类型或调度配置就撤掉红字，避免「已经改了还标红」 */
+watch([() => form.scheduleType, () => form.scheduleTime], () => {
+  delete formErrors.scheduleTime;
+});
+
+/** 其余必填项同理：改了就撤掉自己的红字，不牵连别的字段 */
+watch(() => form.jobKey, () => {
+  delete formErrors.jobKey;
+});
+watch(() => form.jobName, () => {
+  delete formErrors.jobName;
+});
+watch(() => form.glueSource, () => {
+  delete formErrors.glueSource;
+});
+watch([() => form.alarmEmail, () => form.alarmType], () => {
+  delete formErrors.alarmEmail;
+});
+
+/**
+ * 告警目标多选面板：ReSelect 的 v-model 是数组（新标签列表），存库仍用逗号字符串，
+ * 打开弹层/收派前手动转一次，计算与校验都不依赖计算属性间接触发时机。
+ */
+const alarmEmails = ref<string[]>([]);
+
+/** 标签面板一改动，自己的红字就先撤掉，不让报错态贴在后面 */
+watch(alarmEmails, () => {
+  delete formErrors.alarmEmail;
+});
+
+const isScriptForm = computed(() => Boolean(form.glueType) && form.glueType !== GLUE_BEAN);
+
+/**
+ * 形态派生：以 form.glueType 为唯一真源。
+ * BEAN → bean；以 GLUE_ 开头 → fragment；其余非空值 → script。
+ */
+const taskKind = computed<"bean" | "script" | "fragment">(() => kindOfGlueType(form.glueType));
+
+/** 当前引擎名：片段去掉 GLUE_ 前缀，脚本原样；对象为空串 */
+const glueEngine = computed(() => engineOfGlueType(form.glueType));
+
+/**
+ * ScriptSourceField 的 lang：引擎归一成 java / groovy，未知引擎原样返回字符串
+ * （模板按 groovy 兜底）；对象类型落到记住的语言，仅作兜底取值。
+ */
+const glueLang = computed<string>(() => glueEngine.value || lastGlueEngine.value || DEFAULT_GLUE_ENGINE);
+
+/**
+ * 语言下拉的当前值；设置了就按当前形态回写 glueType（片段继续片段、脚本继续脚本）。
+ * 类型放宽到 ReSelect 的 model 联合类型，保证组件 v-model 赋值不报类型错。
+ */
+const glueEngineModel = computed<string | number | (string | number)[] | null>({
+  get: () => glueEngine.value || lastGlueEngine.value,
+  set: (value) => {
+    const engine = typeof value === "string" ? value : "";
+    if (engine) {
+      setGlueEngine(engine);
+    }
+  },
+});
+
+/** 正文区标题：形态 + 语言；脚本写完整文件、片段写方法体 */
+const glueSourceTitle = computed(() => {
+  const label = glueEngineLabel(glueLang.value);
+  return taskKind.value === "fragment"
+    ? `${label} 片段${label === "Java" ? "（方法体）" : ""}`
+    : `${label} 脚本（${label === "Java" ? "完整类" : "完整文件"}）`;
+});
+
+/** 正文区占位：脚本与片段的写法要求不同，提示必须分开说 */
+const glueSourcePlaceholder = computed(() => {
+  if (glueLang.value === "kotlin") {
+    return taskKind.value === "fragment"
+      ? "点击编辑 Kotlin 脚本正文：写 .kts 顶层语句，执行参数在 args[0]，标准输出即结果"
+      : "点击编辑完整 Kotlin 脚本（.kts）：整份由 kotlinc -script 运行，标准输出即结果";
+  }
+  if (glueLang.value === "python") {
+    return taskKind.value === "fragment"
+      ? "点击编辑 Python 片段：只写语句或 execute(ctx) / main(ctx) 入口，返回值即结果"
+      : "点击编辑完整 Python 脚本：可 import、定义函数与类，入口为 execute(ctx) / main(ctx)";
+  }
+  if (taskKind.value === "fragment") {
+    return glueLang.value === "java"
+      ? "点击编辑：只写 @Job 方法的方法体（不要写 package / class / import / @Job），后端会合成完整类"
+      : "点击编辑：只写 @Job 方法的方法体（Groovy 裸语句），入口与类名由后端合成";
+  }
+  return glueLang.value === "java"
+    ? "点击编辑完整 Java 类源码：package / class / @Job 入口方法都自己写，保存时后端预编译校验"
+    : "点击编辑完整 Groovy 脚本文件，保存时后端预编译校验";
+});
+
+/**
+ * 片段正文长度上限：与台账列 sys_job_glue_source 同宽。
+ *
+ * DDL（V1.0__init_all_job.sql）把「大文本统一 VARCHAR(4000)」列为跨库兼容约束
+ * （Oracle VARCHAR2 上限），是刻意设计，不能为了塞长脚本去放宽——三库会失配。
+ * 所以上限取 4000，前后端一致，超限在提交前就被拦下，不会等到存库才报 500。
+ */
+const GLUE_SOURCE_LIMIT = 4000;
+const glueSourceDesc = computed(() => {
+  const length = String(form.glueSource ?? "").length;
+  if (length <= GLUE_SOURCE_LIMIT) {
+    return `正文变更自动递增版本并刷新执行器缓存；当前 ${length} / ${GLUE_SOURCE_LIMIT} 字符`;
+  }
+  return `当前 ${length} 字符，已超上限 ${GLUE_SOURCE_LIMIT}，保存会被拒绝——请精简正文`;
+});
+
+/**
+ * 应用执行类型（形态 + 引擎）到表单，并在落库值真的变化时清空正文。
+ *
+ * 类型或语言一变，原正文就一定不合法（Groovy 正文当 Java 源码编译必然失败，反之亦然），
+ * 所以顺手清空；不清的话用户会对着上一段正文反复踩编译错。
+ *
+ * @param kind   目标形态：bean / script / fragment
+ * @param engine 目标引擎名（对象形态忽略）
+ */
+function applyGlueType(kind: "bean" | "script" | "fragment", engine: string): void {
+  const next = kind === "bean"
+    ? GLUE_BEAN
+    : kind === "fragment"
+      ? GLUE_FRAGMENT_PREFIX + engine.toUpperCase()
+      : engine;
+  if (form.glueType !== next) {
+    form.glueSource = "";
+  }
+  form.glueType = next;
+  clearFormErrors();
+}
+
+/** 切「对象 / 脚本 / 片段」：脚本与片段沿用记住的语言，不因切形态丢语言 */
+function setTaskKind(kind: "bean" | "script" | "fragment"): void {
+  if (kind === "bean") {
+    applyGlueType("bean", "");
+    return;
+  }
+  applyGlueType(kind, lastGlueEngine.value || DEFAULT_GLUE_ENGINE);
+}
+
+/** 切语言：保持当前形态归属，脚本↔脚本、片段↔片段，并记住这次选择 */
+function setGlueEngine(engine: string): void {
+  lastGlueEngine.value = engine;
+  const kind = taskKind.value === "bean" ? "script" : taskKind.value;
+  applyGlueType(kind, engine);
+}
+
+/** ReForm 实例：必填校验交给 el-form 规则，弹层重开时要清掉上一次的报错态 */
+const formRef = ref<{ validate: () => Promise<boolean>; clearValidate: () => void } | null>(null);
+
+/** ReForm 的 model 直接复用这张 reactive 表单：schema 字段按属性名读写同一个代理，不另存一份草稿 */
+const formModel = form as unknown as Record<string, unknown>;
+
+/** 弹层里的表单是复用实例，重开时把上一次的红色报错一起清掉 */
+function clearFormValidate(): void {
+  clearFieldErrors();
+  void nextTick(() => formRef.value?.clearValidate());
+}
+
+/** 弹层里所有控件统一走 Re 体系的 default 档（34px 基线，与 ReInput/ReSelect/ReInputNumber 的对齐口径一致） */
+const FIELD_SIZE = { size: "default" } as const;
+
+/** ReCron 变更：仅在明确判定非法（第二参为 false）且表达式非空时标记，提交前拦截。
+ *
+ * @param expression cron 表达式
+ * @param valid      ReCron 给出的合法性；未提供时不做判断
+ */
+function onCronChange(expression: string, valid?: boolean): void {
+  const text = String(expression ?? "").trim();
+  cronBroken.value = text.length > 0 && valid === false;
+}
+
+/** 执行类型/脚本正文变更后清掉上一次的红色校验态：避免"已经填了还标红" */
+function clearFormErrors(): void {
+  clearFieldErrors();
+  void nextTick(() => formRef.value?.clearValidate());
+}
+
+/**
+ * 采集流程调度的编辑 schema（ReForm 栅格档，span 之和 24 一行，标签在控件上方）。
+ *
+ * 只服务「编辑流程调度」这一种弹层状态：流程行的写入口是采集流程表（名称 / cron / 备注），
+ * 画布结构原样回写，所以这里只有三个字段。非流程任务（新建 / 编辑外部任务）走模板里的
+ * task-form 卡片式布局，字段集只在那儿维护一份——两份表单不同步过一次，新增项差点全丢。
+ *
+ * 控件都显式带 size：ReInput/ReCron 自己声明了 size 属性（默认 default），会盖掉 el-form
+ * 往下传的档，只在 ReForm 上设 size 会出现同一张表里两种高度。
+ */
+const FLOW_FIELDS = computed<ReFormField[]>(() => [
+  {
+    prop: "flowName",
+    label: "流程名称",
+    span: 24,
+    required: true,
+    component: ReInput,
+    attrs: { ...FIELD_SIZE, maxlength: 64, placeholder: "流程名称" },
+  },
+  {
+    prop: "flowCron",
+    label: "cron 表达式",
+    span: 24,
+    component: ReCron,
+    attrs: {
+      /* 5 条：UI 稿的「下次触发」左栏是 4~5 行。3 条只能看出"半小时一次"，
+         5 条能看出跨整点/跨天的形态（如每天 09:00 连着排 5 天），
+         而弹层内容 ~600px 仍远小于可用高度，多两行不换滚动条。 */
+      previewCount: 5,
+      placeholder: "留空表示只登记台账、不自动调度",
+      onChange: onCronChange,
+    },
+  },
+  {
+    prop: "flowRemark",
+    label: "备注",
+    span: 24,
+    component: ReInput,
+    attrs: { ...FIELD_SIZE, type: "textarea", rows: 2, maxlength: 200, placeholder: "流程用途" },
+    help: "改这里等于改流程定义本身，画布结构原样保留；启停仍由列表的开关控制，调度周期以此处为准。",
+  },
+]);
+
+/** 采集流程行的调度编辑：只改流程表的名称/cron/备注，台账镜像由后端重新登记 */
+async function openFlowSchedule(job: JobRuntime): Promise<void> {
+  const flowId = flowIdOf(job);
+  if (!flowId) {
+    msgError("台账行缺少流程 ID，请到流程设计页维护该流程");
+    return;
+  }
+  try {
+    const flow = await getFlow(flowId);
+    if (!flow?.dsl?.nodes) {
+      msgError("未取到流程结构，请到流程设计页维护该流程");
+      return;
+    }
+    formMode.value = "flow";
+    form.flowId = flow.collectFlowId;
+    form.flowName = flow.collectFlowName ?? "";
+    form.flowCron = flow.collectFlowCron ?? "";
+    form.flowRemark = flow.collectFlowRemark ?? "";
+    form.flowDsl = flow.dsl;
+    form.flowCategoryId = flow.collectFlowCategoryId;
+    form.flowCode = flow.collectFlowCode;
+    form.flowConcurrency = flow.collectFlowConcurrency;
+    form.flowThreadCount = flow.collectFlowThreadCount;
+    cronBroken.value = false;
+    formVisible.value = true;
+    clearFormValidate();
+  } catch (error) {
+    msgError(errText(error));
+  }
+}
+
+function openCreate(): void {
+  formMode.value = "create";
+  taskType.value = "SCHEDULED";
+  Object.assign(form, {
+    jobKey: "",
+    originJobKey: "",
+    version: 0,
+    jobName: "",
+    // 默认落到本调度中心分组：Leader 只派发同组任务，留空落 default 会"登记成功但永不派发"
+    group: summary.value?.group ?? "",
+    dispatchMode: "LOCAL",
+    remoteExecutorAddress: "",
+    scheduleType: "CRON",
+    scheduleTime: "",
+    executeParam: "",
+    author: "",
+    failRetry: 0,
+    retryInterval: 0,
+    executeTimeout: 0,
+    misfireStrategy: "DO_NOTHING",
+    glueType: GLUE_BEAN,
+    glueSource: "",
+    retryCallbackBean: "",
+    exceptionCallbackBean: "",
+    alarmEmail: "",
+    alarmType: "",
+    enabled: false,
+    desc: "",
+    flowId: 0,
+    flowName: "",
+    flowCron: "",
+    flowRemark: "",
+    flowDsl: null,
+    flowCategoryId: 0,
+    flowCode: "",
+    flowConcurrency: 0,
+    flowThreadCount: 0,
+  });
+  cronBroken.value = false;
+  alarmEmails.value = [];
+  formVisible.value = true;
+  clearFormValidate();
+}
+
+function openEdit(job: JobRuntime): void {
+  if (isFlowRow(job)) {
+    void openFlowSchedule(job);
+    return;
+  }
+  formMode.value = "edit";
+  Object.assign(form, {
+    jobKey: job.jobKey,
+    originJobKey: job.jobKey,
+    version: job.version ?? 0,
+    jobName: job.jobName ?? "",
+    group: job.group ?? "",
+    dispatchMode: job.dispatchMode === "REMOTE" ? "REMOTE" : "LOCAL",
+    remoteExecutorAddress: job.remoteExecutorAddress ?? "",
+    scheduleType: job.scheduleType || "NONE",
+    scheduleTime: job.scheduleTime ?? "",
+    executeParam: job.executeParam ?? "",
+    author: job.author ?? "",
+    failRetry: job.failRetry ?? 0,
+    retryInterval: job.retryInterval ?? 0,
+    executeTimeout: job.executeTimeout ?? 0,
+    misfireStrategy: job.misfireStrategy || "DO_NOTHING",
+    glueType: job.glueType || GLUE_BEAN,
+    glueSource: job.glueSource ?? "",
+    retryCallbackBean: job.retryCallbackBean ?? "",
+    exceptionCallbackBean: job.exceptionCallbackBean ?? "",
+    alarmEmail: job.alarmEmail ?? "",
+    alarmType: job.alarmType ?? "",
+    enabled: job.enabled,
+    desc: job.desc ?? "",
+  });
+  // 告警目标回显：ReSelect 读的是数组，把存量的逗号列表拆成标签
+  alarmEmails.value = String(form.alarmEmail ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  // 编辑回显：把存量任务的引擎同步进「上次选择」，之后切脚本 / 片段时语言不跳
+  const restoredEngine = engineOfGlueType(job.glueType);
+  if (restoredEngine) {
+    lastGlueEngine.value = restoredEngine;
+  }
+  cronBroken.value = false;
+  formVisible.value = true;
+  clearFormValidate();
+}
+
+/**
+ * 查台账里是否已有这个任务键。
+ *
+ * 对象类型建档是**按 jobKey 覆盖**已有台账行（脚本 / 片段的 jobKey 由后端生成，不会撞），
+ * 所以在「新建」路径上选中一个已登记的处理器，等于静默改掉那一行的名称、分组、
+ * 调度与启用状态。没有这一步提示时，操作者看到的是「保存成功」，线上任务却已被改。
+ *
+ * @param jobKey 待查的任务键
+ * @returns 已存在的运行态；查不到（新建）或查询异常都返回 null
+ */
+async function loadExistingForOverwrite(jobKey: string): Promise<JobRuntime | null> {
+  try {
+    return (await getJob(jobKey)) ?? null;
+  } catch {
+    // 查不到就按新建处理：不为一次存在性检查挡住用户，也不因为网络抖动把人拦在门外
+    return null;
+  }
+}
+
+/**
+ * 拼覆盖前的差异说明。
+ *
+ * 只列**会变**的字段：全量罗列会让真正的改动淹没在未变项里，点了确认也不知道改了什么。
+ *
+ * @param existing 台账里已存在的任务
+ * @param next 本次要保存的内容
+ * @returns 可直接放进确认框的差异文案
+ */
+function describeOverwriteDiff(existing: JobRuntime, next: JobSave): string {
+  const changes: string[] = [];
+  const name = String(next.jobName ?? "").trim();
+  if (name && name !== String(existing.jobName ?? "").trim()) {
+    changes.push(`任务名称「${existing.jobName || "空"}」改为「${name}」`);
+  }
+  const group = String(next.group ?? "").trim();
+  if (group !== String(existing.group ?? "").trim()) {
+    changes.push(`分组「${existing.group || "空"}」改为「${group || "空"}」`);
+  }
+  const scheduleType = next.scheduleType ?? "";
+  if (scheduleType !== String(existing.scheduleType ?? "")) {
+    changes.push(`调度类型「${existing.scheduleType || "空"}」改为「${scheduleType}」`);
+  }
+  const scheduleTime = String(next.scheduleTime ?? "").trim();
+  if (scheduleTime !== String(existing.scheduleTime ?? "").trim()) {
+    changes.push(`调度配置「${existing.scheduleTime || "空"}」改为「${scheduleTime || "空"}」`);
+  }
+  if (Boolean(next.enabled) !== Boolean(existing.enabled)) {
+    changes.push(`登记后启用「${existing.enabled ? "是" : "否"}」改为「${next.enabled ? "是" : "否"}」`);
+  }
+  return changes.length > 0 ? changes.join("；") : "本次没有字段变化";
+}
+
+async function submit(): Promise<void> {
+  if (saving.value || busyKey.value) return;
+  saving.value = true;
+  try { await submitForm(); } finally { saving.value = false; }
+}
+
+function validCron(expression: string): boolean {
+  try { new CronExpression(expression); return true; } catch { return false; }
+}
+
+async function submitForm(): Promise<void> {
+  if (formMode.value !== "flow" && isScriptForm.value
+    && (!glueReady.value || !glueEngines.value.includes(glueEngine.value))) {
+    msgError(glueError.value || "请先取得可用脚本引擎清单并选择已安装的引擎，正文草稿已保留");
+    return;
+  }
+  /** 流程调度编辑：走采集流程接口，画布 dsl 原样回写 */
+  if (formMode.value === "flow") {
+    const dsl = form.flowDsl;
+    if (!dsl) {
+      msgError("未取到流程结构，请到流程设计页维护该流程");
+      return;
+    }
+    const name = form.flowName.trim();
+    if (!name) {
+      msgError("流程名称不能为空");
+      return;
+    }
+    if (form.flowCron.trim() && !validCron(form.flowCron.trim())) {
+      msgError("cron 表达式不合法");
+      return;
+    }
+    try {
+      await updateFlow({
+        collectFlowId: form.flowId,
+        collectFlowName: name,
+        collectFlowCategoryId: form.flowCategoryId,
+        collectFlowCode: form.flowCode,
+        collectFlowCron: form.flowCron.trim(),
+        collectFlowConcurrency: form.flowConcurrency,
+        collectFlowThreadCount: form.flowThreadCount,
+        collectFlowRemark: form.flowRemark.trim(),
+        dsl,
+      });
+      msgSuccess("流程调度已更新");
+      formVisible.value = false;
+      reloadJobs();
+      await loadExecutors();
+    } catch (error) {
+      msgError(errText(error));
+    }
+    return;
+  }
+
+  // 多选面板回写：手动拦截与下面的 payload 都读 form.alarmEmail，先把标签列表汇进去
+  // 保证“未保存就点确定”时读到的始终是面板里最新的标签集合
+  form.alarmEmail = alarmEmails.value.join(",");
+
+  const isScriptTask = isScriptForm.value;
+  let jobKey = String(form.jobKey ?? "").trim();
+  if (isScriptTask && formMode.value !== "edit") {
+    jobKey = "";
+  }
+  // 流程调度走 ReForm，必填交给 el-form 规则；下面的卡片表单是手写的，规则挂不上，
+  // 所以先清空上一次的字段错误，再把手写表单的必填一次性算齐（不要遇错就 return，
+  // 否则用户改完第一处才发现第二处也空着）。
+  clearFieldErrors();
+  if ((await formRef.value?.validate()) === false) {
+    return;
+  }
+  // 任务名称两种模式都必填（列表与作业日志按它展示）
+  const jobName = String(form.jobName ?? "").trim();
+  if (!jobName) {
+    formErrors.jobName = "任务名称不能为空";
+  }
+  if (isScriptTask) {
+    // 脚本任务不需要用户填任务键：编辑保持原标识；新建留空，由后端用 IdUtils 生成全局唯一标识
+    jobKey = formMode.value === "edit" && String(form.originJobKey ?? "").trim()
+      ? String(form.originJobKey).trim()
+      : "";
+  } else if (!jobKey) {
+    formErrors.jobKey = "请从已注册任务中选择一个执行对象";
+  }
+  const isDispatchCreate = formMode.value === "create" && taskType.value === "DISPATCH";
+  if (isDispatchCreate && isScriptTask) formErrors.glueSource = "派发任务只支持对象处理器，请切回对象或改选调度任务";
+  if (!isDispatchCreate && form.scheduleType === "CRON" && String(form.scheduleTime ?? "").trim() && !validCron(String(form.scheduleTime).trim())) {
+    formErrors.scheduleTime = "cron 表达式不合法，请检查格式（6 段，例如 0 0/30 * * * ?）";
+  } else if (!isDispatchCreate && form.scheduleType !== "NONE" && !String(form.scheduleTime ?? "").trim()) {
+    // 提示要同时说清「哪个字段」和「另一条路怎么走」：默认调度类型就是 CRON，
+    // 不写清字段名和替代选项时，用户只看到一句「必须给调度配置」会不知道从哪改起。
+    formErrors.scheduleTime = `调度类型选了「${SCHEDULE_NAME[form.scheduleType] ?? form.scheduleType}」，`
+      + `请填写：${SCHEDULE_TIME_HINT[form.scheduleType] ?? "调度配置"}；不需要自动调度请把调度类型改成「不自动调度」`;
+  }
+  if (!isDispatchCreate && ["FIXED", "DELAY"].includes(form.scheduleType) && !/^[1-9]\d*$/.test(String(form.scheduleTime ?? "").trim())) {
+    formErrors.scheduleTime = "调度间隔必须是大于 0 的整数毫秒";
+  }
+  for (const key of ["failRetry", "retryInterval", "executeTimeout"] as const) {
+    const value = form[key];
+    if (value != null && (!Number.isSafeInteger(value) || value < 0)) formErrors[key] = "请输入不小于 0 的整数";
+  }
+  if (isScriptTask && !String(form.glueSource ?? "").trim()) {
+    formErrors.glueSource = "代码片段任务必须填写正文";
+  } else if (isScriptTask && String(form.glueSource ?? "").length > GLUE_SOURCE_LIMIT) {
+    formErrors.glueSource = `正文过长（上限 ${GLUE_SOURCE_LIMIT} 字符，与台账列 sys_job_glue_source 同宽）`;
+  }
+  if (String(form.alarmType ?? "").trim() && !String(form.alarmEmail ?? "").trim()) {
+    formErrors.alarmEmail = "选择了告警类型就必须填写告警目标，否则任务失败时不会告警";
+  }
+  // 有错就只弹一条「还有几项待补」，逐项红字留在字段下面，并把视图滚到第一处
+  const errorCount = Object.keys(formErrors).length;
+  if (errorCount > 0) {
+    msgError(
+      errorCount === 1 ? Object.values(formErrors)[0] : `还有 ${errorCount} 项必填未完成，已在对应字段下标红`,
+      true,
+      FORM_MSG_DURATION,
+    );
+    scrollToFirstError();
+    return;
+  }
+  const originJobKey = formMode.value === "edit" ? String(form.originJobKey ?? "").trim() : "";
+  const payload: JobSave = {
+    ...form,
+    version: formMode.value === "edit" ? form.version : undefined,
+    jobKey,
+    originJobKey: originJobKey && originJobKey !== jobKey ? originJobKey : undefined,
+    jobName,
+    ...(isDispatchCreate ? { scheduleType: "NONE", scheduleTime: "", enabled: false } : {}),
+    // 采集栈统一「标准派发」：由本节点调度循环领取（调度中心角色经长链下发给在线执行器）；
+    // 是否在远程节点执行由执行器拓扑决定，不由台账字段决定，故固定 LOCAL
+    dispatchMode: "LOCAL",
+    remoteExecutorAddress: "",
+  };
+  if (!isScriptTask) {
+    payload.glueType = GLUE_BEAN;
+    payload.glueSource = "";
+  }
+  // 覆盖护栏：对象类型新建时若 jobKey 已在台账，先摆出差异再决定要不要覆盖
+  if (formMode.value === "create" && !isScriptTask && jobKey) {
+    const existing = await loadExistingForOverwrite(jobKey);
+    if (existing) {
+      const diff = describeOverwriteDiff(existing, payload);
+      const ok = await confirmAction(
+        `任务「${jobKey}」已在台账中，保存会覆盖它的配置：${diff}。确认覆盖？`,
+        "该任务已存在",
+      );
+      if (!ok) {
+        return;
+      }
+      // 覆盖确认基于刚读到的这一版：用它的版本做 CAS，期间被别人改过就拒绝覆盖而不是盖掉别人的改动
+      payload.version = existing.version ?? undefined;
+    }
+  }
+  try {
+    if (!await saveJob(payload)) throw new Error("服务端未受理保存，请核对后重试");
+    if (isDispatchCreate && jobKey) {
+      await dispatchOnce(jobKey, String(form.executeParam ?? "").trim() || undefined, `ui-dispatch-${jobKey}-${Date.now()}`);
+      msgSuccess(`已派发任务 ${jobKey}`);
+    } else {
+      msgSuccess(formMode.value === "create" ? `已登记任务 ${jobKey}` : "任务已更新");
+    }
+    // 连续新建：保存成功（只是填表信息变了）保留弹层，打开一张已擦净的草稿继续写，
+    // 编辑则关窗，别把新建和编辑的流出差异混在一起。
+    if (formMode.value === "create") {
+      openCreate();
+    } else {
+      formVisible.value = false;
+    }
+    reloadJobs();
+    await loadExecutors();
+  } catch (error) {
+    msgError(errText(error));
+  }
+}
+
+/** keep-alive 命中后挂载只跑一次，重进页面靠激活钩子取新数据（执行器清单可能被新流程改写） */
+let firstActivation = true;
+let pageActive = true;
+
+/**
+ * 首次挂载取一次执行器清单。
+ *
+ * <p>执行器清单原来只挂在 {@code onActivated} 上，但只有被 keep-alive 缓存的视图才会触发它：
+ * 系统管理宿主（route.mode=remote）下实测进入调度管理只请求了 {@code /v2/job/page}，
+ * {@code /v2/job/executors} 从未发出，于是「新建任务 → 对象」的任务选择器永远是
+ * 「暂无匹配选项」，对象类型任务根本建不出来。数据源在 setup 即发起首取，不依赖 keep-alive。</p>
+ */
+// 三份辅助数据由 useDataSource 首次取数，避免 mounted / activated 重复请求。
+
+onActivated(() => {
+  pageActive = true;
+  applyCreateQuery();
+  if (firstActivation) {
+    firstActivation = false;
+    // 数据源已开始首取，这里不重复请求。
+    return;
+  }
+  void loadExecutors();
+  reloadJobs();
+});
+onDeactivated(() => {
+  pageActive = false;
+  formVisible.value = false;
+});
+
+/** 从「远程节点」处理器标签跳入：?create=1[&task=处理器] 预填并打开新建弹层。
+ * 注意：这里不能开完就 router.replace 清参——外壳按 route.fullPath 作 key
+ * （koi Main/index.vue），清参会销毁重建本组件，弹层活不过约 290ms（实测）。
+ * 清参由 onFormClosed 在弹层离场后执行，缓存的非激活实例不响应预填。 */
+function applyCreateQuery(): void {
+  const create = String(route.query.create ?? "");
+  if (!pageActive || formVisible.value || create !== "1") {
+    return;
+  }
+  const task = String(route.query.task ?? "").trim();
+  openCreate();
+  if (task) {
+    form.jobKey = task;
+    form.jobName = task;
+    form.scheduleType = "NONE";
+  }
+}
+
+// 等路由渲染完成再响应 query，避免尚未停用的旧缓存实例同步打开第二份 teleport 弹层。
+watch(() => route.query, () => void nextTick(applyCreateQuery), { immediate: true });
+
+// 等弹层离场结束再清参：宿主按 fullPath 缓存页面，过早换路由会留下旧实例的 teleport 弹层。
+function onFormClosed(): void {
+  if (pageActive && String(route.query.create ?? "") === "1") {
+    void router.replace({ path: route.path });
+  }
+}
+</script>
+
+<template>
+  <div class="collect-page job-page">
+    <ReErrorState v-if="jobsError" size="compact" title="调度作业加载失败"
+      :description="`${jobsError}？${jobsLastLoadedAt ? '保留上次成功列表，本次查询尚未更新' : '尚未取得任务与总数'}`"
+      :loading="jobsLoading" retry-text="重试" @retry="reloadJobs" />
+    <div
+      v-if="jobsLoading && !jobsError"
+      class="job-load-state"
+      :class="{ 'job-load-state--error': jobsError && !jobsLoading }"
+      role="status"
+      aria-live="polite"
+      :aria-busy="jobsLoading"
+    >
+      <div class="job-load-state__content">
+        <strong>{{ jobsLoading ? '正在加载调度作业' : '调度作业加载失败' }}</strong>
+        <span v-if="jobsLastLoadedAt">
+          当前列表与总数保留自
+          <ReTime :value="jobsLastLoadedAt" format="YYYY-MM-DD HH:mm:ss" />
+          的成功结果，本次查询尚未更新。
+        </span>
+        <span v-else>{{ jobsLoading ? '正在读取任务与总数，请稍候。' : '尚未获取任务与总数，请重试。' }}</span>
+        <span v-if="jobsError && !jobsLoading" class="job-load-state__reason">{{ jobsError }}</span>
+      </div>
+      <ReButton v-if="jobsError" icon="Refresh" :loading="jobsLoading" :disabled="jobsLoading" @click="reloadJobs">
+        {{ jobsLoading ? '正在重试' : '重试' }}
+      </ReButton>
+    </div>
+    <RePanelError v-if="executorError" state="error" title="处理器清单获取失败"
+      :message="`${executorError}；${executorResource.data.value === null ? '尚未取得注册状态' : '保留上次处理器清单，当前注册状态待刷新'}`"
+      :retry-loading="executorLoading" compact @retry="retryExecutors" />
+    <RePanelError v-if="summaryError" state="error" title="调度节点概览获取失败"
+      :message="`${summaryError}；远程任务归属暂未确认`"
+      :retry-loading="summaryResource.loading.value" compact @retry="retrySummary" />
+    <div v-if="busyKey === '__batch__'" role="status" aria-live="polite" class="job-batch-result">
+      正在处理 {{ batchProgress.done }} / {{ batchProgress.total }} 项（最多并发 3 项）
+    </div>
+    <section v-if="batchResult" class="job-batch-result" aria-label="批量操作结果" aria-live="polite">
+      <strong>批量{{ batchLabels[batchResult.action] }}：成功 {{ batchResult.success }} 项，失败 {{ batchResult.failures.length }} 项</strong>
+      <template v-if="batchResult.failures.length">
+        <ReButton icon="RefreshRight" :disabled="Boolean(busyKey)" @click="retryBatch">仅重试失败项</ReButton>
+        <details><summary>查看失败明细</summary><ul><li v-for="item in batchResult.failures" :key="item.job.jobKey">{{ item.job.jobName || item.job.jobKey }}：{{ item.message }}</li></ul></details>
+      </template>
+      <ReButton text :disabled="Boolean(busyKey)" @click="batchResult = null">收起结果</ReButton>
+    </section>
+      <ReTable
+        ref="tableRef"
+        class="job-table"
+        table-id="collect-job"
+        :loader="loadJobs"
+        :params="query"
+        :columns="columns"
+        row-key="jobKey"
+        :row-class-name="jobRowClassName"
+        show-selection
+        :layout-switch="false"
+        @load="onJobsLoaded"
+        @selection-change="onSelectionChange"
+        v-model:page="query.page"
+        v-model:page-size="query.pageSize"
+        v-model:search-model="searchModel"
+        :search="SEARCH"
+        :auto-refresh="{ defaultOn: true, interval: 30000, paused: formVisible || Boolean(busyKey) || saving }"
+        :config="{ pagination: { hideWhenEmpty: jobsLastLoadedAt === null } }"
+        :page-sizes="[10, 20, 50, 100]"
+        :empty-text="jobsEmptyState.description"
+        @search="query.page !== 1 && tableRef?.goto(1)"
+        @search-reset="tableRef?.goto(1)"
+      >
+        <template #toolbar>
+          <ReSegmented :model-value="quickStatus" :options="[{ label: '全部', value: 'all' }, { label: '启用', value: 'enabled' }, { label: '停用', value: 'disabled' }]" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus" />
+          <ReButton
+            icon="Download"
+            layout="square"
+            :loading="exporting"
+            :disabled="!jobsTotal || exporting"
+            tip="导出当前筛选的全部调度台账为 CSV（最多 5000 条）"
+            @click="exportJobs"/>
+          <ReButton text type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
+          <template v-if="selectedCount">
+            <span class="job-toolbar-selected">已选 {{ selectedCount }} 项</span>
+            <ReButton text type="success" icon="CircleCheck" :disabled="Boolean(busyKey)" @click="batchToggle(true)">批量启用</ReButton>
+            <ReButton text type="warning" icon="CircleClose" :disabled="Boolean(busyKey)" @click="batchToggle(false)">批量停用</ReButton>
+            <ReButton text type="danger" icon="Delete" :disabled="Boolean(busyKey)" @click="batchRemove">批量删除</ReButton>
+            <ReButton text icon="RefreshLeft" :disabled="Boolean(busyKey)" @click="clearSelection">清空选择</ReButton>
+          </template>
+          <span v-if="remoteIdleHere > 0" class="job-toolbar-hint">
+            {{ remoteIdleHere }} 个远程任务由调度中心下发，本机不领取
+          </span>
+        </template>
+
+        <!--
+          可操作空态：默认的 el-empty 只能看不能做。
+          先区分加载、失败和成功，再区分筛选为空与台账为空；只有成功读取为空时
+          才给新建引导。empty-text 与插槽共用文案，避免不同表格引擎显示不同结论。
+          本页的 page-empty 样式在下方 scoped 里自带一份，原因见那段注释。
+        -->
+        <template #empty>
+          <div class="page-empty">
+            <span class="page-empty__icon" aria-hidden="true"><ReIcon :name="jobsEmptyState.icon" :size="22" /></span>
+            <span class="page-empty__title">{{ jobsEmptyState.title }}</span>
+            <span class="page-empty__desc">{{ jobsEmptyState.description }}</span>
+            <span v-if="!jobsLoading" class="page-empty__actions">
+              <ReButton v-if="!jobsError && !filteredEmpty" type="primary" icon="Plus" @click="openCreate">新建任务</ReButton>
+              <ReButton icon="Refresh" @click="reloadJobs">{{ jobsError ? '重试' : '刷新' }}</ReButton>
+            </span>
+          </div>
+        </template>
+
+        <template #name="{ row }">
+        <div class="flex justify">
+          <span>{{ row.jobName || row.jobKey }}</span>
+          <ReTag v-if="isFlowRow(row as unknown as JobRuntime)" class="collect-tag-inline"  type="primary" effect="plain">
+            采集流程
+          </ReTag>
+          <ReTag
+            v-else-if="kindOfGlueType((row as unknown as JobRuntime).glueType) === 'fragment'"
+            class="collect-tag-inline"
+            type="warning"
+            effect="plain"
+          >
+            {{ glueKindLabel(row as unknown as JobRuntime) }}
+          </ReTag>
+          <ReTag
+            v-else-if="isScriptJob(row as unknown as JobRuntime)"
+            class="collect-tag-inline"
+            type="success"
+            effect="plain"
+          >
+            {{ glueKindLabel(row as unknown as JobRuntime) }}
+          </ReTag>
+          <ReTag
+            v-else-if="row.group"
+            class="collect-tag-inline"
+            :type="row.group === COLLECT_FLOW_GROUP ? 'primary' : 'info'"
+            effect="plain"
+          >
+            {{ groupLabelOf(row as unknown as JobRuntime) }}
+          </ReTag>
+        </div>
+      </template>
+      <template #taskType="{ row }">
+        <ReTag :type="(row as unknown as JobRuntime).taskType === 'DISPATCH' ? 'warning' : 'info'" effect="plain" size="small">{{ (row as unknown as JobRuntime).taskType === 'DISPATCH' ? '派发任务' : '调度任务' }}</ReTag>
+      </template>
+      <template #schedule="{ row }">
+        <!-- CRON 行用 ReCron 文本模式：表达式 + 人话与校验引擎同源（表格里写死描述必然漂移）；
+            固定间隔等非 CRON 类型与「不自动调度」保持纯文本 -->
+        <ReCron
+          v-if="canPreviewFireTimes(row as unknown as JobRuntime)"
+          :model-value="row.scheduleTime"
+          mode="text"
+        />
+        <span v-else class="collect-cell-mono collect-cell-ellipsis">{{ scheduleText(row as unknown as JobRuntime) }}</span>
+      </template>
+      <template #executor="{ row }">
+        <span class="collect-cell-mono">{{ row.jobKey }}</span>
+        <ReTag
+          v-if="executorMissing(row as unknown as JobRuntime)"
+          class="collect-tag-inline"
+          dot
+          type="danger"
+          effect="plain"
+        >
+          未注册
+        </ReTag>
+        <ReTag
+          v-if="row.dispatchMode === 'REMOTE'"
+          class="collect-tag-inline"
+          
+          type="warning"
+          effect="plain"
+          :title="remoteTagTip"
+        >
+          远程
+        </ReTag>
+      </template>
+      <template #status="{ row }">
+        <ReSegmented
+          :model-value="row.enabled === true"
+          :options="statusOptions"
+          :disabled="Boolean(busyKey) || saving"
+          aria-label="启用自动调度"
+          @update:model-value="toggle(row as unknown as JobRuntime, $event === true)"
+        />
+      </template>
+      <!-- 倒计时放在行内组件里自己跳：父组件不持有「当前时刻」，整张表不会每秒重渲染一遍 -->
+      <template #next="{ row }">
+        <span
+          v-if="remoteIdleFor(row as unknown as JobRuntime)"
+          class="collect-hint collect-hint--muted"
+          :title="`本节点不领取远程任务；这行的下次触发 ${fmtMs(row.nextFireTime)} 只在调度中心节点上生效`"
+        >
+          非本机执行
+        </span>
+        <FireCountdown v-else :at="row.enabled ? row.nextFireTime : null" />
+      </template>
+      <!--
+        触发轨迹：只对 cron 任务算（固定间隔的下一次取决于上一拍的实际完成时刻，事先推不出来）。
+        停用行按空白处理——停用的任务不会有下一拍，画一条轨迹等于承诺它还会跑。
+      -->
+      <template #trail="{ row }">
+        <FireTrail
+          v-if="row.enabled === true && canPreviewFireTimes(row as unknown as JobRuntime)"
+          :cron="String(row.scheduleTime ?? '')"
+          :last-fire-time="row.lastFireTime"
+        />
+        <span v-else class="collect-hint collect-hint--muted">—</span>
+      </template>
+      <template #last="{ row }">
+        <span class="collect-num">
+          <ReTime :value="row.lastFireTime" format="YYYY-MM-DD HH:mm:ss" placeholder="—" />
+        </span>
+      </template>
+      <template #author="{ row }">{{ row.author || "—" }}</template>
+      <template #action="{ row }">
+        <ReButton
+          layout="square"
+          size="small"
+          icon="View"
+          tip="查看任务详情"
+          aria-label="查看任务详情"
+          @click="detailRef?.open(row as unknown as JobRuntime)"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="VideoPlay"
+          type="primary"
+          aria-label="立即触发任务"
+          :disabled="Boolean(busyKey) || (row.enabled !== true && (row as unknown as JobRuntime).taskType !== 'DISPATCH')"
+          :tip="
+            row.enabled === true
+              ? isFlowRow(row as unknown as JobRuntime) ? '立即运行' : '立即触发'
+              : '任务已停用，触发不会被派发，请先启用调度'
+          "
+          @click="runNow(row as unknown as JobRuntime)"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Edit"
+          aria-label="编辑任务"
+          :disabled="Boolean(busyKey)"
+          :tip="isFlowRow(row as unknown as JobRuntime) ? '编辑流程调度' : '编辑任务'"
+          @click="openEdit(row as unknown as JobRuntime)"
+        />
+        <ReButton
+          layout="square"
+          size="small"
+          icon="Tickets"
+          tip="作业日志"
+          aria-label="作业日志"
+          :disabled="Boolean(busyKey)"
+          @click="openLogs(row as unknown as JobRuntime)"
+        />
+        <!--
+          低频/危险动作收进「更多」：操作列平铺 6 个方形按钮时，按钮间距 38px 累积到
+          228px，宽一点的列也放不下，删除按钮会被挤到第二行。留 4 个常用动作在外，
+          复制/后续执行时间/删除按频率与风险降级到下拉里。
+        -->
+        <ReDropdown trigger="click" :disabled="Boolean(busyKey)">
+          <!--
+            触发器必须是**原生 button**：ReButton 的根节点是 ElTooltip / 异步加载的
+            SquareLayout，都是组件而不是元素，ElDropdown 解析不到触发元素，
+            popper 会挂载却永远不显示（点上去「像没反应」）。外观由 .job-action__more
+            复制 Square.vue 的方形按钮样式，与旁边三个按钮保持一致。
+          -->
+          <button
+            type="button"
+            class="job-action__more"
+            title="更多操作"
+            aria-label="更多操作"
+            :disabled="Boolean(busyKey)"
+          >
+            <ReIcon name="MoreFilled" />
+          </button>
+          <template #dropdown>
+            <ReDropdownMenu>
+              <ReDropdownItem :disabled="Boolean(busyKey)" @click="openLogs(row as unknown as JobRuntime)">
+                查看日志
+              </ReDropdownItem>
+              <ReDropdownItem
+                v-if="canPreviewFireTimes(row as unknown as JobRuntime)"
+                :disabled="Boolean(busyKey)"
+                @click="fireTimesRef?.open(row as unknown as JobRuntime)"
+              >
+                后续 5 次执行时间
+              </ReDropdownItem>
+              <ReDropdownItem :disabled="Boolean(busyKey)" @click="copy(row as unknown as JobRuntime)">
+                {{ isFlowRow(row as unknown as JobRuntime) ? "复制流程" : "复制为新建" }}
+              </ReDropdownItem>
+              <ReDropdownItem
+                divided
+                :disabled="Boolean(busyKey)"
+                class="job-action__danger"
+                @click="remove(row as unknown as JobRuntime)"
+              >
+                {{ isFlowRow(row as unknown as JobRuntime) ? "删除流程" : "删除任务" }}
+              </ReDropdownItem>
+            </ReDropdownMenu>
+          </template>
+        </ReDropdown>
+      </template>
+    </ReTable>
+
+    <ReDialog
+      v-model="formVisible"
+      :title="formMode === 'create' ? '新建调度任务' : formMode === 'flow' ? '编辑流程调度' : `编辑调度任务 · ${form.jobKey}`"
+      width="820px"
+      top="6vh"
+      :footer-hidden="false"
+      :confirm-loading="saving"
+      @ok="submit"
+      @closed="onFormClosed"
+    >
+      <ReForm
+        v-if="formMode === 'flow'"
+        ref="formRef"
+        :model-value="formModel"
+        :fields="FLOW_FIELDS"
+        label-position="top"
+        size="default"
+      />
+      <div v-else ref="taskFormRef" class="task-form">
+        <div v-if="formMode === 'create'" class="task-form__type-block">
+          <div class="task-form__type-title">任务类型<i class="task-form__req" aria-hidden="true">*</i></div>
+          <ReSegmented v-model="taskType" :options="TASK_TYPE_OPTIONS" aria-label="新建任务类型" />
+          <em class="task-form__help">{{ taskType === 'DISPATCH' ? '派发任务：保存后登记为不自动调度的台账行，并立即投递一次给已注册处理器；执行节点由调度中心长链决定。' : '调度任务：按 cron / 固定频率自动调度，可启停与立即触发。' }}</em>
+        </div>
+        <div class="task-form__type-block">
+          <div class="task-form__type-title">
+            执行类型<i class="task-form__req" aria-hidden="true">*</i>
+          </div>
+          <div class="task-form__type">
+            <button
+              type="button"
+              class="task-form__type-card"
+              :class="{ 'is-active': taskKind === 'bean' }"
+              :aria-pressed="taskKind === 'bean'"
+              @click="setTaskKind('bean')"
+            >
+              <span class="task-form__type-head">
+                <ReIcon name="Box" :size="16" />
+                <strong>对象</strong>
+              </span>
+              <span>使用已注册的执行器对象（Bean）执行，从任务列表中选择</span>
+            </button>
+            <button
+              type="button"
+              class="task-form__type-card"
+              :class="{ 'is-active': taskKind === 'script' }"
+              :aria-pressed="taskKind === 'script'"
+              @click="setTaskKind('script')"
+            >
+              <span class="task-form__type-head">
+                <ReIcon name="Document" :size="16" />
+                <strong>脚本</strong>
+              </span>
+              <span>写完整文件（完整 Java 类 / 完整 Groovy 脚本），保存时后端预编译校验</span>
+            </button>
+            <button
+              type="button"
+              class="task-form__type-card"
+              :class="{ 'is-active': taskKind === 'fragment' }"
+              :aria-pressed="taskKind === 'fragment'"
+              @click="setTaskKind('fragment')"
+            >
+              <span class="task-form__type-head">
+                <ReIcon name="MagicStick" :size="16" />
+                <strong>片段</strong>
+              </span>
+              <span>只写 @Job 方法的方法体，类名与入口由后端合成</span>
+            </button>
+          </div>
+        </div>
+
+        <label v-if="taskKind !== 'bean'" class="task-form__engine">
+          <span>语言</span>
+          <ReSelect
+            v-model="glueEngineModel"
+            :data="glueEngineOptions"
+            :loading="glueLoading"
+            :disabled="!glueReady || glueLoading || !glueEngines.length"
+            :clearable="false"
+            :placeholder="glueLoading ? '正在读取可用引擎' : glueError ? '引擎清单获取失败，请重试' : '选择脚本引擎'"
+          />
+          <em class="task-form__help">
+            引擎清单来自本进程的 SPI 运行时枚举（{{ taskKind === 'fragment' ? '写方法体' : '写完整文件' }}）
+          </em>
+        </label>
+        <RePanelError v-if="taskKind !== 'bean' && glueError" state="error" title="脚本引擎清单获取失败"
+          :message="`${glueError}；代码草稿已保留，请重试后选择实际安装的引擎`"
+          :retry-loading="glueLoading" compact @retry="loadGlueEngines" />
+        <p v-if="taskKind !== 'bean' && glueReady && !glueEngines.length" class="task-form__help">
+          当前后端没有已安装的脚本引擎。
+          <ReButton text size="small" :loading="glueLoading" @click="loadGlueEngines">重新读取</ReButton>
+        </p>
+        <RePanelError v-if="executorError" state="error" title="处理器清单获取失败"
+          :message="`${executorError}；已填写的任务和回调保持不变`" :retry-loading="executorLoading" compact @retry="retryExecutors" />
+
+        <section class="task-form__section">
+          <h3>基本信息</h3>
+          <div class="task-form__grid">
+            <label
+              v-if="!isScriptForm"
+              class="task-form__field"
+              data-field="jobKey"
+              :class="{ 'is-error': formErrors.jobKey }"
+            >
+              <span>选择任务<i class="task-form__req" aria-hidden="true">*</i></span>
+              <ReSelect
+                v-model="form.jobKey"
+                :data="executorCardOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
+                layout="card"
+                size="mini"
+                filterable
+                :clearable="false"
+                :placeholder="executorLoading ? '正在读取已注册任务' : executorError ? '处理器清单获取失败，请重试' : '从已注册任务里选择'"
+              />
+              <em v-if="formErrors.jobKey" class="task-form__error">{{ formErrors.jobKey }}</em>
+              <em v-else class="task-form__help">〔@Job〕/〔注入〕为本节点处理器，〔执行器〕为在线执行器上报的远端处理器</em>
+            </label>
+            <!-- 任务标识新建与编辑都占同一栏：新建时留空由后端生成，编辑时只读回显，
+                 两处布局一致，不必因为多一个字段就让两张表单长得不一样 -->
+            <label v-else class="task-form__field">
+              <span>任务标识</span>
+              <ReInput
+                :model-value="formMode === 'create' ? '' : form.jobKey"
+                disabled
+                :placeholder="formMode === 'create' ? '保存时由系统生成' : ''"
+              />
+              <em class="task-form__help">
+                {{ formMode === "create"
+                  ? "标识由系统在保存时生成；新建与编辑看到的是同一栏"
+                  : "代码片段任务标识由系统生成，创建后保持不变" }}
+              </em>
+            </label>
+            <label
+              class="task-form__field"
+              data-field="jobName"
+              :class="{ 'is-error': formErrors.jobName }"
+            >
+              <span>任务名称<i class="task-form__req" aria-hidden="true">*</i></span>
+              <ReInput v-model="form.jobName" maxlength="64" placeholder="请输入任务名称" />
+              <em v-if="formErrors.jobName" class="task-form__error">{{ formErrors.jobName }}</em>
+              <em v-else-if="isScriptForm" class="task-form__help">列表与作业日志的展示名；任务标识由系统自动生成</em>
+            </label>
+            <label class="task-form__field">
+              <span>分组</span>
+              <ReInput v-model="form.group" maxlength="32" :placeholder="summary?.group ? `留空按本调度中心分组（${summary.group}）登记` : '留空由后端按调度中心分组登记'" />
+              <em class="task-form__help">
+                只有与调度中心同分组的任务才会被自动派发；留空会自动落到本中心分组，
+                填成其它分组则只登记台账、不会自动运行（手动触发仍可用）。
+              </em>
+            </label>
+            <label class="task-form__field">
+              <span>负责人</span>
+              <ReInput v-model="form.author" maxlength="32" placeholder="便于按人过滤" />
+            </label>
+            <label class="task-form__field">
+              <span>错过策略</span>
+              <ReSelect v-model="form.misfireStrategy" :data="MISFIRE_OPTIONS" />
+              <em class="task-form__help">错过触发时刻时：补跑一次，或直接跳过</em>
+            </label>
+          </div>
+        </section>
+
+        <section
+          v-if="isScriptForm"
+          class="task-form__section"
+          data-field="glueSource"
+          :class="{ 'is-error': formErrors.glueSource }"
+        >
+          <h3>{{ glueSourceTitle }}<i class="task-form__req" aria-hidden="true">*</i></h3>
+          <ScriptSourceField
+            v-model="form.glueSource"
+            :lang="glueLang"
+            :mode="taskKind === 'fragment' ? 'fragment' : 'file'"
+            :placeholder="glueSourcePlaceholder"
+            :description="glueSourceDesc"
+          />
+          <em v-if="formErrors.glueSource" class="task-form__error">{{ formErrors.glueSource }}</em>
+        </section>
+
+        <section v-if="formMode !== 'create' || taskType !== 'DISPATCH'" class="task-form__section">
+          <h3>调度配置</h3>
+          <div class="task-form__grid task-form__grid--schedule">
+            <label class="task-form__field">
+              <span>调度类型<i class="task-form__req" aria-hidden="true">*</i></span>
+              <ReSelect v-model="form.scheduleType" :data="SCHEDULE_OPTIONS" />
+            </label>
+            <div class="task-form__switch-field">
+              <span>登记后启用</span>
+              <ReSegmented v-model="form.enabled" :options="statusOptions" aria-label="自动调度状态" />
+              <em class="task-form__help">关闭表示只登记台账，不进入自动调度</em>
+            </div>
+            <label
+              v-if="form.scheduleType === 'CRON'"
+              data-field="scheduleTime"
+              class="task-form__field task-form__field--wide"
+              :class="{ 'is-error': formErrors.scheduleTime }"
+            >
+              <span>cron 表达式<i class="task-form__req" aria-hidden="true">*</i></span>
+              <ReCron
+                v-model="form.scheduleTime"
+                :preview-count="5"
+                placeholder="6 段表达式，例如 0 0/30 * * * ?"
+                @change="onCronChange"
+              />
+              <em v-if="formErrors.scheduleTime" class="task-form__error">{{ formErrors.scheduleTime }}</em>
+              <em v-else class="task-form__help">保存前会按 6 段规则校验，也可在「日历」模式里按天点选</em>
+            </label>
+            <label
+              v-else-if="form.scheduleType !== 'NONE'"
+              data-field="scheduleTime"
+              class="task-form__field task-form__field--wide"
+              :class="{ 'is-error': formErrors.scheduleTime }"
+            >
+              <span>调度配置<i class="task-form__req" aria-hidden="true">*</i></span>
+              <ReInput v-model="form.scheduleTime" placeholder="毫秒数，例如 60000" />
+              <em v-if="formErrors.scheduleTime" class="task-form__error">{{ formErrors.scheduleTime }}</em>
+              <em v-else class="task-form__help">固定频率 / 固定延迟填毫秒间隔</em>
+            </label>
+            <label class="task-form__field task-form__field--wide">
+              <span>执行参数</span>
+              <ReInput v-model="form.executeParam" type="textarea" :rows="2" placeholder="可选，执行器接收的原始参数，可直接粘贴 JSON" />
+            </label>
+          </div>
+        </section>
+
+        <section class="task-form__section">
+          <h3>策略与告警</h3>
+          <div class="task-form__grid">
+            <label class="task-form__field">
+              <span>失败重试</span>
+              <ReInputNumber v-model="form.failRetry" :min="0" :max="5" controls-position="right" />
+              <em v-if="formErrors.failRetry" class="task-form__error">{{ formErrors.failRetry }}</em>
+            </label>
+            <label class="task-form__field">
+              <span>重试间隔（秒）</span>
+              <ReInputNumber
+                v-model="form.retryInterval"
+                :min="0"
+                :max="3600"
+                controls-position="right"
+                :disabled="Number(form.failRetry ?? 0) <= 0"
+              />
+              <em v-if="formErrors.retryInterval" class="task-form__error">{{ formErrors.retryInterval }}</em>
+              <em class="task-form__help">0 为立即重试；需先设置失败重试次数</em>
+            </label>
+            <label class="task-form__field">
+              <span>重试回调</span>
+              <ReSelect
+                v-model="form.retryCallbackBean"
+                :data="executorOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
+                filterable
+                clearable
+                placeholder="每次重试前调用的处理器，留空不回调"
+              />
+              <em class="task-form__help">处理器名，未注册只记警告，不影响重试</em>
+            </label>
+            <label class="task-form__field">
+              <span>异常回调</span>
+              <ReSelect
+                v-model="form.exceptionCallbackBean"
+                :data="executorOptions"
+                :loading="executorLoading"
+                :disabled="!executorReady || executorLoading"
+                filterable
+                clearable
+                placeholder="最终失败时调用的处理器，留空不回调"
+              />
+            </label>
+            <label class="task-form__field">
+              <span>执行超时（秒）</span>
+              <ReInputNumber v-model="form.executeTimeout" :min="0" :max="3600" controls-position="right" />
+              <em v-if="formErrors.executeTimeout" class="task-form__error">{{ formErrors.executeTimeout }}</em>
+              <em class="task-form__help">0 为不限</em>
+            </label>
+            <label class="task-form__field">
+              <span>告警类型</span>
+              <ReSelect v-model="form.alarmType" :data="ALARM_TYPE_OPTIONS" />
+              <em class="task-form__help">宿主按类型路由到对应实现，未接入只写运行日志</em>
+            </label>
+            <label
+              class="task-form__field task-form__field--wide"
+              data-field="alarmEmail"
+              :class="{ 'is-error': formErrors.alarmEmail }"
+            >
+              <span>
+                告警目标<i v-if="form.alarmType" class="task-form__req" aria-hidden="true">*</i>
+              </span>
+              <ReSelect
+                v-model="alarmEmails"
+                multiple
+                filterable
+                allow-create
+                clearable
+                collapse-tags
+                :disabled="!form.alarmType"
+                :placeholder="form.alarmType === 'WEBHOOK'
+                  ? 'http(s):// 回调地址，接收 JSON POST'
+                  : '失败时通知的邮箱，多个用逗号分隔'"
+                style="width: 100%"
+              />
+              <em v-if="formErrors.alarmEmail" class="task-form__error">{{ formErrors.alarmEmail }}</em>
+              <em v-else-if="form.alarmType" class="task-form__help">
+                选了告警类型就必须给目标，否则任务失败时无接收方，只会在运行日志里留一行记录
+              </em>
+            </label>
+            <label class="task-form__field task-form__field--wide">
+              <span>说明</span>
+              <ReInput v-model="form.desc" type="textarea" :rows="4" maxlength="200" placeholder="任务用途" />
+            </label>
+          </div>
+        </section>
+      </div>
+    </ReDialog>
+
+    <JobDetailDialog
+      ref="detailRef"
+      @edit="openEdit"
+      @trigger="runNow"
+      @logs="openLogs"
+    />
+
+    <JobFireTimesDialog ref="fireTimesRef" />
+  </div>
+</template>
+
+<style scoped>
+/*
+ * 根节点挂 collect-page 与其余 11 个视图对齐，拿共享的 flex 列布局与间距。
+ *
+ * 这里对 ReTable 做了三处页内调整，都是「本页就该这样」，不动组件默认值：
+ *  1) 关掉布局切换器（见模板 :layout-switch="false"）：调度台账只该以表格呈现，
+ *     组件默认开着且 monitor 应用的 e2e 明确断言「默认可见」，
+ *     所以只能按页关闭，不能翻组件默认值。
+ *  2) 去掉外层卡片背景：台账直接铺在页面底上，不再套一层白卡。
+ *     --rt-bg 同时被用来画行底色（--el-table-tr-bg-color），不能改它，
+ *     只把外层 .re-table 自身的 background 置透明。
+ *  3) 补回滚动条：ReTable 只在调用方传 layout-table 高度时表体才内滚，
+ *     本页没传，而 .job-table 原先是 flex:1+min-height:0 —— 表格被压到容器高度、
+ *     内容溢出且页面 overflow:visible，等于没有滚动条。
+ *     改为按内容自然高度展开 + 页面纵向滚动，行为最可预期。
+ */
+.job-page {
+  width: 100%;
+  overflow-y: auto;
+}
+
+.job-batch-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+}
+.job-batch-result details { flex-basis: 100%; }
+.job-batch-result summary { cursor: pointer; }
+
+.job-table {
+  width: 100%;
+  /* 不再吃掉剩余高度：让表格按内容撑开，由 .job-page 滚动 */
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+/*
+ * 去背景要带祖先选择器：ReTable 自身的 `.re-table[data-v-child]` 与本文件的
+ * `.job-table[data-v-parent]` 特异性相同（0,2,0），子组件样式在文档里靠后，
+ * 同特异性下会盖掉本文件。加 `.job-page` 前缀提到 0,4,0 才稳。
+ */
+.job-page .job-table {
+  background: transparent;
+}
+
+.job-load-state {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.job-load-state__content {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 240px;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.job-load-state__content strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.job-load-state--error .job-load-state__content strong,
+.job-load-state__reason {
+  color: var(--status-error-text);
+}
+
+/* 状态行底色：vxe 默认引擎；element 引擎的兼容分支也一并覆盖。
+   停用优先于失败，避免关闭后的行同时被红/灰两色叠花。 */
+.job-page .job-table :deep(tr.job-row--disabled td) {
+  background-color: color-mix(in srgb, var(--bg-fill, var(--el-fill-color-lighter)) 78%, transparent) !important;
+}
+
+.job-page .job-table :deep(tr.job-row--failed td) {
+  background-color:
+    color-mix(in srgb, var(--status-error, var(--el-color-danger)) 7%, var(--bg-container)) !important;
+}
+
+.job-toolbar-selected,
+.job-toolbar-hint {
+  margin-left: 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+}
+
+.job-toolbar-hint {
+  color: var(--el-color-warning);
+}
+
+/* 「更多」下拉里的删除项：与其余项同一行高，只用文字色区分危险级，不做整行红底（易与禁用态混淆） */
+.job-action__danger {
+  color: var(--el-color-danger);
+}
+
+/*
+  「更多」触发按钮：复制 ReButton Square.vue 的方形按钮外观（30×30 / 圆角 / 边框同色）。
+  不复用 .rs-btn 类的原因是那套样式是 Square.vue 的 scoped CSS，带自身作用域标记，
+  在别的组件模板里写同名 class 拿不到。之所以不用 ReButton 组件，是为了让
+  el-dropdown 拿到原生元素做触发器（见模板里的注释）。
+  圆角：Square.vue 写死的是 10px，koi 令牌里没有 10 这一档，取最近的
+  --el-radius-md(8px)；与旁边三个方形按钮有 2px 观感差，要完全对齐得改 UI 包本身，本页不越界改。
+*/
+.job-action__more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 4px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  /* 原这几行用的是「var(--el-border-color, 写死 hex)」这种带 hex 兜底的写法，
+     兜底色已去掉：koi 主题必定定义这些变量，留一份写死色反而在换肤 / 暗色下露出马脚（兜底色是亮色的） */
+  border: 1px solid var(--el-border-color);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-bg-color);
+  color: var(--el-text-color-secondary);
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  user-select: none;
+  outline: none;
+  flex-shrink: 0;
+  transition: all var(--el-transition-duration, 0.2s) ease;
+}
+
+.job-action__more:hover:not(:disabled) {
+  border-color: var(--el-color-primary-light-3);
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.job-action__more:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.job-action__more:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 键盘可达：原生 button 默认有焦点环，但这里用 transform 做按压反馈，
+   焦点环会被 el-button 的样式压掉，显式补一圈 koi 焦点环 */
+.job-action__more:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+.task-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.task-form__type-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 类型卡片的组标题：与字段标题同档，必填星号跟字段共用一套口径 */
+.task-form__type-title {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+}
+
+/*
+ * 必填标记：手写表单没有 el-form 的 is-required 星号，这里自己补一个，
+ * 与 ReForm Modern 布局的 ::before 同色同尺寸，两套表单看起来一致。
+ */
+.task-form__req {
+  margin-left: 2px;
+  color: var(--el-color-danger);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.task-form__type {
+  display: grid;
+  /*
+    三张类型卡片（对象 / 脚本 / 片段）：按容器实际宽度自适应，不写死列数。
+    写成 repeat(3, minmax(0,1fr)) 在窄弹层下会把三张卡各挤成 ~72px、文案折成竖线；
+    auto-fit + minmax(200px,1fr) 的行为是：容器够宽就一行三列，~420px 两列，再窄一列，
+    不会出现细条。判断依据是容器宽度而非视口宽度——弹层实际宽度受 dialog width 与
+    视口双重约束，两者不一定同步，纯 media query 会判错。
+  */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+/* 类型卡片就是按钮本体：点一下即切换，不再在里面套开关 */
+.task-form__type-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: var(--el-radius-lg);
+  border: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color-overlay);
+  cursor: pointer;
+  /* 原写死 0.15s，改用 --el-transition-duration 与全站过渡同档 */
+  transition:
+    border-color var(--el-transition-duration, 0.2s) ease,
+    background-color var(--el-transition-duration, 0.2s) ease;
+}
+
+.task-form__type-card:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 40%, var(--el-border-color-lighter));
+}
+
+.task-form__type-card.is-active {
+  border-color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, var(--el-bg-color-overlay));
+}
+
+.task-form__type-card strong {
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/*
+ * 卡片标题行：图标 + 文字横排。
+ *
+ * 图标取 element-plus 里语义最接近的三个（对象=Box，脚本=Document，片段=MagicStick，
+ * 后者对应「类名与方法签名由后端合成」）；尺寸锁 16px 并用 currentColor，
+ * 未选中时跟标题同灰、选中后跟主色一起变，不额外引入第二种状态色。
+ */
+.task-form__type-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--el-text-color-regular);
+}
+
+.task-form__type-card.is-active .task-form__type-head {
+  color: var(--el-color-primary);
+}
+
+.task-form__type-head strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.task-form__type-card.is-active strong {
+  color: var(--el-color-primary);
+}
+
+/* 说明文字：排除标题行，否则标题行会被当成 12px 的次要文案 */
+.task-form__type-card > span:not(.task-form__type-head) {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/*
+  单个字段的纵向骨架（标题在上、控件在中、说明在下）。
+  .task-form__switch-field 与 .task-form__engine 同构，一并在这里给基础排版，
+  各自只再补对齐/间距——所以下面 .task-form__switch-field 只写了两条差异属性。
+*/
+.task-form__field,
+.task-form__switch-field,
+.task-form__engine {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 语言选择行：与普通字段同构，占满整行（对象类型下整个 label 不渲染） */
+.task-form__engine > span {
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+/* 四个分区（基本信息 / 代码正文 / 调度配置 / 策略与告警）：一个浅底卡片一块 */
+.task-form__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-lg);
+  background: var(--el-bg-color-overlay);
+}
+
+.task-form__section h3 {
+  margin: 0;
+  color: var(--el-text-color-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/*
+  字段网格：两列等宽，minmax(0,1fr) 允许内部控件收缩而不撑破列。
+  窄屏塌成一列由文件末尾的 @media (max-width: 640px) 负责。
+*/
+.task-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+/* 调度配置区的控件更宽（cron 输入框、参数文本域），给三列 */
+.task-form__grid--schedule {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* 字段下方的补充说明：灰字小字，<em> 默认斜体要显式压掉 */
+.task-form__help {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+/* 字段标题（每个 task-form__field 的首个 span）：font-style: normal 是为了压掉
+   嵌套 <em> 在部分主题下的斜体，与下方 .task-form__error 同一套口径。 */
+.task-form__field > span {
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+/* 调度配置缺失时的内联错误：贴在字段下面，比 toast 更持久、也更靠近出错位置 */
+.task-form__error {
+  color: var(--el-color-danger);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.task-form__field.is-error > span {
+  color: var(--el-color-danger);
+}
+
+.task-form__field--wide {
+  grid-column: 1 / -1;
+}
+
+.task-form :deep(.re-cron .el-input__wrapper) {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--el-border-color) inset !important;
+}
+
+.task-form :deep(.re-cron .el-input__wrapper:focus-within) {
+  box-shadow: 0 0 0 1px var(--el-color-primary) inset !important;
+}
+
+.task-form :deep(.re-cron .el-input__inner) {
+  outline: none;
+}
+
+.task-form__switch-field {
+  justify-content: center;
+  padding-bottom: 2px;
+}
+
+.task-form__switch-field .el-switch {
+  --el-switch-on-color: var(--el-color-primary);
+}
+
+@media (max-width: 640px) {
+  .task-form__type,
+  .task-form__grid,
+  .task-form__grid--schedule {
+    grid-template-columns: 1fr;
+  }
+
+  .task-form__field--wide {
+    grid-column: auto;
+  }
+
+  .task-form__switch-field {
+    align-items: flex-start;
+  }
+}
+</style>
+

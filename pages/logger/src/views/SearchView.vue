@@ -61,6 +61,39 @@ const searchLoading = ref(false);
 const exporting = ref(false);
 let searchController: AbortController | null = null;
 const SEARCH_TIMEOUT_MS = 90_000;
+/** 已提交条件摘要：工具条上方常驻展示，逐项可清除（避免草稿与已提交混淆）。 */
+const activeConditionChips = computed<Array<{ key: string; label: string }>>(() => {
+  const q = submitted.value;
+  const chips: Array<{ key: string; label: string }> = [];
+  if (q.app) chips.push({ key: "app", label: `应用 ${q.app}` });
+  if (q.instance) chips.push({ key: "instance", label: `实例 ${q.instance}` });
+  q.levels.forEach((lv) => chips.push({ key: `level:${lv}`, label: lv }));
+  if (q.keyword) chips.push({ key: "keyword", label: `关键字 ${q.keyword}` });
+  if (q.logger) chips.push({ key: "logger", label: `Logger ${q.logger}` });
+  if (q.traceId) chips.push({ key: "traceId", label: `TraceId ${q.traceId}` });
+  if (q.hasTrace) chips.push({ key: "hasTrace", label: "仅带链路" });
+  if (q.range) chips.push({ key: "range", label: `时间 ${formatTs(q.range[0], true)} ~ ${formatTs(q.range[1], true)}` });
+  return chips;
+});
+
+function clearConditionChip(key: string): void {
+  const next = { ...searchModel.value };
+  if (key === "app") { next.app = ""; next.instance = ""; }
+  else if (key === "instance") next.instance = "";
+  else if (key.startsWith("level:")) {
+    const lv = key.slice("level:".length);
+    next.levels = (Array.isArray(next.levels) ? [...(next.levels as string[])] : []).filter((item) => item !== lv);
+  } else if (key === "keyword") next.keyword = "";
+  else if (key === "logger") next.logger = "";
+  else if (key === "traceId") next.traceId = "";
+  else if (key === "hasTrace") next.hasTrace = "";
+  else if (key === "range") next.range = null;
+  searchModel.value = next;
+  snapshot();
+  syncQueryToUrl();
+  void tableRef.value?.goto(1);
+}
+
 /** 列表密度：comfortable=双行视图，compact=紧凑单行 */
 const density = ref<"comfortable" | "compact">("comfortable");
 const DENSITY_STORAGE_KEY = "logger:search:density";
@@ -675,6 +708,21 @@ presetFromRoute();
           retry-text="重试检索"
           @retry="doSearch"
         />
+        <div v-if="activeConditionChips.length" class="search-condition-chips" aria-label="已提交筛选条件">
+          <span class="search-condition-chips__label">已筛选</span>
+          <button
+            v-for="chip in activeConditionChips"
+            :key="chip.key"
+            type="button"
+            class="search-condition-chip"
+            :title="`清除：${chip.label}`"
+            :aria-label="`清除筛选 ${chip.label}`"
+            @click="clearConditionChip(chip.key)"
+          >
+            {{ chip.label }} ×
+          </button>
+          <span class="search-condition-chips__meta">已加载 {{ currentPageEvents.length }} 条{{ searchLoading ? " · 加载中…" : "" }}</span>
+        </div>
         <ReTable
           ref="tableRef"
           v-model:page="page"
@@ -728,8 +776,8 @@ presetFromRoute();
           <template #search-title-extra>
             <CopyButton :text="shareUrl" label="链接" />
             <span class="search-page-tools">
-              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" title="导出当前页已加载日志（CSV）" @click="exportCurrentPage('csv')">导出CSV</ReButton>
-              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" title="导出当前页已加载日志（JSONL）" @click="exportCurrentPage('jsonl')">导出JSONL</ReButton>
+              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" :title="`导出当前页已加载日志（CSV，${currentPageEvents.length} 条）`" @click="exportCurrentPage('csv')">导出CSV{{ currentPageEvents.length ? ` (${currentPageEvents.length})` : "" }}</ReButton>
+              <ReButton size="small" plain :disabled="!currentPageEvents.length" :loading="exporting" :title="`导出当前页已加载日志（JSONL，${currentPageEvents.length} 条）`" @click="exportCurrentPage('jsonl')">导出JSONL{{ currentPageEvents.length ? ` (${currentPageEvents.length})` : "" }}</ReButton>
               <ReButton size="small" plain title="保存当前已提交筛选为常用预设" @click="saveCurrentPreset">保存预设</ReButton>
               <ReButton size="small" plain :title="density === 'compact' ? '切到舒适密度' : '切到紧凑密度'" @click="density = density === 'compact' ? 'comfortable' : 'compact'">{{ density === 'compact' ? '舒适密度' : '紧凑密度' }}</ReButton>
             </span>

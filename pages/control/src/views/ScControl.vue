@@ -8,15 +8,17 @@
         {{ status.text }}
       </span>
       <span v-if="form.sessionId" class="pill mono">{{ form.sessionId }}</span>
+      <span v-if="!controls.connected" class="pill warn-pill" data-cap-note="未实测徽标">未实测 · 未连通</span>
+      <span v-if="reconnectLabel" class="pill warn-pill">{{ reconnectLabel }}</span>
       <span class="bar-grow"></span>
       <ReButton size="small" :icon="Key" :type="keyboardMode ? 'primary' : 'default'" plain
-                 :disabled="!controls.connected" @click="onToggleKeyboard">
+                 :disabled="!controls.connected || !channelReady" @click="onToggleKeyboard">
         {{ keyboardMode ? '键盘已开启' : '开启键盘' }}
       </ReButton>
       <ReButton size="small" plain :aria-expanded="logOpen" aria-controls="ctrl-log" @click="toggleLog">
         {{ logOpen ? '收起日志' : '展开日志' }}
       </ReButton>
-      <ReButton size="small" type="danger" plain :loading="disconnecting" :disabled="!controls.connected || disconnecting" @click="onDisconnect">
+      <ReButton size="small" type="danger" plain :loading="disconnecting" :disabled="disconnecting || (!controls.connected && !controls.connecting)" @click="onDisconnect">
         断开
       </ReButton>
     </div>
@@ -28,15 +30,15 @@
       <ReButton link type="primary" size="small" @click="refreshBackend">重新检测</ReButton>
     </div>
 
-    <div class="ctrl-body">
+    <div class="ctrl-body" :class="{ 'rail-collapsed': collapses }">
       <!-- 左栏：接入设置（选目标 → 信令 → 建立连接）+ 活跃会话 -->
-      <div class="rail">
+      <div v-show="!collapses" class="rail" :style="{ width: `${railWidth}px` }">
         <section class="card">
           <header class="card-head">
             <span>接入设置</span>
             <span class="bar-grow"></span>
             <span class="conn" :class="controls.connected ? 'ok' : controls.connecting ? 'warn' : 'idle'">
-              {{ controls.connected ? '信令已连接' : controls.connecting ? '连接中' : '信令未连接' }}
+              {{ controls.connected ? (channelReady ? '信令已连接' : '画面已连通 · 控制通道建立中') : controls.connecting ? '连接中' : '信令未连接' }}
             </span>
           </header>
           <div class="card-body">
@@ -47,7 +49,7 @@
               </div>
               <label class="field">
                 <span>会话 ID</span>
-                <ReInput v-model="form.sessionId" placeholder="device-001" aria-label="会话 ID" clearable :disabled="controls.connected">
+                <ReInput v-model="form.sessionId" placeholder="device-001" aria-label="会话 ID" clearable :disabled="controls.connected || controls.connecting">
                   <template #suffix>
                     <el-tooltip content="与后端创建的会话一致；重复填写同一 ID 会复用会话" placement="top">
                       <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
@@ -57,9 +59,9 @@
               </label>
               <label class="field">
                 <span>Peer ID</span>
-                <ReInput v-model="form.peerId" placeholder="browser-001" aria-label="Peer ID" clearable :disabled="controls.connected">
+                <ReInput v-model="form.peerId" placeholder="browser-001" aria-label="Peer ID" clearable :disabled="controls.connected || controls.connecting">
                   <template #suffix>
-                    <el-tooltip content="本浏览器在本会话中的连接标识；留空时按会话 ID 自动生成" placement="top">
+                    <el-tooltip content="本浏览器在本会话中的连接标识；留空时按当前页签自动生成随机 ID，避免多页签撞名" placement="top">
                       <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
                     </el-tooltip>
                   </template>
@@ -75,7 +77,7 @@
               </div>
               <label class="field">
                 <span>信令地址</span>
-                <ReInput v-model="form.wsUrl" class="mono" placeholder="ws://host:10000/webrtc" aria-label="信令地址" clearable :disabled="controls.connected">
+                <ReInput v-model="form.wsUrl" class="mono" placeholder="ws://host:10000/webrtc" aria-label="信令地址" clearable :disabled="controls.connected || controls.connecting">
                   <template #suffix>
                     <el-tooltip content="后端 /control/config 下发的地址优先；手动修改只对本次连接生效" placement="top">
                       <span class="field-info"><el-icon><InfoFilled /></el-icon></span>
@@ -85,9 +87,9 @@
               </label>
             </div>
 
-            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId || signalRunning === false"
+            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId || signalRunning === false || controls.connecting || controls.connected"
                        @click="onConnect">
-              建立连接
+              {{ controls.connecting ? (connectionStageLabel || '连接中…') : controls.connected ? '已连接' : '建立连接' }}
             </ReButton>
             <em v-if="signalRunning === false" class="field-tip">后端信令服务未运行，连接已禁用。</em>
           </div>
@@ -102,14 +104,19 @@
               刷新
             </ReButton>
           </header>
+          <div class="session-filter">
+            <ReInput v-model="sessionFilter" placeholder="搜索会话 ID" aria-label="搜索会话 ID" clearable />
+          </div>
           <div ref="railListRef" class="card-body tight" @scroll="onRailScroll">
             <div
               v-for="s in pagedSessions"
               :key="s.sessionId"
               class="session"
+              :class="{ on: form.sessionId === s.sessionId, connected: controls.connected && form.sessionId === s.sessionId }"
               role="button"
               tabindex="0"
               :aria-label="`接入会话 ${s.sessionId}，${s.peerCount} 端`"
+              :aria-current="form.sessionId === s.sessionId ? 'true' : undefined"
               @click="onPickSession(s.sessionId)"
               @keydown.enter.prevent="onPickSession(s.sessionId)"
               @keydown.space.prevent="onPickSession(s.sessionId)"
@@ -117,10 +124,11 @@
               <i class="dot" :class="s.capturing ? 'ok' : 'idle'"></i>
               <span class="session-id mono">{{ s.sessionId }}</span>
               <span class="session-meta">{{ s.peerCount }} 端</span>
-              <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected" @click.stop="onPickSession(s.sessionId)" />
+              <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected || controls.connecting" @click.stop="onPickSession(s.sessionId)" />
             </div>
             <div v-if="!sessions.length && sessionLoading" class="empty-mini">加载中…</div>
             <div v-else-if="!sessions.length && sessionLoadError" class="empty-mini">会话列表加载失败，点「刷新」重试</div>
+            <div v-else-if="!filteredSessions.length && sessions.length" class="empty-mini">没有匹配「{{ sessionFilter }}」的会话</div>
             <div v-else-if="!sessions.length && bootstrapped" class="empty-mini">无活跃会话</div>
             <ReButton
               v-if="railHiddenCount > 0"
@@ -138,32 +146,79 @@
           </div>
         </section>
       </div>
+      <ReRailSplit
+        v-if="!collapses"
+        v-model:width="railWidth"
+        storage-key="control.rail.width.v1"
+        :default-width="300"
+        :min="240"
+        :max="440"
+        :right-min="360"
+        label="拖拽调整左栏宽度"
+        title="拖拽调整左栏宽度（双击复位）"
+      />
+      <ReButton
+        v-if="!collapses"
+        class="rail-collapse"
+        layout="square"
+        size="small"
+        icon="ArrowLeft"
+        tip="收起左栏"
+        aria-label="收起左栏"
+        @click="collapses = true"
+      />
+      <ReButton
+        v-else
+        class="rail-expand"
+        layout="square"
+        size="small"
+        icon="ArrowRight"
+        tip="展开左栏"
+        aria-label="展开左栏"
+        @click="collapses = false"
+      />
 
       <!-- 右栏：画面 -->
       <section class="screen">
         <header class="screen-head">
-          <div class="tabs" role="tablist" aria-label="画面与屏幕源" @keydown="onTabsKeydown">
-            <button type="button" id="ctrl-tab-video" role="tab" aria-controls="ctrl-panel-video" :tabindex="activeTab === 'video' ? 0 : -1" :aria-selected="activeTab === 'video'" class="tab" :class="{ on: activeTab === 'video' }" @click="activeTab = 'video'">
-              画面
-            </button>
-            <button type="button" id="ctrl-tab-screens" role="tab" aria-controls="ctrl-panel-screens" :tabindex="activeTab === 'screens' ? 0 : -1" :aria-selected="activeTab === 'screens'" class="tab" :class="{ on: activeTab === 'screens' }" @click="switchScreens">
-              屏幕源
-            </button>
-          </div>
+          <ReTab v-model="activeTab" layout="underline" :tabs="stageTabs" @update:model-value="onStageTabChange" />
           <span class="bar-grow"></span>
           <span class="hint mono">{{ coords }}</span>
+          <ReButton layout="square" size="small" icon="Download" tip="保存当前画面" aria-label="保存当前画面" :disabled="!controls.connected || !videoRef?.videoWidth" @click="saveSnapshot" />
           <ReButton layout="square" size="small" :icon="isFullscreen ? 'Close' : 'FullScreen'" :tip="isFullscreen ? '退出全屏' : '全屏画面'" :aria-label="isFullscreen ? '退出全屏' : '全屏画面'" :aria-pressed="isFullscreen" :disabled="!videoRef" @click="toggleFullscreen" />
         </header>
 
+        <div v-if="qualityOpen && controls.connected" class="quality-panel" role="status" aria-live="polite">
+          <span>实测 {{ qualitySummary }}</span>
+          <span v-if="streamCandidatePair">候选对 {{ streamCandidatePair }}</span>
+          <span v-if="streamConnectionSince">已连接 {{ streamConnectionSince }}</span>
+          <span class="bar-grow"></span>
+          <ReButton link size="small" @click="qualityOpen = false">收起</ReButton>
+        </div>
+        <div v-else-if="controls.connected" class="quality-summary mono">
+          <span>{{ streamMeta }}</span>
+          <ReButton link size="small" @click="qualityOpen = true">详情</ReButton>
+        </div>
+
         <div v-show="activeTab === 'video'" id="ctrl-panel-video" role="tabpanel" aria-labelledby="ctrl-tab-video" class="stage"
-             @mousedown="onMouseDown"
-             @mouseup="onMouseUp"
-             @mousemove="onMouseMove"
+             :class="{ 'stage-connecting': controls.connecting }"
+             @pointerdown="onPointerDown"
+             @pointermove="onPointerMove"
+             @pointerup="onPointerUp"
+             @pointercancel="onPointerCancel"
              @wheel="onWheel"
              @contextmenu="onContextMenu">
           <video id="remoteVideo" ref="videoRef" preload="auto" muted></video>
 
-          <div v-if="!controls.connected" class="stage-empty">
+          <div v-if="controls.connecting" class="stage-empty stage-connecting-empty">
+            <div class="ring ring-spin" aria-hidden="true">▣</div>
+            <h4>{{ connectionStageLabel || '正在建立连接' }}</h4>
+            <p>{{ connectionStageHint }}</p>
+            <div class="stage-steps" role="status" aria-live="polite">
+              <span v-for="step in connectionStepsView" :key="step.key" :class="step.state">{{ step.label }}</span>
+            </div>
+          </div>
+          <div v-else-if="!controls.connected" class="stage-empty">
             <div class="ring">▣</div>
             <h4>{{ form.sessionId ? '还没有接入画面' : '还没有选择目标设备' }}</h4>
             <p>
@@ -176,7 +231,7 @@
             </div>
           </div>
 
-          <span class="stage-badge">{{ controls.connected ? 'LIVE' : 'OFFLINE' }}</span>
+          <span class="stage-badge">{{ stageBadgeText }}</span>
           <span class="stage-meta mono">{{ streamMeta }}</span>
         </div>
 
@@ -186,12 +241,13 @@
             <span class="bar-grow"></span>
             <ReButton size="small" plain :loading="screenLoading" @click="loadScreens">重新枚举</ReButton>
           </div>
+          <div class="screen-global-tip">切换全局生效：所有观看端将立即看到新画面。</div>
           <div v-for="s in screens" :key="s.id" class="screen-row">
             <span class="mono">{{ s.id }}</span>
             <span class="screen-name">{{ s.name }}</span>
             <span class="mono">{{ s.width }} × {{ s.height }}</span>
             <span v-if="selectedScreenId === s.id" class="screen-current">当前</span>
-            <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`切换到屏幕 ${s.id}`" :aria-label="`切换到屏幕 ${s.id}`" :loading="selectingScreenId === s.id" @click="onSelectScreen(s.id)" />
+            <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`切换到屏幕 ${s.id}`" :aria-label="`切换到屏幕 ${s.id}`" :loading="selectingScreenId === s.id" :disabled="selectedScreenId === s.id" @click="onSelectScreen(s.id)" />
           </div>
           <div v-if="!screens.length" class="empty-mini">
             {{ screenLoading ? '枚举中…' : '没有可用的桌面源（后端未提供采集实现时恒为空）' }}
@@ -206,10 +262,13 @@
         <span>输出日志</span>
         <span class="count">{{ logLines.length }}</span>
         <span class="bar-grow"></span>
+        <ReButton size="small" plain :aria-pressed="logFollow" @click="logFollow = !logFollow">{{ logFollow ? '跟随已开' : '跟随关闭' }}</ReButton>
+        <ReButton link size="small" :disabled="!logLines.length" @click="copyLog">复制</ReButton>
+        <ReButton link size="small" :disabled="!logLines.length" @click="exportLog">导出</ReButton>
         <ReButton link size="small" @click="clearLog">清空</ReButton>
         <ReButton link size="small" @click="toggleLog">收起</ReButton>
       </header>
-      <div ref="logContent" class="log-body">
+      <div ref="logContent" class="log-body" @scroll="onLogScroll">
         <div v-for="(line, i) in logLines" :key="i" class="log-line" :class="line.type">
           <span class="tm">{{ line.time }}</span>
           <span class="msg">{{ line.text }}</span>
@@ -244,7 +303,7 @@
    * @author CH
    * @since 4.0.0.50
    */
-  import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
+  import { ref, reactive, computed, watch, onActivated, onDeactivated, onMounted, onBeforeUnmount, nextTick } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { InfoFilled, Key } from '@element-plus/icons-vue'
   import {
@@ -262,6 +321,9 @@
   import type { ControlIceServer, ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
 import ReButton from '@repo/ui/re-button'
   import ReInput from '@repo/ui/re-input'
+  import ReTab from '@repo/ui/re-tab'
+  import type { ReTabItem } from '@repo/ui/re-tab'
+  import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
 
   /** WebRTC 信令服务端点 */
   const WS_URL = signalingUrl()
@@ -271,12 +333,58 @@ import ReButton from '@repo/ui/re-button'
   const videoRef = ref<HTMLVideoElement>()
   const logContent = ref<HTMLDivElement>()
 
-  /** 状态 */
+  /** 连接状态：connecting 在 offer 发出后仍保持 true，直到 ICE connected/failed/closed，禁止协商中重入 */
   const controls = reactive<{ connecting: boolean; connected: boolean; online: boolean }>({
     connecting: false,
     connected: false,
     online: false,
   })
+  /** DataChannel 是否真正 open：画面连通不等于控制可用，键鼠只认此位 */
+  const channelReady = ref(false)
+  type ConnectionStage = 'idle' | 'session' | 'signaling' | 'sdp' | 'ice' | 'media' | 'control'
+  const connectionStage = ref<ConnectionStage>('idle')
+  const connectionSteps: { key: ConnectionStage; label: string; state: string }[] = [
+    { key: 'session', label: '建会话', state: '' },
+    { key: 'signaling', label: '信令', state: '' },
+    { key: 'sdp', label: 'SDP', state: '' },
+    { key: 'ice', label: 'ICE', state: '' },
+    { key: 'media', label: '画面', state: '' },
+    { key: 'control', label: '控制通道', state: '' },
+  ]
+  const stageOrder: ConnectionStage[] = ['idle', 'session', 'signaling', 'sdp', 'ice', 'media', 'control']
+  const connectionStageLabel = computed(() => {
+    switch (connectionStage.value) {
+      case 'session': return '正在创建会话…'
+      case 'signaling': return '正在连接信令…'
+      case 'sdp': return '正在发送 Offer…'
+      case 'ice': return '正在协商 ICE…'
+      case 'media': return '画面已连通 · 控制通道建立中…'
+      case 'control': return '已就绪'
+      default: return ''
+    }
+  })
+  const connectionStageHint = computed(() => {
+    switch (connectionStage.value) {
+      case 'session': return '向后端创建会话并签发短时令牌。'
+      case 'signaling': return '建立 WebSocket 信令并等待握手。'
+      case 'sdp': return '发送 Offer 并等待后端 Answer。'
+      case 'ice': return '交换 ICE 候选，等待 PeerConnection 连通。'
+      case 'media': return '远端画面已到，正在等待 DataChannel 打开后才能操作。'
+      case 'control': return '控制通道已打开，可以操作远端桌面。'
+      default: return '填好左侧会话 ID 后点「建立连接」。'
+    }
+  })
+  const stageBadgeText = computed(() => {
+    if (controls.connected && channelReady.value) return 'LIVE'
+    if (controls.connected) return '画面已通'
+    return controls.connecting ? 'CONNECTING' : 'OFFLINE'
+  })
+  const reconnectLabel = computed(() => {
+    if (reconnectTimer) return `将在 ${Math.round(reconnectDelayMs / 1000)} 秒后重连（${reconnectAttempts}/${MAX_RECONNECT}）`
+    return ''
+  })
+  let reconnectDelayMs = 0
+  const qualityOpen = ref(false)
 
   const status = reactive<{ type: 'info' | 'success' | 'warning' | 'error'; text: string }>({
     type: 'info',
@@ -288,6 +396,14 @@ import ReButton from '@repo/ui/re-button'
     peerId: '',
     wsUrl: WS_URL,
   })
+  /** 本页签随机 Peer ID：多页签同开不撞名（上限 4 端），留空表单时用它 */
+  const tabPeerId = `peer-${Math.random().toString(36).slice(2, 10)}`
+  /** 左栏宽度与折叠：宽度经 ReRailSplit 落盘，折叠只收左栏不拆连接 */
+  const railWidth = ref(readRailWidth('control.rail.width.v1', 300, 240, 440))
+  const collapses = ref(false)
+  const sessionFilter = ref('')
+  const logFollow = ref(true)
+  let logPinned = true
 
   const logLines = ref<{ time: string; type: string; text: string }[]>([])
   const sessions = ref<ControlSession[]>([])
@@ -313,6 +429,11 @@ import ReButton from '@repo/ui/re-button'
   const streamRtt = ref<number | null>(null)
   const streamBitrate = ref<number | null>(null)
   const streamFramesRate = ref<number | null>(null)
+  const streamPacketsLost = ref<number | null>(null)
+  const streamJitter = ref<number | null>(null)
+  const streamFramesDropped = ref<number | null>(null)
+  const streamCandidatePair = ref('')
+  const streamConnectionSince = ref<number | null>(null)
   let prevBytesReceived: number | null = null
   let prevStatsAt = 0
   let statsTimer: ReturnType<typeof setInterval> | null = null
@@ -326,6 +447,11 @@ import ReButton from '@repo/ui/re-button'
   /** 面板状态：日志抽屉、右侧页签、加载中、后端可用性 */
   const logOpen = ref(true)
   const activeTab = ref<'video' | 'screens'>('video')
+  const stageTabs: ReTabItem[] = [
+    { name: 'video', label: '画面' },
+    { name: 'screens', label: '屏幕源' },
+  ]
+  let screensLoadingOnce = false
   const sessionLoading = ref(false)
   const screenLoading = ref(false)
   const backendNotice = ref('')
@@ -392,21 +518,27 @@ import ReButton from '@repo/ui/re-button'
     }
   })
 
-  /** 页签键盘漫游：左右箭头/Home/End 切换并移动焦点（APG tablist 口径） */
-  function onTabsKeydown(e: KeyboardEvent): void {
-    const tabs: Array<'video' | 'screens'> = ['video', 'screens']
-    const idx = tabs.indexOf(activeTab.value)
-    let next: 'video' | 'screens' | null = null
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = tabs[(idx + 1) % tabs.length]
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = tabs[(idx + tabs.length - 1) % tabs.length]
-    else if (e.key === 'Home') next = tabs[0]
-    else if (e.key === 'End') next = tabs[tabs.length - 1]
-    else return
-    e.preventDefault()
-    if (next === 'screens') void switchScreens()
-    else activeTab.value = next
-    nextTick(() => document.getElementById(`ctrl-tab-${next}`)?.focus())
+  /** 页签切换：ReTab 自带 roving tabindex 与方向键漫游；切到屏幕源时才枚举，避免首屏多打一轮 */
+  function onStageTabChange(name: string): void {
+    activeTab.value = name === 'screens' ? 'screens' : 'video'
+    if (activeTab.value === 'screens' && !screensLoadingOnce) {
+      screensLoadingOnce = true
+      void loadScreens()
+    }
   }
+
+  const qualitySummary = computed(() => {
+    const parts: string[] = []
+    if (streamFramesRate.value != null) parts.push(`帧率 ${streamFramesRate.value.toFixed(1)} FPS`)
+    else if (measuredFps.value != null) parts.push(`帧率 约 ${measuredFps.value.toFixed(1)} FPS(近似)`)
+    if (streamBitrate.value != null) parts.push(streamBitrate.value >= 1000000 ? `码率 ${(streamBitrate.value / 1000000).toFixed(1)} Mbps` : `码率 ${(streamBitrate.value / 1000).toFixed(0)} kbps`)
+    if (streamRtt.value != null) parts.push(`RTT ${Math.round(streamRtt.value * 1000)} ms`)
+    if (streamPacketsLost.value != null) parts.push(`丢包 ${streamPacketsLost.value}`)
+    if (streamJitter.value != null) parts.push(`抖动 ${Math.round(streamJitter.value * 1000)} ms`)
+    if (streamFramesDropped.value != null) parts.push(`丢帧 ${streamFramesDropped.value}`)
+    if (streamSize.value) parts.push(streamSize.value)
+    return parts.length ? parts.join(' · ') : '暂无实测值'
+  })
 
   /** 全屏画面：优先元素全屏（宿主壳内可用），失败回落 requestFullscreen 到舞台 */
   async function toggleFullscreen(): Promise<void> {
@@ -442,6 +574,11 @@ import ReButton from '@repo/ui/re-button'
       streamRtt.value = null
       streamBitrate.value = null
       streamFramesRate.value = null
+      streamPacketsLost.value = null
+      streamJitter.value = null
+      streamFramesDropped.value = null
+      streamCandidatePair.value = ''
+      streamConnectionSince.value = null
     }
   }
 
@@ -452,16 +589,39 @@ import ReButton from '@repo/ui/re-button'
       let rtt: number | null = null
       let bytesReceived: number | null = null
       let frames: number | null = null
+      let packetsLost: number | null = null
+      let jitter: number | null = null
+      let framesDropped: number | null = null
+      let selectedPairId: string | null = null
+      const candidates = new Map<string, Record<string, unknown>>()
       report.forEach((s) => {
         const st = s as unknown as Record<string, unknown>
         const type = typeof st.type === 'string' ? st.type : ''
-        if (type === 'local-candidate' && typeof st.currentRoundTripTime === 'number') rtt = st.currentRoundTripTime as number
-        if (type === 'candidate-pair' && typeof st.currentRoundTripTime === 'number' && (st.state === 'succeeded' || st.nominated === true)) rtt = st.currentRoundTripTime as number
+        if (type === 'local-candidate' || type === 'remote-candidate') {
+          if (typeof st.id === 'string') candidates.set(st.id, st)
+        }
+        if (type === 'candidate-pair' && (st.state === 'succeeded' || st.nominated === true)) {
+          if (typeof st.currentRoundTripTime === 'number') rtt = st.currentRoundTripTime as number
+          if (typeof st.localCandidateId === 'string') selectedPairId = String(st.localCandidateId)
+        }
+        if (type === 'local-candidate' && typeof st.currentRoundTripTime === 'number' && rtt == null) rtt = st.currentRoundTripTime as number
         if (type === 'inbound-rtp' && (st.mediaType === 'video' || st.kind === 'video')) {
           if (typeof st.framesPerSecond === 'number') frames = st.framesPerSecond as number
           if (typeof st.bytesReceived === 'number') bytesReceived = st.bytesReceived as number
+          if (typeof st.packetsLost === 'number') packetsLost = st.packetsLost as number
+          if (typeof st.jitter === 'number') jitter = st.jitter as number
+          if (typeof st.framesDropped === 'number') framesDropped = st.framesDropped as number
         }
       })
+      if (selectedPairId && candidates.has(selectedPairId)) {
+        const c = candidates.get(selectedPairId) || {}
+        const kind = typeof c.candidateType === 'string' ? String(c.candidateType) : ''
+        const proto = typeof c.protocol === 'string' ? String(c.protocol) : ''
+        streamCandidatePair.value = [kind, proto].filter(Boolean).join('/') || ''
+      }
+      if (packetsLost != null) streamPacketsLost.value = packetsLost
+      if (jitter != null) streamJitter.value = jitter
+      if (framesDropped != null) streamFramesDropped.value = framesDropped
       const now = performance.now()
       if (rtt != null) streamRtt.value = rtt
       if (frames != null) streamFramesRate.value = frames
@@ -481,15 +641,47 @@ import ReButton from '@repo/ui/re-button'
 
   function addLog(type: string, ...args: any[]): void {
     const now = new Date().toLocaleTimeString('zh-CN', { hour12: false })
-    logLines.value.push({ time: now, type, text: args.join(' ') })
+    // 令牌与 SDP 不进日志：任何含 token/sdp 的文本在落盘前统一打码
+    const text = args.join(' ').replace(/(token|sdp)=?[^\s,;]*/gi, '$1=[已隐藏]')
+    logLines.value.push({ time: now, type, text })
     if (logLines.value.length > 300) logLines.value = logLines.value.slice(-300)
-    nextTick(() => {
-      if (logContent.value) logContent.value.scrollTop = logContent.value.scrollHeight
-    })
+    if (logFollow.value && logPinned) {
+      nextTick(() => {
+        if (logContent.value) logContent.value.scrollTop = logContent.value.scrollHeight
+      })
+    }
   }
 
   function clearLog(): void {
     logLines.value = []
+  }
+
+  function onLogScroll(e: Event): void {
+    const el = e.target as HTMLElement
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24
+    logPinned = atBottom
+    if (atBottom) logFollow.value = true
+  }
+
+  async function copyLog(): Promise<void> {
+    const text = logLines.value.map((l) => `${l.time} ${l.text}`).join('\n')
+    try {
+      await navigator.clipboard.writeText(text)
+      ElMessage.success('日志已复制')
+    } catch {
+      ElMessage.warning('复制失败：浏览器未允许剪贴板访问')
+    }
+  }
+
+  function exportLog(): void {
+    const text = logLines.value.map((l) => `${l.time} ${l.text}`).join('\n')
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `control-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   function toggleLog(): void {
@@ -528,10 +720,10 @@ import ReButton from '@repo/ui/re-button'
     return ''
   }
 
-  /** 本浏览器连接的 Peer 标识：表单填写优先，未填时按会话回退生成 */
+  /** 本浏览器连接的 Peer 标识：表单填写优先，未填时用本页签随机 ID，避免多页签同会话撞名 */
   function currentPeerId(): string {
     const v = (form.peerId || '').trim()
-    return v || `peer-${form.sessionId || 'default'}`
+    return v || tabPeerId
   }
 
   /** 创建并挂接本地 PeerConnection */
@@ -561,18 +753,27 @@ import ReButton from '@repo/ui/re-button'
       addLog('ok', `[channel] ${ch.readyState} → ${ch.label}`)
       ch.onopen = () => {
         controlChannel = ch
+        channelReady.value = true
+        connectionStage.value = 'control'
+        controls.connecting = false
         addLog('ok', `[control] channel open: ${ch.label}`)
+        if (controls.connected) setStatus('success', '已连接 · 控制通道已打开')
       }
       ch.onclose = () => {
-        addLog('ok', `[control] channel close: ${ch.label}`)
-        controlChannel = null
+        addLog('warn', `[control] channel close: ${ch.label}`)
+        if (controlChannel === ch) controlChannel = null
+        channelReady.value = false
+        if (controls.connected) setStatus('warning', '控制通道已断开，画面仍在')
       }
       ch.onmessage = (ev: MessageEvent) => {
         const msg = ev.data instanceof ArrayBuffer ? new TextDecoder().decode(ev.data) : String(ev.data)
-        addLog('ok', `[control] ${msg}`)
+        addLog('ok', `[control] ${msg.slice(0, 200)}`)
       }
       if (ch.readyState === 'open') {
         controlChannel = ch
+        channelReady.value = true
+        connectionStage.value = 'control'
+        controls.connecting = false
         addLog('ok', `[control] channel already open: ${ch.label}`)
       }
     }
@@ -600,8 +801,16 @@ import ReButton from '@repo/ui/re-button'
           controls.online = true
           controls.connected = true
           coords.value = '—'
+          streamConnectionSince.value = Date.now()
           clearReconnect()
-          setStatus('success', '已连接')
+          if (channelReady.value) {
+            connectionStage.value = 'control'
+            controls.connecting = false
+            setStatus('success', '已连接 · 控制通道已打开')
+          } else {
+            connectionStage.value = 'media'
+            setStatus('warning', '画面已连通 · 等待控制通道')
+          }
           startStatsMeter()
           void collectStreamStats()
           // 会话在 onConnect 里才创建，挂载时那一次刷新拿不到；连上后补一次，
@@ -612,6 +821,8 @@ import ReButton from '@repo/ui/re-button'
           controls.connecting = false
           controls.connected = false
           controls.online = false
+          channelReady.value = false
+          connectionStage.value = 'idle'
           stopFpsMeter()
           stopStatsMeter()
           setStatus('warning', '连接失败，正在自动重连')
@@ -621,6 +832,8 @@ import ReButton from '@repo/ui/re-button'
           controls.connecting = false
           controls.connected = false
           controls.online = false
+          channelReady.value = false
+          connectionStage.value = 'idle'
           stopFpsMeter()
           stopStatsMeter()
           setStatus('warning', '连接已断开，正在自动重连')
@@ -630,6 +843,8 @@ import ReButton from '@repo/ui/re-button'
           controls.connecting = false
           controls.connected = false
           controls.online = false
+          channelReady.value = false
+          connectionStage.value = 'idle'
           stopFpsMeter()
           stopStatsMeter()
           setStatus('info', '连接已断开')
@@ -739,6 +954,8 @@ import ReButton from '@repo/ui/re-button'
           controls.connecting = false
           controls.connected = false
           controls.online = false
+          channelReady.value = false
+          connectionStage.value = 'idle'
           setStatus('warning', '信令连接已断开，正在自动重连')
           scheduleReconnect()
         }
@@ -845,11 +1062,16 @@ import ReButton from '@repo/ui/re-button'
     }
   }
 
+  let channelWarnedAt = 0
   /** 发送原始控制事件 JSON（字段平铺到根节点）；label 为空表示静默（数据照发，不写日志） */
   function sendRaw(json: string, label: string): void {
     const ch = controlChannel
-    if (!ch || ch.readyState !== 'open') {
-      if (label) addLog('warn', '[control] channel not ready')
+    if (!channelReady.value || !ch || ch.readyState !== 'open') {
+      const now = Date.now()
+      if (label && now - channelWarnedAt > 3000) {
+        channelWarnedAt = now
+        addLog('warn', '[control] 控制通道未就绪，本次输入未发送')
+      }
       return
     }
     ch.send(json)
@@ -949,15 +1171,18 @@ import ReButton from '@repo/ui/re-button'
       reconnectTimer = null
     }
     reconnectAttempts = 0
+    reconnectDelayMs = 0
   }
 
   function scheduleReconnect(): void {
     if (reconnectTimer || reconnectAttempts >= MAX_RECONNECT || disconnecting.value) return
     reconnectAttempts++
     const delay = Math.min(2000 * (2 ** (reconnectAttempts - 1)), 16000)
-    addLog('warn', `[ws] 将在 ${delay}ms 后重连（第 ${reconnectAttempts}/${MAX_RECONNECT} 次）`)
+    reconnectDelayMs = delay
+    addLog('warn', `[ws] 将在 ${Math.round(delay / 1000)} 秒后重连（第 ${reconnectAttempts}/${MAX_RECONNECT} 次）`)
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
+      reconnectDelayMs = 0
       void onConnect()
     }, delay)
   }
@@ -989,6 +1214,8 @@ import ReButton from '@repo/ui/re-button'
       video.pause()
     }
     controlChannel = null
+    channelReady.value = false
+    connectionStage.value = 'idle'
     pendingCandidates = []
     offerSent = false
     if (moveFrame) {
@@ -996,8 +1223,14 @@ import ReButton from '@repo/ui/re-button'
       moveFrame = 0
     }
     pendingMove = null
+    if (activePointers.size && longPressTimer) {
+      clearTimeout(longPressTimer)
+      longPressTimer = null
+    }
+    activePointers.clear()
     controls.connected = false
     controls.online = false
+    controls.connecting = false
     keyboardMode.value = false
     coords.value = '—'
     setStatus('info', '已断开')
@@ -1023,6 +1256,9 @@ import ReButton from '@repo/ui/re-button'
     controls.connecting = true
     controls.connected = false
     controls.online = false
+    channelReady.value = false
+    connectionStage.value = 'session'
+    streamConnectionSince.value = null
     stopFpsMeter()
     stopStatsMeter()
     if (pc) {
@@ -1048,21 +1284,24 @@ import ReButton from '@repo/ui/re-button'
     try {
       const session = await createControlSession({ sessionId: form.sessionId, peerId: currentPeerId() })
       sessionToken.value = session.sessionToken || ''
-      addLog('ok', `[session] created: ${JSON.stringify(session)}`)
+      addLog('ok', `[session] created: sessionId=${session.sessionId} tokenIssued=${!!sessionToken.value}`)
       // 带 sessionId 的握手只认会话级短时令牌：创建成功却未下发令牌即中止，
-      // 不再拿全局令牌去撞必被拒的握手（避免误判为网络故障）
+      // 不再拿不存在的全局令牌去撞必被拒的握手（避免误判为网络故障）
       if (!sessionToken.value) {
         controls.connecting = false
+        connectionStage.value = 'idle'
         setStatus('error', '会话令牌未下发')
         ElMessage.error('会话创建成功但未下发短时令牌，已中止连接')
         addLog('err', '[session] sessionToken empty, abort connect')
         try { await destroyControlSession(form.sessionId) } catch { /* 已创建的会话回收失败只记日志 */ }
         return
       }
+      connectionStage.value = 'signaling'
     } catch (e) {
       // 会话创建失败即中止：无令牌时带 sessionId 握手必被拒，继续连只会误报为信令故障
       sessionToken.value = ''
       controls.connecting = false
+      connectionStage.value = 'idle'
       setStatus('error', '会话创建失败')
       ElMessage.error(describeBackendError(e) || '会话创建失败，请检查后端会话接口后重试')
       addLog('err', `[session] create fail, abort connect: ${String(e)}`)
@@ -1089,12 +1328,15 @@ import ReButton from '@repo/ui/re-button'
       controls.connecting = false
       controls.connected = false
       controls.online = false
+      channelReady.value = false
+      connectionStage.value = 'idle'
       setStatus('error', '信令连接失败')
       try { await destroyControlSession(form.sessionId) } catch { /* 已创建的会话回收失败只记日志 */ }
       return
     }
 
     try {
+      connectionStage.value = 'sdp'
       offerSent = false
       pendingCandidates = []
       pc = createPeer()
@@ -1108,13 +1350,13 @@ import ReButton from '@repo/ui/re-button'
         sendSignaling({ sessionId: form.sessionId, peerId: currentPeerId(), type: 'ice-candidate', payload: JSON.stringify(candidate) })
       }
       pendingCandidates = []
-      controls.connecting = false
+      connectionStage.value = 'ice'
+      // 连接中保持 true，直到 ICE connected/failed/closed，防协商期重入撕连接
       addLog('ok', '[sdp] offer sent to signaling server')
     } catch (e) {
       addLog('err', `[signaling] offer fail: ${String(e)}`)
       ElMessage.error('信令失败: ' + String(e))
       await onDisconnect()
-      controls.connecting = false
     }
   }
 
@@ -1150,8 +1392,13 @@ import ReButton from '@repo/ui/re-button'
   const RAIL_PAGE = 30
   const railLimit = ref(RAIL_PAGE)
   const railListRef = ref<HTMLElement | null>(null)
-  const pagedSessions = computed(() => sessions.value.slice(0, railLimit.value))
-  const railHiddenCount = computed(() => Math.max(0, sessions.value.length - pagedSessions.value.length))
+  const filteredSessions = computed(() => {
+    const q = sessionFilter.value.trim().toLowerCase()
+    if (!q) return sessions.value
+    return sessions.value.filter((s) => s.sessionId.toLowerCase().includes(q))
+  })
+  const pagedSessions = computed(() => filteredSessions.value.slice(0, railLimit.value))
+  const railHiddenCount = computed(() => Math.max(0, filteredSessions.value.length - pagedSessions.value.length))
   const loadMoreRail = () => {
     railLimit.value = Math.min(sessions.value.length, railLimit.value + RAIL_PAGE)
   }
@@ -1205,7 +1452,8 @@ import ReButton from '@repo/ui/re-button'
       if (cfg?.wsUrl) {
         form.wsUrl = cfg.wsUrl
       }
-      signalingToken.value = cfg?.token || ''
+      // 全局令牌原文不再下发：页面只记是否已配置，连接一律走会话级短时令牌
+      signalingToken.value = ''
       iceServers.value = cfg?.iceServers ?? []
       selectedScreenId.value = cfg?.selectedScreenId ?? null
       signalRunning.value = cfg?.running ?? null
@@ -1221,9 +1469,19 @@ import ReButton from '@repo/ui/re-button'
     }
   }
 
+  // 连接步骤条状态只由计算派生：已完成打勾、当前高亮、未到置灰（不另存一份易漂移的状态）
+  const connectionStepsView = computed(() => {
+    const current = stageOrder.indexOf(connectionStage.value)
+    return connectionSteps.map((s) => {
+      const idx = stageOrder.indexOf(s.key)
+      const state = controls.connected && channelReady.value ? 'done' : idx < current ? 'done' : idx === current ? 'active' : ''
+      return { ...s, state }
+    })
+  })
+
   /** 选择要采集的屏幕（全局生效；已连接时后端会立即切换采集源） */
   async function onSelectScreen(screenId: string): Promise<void> {
-    if (selectingScreenId.value) return
+    if (selectingScreenId.value || screenId === selectedScreenId.value) return
     if (controls.connected && selectedScreenId.value && selectedScreenId.value !== screenId) {
       try {
         await ElMessageBox.confirm(`当前已连接，切换到屏幕 ${screenId} 会立即改变远端画面，确认切换？`, '切换屏幕确认', { confirmButtonText: '确认切换', cancelButtonText: '取消', type: 'warning' })
@@ -1246,9 +1504,17 @@ import ReButton from '@repo/ui/re-button'
     }
   }
 
+  /** 通道真正打开时记住本次会话 ID，下次进页只回填表单不自动重连 */
+  watch(channelReady, (ready) => {
+    if (!ready || !form.sessionId) return
+    try {
+      localStorage.setItem('control.lastSessionId', form.sessionId)
+    } catch { /* 隐私模式忽略 */ }
+  })
+
   /** 点会话行：填进目标设备 */
   function onPickSession(sessionId: string): void {
-    if (controls.connected) return
+    if (controls.connected || controls.connecting) return
     form.sessionId = sessionId
     addLog('ok', `[session] 选中 ${sessionId}`)
   }
@@ -1273,30 +1539,118 @@ import ReButton from '@repo/ui/re-button'
   }
 
   function onKeyDown(e: KeyboardEvent): void {
-    if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
+    if (!keyboardMode.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
     e.preventDefault()
     if (e.repeat) return
     sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'down', e)
   }
 
   function onKeyUp(e: KeyboardEvent): void {
-    if (!keyboardMode.value || !controls.connected || isFormTarget(e)) return
+    if (!keyboardMode.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
     e.preventDefault()
     sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'up', e)
   }
 
-  function onMouseDown(e: MouseEvent): void {
-    if (!controls.connected || !videoRef.value) return
-    const { x, y } = mapPixel(e)
-    const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
-    sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button, action: 'press', delta: 0 })
+  /** 保存当前远端画面为 PNG：仅画面连通后可用，未连通按钮已禁用 */
+  function saveSnapshot(): void {
+    const el = videoRef.value
+    if (!el || !el.videoWidth || !el.videoHeight) {
+      ElMessage.warning('当前没有可保存的画面')
+      return
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = el.videoWidth
+    canvas.height = el.videoHeight
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    try {
+      ctx.drawImage(el, 0, 0, canvas.width, canvas.height)
+    } catch {
+      ElMessage.warning('画面保存失败：浏览器拒绝跨源绘制')
+      return
+    }
+    canvas.toBlob((blob) => {
+      if (!blob) return
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `control-${form.sessionId || 'remote'}-${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+      a.click()
+      URL.revokeObjectURL(url)
+      addLog('ok', '[media] snapshot saved')
+    }, 'image/png')
   }
 
-  function onMouseUp(e: MouseEvent): void {
-    if (!controls.connected || !videoRef.value) return
+  const activePointers = new Map<number, { x: number; y: number; button: MouseEventPayload['button']; type: string }>()
+  let longPressTimer: ReturnType<typeof setTimeout> | null = null
+  let longPressFired = false
+
+  function clearLongPress(): void {
+    if (longPressTimer) {
+      clearTimeout(longPressTimer)
+      longPressTimer = null
+    }
+    longPressFired = false
+  }
+
+  function pointerButton(e: PointerEvent): MouseEventPayload['button'] {
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') return 'left'
+    return e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
+  }
+
+  function onPointerDown(e: PointerEvent): void {
+    if (!controls.connected || !videoRef.value || !channelReady.value) return
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1 && e.button !== 2) return
+    e.preventDefault()
     const { x, y } = mapPixel(e)
-    const button = e.button === 2 ? 'right' : e.button === 1 ? 'middle' : 'left'
+    const button = pointerButton(e)
+    activePointers.set(e.pointerId, { x, y, button, type: e.pointerType })
+    coords.value = `${x}, ${y}`
+    sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button, action: 'press', delta: 0 })
+    // 触摸长按约 500ms 转右键：先发一次左键 press，长按到点补发右键 press+release，抬手再发左键 release
+    if (e.pointerType === 'touch') {
+      clearLongPress()
+      longPressTimer = setTimeout(() => {
+        longPressFired = true
+        sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button: 'right', action: 'press', delta: 0 })
+        sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button: 'right', action: 'release', delta: 0 })
+        addLog('warn', '[control] 长按已转为右键点击')
+      }, 500)
+    }
+  }
+
+  function onPointerMove(e: PointerEvent): void {
+    if (!videoRef.value) return
+    const { x, y } = mapPixel(e as unknown as MouseEvent)
+    coords.value = `${x}, ${y}`
+    const held = activePointers.get(e.pointerId)
+    if (held) {
+      // 拖动超过数像素取消长按，避免长按误判
+      if (Math.abs(x - held.x) + Math.abs(y - held.y) > 8) clearLongPress()
+      held.x = x
+      held.y = y
+    }
+    if (!controls.connected || !channelReady.value) return
+    pendingMove = { x, y }
+    if (!moveFrame) moveFrame = requestAnimationFrame(flushMove)
+  }
+
+  function onPointerUp(e: PointerEvent): void {
+    const held = activePointers.get(e.pointerId)
+    activePointers.delete(e.pointerId)
+    clearLongPress()
+    if (!controls.connected || !videoRef.value || !channelReady.value) return
+    const { x, y } = mapPixel(e as unknown as MouseEvent)
+    const button = held?.button ?? pointerButton(e)
     sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x, y, button, action: 'release', delta: 0 })
+  }
+
+  function onPointerCancel(e: PointerEvent): void {
+    const held = activePointers.get(e.pointerId)
+    activePointers.delete(e.pointerId)
+    clearLongPress()
+    if (!held || !controls.connected || !channelReady.value) return
+    sendMouse({ type: 'mouse', path: 'control', timestamp: Date.now(), x: held.x, y: held.y, button: held.button, action: 'release', delta: 0 })
   }
 
   /** 把本帧攒下的最后一个鼠标位置发出去（数据照发，日志每 2 秒最多一条） */
@@ -1304,7 +1658,7 @@ import ReButton from '@repo/ui/re-button'
     moveFrame = 0
     const point = pendingMove
     pendingMove = null
-    if (!point || !controls.connected) return
+    if (!point || !controls.connected || !channelReady.value) return
     const now = Date.now()
     const payload: MouseEventPayload = { type: 'mouse', path: 'control', timestamp: now, x: point.x, y: point.y, button: 'left', action: 'move', delta: 0 }
     if (now - lastMoveLoggedAt >= 2000) {
@@ -1315,19 +1669,8 @@ import ReButton from '@repo/ui/re-button'
     }
   }
 
-  function onMouseMove(e: MouseEvent): void {
-    if (!videoRef.value) return
-    const { x, y } = mapPixel(e)
-    coords.value = `${x}, ${y}`
-    if (!controls.connected) return
-    pendingMove = { x, y }
-    if (!moveFrame) {
-      moveFrame = requestAnimationFrame(flushMove)
-    }
-  }
-
   function onWheel(e: WheelEvent): void {
-    if (!controls.connected || !videoRef.value) return
+    if (!controls.connected || !channelReady.value || !videoRef.value) return
     // 已连接时才拦截默认滚动（滚轮转发给远端）；未连接时保持页面可正常滚动
     e.preventDefault()
     const { x, y } = mapPixel(e)
@@ -1348,8 +1691,31 @@ import ReButton from '@repo/ui/re-button'
     document.addEventListener('fullscreenchange', onFullscreenChange)
     addLog('ok', '[control] loaded')
     setStatus('warning', '准备连接')
+    // 上次会话恢复：只回填表单，不断开旧会话、不自动重连（令牌已失效，重连会重新建会话）
+    try {
+      const last = localStorage.getItem('control.lastSessionId')
+      if (last) form.sessionId = last
+    } catch { /* 隐私模式忽略 */ }
     await loadConfig()
     await refreshSessions()
+  })
+
+  onActivated(() => {
+    // keepAlive 切回不自动重连：只恢复监听，连接仍由用户点建立连接
+    if (keyboardMode.value && controls.connected && channelReady.value) {
+      window.addEventListener('keydown', onKeyDown, true)
+      window.addEventListener('keyup', onKeyUp, true)
+      window.addEventListener('blur', onWindowBlur)
+    }
+  })
+
+  onDeactivated(() => {
+    releaseAllKeys()
+    clearLongPress()
+    activePointers.clear()
+    window.removeEventListener('keydown', onKeyDown, true)
+    window.removeEventListener('keyup', onKeyUp, true)
+    window.removeEventListener('blur', onWindowBlur)
   })
 
   onBeforeUnmount(() => {
@@ -1499,11 +1865,15 @@ import ReButton from '@repo/ui/re-button'
   /* ── 主体 ────────────────────────────────── */
   .ctrl-body {
     flex: 1;
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    gap: 14px;
+    display: flex;
+    align-items: stretch;
+    gap: 0;
     padding: 14px 16px;
     min-height: 0;
+  }
+
+  .ctrl-body.rail-collapsed {
+    gap: 0;
   }
 
   .rail {
@@ -1511,9 +1881,113 @@ import ReButton from '@repo/ui/re-button'
     flex-direction: column;
     gap: 12px;
     min-height: 0;
+    flex: none;
     /* 步骤卡按内容占高；剩余高度给「活跃会话」，不够时整栏滚动而不是压扁 */
     overflow-y: auto;
     padding-right: 2px;
+  }
+
+  .screen {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 14px;
+  }
+
+  .ctrl-body.rail-collapsed .screen {
+    margin-left: 8px;
+  }
+
+  .rail-collapse,
+  .rail-expand {
+    align-self: center;
+    margin-left: 6px;
+    flex: none;
+  }
+
+  .quality-panel,
+  .quality-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--c-line);
+    background: var(--c-surface);
+    color: var(--c-text-2);
+    font-size: 12px;
+    flex: none;
+    flex-wrap: wrap;
+  }
+
+  .quality-summary {
+    justify-content: space-between;
+  }
+
+  .session-filter {
+    padding: 10px 12px 0;
+  }
+
+  .screen-global-tip {
+    padding: 6px 12px;
+    color: var(--c-warn-text);
+    background: var(--c-warn-bg);
+    border-bottom: 1px solid var(--c-warn-line);
+    font-size: 12px;
+    flex: none;
+  }
+
+  .stage-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+  }
+
+  .stage-steps span {
+    padding: 3px 10px;
+    border: 1px solid var(--c-line-2);
+    border-radius: 999px;
+    font-size: 12px;
+    color: var(--c-text-3);
+  }
+
+  .stage-steps span.active {
+    border-color: var(--c-brand);
+    color: var(--c-brand);
+    font-weight: 600;
+  }
+
+  .stage-steps span.done {
+    border-color: var(--c-ok);
+    color: var(--c-ok);
+  }
+
+  .ring-spin {
+    animation: ring-spin 1.2s linear infinite;
+  }
+
+  @keyframes ring-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ring-spin {
+      animation: none;
+    }
+  }
+
+  .warn-pill {
+    color: var(--c-warn-text);
+    border-color: var(--c-warn-line);
+    background: var(--c-warn-bg);
+  }
+
+  .session.on {
+    background: var(--c-brand-weak);
+  }
+
+  .session.connected {
+    box-shadow: inset 2px 0 0 var(--c-ok);
   }
 
   /*
@@ -1964,16 +2438,28 @@ import ReButton from '@repo/ui/re-button'
     color: var(--c-err);
   }
 
-  /* 窄屏：左栏折到上面，画面保底高度 */
+  /* 窄屏：左栏折到上面，画面保底高度；分栏手柄隐藏避免挤压 */
   @media (max-width: 1100px) {
     .ctrl-body {
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-rows: auto minmax(320px, 1fr);
+      flex-direction: column;
     }
 
     .rail {
+      width: 100% !important;
       max-height: 260px;
       overflow: auto;
+    }
+
+    .screen {
+      margin-left: 0;
+      margin-top: 12px;
+      min-height: 320px;
+    }
+
+    .ctrl-body .re-rail-split,
+    .rail-collapse,
+    .rail-expand {
+      display: none !important;
     }
   }
 </style>

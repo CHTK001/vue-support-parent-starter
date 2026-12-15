@@ -2,15 +2,19 @@
 /**
  * 用户签到页面
  *
- * <p>展示签到统计、月度日历与经验等级卡片。经验等级开启时由等级卡片承担签到动作，
- * 经验等级关闭或等级服务不可用时回退到原有签到动作卡片，签到与积分链路保持不变。</p>
+ * <p>展示签到统计、月度日历、经验等级、积分流水与周期排行榜。
+ * 每个数据区独立维护 loading/失败/重试，互不阻塞；切月、翻页、切榜单周期
+ * 用请求序号隔离，旧响应不覆盖新状态。日期一律按本地时区生成（不用 UTC 切片）。
+ * 经验等级开启时由等级卡片承担签到动作，关闭或不可用时回退到动作卡片。</p>
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 
 import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
+import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import { checkToday, doSignIn, getCalendar, getLevelState, getPointsPage, getRank, getStats } from "../api/signinApi";
 import ReSignInStatCard from "../components/ReSignInStatCard.vue";
@@ -34,14 +38,28 @@ const userId = computed(() =>
 const userName = computed(() => userStore.nickname || userStore.userInfo?.nickname || userStore.username || "");
 const avatar = computed(() => userStore.avatar || userStore.userInfo?.avatar || "");
 
+/** 本地日期字符串（避免 UTC 切片在凌晨与服务器日期不一致） */
+function localDateStr(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+function localMonthStr(d: Date = new Date()): string {
+  return localDateStr(d).slice(0, 7);
+}
+
 const stats = ref<Partial<SignInStats>>({});
+const statsLoading = ref(false);
+const statsFailed = ref(false);
 const bootstrapped = ref(false);
-const dataLoadFailed = ref(false);
 const levelLoadFailed = ref(false);
 const signing = ref(false);
 const signed = ref(false);
 const calendarDays = ref<(SignInDay | null)[]>([]);
-const calendarMonth = ref(new Date().toISOString().slice(0, 7));
+const calendarMonth = ref(localMonthStr());
+const calendarLoading = ref(false);
+const calendarFailed = ref(false);
 const currentMonth = ref("");
 const levelState = ref<SignInLevelState | null>(null);
 const levelUp = ref(false);
@@ -58,6 +76,11 @@ const rankFailed = ref(false);
 const rankPeriod = ref<7 | 30>(7);
 
 let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+/** 请求序号：切月/翻页/切周期后旧响应丢弃 */
+let calendarSeq = 0;
+let pointsSeq = 0;
+let rankSeq = 0;
+let statsSeq = 0;
 
 function pad(n: number): string {
   return n < 10 ? `0${n}` : `${n}`;
@@ -98,80 +121,99 @@ function shiftCalendarMonth(delta: number) {
 async function loadCalendar() {
   if (!userId.value) return;
   const month = calendarMonth.value;
+  const seq = ++calendarSeq;
+  calendarLoading.value = true;
+  calendarFailed.value = false;
   try {
     const res = await getCalendar(userId.value, month);
-    if (month !== calendarMonth.value) return;
+    if (seq !== calendarSeq) return;
     buildCalendar((res?.data ?? []) as SignInDay[], month);
   } catch {
+    if (seq !== calendarSeq) return;
+    calendarFailed.value = true;
     // 翻月失败时保留已加载月份，只提示不清空，避免用户误以为该月无签到。
-    if (month === calendarMonth.value) {
-      calendarMonth.value = currentMonth.value || month;
-      message.warning("月份加载失败，已保留当前月份");
-    }
+    calendarMonth.value = currentMonth.value || month;
+    message.warning("月份加载失败，已保留当前月份");
+  } finally {
+    if (seq === calendarSeq) calendarLoading.value = false;
   }
 }
 
 async function loadPointsPage(page = pointsPageNo.value) {
   if (!userId.value) return;
+  const seq = ++pointsSeq;
   pointsLoading.value = true;
   pointsFailed.value = false;
   try {
     const res = await getPointsPage(userId.value, page, pointsPageSize);
+    if (seq !== pointsSeq) return;
     pointsPage.value = (res?.data ?? null) as SignInPointsPage | null;
     pointsPageNo.value = res?.data?.page ?? page;
   } catch {
-    pointsFailed.value = true;
+    if (seq === pointsSeq) pointsFailed.value = true;
   } finally {
-    pointsLoading.value = false;
+    if (seq === pointsSeq) pointsLoading.value = false;
   }
 }
 
 async function loadRank() {
+  const seq = ++rankSeq;
   rankLoading.value = true;
   rankFailed.value = false;
   try {
     const res = await getRank(rankPeriod.value, 20);
+    if (seq !== rankSeq) return;
     rankRows.value = (res?.data ?? []) as SignInRankItem[];
   } catch {
-    rankFailed.value = true;
+    if (seq === rankSeq) rankFailed.value = true;
   } finally {
-    rankLoading.value = false;
+    if (seq === rankSeq) rankLoading.value = false;
+  }
+}
+
+async function loadStatsAndToday() {
+  if (!userId.value) return;
+  const seq = ++statsSeq;
+  statsLoading.value = true;
+  statsFailed.value = false;
+  try {
+    const [statsRes, todayRes] = await Promise.allSettled([
+      getStats(userId.value),
+      checkToday(userId.value),
+    ]);
+    if (seq !== statsSeq) return;
+    let failed = false;
+    if (statsRes.status === "fulfilled") {
+      stats.value = (statsRes.value?.data ?? {}) as SignInStats;
+    } else {
+      failed = true;
+    }
+    if (todayRes.status === "fulfilled") {
+      signed.value = !!todayRes.value?.data?.signed;
+    } else {
+      failed = true;
+    }
+    statsFailed.value = failed;
+  } finally {
+    if (seq === statsSeq) statsLoading.value = false;
+  }
+}
+
+async function loadLevel() {
+  if (!userId.value) return;
+  try {
+    const res = await getLevelState(userId.value);
+    levelState.value = (res?.data ?? null) as SignInLevelState | null;
+    levelLoadFailed.value = false;
+  } catch {
+    // 等级接口故障与管理员关闭 XP 是两种状态：保留普通签到动作，同时明确提示可重试。
+    levelLoadFailed.value = true;
   }
 }
 
 async function loadData() {
   if (!userId.value) return;
-  const month = calendarMonth.value;
-  const [statsRes, todayRes, calRes, levelRes] = await Promise.allSettled([
-    getStats(userId.value),
-    checkToday(userId.value),
-    getCalendar(userId.value, month),
-    getLevelState(userId.value),
-  ]);
-  let failed = false;
-  if (statsRes.status === "fulfilled") {
-    stats.value = (statsRes.value?.data ?? {}) as SignInStats;
-  } else {
-    failed = true;
-  }
-  if (todayRes.status === "fulfilled") {
-    signed.value = !!todayRes.value?.data?.signed;
-  } else {
-    failed = true;
-  }
-  if (calRes.status === "fulfilled") {
-    buildCalendar((calRes.value?.data ?? []) as SignInDay[], month);
-  } else {
-    failed = true;
-  }
-  if (levelRes.status === "fulfilled") {
-    levelState.value = (levelRes.value?.data ?? null) as SignInLevelState | null;
-    levelLoadFailed.value = false;
-  } else {
-    // 等级接口故障与管理员关闭 XP 是两种状态：保留普通签到动作，同时明确提示可重试。
-    levelLoadFailed.value = true;
-  }
-  dataLoadFailed.value = failed;
+  await Promise.allSettled([loadStatsAndToday(), loadCalendar(), loadLevel()]);
   bootstrapped.value = true;
   void loadPointsPage(1);
   void loadRank();
@@ -200,7 +242,7 @@ function applySignInResult(result: SignInResult) {
     totalPoints: result.totalPoints,
     signedToday: true,
   };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateStr();
   calendarDays.value = calendarDays.value.map((cell) =>
     cell?.date === today ? { ...cell, signed: true, points: result.todayPoints ?? cell.points } : cell,
   );
@@ -249,6 +291,7 @@ async function handleSignIn() {
 }
 
 let unsub: (() => void) | null = null;
+let socketSeq = 0;
 
 function bindSocket() {
   const service = useSocketService();
@@ -256,11 +299,17 @@ function bindSocket() {
   unsub = service.subscribe("signin", "done", (msg) => {
     const payload = msg.data as Record<string, unknown> | undefined;
     if (!payload) return;
+    // 只处理本人的签到推送，避免多标签/跨用户串话误标已签到
+    const payloadUserId = Number(payload.userId ?? (payload.result as Record<string, unknown> | undefined)?.userId ?? 0);
+    if (payloadUserId && userId.value && payloadUserId !== Number(userId.value)) return;
     const result = payload.result as SignInResult | undefined;
     if (result && !result.alreadySigned) {
+      const seq = ++socketSeq;
       applySignInResult(result);
       message.success(`签到成功！获得 ${result.todayPoints} 积分`);
-      void refreshWithLevelFeedback(result.todayPoints ?? 0);
+      void refreshWithLevelFeedback(result.todayPoints ?? 0).then(() => {
+        if (seq !== socketSeq) return;
+      });
     }
   });
 }
@@ -289,17 +338,19 @@ onUnmounted(() => {
       </div>
 
       <ReSkeleton v-if="!bootstrapped" :rows="5" animated class="mb-8" />
-      <ReErrorState
-        v-else-if="dataLoadFailed && !Object.keys(stats).length"
-        class="mb-8"
-        size="compact"
-        title="签到数据加载失败"
-        description="网络或服务暂时不可用，已有数据不会被清零。请重试。"
-        retry-text="重试"
-        @retry="loadData"
-      />
       <template v-else>
-        <div class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <!-- 统计区（独立失败/重试，不拖住日历与等级） -->
+        <ReSkeleton v-if="statsLoading && !Object.keys(stats).length" :rows="2" animated class="mb-8" />
+        <ReErrorState
+          v-else-if="statsFailed && !Object.keys(stats).length"
+          class="mb-8"
+          size="compact"
+          title="签到统计加载失败"
+          description="网络或服务暂时不可用，日历与等级不受影响。请重试。"
+          retry-text="重试"
+          @retry="loadStatsAndToday"
+        />
+        <div v-else class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <ReSignInStatCard :title="t('pageCommands.signin.totalDays')" :value="stats.totalDays ?? 0" emoji="📅" />
           <ReSignInStatCard :title="t('pageCommands.signin.currentStreak')" :value="stats.currentStreak ?? 0" emoji="🔥" />
           <ReSignInStatCard :title="t('pageCommands.signin.maxStreak')" :value="stats.maxStreak ?? 0" emoji="🏆" />
@@ -314,13 +365,27 @@ onUnmounted(() => {
         </div>
 
         <div class="grid gap-6 lg:grid-cols-3">
-          <ReSignInCalendar
-            :days="calendarDays"
-            :current-month="currentMonth"
-            :signed="signed"
-            @prev-month="shiftCalendarMonth(-1)"
-            @next-month="shiftCalendarMonth(1)"
-          />
+          <div class="signin-calendar-wrap">
+            <ReSkeleton v-if="calendarLoading && !calendarDays.length" :rows="6" animated />
+            <ReErrorState
+              v-else-if="calendarFailed && !calendarDays.length"
+              size="compact"
+              title="日历加载失败"
+              description="签到与等级不受影响，可重试本月日历。"
+              retry-text="重试日历"
+              @retry="loadCalendar"
+            />
+            <template v-else>
+              <ReSignInCalendar
+                :days="calendarDays"
+                :current-month="currentMonth"
+                :signed="signed"
+                @prev-month="shiftCalendarMonth(-1)"
+                @next-month="shiftCalendarMonth(1)"
+              />
+              <p v-if="calendarFailed" class="signin-inline-warn">本月日历加载失败，已保留上次月份，可重试。</p>
+            </template>
+          </div>
           <ReSignInLevelCard
             v-if="levelState && levelState.enabled && !levelLoadFailed"
             :state="levelState"
@@ -338,7 +403,7 @@ onUnmounted(() => {
               title="经验等级暂时不可用"
               description="签到与积分不受影响，可重试等级数据。"
               retry-text="重试等级"
-              @retry="loadData"
+              @retry="loadLevel"
             />
             <ReSignInActionCard
               :signed="signed"
@@ -380,15 +445,15 @@ onUnmounted(() => {
               <span class="signin-ledger__balance">余额 {{ row.balanceAfter ?? "—" }}</span>
             </div>
             <div class="signin-ledger__pager">
-              <button type="button" :disabled="pointsLoading || pointsPageNo <= 1" @click="loadPointsPage(pointsPageNo - 1)">上一页</button>
+              <ReButton size="small" :disabled="pointsLoading || pointsPageNo <= 1" @click="loadPointsPage(pointsPageNo - 1)">上一页</ReButton>
               <span>第 {{ pointsPage.page }} 页</span>
-              <button
-                type="button"
+              <ReButton
+                size="small"
                 :disabled="pointsLoading || pointsPageNo * pointsPageSize >= pointsPage.total"
                 @click="loadPointsPage(pointsPageNo + 1)"
               >
                 下一页
-              </button>
+              </ReButton>
             </div>
           </div>
           <p v-else class="signin-ledger__empty">暂无积分流水，完成签到后会显示在这里。</p>
@@ -397,10 +462,15 @@ onUnmounted(() => {
         <section class="signin-rank" aria-label="Period ranking">
           <div class="signin-rank__head">
             <h2>签到排行榜</h2>
-            <div class="signin-rank__period" role="group" aria-label="排行榜周期">
-              <button type="button" :class="{ 'is-active': rankPeriod === 7 }" @click="rankPeriod = 7; loadRank()">近 7 日</button>
-              <button type="button" :class="{ 'is-active': rankPeriod === 30 }" @click="rankPeriod = 30; loadRank()">近 30 日</button>
-            </div>
+            <ReSegmented
+              :model-value="String(rankPeriod)"
+              :options="[
+                { label: '近 7 日', value: '7' },
+                { label: '近 30 日', value: '30' },
+              ]"
+              aria-label="排行榜周期"
+              @update:model-value="(v: string | number | boolean) => { rankPeriod = Number(v) as 7 | 30; loadRank(); }"
+            />
           </div>
           <ReSkeleton v-if="rankLoading && !rankRows.length" :rows="4" animated />
           <ReErrorState
@@ -455,6 +525,18 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.signin-calendar-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.signin-inline-warn {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
 }
 
 .signin-ledger {
@@ -523,21 +605,6 @@ onUnmounted(() => {
   font-size: 13px;
 }
 
-.signin-ledger__pager button {
-  padding: 5px 10px;
-  color: var(--brand-600);
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.signin-ledger__pager button:disabled {
-  color: var(--text-tertiary);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .signin-rank {
   margin-top: 16px;
   padding: 16px;
@@ -558,26 +625,6 @@ onUnmounted(() => {
   margin: 0;
   font-size: 15px;
   color: var(--text-primary);
-}
-
-.signin-rank__period {
-  display: inline-flex;
-  gap: 6px;
-}
-
-.signin-rank__period button {
-  padding: 5px 10px;
-  color: var(--text-secondary);
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.signin-rank__period button.is-active {
-  color: var(--text-inverse);
-  background: var(--brand-600);
-  border-color: var(--brand-600);
 }
 
 .signin-rank__list {

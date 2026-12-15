@@ -143,7 +143,7 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "collectTaskTriggerType", label: "触发", width: 80, slot: "trigger", align: "center" },
   { prop: "collectTaskBeginTime", label: "开始时间", width: 176 },
   { prop: "collectTaskEndTime", label: "结束时间", width: 176 },
-  { prop: "collectTaskCost", label: "耗时", width: 90, slot: "cost" },
+  { prop: "collectTaskCost", label: "耗时", width: 110, slot: "cost" },
   { prop: "collectTaskNodeCount", label: "节点/请求/结果", width: 126, slot: "counts", align: "center" },
   { prop: "collectTaskExecutorId", label: "执行器", width: 200, showOverflowTooltip: true },
   { prop: "collectTaskError", label: "错误", minWidth: 160, slot: "error", showOverflowTooltip: true },
@@ -546,7 +546,9 @@ onActivated(() => {
       </template>
       <template #trigger="{ row }">{{ triggerText(row.collectTaskTriggerType) }}</template>
       <template #cost="{ row }">
-        <ReCostText :cost="costMs(row.collectTaskCost)" />
+        <span title="本次运行从开始到结束的耗时；大数自动进位为分钟/小时，不含排队等待">
+          <ReCostText :cost="costMs(row.collectTaskCost)" />
+        </span>
       </template>
       <template #counts="{ row }">
         {{ row.collectTaskNodeCount ?? 0 }} / {{ row.collectTaskRequestCount ?? 0 }} /

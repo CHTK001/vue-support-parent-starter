@@ -30,7 +30,7 @@
                         </div>
                         <div class="settings-nav-group__items">
                             <button v-for="item in group.items" :key="item.path" type="button" @click="handleItemClick(item.path)"
-                                class="settings-nav-item"
+                                class="settings-nav-item" :data-tab="item.path"
                                 :aria-current="currentTabValue === item.path ? 'page' : undefined"
                                 :class="currentTabValue === item.path
                                     ? 'is-active'
@@ -1040,6 +1040,15 @@ watch(() => route.params.tab, (newPath) => {
     if (redirected) redirectTab(tabPath, tab)
 })
 
+// 窄窗可达性：当前项自动滚入侧栏可视区（避免落在折叠分组下方看不到入口）
+function scrollActiveNavIntoView() {
+    nextTick(() => {
+        const el = document.querySelector(`.settings-nav-item[data-tab="${CSS.escape(currentTabValue.value)}"]`)
+        el?.scrollIntoView({ block: 'nearest' })
+    })
+}
+watch(currentTabValue, scrollActiveNavIntoView)
+
 // 旧地址保留其服务内落点，普通用户依然经过 services 的管理员守卫。
 function redirectTab(raw: string | undefined, tab: string) {
     const legacyPanel: Record<string, string> = {
@@ -1063,6 +1072,7 @@ onMounted(() => {
     nextTick(() => {
         portalReady.value = !!document.getElementById('settings-sidebar-portal')
     })
+    scrollActiveNavIntoView()
 })
 
 onBeforeUnmount(() => {

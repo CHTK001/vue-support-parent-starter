@@ -1,12 +1,13 @@
 <template>
-  <div class="koi-login-style-selector" :class="`cols-${columns}`">
+  <div class="koi-login-style-selector" :class="[`cols-${columns}`, { 'is-disabled': disabled }]">
     <div
       v-for="opt in styleOptions"
       :key="opt.value"
       class="style-card"
-      :class="{ 'is-active': loginStyle === opt.value }"
+      :class="{ 'is-active': loginStyle === opt.value, 'is-disabled': disabled }"
       role="button"
       :aria-pressed="loginStyle === opt.value"
+      :aria-disabled="disabled || undefined"
       @click="selectStyle(opt.value)"
     >
       <div class="style-card__preview">
@@ -33,8 +34,10 @@ import LoginStylePreview from "./LoginStylePreview.vue";
 withDefaults(
   defineProps<{
     columns?: number;
+    /** 禁用（季节皮肤锁定登录页版式时传入）：拦点击，卡片置灰不可选 */
+    disabled?: boolean;
   }>(),
-  { columns: 2 },
+  { columns: 2, disabled: false },
 );
 
 const { t } = useI18n();
@@ -43,6 +46,7 @@ const { loginStyle } = storeToRefs(globalStore);
 const styleOptions = loginStyleOptions;
 
 const selectStyle = (value: string) => {
+  if (disabled) return;
   globalStore.setGlobalState("loginStyle", value);
 };
 </script>
@@ -121,5 +125,18 @@ const selectStyle = (value: string) => {
       font-weight: 700;
     }
   }
+
+  &.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    pointer-events: none;
+    transform: none !important;
+    box-shadow: none !important;
+  }
+}
+
+.koi-login-style-selector.is-disabled .style-card {
+  cursor: not-allowed;
+  pointer-events: none;
 }
 </style>

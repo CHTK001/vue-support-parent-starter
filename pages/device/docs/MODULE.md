@@ -1,4 +1,4 @@
-模块：@pages/device｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/device｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/device｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/device｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -35,6 +35,7 @@
 
 - 设备资产与记录页生产级验收复跑（2026-12-14 开始，阻塞：共享 8848 与后端间歇不可达；下一步：稳定后复验失败重试、真实空态与筛选回读）
 - 门禁 1000 条截断提示浏览器真显形（2026-12-14 开始，2026-12-15 复测仍未通过，阻塞：8848 属主在 dev/preview 间轮换、登录窗口落 `chrome-error`；无浏览器 cookie 的直连写全量被 CSRF 403 拒绝，页面内播种后半段亦集中撞 403 只落 483 条；下一步：稳定窗口内以页面内同源 fetch 在 cookie 就绪后播满 1001 并选整日窗回读 `seriesTotal=1001` 与 `.dar-limit-hint` 文案截图）
+- 记录三页 UI/功能增强代码落地（2026-12-15 开始，代码已完成待浏览器复验；范围：门禁整窗分页拉取与截断判定、告警逾期角标/最老未处理/批量结果条、过车拉取结果显形、三页实时标签/导出进度/URL 筛选恢复；定向 vue-tsc 三页 0 新增错误，浏览器复验因共享 8848 登录窗口不稳定未取证）
 
 ## 6. 任务：未完成
 

@@ -24,6 +24,9 @@ registerProfileMenuExtensions({
   label: "每日签到",
   icon: Calendar,
   order: 10,
+  source: "signin",
+  tip: "打开个人中心签到页签",
+  visible: (ctx) => ctx.loggedIn,
   target: { type: "tab", tabId: "signin" },
 });
 registerProfileTabExtensions({
@@ -31,6 +34,8 @@ registerProfileTabExtensions({
   label: "签到",
   icon: Calendar,
   order: 10,
+  source: "signin",
+  visible: (ctx) => ctx.loggedIn,
   loader: () => import("./views/SignInMine.vue"),
 });
 

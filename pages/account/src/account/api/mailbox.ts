@@ -82,6 +82,10 @@ export interface MailboxMessage {
   threadKey?: string;
   /** 是否带附件 */
   hasAttachment?: boolean;
+  /** 所属账号标识（统一收件箱聚合时由后端回填；单账号列表为空） */
+  accountId?: string;
+  /** 所属账号展示名（邮箱地址优先；单账号列表为空） */
+  accountLabel?: string;
   /** 附件元数据 */
   attachments?: MailboxAttachment[];
   /** 正文内嵌图：Content-ID → data URI */
@@ -134,6 +138,12 @@ export interface MailboxQuery {
   offset?: number;
   /** 只看未读 */
   unreadOnly?: boolean;
+  /** 只看已标星（服务端 SEARCH FLAGGED；无标星概念的来源恒为空） */
+  flaggedOnly?: boolean;
+  /** 只看带附件（服务端按附件计数过滤后分页） */
+  attachmentOnly?: boolean;
+  /** 最旧在前（offset 按升序位移） */
+  oldestFirst?: boolean;
   /** 未读优先：首屏把未读按时间倒序排在前面（仅 offset=0 生效） */
   preferUnread?: boolean;
   /** 主题 / 发件人模糊词 */
@@ -179,10 +189,51 @@ export const listMailboxMessages = (accountId: string, query?: MailboxQuery) =>
       limit: query?.limit,
       offset: query?.offset,
       unreadOnly: query?.unreadOnly,
+      flaggedOnly: query?.flaggedOnly,
+      attachmentOnly: query?.attachmentOnly,
+      oldestFirst: query?.oldestFirst,
       preferUnread: query?.preferUnread,
       keyword: query?.keyword,
     })
     .then(r => unwrap<MailboxMessage[]>(r));
+
+/** 统一收件箱里单个账号取信失败的原因 */
+export interface MailboxUnifiedFailure {
+  /** 账号标识（内部路由用，界面只显示名字） */
+  accountId: string;
+  /** 账号展示名（邮箱地址优先） */
+  accountLabel?: string;
+  /** 可读原因 */
+  reason?: string;
+}
+
+/** 统一收件箱聚合页 */
+export interface MailboxUnifiedPage {
+  /** 本页邮件（带 accountId） */
+  messages: MailboxMessage[];
+  /** 是否还有下一页 */
+  hasMore?: boolean;
+  /** 参与聚合的邮箱账号数 */
+  accountCount?: number;
+  /** 取信失败的账号及原因 */
+  failures?: MailboxUnifiedFailure[];
+}
+
+/** 统一收件箱聚合（全部可见邮箱账号汇总一页；后端挂在 /api/mailbox-unified） */
+export const listUnifiedMailboxMessages = (query?: MailboxQuery) =>
+  http()
+    .get('/api/mailbox-unified/messages')
+    .query({
+      folder: query?.folder,
+      limit: query?.limit,
+      offset: query?.offset,
+      unreadOnly: query?.unreadOnly,
+      flaggedOnly: query?.flaggedOnly,
+      attachmentOnly: query?.attachmentOnly,
+      oldestFirst: query?.oldestFirst,
+      keyword: query?.keyword,
+    })
+    .then(r => unwrap<MailboxUnifiedPage>(r));
 
 /** 单封详情（含正文） */
 export const getMailboxMessage = (accountId: string, messageId: string, folder?: string) =>

@@ -342,6 +342,9 @@ function toGroups(res: unknown): string[] {
  */
 const MULTIPART: RequestOptions = {};
 
+/** 只读请求统一 15s 预算：慢窗口下先收敛为可重试状态，不让页面干等框架默认超时。 */
+const READONLY_TIMEOUT_MS = 15000;
+
 export const reidApi: ReidApi = {
   async observeReid(
     this: ApiContext,
@@ -491,6 +494,7 @@ export const reidApi: ReidApi = {
 
   async listReidTracks(this: ApiContext, params?: ReidTracksParams): Promise<ReidTrack[]> {
     const res = await this._request("/reid/tracks", {
+      timeout: READONLY_TIMEOUT_MS,
       params: params
         ? {
             cameraId: params.cameraId || undefined,
@@ -512,6 +516,7 @@ export const reidApi: ReidApi = {
    */
   async listReidLibrary(this: ApiContext, params?: ReidLibraryParams): Promise<ReidLibraryItem[]> {
     const res = await this._request("/reid/library", {
+      timeout: READONLY_TIMEOUT_MS,
       params: params ? { group: normalizeGroup(params.group) } : undefined,
     });
     const data = unwrap<{ items?: ReidLibraryItem[] }>(res);
@@ -575,6 +580,7 @@ export const reidApi: ReidApi = {
 
   async getReidTrack(this: ApiContext, trackId: string, group?: string): Promise<ReidTrack | null> {
     const res = await this._request(`/reid/tracks/${encodeURIComponent(trackId)}`, {
+      timeout: READONLY_TIMEOUT_MS,
       params: { group: normalizeGroup(group) },
     });
     const data = unwrap<ReidTrack | null>(res);
@@ -582,7 +588,7 @@ export const reidApi: ReidApi = {
   },
 
   async getReidStats(this: ApiContext): Promise<ReidStats> {
-    const res = await this._request("/reid/stats");
+    const res = await this._request("/reid/stats", { timeout: READONLY_TIMEOUT_MS });
     const data = unwrap<Partial<ReidStats>>(res);
     return {
       available: !!data?.available,
@@ -603,7 +609,7 @@ export const reidApi: ReidApi = {
   },
 
   async listReidGroups(this: ApiContext): Promise<string[]> {
-    const res = await this._request("/reid/groups");
+    const res = await this._request("/reid/groups", { timeout: READONLY_TIMEOUT_MS });
     return toGroups(res);
   },
 };

@@ -64,6 +64,30 @@ export interface DispatchTaskDetail {
   [key: string]: unknown;
 }
 
+/** 管理端元信息（GET /v2/taskdistribution/meta） */
+export interface DispatchMeta {
+  executorTypes?: string[];
+  tokenConfigured?: boolean;
+  localNodeId?: string;
+  [key: string]: unknown;
+}
+
+/** 管理端新建派发请求（POST /v2/taskdistribution/task/create） */
+export interface DispatchCreateRequest {
+  taskType: string;
+  payload?: string;
+  tags?: Record<string, string>;
+  timeoutMs?: number;
+  maxRetries?: number;
+  priority?: string;
+  strategy?: string;
+  remote?: boolean;
+  targetNodeId?: string;
+  traceId?: string;
+  idempotencyKey?: string;
+  [key: string]: unknown;
+}
+
 /** 派发节点 */
 export interface DispatchNode {
   nodeId?: string;

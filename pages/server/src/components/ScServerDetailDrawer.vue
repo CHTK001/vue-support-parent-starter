@@ -27,6 +27,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'changed'): void;
+  (e: 'dirty-change', dirty: boolean): void;
   (e: 'open-detail-page', row: ServerNodeView, index: number): void;
   (e: 'open-config', row: ServerNodeView, index: number): void;
   (e: 'open-overview', row: ServerNodeView): void;
@@ -318,7 +319,7 @@ function openDetailPage(row: ServerNodeView, index: number): void {
           @update:view="setView" @refresh="load" @start="onStart" @stop="onStop" @restart="onRestart"
           @toggle-filter="onToggleFilter" @remove-filter="onRemoveFilter" @add-filter="onAddFilter" @move-filter="onMoveFilter" @firewall="onFirewall" @apply="onApplyParams"
           @open-config="openConfig" @open-overview="openOverview" @open-workspace="openWorkspace"
-          @open-detail-page="openDetailPage" />
+          @open-detail-page="openDetailPage" @dirty-change="(dirty: boolean) => emit('dirty-change', dirty)" />
       </RePanelError>
     </template>
   </ReDrawer>
@@ -327,6 +328,6 @@ function openDetailPage(row: ServerNodeView, index: number): void {
       @refresh="load" @start="onStart" @stop="onStop" @restart="onRestart"
       @toggle-filter="onToggleFilter" @remove-filter="onRemoveFilter" @add-filter="onAddFilter" @move-filter="onMoveFilter" @firewall="onFirewall" @apply="onApplyParams"
       @open-config="openConfig" @open-overview="openOverview" @open-workspace="openWorkspace"
-      @open-detail-page="openDetailPage" />
+      @open-detail-page="openDetailPage" @dirty-change="(dirty: boolean) => emit('dirty-change', dirty)" />
   </RePanelError>
 </template>
