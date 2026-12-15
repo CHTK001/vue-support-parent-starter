@@ -14,7 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（187/187） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（189/189） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
@@ -68,7 +68,7 @@
 - ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
 - ~~窗口壳无障碍与一致性增强（h26）：焦点环盒内化（工具栏/浮标/热区 outline-offset -2px）、浮标读屏名带标题、最大化 `aria-pressed`、最小化 `aria-keyshortcuts`、缩放热区键盘步进（方向键 10px/Shift 1px + aria-valuenow 钳位）、抽屉 `resize`/`resize-end` 事件与 `windowStorageKey` 最大化态记忆（共享钩子 `getStoredMaximized` 同步落位）~~（2026-12-15，证据：浏览器 h26 12/12，全套 163/163、68 张截图；定向 vue-tsc EXIT=0；报告同上）
 - ~~窗口壳 P1 增强（h27）：焦点归还（共享 `koiWindowFocus`：打开进窗/关闭还打开者/最小化转浮标恢复钮）、最大化视觉提示（标题左缘 3px 品牌色条）、浮标溢出折叠（共享栈上限 8 条、「+N 更多」↔「收起」互斥切换）、未保存指示（`hasUnsavedChanges` 标题圆点 + 浮标脏点）~~（2026-12-15，证据：浏览器 h27 14/14，全套 177/177、76 张截图；定向 vue-tsc EXIT=0；报告同上）
-- ~~窗口壳 P1 剩余两项（h28）：多窗级联偏移（弹窗 `cascade` prop，进程级打开序右下阶梯 24px×8 档回绕钳回视口，抽屉贴边不参与）、已最大化抽屉标题拖动还原（`dragOnMaximized` 默认开，越过 28px 阈值还原贴边并跟手，false 时保持最大化）~~（2026-12-15，证据：浏览器 h28 8/8，全套 187/187、81 张截图；定向 vue-tsc EXIT=0；报告同上）
+- ~~窗口壳 P1 剩余两项（h28）：多窗级联偏移（弹窗 `cascade` prop，进程级打开序右下阶梯 24px×8 档回绕钳回视口，抽屉贴边不参与）、已最大化抽屉标题拖动还原（`dragOnMaximized` 默认开，越过 28px 阈值还原贴边并跟手，false 时保持最大化）~~（2026-12-15，证据：浏览器 h28 8/8，全套 189/189、81 张截图；定向 vue-tsc EXIT=0；报告同上）
 - ~~ReSelect/ReInput/ReRadio 历史与锁定改造（最近存 id、card #430、create #473、ReInput 历史+ghost、ReRadio locked #410）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 - ~~ReInput 快捷提示收进输入框右侧（历史条由 body Teleport 整宽浮层改为 wrapper 内 absolute 右对齐紧凑条，el/modern 两布局统一）~~（2026-12-15，证据：框内复验探针 G01–G08 8/8；截图 `01-01-el-inside-right.png`/`02-02-modern-inside-right.png` 同目录）
 - ~~四组件增强三批（ReSelect 批量跳记/远程历史回显/card 搜索回传/createdValues 落盘/多选已选计数；ReInput el ghost 框内叠字/modern Enter 补记/act 滚动/窄框全宽；ReRadio 锁徽标角标；MessageBox lucian 关闭钮+prompt 校验）~~（2026-12-15，证据：增强探针 16/16；报告同上「增强复验」章节）
