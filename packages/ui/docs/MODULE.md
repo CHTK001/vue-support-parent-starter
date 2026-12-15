@@ -27,7 +27,8 @@
 | 多实例置顶与层级回落重排 | 支持 | `koiWindowShell.ts:KOI_WINDOW_Z_CEILING`（到顶回落不切到在场浮层之下）；同报告 h7 |
 | ReMap3D 三引擎（mars3d/maplibre/google3d） | 支持 | `components/ReMap3D/ReMap3D.vue` 三引擎共用 pins/location/事件契约；google3d 经 Cesium `createGooglePhotorealistic3DTileset`，密钥仅由宿主 `googleApiKey` 注入 |
 | ReMap3D 多坐标系自动转换（wgs84/gcj02/bd09/webmercator） | 支持 | `components/ReMap3D/coord.ts`（`toWgs84/fromWgs84/convertCoord`，组件级 `coordType` 默认 + 单点 `coordType` 覆盖，入口统一转 WGS84） |
-| ReMap3D 底图源矩阵（街道/卫星/暗黑/天地图/高德/Google） | 支持（含缺 Key 降级） | `components/ReMap3D/mapStyles.ts` 六样式 + `buildTiandituStyle/buildGaodeStyle/buildGoogleStyle`；天地图需宿主 `tiandituKey`（缺失走错误态），高德底图自动 WGS84→GCJ02 投影标记 |
+| ReMap3D 底图源矩阵（街道/卫星/暗黑/天地图/高德/Google） | 支持（含缺 Key 降级） | `components/ReMap3D/mapStyles.ts` 六样式 + `buildTiandituStyle/buildGaodeStyle/buildGoogleStyle`；天地图缺 tk 时回退高德路网（页脚明示），高德底图自动 WGS84→GCJ02 投影标记 |
+| ReMap3D Google 3D 无 Key 降级（卫星栅格地球） | 支持 | `initGoogle3D` 无 `googleApiKey` 时以 Esri 影像挂球面真画面+拾取，页脚明示降级；有 Key 自动走 Photorealistic 三维瓦片 |
 | ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
 | ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史兜底回显、多选批量跳记、createdValues 落盘）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
@@ -54,6 +55,8 @@
 - ~~ReTable 骨架全高自适应（容器 `height:100%` 撑满空块 + 双引擎贴顶对齐 + `measureSkeletonHeight` 并入 RO 跟高链）~~（2026-12-15，证据：同报告「骨架全高自适应」5/5；vxe/element 高表 skelH=bodyH gap=0、小表按实高、暗色成立）
 - ~~ReTable 五项增强（滚动定位/rowStyle/刷新条/空态动作/加载失败双路提示/exportCsv）~~（2026-12-15，证据：同报告「五项增强」10/10；双引擎行样式、定位/回顶、刷新条明暗、失败条+重试恢复、CSV 下载实证）
 - ~~ReTable 剩余增强（数字格式化/固定列贴边阴影/选择范围 loaded/帮助面板四条同步/设置面板分组）~~（2026-12-15，证据：同报告「剩余增强」5/5；`1,234,567.89`+右对齐、固定列阴影、Ctrl+A 选 40 条已加载、帮助面板全集）
+- ~~ReTable 列头过滤 + 单元格键盘导航（本地/远程双路过滤；cellNav opt-in ↑↓/Space）~~（2026-12-15，证据：同报告「列头过滤 + 单元格键盘导航」4/4 + 5/5；异常行 10 行过滤、远程 statusIn 参数、焦点行移动与空格勾选）
+- ~~ReSearch 按 id 记忆回填（`id` 定命名空间 + `remember` 默认开，受控非空值优先、重置清存档）~~（2026-12-15，证据：同报告「ReSearch 按 id 记忆回填」4/4；落盘/关记忆不落/重进回显/重置清档）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
 - ~~窗口壳最大化/还原几何过渡（180ms）+ reduced-motion 关闭规则~~（2026-12-14，证据：浏览器 h18 6/6、h19 1/1（全套 117/117）；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收`）
@@ -74,6 +77,7 @@
 
 ## 5. 任务：进行中
 
+- 监控 8848 剩余项收口（2026-12-15 开始；范围：ReCostText 大数自动进位，避免运行记录裸报毫秒；待定向类型检查与浏览器验收）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
 - IDEA 页签增强补缺（2026-12-15 开始）：副栏只调用一次懒加载器、溢出计数响应式刷新、右键显式加入/取消多选、全局页签 dirty 契约及右键关闭保护；已落码并通过静态/编码校验（`SFC_ERRORS=0/STYLE_ERRORS=0`、10 文件 `BOM=0/STRICT_OK=True/FFFD=0`），浏览器登录后复验受 194:8082 不可达（`000`）阻塞，待后端恢复后补跑亮/暗、dirty 确认、右键多选、分屏副栏与窄屏溢出并截图。
@@ -87,6 +91,6 @@
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）；窗口壳唯一实现在 `components/shared/koiWindowShell.ts`（`createKoiWindowShellStack`/`sharedKoiWindowShellStack`/`koiWindowRaiseZ`）与 `KoiShellMinimizedDock.vue`，两侧主题只绑钩子。
-- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix}`（formatter 优先、未写 align 时默认右对齐）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。
+- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix}`（formatter 优先、未写 align 时默认右对齐）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。列头过滤（列级 filterable + 漏斗多选）本地切片前过滤、远程并入参数；`settings.cellNav` 默认关（opt-in，↑↓/格内 ←→/Space，焦点行 inset 主色框）。
 - 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）；koi 全屏已合并：`fullscreen`/`showFullscreen` 等旧入参在两组件都有默认值 `false`，共享钩子初值必须用 `||` 合并（用 `??` 会被默认 false 短路，h22 实测），弹窗侧须显式给 `KoiShellHeaderActions` 传 `show-fullscreen=false`，否则子组件默认 `true` 会让「关旧入口」仍冒出最大化按钮；缩放取根元素不能只信组件实例 `$el`（生产构建下可能是代理对象、没有 `getBoundingClientRect`，h23 首跑实测），`drawerEl()` 已加 `.koi-drawer-shell` DOM 兜底；Obscura 只发 mouse 不发后续 pointermove/up，共享缩放核心拖拽中同时监听 `mousemove/mouseup` 兜底；EP 标题栏是流式块、无定位上下文，会盖住贴在抽屉根顶边的北边热区（h24 首跑实测 `elementFromPoint` 命中 `__header`），`--n` 已用 `margin-top:68px` 让到标题栏下方正文顶边。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。

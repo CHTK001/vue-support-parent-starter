@@ -17,6 +17,8 @@
  */
 import { ref, watch, computed, useSlots, defineAsyncComponent, onMounted, onBeforeUnmount, type CSSProperties, nextTick } from "vue";
 import { ElInput, ElSelect, ElOption, ElDatePicker, ElTreeSelect } from "element-plus";
+import { useRoute } from "vue-router";
+import { getStorageKey } from "@repo/config";
 import ReButton from "../../../ReButton/ReButton.vue";
 import ReSelect from "../../../ReSelect/ReSelect.vue";
 import type { ReSelectLoader } from "../../../ReSelect/types";
@@ -106,6 +108,24 @@ const props = withDefaults(
     filters?: SearchFilter[];
     /** 过滤值对象（v-model 双向绑定，与 filters 配合使用） */
     modelValue?: Record<string, unknown>;
+    /**
+     * 记忆标识（按 id 回填上次搜索条件）。
+     *
+     * <p>给了 `id` 后，过滤值会按该 id 存入 localStorage（key=`re-search:<id>`），
+     * 重新打开组件时自动回填到对应输入框——与 ReTable 的 `tableId` 同口径：
+     * 同一页面放多张搜索区时各自给不同 id 区分。缺省回落当前路由 path；
+     * 两者都没有则不记忆（无命名空间，存了也找不到）。</p>
+     */
+    id?: string;
+    /**
+     * 是否开启记忆（默认 true）：开启后输入即落盘、挂载把存档回填到空值字段、
+     * 点「重置」清存档。显式传 false 关闭（安全/隐私敏感的搜索条件，如身份证号，
+     * 应关闭——存档会进本机 localStorage）。受控页显式传入的非空 `modelValue`
+     * 优先于存档：存档只补缺，不覆盖页面当前值。
+     *
+     * <p>仅 filters 模式生效（值对象可序列化）；default slot 模式无统一值出口，跳过。</p>
+     */
+    remember?: boolean;
   }>(),
   {
     isExpanded: false,
@@ -136,6 +156,8 @@ const props = withDefaults(
     max: 0,
     filters: () => [],
     modelValue: () => ({}),
+    id: undefined,
+    remember: true,
   },
 );
 
@@ -160,8 +182,78 @@ const filterValues = ref<Record<string, any>>({ ...props.modelValue });
  * <p>用来识别「值由非空变空」这一次**清除动作**（点输入框的 X、清空下拉）。
  * 没有它就分不清「用户把条件清掉了」和「用户一直在输入」，也就无法在清空时
  * 立即重查 —— 表现为「输入框清干净了，表格却还停在旧条件上」。</p>
+ *
+ * <p>放在 filterValues 之后、记忆函数之前声明：restoreRemembered 挂载回填时
+ * 要写它，顺序反了会踩 TDZ。</p>
  */
 let lastSeen: Record<string, any> = { ...filterValues.value };
+
+/* ========== 按 id 记忆（2026-12-15）：默认开启，filters 模式生效 ========== */
+
+/** 记忆命名空间：显式 id 优先，缺省回落当前路由 path（与 ReTable 的 tableId 同口径） */
+const routePathForRemember = (() => {
+  try {
+    const r = useRoute() as { path?: string } | undefined;
+    return typeof r?.path === "string" && r.path ? r.path : null;
+  } catch {
+    return null;
+  }
+})();
+const rememberId = computed<string>(() => props.id || routePathForRemember || "");
+const rememberEnabled = computed<boolean>(() => props.remember !== false && rememberId.value !== "" && (props.filters?.length ?? 0) > 0);
+const rememberKey = computed<string>(() => (rememberId.value ? getStorageKey(`re-search:${rememberId.value}`) : ""));
+
+/** 读存档；损坏/不存在返回 undefined */
+function readRemembered(): Record<string, unknown> | undefined {
+  if (!rememberEnabled.value || typeof localStorage === "undefined") return undefined;
+  try {
+    const raw = localStorage.getItem(rememberKey.value);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 落盘当前过滤值（仅 JSON 可序列化字段；日期区间等原样存，读回为字符串数组与现有 modelValue 口径一致） */
+function persistRemembered(): void {
+  if (!rememberEnabled.value || typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(rememberKey.value, JSON.stringify(filterValues.value));
+  } catch {
+    /* 容量已满或被禁用，忽略 */
+  }
+}
+
+/** 清存档（重置时调用；不影响当前值，只删存档条目） */
+function clearRemembered(): void {
+  if (!rememberKey.value || typeof localStorage === "undefined") return;
+  try { localStorage.removeItem(rememberKey.value); } catch { /* ignore */ }
+}
+
+/**
+ * 挂载回填：存档只补缺——当前值为空（页面未显式传值）的字段才填存档值，
+ * 页面受控的非空值优先。回填后 emit 一次 update:modelValue 同步父级。
+ * 仅在 filters 模式且 remember 开启时执行。
+ */
+function restoreRemembered(): void {
+  const saved = readRemembered();
+  if (!saved) return;
+  let changed = false;
+  const next = { ...filterValues.value };
+  for (const key of Object.keys(saved)) {
+    const cur = next[key];
+    if (cur === undefined || cur === null || cur === "") {
+      next[key] = saved[key];
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  filterValues.value = next;
+  lastSeen = { ...next };
+  emit("update:modelValue", { ...next });
+}
 
 /** 空值判定：undefined / null / 空串 / 空数组都算「没有这个筛选条件」 */
 const isBlank = (v: unknown): boolean =>
@@ -185,6 +277,7 @@ function onFilterInput(key: string, val: unknown): void {
   // 必须先把新值推给父级，再 emit search —— 父级的搜索处理读的就是这份新值，
   // 顺序反了就会拿旧条件查一遍（用户看到「清空了却没恢复」）。
   emit("update:modelValue", { ...filterValues.value });
+  persistRemembered();
   if (isBlank(val) && !isBlank(prev)) {
     emit("search");
   }
@@ -313,6 +406,8 @@ watch(localFilterVisible, () => {
   nextTick(() => measureFit());
 });
 onMounted(() => {
+  // 按 id 记忆回填：挂载即把存档补进空值字段（受控非空值优先，见 restoreRemembered）
+  restoreRemembered();
   if (typeof ResizeObserver === "undefined") return;
   resizeObserver = new ResizeObserver(() => measureFit());
   if (contentEl.value) resizeObserver.observe(contentEl.value);
@@ -328,6 +423,8 @@ onBeforeUnmount(() => {
   measuring.value = false;
 });
 function resetForm(): void {
+  // 重置 = 用户明确不要上次的条件：清存档，避免下次打开又被回填回来
+  clearRemembered();
   // 清空 filters prop 驱动的值
   if (props.filters && props.filters.length > 0) {
     const cleared: Record<string, unknown> = {};

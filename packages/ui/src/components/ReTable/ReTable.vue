@@ -80,7 +80,7 @@ import { computed, defineAsyncComponent, inject, onActivated, onBeforeUnmount, o
 // 模板上 @row-contextmenu / @cell-contextmenu / @cell-click 的形参必须与它一致，
 // 否则 vue-tsc 报 TS2322（此前这里写的是 any）。
 import { ElTable, ElTableColumn, ElPagination, ElButton, ElPopover, ElInput, ElCheckbox, ElCheckboxGroup, ElTooltip, ElIcon, ElSelect, ElOption, ElCollapseTransition, type TableColumnCtx } from "element-plus";
-import { Menu, Delete, Edit, Check, Select, Search, ArrowUp, ArrowDown, View, Grid, Rank } from "@element-plus/icons-vue";
+import { Menu, Delete, Edit, Check, Select, Search, ArrowUp, ArrowDown, View, Grid, Rank, Filter } from "@element-plus/icons-vue";
 import { useDataSource, type ReDataSource } from "@repo/core";
 import ReEmpty from "../ReEmpty/ReEmpty.vue";
 import ReTableCardView from "./ReTableCardView.vue";
@@ -2911,6 +2911,58 @@ const localRows = computed<Array<Record<string, unknown>>>(() =>
   Array.isArray(props.data) ? props.data : [],
 );
 
+/* ========== 列头过滤（2026-12-15）：本地过滤行 + 远程并入参数 ========== */
+
+/** 列过滤选中值：{ [prop]: string[] }（空数组 = 该列不过滤） */
+const columnFilters = ref<Record<string, Array<string | number>>>({});
+
+/** 远程参数里要带上的列过滤（键名走 filterParam，缺省列 prop） */
+function remoteFilterParams(): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const col of visibleColumns.value) {
+    if (!col.filterable) continue;
+    const vals = columnFilters.value[col.prop];
+    if (vals && vals.length) out[col.filterParam || col.prop] = [...vals];
+  }
+  return out;
+}
+
+/** 本地模式按列过滤过滤行（在分页切片之前；远程模式不走这里） */
+function applyColumnFilters(rows: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const active = visibleColumns.value.filter((c) => c.filterable && (columnFilters.value[c.prop]?.length ?? 0) > 0);
+  if (!active.length) return rows;
+  return rows.filter((row) => active.every((col) => {
+    const allowed = new Set(columnFilters.value[col.prop].map(String));
+    return allowed.has(String(row[col.prop] ?? ""));
+  }));
+}
+
+/** 候选值：列给了 filterOptions 用它；否则按已加载行该列去重（保序，上限 50 防爆面板） */
+function columnFilterOptions(col: ReTableColumn): Array<{ label: string; value: string | number }> {
+  if (col.filterOptions?.length) return col.filterOptions;
+  const seen = new Set<string>();
+  const out: Array<{ label: string; value: string | number }> = [];
+  for (const row of dataList.value ?? []) {
+    const v = row[col.prop];
+    if (v === undefined || v === null || v === "") continue;
+    const k = String(v);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ label: k, value: (typeof v === "number" || typeof v === "string" ? v : k) as string | number });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+/** 切换某列过滤值（面板多选变更时调用）；远程模式回第 1 页重取 */
+function onColumnFilterChange(col: ReTableColumn, values: Array<string | number>): void {
+  columnFilters.value = { ...columnFilters.value, [col.prop]: [...values] };
+  if (isRemote.value) {
+    internalPage.value = 1;
+    void scheduleReload();
+  }
+}
+
 /**
  * 表格实际渲染的行。
  *
@@ -2924,15 +2976,16 @@ const pagedRows = computed<Array<Record<string, unknown>>>(() => {
   // 滚动分页：本地按 scrollPage * pageSize 逐步放出；远程 = 首批(dataList) + 追加批次。
   // 序号/选中/拖拽快照都消费本计算属性，切换分页方式对它们零感知。
   if (isScrollPaging.value) {
-    const all = dataList.value ?? [];
+    const all = applyColumnFilters(dataList.value ?? []);
     if (isRemote.value) {
       return scrollAppendedRows.value.length ? [...all, ...scrollAppendedRows.value] : all;
     }
     const size = currentPageSize.value;
     return all.slice(0, Math.max(1, scrollPage.value) * size);
   }
-  if (isRemote.value || !paginationCfg.value.enable) return dataList.value ?? [];
-  const all = dataList.value ?? [];
+  if (isRemote.value) return dataList.value ?? [];
+  if (!paginationCfg.value.enable) return applyColumnFilters(dataList.value ?? []);
+  const all = applyColumnFilters(dataList.value ?? []);
   const size = currentPageSize.value;
   const maxPage = Math.max(1, Math.ceil(all.length / size));
   const page = Math.min(Math.max(1, internalPage.value || paginationCfg.value.page || 1), maxPage);
@@ -4396,7 +4449,7 @@ async function callLoader(
   /** 门闸计时起点：从进入取数到结果可提交的总时长，用于补足 minLoadingTime */
   const startedAt = nowMs();
   /** params 是页面显式声明的查询对象（提交快照），优先级高于搜索区的实时草稿值 */
-  const paramObj = { ...(props.searchModel ?? {}), ...(props.params ?? {}) };
+  const paramObj = { ...(props.searchModel ?? {}), ...(props.params ?? {}), ...remoteFilterParams() };
   const loadParams: ReTableLoadParams = {
     page,
     pageSize: size,
@@ -4969,6 +5022,18 @@ function onShortcutKeydown(event: KeyboardEvent): void {
     void toggleSelectCurrentPageByShortcut();
     return;
   }
+  // 单元格导航（cellNav opt-in）：↑/↓ 移行焦点，格内 ←/→ 移列，空格切换当前行勾选。
+  // 编辑控件内放行（输入框光标语义优先）；组合键放行给浏览器。
+  if (cellNavEnabled.value && !event.ctrlKey && !event.metaKey && !event.altKey && !isEditableTarget(event.target)) {
+    if (event.key === "ArrowDown") { event.preventDefault(); moveActiveCell(1, 0); return; }
+    if (event.key === "ArrowUp") { event.preventDefault(); moveActiveCell(-1, 0); return; }
+    if (event.key === " " && activeCell.value) { event.preventDefault(); toggleActiveRowBySpace(); return; }
+    if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && activeCell.value) {
+      event.preventDefault();
+      moveActiveCell(0, event.key === "ArrowRight" ? 1 : -1);
+      return;
+    }
+  }
   if (!paginationCfg.value.enable || isScrollPaging.value) return;
   if (event.key !== "ArrowLeft" && event.key !== "ArrowRight" && event.key !== "Home" && event.key !== "End") return;
   if (isEditableTarget(event.target)) return;
@@ -4990,6 +5055,63 @@ function onShortcutKeydown(event: KeyboardEvent): void {
 
 onMounted(() => document.addEventListener("keydown", onShortcutKeydown));
 onBeforeUnmount(() => document.removeEventListener("keydown", onShortcutKeydown));
+
+/* ========== 单元格键盘导航（2026-12-15，settings.cellNav opt-in） ========== */
+
+/** 单元格焦点：当前页行下标 + 可见列下标；null = 无单元格焦点（方向键走翻页） */
+const activeCell = ref<{ row: number; col: number } | null>(null);
+const cellNavEnabled = computed<boolean>(() => localSettings.value.cellNav === true && shortcutsEnabled.value);
+
+/** 给定行列是否为当前单元格焦点 */
+function isActiveCell(rowIndex: number, colIndex: number): boolean {
+  return activeCell.value?.row === rowIndex && activeCell.value?.col === colIndex;
+}
+
+/** 把单元格焦点样式落到 DOM（行元素加 class，列由 CSS 子选择器定位） */
+function paintActiveCell(): void {
+  const table = fillTableEl(mainRef.value);
+  if (!table) return;
+  table.querySelectorAll(".is-cell-active").forEach((el) => el.classList.remove("is-cell-active"));
+  const ac = activeCell.value;
+  if (!ac) return;
+  const rowsEls = table.querySelectorAll<HTMLElement>(".vxe-body--row, .el-table__body tr.el-table__row");
+  const rowEl = rowsEls[ac.row];
+  rowEl?.classList.add("is-cell-active");
+  rowEl?.scrollIntoView({ block: "nearest" });
+}
+
+/** 移动单元格焦点（钳制在已加载行/可见列内，不循环） */
+function moveActiveCell(dRow: number, dCol: number): void {
+  const rows = pagedRows.value ?? [];
+  const cols = visibleColumns.value;
+  if (!rows.length || !cols.length) return;
+  const cur = activeCell.value ?? { row: 0, col: 0 };
+  const row = Math.min(rows.length - 1, Math.max(0, cur.row + dRow));
+  const col = Math.min(cols.length - 1, Math.max(0, cur.col + dCol));
+  activeCell.value = { row, col };
+  nextTick(paintActiveCell);
+}
+
+/** 空格切换当前焦点行的勾选（无勾选列时无操作） */
+function toggleActiveRowBySpace(): void {
+  const ac = activeCell.value;
+  if (!ac) return;
+  const row = (pagedRows.value ?? [])[ac.row];
+  if (!row) return;
+  const key = String(row[props.rowKey] ?? "");
+  if (!key) return;
+  if (selectedRowsMap.value[key]) delete selectedRowsMap.value[key];
+  else selectedRowsMap.value[key] = row;
+  saveSelectionToStorage(selectedRowsMap.value);
+  if (useVxe.value) {
+    const t = vxeTableRef.value as unknown as { setCheckboxRow?: (r: unknown, c: boolean) => unknown } | null;
+    t?.setCheckboxRow?.(row, !!selectedRowsMap.value[key]);
+  } else {
+    const t = elTableRef.value as unknown as { toggleRowSelection?: (r: unknown, c: boolean) => unknown } | null;
+    t?.toggleRowSelection?.(row, !!selectedRowsMap.value[key]);
+  }
+  emit("selection-change", allSelectedRows.value);
+}
 
 /**
  * 数值格式化（列级 `format`）：千分位 / 小数位 / 单位后缀。
@@ -5972,6 +6094,11 @@ watch(
 
 /* 行数变化不改高度（fill 下高度由容器定），但空态切换要重排一次 */
 watch(isEmpty, () => nextTick(measureFillHeight));
+
+/** 数据/页码变化时单元格焦点失效（行下标不再指向同一行），清掉防错位高亮 */
+watch([dataList, internalPage], () => {
+  if (activeCell.value) { activeCell.value = null; }
+});
 
 /** 撑开模式的 minHeight 内联样式：fill 模式不需要（高度已确定） */
 const heightMinStyle = computed<Record<string, string> | undefined>(() => {
@@ -7717,8 +7844,27 @@ const iconSelect = Select;
           :show-overflow-tooltip="col.showOverflowTooltip"
           :class-name="colClassName(col)"
         >
-          <template v-if="hasHeaderSlot(col)" #header>
-            <slot :name="col.headerSlot" :column="col" />
+          <template #header v-if="hasHeaderSlot(col) || col.filterable">
+            <span class="re-table__header-cell">
+              <slot v-if="hasHeaderSlot(col)" :name="col.headerSlot" :column="col" />
+              <span v-else class="re-table__header-label">{{ col.label }}</span>
+              <ElPopover v-if="col.filterable" placement="bottom" trigger="click" :width="200" popper-class="re-table__popover">
+                <template #reference>
+                  <span class="re-table__filter-trigger" @click.stop>
+                    <ElIcon class="re-table__filter-icon" :class="{ 'is-active': (columnFilters[col.prop]?.length ?? 0) > 0 }"><Filter /></ElIcon>
+                    <span v-if="columnFilters[col.prop]?.length" class="re-table__filter-count">{{ columnFilters[col.prop].length }}</span>
+                  </span>
+                </template>
+                <div class="re-table__filter-panel">
+                  <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
+                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                  </ElCheckboxGroup>
+                  <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
+                    <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                  </div>
+                </div>
+              </ElPopover>
+            </span>
           </template>
           <template #default="scope">
             <!-- el-table 会用 {row:{}, $index:-1} 空跑一次默认插槽做列发现，此时不挂载单元格控件，避免脏值回写 -->
@@ -7745,8 +7891,27 @@ const iconSelect = Select;
           :show-overflow-tooltip="col.showOverflowTooltip"
           :class-name="colClassName(col)"
         >
-          <template v-if="hasHeaderSlot(col)" #header>
-            <slot :name="col.headerSlot" :column="col" />
+          <template #header v-if="hasHeaderSlot(col) || col.filterable">
+            <span class="re-table__header-cell">
+              <slot v-if="hasHeaderSlot(col)" :name="col.headerSlot" :column="col" />
+              <span v-else class="re-table__header-label">{{ col.label }}</span>
+              <ElPopover v-if="col.filterable" placement="bottom" trigger="click" :width="200" popper-class="re-table__popover">
+                <template #reference>
+                  <span class="re-table__filter-trigger" @click.stop>
+                    <ElIcon class="re-table__filter-icon" :class="{ 'is-active': (columnFilters[col.prop]?.length ?? 0) > 0 }"><Filter /></ElIcon>
+                    <span v-if="columnFilters[col.prop]?.length" class="re-table__filter-count">{{ columnFilters[col.prop].length }}</span>
+                  </span>
+                </template>
+                <div class="re-table__filter-panel">
+                  <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
+                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                  </ElCheckboxGroup>
+                  <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
+                    <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                  </div>
+                </div>
+              </ElPopover>
+            </span>
           </template>
           <template #default="{ row, $index }">
             <!-- el-table 会用 {row:{}, $index:-1} 空跑一次默认插槽做列发现，此时不挂载单元格控件 -->
@@ -7938,8 +8103,27 @@ const iconSelect = Select;
         :show-header-overflow="headerShowOverflowTooltip ? 'tooltip' : undefined"
       >
         <!-- 自定义表头：字段名/类型/注释两行、排序图标、悬浮提示都由宿主的插槽画 -->
-        <template v-if="hasHeaderSlot(col)" #header>
-          <slot :name="col.headerSlot" :column="col" />
+        <template #header v-if="hasHeaderSlot(col) || col.filterable">
+          <span class="re-table__header-cell">
+            <slot v-if="hasHeaderSlot(col)" :name="col.headerSlot" :column="col" />
+            <span v-else class="re-table__header-label">{{ col.label }}</span>
+            <ElPopover v-if="col.filterable" placement="bottom" trigger="click" :width="200" popper-class="re-table__popover">
+              <template #reference>
+                <span class="re-table__filter-trigger" @click.stop>
+                  <ElIcon class="re-table__filter-icon" :class="{ 'is-active': (columnFilters[col.prop]?.length ?? 0) > 0 }"><Filter /></ElIcon>
+                  <span v-if="columnFilters[col.prop]?.length" class="re-table__filter-count">{{ columnFilters[col.prop].length }}</span>
+                </span>
+              </template>
+              <div class="re-table__filter-panel">
+                <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
+                  <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                </ElCheckboxGroup>
+                <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
+                  <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                </div>
+              </div>
+            </ElPopover>
+          </span>
         </template>
         <template v-if="hasColSlot(col)" #default="{ row }">
           <span
@@ -8406,6 +8590,16 @@ const iconSelect = Select;
                       @update:model-value="(v: any) => onSettingChange('shortcuts', Boolean(v))"
                     />
                   </div>
+                  <div class="settings-item">
+                    <div class="settings-item__label">
+                      <span class="settings-item__title">单元格导航</span>
+                      <span class="settings-item__desc">↑↓ 移行 · 空格勾选（在格时 ←→ 移列）</span>
+                    </div>
+                    <ElSwitch
+                      :model-value="localSettings.cellNav ?? false"
+                      @update:model-value="(v: any) => onSettingChange('cellNav', Boolean(v))"
+                    />
+                  </div>
                 </div>
               </div>
             </ElPopover>
@@ -8464,6 +8658,16 @@ const iconSelect = Select;
                 <span class="re-table__help-keys"><kbd>Esc</kbd></span>
                 <span class="re-table__help-desc">清空当前页选中</span>
               </li>
+              <template v-if="cellNavEnabled">
+                <li>
+                  <span class="re-table__help-keys"><kbd>↑</kbd><kbd>↓</kbd></span>
+                  <span class="re-table__help-desc">移动单元格焦点</span>
+                </li>
+                <li>
+                  <span class="re-table__help-keys"><kbd>Space</kbd></span>
+                  <span class="re-table__help-desc">切换当前行勾选</span>
+                </li>
+              </template>
             </ul>
             <p class="re-table__help-hint">
               鼠标悬停或点击表格后，快捷键才作用于本表；一页多张表时互不干扰。
@@ -9220,11 +9424,6 @@ const iconSelect = Select;
 .re-table .vxe-table--fixed-left-wrapper {
   box-shadow: 8px 0 8px -8px color-mix(in srgb, var(--el-border-color) 80%, transparent);
 }
-/* vxe 单表渲染（横向虚拟/普通固定列）：固定列在同表内以 fixed--visible 标记列呈现，
-   贴边那列补同口径渐变阴影。与 wrapper 分支并存（两条路径互斥，命中其一即可）。 */
-.re-table .vxe-table--column.fixed--visible.col--fixed {
-  box-shadow: -8px 0 8px -8px color-mix(in srgb, var(--el-border-color) 80%, transparent);
-}
 /* ⚠ 兜底值不能写死 #fff。--el-table-bg-color 只在 element-plus 的 .el-table
    作用域里有定义，vxe 引擎没有这个作用域，var() 解析为空后会落到兜底值上；
    兜底若是 #fff，暗色模式里固定列就变成白底。
@@ -9490,6 +9689,53 @@ const iconSelect = Select;
  */
 .re-table__popover--settings {
   overflow: visible;
+}
+
+/* ---- 列头过滤漏斗（2026-12-15） ---- */
+.re-table__header-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.re-table__header-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.re-table__filter-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  cursor: pointer;
+  color: var(--el-text-color-secondary);
+}
+.re-table__filter-trigger:hover { color: var(--el-color-primary); }
+.re-table__filter-icon { font-size: 14px; }
+.re-table__filter-icon.is-active { color: var(--el-color-primary); }
+.re-table__filter-count {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
+}
+.re-table__filter-panel { max-height: 260px; overflow: auto; }
+.re-table__filter-panel .el-checkbox { display: flex; margin: 4px 0; }
+.re-table__filter-actions { border-top: 1px solid var(--el-border-color-lighter); margin-top: 6px; padding-top: 4px; text-align: right; }
+
+/* 单元格键盘焦点（cellNav 开启时，方向键移动后给当前行元素加 is-cell-active）：
+   用 inset 阴影画格内框，不改引擎行高/内边距。颜色走主色令牌，明暗自动跟随。 */
+.re-table .is-cell-active {
+  box-shadow: inset 0 0 0 2px var(--el-color-primary);
 }
 
 /* ---- 快捷键帮助浮层（分页行右侧，替代原刷新入口） ---- */

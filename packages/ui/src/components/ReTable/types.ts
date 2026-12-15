@@ -47,6 +47,18 @@ export interface ReTableColumn {
    * 且未显式写 `align` 时，数字默认右对齐（数值列通例）。</p>
    */
   format?: { decimals?: number; thousand?: boolean; suffix?: string };
+  /**
+   * 列头过滤（枚举多选）：表头渲染漏斗按钮，点开选值过滤本列。
+   *
+   * <p>本地模式按值过滤行（在分页切片之前）；远程模式并入 `loader` 参数
+   * （键名走 {@link filterParam}，缺省列 prop，值为数组）。与表头插槽
+   * {@link headerSlot} 共存：插槽画标题、过滤按钮挂在标题右侧。</p>
+   */
+  filterable?: boolean;
+  /** 过滤候选值（枚举）；不传时按当前已加载行的该列去重值（本地/远程已加载范围） */
+  filterOptions?: Array<{ label: string; value: string | number }>;
+  /** 远程过滤参数键名（缺省列 prop）；本地过滤不读此项 */
+  filterParam?: string;
   /** 插槽名（表格列自定义插槽） */
   slot?: string;
   /**
@@ -225,6 +237,12 @@ export interface ReTableSettings {  /** 斑马纹 */
    * 「卡死了」。无数据时不显示（那时走骨架）；`prefers-reduced-motion` 下静止。
    */
   refreshHint?: boolean;
+  /**
+   * 单元格键盘导航（默认 false，opt-in）：开启后 ↑/↓ 在归属表内移动单元格焦点，
+   * 焦点在格时 ←/→ 改移列（否则仍翻页）、空格切换当前行勾选。不开启时
+   * 方向键语义与既有完全一致（←/→ 翻页），零回归。
+   */
+  cellNav?: boolean;
 }
 
 /** 空态动作按钮（未提供 #empty 插槽时、空态区底部渲染） */
