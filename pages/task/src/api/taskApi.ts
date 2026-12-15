@@ -77,6 +77,7 @@ export function getDispatchMeta() {
 /** 管理端新建派发 */
 export function createDispatchTask(body: DispatchCreateRequest) {
   return http()
-    .post("/v2/taskdistribution/task/create", body)
+    .post("/v2/taskdistribution/task/create")
+    .data(body)
     .then<ApiResult<{ success?: boolean; taskId?: string; status?: string; message?: string }>>((r) => r.data);
 }

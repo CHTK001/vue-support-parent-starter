@@ -574,7 +574,7 @@ onBeforeUnmount(() => {
             执行节点
           </span>
           <span class="task-page__card-head-actions">
-            <span class="task-page__card-count">共 {{ nodes.length }} 个节点<span v-if="nodes.length"> · 在线 {{ nodes.filter((n) => n.online).length }}</span></span>
+            <span class="task-page__card-count">共 {{ nodes.length }} 个节点<span v-if="nodes.length"> · 在线 {{ nodes.filter((n: DispatchNode) => n.online).length }}</span></span>
             <ReButton layout="square" tip="刷新节点" aria-label="刷新节点" :loading="nodeLoading" @click="loadNodes()">刷新</ReButton>
           </span>
         </div>

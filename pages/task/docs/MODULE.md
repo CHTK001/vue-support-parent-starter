@@ -1,4 +1,4 @@
-模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/task｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/task｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -19,6 +19,8 @@
 | 页面/视图 vue-support-parent-starter/pages/task/src/index.ts | 支持 | vue-support-parent-starter/pages/task/src/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/routes/index.ts | 支持 | vue-support-parent-starter/pages/task/src/routes/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/views/DispatchManage.vue | 支持 | vue-support-parent-starter/pages/task/src/views/DispatchManage.vue |
+| 任务派发页全功能（列表倒序/8 项状态筛选与计数/关键词/详情抽屉 5s 刷新/批量取消删除/节点刷新与心跳） | 支持 | 报告「功能增强轮」49/49；`temp/task-page-probe/probe-prod.mjs` |
+| 新建派发弹窗（执行器类型取 `/meta`，payload/超时/重试/优先级/策略/目标节点/远端/标签/traceId/幂等键） | 支持 | `POST /v2/taskdistribution/task/create` 返回 `code=00000 + data.taskId`，`create-row-visible` 服务端回读，验后界面删除还原 |
 
 ## 3. SPI 支持矩阵
 
@@ -34,18 +36,28 @@
 - ~~路径穿透全量误杀修复后复跑（34/35，业务全过）~~（2026-12-15，证据：报告 2026-12-15 节 + spring 提交 `45e4f85c5`；种子 `monitor-1797264015027-1`；截图 `01-home.png`…`13-deleted.png` + `result.json`）。
 - ~~任务派发页干净进程全过复跑（34/34）~~（2026-12-15，证据：同报告干净进程全过复跑节 + `result.json` 34/34，种子 `monitor-1797291687201-1`；探针退出码 0）。
 - ~~任务派发页测试复跑（34/35，业务全过）~~（2026-12-15，证据：同报告测试复跑节 + `result.json` 34/35，种子 `monitor-1797295694463-3`；前两轮 vite 提前停/DELETE 抖动定性为非产品问题）。
+- ~~任务派发页增强（新建派发弹窗 / 成功与超时筛选 / 批量条 / 详情抽屉 / 节点刷新）落地并生产级复验~~（2026-12-15，证据：报告「功能增强轮」节 49/49 + 截图 `13-filter-success.png`/`14-batch-bar.png`/`15-create-dialog.png`/`16-create-submitted.png`/`17-create-row.png`/`18-create-cleanup.png` + `result.json`，种子 `monitor-1797348594202-1`；探针退出码 0；前端 sync `d149c64e4`、后端 sync `ba0e5a3b4`）。
+- ~~新建派发链路两个真实缺陷修复：`http().post(url, body)` 未发请求体（改 `.data(body)`）；`/task/create` 返回 `ResponseEntity` 绕过统一信封（改 `Map` 返回）~~（2026-12-15，证据：同报告「本轮发现并修复的两个真实缺陷」+ `api-create-ok` 断言（`code=00000`/`data.success=true`）+ `create-row-visible` 服务端回读；194 单类热补备份 `*.bak-taskcreate-20261215-232122`，class SHA `640041E6…` 双端一致）。
 
 ## 5. 任务：进行中
 
-- 任务派发页增强（2026-12-15 开始）：新建派发弹窗、状态动作矩阵补成功/超时、排序与筛选计数、空/失败态、批量删除/取消、详情抽屉动作与刷新、节点独立刷新；下一步：改页面与控制器→部署→浏览器全控件复验→回写 §4/§6 与报告。
+- 无。
 
 ## 6. 任务：未完成
 
-- PENDING 暂停→恢复全链路、批量删除/取消、前端分页、scatter 真实集群发现、跨机远端派发未实测（原因见验收报告「未实测项」；筛选/关键词/暗色已实测）。
+- 批量取消/删除的「确认执行」分支未实测（只验确认框 + 取消零请求）；详情抽屉 5 秒自动刷新未在非终态窗口验；`PENDING` 暂停→恢复全链路、前端分页、scatter 真实集群发现、跨机远端派发未实测（均需工作端/集群配合，见验收报告「仍未实测」）。
 
 ## 7. 上下文说明（大任务后必更新）
 
-- 关键类/入口：vue-support-parent-starter/pages/task/src/api/taskApi.ts、vue-support-parent-starter/pages/task/src/api/types.ts、vue-support-parent-starter/pages/task/src/commands.ts、vue-support-parent-starter/pages/task/src/index.ts
-- 当前有效口径：前端包 @pages/task；入口 src/index.ts；依赖内部包 5 个
-- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 关键类/入口：`src/api/taskApi.ts`（全部 `/v2/taskdistribution` 调用）、`src/api/types.ts`（`DispatchMeta`/`DispatchCreateRequest`）、`src/views/DispatchManage.vue`（唯一页面：列表 + 新建派发弹窗 + 详情抽屉 + 节点卡 + 批量条）。
+- 当前有效口径：
+  - 列表按服务端 `createdAt` 倒序；状态筛选（8 项含成功/超时）、计数与关键词为**前端过滤**，点选不重发请求。
+  - 动作矩阵按状态渲染：终态（`SUCCESS/FAILED/CANCELLED/TIMEOUT`）只留详情+删除；`PAUSED` 恢复/取消/删除；`PENDING` 暂停/取消/删除；其它取消/删除。
+  - 批量取消/删除是**前端串行**调既有单任务端点并汇总成功/失败数，后端无批量端点。
+  - 详情抽屉非终态每 5 秒静默刷新，终态或关闭即停。
+  - 无「重试」按钮：`TaskManager.getRetryableTasks()` 只累加 `retryCount`，不重新派发。
+- 易踩坑：
+  - **`@repo/utils` 的链式 `http().post(url)` 只接收 URL**，请求体必须 `.data(body)`；写成 `post(url, body)` 会静默丢弃请求体（本轮真实缺陷，后端回 400「请求体不能为空」）。
+  - 后端若返回 `ResponseEntity`，`ApiUniformResponseBodyAdvice` 原样透传、**不套 `{code,data}` 信封**，前端按信封读 `res.data` 会恒 undefined（本轮 `/task/create` 真实缺陷）。同控制器端点统一返回 `Map`/`List` 才能拿到信封。
+  - vxe 固定列会克隆行，行内方形按钮必须按「行内 `button[aria-label]`」定位；勾选框是 `span.vxe-checkbox--icon` 而非 input。
+- 最近一次大任务结论：2026-12-15 功能增强轮 49/49 全过（新建派发→列表回读→界面删除还原、批量条取消零请求、成功/超时筛选、详情抽屉、暗色变量、窄屏无溢出），并修掉上述两个真实缺陷；证据 `D:\ch\验收报告\02-监控\任务派发页生产级验收\任务派发页生产级验收.md`。
