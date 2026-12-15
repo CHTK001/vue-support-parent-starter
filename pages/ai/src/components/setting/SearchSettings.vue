@@ -1,6 +1,16 @@
 <template>
   <div class="flex-1">
-    <SettingsCard :title="t('settings.search.title')">
+    <!-- 加载失败：常驻失败态 + 重试。失败时不能把表单清成默认值当作「已加载」，
+         否则随后的自动保存会把「360 + 空 Key」写回库，覆盖用户原有配置。 -->
+    <SettingsPanelError
+      v-if="loadError"
+      :title="t('settings.search.loadFailed')"
+      :description="t('settings.search.loadFailedDesc')"
+      :retry-text="t('common.retry')"
+      :loading="loadingSettings"
+      @retry="loadSettings"
+    />
+    <SettingsCard v-else :title="t('settings.search.title')">
       <!-- 网络搜索插件开关 -->
       <SettingsRow
         :label="t('settings.search.webSearchPlugin')"
@@ -143,10 +153,17 @@ import { openInExternalBrowser } from '@/utils/browserUtils'
 
 import SettingsCard from './SettingsCard.vue'
 import SettingsRow from './SettingsRow.vue'
+import SettingsPanelError from './SettingsPanelError.vue'
 import { ReOption } from '@repo/ui/re-kit'
 
 const { notify } = usePopup()
 const { t } = useI18n()
+
+/** 加载状态与失败标记：失败必须常驻展示并可重试，不能清成默认值冒充已加载 */
+const loadingSettings = ref(false)
+const loadError = ref(false)
+/** 是否至少成功加载过一次：未成功前禁止保存，避免默认值覆盖库内真实配置 */
+const loadedOnce = ref(false)
 
 // 当前选中的供应商。默认 360：与后端 WebSearchService 的 orElse("360") 兜底对齐，
 // 也与 SearchGlobalSettingProvider 里 provider 的默认值一致，三处口径必须同一个。
@@ -273,6 +290,7 @@ const pluginLoading = ref(false)
 
 // 自动保存（防抖 500ms）
 const debouncedSave = useDebounceFn(async () => {
+  if (!loadedOnce.value || loadError.value) return
   await handleSave()
 }, 500)
 
@@ -312,6 +330,7 @@ const openTavilyUrl = () => openInExternalBrowser('https://app.tavily.com')
 // 切换供应商即时保存 + 触发插件重载以重新注册工具
 const handleProviderChange = async (val: string) => {
   selectedProvider.value = val
+  if (!loadedOnce.value || loadError.value) return
   await handleSave()
   try {
     await apiService.reloadPlugin('web-search')
@@ -322,6 +341,8 @@ const handleProviderChange = async (val: string) => {
 
 // 加载设置
 const loadSettings = async () => {
+  loadingSettings.value = true
+  loadError.value = false
   try {
     // fetchGroupSettings 返回 { success, data }：字段在 data 里。早前的实现直接
     // 读 response.provider，永远拿到 undefined → provider 恒为 360、key 恒空，
@@ -336,16 +357,13 @@ const loadSettings = async () => {
       providerEndpoints[e.key] = typeof data[e.key] === 'string' ? (data[e.key] as string) : ''
     }
     originalSettings.value = snapshot()
+    loadedOnce.value = true
   } catch (error) {
     console.error('获取搜索设置失败:', error)
-    selectedProvider.value = '360'
-    for (const k of PAID_PROVIDERS) {
-      providerKeys[k] = ''
-    }
-    for (const e of ENDPOINT_FIELDS) {
-      providerEndpoints[e.key] = ''
-    }
-    originalSettings.value = snapshot()
+    // 失败常驻展示并可重试：不清空表单、不写快照，也不放行保存
+    loadError.value = true
+  } finally {
+    loadingSettings.value = false
   }
 
   // 加载插件状态。
@@ -368,6 +386,8 @@ const loadSettings = async () => {
 
 // 保存设置
 const handleSave = async () => {
+  // 未成功加载过或处于失败态时一律不写库：避免把「360 + 空 Key」的默认值覆盖真实配置
+  if (!loadedOnce.value || loadError.value) return
   panelState.saving = true
   panelState.error = ''
   try {

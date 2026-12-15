@@ -108,6 +108,8 @@ export default {
     pluginEnabled: 'Web search plugin enabled',
     pluginDisabled: 'Web search plugin disabled',
     pluginToggleFailed: 'Failed to toggle plugin status',
+    loadFailed: 'Failed to load search settings',
+    loadFailedDesc: 'The current search configuration could not be loaded. Retry to reload it; nothing is saved until loading succeeds, so defaults do not overwrite the existing provider and keys.',
   },
 
   ocr: {

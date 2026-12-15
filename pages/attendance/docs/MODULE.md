@@ -16,9 +16,9 @@
 | 管理页 `/attendance/manage`（规则+周排班+统计） | 未实测（挂载已见） | `AttManage.vue` + 路由 `AttManage`（同上）；2026-12-15 截图 `04b-attendance-manage.png` 已见规则/排班/统计三区挂载，但本轮规则弹窗校验、排班编辑取消、统计刷新请求均未在登录态下点成（侧边栏「考勤管理」点击停留在我的打卡页，后端 18170 随后不可达） |
 | 打卡写入 `POST /attendance/checkin/{userId}` | 未实测 | `doCheckin(userId, lat?, lng?)`（`src/api/attendanceApi.ts`，区域开启时需传经纬度；后端幂等键 用户+日期+窗口序号）；前端未点写入（当前窗口第1次已错过、第2次需定位真机），后端幂等已于 2026-12-14 临时栈实测（见验收报告 `04-系统/签到与打卡`） |
 | 今日打卡状态 `GET /attendance/today/{userId}` | 支持 | `getToday(userId)`（同文件）；8096 登录直达实测返回 `windows/statusReason/locationRequired/serverTime`（与后端 `AttTodayDTO/AttWindowDTO` 逐字段一致）；回落策略：后端无 `windows` 时按 `checkedSlots` 推导 DONE/UPCOMING |
-| 规则查询/保存 `GET|PUT /attendance/rules[/{id}]` | 未实测 | `listRules()` / `saveRule(id, payload)`，`id=null` 为新建（同文件）；保存前 `validateRuleForm` 与后端 `validateRuleRequest` 同口径（`HH:mm` 时分范围、次数 2/4、区域必填与经纬度范围），校验拦截/无 PUT 未在浏览器内点成（见上行） |
+| 规则查询/保存 `GET|PUT /attendance/rules[/{id}]` | 未实测（校验逻辑已源码级验证） | `listRules()` / `saveRule(id, payload)`，`id=null` 为新建（同文件）；保存前 `validateRuleForm` 与后端 `validateRuleRequest` 同口径，**2026-12-16 从真实 `AttManage.vue` 抽取该函数原文执行 15/15 通过**（`99:99`/`24:00`/`7:30` 均拦、结束≤开始拦、4 次缺窗拦、区域缺中心/半径 0/纬度 101/经度 -181 拦、合法用例放行；探针 `temp/attendance-continue/verify-validate.mjs`）；浏览器内弹窗拦截与「零 PUT」仍未点成（8096/18170 当日不可达，见 §6） |
 | 排班生成/查询/调整 `POST /attendance/schedules/generate`、`GET /attendance/schedules/{userId}`、`PUT /attendance/schedules/{id}` | 未实测 | `generateWeek` / `listSchedule` / `updateSchedule`（同文件）；生成与复制均先确认、失败整体提示、单日失败不中断整周复制；复制上周已按星期序(index)对齐（月日 `slice(5)` 跨月静默失效已修） |
-| 打卡统计 `GET /attendance/stats` | 未实测 | `getStatsPage(start?, end?, displayName?, page, pageSize)`（同文件，服务端分页）；刷新走 `statsTableRef.reload()`（不误刷规则）；浏览器内刷新请求未点成，后端分页已于 2026-12-15 直连复验 200 |
+| 打卡统计 `GET /attendance/stats` | 未实测（接线已静态验证） | `getStatsPage(start?, end?, displayName?, page, pageSize)`（同文件，服务端分页）；刷新走 `statsTableRef.reload()`，**已核对 `reload` 确实由 `ReTable` 的 `defineExpose` 暴露**（`packages/ui/src/components/ReTable/ReTable.vue:7403`，JSDoc 亦标注公开 API），不会静默失效；浏览器内刷新请求未点成，后端分页已于 2026-12-15 直连复验 200 |
 | 菜单分组 `/attendance` → mine | 支持（静态兜底可见） | `attendanceMenus`（`src/routes/index.ts`：分组重定向 `/attendance/mine`，子项 mine/manage）；宿主 `apps/vue-support-system-starter/src/main.ts` 已 import 并注册。**注意**：2026-12-15 实测后端远程菜单 `/v2/user/menu` 无考勤子项（`attRows=[]`），侧边栏子项来自静态兜底菜单；侧边栏点「考勤管理」未切换（停留在我的打卡页），整页深链可达 |
 | 个人中心打卡快捷入口与页签 | 支持 | `src/index.ts` 安装时登记「上下班打卡」菜单与「打卡」页签（`source/tip/visible(ctx.loggedIn)`），loader 指向 `AttMine.vue`；2026-12-15 登录态头像菜单真点后进入打卡页（`profile-tab2.png`，`inMine=true`） |
 | 加载失败可读错误态文案 | 支持 | `AttMine.vue#loadToday` 失败写入 `loadError`（网络/服务不可用且已打记录不丢失）并经 `ReErrorState :description` 展示（2026-12-15，整站登录验收见 §6） |
@@ -39,6 +39,8 @@
 - ~~P0 前端增强：窗口/原因/定位/校验对齐~~（2026-12-15，证据：`AttMine.vue` 展示后端 `windows(DONE/OPEN/UPCOMING/MISSED)` 与 `statusReason` 文案、区域开启才取定位且失败拦截；`AttManage.vue` 规则全字段编辑 + `validateRuleForm` 与后端 `validateRuleRequest` 同口径（`HH:mm` 时分范围/经纬度范围）、复制上周按星期序对齐、统计 `statsTableRef.reload()`；定向 vue-tsc attendance 零命中（全量 7 处既有噪声）、6 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`、后端 DTO 逐字段核对一致）
 - ~~整站登录真点复验（8096 宿主）~~（2026-12-15，证据：`temp/ui-enhance-accept/results2.json` 14/16，`04-attendance.png` 徽标可见「定位与打卡待真机复验」、今日应打 2 次与窗口状态真实渲染，`04b-attendance-manage.png` 管理页挂载；写入类打卡未点（无定位真机），§6 余项保留）
 - ~~登录后直达与个人中心页签复验（8096，真实 Chrome 9222）~~（2026-12-15，证据：`temp/attendance-continue/nav-direct-mine.png` 整页直达 `#/attendance/mine` 显示今日应打 2 次与两窗口状态、`profile-tab2.png` 头像菜单「上下班打卡」真点进入打卡页（`inMine=true`）；`results6.json` 10/15，失败项仅为管理页切换/校验未点成，见 §6）
+- ~~规则保存前校验源码级验证~~（2026-12-16，证据：从真实 `AttManage.vue` 抽取 `validateRuleForm` 原文执行，15/15 通过（非法时分/结束≤开始/4 次缺窗/区域缺中心/半径 0/经纬度越界全拦、合法放行）；探针 `temp/attendance-continue/verify-validate.mjs`；与后端 `LocalTime.parse(HH:mm)` 语义一致——`7:30` 缺前导 0 双方都拒）
+- ~~统计刷新接线静态验证~~（2026-12-16，证据：`statsTableRef.reload()` 对应 `ReTable` 的 `defineExpose` 公开 API（`packages/ui/src/components/ReTable/ReTable.vue:7403`），非猜测方法名）
 
 ## 5. 任务：进行中
 
@@ -46,7 +48,7 @@
 
 ## 6. 任务：未完成
 
-- 管理页三项真点待复验（规则弹窗非法时间拦截且零 PUT、排班逐日编辑打开后取消、统计刷新发出 `GET /attendance/stats`）（原因：2026-12-15 侧边栏「考勤管理」点击未切换（仍停留在我的打卡页）、整页直达管理页时后端 18170 或缺、或 8096 进程在跑动中退出——实测该轮 `requestfailed` 记录 `AttManage.vue` 模块 `net::ERR_FAILED`，属 8096 实例抖动而非源码错误（同轮 `AttMine.vue` 亦 000）；管理页本身已有挂载证据 `temp/ui-enhance-accept/04b-attendance-manage.png`（规则/排班/统计三区渲染）。等 8096 稳定窗口按“焐热→登录→壳内 router.push 或侧边栏真点”补测，写操作只验拦截与取消，不落库）
+- 管理页三项真点待复验（规则弹窗非法时间拦截且零 PUT、排班逐日编辑打开后取消、统计刷新发出 `GET /attendance/stats`）（原因：2026-12-15 侧边栏「考勤管理」点击未切换（仍停留在我的打卡页）、整页直达管理页时后端 18170 或缺、或 8096 进程在跑动中退出——实测该轮 `requestfailed` 记录 `AttManage.vue` 模块 `net::ERR_FAILED`，属 8096 实例抖动而非源码错误（同轮 `AttMine.vue` 亦 000）；管理页本身已有挂载证据 `temp/ui-enhance-accept/04b-attendance-manage.png`（规则/排班/统计三区渲染）。**2026-12-16 复核：8096 无监听、18170 直连 000，8848 为 monitor 宿主（未注册考勤路由，不可替代）**。等 8096+18170 同时可用时按“焐热→登录→壳内 router.push 或侧边栏真点”补测，写操作只验拦截与取消，不落库）
 - 打卡写入真机定位（原因：第1次已错过、第2次窗口需真机定位，前端未点写入；前置：真机定位可用且在窗口内时点打卡并回读 `alreadyCheckedIn` 与记录）
 - 菜单来源对齐（原因：后端远程菜单 `/v2/user/menu` 无考勤子项（`ATT_MATCH=0`，39 条扁平菜单），侧边栏子项走静态兜底；`recursiveMenuList` 里 `attendance` 节点存在且 `/attendance/mine|manage` 路由已注册（`router.getRoutes()` 实测），但侧边栏点击不切换、整页深链可达——需确认是静态兜底节点在远程菜单模式下的点击失效还是后端菜单缺行，再决定补种子或调整兜底口径）
 

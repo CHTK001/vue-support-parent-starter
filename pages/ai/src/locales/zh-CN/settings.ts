@@ -108,6 +108,8 @@ export default {
     pluginEnabled: '网络搜索插件已启用',
     pluginDisabled: '网络搜索插件已禁用',
     pluginToggleFailed: '插件状态切换失败',
+    loadFailed: '搜索设置加载失败',
+    loadFailedDesc: '无法读取当前搜索配置。点击重试重新加载；加载成功前不会保存，避免默认值覆盖已有供应商与密钥。',
   },
 
   ocr: {

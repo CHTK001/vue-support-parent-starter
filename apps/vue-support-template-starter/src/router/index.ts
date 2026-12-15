@@ -145,6 +145,12 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     component: () => import('../views/labs/ReSvgPreviewLab.vue'),
     meta: { title: 'SVG 沙箱预览验收', showcase: true },
   },
+  {
+    path: '/re-input-narrow-lab',
+    name: 'showcase-re-input-narrow-lab',
+    component: () => import('../views/labs/ReInputNarrowLab.vue'),
+    meta: { title: '输入框历史条验收', showcase: true },
+  },
 ]
 
 /** 完整路由表：组件文档为首页，展厅 + 登录页示例，未知路径回落文档。 */

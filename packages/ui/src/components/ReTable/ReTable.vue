@@ -4398,6 +4398,19 @@ function resetColumns(): void {
 }
 
 /**
+ * 恢复默认表格状态：列配置（列序/显隐/列宽）、列过滤、选中行、外观设置（回 props 快照）
+ * 一并复位；分页页码不回退（属浏览位置，与外观/筛选不是一类）。
+ */
+function resetTableState(): void {
+  resetColumns();
+  clearColumnFilters();
+  clearAllSelection();
+  localSettings.value = resolveSettings(props.settings);
+  emitSettings();
+  saveColumnState();
+}
+
+/**
  * vxe 引擎：列顺序变化后必须让 VxeTable 重新挂载，否则顺序改动不会生效。
  *
  * 原因（已读 vxe 源码确认）：vxe 的槽位式子列（`<VxeColumn v-for>`）在**挂载时按注册
@@ -7408,6 +7421,7 @@ defineExpose({
   exportCsv,
   exportExcel,
   resetColumns,
+  resetTableState,
   clearCache,
   clearAllSelection,
   pruneSelection,
@@ -8190,7 +8204,7 @@ const iconSelect = Select;
                 </template>
                 <div class="re-table__filter-panel">
                   <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
-                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="filterOptionText(opt)" />
                   </ElCheckboxGroup>
                   <div class="re-table__filter-actions">
                     <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
@@ -8239,7 +8253,7 @@ const iconSelect = Select;
                 </template>
                 <div class="re-table__filter-panel">
                   <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
-                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                    <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="filterOptionText(opt)" />
                   </ElCheckboxGroup>
                   <div class="re-table__filter-actions">
                     <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
@@ -8453,7 +8467,7 @@ const iconSelect = Select;
               </template>
               <div class="re-table__filter-panel">
                 <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
-                  <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
+                  <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="filterOptionText(opt)" />
                 </ElCheckboxGroup>
                 <div class="re-table__filter-actions">
                   <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
@@ -8831,6 +8845,7 @@ const iconSelect = Select;
               <div class="re-table__settings-panel" :style="{ maxHeight: `${settingsPanelMaxHeight}px` }">
                 <div class="settings-header">
                   <span class="settings-title">表格设置</span>
+                  <ElButton link type="primary" :size="elementTableSize" data-reset-table @click="resetTableState">恢复默认</ElButton>
                 </div>
                 <div class="settings-group-title">外观</div>
                 <div class="settings-group">
