@@ -31,7 +31,7 @@
 | ReMap3D Google 3D 无 Key 降级（卫星栅格地球） | 支持 | `initGoogle3D` 无 `googleApiKey` 时以 Esri 影像挂球面真画面+拾取，页脚明示降级；有 Key 自动走 Photorealistic 三维瓦片 |
 | ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
-| ReMap（@repo/re-map，Leaflet 二维）底图矩阵与跨源切换 | 支持（含天地图未实测项） | `re-map/composables/MapObject.ts` 六源图层 + 天地图后端代理（`tileProxyBase`，tk 只在服务端）；`index.vue` expose `switchBaseLayer`；隔离宿主真点 23/23；报告 `06-设计系统与组件/ReMap二维地图` |
+| ReMap（@repo/re-map，Leaflet 二维）底图矩阵与跨源切换 | 支持 | `re-map/composables/MapObject.ts` 六源图层 + 天地图后端代理（`tileProxyBase`，tk 只在服务端）；`index.vue` expose `switchBaseLayer`；隔离宿主真点 23/23 + 天地图真实出图补验 3/3（36 张瓦片解码）；报告 `06-设计系统与组件/ReMap二维地图` |
 | ReMap 飞线面板与工具栏全项 | 支持 | `index.vue` handlers 补 `flightLine` 显隐、适配器数组口径；`FlightLineObject` echarts default 互操作；同报告 §3 |
 | ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史按会话内 id→label 记忆回显真实名称、多选批量跳记、createdValues 落盘、square 多选选中补记）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，窄形态与历史回显复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 | ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随；窄形态按**输入框自身宽度**由 ResizeObserver 驱动 `is-narrow`，不再用视口媒体查询）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06，窄形态 13/13 |
