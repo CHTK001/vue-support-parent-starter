@@ -33,8 +33,8 @@
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
 | ReMap（@repo/re-map，Leaflet 二维）底图矩阵与跨源切换 | 支持（含天地图未实测项） | `re-map/composables/MapObject.ts` 六源图层 + 天地图后端代理（`tileProxyBase`，tk 只在服务端）；`index.vue` expose `switchBaseLayer`；隔离宿主真点 23/23；报告 `06-设计系统与组件/ReMap二维地图` |
 | ReMap 飞线面板与工具栏全项 | 支持 | `index.vue` handlers 补 `flightLine` 显隐、适配器数组口径；`FlightLineObject` echarts default 互操作；同报告 §3 |
-| ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史兜底回显、多选批量跳记、createdValues 落盘）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
-| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随、窄框全宽）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06 |
+| ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史兜底回显、多选批量跳记、createdValues 落盘、square 多选选中补记）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，窄形态复验 13/13，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
+| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随；窄形态按**输入框自身宽度**由 ResizeObserver 驱动 `is-narrow`，不再用视口媒体查询）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06，窄形态 13/13 |
 | ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标角标不挤字、点击摇头）；同报告 D01–D04，增强 H11 |
 
 ## 3. SPI 支持矩阵
@@ -62,6 +62,7 @@
 - ~~ReTable 继续增强三项（日期格式化/element 滚动触底/分组小计 vxe 多行 footer）~~（2026-12-15，证据：同报告「继续增强三项」3/3；日期双形态、分组三行求和、element 真实滚轮 20→60 追加）
 - ~~ReTable 下一批增强（过滤全选/反选、汇总跳日期列、exportExcel 原生 xlsx）~~（2026-12-15，证据：同报告「下一批增强」5/5；badge=3 全选、反选对称差、日期格留空、xlsx 解包验 sheet）
 - ~~ReTable/ReSearch 再下一批（slot 记忆、汇总跳 id 列、表头全选联动 loaded、导出 scope=all 本地全量）~~（2026-12-15，证据：同报告「再下一批增强」5/5；slot 回填、footer 仅金额、表头全选 30 与全清、CSV 31 行全量）
+- ~~ReTable/ReSearch 第三批（列过滤按 tableId 记忆+一键清空、导出文件名带范围、记忆只存非空）~~（2026-12-15，证据：同报告「第三批增强」6/6；存档落盘/重挂恢复、设置面板计数、清空删键、文件名 `当前页`、空值删键）
 - ~~ReSearch 按 id 记忆回填（`id` 定命名空间 + `remember` 默认开，受控非空值优先、重置清存档）~~（2026-12-15，证据：同报告「ReSearch 按 id 记忆回填」4/4；落盘/关记忆不落/重进回显/重置清档）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
@@ -85,11 +86,11 @@
 - ~~页签最大宽可配 + 大纲箭头同行修复（`maxWidth/minWidth` props 与配置滑杆落盘；compact 节点行改 flex 同行）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：调最大宽 180→260 后长页签宽变 260 且 `lab.re-layout.config.v1` 含 `tabMaxWidth:260`、大纲首行箭头/图标/文字中心线同行（612/613/612）；正式截图 `temp/docs-mount/prod/shots-virtual/tab-outline-fix.png`）
 - ~~ReLayout 收口三项（页签宽度下沉外壳 `tabMaxWidth/tabMinWidth`、语言手动覆盖与副窗格独立语言、右侧分屏真实打开）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：外壳根变量 `260px`、状态菜单选 TypeScript 后状态栏回读 TypeScript、向右拆分副窗格出现（x=835,w=1138）且可关闭；正式报告 `06-设计系统与组件/ReLayout工作区实验室正式演示验收`，截图 3 张同目录）
 - ~~ReLayout 分屏补全（向下拆分与移到新窗格真实落点）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：向下拆分副窗格以 column 打开且回执 `已拆分到下方窗格`、关闭即收；移到右侧后主窗格不含 README 且副窗格标题为 readme；大纲复测中心线 612/613/612、标题与数据同列 45px）
+- ~~ReInput 历史条窄形态改按「输入框自身宽度」判定 + ReSelect square 多选补记历史~~（2026-12-15，证据：窄形态复验 13/13（`temp/history-accept/probe-narrow.mjs`）——视口固定 1280 只改宿主宽度 720→200→720，el/modern 两布局 `is-narrow` 正确切换且可逆、窄态贴边 6px；square 多选点选两项后 `field-history:square-accept` 落 `["sq-c","sq-a"]`、取消选中不删历史；定向 vue-tsc 本轮文件零命中，截图与结果 JSON 入报告同名目录）
 - ~~搜索多文档与历史落盘（遍历全部打开页签分组、点选切页签定位、按文件替换与全部替换、历史落盘重载恢复）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：查 `Debezium` 得 4 文件 10 结果、回车 `polled` 后 `lab.re-layout.search-history.v1` 含 `polled` 且重载聚焦下拉可见；正式截图 `search-multi-doc.png` 同报告目录）
 
 ## 5. 任务：进行中
 
-- ReTable/ReSearch 第三批增强（2026-12-15 开始）：列过滤状态持久化（按 tableId）+ 一键清空全部列过滤、导出文件名带范围、ReSearch 记忆只存非空值、表格设置面板显示当前过滤计数；下一步为实现 + 浏览器验收。
 - 监控 8848 剩余项收口（2026-12-15 开始；范围：ReCostText 大数自动进位，避免运行记录裸报毫秒；待定向类型检查与浏览器验收）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ~~ReLayout 家族按 Winc 源码直译几何（文件树/大纲/面板标题行列位与描边细节对齐 koi 令牌体系）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器实测：状态栏高 26、页签条高 40、首页签高 26；文件树以侧栏左缘为基准箭头中心 18 / 图标起点 28 / 文字起点 48 且每层 +16；大纲首行中心线 645/646/645、面板标题文字与数据文字同列 45px；正式截图 `temp/docs-mount/prod/shots-virtual/geometry-verify.png`）
