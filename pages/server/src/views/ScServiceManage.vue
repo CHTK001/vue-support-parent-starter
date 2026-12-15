@@ -285,14 +285,18 @@ async function runBatchDelete(): Promise<void> {
   }
 }
 
-/** 导出：勾选了导勾选，未勾选导当前已加载清单；敏感值后端已掩码 */
+/**
+ * 导出：只导已勾选节点（左栏为滚动分页，未勾选时拿到的是已加载首批而非全量，静默导出会误导）。
+ * 敏感值由后端导出时掩码，前端不接触明文。
+ */
 async function onExportNodes(): Promise<void> {
-  const ids = checkedIds.value.size ? [...checkedIds.value] : serviceRecords.value.map(n => n.id);
-  if (!ids.length) {
-    message.warning('暂无可导出的服务');
+  if (!checkedIds.value.size) {
+    message.warning(checkedIds.value.size === 0 && serviceRecords.value.length
+      ? `请先勾选要导出的服务（当前未勾选，已加载 ${serviceRecords.value.length} 个不等于全量）`
+      : '暂无可导出的服务，请先勾选');
     return;
   }
-  await vm.exportNodes(ids);
+  await vm.exportNodes([...checkedIds.value]);
 }
 
 /** 导入：选文件后解析并经后端逐条建成停止态；结果汇总留在工具条下方供核对 */

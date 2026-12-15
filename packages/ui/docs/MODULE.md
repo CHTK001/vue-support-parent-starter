@@ -31,6 +31,8 @@
 | ReMap3D Google 3D 无 Key 降级（卫星栅格地球） | 支持 | `initGoogle3D` 无 `googleApiKey` 时以 Esri 影像挂球面真画面+拾取，页脚明示降级；有 Key 自动走 Photorealistic 三维瓦片 |
 | ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
+| ReMap（@repo/re-map，Leaflet 二维）底图矩阵与跨源切换 | 支持（含天地图未实测项） | `re-map/composables/MapObject.ts` 六源图层 + 天地图后端代理（`tileProxyBase`，tk 只在服务端）；`index.vue` expose `switchBaseLayer`；隔离宿主真点 23/23；报告 `06-设计系统与组件/ReMap二维地图` |
+| ReMap 飞线面板与工具栏全项 | 支持 | `index.vue` handlers 补 `flightLine` 显隐、适配器数组口径；`FlightLineObject` echarts default 互操作；同报告 §3 |
 | ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史兜底回显、多选批量跳记、createdValues 落盘）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 | ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随、窄框全宽）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06 |
 | ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标角标不挤字、点击摇头）；同报告 D01–D04，增强 H11 |
@@ -87,10 +89,11 @@
 - ReTable 下一批增强（2026-12-15 开始）：列头过滤面板全选/反选、汇总跳过日期列、exportExcel 原生 xlsx 导出（无新依赖）；下一步为实现 + 浏览器验收。
 - 监控 8848 剩余项收口（2026-12-15 开始；范围：ReCostText 大数自动进位，避免运行记录裸报毫秒；待定向类型检查与浏览器验收）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
-- ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
+- ~~ReLayout 家族按 Winc 源码直译几何（文件树/大纲/面板标题行列位与描边细节对齐 koi 令牌体系）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器实测：状态栏高 26、页签条高 40、首页签高 26；文件树以侧栏左缘为基准箭头中心 18 / 图标起点 28 / 文字起点 48 且每层 +16；大纲首行中心线 645/646/645、面板标题文字与数据文字同列 45px；正式截图 `temp/docs-mount/prod/shots-virtual/geometry-verify.png`）
 - IDEA 页签增强补缺（2026-12-15 开始）：副栏只调用一次懒加载器、溢出计数响应式刷新、右键显式加入/取消多选、全局页签 dirty 契约及右键关闭保护；已落码并通过静态/编码校验（`SFC_ERRORS=0/STYLE_ERRORS=0`、10 文件 `BOM=0/STRICT_OK=True/FFFD=0`），浏览器登录后复验受 194:8082 不可达（`000`）阻塞，待后端恢复后补跑亮/暗、dirty 确认、右键多选、分屏副栏与窄屏溢出并截图。
 - ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 21/21（双实例隔离、pin-click、四系同点规一化、2D/3D 维度、六底图切换含天地图无 Key 错误态+高德/Google canvas、Mars 三模式）；vue-tsc 定向零新增；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
 - ~~2D 地图（@repo/re-map）底图与坐标对齐 + 双门户测试（2026-12-14，证据：re-map Google 瓦片改 https mt2、getCoordSystemByMapType 补 GOOGLE/TENCENT/CUSTOM→WGS84/GCJ02；ReMap3D coord.portal.test 10/10、re-map coord.portal.test 4/4；编码 BOM=0/FFFD=0）~~
+- ~~ReMap 二维地图天地图层/跨源切换/飞线面板三缺陷修复 + 隔离宿主逐控件验收（2026-12-15，证据：浏览器真点 23/23、19 张截图；coord.portal.test ReMap 4/4 + ReMap3D 10/10；vue-tsc 本轮文件零新增；编码 BOM=0/NOT_UTF8=0/FFFD=0；报告 `06-设计系统与组件/ReMap二维地图/ReMap二维地图.md`）~~
 
 ## 6. 任务：未完成
 

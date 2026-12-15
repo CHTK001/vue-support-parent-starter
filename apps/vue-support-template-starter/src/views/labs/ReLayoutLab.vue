@@ -550,6 +550,26 @@ const searchApplyMask = ref(true)
 const searchOpenOnly = ref(false)
 const searchIncludeIgnored = ref(false)
 const searchHistory = ref<string[]>([])
+const SEARCH_HISTORY_KEY = 'lab.re-layout.search-history.v1'
+try {
+  const rawHistory = localStorage.getItem(SEARCH_HISTORY_KEY)
+  if (rawHistory) {
+    const parsed = JSON.parse(rawHistory) as unknown
+    if (Array.isArray(parsed)) searchHistory.value = parsed.filter((item): item is string => typeof item === 'string').slice(0, 8)
+  }
+} catch {
+  /* 隐私模式：只影响本次会话 */
+}
+
+function saveSearchHistory(): void {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(searchHistory.value))
+  } catch {
+    /* 隐私模式：只影响本次会话 */
+  }
+}
+
+watch(searchHistory, saveSearchHistory, { deep: true })
 const searchViewMode = ref<'tree' | 'list'>('tree')
 const dismissedMatches = ref<Set<string>>(new Set())
 function escapeRegExp(value: string): string {
@@ -582,20 +602,27 @@ function maskMatches(fileLabel: string, include: string, exclude: string): boole
 }
 
 const searchFiles = computed(() => {
-  if (!maskMatches('DebeziumPolledDirectory.java', searchInclude.value, searchExclude.value)) return []
   const pattern = buildSearchPattern(searchQuery.value)
   if (!pattern) return []
-  const matches: { line: number; text: string; start: number; length: number }[] = []
-  editorLines.value.forEach((text, index) => {
-    pattern.lastIndex = 0
-    let hit: RegExpExecArray | null
-    while ((hit = pattern.exec(text)) !== null) {
-      matches.push({ line: index + 1, text, start: hit.index, length: hit[0].length })
-      if (hit[0].length === 0) pattern.lastIndex += 1
-    }
-  })
-  const visible = matches.filter((m) => !dismissedMatches.value.has(`${m.line}:${m.start}:${m.text}`))
-  return visible.length ? [{ id: 'demo-java', label: 'DebeziumPolledDirectory.java', icon: 'Coin', matches: visible }] : []
+  const out: { id: string; label: string; icon: string; matches: { line: number; text: string; start: number; length: number }[] }[] = []
+  for (const tab of tabs.value) {
+    if (!maskMatches(tab.label, searchInclude.value, searchExclude.value)) continue
+    if (searchOpenOnly.value && tab.id !== activeTab.value) continue
+    const lines = docStore.value[tab.id] ?? []
+    const matches: { line: number; text: string; start: number; length: number }[] = []
+    lines.forEach((text, index) => {
+      pattern.lastIndex = 0
+      let hit: RegExpExecArray | null
+      while ((hit = pattern.exec(text)) !== null) {
+        matches.push({ line: index + 1, text, start: hit.index, length: hit[0].length })
+        if (hit[0].length === 0) pattern.lastIndex += 1
+      }
+    })
+    const visible = matches.filter((m) => !dismissedMatches.value.has(`${tab.id}:${m.line}:${m.start}:${m.text}`))
+    if (visible.length) out.push({ id: tab.id, label: tab.label, icon: tab.icon ?? 'file', matches: visible })
+  }
+  out.sort((a, b) => (a.id === activeTab.value ? -1 : b.id === activeTab.value ? 1 : 0))
+  return out
 })
 
 function replaceInLine(line: number, start: number, length: number, replacement: string): void {

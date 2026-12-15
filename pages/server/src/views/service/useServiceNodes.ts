@@ -123,7 +123,7 @@ export interface ServiceNodesVm {
   loadTemplates: () => Promise<ServerNodeTemplate[]>
   /** 从模板打开新建抽屉（id 置零、停止态，名称后缀 -clone 与克隆同口径） */
   openTemplate: (template: ServerNodeTemplate) => void
-  /** 导出选中节点为 JSON 文件并触发浏览器下载（敏感值后端已掩码；ids 为空导出当前已加载清单由页面传入） */
+  /** 导出选中节点为 JSON 文件并触发浏览器下载（敏感值后端已掩码；ids 必须非空，页面层负责勾选门控） */
   exportNodes: (ids: number[]) => Promise<boolean>
   /** 导入节点：解析文件后经后端逐条建成停止态，同名按策略跳过或改名；返回逐条结果供页面汇总展示 */
   importNodes: (file: File, onConflict: 'skip' | 'rename') => Promise<ServerNodeImportResult>
