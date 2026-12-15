@@ -4,7 +4,13 @@
          抽屉不传插槽时这里没有内容，不产生额外节点 -->
     <slot />
     <el-tooltip v-if="!closeOnly && showMinimize" content="最小化" placement="bottom">
-      <button type="button" class="koi-toolbar-btn" aria-label="最小化" @click="$emit('minimize')">
+      <button
+        type="button"
+        class="koi-toolbar-btn"
+        aria-label="最小化"
+        aria-keyshortcuts="Control+M"
+        @click="$emit('minimize')"
+      >
         <el-icon :size="iconSize"><Minus /></el-icon>
       </button>
     </el-tooltip>
@@ -17,6 +23,7 @@
         type="button"
         class="koi-toolbar-btn"
         :aria-label="isShownMaximized ? '还原' : '最大化'"
+        :aria-pressed="isShownMaximized"
         @click="emitMaximize"
       >
         <el-icon :size="iconSize" v-if="!isShownMaximized"><Expand /></el-icon>
@@ -137,7 +144,7 @@ const iconSize = computed(() => (props.size === "md" ? 18 : 14));
   &:active {
     transform: scale(0.96);
   }
-  &:focus-visible { outline: 2px solid var(--rm-primary); outline-offset: 2px; }
+  &:focus-visible { outline: 2px solid var(--rm-primary); outline-offset: -2px; box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary)); }
 
   :deep(.el-icon) {
     font-size: 13px;

@@ -153,6 +153,13 @@ export function createKoiWindowShellStack() {
     visible: Ref<boolean>,
     getInitialFullscreen?: () => boolean,
     getInitialMaximize?: () => boolean,
+    /**
+     * 宿主侧「关窗形态记忆」读取器（可选）：返回 true 表示上次关窗时处于最大化，
+     * 打开时重现；返回 null 表示无记忆、按 prop 初值。由抽屉/弹窗在注册点传入，
+     * 避免共享钩子同步复位（按 prop 初值）把宿主稍后写入的记忆值冲掉，
+     * 也避免靠 watcher 注册序/微任务时序猜测（曾踩坑：旧全屏别名下过期 false 被误判为宿主已表态）。
+     */
+    getStoredMaximized?: () => boolean | null,
   ) {
     const minimized = ref(false);
     // 初始最大化 = maximize 或旧 fullscreen（兼容别名）：两个 prop 都有默认值 false，
@@ -178,8 +185,11 @@ export function createKoiWindowShellStack() {
     watch(visible, (v) => {
       if (v) {
         minimized.value = false;
-        // 初始形态：maximize 或旧 fullscreen 任一为真即最大化（下线兼容）
-        maximized.value = getInitialMaximize?.() === true || getInitialFullscreen?.() === true;
+        // 初始形态：宿主记忆（上次关窗最大化）优先，否则 maximize/旧 fullscreen 任一为真即最大化（下线兼容）。
+        // 同步落位：记忆读取器在打开瞬间现读 localStorage，不依赖 watcher 注册序；
+        // 无记忆（null）才回落 prop 初值，与「没记忆时按 prop 初值」旧口径一致。
+        const propInitial = getInitialMaximize?.() === true || getInitialFullscreen?.() === true;
+        maximized.value = getStoredMaximized?.() ?? propInitial;
       }
     });
 

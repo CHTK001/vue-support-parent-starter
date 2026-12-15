@@ -120,7 +120,17 @@ const {
   dockStackIndex,
   dockCount,
   restoreAllDocks,
-} = useKoiWindowShell(visible, undefined, () => props.maximize);
+} = useKoiWindowShell(visible, undefined, () => props.maximize, () => {
+  if (!windowStoreKey.value) return null;
+  try {
+    const raw = localStorage.getItem(windowStoreKey.value);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { maximized?: unknown };
+    return typeof parsed?.maximized === "boolean" ? parsed.maximized : null;
+  } catch {
+    return null;
+  }
+});
 
 /** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
 const drawerMaximized = computed(() => windowMaximized.value);
@@ -129,14 +139,16 @@ const drawerMaximized = computed(() => windowMaximized.value);
 const windowStoreKey = computed(() => (props.windowStorageKey ? `koi-drawer-window:${props.windowStorageKey}` : ""));
 
 const storedDrawerSize = ref<number | null>(null);
+const storedDrawerMaximized = ref(false);
 
 function readStoredDrawerSize(): void {
   if (!windowStoreKey.value) return;
   try {
     const raw = localStorage.getItem(windowStoreKey.value);
     if (!raw) return;
-    const parsed = JSON.parse(raw) as { size?: unknown };
+    const parsed = JSON.parse(raw) as { size?: unknown; maximized?: unknown };
     if (typeof parsed?.size === "number" && parsed.size > 0) storedDrawerSize.value = parsed.size;
+    if (typeof parsed?.maximized === "boolean") storedDrawerMaximized.value = parsed.maximized;
   } catch {
     /* 脏数据当没存过 */
   }
@@ -145,7 +157,37 @@ function readStoredDrawerSize(): void {
 function saveStoredDrawerSize(): void {
   if (!windowStoreKey.value) return;
   try {
-    localStorage.setItem(windowStoreKey.value, JSON.stringify({ size: storedDrawerSize.value ?? parseFloat(String(props.size)) }));
+    localStorage.setItem(
+      windowStoreKey.value,
+      JSON.stringify({
+        size: storedDrawerSize.value ?? parseFloat(String(props.size)),
+        maximized: windowMaximized.value,
+      }),
+    );
+  } catch {
+    /* 隐私模式 / 配额满 */
+  }
+}
+
+/** 关窗前落盘当前形态（尺寸+最大化态）：必须在 clearMaximized 清零之前调用，否则记忆被冲成 false */
+function persistDrawerStateOnClose(): void {
+  if (!windowStoreKey.value) return;
+  const current = resizedDrawerSize.value ?? storedDrawerSize.value ?? parseFloat(String(props.size));
+  if (Number.isFinite(current) && current > 0) storedDrawerSize.value = current;
+  storedDrawerMaximized.value = windowMaximized.value;
+  saveStoredDrawerSize();
+}
+
+/** visible 变假后的兜底落盘：只补尺寸，最大化态以关窗前快照为准（此处 maximized 可能已被清零） */
+function persistDrawerSizeOnClose(): void {
+  if (!windowStoreKey.value) return;
+  const current = resizedDrawerSize.value ?? storedDrawerSize.value ?? parseFloat(String(props.size));
+  if (Number.isFinite(current) && current > 0) storedDrawerSize.value = current;
+  try {
+    localStorage.setItem(
+      windowStoreKey.value,
+      JSON.stringify({ size: storedDrawerSize.value, maximized: storedDrawerMaximized.value }),
+    );
   } catch {
     /* 隐私模式 / 配额满 */
   }
@@ -154,13 +196,19 @@ function saveStoredDrawerSize(): void {
 watch(visible, (open) => {
   if (open) {
     readStoredDrawerSize();
+    // 最大化态由共享钩子在打开瞬间现读 localStorage 落位（getStoredMaximized），
+    // 本 watcher 只同步尺寸记忆，不再重写 maximized
   } else if (windowStoreKey.value) {
-    // 关闭时把当前生效尺寸落盘：业务改了 size、或本次拖拽改过，都按上次的尺寸重开
-    const current = resizedDrawerSize.value ?? storedDrawerSize.value ?? parseFloat(String(props.size));
-    if (Number.isFinite(current) && current > 0) storedDrawerSize.value = current;
-    saveStoredDrawerSize();
+    // 关闭时兜底落盘：visible 变假后 maximized 可能已被 koiClose 清零，
+    // 故最大化态只认关窗前快照（persistDrawerStateOnClose 已写），这里只补尺寸不覆盖它
+    persistDrawerSizeOnClose();
   }
 }, { immediate: true });
+
+/** 最大化切换即落盘（重开按上次形态恢复，同弹窗口径） */
+watch(windowMaximized, () => {
+  if (windowStoreKey.value && visible.value) saveStoredDrawerSize();
+});
 
 /** 多实例置顶：开启后才由本抽屉管理层级 */
 const front = createKoiWindowFront();
@@ -234,10 +282,25 @@ function drawerResizeDir(): KoiResizeDir {
   }
 }
 
+/** 热区 aria 数值：当前生效尺寸（拖拽临时值优先，其次记忆/实测兜底）与缩放区间 */
+function drawerResizeAria(): { now: number; min: number; max: number } {
+  const horizontal = props.direction === "ltr" || props.direction === "rtl";
+  const fallback = horizontal ? windowWidth.value : windowHeight.value;
+  const now = resizedDrawerSize.value ?? storedDrawerSize.value ?? (() => {
+    const parsed = parseFloat(String(props.size));
+    return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : Math.round(fallback || 0);
+  })();
+  const floor = horizontal ? 320 : 200;
+  const vp = horizontal ? windowWidth.value : windowHeight.value;
+  const maxW = Math.min(props.maxSize || vp, vp);
+  const minW = Math.min(Math.max(floor, props.minSize || 0), maxW);
+  return { now: Math.round(now), min: minW, max: maxW };
+}
+
 const drawerResizeRect = ref<KoiResizeRect | null>(null);
 const resizedDrawerSize = ref<number | null>(null);
 
-const { isResizing: drawerResizing, onResizeStart: onDrawerResizeStart } = useKoiWindowResize({
+const { isResizing: drawerResizing, onResizeStart: onDrawerResizeStart, onResizeKeydown: onDrawerResizeKeydown } = useKoiWindowResize({
   canResize: () => props.resizable && !drawerMaximized.value && visible.value,
   getElement: drawerEl,
   rect: drawerResizeRect,
@@ -247,13 +310,16 @@ const { isResizing: drawerResizing, onResizeStart: onDrawerResizeStart } = useKo
   getMaxWidth: () => (props.direction === "ltr" || props.direction === "rtl" ? props.maxSize : undefined),
   getMaxHeight: () => (props.direction === "ttb" || props.direction === "btt" ? props.maxSize : undefined),
   onMove: (rect, dir) => {
-    resizedDrawerSize.value = Math.round(dir === "e" || dir === "w" ? rect.width : rect.height);
+    const size = Math.round(dir === "e" || dir === "w" ? rect.width : rect.height);
+    resizedDrawerSize.value = size;
+    emit("resize", { width: rect.width, height: rect.height });
   },
   onEnd: (rect, dir) => {
     const size = Math.round(dir === "e" || dir === "w" ? rect.width : rect.height);
     resizedDrawerSize.value = size;
     storedDrawerSize.value = size;
     saveStoredDrawerSize();
+    emit("resize-end", { width: rect.width, height: rect.height });
   },
 });
 
@@ -316,6 +382,8 @@ onBeforeUnmount(() => {
 const emit = defineEmits<{
   (e: "confirm"): void;
   (e: "cancel"): void;
+  (e: "resize", payload: { width: number; height: number }): void;
+  (e: "resize-end", payload: { width: number; height: number }): void;
 }>();
 
 function koiClose() {
@@ -326,6 +394,7 @@ function koiClose() {
       type: "warning",
     })
       .then(() => {
+        persistDrawerStateOnClose();
         visible.value = false;
         clearMinimized();
         clearMaximized();
@@ -335,6 +404,7 @@ function koiClose() {
         message.warning("已取消");
       });
   } else {
+    persistDrawerStateOnClose();
     visible.value = false;
     clearMinimized();
     clearMaximized();
@@ -350,6 +420,7 @@ function koiCancel() {
   // 与 koi ReDialog 一致：取消同时关闭抽屉。
   // 此前只 emit cancel、不改 visible（假定调用方自己关），业务没接 @cancel 时
   // 「取消」点了没有任何反应 —— 看起来就是「按钮点不动」。
+  persistDrawerStateOnClose();
   visible.value = false;
   clearMinimized();
   clearMaximized();
@@ -360,6 +431,7 @@ function koiOpen() {
 }
 
 function koiQuickClose() {
+  persistDrawerStateOnClose();
   clearMinimized();
   clearMaximized();
   visible.value = false;
@@ -447,8 +519,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
       class="koi-drawer-resize"
       :class="`koi-drawer-resize--${drawerResizeDir()}`"
       role="separator"
+      tabindex="0"
       :aria-label="drawerResizeDir() === 'w' ? '缩放抽屉（西）' : drawerResizeDir() === 'e' ? '缩放抽屉（东）' : drawerResizeDir() === 'n' ? '缩放抽屉（北）' : '缩放抽屉（南）'"
+      :aria-valuemin="drawerResizeAria().min"
+      :aria-valuemax="drawerResizeAria().max"
+      :aria-valuenow="drawerResizeAria().now"
+      aria-orientation="vertical"
       @pointerdown="onDrawerResizeStart($event, drawerResizeDir())"
+      @keydown="onDrawerResizeKeydown($event, drawerResizeDir())"
     />
   </ElDrawer>
   <KoiShellMinimizedDock
@@ -607,6 +685,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   position: absolute;
   z-index: 20;
   touch-action: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
+  }
 
   &--w {
     top: 0;

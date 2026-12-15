@@ -13,8 +13,8 @@
       <button
         type="button"
         class="koi-shell-minimized-dock__restore"
-        :title="title || tooltip"
-        :aria-label="tooltip"
+        :title="restoreTitle"
+        :aria-label="restoreLabel"
         @click="$emit('restore')"
       >
         <el-icon class="koi-shell-minimized-dock__icon"><Files /></el-icon>
@@ -23,8 +23,8 @@
       <button
         type="button"
         class="koi-shell-minimized-dock__close"
-        title="关闭窗口"
-        aria-label="关闭窗口"
+        :title="closeTitle"
+        :aria-label="closeLabel"
         @click="$emit('close')"
       >
         <el-icon class="koi-shell-minimized-dock__close-icon"><Close /></el-icon>
@@ -85,6 +85,15 @@ const dockStyle = computed(() => {
   };
 });
 
+/** 恢复按钮读屏名带标题：多窗口时屏幕阅读器能分清是哪个窗口（无标题时回落 tooltip） */
+const restoreLabel = computed(() => (props.title ? `${props.tooltip}：${props.title}` : props.tooltip));
+const restoreTitle = computed(() => props.title || props.tooltip);
+/** 关闭按钮读屏名带标题；tooltip 是恢复语义（默认「恢复窗口」），含它时只留标题上下文、其余原样带标题 */
+const closeLabel = computed(() =>
+  props.title ? (props.tooltip === "恢复窗口" ? `关闭窗口：${props.title}` : `${props.tooltip}：${props.title}`) : "关闭窗口",
+);
+const closeTitle = computed(() => (props.title ? closeLabel.value : "关闭窗口"));
+
 /** 「全部恢复」停在最高一条浮标正上方一行（按总数步进） */
 const restoreAllStyle = computed(() => ({
   bottom: `${KOI_MINIMIZED_DOCK_EDGE + Math.max(1, props.dockCount) * KOI_MINIMIZED_DOCK_STEP}px`,
@@ -143,6 +152,12 @@ const restoreAllStyle = computed(() => ({
   &:active {
     background: var(--el-fill-color);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
+  }
 }
 
 .koi-shell-minimized-dock__close {
@@ -166,6 +181,12 @@ const restoreAllStyle = computed(() => ({
 
   &:active {
     transform: scale(0.96);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
   }
 }
 
@@ -228,6 +249,12 @@ const restoreAllStyle = computed(() => ({
 
   &:active {
     transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
   }
 }
 

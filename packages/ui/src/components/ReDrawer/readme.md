@@ -30,10 +30,10 @@ const emit = defineEmits<{ confirm: [] }>()
 | `showMinimize` / `closeOnly` | Koi 窗口操作；显隐沿用窗口壳原契约 |
 | `showFullscreen` | @deprecated：全屏已合并到最大化，传 `true` 时走最大化入口 |
 | `showMaximize` / `maximize` | Koi 最大化：视口内缩 16px 的浮动窗口；默认关闭 |
-| `resizable` / `minSize` / `maxSize` | Koi 内侧边拖拽缩放（按 `direction` 只开远离贴边的一边）；默认关闭，松手后经 `windowStorageKey` 落盘 |
+| `resizable` / `minSize` / `maxSize` | Koi 内侧边拖拽缩放（按 `direction` 只开远离贴边的一边，热区可键盘方向键步进）；默认关闭，松手后经 `windowStorageKey` 落盘（尺寸+最大化态） |
 | `windowFront` | Koi 多实例置顶：打开与点击时抬到页面所有浮层之上；不开启仍由 Element Plus 分配层级 |
 
-事件：`confirm`、`cancel`；标准主题确认还会发 `ok`。取消按钮关闭抽屉。
+事件：`confirm`、`cancel`、`resize`/`resize-end`（拖拽缩放过程/结束，载荷 `{width,height}`）；标准主题确认还会发 `ok`。取消按钮关闭抽屉。
 两种主题保留默认内容与 `footer` 插槽，Koi 兼容 `content` 插槽。
 底栏的 `loading` 触发按钮旋转和移动进度线；减少动画偏好下保留静态提示。
 

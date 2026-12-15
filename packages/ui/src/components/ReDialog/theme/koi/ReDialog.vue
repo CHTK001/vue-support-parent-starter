@@ -20,6 +20,7 @@ import {
   KOI_RESIZE_DIRS,
   koiResizeBounds,
   useKoiWindowResize,
+  type KoiResizeDir,
   type KoiResizeRect,
 } from "../../../shared/koiWindowResize";
 import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
@@ -270,7 +271,9 @@ const {
   dockStackIndex,
   dockCount,
   restoreAllDocks,
-} = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize);
+} = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize, () =>
+  props.windowStorageKey ? readWindowState().maximized : null,
+);
 
 /**
  * 快捷键最小化：Ctrl/Cmd+M（带 showMinimize 配置时）。
@@ -496,9 +499,8 @@ watch(visible, (open) => {
         );
       }
     }
-    // 最大化态记忆：geometry key 记过「上次关窗时最大化」就重现（与 prop 的 maximize 初值互相覆盖：
-    // 没记忆时由 hook 的 watch 按 prop 初值取——见 useKoiWindowShell 的 visible watch）
-    if (windowState?.maximized) windowMaximized.value = true;
+    // 最大化态记忆由共享钩子在打开瞬间现读 localStorage 落位（getStoredMaximized），
+    // 本 watcher 只负责几何记忆；maximized 不在此重写（避免与钩子值打架）
     // 多实例置顶：打开即抬到页面所有浮层之上
     if (props.windowFront) front.raise();
   } else {
@@ -633,12 +635,12 @@ function saveWindowRect(): void {
   }
 }
 
-/** 读回窗口几何与最大化态；脏数据当没存过 */
-function readWindowState(): { rect: { left: number; top: number; width: number; height: number } | null; maximized: boolean } {
-  if (!windowStoreKey.value) return { rect: null, maximized: false };
+/** 读回窗口几何与最大化态；脏数据当没存过。maximized 为 null 表示「无记忆」，由共享钩子回落 prop 初值 */
+function readWindowState(): { rect: { left: number; top: number; width: number; height: number } | null; maximized: boolean | null } {
+  if (!windowStoreKey.value) return { rect: null, maximized: null };
   try {
     const raw = localStorage.getItem(windowStoreKey.value);
-    if (!raw) return { rect: null, maximized: false };
+    if (!raw) return { rect: null, maximized: null };
     const parsed = JSON.parse(raw) as {
       left?: unknown; top?: unknown; width?: unknown; height?: unknown; maximized?: unknown;
     };
@@ -649,10 +651,10 @@ function readWindowState(): { rect: { left: number; top: number; width: number; 
       typeof parsed?.height === "number"
         ? { left: parsed.left, top: parsed.top, width: parsed.width, height: parsed.height }
         : null;
-    return { rect, maximized: parsed?.maximized === true };
+    return { rect, maximized: typeof parsed?.maximized === "boolean" ? parsed.maximized : null };
   } catch {
     /* 脏数据当没存过 */
-    return { rect: null, maximized: false };
+    return { rect: null, maximized: null };
   }
 }
 
@@ -750,7 +752,7 @@ function clampFreeRectIntoView(): void {
   };
 }
 
-const { isResizing, onResizeStart } = useKoiWindowResize({
+const { isResizing, onResizeStart, onResizeKeydown } = useKoiWindowResize({
   canResize: () => props.resizable && !dialogMaximized.value,
   getElement: dialogEl,
   // 先归零 el-dialog 的拖拽位移：进入自由定位后 left/top 是唯一坐标来源，
@@ -769,6 +771,38 @@ const { isResizing, onResizeStart } = useKoiWindowResize({
     emit("resize-end", { width: rect.width, height: rect.height });
   },
 });
+
+/** 弹窗当前生效宽高（热区 aria-valuenow 取值：自由定位优先，高度未显式传时读实测布局高） */
+const dialogAriaSize = computed(() => {
+  const rect = maximizeRect.value ?? freeRect.value;
+  if (rect) return { width: Math.round(rect.width), height: Math.round(rect.height) };
+  const numericWidth = typeof width.value === "number" ? width.value : Number.parseFloat(String(width.value));
+  let measuredHeight = 0;
+  if (!height.value) {
+    const el = dialogEl();
+    if (el) measuredHeight = Math.round(el.getBoundingClientRect().height);
+  }
+  return {
+    width: Number.isFinite(numericWidth) && numericWidth > 0 ? Math.round(numericWidth) : 0,
+    height: height.value ? Math.round(height.value) : measuredHeight,
+  };
+});
+
+function dialogResizeAria(dir: KoiResizeDir): { now: number; min: number; max: number } {
+  const bounds = koiResizeBounds({
+    minWidth: props.minWidth,
+    minHeight: props.minHeight,
+    maxWidth: props.maxWidth,
+    maxHeight: props.maxHeight,
+  });
+  const horizontal = dir.includes("e") || dir.includes("w");
+  // now 钳到 [min,max] 内：未显式传 height 时实测高可小于缩放下限（如 119 < 200），
+  // aria-valuenow 小于 aria-valuemin 会被读屏器判为非法值
+  if (horizontal) {
+    return { now: Math.min(Math.max(dialogAriaSize.value.width, bounds.minW), bounds.maxW), min: bounds.minW, max: bounds.maxW };
+  }
+  return { now: Math.min(Math.max(dialogAriaSize.value.height, bounds.minH), bounds.maxH), min: bounds.minH, max: bounds.maxH };
+}
 
 /** 弹窗根元素的自由定位样式（非缩放/最大化态返回 undefined，交回 ElDialog 自己管） */
 const shellStyle = computed<CSSProperties | undefined>(() => {
@@ -1075,8 +1109,14 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
         class="koi-dialog-resize"
         :class="`koi-dialog-resize--${dir}`"
         role="separator"
+        tabindex="0"
         :aria-label="`缩放弹窗（${dir}）`"
+        :aria-valuemin="dialogResizeAria(dir).min"
+        :aria-valuemax="dialogResizeAria(dir).max"
+        :aria-valuenow="dialogResizeAria(dir).now"
+        aria-orientation="vertical"
         @pointerdown="onResizeStart($event, dir)"
+        @keydown="onResizeKeydown($event, dir)"
       />
     </template>
     <!-- 底部区域三态：未传=仅业务 #footer 插槽时渲染；false=渲染自带按钮；true=整个不渲染 -->
@@ -1578,6 +1618,12 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   position: absolute;
   z-index: 20;
   touch-action: none;
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
+  }
 
   &--n {
     top: 0;

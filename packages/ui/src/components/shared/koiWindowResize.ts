@@ -201,6 +201,46 @@ export function useKoiWindowResize(options: KoiWindowResizeOptions) {
     attached = true;
   }
 
+  function resizeByKeyboard(dir: KoiResizeDir, key: string, shiftKey: boolean): boolean {
+    if (!options.canResize()) return false;
+    if (!options.getAllowedDirs().includes(dir)) return false;
+    const el = options.getElement();
+    if (!el) return false;
+    const step = shiftKey ? 1 : 10;
+    const startRect: KoiResizeRect = options.rect.value ?? (() => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, width: r.width, height: r.height };
+    })();
+    const bounds = koiResizeBounds({
+      minWidth: options.getMinWidth?.(),
+      minHeight: options.getMinHeight?.(),
+      maxWidth: options.getMaxWidth?.(),
+      maxHeight: options.getMaxHeight?.(),
+    });
+    let dx = 0;
+    let dy = 0;
+    switch (key) {
+      case "ArrowLeft": dx = -step; break;
+      case "ArrowRight": dx = step; break;
+      case "ArrowUp": dy = -step; break;
+      case "ArrowDown": dy = step; break;
+      default: return false;
+    }
+    // 方向映射到被拖边）：e/w 吃 dx、n/s 吃 dy；角区按两轴合成
+    const next = calcKoiResizeRect(startRect, dir, dx, dy, bounds);
+    options.rect.value = next;
+    options.onMove?.(next, dir);
+    options.onEnd?.(next, dir);
+    return true;
+  }
+
+  function onResizeKeydown(e: KeyboardEvent, dir: KoiResizeDir): void {
+    if (resizeByKeyboard(dir, e.key, e.shiftKey)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+
   function cancelResize(): void {
     if (!isResizing.value) return;
     isResizing.value = false;
@@ -213,5 +253,5 @@ export function useKoiWindowResize(options: KoiWindowResizeOptions) {
   onBeforeUnmount(cancelResize);
   onScopeDispose(cancelResize);
 
-  return { isResizing, onResizeStart, onResizeMove, onResizeEnd, cancelResize };
+  return { isResizing, onResizeStart, onResizeMove, onResizeEnd, cancelResize, onResizeKeydown, resizeByKeyboard };
 }
