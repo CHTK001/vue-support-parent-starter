@@ -60,6 +60,11 @@ const props = withDefaults(
      */
     windowFront?: boolean;
     /**
+     * 是否有未保存改动（默认 false）：为真时标题旁显示脏点、最小化浮标标题前同步脏点；
+     * 与 `closeConfirm` 二次确认是两条线，这里只负责展示标记。
+     */
+    hasUnsavedChanges?: boolean;
+    /**
      * 是否允许拖拽内侧边缩放（默认 false）。开启后按 direction 只开放远离贴边的一边：
      * rtl→西边、ltr→东边、ttb→南边、btt→北边；最大化时不渲染热区。
      */
@@ -97,6 +102,7 @@ const props = withDefaults(
     showMaximize: false,
     maximize: false,
     windowFront: false,
+    hasUnsavedChanges: false,
     resizable: false,
     minSize: undefined,
     maxSize: undefined,
@@ -118,6 +124,12 @@ const {
   clearMinimized,
   clearMaximized,
   dockStackIndex,
+  dockRow,
+  dockId,
+  dockOverflowHidden,
+  dockOverflowCount,
+  dockOverflowExpanded,
+  toggleDockOverflow,
   dockCount,
   restoreAllDocks,
 } = useKoiWindowShell(visible, undefined, () => props.maximize, () => {
@@ -130,6 +142,8 @@ const {
   } catch {
     return null;
   }
+}, {
+  getContainer: () => drawerEl(),
 });
 
 /** 最大化生效态（全屏已合并到最大化，直接取最大化状态） */
@@ -459,12 +473,13 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :modal-class="modalClass"
   >
     <template v-if="showWindowShell" #header="{ titleId, titleClass }">
-      <div class="koi-drawer-custom-header" @dblclick="onHeaderDblClick">
+      <div class="koi-drawer-custom-header" :class="{ 'is-maximized': drawerMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick">
         <span class="koi-drawer-header-left">
           <span v-if="icon" class="koi-drawer-header-icon-wrap">
             <el-icon class="koi-drawer-header-icon"><component :is="icon" /></el-icon>
           </span>
           <span :id="titleId" :class="titleClass">{{ title }}</span>
+          <span v-if="hasUnsavedChanges" class="koi-drawer-dirty-dot" role="img" aria-label="未保存" title="未保存" />
         </span>
         <KoiShellHeaderActions
           :is-maximized="drawerMaximized"
@@ -534,20 +549,52 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :title="title"
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
+    :dock-row="dockRow"
+    :dock-id="dockId"
+    :overflow-hidden="dockOverflowHidden"
+    :overflow-count="dockOverflowCount"
+    :overflow-expanded="dockOverflowExpanded"
+    :has-unsaved-changes="hasUnsavedChanges"
     :dock-count="dockCount"
     @restore="restoreFromDock"
     @close="koiClose"
     @restore-all="restoreAllDocks"
+    @toggle-overflow="toggleDockOverflow"
   />
 </template>
 
 <style scoped lang="scss">
 .koi-drawer-custom-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   width: 100%;
   min-width: 0;
+
+  /* 最大化视觉提示：标题栏左缘品牌色条（与弹窗同口径，最大化时出现、还原即消失） */
+  &.is-maximized {
+    &::before {
+      content: "";
+      display: block;
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      width: 3px;
+      height: 16px;
+      transform: translateY(-50%);
+      border-radius: var(--radius-xs, 2px);
+      background: var(--rm-primary, var(--el-color-primary));
+    }
+  }
+
+  .koi-drawer-dirty-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--rm-warning, var(--status-warning, var(--el-color-warning)));
+  }
 
   .koi-drawer-header-left {
     display: inline-flex;

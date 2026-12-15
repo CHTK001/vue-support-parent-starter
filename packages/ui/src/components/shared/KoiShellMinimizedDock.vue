@@ -4,9 +4,11 @@
          每个 ReDialog/ReDrawer 实例都会 Teleport 一个，v-show 会留下一堆
          display:none 的浮标常驻 body。 -->
     <div
-      v-if="visible"
+      v-if="visible && !overflowHidden"
       class="koi-shell-minimized-dock"
+      :class="{ 'koi-shell-minimized-dock--dirty': hasUnsavedChanges }"
       :style="dockStyle"
+      :data-koi-dock-id="dockId"
       role="group"
       :aria-label="tooltip"
     >
@@ -18,6 +20,7 @@
         @click="$emit('restore')"
       >
         <el-icon class="koi-shell-minimized-dock__icon"><Files /></el-icon>
+        <span v-if="hasUnsavedChanges" class="koi-shell-minimized-dock__dirty" aria-hidden="true" />
         <span class="koi-shell-minimized-dock__title">{{ title }}</span>
       </button>
       <button
@@ -30,9 +33,23 @@
         <el-icon class="koi-shell-minimized-dock__close-icon"><Close /></el-icon>
       </button>
     </div>
-    <!-- 全部恢复：只在最底一条浮标上出现（同类窗口计数 > 1 时） -->
+    <!-- 溢出折叠：按钮停在可见区最后一行正上方（本体只在最底一条浮标上渲染，
+         同「全部恢复」口径；折叠显示「+N 更多」、展开显示「收起」，始终只占同一行）。 -->
     <button
-      v-if="visible && stackIndex === 0 && dockCount > 1"
+      v-if="visible && stackIndex === 0 && (overflowCount > 0 || overflowExpanded) && !overflowHidden"
+      type="button"
+      class="koi-shell-minimized-dock__overflow"
+      :style="overflowStyle"
+      :aria-label="overflowCount > 0 ? `已最小化 ${dockCount} 个窗口，另有 ${overflowCount} 个折叠` : `已最小化 ${dockCount} 个窗口，收起折叠`"
+      :title="overflowCount > 0 ? `已最小化 ${dockCount} 个窗口，另有 ${overflowCount} 个折叠` : `已最小化 ${dockCount} 个窗口，收起折叠`"
+      @click="$emit('toggleOverflow')"
+    >
+      {{ overflowCount > 0 ? `+${overflowCount} 更多` : "收起" }}
+    </button>
+    <!-- 全部恢复：只在最底一条浮标上出现（同类窗口计数 > 1 时）；与溢出「+N 更多」/「收起」
+         互斥：折叠时让位给折叠按钮，展开时让位给收起按钮，永不同行重叠 -->
+    <button
+      v-if="visible && stackIndex === 0 && dockCount > 1 && overflowCount === 0 && !overflowExpanded && !overflowHidden"
       type="button"
       class="koi-shell-minimized-dock__restore-all"
       :style="restoreAllStyle"
@@ -67,18 +84,31 @@ const props = withDefaults(
     stackIndex: number;
     /** 同一浮标栈里当前最小化的窗口总数（>1 时最底浮标显示「全部恢复」） */
     dockCount?: number;
+    /** 实际行位（溢出折叠后折叠区成员与折叠按钮同行；缺省回落栈位，独立栈口径不变） */
+    dockRow?: number;
+    /** 本条是否处于折叠区（隐藏自身，只由「+N 更多」代表） */
+    overflowHidden?: boolean;
+    /** 折叠区窗口数（>0 时最底浮标渲染「+N 更多」；展开态为 0、按钮改显「收起」） */
+    overflowCount?: number;
+    /** 溢出区当前是否展开（展开时按钮显「收起」且与「全部恢复」互斥让位由 overflowCount===0 控制） */
+    overflowExpanded?: boolean;
+    /** 是否有未保存内容（标题前脏点 + 浮标根脏点类） */
+    hasUnsavedChanges?: boolean;
+    /** 本实例在共享浮标栈中的 ID（焦点归还按它定位恢复按钮） */
+    dockId?: number;
   }>(),
-  { dockCount: 1 },
+  { dockCount: 1, dockRow: undefined, overflowHidden: false, overflowCount: 0, overflowExpanded: false, hasUnsavedChanges: false, dockId: undefined },
 );
 
 defineEmits<{
   restore: [];
   close: [];
   restoreAll: [];
+  toggleOverflow: [];
 }>();
 
 const dockStyle = computed(() => {
-  const i = Math.max(0, props.stackIndex);
+  const i = Math.max(0, props.dockRow ?? props.stackIndex);
   return {
     bottom: `${KOI_MINIMIZED_DOCK_EDGE + i * KOI_MINIMIZED_DOCK_STEP}px`,
     zIndex: 3000 + i,
@@ -94,9 +124,20 @@ const closeLabel = computed(() =>
 );
 const closeTitle = computed(() => (props.title ? closeLabel.value : "关闭窗口"));
 
-/** 「全部恢复」停在最高一条浮标正上方一行（按总数步进） */
+/** 「全部恢复」停在当前显示区最上方的浮标正上方一行（按可见行数步进，与溢出展开/折叠口径一致；展开态折叠计数为 0 时按总数） */
+const visibleRows = computed(() => {
+  if (props.overflowExpanded) return Math.max(1, props.dockCount);
+  if (props.overflowCount > 0) return props.dockCount - props.overflowCount + 1;
+  return Math.max(1, props.dockCount);
+});
 const restoreAllStyle = computed(() => ({
-  bottom: `${KOI_MINIMIZED_DOCK_EDGE + Math.max(1, props.dockCount) * KOI_MINIMIZED_DOCK_STEP}px`,
+  bottom: `${KOI_MINIMIZED_DOCK_EDGE + visibleRows.value * KOI_MINIMIZED_DOCK_STEP}px`,
+  zIndex: 3000 + Math.max(0, props.stackIndex),
+}));
+
+/** 「+N 更多」停在可见区最后一行正上方一行（与「全部恢复」同列，互斥显示时序由宿主栈序保证） */
+const overflowStyle = computed(() => ({
+  bottom: `${KOI_MINIMIZED_DOCK_EDGE + visibleRows.value * KOI_MINIMIZED_DOCK_STEP}px`,
   zIndex: 3000 + Math.max(0, props.stackIndex),
 }));
 </script>
@@ -190,6 +231,14 @@ const restoreAllStyle = computed(() => ({
   }
 }
 
+.koi-shell-minimized-dock__dirty {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--rm-warning, var(--status-warning, var(--el-color-warning)));
+}
+
 .koi-shell-minimized-dock__icon {
   flex-shrink: 0;
   font-size: 15px;
@@ -221,6 +270,40 @@ const restoreAllStyle = computed(() => ({
   white-space: nowrap;
   font-size: 12px;
   line-height: 1.35;
+}
+
+.koi-shell-minimized-dock__overflow {
+  position: fixed;
+  left: 16px;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  border: 1px dashed var(--el-border-color);
+  border-radius: 999px;
+  background: var(--el-bg-color-overlay);
+  color: var(--el-text-color-secondary);
+  box-shadow: var(--el-box-shadow-light);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--el-color-primary) 50%, var(--el-border-color));
+    color: var(--el-color-primary);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--rm-primary, var(--el-color-primary));
+    outline-offset: -2px;
+    box-shadow: var(--focus-ring, inset 0 0 0 3px var(--rm-primary, var(--el-color-primary)));
+  }
 }
 
 .koi-shell-minimized-dock__restore-all {
@@ -273,6 +356,7 @@ const restoreAllStyle = computed(() => ({
 @media (prefers-reduced-motion: reduce) {
   .koi-shell-minimized-dock,
   .koi-shell-minimized-dock__close,
+  .koi-shell-minimized-dock__overflow,
   .koi-shell-minimized-dock__restore-all { transition: none; }
 }
 </style>

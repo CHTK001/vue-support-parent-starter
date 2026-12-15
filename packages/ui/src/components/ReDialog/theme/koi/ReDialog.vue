@@ -189,6 +189,12 @@ const props = withDefaults(
      * （与 ReFloatWindow 的置顶口径一致）。</p>
      */
     windowFront?: boolean;
+    /**
+     * 是否有未保存改动（默认 false）：为真时标题旁显示脏点、最小化浮标标题前同步脏点，
+     * 与 ReTabs/ReLayout 的 `dirty` 口径一致；抽屉的 `closeConfirm` 二次确认读的是另一条线，
+     * 这里只负责展示标记，不改关闭行为。
+     */
+    hasUnsavedChanges?: boolean;
   }>(),
   {
     title: "ReDialog",
@@ -244,6 +250,7 @@ const props = withDefaults(
     showMaximize: false,
     maximize: false,
     windowFront: false,
+    hasUnsavedChanges: false,
   },
 );
 
@@ -269,11 +276,20 @@ const {
   clearMinimized,
   clearMaximized,
   dockStackIndex,
+  dockRow,
+  dockId,
+  dockOverflowHidden,
+  dockOverflowCount,
+  dockOverflowExpanded,
+  toggleDockOverflow,
   dockCount,
   restoreAllDocks,
 } = useKoiWindowShell(visible, () => props.fullscreen, () => props.maximize, () =>
   props.windowStorageKey ? readWindowState().maximized : null,
-);
+{
+  getContainer: () => dialogEl(),
+  enabled: () => !props.embedded,
+});
 
 /**
  * 快捷键最小化：Ctrl/Cmd+M（带 showMinimize 配置时）。
@@ -1056,7 +1072,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     </template>
     <!-- 无业务 header 时，showWindowShell/headless 使用窗口壳（默认标题 + 壳操作） -->
     <template v-else-if="showWindowShell || headless" #header>
-      <div class="koi-dialog-custom-header" :class="{ 'is-empty': headless }" @dblclick="onHeaderDblClick">
+      <div class="koi-dialog-custom-header" :class="{ 'is-empty': headless, 'is-maximized': dialogMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick">
         <template v-if="!headless">
           <span class="koi-dialog-header-left">
             <span v-if="icon" class="koi-dialog-header-icon-wrap">
@@ -1067,6 +1083,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
               <small class="koi-dialog-subtitle">{{ subtitle }}</small>
             </span>
             <span v-else class="el-dialog__title">{{ title }}</span>
+            <span v-if="hasUnsavedChanges" class="koi-dialog-dirty-dot" role="img" aria-label="未保存" title="未保存" />
           </span>
           <KoiShellHeaderActions
             :is-maximized="dialogMaximized"
@@ -1141,10 +1158,17 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :title="title"
     tooltip="恢复窗口"
     :stack-index="dockStackIndex"
+    :dock-row="dockRow"
+    :dock-id="dockId"
+    :overflow-hidden="dockOverflowHidden"
+    :overflow-count="dockOverflowCount"
+    :overflow-expanded="dockOverflowExpanded"
+    :has-unsaved-changes="hasUnsavedChanges"
     :dock-count="dockCount"
     @restore="restoreFromDock"
     @close="koiClose"
     @restore-all="restoreAllDocks"
+    @toggle-overflow="toggleDockOverflow"
   />
 </template>
 
@@ -1161,6 +1185,32 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
   min-width: 0;
   padding-right: 0;
   padding-bottom: 0;
+
+  /* 最大化视觉提示：标题栏左缘品牌色条（3px×16px，顶圆角随内容居中，与标题基线同色）。
+     只在最大化时出现，提示「当前已最大化」而不改几何；还原即消失。 */
+  &.is-maximized {
+    &::before {
+      content: "";
+      display: block;
+      position: absolute;
+      left: -12px;
+      top: 50%;
+      width: 3px;
+      height: 16px;
+      transform: translateY(-50%);
+      border-radius: var(--radius-xs, 2px);
+      background: var(--rm-primary, var(--el-color-primary));
+    }
+  }
+
+  .koi-dialog-dirty-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    margin-left: 2px;
+    border-radius: 50%;
+    background: var(--rm-warning, var(--status-warning, var(--el-color-warning)));
+  }
 
   .koi-dialog-header-left {
     display: inline-flex;
