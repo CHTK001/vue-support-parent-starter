@@ -3344,7 +3344,21 @@ const SKELETON_STAGGER_CAP_MS = 600;
  * 链撑满 body），骨架行数 = 容器高估算行数——大表骨架填满可视区而不是只占上半截；
  * 唯一的封顶是 DOM 安全上限 {@link SKELETON_MAX_ROWS}（超高窗口整页滚动场景下避免
  * 几百行骨架 DOM），不是可视区裁剪。</p>
+ *
+ * <p>⚠ 定义顺序：`fillTableHeight` / `resolvedHeight` 必须在本 computed 之前声明——
+ * 模板首帧求值（loading 态直接渲染骨架）发生在 setup 返回时，若反过来读会踩 TDZ
+ * 整页白屏（2026-12-15 实证：前移只搬 resolvedHeight 仍读未定义的 fillActive）。</p>
  */
+/** 表格可用高度（px）：在骨架行数之前声明（见 {@link skeletonRowCount} 的顺序说明）。 */
+const fillTableHeight = ref(0);
+/** el-table / vxe-table 的最终高度：fill 模式用实测值，否则用页面传的值 */
+const resolvedHeight = computed<string | number | undefined>(() =>
+  fillActive.value ? fillTableHeight.value || undefined : props.layoutTable?.height,
+);
+/** el-table / vxe-table 的最终最大高度：fill 模式不设（高度已确定），否则用页面传的值 */
+const resolvedMaxHeight = computed<string | number | undefined>(() =>
+  fillActive.value ? undefined : props.layoutTable?.maxHeight,
+);
 /** 骨架行 DOM 安全上限：超高窗口（2400px+ 表体）下几百行骨架 DOM 的渲染负担界限。 */
 const SKELETON_MAX_ROWS = 60;
 const skeletonMeasuredHeight = ref(0);
@@ -3353,16 +3367,17 @@ const skeletonRowCount = computed<number>(() => {
     const n = typeof h === "number" ? h : typeof h === "string" ? Number.parseFloat(h) : NaN;
     return Number.isFinite(n) && n > 0 ? n : 0;
   };
-  const num = pick(fillActive.value ? fillTableHeight.value : resolvedHeight.value ?? resolvedMaxHeight.value)
-    || pick(resolvedHeight.value ?? resolvedMaxHeight.value)
-    || skeletonMeasuredHeight.value;
+  // 直读 props.layoutTable 高度 + fill 实测高：不经 resolvedHeight/fillActive，
+  // 避免模板首帧求值时踩后置声明的 TDZ（2026-12-15 整页白屏实证）。
+  const declared = pick(props.layoutTable?.height) || pick(props.layoutTable?.maxHeight);
+  const num = declared || fillTableHeight.value || skeletonMeasuredHeight.value;
   if (!num || num <= 0) return 4;
   return Math.min(SKELETON_MAX_ROWS, Math.max(1, Math.ceil((num - 40) / 40)));
 });
 
 /** 非 fill 且无确定高度时量一次引擎根元素盒高（供骨架行数兜底）；已有高度信号时跳过。 */
 function measureSkeletonHeight(): void {
-  if (fillActive.value || resolvedHeight.value || resolvedMaxHeight.value) return;
+  if (fillTableHeight.value || resolvedHeight.value || resolvedMaxHeight.value) return;
   const el = fillTableEl(mainRef.value);
   const h = el ? Math.floor(el.getBoundingClientRect().height) : 0;
   if (h > 0 && h !== skeletonMeasuredHeight.value) skeletonMeasuredHeight.value = h;
@@ -4745,6 +4760,17 @@ const loadErrorBarVisible = computed<boolean>(() =>
 /** 快捷键是否开启（表格设置里可关，默认开） */
 const shortcutsEnabled = computed<boolean>(() => localSettings.value.shortcuts !== false);
 
+/** Ctrl+A 作用域（config.selection.scope，缺省 page）：loaded 时选全部已加载行 */
+const selectionScope = computed<"page" | "loaded">(() => props.config?.selection?.scope ?? "page");
+
+/** Ctrl+A / Esc 的作用域行集：loaded 走已加载全集，其余走当前页 */
+function shortcutScopeRows(): Array<Record<string, unknown>> {
+  if (selectionScope.value === "loaded") {
+    return isRemote.value ? (dataList.value ?? []).concat(scrollAppendedRows.value) : (dataList.value ?? []);
+  }
+  return pagedRows.value ?? [];
+}
+
 /**
  * 多表键盘归属仲裁（模块级单例，全页唯一）。
  *
@@ -4828,11 +4854,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
 /**
  * Esc：清空当前页选中（与 Ctrl+A 对称；跨页已选保留，与 Ctrl+A 取消本页同口径）。
  *
- * <p>作用域与 {@link toggleSelectCurrentPageByShortcut} 一致（当前渲染页），
- * 只在确有当前页选中时动作；无选中时放行（不拦截 Esc 的原生语义）。</p>
+ * <p>作用域与 {@link toggleSelectCurrentPageByShortcut} 一致（selection.scope 口径），
+ * 只在确有作用域内选中时动作；无选中时放行（不拦截 Esc 的原生语义）。</p>
  */
 function clearCurrentPageSelectionByShortcut(): void {
-  const rows = pagedRows.value ?? [];
+  const rows = shortcutScopeRows();
   if (!rows.length) return;
   const keys = new Set<string>();
   for (const row of rows) {
@@ -4866,13 +4892,22 @@ function clearCurrentPageSelectionByShortcut(): void {
  */
 async function toggleSelectCurrentPageByShortcut(): Promise<void> {
   if (!selectionEnabled.value && !batchSelectActive.value && !batchActionEnabled.value && !batchDeleteMode.value) return;
-  const rows = pagedRows.value ?? [];
+  const rows = shortcutScopeRows();
   if (!rows.length) return;
   const allSelected = rows.every((row) => {
     const key = String(row[props.rowKey] ?? "");
     return key !== "" && !!selectedRowsMap.value[key];
   });
   const target = !allSelected;
+  // 状态层先落（loaded 口径下已追加行未必在当前页 DOM，引擎全选 API 盖不到）：
+  // 按作用域行集增删 selectedRowsMap，再同步引擎当前页勾选并走统一出口。
+  for (const row of rows) {
+    const key = String(row[props.rowKey] ?? "");
+    if (!key) continue;
+    if (target) selectedRowsMap.value[key] = row;
+    else delete selectedRowsMap.value[key];
+  }
+  saveSelectionToStorage(selectedRowsMap.value);
   if (useVxe.value) {
     const table = vxeTableRef.value as unknown as
       | {
@@ -4917,7 +4952,7 @@ function onShortcutKeydown(event: KeyboardEvent): void {
   // Esc：清空当前页选中（与 Ctrl+A 对称）。编辑控件内放行（Esc 的原生脱焦语义优先）。
   if (event.key === "Escape" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     if (isEditableTarget(event.target)) return;
-    const rows = pagedRows.value ?? [];
+    const rows = shortcutScopeRows();
     const hasCurrentPageSelection = rows.some((row) => {
       const key = String(row[props.rowKey] ?? "");
       return key !== "" && !!selectedRowsMap.value[key];
@@ -4956,13 +4991,40 @@ function onShortcutKeydown(event: KeyboardEvent): void {
 onMounted(() => document.addEventListener("keydown", onShortcutKeydown));
 onBeforeUnmount(() => document.removeEventListener("keydown", onShortcutKeydown));
 
+/**
+ * 数值格式化（列级 `format`）：千分位 / 小数位 / 单位后缀。
+ *
+ * <p>优先级低于 `formatter`（formatter 给了就用它）。非数值原样返回字符串口径，
+ * 与旧 `String(value)` 一致不改变既有页面。</p>
+ */
+function applyNumberFormat(value: unknown, column: ReTableColumn): string {
+  const f = column.format;
+  if (!f) return value == null ? "-" : String(value);
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return value == null ? "-" : String(value);
+  let s = typeof f.decimals === "number" && f.decimals >= 0
+    ? n.toFixed(f.decimals)
+    : String(n);
+  if (f.thousand) {
+    const [int, frac] = s.split(".");
+    const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    s = frac !== undefined ? `${grouped}.${frac}` : grouped;
+  }
+  return f.suffix ? `${s}${f.suffix}` : s;
+}
+
+/** 列对齐：显式 align 优先；给了数值 format 且未写 align 时默认右对齐 */
+function colAlign(column: ReTableColumn): "left" | "center" | "right" | undefined {
+  if (column.align) return column.align;
+  return column.format ? "right" : undefined;
+}
+
 function formatCell(row: Record<string, unknown>, column: ReTableColumn): string {
   const value = row[column.prop];
   if (column.formatter) {
     return column.formatter(row, column, value);
   }
-  if (value == null) return "-";
-  return String(value);
+  return applyNumberFormat(value, column);
 }
 
 /**
@@ -4979,8 +5041,7 @@ function displayCellText(row: Record<string, unknown>, column: ReTableColumn): s
   if (column.formatter) {
     return column.formatter(row, column, value);
   }
-  if (value == null) return "-";
-  return String(value);
+  return applyNumberFormat(value, column);
 }
 
 function onSizeChange(s: number): void {
@@ -5409,8 +5470,7 @@ const parentHeightUsable = ref(false);
  */
 const viewportFillHeight = ref<number | null>(null);
 
-/** 表格可用高度（px）。自适应模式下由 ResizeObserver 量出并传给 el-table / vxe-table */
-const fillTableHeight = ref(0);
+/** `fillTableHeight` 定义在骨架行数处（须先于其声明，见 skeletonRowCount 顺序说明），此处不再重复声明。 */
 
 /**
  * 自适应是否生效。
@@ -5913,14 +5973,6 @@ watch(
 /* 行数变化不改高度（fill 下高度由容器定），但空态切换要重排一次 */
 watch(isEmpty, () => nextTick(measureFillHeight));
 
-/** el-table / vxe-table 的最终高度：fill 模式用实测值，否则用页面传的值 */
-const resolvedHeight = computed<string | number | undefined>(() =>
-  fillActive.value ? fillTableHeight.value || undefined : props.layoutTable?.height,
-);
-/** el-table / vxe-table 的最终最大高度：fill 模式不设（高度已确定），否则用页面传的值 */
-const resolvedMaxHeight = computed<string | number | undefined>(() =>
-  fillActive.value ? undefined : props.layoutTable?.maxHeight,
-);
 /** 撑开模式的 minHeight 内联样式：fill 模式不需要（高度已确定） */
 const heightMinStyle = computed<Record<string, string> | undefined>(() => {
   if (fillActive.value) return undefined;
@@ -7659,7 +7711,7 @@ const iconSelect = Select;
           :min-width="col.minWidth"
           :max-width="col.maxWidth"
           :fixed="col.fixed"
-          :align="col.align"
+          :align="colAlign(col)"
           :sortable="col.sortable"
           :resizable="col.resizable ?? borderResizable"
           :show-overflow-tooltip="col.showOverflowTooltip"
@@ -7687,7 +7739,7 @@ const iconSelect = Select;
           :min-width="col.minWidth"
           :max-width="col.maxWidth"
           :fixed="col.fixed"
-          :align="col.align"
+          :align="colAlign(col)"
           :sortable="col.sortable"
           :resizable="col.resizable ?? borderResizable"
           :show-overflow-tooltip="col.showOverflowTooltip"
@@ -7878,7 +7930,7 @@ const iconSelect = Select;
         :min-width="col.minWidth"
         :max-width="col.maxWidth"
         :fixed="vxeFixed(col)"
-        :align="col.align"
+        :align="colAlign(col)"
         :sortable="Boolean(col.sortable)"
         :show-overflow="vxeShowOverflow(col)"
         :class-name="colClassName(col)"
@@ -8257,6 +8309,7 @@ const iconSelect = Select;
                 <div class="settings-header">
                   <span class="settings-title">表格设置</span>
                 </div>
+                <div class="settings-group-title">外观</div>
                 <div class="settings-group">
                   <div class="settings-item">
                     <div class="settings-item__label">
@@ -8330,6 +8383,9 @@ const iconSelect = Select;
                       @update:model-value="(v: any) => onSettingChange('resizable', Boolean(v))"
                     />
                   </div>
+                </div>
+                <div class="settings-group-title">交互</div>
+                <div class="settings-group">
                   <div class="settings-item">
                     <div class="settings-item__label">
                       <span class="settings-item__title">记住页码</span>
@@ -8343,7 +8399,7 @@ const iconSelect = Select;
                   <div class="settings-item">
                     <div class="settings-item__label">
                       <span class="settings-item__title">键盘快捷键</span>
-                      <span class="settings-item__desc">← / → 切换上一页 / 下一页</span>
+                      <span class="settings-item__desc">方向键翻页 · Ctrl+A 全选 · Esc 清空</span>
                     </div>
                     <ElSwitch
                       :model-value="localSettings.shortcuts ?? true"
@@ -8396,9 +8452,21 @@ const iconSelect = Select;
                 <span class="re-table__help-keys"><kbd>←</kbd><kbd>→</kbd></span>
                 <span class="re-table__help-desc">上一页 / 下一页</span>
               </li>
+              <li>
+                <span class="re-table__help-keys"><kbd>Home</kbd><kbd>End</kbd></span>
+                <span class="re-table__help-desc">第一页 / 最后一页</span>
+              </li>
+              <li>
+                <span class="re-table__help-keys"><kbd>Ctrl</kbd><kbd>A</kbd></span>
+                <span class="re-table__help-desc">{{ selectionScope === 'loaded' ? '全选已加载行（再按取消）' : '全选当前页（再按取消本页）' }}</span>
+              </li>
+              <li>
+                <span class="re-table__help-keys"><kbd>Esc</kbd></span>
+                <span class="re-table__help-desc">清空当前页选中</span>
+              </li>
             </ul>
             <p class="re-table__help-hint">
-              鼠标悬停或点击表格后，方向键才作用于本表；一页多张表时互不干扰。
+              鼠标悬停或点击表格后，快捷键才作用于本表；一页多张表时互不干扰。
               <template v-if="shortcutsEnabled">可在「表格设置 → 键盘快捷键」关闭。</template>
               <template v-else><b>当前已在「表格设置」中关闭。</b></template>
             </p>
@@ -9144,6 +9212,18 @@ const iconSelect = Select;
    否则横向滚动时右侧列会透出下方内容 */
 .re-table .vxe-table--fixed-right-wrapper {
   z-index: 30 !important;
+  /* 固定列贴边渐变阴影（2026-12-15）：横滚时主区内容滑入固定列下方，交界处给一条
+     左向渐变阴影提示「这边还有内容在滚」；常驻贴在 wrapper 上、零 JS、零布局读取。
+     颜色用 color-mix 从边框令牌派生，明暗自动跟随。 */
+  box-shadow: -8px 0 8px -8px color-mix(in srgb, var(--el-border-color) 80%, transparent);
+}
+.re-table .vxe-table--fixed-left-wrapper {
+  box-shadow: 8px 0 8px -8px color-mix(in srgb, var(--el-border-color) 80%, transparent);
+}
+/* vxe 单表渲染（横向虚拟/普通固定列）：固定列在同表内以 fixed--visible 标记列呈现，
+   贴边那列补同口径渐变阴影。与 wrapper 分支并存（两条路径互斥，命中其一即可）。 */
+.re-table .vxe-table--column.fixed--visible.col--fixed {
+  box-shadow: -8px 0 8px -8px color-mix(in srgb, var(--el-border-color) 80%, transparent);
 }
 /* ⚠ 兜底值不能写死 #fff。--el-table-bg-color 只在 element-plus 的 .el-table
    作用域里有定义，vxe 引擎没有这个作用域，var() 解析为空后会落到兜底值上；
@@ -9471,6 +9551,13 @@ const iconSelect = Select;
   font-size: 14px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+.settings-group-title {
+  /* 设置面板分组标题（外观 / 交互）：小号次要文字，与面板标题拉开一档 */
+  padding: 10px 16px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--el-text-color-secondary);
 }
 .settings-group {
   display: flex;

@@ -114,6 +114,11 @@
 }
 :deep(.el-table__fixed-right) {
   z-index: 30 !important;
+  /* 与 vxe 同口径的贴边渐变阴影（常驻、零 JS） */
+  box-shadow: -8px 0 8px -8px var(--el-border-color);
+}
+:deep(.el-table__fixed-left) {
+  box-shadow: 8px 0 8px -8px var(--el-border-color);
 }
 :deep(.el-table__fixed-right::before) {
   z-index: 31 !important;

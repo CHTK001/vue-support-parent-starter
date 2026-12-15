@@ -37,8 +37,16 @@ export interface ReTableColumn {
   sortable?: boolean | "custom";
   /** 是否显示 */
   hidden?: boolean;
-  /** 格式化 */
+  /** 格式化（优先级最高；与 {@link format} 同时给时以 formatter 为准） */
   formatter?: (row: Record<string, unknown>, column: ReTableColumn, cellValue: unknown) => string;
+  /**
+   * 数值格式化（formatter 之外的轻量口径）：千分位 / 小数位 / 单位后缀。
+   *
+   * <p>仅对数值生效：非数值原样输出。`decimals` 缺省按原值精度（不强制补零）；
+   * `thousand` 默认 false；`suffix` 直接拼接（如 `%`、`万`）。列给了 `format`
+   * 且未显式写 `align` 时，数字默认右对齐（数值列通例）。</p>
+   */
+  format?: { decimals?: number; thousand?: boolean; suffix?: string };
   /** 插槽名（表格列自定义插槽） */
   slot?: string;
   /**
@@ -737,4 +745,12 @@ export interface ReTableSelectionGroupConfig {
    * 开启后即使未配 {@link enable} 也会自动长出 checkbox 列。
    */
   dragSelect?: boolean;
+  /**
+   * Ctrl+A 全选作用域（默认 'page'，与表头全选框同口径）。
+   *
+   * <p>'loaded' = 全部已加载行：滚动追加模式下含已追加批次；页码远程模式下
+   * 「已加载」只有当前页（未加载页无法凭空选），效果与 page 一致并在帮助面板标注。
+   * 表头全选框语义不变（引擎原生），本项只影响快捷键路径。</p>
+   */
+  scope?: "page" | "loaded";
 }
