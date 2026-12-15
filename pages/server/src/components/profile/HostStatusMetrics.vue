@@ -174,7 +174,7 @@ const popHist = computed<number[]>(() => {
     case "cpu": return props.model.cpuHist;
     case "mem": return props.model.memHist;
     case "disk": return props.model.diskReadHist;
-    case "net": return props.model.netHist;
+    case "net": return props.model.netTxHist;
     default: return [];
   }
 });

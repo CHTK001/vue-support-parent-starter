@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ReChart from "@repo/ui/re-chart";
+import { message } from "@repo/core";
 import { catsOf, fmtRate, type PerfModel, type PerfNicRow } from "./model";
+import { copyText } from "../useRowContextMenu";
 
 const props = defineProps<{ model: PerfModel }>();
 
@@ -16,7 +18,7 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 const chartTheme = computed<"light" | "dark">(() => (isDark.value ? "dark" : "light"));
 
-const chartable = computed(() => props.model.netHist.length >= 2);
+const chartable = computed(() => props.model.netRxHist.length >= 2 || props.model.netTxHist.length >= 2);
 
 const nics = computed<Array<PerfNicRow & { up: boolean }>>(() => {
   const map = new Map<string, PerfNicRow & { up: boolean }>();
@@ -42,6 +44,14 @@ const specs = computed(() => nics.value.slice(0, 6).map(n => ({
   label: n.displayName || n.name || "适配器",
   value: [n.up ? "已连接" : "未连接", n.ipv4 || "—", n.speed || "—"].filter(Boolean).join(" · "),
 })));
+
+async function onCopyAddress(value: string | undefined, what: string): Promise<void> {
+  const text = String(value ?? "").trim();
+  if (!text) return;
+  const ok = await copyText(text);
+  if (ok) message.success(`${what}已复制`);
+  else message.warning(`${what}复制失败`);
+}
 </script>
 
 <template>
@@ -59,7 +69,7 @@ const specs = computed(() => nics.value.slice(0, 6).map(n => ({
     </div>
 
     <div class="pdn-chart">
-      <ReChart v-if="chartable" type="area" :categories="catsOf(model.netHist.length)" :series="[{ name: '接收', data: model.netHist }, { name: '发送', data: model.netHist }]" :theme="chartTheme" height="168px" :engine-selector="false" />
+      <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="168px" :engine-selector="false" />
       <p v-else class="pdn-empty">采样中，至少需要两个数据点才显示曲线</p>
     </div>
 
@@ -83,9 +93,15 @@ const specs = computed(() => nics.value.slice(0, 6).map(n => ({
           <div v-for="(n, i) in nics" :key="i" class="pdn-row" role="row">
             <span class="pdn-nic" role="cell" :title="n.displayName || n.name">{{ n.displayName || n.name }}</span>
             <span role="cell"><span class="pdn-pill" :class="n.up ? 'is-up' : 'is-down'">{{ n.up ? "已连接" : "未连接" }}</span></span>
-            <span class="pf-mono" role="cell">{{ n.ipv4 || "—" }}</span>
+            <span class="pf-mono pdn-addr" role="cell">
+              <span class="pdn-addr__text" :title="n.ipv4">{{ n.ipv4 || "—" }}</span>
+              <button v-if="n.ipv4" type="button" class="pdn-copy" :aria-label="`复制 IPv4 ${n.ipv4}`" title="复制 IPv4" @click="onCopyAddress(n.ipv4, 'IPv4 地址')"><ReIcon name="CopyDocument" :size="13" /></button>
+            </span>
             <span class="pf-mono" role="cell">{{ n.speed || "—" }}</span>
-            <span class="pf-mono pdn-mac" role="cell" :title="n.mac">{{ n.mac || "—" }}</span>
+            <span class="pf-mono pdn-addr pdn-mac" role="cell" :title="n.mac">
+              <span class="pdn-addr__text">{{ n.mac || "—" }}</span>
+              <button v-if="n.mac" type="button" class="pdn-copy" :aria-label="`复制 MAC ${n.mac}`" title="复制 MAC" @click="onCopyAddress(n.mac, 'MAC 地址')"><ReIcon name="CopyDocument" :size="13" /></button>
+            </span>
           </div>
         </div>
         <p v-else class="pdn-empty pdn-empty--inline">该主机的采集通道没有回传网卡清单</p>
@@ -126,6 +142,25 @@ const specs = computed(() => nics.value.slice(0, 6).map(n => ({
 .pdn-row--head { background: var(--bg-fill); color: var(--text-tertiary); font-size: var(--font-size-caption); font-weight: 600; }
 .pdn-row:not(.pdn-row--head):hover { background: var(--bg-hover); }
 .pdn-nic { color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdn-addr { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.pdn-addr__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdn-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px 0;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.pdn-copy:hover { background: var(--bg-hover); color: var(--text-primary); }
+.pdn-copy:active { background: var(--bg-active); color: var(--text-tertiary); }
+.pdn-copy:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .pdn-mac { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pdn-pill { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--font-size-caption); }
 .pdn-pill.is-up { color: var(--pulse-online); background: var(--sev-p3-bg); }

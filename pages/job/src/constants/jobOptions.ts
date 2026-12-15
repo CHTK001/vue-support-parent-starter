@@ -22,6 +22,17 @@ export const DISPATCH_OPTIONS: ReOption[] = [
   { label: "远程分发", value: "REMOTE", icon: "Connection" },
 ];
 
+/**
+ * 任务类型（新建弹层顶部二选一）：
+ *  - 调度任务：现有台账形态，按 cron/频率自动调度，可启停；
+ *  - 派发任务：只投递一次的命令任务，保存时登记停用行后立即触发，不进入自动调度序列。
+ * 两类都走同一套 JobOperator/治理接口，不新增后端字段——派发任务靠 scheduleType=NONE + enabled=false 区分。
+ */
+export const TASK_TYPE_OPTIONS: ReOption[] = [
+  { label: "调度任务", value: "SCHEDULED", icon: "Clock" },
+  { label: "派发任务", value: "DISPATCH", icon: "Promotion" },
+];
+
 /** 调度类型取值与后端 JobSpec 常量一致 */
 export const SCHEDULE_OPTIONS: ReOption[] = [
   { label: "CRON 表达式", value: "CRON" },

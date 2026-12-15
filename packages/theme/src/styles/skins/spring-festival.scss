@@ -178,6 +178,29 @@ html.skin-spring-festival .dark .re-tags--idea .re-tabs__tab.is-active .re-tabs_
   color: #4a2018 !important;
 }
 
+/* editor 尺寸档（small/mini）整签同步：边框同样收口，mini 实色底走季节红 */
+html.skin-spring-festival .re-tabs--small .re-tabs__tab.is-active,
+html.skin-spring-festival .re-tags--idea.re-tabs--small .re-tabs__tab.is-active {
+  background: var(--season-tile-fill) !important;
+  border-color: var(--season-accent) !important;
+  color: var(--season-accent-strong) !important;
+}
+
+html.skin-spring-festival .re-tabs--mini .re-tabs__tab.is-active,
+html.skin-spring-festival .re-tags--idea.re-tabs--mini .re-tabs__tab.is-active {
+  background: var(--season-accent) !important;
+  border-color: var(--season-accent-strong) !important;
+  color: #fff7e8 !important;
+  box-shadow: inset 0 0 0 1px var(--season-gold) !important;
+}
+
+html.skin-spring-festival .dark .re-tabs--mini .re-tabs__tab.is-active,
+html.skin-spring-festival .dark .re-tags--idea.re-tabs--mini .re-tabs__tab.is-active {
+  background: var(--season-accent) !important;
+  border-color: var(--season-gold) !important;
+  color: #fff7e8 !important;
+}
+
 /* 激活签图标与关闭钮同色（关闭钮在 tablist 外侧，靠 is-active 类驱动） */
 html.skin-spring-festival .layout-tabs-bar__item.is-active .el-icon,
 html.skin-spring-festival .layout-tabs-bar__close--abs.is-active {

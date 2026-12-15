@@ -242,7 +242,7 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
       :aria-selected="row.node.id === modelValue"
       :aria-expanded="row.hasChildren ? row.isOpen : undefined"
       :tabindex="row.node.id === modelValue ? 0 : -1"
-      :style="{ paddingLeft: `${48 + row.depth * indent}px` }"
+      :style="{ paddingLeft: `${40 + row.depth * indent}px` }"
       @click="onRowClick(row)"
       @contextmenu.prevent="emit('contextmenu', $event, row.node)"
     >

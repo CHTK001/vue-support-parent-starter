@@ -50,13 +50,18 @@ export interface PerfModel {
   diskReadKbs: number | null;
   diskWriteKbs: number | null;
   diskPercent: number | null;
+  /** 真实磁盘活动时间序列；后端没有活动时间通道时为空数组，不拿读写冒充。 */
+  diskActiveHist: number[];
   diskReadHist: number[];
   diskWriteHist: number[];
   disks: PerfDiskRow[];
 
   netRxKb: number | null;
   netTxKb: number | null;
-  netHist: number[];
+  /** 全机接收速率序列（KB/s）。 */
+  netRxHist: number[];
+  /** 全机发送速率序列（KB/s）。 */
+  netTxHist: number[];
   nics: PerfNicRow[];
 
   gpuText: string;

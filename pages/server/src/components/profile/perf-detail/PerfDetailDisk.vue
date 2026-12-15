@@ -16,13 +16,14 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect());
 const chartTheme = computed<"light" | "dark">(() => (isDark.value ? "dark" : "light"));
 
-const chartable = computed(() => props.model.diskReadHist.length >= 2 || props.model.diskWriteHist.length >= 2);
+const transferChartable = computed(() => props.model.diskReadHist.length >= 2 || props.model.diskWriteHist.length >= 2);
+const activeChartable = computed(() => props.model.diskActiveHist.length >= 2);
 
 const stats = computed(() => [
-  { title: "活动时间", value: props.model.diskPercent == null ? "—" : fmt1(clampPct(props.model.diskPercent)), unit: props.model.diskPercent == null ? undefined : "%" },
-  { title: "响应时间", value: "通道未提供" },
-  { title: "读取速度", value: fmtRate(props.model.diskReadKbs) },
-  { title: "写入速度", value: fmtRate(props.model.diskWriteKbs) },
+  { title: "活动时间", value: "通道未提供", unit: undefined as string | undefined },
+  { title: "响应时间", value: "通道未提供", unit: undefined as string | undefined },
+  { title: "读取速度", value: fmtRate(props.model.diskReadKbs), unit: undefined as string | undefined },
+  { title: "写入速度", value: fmtRate(props.model.diskWriteKbs), unit: undefined as string | undefined },
 ]);
 
 const partitions = computed(() =>
@@ -63,13 +64,14 @@ const specs = computed(() => [
       <span class="pdd-sub">写入</span>
     </div>
 
-    <!-- Argus disk_view：上图活动时间（固定 100%）+ 下图传输速率（读实线/写虚线），各 HALF_MIN=80 -->
+    <!-- Argus disk_view：上图活动时间（固定 100%）+ 下图传输速率（读实线/写虚线），各 HALF_MIN=80。
+         当前后端没有活动时间序列时上图明确显示通道未提供，不拿读取速率冒充。 -->
     <div class="pdd-chart">
-      <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '活动时间', data: model.diskReadHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
-      <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
+      <ReChart v-if="activeChartable" type="area" :categories="catsOf(model.diskActiveHist.length)" :series="[{ name: '活动时间', data: model.diskActiveHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
+      <p v-else class="pdd-empty">活动时间：通道未提供（当前采集通道只有磁盘读写速率）</p>
     </div>
     <div class="pdd-chart">
-      <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
+      <ReChart v-if="transferChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
       <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
     </div>
 

@@ -160,7 +160,8 @@ const memHist = ref<number[]>([]);
 const diskHist = ref<number[]>([]);
 const diskReadHist = ref<number[]>([]);
 const diskWriteHist = ref<number[]>([]);
-const netHist = ref<number[]>([]);
+const netRxHist = ref<number[]>([]);
+const netTxHist = ref<number[]>([]);
 const jvmHist = ref<number[]>([]);
 
 // ---------------- 格式化工具 ----------------
@@ -321,7 +322,8 @@ function applyLivePayload(payload: any): void {
   const tx = pickMetric(metrics, ["network_tx_bytes", "networkTx", "tx"]);
   if (rx != null || tx != null) {
     net.value = { rx: rx ?? net.value?.rx, tx: tx ?? net.value?.tx };
-    pushPoint(netHist, tx ?? rx ?? 0);
+    if (rx != null) pushPoint(netRxHist, rx);
+    if (tx != null) pushPoint(netTxHist, tx);
   }
 
   const jvmVal = pickMetric(metrics, ["jvm_heap_usage", "heapUsagePercent", "jvm_usage", "jvmUsage"]);
@@ -519,7 +521,10 @@ function applyFreshProfile(p: HostProfile): void {
   // 网络速率 KB/s → 转字节供 fmt 显示
   const rxKb = Number(m.networkRxKb ?? 0), txKb = Number(m.networkTxKb ?? 0);
   net.value = { rx: rxKb * 1024, tx: txKb * 1024 };
-  if (realtime) pushPoint(netHist, Math.max(txKb, rxKb) * 1024);
+  if (realtime) {
+    pushPoint(netRxHist, rxKb);
+    pushPoint(netTxHist, txKb);
+  }
 
   // 新卡片数据：uptime 与系统信息
   const h = p.host as any;
@@ -616,7 +621,10 @@ async function fetchMetrics(): Promise<void> {
     ]);
     if (ch.status === "fulfilled") cpuHist.value = (ch.value ?? []).map(r => numOr0(r.cpuUsage));
     if (mh.status === "fulfilled") memHist.value = (mh.value ?? []).map(r => numOr0(r.usagePercent));
-    if (nh.status === "fulfilled") netHist.value = (nh.value ?? []).map(r => numOr0(r.txBytes));
+    if (nh.status === "fulfilled") {
+      netTxHist.value = (nh.value ?? []).map(r => numOr0(r.txBytes) / 1024);
+      netRxHist.value = [];
+    }
     if (jh.status === "fulfilled") jvmHist.value = (jh.value ?? []).map(r => numOr0(r.heapUsagePercent));
   } catch (e) { error.value = String((e as Error)?.message ?? e); }
   finally { loading.value = false; }
@@ -635,7 +643,8 @@ function resetMetrics(): void {
   diskHist.value = [];
   diskReadHist.value = [];
   diskWriteHist.value = [];
-  netHist.value = [];
+  netRxHist.value = [];
+  netTxHist.value = [];
   jvmHist.value = [];
 }
 /**
@@ -911,6 +920,7 @@ const perfModel = computed<PerfModel>(() => ({
   diskReadKbs: diskRead.value,
   diskWriteKbs: diskWrite.value,
   diskPercent: diskHist.value.length ? diskHist.value[diskHist.value.length - 1] : null,
+  diskActiveHist: [],
   diskReadHist: diskReadHist.value,
   diskWriteHist: diskWriteHist.value,
   disks: (specDisks.value.length
@@ -925,7 +935,8 @@ const perfModel = computed<PerfModel>(() => ({
     })()) as any,
   netRxKb: net.value?.rx != null ? net.value.rx / 1024 : null,
   netTxKb: net.value?.tx != null ? net.value.tx / 1024 : null,
-  netHist: netHist.value,
+  netRxHist: netRxHist.value,
+  netTxHist: netTxHist.value,
   nics: hostNicList() as any,
   gpuText: hostOsInfo.value?.gpuModel ?? "",
   gpuPercent: hw.value.gpuPercent,
@@ -1047,7 +1058,8 @@ function resetTrendSeries(): void {
   diskHist.value = [];
   diskReadHist.value = [];
   diskWriteHist.value = [];
-  netHist.value = [];
+  netRxHist.value = [];
+  netTxHist.value = [];
   jvmHist.value = [];
 }
 
@@ -1067,7 +1079,10 @@ async function loadTrendRange(hours: number): Promise<void> {
     ]);
     if (ch.status === "fulfilled") cpuHist.value = (ch.value ?? []).map(r => numOr0(r.cpuUsage));
     if (mh.status === "fulfilled") memHist.value = (mh.value ?? []).map(r => numOr0(r.usagePercent));
-    if (nh.status === "fulfilled") netHist.value = (nh.value ?? []).map(r => numOr0(r.txBytes));
+    if (nh.status === "fulfilled") {
+      netTxHist.value = (nh.value ?? []).map(r => numOr0(r.txBytes) / 1024);
+      netRxHist.value = [];
+    }
     if (jh.status === "fulfilled") jvmHist.value = (jh.value ?? []).map(r => numOr0(r.heapUsagePercent));
     return;
   }
@@ -1947,30 +1962,8 @@ async function releaseHostMemory(): Promise<void> {
       <ProfilePerformance
         v-if="perfView === 'overview'"
         class="hd-perf"
-        :cpu-usage="cpu?.usage ?? null"
-        :cpu-cores="cpu?.cores ?? null"
-        :cpu-core-usage="hw.cpuCoreUsage"
-        :cpu-freq-mhz="hw.cpuFreqMhz"
-        :cpu-temp-c="hw.cpuTempC"
-        :cpu-power-w="hw.cpuPowerW"
-        :gpu-percent="hw.gpuPercent"
-        :gpu-temp-c="hw.gpuTempC"
-        :gpu-power-w="hw.gpuPowerW"
-        :pagefile-used-mb="hw.pagefileUsedMb"
-        :pagefile-total-mb="hw.pagefileTotalMb"
-        :mem-used-mb="mem?.usage != null ? mem.usage / 1048576 : null"
-        :mem-total-mb="mem?.total != null ? mem.total / 1048576 : null"
-        :mem-percent="mem?.usagePercent ?? null"
-        :disk-read-kbs="diskRead"
-        :disk-write-kbs="diskWrite"
-        :net-rx-kb="net?.rx != null ? net.rx / 1024 : null"
-        :net-tx-kb="net?.tx != null ? net.tx / 1024 : null"
-        :gpu-text="hostOsInfo?.gpuModel ?? ''"
-        :cpu-hist="cpuHist"
-        :mem-hist="memHist"
-        :disk-read-hist="diskReadHist"
-        :disk-write-hist="diskWriteHist"
-        :net-hist="netHist"
+        :model="perfModel"
+        :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
       />
 
       <!-- 性能详情（下钻）：左侧指标栏 + 大图 + 规格，与总览同源 -->
@@ -2070,14 +2063,14 @@ async function releaseHostMemory(): Promise<void> {
         </div>
 
         <div class="trend">
-          <div class="t-head"><span class="t-label">网络 · {{ trendHours === 0 ? "实时" : trendRangeLabel }}</span><span class="t-now mono">{{ netLast(netHist) }}</span></div>
+          <div class="t-head"><span class="t-label">网络发送 · {{ trendHours === 0 ? "实时" : trendRangeLabel }}</span><span class="t-now mono">{{ netLast(netTxHist) }}</span></div>
           <svg class="t-svg" viewBox="0 0 200 56" preserveAspectRatio="none">
             <defs><linearGradient id="tg-net" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--metric-net)" stop-opacity=".30"/><stop offset="1" stop-color="var(--metric-net)" stop-opacity="0"/></linearGradient></defs>
             <g class="t-grid"><line x1="0" y1="14" x2="200" y2="14"/><line x1="0" y1="28" x2="200" y2="28"/><line x1="0" y1="42" x2="200" y2="42"/></g>
-            <polygon class="t-area" :points="area(netHist)" fill="url(#tg-net)" />
-            <polyline class="t-line net" :points="spark(netHist)" />
+            <polygon class="t-area" :points="area(netTxHist)" fill="url(#tg-net)" />
+            <polyline class="t-line net" :points="spark(netTxHist)" />
           </svg>
-          <div class="t-foot mono"><span>MIN {{ netMin(netHist) }}</span><span>MAX {{ netMax(netHist) }}</span></div>
+          <div class="t-foot mono"><span>MIN {{ netMin(netTxHist) }}</span><span>MAX {{ netMax(netTxHist) }}</span></div>
         </div>
       </section>
 

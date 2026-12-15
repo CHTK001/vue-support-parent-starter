@@ -1165,6 +1165,13 @@ function go(path: string): void {
  * 缓动直接用 koi 的 --ease-out（与 --cc-ease 同值）。
  * ==================================== */
 
+/* 卡片纵向节奏：页头/KPI/事实卡/各面板行之间统一留白，避免卡片贴边连成一片 */
+.ov-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sched-gap);
+}
+
 /* ============ 页头 ============ */
 .ov-head {
   display: flex;

@@ -102,7 +102,7 @@ const cores = computed<Array<{ idx: number; pct: number }>>(() => {
 const cpuChartable = computed(() => m.value.cpuHist.length >= 2);
 const memChartable = computed(() => m.value.memHist.length >= 2);
 const diskChartable = computed(() => m.value.diskReadHist.length >= 2 || m.value.diskWriteHist.length >= 2);
-const netChartable = computed(() => m.value.netHist.length >= 2);
+const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.netTxHist.length >= 2);
 </script>
 
 <template>
@@ -188,7 +188,7 @@ const netChartable = computed(() => m.value.netHist.length >= 2);
         <span class="perf-head__model">全机合计</span>
       </div>
       <div class="perf-chart">
-        <ReChart v-if="netChartable" type="area" :categories="catsOf(model.netHist.length)" :series="[{ name: '合计', data: model.netHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
+        <ReChart v-if="netChartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">采样中 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">

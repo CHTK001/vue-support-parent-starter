@@ -65,6 +65,7 @@
 
 ## 4. 任务：已完成
 
+- ~~SSH 密钥生成器集成到主机管理并自动开启~~（2026-12-14，证据：`createServerHostRoutes` 含 `/generator/ssh` 叶子、monitor 宿主已无 `createGeneratorRoutes` 重复注册、完整矩阵 135/135，报告《SSH密钥生成器》）
 - ~~主机认证 SSH_AGENT：`HostFormDialog` 登录方式补 ssh-agent（提交 `ssh_agent`、编辑回填）、`hostDisplay` 后缀、`hostaccount/types` 标签/语气/分组、`HostAccountView` 选项/统计/说明条~~（2026-12-15，证据：定向 `vue-tsc` 触碰四文件零命中（背景 27 个错误均为既有 packages/theme 文件）；编码 BOM=0/NOT_UTF8=0/FFFD=0；生产级浏览器验收 16/16 + 写路径 10/10 + 清理 10/10，见 `D:\ch\验收报告\07-平台能力\主机资产SSH认证\主机资产SSH认证.md`；产品 ssh-agent 真登录仍受 Windows 命名管道限制，未实测）
 - ~~组网面板增强：主次指标、失败保留旧数据、告警定位、健康展开、时间线筛选、服务池展开、分页跳页、导出~~（2026-12-14，证据：定向 `vue-tsc` EXIT=0；后端门户测试 10/10）
 - ~~服务管理协议目录增强：MODBUS 进目录、SPI 协议标注默认端口/需后端/引擎、右侧空态引导、Modbus 参数后端回填与前后端校验~~（2026-12-14，证据：modbus-starter `install` EXIT=0、`ModbusServerTest` 5/5、`ServerManageServiceProtocolTest` 4/4、monitor `clean compile` EXIT=0、定向 `vue-tsc` 三文件零命中、编码 BOM=0/FFFD=0；浏览器逐控件验收与 8082 真链路未实测）
@@ -77,9 +78,8 @@
 - 暂无（操作日志筛选隐藏 CREATE 已完成，见 §4）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：上游源码 `Ray-lea/Argus`（`resources/theme.json`、`src-gpui/src/frontend/pages/performance.rs`/`vitals.rs`/`layout.rs`/`lists.rs`/`details.rs`/`history/*`、`crates/argus-view-logic/src/columns.rs`；GPUI Rust 无 CSS，按几何直译到 Vue koi）；已按源码直译性能页结构（`perf_head` 26px 标题+右侧型号基线、`stat` 20px 大数+12px note、`perf_stats` 双栏 gap 28/堆叠 20、`card_frame` 14/16/16+8px 圆角；栅格 auto-fill minmax(120px,1fr)、gap 20×14、图高 120/80/64）、详情左栏 248、进程右栏 348、进程列宽（名称 220/CPU 70/内存 96/磁盘 104/IO 92/GPU 70/网络 92/线程 76/句柄 86/路径 300）、历史 MIN_LANE=76→主图 228 与 ←/→ 步进；接口走自有后端、前端适配字段；当前阻塞：浏览器复测受 8082 无响应阻塞；下一步：8082 恢复后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图回写
 - 暂无（SSH_AGENT 已完成，见 §4；浏览器 16/16 + 写路径 10/10 已于 2026-12-15 补验）
-- 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
+- 服务管理页生产级验收与截图（2026-12-14 开始；2026-12-15 探针对齐：`pw-lib.mjs` 的 `S` 全量改为左栏清单版式、操作日志改为 ReTags 页签（`.sv-oplog`）、删除确认框双形态、抽屉端口内层 input、页签关闭作用域 `logTab` 内；`e2e-s7b.mjs` 的 sdb 头部钮改为 `aria-label`、页签右键改为「关闭其它页签/关闭全部页签」、概览页签改为可关口径并修正基线计数；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读，回写 §4）
 - ACME 证书逐控件生产级浏览器验收与截图（2026-12-14 开始；探针：`temp/acme-ui-check/accept.mjs`；当前阻塞：8082 间歇超时、Obscura 对 dev 页挂载不稳；下一步：8082 就绪后以构建产物复用会话逐控件真点并落图，完成后回写 §4）
-  - ~~SSH 密钥生成器集成到主机管理并自动开启~~（2026-12-14，证据：`createServerHostRoutes` 含 `/generator/ssh` 叶子、monitor 宿主已无 `createGeneratorRoutes` 重复注册、完整矩阵 135/135，报告《SSH密钥生成器》）
 
 ## 6. 任务：未完成
 
