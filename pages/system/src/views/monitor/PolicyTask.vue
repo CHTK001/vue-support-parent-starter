@@ -42,6 +42,7 @@ import PolicyRateLimitTab from "./policy/tabs/PolicyRateLimitTab.vue";
 import PolicyBlackWhiteTab from "./policy/tabs/PolicyBlackWhiteTab.vue";
 import PolicyOverviewTab from "./policy/tabs/PolicyOverviewTab.vue";
 import PolicyCenterTab from "./policy/tabs/PolicyCenterTab.vue";
+import PolicyConvergeNotice from "./policy/tabs/PolicyConvergeNotice.vue";
 import { usePolicyHit } from "./policy/composables/usePolicyHit";
 import { POLICY_HIT_KEY } from "./policy/composables/policyHitContext";
 import { TABLE_TOOLBAR, rowKeyOf } from "./policy/shared/policyTable";
@@ -244,6 +245,12 @@ async function refreshCurrentSection(): Promise<void> {
   await refreshSection(() => blackWhiteTabRef.value?.reload());
 }
 
+/** 深链到策略中心并选中指定模块（旧页签收敛说明的跳转目标） */
+function gotoCenterModule(module: string): void {
+  activeMainTab.value = "center";
+  centerTabRef.value?.selectModule?.(module);
+}
+
 async function handleMainTabChange(name: string): Promise<void> {
   const tab = name as MainTabName;
   activeMainTab.value = tab;
@@ -354,23 +361,23 @@ onMounted(() => {
           @navigate="handleMainTabChange"
         />
 
-        <!-- 热更新 -->
-        <PolicyHotReloadTab v-else-if="activeMainTab === 'hotreload'" ref="hotReloadTabRef" />
+        <!-- 热更新：可写入口已收敛到策略中心，旧页签只读深链 -->
+        <PolicyConvergeNotice v-else-if="activeMainTab === 'hotreload'" module="codec" @goto-center="gotoCenterModule" />
 
-        <!-- 限流 -->
-        <PolicyRateLimitTab v-else-if="activeMainTab === 'ratelimit'" ref="rateLimitTabRef" />
+        <!-- 限流：全局项已收敛到策略中心 system 模块，规则明细仍在本页签只读查看 -->
+        <PolicyConvergeNotice v-else-if="activeMainTab === 'ratelimit'" module="system" @goto-center="gotoCenterModule" />
 
         <!-- 访问名单 -->
         <PolicyBlackWhiteTab v-else-if="activeMainTab === 'blackwhite'" ref="blackWhiteTabRef" />
 
         <!-- 灰度配置 -->
-        <PolicyGrayTab v-else-if="activeMainTab === 'gray'" ref="grayTabRef" />
+        <PolicyConvergeNotice v-else-if="activeMainTab === 'gray'" module="gray" @goto-center="gotoCenterModule" />
 
         <!-- 消息头拦截 -->
         <PolicyHeaderTab v-else-if="activeMainTab === 'header'" ref="headerTabRef" />
 
         <!-- 接口管控 -->
-        <PolicyRouteTab v-else-if="activeMainTab === 'route'" ref="routeTabRef" />
+        <PolicyConvergeNotice v-else-if="activeMainTab === 'route'" module="cors" @goto-center="gotoCenterModule" />
 
         <!-- 统一策略中心（CORS / Codec / 防重放 / 路径穿透 / OAuth / AI 审查） -->
         <PolicyCenterTab v-else-if="activeMainTab === 'center'" ref="centerTabRef" />

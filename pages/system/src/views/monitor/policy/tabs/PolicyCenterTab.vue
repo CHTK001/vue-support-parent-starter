@@ -38,6 +38,7 @@ import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
+import PolicyReplayGraph from "./PolicyReplayGraph.vue";
 
 const { t } = useI18n();
 /** 首次加载返回前不展示空态 */
@@ -53,6 +54,27 @@ interface PolicyCenterRowView extends PolicyCenterRow {
 const rows = ref<PolicyCenterRowView[]>([]);
 /** 变更审计条目（最近在前） */
 const auditEntries = ref<PolicyCenterAuditEntry[]>([]);
+/** 回放步：0=最新，负数往更旧走（图与审计行双向定位） */
+const replayStep = ref(0);
+/** 当前回放步对应的审计时刻（无条目时为空） */
+const replayCurrentAt = computed(() => {
+  const idx = auditEntries.value.length - 1 + replayStep.value;
+  return idx >= 0 && idx < auditEntries.value.length ? auditEntries.value[idx].at : "";
+});
+
+/** 步进回放（夹在 [-(n-1), 0]） */
+function stepReplay(delta: number): void {
+  const min = -(auditEntries.value.length - 1);
+  replayStep.value = Math.min(0, Math.max(min, replayStep.value + delta));
+}
+
+/** 图上点节点 → 定位到审计行时刻并切换步 */
+function handleReplaySelect(at: string): void {
+  const idx = auditEntries.value.findIndex((e) => e.at === at);
+  if (idx >= 0) {
+    replayStep.value = idx - (auditEntries.value.length - 1);
+  }
+}
 const loading = ref(false);
 const activeModule = ref("");
 /** 当前模块表单值（键 → 编辑态值，布尔以 boolean 承载） */
@@ -267,7 +289,16 @@ function fieldHint(key: string): string {
   return t(`policy.pcenter.fields.${key}`, { default: "" }) || "";
 }
 
-defineExpose({ reload: load });
+/** 供父级深链：选中模块并灌表单（模块不存在时忽略） */
+function selectModule(name: string): void {
+  if (modules.value.some((m) => m.name === name)) {
+    activeModule.value = name;
+    syncFormFromModule();
+    lastResult.value = null;
+  }
+}
+
+defineExpose({ reload: load, selectModule });
 
 void load();
 </script>
@@ -383,6 +414,17 @@ void load();
 
     <div class="pcenter__ledger">
       <div class="pcenter__ledger-title">{{ t("policy.pcenter.auditTitle") }}</div>
+      <PolicyReplayGraph
+        v-if="auditEntries.length > 1"
+        :entries="auditEntries"
+        :step="replayStep"
+        @select="handleReplaySelect"
+      />
+      <div v-if="auditEntries.length > 1" class="pcenter__replay-bar">
+        <ReButton layout="square" icon="ArrowLeft" :tip="t('policy.pcenter.replay.prev')" :aria-label="t('policy.pcenter.replay.prev')" @click="stepReplay(-1)" />
+        <span class="pcenter__replay-pos">{{ t("policy.pcenter.replay.position", { at: replayCurrentAt }) }}</span>
+        <ReButton layout="square" icon="ArrowRight" :tip="t('policy.pcenter.replay.next')" :aria-label="t('policy.pcenter.replay.next')" @click="stepReplay(1)" />
+      </div>
       <ReTable
         :data="auditEntries"
         :columns="auditColumns"
