@@ -315,7 +315,7 @@
       :layout="multiLayout"
       :urls="multiUrls"
       :channels="multiChannels"
-      :channel-list="channelOptions.map((ch) => ({ deviceChannelNo: ch.no, deviceChannelName: ch.name })) as any"
+      :channel-list="channelListForMulti"
       :gateway="RTSP_GATEWAY"
       @update:layout="(v: number) => (multiLayout = v)"
       @channel-change="onMultiChannelChange"
@@ -573,6 +573,13 @@ const channelOptions = computed(() => {
     name: `通道 ${index + 1}`
   }))
 })
+
+const channelListForMulti = computed(() =>
+  channelOptions.value.map((ch: { no: number; name: string }) => ({
+    deviceChannelNo: ch.no,
+    deviceChannelName: ch.name
+  }))
+)
 
 const timeline = computed<TimelineItem[]>(() => {
   const device = props.device

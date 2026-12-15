@@ -15,7 +15,7 @@
  */
 import { getConfig, applyConfig, CONFIG_VERSION_CHANGE_EVENT, getRemoteSettingList, hasRemoteSettingFetched, normalizeTopKey, REMOTE_INJECTABLE_TOP_KEYS, REMOTE_INJECTABLE_PATH_PREFIXES, safeSetDotted, isDeploymentCapabilityOff } from "@repo/config";
 import { getApiHttp, getDefaultSetting, BOOT_REQUEST_TIMEOUT, type SettingItem } from "./api";
-import { applyHttpCodecSettings, markHttpCodecSyncFailed, markHttpCodecSynced, markHttpCodecSyncing } from "./httpCodecRuntime";
+import { applyHttpCodecSettings, getHttpCodecRuntime, markHttpCodecSyncFailed, markHttpCodecSynced, markHttpCodecSyncing } from "./httpCodecRuntime";
 import { log, getAccessToken } from "@repo/utils";
 
 function shouldFetchRemoteSetting(): boolean {
@@ -285,11 +285,37 @@ export function onConfigHotReload(cb: () => void): () => void {
   return () => hotReloadCallbacks.delete(cb);
 }
 
+let codecRefreshInFlight: Promise<boolean> | null = null;
+let codecVisibilityBound = false;
+const CODEC_STALE_AFTER_MS = 5 * 60 * 1000;
+
+async function refreshHttpCodecSettingOnce(): Promise<boolean> {
+  if (codecRefreshInFlight) return codecRefreshInFlight;
+  codecRefreshInFlight = refreshHttpCodecSetting().finally(() => {
+    codecRefreshInFlight = null;
+  });
+  return codecRefreshInFlight;
+}
+
 export function bindConfigHotReload(): void {
   if (hotReloadBound || typeof window === "undefined") {
     return;
   }
   hotReloadBound = true;
+
+  // 页面回到前台且 codec 同步已过期时静默复拉一次；不做轮询，也不打断正在进行的拉取。
+  if (!codecVisibilityBound) {
+    codecVisibilityBound = true;
+    const refreshIfStale = () => {
+      if (document.visibilityState !== "visible" || !isLoggedIn()) return;
+      const runtime = getHttpCodecRuntime();
+      const stale = runtime.lastSyncedAt === 0 || Date.now() - runtime.lastSyncedAt >= CODEC_STALE_AFTER_MS;
+      if (!stale || runtime.syncState === "syncing") return;
+      void refreshHttpCodecSettingOnce();
+    };
+    document.addEventListener("visibilitychange", refreshIfStale);
+    window.addEventListener("focus", refreshIfStale);
+  }
 
   window.addEventListener(CONFIG_VERSION_CHANGE_EVENT, (event) => {
     const version = (event as CustomEvent<{ version?: string }>)?.detail?.version;
