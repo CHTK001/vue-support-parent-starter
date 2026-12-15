@@ -113,6 +113,28 @@ export interface SerialStateView {
   lastError?: string | null;
 }
 
+/** 节点级运行指标快照（仅运行中且实现提供 ServerMetrics 时有值；averageQps 历史同值兼容） */
+export interface RuntimeMetricsView {
+  averageRps?: number;
+  averageQps?: number;
+  errorRate?: number;
+  successRate?: number;
+  rejectRate?: number;
+  p50Ms?: number;
+  p99Ms?: number;
+  maxMs?: number;
+  avgMs?: number;
+  activeRequests?: number;
+  peakActive?: number;
+  totalRequests?: number;
+  errorCount?: number;
+  activeConnections?: number;
+  peakConnections?: number;
+  totalConnections?: number;
+  rejectedConnections?: number;
+  uptimeMillis?: number;
+}
+
 /** 节点视图（定义 + 运行状态） */
 export interface ServerNodeView {
   id: number;
@@ -130,6 +152,7 @@ export interface ServerNodeView {
   error?: string;
   serverUrl?: string;
   serialState?: SerialStateView | null;
+  runtimeMetrics?: RuntimeMetricsView | null;
 }
 
 /** 创建/更新请求体 */

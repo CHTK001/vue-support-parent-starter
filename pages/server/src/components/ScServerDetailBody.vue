@@ -83,6 +83,21 @@ const statusText: Record<string, string> = { RUNNING: '运行中', STOPPED: '已
 /** 是否运行中（决定插件能否热操作） */
 const isLive = computed(() => props.node?.status === 'RUNNING');
 
+/** 节点运行指标（无快照时为 null，模板据此显「暂无样本」而不是 0） */
+const runtimeMetrics = computed(() => props.node?.runtimeMetrics ?? null);
+
+function fmtRateText(v: number | undefined): string {
+  return v == null ? '—' : `${(v * 100).toFixed(1)}%`;
+}
+
+function fmtMsText(v: number | undefined): string {
+  return v == null ? '—' : `${v}ms`;
+}
+
+function fmtIntText(v: number | undefined): string {
+  return v == null ? '—' : String(v);
+}
+
 /** 过滤器链 */
 const filters = computed<ServerFilterDescriptor[]>(() => props.node?.filters ?? []);
 
@@ -420,6 +435,48 @@ function openUrl(url: string): void {
               <b class="sdb-error-text" :title="node.error">{{ node.error }}</b>
             </div>
           </div>
+
+          <details class="sdb-card sdb-proto" open>
+            <summary>
+              运行指标
+              <span class="sdb-count">{{ runtimeMetrics ? '样本已就绪' : '暂无样本' }}</span>
+            </summary>
+            <div v-if="runtimeMetrics" class="sdb-spec">
+              <div class="sdb-spec-item">
+                <span>累计平均 RPS</span>
+                <b>{{ runtimeMetrics.averageRps ?? runtimeMetrics.averageQps ?? '—' }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>错误率</span>
+                <b>{{ fmtRateText(runtimeMetrics.errorRate) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>成功率</span>
+                <b>{{ fmtRateText(runtimeMetrics.successRate) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>连接拒绝率</span>
+                <b>{{ fmtRateText(runtimeMetrics.rejectRate) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>p50 / p99</span>
+                <b>{{ fmtMsText(runtimeMetrics.p50Ms) }} / {{ fmtMsText(runtimeMetrics.p99Ms) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>最大耗时</span>
+                <b>{{ fmtMsText(runtimeMetrics.maxMs) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>活跃连接 / 峰值</span>
+                <b>{{ fmtIntText(runtimeMetrics.activeConnections) }} / {{ fmtIntText(runtimeMetrics.peakConnections) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>总请求 / 错误</span>
+                <b>{{ fmtIntText(runtimeMetrics.totalRequests) }} / {{ fmtIntText(runtimeMetrics.errorCount) }}</b>
+              </div>
+            </div>
+            <div v-else class="sdb-hint">暂无样本（未运行或该实现未提供指标），启动后有请求时再看</div>
+          </details>
 
           <section class="sdb-card sdb-firewall">
             <div><strong>服务防火墙</strong><span class="sdb-hint">{{ firewallAvailable || firewallIndices.length ? (isLive ? '修改后立即生效' : '修改后随下次启动生效') : '后端未提供防火墙能力' }}</span></div>
