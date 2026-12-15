@@ -39,10 +39,12 @@
 - ~~socket 实时推送前端同源订阅~~（2026-12-15，证据：总览/服务管理经 `createSseService` 订阅 `("datalake","services")`，经 8848 代理 POST `/sse/connect` 实测 `connected`+`message` 两帧，截图 `10-总览-socket复验.png`）
 - ~~服务配置补 TCP/UDP/KCP/EIP 结构化字段~~（2026-12-15，证据：`ServiceConfigView` 网络子表单 host/port/间隔/超时/请求 + KCP 主题/客户端标识 + EIP 服务码/CIP 路径，定向 vue-tsc 本文件 0 新增错误；18196 SPI 目录已列 KCP/EIP）
 
+- ~~六页浏览器页面级真点（总览/数据历史/服务管理/服务配置/编排管理/订阅管理）~~（2026-12-15，证据：验收报告《数据湖四页面验收》§8.9 十六项断言 P1–P16 全部真点并留截图 `20b`/`21`/`22`/`23b`/`24`/`26`/`27`/`28`/`29`/`30`/`32`/`33`/`34`/`35`/`36`/`38`/`39`/`40`；总览 KPI 8 项与 `metrics` 一致、历史三口径 total 3/9/35 与后端一致、服务管理筛选入加密 URL `?keyword=enc1~…`、订阅空态与新建弹窗取消零写入）
+
 ## 5. 任务：进行中
 
 - UI/功能增强批次（2026-12-15 开始）：① 服务配置页补全局采集器绑定/解绑/重新发现（承接旧控制台独有能力）；② 编排删除时提示引用该管线的服务名；③ 保存并启动后回读运行态确认；④ 服务配置页按钮口径收敛到 square。下一步：改代码后经共享 8848 真实浏览器验收并回写证据。
-- 决策段结构化配置浏览器复验（2026-12-15 开始）：`PipelineEditor.vue` 已补 choice.criteria、score.levels 与 noul true/false 说明的结构化编辑和保存前校验，定向 vue-tsc 本文件 0 错误（仅余既有 UI 噪声）；阻塞：8082/18196 当前不可达，`temp/dl-decision-probe.mjs` 登录失败未进编辑器。下一步：双后端恢复后同命令冷启 8848 复跑决策探针，逐项截图后划完成。
+- 决策段结构化配置浏览器复验（2026-12-15 开始）：`PipelineEditor.vue` 已补 choice.criteria、score.levels 与 noul true/false 说明的结构化编辑和保存前校验，定向 vue-tsc 本文件 0 错误（仅余既有 UI 噪声）；阻塞已解除（8082 已监听、18196 正常，登录链路修复见 §7），本轮未复跑 `temp/dl-decision-probe.mjs`。下一步：共享 8848 复跑该探针，逐项截图后划完成。
 - UI/功能增强批二（2026-12-15 开始）：`DlFlowGraph` 出图骨架（`@ready` 前不留裸空框）、总览工具栏实时徽标（实时/轮询/待连接）+ 断开改「重连」、卡片脚恒显事件总数。下一步：定向 vue-tsc + 共享 8848 真浏览器点验截图后回写 §4/§7。
 - ~~UI/功能增强批二源码落地~~（2026-12-15，证据：`DlFlowGraph.vue` `@ready` 前同盒骨架（koi 令牌、reduced-motion 关动画）、`OverviewView.vue` 实时徽标＋断开「重连」替换「刷新」＋卡片脚恒显事件总数、编排表修改时间列可排序＋工具栏排序提示；定向 vue-tsc 三文件零新增错误（`sortOrders` 已删）、四文件 BOM=0/FFFD=0；浏览器真点待 8848/9222 稳定后按 §5 复跑）
 
@@ -55,4 +57,6 @@
 - 关键类/入口：`src/api/datalakeApi.ts`（唯一请求口与信封剥壳）、`src/routes/index.ts`（七条路由）、`src/views/OverviewView.vue`/`ServiceManageView.vue`（SSE 实时）、`ServiceConfigView.vue`（SPI 枚举建采集器）、`PipelineManageView.vue`（编排表+展开图）。
 - 当前有效口径：后端未启用时端点整体 404，页面必须呈现「未启用」空态而非空表冒充无数据；脚本引擎名一律小写比较（后端目录返回大写如 `GROOVY`，原样落库会解析不到）；服务保存启动失败后端回 `data.error`，前端必须检查并报错。
 - 易踩坑：隐藏路由（服务配置页/旧 console）必须保留在路由表只控菜单显隐，宿主按 `showLink` 过滤时曾把服务配置页整条删掉导致新建服务 404；ReFlowGraph 必须显式传 `node-types` 且等容器出图后再断言；SSE 长连接会占满同域连接池，验收探针需屏蔽 `/stream` 或单独处理。
-- 最近一次大任务结论：2026-12-15 socket 双通道已接（SSE `/stream` 与 socket SSE `/sse/connect` 同快照），数据源随宿主迁往 192.168.200.200 MariaDB 后历史页与总览接口回读正常；其余结论同前（历史三口径、分页、导出、订阅、编排/总览/脚本三段已闭环）。
+- 最近一次大任务结论：2026-12-15 socket 双通道已接（SSE `/stream` 与 socket SSE `/sse/connect` 同快照），数据源随宿主迁往 192.168.200.200 MariaDB 后历史页与总览接口回读正常；六页页面级真点已完成（报告 §8.9，P1–P16）。
+- 验收链路依赖（2026-12-15 实证）：数据湖页面在 8848 上依赖宿主 8082（登录/菜单/引导）——8848 只代理数据湖接口到 18196。本轮 8082 长期不监听的根因是 lib 里旧 `utils-support-spring-starter` 仍注册已删除的 `ScriptProviderSpringRegistrar`（`ClassNotFoundException: ScriptProviderResolver`），以及 `utils-support-common-starter` 缺 `Sm4Cipher` 导致登录 500；两包修复后 8082 监听、登录回 `00000`。复跑前先确认 `172.16.9.194:8082/v2/setting/default` 为 200。
+- 验收探针必读：本仓库页面的输入框在自动化里必须「先 click 聚焦再 type」，只 type 不触发 Vue v-model（表现为表单提示「用户名不能为空」、点登录无请求）；ElDatePicker 需 type 后按 Enter 落值。服务配置页的采集器类型下拉含多个同构弹层，按 `:has-text` 点选可能命中隐藏弹层，切换引擎要以卡片内 `aria-label`（如「KCP 主题」）出现为准。

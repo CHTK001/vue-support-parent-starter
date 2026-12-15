@@ -1509,14 +1509,20 @@ const hasActiveSearch = computed<boolean>(() => {
 });
 
 /**
- * 空态动作解析：显式 `emptyAction` 优先；未传时，有活动筛选则默认「清除筛选」
- * （走 `onBuiltinSearchReset` 同口径只 emit，靠页面改 params 重载）。
+ * 空态动作解析：显式 `emptyAction` 优先；未传时，有活动筛选（搜索区值或列过滤）
+ * 则默认「清除筛选」——同时清列过滤并 emit `search-reset`（页面据此改 params 重载）。
  * 加载失败态不走这里（失败分支单独渲染重试，此动作不叠加）。
  */
 const resolvedEmptyAction = computed<ReTableEmptyAction | null>(() => {
   if (props.emptyAction) return props.emptyAction;
-  if (hasActiveSearch.value && searchEnabled.value) {
-    return { label: "清除筛选", handler: () => onBuiltinSearchReset() };
+  if (hasActiveSearch.value || activeFilterCount.value > 0) {
+    return {
+      label: "清除筛选",
+      handler: () => {
+        if (activeFilterCount.value > 0) clearColumnFilters();
+        onBuiltinSearchReset();
+      },
+    };
   }
   return null;
 });
@@ -3020,21 +3026,41 @@ function applyColumnFilters(rows: Array<Record<string, unknown>>): Array<Record<
   }));
 }
 
-/** 候选值：列给了 filterOptions 用它；否则按已加载行该列去重（保序，上限 50 防爆面板） */
-function columnFilterOptions(col: ReTableColumn): Array<{ label: string; value: string | number }> {
-  if (col.filterOptions?.length) return col.filterOptions;
+/** 过滤候选值：列过滤选项带行数（本地口径；远程仅有当前页不作数，留空避免误导） */
+function columnFilterOptions(col: ReTableColumn): Array<{ label: string; value: string | number; count?: number }> {
+  const showCount = !isRemote.value;
+  const counts = new Map<string, number>();
+  if (showCount) {
+    for (const row of dataList.value ?? []) {
+      const k = String(row[col.prop] ?? "");
+      if (!k) continue;
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+  }
+  if (col.filterOptions?.length) {
+    return col.filterOptions.map((o) => ({ ...o, count: showCount ? (counts.get(String(o.value)) ?? 0) : undefined }));
+  }
   const seen = new Set<string>();
-  const out: Array<{ label: string; value: string | number }> = [];
+  const out: Array<{ label: string; value: string | number; count?: number }> = [];
   for (const row of dataList.value ?? []) {
     const v = row[col.prop];
     if (v === undefined || v === null || v === "") continue;
     const k = String(v);
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push({ label: k, value: (typeof v === "number" || typeof v === "string" ? v : k) as string | number });
+    out.push({
+      label: k,
+      value: (typeof v === "number" || typeof v === "string" ? v : k) as string | number,
+      count: showCount ? counts.get(k) : undefined,
+    });
     if (out.length >= 50) break;
   }
   return out;
+}
+
+/** 候选值展示文案：有行数时追加「(n)」 */
+function filterOptionText(opt: { label: string; count?: number }): string {
+  return typeof opt.count === "number" ? `${opt.label} (${opt.count})` : opt.label;
 }
 
 /** 切换某列过滤值（面板多选变更时调用）；远程模式回第 1 页重取 */

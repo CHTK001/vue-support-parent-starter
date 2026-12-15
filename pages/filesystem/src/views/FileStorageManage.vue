@@ -6167,6 +6167,7 @@ onUnmounted(() => {
         <div
           v-if="nav === 'all' && selectedCount > 0"
           class="fs-batchbar"
+          :class="{ 'fs-batchbar--with-insp': !inspectorCollapsed }"
           role="toolbar"
           aria-label="批量操作"
         >
@@ -10585,6 +10586,17 @@ onUnmounted(() => {
   background: var(--el-color-primary-light-9);
   box-shadow: var(--el-box-shadow-light);
   color: var(--el-color-primary);
+}
+
+/*
+ * 详情栏打开时，批量条必须让出右侧那一栏：
+ * 批量条是 .fs-main 内的 absolute 整行条（z-index:20），而详情栏（226px + 14px 左内边距）
+ * 也在 .fs-main 里、按钮同样贴底——不让位就会盖住「复制路径 / 移入回收站」等详情栏按钮
+ * （实测点不动：elementFromPoint 命中的是批量条的方形按钮）。
+ * 256px = 详情栏 226 + 左内边距 14 + 与列表的间距 16。
+ */
+.fs-batchbar--with-insp {
+  right: 256px;
 }
 
 .fs-batchbar__count {

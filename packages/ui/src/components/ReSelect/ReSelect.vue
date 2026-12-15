@@ -396,6 +396,35 @@ const sourceRef = computed<ReDataSource<ReOption[]>>(() => {
 
 const { loading: dataLoading, data: dataList, reload: dsReload } = useDataSource<ReOption[]>(sourceRef);
 
+/* ========== 远程选项 id → label 的会话内记忆 ==========
+   远程模式下换关键词后 dataList 会被整体替换，之前选过的 id 就不在新列表里了；
+   只靠「查当前列表」会让「最近」区把 id 原文当名称显示。这里记住本会话见过的
+   id→label，历史项优先用真实名称，只有从未见过时才回落 id。带上限，避免长跑无限增长。 */
+
+/** 记忆上限：远程下拉常见几百项，超出按「最久未见」淘汰 */
+const REMOTE_LABEL_MEMO_MAX = 500;
+
+/** id（字符串化，兼容 number value）→ label */
+const optionLabelMemo = new Map<string, string>();
+
+watch(dataList, (list) => {
+  if (!isRemote.value || !Array.isArray(list)) return;
+  for (const opt of list) {
+    const value = opt?.value;
+    const label = opt?.label;
+    if (value === undefined || value === null || label === undefined || label === null) continue;
+    const key = String(value);
+    // 先删再插：让它落到 Map 末尾，淘汰时先丢最久未见的
+    optionLabelMemo.delete(key);
+    optionLabelMemo.set(key, String(label));
+  }
+  while (optionLabelMemo.size > REMOTE_LABEL_MEMO_MAX) {
+    const oldest = optionLabelMemo.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    optionLabelMemo.delete(oldest);
+  }
+}, { immediate: true });
+
 /**
  * 实际渲染给下拉的选项。
  *
@@ -570,12 +599,23 @@ const historyOptions = computed<ReOption[]>(() => {
  * 不再「选过的远程项重开下拉看不到」。
  * 静态模式保持过滤（下线数据不摆回来）；远程模式才兜底。
  */
+/**
+ * 远程历史 id 的显示名称：优先取本会话见过的真实 label，
+ * allow-create 建的补录项本身就是文本，最后才回落 id 原文（不伪造名称）。
+ */
+function remoteHistoryLabelOf(id: string | number): string {
+  const memo = optionLabelMemo.get(String(id));
+  if (memo) return memo;
+  if (typeof id === "string" && createdValues.value.includes(id)) return id;
+  return String(id);
+}
+
 const historyFallbackOptions = computed<ReOption[]>(() => {
   if (!props.history || !historyKeyResolved.value || !isRemote.value) return [];
   const known = new Set(historyOptions.value.map((o) => o.value));
   return historyItems.value
     .filter((id) => !known.has(id))
-    .map((id) => ({ label: String(id), value: id }));
+    .map((id) => ({ label: remoteHistoryLabelOf(id), value: id }));
 });
 
 /** 历史区实际渲染项（已加载命中项 + 远程兜底项） */
