@@ -31,7 +31,7 @@
 | ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
 | ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id）、`layouts/CardDropdown.vue`；真点验收 31/31，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
-| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受）；同报告 C01–C05 |
+| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8 |
 | ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标、点击摇头）；同报告 D01–D04 |
 
 ## 3. SPI 支持矩阵
@@ -60,6 +60,7 @@
 - ~~抽屉四向缩放与上下限验收（h24）：ltr 东/ttb 南/btt 北三向贴边不动 + minSize/maxSize 钳制到界外停界上~~（2026-12-14，证据：浏览器 h24 8/8，全套 149/149；报告同上）
 - ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
 - ~~ReSelect/ReInput/ReRadio 历史与锁定改造（最近存 id、card #430、create #473、ReInput 历史+ghost、ReRadio locked #410）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
+- ~~ReInput 快捷提示收进输入框右侧（历史条由 body Teleport 整宽浮层改为 wrapper 内 absolute 右对齐紧凑条，el/modern 两布局统一）~~（2026-12-15，证据：框内复验探针 G01–G08 8/8；截图 `01-01-el-inside-right.png`/`02-02-modern-inside-right.png` 同目录）
 
 ## 5. 任务：进行中
 

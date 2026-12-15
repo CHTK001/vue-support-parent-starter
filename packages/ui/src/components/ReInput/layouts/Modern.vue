@@ -15,6 +15,9 @@ defineOptions({ name: "ReInputModern", inheritAttrs: false });
 
 const emit = defineEmits<{
   (e: "clear"): void;
+  (e: "pick-history", text: string): void;
+  (e: "remove-history", text: string): void;
+  (e: "history-hover", index: number): void;
 }>();
 
 const model = defineModel<string | number | null | undefined>({ default: "" });
@@ -105,6 +108,12 @@ const props = withDefaults(
     ghostSuffix?: string;
     /** ghost 是否可见（启用且有后缀时为 true） */
     ghostVisible?: boolean;
+    /** 历史候选（框内右侧快捷条内容，由 ReInput 按当前输入过滤后传入） */
+    historyCandidates?: string[];
+    /** 历史快捷条是否可见（聚焦中且有候选时为 true） */
+    historyVisible?: boolean;
+    /** 快捷条键盘 act 下标（与父层同步，保证 ↑↓/Enter 同一状态源） */
+    historyAct?: number;
   }>(),
   {
     type: "text",
@@ -129,6 +138,9 @@ const props = withDefaults(
     multiline: false,
     ghostSuffix: "",
     ghostVisible: false,
+    historyCandidates: () => [],
+    historyVisible: false,
+    historyAct: -1,
   },
 );
 
@@ -347,6 +359,44 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
 
       <slot name="append" />
     </div>
+
+    <!-- 历史快捷条：框内右侧（absolute 贴 wrapper 右端），与 el 布局同口径，不再 Teleport 外部浮层 -->
+    <div
+      v-if="historyVisible && historyCandidates.length"
+      class="rm-input-history"
+      role="listbox"
+      aria-label="历史输入"
+      @mousedown.prevent
+    >
+      <div
+        v-for="(item, idx) in historyCandidates"
+        :key="item + idx"
+        role="option"
+        :aria-selected="idx === historyAct"
+        class="rm-input-history__item"
+        :class="{ 'is-act': idx === historyAct }"
+        @mouseenter="emit('history-hover', idx)"
+        @click.stop="emit('pick-history', item)"
+      >
+        <span class="rm-input-history__text">{{ item }}</span>
+        <span
+          v-if="idx === historyAct"
+          class="rm-input-history__enter"
+          aria-hidden="true"
+          title="回填"
+        >↵</span>
+        <button
+          type="button"
+          class="rm-input-history__remove"
+          :aria-label="`移除历史：${item}`"
+          :title="`移除：${item}`"
+          @mousedown.prevent
+          @click.stop="emit('remove-history', item)"
+        >
+          ×
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- 专注编辑弹层：挂在 body 上，不受表格单元格裁剪与层级影响 -->
@@ -380,6 +430,7 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
 /* 全站输入统一口径（禁止页面再私自改边框粗细 / placeholder 字重）。 */
 .rm-input-wrap {
   /* 本实例的输入统一走 el 布局（DEFAULT_LAYOUT）；Modern 布局保留同一条边框口径，二者同令牌同权重。 */
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -590,6 +641,81 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
   font-size: var(--rm-font-sm, 12px);
   color: var(--rm-text-secondary);
   white-space: nowrap;
+}
+
+/* 历史快捷条（框内右侧）：absolute 贴 wrapper 右端，与 el 布局同口径 */
+.rm-input-history {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  z-index: 30;
+  width: min(320px, calc(100% - 12px));
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--rm-border);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--rm-bg-overlay);
+  box-shadow: var(--rm-shadow-lg);
+  box-sizing: border-box;
+}
+.rm-input-history__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: var(--el-radius-sm, 6px);
+  cursor: pointer;
+  color: var(--rm-text);
+}
+.rm-input-history__item:hover,
+.rm-input-history__item.is-act {
+  background: var(--rm-bg-hover);
+}
+.rm-input-history__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.rm-input-history__enter {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid var(--rm-border);
+  background: var(--rm-bg);
+  color: var(--rm-text-secondary);
+  font-size: 11px;
+}
+.rm-input-history__remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--rm-text-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+.rm-input-history__item:hover .rm-input-history__remove,
+.rm-input-history__item.is-act .rm-input-history__remove {
+  opacity: 1;
+}
+.rm-input-history__remove:hover {
+  background: var(--rm-bg-hover);
+  color: var(--rm-text);
 }
 
 /* ---------- 专注编辑弹层 ---------- */

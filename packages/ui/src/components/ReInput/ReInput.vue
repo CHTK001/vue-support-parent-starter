@@ -17,7 +17,7 @@
  * 早期两层都 `inheritAttrs: true` 又显式 v-bind，会让 `@keyup.enter` 这类原生
  * 监听随冒泡触发两次（一次回车两个请求），此处一并收口。
  */
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, useAttrs, watch, type Component } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
 import { loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
@@ -438,7 +438,9 @@ function showHistoryPanel(): void {
   readHistory();
   historyAct.value = historyCandidates.value.length ? 0 : -1;
   historyOpen.value = true;
-  void nextTick(measurePanel);
+  void nextTick(() => {
+    if (props.layout === "el") measurePanel();
+  });
 }
 
 function hideHistoryPanel(): void {
@@ -541,15 +543,12 @@ function onHistoryBlur(): void {
   setTimeout(() => hideHistoryPanel(), 120);
 }
 
-/* 浮层定位：fixed 按输入框 rect 算（与 ghost 层同口径，不被祖先 overflow 裁剪） */
-const historyPanelStyle = ref<Record<string, string>>({});
+/* 历史快捷条与 ghost 都在输入框内部定位（absolute 相对 wrapper），不再 Teleport 到 body 做 fixed 测量：
+   快捷条贴输入框右侧内边距，ghost 贴文本区。仅在 modern 布局的浮层打开时需要跟随滚动关闭（见 watch）。 */
 const ghostStyle = ref<Record<string, string>>({});
 
-/** 真实输入框元素（el 取内层 input，modern 经实例 ref 的 inputEl） */
+/** 真实输入框元素（el 取内层 input；modern 不用本函数，内部区由子组件自定位） */
 function nativeInputEl(): HTMLInputElement | null {
-  if (props.layout === "modern") {
-    return (modernRef.value as unknown as { inputEl?: HTMLInputElement | null } | null)?.inputEl ?? null;
-  }
   const root = (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
   return (root?.querySelector("input.el-input__inner") as HTMLInputElement | null) ?? null;
 }
@@ -558,13 +557,6 @@ function measurePanel(): void {
   const el = nativeInputEl();
   if (!el || typeof window === "undefined") return;
   const r = el.getBoundingClientRect();
-  const width = Math.max(r.width, 180);
-  historyPanelStyle.value = {
-    left: `${r.left}px`,
-    top: `${r.bottom + 6}px`,
-    width: `${width}px`,
-    maxWidth: "calc(100vw - 16px)",
-  };
   // ghost 层贴回输入框文本区：左偏 = 输入框左内边距 + 已输入文本宽（用 canvas 近似量宽）
   ghostStyle.value = {
     left: `${r.left}px`,
@@ -589,24 +581,12 @@ function buildGhostOffset(el: HTMLInputElement): number {
   return padLeft + ctx.measureText(currentText.value).width - el.scrollLeft;
 }
 
-function onWindowResizeOrScroll(): void {
-  if (historyPanelVisible.value || ghostSuffix.value) measurePanel();
-}
-
 if (typeof window !== "undefined") {
   watch([historyPanelVisible, ghostSuffix], (v) => {
-    if (v[0] || v[1]) measurePanel();
+    if (v[1]) measurePanel();
+    void v[0];
   });
-  window.addEventListener("resize", onWindowResizeOrScroll);
-  window.addEventListener("scroll", onWindowResizeOrScroll, true);
 }
-
-onBeforeUnmount(() => {
-  if (typeof window !== "undefined") {
-    window.removeEventListener("resize", onWindowResizeOrScroll);
-    window.removeEventListener("scroll", onWindowResizeOrScroll, true);
-  }
-});
 /**
  * el 布局透传属性：剥离 onBlur。
  *
@@ -690,6 +670,12 @@ function onElBlur(e: FocusEvent): void {
       :model-value="model"
       :ghost-suffix="ghostSuffix"
       :ghost-visible="historyEnabled && Boolean(ghostSuffix)"
+      :history-candidates="historyCandidates"
+      :history-visible="historyPanelVisible"
+      :history-act="historyAct"
+      @pick-history="pickHistoryItem"
+      @remove-history="removeHistoryItem"
+      @history-hover="(idx: number) => { historyAct = idx; }"
       @update:model-value="onInput"
       @change="onChangeNative"
       @paste="onPaste"
@@ -760,9 +746,12 @@ function onElBlur(e: FocusEvent): void {
       </template>
     </ModernLayout>
 
-    <!-- 默认 el-input 布局 -->
+    <!-- 默认 el-input 布局：相对定位包裹层承载框内历史快捷条（absolute 右对齐），不再 Teleport 到 body -->
+    <span
+      v-if="layout !== 'modern'"
+      class="re-input__history-anchor"
+    >
     <ElInput
-      v-else
       ref="elInputRef"
       :model-value="formatter ? formatter(model as never) : (model as never)"
       v-bind="elInputAttrs"
@@ -848,6 +837,46 @@ function onElBlur(e: FocusEvent): void {
       </template>
     </ElInput>
 
+    <!-- 历史快捷条（框内右侧）：absolute 贴 wrapper 右内边距，窄条只列候选文本，不再是整宽外部浮层 -->
+    <div
+      v-if="historyPanelVisible"
+      class="re-input-history"
+      role="listbox"
+      aria-label="历史输入"
+      @mousedown.prevent
+    >
+      <div
+        v-for="(item, idx) in historyCandidates"
+        :key="item + idx"
+        role="option"
+        :aria-selected="idx === historyAct"
+        class="re-input-history__item"
+        :class="{ 'is-act': idx === historyAct }"
+        @mouseenter="historyAct = idx"
+        @click.stop="pickHistoryItem(item)"
+      >
+        <span class="re-input-history__text">{{ item }}</span>
+        <span
+          v-if="idx === historyAct"
+          class="re-input-history__enter"
+          aria-hidden="true"
+          title="回填"
+        >↵</span>
+        <button
+          type="button"
+          class="re-input-history__remove"
+          :aria-label="`移除历史：${item}`"
+          :title="`移除：${item}`"
+          @mousedown.prevent
+          @click.stop="removeHistoryItem(item)"
+        >
+          ×
+        </button>
+      </div>
+      <div v-if="!historyCandidates.length" class="re-input-history__empty">暂无历史</div>
+    </div>
+    </span>
+
     <!-- ghost 自动补全层（el 布局）：fixed 叠在真实 input 之上，只显后缀文本，不改边框/placeholder -->
     <Teleport to="body">
       <div
@@ -857,48 +886,6 @@ function onElBlur(e: FocusEvent): void {
         aria-hidden="true"
       >
         <span class="re-input-ghost__typed" :style="{ visibility: 'hidden' }">{{ currentText }}</span><span class="re-input-ghost__suffix">{{ ghostSuffix }}</span>
-      </div>
-    </Teleport>
-
-    <!-- 历史浮层（el/modern 共用）：fixed 跟随输入框 rect，不被祖先 overflow 裁剪 -->
-    <Teleport to="body">
-      <div
-        v-if="historyPanelVisible"
-        class="re-input-history"
-        :style="historyPanelStyle"
-        role="listbox"
-        aria-label="历史输入"
-        @mousedown.prevent
-      >
-        <div
-          v-for="(item, idx) in historyCandidates"
-          :key="item + idx"
-          role="option"
-          :aria-selected="idx === historyAct"
-          class="re-input-history__item"
-          :class="{ 'is-act': idx === historyAct }"
-          @mouseenter="historyAct = idx"
-          @click.stop="pickHistoryItem(item)"
-        >
-          <span class="re-input-history__text">{{ item }}</span>
-          <span
-            v-if="idx === historyAct"
-            class="re-input-history__enter"
-            aria-hidden="true"
-            title="回填"
-          >↵</span>
-          <button
-            type="button"
-            class="re-input-history__remove"
-            :aria-label="`移除历史：${item}`"
-            :title="`移除：${item}`"
-            @mousedown.prevent
-            @click.stop="removeHistoryItem(item)"
-          >
-            ×
-          </button>
-        </div>
-        <div v-if="!historyCandidates.length" class="re-input-history__empty">暂无历史</div>
       </div>
     </Teleport>
 
@@ -1187,10 +1174,18 @@ function onElBlur(e: FocusEvent): void {
   visibility: hidden;
 }
 
-/* ===== 历史浮层（fixed 跟随输入框，Teleport 到 body） ===== */
+/* 历史快捷条：框内右侧（absolute 相对 wrapper 右端），只列紧凑候选行，不再是整宽外部浮层 */
+.re-input__history-anchor {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
 .re-input-history {
-  position: fixed;
-  z-index: 3002;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 6px;
+  z-index: 30;
+  width: min(320px, calc(100% - 12px));
   max-height: 240px;
   overflow-y: auto;
   padding: 6px;
