@@ -1513,8 +1513,11 @@ export interface ServerInfo {
 export interface RestfulTrendPoint {
   /** Unix 秒 */
   second?: number;
-  /** 本秒内请求数（即 QPS） */
+  /** 本秒内请求数（即窗口 RPS） */
   count?: number;
+  /** 本秒 RPS（现行口径；老后端给 qps 时前端回落） */
+  rps?: number;
+  /** 历史 QPS，与 rps 同值（兼容老响应） */
   qps?: number;
   success?: number;
   fail?: number;
@@ -1550,6 +1553,9 @@ export interface RestfulStatsSummary {
   windowSuccess?: number;
   windowFail?: number;
   windowAvgMs?: number;
+  /** 窗口 RPS（现行口径；老后端只给 windowQps，前端双读兼容） */
+  windowRps?: number;
+  /** 历史窗口 QPS，与 windowRps 同值（兼容老响应） */
   windowQps?: number;
 }
 

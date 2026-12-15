@@ -290,23 +290,25 @@ const displayNetIfcs = computed<NetworkInterfaceInfo[]>(() => {
 });
 
 /* ============ RESTful 实时统计（方案 A） ============ */
-type RestfulMode = "count" | "qps" | "top" | "ip";
+type RestfulMode = "count" | "rps" | "top" | "ip";
 const restfulMode = ref<RestfulMode>("count");
 const restfulModeOptions: ReButtonGroupOption[] = [
   { value: "count", label: "常规请求" },
-  { value: "qps", label: "QPS" },
+  { value: "rps", label: "窗口 RPS" },
   { value: "top", label: "Top" },
   { value: "ip", label: "IP" },
 ];
 function setRestfulMode(mode: string): void {
-  if (mode === "count" || mode === "qps" || mode === "top" || mode === "ip") {
-    restfulMode.value = mode;
+  // 历史模式值 "qps" 与现行 "rps" 同义，老书签/持久化布局回落到 rps 不丢状态
+  const normalized = mode === "qps" ? "rps" : mode;
+  if (normalized === "count" || normalized === "rps" || normalized === "top" || normalized === "ip") {
+    restfulMode.value = normalized;
   }
 }
 const restfulStats = ref<RestfulApiStats>({});
 const restfulTrendLabels = ref<string[]>([]);
 const restfulCountTrend = ref<number[]>([]);
-const restfulQpsTrend = ref<number[]>([]);
+const restfulRpsTrend = ref<number[]>([]);
 /** 窗口内 Top IP 的每秒请求曲线 */
 const restfulIpTrendRegions = ref<{ ip: string; data: number[] }[]>([]);
 const restfulTopUrls = computed<RestfulTopUrl[]>(() => restfulStats.value.topUrls ?? []);
@@ -317,10 +319,17 @@ const restfulHasData = computed(() => {
   if (restfulMode.value === "ip") return restfulIpTrendRegions.value.length > 0;
   return restfulCountTrend.value.length > 0;
 });
-const restfulQpsNow = computed(() => {
-  const a = restfulQpsTrend.value;
-  return a.length ? a[a.length - 1] : (restfulSummary.value.windowQps ?? 0);
+const restfulRpsNow = computed(() => {
+  const a = restfulRpsTrend.value;
+  return a.length ? a[a.length - 1] : (restfulSummary.value.windowRps ?? restfulSummary.value.windowQps ?? 0);
 });
+/** Top 接口失败率（已有 success/fail 字段前端派生；分母 0 时不显） */
+function failRateText(u: RestfulTopUrl): string {
+  const ok = u.success ?? 0;
+  const bad = u.fail ?? 0;
+  const total = ok + bad;
+  return total > 0 ? `${((bad / total) * 100).toFixed(1)}%` : "—";
+}
 
 function applyRestfulStats(d?: RestfulApiStats) {
   if (!d) return;
@@ -328,16 +337,16 @@ function applyRestfulStats(d?: RestfulApiStats) {
   const trend = d.trend ?? [];
   const labels: string[] = [];
   const counts: number[] = [];
-  const qps: number[] = [];
+  const rps: number[] = [];
   for (const p of trend) {
     const sec = p.second ?? 0;
     labels.push(new Date(sec * 1000).toLocaleTimeString("zh-CN", { hour12: false }));
     counts.push(p.count ?? 0);
-    qps.push(Math.round((p.qps ?? p.count ?? 0) * 10) / 10);
+    rps.push(Math.round((p.rps ?? p.qps ?? p.count ?? 0) * 10) / 10);
   }
   restfulTrendLabels.value = labels;
   restfulCountTrend.value = counts;
-  restfulQpsTrend.value = qps;
+  restfulRpsTrend.value = rps;
 
   // IP 趋势：窗口中累计请求数前 5 的来源 IP，各自一条曲线
   const totals = new Map<string, number>();
@@ -604,7 +613,7 @@ function dualTrendOpt(primary: number[], secondary: number[], c1: string, c2: st
   } as Opt;
 }
 
-/** RESTful：请求数 / QPS / Top 接口排行（按 restfulMode 切换） */
+/** RESTful：请求数 / 窗口 RPS / Top 接口排行（按 restfulMode 切换） */
 function restfulTrendChartOpt(): Opt {
   if (restfulMode.value === "top") {
     const top = restfulTopUrls.value.slice(0, 8).slice().reverse();
@@ -672,12 +681,12 @@ function restfulTrendChartOpt(): Opt {
   }
   const labels = restfulTrendLabels.value;
   const counts = restfulCountTrend.value;
-  const qps = restfulQpsTrend.value;
-  const isQps = restfulMode.value === "qps";
-  const data = isQps ? qps : counts;
-  const name = isQps ? "QPS" : "请求数";
-  const color = isQps ? colors.warning : colors.primary;
-  const maxVal = Math.max(isQps ? 2 : 10, ...data) * 1.2;
+  const rps = restfulRpsTrend.value;
+  const isRps = restfulMode.value === "rps";
+  const data = isRps ? rps : counts;
+  const name = isRps ? "窗口 RPS" : "请求数";
+  const color = isRps ? colors.warning : colors.primary;
+  const maxVal = Math.max(isRps ? 2 : 10, ...data) * 1.2;
   return {
     grid: { left: 8, right: 16, top: 16, bottom: 8, containLabel: true },
     legend: { data: [name], top: 0, right: 0, textStyle: { color: colors.textSecondary, fontSize: 11 }, itemWidth: 12, itemHeight: 6 },
@@ -689,18 +698,18 @@ function restfulTrendChartOpt(): Opt {
     yAxis: {
       type: "value", min: 0, max: maxVal,
       splitLine: { lineStyle: { color: colors.borderLight, type: "dashed" } },
-      axisLabel: { color: colors.textSecondary, fontSize: 10, formatter: isQps ? (v: number) => v.toFixed(1) : undefined },
+      axisLabel: { color: colors.textSecondary, fontSize: 10, formatter: isRps ? (v: number) => v.toFixed(1) : undefined },
     },
     tooltip: {
       trigger: "axis",
       formatter: (p: unknown) => {
         const arr = Array.isArray(p) ? p : [p];
         const i = arr[0]?.dataIndex ?? 0;
-        if (isQps) return `${labels[i] || ""}<br/>QPS: <b>${qps[i] ?? 0}</b>`;
-        return `${labels[i] || ""}<br/>请求数: <b>${counts[i] ?? 0}</b><br/>QPS: <b>${qps[i] ?? 0}</b>`;
+        if (isRps) return `${labels[i] || ""}<br/>窗口 RPS: <b>${rps[i] ?? 0}</b>`;
+        return `${labels[i] || ""}<br/>请求数: <b>${counts[i] ?? 0}</b><br/>窗口 RPS: <b>${rps[i] ?? 0}</b>`;
       },
     },
-    series: isQps
+    series: isRps
       ? [{
           name, type: "line", data, smooth: true, symbol: "none",
           lineStyle: { width: 2.5, color },
@@ -970,8 +979,8 @@ function coreRowOpt(index: number): Opt {
                 <b>{{ restfulSummary.windowCount ?? 0 }}</b>
               </div>
               <div class="srv-restful-kpi">
-                <span>QPS</span>
-                <b>{{ restfulQpsNow }}</b>
+                <span>窗口 RPS</span>
+                <b>{{ restfulRpsNow }}</b>
               </div>
               <div class="srv-restful-kpi">
                 <span>成功 / 失败</span>
@@ -999,6 +1008,7 @@ function coreRowOpt(index: number): Opt {
                     <span class="srv-restful-top__m" :class="`is-${(u.method || 'GET').toLowerCase()}`">{{ u.method }}</span>
                     <code class="srv-restful-top__u" :title="u.url">{{ u.url }}</code>
                     <b class="srv-restful-top__c">{{ u.count }}</b>
+                    <small class="srv-restful-top__ms" :title="`失败 ${u.fail ?? 0} / 成功 ${u.success ?? 0}`">失败 {{ failRateText(u) }}</small>
                     <small class="srv-restful-top__ms"><ReTime :value="costMs(u.avgMs)" format="duration" placeholder="—" /></small>
                     <el-tooltip
                       v-if="u.ips?.length"
@@ -1178,7 +1188,7 @@ function coreRowOpt(index: number): Opt {
           </div>
           <ReEChart :option="(mainChartOpt as never)" height="calc(100% - 36px)" class="srv-card__chart" />
           <div class="srv-trend-card__foot">
-            <span v-if="trendTab === 'restful'">窗口请求 {{ restfulSummary.windowCount ?? 0 }} · QPS {{ restfulQpsNow }} · 平均 {{ restfulSummary.windowAvgMs ?? 0 }}ms</span>
+            <span v-if="trendTab === 'restful'">窗口请求 {{ restfulSummary.windowCount ?? 0 }} · 窗口 RPS {{ restfulRpsNow }} · 平均 {{ restfulSummary.windowAvgMs ?? 0 }}ms</span>
             <span v-else-if="trendTab === 'heap'">已用 {{ memCells(info.jvmMemory).used }} / 最大 {{ memCells(info.jvmMemory).max || memCells(info.jvmMemory).total }}</span>
             <span v-else-if="trendTab === 'cpu'">CPU {{ cpuPct }}% · 负载 {{ loadAvg.toFixed(2) }}</span>
             <span v-else-if="trendTab === 'sysmem'">系统内存 {{ sysMemPct }}% · {{ formatBytes(info.systemMemory?.used) }} / {{ formatBytes(info.systemMemory?.total) }}</span>

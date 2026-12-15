@@ -1789,7 +1789,7 @@ export function getServerInfo() {
     .then<ApiResult<ServerInfo>>((r) => r.data);
 }
 
-/** RESTful 实时统计（常规请求趋势 + QPS）——轮询专用，关进度条/静默失败 */
+/** RESTful 实时统计（常规请求趋势 + 窗口 RPS；老响应 windowQps 前端双读兼容）——轮询专用，关进度条/静默失败 */
 export function getRestfulApiStats() {
   return http()
     .get("/v2/server/api/stats")

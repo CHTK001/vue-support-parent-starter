@@ -26,6 +26,8 @@
 
 ## 4. 任务：已完成
 
+- ~~ServerMonitor RESTful 口径切换 RPS~~（2026-12-15，证据：`ServerMonitor.vue` 模式值 `qps`→`rps`（旧值归一化兼容）、变量 `restfulRpsTrend/restfulRpsNow`、文案「窗口 RPS」；`types.ts` 新增 `windowRps/rps` 与历史 `windowQps/qps` 双读；Top 接口增失败率派生（success/fail 已有字段）；定向 `vue-tsc` 基线对照 11=11 零新增（背景均为 ReInput/ReTable/ReButtonGroup 既有错误）；四文件 BOM=0/U+FFFD=0；浏览器逐控件验收受 8848 代理 502 未实测）
+
 - ~~在线用户统计与表格生产级浏览器验收~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md`，三段 43/43——chart 14/14（柱 7 根、峰值 50 次、指标切换与 hover/click）、table 14/14（展开搜索→无命中归 0→重置恢复→刷新）、batch 15/15（真实勾选→确认框→取消零 kick、单行确认框→取消零 kick）；同目录 13 张断言截图 + `results-*.json`）
 - ~~顶栏头像「复制个人信息」真实链路验收~~（2026-12-14，证据：同报告 avatar-copy 段 8/8（真实登录→下拉→真实点击→真实剪贴板读回且无令牌/内部标识泄漏→键盘聚焦环 `solid/2px`→应用主题链切暗色），`20/21/22-*.png` + `results-avatar-copy.json`（落盘脱敏）；同轮发现并修复 system 壳工具栏未声明 `user` 条目致头像不渲染，见应用壳 `docs/MODULE.md` §4）
 - ~~`RoleManage`/`MessageManage` 的 `el-button-group` 收敛~~（2026-12-14，证据：`rg "<el-button"` 在 `pages/system/src` 归零（`el-button-group` 已删）；`vue-tsc` 触及文件 0 新增错误）
