@@ -205,8 +205,8 @@
               </div>
             </div>
 
-            <!-- 主题颜色选择器 -->
-            <div class="config-section">
+            <!-- 主题颜色选择器：仅默认皮肤可调；春节皮肤下品牌色由皮肤令牌接管，本段隐藏（联动） -->
+            <div v-if="themeSkin === 'default'" class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Connection /></el-icon>
                 <span class="section-title">{{ t("themeConfig.sections.themeColor") }}</span>
@@ -264,8 +264,8 @@
               </div>
             </div>
 
-            <!-- 颜色状态：消息提示四种状态色（点击触发对应 el-message 演示） -->
-            <div class="config-section">
+            <!-- 颜色状态：消息提示四种状态色（点击触发对应 el-message 演示）；同主题色联动，仅默认皮肤显示 -->
+            <div v-if="themeSkin === 'default'" class="config-section">
               <div class="section-header">
                 <el-icon :size="18" class="section-icon"><Bell /></el-icon>
                 <span class="section-title">{{ t("themeConfig.sections.colorStatus") }}</span>

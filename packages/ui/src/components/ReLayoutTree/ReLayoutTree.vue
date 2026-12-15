@@ -252,20 +252,20 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
           :key="level"
           class="re-layout-tree__guide"
           aria-hidden="true"
-          :style="{ left: `${14 + (level - 1) * indent + 4}px` }"
+          :style="{ left: `${6 + (level - 1) * indent + 4}px` }"
         />
       </template>
       <span
         class="re-layout-tree__chevron"
         :class="{ 'is-open': row.isOpen, 'is-empty': !row.hasChildren }"
-        :style="{ left: `${14 + row.depth * indent + 4}px` }"
+        :style="{ left: `${6 + row.depth * indent + 4}px` }"
         aria-hidden="true"
       >
         <ReIcon v-if="row.hasChildren" :name="row.isOpen ? 'ArrowDown' : 'ArrowRight'" :size="10" />
       </span>
       <span
         class="re-layout-tree__icon-wrap"
-        :style="{ left: `${14 + row.depth * indent + 14}px` }"
+        :style="{ left: `${6 + row.depth * indent + 14}px` }"
       >
         <ReIcon
           :name="iconOf(row.node, row.isOpen)"

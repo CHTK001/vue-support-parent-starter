@@ -79,7 +79,7 @@
 - 暂无（SSH_AGENT 已完成，见 §4；浏览器 16/16 + 写路径 10/10 已于 2026-12-15 补验）
 - 服务管理页生产级验收与截图（2026-12-14 开始；阻塞：共享 8848 冷编译/通道抖动，8082 时常超时；下一步：焐热挂载后串行跑 d0~d3 并逐项截图回读）
 - ACME 证书逐控件生产级浏览器验收与截图（2026-12-14 开始；探针：`temp/acme-ui-check/accept.mjs`；当前阻塞：8082 间歇超时、Obscura 对 dev 页挂载不稳；下一步：8082 就绪后以构建产物复用会话逐控件真点并落图，完成后回写 §4）
-- ~~SSH 密钥生成器集成到主机管理并自动开启~~（2026-12-14，证据：`createServerHostRoutes` 含 `/generator/ssh` 叶子、monitor 宿主已无 `createGeneratorRoutes` 重复注册、完整矩阵 135/135，报告《SSH密钥生成器》）
+  - ~~SSH 密钥生成器集成到主机管理并自动开启~~（2026-12-14，证据：`createServerHostRoutes` 含 `/generator/ssh` 叶子、monitor 宿主已无 `createGeneratorRoutes` 重复注册、完整矩阵 135/135，报告《SSH密钥生成器》）
 
 ## 6. 任务：未完成
 
