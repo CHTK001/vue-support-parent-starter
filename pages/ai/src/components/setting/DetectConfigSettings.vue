@@ -1,9 +1,18 @@
 <template>
   <div class="flex-1 overflow-hidden">
     <div class="space-y-8">
+      <SettingsPanelError
+        v-if="loadError"
+        :title="t('settings.general.detectLoadFailed')"
+        :description="t('settings.general.detectLoadFailedDesc')"
+        :retry-text="t('common.retry')"
+        :loading="loadingSettings"
+        @retry="loadSettings"
+      />
       <!-- AI 检测设置分组 -->
-      <div>
+      <div v-else>
         <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">AI 检测配置</h3>
+        <p v-if="loadingSettings" class="detect-loading" role="status">{{ t('settings.general.detectLoading') }}</p>
         <div class="rounded-xl border border-gray-200 dark:border-gray-800 bg-(--color-surface) overflow-hidden">
           <!-- 文本检测开关 -->
           <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800">
@@ -61,8 +70,15 @@ import { apiService } from '@/services/ApiService'
 import { usePopup } from '@/composables/usePopup'
 import { registerSettingsPanel, type SettingsPanelSaveState } from '@/composables/useSettingsSaveStatus'
 import ReNumberInput from '@repo/ui/re-input-number'
+import { useI18n } from 'vue-i18n'
+import SettingsPanelError from './SettingsPanelError.vue'
 
 const { notify } = usePopup()
+const { t } = useI18n()
+
+/** 加载状态：失败必须常驻展示并可重试，不能用默认值冒充已加载 */
+const loadingSettings = ref(false)
+const loadError = ref(false)
 
 // 表单数据（detect 分组的四个字段）
 const settingsForm = reactive({
@@ -74,6 +90,8 @@ const settingsForm = reactive({
 
 // 原始设置备份，用于对比是否有改动
 const originalSettings = ref<any>(null)
+/** 是否至少成功加载过一次：未加载成功前禁止自动保存，避免默认值覆盖库内真实配置 */
+const loadedOnce = ref(false)
 
 // 计算是否有改动
 const hasChanges = computed(() => {
@@ -95,7 +113,7 @@ watch(hasChanges, (v) => { panelState.dirty = v }, { flush: 'post' })
 
 // 自动保存（防抖 300ms）
 const debouncedSave = useDebounceFn(async () => {
-  if (!hasChanges.value) return
+  if (!loadedOnce.value || loadError.value || !hasChanges.value) return
   await handleSave()
 }, 300)
 
@@ -111,6 +129,8 @@ watch(() => ({
 
 // 加载 detect 分组设置
 const loadSettings = async () => {
+  loadingSettings.value = true
+  loadError.value = false
   try {
     const response = await apiService.fetchGroupSettings('detect')
 
@@ -120,17 +140,21 @@ const loadSettings = async () => {
     settingsForm.imageEnabled = toBool(response.image_enabled, true)
     settingsForm.imageMaxSizeMb = toNumber(response.image_max_size_mb, 20, 0, 500)
 
-    // 备份原始数据
+    // 备份原始数据，并仅在真实加载成功后允许自动保存
     originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    loadedOnce.value = true
   } catch (error) {
     console.error('获取 AI 检测设置失败:', error)
-    // detect 分组可能尚未初始化，使用默认值
-    originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    // 失败常驻展示并可重试：不把默认值当作已加载配置，也不静默放行自动保存
+    loadError.value = true
+  } finally {
+    loadingSettings.value = false
   }
 }
 
 // 保存设置
 const handleSave = async () => {
+  if (!loadedOnce.value || loadError.value) return
   panelState.saving = true
   panelState.error = ''
   try {
@@ -177,3 +201,11 @@ onMounted(() => {
   loadSettings()
 })
 </script>
+
+<style scoped>
+.detect-loading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--el-text-color-secondary));
+}
+</style>

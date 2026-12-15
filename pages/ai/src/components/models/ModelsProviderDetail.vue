@@ -1145,7 +1145,6 @@ const trialBusyId = ref('')
 const trialStartedAt = ref(0)
 const trialElapsedMs = ref(0)
 let trialTimer: ReturnType<typeof setInterval> | undefined
-let trialAbort: (() => void) | null = null
 /** 通用助手角色 id 缓存（试聊临时会话复用它，不新建角色） */
 let trialCharacterId: string | null = null
 
@@ -1177,10 +1176,6 @@ const openTrial = (model: any) => {
 const cleanupTrialSession = async () => {
   trialBusyId.value = ''
   trialRunning.value = false
-  if (trialAbort) {
-    try { trialAbort() } catch { /* 已结束的流忽略 */ }
-    trialAbort = null
-  }
   if (trialTimer) { clearInterval(trialTimer); trialTimer = undefined }
   const id = trialSessionId.value
   trialSessionId.value = ''
@@ -1280,7 +1275,6 @@ const runTrial = async () => {
     trialRunning.value = false
     trialBusyId.value = ''
     if (trialTimer) { clearInterval(trialTimer); trialTimer = undefined }
-    trialAbort = null
   }
 }
 
@@ -4586,5 +4580,95 @@ const handleFetchImportFinished = () => formRef.value?.close?.()
   }
   /* 悬停不再位移/投影，避免「减少动效」下仍出现位移观感 */
   .mc:hover { box-shadow: none; }
+  .trial-bubble.is-pending { animation: none; }
+}
+
+/* ==================== 逐模型试聊 ==================== */
+.trial-body { display: flex; flex-direction: column; gap: 10px; }
+.trial-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--el-text-color-regular);
+}
+.trial-meta-item { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; }
+.trial-meta-k { color: var(--el-text-color-secondary); }
+.trial-meta-v {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trial-error {
+  padding: 8px 10px;
+  border-radius: var(--el-radius-md, 8px);
+  font-size: 12px;
+  color: var(--el-color-danger);
+  background: color-mix(in srgb, var(--el-color-danger) 10%, transparent);
+  word-break: break-word;
+}
+.trial-ok {
+  font-size: 12px;
+  color: var(--el-color-success);
+}
+.trial-transcript {
+  min-height: 160px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-fill-color-lighter);
+}
+.trial-bubble {
+  padding: 9px 11px;
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-bg-color-overlay);
+  box-shadow: var(--el-box-shadow-lighter);
+}
+.trial-bubble.is-pending {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  animation: trial-pulse 1.4s ease-in-out infinite;
+}
+@keyframes trial-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+.trial-think {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--el-border-color-lighter);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary);
+  white-space: pre-wrap;
+  max-height: 96px;
+  overflow-y: auto;
+}
+.trial-text {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--el-text-color-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.trial-empty {
+  padding: 22px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.trial-input-row { margin-top: 2px; }
+.trial-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.trial-status {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

@@ -338,7 +338,7 @@
             :data="designRowsOf(t)"
             :columns="designColumns"
             :loading="t.loading"
-            engine="element"
+            :virtual-scroll="true"
             stripe
             border
             size="mini"

@@ -1,9 +1,18 @@
 <template>
   <div class="flex-1 overflow-hidden">
     <div class="space-y-8">
+      <SettingsPanelError
+        v-if="loadError"
+        :title="t('settings.ocr.loadFailed')"
+        :description="t('settings.ocr.loadFailedDesc')"
+        :retry-text="t('common.retry')"
+        :loading="loadingSettings"
+        @retry="loadSettings"
+      />
       <!-- OCR 设置分组 -->
-      <div>
+      <div v-else>
         <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-3">{{ t('settings.ocr.title') }}</h3>
+        <p v-if="loadingSettings" class="ocr-loading" role="status">{{ t('settings.ocr.loading') }}</p>
         <div class="rounded-xl border border-gray-200 dark:border-gray-800 bg-(--color-surface) overflow-hidden">
           <!-- OCR 提供商 -->
           <div class="px-4 py-3.5 flex items-center justify-between gap-4 border-b border-gray-100 dark:border-gray-800">
@@ -84,6 +93,7 @@ import { openInExternalBrowser } from '@/utils/browserUtils'
 import { useI18n } from 'vue-i18n'
 import ReNumberInput from '@repo/ui/re-input-number'
 import { ReOption } from '@repo/ui/re-kit'
+import SettingsPanelError from './SettingsPanelError.vue'
 
 const { t } = useI18n()
 const { notify } = usePopup()
@@ -102,6 +112,11 @@ const settingsForm = reactive({
 
 // 原始设置备份，用于对比是否有改动
 const originalSettings = ref<any>(null)
+/** 是否至少成功加载过一次：未加载成功前禁止自动保存，避免默认值覆盖库内真实配置 */
+const loadedOnce = ref(false)
+/** 加载状态：失败必须常驻展示并可重试，不能用默认值冒充已加载 */
+const loadingSettings = ref(false)
+const loadError = ref(false)
 
 // 计算是否有改动
 const hasChanges = computed(() => {
@@ -123,7 +138,7 @@ watch(hasChanges, (v) => { panelState.dirty = v }, { flush: 'post' })
 
 // 自动保存（防抖 300ms）
 const debouncedSave = useDebounceFn(async () => {
-  if (!hasChanges.value) return
+  if (!loadedOnce.value || loadError.value || !hasChanges.value) return
   await handleSave()
 }, 300)
 
@@ -143,6 +158,8 @@ const openOcrDocs = () => {
 
 // 加载 OCR 分组设置
 const loadSettings = async () => {
+  loadingSettings.value = true
+  loadError.value = false
   try {
     const response = await apiService.fetchGroupSettings('ocr')
 
@@ -153,17 +170,21 @@ const loadSettings = async () => {
     settingsForm.baiduApiKey = response.baiduApiKey || ''
     settingsForm.baiduSecretKey = response.baiduSecretKey || ''
 
-    // 备份原始数据
+    // 备份原始数据，并仅在真实加载成功后允许自动保存
     originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    loadedOnce.value = true
   } catch (error) {
     console.error('获取 OCR 设置失败:', error)
-    // OCR 分组可能不存在，使用默认值
-    originalSettings.value = JSON.parse(JSON.stringify(settingsForm))
+    // 失败常驻展示并可重试：不把默认值当作已加载配置，也不静默放行自动保存
+    loadError.value = true
+  } finally {
+    loadingSettings.value = false
   }
 }
 
 // 保存设置
 const handleSave = async () => {
+  if (!loadedOnce.value || loadError.value) return
   panelState.saving = true
   panelState.error = ''
   try {
@@ -202,3 +223,11 @@ onMounted(() => {
   loadSettings()
 })
 </script>
+
+<style scoped>
+.ocr-loading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--el-text-color-secondary));
+}
+</style>

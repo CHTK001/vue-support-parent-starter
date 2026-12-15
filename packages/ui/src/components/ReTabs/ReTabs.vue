@@ -378,13 +378,14 @@ onMounted(() => {
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   window.removeEventListener("resize", onResize);
+  if (countRefreshTimer) clearTimeout(countRefreshTimer);
 });
 
 /** 页签是否超过容器宽度（决定是否显示左右滚动按钮） */
 const scrollable = ref(false);
 const canScrollPrev = ref(false);
 const canScrollNext = ref(false);
-/** 溢出计数：视口两侧未完全显示的页签数（仅 IDEA 条展示） */
+/** 溢出计数：视口右侧尚未完全显示的页签数（仅 IDEA 条展示；左侧由左滚动按钮表达） */
 const overflowHiddenCount = ref(0);
 let resizeObserver: ResizeObserver | undefined;
 
@@ -403,9 +404,10 @@ function updateScrollState(): void {
   }
   const navRect = nav.getBoundingClientRect();
   let hidden = 0;
+  // 只数右侧：计数按钮只能向右滚动，把左侧隐藏项算进来会让「+N」与点击行为矛盾。
   nav.querySelectorAll<HTMLElement>(".re-tabs__tab").forEach((el) => {
     const r = el.getBoundingClientRect();
-    if (r.right > navRect.right + 2 || r.left < navRect.left - 2) hidden += 1;
+    if (r.right > navRect.right + 2) hidden += 1;
   });
   overflowHiddenCount.value = hidden;
 }
@@ -424,7 +426,24 @@ function scrollNav(dir: -1 | 1): void {
 
 function onNavScroll(): void {
   updateScrollState();
+  scheduleCountRefresh();
   closeMenu();
+}
+
+/**
+ * 滚动停止后补算一次溢出计数。
+ *
+ * <p>平滑滚动会连续触发 scroll，末帧到最终位置之间可能不再有事件，
+ * 只靠 scroll 期间的测量会把计数停在中间状态（实测滚到最右仍显示 +3）。
+ * 防抖到滚动结束再算一次，计数才与用户看到的右侧隐藏项一致。</p>
+ */
+let countRefreshTimer: ReturnType<typeof setTimeout> | undefined;
+function scheduleCountRefresh(): void {
+  if (countRefreshTimer) clearTimeout(countRefreshTimer);
+  countRefreshTimer = setTimeout(() => {
+    countRefreshTimer = undefined;
+    updateScrollState();
+  }, 160);
 }
 
 function scrollBehavior(): ScrollBehavior {

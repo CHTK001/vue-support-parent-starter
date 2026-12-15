@@ -17,7 +17,7 @@
  * 早期两层都 `inheritAttrs: true` 又显式 v-bind，会让 `@keyup.enter` 这类原生
  * 监听随冒泡触发两次（一次回车两个请求），此处一并收口。
  */
-import { computed, defineAsyncComponent, nextTick, ref, useAttrs, watch, type Component } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
 import { loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
@@ -494,6 +494,61 @@ watch(historyAct, (idx) => {
   });
 });
 
+/* ===== 历史条窄形态：按输入框自身宽度判定（不是浏览器视口宽度） =====
+   表格单元格里的窄输入框在宽屏下同样会挡住已输入文本，反之宽输入框在窄窗口下也无须退化成全宽条，
+   所以用 ResizeObserver 量 wrapper 自身宽度，而不是 `@media (max-width: 480px)`。 */
+
+/** 历史条是否走窄形态（贴边全宽） */
+const historyBarNarrow = ref(false);
+
+/** el 布局的定位包裹层（承载历史条，也是窄形态的测量对象） */
+const historyAnchorRef = ref<HTMLElement | null>(null);
+
+/** 窄形态阈值：低于该宽度的紧凑条会盖住过半输入区 */
+const HISTORY_BAR_NARROW_WIDTH = 260;
+
+let historyBarObserver: ResizeObserver | null = null;
+
+function stopHistoryBarObserver(): void {
+  historyBarObserver?.disconnect();
+  historyBarObserver = null;
+}
+
+/** 测量对象：el 布局取包裹层，modern 布局取 Modern 布局根（.rm-input-wrap） */
+function historyBarTarget(): HTMLElement | null {
+  if (props.layout === "modern") {
+    return (modernRef.value as unknown as { $el?: HTMLElement } | null)?.$el ?? null;
+  }
+  return historyAnchorRef.value;
+}
+
+function measureHistoryBar(): void {
+  const el = historyBarTarget();
+  const width = el ? el.getBoundingClientRect().width : 0;
+  // 首帧宽度为 0（尚未布局/隐藏）时保持宽形态，避免误判
+  historyBarNarrow.value = width > 0 && width < HISTORY_BAR_NARROW_WIDTH;
+}
+
+function startHistoryBarObserver(): void {
+  stopHistoryBarObserver();
+  measureHistoryBar();
+  const el = historyBarTarget();
+  if (!el || typeof ResizeObserver === "undefined") return;
+  historyBarObserver = new ResizeObserver(() => measureHistoryBar());
+  historyBarObserver.observe(el);
+}
+
+// layout 切换会重建根节点，需重新挂观察；宽度随窗口/分栏变化由 ResizeObserver 负责
+watch(() => props.layout, () => {
+  void nextTick(startHistoryBarObserver);
+});
+
+onMounted(() => {
+  void nextTick(startHistoryBarObserver);
+});
+
+onBeforeUnmount(stopHistoryBarObserver);
+
 /**
  * 历史键盘：仅在浮层打开时拦截 ↑↓/Enter/Escape/Tab；
  * 未打开时 Tab 接受 ghost、其余放行（不与父级 @keydown 双触发——
@@ -641,6 +696,7 @@ function onElBlur(e: FocusEvent): void {
       :ghost-visible="historyEnabled && Boolean(ghostSuffix)"
       :history-candidates="historyCandidates"
       :history-visible="historyPanelVisible"
+      :history-narrow="historyBarNarrow"
       :history-act="historyAct"
       @pick-history="pickHistoryItem"
       @remove-history="removeHistoryItem"
@@ -718,6 +774,7 @@ function onElBlur(e: FocusEvent): void {
     <!-- 默认 el-input 布局：相对定位包裹层承载框内历史快捷条（absolute 右对齐），不再 Teleport 到 body -->
     <span
       v-if="layout !== 'modern'"
+      ref="historyAnchorRef"
       class="re-input__history-anchor"
     >
     <ElInput
@@ -820,6 +877,7 @@ function onElBlur(e: FocusEvent): void {
     <div
       v-if="historyPanelVisible"
       class="re-input-history"
+      :class="{ 'is-narrow': historyBarNarrow }"
       role="listbox"
       aria-label="历史输入"
       @mousedown.prevent
@@ -1234,13 +1292,12 @@ function onElBlur(e: FocusEvent): void {
   color: var(--el-text-color-secondary);
   text-align: center;
 }
-/* 窄框：快捷条改为底部全宽，只露首条+计数口径由模板控制，这里只保证不超出 wrapper */
-@media (max-width: 480px) {
-  .re-input-history {
-    left: 6px;
-    right: 6px;
-    width: auto;
-  }
+/* 窄框形态：按输入框自身宽度判定（ResizeObserver 驱动 class），不是浏览器视口宽度。
+   宽度不足时改为贴边全宽，避免紧凑条盖住已输入文本。 */
+.re-input-history.is-narrow {
+  left: 6px;
+  right: 6px;
+  width: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .re-input-history,

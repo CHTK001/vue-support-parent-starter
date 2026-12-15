@@ -494,6 +494,24 @@ function isChecked(option: ReOption): boolean {
   return model.value === v;
 }
 
+/**
+ * square 布局改值（父层统一入口）。
+ *
+ * <p>单选由 {@code watch(model)} 统一记历史；多选时 square 走的是同一条
+ * {@code update:modelValue} 事件，不会经过 el 布局的选项点击，因此这里补记新增值，
+ * 与 el / table 布局的多选口径对齐（只记新增，取消选中不记）。</p>
+ */
+function onSquareChange(next: string | number | (string | number)[]): void {
+  const prev = model.value;
+  model.value = next;
+  if (!props.multiple || !props.history || !historyKeyResolved.value) return;
+  const nextVals = Array.isArray(next) ? next : [];
+  const prevVals = Array.isArray(prev) ? prev : [];
+  for (const val of nextVals) {
+    if (!prevVals.includes(val)) rememberHistoryValue(val);
+  }
+}
+
 /* ========== 「最近」历史（存 id；key 解析：historyKey > attrs.name > attrs.id，无则不启用） ========== */
 
 const historyKeyResolved = computed<string>(() => {
@@ -812,7 +830,7 @@ defineExpose({
   <SquareLayout
     v-else-if="resolvedLayout === 'square'"
     :model-value="(model ?? '') as string | number | (string | number)[]"
-    @update:model-value="(v: any) => model = v"
+    @update:model-value="onSquareChange"
     :options="(displayList ?? []) as any"
     :multiple="multiple"
     :disabled="disabled"

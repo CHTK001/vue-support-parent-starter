@@ -36,6 +36,9 @@ export default {
     loadFailed: 'Failed to load general settings',
     updated: 'General settings updated',
     loadFailedDesc: 'Some settings failed to load. Click retry to reload them.',
+    detectLoadFailed: 'Failed to load AI detection settings',
+    detectLoadFailedDesc: 'The current AI detection configuration could not be loaded. Retry to reload it. Do not save until loading succeeds, so defaults do not overwrite the existing configuration.',
+    detectLoading: 'Loading AI detection settings…',
     overrideTag: 'Overridden',
     inheritTag: 'Inherited',
     resetToDefault: 'Reset to default',
@@ -128,6 +131,9 @@ export default {
     umiTip2: '• Default listening address: http://127.0.0.1:1224',
     umiTip3: '• Supports OCR recognition for PDFs and images',
     updated: 'OCR settings updated',
+    loadFailed: 'Failed to load OCR settings',
+    loadFailedDesc: 'The current OCR configuration could not be loaded. Retry to reload it. Do not save until loading succeeds, so defaults do not overwrite the existing configuration.',
+    loading: 'Loading OCR settings…',
   },
 
   connection: {

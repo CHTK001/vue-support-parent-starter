@@ -112,6 +112,8 @@ const props = withDefaults(
     historyCandidates?: string[];
     /** 历史快捷条是否可见（聚焦中且有候选时为 true） */
     historyVisible?: boolean;
+    /** 快捷条窄形态（父层按输入框自身宽度判定，宽度不足时改为贴边全宽） */
+    historyNarrow?: boolean;
     /** 快捷条键盘 act 下标（与父层同步，保证 ↑↓/Enter 同一状态源） */
     historyAct?: number;
   }>(),
@@ -140,6 +142,7 @@ const props = withDefaults(
     ghostVisible: false,
     historyCandidates: () => [],
     historyVisible: false,
+    historyNarrow: false,
     historyAct: -1,
   },
 );
@@ -364,6 +367,7 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
     <div
       v-if="historyVisible && historyCandidates.length"
       class="rm-input-history"
+      :class="{ 'is-narrow': historyNarrow }"
       role="listbox"
       aria-label="历史输入"
       @mousedown.prevent
@@ -717,13 +721,11 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
   background: var(--rm-bg-hover);
   color: var(--rm-text);
 }
-/* 窄框：快捷条底部全宽，与 el 布局同口径 */
-@media (max-width: 480px) {
-  .rm-input-history {
-    left: 6px;
-    right: 6px;
-    width: auto;
-  }
+/* 窄框形态（由父层按输入框自身宽度驱动 class）：贴边全宽，与 el 布局同口径 */
+.rm-input-history.is-narrow {
+  left: 6px;
+  right: 6px;
+  width: auto;
 }
 
 /* ---------- 专注编辑弹层 ---------- */

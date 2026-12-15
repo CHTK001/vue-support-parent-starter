@@ -231,10 +231,11 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
-/* Argus performance.rs：live figures auto-fill minmax(120px,1fr)，gap 20×14；card_frame pt14/px16/pb16 + 8px */
+/* Argus performance.rs：live figures auto-fill minmax(120px,1fr)，gap 20×14；card_frame pt14/px16/pb16 + 8px。
+   auto-fit 而非 auto-fill：五张卡固定，auto-fill 会按最小轨宽算出多余空轨，卡片被压到 124px 且右侧留白。 */
 .perf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 14px 20px;
   min-height: 0;
 }
@@ -254,8 +255,10 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 .perf-chart { min-height: 120px; }
 .perf-chart--empty { display: grid; place-items: center; }
 .perf-empty { margin: 0; display: grid; place-items: center; min-height: 120px; color: var(--text-tertiary); font-size: var(--font-size-caption); border: 1px dashed var(--border-default); border-radius: 8px; padding: 0 var(--space-2); text-align: center; }
-.perf-stats { display: flex; gap: 28px; align-items: flex-start; margin-top: 20px; }
-.perf-figures { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+/* Argus perf_stats：宽卡 figures 与 specs 并排（STATS_GAP=28），窄卡 specs 移到下方（STACK_GAP=20）。
+   用 flex-wrap + 最小基宽实现两档，避免五卡并排时规格格被压成竖排单字。 */
+.perf-stats { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; margin-top: 20px; }
+.perf-figures { flex: 1 1 132px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .perf-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .perf-stat__title { font-size: 12px; color: var(--text-tertiary); line-height: 1.4; }
 .perf-stat__value { font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -264,7 +267,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 .perf-cores { display: flex; align-items: flex-end; gap: 2px; height: 28px; min-width: 0; }
 .perf-core { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; background: var(--bg-fill); border-radius: 2px; }
 .perf-core i { display: block; width: 100%; background: var(--metric-cpu); border-radius: 2px; }
-.perf-specs { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; margin: 0; }
+.perf-specs { flex: 1 1 168px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; margin: 0; }
 .perf-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; overflow: hidden; }
 .perf-specs dt { font-size: 10.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .perf-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow-wrap: anywhere; line-height: 1.4; }

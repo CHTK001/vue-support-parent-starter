@@ -36,7 +36,7 @@
 
 ## 6. 任务：未完成
 
-- 真实信令、媒体、FPS 与键鼠逐控件验收：后端已部署且 8082 已恢复（2026-12-15 `/ms/server/host` 200、`/control/config` 401 待登录态）；整站真点仍阻塞——8848 现监听为他会话实例（PID 6020，父脚本 `svc-enhance-accept/run-enhance-same-cmd.ps1`，其 vite 日志 `Failed to run dependency scan` 致应用未水合，浏览器实测 `appChildren=0`），未抢端口重启；前置：8848 单实例健康窗口内复跑 `temp/control-badge-accept2.mjs`（history 路由 + 只认密码框），FPS 只认连通后的实测徽标
+- 真实信令、媒体、FPS 与键鼠逐控件验收：8082 于 2026-12-15 20:33 恢复（`/ms/server/host` 200），登录态已实证（探针 6/8：登录成功进工作台）；随后再次拒绝连接（20:55–21:20 共 47 次轮询未恢复，探针仅到登录挂载与填值、登录请求未发出）；8848 登录表单在 hash 路由下可挂载、history 直达 `/control/remote` 会打到后端 JSON（`S0503C0000`）必须只走 hash 跳转；前置：8082 稳定窗口内复跑 `temp/control-badge-accept2.mjs`（hash 直达 + CSRF 等待版），FPS 只认连通后的实测徽标
 
 ## 7. 上下文说明（大任务后必更新）
 
