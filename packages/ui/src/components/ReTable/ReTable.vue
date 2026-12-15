@@ -5214,8 +5214,12 @@ function mergedRowStyle(row: Record<string, unknown>, rowIndex: number): Record<
   if (!grab) return user;
   return { ...(user ?? {}), cursor: "grab" };
 }
-/** element 引擎 row-style 入参形态：（row, rowIndex） */
-const elementRowStyle = (row: Record<string, unknown>, rowIndex: number) => mergedRowStyle(row, rowIndex);
+/**
+ * element 引擎 row-style 入参形态：el-table 运行时按 (row, rowIndex) 两参调用，
+ * 但其 TS 类型声明为对象入参签名 —— 用断言对齐类型、运行时保持两参。
+ */
+const elementRowStyle = ((row: Record<string, unknown>, rowIndex: number) =>
+  mergedRowStyle(row, rowIndex) ?? {}) as unknown as (data: { row: Record<string, unknown>; rowIndex: number }) => Record<string, string>;
 /** vxe 引擎 row-style 入参形态：({ row, rowIndex }) */
 const vxeRowStyle = ({ row, rowIndex }: { row: Record<string, unknown>; rowIndex: number }) => mergedRowStyle(row, rowIndex);
 
