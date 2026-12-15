@@ -939,12 +939,35 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
         <button type="button" class="icon-button" aria-label="Refresh" title="Refresh">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
         </button>
-        <input class="baud" aria-label="Baud" title="Baud" inputmode="numeric" value="115200" disabled>
+        <input class="baud" aria-label="Baud" title="Baud rate (Enter to apply)" inputmode="numeric" value="115200">
         <div class="popover-anchor">
-          <button type="button" class="frame-button" aria-label="Data bits, parity, stop bits, flow control" title="Data bits, parity, stop bits, flow control" aria-expanded="false" disabled>
+          <button type="button" class="frame-button" aria-label="Data bits, parity, stop bits, flow control" title="Data bits, parity, stop bits, flow control" aria-expanded="false">
             8N1
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
+          <div class="frame-popover" id="frame-popover" hidden>
+            <label>Data bits
+              <select id="frame-databits" aria-label="Data bits">
+                <option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8" selected>8</option>
+              </select>
+            </label>
+            <label>Parity
+              <select id="frame-parity" aria-label="Parity">
+                <option value="0" selected>None</option><option value="1">Odd</option><option value="2">Even</option><option value="3">Mark</option><option value="4">Space</option>
+              </select>
+            </label>
+            <label>Stop bits
+              <select id="frame-stopbits" aria-label="Stop bits">
+                <option value="1" selected>1</option><option value="0">1.5</option><option value="2">2</option>
+              </select>
+            </label>
+            <label>Flow control
+              <select id="frame-flow" aria-label="Flow control">
+                <option value="0" selected>None</option><option value="1">RTS/CTS</option><option value="16">XON/XOFF</option>
+              </select>
+            </label>
+            <button type="button" id="frame-apply" class="primary">Apply</button>
+          </div>
         </div>
         <button type="button" class="danger toolbar-close">Close</button>
       </div>
@@ -1289,16 +1312,16 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
             </select>
           </label>
           <label>Language
-            <select aria-label="Language">
-              <option>Follow the system</option>
-              <option>English</option>
-              <option>简体中文</option>
+            <select id="settings-language" aria-label="Language">
+              <option value="system">Follow the system</option>
+              <option value="en">English</option>
+              <option value="zh-CN">简体中文</option>
             </select>
           </label>
-          <label>Log font size (px)<input aria-label="Log font size (px)" inputmode="decimal" title="9 – 24" value="12.5"></label>
-          <label>Log lines kept per session<input aria-label="Log lines kept per session" inputmode="decimal" title="1000 – 1000000" value="50000"></label>
+          <label>Log font size (px)<input id="settings-fontsize" aria-label="Log font size (px)" inputmode="decimal" title="9 – 24" value="12.5"></label>
+          <label>Log lines kept per session<input id="settings-linecap" aria-label="Log lines kept per session" inputmode="decimal" title="1000 – 1000000" value="50000"></label>
           <p class="muted">Older lines leave the window; saving the log still writes everything received.</p>
-          <label><input type="checkbox"> Keep the window on top</label>
+          <label><input type="checkbox" id="settings-ontop"> Keep the window on top</label>
         </section>
       </div>
 
@@ -1306,7 +1329,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
         <span class="state disconnected">COM3 · Disconnected</span>
         <button type="button" class="chip" aria-pressed="true" title="Reopen the port by itself when the device comes back">Auto-reconnect</button>
         <button type="button" class="chip" aria-pressed="true" title="Let AI agents (MCP) use this session. Lines they send are marked AI.">AI access</button>
-        <span>RX 1240 · TX 86</span>
+        <span>RX 0 · TX 0</span>
         <span class="signals">
           <button type="button" class="signal out on" aria-pressed="true" title="DTR (Data Terminal Ready): click to toggle · 1">DTR</button>
           <button type="button" class="signal out off" aria-pressed="false" title="RTS (Request To Send): click to toggle · 0">RTS</button>
@@ -1428,18 +1451,78 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     });
   }
 
-  /* ---- settings theme ------------------------------------------------ */
+  /* ---- settings theme + persistence ---------------------------------- */
+  const SETTINGS_KEY = 'serialbot:settings:v1';
+  const loadSettings = () => {
+    try { return JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch { return {}; }
+  };
+  const saveSettings = patch => {
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...loadSettings(), ...patch })); } catch { /* 存储不可用则静默 */ }
+  };
+  const clampNumber = (value, min, max, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  let lineCap = 50000;
+  const applyFontSize = px => {
+    const size = clampNumber(px, 9, 24, 13);
+    document.documentElement.style.setProperty('--log-font-size', `${size}px`);
+    const logEl = document.querySelector('.log');
+    if (logEl) logEl.style.fontSize = `${size}px`;
+  };
   const settingsTheme = document.getElementById('settings-theme');
   if (settingsTheme) {
+    const savedTheme = loadSettings().theme;
     if (themeParam === 'light' || themeParam === 'dark') settingsTheme.value = themeParam;
+    else if (savedTheme) settingsTheme.value = savedTheme;
+    if (settingsTheme.value !== 'system') root.dataset.theme = settingsTheme.value;
     settingsTheme.addEventListener('change', () => {
       const value = settingsTheme.value;
+      saveSettings({ theme: value });
       if (value === 'system') {
         root.dataset.theme = window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
       } else {
         root.dataset.theme = value;
       }
     });
+  }
+  const settingsLanguage = document.getElementById('settings-language');
+  if (settingsLanguage) {
+    const savedLang = loadSettings().language;
+    if (savedLang) settingsLanguage.value = savedLang;
+    settingsLanguage.addEventListener('change', () => {
+      saveSettings({ language: settingsLanguage.value });
+      document.documentElement.lang = settingsLanguage.value === 'system'
+        ? (navigator.language || 'en') : settingsLanguage.value;
+    });
+  }
+  const settingsFontSize = document.getElementById('settings-fontsize');
+  if (settingsFontSize) {
+    const savedSize = loadSettings().fontSize;
+    if (savedSize != null) settingsFontSize.value = String(savedSize);
+    applyFontSize(settingsFontSize.value);
+    settingsFontSize.addEventListener('change', () => {
+      const size = clampNumber(settingsFontSize.value, 9, 24, 13);
+      settingsFontSize.value = String(size);
+      saveSettings({ fontSize: size });
+      applyFontSize(size);
+    });
+  }
+  const settingsLineCap = document.getElementById('settings-linecap');
+  if (settingsLineCap) {
+    const savedCap = loadSettings().lineCap;
+    if (savedCap != null) settingsLineCap.value = String(savedCap);
+    lineCap = Math.trunc(clampNumber(settingsLineCap.value, 1000, 1000000, 50000));
+    settingsLineCap.addEventListener('change', () => {
+      lineCap = Math.trunc(clampNumber(settingsLineCap.value, 1000, 1000000, 50000));
+      settingsLineCap.value = String(lineCap);
+      saveSettings({ lineCap });
+    });
+  }
+  const settingsOnTop = document.getElementById('settings-ontop');
+  if (settingsOnTop) {
+    settingsOnTop.checked = loadSettings().onTop === true;
+    settingsOnTop.addEventListener('change', () => saveSettings({ onTop: settingsOnTop.checked }));
   }
 
   /* ---- command window ------------------------------------------------ */
@@ -1605,6 +1688,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
         case 'log': this.emit('log', message); break;
         case 'approval': this.emit('approval', message); break;
         case 'approved': this.emit('approved', message); break;
+        case 'params': this.emit('params', message); break;
         case 'ports': this.emit('ports', message); break;
         default: this.emit('control', message);
       }
@@ -1618,6 +1702,16 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       if (!device || !String(device).trim()) throw new Error('switchPort: device is required');
       this.sendJson({ c: 'switchPort', device: String(device).trim() });
     }
+    setParams(params = {}) {
+      const payload = { c: 'setParams' };
+      if (params.baud != null && params.baud > 0) payload.baud = params.baud;
+      if (params.dataBits != null && params.dataBits > 0) payload.dataBits = params.dataBits;
+      if (params.stopBits != null && params.stopBits >= 0) payload.stopBits = params.stopBits;
+      if (params.parity != null && params.parity >= 0) payload.parity = params.parity;
+      if (params.flowControl != null && params.flowControl >= 0) payload.flowControl = params.flowControl;
+      this.sendJson(payload);
+    }
+    listPorts() { this.sendJson({ c: 'listPorts' }); }
     release() { this.sendJson({ c: 'release' }); }
     approve(id, decision) { this.sendJson({ c: 'approve', id, decision }); }
     send(data) {
@@ -1686,7 +1780,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       if (liveView.scroll) log.scrollTop = log.scrollHeight;
       const row = { no, kind, text, at: now, el: line };
       liveRows.push(row);
-      if (liveRows.length > 50000) {
+      if (liveRows.length > lineCap) {
         const old = liveRows.shift();
         old.el?.remove();
       }
@@ -2090,13 +2184,15 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
 
   let liveReconnectTimer = null;
   let liveReconnectDelay = 1000;
+  let liveReconnectAttempt = 0;
   let liveManualClose = false;
   const reconnectChip = document.querySelector('.statusbar .chip[title^="Reopen"]');
   const scheduleReconnect = () => {
     if (!liveWs || liveManualClose) return;
     if (reconnectChip && reconnectChip.getAttribute('aria-pressed') === 'false') return;
     if (liveReconnectTimer) return;
-    liveState('disconnected', `将在 ${Math.round(liveReconnectDelay / 1000)}s 后自动重连…`);
+    liveReconnectAttempt += 1;
+    liveState('disconnected', `第 ${liveReconnectAttempt} 次重连将在 ${Math.round(liveReconnectDelay / 1000)}s 后自动发起…`);
     liveReconnectTimer = setTimeout(() => {
       liveReconnectTimer = null;
       liveReconnectDelay = Math.min(liveReconnectDelay * 2, 15000);
@@ -2125,7 +2221,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       const client = new NativeComClient(liveWs);
       liveClient = client;
       client.on('state', payload => {
-        if (payload.state === 'open') liveReconnectDelay = 1000;
+        if (payload.state === 'open') { liveReconnectDelay = 1000; liveReconnectAttempt = 0; }
         liveState(payload.state, payload.error);
       });
       client.on('data', bytes => {
@@ -2138,7 +2234,26 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       client.on('ports', message => {
         const current = message?.current;
         const sel = document.querySelector('.port-select');
-        if (sel && current) {
+        // items 存在时整表重建为真实清单（仅保留当前口兜底项），无 items 时只回读当前口
+        if (sel && Array.isArray(message?.items)) {
+          const keepCurrent = current && ![...sel.options].some(o => o.value === current) ? current : null;
+          sel.innerHTML = '';
+          for (const item of message.items) {
+            const name = item?.name;
+            if (!name) continue;
+            const opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = item.desc ? `${name} — ${item.desc}` : name;
+            sel.appendChild(opt);
+          }
+          if (keepCurrent) {
+            const opt = document.createElement('option');
+            opt.value = keepCurrent;
+            opt.textContent = keepCurrent;
+            sel.appendChild(opt);
+          }
+          if (current) sel.value = current;
+        } else if (sel && current) {
           if (![...sel.options].some(o => o.value === current)) {
             const opt = document.createElement('option');
             opt.value = current;
@@ -2147,10 +2262,31 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
           }
           sel.value = current;
         }
-        liveLine('info', `当前串口 ${current || ''}`);
+        const count = Array.isArray(message?.items) ? message.items.length : (message?.count ?? 0);
+        liveLine('info', `当前串口 ${current || ''}（端口 ${count} 个）`);
+      });
+      client.on('params', message => {
+        const baudEl = document.querySelector('.baud');
+        if (baudEl && message?.baud) baudEl.value = String(message.baud);
+        const frameBtnEl = document.querySelector('.frame-button');
+        if (frameBtnEl && message) {
+          const db = document.getElementById('frame-databits');
+          const pa = document.getElementById('frame-parity');
+          const st = document.getElementById('frame-stopbits');
+          const fl = document.getElementById('frame-flow');
+          if (db && message.dataBits != null) db.value = String(message.dataBits);
+          if (pa && message.parity != null) pa.value = String(message.parity);
+          if (st && message.stopBits != null) st.value = String(message.stopBits);
+          if (fl && message.flowControl != null) fl.value = String(message.flowControl);
+          const parityLetter = ({ 0: 'N', 1: 'O', 2: 'E', 3: 'M', 4: 'S' })[message.parity ?? 0] || 'N';
+          const stopText = (message.stopBits ?? 1) === 0 ? '1.5' : String(message.stopBits ?? 1);
+          frameBtnEl.firstChild.textContent = `${message.dataBits ?? 8}${parityLetter}${stopText} `;
+        }
+        liveLine('info', `串口参数已生效 baud=${message?.baud ?? ''}`);
       });
       client.on('close', () => { if (!liveManualClose) scheduleReconnect(); });
       await client.connect();
+      try { client.listPorts(); } catch { /* 未就绪由重连后补发 */ }
       // 不在此强标 Open：WS 建链 ≠ 串口已开，状态以服务端真实 state 帧为准
       // （代理/本地服务在串口失败或已 release 时回 failed/closed，页面据此显示）
     } catch (error) {
@@ -2184,9 +2320,47 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     const baudEl = document.querySelector('.baud');
     const baudParam = liveParams.get('baud');
     if (baudEl && baudParam) baudEl.value = baudParam;
+    baudEl?.addEventListener('change', () => {
+      const baud = Number.parseInt(baudEl.value, 10);
+      if (!Number.isFinite(baud) || baud <= 0) {
+        liveLine('info', '波特率无效，未发送');
+        return;
+      }
+      try {
+        liveClient?.setParams({ baud });
+        liveLine('info', `设置波特率 -> ${baud}`);
+      } catch (error) {
+        liveLine('info', `设置波特率失败: ${error?.message || error}`);
+      }
+    });
     const frameBtn = document.querySelector('.frame-button');
     const frameParam = liveParams.get('frame');
     if (frameBtn && frameParam) frameBtn.firstChild.textContent = `${frameParam} `;
+    const framePopover = document.getElementById('frame-popover');
+    frameBtn?.addEventListener('click', () => {
+      if (!framePopover) return;
+      const next = framePopover.hidden;
+      framePopover.hidden = !next;
+      frameBtn.setAttribute('aria-expanded', String(next));
+    });
+    document.getElementById('frame-apply')?.addEventListener('click', () => {
+      const params = {
+        dataBits: Number(document.getElementById('frame-databits')?.value),
+        parity: Number(document.getElementById('frame-parity')?.value),
+        stopBits: Number(document.getElementById('frame-stopbits')?.value),
+        flowControl: Number(document.getElementById('frame-flow')?.value),
+      };
+      try {
+        liveClient?.setParams(params);
+        liveLine('info', `设置帧格式 -> ${params.dataBits}/${params.parity}/${params.stopBits}`);
+      } catch (error) {
+        liveLine('info', `设置帧格式失败: ${error?.message || error}`);
+      }
+      if (framePopover) {
+        framePopover.hidden = true;
+        frameBtn?.setAttribute('aria-expanded', 'false');
+      }
+    });
     void startLive();
   }
   if (new URLSearchParams(location.search).get('demo') === '1') {

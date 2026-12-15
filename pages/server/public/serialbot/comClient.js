@@ -210,6 +210,7 @@ export class ComClient {
     bind('onApproval', 'approval');
     bind('onApproved', 'approved');
     bind('onControl', 'control');
+    bind('onParams', 'params');
     bind('onPorts', 'ports');
     return () => { for (const off of offs) off(); };
   }
@@ -237,6 +238,21 @@ export class ComClient {
   switchPort(device) {
     if (!device || !String(device).trim()) throw new Error('switchPort: device is required');
     this.sendJson({ c: 'switchPort', device: String(device).trim() });
+  }
+
+  /** @param {{baud?: number, dataBits?: number, stopBits?: number, parity?: number, flowControl?: number}} params */
+  setParams(params = {}) {
+    const payload = { c: 'setParams' };
+    if (params.baud != null && params.baud > 0) payload.baud = params.baud;
+    if (params.dataBits != null && params.dataBits > 0) payload.dataBits = params.dataBits;
+    if (params.stopBits != null && params.stopBits >= 0) payload.stopBits = params.stopBits;
+    if (params.parity != null && params.parity >= 0) payload.parity = params.parity;
+    if (params.flowControl != null && params.flowControl >= 0) payload.flowControl = params.flowControl;
+    this.sendJson(payload);
+  }
+
+  listPorts() {
+    this.sendJson({ c: 'listPorts' });
   }
 
   release() {
