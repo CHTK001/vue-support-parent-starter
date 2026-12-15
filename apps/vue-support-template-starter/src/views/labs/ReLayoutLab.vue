@@ -470,6 +470,12 @@ function seedDoc(tabId: string, fileNodeId?: string): void {
   docStore.value = { ...docStore.value, [tabId]: lines ? [...lines] : [...codeLines.value] }
 }
 
+/** 切页签时光标回到文件首行附近，避免长文件行号残留在短文件上 */
+watch(activeTab, () => {
+  activeLine.value = 1
+  activeColumn.value = 1
+})
+
 /* ---------- 文件树选中 → 打开页签 ---------- */
 
 /** 当前选中的文件节点 */
@@ -689,25 +695,26 @@ const editorLineHeight = computed(() => Math.round(editorFontSize.value * 20 / 1
 
 const LAB_CONFIG_KEY = 'lab.re-layout.config.v1'
 
-interface LabConfig { fontSize: number; bigFile: boolean }
+interface LabConfig { fontSize: number; bigFile: boolean; tabMaxWidth: number }
 
 function readLabConfig(): LabConfig {
   try {
     const raw = localStorage.getItem(LAB_CONFIG_KEY)
-    if (!raw) return { fontSize: 12, bigFile: false }
+    if (!raw) return { fontSize: 12, bigFile: false, tabMaxWidth: 180 }
     const parsed = JSON.parse(raw) as Partial<LabConfig>
     return {
       fontSize: typeof parsed.fontSize === 'number' && parsed.fontSize >= 11 && parsed.fontSize <= 18 ? parsed.fontSize : 12,
       bigFile: parsed.bigFile === true,
+      tabMaxWidth: typeof parsed.tabMaxWidth === 'number' && parsed.tabMaxWidth >= 120 && parsed.tabMaxWidth <= 360 ? parsed.tabMaxWidth : 180,
     }
   } catch {
-    return { fontSize: 12, bigFile: false }
+    return { fontSize: 12, bigFile: false, tabMaxWidth: 180 }
   }
 }
 
 function saveLabConfig(): void {
   try {
-    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ fontSize: editorFontSize.value, bigFile: bigFile.value }))
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ fontSize: editorFontSize.value, bigFile: bigFile.value, tabMaxWidth: tabMaxWidth.value }))
   } catch {
     /* 隐私模式：只影响本次会话 */
   }
@@ -715,8 +722,9 @@ function saveLabConfig(): void {
 
 const restoredConfig = readLabConfig()
 editorFontSize.value = restoredConfig.fontSize
+const tabMaxWidth = ref(restoredConfig.tabMaxWidth)
 
-watch([editorFontSize, bigFile], saveLabConfig)
+watch([editorFontSize, bigFile, tabMaxWidth], saveLabConfig)
 
 function onBigFileChange(enabled: boolean): void {
   bigFile.value = enabled
@@ -751,7 +759,7 @@ function openConfigPop(event: MouseEvent): void {
   const target = event.currentTarget as HTMLElement
   const rect = target.getBoundingClientRect()
   const width = 320
-  const height = 150
+  const height = 210
   const gap = 8
   let left = rect.right - width
   left = Math.max(8, Math.min(left, window.innerWidth - width - 8))
@@ -901,6 +909,7 @@ function onBranchAction(action: { id: string }): void {
         <ReLayoutTabs
           :tabs="layoutTabs"
           :model-value="activeTab"
+          :max-width="tabMaxWidth"
           @update:model-value="(id: string) => (activeTab = id)"
           @close="closeTab"
           @close-many="closeMany"
@@ -1037,6 +1046,18 @@ function onBranchAction(action: { id: string }): void {
         <label class="rl-lab__config-row">
           <span>大文件（5000 行窗口化）</span>
           <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
+        </label>
+        <label class="rl-lab__config-row">
+          <span>页签最大宽度 {{ tabMaxWidth }}px</span>
+          <input
+            v-model.number="tabMaxWidth"
+            class="rl-lab__font-range"
+            type="range"
+            min="120"
+            max="360"
+            step="10"
+            aria-label="页签最大宽度"
+          />
         </label>
         <label class="rl-lab__config-row">
           <span>编辑区字号 {{ editorFontSize }}px</span>
@@ -1207,6 +1228,7 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__row {
   display: flex;
   align-items: center;
+  height: 20px;
   gap: 6px;
   min-width: 0;
   flex: 1;
@@ -1225,10 +1247,12 @@ function onBranchAction(action: { id: string }): void {
 }
 
 .rl-lab__row-label {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 20px;
 }
 
 .rl-lab__row-mark {

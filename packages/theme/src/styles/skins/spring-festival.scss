@@ -54,7 +54,8 @@ html.skin-spring-festival .el-button,
 html.skin-spring-festival .rs-btn,
 html.skin-spring-festival .rm-btn,
 html.skin-spring-festival .el-tag,
-html.skin-spring-festival .re-tag {
+html.skin-spring-festival .re-tag,
+html.skin-spring-festival .re-tags-stack__item {
   transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
 }
 
@@ -79,6 +80,15 @@ html.skin-spring-festival {
   --el-header-optimum-nav-btn-border-color: var(--season-gold);
   --el-header-optimum-nav-btn-hover-border-color: var(--season-accent);
   --el-header-optimum-nav-btn-hover-bg-color: var(--season-accent-soft);
+
+  /* 壁纸模式下顶栏仍走半透暖纸：保留毛玻璃与透明层次，不被实色顶栏压成整块暖纸 */
+  &.koi-wallpaper-on {
+    --koi-surface-header: color-mix(
+      in srgb,
+      var(--season-paper) var(--koi-chrome-alpha, 86%),
+      transparent
+    );
+  }
 
   &.dark {
     --el-header-bg-color: #221a14;
@@ -134,7 +144,7 @@ html.skin-spring-festival {
   }
 }
 
-html.skin-spring-festival .el-tag--primary {
+html.skin-spring-festival .el-tag--primary:not(.el-tag--dark):not(.el-tag--plain) {
   --el-tag-bg-color: var(--season-accent);
   --el-tag-border-color: var(--season-accent-strong);
   --el-tag-text-color: #fff7e8;
@@ -201,6 +211,81 @@ html.skin-spring-festival .dark .el-tag--dark:not(.el-tag--success):not(.el-tag-
   --el-tag-bg-color: var(--season-accent);
   --el-tag-border-color: var(--season-gold);
   --el-tag-text-color: #fff7e8;
+}
+
+/* 顶栏季节变量最后收口：
+   头部反转、壁纸半透和弱视恢复实色的原底色语义仍保留，
+   但底色统一换成暖纸，避免壁纸模式把顶栏压成纯白或被反转黑底吃掉。
+   本块在 koi theme-vars/wallpaper 之后载入，并以 :not(.weak-mode) 避开弱视的整页反色冲突。 */
+html.skin-spring-festival {
+  --el-header-bg-color: var(--season-paper);
+  --el-header-text-color: #3a2418;
+  --el-header-text-regular-color: #6b4a35;
+  --el-header-logo-text-color: #3a2418;
+  --el-header-toolbar-border-color: var(--season-tile-edge);
+  --el-header-icon-hover-bg-color: var(--season-accent-soft);
+  --el-header-toolbar-collapse-bg-color: var(--season-accent-soft);
+  --el-header-toolbar-collapse-hover-bg-color: color-mix(in srgb, var(--season-accent-soft) 72%, var(--season-gold));
+  --koi-surface-header: var(--season-paper);
+  --el-header-optimum-color: var(--el-header-text-color);
+  --el-header-optimum-hover-color: var(--season-accent-strong);
+  --el-header-optimum-active-color: var(--season-accent-strong);
+  --el-header-optimum-hover-bg-color: var(--season-accent-soft);
+  --el-header-optimum-active-bg-color: var(--season-accent-soft);
+  --el-header-optimum-nav-btn-border-color: var(--season-gold);
+  --el-header-optimum-nav-btn-hover-border-color: var(--season-accent);
+  --el-header-optimum-nav-btn-hover-bg-color: var(--season-accent-soft);
+
+  &.koi-wallpaper-on:not(.weak-mode) {
+    --koi-surface-header: color-mix(
+      in srgb,
+      var(--season-paper) var(--koi-chrome-alpha, 45%),
+      transparent
+    );
+  }
+
+  &.dark {
+    --el-header-bg-color: #221a14;
+    --el-header-text-color: #f3e2c7;
+    --el-header-text-regular-color: #d9c3a5;
+    --el-header-logo-text-color: #f3e2c7;
+    --el-header-toolbar-border-color: #574233;
+    --el-header-icon-hover-bg-color: #3a2418;
+    --el-header-toolbar-collapse-bg-color: #3a2418;
+    --el-header-toolbar-collapse-hover-bg-color: #4a2018;
+    --koi-surface-header: #221a14;
+    --el-header-optimum-hover-color: var(--season-gold);
+    --el-header-optimum-active-color: var(--season-gold);
+    --el-header-optimum-hover-bg-color: #3a2418;
+    --el-header-optimum-active-bg-color: #4a2018;
+    --el-header-optimum-nav-btn-border-color: var(--season-gold);
+    --el-header-optimum-nav-btn-hover-border-color: var(--season-gold);
+    --el-header-optimum-nav-btn-hover-bg-color: #3a2418;
+
+    &.koi-wallpaper-on:not(.weak-mode) {
+      --koi-surface-header: color-mix(
+        in srgb,
+        #221a14 var(--koi-chrome-alpha, 45%),
+        transparent
+      );
+    }
+  }
+}
+
+html.skin-spring-festival:not(.weak-mode) .layout-header .koi-icon,
+html.skin-spring-festival:not(.weak-mode) .header-right .koi-icon {
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival:not(.weak-mode) .layout-header .koi-icon:hover,
+html.skin-spring-festival:not(.weak-mode) .header-right .koi-icon:hover {
+  background-color: var(--season-accent-soft);
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival.dark:not(.weak-mode) .layout-header .koi-icon,
+html.skin-spring-festival.dark:not(.weak-mode) .header-right .koi-icon {
+  color: var(--season-gold);
 }
 
 /* 焦点环季节化：皮肤下键盘焦点走金环（仍画在盒内，不外溢） */

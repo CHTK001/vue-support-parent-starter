@@ -741,7 +741,7 @@ defineExpose({
   flex: 1;
   min-width: 0;
   gap: 4px;
-  padding: 2px 0;
+  padding: 0;
   border-radius: 4px;
   flex-wrap: nowrap;
 }
@@ -794,12 +794,18 @@ defineExpose({
 }
 
 .re-tree--compact :deep(.el-tree-node__content) {
+  display: flex;
+  align-items: center;
   height: 24px;
   min-height: 24px;
   margin: 0 8px;
-  padding-right: 6px;
+  padding: 0 6px 0 0;
   border-radius: 6px;
   flex-wrap: nowrap;
+}
+
+.re-tree--compact :deep(.el-tree-node__content > *) {
+  align-self: center;
 }
 
 .re-tree--compact .re-tree__custom-node {
@@ -810,7 +816,7 @@ defineExpose({
 .re-tree--compact .re-tree__node-label {
   display: flex;
   align-items: center;
-  height: 24px;
+  height: 20px;
   min-width: 0;
 }
 

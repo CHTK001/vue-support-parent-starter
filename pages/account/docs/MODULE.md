@@ -33,6 +33,7 @@
 ## 5. 任务：进行中
 
 - 邮箱增强二期（2026-12-15 开始）：后端补服务端筛选（starred/attachments/oldestFirst）、前端行内快速动作与同步骨架、统一收件箱接口评估；完成后浏览器验收。真实 IMAP 闭环仍待可连通账号（194 恢复后逐账号同步）。
+- 单账号筛选服务端化 + IMAP 未读最旧升序修复（2026-12-15 开始）：`setSearchFilter`/`toggleOnlyUnread` 单账号模式改走 `syncMessages` 服务端取数（已写评论称四项全走服务端但实现仍读缓存）；`EmailInboxProvider` 的 `unreadOnly+oldestFirst` 改走 `filteredPage` 升序分页，避免「最新页未读」冒充最旧页。当前阻塞：8082 连续 000、8848 被他会话占用（PID 13528），浏览器复跑待窗口恢复。
 
 ## 6. 任务：未完成
 

@@ -19,7 +19,7 @@
 | WebRTC 信令协商与画面播放 | 未实测 | `src/views/ScControl.vue#createPeer/connectWs/handleFrame`；Obscura 的 WebSocket 为本地 shim，不作真实媒体证据 |
 | 键鼠遥控（鼠标移动合并、滚轮分级、键盘 VK 映射与复位） | 未实测 | `src/views/ScControl.vue` 的 `flushMove/onWheel/CODE_TO_VK/releaseAllKeys`；需真实 DataChannel 连通后逐项真点 |
 | 实测 FPS 与分辨率徽标 | 降级 | `src/views/ScControl.vue#startFpsMeter/streamMeta`；未连通时只显示配置帧率并标「未连通未测」，不冒充实测值 |
-| 未连通未实测徽标（顶部工具条） | 支持 | `ScControl.vue` 工具条 `data-cap-note="未实测徽标"`（`!controls.connected` 时显示「未实测 · 未连通」）；2026-12-15 注（整站登录验收见 §6：后端 8082 当前拒绝连接，登录失败非本徽标问题） |
+| 未连通未实测徽标（顶部工具条） | 支持 | `ScControl.vue` 工具条 `data-cap-note="未实测徽标"`（`!controls.connected` 时显示「未实测 · 未连通」）；源码四断言 2026-12-15 全过（`temp/control-badge-source-check.ps1`）；整站真点见 §6（8848 他方实例依赖扫描失败未水合，未抢端口） |
 
 ## 3. SPI 支持矩阵
 
@@ -36,7 +36,7 @@
 
 ## 6. 任务：未完成
 
-- 真实信令、媒体、FPS 与键鼠逐控件验收：后端已部署（2026-12-14，194 `monitor.args` 启用 control 且信令绑 `0.0.0.0:10000`）；原因：Obscura WebSocket 为 shim、vite dev 在 Obscura 下白屏；前置：用构建产物或真实浏览器链路就绪后逐控件截图，FPS 只认连通后的实测徽标
+- 真实信令、媒体、FPS 与键鼠逐控件验收：后端已部署且 8082 已恢复（2026-12-15 `/ms/server/host` 200、`/control/config` 401 待登录态）；整站真点仍阻塞——8848 现监听为他会话实例（PID 6020，父脚本 `svc-enhance-accept/run-enhance-same-cmd.ps1`，其 vite 日志 `Failed to run dependency scan` 致应用未水合，浏览器实测 `appChildren=0`），未抢端口重启；前置：8848 单实例健康窗口内复跑 `temp/control-badge-accept2.mjs`（history 路由 + 只认密码框），FPS 只认连通后的实测徽标
 
 ## 7. 上下文说明（大任务后必更新）
 

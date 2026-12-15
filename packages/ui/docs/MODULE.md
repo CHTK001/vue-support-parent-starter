@@ -76,13 +76,14 @@
 
 - ~~ReLayout 增强四项（描边图标集、页签贴合宽度/文件夹后缀/预览斜体、文件树长路径折叠与悬停展开、编辑区 highlight.js 提供者与配置落盘）~~（2026-12-15，证据：`VITE_EXIT=0`；类型复跑本轮文件零命中（余为他方在途 `ReTableEnhLab.vue`）；浏览器真点：状态菜单行尾 LF/编码 GBK 回读、查找 1/6 且 36 字符高亮、配置字号 16px 落盘 `lab.re-layout.config.v1` 并重载恢复 16px、页签关后宽度锁定 180、大纲分形 SVG 24）
 - ~~ReLayout 其余增强（页签命令真实落点复制/树定位/只读回执=工具条回执 `已复制：…` 且剪贴板回读、搜索历史下拉与树/列表切换、ReTable 头槽写法修复使整站重新可构建）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：复制路径回执与剪贴板一致、文件树选中 `DebeziumPolledDirectory.java`、搜索回车 `polled` 入历史下拉且点选回填、布局切换平铺 6 行带文件名；正式截图见 `temp/docs-mount/prod/` 各轮存档，本轮 CDP 截图超时未新增图）
+- ~~ReLayout 正式演示纠正（底部配置锚定浮层、大纲行单行、页签菜单回执、实验室点左侧切右侧）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：点 `pom.xml` 右侧首行变为 XML 声明、点 `DebeziumPolledDirectory.java` 右侧变为包声明且 16 行、底部配置浮层锚定按钮上方（底边 ≤ 按钮顶）、大纲图标与文字同行（行高 20、图标 y 与文字 y 差 ≤3）、页签条五项不重叠且长名截为 `DebeziumPolledDirectory.`、页签右键 15 项可点且复制路径回执浮卡+剪贴板一致；正式截图 `temp/docs-mount/prod/shots-virtual/enhanced-restored-2.png`）
+- ~~页签最大宽可配 + 大纲箭头同行修复（`maxWidth/minWidth` props 与配置滑杆落盘；compact 节点行改 flex 同行）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：调最大宽 180→260 后长页签宽变 260 且 `lab.re-layout.config.v1` 含 `tabMaxWidth:260`、大纲首行箭头/图标/文字中心线同行（612/613/612）；正式截图 `temp/docs-mount/prod/shots-virtual/tab-outline-fix.png`）
 
 ## 5. 任务：进行中
 
 - 监控 8848 剩余项收口（2026-12-15 开始；范围：ReCostText 大数自动进位，避免运行记录裸报毫秒；待定向类型检查与浏览器验收）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
-- ~~ReLayout 正式演示纠正（底部配置锚定浮层、大纲行单行、页签菜单回执、实验室点左侧切右侧）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：点 `pom.xml` 右侧首行变为 XML 声明、点 `DebeziumPolledDirectory.java` 右侧变为包声明且 16 行、底部配置浮层锚定按钮上方（底边 ≤ 按钮顶）、大纲图标与文字同行（图标 y 与文字 y 差 ≤3）、页签右键 15 项可点且复制路径回执浮卡+剪贴板一致）
 - IDEA 页签增强补缺（2026-12-15 开始）：副栏只调用一次懒加载器、溢出计数响应式刷新、右键显式加入/取消多选、全局页签 dirty 契约及右键关闭保护；已落码并通过静态/编码校验（`SFC_ERRORS=0/STYLE_ERRORS=0`、10 文件 `BOM=0/STRICT_OK=True/FFFD=0`），浏览器登录后复验受 194:8082 不可达（`000`）阻塞，待后端恢复后补跑亮/暗、dirty 确认、右键多选、分屏副栏与窄屏溢出并截图。
 - ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 21/21（双实例隔离、pin-click、四系同点规一化、2D/3D 维度、六底图切换含天地图无 Key 错误态+高德/Google canvas、Mars 三模式）；vue-tsc 定向零新增；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
 - ~~2D 地图（@repo/re-map）底图与坐标对齐 + 双门户测试（2026-12-14，证据：re-map Google 瓦片改 https mt2、getCoordSystemByMapType 补 GOOGLE/TENCENT/CUSTOM→WGS84/GCJ02；ReMap3D coord.portal.test 10/10、re-map coord.portal.test 4/4；编码 BOM=0/FFFD=0）~~

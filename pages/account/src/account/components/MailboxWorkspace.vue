@@ -1137,11 +1137,7 @@ function setSearchFilter(value: 'all' | 'unread' | 'starred' | 'attachments'): v
   mode.value = 'list';
   activeMessage.value = null;
   syncError.value = '';
-  if (props.unified) {
-    void syncMessages(false);
-  } else {
-    void loadCachedMessages();
-  }
+  void syncMessages(false);
 }
 
 /** 切换排序：走服务端 oldestFirst 从头分页，不再只重排已加载行 */
@@ -1625,11 +1621,7 @@ async function toggleOnlyUnread(): Promise<void> {
   mode.value = 'list';
   activeMessage.value = null;
   syncError.value = '';
-  if (props.unified) {
-    await syncMessages(false);
-  } else {
-    await loadCachedMessages();
-  }
+  await syncMessages(false);
 }
 
 /**

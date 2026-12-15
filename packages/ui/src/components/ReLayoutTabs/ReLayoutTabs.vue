@@ -28,10 +28,14 @@ const props = withDefaults(
     menu?: boolean;
     /** 业务自定义菜单项（追加在默认项之后） */
     extraMenu?: ReContextMenuItem[];
-    /** 是否按文本贴合宽度（Winc tab_label_width：80–180 钳制）；关闭恢复固定 80–180 */
+    /** 是否按文本贴合宽度（Winc tab_label_width：80–max 钳制）；关闭恢复固定 80–180 */
     fitWidth?: boolean;
+    /** 页签最大宽度（px）；不传默认 180，与 Winc TAB_WIDTH_MAX 同口径 */
+    maxWidth?: number;
+    /** 页签最小宽度（px）；不传默认 80，与 Winc TAB_WIDTH_MIN 同口径 */
+    minWidth?: number;
   }>(),
-  { tabs: () => [], modelValue: "", addable: true, menu: true, extraMenu: () => [], fitWidth: true },
+  { tabs: () => [], modelValue: "", addable: true, menu: true, extraMenu: () => [], fitWidth: true, maxWidth: 180, minWidth: 80 },
 );
 
 const emit = defineEmits<{
@@ -57,13 +61,13 @@ const nameCounts = computed(() => {
   return counts;
 });
 
-/** 同名时取 path 的上级目录段（src/main/java），无 path 不显示 */
+/** 同名时取 path 的上级目录段（最多两段，如 src/main），无 path 不显示 */
 function folderSuffix(tab: ReLayoutTab): string {
   if (!tab.path || (nameCounts.value.get(tab.label) ?? 0) <= 1) return "";
   const parts = tab.path.replace(/\\/g, "/").split("/").filter(Boolean);
   if (parts.length <= 1) return "";
   parts.pop();
-  return parts.join("/");
+  return parts.slice(-2).join("/");
 }
 
 /* ---------- 关闭后宽度锁定（Winc TabBar::width_lock） ---------- */
@@ -196,7 +200,13 @@ function onMenuCommand(command: string): void {
 </script>
 
 <template>
-  <div v-bind="$attrs" class="re-layout-tabs" role="tablist" aria-label="工作区页签">
+  <div
+    v-bind="$attrs"
+    class="re-layout-tabs"
+    role="tablist"
+    aria-label="工作区页签"
+    :style="{ '--re-layout-tab-max-width': `${maxWidth}px`, '--re-layout-tab-min-width': `${minWidth}px` }"
+  >
     <div ref="scrollEl" class="re-layout-tabs__scroll" :class="{ 'is-fade-left': scrollState.left > 0, 'is-fade-right': scrollState.left < scrollState.max }" @scroll="onTabScroll">
       <button
         v-for="tab in tabs"
@@ -301,8 +311,8 @@ function onMenuCommand(command: string): void {
   flex: none;
   gap: 0;
   box-sizing: border-box;
-  max-width: 180px;
-  min-width: 80px;
+  max-width: var(--re-layout-tab-max-width, 180px);
+  min-width: var(--re-layout-tab-min-width, 80px);
   height: 26px;
   padding: 0 22px 0 10px;
   color: var(--ws-text-muted, var(--text-secondary));
@@ -334,6 +344,8 @@ function onMenuCommand(command: string): void {
 }
 
 .re-layout-tabs__label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -345,6 +357,7 @@ function onMenuCommand(command: string): void {
 
 .re-layout-tabs__folder {
   flex: none;
+  max-width: 72px;
   margin-left: 6px;
   overflow: hidden;
   color: var(--ws-text-dim, var(--text-tertiary));
