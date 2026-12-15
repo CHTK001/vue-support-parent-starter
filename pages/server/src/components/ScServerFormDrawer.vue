@@ -6,7 +6,7 @@ import {
   createServerNode, getServerNode, updateServerNode, hotUpdateServerNode,
   type ProtocolMeta, type ServerNodeView,
 } from '../api/serviceManage';
-import { buildServerNodePayload, validateServerNodeForm, type ServerNodeFormModel } from '../utils/serverNodeForm';
+import { buildServerNodePayload, isSensitiveConfigKey, validateServerNodeForm, type ServerNodeFormModel } from '../utils/serverNodeForm';
 
 const props = defineProps<{
   node: ServerNodeView | null;
@@ -39,6 +39,12 @@ const COMMON_FIELDS: ProtocolField[] = [
   { name: 'responseTimeout', label: '响应超时(ms)', type: 'number', defaultValue: '60000' },
   { name: 'gzipEnabled', label: '启用 Gzip', type: 'boolean', defaultValue: 'false' },
   { name: 'reactor', label: 'Reactor 模式', type: 'boolean' },
+  { name: 'workerThreads', label: '工作线程数（留空自动）', type: 'number' },
+  { name: 'eventLoops', label: '事件循环数（留空自动）', type: 'number' },
+  { name: 'bossThreads', label: 'Boss 线程数（留空自动）', type: 'number' },
+  { name: 'bufferSize', label: '缓冲大小（字节，留空自动）', type: 'number' },
+  { name: 'soRcvBuf', label: '接收缓冲 SO_RCVBUF（0 内核自适应）', type: 'number' },
+  { name: 'soSndBuf', label: '发送缓冲 SO_SNDBUF（0 内核自适应）', type: 'number' },
 ];
 const PROXY_FIELDS: ProtocolField[] = [
   { name: 'backendHost', label: '后端地址', type: 'string', placeholder: '127.0.0.1' },
@@ -123,6 +129,25 @@ function optionItems(field: ProtocolField): Array<{ label: string; value: string
   return (field.options ?? []).map((value: string) => ({ label: value, value }));
 }
 
+/** 数值字段上限：已知语义字段在此收口，其余不设上限（后端裁决） */
+function numberMax(name: string): number | undefined {
+  const k = name.toLowerCase();
+  if (k === 'unitid') return 255;
+  if (k === 'poolSize'.toLowerCase() || k === 'maxpeers') return 10000;
+  if (k.includes('port')) return 65535;
+  return undefined;
+}
+
+/** 按当前协议字段表过滤 config：切协议后旧协议专属键不再提交，后端下发的未知存量键保留 */
+function pruneConfigToFields(config: Record<string, unknown>, fields: ProtocolField[]): Record<string, unknown> {
+  const allowed = new Set(fields.map(f => f.name));
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (allowed.has(key)) next[key] = value;
+  }
+  return next;
+}
+
 /**
  * 给缺失的协议字段补表单默认值。
  *
@@ -170,7 +195,7 @@ watch(() => form.value.protocol, (next, prev) => {
   if (!form.value.port || form.value.port === props.protocols.find(p => p.alias === prev)?.defaultPort) {
     form.value.port = meta?.defaultPort ?? null;
   }
-  form.value.config = applyFieldDefaults(form.value.config, protocolFields.value);
+  form.value.config = pruneConfigToFields(applyFieldDefaults(form.value.config, protocolFields.value), protocolFields.value);
 }, { flush: 'sync' });
 
 function configValue(name: string) { return form.value.config[name] ?? ''; }
@@ -189,10 +214,34 @@ function hasPersistedNode(e: unknown): boolean {
   return 'id' in value || !!(value.node && typeof value.node === 'object' && 'id' in value.node);
 }
 
+/** 校验失败后聚焦首个错误字段：基础字段走 service-node-* id，协议字段走 service-config-* id */
+function focusFirstError(field?: string): void {
+  if (!field) return;
+  const root = document.querySelector('.server-form');
+  if (!root) return;
+  const candidates = [
+    `#service-node-${field}`,
+    `#service-config-${field}`,
+  ];
+  for (const sel of candidates) {
+    const el = root.querySelector(sel);
+    if (el instanceof HTMLElement) {
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const input = el.querySelector('input, textarea, [tabindex="0"]') as HTMLElement | null;
+      (input ?? el).focus?.({ preventScroll: true });
+      return;
+    }
+  }
+}
+
 async function submit(hot = false) {
   if (submitting.value || disposed || !visible.value) return;
   const result = validateServerNodeForm(form.value, { requiresBackend: !!currentProtocol.value?.requiresBackend }, props.existingNames);
-  if (!result.ok) { message.warning(result.message || '表单校验未通过'); return; }
+  if (!result.ok) {
+    message.warning(result.message || '表单校验未通过');
+    focusFirstError(result.field);
+    return;
+  }
   const submissionOpenId = openingId;
   const isCurrentDrawer = () => !disposed && visible.value && openingId === submissionOpenId;
   submitting.value = true;
@@ -274,8 +323,8 @@ async function submit(hot = false) {
             <label :for="`service-config-${field.name}`">{{ field.label }}</label>
             <ReSwitch v-if="field.type === 'boolean'" :model-value="['true', '1'].includes(String(configValue(field.name)).toLowerCase())" :aria-label="field.label" @change="(v: string | number | boolean) => setConfig(field.name, v ? 'true' : 'false')" />
             <ReSelect v-else-if="field.type === 'enum'" :model-value="String(configValue(field.name))" :data="optionItems(field)" :aria-label="field.label" @update:model-value="(v: string | number) => setConfig(field.name, v)" />
-            <ReInputNumber v-else-if="field.type === 'number'" :id="`service-config-${field.name}`" :model-value="configValue(field.name) === '' ? undefined : Number(configValue(field.name))" :min="0" :aria-label="field.label" @update:model-value="(v: number | undefined) => setConfig(field.name, v)" />
-            <ReInput v-else :id="`service-config-${field.name}`" :model-value="String(configValue(field.name))" :placeholder="field.placeholder || ''" @update:model-value="(v: string | number) => setConfig(field.name, v)" />
+            <ReInputNumber v-else-if="field.type === 'number'" :id="`service-config-${field.name}`" :model-value="configValue(field.name) === '' ? undefined : Number(configValue(field.name))" :min="0" :max="numberMax(field.name)" :aria-label="field.label" @update:model-value="(v: number | undefined) => setConfig(field.name, v)" />
+            <ReInput v-else :id="`service-config-${field.name}`" :model-value="String(configValue(field.name))" :type="isSensitiveConfigKey(field.name) ? 'password' : undefined" :show-password="isSensitiveConfigKey(field.name)" :placeholder="field.placeholder || ''" @update:model-value="(v: string | number) => setConfig(field.name, v)" />
           </div>
           <p v-if="!protocolFields.length" class="server-form-note">当前协议没有额外配置项。</p>
         </section>

@@ -135,6 +135,22 @@ export interface RuntimeMetricsView {
   uptimeMillis?: number;
 }
 
+/** 解析后的线程/缓冲回显（只读，解析值与 Explicit 来源同源下发） */
+export interface ResolvedSettingView {
+  eventLoops?: number;
+  eventLoopsExplicit?: boolean;
+  workerThreads?: number;
+  workerThreadsExplicit?: boolean;
+  bossThreads?: number;
+  bossThreadsExplicit?: boolean;
+  soRcvBuf?: number;
+  soRcvBufExplicit?: boolean;
+  soSndBuf?: number;
+  soSndBufExplicit?: boolean;
+  bufferSize?: number;
+  bufferSizeExplicit?: boolean;
+}
+
 /** 节点视图（定义 + 运行状态） */
 export interface ServerNodeView {
   id: number;
@@ -153,6 +169,7 @@ export interface ServerNodeView {
   serverUrl?: string;
   serialState?: SerialStateView | null;
   runtimeMetrics?: RuntimeMetricsView | null;
+  resolvedSetting?: ResolvedSettingView | null;
 }
 
 /** 创建/更新请求体 */
@@ -887,6 +904,10 @@ export interface ServerOperLogPage {
 export interface ServerOperLogQuery {
   /** 操作码过滤，空则全部 */
   action?: string | null;
+  /** 关键字（操作对象/说明/操作人/请求路径模糊匹配），空则不限 */
+  keyword?: string | null;
+  /** 结果过滤：1 成功 / 0 失败，空则不限 */
+  success?: number | null;
   /** 起始时间（ISO 本地时间），空则不限 */
   from?: string | null;
   /** 截止时间（ISO 本地时间），空则不限 */
@@ -908,6 +929,8 @@ export interface ServerOperLogQuery {
 export const listServerOperLogs = (id: number, query: ServerOperLogQuery = {}) => {
   const params: Record<string, string | number> = {};
   if (query.action) params.action = query.action;
+  if (query.keyword?.trim()) params.keyword = query.keyword.trim();
+  if (query.success != null) params.success = query.success;
   if (query.from) params.from = query.from;
   if (query.to) params.to = query.to;
   if (query.page) params.page = query.page;

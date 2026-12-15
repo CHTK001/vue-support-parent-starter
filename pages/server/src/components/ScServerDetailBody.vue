@@ -24,6 +24,7 @@ import type { FilterTypeMeta, ServerFilterDescriptor, ServerNodeView } from '../
 import ScFilterConfigPanel from './ScFilterConfigPanel.vue';
 import { hasFilterDetail } from '../utils/filterDetail';
 import { sameFilterParams } from '../utils/filterParams';
+import { isSensitiveConfigKey, maskSensitiveValue } from '../utils/serverNodeForm';
 import { copyText } from '@repo/utils';
 
 const props = withDefaults(
@@ -75,6 +76,8 @@ const emit = defineEmits<{
   (e: 'open-workspace', node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void;
   /** 打开插件深度查看页 */
   (e: 'open-detail-page', node: ServerNodeView, index: number): void;
+  /** 当前参数草稿是否有未保存修改（供工作区页签 dirty 标记） */
+  (e: 'dirty-change', dirty: boolean): void;
 }>();
 
 /** 状态文案 */
@@ -85,6 +88,12 @@ const isLive = computed(() => props.node?.status === 'RUNNING');
 
 /** 节点运行指标（无快照时为 null，模板据此显「暂无样本」而不是 0） */
 const runtimeMetrics = computed(() => props.node?.runtimeMetrics ?? null);
+
+/** 解析回显（老后端无此字段时为 null，整节不渲染） */
+const resolvedSetting = computed(() => props.node?.resolvedSetting ?? null);
+
+/** 运行指标明细默认展开；收起只隐藏明细，不清空快照、不触发重拉。 */
+const metricsExpanded = ref(true);
 
 function fmtRateText(v: number | undefined): string {
   return v == null ? '—' : `${(v * 100).toFixed(1)}%`;
@@ -188,10 +197,14 @@ function hasDetail(index: number): boolean {
   return hasFilterDetail(metaOf(index));
 }
 
-/** 过滤器参数条目 */
-function paramEntries(index: number): Array<{ key: string; value: string }> {
+/** 过滤器参数条目（敏感值掩码展示，真实值只留在草稿编辑面板） */
+function paramEntries(index: number): Array<{ key: string; value: string; masked: boolean }> {
   const params = filters.value[index]?.params || {};
-  return Object.entries(params).map(([key, value]) => ({ key, value: String(value) }));
+  return Object.entries(params).map(([key, value]) => {
+    const text = String(value);
+    const masked = isSensitiveConfigKey(key) && text !== '';
+    return { key, value: masked ? maskSensitiveValue(text) : text, masked };
+  });
 }
 
 /** 参数条数（流水线每环的角标） */
@@ -199,9 +212,13 @@ function paramCount(index: number): number {
   return Object.keys(filters.value[index]?.params || {}).length;
 }
 
-/** 协议配置条目 */
+/** 协议配置条目（敏感值掩码展示） */
 const configEntries = computed(() =>
-  Object.entries(props.node?.config || {}).map(([key, value]) => ({ key, value: String(value) })),
+  Object.entries(props.node?.config || {}).map(([key, value]) => {
+    const text = String(value);
+    const masked = isSensitiveConfigKey(key) && text !== '';
+    return { key, value: masked ? maskSensitiveValue(text) : text, masked };
+  }),
 );
 
 /**
@@ -250,6 +267,9 @@ const filterParams = computed({
   set: (params: Record<string, string>) => { if (activeDraft.value) activeDraft.value.params = params; },
 });
 const filterBaseline = computed(() => activeDraft.value?.baseline ?? {});
+/** 当前参数页草稿是否已改（params 与 baseline 不一致）；保存成功回写 baseline 后自动归零 */
+const draftDirty = computed(() => activeDraft.value != null && !sameFilterParams(activeDraft.value.params, activeDraft.value.baseline));
+watch(draftDirty, dirty => emit('dirty-change', dirty), { immediate: true });
 const remoteParamsChanged = computed(() => {
   const remote = activeFilter.value?.params ?? {};
   return !sameFilterParams(remote, filterBaseline.value);
@@ -436,12 +456,13 @@ function openUrl(url: string): void {
             </div>
           </div>
 
-          <details class="sdb-card sdb-proto" open>
-            <summary>
+          <details class="sdb-card sdb-proto" :open="metricsExpanded" @toggle="metricsExpanded = ($event.target as HTMLDetailsElement).open">
+            <summary aria-label="运行指标明细">
               运行指标
               <span class="sdb-count">{{ runtimeMetrics ? '样本已就绪' : '暂无样本' }}</span>
+              <span class="sdb-hint">{{ metricsExpanded ? '点击收起明细' : '点击展开明细' }}</span>
             </summary>
-            <div v-if="runtimeMetrics" class="sdb-spec">
+            <div v-if="runtimeMetrics && metricsExpanded" class="sdb-spec">
               <div class="sdb-spec-item">
                 <span>累计平均 RPS</span>
                 <b>{{ runtimeMetrics.averageRps ?? runtimeMetrics.averageQps ?? '—' }}</b>
@@ -475,7 +496,7 @@ function openUrl(url: string): void {
                 <b>{{ fmtIntText(runtimeMetrics.totalRequests) }} / {{ fmtIntText(runtimeMetrics.errorCount) }}</b>
               </div>
             </div>
-            <div v-else class="sdb-hint">暂无样本（未运行或该实现未提供指标），启动后有请求时再看</div>
+            <div v-else-if="metricsExpanded" class="sdb-hint">暂无样本（未运行或该实现未提供指标），启动后有请求时再看</div>
           </details>
 
           <section class="sdb-card sdb-firewall">
@@ -489,10 +510,44 @@ function openUrl(url: string): void {
             </summary>
             <div v-if="configEntries.length" class="sdb-chips">
               <span v-for="c in configEntries" :key="c.key" class="sdb-chip">
-                {{ c.key }}<b>{{ c.value }}</b>
+                {{ c.key }}<b :title="c.masked ? '敏感值已掩码' : undefined">{{ c.value }}</b>
               </span>
             </div>
             <div v-else class="sdb-hint">未配置协议专属参数</div>
+          </details>
+
+          <details class="sdb-card sdb-proto" open>
+            <summary>
+              线程与缓冲（解析值 · 只读）
+              <span class="sdb-count">{{ resolvedSetting ? '已解析' : '无回显' }}</span>
+            </summary>
+            <div v-if="resolvedSetting" class="sdb-spec">
+              <div class="sdb-spec-item">
+                <span>事件循环</span>
+                <b>{{ fmtIntText(resolvedSetting.eventLoops) }} <small>{{ resolvedSetting.eventLoopsExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>工作线程</span>
+                <b>{{ fmtIntText(resolvedSetting.workerThreads) }} <small>{{ resolvedSetting.workerThreadsExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>Boss 线程</span>
+                <b>{{ fmtIntText(resolvedSetting.bossThreads) }} <small>{{ resolvedSetting.bossThreadsExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>缓冲大小</span>
+                <b>{{ fmtIntText(resolvedSetting.bufferSize) }} <small>{{ resolvedSetting.bufferSizeExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>接收缓冲 SO_RCVBUF</span>
+                <b>{{ fmtIntText(resolvedSetting.soRcvBuf) }} <small>{{ resolvedSetting.soRcvBufExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>发送缓冲 SO_SNDBUF</span>
+                <b>{{ fmtIntText(resolvedSetting.soSndBuf) }} <small>{{ resolvedSetting.soSndBufExplicit ? '显式' : '自动' }}</small></b>
+              </div>
+            </div>
+            <div v-else class="sdb-hint">后端未下发解析回显，线程与缓冲以节点配置为准</div>
           </details>
 
         </template>
@@ -505,7 +560,7 @@ function openUrl(url: string): void {
             <article v-for="(filter, index) in filters" :key="`${filter.name}:${filter.type}`" class="sdb-stage">
               <div class="sdb-stage-head"><span class="sdb-stage-order">{{ String(index + 1).padStart(2, '0') }}</span><span class="sdb-stage-name">{{ filter.name }}</span><ReTag :type="filter.enabled === false ? 'info' : 'success'">{{ filter.enabled === false ? '旁路' : '启用' }}</ReTag><ReButton layout="square" icon="Setting" :tip="`配置 ${filter.name}`" @click="openConfig(index)" /></div>
               <div class="sdb-stage-desc">{{ metaOf(index)?.desc || filter.type || filter.name }}</div>
-              <div v-if="paramCount(index)" class="sdb-params"><div v-for="param in paramEntries(index)" :key="param.key" class="sdb-param"><span class="sdb-param-k" :title="param.key">{{ param.key }}</span><span class="sdb-param-v" :title="param.value">{{ param.value }}</span></div></div>
+              <div v-if="paramCount(index)" class="sdb-params"><div v-for="param in paramEntries(index)" :key="param.key" class="sdb-param"><span class="sdb-param-k" :title="param.key">{{ param.key }}</span><span class="sdb-param-v" :title="param.masked ? '敏感值已掩码，完整值见参数配置' : param.value">{{ param.value }}</span></div></div>
               <div v-else class="sdb-hint">未配置参数</div>
             </article>
           </div>
@@ -844,6 +899,14 @@ function openUrl(url: string): void {
 
 .sdb-url:hover {
   text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .sdb-head { padding: 9px 10px; }
+  .sdb-spec { grid-template-columns: minmax(0, 1fr); }
+  .sdb-spec-item { padding: 7px 10px; }
+  .sdb-orchestration__canvas { height: 190px; }
+  .sdb-plugin-add { flex-wrap: wrap; }
 }
 .sdb-error-text {
   color: var(--el-color-danger) !important;
