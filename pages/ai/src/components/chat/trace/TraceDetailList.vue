@@ -18,7 +18,8 @@
       </header>
       <div v-if="rowsOf(group.key).length === 0" class="detail-none">无</div>
       <button v-for="row in rowsOf(group.key)" :key="row.key" type="button" class="detail-row"
-        :title="row.text || ''" :aria-label="`${row.label} 查看完整内容`" @click="selected = row">
+        :data-trace-key="row.key"
+        :title="row.text || ''" :aria-label="`${row.label} 查看完整内容`" @click="openRow(row, $event)">
         <span class="detail-time">{{ formatClock(row.time) }}</span>
         <span class="detail-offset">+{{ formatDuration(row.offsetMs) }}</span>
         <span class="detail-kind">{{ row.label }}</span>
@@ -30,12 +31,12 @@
 
     <!-- 行详情浮层：一行里塞不下的正文、全部候选文本与元信息都在这里 -->
     <Teleport to="body">
-      <div v-if="selected" class="td-overlay" @click.self="selected = null">
-        <section class="td-modal" role="dialog" aria-modal="true" :aria-label="selected.label">
+      <div v-if="selected" class="td-overlay" @click.self="closeDetail" @keydown.esc.prevent.stop="closeDetail">
+        <section ref="modalRef" class="td-modal" role="dialog" aria-modal="true" tabindex="-1" :aria-label="selected.label">
           <header class="td-modal-head">
             <span class="td-modal-title">{{ selected.label }}</span>
             <span class="td-modal-when">{{ formatClock(selected.time) }} · +{{ formatDuration(selected.offsetMs) }}</span>
-            <button type="button" class="td-modal-close" aria-label="关闭详情" @click="selected = null">×</button>
+            <button type="button" class="td-modal-close" aria-label="关闭详情" @click="closeDetail">×</button>
           </header>
           <div v-if="selected.meta.length" class="td-modal-tags">
             <span v-for="item in selected.meta" :key="item.label" class="td-modal-tag">
@@ -54,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import {
   TRACE_GROUPS,
   formatClock,
@@ -86,6 +87,45 @@ interface DetailRow {
 
 /** 当前打开详情的行；null = 浮层关闭 */
 const selected = ref<DetailRow | null>(null);
+
+/** 详情浮层根节点：打开后把焦点移入，关闭后还回触发行（键盘用户不丢上下文） */
+const modalRef = ref<HTMLElement | null>(null);
+/** 触发打开浮层的行按钮：关闭时焦点回到它；Esc 在浮层内拦截，不冒泡到外层关面板 */
+let triggerEl: HTMLElement | null = null;
+
+function openRow(row: DetailRow, event: MouseEvent): void {
+  triggerEl = (event.currentTarget as HTMLElement | null) ?? null;
+  selected.value = row;
+}
+
+function closeDetail(): void {
+  selected.value = null;
+}
+
+/** Esc 全局兜底：焦点不在浮层内（如已点到遮罩外）时也能关；浮层内 keydown 已 stopPropagation */
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && selected.value) {
+    event.preventDefault();
+    closeDetail();
+  }
+}
+
+watch(selected, async (value) => {
+  if (value) {
+    document.addEventListener('keydown', onGlobalKeydown);
+    await nextTick();
+    modalRef.value?.focus({ preventScroll: true });
+  } else {
+    document.removeEventListener('keydown', onGlobalKeydown);
+    const el = triggerEl;
+    triggerEl = null;
+    if (el && el.isConnected) el.focus({ preventScroll: true });
+  }
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onGlobalKeydown);
+});
 
 /**
  * 明细行 = 点事件 + 区间事件。

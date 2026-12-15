@@ -171,7 +171,7 @@
             ref="questionTable"
             :data="currentQuestions"
             :columns="questionColumns"
-            engine="element"
+            :virtual-scroll="true"
             row-key="resultId"
             :table-id="`edu-sheet-${taskId}`"
             :show-selection="isExternalPaper"

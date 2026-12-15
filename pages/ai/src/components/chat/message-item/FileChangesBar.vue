@@ -1,7 +1,7 @@
 <template>
   <div class="file-changes-bar">
     <!-- 折叠态：摘要行 -->
-    <div class="fcb__header" @click="expanded = !expanded">
+    <div class="fcb__header" role="button" tabindex="0" :aria-expanded="expanded" @click="expanded = !expanded" @keydown.enter.prevent="expanded = !expanded" @keydown.space.prevent="expanded = !expanded">
       <span class="fcb__summary">
         {{ t('chat.fileChanges.summary', { count: changes.length }) }}
       </span>
@@ -18,7 +18,8 @@
           v-for="entry in changes"
           :key="entry.filePath"
           class="fcb__file-row"
-          @click="openFile(entry.filePath)"
+          role="button" tabindex="0" :aria-label="entry.fileName"
+          @click="openFile(entry.filePath)" @keydown.enter.prevent="openFile(entry.filePath)" @keydown.space.prevent="openFile(entry.filePath)"
         >
           <span class="fcb__file-path" :title="entry.filePath">{{ entry.fileName }}</span>
           <span class="fcb__file-dir">{{ dirPath(entry.filePath) }}</span>

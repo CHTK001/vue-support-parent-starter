@@ -447,19 +447,21 @@ function isImportSummary(data: unknown): data is ServerNodeImportResult {
 /**
  * 批量/导入结果解包：部分失败时后端以 error 信封承载汇总，unwrapResult 会抛错并把汇总挂在 error.data 上；
  * 仅当汇总形状完整时才还原为结果对象。网络错误/无 data 的系统错误继续抛出，避免把「请求根本没发到」误报成部分成功。
+ *
+ * <p>注意不能用 {@code .then(onFulfilled, onRejected)}：onFulfilled 里 unwrapResult 抛的错不会被同链的
+ * onRejected 捕获，会一路 reject 到页面，汇总永远还原不了。必须用 {@code .then(...).catch(...)}。</p>
  */
 function unwrapBatchResult<T extends ServerNodeBatchResult | ServerNodeImportResult>(
   promise: Promise<unknown>,
   isSummary: (data: unknown) => data is T,
 ): Promise<T> {
-  return promise.then(
-    r => unwrapResult<T>(r),
-    (e: unknown) => {
+  return promise
+    .then(r => unwrapResult<T>(r))
+    .catch((e: unknown) => {
       const data = (e as { data?: unknown } | null)?.data;
       if (isSummary(data)) return data;
       throw e;
-    },
-  );
+    });
 }
 
 /** 批量启停/删除共用出口：逐条执行、单条失败不中断其余；部分失败时以汇总结果 resolve */

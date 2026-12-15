@@ -625,12 +625,17 @@ const searchFiles = computed(() => {
   return out
 })
 
-function replaceInLine(line: number, start: number, length: number, replacement: string): void {
-  const text = editorLines.value[line - 1]
+function replaceInFile(tabId: string, line: number, start: number, length: number, replacement: string): void {
+  const lines = docStore.value[tabId] ?? []
+  const text = lines[line - 1]
   if (text === undefined) return
-  const next = [...editorLines.value]
+  const next = [...lines]
   next[line - 1] = text.slice(0, start) + replacement + text.slice(start + length)
-  editorLines.value = next
+  docStore.value = { ...docStore.value, [tabId]: next }
+  if (tabId === activeTab.value) {
+    activeLine.value = line
+    activeColumn.value = start + replacement.length + 1
+  }
 }
 
 const activeColumn = ref(1)
@@ -645,27 +650,45 @@ function onSearchSubmit(query: string): void {
   searchHistory.value = [term, ...searchHistory.value.filter((item) => item !== term)].slice(0, 8)
 }
 
-function onSearchPick(_file: unknown, match: { line: number; start?: number }): void {
+function onSearchPick(file: unknown, match: { line: number; start?: number }): void {
+  const tabId = (file as { id?: string } | null)?.id
+  if (tabId && tabs.value.some((tab) => tab.id === tabId)) activeTab.value = tabId
   activeLine.value = match.line
   activeColumn.value = (match.start ?? 0) + 1
 }
 
-function onSearchDismiss(_file: unknown, match: { line: number; start?: number; text: string }): void {
+function onSearchDismiss(file: unknown, match: { line: number; start?: number; text: string }): void {
+  const tabId = (file as { id?: string } | null)?.id ?? activeTab.value
   const next = new Set(dismissedMatches.value)
-  next.add(`${match.line}:${match.start ?? 0}:${match.text}`)
+  next.add(`${tabId}:${match.line}:${match.start ?? 0}:${match.text}`)
   dismissedMatches.value = next
 }
 
-function onSearchReplace(_file: unknown, match: { line: number; start?: number; length?: number }): void {
-  replaceInLine(match.line, match.start ?? 0, match.length ?? searchQuery.value.trim().length, searchReplace.value)
+function onSearchReplace(file: unknown, match: { line: number; start?: number; length?: number }): void {
+  const tabId = (file as { id?: string } | null)?.id ?? activeTab.value
+  replaceInFile(tabId, match.line, match.start ?? 0, match.length ?? searchQuery.value.trim().length, searchReplace.value)
 }
 
 function onSearchReplaceAll(): void {
   const pattern = buildSearchPattern(searchQuery.value)
   if (!pattern) return
   const replacement = searchReplace.value
-  editorLines.value = editorLines.value.map((text) => text.replace(pattern, replacement))
+  let changed = 0
+  const nextStore = { ...docStore.value }
+  for (const tab of tabs.value) {
+    if (!maskMatches(tab.label, searchInclude.value, searchExclude.value)) continue
+    if (searchOpenOnly.value && tab.id !== activeTab.value) continue
+    const lines = docStore.value[tab.id] ?? []
+    pattern.lastIndex = 0
+    const replaced = lines.map((text) => text.replace(pattern, replacement))
+    if (replaced.some((text, index) => text !== lines[index])) {
+      nextStore[tab.id] = replaced
+      changed += 1
+    }
+  }
+  if (changed) docStore.value = nextStore
   dismissedMatches.value = new Set()
+  showTabNotice(changed ? `已在 ${changed} 个文件全部替换` : '没有可替换的结果')
 }
 
 /* ---------- 折叠面板 ---------- */

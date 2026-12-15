@@ -11,7 +11,7 @@
   -->
   <div v-if="loadedImages.length" class="output-images">
     <button v-for="(img, index) in loadedImages" :key="img.key" type="button" class="output-images__item"
-      :title="img.path" @click="openViewer(index)">
+      :title="img.path" :aria-label="img.name" @click="openViewer(index)">
       <img class="output-images__img" :src="img.url" :alt="img.name" loading="lazy" />
       <span class="output-images__name">{{ img.name }}</span>
     </button>
@@ -241,6 +241,12 @@ onBeforeUnmount(() => {
 
 .output-images__item:hover {
   border-color: var(--el-color-primary);
+}
+
+.output-images__item:focus-visible {
+  outline: none;
+  border-color: var(--el-color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
 }
 
 .output-images__img {
