@@ -7,6 +7,7 @@ import { message, msgError, msgSuccess } from "@repo/core";
 import { useRouter } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
+import { createSseService } from "@repo/core";
 import type { DlService } from "../types/datalake";
 
 defineOptions({ name: "DatalakeServiceManage" });
@@ -20,6 +21,9 @@ const liveRuntime = ref<Map<string, DlService["runtime"]>>(new Map());
 const liveAt = ref("");
 const streamFailed = ref(false);
 let stream: EventSource | undefined;
+/** socket SSE 通道（datalake/services 命名帧，与上方 /stream 同快照双投） */
+let socketStream: ReturnType<typeof createSseService> | undefined;
+let socketUnsubscribe: (() => void) | undefined;
 let streamActive = true;
 let streamReconnectTimer: ReturnType<typeof setTimeout> | undefined;
 let streamReconnectAttempts = 0;
@@ -132,18 +136,7 @@ function openStream(): void {
   stream = new EventSource(`${base}/v2/datalake/stream`);
   stream.addEventListener("services", (event) => {
     streamReconnectAttempts = 0;
-    try {
-      const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
-      const next = new Map<string, DlService["runtime"]>();
-      for (const item of payload.services ?? []) {
-        if (item?.id) next.set(item.id, item.runtime);
-      }
-      liveRuntime.value = next;
-      streamFailed.value = false;
-      liveAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-    } catch {
-      // 单帧解析失败不影响后续帧
-    }
+    applyServicesFrame((event as MessageEvent).data);
   });
   stream.onerror = () => {
     streamFailed.value = true;
@@ -160,10 +153,60 @@ function closeStream(): void {
   }
 }
 
-onMounted(() => { streamActive = true; void load(); openStream(); });
-onActivated(() => { streamActive = true; void load(); openStream(); });
-onDeactivated(() => { streamActive = false; closeStream(); stopStreamReconnect(); });
-onUnmounted(() => { streamActive = false; closeStream(); stopStreamReconnect(); });
+/** 两路共用：解析快照帧（SSE 原样 JSON / socket 信封 data）后刷新实时 runtime */
+function applyServicesFrame(raw: unknown): void {
+  try {
+    const payload = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
+      services?: DlService[];
+      data?: { services?: DlService[] };
+    };
+    const list = Array.isArray(payload?.services)
+      ? payload.services
+      : Array.isArray(payload?.data?.services)
+        ? payload.data.services
+        : [];
+    const next = new Map<string, DlService["runtime"]>();
+    for (const item of list) {
+      if (item?.id) next.set(item.id, item.runtime);
+    }
+    liveRuntime.value = next;
+    streamFailed.value = false;
+    liveAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  } catch {
+    // 单帧解析失败不影响后续帧
+  }
+}
+
+/**
+ * socket SSE 通道：与总览同源，订阅 ("datalake","services") 命名帧。
+ * 连接失败不打断页面——/stream 仍在，失败态只在该通道断开时提示。
+ */
+function openSocket(): void {
+  closeSocket();
+  if (!streamActive) return;
+  const base = (props.apiBase ?? getConfig().http?.baseUrl ?? "").replace(/\/+$/, "");
+  try {
+    socketStream = createSseService({ urls: [base || location.origin], path: "/sse/connect", reconnectionAttempts: 5 });
+    socketUnsubscribe = socketStream.subscribe("datalake", "services", (msg) => {
+      streamReconnectAttempts = 0;
+      applyServicesFrame(msg.data);
+    });
+  } catch {
+    socketStream = undefined;
+    socketUnsubscribe = undefined;
+  }
+}
+function closeSocket(): void {
+  try { socketUnsubscribe?.(); } catch { /* 已断开的退订无副作用 */ }
+  socketUnsubscribe = undefined;
+  try { socketStream?.close(); } catch { /* 关闭失败不影响页面 */ }
+  socketStream = undefined;
+}
+
+onMounted(() => { streamActive = true; void load(); openStream(); openSocket(); });
+onActivated(() => { streamActive = true; void load(); openStream(); openSocket(); });
+onDeactivated(() => { streamActive = false; closeStream(); closeSocket(); stopStreamReconnect(); });
+onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStreamReconnect(); });
 </script>
 
 <template>

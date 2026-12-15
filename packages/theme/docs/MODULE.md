@@ -1,4 +1,4 @@
-模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/theme｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/theme｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -68,20 +68,20 @@
 - ~~扩展春节皮肤覆盖面：整页签换装、顶部头像金环、主按钮三态~~（2026-12-14，证据：新构建浏览器三态复验 31/31 PASS（默认 7/7、春节明亮 17/17 含头像金环与整签红边、春节黑暗 5/5、明暗回切+还原 2/2，关闭钮/主按钮工作台无样本记跳过），皮肤本体已收敛通用框架层 `src/styles/skins/spring-festival.scss`，报告同上，截图 `shots/01-04` 已覆盖）
 - ~~顶部个人入口与个人中心扩展页签渲染~~（2026-12-14，证据：Header / LayoutHorizontal / LayoutOptimum 均透传 `user-menu-extra` 槽位且无槽位时不造空模板；ReUser 登录态渲染「快捷入口」段；mine 页按 `?tab=` 激活扩展页签并缓存懒加载组件；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验部分单列 §6，其中账户菜单打开与下拉内「快捷入口」段渲染已在 system 壳登录态实测（头像复制 8/8 截图可见该段），经快捷入口进签到/打卡页签仍单列 §6）
 - ~~头像下拉「复制个人信息」~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` avatar-copy 段 8/8（真实登录→头像环→下拉→真实点击→真实剪贴板读回→键盘聚焦环 `solid/2px`→应用主题链切暗色，`results-avatar-copy.json` + `20/21/22-*.png`）；实现落 `ReUser.vue` 双标签钮经 `copyText`，只含昵称/账号/手机/邮箱展示字段；同轮补 system 壳 `app.yaml` 工具栏 `user` 条目，否则头像按注册表口径不渲染，构建产物已复验 `key: user` 与复制文案同在）
+- ~~顶栏大屏入口与弹出层生产级浏览器验收~~（2026-12-15，证据：稳定 `dist` preview（入口 `main-RtGYh38F.js` 与磁盘一致）+ 8082=200 下 `accept-final.mjs` 全量 `41/41 ALL_PASS`，`results-full.json` + 15 张断言截图（`01-after-login` … `15-perm-low`）；入口仅当部署开关开启且当前用户授权菜单命中监控管理路径时显示，弹层内复用 `@pages/bigscreen` 的 `BigScreenGallery`，不调 `window.open`、不跳页，报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md`）
 
 ## 5. 任务：进行中
 
 - 春节皮肤三项未测补齐：面板真点（齿轮→外观→春节）、带 primary 样本页按钮、导入导出往返（2026-12-15 开始；进展：editor 整签覆盖与探针真点路径已落码，新构建已产出；阻塞/下一步：194 登录在 502/403 间抖、本机预览多次被回收，待同命令起停窗口稳定后定向跑 panel/buttons/io 三段并留新截图）
 - 补齐亮色 `--bg-subtle` 令牌（2026-12-14 开始，阻塞/下一步：已在 tokens.css 亮色块补 `--bg-subtle: #f4f4f5` 与业务页原 fallback 等价，待消费方（filesystem 页 fallback 清零已落盘）过类型检查与浏览器明暗验收后移 §4）
-- 顶栏大屏入口与弹出层生产级浏览器验收（2026-12-14 开始；当前阻塞：8082 启动失败/登录链路不稳定、8848 预构建哈希漂移；下一步：8082 单次稳定就绪后重跑 `accept-final.mjs` 并归档截图）
 - 顶栏 codec 徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且 tooltip 无未同步说明；下一步：登录态同步成功/失败两态对照后定版）
 ## 6. 任务：未完成
 
-- 顶部个人入口快捷页签登录态真点复验（原因：本轮只完成源码与类型/编码验证，未在真实登录态点开账户菜单并从快捷入口进入签到/打卡页签；2026-12-14 只读探测 `8096=000` 且未监听，`8848=200` 为 monitor 壳且未装签到/打卡包，未私自启动进程补测；前置：共享前端与后端同源可用时逐项真点并留截图。账户菜单打开本身已借头像复制 8/8 实测：system 壳构建产物真实登录下头像环→下拉→复制全通，见 §4）
+- 顶部个人入口快捷页签登录态真点复验（原因：本轮只完成源码与类型/编码验证，未在真实登录态点开账户菜单并从快捷入口进入签到/打卡页签；2026-12-15 只读探测 `8096=000` 且未监听（短暂 200 后再次掉线），`8848` 此前为 monitor 壳且未装签到/打卡包，未私自启动进程补测；前置：共享前端与后端同源可用时逐项真点并留截图。账户菜单打开本身已借头像复制 8/8 实测：system 壳构建产物真实登录下头像环→下拉→复制全通，见 §4）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`src/styles/tokens.css`（明暗两套语义令牌唯一来源）、`src/useTheme.ts`（主题模式 + 皮肤同步）、`src/themes/koi/styles/skins/spring-festival.scss`（春节皮肤装饰套件）、`src/themes/koi/layouts/components/SeasonDeco/index.vue`（装饰层挂载）
 - 当前有效口径：亮/暗两套中性色成对定义；业务页颜色只能引用 `var(--令牌)`，禁字面色值与 fallback 硬色值；缺令牌先在此补齐再在页面引用。主题皮肤 `themeSkin`（`default`/`spring-festival`）与明暗正交，默认 `default` 零装饰，皮肤只叠装饰套件不改 light/dark/auto 解析；装饰色只经 `--season-*` 令牌
-- 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致；koi 转发通用层皮肤的 `@use` 相对路径曾少一层 `../`（`../../../` 应为 `../../../../`，Sass 报 Can't find stylesheet，已用 sass 编译 koi 入口验证 `HAS_SKIN=True`）；头像条目按 `headerItems` 注册表渲染：宿主配了 `other.toolbar.items` 时只渲染列出的条目，`other.toolbar.user:true` 只控显隐开关、不决定是否出现，漏列 `user` 头像环即不存在（system 壳曾因此整段不可达，已补条目）。
-- 最近一次大任务结论：2026-12-14 新增主题皮肤体系并扩展覆盖面（默认 + 春节 A 雅致克制，含整签/头像金环/按钮三态，本体已收敛通用框架层 `src/styles/skins/`，新构建浏览器三态真点 31/31 通过，报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）；同日补头像下拉「复制个人信息」并修 system 壳工具栏漏列 `user` 条目（注册表口径下未列条目不渲染、与 `toolbar.user` 开关无关），头像复制 8/8 复验收口
+- 易踩坑：`--bg-subtle` 此前仅暗色有定义、亮色靠业务页 fallback 保底（2026-12-14 已补亮色 `#f4f4f5`）；`--el-*` 变量在主题层只经 koi 映射定义，业务页不得依赖其 fallback 兜底；皮肤切换必须同步 `useTheme` 的 `html.skin-*` 类与布局常驻层监听，否则快照/导配置恢复后装饰与 store 不一致；koi 转发通用层皮肤的 `@use` 相对路径曾少一层 `../`（`../../../` 应为 `../../../../`，Sass 报 Can't find stylesheet，已用 sass 编译 koi 入口验证 `HAS_SKIN=True`）；头像条目按 `headerItems` 注册表渲染：宿主配了 `other.toolbar.items` 时只渲染列出的条目，`other.toolbar.user:true` 只控显隐开关、不决定是否出现，漏列 `user` 头像环即不存在（system 壳曾因此整段不可达，已补条目）；顶栏大屏入口同样受注册表口径约束：宿主只开 `other.bigscreen.enable` 但不声明 `bigscreen` 条目时入口不渲染，monitor 壳须同时声明条目且用户授权菜单命中 `/alarms`、`/alarm-policies`、`/workbench`、`/monitor/server` 任一路径才显示；大屏页面由宿主经 `bigscreenRegistry` 注册，theme 层不直接依赖 `@pages/bigscreen`，未注册时弹层只显示明确空态；Tooltip 克隆会吞声明式 `aria-expanded`，须对真实 button 持续同步（`MutationObserver`），且 EP Tooltip 只能用默认插槽（无 `#trigger` 插槽）。
+- 最近一次大任务结论：2026-12-14 新增主题皮肤体系并扩展覆盖面（默认 + 春节 A 雅致克制，含整签/头像金环/按钮三态，本体已收敛通用框架层 `src/styles/skins/`，新构建浏览器三态真点 31/31 通过，报告 `07-平台能力/主题皮肤春节/主题皮肤春节.md`）；2026-12-14 补齐亮色 `--bg-subtle`（与 filesystem 页原 fallback 等价，消费方已清零 fallback）；同日补头像下拉「复制个人信息」并修 system 壳工具栏漏列 `user` 条目（注册表口径下未列条目不渲染、与 `toolbar.user` 开关无关），头像复制 8/8 复验收口；2026-12-15 顶栏大屏入口完成权限门控+弹层复用 `@pages/bigscreen` 展厅改造并通过稳定 `dist` preview 生产级验收 41/41（报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md`），低权限仅作探针观察项、真实低权限账号登录态未实测单列报告 §8

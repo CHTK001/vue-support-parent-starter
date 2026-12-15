@@ -8,6 +8,7 @@ import DlFlowGraph from "../components/DlFlowGraph.vue";
 import type { FlowGraphData } from "@repo/ui/re-flow-graph";
 import ReTime from "@repo/ui/re-time";
 import { createDatalakeApi, DatalakeError } from "../api/datalakeApi";
+import { createSseService } from "@repo/core";
 import { buildServiceGraph, dlNodeTypes } from "../utils/serviceGraph";
 import type { DatalakePipeline, DatalakeSink, DlService, DlSubscription } from "../types/datalake";
 
@@ -28,6 +29,9 @@ const notEnabled = ref(false);
 const updatedAt = ref("");
 const streamLive = ref(false);
 let stream: EventSource | undefined;
+/** socket SSE 通道（datalake/services 命名帧，与上方 /stream 同快照双投） */
+let socketStream: ReturnType<typeof createSseService> | undefined;
+let socketUnsubscribe: (() => void) | undefined;
 let active = true;
 let fallbackPoll: ReturnType<typeof setInterval> | undefined;
 let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -113,6 +117,25 @@ async function load(): Promise<void> {
   }
 }
 
+/** 两路共用：解析快照帧（SSE 原样 JSON / socket 信封 data）后刷新实时服务与更新时刻 */
+function applyServicesFrame(raw: unknown): void {
+  try {
+    const payload = (typeof raw === "string" ? JSON.parse(raw) : raw) as {
+      services?: DlService[];
+      data?: { services?: DlService[] };
+    };
+    const list = Array.isArray(payload?.services)
+      ? payload.services
+      : Array.isArray(payload?.data?.services)
+        ? payload.data.services
+        : [];
+    liveServices.value = list;
+    updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+  } catch {
+    // 单帧解析失败不影响下一条
+  }
+}
+
 /** 连接失败/断开：5 秒轮询兜底 + 指数退避重连 SSE（退避 2s→32s 封顶） */
 function scheduleReconnect(): void {
   if (!active || reconnectTimer) return;
@@ -134,13 +157,7 @@ function connectStream(): void {
       reconnectAttempts = 0;
       streamLive.value = true;
       stopFallback();
-      try {
-        const payload = JSON.parse((event as MessageEvent).data) as { services?: DlService[] };
-        liveServices.value = Array.isArray(payload.services) ? payload.services : [];
-        updatedAt.value = new Date().toLocaleTimeString("zh-CN", { hour12: false });
-      } catch {
-        // 单帧解析失败不影响下一条
-      }
+      applyServicesFrame((event as MessageEvent).data);
     });
     stream.onerror = () => {
       streamLive.value = false;
@@ -155,6 +172,34 @@ function connectStream(): void {
   }
 }
 function closeStream(): void { if (stream) { stream.close(); stream = undefined; streamLive.value = false; } }
+
+/**
+ * socket SSE 通道：与账号页同口径，POST /sse/connect（token 走请求头），
+ * 订阅 ("datalake","services") 命名帧。连接失败不打断页面——/stream 与轮询仍在。
+ */
+function connectSocket(): void {
+  closeSocket();
+  if (!active) return;
+  const base = (props.apiBase ?? getConfig().http?.baseUrl ?? "").replace(/\/+$/, "");
+  try {
+    socketStream = createSseService({ urls: [base || location.origin], path: "/sse/connect", reconnectionAttempts: 5 });
+    socketUnsubscribe = socketStream.subscribe("datalake", "services", (msg) => {
+      reconnectAttempts = 0;
+      streamLive.value = true;
+      stopFallback();
+      applyServicesFrame(msg.data);
+    });
+  } catch {
+    socketStream = undefined;
+    socketUnsubscribe = undefined;
+  }
+}
+function closeSocket(): void {
+  try { socketUnsubscribe?.(); } catch { /* 已断开的退订无副作用 */ }
+  socketUnsubscribe = undefined;
+  try { socketStream?.close(); } catch { /* 关闭失败不影响页面 */ }
+  socketStream = undefined;
+}
 function stopReconnect(): void {
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = undefined; }
   reconnectAttempts = 0;
@@ -168,10 +213,11 @@ function stopFallback(): void { if (fallbackPoll) { clearInterval(fallbackPoll);
 onMounted(() => {
   void load();
   connectStream();
+  connectSocket();
 });
-onActivated(() => { active = true; void load(); connectStream(); });
-onDeactivated(() => { active = false; closeStream(); stopFallback(); stopReconnect(); });
-onUnmounted(() => { active = false; closeStream(); stopFallback(); stopReconnect(); });
+onActivated(() => { active = true; void load(); connectStream(); connectSocket(); });
+onDeactivated(() => { active = false; closeStream(); closeSocket(); stopFallback(); stopReconnect(); });
+onUnmounted(() => { active = false; closeStream(); closeSocket(); stopFallback(); stopReconnect(); });
 
 function openService(id: string): void { void router.push(`/datalake/services/${id}`); }
 function openManage(): void { void router.push("/datalake/services"); }

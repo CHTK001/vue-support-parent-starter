@@ -137,6 +137,9 @@ const navItems = computed<Array<{ key: SectionKey; label: string; icon: string; 
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* Argus device_view：pt 16 / px 20 / pb 20（详情卡内边距同源） */
+  padding: 16px 20px 20px;
+  box-sizing: border-box;
 }
 @media (max-width: 900px) {
   .pfd { flex-direction: column; }

@@ -49,14 +49,16 @@
           </template>
           <div class="agent-runtime" :class="row.runtimeStateClass">
             <span class="agent-runtime__dot" aria-hidden="true" />
-            <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
+            <span class="agent-runtime__name">{{ row.runtimeLabel || row.runtimeStateLabel || '—' }}</span>
             <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
+            <span v-else class="agent-runtime__count agent-runtime__count--none">未配置</span>
           </div>
         </el-tooltip>
         <div v-else class="agent-runtime" :class="row.runtimeStateClass">
           <span class="agent-runtime__dot" aria-hidden="true" />
-          <span class="agent-runtime__name">{{ row.runtimeLabel }}</span>
+          <span class="agent-runtime__name">{{ row.runtimeLabel || row.runtimeStateLabel || '—' }}</span>
           <span v-if="row.runtimeFeatures" class="agent-runtime__count">{{ row.runtimeFeatures }}</span>
+          <span v-else class="agent-runtime__count agent-runtime__count--none">未配置</span>
         </div>
       </template>
       <template #col-registered="{ row }">
@@ -76,10 +78,10 @@
       <!-- 操作列统一 ReButton square（纯图标 + tooltip） -->
       <template #col-actions="{ row }">
         <div class="row-actions">
-          <ReButton layout="square" type="primary" :icon="Share" tip="工作流配置" @click="handleConfig(row)" />
-          <ReButton layout="square" type="success" :icon="Promotion" tip="注册为模型" @click="handleRegister(row)" />
-          <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" @click="handleEdit(row)" />
-          <ReButton layout="square" type="danger" :icon="Delete" tip="删除" @click="handleDelete(row)" />
+          <ReButton layout="square" type="primary" :icon="Share" tip="工作流配置" aria-label="工作流配置" @click="handleConfig(row)" />
+          <ReButton layout="square" type="success" :icon="Promotion" :tip="row.registeredModelName ? `已注册为模型 ${row.registeredModelName}，点击更新注册` : '注册为模型'" :aria-label="row.registeredModelName ? `更新模型注册 ${row.registeredModelName}` : '注册为模型'" @click="handleRegister(row)" />
+          <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" :aria-label="`编辑 ${row.name || 'Agent'}`" @click="handleEdit(row)" />
+          <ReButton layout="square" type="danger" :icon="Delete" tip="删除" :aria-label="`删除 ${row.name || 'Agent'}`" @click="handleDelete(row)" />
         </div>
       </template>
     </ReTable>
@@ -134,7 +136,7 @@
       </template>
       <template #col-actions="{ row }">
         <div class="row-actions">
-          <ReButton layout="square" type="danger" :icon="Delete" tip="卸载" @click="handleUninstallPackage(row)" />
+          <ReButton layout="square" type="danger" :icon="Delete" tip="卸载" :aria-label="`卸载智能体包 ${row.name || ''}`" @click="handleUninstallPackage(row)" />
         </div>
       </template>
     </ReTable>
@@ -178,8 +180,8 @@
             </template>
             <template #col-actions="{ row }">
               <div class="row-actions">
-                <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" @click="handleEditSubAgent(row)" />
-                <ReButton layout="square" type="danger" :icon="Delete" tip="删除" @click="handleDeleteSubAgent(row)" />
+                <ReButton layout="square" type="warning" :icon="Edit" tip="编辑" :aria-label="`编辑子 Agent ${row.name || ''}`" @click="handleEditSubAgent(row)" />
+                <ReButton layout="square" type="danger" :icon="Delete" tip="删除" :aria-label="`删除子 Agent ${row.name || ''}`" @click="handleDeleteSubAgent(row)" />
               </div>
             </template>
           </ReTable>
@@ -194,22 +196,37 @@
             class="agents-alert-gap"
           />
           <div class="orchestration-toolbar">
-            <ReButton type="primary" @click="saveOrchestration" :loading="savingOrchestration">保存编排</ReButton>
-            <ReButton type="success" @click="runOrchestration" :loading="runningOrchestration">运行测试</ReButton>
+            <ReButton type="primary" @click="saveOrchestration" :loading="savingOrchestration" :disabled="!!orchestrationJsonError">保存编排</ReButton>
+            <ReButton type="success" @click="formatOrchestrationConfig" :disabled="loadingOrchestration">格式化 JSON</ReButton>
+            <ReButton type="success" @click="runOrchestration" :loading="runningOrchestration" :disabled="!!orchestrationJsonError || !orchestrationInput.trim()">运行测试</ReButton>
             <ReButton @click="loadOrchestration" :loading="loadingOrchestration">重新加载</ReButton>
           </div>
-          <div class="agents-editor-gap">
+          <section class="orch-section" aria-label="编排测试输入区">
+            <p class="orch-section__title">测试输入</p>
             <el-input v-model="orchestrationInput" aria-label="编排测试输入" placeholder="输入本次测试任务" />
+          </section>
+          <section class="orch-section" aria-label="编排配置 JSON 区">
+            <div class="orch-section__head">
+              <p class="orch-section__title">编排配置</p>
+              <span v-if="orchestrationJsonError" class="orch-section__error" role="alert">{{ orchestrationJsonError }}</span>
+              <span v-else-if="orchestrationConfig.trim()" class="orch-section__ok" role="status">JSON 格式正确</span>
+            </div>
             <el-input
               v-model="orchestrationConfig"
               type="textarea"
-              :rows="18"
+              :rows="14"
               placeholder='{"nodes":[{"id":"Agent标识"}],"edges":[]}'
               class="orchestration-code"
+              :class="{ 'is-invalid': !!orchestrationJsonError }"
+              aria-label="编排 JSON 配置"
+              :aria-invalid="!!orchestrationJsonError"
             />
-          </div>
-          <ReAlert v-if="orchestrationResult" title="本次编排执行结果" type="success" :closable="false" />
-          <pre v-if="orchestrationResult" class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
+          </section>
+          <section v-if="orchestrationResult" class="orch-section" aria-label="编排执行结果区">
+            <p class="orch-section__title">执行结果</p>
+            <ReAlert title="本次编排执行结果" type="success" :closable="false" />
+            <pre class="orchestration-result">{{ JSON.stringify(orchestrationResult, null, 2) }}</pre>
+          </section>
         </el-tab-pane>
 
         <!-- 注册为模型 -->
@@ -253,11 +270,11 @@
         <!-- 市场 -->
         <el-tab-pane label="市场" name="market">
           <div class="install-toolbar">
-            <el-select v-model="marketSource" placeholder="来源" style="width: 160px" clearable>
+            <el-select v-model="marketSource" placeholder="来源" style="width: 160px" clearable :disabled="searchingMarket" aria-label="市场来源">
               <ReOption v-for="s in marketSourceList" :key="s.source" :label="s.display_name || s.source" :value="s.source" />
             </el-select>
-            <el-input v-model="marketKeyword" placeholder="关键词，可空" style="width: 220px" clearable @keyup.enter="handleMarketSearch" />
-            <ReButton type="primary" @click="handleMarketSearch" :loading="searchingMarket">搜索</ReButton>
+            <el-input v-model="marketKeyword" placeholder="关键词，可空" style="width: 220px" clearable aria-label="市场搜索关键词" :disabled="searchingMarket" @keyup.enter="handleMarketSearch" />
+            <ReButton type="primary" @click="handleMarketSearch" :loading="searchingMarket" :disabled="searchingMarket">搜索</ReButton>
           </div>
           <!-- 市场表：裸 el-table → ReTable（border 走默认；对话框内无分页） -->
           <ReTable
@@ -277,7 +294,7 @@
             </template>
             <template #col-actions="{ row }">
               <div class="row-actions">
-                <ReButton layout="square" type="primary" :icon="Download" tip="安装"
+                <ReButton layout="square" type="primary" :icon="Download" tip="安装" :aria-label="`安装 ${row.name || '智能体'}`"
                   @click="handleInstallFromMarket(row)" />
               </div>
             </template>
@@ -653,6 +670,7 @@ const loadMarketSources = async () => {
 };
 
 const handleMarketSearch = async () => {
+  if (searchingMarket.value) return;
   searchingMarket.value = true;
   try {
     const res = await agentApi.marketSearch({ keyword: marketKeyword.value || undefined });
@@ -873,6 +891,35 @@ const parseOrchestration = () => {
     throw new Error('编排必须包含 nodes 和 edges 数组');
   }
   return config;
+};
+
+/** 编排 JSON 实时校验：空值不算错（未填写），非空时语法/结构错误即时提示并禁用保存。 */
+const orchestrationJsonError = computed(() => {
+  const text = orchestrationConfig.value.trim();
+  if (!text) return '';
+  try {
+    const config = JSON.parse(text);
+    if (!config || !Array.isArray(config.nodes) || !Array.isArray(config.edges)) {
+      return '编排必须包含 nodes 和 edges 数组';
+    }
+    return '';
+  } catch (error: any) {
+    return `JSON 格式错误：${error?.message || '无法解析'}`;
+  }
+});
+
+const formatOrchestrationConfig = () => {
+  if (orchestrationJsonError.value) {
+    toast.warning(orchestrationJsonError.value);
+    return;
+  }
+  if (!orchestrationConfig.value.trim()) return;
+  try {
+    orchestrationConfig.value = JSON.stringify(parseOrchestration(), null, 2);
+    toast.success('已格式化编排 JSON');
+  } catch (error: any) {
+    toast.error(`格式化失败: ${error?.message || ''}`);
+  }
 };
 
 const loadOrchestration = async () => {
@@ -1141,6 +1188,48 @@ onMounted(() => {
   max-width: 320px;
   white-space: pre-line;
   line-height: 1.6;
+}
+
+.agent-runtime__count--none {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
+.orch-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.orch-section__head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.orch-section__title {
+  margin: 0;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.orch-section__error {
+  color: var(--status-error);
+  font-size: var(--font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.orch-section__ok {
+  color: var(--sev-p3-text);
+  font-size: var(--font-size-caption);
+}
+
+.orchestration-code.is-invalid :deep(textarea) {
+  outline: 2px solid var(--status-error);
+  outline-offset: -2px;
 }
 
 .orchestration-result {

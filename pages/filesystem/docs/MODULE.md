@@ -68,7 +68,7 @@
 ## 5. 任务：进行中
 
 - 协同文档生产级验收收口（2026-12-14 开始，阻塞/下一步：补跑 search-filter/excel-open/share-text 三项真点断言并归档截图；共享 8848 属主轮换频繁，8848 空闲时按「同命令起 vite→等 deps 就绪→跑探针→停」口径执行，8082 须先 200；本轮已修正探针：搜索走空白菜单坐标+轮询、excel 就绪口径=编辑器挂载且遮罩消失、分享正文按已自动保存版 PROD-HELLO-v2 断言）
-- 预览上一项/下一项增强收尾（2026-12-14 开始，阻塞/下一步：截图已归档至 `D:\ch\验收报告\02-监控\文件管理批量操作与排序验收\01-dedicated-dir.png` 至 `07-after-close.png`，显示 1/3→2/3→3/3→2/3→1/3 切换与关闭，但当前桶仍残留 3 个 `__fs_prevnav_*` 目录，2026-12-14 晚复跑日志 `temp/fs-prevnav-run.log` 登录未完成、种子请求 400，逐项 DELETE 亦 400；待稳定窗口复跑并精确清理归零后再划已完成）
+- 预览上一项/下一项增强收尾（2026-12-14 开始，阻塞/下一步：截图已归档至 `D:\ch\验收报告\02-监控\文件管理批量操作与排序验收\01-dedicated-dir.png` 至 `07-after-close.png`，显示 1/3→2/3→3/3→2/3→1/3 切换与关闭；3 个 `__fs_prevnav_*` 残留目录已于 2026-12-15 在已登录页面内带 `x-oauth-token` 逐项 DELETE 清理并回读仅 `.recycle`；待稳定窗口从建目录到删除清理复跑一次全链路后再划已完成）
 
 ## 6. 任务：未完成
 
@@ -79,4 +79,4 @@
 - 关键类/入口：`views/FileStorageManage.vue`（9612 行存储管理页）、`api/filestorageApi.ts`（节点 API 封装：列表/游标/存在性/分片任务/协作/一次性链接）
 - 当前有效口径：批量条与链接表操作列统一 `ReButton layout="square"`；二态开关统一 `ReSegmented`（`SWITCH_OPTIONS`）；输入统一 `ReInput/ReSelect/ReInputNumber`；业务样式只用 koi 令牌（`var(--固定)`，禁字面色值与 fallback 硬色值）
 - 易踩坑：页面是多宿主复用（独立存储页/嵌入两种形态），删除存在性探测与令牌 fallback 前必须先确认宿主主题与行为；`ReSegmented` 选项值含 boolean 时 options 不能标 `as const`（TS4104 readonly）；文件列表行在 details 视图是 `.fs-details-row`（非 `.fs-row`，后者仅 drop 态），快捷访问侧栏与主列表同名 `aria-label` 须用 `.fs-files` 作用域区分；原生 `fetch` 不走 `@repo/utils` 的 Axios 拦截器，文件 API 须显式带 `x-oauth-token` 头（`getAccessToken()` 为加密封装存储，不可从 localStorage 直读）；路径栏刷新按钮真实 DOM 是 `.fs-icon-btn[aria-label='刷新']`（直接绑 `loadObjects`），探针须等点击后真实 `/fs/` GET 响应完成再找行，不能只 sleep
-- 最近一次大任务结论：2026-12-14 完成存储页流式与口径收口（后端 206/passthrough/zip 分块拷贝 + 前端 square/ReSegmented/ReInput 迁移 + fallback 清零），编译与定向类型检查通过，真实链路浏览器验收未跑（§5 进行中）。同日预览上一项/下一项增强截图已显示按钮与方向键完成 1/3→2/3→3/3→2/3→1/3 切换并关闭（已归档至 `D:\ch\验收报告\02-监控\文件管理批量操作与排序验收\01-dedicated-dir.png` 至 `07-after-close.png`），但桶内仍残留 3 个 `__fs_prevnav_*` 目录且晚间复跑种子/删除均返回 400，清理归零未完成，仍在 §5 进行中；协同三项（search-filter/excel-open/share-text）仍待稳定窗口复跑。
+- 最近一次大任务结论：2026-12-14 完成存储页流式与口径收口（后端 206/passthrough/zip 分块拷贝 + 前端 square/ReSegmented/ReInput 迁移 + fallback 清零），编译与定向类型检查通过，真实链路浏览器验收未跑（§5 进行中）。同日预览上一项/下一项增强截图已显示按钮与方向键完成 1/3→2/3→3/3→2/3→1/3 切换并关闭（已归档至 `D:\ch\验收报告\02-监控\文件管理批量操作与排序验收\01-dedicated-dir.png` 至 `07-after-close.png`）；3 个 `__fs_prevnav_*` 残留目录已于 2026-12-15 在已登录页面内带令牌逐项 DELETE 清理并回读仅 `.recycle`，导航增强仍待一次从建目录到删除清理的全链路复跑，仍在 §5 进行中；协同三项（search-filter/excel-open/share-text）仍待稳定窗口复跑。

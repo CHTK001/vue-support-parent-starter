@@ -1,13 +1,4 @@
 <script setup lang="ts">
-/**
- * 性能详情 · 磁盘。
- *
- * <p>三块：整机读写趋势、分区占用清单、SMART 健康。分区来自画像 `disks`；
- * SMART / 健康度后端尚未采集，明确写「通道未提供」而不是伪造「良好」。</p>
- *
- * @author CH
- * @since 4.0.0.58
- */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ReChart from "@repo/ui/re-chart";
 import { catsOf, clampPct, fmt1, fmtRate, type PerfModel } from "./model";
@@ -16,23 +7,23 @@ const props = defineProps<{ model: PerfModel }>();
 
 const isDark = ref(false);
 let observer: MutationObserver | null = null;
-function syncTheme(): void {
-  isDark.value = document.documentElement.classList.contains("dark");
-}
+function syncTheme(): void { isDark.value = document.documentElement.classList.contains("dark"); }
 onMounted(() => {
   syncTheme();
   observer = new MutationObserver(syncTheme);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
 });
-onBeforeUnmount(() => {
-  observer?.disconnect();
-  observer = null;
-});
+onBeforeUnmount(() => observer?.disconnect());
 const chartTheme = computed<"light" | "dark">(() => (isDark.value ? "dark" : "light"));
 
-const chartable = computed(
-  () => props.model.diskReadHist.length >= 2 || props.model.diskWriteHist.length >= 2,
-);
+const chartable = computed(() => props.model.diskReadHist.length >= 2 || props.model.diskWriteHist.length >= 2);
+
+const stats = computed(() => [
+  { title: "活动时间", value: props.model.diskPercent == null ? "—" : fmt1(clampPct(props.model.diskPercent)), unit: props.model.diskPercent == null ? undefined : "%" },
+  { title: "响应时间", value: "通道未提供" },
+  { title: "读取速度", value: fmtRate(props.model.diskReadKbs) },
+  { title: "写入速度", value: fmtRate(props.model.diskWriteKbs) },
+]);
 
 const partitions = computed(() =>
   (props.model.disks || []).map((d, i) => {
@@ -51,11 +42,15 @@ const partitions = computed(() =>
     };
   }),
 );
+const specs = computed(() => [
+  { label: "容量", value: partitions.value[0]?.total ? `${fmt1(partitions.value[0].total)} GB` : "通道未提供" },
+  { label: "类型", value: partitions.value[0]?.fs || "通道未提供" },
+  { label: "卷", value: partitions.value.map(p => p.mount).filter(Boolean).join(" ") || "无" },
+]);
 </script>
 
 <template>
   <div class="pdd">
-    <!-- Argus perf_head：标题 26px 在左，全机合计在同一基线右侧 -->
     <div class="pdd-head">
       <span class="pdd-title">磁盘</span>
       <span class="pdd-model">全机合计 IO</span>
@@ -68,33 +63,40 @@ const partitions = computed(() =>
       <span class="pdd-sub">写入</span>
     </div>
 
+    <!-- Argus disk_view：上图活动时间（固定 100%）+ 下图传输速率（读实线/写虚线），各 HALF_MIN=80 -->
     <div class="pdd-chart">
-      <ReChart
-        v-if="chartable"
-        type="area"
-        :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))"
-        :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]"
-        :theme="chartTheme"
-        height="170px"
-        :engine-selector="false"
-      />
+      <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '活动时间', data: model.diskReadHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
+      <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
+    </div>
+    <div class="pdd-chart">
+      <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
       <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
     </div>
 
+    <div class="pdd-layout">
+      <div class="pdd-figures">
+        <div v-for="s in stats" :key="s.title" class="pdd-stat">
+          <span class="pdd-stat__title">{{ s.title }}</span>
+          <b class="pdd-stat__value pf-mono">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
+        </div>
+      </div>
+      <section class="pdd-block pdd-block--specs">
+        <header class="pdd-block__head"><strong>磁盘规格</strong><span class="pdd-block__hint">{{ partitions.length }} 个分区</span></header>
+        <dl class="pdd-specs">
+          <div v-for="s in specs" :key="s.label"><dt>{{ s.label }}</dt><dd :class="{ 'is-dim': s.value === '通道未提供' }">{{ s.value }}</dd></div>
+        </dl>
+      </section>
+    </div>
+
     <section class="pdd-block">
-      <header class="pdd-block__head">
-        <ReIcon name="Files" :size="14" /><strong>分区占用</strong>
-        <span class="pdd-block__hint">{{ partitions.length }} 个分区</span>
-      </header>
+      <header class="pdd-block__head"><strong>分区占用</strong></header>
       <div v-if="partitions.length" class="pdd-parts">
         <article v-for="p in partitions" :key="p.key" class="pdd-part" :class="{ 'is-danger': p.danger }">
           <header class="pdd-part__head">
             <strong :title="p.name">{{ p.name }}</strong>
             <span class="pdd-part__mount pf-mono">{{ p.mount }}</span>
           </header>
-          <div class="pdd-part__bar" :aria-label="`${p.name} 已用 ${p.pct ?? 0}%`">
-            <i :style="{ width: (p.pct ?? 0) + '%' }" />
-          </div>
+          <div class="pdd-part__bar" :aria-label="`${p.name} 已用 ${p.pct ?? 0}%`"><i :style="{ width: (p.pct ?? 0) + '%' }" /></div>
           <footer class="pdd-part__foot pf-mono">
             <span>{{ p.fs }}</span>
             <span>{{ p.pct == null ? "占用未提供" : fmt1(p.pct) + "%" }}</span>
@@ -106,10 +108,8 @@ const partitions = computed(() =>
     </section>
 
     <section class="pdd-block">
-      <header class="pdd-block__head"><ReIcon name="Odometer" :size="14" /><strong>硬盘健康（SMART）</strong></header>
-      <p class="pdd-empty pdd-empty--inline">
-        SMART 属性（通电时间 / 重分配扇区 / 温度）需要以管理员权限读取物理驱动器，当前通道未提供。
-      </p>
+      <header class="pdd-block__head"><strong>硬盘健康（SMART）</strong></header>
+      <p class="pdd-empty pdd-empty--inline">SMART 属性（通电时间 / 重分配扇区 / 温度）需要以管理员权限读取物理驱动器，当前通道未提供。</p>
     </section>
   </div>
 </template>
@@ -125,22 +125,26 @@ const partitions = computed(() =>
 .pdd-big2 { font-size: 22px; font-weight: 600; color: var(--text-secondary); }
 .pdd-sub { font-size: var(--font-size-small); color: var(--text-tertiary); }
 .pdd-sep { color: var(--border-default); }
-.pdd-head__meta { margin-left: auto; font-size: var(--font-size-caption); color: var(--text-tertiary); }
-.pdd-chart { min-height: 170px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); padding: 14px 16px 16px; }
+.pdd-chart { min-height: 80px; border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); padding: 14px 16px 16px; }
+.pdd-empty { display: grid; place-items: center; min-height: 80px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
+.pdd-empty--inline { min-height: 0; place-items: start; padding: var(--space-1) 0; }
+.pdd-layout { display: flex; gap: 28px; align-items: flex-start; margin-top: 20px; }
+.pdd-figures { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 20px; }
+.pdd-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pdd-stat__title { font-size: 12px; color: var(--text-tertiary); line-height: 1.4; }
+.pdd-stat__value { font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pdd-stat__value small { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--text-tertiary); }
 .pdd-block { display: flex; flex-direction: column; gap: var(--space-1); }
+.pdd-block--specs { flex: 1 1 0; min-width: 0; }
 .pdd-block__head { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .pdd-block__hint { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.pdd-specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }
+.pdd-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; }
+.pdd-specs dt { font-size: 10.5px; color: var(--text-tertiary); }
+.pdd-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdd-specs dd.is-dim { color: var(--text-tertiary); }
 .pdd-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2); }
-.pdd-part {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--bg-container);
-  min-width: 0;
-}
+.pdd-part { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-container); min-width: 0; }
 .pdd-part.is-danger { border-color: var(--sev-p2-border); }
 .pdd-part__head { display: flex; align-items: baseline; gap: var(--space-2); min-width: 0; }
 .pdd-part__head strong { color: var(--text-primary); font-size: var(--font-size-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -150,6 +154,8 @@ const partitions = computed(() =>
 .pdd-part.is-danger .pdd-part__bar i { background: var(--sev-p2-text); }
 .pdd-part__foot { display: flex; gap: var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); }
 .pdd-part__foot span:nth-child(2) { margin-left: auto; color: var(--text-secondary); }
-.pdd-empty { display: grid; place-items: center; min-height: 140px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
-.pdd-empty--inline { min-height: 0; place-items: start; padding: var(--space-1) 0; }
+@media (max-width: 900px) {
+  .pdd-layout { flex-direction: column; gap: 20px; }
+  .pdd-figures, .pdd-block--specs { width: 100%; }
+}
 </style>

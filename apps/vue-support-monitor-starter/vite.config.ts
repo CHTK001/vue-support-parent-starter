@@ -670,6 +670,12 @@ export default createVite({
         target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
         changeOrigin: true,
       },
+      // 数据湖 socket SSE（spring-support-socket-sse-starter POST /sse/connect，同 18196）。
+      // 必须排在通用代理之前；漏配时订阅请求落到 8082 的 socket.io 通道，datalake 帧永远收不到。
+      "/sse/connect": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
       // 后端 v2 基础接口：默认设置 /v2/setting/default、用户菜单 /v2/user/menu、
       // 布局 /v2/user/layout 等。缺失会导致启动期“远程登录页配置拉取失败 404”。
       "/v2": {
@@ -944,6 +950,12 @@ export default createVite({
         changeOrigin: true,
       },
       "/v2/delta-history": {
+        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        changeOrigin: true,
+      },
+      // 数据湖 socket SSE（spring-support-socket-sse-starter POST /sse/connect，同 18196），
+      // 与 dev 同口径；preview 构建产物同样经同源订阅，漏配会落到本地 404。
+      "/sse/connect": {
         target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
         changeOrigin: true,
       },

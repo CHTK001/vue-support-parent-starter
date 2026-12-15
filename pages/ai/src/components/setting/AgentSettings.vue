@@ -2,27 +2,35 @@
   <!-- 每个 Agent 独立持久化；能力地图与工作簿编辑当前选中记录。 -->
   <div class="agent-settings-panel">
     <div class="agent-layout" :class="{ 'agent-layout--embedded': embedded }">
-    <nav v-if="!embedded" class="agent-catalog" aria-label="选择 Agent">
+    <nav v-if="!embedded" class="agent-catalog" aria-label="选择 Agent" @keydown="onCatalogKeydown">
       <p class="agent-section-label">Agent 目录 · {{ settingsState === 'loading' ? '读取中' : settingsState === 'error' ? agents.length ? `${agents.length}（上次读取）` : '未读取' : agents.length }}</p>
-      <el-input v-model="catalogKeyword" class="agent-catalog-search" clearable aria-label="搜索 Agent 目录" placeholder="搜索名称、模型或状态" :disabled="saving" />
+      <el-input v-model="catalogKeyword" class="agent-catalog-search" clearable aria-label="搜索 Agent 目录" placeholder="搜索名称、模型或状态" :disabled="saving || settingsState === 'loading'" />
       <div class="agent-catalog-filters" role="group" aria-label="目录筛选">
-        <ReSegmented v-model="catalogFilter" :options="catalogFilterOptions" :disabled="saving" aria-label="目录状态筛选" />
-        <el-select v-model="catalogSort" class="agent-catalog-sort" aria-label="目录排序" :disabled="saving">
+        <ReSegmented v-model="catalogFilter" :options="catalogFilterOptions" :disabled="saving || settingsState === 'loading'" aria-label="目录状态筛选" />
+        <el-select v-model="catalogSort" class="agent-catalog-sort" aria-label="目录排序" :disabled="saving || settingsState === 'loading'">
           <ReOption label="按名称" value="name" />
           <ReOption label="按更新优先" value="dirty" />
           <ReOption label="按启用优先" value="enabled" />
         </el-select>
       </div>
-      <p v-if="catalogKeyword.trim() || catalogFilter !== 'all'" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
+      <p v-if="settingsState === 'loading'" class="agent-catalog-loading" role="status" aria-live="polite">正在读取 Agent 目录…</p>
+      <p v-else-if="(catalogKeyword.trim() || catalogFilter !== 'all') && settingsState === 'ready'" class="agent-catalog-result" role="status">找到 {{ filteredAgents.length }} 个 Agent</p>
       <button v-for="item in filteredAgents" :key="item.agent_id" type="button" class="agent-catalog-item"
+        :data-agent-id="item.agent_id"
         :class="{ 'is-active': selectedId === item.agent_id }" :aria-pressed="selectedId === item.agent_id"
-        :disabled="saving" @click="selectAgent(item.agent_id)">
+        :tabindex="catalogTabIndex(item.agent_id)" :disabled="saving" @click="selectAgent(item.agent_id)">
         <el-icon aria-hidden="true"><Cpu /></el-icon>
         <span><strong>{{ item.name }}</strong><small>{{ draftChangedLabel(item.agent_id) || (item.enabled === false ? '已停用' : '独立配置') }}</small></span>
         <span v-if="draftChanged(item.agent_id)" class="agent-change-count" aria-label="有未保存的改动">{{ draftChangedCount(item.agent_id) }}</span>
       </button>
-      <p v-if="(catalogKeyword.trim() || catalogFilter !== 'all') && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent</p>
-      <button type="button" class="agent-catalog-item agent-catalog-create" :class="{ 'is-active': selectedId === NEW_ID }"
+      <div v-if="settingsState === 'error' && !agents.length" class="agent-catalog-failed" role="alert">
+        <p>目录读取失败，请重试后再筛选。</p>
+        <ReButton size="small" @click="loadSettings">重新加载</ReButton>
+      </div>
+      <p v-else-if="(catalogKeyword.trim() || catalogFilter !== 'all') && !filteredAgents.length && settingsState === 'ready'" class="agent-catalog-empty" role="status">未找到匹配的 Agent，请调整搜索或筛选</p>
+      <p v-else-if="!filteredAgents.length && settingsState === 'ready' && !catalogKeyword.trim() && catalogFilter === 'all'" class="agent-catalog-empty" role="status">暂无 Agent，点击下方「创建 Agent」添加</p>
+      <button type="button" class="agent-catalog-item agent-catalog-create" :data-agent-id="NEW_ID" :class="{ 'is-active': selectedId === NEW_ID }"
+        :tabindex="catalogTabIndex(NEW_ID)"
         :disabled="saving || settingsState === 'loading' || settingsState === 'error'" @click="createAgentDraft">
         <el-icon aria-hidden="true"><Plus /></el-icon><span>{{ selectedId === NEW_ID || drafts[NEW_ID] ? '新 Agent 草稿' : '创建 Agent' }}</span>
       </button>
@@ -360,13 +368,14 @@
           </div>
 
           <div class="agent-editor-foot">
-            <p v-if="saveError" class="agent-field-error" role="alert">{{ saveError }} <button v-if="saveErrorGroup" type="button" class="agent-error-link" @click="focusBookmark(saveErrorGroup)">定位到{{ saveErrorGroupLabel }}</button></p>
-            <p v-if="executionError" class="agent-field-error" role="alert">{{ executionError }} <button v-if="executionErrorGroup" type="button" class="agent-error-link" @click="focusBookmark(executionErrorGroup)">定位到{{ executionErrorGroupLabel }}</button></p>
+            <div v-if="settingsState === 'ready' && (dirty || saveError || executionError)" class="agent-dirty-strip" :class="{ 'is-error': !!(saveError || executionError) }" role="status" aria-live="polite">
+              <span class="agent-dirty-strip__text">{{ saveError || executionError || (dirty ? `${changedCount} 项未保存` : '草稿与已保存配置一致') }}</span>
+              <button v-if="dirty" type="button" class="agent-error-link" :aria-expanded="changeDetailOpen" @click="changeDetailOpen = !changeDetailOpen">{{ changeDetailOpen ? '收起变更' : '查看变更' }}（{{ changedCount }} 项）</button>
+            </div>
             <p v-if="budgetError" class="agent-field-error" role="alert">{{ budgetError }} <button type="button" class="agent-error-link" @click="focusBookmark('limits')">定位到执行边界</button></p>
             <p class="agent-editor-foot__context">仅保存到当前 Agent。切换 Agent 会保留各自草稿，左页摘要展示当前记录的已保存值。</p>
-            <div v-if="dirty && changedGroups.length" class="agent-change-detail">
-              <button type="button" class="agent-change-summary-button" :aria-expanded="changeDetailOpen" @click="changeDetailOpen = !changeDetailOpen">{{ changeDetailOpen ? '收起' : '查看' }}变更明细（{{ changedCount }} 项）</button>
-              <div v-if="changeDetailOpen" class="agent-change-list">
+            <div v-if="dirty && changedGroups.length && changeDetailOpen" class="agent-change-detail">
+              <div class="agent-change-list">
                 <div v-for="group in changedGroupDetails" :key="group.id" class="agent-change-group">
                   <button type="button" class="agent-change-group__label" @click="focusBookmark(group.id)">{{ group.label }} · {{ group.count }} 项</button>
                   <span class="agent-change-group__fields">{{ group.fields.join('、') }}</span>
@@ -772,6 +781,62 @@ function focusBookmark(groupId: string): void {
   editor?.scrollIntoView?.({ block: 'nearest' })
 }
 
+/** 目录 roving：选中项为唯一 Tab 落点，方向键漫游、回车由原生 button 触发选中。 */
+function catalogTabIndex(agentId: string): number {
+  const focused = filteredAgents.value.find((item) => item.agent_id === selectedId.value)
+  if (focused) return agentId === focused.agent_id ? 0 : -1
+  return agentId === filteredAgents.value[0]?.agent_id ? 0 : -1
+}
+
+function onCatalogKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null
+  const currentBtn = target?.closest<HTMLButtonElement>('.agent-catalog-item')
+  if (!currentBtn) return
+  const items = Array.from(document.querySelectorAll<HTMLButtonElement>('.agent-catalog-item:not([disabled])'))
+  if (!items.length) return
+  const index = items.indexOf(currentBtn)
+  if (index < 0) return
+  let nextIndex = index
+  if (event.key === 'ArrowDown') nextIndex = (index + 1) % items.length
+  else if (event.key === 'ArrowUp') nextIndex = (index - 1 + items.length) % items.length
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = items.length - 1
+  else if (event.key === 'Enter' || event.key === ' ') return
+  else return
+  event.preventDefault()
+  items[nextIndex]?.focus()
+  const nextId = items[nextIndex]?.dataset.agentId
+  if (nextId) selectAgent(nextId)
+}
+
+/** 保存失败后按错误分组定位到分组内首个具体控件并描边，保证焦点落在字段而非书签。 */
+const groupErrorFieldLabel: Record<string, string> = {
+  identity: 'Agent 名称',
+  prompts: 'Agent 描述',
+  tools: 'MCP 工具',
+  collaboration: '编排模式',
+  thinking: '记忆体',
+  decision: '决策供应商',
+  limits: 'Token 预算上限',
+}
+
+function focusErrorField(groupId: string): void {
+  focusBookmark(groupId)
+  const label = groupErrorFieldLabel[groupId]
+  const editor = document.querySelector<HTMLElement>('#agent-workbook-editor')
+  if (!label || !editor) return
+  requestAnimationFrame(() => {
+    const field = Array.from(editor.querySelectorAll<HTMLElement>('[aria-label], input, textarea, select, button'))
+      .find((el) => (el.getAttribute('aria-label') || '').trim() === label && el.offsetParent !== null)
+    if (!field) return
+    field.scrollIntoView?.({ block: 'center' })
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) field.focus()
+    else if (field instanceof HTMLElement) field.focus()
+    field.classList.add('is-error-field')
+    window.setTimeout(() => field.classList.remove('is-error-field'), 2600)
+  })
+}
+
 function onBookmarkKeydown(event: KeyboardEvent): void {
   const keys = ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End']
   if (!keys.includes(event.key)) return
@@ -1133,7 +1198,7 @@ async function save(): Promise<void> {
     const group = saveErrorGroup.value
     if (group) {
       activeGroup.value = group
-      requestAnimationFrame(() => focusBookmark(group))
+      requestAnimationFrame(() => focusErrorField(group))
     }
   } finally {
     saving.value = false
@@ -1201,6 +1266,9 @@ onBeforeUnmount(() => {
 .agent-catalog-filters { display: flex; flex-direction: column; gap: var(--space-2); }
 .agent-catalog-sort { width: 100%; }
 .agent-catalog-result { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.agent-catalog-loading { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-default); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--font-size-caption); text-align: center; }
+.agent-catalog-failed { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--sev-p0-border); border-radius: var(--radius-md); background: var(--sev-p0-bg); color: var(--text-secondary); font-size: var(--font-size-caption); }
+.agent-catalog-failed p { margin: 0; }
 .agent-catalog-empty { margin: 0; padding: var(--space-3); border: 1px dashed var(--border-default); border-radius: var(--radius-md); color: var(--text-tertiary); font-size: var(--font-size-caption); text-align: center; }
 .agent-catalog-item { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 64px; padding: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); color: var(--text-secondary); font: inherit; cursor: pointer; }
 .agent-catalog-item > span { display: flex; flex-direction: column; gap: var(--space-1); text-align: left; }
@@ -1208,7 +1276,7 @@ onBeforeUnmount(() => {
 .agent-catalog-item small { color: var(--text-tertiary); font-size: var(--font-size-caption); }
 .agent-catalog-item.is-active { border-color: var(--brand-400); background: var(--brand-50); color: var(--brand-600); }
 .agent-catalog-create { border-style: dashed; }
-.agent-catalog-item:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.agent-catalog-item:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; box-shadow: var(--focus-ring); }
 .agent-catalog-item:disabled { cursor: default; opacity: .6; }
 .agent-baseline-toggle {
   align-self: flex-start;
@@ -1492,13 +1560,33 @@ onBeforeUnmount(() => {
 .agent-test.is-fail { color: var(--sev-p0-text); background: var(--sev-p0-bg); border-color: var(--sev-p0-border); }
 
 .agent-editor-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   margin-top: auto;
   padding: var(--space-5) 18px;
   border-top: 1px solid var(--border-subtle);
+  background: var(--bg-container);
 }
+.agent-dirty-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--sev-p2-border);
+  border-radius: var(--radius-md);
+  background: var(--sev-p2-bg);
+  color: var(--sev-p2-text);
+  font-size: var(--font-size-caption);
+  line-height: 1.6;
+}
+.agent-dirty-strip.is-error { border-color: var(--sev-p0-border); background: var(--sev-p0-bg); color: var(--sev-p0-text); }
+.agent-dirty-strip__text { overflow-wrap: anywhere; }
+.agent-chapter-fields .is-error-field { outline: 2px solid var(--status-error); outline-offset: -2px; box-shadow: inset 0 0 0 1px var(--status-error); }
 .agent-editor-foot__context { margin: 0; color: var(--text-tertiary); font-size: var(--font-size-caption); line-height: 1.8; }
 .agent-actions { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .agent-actions > .el-button + .el-button { margin-left: 0; }

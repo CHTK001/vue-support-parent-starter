@@ -135,11 +135,11 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
 }
 .pdc-chart {
   flex: none;
-  min-height: 180px;
+  min-height: 168px;
   border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  border-radius: 8px;
   background: var(--bg-container);
-  padding: var(--space-1) var(--space-2);
+  padding: 14px 16px 16px;
 }
 .pdc-empty { display: grid; place-items: center; height: 160px; margin: 0; color: var(--text-tertiary); font-size: var(--font-size-small); }
 .pdc-empty--inline { height: auto; place-items: start; padding: var(--space-2) 0; }

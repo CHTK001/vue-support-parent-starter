@@ -266,7 +266,7 @@
           </div>
           <div class="flow-lines-tools">
             <ReSegmented v-model="detailLineFilter" :options="DETAIL_LINE_FILTERS" class="flow-seg" />
-            <span class="flow-lines-count">显示 {{ visibleDetailLines.length }} / {{ detail.lines.length }} 行</span>
+            <span class="flow-lines-count">显示 {{ visibleDetailLines.length }} / {{ expandedDetailLines.length }} 行</span>
           </div>
           <div v-if="visibleDetailLines.length" class="flow-lines">
             <template v-for="(li, i) in visibleDetailLines" :key="i">
@@ -784,12 +784,28 @@ function isStackLine(messageText: string): boolean {
   return /^\s*at\s+[\w.$]+\(/.test(messageText) || /^\s*(Caused by:|Suppressed:)/.test(messageText);
 }
 
-const stackLineCount = computed(() =>
-  (detail.value?.lines ?? []).filter(line => isStackLine(line.message)).length,
+/**
+ * 把一条落库行按物理行展开：后端把整段错误堆栈塞进同一条 message
+ * （首行是错误摘要，后面是 \r\n\tat ...），按整条匹配首行永远命不中折叠；
+ * 展开后第一段仍走原显示，其余段按行级判定堆栈，计数与展开/收起才成立。
+ */
+function expandDetailLines(lines: SyncTaskRunLogLine[]): SyncTaskRunLogLine[] {
+  const out: SyncTaskRunLogLine[] = [];
+  for (const line of lines) {
+    const parts = line.message.split(/\r?\n/);
+    parts.forEach((part, index) => {
+      out.push(index === 0 ? line : { time: line.time, level: line.level, message: part });
+    });
+  }
+  return out;
+}
+
+const expandedDetailLines = computed<SyncTaskRunLogLine[]>(() =>
+  expandDetailLines(detail.value?.lines ?? []),
 );
 
 const visibleDetailLines = computed<SyncTaskRunLogLine[]>(() => {
-  const lines = detail.value?.lines ?? [];
+  const lines = expandedDetailLines.value;
   if (detailLineFilter.value === "ERROR") {
     return lines.filter(line => line.level.toUpperCase() === "ERROR");
   }
@@ -798,6 +814,12 @@ const visibleDetailLines = computed<SyncTaskRunLogLine[]>(() => {
   }
   return lines;
 });
+
+const visibleStackLineCount = computed(() =>
+  visibleDetailLines.value.filter(line => isStackLine(line.message)).length,
+);
+
+const stackLineCount = computed(() => visibleStackLineCount.value);
 
 function locateTrendPoint(point: { runTime: string; costMs: number | null; status: string }) {
   detailLineFilter.value = point.status === "FAILED" ? "ERROR" : "";

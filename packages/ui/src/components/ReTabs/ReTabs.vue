@@ -756,7 +756,7 @@ function statusClass(status?: string | null): string {
 
 .re-tabs--mini .re-tabs__trigger { padding-left: 7px; }
 
-/* IDEA（T3 文件夹舌）：页签条是浅灰槽（--bg-fill），激活页签变成与容器同色的「舌」，
+/* IDEA（T3 文件夹舌）：bar 保持容器色不动，激活页签变成与容器同色的「舌」，
    顶缘一条主色线、下边与内容缝合（border-bottom 透明 + 负 margin 吃掉 bar 的底边线），
    和下方内容看起来是同一张纸。未激活页签透明，悬停时半透容器色浮起。
    主题色只认 --el-color-primary（themeColor.ts 运行时写入），不依赖 light-9
@@ -768,7 +768,7 @@ function statusClass(status?: string | null): string {
    左右各留 6px：页签与关闭按钮不能贴到卡片边沿，否则会被圆角切掉一角。 */
 .re-tags--idea .re-tabs__bar {
   padding-inline: 6px;
-  background: var(--bg-fill);
+  background: var(--bg-container);
 }
 .re-tags--idea .re-tabs__nav { padding-block: 5px; }
 .re-tags--idea .re-tabs__list {

@@ -75,8 +75,8 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(108px, auto) minmax(152px, auto) minmax(108px, auto);
-  gap: var(--space-3) var(--space-6);
+  grid-template-rows: minmax(88px, auto) minmax(124px, auto) minmax(88px, auto);
+  gap: var(--space-2) var(--space-6);
   isolation: isolate;
 }
 
@@ -127,8 +127,8 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-2);
-  padding: var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-3);
 }
 
 .agent-map__node--tools { grid-area: 1 / 1; }
@@ -158,8 +158,8 @@ defineEmits<{ 'update:modelValue': [value: string] }>()
   display: flex;
   align-items: center;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-3);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-2);
   box-shadow: var(--shadow-md);
 }
 
