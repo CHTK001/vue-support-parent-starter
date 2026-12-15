@@ -461,7 +461,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
   <div class="pay-page pay-page--products">
     <section class="prod-stats">
       <header class="prod-stats__head"><h2>商品售卖统计</h2><span>口径：未删除商品；售卖按订单明细聚合</span></header>
-      <div v-if="statsError" class="prod-stats__error">统计不可用：{{ statsError }} <ReButton link @click="loadStats">重试</ReButton></div>
+      <div v-if="statsError" class="prod-stats__error">统计不可用：{{ statsError }} <ReButton size="small" icon="RefreshRight" tip="重试加载统计" aria-label="重试加载统计" @click="loadStats">重试</ReButton></div>
       <div v-else-if="stats" class="prod-stats__row">
         <span>商品总数 <b class="num">{{ stats.total }}</b></span><span>在售 <b class="num">{{ stats.enabledCount }}</b></span>
         <span>待审核 <b class="num">{{ stats.pendingCount }}</b></span><span>平均折扣 <b class="num">{{ averageDiscountText }}</b></span>
@@ -605,7 +605,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
           </div>
           <div class="prod-preview__goods">
             <div class="prod-preview__stage">
-              <span class="prod-preview__badge">{{ selectedRow.status === "ENABLED" ? "在售" : statusText(selectedRow.status) }}</span>
+              <span class="prod-preview__badge">{{ selectedRow.status === "ENABLED" ? "在售" : statusText(null, selectedRow.status, PRODUCT_STATUSES) }}</span>
               <img
                 v-if="(selectedRow.images || []).length"
                 class="prod-preview__img"
@@ -671,7 +671,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
         <el-form-item label="商品图片">
           <div class="prod-image-editor">
             <img v-for="(image, index) in form.images" :key="index" :src="mediaUrl(image)" width="70" height="70" alt="商品图片" />
-            <button type="button" class="prod-image-editor__add" :disabled="uploading" @click="fileInput?.click()">{{ uploading ? "上传中…" : "+ 上传图片" }}</button>
+            <ReButton type="primary" plain icon="Plus" tip="上传商品图片" aria-label="上传商品图片" :disabled="uploading" :loading="uploading" @click="fileInput?.click()">{{ uploading ? "上传中…" : "上传图片" }}</ReButton>
             <input ref="fileInput" type="file" accept="image/*" multiple class="prod-image-editor__file" @change="onImageChange" />
           </div>
         </el-form-item>
@@ -684,7 +684,7 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               <el-input v-model="rule.discountRate" placeholder="折扣率" />
               <ReButton layout="square" type="danger" icon="Delete" tip="删除时段" aria-label="删除时段" @click="removeRule(index)" />
             </div>
-            <ReButton link icon="Plus" @click="addRule">添加时间段</ReButton>
+            <ReButton icon="Plus" tip="添加折扣时间段" aria-label="添加折扣时间段" @click="addRule">添加时间段</ReButton>
           </div>
         </el-form-item>
       </el-form>

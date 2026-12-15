@@ -6,26 +6,33 @@
  * /orders，避免直达陌生地址白屏。</p>
  */
 import type { RouteConfigsTable } from "@repo/core";
-import PaymentOrdersView from "../views/PaymentOrdersView.vue";
-import TransactionsView from "../views/TransactionsView.vue";
-import RefundsView from "../views/RefundsView.vue";
-import WithdrawalsView from "../views/WithdrawalsView.vue";
-import WalletsView from "../views/WalletsView.vue";
-import MerchantChannelsView from "../views/MerchantChannelsView.vue";
-import GlobalConfigView from "../views/GlobalConfigView.vue";
-import ReconciliationView from "../views/ReconciliationView.vue";
-import CouponsView from "../views/CouponsView.vue";
-import CouponTemplatesView from "../views/CouponTemplatesView.vue";
-import ProfitSharingView from "../views/ProfitSharingView.vue";
-import OrderPartitionConfigView from "../views/OrderPartitionConfigView.vue";
-import OpsDashboardView from "../views/OpsDashboardView.vue";
-import StatConfigView from "../views/StatConfigView.vue";
-import ProductsView from "../views/ProductsView.vue";
-import StockView from "../views/StockView.vue";
-import StatsView from "../views/StatsView.vue";
-import SellersView from "../views/SellersView.vue";
-import MyWalletView from "../views/MyWalletView.vue";
-import MembersView from "../views/MembersView.vue";
+
+/**
+ * 路由级按需加载：页面组件只在进入对应路由时拉取，
+ * 避免首屏同步打入全部 20 页（图表/3D 等重组件仍在页内按需加载）。
+ */
+const PaymentOrdersView = () => import("../views/PaymentOrdersView.vue");
+const TransactionsView = () => import("../views/TransactionsView.vue");
+const RefundsView = () => import("../views/RefundsView.vue");
+const WithdrawalsView = () => import("../views/WithdrawalsView.vue");
+const WalletsView = () => import("../views/WalletsView.vue");
+const MerchantChannelsView = () => import("../views/MerchantChannelsView.vue");
+const GlobalConfigView = () => import("../views/GlobalConfigView.vue");
+const ReconciliationView = () => import("../views/ReconciliationView.vue");
+const CouponsView = () => import("../views/CouponsView.vue");
+const CouponTemplatesView = () => import("../views/CouponTemplatesView.vue");
+const ProfitSharingView = () => import("../views/ProfitSharingView.vue");
+const OrderPartitionConfigView = () => import("../views/OrderPartitionConfigView.vue");
+const OpsDashboardView = () => import("../views/OpsDashboardView.vue");
+const StatConfigView = () => import("../views/StatConfigView.vue");
+const ProductsView = () => import("../views/ProductsView.vue");
+const StockView = () => import("../views/StockView.vue");
+const StatsView = () => import("../views/StatsView.vue");
+const SellersView = () => import("../views/SellersView.vue");
+const MyWalletView = () => import("../views/MyWalletView.vue");
+const MembersView = () => import("../views/MembersView.vue");
+const PrepayView = () => import("../views/PrepayView.vue");
+const PayScoreView = () => import("../views/PayScoreView.vue");
 
 export const paymentRoutes: RouteConfigsTable[] = [
   group("/grp-payment-mine", "GroupPaymentMine", "我的资金", "Wallet", [
@@ -54,6 +61,24 @@ export const paymentRoutes: RouteConfigsTable[] = [
       name: "PaymentRefunds",
       component: RefundsView,
       meta: { title: "退款管理", icon: "Coin", showLink: true, rank: 3 },
+    },
+    {
+      path: "/prepay",
+      name: "PaymentPrepay",
+      component: PrepayView,
+      meta: { title: "统一预支付", icon: "Wallet", showLink: true, rank: 4 },
+    },
+    {
+      path: "/payscore",
+      name: "PaymentPayScore",
+      component: PayScoreView,
+      meta: { title: "微信支付分", icon: "CreditCard", showLink: true, rank: 4 },
+    },
+    {
+      path: "/profit-sharing",
+      name: "PaymentProfitSharing",
+      component: ProfitSharingView,
+      meta: { title: "分账管理", icon: "Share", showLink: true, rank: 4 },
     },
   ]),
   group("/grp-payment-funds", "GroupPaymentFunds", "资金管理", "Wallet", [
@@ -158,12 +183,6 @@ export const paymentRoutes: RouteConfigsTable[] = [
       meta: { title: "运维看板", icon: "DataAnalysis", showLink: true, rank: 13 },
     },
   ]),
-  {
-    path: "/profit-sharing",
-    name: "PaymentProfitSharing",
-    component: ProfitSharingView,
-    meta: { title: "分账管理", icon: "Share", showLink: false, rank: 14 },
-  },
   {
     path: "/:pathMatch(.*)*",
     name: "PaymentFallback",

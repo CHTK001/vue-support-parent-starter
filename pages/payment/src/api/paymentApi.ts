@@ -2505,3 +2505,673 @@ export async function adjustProductStock(
   const res = await http().post(`/api/stock/${productId}/adjust`).data(body);
   return unwrapResult<ProductStockVO>(res);
 }
+
+// ==================== 14. 运维看板与回调日志 /ops ====================
+
+/** 回调日志处理状态 */
+export const NOTIFY_PROCESS_STATUSES = [
+  { value: "PENDING", label: "待处理" },
+  { value: "PROCESSING", label: "处理中" },
+  { value: "SUCCESS", label: "处理成功" },
+] as const;
+
+/** 回调错误处理状态 */
+export const NOTIFY_ERROR_STATUSES = [
+  { value: "PENDING", label: "待处理" },
+  { value: "PROCESSING", label: "处理中" },
+  { value: "RESOLVED", label: "已解决" },
+  { value: "ABANDONED", label: "已放弃" },
+] as const;
+
+/** 回调通知日志（PaymentNotifyLog，无独立 VO） */
+export interface PaymentNotifyLog {
+  id: number;
+  notifyType: string | null;
+  tenantId: number | null;
+  merchantId: number | null;
+  channelId: number | null;
+  channelType: string | null;
+  channelSubType: string | null;
+  orderId: number | null;
+  orderNo: string | null;
+  refundId: number | null;
+  refundNo: string | null;
+  thirdPartyTradeNo: string | null;
+  requestHeaders: string | null;
+  requestBody: string | null;
+  requestParams: string | null;
+  signVerified: number | null;
+  processStatus: string | null;
+  processResult: string | null;
+  errorMessage: string | null;
+  retryCount: number | null;
+  receivedAt: string | null;
+  processedAt: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+  relatedOrderId: number | null;
+  relatedRefundId: number | null;
+  receivedTime: string | null;
+  processedTime: string | null;
+}
+
+/** 回调通知错误（PaymentNotifyError，无独立 VO） */
+export interface PaymentNotifyError {
+  id: number;
+  notifyLogId: number | null;
+  notifyType: string | null;
+  tenantId: number | null;
+  merchantId: number | null;
+  orderNo: string | null;
+  refundNo: string | null;
+  errorType: string | null;
+  errorMessage: string | null;
+  errorStack: string | null;
+  requestData: string | null;
+  retryCount: number | null;
+  maxRetryCount: number | null;
+  nextRetryTime: string | null;
+  status: string | null;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  remark: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+}
+
+/** 支付概览汇总（裸对象返回，无包装） */
+export interface PaymentDashboardSummaryVO {
+  startTime: string | null;
+  endTime: string | null;
+  merchantTotal: number | null;
+  activeMerchantCount: number | null;
+  configuredMerchantCount: number | null;
+  paymentOrderCount: number | null;
+  refundCount: number | null;
+  transactionCount: number | null;
+  callbackRequestCount: number | null;
+  successNotifyCount: number | null;
+  failedNotifyCount: number | null;
+  averageProcessDurationMs: number | null;
+  totalConsumeAmount: MoneyValue;
+  totalRefundAmount: MoneyValue;
+}
+
+/** 回调审计条目 */
+export interface PaymentCallbackAuditVO {
+  callbackType: string | null;
+  callbackName: string | null;
+  recommendedPattern: string | null;
+  scopedIdentifier: string | null;
+  strictScoped: boolean | null;
+  effectivePriority: number | null;
+  notes: string | null;
+}
+
+/** 订单号生成策略 */
+export interface PaymentOrderNumberStrategyVO {
+  businessType: string | null;
+  fieldName: string | null;
+  generationRule: string | null;
+  callerOverrideField: string | null;
+  idempotentRule: string | null;
+  notes: string | null;
+}
+
+/** 运营总览 */
+export interface PaymentOpsOverviewVO {
+  callbackAudits: PaymentCallbackAuditVO[] | null;
+  orderNumberStrategies: PaymentOrderNumberStrategyVO[] | null;
+}
+
+/** 支付概览汇总（startDate/endDate 为 yyyy-MM-dd） */
+export async function fetchDashboardSummary(params?: {
+  startDate?: string;
+  endDate?: string;
+}): Promise<PaymentDashboardSummaryVO> {
+  const res = await http().get("/api/ops/dashboard/summary").query({ ...(params ?? {}) });
+  return unwrapResult<PaymentDashboardSummaryVO>(res);
+}
+
+/** 运营总览 */
+export async function fetchOpsOverview(): Promise<PaymentOpsOverviewVO> {
+  const res = await http().get("/api/ops/overview");
+  return unwrapResult<PaymentOpsOverviewVO>(res);
+}
+
+/** 回调日志分页 */
+export async function fetchNotifyLogPage(params: PageQuery & {
+  notifyType?: string;
+  processStatus?: string;
+  orderNo?: string;
+  refundNo?: string;
+}): Promise<PageResult<PaymentNotifyLog>> {
+  const res = await http().get("/api/ops/notify/log/page").query({ ...params });
+  return unwrapPage<PaymentNotifyLog>(res);
+}
+
+/** 回调错误分页 */
+export async function fetchNotifyErrorPage(params: PageQuery & {
+  notifyType?: string;
+  status?: string;
+  orderNo?: string;
+  refundNo?: string;
+}): Promise<PageResult<PaymentNotifyError>> {
+  const res = await http().get("/api/ops/notify/error/page").query({ ...params });
+  return unwrapPage<PaymentNotifyError>(res);
+}
+
+// ==================== 支付统计（/api/stat/*） ====================
+
+/**
+ * 统计菜单键（与后端 menuKey 一一对应）。
+ *
+ * <p>页面顶部摘要按 {@code menu} 请求 {@code /api/stat/summary}；
+ * 统计配置页按同一批键逐行维护指标、窗口与刷新周期。</p>
+ */
+export const PAYMENT_STAT_MENUS = [
+  { value: "payment-orders", label: "支付订单" },
+  { value: "transactions", label: "交易流水" },
+  { value: "refunds", label: "退款管理" },
+  { value: "withdrawals", label: "提现审核" },
+  { value: "wallet-logs", label: "钱包流水" },
+  { value: "wallet-orders", label: "钱包订单" },
+  { value: "reconciliation", label: "渠道对账" },
+  { value: "coupons", label: "用户优惠券" },
+  { value: "profit-sharing", label: "分账管理" },
+  { value: "merchant", label: "商户配置" },
+] as const;
+
+/** 统计菜单键字面量类型 */
+export type PaymentStatMenuKey = (typeof PAYMENT_STAT_MENUS)[number]["value"];
+
+/** 统计窗口类型（后端大写枚举） */
+export const STAT_WINDOW_TYPES = [
+  { value: "TODAY", label: "今日" },
+  { value: "LAST_7_DAYS", label: "近 7 天" },
+  { value: "ALL", label: "全部" },
+] as const;
+
+/** 统计窗口类型字面量类型 */
+export type StatWindowType = (typeof STAT_WINDOW_TYPES)[number]["value"];
+
+/** 统计指标：后端已算好 label/value/unit/tone，前端只负责展示 */
+export interface PaymentStatMetric {
+  key: string;
+  label: string;
+  value: string | number | null;
+  unit?: string | null;
+  tone?: string | null;
+}
+
+/** 统计指标定义（目录项，含中文展示名） */
+export interface PaymentStatMetricDef {
+  key: string;
+  label: string;
+  unit?: string | null;
+  tone?: string | null;
+}
+
+/** 页面统计摘要 */
+export interface PaymentStatSummaryVO {
+  menu: string;
+  computedAt: string | null;
+  metrics: PaymentStatMetric[] | null;
+}
+
+/** 统计配置（读） */
+export interface PaymentStatConfigVO {
+  menuKey: string;
+  menuLabel?: string | null;
+  metricKeys: string[] | null;
+  windowType: string | null;
+  intervalSeconds: number | null;
+  enabled: boolean | null;
+}
+
+/** 统计配置（写） */
+export interface PaymentStatConfigDTO {
+  menuKey: string;
+  metricKeys: string[];
+  windowType: string;
+  intervalSeconds: number;
+  enabled: boolean;
+}
+
+/** 按菜单键取统计摘要（列表页顶部摘要） */
+export async function fetchPaymentStatSummary(menu: string): Promise<PaymentStatSummaryVO> {
+  const res = await http().get("/api/stat/summary").query({ menu });
+  return unwrapResult<PaymentStatSummaryVO>(res);
+}
+
+/** 统计指标目录（菜单键 → 指标定义，含中文展示名） */
+export async function fetchPaymentStatMetrics(): Promise<Record<string, PaymentStatMetricDef[]>> {
+  const res = await http().get("/api/stat/metrics");
+  return unwrapResult<Record<string, PaymentStatMetricDef[]>>(res) ?? {};
+}
+
+/** 统计配置列表 */
+export async function fetchPaymentStatConfigs(): Promise<PaymentStatConfigVO[]> {
+  const res = await http().get("/api/stat/config");
+  return unwrapResult<PaymentStatConfigVO[]>(res) ?? [];
+}
+
+/** 保存单条统计配置 */
+export async function savePaymentStatConfig(body: PaymentStatConfigDTO): Promise<void> {
+  const res = await http().put("/api/stat/config").data(body as unknown as Record<string, unknown>);
+  unwrapResult<void>(res);
+}
+
+/** 立即刷新统计缓存 */
+export async function refreshPaymentStat(): Promise<void> {
+  const res = await http().post("/api/stat/refresh");
+  unwrapResult<void>(res);
+}
+
+/** 重试失败回调（返回裸 Boolean，需单独解包） */
+export async function retryNotifyError(id: number): Promise<boolean> {
+  const res = await http().post(`/api/ops/notify/error/${id}/retry`);
+  const body = ((res as { data?: unknown })?.data ?? res) as unknown;
+  if (body === true) return true;
+  if (body && typeof body === "object") {
+    const obj = body as { code?: string | number; success?: boolean; ok?: boolean; data?: unknown };
+    if (obj.success === false || obj.ok === false) return false;
+    if (typeof obj.data === "boolean") return obj.data;
+    return false;
+  }
+  return false;
+}
+
+// ==================== 13. 商品管理 /product ====================
+
+/**
+ * 商品分页（GET /api/product/page，后端 ProductQueryDTO：
+ * page/size/keyword/merchantId/status/discounted/auditStatus）。
+ *
+ * <p>注意分页参数是 page/size（不是 pageNum/pageSize），与订单/商户同口径。</p>
+ */
+export async function fetchProductPage(params: {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  merchantId?: number;
+  status?: string;
+  /** 仅看有折扣商品（后端 discountRate < 1） */
+  discounted?: boolean;
+  /** 审核状态 PENDING / APPROVED / REJECTED */
+  auditStatus?: string;
+}): Promise<PageResult<ProductVO>> {
+  const res = await http().get("/api/product/page").query({ ...params });
+  return unwrapPage<ProductVO>(res);
+}
+
+/** 商品售卖统计（GET /api/product/stats） */
+export async function fetchProductStats(): Promise<ProductStatsVO> {
+  const res = await http().get("/api/product/stats");
+  return unwrapResult<ProductStatsVO>(res);
+}
+
+/** 商品详情 */
+export async function fetchProductDetail(id: number): Promise<ProductVO> {
+  const res = await http().get(`/api/product/${id}`);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 新建商品 */
+export async function createProduct(body: ProductDTO): Promise<ProductVO> {
+  const res = await http().post("/api/product").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 编辑商品 */
+export async function updateProduct(id: number, body: ProductDTO): Promise<ProductVO> {
+  const res = await http().put(`/api/product/${id}`).data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 商品启停（POST 语义为 @RequestParam status，走 query 而不是 body） */
+export async function operateProductStatus(id: number, status: string): Promise<boolean> {
+  const res = await http().put(`/api/product/${id}/status`).query({ status });
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 删除商品（软删） */
+export async function deleteProduct(id: number): Promise<boolean> {
+  const res = await http().delete(`/api/product/${id}`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 审核商品：APPROVED 通过 / REJECTED 驳回 */
+export async function auditProduct(
+  id: number,
+  body: { status: string; remark?: string },
+): Promise<ProductVO> {
+  const res = await http().put(`/api/product/${id}/audit`).data(body);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 我的商品分页（用户端，后端强制 creatorId=当前登录用户） */
+export async function fetchMyProductPage(params: {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  status?: string;
+  auditStatus?: string;
+}): Promise<PageResult<ProductVO>> {
+  const res = await http().get("/api/product/mine").query({ ...params });
+  return unwrapPage<ProductVO>(res);
+}
+
+/** 用户提交商品（待审核；商户关系由管理员审核后配置） */
+export async function submitMyProduct(body: ProductDTO): Promise<ProductVO> {
+  const res = await http().post("/api/product/mine").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 用户修改自己提交的商品（重新待审核） */
+export async function updateMyProduct(id: number, body: ProductDTO): Promise<ProductVO> {
+  const res = await http()
+    .put(`/api/product/mine/${id}`)
+    .data(body as unknown as Record<string, unknown>);
+  return unwrapResult<ProductVO>(res);
+}
+
+/** 用户删除自己提交的商品 */
+export async function deleteMyProduct(id: number): Promise<boolean> {
+  const res = await http().delete(`/api/product/mine/${id}`);
+  return unwrapResult<boolean>(res) ?? false;
+}
+
+/** 上传商品图片（复用 common-service 的本地文件上传端点，返回可直显的 /v2/file/view URL） */
+export async function uploadProductImage(file: File): Promise<{ url: string; key?: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("fileBucket", "default");
+  const res = await http().post("/api/v2/file/upload").data(form);
+  const body = ((res as { data?: unknown })?.data ?? res) as {
+    code?: number | string;
+    success?: boolean;
+    data?: { url?: string; key?: string } | null;
+    message?: string;
+    msg?: string;
+  };
+  if (body.success === true || body.code === 0 || body.code === "00000") {
+    const url = body.data?.url;
+    if (!url) throw new Error("上传返回缺少图片地址");
+    return { url, key: body.data?.key };
+  }
+  throw new Error(body.message || body.msg || "图片上传失败");
+}
+
+/**
+ * 购买明细分页（GET /api/product/purchases，分页参数 page/size）。
+ *
+ * <p>含 source=THIRD_PARTY 的历史单行快照；商户/用户为后端翻译名称。</p>
+ */
+export async function fetchProductPurchasePage(params: {
+  productId?: number;
+  merchantId?: number;
+  page?: number;
+  size?: number;
+}): Promise<PageResult<ProductPurchaseVO>> {
+  const res = await http().get("/api/product/purchases").query({ ...params });
+  return unwrapPage<ProductPurchaseVO>(res);
+}
+
+// ==================== 14. 商品库存 /stock ====================
+
+/** 库存分页（GET /api/stock/page，page/size 命名） */
+export async function fetchStockPage(params: {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  status?: string;
+}): Promise<PageResult<ProductStockVO>> {
+  const res = await http().get("/api/stock/page").query({ ...params });
+  return unwrapPage<ProductStockVO>(res);
+}
+
+/** 低库存/缺货告警 */
+export async function fetchStockAlerts(): Promise<ProductStockVO[]> {
+  const res = await http().get("/api/stock/alerts");
+  return unwrapResult<ProductStockVO[]>(res) ?? [];
+}
+
+/** 出入库记录分页（GET /api/stock/logs，productId/page/size） */
+export async function fetchStockLogs(params: {
+  productId?: number;
+  page?: number;
+  size?: number;
+}): Promise<PageResult<ProductStockLogVO>> {
+  const res = await http().get("/api/stock/logs").query({ ...params });
+  return unwrapPage<ProductStockLogVO>(res);
+}
+
+/** 初始化缺失库存（批量） */
+export async function initMissingProductStocks(): Promise<number> {
+  const res = await http().post("/api/stock/init-missing");
+  return unwrapResult<number>(res) ?? 0;
+}
+
+/** 初始化商品库存（幂等） */
+export async function ensureProductStock(productId: number): Promise<ProductStockVO> {
+  const res = await http().post(`/api/stock/${productId}`);
+  return unwrapResult<ProductStockVO>(res);
+}
+
+/** 设置库存数量与安全库存 */
+export async function setProductStock(
+  productId: number,
+  body: { quantity: string; safetyStock: string; reason?: string },
+): Promise<ProductStockVO> {
+  const res = await http().put(`/api/stock/${productId}`).data(body);
+  return unwrapResult<ProductStockVO>(res);
+}
+
+/** 增减库存（正数入库 / 负数出库） */
+export async function adjustProductStock(
+  productId: number,
+  body: { delta: string; reason?: string },
+): Promise<ProductStockVO> {
+  const res = await http().post(`/api/stock/${productId}/adjust`).data(body);
+  return unwrapResult<ProductStockVO>(res);
+}
+
+// ==================== 14. 统一预支付 /prepay ====================
+
+/** 第三方预付款订单支付结果（表单 HTML 由渠道签名返回，前端只展示跳转入口） */
+export interface PaymentResultVO {
+  success?: boolean | null;
+  status?: string | null;
+  message?: string | null;
+  payUrl?: string | null;
+  formHtml?: string | null;
+  codeUrl?: string | null;
+  rawResponse?: string | null;
+  [key: string]: unknown;
+}
+
+/** 统一预支付结果（预付/已消费/剩余/本次退还） */
+export interface PrepayResultVO {
+  orderNo: string;
+  prepayAmount: MoneyValue;
+  consumedAmount: MoneyValue;
+  remainingAmount: MoneyValue;
+  refundedAmount: MoneyValue;
+  settled: boolean;
+  status: string | null;
+}
+
+/** 预存资金到目标订单钱包（钱包等内部台账直接入金） */
+export async function prepayAdvance(body: {
+  orderNo: string;
+  prepayAmount: string;
+  operator?: string;
+}): Promise<PrepayResultVO> {
+  const res = await http().post("/api/prepay/prepay").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<PrepayResultVO>(res);
+}
+
+/** 创建第三方真实预付款订单并返回渠道支付结果（含表单 HTML） */
+export async function createPrepayThirdPartyOrder(body: {
+  orderNo: string;
+  prepayAmount: string;
+  operator?: string;
+}): Promise<PaymentResultVO> {
+  const res = await http().post("/api/prepay/order").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<PaymentResultVO>(res);
+}
+
+/** 按实际费用消费，剩余低于阈值时结束并退还 */
+export async function prepayConsume(body: {
+  orderNo: string;
+  amount: string;
+  reason?: string;
+  operator?: string;
+}): Promise<PrepayResultVO> {
+  const res = await http().post("/api/prepay/consume").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<PrepayResultVO>(res);
+}
+
+/** 查询预支付状态 */
+export async function fetchPrepayStatus(orderNo: string): Promise<PrepayResultVO> {
+  const res = await http().get("/api/prepay/status").query({ orderNo });
+  return unwrapResult<PrepayResultVO>(res);
+}
+
+// ==================== 15. 微信支付分 /wechat/payscore/order ====================
+
+/** 微信支付分订单 */
+export interface WechatPayScoreOrderVO {
+  id: number;
+  merchantId: number | null;
+  channelId: number | null;
+  userId: number | null;
+  outOrderNo: string | null;
+  serviceOrderNo: string | null;
+  appId: string | null;
+  serviceId: string | null;
+  openId: string | null;
+  state: string | null;
+  totalAmount: MoneyValue;
+  notifyUrl: string | null;
+  serviceIntroduction: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  finishType: string | null;
+  reason: string | null;
+  finishReason: string | null;
+  packageInfo: string | null;
+  attach: string | null;
+  requestPayload: string | null;
+  responsePayload: string | null;
+  remark: string | null;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  createTime: string | null;
+  updateTime: string | null;
+}
+
+/** 微信支付分订单状态（后端 state 原值） */
+export const PAY_SCORE_STATES = [
+  { value: "", label: "全部" },
+  { value: "CREATED", label: "已创建" },
+  { value: "USER_CONFIRMED", label: "用户已确认" },
+  { value: "MCH_COMPLETE", label: "商户已完结" },
+  { value: "USER_PAID", label: "用户已支付" },
+  { value: "MCH_CANCELLED", label: "商户已取消" },
+  { value: "EXPIRED", label: "已过期" },
+] as const;
+
+/** 微信支付分订单分页 */
+export async function fetchPayScoreOrderPage(params: {
+  pageNum?: number;
+  pageSize?: number;
+  merchantId?: number;
+  channelId?: number;
+  openId?: string;
+  state?: string;
+}): Promise<PageResult<WechatPayScoreOrderVO>> {
+  const res = await http().get("/api/wechat/payscore/order/page").query({ ...params });
+  return unwrapPage<WechatPayScoreOrderVO>(res);
+}
+
+/** 微信支付分订单详情 */
+export async function fetchPayScoreOrder(outOrderNo: string): Promise<WechatPayScoreOrderVO> {
+  const res = await http().get(`/api/wechat/payscore/order/${encodeURIComponent(outOrderNo)}`);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 创建微信支付分订单 */
+export async function createPayScoreOrder(body: Record<string, unknown>): Promise<WechatPayScoreOrderVO> {
+  const res = await http().post("/api/wechat/payscore/order").data(body);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 同步微信支付分订单状态 */
+export async function syncPayScoreOrder(outOrderNo: string): Promise<WechatPayScoreOrderVO> {
+  const res = await http().post(`/api/wechat/payscore/order/${encodeURIComponent(outOrderNo)}/sync`);
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 完结微信支付分订单 */
+export async function completePayScoreOrder(
+  outOrderNo: string,
+  body?: Record<string, unknown>,
+): Promise<WechatPayScoreOrderVO> {
+  const req = http().post(`/api/wechat/payscore/order/${encodeURIComponent(outOrderNo)}/complete`);
+  if (body) req.data(body);
+  const res = await req;
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+/** 取消微信支付分订单 */
+export async function cancelPayScoreOrder(
+  outOrderNo: string,
+  body?: Record<string, unknown>,
+): Promise<WechatPayScoreOrderVO> {
+  const req = http().post(`/api/wechat/payscore/order/${encodeURIComponent(outOrderNo)}/cancel`);
+  if (body) req.data(body);
+  const res = await req;
+  return unwrapResult<WechatPayScoreOrderVO>(res);
+}
+
+// ==================== 16. 会员多行折扣试算 ====================
+
+/** 多行试算明细行 */
+export interface MemberDiscountLineInput {
+  productId?: number | null;
+  amount: string;
+}
+
+/** 多行试算逐行结果 */
+export interface MemberDiscountLinePreviewVO {
+  productId: number | null;
+  originalAmount: MoneyValue;
+  payableAmount: MoneyValue;
+  discountAmount: MoneyValue;
+  matched: boolean | null;
+}
+
+/** 会员折扣多行试算结果 */
+export interface MemberDiscountLinesPreviewVO {
+  memberActive: boolean | null;
+  planId: number | null;
+  planName: string | null;
+  discountRate: MoneyValue;
+  originalAmount: MoneyValue;
+  payableAmount: MoneyValue;
+  discountAmount: MoneyValue;
+  lines: MemberDiscountLinePreviewVO[] | null;
+}
+
+/** 会员折扣多行试算（与普通下单多商品明细同口径） */
+export async function fetchMemberDiscountLinesPreview(body: {
+  merchantId: number;
+  userId: number;
+  channelType?: string;
+  items: MemberDiscountLineInput[];
+}): Promise<MemberDiscountLinesPreviewVO> {
+  const res = await http().post("/api/member/discount-preview/lines").data(body as unknown as Record<string, unknown>);
+  return unwrapResult<MemberDiscountLinesPreviewVO>(res);
+}

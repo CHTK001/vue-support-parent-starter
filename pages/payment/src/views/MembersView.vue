@@ -8,6 +8,8 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import ReButton from "@repo/ui/re-button";
+import ReSelect from "@repo/ui/re-select";
+import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams, type ReTableSearchConfig } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import ReSegmented from "@repo/ui/re-segmented";
 import {
@@ -16,17 +18,21 @@ import {
   createMemberPlan,
   deleteMemberPlan,
   fetchGlobalConfig,
+  fetchMemberDiscountLinesPreview,
   fetchMemberDiscountPreview,
   fetchMemberOrderPage,
   fetchMemberPlanPage,
   fetchUserMembers,
+  fetchUserOptions,
   payMemberOpenOrder,
   updateMemberPlan,
+  type MemberDiscountLinesPreviewVO,
   type MemberDiscountPreviewVO,
   type MemberOrderVO,
   type MemberPlanDTO,
   type MemberPlanVO,
   type MemberUserVO,
+  type UserOption,
 } from "../api/paymentApi";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { fmtAmount, fmtTime } from "./payCommon";
@@ -222,10 +228,21 @@ async function removePlan(plan: MemberPlanVO): Promise<void> {
 
 /* ---------- 开通下单与支付收口 ---------- */
 const openMerchantId = ref<number | null>(null);
-const openUserId = ref<string>("");
+const openUserId = ref<number | null>(null);
 const openChannelType = ref("WALLET");
 const opening = ref(false);
 const lastOrder = ref<MemberOrderVO | null>(null);
+
+async function loadOpenUserOptions(
+  params?: Record<string, unknown>,
+): Promise<Array<{ label: string; value: number }>> {
+  const keyword = typeof params?.keyword === "string" ? params.keyword : "";
+  const users: UserOption[] = await fetchUserOptions({ keyword, limit: 50 });
+  return users.map((user) => ({
+    label: `${user.nickname || user.username} (${user.username} #${user.userId})`,
+    value: user.userId,
+  }));
+}
 
 async function submitOpen(): Promise<void> {
   const plan = selectedPlan.value;
@@ -239,7 +256,7 @@ async function submitOpen(): Promise<void> {
   }
   const uid = Number(openUserId.value);
   if (!Number.isFinite(uid) || uid <= 0) {
-    ElMessage.warning("请填写用户ID（正整数）");
+    ElMessage.warning("请选择用户");
     return;
   }
   const price = planPrice(plan);
@@ -301,19 +318,76 @@ async function cancelOrder(order: MemberOrderVO): Promise<void> {
   }
 }
 
-/* ---------- 开通订单列表 ---------- */
-const orders = ref<MemberOrderVO[]>([]);
+/* ---------- 开通订单列表（ReTable 服务端分页） ---------- */
+const orderSearchModel = ref<Record<string, unknown>>({ merchantId: "", userId: "", status: "" });
+const ORDER_STATUS_OPTIONS = [
+  { label: "全部", value: "" },
+  { label: "待支付", value: "PENDING" },
+  { label: "已开通", value: "PAID" },
+  { label: "已取消", value: "CANCELLED" },
+  { label: "失败", value: "FAILED" },
+];
+const orderStatusFilter = ref<string | number>("");
+const ORDER_SEARCH: ReTableSearchConfig = {
+  title: "筛选",
+  filters: [
+    { key: "merchantId", label: "商户ID", type: "input", placeholder: "商户ID" },
+    { key: "userId", label: "用户ID", type: "input", placeholder: "用户ID" },
+  ],
+};
+const orderColumns: ReTableColumn[] = [
+  { prop: "orderNo", label: "订单号", width: 180 },
+  { prop: "planName", label: "套餐", minWidth: 130 },
+  { prop: "billingCycle", label: "周期", slot: "billingCycle", width: 80 },
+  { prop: "amount", label: "金额", slot: "amount", width: 110 },
+  { prop: "status", label: "状态", slot: "status", width: 100 },
+  { prop: "effectExpireAt", label: "到期快照", slot: "effectExpireAt", width: 170 },
+  { prop: "actions", label: "操作", slot: "actions", width: 200, fixed: "right" },
+];
+const ordersTable = ref<{ reload: () => Promise<void>; goto: (page?: number, size?: number) => Promise<void> } | null>(null);
+const orderPageNo = ref(1);
+const orderPageSize = ref(10);
 const ordersLoading = ref(false);
-async function loadOrders(): Promise<void> {
+const ordersBootstrapped = ref(false);
+const ordersError = ref("");
+async function loadOrdersPage({ page, pageSize: size }: ReTableLoadParams): Promise<RePageResult<MemberOrderVO>> {
   ordersLoading.value = true;
+  ordersError.value = "";
   try {
-    const page = await fetchMemberOrderPage({ pageNum: 1, pageSize: 20 });
-    orders.value = page.data ?? [];
-  } catch {
-    orders.value = [];
+    const merchantId = Number(orderSearchModel.value.merchantId);
+    const userId = Number(orderSearchModel.value.userId);
+    const result = await fetchMemberOrderPage({
+      pageNum: page,
+      pageSize: size || orderPageSize.value,
+      merchantId: Number.isFinite(merchantId) && merchantId > 0 ? merchantId : undefined,
+      userId: Number.isFinite(userId) && userId > 0 ? userId : undefined,
+      status: String(orderSearchModel.value.status ?? "") || undefined,
+    });
+    return { data: result.data ?? [], total: result.total ?? 0 };
+  } catch (error) {
+    ordersError.value = error instanceof Error ? error.message : "加载开通订单失败";
+    return { data: [], total: 0 };
   } finally {
+    ordersBootstrapped.value = true;
     ordersLoading.value = false;
   }
+}
+async function loadOrders(): Promise<void> {
+  await ordersTable.value?.goto(orderPageNo.value, orderPageSize.value);
+}
+async function reloadOrders(page = 1): Promise<void> {
+  await ordersTable.value?.goto(page, orderPageSize.value);
+}
+function onOrderStatusChange(value: string | number | boolean): void {
+  const next = String(value ?? "");
+  orderStatusFilter.value = next;
+  orderSearchModel.value.status = next;
+  void reloadOrders(1);
+}
+function onOrderSearchReset(): void {
+  orderStatusFilter.value = "";
+  orderSearchModel.value.status = "";
+  void reloadOrders(1);
 }
 function orderStatusTag(status: string | null): "primary" | "success" | "warning" | "info" | "danger" {
   if (status === "PAID") return "success";
@@ -355,7 +429,7 @@ async function runPreview(): Promise<void> {
   const uid = Number(openUserId.value);
   const amount = Number(previewAmount.value);
   if (!Number.isFinite(uid) || uid <= 0 || !Number.isFinite(amount) || amount < 0) {
-    ElMessage.warning("请填写正确的用户ID与原价金额");
+    ElMessage.warning("请选择用户并填写正确的原价金额");
     return;
   }
   try {
@@ -373,9 +447,45 @@ async function runPreview(): Promise<void> {
 
 const activeMember = computed(() => memberRows.value.find((m) => m.active) ?? null);
 
+/* ---------- 多商品逐行试算（与普通下单多行口径同源） ---------- */
+const linesPreview = ref<MemberDiscountLinesPreviewVO | null>(null);
+const linesBusy = ref(false);
+const linesInput = ref("910001:60, 910002:40");
+async function runLinesPreview(): Promise<void> {
+  if (openMerchantId.value == null || openUserId.value == null) {
+    ElMessage.warning("请先选择商户并选择用户");
+    return;
+  }
+  const items = linesInput.value
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [pid, amount] = part.split(":").map((s) => s.trim());
+      return { productId: pid ? Number(pid) : null, amount: amount ?? "" };
+    });
+  if (!items.length || items.some((item) => !item.amount || Number(item.amount) < 0)) {
+    ElMessage.warning("明细格式应为 商品ID:金额，逗号分隔（如 910001:60,910002:40）");
+    return;
+  }
+  linesBusy.value = true;
+  try {
+    linesPreview.value = await fetchMemberDiscountLinesPreview({
+      merchantId: openMerchantId.value,
+      userId: Number(openUserId.value),
+      channelType: openChannelType.value,
+      items,
+    });
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "多行试算失败");
+  } finally {
+    linesBusy.value = false;
+  }
+}
+
 onMounted(() => {
   void loadPlans();
-  void loadOrders();
+  void reloadOrders(1);
 });
 </script>
 
@@ -490,8 +600,17 @@ onMounted(() => {
             </el-select>
           </label>
           <label class="members-field">
-            <span>用户ID</span>
-            <el-input v-model="openUserId" placeholder="用户ID（正整数）" style="width: 160px" aria-label="开通用户ID" />
+            <span>用户</span>
+            <ReSelect
+              v-model="openUserId"
+              :loader="loadOpenUserOptions"
+              filterable
+              remote
+              clearable
+              placeholder="搜索并选择用户"
+              style="width: 260px"
+              aria-label="开通用户"
+            />
           </label>
           <label class="members-field">
             <span>支付渠道</span>
@@ -533,51 +652,67 @@ onMounted(() => {
             · 原价 ¥{{ fmtAmount(preview.originalAmount) }} → 应付 ¥{{ fmtAmount(preview.payableAmount) }}（优惠 ¥{{ fmtAmount(preview.discountAmount) }}）
           </span>
         </div>
+
+        <div class="members-preview">
+          <h4>多商品逐行试算</h4>
+          <label class="members-field">
+            <span>明细（商品ID:金额）</span>
+            <el-input v-model="linesInput" placeholder="910001:60,910002:40" style="width: 280px" aria-label="多行试算明细" />
+          </label>
+          <ReButton :disabled="openMerchantId == null || !openUserId" :loading="linesBusy" @click="runLinesPreview">逐行试算</ReButton>
+          <template v-if="linesPreview">
+            <span class="members-preview-result" aria-live="polite">
+              会员{{ linesPreview.memberActive ? "有效" : "无效" }}
+              <template v-if="linesPreview.planId">· {{ linesPreview.planName }} · {{ Math.round(Number(linesPreview.discountRate ?? 1) * 100) / 10 }} 折</template>
+              · 原价 ¥{{ fmtAmount(linesPreview.originalAmount) }} → 应付 ¥{{ fmtAmount(linesPreview.payableAmount) }}（优惠 ¥{{ fmtAmount(linesPreview.discountAmount) }}）
+            </span>
+            <div v-if="linesPreview.lines?.length" class="members-lines">
+              <div v-for="(line, idx) in linesPreview.lines" :key="idx" class="members-line-row">
+                <span>商品 {{ line.productId ?? "不限" }}：¥{{ fmtAmount(line.originalAmount) }} → ¥{{ fmtAmount(line.payableAmount) }}（优惠 ¥{{ fmtAmount(line.discountAmount) }}）</span>
+                <ReTag :type="line.matched ? 'success' : 'info'" size="small">{{ line.matched ? "命中折扣" : "未命中" }}</ReTag>
+              </div>
+            </div>
+          </template>
+        </div>
       </div>
 
-      <!-- 开通订单列表 -->
+      <!-- 开通订单列表（服务端分页，可按商户/用户/状态筛选） -->
       <div class="members-orders">
         <h3>开通订单</h3>
-        <p v-if="ordersLoading" class="members-form-tip">正在读取开通订单…</p>
-        <p v-else-if="!orders.length" class="members-form-tip">暂无开通订单。</p>
-        <el-table v-else :data="orders" size="small" border class="members-table">
-          <el-table-column label="订单号" min-width="170" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.orderNo }}</template>
-          </el-table-column>
-          <el-table-column label="套餐" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.planName || "—" }}</template>
-          </el-table-column>
-          <el-table-column label="周期" width="80">
-            <template #default="{ row }">{{ row.billingCycle === "YEAR" ? "年付" : "月付" }}</template>
-          </el-table-column>
-          <el-table-column label="金额" width="110" align="right">
-            <template #default="{ row }">¥{{ fmtAmount(row.amount) }}</template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">
-              <ReTag :type="orderStatusTag(row.status)" size="small">{{ orderStatusText(row.status) }}</ReTag>
-            </template>
-          </el-table-column>
-          <el-table-column label="到期快照" width="170">
-            <template #default="{ row }">{{ fmtTime(row.effectExpireAt) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="180" fixed="right">
-            <template #default="{ row }">
+        <p v-if="ordersError && !ordersBootstrapped" class="members-form-tip" role="alert">{{ ordersError }}</p>
+        <ReTable ref="ordersTable" table-id="payment-member-orders" class="pay-table" :loader="loadOrdersPage" :columns="orderColumns" :loading="ordersLoading"
+          v-model:page="orderPageNo" v-model:page-size="orderPageSize" :page-sizes="[10,20,50]" row-key="id"
+          :toolbar="false" :search="ORDER_SEARCH" v-model:search-model="orderSearchModel" :search-default-collapsed="false"
+          :layout-table="{ fill: false, height: 360 }" :config="{ selection: { enable: false } }" @search="reloadOrders(1)" @search-reset="onOrderSearchReset">
+          <template #search-nav>
+            <ReSegmented
+              :model-value="orderStatusFilter"
+              :options="ORDER_STATUS_OPTIONS"
+              aria-label="开通订单状态快捷筛选"
+              @change="onOrderStatusChange"
+            />
+          </template>
+          <template #col-billingCycle="{ row }">{{ (row as unknown as MemberOrderVO).billingCycle === "YEAR" ? "年付" : "月付" }}</template>
+          <template #col-amount="{ row }">¥{{ fmtAmount((row as unknown as MemberOrderVO).amount) }}</template>
+          <template #col-status="{ row }">
+            <ReTag :type="orderStatusTag((row as unknown as MemberOrderVO).status)" size="small">{{ orderStatusText((row as unknown as MemberOrderVO).status) }}</ReTag>
+          </template>
+          <template #col-effectExpireAt="{ row }">{{ fmtTime((row as unknown as MemberOrderVO).effectExpireAt) }}</template>
+          <template #col-actions="{ row }">
+            <div class="members-order-actions">
               <ReButton
-                v-if="row.status === 'PENDING'"
-                size="small"
-                type="primary"
-                @click="payOrder(row as MemberOrderVO)"
-              >支付开通</ReButton>
+                v-if="(row as unknown as MemberOrderVO).status === 'PENDING'"
+                layout="square" icon="Check" tip="支付开通" aria-label="支付开通"
+                @click="payOrder(row as unknown as MemberOrderVO)"
+              />
               <ReButton
-                v-if="row.status === 'PENDING'"
-                size="small"
-                type="danger"
-                @click="cancelOrder(row as MemberOrderVO)"
-              >取消</ReButton>
-            </template>
-          </el-table-column>
-        </el-table>
+                v-if="(row as unknown as MemberOrderVO).status === 'PENDING'"
+                layout="square" type="danger" icon="Close" tip="取消订单" aria-label="取消订单"
+                @click="cancelOrder(row as unknown as MemberOrderVO)"
+              />
+            </div>
+          </template>
+        </ReTable>
       </div>
     </div>
 
@@ -678,7 +813,7 @@ onMounted(() => {
 .members-switch { position: relative; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .members-badge {
   height: 22px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center;
-  background: linear-gradient(120deg, #FFB547, #FF6B8B); color: #fff; font-size: 11px; font-weight: 800;
+  background: linear-gradient(120deg, var(--status-warning), var(--status-danger)); color: var(--text-inverse); font-size: 11px; font-weight: 800;
   transform-origin: 20% 50%; animation: members-wig .7s var(--ux-ease);
 }
 @keyframes members-wig { 20% { transform: rotate(-10deg) scale(1.12); } 45% { transform: rotate(8deg) scale(1.12); } 70% { transform: rotate(-4deg); } }
@@ -718,7 +853,9 @@ onMounted(() => {
 .members-user-row { display: flex; align-items: center; gap: 10px; }
 .members-preview h4 { width: 100%; margin: 0; font-size: 13px; }
 .members-preview-result { font-size: 12px; color: var(--text-secondary); }
-.members-table { width: 100%; }
+.members-lines { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.members-line-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.members-order-actions { display: flex; gap: 4px; justify-content: flex-end; }
 @media (max-width: 760px) {
   .members-plan { min-height: 64px; padding: 12px 14px; }
   .members-price { font-size: 18px; }

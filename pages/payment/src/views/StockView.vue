@@ -305,7 +305,7 @@ onMounted(() => { void loadAlerts(); });
               @hide="clearHoverLogs"
             >
               <template #reference>
-                <button type="button" class="stock-name stock-name--link" :aria-label="`查看${displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row as unknown as ProductStockVO)"><b>{{ displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ (row as unknown as ProductStockVO).productNo || "—" }}</span></button>
+                <ReButton class="stock-name stock-name--link" :aria-label="`查看${displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product)}出入库记录`" :tip="`查看${displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product)}出入库记录`" @click="openLogsFor(row as unknown as ProductStockVO)"><span class="stock-name__main"><b>{{ displayName((row as unknown as ProductStockVO).productName, NAME_PLACEHOLDERS.product) }}</b><span>{{ (row as unknown as ProductStockVO).productNo || "—" }}</span></span></ReButton>
               </template>
               <div class="stock-hover">
                 <div class="pay-toolbar">
@@ -419,16 +419,8 @@ onMounted(() => { void loadAlerts(); });
 .pay-card--stock > .pay-table { flex: 1 1 0; min-height: 0; }
 .stock-toolbar { width: 100%; display: flex; justify-content: flex-end; }
 .stock-toolbar__spacer { flex: 1 1 auto; }
-.stock-name { display: flex; flex-direction: column; }
-.stock-name--link {
-  align-items: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
+.stock-name__main { display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.stock-name--link { justify-content: flex-start; }
 .stock-name--link:hover b { color: var(--brand-500); }
 .stock-name b { font-size: 13px; }
 .stock-name span { font-size: 11px; color: var(--text-tertiary); }
