@@ -344,8 +344,8 @@ const props = withDefaults(
      * 隐藏分页菜单，表格滚到底部自动追加下一批（本地数据按 pageSize 逐步放出，
      * 远程 loader 按页取数追加）。
      *
-     * <p><b>vxe 引擎专属</b>：element 引擎没有等价的触底事件，传 "scroll" 时
-     * 回落为页码分页并在 dev 下提示。</p>
+     * <p>两引擎均支持：vxe 走触底事件，element 走 body-wrapper 原生滚动触底判定，
+     * 同口径汇入追加逻辑。</p>
      *
      * <p><b>前提</b>：表格要有内部纵向滚动（fill 模式 / layout-table 的 height /
      * maxHeight），页面滚动条触底不会触发；分页行保留「点击加载更多」兜底。</p>
@@ -536,8 +536,19 @@ const props = withDefaults(
      * <p>两套引擎共用同一套语义：单元格取值由 {@link summaryMethod} 给出；
      * 未传时按数值列求和（无法解析为数字的列留空）。刻意不走 element-plus 的
      * 默认实现，避免两引擎表现分叉。</p>
+     *
+     * <p>与 {@link groupBy} 同时开启时：vxe 表尾按组返回每组一行小计（多行 footer）；
+     * element 引擎 summary 只支持一行，此时表尾仍为全表总计（组小计不渲染并 dev 提示）。</p>
      */
     showSummary?: boolean;
+    /**
+     * 分组字段（prop）：与 showSummary 同时开启时表尾按该字段分组出小计行。
+     *
+     * <p>仅本地模式生效（远程分页只有当前页已加载行，分组小计无全量口径——
+     * 需要全量小计时由后端在 footer 数据里给出）。分组键取行该字段的 String 值。
+     * 未开 showSummary 时本项无效果（不单独渲染组标题行，避免伪造数据行）。</p>
+     */
+    groupBy?: string;
     /**
      * 表尾合计取值方法。返回数组按 {@code visibleColumns} 顺序逐列给值。
      *
@@ -825,6 +836,7 @@ const props = withDefaults(
     indexFixed: false,
     indexContinuous: true,
     showSummary: false,
+    groupBy: undefined,
     expandable: false,
     expandWidth: 48,
     virtualScroll: undefined,
@@ -1897,12 +1909,12 @@ const SELECTION_CHUNK_SIZE = 50;
  * 滚动分页是否生效。
  *
  * <p>三个条件都满足才生效：pagination 开着（它是「分页方式」的一种，不分页的表格
- * 本来就全量直出）、模式选了 scroll、vxe 引擎（element 没有触底事件，回落页码分页）。
- * useVxe 为 false 时 activePaginationMode 可能仍是 "scroll"，但本计算属性为 false，
- * 分页菜单照常渲染——这是刻意的优雅降级，不是状态不一致。</p>
+ * 本来就全量直出）、模式选了 scroll、表体可内部滚动（fill / height / maxHeight）。
+ * vxe 走 `@scroll-boundary` 事件；element 走 body-wrapper 原生 scroll 触底判定
+ * （见 {@link onElementBodyScroll}），两路同口径汇入 {@link loadMoreForScroll}。</p>
  */
 const isScrollPaging = computed<boolean>(
-  () => paginationCfg.value.enable === true && activePaginationMode.value === "scroll" && useVxe.value,
+  () => paginationCfg.value.enable === true && activePaginationMode.value === "scroll",
 );
 
 /** 滚动模式下已加载的行数（本地 = 已放出的行数；远程 = 首批 + 追加） */
@@ -1976,16 +1988,18 @@ watch(activePaginationMode, (val, old) => {
   }
 });
 
-/** element 引擎不支持滚动分页：开启只提示，不假装生效（与 virtualScroll 同一策略） */
-watch(
-  [() => paginationCfg.value.mode, useVxe],
-  ([mode, vxe]) => {
-    if (mode === "scroll" && !vxe && import.meta.env.DEV) {
-      console.warn("[ReTable] 滚动分页仅 vxe 引擎支持（columns 属性声明列），当前为 element 引擎，已回落为页码分页。");
-    }
-  },
-  { immediate: true },
-);
+/**
+ * element 触底判定：ElTable 的 body-wrapper 原生 scroll 事件上量「距底距离」≤ 阈值即追加。
+ * 与 vxe 的 `@scroll-boundary`（threshold 120）同口径，汇入同一 {@link loadMoreForScroll}，
+ * 由其内部的代际/加载中守卫防重（连滚到底只发一次）。
+ */
+function onElementBodyScroll(event: Event): void {
+  if (!isScrollPaging.value || useVxe.value) return;
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return;
+  const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+  if (gap <= SCROLL_BOUNDARY_THRESHOLD) void loadMoreForScroll();
+}
 
 /**
  * 让表格按当前容器宽度重新计算列宽。
@@ -5114,31 +5128,50 @@ function toggleActiveRowBySpace(): void {
 }
 
 /**
- * 数值格式化（列级 `format`）：千分位 / 小数位 / 单位后缀。
+ * 列格式化（列级 `format`）：数值（千分位/小数/后缀/百分比/负数括号）与日期（tokens）。
  *
- * <p>优先级低于 `formatter`（formatter 给了就用它）。非数值原样返回字符串口径，
- * 与旧 `String(value)` 一致不改变既有页面。</p>
+ * <p>优先级低于 `formatter`（formatter 给了就用它）。`date` 给定时优先走日期分支
+ * （输入 Date/时间戳/可解析字符串，失败原样输出）；否则数值分支：percent 先乘 100。
+ * 非数值原样返回字符串口径，与旧 `String(value)` 一致不改变既有页面。</p>
  */
-function applyNumberFormat(value: unknown, column: ReTableColumn): string {
+function applyColumnFormat(value: unknown, column: ReTableColumn): string {
   const f = column.format;
   if (!f) return value == null ? "-" : String(value);
-  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
-  if (!Number.isFinite(n)) return value == null ? "-" : String(value);
+  if (f.date) {
+    const d = value instanceof Date ? value : typeof value === "number" || typeof value === "string" ? new Date(value) : null;
+    if (!d || Number.isNaN(d.getTime())) return value == null ? "-" : String(value);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return f.date
+      .replace(/YYYY/g, String(d.getFullYear()))
+      .replace(/MM/g, pad(d.getMonth() + 1))
+      .replace(/DD/g, pad(d.getDate()))
+      .replace(/HH/g, pad(d.getHours()))
+      .replace(/mm/g, pad(d.getMinutes()))
+      .replace(/ss/g, pad(d.getSeconds()));
+  }
+  const raw = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(raw)) return value == null ? "-" : String(value);
+  const n = f.percent ? raw * 100 : raw;
   let s = typeof f.decimals === "number" && f.decimals >= 0
     ? n.toFixed(f.decimals)
     : String(n);
   if (f.thousand) {
     const [int, frac] = s.split(".");
-    const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-    s = frac !== undefined ? `${grouped}.${frac}` : grouped;
+    const neg = int.startsWith("-") ? "-" : "";
+    const digits = neg ? int.slice(1) : int;
+    const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    s = frac !== undefined ? `${neg}${grouped}.${frac}` : `${neg}${grouped}`;
   }
-  return f.suffix ? `${s}${f.suffix}` : s;
+  const suffix = f.suffix ?? (f.percent ? "%" : "");
+  const body = `${s}${suffix}`;
+  return f.negativeParens && s.startsWith("-") ? `(${body.slice(1)})` : body;
 }
 
-/** 列对齐：显式 align 优先；给了数值 format 且未写 align 时默认右对齐 */
+/** 列对齐：显式 align 优先；数值 format 默认右对齐，日期 format 默认居中 */
 function colAlign(column: ReTableColumn): "left" | "center" | "right" | undefined {
   if (column.align) return column.align;
-  return column.format ? "right" : undefined;
+  if (!column.format) return undefined;
+  return column.format.date ? "center" : "right";
 }
 
 function formatCell(row: Record<string, unknown>, column: ReTableColumn): string {
@@ -5146,7 +5179,7 @@ function formatCell(row: Record<string, unknown>, column: ReTableColumn): string
   if (column.formatter) {
     return column.formatter(row, column, value);
   }
-  return applyNumberFormat(value, column);
+  return applyColumnFormat(value, column);
 }
 
 /**
@@ -5163,7 +5196,7 @@ function displayCellText(row: Record<string, unknown>, column: ReTableColumn): s
   if (column.formatter) {
     return column.formatter(row, column, value);
   }
-  return applyNumberFormat(value, column);
+  return applyColumnFormat(value, column);
 }
 
 function onSizeChange(s: number): void {
@@ -5347,7 +5380,7 @@ function exportCsv(opts?: ReTableExportOptions): boolean {
   for (const row of rows) {
     lines.push(visibleColumns.value.map((col) => {
       const raw = row[col.prop];
-      const text = col.formatter ? col.formatter(row, col, raw) : (raw === null || raw === undefined ? "" : String(raw));
+      const text = col.formatter ? col.formatter(row, col, raw) : applyColumnFormat(raw, col);
       return csvField(text);
     }).join(","));
   }
@@ -6465,6 +6498,9 @@ function elementSummaryMethod(params: {
   columns: Array<{ property?: string }>;
   data: Array<Record<string, unknown>>;
 }): Array<string> {
+  if (props.groupBy && import.meta.env.DEV) {
+    console.warn("[ReTable] 分组小计（groupBy）仅 vxe 多行表尾生效，element 引擎表尾只显示全表总计一行。");
+  }
   const values = summaryValues(params.data);
   return params.columns.map((col) => {
     const prop = col.property;
@@ -6482,17 +6518,49 @@ function elementSummaryMethod(params: {
 }
 
 /**
- * vxe 的 footer-method：返回二维数组（一行表尾），同样跳过非数据列。
+ * 分组小计行（groupBy + 本地模式）：按分组字段把当前页行分组，
+ * 每组一行小计（分组键写在分组列、数值列求和），组序按首次出现保序。
+ *
+ * <p>仅本地模式：远程分页只有当前页，分组小计按当前页口径误导，故 remote 时返回 null
+ * 回落全表总计一行。element 引擎 summary 只支持一行（见 elementSummaryMethod），
+ * 分组小计只在 vxe 多行 footer 生效。</p>
+ */
+const groupSubtotalRows = computed<Array<Array<string | number>> | null>(() => {
+  const key = props.groupBy;
+  if (!key || isRemote.value) return null;
+  const data = applyColumnFilters(dataList.value ?? []);
+  if (!data.length) return null;
+  const groups = new Map<string, Array<Record<string, unknown>>>();
+  for (const row of data) {
+    const gk = String(row[key] ?? "");
+    const arr = groups.get(gk) ?? [];
+    arr.push(row);
+    groups.set(gk, arr);
+  }
+  if (groups.size <= 1) return null;
+  return [...groups.entries()].map(([gk, rows]) => {
+    const values = defaultSummaryValues(rows);
+    return visibleColumns.value.map((col) => {
+      if (col.prop === key) return gk;
+      const idx = visibleColumns.value.indexOf(col);
+      return values[idx] ?? "";
+    });
+  });
+});
+
+/**
+ * vxe 的 footer-method：返回二维数组。未分组时仅总计一行；分组小计生效时每组一行
+ * （列仍按 visibleColumns 顺序映射，非数据列留空）。
  *
  * @param params vxe 传入的 { columns, data }
- * @returns 仅含一行的表尾二维数组
+ * @returns 表尾二维数组（行数 = 分组数或 1）
  */
 function vxeFooterMethod(params: {
   columns: Array<{ field?: string }>;
   data: Array<Record<string, unknown>>;
 }): Array<Array<string | number>> {
-  const values = summaryValues(params.data);
-  const row = params.columns.map((col) => {
+  const groups = groupSubtotalRows.value;
+  const mapRow = (values: Array<string | number>) => params.columns.map((col) => {
     const field = col.field;
     if (!field) {
       return "";
@@ -6500,7 +6568,8 @@ function vxeFooterMethod(params: {
     const idx = visibleColumns.value.findIndex((c) => c.prop === field);
     return idx >= 0 ? values[idx] ?? "" : "";
   });
-  return [row];
+  if (groups) return groups.map(mapRow);
+  return [mapRow(summaryValues(params.data))];
 }
 
 /**
@@ -7767,6 +7836,7 @@ const iconSelect = Select;
       ref="elTableRef"
       v-bind="$attrs"
       v-loading="loading || dataLoading"
+      @scroll.capture="onElementBodyScroll"
       :data="pagedRows"
       :highlight-current-row="localSettings.highlightCurrentRow ?? false"
       :stripe="localSettings.stripe ?? false"

@@ -82,7 +82,7 @@
 ## 5. 任务：进行中
 
 - 服务管理页登录态逐控件验收（2026-12-15 开始）：共享 8848 未登录守卫 5/5 已验（`temp/rps-ui-accept`）；登录后节点详情指标区/解析回显与表单 6 项字段的逐项真点、截图与回读待后端代理窗口恢复后补。
-- 服务管理预检/批量/模板导入导出浏览器与真链路复验（2026-12-15 开始；代码与编译/门户测试/类型检查已过，见 §4；2026-12-15 两轮续查均未私自起进程：共享 8848 已恢复（127.0.0.1:8848 返回 200，属主为 monitor vite）、9222 Obscura 在跑，但 8082 四端点 `/ms/server/host`、`/ms/monitor/server/summary`、`/ms/monitor/server/protocols`、`/ms/monitor/server/templates` 仍为 000（2.3~2.4s）且无 8082 监听；8848 转译只读核验：`serviceManage.ts`/`useServiceNodes.ts`/`ScServiceManage.vue`/`ScServerFormDrawer.vue` 均 200 且批量/模板/导入标记在转译产物内，Obscura fetch vite dev 页 30s deadline 超时属已知工具坑不判页面坏；待 8082 恢复后串行验预检冲突/探活、批量部分成功、模板套用不落库、导出掩码下载、导入停止态与同名策略，并截图回读回写 §4）
+- 服务管理预检/批量/模板导入导出浏览器与真链路复验（2026-12-15 开始；代码与编译/门户测试/类型检查已过，见 §4；2026-12-15 四轮续查均未私自起进程：8082 四端点 `/ms/server/host`、`/ms/monitor/server/summary`、`/ms/monitor/server/protocols`、`/ms/monitor/server/templates` 始终为 000（2.1~2.6s）且 TcpTestSucceeded=False、无 8082 监听；8848 属主多次轮换——51632/40852 monitor dev 时根路径 200 且四模块转译 200、批量/模板/导入标记在转译产物内，后续 27272 变为他人 `vite preview --outDir PREVIEW_HOST_8848_ACCEPT` 且根路径/`/src/main.ts` 均 404，9222 仅 Obscura 空白页；Obscura fetch vite dev 页 30s deadline 超时属已知工具坑不判页面坏；前后端契约静态审计已过（路径 `/precheck`、`/batch/start|stop|delete`、`/templates`、`/export`、`/import` 及 `ids`/`nodes`/`onConflict`/`version` 字段、批量部分失败走 error 信封承载汇总与前端解包还原一致）；待 8082 恢复且 8848 回到 monitor dev 后串行验预检冲突/探活、批量部分成功、模板套用不落库、导出掩码下载、导入停止态与同名策略，并截图回读回写 §4）
 - 服务管理增强补齐浏览器复验（2026-12-15 开始；范围：UNKNOWN 分桶筛选、字段级校验聚焦、敏感掩码、行忙碌态、页签脏标记/关闭确认/持久化恢复、操作日志关键字与结果筛选的登录态真点与回读截图；当前阻塞：8082 仍不可达（8848 已恢复 200，但业务端点 `/ms/server/host` 等仍为 000），未私自起进程；待 8082 恢复后串行复验并回写 §4）
 - 服务工作台 UI/功能增强（2026-12-15 开始；范围：左栏运行指标摘要、详情性能下钻展开/收起、720px 与键盘可达终验；待定向类型检查与浏览器验收）
 - 监控 8848 UI/功能增强（2026-12-15 开始；范围：主机资产错误条人话化与未选主机占位指标收口；待定向类型检查与浏览器验收）
@@ -100,6 +100,6 @@
 
 - 关键类/入口：`src/views/ScServiceManage.vue`（服务节点工作台）、`src/views/ScatterGroupPanel.vue`（组网态势面板）、`src/views/DiscoveryView.vue`（`?view=scatter` 直达组网）、`src/components/ScServerFormDrawer.vue`（新建/编辑抽屉，协议字段来自 `/protocols` 的 `params` 与前端字段表）、`src/api/serviceManage.ts`（`listProtocols` 等端点封装）。
 - 当前有效口径：前端只展示与交互，不实现后端业务规则；节点启停删改只走 `useServiceNodes` 门面；组网成员排序由后端 `sort/order` 决定，前端不再本地重排。
-- 易踩坑：`localhost:8848` 走 IPv6 会落空，必须用 `127.0.0.1:8848`；Vite dev 冷编译时长尾，探针需等挂载而非固定 sleep；探针裸调管理 API 无登录态会回 CSRF 403；组网面板直达必须等异步 chunk 挂载，hash 赋值后先轮询 `.scatter-panel`。2026-12-15 环境复查：8848 已恢复（monitor vite 200）、9222 为 Obscura serve，8082 三端点仍 000 未起，不要把「8848 可达」误判为业务链路可达。
+- 易踩坑：`localhost:8848` 走 IPv6 会落空，必须用 `127.0.0.1:8848`；Vite dev 冷编译时长尾，探针需等挂载而非固定 sleep；探针裸调管理 API 无登录态会回 CSRF 403；组网面板直达必须等异步 chunk 挂载，hash 赋值后先轮询 `.scatter-panel`。2026-12-15 环境复查：8082 始终 000 未起；8848 属主多次轮换且出现过他人 `vite preview` 占口（根路径 404），验收前必须先以 netstat + 命令行确认属主 PID 为 monitor dev，不能只看端口在听就开跑。
 - 服务管理后端规则落点：纯判定在 `spring-api-support-common-server-starter` 的 `ServerNodeRules`（预检纯校验、协议目录、模板、批量去重、端口探活），`ServerManageServiceImpl` 只保留查库/查注册表的实例编排；JUnit 只测 `ServerNodeRules` 与值对象，不构造服务实例，也不在 impl 里留空 mapper 降级。
 - 最近一次大任务结论：服务管理页结构已定版为左清单筛选 + 右 ReTags 工作区，详情/插件/日志同源取数（见 `ScServiceManage.vue` 头注释）；组网面板增强已落地（主次指标、失败保留、告警定位、健康展开、时间线筛选、服务池展开、跳页与导出），定向类型检查通过；主机 SSH 五种登录方式已于 2026-12-15 生产级浏览器补验 16/16 + 写路径 10/10 + 清理 10/10（证据：`D:\ch\验收报告\07-平台能力\主机资产SSH认证\主机资产SSH认证.md`）。

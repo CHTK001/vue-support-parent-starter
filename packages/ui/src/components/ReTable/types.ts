@@ -42,11 +42,13 @@ export interface ReTableColumn {
   /**
    * 数值格式化（formatter 之外的轻量口径）：千分位 / 小数位 / 单位后缀。
    *
-   * <p>仅对数值生效：非数值原样输出。`decimals` 缺省按原值精度（不强制补零）；
-   * `thousand` 默认 false；`suffix` 直接拼接（如 `%`、`万`）。列给了 `format`
-   * 且未显式写 `align` 时，数字默认右对齐（数值列通例）。</p>
+   * <p>numeric 顺序：percent 先乘 100 再套 decimals/thousand/suffix（suffix 缺省补 `%`）。
+   * date 给定时按 tokens 格式化（YYYY MM DD HH mm ss），与数值项互斥优先，
+   * 输入可为 Date / 时间戳 / 可解析日期字符串；解析失败原样输出。非数值原样输出。
+   * `decimals` 缺省按原值精度（不强制补零）；`thousand` 默认 false；
+   * 负数括号 `negativeParens: true` 把负号包成 `(123)`（财务报表口径）。</p>
    */
-  format?: { decimals?: number; thousand?: boolean; suffix?: string };
+  format?: { decimals?: number; thousand?: boolean; suffix?: string; percent?: boolean; negativeParens?: boolean; date?: string };
   /**
    * 列头过滤（枚举多选）：表头渲染漏斗按钮，点开选值过滤本列。
    *

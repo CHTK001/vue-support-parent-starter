@@ -250,14 +250,14 @@ export class MapObject {
 
     switch (tile) {
       case MapTile.SATELLITE:
-        url = "http://mt{s}.google.cn/vt/lyrs=s&x={x}&y={y}&z={z}";
+        url = "https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}";
         break;
       case MapTile.TERRAIN:
-        url = "http://mt{s}.google.cn/vt/lyrs=p&x={x}&y={y}&z={z}";
+        url = "https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}";
         break;
       case MapTile.NORMAL:
       default:
-        url = "http://mt{s}.google.cn/vt/lyrs=m&x={x}&y={y}&z={z}";
+        url = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}";
         break;
     }
 

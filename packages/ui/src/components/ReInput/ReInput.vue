@@ -167,8 +167,6 @@ const props = withDefaults(
     size: undefined as undefined | "large" | "default" | "small",
     prefixIcon: "",
     suffixIcon: "",
-    prefixIconComponent: undefined as undefined | Component,
-    suffixIconComponent: undefined as undefined | Component,
     prefixIconLabel: "前缀图标",
     suffixIconLabel: "后缀图标",
     status: undefined as undefined | "success" | "warning" | "error",

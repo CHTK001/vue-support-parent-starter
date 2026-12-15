@@ -423,13 +423,39 @@ export const precheckServerNode = (d: ServerNodeRequest, excludeId?: number | nu
     .data(d)
     .then(r => unwrapResult<ServerNodePrecheck>(r));
 
-/** 批量结果解包：部分失败时后端以 error 信封承载汇总，unwrapResult 会抛错并把汇总挂在 error.data 上；前端在此还原成结果对象，避免整批被误判失败 */
-function unwrapBatchResult<T>(promise: Promise<unknown>): Promise<T> {
+/** 汇总形状校验：必须是带数值计数的对象，避免把任意 error.data 误当批量汇总 */
+function isBatchSummary(data: unknown): data is ServerNodeBatchResult | ServerNodeImportResult {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Record<string, unknown>;
+  return typeof d.requested === 'number'
+    && typeof d.succeeded === 'number'
+    && Array.isArray(d.items)
+    && d.items.every((it: unknown) => it && typeof it === 'object');
+}
+
+function isImportSummary(data: unknown): data is ServerNodeImportResult {
+  if (!data || typeof data !== 'object') return false;
+  const d = data as Record<string, unknown>;
+  return typeof d.requested === 'number'
+    && typeof d.created === 'number'
+    && typeof d.failed === 'number'
+    && Array.isArray(d.items)
+    && d.items.every((it: unknown) => it && typeof it === 'object' && typeof (it as { outcome?: unknown }).outcome === 'string');
+}
+
+/**
+ * 批量/导入结果解包：部分失败时后端以 error 信封承载汇总，unwrapResult 会抛错并把汇总挂在 error.data 上；
+ * 仅当汇总形状完整时才还原为结果对象。网络错误/无 data 的系统错误继续抛出，避免把「请求根本没发到」误报成部分成功。
+ */
+function unwrapBatchResult<T extends ServerNodeBatchResult | ServerNodeImportResult>(
+  promise: Promise<unknown>,
+  isSummary: (data: unknown) => data is T,
+): Promise<T> {
   return promise.then(
     r => unwrapResult<T>(r),
     (e: unknown) => {
       const data = (e as { data?: unknown } | null)?.data;
-      if (data && typeof data === 'object') return data as T;
+      if (isSummary(data)) return data;
       throw e;
     },
   );
@@ -439,6 +465,7 @@ function unwrapBatchResult<T>(promise: Promise<unknown>): Promise<T> {
 function batchServerNodes(action: 'start' | 'stop' | 'delete', ids: number[]) {
   return unwrapBatchResult<ServerNodeBatchResult>(
     http().post(`${B}/batch/${action}`).data({ ids }).then(r => r),
+    isBatchSummary,
   );
 }
 
@@ -463,6 +490,7 @@ export const exportServerNodes = (ids: number[]) =>
 export const importServerNodes = (d: ServerNodeImportRequest) =>
   unwrapBatchResult<ServerNodeImportResult>(
     http().post(`${B}/import`).data(d).then(r => r),
+    isImportSummary,
   );
 
 export const deleteServerNode = (id: number) =>

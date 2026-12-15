@@ -832,10 +832,11 @@ function closeTab(tab: ReLayoutTab): void {
 
 .re-layout__panel-title {
   /* 标题与数据同一行：不收缩、不换行，截断靠 ellipsis；
-     起点距面板左缘 28（行留白 8 + TITLE 20），箭头绝对定位不占位 */
-  flex: 0 1 auto;
+     起点与首行图标列对齐（行留白 8 + 箭头 13 + 间隔 5 + 图标 12 + 间隔 6 ≈ 44，量自数据行文字 x），
+     箭头绝对定位不占位，标题内边距承担列位 */
+  flex: 1 1 auto;
   min-width: 0;
-  padding-left: 20px;
+  padding-left: 31px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
