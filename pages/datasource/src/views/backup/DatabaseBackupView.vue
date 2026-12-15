@@ -573,6 +573,21 @@ const historyStatsRateText = computed(() =>
 const historyStatsWarn = computed(
   () => historyStats.value != null && historyStats.value.total >= 3 && (historyStats.value.successRate ?? 1) < 0.8,
 );
+/** 近 7 日成功率文案：无样本显示占位，不冒充 0% */
+const historyWeekRateText = computed(() =>
+  historyStats.value?.weekSuccessRate == null ? "暂无数据" : `${Math.round(historyStats.value.weekSuccessRate * 100)}%`,
+);
+/** 平均耗时文案：无样本显示占位，不渲染成 0ms */
+const historyAvgDurationText = computed(() =>
+  historyStats.value?.avgDurationMs == null ? "暂无数据" : durationText(Math.round(historyStats.value.avgDurationMs)),
+);
+/** 统计带下钻：点失败数/Top 库名直接灌进历史筛选（状态+关键字），回到第 1 页服务端重查 */
+function drillFailure(dbName?: string): void {
+  filterStatus.value = "failure";
+  if (dbName) historyKeyword.value = dbName;
+  historyPageNum.value = 1;
+  void loadHistory();
+}
 /**
  * 历史行（服务端已按状态/范围/排序过滤并分页；前端不再二次过滤，
  * 否则翻到第 2 页后「仅失败」会把已加载页外的失败行全藏掉）。
@@ -709,8 +724,8 @@ async function batchDelete(): Promise<void> {
   }
 }
 
-/** 导出当前筛选结果为 CSV（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
-function exportHistoryCsv(): void {  const rows = filteredHistory.value;
+/** 把若干历史行写成 CSV 下载（带 BOM，Excel 打开不乱码；只含已加载的真实数据） */
+function downloadHistoryCsv(rows: BackupHistoryRow[], label: string): void {
   if (!rows.length) {
     message.warning("当前筛选结果为空，无可导出数据");
     return;
@@ -746,7 +761,41 @@ function exportHistoryCsv(): void {  const rows = filteredHistory.value;
   a.download = `backup-history-${Date.now()}.csv`;
   a.click();
   URL.revokeObjectURL(url);
-  message.success(`已导出 ${rows.length} 条备份记录`);
+  message.success(`已导出 ${label} ${rows.length} 条备份记录`);
+}
+
+/** 导出当前页筛选结果（默认口径：已加载的真实数据，与分页器总数对应） */
+function exportHistoryCsv(): void {
+  downloadHistoryCsv(filteredHistory.value, "当前页");
+}
+
+/** 导出当前筛选的全部记录（服务端分页拉全，与后端总数一致；封顶 500 条防误拉整库） */
+async function exportAllHistoryCsv(): Promise<void> {
+  const target = selectedTarget.value;
+  const datasourceId = target?.datasourceId ?? null;
+  const dbName = config.value.dbName || target?.dbName;
+  const keyword = historyAppliedKeyword.value.trim();
+  try {
+    const page = await fetchBackupHistoryPage({
+      pageSize: 500,
+      pageNum: 1,
+      datasourceId,
+      dbName: dbName || undefined,
+      keyword: keyword || undefined,
+      status: filterStatus.value,
+      scope: filterScope.value === "all" ? undefined : filterScope.value,
+      includeData: filterIncludeData.value === "all" ? undefined : filterIncludeData.value === "data",
+      order: filterOrder.value,
+    });
+    downloadHistoryCsv(page?.records ?? [], "当前筛选全部");
+  } catch (e) {
+    message.error(`导出全部失败: ${errText(e)}`);
+  }
+}
+
+/** 导出已勾选行（批量勾选优先于筛选口径，只导勾选的真实行） */
+function exportSelectedHistoryCsv(): void {
+  downloadHistoryCsv(selectedHistoryRows.value, "已勾选");
 }
 
 /** 关键字检索（服务端）：重置到第一页再查 */

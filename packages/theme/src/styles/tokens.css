@@ -106,6 +106,9 @@
   --ws-file-properties: #8a8f99;
   --ws-file-plain: #6b707a;
   --ws-file-package: #7246b5;
+  --ws-file-npm: #c03a3a;
+  --ws-file-docker: #1d63b8;
+  --ws-file-git: #c4442e;
   --ws-syntax-function: #0a59ca;
   --ws-syntax-builtin: #156686;
   --ws-syntax-keyword: #a43e3a;
@@ -477,6 +480,9 @@ html.dark {
   --ws-file-properties: #80858f;
   --ws-file-plain: #9aa0aa;
   --ws-file-package: #b38be6;
+  --ws-file-npm: #e57373;
+  --ws-file-docker: #5aa9e6;
+  --ws-file-git: #f0806a;
   --ws-syntax-function: #6fb7f0;
   --ws-syntax-builtin: #6ddad6;
   --ws-syntax-keyword: #d7915c;

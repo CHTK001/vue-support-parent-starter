@@ -39,7 +39,7 @@
 
 ## 5. 任务：进行中
 
-- 暂无
+- 支付宝渠道补退款通知地址字段（2026-12-15 开始）：`ALIPAY_ADVANCED_FIELDS` 补 `refundNotifyUrl`，与后端 `extConfig.refundNotifyUrl` 优先口径对齐；完成后以定向类型检查 + 浏览器渠道编辑回读证据回写 §4/§6/§7，并还原渠道原配置
 
 ## 6. 任务：未完成
 

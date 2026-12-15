@@ -1020,6 +1020,12 @@ const H5_ADVANCED_FIELDS: AdvancedField[] = [
 ];
 const ALIPAY_ADVANCED_FIELDS: AdvancedField[] = [
   {
+    key: "refundNotifyUrl",
+    label: "退款通知地址",
+    placeholder: "留空使用退款链路默认地址",
+    tip: "优先使用此地址；留空时使用退款请求解析后的通知地址，再回退到渠道通知地址。",
+  },
+  {
     key: "serverUrl",
     label: "支付宝网关",
     placeholder: "留空使用默认网关",

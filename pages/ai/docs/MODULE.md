@@ -1,4 +1,4 @@
-模块：@pages/ai｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/ai｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/ai｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/ai｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -39,6 +39,7 @@
 - ~~会话输入 `#` 提示词片段选择~~（2026-12-15，证据：`ChatInput.vue` 扩展 `CommandTrigger='prompt'`，片段源=本地收藏夹 `ai-guada:generate-prompt-favs` + 会话历史去重用户消息，选中插入可编辑纯文本；验收 `hash-picker-opens/filter/insert-fragment/clear-after-insert` PASS，截图 `20-hash-picker`~`22-hash-inserted`）
 - ~~会话输入后续任务/草稿续写幽灵文本~~（2026-12-15，证据：`suggestSessionInput(sessionId, model, draft)`，空草稿整句预测、非空尾随续写，Tab/Right 采纳、Esc dismiss；Obscura 聚焦终验 `probe-ghost.mjs` 13/13：`ghost-visible/ghost-tab-accept` PASS，截图 `23-ghost-tail`/`24-ghost-accepted`；后端 `[InputSuggest]` 日志 raw 与 cleaned 一致非空）
 - ~~会话输入发送/排队/停止单按钮状态~~（2026-12-15，证据：单状态按钮 `data-mode=send|enqueue|stop`，流式+有草稿/附件=排队图标、流式+空草稿=停止图标；验收 `button-send-mode/button-stop-when-streaming-empty/button-enqueue-when-streaming-with-draft` PASS，截图 `25-button-send`/`26-button-stop`/`27-button-enqueue`）
+- ~~新增 FortyTwo Network 与 EXAONE 供应商注册（模板/品牌解析/分类/图标）~~（2026-12-15，证据：`PROVIDER_ICONS`、`DOMAIN_BRANDS`、`NAME_BRANDS` 与 `PROVIDER_TEMPLATES` 落点齐全；`fortytwo.svg` 已入 `apps/vue-support-ai-starter/public/images/providers/`；8787 回读 `platform=fortytwo/exaone`、模型 4/1 均 enabled，连通测试 success；定向 vue-tsc EXIT=0）
 
 ## 5. 任务：进行中
 

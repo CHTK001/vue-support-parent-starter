@@ -193,20 +193,110 @@ const rootEl = ref<HTMLElement | null>(null);
 /* ---------- 图标与配色 ---------- */
 
 const icons: Record<string, string> = {
-  java: "Coin",
+  java: "Coffee",
   xml: "Files",
   md: "Document",
   json: "DataAnalysis",
   yml: "Setting",
+  toml: "Setting",
   properties: "Tickets",
   package: "CollectionTag",
+  npm: "CollectionTag",
+  rust: "Tools",
+  go: "Connection",
+  python: "Document",
+  code: "Document",
+  js: "Document",
+  ts: "Document",
+  react: "Document",
+  kotlin: "Document",
+  swift: "Document",
+  c: "Document",
+  cpp: "Document",
+  csharp: "Document",
+  ruby: "Document",
+  dart: "Document",
+  shell: "Monitor",
+  docker: "ShoppingCartFull",
+  git: "Share",
+  lock: "Lock",
+  license: "Medal",
+  info: "InfoFilled",
+  key: "Key",
+  table: "Grid",
+  database: "Coin",
+  image: "Picture",
+  audio: "Headset",
+  video: "VideoCamera",
+  font: "Document",
+  archive: "Box",
+  binary: "Document",
+  data: "Tickets",
+  text: "Document",
+  tex: "Document",
   file: "Document",
 };
 
-/** 按文件名认 pom/package.json 等清单文件（Winc file_kind：pom.xml 为紫色 Package 记号） */
+/** 按文件名认类型（Winc file_kind 口径：先整名，再扩展名） */
 function kindOf(node: ReLayoutTreeNode): string {
   const name = node.label.toLowerCase();
-  if (name === "pom.xml" || name === "package.json" || name === "cargo.toml" || name === "go.mod") return "package";
+  const stem = name.split(".")[0] ?? name;
+  if (name === "dockerfile" || name.startsWith("dockerfile.") || name.endsWith(".dockerfile") || name === ".dockerignore") return "docker";
+  if ((stem === "docker-compose" || stem === "compose") && (name.endsWith(".yml") || name.endsWith(".yaml"))) return "docker";
+  if (name.startsWith(".git") || name === ".mailmap") return "git";
+  if (name.endsWith(".lock") || name.endsWith(".lockb") || name.endsWith(".sum") || name === "cargo.lock") return "lock";
+  if (name === "package.json") return "npm";
+  if (name === "cargo.toml") return "rust";
+  if (name === "go.mod" || name === "go.work") return "go";
+  if (name === "pyproject.toml" || name === "setup.py" || name === "setup.cfg" || name === "pipfile") return "python";
+  if (name === "composer.json") return "package";
+  if (name === "pom.xml" || name === "build.gradle" || name === "build.gradle.kts" || name === "settings.gradle" || name === "settings.gradle.kts") return "package";
+  if (name === "makefile" || name === "justfile" || name === "cmakelists.txt" || name === "gradlew" || name === "mvnw") return "shell";
+  if (name.startsWith(".env.")) return "key";
+  if (stem.startsWith("license") || stem.startsWith("licence") || stem === "copying") return "license";
+  if (stem.startsWith("readme")) return "info";
+
+  const ext = name.startsWith(".") && !name.slice(1).includes(".") ? name.slice(1) : (name.rsplit?.(".")[1] ?? name.split(".").pop() ?? name);
+  const byExt: Record<string, string> = {
+    java: "java", xml: "xml", xsd: "xml", xsl: "xml", xslt: "xml", plist: "xml", props: "xml", targets: "xml", xib: "xml", storyboard: "xml", wsdl: "xml", xaml: "xml", axaml: "xml", rss: "xml", atom: "xml", kml: "xml", gpx: "xml",
+    md: "md", markdown: "md", mdx: "md", qmd: "md",
+    json: "json", jsonc: "json", json5: "json", jsonl: "json", ndjson: "json", geojson: "json", topojson: "json", jsonld: "json", har: "json", webmanifest: "json",
+    yaml: "yml", yml: "yml",
+    toml: "toml", ini: "properties", cfg: "properties", conf: "properties", config: "properties", properties: "properties", editorconfig: "properties",
+    html: "code", htm: "code", xhtml: "code", vue: "code", svelte: "code", astro: "code", wxml: "code",
+    css: "code", scss: "code", less: "code", sass: "code", styl: "code",
+    js: "js", mjs: "js", cjs: "js", jsx: "react",
+    ts: "ts", mts: "ts", cts: "ts", tsx: "react",
+    py: "python", pyi: "python", pyw: "python", pyx: "python", ipynb: "python",
+    rs: "rust", go: "go",
+    kt: "kotlin", kts: "kotlin",
+    scala: "code", sc: "code", groovy: "code", gradle: "code",
+    swift: "swift", c: "c", h: "c", cpp: "cpp", cc: "cpp", hpp: "cpp", cxx: "cpp", hh: "cpp", hxx: "cpp",
+    cs: "csharp", csx: "csharp",
+    rb: "ruby", erb: "ruby", rake: "ruby", gemspec: "ruby",
+    php: "code", lua: "code", luau: "code", dart: "dart", r: "code", jl: "code",
+    sh: "shell", bash: "shell", zsh: "shell", fish: "shell", ksh: "shell", csh: "shell", mk: "shell", mak: "shell", cmake: "shell", just: "shell", nu: "shell",
+    ps1: "shell", psm1: "shell", psd1: "shell", bat: "shell", cmd: "shell",
+    sql: "database", psql: "database", mysql: "database", pgsql: "database",
+    csv: "table", tsv: "table", psv: "table", xls: "table", xlsx: "table", numbers: "table", ods: "table",
+    sqlite: "database", sqlite3: "database", db: "database", mdb: "database", duckdb: "database",
+    png: "image", apng: "image", jpg: "image", jpeg: "image", jpe: "image", jfif: "image", gif: "image", webp: "image", bmp: "image", dib: "image", ico: "image", cur: "image", icns: "image", heic: "image", heif: "image", avif: "image", tif: "image", tiff: "image", psd: "image", raw: "image", cr2: "image", nef: "image", dng: "image", tga: "image", exr: "image", hdr: "image", jxl: "image", qoi: "image",
+    svg: "image", svgz: "image", ai: "image", eps: "image", sketch: "image", fig: "image", xcf: "image", drawio: "image", excalidraw: "image",
+    mp3: "audio", wav: "audio", flac: "audio", aac: "audio", m4a: "audio", ogg: "audio", oga: "audio", opus: "audio", aiff: "audio", aif: "audio", mid: "audio", midi: "audio", wma: "audio", caf: "audio",
+    mp4: "video", m4v: "video", mov: "video", mkv: "video", webm: "video", avi: "video", wmv: "video", flv: "video", mpg: "video", mpeg: "video", "3gp": "video", ogv: "video",
+    ttf: "font", otf: "font", woff: "font", woff2: "font", ttc: "font", eot: "font", pfb: "font",
+    zip: "archive", tar: "archive", gz: "archive", tgz: "archive", bz2: "archive", tbz2: "archive", xz: "archive", txz: "archive", zst: "archive", lz4: "archive", "7z": "archive", rar: "archive", br: "archive", lz: "archive", lzma: "archive", zstd: "archive", tzst: "archive", tbz: "archive", z: "archive",
+    exe: "binary", dll: "binary", so: "binary", dylib: "binary", a: "binary", lib: "binary", o: "binary", obj: "binary", bin: "binary", class: "binary", pyc: "binary", pyo: "binary", pyd: "binary", wasm: "binary", elf: "binary", pdb: "binary", node: "binary",
+    lock: "lock", lockb: "lock",
+    pem: "lock", crt: "lock", cer: "lock", der: "lock", p12: "lock", pfx: "lock", pub: "lock", asc: "lock", gpg: "lock", sig: "lock", keystore: "lock", jks: "lock", csr: "lock", key: "lock",
+    txt: "text", text: "text", log: "text", out: "text", rtf: "text", nfo: "text",
+    pdf: "text", doc: "text", docx: "text", pages: "text", odt: "text", epub: "text", ppt: "text", pptx: "text", odp: "text", diff: "text", patch: "text",
+    tex: "tex", ltx: "tex", sty: "tex", cls: "tex", dtx: "tex",
+    ftl: "data", po: "data", pot: "data", mo: "data", strings: "data", stringsdict: "data", xcstrings: "data", arb: "data", resx: "data", xlf: "data", xliff: "data",
+    env: "key",
+  };
+  if (byExt[ext]) return byExt[ext];
+  if (ext.endsWith("ignore")) return "data";
   return node.kind ?? "file";
 }
 
@@ -432,8 +522,58 @@ function iconOf(node: ReLayoutTreeNode, open: boolean): string {
   color: var(--ws-file-properties, var(--text-tertiary));
 }
 
-.re-layout-tree__icon.is-package {
-  color: var(--ws-file-package, var(--brand-500));
+.re-layout-tree__icon.is-package,
+.re-layout-tree__icon.is-npm,
+.re-layout-tree__icon.is-rust,
+.re-layout-tree__icon.is-go,
+.re-layout-tree__icon.is-python,
+.re-layout-tree__icon.is-code,
+.re-layout-tree__icon.is-js,
+.re-layout-tree__icon.is-ts,
+.re-layout-tree__icon.is-react,
+.re-layout-tree__icon.is-kotlin,
+.re-layout-tree__icon.is-swift,
+.re-layout-tree__icon.is-c,
+.re-layout-tree__icon.is-cpp,
+.re-layout-tree__icon.is-csharp,
+.re-layout-tree__icon.is-ruby,
+.re-layout-tree__icon.is-dart,
+.re-layout-tree__icon.is-shell,
+.re-layout-tree__icon.is-docker,
+.re-layout-tree__icon.is-git,
+.re-layout-tree__icon.is-lock,
+.re-layout-tree__icon.is-license,
+.re-layout-tree__icon.is-info,
+.re-layout-tree__icon.is-key,
+.re-layout-tree__icon.is-table,
+.re-layout-tree__icon.is-database,
+.re-layout-tree__icon.is-image,
+.re-layout-tree__icon.is-audio,
+.re-layout-tree__icon.is-video,
+.re-layout-tree__icon.is-font,
+.re-layout-tree__icon.is-archive,
+.re-layout-tree__icon.is-binary,
+.re-layout-tree__icon.is-data,
+.re-layout-tree__icon.is-text,
+.re-layout-tree__icon.is-tex,
+.re-layout-tree__icon.is-toml {
+  color: var(--ws-file-plain, var(--text-secondary));
+}
+
+.re-layout-tree__icon.is-npm {
+  color: var(--ws-file-npm, var(--ws-file-package, var(--brand-500)));
+}
+
+.re-layout-tree__icon.is-docker {
+  color: var(--ws-file-docker, var(--status-info, var(--brand-500)));
+}
+
+.re-layout-tree__icon.is-git {
+  color: var(--ws-file-git, var(--status-error));
+}
+
+.re-layout-tree__icon.is-type-json {
+  color: var(--ws-file-json, var(--status-warning));
 }
 
 .re-layout-tree__label.is-folder-label {

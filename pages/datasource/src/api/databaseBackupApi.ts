@@ -340,6 +340,14 @@ export interface BackupHistoryStats {
   totalBytes: number;
   lastFailureAt?: string | null;
   lastFailureMsg?: string | null;
+  /** 近 7 日总条数 / 成功条数 / 成功率（下钻口径，与总数同范围） */
+  weekTotal?: number;
+  weekSuccess?: number;
+  weekSuccessRate?: number | null;
+  /** 失败最多的前 3 个库（按失败数倒序；点选后灌进历史筛选） */
+  failureTop?: Array<{ dbName: string; failure: number }>;
+  /** 平均耗时毫秒（无样本时为 null） */
+  avgDurationMs?: number | null;
   [key: string]: unknown;
 }
 
