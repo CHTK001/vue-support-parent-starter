@@ -1207,6 +1207,8 @@ const runTrial = async () => {
     return
   }
   const prompt = trialPrompt.value.trim() || '只回复 PONG'
+  // 先清上一次的临时会话与计时器，再置运行态（cleanupTrialSession 会把 running/busy 复位）
+  await cleanupTrialSession()
   trialRunning.value = true
   trialBusyId.value = getModelId(model)
   trialDone.value = false
@@ -1222,8 +1224,6 @@ const runTrial = async () => {
   }, 100)
   const startedAt = Date.now()
   try {
-    await cleanupTrialSession()
-    trialBusyId.value = getModelId(model)
     const characterId = await resolveTrialCharacterId()
     const session: any = await apiService.createSession({
       characterId,
@@ -1264,10 +1264,19 @@ const runTrial = async () => {
     trialDone.value = true
     trialElapsedMs.value = Date.now() - startedAt
     if (!trialError.value && !trialContent.value.trim()) {
-      trialFinishReason.value = trialFinishReason.value || 'done'
+      // 没正文也没错误：多为推理模型把额度吃光或后端提前结束，给出可读结论而不是留白
+      trialError.value = `已结束但没有正文（finish=${trialFinishReason.value || 'unknown'}），可能是推理额度不足或该模型不支持当前调用方式`
     }
+    console.info('[试聊] done', {
+      model: modelId,
+      finish: trialFinishReason.value,
+      contentLen: trialContent.value.length,
+      reasoningLen: trialReasoning.value.length,
+      elapsed: trialElapsedMs.value,
+    })
   } catch (e: any) {
     const detail = e?.response?.data?.message || e?.response?.data?.msg || e?.message || '试聊失败'
+    console.warn('[试聊] error', detail, e)
     trialError.value = String(detail).slice(0, 300)
     trialDone.value = true
     trialElapsedMs.value = Date.now() - startedAt
