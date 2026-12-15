@@ -34,7 +34,7 @@
         v-if="rows.length"
         :data="rows"
         :columns="columns"
-        engine="element"
+        :virtual-scroll="true"
         table-id="device-task-states"
         row-key="deviceTaskStateId"
         :pagination="false"
