@@ -14,7 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| MessageBox layout 切换（el/lucian，默认 el） | 支持 | `src/msg.ts`（`setMessageBoxLayout` + 单次 `options.layout`）、`src/messageBoxLucian.ts`（#436）；真点验收 31/31，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
+| MessageBox layout 切换（el/lucian，默认 el） | 支持 | `src/msg.ts`（`setMessageBoxLayout` + 单次 `options.layout`）、`src/messageBoxLucian.ts`（#436，含右上角关闭钮与 prompt 校验透传）；真点验收 31/31，增强复验 H12–H15，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 
 ## 3. SPI 支持矩阵
 
@@ -26,15 +26,18 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~顶部个人中心扩展注册契约~~（2026-12-14，证据：`packages/core/src/profileExtensions.ts` 已落地并由 `packages/core/src/index.ts` 导出；按 id upsert、order 排序、tab 型菜单仅在对应页签启用时显示；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
+- ~~顶部个人中心扩展增强契约~~（2026-12-15，证据：`ProfileVisibilityContext` 权限谓词、`ProfileBadgeValue` 函数/ref 角标求值、`badgeTone/source/tip`、按来源批量注销与调试快照已落地；定向 vue-tsc `TARGET_HITS=0`；登录态真点复验仍单列 §6）
 - ~~MessageBox layout 切换（el/lucian 双布局，默认 el 不破存量）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
+- ~~MessageBox lucian 增强（右上角关闭钮、prompt inputValidator 透传拦截）~~（2026-12-15，证据：增强探针 H12–H15；报告同上）
 
 ## 5. 任务：进行中
 
 - codec 运行时同步标记与徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且无未同步说明；下一步：8096/8848 登录态各一轮同步成功/失败对照后定版）
+- 传输加密 UI/功能增强（2026-12-15 开始）：codec 同步状态、拉取结果传播、统一布尔解析与设置页增强；完成后做定向类型检查与浏览器真点验收
 
 ## 6. 任务：未完成
 
-- 顶部个人入口与个人中心扩展页签登录态真点复验（原因：注册契约与源码接线已落地，但未在真实登录态点开账户菜单并进入签到/打卡页签核对业务状态；2026-12-15 只读探测 `8096=000` 且未监听（短暂 200 后再次掉线），`8848` 此前为 monitor 壳且未装签到/打卡包，未私自启动进程补测；前置：宿主前端与对应后端同源可用后逐项真点并留截图）
+- 顶部个人入口与个人中心扩展页签登录态真点复验（原因：注册契约与增强源码已落地，但未在真实登录态点开账户菜单并进入签到/打卡页签核对业务状态；2026-12-15 8096 短暂恢复后真实提交登录返回“登录失败，请检查账号或密码”，未进入登录态，未私自启动进程或改凭据补测；前置：宿主前端与对应后端同源可用后逐项真点并留截图）
 
 ## 7. 上下文说明（大任务后必更新）
 

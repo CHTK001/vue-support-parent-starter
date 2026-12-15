@@ -22,6 +22,7 @@ const props = defineProps<{ options: { label: string; value: string }[] }>()
 | `multiple` / `filterable` / `clearable` | 多选、搜索与清空 |
 | `fitInputWidth` | 下拉选项面板是否与输入框等宽，默认 `true`；传 `false` 时按选项内容自适应。等宽时选项文案超长会省略号截断，悬停显示完整 tooltip |
 | `disabled` / `loading` | 禁用与远程加载提示 |
+| `history` / `historyKey` / `historyLimit` / `historyLabel` | 「最近」历史（存 id）：`historyKey > name > id` 定位，无 key 不启用；与远程缓存 `cache` 是两套存储（历史存 id、缓存存选项列表），互不干扰 |
 
 标准选择器（el/table）使用 1px `--el-border-color` 描边（与 ReInput / 原生 ElInput 同一枚中性边框）+ 12px 圆角（`--radius-lg`），不叠内高光与外投影；悬浮只把描边换成 `--el-border-color-hover`。
 展开/聚焦一律保持静止态描边、**不追加 `--focus-ring` 光环**（3px 内环叠在 1px 边框上会被读成粗边框，且与相邻输入框不一致）；卡片式触发栏保留自身的 1px 描边与极淡投影，只有键盘聚焦才给光环。禁用态转 `--bg-fill` + `--border-subtle`。

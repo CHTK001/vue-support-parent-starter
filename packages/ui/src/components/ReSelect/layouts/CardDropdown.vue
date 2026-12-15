@@ -65,9 +65,10 @@
     <div class="re-card-select__dropdown">
       <slot name="header" />
 
-      <div v-if="title" class="re-card-select__head">
-        <span class="re-card-select__title">{{ title }}</span>
-        <span v-if="multiple && selectedCount" class="re-card-select__count">{{ selectedCount }}</span>
+      <div v-if="title || (multiple && selectedCount)" class="re-card-select__head">
+        <span v-if="title" class="re-card-select__title">{{ title }}</span>
+        <span v-else class="re-card-select__title">已选</span>
+        <span v-if="multiple && selectedCount" class="re-card-select__count" :aria-label="`已选 ${selectedCount} 项`">{{ selectedCount }}</span>
       </div>
 
       <div v-if="multiple && bulkActions" class="re-card-select__bulk">
@@ -392,6 +393,8 @@ const emit = defineEmits<{
   (e: "remove-history", value: string | number): void;
   (e: "clear-history"): void;
   (e: "create-item", text: string): void;
+  /** 搜索词同步到父层（与 el 布局 keyword 同口径，历史区可见性/远程参数统一判定） */
+  (e: "search-change", text: string): void;
 }>();
 
 const modelValue = defineModel<string | number | (string | number)[] | null>({ default: "" });
@@ -492,7 +495,8 @@ watch(isOpen, (v) => {
   }
 });
 
-watch(searchText, () => {
+watch(searchText, (v) => {
+  emit("search-change", v);
   if (isOpen.value) resetAct();
 });
 

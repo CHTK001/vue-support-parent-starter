@@ -717,6 +717,14 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
   background: var(--rm-bg-hover);
   color: var(--rm-text);
 }
+/* 窄框：快捷条底部全宽，与 el 布局同口径 */
+@media (max-width: 480px) {
+  .rm-input-history {
+    left: 6px;
+    right: 6px;
+    width: auto;
+  }
+}
 
 /* ---------- 专注编辑弹层 ---------- */
 .rm-focus-mask {

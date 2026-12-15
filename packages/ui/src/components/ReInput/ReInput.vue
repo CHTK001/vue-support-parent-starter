@@ -265,7 +265,7 @@ watch(
 );
 
 /** modern 布局实例：切到多行后把焦点与光标交还给它的 textarea */
-const modernRef = ref<{ focusAt: (position: number) => void } | null>(null);
+const modernRef = ref<{ focusAt: (position: number) => void; focusTextEnd?: () => void; inputEl?: unknown } | null>(null);
 
 /**
  * 粘贴拦截：多行内容按光标位置手工插入，并把控件切到 textarea。
@@ -438,9 +438,6 @@ function showHistoryPanel(): void {
   readHistory();
   historyAct.value = historyCandidates.value.length ? 0 : -1;
   historyOpen.value = true;
-  void nextTick(() => {
-    if (props.layout === "el") measurePanel();
-  });
 }
 
 function hideHistoryPanel(): void {
@@ -486,6 +483,19 @@ function removeHistoryItem(text: string): void {
   if (historyItems.value.length === 0) hideHistoryPanel();
 }
 
+/** act 移动后把对应行滚进视口（长列表键盘导航不丢行，两布局共用） */
+watch(historyAct, (idx) => {
+  if (idx < 0 || !historyPanelVisible.value) return;
+  void nextTick(() => {
+    const rootEl = (props.layout === "modern"
+      ? (modernRef.value as unknown as { $el?: HTMLElement } | null)?.$el
+      : (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el) ?? document;
+    const items = rootEl.querySelectorAll(".re-input-history__item, .rm-input-history__item");
+    const el = items[idx] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  });
+});
+
 /**
  * 历史键盘：仅在浮层打开时拦截 ↑↓/Enter/Escape/Tab；
  * 未打开时 Tab 接受 ghost、其余放行（不与父级 @keydown 双触发——
@@ -513,6 +523,9 @@ function onHistoryKeydown(e: KeyboardEvent): void {
       e.preventDefault();
       e.stopPropagation();
       pickHistoryItem(list[historyAct.value]);
+    } else {
+      // modern 布局原生 change 只在失焦触发：回车提交时补记一次历史，口径与 el 布局 change 对齐
+      rememberCurrentHistory();
     }
     return;
   }
@@ -544,49 +557,7 @@ function onHistoryBlur(): void {
 }
 
 /* 历史快捷条与 ghost 都在输入框内部定位（absolute 相对 wrapper），不再 Teleport 到 body 做 fixed 测量：
-   快捷条贴输入框右侧内边距，ghost 贴文本区。仅在 modern 布局的浮层打开时需要跟随滚动关闭（见 watch）。 */
-const ghostStyle = ref<Record<string, string>>({});
-
-/** 真实输入框元素（el 取内层 input；modern 不用本函数，内部区由子组件自定位） */
-function nativeInputEl(): HTMLInputElement | null {
-  const root = (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
-  return (root?.querySelector("input.el-input__inner") as HTMLInputElement | null) ?? null;
-}
-
-function measurePanel(): void {
-  const el = nativeInputEl();
-  if (!el || typeof window === "undefined") return;
-  const r = el.getBoundingClientRect();
-  // ghost 层贴回输入框文本区：左偏 = 输入框左内边距 + 已输入文本宽（用 canvas 近似量宽）
-  ghostStyle.value = {
-    left: `${r.left}px`,
-    top: `${r.top}px`,
-    width: `${r.width}px`,
-    height: `${r.height}px`,
-    lineHeight: `${r.height}px`,
-  };
-  ghostOffsetLeft.value = buildGhostOffset(el);
-}
-
-/** ghost 左偏移：已输入文本在输入框字体下的像素宽（canvas 测宽，与输入字体同栈） */
-const ghostOffsetLeft = ref(0);
-
-function buildGhostOffset(el: HTMLInputElement): number {
-  const cs = window.getComputedStyle(el);
-  const padLeft = Number.parseFloat(cs.paddingLeft || "0");
-  const canvas = buildGhostOffset.canvas ??= document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return padLeft;
-  ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  return padLeft + ctx.measureText(currentText.value).width - el.scrollLeft;
-}
-
-if (typeof window !== "undefined") {
-  watch([historyPanelVisible, ghostSuffix], (v) => {
-    if (v[1]) measurePanel();
-    void v[0];
-  });
-}
+   快捷条贴输入框右侧内边距，ghost 与真实 input 同盒叠放（与 modern 布局同口径）。 */
 /**
  * el 布局透传属性：剥离 onBlur。
  *
@@ -777,7 +748,7 @@ function onElBlur(e: FocusEvent): void {
       @blur="onElBlur"
       @paste="onPaste"
       @focus="onHistoryFocus"
-      @keydown="onHistoryKeydown"
+      @keydown="(e: Event) => onHistoryKeydown(e as KeyboardEvent)"
     >
       <template v-if="$slots.prefix || prefixIconComponent" #prefix>
         <slot name="prefix" />
@@ -837,6 +808,16 @@ function onElBlur(e: FocusEvent): void {
       </template>
     </ElInput>
 
+    <!-- ghost 自动补全（el 布局）：与真实 input 同盒叠放（相对 .re-input__history-anchor），
+         已输入部分藏起、后缀低对比显示，不再 Teleport 到 body 测宽 -->
+    <div
+      v-if="historyEnabled && ghostSuffix"
+      class="re-input-ghost"
+      aria-hidden="true"
+    >
+      <span class="re-input-ghost__typed">{{ currentText }}</span><span class="re-input-ghost__suffix">{{ ghostSuffix }}</span>
+    </div>
+
     <!-- 历史快捷条（框内右侧）：absolute 贴 wrapper 右内边距，窄条只列候选文本，不再是整宽外部浮层 -->
     <div
       v-if="historyPanelVisible"
@@ -877,17 +858,8 @@ function onElBlur(e: FocusEvent): void {
     </div>
     </span>
 
-    <!-- ghost 自动补全层（el 布局）：fixed 叠在真实 input 之上，只显后缀文本，不改边框/placeholder -->
-    <Teleport to="body">
-      <div
-        v-if="layout === 'el' && historyEnabled && ghostSuffix"
-        class="re-input-ghost"
-        :style="ghostStyle"
-        aria-hidden="true"
-      >
-        <span class="re-input-ghost__typed" :style="{ visibility: 'hidden' }">{{ currentText }}</span><span class="re-input-ghost__suffix">{{ ghostSuffix }}</span>
-      </div>
-    </Teleport>
+    <!-- ghost 自动补全层（el 布局）：与真实 input 同盒叠放，只显后缀文本，不改边框/placeholder；
+         定位相对 ElInput wrapper（position:relative 由 .re-input .el-input 承担），不再 Teleport 到 body */
 
     <!-- 专注编辑弹层（el 布局）：挂在 body 上，不受表格单元格裁剪与层级影响 -->
     <Teleport to="body">
@@ -1156,10 +1128,11 @@ function onElBlur(e: FocusEvent): void {
   color: var(--el-color-white);
 }
 
-/* ===== ghost 自动补全（el 布局，Teleport 到 body 的 fixed 层） ===== */
+/* ===== ghost 自动补全（el 布局）：与真实 input 同盒叠放（相对 .re-input__history-anchor），
+   已输入部分藏起、后缀低对比显示，与 modern 布局同口径，不再 Teleport 到 body 测宽 ===== */
 .re-input-ghost {
-  position: fixed;
-  z-index: 3001;
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   overflow: hidden;
@@ -1168,7 +1141,10 @@ function onElBlur(e: FocusEvent): void {
   font-size: var(--rm-font-md, 14px);
   font-family: inherit;
   font-weight: 400;
+  line-height: 1.5;
   color: var(--el-text-color-placeholder);
+  padding: 0 0 0 11px;
+  box-sizing: border-box;
 }
 .re-input-ghost__typed {
   visibility: hidden;
@@ -1259,6 +1235,14 @@ function onElBlur(e: FocusEvent): void {
   font-size: 13px;
   color: var(--el-text-color-secondary);
   text-align: center;
+}
+/* 窄框：快捷条改为底部全宽，只露首条+计数口径由模板控制，这里只保证不超出 wrapper */
+@media (max-width: 480px) {
+  .re-input-history {
+    left: 6px;
+    right: 6px;
+    width: auto;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .re-input-history,

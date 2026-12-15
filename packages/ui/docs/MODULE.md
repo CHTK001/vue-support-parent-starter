@@ -30,9 +30,9 @@
 | ReMap3D 底图源矩阵（街道/卫星/暗黑/天地图/高德/Google） | 支持（含缺 Key 降级） | `components/ReMap3D/mapStyles.ts` 六样式 + `buildTiandituStyle/buildGaodeStyle/buildGoogleStyle`；天地图需宿主 `tiandituKey`（缺失走错误态），高德底图自动 WGS84→GCJ02 投影标记 |
 | ReMap3D 2D/3D 内部维度切换 | 支持 | 头部维度分段 `selectedDimension` → `applyDimension`（MapLibre pitch/地形/建筑、Cesium SceneMode、Mars3D 状态同步）；`dimension` prop + `setDimension()` 双向 |
 | ReMap3D 底图与标记色令牌化 | 支持 | `components/ReMap3D/mapStyles.ts`（真实底图源 + `MAP_PIN_TOKEN_MAP` → koi 令牌运行时解析）；样式只用 `var(--...)` |
-| ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id）、`layouts/CardDropdown.vue`；真点验收 31/31，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
-| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8 |
-| ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标、点击摇头）；同报告 D01–D04 |
+| ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史兜底回显、多选批量跳记、createdValues 落盘）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
+| ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随、窄框全宽）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06 |
+| ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标角标不挤字、点击摇头）；同报告 D01–D04，增强 H11 |
 
 ## 3. SPI 支持矩阵
 
@@ -62,11 +62,17 @@
 - ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
 - ~~ReSelect/ReInput/ReRadio 历史与锁定改造（最近存 id、card #430、create #473、ReInput 历史+ghost、ReRadio locked #410）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 - ~~ReInput 快捷提示收进输入框右侧（历史条由 body Teleport 整宽浮层改为 wrapper 内 absolute 右对齐紧凑条，el/modern 两布局统一）~~（2026-12-15，证据：框内复验探针 G01–G08 8/8；截图 `01-01-el-inside-right.png`/`02-02-modern-inside-right.png` 同目录）
+- ~~四组件增强三批（ReSelect 批量跳记/远程历史回显/card 搜索回传/createdValues 落盘/多选已选计数；ReInput el ghost 框内叠字/modern Enter 补记/act 滚动/窄框全宽；ReRadio 锁徽标角标；MessageBox lucian 关闭钮+prompt 校验）~~（2026-12-15，证据：增强探针 16/16；报告同上「增强复验」章节）
 
 ## 5. 任务：进行中
 
+- 窗口壳无障碍与一致性增强（2026-12-15 开始）：焦点环盒内化（工具栏+浮标+热区）、浮标读屏名带标题、最大化 `aria-pressed`、最小化 `aria-keyshortcuts`、缩放热区键盘步进（方向键/Shift 细步进 + aria-valuenow）、抽屉 `resize`/`resize-end` 事件与最大化态持久化；下一步为重建隔离宿主、新增 h26 段与全量回归、回写计数。
+- 监控 8848 UI/功能增强（2026-12-15 开始；范围：RePanelError 错误文案归一，禁止类名直出；待定向类型检查与浏览器验收）
+- ReTable 增强五项（2026-12-15 开始）：程序化滚动定位（scrollToRow/scrollToTop/scrollToColumn）、rowStyle 行内样式、刷新中细进度条（有数据时静默刷新提示）、空态动作+加载失败重试、exportCsv 导出（当前页/已选/全部已加载行）；下一步为实现 + 浏览器验收双引擎。
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
+- ReLayout 增强四项（2026-12-15 开始）：描边图标集、页签贴合宽度/文件夹后缀/预览斜体、文件树长路径折叠与悬停展开、编辑区 highlight.js 提供者与配置落盘；下一步为实现后构建浏览器验收。
+- IDEA 页签增强补缺（2026-12-15 开始）：副栏只调用一次懒加载器、溢出计数响应式刷新、右键显式加入/取消多选、全局页签 dirty 契约及右键关闭保护；下一步为静态检查、zh/en 文案、真实浏览器验收并回写报告。
 - ~~ReMap3D 增强 + Google 3D 引擎（2026-12-14，证据：隔离宿主浏览器验收 21/21（双实例隔离、pin-click、四系同点规一化、2D/3D 维度、六底图切换含天地图无 Key 错误态+高德/Google canvas、Mars 三模式）；vue-tsc 定向零新增；秘密文件仅已失效旧 AIza 与 Gemini AQ. Key（实测 401），未写入源码）~~
 - ~~2D 地图（@repo/re-map）底图与坐标对齐 + 双门户测试（2026-12-14，证据：re-map Google 瓦片改 https mt2、getCoordSystemByMapType 补 GOOGLE/TENCENT/CUSTOM→WGS84/GCJ02；ReMap3D coord.portal.test 10/10、re-map coord.portal.test 4/4；编码 BOM=0/FFFD=0）~~
 

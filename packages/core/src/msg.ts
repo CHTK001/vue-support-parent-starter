@@ -178,6 +178,8 @@ export function msgBoxPrompt(
       showInput: true,
       inputPlaceholder: (options?.inputPlaceholder as string) ?? undefined,
       inputValue: (options?.inputValue as string) ?? undefined,
+      inputValidator: options?.inputValidator as ((value: string) => boolean | string) | undefined,
+      showClose: options?.showClose as boolean | undefined,
       closeOnClickModal: options?.closeOnClickModal as boolean | undefined,
       customClass: options?.customClass as string | undefined,
     })

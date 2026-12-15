@@ -310,6 +310,11 @@
   vertical-align: -1px;
   margin-left: 2px;
 }
+/* 锁定徽标不挤字：窄分段内收起为角标，不占文本行宽 */
+.re-radio-group.re-radio-group .el-radio-button__inner:has(.re-radio-lock) .re-radio-lock {
+  margin-left: 0;
+  opacity: 0.85;
+}
 .re-radio-item--locked,
 .re-radio-button--locked {
   cursor: not-allowed;

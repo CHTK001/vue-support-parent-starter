@@ -27,6 +27,10 @@ export interface LucianBoxOptions {
   showInput?: boolean;
   closeOnClickModal?: boolean;
   customClass?: string;
+  /** 输入校验（与 ElMessageBox.prompt 的 inputValidator 同口径）：返回 true 通过、string 为错误文案、false 用默认文案 */
+  inputValidator?: (value: string) => boolean | string;
+  /** 是否显示右上角关闭钮（缺省 true；alert 单按钮时同样显示，动作与取消钮一致） */
+  showClose?: boolean;
 }
 
 const reducedMotion = () =>
@@ -152,8 +156,34 @@ export function openLucianBox(opts: LucianBoxOptions): Promise<{ action: "confir
       );
     };
 
+    const inputInvalid = ref(false);
+    const inputErrorText = ref("");
+
+    const validateInput = (): boolean => {
+      if (!showInput || !opts.inputValidator) return true;
+      const result = opts.inputValidator(inputVal.value);
+      if (result === true) {
+        inputInvalid.value = false;
+        inputErrorText.value = "";
+        return true;
+      }
+      inputInvalid.value = true;
+      inputErrorText.value = typeof result === "string" && result ? result : "输入内容不符合要求";
+      liveText.value = inputErrorText.value;
+      return false;
+    };
+
     const onConfirm = () => {
       if (busy.value) return;
+      // prompt 校验：不过则抖动拦截，不关弹窗（与 ElMessageBox.prompt 行为对齐）
+      if (showInput && !validateInput()) {
+        const inp = host.querySelector<HTMLInputElement>(".lucian-box__input");
+        inp?.classList.remove("is-bad");
+        void inp?.offsetWidth;
+        inp?.classList.add("is-bad");
+        inp?.focus();
+        return;
+      }
       busy.value = true;
       if (type === "error" || type === "danger") {
         isDel.value = true;
@@ -274,20 +304,44 @@ export function openLucianBox(opts: LucianBoxOptions): Promise<{ action: "confir
                 tabindex: -1,
               },
               [
+                opts.showClose !== false
+                  ? h(
+                      "button",
+                      {
+                        type: "button",
+                        class: "lucian-box__close",
+                        "aria-label": "关闭",
+                        title: "关闭",
+                        disabled: busy.value,
+                        onClick: onCancel,
+                      },
+                      "×",
+                    )
+                  : null,
                 h("div", { class: iconCls, "aria-hidden": "true" }, [iconVNode(type)]),
                 h("h3", { id: "lucian-box-title", class: "lucian-box__title" }, opts.title ?? "温馨提示"),
                 h("p", { id: "lucian-box-msg", class: "lucian-box__msg" }, opts.message),
                 showInput
-                  ? h("input", {
-                      ref: inputRef,
-                      class: "lucian-box__input",
-                      type: "text",
-                      value: inputVal.value,
-                      placeholder: opts.inputPlaceholder ?? "请输入",
-                      onInput: (e: Event) => {
-                        inputVal.value = (e.target as HTMLInputElement).value;
-                      },
-                    })
+                  ? h("div", { class: "lucian-box__input-wrap" }, [
+                      h("input", {
+                        ref: inputRef,
+                        class: ["lucian-box__input", inputInvalid.value ? "is-invalid" : ""].filter(Boolean).join(" "),
+                        type: "text",
+                        value: inputVal.value,
+                        placeholder: opts.inputPlaceholder ?? "请输入",
+                        "aria-invalid": inputInvalid.value || undefined,
+                        onInput: (e: Event) => {
+                          inputVal.value = (e.target as HTMLInputElement).value;
+                          if (inputInvalid.value) {
+                            inputInvalid.value = false;
+                            inputErrorText.value = "";
+                          }
+                        },
+                      }),
+                      inputInvalid.value
+                        ? h("p", { class: "lucian-box__input-error", role: "alert" }, inputErrorText.value)
+                        : null,
+                    ])
                   : null,
                 h("div", { class: "lucian-box__btns" }, buttons as never),
                 h("span", { class: "lucian-box__live", role: "status", "aria-live": "polite" }, liveText.value),

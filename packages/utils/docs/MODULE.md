@@ -20,7 +20,7 @@
 | 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；分离收发通道 13/13 验收含 `broadcast channel observable`，专用 Worker 探针见 §6 |
 | 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；核心两库复制 13/13 已验，真实 `createApp` 两阶段时序见 §6 |
 | HTTP 离线缓冲与断网队列 | 支持 | `src/modules/httpOffline.ts`、`httpOffline.worker.ts`；既有探针 16/16（见全局规则 AGENTS.md HTTP 离线章节） |
-| 字段历史存储（ReSelect/ReInput 共用） | 支持 | `src/modules/fieldHistory.ts`（MRU、默认 8 条、`getStorageKey("field-history:<key>")`）；真点验收 31/31，探针 `temp/history-accept/probe.mjs`，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
+| 字段历史存储（ReSelect/ReInput 共用） | 支持 | `src/modules/fieldHistory.ts`（MRU、默认 8 条、`getStorageKey("field-history:<key>")`；ReSelect createdValues 落盘复用同一存储）；真点验收 31/31，增强复验 16/16，探针 `temp/history-accept/probe.mjs`，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 
 ## 3. SPI 支持矩阵
 

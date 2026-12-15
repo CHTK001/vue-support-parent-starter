@@ -150,6 +150,62 @@
   border-color: var(--brand-500);
   box-shadow: var(--focus-ring);
 }
+.lucian-box__input-wrap {
+  margin-bottom: 16px;
+}
+.lucian-box__input-wrap .lucian-box__input {
+  margin-bottom: 0;
+}
+.lucian-box__input.is-invalid {
+  border-color: var(--status-error);
+}
+.lucian-box__input.is-bad {
+  animation: lucian-box-shake 0.4s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+@keyframes lucian-box-shake {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+.lucian-box__input-error {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--status-error);
+}
+.lucian-box__dialog {
+  position: relative;
+}
+.lucian-box__close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.lucian-box__close:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.lucian-box__close:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.lucian-box__close:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
 .lucian-box__btns {
   display: flex;
   gap: 8px;

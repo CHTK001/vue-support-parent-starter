@@ -523,11 +523,13 @@ function removeHistoryValue(value: string | number): void {
   historyItems.value = removeFieldHistory(historyKeyResolved.value, value);
 }
 
-/** 清空本字段全部历史 */
+/** 清空本字段全部历史（补录项区同步清空） */
 function clearHistory(): void {
   if (!historyKeyResolved.value) return;
   clearFieldHistory(historyKeyResolved.value);
   historyItems.value = [];
+  if (createdStorageKey.value) clearFieldHistory(createdStorageKey.value);
+  createdValues.value = [];
 }
 
 /** 历史 id 在当前数据源里对应的选项（取不到的 id 不渲染——数据已下线不该摆回来吓人） */
@@ -542,9 +544,29 @@ const historyOptions = computed<ReOption[]>(() => {
   return out;
 });
 
+/**
+ * 历史 id 远程回显：远程模式下历史 id 不在当前已加载列表里时，
+ * 以 id 本身兜底渲染一行（label=id 原文），用户点中仍能回选该值，
+ * 不再「选过的远程项重开下拉看不到」。
+ * 静态模式保持过滤（下线数据不摆回来）；远程模式才兜底。
+ */
+const historyFallbackOptions = computed<ReOption[]>(() => {
+  if (!props.history || !historyKeyResolved.value || !isRemote.value) return [];
+  const known = new Set(historyOptions.value.map((o) => o.value));
+  return historyItems.value
+    .filter((id) => !known.has(id))
+    .map((id) => ({ label: String(id), value: id }));
+});
+
+/** 历史区实际渲染项（已加载命中项 + 远程兜底项） */
+const historyRenderOptions = computed<ReOption[]>(() => [
+  ...historyOptions.value,
+  ...historyFallbackOptions.value,
+]);
+
 /** 历史区可见性：启用 + 有key + 有可回显项 + 非搜索态（搜索时整区隐藏，同 #027 口径） */
 const historyVisible = computed<boolean>(() =>
-  historyOptions.value.length > 0 && !keyword.value.trim(),
+  historyRenderOptions.value.length > 0 && !keyword.value.trim(),
 );
 
 /** 点历史行重选：单选直接选中；多选追加（已在选区则摘掉，与 toggle 同语义） */
@@ -579,6 +601,30 @@ const createCandidate = computed<string>(() => {
 
 const createdValues = ref<string[]>([]);
 
+/** 已建补录项落盘 key（与历史同命名空间，独立后缀避免与 rememberHistory 互相顶掉） */
+const createdStorageKey = computed<string>(() =>
+  historyKeyResolved.value ? `${historyKeyResolved.value}:created` : "",
+);
+
+/** 读已建补录项（挂载/key 变化时；无 historyKey 时不落盘，仅内存） */
+function readCreatedValues(): void {
+  createdValues.value = createdStorageKey.value
+    ? loadFieldHistory<string>(createdStorageKey.value, 50)
+    : [];
+}
+
+/** 写已建补录项（建项时调用；清理历史时同步清掉补录项区） */
+function writeCreatedValues(): void {
+  if (!createdStorageKey.value) return;
+  // 复用 fieldHistory 的 MRU 语义逐条写入，保持插入序（最新在前由存储层处理）
+  clearFieldHistory(createdStorageKey.value);
+  for (const v of [...createdValues.value].reverse()) {
+    rememberFieldHistory(createdStorageKey.value, v, 50);
+  }
+}
+
+watch(createdStorageKey, () => readCreatedValues(), { immediate: true });
+
 /** 历史 id 在选项中取不到 label 时的兜底文案（id 本身不上屏，用业务占位） */
 function historyFallbackLabel(opt: ReOption): string {
   return opt.label || "已下线选项";
@@ -599,6 +645,7 @@ function createFromKeyword(withText?: string): void {
     return;
   }
   createdValues.value = [...createdValues.value, text];
+  writeCreatedValues();
   if (!props.multiple) {
     model.value = text;
   } else {
@@ -613,26 +660,34 @@ function createFromKeyword(withText?: string): void {
 // 历史区首显时读档：挂载读一次，key 变化（同字段换绑）再读一次
 watch(historyKeyResolved, () => readHistory(), { immediate: true });
 
-// el-select 的 value 变化统一记历史：单选直选、多选每次新增都落盘；全选/反选的批量值不逐个记
+// el-select 的 value 变化只负责单选直选落盘；多选新增走 onToggleSelect/pickHistory 显式记（见下方）。
+// 外部批量赋值（全选/反选/程序改值）不逐个落盘——记几百条只会把刚记的值顶掉（2026-12-15 增强）。
 watch(model, (next, prev) => {
   if (!props.history || !historyKeyResolved.value || props.disabled) return;
-  const nextVals = Array.isArray(next) ? next : next === "" || next == null ? [] : [next];
-  const prevVals = Array.isArray(prev) ? prev : prev === "" || prev == null ? [] : [prev];
-  for (const v of nextVals) {
-    if (!prevVals.includes(v as string | number)) rememberHistoryValue(v as string | number);
+  if (props.multiple) return;
+  const nextVal = Array.isArray(next) ? next[0] : next;
+  const prevVal = Array.isArray(prev) ? prev[0] : prev;
+  if (nextVal !== "" && nextVal != null && nextVal !== prevVal) {
+    rememberHistoryValue(nextVal as string | number);
   }
 });
 
-/** 全选（多选模式） */
+/** 全选（多选模式；批量变更不逐个记历史，见下方 watch 守卫） */
 function selectAll(): void {
   if (props.disabled || !props.multiple) return;
+  bulkChangeInFlight = true;
   const all = (dataList.value ?? []).filter((o) => !o.disabled).map((o) => o.value);
   model.value = all;
+  // watch 是同步 flush（默认 pre），此刻已跑完；下帧清旗标兼顾异步 watcher 场景
+  void Promise.resolve().then(() => {
+    bulkChangeInFlight = false;
+  });
 }
 
-/** 反选（多选模式） */
+/** 反选（多选模式；批量变更不逐个记历史） */
 function invertSelection(): void {
   if (props.disabled || !props.multiple) return;
+  bulkChangeInFlight = true;
   const cur = Array.isArray(model.value) ? [...model.value] : [];
   const curSet = new Set(cur);
   const result: (string | number)[] = [];
@@ -644,6 +699,9 @@ function invertSelection(): void {
     }
   }
   model.value = result;
+  void Promise.resolve().then(() => {
+    bulkChangeInFlight = false;
+  });
 }
 
 // 处理搜索输入
@@ -731,7 +789,7 @@ defineExpose({
     :compact="isCompact"
     :bulk-actions="bulkActions"
     :control-size="controlSize"
-    :history-options="historyOptions"
+    :history-options="historyRenderOptions"
     :history-label="historyLabel"
     :history-visible="historyVisible"
     :allow-create="allowCreate && filterable"
@@ -740,6 +798,7 @@ defineExpose({
     @remove-history="removeHistoryValue"
     @clear-history="clearHistory"
     @create-item="(text: string) => createFromKeyword(text)"
+    @search-change="(text: string) => { keyword = text; }"
     v-bind="$attrs"
   >
     <template v-if="$slots.option" #option="slotProps">
@@ -817,7 +876,7 @@ defineExpose({
           </div>
           <div class="re-select__history-list" role="listbox" aria-label="最近使用">
             <button
-              v-for="opt in historyOptions"
+              v-for="opt in historyRenderOptions"
               :key="`hist-${opt.value}`"
               type="button"
               class="re-select__history-item"
@@ -848,7 +907,7 @@ defineExpose({
           :class="{ 'is-bump': createBumpKey }"
           :disabled="disabled"
           @mousedown.prevent
-          @click.stop="createFromKeyword"
+          @click.stop="() => createFromKeyword()"
         >
           <span class="re-select__create-plus" aria-hidden="true">+</span>
           <span class="re-select__create-text">新建「{{ createCandidate }}」</span>
