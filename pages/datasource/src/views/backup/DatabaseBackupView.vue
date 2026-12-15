@@ -1803,8 +1803,39 @@ async function enqueueBackup(): Promise<void> {
   }
 }
 
-/** 取消尚未开始的队列任务 */
+/** 队列行展开状态（按任务 ID 记展开与否，刷新列表不丢展开态） */
+const expandedQueueTasks = ref<Set<number>>(new Set());
+
+function toggleQueueExpand(id: number): void {
+  const next = new Set(expandedQueueTasks.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  expandedQueueTasks.value = next;
+}
+
+/** 队列行展开明细：范围、策略、进度计数与最近产物路径（均为行数据回显，不另起请求） */
+function queueDetailText(row: BackupQueueItem): string {
+  const t = row.task;
+  const parts = [
+    queueScope(t),
+    t.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑",
+    `已完成 ${row.done}/${row.total}`,
+  ];
+  if (row.failed) parts.push(`失败 ${row.failed}`);
+  if (row.pending) parts.push(`待执行 ${row.pending}`);
+  if (t.taskAttempt != null && t.taskAttempt > 0) parts.push(`已尝试 ${t.taskAttempt} 次`);
+  if (t.taskError) parts.push(`错误：${t.taskError}`);
+  if (t.taskBackupPath) parts.push(`最近产物：${t.taskBackupPath}`);
+  return parts.join(" · ");
+}
+
+/** 取消尚未开始的队列任务（危险动作先确认，取消零请求） */
 async function cancelQueueTask(id: number): Promise<void> {
+  try {
+    await message.confirm("将取消该队列任务（尚未开始执行的部分不会再跑）。是否继续？", "取消队列任务");
+  } catch {
+    return;
+  }
   try {
     await cancelDatabaseBackup(id);
     message.success("已取消");
@@ -2498,13 +2529,28 @@ onBeforeUnmount(() => {
           >
             <template v-if="historyStats">
               <span class="dbb-stats__item">共 <b>{{ historyStats.total }}</b> 条</span>
-              <span class="dbb-stats__item">成功 <b>{{ historyStats.success }}</b> · 失败 <b>{{ historyStats.failure }}</b></span>
+              <span class="dbb-stats__item">成功 <b>{{ historyStats.success }}</b> · 失败
+                <button type="button" class="dbb-stats__link" :title="`只看失败（${historyStats.failure} 条）`" @click="drillFailure()"><b>{{ historyStats.failure }}</b></button>
+              </span>
               <span class="dbb-stats__item">成功率 <b>{{ historyStatsRateText }}</b></span>
+              <span class="dbb-stats__item">近7日 <b>{{ historyWeekRateText }}</b>（{{ historyStats.weekSuccess ?? 0 }}/{{ historyStats.weekTotal ?? 0 }}）</span>
+              <span class="dbb-stats__item">平均耗时 <b>{{ historyAvgDurationText }}</b></span>
               <span class="dbb-stats__item">产物总量 <b>{{ formatBytes(historyStats.totalBytes) }}</b></span>
               <span v-if="historyStats.lastFailureAt" class="dbb-stats__item dbb-stats__fail" :title="historyStats.lastFailureMsg || ''">
                 最近失败 {{ formatDateTime(historyStats.lastFailureAt) }}
               </span>
               <span v-else-if="historyStats.total > 0" class="dbb-stats__item">暂无失败</span>
+              <span v-if="historyStats.failureTop?.length" class="dbb-stats__item">
+                失败Top：
+                <button
+                  v-for="top in historyStats.failureTop"
+                  :key="top.dbName"
+                  type="button"
+                  class="dbb-stats__link"
+                  :title="`只看 ${top.dbName} 的失败（${top.failure} 条）`"
+                  @click="drillFailure(top.dbName)"
+                >{{ top.dbName }} {{ top.failure }}</button>
+              </span>
               <span v-if="historyStatsStale" class="dbb-stats__stale">统计已过期，点「重新加载」刷新</span>
             </template>
             <template v-else>
@@ -2574,7 +2620,16 @@ onBeforeUnmount(() => {
               :tip="unavailableCount === 0 ? '当前页没有产物已不存在的记录' : `清理全部 ${unavailableCount} 条失效记录（本页可见数；只删记录，不动磁盘产物）`"
               @click="purgeStale"
             >清理失效记录</ReButton>
-            <ReButton icon="Download" :disabled="!filteredHistory.length" @click="exportHistoryCsv">导出 CSV</ReButton>
+            <el-dropdown trigger="click" @command="(cmd: string) => { if (cmd === 'all') void exportAllHistoryCsv(); else if (cmd === 'selected') exportSelectedHistoryCsv(); else exportHistoryCsv(); }">
+              <ReButton icon="Download" :disabled="!filteredHistory.length">导出 CSV</ReButton>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="page">当前页（{{ filteredHistory.length }} 条）</el-dropdown-item>
+                  <el-dropdown-item command="all">当前筛选全部（{{ historyTotal }} 条）</el-dropdown-item>
+                  <el-dropdown-item command="selected" :disabled="!selectedHistoryRows.length">已勾选（{{ selectedHistoryRows.length }} 条）</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
           <!-- 历史首次加载：骨架行占住表格区域，避免空态/表头闪烁 -->
           <div v-if="historyLoading" class="dbb-table-skeleton" role="status" aria-busy="true" aria-label="正在加载备份记录">
@@ -2811,6 +2866,11 @@ onBeforeUnmount(() => {
             ? '高危组合：DROP 重建 + 跳过空库检查将清空目标库后按脚本重建，目标库现有数据会全部丢失！'
             : '恢复会向目标库写入数据，可能覆盖现有表结构；请确认脚本来源可信。'"
         />
+        <p class="dbb-write-line" role="status">
+          将写入：目标库 <b>{{ targetLabel(restoreTargetId) }}</b> · 脚本文件 <b>{{ restoreForm.scriptFile.trim() ? "已选" : "未选" }}</b> ·
+          {{ restoreForm.dropBeforeCreate ? "先 DROP 同名表" : "不 DROP 同名表" }} ·
+          {{ restoreForm.skipEmptyCheck ? "跳过空库检查" : "空库检查开" }}
+        </p>
         <label class="dbb-risk" :class="{ 'dbb-risk--hot': restoreExtremeRisk }">
           <el-checkbox v-model="restoreForm.confirmAck">我已知晓上述风险，确认执行恢复</el-checkbox>
         </label>
@@ -3049,8 +3109,20 @@ onBeforeUnmount(() => {
           </template>
           <template #col-scope="{ row }">{{ queueScope((row as unknown as BackupQueueItem).task) }}</template>
           <template #col-progress="{ row }">
-            {{ (row as unknown as BackupQueueItem).done }}/{{ (row as unknown as BackupQueueItem).total }}
-            <span v-if="(row as unknown as BackupQueueItem).failed" class="dbb-error">（失败 {{ (row as unknown as BackupQueueItem).failed }}）</span>
+            <button
+              type="button"
+              class="dbb-queue-progress"
+              :aria-expanded="expandedQueueTasks.has((row as unknown as BackupQueueItem).task.id)"
+              :title="expandedQueueTasks.has((row as unknown as BackupQueueItem).task.id) ? '收起明细' : '展开明细'"
+              @click="toggleQueueExpand((row as unknown as BackupQueueItem).task.id)"
+            >
+              {{ (row as unknown as BackupQueueItem).done }}/{{ (row as unknown as BackupQueueItem).total }}
+              <span v-if="(row as unknown as BackupQueueItem).failed" class="dbb-error">（失败 {{ (row as unknown as BackupQueueItem).failed }}）</span>
+              <span class="dbb-queue-progress__caret">{{ expandedQueueTasks.has((row as unknown as BackupQueueItem).task.id) ? "▾" : "▸" }}</span>
+            </button>
+            <div v-if="expandedQueueTasks.has((row as unknown as BackupQueueItem).task.id)" class="dbb-queue-detail" role="status">
+              {{ queueDetailText(row as unknown as BackupQueueItem) }}
+            </div>
           </template>
           <template #col-resumeMode="{ row }">{{ (row as unknown as BackupQueueItem).task.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑" }}</template>
           <template #col-actions="{ row }">
@@ -3653,6 +3725,56 @@ onBeforeUnmount(() => {
   margin-left: auto;
   color: var(--el-text-color-placeholder);
   font-size: 12px;
+}
+/* 统计带下钻链接：与统计数值同色，点击直接灌进筛选 */
+.dbb-stats__link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.dbb-stats__link:hover {
+  color: var(--el-color-primary);
+}
+/* 恢复弹窗底部写入行：确认前常驻复述目标与关键开关 */
+.dbb-write-line {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--el-text-color-regular);
+}
+.dbb-write-line b {
+  color: var(--el-text-color-primary);
+  font-weight: 600;
+}
+/* 队列进度展开：进度格可点展开，明细一行回显 */
+.dbb-queue-progress {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.dbb-queue-progress__caret {
+  margin-left: 2px;
+  color: var(--el-text-color-placeholder);
+  font-size: 10px;
+}
+.dbb-queue-detail {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+  word-break: break-all;
 }
 .dbb-table-card :deep(.re-table) {
   padding: 0;
