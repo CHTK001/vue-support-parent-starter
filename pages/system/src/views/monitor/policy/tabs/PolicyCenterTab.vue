@@ -21,13 +21,16 @@ import { InfoFilled } from "@element-plus/icons-vue";
 import {
   applyPolicyCenterModule,
   deletePolicyCenterKey,
+  listPolicyCenterAudit,
   listPolicyCenterModules,
   listPolicyCenterRows,
   savePolicyCenterKey,
   savePolicyCenterModule,
+  validatePolicyCenter,
 } from "../../../../api/systemApi";
 import type {
   PolicyCenterApplyResult,
+  PolicyCenterAuditEntry,
   PolicyCenterModule,
   PolicyCenterRow,
 } from "../../../../api/systemApi";
@@ -41,12 +44,15 @@ const { t } = useI18n();
 const { ready, markReady } = useFirstLoadGuard();
 
 const modules = ref<PolicyCenterModule[]>([]);
-/** 台账行视图：补复合键供 ReTable row-key（module+key 全局唯一） */
+/** 台账行视图：补复合键供 ReTable row-key（module+key 全局唯一）+ 已注册判定 */
 interface PolicyCenterRowView extends PolicyCenterRow {
   rowKey: string;
+  registered: boolean;
 }
 
 const rows = ref<PolicyCenterRowView[]>([]);
+/** 变更审计条目（最近在前） */
+const auditEntries = ref<PolicyCenterAuditEntry[]>([]);
 const loading = ref(false);
 const activeModule = ref("");
 /** 当前模块表单值（键 → 编辑态值，布尔以 boolean 承载） */
@@ -66,13 +72,24 @@ const currentModule = computed(
 
 const moduleKeys = computed(() => currentModule.value?.keys ?? []);
 
-/** 台账行列 */
+/** 台账行列（registered 为前端派生列：模块是否已注册，孤儿行据此标未生效） */
 const columns = computed<ReTableColumn[]>(() => [
   { prop: "module", label: t("policy.pcenter.col.module"), width: 150 },
   { prop: "configKey", label: t("policy.pcenter.col.key"), minWidth: 170 },
   { prop: "configValue", label: t("policy.pcenter.col.value"), minWidth: 180, showOverflowTooltip: true },
   { prop: "valueType", label: t("policy.pcenter.col.type"), width: 100, align: "center" },
+  { prop: "registered", label: t("policy.pcenter.col.registered"), width: 100, align: "center" },
   { prop: "updatedAt", label: t("policy.pcenter.col.updatedAt"), width: 170 },
+]);
+
+/** 审计列 */
+const auditColumns = computed<ReTableColumn[]>(() => [
+  { prop: "at", label: t("policy.pcenter.audit.col.at"), width: 170 },
+  { prop: "module", label: t("policy.pcenter.col.module"), width: 130 },
+  { prop: "configKey", label: t("policy.pcenter.col.key"), minWidth: 150 },
+  { prop: "action", label: t("policy.pcenter.audit.col.action"), width: 90, align: "center" },
+  { prop: "valueSummary", label: t("policy.pcenter.col.value"), minWidth: 160, showOverflowTooltip: true },
+  { prop: "applied", label: t("policy.pcenter.audit.col.applied"), width: 100, align: "center" },
 ]);
 
 /** 布尔字段判定：当前值是布尔或文本 true/false */
@@ -88,20 +105,28 @@ function fillForm(config: Record<string, unknown>): void {
   }
 }
 
-/** 加载模块台账与行台账 */
+/** 加载模块台账、行台账与审计流水（审计失败不拖垮主列表） */
 async function load(): Promise<void> {
   loading.value = true;
   try {
     const [mods, rowList] = await Promise.all([listPolicyCenterModules(), listPolicyCenterRows()]);
     modules.value = mods.data ?? [];
+    const registeredNames = new Set(modules.value.map((m) => m.name));
     rows.value = (rowList.data ?? []).map((row) => ({
       ...row,
       rowKey: `${row.module}::${row.configKey}`,
+      registered: registeredNames.has(row.module),
     }));
     if (!activeModule.value && modules.value.length > 0) {
       activeModule.value = modules.value[0].name;
     }
     syncFormFromModule();
+    try {
+      const audit = await listPolicyCenterAudit(100);
+      auditEntries.value = audit.data ?? [];
+    } catch {
+      auditEntries.value = [];
+    }
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.loadFailed"));
   } finally {
@@ -141,10 +166,28 @@ async function handleSave(): Promise<void> {
   }
   savingModule.value = module;
   try {
+    // 保存前先整模块校验：任一键被拒直接拦下不提交（后端 save 也会再校验一次）
+    const check = await validatePolicyCenter({ module, config: payload });
+    if (check.data && !check.data.valid) {
+      message.error(t("policy.pcenter.validRejected", { msg: check.data.message }));
+      savingModule.value = null;
+      return;
+    }
     const res = await savePolicyCenterModule(module, payload);
     lastResult.value = res.data ?? null;
     const result = res.data;
-    if (result?.requiresRestart) {
+    const failedKeys = (result?.results ?? [])
+      .filter((r) => !r.applied && !r.requiresRestart)
+      .map((r) => r.key)
+      .filter(Boolean);
+    if (result?.anyFailed || failedKeys.length > 0) {
+      message.error(
+        t("policy.pcenter.partialFailed", {
+          keys: failedKeys.join(", "),
+          msg: result?.message ?? "",
+        }),
+      );
+    } else if (result?.anyRestart || result?.requiresRestart) {
       message.warning(t("policy.pcenter.savedRestart", { msg: result.message }));
     } else if (result?.applied) {
       message.success(t("policy.pcenter.savedApplied"));
@@ -328,8 +371,41 @@ void load();
         row-key="rowKey"
         table-id="policy-center-rows"
       >
+        <template #registered="{ row }">
+          <ReTag v-if="row.registered" type="success">{{ t("policy.pcenter.registeredYes") }}</ReTag>
+          <ReTag v-else type="warning">{{ t("policy.pcenter.registeredNo") }}</ReTag>
+        </template>
         <template #empty>
           <p v-if="ready">{{ t("policy.pcenter.ledgerEmpty") }}</p>
+        </template>
+      </ReTable>
+    </div>
+
+    <div class="pcenter__ledger">
+      <div class="pcenter__ledger-title">{{ t("policy.pcenter.auditTitle") }}</div>
+      <ReTable
+        :data="auditEntries"
+        :columns="auditColumns"
+        :loading="loading"
+        :pagination="false"
+        :layout-switch="false"
+        :toolbar-config="TABLE_TOOLBAR"
+        table-id="policy-center-audit"
+        row-key="at"
+      >
+        <template #applied="{ row }">
+          <ReTag :type="row.applied ? 'success' : row.requiresRestart ? 'warning' : 'danger'">
+            {{
+              row.applied
+                ? t("policy.pcenter.resultApplied")
+                : row.requiresRestart
+                  ? t("policy.pcenter.resultRestart")
+                  : t("policy.pcenter.resultFailed")
+            }}
+          </ReTag>
+        </template>
+        <template #empty>
+          <p v-if="ready">{{ t("policy.pcenter.auditEmpty") }}</p>
         </template>
       </ReTable>
     </div>

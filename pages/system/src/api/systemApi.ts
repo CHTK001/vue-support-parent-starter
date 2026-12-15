@@ -2113,10 +2113,34 @@ export interface PolicyCenterModule {
 /** 策略应用回执：applied=已真实生效，requiresRestart=需重启后生效 */
 export interface PolicyCenterApplyResult {
   module: string;
+  /** 整模块保存时逐键结果里的键名（单键保存时缺省） */
+  key?: string;
   applied: boolean;
   requiresRestart: boolean;
   message: string;
   config: Record<string, unknown>;
+  /** 整模块保存的逐键回执（按提交顺序） */
+  results?: PolicyCenterApplyResult[];
+  anyFailed?: boolean;
+  anyRestart?: boolean;
+}
+
+/** 策略保存前校验结果（只校验不落盘） */
+export interface PolicyCenterValidateResult {
+  module: string;
+  valid: boolean;
+  message: string;
+}
+
+/** 策略变更审计条目（密钥掩码，进程级内存流水） */
+export interface PolicyCenterAuditEntry {
+  module: string;
+  configKey: string;
+  action: string;
+  valueSummary: string;
+  applied: boolean;
+  requiresRestart: boolean;
+  at: string;
 }
 
 /** 策略行台账项 */
@@ -2173,6 +2197,22 @@ export function applyPolicyCenterModule(module: string) {
   return http()
     .post(`/v2/policy-center/modules/${encodeURIComponent(module)}/apply`)
     .then<ApiResult<PolicyCenterApplyResult>>((r) => r.data);
+}
+
+/** 保存前校验（只校验不落盘；body 为 {module,key,value} 或 {module,config}） */
+export function validatePolicyCenter(body: { module: string; key?: string; value?: unknown; config?: Record<string, unknown> }) {
+  return http()
+    .post("/v2/policy-center/validate")
+    .data(body as JsonRequestObject<typeof body>)
+    .then<ApiResult<PolicyCenterValidateResult>>((r) => r.data);
+}
+
+/** 变更审计流水（最近 N 条，密钥掩码） */
+export function listPolicyCenterAudit(limit = 100) {
+  return http()
+    .get("/v2/policy-center/audit")
+    .query({ limit })
+    .then<ApiResult<PolicyCenterAuditEntry[]>>((r) => r.data);
 }
 
 /* ================== 策略控制台 - 消息头拦截 ================== */
