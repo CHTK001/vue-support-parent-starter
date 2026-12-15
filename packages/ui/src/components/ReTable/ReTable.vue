@@ -2977,7 +2977,7 @@ function onColumnFilterChange(col: ReTableColumn, values: Array<string | number>
   }
 }
 
-/** 过滤面板全选：选中该列全部候选值（走与勾选同一出口，远程回首��） */
+/** 过滤面板全选：选中该列全部候选值（走与勾选同一出口） */
 function selectAllColumnFilter(col: ReTableColumn): void {
   onColumnFilterChange(col, columnFilterOptions(col).map((o) => o.value));
 }
