@@ -18,6 +18,11 @@ Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 - **对外 API**：`flushHttpOfflineQueue()` 手动补交，`getHttpOfflineStatus()` 读 `{enabled,online,pending,cached}`，`useHttpOffline()` 返回响应式状态，`clearHttpOfflineData()` 清缓存与队列；`app.yaml httpConfig.offline.enable` 为 false 时全部 no-op。
 - **默认关闭是刻意取舍**：监控类页面在后端超时时回读旧数据会被误当成实时值。需要离线能力时在具体应用 yaml 打开 `enable: true`，或只对个别 GET 用 `.buffer(true)`。验收探针与证据见 `temp/http-offline-probe/`（16/16：在线新鲜数据、缓存落库且为密文、Worker 确实已启动、4xx 不入队、超时不入队、断网回缓存、写请求入队且为密文、FormData 不入队、取消不回缓存、恢复自动补交、关闭开关 no-op）。
 
+## 链式 http 的请求体与响应信封（2026-12-15 定版）
+
+- **`@repo/utils` 的链式 `http()` 没有 `post(url, body)` 形态**：`get/post/put/delete/patch` 只接 URL，请求体必须 `.data(body)` 挂上去（`http().post(url).data(body)`）。写成 `post(url, body)` 不会报错，第二个参数被静默丢弃，后端收到空请求体（本轮真实事故：任务派发「新建派发」恒回 400「请求体不能为空」）。全仓用 `@repo/utils` 链式 http 的写请求一律按此写法；`pages/ai` 里带 `post(url, data)` 的是另一套 `api.post`/`rawApi.post` 客户端，别混用。
+- **后端返回 `ResponseEntity` 时不套统一信封**：`ApiUniformResponseBodyAdvice` 对 `ResponseEntity` / `byte[]` / `Resource` / `ReturnResult` 等原样透传，只有裸 `Map`/`List`/POJO 才被包成 `{code:"00000",data:…}`。前端普遍按 `res.data` 读业务体，所以控制器返回 `ResponseEntity<Map>` 会让前端 `res.data` 恒空、把成功判成失败（本轮：`/v2/taskdistribution/task/create` 已真实建任务却提示失败）。同一模块的管理端点统一返回 `Map`/`List`，业务失败用 `success:false` + `message`；只有机器入口（如 `task/submit` 的 403/400）才保留 `ResponseEntity`。
+
 ## Re* 组件 layout 约定（2026-12-11 起）
 
 - **有 el 基座的组件统一暴露 `layout`，首项为 `el`**：`ReSelect`（el/modern/card/card-dropdown/square/table/tree）、`ReInputNumber`（el/modern/card）、`ReTabs`（el/idea 为工作区外观，capsule/underline 为轻量页签外观，由 `ReTabs` 委托 `ReTab` 承载）、`ReTab`（layout 为唯一新名：el/element/capsule/koi/icon/underline，`variant` 仅保留兼容）、`ReInput`（el/modern）、`ReDialog`（el/modern/settings）。历史值 `default` 一律保留为别名并归一化到 `el`，不再作为默认值。
