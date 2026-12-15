@@ -192,6 +192,16 @@ export interface OrderItemVO {
   createdAt: string | null;
 }
 
+/** 订单创建商品明细行（后端 OrderItemCreateDTO：多商品时逐行命中会员折扣并落快照） */
+export interface OrderItemCreateDTO {
+  productId?: number | null;
+  productNo?: string;
+  productName?: string;
+  unitPrice: string;
+  quantity?: number;
+  source?: string;
+}
+
 /** 支付订单 */
 export interface OrderVO {
   id: number;
