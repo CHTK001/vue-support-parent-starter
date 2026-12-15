@@ -1,4 +1,4 @@
-模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-14
+模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -14,7 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
-| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（150/150） |
+| ReDialog/ReDrawer 窗口壳（最大化/最小化浮标；全屏已合并为兼容别名） | 支持 | `components/shared/koiWindowShell.ts`；报告 `06-设计系统与组件/ReDialog与ReDrawer窗口壳生产级验收/ReDialog与ReDrawer窗口壳生产级验收.md`（163/163） |
 | 拖到视口顶边最大化、双击标题栏最大化 | 支持 | `ReDialog.vue:onDocumentMouseUp/onHeaderDblClick`；同报告 h16/h17 |
 | 浮标「全部恢复」+ 数量角标、浮标 × 关闭 | 支持 | `shared/koiWindowShell.ts:restoreAllDocks`、`KoiShellMinimizedDock.vue`；同报告 h13b/h16 |
 | 几何与最大化态持久化（windowStorageKey） | 支持 | `ReDialog.vue:readWindowState`；同报告 h17 |
@@ -61,6 +61,7 @@
 - ~~ReDrawer 内侧边缩放（resizable）：共享缩放核心弹窗/抽屉共用，抽屉按 direction 只开内侧边，松手经 windowStorageKey 落盘~~（2026-12-14，证据：浏览器 h23 5/5，全套 136/136；行为探针 42/42；报告同上）
 - ~~抽屉四向缩放与上下限验收（h24）：ltr 东/ttb 南/btt 北三向贴边不动 + minSize/maxSize 钳制到界外停界上~~（2026-12-14，证据：浏览器 h24 8/8，全套 149/149；报告同上）
 - ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
+- ~~窗口壳无障碍与一致性增强（h26）：焦点环盒内化（工具栏/浮标/热区 outline-offset -2px）、浮标读屏名带标题、最大化 `aria-pressed`、最小化 `aria-keyshortcuts`、缩放热区键盘步进（方向键 10px/Shift 1px + aria-valuenow 钳位）、抽屉 `resize`/`resize-end` 事件与 `windowStorageKey` 最大化态记忆（共享钩子 `getStoredMaximized` 同步落位）~~（2026-12-15，证据：浏览器 h26 12/12，全套 163/163、68 张截图；定向 vue-tsc EXIT=0；报告同上）
 - ~~ReSelect/ReInput/ReRadio 历史与锁定改造（最近存 id、card #430、create #473、ReInput 历史+ghost、ReRadio locked #410）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 - ~~ReInput 快捷提示收进输入框右侧（历史条由 body Teleport 整宽浮层改为 wrapper 内 absolute 右对齐紧凑条，el/modern 两布局统一）~~（2026-12-15，证据：框内复验探针 G01–G08 8/8；截图 `01-01-el-inside-right.png`/`02-02-modern-inside-right.png` 同目录）
 - ~~四组件增强三批（ReSelect 批量跳记/远程历史回显/card 搜索回传/createdValues 落盘/多选已选计数；ReInput el ghost 框内叠字/modern Enter 补记/act 滚动/窄框全宽；ReRadio 锁徽标角标；MessageBox lucian 关闭钮+prompt 校验）~~（2026-12-15，证据：增强探针 16/16；报告同上「增强复验」章节）
@@ -68,7 +69,6 @@
 
 ## 5. 任务：进行中
 
-- 窗口壳无障碍与一致性增强（2026-12-15 开始）：焦点环盒内化（工具栏+浮标+热区）、浮标读屏名带标题、最大化 `aria-pressed`、最小化 `aria-keyshortcuts`、缩放热区键盘步进（方向键/Shift 细步进 + aria-valuenow）、抽屉 `resize`/`resize-end` 事件与最大化态持久化；下一步为重建隔离宿主、新增 h26 段与全量回归、回写计数。
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
 - ReLayout 增强四项（2026-12-15 开始）：描边图标集、页签贴合宽度/文件夹后缀/预览斜体、文件树长路径折叠与悬停展开、编辑区 highlight.js 提供者与配置落盘；下一步为实现后构建浏览器验收。
