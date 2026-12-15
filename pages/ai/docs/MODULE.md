@@ -36,6 +36,9 @@
 - ~~人工单价与通用管理列表切换至 ReTable 缺省引擎~~（2026-12-14，证据：提交 `3201a98ff`；`PricingOverrideSettings.vue` 与 `GenericManagementPage.vue` diff 与编码 BOM=0/FFFD=0；`ModelMetricsSettings.vue` 因锁定行内编辑保留 `engine="element"` 见 §6）
 - ~~用量配置界面生产级浏览器交付验收补跑~~（2026-12-14，证据：Obscura 构建产物同源预览全控件分段通过——开关/货币/数字步进/Provider 51 项/目录帮助与无效校验/脏摘要与恢复取消/真实保存 PUT 200 回读还原/同步入口/暗色，截图 `生产级-01`~`19` 在 `D:\ch\验收报告\01-AI控制台\用量配置界面验收\`，主报告《用量配置界面验收》已更新含 UI/功能增强分析；未实测：真实全量同步仅验入口、目录修正与确认恢复在 Obscura 下定位超时、390px 窄屏截图超时）
 - ~~人脸页慢窗口卡死收口（列表与底栏解耦、底栏镜像跟随 store、切组显式 reload）~~（2026-12-15，证据：报告《人脸重识别》`dist-face-v8` 全量轮 `46/46`、组 `accept-fr8-1797267173679`、清理回读归零；另修 `spring-festival.scss` 注释闭合导致的 lightningcss 构建失败）
+- ~~会话输入 `#` 提示词片段选择~~（2026-12-15，证据：`ChatInput.vue` 扩展 `CommandTrigger='prompt'`，片段源=本地收藏夹 `ai-guada:generate-prompt-favs` + 会话历史去重用户消息，选中插入可编辑纯文本；验收 `hash-picker-opens/filter/insert-fragment/clear-after-insert` PASS，截图 `20-hash-picker`~`22-hash-inserted`）
+- ~~会话输入后续任务/草稿续写幽灵文本~~（2026-12-15，证据：`suggestSessionInput(sessionId, model, draft)`，空草稿整句预测、非空尾随续写，Tab/Right 采纳、Esc dismiss；Obscura 聚焦终验 `probe-ghost.mjs` 13/13：`ghost-visible/ghost-tab-accept` PASS，截图 `23-ghost-tail`/`24-ghost-accepted`；后端 `[InputSuggest]` 日志 raw 与 cleaned 一致非空）
+- ~~会话输入发送/排队/停止单按钮状态~~（2026-12-15，证据：单状态按钮 `data-mode=send|enqueue|stop`，流式+有草稿/附件=排队图标、流式+空草稿=停止图标；验收 `button-send-mode/button-stop-when-streaming-empty/button-enqueue-when-streaming-with-draft` PASS，截图 `25-button-send`/`26-button-stop`/`27-button-enqueue`）
 
 ## 5. 任务：进行中
 
