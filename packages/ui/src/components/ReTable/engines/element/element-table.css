@@ -201,6 +201,11 @@
   align-items: center;
   justify-content: center;
 }
+.re-table .el-table__body-wrapper .el-table__empty-text:has(> .re-table__skeleton) {
+  /* 骨架贴顶填满可视区（与 vxe 引擎同口径）：内容盒撤掉居中，骨架容器
+     height:100% 自行撑满，行数按表体高估算，不靠这一层居中。 */
+  justify-content: flex-start;
+}
 .re-table .el-table__body-wrapper .el-table__empty-text > .re-empty__figure {
   /* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例），
      与 vxe 引擎同一口径。不要写 `--re-empty-figure-width: 100%` + `height: 100%`：

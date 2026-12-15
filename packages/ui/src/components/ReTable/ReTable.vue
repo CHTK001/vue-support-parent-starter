@@ -3280,9 +3280,16 @@ const SKELETON_STAGGER_CAP_MS = 600;
  *
  * <p>优先级：fill 模式读 RO 实测的 `fillTableHeight`（表格元素盒高）；非 fill 读
  * `resolvedHeight ?? resolvedMaxHeight`（页面传的确定高度）；都没有时在挂载后
- * 量一次引擎根元素盒高兜底（{@link skeletonMeasuredHeight}）。无确定高度默认 4 行，
- * 钳制 [1, 60]（2400px 表体封顶：高于此的大表骨架只填上部，避免几百行骨架 DOM 成负担）。</p>
+ * 量一次引擎根元素盒高兜底（{@link skeletonMeasuredHeight}）。无确定高度默认 4 行。</p>
+ *
+ * <p><b>全高自适应（2026-12-15）</b>：骨架容器 `.re-table__skeleton` 改 `height:100%`
+ * 撑满空块（empty-block 在 fill/fixed-height 下 height:100%，非 fill 下 min-height
+ * 链撑满 body），骨架行数 = 容器高估算行数——大表骨架填满可视区而不是只占上半截；
+ * 唯一的封顶是 DOM 安全上限 {@link SKELETON_MAX_ROWS}（超高窗口整页滚动场景下避免
+ * 几百行骨架 DOM），不是可视区裁剪。</p>
  */
+/** 骨架行 DOM 安全上限：超高窗口（2400px+ 表体）下几百行骨架 DOM 的渲染负担界限。 */
+const SKELETON_MAX_ROWS = 60;
 const skeletonMeasuredHeight = ref(0);
 const skeletonRowCount = computed<number>(() => {
   const pick = (h: string | number | undefined): number => {
@@ -3293,7 +3300,7 @@ const skeletonRowCount = computed<number>(() => {
     || pick(resolvedHeight.value ?? resolvedMaxHeight.value)
     || skeletonMeasuredHeight.value;
   if (!num || num <= 0) return 4;
-  return Math.min(60, Math.max(1, Math.ceil((num - 40) / 40)));
+  return Math.min(SKELETON_MAX_ROWS, Math.max(1, Math.ceil((num - 40) / 40)));
 });
 
 /** 非 fill 且无确定高度时量一次引擎根元素盒高（供骨架行数兜底）；已有高度信号时跳过。 */
@@ -5491,6 +5498,10 @@ function runFillMeasure(): void {
   // 表格盒高必须逐帧跟：vxe 的 body 高度由这个值驱动，动画期间不跟会出现
   // 「底部留一条空白、结束时再跳一下」。它只读一次 rect，代价很低。
   measureFillHeight();
+  // 骨架行数兜底高（非 fill 且无确定高度时）随同帧一起跟：窗口缩放/折叠动画期间
+  // 表体高在变，骨架应跟着填满而不是停在挂载那一帧量到的旧值。已有高度信号时
+  // measureSkeletonHeight 自行早退，代价仍是一次早退判断。
+  measureSkeletonHeight();
   // 遮罩只在加载中出现，非加载态一次都不用量（它要读两个 rect + 写 CSS 变量）
   if (dataLoading.value || props.loading) measureLoadingMask();
   // 布局切换（v-if）会换掉表格元素，旧引用已失效：重新 observe 才能继续跟随。
@@ -5608,11 +5619,12 @@ function measureLoadingMask(): void {
   }
 }
 
-/** 加载态变化 → 重测（遮罩只有显示时才有意义） */
+/** 加载态变化 → 重测（遮罩只有显示时才有意义；骨架出现时顺带补量兜底高） */
 watch(
   () => [dataLoading.value, props.loading, useVxe.value] as const,
   () => {
     if (dataLoading.value || props.loading) {
+      measureSkeletonHeight();
       nextTick(() => requestAnimationFrame(measureLoadingMask));
     }
   },
@@ -8949,6 +8961,12 @@ const iconSelect = Select;
   align-items: center;
   justify-content: center;
 }
+.re-table .vxe-table--body-wrapper .vxe-table--empty-block > .vxe-table--empty-content:has(> .re-table__skeleton) {
+  /* 骨架要贴顶填满可视区、与真实数据行同位，不是垂直居中。內容盒原为居中
+     （给 ReEmpty 插图用），骨架出现时改顶对齐；骨架容器自身 height:100% 撑满，
+     行数按表体高估算，所以这里只需撤掉居中。 */
+  justify-content: flex-start;
+}
 .re-table .vxe-table--body-wrapper .vxe-table--empty-block > .vxe-table--empty-content > .re-empty__figure {
   /* 空态图按 ReEmpty 的设计尺寸渲染（宽 100%、上限 336px、hairline 5/4 比例），
      与 element 引擎同一口径。不要写 `--re-empty-figure-width: 100%` + `height: 100%`：
@@ -9420,6 +9438,8 @@ const iconSelect = Select;
   display: flex;
   flex-direction: column;
   width: 100%;
+  height: 100%;
+  min-height: 0;
 }
 .re-table__skeleton-row {
   display: flex;
