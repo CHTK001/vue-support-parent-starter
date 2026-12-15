@@ -1,4 +1,4 @@
-模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/software｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/software｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -36,10 +36,11 @@
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~软件页面可观测性增强（重试轮次/原因、版本未校验与完整性、批量计数）~~（2026-12-15，证据：浏览器 SEG_PASS（任务页第3次重试+确认框轮次+取消不生成；版本未校验/待校验+批量（1）计数）；定向 vue-tsc 基线对照零新增（软件 28 条前后一致，均为既有 TS2352/TS2345）；BOM=0/UTF8=ok/FFFD=0；主报告 §20.7）
+- ~~软件层批量检查（卡片自管勾选 + 批量检查（N））~~（2026-12-15，证据：vite build EXIT=0，产物 SoftwareCatalogView-BQdzeSPK.js 含批量检查/sw-soft-check；浏览器勾选 360软件宝库+7zip 显示批量检查（2）并真实发出 POST /ms/software/softwares/check-batch，任务 162 DONE（found=19），SEG_PASS，截图 25/26；定向 vue-tsc 复跑回到 28 条基线（Catalog TS2352×27、Jobs TS2345×1）零新增；主报告 §20.9）
 
 ## 5. 任务：进行中
 
-- 2026-12-15 软件层批量检查：软件管理卡片开启选择并新增「批量检查（N）」，只提交所选软件集合；完成后定向类型检查与浏览器验收。
+- 暂无
 
 
 ## 6. 任务：未完成

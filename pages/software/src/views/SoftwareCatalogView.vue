@@ -525,9 +525,9 @@ onMounted(() => {
             <el-checkbox
               v-if="canManage"
               class="sw-soft-check"
-              :model-value="softwareSelection.some((item) => item.id === (row as SwSoftware).id)"
+              :model-value="softwareSelection.some((item) => item.id === (row as unknown as SwSoftware).id)"
               aria-label="选择软件进行批量检查"
-              @change="(checked: boolean) => toggleSoftwareSelection(row as SwSoftware, checked)"
+              @change="(checked: boolean) => toggleSoftwareSelection(row as unknown as SwSoftware, checked)"
               @click.stop
             />
             <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as SwSoftware)" />
