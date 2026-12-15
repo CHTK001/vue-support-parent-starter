@@ -861,6 +861,8 @@ const refreshMine = async (force = false) => {
       sysUserCard: data.sysUserCard ?? "",
       sysUserSex: data.sysUserSex ?? 0,
     };
+    // 服务端回读即新基准：否则首帧空表单建立的基线会让「无改动」恒判为脏
+    snapshotMineBaseline();
   } catch (e) {
     console.error("获取用户信息失败", e);
   }
