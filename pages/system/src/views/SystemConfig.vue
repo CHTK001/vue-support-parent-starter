@@ -11,7 +11,7 @@
  *   - 每个模块有英雄区 + 紧凑实时预览；支持全局搜索、就绪度概览；
  *   - 分区内拖拽 = 交换两条配置的 sort 值并批量更新。
  */
-import { buildWatermarkTile, WATERMARK_IMAGE_READY_EVENT, message } from "@repo/core";
+import { buildWatermarkTile, WATERMARK_IMAGE_READY_EVENT, message, refreshHttpCodecSetting } from "@repo/core";
 import { computed, onBeforeUnmount, onMounted, ref, watch, nextTick } from "vue";
 import {
   Cellphone,
@@ -648,6 +648,11 @@ const dirtyRows = computed(() =>
   ),
 );
 const dirtyCount = computed(() => dirtyRows.value.length);
+const dirtySummary = computed(() => {
+  const names = dirtyRows.value.slice(0, 3).map((r) => settingLabel(r));
+  const suffix = dirtyRows.value.length > 3 ? ` 等 ${dirtyRows.value.length} 项` : "";
+  return names.length ? `将更新：${names.join("、")}${suffix}` : "";
+});
 const savingAll = ref(false);
 /** 放弃全部未保存更改，还原为加载时原值 */
 function discardAll() {
@@ -689,9 +694,16 @@ async function saveAll() {
   }
   savingAll.value = true;
   try {
+    const savedCount = dirtyRows.value.length;
+    const savedNames = dirtyRows.value.slice(0, 3).map((r) => settingLabel(r)).join("、");
     await updateBatchSetting(dirtyRows.value);
-    message.success(`已保存 ${dirtyRows.value.length} 项配置`);
     await loadAll();
+    const synced = await refreshHttpCodecSetting().catch(() => false);
+    message.success(
+      synced
+        ? `已保存 ${savedCount} 项配置（${savedNames}），传输加密运行时已同步`
+        : `已保存 ${savedCount} 项配置（${savedNames}），传输加密同步未完成，请稍后刷新`,
+    );
   } catch (e) {
     message.error((e as Error)?.message ?? "批量保存失败");
   } finally {
@@ -1157,7 +1169,7 @@ onBeforeUnmount(destroySortables);
     <Transition name="foot">
       <footer v-if="dirtyCount > 0" class="console__foot">
         <span class="batch-bar__dot" />
-        <span class="batch-bar__info">有 {{ dirtyCount }} 项未保存</span>
+        <span class="batch-bar__info">有 {{ dirtyCount }} 项未保存{{ dirtySummary ? `；${dirtySummary}` : "" }}</span>
         <div class="batch-bar__actions">
           <ReButton @click="discardAll">放弃更改</ReButton>
           <ReButton type="primary" :loading="savingAll" @click="saveAll">

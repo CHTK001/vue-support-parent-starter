@@ -741,6 +741,34 @@ const PAYMENT_METHODS = [
     subTypes: ["WEB", "WAP"],
     description: "电脑网站与手机网站收款",
   },
+  {
+    value: "QQ",
+    label: "QQ钱包支付",
+    channelType: "QQ",
+    subTypes: ["NATIVE", "JSAPI", "APP", "H5"],
+    description: "QQ 钱包统一下单收款（IJPay-QQ）",
+  },
+  {
+    value: "UNIONPAY",
+    label: "银联支付",
+    channelType: "UNIONPAY",
+    subTypes: ["NATIVE", "JSAPI", "APP", "WEB"],
+    description: "银联网关统一收款（IJPay-UnionPay）",
+  },
+  {
+    value: "JDPAY",
+    label: "京东支付",
+    channelType: "JDPAY",
+    subTypes: ["WEB", "H5", "APP"],
+    description: "京东支付收银台收款（IJPay-JDPay）",
+  },
+  {
+    value: "PAYPAL",
+    label: "PayPal支付",
+    channelType: "PAYPAL",
+    subTypes: ["WEB", "H5", "APP"],
+    description: "PayPal Orders API 国际卡收款（IJPay-PayPal）",
+  },
 ];
 type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 

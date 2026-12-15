@@ -10,7 +10,7 @@ import { message } from "@repo/core";
 import { computed, onMounted, ref } from "vue";
 import { listCodecCapabilities, precheckCodec, type CodecCapabilityRow, type CodecPrecheckRow } from "../api/codecApi";
 import { getHttpCodecRuntime } from "@repo/core";
-import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
+import type { ReTableColumn, ReTableLoadParams, RePageResult, ReTableSearchFilter } from "@repo/ui/re-table";
 import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
@@ -55,12 +55,22 @@ const featureOptions = [
   { label: "需提供者", value: "requiresProvider" },
 ];
 
-const searchFilters = computed(() => [
-  { key: "keyword", label: "关键字", type: "input" as const, placeholder: "算法名 / 别名 / 提供者 / 说明 / 密钥形状" },
-  { key: "direction", label: "方向", type: "select" as const, placeholder: "全部方向", options: directionOptions, attrs: { clearable: true } },
-  { key: "recommended", label: "口径", type: "select" as const, placeholder: "全部口径", options: recommendedOptions, attrs: { clearable: true } },
-  { key: "feature", label: "特性", type: "select" as const, placeholder: "全部特性", options: featureOptions, attrs: { clearable: true } },
-  { key: "currentOnly", label: "当前算法", type: "select" as const, placeholder: "全部算法", options: [{ label: "仅当前算法", value: true }, { label: "全部算法", value: false }], attrs: { clearable: true } },
+const searchFilters = computed<ReTableSearchFilter[]>(() => [
+  { key: "keyword", label: "关键字", type: "input", placeholder: "算法名 / 别名 / 提供者 / 说明 / 密钥形状" },
+  { key: "direction", label: "方向", type: "select", placeholder: "全部方向", options: directionOptions, attrs: { clearable: true } },
+  { key: "recommended", label: "口径", type: "select", placeholder: "全部口径", options: recommendedOptions, attrs: { clearable: true } },
+  { key: "feature", label: "特性", type: "select", placeholder: "全部特性", options: featureOptions, attrs: { clearable: true } },
+  {
+    key: "currentOnly",
+    label: "当前算法",
+    type: "select",
+    placeholder: "全部算法",
+    options: [
+      { label: "仅当前算法", value: 1 },
+      { label: "全部算法", value: 0 },
+    ],
+    attrs: { clearable: true },
+  },
 ]);
 
 const recommendedText: Record<string, string> = {
@@ -101,13 +111,13 @@ async function loadTable({ page, pageSize, params }: ReTableLoadParams): Promise
     direction?: string;
     recommended?: string;
     feature?: string;
-    currentOnly?: boolean | string;
+    currentOnly?: boolean | string | number;
   };
   const keyword = String(p.keyword ?? "").trim().toLowerCase();
   const direction = String(p.direction ?? "").trim();
   const recommended = String(p.recommended ?? "").trim();
   const feature = String(p.feature ?? "").trim();
-  const currentOnly = p.currentOnly === true || p.currentOnly === "true";
+  const currentOnly = p.currentOnly === true || p.currentOnly === "true" || p.currentOnly === 1 || p.currentOnly === "1";
   let rows = capabilities.value;
   if (!bootstrapped.value || loadError.value) {
     try {
@@ -354,6 +364,7 @@ onMounted(() => {
         </p>
         <div v-if="precheckError" class="codec-precheck__error" role="alert">
           {{ precheckError }}
+          <div class="codec-precheck__next">请检查后端凭据配置或稍后刷新清单后重试；预检仅验证当前算法能力，不会落库或切换默认算法。</div>
         </div>
         <div v-else-if="precheckResult" class="codec-precheck__result">
           <div class="codec-precheck__line">
@@ -365,6 +376,14 @@ onMounted(() => {
             <span>错误码</span><code>{{ precheckResult.errorCode }}</code>
           </div>
           <p class="codec-precheck__detail">{{ precheckResult.detail }}</p>
+          <p v-if="!precheckResult.available" class="codec-precheck__next">
+            下一步：{{
+              precheckResult.status === "PROVIDER_MISSING"
+                ? "请先在部署侧补齐该算法所需提供者，再重新预检。"
+                : "请核对密钥形状与后端配置，修正后重新预检；不要据此直接切换默认算法。"
+            }}
+          </p>
+          <p v-else class="codec-precheck__next">预检通过仅表示当前环境可用，不会落库或切换默认算法。</p>
         </div>
       </div>
       <template #footer>
@@ -497,6 +516,12 @@ onMounted(() => {
   color: var(--text-primary);
   font-size: 13px;
   line-height: 1.6;
+}
+.codec-precheck__next {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
 }
 .codec-precheck__actions {
   display: flex;

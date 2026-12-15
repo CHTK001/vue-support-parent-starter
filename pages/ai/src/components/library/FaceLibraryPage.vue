@@ -439,7 +439,9 @@
       </div>
 
       <!-- 网格视图：viewerjs 挂在本容器上，点任意图即可缩放/左右切换 -->
-      <div v-if="viewMode === 'grid'" ref="gridRef" v-loading="loading" v-loading-text="loading && visibleItems.length ? '正在加载新分组…' : undefined" class="lib-grid">
+      <div v-if="viewMode === 'grid'" ref="gridRef" class="lib-grid lib-body" :aria-busy="loading">
+        <span v-if="loading && visibleItems.length" class="lib-scanline" aria-hidden="true"></span>
+        <span v-if="loading && visibleItems.length" class="lib-loading-text" role="status">正在加载新分组…</span>
         <figure v-for="item in visibleItems" :key="item.id" class="lib-cell"
           :class="{ 'is-selected': selected.has(item.id), 'is-active': isActive(item) }"
           @click="activate(item)">
@@ -511,7 +513,9 @@
       </div>
 
       <!-- 列表视图 -->
-      <div v-else-if="viewMode === 'list'" ref="listRef" v-loading="loading" v-loading-text="loading && visibleItems.length ? '正在加载新分组…' : undefined" class="lib-list">
+      <div v-else-if="viewMode === 'list'" ref="listRef" class="lib-list lib-body" :aria-busy="loading">
+        <span v-if="loading && visibleItems.length" class="lib-scanline" aria-hidden="true"></span>
+        <span v-if="loading && visibleItems.length" class="lib-loading-text" role="status">正在加载新分组…</span>
         <div v-for="item in visibleItems" :key="item.id" class="lib-row"
           :class="{ 'is-selected': selected.has(item.id), 'is-active': isActive(item) }"
           @click="activate(item)">

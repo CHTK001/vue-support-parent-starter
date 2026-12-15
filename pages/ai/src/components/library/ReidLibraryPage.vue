@@ -141,7 +141,9 @@
         </div>
 
         <!-- 网格 -->
-        <div v-if="viewMode === 'grid'" v-loading="loading" v-loading-text="loading && filtered.length ? '正在加载新分组…' : undefined" class="lib-grid">
+        <div v-if="viewMode === 'grid'" class="lib-grid lib-body" :aria-busy="loading">
+          <span v-if="loading && filtered.length" class="lib-scanline" aria-hidden="true"></span>
+          <span v-if="loading && filtered.length" class="lib-loading-text" role="status">正在加载新分组…</span>
           <figure v-for="item in filtered" :key="item.id" class="lib-cell"
             :class="{ 'is-selected': selected.has(item.id) }">
             <div class="lib-thumb">
@@ -201,7 +203,9 @@
         </div>
 
         <!-- 列表 -->
-        <div v-else v-loading="loading" v-loading-text="loading && filtered.length ? '正在加载新分组…' : undefined" class="lib-list">
+        <div v-else class="lib-list lib-body" :aria-busy="loading">
+          <span v-if="loading && filtered.length" class="lib-scanline" aria-hidden="true"></span>
+          <span v-if="loading && filtered.length" class="lib-loading-text" role="status">正在加载新分组…</span>
           <div v-for="item in filtered" :key="item.id" class="lib-row"
             :class="{ 'is-selected': selected.has(item.id) }">
             <span class="lib-check is-inline" @click.stop="toggleSelect(item)">

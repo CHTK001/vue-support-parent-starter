@@ -165,6 +165,14 @@ const splitLines = computed<string[]>(() => {
   return docStore.value[splitTabId.value] ?? []
 })
 
+/** 副窗格语言按其自身页签推断，不复用主窗格手动覆盖 */
+const splitLanguage = computed(() => {
+  const label = tabs.value.find((tab) => tab.id === splitTabId.value)?.label ?? ''
+  if (label.endsWith('.xml')) return 'xml'
+  if (label.endsWith('.md')) return 'markdown'
+  return 'java'
+})
+
 function closeSplit(): void {
   splitTabId.value = ''
 }
@@ -478,12 +486,18 @@ const editorLines = computed<string[]>({
   },
 })
 
-/** 编辑区语言随当前页签切换（xml/md/java），状态栏语言与之同源 */
+/** 编辑区语言：默认随当前页签切换（xml/md/java），状态栏手动选语言后以手动为准直至切页签 */
+const manualLanguage = ref('')
 const editorLanguage = computed(() => {
+  if (manualLanguage.value) return manualLanguage.value
   const label = tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? ''
   if (label.endsWith('.xml')) return 'xml'
   if (label.endsWith('.md')) return 'markdown'
   return 'java'
+})
+
+watch(activeTab, () => {
+  manualLanguage.value = ''
 })
 
 function seedDoc(tabId: string, fileNodeId?: string): void {
@@ -878,7 +892,10 @@ function onStatusMenuPick(item: { label: string }): void {
   if (statusMenuKey.value === 'eol') statusEol.value = item.label
   else if (statusMenuKey.value === 'encoding') statusEncoding.value = item.label
   else if (statusMenuKey.value === 'indent') statusIndent.value = item.label
-  else if (statusMenuKey.value === 'language') statusLanguage.value = item.label
+  else if (statusMenuKey.value === 'language') {
+    statusLanguage.value = item.label
+    manualLanguage.value = item.label === 'XML' ? 'xml' : item.label === 'Markdown' ? 'markdown' : item.label.toLowerCase()
+  }
 }
 
 function onBranchSelect(item: { label: string }): void {
@@ -901,6 +918,8 @@ function onBranchAction(action: { id: string }): void {
       icon="Folder"
       storage-key="lab.re-layout.v1"
       :tabs="tabs"
+      :tab-max-width="tabMaxWidth"
+      :tab-min-width="tabMinWidth"
       :sidebar-width="300"
       :right-min="360"
       panel-title="大纲"
@@ -1047,7 +1066,7 @@ function onBranchAction(action: { id: string }): void {
             :font-size="editorFontSize"
             :line-height="editorLineHeight"
             :highlighter="labHighlighter"
-            :language="editorLanguage"
+            :language="splitLanguage"
             @input="(next: string[]) => { docStore.value = { ...docStore.value, [splitTabId]: next } }"
           />
         </div>

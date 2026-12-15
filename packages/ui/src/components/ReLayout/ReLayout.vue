@@ -54,6 +54,10 @@ const props = withDefaults(
     showTabs?: boolean;
     /** 页签条右侧是否常驻「新建」按钮 */
     tabAddable?: boolean;
+    /** 页签最大宽度（px）；内置页签条生效，不传默认 180 与 Winc TAB_WIDTH_MAX 同口径 */
+    tabMaxWidth?: number;
+    /** 页签最小宽度（px）；内置页签条生效，不传默认 80 与 Winc TAB_WIDTH_MIN 同口径 */
+    tabMinWidth?: number;
     /** 是否显示左侧资源管理器 */
     showSidebar?: boolean;
     /** 资源管理器宽度（px，v-model:sidebar-width） */
@@ -108,6 +112,8 @@ const props = withDefaults(
     modelValue: '',
     showTabs: true,
     tabAddable: false,
+    tabMaxWidth: 180,
+    tabMinWidth: 80,
     showSidebar: true,
     sidebarWidth: 300,
     minWidth: 240,
@@ -387,7 +393,10 @@ function closeTab(tab: ReLayoutTab): void {
 </script>
 
 <template>
-  <div class="re-layout">
+  <div
+    class="re-layout"
+    :style="{ '--re-layout-tab-max-width': `${tabMaxWidth}px`, '--re-layout-tab-min-width': `${tabMinWidth}px` }"
+  >
     <!-- 顶部菜单栏（Winc / VS Code 式下拉）：提供 menus 即出现 -->
     <div v-if="menus.length" class="re-layout__menubar" role="menubar">
       <div v-for="menu in menus" :key="menu.id" class="re-layout__menu">
@@ -910,10 +919,14 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__tab {
+  position: relative;
   display: flex;
   align-items: center;
   flex: none;
   gap: 0;
+  box-sizing: border-box;
+  max-width: var(--re-layout-tab-max-width, 180px);
+  min-width: var(--re-layout-tab-min-width, 80px);
   height: 26px;
   padding: 0 22px 0 10px;
   color: var(--ws-text-muted, var(--text-secondary));
@@ -941,7 +954,8 @@ function closeTab(tab: ReLayoutTab): void {
 }
 
 .re-layout__tab-label {
-  max-width: 220px;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
