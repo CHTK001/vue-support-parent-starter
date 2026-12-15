@@ -295,7 +295,13 @@ async function onToggle(): Promise<void> {
   }
   toggling.value = true
   try {
-    state.value = await apiService.saveSessionNextTaskEnabled(sessionId, !state.value.enabled)
+    const next = await apiService.saveSessionNextTaskEnabled(sessionId, !state.value.enabled)
+    /*
+     * 关闭后必须整块消失（与 load() 口径一致：关闭则 state 为 null）。
+     * 服务端 setEnabled 不会清掉已存的 tasks，若这里原样保留 next，
+     * visible(tasks>0) 仍为真，用户会看到「已经关了但面板还挂着」的假状态。
+     */
+    state.value = next.enabled ? next : null
   } catch (error) {
     console.error('[NextTask] 保存开关失败:', error)
     // 开关状态以服务端为准：失败时明确告知，而不是让用户以为已保存
