@@ -34,13 +34,18 @@ const props = defineProps<{ loadRows: ReTableLoader }>()
 | `pagination` | 是否分页；`page` / `pageSize` 支持双向绑定 |
 | `minLoadingTime` | 「同步取数」的最短加载时长（毫秒，默认 `0` 关闭）：本地 `data`、同步返回的 loader、缓存命中都会补足该时长，让表格壳先出、数据后到；异步 loader 不受影响 |
 | `loadingSkeleton` | 加载期间是否用骨架行占位表体（默认 `true`，vxe/element 双引擎）；传 `false` 回到空表体 + 转圈 |
+| `rowStyle` | 按行返回内联样式（与 `rowClassName` 同口径，双引擎）；与拖拽排序的 `cursor:grab` 合并共存 |
+| `emptyAction` | 空态动作按钮（`{label, handler?, type?}`）；未传且有活动筛选时默认「清除筛选」 |
+| `settings.refreshHint` | 刷新中细进度条（默认 `true`）：有数据静默刷新时顶部 indeterminate 条，与首载骨架区分 |
 | `config.selection` | `enable` 控制勾选列，`dragSelect` 控制拖框复选（多选开启后也可在表格设置面板里切换） |
 | `searchTogglePosition` | 搜索显隐按钮位置：`auto`（默认，工具栏有其它按钮时并入工具栏，否则放分页条）/ `pagination` / `toolbar` |
 | `virtualScroll` / `virtualScrollX` | 纵向 / 横向虚拟滚动，需要确定的可用高度 |
 | `editable` | 开启编辑；列另需 `editable: true`，改动通过 edit-cache 管理 |
 | `expandable` / `showSummary` | 展开行与合计行 |
 
-常用事件：`selection-change`、`sort-change`、`row-click`、`column-order-change`、`update:page`、`update:page-size`。常用实例方法：`reload()`、`recalculate()`、`getSelectedRows()`、`setColumnWidth(prop, width)`、`autoFitColumns()`、`getEditCache()`。完整契约以 [types.ts](./types.ts) 与组件 props 为准。
+常用事件：`selection-change`、`sort-change`、`row-click`、`column-order-change`、`update:page`、`update:page-size`、`load-error`。常用实例方法：`reload()`、`goto()`、`scrollToRow(key)`、`scrollToTop()`、`scrollToColumn(prop)`、`exportCsv({scope})`、`recalculate()`、`getSelectedRows()`、`setColumnWidth(prop, width)`、`autoFitColumns()`、`getEditCache()`。完整契约以 [types.ts](./types.ts) 与组件 props 为准。
+
+加载失败分两路：表体为空走空态「加载失败 + 重试」；有旧数据时顶部错误条（含重试）且旧行保留。空态动作：显式 `emptyAction` 优先，未传且有活动筛选时默认「清除筛选」（只 emit `search-reset`，靠页面改 params 重载）。
 
 统一样式采用单层内边距，外层无叠加描边；表格网格线继续由 `settings.border` 与引擎绘制。
 `loading` 或远程数据加载时显示表体居中的旋转与「正在加载」，系统减少动画偏好下保留静态状态。

@@ -211,6 +211,34 @@ export interface ReTableSettings {  /** 斑马纹 */
    * focus 优先、其次 hover，一页多表时互不干扰。</p>
    */
   shortcuts?: boolean;
+  /**
+   * 刷新中细进度条（默认 true）：已有数据时静默刷新（翻页 / 自动刷新 / 搜索提交）
+   * 在表体顶部显示一条细进度条，与首载骨架/遮罩区分——用户能看出「正在刷」而不是
+   * 「卡死了」。无数据时不显示（那时走骨架）；`prefers-reduced-motion` 下静止。
+   */
+  refreshHint?: boolean;
+}
+
+/** 空态动作按钮（未提供 #empty 插槽时、空态区底部渲染） */
+export interface ReTableEmptyAction {
+  /** 按钮文案（如「清除筛选」） */
+  label: string;
+  /** 点击回调；搜索无结果时默认走组件内置清除筛选逻辑（见组件 emptyAction 默认） */
+  handler?: () => void | Promise<void>;
+  /** 按钮类型（默认 primary） */
+  type?: "primary" | "default" | "danger";
+}
+
+/** exportCsv 导出范围 */
+export type ReTableExportScope = "page" | "selected" | "loaded";
+/** exportCsv 选项 */
+export interface ReTableExportOptions {
+  /** 导出范围：page=当前页行 / selected=已选行 / loaded=全部已加载行（默认 page） */
+  scope?: ReTableExportScope;
+  /** 文件名（不含扩展名）；缺失时用 tableId 或「表格导出」+ 时间戳 */
+  filename?: string;
+  /** 是否包含表头行（默认 true） */
+  includeHeader?: boolean;
 }
 
 /** 表格布局模式：table（默认）/ view / card；modern / virtual / canvas / radial 已随功能下线移除 */

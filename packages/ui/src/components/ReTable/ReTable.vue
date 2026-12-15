@@ -171,6 +171,8 @@ import type {
   ReTableLoader,
   ReTableLoadParams,
   ReTableSettings,
+  ReTableEmptyAction,
+  ReTableExportOptions,
   ReTableToolbarConfig,
   ReTableToolbarButton,
   ReTableSearchConfig,
@@ -298,10 +300,27 @@ const props = withDefaults(
     rowKey?: string;
     /** 按行返回额外类名（element 引擎走 el-table row-class-name，vxe 引擎走 row-class-name） */
     rowClassName?: (row: Record<string, unknown>, rowIndex: number) => string;
+    /**
+     * 按行返回内联样式（与 {@link rowClassName} 同口径，双引擎一致）。
+     *
+     * <p>典型用途：状态行底色、进度型背景（`background: linear-gradient(...)`）。
+     * 与拖拽排序的 `cursor:grab` 合并而非覆盖——排序模式下两份样式共存。
+     * 返回的键值直接写到行元素 style 上；颜色请用 CSS 变量（koi 令牌 / `--el-*`），
+     * 组件不校验也不改写。</p>
+     */
+    rowStyle?: (row: Record<string, unknown>, rowIndex: number) => Record<string, string>;
     /** vxe 表格可选固定行高；虚拟滚动时按此高度裁切溢出内容，跳过逐格量高。 */
     rowHeight?: number;
     /** 空数据文案 */
     emptyText?: string;
+    /**
+     * 空态动作按钮（未提供 #empty 插槽时渲染在空态下方）。
+     *
+     * <p>传对象则渲染一枚按钮（label 必填）；不传时：搜索区存在且有筛选条件时
+     * 默认渲染「清除筛选」（点它走组件内置重置）；无搜索且无动作则不渲染。
+     * 加载失败时空态改为「加载失败 + 重试」形态（见 loadError 状态），此项不渲染。</p>
+     */
+    emptyAction?: ReTableEmptyAction;
     /** 是否显示分页 */
     pagination?: boolean;
     /** 分页总条数（静态模式下生效） */
@@ -763,6 +782,7 @@ const props = withDefaults(
     rowKey: "id",
     engine: "vxe",
     emptyText: "暂无数据",
+    emptyAction: undefined,
     pagination: true,
     total: 0,
     page: 1,
@@ -1441,6 +1461,43 @@ function onBuiltinSearchReset(): void {
 function onBuiltinSearchRefresh(): void {
   emit("refresh");
   reloadUnlessWatchWill();
+}
+
+/* ========== 空态动作（2026-12-15） ========== */
+
+/** 是否有活动筛选（内置搜索区有值，或页面 params 有非空条件） */
+const hasActiveSearch = computed<boolean>(() => {
+  const sm = props.searchModel;
+  if (sm && Object.values(sm).some((v) => v !== undefined && v !== null && v !== "")) return true;
+  // 页面 params 里除 page/pageSize 外有值也算筛选（本地模式下 params 不生效，但空态文案
+  // 仍应提示可清除——由页面接 search-reset 处理）
+  const p = props.params;
+  if (p) return Object.entries(p).some(([k, v]) => k !== "page" && k !== "pageSize" && v !== undefined && v !== null && v !== "");
+  return false;
+});
+
+/**
+ * 空态动作解析：显式 `emptyAction` 优先；未传时，有活动筛选则默认「清除筛选」
+ * （走 `onBuiltinSearchReset` 同口径只 emit，靠页面改 params 重载）。
+ * 加载失败态不走这里（失败分支单独渲染重试，此动作不叠加）。
+ */
+const resolvedEmptyAction = computed<ReTableEmptyAction | null>(() => {
+  if (props.emptyAction) return props.emptyAction;
+  if (hasActiveSearch.value && searchEnabled.value) {
+    return { label: "清除筛选", handler: () => onBuiltinSearchReset() };
+  }
+  return null;
+});
+
+/** 空态动作点击：有 handler 走 handler（await 吞错），无 handler 走默认清除筛选 */
+async function onEmptyActionClick(): Promise<void> {
+  const a = resolvedEmptyAction.value;
+  if (!a) return;
+  if (a.handler) {
+    try { await a.handler(); } catch { /* handler 自行处理错误提示，组件不替它弹 */ }
+  } else {
+    onBuiltinSearchReset();
+  }
 }
 /** ========== 右键菜单状态 ========== */
 /**
@@ -4414,6 +4471,9 @@ function acceptRemoteResult(records: Array<Record<string, unknown>>): void {
   emit("load", accepted.result);
 }
 
+/** 加载失败态（首批远程取数失败时置位，成功/重载开始时清零）：空态区据此渲染「加载失败 + 重试」。 */
+const loadError = ref<Error | null>(null);
+
 function buildRemoteSource(): ReDataSource<Array<Record<string, unknown>>> {
   const run = async (): Promise<Array<Record<string, unknown>>> => {
     const mine = ++loadGen;
@@ -4429,12 +4489,16 @@ function buildRemoteSource(): ReDataSource<Array<Record<string, unknown>>> {
       if (!remotePageActive || lifecycle !== remoteLifecycleGeneration) throw new Error("表格已离开，本次查询已取消");
       // 这里只暂存元数据；total / load 与 useDataSource 接受行数据的时刻一致。
       if (mine !== loadGen) return records;
+      loadError.value = null;
       pendingRemoteLoad = { records, result, total, generation: mine, lifecycle };
       return records;
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
       // 与成功事件使用同一代次：旧查询失败不能覆盖新查询的成功状态。
-      if (remotePageActive && lifecycle === remoteLifecycleGeneration && mine === loadGen) emit("load-error", err);
+      if (remotePageActive && lifecycle === remoteLifecycleGeneration && mine === loadGen) {
+        loadError.value = err;
+        emit("load-error", err);
+      }
       throw err;
     }
   };
@@ -4651,6 +4715,32 @@ function onPageClick(p: number) {
 }
 
 /** ========== 键盘快捷键（←/→ 上一页/下一页，Ctrl+A 全选当前页，Esc 清空当前页，Home/End 首/末页） ========== */
+
+/**
+ * 刷新中细进度条是否显示（2026-12-15）：已有数据时静默刷新（翻页 / 自动刷新 /
+ * 搜索提交 / 显式 reload）显示一条顶部细条，与首载骨架区分。
+ *
+ * <p>判定：`settings.refreshHint !== false`（默认 true）且 loading 中、且表体已有行
+ * （无行时走骨架/空态，不叠加）。滚动追加不算——那是底部「正在加载更多…」，不顶层提示，
+ * 避免误读为整表刷新。</p>
+ */
+const refreshHintVisible = computed<boolean>(() =>
+  localSettings.value.refreshHint !== false
+  && (dataLoading.value || props.loading)
+  && !scrollLoadingMore.value
+  && tableRows.value.length > 0,
+);
+
+/**
+ * 加载失败提示条是否显示（2026-12-15）：最近一次首批取数失败（`loadError` 有值）
+ * 且非加载中时，在表体顶部渲染错误条（含重试）。与刷新条互斥（一个在飞、一个落定）。
+ * 表体为空时空态区已有「加载失败 + 重试」，此条只在有旧数据时显示，避免双份提示。
+ */
+const loadErrorBarVisible = computed<boolean>(() =>
+  !!loadError.value
+  && !dataLoading.value && !props.loading
+  && tableRows.value.length > 0,
+);
 
 /** 快捷键是否开启（表格设置里可关，默认开） */
 const shortcutsEnabled = computed<boolean>(() => localSettings.value.shortcuts !== false);
@@ -4912,6 +5002,8 @@ function onSizeChange(s: number): void {
 }
 
 async function reload(): Promise<void> {
+  // 显式刷新即一次新的取数尝试：先清掉上一次的失败态，空态区从「加载失败」切回骨架/空
+  loadError.value = null;
   // 显式刷新 = 强制走网络（拿到响应后照常写回存档），缓存只在条件/页码自然变化时命中
   // 滚动分页的刷新 = 回第 1 批重新来（追加的批次随旧条件作废）。
   // 本地模式 dsReload 可能不换数组引用（watch dataList 不触发），这里显式重置兜底。
@@ -4921,6 +5013,170 @@ async function reload(): Promise<void> {
   // 「按下去什么都没发生，过一会儿整页冻住」—— 正是「刷新卡死」的观感来源。
   // 让完这一帧后，loading 动画已经在屏幕上转，取数期间界面依然流畅。
   await scheduleReload(true, true);
+}
+
+/* ========== 程序化滚动（2026-12-15） ========== */
+
+/**
+ * 行内样式合并适配：用户 `rowStyle(row, rowIndex)` + 拖拽排序的 `cursor:grab` 共存。
+ *
+ * <p>两引擎入参形态不同（element: `(row, rowIndex)`；vxe: `({row, rowIndex})`），
+ * 这里归一成组件内部统一签名后分发。未传 rowStyle 且非拖拽时返回 undefined，
+ * 不挂空函数——避免给每行多一次调用与无谓重渲染。</p>
+ */
+function mergedRowStyle(row: Record<string, unknown>, rowIndex: number): Record<string, string> | undefined {
+  const grab = props.rowDraggable || dragMode.value;
+  if (!props.rowStyle && !grab) return undefined;
+  const user = props.rowStyle ? props.rowStyle(row, rowIndex) : undefined;
+  if (!grab) return user;
+  return { ...(user ?? {}), cursor: "grab" };
+}
+/** element 引擎 row-style 入参形态：（row, rowIndex） */
+const elementRowStyle = (row: Record<string, unknown>, rowIndex: number) => mergedRowStyle(row, rowIndex);
+/** vxe 引擎 row-style 入参形态：({ row, rowIndex }) */
+const vxeRowStyle = ({ row, rowIndex }: { row: Record<string, unknown>; rowIndex: number }) => mergedRowStyle(row, rowIndex);
+
+/** 表体纵向滚动容器（引擎原生滚动元素）：找不到回落到表格根元素自身 */
+function bodyScrollEl(): HTMLElement | null {
+  const table = fillTableEl(mainRef.value);
+  if (!table) return null;
+  if (useVxe.value) return table.querySelector<HTMLElement>(".vxe-table--body-wrapper") ?? table;
+  return table.querySelector<HTMLElement>(".el-table__body-wrapper .el-scrollbar__wrap, .el-table__body-wrapper") ?? table;
+}
+
+/** 横向滚动：vxe 走 scrollTo 的 left 参数；element 直接设 scrollLeft（body-wrapper） */
+async function scrollToColumn(prop: string): Promise<boolean> {
+  const idx = visibleColumns.value.findIndex((c) => c.prop === prop);
+  if (idx < 0) return false;
+  await nextTick();
+  const table = fillTableEl(mainRef.value);
+  if (!table) return false;
+  if (useVxe.value) {
+    const inst = vxeTableRef.value as unknown as {
+      scrollTo?: (left: number) => unknown;
+      getColumnByField?: (field: string) => { $el?: HTMLElement; left?: number } | null;
+    } | null;
+    const col = inst?.getColumnByField?.(prop);
+    const left = typeof col?.left === "number" ? col.left : undefined;
+    if (left !== undefined && typeof inst?.scrollTo === "function") {
+      await inst.scrollTo(left);
+      return true;
+    }
+    // 头单元格兜底：按表头单元格 left 偏移滚
+    const headerCell = table.querySelector<HTMLElement>(`.vxe-header--column [data-field="${CSS.escape(prop)}"]`);
+    const wrap = table.querySelector<HTMLElement>(".vxe-table--body-wrapper");
+    if (headerCell && wrap) { wrap.scrollLeft = headerCell.offsetLeft; return true; }
+    return false;
+  }
+  const cell = table.querySelector<HTMLElement>(`th[data-field="${CSS.escape(prop)}"], td[data-field="${CSS.escape(prop)}"]`);
+  const wrap = table.querySelector<HTMLElement>(".el-table__body-wrapper");
+  if (!cell || !wrap) return false;
+  const left = cell.offsetLeft - wrap.clientWidth / 3;
+  wrap.scrollLeft = Math.max(0, left);
+  return true;
+}
+
+/** 回表顶：纵向归零。虚拟表下同样是 scrollTo(0,0)（已渲染区从首行起）。 */
+async function scrollToTop(): Promise<boolean> {
+  await nextTick();
+  const wrap = bodyScrollEl();
+  if (!wrap) return false;
+  if (useVxe.value) {
+    const inst = vxeTableRef.value as unknown as { scrollTo?: (left: number, top: number) => unknown } | null;
+    await inst?.scrollTo?.(0, 0);
+  } else {
+    wrap.scrollTop = 0;
+  }
+  return true;
+}
+
+/**
+ * 按 rowKey 定位到某行（纵向滚到该行进入可视区，并尝试设为当前行）。
+ *
+ * <p>非虚拟路径走 DOM：先在当前页行数据里找到下标，再按行元素 offsetTop 估算
+ * scrollTop（虚拟滚动时行不在 DOM 中，按下标 × 行高估算，虚拟容器随后纠偏到真实位置）。
+ * 找不到（不在当前页/未加载）返回 false，不抛错。</p>
+ */
+async function scrollToRow(key: unknown): Promise<boolean> {
+  const rows = tableRows.value;
+  const idx = rows.findIndex((r) => r[props.rowKey] === key);
+  if (idx < 0) return false;
+  await nextTick();
+  const table = fillTableEl(mainRef.value);
+  const wrap = bodyScrollEl();
+  if (!table || !wrap) return false;
+  // 当前行（双引擎统一走 setCurrentRow；失败不影响滚动结果）
+  try {
+    const inst = (useVxe.value ? vxeTableRef.value : elTableRef.value) as unknown as {
+      setCurrentRow?: (args?: unknown) => unknown;
+    } | null;
+    inst?.setCurrentRow?.(rows[idx]);
+  } catch { /* 当前行设置失败不阻断定位 */ }
+  const rowEls = table.querySelectorAll<HTMLElement>(".vxe-body--row, .el-table__body tr.el-table__row");
+  const rowEl = rowEls[idx];
+  if (rowEl) {
+    // 行已在可视区（整页行数装得下表体时）无需滚动：设 current 后直接算定位成功，
+    // 不把 scrollTop 往负值滚（此前 20 行 fill 表 scrollTop=0 被误判失败）。
+    const wrapRect = wrap.getBoundingClientRect();
+    const rowRect = rowEl.getBoundingClientRect();
+    if (rowRect.bottom > wrapRect.top && rowRect.top < wrapRect.bottom) return true;
+    const target = rowEl.offsetTop - wrap.clientHeight / 3;
+    wrap.scrollTo?.({ top: Math.max(0, target), behavior: "auto" });
+    if (wrap.scrollTop < target - 2) wrap.scrollTop = Math.max(0, target);
+    return true;
+  }
+  // 虚拟滚动：行不在 DOM，按固定行高估算（rowHeight 缺省按引擎当前行高 40/41 口径）
+  const rh = props.rowHeight ?? 40;
+  wrap.scrollTo?.({ top: Math.max(0, idx * rh - wrap.clientHeight / 3), behavior: "auto" });
+  return true;
+}
+
+/* ========== 导出 CSV（2026-12-15，浏览器端下载，不发请求） ========== */
+
+/** CSV 字段转义：含逗号/引号/换行的一律双引号包裹并加倍内部引号 */
+function csvField(v: unknown): string {
+  const s = v === null || v === undefined ? "" : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/**
+ * 导出当前已加载行为 CSV 并触发浏览器下载。
+ *
+ * <p>范围：`page`=当前页行（默认）/ `selected`=已选行 / `loaded`=全部已加载行
+ * （远程滚动模式含已追加批次；页码远程模式只有当前页）。列序与显隐走
+ * {@link visibleColumns}（含列设置结果），单元格值走 formatter / slot 文本口径
+ * （formatter 优先，与表格渲染同源）。文件名缺省用 tableId 或「表格导出」+ 时间戳。</p>
+ */
+function exportCsv(opts?: ReTableExportOptions): boolean {
+  const scope = opts?.scope ?? "page";
+  const rows = scope === "selected" ? allSelectedRows.value
+    : scope === "loaded" ? (dataList.value ?? [])
+    : tableRows.value;
+  if (!rows.length || !visibleColumns.value.length) return false;
+  const lines: string[] = [];
+  if (opts?.includeHeader !== false) {
+    lines.push(visibleColumns.value.map((c) => csvField(c.label)).join(","));
+  }
+  for (const row of rows) {
+    lines.push(visibleColumns.value.map((col) => {
+      const raw = row[col.prop];
+      const text = col.formatter ? col.formatter(row, col, raw) : (raw === null || raw === undefined ? "" : String(raw));
+      return csvField(text);
+    }).join(","));
+  }
+  // BOM 让 Excel 按 UTF-8 打开中文列名
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const name0 = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name0}-${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
 }
 
 /** ========== 内置自动刷新 ========== */
@@ -6636,6 +6892,10 @@ onBeforeUnmount(() => {
 defineExpose({
   reload,
   goto,
+  scrollToRow,
+  scrollToTop,
+  scrollToColumn,
+  exportCsv,
   resetColumns,
   clearCache,
   clearAllSelection,
@@ -7018,6 +7278,16 @@ const iconSelect = Select;
     }"
     :style="rootStyle"
   >
+    <!-- 刷新中细进度条（有数据时静默刷新提示）：不定量 indeterminate 条，表体顶部 2px。
+         无数据时不渲染（走骨架），滚动追加不渲染（底部另有「正在加载更多…」）。 -->
+    <div v-if="refreshHintVisible" class="re-table__refresh-hint" role="status" aria-label="正在刷新" aria-hidden="true">
+      <span class="re-table__refresh-hint-bar" />
+    </div>
+    <!-- 加载失败提示条（有旧数据时刷新失败）：错误文案 + 重试；表体为空时空态区已有同款，不重复 -->
+    <div v-if="loadErrorBarVisible" class="re-table__load-error-bar" role="alert">
+      <span class="re-table__load-error-text">加载失败：{{ loadError?.message || '未知错误' }}</span>
+      <el-button size="small" type="danger" plain :loading="dataLoading" @click="reload">重试</el-button>
+    </div>
     <!-- 内置搜索区（search 开启内置 ReSearch；或 showSearch=true 配合 #search 插槽）
          显隐走 el-collapse-transition（同 ReSearch 的折叠做法）：max-height 过渡，
          不再直接 v-show 硬切。外层容器常驻，只折叠真正的那块内容 ——
@@ -7330,7 +7600,7 @@ const iconSelect = Select;
       :show-summary="showSummary"
       :summary-method="showSummary ? elementSummaryMethod : undefined"
       :span-method="spanMethod ? elementSpanMethod : undefined"
-      :row-style="rowDraggable || dragMode ? { cursor: 'grab' } : undefined"
+      :row-style="props.rowStyle || rowDraggable || dragMode ? elementRowStyle : undefined"
       @row-click="(row: Record<string, unknown>) => emit('row-click', row)"
       @cell-click="(row: Record<string, unknown>, column: TableColumnCtx<Record<string, unknown>>, cell: HTMLTableCellElement, event: PointerEvent) => onCellClick(row, column, cell, event)"
       @row-contextmenu="(row: Record<string, unknown>, column: TableColumnCtx<Record<string, unknown>> | null, event: PointerEvent) => onRowContextMenu(row, column, event)"
@@ -7500,7 +7770,14 @@ const iconSelect = Select;
               />
             </div>
           </div>
-          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
+          <ReEmpty v-else-if="loadError && !loading" layout="plot" description="加载失败">
+            <el-button type="primary" :loading="dataLoading" @click="reload">重试</el-button>
+          </ReEmpty>
+          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText">
+            <el-button v-if="resolvedEmptyAction" :type="resolvedEmptyAction.type ?? 'primary'" @click="onEmptyActionClick">
+              {{ resolvedEmptyAction.label }}
+            </el-button>
+          </ReEmpty>
         </slot>
       </template>
       <slot />
@@ -7545,7 +7822,7 @@ const iconSelect = Select;
       :show-footer="showSummary"
       :footer-method="showSummary ? vxeFooterMethod : undefined"
       :span-method="spanMethod ? vxeSpanMethod : undefined"
-      :row-style="rowDraggable || dragMode ? { cursor: 'grab' } : undefined"
+      :row-style="props.rowStyle || rowDraggable || dragMode ? vxeRowStyle : undefined"
       @cell-click="onVxeCellClick"
       @cell-menu="onVxeCellMenu"
       @header-cell-menu="onVxeHeaderCellMenu"
@@ -7764,7 +8041,14 @@ const iconSelect = Select;
               />
             </div>
           </div>
-          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText" />
+          <ReEmpty v-else-if="loadError && !loading" layout="plot" description="加载失败">
+            <el-button type="primary" :loading="dataLoading" @click="reload">重试</el-button>
+          </ReEmpty>
+          <ReEmpty v-else-if="!loading && !dataLoading" layout="plot" :description="emptyText">
+            <el-button v-if="resolvedEmptyAction" :type="resolvedEmptyAction.type ?? 'primary'" @click="onEmptyActionClick">
+              {{ resolvedEmptyAction.label }}
+            </el-button>
+          </ReEmpty>
         </slot>
       </template>
       <slot />
@@ -9430,6 +9714,48 @@ const iconSelect = Select;
     animation: none;
   }
 }
+
+/* 刷新中细进度条：已有数据静默刷新时的顶部提示（2px，不定量 indeterminate）。
+   颜色只用 --el-*，暗色自动跟随；reduced-motion 下静止（条仍在但不滑）。 */
+.re-table__refresh-hint {
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  background-color: var(--el-fill-color);
+  flex: none;
+}
+.re-table__refresh-hint-bar {
+  display: block;
+  height: 100%;
+  width: 40%;
+  background-color: var(--el-color-primary);
+  animation: re-table-refresh-slide 1.1s ease-in-out infinite;
+}
+@keyframes re-table-refresh-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .re-table__refresh-hint-bar {
+    animation: none;
+    transform: none;
+    width: 100%;
+  }
+}
+
+/* 加载失败提示条：有旧数据时刷新失败的顶部错误条（文案 + 重试）。
+   颜色只用 --el-* 危险色系浅底，暗色自动跟随。 */
+.re-table__load-error-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+  font-size: var(--rt-font-sm, 13px);
+  flex: none;
+}
+.re-table__load-error-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 骨架行：loading 且表体为空时替代空表体（见 #empty 插槽内 loadingSkeleton 分支）。
    用 div 占位不用 <tr>：不干扰 vxe 的行数统计 / 虚拟测量，也不冒充数据行；
