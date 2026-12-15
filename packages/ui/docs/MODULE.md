@@ -61,6 +61,7 @@
 - ~~ReTable/ReSearch 全量回归复测（四批统一验收 + 定向类型检查 + 编码校验）~~（2026-12-15，证据：同报告「全量回归复测」10/10；定向 vue-tsc 本轮文件零新增、BOM=0/FFFD=0）
 - ~~ReTable 继续增强三项（日期格式化/element 滚动触底/分组小计 vxe 多行 footer）~~（2026-12-15，证据：同报告「继续增强三项」3/3；日期双形态、分组三行求和、element 真实滚轮 20→60 追加）
 - ~~ReTable 下一批增强（过滤全选/反选、汇总跳日期列、exportExcel 原生 xlsx）~~（2026-12-15，证据：同报告「下一批增强」5/5；badge=3 全选、反选对称差、日期格留空、xlsx 解包验 sheet）
+- ~~ReTable/ReSearch 再下一批（slot 记忆、汇总跳 id 列、表头全选联动 loaded、导出 scope=all 本地全量）~~（2026-12-15，证据：同报告「再下一批增强」5/5；slot 回填、footer 仅金额、表头全选 30 与全清、CSV 31 行全量）
 - ~~ReSearch 按 id 记忆回填（`id` 定命名空间 + `remember` 默认开，受控非空值优先、重置清存档）~~（2026-12-15，证据：同报告「ReSearch 按 id 记忆回填」4/4；落盘/关记忆不落/重进回显/重置清档）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
@@ -84,6 +85,7 @@
 - ~~页签最大宽可配 + 大纲箭头同行修复（`maxWidth/minWidth` props 与配置滑杆落盘；compact 节点行改 flex 同行）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：调最大宽 180→260 后长页签宽变 260 且 `lab.re-layout.config.v1` 含 `tabMaxWidth:260`、大纲首行箭头/图标/文字中心线同行（612/613/612）；正式截图 `temp/docs-mount/prod/shots-virtual/tab-outline-fix.png`）
 - ~~ReLayout 收口三项（页签宽度下沉外壳 `tabMaxWidth/tabMinWidth`、语言手动覆盖与副窗格独立语言、右侧分屏真实打开）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：外壳根变量 `260px`、状态菜单选 TypeScript 后状态栏回读 TypeScript、向右拆分副窗格出现（x=835,w=1138）且可关闭；正式报告 `06-设计系统与组件/ReLayout工作区实验室正式演示验收`，截图 3 张同目录）
 - ~~ReLayout 分屏补全（向下拆分与移到新窗格真实落点）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：向下拆分副窗格以 column 打开且回执 `已拆分到下方窗格`、关闭即收；移到右侧后主窗格不含 README 且副窗格标题为 readme；大纲复测中心线 612/613/612、标题与数据同列 45px）
+- ~~搜索多文档与历史落盘（遍历全部打开页签分组、点选切页签定位、按文件替换与全部替换、历史落盘重载恢复）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：查 `Debezium` 得 4 文件 10 结果、回车 `polled` 后 `lab.re-layout.search-history.v1` 含 `polled` 且重载聚焦下拉可见；正式截图 `search-multi-doc.png` 同报告目录）
 
 ## 5. 任务：进行中
 

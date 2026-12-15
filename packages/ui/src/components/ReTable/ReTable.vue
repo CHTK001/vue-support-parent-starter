@@ -1177,10 +1177,30 @@ function onSelectionChange(rows: Record<string, unknown>[]): void {
       currentPageKeys.add(key);
     }
   }
+  // loaded 口径：表头全选时引擎只回传当前渲染页，但语义应与 Ctrl+A(scope=loaded) 一致
+  // —— 「当前页全选」⇒ 全部已加载行也选中；「当前页全取消」⇒ 全部已加载行也取消。
+  // 部分勾选（0 < 选中页行数 < 页行数）时不动其它页，保留跨页手工勾选。
+  if (selectionScope.value === "loaded") {
+    const page = pagedRows.value ?? [];
+    const scopeRows = shortcutScopeRows();
+    const allPage = page.length > 0 && page.every((r) => currentPageKeys.has(String(r[props.rowKey] ?? "")));
+    const nonePage = page.length > 0 && page.every((r) => !currentPageKeys.has(String(r[props.rowKey] ?? "")));
+    if (allPage) {
+      for (const row of scopeRows) {
+        const key = String(row[props.rowKey] ?? "");
+        if (key) selectedRowsMap.value[key] = row;
+      }
+    } else if (nonePage) {
+      for (const row of scopeRows) {
+        const key = String(row[props.rowKey] ?? "");
+        if (key) delete selectedRowsMap.value[key];
+      }
+    }
+  }
   // 只移除本次实际渲染页中取消的选择，前端分页尚未展示的行仍需跨页保留。
   for (const row of pagedRows.value ?? []) {
     const key = String(row[props.rowKey] ?? "");
-    if (key && !currentPageKeys.has(key) && selectedRowsMap.value[key]) {
+    if (key && !currentPageKeys.has(key) && selectedRowsMap.value[key] && selectionScope.value !== "loaded") {
       delete selectedRowsMap.value[key];
     }
   }
@@ -5371,19 +5391,24 @@ function csvField(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** 导出行集口径（CSV/Excel 共用）：all=本地全量（远端回落 loaded，诚实不假全量） */
+function exportRows(scope: ReTableExportScope): Array<Record<string, unknown>> {
+  if (scope === "selected") return allSelectedRows.value;
+  if (scope === "all" && !isRemote.value) return applyColumnFilters(dataList.value ?? []);
+  if (scope === "loaded" || scope === "all") return dataList.value ?? [];
+  return tableRows.value;
+}
+
 /**
  * 导出当前已加载行为 CSV 并触发浏览器下载。
  *
  * <p>范围：`page`=当前页行（默认）/ `selected`=已选行 / `loaded`=全部已加载行
- * （远程滚动模式含已追加批次；页码远程模式只有当前页）。列序与显隐走
- * {@link visibleColumns}（含列设置结果），单元格值走 formatter / slot 文本口径
+ * （远程滚动模式含已追加批次；页码远程模式只有当前页）/ `all`=本地全量（过滤后集合）。
+ * 列序与显隐走 {@link visibleColumns}（含列设置结果），单元格值走 formatter / slot 文本口径
  * （formatter 优先，与表格渲染同源）。文件名缺省用 tableId 或「表格导出」+ 时间戳。</p>
  */
 function exportCsv(opts?: ReTableExportOptions): boolean {
-  const scope = opts?.scope ?? "page";
-  const rows = scope === "selected" ? allSelectedRows.value
-    : scope === "loaded" ? (dataList.value ?? [])
-    : tableRows.value;
+  const rows = exportRows(opts?.scope ?? "page");
   if (!rows.length || !visibleColumns.value.length) return false;
   const lines: string[] = [];
   if (opts?.includeHeader !== false) {
@@ -5497,10 +5522,7 @@ function zipStoredBlob(parts: Array<{ name: string; content: string }>): Blob {
  * STORED zip 打包，零新增依赖。数值列写 `<v>` 数字而非文本，避免 Excel 里求和失效。</p>
  */
 function exportExcel(opts?: ReTableExportOptions): boolean {
-  const scope = opts?.scope ?? "page";
-  const rows = scope === "selected" ? allSelectedRows.value
-    : scope === "loaded" ? (dataList.value ?? [])
-    : tableRows.value;
+  const rows = exportRows(opts?.scope ?? "page");
   if (!rows.length || !visibleColumns.value.length) return false;
   const cellXml = (rowIdx: number, colIdx: number, text: string, numeric: boolean) =>
     `<c r="${colName(colIdx)}${rowIdx}"${numeric ? "" : ` t="inlineStr"`}><v>${numeric ? text : `<is><t>${xmlEscape(text)}</t></is>`}</v></c>`;
@@ -6603,8 +6625,8 @@ const vxeSeqConfig = computed(() => ({ startIndex: indexStart.value }));
  */
 function defaultSummaryValues(data: Array<Record<string, unknown>>): Array<string | number> {
   return visibleColumns.value.map((col) => {
-    // 日期列（format.date）不参与求和：毫秒相加无业务意义，留空
-    if (col.format?.date) return "";
+    // 日期列（format.date）与 id 列不参与求和：毫秒/编号相加无业务意义，留空
+    if (col.format?.date || col.prop === props.rowKey || col.prop === "id") return "";
     let sum = 0;
     let has = false;
     for (const row of data) {

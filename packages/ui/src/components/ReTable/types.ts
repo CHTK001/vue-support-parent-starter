@@ -257,11 +257,11 @@ export interface ReTableEmptyAction {
   type?: "primary" | "default" | "danger";
 }
 
-/** exportCsv 导出范围 */
-export type ReTableExportScope = "page" | "selected" | "loaded";
+/** exportCsv/exportExcel 导出范围：page=当前页行 / selected=已选行 / loaded=全部已加载行 / all=本地全量（远程回落 loaded） */
+export type ReTableExportScope = "page" | "selected" | "loaded" | "all";
 /** exportCsv 选项 */
 export interface ReTableExportOptions {
-  /** 导出范围：page=当前页行 / selected=已选行 / loaded=全部已加载行（默认 page） */
+  /** 导出范围：page=当前页行 / selected=已选行 / loaded=全部已加载行 / all=本地全量（远程回落 loaded，缺省 page） */
   scope?: ReTableExportScope;
   /** 文件名（不含扩展名）；缺失时用 tableId 或「表格导出」+ 时间戳 */
   filename?: string;

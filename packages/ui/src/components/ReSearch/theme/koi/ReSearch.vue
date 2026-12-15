@@ -123,7 +123,9 @@ const props = withDefaults(
      * 应关闭——存档会进本机 localStorage）。受控页显式传入的非空 `modelValue`
      * 优先于存档：存档只补缺，不覆盖页面当前值。
      *
-     * <p>仅 filters 模式生效（值对象可序列化）；default slot 模式无统一值出口，跳过。</p>
+     * <p>filters 与 slot 两种模式均生效（值对象统一走 `modelValue` / 内部 `filterValues`）：
+     * filters 模式输入即落盘；slot 模式由宿主在 `update:modelValue` 后值同步到
+     * `filterValues`（watch）再落盘，回填同样只补空值并 emit 同步父级。</p>
      */
     remember?: boolean;
   }>(),
@@ -200,7 +202,7 @@ const routePathForRemember = (() => {
   }
 })();
 const rememberId = computed<string>(() => props.id || routePathForRemember || "");
-const rememberEnabled = computed<boolean>(() => props.remember !== false && rememberId.value !== "" && (props.filters?.length ?? 0) > 0);
+const rememberEnabled = computed<boolean>(() => props.remember !== false && rememberId.value !== "");
 const rememberKey = computed<string>(() => (rememberId.value ? getStorageKey(`re-search:${rememberId.value}`) : ""));
 
 /** 读存档；损坏/不存在返回 undefined */
@@ -235,7 +237,7 @@ function clearRemembered(): void {
 /**
  * 挂载回填：存档只补缺——当前值为空（页面未显式传值）的字段才填存档值，
  * 页面受控的非空值优先。回填后 emit 一次 update:modelValue 同步父级。
- * 仅在 filters 模式且 remember 开启时执行。
+ * filters 与 slot 模式同口径（值统一走 filterValues）。
  */
 function restoreRemembered(): void {
   const saved = readRemembered();
@@ -261,7 +263,13 @@ const isBlank = (v: unknown): boolean =>
 
 watch(
   () => props.modelValue,
-  (v) => { filterValues.value = { ...v }; lastSeen = { ...v }; },
+  (v) => {
+    filterValues.value = { ...v };
+    lastSeen = { ...v };
+    // slot 模式下宿主经 modelValue 回流的值也要落盘（filters 模式的输入已在 onFilterInput 落盘，
+    // 这里再写一次为幂等同值，不影响）
+    persistRemembered();
+  },
   { deep: true },
 );
 function onFilterInput(key: string, val: unknown): void {
