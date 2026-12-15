@@ -63,13 +63,21 @@ import {
   fetchBackupQueueSettings,
   fetchBackupTargets,
   fetchBackupStatus,
+  retryDatabaseBackupTables,
   fetchDatabaseToolDownload,
   fetchDatabaseTools,
   fetchRetryableQueue,
   mergeDatabaseBackup,
   preflightDatabaseRestore,
+  previewDatabaseRestoreScript,
   retryDatabaseBackup,
   saveBackupDir,
+  saveBackupRetention,
+  fetchBackupPlans,
+  saveBackupPlan,
+  deleteBackupPlan,
+  setBackupPlanEnabled,
+  triggerBackupPlan,
   saveBackupQueueSettings,
   saveDatabaseTool,
   subscribeBackupStream,
@@ -81,6 +89,8 @@ import type {
   BackupConfig,
   BackupHistoryRow,
   BackupHistoryStats,
+  BackupPlanRow,
+  BackupScriptPreviewRow,
   BackupPreflightResult,
   BackupProgressEvent,
   BackupQueueItem,
@@ -149,6 +159,17 @@ const retryingTaskId = ref<number | null>(null);
 const queueDrawerVisible = ref(false);
 /** 操作日志抽屉：入口是备份记录标题栏的图标按钮（数据源操作时间线 + 备份动作）。 */
 const operLogVisible = ref(false);
+/** 备份计划抽屉：入口是备份记录标题栏的日历图标（到点只往现有队列入队）。 */
+const planDrawerVisible = ref(false);
+const backupPlans = ref<BackupPlanRow[]>([]);
+const plansLoading = ref(false);
+const planSaving = ref(false);
+const planForm = reactive({
+  id: null as number | null,
+  name: "",
+  cron: "",
+  enabled: true,
+});
 /**
  * 左侧控制栏宽度：交给 ReRailSplit 拖拽 / 双击复位 / ←→ 微调，
  * 宽度偏好写入 localStorage 后刷新保持（沿用数据源页同一把尺）。
@@ -181,6 +202,22 @@ const selectedRestoreAvailable = computed(
 const backupTargets = computed(() => targets.value.filter((target) => target.available !== false));
 /** 行内预检/恢复可用性与左栏「当前选中目标可恢复」一致（目标定位由记录本身决定，弹窗里可换） */
 const restoreRowActionAvailable = computed(() => selectedRestoreAvailable.value);
+/** 主按钮禁用原因：只给用户一句可行动的原因，不把配置/状态/目标三类失败混成一个灰按钮。 */
+const backupActionBlockReason = computed(() => {
+  if (loading.value || refreshingAll.value) return "正在加载备份配置，请稍候";
+  if (!configReady.value) return "备份目标配置尚未加载成功，请先重试加载";
+  if (statusLoading.value) return "正在加载任务状态，请稍候";
+  if (statusError.value) return "任务状态不可用，修复后才能发起备份";
+  if (!config.value.enabled) return "备份中心未启用，请在后端配置中开启";
+  if (!selectedTargetAvailable.value) return "当前备份目标不可用，请重新选择目标";
+  if (tableSelectionMissing.value) return "未选择数据表，请先勾选要备份的表";
+  return "";
+});
+const restoreActionBlockReason = computed(() => {
+  if (backupActionBlockReason.value) return backupActionBlockReason.value;
+  if (!selectedRestoreAvailable.value) return "当前备份目标不支持恢复";
+  return "";
+});
 
 // ==================== 客户端工具配置 / 在线下载 ====================
 
@@ -356,10 +393,15 @@ const dirPickerVisible = ref(false);
 const dirDraft = ref("");
 /** 保存中（防重复提交） */
 const dirSaving = ref(false);
+/** 保留策略草稿（与目录同一弹窗保存；后端落盘后回读生效值） */
+const retentionDraft = ref(30);
+const maxCountDraft = ref(0);
 
-/** 打开目录配置弹窗：草稿从当前生效目录开始 */
+/** 打开目录配置弹窗：草稿从当前生效目录与保留值开始 */
 function openDirConfig(): void {
   dirDraft.value = config.value.backupDir || config.value.defaultBackupDir || "";
+  retentionDraft.value = config.value.retentionDays ?? 30;
+  maxCountDraft.value = config.value.maxBackupCount ?? 0;
   dirConfigVisible.value = true;
 }
 
@@ -398,9 +440,14 @@ async function saveDirConfig(): Promise<void> {
   try {
     const next = await saveBackupDir(path);
     if (!viewAlive) return;
-    config.value = next;
+    // 保留策略与目录同一弹窗保存；改保留不改目录口径，保存后回读生效值再提示
+    const saved = await saveBackupRetention(retentionDraft.value, maxCountDraft.value);
+    if (!viewAlive) return;
+    config.value = { ...next, retentionDays: saved.retentionDays, maxBackupCount: saved.maxBackupCount };
     dirConfigVisible.value = false;
-    message.success(`备份目录已切换为 ${next.backupDir || path}`);
+    message.success(`备份目录已切换为 ${next.backupDir || path} · 保留 ${saved.retentionDays} 天`);
+    retentionDraft.value = saved.retentionDays;
+    maxCountDraft.value = saved.maxBackupCount;
     // 根目录变了，历史记录属于另一个目录，这里必须整表重查（不是静默更新）
     historyPageNum.value = 1;
     await refreshAll();
@@ -903,8 +950,23 @@ function relativeTime(ts?: string): string {
  * @param e 异常
  */
 function errText(e: unknown): string {
-  const err = e as { msg?: string; message?: string };
-  return err?.msg || err?.message || String(e);
+  const err = e as {
+    msg?: string;
+    message?: string;
+    code?: string;
+    status?: number;
+    response?: { status?: number; data?: { msg?: string; message?: string } };
+  };
+  const status = err?.status ?? err?.response?.status;
+  const bodyMsg = err?.response?.data?.msg ?? err?.response?.data?.message;
+  const rawMsg = bodyMsg || err?.msg || err?.message || "";
+  const msg = /^[A-Za-z]*Error$/.test(rawMsg.trim()) ? "" : rawMsg.trim();
+  if (msg) return status && !msg.includes(String(status)) ? `${msg}（HTTP ${status}）` : msg;
+  if (status === 502 || status === 503 || status === 504) return `服务暂时不可用（HTTP ${status}），请确认对应后端服务已启动`;
+  if (status) return `请求失败（HTTP ${status}）`;
+  if (err?.code === "ERR_NETWORK") return "网络连接失败，请确认对应后端服务已启动";
+  if (err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT" || err?.code === "ERR_TIMEOUT") return "请求超时，请稍后重试";
+  return "操作失败，请稍后重试";
 }
 
 /**
@@ -1656,17 +1718,150 @@ async function retryQueueTask(id: number): Promise<void> {
 }
 
 /** 同一页面只允许一个备份浮层：打开新浮层前先关闭其他浮层，避免抽屉与恢复弹窗叠层遮挡 */
-function closeOtherBackupOverlays(except: "queue" | "operLog" | "restore" | "preflight"): void {
+function closeOtherBackupOverlays(except: "queue" | "operLog" | "restore" | "preflight" | "plan"): void {
   if (except !== "queue") queueDrawerVisible.value = false;
   if (except !== "operLog") operLogVisible.value = false;
   if (except !== "restore") restoreVisible.value = false;
   if (except !== "preflight") preflightVisible.value = false;
+  if (except !== "plan") planDrawerVisible.value = false;
 }
 
 /** 打开操作日志抽屉：先关闭队列与恢复相关浮层 */
 function openOperLogDrawer(): void {
   closeOtherBackupOverlays("operLog");
   operLogVisible.value = true;
+}
+
+/** 拉取计划列表（失败保留上次读数，不把计划渲染成空）。 */
+async function loadPlans(): Promise<void> {
+  plansLoading.value = true;
+  try {
+    backupPlans.value = (await fetchBackupPlans()) ?? [];
+  } catch {
+    // 计划是辅助入口，失败时不弹错打断主流程
+  } finally {
+    plansLoading.value = false;
+  }
+}
+
+/** 打开计划抽屉：先关闭其他浮层，再拉最新计划。 */
+async function openPlanDrawer(): Promise<void> {
+  closeOtherBackupOverlays("plan");
+  planDrawerVisible.value = true;
+  await loadPlans();
+}
+
+/** 以左栏当前目标/范围预填新建计划（不另起一套参数口径）。 */
+function startNewPlan(): void {
+  planForm.id = null;
+  planForm.name = "";
+  planForm.cron = "";
+  planForm.enabled = true;
+}
+
+/** 编辑计划：回填名称/cron/启停，目标与范围仍沿用计划自身台账（保存时一并带上）。 */
+function editPlan(plan: BackupPlanRow): void {
+  planForm.id = plan.id;
+  planForm.name = plan.planName || "";
+  planForm.cron = plan.planCron || "";
+  planForm.enabled = (plan.planEnabled ?? 1) !== 0;
+}
+
+/** 保存计划（cron 非法由后端拒绝；成功后以回读渲染下次运行时间）。 */
+async function savePlan(): Promise<void> {
+  if (planSaving.value) return;
+  const name = planForm.name.trim();
+  const cron = planForm.cron.trim();
+  if (!name) {
+    message.warning("请填写计划名称");
+    return;
+  }
+  if (cron && cron.split(/\s+/).length !== 6) {
+    message.warning("cron 须为 6 段表达式（秒 分 时 日 月 周），留空表示仅手动触发");
+    return;
+  }
+  planSaving.value = true;
+  try {
+    const existing = planForm.id != null ? backupPlans.value.find((p) => p.id === planForm.id) : undefined;
+    const saved = await saveBackupPlan({
+      id: planForm.id,
+      name,
+      datasourceId: existing?.planDatasourceId ?? selectedDatasourceId.value,
+      tables: existing ? recordTablesFromPlan(existing) : submitTables.value,
+      includeData: existing ? existing.planIncludeData !== 0 : scopeMode.value === "full",
+      resumeMode: existing?.planResumeMode === "RESTART" ? "RESTART" : resumeMode.value,
+      cron: cron || null,
+      enabled: planForm.enabled,
+    });
+    if (!viewAlive) return;
+    message.success(`计划已保存：${saved.planName || name}`);
+    planForm.id = saved.id;
+    await loadPlans();
+  } catch (e) {
+    if (viewAlive) message.error(`保存计划失败: ${errText(e)}`);
+  } finally {
+    planSaving.value = false;
+  }
+}
+
+/** 从计划台账的选表 JSON 读表名（编辑回填用；解析失败按整库）。 */
+function recordTablesFromPlan(plan: BackupPlanRow): string[] {
+  const raw = plan.planTables;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 启停计划（启用时后端按 cron 重算下次运行时间）。 */
+async function togglePlanEnabled(plan: BackupPlanRow): Promise<void> {
+  const next = (plan.planEnabled ?? 1) === 0;
+  try {
+    const ok = await setBackupPlanEnabled(plan.id, next);
+    if (!ok) {
+      message.warning("计划不存在或已删除，请刷新后重试");
+      return;
+    }
+    message.success(next ? "计划已启用" : "计划已停用");
+    await loadPlans();
+  } catch (e) {
+    message.error(`启停计划失败: ${errText(e)}`);
+  }
+}
+
+/** 手动触发一次计划（停用计划也可手动跑，立即往现有队列入队）。 */
+async function triggerPlanNow(plan: BackupPlanRow): Promise<void> {
+  try {
+    const taskId = await triggerBackupPlan(plan.id);
+    message.success(`已入队 #${taskId}`);
+    await Promise.all([loadPlans(), loadQueue(), loadHistory({ silent: true })]);
+  } catch (e) {
+    message.error(`触发计划失败: ${errText(e)}`);
+  }
+}
+
+/** 删除计划（已入队任务与历史记录不受影响；先确认）。 */
+async function removePlan(plan: BackupPlanRow): Promise<void> {
+  try {
+    await message.confirm(`确定删除计划「${plan.planName || plan.id}」？已入队的任务与备份记录不受影响。`, "删除备份计划");
+  } catch {
+    return;
+  }
+  try {
+    const ok = await deleteBackupPlan(plan.id);
+    if (!ok) {
+      message.warning("计划不存在或已删除，请刷新后重试");
+      return;
+    }
+    message.success("计划已删除");
+    if (planForm.id === plan.id) startNewPlan();
+    await loadPlans();
+  } catch (e) {
+    message.error(`删除计划失败: ${errText(e)}`);
+  }
 }
 
 /** 打开队列抽屉：每次打开都拉一次最新任务，避免看到旧快照 */
@@ -1813,6 +2008,29 @@ function toggleQueueExpand(id: number): void {
   expandedQueueTasks.value = next;
 }
 
+/** 按表重试在途表名（防重复点击；整任务重试共用 retryingTaskId 之外的独立锁） */
+const retryingTableKey = ref("");
+
+/** 只重试展开行里点名的失败表（其余表状态不动；后端拒绝时明确提示不静默整任务重跑）。 */
+async function retryQueueTables(taskId: number, tables: string[]): Promise<void> {
+  const key = `${taskId}:${tables.join(",")}`;
+  if (retryingTableKey.value === key || !tables.length) return;
+  retryingTableKey.value = key;
+  try {
+    const ok = await retryDatabaseBackupTables(taskId, tables);
+    if (!ok) {
+      message.warning("该表当前不可单独重试（可能已完成或不在失败态）");
+      return;
+    }
+    message.success(`已重新排队 ${tables.length} 张失败表`);
+    await Promise.all([loadQueue(), loadHistory({ silent: true })]);
+  } catch (e) {
+    message.error(`按表重试失败: ${errText(e)}`);
+  } finally {
+    retryingTableKey.value = "";
+  }
+}
+
 /** 队列行展开明细：范围、策略、进度计数与最近产物路径（均为行数据回显，不另起请求） */
 function queueDetailText(row: BackupQueueItem): string {
   const t = row.task;
@@ -1945,9 +2163,33 @@ const restoreForm = reactive({
   continueOnError: false,
   skipEmptyCheck: false,
   verifyChecksum: true,
+  /** 目标库不存在时先建库（仅 MySQL 族；后端按安全字符校验库名） */
+  createDatabaseIfNotExists: false,
+  /** 新库名（为空沿用连接串原库名） */
+  newDatabaseName: "",
   /** UI 上的风险确认勾选；提交时映射为 confirm=true */
   confirmAck: false,
 });
+/** 恢复脚本语句预览（只读，不执行；空数组表示未预览或无可预览语句） */
+const restorePreview = ref<BackupScriptPreviewRow[]>([]);
+const restorePreviewLoading = ref(false);
+const restorePreviewError = ref("");
+
+/** 拉取恢复脚本前 5 条语句预览（仅 .sql；失败只在弹窗内提示，不挡恢复提交）。 */
+async function loadRestorePreview(): Promise<void> {
+  const target = restoreForm.scriptFile.trim();
+  restorePreview.value = [];
+  restorePreviewError.value = "";
+  if (!target || !target.toLowerCase().endsWith(".sql")) return;
+  restorePreviewLoading.value = true;
+  try {
+    restorePreview.value = await previewDatabaseRestoreScript(target, 5);
+  } catch (e) {
+    restorePreviewError.value = `预览失败：${errText(e)}`;
+  } finally {
+    restorePreviewLoading.value = false;
+  }
+}
 
 /** ReSelect 允许自由输入与清空，统一收敛为字符串表单值。 */
 function toStringValue(value: unknown): string {
@@ -1989,8 +2231,13 @@ function openRestoreWithScript(scriptFile: string, datasourceId?: number | null,
   restoreForm.continueOnError = false;
   restoreForm.skipEmptyCheck = false;
   restoreForm.verifyChecksum = true;
+  restoreForm.createDatabaseIfNotExists = false;
+  restoreForm.newDatabaseName = "";
   restoreForm.confirmAck = false;
+  restorePreview.value = [];
+  restorePreviewError.value = "";
   restoreVisible.value = true;
+  void loadRestorePreview();
 }
 
 /**
@@ -2043,6 +2290,8 @@ async function submitRestore(): Promise<void> {
       verifyChecksum: restoreForm.verifyChecksum,
       confirm: true,
       datasourceId: restoreDatasourceId.value,
+      createDatabaseIfNotExists: restoreForm.createDatabaseIfNotExists,
+      newDatabaseName: restoreForm.newDatabaseName.trim() || undefined,
     });
     if (!viewAlive) return;
     message.success("恢复任务已提交，进度见右下角任务浮层");
@@ -2429,10 +2678,12 @@ onBeforeUnmount(() => {
               <ReSegmented v-model="resumeMode" :options="RESUME_OPTIONS" size="small" aria-label="中断恢复策略" />
             </div>
           </div>
+          <p v-if="backupActionBlockReason" class="dbb-action-block-reason" role="status">{{ backupActionBlockReason }}</p>
           <ReButton
             icon="FolderAdd"
             :loading="starting"
             :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || !selectedTargetAvailable || tableSelectionMissing"
+            :tip="backupActionBlockReason || undefined"
             @click="enqueueBackup"
           >加入队列</ReButton>
           <ReButton
@@ -2440,11 +2691,13 @@ onBeforeUnmount(() => {
             type="primary"
             :loading="starting"
             :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || !config.enabled || running || !selectedTargetAvailable || tableSelectionMissing"
+            :tip="backupActionBlockReason || undefined"
             @click="startBackup"
           >立即备份</ReButton>
           <ReButton
             icon="RefreshLeft"
             :disabled="loading || refreshingAll || !configReady || statusLoading || !!statusError || running || !selectedRestoreAvailable"
+            :tip="restoreActionBlockReason || undefined"
             @click="openRestoreWithScript('')"
           >恢复数据库</ReButton>
         </div>
@@ -2517,6 +2770,13 @@ onBeforeUnmount(() => {
                   @click="openQueueDrawer"
                 />
               </ReBadge>
+              <ReButton
+                icon="Calendar"
+                layout="square"
+                tip="备份计划（到点入队）"
+                class="dbb-queue-entry"
+                @click="openPlanDrawer"
+              />
             </div>
           </div>
           <!-- 历史统计带：同范围聚合（总数/成功率/大小/最近失败）；取数失败保留上次读数并标过期 -->
@@ -2664,6 +2924,7 @@ onBeforeUnmount(() => {
               { prop: 'includeData', label: '导出内容', width: 100, slot: 'includeData' },
               { prop: 'trigger', label: '触发', width: 70, slot: 'trigger' },
               { prop: 'operator', label: '操作人', width: 80, slot: 'operator' },
+              { prop: 'verifyStatus', label: '自动校验', width: 100, slot: 'verifyStatus' },
               { prop: 'backupPath', label: '备份目录', width: 180, slot: 'backupPath' },
               { prop: 'fileCount', label: '文件数', width: 80 },
               { prop: 'totalSizeBytes', label: '大小', width: 90, slot: 'size' },
@@ -2697,6 +2958,11 @@ onBeforeUnmount(() => {
             </template>
             <template #col-operator="{ row }">
               <span>{{ row.operator || "—" }}</span>
+            </template>
+            <template #col-verifyStatus="{ row }">
+              <ReTag v-if="row.verifyStatus === 'PASS'" size="small" effect="plain" type="success">已校验</ReTag>
+              <ReTag v-else-if="row.verifyStatus === 'FAIL'" size="small" effect="plain" type="danger">校验失败</ReTag>
+              <span v-else class="dbb-dash">—</span>
             </template>
             <template #col-backupPath="{ row }">
               <span
@@ -2857,6 +3123,29 @@ onBeforeUnmount(() => {
             <span>校验 manifest SHA-256（verifyChecksum）</span>
             <ReSegmented v-model="restoreForm.verifyChecksum" :options="BOOLEAN_OPTIONS" size="small" aria-label="校验 manifest SHA-256" />
           </div>
+          <div class="dbb-switch-line">
+            <span>目标库不存在时先建库（仅 MySQL 族）</span>
+            <ReSegmented v-model="restoreForm.createDatabaseIfNotExists" :options="BOOLEAN_OPTIONS" size="small" aria-label="目标库不存在时先建库" />
+          </div>
+        </div>
+        <div v-if="restoreForm.createDatabaseIfNotExists" class="dbb-form__item">
+          <label class="dbb-form__label" for="dbb-restore-new-db">新库名</label>
+          <ReInput
+            id="dbb-restore-new-db"
+            v-model="restoreForm.newDatabaseName"
+            placeholder="留空沿用目标库名；字母开头，仅字母数字下划线"
+            clearable
+          />
+        </div>
+        <div v-if="restorePreviewLoading || restorePreview.length || restorePreviewError" class="dbb-restore-preview" role="status">
+          <p class="dbb-muted">脚本前 5 条语句预览（只读，不执行）：</p>
+          <p v-if="restorePreviewLoading">正在预览…</p>
+          <p v-else-if="restorePreviewError" class="dbb-error">{{ restorePreviewError }}</p>
+          <ol v-else class="dbb-restore-preview__list">
+            <li v-for="row in restorePreview" :key="row.index" class="dbb-restore-preview__item">
+              <span class="dbb-mono">{{ row.index }}.</span> {{ row.preview }}
+            </li>
+          </ol>
         </div>
         <ReAlert
           :type="restoreExtremeRisk ? 'error' : 'warning'"
@@ -3052,6 +3341,45 @@ onBeforeUnmount(() => {
       </template>
     </ReDialog>
 
+    <!-- 备份计划抽屉：到点只往现有队列入队，不另起执行引擎；新建计划沿用左栏当前目标与范围 -->
+    <ReDrawer v-model="planDrawerVisible" title="备份计划" :size="720" :footer-hidden="true">
+      <div class="dbb-plan-panel">
+        <div class="dbb-queue-panel__head">
+          <p class="dbb-table-head__desc">计划到点只入队一次，执行仍走备份队列；cron 留空表示仅手动触发。</p>
+          <ReButton icon="Refresh" :loading="plansLoading" @click="loadPlans">刷新</ReButton>
+        </div>
+        <div class="dbb-plan-form">
+          <ReInput v-model="planForm.name" placeholder="计划名称（必填）" clearable aria-label="计划名称" />
+          <ReInput v-model="planForm.cron" class="dbb-plan-cron" placeholder="cron（6 段，留空仅手动），如 0 0 2 * * *" clearable aria-label="计划 cron 表达式" />
+          <ReSegmented v-model="planForm.enabled" :options="BOOLEAN_OPTIONS" size="small" aria-label="计划启用" />
+          <ReButton type="primary" :loading="planSaving" @click="savePlan">{{ planForm.id ? "更新计划" : "新建计划" }}</ReButton>
+          <ReButton v-if="planForm.id" @click="startNewPlan">取消编辑</ReButton>
+        </div>
+        <p class="dbb-muted">新建计划沿用左栏当前目标、范围与导出内容；编辑时沿用计划自身台账。</p>
+        <div v-if="plansLoading" class="dbb-table-skeleton" role="status" aria-busy="true" aria-label="正在加载备份计划">
+          <ReSkeleton loading animated :rows="3" />
+        </div>
+        <ReEmpty v-else-if="!backupPlans.length" description="暂无备份计划，新建后到点自动入队" :image-size="80" />
+        <div v-else class="dbb-plan-list">
+          <div v-for="plan in backupPlans" :key="plan.id" class="dbb-plan-item">
+            <div class="dbb-plan-item__main">
+              <span class="dbb-plan-item__name">{{ plan.planName || `#${plan.id}` }}</span>
+              <ReTag size="small" effect="plain" :type="(plan.planEnabled ?? 1) !== 0 ? 'success' : 'info'">{{ (plan.planEnabled ?? 1) !== 0 ? "已启用" : "已停用" }}</ReTag>
+              <span class="dbb-muted">{{ plan.planCron || "仅手动触发" }}</span>
+              <span v-if="plan.planNextRunAt" class="dbb-muted">下次 {{ formatDateTime(plan.planNextRunAt) }}</span>
+              <span v-if="plan.planLastTaskId" class="dbb-muted">最近任务 #{{ plan.planLastTaskId }}</span>
+            </div>
+            <div class="dbb-plan-item__ops">
+              <ReButton layout="square" type="primary" icon="VideoPlay" tip="手动触发一次" aria-label="手动触发计划" @click="triggerPlanNow(plan)" />
+              <ReButton layout="square" icon="Edit" tip="编辑计划" aria-label="编辑计划" @click="editPlan(plan)" />
+              <ReButton layout="square" :icon="(plan.planEnabled ?? 1) !== 0 ? 'SwitchButton' : 'VideoPlay'" :tip="(plan.planEnabled ?? 1) !== 0 ? '停用计划' : '启用计划'" :aria-label="(plan.planEnabled ?? 1) !== 0 ? '停用计划' : '启用计划'" @click="togglePlanEnabled(plan)" />
+              <ReButton layout="square" type="danger" icon="Delete" tip="删除计划" aria-label="删除计划" @click="removePlan(plan)" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </ReDrawer>
+
     <!-- 备份队列抽屉：入口是「备份记录」标题栏的队列图标（含未开始/进行中数量徽标）。
          队列只保留未开始与进行中的任务；已完成的任务作为一条备份记录落在「备份记录」里。 -->
     <ReDrawer v-model="queueDrawerVisible" title="备份队列" :size="820" :footer-hidden="true">
@@ -3122,6 +3450,20 @@ onBeforeUnmount(() => {
             </button>
             <div v-if="expandedQueueTasks.has((row as unknown as BackupQueueItem).task.id)" class="dbb-queue-detail" role="status">
               {{ queueDetailText(row as unknown as BackupQueueItem) }}
+              <div v-if="(row as unknown as BackupQueueItem).failedTables?.length" class="dbb-queue-detail__tables">
+                <div v-for="ft in (row as unknown as BackupQueueItem).failedTables" :key="ft.tableName" class="dbb-queue-detail__table">
+                  <span class="dbb-mono" :title="ft.error || ''">{{ ft.tableName }}</span>
+                  <ReButton
+                    layout="square"
+                    type="primary"
+                    icon="RefreshRight"
+                    tip="只重试这张失败表"
+                    :aria-label="`只重试失败表 ${ft.tableName}`"
+                    :loading="retryingTableKey === `${(row as unknown as BackupQueueItem).task.id}:${ft.tableName}`"
+                    @click="retryQueueTables((row as unknown as BackupQueueItem).task.id, [ft.tableName])"
+                  />
+                </div>
+              </div>
             </div>
           </template>
           <template #col-resumeMode="{ row }">{{ (row as unknown as BackupQueueItem).task.taskResumeMode === "RESTART" ? "整任务重跑" : "按表续跑" }}</template>
@@ -3218,6 +3560,16 @@ onBeforeUnmount(() => {
           <p v-if="config.backupDirOverridden" class="dbb-muted dbb-dir-hint">
             当前目录已被页面配置覆盖（启动配置里是 <span class="dbb-mono">{{ config.defaultBackupDir }}</span>）。
           </p>
+        </div>
+        <div class="dbb-form__item">
+          <label class="dbb-form__label" for="dbb-retention-days">保留策略</label>
+          <div class="dbb-dir-row">
+            <ReInputNumber v-model="retentionDraft" :min="1" :max="3650" :step="1" aria-label="保留天数" />
+            <span class="dbb-muted">天</span>
+            <ReInputNumber v-model="maxCountDraft" :min="0" :max="100000" :step="1" aria-label="最大备份份数，0 表示不限" />
+            <span class="dbb-muted">份上限（0 不限）</span>
+          </div>
+          <p class="dbb-muted dbb-dir-hint">超过保留天数或份数的旧批次会被清理；当前生效：保留 {{ config.retentionDays ?? "—" }} 天 · 上限 {{ config.maxBackupCount ?? "—" }} 份。</p>
         </div>
       </div>
       <template #footer>
@@ -3373,6 +3725,13 @@ onBeforeUnmount(() => {
 /* 备份范围四行整块占满一行，不参与两列分配 */
 .dbb-control__actions > .dbb-scope {
   grid-column: 1 / -1;
+}
+.dbb-action-block-reason {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--sev-p2-text, var(--status-warning));
+  font-size: 12px;
+  line-height: 1.5;
 }
 /* 末尾单独成行的动作铺满两列（与上一行同宽对齐） */
 .dbb-control__actions > button:last-child {
@@ -3775,6 +4134,79 @@ onBeforeUnmount(() => {
   line-height: 1.6;
   color: var(--el-text-color-secondary);
   word-break: break-all;
+}
+.dbb-queue-detail__tables {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dbb-plan-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 2px;
+}
+.dbb-plan-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dbb-plan-cron {
+  flex: 1 1 260px;
+  min-width: 180px;
+}
+.dbb-plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dbb-plan-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.dbb-plan-item__main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.dbb-plan-item__name {
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.dbb-plan-item__ops {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.dbb-restore-preview {
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.dbb-restore-preview__list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+.dbb-restore-preview__item {
+  word-break: break-all;
+}
+.dbb-queue-detail__table {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .dbb-table-card :deep(.re-table) {
   padding: 0;

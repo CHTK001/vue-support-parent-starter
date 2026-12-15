@@ -194,6 +194,10 @@ export interface BackupHistoryRow {
   backupMode?: string | null;
   /** 是否导出数据：1 是 / 0 仅结构 */
   includeData?: number | null;
+  /** 自动校验结论：PASS / FAIL（备份收口自动校验回写；手动校验不回写此列） */
+  verifyStatus?: string | null;
+  /** 自动校验时间 */
+  verifyTime?: string | null;
   /** 1=成功 0=失败 */
   success?: number;
   /** 备份目录（绝对路径，指向日期目录） */
@@ -236,6 +240,18 @@ export interface BackupRestoreRequest {
   confirm?: boolean;
   /** 目标数据源 ID（可选，为空回落宿主默认库） */
   datasourceId?: number | null;
+  /** 目标库不存在时先建库（仅 MySQL 族；库名走后端安全字符校验） */
+  createDatabaseIfNotExists?: boolean;
+  /** 新库名（仅建库时生效；为空沿用连接串原库名） */
+  newDatabaseName?: string;
+  [key: string]: unknown;
+}
+
+/** 恢复脚本语句预览行（只读，不执行） */
+export interface BackupScriptPreviewRow {
+  index: number;
+  preview: string;
+  length: number;
   [key: string]: unknown;
 }
 
@@ -429,6 +445,85 @@ export const saveBackupDir = (path: string) =>
     .then(r => unwrap<BackupConfig>(r));
 
 /**
+ * 保存保留策略（保留天数 / 最大份数，落盘后重启仍生效）。
+ *
+ * @param retentionDays 保留天数（≥1）
+ * @param maxBackupCount 最大份数（≥0，0 表示不限）
+ * @returns 落盘后的生效值（以后端回读为准）
+ */
+export const saveBackupRetention = (retentionDays: number, maxBackupCount: number) =>
+  http()
+    .put(`${B}/config/retention`)
+    .data({ retentionDays, maxBackupCount })
+    .then(r => unwrap<{ retentionDays: number; maxBackupCount: number }>(r));
+
+/** 备份计划行（到点只往现有队列入队，不另起执行引擎） */
+export interface BackupPlanRow {
+  id: number;
+  planName?: string;
+  planDatasourceId?: number | null;
+  planTables?: string | null;
+  planIncludeData?: number | null;
+  planResumeMode?: string | null;
+  planCron?: string | null;
+  planEnabled?: number | null;
+  planNextRunAt?: string | null;
+  planLastTaskId?: number | null;
+  planLastRunAt?: string | null;
+  createTime?: string | null;
+  updateTime?: string | null;
+  [key: string]: unknown;
+}
+
+/** 备份计划保存入参（id 非空表示更新该计划） */
+export interface BackupPlanInput {
+  id?: number | null;
+  name: string;
+  datasourceId?: number | null;
+  tables?: string[];
+  includeData?: boolean;
+  resumeMode?: "RESUME" | "RESTART";
+  /** Spring 6 段 cron；空表示仅手动触发 */
+  cron?: string | null;
+  enabled?: boolean;
+}
+
+/** 备份计划列表。 */
+export const fetchBackupPlans = () =>
+  http().get(`${B}/plans`).then(r => unwrap<BackupPlanRow[]>(r));
+
+/** 新增或更新备份计划（cron 非法由后端拒绝，不落脏计划）。 */
+export const saveBackupPlan = (input: BackupPlanInput) =>
+  http()
+    .post(`${B}/plans`)
+    .data({
+      id: input.id ?? null,
+      name: input.name,
+      datasourceId: input.datasourceId ?? null,
+      tables: input.tables ?? [],
+      includeData: input.includeData !== false,
+      resumeMode: input.resumeMode ?? "RESUME",
+      cron: input.cron ?? null,
+      enabled: input.enabled !== false,
+    })
+    .then(r => unwrap<BackupPlanRow>(r));
+
+/** 删除备份计划（已入队任务与历史记录不受影响）。 */
+export const deleteBackupPlan = (id: number) =>
+  http().delete(`${B}/plans/${id}`).then(r => unwrap<boolean>(r));
+
+/** 启停备份计划；启用时按 cron 重算下次运行时间。 */
+export const setBackupPlanEnabled = (id: number, enabled: boolean) =>
+  http()
+    .put(`${B}/plans/${id}/enabled`)
+    .data({ enabled })
+    .then(r => unwrap<boolean>(r));
+
+/** 手动触发一次计划（停用计划也可手动跑，立即往现有队列入队）。 */
+export const triggerBackupPlan = (id: number) =>
+  http().post(`${B}/plans/${id}/trigger`).then(r => unwrap<number>(r));
+
+/**
  * 当前任务状态（末次事件快照 + SSE 订阅数）。
  *
  * @returns 状态快照
@@ -549,6 +644,8 @@ export interface BackupQueueItem {
   done: number;
   failed: number;
   pending: number;
+  /** 失败表清单（展开行列出并支持按表重试；旧后端无此字段时为空） */
+  failedTables?: Array<{ tableName: string; error?: string | null }>;
 }
 
 /**
@@ -613,6 +710,13 @@ export const enqueueDatabaseBackup = (
 export const retryDatabaseBackup = (id: number) =>
   http().post(`${B}/queue/${id}/retry`).then(r => unwrap<boolean>(r));
 
+/** 只重试指定的失败表（其余表状态不动；点名表不存在或非失败态时后端明确拒绝）。 */
+export const retryDatabaseBackupTables = (id: number, tables: string[]) =>
+  http()
+    .post(`${B}/queue/${id}/retry-tables`)
+    .data({ tables })
+    .then(r => unwrap<boolean>(r));
+
 /** 取消尚未开始的队列任务。 */
 export const cancelDatabaseBackup = (id: number) =>
   http().post(`${B}/queue/${id}/cancel`).then(r => unwrap<boolean>(r));
@@ -637,6 +741,17 @@ export const mergeDatabaseBackup = (id: number) =>
  */
 export const triggerDatabaseRestore = (params: BackupRestoreRequest) =>
   http().post(`${B}/restore`).data(params).then(r => unwrap<boolean>(r));
+
+/**
+ * 只读预览恢复脚本前若干条语句（不执行、不落操作日志；仅 .sql）。
+ *
+ * @param target 脚本路径
+ * @param limit 最多返回条数（默认 5）
+ */
+export const previewDatabaseRestoreScript = (target: string, limit = 5) =>
+  http()
+    .get(`${B}/restore/preview?target=${encodeURIComponent(target)}&limit=${limit}`)
+    .then(r => unwrap<BackupScriptPreviewRow[]>(r));
 
 /**
  * 恢复前预检 / 试运行（只读或事务内回滚，不落业务数据）。
