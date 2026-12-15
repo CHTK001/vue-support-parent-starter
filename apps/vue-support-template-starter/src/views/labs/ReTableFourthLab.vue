@@ -24,6 +24,8 @@ const columns: ReTableColumn[] = [
   { prop: 'name', label: '名称', width: 180 },
   { prop: 'status', label: '状态', width: 130, filterable: true, filterOptions: [
     { label: '正常', value: '正常' }, { label: '待审', value: '待审' }, { label: '异常', value: '异常' },
+    // 数据里不存在的值：选中后 0 行 → 空态，用于验「清除筛选」同时清列过滤
+    { label: '已归档', value: '已归档' },
   ] },
   { prop: 'amount', label: '金额', width: 130, format: { thousand: true, decimals: 0 } },
 ]
