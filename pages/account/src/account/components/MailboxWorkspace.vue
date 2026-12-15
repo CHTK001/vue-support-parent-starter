@@ -385,7 +385,6 @@
                       </span>
                     </div>
                   </div>
-                  <ReLoading :loading="true" :text="isEmail ? '正在读取邮件' : '正在读取消息'" />
                 </div>
                 <div v-else-if="!messages.length" class="mb-rows__empty">
                   <ReEmpty layout="modern" :description="emptyText" />

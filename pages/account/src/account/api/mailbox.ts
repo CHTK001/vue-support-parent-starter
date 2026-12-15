@@ -223,6 +223,9 @@ export interface MailboxUnifiedPage {
 export const listUnifiedMailboxMessages = (query?: MailboxQuery) =>
   http()
     .get('/api/mailbox-unified/messages')
+    // 聚合要逐账号真实连 IMAP/POP3，比单账号慢一个量级：走单独长超时（120s），
+    // 后端按单账号超时收敛后整页应在其内返回；沿用全局 30s 会被 axios 直接掐断（实测 timeout of 30000ms exceeded）。
+    .timeout(120000)
     .query({
       folder: query?.folder,
       limit: query?.limit,

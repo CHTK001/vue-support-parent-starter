@@ -878,6 +878,13 @@ export default createVite({
         target: apiTarget,
         changeOrigin: true,
       },
+      // 统一收件箱聚合（/api/mailbox-unified，spring-support-email-starter）在 monitor 后端自身。
+      // 必须显式声明：下面 /api 的缺省目标是 127.0.0.1:8080（本机没有进程），
+      // 漏了这条统一收件箱页一打开就是 502、聚合结果永远读不到数（2026-12-15 实测）。
+      "/api/mailbox-unified": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
       // OAuth 服务端管理控制台（/oauth/admin/**）：签名校验 / 在线模式 / 令牌 TTL /
       // 续期 / RT 轮换 / 限流都是真实热更新端点。缺这条时代理会落到 Vite 兜底，
       // 返回整页 index.html，前端 JSON 解析失败。
