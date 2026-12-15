@@ -134,7 +134,7 @@
         v-else-if="variant === 'table' && rows.length"
         :data="tableRows"
         :columns="columns"
-        engine="element"
+        :virtual-scroll="true"
         table-id="device-vendor-task-states"
         row-key="name"
         :loading="loading"
