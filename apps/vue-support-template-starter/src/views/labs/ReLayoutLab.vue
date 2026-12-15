@@ -157,6 +157,7 @@ function onMenuCommandNotice(payload: { command: string; tabId: string }): void 
 
 /** 右侧分屏副窗格：拆分命令真实打开，内容跟随页签文档存储 */
 const splitTabId = ref('')
+const splitTabLabel = ref('')
 const splitOrientation = ref<'row' | 'column'>('row')
 
 const splitLines = computed<string[]>(() => {
@@ -165,9 +166,9 @@ const splitLines = computed<string[]>(() => {
   return docStore.value[splitTabId.value] ?? []
 })
 
-/** 副窗格语言按其自身页签推断，不复用主窗格手动覆盖 */
+/** 副窗格语言按其自身页签推断，不复用主窗格手动覆盖；移到新窗格后页签已摘走，用保存的标题推断 */
 const splitLanguage = computed(() => {
-  const label = tabs.value.find((tab) => tab.id === splitTabId.value)?.label ?? ''
+  const label = splitTabLabel.value || tabs.value.find((tab) => tab.id === splitTabId.value)?.label || ''
   if (label.endsWith('.xml')) return 'xml'
   if (label.endsWith('.md')) return 'markdown'
   return 'java'
@@ -175,6 +176,7 @@ const splitLanguage = computed(() => {
 
 function closeSplit(): void {
   splitTabId.value = ''
+  splitTabLabel.value = ''
 }
 
 function onTabCommand(payload: { command: string; tabId: string }): void {
@@ -224,6 +226,7 @@ function onTabCommand(payload: { command: string; tabId: string }): void {
     case 'move-right':
     case 'move-down': {
       splitTabId.value = tab.id
+      splitTabLabel.value = tab.label
       splitOrientation.value = payload.command.includes('down') ? 'column' : 'row'
       if (payload.command.startsWith('move')) {
         // 移到新窗格：从主窗格摘下该页签，只留在副窗格
@@ -1055,7 +1058,7 @@ function onBranchAction(action: { id: string }): void {
         />
         <div v-if="splitTabId" class="rl-lab__split-pane">
           <div class="rl-lab__split-head">
-            <span class="rl-lab__split-title">{{ tabs.find((tab) => tab.id === splitTabId)?.label ?? splitTabId }}</span>
+            <span class="rl-lab__split-title">{{ splitTabLabel || tabs.find((tab) => tab.id === splitTabId)?.label || splitTabId }}</span>
             <ReButton layout="square" size="mini" icon="Close" tip="关闭副窗格" aria-label="关闭副窗格" @click="closeSplit" />
           </div>
           <ReLayoutMapCode

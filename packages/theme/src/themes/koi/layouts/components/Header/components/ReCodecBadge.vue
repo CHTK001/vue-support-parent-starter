@@ -8,7 +8,6 @@
         :aria-label="ariaLabel"
         :aria-expanded="popoverVisible"
         :title="ariaLabel"
-        @click="popoverVisible = !popoverVisible"
       >
         <span class="koi-codec-badge__dot" aria-hidden="true"></span>
         <span class="koi-codec-badge__text">{{ displayLabel }}</span>

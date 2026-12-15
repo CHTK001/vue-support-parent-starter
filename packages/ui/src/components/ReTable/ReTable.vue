@@ -2977,6 +2977,18 @@ function onColumnFilterChange(col: ReTableColumn, values: Array<string | number>
   }
 }
 
+/** 过滤面板全选：选中该列全部候选值（走与勾选同一出口，远程回首��） */
+function selectAllColumnFilter(col: ReTableColumn): void {
+  onColumnFilterChange(col, columnFilterOptions(col).map((o) => o.value));
+}
+
+/** 过滤面板反选：候选值与已选做对称差 */
+function invertColumnFilter(col: ReTableColumn): void {
+  const all = columnFilterOptions(col).map((o) => o.value);
+  const cur = new Set((columnFilters.value[col.prop] ?? []).map(String));
+  onColumnFilterChange(col, all.filter((v) => !cur.has(String(v))));
+}
+
 /**
  * 表格实际渲染的行。
  *
@@ -5399,6 +5411,140 @@ function exportCsv(opts?: ReTableExportOptions): boolean {
   return true;
 }
 
+/* ========== 导出 Excel（2026-12-15，原生 OOXML + STORED zip，零新依赖） ========== */
+
+/** XML 文本转义（用户数据进 sheet 前必做） */
+function xmlEscape(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+
+/** 列下标 → Excel 列名（0→A，26→AA） */
+function colName(idx: number): string {
+  let s = "";
+  let n = idx + 1;
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+/** CRC32（zip 条目校验，查表法） */
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** 把 [{name, content}] 打成 STORED（不压缩）zip Blob —— xlsx 本质就是 zip 包 XML */
+function zipStoredBlob(parts: Array<{ name: string; content: string }>): Blob {
+  const enc = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  const centrals: Uint8Array[] = [];
+  let offset = 0;
+  const push = (b: Uint8Array) => { chunks.push(b); offset += b.length; };
+  const u16 = (v: number) => new Uint8Array([v & 0xff, (v >> 8) & 0xff]);
+  const u32 = (v: number) => new Uint8Array([v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff]);
+  const cat = (...bs: Uint8Array[]) => {
+    const out = new Uint8Array(bs.reduce((s, b) => s + b.length, 0));
+    let o = 0;
+    for (const b of bs) { out.set(b, o); o += b.length; }
+    return out;
+  };
+  for (const part of parts) {
+    const nameB = enc.encode(part.name);
+    const dataB = enc.encode(part.content);
+    const crc = crc32(dataB);
+    const local = cat(
+      u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0),
+      u32(crc), u32(dataB.length), u32(dataB.length), u16(nameB.length), u16(0),
+      nameB,
+    );
+    push(local);
+    push(dataB);
+    const central = cat(
+      u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
+      u32(crc), u32(dataB.length), u32(dataB.length), u16(nameB.length),
+      u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset - local.length - dataB.length),
+      nameB,
+    );
+    centrals.push(central);
+  }
+  const cdStart = offset;
+  let cdSize = 0;
+  for (const c of centrals) { push(c); cdSize += c.length; }
+  push(cat(
+    u32(0x06054b50), u16(0), u16(0), u16(parts.length), u16(parts.length),
+    u32(cdSize), u32(cdStart), u16(0),
+  ));
+  return new Blob(chunks as BlobPart[], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+/**
+ * 导出当前已加载行为 xlsx 并触发浏览器下载（与 {@link exportCsv} 同范围口径）。
+ *
+ * <p>原生 OOXML：inlineStr 写单元格（数值仍按数值写，日期按列 format 输出文本），
+ * STORED zip 打包，零新增依赖。数值列写 `<v>` 数字而非文本，避免 Excel 里求和失效。</p>
+ */
+function exportExcel(opts?: ReTableExportOptions): boolean {
+  const scope = opts?.scope ?? "page";
+  const rows = scope === "selected" ? allSelectedRows.value
+    : scope === "loaded" ? (dataList.value ?? [])
+    : tableRows.value;
+  if (!rows.length || !visibleColumns.value.length) return false;
+  const cellXml = (rowIdx: number, colIdx: number, text: string, numeric: boolean) =>
+    `<c r="${colName(colIdx)}${rowIdx}"${numeric ? "" : ` t="inlineStr"`}><v>${numeric ? text : `<is><t>${xmlEscape(text)}</t></is>`}</v></c>`;
+  const sheetRows: string[] = [];
+  let r = 1;
+  if (opts?.includeHeader !== false) {
+    sheetRows.push(`<row r="${r}">` + visibleColumns.value.map((c, ci) => cellXml(r, ci, c.label, false)).join("") + "</row>");
+    r++;
+  }
+  for (const row of rows) {
+    const cells = visibleColumns.value.map((col, ci) => {
+      const raw = row[col.prop];
+      const text = col.formatter ? col.formatter(row, col, raw) : applyColumnFormat(raw, col);
+      const numeric = !col.formatter && !col.format?.date && text.trim() !== "" && Number.isFinite(Number(text.replace(/,/g, "")));
+      return cellXml(r, ci, numeric ? String(Number(text.replace(/,/g, ""))) : text, numeric);
+    }).join("");
+    sheetRows.push(`<row r="${r}">${cells}</row>`);
+    r++;
+  }
+  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows.join("")}</sheetData></worksheet>`;
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`;
+  const wbRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`;
+  const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const blob = zipStoredBlob([
+    { name: "[Content_Types].xml", content: types },
+    { name: "_rels/.rels", content: rels },
+    { name: "xl/workbook.xml", content: wb },
+    { name: "xl/_rels/workbook.xml.rels", content: wbRels },
+    { name: "xl/worksheets/sheet1.xml", content: sheet },
+  ]);
+  const name0 = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${name0}-${stamp}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
 /** ========== 内置自动刷新 ========== */
 /** 传 true 用默认档位，传对象可换档位 / 设默认间隔 */
 const autoRefreshCfg = computed(() => (typeof props.autoRefresh === "object" ? props.autoRefresh : null));
@@ -6457,6 +6603,8 @@ const vxeSeqConfig = computed(() => ({ startIndex: indexStart.value }));
  */
 function defaultSummaryValues(data: Array<Record<string, unknown>>): Array<string | number> {
   return visibleColumns.value.map((col) => {
+    // 日期列（format.date）不参与求和：毫秒相加无业务意义，留空
+    if (col.format?.date) return "";
     let sum = 0;
     let has = false;
     for (const row of data) {
@@ -7148,6 +7296,7 @@ defineExpose({
   scrollToTop,
   scrollToColumn,
   exportCsv,
+  exportExcel,
   resetColumns,
   clearCache,
   clearAllSelection,
@@ -7933,8 +8082,10 @@ const iconSelect = Select;
                   <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
                     <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
                   </ElCheckboxGroup>
-                  <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
-                    <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                  <div class="re-table__filter-actions">
+                    <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
+                    <el-button size="small" text @click="invertColumnFilter(col)">反选</el-button>
+                    <el-button v-if="columnFilters[col.prop]?.length" size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
                   </div>
                 </div>
               </ElPopover>
@@ -7980,8 +8131,10 @@ const iconSelect = Select;
                   <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
                     <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
                   </ElCheckboxGroup>
-                  <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
-                    <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                  <div class="re-table__filter-actions">
+                    <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
+                    <el-button size="small" text @click="invertColumnFilter(col)">反选</el-button>
+                    <el-button v-if="columnFilters[col.prop]?.length" size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
                   </div>
                 </div>
               </ElPopover>
@@ -8192,8 +8345,10 @@ const iconSelect = Select;
                 <ElCheckboxGroup :model-value="columnFilters[col.prop] ?? []" @change="(v: unknown) => onColumnFilterChange(col, (v as Array<string | number>) ?? [])">
                   <ElCheckbox v-for="opt in columnFilterOptions(col)" :key="String(opt.value)" :value="opt.value" :label="opt.label" />
                 </ElCheckboxGroup>
-                <div v-if="columnFilters[col.prop]?.length" class="re-table__filter-actions">
-                  <el-button size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
+                <div class="re-table__filter-actions">
+                  <el-button size="small" text @click="selectAllColumnFilter(col)">全选</el-button>
+                  <el-button size="small" text @click="invertColumnFilter(col)">反选</el-button>
+                  <el-button v-if="columnFilters[col.prop]?.length" size="small" text @click="onColumnFilterChange(col, [])">清除</el-button>
                 </div>
               </div>
             </ElPopover>

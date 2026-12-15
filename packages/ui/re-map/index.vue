@@ -613,7 +613,13 @@ const handleToolStateByType = (
       }
     },
 
-    // 保留原来的'flight-line'处理器以保持兼容性
+    // 飞线面板显示/隐藏（ToolbarObject 以 flightLine 触发，本处以 flight-line 转发兼容）
+    flightLine: () => {
+      showFlightLinePanel.value = active;
+      logger.debug(
+        `[FlightLine] 飞线面板状态变化: ${active ? "显示" : "隐藏"}`,
+      );
+    },
     "flight-line": () => {
       logger.debug(
         `[FlightLine] 收到旧版flight-line事件，转发到flightLine处理器`,
@@ -1178,6 +1184,19 @@ defineExpose({
   setZoom: (zoom: number) => mapObj?.setZoom(zoom),
   getCenter: () => mapObj?.getCenter(),
   getZoom: () => mapObj?.getZoom(),
+  // 切换底图源（图层面板只能切同源 tile；跨源切换走此 API，与面板同一条 switchBaseLayer 链路）
+  switchBaseLayer: (mapType: MapType, mapTile: MapTile) => {
+    if (!mapObj || !configObject) return false;
+    configObject.setMapType(mapType);
+    configObject.setMapTile(mapTile);
+    const success = mapObj.switchBaseLayer(mapType, mapTile);
+    if (success) emit("layer-change", { mapType, mapTile });
+    return success;
+  },
+  getBaseLayer: () => ({
+    mapType: configObject?.getMapType(),
+    mapTile: configObject?.getMapTile(),
+  }),
 
   // 标记点操作
   addMarker: (options: MarkerOptions) => {

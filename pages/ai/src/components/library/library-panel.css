@@ -899,3 +899,42 @@ button.lib-stat:active {
   flex-direction: column;
   gap: 6px;
 }
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代切组整块遮罩。
+   首载仍走上方同盒形骨架；切组/刷新已有行时只挂扫描条，旧行保持可读。 */
+.lib-body {
+  position: relative;
+}
+
+.lib-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: lib-scan 1s linear infinite;
+}
+
+@keyframes lib-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.lib-loading-text {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.lib-list > .lib-loading-text {
+  grid-column: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-scanline {
+    animation: none;
+  }
+}

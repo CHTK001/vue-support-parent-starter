@@ -80,6 +80,7 @@
 - ~~ReLayout 正式演示纠正（底部配置锚定浮层、大纲行单行、页签菜单回执、实验室点左侧切右侧）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：点 `pom.xml` 右侧首行变为 XML 声明、点 `DebeziumPolledDirectory.java` 右侧变为包声明且 16 行、底部配置浮层锚定按钮上方（底边 ≤ 按钮顶）、大纲图标与文字同行（行高 20、图标 y 与文字 y 差 ≤3）、页签条五项不重叠且长名截为 `DebeziumPolledDirectory.`、页签右键 15 项可点且复制路径回执浮卡+剪贴板一致；正式截图 `temp/docs-mount/prod/shots-virtual/enhanced-restored-2.png`）
 - ~~页签最大宽可配 + 大纲箭头同行修复（`maxWidth/minWidth` props 与配置滑杆落盘；compact 节点行改 flex 同行）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：调最大宽 180→260 后长页签宽变 260 且 `lab.re-layout.config.v1` 含 `tabMaxWidth:260`、大纲首行箭头/图标/文字中心线同行（612/613/612）；正式截图 `temp/docs-mount/prod/shots-virtual/tab-outline-fix.png`）
 - ~~ReLayout 收口三项（页签宽度下沉外壳 `tabMaxWidth/tabMinWidth`、语言手动覆盖与副窗格独立语言、右侧分屏真实打开）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：外壳根变量 `260px`、状态菜单选 TypeScript 后状态栏回读 TypeScript、向右拆分副窗格出现（x=835,w=1138）且可关闭；正式报告 `06-设计系统与组件/ReLayout工作区实验室正式演示验收`，截图 3 张同目录）
+- ~~ReLayout 分屏补全（向下拆分与移到新窗格真实落点）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：向下拆分副窗格以 column 打开且回执 `已拆分到下方窗格`、关闭即收；移到右侧后主窗格不含 README 且副窗格标题为 readme；大纲复测中心线 612/613/612、标题与数据同列 45px）
 
 ## 5. 任务：进行中
 

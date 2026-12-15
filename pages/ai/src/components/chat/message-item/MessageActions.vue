@@ -3,7 +3,7 @@
     :class="[isAssistant ? 'justify-start -translate-x-1' : 'justify-end translate-x-1']">
 
     <LTooltip :content="t('chat.messageActions.copy')" placement="top">
-      <div class="message-action-button" role="button" :aria-label="t('chat.messageActions.copy')" @click="$emit('copy')">
+      <div class="message-action-button" role="button" tabindex="0" :aria-label="t('chat.messageActions.copy')" @click="$emit('copy')" @keydown.enter.prevent="$emit('copy')" @keydown.space.prevent="$emit('copy')">
         <el-icon :size="16">
           <Copy16Regular />
         </el-icon>
@@ -12,7 +12,7 @@
 
     <template v-if="!isAssistant && allowGenerate">
       <LTooltip :content="t('chat.messageActions.regenerate')" placement="top">
-        <div class="message-action-button" role="button" :aria-label="t('chat.messageActions.regenerate')" @click="$emit('generate')">
+        <div class="message-action-button" role="button" tabindex="0" :aria-label="t('chat.messageActions.regenerate')" @click="$emit('generate')" @keydown.enter.prevent="$emit('generate')" @keydown.space.prevent="$emit('generate')">
           <el-icon :size="16">
             <ArrowClockwise16Regular />
           </el-icon>
@@ -145,6 +145,4 @@ const handleCommand = (command: string) => {
 @reference "tailwindcss";
 
 .message-action-button {
-  @apply cursor-pointer flex items-center gap-1 py-1 px-1 rounded-md mr-1 hover:bg-[var(--color-surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-gray-100 disabled:hover:text-gray-400 transition-transform duration-100;
-}
-</style>
+  @apply cursor-pointer flex items-center gap-1 py-1 px-1 rounded-md mr-1 hover:bg-[var(--color-surface-hover)] disabled:opacity-40 disabled:cursor-not-allowed dis

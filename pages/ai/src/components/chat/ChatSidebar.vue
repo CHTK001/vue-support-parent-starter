@@ -34,15 +34,22 @@
               <div class="empty-state-description text-xs text-gray-400">
                 {{ searchKeyword ? t('chat.sidebar.noMatchSessionDesc') : t('chat.sidebar.noSessionDesc') }}
               </div>
+              <ReButton v-if="!searchKeyword" type="primary" size="small" class="mt-3" @click="handleButtonClick('create')">
+                {{ t('chat.sidebar.newSession') }}
+              </ReButton>
+              <ReButton v-else size="small" class="mt-3" @click="clearSearch">
+                {{ t('common.clear') }}
+              </ReButton>
             </div>
           </template>
           <template v-else>
             <div v-for="session in filteredSessions" :key="session.id"
               class="flex items-center gap-2.5 px-2 mx-1 my-[0.2rem] rounded-lg cursor-pointer transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] group"
+              role="button" tabindex="0" :aria-label="session.title || ''"
               :class="{
                 'session-item-active': session.id === currentSessionId,
                 'session-item-inactive': session.id !== currentSessionId
-              }" @click="selectSession(session)">
+              }" @click="selectSession(session)" @keydown.enter.prevent="selectSession(session)" @keydown.space.prevent="selectSession(session)">
               <!-- <Avatar class="session-avatar" :src="session.character?.avatarUrl || session.avatarUrl"
                 :name="session.character?.title || session.title" type="assistant" round /> -->
 
@@ -81,11 +88,11 @@
                 </el-icon>
                 <span>{{ t('common.loading') }}</span>
               </div>
-              <div v-else
-                class="text-sm text-gray-400 cursor-pointer hover:text-blue-500 transition-colors"
+              <button v-else type="button"
+                class="text-sm text-gray-400 cursor-pointer hover:text-[var(--el-color-primary)] transition-colors bg-transparent border-0 p-0"
                 @click="loadMoreSessions">
                 {{ t('chat.sidebar.loadMore', { n: totalSessionsCount - filteredSessions.length }) }}
-              </div>
+              </button>
             </div>
           </template>
         </ScrollContainer>
@@ -213,6 +220,11 @@ const debouncedSearch = useDebounceFn((): void => {
 const handleSearchInput = (value: string): void => {
   searchKeyword.value = value
   debouncedSearch()
+}
+
+/** 清空搜索：回到全量会话列表（空态里「没有匹配」时唯一可走的恢复动作） */
+const clearSearch = (): void => {
+  searchKeyword.value = ''
 }
 
 // 处理下拉菜单选择
