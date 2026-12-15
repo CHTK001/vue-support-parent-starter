@@ -114,7 +114,7 @@
           :data="rows"
           :columns="tableColumns"
           :loading="loadingRows"
-          engine="element"
+          :virtual-scroll="true"
           :pagination="false"
           :toolbar="false"
           :settings="{ border: false }"
