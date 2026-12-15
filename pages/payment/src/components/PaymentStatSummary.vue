@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import PaymentSummary from "./PaymentSummary.vue";
 import { fetchPaymentStatSummary, type PaymentStatMetric } from "../api/paymentApi";
 import { fmtTime } from "../views/payCommon";
-import { STAT_MENU_MODULES, usePaymentRealtime } from "../composables/usePaymentRealtime";
+import { STAT_MENU_MODULES, usePaymentRealtime, usePaymentRealtimeConnected } from "../composables/usePaymentRealtime";
 
 interface SummaryItem {
   label: string;
@@ -53,6 +53,14 @@ async function reload(): Promise<void> {
   }
 }
 
+const realtimeConnected = usePaymentRealtimeConnected();
+/** 连接状态文案：与统计中心同一口径，未连接显式降级为快照 */
+const realtimeText = computed(() =>
+  realtimeConnected.value
+    ? `实时已连接${computedAt.value ? ` · 更新于 ${fmtTime(computedAt.value)}` : ""}`
+    : `实时未连接，显示当前快照${computedAt.value ? ` · 更新于 ${fmtTime(computedAt.value)}` : ""}`,
+);
+
 onMounted(() => { void reload(); });
 usePaymentRealtime((changed) => {
   const modules = STAT_MENU_MODULES[props.menu];
@@ -72,7 +80,7 @@ defineExpose({ reload });
   >
     <header class="pay-band-stats__head">
       <h2>{{ title || scope }}</h2>
-      <span class="pay-band-stats__scope">{{ usingStat ? '后台统计口径' : scope }}</span>
+      <span class="pay-band-stats__scope">{{ usingStat ? '后台统计口径' : scope }} · {{ realtimeText }}</span>
     </header>
     <div v-if="items.length" class="pay-band-stats__row">
       <span v-for="item in items" :key="item.label" class="pay-band-stats__item" :class="item.tone ? `is-${item.tone}` : ''">
@@ -82,7 +90,7 @@ defineExpose({ reload });
     </div>
     <div v-else class="pay-band-stats__empty">尚未成功加载统计</div>
   </section>
-  <PaymentSummary v-else :loading="busy" :items="items" :scope="usingStat ? '后台统计口径' : scope" />
+  <PaymentSummary v-else :loading="busy" :items="items" :scope="`${usingStat ? '后台统计口径' : scope} · ${realtimeText}`" />
 </template>
 
 <style scoped>

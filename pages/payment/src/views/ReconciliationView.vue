@@ -58,6 +58,7 @@ import {
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import { useDetailColumnCount } from "./useDetailColumnCount";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 const detailColumnCount = useDetailColumnCount();
 const activeTab = ref("statements");
@@ -71,6 +72,8 @@ const statementSearch = ref<Record<string, unknown>>({
   billDateTo: "",
   status: "",
 });
+// 对账双表筛选与 URL 同步，前缀隔离同页键名（stmt_/diff_）
+useSearchUrlSync(statementSearch, { prefix: "stmt_" });
 /** 对账单状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATEMENT_STATUS_OPTIONS = [
   { label: "全部", value: "" },
@@ -398,6 +401,7 @@ const diffSearch = ref<Record<string, unknown>>({
   channelType: "",
   diffType: "",
 });
+useSearchUrlSync(diffSearch, { prefix: "diff_" });
 /** 差异类型快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const DIFF_TYPE_OPTIONS = [
   { label: "全部", value: "" },

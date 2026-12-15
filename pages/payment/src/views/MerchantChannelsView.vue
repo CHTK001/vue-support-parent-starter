@@ -45,7 +45,9 @@ import {
   fetchMerchantPage,
   fetchMerchantPaymentConfig,
   fetchMerchantWalletLimit,
+  checkChannelCredential,
   operateChannel,
+  type ChannelCredentialCheckVO,
   operateMerchant,
   saveMerchantPaymentConfig,
   saveMerchantWalletLimit,
@@ -59,12 +61,15 @@ import {
   fmtTime,
   statusText,
 } from "./payCommon";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 // ==================== 商户列表 ====================
 const merchantSearch = ref<Record<string, unknown>>({
   merchantName: "",
   status: "",
 });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原商户名称与状态
+useSearchUrlSync(merchantSearch);
 /** 商户状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const MERCHANT_STATUS_OPTIONS = [
   { label: "全部", value: "" },
@@ -1064,7 +1069,7 @@ const channelAdvancedFields = computed(() => {
       return [];
   }
 });
-// 支付宝网关（serverUrl）保持可见：沙箱/生产切换排查时无需猜当前生效值
+// 支付宝网关（serverUrl）保持可见：沙箱/生产切换排查时无需猜当前生效值。
 const visibleAdvancedFields = computed(() => channelAdvancedFields.value);
 const channelGuides = computed(() =>
   catalog.value.filter(
@@ -1246,6 +1251,48 @@ async function submitChannel(): Promise<void> {
   } finally {
     channelSubmitting.value = false;
   }
+}
+
+/** 凭据自检进行中的渠道 id（独立于启停锁，同一时刻只允许一个在途）。 */
+const credentialCheckingId = ref<number | null>(null);
+/** 最近一次自检结论（按渠道 id；切换商户后随列表刷新由再次检测覆盖）。 */
+const credentialCheckResult = ref<Record<number, ChannelCredentialCheckVO>>({});
+
+/** 渠道凭据自检：只读探测，结论回显在渠道卡下方。 */
+async function onChannelCredentialCheck(row: MerchantChannelVO): Promise<void> {
+  if (credentialCheckingId.value !== null) return;
+  credentialCheckingId.value = row.id;
+  try {
+    const result = await checkChannelCredential(row.id);
+    credentialCheckResult.value = {
+      ...credentialCheckResult.value,
+      [row.id]: result,
+    };
+    const ok =
+      result.category === "OK" || result.category === "ORDER_NOT_FOUND";
+    if (ok) {
+      ElMessage.success(`凭据自检通过：${result.message}`);
+    } else if (result.category === "UNSUPPORTED") {
+      ElMessage.warning(result.message);
+    } else {
+      ElMessage.error(result.message);
+    }
+  } catch (error) {
+    ElMessage.error(
+      error instanceof Error ? error.message : "凭据自检失败",
+    );
+  } finally {
+    credentialCheckingId.value = null;
+  }
+}
+
+/** 自检结论的标签类型：通过=success，未支持=info，其余=danger。 */
+function credentialCheckTagType(
+  category: string,
+): "success" | "danger" | "info" {
+  if (category === "OK" || category === "ORDER_NOT_FOUND") return "success";
+  if (category === "UNSUPPORTED") return "info";
+  return "danger";
 }
 
 /** 渠道启停 */
@@ -1604,6 +1651,26 @@ onMounted(() => {
                     >{{ channel.channelSubType || "默认场景" }} ·
                     {{ channel.status === 1 ? "已启用" : "已禁用" }}</span
                   >
+                  <p
+                    v-if="credentialCheckResult[channel.id]"
+                    class="pay-form-tip pay-credential-check"
+                  >
+                    <ReTag
+                      :type="
+                        credentialCheckTagType(
+                          credentialCheckResult[channel.id]!.category,
+                        )
+                      "
+                      size="small"
+                      >{{
+                        credentialCheckResult[channel.id]!.category ===
+                        "ORDER_NOT_FOUND"
+                          ? "凭据通过"
+                          : credentialCheckResult[channel.id]!.category
+                      }}</ReTag
+                    >
+                    {{ credentialCheckResult[channel.id]!.message }}
+                  </p>
                   <div class="pay-method-channel__actions">
                     <ReSegmented
                       :model-value="channel.status"
@@ -1617,6 +1684,19 @@ onMounted(() => {
                             value === 1 ? 'enable' : 'disable',
                           )
                       "
+                    />
+                    <ReButton
+                      v-if="method.channelType === 'WECHAT'"
+                      layout="square"
+                      type="primary"
+                      icon="CircleCheck"
+                      :aria-label="`检测${channel.channelName || method.label}凭据`"
+                      tip="检测凭据"
+                      :loading="credentialCheckingId === channel.id"
+                      :disabled="
+                        credentialCheckingId !== null || channelOperating !== null
+                      "
+                      @click="onChannelCredentialCheck(channel)"
                     />
                     <ReButton
                       layout="square"

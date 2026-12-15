@@ -70,6 +70,7 @@ import {
 } from "../api/paymentApi";
 import { COUPON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, statusText } from "./payCommon";
 import { useDetailColumnCount } from "./useDetailColumnCount";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 
 // 适用范围-商户下拉直接复用商户 options 加载器（与同页商户台账查询区分命名）
 const loadScopeMerchantOptions = loadMerchantSelectOptions;
@@ -179,6 +180,8 @@ const templateSearch = ref<Record<string, unknown>>({
   name: "",
   status: "",
 });
+// 模板/用户券双表筛选与 URL 同步，前缀隔离同页键名（tpl_/cpn_）
+useSearchUrlSync(templateSearch, { prefix: "tpl_" });
 /** 模板状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const TEMPLATE_STATUS_OPTIONS = [
   { label: "全部", value: "" },
@@ -223,6 +226,7 @@ const couponSearch = ref<Record<string, unknown>>({
   couponNo: "",
   dateRange: null,
 });
+useSearchUrlSync(couponSearch, { prefix: "cpn_" });
 /** 用户券状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const COUPON_STATUS_OPTIONS = [
   { label: "全部", value: "" },

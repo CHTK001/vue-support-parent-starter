@@ -76,6 +76,7 @@ import {
 } from "./payCommon";
 import { useColumnPreset } from "./useColumnPreset";
 import { useDetailColumnCount } from "./useDetailColumnCount";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 
 const ACCOUNT_COLUMN_PRESETS = [
@@ -99,6 +100,8 @@ const CHANGE_TYPE_LABELS: Record<string, string> = {
 // ---------- 账户分页主表（默认全部已开通账户） ----------
 const router = useRouter();
 const searchModel = ref<Record<string, unknown>>({ merchantId: "" });
+// 筛选条件与 URL 同步：刷新/收藏/分享都能还原商户筛选
+useSearchUrlSync(searchModel);
 const SEARCH_ACCOUNT: ReTableSearchConfig = {
   title: "筛选",
   filters: [

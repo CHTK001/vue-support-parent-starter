@@ -13,7 +13,9 @@ import {
   type PrepayResultVO,
 } from "../api/paymentApi";
 import { fmtAmount } from "./payCommon";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
+const detailColumnCount = useDetailColumnCount();
 const orderNo = ref("");
 const status = ref<PrepayResultVO | null>(null);
 const statusError = ref("");
@@ -129,7 +131,7 @@ async function submitConsume(): Promise<void> {
       </el-form>
 
       <p v-if="statusError" class="prepay-error" role="alert">{{ statusError }}</p>
-      <ReDescriptions v-if="status" :column="3" border size="small" class="pay-desc pay-desc--bordered">
+      <ReDescriptions v-if="status" :column="detailColumnCount" border size="small" class="pay-desc pay-desc--bordered">
         <ReDescriptionsItem label="订单号">{{ status.orderNo }}</ReDescriptionsItem>
         <ReDescriptionsItem label="状态">{{ status.status || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="是否结算">{{ status.settled ? "已结算" : "未结算" }}</ReDescriptionsItem>

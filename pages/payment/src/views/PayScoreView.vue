@@ -18,7 +18,9 @@ import {
   type WechatPayScoreOrderVO,
 } from "../api/paymentApi";
 import { fmtAmount, fmtTime } from "./payCommon";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
+const detailColumnCount = useDetailColumnCount();
 const searchModel = ref<Record<string, unknown>>({ merchantId: "", channelId: "", openId: "", state: "" });
 const stateFilter = ref<string | number>("");
 function onStateChange(value: string | number | boolean): void {
@@ -183,7 +185,7 @@ onMounted(() => { void reload(1); });
     </div>
 
     <el-drawer v-model="detailVisible" title="微信支付分订单详情" size="640px" destroy-on-close>
-      <ReDescriptions v-if="detail" :column="2" border size="small" class="pay-desc pay-desc--bordered">
+      <ReDescriptions v-if="detail" :column="detailColumnCount" border size="small" class="pay-desc pay-desc--bordered">
         <ReDescriptionsItem label="商户订单号">{{ detail.outOrderNo || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="服务订单号">{{ detail.serviceOrderNo || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="状态">{{ stateText(detail.state) }}</ReDescriptionsItem>

@@ -35,6 +35,7 @@ import {
   fetchProfitSharingOrderPage,
   fetchProfitSharingReceivers,
   fetchProfitSharingReturns,
+  syncProfitSharingOrder,
   updateProfitSharingReceiver,
   type ProfitSharingOrderVO,
   type ProfitSharingReceiverDTO,
@@ -42,6 +43,7 @@ import {
   type ProfitSharingReturnVO,
 } from "../api/paymentApi";
 import { useDetailColumnCount } from "./useDetailColumnCount";
+import { useSearchUrlSync } from "./useSearchUrlSync";
 import {
   CHANNEL_TYPES,
   ENABLED_STATUS_TAG,
@@ -74,6 +76,8 @@ const orderFilters = reactive({
   orderNo: "",
   status: "",
 });
+// 分账订单/接收方双表筛选与 URL 同步，前缀隔离同页键名（ord_/rcv_）
+useSearchUrlSync(orderFilters, { prefix: "ord_" });
 const orderRows = ref<ProfitSharingOrderVO[]>([]);
 const orderTotal = ref(0);
 const orderPageNo = ref(1);
@@ -124,6 +128,37 @@ const detailVisible = ref(false);
 const detailLoading = ref(false);
 const detail = ref<ProfitSharingOrderVO | null>(null);
 const detailReturns = ref<ProfitSharingReturnVO[]>([]);
+
+/** 正在同步的分账单号：同一时刻只允许一行同步在途。 */
+const syncingSharingOrderNo = ref("");
+
+/** 终态分账单不可再同步（成功/失败/已回退）。 */
+function canSyncSharing(row: ProfitSharingOrderVO): boolean {
+  return (
+    row.channelType === "WECHAT" &&
+    !["SUCCEEDED", "FAILED", "RETURNED"].includes(row.status)
+  );
+}
+
+/** 向微信网关同步分账状态并回读本地结论。 */
+async function onSyncSharing(row: ProfitSharingOrderVO): Promise<void> {
+  if (syncingSharingOrderNo.value) return;
+  syncingSharingOrderNo.value = row.sharingOrderNo;
+  try {
+    const fresh = await syncProfitSharingOrder(row.sharingOrderNo);
+    ElMessage.success(`同步完成，当前状态：${fresh.statusDesc || fresh.status}`);
+    await loadOrders(orderPageNo.value);
+    if (detail.value?.sharingOrderNo === row.sharingOrderNo) {
+      detail.value = fresh;
+    }
+  } catch (error) {
+    ElMessage.error(
+      error instanceof Error ? error.message : "同步分账状态失败",
+    );
+  } finally {
+    syncingSharingOrderNo.value = "";
+  }
+}
 
 async function openDetail(row: ProfitSharingOrderVO): Promise<void> {
   detailVisible.value = true;
@@ -202,7 +237,8 @@ async function submitReturn(): Promise<void> {
 
 // ---------- 分账接收方 ----------
 const receiverMerchantId = ref("");
-const receiverFilters = reactive({ channelType: "", status: "" });
+const receiverFilters = reactive({ merchantId: "", channelType: "", status: "" });
+useSearchUrlSync(receiverFilters, { prefix: "rcv_" });
 const receiverRows = ref<ProfitSharingReceiverVO[]>([]);
 const receiverLoading = ref(false);
 /** 正在启停/删除的接收方 id：同一时刻只允许一行写操作在途。 */
@@ -594,7 +630,7 @@ onMounted(() => {
                 fmtTime(row.createdAt)
               }}</template>
             </el-table-column>
-            <el-table-column label="操作" width="150" fixed="right">
+            <el-table-column label="操作" width="200" fixed="right">
               <template #default="{ row }">
                 <ReButton
                   layout="square"
@@ -602,6 +638,20 @@ onMounted(() => {
                   tip="详情"
                   aria-label="详情"
                   @click="openDetail(row)"
+                />
+                <ReButton
+                  v-if="canSyncSharing(row)"
+                  layout="square"
+                  type="primary"
+                  icon="RefreshRight"
+                  tip="同步状态"
+                  aria-label="同步状态"
+                  :loading="syncingSharingOrderNo === row.sharingOrderNo"
+                  :disabled="
+                    syncingSharingOrderNo !== '' &&
+                    syncingSharingOrderNo !== row.sharingOrderNo
+                  "
+                  @click="onSyncSharing(row)"
                 />
                 <ReButton
                   layout="square"
