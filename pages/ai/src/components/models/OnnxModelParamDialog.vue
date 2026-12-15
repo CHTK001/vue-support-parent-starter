@@ -1,7 +1,9 @@
 <template>
   <ReDialog :model-value="modelValue" @update:model-value="(v) => emit('update:modelValue', v)"
     title="模型推理参数" width="640px">
-    <div v-loading="loading" class="omp">
+    <div class="omp" :aria-busy="loading">
+      <span v-if="loading" class="omp-scanline" aria-hidden="true"></span>
+      <span v-if="loading" class="omp-loading-text" role="status">加载中…</span>
       <div class="omp-head">
         <span class="omp-model" :title="modelId">{{ modelId }}</span>
         <ReTag v-if="recommended" type="warning">推荐模型</ReTag>
@@ -265,5 +267,38 @@ watch(() => props.modelId, (v) => {
   color: var(--el-color-danger);
   font-size: 12px;
   margin: 0;
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，表单保持可读 */
+.omp {
+  position: relative;
+}
+
+.omp-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: omp-scan 1s linear infinite;
+}
+
+@keyframes omp-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.omp-loading-text {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .omp-scanline {
+    animation: none;
+  }
 }
 </style>

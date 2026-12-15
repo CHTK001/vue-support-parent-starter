@@ -268,7 +268,27 @@ const refreshFlightLines = () => {
   if (!props.flightLineObj) return;
 
   try {
-    flightLines.value = props.flightLineObj.getAllFlightLines();
+    const raw: any = props.flightLineObj.getAllFlightLines();
+    // 适配器可能返回 Map（composable 原生口径）或数组（index.vue 适配器口径），统一成数组
+    flightLines.value = Array.isArray(raw)
+      ? raw
+      : raw instanceof Map
+        ? [...raw.entries()].map(([id, line]: any) => ({
+            id,
+            name: `${line.fromName} → ${line.toName}`,
+            from: {
+              name: line.fromName,
+              latlng: line.from || line.coords?.[0],
+            },
+            to: {
+              name: line.toName,
+              latlng: line.to || line.coords?.[1],
+            },
+            color: line.style?.color,
+            width: line.style?.width,
+            visible: line.highlight !== false,
+          }))
+        : [];
   } catch (error) {
     console.error("获取飞线数据失败:", error);
     flightLines.value = [];

@@ -118,6 +118,8 @@ export interface MapConfig {
   overviewMapConfig?: OverviewMapConfig;
   // 是否显示比例尺
   showScaleLine?: boolean;
+  // 天地图瓦片代理基地址（缺省 /geo/api；tk 只在服务端，前端 URL 不拼 tk）
+  tileProxyBase?: string;
 }
 
 /**

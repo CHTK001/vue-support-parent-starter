@@ -905,7 +905,9 @@
               </ReAlert>
 
               <div class="kb-graphview__canvas">
-                <div v-loading="graphLoading" class="kb-graph__canvas kb-graph__stage" style="height: 100%">
+                <div class="kb-graph__canvas kb-graph__stage kb-graph-stage--loading" style="height: 100%" :aria-busy="graphLoading">
+                  <span v-if="graphLoading" class="kb-graph-scanline" aria-hidden="true"></span>
+                  <span v-if="graphLoading" class="kb-graph-loading-text" role="status">正在加载知识图谱…</span>
                   <ReRelationGraph v-if="graphEverMounted || (graphNodes.length > 0 && activeTab === 'graph')"
                     v-show="activeTab === 'graph'" ref="graphCompRef" :nodes="graphNodes" :edges="graphEdges"
                     toolbar toolbar-position="top-left" :layout="GRAPH_LAYOUT" :layout-options="GRAPH_LAYOUT_OPTIONS"

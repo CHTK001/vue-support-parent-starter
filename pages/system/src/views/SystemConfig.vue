@@ -434,40 +434,77 @@ interface SearchHit {
   sectionTitle: string;
 }
 
-const searchHits = computed<SearchHit[]>(() => {
+const activeSearchIndex = ref(-1);
+
+function buildSearchHit(r: SysSetting): SearchHit | null {
   const kw = keyword.value.trim().toLowerCase();
-  if (!kw) return [];
-  const isSensitiveRow = (r: SysSetting) => Number((r as unknown as Record<string, unknown>).sysSettingIsSensitive) === 1;
+  if (!kw) return null;
+  if (r.sysSettingGroup && !MODULE_ORDER.includes(r.sysSettingGroup)) return null;
+  const sectionTitle = sectionTitleOf(r);
+  const boolText = isBooleanType(r.sysSettingValueType)
+    ? `${booleanText(r.sysSettingValue)} ${isBooleanTruthy(r.sysSettingValue) ? "开启 打开 true 1" : "关闭 false 0"}`
+    : "";
+  const candidates: Array<[string, string]> = [
+    ["中文标签", settingLabel(r)],
+    ["名称", String(r.sysSettingName ?? "")],
+    ["编码", String(r.sysSettingCode ?? "")],
+    ["备注", String(r.sysSettingRemark ?? "")],
+    ["模块", moduleMeta[r.sysSettingGroup || "default"]?.name ?? ""],
+    ["分区", sectionTitle],
+    ["类型", typeLabel(r.sysSettingValueType)],
+    // 敏感值只索引“已设置”这一业务事实，不把原文写入搜索索引。
+    ["状态", isSensitiveRow(r) ? (r.sysSettingValue ? "已设置" : "未设置") : boolText],
+  ];
+  const fields = candidates.filter(([, val]) => val && val.toLowerCase().includes(kw)).map(([name]) => name);
+  return fields.length ? { row: r, fields, sectionTitle } : null;
+}
+
+function isSensitiveRow(r: SysSetting): boolean {
+  return Number((r as unknown as Record<string, unknown>).sysSettingIsSensitive) === 1;
+}
+
+const searchAllHits = computed<SearchHit[]>(() => {
   const hits: SearchHit[] = [];
   for (const r of allSettings.value) {
-    if (r.sysSettingGroup && !MODULE_ORDER.includes(r.sysSettingGroup)) continue;
-    const sectionTitle = sectionTitleOf(r);
-    const boolText = isBooleanType(r.sysSettingValueType)
-      ? `${booleanText(r.sysSettingValue)} ${isBooleanTruthy(r.sysSettingValue) ? "开启 打开 true 1" : "关闭 false 0"}`
-      : "";
-    const candidates: Array<[string, string]> = [
-      ["中文标签", settingLabel(r)],
-      ["名称", String(r.sysSettingName ?? "")],
-      ["编码", String(r.sysSettingCode ?? "")],
-      ["备注", String(r.sysSettingRemark ?? "")],
-      ["模块", moduleMeta[r.sysSettingGroup || "default"]?.name ?? ""],
-      ["分区", sectionTitle],
-      ["类型", typeLabel(r.sysSettingValueType)],
-      // 敏感值只索引“已设置”这一业务事实，不把原文写入搜索索引。
-      ["状态", isSensitiveRow(r) ? (r.sysSettingValue ? "已设置" : "未设置") : boolText],
-    ];
-    const fields = candidates.filter(([, val]) => val && val.toLowerCase().includes(kw)).map(([name]) => name);
-    if (fields.length) hits.push({ row: r, fields, sectionTitle });
-    if (hits.length >= SEARCH_LIMIT) break;
+    const hit = buildSearchHit(r);
+    if (hit) hits.push(hit);
   }
   return hits;
 });
+const searchHits = computed<SearchHit[]>(() => searchAllHits.value.slice(0, SEARCH_LIMIT));
 const searchResults = computed(() => searchHits.value.map((h) => h.row));
-const searchTotal = computed(() => {
-  const kw = keyword.value.trim().toLowerCase();
-  if (!kw) return 0;
-  return allSettings.value.filter((r) => searchHits.value.some((h) => h.row.sysSettingId === r.sysSettingId)).length;
+const searchTotal = computed(() => searchAllHits.value.length);
+const searchTruncated = computed(() => searchTotal.value > SEARCH_LIMIT);
+
+watch(keyword, () => {
+  activeSearchIndex.value = searchHits.value.length ? 0 : -1;
 });
+
+function focusSearchHit(index: number): void {
+  const hits = searchHits.value;
+  if (!hits.length) return;
+  activeSearchIndex.value = Math.max(0, Math.min(index, hits.length - 1));
+  void nextTick(() => {
+    document.querySelectorAll<HTMLButtonElement>(".search-row")[activeSearchIndex.value]?.focus();
+  });
+}
+
+function onSearchKeydown(event: KeyboardEvent): void {
+  if (!keyword.value) return;
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    focusSearchHit(activeSearchIndex.value + 1);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    focusSearchHit(activeSearchIndex.value - 1);
+  } else if (event.key === "Enter" && activeSearchIndex.value >= 0 && searchHits.value[activeSearchIndex.value]) {
+    event.preventDefault();
+    void jumpResult(searchHits.value[activeSearchIndex.value].row);
+  } else if (event.key === "Escape") {
+    keyword.value = "";
+    document.querySelector<HTMLInputElement>(".console__search-input input")?.focus();
+  }
+}
 async function jumpResult(r: SysSetting) {
   activeGroup.value = r.sysSettingGroup || "default";
   highlightedSettingId.value = r.sysSettingId ?? null;
@@ -490,6 +527,62 @@ function setSectionEl(el: unknown, idx: number) {
   if (el instanceof HTMLElement) sectionEls.value[idx] = el;
 }
 let sortables: { destroy?: () => void }[] = [];
+
+const sortAnnouncement = ref("");
+let sortSaving = false;
+
+async function swapSettingSort(a: SysSetting, b: SysSetting): Promise<boolean> {
+  if (sortSaving || a.sysSettingId == null || b.sysSettingId == null) return false;
+  const sa = a.sysSettingSort ?? 0;
+  const sb = b.sysSettingSort ?? 0;
+  a.sysSettingSort = sb;
+  b.sysSettingSort = sa;
+  sortSaving = true;
+  try {
+    await updateBatchSetting([{ ...a }, { ...b }] as SysSetting[]);
+    [a, b].forEach((r) => {
+      const t = allSettings.value.find((s) => s.sysSettingId === r.sysSettingId);
+      if (t) t.sysSettingSort = r.sysSettingSort;
+    });
+    sortAnnouncement.value = `已将“${settingLabel(a)}”与“${settingLabel(b)}”交换顺序`;
+    return true;
+  } catch (e) {
+    a.sysSettingSort = sa;
+    b.sysSettingSort = sb;
+    sortAnnouncement.value = `排序更新失败：“${settingLabel(a)}”已恢复原顺序`;
+    message.error((e as Error)?.message ?? "排序更新失败");
+    return false;
+  } finally {
+    sortSaving = false;
+  }
+}
+
+async function moveSetting(row: SysSetting, sectionKey: string, delta: -1 | 1): Promise<void> {
+  const sec = sections.value.find((s) => s.key === sectionKey);
+  if (!sec) return;
+  const ordered = [...sec.rows].sort((a, b) => (a.sysSettingSort ?? 0) - (b.sysSettingSort ?? 0));
+  const index = ordered.findIndex((r) => r.sysSettingId === row.sysSettingId);
+  const target = ordered[index + delta];
+  if (index < 0 || !target) return;
+  const ok = await swapSettingSort(row, target);
+  if (ok) {
+    sortAnnouncement.value = delta < 0
+      ? `“${settingLabel(row)}”已上移`
+      : `“${settingLabel(row)}”已下移`;
+    await nextTick();
+    document.querySelector<HTMLElement>(`[data-setting-id="${row.sysSettingId}"] .srow__drag`)?.focus();
+  }
+}
+
+function onDragKeydown(event: KeyboardEvent, row: SysSetting, sectionKey: string): void {
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    void moveSetting(row, sectionKey, -1);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    void moveSetting(row, sectionKey, 1);
+  }
+}
 
 async function initSortables() {
   destroySortables();
@@ -533,19 +626,7 @@ async function initSortables() {
           const a = ordered[oi],
             b = ordered[ni];
           if (!a || !b) return;
-          const sa = a.sysSettingSort ?? 0;
-          a.sysSettingSort = b.sysSettingSort ?? 0;
-          b.sysSettingSort = sa;
-          try {
-            await updateBatchSetting([{ ...a }, { ...b }] as SysSetting[]);
-            [a, b].forEach((r) => {
-              const t = allSettings.value.find((s) => s.sysSettingId === r.sysSettingId);
-              if (t) t.sysSettingSort = r.sysSettingSort;
-            });
-            message.success("排序已更新");
-          } catch (e) {
-            message.error((e as Error)?.message ?? "排序更新失败");
-          }
+          if (await swapSettingSort(a, b)) message.success("排序已更新");
         },
       }),
     );
@@ -742,7 +823,7 @@ onBeforeUnmount(destroySortables);
     <!-- 顶部条 -->
     <header class="console__top">
       <div class="console__search">
-        <ReInput v-model="keyword" class="console__search-input" :prefix-icon-component="Search" :auto-textarea="false" placeholder="搜索配置项，如品牌、端口、OTP…" />
+        <ReInput v-model="keyword" class="console__search-input" :prefix-icon-component="Search" :auto-textarea="false" placeholder="搜索配置项，如品牌、端口、OTP…" @keydown="onSearchKeydown" />
       </div>
       <div class="console__ready" :class="{ 'is-all': readyCount === modules.length }">
         <span class="console__ready-dots">
@@ -810,18 +891,21 @@ onBeforeUnmount(destroySortables);
         />
 
         <!-- 搜索结果 -->
-        <section v-else-if="keyword" class="search-view">
+        <section v-else-if="keyword" class="search-view" @keydown="onSearchKeydown">
           <div class="search-view__head">
-            “{{ keyword }}” 的搜索结果（{{ searchResults.length }}）
-            <span v-if="searchResults.length >= SEARCH_LIMIT" class="search-view__truncated">仅显示前 {{ SEARCH_LIMIT }} 条，请缩小关键词范围</span>
+            “{{ keyword }}” 的搜索结果（共 {{ searchTotal }} 条）
+            <span v-if="searchTruncated" class="search-view__truncated">仅显示前 {{ SEARCH_LIMIT }} 条，请缩小关键词范围</span>
           </div>
           <ReEmpty v-if="!searchResults.length" description="未找到匹配的配置项" />
           <button
-            v-for="hit in searchHits"
+            v-for="(hit, hitIndex) in searchHits"
             :key="hit.row.sysSettingId"
             type="button"
             class="search-row"
+            :class="{ 'is-active': hitIndex === activeSearchIndex }"
+            :aria-current="hitIndex === activeSearchIndex ? 'true' : undefined"
             :aria-label="`定位到配置：${settingLabel(hit.row)}`"
+            @focus="activeSearchIndex = hitIndex"
             @click="jumpResult(hit.row)"
           >
             <el-icon class="search-row__icon"><component :is="settingIcon(hit.row)" /></el-icon>
@@ -1011,6 +1095,7 @@ onBeforeUnmount(destroySortables);
           </section>
 
           <!-- 分区 Bento -->
+          <div class="sort-live" aria-live="polite">{{ sortAnnouncement }}</div>
           <section class="bento">
             <div v-for="(s, i) in sections" :key="s.key" class="sec-card">
               <header class="sec-card__head">
@@ -1029,7 +1114,13 @@ onBeforeUnmount(destroySortables);
                   :class="{ 'is-highlighted': highlightedSettingId === row.sysSettingId, 'has-error': !!rowErrors[row.sysSettingId ?? -1] }"
                   :data-setting-id="row.sysSettingId"
                 >
-                  <span class="srow__drag" title="拖动交换顺序" tabindex="0" aria-label="拖动交换顺序">
+                  <span
+                    class="srow__drag"
+                    title="拖动交换顺序；聚焦后可用 ↑ / ↓ 移动"
+                    tabindex="0"
+                    :aria-label="`拖动交换顺序：${settingLabel(row)}，可用方向键上下移动`"
+                    @keydown="onDragKeydown($event, row, s.key)"
+                  >
                     <el-icon :size="15"><Rank /></el-icon>
                   </span>
                   <span class="srow__icon">
@@ -1708,6 +1799,15 @@ onBeforeUnmount(destroySortables);
   color: var(--el-color-success);
   border-color: var(--el-color-success-light-7);
   background: var(--el-color-success-light-9);
+}
+
+.sort-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ============ 分区 Bento ============ */

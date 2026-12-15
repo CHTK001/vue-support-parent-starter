@@ -1,27 +1,39 @@
 <template>
-  <el-tooltip placement="bottom" :show-after="200">
-    <template #content>
-      <div class="koi-codec-badge__tip">
-        <div>{{ t("header.codecBadge.sync") }}：{{ syncLabel }}</div>
-        <div v-if="lastSyncedText">{{ t("header.codecBadge.lastSynced") }}：{{ lastSyncedText }}</div>
-        <div v-if="codec.lastSyncError" class="koi-codec-badge__error">{{ codec.lastSyncError }}</div>
-        <div>{{ t("header.codecBadge.algorithm") }}：{{ codec.type }}</div>
-        <div>{{ t("header.codecBadge.request") }}：{{ codec.requestOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
-        <div>{{ t("header.codecBadge.response") }}：{{ codec.responseOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
-        <div>{{ t("header.codecBadge.trace") }}：{{ codec.traceOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
-        <div>{{ t("header.codecBadge.sniff") }}：{{ codec.sniffOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
-        <div class="koi-codec-badge__hint">{{ t("header.codecBadge.hint") }}</div>
-      </div>
+  <el-popover v-model:visible="popoverVisible" placement="bottom" :width="280" trigger="click" :show-after="0">
+    <template #reference>
+      <button
+        type="button"
+        class="koi-codec-badge"
+        :class="`is-${tone}`"
+        :aria-label="ariaLabel"
+        :aria-expanded="popoverVisible"
+        :title="ariaLabel"
+        @click="popoverVisible = !popoverVisible"
+      >
+        <span class="koi-codec-badge__dot" aria-hidden="true"></span>
+        <span class="koi-codec-badge__text">{{ displayLabel }}</span>
+      </button>
     </template>
-    <span
-      class="koi-codec-badge"
-      :class="`is-${tone}`"
-      :aria-label="ariaLabel"
-    >
-      <span class="koi-codec-badge__dot" aria-hidden="true"></span>
-      <span class="koi-codec-badge__text">{{ displayLabel }}</span>
-    </span>
-  </el-tooltip>
+    <div class="koi-codec-badge__tip" role="dialog" :aria-label="ariaLabel">
+      <div>{{ t("header.codecBadge.sync") }}：{{ syncLabel }}</div>
+      <div v-if="lastSyncedText">{{ t("header.codecBadge.lastSynced") }}：{{ lastSyncedText }}</div>
+      <div v-if="codec.lastSyncError" class="koi-codec-badge__error">{{ codec.lastSyncError }}</div>
+      <div>{{ t("header.codecBadge.algorithm") }}：{{ codec.type }}</div>
+      <div>{{ t("header.codecBadge.request") }}：{{ codec.requestOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+      <div>{{ t("header.codecBadge.response") }}：{{ codec.responseOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+      <div>{{ t("header.codecBadge.trace") }}：{{ codec.traceOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+      <div>{{ t("header.codecBadge.sniff") }}：{{ codec.sniffOpen ? t("header.codecBadge.on") : t("header.codecBadge.off") }}</div>
+      <div class="koi-codec-badge__hint">{{ t("header.codecBadge.hint") }}</div>
+      <div class="koi-codec-badge__actions">
+        <ReButton type="primary" plain icon="Refresh" :loading="resyncing" @click="resync">
+          {{ t("header.codecBadge.resync") }}
+        </ReButton>
+        <ReButton plain icon="Setting" @click="goSystemConfig">
+          {{ t("header.codecBadge.goConfig") }}
+        </ReButton>
+      </div>
+    </div>
+  </el-popover>
 </template>
 
 <script setup lang="ts">
@@ -35,17 +47,40 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { useRouter } from "vue-router";
 import {
   getHttpCodecRuntime,
   subscribeHttpCodecRuntime,
+  refreshHttpCodecSetting,
   type HttpCodecRuntime,
   type HttpCodecSyncState,
 } from "@repo/core";
+import ReButton from "@repo/ui/re-button";
 
 const { t } = useI18n();
+const router = useRouter();
 
 const codec = ref<Readonly<HttpCodecRuntime>>({ ...getHttpCodecRuntime() });
+const popoverVisible = ref(false);
+const resyncing = ref(false);
 let unsubscribe: (() => void) | null = null;
+
+async function resync(): Promise<void> {
+  if (resyncing.value) return;
+  resyncing.value = true;
+  try {
+    await refreshHttpCodecSetting();
+  } finally {
+    resyncing.value = false;
+  }
+}
+
+function goSystemConfig(): void {
+  popoverVisible.value = false;
+  void router.push("/system/config").catch(() => {
+    window.location.hash = "#/system/config";
+  });
+}
 
 onMounted(() => {
   unsubscribe = subscribeHttpCodecRuntime((snapshot) => {
@@ -115,13 +150,16 @@ const displayLabel = computed(() => {
   align-items: center;
   height: 22px;
   padding: 0 8px;
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   user-select: none;
+  cursor: pointer;
   border: 1px solid transparent;
   border-radius: 11px;
+  background: transparent;
 }
 
 .koi-codec-badge__dot {
@@ -172,6 +210,13 @@ const displayLabel = computed(() => {
 .koi-codec-badge__error {
   color: var(--el-color-warning);
   word-break: break-all;
+}
+
+.koi-codec-badge__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 @media (prefers-reduced-motion: reduce) {

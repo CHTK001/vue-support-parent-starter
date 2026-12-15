@@ -1678,6 +1678,44 @@
   overflow: hidden;
 }
 
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，已有图保持可读 */
+.kb-graph-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 6;
+  background: linear-gradient(90deg, transparent, var(--kb-accent, var(--el-color-primary)), transparent);
+  background-size: 200% 100%;
+  animation: kb-graph-scan 1s linear infinite;
+}
+
+@keyframes kb-graph-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.kb-graph-loading-text {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: var(--kb-r-md, 8px);
+  background: color-mix(in srgb, var(--kb-card, var(--bg-container)) 88%, transparent);
+  font-size: 12px;
+  color: var(--kb-text-2, var(--text-secondary));
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-graph-scanline {
+    animation: none;
+  }
+}
+
 /* 图例：画布右下角浮层。
    注意：本类此前没有任何样式，于是落在普通文档流里被 100% 高的画布挤出容器底部
    并被 overflow 裁掉（表现为「图例跑到画布外面」）。 */

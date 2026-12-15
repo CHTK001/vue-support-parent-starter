@@ -38,7 +38,9 @@
       </div>
     </template>
 
-    <div class="tfd-body" v-loading="loading">
+    <div class="tfd-body" :aria-busy="loading">
+      <span v-if="loading" class="tfd-scanline" aria-hidden="true"></span>
+      <p v-if="loading" class="tfd-loading-text" role="status">正在读取执行轨迹…</p>
       <ReAlert v-if="error" type="error" :closable="false" show-icon
         :title="'读取执行轨迹失败：' + error" />
       <template v-else>
@@ -322,10 +324,41 @@ watch(() => props.sessionId, () => {
 }
 
 .tfd-body {
+  position: relative;
   height: 62vh;
   min-height: 220px;
   overflow: hidden;
   padding: 4px 2px;
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，图与错误条保持可读 */
+.tfd-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: tfd-scan 1s linear infinite;
+}
+
+@keyframes tfd-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.tfd-loading-text {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tfd-scanline {
+    animation: none;
+  }
 }
 
 /* 流线图容器：占满 tfd-body，内层 G6 画布按 100% 撑高 */

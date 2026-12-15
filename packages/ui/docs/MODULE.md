@@ -57,6 +57,8 @@
 - ~~ReTable 剩余增强（数字格式化/固定列贴边阴影/选择范围 loaded/帮助面板四条同步/设置面板分组）~~（2026-12-15，证据：同报告「剩余增强」5/5；`1,234,567.89`+右对齐、固定列阴影、Ctrl+A 选 40 条已加载、帮助面板全集）
 - ~~ReTable 列头过滤 + 单元格键盘导航（本地/远程双路过滤；cellNav opt-in ↑↓/Space）~~（2026-12-15，证据：同报告「列头过滤 + 单元格键盘导航」4/4 + 5/5；异常行 10 行过滤、远程 statusIn 参数、焦点行移动与空格勾选）
 - ~~ReTable/ReSearch 全量回归复测（四批统一验收 + 定向类型检查 + 编码校验）~~（2026-12-15，证据：同报告「全量回归复测」10/10；定向 vue-tsc 本轮文件零新增、BOM=0/FFFD=0）
+- ~~ReTable 继续增强三项（日期格式化/element 滚动触底/分组小计 vxe 多行 footer）~~（2026-12-15，证据：同报告「继续增强三项」3/3；日期双形态、分组三行求和、element 真实滚轮 20→60 追加）
+- ~~ReTable 继续增强三项（日期格式化/element 滚动触底/分组小计 vxe 多行 footer）~~（2026-12-15，证据：同报告「继续增强三项」3/3；日期双形态、分组三行求和、element 真实滚轮 20→60 追加）
 - ~~ReSearch 按 id 记忆回填（`id` 定命名空间 + `remember` 默认开，受控非空值优先、重置清存档）~~（2026-12-15，证据：同报告「ReSearch 按 id 记忆回填」4/4；落盘/关记忆不落/重进回显/重置清档）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
@@ -65,10 +67,10 @@
 - ~~koi 全屏合并为最大化（A 方案：无独立全屏按钮，旧 props/emits 保留兼容别名，default/modern 主题不动）~~（2026-12-14，证据：浏览器 h4 3/3、h22 3/3，全套 131/131；行为探针 42/42；报告同上）
 - ~~ReDrawer 内侧边缩放（resizable）：共享缩放核心弹窗/抽屉共用，抽屉按 direction 只开内侧边，松手经 windowStorageKey 落盘~~（2026-12-14，证据：浏览器 h23 5/5，全套 136/136；行为探针 42/42；报告同上）
 - ~~抽屉四向缩放与上下限验收（h24）：ltr 东/ttb 南/btt 北三向贴边不动 + minSize/maxSize 钳制到界外停界上~~（2026-12-14，证据：浏览器 h24 8/8，全套 149/149；报告同上）
-- ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上）
+- ~~浮标键盘激活通道复验（h25）：Enter/Space 按键能送达按钮但两条 CDP 通道不合成为原生 click，属通道限制非产品缺陷，如实标注未实测~~（2026-12-14，证据：浏览器 h25 1/1（仅可聚焦断言），全套 150/150；报告同上；状态=未实测待真键盘，按钮为原生 `<button type="button">` + `@click`）
 - ~~窗口壳无障碍与一致性增强（h26）：焦点环盒内化（工具栏/浮标/热区 outline-offset -2px）、浮标读屏名带标题、最大化 `aria-pressed`、最小化 `aria-keyshortcuts`、缩放热区键盘步进（方向键 10px/Shift 1px + aria-valuenow 钳位）、抽屉 `resize`/`resize-end` 事件与 `windowStorageKey` 最大化态记忆（共享钩子 `getStoredMaximized` 同步落位）~~（2026-12-15，证据：浏览器 h26 12/12，全套 163/163、68 张截图；定向 vue-tsc EXIT=0；报告同上）
 - ~~窗口壳 P1 增强（h27）：焦点归还（共享 `koiWindowFocus`：打开进窗/关闭还打开者/最小化转浮标恢复钮）、最大化视觉提示（标题左缘 3px 品牌色条）、浮标溢出折叠（共享栈上限 8 条、「+N 更多」↔「收起」互斥切换）、未保存指示（`hasUnsavedChanges` 标题圆点 + 浮标脏点）~~（2026-12-15，证据：浏览器 h27 14/14，全套 177/177、76 张截图；定向 vue-tsc EXIT=0；报告同上）
-- ~~窗口壳 P1 剩余两项（h28）：多窗级联偏移（弹窗 `cascade` prop，进程级打开序右下阶梯 24px×8 档回绕钳回视口，抽屉贴边不参与）、已最大化抽屉标题拖动还原（`dragOnMaximized` 默认开，越过 28px 阈值还原贴边并跟手，false 时保持最大化）~~（2026-12-15，证据：浏览器 h28 8/8，全套 189/189、81 张截图；定向 vue-tsc EXIT=0；报告同上）
+- ~~窗口壳 P1 剩余两项（h28）：多窗级联偏移（弹窗 `cascade` prop，进程级打开序右下阶梯 24px×8 档回绕钳回视口，抽屉贴边不参与）、已最大化抽屉标题拖动还原（`dragOnMaximized` 默认开，越过 28px 阈值还原贴边并跟手，false 时保持最大化）~~（2026-12-15，证据：浏览器 h28 8/8，全套 189/189、81 张截图；定向 vue-tsc EXIT=0；报告同上；旧登记 187 系逐段加和笔误，2026-12-15 已订正为 189）
 - ~~ReSelect/ReInput/ReRadio 历史与锁定改造（最近存 id、card #430、create #473、ReInput 历史+ghost、ReRadio locked #410）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 - ~~ReInput 快捷提示收进输入框右侧（历史条由 body Teleport 整宽浮层改为 wrapper 内 absolute 右对齐紧凑条，el/modern 两布局统一）~~（2026-12-15，证据：框内复验探针 G01–G08 8/8；截图 `01-01-el-inside-right.png`/`02-02-modern-inside-right.png` 同目录）
 - ~~四组件增强三批（ReSelect 批量跳记/远程历史回显/card 搜索回传/createdValues 落盘/多选已选计数；ReInput el ghost 框内叠字/modern Enter 补记/act 滚动/窄框全宽；ReRadio 锁徽标角标；MessageBox lucian 关闭钮+prompt 校验）~~（2026-12-15，证据：增强探针 16/16；报告同上「增强复验」章节）
@@ -81,7 +83,6 @@
 
 ## 5. 任务：进行中
 
-- ReTable 继续增强三项（2026-12-15 开始）：日期格式化 format.date（YYYY-MM-DD tokens）、element 滚动分页触底（body-wrapper scroll 监听 + 去掉 vxe 专属降级）、分组小计行（groupBy 本地先行，组标题行 + 组内求和）；下一步为实现 + 浏览器验收。
 - 监控 8848 剩余项收口（2026-12-15 开始；范围：ReCostText 大数自动进位，避免运行记录裸报毫秒；待定向类型检查与浏览器验收）
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
 - ReLayout 家族按 Winc 源码直译几何（2026-12-14 开始）：把文件树/大纲/面板标题行的列位与描边细节按 `view-sidebar.rs`、`outline.rs`、`icons.rs` 对齐到 koi 令牌体系；当前阻塞为构建产物未落盘，下一步为图标列位改造后构建验收。
@@ -96,6 +97,6 @@
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`ReTable.vue`（主组件，vxe/element 双引擎 + 卡片/视图布局）、`types.ts`（`RePageResult`/`ReTableLoader`）、`ReTableCardView.vue`/`ReTableView.vue`（虚表行带窗口化）；`ReSvgPreview/index.vue` 与 `sanitize.ts`（SVG 沙箱预览与前端净化）；窗口壳唯一实现在 `components/shared/koiWindowShell.ts`（`createKoiWindowShellStack`/`sharedKoiWindowShellStack`/`koiWindowRaiseZ`）与 `KoiShellMinimizedDock.vue`，两侧主题只绑钩子。
-- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix}`（formatter 优先、未写 align 时默认右对齐）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。列头过滤（列级 filterable + 漏斗多选）本地切片前过滤、远程并入参数；`settings.cellNav` 默认关（opt-in，↑↓/格内 ←→/Space，焦点行 inset 主色框）。
+- 当前有效口径：加载三信号只认 `loading`（外部）与 `dataLoading`（远程 loader），不认 vxe 的列重建伪 loading；`minLoadingTime` 只补同步取数差额，异步原样放行；缓存命中按同步处理并在浅拷贝上写时间戳（存档对象不改写）；骨架行用 div 占位不用 `<tr>`，双引擎同口径，末列骨架按 `minWidth` 钳制 ≤320、错峰延迟封顶 600ms，行数按表体高估算（容器 `height:100%` 撑满空块、双引擎内容盒贴顶对齐，DOM 安全上限 60）；颜色只用 `--el-*`。键盘快捷键走 `onShortcutKeydown`（全局唯一 owner 仲裁——`window.__reTableKeyboardOwner` 单例，焦点优先、hover 兜底，点行聚焦根建立归属；输入框避让、表格设置可关）：←/→ 翻页 + Ctrl/Cmd+A 全选/取消当前页（与表头全选框同口径，跨页已选保留）；本地模式翻页须回写 `update:page`（否则 v-model 读不到）。加载失败分两路：表体空走空态「加载失败+重试」、有旧数据走顶部错误条+重试（`loadError` 状态，`reload()` 开头清错）；`settings.refreshHint` 默认开（有数据静默刷新顶部细条）；`rowStyle` 与 `rowClassName` 同口径双引擎（与拖排序 cursor 合并）；实例方法 `scrollToRow/scrollToTop/scrollToColumn/exportCsv` 已暴露（行已在视口内直返成功、虚拟行按行高估算）。列级数值格式化走 `format{decimals,thousand,suffix,percent,negativeParens,date}`（formatter 优先、未写 align 时数值默认右对齐、日期默认居中）；固定列贴边渐变阴影常驻 wrapper/列上（零 JS）；`config.selection.scope` 只管快捷键路径（loaded 含滚动追加批次，状态层先行落盘）；快捷键帮助面板四条全（←/→、Home/End、Ctrl+A、Esc）随 scope 变文案。列头过滤（列级 filterable + 漏斗多选）本地切片前过滤、远程并入参数；`settings.cellNav` 默认关（opt-in，↑↓/格内 ←→/Space，焦点行 inset 主色框）。
 - 易踩坑：`useDataSource` 的 `yieldToMain`（rAF+setTimeout）在 Obscura 下被严重节流、页内 `evaluate` 不执行，时序断言不能在 Obscura 判（真实 Chromium 跑）；vxe 暗色须同步 `data-vxe-ui-theme` 属性；骨架在 `#empty` 插槽渲染，宿主自带 `#empty` 时骨架不生效（插槽优先）；置顶层级到 `KOI_WINDOW_Z_CEILING` 回落时若 DOM 峰值已到顶必须仍超过在场浮层（`38b2ad415`），浮标栈必须共用一条（各建一条会在同一停靠位互相压住，`1239816f0`）；koi 全屏已合并：`fullscreen`/`showFullscreen` 等旧入参在两组件都有默认值 `false`，共享钩子初值必须用 `||` 合并（用 `??` 会被默认 false 短路，h22 实测），弹窗侧须显式给 `KoiShellHeaderActions` 传 `show-fullscreen=false`，否则子组件默认 `true` 会让「关旧入口」仍冒出最大化按钮；缩放取根元素不能只信组件实例 `$el`（生产构建下可能是代理对象、没有 `getBoundingClientRect`，h23 首跑实测），`drawerEl()` 已加 `.koi-drawer-shell` DOM 兜底；Obscura 只发 mouse 不发后续 pointermove/up，共享缩放核心拖拽中同时监听 `mousemove/mouseup` 兜底；EP 标题栏是流式块、无定位上下文，会盖住贴在抽屉根顶边的北边热区（h24 首跑实测 `elementFromPoint` 命中 `__header`），`--n` 已用 `margin-top:68px` 让到标题栏下方正文顶边。
 - 最近一次大任务结论：见 §4/§5——门闸、骨架行、时间戳三轮均已浏览器验收通过（10/10、13/13、11/11），报告统一在 `06-设计系统与组件/ReTable加载体验/验收报告.md`；ReSvgPreview 见 `01-AI控制台/Qwen-SVG生产级验收`。

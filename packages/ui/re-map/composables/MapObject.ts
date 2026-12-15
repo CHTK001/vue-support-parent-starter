@@ -177,6 +177,20 @@ export class MapObject {
       this.createGoogleTileLayer(MapTile.TERRAIN),
     );
 
+    // 天地图图层（vec/cva、img/cia、ter/cta 经后端代理取图）
+    this.baseLayers.set(
+      `${MapType.TIANDITU}_${MapTile.NORMAL}`,
+      this.createTiandituTileLayer(MapTile.NORMAL),
+    );
+    this.baseLayers.set(
+      `${MapType.TIANDITU}_${MapTile.SATELLITE}`,
+      this.createTiandituTileLayer(MapTile.SATELLITE),
+    );
+    this.baseLayers.set(
+      `${MapType.TIANDITU}_${MapTile.TERRAIN}`,
+      this.createTiandituTileLayer(MapTile.TERRAIN),
+    );
+
     logger.debug(`已初始化 ${this.baseLayers.size} 个基础图层`);
   }
 
@@ -267,6 +281,46 @@ export class MapObject {
       attribution:
         '&copy; <a href="https://www.google.com/maps">Google Maps</a>',
     });
+  }
+
+  /**
+   * 创建天地图图层（矢量 vec+cva / 影像 img+cia / 地形 ter+cta 双瓦片叠加）。
+   * 生产口径：瓦片经后端代理 `{tileProxyBase}/v1/geo/tile-proxy/tianditu_{layer}/{z}/{x}/{y}`，
+   * tk 只存在于 geo 服务端配置，前端 URL 不拼 tk；仅当宿主显式注入 mapKey.TIANDITU 时
+   * 才走官方 wmts 测试直连（本地验收用）。
+   * @param tile 瓦片类型
+   * @returns 图层对象（双层 LayerGroup）
+   */
+  private createTiandituTileLayer(tile: MapTile): L.TileLayer {
+    const key = String(
+      this.configObject.getMapKey()?.[MapType.TIANDITU] || "",
+    ).trim();
+    const base = this.configObject.getTileProxyBase();
+    const source =
+      tile === MapTile.SATELLITE
+        ? "img"
+        : tile === MapTile.TERRAIN
+          ? "ter"
+          : "vec";
+    const annotation =
+      tile === MapTile.SATELLITE
+        ? "cia"
+        : tile === MapTile.TERRAIN
+          ? "cta"
+          : "cva";
+    const makeUrl = (layer: string) =>
+      key
+        ? `https://t{s}.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=default&TILEMATRIXSET=w&FORMAT=tiles&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${encodeURIComponent(key)}`
+        : `${base}/v1/geo/tile-proxy/tianditu_${layer}/{z}/{x}/{y}`;
+    const options = {
+      subdomains: ["0", "1", "2", "3", "4", "5", "6", "7"],
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.tianditu.gov.cn">天地图</a>',
+    };
+    return L.layerGroup([
+      L.tileLayer(makeUrl(source), options),
+      L.tileLayer(makeUrl(annotation), options),
+    ]) as unknown as L.TileLayer;
   }
 
   /**

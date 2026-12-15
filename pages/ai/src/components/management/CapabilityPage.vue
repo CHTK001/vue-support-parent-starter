@@ -41,7 +41,10 @@
             <ReTag type="warning" >系统内部使用</ReTag>
           </div>
         </template>
-        <el-form :model="configForm" label-width="120px" v-loading="configLoading">
+        <div class="cap-form-body" :aria-busy="configLoading">
+          <span v-if="configLoading" class="cap-scanline" aria-hidden="true"></span>
+          <p v-if="configLoading" class="cap-loading-text" role="status">正在加载全局配置…</p>
+        <el-form :model="configForm" label-width="120px" :disabled="configLoading">
           <ReFormItem v-for="field in configFields" :key="field.key" :label="field.label">
             <el-input
               v-if="field.type === 'input'"
@@ -56,9 +59,10 @@
             </el-select>
           </ReFormItem>
           <ReFormItem>
-            <ReButton type="primary" :loading="savingConfig" @click="saveConfig">保存配置</ReButton>
+            <ReButton type="primary" :loading="savingConfig" :disabled="configLoading" @click="saveConfig">保存配置</ReButton>
           </ReFormItem>
         </el-form>
+        </div>
       </el-card>
 
       <!-- 必填管线模型 -->
@@ -286,5 +290,39 @@ onMounted(loadData);
   /* 原值 12px → lg 档 */
   border-radius: var(--el-radius-lg, 12px);
   border: 1px solid var(--el-border-color-lighter);
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，表单仍由 :disabled 门控 */
+.cap-form-body {
+  position: relative;
+}
+
+.cap-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: cap-scan 1s linear infinite;
+}
+
+@keyframes cap-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.cap-loading-text {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap-scanline {
+    animation: none;
+  }
 }
 </style>

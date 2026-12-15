@@ -1,7 +1,9 @@
 <template>
   <ReDialog :close-on-click-modal="false" v-model="dialogVisible" :title="isEdit ? t('scheduler.edit.editTitle') : t('scheduler.edit.createTitle')" width="775px" align-center
     destroy-on-close class="dialog-with-scroll" style="max-height: 70vh;">
-    <div class="dialog-content" v-loading="initializing" :aria-busy="initializing">
+    <div class="dialog-content dialog-content--loading" :aria-busy="initializing">
+      <span v-if="initializing" class="dialog-scanline" aria-hidden="true"></span>
+      <p v-if="initializing" class="dialog-loading-text" role="status">正在加载调度选项…</p>
       <el-form ref="formRef" :model="form" :rules="rules" :disabled="initializing" label-position="left" label-width="100px" size="default">
         <!-- 基本信息 -->
         <ReFormItem :label="t('scheduler.edit.nameLabel')" prop="name">
@@ -462,5 +464,39 @@ async function loadModels() {
 :deep(.time-setting-item .el-form-item__content) {
   display: block;
   width: 100%;
+}
+
+/* 加载反馈：顶部 2px 扫描条 + 状态文本替代整块遮罩；表单仍由 :disabled="initializing" 门控 */
+.dialog-content--loading {
+  position: relative;
+}
+
+.dialog-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: dialog-scan 1s linear infinite;
+}
+
+@keyframes dialog-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.dialog-loading-text {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog-scanline {
+    animation: none;
+  }
 }
 </style>

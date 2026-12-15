@@ -90,7 +90,9 @@
         <ReButton type="primary" :loading="marketLoading" @click="handleMarketSearch">搜索</ReButton>
       </div>
 
-      <div v-loading="marketLoading" class="max-h-[62vh] overflow-auto pr-1 flex flex-col">
+      <div class="mg-market-body max-h-[62vh] overflow-auto pr-1 flex flex-col" :aria-busy="marketLoading">
+        <span v-if="marketLoading" class="mg-scanline" aria-hidden="true"></span>
+        <span v-if="marketLoading" class="mg-market-loading" role="status">正在加载市场技能…</span>
         <div class="mb-5 order-2">
           <div class="flex items-center justify-between mb-2">
             <h3 class="text-sm font-semibold text-gray-900 dark:text-gray-100">
@@ -647,6 +649,41 @@ onMounted(loadInstalled);
 }
 @media (prefers-reduced-motion: reduce) {
   .mg-skel {
+    animation: none;
+  }
+}
+
+/* 市场区加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩 */
+.mg-market-body {
+  position: relative;
+}
+
+.mg-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: mg-scan 1s linear infinite;
+}
+
+@keyframes mg-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.mg-market-loading {
+  display: block;
+  padding: 6px 2px 0;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-scanline {
     animation: none;
   }
 }

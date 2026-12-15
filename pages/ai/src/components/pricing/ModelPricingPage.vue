@@ -12,7 +12,27 @@
       </template>
     </PageHeader>
 
-    <div v-loading="loading && models.length === 0" class="mp-body">
+    <div class="mp-body" :aria-busy="loading">
+      <span v-if="loading && models.length > 0" class="mp-scanline" aria-hidden="true"></span>
+      <!-- 首载骨架：与概览/筛选/列表同盒形，数据到达即替换，不用整块遮罩盖住空壳 -->
+      <template v-if="loading && models.length === 0">
+        <section class="mp-summary mp-skeleton-summary" role="status" aria-label="加载中">
+          <span class="mp-skel mp-skel--stat" />
+          <span class="mp-skel mp-skel--stat" />
+          <span class="mp-skel mp-skel--stat" />
+          <span class="mp-skel mp-skel--unit" />
+        </section>
+        <section class="mp-toolbar mp-skeleton-toolbar" aria-hidden="true">
+          <span class="mp-skel mp-skel--search" />
+          <span class="mp-skel mp-skel--select" />
+          <span class="mp-skel mp-skel--select" />
+        </section>
+        <div class="mp-skeleton-rows" aria-hidden="true">
+          <span v-for="n in 6" :key="`mp-sk-${n}`" class="mp-skel mp-skel--row" />
+        </div>
+        <span class="mp-loading-text" role="status">正在加载报价…</span>
+      </template>
+      <template v-else>
       <!-- 概览与筛选分层，标尺只使用接口返回的 USD 报价。 -->
       <section class="mp-summary">
         <div class="mp-stat">
@@ -270,6 +290,7 @@
         <span v-if="overview.cnyPricingSkipped > 0">已跳过 {{ overview.cnyPricingSkipped }} 条非 USD 定价行（人工 CNY 单价不参与本页比价）</span>
       </p>
       <ModelProviderGraph :models="models" />
+      </template>
     </div>
 
     <el-dialog v-model="detailVisible" :title="`${detailModel?.model ?? ''} · 完整报价明细`" width="min(960px, calc(100vw - 32px))" top="6vh" append-to-body destroy-on-close>
@@ -1003,6 +1024,32 @@ onBeforeUnmount(() => { if (searchTimer) clearTimeout(searchTimer) })
 .mp-empty__title { margin: 0; font-size: 15px; font-weight: 600; color: var(--text-primary); }
 .mp-empty__sub { margin: 0; font-size: 13px; color: var(--text-secondary); }
 .mp-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 首载骨架：与概览/筛选/列表行同盒形；刷新时只在顶部挂扫描条，已有数据保持可读 */
+.mp-body { position: relative; }
+.mp-scanline {
+  position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--brand-500), transparent);
+  background-size: 200% 100%;
+  animation: mp-scan 1s linear infinite;
+}
+@keyframes mp-scan { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.mp-skel { display: block; border-radius: var(--radius-md); background: var(--bg-fill, var(--bg-container)); }
+.mp-skel--stat { width: 150px; height: 22px; }
+.mp-skel--unit { margin-left: auto; width: 260px; height: 13px; }
+.mp-skel--search { flex: 1 1 240px; min-width: 180px; height: 32px; }
+.mp-skel--select { width: 170px; height: 32px; }
+.mp-skeleton-rows { display: flex; flex-direction: column; gap: 10px; }
+.mp-skel--row { width: 100%; height: 64px; }
+.mp-loading-text { font-size: 12px; color: var(--text-secondary); }
+@media (prefers-reduced-motion: no-preference) {
+  .mp-skel { animation: mp-skel-pulse 1.4s var(--ease-out, ease) infinite; }
+  @keyframes mp-skel-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-scanline { animation: none; }
+  .mp-skel { animation: none; }
+}
 .mp-band:focus-visible, .mp-range-row:focus-visible, .mp-billing button:focus-visible, .mp-hot__chip:focus-visible, .mp-site:focus-visible, .mp-range-list:focus-visible, .mp-quotes-scroll:focus-visible, .mp-detail__scroll:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; }
 .mp-band, .mp-range-row, .mp-hot__chip { transition: border-color .15s var(--ease-out), background-color .15s var(--ease-out); }
 

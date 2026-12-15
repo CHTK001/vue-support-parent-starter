@@ -131,7 +131,9 @@ watch(() => [props.path, props.file?.relativePath], () => { if (visible.value) l
 
 <template>
   <ReDialog v-model="visible" :title="fileName" :width="820" :close-on-click-modal="false">
-    <div v-loading="loading" class="kb max-h-[68vh] overflow-auto">
+    <div class="kb kb-preview-body max-h-[68vh] overflow-auto" :aria-busy="loading">
+      <span v-if="loading" class="kb-scanline" aria-hidden="true"></span>
+      <span v-if="loading" class="kb-loading-text" role="status">正在加载文件内容…</span>
       <ReAlert v-if="errorText" type="error" :closable="false" :title="errorText" class="mb-3" />
       <template v-else>
         <!-- 阅读稿纸：正文收在 760px 内，长行不再横跨整个弹窗 -->
@@ -173,6 +175,41 @@ watch(() => [props.path, props.file?.relativePath], () => { if (visible.value) l
   text-align: center;
   font-size: 12.5px;
   color: var(--rm-text-secondary);
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，旧正文保持可读 */
+.kb-preview-body {
+  position: relative;
+}
+
+.kb-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--rm-brand, var(--el-color-primary)), transparent);
+  background-size: 200% 100%;
+  animation: kb-scan 1s linear infinite;
+}
+
+@keyframes kb-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.kb-loading-text {
+  display: block;
+  padding: 8px 2px 0;
+  font-size: 12px;
+  color: var(--rm-text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kb-scanline {
+    animation: none;
+  }
 }
 
 /* markdown 正文排版（内容渲染，非 UI 外壳）。变量统一走 koi --rm-*。 */

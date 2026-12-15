@@ -196,7 +196,9 @@
             已隐藏 {{ results.length - filteredResults.length }} 张低于阈值的结果
           </div>
 
-          <div v-loading="searching" ref="resultGridRef" class="is-grid">
+          <div ref="resultGridRef" class="is-grid is-grid--loading" :aria-busy="searching">
+            <span v-if="searching" class="is-scanline" aria-hidden="true"></span>
+            <span v-if="searching" class="is-loading-text" role="status">正在检索相似图片…</span>
             <article v-for="(item, i) in filteredResults" :key="item.vectorId || i" class="is-card">
               <div class="is-card-media">
                 <img :src="resolveThumb(item)" :alt="item.name" />
@@ -1827,6 +1829,40 @@ onBeforeUnmount(() => {
 
 .is-card:hover {
   border-color: var(--el-color-primary, #409eff);
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，已有结果保持可读 */
+.is-grid--loading {
+  position: relative;
+}
+
+.is-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: is-scan 1s linear infinite;
+}
+
+@keyframes is-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.is-loading-text {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-scanline {
+    animation: none;
+  }
 }
 
 .is-card-media {

@@ -155,6 +155,20 @@ function onMenuCommandNotice(payload: { command: string; tabId: string }): void 
   if (names[payload.command]) showTabNotice(`${names[payload.command]}：${label}`)
 }
 
+/** 右侧分屏副窗格：拆分命令真实打开，内容跟随页签文档存储 */
+const splitTabId = ref('')
+const splitOrientation = ref<'row' | 'column'>('row')
+
+const splitLines = computed<string[]>(() => {
+  if (!splitTabId.value) return []
+  seedDoc(splitTabId.value, splitTabId.value.startsWith('file:') ? splitTabId.value.slice(5) : undefined)
+  return docStore.value[splitTabId.value] ?? []
+})
+
+function closeSplit(): void {
+  splitTabId.value = ''
+}
+
 function onTabCommand(payload: { command: string; tabId: string }): void {
   const tab = tabs.value.find((item) => item.id === payload.tabId)
   if (!tab) return
@@ -200,9 +214,18 @@ function onTabCommand(payload: { command: string; tabId: string }): void {
     case 'split-right':
     case 'split-down':
     case 'move-right':
-    case 'move-down':
-      showTabNotice(`拆分未启用（实验室单窗格）：${tab.label}`)
+    case 'move-down': {
+      splitTabId.value = tab.id
+      splitOrientation.value = payload.command.includes('down') ? 'column' : 'row'
+      if (payload.command.startsWith('move')) {
+        // 移到新窗格：从主窗格摘下该页签，只留在副窗格
+        const idx = tabs.value.findIndex((item) => item.id === tab.id)
+        tabs.value = tabs.value.filter((item) => item.id !== tab.id)
+        if (activeTab.value === tab.id) activeTab.value = tabs.value[idx]?.id ?? tabs.value[idx - 1]?.id ?? ''
+      }
+      showTabNotice(`已${payload.command.startsWith('move') ? '移到' : '拆分到'}${splitOrientation.value === 'row' ? '右侧' : '下方'}窗格：${tab.label}`)
       break
+    }
     default:
       showTabNotice(`[ReLayoutTabs] ${payload.command} ${payload.tabId}`)
   }
@@ -997,19 +1020,38 @@ function onBranchAction(action: { id: string }): void {
         </ReTree>
       </template>
 
-      <ReLayoutMapCode
-        class="rl-lab__editor"
-        :lines="editorLines"
-        :active-line="activeLine"
-        :active-column="activeColumn"
-        :font-size="editorFontSize"
-        :line-height="editorLineHeight"
-        :highlighter="labHighlighter"
-        :language="editorLanguage"
-        @input="(next: string[]) => (editorLines = next)"
-        @update:active-line="(line: number) => (activeLine = line)"
-        @update:active-column="(column: number) => (activeColumn = column)"
-      />
+      <div class="rl-lab__editors" :class="`is-split-${splitOrientation}`">
+        <ReLayoutMapCode
+          class="rl-lab__editor"
+          :lines="editorLines"
+          :active-line="activeLine"
+          :active-column="activeColumn"
+          :font-size="editorFontSize"
+          :line-height="editorLineHeight"
+          :highlighter="labHighlighter"
+          :language="editorLanguage"
+          @input="(next: string[]) => (editorLines = next)"
+          @update:active-line="(line: number) => (activeLine = line)"
+          @update:active-column="(column: number) => (activeColumn = column)"
+        />
+        <div v-if="splitTabId" class="rl-lab__split-pane">
+          <div class="rl-lab__split-head">
+            <span class="rl-lab__split-title">{{ tabs.find((tab) => tab.id === splitTabId)?.label ?? splitTabId }}</span>
+            <ReButton layout="square" size="mini" icon="Close" tip="关闭副窗格" aria-label="关闭副窗格" @click="closeSplit" />
+          </div>
+          <ReLayoutMapCode
+            class="rl-lab__editor rl-lab__editor--split"
+            :lines="splitLines"
+            :active-line="1"
+            :active-column="1"
+            :font-size="editorFontSize"
+            :line-height="editorLineHeight"
+            :highlighter="labHighlighter"
+            :language="editorLanguage"
+            @input="(next: string[]) => { docStore.value = { ...docStore.value, [splitTabId]: next } }"
+          />
+        </div>
+      </div>
 
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
@@ -1318,5 +1360,61 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__editor {
   height: 100%;
   min-height: 0;
+}
+
+.rl-lab__editors {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.rl-lab__editors.is-split-row {
+  flex-direction: row;
+}
+
+.rl-lab__editors.is-split-column {
+  flex-direction: column;
+}
+
+.rl-lab__editors .rl-lab__editor {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.rl-lab__split-pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-left: 1px solid var(--ws-separator, var(--border-default));
+}
+
+.rl-lab__editors.is-split-column .rl-lab__split-pane {
+  border-top: 1px solid var(--ws-separator, var(--border-default));
+  border-left: 0;
+}
+
+.rl-lab__split-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: 28px;
+  padding: 0 4px 0 12px;
+  color: var(--ws-text-muted, var(--text-secondary));
+  font-size: 12px;
+  background: var(--ws-card, var(--bg-fill));
+  border-bottom: 1px solid var(--ws-separator, var(--border-default));
+}
+
+.rl-lab__split-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-lab__editor--split {
+  flex: 1 1 0;
 }
 </style>

@@ -153,6 +153,8 @@ const props = withDefaults(
       markerConfig?: MarkerConfig;
       // 添加聚合配置选项
       aggregationOptions?: AggregationOptions;
+      // 天地图瓦片代理基地址（缺省 /geo/api，tk 只在服务端）
+      tileProxyBase?: string;
     }
   >(),
   {
@@ -175,6 +177,7 @@ const props = withDefaults(
     }),
     overviewMapConfig: () => ({}),
     showScaleLine: true, // 默认显示比例尺
+    tileProxyBase: "/geo/api", // 天地图后端代理基地址
     trackPlayerConfig: () => ({}), // 使用默认轨迹播放器配置
     flightLinePanelPosition: "top-right", // 飞线面板默认位置改为右上角
     markerConfig: () => ({
@@ -322,6 +325,7 @@ const config = computed(() => ({
   dragging: props.dragging,
   scrollWheelZoom: props.scrollWheelZoom,
   showToolbar: props.showToolbar,
+  tileProxyBase: props.tileProxyBase,
 }));
 
 const toolbarConfig = computed(() => {
@@ -365,6 +369,29 @@ const flightLineAdapter = computed(() => {
     },
 
     // 添加必要的缺失方法
+    getAllFlightLinesList: () => {
+      // 面板需要数组口径（`flightLines.value = getAllFlightLines()` 后直接 v-for）
+      const lines = flightLineObj.getAllFlightLines();
+      const result: any[] = [];
+      lines.forEach((line, id) => {
+        result.push({
+          id,
+          name: `${line.fromName} → ${line.toName}`,
+          from: {
+            name: line.fromName,
+            latlng: line.from || (line.coords as any)[0],
+          },
+          to: {
+            name: line.toName,
+            latlng: line.to || (line.coords as any)[1],
+          },
+          color: line.style?.color,
+          width: line.style?.width,
+          visible: line.highlight !== false,
+        });
+      });
+      return result;
+    },
     removeFlightLine: (id: string) => {
       if (flightLineObj.getAllFlightLines().has(id)) {
         flightLineObj.getAllFlightLines().delete(id);

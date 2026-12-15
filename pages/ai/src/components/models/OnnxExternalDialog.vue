@@ -30,7 +30,9 @@
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
-        <div v-loading="loading" class="oxd-list">
+        <div class="oxd-list" :aria-busy="loading">
+          <span v-if="loading" class="oxd-scanline" aria-hidden="true"></span>
+          <span v-if="loading && templateRows.length === 0" class="oxd-loading-text" role="status">正在加载模型列表…</span>
           <div v-for="m in templateRows" :key="m.modelId" class="oxd-row"
             :class="{ 'is-active': m.modelId === template }" @click="template = m.modelId">
             <span class="oxd-row-name" :title="m.modelId">{{ m.modelId }}</span>
@@ -246,5 +248,40 @@ watch(
 
 .oxd-row:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 12%, transparent);
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，已加载行保持可读 */
+.oxd-list {
+  position: relative;
+}
+
+.oxd-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: oxd-scan 1s linear infinite;
+}
+
+@keyframes oxd-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.oxd-loading-text {
+  padding: 24px 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .oxd-scanline {
+    animation: none;
+  }
 }
 </style>

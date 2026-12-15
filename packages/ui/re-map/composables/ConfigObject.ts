@@ -44,6 +44,11 @@ export class ConfigObject {
         position: "bottom-right",
         showProjected: false,
       },
+      tileProxyBase:
+        typeof (config as any).tileProxyBase === "string" &&
+        (config as any).tileProxyBase.trim()
+          ? (config as any).tileProxyBase.replace(/\/+$/, "")
+          : "/geo/api",
     };
 
     // 鹰眼地图配置
@@ -116,6 +121,16 @@ export class ConfigObject {
    */
   public getMapKey(): Record<string, string> {
     return this.config.mapKey;
+  }
+
+  /**
+   * 获取天地图瓦片代理基地址（缺省 /geo/api）
+   */
+  public getTileProxyBase(): string {
+    const base = (this.config as any).tileProxyBase;
+    return typeof base === "string" && base.trim()
+      ? base.replace(/\/+$/, "")
+      : "/geo/api";
   }
 
   /**

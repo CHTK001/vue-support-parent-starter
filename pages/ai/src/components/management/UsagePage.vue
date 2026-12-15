@@ -760,7 +760,9 @@
           >{{ m.label }}</button>
         </div>
       </header>
-      <div v-loading="board.heatmapLoading" class="usage-heat__body">
+      <div class="usage-heat__body" :aria-busy="board.heatmapLoading">
+        <span v-if="board.heatmapLoading" class="usage-scanline" aria-hidden="true"></span>
+        <span v-if="board.heatmapLoading" class="usage-heat-loading" role="status">正在加载热力图…</span>
         <ReCharts v-if="activeSection === 'overview'" type="heatmap" :option="chartOption(board.heatmapOption)" height="196px" notMerge @click="onHeatmapClick" />
       </div>
     </section>
@@ -1837,8 +1839,21 @@ function pctStyle(r: any) {
 }
 
 /* ── 用量热力图 ── */
-.usage-heat__body { min-height: 204px; overflow-x: auto; }
+.usage-heat__body { position: relative; min-height: 204px; overflow-x: auto; }
 .usage-heat__body > :deep(*) { min-width: 680px; }
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，旧图保持可读 */
+.usage-scanline {
+  position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: usage-scan 1s linear infinite;
+}
+@keyframes usage-scan { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.usage-heat-loading {
+  display: block; padding: 6px 2px 0; font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
 
 /* 缓存率图：空态 el-empty 与 132px 图表两态等高，数据异步到达时不跳版。
    只作用于本面板（子 .usage-empty--sm 已有 height:100% 会填满），

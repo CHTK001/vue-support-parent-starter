@@ -87,8 +87,9 @@
       :loading="compressionLoading"
       @retry="loadCompressionSettings"
     />
-    <SettingsCard v-else v-loading="compressionLoading" title="对话上下文"
+    <SettingsCard v-else title="对话上下文"
       subtitle="普通用户只可配置压缩模型；开关、余量、压缩模式与令牌上限由管理员在定义中控制">
+      <p v-if="compressionLoading" class="compression-loading" role="status">正在加载对话上下文设置…</p>
       <SettingsRow
         v-for="item in compressionItems"
         :key="item.field"
@@ -977,6 +978,11 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   justify-content: flex-end;
+}
+.compression-loading {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .compression-reset {
   flex-shrink: 0;

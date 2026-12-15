@@ -25,10 +25,42 @@ const bootstrapped = ref(false);
 const loadError = ref<string | null>(null);
 const reloadTick = ref(0);
 
-const query = ref<{ page: number; pageSize: number }>({ page: 1, pageSize: 20 });
+const query = ref<{
+  page: number;
+  pageSize: number;
+  keyword?: string;
+  direction?: string;
+  recommended?: string;
+  feature?: string;
+  currentOnly?: boolean;
+}>({ page: 1, pageSize: 20 });
+
+const directionOptions = [
+  { label: "双向", value: "BIDIRECTIONAL" },
+  { label: "分侧", value: "ASYMMETRIC_SPLIT" },
+  { label: "握手双向", value: "HANDSHAKE_BIDIRECTIONAL" },
+  { label: "仅编码", value: "ENCODING_ONLY" },
+];
+const recommendedOptions = [
+  { label: "推荐", value: "RECOMMENDED" },
+  { label: "仅兼容", value: "LEGACY_ONLY" },
+  { label: "中性", value: "NEUTRAL" },
+];
+const featureOptions = [
+  { label: "流式", value: "stream" },
+  { label: "随机 IV", value: "randomIv" },
+  { label: "认证", value: "authenticated" },
+  { label: "兼容只读", value: "legacyRead" },
+  { label: "握手", value: "requiresHandshake" },
+  { label: "需提供者", value: "requiresProvider" },
+];
 
 const searchFilters = computed(() => [
-  { key: "keyword", label: "关键字", type: "input" as const, placeholder: "算法名 / 别名 / 提供者" },
+  { key: "keyword", label: "关键字", type: "input" as const, placeholder: "算法名 / 别名 / 提供者 / 说明 / 密钥形状" },
+  { key: "direction", label: "方向", type: "select" as const, placeholder: "全部方向", options: directionOptions, attrs: { clearable: true } },
+  { key: "recommended", label: "口径", type: "select" as const, placeholder: "全部口径", options: recommendedOptions, attrs: { clearable: true } },
+  { key: "feature", label: "特性", type: "select" as const, placeholder: "全部特性", options: featureOptions, attrs: { clearable: true } },
+  { key: "currentOnly", label: "当前算法", type: "select" as const, placeholder: "全部算法", options: [{ label: "仅当前算法", value: true }, { label: "全部算法", value: false }], attrs: { clearable: true } },
 ]);
 
 const recommendedText: Record<string, string> = {
@@ -64,7 +96,18 @@ async function loadCapabilities(): Promise<CodecCapabilityRow[]> {
 }
 
 async function loadTable({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
-  const keyword = String((params as { keyword?: string } | undefined)?.keyword ?? "").trim().toLowerCase();
+  const p = (params ?? {}) as {
+    keyword?: string;
+    direction?: string;
+    recommended?: string;
+    feature?: string;
+    currentOnly?: boolean | string;
+  };
+  const keyword = String(p.keyword ?? "").trim().toLowerCase();
+  const direction = String(p.direction ?? "").trim();
+  const recommended = String(p.recommended ?? "").trim();
+  const feature = String(p.feature ?? "").trim();
+  const currentOnly = p.currentOnly === true || p.currentOnly === "true";
   let rows = capabilities.value;
   if (!bootstrapped.value || loadError.value) {
     try {
@@ -83,9 +126,26 @@ async function loadTable({ page, pageSize, params }: ReTableLoadParams): Promise
     rows = rows.filter((r) =>
       r.type.toLowerCase().includes(keyword)
       || (r.aliases ?? []).some((a) => a.toLowerCase().includes(keyword))
-      || (r.requiresProvider ?? "").toLowerCase().includes(keyword),
+      || (r.requiresProvider ?? "").toLowerCase().includes(keyword)
+      || (r.keyShape ?? "").toLowerCase().includes(keyword)
+      || (r.note ?? "").toLowerCase().includes(keyword)
+      || (r.framePrefix ?? "").toLowerCase().includes(keyword),
     );
   }
+  if (direction) rows = rows.filter((r) => r.direction === direction);
+  if (recommended) rows = rows.filter((r) => r.recommended === recommended);
+  if (feature) {
+    rows = rows.filter((r) => {
+      if (feature === "stream") return !!r.stream;
+      if (feature === "randomIv") return !!r.randomIv;
+      if (feature === "authenticated") return !!r.authenticated;
+      if (feature === "legacyRead") return !!r.legacyRead;
+      if (feature === "requiresHandshake") return !!r.requiresHandshake;
+      if (feature === "requiresProvider") return !!r.requiresProvider;
+      return true;
+    });
+  }
+  if (currentOnly) rows = rows.filter((r) => isCurrentCodec(r));
   const start = (page - 1) * pageSize;
   return { data: rows.slice(start, start + pageSize) as never[], total: rows.length };
 }

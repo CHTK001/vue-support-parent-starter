@@ -52,7 +52,9 @@
         </div>
       </template>
 
-      <div v-loading="chartLoading" class="chart-grid">
+      <div class="chart-grid chart-body" :aria-busy="chartLoading">
+        <span v-if="chartLoading" class="chart-scanline" aria-hidden="true"></span>
+        <p v-if="chartLoading" class="chart-loading-text" role="status">正在加载指标图表…</p>
         <section class="chart-box">
           <header class="chart-box__head">
             <span class="chart-box__title">{{ chartMetricLabel }} · 模型排行</span>
@@ -83,7 +85,9 @@
         </div>
       </template>
 
-      <div v-loading="chartLoading" class="quad-wrap">
+      <div class="quad-wrap chart-body" :aria-busy="chartLoading">
+        <span v-if="chartLoading" class="chart-scanline" aria-hidden="true"></span>
+        <p v-if="chartLoading" class="chart-loading-text" role="status">正在加载四象限图…</p>
         <ReEcharts :option="quadrantOption" height="560px" not-merge />
         <p v-if="quadPoints.length === 0 && !chartLoading" class="quad-empty">
           指标库中暂无同时具备「智能指数」与「任务成本」的模型
@@ -1090,5 +1094,36 @@ onMounted(() => {
   .lock-btn {
     transition: none;
   }
+  .chart-scanline {
+    animation: none;
+  }
+}
+
+/* 加载反馈：顶部 2px 扫描条（与服务管理页 svc-scanline 同形）替代整块遮罩，旧图保持可读 */
+.chart-body {
+  position: relative;
+}
+
+.chart-scanline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 3;
+  background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+  background-size: 200% 100%;
+  animation: chart-scan 1s linear infinite;
+}
+
+@keyframes chart-scan {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+.chart-loading-text {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

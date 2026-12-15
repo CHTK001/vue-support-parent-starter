@@ -1431,6 +1431,8 @@ export default {
       unsynced: "传输加密未同步",
       syncingShort: "传输加密同步中",
       staleShort: "已过期",
+      resync: "重新同步",
+      goConfig: "去系统配置",
       hint: "开关在系统配置页修改；未同步时显示占位，当前值来自前端运行时",
       aria: "传输加密 {type}，请求{request}，响应{response}，分片{trace}，挑战{sniff}",
     },

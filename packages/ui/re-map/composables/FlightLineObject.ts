@@ -131,8 +131,11 @@ export class FlightLineObject {
         const olEchartsModule = await import("ol-echarts");
         const echartsModule = await import("echarts");
 
-        this.echartsInstance = echartsModule;
-        const EChartsLayer = olEchartsModule.default;
+        // echarts 为 CJS，rolldown/vite 下 default 互操作结果可能是模块本身或 { default }
+        const echartsDefault: any =
+          (echartsModule as any)?.default ?? echartsModule;
+        this.echartsInstance = echartsDefault;
+        const EChartsLayer = (olEchartsModule as any).default;
 
         logger.debug("[FlightLine] 已成功导入 echarts 和 ol-echarts", {
           hasECharts: !!this.echartsInstance,

@@ -1411,6 +1411,8 @@ export default {
       unsynced: "Transport encryption not synced",
       syncingShort: "Syncing transport encryption",
       staleShort: "stale",
+      resync: "Resync",
+      goConfig: "Go to System Config",
       hint: "Toggle in System Config; shows a placeholder while unsynced, values come from the frontend runtime",
       aria: "Transport encryption {type}, request {request}, response {response}, chunked {trace}, challenge {sniff}"
     },

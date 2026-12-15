@@ -423,12 +423,13 @@ export const precheckServerNode = (d: ServerNodeRequest, excludeId?: number | nu
     .data(d)
     .then(r => unwrapResult<ServerNodePrecheck>(r));
 
-/** 汇总形状校验：必须是带数值计数的对象，避免把任意 error.data 误当批量汇总 */
-function isBatchSummary(data: unknown): data is ServerNodeBatchResult | ServerNodeImportResult {
+/** 批量汇总形状校验：必须是带数值计数的对象，避免把任意 error.data 误当批量汇总 */
+function isBatchSummary(data: unknown): data is ServerNodeBatchResult {
   if (!data || typeof data !== 'object') return false;
   const d = data as Record<string, unknown>;
   return typeof d.requested === 'number'
     && typeof d.succeeded === 'number'
+    && typeof d.failed === 'number'
     && Array.isArray(d.items)
     && d.items.every((it: unknown) => it && typeof it === 'object');
 }
