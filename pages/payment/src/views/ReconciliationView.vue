@@ -57,7 +57,9 @@ import {
 } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
+const detailColumnCount = useDetailColumnCount();
 const activeTab = ref("statements");
 
 // ==================== 对账单 ====================
@@ -752,7 +754,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
       />
       <ReDescriptions
         v-if="detailStatement"
-        :column="3"
+        :column="detailColumnCount"
         border
         size="small"
         class="pay-desc"
@@ -827,7 +829,7 @@ async function loadDiffs(page = dPageNum.value): Promise<void> {
       />
       <div v-loading="statementDiffsLoading" class="pay-detail">
         <div v-if="statementDetail">
-          <ReDescriptions :column="2" border size="small" class="pay-desc">
+          <ReDescriptions :column="detailColumnCount" border size="small" class="pay-desc">
             <ReDescriptionsItem label="对账单号">
               <span class="pay-no">{{ statementDetail.statementNo }}</span>
             </ReDescriptionsItem>

@@ -75,6 +75,7 @@ import {
   sumDecimalStrings,
 } from "./payCommon";
 import { useColumnPreset } from "./useColumnPreset";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 
 const ACCOUNT_COLUMN_PRESETS = [
@@ -82,7 +83,11 @@ const ACCOUNT_COLUMN_PRESETS = [
   { label: "余额核对", value: "balance", columns: ["merchant", "user", "available", "frozen", "withdrawable", "status", "actions"] },
   { label: "风控审查", value: "risk", columns: ["merchant", "user", "available", "frozen", "coupon", "status", "lastTrade", "actions"] },
 ] as const;
-const { preset: accountPreset, options: accountPresetOptions, visible: accountColumnVisible } = useColumnPreset("payment:wallets:column-preset", ACCOUNT_COLUMN_PRESETS);
+const { preset: accountPreset, options: accountPresetOptions, visible: accountColumnVisible } = useColumnPreset("payment:wallets:column-preset", ACCOUNT_COLUMN_PRESETS, {
+  narrowDefaultValue: "balance",
+  narrowMaxWidth: 600,
+});
+const detailColumnCount = useDetailColumnCount();
 
 const CHANGE_TYPE_LABELS: Record<string, string> = {
   IN: "收入",
@@ -824,7 +829,7 @@ const detailAccountName = computed(() => {
             >
           </div>
         </div>
-        <ReDescriptions :column="2" border size="small" class="pay-desc">
+        <ReDescriptions :column="detailColumnCount" border size="small" class="pay-desc">
           <ReDescriptionsItem label="商户">{{
             displayName(detailAccount.merchantName, NAME_PLACEHOLDERS.merchant)
           }}</ReDescriptionsItem>
@@ -999,7 +1004,7 @@ const detailAccountName = computed(() => {
         />
         <ReDescriptions
           v-if="orderDetail"
-          :column="2"
+          :column="detailColumnCount"
           border
           size="small"
           class="pay-desc"

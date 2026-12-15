@@ -63,6 +63,7 @@ import {
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { loadMerchantSelectOptions } from "../components/payOptions";
 import { useSearchUrlSync } from "./useSearchUrlSync";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
 /** 列表查询条件（ReTable 自带 ReSearch 的双向模型） */
 const searchModel = ref<Record<string, unknown>>({
@@ -72,6 +73,7 @@ const searchModel = ref<Record<string, unknown>>({
   dateRange: null,
 });
 useSearchUrlSync(searchModel);
+const detailColumnCount = useDetailColumnCount();
 
 /** 审批状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATUS_OPTIONS = [
@@ -709,7 +711,7 @@ async function submitOperate(): Promise<void> {
           show-icon
           :closable="false"
         />
-        <ReDescriptions v-if="detail" :column="2" border size="small" class="pay-desc pay-desc--bordered">
+        <ReDescriptions v-if="detail" :column="detailColumnCount" border size="small" class="pay-desc pay-desc--bordered">
           <ReDescriptionsItem label="提现单号">{{
             detail.withdrawNo ?? "-"
           }}</ReDescriptionsItem>

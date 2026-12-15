@@ -14,11 +14,13 @@ import { InfoFilled, Money } from "@element-plus/icons-vue";
 import { computed, onMounted, reactive, ref } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReInput from "@repo/ui/re-input";
+import PayTableState from "../components/PayTableState.vue";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReTag from "@repo/ui/re-tag";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import { ReDescriptions, ReDescriptionsItem, ReFormItem } from "@repo/ui/re-kit";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import { message as appMessage, confirmThen } from "@repo/core/msg";
 import {
   type WalletAccountVO,
@@ -42,6 +44,7 @@ import {
 
 /** 当前操作的商户（自助页默认取商户 1，后端按当前登录用户解析账户） */
 const MERCHANT_ID = 1;
+const detailColumnCount = useDetailColumnCount();
 
 const loading = ref(false);
 const loaded = ref(false);
@@ -255,13 +258,8 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="loading && !loaded" class="pay-loading">正在加载钱包信息…</div>
-      <div v-else-if="loadError" class="pay-error">
-        <span>{{ loadError }}</span>
-        <ReButton size="small" @click="loadOverview">重试</ReButton>
-        </div>
-      <template v-else>
-        <ReDescriptions :column="2" border size="small" class="pay-desc pay-desc--bordered">
+      <PayTableState :bootstrapped="loaded" :error="loadError" @retry="loadOverview">
+        <ReDescriptions :column="detailColumnCount" border size="small" class="pay-desc pay-desc--bordered">
           <ReDescriptionsItem label="可用余额">
             <span class="pay-amount pay-amount--in">{{ maskMoney(account?.availableBalance) }}</span>
           </ReDescriptionsItem>
@@ -326,7 +324,7 @@ onMounted(async () => {
             <ReButton type="primary" :loading="submitting" @click="submit">申请提现</ReButton>
           </div>
         </el-form>
-      </template>
+      </PayTableState>
     </div>
 
     <div class="pay-card">
@@ -345,7 +343,7 @@ onMounted(async () => {
         :toolbar="false"
         :virtual-scroll="true"
         :layout-table="{ fill: false, height: 360 }"
-        :settings="{ border: true, size: 'small' }"
+        :settings="{ border: true, compact: true }"
         row-key="withdrawNo"
         table-id="payment-my-withdraw-applications"
         empty-text="暂无提现申请"

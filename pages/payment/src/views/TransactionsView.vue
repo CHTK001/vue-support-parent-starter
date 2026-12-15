@@ -69,6 +69,7 @@ import {
 } from "./payCommon";
 import { ORDER_STATES } from "../api/paymentApi";
 import { useSearchUrlSync } from "./useSearchUrlSync";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
 const router = useRouter();
 
@@ -83,6 +84,7 @@ const searchModel = ref<Record<string, unknown>>({
 });
 // 筛选条件与 URL 同步；status 在 URL 里是字符串，回填时保持字符串即可（后端按字符串解析）
 useSearchUrlSync(searchModel, { onChange: () => void load(1) });
+const detailColumnCount = useDetailColumnCount();
 
 /** 状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATUS_OPTIONS = [
@@ -520,6 +522,14 @@ function statusTag(status: number | null): TagType {
   if (status === null || status === undefined) return "info";
   return TRANSACTION_STATUS_TAG[status] ?? "info";
 }
+
+/** 流水状态次级文案：终态时间即流水创建时间（该表无单独更新时间），处理中显式标注 */
+function txStatusSub(row: TransactionRecord): string {
+  if (row.status === 1) return `成功 ${fmtTime(row.createdAt)}`;
+  if (row.status === 0) return `失败 ${fmtTime(row.createdAt)}`;
+  if (row.status === 2) return `处理中 · ${fmtTime(row.createdAt)}`;
+  return "";
+}
 </script>
 
 <template>
@@ -646,9 +656,12 @@ function statusTag(status: number | null): TagType {
           <span v-else>-</span>
         </template>
         <template #col-status="{ row }">
-          <ReTag :type="statusTag((row as unknown as TransactionRecord).status)" size="small">
-            {{ enumLabel(TRANSACTION_STATUSES, (row as unknown as TransactionRecord).status) }}
-          </ReTag>
+          <div class="pay-status-cell">
+            <ReTag :type="statusTag((row as unknown as TransactionRecord).status)" size="small">
+              {{ enumLabel(TRANSACTION_STATUSES, (row as unknown as TransactionRecord).status) }}
+            </ReTag>
+            <span v-if="txStatusSub(row as unknown as TransactionRecord)" class="pay-status-sub">{{ txStatusSub(row as unknown as TransactionRecord) }}</span>
+          </div>
         </template>
         <template #col-orderNo="{ row }">
           <ReButton
@@ -694,7 +707,7 @@ function statusTag(status: number | null): TagType {
       <div class="pay-detail">
         <ReDescriptions
           v-if="detail"
-          :column="2"
+          :column="detailColumnCount"
           border
           size="small"
           class="pay-desc pay-desc--bordered"
@@ -722,6 +735,7 @@ function statusTag(status: number | null): TagType {
             <ReTag :type="statusTag(detail.status)" size="small">
               {{ enumLabel(TRANSACTION_STATUSES, detail.status) }}
             </ReTag>
+            <span v-if="txStatusSub(detail)" class="pay-status-sub">{{ txStatusSub(detail) }}</span>
           </ReDescriptionsItem>
           <ReDescriptionsItem label="金额">
             <span

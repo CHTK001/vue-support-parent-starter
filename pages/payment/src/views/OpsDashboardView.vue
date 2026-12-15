@@ -16,6 +16,7 @@ import ReTable, { type RePageResult, type ReTableColumn, type ReTableLoadParams 
 import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 import ReDatePicker from "@repo/ui/re-date-picker";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import {
   NOTIFY_ERROR_STATUSES,
   NOTIFY_PROCESS_STATUSES,
@@ -46,6 +47,7 @@ interface StatItem {
   tone?: StatTone;
 }
 
+const detailColumnCount = useDetailColumnCount();
 const dateRange = ref<[string, string] | null>(null);
 const summary = ref<PaymentDashboardSummaryVO | null>(null);
 const summaryLoading = ref(false);
@@ -575,7 +577,7 @@ onMounted(() => {
 
     <!-- 回调日志详情 -->
     <ReDrawer v-model="logDetailVisible" title="回调日志详情" size="800px" class="pay-drawer" destroy-on-close close-only>
-      <ReDescriptions v-if="logDetail" :column="2" border size="small" class="pay-desc">
+      <ReDescriptions v-if="logDetail" :column="detailColumnCount" border size="small" class="pay-desc">
         <ReDescriptionsItem label="日志ID">{{ logDetail.id }}</ReDescriptionsItem>
         <ReDescriptionsItem label="回调类型">{{ logDetail.notifyType ?? "-" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="商户ID">{{ logDetail.merchantId ?? "-" }}</ReDescriptionsItem>
@@ -618,7 +620,7 @@ onMounted(() => {
 
     <!-- 失败回调详情 -->
     <ReDrawer v-model="errorDetailVisible" title="失败回调详情" size="800px" class="pay-drawer" destroy-on-close close-only>
-      <ReDescriptions v-if="errorDetail" :column="2" border size="small" class="pay-desc">
+      <ReDescriptions v-if="errorDetail" :column="detailColumnCount" border size="small" class="pay-desc">
         <ReDescriptionsItem label="记录ID">{{ errorDetail.id }}</ReDescriptionsItem>
         <ReDescriptionsItem label="回调日志ID">{{ errorDetail.notifyLogId ?? "-" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="回调类型">{{ errorDetail.notifyType ?? "-" }}</ReDescriptionsItem>

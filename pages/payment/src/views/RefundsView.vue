@@ -29,6 +29,7 @@ import {
 import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, statusText, sumDecimalStrings } from "./payCommon";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import { ReFormItem, ReDescriptions, ReDescriptionsItem } from "@repo/ui/re-kit";
 import ReTag from "@repo/ui/re-tag";
 
@@ -42,6 +43,7 @@ const searchModel = ref<Record<string, unknown>>({
   dateRange: null,
 });
 useSearchUrlSync(searchModel);
+const detailColumnCount = useDetailColumnCount();
 
 /** 状态快捷筛选：首项「全部」为空值，点选即触发分页查询 */
 const STATUS_OPTIONS = [
@@ -312,6 +314,14 @@ function statusTag(status: string): TagType {
   return REFUND_STATUS_TAG[status] ?? "info";
 }
 
+/** 退款状态次级文案：与订单页同口径，列表直接看时点，不必进详情（终态取更新时间，处理中取创建时间） */
+function refundStatusSub(row: RefundOrderVO): string {
+  if (row.status === "REFUNDED") return `退款完成 ${fmtTime(row.updatedAt ?? row.createdAt)}`;
+  if (row.status === "FAILED") return `退款失败 ${fmtTime(row.updatedAt ?? row.createdAt)}`;
+  if (row.status === "PROCESSING") return `处理中 · ${fmtTime(row.createdAt)}`;
+  return "";
+}
+
 /** 订单号跳转到订单管理并预置该单号筛选（与流水页同口径） */
 function goOrder(orderNo: string | null | undefined): void {
   const no = String(orderNo ?? "").trim();
@@ -402,9 +412,12 @@ function goOrder(orderNo: string | null | undefined): void {
         <template #col-merchantName="{ row }">{{ (row as unknown as RefundOrderVO).merchantName ?? (row as unknown as RefundOrderVO).merchantId }}</template>
         <template #col-refundAmount="{ row }"><span class="pay-amount pay-amount--out">{{ fmtAmount((row as unknown as RefundOrderVO).refundAmount) }}</span></template>
         <template #col-status="{ row }">
-          <ReTag :type="statusTag((row as unknown as RefundOrderVO).status)" size="small">
-            {{ statusText((row as unknown as RefundOrderVO).statusDesc, (row as unknown as RefundOrderVO).status, REFUND_STATUSES) }}
-          </ReTag>
+          <div class="pay-status-cell">
+            <ReTag :type="statusTag((row as unknown as RefundOrderVO).status)" size="small">
+              {{ statusText((row as unknown as RefundOrderVO).statusDesc, (row as unknown as RefundOrderVO).status, REFUND_STATUSES) }}
+            </ReTag>
+            <span v-if="refundStatusSub(row as unknown as RefundOrderVO)" class="pay-status-sub">{{ refundStatusSub(row as unknown as RefundOrderVO) }}</span>
+          </div>
         </template>
         <template #col-reason="{ row }">{{ (row as unknown as RefundOrderVO).reason ?? "-" }}</template>
         <template #col-createdAt="{ row }">{{ fmtTime((row as unknown as RefundOrderVO).createdAt) }}</template>
@@ -457,7 +470,7 @@ function goOrder(orderNo: string | null | undefined): void {
     <ReDrawer v-model="detailVisible" title="退款单详情" size="760px" class="pay-drawer" destroy-on-close close-only>
       <div v-loading="detailLoading" class="pay-detail">
         <template v-if="detail">
-          <ReDescriptions :column="2" border size="small">
+          <ReDescriptions :column="detailColumnCount" border size="small">
             <ReDescriptionsItem label="退款单号">{{ detail.refundNo }}</ReDescriptionsItem>
             <ReDescriptionsItem label="订单号">{{ detail.orderNo }}</ReDescriptionsItem>
             <ReDescriptionsItem label="商户">
@@ -467,6 +480,7 @@ function goOrder(orderNo: string | null | undefined): void {
               <ReTag :type="statusTag(detail.status)" size="small">
                 {{ statusText(detail.statusDesc, detail.status, REFUND_STATUSES) }}
               </ReTag>
+              <span v-if="refundStatusSub(detail)" class="pay-status-sub">{{ refundStatusSub(detail) }}</span>
             </ReDescriptionsItem>
             <ReDescriptionsItem label="退款金额">
               <span class="pay-amount pay-amount--out">{{ fmtAmount(detail.refundAmount) }}</span>

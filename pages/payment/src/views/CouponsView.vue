@@ -69,9 +69,11 @@ import {
   type UserOption,
 } from "../api/paymentApi";
 import { COUPON_STATUS_TAG, enumLabel, fmtAmount, fmtTime, statusText } from "./payCommon";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 
 // 适用范围-商户下拉直接复用商户 options 加载器（与同页商户台账查询区分命名）
 const loadScopeMerchantOptions = loadMerchantSelectOptions;
+const detailColumnCount = useDetailColumnCount();
 
 const ReDialog = defineAsyncComponent(() => import("@repo/ui/re-dialog"));
 const router = useRouter();
@@ -1398,7 +1400,7 @@ function retryCoupons(): void {
     >
       <ReDescriptions
         v-if="issueTemplate"
-        :column="2"
+        :column="detailColumnCount"
         border
         size="small"
         class="pay-desc"

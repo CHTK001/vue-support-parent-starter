@@ -41,6 +41,7 @@ import {
   type ProfitSharingReceiverVO,
   type ProfitSharingReturnVO,
 } from "../api/paymentApi";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import {
   CHANNEL_TYPES,
   ENABLED_STATUS_TAG,
@@ -53,6 +54,7 @@ import {
   sumDecimalStrings,
 } from "./payCommon";
 
+const detailColumnCount = useDetailColumnCount();
 const activeTab = ref("orders");
 
 // ---------- 分账订单 ----------
@@ -686,7 +688,7 @@ onMounted(() => {
               {{
                 canLoadReceivers
                   ? `共 ${receiverRows.length} 项（后端不分页）`
-                  : "填写商户ID后查询"
+                  : "选择商户后查询"
               }}
             </span>
           </div>
@@ -802,7 +804,7 @@ onMounted(() => {
       <div v-loading="detailLoading">
         <ReDescriptions
           v-if="detail"
-          :column="2"
+          :column="detailColumnCount"
           border
           size="small"
           class="pay-desc"
@@ -933,7 +935,7 @@ onMounted(() => {
     >
       <ReDescriptions
         v-if="returnTarget"
-        :column="2"
+        :column="detailColumnCount"
         border
         size="small"
         class="pay-desc"

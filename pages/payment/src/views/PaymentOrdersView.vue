@@ -90,6 +90,7 @@ import {
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
 import { useColumnPreset } from "./useColumnPreset";
+import { useDetailColumnCount } from "./useDetailColumnCount";
 import { usePaymentRealtimeRefresh } from "../composables/usePaymentRealtime";
 
 const router = useRouter();
@@ -623,14 +624,8 @@ function onOrderRowClick(row: Record<string, unknown>, _column?: unknown, _cell?
   if (order?.id != null) void openDetail(order);
 }
 
-/** 详情描述列数：窄屏单列，宽屏两列（随窗口变化） */
-const viewportWidth = ref(typeof window !== "undefined" ? window.innerWidth : 1200);
-function onViewportResize(): void {
-  viewportWidth.value = window.innerWidth;
-}
-onMounted(() => window.addEventListener("resize", onViewportResize));
-onBeforeUnmount(() => window.removeEventListener("resize", onViewportResize));
-const detailColumnCount = computed(() => (viewportWidth.value <= 760 ? 1 : 2));
+/** 详情描述列数：窄屏单列，宽屏两列（随窗口变化，与其余抽屉共用同一 hook） */
+const detailColumnCount = useDetailColumnCount();
 
 // ---------- 详情与日志 ----------
 const detailVisible = ref(false);
