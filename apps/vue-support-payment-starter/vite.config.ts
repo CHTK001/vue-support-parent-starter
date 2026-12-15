@@ -25,6 +25,13 @@ const withoutBrowserOrigin: Pick<ProxyOptions, "configure"> = {
 export default createVite({
   appName: "vue-support-payment-starter",
   title: "支付管理控制台",
+  // 语言包/资源包不得进依赖预构建：预构建会把 @repo/languages 内联成第二份实例，
+  // 主题层 getMenuLanguage 拿到空 messages 后标题显示 menu.* 原文（与 monitor 壳同口径）。
+  config: {
+    optimizeDeps: {
+      exclude: ["@repo/assets", "@repo/languages"],
+    },
+  },
   alias: {
     "@": "apps/vue-support-payment-starter/src",
     // 页面包（pages/payment）：壳入口深导入 @pages/payment/main.ts。
