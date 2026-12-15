@@ -6,7 +6,7 @@
  * 使用方式与 default 主题对齐（v-model 控制显隐）。
  */
 import { message } from "@repo/core";
-import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component } from "vue";
+import { ref, toRefs, computed, watch, onMounted, onUnmounted, onBeforeUnmount, type Component, type CSSProperties } from "vue";
 import { ElDrawer, ElButton, ElMessageBox } from "element-plus";
 import { Aim } from "@element-plus/icons-vue";
 import { useKoiWindowShell, createKoiWindowFront } from "./useKoiWindowShell";
@@ -78,6 +78,12 @@ const props = withDefaults(
      * 下次打开按记忆宽度显示（仍按视口钳制）。贴边语义下只记宽度，不记位置。
      */
     windowStorageKey?: string;
+    /**
+     * 已最大化时标题拖动还原（默认 true）：最大化态按住标题栏拖动越过阈值（28px）
+     * 即还原回贴边抽屉并继续跟手（桌面惯例）；传 false 时最大化态标题不可拖、只能点按钮/双击还原。
+     * 仅最大化态生效；贴边态标题本来就不可拖（位置由 direction 决定）。
+     */
+    dragOnMaximized?: boolean;
   }>(),
   {
     title: "ReDrawer",
@@ -107,6 +113,8 @@ const props = withDefaults(
     minSize: undefined,
     maxSize: undefined,
     windowStorageKey: "",
+    // 最大化拖动还原默认开（桌面惯例）：显式传 false 才关；Boolean 未传强转假的坑用 undefined 默认绕开
+    dragOnMaximized: undefined,
   },
 );
 
@@ -364,6 +372,76 @@ function onHeaderDblClick(e: MouseEvent): void {
   toggleMaximize();
 }
 
+/** 最大化拖动还原阈值（px）：标题位移任一轴越过此值即还原并切贴边跟手 */
+const MAXIMIZED_DRAG_THRESHOLD = 28;
+/** 最大化拖动位移（内联 transform；还原后清零交回 EP 贴边定位） */
+const maximizedDragOffset = ref<{ x: number; y: number } | null>(null);
+const maximizedDragging = ref(false);
+let maximizedDragStart: { x: number; y: number } | null = null;
+let maximizedDragActivated = false;
+
+const maximizedDragEnabled = computed(() => props.dragOnMaximized !== false);
+
+/** 最大化拖动位移内联样式：只在拖动中拼 transform（盖过 EP 的内联 width/left/top 争夺） */
+const maximizedDragStyle = computed<CSSProperties | undefined>(() => {
+  const o = maximizedDragOffset.value;
+  if (!o || (o.x === 0 && o.y === 0)) return undefined;
+  return { transform: `translate(${o.x}px, ${o.y}px)` };
+});
+
+function onMaximizedDragMove(e: PointerEvent | MouseEvent): void {
+  if (!maximizedDragStart || !drawerMaximized.value) return;
+  const dx = e.clientX - maximizedDragStart.x;
+  const dy = e.clientY - maximizedDragStart.y;
+  if (!maximizedDragActivated) {
+    if (Math.abs(dx) < MAXIMIZED_DRAG_THRESHOLD && Math.abs(dy) < MAXIMIZED_DRAG_THRESHOLD) return;
+    maximizedDragActivated = true;
+    toggleMaximize();
+    // 还原的同一拍：EP 还在 180ms 几何过渡中，本帧先把 transform 清掉避免双路叠加跳变；
+    // 后续 move 继续以本次位移驱动（贴边态 transform 仍生效，直到松手清零）
+    maximizedDragOffset.value = { x: dx, y: dy };
+    return;
+  }
+  maximizedDragOffset.value = { x: dx, y: dy };
+}
+
+function onMaximizedDragEnd(): void {
+  maximizedDragging.value = false;
+  maximizedDragStart = null;
+  maximizedDragActivated = false;
+  maximizedDragOffset.value = null;
+  document.removeEventListener("pointermove", onMaximizedDragMove);
+  document.removeEventListener("pointerup", onMaximizedDragEnd);
+  document.removeEventListener("pointercancel", onMaximizedDragEnd);
+  document.removeEventListener("mousemove", onMaximizedDragMove);
+  document.removeEventListener("mouseup", onMaximizedDragEnd);
+  document.body.style.userSelect = "";
+  document.body.style.cursor = "";
+}
+
+/**
+ * 最大化态标题拖动还原：按住标题栏（非壳按钮区）、位移越过阈值即还原并跟手。
+ * Obscura 只发 mouse 不发后续 pointermove/up，故 pointer 与 mouse 双监听（与缩放核心同口径）。
+ */
+function onMaximizedHeaderPointerDown(e: PointerEvent): void {
+  if (!drawerMaximized.value || !maximizedDragEnabled.value || !visible.value) return;
+  if (e.button !== 0) return;
+  const target = e.target as HTMLElement | null;
+  if (target?.closest(".koi-shell-header-actions")) return;
+  maximizedDragStart = { x: e.clientX, y: e.clientY };
+  maximizedDragActivated = false;
+  maximizedDragging.value = true;
+  document.body.style.userSelect = "none";
+  document.body.style.cursor = "move";
+  document.addEventListener("pointermove", onMaximizedDragMove);
+  document.addEventListener("pointerup", onMaximizedDragEnd);
+  document.addEventListener("pointercancel", onMaximizedDragEnd);
+  document.addEventListener("mousemove", onMaximizedDragMove);
+  document.addEventListener("mouseup", onMaximizedDragEnd);
+}
+
+onBeforeUnmount(onMaximizedDragEnd);
+
 /** 快捷键最小化：Ctrl/Cmd+M（与弹窗同口径；需开启最小化按钮才生效） */
 function onShellKeydown(e: KeyboardEvent): void {
   if (!visible.value || props.closeOnly) return;
@@ -457,7 +535,8 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 <template>
   <ElDrawer
     ref="drawerInstance"
-    :class="['koi-drawer-shell', drawerClass, { 'is-window-maximized': drawerMaximized, 'is-resizing': drawerResizing }]"
+    :class="['koi-drawer-shell', drawerClass, { 'is-window-maximized': drawerMaximized, 'is-resizing': drawerResizing, 'is-maximized-dragging': maximizedDragging }]"
+    :style="maximizedDragStyle"
     v-model="visible"
     :title="title"
     :size="mergedDrawerSize"
@@ -473,7 +552,7 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
     :modal-class="modalClass"
   >
     <template v-if="showWindowShell" #header="{ titleId, titleClass }">
-      <div class="koi-drawer-custom-header" :class="{ 'is-maximized': drawerMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick">
+      <div class="koi-drawer-custom-header" :class="{ 'is-maximized': drawerMaximized, 'is-dirty': hasUnsavedChanges }" @dblclick="onHeaderDblClick" @pointerdown="onMaximizedHeaderPointerDown">
         <span class="koi-drawer-header-left">
           <span v-if="icon" class="koi-drawer-header-icon-wrap">
             <el-icon class="koi-drawer-header-icon"><component :is="icon" /></el-icon>
@@ -721,6 +800,11 @@ defineExpose({ koiOpen, koiClose, koiQuickClose });
 
 /* 缩放中：关掉尺寸过渡，避免尺寸变化比指针慢半拍 */
 .el-drawer.koi-drawer-shell.is-resizing {
+  transition: none !important;
+}
+
+/* 最大化拖动中：关掉几何过渡，位移实时跟手（还原瞬间不与 180ms 过渡叠加跳变） */
+.el-drawer.koi-drawer-shell.is-maximized-dragging {
   transition: none !important;
 }
 

@@ -23,6 +23,7 @@ import {
   type KoiResizeDir,
   type KoiResizeRect,
 } from "../../../shared/koiWindowResize";
+import { koiWindowCascadeNext, koiCascadeOffset } from "../../../shared/koiWindowShell";
 import KoiShellHeaderActions from "../../../shared/KoiShellHeaderActions.vue";
 import KoiShellMinimizedDock from "../../../shared/KoiShellMinimizedDock.vue";
 import ReDialogCloseFab from "../../CloseFab.vue";
@@ -195,6 +196,14 @@ const props = withDefaults(
      * 这里只负责展示标记，不改关闭行为。
      */
     hasUnsavedChanges?: boolean;
+    /**
+     * 多窗级联偏移（默认 false）：为真时本弹窗打开时按进程级打开序右下阶梯错位
+     * （单步 24px、8 档回绕、钳回视口内），多次打开不再完全重叠。
+     * 只在<b>自由定位</b>语境生效（带 `windowStorageKey` 记忆几何、或 `resizable` 记忆尺寸）：
+     * 无几何记忆时保持 Element Plus 居中流原行为，不凭级联强行转自由定位，避免改变既有弹窗布局。
+     * 已有记忆几何优先，级联只决定「没记过几何时落哪」。
+     */
+    cascade?: boolean;
   }>(),
   {
     title: "ReDialog",
@@ -251,6 +260,7 @@ const props = withDefaults(
     maximize: false,
     windowFront: false,
     hasUnsavedChanges: false,
+    cascade: false,
   },
 );
 
@@ -509,11 +519,55 @@ watch(visible, (open) => {
           maxWidth: props.maxWidth,
           maxHeight: props.maxHeight,
         });
-        freeRect.value = centerRect(
+        const base = centerRect(
           clampValue(stored.width, minW, maxW),
           clampValue(stored.height, minH, maxH),
         );
+        // 级联：记忆尺寸无记忆几何时按打开序右下错位（中心起点 + 档位偏移，仍钳回视口）
+        if (props.cascade) {
+          const off = koiCascadeOffset(koiWindowCascadeNext(), base, viewportSize());
+          freeRect.value = {
+            width: base.width,
+            height: base.height,
+            left: clampValue(base.left + off.left, 0, Math.max(0, viewportSize().width - base.width)),
+            top: clampValue(base.top + off.top, 0, Math.max(0, viewportSize().height - base.height)),
+          };
+        } else {
+          freeRect.value = base;
+        }
+      } else if (props.cascade) {
+        // 无任何记忆但业务显式开启级联：用默认宽高居中起步再错位（业务自选，不默认改布局）
+        const numericW = typeof width.value === "number" ? width.value : Number.parseFloat(String(width.value));
+        const w = Number.isFinite(numericW) && numericW > 0 ? numericW : 650;
+        const h = height.value && height.value > 0 ? height.value : 320;
+        const vp = viewportSize();
+        const baseW = Math.min(w, vp.width);
+        const baseH = Math.min(h, vp.height);
+        const base = centerRect(baseW, baseH);
+        const off = koiCascadeOffset(koiWindowCascadeNext(), base, vp);
+        freeRect.value = {
+          width: base.width,
+          height: base.height,
+          left: clampValue(base.left + off.left, 0, Math.max(0, vp.width - base.width)),
+          top: clampValue(base.top + off.top, 0, Math.max(0, vp.height - base.height)),
+        };
       }
+    } else if (props.cascade) {
+      // 未开 resizable 但业务显式要级联：同上以默认尺寸居中起步错位
+      const numericW = typeof width.value === "number" ? width.value : Number.parseFloat(String(width.value));
+      const w = Number.isFinite(numericW) && numericW > 0 ? numericW : 650;
+      const h = height.value && height.value > 0 ? height.value : 320;
+      const vp = viewportSize();
+      const baseW = Math.min(w, vp.width);
+      const baseH = Math.min(h, vp.height);
+      const base = centerRect(baseW, baseH);
+      const off = koiCascadeOffset(koiWindowCascadeNext(), base, vp);
+      freeRect.value = {
+        width: base.width,
+        height: base.height,
+        left: clampValue(base.left + off.left, 0, Math.max(0, vp.width - base.width)),
+        top: clampValue(base.top + off.top, 0, Math.max(0, vp.height - base.height)),
+      };
     }
     // 最大化态记忆由共享钩子在打开瞬间现读 localStorage 落位（getStoredMaximized），
     // 本 watcher 只负责几何记忆；maximized 不在此重写（避免与钩子值打架）

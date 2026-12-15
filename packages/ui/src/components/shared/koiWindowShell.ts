@@ -17,6 +17,33 @@ export const KOI_WINDOW_Z_FLOOR = 2000;
 /** 置顶层级上限：超过后计数器回落到下限重新分配（与 ReFloatWindow 的 Z_MAX 同口径） */
 export const KOI_WINDOW_Z_CEILING = 3900;
 
+/** 级联偏移单步（px）：自由定位弹窗按打开序右下阶梯错位，8 档后回绕（桌面窗口惯例） */
+export const KOI_WINDOW_CASCADE_STEP = 24;
+/** 级联回绕周期：避免无限右下漂出视口 */
+export const KOI_WINDOW_CASCADE_CYCLE = 8;
+
+/** 级联计数器（模块级，与置顶计数器同口径：热更新后仍延续） */
+let koiWindowCascadeSeq = 0;
+
+/** 取下一个级联档位（0 起）：每次自由定位新开一个序号并 +1，回绕到周期内 */
+export function koiWindowCascadeNext(): number {
+  const slot = koiWindowCascadeSeq % KOI_WINDOW_CASCADE_CYCLE;
+  koiWindowCascadeSeq += 1;
+  return slot;
+}
+
+/** 按档位算右下偏移并钳回视口内（窗口比视口还大时让视口赢） */
+export function koiCascadeOffset(
+  slot: number,
+  rect: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { left: number; top: number } {
+  const step = KOI_WINDOW_CASCADE_STEP;
+  const left = Math.max(0, Math.min(slot * step, Math.max(0, viewport.width - rect.width)));
+  const top = Math.max(0, Math.min(slot * step, Math.max(0, viewport.height - rect.height)));
+  return { left, top };
+}
+
 /** 置顶计数器（模块级）：热更新后仍延续，避免与在场窗口撞层 */
 let koiWindowZSeq = KOI_WINDOW_Z_FLOOR;
 
