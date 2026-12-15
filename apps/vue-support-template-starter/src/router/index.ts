@@ -109,12 +109,6 @@ export const showcaseRoutes: RouteRecordRaw[] = [
     meta: { title: '松鼠 SVG 动作', showcase: true },
   },
   {
-    path: '/re-table-plus-lab',
-    name: 'showcase-table-plus-lab',
-    component: () => import('../views/labs/ReTablePlusLab.vue'),
-    meta: { title: '表格继续增强验收', showcase: true },
-  },
-  {
     path: '/re-table-lab',
     name: 'showcase-table-lab',
     // 真实实现位于 monitor 页面包；文档站复用同一份源码（不复制第二份）。
