@@ -31,7 +31,7 @@ import useGlobalStore from "@repo/pinia/modules/global";
 import { loginStyleOptions } from "../loginStyles";
 import LoginStylePreview from "./LoginStylePreview.vue";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     columns?: number;
     /** 禁用（季节皮肤锁定登录页版式时传入）：拦点击，卡片置灰不可选 */
@@ -46,7 +46,7 @@ const { loginStyle } = storeToRefs(globalStore);
 const styleOptions = loginStyleOptions;
 
 const selectStyle = (value: string) => {
-  if (disabled) return;
+  if (props.disabled) return;
   globalStore.setGlobalState("loginStyle", value);
 };
 </script>

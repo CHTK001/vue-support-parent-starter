@@ -281,6 +281,8 @@ const cacheEnabled = computed<boolean>(() => cacheStore.value !== null);
  * 标志在 {@link buildRemoteSource} 的 run 里读一次即清零 —— 只影响紧接着的这一次取数。</p>
  */
 let bypassCacheOnce = false;
+/** 全选/反选批量变更中：watch(model) 跳过逐个历史记账，nextTick 清旗标。 */
+let bulkChangeInFlight = false;
 
 /** 条目 key = 查询指纹（params + keyword 全量参与，任一不同即另一批选项） */
 function buildCacheEntryKey(paramObj: Record<string, unknown>): string {
