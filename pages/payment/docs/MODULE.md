@@ -1,4 +1,4 @@
-模块：@pages/payment｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/payment｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/payment｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/payment｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -36,13 +36,13 @@
 - ~~会员管理与商品预览左右分栏~~（2026-12-14，证据：`prod-member-preview.json` 18/18，截图 `MB-*` 共 12 张；Lucian #056 周期切换+套餐环选+权益清单，#051 左属性右商品预览；重复购买开关开启续期叠加、9 折试算 `100→90` 均回读，验收数据精确清理归零）
 - ~~会员折扣接入普通下单计价（前端渠道口径统一）~~（2026-12-15，证据：`prod-member-order-discount.json` 14/14，截图 `MBD-*`；会员页渠道下拉改传后端枚举 `WALLET/WECHAT/ALIPAY…`，普通下单 100 元命中 9 折回读 90/10，无会员对照 100 原价）
 - ~~会员折扣多商品明细逐行命中（前端明细类型）~~（2026-12-15，证据：`prod-member-lines-discount.json` 13/13，截图 `MBL-*`；`paymentApi.ts` 新增 `OrderItemCreateDTO`，两行下单仅命中行优惠 6、未命中行 0 回读一致）
+- ~~支付宝渠道补退款通知地址字段~~（2026-12-15，证据：`prod-alipay-refund-notify.json` 9/9，截图 `RN-01~RN-03`；保存回读为验收地址、重开回显一致、清空还原后回读原值，探针 `restore-alipay-refund-ui` 5/5 证明渠道 4 已还原为空）
+- ~~支付功能补齐增强（预付/支付分/分账可见/路由懒加载/会员分页与多行试算/渠道 serverUrl 可见/裸按钮与令牌收敛）~~（2026-12-15，证据：`prod-enhance-20261215.json` 10/10（截图 `ENH-*`）、`prod-member-lines-discount.json` 13/13（截图 `MBL-*`，验后精确清理归零）、定向 vue-tsc 本轮文件 0 新增错误；ReTable TDZ 与支付壳语言包排除同轮修复）
 
 ## 5. 任务：进行中
 
-- 支付宝渠道补退款通知地址字段（2026-12-15 开始）：`ALIPAY_ADVANCED_FIELDS` 补 `refundNotifyUrl`，与后端 `extConfig.refundNotifyUrl` 优先口径对齐；完成后以定向类型检查 + 浏览器渠道编辑回读证据回写 §4/§6/§7，并还原渠道原配置
 - 微信支付 UI/功能增强（2026-12-15 开始）：#1 支付分页面（路由+列表+详情+完成/取消）#2 渠道卡片「检测」按钮与结论回显 #3 分账页同步按钮 #4 订单详情微信报文折叠区+交易号 #5 APIv3 口径标签（suffix 提示）与沙箱开关摘除（后端不接线）；完成后以定向类型检查 + 15793 浏览器验收证据回写 §4/§6/§7
 - UI/功能增强三项落地（2026-12-15 开始）：#1 窄屏详情单列统一（提取共享 `useDetailColumnCount`，各抽屉描述列表绑定）、#2 钱包列预设窄屏默认 `balance`、#3 退款/流水状态时间次级文案；代码与编码校验已完成，浏览器验收待 19127 恢复后以 `prod-enhance-r13` 复跑锁定（首跑 E-01 已命中，余项因后端不可达未跑通）
-- 支付功能补齐增强（2026-12-15 开始）：预付与微信支付分前端接线、分账菜单可见、路由懒加载、会员订单分页与用户选择统一、渠道 serverUrl 可见、令牌与裸按钮收敛；后端仅新增会员多行试算端点；完成后以定向类型检查 + 编译 + 浏览器验收回写 §4§6§7，渠道原配置验后还原
 
 ## 6. 任务：未完成
 
