@@ -1064,9 +1064,8 @@ const channelAdvancedFields = computed(() => {
       return [];
   }
 });
-const visibleAdvancedFields = computed(() =>
-  channelAdvancedFields.value.filter((field) => field.key !== "serverUrl"),
-);
+// 支付宝网关（serverUrl）保持可见：沙箱/生产切换排查时无需猜当前生效值
+const visibleAdvancedFields = computed(() => channelAdvancedFields.value);
 const channelGuides = computed(() =>
   catalog.value.filter(
     (guide) =>
