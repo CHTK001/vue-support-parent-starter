@@ -422,12 +422,25 @@ watch(localFilterVisible, () => {
 onMounted(() => {
   // 按 id 记忆回填：挂载即把存档补进空值字段（受控非空值优先，见 restoreRemembered）
   restoreRemembered();
+  // 同 id 多实例告警：两个搜索区共用一个记忆命名空间会互相覆盖存档（与 ReTable 同坑）。
+  // 用 window 单例集合登记（<script setup> 顶层变量是每实例一份，登记不到一起）。
+  if (import.meta.env.DEV && rememberId.value) {
+    const reg = (window as unknown as { __reSearchRememberIds?: Set<string> }).__reSearchRememberIds ??= new Set<string>();
+    if (reg.has(rememberId.value)) {
+      console.warn(`[ReSearch] 记忆 id "${rememberId.value}" 已被另一个 ReSearch 实例占用，两个搜索区会互相覆盖存档；请为它们传不同 id。`);
+    } else {
+      reg.add(rememberId.value);
+    }
+  }
   if (typeof ResizeObserver === "undefined") return;
   resizeObserver = new ResizeObserver(() => measureFit());
   if (contentEl.value) resizeObserver.observe(contentEl.value);
   nextTick(() => measureFit());
 });
 onBeforeUnmount(() => {
+  if (rememberId.value) {
+    (window as unknown as { __reSearchRememberIds?: Set<string> }).__reSearchRememberIds?.delete(rememberId.value);
+  }
   resizeObserver?.disconnect();
   resizeObserver = null;
   if (measureWatchdog) {
