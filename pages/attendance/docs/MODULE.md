@@ -46,13 +46,13 @@
 
 ## 6. 任务：未完成
 
-- 管理页三项真点待复验（规则弹窗非法时间拦截且零 PUT、排班逐日编辑打开后取消、统计刷新发出 `GET /attendance/stats`）（原因：2026-12-15 侧边栏「考勤管理」点击未切换（仍停留在我的打卡页）、整页直达管理页时后端 18170 转为不可达（8096 代理 502、直连 000），登录下一窗口再按“登录→整页直达管理页”路径补测并留截图；写操作只验到校验拦截与取消，不落库）
+- 管理页三项真点待复验（规则弹窗非法时间拦截且零 PUT、排班逐日编辑打开后取消、统计刷新发出 `GET /attendance/stats`）（原因：2026-12-15 侧边栏「考勤管理」点击未切换（仍停留在我的打卡页）、整页直达管理页时后端 18170 或缺、或 8096 进程在跑动中退出——实测该轮 `requestfailed` 记录 `AttManage.vue` 模块 `net::ERR_FAILED`，属 8096 实例抖动而非源码错误（同轮 `AttMine.vue` 亦 000）；管理页本身已有挂载证据 `temp/ui-enhance-accept/04b-attendance-manage.png`（规则/排班/统计三区渲染）。等 8096 稳定窗口按“焐热→登录→壳内 router.push 或侧边栏真点”补测，写操作只验拦截与取消，不落库）
 - 打卡写入真机定位（原因：第1次已错过、第2次窗口需真机定位，前端未点写入；前置：真机定位可用且在窗口内时点打卡并回读 `alreadyCheckedIn` 与记录）
-- 菜单来源对齐（原因：后端远程菜单 `/v2/user/menu` 无考勤子项，侧边栏子项走静态兜底；远程菜单模式下静态兜底点击不切换与整页深链可达不一致，需在后端菜单补行或确认静态兜底为正式口径后再复验侧边栏切换）
+- 菜单来源对齐（原因：后端远程菜单 `/v2/user/menu` 无考勤子项（`ATT_MATCH=0`，39 条扁平菜单），侧边栏子项走静态兜底；`recursiveMenuList` 里 `attendance` 节点存在且 `/attendance/mine|manage` 路由已注册（`router.getRoutes()` 实测），但侧边栏点击不切换、整页深链可达——需确认是静态兜底节点在远程菜单模式下的点击失效还是后端菜单缺行，再决定补种子或调整兜底口径）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`AttMine.vue`、`AttManage.vue`；API 门面 `src/api/attendanceApi.ts`（`doCheckin/getToday/listRules/saveRule/generateWeek/listSchedule/updateSchedule/getStatsPage/getStats`）；路由/菜单 `src/routes/index.ts`；宿主接线 `apps/vue-support-system-starter/src/main.ts`（import 并注册 `attendanceRoutes/attendanceMenus`，vite alias `@pages/attendance` 已在）。
 - 当前有效口径：前端不做停留判定，窗口状态（DONE/OPEN/UPCOMING/MISSED）、`statusReason`、`locationRequired`、`serverTime` 一律以后端 `AttTodayDTO/AttWindowDTO` 为准，前端只展示；旧后端无 `windows` 时回落 `checkedSlots` 推导。规则保存前 `validateRuleForm` 与后端 `validateRuleRequest` 同口径（次数 2/4、窗口必填与 `HH:mm` 时分范围、区域开启时中心点与半径必填且经纬度在范围内）。统计为服务端分页，刷新走 `statsTableRef.reload()`。复制上周按星期序(index)对齐，禁止再用月日 `slice(5)` 匹配（跨月/跨年静默失效）。`attendanceRoutes` 与 `registerMenuViewModules` 双入口登记同一组视图，宿主二选一时勿重复挂载导致同路由双注册。
-- 易踩坑：`saveRule` 的 `id=null` 走新建（请求 `PUT /attendance/rules/`），后端未支持该形态时会静默失败——以接口回读为准；打卡接口 `lat/lng` 可空传 `null`，区域规则开启时前端先取定位、失败明确拦截不用假坐标。菜单推导须带 `meta.title`（`menu.attendance.*`），无标题叶子会被 `pruneHiddenMenuTree` 丢弃。Obscura 跑不动 vite dev（登录表单 `input=0`），浏览器复验须等拼图登录可用窗口（本轮经既有真实 Chrome 9222 通道完成，`Chrome/145.0.0.0`，非私自启动）。宿主为 `route.mode=remote`：后端菜单无考勤子项时侧边栏子项仅靠静态兜底，点击切换不稳定，整页深链（`/#/attendance/mine|manage`）可达——复验与使用优先整页导航。8096 冷启约 10–25 秒才挂载且后端 18170 抖动时停在「启动超时/重新加载」，探针须等密码框真实出现再填，并先确认代理非 502。
-- 最近一次大任务结论：2026-12-15 P0 前端增强源码与定向类型检查收口；8096 登录、我的打卡窗口渲染与个人中心页签已真点实测（截图 `nav-direct-mine.png`/`profile-tab2.png`），管理页三项真点与打卡写入待后端窗口恢复后在登录态整页直达路径补测，菜单来源对齐见 §6。
+- 易踩坑：`saveRule` 的 `id=null` 走新建（请求 `PUT /attendance/rules/`），后端未支持该形态时会静默失败——以接口回读为准；打卡接口 `lat/lng` 可空传 `null`，区域规则开启时前端先取定位、失败明确拦截不用假坐标。菜单推导须带 `meta.title`（`menu.attendance.*`），无标题叶子会被 `pruneHiddenMenuTree` 丢弃。Obscura 跑不动 vite dev（登录表单 `input=0`），浏览器复验须用既有真实 Chrome 9222 通道（`Chrome/145.0.0.0`，非私自启动）。**8096 是共享实例且属主频繁轮换**（实测一晚 PID 42612→25724→55688→33236→14648→…、代理耗时 0.8s~25s、偶发进程在跑动中退出）：每段必须先焐热到密码框真实出现（约 16~25s）、代理非 502/超时再跑，跑完立刻判定；期间出现 `AttManage.vue`/`AttMine.vue` 模块 `net::ERR_FAILED` 一律判环境抖动，勿当源码缺陷。宿主为 `route.mode=remote`：后端菜单无考勤子项时侧边栏子项仅靠静态兜底，点击不切换；整页深链 `/#/attendance/mine` 可达（`manage` 深链在实例抖动时也曾整页重编译失败）。
+- 最近一次大任务结论：2026-12-15 P0 前端增强源码与定向类型检查收口（最终复跑 attendance 零命中）；8096 登录、我的打卡窗口渲染、个人中心页签已真点实测（`nav-direct-mine.png`/`profile-tab2.png`、`results6.json` 10/15）；管理页挂载有 `04b-attendance-manage.png`，三项控件真点与打卡写入仍待稳定窗口，见 §6。

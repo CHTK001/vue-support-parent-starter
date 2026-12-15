@@ -436,6 +436,8 @@ function showHistoryPanel(): void {
   readHistory();
   historyAct.value = historyCandidates.value.length ? 0 : -1;
   historyOpen.value = true;
+  // 异步布局组件在挂载那一帧可能还没有真实控件，首次打开时补挂一次宽度观察并量一次
+  void nextTick(startHistoryBarObserver);
 }
 
 function hideHistoryPanel(): void {
@@ -485,9 +487,8 @@ function removeHistoryItem(text: string): void {
 watch(historyAct, (idx) => {
   if (idx < 0 || !historyPanelVisible.value) return;
   void nextTick(() => {
-    const rootEl = (props.layout === "modern"
-      ? (modernRef.value as unknown as { $el?: HTMLElement } | null)?.$el
-      : (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el) ?? document;
+    // 两布局都用各自的根元素查候选行；modern 不能取组件实例 $el（fragment 下可能是 Teleport 占位节点）
+    const rootEl = historyBarTarget() ?? document;
     const items = rootEl.querySelectorAll(".re-input-history__item, .rm-input-history__item");
     const el = items[idx] as HTMLElement | undefined;
     el?.scrollIntoView({ block: "nearest" });
@@ -514,12 +515,23 @@ function stopHistoryBarObserver(): void {
   historyBarObserver = null;
 }
 
-/** 测量对象：el 布局取包裹层，modern 布局取 Modern 布局根（.rm-input-wrap） */
+/**
+ * 测量对象：按「真实控件元素 → 最近的定位包裹层」取，而不是组件实例 `$el`。
+ *
+ * <p>el 布局的 `$el` 是 `.el-input`，modern 布局模板是 fragment（包裹层 + 聚焦编辑 Teleport），
+ * 实例 `$el` 可能拿到 Teleport 占位节点；两者都靠 `closest()` 从控件元素往上找，稳定且不依赖暴露的 ref。</p>
+ */
 function historyBarTarget(): HTMLElement | null {
+  let control: HTMLElement | null = null;
   if (props.layout === "modern") {
-    return (modernRef.value as unknown as { $el?: HTMLElement } | null)?.$el ?? null;
+    control = (modernRef.value?.inputEl as HTMLElement | null | undefined) ?? null;
+  } else {
+    const root = (elInputRef.value as unknown as { $el?: HTMLElement } | null)?.$el ?? null;
+    control = (root?.querySelector("input, textarea") as HTMLElement | null) ?? null;
   }
-  return historyAnchorRef.value;
+  const anchor = control?.closest(".re-input__history-anchor, .rm-input-wrap") as HTMLElement | null;
+  if (anchor) return anchor;
+  return props.layout === "modern" ? null : historyAnchorRef.value;
 }
 
 function measureHistoryBar(): void {

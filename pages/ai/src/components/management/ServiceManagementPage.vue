@@ -560,7 +560,7 @@
               <template #suffix>
                 <el-tooltip placement="top" :show-after="200"
                   content="填写后，所有经本网关实例转发的请求（OpenAI / Claude / Gemini / Responses / System One，含 WebSocket 多轮）都会把这段提示词追加到 system 位；调用方自带的 system 会被保留，提示词追加在其后。保存后运行中的实例在下一次请求即生效，无需重启。">
-                  <ReButton text circle size="small" native-type="button" :icon="QuestionFilled" icon-size="20" class="svc-prompt-help"
+                  <ReButton text circle size="small" native-type="button" :icon="QuestionFilled" :icon-size="20" class="svc-prompt-help"
                     tip="网关提示词说明" aria-label="网关提示词说明" />
                 </el-tooltip>
               </template>

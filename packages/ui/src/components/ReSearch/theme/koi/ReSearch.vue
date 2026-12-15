@@ -218,11 +218,17 @@ function readRemembered(): Record<string, unknown> | undefined {
   }
 }
 
-/** 落盘当前过滤值（仅 JSON 可序列化字段；日期区间等原样存，读回为字符串数组与现有 modelValue 口径一致） */
+/** 落盘当前过滤值：只存非空项（避免空对象/空串占位），日期区间等原样存 */
 function persistRemembered(): void {
   if (!rememberEnabled.value || typeof localStorage === "undefined") return;
   try {
-    localStorage.setItem(rememberKey.value, JSON.stringify(filterValues.value));
+    const active: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(filterValues.value)) {
+      if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
+      active[k] = v;
+    }
+    if (!Object.keys(active).length) localStorage.removeItem(rememberKey.value);
+    else localStorage.setItem(rememberKey.value, JSON.stringify(active));
   } catch {
     /* 容量已满或被禁用，忽略 */
   }

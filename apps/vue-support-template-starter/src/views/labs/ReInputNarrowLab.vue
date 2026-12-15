@@ -7,11 +7,20 @@
  */
 import { ref } from "vue";
 import ReInput from "@repo/ui/re-input";
+import ReSelect from "@repo/ui/re-select";
 
 defineOptions({ name: "ReInputNarrowLab" });
 
 const textEl = ref("");
 const textModern = ref("");
+
+/** square 多选：验证选中值是否补记进「最近」历史 */
+const squareMulti = ref<string | number | (string | number)[]>([]);
+const squareOptions = [
+  { label: "甲档", value: "sq-a", icon: "Check" },
+  { label: "乙档", value: "sq-b", icon: "Star" },
+  { label: "丙档", value: "sq-c", icon: "Bell" },
+];
 </script>
 
 <template>
@@ -43,6 +52,20 @@ const textModern = ref("");
         />
       </div>
     </section>
+
+    <section data-zone="square-multi">
+      <h2>ReSelect square 多选（选中补记历史）</h2>
+      <div class="lab-host lab-host--narrow">
+        <ReSelect
+          v-model="squareMulti"
+          layout="square"
+          multiple
+          :icon-only="false"
+          name="square-accept"
+          :options="squareOptions"
+        />
+      </div>
+    </section>
   </main>
 </template>
 
@@ -53,4 +76,5 @@ const textModern = ref("");
 .lab section { display: grid; gap: 10px; }
 .lab h2 { font-size: 15px; margin: 0; }
 .lab-host { width: 720px; }
+.lab-host--narrow { width: 420px; }
 </style>

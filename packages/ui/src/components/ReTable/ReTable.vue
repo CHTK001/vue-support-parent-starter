@@ -2948,7 +2948,56 @@ const localRows = computed<Array<Record<string, unknown>>>(() =>
 /* ========== 列头过滤（2026-12-15）：本地过滤行 + 远程并入参数 ========== */
 
 /** 列过滤选中值：{ [prop]: string[] }（空数组 = 该列不过滤） */
-const columnFilters = ref<Record<string, Array<string | number>>>({});
+const columnFilters = ref<Record<string, Array<string | number>>>(loadColumnFilters());
+
+/** 列过滤持久化键：与列配置同命名空间（按 tableId 独立），无 tableId 时不持久化 */
+const columnFiltersKey = computed<string>(() => (activeTableId.value ? `re-table-filters:${activeTableId.value}` : ""));
+
+/** 读列过滤存档（损坏/不存在返回空对象） */
+function loadColumnFilters(): Record<string, Array<string | number>> {
+  const id = props.tableId || routePath || "";
+  if (!id || typeof localStorage === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(getStorageKey(`re-table-filters:${id}`));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, Array<string | number>> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (Array.isArray(v) && v.length) out[k] = v.filter((x) => typeof x === "string" || typeof x === "number") as Array<string | number>;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** 落盘列过滤（值全空时删键，避免残留空对象） */
+function saveColumnFilters(): void {
+  const key = columnFiltersKey.value;
+  if (!key || typeof localStorage === "undefined") return;
+  try {
+    const store = getStorageKey(key);
+    const active = Object.entries(columnFilters.value).filter(([, v]) => v && v.length);
+    if (!active.length) localStorage.removeItem(store);
+    else localStorage.setItem(store, JSON.stringify(Object.fromEntries(active)));
+  } catch { /* 容量满/禁用，忽略 */ }
+}
+
+/** 是否存在任何生效的列过滤（表格设置面板/工具栏提示用） */
+const activeFilterCount = computed<number>(
+  () => Object.values(columnFilters.value).filter((v) => v && v.length).length,
+);
+
+/** 一键清空全部列过滤（远程回第 1 页重取） */
+function clearColumnFilters(): void {
+  columnFilters.value = {};
+  saveColumnFilters();
+  if (isRemote.value) {
+    internalPage.value = 1;
+    void scheduleReload();
+  }
+}
 
 /** 远程参数里要带上的列过滤（键名走 filterParam，缺省列 prop） */
 function remoteFilterParams(): Record<string, unknown> {
@@ -2991,6 +3040,7 @@ function columnFilterOptions(col: ReTableColumn): Array<{ label: string; value: 
 /** 切换某列过滤值（面板多选变更时调用）；远程模式回第 1 页重取 */
 function onColumnFilterChange(col: ReTableColumn, values: Array<string | number>): void {
   columnFilters.value = { ...columnFilters.value, [col.prop]: [...values] };
+  saveColumnFilters();
   if (isRemote.value) {
     internalPage.value = 1;
     void scheduleReload();
@@ -5391,6 +5441,14 @@ function csvField(v: unknown): string {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
+/** 导出范围的中文标签（进文件名，便于区分批次） */
+const EXPORT_SCOPE_LABEL: Record<ReTableExportScope, string> = {
+  page: "当前页",
+  selected: "已选",
+  loaded: "已加载",
+  all: "全部",
+};
+
 /** 导出行集口径（CSV/Excel 共用）：all=本地全量（远端回落 loaded，诚实不假全量） */
 function exportRows(scope: ReTableExportScope): Array<Record<string, unknown>> {
   if (scope === "selected") return allSelectedRows.value;
@@ -5408,7 +5466,8 @@ function exportRows(scope: ReTableExportScope): Array<Record<string, unknown>> {
  * （formatter 优先，与表格渲染同源）。文件名缺省用 tableId 或「表格导出」+ 时间戳。</p>
  */
 function exportCsv(opts?: ReTableExportOptions): boolean {
-  const rows = exportRows(opts?.scope ?? "page");
+  const scope = opts?.scope ?? "page";
+  const rows = exportRows(scope);
   if (!rows.length || !visibleColumns.value.length) return false;
   const lines: string[] = [];
   if (opts?.includeHeader !== false) {
@@ -5423,7 +5482,8 @@ function exportCsv(opts?: ReTableExportOptions): boolean {
   }
   // BOM 让 Excel 按 UTF-8 打开中文列名
   const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
-  const name0 = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const base = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const name0 = `${base}-${EXPORT_SCOPE_LABEL[scope] ?? scope}`;
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -5522,7 +5582,8 @@ function zipStoredBlob(parts: Array<{ name: string; content: string }>): Blob {
  * STORED zip 打包，零新增依赖。数值列写 `<v>` 数字而非文本，避免 Excel 里求和失效。</p>
  */
 function exportExcel(opts?: ReTableExportOptions): boolean {
-  const rows = exportRows(opts?.scope ?? "page");
+  const scope = opts?.scope ?? "page";
+  const rows = exportRows(scope);
   if (!rows.length || !visibleColumns.value.length) return false;
   const cellXml = (rowIdx: number, colIdx: number, text: string, numeric: boolean) =>
     `<c r="${colName(colIdx)}${rowIdx}"${numeric ? "" : ` t="inlineStr"`}><v>${numeric ? text : `<is><t>${xmlEscape(text)}</t></is>`}</v></c>`;
@@ -5554,7 +5615,8 @@ function exportExcel(opts?: ReTableExportOptions): boolean {
     { name: "xl/_rels/workbook.xml.rels", content: wbRels },
     { name: "xl/worksheets/sheet1.xml", content: sheet },
   ]);
-  const name0 = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const base = (opts?.filename || activeTableId.value || "表格导出").replace(/[\/:*?"<>|]/g, "-");
+  const name0 = `${base}-${EXPORT_SCOPE_LABEL[scope] ?? scope}`;
   const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -8795,6 +8857,13 @@ const iconSelect = Select;
                       :model-value="localSettings.crosshairHighlight ?? false"
                       @update:model-value="(v: any) => onSettingChange('crosshairHighlight', Boolean(v))"
                     />
+                  </div>
+                  <div v-if="activeFilterCount > 0" class="settings-item" data-colfilter-row>
+                    <div class="settings-item__label">
+                      <span class="settings-item__title">列过滤</span>
+                      <span class="settings-item__desc">{{ activeFilterCount }} 列生效中（按 tableId 记忆）</span>
+                    </div>
+                    <ElButton link type="primary" :size="elementTableSize" data-clear-filters @click="clearColumnFilters">清空</ElButton>
                   </div>
                   <!-- 拖拽选择：只在多选（勾选列）实际可用且引擎支持时出现。
                        关掉后勾选列保留，只是不再支持按住左键框选区间行。 -->
