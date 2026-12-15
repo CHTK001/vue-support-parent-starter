@@ -30,6 +30,8 @@ const MIN_READABLE_SCALE = 0.6;
 const refEl = ref<HTMLElement | null>(null);
 const engine = ref<FlowGraphEngine | null>(null);
 const wrapWidth = ref<number | undefined>(undefined);
+/** 引擎出图前（@ready 未到）的骨架显隐：避免异步主题 chunk 水合期留下裸空框 */
+const graphReady = ref(false);
 
 /** 按 1440 视口估算的内容宽：fit 后的缩放反推；拿不到引擎时回落到节点坐标直接算。 */
 function requiredWidth(): number {
@@ -71,12 +73,17 @@ watch(
 
 const ready = (eng: FlowGraphEngine) => {
   engine.value = eng;
+  graphReady.value = true;
   applyView();
 };
 </script>
 
 <template>
   <div ref="refEl" class="dl-flow-wrap" :style="wrapWidth ? { width: `${wrapWidth}px` } : undefined">
+    <!-- 引擎未出图前同盒骨架：异步 chunk 水合期不留裸空框（颜色走 koi 令牌，禁硬编码） -->
+    <div v-if="!graphReady" class="dl-flow-skel" role="status" aria-busy="true" aria-label="编排图加载中">
+      <div class="dl-flow-skel-row"><span class="dl-flow-skel-node"></span><span class="dl-flow-skel-line"></span><span class="dl-flow-skel-node"></span><span class="dl-flow-skel-line"></span><span class="dl-flow-skel-node"></span></div>
+    </div>
     <ReFlowGraph
       engine="svg"
       :data="data"
@@ -96,4 +103,19 @@ const ready = (eng: FlowGraphEngine) => {
 .dl-flow-wrap {
   min-width: 100%;
 }
+.dl-flow-skel {
+  display: flex; align-items: center; min-height: 230px; padding: var(--space-4);
+}
+.dl-flow-skel-row {
+  display: flex; align-items: center; gap: var(--space-3); width: 100%;
+}
+.dl-flow-skel-node {
+  width: 216px; height: 64px; flex: 0 0 auto; border-radius: var(--radius-md); background: var(--bg-fill);
+  animation: dl-flow-pulse 1.1s ease-in-out infinite;
+}
+.dl-flow-skel-line {
+  flex: 1 1 auto; height: 1px; background: var(--border-subtle);
+}
+@keyframes dl-flow-pulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dl-flow-skel-node { animation: none; } }
 </style>

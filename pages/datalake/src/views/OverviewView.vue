@@ -82,6 +82,24 @@ const graphs = computed<Array<{ service: DlService; graph: FlowGraphData; active
     return { service, graph, activeEdges };
   }));
 
+/** KPI 带：与卡片同源（合并快照），降级/队列异常一眼可见，不另算一套 */
+const kpis = computed(() => {
+  const list = merged.value;
+  const running = list.filter((row) => row.runtime?.running).length;
+  const degraded = list.filter((row) => row.runtime?.degraded).length;
+  const sum = (pick: (row: DlService) => number | undefined) => list.reduce((acc, row) => acc + (pick(row) ?? 0), 0);
+  return [
+    { label: "服务", value: `${list.length}` },
+    { label: "运行中", value: `${running}` },
+    { label: "降级", value: `${degraded}`, warn: degraded > 0 },
+    { label: "收", value: `${sum((row) => row.runtime?.received)}` },
+    { label: "投递", value: `${sum((row) => row.runtime?.delivered)}` },
+    { label: "失败", value: `${sum((row) => row.runtime?.failed)}`, warn: sum((row) => row.runtime?.failed) > 0 },
+    { label: "队列深度", value: `${sum((row) => row.runtime?.queueDepth)}`, warn: sum((row) => row.runtime?.queueDepth) > 0 },
+    { label: "订阅", value: `${subscriptions.value.length}` },
+  ];
+});
+
 async function load(): Promise<void> {
   if (loading.value) return;
   loading.value = true;
@@ -221,6 +239,15 @@ onUnmounted(() => { active = false; closeStream(); closeSocket(); stopFallback()
 
 function openService(id: string): void { void router.push(`/datalake/services/${id}`); }
 function openManage(): void { void router.push("/datalake/services"); }
+
+/** 断开时手动重连：清退避并立刻重建 SSE/socket 两路，先拉一帧 */
+function reconnectStream(): void {
+  reconnectAttempts = 0;
+  stopFallback();
+  connectStream();
+  connectSocket();
+  void load();
+}
 </script>
 
 <template>
@@ -229,15 +256,25 @@ function openManage(): void { void router.push("/datalake/services"); }
       <span class="workspace-tools__subject">数据湖总览<small>{{ merged.length }} 个服务 · {{ subscriptions.length }} 个订阅 · 指标每 2 秒推送</small></span>
       <div class="workspace-tools__actions">
         <span class="dl-ov-updated" :class="{ 'is-off': updatedAt && !streamLive }">
+          <ElTag :type="streamLive ? 'success' : (updatedAt ? 'warning' : 'info')" size="small" effect="plain">
+            {{ streamLive ? "实时" : updatedAt ? "轮询中" : "待连接" }}
+          </ElTag>
           {{ loading ? "更新中…" : updatedAt ? `更新于 ${updatedAt}` : "等待数据" }}<span v-if="updatedAt && !streamLive" class="dl-ov-offline">实时推送已断开，轮询中</span>
         </span>
-        <ReButton size="small" icon="Refresh" tip="刷新总览" show-text :loading="loading" @click="load">刷新</ReButton>
+        <ReButton v-if="updatedAt && !streamLive" size="small" icon="Refresh" tip="重新连接实时推送" show-text @click="reconnectStream">重连</ReButton>
+        <ReButton v-else size="small" icon="Refresh" tip="刷新总览" show-text :loading="loading" @click="load">刷新</ReButton>
         <ReButton size="small" type="primary" icon="SetUp" tip="服务管理" show-text @click="openManage">服务管理</ReButton>
       </div>
     </div>
 
     <div class="dl-ov-body">
       <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
+      <div v-if="bootstrapped && merged.length" class="dl-ov-kpis" role="status" aria-label="总览指标">
+        <div v-for="kpi in kpis" :key="kpi.label" class="dl-ov-kpi" :class="{ 'is-warn': kpi.warn }">
+          <span class="dl-ov-kpi__label">{{ kpi.label }}</span>
+          <strong class="dl-ov-kpi__value">{{ kpi.value }}</strong>
+        </div>
+      </div>
       <div v-if="!bootstrapped" class="dl-ov-skeleton" role="status" aria-busy="true" aria-label="总览加载中">
         <div class="dl-ov-skel dl-ov-skel--head"></div>
         <div class="dl-ov-skel"></div><div class="dl-ov-skel"></div>
@@ -259,8 +296,8 @@ function openManage(): void { void router.push("/datalake/services"); }
             <span>{{ item.service.id }} → {{ item.service.pipelineId }}</span>
           </div>
           <div class="dl-ov-card-meta">
-            <ElTag :type="item.service.runtime?.running ? 'success' : 'info'" size="small">
-              {{ item.service.runtime?.running ? "运行中" : "已停止" }}
+            <ElTag :type="item.service.runtime?.degraded ? 'warning' : item.service.runtime?.running ? 'success' : 'info'" size="small">
+              {{ item.service.runtime?.degraded ? "部分失败" : item.service.runtime?.running ? "运行中" : "已停止" }}
             </ElTag>
             <span v-if="item.service.runtime?.lastTraceId" class="dl-ov-trace">trace {{ item.service.runtime.lastTraceId }}</span>
             <ElButton link type="primary" @click="openService(item.service.id)">配置</ElButton>
@@ -278,6 +315,8 @@ function openManage(): void { void router.push("/datalake/services"); }
           <span>投 <b>{{ item.service.runtime?.delivered ?? 0 }}</b></span>
           <span>失败 <b>{{ item.service.runtime?.failed ?? 0 }}</b></span>
           <span>丢弃 <b>{{ item.service.runtime?.dropped ?? 0 }}</b></span>
+          <span v-if="(item.service.runtime?.queueDepth ?? 0) > 0">队列 <b>{{ item.service.runtime?.queueDepth }}</b></span>
+          <span>事件总数 <b>{{ item.service.runtime?.eventTotal ?? 0 }}</b></span>
           <span v-if="item.service.runtime?.lastEventAt">最近 <ReTime :value="item.service.runtime.lastEventAt" relative /></span>
         </footer>
       </section>
@@ -303,6 +342,11 @@ function openManage(): void { void router.push("/datalake/services"); }
 .dl-ov-graph { min-height: 230px; overflow-x: auto; overflow-y: hidden; }
 .dl-ov-stats { display: flex; gap: var(--space-4); flex-wrap: wrap; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--font-size-small); color: var(--text-secondary); }
 .dl-ov-stats b { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.dl-ov-kpis { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.dl-ov-kpi { display: flex; flex-direction: column; gap: 2px; min-width: 76px; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-md); background: var(--bg-container); }
+.dl-ov-kpi__label { color: var(--text-tertiary); font-size: var(--font-size-small); }
+.dl-ov-kpi__value { color: var(--text-primary); font-size: var(--font-size-body); font-variant-numeric: tabular-nums; }
+.dl-ov-kpi.is-warn .dl-ov-kpi__value { color: var(--status-warning); }
 .dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }
 .dl-ov-skeleton { display: flex; flex-direction: column; gap: var(--space-3); }
 .dl-ov-skel { height: 280px; border-radius: var(--radius-lg); background: var(--bg-fill); animation: dl-ov-pulse 1.1s ease-in-out infinite; }
