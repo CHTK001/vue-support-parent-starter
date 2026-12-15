@@ -292,18 +292,18 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
             <div class="st-grid st-grid--pop">
               <div class="st-head" role="row">
                 <span role="columnheader">名称</span>
-                <span role="columnheader">命令 / 路径</span>
-                <span role="columnheader">来源</span>
-                <span role="columnheader">范围</span>
+                <span role="columnheader">发布者</span>
                 <span role="columnheader">状态</span>
+                <span role="columnheader">来源</span>
+                <span role="columnheader">命令</span>
                 <span role="columnheader">操作</span>
               </div>
               <div v-for="row in filtered" :key="`pop-${rowKey(row)}`" class="st-row" role="row">
                 <span class="st-name" :title="display(row.name)">{{ display(row.name) }}</span>
-                <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
-                <span class="st-src">{{ display(row.source) }}</span>
-                <span class="st-scope">{{ scopeText(row) }}</span>
+                <span class="st-publisher" title="发布者：通道未提供">—</span>
                 <span :class="['st-state', `is-${statusTone(row)}`]" :title="statusTip(row)">{{ statusText(row) }}</span>
+                <span class="st-src">{{ display(row.source) }}</span>
+                <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
                 <span class="st-ops">
                   <ReButton
                     layout="square"
@@ -364,18 +364,18 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
       <div v-else class="st-grid" role="table" aria-label="启动项列表">
         <div class="st-head" role="row">
           <span role="columnheader">名称</span>
-          <span role="columnheader">命令 / 路径</span>
-          <span role="columnheader">来源</span>
-          <span role="columnheader">范围</span>
+          <span role="columnheader">发布者</span>
           <span role="columnheader">状态</span>
+          <span role="columnheader">来源</span>
+          <span role="columnheader">命令</span>
           <span role="columnheader">操作</span>
         </div>
         <div v-for="row in filtered" :key="rowKey(row)" class="st-row" role="row" @contextmenu.prevent="openStMenu($event, row)">
           <span class="st-name" :title="display(row.name)">{{ display(row.name) }}</span>
-          <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
-          <span class="st-src">{{ display(row.source) }}</span>
-          <span class="st-scope">{{ scopeText(row) }}</span>
+          <span class="st-publisher" title="发布者：通道未提供">—</span>
           <span :class="['st-state', `is-${statusTone(row)}`]" :title="statusTip(row)">{{ statusText(row) }}</span>
+          <span class="st-src">{{ display(row.source) }}</span>
+          <span class="st-cmd" :title="display(row.command)">{{ display(row.command) }}</span>
           <span class="st-ops">
             <ReButton
               layout="square"
@@ -455,19 +455,20 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
 .st-head,
 .st-row {
   display: grid;
-  grid-template-columns: minmax(140px, 1.1fr) minmax(180px, 2fr) 130px 84px 84px 64px;
+  grid-template-columns: minmax(160px, 360px) minmax(100px, 280px) 96px minmax(100px, 280px) minmax(240px, 1fr) 64px;
   align-items: center;
-  gap: var(--space-3);
+  column-gap: 0;
   min-width: 720px;
-  padding: var(--space-2) var(--space-4);
+  padding: 0 10px;
 }
 .st-head {
   position: sticky;
   top: 0;
   z-index: 1;
+  min-height: 34px;
   border-bottom: 1px solid var(--border-default);
   background: var(--bg-elevated);
-  font-size: var(--font-size-caption);
+  font-size: 12px;
   color: var(--text-tertiary);
 }
 .st-head > span:last-child,
@@ -475,10 +476,17 @@ watch(() => props.hostId, () => { bootstrapped.value = false; void load(); });
   justify-self: end;
 }
 .st-row {
+  height: 30px;
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--font-size-small);
   color: var(--text-secondary);
   transition: background-color var(--duration-fast) var(--ease-out);
+}
+.st-publisher {
+  color: var(--text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .st-row:last-child {
   border-bottom: 0;

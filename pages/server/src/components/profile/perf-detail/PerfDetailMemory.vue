@@ -54,7 +54,7 @@ const specs = computed(() => [
 
     <div class="pdm-chart">
       <ReChart v-if="chartable" type="area" :categories="catsOf(model.memHist.length)" :series="[{ name: '使用率', data: model.memHist }]" :theme="chartTheme" height="168px" :engine-selector="false" />
-      <p v-else class="pdm-empty">采样中，至少需要两个数据点才显示曲线</p>
+      <p v-else class="pdm-empty">暂无趋势数据，至少需要两个数据点才显示曲线</p>
     </div>
 
     <section class="pdm-block">

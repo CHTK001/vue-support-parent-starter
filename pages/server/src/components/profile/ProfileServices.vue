@@ -257,8 +257,8 @@ onBeforeUnmount(invalidateProcess);
       <ProfilePopout v-model="popoutOpen" title="服务 · 放大查看" width="92%" :disabled="!rows.length">
         <div class="svc-popout">
           <div class="svc-head svc-head--popout" aria-hidden="true">
-            <span class="svc-head__c">名称</span>
             <span class="svc-head__c">显示名称</span>
+            <span class="svc-head__c">名称</span>
             <span class="svc-head__c svc-head__num">PID</span>
             <span class="svc-head__c">状态</span>
             <span class="svc-head__c">启动类型</span>
@@ -267,8 +267,8 @@ onBeforeUnmount(invalidateProcess);
           <div class="svc-list svc-list--popout" role="list" aria-label="服务清单（放大视图）">
             <div v-for="v in rows" :key="v.key" role="listitem" :class="['svc-row', 'svc-row--popout', `is-${stateOf(v.raw)}`]">
               <div class="svc-main" role="button" tabindex="0" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @keydown.enter.prevent="toggleRow(v.key); popoutOpen = false" @click="toggleRow(v.key); popoutOpen = false">
-                <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
                 <span class="svc-cell svc-cell__text pf-ellipsis" :title="v.raw.displayName || '—'">{{ v.raw.displayName || '—' }}</span>
+                <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
                 <span class="svc-cell svc-cell__num pf-mono">{{ pidText(v.raw) }}</span>
                 <span class="svc-cell svc-state-cell"><span :class="['svc-pill', `is-${stateOf(v.raw)}`]"><ReIcon :name="stateIcon(stateOf(v.raw))" :size="13" />{{ stateLabel(v.raw) }}</span></span>
                 <span class="svc-cell svc-cell__text pf-ellipsis" :title="startupLabel(v.raw)">{{ startupLabel(v.raw) }}</span>
@@ -285,8 +285,8 @@ onBeforeUnmount(invalidateProcess);
     <div class="svc-layout">
       <div class="svc-workspace">
         <div class="svc-head" aria-hidden="true">
-          <span class="svc-head__c">名称</span>
           <span class="svc-head__c">显示名称</span>
+          <span class="svc-head__c">名称</span>
           <span class="svc-head__c svc-head__num">PID</span>
           <span class="svc-head__c">状态</span>
           <span class="svc-head__c">启动类型</span>
@@ -295,8 +295,8 @@ onBeforeUnmount(invalidateProcess);
         <div class="svc-list" role="list" aria-label="服务清单">
           <div v-for="v in rows" :key="v.key" role="listitem" :class="['svc-row', `is-${stateOf(v.raw)}`, { open: selectedKey === v.key, busy: busyAny(v.raw) }]">
             <div class="svc-main" role="button" tabindex="0" :aria-expanded="selectedKey === v.key" :aria-label="`查看服务 ${v.raw.displayName || v.raw.name} 详情`" @contextmenu.prevent="openSvcMenu($event, v)" @keydown.enter.prevent="toggleRow(v.key)" @keydown.space.prevent="toggleRow(v.key)" @click="toggleRow(v.key)">
-              <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
               <span class="svc-cell svc-cell__text pf-ellipsis" :title="v.raw.displayName || '—'">{{ v.raw.displayName || '—' }}</span>
+              <span class="svc-cell svc-name pf-mono pf-ellipsis" :title="v.raw.name || '—'">{{ v.raw.name || '—' }}</span>
               <span class="svc-cell svc-cell__num pf-mono">{{ pidText(v.raw) }}</span>
               <span class="svc-cell svc-state-cell"><span :class="['svc-pill', `is-${stateOf(v.raw)}`]"><ReIcon :name="stateIcon(stateOf(v.raw))" :size="12" />{{ stateLabel(v.raw) }}</span></span>
               <span class="svc-cell svc-cell__text pf-ellipsis" :title="startupLabel(v.raw)">{{ startupLabel(v.raw) }}</span>
@@ -399,7 +399,7 @@ onBeforeUnmount(invalidateProcess);
 
 /* ===== 加载骨架：与真实列表同盒形（表头 1 行 + 6 行栅格），流光在减少动态效果下静止 ===== */
 .svc-skeleton { display: flex; flex-direction: column; gap: 2px; margin-bottom: var(--space-3); flex-shrink: 0; }
-.svc-skeleton__row { display: grid; grid-template-columns: minmax(108px, 150px) minmax(120px, 1fr) 58px 84px 72px minmax(130px, 1.35fr); gap: var(--space-3); align-items: center; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.svc-skeleton__row { display: grid; grid-template-columns: minmax(160px, 360px) minmax(96px, 280px) minmax(56px, 120px) 96px 104px minmax(240px, 1fr); column-gap: 0; align-items: center; height: 30px; padding: 0 10px; border-bottom: 1px solid var(--border-subtle); }
 .svc-skeleton__bar { display: block; height: 12px; border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--bg-fill) 25%, var(--bg-elevated) 37%, var(--bg-fill) 63%); background-size: 400% 100%; animation: svc-skeleton-shine 1.4s ease-in-out infinite; }
 .svc-skeleton__bar--1 { width: 68%; }
 .svc-skeleton__bar--2 { width: 84%; }
@@ -413,12 +413,12 @@ onBeforeUnmount(invalidateProcess);
 /* ===== 栅格：表头与行共用 --svc-cols，改列宽必须两处同步（做法同 .proc-head / .proc-main） ===== */
 .svc-workspace,
 .svc-head,
-.svc-main { --svc-cols: minmax(108px, 150px) minmax(120px, 1fr) 58px 84px 72px minmax(130px, 1.35fr); }
+.svc-main { --svc-cols: minmax(160px, 360px) minmax(96px, 280px) minmax(56px, 120px); }
 .svc-head,
-.svc-main { display: grid; grid-template-columns: var(--svc-cols); gap: var(--space-3); align-items: center; }
+.svc-main { display: grid; grid-template-columns: minmax(160px, 360px) minmax(96px, 280px) minmax(56px, 120px) 96px 104px minmax(240px, 1fr); column-gap: 0; align-items: center; }
 
-/* 表头 */
-.svc-head { padding: var(--space-1) var(--space-3) var(--space-2); font-size: var(--font-size-caption); color: var(--text-tertiary); }
+/* 表头：Argus 非进程表头 34px，12px 标签；单元格横向内边距 10px */
+.svc-head { min-height: 34px; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid var(--border-subtle); color: var(--text-tertiary); }
 .svc-head__c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .svc-head__num { text-align: right; }
 
@@ -429,7 +429,7 @@ onBeforeUnmount(invalidateProcess);
 .svc-row.open { background: var(--brand-50); }
 .svc-row.open { box-shadow: inset 2px 0 0 var(--brand-500); }
 .svc-row.busy .svc-main { opacity: .6; }
-.svc-main { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
+.svc-main { height: 30px; padding: 0 10px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
 .svc-main:focus-visible { outline: 2px solid var(--brand-500); outline-offset: -2px; border-radius: var(--radius-sm); }
 
 /* 单元格：超出省略（描述全文由 title 提供） */
@@ -496,13 +496,11 @@ onBeforeUnmount(invalidateProcess);
 
 /* ===== 放大弹窗：同一份列表的大尺寸视图（更高行、更大字号） ===== */
 .svc-popout { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; max-height: 74vh; overflow: auto; }
-.svc-head--popout { padding: var(--space-1) var(--space-4) var(--space-2); font-size: var(--font-size-small); }
-.svc-list--popout { gap: 4px; }
+.svc-head--popout { min-height: 34px; padding: 6px 10px; font-size: 12px; }
+.svc-list--popout { gap: 0; }
 .svc-head--popout,
-.svc-row--popout .svc-main { --svc-cols: minmax(130px, 180px) minmax(150px, 1fr) 78px 104px 88px minmax(180px, 1.6fr); gap: var(--space-4); }
-.svc-row--popout .svc-main { padding: var(--space-3) var(--space-4); }
-.svc-row--popout .svc-cell { font-size: var(--font-size-body); }
-.svc-row--popout .svc-pill { font-size: var(--font-size-small); }
+.svc-row--popout .svc-main { grid-template-columns: minmax(160px, 360px) minmax(96px, 280px) minmax(56px, 120px) 96px 104px minmax(240px, 1fr); column-gap: 0; }
+.svc-row--popout .svc-main { height: 30px; padding: 0 10px; }
 
 /* ===== 窄屏：改为上下排布，右栏移到列表上方 ===== */
 @media (max-width: 980px) {

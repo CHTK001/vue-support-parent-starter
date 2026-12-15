@@ -115,7 +115,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
       <div class="perf-chart">
         <ReChart v-if="cpuChartable" type="area" :categories="catsOf(model.cpuHist.length)" :series="[{ name: 'CPU', data: model.cpuHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
-        <p v-else class="perf-empty">采样中 · ≥2 点显示曲线</p>
+        <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
         <div class="perf-figures">
@@ -143,7 +143,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
       <div class="perf-chart">
         <ReChart v-if="memChartable" type="area" :categories="catsOf(model.memHist.length)" :series="[{ name: '使用率', data: model.memHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
-        <p v-else class="perf-empty">采样中 · ≥2 点显示曲线</p>
+        <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
         <div class="perf-figures">
@@ -166,7 +166,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
       <div class="perf-chart">
         <ReChart v-if="diskChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
-        <p v-else class="perf-empty">采样中 · ≥2 点显示曲线</p>
+        <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
         <div class="perf-figures">
@@ -189,7 +189,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
       <div class="perf-chart">
         <ReChart v-if="netChartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
-        <p v-else class="perf-empty">采样中 · ≥2 点显示曲线</p>
+        <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
         <div class="perf-figures">
@@ -264,10 +264,10 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 .perf-cores { display: flex; align-items: flex-end; gap: 2px; height: 28px; min-width: 0; }
 .perf-core { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; background: var(--bg-fill); border-radius: 2px; }
 .perf-core i { display: block; width: 100%; background: var(--metric-cpu); border-radius: 2px; }
-.perf-specs { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0; }
-.perf-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; }
-.perf-specs dt { font-size: 10.5px; color: var(--text-tertiary); }
-.perf-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perf-specs { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.perf-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; overflow: hidden; }
+.perf-specs dt { font-size: 10.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perf-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow-wrap: anywhere; line-height: 1.4; }
 .perf-specs dd.is-dim { color: var(--text-tertiary); }
 @media (max-width: 900px) {
   .perf-stats { flex-direction: column; gap: 20px; }

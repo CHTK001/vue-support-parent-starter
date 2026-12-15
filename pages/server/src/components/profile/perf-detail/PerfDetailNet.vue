@@ -70,7 +70,7 @@ async function onCopyAddress(value: string | undefined, what: string): Promise<v
 
     <div class="pdn-chart">
       <ReChart v-if="chartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="168px" :engine-selector="false" />
-      <p v-else class="pdn-empty">采样中，至少需要两个数据点才显示曲线</p>
+      <p v-else class="pdn-empty">暂无趋势数据，至少需要两个数据点才显示曲线</p>
     </div>
 
     <div class="pdn-layout">

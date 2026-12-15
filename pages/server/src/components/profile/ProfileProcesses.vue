@@ -40,6 +40,7 @@ import {
 } from "./processColumns";
 import type { StripItem } from "./types";
 import { usageColor } from "../../utils/hostMetricUi";
+import { clampPct, fmtMb, fmtRate, type PerfModel } from "./perf-detail/model";
 
 interface Props {
   rows: Record<string, any>[];
@@ -60,6 +61,8 @@ interface Props {
   hostId?: number;
   /** 主机规格（右侧「本机配置」卡；父级不传时该卡各字段显示未采集） */
   spec?: HostSpec | null;
+  /** 顶部 vitals 带的数据（与性能页同源；不传则不显示该带） */
+  vitals?: PerfModel | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -92,10 +95,94 @@ const emit = defineEmits<{
   /** 优先级 / 亲和设置完成，父级据此提示 */
   (e: "tuned", message: string): void;
   (e: "analyze"): void;
+  (e: "open-vitals", key: "cpu" | "mem" | "disk" | "net" | "gpu"): void;
+  (e: "open-observe", row: Record<string, any>): void;
 }>();
 
 /** 排名依据：CPU 还是内存 */
 const metric = ref<"cpu" | "mem">("cpu");
+
+/** Argus vitals 带：默认显示，本地可关（BandMode 的 auto/show/hide 在 Web 端只保留显隐） */
+const vitalsVisible = ref(true);
+
+type VitalKey = "cpu" | "mem" | "disk" | "net" | "gpu";
+interface VitalCard {
+  key: VitalKey;
+  label: string;
+  figure: string;
+  unit: string;
+  detail: string;
+  scaleTop: string;
+  hist: number[];
+  flex: number;
+}
+const vitalCards = computed<VitalCard[]>(() => {
+  const m = props.vitals;
+  if (!m) return [];
+  const cards: VitalCard[] = [
+    {
+      key: "cpu",
+      label: "CPU",
+      figure: m.cpuUsage == null ? "—" : fmt1(clampPct(m.cpuUsage)),
+      unit: m.cpuUsage == null ? "" : "%",
+      detail: [m.cpuFreqMhz ? `${Math.round(m.cpuFreqMhz / 10) / 100} GHz` : "", m.cpuTempC != null ? `${fmt1(m.cpuTempC)} ℃` : "", m.cpuPowerW != null ? `${fmt1(m.cpuPowerW)} W` : ""].filter(Boolean).join(" · "),
+      scaleTop: "100%",
+      hist: m.cpuHist,
+      flex: 1.3,
+    },
+    {
+      key: "mem",
+      label: "内存",
+      figure: m.memUsedMb != null ? fmtMb(m.memUsedMb) : "—",
+      unit: m.memTotalMb ? `/ ${fmtMb(m.memTotalMb)}` : "",
+      detail: m.memPercent == null ? "" : `${fmt1(clampPct(m.memPercent))}%`,
+      scaleTop: m.memTotalMb ? fmtMb(m.memTotalMb) : "—",
+      hist: m.memHist,
+      flex: 1,
+    },
+    {
+      key: "disk",
+      label: "磁盘",
+      figure: fmtRate(m.diskReadKbs),
+      unit: "",
+      detail: `写入 ${fmtRate(m.diskWriteKbs)}`,
+      scaleTop: "传输速率",
+      hist: m.diskReadHist,
+      flex: 1,
+    },
+    {
+      key: "net",
+      label: "网络",
+      figure: fmtRate(m.netRxKb),
+      unit: "",
+      detail: `发送 ${fmtRate(m.netTxKb)}`,
+      scaleTop: "收发速率",
+      hist: m.netRxHist,
+      flex: 1,
+    },
+  ];
+  if (m.gpuPercent != null || m.gpuText?.trim()) {
+    cards.push({
+      key: "gpu",
+      label: "GPU",
+      figure: m.gpuPercent == null ? "—" : fmt1(clampPct(m.gpuPercent)),
+      unit: m.gpuPercent == null ? "" : "%",
+      detail: m.gpuText?.trim() ?? "",
+      scaleTop: "100%",
+      hist: [],
+      flex: 1,
+    });
+  }
+  return cards;
+});
+
+function vitalSpark(hist: number[]): string {
+  const list = (hist ?? []).slice(-48);
+  if (list.length < 2) return "";
+  const max = Math.max(...list, 1);
+  const step = 100 / (list.length - 1);
+  return list.map((v, i) => `${(i * step).toFixed(1)},${(100 - (Number(v) / max) * 100).toFixed(1)}`).join(" ");
+}
 
 /* ---------- 列配置（定义见 processColumns.ts，设置按本机持久化） ---------- */
 
@@ -659,6 +746,54 @@ const strip = computed<StripItem[]>(() => {
   ];
 });
 
+/**
+ * Argus 进程表头总计（每列标签上方一行，15px）。
+ *
+ * <p>只用已有真实源：名称=台账总数；CPU/内存=宿主整机值；磁盘读/写与 I/O
+ * 只在后端已回传逐进程累计字节时求本页和；GPU/网络/线程/句柄没有整机或逐进程
+ * 源时留空，不拿本页进程字段冒充整机总量。</p>
+ */
+const headerTotals = computed<Record<string, string>>(() => {
+  const rows = props.rows;
+  const count = props.paged ? props.total : rows.length;
+  const numOrNull = (v: unknown): number | null => {
+    const n = Number(v);
+    return v == null || v === "" || !Number.isFinite(n) ? null : n;
+  };
+  const sumBytes = (key: string): number | null => {
+    let total: number | null = null;
+    for (const r of rows) {
+      const n = numOrNull(r[key]);
+      if (n == null) continue;
+      total = (total ?? 0) + n;
+    }
+    return total;
+  };
+  const fmtBytesTotal = (v: number | null): string => {
+    if (v == null) return "—";
+    if (v < 1024) return `${Math.round(v)} B`;
+    const units = ["KB", "MB", "GB", "TB", "PB"];
+    let n = v / 1024;
+    let i = 0;
+    while (n >= 1024 && i < units.length - 1) {
+      n /= 1024;
+      i += 1;
+    }
+    return `${Math.round(n * 10) / 10} ${units[i]}`;
+  };
+  const read = sumBytes("ioReadBytes");
+  const write = sumBytes("ioWriteBytes");
+  const m = props.vitals;
+  return {
+    name: count > 0 ? `${count} 个进程` : "",
+    cpu: m?.cpuUsage == null ? "" : `${fmt1(clampPct(m.cpuUsage))}%`,
+    memory: m?.memPercent == null ? "" : `${fmt1(clampPct(m.memPercent))}%`,
+    diskRead: fmtBytesTotal(read),
+    diskWrite: fmtBytesTotal(write),
+    io: read == null || write == null ? "—" : fmtBytesTotal(read + write),
+  };
+});
+
 function toggleRow(pid: number): void {
   if (expandedPid.value === pid) {
     expandedPid.value = null;
@@ -1112,8 +1247,9 @@ const ctxItems = computed<CtxItem[]>(() => {
     {
       label: "观察进程",
       icon: "View",
-      hint: "切到「历史」页签查看进程趋势",
-      disabled: true,
+      hint: "切到「历史」页签的进程观察视图",
+      disabled: !row || numOf(row.pid) <= 0,
+      action: () => rowCommand("observe"),
     },
     { label: "", action: () => undefined },
     {
@@ -1202,7 +1338,7 @@ function onRowContextMenu(e: MouseEvent, p: ProcView): void {
 }
 
 type RowCommand = "restart" | "kill" | "kill-tree" | "analyze" | "props" | "copy-name" | "copy-pid" | "copy-command"
-  | "copy-path" | "suspend" | "resume" | "tune" | "release-memory" | "expand";
+  | "copy-path" | "suspend" | "resume" | "tune" | "release-memory" | "expand" | "observe";
 
 function rowCommand(cmd: RowCommand): void {
   // 先取出目标行再关菜单：关闭菜单会清空 ctxMenu.row
@@ -1232,6 +1368,10 @@ function rowCommand(cmd: RowCommand): void {
       if (pid > 0) toggleRow(pid);
       return;
     }
+    case "observe":
+      // 后端尚无进程观察存储：只切到历史页进程观察视图的真实空态，不伪造已开始记录
+      emit("open-observe", row);
+      return;
     case "kill-tree":
       killTreeOf(row);
       return;
@@ -1382,7 +1522,41 @@ function onContextMenuSelect(command: string): void {
         @click="columnDialogOpen = true"
       />
       <ReButton icon="DataAnalysis" layout="square" :show-text="false" title="内存分析" tip="内存分析" @click="emit('analyze')" />
+      <ReButton
+        v-if="vitals"
+        icon="TrendCharts"
+        layout="square"
+        :show-text="false"
+        :aria-pressed="vitalsVisible"
+        :title="vitalsVisible ? '隐藏顶部性能带' : '显示顶部性能带'"
+        :tip="vitalsVisible ? '隐藏顶部性能带' : '显示顶部性能带'"
+        @click="vitalsVisible = !vitalsVisible"
+      />
     </template>
+
+    <!-- Argus vitals 带：CPU 1.3 份、其余各 1 份，总高 128；点卡片进性能详情 -->
+    <div v-if="vitals && vitalsVisible && vitalCards.length" class="proc-vitals" role="group" aria-label="性能概览">
+      <button
+        v-for="card in vitalCards"
+        :key="card.key"
+        type="button"
+        class="proc-vital"
+        :style="{ flexGrow: card.flex, flexBasis: '0' }"
+        :aria-label="`打开${card.label}性能详情`"
+        :title="`打开${card.label}性能详情`"
+        @click="emit('open-vitals', card.key)"
+      >
+        <span class="proc-vital__scale proc-vital__scale--top pf-mono">{{ card.scaleTop }}</span>
+        <span class="proc-vital__head">
+          <span class="proc-vital__label">{{ card.label }}</span>
+          <span class="proc-vital__figure pf-mono">{{ card.figure }}<small v-if="card.unit">{{ card.unit }}</small></span>
+        </span>
+        <span class="proc-vital__detail">{{ card.detail }}</span>
+        <svg v-if="vitalSpark(card.hist)" class="proc-vital__spark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline :points="vitalSpark(card.hist)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+        </svg>
+      </button>
+    </div>
 
     <div class="proc-workspace" :style="procCols">
       <aside class="proc-inspector" aria-label="选中进程详情">
@@ -1431,7 +1605,15 @@ function onContextMenuSelect(command: string): void {
       </aside>
       <div class="proc-list">
       <!-- 表头：全选 + 逐列列名。列顺序与行内栅格共用 visibleDefs，改一处即两处生效 -->
+      <!-- Argus 进程表头：总计行（15px）在上、标签行（12px）在下，总高 49px -->
       <div class="proc-head">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+        <span
+          v-for="col in visibleDefs"
+          :key="`total-${col.id}`"
+          :class="['proc-head__total', `proc-head__total--${col.id}`]"
+          aria-hidden="true"
+        >{{ headerTotals[col.id] || "" }}</span>
         <label class="proc-check" title="全选本页">
           <input
             type="checkbox"
@@ -1770,6 +1952,54 @@ function onContextMenuSelect(command: string): void {
 .proc-workspace,
 .proc-head,
 .proc-main { --proc-cols: var(--proc-cols-wide, 18px 14px 28px minmax(96px, 150px) 1fr 82px 76px minmax(60px, 92px)); }
+/* Argus vitals：band 高 128，卡面 12px 页边距、8px 圆角、1px 边框；图层在文字后 */
+.proc-vitals {
+  display: flex;
+  height: 128px;
+  margin: 0 12px 10px;
+  overflow: hidden;
+  flex: none;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+.proc-vital {
+  position: relative;
+  display: block;
+  min-width: 0;
+  height: 100%;
+  padding: 12px 16px 14px;
+  border: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+}
+.proc-vital:first-child { border-left: 0; border-radius: 8px 0 0 8px; }
+.proc-vital:last-child { border-radius: 0 8px 8px 0; }
+.proc-vital:hover { background: var(--bg-hover); }
+.proc-vital:active { background: var(--bg-active); }
+.proc-vital:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.proc-vital__scale {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+.proc-vital__head { position: relative; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.proc-vital__label { flex: none; font-size: 12px; color: var(--text-tertiary); }
+.proc-vital__figure { font-size: 34px; font-weight: 650; line-height: 1; color: var(--text-primary); white-space: nowrap; }
+.proc-vital__figure small { margin-left: 2px; font-size: 15px; font-weight: 400; color: var(--text-tertiary); }
+.proc-vital__detail { position: relative; display: block; margin-top: 4px; font-size: 12px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.proc-vital__spark { position: absolute; left: 0; right: 0; bottom: 10px; height: 64px; color: var(--metric-cpu); opacity: .85; pointer-events: none; }
+.proc-vital:nth-child(2) .proc-vital__spark { color: var(--metric-mem); }
+.proc-vital:nth-child(3) .proc-vital__spark { color: var(--metric-disk); }
+.proc-vital:nth-child(4) .proc-vital__spark { color: var(--metric-net); }
+.proc-vital:nth-child(5) .proc-vital__spark { color: var(--metric-gpu); }
 .proc-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 14px; min-height: 0; height: 100%; }
 .proc-workspace > .proc-list { grid-area: 1 / 1; min-width: 0; overflow: auto; padding: 1px; }
 .proc-inspector { grid-area: 1 / 2; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-elevated); }
@@ -1884,16 +2114,35 @@ function onContextMenuSelect(command: string): void {
   .proc-workspace > .proc-list { overflow-x: auto; }
 }
 
-/* 表头：与 .proc-main 同一套栅格，列宽必须逐字一致，否则表头会错位 */
+/* 表头：与 .proc-main 同一套栅格，列宽必须逐字一致，否则表头会错位。
+   Argus 进程表头总高 53px（4px + 49px 带），行内单元格横向内边距 10px。 */
 .proc-head {
   display: grid;
   grid-template-columns: var(--proc-cols);
-  gap: 10px;
+  column-gap: 0;
+  row-gap: 2px;
   align-items: center;
-  padding: 2px 8px 4px;
-  font-size: 10.5px;
+  min-height: 53px;
+  padding: 4px 0 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 12px;
   color: var(--text-tertiary);
 }
+.proc-head__total {
+  min-width: 0;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+.proc-head__total--name { text-align: left; }
+.proc-head__c { padding: 0 10px; }
 /* 表头排序：全部列可点，当前排序列高亮 */
 .proc-sort {
   cursor: pointer;
@@ -2159,11 +2408,14 @@ function onContextMenuSelect(command: string): void {
 .proc-main {
   display: grid;
   grid-template-columns: var(--proc-cols);
-  gap: 10px;
+  column-gap: 0;
   align-items: center;
-  padding: 6px 8px;
+  height: 30px;
+  padding: 0;
   cursor: pointer;
 }
+.proc-main > * { padding-inline: 10px; }
+.proc-main > .proc-check { padding-inline: 10px; }
 .proc-caret {
   font-size: 10px;
   color: var(--text-tertiary);

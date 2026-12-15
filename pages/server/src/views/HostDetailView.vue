@@ -52,6 +52,7 @@ import ProfileEnv from "../components/profile/ProfileEnv.vue";
 import ProfileFirewall from "../components/profile/ProfileFirewall.vue";
 import ProfileSystemConfig from "../components/profile/ProfileSystemConfig.vue";
 import ScSoftwarePanel from "../components/ScSoftwarePanel.vue";
+import { reasonText } from "./service/useServiceNodes";
 
 const route = useRoute();
 const router = useRouter();
@@ -438,7 +439,7 @@ async function loadHostRecord(): Promise<void> {
     const r = await getHost(hostId.value);
     applyHostRecord(r);
   } catch (e) {
-    error.value = String((e as Error)?.message ?? e);
+    error.value = reasonText(e);
   }
 }
 
@@ -557,7 +558,7 @@ async function refreshNow(silent = false): Promise<void> {
     applyFreshProfile(p);
     if (monitorId.value) await fetchMetrics();
   } catch (e) {
-    error.value = String((e as Error)?.message ?? e);
+    error.value = reasonText(e);
   } finally {
     loading.value = false;
   }
@@ -626,7 +627,7 @@ async function fetchMetrics(): Promise<void> {
       netRxHist.value = [];
     }
     if (jh.status === "fulfilled") jvmHist.value = (jh.value ?? []).map(r => numOr0(r.heapUsagePercent));
-  } catch (e) { error.value = String((e as Error)?.message ?? e); }
+  } catch (e) { error.value = reasonText(e); }
   finally { loading.value = false; }
 }
 /** 清空仪表与趋势，避免显示上一台主机/上一个监控项的数据 */
@@ -665,7 +666,7 @@ async function resolveAsset(preferred?: number): Promise<void> {
     bindLive();
     await fetchMetrics();
   } catch (e) {
-    error.value = String((e as Error)?.message ?? e);
+    error.value = reasonText(e);
   }
 }
 /** 下拉切换监控项 */
@@ -866,6 +867,8 @@ const processHostSpec = computed<HostSpec>(() => {
 
 /** 性能视图：总览五卡 / 详情下钻 */
 const perfView = ref<"overview" | "detail">("overview");
+const pendingPerfSection = ref<"cpu" | "mem" | "disk" | "net" | "gpu">("cpu");
+const pendingHistoryView = ref<"system" | "process">("system");
 const PERF_VIEW_OPTIONS = [
   { label: "总览", value: "overview" },
   { label: "详情", value: "detail" },
@@ -1972,6 +1975,7 @@ async function releaseHostMemory(): Promise<void> {
         class="hd-perf"
         :model="perfModel"
         :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
+        :initial="pendingPerfSection"
       />
 
       <!-- 趋势（点击卡片弹窗，弹窗内只选时间段，口径与外侧一致） -->
@@ -2187,6 +2191,7 @@ async function releaseHostMemory(): Promise<void> {
           v-else-if="profileTab === 'processes'"
           :host-id="hostId"
           :spec="processHostSpec"
+          :vitals="perfModel"
           :rows="profileVisibleRows"
           :keyword="profileKeyword"
           :loading="profileLoading"
@@ -2209,6 +2214,8 @@ async function releaseHostMemory(): Promise<void> {
           @suspend="onProfileSuspend"
           @resume="onProfileResume"
           @tuned="onProfileTuned"
+          @open-vitals="(key) => { pendingPerfSection = key; perfView = 'detail'; }"
+          @open-observe="() => { pendingHistoryView = 'process'; pickProfileTab('history'); }"
         />
 
         <!-- 服务：运行中 / 已停止 双列 -->
@@ -2238,6 +2245,7 @@ async function releaseHostMemory(): Promise<void> {
         <ProfileHistory
           v-else-if="profileTab === 'history'"
           :host-id="hostId"
+          :initial-view="pendingHistoryView"
           @open-processes="pickProfileTab('processes')"
         />
 
@@ -2461,7 +2469,7 @@ async function releaseHostMemory(): Promise<void> {
           :last-collect-text="lastPushText"
           :live="trendFollowsLive"
           @open-performance="perfView = 'detail'"
-          @open-history="pickProfileTab('history')"
+          @open-history="() => { pendingHistoryView = 'system'; pickProfileTab('history'); }"
         />
       </div>
     </footer>

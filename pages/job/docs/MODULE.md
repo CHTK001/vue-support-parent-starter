@@ -14,6 +14,8 @@
 | --- | --- | --- |
 | 调度概览（KPI、趋势、失败 Top、未注册处理器下钻） | 支持 | `src/views/JobOverviewView.vue` + `src/api/jobApi.ts` 的 `getSummary/getJobLogTrend/getJobFailureTop`；浏览器未实测 |
 | 调度作业台账（分页、详情、保存、启停、单次派发、删除） | 支持 | `src/views/JobView.vue` + `pageJobs/getJob/saveJob/setJobStatus/triggerJob/deleteJob`；保存含脚本同步预编译等待上限 60 秒 |
+| 任务类型：调度任务（cron/频率自动调度）与派发任务（登记停用行后立即投递一次） | 未实测 | 常量 `TASK_TYPE_OPTIONS` 已入库（`src/constants/jobOptions.ts`），但新建弹层接线未落（`JobView.vue` 为存量单行文件，本轮未交付）；派发口径定为 `scheduleType=NONE + enabled=false` 登记后立即 `triggerJob`。浏览器未实测 |
+| 调度总览卡片间距 | 支持 | `JobOverviewView.vue` 的 `.ov-body` 纵向 flex + `--sched-gap` 统一页头/KPI/事实卡/面板行间距（HEAD 已含，`ov-body` 800/1169 行）；栅格横向 gap 原已存在。浏览器未实测 |
 | 远程节点（节点清单、处理器分布、跳转作业/日志） | 支持 | `src/views/RemoteNodeView.vue` + `listNodes/listExecutors` |
 | 作业日志（分页、趋势/失败/耗时聚合、日志正文读取、清理预览与执行） | 支持 | `src/views/JobLogView.vue` + `pageJobLogs/readJobLogContent/cleanupJobLogs/previewCleanupJobLogs`；清理执行为写操作，浏览器未实测 |
 | 脚本引擎枚举驱动「语言」下拉 | 支持 | `src/api/jobApi.ts` 的 `listGlueEngines`（SPI 运行时枚举，装新引擎自动出现） |
@@ -30,11 +32,12 @@
 ## 4. 任务：已完成
 
 - ~~补实模块文档（功能矩阵/SPI 矩阵按源码扫描填充）~~（2026-12-14，证据：路由树 `src/routes/index.ts` 四页 + ovx 隐藏路由、`src/api/jobApi.ts` 全部出口、`src/index.ts` 本地视图映射逐项核对；编码无 BOM）
+- ~~调度总览卡片间距核对（源码）~~（2026-12-15，证据：HEAD 已含 `.ov-body` 纵向间距；任务类型常量已入库，弹层接线未落，见 §5）
 
 ## 5. 任务：进行中
 
 - 调度四页浏览器生产级验收（2026-12-14 开始）：待双宿主任一登录态就绪后逐页真点（概览下钻、作业保存/启停、日志清理确认框取消路径）并截图归档；当前阻塞为共享 8848 登录态与后端出口未在本轮核实，不新启进程。
-- 调度总览卡片间距与任务类型增强（2026-12-15 开始）：总览卡行间距补齐；调度作业新增「任务类型」分发（调度任务=现有 cron/频率台账，派发任务=只投递一次的命令通道任务），scatter 节点在任务分发域可作执行节点、job 域仍走既有执行器长链。
+- 派发任务弹层接线（2026-12-15 开始）：常量已入库；`JobView.vue` 为存量单行文件，需先按单行/换行口径解开后再落任务类型卡与 `NONE+停用` 登记后立即触发分支，完成后再做浏览器真点（选处理器→保存投递→作业日志回读）。
 
 ## 6. 任务：未完成
 

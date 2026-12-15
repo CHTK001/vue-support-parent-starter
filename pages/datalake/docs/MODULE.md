@@ -1,4 +1,4 @@
-模块：@pages/datalake｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datalake｜构建：package.json｜最后更新：2026-12-14
+模块：@pages/datalake｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datalake｜构建：package.json｜最后更新：2026-12-15
 
 ## 1. 模块说明
 
@@ -6,7 +6,7 @@
 - 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/utils`；下游由 monitor 宿主经 `datalakeRoutes` 挂载。与采集（collect）分进程：抓取侧只经 `datalake` 输出节点投递，本包不依赖 collect 进程状态。
 - 边界：归本模块的是管线/服务/订阅/历史的呈现与管理调用；不归本模块的是编排执行、采集实例生命周期判定与落库（归后端 datalake starter）。见规则.md R1/R2：前端只调 `/v2/datalake/**` 契约，不直连数据湖表、不在前端重算管线状态。
 - 装配入口：`src/routes/index.ts`（`datalakeRoutes`，含隐藏服务配置页 `/datalake/services/:id` 与旧投递配置页 `/datalake/console`）、`src/api/datalakeApi.ts`（唯一请求口）。
-- 协作契约（与相邻模块）：端点仅在宿主 `datalake.enabled=true` 时装配，未启用整体 404，页面据 `DatalakeError.status === 404` 呈现「数据中台未启用」空态；鉴权走宿主统一 Bearer（`Authorization` + 同源），无免鉴权白名单；实时计数走 SSE `/v2/datalake/stream`（总览与服务管理页），socket 未接。
+- 协作契约（与相邻模块）：端点仅在宿主 `datalake.enabled=true` 时装配，未启用整体 404，页面据 `DatalakeError.status === 404` 呈现「数据中台未启用」空态；鉴权走宿主统一 Bearer（`Authorization` + 同源），无免鉴权白名单；实时计数双通道同快照：落库口径 `/v2/datalake/stream`（SSE 命名帧 `services`）与 socket SSE `POST /sse/connect`（`subscribe("datalake","services")`），任一断开不打断页面、轮询兜底。
 
 ## 2. 功能矩阵
 
@@ -36,19 +36,19 @@
 - ~~历史三口径+默认分页+导出、订阅启停/删除取消、区间回放后端闭环 生产级真点~~（2026-12-14，证据：验收报告《数据湖四页面验收》§8.2/§8.4，截图 `07*-生产级.png`/`08*-生产级.png`，结果 `09-生产级复跑-result.json`；一次性对象按精确 ID 删除并回读归零）
 - ~~历史页 pageSize 未入 URL 缺陷二次修复（源码）~~（2026-12-14，证据：`HistoryView.vue` 查询不再改写 URL、仅挂载时恢复一次并去掉下拉双写，路由补 `reuseOnQueryChange`，编码 `BOM=0 FFFD=0`）
 - ~~历史页每页 10 分页与订阅回放弹窗确认 生产级真点闭环~~（2026-12-15，证据：验收报告《数据湖四页面验收》§8.4 第 1、2 点，截图 `07k-数据历史-每页10第二页-最终构建.png`、`08*-最终.png`，webhook 日志 `08-webhook-replay-final.log`；订阅验后精确删除并回读归零）
+- ~~socket 实时推送前端同源订阅~~（2026-12-15，证据：总览/服务管理经 `createSseService` 订阅 `("datalake","services")`，经 8848 代理 POST `/sse/connect` 实测 `connected`+`message` 两帧，截图 `10-总览-socket复验.png`）
 
 ## 5. 任务：进行中
 
-- socket 实时推送未接（原因：数据湖宿主不带 socket-starter，总览只走 SSE；前置：宿主加依赖并做桥接）
+- 决策段结构化配置浏览器复验（2026-12-15 开始）：`PipelineEditor.vue` 已补 choice.criteria、score.levels 与 noul true/false 说明的结构化编辑和保存前校验，定向 vue-tsc 本文件 0 错误（仅余既有 UI 噪声）；阻塞：8082/18196 当前不可达，`temp/dl-decision-probe.mjs` 登录失败未进编辑器。下一步：双后端恢复后同命令冷启 8848 复跑决策探针，逐项截图后划完成。
 
 ## 6. 任务：未完成
 
 - 功能矩阵各行「支持」待浏览器证据升级（原因：本轮仅按路由/API 源码扫描填充；前置：§5 验收完成后回写证据）
-- socket 实时推送未接（原因：数据湖宿主不带 socket-starter，总览只走 SSE；前置：宿主加依赖并做桥接）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`src/api/datalakeApi.ts`（唯一请求口与信封剥壳）、`src/routes/index.ts`（七条路由）、`src/views/OverviewView.vue`/`ServiceManageView.vue`（SSE 实时）、`ServiceConfigView.vue`（SPI 枚举建采集器）、`PipelineManageView.vue`（编排表+展开图）。
 - 当前有效口径：后端未启用时端点整体 404，页面必须呈现「未启用」空态而非空表冒充无数据；脚本引擎名一律小写比较（后端目录返回大写如 `GROOVY`，原样落库会解析不到）；服务保存启动失败后端回 `data.error`，前端必须检查并报错。
 - 易踩坑：隐藏路由（服务配置页/旧 console）必须保留在路由表只控菜单显隐，宿主按 `showLink` 过滤时曾把服务配置页整条删掉导致新建服务 404；ReFlowGraph 必须显式传 `node-types` 且等容器出图后再断言；SSE 长连接会占满同域连接池，验收探针需屏蔽 `/stream` 或单独处理。
-- 最近一次大任务结论：2026-12-14 补实模块说明与功能/SPI 矩阵（按路由与 API 源码扫描）；同日及次日生产级复跑已闭环历史三口径、默认与每页 10 分页、导出、订阅启停/删除取消/区间回放全链路与编排/总览/脚本采集三段（报告 §8.2/§8.4/§8.6）；剩余仅 socket 实时推送（走 SSE）与数据源迁 Docker 单独决策。
+- 最近一次大任务结论：2026-12-15 socket 双通道已接（SSE `/stream` 与 socket SSE `/sse/connect` 同快照），数据源随宿主迁往 192.168.200.200 MariaDB 后历史页与总览接口回读正常；其余结论同前（历史三口径、分页、导出、订阅、编排/总览/脚本三段已闭环）。

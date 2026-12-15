@@ -577,12 +577,14 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
           <div class="conn-scroll">
             <div class="conn-list">
               <div class="conn-row conn-head">
+                <ProfileSortHead label="进程" :active="sortKey === 'process'" :dir="sortDir" @sort="toggleSort('process')" />
+                <ProfileSortHead label="PID" :active="sortKey === 'pid'" :dir="sortDir" align="right" @sort="toggleSort('pid')" />
                 <ProfileSortHead label="协议" :active="sortKey === 'proto'" :dir="sortDir" @sort="toggleSort('proto')" />
                 <ProfileSortHead label="本地地址" :active="sortKey === 'local'" :dir="sortDir" @sort="toggleSort('local')" />
+                <ProfileSortHead label="本地端口" :active="sortKey === 'local'" :dir="sortDir" align="right" @sort="toggleSort('local')" />
                 <ProfileSortHead label="远程地址" :active="sortKey === 'remote'" :dir="sortDir" @sort="toggleSort('remote')" />
+                <ProfileSortHead label="远程端口" :active="sortKey === 'remote'" :dir="sortDir" align="right" @sort="toggleSort('remote')" />
                 <ProfileSortHead label="状态" :active="sortKey === 'state'" :dir="sortDir" @sort="toggleSort('state')" />
-                <ProfileSortHead label="PID" :active="sortKey === 'pid'" :dir="sortDir" align="right" @sort="toggleSort('pid')" />
-                <ProfileSortHead label="进程名" :active="sortKey === 'process'" :dir="sortDir" @sort="toggleSort('process')" />
                 <ProfileSortHead label="操作" :sortable="false" align="right" />
               </div>
               <div
@@ -591,6 +593,12 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
                 class="conn-row"
                 :style="rowHighlightStyle(p)"
               >
+                <span
+                  class="conn-proc pf-mono pf-ellipsis"
+                  :class="{ 'is-empty': !p.process }"
+                  :title="p.process || '进程未采集'"
+                >{{ p.process || "—" }}</span>
+                <span class="conn-pid pf-mono" :class="{ 'is-empty': p.pid <= 0 }">{{ p.pid > 0 ? p.pid : "—" }}</span>
                 <span class="conn-proto">
                   <i
                     class="pf-dot"
@@ -601,14 +609,16 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
                 </span>
                 <span
                   class="conn-addr pf-mono pf-ellipsis"
-                  :class="{ 'is-empty': !p.localText }"
-                  :title="p.localText || '本地地址未采集'"
-                >{{ p.localText || "—" }}</span>
+                  :class="{ 'is-empty': !p.localAddr }"
+                  :title="p.localAddr || '本地地址未采集'"
+                >{{ p.localAddr || "—" }}</span>
+                <span class="conn-port pf-mono" :class="{ 'is-empty': p.localPort <= 0 }">{{ p.localPort > 0 ? p.localPort : "—" }}</span>
                 <span
                   class="conn-addr pf-mono pf-ellipsis"
-                  :class="{ 'is-empty': !p.remoteText }"
-                  :title="p.remoteText || '无远程地址'"
-                >{{ p.remoteText || "—" }}</span>
+                  :class="{ 'is-empty': !p.remoteAddr }"
+                  :title="p.remoteAddr || '无远程地址'"
+                >{{ p.remoteAddr || "—" }}</span>
+                <span class="conn-port pf-mono conn-port--dim" :class="{ 'is-empty': p.remotePort <= 0 }">{{ p.remotePort > 0 ? p.remotePort : "—" }}</span>
                 <span class="conn-state">
                   <template v-if="p.stateRaw">
                     <span :class="['pf-pill', p.stateToneClass]">{{ p.stateLabel }}</span>
@@ -616,12 +626,6 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
                   </template>
                   <span v-else class="pf-dim">—</span>
                 </span>
-                <span class="conn-pid pf-mono" :class="{ 'is-empty': p.pid <= 0 }">{{ p.pid > 0 ? p.pid : "—" }}</span>
-                <span
-                  class="conn-proc pf-mono pf-ellipsis"
-                  :class="{ 'is-empty': !p.process }"
-                  :title="p.process || '进程未采集'"
-                >{{ p.process || "—" }}</span>
                 <span class="conn-act">
                   <ReButton
                     layout="square"
@@ -644,12 +648,14 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
     <div class="conn-scroll">
       <div class="conn-list">
         <div class="conn-row conn-head">
+          <ProfileSortHead label="进程" :active="sortKey === 'process'" :dir="sortDir" @sort="toggleSort('process')" />
+          <ProfileSortHead label="PID" :active="sortKey === 'pid'" :dir="sortDir" align="right" @sort="toggleSort('pid')" />
           <ProfileSortHead label="协议" :active="sortKey === 'proto'" :dir="sortDir" @sort="toggleSort('proto')" />
           <ProfileSortHead label="本地地址" :active="sortKey === 'local'" :dir="sortDir" @sort="toggleSort('local')" />
+          <ProfileSortHead label="本地端口" :active="sortKey === 'local'" :dir="sortDir" align="right" @sort="toggleSort('local')" />
           <ProfileSortHead label="远程地址" :active="sortKey === 'remote'" :dir="sortDir" @sort="toggleSort('remote')" />
+          <ProfileSortHead label="远程端口" :active="sortKey === 'remote'" :dir="sortDir" align="right" @sort="toggleSort('remote')" />
           <ProfileSortHead label="状态" :active="sortKey === 'state'" :dir="sortDir" @sort="toggleSort('state')" />
-          <ProfileSortHead label="PID" :active="sortKey === 'pid'" :dir="sortDir" align="right" @sort="toggleSort('pid')" />
-          <ProfileSortHead label="进程名" :active="sortKey === 'process'" :dir="sortDir" @sort="toggleSort('process')" />
           <ProfileSortHead label="操作" :sortable="false" align="right" />
         </div>
         <div v-if="bootLoading" class="conn-skeleton" role="status" aria-label="正在加载连接数据">
@@ -675,6 +681,12 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
           :style="rowHighlightStyle(p)"
           @contextmenu.prevent="openPortMenu($event, p)"
         >
+          <span
+            class="conn-proc pf-mono pf-ellipsis"
+            :class="{ 'is-empty': !p.process }"
+            :title="p.process || '进程未采集'"
+          >{{ p.process || "—" }}</span>
+          <span class="conn-pid pf-mono" :class="{ 'is-empty': p.pid <= 0 }">{{ p.pid > 0 ? p.pid : "—" }}</span>
           <span class="conn-proto">
             <i
               class="pf-dot"
@@ -685,14 +697,16 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
           </span>
           <span
             class="conn-addr pf-mono pf-ellipsis"
-            :class="{ 'is-empty': !p.localText }"
-            :title="p.localText || '本地地址未采集'"
-          >{{ p.localText || "—" }}</span>
+            :class="{ 'is-empty': !p.localAddr }"
+            :title="p.localAddr || '本地地址未采集'"
+          >{{ p.localAddr || "—" }}</span>
+          <span class="conn-port pf-mono" :class="{ 'is-empty': p.localPort <= 0 }">{{ p.localPort > 0 ? p.localPort : "—" }}</span>
           <span
             class="conn-addr pf-mono pf-ellipsis"
-            :class="{ 'is-empty': !p.remoteText }"
-            :title="p.remoteText || '无远程地址'"
-          >{{ p.remoteText || "—" }}</span>
+            :class="{ 'is-empty': !p.remoteAddr }"
+            :title="p.remoteAddr || '无远程地址'"
+          >{{ p.remoteAddr || "—" }}</span>
+          <span class="conn-port pf-mono conn-port--dim" :class="{ 'is-empty': p.remotePort <= 0 }">{{ p.remotePort > 0 ? p.remotePort : "—" }}</span>
           <span class="conn-state">
             <template v-if="p.stateRaw">
               <span :class="['pf-pill', p.stateToneClass]">{{ p.stateLabel }}</span>
@@ -700,12 +714,6 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
             </template>
             <span v-else class="pf-dim">—</span>
           </span>
-          <span class="conn-pid pf-mono" :class="{ 'is-empty': p.pid <= 0 }">{{ p.pid > 0 ? p.pid : "—" }}</span>
-          <span
-            class="conn-proc pf-mono pf-ellipsis"
-            :class="{ 'is-empty': !p.process }"
-            :title="p.process || '进程未采集'"
-          >{{ p.process || "—" }}</span>
           <span class="conn-act">
             <ReButton
               layout="square"
@@ -743,7 +751,7 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
   overflow-x: auto;
 }
 .conn-list {
-  --conn-cols: 76px minmax(150px, 1.2fr) minmax(150px, 1.2fr) 136px 70px minmax(120px, 1fr) 40px;
+  --conn-cols: minmax(180px, 1.1fr) 72px 104px minmax(130px, 0.9fr) 88px minmax(130px, 0.9fr) 88px 96px 40px;
   display: flex;
   flex-direction: column;
   min-width: 780px;
@@ -751,15 +759,21 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
 .conn-row {
   display: grid;
   grid-template-columns: var(--conn-cols);
-  gap: var(--space-2);
+  column-gap: 0;
   align-items: center;
-  min-height: var(--control-height-sm);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-sm);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 0;
   font-size: var(--font-size-small);
   color: var(--text-primary);
   transition: background var(--duration-fast) var(--ease-out);
 }
+.conn-port {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.conn-port.is-empty { color: var(--text-tertiary); }
+.conn-port--dim { color: var(--text-tertiary); }
 .conn-row:not(.conn-head) {
   border-bottom: 1px solid var(--border-subtle);
 }
@@ -767,7 +781,8 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
   background: var(--brand-50);
 }
 .conn-head {
-  font-size: var(--font-size-caption);
+  min-height: 34px;
+  font-size: 12px;
   color: var(--text-tertiary);
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border-default);
@@ -870,7 +885,7 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
 
 /* 首载骨架：表头先出，数据行独立等待，不用空态冒充「没有连接」 */
 .conn-row--skeleton {
-  min-height: var(--control-height-sm);
+  height: 30px;
 }
 .conn-sk {
   height: 10px;
@@ -921,13 +936,12 @@ const SKELETON_WIDTHS = ["52%", "92%", "88%", "62%", "36%", "78%", "100%"];
   color: var(--text-tertiary);
 }
 .conn-pop .conn-list {
-  --conn-cols: 88px minmax(200px, 1.2fr) minmax(200px, 1.2fr) 150px 80px minmax(160px, 1fr) 48px;
+  --conn-cols: minmax(180px, 1.1fr) 72px 104px minmax(130px, 0.9fr) 88px minmax(130px, 0.9fr) 88px 96px 40px;
   min-width: 1000px;
 }
 .conn-pop .conn-row {
-  min-height: var(--control-height-md);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-body);
+  height: 30px;
+  padding: 0 10px;
 }
 .conn-skeleton {
   display: flex;

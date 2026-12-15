@@ -52,10 +52,36 @@ const error = computed(() => {
     return value === null || typeof value !== "object" || Array.isArray(value) ? "配置必须是 JSON 对象" : "";
   } catch { return "JSON 格式有误，请检查配置"; }
 });
+function decisionConfigValid(item: PipelineProcessorForm): boolean {
+  if (!item.type.trim() || !String(item.config.instructions ?? "").trim()) return false;
+  const type = String(item.config.type ?? "noul");
+  const criteria = item.config.criteria;
+  const levels = item.config.levels;
+  if (type === "choice") {
+    if (!criteria || typeof criteria !== "object" || Array.isArray(criteria)) return false;
+    const entries = Object.entries(criteria as Record<string, unknown>);
+    return entries.length >= 1
+      && entries.length <= 255
+      && entries.every(([key, value]) => key.trim() !== "" && String(value ?? "").trim() !== "");
+  }
+  if (type === "score") {
+    return Array.isArray(levels)
+      && levels.length >= 2
+      && levels.length <= 10
+      && levels.every((level) => String(level ?? "").trim() !== "")
+      && new Set(levels.map((level) => String(level).trim())).size === levels.length;
+  }
+  if (type !== "noul") return false;
+  if (criteria === undefined || criteria === null) return true;
+  if (typeof criteria !== "object" || Array.isArray(criteria)) return false;
+  return Object.keys(criteria as Record<string, unknown>).every((key) => key === "true" || key === "false");
+}
+
 const incomplete = computed(() => mode.value === "form" && (
   targets.value.some(target => !target.type)
   || PIPELINE_STAGES.filter(stage => stage !== "decision").some(stage => (processors.value[stage] ?? []).some(item => !item.type))
-  || decisionQuestions.value.some(item => !item.type.trim() || !String(item.config.instructions ?? "").trim())
+  || decisionQuestions.value.some(item => !decisionConfigValid(item))
+  || new Set(decisionQuestions.value.map((item) => item.type.trim()).filter(Boolean)).size !== decisionQuestions.value.filter((item) => item.type.trim()).length
 ));
 const warning = computed(() => {
   if (error.value) return "";
@@ -166,7 +192,76 @@ function setDecisionType(index: number, value: string): void {
   const item = processors.value.decision?.[index];
   if (!item) return;
   item.config.type = value;
+  if (value === "score") {
+    delete item.config.criteria;
+    if (!Array.isArray(item.config.levels) || !(item.config.levels as unknown[]).length) {
+      item.config.levels = ["低", "中", "高"];
+    }
+  } else if (value === "choice") {
+    delete item.config.levels;
+    const criteria = item.config.criteria;
+    if (!criteria || typeof criteria !== "object" || Array.isArray(criteria) || !Object.keys(criteria as Record<string, unknown>).length) {
+      item.config.criteria = { A: "" };
+    }
+  } else {
+    delete item.config.levels;
+    const criteria = item.config.criteria;
+    if (criteria && typeof criteria === "object" && !Array.isArray(criteria)) {
+      item.config.criteria = Object.fromEntries(
+        Object.entries(criteria as Record<string, unknown>).filter(([key]) => key === "true" || key === "false"),
+      );
+      if (!Object.keys(item.config.criteria as Record<string, unknown>).length) delete item.config.criteria;
+    } else {
+      delete item.config.criteria;
+    }
+  }
   updateDsl();
+}
+
+interface DecisionOptionDraft { key: string; value: string }
+
+function decisionOptions(item: PipelineProcessorForm): DecisionOptionDraft[] {
+  const criteria = item.config.criteria;
+  if (!criteria || typeof criteria !== "object" || Array.isArray(criteria)) return [];
+  return Object.entries(criteria as Record<string, unknown>).map(([key, value]) => ({ key, value: String(value ?? "") }));
+}
+
+function setDecisionOptions(item: PipelineProcessorForm, options: DecisionOptionDraft[]): void {
+  item.config.criteria = Object.fromEntries(options.map((option) => [option.key, option.value]));
+  updateDsl();
+}
+
+function addDecisionOption(item: PipelineProcessorForm): void {
+  setDecisionOptions(item, [...decisionOptions(item), { key: "", value: "" }]);
+}
+
+function removeDecisionOption(item: PipelineProcessorForm, index: number): void {
+  setDecisionOptions(item, decisionOptions(item).filter((_, optionIndex) => optionIndex !== index));
+}
+
+function decisionLevels(item: PipelineProcessorForm): string[] {
+  return Array.isArray(item.config.levels) ? (item.config.levels as unknown[]).map((level) => String(level ?? "")) : [];
+}
+
+function setDecisionLevels(item: PipelineProcessorForm, levels: string[]): void {
+  item.config.levels = levels;
+  updateDsl();
+}
+
+function addDecisionLevel(item: PipelineProcessorForm): void {
+  setDecisionLevels(item, [...decisionLevels(item), ""]);
+}
+
+function removeDecisionLevel(item: PipelineProcessorForm, index: number): void {
+  setDecisionLevels(item, decisionLevels(item).filter((_, levelIndex) => levelIndex !== index));
+}
+
+function moveDecisionLevel(item: PipelineProcessorForm, index: number, delta: number): void {
+  const levels = decisionLevels(item);
+  const next = index + delta;
+  if (next < 0 || next >= levels.length) return;
+  [levels[index], levels[next]] = [levels[next], levels[index]];
+  setDecisionLevels(item, levels);
 }
 function setProcessorType(stage: string, index: number, value: string): void {
   const item = processors.value[stage]?.[index];
@@ -210,7 +305,7 @@ defineExpose({ open, close: () => { visible.value = false; } });
       <template v-if="mode === 'form'">
         <ElAlert v-if="base === null" title="请切换 JSON 修复配置后再使用可视配置" type="warning" :closable="false" />
         <template v-else>
-          <section v-for="stage in PIPELINE_STAGES.filter(name => name !== 'decision')" :key="stage" class="pe-stage">
+          <section v-for="stage in PIPELINE_STAGES.filter((name: string) => name !== 'decision')" :key="stage" class="pe-stage">
             <div class="pe-stage-head">
               <span class="pe-stage-name">{{ STAGE_LABELS[stage] }}</span>
               <span class="pe-stage-note">
@@ -264,7 +359,61 @@ defineExpose({ open, close: () => { visible.value = false; } });
               <ElInput :model-value="String(item.config.instructions ?? '')" type="textarea" :rows="2" placeholder="题面说明：模型需要根据什么证据判定？" :aria-label="`决策问题 ${index + 1} 题面`" :disabled="saving" @update:model-value="(value: string) => { item.config.instructions = value; updateDsl(); }" />
               <ElInput :model-value="String(item.config.outputField ?? '')" placeholder="结论写入字段（留空写 _decision.<问题名>）" :aria-label="`决策问题 ${index + 1} 输出字段`" :disabled="saving" @update:model-value="(value: string) => { item.config.outputField = value || undefined; updateDsl(); }" />
               <ElInput :model-value="item.config.dropWhen === undefined ? '' : String(item.config.dropWhen)" placeholder="命中此结论值时丢弃（留空不丢弃）" :aria-label="`决策问题 ${index + 1} 丢弃值`" :disabled="saving" @update:model-value="(value: string) => { item.config.dropWhen = value === '' ? undefined : value; updateDsl(); }" />
-              <p v-if="String(item.config.type ?? 'noul') !== 'noul'" class="pe-help">choice 需在 JSON 中补 criteria，score 需补 levels；未补齐时该条数据会被丢弃并留痕。</p>
+              <template v-if="String(item.config.type ?? 'noul') === 'choice'">
+                <div v-for="(option, optionIndex) in decisionOptions(item)" :key="optionIndex" class="pe-decision-option">
+                  <ElInput
+                    :model-value="option.key"
+                    placeholder="选项键（如 A）"
+                    :aria-label="`决策问题 ${index + 1} 选项 ${optionIndex + 1} 键`"
+                    :disabled="saving"
+                    @update:model-value="(value: string) => { const next = decisionOptions(item); next[optionIndex] = { ...next[optionIndex], key: value }; setDecisionOptions(item, next); }"
+                  />
+                  <ElInput
+                    :model-value="option.value"
+                    placeholder="选项说明"
+                    :aria-label="`决策问题 ${index + 1} 选项 ${optionIndex + 1} 说明`"
+                    :disabled="saving"
+                    @update:model-value="(value: string) => { const next = decisionOptions(item); next[optionIndex] = { ...next[optionIndex], value }; setDecisionOptions(item, next); }"
+                  />
+                  <ElButton link type="danger" :icon="Delete" :disabled="saving || decisionOptions(item).length <= 1" :aria-label="`移除决策问题 ${index + 1} 选项 ${optionIndex + 1}`" @click="removeDecisionOption(item, optionIndex)">移除</ElButton>
+                </div>
+                <ElButton size="small" :disabled="saving" @click="addDecisionOption(item)">添加选项</ElButton>
+                <p class="pe-help">至少保留 1 个选项，键和说明都不能为空；最多 255 项。</p>
+              </template>
+              <template v-else-if="String(item.config.type ?? 'noul') === 'score'">
+                <div v-for="(level, levelIndex) in decisionLevels(item)" :key="levelIndex" class="pe-decision-option">
+                  <ElInput
+                    :model-value="level"
+                    placeholder="等级名（从低到高）"
+                    :aria-label="`决策问题 ${index + 1} 等级 ${levelIndex + 1}`"
+                    :disabled="saving"
+                    @update:model-value="(value: string) => { const next = decisionLevels(item); next[levelIndex] = value; setDecisionLevels(item, next); }"
+                  />
+                  <ElButton link :disabled="saving || levelIndex === 0" :aria-label="`上移决策问题 ${index + 1} 等级 ${levelIndex + 1}`" @click="moveDecisionLevel(item, levelIndex, -1)">上移</ElButton>
+                  <ElButton link :disabled="saving || levelIndex === decisionLevels(item).length - 1" :aria-label="`下移决策问题 ${index + 1} 等级 ${levelIndex + 1}`" @click="moveDecisionLevel(item, levelIndex, 1)">下移</ElButton>
+                  <ElButton link type="danger" :icon="Delete" :disabled="saving || decisionLevels(item).length <= 2" :aria-label="`移除决策问题 ${index + 1} 等级 ${levelIndex + 1}`" @click="removeDecisionLevel(item, levelIndex)">移除</ElButton>
+                </div>
+                <ElButton size="small" :disabled="saving || decisionLevels(item).length >= 10" @click="addDecisionLevel(item)">添加等级</ElButton>
+                <p class="pe-help">保留 2–10 个不重复的等级，列表顺序就是从低到高。</p>
+              </template>
+              <template v-else>
+                <div class="pe-decision-option">
+                  <ElInput
+                    :model-value="String((item.config.criteria as Record<string, unknown> | undefined)?.true ?? '')"
+                    placeholder="为 true 的结论说明（可选）"
+                    :aria-label="`决策问题 ${index + 1} true 说明`"
+                    :disabled="saving"
+                    @update:model-value="(value: string) => { const criteria = { ...((item.config.criteria as Record<string, unknown> | undefined) ?? {}), true: value }; item.config.criteria = criteria; updateDsl(); }"
+                  />
+                  <ElInput
+                    :model-value="String((item.config.criteria as Record<string, unknown> | undefined)?.false ?? '')"
+                    placeholder="为 false 的结论说明（可选）"
+                    :aria-label="`决策问题 ${index + 1} false 说明`"
+                    :disabled="saving"
+                    @update:model-value="(value: string) => { const criteria = { ...((item.config.criteria as Record<string, unknown> | undefined) ?? {}), false: value }; item.config.criteria = criteria; updateDsl(); }"
+                  />
+                </div>
+              </template>
             </div>
             <div v-if="!decisionQuestions.length" class="pe-empty">不加决策段时数据按原顺序处理。</div>
           </section>
@@ -343,6 +492,8 @@ defineExpose({ open, close: () => { visible.value = false; } });
 .pe-processor-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .pe-target { display: grid; gap: var(--space-3); border: 1px solid var(--border-default); border-radius: var(--radius-lg); padding: var(--space-4); }
 .pe-decision { margin-top: var(--space-2); }
+.pe-decision-option { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.pe-decision-option :deep(.el-input) { flex: 1 1 160px; min-width: 0; }
 .pe-target-head { min-width: 0; }
 .pe-target-actions { margin-left: auto; }
 .pe-target-actions :deep(.el-button + .el-button) { margin-left: 0; }

@@ -72,7 +72,7 @@ const specs = computed(() => [
     </div>
     <div class="pdd-chart">
       <ReChart v-if="transferChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="80px" :engine-selector="false" />
-      <p v-else class="pdd-empty">采样中，至少需要两个数据点才显示曲线</p>
+      <p v-else class="pdd-empty">暂无趋势数据，至少需要两个数据点才显示曲线</p>
     </div>
 
     <div class="pdd-layout">

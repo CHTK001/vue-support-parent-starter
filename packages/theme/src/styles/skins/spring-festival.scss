@@ -162,6 +162,16 @@ html.skin-spring-festival .re-tags--idea .re-tabs__tab.is-active .re-tabs__badge
   color: #fff7e8 !important;
 }
 
+html.skin-spring-festival .re-tags--idea .re-tabs__tab.is-active .re-tabs__close,
+html.skin-spring-festival .re-tabs--idea .re-tabs__tab.is-active .re-tabs__close {
+  color: var(--season-accent) !important;
+}
+
+html.skin-spring-festival .dark .re-tags--idea .re-tabs__tab.is-active .re-tabs__close,
+html.skin-spring-festival .dark .re-tabs--idea .re-tabs__tab.is-active .re-tabs__close {
+  color: var(--season-gold) !important;
+}
+
 html.skin-spring-festival .dark .re-tags--idea .re-tabs__bar {
   background: #221a14;
 }

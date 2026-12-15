@@ -84,7 +84,7 @@ const specs = computed<Array<{ label: string; value: string }>>(() => {
         height="168px"
         :engine-selector="false"
       />
-      <p v-else class="pdc-empty">采样中，至少需要两个数据点才显示曲线</p>
+      <p v-else class="pdc-empty">暂无趋势数据，至少需要两个数据点才显示曲线</p>
     </div>
 
     <!-- Argus perf_stats：figures 与 specs 并排（gap 28），窄时上下堆叠（gap 20） -->

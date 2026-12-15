@@ -24,8 +24,11 @@ import { fetchHostHistory, type HostHistoryPoint, type HostHistoryStep } from ".
 const props = withDefaults(defineProps<{
   /** 主机 id（画像分区共用） */
   hostId?: number | null;
+  /** 外部直接打开时的初始视图（进程右键「观察进程」用） */
+  initialView?: "system" | "process";
 }>(), {
   hostId: null,
+  initialView: "system",
 });
 
 const emit = defineEmits<{
@@ -36,7 +39,8 @@ const emit = defineEmits<{
 /* ---------- 视图切换：系统历史 / 进程观察（图 6 右上） ---------- */
 
 type HistoryView = "system" | "process";
-const view = ref<HistoryView>("system");
+const view = ref<HistoryView>(props.initialView);
+watch(() => props.initialView, v => { view.value = v; });
 const VIEW_OPTIONS = [
   { label: "系统历史", value: "system" },
   { label: "进程观察", value: "process" },
@@ -193,46 +197,132 @@ watch(() => props.hostId, () => {
 
 /* ---------- 图表数据 ---------- */
 
-/** null → NaN：echarts 按缺口处理，不把「未采集」画成 0 */
-function num(v: number | null | undefined): number {
-  return v == null || !Number.isFinite(Number(v)) ? NaN : Number(v);
+/** 真实时间戳（毫秒）：横轴按时间比例定位，稀疏采样不会被等距拉伸；非法时间返回 NaN */
+function tsOf(time: string): number {
+  const t = new Date(time).getTime();
+  return Number.isFinite(t) ? t : NaN;
 }
 
-/** 类目标签：短区间只标时分，长区间带日期 */
-function labelOf(time: string): string {
-  const text = String(time ?? "");
-  const t = text.includes("T") ? text.split("T")[1] ?? text : text.slice(11);
-  return range.value === "24h" || range.value === "1h" || range.value === "6h"
-    ? t.slice(0, 5)
-    : `${text.slice(5, 10)} ${t.slice(0, 5)}`;
+/** 有限数值才进曲线；null 保留为 null，由 ECharts 断线，不画成 0 */
+function valOf(v: number | null | undefined): number | null {
+  return v == null || !Number.isFinite(Number(v)) ? null : Number(v);
 }
 
-const categories = computed<string[]>(() => points.value.map(p => labelOf(p.time)));
+interface HistoryLane {
+  key: MetricKey;
+  label: string;
+  read: string;
+  write?: string;
+  readColor: string;
+  writeColor?: string;
+  readData?: Array<[number, number | null]>;
+  writeData?: Array<[number, number | null]>;
+  latest: string;
+}
 
-const series = computed<Array<{ name: string; data: number[]; color: string }>>(() => {
-  const list: Array<{ name: string; data: number[]; color: string }> = [];
+const lanes = computed<HistoryLane[]>(() => {
+  const list: HistoryLane[] = [];
+  const pts = points.value;
   if (hasMetric("cpu")) {
-    list.push({ name: "CPU %", data: points.value.map(p => num(p.cpuPercent)), color: "var(--metric-cpu)" });
+    list.push({
+      key: "cpu", label: "CPU", read: "CPU 使用率", readColor: "var(--metric-cpu)",
+      readData: pts.map(p => [tsOf(p.time), valOf(p.cpuPercent)] as [number, number | null]),
+      latest: pts.length ? `${pts[pts.length - 1].cpuPercent ?? "—"}%` : "—",
+    });
   }
   if (hasMetric("mem")) {
-    list.push({ name: "内存 %", data: points.value.map(p => num(p.memPercent)), color: "var(--metric-mem)" });
+    list.push({
+      key: "mem", label: "内存", read: "内存使用率", readColor: "var(--metric-mem)",
+      readData: pts.map(p => [tsOf(p.time), valOf(p.memPercent)] as [number, number | null]),
+      latest: pts.length ? `${pts[pts.length - 1].memPercent ?? "—"}%` : "—",
+    });
   }
   if (hasMetric("disk")) {
-    list.push({ name: "磁盘读 KB/s", data: points.value.map(p => num(p.diskReadKbs)), color: "var(--metric-disk)" });
-    list.push({ name: "磁盘写 KB/s", data: points.value.map(p => num(p.diskWriteKbs)), color: "var(--metric-gpu)" });
+    list.push({
+      key: "disk", label: "磁盘", read: "读取", write: "写入",
+      readColor: "var(--metric-disk)", writeColor: "var(--metric-gpu)",
+      readData: pts.map(p => [tsOf(p.time), valOf(p.diskReadKbs)] as [number, number | null]),
+      writeData: pts.map(p => [tsOf(p.time), valOf(p.diskWriteKbs)] as [number, number | null]),
+      latest: pts.length ? `读 ${fmtRateSafe(pts[pts.length - 1].diskReadKbs)} · 写 ${fmtRateSafe(pts[pts.length - 1].diskWriteKbs)}` : "—",
+    });
   }
   if (hasMetric("net")) {
-    list.push({ name: "网络收 KB/s", data: points.value.map(p => num(p.netRxKb)), color: "var(--metric-net)" });
-    list.push({ name: "网络发 KB/s", data: points.value.map(p => num(p.netTxKb)), color: "var(--brand-500)" });
+    list.push({
+      key: "net", label: "网络", read: "接收", write: "发送",
+      readColor: "var(--metric-net)", writeColor: "var(--brand-500)",
+      readData: pts.map(p => [tsOf(p.time), valOf(p.netRxKb)] as [number, number | null]),
+      writeData: pts.map(p => [tsOf(p.time), valOf(p.netTxKb)] as [number, number | null]),
+      latest: pts.length ? `收 ${fmtRateSafe(pts[pts.length - 1].netRxKb)} · 发 ${fmtRateSafe(pts[pts.length - 1].netTxKb)}` : "—",
+    });
   }
   return list;
 });
 
-/** 同时选了百分比类与速率类指标时，同图只作趋势对比（量纲不同） */
-const mixedUnits = computed(() => (hasMetric("cpu") || hasMetric("mem"))
-  && (hasMetric("disk") || hasMetric("net")));
+/** 每指标独立纵轴 + 真实时间轴；完整 option 保证横轴不是 0,1,2… 类目 */
+function laneOption(lane: HistoryLane): Record<string, unknown> {
+  const series: Array<Record<string, unknown>> = [];
+  if (lane.readData) {
+    series.push({
+      name: lane.read, type: "line", data: lane.readData, showSymbol: false,
+      connectNulls: false, smooth: false,
+      lineStyle: { color: lane.readColor, width: 1.5 },
+      itemStyle: { color: lane.readColor },
+      areaStyle: { color: lane.readColor, opacity: 0.12 },
+    });
+  }
+  if (lane.writeData) {
+    series.push({
+      name: lane.write ?? "写", type: "line", data: lane.writeData, showSymbol: false,
+      connectNulls: false, smooth: false,
+      lineStyle: { color: lane.writeColor, width: 1.5, type: "dashed" },
+      itemStyle: { color: lane.writeColor },
+    });
+  }
+  const isPercent = lane.key === "cpu" || lane.key === "mem";
+  return {
+    animation: false,
+    legend: { show: series.length > 1, top: 0, right: 0, itemWidth: 14, itemHeight: 8, textStyle: { fontSize: 11 } },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "line" },
+      formatter: (params: Array<{ seriesName?: string; value?: [number, number | null] }>) => {
+        const rows = (params ?? []).map(p => {
+          const v = p.value?.[1];
+          const text = v == null ? "—" : isPercent ? `${v}%` : fmtRateSafe(v);
+          return `${p.seriesName ?? ""}：${text}`;
+        });
+        return rows.join("<br/>");
+      },
+    },
+    grid: { left: 44, right: 44, top: series.length > 1 ? 24 : 10, bottom: 8, containLabel: true },
+    xAxis: {
+      type: "time",
+      splitLine: { show: false },
+      axisTick: { show: false },
+      axisLabel: {
+        hideOverlap: true,
+        formatter: (v: number) => {
+          const d = new Date(v);
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mm = String(d.getMinutes()).padStart(2, "0");
+          return range.value === "7d" || range.value === "30d"
+            ? `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`
+            : `${hh}:${mm}`;
+        },
+      },
+    },
+    yAxis: {
+      type: "value",
+      min: isPercent ? 0 : undefined,
+      max: isPercent ? 100 : undefined,
+      splitLine: { lineStyle: { type: [4, 4], opacity: 0.3 } },
+      axisLabel: { formatter: (v: number) => (isPercent ? `${v}%` : fmtRateSafe(v)) },
+    },
+    series,
+  };
+}
 
-const hasData = computed(() => points.value.length > 0 && series.value.some(s => s.data.some(v => Number.isFinite(v))));
+const hasData = computed(() => points.value.length > 0 && lanes.value.some(l => (l.readData ?? []).some(([, v]) => v != null) || (l.writeData ?? []).some(([, v]) => v != null)));
 const isEmpty = computed(() => bootstrapped.value && !loading.value && points.value.length === 0);
 /** 未传 hostId 时不发请求，明确提示而不是显示「该区间没有记录」 */
 const noHost = computed(() => !props.hostId);
@@ -470,15 +560,17 @@ const rangeText = computed(() => {
               <span class="hist-range">{{ rangeText }}</span>
               <span class="hist-count">{{ points.length }} 个点</span>
             </div>
-            <ReChart
-              type="area"
-              :categories="categories"
-              :series="series"
-              :theme="chartTheme"
-              height="420px"
-              :engine-selector="false"
-            />
-            <p v-if="mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
+            <div class="hist-lanes">
+              <section v-for="lane in lanes" :key="`big-${lane.key}`" class="hist-lane">
+                <header class="hist-lane__head">
+                  <strong>{{ lane.label }}</strong>
+                  <span class="hist-lane__read">{{ lane.read }}</span>
+                  <span v-if="lane.write" class="hist-lane__read">{{ lane.write }}</span>
+                  <span class="hist-lane__latest pf-mono">{{ lane.latest }}</span>
+                </header>
+                <ReChart type="area" :option="laneOption(lane)" :theme="chartTheme" height="180px" :engine-selector="false" />
+              </section>
+            </div>
           </div>
         </ProfilePopout>
       </div>
@@ -531,14 +623,17 @@ const rangeText = computed(() => {
           @pointerleave="onPointerUp"
           @contextmenu="onChartContextMenu"
         >
-          <ReChart
-            type="area"
-            :categories="categories"
-            :series="series"
-            :theme="chartTheme"
-            height="320px"
-            :engine-selector="false"
-          />
+          <div class="hist-lanes">
+            <section v-for="lane in lanes" :key="lane.key" class="hist-lane">
+              <header class="hist-lane__head">
+                <strong>{{ lane.label }}</strong>
+                <span class="hist-lane__read">{{ lane.read }}</span>
+                <span v-if="lane.write" class="hist-lane__read">{{ lane.write }}</span>
+                <span class="hist-lane__latest pf-mono">{{ lane.latest }}</span>
+              </header>
+              <ReChart type="area" :option="laneOption(lane)" :theme="chartTheme" height="152px" :engine-selector="false" />
+            </section>
+          </div>
           <!-- 框选高亮：不拦截指针（pointer-events: none），否则拖拽与 tooltip 都会失效 -->
           <div class="hist-selection" :style="selStyle" aria-hidden="true"></div>
           <!-- 左键暂停标记：固定在选中的采样点上， Esc / 回到最新清除 -->
@@ -555,7 +650,6 @@ const rangeText = computed(() => {
           </div>
         </div>
 
-        <p v-if="!isEmpty && mixedUnits" class="hist-note">已选指标量纲不同（% 与 KB/s），同图仅作趋势对比。</p>
         <p v-if="!isEmpty" class="hist-note hist-note--tip">
           在曲线上按住并拖动可框选区间，松开后放大到该区间；<b>单击曲线可暂停在该时刻</b>，暂停时点「回到最新」、按 Esc 恢复，或用 ←/→ 步进（Shift 步进 10 点）。
         </p>
@@ -681,11 +775,33 @@ const rangeText = computed(() => {
 .hist-chart {
   position: relative;
   flex: 1 1 auto;
-  /* Argus history MIN_LANE=76 为单轨道最小高；本页单图多序列取 228（≈3 轨道节奏），仍可拖拽框选 */
+  /* Argus history MIN_LANE=76 为单轨道最小高（含标题）；多轨道按选中指标逐行堆叠 */
   min-height: 228px;
   cursor: crosshair;
   touch-action: none;
 }
+.hist-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hist-lane {
+  min-height: 180px;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--border-subtle);
+}
+.hist-lane:first-child { border-top: 0; }
+.hist-lane__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-small);
+}
+.hist-lane__head strong { color: var(--text-primary); }
+.hist-lane__read { color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.hist-lane__latest { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
 
 .hist-selection {
   position: absolute;
