@@ -930,8 +930,11 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
           <option>TCP server</option>
           <option>UDP</option>
         </select>
-        <select class="port-select" aria-label="Port" title="Port" disabled>
-          <option>COM3 — USB-SERIAL CH340</option>
+        <select class="port-select" aria-label="Port" title="Port">
+          <option value="COM3">COM3 — USB-SERIAL CH340</option>
+          <option value="COM1">COM1</option>
+          <option value="COM4">COM4</option>
+          <option value="COM5">COM5</option>
         </select>
         <button type="button" class="icon-button" aria-label="Refresh" title="Refresh">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>
@@ -1530,6 +1533,21 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       set.add(handler);
       return () => set.delete(handler);
     }
+    onConnector(listener) {
+      const map = { connected: 'open', connectFailed: 'error', disconnected: 'close', reconnecting: 'reconnecting' };
+      const offs = Object.entries(map)
+        .filter(([name]) => typeof listener?.[name] === 'function')
+        .map(([name, type]) => this.on(type, listener[name]));
+      return () => { for (const off of offs) off(); };
+    }
+    onData(listener) {
+      const offs = [];
+      const bind = (name, type) => { if (typeof listener?.[name] === 'function') offs.push(this.on(type, listener[name])); };
+      bind('onData', 'data'); bind('onState', 'state'); bind('onSignals', 'signals');
+      bind('onError', 'error'); bind('onLog', 'log'); bind('onApproval', 'approval');
+      bind('onApproved', 'approved'); bind('onControl', 'control'); bind('onPorts', 'ports');
+      return () => { for (const off of offs) off(); };
+    }
     emit(type, payload) {
       const set = this.handlers.get(type);
       if (!set) return;
@@ -1587,6 +1605,7 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
         case 'log': this.emit('log', message); break;
         case 'approval': this.emit('approval', message); break;
         case 'approved': this.emit('approved', message); break;
+        case 'ports': this.emit('ports', message); break;
         default: this.emit('control', message);
       }
     }
@@ -1595,6 +1614,10 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     setSignals(levels) { this.sendJson({ c: 'signals', ...levels }); }
     sendBreak(ms = 250) { this.sendJson({ c: 'break', ms }); }
     reopen() { this.sendJson({ c: 'reopen' }); }
+    switchPort(device) {
+      if (!device || !String(device).trim()) throw new Error('switchPort: device is required');
+      this.sendJson({ c: 'switchPort', device: String(device).trim() });
+    }
     release() { this.sendJson({ c: 'release' }); }
     approve(id, decision) { this.sendJson({ c: 'approve', id, decision }); }
     send(data) {
@@ -2112,6 +2135,20 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
       client.on('signals', applySignals);
       client.on('error', error => liveLine('info', error.message || 'serial error'));
       client.on('approval', showApproval);
+      client.on('ports', message => {
+        const current = message?.current;
+        const sel = document.querySelector('.port-select');
+        if (sel && current) {
+          if (![...sel.options].some(o => o.value === current)) {
+            const opt = document.createElement('option');
+            opt.value = current;
+            opt.textContent = current;
+            sel.appendChild(opt);
+          }
+          sel.value = current;
+        }
+        liveLine('info', `当前串口 ${current || ''}`);
+      });
       client.on('close', () => { if (!liveManualClose) scheduleReconnect(); });
       await client.connect();
       // 不在此强标 Open：WS 建链 ≠ 串口已开，状态以服务端真实 state 帧为准
@@ -2125,11 +2162,25 @@ body.commands .command-head .chip[aria-label="Open the command list in its own w
     // 连接条回填：用查询参数里的真实设备与串口参数替换演示字样（节点侧参数为准）
     const portSel = document.querySelector('.port-select');
     if (portSel && liveDevice && liveDevice !== 'COM') {
-      portSel.innerHTML = '';
-      const opt = document.createElement('option');
-      opt.textContent = liveDevice;
-      portSel.appendChild(opt);
+      const exists = [...portSel.options].some(o => o.value === liveDevice);
+      if (!exists) {
+        const opt = document.createElement('option');
+        opt.value = liveDevice;
+        opt.textContent = liveDevice;
+        portSel.appendChild(opt);
+      }
+      portSel.value = liveDevice;
     }
+    portSel?.addEventListener('change', () => {
+      const target = portSel.value;
+      if (!target) return;
+      try {
+        liveClient?.switchPort(target);
+        liveLine('info', `切换串口 -> ${target}`);
+      } catch (error) {
+        liveLine('info', `切换串口失败: ${error?.message || error}`);
+      }
+    });
     const baudEl = document.querySelector('.baud');
     const baudParam = liveParams.get('baud');
     if (baudEl && baudParam) baudEl.value = baudParam;

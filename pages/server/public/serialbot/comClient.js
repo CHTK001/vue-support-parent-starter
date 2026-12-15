@@ -134,6 +134,9 @@ export class ComClient {
       case 'approved':
         this.emit('approved', message);
         break;
+      case 'ports':
+        this.emit('ports', message);
+        break;
       default:
         this.emit('control', message);
     }
@@ -179,6 +182,38 @@ export class ComClient {
     this.send(bytes);
   }
 
+  // 连接回调组（与 Java ConnectorListener/DataListener 对齐）：
+  // connect/disconnect/reconnect/connectError + data/state/signals/error/log/approval/approved/control/ports。
+  onConnector(listener) {
+    const map = {
+      connected: 'open',
+      connectFailed: 'error',
+      disconnected: 'close',
+      reconnecting: 'reconnecting',
+    };
+    const offs = Object.entries(map)
+      .filter(([name]) => typeof listener?.[name] === 'function')
+      .map(([name, type]) => this.on(type, listener[name]));
+    return () => { for (const off of offs) off(); };
+  }
+
+  onData(listener) {
+    const offs = [];
+    const bind = (name, type) => {
+      if (typeof listener?.[name] === 'function') offs.push(this.on(type, listener[name]));
+    };
+    bind('onData', 'data');
+    bind('onState', 'state');
+    bind('onSignals', 'signals');
+    bind('onError', 'error');
+    bind('onLog', 'log');
+    bind('onApproval', 'approval');
+    bind('onApproved', 'approved');
+    bind('onControl', 'control');
+    bind('onPorts', 'ports');
+    return () => { for (const off of offs) off(); };
+  }
+
   /** @param {number} cols @param {number} rows */
   resize(cols, rows) {
     this.sendJson({ c: 'resize', cols, rows });
@@ -196,6 +231,12 @@ export class ComClient {
 
   reopen() {
     this.sendJson({ c: 'reopen' });
+  }
+
+  /** @param {string} device 新设备名（如 COM5） */
+  switchPort(device) {
+    if (!device || !String(device).trim()) throw new Error('switchPort: device is required');
+    this.sendJson({ c: 'switchPort', device: String(device).trim() });
   }
 
   release() {
