@@ -131,7 +131,7 @@
     <div class="collapsed-icon" v-if="collapsed">
       <span v-if="playState === 'playing'" class="playing-indicator">▶</span>
       <span v-else>
-        <span v-html="TRACK_PLAYER_ICON" style="color: #000 !important" />
+        <span v-html="TRACK_PLAYER_ICON" style="color: var(--text-primary) !important" />
       </span>
     </div>
 
@@ -1547,7 +1547,7 @@ const onSpeedChange = () => {
 
 .settings-option input[type="radio"]:checked + span {
   font-weight: bold;
-  color: #1890ff;
+  color: var(--brand-500, var(--el-color-primary));
 }
 
 /* 其他样式保持不变 */
@@ -1556,8 +1556,8 @@ const onSpeedChange = () => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 15px;
-  background: linear-gradient(135deg, #1890ff, #096dd9);
-  color: #fff;
+  background: linear-gradient(135deg, var(--brand-500, var(--el-color-primary)), var(--brand-600, var(--el-color-primary-dark-2)));
+  color: var(--text-inverse);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -1574,7 +1574,7 @@ const onSpeedChange = () => {
 .track-player-title {
   font-size: 15px;
   font-weight: 600;
-  color: #fff;
+  color: var(--text-inverse);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
@@ -1618,7 +1618,7 @@ const onSpeedChange = () => {
 
 .setting-icon {
   font-size: 16px;
-  color: #fff;
+  color: var(--text-inverse);
   line-height: 1;
   display: flex;
   align-items: center;
@@ -1647,7 +1647,7 @@ const onSpeedChange = () => {
 
 .collapse-icon {
   font-size: 16px;
-  color: #fff;
+  color: var(--text-inverse);
   line-height: 1;
   display: flex;
   align-items: center;
@@ -1656,7 +1656,7 @@ const onSpeedChange = () => {
 
 .track-player-content {
   padding: 18px;
-  background-color: #fff;
+  background-color: var(--bg-container, var(--el-bg-color));
 }
 
 .track-list {
@@ -1677,7 +1677,7 @@ const onSpeedChange = () => {
   display: inline-block;
   width: 4px;
   height: 16px;
-  background: linear-gradient(to bottom, #1890ff, #096dd9);
+  background: linear-gradient(to bottom, var(--brand-500, var(--el-color-primary)), var(--brand-600, var(--el-color-primary-dark-2)));
   margin-right: 8px;
   border-radius: 2px;
 }
@@ -1710,14 +1710,14 @@ const onSpeedChange = () => {
 
 .track-item.active {
   background-color: #e6f7ff;
-  border-left: 3px solid #1890ff;
+  border-left: 3px solid var(--brand-500, var(--el-color-primary));
 }
 .track-camera.active {
   background-color: #e6f7ff;
-  border-left: 3px solid #1890ff;
+  border-left: 3px solid var(--brand-500, var(--el-color-primary));
 }
 .track-camera path {
-  color: #000 !important;
+  color: var(--text-primary) !important;
 }
 
 .track-item.disabled {
@@ -1833,7 +1833,7 @@ const onSpeedChange = () => {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  border: 2px solid #1890ff;
+  border: 2px solid var(--brand-500, var(--el-color-primary));
   border-radius: 3px;
   outline: none;
   cursor: pointer;
@@ -1842,7 +1842,7 @@ const onSpeedChange = () => {
 }
 
 .track-option input[type="checkbox"]:checked {
-  background-color: #1890ff;
+  background-color: var(--brand-500, var(--el-color-primary));
 }
 
 .track-option input[type="checkbox"]:checked:after {
@@ -1880,8 +1880,8 @@ const onSpeedChange = () => {
 }
 
 .track-button:hover:not(:disabled) {
-  color: #1890ff;
-  border-color: #1890ff;
+  color: var(--brand-500, var(--el-color-primary));
+  border-color: var(--brand-500, var(--el-color-primary));
   transform: scale(1.05);
   box-shadow: 0 4px 10px rgba(24, 144, 255, 0.15);
 }
@@ -1923,7 +1923,7 @@ const onSpeedChange = () => {
   left: 0;
   top: 0;
   height: 100%;
-  background: linear-gradient(to right, #1890ff, #36cfc9);
+  background: linear-gradient(to right, var(--brand-500, var(--el-color-primary)), #36cfc9);
   border-radius: 3px;
   transition: width 0.1s linear;
 }
@@ -1934,8 +1934,8 @@ const onSpeedChange = () => {
   transform: translate(-50%, -50%);
   width: 12px;
   height: 12px;
-  background-color: #fff;
-  border: 2px solid #1890ff;
+  background-color: var(--bg-container, var(--el-bg-color));
+  border: 2px solid var(--brand-500, var(--el-color-primary));
   border-radius: 50%;
   cursor: pointer;
   transition:
@@ -1965,7 +1965,7 @@ const onSpeedChange = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
+  color: var(--text-inverse);
   font-size: 20px;
   font-weight: bold;
 }
@@ -2024,13 +2024,13 @@ const onSpeedChange = () => {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #1890ff;
+  background: var(--brand-500, var(--el-color-primary));
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .speed-slider::-webkit-slider-thumb:hover {
-  background: #40a9ff;
+  background: var(--brand-400, var(--el-color-primary-light-3));
   transform: scale(1.2);
 }
 
@@ -2051,7 +2051,7 @@ const onSpeedChange = () => {
 /* 当前速度显示样式 */
 .track-current-speed {
   font-size: 12px;
-  color: #1890ff;
+  color: var(--brand-500, var(--el-color-primary));
   font-weight: 600;
   text-align: center;
   margin-top: 5px;
@@ -2078,7 +2078,7 @@ const onSpeedChange = () => {
 
 .track-settings-content {
   width: 280px;
-  background-color: #fff;
+  background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 10px;
   box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
   overflow: hidden;
@@ -2086,8 +2086,8 @@ const onSpeedChange = () => {
 
 .track-settings-header {
   padding: 12px 15px;
-  background: linear-gradient(135deg, #1890ff, #096dd9);
-  color: #fff;
+  background: linear-gradient(135deg, var(--brand-500, var(--el-color-primary)), var(--brand-600, var(--el-color-primary-dark-2)));
+  color: var(--text-inverse);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2119,8 +2119,8 @@ const onSpeedChange = () => {
 }
 
 .settings-apply-btn {
-  background-color: #1890ff;
-  color: #fff;
+  background-color: var(--brand-500, var(--el-color-primary));
+  color: var(--text-inverse);
   border: none;
   padding: 6px 16px;
   border-radius: 4px;
@@ -2130,7 +2130,7 @@ const onSpeedChange = () => {
 }
 
 .settings-apply-btn:hover {
-  background-color: #40a9ff;
+  background-color: var(--brand-400, var(--el-color-primary-light-3));
 }
 
 .settings-group {
@@ -2158,7 +2158,7 @@ const onSpeedChange = () => {
   transform: translateY(-50%);
   width: 4px;
   height: 16px;
-  background: linear-gradient(to bottom, #1890ff, #096dd9);
+  background: linear-gradient(to bottom, var(--brand-500, var(--el-color-primary)), var(--brand-600, var(--el-color-primary-dark-2)));
   border-radius: 2px;
 }
 
@@ -2183,7 +2183,7 @@ const onSpeedChange = () => {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  border: 2px solid #1890ff;
+  border: 2px solid var(--brand-500, var(--el-color-primary));
   border-radius: 3px;
   outline: none;
   cursor: pointer;
@@ -2192,7 +2192,7 @@ const onSpeedChange = () => {
 }
 
 .settings-option input[type="checkbox"]:checked {
-  background-color: #1890ff;
+  background-color: var(--brand-500, var(--el-color-primary));
 }
 
 .settings-option input[type="checkbox"]:checked:after {
