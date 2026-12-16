@@ -1186,17 +1186,19 @@ export class MarkerObject {
           if (tooltip) {
             try {
               marker.closeTooltip();
-              tooltipCount++;
             } catch (err) {
-              // 如果关闭失败，尝试解绑tooltip
               logger.warn(`关闭标签失败:`, err);
-              try {
-                marker.unbindTooltip();
-                tooltipCount++;
-              } catch (unbindErr) {
-                logger.warn(`解绑标签失败:`, unbindErr);
-              }
             }
+            // permanent tooltip 在 Leaflet 中 closeTooltip 无效（恒显示），
+            // 必须解绑才会从 DOM 移除；showAllLabels 在缺 tooltip 时会重新绑定。
+            try {
+              if (marker.getTooltip()) {
+                marker.unbindTooltip();
+              }
+            } catch (unbindErr) {
+              logger.warn(`解绑标签失败:`, unbindErr);
+            }
+            tooltipCount++;
           }
         }
       } catch (error) {

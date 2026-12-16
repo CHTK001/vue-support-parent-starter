@@ -709,30 +709,15 @@ const handleToolStateByType = (
       }
     },
 
-    // 标记点显示/隐藏工具
+    // 标记点显示/隐藏工具：ToolbarObject 的 handleToolClick 已执行 hide/showAllMarkers，
+    // 这里不得再按 active 反向执行一次（否则两次调用互相抵消，首次点击恒无效果）。
     "marker-toggle": () => {
-      if (markerObject) {
-        if (active) {
-          markerObject.hideAllMarkers();
-          logger.debug("[Marker] 隐藏所有标记点");
-        } else {
-          markerObject.showAllMarkers();
-          logger.debug("[Marker] 显示所有标记点");
-        }
-      }
+      logger.debug("[Marker] 标记显隐已由 ToolbarObject 处理，此处仅记录状态");
     },
 
-    // 标签显示/隐藏工具
+    // 标签显示/隐藏工具：同上，showAllLabels/hideAllLabels 由 ToolbarObject 单点执行。
     "label-toggle": () => {
-      if (markerObject) {
-        if (active) {
-          markerObject.hideAllLabels();
-          logger.debug("[Marker] 隐藏所有标记点标签");
-        } else {
-          markerObject.showAllLabels();
-          logger.debug("[Marker] 显示所有标记点标签");
-        }
-      }
+      logger.debug("[Marker] 标签显隐已由 ToolbarObject 处理，此处仅记录状态");
     },
 
     // 聚合工具状态变化

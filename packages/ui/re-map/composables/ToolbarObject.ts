@@ -1009,7 +1009,11 @@ export class ToolbarObject {
           }
 
           // 检查是否有可以显示标签的标记点
-          const hasLabels = visibleMarkers.some((m) => m.title);
+          // 注意：getAllMarkers() 返回的是 L.Marker 实例，标记标题在 marker.options.title
+          // （旧实现读 m.title 恒为 undefined，导致标签开关每次都被早退成空操作）。
+          const hasLabels = visibleMarkers.some(
+            (m: any) => Boolean(m?.options?.title || m?.title),
+          );
           if (!hasLabels) {
             logger.debug("可见的标记点没有标签");
             return;
@@ -1132,7 +1136,6 @@ export class ToolbarObject {
         logger.debug("删除工具停用，确保删除功能被完全停用");
         // 强制清理点击监听器和其他删除模式相关状态
         this.deactivateDeleteMode();
-
         // 更新UI状态
         const clearShapesTool = this.tools.find((t) => t.id === "clear-shapes");
         if (clearShapesTool) {
@@ -1158,6 +1161,19 @@ export class ToolbarObject {
         break;
       case "track-player":
         this.handleTrackPlayerDeactivate();
+        break;
+      case "label-toggle":
+        // 标签工具停用：隐藏全部标签（启用侧由 handleToolClick 的 showAllLabels 负责）
+        if (this.markerObj) {
+          const count = this.markerObj.hideAllLabels();
+          logger.debug(`标签工具停用，已隐藏 ${count} 个标签`);
+        }
+        break;
+      case "marker-toggle":
+        // 标记显隐工具停用：恢复全部标记可见
+        if (this.markerObj) {
+          this.markerObj.showAllMarkers();
+        }
         break;
       case "flight-line":
         this.handleFlightLineDeactivate();
@@ -2027,11 +2043,15 @@ export class ToolbarObject {
       }
     }
 
-    // 确保删除模式没有被其他对象激活
+    // 确保删除模式没有被其他对象激活（Leaflet 实现需要 ShapeObject 处于删除模式，
+    // 图形删除走 ShapeObject 的 layer click → handleShapeClick → deleteShape）
+    const olStyleMap = typeof (mapInstance as any).forEachFeatureAtPixel === "function";
     if (this.shapeObj && (this.shapeObj as any).isDeleteMode()) {
-      // 如果ShapeObject已经在删除模式，先禁用它
       logger.debug("发现ShapeObject正处于删除模式，先禁用它");
       (this.shapeObj as any).disableDeleteMode();
+    }
+    if (!olStyleMap && this.shapeObj) {
+      (this.shapeObj as any).enableDeleteMode();
     }
 
     // 修改鼠标指针样式，指示当前处于删除模式
@@ -2065,6 +2085,21 @@ export class ToolbarObject {
       }
 
       let hasDeleted = false; // 标记是否已删除了某个要素
+
+      // Leaflet 实现：本组件的地图是 L.Map，没有 forEachFeatureAtPixel/getCoordinateFromPixel，
+      // 图形删除由 ShapeObject 的 layer click 处理；这里只补标记点命中后返回，
+      // 避免走下面的 OpenLayers 专用分支（evt.pixel 为 undefined 会抛 TypeError 使删除恒失效）。
+      if (typeof (mapInstance as any).forEachFeatureAtPixel !== "function") {
+        const cp = evt && evt.containerPoint ? evt.containerPoint : null;
+        if (cp && this.markerObj) {
+          const hit = this.markerObj.checkMarkerClick([cp.x, cp.y]);
+          if (hit && hit.id && this.markerObj.removeMarker(hit.id)) {
+            logger.info(`成功删除标记点: ${hit.id}`);
+            hasDeleted = true;
+          }
+        }
+        return;
+      }
 
       logger.debug(`删除模式：处理点击事件，坐标: ${evt.pixel.join(",")}`);
 
