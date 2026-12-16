@@ -1612,7 +1612,7 @@ const onSpeedChange = () => {
 }
 
 .track-player-setting-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--text-inverse) 32%, transparent);
   transform: scale(1.05);
 }
 
@@ -1641,7 +1641,7 @@ const onSpeedChange = () => {
 }
 
 .track-player-collapse-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, var(--text-inverse) 32%, transparent);
   transform: scale(1.05);
 }
 
@@ -1685,9 +1685,9 @@ const onSpeedChange = () => {
 .track-list-content {
   max-height: 200px;
   overflow-y: auto;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--border-default);
   border-radius: 8px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 .track-item {
@@ -1709,11 +1709,11 @@ const onSpeedChange = () => {
 }
 
 .track-item.active {
-  background-color: #e6f7ff;
+  background-color: var(--brand-50);
   border-left: 3px solid var(--brand-500, var(--el-color-primary));
 }
 .track-camera.active {
-  background-color: #e6f7ff;
+  background-color: var(--brand-50);
   border-left: 3px solid var(--brand-500, var(--el-color-primary));
 }
 .track-camera path {
@@ -1806,7 +1806,7 @@ const onSpeedChange = () => {
   background-color: #f9f9f9;
   border-radius: 10px;
   padding: 15px;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.05);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
 .track-options {
@@ -1894,13 +1894,13 @@ const onSpeedChange = () => {
 }
 
 .track-play {
-  background-color: #f0f8ff;
+  background-color: var(--brand-50);
   width: 54px;
   height: 54px;
 }
 
 .track-play:hover:not(:disabled) {
-  background-color: #e6f7ff;
+  background-color: var(--brand-50);
 }
 
 .track-progress {
