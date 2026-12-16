@@ -91,6 +91,7 @@
 - ~~ReInput 历史条窄形态改按「输入框自身宽度」判定 + ReSelect square 多选补记历史 + 远程历史显示真实名称~~（2026-12-15，证据：复验 16/16（`temp/history-accept/probe-narrow.mjs`）——视口固定 1280 只改宿主宽度 720→200→720，el/modern 两布局 `is-narrow` 正确切换且可逆、窄态贴边 6px；square 多选点选两项后 `field-history:square-accept` 落 `["sq-c","sq-a"]`、取消选中不删历史；远程 loader 第二次起不再返回 r-2 时，「最近」区仍显示「远程乙」而非裸 id；定向 vue-tsc 本轮文件零命中，截图与结果 JSON 入报告同名目录）
 - ~~搜索多文档与历史落盘（遍历全部打开页签分组、点选切页签定位、按文件替换与全部替换、历史落盘重载恢复）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：查 `Debezium` 得 4 文件 10 结果、回车 `polled` 后 `lab.re-layout.search-history.v1` 含 `polled` 且重载聚焦下拉可见；正式截图 `search-multi-doc.png` 同报告目录）
 - ~~搜索组图标与历史下拉修正（组图标统一走描边、历史下拉定位改 `calc(100% + 2px)` 不再盖住输入框、Markdown 记号改为 Winc `#`）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器实测 4 组图标 `strokeIcon=true`、历史 top=259 与输入 bottom=259 相接不重叠；截图 `search-final.png` 同报告目录）
+- ~~页签条布局与图标修正（外层 `has-slot` 去双重内缩、`ReLayoutTabs` 改 `flex:1`、空 `.re-layout__tab-actions` 不再白占 16px；页签图标改 Fluent 文件图标 `ReFileIcon` 15px）~~（2026-12-16，证据：`VITE_EXIT=0`；浏览器实测页签条宽 568 与外壳一致（fills=true）、首签内缩 8px、5 个图标均为 `IMG` 15px（非笔画字符）；截图 `tabs-fixed.png` 同报告目录）
 
 ## 5. 任务：进行中
 

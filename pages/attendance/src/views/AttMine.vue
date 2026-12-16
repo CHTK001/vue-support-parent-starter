@@ -50,6 +50,46 @@ const windows = computed<AttWindowItem[]>(() => {
   }));
 });
 
+/**
+ * 当前可打窗口：后端已按当前时间算出 OPEN。
+ *
+ * <p>按钮序号必须用它，不能取 {@code nextSlot}——nextSlot 是「首个未打」序号，
+ * 而 {@code POST /attendance/checkin} 由后端 {@code matchSlot} 按当前时间命中窗口记账。
+ * 「窗口1已错过、窗口2开放」时取 nextSlot 会显示「第 1 次」，点击却记第 2 次；
+ * 只剩已错过窗口时还会发出必然返回「当前不在任何打卡时间窗内」的请求。</p>
+ */
+const openWindow = computed<AttWindowItem | null>(
+  () => windows.value.find((w) => w.status === "OPEN") ?? null,
+);
+
+/** 下一个未开始窗口（仅用于「待开放」提示，不参与打卡判定） */
+const nextUpcoming = computed<AttWindowItem | null>(
+  () => windows.value.find((w) => w.status === "UPCOMING") ?? null,
+);
+
+/** 旧后端无 windows 字段：此时无法得知 OPEN（不猜时间窗），退回 nextSlot 判定 */
+const legacyNoWindows = computed(() => !today.value?.windows?.length);
+
+/** 可打卡 = 上班日 且（存在 OPEN 窗口，或旧后端下仍有未打序号） */
+const canCheckin = computed(() => {
+  const t = today.value;
+  if (!t?.workdayRequired) return false;
+  if (openWindow.value) return true;
+  return legacyNoWindows.value && t.nextSlot != null;
+});
+
+const checkinLabel = computed(() => {
+  const t = today.value;
+  if (!t) return "打卡";
+  if (!t.workdayRequired) return "今日无需打卡";
+  const open = openWindow.value;
+  if (open) return `打卡（第 ${open.slotNo} 次）`;
+  if (legacyNoWindows.value && t.nextSlot != null) return `打卡（第 ${t.nextSlot} 次）`;
+  const upcoming = nextUpcoming.value;
+  if (upcoming) return `待开放（第 ${upcoming.slotNo} 次）`;
+  return t.nextSlot == null ? "今日已打完" : "当前不在打卡时间窗";
+});
+
 const statusReasonText = computed(() => {
   const r = today.value?.statusReason;
   switch (r) {
@@ -79,7 +119,15 @@ function windowTagText(w: AttWindowItem): string {
 }
 
 async function loadToday() {
-  if (!userId.value) return;
+  if (!userId.value) {
+    // 识别不到登录用户（典型：刷新后用户信息未回填 / 登录态失效）时不能静默停下：
+    // 原实现直接 return，bootstrapped 永远为 false，页面停在骨架屏且不发任何请求，
+    // 用户只看到一片空白、也没有可重试入口。
+    today.value = null;
+    loadError.value = "未获取到当前登录用户，请重新登录后再试。";
+    bootstrapped.value = true;
+    return;
+  }
   loading.value = true;
   try {
     const res = await getToday(userId.value);
@@ -95,8 +143,12 @@ async function loadToday() {
 
 async function handleCheckin() {
   if (!userId.value || checking.value) return;
-  const slot = today.value?.nextSlot;
-  if (!slot) return;
+  // 只允许在 OPEN 窗口内打卡：后端按当前时间命中窗口记账，
+  // nextSlot 只是首个未打序号，用它判定会发出必然被拒的请求。
+  if (!canCheckin.value) {
+    message.warning("当前不在任何打卡时间窗内");
+    return;
+  }
   checking.value = true;
   locError.value = "";
   locAccuracy.value = null;
@@ -174,8 +226,9 @@ onUnmounted(() => {
           <ReTag type="info" effect="plain" data-cap-note="未实测徽标">定位与打卡待真机复验</ReTag>
           <ReTag v-if="today.holidaySkip" type="info" effect="plain">节假日跳过</ReTag>
           <ReTag v-else-if="!today.workdayRequired" type="info" effect="plain">休息日</ReTag>
-          <ReTag v-else-if="today.nextSlot == null" type="success" effect="plain">已打完</ReTag>
-          <ReTag v-else type="warning" effect="plain">待打第 {{ today.nextSlot }} 次<template v-if="today.nextWindowStart"> · {{ today.nextWindowStart }} 开始</template></ReTag>
+          <ReTag v-else-if="openWindow" type="warning" effect="plain">当前可打第 {{ openWindow.slotNo }} 次<template v-if="openWindow.startTime && openWindow.endTime"> · {{ openWindow.startTime }}-{{ openWindow.endTime }}</template></ReTag>
+          <ReTag v-else-if="nextUpcoming" type="info" effect="plain">待开放第 {{ nextUpcoming.slotNo }} 次<template v-if="nextUpcoming.startTime"> · {{ nextUpcoming.startTime }} 开始</template></ReTag>
+          <ReTag v-else type="success" effect="plain">已打完</ReTag>
           <ReTag v-if="today.locationRequired" type="warning" effect="plain">需定位</ReTag>
           <ReTag v-if="today.holidayProviderAvailable === false" type="info" effect="plain">节假日数据源未接入</ReTag>
         </div>
@@ -210,10 +263,10 @@ onUnmounted(() => {
             size="large"
             icon="Calendar"
             :loading="checking"
-            :disabled="!today.workdayRequired || today.nextSlot == null || checking"
+            :disabled="!canCheckin || checking"
             @click="handleCheckin"
           >
-            {{ today.nextSlot == null ? "今日已打完" : checking ? "打卡中…" : `打卡（第 ${today.nextSlot} 次）` }}
+            {{ checking ? "打卡中…" : checkinLabel }}
           </ReButton>
         </div>
       </ReCard>

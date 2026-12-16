@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态；浏览器未实测 |
 | 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
+| 集章式签到卡片（盖章动效 / 满卡翻面） | 支持 | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 Web Animations 落到当日章位、进度条推进，集满 10 天翻面显示满卡；`prefers-reduced-motion` 命中直接落终态；数据不本地累加；定向 `vue-tsc` 零命中 |
 | 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
 | 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
 | 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；浏览器未实测 |
@@ -38,7 +39,7 @@
 
 ## 5. 任务：进行中
 
-- 正式宿主接线与浏览器生产级复验（2026-12-14 开始，2026-12-15 续）：194 增强版后端已发布并直连复验；CDP 9222 无监听且规则禁止私自启动，登录后真点签到、流水与管理保存、审计抽屉仍待 9222 可用时复验并截图归档。
+- 正式宿主接线与浏览器生产级复验（2026-12-16 结论）：194 增强版后端已发布并直连复验；签到页已在 vite dev 下真实渲染一次（路由、六个业务请求、统计卡截图），其余控件真点被 Obscura `blob:` wasm Worker 失败挡住（生产产物同样失败）。探针 `temp/signin-194-accept/browser-accept2.cjs` 就绪，待在可运行 Worker 的浏览器环境补测。
 
 ## 6. 任务：未完成
 

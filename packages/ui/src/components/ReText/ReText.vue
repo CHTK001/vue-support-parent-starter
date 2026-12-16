@@ -3,15 +3,18 @@
  * ReText —— 文本组件
  *
  * 继承 el-text 全部 props（type/size/truncated/lineClamp/tag），
- * 新增 ocr / obfuscate 两项防抓取能力，以及 focus 逐句聚焦阅读。
+ * 新增 ocr / obfuscate 两项防抓取能力、focus 逐句聚焦阅读，以及
+ * spoiler 剧透遮罩（点击揭示）。
  *
  * 用法：
  *   <ReText type="primary" :ocr="true">保密文本</ReText>
  *   <ReText :obfuscate="{ fontSize: 16 }">动态字体混淆</ReText>
  *   <ReText :text="article" :focus="{ dim: 0.3 }" />
+ *   <ReText :text="ending" spoiler v-model:spoiler-revealed="open" />
  *
- * 模式优先级：ocr > focus > obfuscate > 普通。三者共用同一份 rawText
- * （字符串），互不叠加；focus 与 truncated / lineClamp 天然互斥。
+ * 模式优先级：ocr > focus > spoiler > obfuscate > 普通。四者共用同一份
+ * rawText（字符串），互不叠加；focus / spoiler 与 truncated / lineClamp
+ * 天然互斥（读不全的聚焦或遮罩没有意义）。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useSlots, watch } from "vue";
 import { ElText } from "element-plus";
@@ -20,7 +23,7 @@ import { getConfig } from "@repo/config";
 import { renderSecureText } from "@repo/core";
 import { buildObfuscatedChars, deobfuscateDynamic, ensureObfuscationFont, OBF_FONT_FAMILY } from "@repo/core";
 import type { FontObfuscatorOptions, ObfuscatedChar } from "@repo/core";
-import type { ReTextFocusOptions, ReTextSecurityOptions } from "./types";
+import type { ReTextFocusOptions, ReTextSecurityOptions, ReTextSpoilerOptions } from "./types";
 
 /** 全局开关：ocr 未显式传入时回退 security.ocrObfuscation.enable */
 const globalOcrEnabled = () => getConfig()?.security?.ocrObfuscation?.enable === true;
@@ -43,6 +46,10 @@ const props = withDefaults(
       focus?: boolean | ReTextFocusOptions;
       /** 当前聚焦句子索引（v-model:focus-index） */
       focusIndex?: number;
+      /** 剧透遮罩：点击 / 回车揭示正文；对象形式可配置颗粒密度、提示与「再次隐藏」 */
+      spoiler?: boolean | ReTextSpoilerOptions;
+      /** 揭示状态（v-model:spoiler-revealed）；不传时组件自管 */
+      spoilerRevealed?: boolean;
     }
   >(),
   {
@@ -52,12 +59,16 @@ const props = withDefaults(
     security: () => ({}),
     focus: undefined,
     focusIndex: undefined,
+    spoiler: undefined,
+    spoilerRevealed: undefined,
   },
 );
 
 const emit = defineEmits<{
   (e: "update:focusIndex", index: number): void;
   (e: "focus-change", index: number): void;
+  (e: "update:spoilerRevealed", revealed: boolean): void;
+  (e: "spoiler-change", revealed: boolean): void;
 }>();
 
 /**
@@ -75,6 +86,8 @@ const elTextProps = computed<Record<string, unknown>>(() => {
   delete forwarded.security;
   delete forwarded.focus;
   delete forwarded.focusIndex;
+  delete forwarded.spoiler;
+  delete forwarded.spoilerRevealed;
   return forwarded;
 });
 
@@ -323,6 +336,8 @@ watch(textRef, () => {
     focusResizeObserver.observe(root);
   }
   void nextTick(measureBar);
+  observeSpoiler();
+  void nextTick(buildSpoiler);
 });
 watch([sentences, currentIndex], () => {
   void nextTick(measureBar);
@@ -334,23 +349,393 @@ watch(maxSentenceIndex, (max) => {
 
 onMounted(() => {
   void nextTick(measureBar);
+  void nextTick(buildSpoiler);
   if (typeof document !== "undefined" && document.fonts) {
-    void document.fonts.ready.then(() => measureBar()).catch(() => undefined);
+    void document.fonts.ready.then(() => {
+      measureBar();
+      buildSpoiler();
+    }).catch(() => undefined);
   }
 });
 
-// 三种渲染模式互斥：命中冲突时只告警不阻断，按 ocr > focus > obfuscate 降级
+// ── 剧透遮罩（spoiler）──
+/**
+ * 遮罩由「正文行盒 + 颗粒噪声」组成：颗粒按 `getClientRects()` 的行盒铺开，
+ * 点击后朝点击点外飞散并淡出，正文由 `color: transparent` 过渡回原色；
+ * 「再次隐藏」重新播种颗粒并从外圈收回。
+ *
+ * 颗粒场刻意不放进 Vue 响应式（每帧数千对象，代理读写会掉帧），
+ * 只用 ref 持有 canvas / body 元素与揭示状态，绘制全部走命令式 canvas。
+ */
+interface SpoilerParticle {
+  /** 当前位置 */
+  x: number;
+  y: number;
+  /** 归属坐标（行盒内的原始落点） */
+  hx: number;
+  hy: number;
+  vx: number;
+  vy: number;
+  /** 当前不透明度 */
+  a: number;
+  /** 粒子边长 */
+  r: number;
+  /** 呼吸相位 */
+  phase: number;
+  /** 正在飞散 */
+  out: boolean;
+  /** 正在收回 */
+  back: boolean;
+}
+
+/** 长文按面积算下来可能上万颗，取一个不影响观感的上限 */
+const SPOILER_PARTICLE_LIMIT = 3200;
+
+const spoilerBodyRef = ref<HTMLElement | null>(null);
+const spoilerCanvasRef = ref<HTMLCanvasElement | null>(null);
+const spoilerHideRef = ref<HTMLButtonElement | null>(null);
+
+/** 是否启用遮罩：true / 配置对象都算开启，undefined / false 关闭 */
+const spoilerActive = computed<boolean>(() => props.spoiler !== undefined && props.spoiler !== false);
+/** 遮罩配置对象（布尔形式等价于空对象） */
+const spoilerOptions = computed<ReTextSpoilerOptions>(() =>
+  typeof props.spoiler === "object" && props.spoiler !== null ? props.spoiler : {},
+);
+
+/** 内部揭示状态：spoilerRevealed 未受控时使用 */
+const innerRevealed = ref(false);
+/** 实际揭示状态：受控值优先 */
+const revealed = computed<boolean>(() => props.spoilerRevealed ?? innerRevealed.value);
+
+const spoilerHint = computed<string>(
+  () => spoilerOptions.value.revealHint || "敏感内容，点击揭示",
+);
+const spoilerHideLabel = computed<string>(() => spoilerOptions.value.hideLabel || "再次隐藏");
+/** 是否渲染「再次隐藏」按钮（默认渲染，宿主管控时可用 v-model 自己放按钮） */
+const showHideButton = computed<boolean>(() => spoilerOptions.value.hideButton !== false);
+
+// 命令式绘制状态（非响应式）
+let spoilerParticles: SpoilerParticle[] = [];
+let spoilerDpr = 1;
+let spoilerWidth = 0;
+let spoilerHeight = 0;
+let spoilerRaf = 0;
+let spoilerOnScreen = true;
+/** 最近一次揭示的点击点（键盘触发时为 null，飞散中心取遮罩中心） */
+let spoilerOrigin: { x: number; y: number } | null = null;
+let spoilerResizeObserver: ResizeObserver | undefined;
+let spoilerIntersectionObserver: IntersectionObserver | undefined;
+
+const prefersReducedMotion = (): boolean =>
+  typeof window !== "undefined" &&
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+
+/** 正文行盒（相对遮罩根节点），一行一个矩形 */
+function spoilerBoxes(): Array<{ x: number; y: number; w: number; h: number }> {
+  const root = rootElement();
+  const body = spoilerBodyRef.value;
+  if (!root || !body) return [];
+  const rootRect = root.getBoundingClientRect();
+  return Array.from(body.getClientRects())
+    .map((rect) => ({
+      x: rect.left - rootRect.left,
+      y: rect.top - rootRect.top,
+      w: rect.width,
+      h: rect.height,
+    }))
+    .filter((box) => box.w > 0 && box.h > 0);
+}
+
+/** 同步 canvas 像素尺寸（DPR 上限 2，避免 4K 屏上像素过多） */
+function sizeSpoilerCanvas(): boolean {
+  const canvas = spoilerCanvasRef.value;
+  const root = rootElement();
+  if (!canvas || !root) return false;
+  const width = Math.max(1, Math.round(root.clientWidth));
+  const height = Math.max(1, Math.round(root.clientHeight));
+  if (width <= 1 || height <= 1) return false;
+  spoilerWidth = width;
+  spoilerHeight = height;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const pixelWidth = Math.round(width * dpr);
+  const pixelHeight = Math.round(height * dpr);
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  spoilerDpr = dpr;
+  return true;
+}
+
+/** 颗粒颜色：显式配置优先，否则取 canvas 的 color（`--text-secondary`）解析值 */
+function spoilerInk(): string {
+  const explicit = spoilerOptions.value.color;
+  if (explicit) return explicit;
+  const canvas = spoilerCanvasRef.value;
+  if (!canvas || typeof window === "undefined") return "currentColor";
+  return window.getComputedStyle(canvas).color || "currentColor";
+}
+
+function cancelSpoilerLoop(): void {
+  if (!spoilerRaf) return;
+  cancelAnimationFrame(spoilerRaf);
+  spoilerRaf = 0;
+}
+
+function clearSpoilerCanvas(): void {
+  const ctx = spoilerCanvasRef.value?.getContext("2d");
+  if (!ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, spoilerCanvasRef.value?.width ?? 0, spoilerCanvasRef.value?.height ?? 0);
+}
+
+/** 一帧：呼吸（静止）→ 收回 → 飞散，末尾按需续帧 */
+function spoilerTick(now: number): void {
+  spoilerRaf = 0;
+  const canvas = spoilerCanvasRef.value;
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  const reduced = prefersReducedMotion();
+  ctx.setTransform(spoilerDpr, 0, 0, spoilerDpr, 0, 0);
+  ctx.clearRect(0, 0, spoilerWidth, spoilerHeight);
+  if (!spoilerParticles.length) return;
+  ctx.fillStyle = spoilerInk();
+  let alive = 0;
+  for (const particle of spoilerParticles) {
+    if (particle.out) {
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      particle.vx *= 0.94;
+      particle.vy *= 0.94;
+      particle.a -= 0.03;
+    } else if (particle.back) {
+      particle.x += (particle.hx - particle.x) * 0.14;
+      particle.y += (particle.hy - particle.y) * 0.14;
+      if (Math.abs(particle.hx - particle.x) < 0.4 && Math.abs(particle.hy - particle.y) < 0.4) {
+        particle.x = particle.hx;
+        particle.y = particle.hy;
+        particle.back = false;
+      }
+    } else if (!reduced) {
+      // 静止态轻微呼吸，避免遮罩看起来像一张贴图
+      particle.x = particle.hx + Math.sin(now / 300 + particle.phase) * 0.7;
+      particle.y = particle.hy + Math.cos(now / 260 + particle.phase) * 0.7;
+      particle.a = 0.36 + 0.64 * Math.abs(Math.sin(now / 420 + particle.phase));
+    }
+    if (particle.a <= 0) continue;
+    alive += 1;
+    ctx.globalAlpha = Math.min(1, particle.a);
+    ctx.fillRect(particle.x, particle.y, particle.r, particle.r);
+  }
+  ctx.globalAlpha = 1;
+  spoilerParticles = spoilerParticles.filter((particle) => !particle.out || particle.a > 0);
+  if (alive > 0 && spoilerOnScreen && !reduced) spoilerRaf = requestAnimationFrame(spoilerTick);
+}
+
+function ensureSpoilerLoop(): void {
+  if (spoilerRaf || !spoilerOnScreen || prefersReducedMotion()) return;
+  spoilerRaf = requestAnimationFrame(spoilerTick);
+}
+
+/** 按行盒铺满颗粒（揭示态不铺，只清屏） */
+function seedSpoilerParticles(): void {
+  cancelSpoilerLoop();
+  spoilerParticles = [];
+  if (!spoilerActive.value || revealed.value || !sizeSpoilerCanvas()) {
+    clearSpoilerCanvas();
+    return;
+  }
+  const density = Math.max(1, spoilerOptions.value.density ?? 8);
+  const maxSize = Math.max(0.6, spoilerOptions.value.size ?? 1.6);
+  for (const box of spoilerBoxes()) {
+    const count = Math.min(
+      Math.round((box.w * box.h) / density),
+      SPOILER_PARTICLE_LIMIT - spoilerParticles.length,
+    );
+    for (let i = 0; i < count; i += 1) {
+      const x = box.x + Math.random() * box.w;
+      const y = box.y + Math.random() * box.h;
+      spoilerParticles.push({
+        x,
+        y,
+        hx: x,
+        hy: y,
+        vx: 0,
+        vy: 0,
+        a: 0.36 + 0.64 * Math.random(),
+        r: 0.6 + Math.random() * Math.max(0.2, maxSize - 0.6),
+        phase: Math.random() * Math.PI * 2,
+        out: false,
+        back: false,
+      });
+    }
+    if (spoilerParticles.length >= SPOILER_PARTICLE_LIMIT) break;
+  }
+  if (prefersReducedMotion()) {
+    spoilerTick(performance.now());
+    return;
+  }
+  ensureSpoilerLoop();
+}
+
+/** 揭示：颗粒朝点击点外飞散并淡出；减少动态偏好下直接清空 */
+function burstSpoiler(): void {
+  const reduced = prefersReducedMotion();
+  const cx = spoilerOrigin?.x ?? spoilerWidth / 2;
+  const cy = spoilerOrigin?.y ?? spoilerHeight / 2;
+  if (reduced) {
+    cancelSpoilerLoop();
+    spoilerParticles = [];
+    clearSpoilerCanvas();
+    return;
+  }
+  for (const particle of spoilerParticles) {
+    const dx = particle.x - cx;
+    const dy = particle.y - cy;
+    const distance = Math.max(6, Math.hypot(dx, dy));
+    particle.out = true;
+    particle.vx = (dx / distance) * (1.6 + Math.random() * 2.4);
+    particle.vy = (dy / distance) * (1.6 + Math.random() * 2.4) - 0.6;
+  }
+  ensureSpoilerLoop();
+}
+
+/** 再次隐藏：重新播种并从外圈收回 */
+function reseedSpoiler(): void {
+  seedSpoilerParticles();
+  if (prefersReducedMotion() || !spoilerParticles.length) return;
+  const radius = Math.max(spoilerWidth, spoilerHeight) * 0.28;
+  for (const particle of spoilerParticles) {
+    const angle = Math.random() * Math.PI * 2;
+    particle.x = particle.hx + Math.cos(angle) * radius;
+    particle.y = particle.hy + Math.sin(angle) * radius;
+    particle.back = true;
+  }
+  ensureSpoilerLoop();
+}
+
+/** 建/重建遮罩：分支切换、正文变化、尺寸变化都走这里 */
+function buildSpoiler(): void {
+  if (!spoilerActive.value || !rawText.value) {
+    stopSpoiler();
+    return;
+  }
+  if (!sizeSpoilerCanvas()) return;
+  if (revealed.value) {
+    cancelSpoilerLoop();
+    spoilerParticles = [];
+    clearSpoilerCanvas();
+  } else {
+    seedSpoilerParticles();
+  }
+}
+
+function stopSpoiler(): void {
+  cancelSpoilerLoop();
+  spoilerParticles = [];
+  spoilerResizeObserver?.disconnect();
+  spoilerResizeObserver = undefined;
+  spoilerIntersectionObserver?.disconnect();
+  spoilerIntersectionObserver = undefined;
+  clearSpoilerCanvas();
+}
+
+/** 根节点尺寸变化（换行、容器变宽）与离开视口时停帧 */
+function observeSpoiler(): void {
+  spoilerResizeObserver?.disconnect();
+  spoilerResizeObserver = undefined;
+  spoilerIntersectionObserver?.disconnect();
+  spoilerIntersectionObserver = undefined;
+  const root = rootElement();
+  if (!root || !spoilerActive.value) return;
+  if (typeof ResizeObserver !== "undefined") {
+    spoilerResizeObserver = new ResizeObserver(() => buildSpoiler());
+    spoilerResizeObserver.observe(root);
+  }
+  if (typeof IntersectionObserver !== "undefined") {
+    spoilerOnScreen = true;
+    spoilerIntersectionObserver = new IntersectionObserver((entries) => {
+      const onScreen = entries[0]?.isIntersecting ?? true;
+      if (onScreen === spoilerOnScreen) return;
+      spoilerOnScreen = onScreen;
+      if (onScreen) ensureSpoilerLoop();
+      else cancelSpoilerLoop();
+    });
+    spoilerIntersectionObserver.observe(root);
+  }
+}
+
+/** 撰写揭示状态：受控时只回写 v-model，实际渲染由 revealed 计算属性驱动 */
+function setRevealed(next: boolean): void {
+  if (!spoilerActive.value || next === revealed.value) return;
+  if (props.spoilerRevealed === undefined) innerRevealed.value = next;
+  emit("update:spoilerRevealed", next);
+  emit("spoiler-change", next);
+}
+
+function revealSpoiler(event?: MouseEvent): void {
+  if (revealed.value) return;
+  const root = rootElement();
+  if (root && event) {
+    const rect = root.getBoundingClientRect();
+    spoilerOrigin = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  } else {
+    spoilerOrigin = null;
+  }
+  setRevealed(true);
+}
+
+function hideSpoiler(): void {
+  setRevealed(false);
+}
+
+function onSpoilerClick(event: MouseEvent): void {
+  if (revealed.value) return;
+  revealSpoiler(event);
+}
+
+/** 回车 / 空格揭示；揭示后把焦点交给「再次隐藏」，键盘用户不会掉到 body */
+function onSpoilerKeydown(event: KeyboardEvent): void {
+  if (revealed.value) return;
+  if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") return;
+  event.preventDefault();
+  revealSpoiler();
+  if (showHideButton.value) {
+    void nextTick(() => spoilerHideRef.value?.focus());
+  }
+}
+
+// 揭示 / 隐藏的颗粒动画统一由状态驱动，受控与自管两条路径表现一致
+watch(revealed, (value) => {
+  if (!spoilerActive.value) return;
+  if (value) burstSpoiler();
+  else reseedSpoiler();
+  spoilerOrigin = null;
+});
+watch(
+  () => [spoilerOptions.value.density, spoilerOptions.value.size, spoilerOptions.value.color],
+  () => {
+    if (!spoilerActive.value || revealed.value) return;
+    void nextTick(buildSpoiler);
+  },
+);
+
+// 三种渲染模式互斥：命中冲突时只告警不阻断，按 ocr > focus > spoiler > obfuscate 降级
 let focusConflictWarned = false;
 watch(
-  [focusActive, ocrActive, obfuscateActive],
+  [focusActive, spoilerActive, ocrActive, obfuscateActive],
   () => {
     if (!import.meta.env.DEV || focusConflictWarned) return;
-    if (focusActive.value && (ocrActive.value || obfuscateActive.value)) {
-      focusConflictWarned = true;
-      console.warn(
-        "[ReText] focus 与 ocr/obfuscate 互斥，已按 ocr > focus > obfuscate 的优先级降级渲染。",
-      );
-    }
+    const enabled: string[] = [];
+    if (ocrActive.value) enabled.push("ocr");
+    if (focusActive.value) enabled.push("focus");
+    if (spoilerActive.value) enabled.push("spoiler");
+    if (obfuscateActive.value) enabled.push("obfuscate");
+    if (enabled.length < 2) return;
+    focusConflictWarned = true;
+    console.warn(
+      `[ReText] ${enabled.join(" / ")} 互斥，已按 ocr > focus > spoiler > obfuscate 的优先级降级渲染。`,
+    );
   },
   { immediate: true },
 );
@@ -361,6 +746,7 @@ watch(
   () => {
     startOcr();
     rebuildObfuscate();
+    void nextTick(buildSpoiler);
   },
   { immediate: true },
 );
@@ -371,10 +757,11 @@ watch(canvasRef, () => {
 onBeforeUnmount(() => {
   stopOcr?.();
   focusResizeObserver?.disconnect();
+  stopSpoiler();
   obfChars.value = [];
 });
 
-defineExpose({ setFocus, nextSentence, prevSentence });
+defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide: hideSpoiler });
 </script>
 
 <template>
@@ -411,6 +798,34 @@ defineExpose({ setFocus, nextSentence, prevSentence });
     <span v-if="keyboardEnabled" :id="focusHintId" class="re-text__hint">
       逐句聚焦，使用上下方向键切换
     </span>
+  </ElText>
+
+  <!-- 剧透遮罩：正文透明占位 + canvas 颗粒噪声，点击 / 回车揭示 -->
+  <ElText
+    v-else-if="spoilerActive && rawText"
+    ref="textRef"
+    v-bind="elTextProps"
+    class="re-text re-text--spoiler"
+    :class="{ 'is-revealed': revealed }"
+  >
+    <span
+      ref="spoilerBodyRef"
+      class="re-text__sp-body"
+      :role="revealed ? undefined : 'button'"
+      :tabindex="revealed ? undefined : 0"
+      :aria-label="revealed ? undefined : spoilerHint"
+      :title="revealed ? undefined : spoilerHint"
+      @click="onSpoilerClick"
+      @keydown="onSpoilerKeydown"
+    >{{ rawText }}</span>
+    <button
+      v-if="showHideButton && revealed"
+      ref="spoilerHideRef"
+      type="button"
+      class="re-text__sp-hide"
+      @click.stop="hideSpoiler"
+    >{{ spoilerHideLabel }}</button>
+    <canvas ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
   </ElText>
 
   <!-- 混淆模式：PUA 乱码文本 + 字体加密渲染 -->
@@ -517,9 +932,68 @@ defineExpose({ setFocus, nextSentence, prevSentence });
   white-space: nowrap;
   clip-path: inset(50%);
 }
+/* ── 剧透遮罩 ── */
+/* 整段遮挡需要一个完整盒：行内根节点会按行碎裂，绝对定位的 canvas 就框不住全部行盒。 */
+.re-text--spoiler {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+/* 隐藏态正文透明但仍占位（布局不动），揭示时只过渡颜色 */
+.re-text__sp-body {
+  color: transparent;
+  cursor: pointer;
+  border-radius: var(--radius-sm, 6px);
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.5s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)) 0.06s;
+}
+.re-text--spoiler.is-revealed .re-text__sp-body {
+  color: inherit;
+  cursor: text;
+}
+.re-text__sp-body:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* 颗粒层只负责视觉，颜色取 --text-secondary（暗色自动跟随） */
+.re-text__sp-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--text-secondary, currentColor);
+  pointer-events: none;
+}
+.re-text__sp-hide {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-fill, transparent);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  transition: background-color 0.2s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+}
+.re-text__sp-hide:hover {
+  background: var(--bg-hover, var(--bg-fill));
+}
+.re-text__sp-hide:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .re-text__bar,
-  .re-text__sentence {
+  .re-text__sentence,
+  .re-text__sp-body,
+  .re-text__sp-hide {
     transition: none;
   }
 }

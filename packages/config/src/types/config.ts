@@ -1034,6 +1034,13 @@ export interface ToolbarConfig {
   exchangeRate: boolean;
   /** 顶栏台风组件 */
   typhoon: boolean;
+  /**
+   * 顶栏签到入口（`@pages/signin` 安装时注册，key=signin）。
+   *
+   * <p>配了 `items` 的应用需在 items 里列出 `signin`；写 false 可强制关闭
+   * （部署侧 master，用户偏好在其之上，见 toolbarPrefs）。</p>
+   */
+  signin?: boolean;
   /** 工具栏默认折叠（true=折叠只显示头像，false=展开显示全部图标） */
   collapse: boolean;
   /**

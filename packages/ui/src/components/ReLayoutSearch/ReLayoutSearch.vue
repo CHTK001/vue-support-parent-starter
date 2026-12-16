@@ -12,6 +12,7 @@
 import { computed, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReInput from "../ReInput";
+import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
 import type { ReLayoutSearchFile, ReLayoutSearchMatch } from "./types";
 
 defineOptions({ name: "ReLayoutSearch", inheritAttrs: false });
@@ -410,7 +411,8 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
             @click="toggleFile(file.id)"
           >
             <ReIcon :name="isCollapsed(file.id) ? 'ArrowRight' : 'ArrowDown'" :size="11" class="re-layout-search__chevron" />
-            <ReIcon v-if="file.icon" :name="file.icon" :size="14" class="re-layout-search__file-icon" />
+            <ReLayoutStrokeIcon v-if="file.icon && STROKE_ICON_NAMES.has(file.icon)" :name="file.icon" :width="12" :height="15" class="re-layout-search__file-icon" />
+            <ReIcon v-else-if="file.icon" :name="file.icon" :size="14" class="re-layout-search__file-icon" />
             <span class="re-layout-search__file-label" :title="file.label">{{ file.label }}</span>
             <span class="re-layout-search__file-count">{{ file.matches.length }}</span>
           </button>
@@ -516,7 +518,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 
 .re-layout-search__history {
   position: absolute;
-  top: 26px;
+  top: calc(100% + 2px);
   left: 24px;
   right: 0;
   z-index: 20;

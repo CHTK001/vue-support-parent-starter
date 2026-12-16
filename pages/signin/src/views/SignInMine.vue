@@ -21,6 +21,7 @@ import ReSignInStatCard from "../components/ReSignInStatCard.vue";
 import ReSignInCalendar from "../components/ReSignInCalendar.vue";
 import ReSignInActionCard from "../components/ReSignInActionCard.vue";
 import ReSignInLevelCard from "../components/ReSignInLevelCard.vue";
+import ReSignInPunchCard from "../components/ReSignInPunchCard.vue";
 import type {
   SignInDay,
   SignInLevelState,
@@ -419,6 +420,15 @@ onUnmounted(() => {
             :signing="signing"
             :current-streak="stats.currentStreak ?? 0"
             :total-points="stats.totalPoints ?? 0"
+            @sign-in="handleSignIn"
+          />
+          <!-- 集章式签到卡：与等级卡同一动作的两个外观（章位数据来自后端连续天数，不本地累加） -->
+          <ReSignInPunchCard
+            :signed="signed"
+            :signing="signing"
+            :current-streak="stats.currentStreak ?? 0"
+            :total-days="stats.totalDays ?? 0"
+            :gained-points="gainedXp"
             @sign-in="handleSignIn"
           />
         </div>

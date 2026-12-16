@@ -74,8 +74,8 @@ import { getConfig, isCapabilityEnabled } from "@repo/config";
 import { useI18n } from "vue-i18n";
 import {
   HEADER_ITEMS,
-  HEADER_ITEM_MAP,
   autoEnabledExtraItems,
+  resolveHeaderItem,
   type HeaderItemContext,
   type HeaderItemDef,
 } from "./headerItems";
@@ -158,10 +158,10 @@ const renderItems = computed<RenderedItem[]>(() => {
     for (const decl of declared) {
       if (!decl || decl.visible === false) continue;
       const key = String(decl.key ?? "").trim();
-      const def = HEADER_ITEM_MAP.get(key);
+      const def = resolveHeaderItem(key);
       if (!def) {
         // yaml 里写错键名时静默跳过会让排查很难，这里明确告警一次
-        log.warn("header", `未知的顶栏条目 key：${key}（见 headerItems.ts 注册表）`);
+        log.warn("header", `未知的顶栏条目 key：${key}（见 headerItems.ts 注册表与模块 install 注册）`);
         continue;
       }
       source.push({ def, decl });

@@ -7,6 +7,17 @@
 
 Vue3 Turbo monorepo（`apps/` + `packages/`）前端工程。
 
+## 共享 8848 可能跑的是生产构建（2026-12-16 实证）
+
+- **判据**：`curl --noproxy '*' http://127.0.0.1:8848/@fs/D:/ch/project/vue-support-parent-starter/packages/ui/src/components/ReTabs/ReTabs.vue` 返回 0 字节，且页面模块路径为 `/assets/*.js`（带 hash）→ 该实例是别的会话 `vite preview`/静态服务，**源码改动不生效**。正常 dev 实例该 URL 返回源码文本，`/@fs/...` 可取到最新文件。
+- **表现迷惑性**：`/` 仍返回 200、页面能开、旧功能正常，只是新改的行为"看不到"（实测溢出计数停在旧语义 +5）。不要据此判"修了没用"。
+- **处置**：不要杀他人实例；起一个**源码 dev 实例**验证（`MS_API_TARGET=http://172.16.9.194:8082`、非 8848 端口、`--strictPort`），先用上面 `/@fs/` URL grep 新标识符确认是源码，验后立即停。冷启动撞 `504 Outdated Optimize Dep` 时清 `apps/vue-support-monitor-starter/.vite-cache` 后单实例重启，等 `deps` 落盘（约 1100 文件）再进入。
+
+## IDEA 页签的两个实现细节（2026-12-16 实证）
+
+- **自定义 `#tab` 插槽会整体替换默认内容**：`Tabs/index.vue` 给 `<ReTags>` 传 `#tab` 后，`ReTabs` 默认的 `.re-tabs__dirty` / `.re-tabs__dot` / `.re-tabs__badge` 都不渲染，dirty 小点必须由宿主插槽自己画（`.layout-tabs-bar__dirty-dot`）。
+- **溢出计数只数一侧**：计数按钮只能向右滚动，若把左右两侧未显示页签都计入 `+N`，滚到最右时会出现「+3 点击滚到右侧但无位移」的假象；且平滑滚动末帧常不再触发 `scroll`，需在滚动停止后防抖（160ms）补算一次，否则计数停在中间态（实测右侧已 0 仍显示 +5）。
+
 ## HTTP 查询缓冲与断网队列（2026-12-11 定版）
 
 - **归属**：`packages/utils/src/modules/httpOffline.ts`，复用已有 `modules/dexie.ts` 的 `DexieStore`（`dexie` 早已是 `packages/utils` 依赖）。唯一接线点是 `http.ts` 的 `RequestBuilder.execute`，运行时为全局单例。
@@ -467,3 +478,11 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 - **`el-tooltip` 在无头环境不定位**，浮层停在 (0,0) 形成黑块：截图前注入 `.el-popper{display:none!important}`；断言改用 `aria-label` / DOM，不依赖 tooltip 视觉。
 - **构建产物比 dev server 可靠**：Obscura 打不通带 HMR 的 vite dev（Navigate 30s deadline），`vite build` 后静态服务即可正常交互（本轮 62/62）。
 - **单页 APP 的 Suspense 预览在 Obscura 会卡住**：文档站 `.docs-preview` 恒 `aria-busy=true`（同页 Chromium 为 false），属工具限制；要验组件交互就自建最小宿主（真实组件源码 + 可点控件面板），不要为此改产品代码。
+
+## 验收探针：异步主题组件与 dist 静态伺服（2026-12-16 实证）
+
+- **`defineThemeComponent` 的组件首帧是空的**：`ReCostText` 等经 `packages/ui/src/theme` 包装的组件是**异步 chunk**，数据行渲染出来的那一帧单元格里没有文本、`.re-cost-text` 元素尚不存在。探针若在「行数 > 0」时立即读耗时列，必然得到「耗时为空」的假红。定版：先轮询等目标元素（如 `document.querySelectorAll('.re-cost-text').length > 0`）落地，再断言文本与 `title`；`ReTable` 的 vxe 主渲染 + 固定列副本会让同一单元格出现 2~3 份，计数按「≥1」而不是等于行数。
+- **`vite preview` 不继承 dev 的代理**：用它验收带 `/collect/api`、`/v2` 的页面，请求会被 SPA fallback 成 `index.html`（HTTP 200 + HTML），页面表现是「共 0 条 / 无数据」这类**与产品无关的空表**。要验构建产物就得自带代理：`temp/dist-proxy-server.mjs`（静态伺服 dist + 剥模块前缀 `/collect/api` 后转发到 194:8082）。判据：抓 `task/page` 响应体，是 JSON 才是真链路，是 `<!DOCTYPE html>` 就是打到了 index.html。
+- **登录态按 origin 绑定**：`storageState` 的 localStorage 带端口，换到 8833 之类端口会直接落回 `/login`（cookie 不带端口、localStorage 带）。要么在 8848 同 origin 上跑，要么用 `temp/mk-auth.mjs` 把 `origins[].origin` 重映射到新端口再跑。
+- **私有 `VITE_CACHE_DIR` 不能救急**：冷预构建在 2 分钟量级，`--strictPort` 起来后仍要等依赖落盘；临时验收想要快，优先「dist + 静态伺服」而不是新建 dev 实例。
+

@@ -161,12 +161,17 @@ function onPreviewError(id: string): void {
 }
 
 // ── 全屏 ──────────────────────────────────────────────────────────
-const stageEl = ref<HTMLElement | null>(null);
+/**
+ * 全屏作用在展厅根节点而不是舞台 section：舞台全屏会把 header（含退出按钮）
+ * 一起排除在 fullscreen 元素之外，用户只能靠 ESC 退出。根节点全屏后
+ * header/目录/退出按钮仍在视野内，退出路径始终可见。
+ */
+const rootEl = ref<HTMLElement | null>(null);
 const fullscreen = ref(false);
 const fullscreenError = ref("");
 
 async function toggleFullscreen(): Promise<void> {
-  const el = stageEl.value;
+  const el = rootEl.value;
   if (!el) return;
   fullscreenError.value = "";
   try {
@@ -193,7 +198,7 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
 </script>
 
 <template>
-  <div class="bs-gallery">
+  <div ref="rootEl" class="bs-gallery">
     <header class="bs-gallery__head">
       <div class="bs-gallery__heading">
         <h2 class="bs-gallery__title">可视化大屏展厅</h2>
@@ -262,7 +267,6 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
       </nav>
 
       <section
-        ref="stageEl"
         id="bs-gallery-panel"
         role="tabpanel"
         :aria-labelledby="'bs-gallery-tab-' + (active?.id ?? '')"
@@ -329,6 +333,15 @@ onBeforeUnmount(() => document.removeEventListener("fullscreenchange", syncFulls
     radial-gradient(900px 420px at 90% 0%, var(--screen-glow-b), transparent 55%),
     var(--screen-bg);
   color: var(--screen-text);
+}
+
+/* 根节点全屏：铺满视口、去圆角、内层滚动，header 与退出按钮保持可见 */
+.bs-gallery:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  border-radius: 0;
+  overflow: auto;
 }
 
 .bs-gallery__head {

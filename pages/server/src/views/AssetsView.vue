@@ -83,7 +83,8 @@ import "@repo/theme/styles/host-workspace.css";
 // instance (whose explicit aliases were generated at startup) can pick up this page via HMR.
 import ReTags from "@repo/ui/re-tabs";
 import ReLoader from "@repo/ui/re-loader";
-import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
+import ReRailColumns from "@repo/ui/re-rail-columns";
+import type { ReRailColumn } from "@repo/ui/re-rail-columns";
 import type { ReTabsContextItem, ReTabsItem } from "@repo/ui/re-tabs";
 import { ReDropdown, ReDropdownMenu, ReDropdownItem } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
@@ -2553,9 +2554,38 @@ function toggleDock(): void {
  */
 const railCollapsed = ref(localStorage.getItem("assets-rail-collapsed") === "1");
 
-/** 左栏宽度偏好（拖拽手柄改的就是它，折叠时仍保留，展开后恢复） */
+/** 左栏宽度偏好的 localStorage 键（沿用旧页面，避免升级后回到默认 268） */
 const RAIL_WIDTH_KEY = "assets.rail.width.v1";
-const railWidth = ref(readRailWidth(RAIL_WIDTH_KEY, 268));
+
+/**
+ * 主机资产的三栏声明：主机列表 | 工作区（吃剩余宽度）| 快捷操作。
+ *
+ * <p>宽度、拖拽上限与偏好持久化交给 {@code ReRailColumns}；这里只声明
+ * 「折叠态固定 44px」「右栏在窄屏自动隐藏」「控制模式没有右栏」这些业务状态。</p>
+ */
+const assetColumns = computed<ReRailColumn[]>(() => {
+  const columns: ReRailColumn[] = [
+    railCollapsed.value
+      ? { key: "rail", width: 44, min: 44, max: 44, resizable: false, label: "主机列表已折叠" }
+      : { key: "rail", width: 268, min: 200, max: 560, label: "拖拽调整主机列表宽度" },
+    { key: "work", flex: true, min: 420 },
+  ];
+  if (!isControl.value) {
+    columns.push({
+      key: "dock",
+      width: 208,
+      min: 170,
+      max: 420,
+      hidden: !dockOpen.value,
+      hideBelow: 860,
+      label: "拖拽调整快捷操作栏宽度",
+    });
+  }
+  return columns;
+});
+
+/** 宽度偏好键：左栏沿用旧键，右栏单独记一份 */
+const ASSET_WIDTH_KEYS = { rail: RAIL_WIDTH_KEY, dock: "assets.dock.width.v1" };
 
 /** 展开/收起左侧主机栏，并记住选择 */
 function toggleRail(): void {
@@ -2693,9 +2723,17 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   <div class="as" :class="{ 'as--assets': !isControl, 'as--overview': !openTabs.length && !isControl, 'as--embedded': !standalone }">
     <ReErrorBar v-if="loadError" :message="loadError" retryText="重试" @retry="fetchAll" />
 
-    <div class="as-body">
+    <!-- 多栏容器：主机列表 | 工作区 | 快捷操作；每栏可独立拖拽，宽度各自记忆 -->
+    <ReRailColumns
+      class="as-body"
+      :columns="assetColumns"
+      :width-keys="ASSET_WIDTH_KEYS"
+      :stack-at="isControl ? 860 : 600"
+      storage-key="assets.columns.v1"
+    >
+      <template #col-rail>
       <!-- ==================== 左侧：主机资源栏 ==================== -->
-      <aside class="as-rail" :class="{ 'is-collapsed': railCollapsed }" :style="{ '--as-rail-width': railWidth + 'px' }">
+      <aside class="as-rail" :class="{ 'is-collapsed': railCollapsed }">
         <!-- 折叠态：只留一条竖条，展开按钮压在底部 -->
         <div v-if="railCollapsed" class="rail-strip">
           <button type="button" class="rail-strip__count" title="展开主机列表" @click="toggleRail">
@@ -2921,17 +2959,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           </button>
         </div>
       </aside>
+      </template>
 
-      <!-- 分栏手柄：拖拽改左栏宽度，双击复位，偏好存本地 -->
-      <ReRailSplit
-        v-model:width="railWidth"
-        class="as-split"
-        storage-key="assets.rail.width.v1"
-        :default-width="268"
-        label="拖拽调整主机列表宽度"
-      />
-
-      <!-- ==================== 右侧：多标签工作区 ==================== -->
+      <template #col-work>
+      <!-- ==================== 中栏：多标签工作区 ==================== -->
       <!-- is-overview 只在「概览卡真的会渲染」时加：空态占位仍走 ReTabs 默认的居中 flex，
            否则 .re-tabs__empty 被改成 block 后，空态文案会贴到左上角 -->
       <section class="as-work" :class="{ 'is-overview': !openTabs.length && !isControl && !!statusHost }">
@@ -3132,9 +3163,11 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           </div>
         </div>
       </section>
+      </template>
 
-      <!-- ==================== 右侧：快捷操作 + 最近活动 ==================== -->
-      <aside v-if="dockOpen && !isControl" class="as-dock">
+      <!-- ==================== 右栏：快捷操作 + 最近活动（多栏容器的一栏，替代原来的固定窄条） ==================== -->
+      <template #col-dock>
+      <aside class="as-dock">
         <div class="dock-head">
           <span class="dock-head__title">快捷操作</span>
         </div>
@@ -3200,10 +3233,8 @@ function onGlobalKeydown(e: KeyboardEvent): void {
           </button>
         </div>
       </aside>
-
-      <!-- Dock 收起（v-if 控制）：Dock 结构（含折叠钮）全量销毁，
-      不留任何 Dock 控件；恢复入口是工作区底部右侧的箭头按钮（无需菜单） -->
-    </div>
+      </template>
+    </ReRailColumns>
 
     <!-- 新增/编辑弹窗（独立子组件——弹窗渲染只在子组件内进行，不再触发本组件全量 diff） -->
     <HostFormDialog
@@ -3414,12 +3445,14 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   box-sizing: border-box;
 }
 
-/* 左右两栏：左侧可拖拽定宽，右侧吃掉剩余 */
+/* 三栏容器（ReRailColumns）：主机列表 | 工作区（吃剩余）| 快捷操作。
+   栏宽、手柄、记忆都在组件内，这里只保留高度铺满。 */
 .as-body {
   display: flex;
   flex: 1 1 auto;
-  /* 间距交给分栏手柄本身，避免 gap + 手柄叠出一段空档 */
   gap: 0;
+  width: 100%;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -3428,10 +3461,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
    ============================================================ */
 .as-rail {
   display: flex;
-  flex: none;
+  flex: 1 1 auto;
   flex-direction: column;
-  /* 宽度由分栏手柄写入 --as-rail-width（可拖拽，存本地偏好） */
-  width: var(--as-rail-width, 268px);
+  /* 宽度由 ReRailColumns 的栏位给出（可拖拽、宽度记忆、折叠成 44px） */
+  width: 100%;
   min-height: 0;
   overflow: hidden;
   background: var(--el-bg-color);
@@ -3443,7 +3476,7 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 /* 折叠态：268px → 44px，中间工作区净增 224px。只留计数、在线/离线点
    和底部展开按钮，不保留任何需要横向空间的内容。 */
 .as-rail.is-collapsed {
-  width: 44px;
+  width: 100%;
 }
 
 .rail-strip {
@@ -4157,9 +4190,10 @@ function onGlobalKeydown(e: KeyboardEvent): void {
    ============================================================ */
 .as-dock {
   display: flex;
-  flex: none;
+  flex: 1 1 auto;
   flex-direction: column;
-  width: 208px;
+  /* 宽度由 ReRailColumns 的右栏给出（可拖拽、宽度记忆） */
+  width: 100%;
   min-height: 0;
   overflow-y: auto;
   background: var(--bg-container);
@@ -4523,22 +4557,14 @@ function onGlobalKeydown(e: KeyboardEvent): void {
   border-radius: var(--radius-sm);
 }
 
-/* 宽度完全交给拖拽偏好（上限已在手柄里按窗口宽算过），不再按断点写死 */
+/* 宽度完全交给各栏的拖拽偏好（上限由 ReRailColumns 按容器宽度算过），不再按断点写死；
+   上下堆叠由容器的 stack-at 统一处理，页面不再自己改 flex-direction */
 
 @media (max-width: 860px) {
-  /* 窄屏改为上下堆叠：左栏变成一条横向可滚动的主机带 */
-  .as-body {
-    flex-direction: column;
-  }
-
+  /* 控制管理页在 860 以下堆叠（assets 仍保持三栏，仅隐藏右栏） */
   .as-rail {
-    width: auto;
+    width: 100%;
     max-height: 240px;
-  }
-
-  /* 上下堆叠时没有左右分栏，手柄一并收起 */
-  .as-split {
-    display: none;
   }
 }
 
@@ -4558,28 +4584,19 @@ function onGlobalKeydown(e: KeyboardEvent): void {
 .as--overview .as-work.is-overview :deep(.re-tabs__empty) { display: block; padding: 0; overflow: auto; }
 .as--overview .as-work :deep(.re-tabs__panels) { overflow: auto; }
 @media (max-width: 1100px) {
-  .as--assets .as-dock { width: 158px; }
   .as--assets .dock-quick { grid-template-columns: 1fr; }
 }
 @media (max-width: 860px) {
-  .as--assets .as-body { flex-direction: row; }
-  .as--assets .as-split { display: block; }
-  .as--assets .as-rail { width: 224px; height: auto; max-height: none; }
   .as--assets .rail-head__row { flex-wrap: wrap; }
   .as--assets .rail-head__gap { min-width: 25px; }
   .as--assets .rail-inventory__counts > strong { font-size: 31px; }
-  .as--assets .as-dock { display: none; }
-  .as--assets .as-rail.is-collapsed { width: 44px; height: auto; max-height: none; }
 }
 @media (max-width: 600px) {
-  .as--assets .as-rail { width: 100%; height: 260px; max-height: 38vh; flex-shrink: 0; }
-  .as--assets .as-body { flex-direction: column; }
-  .as--assets .as-split { display: none; }
+  .as--assets .as-rail { height: 260px; max-height: 38vh; flex-shrink: 0; }
   .as--assets .rail-inventory { display: none; }
-  .as--assets .as-dock { width: 100%; max-height: 170px; border-left: 0; border-top: 1px solid var(--border-subtle); }
   .as--assets .dock-quick { grid-template-columns: repeat(4, 1fr); }
   .as--assets .as-dock .dock-sec, .as--assets .dock-act, .as--assets .dock-stat { display: none; }
-  .as--assets .as-rail.is-collapsed { width: 100%; height: 40px; max-height: 40px; }
+  .as--assets .as-rail.is-collapsed { height: 40px; max-height: 40px; }
   .as--assets .rail-strip { flex-direction: row; padding: 5px 14px; gap: 15px; }
   .as--assets .rail-strip__count { flex-direction: row; }
   .as--assets .rail-strip__dots { flex-direction: row; }

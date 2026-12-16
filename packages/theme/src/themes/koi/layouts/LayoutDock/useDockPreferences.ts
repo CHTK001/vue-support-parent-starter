@@ -1,8 +1,8 @@
 import { computed } from "vue";
 import useGlobalStore from "@repo/pinia/modules/global";
 
-/** 悬浮导航的展示形态：existing=磁贴、minimal=图标文字、island=岛式气泡条。 */
-const DOCK_MODES = ["existing", "minimal", "island"] as const;
+/** 悬浮导航的展示形态：existing=磁贴、minimal=图标文字、island=岛式气泡条、macos=指针邻近放大。 */
+const DOCK_MODES = ["existing", "minimal", "island", "macos"] as const;
 export type DockMode = (typeof DOCK_MODES)[number];
 
 const isDockMode = (value: unknown): value is DockMode =>

@@ -112,6 +112,23 @@ export interface KeyboardEventPayload {
 const SUCCESS_CODES = new Set(["0", "200", "00000"]);
 
 /**
+ * oauth-server CSRF double-submit 契约（与 `@repo/core` httpCrypto 同源）：
+ * 后端 `OauthCsrfFilter` 在响应里下发 {@code XSRF-TOKEN} cookie，
+ * 写请求必须把它回填到 {@code X-CSRF-TOKEN} 头，否则 POST/DELETE 一律 403。
+ */
+const CSRF_COOKIE_NAME = "XSRF-TOKEN";
+const CSRF_HEADER_NAME = "X-CSRF-TOKEN";
+
+/** 读取 CSRF cookie；缺失时返回空串（由后端拒绝，不伪造） */
+function readCsrfToken(): string {
+  if (typeof document === "undefined") return "";
+  const matched = document.cookie.match(
+    new RegExp("(?:^|;\\s*)" + CSRF_COOKIE_NAME.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)")
+  );
+  return matched ? decodeURIComponent(matched[1]) : "";
+}
+
+/**
  * 发起请求并解包后端统一响应。
  *
  * @param path 接口路径（以 / 开头）
@@ -119,7 +136,19 @@ const SUCCESS_CODES = new Set(["0", "200", "00000"]);
  * @returns 解包后的数据
  */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(`${GATEWAY_HTTP}${path}`, init);
+  const method = (init?.method || "GET").toUpperCase();
+  const headers = new Headers(init?.headers || undefined);
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = readCsrfToken();
+    if (csrf && !headers.has(CSRF_HEADER_NAME)) {
+      headers.set(CSRF_HEADER_NAME, csrf);
+    }
+  }
+  const resp = await fetch(`${GATEWAY_HTTP}${path}`, {
+    credentials: "include",
+    ...init,
+    headers,
+  });
   // 先解析业务信封再判状态：后端业务错误（如 409 会话已存在）也带 {code,msg}，
   // 直接抛 HTTP 状态码会把可执行的业务提示吞掉。
   const text = await resp.text();

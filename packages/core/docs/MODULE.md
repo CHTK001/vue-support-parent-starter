@@ -29,12 +29,13 @@
 - ~~顶部个人中心扩展增强契约~~（2026-12-15，证据：`ProfileVisibilityContext` 权限谓词、`ProfileBadgeValue` 函数/ref 角标求值、`badgeTone/source/tip`、按来源批量注销与调试快照已落地；定向 vue-tsc `TARGET_HITS=0`；登录态真点复验仍单列 §6）
 - ~~MessageBox layout 切换（el/lucian 双布局，默认 el 不破存量）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）
 - ~~codec 运行时同步状态与统一布尔解析~~（2026-12-15，证据：`httpCodecRuntime.ts` 新增同步五态与时间戳、拉取成败回写；定向 vue-tsc 改后 13 条/基线 15 条均为存量噪音；10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；浏览器登录后徽章 tooltip 显示已同步与最后同步时间，报告 `07-平台能力/传输加密与嗅探/前端验收测试报告.md` §十二）
+- ~~codec 徽章失败/未同步语义与前台恢复静默复拉~~（2026-12-16，证据：后端真实不可达窗口下徽章本体显示「传输加密未同步」、浮层显示「同步状态：同步失败 / timeout of 5000ms exceeded」、`aria-label` 同步带失败态；`setting.ts` 新增 `visibilitychange`+`focus` 监听、5 分钟 `CODEC_STALE_AFTER_MS` 阈值与 `refreshHttpCodecSettingOnce` 单飞去重。**计时断言 3/3**（`page.route` 统计真实请求 + 前移 `Date.now` 模拟流逝）：未过期派发 `focus`/`visibilitychange` 新增请求 0；前移 6 分钟后派发 `visibilitychange` 新增 1；响应延迟 2.5s 期间连发 3 次 `focus` 只新增 1（单飞）。报告 `07-平台能力/传输加密与嗅探/前端验收测试报告.md` §十四，截图 `52/53-*.png`）
 - ~~MessageBox lucian 增强（右上角关闭钮、prompt inputValidator 透传拦截）~~（2026-12-15，证据：增强探针 H12–H15；报告同上）
 - ~~地址栏查询加密收口（初始明文链接改写 + history 直写拦截）~~（2026-12-15，证据：`packages/core/src/router/index.ts` 新增 `encryptHashQueryInUrl` 与 pushState/replaceState 拦截；定向 vue-tsc 目标文件 `TARGET_HITS=0`、逻辑探针 `ADDR_CRYPTO_LOGIC_PASS`；浏览器同窗复验：明文深链 `datasourceId=48&detailTab=overview` 与 `datasourceId/db/table` 地址栏均改写为 `enc1~` 且数据源中心选中 `BACKUP_ACCEPT_SRC_20261205` 不丢，截图入 `03-数据中心/数据中心V5三页生产级验收`）
 
 ## 5. 任务：进行中
 
-- codec 运行时同步标记与徽章未同步态核查（2026-12-14 开始；当前阻塞：8848 拉取失败时徽章显示默认 aes 且无未同步说明；下一步：8096/8848 登录态各一轮同步成功/失败对照后定版）
+- 无（codec 同步、失败语义、前台恢复复拉均已落地并验收，见 §4）。
 
 ## 6. 任务：未完成
 

@@ -54,7 +54,7 @@ export interface ThemeSkinDef {
 
 export const THEME_SKINS: ThemeSkinDef[] = [
   { id: "default", style: "" },
-  { id: "spring-festival", style: "skins/spring-festival.scss" },
+  { id: "spring-festival", style: "skins/spring-festival/index.scss" },
 ];
 
 /** 皮肤值收敛：非字符串或不在注册表内一律回落默认皮肤，保证默认皮肤始终可达 */

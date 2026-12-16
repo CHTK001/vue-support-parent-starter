@@ -21,6 +21,7 @@ export const HEADER_FLAG_KEYS = [
   "weather",
   "exchangeRate",
   "typhoon",
+  "signin",
 ] as const;
 
 /** 顶栏布尔开关键 */

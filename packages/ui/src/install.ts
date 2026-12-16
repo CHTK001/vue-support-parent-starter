@@ -139,6 +139,7 @@ const componentLoaders: Record<string, () => Promise<{ install: unknown }>> = {
   ReElementPicker: () => import("./components/ReElementPicker"),
   RePlaceholderPicker: () => import("./components/RePlaceholderPicker"),
   ReRailSplit: () => import("./components/ReRailSplit"),
+  ReRailColumns: () => import("./components/ReRailColumns"),
 };
 
 /**

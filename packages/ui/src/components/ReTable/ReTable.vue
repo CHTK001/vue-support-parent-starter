@@ -6577,25 +6577,85 @@ watch(
    只 measure 不重新 observe 是不够的：旧表格元素已被 v-if 销毁，新元素不在观察列表里，
    之后它的盒高再变也没人重测。
    放在这里而不是上面的 fill 段：activeLayout 在此处才声明，提前 watch 会撞 TDZ。 */
-watch(activeLayout, () =>
+watch(activeLayout, (to, from) => {
+  // watch 默认 flush='pre'：此刻 DOM 仍是旧布局，先记 before 快照再做 FLIP
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const canAnimate = typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
+  const before = !reduce && canAnimate
+    ? layoutUnitEls(from as ReTableLayout).slice(0, LAYOUT_FLIP_MAX).map(layoutRect)
+    : [];
   nextTick(() => {
     measureFillHeight();
     startFillObserver();
     void restoreSelection();
-  }),
-);
+    try { recalcTable(); } catch { /* noop */ }
+    if (before.length) {
+      // vxe 行渲染 + 列宽重排要两帧才稳定，再取 after
+      requestAnimationFrame(() => requestAnimationFrame(() => runLayoutFlip(before, to as ReTableLayout)));
+    }
+  });
+});
 
 /** 切换布局 */
 function switchLayout(key: ReTableSwitchLayout): void {
   if (key === activeLayout.value) return;
   activeLayout.value = key;
-  // 切回表格后需重排列宽（表头与 body 对齐）
-  nextTick(() => {
-    try {
-      recalcTable();
-    } catch {
-      // noop
-    }
+}
+
+/* ========== 布局切换动画（2026-12-16，FLIP） ==========
+ * 表格 / 视图 / 卡片三者 DOM 结构完全不同，直接 v-if 换组件是「硬切」。
+ * 这里按当前页行序做 FLIP：切前记录每个单元（表格行 / 视图项 / 卡片）的矩形，
+ * 切后在新布局里按同索引取矩形，用 Web Animations 把单元从旧位置「飞」到新位置
+ * （位移 + 缩放 + 淡入，按索引错峰）。行数取前 40 个，避免长表大量动画卡顿；
+ * prefers-reduced-motion 时直接切、不做任何动画。
+ *
+ * <p>只在 `watch(activeLayout)` 里做：watch 默认 flush='pre'，回调时 DOM 还是旧布局，
+ * 正好能读到「切前」矩形；这样工具栏切换器与受控 `layout` prop 两条路径都覆盖。</p> */
+const LAYOUT_FLIP_MAX = 40;
+
+/** 取某布局下的「单元」元素（表格只取主表体，跳过固定列克隆体） */
+function layoutUnitEls(layout: ReTableLayout): HTMLElement[] {
+  const root = mainRef.value;
+  if (!root) return [];
+  if (layout === "table") {
+    const wrap = root.querySelector<HTMLElement>(".vxe-table--body-wrapper");
+    if (wrap) return [...wrap.querySelectorAll<HTMLElement>(".vxe-body--row")];
+    return [...root.querySelectorAll<HTMLElement>(".el-table__body tr.el-table__row")];
+  }
+  if (layout === "view") return [...root.querySelectorAll<HTMLElement>(".re-table__view-item")];
+  return [...root.querySelectorAll<HTMLElement>(".re-table__card")];
+}
+
+/** 元素视口矩形（x/y 为左上角） */
+function layoutRect(el: HTMLElement): { x: number; y: number; w: number; h: number } {
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+
+/** 把 before 快照按同索引飞到新布局位置；after 取不到时最多重试两轮 */
+function runLayoutFlip(before: Array<{ x: number; y: number; w: number; h: number }>, to: ReTableLayout, attempt = 0): void {
+  const afterEls = layoutUnitEls(to).slice(0, LAYOUT_FLIP_MAX);
+  if (!afterEls.length && attempt < 2) {
+    setTimeout(() => runLayoutFlip(before, to, attempt + 1), 60);
+    return;
+  }
+  afterEls.forEach((el, i) => {
+    const a = before[i];
+    if (!a) return;
+    const b = layoutRect(el);
+    if (!b.w || !b.h) return;
+    const dx = a.x - b.x;
+    const dy = a.y - b.y;
+    // 缩放比夹在 0.6~1.6：行↔卡片高度差很大，原样缩放会夸张变形
+    const sx = Math.min(1.6, Math.max(0.6, a.w / b.w));
+    const sy = Math.min(1.6, Math.max(0.6, a.h / b.h));
+    el.animate(
+      [
+        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: "0 0", opacity: 0.55 },
+        { transform: "none", transformOrigin: "0 0", opacity: 1 },
+      ],
+      { duration: 420, delay: Math.min(i * 18, 360), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
+    );
   });
 }
 

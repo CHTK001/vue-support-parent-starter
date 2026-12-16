@@ -859,6 +859,9 @@ const methodCards = computed(() =>
         guide.channelType === method.channelType &&
         method.subTypes.includes(guide.channelSubType ?? ""),
     ),
+  })).map((item) => ({
+    ...item,
+    support: methodSupport(item.guides),
   })).sort((a, b) => METHOD_STATE_RANK[a.state] - METHOD_STATE_RANK[b.state]),
 );
 
@@ -1111,6 +1114,31 @@ const selectedGuide = computed(() =>
     (guide) => guide.channelSubType === channelForm.channelSubType,
   ),
 );
+
+/** 支付方式能力聚合：任一子类型已实现即视为该方式「已实现」；资金验收状态单独标注。 */
+function methodSupport(guides: PaymentMethodGuideVO[]): {
+  implemented: boolean;
+  label: string;
+} {
+  const list = guides ?? [];
+  const implemented = list.some((guide) => guide.implemented === true);
+  return {
+    implemented,
+    label: implemented ? "已实现" : "暂未实现",
+  };
+}
+
+/** 单个开通指南的能力标签：优先用后端返回的 supportLabel。 */
+function guideSupport(guide: PaymentMethodGuideVO): {
+  implemented: boolean;
+  label: string;
+} {
+  const implemented = guide.implemented === true;
+  return {
+    implemented,
+    label: guide.supportLabel || (implemented ? "已实现" : "暂未实现"),
+  };
+}
 
 function methodGuideTip(method: { guides: PaymentMethodGuideVO[] }): string {
   return method.guides
@@ -1557,6 +1585,14 @@ onMounted(() => {
                 <div class="pay-method-card__heading">
                   <strong>{{ method.label }}</strong
                   ><span class="pay-form-tip">{{ method.description }}</span>
+                  <span class="pay-method-card__caps">
+                    <ReTag
+                      size="small"
+                      :type="method.support.implemented ? 'success' : 'info'"
+                      >{{ method.support.label }}</ReTag
+                    >
+                    <ReTag size="small" type="warning">资金未实测</ReTag>
+                  </span>
                 </div>
                 <el-tooltip
                   v-if="method.guides.length"
@@ -2097,7 +2133,18 @@ onMounted(() => {
                 :key="guide.channelSubType ?? ''"
                 :label="guide.title ?? guide.channelSubType ?? '默认场景'"
                 :value="guide.channelSubType ?? ''"
-              />
+              >
+                <span class="pay-guide-option">
+                  <span class="pay-guide-option__text">{{
+                    guide.title ?? guide.channelSubType ?? "默认场景"
+                  }}</span>
+                  <ReTag
+                    size="small"
+                    :type="guideSupport(guide).implemented ? 'success' : 'info'"
+                    >{{ guideSupport(guide).label }}</ReTag
+                  >
+                </span>
+              </ReOption>
             </el-select>
             <el-tooltip
               v-if="selectedGuide"

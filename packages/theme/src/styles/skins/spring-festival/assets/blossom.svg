@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 64" role="img" aria-hidden="true">
+  <path d="M4 58 C34 46 62 30 92 8" stroke="var(--season-accent-strong)" stroke-width="3" fill="none" stroke-linecap="round" />
+  <path d="M52 34 C60 26 68 20 76 16" stroke="var(--season-accent-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" />
+  <circle cx="96" cy="12" r="6.5" fill="var(--season-blossom)" />
+  <circle cx="107" cy="23" r="5" fill="var(--season-blossom)" opacity="0.85" />
+  <circle cx="80" cy="22" r="4.4" fill="var(--season-blossom)" />
+  <circle cx="60" cy="33" r="3.8" fill="var(--season-blossom)" opacity="0.8" />
+  <circle cx="38" cy="45" r="3.2" fill="var(--season-blossom)" opacity="0.7" />
+</svg>

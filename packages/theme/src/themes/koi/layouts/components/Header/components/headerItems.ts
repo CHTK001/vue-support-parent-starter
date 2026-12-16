@@ -47,6 +47,7 @@ import ReCodecBadge from "@repo/theme/koi/layouts/components/Header/components/R
 import ReAlerts from "@repo/theme/koi/layouts/components/Header/components/ReAlerts.vue";
 import ReNoteEntry from "@repo/theme/koi/layouts/components/Header/components/ReNoteEntry.vue";
 import { hasHeaderAlertSource } from "./alertSourceRegistry";
+import { findRegisteredHeaderItem, registeredHeaderItems } from "./headerItemRegistry";
 import { isToolbarUserEnabled } from "../toolbarPrefs";
 
 /** 注册表求值上下文（避免各条目自己重复读 getConfig / 能力开关） */
@@ -194,6 +195,16 @@ export const HEADER_ITEM_MAP: ReadonlyMap<string, HeaderItemDef> = new Map(
 );
 
 /**
+ * 解析顶栏条目：内置/扩展优先，其次模块安装期注册的条目。
+ *
+ * <p>业务模块（如 `@pages/signin`）通过 `registerHeaderItem` 在 install 阶段注册，
+ * 宿主 `app.yaml` 的 `other.toolbar.items` 用同一个 key 引用即可。</p>
+ */
+export function resolveHeaderItem(key: string): HeaderItemDef | undefined {
+  return HEADER_ITEM_MAP.get(key) ?? findRegisteredHeaderItem(key);
+}
+
+/**
  * 未配 app.yaml `other.toolbar.items` 时可自动出现的扩展条目。
  *
  * <p>alerts：应用注册了自定义告警源（registerHeaderAlertSource）即启用——
@@ -202,8 +213,12 @@ export const HEADER_ITEM_MAP: ReadonlyMap<string, HeaderItemDef> = new Map(
  * 扩展条目也维持「必须 yaml 声明」的门槛。</p>
  */
 export function autoEnabledExtraItems(): readonly HeaderItemDef[] {
-  return HEADER_EXTRA_ITEMS.filter((def) => {
-    if (def.key === "alerts") return hasHeaderAlertSource();
-    return false;
-  });
+  const extras: HeaderItemDef[] = [];
+  for (const def of HEADER_EXTRA_ITEMS) {
+    if (def.key === "alerts" && hasHeaderAlertSource()) extras.push(def);
+  }
+  // 模块安装期注册的条目（如 signin）：装上即出现在「未配 items」的应用；
+  // 配了 items 的应用仍需显式列出（见 ReToolbar 的声明分支）。
+  extras.push(...registeredHeaderItems());
+  return extras;
 }

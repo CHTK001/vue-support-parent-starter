@@ -455,6 +455,10 @@
       "types": "./src/components/ReRailSplit/index.ts",
       "default": "./src/components/ReRailSplit/index.ts"
     },
+    "./re-rail-columns": {
+      "types": "./src/components/ReRailColumns/index.ts",
+      "default": "./src/components/ReRailColumns/index.ts"
+    },
     "./re-layout": {
       "types": "./src/components/ReLayout/index.ts",
       "default": "./src/components/ReLayout/index.ts"

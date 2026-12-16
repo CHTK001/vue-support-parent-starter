@@ -10,8 +10,12 @@
           { label: t('themeConfig.interface.dockMode.existing'), value: 'existing' },
           { label: t('themeConfig.interface.dockMode.minimal'), value: 'minimal' },
           { label: t('themeConfig.interface.dockMode.island'), value: 'island' },
+          { label: t('themeConfig.interface.dockMode.macos'), value: 'macos' },
         ]"
       />
+    </div>
+    <div v-if="mode === 'macos'" class="dock-display-hint">
+      {{ t("themeConfig.interface.dockModeMacosHint") }}
     </div>
     <div class="dock-display-row">
       <span>{{ t("themeConfig.interface.dockHeader") }}</span>
@@ -50,6 +54,13 @@ const { mode, headerShown, tabsShown, focused, toggleFocus } = useDockPreference
   min-height: 28px;
   font-size: 12px;
   color: var(--el-text-color-regular);
+}
+/* 形态说明：只在「放大」形态出现，跟随输入框提示的口径放说明行（不占表单行） */
+.dock-display-hint {
+  margin-top: -4px;
+  color: var(--el-text-color-secondary);
+  font-size: 11px;
+  line-height: 15px;
 }
 .dock-focus-toggle {
   display: flex;

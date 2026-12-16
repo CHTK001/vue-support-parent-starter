@@ -19,7 +19,7 @@
 | WebRTC 信令协商与画面播放 | 未实测 | `src/views/ScControl.vue#createPeer/connectWs/handleFrame`；Obscura 的 WebSocket 为本地 shim，不作真实媒体证据 |
 | 键鼠遥控（鼠标移动合并、滚轮分级、键盘 VK 映射与复位） | 未实测 | `src/views/ScControl.vue` 的 `flushMove/onWheel/CODE_TO_VK/releaseAllKeys`；需真实 DataChannel 连通后逐项真点 |
 | 实测 FPS 与分辨率徽标 | 降级 | `src/views/ScControl.vue#startFpsMeter/streamMeta`；未连通时只显示配置帧率并标「未连通未测」，不冒充实测值 |
-| 未连通未实测徽标（顶部工具条） | 支持 | `ScControl.vue` 工具条 `data-cap-note="未实测徽标"`（`!controls.connected` 时显示「未实测 · 未连通」）；源码四断言 2026-12-15 全过（`temp/control-badge-source-check.ps1`）；整站真点见 §6（8848 他方实例依赖扫描失败未水合，未抢端口） |
+| 未连通未实测徽标（顶部工具条） | 支持 | 2026-12-16 真点通过：`d03-control.png` 工具条显示「未实测 · 未连通」，同屏可见信令地址与 `signaling running=true`（`temp/ui-enhance-accept/results-control3.json` 8/9） |
 
 ## 3. SPI 支持矩阵
 
@@ -27,6 +27,7 @@
 
 ## 4. 任务：已完成
 
+- ~~未连通/未实测徽标与页面真点~~（2026-12-16，证据：`temp/ui-enhance-accept/results-control3.json` 8/9；`d03-control.png` 工具条「未实测 · 未连通」、信令 `ws://172.16.9.194:10000/webrtc` 与 `signaling running=true` 同屏）
 - ~~远程控制页面本地增强（ReInput 迁移、会话行方形按钮、切屏确认、连接质量读数、全屏、断线退避重连、页签漫游）~~（2026-12-14，证据：`ScControl.vue` 落盘，BOM=0/REPLACEMENT=0，定向 `vue-tsc -p pages/control/tsconfig.json` 于 `temp/control-typecheck8.log` 复跑：TOTAL=5（ReInput×2、ReTable×2、ReSliderVerify×1 既有错）、CONTROL=0；真实浏览器验收受后端 404 与 vite dev 白屏阻塞，见 §6）
 
 ## 5. 任务：进行中
@@ -36,7 +37,7 @@
 
 ## 6. 任务：未完成
 
-- 真实信令、媒体、FPS 与键鼠逐控件验收：8082 于 2026-12-15 20:33 恢复（`/ms/server/host` 200），登录态已实证（探针 6/8：登录成功进工作台）；随后再次拒绝连接（20:55–21:20 共 47 次轮询未恢复，探针仅到登录挂载与填值、登录请求未发出）；8848 登录表单在 hash 路由下可挂载、history 直达 `/control/remote` 会打到后端 JSON（`S0503C0000`）必须只走 hash 跳转；前置：8082 稳定窗口内复跑 `temp/control-badge-accept2.mjs`（hash 直达 + CSRF 等待版），FPS 只认连通后的实测徽标
+- 真实信令/媒体交互（WebRTC 连通后的画面、FPS 实测、键鼠）：**页面与徽标真点已通过**（2026-12-16 09:00，`temp/ui-enhance-accept/results-control3.json` 8/9，`d03-control.png`：工具条「未实测 · 未连通」徽标可见、接入设置/目标设备/信令地址 `ws://172.16.9.194:10000/webrtc`、日志 `signaling running=true`、画面区「还没有选择目标设备」）；唯一 FAIL 是探针把断言文本截得太短（侧栏串味），非产品问题。剩余未实测仅「真实连通后的媒体与键鼠」——原因：Obscura WebSocket 为本地 shim、本机无可用远控对端；前置：真实对端设备连通后逐控件真点，FPS 只认实测徽标
 
 ## 7. 上下文说明（大任务后必更新）
 

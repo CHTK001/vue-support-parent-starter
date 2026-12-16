@@ -11,7 +11,8 @@ import { computed, onMounted, onUpdated, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReContextMenu from "../ReContextMenu";
 import type { ReContextMenuItem } from "../ReContextMenu";
-import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
+import ReLayoutStrokeIcon from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
+import ReFileIcon from "../ReFileIcon/ReFileIcon.vue";
 import type { ReLayoutTab } from "../ReLayout/types";
 
 defineOptions({ name: "ReLayoutTabs", inheritAttrs: false });
@@ -223,8 +224,7 @@ function onMenuCommand(command: string): void {
         @mousedown.middle.prevent="tab.closable !== false ? closeTab(tab.id) : undefined"
         @contextmenu="openMenu($event, tab)"
       >
-        <ReLayoutStrokeIcon v-if="tab.icon && STROKE_ICON_NAMES.has(tab.icon)" :name="tab.icon" :width="12" :height="15" class="re-layout-tabs__icon" />
-        <ReIcon v-else-if="tab.icon" :name="tab.icon" :size="13" class="re-layout-tabs__icon" />
+        <ReFileIcon :name="tab.label" :size="15" class="re-layout-tabs__icon" />
         <span class="re-layout-tabs__label">{{ tab.label }}</span>
         <span v-if="folderSuffix(tab)" class="re-layout-tabs__folder" :title="tab.path">{{ folderSuffix(tab) }}</span>
         <span class="re-layout-tabs__dirty" aria-hidden="true" />
@@ -266,7 +266,8 @@ function onMenuCommand(command: string): void {
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  flex: none;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 4px;
   height: 40px;
   padding: 0 8px;

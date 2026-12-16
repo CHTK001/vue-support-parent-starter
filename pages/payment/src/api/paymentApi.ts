@@ -252,6 +252,10 @@ export interface OrderVO {
   updatedAt: string | null;
   /** 渠道报文（详情专用；密钥已在服务端脱敏） */
   channelPayload?: ChannelPayloadVO | null;
+  /** 该订单支付方式当前版本是否已实现（后端按 utils 支付 SPI 目录判定） */
+  channelImplemented?: boolean;
+  /** 能力标签：已实现 / 暂未实现 */
+  channelSupportLabel?: string | null;
 }
 
 /** 订单渠道报文（详情专用） */
@@ -477,6 +481,12 @@ export interface PaymentMethodGuideVO {
   requiredMaterials: string[] | null;
   steps: string[] | null;
   tips: string[] | null;
+  /** 当前版本是否已实现该渠道协议调用（按后端支付 SPI 目录实时判定） */
+  implemented?: boolean;
+  /** 能力标签：已实现 / 暂未实现 */
+  supportLabel?: string | null;
+  /** 资金验收标签：资金未实测 / 已实测 */
+  acceptanceLabel?: string | null;
 }
 
 /** 商户支付配置 */

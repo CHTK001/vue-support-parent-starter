@@ -13,6 +13,33 @@ export interface ReTextSecurityOptions {
 }
 
 /**
+ * 剧透遮罩配置（spoiler）
+ *
+ * <p>按正文行的行盒铺满颗粒噪声，点击或回车后颗粒飞散、正文显现。
+ * 它只挡住「无意扫到」，不防抓取：文本始终在 DOM 里且可被选中，
+ * 需要真正防抓取请用 ocr / obfuscate。</p>
+ *
+ * <p>与 ocr / focus / obfuscate 互斥，同时开启时按
+ * ocr &gt; focus &gt; spoiler &gt; obfuscate 的优先级降级。</p>
+ */
+export interface ReTextSpoilerOptions {
+  /** 初始是否已揭示，默认 false（隐藏） */
+  revealed?: boolean;
+  /** 是否渲染「再次隐藏」按钮，默认 true */
+  hideButton?: boolean;
+  /** 「再次隐藏」按钮文案，默认「再次隐藏」 */
+  hideLabel?: string;
+  /** 隐藏态的无障碍 / 悬浮提示，默认「敏感内容，点击揭示」 */
+  revealHint?: string;
+  /** 每颗粒子覆盖的面积（px²），越小越密，默认 8 */
+  density?: number;
+  /** 粒子最大边长（px），默认 1.6 */
+  size?: number;
+  /** 粒子颜色，默认取元素 color（`--text-secondary`）的解析值 */
+  color?: string;
+}
+
+/**
  * 逐句聚焦阅读配置
  *
  * <p>与 ocr / obfuscate 互斥：canvas 与 PUA 字符都无法按句拆分，

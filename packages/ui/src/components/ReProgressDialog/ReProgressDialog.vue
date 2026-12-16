@@ -361,21 +361,19 @@ function toggleDetails(): void {
         <span>{{ errorMessage }}</span>
       </div>
 
-      <!-- 进度轨道：运行中且还没有真实进度时为两段不确定动画；有进度后切定值填充 -->
+      <!-- 进度轨道：运行中且还没有真实进度时为两段不确定动画；有进度后淡出双段、淡入定值填充 -->
       <div
         class="rpd__track"
+        :class="{ 'is-determinate': determinate }"
         role="progressbar"
         aria-label="任务进度"
         aria-valuemin="0"
         aria-valuemax="100"
         :aria-valuenow="determinate ? percentage : undefined"
       >
-        <template v-if="!determinate">
-          <span class="rpd__seg rpd__seg--a" aria-hidden="true"></span>
-          <span class="rpd__seg rpd__seg--b" aria-hidden="true"></span>
-        </template>
+        <span class="rpd__seg rpd__seg--a" aria-hidden="true"></span>
+        <span class="rpd__seg rpd__seg--b" aria-hidden="true"></span>
         <span
-          v-else
           class="rpd__fill"
           aria-hidden="true"
           :data-state="taskStatus"
@@ -590,6 +588,10 @@ function toggleDetails(): void {
   color: var(--brand-500, var(--el-color-primary));
   font-size: 12px;
   font-weight: 700;
+  /* 状态胶囊换色时过渡，避免文案与底色硬跳 */
+  transition:
+    background-color 0.4s var(--ease-out, ease-out),
+    color 0.4s var(--ease-out, ease-out);
 }
 
 .rpd-head__pill::before {
@@ -668,6 +670,15 @@ function toggleDetails(): void {
   bottom: 0;
   border-radius: inherit;
   background: var(--brand-500, var(--el-color-primary));
+  /* 切到定值填充时双段淡出，而不是瞬间消失 */
+  opacity: 1;
+  transition: opacity 0.4s var(--ease-out, ease-out);
+}
+
+.rpd__track.is-determinate .rpd__seg {
+  opacity: 0;
+  /* 淡出后停帧，别让隐藏的常驻动画白烧合成帧 */
+  animation-play-state: paused;
 }
 
 .rpd__seg--a {
@@ -717,9 +728,16 @@ function toggleDetails(): void {
   border-radius: inherit;
   background: var(--brand-500, var(--el-color-primary));
   transform-origin: 0 50%;
+  /* 定值填充淡入，随后每条快照按百分比推进 */
+  opacity: 0;
   transition:
     transform 0.5s var(--ease-out, ease-out),
-    background-color 0.4s;
+    opacity 0.3s var(--ease-out, ease-out),
+    background-color 0.4s var(--ease-out, ease-out);
+}
+
+.rpd__track.is-determinate .rpd__fill {
+  opacity: 1;
 }
 
 .rpd__fill[data-state="SUCCESS"] {
@@ -800,6 +818,15 @@ function toggleDetails(): void {
   align-items: center;
   gap: 8px;
   color: var(--text-secondary, var(--el-text-color-regular));
+  /* 新步骤像日志一样从下方浮入；按 step.key 复用，状态变化不重播 */
+  animation: rpd-log-in 0.34s var(--ease-out, ease-out) both;
+}
+
+@keyframes rpd-log-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 .rpd__log-row.is-ok {
@@ -1084,10 +1111,18 @@ function toggleDetails(): void {
   .rpd__seg--a,
   .rpd__seg--b,
   .rpd__log-spin,
+  .rpd__log-row,
   .rpd-head__pill::before,
   .rpd-min__dot {
     animation: none;
   }
+  /* 动画关掉后双段会失去位移，留一段静止指示条，免得进度轨道全空 */
+  .rpd__seg--a {
+    left: 0;
+    right: 62%;
+  }
+  .rpd__seg,
+  .rpd-head__pill,
   .rpd__fill,
   .rpd-min__bar i {
     transition: none;

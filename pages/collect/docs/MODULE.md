@@ -64,18 +64,15 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~运行记录耗时列口径说明与浏览器复验~~（2026-12-16，证据：真实链路 2 条运行记录，`collectTaskCost` 19322/3371762 在界面显示 `19s` / `56m 12s`（无裸大毫秒）、列头 `title` 存在共 6 个、`task/page` 200 且 `total=2`；探针 `temp/monitor-run-direct.mjs` 3/3，结果 `截图-20261215/results-run-direct.json` 与 `24-run-records-direct.png`。**探针口径**：`ReCostText` 是 `defineThemeComponent` 异步 chunk，行渲染瞬间单元格为空，必须等 `.re-cost-text` 出现后再断言）
 
 ## 5. 任务：进行中
 
-- 监控 8848 UI/功能增强（2026-12-15 开始；范围：运行记录耗时列头口径说明与大数进位断言；待定向类型检查与浏览器验收）
-
 ## 6. 任务：未完成
-
-- 运行记录耗时提示浏览器复验（原因：本轮窗口只取到骨架未取到耗时单元格真值；前置：8082+8848 同窗稳定后按同一探针断言耗时 `title` 与大数进位）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：vue-support-parent-starter/pages/collect/src/api/collectApi.ts、vue-support-parent-starter/pages/collect/src/api/http.ts、vue-support-parent-starter/pages/collect/src/commands.ts、vue-support-parent-starter/pages/collect/src/components/CategoryDialog.vue
 - 当前有效口径：前端包 @pages/collect；入口 src/index.ts；依赖内部包 8 个
-- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
+- 易踩坑：`ReCostText` 是 `defineThemeComponent` 异步 chunk，行渲染首帧单元格为空、`.re-cost-text` 尚未挂载；验收探针必须等该元素出现后再断言耗时文本与 `title`（2026-12-16 实证）
 - 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）

@@ -1189,11 +1189,14 @@ export class MarkerObject {
             } catch (err) {
               logger.warn(`关闭标签失败:`, err);
             }
-            // permanent tooltip 在 Leaflet 中 closeTooltip 无效（恒显示），
-            // 必须解绑才会从 DOM 移除；showAllLabels 在缺 tooltip 时会重新绑定。
+            // permanent tooltip 在 Leaflet 下 closeTooltip/unbindTooltip 都可能不删除 DOM
+            // （实测 unbind 后元素仍 display:block），这里显式把 tooltip 图层从地图移除。
             try {
               if (marker.getTooltip()) {
                 marker.unbindTooltip();
+              }
+              if (this.mapInstance && this.mapInstance.hasLayer(tooltip as any)) {
+                this.mapInstance.removeLayer(tooltip as any);
               }
             } catch (unbindErr) {
               logger.warn(`解绑标签失败:`, unbindErr);

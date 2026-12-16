@@ -316,7 +316,13 @@ async function exportOrders(): Promise<void> {
         { title: "订单号", value: (r) => r.orderNo },
         { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
         { title: "支付方", value: (r) => r.userName || "用户信息不可用" },
-        { title: "渠道", value: (r) => channelDisplay(r) },
+        {
+          title: "渠道",
+          value: (r) =>
+            `${channelDisplay(r)}${
+              (r as OrderVO).channelImplemented === false ? "（暂未实现）" : ""
+            }`,
+        },
         { title: "币种", value: (r) => currencyOf(r) },
         // 与列表「数量 / 金额」合并列同源：同一套 orderQuantity/orderUnit/moneySymbol/fmtAmount 口径
         {
@@ -1136,7 +1142,17 @@ function onCommand(command: string, row: OrderVO): void {
                   <ElDescriptionsItem label="订单号">{{ (row as unknown as OrderVO).orderNo }}</ElDescriptionsItem>
                   <ElDescriptionsItem label="支付方">{{ displayName((row as unknown as OrderVO).userName, NAME_PLACEHOLDERS.user) }}</ElDescriptionsItem>
                   <ElDescriptionsItem label="商户">{{ displayName((row as unknown as OrderVO).merchantName, NAME_PLACEHOLDERS.merchant) }}</ElDescriptionsItem>
-                  <ElDescriptionsItem label="渠道">{{ channelDisplay(row as unknown as OrderVO) }}</ElDescriptionsItem>
+                  <ElDescriptionsItem label="渠道">
+                    <span class="pay-order-channel">
+                      <span>{{ channelDisplay(row as unknown as OrderVO) }}</span>
+                      <ReTag
+                        v-if="(row as unknown as OrderVO).channelImplemented === false"
+                        size="small"
+                        type="info"
+                        >暂未实现</ReTag
+                      >
+                    </span>
+                  </ElDescriptionsItem>
                   <ElDescriptionsItem label="币种">{{ currencyLabel(currencyOf(row as unknown as OrderVO)) }}</ElDescriptionsItem>
                   <ElDescriptionsItem label="订单金额">{{ moneySymbol(row as unknown as OrderVO) + fmtAmount((row as unknown as OrderVO).orderAmount) }}</ElDescriptionsItem>
                   <ElDescriptionsItem label="已付 / 退款">
@@ -1377,9 +1393,19 @@ function onCommand(command: string, row: OrderVO): void {
           <ElDescriptionsItem label="支付方">{{
             displayName(detailRow.userName, NAME_PLACEHOLDERS.user)
           }}</ElDescriptionsItem>
-          <ElDescriptionsItem label="渠道">{{
-            displayName(detailRow.channelName, NAME_PLACEHOLDERS.channel)
-          }}</ElDescriptionsItem>
+          <ElDescriptionsItem label="渠道">
+            <span class="pay-order-channel">
+              <span>{{
+                displayName(detailRow.channelName, NAME_PLACEHOLDERS.channel)
+              }}</span>
+              <ReTag
+                v-if="detailRow.channelImplemented === false"
+                size="small"
+                type="info"
+                >暂未实现</ReTag
+              >
+            </span>
+          </ElDescriptionsItem>
           <ElDescriptionsItem label="渠道类型">{{
             enumLabel(CHANNEL_TYPES, detailRow.channelType)
           }}</ElDescriptionsItem>
@@ -1541,7 +1567,12 @@ function onCommand(command: string, row: OrderVO): void {
           <div class="pay-toolbar-actions">
             <ReButton
               size="small"
-              :disabled="!detailRow"
+              :disabled="!detailRow || detailRow.channelImplemented === false"
+              :tip="
+                detailRow && detailRow.channelImplemented === false
+                  ? '该支付方式当前版本暂未实现，不能发起支付'
+                  : '向渠道发起真实支付'
+              "
               @click="openOperate('pay-start', detailRow)"
               >发起支付</ReButton
             >

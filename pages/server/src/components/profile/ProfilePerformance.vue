@@ -231,13 +231,20 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 
 <style scoped lang="scss">
 @use "./_profile-kit.scss";
-/* Argus performance.rs：live figures auto-fill minmax(120px,1fr)，gap 20×14；card_frame pt14/px16/pb16 + 8px。
-   auto-fit 而非 auto-fill：五张卡固定，auto-fill 会按最小轨宽算出多余空轨，卡片被压到 124px 且右侧留白。 */
+/* Argus performance.rs：卡面 pt14/px16/pb16 + 8px，gap 20×14。
+   列数按容器宽度确定：宽屏 5 卡一排（Argus 单行 vitals），工作台窄面板 2 列，窄屏 1 列。
+   不用 auto-fill：它会按最小轨宽算出多余空轨，把五卡压到 124px 且右侧留白。 */
 .perf {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px 20px;
   min-height: 0;
+}
+@media (max-width: 1100px) {
+  .perf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .perf { grid-template-columns: minmax(0, 1fr); }
 }
 .perf-card {
   display: flex;

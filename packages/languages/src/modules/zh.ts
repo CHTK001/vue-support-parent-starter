@@ -811,7 +811,9 @@ export default {
       },
       dockSection: "悬浮坞专属配置",
       dockConfig: "悬浮导航配置",
-      dockMode: { label: "模式", existing: "现有", minimal: "简约", island: "岛式" },
+      dockMode: { label: "模式", existing: "现有", minimal: "简约", island: "岛式", macos: "放大" },
+      /** 悬浮坞「放大」形态说明：指针邻近的图标放大，远离回落（macOS Dock 观感） */
+      dockModeMacosHint: "指针靠近的图标放大、远离回落，当前项下方显示运行小点",
       dockHeader: "显示顶部 Header",
       dockFocusEnter: "一键专注",
       dockFocusExit: "退出专注",

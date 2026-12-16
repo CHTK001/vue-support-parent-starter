@@ -37,7 +37,7 @@
 
 ## 5. 任务：进行中
 
-- P0/P1 增强浏览器验收（2026-12-15 开始；代码已落，四项增强 SFC parse errors=0；全量 vite build 被他会话在途三文件挡住：`pages/logger/StatsView.vue:498`、`pages/datalake/PipelineManageView.vue:35`、`pages/job/JobView.vue:1`，与本模块无关，待其落定后同窗构建再真人点击截图回填）
+- P0/P1 增强浏览器验收（2026-12-15 开始；四项增强代码已落、SFC parse errors=0、编码 BOM=0/FFFD=0；仍未验收，两个外部阻塞：① 全量 vite build 被他会话在途三文件挡住 `pages/logger/StatsView.vue:498`、`pages/datalake/PipelineManageView.vue:35`、`pages/job/JobView.vue:1`，`dist` 现无 `OsgiView-*.js`；② 194 `MonitorBackend` 起不来，`NoClassDefFoundError ScriptProviderResolver`，本地仓 jar 无此类、lib 无 jar 引用，属多时点构建混合，需维护窗口内同一次全量构建整组替换 lib）
 
 ## 6. 任务：未完成
 

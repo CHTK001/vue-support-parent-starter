@@ -717,6 +717,33 @@
 .pay-method-card__heading > .re-tag {
   align-self: flex-start;
 }
+/* 支付方式能力标签行：已实现 / 资金未实测，横排、随卡片宽度换行 */
+.pay-method-card__caps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-self: flex-start;
+}
+/* 开通指南下拉项：文案 + 能力标签同一行，标签右侧对齐 */.pay-guide-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pay-guide-option__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 订单渠道名 + 能力标签同行，标签不换行挤压名称 */
+.pay-order-channel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
 .pay-method-card > .el-button {
   align-self: flex-start;
 }

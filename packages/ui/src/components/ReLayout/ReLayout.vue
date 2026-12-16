@@ -522,7 +522,7 @@ function closeTab(tab: ReLayoutTab): void {
       />
 
       <section class="re-layout__main">
-        <div v-if="showTabs" class="re-layout__tabs" role="tablist" aria-label="工作区页签">
+        <div v-if="showTabs" class="re-layout__tabs" :class="{ 'has-slot': !!$slots.tabs }" role="tablist" aria-label="工作区页签">
           <slot name="tabs" :tabs="tabs" :active="activeTab">
             <button
               v-for="tab in tabs"
@@ -562,7 +562,7 @@ function closeTab(tab: ReLayoutTab): void {
               <ReIcon name="Plus" :size="13" />
             </button>
           </slot>
-          <div class="re-layout__tab-actions">
+          <div v-if="$slots['tab-actions'] || $slots['bottom-panel']" class="re-layout__tab-actions">
             <button
               v-if="$slots['bottom-panel']"
               type="button"
@@ -916,6 +916,11 @@ function closeTab(tab: ReLayoutTab): void {
 
 .re-layout__tabs::-webkit-scrollbar {
   display: none;
+}
+
+/* 宿主用 #tabs 插槽自带页签条（ReLayoutTabs）时，外层不再叠 8px 内缩，避免双重缩进且让页签条吃满宽度 */
+.re-layout__tabs.has-slot {
+  padding: 0;
 }
 
 .re-layout__tab {
