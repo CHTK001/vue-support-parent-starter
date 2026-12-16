@@ -43,6 +43,8 @@
 
 - ~~在线统计门户单测（多类型分组与下钻汇总）~~（2026-12-16，证据：新增 `src/utils/onlineStats.test.ts`，`node --experimental-strip-types` 跑 `==== RESULT 35/35 ====`、EXIT=0——12 种 `AuthType` 映射、未知回落「未返回登录方式」、`wechat-mini`→`WECHAT_MINI`、聚合键 userId 优先、同账号 WEB+GITEE 分组与日聚合取最大值、按类型日汇总（GITEE 3/2/1、缺失类型归零）、行级 `loginType` 优先于会话类型、同名不同 userId 不合并）
 
+- ~~登录时间轴抽屉失败态修复~~（2026-12-16，证据：`OnlineUserManage.vue` 抽出 `loadHistory` + `historyError`，失败渲染 `ReErrorState`（「加载登录时间轴失败」+「重新加载」），空态仅在 `!historyError` 时出现；真实路由 abort 探针 `temp/online-stats-accept/probe-fault.mjs` 10/10——中断时不再显示「没有记录」，放开后重试回 365/364 成功/1 失败；在线列表中断时统计区「在线统计加载失败」且无 KPI 0 值，恢复后真实读数，`results-fault.json` 与 `32`~`35-*.png`）
+
 ## 5. 任务：进行中
 
 - 脚本缓存状态面板登录态复验（2026-12-14 开始）：参数配置页右栏面板已接入统计/列表/单条刷新/单条删除/清空，待用真实登录态逐项真点并截图。
