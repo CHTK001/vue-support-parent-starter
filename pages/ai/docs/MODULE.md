@@ -18,6 +18,7 @@
 | 人脸维度上屏与就绪原因 | 支持 | `FaceLibraryPage.vue` 已落码并分段复验（`face-ready-text/face-ready-warn-consistent`），报告《人脸重识别》 |
 | 经纬度尾部提示 | 支持 | `ReidPage.vue`、`ReidLibraryPage.vue` 已落码 `#suffix` 提示；传图补验 `geo-suffix-rendered` 为真，tooltip 弹层文案在 Obscura 下未抓到（部分实测） |
 | 工作台页签键盘导航 | 支持 | `ReidPage.vue` 已落码 roving tabindex 与方向键；分段复验 `reid-tab-arrow` 为真 |
+| 人脸多标签属性分析（8 头，抽屉内） | 未实测 | `FaceLibraryPage.vue` 的 `属性分析` 区 + `face.api.ts#attributeDetail`（`POST /v2/face/attributes/detail`）；入口按 `attribute_model` 是否配置显隐，后端不支持多标签时原样展示后端提示。**仅定向 vue-tsc 0 新增错误，浏览器验收未做**（需后端部署含 cface 权重的 jar） |
 
 ## 3. SPI 支持矩阵
 
@@ -28,6 +29,7 @@
 ## 4. 任务：已完成
 
 - ~~人脸与 ReID 真链路基线验收（维度口径、命中剥离、双特征徽标）~~（2026-12-13，证据：报告《人脸重识别》完整基线轮 45/46 与清理回读）
+- ~~人脸库抽屉接多标签属性面板（cface attr 8 头）~~（2026-12-16，证据：`FaceLibraryPage.vue` + `face.api.ts#attributeDetail`，编码 BOM=0/FFFD=0，定向 vue-tsc 触碰文件 0 错误（3 条既有背景噪声在 `packages/ui`/icons）；**浏览器验收未做**，阻塞于后端未部署含 cface 权重的 jar）
 - ~~人脸重识别三处增强分段复验（就绪原因/经纬度提示/页签键盘）~~（2026-12-14，证据：报告《人脸重识别》分段复验 10/11 与截图 `v2-01/v2-02/v2-04`）
 - ~~人脸重识别生产级收尾（只读容错/按钮收敛/筛选常驻/预览占位）落码与分段复验~~（2026-12-14，证据：报告《人脸重识别》本轮收尾改动与截图 `v2-04-geo-suffix.png`；完整构建已补跑通过，全量复验列 §6 未完成）
 - ~~AI 配置中心 b6 段（远程工作区/分组管理/归档管理/会话配置）逐控件验收~~（2026-12-14，证据：`results-conn.json`、`results-sessiongroups.json`、`results-sessioncfg.json`、`results-sessionarchived.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`）
