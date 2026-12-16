@@ -9,6 +9,7 @@
     :style="toolbarStyle"
     @dblclick.stop.prevent
     @click.stop
+    @keydown="handleToolbarKeydown"
   >
     <div
       v-for="tool in visibleTools"
@@ -24,7 +25,14 @@
         tool?.className || '',
       ]"
       :data-tool-id="tool.id"
+      role="button"
+      :tabindex="tool.disabled ? -1 : 0"
+      :aria-label="tool.tooltip || tool.name || tool.id"
+      :aria-pressed="isToolActive(tool.id) ? 'true' : 'false'"
+      :aria-disabled="tool.disabled ? 'true' : 'false'"
       @click.stop="(e: MouseEvent) => handleToolClick(tool, e)"
+      @keydown.enter.prevent="handleToolKeyActivate(tool, $event)"
+      @keydown.space.prevent="handleToolKeyActivate(tool, $event)"
       @dblclick.stop.prevent
       @mouseenter="(e: MouseEvent) => handleToolHover(tool, e, true)"
       @mouseleave="(e: MouseEvent) => handleToolHover(tool, e, false)"
@@ -49,8 +57,14 @@
     </div>
     <div
       class="toolbar-collapse"
+      role="button"
+      tabindex="0"
+      :aria-label="isCollapsed ? '展开工具栏' : '收缩工具栏'"
+      :aria-expanded="isCollapsed ? 'false' : 'true'"
       :title="isCollapsed ? '展开' : '收缩'"
       @click.stop="toggleCollapse"
+      @keydown.enter.prevent.stop="toggleCollapse"
+      @keydown.space.prevent.stop="toggleCollapse"
     >
       <!-- 水平方向工具栏 -->
       <template v-if="config.direction === 'horizontal'">
@@ -160,8 +174,18 @@
       class="submenu-item toolbar-item"
       :class="[{ active: isToolActive(subTool.id) }, subTool.className]"
       :data-tool-id="subTool.id"
+      role="button"
+      tabindex="0"
+      :aria-label="subTool.tooltip || subTool.name || subTool.id"
+      :aria-pressed="isToolActive(subTool.id) ? 'true' : 'false'"
       @click.stop.prevent="
         (e: MouseEvent) => handleSubmenuItemClick(submenuState.parentTool!, subTool, e)
+      "
+      @keydown.enter.prevent.stop="
+        handleSubmenuItemClick(submenuState.parentTool!, subTool, $event)
+      "
+      @keydown.space.prevent.stop="
+        handleSubmenuItemClick(submenuState.parentTool!, subTool, $event)
       "
       @mouseenter="(e: MouseEvent) => handleToolHover(subTool, e, true)"
       @mouseleave="(e: MouseEvent) => handleToolHover(subTool, e, false)"
@@ -564,9 +588,45 @@ const handleToolClick = (tool: ToolItem, event: MouseEvent) => {
   }
 };
 
+// 键盘激活：与鼠标点击共用一条链路（含子菜单弹出定位）
+const handleToolKeyActivate = (tool: ToolItem, event: KeyboardEvent) => {
+  handleToolClick(tool, event as unknown as MouseEvent);
+};
+
+// 方向键在工具栏项之间移动焦点（APG toolbar 模式）
+const handleToolbarKeydown = (event: KeyboardEvent) => {
+  const keys = [
+    "ArrowRight",
+    "ArrowLeft",
+    "ArrowUp",
+    "ArrowDown",
+    "Home",
+    "End",
+  ];
+  if (!keys.includes(event.key)) return;
+  const target = event.target as HTMLElement | null;
+  if (!target?.classList?.contains("toolbar-item")) return;
+  const items = Array.from(
+    (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(
+      ".toolbar-item[tabindex='0']",
+    ),
+  );
+  if (items.length < 2) return;
+  const idx = items.indexOf(target);
+  if (idx < 0) return;
+  const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+  const next =
+    event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? items.length - 1
+        : (idx + (forward ? 1 : -1) + items.length) % items.length;
+  event.preventDefault();
+  items[next]?.focus();
+};
+
 // 关闭子菜单时清除位置
-const closeSubMenu = (toolId: string) => {
-  const index = openSubMenus.value.indexOf(toolId);
+const closeSubMenu = (toolId: string) => {  const index = openSubMenus.value.indexOf(toolId);
   if (index !== -1) {
     openSubMenus.value.splice(index, 1);
     emit("submenu-close", toolId);
@@ -1250,6 +1310,11 @@ defineExpose({
     background-color: var(--brand-600, var(--el-color-primary-dark-2));
     transform: translateY(0);
     transition: all 0.1s;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
   }
 
   @keyframes pulse-border {

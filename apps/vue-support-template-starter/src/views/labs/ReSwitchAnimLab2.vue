@@ -21,10 +21,11 @@ const statLayout = ref<'auto' | 'stacked'>('auto')
 const imgLayout = ref<'grid' | 'masonry'>('grid')
 
 const pwd = ref('secret-123')
-const tags = ref([
-  { label: '生产', value: 'prod' },
-  { label: '华东', value: 'east' },
-  { label: '高频', value: 'hot' },
+const tagValue = ref('生产')
+const tagTabs = ref([
+  { label: '生产', name: '生产' },
+  { label: '华东', name: '华东' },
+  { label: '高频', name: '高频' },
 ])
 const formFields = ref([{ prop: 'name', label: '名称', type: 'input', value: '示例' }])
 /** 16×16 透明 PNG，避免 lab 依赖外部图片 */
@@ -60,7 +61,7 @@ const probeApi = { enabled: () => isSwitchAnimationEnabled(), set: (v: boolean) 
 
     <section class="swb-row" data-case="tags">
       <span class="swb-tag">ReTags</span>
-      <div class="swb-body"><ReTags v-model="tags" :options="tags" :layout="tagsLayout" /></div>
+      <div class="swb-body"><ReTags v-model="tagValue" :tabs="tagTabs" :layout="tagsLayout" /></div>
       <button class="swb-btn" data-act="switch" @click="tagsLayout = tagsLayout === 'stack' ? 'idea' : 'stack'">切换</button>
     </section>
 
@@ -90,7 +91,7 @@ const probeApi = { enabled: () => isSwitchAnimationEnabled(), set: (v: boolean) 
 
     <section class="swb-row" data-case="image">
       <span class="swb-tag">ReImageGroup</span>
-      <div class="swb-body"><ReImageGroup :images="images" :layout="imgLayout" /></div>
+      <div class="swb-body"><ReImageGroup :src-list="images" :layout="imgLayout" :columns="3" /></div>
       <button class="swb-btn" data-act="switch" @click="imgLayout = imgLayout === 'grid' ? 'masonry' : 'grid'">切换</button>
     </section>
   </main>

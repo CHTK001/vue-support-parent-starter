@@ -216,20 +216,19 @@ function elementFromVNode(vnode: unknown, depth = 0): HTMLElement | null {
  * 拿不到时才退回 `$el`（单根直接是元素）与「沿锚点找同父兄弟元素」的老路径。</p>
  */
 function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLElement | null {
-  // 子树 vnode 拿到的就是「这次渲染实际挂上的那个根」，异步布局组件也不会错位
-  const fromTree = elementFromVNode(vm.$?.subTree);
-  if (fromTree) return fromTree;
   const el = vm.$el as Node | null | undefined;
   if (el && el.nodeType === 1) return el as HTMLElement;
-  if (!el) return null;
-  let cursor: Node | null = el;
-  // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
-  // 逐个跳到第一个同父元素（上限 60 个节点，够覆盖多分支组件）。
-  for (let step = 0; step < 60 && cursor; step += 1) {
-    cursor = cursor.nextSibling;
-    if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
+  if (el) {
+    let cursor: Node | null = el;
+    // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
+    // 逐个跳到第一个同父元素（上限 60 个节点，够覆盖多分支组件）。
+    for (let step = 0; step < 60 && cursor; step += 1) {
+      cursor = cursor.nextSibling;
+      if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
+    }
   }
-  return null;
+  // 老路径拿不到（Teleport / 兄弟不在同父 / 锚点缺失）时退回组件子树 vnode
+  return elementFromVNode(vm.$?.subTree);
 }
 
 /**
@@ -243,6 +242,7 @@ export function installSwitchAnimationMixin(app: App): void {
   app.mixin({
     created(this: {
       $props?: Record<string, unknown>;
+      $attrs?: Record<string, unknown>;
       $options?: { name?: string };
       $?: { type?: { name?: string; __name?: string; __file?: string }; subTree?: unknown };
       __reSwitchHandled?: boolean;
@@ -251,7 +251,11 @@ export function installSwitchAnimationMixin(app: App): void {
     }) {
       if (this.__reSwitchHandled) return;
       const props = this.$props;
-      if (!props || !("layout" in props)) return;
+      // 主题化包装组件（defineThemeComponent 的异步外壳）不声明 layout，layout 会落在 $attrs；
+      // 真正绘制的是其子组件，所以外壳与子组件都可能命中，两边都要看。
+      const hasLayout = !!props && ("layout" in props);
+      const hasAttrLayout = !!(this.$attrs && "layout" in this.$attrs);
+      if (!hasLayout && !hasAttrLayout) return;
       // 组件名：$options.name 只覆盖 defineOptions 的那批；<script setup> 的名字在组件类型上
       // （`type.__name` 由 SFC 编译按文件名注入），漏读它会把 ReSelect/ReSwitch 这类挡在门外。
       const type = this.$?.type;
@@ -259,7 +263,7 @@ export function installSwitchAnimationMixin(app: App): void {
       // 只处理 Re 组件（Element Plus 内部组件也有 layout 之类同名字段）
       if (!/^Re[A-Z]/.test(name)) return;
       this.__reSwitchStop = this.$watch(
-        () => this.$props?.layout,
+        () => this.$props?.layout ?? this.$attrs?.layout,
         () => {
           // 切换可能换掉子组件（ReSwitch 的 component :is、ReSelect 的分支组件），根元素甚至会
           // 连换两次；因此等到「同一元素连续两帧都还在且已连接」再下动画，避免动画落在
@@ -276,7 +280,19 @@ export function installSwitchAnimationMixin(app: App): void {
               if (attempt < max) requestAnimationFrame(() => run(attempt + 1, el));
               return;
             }
-            animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
+            const anim = animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
+            if (!anim) return;
+            // 少数组件（异步布局 chunk、v-if 换分支）会在动画开始后一两帧再换掉根元素，
+            // 那样动画随旧节点一起消失；这里补一次「换根就改挂到新根」，用户才会真的看到过渡。
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                const next = rootElementOf(this);
+                if (next && next !== el && next.isConnected) {
+                  anim.cancel();
+                  animateSwitch({ target: next, enabled: readExplicitSwitchFlag(this) });
+                }
+              }),
+            );
           };
           nextTick(() => requestAnimationFrame(() => run(0, null)));
         },

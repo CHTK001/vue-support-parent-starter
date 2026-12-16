@@ -1543,6 +1543,57 @@ defineExpose({
   z-index: 10;
 }
 
+/* 缩放 / 复位控件（右上角，Leaflet 惯用位置） */
+.map-zoom-control {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background-color: var(--bg-container, var(--el-bg-color));
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+
+  .map-zoom-control__btn {
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    color: var(--text-primary);
+    background-color: transparent;
+    border: none;
+    cursor: pointer;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+
+    svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    & + .map-zoom-control__btn {
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    &:hover {
+      color: var(--brand-500, var(--el-color-primary));
+      background-color: var(--bg-hover, var(--el-fill-color-light));
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+  }
+}
+
 /* 底图状态条：置于地图底部中间，不遮操作控件 */
 .map-tile-status {
   position: absolute;
