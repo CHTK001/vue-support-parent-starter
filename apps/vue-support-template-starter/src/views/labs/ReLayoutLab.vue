@@ -981,7 +981,7 @@ function onBranchAction(action: { id: string }): void {
       <template #toolbar>
         <div class="rl-lab__switcher-row">
           <span class="rl-lab__tb-slot rl-lab__tb-slot--left">
-            <ReButton class="rl-lab__icon" layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
             <ReLayoutSwitcher
               v-model="sidebarView"
               :items="[
@@ -1014,7 +1014,7 @@ function onBranchAction(action: { id: string }): void {
         />
       </template>
       <template #explorer-actions>
-        <ReButton class="rl-lab__icon" layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="openConfigPop($event)" />
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="openConfigPop($event)" />
       </template>
 
       <template #search>
@@ -1065,7 +1065,7 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <template #panel-actions>
-        <ReButton class="rl-lab__icon" layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll?.()" />
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll?.()" />
       </template>
 
       <template #panel>
@@ -1109,7 +1109,7 @@ function onBranchAction(action: { id: string }): void {
         <div v-if="splitTabId" class="rl-lab__split-pane">
           <div class="rl-lab__split-head">
             <span class="rl-lab__split-title">{{ splitTabLabel || tabs.find((tab) => tab.id === splitTabId)?.label || splitTabId }}</span>
-            <ReButton class="rl-lab__icon" layout="square" size="mini" icon="Close" tip="关闭副窗格" aria-label="关闭副窗格" @click="closeSplit" />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Close" tip="关闭副窗格" aria-label="关闭副窗格" @click="closeSplit" />
           </div>
           <ReLayoutMapCode
             class="rl-lab__editor rl-lab__editor--split"
@@ -1143,7 +1143,7 @@ function onBranchAction(action: { id: string }): void {
           @select="onStatusSelect"
         >
           <template #actions>
-            <ReButton class="rl-lab__icon" layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="openConfigPop($event)" />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="openConfigPop($event)" />
           </template>
         </ReLayoutStatusBar>
       </template>
@@ -1154,7 +1154,7 @@ function onBranchAction(action: { id: string }): void {
     <div v-if="configOpen" class="rl-lab__config-pop" :style="configPopStyle" role="dialog" aria-label="工作区配置">
       <div class="rl-lab__config-head">
         <span>工作区配置</span>
-        <ReButton class="rl-lab__icon" layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭配置" @click="configOpen = false" />
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭配置" @click="configOpen = false" />
       </div>
       <div class="rl-lab__config-body">
         <label class="rl-lab__config-row">

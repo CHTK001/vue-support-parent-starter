@@ -819,7 +819,8 @@ function closeTab(tab: ReLayoutTab): void {
 
 .re-layout__panel-head:hover {
   color: var(--ws-text, var(--text-primary));
-  background: var(--ws-hover, var(--bg-hover));
+  /* 大纲标题行是图标+文字，不是按钮：hover 只提亮文字，不铺按钮底色 */
+  background: transparent;
 }
 
 .re-layout__panel-chevron,

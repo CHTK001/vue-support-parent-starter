@@ -40,5 +40,8 @@ registerProfileTabExtensions({
 });
 
 export { signinRoutes, signinMenus } from "./routes";
+// 顶栏签到入口（安装期注册）：宿主调用 installSigninHeader(registerHeaderItem) 即可挂到 header 槽位
+export { createSigninHeaderItem, installSigninHeader } from "./header/install";
+export type { HeaderItemRegister, SigninHeaderItemDef } from "./header/install";
 export * from "./api/types";
 export * from "./api/signinApi";

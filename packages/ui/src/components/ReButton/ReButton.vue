@@ -195,6 +195,7 @@ const props = withDefaults(
     preset: undefined,
     active: false,
     decorative: false,
+    flat: false,
   },
 );
 
@@ -336,6 +337,7 @@ function onClick(e: MouseEvent): void {
         :preset="preset"
         :native-type="nativeType"
         :progress="progress"
+        :flat="flat"
         :aria-label="labelText"
         :aria-expanded="ariaExpanded"
         :aria-pressed="ariaPressed"

@@ -173,6 +173,7 @@ import type {
   ReTableSettings,
   ReTableEmptyAction,
   ReTableExportOptions,
+  ReTableExportScope,
   ReTableToolbarConfig,
   ReTableToolbarButton,
   ReTableSearchConfig,

@@ -10,12 +10,12 @@
  * `signin` 才渲染；`other.toolbar.signin: false` 可强制关闭；
  * 用户偏好（顶栏设置抽屉）在其之上。</p>
  */
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, type Component } from "vue";
 
 /** 顶栏条目定义（与 `@repo/theme` 的 HeaderItemDef 结构一致，避免包依赖） */
 export interface SigninHeaderItemDef {
   key: string;
-  component: unknown;
+  component: Component;
   flag?: string;
   collapsible?: boolean;
   priority?: "high" | "normal";

@@ -291,6 +291,12 @@ export class MarkerObject {
         50% { transform: scale(1.2); }
         100% { transform: scale(1); }
       }
+
+      /* 标签隐藏兜底：permanent tooltip 在 Leaflet 下可能 close/unbind 无效，
+         统一由容器类从 UI 层隐藏（showAllLabels 会移除该类）。 */
+      .sc-map-labels-hidden .leaflet-tooltip {
+        display: none !important;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -1104,6 +1110,12 @@ export class MarkerObject {
   public showAllLabels(): number {
     // 更新标签可见性状态
     this.labelsVisible = true;
+    // 移除「标签已隐藏」容器类（与 hideAllLabels 的 UI 层兜底配对）
+    try {
+      this.mapInstance?.getContainer()?.classList.remove("sc-map-labels-hidden");
+    } catch (e) {
+      logger.warn("移除标签隐藏类失败:", e);
+    }
     logger.debug(`全局标签可见性设为true`);
 
     let count = 0;
@@ -1175,6 +1187,13 @@ export class MarkerObject {
   public hideAllLabels(): number {
     // 更新标签可见性状态
     this.labelsVisible = false;
+    // UI 层兜底：Leaflet 的 permanent tooltip 在部分路径下既 close 不掉也 unbind 不掉
+    // （实测三项 Leaflet API 全无效），这里给容器挂类，由注入样式统一 display:none。
+    try {
+      this.mapInstance?.getContainer()?.classList.add("sc-map-labels-hidden");
+    } catch (e) {
+      logger.warn("添加标签隐藏类失败:", e);
+    }
     logger.debug(`全局标签可见性设为false`);
 
     // 在隐藏所有弹出框之前，先安全地关闭所有tooltip
@@ -1190,13 +1209,18 @@ export class MarkerObject {
               logger.warn(`关闭标签失败:`, err);
             }
             // permanent tooltip 在 Leaflet 下 closeTooltip/unbindTooltip 都可能不删除 DOM
-            // （实测 unbind 后元素仍 display:block），这里显式把 tooltip 图层从地图移除。
+            // （实测 unbind 后元素仍 display:block）；这里三层兜底：
+            // 解绑 → 从地图移除图层 → 直接摘掉 tooltip 的 DOM 元素。
             try {
               if (marker.getTooltip()) {
                 marker.unbindTooltip();
               }
               if (this.mapInstance && this.mapInstance.hasLayer(tooltip as any)) {
                 this.mapInstance.removeLayer(tooltip as any);
+              }
+              const el = (tooltip as any).getElement?.();
+              if (el && el.parentNode) {
+                el.parentNode.removeChild(el);
               }
             } catch (unbindErr) {
               logger.warn(`解绑标签失败:`, unbindErr);

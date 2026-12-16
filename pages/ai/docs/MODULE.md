@@ -67,7 +67,7 @@
 
 ## 6. 任务：未完成
 
-- 服务实例网关服务管理页本轮增强的浏览器生产级复验（原因：`AppKeysPage` 脱敏/状态筛选/字段对齐、服务台账状态筛选与账单流水、服务页连通测试/接入片段/日志详情/提示词影响面/火花线常显/开关统一已落码，后端 `POST /v2/service/instances/{id}/test` 已落地且门户测试 11/11、编码 6/6、定向 vue-tsc 无错误；最后一段真链路被 194 `8787` 反复自退（`000`，日志 `Root WebApplicationContext` 耗时 224~335 秒后进程消失）与 `15689` 被他会话 `vite dev` 反复占用阻断，最佳一轮 Obscura 探针 `PASS=10 FAIL=5`，真实实例卡与新增动作行已截图取证；前置：194 连续 `200` + `15689` 空窗，复跑命令见 `temp/gw-prod-accept/prod-seg3-run.ps1`）
+- 服务实例网关服务管理页本轮增强的浏览器生产级复验（原因：`AppKeysPage` 脱敏/状态筛选/字段对齐、服务台账状态筛选与账单流水、服务页连通测试/接入片段/日志详情/提示词影响面/火花线常显/开关统一已落码，后端 `POST /v2/service/instances/{id}/test` 已落地且门户测试 11/11、编码 6/6、定向 vue-tsc 无错误；2026-12-16 续跑进展：登录/服务页/真实实例卡与动作行/提示词弹层打开+填入+`PUT 200`+toast/夹具停删归零均已确证，完整轮最好 `PASS=12 FAIL=5`；**未定性项**：保存成功后弹层未自动关闭两次复现，但两次点击均为合成双击（两条相同 toast），需单次真实点击复验；**未确证项**：连通测试结果渲染、接入片段占位 Key、AppKey 台账脱敏；阻塞：194 于 08:21:22 被用户重启（事件 1074）后 8787 反复重启、可用内存低至 362MB，Obscura 反复 `Unable to preload CSS` 与中途断连；**另注**：15689 被他会话 dev 占用期间改用过私有 15789/15791（违反现行“端口定死”约束，已在报告中如实记录，后续只在 15689 空窗复跑）；前置：194 连续 `200` + 15689 空窗）
 - 全量稳定性复跑（原因：`dist-face-v8` 已全量 `46/46`，后续大改后仍需在好窗口补跑全量确认稳定性；前置：无，慢窗口下以结果文件 `group/mtime` 为准）
 - 只读接口瞬断容错深化：分组切换等接口真正回落后再断言/渲染（原因：重试与保留真值、显式 reload 已落码并实测，分组同源口径已收口，后续仅留意慢窗口下统计/列表/底栏一致性）
 - 统计卡、命中行、分组页签与工作台页签的语义按钮若改 `ReButton` 需同步补无障碍实测（原因：现行 `<button>` 语义正确，换皮风险高于收益）
@@ -80,3 +80,6 @@
 - 模型管理（2026-12-15 增强）：左栏状态筛选（全部/可用的/有模型/停用）+ 排序（默认/名称/启用占比/模型数/余额）偏好落盘；行级启停只发 `enabled` 并回读；↑/↓ 键盘漫游走 `data-provider-id`；对比弹窗「近7天调用」走 `/v2/usage/statistics`（查不到显示 —）；模板卡显示协议/鉴权/域名并可按协议搜索；供应商首载用 `ReSkeleton`。**试聊**（`ModelsProviderDetail.vue`）＝临时会话 + `apiService.chat({transport:'sse'})`，只消费 text/think/finish/turn_end，**不要复用会话 store**（会污染主会话列表），关窗 `deleteSession(id, true)` 清理；`runTrial` 里必须先 `cleanupTrialSession()` 再置 `trialRunning=true`（顺序反了会被复位成未运行）。
 - 最近一次大任务结论：完整基线轮证明三页主链路可跑通；后续半程轮多次被浏览器稳定性中断，不能冒充完整通过。2026-12-14 三处最小增强（就绪原因/经纬度提示/页签键盘）已落码并分段复验通过（10/11，tooltip 弹层文案在 Obscura 下未抓到按部分实测）；同日收尾改动（只读容错、按钮收敛、筛选常驻、预览占位）已落码，`dist-face-v8` 全量轮为 `46/46`（组 `accept-fr8-1797267173679`：切组请求带新组、底栏维度回填、登记/搜人/查重/比对/批量弹窗、重识别库与工作台全段、清理回读均已过），完整构建已补跑通过，全量稳定性复跑仍列 §6。
 - 服务管理页接口前缀：`v2Http()` 的 baseURL 是 `/v2`，所以 `http.get('/service/instances')` 实际请求 `/v2/service/instances`；验收预览 `vite.preview.acceptance.ts` 里的 `/service → /v2/service` 只是给直接请求 `/service/**` 的场景兜底（dev 配置无该代理）。**不要整页 `reload('/services')` 做刷新**——preview 下 `/services` 会命中 `/service` 前缀代理而后端 404；刷列表要点「全部刷新」或等静默轮询。
+- 服务页弹层的真实 DOM 根类是 **`.koi-dialog-shell`**（koi 主题把 class 落在 ElDialog 上，`.rm-dialog` 恒为 0）；验收选择器要写 `.el-dialog, .koi-dialog-shell`，只认 `.rm-dialog` 会误判“弹层没打开”。
+- `GET/PUT /v2/service/gateway-prompt` 的管理员判定走 `AiUserContext.isAdmin()` → 读 **请求会话里的 UserResume**：只带 `Authorization: Bearer`（无会话 Cookie）会回 `{ok:false,error:"无权限：仅管理员可查看网关提示词"}`，而 Cookie+Bearer 同发则 `ok:true`。裸 curl 复验必须带登录 cookie，否则会把“缺会话”误判成权限缺陷。
+- Obscura 下异步弹层偶发挂不上：控制台出现 `Unable to preload CSS for .../RePagination-*.css` / `KoiShellMinimizedDock-*.css`（文件在 `assets/` 确实存在）时，`openGatewayPrompt` 已执行、请求也发出，但 ReDialog 的异步主题 chunk 加载失败导致 DOM 里既无 `.el-dialog` 也无 `.koi-dialog-shell`。这是工具侧加载中断，不是产品缺陷；复验时先看控制台有没有该错误。
