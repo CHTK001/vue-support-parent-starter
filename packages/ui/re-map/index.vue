@@ -174,7 +174,6 @@ import type { TileStatus } from "./composables/MapObject";
 import { MarkerObject } from "./composables/MarkerObject";
 import { ShapeObject } from "./composables/ShapeObject";
 import { ToolbarObject } from "./composables/ToolbarObject";
-import { MeasureObject } from "./composables/MeasureObject";
 import type { MapEventType, Track } from "./types/index.ts";
 import { MapConfig, MapTile } from "./types/index.ts";
 import { DEFAULT_MAP_CONFIG, MapType, RenderMode } from "./types/map.ts";
@@ -346,7 +345,6 @@ let mapObj: MapObject | null = null;
 let toolbarObject: ToolbarObject | null = null;
 let markerObject: MarkerObject | null = null;
 let shapeObject: ShapeObject | null = null;
-let measureObject: MeasureObject | null = null;
 // 使用类型别名表示任意满足轨迹播放接口的对象
 let trackObj: any = null;
 let gridManager: GridManager | null = null;
@@ -699,9 +697,7 @@ const initMap = async () => {
       });
     }
 
-    // 创建测量对象
-    measureObject = new MeasureObject(mapObj.getMapInstance());
-
+    // 测距对象由 ToolbarObject 内部创建并管理（此处不再建第二份）
     // 标记地图已准备好
     mapReady.value = true;
     mapInitialized.value = true;
@@ -1018,10 +1014,7 @@ const handleToolActivated = (toolId: string) => {
     showFlightLinePanel.value = true;
   }
 
-  // 处理测距工具的激活
-  if (toolId === "measure") {
-    measureObject?.enable();
-  }
+  // 测距工具的激活同样交给 ToolbarObject（避免双实例）
 };
 
 // 处理工具停用
@@ -1055,11 +1048,8 @@ const handleToolDeactivated = (toolId: string) => {
     logger.debug("[Marker] 标签工具停用，显示所有标签");
   }
 
-  // 处理测距工具的停用
-  if (toolId === "measure") {
-    measureObject?.disable();
-    measureObject?.clear();
-  }
+  // 测距工具的生命周期由 ToolbarObject 单一持有（handleMeasureActivate/Deactivate），
+  // 组件层不再维护第二个 MeasureObject —— 两个实例同时监听地图点击会在同屏叠出两份测距结果。
 };
 
 // 处理图层面板关闭
@@ -1218,9 +1208,7 @@ onBeforeUnmount(() => {
     mapObj = null;
   }
 
-  // 销毁测量对象
-  measureObject?.destroy();
-  measureObject = null;
+  // 测距对象的销毁由 ToolbarObject.destroy() 负责（单一所有者）
 
   // 重置状态
   mapInitialized.value = false;

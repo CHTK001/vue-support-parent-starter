@@ -201,6 +201,13 @@ export class MeasureObject {
     // 获取点击位置
     const clickedPoint = e.latlng;
 
+    // 双击结束测量时 click 会先触发两次（同点位），第二次会产生 0 距离段与「0 米」标签；
+    // 与上一点几乎重合（<1m）的点击直接忽略。
+    const prev = this.points[this.points.length - 1];
+    if (prev && this.calculateDistance(prev, clickedPoint) < 1) {
+      return;
+    }
+
     // 添加点到测量点集合
     this.points.push(clickedPoint);
 
