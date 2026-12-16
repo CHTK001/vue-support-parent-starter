@@ -6607,10 +6607,10 @@ function switchLayout(key: ReTableSwitchLayout): void {
  * 表格 / 视图 / 卡片三者 DOM 结构完全不同，直接 v-if 换组件是「硬切」。
  * 这里按当前页行序做 FLIP：切前记录每个单元（表格行 / 视图项 / 卡片）的矩形，
  * 切后在新布局里按同索引取矩形，用 Web Animations 把单元从旧位置「飞」到新位置
- * （位移 + 双轴缩放（各自夹 0.6~1.6）+ 圆角按旧值补偿 + 淡入，按索引错峰）；
- * 文本区（视图的 body / 卡片的标题与字段区）在单元落定途中才延迟淡入，
- * 对齐参考稿「图先飞、字后到」的节奏。行数取前 40 个，避免长表大量动画卡顿；
- * prefers-reduced-motion 时直接切、不做任何动画。
+ * （位移 + 双轴缩放（各自夹 0.6~1.6）+ 圆角按旧值补偿 + 淡入，按索引错峰）。
+ * 参考稿还给内容区做了「文字后到」的延迟淡入，但那套卡片靠缩略图撑视觉；ReTable 的视图项/
+ * 卡片是纯文字块，把文字藏到 300ms 之后会读成「一片空白卡」（实测 49 号截图），故不做。
+ * 行数取前 40 个，避免长表大量动画卡顿；prefers-reduced-motion 时直接切、不做任何动画。
  *
  * <p>只在 `watch(activeLayout)` 里做：watch 默认 flush='pre'，回调时 DOM 还是旧布局，
  * 正好能读到「切前」矩形；这样工具栏切换器与受控 `layout` prop 两条路径都覆盖。</p> */
@@ -6646,13 +6646,6 @@ function layoutRect(el: HTMLElement): FlipRect {
   return { x: r.left, y: r.top, w: r.width, h: r.height, radius };
 }
 
-/** 切到某布局后要延迟淡入的子元素（视图 body / 卡片文字区）：让单元先飞、文字后到 */
-function layoutRevealEls(unit: HTMLElement, to: ReTableLayout): HTMLElement[] {
-  if (to === "table") return [];
-  const sel = to === "view" ? ".re-table__view-body" : ".re-table__card-title, .re-table__card-fields";
-  return [...unit.querySelectorAll<HTMLElement>(sel)];
-}
-
 /** 把 before 快照按同索引飞到新布局位置；after 取不到时最多重试两轮 */
 function runLayoutFlip(before: FlipRect[], to: ReTableLayout, attempt = 0): void {
   const afterEls = layoutUnitEls(to).slice(0, LAYOUT_FLIP_MAX);
@@ -6685,16 +6678,6 @@ function runLayoutFlip(before: FlipRect[], to: ReTableLayout, attempt = 0): void
       ],
       { duration: 560, delay: Math.min(i * 25, 900), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
     );
-    // 文字后到：延迟到单元已接近落点才淡入（对齐参考稿 300ms + i*30 的窗口，卡片/视图共用）
-    layoutRevealEls(el, to).forEach((child) => {
-      child.animate(
-        [
-          { opacity: 0, transform: "translateX(-10px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        { duration: 320, delay: 300 + i * 30, easing: "ease-out", fill: "backwards" },
-      );
-    });
   });
 }
 
