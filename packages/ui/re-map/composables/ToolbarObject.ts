@@ -480,6 +480,7 @@ export class ToolbarObject {
    * @param toolId 工具ID
    */
   handleToolClick(toolId: string): void {
+    console.log("[probe] handleToolClick(" + toolId + ") active=" + this.tools.find((t) => t.id === toolId)?.active);
     const tool = this.tools.find((tool) => tool.id === toolId);
 
     if (!tool || tool.disabled) {
@@ -832,6 +833,7 @@ export class ToolbarObject {
    * @param toolId 工具ID
    */
   deactivateTool(toolId: string): void {
+    console.log("[probe] deactivateTool(" + toolId + ") active=" + this.tools.find((t) => t.id === toolId)?.active);
     const tool = this.tools.find((tool) => tool.id === toolId);
 
     if (!tool) {
@@ -1088,19 +1090,6 @@ export class ToolbarObject {
         break;
       case "track-player":
         this.handleTrackPlayerDeactivate();
-        break;
-      case "label-toggle":
-        // 标签工具停用：隐藏全部标签（启用侧由 handleToolClick 的 showAllLabels 负责）
-        if (this.markerObj) {
-          const count = this.markerObj.hideAllLabels();
-          logger.debug(`标签工具停用，已隐藏 ${count} 个标签`);
-        }
-        break;
-      case "marker-toggle":
-        // 标记显隐工具停用：恢复全部标记可见
-        if (this.markerObj) {
-          this.markerObj.showAllMarkers();
-        }
         break;
       case "flight-line":
         this.handleFlightLineDeactivate();

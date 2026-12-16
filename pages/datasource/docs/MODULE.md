@@ -57,6 +57,8 @@
 
 ## 6. 任务：未完成
 
+- 数据源中心与数据库控制台增强的浏览器验收（2026-12-16 阻塞：194 `172.16.9.194:8082` TCP 已不在监听（ping 通、8082 无监听），属 194 monitor 部署侧问题，非本页缺陷；代码与含增强的 dist 已就绪：详情头测试过期提示、趋势空态紧凑、控制台空表/非空筛选；前置：8082 恢复 200 后按 `temp\ds-url-tc\ds-write2.cjs`（`DS_USE_PW=1`）同窗口逐控件断言并截图到 `D:\ch\验收报告\03-数据中心\数据源管理台生产验收\`）
+
 - 全量 `pnpm build` 复查（原因：本轮定向检查只覆盖本包三文件；全量构建会被 `packages/ui` 在途改动挡住——`ReTable.vue` 使用 `ReTableExportScope` 但未 import，另 `ReSliderVerify` 的 `vue-sliding-puzzle` 缺类型声明；两者均属他会话在途/历史问题，按规则不代改。前置：等他会话补齐后跑全量）
 - 194 部署环境已恢复（2026-12-16）：换用新版 `utils-support-spring-starter`（119459 B，字节码零引用 `ScriptProviderResolver`）后登录 `POST /v2/user/login` 200 并下发 accessToken；此前反复启不来/登录 500 的根因是「只换 utils-common 打断 utils-spring」。遗留观察：8082 慢启 200–1015 秒属宿主机内存压力，验收窗口要放宽预算
 - 同步日志堆栈折叠浏览器复验（原因：`expandDetailLines` 已按物理行展开并行级判定，本地样本探针通过，但 2026-12-15 8082 持续 000、8848 多次被错产物预览占用，详情折叠/展开未同窗截图；前置：8082 恢复 200 且 8848 为 monitor 新产物后打开 id=16 类失败详情，断言「已折叠 N 行」与展开后「收起堆栈」）
@@ -70,5 +72,6 @@
 - 关键类/入口：`src/views/ScDataSourceView.vue`、`src/views/sync/SyncTaskView.vue`、`src/views/sync/SyncTaskLogView.vue`、`src/api/syncTaskApi.ts`。
 - 当前有效口径：同步日志底条绑筛选总数 `filteredTotal`，统计失败保留旧值并在健康区置过期提示；筛选/关键词必须 `nextTick` 后再 `reload()`；详情过程日志默认折叠堆栈行，阶段划分复用 `phaseOf()`，复制走 `copyToClipboard` 单一实现。
 - 易踩坑：8848 混载时动态 chunk（`ReTable-*.js`）会拉取失败造成表格空白；不要在混载实例上逐控件验收。
+- 构建产物验收通道（2026-12-16 实测）：Obscura 0.2.9 跑本包 dist 会「壳挂不上」（`#app` 恒 0）或把 `/ms/datasource/list` 等请求重置成 `net::ERR_FAILED`，连置顶后的刷新都拿不到；改用 `DS_USE_PW=1`（`temp\ds-url-tc\ds-write2.cjs` 内置开关）走 Playwright 自带 Chromium + `storageState` 注入登录态，同 dist、同代理，结果可信。自建静态代理时 **`server.keepAliveTimeout = 1` 会掐断响应体、整页 JS 全失败**，必须 ≥30s；代理 API 响应可单独 `Connection: close`。
 - 194 后端判活口径（2026-12-16 实测，重要）：8082 出现「进程在、调度任务在跑、但前端 curl 全 000」时**不要判为未启动或崩溃**——远端 `netstat` 显示 `0.0.0.0:8082 LISTENING`（PID 即有 `@D:\monitor\monitor.args` 的 java），同时本机观测到该 PID 有上百条 `192.168.50.101:*` 的 ESTABLISHED/CLOSE_WAIT；光标日志里 `mem=99.2%~99.6%`、`cpu=71%~75%`，`SlowSqlDetectInterceptor` 反复报 `SELECT CURRENT_TIMESTAMP` 846~1478ms、`ms_backup_task` 扫描 688~808ms。根因是 194 整机内存/CPU 饱和导致请求超过前端 25~30s 预算，属环境而非产物缺陷。此时不要再 `schtasks /run` 叠进程，也不要按「no listener」重启；先等内存回落，判活以远端 `netstat :8082 + 本地 Invoke-WebRequest` 双证据为准。
 - 最近一次大任务结论：2026-12-16 备份中心全面增强已在 194 完成整批部署并在真实浏览器复验主体通过（统计下钻、导出当前页、队列抽屉与整任务重试、计划全链、保留上限保存回读、恢复建库开关与只读预览、操作列几何、操作日志），截图 `F2-01`～`F2-08` 与报告 §十九。**可复用验收口径**：① 统计带下钻点完要读「按备份状态筛选」的真实文本与列表条数，不能只看点击成功；② 导出后必须到下载目录按 mtime 取新文件并读内容核对，不能只看点击；③ 保留上限 `el-input-number` 用 `fill` 不落 v-model，需原生 setter + `input/change` 事件，且保存后要直连 `/config` 回读而不是只看界面旧读数；④ 计划/队列的写入按钮常为图标款（`aria-label` 定位），且加载骨架期间点击无效；⑤ 队列「按表重试」只在 item 为 FAILED/SKIPPED 时放行，item=DONE 返回 false 是设计口径，不要当缺陷。未验：无（本轮范围内全部通过）；环境提醒：8082 慢启需按 PID 过滤 `boot.log` 判活、成对模块须同批换 jar。`F2-09` 为导出三档截图。

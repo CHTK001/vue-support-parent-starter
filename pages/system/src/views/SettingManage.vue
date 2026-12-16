@@ -1851,7 +1851,7 @@ onMounted(() => {
         <div v-loading="historyLoading" class="setting-history">
           <ReAlert
             v-if="historySetting"
-            :title="`配置编码：${historySetting.sysSettingCode}`"
+            :title="`配置编码：${historySetting.sysSettingCode || historySetting.sysSettingName || '-'}`"
             type="info"
             :closable="false"
             class="mb-3"
