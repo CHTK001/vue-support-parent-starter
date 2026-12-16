@@ -20,7 +20,7 @@
 | 跨上下文失效广播 | 支持 | `BroadcastChannel`（`koi-script-cache-invalidate`），同库单例监听；分离收发通道 13/13 验收含 `broadcast channel observable`，专用 Worker 探针见 §6 |
 | 配置就绪后的库名迁移 | 降级 | `initScriptCache` 在已初始化且目标库不同时迁移旧库条目；迁移失败保留旧库继续可用；核心两库复制 13/13 已验，真实 `createApp` 两阶段时序见 §6 |
 | HTTP 离线缓冲与断网队列 | 支持 | `src/modules/httpOffline.ts`、`httpOffline.worker.ts`；既有探针 16/16（见全局规则 AGENTS.md HTTP 离线章节） |
-| 字段历史存储（ReSelect/ReInput 共用） | 支持 | `src/modules/fieldHistory.ts`（MRU、默认 8 条、`getStorageKey("field-history:<key>")`；ReSelect createdValues 落盘复用同一存储；默认共享，配置 `storage.userScopeKeys` 加 `field-history` 前缀条目即按账号隔离）；真点验收 31/31，增强复验 16/16，探针 `temp/history-accept/probe.mjs`，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
+| 字段历史存储（ReSelect/ReInput 共用） | 支持 | `src/modules/fieldHistory.ts`（MRU、默认 8 条、`getStorageKey("field-history:<key>")`；ReSelect createdValues 落盘复用同一存储；默认共享，配置 `storage.userScopeKeys` 加 `field-history` 前缀条目即按账号隔离；`onFieldHistoryChange` 订阅 `storage` 事件实现跨标签页同步，回调前先清内存镜像——否则别的标签页清空后本页会被镜像顶回旧值）；真点验收 31/31，增强复验 16/16，键盘/读屏与跨标签页 44/44（`temp/history-accept/probe-a11y.mjs`），报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 | 前端幂等动作（`createIdempotent` / `useIdempotentAction`） | 未实测 | `src/modules/idempotent.ts` + `src/composables/useIdempotentAction.ts`：同 key 并发共享一次执行、TTL 内重复调用返回 `replayed=true`（memory/session/local 可选，session 跨页面重挂载仍生效）、失败不写完成态可立即重试；签到/打卡已接（`pages/signin`、`pages/attendance` 命中时提示「请勿重复签到/打卡」）。定向 `vue-tsc` utils 与两包均零命中；浏览器逐控件真点未做 |
 
 ## 3. SPI 支持矩阵
@@ -34,6 +34,7 @@
 - ~~脚本缓存配额/LRU、模块缓存上限、跨上下文失效通知与完整性错误上下文~~（2026-12-14，证据：`UTILS_TSC=0`、`CORE_TSC=0`；真实入口验收 11/11，截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 - ~~配置就绪后的库名迁移与跨上下文广播复验~~（2026-12-14，证据：真实入口验收扩展为 13/13，含 `two-DB migration copy visible` 与 `broadcast channel observable`；截图 `07-平台能力/远程脚本存储缓存/01-增强落地生产级验收.png`）
 - ~~字段历史存储（fieldHistory 共用实现）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张 + results.json）
+- ~~字段历史跨标签页同步（`onFieldHistoryChange`：`storage` 事件触发，回调前清内存镜像，避免「别的标签页已清空、本页镜像顶回旧候选」）~~（2026-12-16，证据：两标签页真实链路——B 页点「清空」后 A 页面板在无交互下 1.2s 内收敛（`panel=false/items=0/stored=0`），整体 44/44（`temp/history-accept/probe-a11y.mjs`）；`tsc -p packages/utils` EXIT=0；报告同上「键盘与读屏」章节）
 - ~~前端幂等动作（`modules/idempotent` + `useIdempotentAction`）~~（2026-12-16，证据：`createIdempotent` 提供并发共享 + 完成态 TTL + `resetIdempotent`，`useIdempotentAction` 出 `run/pending/idle`；签到与打卡已接入并在命中去重时提示「请勿重复签到/打卡」；`vue-tsc -p packages/utils/tsconfig.json` 零命中，签到/考勤两包定向检查同样零命中）
 
 ## 5. 任务：进行中
