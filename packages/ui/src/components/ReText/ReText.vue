@@ -61,8 +61,7 @@ const props = withDefaults(
       /** 展开按钮文案，默认「展开」 */
       expandLabel?: string;
       /** 收起按钮文案，默认「收起」 */
-      collapseLabel?: string;
-    }
+      collapseLabel?: string;    }
   >(),
   {
     text: "",
@@ -1052,7 +1051,10 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
     class="re-text"
     :title="titleText"
   >
-    <slot>{{ text }}</slot>
+    <!-- text 与默认插槽二选一：显式 text 优先（与 focus / spoiler / obfuscate 分支同口径），
+         否则插槽优先，保持既有调用方按插槽传内容的写法不变 -->
+    <template v-if="text !== ''">{{ rawText }}</template>
+    <slot v-else>{{ text }}</slot>
     <ReButton
       v-if="moreVisible"
       link
