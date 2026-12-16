@@ -1011,6 +1011,7 @@ onMounted(() => {
   }
   void loadServicePage(true);
   void openDeepLinkRoom();
+  window.addEventListener('keydown', onGlobalKeydown);
 });
 
 onUnmounted(() => {
@@ -1018,6 +1019,7 @@ onUnmounted(() => {
   listRequest += 1;
   vm.setRowRefresher(null);
   if (keywordTimer) clearTimeout(keywordTimer);
+  window.removeEventListener('keydown', onGlobalKeydown);
 });
 
 function reloadAll(): void {
@@ -1594,7 +1596,37 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   overflow-y: auto;
   overscroll-behavior: contain;
   ul { margin: 0; padding: 0; list-style: none; }
+  li { position: relative; }
   li + li { border-top: 1px solid var(--border-subtle); }
+}
+
+/*
+ * hover 快捷主操作：叠在原状态标签位置，悬停/聚焦时显形，标签淡出。
+ * 用 absolute 而不是新增栅格列，避免常态挤占行宽导致文字截断。
+ */
+.svm-row-quick {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s var(--ease-out);
+}
+
+.svm-service-list li:hover .svm-row-quick,
+.svm-service-list li:focus-within .svm-row-quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.svm-service-list li:hover .directory-service .el-tag,
+.svm-service-list li:focus-within .directory-service .el-tag {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .svm-row-quick { transition: none; }
 }
 .svm-list-feedback {
   display: flex;

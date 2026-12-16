@@ -216,11 +216,12 @@ function elementFromVNode(vnode: unknown, depth = 0): HTMLElement | null {
  * 拿不到时才退回 `$el`（单根直接是元素）与「沿锚点找同父兄弟元素」的老路径。</p>
  */
 function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLElement | null {
+  // 子树 vnode 拿到的就是「这次渲染实际挂上的那个根」，异步布局组件也不会错位
   const fromTree = elementFromVNode(vm.$?.subTree);
-  if (fromTree && fromTree.isConnected) return fromTree;
+  if (fromTree) return fromTree;
   const el = vm.$el as Node | null | undefined;
   if (el && el.nodeType === 1) return el as HTMLElement;
-  if (!el) return fromTree;
+  if (!el) return null;
   let cursor: Node | null = el;
   // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
   // 逐个跳到第一个同父元素（上限 60 个节点，够覆盖多分支组件）。
@@ -228,7 +229,7 @@ function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLEl
     cursor = cursor.nextSibling;
     if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
   }
-  return fromTree;
+  return null;
 }
 
 /**
@@ -243,7 +244,7 @@ export function installSwitchAnimationMixin(app: App): void {
     created(this: {
       $props?: Record<string, unknown>;
       $options?: { name?: string };
-      $?: { type?: { name?: string; __name?: string; __file?: string } };
+      $?: { type?: { name?: string; __name?: string; __file?: string }; subTree?: unknown };
       __reSwitchHandled?: boolean;
       __reSwitchStop?: () => void;
       $watch: (getter: () => unknown, cb: () => void, options: { flush: "post" }) => () => void;

@@ -35,21 +35,16 @@ function cellLabel(cell: SignInDay) {
   return `${cell.date}${cell.date === today ? "，今天" : ""}，${state}`;
 }
 
-function focusCellAt(idx: number) {
-  const el = document.querySelectorAll(".calendar-cell")[idx] as HTMLElement | undefined;
-  el?.focus();
-}
-
 /** 按日期定位格子：不能按 days 下标取 DOM（days 含空占位，DOM 只有真实格，会整体错位） */
 function focusCellByDate(date: string) {
   const el = document.querySelector(`.calendar-cell[data-date="${date}"]`) as HTMLElement | null;
   el?.focus();
 }
 
-function onCellKeydown(ev: KeyboardEvent, idx: number) {
+function onCellKeydown(ev: KeyboardEvent, cell: SignInDay) {
   // Home 回到今天（当前月内按日期定位；跨月由「上/下个月」按钮负责）
   if (ev.key === "Home") {
-    if (!props.days.some((cell) => cell?.date === today)) return;
+    if (!props.days.some((c) => c?.date === today)) return;
     ev.preventDefault();
     focusCellByDate(today);
     return;
@@ -57,8 +52,12 @@ function onCellKeydown(ev: KeyboardEvent, idx: number) {
   if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
   ev.preventDefault();
   const delta = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : ev.key === "ArrowDown" ? 7 : -7;
-  const nextIdx = Math.min(props.days.length - 1, Math.max(0, idx + delta));
-  focusCellAt(nextIdx);
+  // 按日期加减后回查真实格子：不能直接对 days 下标做 DOM 索引（days 含空占位会错位）
+  const d = new Date(`${cell.date}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return;
+  d.setDate(d.getDate() + delta);
+  const target = localDateStr(d);
+  if (props.days.some((c) => c?.date === target)) focusCellByDate(target);
 }
 </script>
 
@@ -84,6 +83,7 @@ function onCellKeydown(ev: KeyboardEvent, idx: number) {
             class="calendar-cell flex h-14 items-center justify-center rounded-lg border border-solid transition-all duration-200"
             tabindex="0"
             role="button"
+            :data-date="cell.date"
             :class="[
               cell.signed
                 ? 'border-[var(--status-success)] bg-[var(--bg-fill)]'
@@ -92,7 +92,7 @@ function onCellKeydown(ev: KeyboardEvent, idx: number) {
             ]"
             :aria-label="cellLabel(cell)"
             :title="cellLabel(cell)"
-            @keydown="onCellKeydown($event, idx)"
+            @keydown="onCellKeydown($event, cell)"
           >
             <div class="text-center">
               <div class="flex items-center gap-1">

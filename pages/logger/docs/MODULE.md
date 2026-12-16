@@ -60,7 +60,7 @@
 
 ## 6. 任务：未完成
 
-- 日志检索首屏恒空：实测定位为**不传 `app` 的事件查询恒空**（`/v2/logger/events?limit=3`、`&start=0&end=+1d`、`&start=-24h&end=now` 三种都 `items:[]`；`&app=monitor&start=-24h&end=now` 返回 3 条真实事件，`ts` 为毫秒）。即 `prefix="logger:"` 的扫描拿不到批次、`prefix="logger:<app>:"` 正常；前端「全部应用」默认不传 `app`，故页面恒空态。已在 `KvLoggerEventStore.query` 加「首页从时间窗起点起扫」种子键并部署 194（SHA `6695255C…`，备份 `.bak-kvquery-20261216-170914`），app 作用域查询因此不再全量扫描；**空 app 的跨应用合并分页未实现，仍属未闭环缺陷。**
+- 日志检索首屏恒空：实测定位为两层问题——① **不传 `app` 时事件查询恒空**（`?limit=3`、`&start=0&end=+1d`、`&start=-24h&end=now` 全 `items:[]`；`&app=monitor&start=-24h&end=now` 返回 3 条真实事件，`ts` 毫秒级），即 `prefix="logger:"` 扫描拿不到批次、`prefix="logger:<app>:"` 正常，而前端「全部应用」默认不传 `app`；② 以 `?app=monitor` 进入后页面发出同参请求并 200，界面仍 0 行（curl 同参返回 3 行），未定位。已在 `KvLoggerEventStore.query` 加「首页从时间窗起点起扫」种子键并部署 194（SHA `6695255C…`，备份 `.bak-kvquery-20261216-170914`）；**两层均未闭环。**
 - 检索页密度切换点击超时、行展开无行、控制台「清空缓冲」被 SSE 回填、封锁页「解除封锁」输入定位失败，均属探针与真实语义待重写。
 
 ## 7. 上下文说明（大任务后必更新）

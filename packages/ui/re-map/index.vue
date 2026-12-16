@@ -31,6 +31,53 @@
       @tool-deactivated="handleToolDeactivated"
       class="map-toolbar"
     />
+    <!-- 缩放 / 复位控件（右上角） -->
+    <div
+      v-if="props.showZoomControl && mapReady"
+      class="map-zoom-control"
+      role="group"
+      aria-label="地图缩放"
+    >
+      <button
+        type="button"
+        class="map-zoom-control__btn"
+        data-act="zoom-in"
+        aria-label="放大"
+        title="放大"
+        @click.stop="handleZoomIn"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M7 3h2v4h4v2H9v4H7V9H3V7h4V3Z" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="map-zoom-control__btn"
+        data-act="zoom-out"
+        aria-label="缩小"
+        title="缩小"
+        @click.stop="handleZoomOut"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M3 7h10v2H3V7Z" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="map-zoom-control__btn"
+        data-act="zoom-reset"
+        aria-label="复位视图"
+        title="复位视图"
+        @click.stop="handleZoomReset"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M8 1.5 1.5 7h1.9v6.5h3.3V9.6h2.6v3.9h3.3V7h1.9L8 1.5Z"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
+    </div>
     <!-- 添加坐标面板 -->
     <CoordinatePanel
       v-if="showCoordinatePanel"
@@ -345,6 +392,26 @@ const handleTileRetry = () => {
   }
 };
 
+// 缩放 / 复位（走 Leaflet 自带 zoomIn/zoomOut，自动遵守 minZoom/maxZoom）
+const handleZoomIn = () => {
+  const map = mapObj?.getMapInstance?.();
+  if (map) map.zoomIn();
+  else mapObj?.setZoom((mapObj?.getZoom?.() || 0) + 1);
+};
+
+const handleZoomOut = () => {
+  const map = mapObj?.getMapInstance?.();
+  if (map) map.zoomOut();
+  else mapObj?.setZoom((mapObj?.getZoom?.() || 0) - 1);
+};
+
+const handleZoomReset = () => {
+  const center = props.center || [39.90923, 116.397428];
+  const zoom = typeof props.zoom === "number" ? props.zoom : 10;
+  mapObj?.setCenter?.(center[0], center[1]);
+  mapObj?.setZoom?.(zoom);
+};
+
 // 坐标选项
 const coordinateOptions = computed<CoordinateOptions>(() => ({
   decimals: props.coordinateOptions?.decimals ?? 8,
@@ -582,6 +649,9 @@ const initMap = async () => {
       logger.error("地图初始化失败");
       return;
     }
+
+    // 应用缩放范围（init 内已按配置应用一次；props 变更后再同步）
+    mapObj.setZoomLimits?.(props.minZoom, props.maxZoom);
 
     // 创建工具栏对象
     toolbarObject = new ToolbarObject(props.toolbarConfig, mapObj);
@@ -1166,6 +1236,16 @@ watch(centerVersion, () => {
   }
 });
 
+// 缩放范围变更时同步到地图（不重建地图）
+watch(
+  () => `${props.minZoom ?? ""},${props.maxZoom ?? ""}`,
+  () => {
+    if (mapObj && mapInitialized.value) {
+      mapObj.setZoomLimits(props.minZoom, props.maxZoom);
+    }
+  },
+);
+
 watch(
   () => props.zoom,
   (newZoom) => {
@@ -1340,6 +1420,16 @@ defineExpose({
   getShapes: () => {
     const all = shapeObject?.getAllShapes?.();
     return all ? Array.from(all.values()) : [];
+  },
+  // 视图范围：把当前视野缩放到给定经纬范围（[[lat,lng],[lat,lng]] 或 Leaflet LatLngBounds）
+  fitBounds: (
+    bounds: [[number, number], [number, number]] | any,
+    options?: Record<string, unknown>,
+  ) => {
+    const map = mapObj?.getMapInstance?.();
+    if (!map) return false;
+    map.fitBounds(bounds, options as any);
+    return true;
   },
   clearShapes: () => shapeObject?.clearAll(),
 

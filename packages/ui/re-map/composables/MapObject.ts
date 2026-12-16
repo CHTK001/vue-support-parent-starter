@@ -119,6 +119,9 @@ export class MapObject {
       // 添加缩放控件到右上角
       // L.control.zoom({ position: 'topright' }).addTo(this.mapInstance);
 
+      // 应用缩放范围（未配置时交给 Leaflet 默认值）
+      this.applyZoomLimits();
+
       // 如果配置了比例尺，则添加比例尺控件
       if (this.configObject.getShowScaleLine()) {
         this.scaleControl = L.control
@@ -436,6 +439,26 @@ export class MapObject {
   }
 
   /**
+   * 应用配置中的缩放范围
+   */
+  private applyZoomLimits(): void {
+    if (!this.mapInstance) return;
+    const min = this.configObject.getMinZoom?.();
+    const max = this.configObject.getMaxZoom?.();
+    if (typeof min === "number") this.mapInstance.setMinZoom(min);
+    if (typeof max === "number") this.mapInstance.setMaxZoom(max);
+  }
+
+  /**
+   * 运行时设置缩放范围（宿主可在配置变更后调用）
+   */
+  public setZoomLimits(minZoom?: number, maxZoom?: number): void {
+    if (!this.mapInstance) return;
+    if (typeof minZoom === "number") this.mapInstance.setMinZoom(minZoom);
+    if (typeof maxZoom === "number") this.mapInstance.setMaxZoom(maxZoom);
+  }
+
+  /**
    * 切换底图
    * @param mapType 地图类型
    * @param mapTile 瓦片类型
@@ -472,8 +495,7 @@ export class MapObject {
     return true;
   }
 
-  /** 注册瓦片状态监听（宿主据此显示「加载中 / 加载失败 + 重试」） */
-  public setTileStatusListener(
+  /** 注册瓦片状态监听（宿主据此显示「加载中 / 加载失败 + 重试」） */  public setTileStatusListener(
     listener: ((info: TileStatusInfo) => void) | null,
   ): void {
     this.tileStatusListener = listener;

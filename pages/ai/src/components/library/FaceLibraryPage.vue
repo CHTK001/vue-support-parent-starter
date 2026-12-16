@@ -743,6 +743,32 @@
               </div>
             </dl>
 
+            <!--
+              多标签属性（cface attr 一类模型）：一次出性别/年龄/表情/口罩/眼镜/帽子/胡子/肤色。
+              入口只在配置了 attribute_model 时露出；后端判定该模型不支持多标签时，把它的话原样显示，
+              不拿单标签结果补齐，也不在没分析时先渲染一排「否」冒充结论。
+            -->
+            <section v-if="attributeReady" class="fl-attrs">
+              <header class="fl-attrs-head">
+                <h4 class="fl-drawer-title">属性分析</h4>
+                <ReButton layout="square" size="mini" icon="DataAnalysis" tip="分析这张脸的属性"
+                  aria-label="分析这张脸的属性" :disabled="attrLoading || busy"
+                  @click="analyzeAttr(activeRow)" />
+              </header>
+              <p v-if="attrError" class="fl-attrs-error">{{ attrError }}</p>
+              <div v-else-if="attrView" class="fl-attrs-grid">
+                <span class="fl-attr">性别 <b>{{ attrView.gender }}</b></span>
+                <span class="fl-attr">年龄 <b>{{ attrView.age == null ? '—' : attrView.age.toFixed(1) }}</b></span>
+                <span class="fl-attr">表情 <b>{{ attrView.emotion }}</b></span>
+                <span class="fl-attr">肤色 <b>{{ attrView.skin }}</b></span>
+                <span class="fl-attr" :class="{ 'is-on': attrView.mask }">口罩</span>
+                <span class="fl-attr" :class="{ 'is-on': attrView.glasses }">眼镜</span>
+                <span class="fl-attr" :class="{ 'is-on': attrView.hat }">帽子</span>
+                <span class="fl-attr" :class="{ 'is-on': attrView.beard }">胡子</span>
+              </div>
+              <p v-else class="fl-attrs-hint">{{ attrLoading ? '分析中…' : '点右上角按钮分析这张脸' }}</p>
+            </section>
+
             <h4 class="fl-drawer-title">身份信息</h4>
             <dl class="fl-fields">
               <div class="fl-field">
@@ -979,6 +1005,15 @@ const modelConfig = useModelConfigStore()
 const landmarkModel = computed(() => configuredValue(modelConfig.faceMerged, 'landmark_model'))
 /** 修复模型（`restore_model`）对当前用户的生效值；空 = 未配置，隐藏「修复」入口 */
 const restoreModel = computed(() => configuredValue(modelConfig.faceMerged, 'restore_model'))
+/**
+ * 属性模型（`attribute_model`）对当前用户的生效值。
+ *
+ * <p>入口只在配置了模型时出现。**注意它不保证是多标签模型**：cface attr 这类模型才支持一次出
+ * 8 个头，老的单标签属性模型（InsightFace genderage 等）仍只走 `/face/attributes`。
+ * 因此这里只控制「是否露出入口」，多标签是否可用由后端判定，不支持时把它的话原样显示。</p>
+ */
+const attributeModel = computed(() => configuredValue(modelConfig.faceMerged, 'attribute_model'))
+const attributeReady = computed(() => String(attributeModel.value ?? '').trim() !== '')
 const registry = useFaceRegistry()
 const gridRef = ref<HTMLElement | null>(null)
 /** 列表视图容器：viewerjs 宿主（与网格同一条预览通路） */
@@ -1921,6 +1956,87 @@ function openLandmark(item: Row) {
   lmItem.value = item
   lmVisible.value = true
 }
+
+/**
+ * 多标签属性分析的状态（每个档案独立一次，切行即清）。
+ *
+ * <p>`attrForId` 挡住「点 A 分析、结果回来时已经切到 B」的旧响应：
+ * 只有发起时的行 id 仍是当前行才落结果，否则丢弃。</p>
+ */
+const attrResult = ref<Record<string, unknown> | null>(null)
+const attrError = ref('')
+const attrLoading = ref(false)
+let attrForId = ''
+
+/**
+ * 分析当前档案的人脸属性（走 `POST /v2/face/attributes/detail`）。
+ *
+ * <p>取图优先用登记时落存的裁剪脸（与属性模型的输入口径一致：112 直接 resize），
+ * 没有裁剪脸才回落原图。取不到图就明确报，不拿空白图去凑一次推理。</p>
+ *
+ * @param item 列表行
+ */
+async function analyzeAttr(item: Row) {
+  if (!attributeReady.value) {
+    message.info('人脸属性模型未配置：请先在「系统配置 → 人脸识别」中配置 attribute_model')
+    return
+  }
+  if (!item.hasImage) {
+    message.info('该条没有人脸图，无法分析属性')
+    return
+  }
+  const id = String(item.id)
+  attrForId = id
+  attrLoading.value = true
+  attrError.value = ''
+  attrResult.value = null
+  try {
+    const blob = (await apiService.faceImageBlob(id, group.value).catch(() => null))
+      ?? (await apiService.originalImageBlob(id, group.value).catch(() => null))
+    if (!blob) {
+      throw new Error('取不到该条的人脸图')
+    }
+    const data = await apiService.attributeDetail(blob, `face-${id}.png`)
+    if (attrForId === id) {
+      attrResult.value = data
+    }
+  } catch (e) {
+    if (attrForId === id) {
+      // 后端原话直接展示：多标签模型未配置时会说「当前属性模型不支持多标签输出」，
+      // 不要改写成「分析失败」把可诊断信息吞掉
+      attrError.value = (e as Error)?.message || '属性分析失败'
+    }
+  } finally {
+    if (attrForId === id) {
+      attrLoading.value = false
+    }
+  }
+}
+
+/** 切换档案时清空上一条的属性结果，避免把 A 的属性显示在 B 上 */
+watch(() => activeRow.value?.id, () => {
+  attrForId = String(activeRow.value?.id ?? '')
+  attrResult.value = null
+  attrError.value = ''
+  attrLoading.value = false
+})
+
+/** 属性结果的展示视图（把后端原值规整成可直接渲染的字段，缺项显示 — 而不是 0/false） */
+const attrView = computed(() => {
+  const r = attrResult.value
+  if (!r) return null
+  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : null)
+  return {
+    gender: String(r.gender ?? '—'),
+    age: num(r.age),
+    emotion: String(r.emotion ?? '—'),
+    skin: String(r.skin ?? '—'),
+    mask: r.mask === true,
+    glasses: r.glasses === true,
+    hat: r.hat === true,
+    beard: r.beard === true,
+  }
+})
 
 function toggleSelect(item: Row) {
   const s = selected.value
@@ -3481,6 +3597,64 @@ onBeforeUnmount(() => {
   font-size: 12px;
   font-weight: 600;
   color: var(--rm-text-secondary, var(--el-text-color-secondary));
+}
+
+/* 多标签属性：标题与触发按钮同一行，结果按两列小格铺开 */
+.fl-attrs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fl-attrs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fl-attrs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fl-attr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  background: var(--bg-fill);
+}
+
+.fl-attr b {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 命中的二值属性用品牌色描边表达「有」，未命中保持中性，不只靠文字有无 */
+.fl-attr.is-on {
+  color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--brand-500);
+}
+
+.fl-attrs-hint,
+.fl-attrs-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.fl-attrs-hint {
+  color: var(--text-secondary);
+}
+
+.fl-attrs-error {
+  color: var(--status-error);
 }
 
 .fl-fields {

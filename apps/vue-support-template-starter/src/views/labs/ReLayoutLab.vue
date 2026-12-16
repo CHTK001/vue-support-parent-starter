@@ -1733,6 +1733,14 @@ function onBranchAction(action: { id: string }): void {
   min-height: 0;
 }
 
+/* ReLayoutMapCode 的根是 flex 子项，默认 flex:0 1 auto 会被内容宽度卡住（短文件时编辑区只占一半宽度、
+   缩略图浮在代码右缘）。显式让它撑满窗格，缩略图才会贴编辑区右缘。 */
+.rl-lab__pane-main > :deep(.re-layout-map),
+.rl-lab__split-pane > :deep(.re-layout-map) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .rl-lab__split-pane {
   display: flex;
   flex: 1 1 0;

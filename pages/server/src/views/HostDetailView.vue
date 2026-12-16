@@ -2491,6 +2491,20 @@ async function releaseHostMemory(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+/* Argus 性能页外壳：整页单列、窗口底色，页头 26px 标题 + 右侧 15px 元信息 */
+.argus-host {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 100%;
+  padding: 16px 16px 24px;
+  background: var(--argus-window-bg);
+  color: var(--argus-ink);
+}
+.argus-host__head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.argus-host__title { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.1; color: var(--argus-ink); }
+.argus-host__meta { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--argus-ink-2); }
+
 /* 性能视图切换条：总览 / 详情，右对齐并留出与卡片的间距 */
 .hd-perf-view {
   display: flex;

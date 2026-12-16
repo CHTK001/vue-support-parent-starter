@@ -174,6 +174,8 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
   private readonlyMode = false;
   private gridVisible: boolean;
   private scale = 1;
+  /** 首次装图是否已 fit；之后 resize 不再 fit，避免重置用户缩放 */
+  private initialFitDone = false;
   private center = { x: 0, y: 0 };
   private traceEnabled = false;
   private traced = { up: new Set<string>(), down: new Set<string>() };
@@ -356,6 +358,7 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.historyDisabled = wasHistoryDisabled;
     this.rebuildAll();
     this.fitInitialView();
+    this.initialFitDone = true;
     this.emitSelection();
     this.emit("cell:added", { cells: [...this.nodes.values(), ...this.edges.values()] });
     this.emit("cell:changed", { cells: [...this.nodes.values(), ...this.edges.values()] });
@@ -1507,13 +1510,25 @@ export class FlowGraphEngine25D implements FlowGraphEngineContract {
     this.updateCamera(); this.handlers.onScale?.(this.scale); this.render();
   }
 
+  /**
+   * 容器尺寸变化：只同步渲染尺寸与网格。
+   *
+   * <p>首次挂载才做一次 fit（此时还没有用户缩放意图）；之后的 resize 若再 fit，
+   * 会把用户刚点的「放大/缩小/1:1」立刻重置回 fit 倍率——实测在 OSGi 页表现为
+   * 六个工具钮点了读数恒 60%。因此后续 resize 保留当前 scale 与 center。</p>
+   */
   private resize(): void {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth); const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height, false);
     this.camera.left = -width / 2; this.camera.right = width / 2;
     this.camera.top = height / 2; this.camera.bottom = -height / 2;
-    this.camera.updateProjectionMatrix(); this.updateCamera(); this.buildGrid(); this.fitInitialView(); this.render();
+    this.camera.updateProjectionMatrix(); this.updateCamera(); this.buildGrid();
+    if (!this.initialFitDone) {
+      this.initialFitDone = true;
+      this.fitInitialView();
+    }
+    this.render();
   }
 
   private updateCamera(): void {

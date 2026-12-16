@@ -184,6 +184,22 @@ export class ConfigObject {
   }
 
   /**
+   * 获取最小缩放级别
+   * @returns 最小缩放级别（未配置时 undefined，由 Leaflet 决定）
+   */
+  public getMinZoom(): number | undefined {
+    return (this.config as any).minZoom;
+  }
+
+  /**
+   * 获取最大缩放级别
+   * @returns 最大缩放级别（未配置时 undefined，由 Leaflet 决定）
+   */
+  public getMaxZoom(): number | undefined {
+    return (this.config as any).maxZoom;
+  }
+
+  /**
    * 获取坐标选项
    * @returns 坐标选项
    */
