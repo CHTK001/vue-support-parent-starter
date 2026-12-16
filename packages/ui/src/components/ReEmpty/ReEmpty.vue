@@ -24,6 +24,11 @@
   <div v-if="layout === 'plot' && plotFailed" class="re-empty__fallback" role="status">
     <slot name="description">{{ description || "暂无数据" }}</slot>
   </div>
+  <!-- plot 布局的默认插槽（动作区）：el/modern 已各自渲染，plot 此前漏了这一份，
+       导致宿主的「重试 / 清除筛选」按钮在 plot 空态下从不显示。 -->
+  <div v-if="layout === 'plot' && $slots.default" class="re-empty__actions">
+    <slot />
+  </div>
 
   <!-- 默认 el-empty 布局 -->
   <el-empty
@@ -167,5 +172,13 @@ watch(
 .re-empty__fallback {
   color: var(--text-secondary);
   text-align: center;
+}
+/* plot 空态的默认插槽动作区：图下方居中、与图留出一档间距 */
+.re-empty__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
 }
 </style>
