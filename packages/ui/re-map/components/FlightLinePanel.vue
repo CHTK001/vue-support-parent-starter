@@ -414,9 +414,9 @@ onMounted(() => {
 <style scoped>
 .flight-line-panel {
   position: absolute;
-  background-color: #fff;
+  background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-lg);
   width: 320px;
   max-width: 90%;
   z-index: 1000;
@@ -457,8 +457,8 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 12px 16px;
-  background-color: #1890ff;
-  color: #fff;
+  background-color: var(--brand-500, var(--el-color-primary));
+  color: var(--text-inverse);
   border-top-left-radius: 4px;
   border-top-right-radius: 4px;
 }
@@ -476,7 +476,7 @@ onMounted(() => {
 .close-btn {
   background: none;
   border: none;
-  color: #fff;
+  color: var(--text-inverse);
   cursor: pointer;
   padding: 2px;
   display: flex;
@@ -598,19 +598,19 @@ onMounted(() => {
   display: flex;
   align-items: center;
   padding: 10px;
-  border: 1px solid #e8e8e8;
+  border: 1px solid var(--border-default);
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.3s ease;
 }
 
 .flight-line-item:hover {
-  background: var(--el-bg-color-overlay);
+  background: var(--bg-hover, var(--el-bg-color-overlay));
 }
 
 .flight-line-item.selected {
-  background-color: #e6f7ff;
-  border-color: #1890ff;
+  background-color: var(--brand-50);
+  border-color: var(--brand-500, var(--el-color-primary));
 }
 
 .flight-line-color {
@@ -636,7 +636,7 @@ onMounted(() => {
 
 .flight-line-details {
   font-size: 12px;
-  color: #999;
+  color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

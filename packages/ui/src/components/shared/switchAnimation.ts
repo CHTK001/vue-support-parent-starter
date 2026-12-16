@@ -230,9 +230,16 @@ export function installSwitchAnimationMixin(app: App): void {
         () => this.$props?.layout,
         () => {
           const el = rootElementOf(this);
+          const anchor = this.$el as Node | null | undefined;
+          const chain: string[] = [];
+          let cursor: Node | null = anchor ?? null;
+          for (let i = 0; i < 6 && cursor; i += 1) {
+            chain.push(`${cursor.nodeType}:${(cursor.nodeName || "").slice(0, 12)}:${(cursor as Element).className ? String((cursor as Element).className).slice(0, 18) : ""}`);
+            cursor = cursor.nextSibling;
+          }
           (globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets = [
             ...((globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets ?? []),
-            `${this.$?.type?.__name ?? "?"}=>${el ? (el.className || "").toString().slice(0, 40) : "NULL"}`,
+            `${this.$?.type?.__name ?? "?"}=>${el ? (el.className || "").toString().slice(0, 40) : "NULL"}|anchor=${anchor?.nodeType ?? "none"}|parent=${anchor?.parentNode?.nodeName ?? "none"}|chain=${chain.join(" / ")}`,
           ];
           if (!el) return;
           animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
