@@ -135,6 +135,8 @@ const props = withDefaults(
      * 见 {@link SquareLayout} 的 decorative 说明。默认 false，对既有调用零影响。
      */
     decorative?: boolean;
+    /** 扁平图标态（仅 square 布局）：无边框、无底色，hover 铺浅底，用于工具栏纯图标按钮 */
+    flat?: boolean;
     /**
      * 动画图标（{@code anim:<lib>:<icon>}）的尺寸 px。
      *
@@ -358,6 +360,7 @@ function onClick(e: MouseEvent): void {
     :preset="preset"
     :native-type="nativeType"
     :decorative="decorative"
+    :flat="flat"
     :progress="progress"
     v-bind="$attrs"
     @click="onClick"

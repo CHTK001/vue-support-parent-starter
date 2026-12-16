@@ -58,6 +58,8 @@ const props = withDefaults(
      * 不再可点、也不再吃悬停/按压反馈 —— 该图标本来就只是视觉装饰。
      */
     decorative?: boolean;
+    /** 扁平图标态：无边框、无底色，仅 hover 铺浅底（工具栏纯图标按钮用） */
+    flat?: boolean;
     /** 两态图标：激活态图标名 */
     activeIcon?: string;
     /** 两态图标：非激活态图标名 */
@@ -78,6 +80,7 @@ const props = withDefaults(
     animIconSize: undefined,
     nativeType: "button",
     decorative: false,
+    flat: false,
     activeIcon: "",
     inactiveIcon: "",
     preset: undefined,
@@ -138,6 +141,7 @@ const iconName = computed<string>(() =>
         'is-loading': loading,
         'is-disabled': disabled,
         'rs-btn--decorative': decorative,
+        'rs-btn--flat': flat,
       },
     ]"
     v-bind="$attrs"
@@ -252,6 +256,17 @@ const iconName = computed<string>(() =>
   outline: 2px solid var(--brand-500);
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
+}
+/* 扁平图标态：工具栏纯图标按钮，不要边框与底色。
+   做法是覆盖 EP 变量（hover 规则引用 --el-border-color / --el-color-primary-light-3/-9 /
+   --el-color-primary），避免与既有 hover 规则对撞特异性；hover 只铺 ws 浅底。 */
+.rs-btn--flat {
+  --el-border-color: transparent;
+  --el-color-primary: var(--ws-text, var(--el-text-color-primary));
+  --el-color-primary-light-3: transparent;
+  --el-color-primary-light-9: var(--ws-hover, var(--el-fill-color-light));
+  background: transparent;
+  color: var(--ws-text-muted, var(--el-text-color-regular));
 }
 /* 按压反馈：缩放要跟手。transform 单独给 0.08s（见 .rs-btn 的 transition），
    若跟颜色一样 0.2s，30px 的按钮会先「塌」下去再弹回，看着发黏。 */
