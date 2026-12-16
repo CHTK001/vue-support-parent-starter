@@ -11,6 +11,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 
 import { message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
+import { idempotentKey, useIdempotentAction } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
 import ReCard from "@repo/ui/re-card";
 import ReErrorState from "@repo/ui/re-error-state";
@@ -28,7 +29,6 @@ const today = ref<AttTodayState | null>(null);
 const loading = ref(false);
 const bootstrapped = ref(false);
 const loadError = ref("");
-const checking = ref(false);
 const locError = ref("");
 const locAccuracy = ref<number | null>(null);
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
@@ -76,6 +76,22 @@ const canCheckin = computed(() => {
   if (!t?.workdayRequired) return false;
   if (openWindow.value) return true;
   return legacyNoWindows.value && t.nextSlot != null;
+});
+
+/** 本次提交的幂等坐标（定位回填后由 handleCheckin 落定，键与提交同口径） */
+const pendingKey = ref("");
+const pendingLat = ref<number | null>(null);
+const pendingLng = ref<number | null>(null);
+
+/**
+ * 前端幂等：重复点击 / 重挂载在浏览器侧拦下，后端 IdempotentFlow 再做权威兜底。
+ * 键用「用户 + 预期窗口」与 handleCheckin 的提交 slot 同口径，不据此判定记账窗口（以后端 matchSlot 为准）。
+ */
+const { run: runCheckinIdempotent, pending: checking } = useIdempotentAction({
+  key: () => pendingKey.value || "att:pending",
+  ttl: 5000,
+  store: "session",
+  action: () => doCheckin(userId.value as string | number, pendingLat.value, pendingLng.value),
 });
 
 const checkinLabel = computed(() => {
@@ -149,32 +165,41 @@ async function handleCheckin() {
     message.warning("当前不在任何打卡时间窗内");
     return;
   }
-  checking.value = true;
   locError.value = "";
   locAccuracy.value = null;
-  try {
-    let lat: number | null = null;
-    let lng: number | null = null;
-    // 仅区域开启时才取定位；未开启直接无坐标打卡，不多余地等浏览器定位。
-    if (today.value?.locationRequired) {
-      try {
-        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          if (!navigator.geolocation) {
-            reject(new Error("浏览器不支持定位"));
-            return;
-          }
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
-        });
-        lat = pos.coords.latitude;
-        lng = pos.coords.longitude;
-        locAccuracy.value = Math.round(pos.coords.accuracy ?? 0);
-      } catch (e) {
-        locError.value = (e as Error)?.message ?? "定位失败";
-        message.error(`定位失败：${locError.value}，已开启区域打卡时无法打卡`);
-        return;
-      }
+  let lat: number | null = null;
+  let lng: number | null = null;
+  // 仅区域开启时才取定位；未开启直接无坐标打卡，不多余地等浏览器定位。
+  if (today.value?.locationRequired) {
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error("浏览器不支持定位"));
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000 });
+      });
+      lat = pos.coords.latitude;
+      lng = pos.coords.longitude;
+      locAccuracy.value = Math.round(pos.coords.accuracy ?? 0);
+    } catch (e) {
+      locError.value = (e as Error)?.message ?? "定位失败";
+      message.error(`定位失败：${locError.value}，已开启区域打卡时无法打卡`);
+      return;
     }
-    const res = await doCheckin(userId.value, lat, lng);
+  }
+  // 幂等坐标：用户 + 今日 + 预期窗口（与按钮口径同步，键只防重、不定记账窗口）
+  const targetSlot = openWindow.value?.slotNo ?? today.value?.nextSlot ?? 0;
+  const todayDate = (today.value?.serverTime ?? "").slice(0, 10) || "today";
+  pendingKey.value = idempotentKey("att", userId.value, todayDate, targetSlot);
+  pendingLat.value = lat;
+  pendingLng.value = lng;
+  try {
+    const { value: res, replayed } = await runCheckinIdempotent();
+    if (replayed) {
+      message.info("请勿重复打卡");
+      return;
+    }
     const record = res?.data;
     if (record && !record.alreadyCheckedIn) {
       message.success(`打卡成功（第 ${record.slotNo} 次）`);
@@ -186,8 +211,6 @@ async function handleCheckin() {
     await loadToday();
   } catch (e) {
     message.error((e as Error)?.message ?? "打卡失败");
-  } finally {
-    checking.value = false;
   }
 }
 

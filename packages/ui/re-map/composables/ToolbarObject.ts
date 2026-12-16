@@ -958,86 +958,13 @@ export class ToolbarObject {
         this.handleFlightLineActivate();
         break;
       case "marker-toggle":
+        // 只维护工具激活状态；标记显隐由组件层按 active 单一驱动
         this.handleButtonActivation(tool);
-        // 切换标记点显示/隐藏
-        if (this.markerObj) {
-          if (this.markerObj.getMarkerCount() === 0) {
-            logger.debug("没有标记点可以显示");
-            return;
-          }
-
-          const markersMap = this.markerObj.getAllMarkers();
-          const markers = Array.from(markersMap.values());
-          const visibleCount = markers.filter(
-            (m) => m.options?.visible !== false,
-          ).length;
-
-          if (visibleCount > 0) {
-            // 如果有可见的标记点，则全部隐藏
-            const count = this.markerObj.hideAllMarkers();
-            if (this.toolStateChangeCallback) {
-              this.toolStateChangeCallback(tool.id, false, "button", { count });
-            }
-            logger.debug(`隐藏了 ${count} 个标记点`);
-          } else {
-            // 如果全部隐藏，则全部显示
-            const count = this.markerObj.showAllMarkers();
-            if (this.toolStateChangeCallback) {
-              this.toolStateChangeCallback(tool.id, true, "button", { count });
-            }
-            logger.debug(`显示了 ${count} 个标记点`);
-          }
-        }
         break;
       case "label-toggle":
+        // 只维护工具激活状态；标签显隐由组件层按 toolbar-state-change 的 active 单一驱动
+        // （此前 ToolbarObject 与组件层各做一次反向调用，互相抵消导致首点/隐藏失效）。
         this.handleButtonActivation(tool);
-        // 切换标签显示/隐藏（现在使用popover代替标签）
-        if (this.markerObj) {
-          if (this.markerObj.getMarkerCount() === 0) {
-            logger.debug("没有标记点可以显示/隐藏标签");
-            return;
-          }
-
-          const markersMap = this.markerObj.getAllMarkers();
-          const markers = Array.from(markersMap.values());
-          const visibleMarkers = markers.filter(
-            (m) => m.options?.visible !== false,
-          );
-          if (visibleMarkers.length === 0) {
-            logger.debug("没有可见的标记点，无法显示/隐藏标签");
-            return;
-          }
-
-          // 检查是否有可以显示标签的标记点
-          // 注意：getAllMarkers() 返回的是 L.Marker 实例，标记标题在 marker.options.title
-          // （旧实现读 m.title 恒为 undefined，导致标签开关每次都被早退成空操作）。
-          const hasLabels = visibleMarkers.some(
-            (m: any) => Boolean(m?.options?.title || m?.title),
-          );
-          if (!hasLabels) {
-            logger.debug("可见的标记点没有标签");
-            return;
-          }
-
-          // 检查当前是否有显示的popover
-          const currentPopover = this.markerObj.getCurrentPopover();
-
-          if (currentPopover) {
-            // 如果当前有显示的popover，隐藏所有
-            const count = this.markerObj.hideAllLabels(); // 这个方法现在会调用hideAllPopovers
-            if (this.toolStateChangeCallback) {
-              this.toolStateChangeCallback(tool.id, false, "button", { count });
-            }
-            logger.debug(`隐藏了所有标记点的标签（popover），共 ${count} 个`);
-          } else {
-            // 如果当前没有显示的popover，显示所有
-            const count = this.markerObj.showAllLabels(); // 这个方法现在会显示所有popover
-            if (this.toolStateChangeCallback) {
-              this.toolStateChangeCallback(tool.id, true, "button", { count });
-            }
-            logger.debug(`显示了所有标记点的标签（popover），共 ${count} 个`);
-          }
-        }
         break;
       case "popover-toggle":
         this.handleButtonActivation(tool);

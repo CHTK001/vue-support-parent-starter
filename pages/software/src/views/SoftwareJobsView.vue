@@ -145,7 +145,8 @@ function progressDetail(job: SwJob): string {
   const total = job.totalSteps ?? -1;
   const done = job.doneSteps ?? 0;
   if (job.unit === "bytes") {
-    return `${formatBytes(done)} / ${formatBytes(total)}`;
+    // total<0（未知总量）时只显示已下字节，不渲染 `—` 冒充总量
+    return total < 0 ? `已下 ${formatBytes(done)}` : `${formatBytes(done)} / ${formatBytes(total)}`;
   }
   if (job.unit === "items") {
     return `${done} / ${total < 0 ? "—" : total} 个`;
@@ -332,6 +333,8 @@ onMounted(() => {
         <ReDescriptionsItem label="提交时间">{{ detail.createdAt || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem label="结束时间">{{ detail.finishedAt || "—" }}</ReDescriptionsItem>
         <ReDescriptionsItem v-if="detail.retryOf" label="重试链">第 {{ detail.retryRound ?? "—" }} 次重试 · 来源任务「{{ detail.retryOf }}」</ReDescriptionsItem>
+        <ReDescriptionsItem v-if="detail.asyncTaskId" label="异步任务">{{ detail.asyncTaskId }}</ReDescriptionsItem>
+        <ReDescriptionsItem v-if="detail.asyncTraceId" label="链路追踪">{{ detail.asyncTraceId }}</ReDescriptionsItem>
         <ReDescriptionsItem label="参数"><pre class="sw-json">{{ detailParams ? JSON.stringify(detailParams, null, 2) : (detail.params || "—") }}</pre></ReDescriptionsItem>
         <ReDescriptionsItem label="结果"><pre class="sw-json">{{ detailResult ? JSON.stringify(detailResult, null, 2) : (detail.result || "—") }}</pre></ReDescriptionsItem>
       </ReDescriptions>

@@ -57,6 +57,14 @@ const statsFailed = ref(false);
 const bootstrapped = ref(false);
 const levelLoadFailed = ref(false);
 const signed = ref(false);
+
+/** 前端幂等：连点 / 路由重挂载在浏览器侧拦下，后端 IdempotentFlow 再做权威兜底 */
+const { run: runSignInIdempotent, pending: signing } = useIdempotentAction({
+  key: () => idempotentKey("signin", userId.value, localDateStr()),
+  ttl: 5000,
+  store: "session",
+  action: () => doSignIn(userId.value as string | number),
+});
 const calendarDays = ref<(SignInDay | null)[]>([]);
 const calendarMonth = ref(localMonthStr());
 const calendarLoading = ref(false);
@@ -261,9 +269,12 @@ async function refreshWithLevelFeedback(gained: number) {
 
 async function handleSignIn() {
   if (!userId.value || signing.value || signed.value) return;
-  signing.value = true;
   try {
-    const res = await doSignIn(userId.value);
+    const { value: res, replayed } = await runSignInIdempotent();
+    if (replayed) {
+      message.info("请勿重复签到");
+      return;
+    }
     const result = res?.data as SignInResult;
     if (result?.success) {
       const beforeLevel = levelState.value?.enabled ? (levelState.value.level ?? 0) : 0;
@@ -286,8 +297,6 @@ async function handleSignIn() {
     }
   } catch (e) {
     message.error((e as Error)?.message ?? "签到失败");
-  } finally {
-    signing.value = false;
   }
 }
 

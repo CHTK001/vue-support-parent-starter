@@ -6607,7 +6607,7 @@ function switchLayout(key: ReTableSwitchLayout): void {
  * 表格 / 视图 / 卡片三者 DOM 结构完全不同，直接 v-if 换组件是「硬切」。
  * 这里按当前页行序做 FLIP：切前记录每个单元（表格行 / 视图项 / 卡片）的矩形，
  * 切后在新布局里按同索引取矩形，用 Web Animations 把单元从旧位置「飞」到新位置
- * （位移 + 等比缩放（不夹取、与旧盒同形）+ 圆角按旧值补偿 + 淡入，按索引错峰）；
+ * （位移 + 等比缩放（宽高比大者为准、夹 0.6~1.6）+ 圆角按旧值补偿 + 淡入，按索引错峰）；
  * 文本区（视图的 body / 卡片的标题与字段区）在单元落定途中才延迟淡入，
  * 对齐参考稿「图先飞、字后到」的节奏。行数取前 40 个，避免长表大量动画卡顿；
  * prefers-reduced-motion 时直接切、不做任何动画。
@@ -6667,10 +6667,12 @@ function runLayoutFlip(before: FlipRect[], to: ReTableLayout, attempt = 0): void
     if (!b.w || !b.h) return;
     const dx = a.x - b.x;
     const dy = a.y - b.y;
-    // 均匀缩放（参考稿同形 morph）：表格行是 1300×40 的细长条、卡片 440×190 高宽比悬殊，
-    // 非等比缩放会把文字横向拉糊，故走几何均值 sx·sy 开根并夹在 0.6~1.6：单元保形只在
-    // 对角方向伸缩，不横向变形。圆角按比例补偿：实际渲染圆角 = radius × s，反推起始值。
-    const rawS = Math.sqrt((a.w / b.w) * (a.h / b.h));
+    // 均匀缩放 s 取宽高比的较大者（参考稿 sx=sy 单值）：以「旧盒相对新盒更撑满」的一轴为准，
+    // 另一轴按同一比例伸展。表格 1300×40 → 视图 1150×64 时 s=1.13（宽主导），盒形以旧行宽出现；
+    // 几何均值会把视图项压成 0.6 细条，与参考稿「方块长大成行」的观感明显不一致。
+    // 宽高比悬殊（行→卡片）时 s 可达 ~3 会外溢成巨盒，故仍夹在 0.6~1.6，超出部分由位移衰减动画自然收敛。
+    // 圆角按比例补偿：实际渲染圆角 = radius × s，反推起始值。
+    const rawS = Math.max(a.w / b.w, a.h / b.h);
     const s = Math.min(1.6, Math.max(0.6, rawS));
     const startRadius = s > 0 ? a.radius / s : b.radius;
     el.animate(
