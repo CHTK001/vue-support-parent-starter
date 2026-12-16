@@ -201,7 +201,8 @@ export function installSwitchAnimationMixin(app: App): void {
   app.mixin({
     created(this: {
       $props?: Record<string, unknown>;
-      $options?: { name?: string; __name?: string };
+      $options?: { name?: string };
+      $?: { type?: { name?: string; __name?: string; __file?: string } };
       __reSwitchHandled?: boolean;
       __reSwitchStop?: () => void;
       $watch: (getter: () => unknown, cb: () => void, options: { flush: "post" }) => () => void;
@@ -209,13 +210,30 @@ export function installSwitchAnimationMixin(app: App): void {
       if (this.__reSwitchHandled) return;
       const props = this.$props;
       if (!props || !("layout" in props)) return;
-      const name = String(this.$options?.name ?? this.$options?.__name ?? "");
+      // 组件名：$options.name 只覆盖 defineOptions 的那批；<script setup> 的名字在组件类型上
+      // （`type.__name` 由 SFC 编译按文件名注入），漏读它会把 ReSelect/ReSwitch 这类挡在门外。
+      const type = this.$?.type;
+      const name = String(this.$options?.name ?? type?.name ?? type?.__name ?? "");
+      // 诊断用：记录被跳过的组件名（宿主可读 window.__koiSwitchSkipped 排查）
+      const log = (globalThis as { __koiSwitchSkipped?: string[] }).__koiSwitchSkipped ?? [];
       // 只处理 Re 组件（Element Plus 内部组件也有 layout 之类同名字段）
-      if (!/^Re[A-Z]/.test(name)) return;
+      if (!/^Re[A-Z]/.test(name)) {
+        log.push(name || "(anonymous)");
+        (globalThis as { __koiSwitchSkipped?: string[] }).__koiSwitchSkipped = log;
+        return;
+      }
+      (globalThis as { __koiSwitchHooked?: string[] }).__koiSwitchHooked = [
+        ...((globalThis as { __koiSwitchHooked?: string[] }).__koiSwitchHooked ?? []),
+        name,
+      ];
       this.__reSwitchStop = this.$watch(
         () => this.$props?.layout,
         () => {
           const el = rootElementOf(this);
+          (globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets = [
+            ...((globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets ?? []),
+            `${this.$?.type?.__name ?? "?"}=>${el ? (el.className || "").toString().slice(0, 40) : "NULL"}`,
+          ];
           if (!el) return;
           animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
         },

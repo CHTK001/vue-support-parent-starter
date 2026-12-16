@@ -552,25 +552,23 @@ export class ShapeObject {
       try {
         switch (type) {
           case ShapeType.RECTANGLE:
-            // 矩形绘制使用地图中心点作为起始点
+            // 矩形绘制不预置锚点：Leaflet.Editable 会在「首次点击」时把矩形锚点
+            // 挪到点击位置（RectangleEditor.onDrawingClick 直接 updateBounds(click,click)）。
+            // 传 mapCenter 会在点击前先画出一个地图中心的退化矩形，视觉上像「从中心长出来」。
             this._currentEditor = this.mapInstance.editTools.startRectangle(
-              mapCenter,
+              null,
               drawOptions,
             );
-            logger.debug(
-              `开始绘制矩形，起始点: ${mapCenter.lat}, ${mapCenter.lng}`,
-            );
+            logger.debug("开始绘制矩形，等待用户点击设置起始点");
             break;
 
           case ShapeType.CIRCLE:
-            // 圆形绘制使用地图中心点作为起始点
+            // 圆形同理：不预置中心，首次点击即圆心
             this._currentEditor = this.mapInstance.editTools.startCircle(
-              mapCenter,
+              null,
               drawOptions,
             );
-            logger.debug(
-              `开始绘制圆形，中心点: ${mapCenter.lat}, ${mapCenter.lng}`,
-            );
+            logger.debug("开始绘制圆形，等待用户点击设置圆心");
             break;
 
           case ShapeType.POLYGON:

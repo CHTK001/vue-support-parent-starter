@@ -1220,6 +1220,11 @@ import ReButton from '@repo/ui/re-button'
     if (disconnecting.value) return
     disconnecting.value = true
     clearReconnect()
+    // 先落状态再关连接：ws.onclose 里据此不会把“用户主动断开”当成断线去重连
+    controls.connected = false
+    controls.online = false
+    controls.connecting = false
+    channelReady.value = false
     stopFpsMeter()
     stopStatsMeter()
     releaseAllKeys()
@@ -1256,13 +1261,13 @@ import ReButton from '@repo/ui/re-button'
       longPressTimer = null
     }
     activePointers.clear()
-    controls.connected = false
-    controls.online = false
-    controls.connecting = false
     keyboardMode.value = false
     coords.value = '—'
-    setStatus('info', '已断开（会话仍在后端，可点「结束会话」清理）')
-    addLog('warn', `[session] 本地已断开，会话保留: ${sessionId || '—'}`)
+    // 会话生命周期由后端决定：最后一个信令连接断开时后端会回收会话（WebRtcServer#unregister），
+    // 只有仍有其它连接端时才会保留。文案必须按这个事实说话，并立刻刷新列表核对。
+    setStatus('info', '已断开（后端在最后一个连接端断开后回收该会话）')
+    addLog('warn', `[session] 本端已断开: ${sessionId || '—'}（若为最后一个连接端，会话已被后端回收）`)
+    await refreshSessions()
     disconnecting.value = false
   }
 

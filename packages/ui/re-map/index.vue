@@ -1328,6 +1328,10 @@ defineExpose({
     shapeObject?.updateShape(id, options),
   removeShape: (id: string) => shapeObject?.removeShape(id),
   getShape: (id: string) => shapeObject?.getShape(id),
+  getShapes: () => {
+    const all = shapeObject?.getAllShapes?.();
+    return all ? Array.from(all.values()) : [];
+  },
   clearShapes: () => shapeObject?.clearAll(),
 
   // 轨迹操作

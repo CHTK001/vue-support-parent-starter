@@ -158,6 +158,8 @@ function onSignIn() {
           <span class="punch-count" aria-live="polite">{{ collected }}/{{ SLOT_SIZE }}</span>
         </header>
 
+        <p v-if="!currentStreak" class="punch-hint">还没有连续记录，今天盖章开始第一天</p>
+
         <div ref="rootRef" class="punch-grid">
           <span
             v-for="i in slots"
@@ -291,6 +293,12 @@ function onSignIn() {
   color: var(--text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.punch-hint {
+  margin: 6px 0 0;
+  color: var(--text-tertiary);
+  font-size: 12px;
 }
 
 .punch-count {

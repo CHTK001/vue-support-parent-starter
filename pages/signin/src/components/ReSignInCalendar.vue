@@ -20,7 +20,14 @@ const emit = defineEmits<{
 }>();
 
 const daysLabels = ["一", "二", "三", "四", "五", "六", "日"];
-const today = new Date().toISOString().slice(0, 10);
+/** 本地日期（UTC 切片在凌晨会差一天，与签到页 localDateStr 同口径） */
+function localDateStr(d: Date = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+const today = localDateStr();
 const isCurrentMonth = computed(() => props.currentMonth === today.slice(0, 7));
 
 function cellLabel(cell: SignInDay) {
@@ -28,13 +35,25 @@ function cellLabel(cell: SignInDay) {
   return `${cell.date}${cell.date === today ? "，今天" : ""}，${state}`;
 }
 
+function focusCellAt(idx: number) {
+  const el = document.querySelectorAll(".calendar-cell")[idx] as HTMLElement | undefined;
+  el?.focus();
+}
+
 function onCellKeydown(ev: KeyboardEvent, idx: number) {
+  // Home 回到今天（当前月内定位；跨月由「上/下个月」按钮负责）
+  if (ev.key === "Home") {
+    const todayIdx = props.days.findIndex((cell) => cell?.date === today);
+    if (todayIdx < 0) return;
+    ev.preventDefault();
+    focusCellAt(todayIdx);
+    return;
+  }
   if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
   ev.preventDefault();
   const delta = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : ev.key === "ArrowDown" ? 7 : -7;
   const nextIdx = Math.min(props.days.length - 1, Math.max(0, idx + delta));
-  const el = document.querySelectorAll(".calendar-cell")[nextIdx] as HTMLElement | undefined;
-  el?.focus();
+  focusCellAt(nextIdx);
 }
 </script>
 
