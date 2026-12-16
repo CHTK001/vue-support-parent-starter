@@ -5,6 +5,7 @@ export * from "./indexeddb";
 export * from "./persist";
 export * from "./modules/debounce";
 export * from "./composables/usePersistentFilters";
+export * from "./composables/useIdempotentAction";
 export * from "./types";
 
 export * from "./modules/random";
@@ -34,6 +35,7 @@ export * from "./modules/scheduler";
 export * from "./modules/md5";
 export * from "./modules/queryCrypto";
 export * from "./modules/scriptLoader";
+export * from "./modules/idempotent";
 export { default as errorStatus } from "./modules/errorStatus";
 export { default as mittBus } from "./modules/mitt";
 

@@ -1,12 +1,12 @@
 
-模块：@pages/signin｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/signin｜构建：package.json｜最后更新：2026-12-15
+模块：@pages/signin｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/signin｜构建：package.json｜最后更新：2026-12-16
 
 ## 1. 模块说明
 
 - 一句话定位：签到页面包，提供用户签到页（统计、日历、等级卡、积分明细与流水）与管理员汇总/等级配置页，供宿主壳按路由挂载。
 - 依赖方向：上游依赖 `@repo/core`、`@repo/ui`、`@repo/utils`、`@repo/pinia`；下游为 system/monitor 等宿主应用（当前仅 system 壳临时接线，正式宿主另行定版）。
 - 边界：只调用 `/signin/**` 后端契约展示数据，不实现签到规则判定；积分与等级口径以后端返回为准，前端不自行计算连续奖励。签到独立于排班与节假日：页面不查排班、不因节假日隐藏签到动作，打卡排班在独立考勤模块。
-- 装配入口：`src/index.ts` 导出路由/菜单，宿主在应用入口展开 `signinRoutes/signinMenus`；页面入口为 `SignInMine.vue` 与 `SignInManage.vue`。
+- 装配入口：`src/index.ts` 导出路由/菜单，宿主在应用入口展开 `signinRoutes/signinMenus`；页面入口为 `SignInMine.vue` 与 `SignInManage.vue`；顶栏签到入口经 `src/header/install.ts` 的 `installSigninHeader(register)` 在宿主启动期注册到 `@repo/theme` 顶栏注册表（模块不依赖 theme，注册函数由宿主传入）。
 - 协作契约：`src/api/signinApi.ts` 封装 `/signin/*`，`src/api/types.ts` 定义响应类型；等级卡、统计卡、日历为纯展示组件。
 
 ## 2. 功能矩阵
@@ -21,6 +21,7 @@
 | 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；浏览器未实测 |
 | 管理汇总名称/等级列与逐条保存回执 | 支持 | `SignInManage.vue` 用 `Promise.allSettled` 汇总成功/失败，删除等级与保存配置均走确认框 |
 | i18n 与 koi 令牌收敛 | 支持 | 菜单键 `menu.signin.*`、页面标题/副标题/统计卡走 `pageCommands.signin.*` 词条（zh/en）；样式只用 koi 令牌（签到包硬色复扫为 0） |
+| 顶栏签到入口（install 期注册） | 支持 | `src/header/ReSignInEntry.vue` + `src/header/install.ts`；system 壳在 `main.ts` 调用 `installSigninHeader(registerHeaderItem)`，走真实 `/signin/today|do`；`app.yaml other.toolbar.items` 的 `signin` 门控 + `other.toolbar.signin: false` 强制隐藏。浏览器实测 9/9（显隐、签到成功、setting 关断），报告 `04-系统/签到与打卡/签到与打卡.md` |
 
 ## 3. SPI 支持矩阵
 
@@ -36,6 +37,7 @@
 - ~~个人中心埋点注册（源码接线）~~（2026-12-14，证据：`pages/signin/src/index.ts` 安装时登记「每日签到」菜单与「签到」页签，loader 指向 `SignInMine.vue`；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
 - ~~个人中心埋点增强（来源与登录可见性）~~（2026-12-15，证据：登记补 `source/tip/visible(ctx.loggedIn)`，主题层按权限上下文求值；定向 vue-tsc `TARGET_HITS=0`；登录态真点进签到页签仍单列 §6）
 - ~~分区独立状态、请求序号、本地日期与审计抽屉~~（2026-12-15，证据：`SignInMine.vue` 统计/日历/等级/流水/榜单各自 loading/失败/重试，切月/翻页/切周期用序号丢弃旧响应；本地日期生成替代 UTC 切片；Socket 推送校验 `userId`；`SignInManage.vue` 配置审计抽屉走 `pageConfigAudit`；签到/考勤两包定向 vue-tsc `TARGET_HITS=0`，194 直连复验审计分页 200）
+- ~~顶栏签到入口 install 期注册 + setting 门控~~（2026-12-16，证据：`src/header/ReSignInEntry.vue`（异步组件，`/signin/today` 判已签、点击未签走 `/signin/do`、已签跳 `/signin/mine`，状态未取到不猜）；`installSigninHeader(register)` 交宿主 `registerHeaderItem`；报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段 9/9，截图 `40`~`43`，`results-signin-header.json`；定向 `vue-tsc` 目标文件零命中）
 
 ## 5. 任务：进行中
 

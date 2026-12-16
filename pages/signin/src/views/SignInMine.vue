@@ -12,6 +12,7 @@ import { useI18n } from "vue-i18n";
 
 import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
+import { idempotentKey, useIdempotentAction } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReSegmented from "@repo/ui/re-segmented";
@@ -55,7 +56,6 @@ const statsLoading = ref(false);
 const statsFailed = ref(false);
 const bootstrapped = ref(false);
 const levelLoadFailed = ref(false);
-const signing = ref(false);
 const signed = ref(false);
 const calendarDays = ref<(SignInDay | null)[]>([]);
 const calendarMonth = ref(localMonthStr());

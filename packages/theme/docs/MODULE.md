@@ -72,6 +72,7 @@
 - ~~顶栏大屏入口与弹出层生产级浏览器验收~~（2026-12-15，证据：稳定 `dist` preview（入口 `main-RtGYh38F.js` 与磁盘一致）+ 8082=200 下 `accept-final.mjs` 全量 `41/41 ALL_PASS`，`results-full.json` + 15 张断言截图（`01-after-login` … `15-perm-low`）；入口仅当部署开关开启且当前用户授权菜单命中监控管理路径时显示，弹层内复用 `@pages/bigscreen` 的 `BigScreenGallery`，不调 `window.open`、不跳页，报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md`）
 - ~~顶栏 codec 徽章同步态展示~~（2026-12-15，证据：`ReCodecBadge.vue` 未同步占位、过期后缀、tooltip 同步状态/最后同步/错误；浏览器实测已同步态、拦截构造的过期警告态与恢复已同步，报告 `07-平台能力/传输加密与嗅探/前端验收测试报告.md` §十二，截图 `32-home-badge-synced.png`、`45-badge-stale.png`；后端真实故障对照单列 §5）
 - ~~顶栏 codec 徽章诊断浮层（重新同步 / 去系统配置）与真实故障对照~~（2026-12-16，证据：`el-tooltip` 改 `el-popover`（`trigger="click"` + `aria-expanded`），浮层提供「重新同步」（`refreshHttpCodecSetting`）与「去系统配置」（`router.push('/system/config')` 失败回退 hash）；**坑：`trigger="click"` 与手动 `@click` 翻转叠加会导致点了不显示，必须二选一**。浏览器实测：浮层文本含同步态/最后同步/五态、两个按钮可点，点「重新同步」后最后同步时间 20:38:10→20:38:46，截图 `46-badge-popover.png`、`47-badge-resync.png`；后端真实不可达时徽章显示「传输加密未同步」+「同步失败 timeout of 5000ms exceeded」（自然复现，报告 §十四）
+- ~~顶栏条目安装期注册表~~（2026-12-16，证据：新增 `headerItemRegistry.ts`（`registerHeaderItem` 按 key 去重、后注册覆盖先注册），`headerItems.ts` 新增 `resolveHeaderItem`（内置/扩展优先、其次动态注册条目），`ReToolbar` 改用统一解析并把注册条目纳入 `autoEnabledExtraItems`（未配 items 的应用装上即出现；配了 items 的应用仍须显式列出）；`signin` 加入 `HEADER_FLAG_KEYS` 使其受 `other.toolbar.signin` 布尔与用户偏好双层门控。签到模块在 install 期注册 `key=signin` 条目，浏览器实测 9/9（显隐/签到/setting 关断），报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段）
 
 ## 5. 任务：进行中
 
@@ -79,6 +80,7 @@
 - 补齐亮色 `--bg-subtle` 令牌（2026-12-14 开始，阻塞/下一步：已在 tokens.css 亮色块补 `--bg-subtle: #f4f4f5` 与业务页原 fallback 等价，待消费方（filesystem 页 fallback 清零已落盘）过类型检查与浏览器明暗验收后移 §4）
 - 顶栏大屏入口 UI/功能增强（2026-12-15 开始；内容：展厅专用 `--screen-*` 令牌下沉、画廊失败重试与当前屏说明、iframe 动态标题与最小沙箱、减少动态效果收口、弹层标题 i18n；阻塞：194 monitor 8082 长时间不可达且进程无监听、日志冻结，共享 8848 dev 多次实例切换与预构建哈希漂移（504/Insufficient resources），增强探针 `accept-enhance.mjs` 多轮均为 `blocked-at-login`，无后端登录态证据；定向类型检查与编码已过，证据已归档报告 `补充记录/`，待双端稳定后同 PID 复跑并移 §4）
 - IDEA 页签增强补缺（2026-12-15 开始）：SplitPaneView 懒加载只调用一次、主题页签 dirty 契约、普通/IDEA 右键显式多选入口与 dirty 关闭保护；已落码并完成登录后真实浏览器复验（暗色未激活文字 `rgb(156,160,176)` 不再是近黑、dirty 确认取消后页签保留、右键「加入分屏选择」两次进入分屏且副栏渲染真实内容、双击手柄退出；溢出计数 2026-12-16 在 15789 源码实例复验通过）。
+- 悬浮坞「放大」形态（2026-12-16 开始）：`dockMode` 新增第 4 档 `macos`（指针邻近放大、平方衰减、离开复位、激活项运行指示点）；已落码（pinia 类型/`useDockPreferences`/zh·en 文案/`DockDisplaySettings` 两入口共用/`LayoutDock` 的 `is-macos` 样式块），静态校验通过（`SFC_ERRORS=0`、`STYLE_ERRORS=0`、放大块零字面色值、运行点选择器命中）；浏览器验收受多会话争用 8848（属主在两实例间 200/000 交替、`deps_temp` 未落定）与 chrome-devtools MCP 崩溃阻塞，探针 `temp/dock-accept/probe.mjs` 已备，报告 `06-设计系统与组件/悬浮坞放大形态验收/`，待共享实例稳定后复跑 A1–A7。
 ## 6. 任务：未完成
 
 - 顶部个人入口快捷页签登录态真点复验（原因：本轮只完成源码与类型/编码验证，未在真实登录态点开账户菜单并从快捷入口进入签到/打卡页签；2026-12-15 8096 短暂恢复后真实提交登录返回“登录失败，请检查账号或密码”，未进入登录态，未私自启动进程或改凭据补测；前置：共享前端与后端同源可用时逐项真点并留截图。账户菜单打开本身已借头像复制 8/8 实测：system 壳构建产物真实登录下头像环→下拉→复制全通，见 §4）

@@ -6607,7 +6607,9 @@ function switchLayout(key: ReTableSwitchLayout): void {
  * 表格 / 视图 / 卡片三者 DOM 结构完全不同，直接 v-if 换组件是「硬切」。
  * 这里按当前页行序做 FLIP：切前记录每个单元（表格行 / 视图项 / 卡片）的矩形，
  * 切后在新布局里按同索引取矩形，用 Web Animations 把单元从旧位置「飞」到新位置
- * （位移 + 缩放 + 淡入，按索引错峰）。行数取前 40 个，避免长表大量动画卡顿；
+ * （位移 + 等比缩放（不夹取、与旧盒同形）+ 圆角按旧值补偿 + 淡入，按索引错峰）；
+ * 文本区（视图的 body / 卡片的标题与字段区）在单元落定途中才延迟淡入，
+ * 对齐参考稿「图先飞、字后到」的节奏。行数取前 40 个，避免长表大量动画卡顿；
  * prefers-reduced-motion 时直接切、不做任何动画。
  *
  * <p>只在 `watch(activeLayout)` 里做：watch 默认 flush='pre'，回调时 DOM 还是旧布局，
@@ -6627,14 +6629,32 @@ function layoutUnitEls(layout: ReTableLayout): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(".re-table__card")];
 }
 
-/** 元素视口矩形（x/y 为左上角） */
-function layoutRect(el: HTMLElement): { x: number; y: number; w: number; h: number } {
+/** 元素的布局矩形 + 实际圆角（补偿非等比缩放时圆角被拉伸的问题） */
+interface FlipRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+}
+
+function layoutRect(el: HTMLElement): FlipRect {
   const r = el.getBoundingClientRect();
-  return { x: r.left, y: r.top, w: r.width, h: r.height };
+  // 实际圆角：四角中取第一个有限值并钳到半宽（静态布局下读 computed 不会触发动画期变形）
+  const parsed = Number.parseFloat(getComputedStyle(el).borderTopLeftRadius);
+  const radius = Number.isFinite(parsed) ? Math.min(parsed, r.width / 2) : 0;
+  return { x: r.left, y: r.top, w: r.width, h: r.height, radius };
+}
+
+/** 切到某布局后要延迟淡入的子元素（视图 body / 卡片文字区）：让单元先飞、文字后到 */
+function layoutRevealEls(unit: HTMLElement, to: ReTableLayout): HTMLElement[] {
+  if (to === "table") return [];
+  const sel = to === "view" ? ".re-table__view-body" : ".re-table__card-title, .re-table__card-fields";
+  return [...unit.querySelectorAll<HTMLElement>(sel)];
 }
 
 /** 把 before 快照按同索引飞到新布局位置；after 取不到时最多重试两轮 */
-function runLayoutFlip(before: Array<{ x: number; y: number; w: number; h: number }>, to: ReTableLayout, attempt = 0): void {
+function runLayoutFlip(before: FlipRect[], to: ReTableLayout, attempt = 0): void {
   const afterEls = layoutUnitEls(to).slice(0, LAYOUT_FLIP_MAX);
   if (!afterEls.length && attempt < 2) {
     setTimeout(() => runLayoutFlip(before, to, attempt + 1), 60);
@@ -6647,16 +6667,34 @@ function runLayoutFlip(before: Array<{ x: number; y: number; w: number; h: numbe
     if (!b.w || !b.h) return;
     const dx = a.x - b.x;
     const dy = a.y - b.y;
-    // 缩放比夹在 0.6~1.6：行↔卡片高度差很大，原样缩放会夸张变形
-    const sx = Math.min(1.6, Math.max(0.6, a.w / b.w));
-    const sy = Math.min(1.6, Math.max(0.6, a.h / b.h));
+    // 均匀缩放（参考稿同形 morph）：表格行是 1300×40 的细长条、卡片 440×190 高宽比悬殊，
+    // 非等比缩放会把文字横向拉糊，故走几何均值 sx·sy 开根并夹在 0.6~1.6：单元保形只在
+    // 对角方向伸缩，不横向变形。圆角按比例补偿：实际渲染圆角 = radius × s，反推起始值。
+    const rawS = Math.sqrt((a.w / b.w) * (a.h / b.h));
+    const s = Math.min(1.6, Math.max(0.6, rawS));
+    const startRadius = s > 0 ? a.radius / s : b.radius;
     el.animate(
       [
-        { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, transformOrigin: "0 0", opacity: 0.55 },
-        { transform: "none", transformOrigin: "0 0", opacity: 1 },
+        {
+          transform: `translate(${dx}px, ${dy}px) scale(${s})`,
+          transformOrigin: "0 0",
+          opacity: 0.55,
+          borderRadius: `${startRadius}px`,
+        },
+        { transform: "none", transformOrigin: "0 0", opacity: 1, borderRadius: `${b.radius}px` },
       ],
-      { duration: 420, delay: Math.min(i * 18, 360), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
+      { duration: 560, delay: Math.min(i * 25, 900), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
     );
+    // 文字后到：延迟到单元已接近落点才淡入（对齐参考稿 300ms + i*30 的窗口，卡片/视图共用）
+    layoutRevealEls(el, to).forEach((child) => {
+      child.animate(
+        [
+          { opacity: 0, transform: "translateX(-10px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 320, delay: 300 + i * 30, easing: "ease-out", fill: "backwards" },
+      );
+    });
   });
 }
 

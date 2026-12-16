@@ -545,7 +545,7 @@ function seedSpoilerParticles(): void {
     clearSpoilerCanvas();
     return;
   }
-  const density = Math.max(1, spoilerOptions.value.density ?? 8);
+  const density = Math.max(1, spoilerOptions.value.density ?? 6);
   const maxSize = Math.max(0.6, spoilerOptions.value.size ?? 1.6);
   for (const box of spoilerBoxes()) {
     const count = Math.min(

@@ -31,7 +31,7 @@ export interface ReTextSpoilerOptions {
   hideLabel?: string;
   /** 隐藏态的无障碍 / 悬浮提示，默认「敏感内容，点击揭示」 */
   revealHint?: string;
-  /** 每颗粒子覆盖的面积（px²），越小越密，默认 8 */
+  /** 每颗粒子覆盖的面积（px²），越小越密，默认 6 */
   density?: number;
   /** 粒子最大边长（px），默认 1.6 */
   size?: number;

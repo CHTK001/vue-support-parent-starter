@@ -1,4 +1,4 @@
-模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-15
+模块：@repo/ui｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/packages/ui｜构建：package.json｜最后更新：2026-12-16
 
 ## 1. 模块说明
 
@@ -36,6 +36,8 @@
 | ReSelect 最近历史 + card #430 + 创建行 #473 | 支持 | `ReSelect.vue`（存 id、key 解析 historyKey>name>id、远程历史按会话内 id→label 记忆回显真实名称、多选批量跳记、createdValues 落盘、square 多选选中补记）、`layouts/CardDropdown.vue`（搜索词回传父层统一口径）；真点验收 31/31，增强复验 16/16，窄形态与历史回显复验 16/16，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 | ReInput 历史记忆 + ghost 自动补全 | 支持 | `ReInput.vue` + `layouts/Modern.vue`（类型白名单、Tab 接受、el ghost 框内叠字、modern Enter 补记、act 滚动跟随；窄形态按**输入框自身宽度**由 ResizeObserver 驱动 `is-narrow`，不再用视口媒体查询）；同报告 C01–C05，快捷条框内右侧复验 G01–G08 8/8，增强 H02–H06，窄形态 13/13 |
 | ReRadio locked 锁定 | 支持 | `ReKit/index.ts` + `re-kit.css`（恒选中、锁徽标角标不挤字、点击摇头）；同报告 D01–D04，增强 H11 |
+| ReText 剧透遮罩（`spoiler`） | 支持 | `ReText.vue` spoiler 分支（按行盒铺颗粒正文透明占位，点击/回车飞散揭示，「再次隐藏」收回；`v-model:spoiler-revealed` 受控开合；优先级 `ocr > focus > spoiler > obfuscate`）；浏览器真点 17/17，报告 `06-设计系统与组件/ReText剧透遮罩` |
+| ReText 逐句聚焦（`focus`） | 支持 | `ReText.vue` 聚焦分支（当前句清晰 + 指示条、方向键切句）；与 ocr/obfuscate/spoiler 互斥降级 |
 
 ## 3. SPI 支持矩阵
 
@@ -83,6 +85,7 @@
 - ~~监控 8848 UI/功能增强（RePanelError 错误文案归一，禁止类名直出）~~（2026-12-15，证据：`state.ts` 定向类型检查零命中目标文件；浏览器复验数据源/主机页无裸 AxiosError，报告《监控管理平台生产级验收》§2026-12-15）
 - ~~ReCostText 大数自动进位（运行记录耗时不再裸报毫秒）~~（2026-12-16，证据：真实运行记录 2 条显示 `19s` / `56m 12s`、无 `\d{5,}ms` 裸值、`.re-cost-text` 6 个；探针 `temp/monitor-run-direct.mjs` 3/3，结果 `截图-20261215/results-run-direct.json`）
 
+- ~~ReText 剧透遮罩（`spoiler`）：颗粒噪声盖住正文、点击/回车飞散揭示、再次隐藏、「再次隐藏」按钮、键盘焦点转移、`prefers-reduced-motion`、与 focus 互斥降级~~（2026-12-16，证据：浏览器真点 17/17（探针 `test/ui-retext/spoiler.mjs`，截图与 results.json 入报告 `06-设计系统与组件/ReText剧透遮罩`）；定向 vue-tsc 本轮文件零新增错误；未提交，待用户指示路径隔离提交）
 - ~~ReLayout 增强四项（描边图标集、页签贴合宽度/文件夹后缀/预览斜体、文件树长路径折叠与悬停展开、编辑区 highlight.js 提供者与配置落盘）~~（2026-12-15，证据：`VITE_EXIT=0`；类型复跑本轮文件零命中（余为他方在途 `ReTableEnhLab.vue`）；浏览器真点：状态菜单行尾 LF/编码 GBK 回读、查找 1/6 且 36 字符高亮、配置字号 16px 落盘 `lab.re-layout.config.v1` 并重载恢复 16px、页签关后宽度锁定 180、大纲分形 SVG 24）
 - ~~ReLayout 其余增强（页签命令真实落点复制/树定位/只读回执=工具条回执 `已复制：…` 且剪贴板回读、搜索历史下拉与树/列表切换、ReTable 头槽写法修复使整站重新可构建）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：复制路径回执与剪贴板一致、文件树选中 `DebeziumPolledDirectory.java`、搜索回车 `polled` 入历史下拉且点选回填、布局切换平铺 6 行带文件名；正式截图见 `temp/docs-mount/prod/` 各轮存档，本轮 CDP 截图超时未新增图）
 - ~~ReLayout 正式演示纠正（底部配置锚定浮层、大纲行单行、页签菜单回执、实验室点左侧切右侧）~~（2026-12-15，证据：`VITE_EXIT=0`；浏览器真点：点 `pom.xml` 右侧首行变为 XML 声明、点 `DebeziumPolledDirectory.java` 右侧变为包声明且 16 行、底部配置浮层锚定按钮上方（底边 ≤ 按钮顶）、大纲图标与文字同行（行高 20、图标 y 与文字 y 差 ≤3）、页签条五项不重叠且长名截为 `DebeziumPolledDirectory.`、页签右键 15 项可点且复制路径回执浮卡+剪贴板一致；正式截图 `temp/docs-mount/prod/shots-virtual/enhanced-restored-2.png`）
