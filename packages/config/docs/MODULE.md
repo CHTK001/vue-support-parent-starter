@@ -14,6 +14,8 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
+| storage 命名空间工具（prefix / noPrefixKeys / userScopeKeys / userId 注入） | 支持 | `src/shared.ts` 的 `getStorageKey`（纯函数，React 侧复用）+ `src/config.ts` 的响应式包装 |
+| `userScopeKeys` 业务前缀条目（`field-history` → `field-history:<key>`） | 支持 | `src/shared.ts:matchesUserScopeKey`（完整 key 精确命中；前缀条目按「前缀+冒号」命中子 key，`tab` 不误命中 `tabs`）；逻辑探针 13/13（`temp/field-history-scope/check-prefix.ts`） |
 
 ## 3. SPI 支持矩阵
 
@@ -24,6 +26,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~`userScopeKeys` 增加业务前缀条目支持（让动态拼子 key 的存储也能按账号隔离，默认行为不变）~~（2026-12-16，证据：`matchesUserScopeKey` 纯函数探针 13/13（`temp/field-history-scope/check-prefix.ts`，esbuild 打包后 node 跑）；`packages/config` tsc `EXIT=0`；默认未登记 `field-history` 时仍为共享键 `system:field-history:env`）
 
 ## 5. 任务：进行中
 

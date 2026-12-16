@@ -713,6 +713,9 @@ export function getDefaultConfig(): AppConfig {
  *   - 命中 userScopeKeys → "system:u123:tabs"
  *   - 未命中                → "system:tabs"
  *   - 在 noPrefixKeys 列表里 → "tabs"
+ *
+ * userScopeKeys 支持**业务前缀条目**：列 `field-history` 可命中 `field-history:env` 这类
+ * 动态拼子 key 的存储（见 {@link matchesUserScopeKey}），不需要把每个子 key 都列出来。
  */
 export function getStorageKey(
   name: string,
@@ -730,9 +733,30 @@ export function getStorageKey(
 
   // 按用户隔离的 key：自动注入当前 userId
   const userScope = cfg?.storage?.userScopeKeys;
-  if (Array.isArray(userScope) && userScope.includes(name)) {
+  if (Array.isArray(userScope) && matchesUserScopeKey(userScope, name)) {
     const userId = opts.resolveUserId ? opts.resolveUserId() : "anonymous";
     return `${prefix}:${userId}:${name}`;
   }
   return `${prefix}:${name}`;
+}
+
+/**
+ * 是否命中「按账号隔离」的 key 列表。
+ *
+ * <p>条目支持两种写法：</p>
+ * <ul>
+ *   <li><b>完整 key</b>（`tabs`、`global`）：只命中同名 key；</li>
+ *   <li><b>业务前缀</b>（`field-history`）：命中该前缀下的子 key（`field-history:env`）。
+ *       这类 key 由调用方动态拼子 key，列不出完整清单，只能按前缀命中。</li>
+ * </ul>
+ *
+ * <p>前缀条目要求以冒号分隔子 key，因此 `tab` 不会误命中 `tabs`。</p>
+ */
+export function matchesUserScopeKey(keys: readonly string[], name: string): boolean {
+  for (const entry of keys) {
+    if (!entry) continue;
+    if (entry === name) return true;
+    if (name.startsWith(entry + ":")) return true;
+  }
+  return false;
 }

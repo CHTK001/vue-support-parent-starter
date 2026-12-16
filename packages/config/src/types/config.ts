@@ -141,10 +141,15 @@ export interface StorageConfig {
    *   - tabs / layout / user-config：用户偏好
    *   - double-second-fixed / weather-location / ai-character-messages：用户状态
    *   - map-toolbar-collapsed / re-progress-history：用户工具状态
+   *   - field-history：按子 key 动态拼的业务前缀（如 `field-history:env`），
+   *     加进列表即可让字段历史按账号隔离；不加则同应用同浏览器共享一份
    *
    * 拼接规则（与 prefix 配合）：
    *   - 命中 userScopeKeys 的 key → ${prefix}:${userId}:${name}
    *   - 未命中则走原规则 → ${prefix}:${name}
+   *
+   * 条目可为**完整 key** 或**业务前缀**：完整 key 精确匹配；前缀条目以冒号接子 key 命中
+   *（`field-history` → `field-history:env`），不会让 `tab` 误命中 `tabs`。
    *
    * 未登录时 userId 取 "anonymous"，所有游客共用一份；登录后自动隔离。
    */

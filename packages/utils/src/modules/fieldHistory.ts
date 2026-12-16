@@ -10,9 +10,10 @@
  * 实例（与 ReSelect 远程缓存同一套命名），自动带应用前缀；key 原样拼接不转义，
  * key 里带冒号是既定约定（field-history:xxx）。</p>
  *
- * <p>隔离口径：getStorageKey 只带应用前缀、不带用户（userScopeKeys 未登记
- * field-history 前缀），即同应用同浏览器共享一份历史；需要按账号隔离的
- * 场景由调用方把 userId 拼进 key 前缀（如 {@code user:<id>:keyword}）。</p>
+ * <p>隔离口径：默认同应用同浏览器共享一份历史（getStorageKey 只带应用前缀）。
+ * 需要**按账号隔离**时，在应用配置的 `storage.userScopeKeys` 里加前缀条目 `field-history`
+ * 即可命中 `field-history:<key>` 这类动态子 key（见 {@code matchesUserScopeKey}），
+ * 变成 `${prefix}:${userId}:field-history:<key>`；不加则维持共享，行为不变。</p>
  *
  * <p>降级口径：隐私模式/配额满/非浏览器环境时读写走内存镜像，本次页面
  * 生命周期内仍可用，刷新后失效（与 messageHistory 的内存兜底同口径）。
