@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态；浏览器未实测 |
 | 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
-| 集章式签到卡片（盖章动效 / 满卡翻面） | 支持 | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 Web Animations 落到当日章位、进度条推进，集满 10 天翻面显示满卡；`prefers-reduced-motion` 命中直接落终态；数据不本地累加；定向 `vue-tsc` 零命中 |
+| 集章式签到卡片（盖章动效 / 满卡翻面） | 未实测 | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 Web Animations 落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。源码 + 定向 `vue-tsc` 零命中；浏览器逐控件真点受 Obscura wasm Worker 限制未完成（需重新 `vite build` 后在有 Worker 的浏览器复验） |
 | 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
 | 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
 | 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；浏览器未实测 |

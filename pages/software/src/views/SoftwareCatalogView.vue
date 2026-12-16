@@ -549,7 +549,7 @@ onMounted(() => {
       </template>
     </ReTable>
 
-    <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="900" footer-hidden>
+    <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="1080" footer-hidden>
       <div class="sw-versions-head">
         <div class="sw-versions-filters">
           <el-segmented v-model="versionFilter" :options="[{ label: '全部', value: '' }, { label: '已下载', value: 'downloaded' }, { label: '未下载', value: 'pending' }]" size="small" />

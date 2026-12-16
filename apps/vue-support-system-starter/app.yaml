@@ -74,6 +74,9 @@ otherConfig:
   # 工具栏显隐开关（other.toolbar）
   toolbar:
     items:
+      - key: signin
+        visible: true
+        priority: high
       - key: codecBadge
         visible: true
         priority: high

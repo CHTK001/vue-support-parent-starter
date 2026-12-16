@@ -12,10 +12,11 @@
 import { createContextApp } from "@repo/app";
 import { registerAnnouncementApi, type AnnouncementItem } from "@repo/theme";
 import { registerHeaderBigscreen } from "@repo/theme/koi/layouts/components/Header/components/bigscreenRegistry";
+import { registerHeaderItem } from "@repo/theme/koi/layouts/components/Header/components/headerItemRegistry";
 import { registerStaticMenu } from "@repo/pinia";
 import { systemMenus, systemRoutes, systemWidgets } from "@pages/system";
 import { tenantMenus, tenantRoutes } from "@pages/tenant";
-import { signinMenus, signinRoutes } from "@pages/signin";
+import { signinMenus, signinRoutes, installSigninHeader } from "@pages/signin";
 import { attendanceMenus, attendanceRoutes } from "@pages/attendance";
 import { getActiveAnnouncements, markAnnouncementRead } from "@pages/system/api/announcementApi";
 // home widget 贡献器：各 pages 模块贡献的 widget 挂到 app 上
@@ -40,6 +41,9 @@ import { adoptHostFramework } from "@pages/ai/embed";
 
 // 顶栏大屏入口：与 monitor 宿主共用 pages/screen 展厅，在当前页弹窗内懒加载。
 registerHeaderBigscreen(() => import("@pages/bigscreen").then((m) => m.BigScreenGallery));
+// 签到模块的安装期注册：把签到入口挂到顶栏（key=signin），
+// 是否渲染由 app.yaml other.toolbar.items / signin 开关决定。
+installSigninHeader(registerHeaderItem);
 // AI 控制台概览 widget：@repo/theme 的 REPO_ALIAS 把 @pages/ai 指到 pages/ai/src，
 // 深路径只拖入 widget 元数据与懒加载组件，不连带 re-export 的整页组件。
 import { aiWidgets } from "@pages/ai/widgets/aiWidgets";
