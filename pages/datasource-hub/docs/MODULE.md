@@ -48,7 +48,7 @@
 
 ## 6. 任务：未完成
 
-- 暂无
+- `ShardingPanel.vue` / `CalcitePanel.vue` 编辑弹窗内成员表保留 `el-table`（原因：行内是名称/台账下拉/JDBC URL/用户名/密码/驱动类输入与「测试/删」按钮，且按 `$index` 增删行；已存在同名 `memberDetailColumns` 仅供展开只读明细用，两者不要混用。前置：先验证 vxe 插槽行同一性与行内输入事件链，再逐表切换）
 
 ## 7. 上下文说明（大任务后必更新）
 
