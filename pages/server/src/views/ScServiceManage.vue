@@ -1149,17 +1149,19 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
                 </span>
                 <ReTag :type="deriveStatusMeta(node).tone === 'success' ? 'success' : deriveStatusMeta(node).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(node).text }}</ReTag>
               </button>
-              <!-- hover 快捷主操作：只做「启停/重启」这一件事，详情与插件仍走进右侧工作区 -->
-              <ReButton
-                v-if="!isRowBusy(node)"
-                class="svm-row-quick"
-                layout="square"
-                :icon="primaryActionOf(node) === 'stop' ? 'VideoPause' : primaryActionOf(node) === 'restart' ? 'RefreshRight' : 'VideoPlay'"
-                :type="primaryActionOf(node) === 'start' ? 'success' : 'warning'"
-                :tip="primaryLabelOf(node)"
-                :aria-label="`${primaryLabelOf(node)}：${node.name}`"
-                @click.stop="runPrimary(node)"
-              />
+              <!-- hover 快捷主操作：只做「启停/重启」这一件事，详情与插件仍走进右侧工作区。
+                   外面套一层普通 span：ReButton 是多根组件，scoped 的 .svm-row-quick
+                   规则挂不到它的根节点上，透明/显形需要这层容器承载。 -->
+              <span v-if="!isRowBusy(node)" class="svm-row-quick">
+                <ReButton
+                  layout="square"
+                  :icon="primaryActionOf(node) === 'stop' ? 'VideoPause' : primaryActionOf(node) === 'restart' ? 'RefreshRight' : 'VideoPlay'"
+                  :type="primaryActionOf(node) === 'start' ? 'success' : 'warning'"
+                  :tip="primaryLabelOf(node)"
+                  :aria-label="`${primaryLabelOf(node)}：${node.name}`"
+                  @click.stop="runPrimary(node)"
+                />
+              </span>
             </li>
           </ul>
           <div v-if="listError" class="svm-list-feedback" role="alert">
