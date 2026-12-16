@@ -157,7 +157,7 @@ import { VxeTooltip } from "vxe-pc-ui";
 
 VxeUI.component(VxeTooltip);
 // 布局切换动画的启停与全局开关（本组件的 FLIP 由自己接管，见下方 markSwitchAnimationHandled）
-import { markSwitchAnimationHandled, readExplicitSwitchFlag, resolveSwitchAnimationEnabled } from "../shared/switchAnimation";
+import { markSwitchAnimationHandled, readExplicitSwitchFlag, resolveSwitchAnimationEnabled, trackSwitchAnimation } from "../shared/switchAnimation";
 import type {
   ReCardLayoutProps,
   ReViewLayoutProps,
@@ -6679,17 +6679,19 @@ function runLayoutFlip(before: FlipRect[], to: ReTableLayout, attempt = 0): void
     const sx = Math.min(1.6, Math.max(0.6, a.w / b.w));
     const sy = Math.min(1.6, Math.max(0.6, a.h / b.h));
     const startRadius = sx > 0 ? a.radius / sx : b.radius;
-    el.animate(
-      [
-        {
-          transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
-          transformOrigin: "0 0",
-          opacity: 0.55,
-          borderRadius: `${startRadius}px`,
-        },
-        { transform: "none", transformOrigin: "0 0", opacity: 1, borderRadius: `${b.radius}px` },
-      ],
-      { duration: 560, delay: Math.min(i * 25, 900), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
+    trackSwitchAnimation(
+      el.animate(
+        [
+          {
+            transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+            transformOrigin: "0 0",
+            opacity: 0.55,
+            borderRadius: `${startRadius}px`,
+          },
+          { transform: "none", transformOrigin: "0 0", opacity: 1, borderRadius: `${b.radius}px` },
+        ],
+        { duration: 560, delay: Math.min(i * 25, 900), easing: "cubic-bezier(.3,1.15,.4,1)", fill: "backwards" },
+      ),
     );
   });
 }

@@ -120,6 +120,21 @@ export interface SwitchAnimationOptions {
 }
 
 /**
+ * 登记一个外部创建的切换动画（如 ReTable 的 FLIP）：
+ * 打上 `__koiSwitch` 标记并纳入「全局关闭时统一取消」的集合。
+ */
+export function trackSwitchAnimation<T extends Animation>(animation: T): T {
+  (animation as T & { __koiSwitch?: boolean }).__koiSwitch = true;
+  runningAnimations.add(animation);
+  const release = (): void => {
+    runningAnimations.delete(animation);
+  };
+  animation.addEventListener("finish", release);
+  animation.addEventListener("cancel", release);
+  return animation;
+}
+
+/**
  * 对目标元素起一段切换过渡。
  *
  * @returns 动画对象；未启用 / 目标非元素 / 环境不支持时返回 null
@@ -129,22 +144,15 @@ export function animateSwitch(options: SwitchAnimationOptions): Animation | null
   if (!target || target.nodeType !== 1) return null;
   if (!resolveSwitchAnimationEnabled(enabled)) return null;
   const el = target as HTMLElement;
-  const animation = el.animate(
-    [
-      { opacity: fromOpacity, transform: `translateY(${distance}px) scale(${scale})` },
-      { opacity: 1, transform: "none" },
-    ],
-    { duration, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" },
+  return trackSwitchAnimation(
+    el.animate(
+      [
+        { opacity: fromOpacity, transform: `translateY(${distance}px) scale(${scale})` },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" },
+    ),
   );
-  runningAnimations.add(animation);
-  // 标记来源：宿主/验收脚本可据此区分「本模块的切换过渡」与组件自身的 CSS 动画
-  (animation as Animation & { __koiSwitch?: boolean }).__koiSwitch = true;
-  const release = (): void => {
-    runningAnimations.delete(animation);
-  };
-  animation.addEventListener("finish", release);
-  animation.addEventListener("cancel", release);
-  return animation;
 }
 
 /** 组件内标记「自己接管了切换动画」，全局 mixin 便不再对它的根另起动画 */
@@ -185,7 +193,7 @@ function rootElementOf(vm: { $el?: unknown }): HTMLElement | null {
   let cursor: Node | null = el;
   // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
   // 逐个跳到第一个同父元素（上限 24 个节点，够覆盖 ReSelect 这类多分支组件）。
-  for (let step = 0; step < 24 && cursor; step += 1) {
+  for (let step = 0; step < 60 && cursor; step += 1) {
     cursor = cursor.nextSibling;
     if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
   }
@@ -226,12 +234,14 @@ export function installSwitchAnimationMixin(app: App): void {
           // 马上被替换掉的节点上（那种情况下 `getAnimations()` 里立刻消失，看起来像没动画）。
           const run = (attempt: number, prev: HTMLElement | null): void => {
             const el = rootElementOf(this);
+            // 布局分支可能是异步组件（首次切换要先拉 chunk），最多等 ~1s（60 帧）
+            const max = 60;
             if (!el || !el.isConnected) {
-              if (attempt < 8) requestAnimationFrame(() => run(attempt + 1, null));
+              if (attempt < max) requestAnimationFrame(() => run(attempt + 1, null));
               return;
             }
             if (el !== prev) {
-              if (attempt < 8) requestAnimationFrame(() => run(attempt + 1, el));
+              if (attempt < max) requestAnimationFrame(() => run(attempt + 1, el));
               return;
             }
             animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
