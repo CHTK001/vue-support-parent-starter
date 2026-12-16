@@ -221,18 +221,22 @@ export function installSwitchAnimationMixin(app: App): void {
       this.__reSwitchStop = this.$watch(
         () => this.$props?.layout,
         () => {
-          // 切换可能换掉子组件（ReSwitch 的 component :is、ReSelect 的分支组件），
-          // 根元素会经历「旧元素 → 过渡元素 → 稳定元素」几帧；只在元素已连接时下动画，
-          // 否则下一帧重试（最多 6 帧），避免动画落在马上被替换掉的节点上看不见。
-          const run = (attempt: number): void => {
+          // 切换可能换掉子组件（ReSwitch 的 component :is、ReSelect 的分支组件），根元素甚至会
+          // 连换两次；因此等到「同一元素连续两帧都还在且已连接」再下动画，避免动画落在
+          // 马上被替换掉的节点上（那种情况下 `getAnimations()` 里立刻消失，看起来像没动画）。
+          const run = (attempt: number, prev: HTMLElement | null): void => {
             const el = rootElementOf(this);
             if (!el || !el.isConnected) {
-              if (attempt < 6) requestAnimationFrame(() => run(attempt + 1));
+              if (attempt < 8) requestAnimationFrame(() => run(attempt + 1, null));
+              return;
+            }
+            if (el !== prev) {
+              if (attempt < 8) requestAnimationFrame(() => run(attempt + 1, el));
               return;
             }
             animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
           };
-          nextTick(() => requestAnimationFrame(() => run(0)));
+          nextTick(() => requestAnimationFrame(() => run(0, null)));
         },
         { flush: "post" },
       );

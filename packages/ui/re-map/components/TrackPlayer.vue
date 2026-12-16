@@ -1742,7 +1742,7 @@ const onSpeedChange = () => {
 
 .track-item-detail {
   font-size: 12px;
-  color: #8c8c8c;
+  color: var(--text-tertiary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1758,7 +1758,7 @@ const onSpeedChange = () => {
   border: none;
   cursor: pointer;
   padding: 4px;
-  color: #999;
+  color: var(--text-tertiary);
   border-radius: 4px;
   font-size: 14px;
   line-height: 1;
@@ -1769,21 +1769,21 @@ const onSpeedChange = () => {
 }
 
 .track-item-delete-btn:hover {
-  color: #ff4d4f;
-  background-color: rgba(255, 77, 79, 0.1);
+  color: var(--status-error);
+  background-color: var(--status-error-bg);
   transform: scale(1.1);
 }
 
 .track-item-delete-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
-  color: #d9d9d9;
+  color: var(--text-tertiary);
   background-color: transparent;
   transform: none;
 }
 
 .track-item-delete-btn:disabled:hover {
-  color: #d9d9d9;
+  color: var(--text-tertiary);
   background-color: transparent;
   transform: none;
 }
@@ -1793,7 +1793,7 @@ const onSpeedChange = () => {
   justify-content: center;
   align-items: center;
   height: 100px;
-  color: #999;
+  color: var(--text-tertiary);
   font-size: 13px;
   background-color: #f9f9f9;
   border-radius: 8px;
@@ -1866,7 +1866,7 @@ const onSpeedChange = () => {
 
 .track-button {
   background: none;
-  border: 1px solid #d9d9d9;
+  border: 1px solid var(--border-default);
   border-radius: 50%;
   width: 44px;
   height: 44px;
@@ -1887,7 +1887,7 @@ const onSpeedChange = () => {
 }
 
 .track-button:disabled {
-  color: #d9d9d9;
+  color: var(--text-tertiary);
   cursor: not-allowed;
   opacity: 0.7;
   box-shadow: none;
