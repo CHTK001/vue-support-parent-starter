@@ -19,8 +19,12 @@
 | 页面/视图 vue-support-parent-starter/pages/task/src/index.ts | 支持 | vue-support-parent-starter/pages/task/src/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/routes/index.ts | 支持 | vue-support-parent-starter/pages/task/src/routes/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/views/DispatchManage.vue | 支持 | vue-support-parent-starter/pages/task/src/views/DispatchManage.vue |
-| 任务派发页全功能（列表倒序/8 项状态筛选与计数/关键词/详情抽屉 5s 刷新/批量取消删除/节点刷新与心跳） | 支持 | 报告「功能增强轮」49/49；`temp/task-page-probe/probe-prod.mjs` |
+| 列表（服务端 `createdAt` 倒序）/8 项状态筛选与计数/关键词/空态与失败重试/节点卡刷新与心跳相对时间 | 支持 | 报告「功能增强轮」49/49；`temp/task-page-probe/probe-prod.mjs` |
+| 详情抽屉（打开/内容/关闭；含载荷、失败原因、工作端、耗时） | 支持 | `detail-drawer-shown` / `detail-content` 断言；`06-detail-drawer.png` |
+| 详情抽屉非终态 5 秒自动刷新 | 未实测 | 需可暂停执行的工作端；单机无执行器时 `PENDING` 只有毫秒级，浏览器点不到 |
+| 批量取消 / 批量删除（前端串行调单任务端点，汇总成功/失败数） | 支持 | 2026-12-16 实测（`batch-03`~`batch-08`、`batch-run-log.txt`）：取消 2×POST /cancel 且终态恒失败汇总「成功 0/失败 2」；删除 2×DELETE 200 + 行消失 + 列表归零 |
 | 新建派发弹窗（执行器类型取 `/meta`，payload/超时/重试/优先级/策略/目标节点/远端/标签/traceId/幂等键） | 支持 | `POST /v2/taskdistribution/task/create` 返回 `code=00000 + data.taskId`，`create-row-visible` 服务端回读，验后界面删除还原 |
+| 前端分页 | 不支持（未实现） | 页面 `pagination.enable=false` 全量渲染，任务量大时列表无限长，属已知缺口 |
 
 ## 3. SPI 支持矩阵
 
