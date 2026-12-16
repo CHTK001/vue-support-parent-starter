@@ -312,6 +312,35 @@ async function onToggle(): Promise<void> {
 }
 
 /**
+ * 读取联想状态（带界重试）。
+ *
+ * <p>后端瞬时不可达（网关重启、194 高压、代理抖动）时，单次 GET 失败会让面板
+ * 一直停在「不渲染」，用户只能刷新整页才恢复。这里对瞬时失败做 3 次退避重试，
+ * 只对 404/405（端点未上线）不重试，直接交给 load() 标记 unsupported。</p>
+ *
+ * @param sessionId 会话标识
+ * @returns 联想状态
+ */
+async function fetchStateWithRetry(sessionId: string): Promise<SessionNextTaskState> {
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return await apiService.fetchSessionNextTaskState(sessionId)
+    } catch (error) {
+      const status = (error as any)?.status ?? (error as any)?.response?.status
+      if (status === 404 || status === 405) {
+        throw error
+      }
+      lastError = error
+      if (attempt < 2) {
+        await new Promise(resolve => window.setTimeout(resolve, 800 * (attempt + 1)))
+      }
+    }
+  }
+  throw lastError
+}
+
+/**
  * 读取状态：开启则渲染，关闭则整块不渲染。
  *
  * 后端未上线时（404）把 unsupported 置位并保持不渲染 —— 页面不会出现一个
@@ -324,7 +353,7 @@ async function load(): Promise<void> {
     return
   }
   try {
-    const next = await apiService.fetchSessionNextTaskState(sessionId)
+    const next = await fetchStateWithRetry(sessionId)
     /*
      * 继承「新会话首次发送」记下的 pending 水位：
      * 那一刻还没有会话 id，标记只能先记在 PENDING_KEY 上；
