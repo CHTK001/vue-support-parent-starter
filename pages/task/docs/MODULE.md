@@ -44,6 +44,8 @@
 - ~~新建派发链路两个真实缺陷修复：`http().post(url, body)` 未发请求体（改 `.data(body)`）；`/task/create` 返回 `ResponseEntity` 绕过统一信封（改 `Map` 返回）~~（2026-12-15，证据：同报告「本轮发现并修复的两个真实缺陷」+ `api-create-ok` 断言（`code=00000`/`data.success=true`）+ `create-row-visible` 服务端回读；194 单类热补备份 `*.bak-taskcreate-20261215-232122`，class SHA `640041E6…` 双端一致）。
 - ~~批量操作「确认执行」分支实测（批量取消逐条 POST /cancel + 失败汇总；批量删除逐条 DELETE 200 + 行消失 + 列表归零）~~（2026-12-16，证据：报告「批量操作确认执行分支实测」节 + `batch-03`~`batch-08` 截图 + `result-batch.json`（18/19，业务 18/18）+ `batch-run-log.txt`，种子 `monitor-1797398871765-5`/`-6`；探针 `temp/task-page-probe/probe-batch.mjs`）。
 
+- ~~增强轮 2026-12-16 复验（48/49；新建派发链路在 194 jar 变动后仍通）~~（2026-12-16，证据：报告「增强轮复验」节 + `recheck-20261216-run-log.txt`，种子 `monitor-1797399384371-7`；唯一失败为 `DELETE` 请求无响应/传输层断连，同路径在 12-15 与批量删除中均 200）。
+
 ## 5. 任务：进行中
 
 - 无。
