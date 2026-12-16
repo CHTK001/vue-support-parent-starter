@@ -52,6 +52,9 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { ElImageViewer } from "element-plus";
 
+// 文件名是 index.vue，SFC 推断名不带 Re 前缀；显式命名以便统一切换过渡（switchAnimation）识别
+defineOptions({ name: "ReImageGroup" });
+
 /** 单个图片项（字符串 = 纯 url；对象 = 带 width/height/alt） */
 export interface ImageGroupItem {
   src: string;

@@ -260,8 +260,10 @@ export function installSwitchAnimationMixin(app: App): void {
       // （`type.__name` 由 SFC 编译按文件名注入），漏读它会把 ReSelect/ReSwitch 这类挡在门外。
       const type = this.$?.type;
       const name = String(this.$options?.name ?? type?.name ?? type?.__name ?? "");
-      // 只处理 Re 组件（Element Plus 内部组件也有 layout 之类同名字段）
-      if (!/^Re[A-Z]/.test(name)) return;
+      // 只处理 Re 组件（Element Plus 内部组件也有 layout 之类同名字段）。
+      // 文件名是 index.vue 的组件（如 ReImageGroup）推断名不带 Re 前缀，开发态用 __file 兜底。
+      const file = String(type?.__file ?? "");
+      if (!/^Re[A-Z]/.test(name) && !/\/components\/Re[A-Z][^/]*\//.test(file)) return;
       this.__reSwitchStop = this.$watch(
         () => this.$props?.layout ?? this.$attrs?.layout,
         () => {
