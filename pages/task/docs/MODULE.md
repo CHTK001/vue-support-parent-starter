@@ -42,7 +42,7 @@
 - ~~任务派发页测试复跑（34/35，业务全过）~~（2026-12-15，证据：同报告测试复跑节 + `result.json` 34/35，种子 `monitor-1797295694463-3`；前两轮 vite 提前停/DELETE 抖动定性为非产品问题）。
 - ~~任务派发页增强（新建派发弹窗 / 成功与超时筛选 / 批量条 / 详情抽屉 / 节点刷新）落地并生产级复验~~（2026-12-15，证据：报告「功能增强轮」节 49/49 + 截图 `13-filter-success.png`/`14-batch-bar.png`/`15-create-dialog.png`/`16-create-submitted.png`/`17-create-row.png`/`18-create-cleanup.png` + `result.json`，种子 `monitor-1797348594202-1`；探针退出码 0；前端 sync `d149c64e4`、后端 sync `ba0e5a3b4`）。
 - ~~新建派发链路两个真实缺陷修复：`http().post(url, body)` 未发请求体（改 `.data(body)`）；`/task/create` 返回 `ResponseEntity` 绕过统一信封（改 `Map` 返回）~~（2026-12-15，证据：同报告「本轮发现并修复的两个真实缺陷」+ `api-create-ok` 断言（`code=00000`/`data.success=true`）+ `create-row-visible` 服务端回读；194 单类热补备份 `*.bak-taskcreate-20261215-232122`，class SHA `640041E6…` 双端一致）。
-- ~~批量操作「确认执行」分支实测（批量取消逐条 POST /cancel + 失败汇总；批量删除逐条 DELETE 200 + 行消失 + 列表归零）~~（2026-12-16，证据：报告「批量操作确认执行分支实测」节 + `batch-03`~`batch-08` 截图 + `batch-run-log.txt`，种子 `monitor-1797384097991-13`/`-14`；探针 `temp/task-page-probe/probe-batch.mjs`）。
+- ~~批量操作「确认执行」分支实测（批量取消逐条 POST /cancel + 失败汇总；批量删除逐条 DELETE 200 + 行消失 + 列表归零）~~（2026-12-16，证据：报告「批量操作确认执行分支实测」节 + `batch-03`~`batch-08` 截图 + `result-batch.json`（18/19，业务 18/18）+ `batch-run-log.txt`，种子 `monitor-1797398871765-5`/`-6`；探针 `temp/task-page-probe/probe-batch.mjs`）。
 
 ## 5. 任务：进行中
 
