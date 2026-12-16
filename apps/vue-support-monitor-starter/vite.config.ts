@@ -532,6 +532,8 @@ export default createVite({
     "@pages/osgi": "pages/osgi",
     // 数据湖投递配置由采集管理嵌入，走采集模块的独立后端前缀。
     "@pages/datalake": "pages/datalake",
+    // 低代码页面搭建（@pages/lowcode）：列表/设计器/预览，接口 /v2/lowcode/**。
+    "@pages/lowcode": "pages/lowcode",
     "@pages/project": "pages/project",
     "@pages/room": "pages/room",
     "@pages/filesystem": "pages/filesystem",

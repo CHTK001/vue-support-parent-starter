@@ -16,6 +16,14 @@ const GATEWAY_HTTP = import.meta.env.VITE_GATEWAY_HTTP || "";
 // 留空时按当前页面 host 推断：127.0.0.1 只在“浏览器与后端同机”时成立
 const RTC_WS = import.meta.env.VITE_RTC_WS || "";
 
+/**
+ * 构建时显式指定的信令地址（`VITE_RTC_WS`）。
+ *
+ * <p>为空表示“以后端 `/control/config` 下发的 wsUrl 为准”；页面不得用浏览器本机地址兜底，
+ * 否则远程打开时会去连自己的 127.0.0.1:10000，得到一条注定失败的连接。</p>
+ */
+export const SIGNALING_URL_OVERRIDE = RTC_WS;
+
 /** 后端统一响应（com.chua.common.support.lang.code.ReturnResult） */
 interface ReturnResult<T> {
   /** 状态码 */

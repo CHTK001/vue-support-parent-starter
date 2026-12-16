@@ -29,8 +29,23 @@ export const DEFAULT_FIELD_HISTORY_LIMIT = 8;
 /** 条数上限：防止单个字段把本机存储写爆 */
 export const MAX_FIELD_HISTORY_LIMIT = 50;
 
-/** 单条文本最多保留的字符数（超长粘贴只留开头） */
+/**
+ * 字段条数上限（不同业务 key 的历史条目数）。
+ *
+ * <p>单个字段有 `MAX_FIELD_HISTORY_LIMIT` 兜底，但「字段数」本身此前无界——一个表单
+ * 每个输入框一条 localStorage 条目，长期使用会持续增长。超过本上限时按「最久未写入」
+ * 淘汰整条字段历史（同一份 LRU 索引记录在 `<应用前缀>field-history:__index`）。</p>
+ */
+export const MAX_FIELD_HISTORY_FIELDS = 40;
+
+/** 单个条目的文本上限（超长粘贴只留开头） */
 const MAX_TEXT_LENGTH = 4000;
+
+/** LRU 索引：业务 key -> 最近一次写入的毫秒时间戳 */
+type FieldIndex = Record<string, number>;
+
+/** 索引里的存储条目名（与各字段的 `items` 区分开） */
+const INDEX_ENTRY = "__index";
 
 /** 按业务 key 缓存的存储实例，避免每次读写都新建 */
 const stores = new Map<string, StorageWrapper>();
@@ -45,6 +60,68 @@ function storeFor(key: string): StorageWrapper {
     stores.set(key, store);
   }
   return store;
+}
+
+/* ===================== 字段数配额（最久未用淘汰） ===================== */
+
+/** LRU 索引的存储实例（与应用前缀同一层，条目名 `__index`） */
+let indexStoreCache: StorageWrapper | null = null;
+
+function indexStore(): StorageWrapper {
+  if (!indexStoreCache) {
+    indexStoreCache = createStorage(browserLocalStorage, { prefix: getStorageKey("field-history") });
+  }
+  return indexStoreCache;
+}
+
+function readIndex(): FieldIndex {
+  try {
+    const raw = indexStore().get<FieldIndex>(INDEX_ENTRY);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: FieldIndex = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const at = Number(value);
+      if (key && Number.isFinite(at)) out[key] = at;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeIndex(index: FieldIndex): void {
+  try {
+    indexStore().set(INDEX_ENTRY, index);
+  } catch {
+    /* 索引写不进去只影响淘汰精度，不影响历史本身 */
+  }
+}
+
+/**
+ * 记录/刷新某字段的最近写入时刻，并在超配额时淘汰最久未写的字段。
+ *
+ * <p>淘汰只删「整条字段历史」：`storeFor(name).remove("items")` 与内存镜像一起清，
+ * 保证读路径不会因为残留镜像把已淘汰的字段又顶回来。</p>
+ */
+function touchIndex(name: string): void {
+  const index = readIndex();
+  index[name] = Date.now();
+  const names = Object.keys(index);
+  if (names.length > MAX_FIELD_HISTORY_FIELDS) {
+    const byAge = names.sort((a, b) => (index[a] ?? 0) - (index[b] ?? 0));
+    const drop = byAge.slice(0, names.length - MAX_FIELD_HISTORY_FIELDS);
+    for (const victim of drop) {
+      delete index[victim];
+      try {
+        storeFor(victim).remove("items");
+      } catch {
+        /* 删不掉也不影响配额判断，下次写入继续尝试 */
+      }
+      memoryFallback.delete(victim);
+      stores.delete(victim);
+    }
+  }
+  writeIndex(index);
 }
 
 /** 把任意来源的条数收敛到合法范围 */

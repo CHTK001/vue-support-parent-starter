@@ -383,6 +383,21 @@ export class MeasureObject {
       const lastPoint = this.points[this.points.length - 1];
       const formattedDistance = this.formatDistance(this.totalDistance);
 
+      // 先移除上一次的总距离标签：finishMeasurement 会被多次触发（逐点结束 / drawing:end），
+      // 不移除会在同屏叠出两个「总距离」标签（验收实测 ×2）。
+      if (this.resultLabel) {
+        this.measureLayerGroup.removeLayer(this.resultLabel);
+        this.resultLabel = null;
+      }
+      this.measureLayerGroup.eachLayer((layer: any) => {
+        if (
+          layer instanceof L.Marker &&
+          layer.options?.icon?.options?.className === "measure-total-label"
+        ) {
+          this.measureLayerGroup.removeLayer(layer);
+        }
+      });
+
       // 清除之前的节点累计距离标签，避免与总距离标签重叠
       this.measureLayerGroup.eachLayer((layer: any) => {
         if (layer instanceof L.Marker) {

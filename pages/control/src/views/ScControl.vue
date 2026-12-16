@@ -326,7 +326,7 @@
     selectControlScreen,
     keyboardEventJson,
     mouseEventJson,
-    signalingUrl,
+    SIGNALING_URL_OVERRIDE,
     withSignalingToken,
   } from '../api/controlApi'
   import type { ControlIceServer, ControlScreen, ControlSession, KeyboardEventPayload, MouseEventPayload } from '../api/controlApi'
@@ -335,9 +335,6 @@ import ReButton from '@repo/ui/re-button'
   import ReTab from '@repo/ui/re-tab'
   import type { ReTabItem } from '@repo/ui/re-tab'
   import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split'
-
-  /** WebRTC 信令服务端点 */
-  const WS_URL = signalingUrl()
 
   /** 远程桌面视频流 */
   const remoteStream = ref<MediaStream | null>(null)
@@ -415,7 +412,7 @@ import ReButton from '@repo/ui/re-button'
     sessionId: '',
     peerId: '',
     // 只有显式配置 VITE_RTC_WS 才预填；未拿到后端配置时保持空，避免预填浏览器本机地址造成“注定失败”的连接
-    wsUrl: RTC_WS ? signalingUrl() : '',
+    wsUrl: SIGNALING_URL_OVERRIDE,
   })
   /** 本页签随机 Peer ID：多页签同开不撞名（上限 4 端），留空表单时用它 */
   const tabPeerId = `peer-${Math.random().toString(36).slice(2, 10)}`

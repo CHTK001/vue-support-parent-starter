@@ -256,6 +256,17 @@ const labelText = computed<string>(() => {
  * "true"/"false"，也可能是布尔，统一原样透传（Vue 对 aria-* 一律渲染成字符串）。</p>
  */
 const attrsAny = attrs;
+/**
+ * 调用方显式写的 aria-label 优先于 tip 推导出的可访问名。
+ *
+ * <p>tip 只是「悬浮提示」，调用方用 aria-label 表达更完整语义（如「关闭配置」）时不能被
+ * tip（「关闭」）覆盖，否则读屏器听到的是泛化名称。</p>
+ */
+const ariaLabel = computed<string | undefined>(() => {
+  const explicit = attrsAny['aria-label'];
+  if (typeof explicit === "string" && explicit.trim() !== "") return explicit;
+  return labelText.value || undefined;
+});
 const ariaExpanded = computed(() => attrsAny['aria-expanded']);
 const ariaPressed = computed(() => attrsAny['aria-pressed']);
 const ariaHaspopup = computed(() => attrsAny['aria-haspopup']);
@@ -338,7 +349,7 @@ function onClick(e: MouseEvent): void {
         :native-type="nativeType"
         :progress="progress"
         :flat="flat"
-        :aria-label="labelText"
+        :aria-label="ariaLabel"
         :aria-expanded="ariaExpanded"
         :aria-pressed="ariaPressed"
         :aria-haspopup="ariaHaspopup"

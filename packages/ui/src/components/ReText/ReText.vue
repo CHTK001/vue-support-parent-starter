@@ -51,6 +51,17 @@ const props = withDefaults(
       spoiler?: boolean | ReTextSpoilerOptions;
       /** 揭示状态（v-model:spoiler-revealed）；不传时组件自管 */
       spoilerRevealed?: boolean;
+      /**
+       * 被 truncated / lineClamp 截断且内容确实超出时，把全文挂到原生 `title`
+       * （不做浮层组件：不额外增加弹层节点与异步壳）。
+       */
+      tooltip?: boolean;
+      /** 截断时提供「展开 / 收起」入口（展开后整段可见，可再收起） */
+      expandable?: boolean;
+      /** 展开按钮文案，默认「展开」 */
+      expandLabel?: string;
+      /** 收起按钮文案，默认「收起」 */
+      collapseLabel?: string;
     }
   >(),
   {
@@ -62,6 +73,10 @@ const props = withDefaults(
     focusIndex: undefined,
     spoiler: undefined,
     spoilerRevealed: undefined,
+    tooltip: false,
+    expandable: false,
+    expandLabel: "展开",
+    collapseLabel: "收起",
   },
 );
 
@@ -89,6 +104,10 @@ const elTextProps = computed<Record<string, unknown>>(() => {
   delete forwarded.focusIndex;
   delete forwarded.spoiler;
   delete forwarded.spoilerRevealed;
+  delete forwarded.tooltip;
+  delete forwarded.expandable;
+  delete forwarded.expandLabel;
+  delete forwarded.collapseLabel;
   return forwarded;
 });
 

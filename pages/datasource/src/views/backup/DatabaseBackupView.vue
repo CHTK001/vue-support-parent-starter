@@ -2871,14 +2871,15 @@ onBeforeUnmount(() => {
               <ReOption label="最久优先" value="timeAsc" />
               <ReOption label="耗时最长" value="costDesc" />
             </el-select>
-            <ReInput
-              v-model="historyKeyword"
-              class="dbb-toolbar__search"
-              placeholder="搜索库名 / 备份目录 / 错误（服务端检索）"
-              clearable
-              @keyup.enter="applyHistorySearch"
-              @clear="applyHistorySearch"
-            />
+            <span class="dbb-toolbar__search">
+              <ReInput
+                v-model="historyKeyword"
+                placeholder="搜索库名 / 备份目录 / 错误（服务端检索）"
+                clearable
+                @keyup.enter="applyHistorySearch"
+                @clear="applyHistorySearch"
+              />
+            </span>
             <ReButton icon="Search" @click="applyHistorySearch">搜索</ReButton>
             <ReButton
               icon="CircleCheck"
@@ -4083,10 +4084,18 @@ onBeforeUnmount(() => {
   flex: 0 0 116px;
   width: 116px;
 }
+/* 关键字搜索：ReInput 根是 display:contents（不产生盒子），尺寸必须挂在外层 span 上，
+   否则内层 .el-input 会被工具条压成 0 宽、用户点不进也打不了字（2026-12-16 实测修复） */
 .dbb-toolbar__search {
   flex: 1 1 200px;
   min-width: 132px;
-  width: auto;
+  display: block;
+}
+.dbb-toolbar__search > .re-input {
+  display: contents;
+}
+.dbb-toolbar__search .el-input {
+  width: 100%;
 }
 .dbb-toolbar__count {
   margin-left: auto;

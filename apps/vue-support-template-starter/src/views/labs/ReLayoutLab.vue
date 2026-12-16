@@ -221,13 +221,37 @@ function closeSplit(): void {
 function onTabCommand(payload: { command: string; tabId: string }): void {
   const tab = tabs.value.find((item) => item.id === payload.tabId)
   if (!tab) return
-  const copyText = async (text: string) => {
+  // 只读/非安全上下文（http 非 localhost、无剪贴板权限、无头环境）里 navigator.clipboard 会 reject，
+  // 这类情况必须用 execCommand 兜底，否则「复制路径」在演示环境一律提示复制失败。
+  const fallbackCopy = (text: string): boolean => {
     try {
-      await navigator.clipboard.writeText(text)
-      showTabNotice(`已复制：${text}`)
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.top = '-1000px'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      const ok = document.execCommand('copy')
+      document.body.removeChild(area)
+      return ok
     } catch {
-      showTabNotice(`复制失败：${text}`)
+      return false
     }
+  }
+  const copyText = async (text: string) => {
+    let ok = false
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text)
+        ok = true
+      }
+    } catch {
+      ok = false
+    }
+    if (!ok) ok = fallbackCopy(text)
+    showTabNotice(ok ? `已复制：${text}` : `复制失败：${text}`)
   }
   switch (payload.command) {
     case 'copy-path':

@@ -1093,6 +1093,17 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
                 </span>
                 <ReTag :type="deriveStatusMeta(node).tone === 'success' ? 'success' : deriveStatusMeta(node).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(node).text }}</ReTag>
               </button>
+              <!-- hover 快捷主操作：只做「启停/重启」这一件事，详情与插件仍走进右侧工作区 -->
+              <ReButton
+                v-if="!isRowBusy(node)"
+                class="svm-row-quick"
+                layout="square"
+                :icon="primaryActionOf(node) === 'stop' ? 'VideoPause' : primaryActionOf(node) === 'restart' ? 'RefreshRight' : 'VideoPlay'"
+                :type="primaryActionOf(node) === 'start' ? 'success' : 'warning'"
+                :tip="primaryLabelOf(node)"
+                :aria-label="`${primaryLabelOf(node)}：${node.name}`"
+                @click.stop="runPrimary(node)"
+              />
             </li>
           </ul>
           <div v-if="listError" class="svm-list-feedback" role="alert">

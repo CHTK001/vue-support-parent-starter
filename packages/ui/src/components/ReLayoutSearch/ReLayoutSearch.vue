@@ -112,7 +112,7 @@ const flatVisibleMatches = computed(() =>
 );
 
 function moveActiveRow(step: number): void {
-  const total = flatVisibleMatches.value.length;
+  const total = activeMatches.value.length;
   if (!total) return;
   const base = activeRow.value < 0 ? (step > 0 ? -1 : 0) : activeRow.value;
   activeRow.value = ((base + step) % total + total) % total;
@@ -128,13 +128,13 @@ const rootEl = ref<HTMLElement | null>(null);
 function onRootKeydown(event: KeyboardEvent): void {
   const key = event.key;
   if (key === "ArrowDown" || key === "ArrowUp") {
-    if (!flatVisibleMatches.value.length) return;
+    if (!activeMatches.value.length) return;
     event.preventDefault();
     moveActiveRow(key === "ArrowDown" ? 1 : -1);
     return;
   }
   if (key === "Enter") {
-    const hit = flatVisibleMatches.value[activeRow.value];
+    const hit = activeMatches.value[activeRow.value];
     if (hit) {
       event.preventDefault();
       event.stopPropagation();
@@ -172,6 +172,14 @@ function submitSearch(): void {
 const flatMatches = computed(() =>
   props.files.flatMap((file) => file.matches.map((match) => ({ file, match }))),
 );
+
+/**
+ * 键盘选择当前生效的匹配序列。
+ *
+ * <p>树形模式下被折叠的文件不参与（与渲染出的行一致）；列表模式把全部匹配平铺渲染，
+ * 折叠状态不影响行，因此必须用完整序列，否则高亮索引会与行序对不上。</p>
+ */
+const activeMatches = computed(() => (props.viewMode === "list" ? flatMatches.value : flatVisibleMatches.value));
 
 function pickFlat(item: { file: ReLayoutSearchFile; match: ReLayoutSearchMatch }): void {
   emit("pick", item.file, item.match);
@@ -424,7 +432,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
             v-for="(item, flatIndex) in flatMatches"
             :key="`${item.file.id}:${item.match.line}:${flatIndex}`"
             class="re-layout-search__row"
-            :class="{ 'is-keyboard-active': activeRow === rowFlatIndex(file, match, index) }"
+            :class="{ 'is-keyboard-active': activeRow === flatIndex }"
             role="button"
             tabindex="0"
             :title="`${item.file.label}:${item.match.line}`"

@@ -36,6 +36,7 @@
     "@pages/filesystem": "workspace:*",
     "@pages/job": "workspace:*",
     "@pages/logger": "workspace:*",
+    "@pages/lowcode": "workspace:*",
     "@pages/monitor": "workspace:*",
     "@pages/osgi": "workspace:*",
     "@pages/room": "workspace:*",

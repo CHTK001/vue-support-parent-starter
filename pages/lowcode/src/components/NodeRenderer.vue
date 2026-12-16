@@ -6,6 +6,7 @@
  * 预览态只读。未知物料渲染成占位块而不是空白，便于发现 schema 里的过时节点。
  */
 import { computed } from "vue";
+import type { CSSProperties } from "vue";
 import { ElButton, ElInput, ElOption, ElSelect } from "element-plus";
 import type { LowcodeNode } from "../types";
 import { propBool, propNumber, propText } from "../utils/schema";
@@ -34,6 +35,16 @@ const selectOptions = computed(() =>
     .map((item) => item.trim())
     .filter(Boolean),
 );
+
+/** 文本节点样式：显式收窄 textAlign，避免模板里动态字符串被类型检查拒绝 */
+const textStyle = computed<CSSProperties>(() => {
+  const align = propText(nodeProps.value, "align", "left");
+  return {
+    fontSize: `${propNumber(nodeProps.value, "fontSize", 16)}px`,
+    textAlign: align === "center" ? "center" : align === "right" ? "right" : "left",
+    fontWeight: propBool(nodeProps.value, "bold") ? 600 : 400,
+  };
+});
 
 /** 设计态点击选中；点击子节点时不冒泡到父容器 */
 function onSelect(event: MouseEvent): void {
@@ -79,11 +90,7 @@ function onSelect(event: MouseEvent): void {
     <p
       v-else-if="node.type === 'text'"
       class="lc-text"
-      :style="{
-        fontSize: `${propNumber(nodeProps, 'fontSize', 16)}px`,
-        textAlign: propText(nodeProps, 'align', 'left'),
-        fontWeight: propBool(nodeProps, 'bold') ? 600 : 400,
-      }"
+      :style="textStyle"
     >
       {{ propText(nodeProps, "text", "文本") }}
     </p>

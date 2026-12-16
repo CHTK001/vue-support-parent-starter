@@ -83,18 +83,40 @@ const ruleOptions = computed(() =>
 /** 用户搜索选项：走后端用户契约接口（/api/user/options），组件内部远程加载 */
 async function loadUserOptions(params?: Record<string, unknown>) {
   const keyword = String(params?.keyword ?? scheduleUserName.value ?? "");
+  const { http } = await import("@repo/utils");
+  // 首选 UserQuery 契约端点（宿主装配了用户查询契约时可用，返回 [{userId, displayName}]）
   try {
-    // UserQuery 契约接口：返回 [{userId, displayName}]（宿主未装配时为空，由组件显示空态，不伪造）
-    const { http } = await import("@repo/utils");
     const res = await http()
       .get("/api/user/options")
       .query(keyword ? { keyword } : {})
-      .then((r: { data?: { data?: Array<Record<string, unknown>> } }) => r.data);
-    const list = (res?.data ?? []) as Array<Record<string, unknown>>;
-    return list.map((u) => ({
+      .then((r: { data?: { data?: unknown } }) => r.data);
+    const payload = (res as { data?: unknown } | undefined)?.data;
+    const list = (Array.isArray(payload) ? payload : ((payload as { data?: unknown } | undefined)?.data ?? [])) as Array<Record<string, unknown>>;
+    const options = list.map((u) => ({
       label: String(u.displayName ?? u.nickname ?? u.username ?? u.userId ?? ""),
       value: Number(u.userId ?? u.sysUserId ?? 0),
     })).filter((o) => o.value > 0);
+    if (options.length) return options;
+  } catch {
+    // 契约端点不可用（宿主未装配用户查询）时走下面的系统用户分页兜底
+  }
+  // 兜底：系统宿主的用户分页（/v2/user/page，管理员可用），按关键字在前端过滤。
+  // 这样「排班选人」在只有 system 宿主的部署里也能用，不伪造任何数据。
+  try {
+    const res = await http()
+      .get("/v2/user/page")
+      .query({ pageNum: 1, pageSize: 200 })
+      .then((r: { data?: { data?: unknown } }) => r.data);
+    // 分页信封是 {pageNo,pageSize,totalPages,total,data:[]}，数组在 data.data
+    const payload = (res as { data?: unknown } | undefined)?.data;
+    const rows = (Array.isArray(payload) ? payload : ((payload as { data?: unknown } | undefined)?.data ?? [])) as Array<Record<string, unknown>>;
+    const kw = keyword.trim().toLowerCase();
+    return rows
+      .map((u) => ({
+        label: String(u.sysUserNickname ?? u.sysUserUsername ?? u.sysUserId ?? ""),
+        value: Number(u.sysUserId ?? 0),
+      }))
+      .filter((o) => o.value > 0 && (!kw || o.label.toLowerCase().includes(kw)));
   } catch {
     return [];
   }
