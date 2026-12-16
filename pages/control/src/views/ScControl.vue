@@ -90,10 +90,11 @@
               </label>
             </div>
 
-            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId || signalRunning === false || controls.connecting || controls.connected"
+            <ReButton type="primary" class="full" :loading="controls.connecting" :disabled="!form.sessionId || !form.wsUrl || signalRunning === false || controls.connecting || controls.connected"
                        @click="onConnect">
               {{ controls.connecting ? (connectionStageLabel || '连接中…') : controls.connected ? '已连接' : '建立连接' }}
             </ReButton>
+            <em v-if="!form.wsUrl" class="field-tip">尚未获取信令地址：请点顶部「重新检测」，或检查后端 /control/config 是否可用。</em>
             <em v-if="signalRunning === false" class="field-tip">后端信令服务未运行，连接已禁用。</em>
           </div>
         </section>
@@ -413,7 +414,8 @@ import ReButton from '@repo/ui/re-button'
   const form = reactive<{ sessionId: string; peerId: string; wsUrl: string }>({
     sessionId: '',
     peerId: '',
-    wsUrl: WS_URL,
+    // 只有显式配置 VITE_RTC_WS 才预填；未拿到后端配置时保持空，避免预填浏览器本机地址造成“注定失败”的连接
+    wsUrl: RTC_WS ? signalingUrl() : '',
   })
   /** 本页签随机 Peer ID：多页签同开不撞名（上限 4 端），留空表单时用它 */
   const tabPeerId = `peer-${Math.random().toString(36).slice(2, 10)}`
@@ -1350,6 +1352,11 @@ import ReButton from '@repo/ui/re-button'
   async function onConnect(): Promise<void> {
     if (!form.sessionId) {
       ElMessage.warning('请填写会话 ID')
+      return
+    }
+    if (!form.wsUrl) {
+      // 没有后端下发的信令地址就不连：预填浏览器本机地址只会得到一条注定失败的连接
+      ElMessage.warning('尚未获取信令地址，请先点「重新检测」')
       return
     }
     if (controls.connecting) return

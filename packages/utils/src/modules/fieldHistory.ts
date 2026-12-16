@@ -159,6 +159,9 @@ const historyListeners = new Set<() => void>();
 let storageBound = false;
 
 function emitHistoryChange(): void {
+  /* 能收到 storage 事件说明本机 localStorage 本身可用，镜像里的旧值（写入方早已落盘）
+     不再可信——不清掉会让「别的标签页已清空」在本页被镜像顶回旧候选。 */
+  memoryFallback.clear();
   for (const fn of historyListeners) {
     try {
       fn();

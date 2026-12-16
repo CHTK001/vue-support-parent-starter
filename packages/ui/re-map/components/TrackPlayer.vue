@@ -1495,9 +1495,9 @@ const onSpeedChange = () => {
   position: absolute;
   top: 20px;
   right: 20px;
-  background-color: rgba(255, 255, 255, 0.9);
+  background-color: color-mix(in srgb, var(--bg-container) 92%, transparent);
   border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
   z-index: 1000;
   max-height: 60vh;
@@ -1508,7 +1508,7 @@ const onSpeedChange = () => {
 /* 设置组样式 */
 .settings-group {
   margin-bottom: 16px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 12px;
 }
 
@@ -1558,7 +1558,7 @@ const onSpeedChange = () => {
   padding: 12px 15px;
   background: linear-gradient(135deg, var(--brand-500, var(--el-color-primary)), var(--brand-600, var(--el-color-primary-dark-2)));
   color: var(--text-inverse);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--text-inverse) 12%, transparent);
 }
 
 .track-player.collapsed .track-player-header {
@@ -1575,7 +1575,7 @@ const onSpeedChange = () => {
   font-size: 15px;
   font-weight: 600;
   color: var(--text-inverse);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  text-shadow: 0 1px 2px color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
 .track-player.collapsed .track-player-title {
@@ -1596,7 +1596,7 @@ const onSpeedChange = () => {
 }
 
 .track-player-setting-btn {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--text-inverse) 22%, transparent);
   border: none;
   border-radius: 4px;
   width: 26px;
@@ -1626,7 +1626,7 @@ const onSpeedChange = () => {
 }
 
 .track-player-collapse-btn {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--text-inverse) 22%, transparent);
   border: none;
   border-radius: 4px;
   width: 26px;

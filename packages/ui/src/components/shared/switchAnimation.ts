@@ -221,23 +221,16 @@ export function installSwitchAnimationMixin(app: App): void {
       this.__reSwitchStop = this.$watch(
         () => this.$props?.layout,
         () => {
-          (globalThis as { __koiSwitchTrace?: string[] }).__koiSwitchTrace = [
-            ...((globalThis as { __koiSwitchTrace?: string[] }).__koiSwitchTrace ?? []),
-            `${this.$?.type?.__name ?? "?"}:${String(this.$props?.layout)}:${this.$el?.nodeType ?? "none"}`,
-          ];
           // 切换可能换掉子组件（ReSwitch 的 component :is、ReSelect 的分支组件），
-          // 根元素要跨帧才稳定：nextTick → 每帧重试最多 3 次，仍拿不到就放弃（不报错）。
+          // 根元素会经历「旧元素 → 过渡元素 → 稳定元素」几帧；只在元素已连接时下动画，
+          // 否则下一帧重试（最多 6 帧），避免动画落在马上被替换掉的节点上看不见。
           const run = (attempt: number): void => {
             const el = rootElementOf(this);
-            if (!el) {
-              if (attempt < 3) requestAnimationFrame(() => run(attempt + 1));
+            if (!el || !el.isConnected) {
+              if (attempt < 6) requestAnimationFrame(() => run(attempt + 1));
               return;
             }
             animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
-            (globalThis as { __koiSwitchTrace?: string[] }).__koiSwitchTrace = [
-              ...((globalThis as { __koiSwitchTrace?: string[] }).__koiSwitchTrace ?? []),
-              `->animate ${String(this.$?.type?.__name)} flag=${String(readExplicitSwitchFlag(this))} mine=${Array.from(document.getAnimations ? document.getAnimations() : []).filter((a) => a.__koiSwitch).length}`,
-            ];
           };
           nextTick(() => requestAnimationFrame(() => run(0)));
         },
