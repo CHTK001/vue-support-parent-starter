@@ -144,6 +144,11 @@ export function animateSwitch(options: SwitchAnimationOptions): Animation | null
   if (!target || target.nodeType !== 1) return null;
   if (!resolveSwitchAnimationEnabled(enabled)) return null;
   const el = target as HTMLElement;
+  // 同一元素可能被外壳与内层组件各触发一次（主题化包装组件 + 真实组件同根）：
+  // 先取消该元素上已有的切换过渡，避免两段动画叠在一起抖动。
+  for (const running of el.getAnimations()) {
+    if ((running as Animation & { __koiSwitch?: boolean }).__koiSwitch) running.cancel();
+  }
   return trackSwitchAnimation(
     el.animate(
       [
