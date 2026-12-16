@@ -763,7 +763,7 @@ const quickOpen = ref<InstanceType<typeof ReQuickPick> | null>(null)
 function flattenFiles(nodes: ReLayoutTreeNode[], into: ReLayoutTreeNode[] = []): ReLayoutTreeNode[] {
   for (const node of nodes) {
     if (node.children?.length) flattenFiles(node.children, into)
-    else if (node.kind !== 'root') into.push(node)
+    else if (node.kind !== 'root' && node.kind !== 'folder') into.push(node)
   }
   return into
 }
@@ -1244,20 +1244,21 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <div class="rl-lab__editors" :class="`is-split-${splitOrientation}`">
-        <ReLayoutMapCode
-          class="rl-lab__editor"
-          :style="splitTabId ? { flex: `0 0 ${Math.round(splitRatio * 100)}%` } : undefined"
-          :lines="editorLines"
-          :active-line="activeLine"
-          :active-column="activeColumn"
-          :font-size="editorFontSize"
-          :line-height="editorLineHeight"
-          :highlighter="labHighlighter"
-          :language="editorLanguage"
-          @input="(next: string[]) => (editorLines = next)"
-          @update:active-line="(line: number) => (activeLine = line)"
-          @update:active-column="(column: number) => (activeColumn = column)"
-        />
+        <div class="rl-lab__pane-main" :style="splitTabId ? { flex: `0 0 ${Math.round(splitRatio * 100)}%` } : undefined">
+          <ReLayoutMapCode
+            class="rl-lab__editor"
+            :lines="editorLines"
+            :active-line="activeLine"
+            :active-column="activeColumn"
+            :font-size="editorFontSize"
+            :line-height="editorLineHeight"
+            :highlighter="labHighlighter"
+            :language="editorLanguage"
+            @input="(next: string[]) => (editorLines = next)"
+            @update:active-line="(line: number) => (activeLine = line)"
+            @update:active-column="(column: number) => (activeColumn = column)"
+          />
+        </div>
         <div
           v-if="splitTabId"
           class="rl-lab__split-resizer"
@@ -1623,6 +1624,14 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__editors .rl-lab__editor {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* 主窗格包裹层：ReLayoutMapCode 不吃 attrs（inheritAttrs:false），比例只能挂在外层 */
+.rl-lab__pane-main {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
 }
 
 .rl-lab__split-pane {

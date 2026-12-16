@@ -28,8 +28,8 @@ import { useRoute } from 'vue-router';
 import ReButton from '@repo/ui/re-button';
 import ReInput from '@repo/ui/re-input';
 import ReSelect from '@repo/ui/re-select';
-import ReDrawer from '@repo/ui/re-drawer';
-import ReRailSplit, { readRailWidth } from '@repo/ui/re-rail-split';
+import ReRailColumns from '@repo/ui/re-rail-columns';
+import type { ReRailColumn } from '@repo/ui/re-rail-columns';
 import ReContextMenu from '@repo/ui/re-context-menu';
 import type { ReContextMenuItem } from '@repo/ui/re-context-menu';
 import ReTags from '@repo/ui/re-tags';
@@ -349,9 +349,9 @@ async function openTemplates(): Promise<void> {
   }
 }
 
-/** 左侧服务栏宽度，沿用主机工作台的可拖拽分栏交互。 */
+/** 左侧服务栏宽度偏好键；宽度本身由 ReRailColumns 记忆（沿用旧键，升级后不跳回默认） */
 const SERVICE_RAIL_WIDTH_KEY = 'service-manage.rail.width.v1';
-const serviceRailWidth = ref(readRailWidth(SERVICE_RAIL_WIDTH_KEY, 320));
+const SERVICE_WIDTH_KEYS = { rail: SERVICE_RAIL_WIDTH_KEY, aux: 'service-manage.aux.width.v1' };
 
 /** 点服务行：切到 / 打开该服务的详情 Tab */
 function onRowClick(node: ServerNodeView): void {
@@ -665,6 +665,7 @@ function openRoom(node: ServerNodeView): void {
   roomId.value = '';
   roomServerUrl.value = node.serverUrl;
   roomVisible.value = true;
+  auxActive.value = 'room';
 }
 
 /** FRP 映射抽屉 */
@@ -678,7 +679,51 @@ function openFrpRules(node: ServerNodeView): void {
   }
   frpNode.value = { id: node.id, name: node.name };
   frpVisible.value = true;
+  auxActive.value = 'frp';
 }
+
+/**
+ * 辅助面板（P2P 房间 / FRP 映射）：作为工作区右侧的第三栏，不再是 ReDrawer。
+ *
+ * <p>两个面板都开时用 ReTags 切换，切走只 `v-show` 隐藏（房间连接保持）；
+ * 关掉页签才 `v-if` 卸载（RoomView 自己 leave 并断开 WebSocket）。</p>
+ */
+const auxActive = ref('');
+
+const auxTabs = computed<ReTagsItem[]>(() => {
+  const tabs: ReTagsItem[] = [];
+  if (roomVisible.value) tabs.push({ name: 'room', label: 'P2P 房间' });
+  if (frpVisible.value) tabs.push({ name: 'frp', label: frpNode.value ? `FRP · ${frpNode.value.name}` : 'FRP 映射' });
+  return tabs;
+});
+
+const auxOpen = computed(() => auxTabs.value.length > 0);
+
+watch(auxTabs, (tabs) => {
+  if (!tabs.some((tab) => tab.name === auxActive.value)) auxActive.value = tabs[0]?.name ?? '';
+});
+
+function closeAuxTab(tab: ReTagsItem): void {
+  if (tab.name === 'room') roomVisible.value = false;
+  else if (tab.name === 'frp') frpVisible.value = false;
+}
+
+function closeAuxPanels(): void {
+  roomVisible.value = false;
+  frpVisible.value = false;
+}
+
+/** 目录工作台三栏：服务清单 | 详情工作区（吃剩余） | 辅助面板（按需出现） */
+const serviceColumns = computed<ReRailColumn[]>(() => {
+  const columns: ReRailColumn[] = [
+    { key: 'rail', width: 320, min: 260, max: 460, label: '拖拽调整服务清单宽度' },
+    { key: 'work', flex: true, min: 420 },
+  ];
+  if (auxOpen.value) {
+    columns.push({ key: 'aux', width: 440, min: 320, max: 760, label: '拖拽调整辅助面板宽度' });
+  }
+  return columns;
+});
 
 /**
  * 右键菜单命令前缀，用 key 编码「目标 + 动作」：
@@ -958,8 +1003,15 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
       class="svm-notice"
     />
 
-    <!-- 左侧服务清单 / 右侧详情工作区：点击默认进入详情，行右键保留全部服务操作。 -->
-    <div class="svm-directory" :style="{ '--svm-rail-width': `${serviceRailWidth}px` }">
+    <!-- 左侧服务清单 / 中间详情工作区 / 右侧辅助面板：三栏各自可拖拽，宽度独立记忆 -->
+    <ReRailColumns
+      class="svm-directory"
+      :columns="serviceColumns"
+      :width-keys="SERVICE_WIDTH_KEYS"
+      stack-at="760"
+      storage-key="service-manage.columns.v1"
+    >
+      <template #col-rail>
       <aside class="svm-rail" aria-label="服务清单">
         <header class="svm-rail__head">
           <div class="svm-rail__title">
@@ -1059,9 +1111,9 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
           <div v-else class="svm-list-feedback">共 {{ listTotal }} 个服务</div>
         </div>
       </aside>
+      </template>
 
-      <ReRailSplit v-model:width="serviceRailWidth" class="svm-split" :min="260" :max="460" :default-width="320" :right-min="420" :storage-key="SERVICE_RAIL_WIDTH_KEY" label="拖拽调整服务清单宽度" />
-
+      <template #col-work>
       <section class="svm-work" aria-label="服务详情工作区">
         <ReTags
           v-model="activeTab"
@@ -1106,7 +1158,42 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
           </template>
         </ReTags>
       </section>
-    </div>
+      </template>
+
+      <!-- 第三栏：辅助面板（P2P 房间 / FRP 映射）——原 ReDrawer 内容内联，面板可切页签 -->
+      <template #col-aux>
+        <section class="svm-aux" aria-label="辅助面板">
+          <ReTags
+            v-model="auxActive"
+            class="svm-aux__tabs"
+            :tabs="auxTabs"
+            closable
+            show-close-all
+            size="small"
+            layout="idea"
+            empty-text=""
+            aria-label="辅助面板页签"
+            @close="closeAuxTab"
+            @close-all="closeAuxPanels"
+          />
+          <div class="svm-aux__body">
+            <RoomView
+              v-if="roomVisible"
+              v-show="auxActive === 'room'"
+              :room-id="roomId"
+              :server-url="roomServerUrl"
+              @leave="roomVisible = false"
+            />
+            <ScFrpPanel
+              v-if="frpVisible"
+              v-show="auxActive === 'frp'"
+              :node-id="frpNode?.id ?? null"
+              :node-name="frpNode?.name"
+            />
+          </div>
+        </section>
+      </template>
+    </ReRailColumns>
 
     <!-- 新增 / 编辑 / 克隆：表单抽屉 -->
     <ScServerFormDrawer
@@ -1118,16 +1205,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
       :template-source="vm.templateSource"
       @saved="vm.refresh()"
     />
-
-    <!-- P2P 房间：关闭抽屉即卸载，RoomView 自己 leave 并断开 WebSocket -->
-    <ReDrawer v-model="roomVisible" title="P2P 房间" :size="'88%'" :footer-hidden="true" close-only>
-      <RoomView :room-id="roomId" :server-url="roomServerUrl" @leave="roomVisible = false" />
-    </ReDrawer>
-
-    <!-- FRP 内网穿透：规则管理（服务端统管，下推 / 撤销全走 monitor API） -->
-    <ReDrawer v-model="frpVisible" title="FRP 映射" :size="'76%'" :footer-hidden="true" close-only>
-      <ScFrpPanel :node-id="frpNode?.id ?? null" :node-name="frpNode?.name" />
-    </ReDrawer>
 
     <ReContextMenu ref="contextMenuRef" :items="contextItems" :title="contextNode?.name" @select="onContextMenuSelect" />
   </div>
@@ -1154,8 +1231,6 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   flex: 1;
   min-height: 0;
   min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(260px, var(--svm-rail-width, 320px)) 11px minmax(0, 1fr);
   gap: 0;
 }
 
@@ -1235,7 +1310,8 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 }
 
 .svm-rail,
-.svm-work {
+.svm-work,
+.svm-aux {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1245,6 +1321,26 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+}
+
+/* 第三栏：辅助面板（P2P 房间 / FRP 映射），页签在顶部、内容吃满剩余高度 */
+.svm-aux__tabs {
+  flex: none;
+}
+
+.svm-aux__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.svm-aux__body > * {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
 }
 
 .svm-rail__head {
@@ -1460,11 +1556,11 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 }
 
 @media (max-width: 760px) {
-  .svm-directory { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(190px, 36%) minmax(0, 1fr); gap: 8px; }
-  .svm-split { display: none; }
+  /* 上下堆叠由 ReRailColumns 的 stack-at 处理，这里只收敛密度 */
   .svm-rail__head { gap: 7px; padding: 9px; }
   .svm-rail,
-  .svm-work { border-radius: var(--radius-md); }
+  .svm-work,
+  .svm-aux { border-radius: var(--radius-md); }
   .directory-service { min-height: 52px; padding: 7px 8px; }
 }
 

@@ -75,7 +75,7 @@
  *   - row-sort（行拖拽排序）
  *   - batch-delete / batch-edit / batch-save
  */
-import { computed, defineAsyncComponent, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useSlots, watch, nextTick } from "vue";
+import { computed, defineAsyncComponent, getCurrentInstance, inject, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, useSlots, watch, nextTick } from "vue";
 // TableColumnCtx 是 element-plus 对 el-table 列对象的正式导出类型。
 // 模板上 @row-contextmenu / @cell-contextmenu / @cell-click 的形参必须与它一致，
 // 否则 vue-tsc 报 TS2322（此前这里写的是 any）。
@@ -156,6 +156,8 @@ import { VxeUI } from "@vxe-ui/core";
 import { VxeTooltip } from "vxe-pc-ui";
 
 VxeUI.component(VxeTooltip);
+// 布局切换动画的启停与全局开关（本组件的 FLIP 由自己接管，见下方 markSwitchAnimationHandled）
+import { markSwitchAnimationHandled, resolveSwitchAnimationEnabled } from "../shared/switchAnimation";
 import type {
   ReCardLayoutProps,
   ReViewLayoutProps,
@@ -415,6 +417,14 @@ const props = withDefaults(
     layoutPersist?: boolean;
     /** 布局切换器候选布局（默认 table + view + card，页面可裁剪） */
     layouts?: ReTableSwitchLayout[];
+    /**
+     * 布局切换动画（table ↔ view ↔ card 的 FLIP）。
+     *
+     * <p>不传 = 跟随全局开关（`koi:ui:switch-animation`，默认开，可用
+     * `setSwitchAnimationEnabled` 改）；显式 `false` 直接切。`prefers-reduced-motion`
+     * 命中时无论如何都不播。</p>
+     */
+    switchAnimation?: boolean;
     /** 布局切换器文案覆盖（键：table / view / card） */
     layoutLabels?: Partial<Record<ReTableSwitchLayout, string>>;
     /** 卡片模式专属属性（layout-card-*） */
@@ -6485,6 +6495,8 @@ const activeLayout = ref<ReTableLayout>(
     ? props.layout
     : (readStoredLayout() ?? props.layout),
 );
+// 本组件的切换动画由下方 FLIP 自己实现，告知全局 mixin 不要对根再起一份
+markSwitchAnimationHandled(getCurrentInstance());
 
 /** props.layout 变化时跟随（受控场景） */
 watch(
@@ -6580,9 +6592,9 @@ watch(
    放在这里而不是上面的 fill 段：activeLayout 在此处才声明，提前 watch 会撞 TDZ。 */
 watch(activeLayout, (to, from) => {
   // watch 默认 flush='pre'：此刻 DOM 仍是旧布局，先记 before 快照再做 FLIP
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  const canAnimate = typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
-  const before = !reduce && canAnimate
+  // 启停：组件级 switch-animation 优先，未传跟随全局开关；环境/偏好不支持时直接切
+  const canFlip = resolveSwitchAnimationEnabled(props.switchAnimation);
+  const before = canFlip
     ? layoutUnitEls(from as ReTableLayout).slice(0, LAYOUT_FLIP_MAX).map(layoutRect)
     : [];
   nextTick(() => {

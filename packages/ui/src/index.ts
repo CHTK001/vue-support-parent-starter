@@ -27,3 +27,24 @@ export {
 /** 组件主题加载机制 */
 export { defineThemeComponent, loadThemedComponent, resolveThemeId } from "./theme";
 export type { ThemeComponentMap } from "./theme";
+
+/**
+ * 外观/布局切换过渡：Re* 组件换 layout 时的统一动画。
+ *
+ * <p>宿主可用 `setSwitchAnimationEnabled(false)` 全局关闭（跨实例即时生效）；
+ * 单个组件可用 `switch-animation` prop 覆盖。</p>
+ */
+export {
+  animateSwitch,
+  canAnimateSwitch,
+  cancelAllSwitchAnimations,
+  installSwitchAnimationMixin,
+  isSwitchAnimationEnabled,
+  markSwitchAnimationHandled,
+  resolveSwitchAnimationEnabled,
+  setSwitchAnimationEnabled,
+  watchSwitchAnimation,
+  SWITCH_ANIMATION_EVENT,
+  SWITCH_ANIMATION_STORAGE_KEY,
+  type SwitchAnimationOptions,
+} from "./components/shared/switchAnimation";

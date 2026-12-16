@@ -564,6 +564,8 @@ const cLoading = ref(false);
 const cLoaded = ref(false);
 let channelLoadVersion = 0;
 const catalog = ref<PaymentMethodGuideVO[]>([]);
+const catalogLoaded = ref(false);
+const catalogError = ref("");
 const channelsVisible = ref(false);
 const channelOperating = ref<number | null>(null);
 const walletSubmitting = ref(false);
@@ -1132,8 +1134,7 @@ const WECHAT_ADVANCED_FIELDS: AdvancedField[] = [
     tip: "优先使用此地址；留空时使用退款请求解析后的通知地址，再回退到渠道通知地址。",
   },
 ];
-const H5_ADVANCED_FIELDS: AdvancedField[] = [
-  {
+const H5_ADVANCED_FIELDS: AdvancedField[] = [  {
     key: "h5Type",
     label: "H5 场景类型",
     placeholder: "留空使用 Wap",
@@ -1152,8 +1153,7 @@ const H5_ADVANCED_FIELDS: AdvancedField[] = [
     tip: "用于微信 H5 支付；支付请求中的有效回跳地址优先于此配置，留空时不补充网站地址。",
   },
 ];
-const ALIPAY_ADVANCED_FIELDS: AdvancedField[] = [
-  {
+const ALIPAY_ADVANCED_FIELDS: AdvancedField[] = [  {
     key: "refundNotifyUrl",
     label: "退款通知地址",
     placeholder: "留空使用退款链路默认地址",
@@ -1184,6 +1184,25 @@ const ALIPAY_ADVANCED_FIELDS: AdvancedField[] = [
     tip: "填写与支付宝应用密钥匹配的签名类型；留空时使用 RSA2。",
   },
 ];
+/** 退款通知地址：微信/支付宝之外的渠道同样支持单独配置，留空走渠道默认。 */
+const REFUND_NOTIFY_FIELDS: AdvancedField[] = [
+  {
+    key: "refundNotifyUrl",
+    label: "退款通知地址",
+    placeholder: "留空使用退款链路默认地址",
+    tip: "优先使用此地址；留空时使用退款请求解析后的通知地址，再回退到渠道通知地址。",
+  },
+];
+/** 银联网关地址：默认走银联公共网关，私有部署或沙箱可覆盖。 */
+const UNIONPAY_ADVANCED_FIELDS: AdvancedField[] = [
+  {
+    key: "serverUrl",
+    label: "银联网关地址",
+    placeholder: "留空使用银联默认网关",
+    tip: "留空使用银联默认网关；私有部署或沙箱环境时填写对应地址。",
+  },
+];
+
 const channelAdvancedFields = computed(() => {
   switch (editingMethod.value.value) {
     case "WECHAT":
@@ -1194,6 +1213,13 @@ const channelAdvancedFields = computed(() => {
     case "ALIPAY":
     case "ALIPAY_WEB":
       return ALIPAY_ADVANCED_FIELDS;
+    case "UNIONPAY":
+      return [...REFUND_NOTIFY_FIELDS, ...UNIONPAY_ADVANCED_FIELDS];
+    case "QQ":
+    case "JDPAY":
+    case "PAYPAL":
+      // 四个新渠道都支持独立退款通知地址，其余参数由渠道默认值兜底
+      return REFUND_NOTIFY_FIELDS;
     default:
       return [];
   }

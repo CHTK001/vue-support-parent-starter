@@ -8,6 +8,7 @@ import { defineAsyncComponent, type App, type Component, type Plugin } from "vue
 import type { ThemedComponent } from "./theme";
 import { log } from "@repo/utils";
 import { resolveUiPreset } from "./presets";
+import { installSwitchAnimationMixin } from "./components/shared/switchAnimation";
 
 /** 安装选项：需要注册的组件（默认空，全部按需传入） */
 export interface UiInstallOptions {
@@ -192,6 +193,8 @@ export async function installUi(
   options: UiInstallOptions = {},
 ): Promise<void> {
   const { components = [], plugins = [], preset } = options;
+  // 外观/布局切换过渡：一次装到 app 上，覆盖所有声明了 layout 的 Re* 组件
+  installSwitchAnimationMixin(app);
   // preset 先展开（组件库维护的成组清单），components 后追加（宿主临时补单个组件）。
   const presetComponents = preset ? [...resolveUiPreset(preset)] : [];
   // 先收集本轮真正要装的组件：已注册 / 宿主 app 上已存在 / 清单内重复出现的跳过。

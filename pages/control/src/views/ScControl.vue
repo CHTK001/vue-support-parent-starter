@@ -207,7 +207,7 @@
         <div v-show="activeTab === 'video'" id="ctrl-panel-video" role="tabpanel" aria-labelledby="ctrl-tab-video" class="stage"
              :class="{ 'stage-connecting': controls.connecting }"
              @pointerenter="stageActive = true"
-             @pointerleave="stageActive = false"
+             @pointerleave="onStageLeave"
              @pointerdown="onPointerDown"
              @pointermove="onPointerMove"
              @pointerup="onPointerUp"
@@ -394,11 +394,15 @@ import ReButton from '@repo/ui/re-button'
     if (controls.connected) return '画面已通'
     return controls.connecting ? 'CONNECTING' : 'OFFLINE'
   })
+  /** 断线重连状态（响应式，否则顶栏提示永不出现）：已排程时显示次数与发起窗口 */
+  const reconnectDelayMs = ref(0)
+  const reconnectAttempts = ref(0)
+  const reconnectScheduled = ref(false)
+  const MAX_RECONNECT = 3
   const reconnectLabel = computed(() => {
     if (!reconnectScheduled.value) return ''
     return `第 ${reconnectAttempts.value}/${MAX_RECONNECT} 次重连已排程（${Math.round(reconnectDelayMs.value / 1000)} 秒内）`
   })
-  const reconnectDelayMs = ref(0)
   const qualityOpen = ref(false)
 
   const status = reactive<{ type: 'info' | 'success' | 'warning' | 'error'; text: string }>({
@@ -469,6 +473,8 @@ import ReButton from '@repo/ui/re-button'
   let screensLoadingOnce = false
   const sessionLoading = ref(false)
   const screenLoading = ref(false)
+  /** 屏幕枚举失败原因：与「确实没有屏幕」分开呈现 */
+  const screenLoadError = ref('')
   const backendNotice = ref('')
   /** 首载是否完成（含失败）：未完成前不展示「无活跃会话」假空态 */
   const bootstrapped = ref(false)
@@ -515,6 +521,7 @@ import ReButton from '@repo/ui/re-button'
       if (streamRtt.value != null) quality.push(`RTT ${Math.round(streamRtt.value * 1000)} ms`)
       return `实测 ${fps} · ${streamSize.value || '—'}${quality.length ? ` · ${quality.join(' · ')}` : ''}${configFrameRate.value ? ` · 配置 ${configFrameRate.value}` : ''}`
     }
+    if (controls.connected && channelReady.value) return `控制已通 · 画面未到（配置 ${configFrameRate.value ?? '—'} FPS）`
     if (controls.connected) return `连接中 · 配置 ${configFrameRate.value ?? '—'} FPS`
     return configFrameRate.value ? `配置 ${configFrameRate.value} FPS · 未连通未测` : '未连通 · FPS 未测'
   })
@@ -895,6 +902,7 @@ import ReButton from '@repo/ui/re-button'
       const el = videoRef.value
       if (!el) return
       streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
+      if (el.videoWidth > 0) mediaReady.value = true
       fpsFrames++
       window.requestAnimationFrame(tick)
     }
@@ -903,7 +911,10 @@ import ReButton from '@repo/ui/re-button'
         if (!fpsRunning) return
         fpsFrames++
         const el = videoRef.value
-        if (el) streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
+        if (el) {
+          streamSize.value = el.videoWidth && el.videoHeight ? `${el.videoWidth}×${el.videoHeight}` : ''
+          if (el.videoWidth > 0) mediaReady.value = true
+        }
         ;(el as HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number })?.requestVideoFrameCallback?.(onFrame)
       }
       ;(videoRef.value as HTMLVideoElement & { requestVideoFrameCallback: (cb: () => void) => number }).requestVideoFrameCallback(onFrame)
@@ -930,6 +941,7 @@ import ReButton from '@repo/ui/re-button'
     }
     measuredFps.value = null
     streamSize.value = ''
+    mediaReady.value = false
     fpsFrames = 0
   }
 
@@ -1175,8 +1187,6 @@ import ReButton from '@repo/ui/re-button'
   const disconnecting = ref(false)
   /** 断线重连：临时断联时按退避自动重连（上限 3 次），用户主动断开不触发 */
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
-  let reconnectAttempts = 0
-  const MAX_RECONNECT = 3
   /** 连接代次：每次新建连接递增，旧 pc/ws 的迟到事件按代次丢弃，避免重连后旧回调误改状态 */
   let connectGeneration = 0
 
@@ -1185,19 +1195,22 @@ import ReButton from '@repo/ui/re-button'
       clearTimeout(reconnectTimer)
       reconnectTimer = null
     }
-    reconnectAttempts = 0
-    reconnectDelayMs = 0
+    reconnectAttempts.value = 0
+    reconnectDelayMs.value = 0
+    reconnectScheduled.value = false
   }
 
   function scheduleReconnect(): void {
-    if (reconnectTimer || reconnectAttempts >= MAX_RECONNECT || disconnecting.value) return
-    reconnectAttempts++
-    const delay = Math.min(2000 * (2 ** (reconnectAttempts - 1)), 16000)
-    reconnectDelayMs = delay
-    addLog('warn', `[ws] 将在 ${Math.round(delay / 1000)} 秒后重连（第 ${reconnectAttempts}/${MAX_RECONNECT} 次）`)
+    if (reconnectTimer || reconnectAttempts.value >= MAX_RECONNECT || disconnecting.value) return
+    reconnectAttempts.value += 1
+    const delay = Math.min(2000 * (2 ** (reconnectAttempts.value - 1)), 16000)
+    reconnectDelayMs.value = delay
+    reconnectScheduled.value = true
+    addLog('warn', `[ws] 已排程重连（第 ${reconnectAttempts.value}/${MAX_RECONNECT} 次，${Math.round(delay / 1000)} 秒内发起）`)
     reconnectTimer = setTimeout(() => {
       reconnectTimer = null
-      reconnectDelayMs = 0
+      reconnectScheduled.value = false
+      reconnectDelayMs.value = 0
       void onConnect()
     }, delay)
   }
@@ -1248,15 +1261,84 @@ import ReButton from '@repo/ui/re-button'
     controls.connecting = false
     keyboardMode.value = false
     coords.value = '—'
-    setStatus('info', '已断开')
-    if (sessionId) {
-      try {
-        await destroyControlSession(sessionId)
-      } catch {
-        // 会话可能不存在，忽略
-      }
-    }
+    setStatus('info', '已断开（会话仍在后端，可点「结束会话」清理）')
+    addLog('warn', `[session] 本地已断开，会话保留: ${sessionId || '—'}`)
     disconnecting.value = false
+  }
+
+  /** 结束会话进行中（顶部按钮） */
+  const endingSession = ref(false)
+  /** 行内「结束会话」正在处理的会话 ID */
+  const endingSessionId = ref<string | null>(null)
+
+  /** 结束会话前的确认：取消必须不发任何 DELETE */
+  async function confirmEndSession(sessionId: string): Promise<boolean> {
+    try {
+      await ElMessageBox.confirm(
+        `结束会话 ${sessionId} 会关闭该会话下的所有连接端，确认结束？`,
+        '结束会话确认',
+        { confirmButtonText: '结束会话', cancelButtonText: '取消', type: 'warning' },
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 结束当前表单里的会话（先本地断开，再销毁） */
+  async function onEndSession(): Promise<void> {
+    const sessionId = form.sessionId
+    if (!sessionId || endingSession.value) return
+    endingSession.value = true
+    try {
+      if (!(await confirmEndSession(sessionId))) {
+        addLog('warn', `[session] 结束已取消: ${sessionId}`)
+        return
+      }
+      if (controls.connected || controls.connecting) {
+        await onDisconnect()
+      }
+      await destroyControlSession(sessionId)
+      ElMessage.success(`会话 ${sessionId} 已结束`)
+      addLog('ok', `[session] destroyed: ${sessionId}`)
+      form.sessionId = ''
+      try { localStorage.removeItem('control.lastSessionId') } catch { /* 隐私模式忽略 */ }
+      await refreshSessions()
+    } catch (e) {
+      addLog('err', `[session] destroy fail: ${String(e)}`)
+      ElMessage.error(`结束会话失败: ${String(e)}`)
+    } finally {
+      endingSession.value = false
+    }
+  }
+
+  /** 结束任意会话（会话行内的方形按钮） */
+  async function onDestroySession(sessionId: string): Promise<void> {
+    if (endingSessionId.value) return
+    const previous = endingSessionId.value
+    endingSessionId.value = sessionId
+    try {
+      if (!(await confirmEndSession(sessionId))) {
+        addLog('warn', `[session] 结束已取消: ${sessionId}`)
+        return
+      }
+      if (controls.connected && form.sessionId === sessionId) {
+        await onDisconnect()
+      }
+      await destroyControlSession(sessionId)
+      ElMessage.success(`会话 ${sessionId} 已结束`)
+      addLog('ok', `[session] destroyed: ${sessionId}`)
+      if (form.sessionId === sessionId) {
+        form.sessionId = ''
+        try { localStorage.removeItem('control.lastSessionId') } catch { /* 隐私模式忽略 */ }
+      }
+      await refreshSessions()
+    } catch (e) {
+      addLog('err', `[session] destroy fail: ${String(e)}`)
+      ElMessage.error(`结束会话失败: ${String(e)}`)
+    } finally {
+      endingSessionId.value = previous
+    }
   }
 
   /** 连接（先建 WebSocket，再走 Offer/Answer 信令） */
@@ -1378,6 +1460,7 @@ import ReButton from '@repo/ui/re-button'
   /** 枚举远端桌面源 */
   async function loadScreens(): Promise<void> {
     screenLoading.value = true
+    screenLoadError.value = ''
     try {
       const screensList = await listControlScreens()
       screens.value = screensList
@@ -1386,9 +1469,10 @@ import ReButton from '@repo/ui/re-button'
       screensList.forEach((s) => addLog('ok', `[screens] ${s.id} ${s.name} ${s.width}x${s.height}`))
     } catch (e) {
       screens.value = []
-      const hint = describeBackendError(e)
-      if (hint) backendNotice.value = hint
-      addLog('warn', `[screens] load fail: ${String(e)}`)
+      // 采集侧故障要让用户看到真实原因（后端 502 带上采集异常），不要与空列表混成一句「没有可用桌面源」
+      const reason = describeBackendError(e) || String((e as Error)?.message ?? e)
+      screenLoadError.value = reason
+      addLog('warn', `[screens] load fail: ${reason}`)
     } finally {
       screenLoading.value = false
     }
@@ -1473,10 +1557,15 @@ import ReButton from '@repo/ui/re-button'
       selectedScreenId.value = cfg?.selectedScreenId ?? null
       signalRunning.value = cfg?.running ?? null
       configFrameRate.value = cfg?.frameRate ?? null
+      if (cfg?.captureError) {
+        screenLoadError.value = cfg.captureError
+      } else if (typeof cfg?.screenCount === 'number' && cfg.screenCount > 0) {
+        screenLoadError.value = ''
+      }
       backendNotice.value = signalRunning.value === false
         ? '信令服务已挂载但未运行：请先在后端启用远程控制（control.webrtc.enabled=true 并配置 token）后重新检测。'
         : ''
-      addLog('ok', `[config] signaling ${form.wsUrl} running=${signalRunning.value} ice=${iceServers.value.length}`)
+      addLog('ok', `[config] signaling ${form.wsUrl} running=${signalRunning.value} ice=${iceServers.value.length} screens=${cfg?.screenCount ?? '—'}${cfg?.captureError ? ` captureError=${cfg.captureError}` : ''}`)
     } catch (e) {
       const hint = describeBackendError(e)
       if (hint) backendNotice.value = hint
@@ -1546,22 +1635,28 @@ import ReButton from '@repo/ui/re-button'
       window.removeEventListener('keyup', onKeyUp, true)
       window.removeEventListener('blur', onWindowBlur)
     }
-    ElMessage.info(keyboardMode.value ? '已进入键盘控制模式' : '已退出键盘控制模式')
+    ElMessage.info(keyboardMode.value ? '已进入键盘控制模式：把指针移入画面区后按键才会转发' : '已退出键盘控制模式')
   }
 
   function onWindowBlur(): void {
     releaseAllKeys()
   }
 
+  /** 指针移出画面区：取消捕获并补发已按键的 up，避免远端卡键与吞掉宿主快捷键 */
+  function onStageLeave(): void {
+    stageActive.value = false
+    if (pressedKeys.size) releaseAllKeys()
+  }
+
   function onKeyDown(e: KeyboardEvent): void {
-    if (!keyboardMode.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
+    if (!keyboardMode.value || !stageActive.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
     e.preventDefault()
     if (e.repeat) return
     sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'down', e)
   }
 
   function onKeyUp(e: KeyboardEvent): void {
-    if (!keyboardMode.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
+    if (!keyboardMode.value || !stageActive.value || !controls.connected || !channelReady.value || isFormTarget(e)) return
     e.preventDefault()
     sendKeyboardEvent(e.code || String(e.keyCode), resolveVkCode(e), 'up', e)
   }
@@ -2390,6 +2485,24 @@ import ReButton from '@repo/ui/re-button'
   .screen-current {
     font-size: 11px;
     color: var(--c-ok);
+  }
+
+  .screen-error {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-bottom: 1px dashed var(--c-warn-line);
+    background: var(--c-warn-bg);
+    color: var(--c-warn-text);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .screen-error > span {
+    flex: 1;
+    min-width: 0;
+    word-break: break-all;
   }
 
   /* ── 日志抽屉 ────────────────────────────── */
