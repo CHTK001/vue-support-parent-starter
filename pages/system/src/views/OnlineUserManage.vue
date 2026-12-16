@@ -10,7 +10,7 @@
  * 「最近 30 天登录情况」；点击稀疏条/操作列时钟按钮再拉完整时间轴。
  */
 import { message } from "@repo/core";
-import { computed, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, onMounted, ref } from "vue";
 
 import {
   countOnline,
@@ -24,6 +24,9 @@ import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re
 import ReTable from "@repo/ui/re-table";
 import OnlineUserStats from "./components/OnlineUserStats.vue";
 import { loginTypeLabel, loginTypeKey, normalizeLoginType } from "../utils/onlineStats";
+
+/** 登录时间轴失败态：真实原因 + 就地重试（失败不得渲染成「没有记录」空态） */
+const ReErrorState = defineAsyncComponent(() => import("@repo/ui/re-error-state"));
 
 /** IP 折叠阈值：超过这个数量用「+N」收进 popover */
 const IP_PREVIEW_COUNT = 2;
@@ -516,6 +519,8 @@ const historyVisible = ref(false);
 const historyLoading = ref(false);
 const historyUser = ref<OnlineUser | null>(null);
 const history = ref<OnlineLoginHistory | null>(null);
+/** 登录时间轴加载失败的真实原因（非空时渲染失败态而不是空态） */
+const historyError = ref<string | null>(null);
 
 /** 只保留有登录记录的日期，并倒序（最近在前） */
 const historyDays = computed<OnlineLoginDay[]>(() =>
@@ -539,14 +544,21 @@ async function openHistory(row: OnlineUser) {
   }
   historyUser.value = row;
   historyVisible.value = true;
+  await loadHistory(row);
+}
+
+/** 拉取登录时间轴（失败保留真实原因供就地重试，不冒充「没有记录」） */
+async function loadHistory(row: OnlineUser) {
+  const username = (row.username ?? "").trim();
+  if (!username) return;
   historyLoading.value = true;
   history.value = null;
+  historyError.value = null;
   try {
     const res = await getOnlineLoginHistory({ username, days: LOGIN_WINDOW_DAYS });
     history.value = res?.data ?? null;
   } catch (e) {
-    message.error((e as Error)?.message ?? "加载登录时间轴失败");
-    history.value = null;
+    historyError.value = (e as Error)?.message ?? "加载登录时间轴失败";
   } finally {
     historyLoading.value = false;
   }
@@ -851,6 +863,14 @@ function onSortChange(payload: { prop?: string; order?: string | null }) {
             </div>
           </div>
         </template>
+        <ReErrorState
+          v-else-if="!historyLoading && historyError"
+          type="server"
+          size="compact"
+          :description="historyError"
+          retry-text="重新加载"
+          @retry="historyUser && loadHistory(historyUser)"
+        />
         <div v-else-if="!historyLoading" class="history__empty">没有查询到该用户的登录记录</div>
       </div>
     </el-drawer>
