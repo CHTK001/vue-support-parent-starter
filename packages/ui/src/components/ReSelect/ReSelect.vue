@@ -29,11 +29,11 @@
  *   同一「查询条件（params + keyword）」在 cacheTtl 内再次出现时直接读存档，不再请求；
  *   显式 reload() 绕过缓存一次并顺手写回，暴露 clearCache() 供增删改后主动失效。
  */
-import { computed, onMounted, ref, useAttrs, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useAttrs, watch } from "vue";
 import { ElSelect, ElOption, ElCheckbox, ElTooltip } from "element-plus";
 import { getApiHttp, useDataSource, type ReDataSource } from "@repo/core";
 import type { ReOption, ReSelectCacheStorage, ReSelectLayout, ReSelectLoader, ReSelectSize } from "./types";
-import { debounce, createStorage, browserLocalStorage, browserSessionStorage, loadFieldHistory, rememberFieldHistory, removeFieldHistory, clearFieldHistory, yieldToMain, type StorageWrapper } from "@repo/utils";
+import { debounce, createStorage, browserLocalStorage, browserSessionStorage, loadFieldHistory, onFieldHistoryChange, rememberFieldHistory, removeFieldHistory, clearFieldHistory, yieldToMain, type StorageWrapper } from "@repo/utils";
 import { getStorageKey } from "@repo/config";
 import "../shared/modern-vars.css";
 import CardDropdownLayout from "./layouts/CardDropdown.vue";
@@ -313,12 +313,22 @@ function clearCache(): void {
   cacheStore.value?.clear();
 }
 
+/** 跨标签页历史变更的退订句柄（组件卸载时释放） */
+let offHistoryChange: (() => void) | null = null;
+
 onMounted(() => {
   if (props.cache && !cacheNamespace.value && import.meta.env.DEV) {
     console.warn(
       "[ReSelect] cache 已开启但既未传 cacheKey 也无 url，无法定位缓存命名空间，本次不生效。仅用 loader 时请显式传 cacheKey。",
     );
   }
+  /* 跨标签页：别的标签页清空/新增历史后，本页已挂载的下拉立即重读 */
+  offHistoryChange = onFieldHistoryChange(() => readHistory());
+});
+
+onBeforeUnmount(() => {
+  offHistoryChange?.();
+  offHistoryChange = null;
 });
 
 /**

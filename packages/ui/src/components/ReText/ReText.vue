@@ -445,6 +445,11 @@ const spoilerHideLabel = computed<string>(() => spoilerOptions.value.hideLabel |
 /** 是否渲染「再次隐藏」按钮（默认渲染，宿主管控时可用 v-model 自己放按钮） */
 const showHideButton = computed<boolean>(() => spoilerOptions.value.hideButton !== false);
 const spoilerSelectable = computed<boolean>(() => spoilerOptions.value.selectable !== false);
+/** 遮罩形态：blur 走纯 CSS，不播种颗粒、不起 rAF */
+const spoilerBlurMode = computed<boolean>(() => spoilerOptions.value.mode === "blur");
+const spoilerVars = computed<Record<string, string>>(() => ({
+  "--re-text-sp-blur": `${typeof spoilerOptions.value.blurRadius === "number" ? spoilerOptions.value.blurRadius : 6}px`,
+}));
 const spoilerStatusId = `re-text-spoiler-status-${Math.random().toString(36).slice(2, 9)}`;
 const spoilerStatusText = computed<string>(() =>
   revealed.value ? "敏感内容已揭示" : spoilerHint.value,
@@ -691,6 +696,13 @@ function buildSpoiler(): void {
     stopSpoiler();
     return;
   }
+  // blur 形态是纯 CSS，不播种颗粒、不占 rAF
+  if (spoilerBlurMode.value) {
+    cancelSpoilerLoop();
+    spoilerParticles = [];
+    clearSpoilerCanvas();
+    return;
+  }
   if (!sizeSpoilerCanvas()) return;
   if (revealed.value) {
     cancelSpoilerLoop();
@@ -920,8 +932,13 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
     v-else-if="spoilerActive && rawText"
     ref="textRef"
     v-bind="spoilerTextProps"
+    :style="spoilerVars"
     class="re-text re-text--spoiler"
-    :class="{ 'is-revealed': revealed, 'is-unselectable': !spoilerSelectable && !revealed }"
+    :class="{
+      'is-revealed': revealed,
+      'is-unselectable': !spoilerSelectable && !revealed,
+      'is-blur': spoilerBlurMode,
+    }"
   >
     <span
       ref="spoilerBodyRef"
@@ -945,7 +962,7 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
     <span :id="spoilerStatusId" class="re-text__sp-status" role="status" aria-live="polite">
       {{ spoilerStatusText }}
     </span>
-    <canvas ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
+    <canvas v-if="!spoilerBlurMode" ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
   </ElText>
 
   <!-- 混淆模式：PUA 乱码文本 + 字体加密渲染 -->
@@ -1091,6 +1108,17 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
 /* 隐藏态默认不可选中，避免拖选露出透明正文轮廓 */
 .re-text--spoiler.is-unselectable .re-text__sp-body {
   user-select: none;
+}
+/* blur 形态：正文保持颜色但糊掉（不跑 canvas，长文/多实例更省），揭示时去模糊 */
+.re-text--spoiler.is-blur .re-text__sp-body {
+  color: inherit;
+  filter: blur(var(--re-text-sp-blur, 6px));
+  transition:
+    filter 0.45s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)),
+    color 0.5s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+}
+.re-text--spoiler.is-blur.is-revealed .re-text__sp-body {
+  filter: none;
 }
 /* 揭示状态播报（读屏专用，不占布局） */
 .re-text__sp-status {

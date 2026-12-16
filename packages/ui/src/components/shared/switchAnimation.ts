@@ -18,6 +18,7 @@
  * 内部登记在集合里，全局关闭时可统一取消。</p>
  */
 import type { App } from "vue";
+import { nextTick } from "vue";
 
 /** 全局开关的 localStorage 键（值为 "1" 开 / "0" 关） */
 export const SWITCH_ANIMATION_STORAGE_KEY = "koi:ui:switch-animation";
@@ -182,8 +183,9 @@ function rootElementOf(vm: { $el?: unknown }): HTMLElement | null {
   if (!el) return null;
   if (el.nodeType === 1) return el as HTMLElement;
   let cursor: Node | null = el;
-  // fragment 的锚点后面可能先跟注释/文本（v-if 分支注释、空白），逐个跳到第一个同父元素
-  for (let step = 0; step < 8 && cursor; step += 1) {
+  // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
+  // 逐个跳到第一个同父元素（上限 24 个节点，够覆盖 ReSelect 这类多分支组件）。
+  for (let step = 0; step < 24 && cursor; step += 1) {
     cursor = cursor.nextSibling;
     if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
   }
@@ -214,35 +216,22 @@ export function installSwitchAnimationMixin(app: App): void {
       // （`type.__name` 由 SFC 编译按文件名注入），漏读它会把 ReSelect/ReSwitch 这类挡在门外。
       const type = this.$?.type;
       const name = String(this.$options?.name ?? type?.name ?? type?.__name ?? "");
-      // 诊断用：记录被跳过的组件名（宿主可读 window.__koiSwitchSkipped 排查）
-      const log = (globalThis as { __koiSwitchSkipped?: string[] }).__koiSwitchSkipped ?? [];
       // 只处理 Re 组件（Element Plus 内部组件也有 layout 之类同名字段）
-      if (!/^Re[A-Z]/.test(name)) {
-        log.push(name || "(anonymous)");
-        (globalThis as { __koiSwitchSkipped?: string[] }).__koiSwitchSkipped = log;
-        return;
-      }
-      (globalThis as { __koiSwitchHooked?: string[] }).__koiSwitchHooked = [
-        ...((globalThis as { __koiSwitchHooked?: string[] }).__koiSwitchHooked ?? []),
-        name,
-      ];
+      if (!/^Re[A-Z]/.test(name)) return;
       this.__reSwitchStop = this.$watch(
         () => this.$props?.layout,
         () => {
-          const el = rootElementOf(this);
-          const anchor = this.$el as Node | null | undefined;
-          const chain: string[] = [];
-          let cursor: Node | null = anchor ?? null;
-          for (let i = 0; i < 6 && cursor; i += 1) {
-            chain.push(`${cursor.nodeType}:${(cursor.nodeName || "").slice(0, 12)}:${(cursor as Element).className ? String((cursor as Element).className).slice(0, 18) : ""}`);
-            cursor = cursor.nextSibling;
-          }
-          (globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets = [
-            ...((globalThis as { __koiSwitchTargets?: string[] }).__koiSwitchTargets ?? []),
-            `${this.$?.type?.__name ?? "?"}=>${el ? (el.className || "").toString().slice(0, 40) : "NULL"}|anchor=${anchor?.nodeType ?? "none"}|parent=${anchor?.parentNode?.nodeName ?? "none"}|chain=${chain.join(" / ")}`,
-          ];
-          if (!el) return;
-          animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
+          // 切换可能换掉子组件（ReSwitch 的 component :is、ReSelect 的分支组件），
+          // 根元素要跨帧才稳定：nextTick → 每帧重试最多 3 次，仍拿不到就放弃（不报错）。
+          const run = (attempt: number): void => {
+            const el = rootElementOf(this);
+            if (!el) {
+              if (attempt < 3) requestAnimationFrame(() => run(attempt + 1));
+              return;
+            }
+            animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
+          };
+          nextTick(() => requestAnimationFrame(() => run(0)));
         },
         { flush: "post" },
       );

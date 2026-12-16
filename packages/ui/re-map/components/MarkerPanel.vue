@@ -80,9 +80,9 @@ const handleClose = () => {
 }
 
 .marker-panel-content {
-  background-color: var(--el-bg-color-overlay);
+  background-color: var(--bg-container, var(--el-bg-color-overlay));
   border-radius: 4px;
-  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
@@ -91,8 +91,8 @@ const handleClose = () => {
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  background-color: #f5f7fa;
-  border-bottom: 1px solid #e4e7ed;
+  background-color: var(--bg-fill);
+  border-bottom: 1px solid var(--border-default);
 }
 
 .marker-panel-header .title {
@@ -107,12 +107,12 @@ const handleClose = () => {
 }
 
 .marker-panel-header .close-btn:hover {
-  color: #409eff;
+  color: var(--brand-500, var(--el-color-primary));
 }
 
 .marker-panel-body {
   padding: 12px;
-  color: #606266;
+  color: var(--text-secondary);
 }
 
 .default-content {

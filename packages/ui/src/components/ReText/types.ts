@@ -25,6 +25,16 @@ export interface ReTextSecurityOptions {
 export interface ReTextSpoilerOptions {
   /** 初始是否已揭示，默认 false（隐藏） */
   revealed?: boolean;
+  /**
+   * 遮罩形态，默认 `dots`。
+   *
+   * <p>`dots` = 颗粒噪声（canvas，逐帧呼吸，动效最好）；
+   * `blur` = 纯 CSS 模糊正文（不跑 canvas，适合长文、多实例与低端设备），
+   * 隐藏态仍能看到字块轮廓但读不出内容。</p>
+   */
+  mode?: "dots" | "blur";
+  /** `blur` 模式的模糊半径（px），默认 6 */
+  blurRadius?: number;
   /** 是否渲染「再次隐藏」按钮，默认 true */
   hideButton?: boolean;
   /** 「再次隐藏」按钮文案，默认「再次隐藏」 */

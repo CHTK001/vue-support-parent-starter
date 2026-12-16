@@ -191,6 +191,7 @@ export default {
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from "vue";
+import { readToken } from "../utils/themeTokens";
 
 // 飞线数据接口
 interface FlightLine {
@@ -251,7 +252,7 @@ const emit = defineEmits<{
 // 组件状态
 const flightLines = ref<FlightLine[]>([]);
 const selectedIds = ref<string[]>([]);
-const lineColor = ref("#1890ff");
+const lineColor = ref(readToken("--brand-500"));
 const lineWidth = ref(2);
 const arcHeight = ref(0.5);
 const animationSpeed = ref(3);
@@ -661,12 +662,12 @@ onMounted(() => {
 }
 
 .action-btn:hover {
-  background-color: #f0f0f0;
-  color: #1890ff;
+  background-color: var(--bg-hover, var(--el-fill-color-light));
+  color: var(--brand-500, var(--el-color-primary));
 }
 
 .delete-btn:hover {
-  color: #ff4d4f;
+  color: var(--status-error);
 }
 
 .empty-list {
@@ -674,20 +675,20 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   height: 100px;
-  color: #999;
+  color: var(--text-tertiary);
   font-size: 14px;
 }
 
 .panel-footer {
   padding: 16px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border-subtle);
   display: flex;
   justify-content: center;
 }
 
 .primary-btn {
-  background-color: #1890ff;
-  color: #fff;
+  background-color: var(--brand-500, var(--el-color-primary));
+  color: var(--text-inverse);
   border: none;
   border-radius: 4px;
   padding: 8px 16px;
@@ -697,7 +698,7 @@ onMounted(() => {
 }
 
 .primary-btn:hover {
-  background-color: #40a9ff;
+  background-color: var(--brand-400, var(--el-color-primary-light-3));
 }
 
 input[type="range"] {
@@ -705,7 +706,7 @@ input[type="range"] {
   width: 100%;
   height: 6px;
   border-radius: 3px;
-  background: #e6e6e6;
+  background: var(--border-default);
   outline: none;
 }
 
@@ -714,7 +715,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #1890ff;
+  background: var(--brand-500, var(--el-color-primary));
   cursor: pointer;
 }
 
@@ -722,7 +723,7 @@ input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #1890ff;
+  background: var(--brand-500, var(--el-color-primary));
   cursor: pointer;
   border: none;
 }

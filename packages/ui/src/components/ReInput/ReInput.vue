@@ -19,7 +19,7 @@
  */
 import { computed, defineAsyncComponent, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
-import { clearFieldHistory, loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
+import { clearFieldHistory, loadFieldHistory, onFieldHistoryChange, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import "../shared/modern-vars.css";
 
@@ -585,11 +585,19 @@ watch(() => props.layout, () => {
   void nextTick(startHistoryBarObserver);
 });
 
+/* 跨标签页：别的标签页清空/新增历史后，本页已挂载的输入框立即重读（不必重新聚焦） */
+let offHistoryChange: (() => void) | null = null;
+
 onMounted(() => {
   void nextTick(startHistoryBarObserver);
+  offHistoryChange = onFieldHistoryChange(() => readHistory());
 });
 
-onBeforeUnmount(stopHistoryBarObserver);
+onBeforeUnmount(() => {
+  stopHistoryBarObserver();
+  offHistoryChange?.();
+  offHistoryChange = null;
+});
 
 /**
  * 历史键盘：仅在浮层打开时拦截 ↑↓/Enter/Escape/Tab；

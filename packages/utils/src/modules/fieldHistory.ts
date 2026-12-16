@@ -146,3 +146,51 @@ export function clearFieldHistory(key: string): void {
     /* 内存镜像已清 */
   }
 }
+
+/* ===================== 跨标签页变更通知 ===================== */
+
+/** 存储键里用于识别「字段历史」的片段（其余部分是应用前缀与 StorageWrapper 的条目名） */
+const HISTORY_KEY_MARK = "field-history:";
+
+/** 变更监听器集合；不带 key——监听方按自身 key 重读一次成本极低，避免前缀解析出错 */
+const historyListeners = new Set<() => void>();
+
+/** storage 事件只绑定一次（模块级），多组件共用 */
+let storageBound = false;
+
+function emitHistoryChange(): void {
+  for (const fn of historyListeners) {
+    try {
+      fn();
+    } catch {
+      /* 单个监听器异常不影响其它订阅方，也不影响存储写入 */
+    }
+  }
+}
+
+/**
+ * 订阅字段历史变更（**跨标签页**）。
+ *
+ * <p>口径：只看 `window` 的 `storage` 事件，也就是「别的标签页写了历史」。本页写入不回灌
+ * （调用方本来就拿到了新数组），避免一次写入触发全页重读；写入方在自身页面已经同步过状态。</p>
+ *
+ * <p>为什么不做 key 过滤：存储键形如 `<应用前缀>field-history:<业务 key>:items`，
+ * 前缀由宿主配置决定、条目名由 StorageWrapper 决定，靠字符串切片还原业务 key 会在
+ * 配置变化时静默失配。监听方重读一次只是一次 localStorage 读取，代价远低于错判。</p>
+ *
+ * @param listener 变更回调（无参）
+ * @returns 取消订阅函数
+ */
+export function onFieldHistoryChange(listener: () => void): () => void {
+  if (!storageBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+    storageBound = true;
+    window.addEventListener("storage", (event: StorageEvent) => {
+      if (!event.key || !event.key.includes(HISTORY_KEY_MARK)) return;
+      emitHistoryChange();
+    });
+  }
+  historyListeners.add(listener);
+  return () => {
+    historyListeners.delete(listener);
+  };
+}

@@ -52,12 +52,12 @@ const formatCoordinate = (value: number): string => {
 <style scoped>
 .coordinate-panel {
   position: absolute;
-  background-color: rgba(255, 255, 255, 0.9);
+  background-color: color-mix(in srgb, var(--bg-container) 92%, transparent);
   border-radius: 4px;
   padding: 8px 12px;
   font-size: 12px;
   font-family: monospace;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-md);
   z-index: 10;
   max-width: 300px;
   pointer-events: none;

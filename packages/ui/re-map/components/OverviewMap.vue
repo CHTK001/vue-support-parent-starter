@@ -17,6 +17,7 @@ import L from "leaflet";
 import "leaflet-minimap";
 import { MapTile, MapType } from "../types";
 import "leaflet-minimap/dist/Control.MiniMap.min.css";
+import { readToken } from "../utils/themeTokens";
 
 // 定义配置接口
 export interface OverviewMapConfig {
@@ -152,9 +153,13 @@ const initMiniMap = () => {
     toggleDisplay: true, // 显示收缩按钮
     minimized: collapsed.value, // 初始是否收缩
     position: "bottomright", // 强制右下角
-    aimingRectOptions: { color: "#1890ff", weight: 2, fillOpacity: 0.1 },
+    aimingRectOptions: {
+      color: readToken("--brand-500"),
+      weight: 2,
+      fillOpacity: 0.1,
+    },
     shadowRectOptions: {
-      color: "#000",
+      color: readToken("--text-secondary"),
       weight: 1,
       opacity: 0.3,
       fillOpacity: 0.1,
@@ -229,9 +234,9 @@ defineExpose({
 <style scoped>
 .overview-map {
   position: absolute;
-  background-color: #fff;
+  background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-lg);
   z-index: 1000;
   overflow: hidden;
   transition: all 0.3s ease;
@@ -262,8 +267,8 @@ defineExpose({
   justify-content: space-between;
   align-items: center;
   padding: 8px 12px;
-  background-color: #1890ff;
-  color: #fff;
+  background-color: var(--brand-500, var(--el-color-primary));
+  color: var(--text-inverse);
   cursor: pointer;
 }
 
@@ -280,7 +285,7 @@ defineExpose({
 .collapse-btn {
   background: none;
   border: none;
-  color: #fff;
+  color: var(--text-inverse);
   cursor: pointer;
   padding: 2px;
   display: flex;
