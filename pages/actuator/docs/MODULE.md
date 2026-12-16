@@ -64,6 +64,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~日志级别表与定时任务可编辑表切换至 ReTable 虚拟滚动~~（2026-12-15，证据：`LoggersView.vue` 提交 `6d9d29ffe`（级别下拉走方法回调，不回写行字段）、`ScheduledTasksView.vue` 随同步提交 `1e9b84e60`；ScheduledTasks 单项检查 EXIT=2 仅无关 `MetricsView` 既有 TS7006、目标文件零新增，编码 BOM=0/FFFD=0；浏览器复验待环境恢复）
 
 ## 5. 任务：进行中
 

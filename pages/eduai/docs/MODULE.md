@@ -64,6 +64,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~题目解析表切换至 ReTable 虚拟滚动~~（2026-12-15，证据：`SheetStructureView.vue` 随同步提交 `831f1a794`；`currentQuestions` 是 `questions` 的过滤切片、行同引用，选择/行点击/老师分保存逻辑未改；单项定向检查 EXIT=0，编码 BOM=0/FFFD=0；浏览器复验待 §5）
 
 ## 5. 任务：进行中
 

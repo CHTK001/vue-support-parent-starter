@@ -34,7 +34,8 @@
 - ~~AI 配置中心 b7 段（账号安全/用量配置/模型指标采集/时间轮同步）逐控件验收~~（2026-12-14，证据：`results-security.json`、`results-usage.json`、`results-modelmetrics.json`、`results-timewheel.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\` 与 `01-AI控制台\AI配置中心UI打磨验收2\证据-并发\`）
 - ~~AI 配置中心 b9 段（告警规则/图像库/人脸底库/重识别库）逐控件验收~~（2026-12-15，证据：`results-alerts.json`、`results-imglib.json`、`results-facelib.json`、`results-reidlib.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`；后三段运行窗内 settings 接口 502、页面保留“获取通用设置失败”提示）
 - ~~模型管理增强（列表错误态/余额三态/链路展开/资讯自动收起/图标 aria-label）落码与浏览器复验~~（2026-12-14，证据：报告《AI提供商余额与价格解析能力矩阵》§11.1 14/14、§11.2 补充复验、§11.3 未实测三项 7/7 与 §11.4 资讯手动展开 5/5，截图 `prod-05`~`prod-15`）
-- ~~人工单价与通用管理列表切换至 ReTable 缺省引擎~~（2026-12-14，证据：提交 `3201a98ff`；`PricingOverrideSettings.vue` 与 `GenericManagementPage.vue` diff 与编码 BOM=0/FFFD=0；`ModelMetricsSettings.vue` 因锁定行内编辑保留 `engine="element"` 见 §6）
+- ~~人工单价与通用管理列表切换至 ReTable 缺省引擎~~（2026-12-14，证据：提交 `3201a98ff`；`PricingOverrideSettings.vue` 与 `GenericManagementPage.vue` diff 与编码 BOM=0/FFFD=0）
+- ~~模型指标库切换至 ReTable 虚拟滚动~~（2026-12-15，证据：`ModelMetricsSettings.vue` 提交 `aeafaa783`；锁定行 `row.values[col.snake]` 深绑定、行级保存/还原与锁切换逻辑未改，切换前后单项定向检查错误集完全一致（仅 `ReTableExportScope` 与既有 TS2448/TS2454），编码 BOM=0/FFFD=0；浏览器复验待 §5）
 - ~~用量配置界面生产级浏览器交付验收补跑~~（2026-12-14，证据：Obscura 构建产物同源预览全控件分段通过——开关/货币/数字步进/Provider 51 项/目录帮助与无效校验/脏摘要与恢复取消/真实保存 PUT 200 回读还原/同步入口/暗色，截图 `生产级-01`~`19` 在 `D:\ch\验收报告\01-AI控制台\用量配置界面验收\`，主报告《用量配置界面验收》已更新含 UI/功能增强分析；未实测：真实全量同步仅验入口、目录修正与确认恢复在 Obscura 下定位超时、390px 窄屏截图超时）
 - ~~人脸页慢窗口卡死收口（列表与底栏解耦、底栏镜像跟随 store、切组显式 reload）~~（2026-12-15，证据：报告《人脸重识别》`dist-face-v8` 全量轮 `46/46`、组 `accept-fr8-1797267173679`、清理回读归零；另修 `spring-festival.scss` 注释闭合导致的 lightningcss 构建失败）
 - ~~会话输入增强第二批（队列计数徽标与抽屉批量操作、幽灵预测本会话开关与手动重预测、# 片段来源标签/收藏/删除、占位补 `#`、窄宽底栏收敛）~~（2026-12-15，证据：Obscura 构建产物预览 `probe-batch2.mjs` 17/17 全绿（sid=222，验后已删回读归零）；截图 `30-placeholder`~`41-queue-cleared`；中文键缺失已补齐双语后复验通过）
@@ -60,6 +61,7 @@
 - 人脸/重识别 UI 与功能增强（2026-12-15 开始；范围：分组页签键盘、增量加载骨架、只读请求超时分档、ReID 全选筛选结果、导出提示带筛选与条数；阻塞：8787 慢窗口待好窗口；下一步：落码后定向类型检查、构建并浏览器复验）
 - 模型管理与用量页三项增强（模板卡真按钮与已添加态、拉取行真实 id 与别名双显、用量明细三态计费标签）（2026-12-15 开始；状态：落码中；阻塞：8787 当前 000，真链路待恢复后补验）
 - AI 验收增强续跑（2026-12-15 开始；范围：按所选模型收紧不可用徽标、失败卡分型动作（限流/鉴权/余额/网络）、后端不可达真实原因与重试入口、剩余 v-loading 收口与窄屏/键盘可达；状态：静态落码完成（TurnItem 分型 + ChatInput 按所选供应商/默认模型收紧徽标 + ChatPage/backendStatus 原因与更新时间 + Roster/SettingPanel/Skills 同盒形骨架与键盘可达，双语文案齐；第二批弹窗/预览类遮罩收口：Skills 市场区、Onnx 两弹窗、KBFilePreview、ModelPricing 首载骨架、TraceFlowDialog、TaskEditDialog 统一为顶部扫描条+状态文本，调度弹窗保留表单 :disabled 门控；第三批表单/结果区收口：CapabilityPage、GeneralSettings 压缩卡、ImageSearch 结果区、Usage 热力图、ModelMetrics 两图表区、KB 图谱画布统一为扫描条+状态文本，表单区保留 :disabled 门控，旧图/旧结果保持可读；第四批大列表收口：FaceLibrary/ReidLibrary 网格与列表两态去掉切组整块遮罩（首载骨架保留，切换/刷新已有行时只挂顶部扫描条+状态文本，共用 library-panel.css 一份样式，表格视图 :loading 不动）；第五批会话列表与消息动作：ChatSidebar 空态三分（真没有→新建会话主按钮、搜索无结果→清空搜索）+ 会话行 role=button/tabindex/aria-label + Enter/Space 打开 + 加载更多改原生 button，MessageActions 五个图标钮补 tabindex 与 Enter/Space 触发 + :focus-visible 焦点环；第六批回合内可达性：FileChangesBar 摘要行与文件行补 role=button/tabindex/aria-expanded/aria-label + Enter/Space（既有 :focus-visible 规则自此真正命中），MessageOutputImages 图片钮补 aria-label 与 :focus-visible，TraceDetailList 详情浮层补 Esc 关闭（浮层内拦截 + 全局兜底）与焦点回返触发行；第七批设置页加载失败收口：DetectConfigSettings 与 OcrSettings 原加载失败只打 console 并用默认值冒充已加载、自动保存会覆盖库内真实配置，现统一走 SettingsPanelError 常驻失败态 + 重试，未加载成功前禁止自动保存与手动保存，双语文案齐；第八批搜索设置同病收口：SearchSettings 原加载失败会把供应商重置为 360、清空全部 Key 与 endpoint 并写快照，随后的自动保存/切换供应商保存会把默认值写回库，现改为常驻失败态 + 重试、失败不清表单不写快照、未成功加载前 debouncedSave/切换供应商/handleSave 三处一律不写库，双语文案齐）；证据：定向 vue-tsc 八轮当前/基线归一化 diff 均为空（首轮 14 行、第二轮 24 行均为既有噪声且不在触碰文件；第三轮 25 行含 ModelMetricsSettings 既有 TS2448/TS2454「rows 使用前声明」经基线确认非本轮引入；第四轮 19 行含 FaceLibrary 既有 TS2322「tableRowClassName 签名与 ReTable 期望不符」经基线确认非本轮引入；第五轮 2 行、第六轮 1 行均为既有噪声且不在触碰文件；第七轮、第八轮当前与基线同为 0 行），编码 BOM=0/NOT_UTF8=0/REPLACEMENT=0；未收口：pages/ai/src 组件内已无业务 v-loading 遮罩（仅剩注释提及），大列表骨架与虚拟滚动未改行为；阻塞：按现行约束未启页未探活，动态结论待 8787 恢复后复用既有实例补验（徽标随所选模型增减、限流/鉴权/余额/网络四类卡动作、降级条原因与时间、骨架退出、切组时旧行可读、会话空态三分与行键盘打开、消息动作键盘触发、文件变更条与图片预览键盘打开、轨迹浮层 Esc 与焦点回返、检测/OCR/搜索三页加载失败常驻态与重试、未加载成功前不写库、390px 窄屏））
+- 8787 已恢复可用（2026-12-16 用户要求）：194 上 `WebAccBackend` 计划任务已为 Ready，8787 监听 PID 36652（12-15 23:30 启动），本机经局域网 `172.16.9.194:8787` 实测 `/v2/setting/default` 200（75ms）、`/v2/chat/capability` 200（60ms）；`/v2/usage` 401 属需鉴权正常。capability 返回 `available=false`、`reason=没有可用的 ChatClient 实现`，是后端数据状态（未配置可用对话客户端），不是服务不可用——正好对应第五批徽标逻辑要展示的真实信号。至此本任务阻塞条件解除，剩余仅为浏览器动态验收。
 - 约束更正（2026-12-15 用户最新，现行）：默认不私启任何常驻进程（前端/后端/隧道/vite/浏览器均算），验收复用已在跑实例，确需一次性启动先征同意、用完按精确 PID 停并报告；本机 AI 栈端口定死（后端 8787、前端 15689），不得自选端口；只改业务代码时连只读探测（netstat/curl/日志）也不做，静态检查过后把待浏览器/重启验证项列清等用户侧环境恢复。§5 中“同命令起停静态验收”与更早的重启/探活口径一律以本条为准。
 
 ## 6. 任务：未完成
@@ -68,7 +70,6 @@
 - 全量稳定性复跑（原因：`dist-face-v8` 已全量 `46/46`，后续大改后仍需在好窗口补跑全量确认稳定性；前置：无，慢窗口下以结果文件 `group/mtime` 为准）
 - 只读接口瞬断容错深化：分组切换等接口真正回落后再断言/渲染（原因：重试与保留真值、显式 reload 已落码并实测，分组同源口径已收口，后续仅留意慢窗口下统计/列表/底栏一致性）
 - 统计卡、命中行、分组页签与工作台页签的语义按钮若改 `ReButton` 需同步补无障碍实测（原因：现行 `<button>` 语义正确，换皮风险高于收益）
-- `ModelMetricsSettings.vue` 模型指标库保留 `engine="element"`（原因：锁定行内数值编辑走 `row.values[col]` 深绑定、行级保存/还原与锁切换；切缺省引擎需先在本页验证行对象同一性与输入事件链，未验证前不硬迁）
 
 ## 7. 上下文说明（大任务后必更新）
 
