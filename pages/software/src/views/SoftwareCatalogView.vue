@@ -143,11 +143,30 @@ onBeforeUnmount(() => {
 
 type Badge = { text: string; type: "success" | "warning" | "info" };
 
+/**
+ * 卡片角标：未检查 / 已备份 / 可升级 / 待备份。
+ *
+ * <p>口径（用户定版）：`latestVersion` 未完整落盘为「可升级」，已完整落盘为「已备份」。
+ * 这里在同一口径内再分一层——**从来没有落过任何版本**（`fileCount=0`）时显示「待备份」，
+ * 因为「升级」的前提是手里有旧版本，否则用户会以为直接点一下就能从更老版本升上来。</p>
+ */
 function badgeOf(row: SwSoftware): Badge {
   if (!row.latestVersion) {
     return { text: "未检查", type: "info" };
   }
-  return row.latestDownloaded ? { text: "已备份", type: "success" } : { text: "可升级", type: "warning" };
+  if (row.latestDownloaded) {
+    return { text: "已备份", type: "success" };
+  }
+  return (row.fileCount ?? 0) > 0 ? { text: "可升级", type: "warning" } : { text: "待备份", type: "info" };
+}
+
+/** 角标的悬停说明：只解释角标含义，不重复卡片上已显示的版本号与版本数。 */
+function badgeHint(row: SwSoftware): string {
+  if (!row.latestVersion) return "尚未检查过该软件的更新";
+  if (row.latestDownloaded) return "最新版本已下载并落盘，摘要校验状态见「查看版本」";
+  return (row.fileCount ?? 0) > 0
+    ? "已有历史版本在库，最新版本尚未落盘"
+    : "最新版本尚未落盘，且软件目录里还没有该软件的任何版本";
 }
 
 /* ==================== 版本列表 ==================== */
@@ -506,7 +525,7 @@ onMounted(() => {
           <div class="sw-soft-item__main">
             <div class="sw-soft-item__title">
               <b>{{ displayName((row as SwSoftware).displayName || (row as SwSoftware).name, "软件信息不可用") }}</b>
-              <ReTag :type="badgeOf(row as SwSoftware).type" size="small">{{ badgeOf(row as SwSoftware).text }}</ReTag>
+              <ReTag :type="badgeOf(row as SwSoftware).type" size="small" :title="badgeHint(row as unknown as SwSoftware)">{{ badgeOf(row as SwSoftware).text }}</ReTag>
               <ReTag size="small" :type="(row as SwSoftware).status === 1 ? 'success' : 'info'">
                 {{ (row as SwSoftware).status === 1 ? "启用" : "停用" }}
               </ReTag>

@@ -37,6 +37,8 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~软件页面可观测性增强（重试轮次/原因、版本未校验与完整性、批量计数）~~（2026-12-15，证据：浏览器 SEG_PASS（任务页第3次重试+确认框轮次+取消不生成；版本未校验/待校验+批量（1）计数）；定向 vue-tsc 基线对照零新增（软件 28 条前后一致，均为既有 TS2352/TS2345）；BOM=0/UTF8=ok/FFFD=0；主报告 §20.7）
 - ~~软件层批量检查（卡片自管勾选 + 批量检查（N））~~（2026-12-15，证据：vite build EXIT=0，产物 SoftwareCatalogView-BQdzeSPK.js 含批量检查/sw-soft-check；浏览器勾选 360软件宝库+7zip 显示批量检查（2）并真实发出 POST /ms/software/softwares/check-batch，任务 162 DONE（found=19），SEG_PASS，截图 25/26；定向 vue-tsc 复跑回到 28 条基线（Catalog TS2352×27、Jobs TS2345×1）零新增；主报告 §20.9）
+- ~~任务进度与异步标识可观测（未知总量只显示已下字节、详情补异步任务/链路追踪）~~（2026-12-16，证据：SoftwareJobsView.progressDetail 的 bytes+total&lt;0 分支与详情两行已入 HEAD（blob ae57a5ef…025de 与工作区一致）；直连任务 163 回读 unit=bytes、asyncTaskId=sw-job-163、asyncTraceId=tr-1a27c3fd161-1；定向 vue-tsc 28 条基线零新增；界面截图因 8848 属主轮换与浏览器崩溃未取得，如实标注；主报告 §20.10）
+- ~~软件卡片角标细化（未检查/待备份/可升级/已备份 四态 + 悬停说明）~~（2026-12-16，证据：SoftwareCatalogView.badgeOf/badgeHint 与卡片 ReTag 的 title 绑定；定向 vue-tsc 28 条基线零新增、BOM=0/FFFD=0；界面截图因 8848 被他会话静态验收服务占用未取得，如实标注；主报告 §20.11）
 
 ## 5. 任务：进行中
 
