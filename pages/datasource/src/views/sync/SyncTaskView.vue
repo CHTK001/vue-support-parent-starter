@@ -216,7 +216,7 @@
               <span><i class="st-dot disabled" />停用</span>
             </div>
           </div>
-          <div class="v11-cols"><span>源库 · 源表</span><span>同步任务</span><span>目标表</span></div>
+          <div class="v11-cols"><span>源库 · 源表</span><span>同步任务</span><span>目标表</span><span>进度</span></div>
           <div class="v11-lanes">
             <div
               v-for="(row, laneIndex) in laneRows" :key="row.id"
@@ -248,6 +248,16 @@
               <div class="v11-n dst" :title="`${dsName(row.syncTaskTargetDatasourceId)} · ${row.syncTaskTargetTable}`">
                 <span class="mono v11-nm">{{ row.syncTaskTargetTable || "-" }}</span>
                 <em class="v11-badge-s">{{ targetSchemaOf(row) }}</em>
+              </div>
+              <div class="v11-n prog">
+                <ReProgressCell
+                  :progress="laneProgress(row).progress"
+                  :status="laneProgress(row).status"
+                  :label="laneProgress(row).label"
+                  title="最近一次同步"
+                  :details="laneProgressDetails(row)"
+                  aria-label="同步写入进度"
+                />
               </div>
             </div>
             <div v-if="!tasks.length" class="v11-empty-s">还没有同步任务，点右上「新建任务」开始。</div>
@@ -768,6 +778,11 @@
                     :title="`增量字段 ${target.incFields.join(' → ') || '-'} · 每批 ${target.incBatchSize ?? '不限'} 条 · 水位 ${target.lastSeq || '（首跑）'}`"
                   >增量</ReTag>
                   <ReTag v-else size="small" type="info" effect="plain">全量</ReTag>
+                  <ReTag
+                    v-if="target.csvSpool"
+                    size="small" type="primary" effect="plain"
+                    :title="`文件导入：每 ${target.csvSpoolRows} 行落一个 CSV 分段并立即导入`"
+                  >文件导入</ReTag>
                   <ReTag v-if="target.mapping.length" size="small" type="success" effect="plain" :title="`已配置 ${target.mapping.length} 条字段映射`">
                     映射 {{ target.mapping.length }}
                   </ReTag>
@@ -824,7 +839,7 @@
                         <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
                       </el-tooltip>
                     </label>
-                    <el-select v-model="activeTarget.writeMode" class="st-full">
+                    <el-select v-model="activeTarget.writeMode" class="st-full" @change="onWriteModeChange">
                       <ReOption
                         v-for="m in writeModesFor(activeTarget)"
                         :key="m.code"
@@ -1007,6 +1022,47 @@
                       当前目标按全量执行；切换为增量后才有增量字段与每批上限可配。
                     </template>
                     <template v-else>当前输入源不支持增量（仅 JDBC / HTTP 源可用）。</template>
+                  </div>
+                </div>
+
+                <!-- 全量写入通道：普通逐批 JDBC，或「先落 CSV 分段、每段立即导入」 -->
+                <div v-if="activeTarget.syncMode === 'FULL'" class="st-form-item">
+                  <label>写入通道
+                    <el-tooltip
+                      content="普通：逐批 JDBC 参数绑定写入。文件导入：数据按段写成 CSV 后交给目标库原生装载（LOAD DATA / COPY / CSVREAD），百万行级更快；每段写完立即导入，不等全表导出。仅支持「追加插入」与「先清空再插入」。"
+                      placement="top"
+                    >
+                      <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
+                    </el-tooltip>
+                  </label>
+                  <ReSegmented
+                    :model-value="activeTarget.csvSpool"
+                    :options="CSV_CHANNEL_OPTIONS"
+                    :disabled="!csvSpoolAvailable(activeTarget)"
+                    aria-label="全量写入通道"
+                    @change="onCsvChannelChange"
+                  />
+                  <div v-if="!csvSpoolAvailable(activeTarget)" class="st-form-hint">
+                    当前写入模式不是「追加插入 / 先清空再插入」，只能用普通通道——CSV 直灌没有「按主键更新已存在行」的语义。
+                  </div>
+                  <div v-else-if="activeTarget.csvSpool" class="st-form-hint">
+                    每段行数决定「多久导一次」而不是总量：写满即导入该段并删除分段文件，建议 2 万~10 万行；分段文件落在服务端临时目录，导入失败时保留以便重试。
+                  </div>
+                </div>
+                <div v-if="activeTarget.syncMode === 'FULL' && activeTarget.csvSpool" class="st-grid">
+                  <div class="st-form-item">
+                    <label>每段行数
+                      <el-tooltip
+                        content="每写满这么多行就落成一个 CSV 分段并立即导入目标库。值越小越早看到首批数据、分段文件越多；值越大段文件越少。默认 50000。"
+                        placement="top"
+                      >
+                        <ReIcon name="QuestionFilled" :size="13" class="st-label-tip" />
+                      </el-tooltip>
+                    </label>
+                    <el-input-number
+                      v-model="activeTarget.csvSpoolRows" :min="1000" :max="2000000" :step="10000"
+                      controls-position="right" class="st-full"
+                    />
                   </div>
                 </div>
 
@@ -1365,6 +1421,8 @@ import { ReRadioGroup, ReRadioButton, ReRadio, ReOption, ReAlert } from "@repo/u
 import ReButton from "@repo/ui/re-button";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReTag from "@repo/ui/re-tag";
+import ReSegmented from "@repo/ui/re-segmented";
+import { ReProgressCell } from "@repo/ui/re-progress";
 import {
   cronDesc,
   cronShort,
@@ -1406,6 +1464,17 @@ const runningId = ref<number | null>(null);
 const datasources = ref<DataSourceInfo[]>([]);
 /** 写入模式字典 */
 const writeModes = ref<SyncWriteMode[]>([]);
+
+/**
+ * 全量写入通道选项。
+ *
+ * <p>普通 = 逐批 JDBC 参数绑定；文件导入 = 先落 CSV 分段再按段原生装载。
+ * 文件导入只对「追加插入 / 先清空再插入」开放，其它写入模式在下拉切换时会被自动退回普通通道。</p>
+ */
+const CSV_CHANNEL_OPTIONS = [
+  { label: "普通 JDBC", value: false },
+  { label: "文件导入", value: true },
+];
 /** 源库可选表 */
 const sourceTables = ref<string[]>([]);
 /** 目标库可选表 */
@@ -1483,6 +1552,10 @@ type TargetForm = {
   batchSize: number;
   /** 该目标的字段映射 */
   mapping: SyncFieldMapping[];
+  /** 全量写入通道：false=普通逐批 JDBC，true=先落 CSV 分段再按段导入 */
+  csvSpool: boolean;
+  /** 文件导入每段行数（满即导入，不等全表） */
+  csvSpoolRows: number;
   /** 该目标自己的预览结果（目标表结构各不同，不能共用） */
   previewTargetColumns: SyncColumn[];
   previewWarnings: string[];
@@ -1500,6 +1573,8 @@ const emptyTarget = (): TargetForm => ({
   incBatchSize: null,
   batchSize: 500,
   mapping: [],
+  csvSpool: false,
+  csvSpoolRows: 50000,
   previewTargetColumns: [],
   previewWarnings: [],
   lastSeq: "",
@@ -1911,6 +1986,11 @@ const anyIncrementalTarget = computed(() => form.targets.some(target => target.s
  */
 const onSyncModeChange = (mode: string | number | boolean | undefined) => {
   const target = activeTarget.value;
+  if (mode !== "FULL" && target.csvSpool) {
+    // 增量 / CDC 都按行增量投递，没有「整表 CSV 直灌」语义，切走时自动退回普通通道
+    target.csvSpool = false;
+    message.info("已切回普通通道：文件导入仅全量可用");
+  }
   if (mode === "CDC") {
     // 切到 CDC 后立刻用真实探测确认一次：不成立就退回全量，不让用户带着无效模式配到最后
     if (!cdcCapability.value || cdcProbedDatasourceId !== Number(form.sourceDatasourceId ?? 0)) {
@@ -2183,6 +2263,37 @@ const writeModesFor = (target: TargetForm): SyncWriteMode[] => {
   }
   return writeModes.value;
 };
+
+/**
+ * 该目标能否使用文件导入通道。
+ *
+ * <p>CSV 直灌没有「按主键更新已存在行」的语义，因此只有追加插入与先清空再插入可用；
+ * 目标方言是否支持由后端在保存时校验（H2 / MySQL / MariaDB / PostgreSQL / DuckDB）。</p>
+ *
+ * @param target 目标草稿
+ */
+const csvSpoolAvailable = (target: TargetForm): boolean =>
+  target.syncMode === "FULL" && (target.writeMode === "INSERT" || target.writeMode === "OVERWRITE");
+
+/**
+ * 切换写入通道。
+ *
+ * @param value 通道值（true=文件导入）
+ */
+const onCsvChannelChange = (value: string | number | boolean | undefined) => {
+  activeTarget.value.csvSpool = value === true;
+};
+
+/**
+ * 切换写入模式：不再能走文件导入时自动退回普通通道，并给出可读提示。
+ */
+const onWriteModeChange = () => {
+  const target = activeTarget.value;
+  if (target.csvSpool && !csvSpoolAvailable(target)) {
+    target.csvSpool = false;
+    message.info("已切回普通通道：文件导入只支持「追加插入 / 先清空再插入」");
+  }
+};
 /** 运行中的任务：本地点击「立即执行」期间标记，后端无 RUNNING 状态字段 */
 const runningIds = ref<Set<number>>(new Set());
 /** 任务状态归类（纯逻辑在 syncTaskDisplay；运行标记由页面传入） */
@@ -2311,6 +2422,44 @@ const disabledLaneNames = computed(() => tasks.value.filter(t => t.syncTaskEnabl
 /** 拓扑任务节点的耗时（纯逻辑在 syncTaskDisplay；运行标记由页面传入） */
 function laneCostText(row: SyncTask): string {
   return laneCostTextPure(row, runningIds.value);
+}
+
+/** 大数字压缩：>=1 万按「x.x万」，否则原样（进度标签只放得下一小段） */
+function compactCount(value: number | null | undefined): string {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n) || n <= 0) return "0";
+  return n >= 10000 ? `${(n / 10000).toFixed(1)}万` : String(n);
+}
+
+/**
+ * 「进度」列：最近一次执行的写入完成度（写行数 / 读行数）。
+ *
+ * <p>同步任务没有实时百分比，后端只回填最近一次读/写行数；没有执行记录时返回 null，
+ * 单元格渲染「—」，不画 0% 让用户以为是「刚开始」。悬停明细补耗时 / 状态 / 水位 / 消息。</p>
+ */
+function laneProgress(row: SyncTask): { progress: number | null; status: "success" | "failed" | "running" | "pending"; label: string } {
+  const read = Number(row.syncTaskLastReadCount ?? 0);
+  const write = Number(row.syncTaskLastWriteCount ?? 0);
+  if (!read && !write) return { progress: null, status: "pending", label: "—" };
+  const ratio = read > 0 ? Math.min(1, write / read) : 1;
+  const label = `${compactCount(write)}/${compactCount(read)}`;
+  const state = statusOf(row);
+  if (state === "failed") return { progress: ratio, status: "failed", label };
+  if (state === "running") return { progress: ratio, status: "running", label };
+  return { progress: ratio, status: "success", label };
+}
+
+/** 「进度」悬浮明细：读/写行数、耗时、状态、水位与消息 */
+function laneProgressDetails(row: SyncTask): Array<{ label: string; value: string }> {
+  return [
+    { label: "读行数", value: row.syncTaskLastReadCount == null ? "" : Number(row.syncTaskLastReadCount).toLocaleString() },
+    { label: "写行数", value: row.syncTaskLastWriteCount == null ? "" : Number(row.syncTaskLastWriteCount).toLocaleString() },
+    { label: "耗时", value: row.syncTaskLastCostMs ? `${row.syncTaskLastCostMs} ms` : "" },
+    { label: "最近状态", value: row.syncTaskLastStatus || "" },
+    { label: "最近执行", value: row.syncTaskLastRunTime || "" },
+    { label: "增量水位", value: row.syncTaskLastSeq || "" },
+    { label: "消息", value: row.syncTaskLastMessage || "" },
+  ];
 }
 
 /** 链路键盘上下选择：移动选中并把焦点落到新行（Enter 再确认与点击同路径） */
@@ -3100,6 +3249,8 @@ const parseTargetJson = (json?: string | null, seqsJson?: string | null): Target
         : [],
       incBatchSize: typeof item.incBatchSize === "number" ? item.incBatchSize : null,
       batchSize: typeof item.batchSize === "number" ? item.batchSize : 500,
+      csvSpool: item.csvSpool === true,
+      csvSpoolRows: typeof item.csvSpoolRows === "number" && item.csvSpoolRows > 0 ? item.csvSpoolRows : 50000,
       mapping: typeof item.columnMapping === "string" ? parseMapping(item.columnMapping) : [],
       lastSeq: typeof seqValue === "string" ? seqValue : "",
     });
@@ -3470,6 +3621,9 @@ const submit = async () => {
       incBatchSize: target.syncMode === "INCREMENTAL" ? (target.incBatchSize ?? null) : null,
       columnMapping: mapping.length ? JSON.stringify(mapping) : null,
       batchSize: target.batchSize,
+      // 只有全量 + 追加/覆盖才有文件导入通道；其它组合提交 false，避免后端保存期被拒
+      csvSpool: target.syncMode === "FULL" && csvSpoolAvailable(target) && target.csvSpool,
+      csvSpoolRows: target.csvSpoolRows,
     };
   });
   // validateStep 已在运行时保证非空，这里再收窄一次类型（number|null → number）
@@ -3496,6 +3650,8 @@ const submit = async () => {
       incField: first.incFields.length ? first.incFields.join(",") : null,
       incBatchSize: first.incBatchSize,
       batchSize: first.batchSize,
+      csvSpool: first.csvSpool,
+      csvSpoolRows: first.csvSpoolRows,
       targets: targets.length > 1 ? targets : null,
       hookUrl: form.hookUrl.trim() || null,
       hookNotify: form.hookNotify,
@@ -4181,7 +4337,7 @@ onUnmounted(() => {
 .v11-topo { flex: none; display: flex; flex-direction: column; }
 .v11-cols {
   display: grid;
-  grid-template-columns: 1fr 30px 1.12fr 30px 1fr;
+  grid-template-columns: 1fr 30px 1.12fr 30px 1fr 132px;
   align-items: center;
   height: 22px;
   padding: 0 14px;
@@ -4194,11 +4350,12 @@ onUnmounted(() => {
 .v11-cols span:nth-child(1) { grid-column: 1; }
 .v11-cols span:nth-child(2) { grid-column: 3; }
 .v11-cols span:nth-child(3) { grid-column: 5; }
+.v11-cols span:nth-child(4) { grid-column: 6; }
 /* 链路展开后条目变多：列表自己在卡内滚动，不把下方的执行流水挤扁 */
 .v11-lanes { flex: none; padding: 2px 14px; max-height: 300px; overflow-y: auto; }
 .v11-lane {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px 1.12fr 30px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 30px 1.12fr 30px minmax(0, 1fr) 132px;
   align-items: center;
   height: 42px;
   border-bottom: 1px solid var(--border-subtle);

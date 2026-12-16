@@ -81,6 +81,10 @@ export interface ControlConfig {
   iceServers?: ControlIceServer[];
   /** 当前已选屏幕 ID */
   selectedScreenId?: string | null;
+  /** 后端枚举到的屏幕数量（采集失败时为 0） */
+  screenCount?: number;
+  /** 采集侧故障原因；为空表示枚举正常 */
+  captureError?: string | null;
 }
 
 /** 鼠标控制事件（JSON 对接 ControlEvent.MouseEvent） */

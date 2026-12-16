@@ -33,6 +33,7 @@ import ReDrawer from "@repo/ui/re-drawer";
 import ReBadge from "@repo/ui/re-badge";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 import ReProgressDialog from "@repo/ui/re-progress-dialog";
+import { ReProgressCell } from "@repo/ui/re-progress";
 import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/re-file-picker";
 import ReInput from "@repo/ui/re-input";
@@ -578,6 +579,32 @@ function phaseText(phase?: string): string {
  */
 function isSuccess(row: BackupHistoryRow): boolean {
   return (row.success as unknown) === 1 || (row.success as unknown) === true;
+}
+
+/**
+ * 「进度」列：历史行没有运行时百分比，按最近一次执行结果给完成度。
+ *
+ * <p>成功=100%、失败=中断(0%)；悬停明细补文件数 / 大小 / 耗时 / 自动校验 / 产物可用性，
+ * 这些正是「这次备份到底做到哪一步」的可核对证据。</p>
+ */
+function backupProgress(row: BackupHistoryRow): { progress: number; status: "success" | "failed"; label: string } {
+  return isSuccess(row)
+    ? { progress: 1, status: "success", label: "完成" }
+    : { progress: 0, status: "failed", label: "中断" };
+}
+
+/** 「进度」悬浮明细 */
+function backupProgressDetails(row: BackupHistoryRow): Array<{ label: string; value: string }> {
+  const verify = row.verifyStatus === "PASS" ? "通过" : row.verifyStatus === "FAIL" ? "失败" : "未校验";
+  return [
+    { label: "文件数", value: row.fileCount == null ? "" : `${row.fileCount} 个` },
+    { label: "总大小", value: row.totalSizeBytes ? formatBytes(row.totalSizeBytes) : "" },
+    { label: "耗时", value: row.durationMillis ? durationText(row.durationMillis) : "" },
+    { label: "自动校验", value: verify },
+    { label: "产物状态", value: row.available === false ? "已清理（不可恢复）" : "可恢复" },
+    { label: "结束时间", value: row.endTime ? formatDateTime(row.endTime) : "" },
+    { label: "错误信息", value: row.errorMessage || "" },
+  ];
 }
 
 // ==================== 历史筛选 / 排序 / 导出 ====================
@@ -2929,6 +2956,7 @@ onBeforeUnmount(() => {
               { prop: 'fileCount', label: '文件数', width: 80 },
               { prop: 'totalSizeBytes', label: '大小', width: 90, slot: 'size' },
               { prop: 'durationMillis', label: '耗时', width: 90, slot: 'duration' },
+              { prop: 'progress', label: '进度', width: 128, slot: 'progress' },
               { prop: 'startTime', label: '开始时间', width: 150, slot: 'startTime' },
               { prop: 'errorMessage', label: '错误', width: 180, slot: 'error' },
               { prop: 'actions', label: '操作', width: 200, slot: 'actions' },
@@ -2977,6 +3005,16 @@ onBeforeUnmount(() => {
             </template>
             <template #col-duration="{ row }">
               <span>{{ durationText(row.durationMillis) }}</span>
+            </template>
+            <template #col-progress="{ row }">
+              <ReProgressCell
+                :progress="backupProgress(row).progress"
+                :status="backupProgress(row).status"
+                :label="backupProgress(row).label"
+                title="最近一次备份"
+                :details="backupProgressDetails(row)"
+                aria-label="备份完成进度"
+              />
             </template>
             <template #col-startTime="{ row }">
               <div class="dbb-time">

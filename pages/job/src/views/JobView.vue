@@ -52,6 +52,7 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReTable from "@repo/ui/re-table";
 import { useTableExport } from "@repo/ui/re-table";
+import { ReProgressCell } from "@repo/ui/re-progress";
 import ReTag from "@repo/ui/re-tag";
 import ReTime from "@repo/ui/re-time";
 import type { ReOption } from "@repo/ui/re-select";
@@ -339,6 +340,9 @@ const columns = computed<ReTableColumn[]>(() => [
      与「下次触发」列分工——那一列回答「还有多久」，这一列回答「节奏长什么样」。 */
   { prop: "fireTrail", label: "触发轨迹", width: 172, slot: "trail" },
   { prop: "lastFireTime", label: "最近触发", width: 180, slot: "last" },
+  /* 进度：最近一次执行完成度（成功 100% / 失败中断 / 跳过 50% / 未执行「—」），
+     悬停给完整明细（最近执行、上下次触发、重试与超时、告警目标）。 */
+  { prop: "progress", label: "进度", width: 148, slot: "progress" },
   { prop: "author", label: "负责人", width: 74, slot: "author" },
   /* 操作列：4 个常用方形按钮 + 1 个「更多」下拉触发器，小档按钮 28px + 间距 8px，
      4×28 + 3×8（按钮间）+ 30（更多，含自身 8px 间距）= 182px；cell 左右各 12px padding
@@ -433,9 +437,47 @@ function jobRowClassName(data: { row: Record<string, unknown>; rowIndex: number 
   return "job-row";
 }
 
+/** 最近一次执行结果码 → 可读文案（空表示从未执行） */
+function executeCodeText(code: string | null | undefined): string {
+  const c = String(code ?? "").toUpperCase();
+  if (c === "SUCCESS") return "成功";
+  if (c === "FAILURE" || c === "FAILED") return "失败";
+  if (c === "SKIPPED") return "跳过";
+  return "未执行";
+}
+
+/**
+ * 「进度」列：按最近一次执行完成度给值。
+ *
+ * 调度任务没有百分比进度，能回答「这一行最跑到哪儿」的只有后端回填的最近一次执行结果码：
+ * 成功=100%、失败=中断(0%)、跳过=未真正执行(50%)、无记录=null（渲染「—」而不是 0%，避免被读成刚开始）。
+ */
+function progressOf(row: JobRuntime): { progress: number | null; status: "success" | "failed" | "pending"; label: string } {
+  const c = String(row.lastExecuteCode ?? "").toUpperCase();
+  if (c === "SUCCESS") return { progress: 1, status: "success", label: "成功" };
+  if (c === "FAILURE" || c === "FAILED") return { progress: 0, status: "failed", label: "失败" };
+  if (c === "SKIPPED") return { progress: 0.5, status: "pending", label: "跳过" };
+  return { progress: null, status: "pending", label: "—" };
+}
+
+/** 「进度」悬浮明细：最近执行 / 上下次触发 / 重试与超时 / 告警目标 */
+function progressDetails(row: JobRuntime): Array<{ label: string; value: string }> {
+  const alarm = row.alarmEmail
+    ? `${row.alarmType === "WEBHOOK" ? "Webhook" : "邮箱"} · ${row.alarmEmail}`
+    : "未配置";
+  return [
+    { label: "最近执行", value: row.lastExecuteTime ? fmtMs(row.lastExecuteTime) : "" },
+    { label: "执行结果", value: executeCodeText(row.lastExecuteCode) },
+    { label: "上次触发", value: row.lastFireTime ? fmtMs(row.lastFireTime) : "" },
+    { label: "下次触发", value: row.enabled === true && row.nextFireTime ? fmtMs(row.nextFireTime) : "不参与调度" },
+    { label: "失败重试", value: `${row.failRetry ?? 0} 次 · 间隔 ${row.retryInterval ?? 0}s` },
+    { label: "执行超时", value: row.executeTimeout ? `${row.executeTimeout}s` : "不限" },
+    { label: "失败告警", value: alarm },
+  ];
+}
+
 /** 列表重取：调度是后台线程在动，改完配置要立刻回读才能看到下一拍的口径 */
-function reloadJobs(): void {
-  tableRef.value?.reload();
+function reloadJobs(): void {  tableRef.value?.reload();
 }
 
 /** ReTable 常驻勾选列回传的跨页选中行 */
@@ -1602,8 +1644,17 @@ function onFormClosed(): void {
           <ReTime :value="row.lastFireTime" format="YYYY-MM-DD HH:mm:ss" placeholder="—" />
         </span>
       </template>
-      <template #author="{ row }">{{ row.author || "—" }}</template>
-      <template #action="{ row }">
+      <template #progress="{ row }">
+        <ReProgressCell
+          :progress="progressOf(row as unknown as JobRuntime).progress"
+          :status="progressOf(row as unknown as JobRuntime).status"
+          :label="progressOf(row as unknown as JobRuntime).label"
+          title="最近一次执行"
+          :details="progressDetails(row as unknown as JobRuntime)"
+          aria-label="任务执行进度"
+        />
+      </template>
+      <template #author="{ row }">{{ row.author || "—" }}</template>      <template #action="{ row }">
         <ReButton
           layout="square"
           size="small"

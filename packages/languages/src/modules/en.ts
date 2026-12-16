@@ -715,6 +715,7 @@ export default {
       default: "Default",
       springFestival: "Spring Festival",
       densityFull: "Full decor",
+      densityStandard: "Standard decor",
       densityMinimal: "Minimal decor",
     },
     msgStatus: {
@@ -794,6 +795,8 @@ export default {
       dockConfig: "Floating navigation settings",
       dockMode: { label: "Mode", existing: "Original", minimal: "Minimal", island: "Island", macos: "Magnify" },
       dockModeMacosHint: "Icons near the pointer magnify and fall back with distance; the current item shows a running dot",
+      dockCollapse: "Collapse dock",
+      dockRestore: "Expand dock",
       dockHeader: "Show Header",
       dockFocusEnter: "Focus mode",
       dockFocusExit: "Exit focus",

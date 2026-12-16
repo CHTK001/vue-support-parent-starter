@@ -65,11 +65,19 @@ function applyView(): void {
   eng.resetZoom();
 }
 
-watch(
-  () => props.data,
-  () => { applyView(); },
-  { deep: true },
-);
+/**
+ * 只在拓扑（节点 id/类型/坐标、连线端点）变化时重排视角：
+ * SSE 每 2 秒一帧只改节点 label 文案（计数），若跟着 refit，
+ * 用户横滚到长链末端会被下一帧打回左侧。
+ */
+const viewSignature = computed(() => {
+  const data = props.data;
+  const nodes = data.nodes.map((node) => `${node.id}:${node.type}:${node.x},${node.y}`).join(";");
+  const edges = data.edges.map((edge) => `${edge.from}>${edge.to}`).join(";");
+  return `${nodes}|${edges}`;
+});
+
+watch(viewSignature, () => { applyView(); });
 
 const ready = (eng: FlowGraphEngine) => {
   engine.value = eng;

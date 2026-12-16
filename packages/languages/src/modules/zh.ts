@@ -734,6 +734,7 @@ export default {
       default: "默认",
       springFestival: "春节",
       densityFull: "全量装饰",
+      densityStandard: "标准装饰",
       densityMinimal: "精简装饰",
     },
     msgStatus: {
@@ -814,6 +815,9 @@ export default {
       dockMode: { label: "模式", existing: "现有", minimal: "简约", island: "岛式", macos: "放大" },
       /** 悬浮坞「放大」形态说明：指针邻近的图标放大，远离回落（macOS Dock 观感） */
       dockModeMacosHint: "指针靠近的图标放大、远离回落，当前项下方显示运行小点",
+      /** 悬浮坞折叠/恢复按钮的无障碍名称 */
+      dockCollapse: "收起悬浮坞",
+      dockRestore: "展开悬浮坞",
       dockHeader: "显示顶部 Header",
       dockFocusEnter: "一键专注",
       dockFocusExit: "退出专注",

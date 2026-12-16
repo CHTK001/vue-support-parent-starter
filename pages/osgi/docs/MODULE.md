@@ -37,7 +37,7 @@
 
 ## 5. 任务：进行中
 
-- P0/P1 增强浏览器验收（2026-12-15 开始；四项增强代码已落、SFC parse errors=0、编码 BOM=0/FFFD=0；仍未验收，两个外部阻塞：① 全量 vite build 被他会话在途三文件挡住 `pages/logger/StatsView.vue:498`、`pages/datalake/PipelineManageView.vue:35`、`pages/job/JobView.vue:1`，`dist` 现无 `OsgiView-*.js`；② 194 `MonitorBackend` 起不来，`NoClassDefFoundError ScriptProviderResolver`，本地仓 jar 无此类、lib 无 jar 引用，属多时点构建混合，需维护窗口内同一次全量构建整组替换 lib）
+- P0/P1 增强的交互验收（2026-12-16）：代码与构建已完成（`dist` 重建后 `index.html` 6 个 chunk 全命中、`assets` 2179 个文件、含 `cr-depot-panel/cr-registry-panel/cr-drawer__verdict`；`#/login` 静态渲染 `inputs=3、buttons=[账号密码,邮箱登录,登录]`）。**阻塞：Obscura 下 wasm 加密胶水起不来**（`requestfailed: net::ERR_FAILED :: blob:http://127.0.0.1:8848/...`），登录后的加密链路中断，按 AGENTS 2026-12-16 判据不做第三次重试；四页签点击/25D 画布/抽屉/日志空态交互断言**未实测**。下一步需用户同意改用可运行 Worker 的浏览器复用真实会话，或改后端探针+静态断言双轨。
 
 ## 6. 任务：未完成
 

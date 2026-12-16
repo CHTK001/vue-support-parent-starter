@@ -483,7 +483,7 @@ onMounted(() => { void load(); });
             <div v-for="(collector, index) in runtime.collectors ?? []" :key="index" class="dl-cfg-runtime-collector">
               <ElTag size="small" :type="collector.running ? 'success' : 'info'">{{ collector.running ? "运行中" : "已停止" }}</ElTag>
               <span>{{ collector.type || collector.kind || "采集器" }}</span>
-              <span v-if="collector.status" class="dl-cfg-hint">{{ JSON.stringify(collector.status) }}</span>
+              <span v-if="collector.status" class="dl-cfg-hint">收 {{ collector.status.received ?? collector.status.eventCount ?? 0 }} · 投 {{ collector.status.delivered ?? 0 }} · 失败 {{ collector.status.failed ?? collector.status.failureCount ?? 0 }} · 丢弃 {{ collector.status.dropped ?? collector.status.skipped ?? 0 }}<template v-if="collector.status.queueDepth"> · 队列 {{ collector.status.queueDepth }}</template></span>
             </div>
           </template>
           <p v-else class="dl-cfg-hint">暂无运行态（服务尚未启动或列表未返回）</p>

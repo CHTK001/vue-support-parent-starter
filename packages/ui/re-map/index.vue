@@ -709,28 +709,36 @@ const handleToolStateByType = (
       }
     },
 
-    // 标记点显示/隐藏：由本层按事件 active 单一驱动（ToolbarObject 只维护工具状态）
+    // 标记点显隐 / 标签显隐：单一所有者在本层，按 ToolbarObject 当下真实状态收敛；
+    // 停用后仍可能收到一次迟到的 active=true 事件，因此在 0/300/800ms 各同步一次，保证终态正确。
     "marker-toggle": () => {
       if (!markerObject) return;
-      if (active) {
-        const count = markerObject.hideAllMarkers();
-        logger.debug(`[Marker] 已隐藏 ${count} 个标记点`);
-      } else {
-        const count = markerObject.showAllMarkers();
-        logger.debug(`[Marker] 已显示 ${count} 个标记点`);
-      }
+      const sync = () => {
+        const on = !!toolbarObject?.getTools?.().find((t) => t.id === "marker-toggle")?.active;
+        if (on) {
+          markerObject?.hideAllMarkers();
+        } else {
+          markerObject?.showAllMarkers();
+        }
+      };
+      sync();
+      setTimeout(sync, 300);
+      setTimeout(sync, 800);
     },
 
-    // 标签显示/隐藏：同上，单一驱动（MarkerObject 内部自带 title 判空与 UI 兜底类）
     "label-toggle": () => {
       if (!markerObject) return;
-      if (active) {
-        const count = markerObject.showAllLabels();
-        logger.debug(`[Marker] 已显示 ${count} 个标签`);
-      } else {
-        const count = markerObject.hideAllLabels();
-        logger.debug(`[Marker] 已隐藏 ${count} 个标签`);
-      }
+      const sync = () => {
+        const on = !!toolbarObject?.getTools?.().find((t) => t.id === "label-toggle")?.active;
+        if (on) {
+          markerObject?.showAllLabels();
+        } else {
+          markerObject?.hideAllLabels();
+        }
+      };
+      sync();
+      setTimeout(sync, 300);
+      setTimeout(sync, 800);
     },
 
     // 聚合工具状态变化

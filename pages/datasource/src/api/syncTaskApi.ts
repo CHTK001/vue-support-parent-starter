@@ -91,6 +91,10 @@ export interface SyncTargetPayload {
   batchSize?: number | null;
   /** 增量每批数量，null=不限 */
   incBatchSize?: number | null;
+  /** 全量写入通道：true=先落 CSV 分段再按段导入（仅追加/覆盖），false/空=普通 JDBC */
+  csvSpool?: boolean | null;
+  /** 文件导入每段行数，空按 50000 */
+  csvSpoolRows?: number | null;
 }
 
 /** 任务新建/修改入参（用 type 而非 interface：`.data()` 的参数要求 Record<string, unknown>，
@@ -117,6 +121,10 @@ export type SyncTaskPayload = {
   incField?: string | null;
   /** 增量每批数量，null=不限 */
   incBatchSize?: number | null;
+  /** 单目标全量写入通道：true=先落 CSV 分段再按段导入（仅追加/覆盖） */
+  csvSpool?: boolean | null;
+  /** 文件导入每段行数，空按 50000 */
+  csvSpoolRows?: number | null;
   /** Hook 通知地址（http/https），null=不通知 */
   hookUrl?: string | null;
   /** Hook 通知时机 DONE/ROW，空按 DONE（全量固定 DONE） */

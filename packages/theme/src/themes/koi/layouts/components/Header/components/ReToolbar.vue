@@ -6,9 +6,17 @@
   >
     <!-- 顶部扩展槽：外部页面可注入大屏按钮等操作入口
          - 布局内：<template #header-extra>…</template>
-         - 任意组件：<Teleport to="#koi-header-extra">…</Teleport> -->
+         - 任意组件（含安装期注册的模块）：<Teleport to="#koi-header-extra">…</Teleport> -->
     <div id="koi-header-extra" class="header-extra">
       <slot name="header-extra"></slot>
+      <Teleport
+        v-for="extra in headerExtraItems"
+        :key="extra.key"
+        to="#koi-header-extra"
+        defer
+      >
+        <component :is="extra.component" v-bind="extra.props" />
+      </Teleport>
     </div>
     <!--
       顶栏条目：由 headerItems.ts 注册表驱动。
@@ -81,6 +89,7 @@ import {
 } from "./headerItems";
 import { isToolbarVisible } from "../toolbarPrefs";
 import { hasMonitorMenuAccessInTree } from "./headerPermissions";
+import { registeredHeaderItems } from "./headerItemRegistry";
 import useAuthStore from "@repo/pinia/modules/auth";
 import type { ToolbarItemConfig } from "@repo/config";
 import { log } from "@repo/utils";
@@ -158,6 +167,9 @@ const renderItems = computed<RenderedItem[]>(() => {
     for (const decl of declared) {
       if (!decl || decl.visible === false) continue;
       const key = String(decl.key ?? "").trim();
+      // 模块 install 期注册的条目走「顶部扩展槽」渲染（见 headerExtraItems），
+      // 不在条目流里渲染第二份，避免同一入口出现两次。
+      if (registeredHeaderItems().some((item) => item.key === key)) continue;
       const def = resolveHeaderItem(key);
       if (!def) {
         // yaml 里写错键名时静默跳过会让排查很难，这里明确告警一次
@@ -190,6 +202,31 @@ const renderItems = computed<RenderedItem[]>(() => {
   });
 });
 
+
+/** 需要渲染到槽位（header-extra）的条目：模块 install 期注册且 enabled 通过的 */
+const headerExtraItems = computed(() => {
+  const ctx = itemContext.value;
+  const cfg = ctx.toolbar;
+  const declared: ToolbarItemConfig[] = Array.isArray(cfg?.items) ? cfg.items : [];
+  const declByKey = new Map<string, ToolbarItemConfig>();
+  for (const decl of declared) {
+    if (!decl || decl.visible === false) continue;
+    declByKey.set(String(decl.key ?? "").trim(), decl);
+  }
+  const extras: HeaderItemDef[] = [];
+  for (const def of registeredHeaderItems()) {
+    // 配了 items 的应用：必须显式列出 key（部署侧门控）；未配 items 的应用：装上即出现
+    if (declared.length > 0 && !declByKey.has(def.key)) continue;
+    if (!(def.flag ? isToolbarVisible(def.flag as string) : true)) continue;
+    if (def.enabled && !def.enabled(ctx)) continue;
+    extras.push(def);
+  }
+  return extras.map((def) => ({
+    key: `slot:${def.key}`,
+    component: def.component,
+    props: def.acceptsOptions ? { options: declByKey.get(def.key)?.options ?? {} } : {},
+  }));
+});
 
 // 获取工具栏宽度并发送给父组件
 const updateToolbarWidth = () => {

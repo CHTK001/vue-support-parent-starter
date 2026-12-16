@@ -83,3 +83,5 @@
 - 服务页弹层的真实 DOM 根类是 **`.koi-dialog-shell`**（koi 主题把 class 落在 ElDialog 上，`.rm-dialog` 恒为 0）；验收选择器要写 `.el-dialog, .koi-dialog-shell`，只认 `.rm-dialog` 会误判“弹层没打开”。
 - `GET/PUT /v2/service/gateway-prompt` 的管理员判定走 `AiUserContext.isAdmin()` → 读 **请求会话里的 UserResume**：只带 `Authorization: Bearer`（无会话 Cookie）会回 `{ok:false,error:"无权限：仅管理员可查看网关提示词"}`，而 Cookie+Bearer 同发则 `ok:true`。裸 curl 复验必须带登录 cookie，否则会把“缺会话”误判成权限缺陷。
 - Obscura 下异步弹层偶发挂不上：控制台出现 `Unable to preload CSS for .../RePagination-*.css` / `KoiShellMinimizedDock-*.css`（文件在 `assets/` 确实存在）时，`openGatewayPrompt` 已执行、请求也发出，但 ReDialog 的异步主题 chunk 加载失败导致 DOM 里既无 `.el-dialog` 也无 `.koi-dialog-shell`。这是工具侧加载中断，不是产品缺陷；复验时先看控制台有没有该错误。
+- **服务管理页可能同时存在「路由页 + 设置侧栏 embedded 副本」两份实例**：验收脚本裸 `document.querySelectorAll('button')` 找「全部刷新/新建服务实例」会命中**隐藏副本**——请求照样打到后端（日志里数据正常），但可见页不更新，表现为「卡片永远 0、火花线/连通/接入片段全缺」。所有点击与断言必须限定在可见根 `[data-page="service"]` 内（`page.locator('[data-page="service"] button')...`）。判别证据：可见页头部「更新于」时间不随刷新点击前移。
+- Obscura 网络层会中途掐断（`os error 10053`，`connection error: 你的主机中的软件中止了一个已建立的连接`）：in-page `fetch` 直接失败、夹具建不起来、随后的弹层拿不到数据。遇到该错误不要判产品缺陷，换窗口重跑。

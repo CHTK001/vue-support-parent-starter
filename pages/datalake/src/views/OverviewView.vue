@@ -82,23 +82,55 @@ const graphs = computed<Array<{ service: DlService; graph: FlowGraphData; active
     return { service, graph, activeEdges };
   }));
 
+type KpiFilter = "degraded" | "failed" | "queue";
+type Kpi = { label: string; value: string; warn?: boolean; filter?: KpiFilter | "" };
+
 /** KPI 带：与卡片同源（合并快照），降级/队列异常一眼可见，不另算一套 */
-const kpis = computed(() => {
+const kpis = computed<Kpi[]>(() => {
   const list = merged.value;
   const running = list.filter((row) => row.runtime?.running).length;
   const degraded = list.filter((row) => row.runtime?.degraded).length;
   const sum = (pick: (row: DlService) => number | undefined) => list.reduce((acc, row) => acc + (pick(row) ?? 0), 0);
+  // 脚本采集器只有 eventTotal、被动采集有 received/delivered：用去重最大值汇总，
+  // 避免 KPI 带「收/投 0/0」与卡片脚事件总数自相矛盾（与卡片 flowPulse 同口径）
+  const eventTotal = list.reduce(
+    (acc, row) => acc + Math.max(row.runtime?.eventTotal ?? 0, (row.runtime?.received ?? 0) + (row.runtime?.delivered ?? 0)),
+    0,
+  );
   return [
     { label: "服务", value: `${list.length}` },
     { label: "运行中", value: `${running}` },
-    { label: "降级", value: `${degraded}`, warn: degraded > 0 },
+    { label: "降级", value: `${degraded}`, warn: degraded > 0, filter: degraded > 0 ? "degraded" : "" },
     { label: "收", value: `${sum((row) => row.runtime?.received)}` },
     { label: "投递", value: `${sum((row) => row.runtime?.delivered)}` },
-    { label: "失败", value: `${sum((row) => row.runtime?.failed)}`, warn: sum((row) => row.runtime?.failed) > 0 },
-    { label: "队列深度", value: `${sum((row) => row.runtime?.queueDepth)}`, warn: sum((row) => row.runtime?.queueDepth) > 0 },
+    { label: "事件总数", value: `${eventTotal}` },
+    { label: "失败", value: `${sum((row) => row.runtime?.failed)}`, warn: sum((row) => row.runtime?.failed) > 0, filter: sum((row) => row.runtime?.failed) > 0 ? "failed" : "" },
+    { label: "队列深度", value: `${sum((row) => row.runtime?.queueDepth)}`, warn: sum((row) => row.runtime?.queueDepth) > 0, filter: sum((row) => row.runtime?.queueDepth) > 0 ? "queue" : "" },
     { label: "订阅", value: `${subscriptions.value.length}` },
   ];
 });
+
+/** KPI 下钻：点「降级 / 失败 / 队列深度」只看对应服务，再点一次取消 */
+const kpiFilter = ref<KpiFilter | "">("");
+const KPI_FILTER_LABELS: Record<KpiFilter, string> = {
+  degraded: "仅看降级服务",
+  failed: "仅看有失败的服务",
+  queue: "仅看队列积压的服务",
+};
+const visibleGraphs = computed(() => {
+  const filter = kpiFilter.value;
+  if (!filter) return graphs.value;
+  return graphs.value.filter(({ service }) => {
+    const runtime = service.runtime;
+    if (filter === "degraded") return Boolean(runtime?.degraded);
+    if (filter === "failed") return (runtime?.failed ?? 0) > 0;
+    return (runtime?.queueDepth ?? 0) > 0;
+  });
+});
+function toggleKpiFilter(next: KpiFilter): void {
+  kpiFilter.value = kpiFilter.value === next ? "" : next;
+}
+function clearKpiFilter(): void { kpiFilter.value = ""; }
 
 async function load(): Promise<void> {
   if (loading.value) return;
@@ -270,10 +302,30 @@ function reconnectStream(): void {
     <div class="dl-ov-body">
       <ElAlert v-if="loadError" :title="loadError" description="读取失败时保留上次快照" type="error" :closable="false" show-icon />
       <div v-if="bootstrapped && merged.length" class="dl-ov-kpis" role="status" aria-label="总览指标">
-        <div v-for="kpi in kpis" :key="kpi.label" class="dl-ov-kpi" :class="{ 'is-warn': kpi.warn }">
-          <span class="dl-ov-kpi__label">{{ kpi.label }}</span>
-          <strong class="dl-ov-kpi__value">{{ kpi.value }}</strong>
-        </div>
+        <template v-for="kpi in kpis" :key="kpi.label">
+          <button
+            v-if="kpi.filter"
+            type="button"
+            class="dl-ov-kpi is-clickable"
+            :class="{ 'is-warn': kpi.warn, 'is-active': kpiFilter === kpi.filter }"
+            :aria-pressed="kpiFilter === kpi.filter"
+            :aria-label="`${kpi.label} ${kpi.value}，点击${KPI_FILTER_LABELS[kpi.filter]}`"
+            :title="KPI_FILTER_LABELS[kpi.filter]"
+            @click="toggleKpiFilter(kpi.filter)"
+          >
+            <span class="dl-ov-kpi__label">{{ kpi.label }}</span>
+            <strong class="dl-ov-kpi__value">{{ kpi.value }}</strong>
+          </button>
+          <div v-else class="dl-ov-kpi" :class="{ 'is-warn': kpi.warn }">
+            <span class="dl-ov-kpi__label">{{ kpi.label }}</span>
+            <strong class="dl-ov-kpi__value">{{ kpi.value }}</strong>
+          </div>
+        </template>
+      </div>
+      <div v-if="kpiFilter" class="dl-ov-filter" role="status">
+        <ElTag type="warning" size="small" effect="plain">{{ KPI_FILTER_LABELS[kpiFilter] }}</ElTag>
+        <span>当前显示 {{ visibleGraphs.length }} / {{ merged.length }} 个服务</span>
+        <ReButton size="small" icon="RefreshLeft" tip="清除筛选" show-text @click="clearKpiFilter">清除</ReButton>
       </div>
       <div v-if="!bootstrapped" class="dl-ov-skeleton" role="status" aria-busy="true" aria-label="总览加载中">
         <div class="dl-ov-skel dl-ov-skel--head"></div>
@@ -287,9 +339,14 @@ function reconnectStream(): void {
           <ElButton type="primary" @click="openManage">去创建服务</ElButton>
         </ElEmpty>
       </div>
+      <div v-else-if="kpiFilter && !visibleGraphs.length" class="dl-ov-empty">
+        <ElEmpty :description="`没有符合「${KPI_FILTER_LABELS[kpiFilter]}」的服务`" :image-size="100">
+          <ElButton @click="clearKpiFilter">清除筛选</ElButton>
+        </ElEmpty>
+      </div>
 
       <div v-else class="dl-ov-grid">
-      <section v-for="item in graphs" :key="item.service.id" class="dl-ov-card">
+      <section v-for="item in visibleGraphs" :key="item.service.id" class="dl-ov-card">
         <header class="dl-ov-card-head">
           <div class="dl-ov-card-title">
             <strong>{{ item.service.name || item.service.id }}</strong>
@@ -347,6 +404,11 @@ function reconnectStream(): void {
 .dl-ov-kpi__label { color: var(--text-tertiary); font-size: var(--font-size-small); }
 .dl-ov-kpi__value { color: var(--text-primary); font-size: var(--font-size-body); font-variant-numeric: tabular-nums; }
 .dl-ov-kpi.is-warn .dl-ov-kpi__value { color: var(--status-warning); }
+.dl-ov-kpi.is-clickable { cursor: pointer; font: inherit; text-align: left; color: inherit; }
+.dl-ov-kpi.is-clickable:hover { border-color: var(--brand-500); }
+.dl-ov-kpi.is-clickable:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.dl-ov-kpi.is-active { border-color: var(--brand-500); background: var(--brand-50); }
+.dl-ov-filter { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-small); }
 .dl-ov-empty { flex: 1; min-height: 320px; display: grid; place-items: center; }
 .dl-ov-skeleton { display: flex; flex-direction: column; gap: var(--space-3); }
 .dl-ov-skel { height: 280px; border-radius: var(--radius-lg); background: var(--bg-fill); animation: dl-ov-pulse 1.1s ease-in-out infinite; }

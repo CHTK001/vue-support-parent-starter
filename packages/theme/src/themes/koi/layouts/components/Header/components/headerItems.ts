@@ -217,8 +217,5 @@ export function autoEnabledExtraItems(): readonly HeaderItemDef[] {
   for (const def of HEADER_EXTRA_ITEMS) {
     if (def.key === "alerts" && hasHeaderAlertSource()) extras.push(def);
   }
-  // 模块安装期注册的条目（如 signin）：装上即出现在「未配 items」的应用；
-  // 配了 items 的应用仍需显式列出（见 ReToolbar 的声明分支）。
-  extras.push(...registeredHeaderItems());
   return extras;
 }

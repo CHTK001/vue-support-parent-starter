@@ -8,12 +8,14 @@
  */
 import type { App, Plugin } from "vue";
 import ReProgress from "./ReProgress.vue";
+import ReProgressCell from "./ReProgressCell.vue";
 import ReProgressTask from "./ReProgressTask.vue";
 import ReProgressPanel from "./ReProgressPanel.vue";
 import ReProgressTimeline from "./ReProgressTimeline.vue";
 
 const components = {
   ReProgress,
+  ReProgressCell,
   ReProgressTask,
   ReProgressPanel,
   ReProgressTimeline,
@@ -28,7 +30,7 @@ const plugin: Plugin = {
 };
 
 export { plugin as install };
-export { ReProgress, ReProgressTask, ReProgressPanel, ReProgressTimeline };
+export { ReProgress, ReProgressCell, ReProgressTask, ReProgressPanel, ReProgressTimeline };
 export { useProgress } from "./composables/useTasks";
 export type * from "./types";
 export default ReProgress;

@@ -6,7 +6,7 @@
  * 用于目视核对 ReLayout 的分栏、页签、折叠面板与 ReTree 的 compact 树样式。
  * 数据全部是本地演示数据，不触达任何接口。</p>
  */
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ReLayout from '@repo/ui/re-layout'
 import ReLayoutStrokeIcon from '@repo/ui/re-layout-stroke-icon'
 import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
@@ -159,6 +159,45 @@ function onMenuCommandNotice(payload: { command: string; tabId: string }): void 
 const splitTabId = ref('')
 const splitTabLabel = ref('')
 const splitOrientation = ref<'row' | 'column'>('row')
+/** 主窗格占比（拖动分隔条或双击交换时改变） */
+const splitRatio = ref(0.5)
+const splitDragging = ref(false)
+
+const splitPanesSwapped = ref(false)
+
+function onSplitPointerDown(event: PointerEvent): void {
+  event.preventDefault()
+  splitDragging.value = true
+  const move = (e: PointerEvent) => {
+    const host = document.querySelector<HTMLElement>('.rl-lab__editors')
+    if (!host) return
+    const rect = host.getBoundingClientRect()
+    const vertical = splitOrientation.value === 'column'
+    const total = vertical ? rect.height : rect.width
+    const offset = vertical ? e.clientY - rect.top : e.clientX - rect.left
+    if (total <= 0) return
+    splitRatio.value = Math.min(0.85, Math.max(0.15, offset / total))
+  }
+  const up = () => {
+    splitDragging.value = false
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', up)
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', up)
+}
+
+/** 双击分隔条：交换主副窗格内容 */
+function onSplitSwap(): void {
+  if (!splitTabId.value) return
+  const primary = activeTab.value
+  const secondary = splitTabId.value
+  activeTab.value = secondary
+  splitTabId.value = primary
+  splitTabLabel.value = tabs.value.find((tab) => tab.id === primary)?.label ?? ''
+  splitPanesSwapped.value = !splitPanesSwapped.value
+  showTabNotice(`已交换主副窗格：${secondary} ↔ ${primary}`)
+}
 
 const splitLines = computed<string[]>(() => {
   if (!splitTabId.value) return []
@@ -691,6 +730,107 @@ function onSearchReplaceAll(): void {
   showTabNotice(changed ? `已在 ${changed} 个文件全部替换` : '没有可替换的结果')
 }
 
+/** 侧栏显隐（快捷键 Ctrl+B 与顶栏开关共用） */
+const showSidebar = ref(true)
+
+/** 大纲点符号跳行：按符号名在编辑区中找首个命中行 */
+function jumpToSymbol(label: string): void {
+  const name = label.replace(/^#+\s*/, '').trim()
+  if (!name) return
+  const lines = editorLines.value
+  let hit = -1
+  for (let i = 0; i < lines.length; i += 1) {
+    const text = lines[i] ?? ''
+    if (!text.includes(name)) continue
+    // 方法优先匹配带调用括号的行（`start(`），避免命中字段声明
+    if (text.includes(`${name}(`) || hit < 0) hit = i
+    if (text.includes(`${name}(`)) break
+  }
+  if (hit < 0) {
+    showTabNotice(`当前文件中没有：${name}`)
+    return
+  }
+  activeTab.value = activeTab.value || tabs.value[0]?.id || ''
+  activeLine.value = hit + 1
+  const col = (lines[hit] ?? '').indexOf(name)
+  activeColumn.value = col >= 0 ? col + 1 : 1
+}
+
+/* ---------- 快速打开（Ctrl+P） ---------- */
+
+const quickOpen = ref<InstanceType<typeof ReQuickPick> | null>(null)
+
+function flattenFiles(nodes: ReLayoutTreeNode[], into: ReLayoutTreeNode[] = []): ReLayoutTreeNode[] {
+  for (const node of nodes) {
+    if (node.children?.length) flattenFiles(node.children, into)
+    else if (node.kind !== 'root') into.push(node)
+  }
+  return into
+}
+
+const quickItems = computed(() => {
+  const opened = tabs.value.map((tab) => ({
+    id: `tab:${tab.id}`,
+    label: tab.label,
+    icon: tab.icon,
+    description: '已打开',
+    active: tab.id === activeTab.value,
+  }))
+  const files = flattenFiles(fileTree)
+    .filter((node) => !tabs.value.some((tab) => tab.label === node.label))
+    .map((node) => ({ id: `file:${node.id}`, label: node.label, icon: 'file', description: '打开' }))
+  return [...opened, ...files]
+})
+
+function onQuickPick(item: { id?: string }): void {
+  const id = item.id ?? ''
+  if (id.startsWith('tab:')) {
+    activeTab.value = id.slice(4)
+    return
+  }
+  if (id.startsWith('file:')) {
+    const node = flattenFiles(fileTree).find((n) => n.id === id.slice(5))
+    if (node) onFileSelect(node)
+  }
+}
+
+function openQuickOpen(): void {
+  quickOpen.value?.open()
+}
+
+/* ---------- 全局快捷键（Ctrl+B / Ctrl+Shift+F / Ctrl+W / Ctrl+P） ---------- */
+
+function onLabKeydown(event: KeyboardEvent): void {
+  const mod = event.ctrlKey || event.metaKey
+  if (!mod) return
+  const key = event.key.toLowerCase()
+  const target = event.target as HTMLElement | null
+  const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+  if (key === 'b' && !event.shiftKey) {
+    event.preventDefault()
+    showSidebar.value = !showSidebar.value
+    return
+  }
+  if (key === 'f' && event.shiftKey) {
+    event.preventDefault()
+    sidebarView.value = 'search'
+    nextTick(() => document.querySelector<HTMLInputElement>('.re-layout-search__input input')?.focus())
+    return
+  }
+  if (key === 'w' && !event.shiftKey) {
+    event.preventDefault()
+    if (activeTab.value) closeTab(activeTab.value)
+    return
+  }
+  if (key === 'p' && !event.shiftKey && !typing) {
+    event.preventDefault()
+    openQuickOpen()
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onLabKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onLabKeydown))
+
 /* ---------- 折叠面板 ---------- */
 
 const panelCollapsed = ref(false)
@@ -907,9 +1047,18 @@ const statusTime = ref('15:19')
 const statusPicker = ref<InstanceType<typeof ReQuickPick> | null>(null)
 const statusMenuKey = ref('')
 
-/** 状态栏语言与当前页签语言同源（editorLanguage 计算），手动选语言时反向驱动页签选择才有意义，这里只读回显 */
+/** 状态栏语言与当前页签语言同源（editorLanguage 计算）；手动选语言时以其为准 */
+const LANGUAGE_LABELS: Record<string, string> = {
+  xml: 'XML',
+  markdown: 'Markdown',
+  typescript: 'TypeScript',
+  javascript: 'JavaScript',
+  json: 'JSON',
+  java: 'Java',
+}
+
 watch(editorLanguage, (lang) => {
-  statusLanguage.value = lang === 'xml' ? 'XML' : lang === 'markdown' ? 'Markdown' : 'Java'
+  statusLanguage.value = LANGUAGE_LABELS[lang] ?? 'Java'
 }, { immediate: true })
 
 const statusMenuItems = computed(() => {
@@ -966,6 +1115,7 @@ function onBranchAction(action: { id: string }): void {
     <ReLayout
       v-model="activeTab"
       v-model:panel-collapsed="panelCollapsed"
+      v-model:show-sidebar="showSidebar"
       class="rl-lab__layout"
       title="utils-support-parent-starter"
       icon="Folder"
@@ -981,7 +1131,7 @@ function onBranchAction(action: { id: string }): void {
       <template #toolbar>
         <div class="rl-lab__switcher-row">
           <span class="rl-lab__tb-slot rl-lab__tb-slot--left">
-            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" @click="showSidebar = !showSidebar" />
             <ReLayoutSwitcher
               v-model="sidebarView"
               :items="[
@@ -1076,6 +1226,7 @@ function onBranchAction(action: { id: string }): void {
           :props="{ label: 'label', children: 'children' }"
           density="compact"
           default-expand-all
+          @node-click="(node: { label?: string }) => jumpToSymbol(node?.label ?? '')"
         >
           <template #label="{ node }">
             <span class="rl-lab__row">
@@ -1095,6 +1246,7 @@ function onBranchAction(action: { id: string }): void {
       <div class="rl-lab__editors" :class="`is-split-${splitOrientation}`">
         <ReLayoutMapCode
           class="rl-lab__editor"
+          :style="splitTabId ? { flex: `0 0 ${Math.round(splitRatio * 100)}%` } : undefined"
           :lines="editorLines"
           :active-line="activeLine"
           :active-column="activeColumn"
@@ -1105,6 +1257,17 @@ function onBranchAction(action: { id: string }): void {
           @input="(next: string[]) => (editorLines = next)"
           @update:active-line="(line: number) => (activeLine = line)"
           @update:active-column="(column: number) => (activeColumn = column)"
+        />
+        <div
+          v-if="splitTabId"
+          class="rl-lab__split-resizer"
+          :class="{ 'is-dragging': splitDragging }"
+          role="separator"
+          :aria-orientation="splitOrientation === 'column' ? 'horizontal' : 'vertical'"
+          aria-label="拖动调整分屏比例（双击交换主副）"
+          title="拖动调整比例（双击交换主副）"
+          @pointerdown="onSplitPointerDown"
+          @dblclick="onSplitSwap"
         />
         <div v-if="splitTabId" class="rl-lab__split-pane">
           <div class="rl-lab__split-head">
@@ -1187,6 +1350,15 @@ function onBranchAction(action: { id: string }): void {
         </label>
       </div>
     </div>
+
+    <!-- 快速打开（Ctrl+P）：已打开页签 + 文件树里未打开的叶子 -->
+    <ReQuickPick
+      ref="quickOpen"
+      :items="quickItems"
+      :width="420"
+      placeholder="按名称打开页签或文件"
+      @select="onQuickPick"
+    />
 
     <!-- 状态栏菜单（行尾/编码/缩进/语言）：锚定打开，选中即回写 -->
     <ReQuickPick
@@ -1460,6 +1632,39 @@ function onBranchAction(action: { id: string }): void {
   min-width: 0;
   min-height: 0;
   border-left: 1px solid var(--ws-separator, var(--border-default));
+}
+
+/* 分屏分隔条：横向时是 4px 竖条，纵向时是 4px 横条；悬停/拖动显品牌色 */
+.rl-lab__split-resizer {
+  position: relative;
+  flex: none;
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+  touch-action: none;
+}
+
+.rl-lab__split-resizer::after {
+  content: "";
+  position: absolute;
+  inset: 0 1px;
+  background: transparent;
+  transition: background var(--duration-fast, 0.12s) ease;
+}
+
+.rl-lab__split-resizer:hover::after,
+.rl-lab__split-resizer.is-dragging::after {
+  background: var(--ws-accent, var(--brand-500));
+}
+
+.rl-lab__editors.is-split-column .rl-lab__split-resizer {
+  width: auto;
+  height: 4px;
+  cursor: row-resize;
+}
+
+.rl-lab__editors.is-split-column .rl-lab__split-resizer::after {
+  inset: 1px 0;
 }
 
 .rl-lab__editors.is-split-column .rl-lab__split-pane {

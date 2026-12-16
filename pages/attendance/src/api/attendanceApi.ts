@@ -46,8 +46,11 @@ export function listRules() {
 
 /** 保存打卡规则（管理员）：id 为 null 时新建 */
 export function saveRule(id: number | null, payload: AttRuleSavePayload) {
+  // 新建不能拼空 id：`PUT /attendance/rules/` 的尾斜杠在 Spring 6 已不参与匹配，
+  // 实测返回 404「资源不存在」，页面会显示保存失败。后端已同时映射 `/rules` 与 `/rules/{id}`。
+  const url = id == null ? `${B}/rules` : `${B}/rules/${id}`;
   return http()
-    .put(`${B}/rules/${id ?? ""}`)
+    .put(url)
     .data(body(payload))
     .then<ApiResult<AttRule>>((r) => r.data);
 }

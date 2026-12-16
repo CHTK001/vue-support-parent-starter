@@ -945,13 +945,29 @@ type RequiredChannelField =
   | "apiKey"
   | "privateKey"
   | "publicKey"
+  | "certPath"
   | "merchantSerialNumber";
+
+/** 各渠道必填凭据字段：与后端 MerchantChannelServiceImpl#validateRequiredConfig 同源，改一处必须同步另一处。 */
+const REQUIRED_CHANNEL_FIELDS: Record<string, RequiredChannelField[]> = {
+  WECHAT: ["appId", "merchantNo", "apiKey", "privateKey", "merchantSerialNumber"],
+  // 小程序与 H5 复用微信渠道实现，必填项一致
+  MINI_PROGRAM: ["appId", "merchantNo", "apiKey", "privateKey", "merchantSerialNumber"],
+  WECHAT_WEB: ["appId", "merchantNo", "apiKey", "privateKey", "merchantSerialNumber"],
+  ALIPAY: ["appId", "privateKey", "publicKey"],
+  ALIPAY_WEB: ["appId", "privateKey", "publicKey"],
+  EPAY: ["merchantNo", "apiKey"],
+  QQ: ["appId", "merchantNo", "apiKey"],
+  UNIONPAY: ["merchantNo", "apiKey"],
+  JDPAY: ["appId", "merchantNo", "privateKey", "publicKey", "apiKey"],
+  PAYPAL: ["appId", "apiKey"],
+  WALLET: [],
+};
 const requiredChannelFields = computed<RequiredChannelField[]>(() =>
-  channelForm.channelType === "WECHAT"
-    ? ["appId", "merchantNo", "apiKey", "privateKey", "merchantSerialNumber"]
-    : channelForm.channelType === "ALIPAY"
-      ? ["appId", "privateKey", "publicKey"]
-      : [],
+  channelForm.channelType === "WECHAT" &&
+  ["MINI_PROGRAM", "WECHAT_WEB"].includes(editingMethod.value.value)
+    ? REQUIRED_CHANNEL_FIELDS[editingMethod.value.value] ?? []
+    : REQUIRED_CHANNEL_FIELDS[channelForm.channelType] ?? [],
 );
 function isSecretConfigured(
   field: "apiKey" | "privateKey" | "publicKey",
@@ -968,11 +984,93 @@ function channelFieldRequired(field: RequiredChannelField): boolean {
     ? !isSecretConfigured(field)
     : true;
 }
-function credentialTip(field: "apiKey" | "privateKey" | "publicKey"): string {
-  if (isSecretConfigured(field))
+function credentialTip(field: RequiredChannelField): string {
+  if (field === "merchantSerialNumber") {
+    return "微信商户 API 证书序列号，可在商户平台证书管理页查看。";
+  }
+  if (field === "certPath") {
+    return "退款或回调用证书的文件路径；不需要留空。";
+  }
+  if (isSecretConfigured(field as "apiKey" | "privateKey" | "publicKey")) {
     return "已配置的凭据不会回显；留空保持原凭据不变。";
+  }
   if (channelEnabled.value) return "渠道启用时必填，请填写平台提供的凭据。";
   return "凭据不会回显；启用渠道前请填写平台提供的凭据。";
+}
+
+/** 单个渠道的凭据字段渲染规格：label/placeholder 按渠道定制，secret 走密码框，multiline 走私钥/公钥文本域。 */
+type CredentialFieldSpec = {
+  key: RequiredChannelField;
+  label: string;
+  placeholder: string;
+  multiline?: boolean;
+  secret?: boolean;
+};
+
+const CHANNEL_CREDENTIAL_SPECS: Record<string, CredentialFieldSpec[]> = {
+  WECHAT: [
+    { key: "appId", label: "应用 AppID", placeholder: "微信开放平台或公众号 AppID" },
+    { key: "merchantNo", label: "渠道商户号", placeholder: "微信支付商户号" },
+    { key: "apiKey", label: "APIv3 密钥", placeholder: "填写商户 APIv3 密钥", secret: true },
+    { key: "privateKey", label: "商户私钥", placeholder: "填写商户 API 私钥（PEM）", multiline: true },
+    { key: "certPath", label: "商户证书路径", placeholder: "可空；退款回调需要证书时填写" },
+  ],
+  ALIPAY: [
+    { key: "appId", label: "支付宝应用 ID", placeholder: "开放平台应用 APPID" },
+    { key: "privateKey", label: "应用私钥", placeholder: "填写应用私钥（PEM）", multiline: true },
+    { key: "publicKey", label: "支付宝公钥", placeholder: "填写支付宝公钥", multiline: true },
+  ],
+  EPAY: [
+    { key: "merchantNo", label: "易支付商户号", placeholder: "服务商分配的商户号" },
+    { key: "apiKey", label: "易支付 API 密钥", placeholder: "填写易支付密钥", secret: true },
+  ],
+  QQ: [
+    { key: "appId", label: "QQ 钱包 AppId", placeholder: "QQ 钱包应用 AppID" },
+    { key: "merchantNo", label: "QQ 钱包商户号", placeholder: "QQ 钱包商户号" },
+    { key: "apiKey", label: "QQ 钱包支付密钥", placeholder: "填写支付密钥", secret: true },
+    { key: "certPath", label: "退款证书路径", placeholder: "可空；退款需要证书时填写" },
+  ],
+  UNIONPAY: [
+    { key: "merchantNo", label: "银联商户号", placeholder: "银联分配的商户号" },
+    { key: "apiKey", label: "银联商户 API 密钥", placeholder: "填写签名密钥", secret: true },
+  ],
+  JDPAY: [
+    { key: "appId", label: "京东支付应用 ID", placeholder: "京东支付应用 AppID" },
+    { key: "merchantNo", label: "京东支付商户号", placeholder: "京东支付商户号" },
+    { key: "privateKey", label: "RSA 私钥", placeholder: "填写商户 RSA 私钥", multiline: true },
+    { key: "publicKey", label: "RSA 公钥", placeholder: "填写平台 RSA 公钥", multiline: true },
+    { key: "apiKey", label: "DES 密钥", placeholder: "填写报文加密 DES 密钥", secret: true },
+  ],
+  PAYPAL: [
+    { key: "appId", label: "PayPal Client ID", placeholder: "PayPal 应用 Client ID" },
+    { key: "apiKey", label: "PayPal Secret", placeholder: "PayPal 应用 Secret", secret: true },
+  ],
+};
+
+/** 当前支付方式要渲染的凭据字段（微信的三种子类型共用一套）。 */
+const credentialFieldSpecs = computed<CredentialFieldSpec[]>(() => {
+  if (channelForm.channelType === "WECHAT") {
+    return CHANNEL_CREDENTIAL_SPECS[editingMethod.value.value] ?? CHANNEL_CREDENTIAL_SPECS.WECHAT!;
+  }
+  return CHANNEL_CREDENTIAL_SPECS[channelForm.channelType] ?? [];
+});
+
+/** 提交前的必填校验：与后端 validateRequiredConfig 同源，命中即提示并中止，避免白跑一次接口。 */
+function firstMissingChannelField(): string | null {
+  for (const key of requiredChannelFields.value) {
+    if (key === "merchantSerialNumber") {
+      if (!channelForm.merchantSerialNumber.trim()) return "商户证书序列号";
+      continue;
+    }
+    if (key === "apiKey" || key === "privateKey" || key === "publicKey") {
+      if (isSecretConfigured(key)) continue;
+    }
+    if (key === "certPath") continue;
+    if (!channelForm[key].trim()) {
+      return credentialFieldSpecs.value.find((spec) => spec.key === key)?.label ?? key;
+    }
+  }
+  return null;
 }
 const expandedFieldBaseline = ref<Record<string, string>>({});
 function rememberExpandedFields(): void {
@@ -1256,6 +1354,11 @@ async function submitChannel(): Promise<void> {
     ext = parsed as Record<string, unknown>;
   } catch {
     ElMessage.warning("扩展配置须为 JSON 对象");
+    return;
+  }
+  const missingChannelField = firstMissingChannelField();
+  if (missingChannelField) {
+    ElMessage.warning(`请填写${missingChannelField}`);
     return;
   }
   if (
@@ -2174,93 +2277,40 @@ onMounted(() => {
           </el-input>
         </ReFormItem>
         <ReFormItem
-          v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)"
-          :label="
-            channelForm.channelType === 'ALIPAY'
-              ? '支付宝应用 ID'
-              : '应用 AppID'
-          "
-          :required="channelFieldRequired('appId')"
+          v-for="spec in credentialFieldSpecs"
+          :key="spec.key"
+          :label="spec.label"
+          :required="channelFieldRequired(spec.key)"
         >
-          <el-input
-            v-model="channelForm.appId"
-            placeholder="支付平台分配的应用 ID"
-          />
-        </ReFormItem>
-        <ReFormItem
-          v-if="channelForm.channelType === 'WECHAT'"
-          label="渠道商户号"
-          :required="channelFieldRequired('merchantNo')"
-        >
-          <el-input
-            v-model="channelForm.merchantNo"
-            placeholder="支付平台分配的商户号"
-          />
-        </ReFormItem>
-        <ReFormItem
-          v-if="channelForm.channelType === 'WECHAT'"
-          label="APIv3 密钥"
-          :required="channelFieldRequired('apiKey')"
-        >
-          <el-input
-            v-model="channelForm.apiKey"
-            placeholder="填写支付平台密钥"
-            show-password
-            autocomplete="new-password"
-          >
-            <template #suffix
-              ><el-tooltip
-                :content="credentialTip('apiKey')"
-                :trigger="['hover', 'focus', 'click']"
-                ><el-icon
-                  class="pay-input-tip"
-                  tabindex="0"
-                  aria-label="APIv3密钥说明"
-                  ><InfoFilled /></el-icon></el-tooltip
-            ></template>
-          </el-input>
-        </ReFormItem>
-        <ReFormItem
-          v-if="['WECHAT', 'ALIPAY'].includes(channelForm.channelType)"
-          :label="
-            channelForm.channelType === 'WECHAT' ? '商户私钥' : '应用私钥'
-          "
-          :required="channelFieldRequired('privateKey')"
-        >
-          <div class="pay-textarea-tip">
+          <div :class="spec.multiline ? 'pay-textarea-tip' : undefined">
             <el-input
-              v-model="channelForm.privateKey"
-              type="textarea"
-              :rows="3"
-              placeholder="填写应用或商户私钥"
-            />
+              v-model="channelForm[spec.key]"
+              :type="spec.multiline ? 'textarea' : 'text'"
+              :rows="spec.multiline ? 3 : undefined"
+              :placeholder="spec.placeholder"
+              :show-password="spec.secret && !spec.multiline"
+              autocomplete="new-password"
+            >
+              <template v-if="!spec.multiline" #suffix>
+                <el-tooltip
+                  :content="credentialTip(spec.key)"
+                  :trigger="['hover', 'focus', 'click']"
+                  ><el-icon
+                    class="pay-input-tip"
+                    tabindex="0"
+                    :aria-label="`${spec.label}说明`"
+                    ><InfoFilled /></el-icon
+                ></el-tooltip>
+              </template>
+            </el-input>
             <el-tooltip
-              :content="credentialTip('privateKey')"
-              :trigger="['hover', 'focus', 'click']"
-              ><el-icon class="pay-input-tip" tabindex="0" aria-label="私钥说明"
-                ><InfoFilled /></el-icon
-            ></el-tooltip>
-          </div>
-        </ReFormItem>
-        <ReFormItem
-          v-if="channelForm.channelType === 'ALIPAY'"
-          label="支付宝公钥"
-          :required="channelFieldRequired('publicKey')"
-        >
-          <div class="pay-textarea-tip">
-            <el-input
-              v-model="channelForm.publicKey"
-              type="textarea"
-              :rows="3"
-              placeholder="填写支付宝公钥"
-            />
-            <el-tooltip
-              :content="credentialTip('publicKey')"
+              v-if="spec.multiline"
+              :content="credentialTip(spec.key)"
               :trigger="['hover', 'focus', 'click']"
               ><el-icon
                 class="pay-input-tip"
                 tabindex="0"
-                aria-label="支付宝公钥说明"
+                :aria-label="`${spec.label}说明`"
                 ><InfoFilled /></el-icon
             ></el-tooltip>
           </div>

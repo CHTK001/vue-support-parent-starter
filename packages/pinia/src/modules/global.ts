@@ -61,8 +61,8 @@ const globalStore = defineStore("global", {
        * spring-festival=春节皮肤。皮肤只叠装饰与强调色，不改变 light/dark/auto 解析结果。
        */
       themeSkin: "default" as "default" | "spring-festival",
-      /** 装饰密度（仅季节皮肤生效）：full=全量装饰 / minimal=仅剪纸条+角标（窄屏自动降级同 minimal），默认 full */
-      seasonDecoDensity: "full" as "full" | "minimal",
+      /** 装饰密度（仅季节皮肤生效）：full=全量 / standard=标准（收飘雪） / minimal=仅剪纸条+角标 */
+      seasonDecoDensity: "full" as "full" | "standard" | "minimal",
       dimension: "default",
       maximize: false,
       language: "zh",

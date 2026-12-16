@@ -21,6 +21,9 @@
       <ReButton size="small" type="danger" plain :loading="disconnecting" :disabled="disconnecting || (!controls.connected && !controls.connecting)" @click="onDisconnect">
         断开
       </ReButton>
+      <ReButton size="small" type="danger" :loading="endingSession" :disabled="endingSession || !form.sessionId" @click="onEndSession">
+        结束会话
+      </ReButton>
     </div>
 
     <!-- 后端不可用时的可读提示（代替一片黑） -->
@@ -125,6 +128,7 @@
               <span class="session-id mono">{{ s.sessionId }}</span>
               <span class="session-meta">{{ s.peerCount }} 端</span>
               <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`接入会话 ${s.sessionId}`" :aria-label="`接入会话 ${s.sessionId}`" :disabled="controls.connected || controls.connecting" @click.stop="onPickSession(s.sessionId)" />
+              <ReButton layout="square" size="small" type="danger" icon="Delete" :tip="`结束会话 ${s.sessionId}`" :aria-label="`结束会话 ${s.sessionId}`" :loading="endingSessionId === s.sessionId" :disabled="!!endingSessionId" @click.stop="onDestroySession(s.sessionId)" />
             </div>
             <div v-if="!sessions.length && sessionLoading" class="empty-mini">加载中…</div>
             <div v-else-if="!sessions.length && sessionLoadError" class="empty-mini">会话列表加载失败，点「刷新」重试</div>
@@ -202,6 +206,8 @@
 
         <div v-show="activeTab === 'video'" id="ctrl-panel-video" role="tabpanel" aria-labelledby="ctrl-tab-video" class="stage"
              :class="{ 'stage-connecting': controls.connecting }"
+             @pointerenter="stageActive = true"
+             @pointerleave="stageActive = false"
              @pointerdown="onPointerDown"
              @pointermove="onPointerMove"
              @pointerup="onPointerUp"
@@ -249,7 +255,11 @@
             <span v-if="selectedScreenId === s.id" class="screen-current">当前</span>
             <ReButton layout="square" size="small" type="primary" icon="Switch" :tip="`切换到屏幕 ${s.id}`" :aria-label="`切换到屏幕 ${s.id}`" :loading="selectingScreenId === s.id" :disabled="selectedScreenId === s.id" @click="onSelectScreen(s.id)" />
           </div>
-          <div v-if="!screens.length" class="empty-mini">
+          <div v-if="screenLoadError" class="screen-error" role="alert">
+            <span>桌面采集源枚举失败：{{ screenLoadError }}</span>
+            <ReButton size="small" plain :loading="screenLoading" @click="loadScreens">重试</ReButton>
+          </div>
+          <div v-else-if="!screens.length" class="empty-mini">
             {{ screenLoading ? '枚举中…' : '没有可用的桌面源（后端未提供采集实现时恒为空）' }}
           </div>
         </div>
@@ -341,6 +351,10 @@ import ReButton from '@repo/ui/re-button'
   })
   /** DataChannel 是否真正 open：画面连通不等于控制可用，键鼠只认此位 */
   const channelReady = ref(false)
+  /** 是否真的收到视频帧（videoWidth/Height 非 0 且 FPS 在计），LIVE 徽标只认它 */
+  const mediaReady = ref(false)
+  /** 指针是否在画面区内：键盘捕获只在画面区激活时生效，避免吞掉宿主页面快捷键 */
+  const stageActive = ref(false)
   type ConnectionStage = 'idle' | 'session' | 'signaling' | 'sdp' | 'ice' | 'media' | 'control'
   const connectionStage = ref<ConnectionStage>('idle')
   const connectionSteps: { key: ConnectionStage; label: string; state: string }[] = [
@@ -375,15 +389,16 @@ import ReButton from '@repo/ui/re-button'
     }
   })
   const stageBadgeText = computed(() => {
-    if (controls.connected && channelReady.value) return 'LIVE'
+    if (controls.connected && channelReady.value && mediaReady.value) return 'LIVE'
+    if (controls.connected && channelReady.value) return '控制已通 · 无画面'
     if (controls.connected) return '画面已通'
     return controls.connecting ? 'CONNECTING' : 'OFFLINE'
   })
   const reconnectLabel = computed(() => {
-    if (reconnectTimer) return `将在 ${Math.round(reconnectDelayMs / 1000)} 秒后重连（${reconnectAttempts}/${MAX_RECONNECT}）`
-    return ''
+    if (!reconnectScheduled.value) return ''
+    return `第 ${reconnectAttempts.value}/${MAX_RECONNECT} 次重连已排程（${Math.round(reconnectDelayMs.value / 1000)} 秒内）`
   })
-  let reconnectDelayMs = 0
+  const reconnectDelayMs = ref(0)
   const qualityOpen = ref(false)
 
   const status = reactive<{ type: 'info' | 'success' | 'warning' | 'error'; text: string }>({

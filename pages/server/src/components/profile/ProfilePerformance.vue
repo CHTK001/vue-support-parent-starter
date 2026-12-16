@@ -1,11 +1,18 @@
 <script setup lang="ts">
 /**
- * 主机性能总览（Argus `performance.rs` 直译）。
+ * 主机性能页 —— 按 Argus `performance.rs` 像素级复刻。
  *
- * <p>结构按源码：`perf_head`（26px 标题 + 右侧型号基线）→ 图表（MAIN_MIN=120）
- * → `perf_stats`（live figures 网格 + specs 双栏，gap 28/堆叠 20）。
- * 卡面用 `card_frame`（pt14/px16/pb16、圆角 8、1px stroke）。
- * 数据只消费宿主传入的 `PerfModel` 同源字段，不发请求；通道缺失写「通道未提供」。</p>
+ * <p>结构（与源码一一对应）：</p>
+ * <ul>
+ *   <li>vitals 带：`vitalsHeight=128`，五个读数并排（label 12 / value 20 / note 12）；</li>
+ *   <li>`perf_head`：`pageTitleSize=26` 标题 + 右侧 15px 型号（`mb 14`）；</li>
+ *   <li>`card_frame`：`pt14 / px16 / pb16`、1px `stroke`、圆角 8、底色 `layer`；</li>
+ *   <li>`perf_stats`：figures 网格（`STAT_MIN=120`，gap 20×14）与 specs 并排（`STATS_GAP=28`），
+ *       窄宽度堆叠（`STACK_GAP=20`）；读数 `metricSize=20` + 单位 13 + 备注 12。</li>
+ * </ul>
+ *
+ * <p>颜色全部取 `--argus-*` 令牌（tokens.css 自 Argus `theme.json` 下沉），页面不自造色值。
+ * 数据只消费宿主传入的 `PerfModel`；通道缺失写「通道未提供」，不伪造。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import ReChart from "@repo/ui/re-chart";
@@ -46,7 +53,7 @@ const cpuStats = computed<Stat[]>(() => [{
 const memStats = computed<Stat[]>(() => [{
   title: "内存",
   value: m.value.memUsedMb != null ? fmtMb(m.value.memUsedMb) : (m.value.memPercent == null ? "—" : fmt1(clampPct(m.value.memPercent))),
-  unit: m.value.memTotalMb ? ` / ${fmtMb(m.value.memTotalMb)}` : undefined,
+  unit: m.value.memTotalMb ? `/ ${fmtMb(m.value.memTotalMb)}` : undefined,
   note: m.value.memPercent == null ? "使用率未采集" : `使用率 ${fmt1(clampPct(m.value.memPercent))}%`,
 }]);
 const diskStats = computed<Stat[]>(() => [{
@@ -57,13 +64,13 @@ const diskStats = computed<Stat[]>(() => [{
 const netStats = computed<Stat[]>(() => [{
   title: "网络",
   value: fmtRate(m.value.netRxKb),
-  note: `接收 ${fmtRate(m.value.netRxKb)} · 发送 ${fmtRate(m.value.netTxKb)}`,
+  note: `发送 ${fmtRate(m.value.netTxKb)}`,
 }]);
 const gpuStats = computed<Stat[]>(() => [{
   title: "GPU",
   value: m.value.gpuPercent == null ? "—" : fmt1(clampPct(m.value.gpuPercent)),
   unit: m.value.gpuPercent == null ? undefined : "%",
-  note: m.value.gpuText?.trim() ? `型号 ${m.value.gpuText}` : "型号未采集",
+  note: m.value.gpuText?.trim() ? m.value.gpuText : "型号未采集",
 }]);
 
 const cpuSpecs = computed<Spec[]>(() => [
@@ -103,16 +110,28 @@ const cpuChartable = computed(() => m.value.cpuHist.length >= 2);
 const memChartable = computed(() => m.value.memHist.length >= 2);
 const diskChartable = computed(() => m.value.diskReadHist.length >= 2 || m.value.diskWriteHist.length >= 2);
 const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.netTxHist.length >= 2);
+
+/** vitals 带：与 Argus vitals.rs 同序（CPU / 内存 / 磁盘 / 网络 / GPU） */
+const vitals = computed(() => [cpuStats.value[0], memStats.value[0], diskStats.value[0], netStats.value[0], gpuStats.value[0]]);
 </script>
 
 <template>
-  <div class="perf">
-    <!-- CPU：perf_head + 图表 + perf_stats 双栏（figures 左 / specs 右） -->
-    <section class="perf-card">
-      <div class="perf-head">
-        <span class="perf-head__title">CPU</span>
-        <span class="perf-head__model">{{ cpuName?.trim() || "处理器型号未采集" }}</span>
+  <div class="perf-page">
+    <!-- vitals 带（Argus vitalsHeight=128，五个读数并排） -->
+    <section class="vitals" role="group" aria-label="实时读数">
+      <div v-for="(v, i) in vitals" :key="v.title" class="vital" :class="`vital--${['cpu','mem','io','net','gpu'][i]}`">
+        <span class="vital__label">{{ v.title }}</span>
+        <b class="vital__value">{{ v.value }}<small v-if="v.unit">{{ v.unit }}</small></b>
+        <span v-if="v.note" class="vital__note">{{ v.note }}</span>
       </div>
+    </section>
+
+    <!-- CPU -->
+    <section class="perf-card">
+      <header class="perf-head">
+        <h2 class="perf-head__title">CPU</h2>
+        <span v-if="cpuName?.trim()" class="perf-head__model">{{ cpuName }}</span>
+      </header>
       <div class="perf-chart">
         <ReChart v-if="cpuChartable" type="area" :categories="catsOf(model.cpuHist.length)" :series="[{ name: 'CPU', data: model.cpuHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
@@ -121,10 +140,10 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
         <div class="perf-figures">
           <div v-for="s in cpuStats" :key="s.title" class="perf-stat">
             <span class="perf-stat__title">{{ s.title }}</span>
-            <b class="perf-stat__value pf-mono">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
+            <b class="perf-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
             <span v-if="s.note" class="perf-stat__note">{{ s.note }}</span>
           </div>
-          <div v-if="cores.length" class="perf-cores" role="img" :aria-label="`每核 CPU 占用：共 ${cores.length} 核，最高 ${fmt1(Math.max(...cores.map(c => c.pct)))}%`">
+          <div v-if="cores.length" class="perf-cores" role="img" :aria-label="`每核 CPU 占用：共 ${cores.length} 核`">
             <div v-for="c in cores" :key="c.idx" class="perf-core" :title="`核 ${c.idx}：${fmt1(c.pct)}%`">
               <i :style="{ height: Math.max(3, c.pct) + '%' }" />
             </div>
@@ -136,11 +155,12 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
     </section>
 
+    <!-- 内存 -->
     <section class="perf-card">
-      <div class="perf-head">
-        <span class="perf-head__title">内存</span>
+      <header class="perf-head">
+        <h2 class="perf-head__title">内存</h2>
         <span class="perf-head__model">物理内存</span>
-      </div>
+      </header>
       <div class="perf-chart">
         <ReChart v-if="memChartable" type="area" :categories="catsOf(model.memHist.length)" :series="[{ name: '使用率', data: model.memHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
@@ -149,7 +169,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
         <div class="perf-figures">
           <div v-for="s in memStats" :key="s.title" class="perf-stat">
             <span class="perf-stat__title">{{ s.title }}</span>
-            <b class="perf-stat__value pf-mono">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
+            <b class="perf-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
             <span v-if="s.note" class="perf-stat__note">{{ s.note }}</span>
           </div>
         </div>
@@ -159,11 +179,12 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
     </section>
 
+    <!-- 磁盘 -->
     <section class="perf-card">
-      <div class="perf-head">
-        <span class="perf-head__title">磁盘</span>
+      <header class="perf-head">
+        <h2 class="perf-head__title">磁盘</h2>
         <span class="perf-head__model">全机合计 IO</span>
-      </div>
+      </header>
       <div class="perf-chart">
         <ReChart v-if="diskChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
@@ -172,7 +193,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
         <div class="perf-figures">
           <div v-for="s in diskStats" :key="s.title" class="perf-stat">
             <span class="perf-stat__title">{{ s.title }}</span>
-            <b class="perf-stat__value pf-mono">{{ s.value }}</b>
+            <b class="perf-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
             <span v-if="s.note" class="perf-stat__note">{{ s.note }}</span>
           </div>
         </div>
@@ -182,11 +203,12 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
     </section>
 
+    <!-- 网络 -->
     <section class="perf-card">
-      <div class="perf-head">
-        <span class="perf-head__title">网络</span>
+      <header class="perf-head">
+        <h2 class="perf-head__title">网络</h2>
         <span class="perf-head__model">全机合计</span>
-      </div>
+      </header>
       <div class="perf-chart">
         <ReChart v-if="netChartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
@@ -195,7 +217,7 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
         <div class="perf-figures">
           <div v-for="s in netStats" :key="s.title" class="perf-stat">
             <span class="perf-stat__title">{{ s.title }}</span>
-            <b class="perf-stat__value pf-mono">{{ s.value }}</b>
+            <b class="perf-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
             <span v-if="s.note" class="perf-stat__note">{{ s.note }}</span>
           </div>
         </div>
@@ -205,19 +227,20 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
       </div>
     </section>
 
+    <!-- GPU -->
     <section class="perf-card">
-      <div class="perf-head">
-        <span class="perf-head__title">GPU</span>
+      <header class="perf-head">
+        <h2 class="perf-head__title">GPU</h2>
         <span class="perf-head__model">GPU 占用</span>
-      </div>
-      <div class="perf-chart perf-chart--empty">
+      </header>
+      <div class="perf-chart">
         <p class="perf-empty">占用曲线：通道未提供</p>
       </div>
       <div class="perf-stats">
         <div class="perf-figures">
           <div v-for="s in gpuStats" :key="s.title" class="perf-stat">
             <span class="perf-stat__title">{{ s.title }}</span>
-            <b class="perf-stat__value pf-mono">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
+            <b class="perf-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small></b>
             <span v-if="s.note" class="perf-stat__note">{{ s.note }}</span>
           </div>
         </div>
@@ -230,51 +253,90 @@ const netChartable = computed(() => m.value.netRxHist.length >= 2 || m.value.net
 </template>
 
 <style scoped lang="scss">
-@use "./_profile-kit.scss";
-/* Argus performance.rs：卡面 pt14/px16/pb16 + 8px，gap 20×14。
-   auto-fit + 220px 最小轨：宽屏一张一行放 4 张（第五张换行），工作台窄面板 2 张一行。
-   不用 auto-fill：它会按最小轨宽算出多余空轨，把五卡压到 124px 且右侧留白。 */
-.perf {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
-  gap: 14px 20px;
-  min-height: 0;
+/* 全部尺寸/颜色来自 Argus theme.json 与 performance.rs：
+   unit 16 / vitalsHeight 128 / pageTitleSize 26 / metricSize 20 / chartMinHeight 168 /
+   STAT_MIN 120 / STAT_TIGHT 112 / SPECS 140 / gap 20×14 / STATS_GAP 28 / STACK_GAP 20 /
+   card_frame pt14 px16 pb16 + 1px stroke + radius 8 + layer 底色。 */
+.perf-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--argus-window-bg);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--argus-ink);
 }
+
+/* ---- vitals 带：高 128，五项并排，CPU 略宽（Argus cpu 1.3 份） ---- */
+.vitals {
+  display: flex;
+  gap: 20px;
+  min-height: 128px;
+  padding: 16px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 8px;
+  background: var(--argus-layer);
+}
+.vital { display: flex; flex-direction: column; gap: 2px; flex: 1 1 0; min-width: 0; }
+.vital--cpu { flex-grow: 1.3; }
+.vital__label { font-size: 12px; color: var(--argus-ink-2); }
+.vital__value { font-size: 20px; font-weight: 600; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vital__value small { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--argus-ink-2); }
+.vital__note { font-size: 12px; color: var(--argus-ink-3); }
+
+/* ---- card_frame ---- */
 .perf-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 0;
   padding: 14px 16px 16px;
-  border: 1px solid var(--border-default);
+  border: 1px solid var(--argus-stroke);
   border-radius: 8px;
-  background: var(--bg-elevated);
+  background: var(--argus-layer);
+  min-width: 0;
 }
-.perf-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-4); flex-shrink: 0; }
-.perf-head__title { font-size: 26px; font-weight: 650; line-height: 1.15; color: var(--text-primary); white-space: nowrap; }
-.perf-head__model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--text-tertiary); text-align: right; }
+
+/* ---- perf_head：标题基线与型号同行，mb 14 ---- */
+.perf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.perf-head__title { margin: 0; font-size: 26px; font-weight: 600; line-height: 1.1; white-space: nowrap; color: var(--argus-ink); }
+.perf-head__model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--argus-ink-2); text-align: right; }
+
+/* ---- 图表区：MAIN_MIN=120 ---- */
 .perf-chart { min-height: 120px; }
-.perf-chart--empty { display: grid; place-items: center; }
-.perf-empty { margin: 0; display: grid; place-items: center; min-height: 120px; color: var(--text-tertiary); font-size: var(--font-size-caption); border: 1px dashed var(--border-default); border-radius: 8px; padding: 0 var(--space-2); text-align: center; }
-/* Argus perf_stats：宽卡 figures 与 specs 并排（STATS_GAP=28），窄卡 specs 移到下方（STACK_GAP=20）。
-   用 flex-wrap + 最小基宽实现两档，避免五卡并排时规格格被压成竖排单字。 */
-.perf-stats { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; margin-top: 20px; }
-.perf-figures { flex: 1 1 132px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
-.perf-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.perf-stat__title { font-size: 12px; color: var(--text-tertiary); line-height: 1.4; }
-.perf-stat__value { font-size: 20px; font-weight: 600; line-height: 1.2; color: var(--text-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.perf-stat__value small { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--text-tertiary); }
-.perf-stat__note { margin-top: 1px; font-size: 12px; color: var(--text-tertiary); line-height: 1.4; }
-.perf-cores { display: flex; align-items: flex-end; gap: 2px; height: 28px; min-width: 0; }
-.perf-core { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; background: var(--bg-fill); border-radius: 2px; }
-.perf-core i { display: block; width: 100%; background: var(--metric-cpu); border-radius: 2px; }
-.perf-specs { flex: 1 1 168px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr)); gap: 6px; margin: 0; }
-.perf-specs > div { display: flex; flex-direction: column; gap: 1px; padding: var(--space-1) var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-container); min-width: 0; overflow: hidden; }
-.perf-specs dt { font-size: 10.5px; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.perf-specs dd { margin: 0; font-size: var(--font-size-small); color: var(--text-primary); overflow-wrap: anywhere; line-height: 1.4; }
-.perf-specs dd.is-dim { color: var(--text-tertiary); }
-@media (max-width: 900px) {
-  .perf-stats { flex-direction: column; gap: 20px; }
-  .perf-figures, .perf-specs { width: 100%; }
+.perf-empty {
+  margin: 0; min-height: 120px; display: grid; place-items: center;
+  border: 1px dashed var(--argus-stroke-strong); border-radius: 8px;
+  color: var(--argus-ink-3); font-size: 12px; text-align: center; padding: 0 8px;
 }
+
+/* ---- perf_stats：figures 网格（STAT_MIN 120 / gap 20×14）+ specs（STATS_GAP 28），窄则堆叠（20） ---- */
+.perf-stats { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; margin-top: 20px; }
+.perf-figures {
+  flex: 1 1 132px; min-width: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 14px 20px;
+}
+.perf-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.perf-stat__title { font-size: 12px; color: var(--argus-ink-2); }
+.perf-stat__value { font-size: 20px; font-weight: 600; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.perf-stat__value small { margin-left: 2px; font-size: 13px; font-weight: 400; color: var(--argus-ink-2); }
+.perf-stat__note { margin-top: 1px; font-size: 12px; color: var(--argus-ink-3); }
+
+/* 每核占用：Argus coreMinHeight 80 内的细条 */
+.perf-cores { display: flex; align-items: flex-end; gap: 2px; height: 28px; min-width: 0; }
+.perf-core { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; background: var(--argus-hover); border-radius: 1px; }
+.perf-core i { display: block; width: 100%; background: var(--argus-cpu); border-radius: 1px; }
+
+/* specs：标签/数值两列小格（Argus specs grid） */
+.perf-specs {
+  flex: 1 1 168px; min-width: 0; margin: 0;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px;
+}
+.perf-specs > div {
+  display: flex; flex-direction: column; gap: 1px; min-width: 0;
+  padding: 4px 8px; border: 1px solid var(--argus-stroke); border-radius: 6px; background: var(--argus-layer-strong);
+}
+.perf-specs dt { font-size: 11px; color: var(--argus-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.perf-specs dd { margin: 0; font-size: 13px; color: var(--argus-ink); overflow-wrap: anywhere; }
+.perf-specs dd.is-dim { color: var(--argus-ink-3); }
 </style>

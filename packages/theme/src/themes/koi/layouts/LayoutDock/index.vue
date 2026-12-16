@@ -74,7 +74,7 @@
                 @mouseenter="handleTileHover(item)"
               >
                 <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
-                <span v-if="dockMode === 'minimal' || isIsland" class="dock-tile-label">{{ titleOf(item) }}</span>
+                <span v-if="dockMode === 'minimal' || isIsland || isMacos" class="dock-tile-label">{{ titleOf(item) }}</span>
               </button>
             </el-tooltip>
           </div>
@@ -139,7 +139,14 @@
           </el-popover>
 
           <!-- 折叠按钮：点击收起 Dock（缩为边缘角落把手，悬停显出、点把手恢复） -->
-          <button v-if="!globalStore.dockCollapsed" type="button" class="dock-fold" aria-label="collapse dock" @click="collapseDock">
+          <button
+            v-if="!globalStore.dockCollapsed"
+            type="button"
+            class="dock-fold"
+            :aria-label="t('themeConfig.interface.dockCollapse')"
+            :title="t('themeConfig.interface.dockCollapse')"
+            @click="collapseDock"
+          >
             <el-icon :size="16"><Fold /></el-icon>
           </button>
         </div>
@@ -148,7 +155,17 @@
       <!-- 折叠把手：Dock 折叠时缩至所在边缘角落。常驻不随 peek 卸载——
            若 mouseenter 即卸载，点击会落在空处，「点击恢复」永远点不中（实测缺陷） -->
       <transition name="dock-handle">
-        <button v-if="globalStore.dockCollapsed" type="button" class="dock-handle" :class="`is-${globalStore.dockPosition}`" @click="restoreDock" @mouseenter="enterDock">
+        <button
+          v-if="globalStore.dockCollapsed"
+          type="button"
+          class="dock-handle"
+          :class="`is-${globalStore.dockPosition}`"
+          :aria-label="t('themeConfig.interface.dockRestore')"
+          :title="t('themeConfig.interface.dockRestore')"
+          :aria-expanded="false"
+          @click="restoreDock"
+          @mouseenter="enterDock"
+        >
           <el-icon :size="18"><Menu /></el-icon>
         </button>
       </transition>
@@ -364,6 +381,14 @@ const applyMagnify = () => {
     if (center == null) return;
     const distance = Math.abs((vertical ? pointer.y : pointer.x) - center);
     const falloff = Math.max(0, 1 - distance / MACOS_RANGE);
+    // 命中半径外不再写样式：20+ 磁贴时逐帧给全部元素写自定义属性会白白触发样式重算
+    if (falloff <= 0) {
+      if (el.style.getPropertyValue("--dock-mag")) {
+        el.style.removeProperty("--dock-mag");
+        el.style.removeProperty("--dock-lift");
+      }
+      return;
+    }
     const scale = 1 + MACOS_AMPLITUDE * falloff * falloff;
     // 以磁贴靠近坞中心的一侧为基准放大：底坞向上长、顶坞向下长
     const lift = (scale - 1) * 30;
@@ -393,6 +418,12 @@ const resetMagnify = (): void => {
     el.style.removeProperty("--dock-lift");
   });
 };
+
+/** 形态/坞位切换后清理放大残留：hover 中切走时 --dock-mag 会留在磁贴上，
+ *  再切回放大形态会先以旧倍率闪一帧。 */
+watch(dockMode, () => {
+  resetMagnify();
+});
 
 /** 弹层相对居中位的偏移：底/顶坞走横向（left），左右坞走纵向（top） */const popupShift = ref(0);
 const popupShiftStyle = computed(() =>
@@ -835,8 +866,20 @@ onBeforeUnmount(() => {
   pointer-events: auto;
 }
 
+/* 磁贴区：可横向滚动。
+   一级菜单多时（实测 21 项 → 条宽 1054px）坞条会超出视口、两端磁贴不可达，
+   因此磁贴区必须成为独立滚动容器，条本身上限留出两侧安全边。 */
 .dock-items {
-  display: contents;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* 磁贴条：底部居中玻璃胶囊 */
@@ -844,6 +887,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 6px;
+  max-width: calc(100vw - 32px);
   height: 54px;
   padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--el-border-color) 55%, transparent);
@@ -877,6 +921,15 @@ onBeforeUnmount(() => {
     border-radius: 4px;
     background: var(--el-border-color);
   }
+}
+
+/* 左右位置：磁贴区转竖排（超出一屏时纵向滚动，不撑破胶囊） */
+.is-left .dock-items,
+.is-right .dock-items {
+  flex-direction: column;
+  gap: 6px;
+  overflow-x: visible;
+  overflow-y: auto;
 }
 
 /* 左右位置：磁贴悬停/激活位移改为横向 */
@@ -946,6 +999,11 @@ onBeforeUnmount(() => {
     border-color: transparent;
     box-shadow: none;
   }
+}
+
+.dock-bar.is-scatter .dock-items {
+  gap: 10px;
+  overflow: visible;
 }
 
 .dock-bar.is-scatter .dock-tile {
@@ -1686,14 +1744,19 @@ onBeforeUnmount(() => {
     align-items: flex-end;
   }
 
+  /* 磁贴区必须是滚动容器（一级菜单可能 20+ 项），而滚动容器会裁掉竖向溢出；
+     放大时图标要长到条外，因此把滚动盒向上扩展 26px（padding-top + 负 margin 抵消），
+     让抬升与放大的部分落在 padding 区里可见，同时保留横向滚动。 */
   .dock-bar.is-macos .dock-items {
     display: flex;
     align-items: flex-end;
     gap: 4px;
     min-width: 0;
+    max-width: 100%;
+    padding-top: 26px;
+    margin-top: -26px;
     overflow-x: auto;
-    overflow-y: visible;
-    padding-top: 16px;
+    overflow-y: hidden;
     scrollbar-width: none;
 
     &::-webkit-scrollbar {
@@ -1758,6 +1821,55 @@ onBeforeUnmount(() => {
     transition: filter 0.18s ease;
   }
 
+  /* 名称：macos 只在激活项显示（与 island 同口径），避免图标墙无字可读；
+     用条内绝对定位，不参与放大的 transform，位置始终压在图标下方 */
+  .dock-bar.is-macos .dock-tile-label {
+    position: absolute;
+    right: 0;
+    bottom: -2px;
+    left: 0;
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 12px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateY(4px);
+    pointer-events: none;
+    transition: opacity 0.24s ease, transform 0.4s var(--ease-spring);
+  }
+
+  .dock-bar.is-macos .dock-tile.is-active .dock-tile-label {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* 顶部坞：名称落在图标上方 */
+  .dock-root.is-top .dock-bar.is-macos {
+    align-items: flex-start;
+  }
+
+  .dock-root.is-top .dock-bar.is-macos .dock-items {
+    align-items: flex-start;
+    padding-top: 0;
+    padding-bottom: 26px;
+    margin-top: 0;
+    margin-bottom: -26px;
+  }
+
+  .dock-root.is-top .dock-bar.is-macos .dock-tile-label {
+    top: -2px;
+    bottom: auto;
+    transform: translateY(-4px);
+  }
+
+  .dock-root.is-top .dock-bar.is-macos .dock-tile.is-active .dock-tile-label {
+    transform: none;
+  }
+
   .dock-bar.is-macos .dock-tile.is-active > .re-icon {
     filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--brand-500) 45%, transparent));
   }
@@ -1777,11 +1889,6 @@ onBeforeUnmount(() => {
   }
 
   /* 顶部坞整体镜像：放大基准与指示点都翻到上沿 */
-  .dock-root.is-top .dock-bar.is-macos .dock-items {
-    padding-top: 0;
-    padding-bottom: 16px;
-  }
-
   .dock-root.is-top .dock-bar.is-macos .dock-tile {
     margin-top: 8px;
     margin-bottom: 0;
@@ -1799,7 +1906,8 @@ onBeforeUnmount(() => {
     &.is-active::after {
       top: -6px !important;
       bottom: auto !important;
-    }  }
+    }
+  }
 
   /* 左右坞：竖排，放大基准改为靠坞中心一侧，位移沿横向 */
   .dock-root.is-left .dock-bar.is-macos,
@@ -1818,8 +1926,30 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: center;
     gap: 4px;
-    padding: 0 16px;
-    overflow: visible;
+    /* 竖向坞的放大沿横向溢出：给滚动盒左右留出抬升区，避免被滚动裁剪 */
+    padding: 0 18px;
+    margin: 0 -18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  /* 竖向坞名称放在图标右侧，不参与放大 transform */
+  .dock-root.is-left .dock-bar.is-macos .dock-tile-label,
+  .dock-root.is-right .dock-bar.is-macos .dock-tile-label {
+    right: auto;
+    bottom: auto;
+    left: 100%;
+    top: 50%;
+    width: max-content;
+    max-width: 96px;
+    padding-left: 6px;
+    text-align: left;
+    transform: translateY(-50%);
+  }
+
+  .dock-root.is-left .dock-bar.is-macos .dock-tile.is-active .dock-tile-label,
+  .dock-root.is-right .dock-bar.is-macos .dock-tile.is-active .dock-tile-label {
+    transform: translateY(-50%);
   }
 
   .dock-root.is-left .dock-bar.is-macos .dock-tile,

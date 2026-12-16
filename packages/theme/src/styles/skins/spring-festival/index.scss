@@ -60,72 +60,8 @@ html.skin-spring-festival .re-tags-stack__item {
 }
 
 /* ---------- 顶部 Header 切换（变量层，7 个布局共用） ----------
-   只偏移 header 语义变量：底色暖纸、文字深墨、图标 hover 暖纸、折叠钮暖金、optimum 同步。
-   暗色下底色走暖深、文字走暖白，不照搬亮色暖纸。 */
-html.skin-spring-festival {
-  --el-header-bg-color: var(--season-paper);
-  --el-header-text-color: #3a2418;
-  --el-header-text-regular-color: #6b4a35;
-  --el-header-logo-text-color: #3a2418;
-  --el-header-toolbar-border-color: var(--season-tile-edge);
-  --el-header-icon-hover-bg-color: var(--season-accent-soft);
-  --el-header-toolbar-collapse-bg-color: var(--season-accent-soft);
-  --el-header-toolbar-collapse-hover-bg-color: color-mix(in srgb, var(--season-accent-soft) 72%, var(--season-gold));
-  --koi-surface-header: var(--season-paper);
-  --el-header-optimum-color: var(--el-header-text-color);
-  --el-header-optimum-hover-color: var(--season-accent-strong);
-  --el-header-optimum-active-color: var(--season-accent-strong);
-  --el-header-optimum-hover-bg-color: var(--season-accent-soft);
-  --el-header-optimum-active-bg-color: var(--season-accent-soft);
-  --el-header-optimum-nav-btn-border-color: var(--season-gold);
-  --el-header-optimum-nav-btn-hover-border-color: var(--season-accent);
-  --el-header-optimum-nav-btn-hover-bg-color: var(--season-accent-soft);
-
-  /* 壁纸模式下顶栏仍走半透暖纸：保留毛玻璃与透明层次，不被实色顶栏压成整块暖纸 */
-  &.koi-wallpaper-on {
-    --koi-surface-header: color-mix(
-      in srgb,
-      var(--season-paper) var(--koi-chrome-alpha, 86%),
-      transparent
-    );
-  }
-
-  &.dark {
-    --el-header-bg-color: #221a14;
-    --el-header-text-color: #f3e2c7;
-    --el-header-text-regular-color: #d9c3a5;
-    --el-header-logo-text-color: #f3e2c7;
-    --el-header-toolbar-border-color: #574233;
-    --el-header-icon-hover-bg-color: #3a2418;
-    --el-header-toolbar-collapse-bg-color: #3a2418;
-    --el-header-toolbar-collapse-hover-bg-color: #4a2018;
-    --koi-surface-header: #221a14;
-    --el-header-optimum-hover-color: var(--season-gold);
-    --el-header-optimum-active-color: var(--season-gold);
-    --el-header-optimum-hover-bg-color: #3a2418;
-    --el-header-optimum-active-bg-color: #4a2018;
-    --el-header-optimum-nav-btn-border-color: var(--season-gold);
-    --el-header-optimum-nav-btn-hover-border-color: var(--season-gold);
-    --el-header-optimum-nav-btn-hover-bg-color: #3a2418;
-  }
-}
-
-/* 顶栏条目图标：皮肤下走季节深红，悬停暖纸底（折叠钮/搜索/刷新/设置同口径） */
-html.skin-spring-festival .layout-header .koi-icon,
-html.skin-spring-festival .header-right .koi-icon {
-  color: var(--season-accent-strong);
-}
-
-html.skin-spring-festival .layout-header .koi-icon:hover,
-html.skin-spring-festival .header-right .koi-icon:hover {
-  background-color: var(--season-accent-soft);
-  color: var(--season-accent-strong);
-}
-
-html.skin-spring-festival .dark .layout-header .koi-icon,
-html.skin-spring-festival .dark .header-right .koi-icon {
-  color: var(--season-gold);
-}
+   见文件后部「顶栏季节变量最后收口」：必须在 koi 的 theme-vars/wallpaper 之后
+   才生效，故这里不再重复声明一份（此前两处同值会造成改一处漏一处）。 */
 
 /* ---------- Tag 切换（变量层 + 各 type 微调） ----------
    只偏移 EP tag 变量：默认/primary 走季节红金，success/warning/danger/info 仅描边收口、
@@ -697,6 +633,67 @@ html.skin-spring-festival .rm-btn.is-loading {
   box-shadow: inset 0 0 0 1px var(--season-gold);
 }
 
+/* ---------- 业务面换装：表格 / 分页 / 弹窗 / 链接 / 选中 ----------
+   只偏移 EP 变量与最少的伪元素金线，不动布局、DOM 与交互；
+   success/warning/danger 等语义色保持原样，避免业务状态被误读。 */
+html.skin-spring-festival {
+  --el-table-header-bg-color: color-mix(in srgb, var(--season-paper) 86%, var(--season-accent-soft));
+  --el-table-header-text-color: #6b4a35;
+  --el-table-row-hover-bg-color: color-mix(in srgb, var(--season-accent-soft) 58%, transparent);
+  --el-table-border-color: color-mix(in srgb, var(--season-gold) 26%, transparent);
+  --el-table-current-row-bg-color: color-mix(in srgb, var(--season-accent-soft) 78%, transparent);
+  --el-link-text-color: var(--season-accent);
+  --el-link-hover-text-color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival.dark {
+  --el-table-header-bg-color: #2b2118;
+  --el-table-header-text-color: #d9c3a5;
+  --el-table-row-hover-bg-color: color-mix(in srgb, #3a2418 72%, transparent);
+  --el-table-border-color: color-mix(in srgb, var(--season-gold) 24%, transparent);
+  --el-table-current-row-bg-color: color-mix(in srgb, #4a2018 78%, transparent);
+}
+
+/* 表头下沿金线 + 当前行左侧金红竖条：只加内阴影，不改列宽与行高 */
+html.skin-spring-festival .el-table th.el-table__cell {
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--season-gold) 62%, transparent);
+}
+
+html.skin-spring-festival .el-table .current-row > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--season-accent);
+}
+
+html.skin-spring-festival.dark .el-table .current-row > td:first-child {
+  box-shadow: inset 3px 0 0 0 var(--season-gold);
+}
+
+/* 分页：当前页红底金环，悬停文字走季节红 */
+html.skin-spring-festival .el-pagination .el-pager li.is-active {
+  background-color: var(--season-accent) !important;
+  color: #fff7e8 !important;
+  box-shadow: inset 0 0 0 1px var(--season-gold);
+}
+
+html.skin-spring-festival .el-pagination .el-pager li:hover {
+  color: var(--season-accent-strong);
+}
+
+/* 弹窗/抽屉标题区下沿金线（ReDialog 走自有间距，只在原生 el-dialog 上加） */
+html.skin-spring-festival .el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header,
+html.skin-spring-festival .el-drawer > .el-drawer__header {
+  border-bottom: 1px solid color-mix(in srgb, var(--season-gold) 34%, transparent);
+}
+
+html.skin-spring-festival.dark .el-dialog:not(.re-dialog):not(.koi-dialog-shell) > .el-dialog__header,
+html.skin-spring-festival.dark .el-drawer > .el-drawer__header {
+  border-bottom-color: color-mix(in srgb, var(--season-gold) 26%, transparent);
+}
+
+/* 全站选中态：季节红淡染（不改全局 --selection-bg，默认皮肤不受影响） */
+html.skin-spring-festival ::selection {
+  background: color-mix(in srgb, var(--season-accent) 22%, transparent);
+}
+
 /* ---------- 顶部头像：金环光圈（顶栏小头像 + 下拉卡片大头像） ----------
    .user-avatar-ring 是顶栏头像外框（ReUser.vue），.user-menu__avatar 是下拉卡片头像位；
    只叠金环与暖光，不改头像框业务逻辑（佩戴头像框时仍由业务层决定显隐）。 */
@@ -725,15 +722,19 @@ html.skin-spring-festival .koi-avatar-default-frame {
 }
 
 /* ---------- 内容区装饰层（.season-deco，由 LayoutMain 在皮肤激活时挂载） ----------
-   定位落在内容区（页签栏之下、侧栏右侧）：挂载点在 Main 内，
-   用 fixed + 内容区左偏量避开侧栏；高度从顶栏+页签栏之下起，
-   飘雪只在内容区可见，不盖侧栏与页签。 */
+   挂载点是 Main 根（`.main-wrapper`）的首个子节点，而 `.main-wrapper` 本身只是
+   flex 列容器、没有 position（见 Main/index.vue）。此前这里用 fixed + 写死
+   `left:220px;top:96px`，只在 vertical 布局 + 220 菜单宽下成立；horizontal /
+   optimum / columns / dock / mobile 等布局下灯笼与梅枝会整体偏移到侧栏或顶栏上。
+   现在改为：由 Main 给 `.main-wrapper` 一个定位上下文，装饰层 `absolute + inset:0`
+   精确覆盖「内容区」（顶栏与页签栏之下的整块），多布局共用一套坐标。 */
+.main-wrapper {
+  position: relative;
+}
+
 .season-deco {
-  position: fixed;
-  top: 96px;
-  right: 0;
-  bottom: 0;
-  left: 220px;
+  position: absolute;
+  inset: 0;
   pointer-events: none;
   z-index: 1;
   overflow: hidden;
@@ -829,9 +830,13 @@ html.skin-spring-festival.season-density-minimal .season-deco__fu {
   display: none !important;
 }
 
-/* 窄屏自动降级：隐藏梅枝与飘雪，灯笼收一半、左偏量跟侧栏收窄 */
+/* 装饰密度 standard（面板可调）：只收起飘雪（持续运动最抢眼的一层），其余保留 */
+html.skin-spring-festival.season-density-standard .season-deco__snow {
+  display: none !important;
+}
+
+/* 窄屏自动降级：隐藏梅枝与飘雪，灯笼收一半（装饰层已锚定内容区，无需再算左偏量） */
 @media (max-width: 1100px) {
-  .season-deco { left: 120px; }
   .season-deco__blossom { display: none; }
   .season-deco__snow { opacity: 0.18; }
   .season-deco__lantern--left { left: 8px; }

@@ -136,6 +136,22 @@ function metricsBrief(node: ServerNodeView): string {
   return parts.join(' · ');
 }
 
+/** 指标告警阈值：错误率 / 拒绝率达到 5% 就把摘要标成告警色（纯展示，不改数据口径）。 */
+const METRICS_ALERT_RATE = 0.05;
+
+/**
+ * 摘要色调：仅当后端样本真的越线时返回告警类。
+ *
+ * <p>没样本恒为普通色——不能因为「看起来没数据」就染红。</p>
+ */
+function metricsTone(node: ServerNodeView): string {
+  const m = node.runtimeMetrics;
+  if (!m) return '';
+  const err = typeof m.errorRate === 'number' && Number.isFinite(m.errorRate) ? m.errorRate : 0;
+  const rej = typeof m.rejectRate === 'number' && Number.isFinite(m.rejectRate) ? m.rejectRate : 0;
+  return Math.max(err, rej) >= METRICS_ALERT_RATE ? 'is-warn' : '';
+}
+
 /** 行内过滤器摘要：启用数/总数，与左栏「× 个过滤器」同一口径（总数含旁路） */
 function filterBrief(node: ServerNodeView): string {
   const filters = node.filters ?? [];
@@ -1020,7 +1036,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
                   <b :title="node.name">{{ node.name }}</b>
                   <span class="directory-service__meta"><span>{{ node.protocolDesc || node.protocol || '—' }}</span><span class="svm-mono">{{ listenText(node) }}</span><span v-if="filterBrief(node)">{{ filterBrief(node) }}</span></span>
                   <span v-if="isRowBusy(node)" class="directory-service__busy">操作中…</span>
-                  <span v-if="metricsBrief(node)" class="directory-service__metrics" :title="metricsBrief(node)" :aria-label="`运行指标：${metricsBrief(node)}`">{{ metricsBrief(node) }}</span>
+                  <span v-if="metricsBrief(node)" class="directory-service__metrics" :class="metricsTone(node)" :title="metricsBrief(node)" :aria-label="`运行指标：${metricsBrief(node)}`">{{ metricsBrief(node) }}</span>
                   <span v-if="errorBrief(node)" class="directory-service__error" :title="node.error">{{ errorBrief(node) }}</span>
                 </span>
                 <ReTag :type="deriveStatusMeta(node).tone === 'success' ? 'success' : deriveStatusMeta(node).tone === 'danger' ? 'danger' : 'info'">{{ deriveStatusMeta(node).text }}</ReTag>
@@ -1177,6 +1193,12 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 错误率 / 拒绝率越线才染告警色；普通样本保持弱化色 */
+.directory-service__metrics.is-warn {
+  color: var(--el-color-danger);
+  font-weight: 600;
 }
 
 .svm-mono {

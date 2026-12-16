@@ -606,3 +606,52 @@ html.dark {
   --empty-bg-gradient: rgba(109, 93, 252, 0.08);
   --focus-ring: inset 0 0 0 3px rgba(109, 93, 252, 0.25);
 }
+
+/* ===== Argus 复刻色板（唯一来源：Argus resources/theme.json）=====
+   仅在主机画像的 Argus 复刻页面使用；语义与 Argus light / dark 两套逐项对齐，
+   不在页面里自造颜色变量。 */
+:root {
+  --argus-window-bg: #f3f3f3;
+  --argus-layer: rgb(255 255 255 / 0.5);
+  --argus-layer-strong: rgb(255 255 255 / 0.78);
+  --argus-stroke: rgb(0 0 0 / 0.075);
+  --argus-stroke-strong: rgb(0 0 0 / 0.14);
+  --argus-hover: rgb(0 0 0 / 0.04);
+  --argus-press: rgb(0 0 0 / 0.07);
+  --argus-ink: #1b1c22;
+  --argus-ink-2: #5b5f6d;
+  --argus-ink-3: #8e92a0;
+  --argus-accent: #0067c0;
+  --argus-danger: #c42b1c;
+  --argus-cpu: #0a8bbd;
+  --argus-cpu-e: #3a6fd6;
+  --argus-cpu-lp: #3d9140;
+  --argus-mem: #6a52ec;
+  --argus-io: #c27a00;
+  --argus-net: #1f9d55;
+  --argus-gpu: #d6336c;
+  --argus-heat-rgb: 240 160 30;
+}
+
+html.dark {
+  --argus-window-bg: #202020;
+  --argus-layer: rgb(255 255 255 / 0.035);
+  --argus-layer-strong: rgb(255 255 255 / 0.06);
+  --argus-stroke: rgb(255 255 255 / 0.07);
+  --argus-stroke-strong: rgb(255 255 255 / 0.12);
+  --argus-hover: rgb(255 255 255 / 0.045);
+  --argus-press: rgb(255 255 255 / 0.03);
+  --argus-ink: #f1f2f6;
+  --argus-ink-2: #a9adbb;
+  --argus-ink-3: #6f7384;
+  --argus-accent: #4cc2ff;
+  --argus-danger: #ff6a5c;
+  --argus-cpu: #46cff4;
+  --argus-cpu-e: #8eb2ff;
+  --argus-cpu-lp: #93dd8f;
+  --argus-mem: #9b8cff;
+  --argus-io: #f4b446;
+  --argus-net: #4fd18b;
+  --argus-gpu: #ff7aa8;
+  --argus-heat-rgb: 244 170 60;
+}

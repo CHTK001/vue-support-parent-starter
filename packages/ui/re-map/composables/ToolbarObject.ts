@@ -480,7 +480,6 @@ export class ToolbarObject {
    * @param toolId 工具ID
    */
   handleToolClick(toolId: string): void {
-    console.log("[probe] handleToolClick(" + toolId + ") active=" + this.tools.find((t) => t.id === toolId)?.active);
     const tool = this.tools.find((tool) => tool.id === toolId);
 
     if (!tool || tool.disabled) {
@@ -833,7 +832,6 @@ export class ToolbarObject {
    * @param toolId 工具ID
    */
   deactivateTool(toolId: string): void {
-    console.log("[probe] deactivateTool(" + toolId + ") active=" + this.tools.find((t) => t.id === toolId)?.active);
     const tool = this.tools.find((tool) => tool.id === toolId);
 
     if (!tool) {

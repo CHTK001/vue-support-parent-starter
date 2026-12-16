@@ -34,28 +34,30 @@ import { getThemeContext } from "./appContext";
 
 type ThemeModeValue = "light" | "dark" | "auto";
 
-/** 主题皮肤：default=默认皮肤（零装饰，默认激活）/ spring-festival=春节皮肤，与明暗正交 */
-export type ThemeSkinValue = "default" | "spring-festival";
-
-/** 装饰密度（仅季节皮肤生效）：full=全量 / minimal=仅剪纸条与角标 */
-export type SeasonDecoDensityValue = "full" | "minimal";
-
-/** 合法皮肤值（导入配置 / 持久化水合时收敛，未知值一律回落默认皮肤） */
-export const THEME_SKIN_VALUES: ThemeSkinValue[] = ["default", "spring-festival"];
-
-/** 皮肤注册表：新增皮肤只需在此登记一行 + 落一份 skins/<id>.scss；
+/** 皮肤注册表项：新增皮肤只需在此登记一行 + 落一份 skins/<id>/index.scss；
     ThemeConfig 面板、导入校验与 html 类生成都读这一份，不再三处硬编码。 */
 export interface ThemeSkinDef {
   /** 值（与 html.skin-<id> 类、store 值一致） */
-  id: ThemeSkinValue;
+  id: string;
   /** 样式文件相对 src/styles/skins 的路径（koi 经 @use 转发引入） */
   style: string;
+  /** i18n 键（themeConfig.themeSkinTabs.<labelKey>），面板选项从注册表生成 */
+  labelKey: string;
+  /** 面板图标名（ReTabItem.icon） */
+  icon: string;
 }
 
+/** 皮肤注册表：顺序即面板展示顺序，default 必须在列首（零装饰、默认激活） */
 export const THEME_SKINS: ThemeSkinDef[] = [
-  { id: "default", style: "" },
-  { id: "spring-festival", style: "skins/spring-festival/index.scss" },
+  { id: "default", style: "", labelKey: "default", icon: "Star" },
+  { id: "spring-festival", style: "skins/spring-festival/index.scss", labelKey: "springFestival", icon: "Present" },
 ];
+
+/** 主题皮肤值（由注册表派生）：新增皮肤只改注册表一处 */
+export type ThemeSkinValue = (typeof THEME_SKINS)[number]["id"];
+
+/** 合法皮肤值（导入配置 / 持久化水合时收敛，未知值一律回落默认皮肤） */
+export const THEME_SKIN_VALUES: ThemeSkinValue[] = THEME_SKINS.map((s) => s.id as ThemeSkinValue);
 
 /** 皮肤值收敛：非字符串或不在注册表内一律回落默认皮肤，保证默认皮肤始终可达 */
 export function normalizeThemeSkin(value: unknown): ThemeSkinValue {
@@ -64,9 +66,12 @@ export function normalizeThemeSkin(value: unknown): ThemeSkinValue {
     : "default";
 }
 
-/** 装饰密度收敛：未知值回落 full */
+/** 装饰密度（仅季节皮肤生效）：full=全量 / standard=标准（收飘雪） / minimal=仅剪纸条与角标 */
+export type SeasonDecoDensityValue = "full" | "standard" | "minimal";
+
+/** 装饰密度收敛：未知值回落 full；standard = 标准（仅去掉飘雪） */
 export function normalizeSeasonDensity(value: unknown): SeasonDecoDensityValue {
-  return value === "minimal" ? "minimal" : "full";
+  return value === "minimal" || value === "standard" ? value : "full";
 }
 
 interface ViewTransitionLike {
@@ -147,8 +152,11 @@ export const useTheme = () => {
     for (const def of THEME_SKINS) {
       if (def.id !== "default") html.classList.toggle(`skin-${def.id}`, skin === def.id);
     }
-    /* 装饰密度：仅季节皮肤下生效，minimal 时收起灯笼/梅枝/飘雪/水印（窄屏另由 CSS 媒体查询降级） */
-    html.classList.toggle("season-density-minimal", skin !== "default" && normalizeSeasonDensity(seasonDecoDensity?.value) === "minimal");
+    /* 装饰密度：仅季节皮肤下生效。minimal 时收起灯笼/梅枝/飘雪/水印只留剪纸条与角标；
+       standard 时只收飘雪（动画最抢眼的一层）。窄屏另由 CSS 媒体查询降级。 */
+    const density = normalizeSeasonDensity(seasonDecoDensity?.value);
+    html.classList.toggle("season-density-minimal", skin !== "default" && density === "minimal");
+    html.classList.toggle("season-density-standard", skin !== "default" && density === "standard");
     html.style.colorScheme = effectiveDark ? "dark" : "light";
     /* vxe-table 自带一套明暗两套配色，只认根元素上的 data-vxe-ui-theme 属性：
        [data-vxe-ui-theme=light] 给 --vxe-ui-layout-background-color: #fff、

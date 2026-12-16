@@ -24,6 +24,7 @@ import { renderSecureText } from "@repo/core";
 import { buildObfuscatedChars, deobfuscateDynamic, ensureObfuscationFont, OBF_FONT_FAMILY } from "@repo/core";
 import type { FontObfuscatorOptions, ObfuscatedChar } from "@repo/core";
 import type { ReTextFocusOptions, ReTextSecurityOptions, ReTextSpoilerOptions } from "./types";
+import ReButton from "../ReButton/ReButton.vue";
 
 /** 全局开关：ocr 未显式传入时回退 security.ocrObfuscation.enable */
 const globalOcrEnabled = () => getConfig()?.security?.ocrObfuscation?.enable === true;
@@ -93,6 +94,20 @@ const elTextProps = computed<Record<string, unknown>>(() => {
 
 const slots = useSlots();
 
+/** 递归提取插槽纯文本：嵌套元素、数组子节点与文本节点统一展开 */
+function slotTextNode(node: unknown): string {
+  if (typeof node === "string") return node;
+  if (!node || typeof node !== "object") return "";
+  const children = (node as { children?: unknown }).children;
+  if (typeof children === "string") return children;
+  if (Array.isArray(children)) {
+    return children
+      .map((child) => slotTextNode(child))
+      .join("");
+  }
+  return "";
+}
+
 /** 实际是否启用 OCR：显式传参优先，否则跟随全局开关 */
 const ocrActive = computed<boolean>(() => props.ocr ?? globalOcrEnabled());
 /** 实际是否启用混淆：显式传参优先，否则跟随全局开关 */
@@ -102,22 +117,12 @@ const obfuscateActive = computed<boolean>(() =>
     : globalObfuscateEnabled(),
 );
 
-/** 实际要展示的文本（props.text 或默认插槽文本） */
+/** 实际要展示的文本（props.text 或默认插槽的递归纯文本） */
 const rawText = computed<string>(() => {
   if (props.text !== "") return props.text;
   const slot = slots.default?.();
   if (!slot) return "";
-  return slot
-    .map((node) => {
-      if (typeof node.children === "string") return node.children;
-      if (Array.isArray(node.children)) {
-        return node.children
-          .map((c) => (typeof c === "string" ? c : (c as { children?: string })?.children ?? ""))
-          .join("");
-      }
-      return "";
-    })
-    .join("");
+  return slot.map(slotTextNode).join("");
 });
 
 // ── OCR 模式 ──
@@ -199,11 +204,17 @@ const focusHintId = `re-text-focus-hint-${Math.random().toString(36).slice(2, 9)
  * 按句切分。
  *
  * <p>优先 {@code Intl.Segmenter}（中英文、省略号、引号都能正确断句），
- * 老浏览器回落到「标点后断句」。</p>
+ * 老浏览器回落到「标点后断句」。句首空白与段落换行只归并到相邻句子，
+ * 不从原文删除；白色空段不单独成为焦点句。</p>
  */
 function splitSentences(content: string): string[] {
-  const text = content.trim();
-  if (!text) return [];
+  const text = content;
+  const languages = [
+    focusOptions.value.language,
+    typeof document !== "undefined" ? document.documentElement.lang : undefined,
+    "zh",
+  ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const locale = languages[0] ?? "zh";
   const Segmenter = (
     Intl as unknown as {
       Segmenter?: new (
@@ -212,17 +223,26 @@ function splitSentences(content: string): string[] {
       ) => { segment: (input: string) => Iterable<{ segment: string }> };
     }
   ).Segmenter;
-  if (Segmenter) {
-    const segments = new Segmenter("zh", { granularity: "sentence" }).segment(text);
-    return Array.from(segments, (item) => item.segment).filter((item) => item.trim().length > 0);
+  const fragments = Segmenter
+    ? Array.from(new Segmenter(locale, { granularity: "sentence" }).segment(text), (item) => item.segment)
+    : text.split(/(?<=[。！？!?…；;])\s*/);
+  const result: string[] = [];
+  for (const fragment of fragments) {
+    if (!fragment.trim()) {
+      if (result.length) result[result.length - 1] += fragment;
+      else if (fragment) result.push(fragment);
+      continue;
+    }
+    if (/^\s+$/.test(fragment) && result.length) result[result.length - 1] += fragment;
+    else result.push(fragment);
   }
-  return text.split(/(?<=[。！？!?…；;])\s*/).filter((item) => item.trim().length > 0);
+  return result.filter((item) => item.trim().length > 0);
 }
 
 /** 实际渲染的句子列表：显式预分句优先，否则从 rawText 切分 */
 const sentences = computed<string[]>(() => {
   const preset = focusOptions.value.sentences;
-  if (preset && preset.length) return preset.filter((item) => item.trim().length > 0);
+  if (preset && preset.length) return preset;
   return focusActive.value ? splitSentences(rawText.value) : [];
 });
 
@@ -259,6 +279,14 @@ const noBlur = computed<boolean>(() => focusOptions.value.blur === 0);
 
 /** 焦点分支的 el-text props：取消截断（读不全的聚焦没有意义） */
 const focusTextProps = computed<Record<string, unknown>>(() => {
+  const forwarded: Record<string, unknown> = { ...elTextProps.value };
+  delete forwarded.truncated;
+  delete forwarded.lineClamp;
+  return forwarded;
+});
+
+/** 遮罩分支的 el-text props：与聚焦同理，截断会让揭示后的正文不完整 */
+const spoilerTextProps = computed<Record<string, unknown>>(() => {
   const forwarded: Record<string, unknown> = { ...elTextProps.value };
   delete forwarded.truncated;
   delete forwarded.lineClamp;
@@ -393,7 +421,8 @@ const SPOILER_PARTICLE_LIMIT = 3200;
 
 const spoilerBodyRef = ref<HTMLElement | null>(null);
 const spoilerCanvasRef = ref<HTMLCanvasElement | null>(null);
-const spoilerHideRef = ref<HTMLButtonElement | null>(null);
+/** ReButton 实例（根是 ElButton，焦点要经 $el 取真实 button） */
+const spoilerHideRef = ref<{ $el?: HTMLElement } | null>(null);
 
 /** 是否启用遮罩：true / 配置对象都算开启，undefined / false 关闭 */
 const spoilerActive = computed<boolean>(() => props.spoiler !== undefined && props.spoiler !== false);
@@ -402,8 +431,8 @@ const spoilerOptions = computed<ReTextSpoilerOptions>(() =>
   typeof props.spoiler === "object" && props.spoiler !== null ? props.spoiler : {},
 );
 
-/** 内部揭示状态：spoilerRevealed 未受控时使用 */
-const innerRevealed = ref(false);
+/** 内部揭示状态：spoilerRevealed 未受控时使用，并从 spoiler 初始配置播种 */
+const innerRevealed = ref(spoilerOptions.value.revealed === true);
 /** 实际揭示状态：受控值优先 */
 const revealed = computed<boolean>(() => props.spoilerRevealed ?? innerRevealed.value);
 
@@ -413,8 +442,15 @@ const spoilerHint = computed<string>(
 const spoilerHideLabel = computed<string>(() => spoilerOptions.value.hideLabel || "再次隐藏");
 /** 是否渲染「再次隐藏」按钮（默认渲染，宿主管控时可用 v-model 自己放按钮） */
 const showHideButton = computed<boolean>(() => spoilerOptions.value.hideButton !== false);
+const spoilerSelectable = computed<boolean>(() => spoilerOptions.value.selectable !== false);
+const spoilerStatusId = `re-text-spoiler-status-${Math.random().toString(36).slice(2, 9)}`;
+const spoilerStatusText = computed<string>(() =>
+  revealed.value ? "敏感内容已揭示" : spoilerHint.value,
+);
 
 // 命令式绘制状态（非响应式）
+let spoilerCtx: CanvasRenderingContext2D | null = null;
+let spoilerInkCache = "";
 let spoilerParticles: SpoilerParticle[] = [];
 let spoilerDpr = 1;
 let spoilerWidth = 0;
@@ -424,7 +460,9 @@ let spoilerOnScreen = true;
 /** 最近一次揭示的点击点（键盘触发时为 null，飞散中心取遮罩中心） */
 let spoilerOrigin: { x: number; y: number } | null = null;
 let spoilerResizeObserver: ResizeObserver | undefined;
+let spoilerResizeTimer: ReturnType<typeof setTimeout> | undefined;
 let spoilerIntersectionObserver: IntersectionObserver | undefined;
+let spoilerRestoreFocus = false;
 
 const prefersReducedMotion = (): boolean =>
   typeof window !== "undefined" &&
@@ -462,18 +500,44 @@ function sizeSpoilerCanvas(): boolean {
   if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
     canvas.width = pixelWidth;
     canvas.height = pixelHeight;
+    spoilerCtx = null;
+    spoilerInkCache = "";
   }
   spoilerDpr = dpr;
   return true;
 }
 
-/** 颗粒颜色：显式配置优先，否则取 canvas 的 color（`--text-secondary`）解析值 */
-function spoilerInk(): string {
-  const explicit = spoilerOptions.value.color;
-  if (explicit) return explicit;
+/** canvas 上下文缓存：同一块 canvas 只取一次，避免每帧调用 getContext */
+function spoilerContext(): CanvasRenderingContext2D | null {
   const canvas = spoilerCanvasRef.value;
+  if (!canvas) {
+    spoilerCtx = null;
+    spoilerInkCache = "";
+    return null;
+  }
+  spoilerCtx ??= canvas.getContext("2d");
+  return spoilerCtx;
+}
+
+/**
+ * 颗粒颜色：显式配置优先。
+ *
+ * <p>显式值若是 CSS 变量或颜色函数，canvas 能直接识别的原样返回；不能识别的
+ * `var(...)` 不写入 `fillStyle`（会静默保持旧色），回落到 canvas 自身的
+ * `--text-secondary` 计算色。默认色按主题缓存，主题变化或尺寸重建时失效。</p>
+ */
+function spoilerInk(): string {
+  const canvas = spoilerCanvasRef.value;
+  const explicit = spoilerOptions.value.color;
+  if (explicit) {
+    if (!explicit.trim().startsWith("var(")) return explicit;
+    if (!canvas || typeof window === "undefined") return explicit;
+    const resolved = window.getComputedStyle(canvas).getPropertyValue(explicit.slice(4, -1).trim());
+    return resolved.trim() || window.getComputedStyle(canvas).color || "currentColor";
+  }
   if (!canvas || typeof window === "undefined") return "currentColor";
-  return window.getComputedStyle(canvas).color || "currentColor";
+  if (!spoilerInkCache) spoilerInkCache = window.getComputedStyle(canvas).color || "currentColor";
+  return spoilerInkCache;
 }
 
 function cancelSpoilerLoop(): void {
@@ -483,18 +547,18 @@ function cancelSpoilerLoop(): void {
 }
 
 function clearSpoilerCanvas(): void {
-  const ctx = spoilerCanvasRef.value?.getContext("2d");
-  if (!ctx) return;
+  const ctx = spoilerContext();
+  const canvas = spoilerCanvasRef.value;
+  if (!ctx || !canvas) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, spoilerCanvasRef.value?.width ?? 0, spoilerCanvasRef.value?.height ?? 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
 /** 一帧：呼吸（静止）→ 收回 → 飞散，末尾按需续帧 */
 function spoilerTick(now: number): void {
   spoilerRaf = 0;
-  const canvas = spoilerCanvasRef.value;
-  const ctx = canvas?.getContext("2d");
-  if (!canvas || !ctx) return;
+  const ctx = spoilerContext();
+  if (!ctx) return;
   const reduced = prefersReducedMotion();
   ctx.setTransform(spoilerDpr, 0, 0, spoilerDpr, 0, 0);
   ctx.clearRect(0, 0, spoilerWidth, spoilerHeight);
@@ -545,13 +609,19 @@ function seedSpoilerParticles(): void {
     clearSpoilerCanvas();
     return;
   }
+  const boxes = spoilerBoxes();
+  const totalArea = boxes.reduce((sum, box) => sum + box.w * box.h, 0);
+  if (!boxes.length || totalArea <= 0) {
+    clearSpoilerCanvas();
+    return;
+  }
   const density = Math.max(1, spoilerOptions.value.density ?? 6);
   const maxSize = Math.max(0.6, spoilerOptions.value.size ?? 1.6);
-  for (const box of spoilerBoxes()) {
-    const count = Math.min(
-      Math.round((box.w * box.h) / density),
-      SPOILER_PARTICLE_LIMIT - spoilerParticles.length,
-    );
+  for (const box of boxes) {
+    const area = box.w * box.h;
+    // 上限按面积比例分摊：长文前几行不能把配额吃光，否则后面行没有颗粒、正文轮廓仍可见
+    const quota = (SPOILER_PARTICLE_LIMIT * area) / totalArea;
+    const count = Math.max(1, Math.min(Math.round(area / density), Math.floor(quota)));
     for (let i = 0; i < count; i += 1) {
       const x = box.x + Math.random() * box.w;
       const y = box.y + Math.random() * box.h;
@@ -569,7 +639,6 @@ function seedSpoilerParticles(): void {
         back: false,
       });
     }
-    if (spoilerParticles.length >= SPOILER_PARTICLE_LIMIT) break;
   }
   if (prefersReducedMotion()) {
     spoilerTick(performance.now());
@@ -633,6 +702,10 @@ function buildSpoiler(): void {
 function stopSpoiler(): void {
   cancelSpoilerLoop();
   spoilerParticles = [];
+  if (spoilerResizeTimer) {
+    clearTimeout(spoilerResizeTimer);
+    spoilerResizeTimer = undefined;
+  }
   spoilerResizeObserver?.disconnect();
   spoilerResizeObserver = undefined;
   spoilerIntersectionObserver?.disconnect();
@@ -649,7 +722,14 @@ function observeSpoiler(): void {
   const root = rootElement();
   if (!root || !spoilerActive.value) return;
   if (typeof ResizeObserver !== "undefined") {
-    spoilerResizeObserver = new ResizeObserver(() => buildSpoiler());
+    // 拖窗口时 RO 会连发几十次，整场重播种会抖动；等布局稳定再铺
+    spoilerResizeObserver = new ResizeObserver(() => {
+      if (spoilerResizeTimer) clearTimeout(spoilerResizeTimer);
+      spoilerResizeTimer = setTimeout(() => {
+        spoilerResizeTimer = undefined;
+        buildSpoiler();
+      }, 120);
+    });
     spoilerResizeObserver.observe(root);
   }
   if (typeof IntersectionObserver !== "undefined") {
@@ -685,13 +765,32 @@ function revealSpoiler(event?: MouseEvent): void {
   setRevealed(true);
 }
 
-function hideSpoiler(): void {
+function hideSpoiler(restoreFocus = false): void {
+  if (restoreFocus) spoilerRestoreFocus = true;
   setRevealed(false);
+}
+
+/** 键盘触发的隐藏：把焦点还给遮罩正文，避免焦点掉到 body */
+function restoreSpoilerFocus(): void {
+  if (!spoilerRestoreFocus) return;
+  spoilerRestoreFocus = false;
+  void nextTick(() => spoilerBodyRef.value?.focus());
+}
+
+function onSpoilerHideClick(event: MouseEvent): void {
+  // detail=0 表示键盘激活（Enter / Space），鼠标点击不抢焦点
+  hideSpoiler(event.detail === 0);
 }
 
 function onSpoilerClick(event: MouseEvent): void {
   if (revealed.value) return;
   revealSpoiler(event);
+}
+
+/** 「再次隐藏」按钮的真实 button（ReButton 根是 ElButton，需经 $el 取） */
+function hideButtonElement(): HTMLElement | null {
+  const el = spoilerHideRef.value?.$el;
+  return el instanceof HTMLElement ? el : null;
 }
 
 /** 回车 / 空格揭示；揭示后把焦点交给「再次隐藏」，键盘用户不会掉到 body */
@@ -701,7 +800,7 @@ function onSpoilerKeydown(event: KeyboardEvent): void {
   event.preventDefault();
   revealSpoiler();
   if (showHideButton.value) {
-    void nextTick(() => spoilerHideRef.value?.focus());
+    void nextTick(() => hideButtonElement()?.focus());
   }
 }
 
@@ -709,7 +808,10 @@ function onSpoilerKeydown(event: KeyboardEvent): void {
 watch(revealed, (value) => {
   if (!spoilerActive.value) return;
   if (value) burstSpoiler();
-  else reseedSpoiler();
+  else {
+    reseedSpoiler();
+    restoreSpoilerFocus();
+  }
   spoilerOrigin = null;
 });
 watch(
@@ -804,9 +906,9 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
   <ElText
     v-else-if="spoilerActive && rawText"
     ref="textRef"
-    v-bind="elTextProps"
+    v-bind="spoilerTextProps"
     class="re-text re-text--spoiler"
-    :class="{ 'is-revealed': revealed }"
+    :class="{ 'is-revealed': revealed, 'is-unselectable': !spoilerSelectable && !revealed }"
   >
     <span
       ref="spoilerBodyRef"
@@ -814,17 +916,22 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
       :role="revealed ? undefined : 'button'"
       :tabindex="revealed ? undefined : 0"
       :aria-label="revealed ? undefined : spoilerHint"
+      :aria-expanded="revealed ? 'true' : undefined"
       :title="revealed ? undefined : spoilerHint"
       @click="onSpoilerClick"
       @keydown="onSpoilerKeydown"
     >{{ rawText }}</span>
-    <button
+    <ReButton
       v-if="showHideButton && revealed"
       ref="spoilerHideRef"
-      type="button"
+      layout="el"
+      size="small"
       class="re-text__sp-hide"
-      @click.stop="hideSpoiler"
-    >{{ spoilerHideLabel }}</button>
+      @click="onSpoilerHideClick"
+    >{{ spoilerHideLabel }}</ReButton>
+    <span :id="spoilerStatusId" class="re-text__sp-status" role="status" aria-live="polite">
+      {{ spoilerStatusText }}
+    </span>
     <canvas ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
   </ElText>
 
@@ -965,28 +1072,24 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
   pointer-events: none;
 }
 .re-text__sp-hide {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
   margin-left: 8px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--bg-fill, transparent);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
   vertical-align: middle;
-  cursor: pointer;
-  transition: background-color 0.2s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
 }
-.re-text__sp-hide:hover {
-  background: var(--bg-hover, var(--bg-fill));
+/* 隐藏态默认不可选中，避免拖选露出透明正文轮廓 */
+.re-text--spoiler.is-unselectable .re-text__sp-body {
+  user-select: none;
 }
-.re-text__sp-hide:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+/* 揭示状态播报（读屏专用，不占布局） */
+.re-text__sp-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
 @media (prefers-reduced-motion: reduce) {

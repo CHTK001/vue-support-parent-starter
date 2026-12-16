@@ -31,6 +31,8 @@ export interface ReTextSpoilerOptions {
   hideLabel?: string;
   /** 隐藏态的无障碍 / 悬浮提示，默认「敏感内容，点击揭示」 */
   revealHint?: string;
+  /** 隐藏态是否禁止选择和复制正文，默认 true；关闭后选中高亮可露出文字轮廓 */
+  selectable?: boolean;
   /** 每颗粒子覆盖的面积（px²），越小越密，默认 6 */
   density?: number;
   /** 粒子最大边长（px），默认 1.6 */
@@ -52,6 +54,8 @@ export interface ReTextFocusOptions {
   blur?: number;
   /** 是否启用方向键 / Home / End 切换，默认 true */
   keyboard?: boolean;
+  /** 分句语言，默认取文档语言（`document.documentElement.lang`），为空时回退 `zh` */
+  language?: string;
   /** 预分句结果；不传则按标点从文本自动切分 */
   sentences?: string[];
 }

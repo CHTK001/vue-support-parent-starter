@@ -107,6 +107,23 @@ function fmtIntText(v: number | undefined): string {
   return v == null ? '—' : String(v);
 }
 
+/**
+ * 运行时长：毫秒转「N天N小时N分」。
+ *
+ * <p>后端 {@code uptimeMillis} 只在实现提供时才有；缺失返回「—」，
+ * 不拿进程启动时间或别的字段推算。</p>
+ */
+function fmtUptimeText(ms: number | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return '—';
+  const totalMin = Math.floor(ms / 60000);
+  const days = Math.floor(totalMin / 1440);
+  const hours = Math.floor((totalMin % 1440) / 60);
+  const mins = totalMin % 60;
+  if (days > 0) return `${days}天${hours}小时`;
+  if (hours > 0) return `${hours}小时${mins}分`;
+  return `${mins}分`;
+}
+
 /** 过滤器链 */
 const filters = computed<ServerFilterDescriptor[]>(() => props.node?.filters ?? []);
 
@@ -488,8 +505,24 @@ function openUrl(url: string): void {
                 <b>{{ fmtMsText(runtimeMetrics.maxMs) }}</b>
               </div>
               <div class="sdb-spec-item">
+                <span>平均耗时</span>
+                <b>{{ fmtMsText(runtimeMetrics.avgMs) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>运行时长</span>
+                <b>{{ fmtUptimeText(runtimeMetrics.uptimeMillis) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>并发请求 / 峰值</span>
+                <b>{{ fmtIntText(runtimeMetrics.activeRequests) }} / {{ fmtIntText(runtimeMetrics.peakActive) }}</b>
+              </div>
+              <div class="sdb-spec-item">
                 <span>活跃连接 / 峰值</span>
                 <b>{{ fmtIntText(runtimeMetrics.activeConnections) }} / {{ fmtIntText(runtimeMetrics.peakConnections) }}</b>
+              </div>
+              <div class="sdb-spec-item">
+                <span>累计连接 / 拒绝</span>
+                <b>{{ fmtIntText(runtimeMetrics.totalConnections) }} / {{ fmtIntText(runtimeMetrics.rejectedConnections) }}</b>
               </div>
               <div class="sdb-spec-item">
                 <span>总请求 / 错误</span>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from "vue";
 import { ElButton, ElEmpty, ElInput, ElOption, ElSelect, ElTag } from "element-plus";
-import { Delete, Plus, VideoPause, VideoPlay } from "@element-plus/icons-vue";
+import { Plus } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
@@ -279,6 +279,15 @@ function closeSocket(): void {
   socketStream = undefined;
 }
 
+/** 断开时手动重连：清退避并立刻重建 SSE/socket 两路，先刷新一帧列表（与总览同口径） */
+function reconnectStream(): void {
+  stopStreamReconnect();
+  streamFailed.value = false;
+  openStream();
+  openSocket();
+  void load();
+}
+
 onMounted(() => { streamActive = true; restoreFiltersFromUrl(); void load(); openStream(); openSocket(); });
 onActivated(() => { streamActive = true; void load(); openStream(); openSocket(); });
 onDeactivated(() => { streamActive = false; closeStream(); closeSocket(); stopStreamReconnect(); });
@@ -301,6 +310,7 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
         <ElOption v-for="option in SORT_OPTIONS" :key="option.value" :label="option.label" :value="option.value" />
       </ElSelect>
       <div class="workspace-tools__actions">
+        <span class="dl-sm-hint" role="status">命中 {{ filteredServices.length }} / {{ services.length }}</span>
         <ReButton size="small" icon="VideoPlay" tip="批量启动当前筛选" show-text :loading="batchMutating" @click="batchToggle(true)">批量启动</ReButton>
         <ReButton size="small" icon="VideoPause" tip="批量停止当前筛选" show-text :loading="batchMutating" @click="batchToggle(false)">批量停止</ReButton>
         <ReButton size="small" icon="Refresh" tip="刷新服务" show-text :loading="loading" @click="load">刷新</ReButton>
@@ -345,15 +355,17 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
           <div v-if="(service.runtime?.queueDepth ?? 0) > 0"><dt>队列深度</dt><dd>{{ service.runtime?.queueDepth }}</dd></div>
           <div v-if="service.runtime?.lastTraceId"><dt>最近 trace</dt><dd class="dl-sm-mono">{{ service.runtime.lastTraceId }}</dd></div>
         </dl>
-        <footer>
-          <ElButton type="primary" plain @click="openConfig(service.id)">配置</ElButton>
-          <ElButton
-            :icon="service.runtime?.running ? VideoPause : VideoPlay"
-            :loading="mutating === service.id"
+        <footer class="dl-sm-actions">
+          <ReButton layout="square" icon="Setting" tip="打开服务配置" aria-label="打开服务配置" @click="openConfig(service.id)" />
+          <ReButton
+            layout="square"
+            :icon="service.runtime?.running ? 'VideoPause' : 'VideoPlay'"
+            :tip="service.runtime?.running ? '停止服务' : '启动服务'"
             :aria-label="service.runtime?.running ? '停止服务' : '启动服务'"
+            :loading="mutating === service.id"
             @click="toggle(service)"
-          >{{ service.runtime?.running ? "停止" : "启动" }}</ElButton>
-          <ElButton type="danger" :icon="Delete" :loading="mutating === service.id" aria-label="删除服务" @click="remove(service)" />
+          />
+          <ReButton layout="square" type="danger" icon="Delete" tip="删除服务" aria-label="删除服务" :loading="mutating === service.id" @click="remove(service)" />
         </footer>
       </article>
       </div>
@@ -365,6 +377,7 @@ onUnmounted(() => { streamActive = false; closeStream(); closeSocket(); stopStre
 .dl-service-manage { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; color: var(--text-primary); }
 .dl-sm-live { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
 .dl-sm-live--off { color: var(--status-warning); }
+.dl-sm-hint { color: var(--text-tertiary); font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
 .dl-sm-keyword { width: 200px; }
 .dl-sm-state { width: 120px; }
 .dl-sm-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-4); display: flex; flex-direction: column; }

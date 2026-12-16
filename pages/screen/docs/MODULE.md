@@ -64,10 +64,11 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~大屏展厅 UI/功能增强与浏览器验收~~（2026-12-16，证据：硬编码色值收敛到明暗两套 `--screen-*` 令牌（画廊/舞台 `grep` 字面色值 0）；副标题改 `共 N 屏` 动态计数；页头与卡片同步展示当前屏 `description`；单屏装载失败改可读摘要 + 重试（清失败缓存 + 世代递增，旧世代回写被 `loadToken` 丢弃）；`BigScreenFrame` 动态 `title`（`${标题}舞台`）+ 最小沙箱 `sandbox="allow-scripts"`、装配/装载阶段提示分离、`prefers-reduced-motion` 停转；全屏改作用根节点并补 `.bs-gallery:fullscreen` 铺满样式（修掉「进入全屏后退出按钮不可见」）；探针 `temp/bigscreen-enhance/accept-enhance.mjs` 在 `vite build` 产物（`main-b_NIGOJU.js`，同源校验 `distMain===served`）+ `vite preview` 上跑 **32/32 ALL_PASS**（含进入/退出全屏双向闭环、Space 打开、End/ArrowUp 边界、无 pageerror），报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md` §9，证据 `e-0*.png`、`e-results-enhance.json`、`e-probe-final.log`）
 
 ## 5. 任务：进行中
 
-- 大屏展厅 UI/功能增强与浏览器验收（2026-12-15 开始；内容：移除硬编码色值改走主题专用 `--screen-*` 令牌、单屏加载失败可重试并清除失败缓存、iframe 动态标题与最小沙箱、减少动态效果收口、当前屏说明展示；阻塞：194 monitor 8082 长时间不可达且进程无监听、日志冻结，共享 8848 dev 多次实例切换与预构建哈希漂移（504/Insuffcient resources），增强探针 `accept-enhance.mjs` 多轮均为 `blocked-at-login`，无后端登录态证据；证据已归档报告 `补充记录/`，待双端稳定后同 PID 复跑并移 §4）
+- 暂无
 ## 6. 任务：未完成
 
 - 暂无
@@ -77,4 +78,4 @@
 - 关键类/入口：vue-support-parent-starter/pages/screen/src/assets/screens/agriculture/app.js、vue-support-parent-starter/pages/screen/src/assets/screens/agriculture/model.js、vue-support-parent-starter/pages/screen/src/assets/screens/factory/app.js、vue-support-parent-starter/pages/screen/src/assets/screens/factory/model.js
 - 当前有效口径：前端包 @pages/bigscreen；入口 ./src/index.ts；依赖内部包 4 个
 - 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 最近一次大任务结论：2026-12-16 展厅完成 UI/功能增强并全绿——颜色统一走 `--screen-*` 令牌（明暗两套，页面字面色值 0）、副标题动态屏数、页头与卡片展示屏说明、单屏失败可重试（清缓存+世代防旧回写）、iframe 动态标题 + `sandbox="allow-scripts"`、`prefers-reduced-motion` 停转、全屏改作用根节点（修掉退出按钮不可见）；`vite build` 产物 + preview 探针 32/32 ALL_PASS，报告 `02-监控/顶栏大屏入口权限与弹层验收/顶栏大屏入口权限与弹层验收.md` §9。此前 2026-12-14 为模块文档批量扫描填充。

@@ -209,7 +209,7 @@
                     variant="capsule"
                     nav-only
                     class="theme-skin-density-tabs"
-                    @update:model-value="(val: string) => changeSeasonDecoDensity(val as 'full' | 'minimal')"
+                    @update:model-value="(val: string) => changeSeasonDecoDensity(val as 'full' | 'standard' | 'minimal')"
                   />
                   <p class="skin-hint">{{ t("themeConfig.sections.skinDensityHint") }}</p>
                 </template>
@@ -1092,15 +1092,19 @@ const themeModeTabs = computed<ReTabItem[]>(() => [
   { name: "auto", label: t("themeConfig.themeModeTabs.auto"), icon: "Monitor" },
 ]);
 
-// 主题皮肤选项（默认 / 春节）→ 胶囊式分段控件；默认皮肤为系统默认、零装饰
-const themeSkinTabs = computed<ReTabItem[]>(() => [
-  { name: "default", label: t("themeConfig.themeSkinTabs.default"), icon: "Star" },
-  { name: "spring-festival", label: t("themeConfig.themeSkinTabs.springFestival"), icon: "Present" },
-]);
+// 主题皮肤选项：从 THEME_SKINS 注册表派生（新增皮肤只改注册表一处）
+const themeSkinTabs = computed<ReTabItem[]>(() =>
+  THEME_SKINS.map((skin) => ({
+    name: skin.id,
+    label: t(`themeConfig.themeSkinTabs.${skin.labelKey}`),
+    icon: skin.icon,
+  })),
+);
 
-// 装饰密度选项（全量 / 精简）：仅季节皮肤可见，精简只留剪纸条与角标
+// 装饰密度选项（全量 / 标准 / 精简）：仅季节皮肤可见
 const seasonDensityTabs = computed<ReTabItem[]>(() => [
   { name: "full", label: t("themeConfig.themeSkinTabs.densityFull"), icon: "Sparkle" },
+  { name: "standard", label: t("themeConfig.themeSkinTabs.densityStandard"), icon: "MagicStick" },
   { name: "minimal", label: t("themeConfig.themeSkinTabs.densityMinimal"), icon: "Filter" },
 ]);
 
@@ -1561,7 +1565,7 @@ function applyGlobalPreference(value: unknown): void {
     ["themeColor", typeof g.themeColor === "string" ? g.themeColor : undefined],
     ["themeMode", ["light", "dark", "auto"].includes(String(g.themeMode)) ? g.themeMode : undefined],
     ["themeSkin", THEME_SKINS.some((s) => s.id === String(g.themeSkin)) ? g.themeSkin : "default"],
-    ["seasonDecoDensity", g.seasonDecoDensity === "minimal" ? "minimal" : "full"],
+    ["seasonDecoDensity", g.seasonDecoDensity === "minimal" ? "minimal" : g.seasonDecoDensity === "standard" ? "standard" : "full"],
     ["layout", typeof g.layout === "string" ? g.layout : undefined],
     ["loginStyle", typeof g.loginStyle === "string" ? g.loginStyle : undefined],
     ["transition", typeof g.transition === "string" ? g.transition : undefined],
