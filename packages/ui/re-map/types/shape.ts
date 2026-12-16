@@ -3,6 +3,7 @@
  * @description 定义地图上绘制的图形的类型和接口
  */
 import type L from "leaflet";
+import { readToken, withAlpha } from "../utils/themeTokens";
 
 // 数据类型枚举
 export enum DataType {
@@ -143,33 +144,33 @@ export interface ExtendedShapeStyle extends ShapeStyle {
   };
 }
 
-// 默认样式
+// 默认样式（颜色取 koi 令牌，宿主未加载主题时回落组件自身行为）
 export const DEFAULT_SHAPE_STYLE: ExtendedShapeStyle = {
   stroke: {
-    color: "rgba(24, 144, 255, 1)",
+    color: readToken("--brand-500"),
     width: 2,
     lineDash: [],
   },
   fill: {
-    color: "rgba(24, 144, 255, 0.2)",
+    color: withAlpha(readToken("--brand-500"), 0.2),
   },
   point: {
     radius: 5,
     stroke: {
-      color: "rgba(24, 144, 255, 0.8)",
+      color: withAlpha(readToken("--brand-500"), 0.8),
       width: 2,
     },
     fill: {
-      color: "rgba(255, 255, 255, 0.8)",
+      color: withAlpha(readToken("--text-inverse"), 0.8),
     },
   },
   text: {
     font: "14px Calibri,sans-serif",
     fill: {
-      color: "#333",
+      color: readToken("--text-primary"),
     },
     stroke: {
-      color: "#fff",
+      color: readToken("--bg-container"),
       width: 3,
     },
     offsetY: -12,

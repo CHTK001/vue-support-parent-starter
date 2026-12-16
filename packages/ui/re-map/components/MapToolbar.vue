@@ -1218,6 +1218,7 @@ defineExpose({
   border: 2px solid transparent;
   z-index: 2005;
   pointer-events: auto !important;
+  color: var(--text-primary);
 
   &:hover {
     background-color: var(--bg-hover, var(--el-fill-color-light));
@@ -1570,6 +1571,7 @@ defineExpose({
   border: 2px solid transparent;
   z-index: 2005;
   pointer-events: auto !important;
+  color: var(--text-primary);
 
   &:hover {
     background-color: var(--bg-hover, var(--el-fill-color-light));
@@ -1739,6 +1741,24 @@ defineExpose({
   );
   border-radius: 4px;
   padding: 8px;
+}
+
+/* v-html 注入的图标不携带 scoped 的 data-v，颜色规则只能写在非 scoped 块。
+   图标数据里带 fill/stroke 字面量，深色主题下会「黑压黑」（工具栏图标看不见），
+   这里统一让它继承当前文字色；带 !important 的激活态白色规则仍然优先。 */
+.map-toolbar .svg-icon svg *[fill]:not([fill="none"]),
+.toolbar-submenu .svg-icon svg *[fill]:not([fill="none"]) {
+  fill: currentColor;
+}
+
+.map-toolbar .svg-icon svg *[stroke]:not([stroke="none"]),
+.toolbar-submenu .svg-icon svg *[stroke]:not([stroke="none"]) {
+  stroke: currentColor;
+}
+
+.map-toolbar .svg-icon svg path:not([fill]),
+.toolbar-submenu .svg-icon svg path:not([fill]) {
+  fill: currentColor;
 }
 
 /* 仅作用于地图工具栏自身 —— 这里原本是裸 .active 的**全局**规则（注释也自称「修改全局」），

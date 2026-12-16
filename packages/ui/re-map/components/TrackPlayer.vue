@@ -1795,7 +1795,7 @@ const onSpeedChange = () => {
   height: 100px;
   color: var(--text-tertiary);
   font-size: 13px;
-  background-color: #f9f9f9;
+  background-color: var(--bg-fill);
   border-radius: 8px;
 }
 
@@ -1803,7 +1803,7 @@ const onSpeedChange = () => {
   display: flex;
   flex-direction: column;
   gap: 15px;
-  background-color: #f9f9f9;
+  background-color: var(--bg-fill);
   border-radius: 10px;
   padding: 15px;
   box-shadow: inset 0 1px 3px color-mix(in srgb, var(--text-primary) 5%, transparent);
@@ -1813,7 +1813,7 @@ const onSpeedChange = () => {
   display: flex;
   gap: 18px;
   margin-bottom: 5px;
-  background-color: rgba(255, 255, 255, 0.7);
+  background-color: color-mix(in srgb, var(--bg-container) 72%, transparent);
   padding: 12px;
   border-radius: 8px;
 }
@@ -1823,7 +1823,7 @@ const onSpeedChange = () => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #444;
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
@@ -1876,14 +1876,14 @@ const onSpeedChange = () => {
   cursor: pointer;
   color: var(--el-text-color-primary);
   transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+  box-shadow: var(--shadow-sm);
 }
 
 .track-button:hover:not(:disabled) {
   color: var(--brand-500, var(--el-color-primary));
   border-color: var(--brand-500, var(--el-color-primary));
   transform: scale(1.05);
-  box-shadow: 0 4px 10px rgba(24, 144, 255, 0.15);
+  box-shadow: var(--shadow-brand);
 }
 
 .track-button:disabled {
@@ -1909,12 +1909,12 @@ const onSpeedChange = () => {
 
 .track-progress-bar {
   height: 6px;
-  background-color: #f0f0f0;
+  background-color: var(--bg-hover, var(--el-fill-color-light));
   border-radius: 3px;
   position: relative;
   margin-bottom: 8px;
   overflow: visible;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--text-primary) 10%, transparent);
   cursor: pointer;
 }
 
@@ -1923,7 +1923,7 @@ const onSpeedChange = () => {
   left: 0;
   top: 0;
   height: 100%;
-  background: linear-gradient(to right, var(--brand-500, var(--el-color-primary)), #36cfc9);
+  background: linear-gradient(to right, var(--brand-500, var(--el-color-primary)), var(--brand-300));
   border-radius: 3px;
   transition: width 0.1s linear;
 }
@@ -1947,7 +1947,7 @@ const onSpeedChange = () => {
 .track-progress-handle:hover,
 .track-progress-handle.active {
   transform: translate(-50%, -50%) scale(1.2);
-  box-shadow: 0 0 0 5px rgba(24, 144, 255, 0.2);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand-500) 20%, transparent);
 }
 
 .track-progress-time {
@@ -1995,7 +1995,7 @@ const onSpeedChange = () => {
   flex-direction: column;
   align-items: center;
   margin: 10px 0;
-  background-color: rgba(255, 255, 255, 0.7);
+  background-color: color-mix(in srgb, var(--bg-container) 72%, transparent);
   padding: 12px;
   border-radius: 8px;
 }
@@ -2012,7 +2012,7 @@ const onSpeedChange = () => {
   height: 5px;
   -webkit-appearance: none;
   appearance: none;
-  background: #e0e0e0;
+  background: var(--border-default);
   outline: none;
   border-radius: 3px;
   margin: 5px 0;
@@ -2056,7 +2056,7 @@ const onSpeedChange = () => {
   text-align: center;
   margin-top: 5px;
   padding: 3px 8px;
-  background-color: rgba(24, 144, 255, 0.1);
+  background-color: color-mix(in srgb, var(--brand-500) 10%, transparent);
   border-radius: 4px;
   display: inline-block;
   width: 100%;
@@ -2073,14 +2073,14 @@ const onSpeedChange = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: color-mix(in srgb, var(--text-primary) 45%, transparent);
 }
 
 .track-settings-content {
   width: 280px;
   background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 10px;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
 
@@ -2114,7 +2114,7 @@ const onSpeedChange = () => {
 
 .track-settings-footer {
   padding: 10px 15px;
-  border-top: 1px solid #f0f0f0;
+  border-top: 1px solid var(--border-subtle);
   text-align: right;
 }
 
@@ -2173,7 +2173,7 @@ const onSpeedChange = () => {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #444;
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
@@ -2218,13 +2218,13 @@ const onSpeedChange = () => {
 
 @keyframes pulse-border {
   0% {
-    box-shadow: 0 0 0 0 rgba(24, 144, 255, 0.7);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-500) 70%, transparent);
   }
   70% {
-    box-shadow: 0 0 0 6px rgba(24, 144, 255, 0);
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand-500) 0%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(24, 144, 255, 0);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-500) 0%, transparent);
   }
 }
 </style>
