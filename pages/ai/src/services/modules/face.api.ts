@@ -206,6 +206,17 @@ export interface FaceApi {
    * @return 关键点（原图像素）；不可用时 `matched=false`、`points` 为空
    */
   landmarkFace(file: File | Blob, filename?: string): Promise<FaceLandmarkResult>;
+  /**
+   * 人脸属性分析（多标签，一次输出性别 / 年龄 / 表情 / 口罩 / 眼镜 / 帽子 / 胡子 / 肤色）。
+   *
+   * <p>只有 `face` 分组配置了**多标签**属性模型（如 `cface-face-attribute`）时后端才受理；
+   * 配的是单标签模型时后端回业务错误，前端把原话展示出来，**不拿单标签结果冒充多标签**。</p>
+   *
+   * @param file     人脸图片
+   * @param filename 文件名
+   * @return 属性键值对（gender/genderScore/age/emotion/emotionScore/mask/glasses/hat/beard/skin…）
+   */
+  attributeDetail(file: File | Blob, filename?: string): Promise<Record<string, unknown>>;
   /** 1:N 识别：拿上传图片与向量库里已登记人脸比对 */
   identifyFace(file: File | Blob, filename?: string, groups?: string[]): Promise<FaceIdentifyResult>;
   /** 1:1 比对 */
@@ -513,6 +524,17 @@ export const faceApi: FaceApi = {
       signed: data?.signed,
       elapsedMs: data?.elapsedMs,
     };
+  },
+
+  /**
+   * 人脸属性分析（多标签）。
+   *
+   * <p>后端在 `attribute_model` 不是多标签模型时回业务错误（HTTP 200 + success=false），
+   * `unwrap` 会把它抛成异常，由调用方展示后端原话。</p>
+   */
+  async attributeDetail(this: ApiContext, file: File | Blob, filename = "face.png") {
+    const res = await this.client.post("/face/attributes/detail", toForm(file, filename), MULTIPART);
+    return unwrap<Record<string, unknown>>(assertBizOk(res)) ?? {};
   },
 
   async compareFaces(this: ApiContext, fileA: File | Blob, fileB: File | Blob, filenameA = "a.png", filenameB = "b.png") {

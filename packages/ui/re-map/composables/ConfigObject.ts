@@ -49,6 +49,8 @@ export class ConfigObject {
         (config as any).tileProxyBase.trim()
           ? (config as any).tileProxyBase.replace(/\/+$/, "")
           : "/geo/api",
+      minZoom: (config as any).minZoom,
+      maxZoom: (config as any).maxZoom,
     };
 
     // 鹰眼地图配置

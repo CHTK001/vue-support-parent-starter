@@ -119,6 +119,28 @@ function statusDotClass(node: ServerNodeView): string {
 }
 
 /**
+ * 报障用的整段服务信息（右键「复制服务信息」）。
+ *
+ * <p>只拼界面上已有的真实字段：状态、协议/引擎、监听、访问、插件启用数、
+ * 备注与错误首行。取不到的写「—」，不猜也不补默认值。</p>
+ */
+function serviceInfoText(node: ServerNodeView): string {
+  const meta = deriveStatusMeta(node);
+  const filters = node.filters ?? [];
+  const enabled = filters.filter(f => f.enabled !== false).length;
+  return [
+    `服务：${node.name}（#${node.id}）`,
+    `状态：${meta.text}`,
+    `协议：${node.protocolDesc || node.protocol || '—'} · ${node.engine || '—'}`,
+    `监听：${listenText(node)}`,
+    `访问：${node.serverUrl || '—'}`,
+    `插件：${enabled}/${filters.length}`,
+    `备注：${node.remark || '—'}`,
+    `最近错误：${errorBrief(node) || '—'}`,
+  ].join('\n');
+}
+
+/**
  * 左栏运行指标摘要。
  *
  * <p>只读后端快照（{@code runtimeMetrics}），不计算、不探活：有样本时显示
@@ -765,6 +787,7 @@ function buildContextMenu(node: ServerNodeView): ReContextMenuItem[] {
   }
   items.push(
     { separator: true },
+    { command: 'act:copy-info', label: '复制服务信息', icon: 'Document' },
     { command: 'act:copy-name', label: '复制名称', icon: 'DocumentCopy' },
     { command: 'act:copy-listen', label: '复制监听地址', icon: 'DocumentCopy' },
     { command: 'act:copy-url', label: '复制访问地址', icon: 'DocumentCopy', disabled: !node.serverUrl },
@@ -828,6 +851,9 @@ function onContextMenuSelect(key: string): void {
       break;
     case 'frp':
       openFrpRules(node);
+      break;
+    case 'copy-info':
+      void copyCardText(serviceInfoText(node), '服务信息已复制');
       break;
     case 'copy-name':
       void copyCardText(node.name, '服务名称已复制');
@@ -942,6 +968,34 @@ function buildComProxyWs(node: ServerNodeView, wsPath?: string): string {
   const port = node.port ?? (String(node.protocol || '').trim().toLowerCase() === 'com' ? 19090 : 19091);
   const path = wsPath && wsPath.startsWith('/') ? wsPath : `/client?nodeId=${node.id}`;
   return `ws://${host}:${port}${path}`;
+}
+
+/**
+ * 全局快捷键：Alt+N 新建、`/` 聚焦搜索、Esc 清空筛选。
+ *
+ * <p>输入类控件内不劫持（否则在文本框里按 `/` 会被吞）；Esc 只在确有筛选时
+ * 才清空，避免误触清掉用户正在看的结果。</p>
+ */
+function onGlobalKeydown(event: KeyboardEvent): void {
+  const target = event.target as HTMLElement | null;
+  const typing = !!target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable);
+  if (event.altKey && (event.key === 'n' || event.key === 'N')) {
+    event.preventDefault();
+    vm.openCreate();
+    return;
+  }
+  if (event.key === '/' && !typing) {
+    const input = document.querySelector<HTMLInputElement>('.svm-rail__search input');
+    if (input) {
+      event.preventDefault();
+      input.focus();
+      input.select();
+    }
+    return;
+  }
+  if (event.key === 'Escape' && !typing && vm.filtered) {
+    vm.resetFilters();
+  }
 }
 
 onMounted(() => {

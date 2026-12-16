@@ -186,6 +186,7 @@ export function rememberFieldHistory<T = string | number>(key: string, value: T,
   memoryFallback.set(name, merged as unknown[]);
   try {
     storeFor(name).set("items", merged as unknown[]);
+    touchIndex(name);
   } catch {
     /* 隐私模式/配额满/加密桥不可用：已落内存镜像，本页内仍可用 */
   }
@@ -206,6 +207,7 @@ export function removeFieldHistory<T = string | number>(key: string, value: T): 
   memoryFallback.set(name, merged as unknown[]);
   try {
     storeFor(name).set("items", merged as unknown[]);
+    touchIndex(name);
   } catch {
     /* 同上：内存镜像已更新 */
   }
@@ -221,6 +223,12 @@ export function clearFieldHistory(key: string): void {
     storeFor(name).remove("items");
   } catch {
     /* 内存镜像已清 */
+  }
+  /* 索引里也要摘掉，否则这条已空的字段仍占配额、还会把更新的字段挤出去 */
+  const index = readIndex();
+  if (name in index) {
+    delete index[name];
+    writeIndex(index);
   }
 }
 

@@ -318,6 +318,41 @@ function rootElement(): HTMLElement | null {
   return el instanceof HTMLElement ? el : null;
 }
 
+// ── 截断：全文提示与展开 / 收起 ──
+/** 是否已展开（展开后不再截断） */
+const expanded = ref(false);
+/** 当前是否处于截断约束下 */
+const clippingActive = computed<boolean>(
+  () => !expanded.value && (props.truncated === true || Boolean(props.lineClamp)),
+);
+/** 内容是否真的被裁掉（没超出就不该出现提示或展开入口） */
+const overflowing = ref(false);
+/** 展开入口是否显示：曾溢出过就一直保留，否则收起后按钮会消失 */
+const moreVisible = computed<boolean>(() => props.expandable === true && (overflowing.value || expanded.value));
+/** 截断且有溢出时把全文挂到原生 title */
+const titleText = computed<string | undefined>(() =>
+  props.tooltip === true && clippingActive.value && overflowing.value ? rawText.value : undefined,
+);
+
+/** 普通分支的 el-text props：展开后剥离截断，回到完整文本 */
+const normalTextProps = computed<Record<string, unknown>>(() => {
+  if (!expanded.value) return elTextProps.value;
+  const forwarded: Record<string, unknown> = { ...elTextProps.value };
+  delete forwarded.truncated;
+  delete forwarded.lineClamp;
+  return forwarded;
+});
+
+function measureOverflow(): void {
+  const root = rootElement();
+  if (!root || !clippingActive.value) {
+    if (!expanded.value) overflowing.value = false;
+    return;
+  }
+  overflowing.value =
+    root.scrollHeight > root.clientHeight + 1 || root.scrollWidth > root.clientWidth + 1;
+}
+
 /**
  * 按当前句的真实折行几何定位指示条。
  *
@@ -379,15 +414,23 @@ watch(textRef, () => {
   focusResizeObserver = undefined;
   const root = rootElement();
   if (root && typeof ResizeObserver !== "undefined") {
-    focusResizeObserver = new ResizeObserver(() => measureBar());
+    focusResizeObserver = new ResizeObserver(() => {
+      measureBar();
+      measureOverflow();
+    });
     focusResizeObserver.observe(root);
   }
   void nextTick(measureBar);
   observeSpoiler();
   void nextTick(buildSpoiler);
+  void nextTick(measureOverflow);
 });
 watch([sentences, currentIndex], () => {
   void nextTick(measureBar);
+});
+// 截断相关参数、正文或展开态变化后重新判定是否溢出
+watch([rawText, () => props.truncated, () => props.lineClamp, expanded], () => {
+  void nextTick(measureOverflow);
 });
 // 句子变少时把内部索引收回合法范围，避免文本回填后跳到越界位置
 watch(maxSentenceIndex, (max) => {
@@ -397,10 +440,12 @@ watch(maxSentenceIndex, (max) => {
 onMounted(() => {
   void nextTick(measureBar);
   void nextTick(buildSpoiler);
+  void nextTick(measureOverflow);
   if (typeof document !== "undefined" && document.fonts) {
     void document.fonts.ready.then(() => {
       measureBar();
       buildSpoiler();
+      measureOverflow();
     }).catch(() => undefined);
   }
 });
@@ -1003,10 +1048,18 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
   <ElText
     v-else
     ref="textRef"
-    v-bind="elTextProps"
+    v-bind="normalTextProps"
     class="re-text"
+    :title="titleText"
   >
     <slot>{{ text }}</slot>
+    <ReButton
+      v-if="moreVisible"
+      link
+      size="small"
+      class="re-text__more"
+      @click.stop="expanded = !expanded"
+    >{{ expanded ? collapseLabel : expandLabel }}</ReButton>
   </ElText>
 </template>
 
@@ -1123,6 +1176,11 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
 .re-text__sp-hide {
   margin-left: 8px;
   vertical-align: middle;
+}
+/* 截断后的展开入口：跟在正文行尾，不额外占一整行 */
+.re-text__more {
+  margin-left: 6px;
+  vertical-align: baseline;
 }
 /* 隐藏态默认不可选中，避免拖选露出透明正文轮廓 */
 .re-text--spoiler.is-unselectable .re-text__sp-body {

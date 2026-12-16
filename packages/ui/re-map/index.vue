@@ -183,6 +183,11 @@ const props = withDefaults(
       aggregationOptions?: AggregationOptions;
       // 天地图瓦片代理基地址（缺省 /geo/api，tk 只在服务端）
       tileProxyBase?: string;
+      // 缩放范围（不传则由 Leaflet 决定，通常 0~18）
+      minZoom?: number;
+      maxZoom?: number;
+      // 是否显示右上角缩放/复位控件（缺省显示）
+      showZoomControl?: boolean;
     }
   >(),
   {
@@ -204,6 +209,7 @@ const props = withDefaults(
       showProjected: false,
     }),
     overviewMapConfig: () => ({}),
+    showZoomControl: true,
     showScaleLine: true, // 默认显示比例尺
     tileProxyBase: "/geo/api", // 天地图后端代理基地址
     trackPlayerConfig: () => ({}), // 使用默认轨迹播放器配置
@@ -375,6 +381,9 @@ const config = computed(() => ({
   scrollWheelZoom: props.scrollWheelZoom,
   showToolbar: props.showToolbar,
   tileProxyBase: props.tileProxyBase,
+  minZoom: props.minZoom,
+  maxZoom: props.maxZoom,
+  showZoomControl: props.showZoomControl,
 }));
 
 const toolbarConfig = computed(() => {

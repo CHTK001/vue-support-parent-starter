@@ -40,13 +40,18 @@ function focusCellAt(idx: number) {
   el?.focus();
 }
 
+/** 按日期定位格子：不能按 days 下标取 DOM（days 含空占位，DOM 只有真实格，会整体错位） */
+function focusCellByDate(date: string) {
+  const el = document.querySelector(`.calendar-cell[data-date="${date}"]`) as HTMLElement | null;
+  el?.focus();
+}
+
 function onCellKeydown(ev: KeyboardEvent, idx: number) {
-  // Home 回到今天（当前月内定位；跨月由「上/下个月」按钮负责）
+  // Home 回到今天（当前月内按日期定位；跨月由「上/下个月」按钮负责）
   if (ev.key === "Home") {
-    const todayIdx = props.days.findIndex((cell) => cell?.date === today);
-    if (todayIdx < 0) return;
+    if (!props.days.some((cell) => cell?.date === today)) return;
     ev.preventDefault();
-    focusCellAt(todayIdx);
+    focusCellByDate(today);
     return;
   }
   if (ev.key !== "ArrowRight" && ev.key !== "ArrowLeft" && ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;

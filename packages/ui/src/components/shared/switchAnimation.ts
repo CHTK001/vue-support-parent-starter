@@ -186,18 +186,49 @@ export function readExplicitSwitchFlag(vm: {
  * 同父元素——Vue 会把 fragment 的子节点连续插在同一父节点下，紧跟锚点的元素就是组件首个子元素。
  * 只走两步，且要求父节点一致，避免误伤到组件之外的兄弟节点。</p>
  */
-function rootElementOf(vm: { $el?: unknown }): HTMLElement | null {
+/** 从 vnode 树里找第一个元素节点（组件 vnode 递归进 subTree，Fragment 递归 children） */
+function elementFromVNode(vnode: unknown, depth = 0): HTMLElement | null {
+  if (!vnode || typeof vnode !== "object" || depth > 10) return null;
+  const node = vnode as {
+    el?: Node | null;
+    component?: { subTree?: unknown } | null;
+    children?: unknown;
+  };
+  if (node.el && node.el.nodeType === 1) return node.el as HTMLElement;
+  if (node.component) {
+    const inner = elementFromVNode(node.component.subTree, depth + 1);
+    if (inner) return inner;
+  }
+  const kids = node.children;
+  if (Array.isArray(kids)) {
+    for (const kid of kids) {
+      const found = elementFromVNode(kid, depth + 1);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * 组件根元素。
+ *
+ * <p>优先从组件子树 vnode 里找第一个元素——对单根、fragment、异步布局组件都成立；
+ * 拿不到时才退回 `$el`（单根直接是元素）与「沿锚点找同父兄弟元素」的老路径。</p>
+ */
+function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLElement | null {
+  const fromTree = elementFromVNode(vm.$?.subTree);
+  if (fromTree && fromTree.isConnected) return fromTree;
   const el = vm.$el as Node | null | undefined;
-  if (!el) return null;
-  if (el.nodeType === 1) return el as HTMLElement;
+  if (el && el.nodeType === 1) return el as HTMLElement;
+  if (!el) return fromTree;
   let cursor: Node | null = el;
   // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
-  // 逐个跳到第一个同父元素（上限 24 个节点，够覆盖 ReSelect 这类多分支组件）。
+  // 逐个跳到第一个同父元素（上限 60 个节点，够覆盖多分支组件）。
   for (let step = 0; step < 60 && cursor; step += 1) {
     cursor = cursor.nextSibling;
     if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
   }
-  return null;
+  return fromTree;
 }
 
 /**

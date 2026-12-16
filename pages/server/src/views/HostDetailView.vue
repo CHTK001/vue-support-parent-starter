@@ -1717,8 +1717,20 @@ async function releaseHostMemory(): Promise<void> {
       <ReButton icon="RefreshRight" type="primary" :show-text="true" @click="refreshNow()">重试</ReButton>
     </div>
 
-    <!-- ================= 遥测控制台 ================= -->
-    <div class="panel">
+    <!-- Argus 性能页（复刻 performance.rs）：整页满宽、单列卡片；旧遥测控制台已停用 -->
+    <div class="argus-host">
+      <header class="argus-host__head">
+        <h1 class="argus-host__title">{{ hostName || `主机 #${hostId}` }}</h1>
+        <span class="argus-host__meta">{{ String(hostRecord?.serverHostAddress ?? "") }}</span>
+      </header>
+      <ProfilePerformance
+        :model="perfModel"
+        :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
+      />
+    </div>
+
+    <!-- ================= 遥测控制台（旧版，已停用待删除） ================= -->
+    <div class="panel" v-if="false">
       <!-- 面板头 -->
       <header class="ph">
         <div class="ph-left">

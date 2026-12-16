@@ -60,7 +60,7 @@
 
 ## 6. 任务：未完成
 
-- 日志检索首屏恒空：后端 `GET /v2/logger/events` 带 `start/end` 返回空、带 `cursor=logger:<app>:<D16>` 才返回数据；已在 `KvLoggerEventStore.query` 加「首页从时间窗起点起扫」并部署 194（SHA `6695255C…`），窗口查询仍空，根因待查（KV 引擎 `findAllByPrefix` 的 afterKey 语义 / 时间单位 / 扫描预算三选一，未定论前不得标注修复）。
+- 日志检索首屏恒空：实测定位为**不传 `app` 的事件查询恒空**（`/v2/logger/events?limit=3`、`&start=0&end=+1d`、`&start=-24h&end=now` 三种都 `items:[]`；`&app=monitor&start=-24h&end=now` 返回 3 条真实事件，`ts` 为毫秒）。即 `prefix="logger:"` 的扫描拿不到批次、`prefix="logger:<app>:"` 正常；前端「全部应用」默认不传 `app`，故页面恒空态。已在 `KvLoggerEventStore.query` 加「首页从时间窗起点起扫」种子键并部署 194（SHA `6695255C…`，备份 `.bak-kvquery-20261216-170914`），app 作用域查询因此不再全量扫描；**空 app 的跨应用合并分页未实现，仍属未闭环缺陷。**
 - 检索页密度切换点击超时、行展开无行、控制台「清空缓冲」被 SSE 回填、封锁页「解除封锁」输入定位失败，均属探针与真实语义待重写。
 
 ## 7. 上下文说明（大任务后必更新）
