@@ -18,6 +18,8 @@ interface Props {
   reverseColor?: boolean;
   /** 外观：modern（默认，胶囊底 + 图标徽标）/ el（旧版纯文字） */
   layout?: "el" | "modern";
+  /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+  switchAnimation?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {

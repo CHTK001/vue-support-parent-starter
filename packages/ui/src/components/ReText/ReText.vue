@@ -433,6 +433,8 @@ const spoilerOptions = computed<ReTextSpoilerOptions>(() =>
 
 /** 内部揭示状态：spoilerRevealed 未受控时使用，并从 spoiler 初始配置播种 */
 const innerRevealed = ref(spoilerOptions.value.revealed === true);
+/** 用户是否手动改过揭示状态：没改过时仍跟随 spoiler.revealed，改过以后由交互说了算 */
+let revealedTouched = false;
 /** 实际揭示状态：受控值优先 */
 const revealed = computed<boolean>(() => props.spoilerRevealed ?? innerRevealed.value);
 
@@ -748,6 +750,7 @@ function observeSpoiler(): void {
 /** 撰写揭示状态：受控时只回写 v-model，实际渲染由 revealed 计算属性驱动 */
 function setRevealed(next: boolean): void {
   if (!spoilerActive.value || next === revealed.value) return;
+  revealedTouched = true;
   if (props.spoilerRevealed === undefined) innerRevealed.value = next;
   emit("update:spoilerRevealed", next);
   emit("spoiler-change", next);
@@ -815,9 +818,19 @@ watch(revealed, (value) => {
   spoilerOrigin = null;
 });
 watch(
-  () => [spoilerOptions.value.density, spoilerOptions.value.size, spoilerOptions.value.color],
+  () => [
+    spoilerOptions.value.density,
+    spoilerOptions.value.size,
+    spoilerOptions.value.color,
+    spoilerOptions.value.revealed,
+  ],
   () => {
-    if (!spoilerActive.value || revealed.value) return;
+    if (!spoilerActive.value) return;
+    // 未被用户改过时，spoiler.revealed 仍是「初始值」；改过以后以交互状态为准
+    if (!revealedTouched && props.spoilerRevealed === undefined) {
+      innerRevealed.value = spoilerOptions.value.revealed === true;
+    }
+    if (revealed.value) return;
     void nextTick(buildSpoiler);
   },
 );

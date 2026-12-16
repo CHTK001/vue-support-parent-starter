@@ -14,6 +14,7 @@
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
+| wasm 不可用时可选降级启动（`app.cryptoOptional`，默认 false） | 支持 | `createApp` 改 `Promise.allSettled` 结算：`cryptoOptional=true` 时 wasm 失败不阻断挂载，转为占位 crypto（调用即抛错）+ 关闭存储/请求加密与签名 + 右下角角标「加密未启用」；`AppContext.cryptoDegraded` 暴露状态。默认 false 时保持「失败即抛 SystemException」 |
 | MessageBox layout 切换（el/lucian，默认 el） | 支持 | `src/msg.ts`（`setMessageBoxLayout` + 单次 `options.layout`）、`src/messageBoxLucian.ts`（#436，含右上角关闭钮与 prompt 校验透传）；真点验收 31/31，增强复验 H12–H15，报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收` |
 
 ## 3. SPI 支持矩阵
@@ -25,6 +26,7 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~wasm 加密不可用的可选降级启动~~（2026-12-16，证据：`createApp.ts` 改 `Promise.allSettled` 分支 + `createUnavailableCrypto/disableEncryption/showCryptoDegradedNotice`；`config.app.cryptoOptional` 默认 false，仅验收/弱设备显式开启；默认路径语义不变）
 - ~~顶部个人中心扩展注册契约~~（2026-12-14，证据：`packages/core/src/profileExtensions.ts` 已落地并由 `packages/core/src/index.ts` 导出；按 id upsert、order 排序、tab 型菜单仅在对应页签启用时显示；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
 - ~~顶部个人中心扩展增强契约~~（2026-12-15，证据：`ProfileVisibilityContext` 权限谓词、`ProfileBadgeValue` 函数/ref 角标求值、`badgeTone/source/tip`、按来源批量注销与调试快照已落地；定向 vue-tsc `TARGET_HITS=0`；登录态真点复验仍单列 §6）
 - ~~MessageBox layout 切换（el/lucian 双布局，默认 el 不破存量）~~（2026-12-15，证据：浏览器真点 31/31；报告 `06-设计系统与组件/ReSelect等四组件历史与锁定验收`，截图 19 张）

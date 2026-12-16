@@ -9,16 +9,25 @@
         're-select-square--vertical': vertical,
       },
     ]"
+    :role="multiple ? 'group' : 'radiogroup'"
+    :aria-multiselectable="multiple ? 'true' : undefined"
+    :aria-disabled="disabled ? 'true' : undefined"
   >
     <div
-      v-for="opt in displayOptions"
+      v-for="(opt, idx) in displayOptions"
       :key="String(opt.value)"
+      :ref="(el) => setItemEl(el, idx)"
       :class="[
         're-select-square__item',
         { 're-select-square__item--active': isSelected(opt) },
       ]"
       :title="opt.label"
+      :role="multiple ? 'checkbox' : 'radio'"
+      :aria-checked="isSelected(opt)"
+      :aria-disabled="disabled || opt.disabled ? 'true' : undefined"
+      :tabindex="tabIndexOf(idx, opt)"
       @click="select(opt)"
+      @keydown="(e: KeyboardEvent) => onItemKeydown(e, idx, opt)"
     >
       <span v-if="vertical && iconFor(opt)" class="re-select-square__icon-badge">
         <StateIcon
@@ -81,7 +90,7 @@
  * （缺省回退到 {@code icon}）—— 选中显示 activeIcon，未选中显示 inactiveIcon，
  * 视觉上「当前档位」与「其余档位」用不同图标区分；未选中项灰字灰图标。
  */
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import StateIcon from "../../ReStateIcon/StateIcon.vue";
 import type { ReOption, ReSelectSize } from "../types";
 
@@ -166,7 +175,7 @@ function iconFor(opt: ReOption): string {
 }
 
 function select(opt: ReOption) {
-  if (props.disabled) return;
+  if (props.disabled || opt.disabled) return;
   if (props.multiple) {
     const arr = Array.isArray(props.modelValue) ? [...props.modelValue] : [];
     const idx = arr.indexOf(opt.value);
@@ -175,6 +184,90 @@ function select(opt: ReOption) {
     emit("update:modelValue", arr as (string | number)[]);
   } else {
     emit("update:modelValue", opt.value as string | number);
+  }
+}
+
+/* ========== 键盘与读屏（APG：单选 radiogroup + roving tabindex；多选 checkbox 组） ==========
+   此前整组是裸 div + @click：只能鼠标点，读屏也拿不到「哪项已选」。 */
+
+/** 每项的真实 DOM（roving tabindex 需要主动移焦） */
+const itemEls = ref<Array<HTMLElement | null>>([]);
+
+function setItemEl(el: unknown, idx: number): void {
+  itemEls.value[idx] = (el as HTMLElement | null) ?? null;
+}
+
+/** Tab 落点：已选项优先，否则第一个可用项（组内只保留一个 tabindex=0） */
+const rovingIndex = computed<number>(() => {
+  const list = props.options ?? [];
+  const selected = list.findIndex((o) => isSelected(o) && !o.disabled);
+  if (selected >= 0) return selected;
+  return list.findIndex((o) => !o.disabled);
+});
+
+function tabIndexOf(idx: number, opt: ReOption): number {
+  if (props.disabled || opt.disabled) return -1;
+  return idx === rovingIndex.value ? 0 : -1;
+}
+
+/** 可用项下标（跳过 disabled），用于方向键/Home/End 循环移动 */
+function enabledIndexes(): number[] {
+  const out: number[] = [];
+  (props.options ?? []).forEach((opt, i) => {
+    if (!opt.disabled) out.push(i);
+  });
+  return out;
+}
+
+function focusAt(index: number): void {
+  itemEls.value[index]?.focus();
+}
+
+function moveFocus(from: number, dir: 1 | -1): void {
+  const idxs = enabledIndexes();
+  if (!idxs.length) return;
+  const pos = idxs.indexOf(from);
+  const nextIdx = pos < 0 ? idxs[0] : idxs[(pos + dir + idxs.length) % idxs.length];
+  focusAt(nextIdx);
+}
+
+/**
+ * 单项键盘：
+ * Enter / Space 选中（与点击同一条 select，多选即切换）；
+ * 左右 / 上下 移动焦点（横向与竖向档位都接受两组方向键）；
+ * Home / End 到首/末可用项。
+ */
+function onItemKeydown(e: KeyboardEvent, idx: number, opt: ReOption): void {
+  if (props.disabled) return;
+  if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+    e.preventDefault();
+    select(opt);
+    return;
+  }
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+    e.preventDefault();
+    moveFocus(idx, 1);
+    return;
+  }
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+    e.preventDefault();
+    moveFocus(idx, -1);
+    return;
+  }
+  if (e.key === "Home") {
+    const idxs = enabledIndexes();
+    if (idxs.length) {
+      e.preventDefault();
+      focusAt(idxs[0]);
+    }
+    return;
+  }
+  if (e.key === "End") {
+    const idxs = enabledIndexes();
+    if (idxs.length) {
+      e.preventDefault();
+      focusAt(idxs[idxs.length - 1]);
+    }
   }
 }
 </script>
@@ -310,6 +403,18 @@ function select(opt: ReOption) {
   font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+/* 键盘焦点：只在盒内画环（koi 口径，不外扩盖相邻项）；鼠标点击不显示 */
+.re-select-square__item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.re-select-square__item--active:focus-visible {
+  /* 选中态本身已有光环，焦点再叠一层更亮的主色环以示区分 */
+  box-shadow:
+    var(--focus-ring),
+    0 0 0 2px var(--el-color-primary, #409eff);
 }
 
 .re-select-square__fallback {

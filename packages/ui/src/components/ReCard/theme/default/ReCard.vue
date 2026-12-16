@@ -26,6 +26,8 @@ const props = withDefaults(
   defineProps<{
     /** 布局：default（标准带框） / simple（无边框、hover 浮起） */
     layout?: "el" | "default" | "simple";
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+    switchAnimation?: boolean;
     header?: string;
     /** 卡片标题（与 header 二选一，更语义化） */
     title?: string;

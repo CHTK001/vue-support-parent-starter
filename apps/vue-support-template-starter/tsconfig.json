@@ -22,6 +22,7 @@
       "@pages/generator/*": ["pages/generator/*"],
       "@repo/languages": ["packages/languages/src/index.ts"],
       "@repo/ui/components/*": ["packages/ui/src/components/*"],
+      "@repo/ui/switch-animation": ["packages/ui/src/components/shared/switchAnimation.ts"],
       "@repo/ui/three-models": ["packages/ui/src/components/ThreeModels/index.ts"],
       "@repo/ui/re-button": ["packages/ui/src/components/ReButton/index.ts"],
       "@repo/ui/re-kit": ["packages/ui/src/components/ReKit/index.ts"],

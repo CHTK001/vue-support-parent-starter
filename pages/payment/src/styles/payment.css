@@ -744,6 +744,20 @@
   gap: 6px;
   min-width: 0;
 }
+/* 支付方式工具条右侧动作组 */
+.pay-methods-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* 能力矩阵弹窗：顶部筛选条与说明同一行，窄屏换行 */
+.pay-capability__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
 .pay-method-card > .el-button {
   align-self: flex-start;
 }

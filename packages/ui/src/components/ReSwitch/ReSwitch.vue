@@ -23,6 +23,8 @@ const props = withDefaults(
   defineProps<{
     /** 布局类型：default（原生行内）| card（卡片式）| modern（现代化扁平）| square（正方形纯图标）| popover（纯方块入口 + 无边框浮层取档）| radio（分段单选是/否） */
     layout?: "el" | "default" | "card" | "modern" | "square" | "popover" | "radio";
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+    switchAnimation?: boolean;
     /** 主标题（通用） */
     title?: string;
     /** 灰色小标题（通用） */

@@ -16,6 +16,7 @@
 | 包入口 ./src/index.ts | 支持 | package.json 入口（./src/index.ts） |
 | storage 命名空间工具（prefix / noPrefixKeys / userScopeKeys / userId 注入） | 支持 | `src/shared.ts` 的 `getStorageKey`（纯函数，React 侧复用）+ `src/config.ts` 的响应式包装 |
 | `userScopeKeys` 业务前缀条目（`field-history` → `field-history:<key>`） | 支持 | `src/shared.ts:matchesUserScopeKey`（完整 key 精确命中；前缀条目按「前缀+冒号」命中子 key，`tab` 不误命中 `tabs`）；逻辑探针 13/13（`temp/field-history-scope/check-prefix.ts`） |
+| `app.cryptoOptional`（wasm 不可用时降级启动，默认 false） | 支持 | `src/types/config.ts` 的 `AppSystemConfig.cryptoOptional`，消费方 `@repo/core` 的 `createApp`；默认未配置 = 保持「wasm 失败即抛错」 |
 
 ## 3. SPI 支持矩阵
 

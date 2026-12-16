@@ -897,10 +897,42 @@ async function loadChannels(): Promise<void> {
 async function loadCatalog(): Promise<void> {
   try {
     catalog.value = await fetchChannelCatalog();
-  } catch {
-    catalog.value = []; // 目录为辅助信息，失败不阻塞页面
+    catalogError.value = "";
+  } catch (error) {
+    catalog.value = [];
+    catalogError.value =
+      error instanceof Error && error.message
+        ? error.message
+        : "支付方式目录请求失败";
+  } finally {
+    catalogLoaded.value = true;
   }
 }
+
+// ---------- 支付能力矩阵 ----------
+const capabilityVisible = ref(false);
+const capabilityOnlyUnimplemented = ref(false);
+const CAPABILITY_FILTERS = [
+  { label: "全部", value: false },
+  { label: "仅未实现", value: true },
+];
+/** 能力矩阵行：直接摊平目录里的实现/验收标签，不二次推导。 */
+const capabilityRows = computed(() =>
+  catalog.value
+    .filter(
+      (guide) => !capabilityOnlyUnimplemented.value || guide.implemented !== true,
+    )
+    .map((guide) => ({
+      key: `${guide.channelType}/${guide.channelSubType ?? "-"}`,
+      channelType: guide.channelType,
+      channelSubType: guide.channelSubType ?? "-",
+      title: guide.title ?? "",
+      implemented: guide.implemented === true,
+      supportLabel:
+        guide.supportLabel || (guide.implemented ? "已实现" : "暂未实现"),
+      acceptanceLabel: guide.acceptanceLabel || "资金未实测",
+    })),
+);
 
 // ---------- 渠道新建 / 编辑 ----------
 const channelVisible = ref(false);
@@ -1245,6 +1277,10 @@ function methodSupport(guides: PaymentMethodGuideVO[]): {
   label: string;
 } {
   const list = guides ?? [];
+  if (!catalogLoaded.value) {
+    // 目录没加载完/加载失败时不能下"暂未实现"结论，否则会把真实能力说成缺失
+    return { implemented: false, label: "支持情况未知" };
+  }
   const implemented = list.some((guide) => guide.implemented === true);
   return {
     implemented,
@@ -1676,15 +1712,27 @@ onMounted(() => {
         <div class="pay-methods-context">
           <div>
             <strong>{{ channelMerchant?.merchantName }}</strong>
+            <p v-if="catalogError" role="alert" class="pay-form-tip">
+              支付方式能力目录未加载：{{ catalogError }}，下方能力标签暂不可信。
+            </p>
           </div>
-          <ReButton
-            layout="square"
-            icon="Refresh"
-            aria-label="刷新支付方式"
-            tip="刷新支付方式（选择支付方式配置收款参数，再启用渠道）"
-            :loading="cLoading"
-            @click="loadChannels"
-          />
+          <div class="pay-methods-actions">
+            <ReButton
+              layout="square"
+              icon="Grid"
+              aria-label="支付能力矩阵"
+              tip="查看各渠道子类型的实现与资金验收状态"
+              @click="capabilityVisible = true"
+            />
+            <ReButton
+              layout="square"
+              icon="Refresh"
+              aria-label="刷新支付方式"
+              tip="刷新支付方式（选择支付方式配置收款参数，再启用渠道）"
+              :loading="cLoading"
+              @click="loadChannels"
+            />
+          </div>
         </div>
         <p v-if="!cLoading && !cLoaded" role="alert" class="pay-form-tip">
           支付方式读取失败，请刷新后重试。
@@ -2485,6 +2533,54 @@ onMounted(() => {
           @click="submitChannel"
         />
       </template>
+    </ReDialog>
+    <ReDialog
+      v-model="capabilityVisible"
+      title="支付能力矩阵"
+      size="760px"
+      destroy-on-close
+    >
+      <div class="pay-capability">
+        <div class="pay-capability__bar">
+          <ReSegmented
+            v-model="capabilityOnlyUnimplemented"
+            :options="CAPABILITY_FILTERS"
+            aria-label="能力矩阵筛选"
+          />
+          <span class="pay-form-tip"
+            >“已实现”= 当前版本能发起该子类型的渠道调用；“资金未实测”= 尚未完成真实资金闭环。</span
+          >
+        </div>
+        <p v-if="catalogError" role="alert" class="pay-form-tip">
+          目录未加载：{{ catalogError }}
+          <ReButton size="small" @click="loadCatalog">重试</ReButton>
+        </p>
+        <el-table
+          v-else
+          :data="capabilityRows"
+          size="small"
+          max-height="460"
+          empty-text="没有匹配的支付方式"
+        >
+          <el-table-column prop="channelType" label="渠道" width="110" />
+          <el-table-column prop="channelSubType" label="子类型" width="130" />
+          <el-table-column prop="title" label="场景" min-width="180" />
+          <el-table-column label="能力" width="110">
+            <template #default="{ row }">
+              <ReTag size="small" :type="row.implemented ? 'success' : 'info'">{{
+                row.supportLabel
+              }}</ReTag>
+            </template>
+          </el-table-column>
+          <el-table-column label="资金验收" width="120">
+            <template #default="{ row }">
+              <ReTag size="small" type="warning">{{
+                row.acceptanceLabel
+              }}</ReTag>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
     </ReDialog>
   </div>
 </template>

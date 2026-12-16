@@ -22,13 +22,19 @@
 | 未连通未实测徽标（顶部工具条） | 支持 | 2026-12-16 真点通过：`d03-control.png` 工具条显示「未实测 · 未连通」，同屏可见信令地址与 `signaling running=true`（`temp/ui-enhance-accept/results-control3.json` 8/9） |
 | 写请求 CSRF 注入 | 支持 | `src/api/controlApi.ts#request` 注入 `X-CSRF-TOKEN`（cookie `XSRF-TOKEN` double-submit，与 `@repo/core` httpCrypto 同契约）；修复前 `POST /control/session/create` 被 194 `OauthCsrfFilter` 403，修复后浏览器内 200（2026-12-16） |
 | 连接中间态与 DataChannel 就绪态门控 | 支持 | `connecting` 在 ICE 终态前保持、键鼠控件由 `channelReady` 门控；2026-12-16 浏览器内「信令已连接 / 画面已连通 · 控制通道建立中」阶段文案与禁用态真点通过 |
-| 未连通未实测徽标（顶部工具条） | 支持 | 2026-12-16 真点通过：`d03-control.png` 工具条显示「未实测 · 未连通」，同屏可见信令地址与 `signaling running=true`（`temp/ui-enhance-accept/results-control3.json` 8/9） |
+| 画面就绪态（LIVE 徽标不说谎） | 支持 | `mediaReady` 只在 `videoWidth>0` 时置位；2026-12-16 浏览器实测无视频帧时徽标为「控制已通 · 无画面」、`stage-meta` 为「控制已通 · 画面未到（配置 15 FPS）」，断言 `stage-badge-truth badge=控制已通 · 无画面 videoWidth>0=false`（`10-end-session-confirm.png`） |
+| 采集诊断（屏幕数量与失败原因分开） | 支持 | `/control/config` 增 `screenCount` / `captureError`，`/control/screens` 枚举失败改回 502 并带原因；门户测试 `configReportsScreenCountAndCaptureErrorSeparately`、`screensFailAsGatewayErrorInsteadOfSilentEmptyList` 通过；页面失败显示「桌面采集源枚举失败：<原因>」+ 重试 |
+| 会话结束语义（断开 ≠ 结束） | 支持 | `onDisconnect` 只关本页 Peer 并保留会话；`onEndSession` / `onDestroySession` 经确认框销毁会话，取消路径零 DELETE；2026-12-16 实测 `end-session-confirm-shown`、`end-session-cancel-no-delete before=0 after=0`、`session-row-destroy-buttons count=1` |
+| 键盘捕获范围（不吞宿主快捷键） | 支持 | 捕获只在指针进入画面区（`stageActive`）且 DataChannel 就绪时生效；指针移出即补发已按键 up（`onStageLeave`）；开启提示写明「把指针移入画面区后按键才会转发」 |
+| 断线重连提示（响应式） | 支持 | 重连次数/延迟/排程态改为 `ref`，顶栏不再因非响应式变量永不更新；文案改为「第 N/3 次重连已排程（X 秒内）」，不假装逐秒倒计时 |
 
 ## 3. SPI 支持矩阵
 
 本模块无 SPI 提供与消费：`src/` 内无 `ServiceProvider`、`META-INF/extensions` 或 `@Spi` 引用（2026-12-14 grep 命中均为路由导出、REST 接口与浏览器 `WebSocket`/`RTCPeerConnection`，无 SPI 索引）。本模块通过 REST 契约与信令 WebSocket 消费后端能力，不通过 SPI 取实现。
 
 ## 4. 任务：已完成
+
+- ~~P0 真实性与边界增强（画面就绪态 / 采集诊断 / 会话结束语义 / 键盘捕获范围 / 重连提示响应式）~~（2026-12-16，证据：后端 `ControlController` 配置增 `screenCount`/`captureError`、屏幕枚举失败改 502；`mvn -o test -Dtest=ControlPortalTest` **10/10**；前端私有 dist 静态验收 `temp/control-prod-accept/results.json`：`stage-badge-truth badge=控制已通 · 无画面 videoWidth>0=false`、`ctl-end-session-btn roleCount=1`、`end-session-confirm-shown`、`end-session-cancel-no-delete before=0 after=0`、`session-row-destroy-buttons count=1`、`console-errors real=0`；截图 `05-connect-attempt.png`/`10-end-session-confirm.png`。唯一 FAIL 仍是探针菜单点击选择器，靠 hash 兜底且断言通过，非产品问题）
 
 - ~~生产级浏览器逐控件验收（194 + 构建产物）~~（2026-12-16，证据：`temp/control-prod-accept/results.json`，本机 Playwright Chromium + 私有 dist 静态服务；登录→二次认证→进入远控页→填会话→建连→信令 WS 打开→切页签→日志跟随/收起→左栏收/展→刷新→快照禁用态→触摸派发全通，网络证据 `/control/config` 200、`/control/sessions` 200、`POST /control/session/create` 200、`/control/screens` 200；截图 `00-boot.png`/`02-after-login.png`/`04-remote-page.png`/`05-connect-attempt.png`/`06-screens-tab.png`/`07~09-*.png`。唯一未通的是探针菜单点击选择器（动态菜单叶子未命中，靠 hash 兜底进页），非产品问题）
 - ~~写请求 403 修复（控制台客户端补 CSRF double-submit）~~（2026-12-16，证据：194 `boot.log` 定因 `OauthCsrfFilter` 拒绝 `POST /control/session/create`；`controlApi.ts#request` 注入 `X-CSRF-TOKEN`（cookie `XSRF-TOKEN`）且带 `credentials:"include"`，重建后浏览器内 create 由 403 变 200（`results.json` 网络证据））
@@ -48,5 +54,5 @@
 
 - 关键类/入口：页面 `src/views/ScControl.vue`；REST 客户端 `src/api/controlApi.ts`；路由 `src/routes/index.ts`。
 - 当前有效口径：浏览器为 offerer，须先建 DataChannel 并加 `recvonly` video transceiver；offer 发送前缓存 ICE 候选；带 `sessionId` 握手只认会话级短时令牌，无令牌即中止并回收会话；键鼠事件经 DataChannel 发送，键盘用 `KeyboardEvent.code` 映射到 Java AWT VK；连接质量只读 `getStats` 真值，未拿到不臆造。写请求（POST/DELETE）必须带 CSRF double-submit：cookie `XSRF-TOKEN` 回填到 `X-CSRF-TOKEN` 头（已在 `controlApi.ts#request` 落地，2026-12-16），裸 fetch 直发会被 194 平台 `OauthCsrfFilter` 403。
-- 易踩坑：Obscura 0.2.9 的 WebSocket 是假通道且 wasm Worker（`blob:` import）跑不起来，登录链在 Obscura 下必断（`solution` 见 §2）；真正连通/FPS 证据用本机 Playwright Chromium（已装二进制，不下载）。未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 验收优先复用当时占着实例的进程跑探针（多会话轮换时属主校验只认祖先链 PID），确需静态服务时只准在 8848 完全空置的同一命令内起停，构建产物优先落私有目录（如 `temp/dist-ctrl`）避免与他会话共写 `dist/`；194 后端整体回 `400 请求路径不合法` 时先用不存在路径交叉判别（`/nonexistent-xyz` 同样 400 才是宿主前置拦截，不是 control 单点故障）。
+- 易踩坑：**`connected` 不等于画面可用**——`channelReady` 只说明控制通道开了，`mediaReady` 才表示真有视频帧；徽标/`stage-meta` 必须按三级状态说话，否则黑屏也显示 LIVE。`/control/screens` 的「枚举失败」与「确实没有屏幕」必须分开（后者 200 空列表，前者 502 + 原因），否则用户会去查屏幕设置而不是查采集服务。**断开与结束是两件事**：断开只关本页 Peer 并保留会话，结束（带确认、取消零 DELETE）才销毁。**键盘捕获必须限定在画面区**（`stageActive`），否则会吞掉宿主页面快捷键；指针移出要补发已按键 up。**重连提示的计数/延迟必须是 `ref`**，写成普通 `let` 时 computed 永不重算、顶栏提示永远不出现。Obscura 0.2.9 的 WebSocket 是假通道且 wasm Worker（`blob:` import）跑不起来，登录链在 Obscura 下必断；真正连通/FPS 证据用本机 Playwright Chromium（已装二进制，不下载）。未连通时 FPS 徽标只能显示配置值；页面不得自造颜色，色值只走 koi 令牌；探针登录等待只认密码框挂载（`#app` 子节点不等于表单就绪）；8848 验收优先复用当时占着实例的进程跑探针（多会话轮换时属主校验只认祖先链 PID），确需静态服务时只准在 8848 完全空置的同一命令内起停，构建产物优先落私有目录（如 `temp/dist-ctrl2`）避免与他会话共写 `dist/`；194 后端整体回 `400 请求路径不合法` 时先用不存在路径交叉判别（`/nonexistent-xyz` 同样 400 才是宿主前置拦截，不是 control 单点故障）。
 - 最近一次大任务结论：2026-12-16 完成生产级浏览器验收（`temp/control-prod-accept/`）：登录（含二次认证协作取码）→ 进入 `/control/remote` → 填会话 `accept-prod-001` → `session/create` 200 → 信令 `ws://172.16.9.194:10000/webrtc` 打开 → DataChannel 打开、显示「已连接 · 控制通道已打开」、会话 1 端；页签键盘漫游、日志收起/跟随开关、左栏收/展、刷新、快照禁用态、触摸 Pointer 全部真点通过。194 无桌面采集源（`[screens] 0 个屏幕源`），画面区黑屏属诚实空态，切屏与实测 FPS 仍为降级/待补。本轮实修：控制台客户端 CSRF 注入、`JobView.vue` 恢复（多行基线 + `taskType`/`dispatchOnce` 在途逻辑）、`PolicyReplayGraph.vue` 非法 `export` 删除；`vite build` 仅跑构建（全量 `vue-tsc` 仍 OOM，未冒充通过）。`ScControl.vue`、`controlApi.ts` 与本文件当前为工作区未提交改动。

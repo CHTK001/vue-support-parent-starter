@@ -7,7 +7,7 @@
  * 关闭类命令在本组件内直接结算成 {@code close} / {@code close-many} 事件，
  * 其余命令原样抛出 {@code command} 交宿主处理。</p>
  */
-import { computed, onMounted, onUpdated, ref } from "vue";
+import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReContextMenu from "../ReContextMenu";
 import type { ReContextMenuItem } from "../ReContextMenu";
@@ -46,7 +46,66 @@ const emit = defineEmits<{
   (e: "add"): void;
   (e: "command", payload: { command: string; tabId: string }): void;
   (e: "menu-command", payload: { command: string; tabId: string }): void;
+  (e: "reorder", payload: { from: number; to: number }): void;
 }>();
+
+/* ---------- 拖拽排序 ---------- */
+
+const dragIndex = ref(-1);
+const dragOverIndex = ref(-1);
+
+function onDragStart(event: DragEvent, index: number): void {
+  dragIndex.value = index;
+  dragOverIndex.value = index;
+  event.dataTransfer?.setData("text/plain", String(index));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+}
+
+function onDragOver(event: DragEvent, index: number): void {
+  if (dragIndex.value < 0) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+  dragOverIndex.value = index;
+}
+
+function onDrop(event: DragEvent, index: number): void {
+  event.preventDefault();
+  const from = dragIndex.value;
+  if (from >= 0 && from !== index) emit("reorder", { from, to: index });
+  dragIndex.value = -1;
+  dragOverIndex.value = -1;
+}
+
+function onDragEnd(): void {
+  dragIndex.value = -1;
+  dragOverIndex.value = -1;
+}
+
+/* ---------- 溢出下拉：页签放不下时在右端列全部页签 ---------- */
+
+const overflowMenuRef = ref<InstanceType<typeof ReContextMenu> | null>(null);
+const overflowOpen = ref(false);
+
+const overflowItems = computed<ReContextMenuItem[]>(() =>
+  props.tabs.map((tab) => ({
+    label: tab.label,
+    command: tab.id,
+    disabled: tab.id === activeId.value,
+    shortcut: tab.dirty ? "●" : "",
+  })),
+);
+
+function openOverflow(event: MouseEvent): void {
+  const target = event.currentTarget as HTMLElement;
+  const rect = target.getBoundingClientRect();
+  overflowOpen.value = true;
+  nextTick(() => overflowMenuRef.value?.open(rect.right, rect.bottom + 4));
+}
+
+function onOverflowPick(command: string): void {
+  overflowOpen.value = false;
+  select(command);
+}
 
 const activeId = computed(() => props.modelValue || props.tabs[0]?.id || "");
 
@@ -86,6 +145,11 @@ const tabWidths = ref(new Map<string, number>());
 
 function measureLockedWidths(): void {
   if (!scrollEl.value) return;
+  const el = scrollEl.value;
+  const max = Math.max(0, el.scrollWidth - el.clientWidth);
+  if (max !== scrollState.value.max || el.scrollLeft !== scrollState.value.left) {
+    scrollState.value = { left: el.scrollLeft, max };
+  }
   let changed = false;
   const next = new Map(tabWidths.value);
   scrollEl.value.querySelectorAll<HTMLElement>("[data-tab-id]").forEach((el) => {
@@ -214,12 +278,17 @@ function onMenuCommand(command: string): void {
         :key="tab.id"
         type="button"
         class="re-layout-tabs__tab"
-        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty, 'is-preview': tab.preview }"
+        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty, 'is-preview': tab.preview, 'is-drag-over': dragOverIndex === tabs.indexOf(tab) && dragIndex >= 0 && dragIndex !== tabs.indexOf(tab), 'is-dragging': dragIndex === tabs.indexOf(tab) }"
         :data-tab-id="tab.id"
         :style="fitWidth ? { width: `${widthLocks.get(tab.id) ?? ''}` } : undefined"
         role="tab"
         :aria-selected="tab.id === activeId"
         :title="tab.label"
+        draggable="true"
+        @dragstart="onDragStart($event, tabs.indexOf(tab))"
+        @dragover="onDragOver($event, tabs.indexOf(tab))"
+        @drop="onDrop($event, tabs.indexOf(tab))"
+        @dragend="onDragEnd"
         @click="select(tab.id)"
         @mousedown.middle.prevent="tab.closable !== false ? closeTab(tab.id) : undefined"
         @contextmenu="openMenu($event, tab)"
@@ -242,6 +311,9 @@ function onMenuCommand(command: string): void {
       </button>
     </div>
 
+    <button v-if="scrollState.max > 0" type="button" class="re-layout-tabs__overflow" title="全部页签" aria-label="全部页签" @click="openOverflow">
+      <ReLayoutStrokeIcon name="chevron-down" :width="10" :height="12" />
+    </button>
     <button v-if="addable" type="button" class="re-layout-tabs__add" title="新建页签" aria-label="新建页签" @click="emit('add')">
       <ReLayoutStrokeIcon name="plus" :size="13" />
     </button>
@@ -256,6 +328,16 @@ function onMenuCommand(command: string): void {
       :items="menuItems"
       @update:visible="(value: boolean) => (menuVisible = value)"
       @select="onMenuCommand"
+    />
+    <!-- 溢出下拉：页签放不下时列全部页签 -->
+    <ReContextMenu
+      ref="overflowMenuRef"
+      :visible="overflowOpen"
+      :x="0"
+      :y="0"
+      :items="overflowItems"
+      @update:visible="(value: boolean) => (overflowOpen = value)"
+      @select="onOverflowPick"
     />
   </div>
 </template>
@@ -354,6 +436,44 @@ function onMenuCommand(command: string): void {
 
 .re-layout-tabs__tab.is-preview .re-layout-tabs__label {
   font-style: italic;
+}
+
+/* 拖拽排序：拖动中的页签半透明，落到目标位置显示插入线 */
+.re-layout-tabs__tab.is-dragging {
+  opacity: 0.5;
+}
+
+.re-layout-tabs__tab.is-drag-over::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: -2px;
+  width: 2px;
+  background: var(--ws-accent, var(--brand-500));
+  border-radius: 1px;
+}
+
+/* 溢出下拉按钮 */
+.re-layout-tabs__overflow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 24px;
+  margin-left: 2px;
+  padding: 0;
+  color: var(--ws-text-muted, var(--text-secondary));
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.re-layout-tabs__overflow:hover {
+  color: var(--ws-text, var(--text-primary));
+  background: var(--ws-hover, var(--bg-hover));
 }
 
 .re-layout-tabs__folder {

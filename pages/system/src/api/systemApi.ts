@@ -2102,11 +2102,13 @@ export function policyHitDetail(type: string, key: string) {
 
 /* ================== 统一策略中心（common PolicyModule 台账） ================== */
 
-/** 策略模块台账项：模块键、显示名、配置键、当前配置（密钥已掩码） */
+/** 策略模块台账项：模块键、显示名、配置键、键元数据、当前配置（密钥已掩码） */
 export interface PolicyCenterModule {
   name: string;
   displayName: string;
   keys: string[];
+  /** 键渲染元数据；后端未提供时缺省，前端按布尔/文本兜底 */
+  keyMetas?: Record<string, PolicyKeyMeta>;
   config: Record<string, unknown>;
 }
 
@@ -2207,12 +2209,82 @@ export function validatePolicyCenter(body: { module: string; key?: string; value
     .then<ApiResult<PolicyCenterValidateResult>>((r) => r.data);
 }
 
-/** 变更审计流水（最近 N 条，密钥掩码） */
-export function listPolicyCenterAudit(limit = 100) {
+/** 变更审计流水（最近 N 条，密钥掩码；module/action 可选过滤） */
+export function listPolicyCenterAudit(limit = 100, filters?: { module?: string; action?: string }) {
   return http()
     .get("/v2/policy-center/audit")
-    .query({ limit })
+    .query({ limit, ...(filters ?? {}) })
     .then<ApiResult<PolicyCenterAuditEntry[]>>((r) => r.data);
+}
+
+/** 键的渲染元数据：类型/说明/枚举选项/数值范围/是否热更 */
+export interface PolicyKeyMeta {
+  type: "bool" | "secret" | "text" | "list" | "number" | "enum";
+  hint?: string;
+  options?: string[];
+  min?: number | null;
+  max?: number | null;
+  hot?: boolean;
+}
+
+/** 模块健康快照（最近一次应用结果，不回读不重应用） */
+export interface PolicyCenterHealthRow {
+  module: string;
+  displayName: string;
+  keys: string[];
+  applied: boolean;
+  requiresRestart: boolean;
+  message: string;
+  config: string[];
+}
+
+/** 策略模块健康（页面角标：多少模块需重启 / 未应用） */
+export function getPolicyCenterHealth() {
+  return http()
+    .get("/v2/policy-center/health")
+    .then<ApiResult<PolicyCenterHealthRow[]>>((r) => r.data);
+}
+
+/** 导出策略行（includeSecrets=true 才带密钥明文，默认掩码） */
+export function exportPolicyCenter(includeSecrets = false) {
+  return http()
+    .get("/v2/policy-center/export")
+    .query({ includeSecrets })
+    .then<ApiResult<{ rows: PolicyCenterRow[]; count: number; exportedAt: string }>>((r) => r.data);
+}
+
+/** 导入策略行（逐行校验后落盘，逐行回执，不中断整批） */
+export function importPolicyCenter(rows: PolicyCenterRow[]) {
+  return http()
+    .post("/v2/policy-center/import")
+    .data({ rows } as JsonRequestObject<{ rows: PolicyCenterRow[] }>)
+    .then<ApiResult<{ total: number; results: PolicyCenterApplyResult[]; anyFailed: boolean; traceId?: string }>>(
+      (r) => r.data,
+    );
+}
+
+/** 策略快照列表（文件存储，新 → 旧） */
+export function listPolicyCenterSnapshots() {
+  return http()
+    .get("/v2/policy-center/snapshots")
+    .then<ApiResult<string[]>>((r) => r.data);
+}
+
+/** 立即留一份快照（大改前兜底） */
+export function snapshotPolicyCenter() {
+  return http()
+    .post("/v2/policy-center/snapshots")
+    .then<ApiResult<string[]>>((r) => r.data);
+}
+
+/** 回滚到指定快照并逐模块重新应用 */
+export function rollbackPolicyCenter(name: string) {
+  return http()
+    .post("/v2/policy-center/rollback")
+    .query({ name })
+    .then<ApiResult<{ snapshot: string; results: PolicyCenterApplyResult[]; anyFailed: boolean; traceId?: string }>>(
+      (r) => r.data,
+    );
 }
 
 /* ================== 策略控制台 - 消息头拦截 ================== */

@@ -237,6 +237,13 @@ export interface SyncRunLogQuery {
   trigger?: string | null;
   /** 过程日志正文关键词过滤（LIKE 匹配） */
   keyword?: string | null;
+  /**
+   * 失败归类标签（如「字段/列问题」）。
+   *
+   * <p>由后端按同一套 {@code classifyFailure} 口径精确过滤；**不要把标签直接当
+   * {@link #keyword} 传**——标签是正文归类结果，不在日志正文里，LIKE 会恒 0 条。</p>
+   */
+  failureGroup?: string | null;
 }
 
 /** 一小时窗口内的执行分布 */
@@ -264,6 +271,13 @@ export interface SyncRunLogStats {
   avgCostMs: number;
   hourly: SyncRunLogHourly[];
   failureGroups: SyncRunLogFailureGroup[];
+  /**
+   * 后端是否支持按失败归类筛选（缺省视为不支持）。
+   *
+   * <p>归类是正文派生结果、没有对应列，旧后端只能按关键词 LIKE，把标签当关键词会恒 0 条；
+   * 因此前端在后端未声明该能力时禁用归类 chip，不做「点了等于没筛」的假动作。</p>
+   */
+  failureGroupFilter?: boolean;
 }
 
 /** 单任务执行耗时趋势 */
@@ -346,6 +360,7 @@ export const fetchSyncRunLogs = (query: SyncRunLogQuery) =>
       status: query.status ?? undefined,
       trigger: query.trigger ?? undefined,
       keyword: query.keyword ?? undefined,
+      failureGroup: query.failureGroup ?? undefined,
     })
     .then(r => unwrap<{ records?: SyncTaskRunLogItem[]; total?: number }>(r));
 

@@ -17,6 +17,31 @@ import { getCoordSystemByMapType } from "./MapUtils";
 // 地图事件回调类型
 export type MapEventCallback = (event: string, payload: any) => void;
 
+/** 底图瓦片加载状态 */
+export type TileStatus = "idle" | "loading" | "ok" | "error";
+
+/** 底图瓦片加载状态快照 */
+export interface TileStatusInfo {
+  /** 状态：加载中 / 正常 / 失败 */
+  status: TileStatus;
+  /** 当前图层键，形如 GAODE_normal */
+  layerKey: string;
+  /** 已成功解码的瓦片数 */
+  loaded: number;
+  /** 失败瓦片数 */
+  errored: number;
+  /** 已发起请求的瓦片数 */
+  started: number;
+}
+
+interface TileStats {
+  layerKey: string;
+  loaded: number;
+  errored: number;
+  started: number;
+}
+
+
 export class MapObject {
   private mapInstance: L.Map | null = null;
   private configObject: ConfigObject;
@@ -27,6 +52,19 @@ export class MapObject {
   private scaleControl: L.Control.Scale | null = null;
   private toolbarObj: any = null; // 使用any类型避免类型错误
   private gcoord: GcoordObject | null = null; // 坐标转换对象
+
+  // ---- 底图瓦片加载状态（供宿主显示 loading / 失败重试，不再只写控制台）----
+  private tileStatusListener: ((info: TileStatusInfo) => void) | null = null;
+  private tileStats: TileStats = {
+    layerKey: "",
+    loaded: 0,
+    errored: 0,
+    started: 0,
+  };
+  private tileHandlers: Record<string, (...args: any[]) => void> | null = null;
+  private tileHandlersLayer: L.TileLayer | null = null;
+  private tileStatusTimer: ReturnType<typeof setTimeout> | null = null;
+  private currentLayerKey = "";
 
   /**
    * 构造函数
@@ -425,9 +463,126 @@ export class MapObject {
     // 添加新图层并设置为当前图层
     layer.addTo(this.mapInstance);
     this.currentBaseLayer = layer;
+    this.currentLayerKey = layerKey;
+
+    // 绑定瓦片加载状态（loading / ok / error），供宿主显示提示与重试
+    this.bindTileStatus(layer, layerKey);
 
     logger.info(`底图已切换为: ${layerKey}`);
     return true;
+  }
+
+  /** 注册瓦片状态监听（宿主据此显示「加载中 / 加载失败 + 重试」） */
+  public setTileStatusListener(
+    listener: ((info: TileStatusInfo) => void) | null,
+  ): void {
+    this.tileStatusListener = listener;
+  }
+
+  /** 读取当前瓦片状态快照 */
+  public getTileStatus(): TileStatusInfo {
+    const { layerKey, loaded, errored, started } = this.tileStats;
+    let status: TileStatus = "idle";
+    if (errored > 0 && loaded === 0) status = "error";
+    else if (loaded > 0) status = "ok";
+    else if (started > 0) status = "loading";
+    return { status, layerKey, loaded, errored, started };
+  }
+
+  /**
+   * 重试当前底图：摘掉再挂回同一图层，强制重新请求瓦片。
+   * 仅重新请求当前图层，不改底图配置、不动标记/图形。
+   */
+  public retryBaseLayer(): boolean {
+    if (!this.mapInstance || !this.currentBaseLayer) return false;
+    const layer = this.currentBaseLayer;
+    this.mapInstance.removeLayer(layer);
+    layer.addTo(this.mapInstance);
+    this.bindTileStatus(layer, this.currentLayerKey);
+    return true;
+  }
+
+  private emitTileStatus(status: TileStatus): void {
+    this.tileStatusListener?.({
+      status,
+      layerKey: this.tileStats.layerKey,
+      loaded: this.tileStats.loaded,
+      errored: this.tileStats.errored,
+      started: this.tileStats.started,
+    });
+  }
+
+  /**
+   * 绑定瓦片事件：统一在这里判定「加载中 / 已就绪 / 加载失败」。
+   * Leaflet 的 GridLayer 在全部可见瓦片结束后才触发 load，
+   * 因此错误判定用「首屏零成功 + 至少 3 张失败」，避免单张 404 就把整图判失败。
+   */
+  private bindTileStatus(layer: L.TileLayer, layerKey: string): void {
+    this.unbindTileStatus();
+
+    this.tileStats = { layerKey, loaded: 0, errored: 0, started: 0 };
+
+    const handlers: Record<string, (...args: any[]) => void> = {
+      loading: () => {
+        this.tileStats = { layerKey, loaded: 0, errored: 0, started: 0 };
+        this.emitTileStatus("loading");
+        this.startTileStatusTimer();
+      },
+      tileloadstart: () => {
+        this.tileStats.started += 1;
+      },
+      tileload: () => {
+        this.tileStats.loaded += 1;
+        this.clearTileStatusTimer();
+        this.emitTileStatus("ok");
+      },
+      tileerror: () => {
+        this.tileStats.errored += 1;
+        if (this.tileStats.errored >= 3 && this.tileStats.loaded === 0) {
+          this.clearTileStatusTimer();
+          this.emitTileStatus("error");
+        }
+      },
+      load: () => {
+        this.clearTileStatusTimer();
+        const failed = this.tileStats.loaded === 0 && this.tileStats.errored > 0;
+        this.emitTileStatus(failed ? "error" : "ok");
+      },
+    };
+
+    layer.on(handlers as any);
+    this.tileHandlers = handlers;
+    this.tileHandlersLayer = layer;
+
+    // 图层再次挂载时（缓存命中可能不再发 loading），先给一次加载中
+    this.emitTileStatus("loading");
+    this.startTileStatusTimer();
+  }
+
+  /** 12 秒内一张瓦片都没成功，按加载失败处理（不无限转圈） */
+  private startTileStatusTimer(): void {
+    this.clearTileStatusTimer();
+    this.tileStatusTimer = setTimeout(() => {
+      if (this.tileStats.loaded === 0) {
+        this.emitTileStatus("error");
+      }
+    }, 12000);
+  }
+
+  private clearTileStatusTimer(): void {
+    if (this.tileStatusTimer) {
+      clearTimeout(this.tileStatusTimer);
+      this.tileStatusTimer = null;
+    }
+  }
+
+  private unbindTileStatus(): void {
+    this.clearTileStatusTimer();
+    if (this.tileHandlersLayer && this.tileHandlers) {
+      this.tileHandlersLayer.off(this.tileHandlers as any);
+    }
+    this.tileHandlers = null;
+    this.tileHandlersLayer = null;
   }
 
   /**

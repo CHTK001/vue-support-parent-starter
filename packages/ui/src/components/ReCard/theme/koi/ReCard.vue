@@ -22,6 +22,8 @@ const props = withDefaults(
     isFlex?: boolean;
     /** 布局：default（标准带框） / simple（无边框、hover 浮起） */
     layout?: "el" | "default" | "simple";
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+    switchAnimation?: boolean;
     /** 是否可悬浮（simple 默认开启） */
     hoverable?: boolean;
     /** 圆角（px，默认 12；simple 下限 16） */

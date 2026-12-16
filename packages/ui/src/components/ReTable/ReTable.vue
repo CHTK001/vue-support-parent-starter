@@ -157,7 +157,7 @@ import { VxeTooltip } from "vxe-pc-ui";
 
 VxeUI.component(VxeTooltip);
 // 布局切换动画的启停与全局开关（本组件的 FLIP 由自己接管，见下方 markSwitchAnimationHandled）
-import { markSwitchAnimationHandled, resolveSwitchAnimationEnabled } from "../shared/switchAnimation";
+import { markSwitchAnimationHandled, readExplicitSwitchFlag, resolveSwitchAnimationEnabled } from "../shared/switchAnimation";
 import type {
   ReCardLayoutProps,
   ReViewLayoutProps,
@@ -6496,7 +6496,8 @@ const activeLayout = ref<ReTableLayout>(
     : (readStoredLayout() ?? props.layout),
 );
 // 本组件的切换动画由下方 FLIP 自己实现，告知全局 mixin 不要对根再起一份
-markSwitchAnimationHandled(getCurrentInstance());
+const selfVm = getCurrentInstance();
+markSwitchAnimationHandled(selfVm);
 
 /** props.layout 变化时跟随（受控场景） */
 watch(
@@ -6592,8 +6593,8 @@ watch(
    放在这里而不是上面的 fill 段：activeLayout 在此处才声明，提前 watch 会撞 TDZ。 */
 watch(activeLayout, (to, from) => {
   // watch 默认 flush='pre'：此刻 DOM 仍是旧布局，先记 before 快照再做 FLIP
-  // 启停：组件级 switch-animation 优先，未传跟随全局开关；环境/偏好不支持时直接切
-  const canFlip = resolveSwitchAnimationEnabled(props.switchAnimation);
+  // 启停：组件级 switch-animation 优先（读 vnode 上显式传入值，未传跟随全局开关）；环境/偏好不支持时直接切
+  const canFlip = resolveSwitchAnimationEnabled(readExplicitSwitchFlag(selfVm?.proxy ?? {}));
   const before = canFlip
     ? layoutUnitEls(from as ReTableLayout).slice(0, LAYOUT_FLIP_MAX).map(layoutRect)
     : [];

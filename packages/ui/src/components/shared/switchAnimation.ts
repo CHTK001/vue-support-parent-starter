@@ -136,6 +136,8 @@ export function animateSwitch(options: SwitchAnimationOptions): Animation | null
     { duration, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" },
   );
   runningAnimations.add(animation);
+  // 标记来源：宿主/验收脚本可据此区分「本模块的切换过渡」与组件自身的 CSS 动画
+  (animation as Animation & { __koiSwitch?: boolean }).__koiSwitch = true;
   const release = (): void => {
     runningAnimations.delete(animation);
   };
@@ -146,14 +148,46 @@ export function animateSwitch(options: SwitchAnimationOptions): Animation | null
 
 /** 组件内标记「自己接管了切换动画」，全局 mixin 便不再对它的根另起动画 */
 export function markSwitchAnimationHandled(instance: unknown): void {
-  const target = instance as { __reSwitchHandled?: boolean } | null | undefined;
-  if (target) target.__reSwitchHandled = true;
+  const target = instance as { proxy?: object; __reSwitchHandled?: boolean } | null | undefined;
+  const holder = (target && "proxy" in target ? target.proxy : target) as { __reSwitchHandled?: boolean } | null | undefined;
+  if (holder) holder.__reSwitchHandled = true;
 }
 
-/** 组件根元素（单根时才是元素，多根 / Teleport 占位拿不到） */
+/**
+ * 读组件「显式传入」的 `switch-animation` 值。
+ *
+ * <p>类型化 props 里的 `switchAnimation?: boolean` 在未传时会被 Vue 的 Boolean casting
+ * 归一成 `false`，与「显式传 false」不可区分；这里改读 vnode 上真实传入的原始值，
+ * 只有宿主真写了才返回布尔，未写返回 `undefined`（= 跟随全局）。</p>
+ */
+export function readExplicitSwitchFlag(vm: {
+  $?: { vnode?: { props?: Record<string, unknown> | null } };
+}): boolean | undefined {
+  const raw = vm.$?.vnode?.props;
+  if (!raw) return undefined;
+  const value = raw.switchAnimation ?? raw["switch-animation"];
+  if (value === undefined || value === null) return undefined;
+  return !(value === false || value === "false");
+}
+
+/**
+ * 组件根元素（单根时才是元素）。
+ *
+ * <p>多根（fragment）组件的 `$el` 是一个锚点注释/文本节点，此时沿 `nextSibling` 取第一个
+ * 同父元素——Vue 会把 fragment 的子节点连续插在同一父节点下，紧跟锚点的元素就是组件首个子元素。
+ * 只走两步，且要求父节点一致，避免误伤到组件之外的兄弟节点。</p>
+ */
 function rootElementOf(vm: { $el?: unknown }): HTMLElement | null {
   const el = vm.$el as Node | null | undefined;
-  return el && el.nodeType === 1 ? (el as HTMLElement) : null;
+  if (!el) return null;
+  if (el.nodeType === 1) return el as HTMLElement;
+  let cursor: Node | null = el;
+  // fragment 的锚点后面可能先跟注释/文本（v-if 分支注释、空白），逐个跳到第一个同父元素
+  for (let step = 0; step < 8 && cursor; step += 1) {
+    cursor = cursor.nextSibling;
+    if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
+  }
+  return null;
 }
 
 /**
@@ -183,7 +217,7 @@ export function installSwitchAnimationMixin(app: App): void {
         () => {
           const el = rootElementOf(this);
           if (!el) return;
-          animateSwitch({ target: el, enabled: this.$props?.switchAnimation as boolean | undefined });
+          animateSwitch({ target: el, enabled: readExplicitSwitchFlag(this) });
         },
         { flush: "post" },
       );

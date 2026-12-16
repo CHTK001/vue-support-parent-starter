@@ -87,6 +87,10 @@
       "types": "./src/components/ReTable/index.ts",
       "default": "./src/components/ReTable/index.ts"
     },
+    "./switch-animation": {
+      "types": "./src/components/shared/switchAnimation.ts",
+      "default": "./src/components/shared/switchAnimation.ts"
+    },
     "./re-tag": {
       "types": "./src/components/ReTag/index.ts",
       "default": "./src/components/ReTag/index.ts"

@@ -9,7 +9,7 @@
  * <p>数据由宿主提供（`files`），本组件只管展示与事件：`pick`（点匹配行）、`replace`（点替换此行）、
  * `replace-all`（全部替换）、`dismiss`（移除此行）。搜索执行本身不在组件内发请求。</p>
  */
-import { computed, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReInput from "../ReInput";
 import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
@@ -103,6 +103,61 @@ const collapsed = ref<Set<string>>(new Set());
 const historyOpen = ref(false);
 const localHistory = ref<string[]>([]);
 
+/** 键盘选择：当前高亮的匹配行（跨文件顺序） */
+const activeRow = ref(-1);
+const flatVisibleMatches = computed(() =>
+  props.files
+    .filter((file) => !collapsed.value.has(file.id))
+    .flatMap((file) => file.matches.map((match) => ({ file, match }))),
+);
+
+function moveActiveRow(step: number): void {
+  const total = flatVisibleMatches.value.length;
+  if (!total) return;
+  const base = activeRow.value < 0 ? (step > 0 ? -1 : 0) : activeRow.value;
+  activeRow.value = ((base + step) % total + total) % total;
+  nextTick(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>(".re-layout-search__row")];
+    rows.forEach((row, index) => row.classList.toggle("is-keyboard-active", index === activeRow.value));
+    rows[activeRow.value]?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+const rootEl = ref<HTMLElement | null>(null);
+
+function onRootKeydown(event: KeyboardEvent): void {
+  const key = event.key;
+  if (key === "ArrowDown" || key === "ArrowUp") {
+    if (!flatVisibleMatches.value.length) return;
+    event.preventDefault();
+    moveActiveRow(key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+  if (key === "Enter") {
+    const hit = flatVisibleMatches.value[activeRow.value];
+    if (hit) {
+      event.preventDefault();
+      event.stopPropagation();
+      emit("pick", hit.file, hit.match);
+      return;
+    }
+    submitSearch();
+  }
+}
+
+onMounted(() => rootEl.value?.addEventListener("keydown", onRootKeydown, true));
+onBeforeUnmount(() => rootEl.value?.removeEventListener("keydown", onRootKeydown, true));
+
+/** 行在视觉顺序里的序号（与 flatVisibleMatches 一致），用于高亮比对 */
+function rowFlatIndex(file: ReLayoutSearchFile, match: ReLayoutSearchMatch, matchIndexInFile: number): number {
+  let offset = 0;
+  for (const item of props.files) {
+    if (item.id === file.id) return offset + matchIndexInFile;
+    if (!collapsed.value.has(item.id)) offset += item.matches.length;
+  }
+  return -1;
+}
+
 const visibleHistory = computed(() => (props.history?.length ? props.history : localHistory.value));
 
 function submitSearch(): void {
@@ -182,7 +237,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 </script>
 
 <template>
-  <div v-bind="$attrs" class="re-layout-search" @keydown.enter="submitSearch()">
+  <div ref="rootEl" v-bind="$attrs" class="re-layout-search">
     <!-- 工具行：刷新 / 清除 / 在对话框打开 / 列表·树形 / 全部折叠 -->
     <div class="re-layout-search__tools">
       <button type="button" class="re-layout-search__tool" title="重新搜索" aria-label="重新搜索" @click="emit('refresh')">
@@ -222,8 +277,6 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
         @update:model-value="(value: string | number | null | undefined) => onTextInput('query', value)"
         @focus="historyOpen = visibleHistory.length > 0"
         @blur="historyOpen = false"
-        @keyup.enter="submitSearch()"
-        @keydown.enter="submitSearch()"
       />
       <div v-if="historyOpen && visibleHistory.length" class="re-layout-search__history" role="listbox" aria-label="搜索历史">
         <button
@@ -371,6 +424,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
             v-for="(item, flatIndex) in flatMatches"
             :key="`${item.file.id}:${item.match.line}:${flatIndex}`"
             class="re-layout-search__row"
+            :class="{ 'is-keyboard-active': activeRow === rowFlatIndex(file, match, index) }"
             role="button"
             tabindex="0"
             :title="`${item.file.label}:${item.match.line}`"
@@ -421,6 +475,7 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
               v-for="(match, index) in file.matches"
               :key="`${file.id}:${match.line}:${index}`"
               class="re-layout-search__row"
+              :class="{ 'is-keyboard-active': activeRow === rowFlatIndex(file, match, index) }"
               role="button"
               tabindex="0"
               :title="match.text"
@@ -714,6 +769,12 @@ function segments(match: ReLayoutSearchMatch): [string, string, string] {
 
 .re-layout-search__row:hover {
   background: var(--ws-hover, var(--bg-hover));
+}
+
+/* ↑↓ 键盘选择：当前行 inset 品牌色细环（与鼠标悬停区分） */
+.re-layout-search__row.is-keyboard-active {
+  background: var(--ws-hover, var(--bg-hover));
+  box-shadow: inset 0 0 0 1px var(--ws-accent, var(--brand-500));
 }
 
 .re-layout-search__line-no {

@@ -58,13 +58,13 @@ const props = withDefaults(
 
     <div class="re-layout-status__group re-layout-status__group--right">
       <slot name="right">
-        <button v-if="workspace" type="button" class="re-layout-status__item" @click="$emit('select', 'workspace', $event)">
+        <button v-if="workspace" type="button" class="re-layout-status__item" aria-haspopup="dialog" @click="$emit('select', 'workspace', $event)">
           <ReLayoutStrokeIcon v-if="isStroke('workspace')" name="workspace" :width="15" :height="12" class="re-layout-status__icon" />
           <ReIcon v-else name="FolderOpened" :size="12" class="re-layout-status__icon" />
           <span class="re-layout-status__text">{{ workspace }}</span>
           <ReLayoutStrokeIcon name="chevron-down" :width="8" :height="12" class="re-layout-status__caret" />
         </button>
-        <button v-if="branch" type="button" class="re-layout-status__item" @click="$emit('select', 'branch', $event)">
+        <button v-if="branch" type="button" class="re-layout-status__item" aria-haspopup="dialog" @click="$emit('select', 'branch', $event)">
           <ReLayoutStrokeIcon v-if="isStroke('branch')" name="branch" :width="12" :height="15" class="re-layout-status__icon" />
           <ReIcon v-else name="Share" :size="12" class="re-layout-status__icon" />
           <span class="re-layout-status__text">{{ branch }}</span>
@@ -72,10 +72,10 @@ const props = withDefaults(
           <span v-if="behind" class="re-layout-status__sync is-behind">↓{{ behind }}</span>
         </button>
         <button v-if="time" type="button" class="re-layout-status__item" @click="$emit('select', 'time', $event)"><span class="re-layout-status__text">{{ time }}</span></button>
-        <button v-if="eol" type="button" class="re-layout-status__item" @click="$emit('select', 'eol', $event)"><span class="re-layout-status__text">{{ eol }}</span></button>
-        <button v-if="encoding" type="button" class="re-layout-status__item" @click="$emit('select', 'encoding', $event)"><span class="re-layout-status__text">{{ encoding }}</span></button>
-        <button v-if="indent" type="button" class="re-layout-status__item" @click="$emit('select', 'indent', $event)"><span class="re-layout-status__text">{{ indent }}</span></button>
-        <button v-if="language" type="button" class="re-layout-status__item" @click="$emit('select', 'language', $event)"><span class="re-layout-status__text">{{ language }}</span></button>
+        <button v-if="eol" type="button" class="re-layout-status__item" aria-haspopup="menu" @click="$emit('select', 'eol', $event)"><span class="re-layout-status__text">{{ eol }}</span></button>
+        <button v-if="encoding" type="button" class="re-layout-status__item" aria-haspopup="menu" @click="$emit('select', 'encoding', $event)"><span class="re-layout-status__text">{{ encoding }}</span></button>
+        <button v-if="indent" type="button" class="re-layout-status__item" aria-haspopup="menu" @click="$emit('select', 'indent', $event)"><span class="re-layout-status__text">{{ indent }}</span></button>
+        <button v-if="language" type="button" class="re-layout-status__item" aria-haspopup="menu" @click="$emit('select', 'language', $event)"><span class="re-layout-status__text">{{ language }}</span></button>
         <button v-for="item in items" :key="item.id" type="button" class="re-layout-status__item" :title="item.title" @click="$emit('select', item.id, $event)">
           <ReLayoutStrokeIcon v-if="item.icon && isStroke(item.icon)" :name="item.icon" :width="12" :height="15" class="re-layout-status__icon" />
           <ReIcon v-else-if="item.icon" :name="item.icon" :size="12" class="re-layout-status__icon" />

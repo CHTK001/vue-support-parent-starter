@@ -41,6 +41,7 @@ export {
   installSwitchAnimationMixin,
   isSwitchAnimationEnabled,
   markSwitchAnimationHandled,
+  readExplicitSwitchFlag,
   resolveSwitchAnimationEnabled,
   setSwitchAnimationEnabled,
   watchSwitchAnimation,

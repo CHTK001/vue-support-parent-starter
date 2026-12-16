@@ -14,6 +14,8 @@ export default defineComponent({
     ...segmentedProps,
     /** 布局：el 直接使用 Element Plus 分段控件；icon 以图标 + 悬浮提示呈现选项。 */
     layout: { type: String as PropType<ReSegmentedProps["layout"]>, default: "el" },
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切。 */
+    switchAnimation: { type: Boolean, default: undefined },
     /** icon 布局下的图标边长，数字按 px 处理。 */
     iconSize: { type: [Number, String], default: 18 },
     /** icon 布局的提示浮层参数，直接透传给 ElTooltip（如 placement、disabled）。 */

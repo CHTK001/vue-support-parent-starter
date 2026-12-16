@@ -89,6 +89,8 @@ const props = withDefaults(
     cacheStorage?: ReSelectCacheStorage;
     /** 布局模式：default / card / table / square */
     layout?: ReSelectLayout;
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+    switchAnimation?: boolean;
     /** placeholder */
     placeholder?: string;
     /** 是否可清空 */
@@ -939,6 +941,8 @@ defineExpose({
               v-for="opt in historyRenderOptions"
               :key="`hist-${opt.value}`"
               type="button"
+              role="option"
+              :aria-selected="isChecked(opt)"
               class="re-select__history-item"
               :class="{ 'is-selected': isChecked(opt), 'is-disabled': opt.disabled }"
               :disabled="disabled || opt.disabled"

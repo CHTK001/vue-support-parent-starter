@@ -285,6 +285,27 @@ function onLineClick(event: MouseEvent, index: number): void {
   setCursor(index + 1, column, event.shiftKey);
 }
 
+/* ---------- 拖拽选择：按下后跨行拖动即扩展选区 ---------- */
+
+const dragSelecting = ref(false);
+
+function onLinePointerDown(event: PointerEvent, index: number): void {
+  if (event.button !== 0) return;
+  dragSelecting.value = true;
+  onLineClick(event as unknown as MouseEvent, index);
+  const up = () => {
+    dragSelecting.value = false;
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointerup", up);
+}
+
+function onLinePointerEnter(index: number): void {
+  if (!dragSelecting.value) return;
+  const text = rows.value[index]?.text ?? "";
+  setCursor(index + 1, text.length + 1, true);
+}
+
 function onKeydown(event: KeyboardEvent): void {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "f") {
     event.preventDefault();
@@ -632,7 +653,8 @@ function charRangeClass(line: number, column: number): string {
           class="re-layout-map__line"
           :class="{ 'is-active': index + 1 === activeLine }"
           :data-line="index + 1"
-          @click="onLineClick($event, index)"
+          @pointerdown="onLinePointerDown($event, index)"
+          @pointerenter="onLinePointerEnter(index)"
         >
           <span v-if="showLineNumbers" class="re-layout-map__no" aria-hidden="true">{{ index + 1 }}</span>
           <span

@@ -6,8 +6,8 @@ import { ref, shallowRef } from 'vue'
 import ReSelect from '@repo/ui/components/ReSelect/ReSelect.vue'
 import ReInput from '@repo/ui/components/ReInput/ReInput.vue'
 import ReSwitch from '@repo/ui/components/ReSwitch/ReSwitch.vue'
-import ReSegmented from '@repo/ui/components/ReSegmented/ReSegmented.vue'
-import ReCard from '@repo/ui/components/ReCard/ReCard.vue'
+import ReSegmented from '@repo/ui/components/ReSegmented/index.ts'
+import ReCard from '@repo/ui/components/ReCard/index.ts'
 import ReTrend from '@repo/ui/components/ReTrend/ReTrend.vue'
 import { isSwitchAnimationEnabled, setSwitchAnimationEnabled } from '@repo/ui/components/shared/switchAnimation'
 
@@ -43,7 +43,7 @@ function toggleGlobal(): void {
 const inputSwitchAnimation = shallowRef(false)
 
 // 探针句柄：避免依赖打包后的模块导出路径
-;window as unknown as { __koiAnim?: unknown }.__koiAnim = {
+const probeApi = {
   enabled: () => isSwitchAnimationEnabled(),
   set: (v: boolean) => setSwitchAnimationEnabled(v),
   refs: () => ({
@@ -55,6 +55,7 @@ const inputSwitchAnimation = shallowRef(false)
     trend: trendLayout.value,
   }),
 }
+;(window as unknown as Record<string, unknown>).__koiAnim = probeApi
 </script>
 
 <template>

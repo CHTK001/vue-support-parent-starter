@@ -18,6 +18,7 @@ const emit = defineEmits<{
   (e: "pick-history", text: string): void;
   (e: "remove-history", text: string): void;
   (e: "history-hover", index: number): void;
+  (e: "clear-history"): void;
 }>();
 
 const model = defineModel<string | number | null | undefined>({ default: "" });
@@ -116,6 +117,10 @@ const props = withDefaults(
     historyNarrow?: boolean;
     /** 快捷条键盘 act 下标（与父层同步，保证 ↑↓/Enter 同一状态源） */
     historyAct?: number;
+    /** 列表容器 id（父层 combobox 的 aria-controls 指向它） */
+    historyListId?: string;
+    /** 当前 act 项 id（父层输入框的 aria-activedescendant 指向它） */
+    historyActId?: string;
   }>(),
   {
     type: "text",
@@ -144,6 +149,8 @@ const props = withDefaults(
     historyVisible: false,
     historyNarrow: false,
     historyAct: -1,
+    historyListId: undefined,
+    historyActId: undefined,
   },
 );
 
@@ -366,14 +373,29 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
     <!-- 历史快捷条：框内右侧（absolute 贴 wrapper 右端），与 el 布局同口径，不再 Teleport 外部浮层 -->
     <div
       v-if="historyVisible && historyCandidates.length"
+      :id="historyListId"
       class="rm-input-history"
       :class="{ 'is-narrow': historyNarrow }"
       role="listbox"
-      aria-label="历史输入"
+      aria-label="最近输入"
       @mousedown.prevent
     >
+      <!-- 「清空全部」与 el 布局同口径；此前只能逐条点 × -->
+      <div class="rm-input-history__head">
+        <span class="rm-input-history__title">最近输入</span>
+        <button
+          type="button"
+          class="rm-input-history__clear"
+          aria-label="清空全部历史"
+          @mousedown.prevent
+          @click.stop="emit('clear-history')"
+        >
+          清空
+        </button>
+      </div>
       <div
         v-for="(item, idx) in historyCandidates"
+        :id="historyListId ? `${historyListId}-opt-${idx}` : undefined"
         :key="item + idx"
         role="option"
         :aria-selected="idx === historyAct"
@@ -662,6 +684,31 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
   background: var(--rm-bg-overlay);
   box-shadow: var(--rm-shadow-lg);
   box-sizing: border-box;
+}
+.rm-input-history__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 10px 4px;
+  border-bottom: 1px solid var(--rm-border);
+  margin-bottom: 4px;
+}
+.rm-input-history__title {
+  font-size: 12px;
+  color: var(--rm-text-secondary);
+}
+.rm-input-history__clear {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--rm-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.rm-input-history__clear:hover {
+  color: var(--rm-primary);
+  text-decoration: underline;
 }
 .rm-input-history__item {
   display: flex;

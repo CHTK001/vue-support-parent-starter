@@ -1047,15 +1047,14 @@ defineExpose({
   position: absolute;
   width: 28px;
   height: 28px;
-  background-color: #ffffff;
-  /* 非隐藏状态恢复为白色背景 */
+  background-color: var(--bg-container, var(--el-bg-color));
+  /* 非隐藏状态恢复为容器底色 */
   border-radius: 4px;
   cursor: pointer !important;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  /* 恢复为灰色阴影 */
+  box-shadow: var(--shadow-sm);
   transition: all 0.3s ease;
   z-index: 3000;
   pointer-events: auto !important;
@@ -1063,9 +1062,8 @@ defineExpose({
   /* 保留透明度设置 */
 
   &:hover {
-    background-color: #f6f6f6;
-    /* hover时恢复为原来的浅灰色 */
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+    background-color: var(--bg-hover, var(--el-fill-color-light));
+    box-shadow: var(--shadow-md);
     opacity: 1;
     /* hover时不透明 */
   }
@@ -1084,22 +1082,20 @@ defineExpose({
   }
 
   &:hover .collapse-icon {
-    color: #1890ff;
-    /* hover时仍然显示蓝色 */
+    color: var(--brand-500, var(--el-color-primary));
     transform: scale(1.1);
   }
 }
 
-/* 收缩状态下的样式 - 保持蓝色 */
+/* 收缩状态下的样式 - 保持品牌色 */
 .map-toolbar[style*="translateX"] .toolbar-collapse,
 .map-toolbar[style*="translateY"] .toolbar-collapse {
-  background-color: #1890ff !important;
-  /* 使用更醒目的蓝色背景 */
-  box-shadow: 0 2px 10px rgba(24, 144, 255, 0.5) !important;
-  /* 增强阴影效果 */
+  background-color: var(--brand-500, var(--el-color-primary)) !important;
+  /* 使用更醒目的品牌色背景 */
+  box-shadow: var(--shadow-brand) !important;
   opacity: 1 !important;
   /* 完全不透明 */
-  border: 2px solid rgba(255, 255, 255, 0.6) !important;
+  border: 2px solid var(--text-inverse) !important;
   /* 添加白色边框 */
   width: 32px !important;
   /* 略微增大尺寸 */
@@ -1117,8 +1113,8 @@ defineExpose({
 /* 收缩状态下的图标颜色 */
 .map-toolbar[style*="translateX"] .toolbar-collapse .collapse-icon,
 .map-toolbar[style*="translateY"] .toolbar-collapse .collapse-icon {
-  color: white !important;
-  /* 图标改为白色，与蓝色背景形成鲜明对比 */
+  color: var(--text-inverse) !important;
+  /* 图标改为白色，与品牌色背景形成鲜明对比 */
   opacity: 1 !important;
   /* 图标不透明 */
   transform: scale(1.1) !important;
@@ -1127,20 +1123,18 @@ defineExpose({
 
 /* 收缩状态下hover效果增强 - 水平方向 */
 .map-toolbar[style*="translateX"] .toolbar-collapse:hover {
-  background-color: #40a9ff !important;
+  background-color: var(--brand-400, var(--el-color-primary-light-3)) !important;
   /* hover时背景色更亮 */
-  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.6) !important;
-  /* hover时阴影更突出 */
+  box-shadow: var(--shadow-brand) !important;
   transform: translateY(-50%) scale(1.05) !important;
   /* 保持垂直居中并略微放大 */
 }
 
 /* 收缩状态下hover效果增强 - 垂直方向 */
 .map-toolbar[style*="translateY"] .toolbar-collapse:hover {
-  background-color: #40a9ff !important;
+  background-color: var(--brand-400, var(--el-color-primary-light-3)) !important;
   /* hover时背景色更亮 */
-  box-shadow: 0 4px 12px rgba(24, 144, 255, 0.6) !important;
-  /* hover时阴影更突出 */
+  box-shadow: var(--shadow-brand) !important;
   transform: translateX(-50%) scale(1.05) !important;
   /* 保持水平居中并略微放大 */
 }
@@ -1215,9 +1209,9 @@ defineExpose({
   width: v-bind(buttonSizePx);
   height: v-bind(buttonSizePx);
   margin: v-bind(buttonMarginPx);
-  background-color: #ffffff;
+  background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
   cursor: pointer !important;
   transition: all 0.3s;
   user-select: none;
@@ -1226,9 +1220,9 @@ defineExpose({
   pointer-events: auto !important;
 
   &:hover {
-    background-color: #f6f6f6;
+    background-color: var(--bg-hover, var(--el-fill-color-light));
     transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-md);
   }
 
   &:active {
@@ -1237,60 +1231,60 @@ defineExpose({
   }
 
   &.active {
-    background-color: #1890ff;
-    color: #ffffff;
+    background-color: var(--brand-500, var(--el-color-primary));
+    color: var(--text-inverse);
     transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(24, 144, 255, 0.3);
+    box-shadow: var(--shadow-brand);
     animation: pulse-border 1.5s infinite;
     position: relative;
     z-index: 10;
   }
 
   &.active:hover {
-    background-color: #40a9ff;
-    box-shadow: 0 6px 12px rgba(24, 144, 255, 0.4);
+    background-color: var(--brand-400, var(--el-color-primary-light-3));
+    box-shadow: var(--shadow-brand);
   }
 
   &.active:active {
-    background-color: #096dd9;
+    background-color: var(--brand-600, var(--el-color-primary-dark-2));
     transform: translateY(0);
     transition: all 0.1s;
   }
 
   @keyframes pulse-border {
     0% {
-      box-shadow: 0 0 0 0 rgba(24, 144, 255, 0.5);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-500) 50%, transparent);
     }
 
     70% {
-      box-shadow: 0 0 0 6px rgba(24, 144, 255, 0);
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--brand-500) 0%, transparent);
     }
 
     100% {
-      box-shadow: 0 0 0 0 rgba(24, 144, 255, 0);
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-500) 0%, transparent);
     }
   }
 
   /* 删除按钮样式 */
   &.delete-btn {
     &:hover {
-      background-color: #fff1f0;
-      border-color: #ffccc7;
+      background-color: var(--status-error-bg);
+      border-color: var(--status-error-border);
     }
 
     &.active {
-      background-color: #ff4d4f;
-      color: #ffffff;
-      box-shadow: 0 4px 8px rgba(255, 77, 79, 0.3);
+      background-color: var(--status-error);
+      color: var(--text-inverse);
+      box-shadow: var(--shadow-md);
     }
 
     &.active:hover {
-      background-color: #ff7875;
-      box-shadow: 0 6px 12px rgba(255, 77, 79, 0.4);
+      background-color: color-mix(in srgb, var(--status-error) 80%, var(--text-inverse));
+      box-shadow: var(--shadow-md);
     }
 
     &.active:active {
-      background-color: #f5222d;
+      background-color: color-mix(in srgb, var(--status-error) 85%, black);
     }
   }
 
@@ -1360,8 +1354,8 @@ defineExpose({
 }
 
 .toolbar-item.active .svg-icon svg path {
-  fill: #ffffff !important;
-  stroke: #ffffff !important;
+  fill: var(--text-inverse) !important;
+  stroke: var(--text-inverse) !important;
   transition:
     fill 0.3s ease,
     stroke 0.3s ease;
@@ -1369,8 +1363,8 @@ defineExpose({
 
 /* 确保所有SVG子元素都变成白色 */
 .toolbar-item.active:not(.submenu-item) .svg-icon svg * {
-  fill: #ffffff !important;
-  stroke: #ffffff !important;
+  fill: var(--text-inverse) !important;
+  stroke: var(--text-inverse) !important;
   transition: all 0.3s ease;
 }
 
@@ -1381,17 +1375,17 @@ defineExpose({
   .svg-icon
   svg
   * {
-  fill: #666666 !important;
-  stroke: #666666 !important;
+  fill: var(--text-secondary) !important;
+  stroke: var(--text-secondary) !important;
   transition: all 0.3s ease;
 }
 
 /* 激活状态的按钮样式 */
 .toolbar-item.active {
-  background-color: #1890ff;
-  color: #ffffff;
+  background-color: var(--brand-500, var(--el-color-primary));
+  color: var(--text-inverse);
   transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(24, 144, 255, 0.3);
+  box-shadow: var(--shadow-brand);
   animation: pulse-border 1.5s infinite;
   position: relative;
   z-index: 10;
@@ -1425,10 +1419,10 @@ defineExpose({
 
 /* 激活状态工具的提示框样式 */
 .toolbar-item.active .toolbar-tooltip {
-  background-color: rgba(24, 144, 255, 0.9);
+  background-color: color-mix(in srgb, var(--brand-500) 90%, transparent);
   font-weight: bold;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 0 2px 8px rgba(24, 144, 255, 0.3);
+  border: 1px solid var(--text-inverse);
+  box-shadow: var(--shadow-brand);
 }
 
 /* 子菜单相关样式 */
@@ -1448,11 +1442,11 @@ defineExpose({
   }
 
   &.active::after {
-    background-color: #fff;
+    background-color: var(--text-inverse);
   }
 
   &:hover::after {
-    background-color: #1890ff;
+    background-color: var(--brand-500, var(--el-color-primary));
   }
 }
 
@@ -1567,9 +1561,9 @@ defineExpose({
   width: v-bind(buttonSizePx);
   height: v-bind(buttonSizePx);
   margin: 0;
-  background-color: #ffffff;
+  background-color: var(--bg-container, var(--el-bg-color));
   border-radius: 4px;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-sm);
   cursor: pointer !important;
   transition: all 0.3s;
   user-select: none;
@@ -1578,9 +1572,9 @@ defineExpose({
   pointer-events: auto !important;
 
   &:hover {
-    background-color: #f6f6f6;
+    background-color: var(--bg-hover, var(--el-fill-color-light));
     transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--shadow-md);
   }
 
   &:active {
@@ -1589,36 +1583,36 @@ defineExpose({
   }
 
   &.active {
-    background-color: #1890ff;
-    color: #ffffff;
+    background-color: var(--brand-500, var(--el-color-primary));
+    color: var(--text-inverse);
     transform: translateY(-2px);
-    box-shadow: 0 4px 8px rgba(24, 144, 255, 0.3);
+    box-shadow: var(--shadow-brand);
     animation: pulse-border 1.5s infinite;
     position: relative;
     z-index: 10;
   }
 
   &.active .svg-icon svg * {
-    fill: #ffffff !important;
-    stroke: #ffffff !important;
+    fill: var(--text-inverse) !important;
+    stroke: var(--text-inverse) !important;
   }
 }
 
 /* 父菜单激活时重置子菜单图标样式 */
 .toolbar-item.active .toolbar-submenu .submenu-item:not(.active) {
   path {
-    fill: #666666 !important;
+    fill: var(--text-secondary) !important;
   }
 
   circle {
-    fill: #666666 !important;
+    fill: var(--text-secondary) !important;
   }
 }
 
 /* 工具提示样式 */
 .toolbar-tooltip {
-  background-color: rgba(0, 0, 0, 0.8);
-  color: var(--el-text-color-primary);
+  background-color: color-mix(in srgb, var(--text-primary) 82%, transparent);
+  color: var(--bg-container, var(--el-bg-color));
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 4px;
@@ -1626,7 +1620,7 @@ defineExpose({
   z-index: 9999;
   /* 增大z-index值，确保比所有其他元素都高 */
   pointer-events: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--shadow-md);
   animation: tooltip-fade-in 0.2s ease;
   transform: translateX(-50%);
   /* 水平居中 */
@@ -1738,7 +1732,11 @@ defineExpose({
 </style>
 <style lang="scss">
 .total-distance {
-  background-color: #91bf8a;
+  background-color: color-mix(
+    in srgb,
+    var(--brand-500) 16%,
+    var(--bg-container, var(--el-bg-color))
+  );
   border-radius: 4px;
   padding: 8px;
 }
@@ -1750,33 +1748,33 @@ defineExpose({
    行为不变，其它页面的选中图标恢复继承行文字色。 */
 .map-toolbar .active:not(.submenu-item):not(.color-override) {
   path {
-    fill: #fff;
+    fill: var(--text-inverse);
   }
 
   circle {
-    fill: #fff;
+    fill: var(--text-inverse);
   }
 }
 
 /* 单独定义子菜单项激活样式（同样限定在地图工具栏内） */
 .map-toolbar .submenu-item.active {
   path {
-    fill: #fff !important;
+    fill: var(--text-inverse) !important;
   }
 
   circle {
-    fill: #fff !important;
+    fill: var(--text-inverse) !important;
   }
 }
 
 /* 父菜单激活时重置子菜单图标样式 */
 .toolbar-item.active .toolbar-submenu .submenu-item:not(.active) {
   path {
-    fill: #666666 !important;
+    fill: var(--text-secondary) !important;
   }
 
   circle {
-    fill: #666666 !important;
+    fill: var(--text-secondary) !important;
   }
 }
 </style>

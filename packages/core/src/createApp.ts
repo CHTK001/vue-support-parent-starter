@@ -124,6 +124,8 @@ export interface AppContext {
   disposeSecurity: () => void;
   /** 卸载 Socket 连接（全局实例），应用销毁时调用 */
   disposeSocket: () => void;
+  /** wasm 加密不可用且按 `app.cryptoOptional` 降级启动时为 true（加密未启用，仅验收/弱设备） */
+  cryptoDegraded?: boolean;
 }
 
 /**
@@ -153,15 +155,33 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     ? Promise.resolve(options.loadRemoteRoutes)
     : getRemoteRouteLoader();
   // 任一支先失败时，另一支的 rejection 也要有人接住，避免 unhandled rejection；
-  // 下方 await 处仍会抛出首个失败原因，与原串行版本的中断语义一致。
+  // 下方按支结算，配置失败仍抛首个原因，与原串行版本的中断语义一致。
   cryptoTask.catch(() => {});
   configTask.catch(() => {});
-  const crypto = await cryptoTask;
-  // 把 wasm 加密实现注入 utils 的加密桥：此后 codec/aes/queryCrypto 等模块
-  // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）。
-  // 同时把 wasm 脚本 URL 交给桥：离线 Worker 需要独立加载同一份算法。
-  installWasmCryptoBridge(crypto, options.cryptoUrl ?? DEFAULT_CRYPTO_URL);
-  const config = await configTask;
+  const [cryptoResult, configResult] = await Promise.allSettled([cryptoTask, configTask]);
+  if (configResult.status === "rejected") {
+    throw configResult.reason;
+  }
+  const config = configResult.value;
+  // app.cryptoOptional=true（默认 false）时允许 wasm 不可用仍启动：仅供验收/弱设备环境，
+  // 降级为「关闭存储加密与请求加密/签名」，页面角标提示加密未启用。
+  let crypto: CryptoModule;
+  let cryptoDegraded = false;
+  if (cryptoResult.status === "fulfilled") {
+    crypto = cryptoResult.value;
+    // 把 wasm 加密实现注入 utils 的加密桥：此后 codec/aes/queryCrypto 等模块
+    // 的加解密全部走 wasm（必须在 buildStorage 之前，storage 首次加密就会用到）。
+    // 同时把 wasm 脚本 URL 交给桥：离线 Worker 需要独立加载同一份算法。
+    installWasmCryptoBridge(crypto, options.cryptoUrl ?? DEFAULT_CRYPTO_URL);
+  } else if (config.app?.cryptoOptional === true) {
+    log.warn("createApp", "wasm 加密不可用，按 app.cryptoOptional 降级启动（加密未启用）");
+    crypto = createUnavailableCrypto(cryptoResult.reason);
+    cryptoDegraded = true;
+    disableEncryption(config);
+    showCryptoDegradedNotice();
+  } else {
+    throw cryptoResult.reason;
+  }
   // 配置就绪后固定脚本缓存库名：wasm 与配置并行启动时，首次取脚本可能先落到默认库；
   // 这里切到应用真实 systemCode，后续主线与离线 Worker 共用同一脚本库。
   initScriptCache(config.app?.systemCode);
@@ -294,6 +314,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<AppCont
     token,
     http,
     router,
+    cryptoDegraded,
     disposeSecurity: () => {
       disposeSecurity();
       disposeMonitor();
@@ -410,6 +431,53 @@ function resolveUserId(): string {
   } catch {
     return "anonymous";
   }
+}
+
+/**
+ * wasm 不可用时的占位实现：任何加解密调用都显式抛错，避免静默返回明文。
+ *
+ * <p>仅在 {@code app.cryptoOptional=true} 的降级模式下使用，且此时所有加密开关已被
+ * {@link disableEncryption} 关闭（存储加密 / 请求加密 / 签名 / codec），正常路径不会调用到它。</p>
+ */
+function createUnavailableCrypto(cause: unknown): CryptoModule {
+  const reason = cause instanceof Error ? cause.message : String(cause);
+  return new Proxy({} as CryptoModule, {
+    get(_target, prop) {
+      if (prop === "then" || typeof prop !== "string") return undefined;
+      return () => {
+        throw new Error(`加密不可用（wasm 未加载）：${prop}；原因：${reason}`);
+      };
+    },
+  });
+}
+
+/** 降级模式下关闭全部加密相关开关：存储加密、请求加密、签名、codec 与离线落盘加密 */
+function disableEncryption(config: AppConfig): void {
+  if (config.storage) config.storage.encode = false;
+  if (config.http) {
+    config.http.encrypt = false;
+    config.http.sign = false;
+    config.http.requestCodec = undefined;
+    if (config.http.offline) config.http.offline.encrypt = false;
+  }
+}
+
+/** 降级提示角标：只提示一次，可手动关闭；不依赖任何 UI 框架，避免降级路径再引入依赖 */
+function showCryptoDegradedNotice(): void {
+  if (typeof document === "undefined" || document.getElementById("crypto-degraded-notice")) return;
+  const el = document.createElement("div");
+  el.id = "crypto-degraded-notice";
+  el.setAttribute("role", "status");
+  el.textContent = "加密未启用（wasm 不可用，当前为验收/降级模式）";
+  el.style.cssText =
+    "position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:8px 12px;border-radius:8px;" +
+    "font:12px/1.5 system-ui,sans-serif;background:#fdf6ec;color:#8a6d3b;border:1px solid #f0d9a8;" +
+    "box-shadow:0 2px 8px rgba(0,0,0,.12);cursor:pointer";
+  el.title = "点击关闭";
+  el.addEventListener("click", () => el.remove());
+  const attach = () => document.body?.appendChild(el);
+  if (document.body) attach();
+  else document.addEventListener("DOMContentLoaded", attach, { once: true });
 }
 
 /** ④ storage：命名空间前缀；加解密由 StorageWrapper 内部实时从 config.storage 读取（见 @repo/utils storage.ts） */

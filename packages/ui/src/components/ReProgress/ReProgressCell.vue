@@ -96,7 +96,7 @@ const a11y = computed(() => {
       :disabled="!rows.length"
     >
       <template #reference>
-        <span class="re-progress-cell__trigger" tabindex="0" :aria-label="a11y" role="img">
+        <span class="re-progress-cell__trigger" tabindex="0" :aria-label="a11y">
           <ReProgress
             class="re-progress-cell__bar"
             :progress="clamped"

@@ -26,6 +26,13 @@ export interface AppSystemConfig {
   logoLargeUrl?: string;
   /** 浏览器 favicon 地址（可空，回退内置默认） */
   favicon?: string;
+  /**
+   * wasm 加密模块不可用时是否允许降级启动（默认 false）。
+   *
+   * <p>仅供验收/弱设备环境显式开启：为 true 时 wasm 加载失败不阻断挂载，改为关闭存储加密、
+   * 请求加密与签名，并在页面角标提示「加密未启用」。生产保持 false（失败即抛系统异常）。</p>
+   */
+  cryptoOptional?: boolean;
 }
 
 /** HttpConfig 请求配置 */

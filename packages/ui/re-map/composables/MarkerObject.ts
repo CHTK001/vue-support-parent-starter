@@ -15,6 +15,7 @@ import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";
 import { CoordSystem } from "./GcoordObject";
 import { log } from "@repo/utils";
+import { brandColor, inverseColor } from "../utils/themeTokens";
 
 // 异步导入 leaflet.markercluster 插件
 const loadClusterPlugin = async (): Promise<boolean> => {
@@ -91,7 +92,7 @@ export class MarkerObject {
     enabled: false,
     maxClusterRadius: 80,
     showCount: true,
-    color: "#1677ff",
+    color: brandColor(),
     zoomToBoundsOnClick: true,
     spiderfyOnMaxZoom: true,
     disableClusteringAtZoom: null,
@@ -255,30 +256,30 @@ export class MarkerObject {
     style.id = styleId;
     style.textContent = `
       .marker-cluster {
-        background-color: rgba(22, 119, 255, 0.6);
+        background-color: color-mix(in srgb, var(--brand-500) 60%, transparent);
       }
       .marker-cluster div {
-        background-color: rgba(22, 119, 255, 0.8);
-        color: #fff;
+        background-color: color-mix(in srgb, var(--brand-500) 80%, transparent);
+        color: var(--text-inverse);
         font-weight: bold;
       }
       .marker-cluster-small {
-        background-color: rgba(22, 119, 255, 0.6);
+        background-color: color-mix(in srgb, var(--brand-500) 60%, transparent);
       }
       .marker-cluster-small div {
-        background-color: rgba(22, 119, 255, 0.8);
+        background-color: color-mix(in srgb, var(--brand-500) 80%, transparent);
       }
       .marker-cluster-medium {
-        background-color: rgba(241, 211, 87, 0.6);
+        background-color: color-mix(in srgb, var(--pulse-unknown) 60%, transparent);
       }
       .marker-cluster-medium div {
-        background-color: rgba(240, 194, 12, 0.8);
+        background-color: color-mix(in srgb, var(--status-warning) 80%, transparent);
       }
       .marker-cluster-large {
-        background-color: rgba(253, 156, 115, 0.6);
+        background-color: color-mix(in srgb, var(--pulse-alarm) 60%, transparent);
       }
       .marker-cluster-large div {
-        background-color: rgba(241, 128, 23, 0.8);
+        background-color: color-mix(in srgb, var(--pulse-alarm) 85%, transparent);
       }
       
       /* 聚合点击时效果 */
@@ -545,7 +546,7 @@ export class MarkerObject {
       } else {
         // 使用默认图标 - 更明显的默认标记
         icon = L.divIcon({
-          html: `<div class="default-marker" style="background-color:${options.icon?.backgroundColor || "#ff4500"}; width:100%; height:100%; border-radius:50%; border:2px solid white; box-shadow:0 0 3px rgba(0,0,0,0.5);"></div>`,
+          html: `<div class="default-marker" style="background-color:${options.icon?.backgroundColor || brandColor()}; width:100%; height:100%; border-radius:50%; border:2px solid ${inverseColor()}; box-shadow:var(--shadow-sm);"></div>`,
           className: "leaflet-marker-default-icon",
           iconSize: options.icon?.iconSize || [24, 24],
           iconAnchor: options.icon?.iconAnchor || [12, 12],

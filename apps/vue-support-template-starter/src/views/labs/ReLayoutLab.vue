@@ -664,6 +664,12 @@ const searchFiles = computed(() => {
   return out
 })
 
+function markDirty(tabIds: string[]): void {
+  if (!tabIds.length) return
+  const set = new Set(tabIds)
+  tabs.value = tabs.value.map((tab) => (set.has(tab.id) ? { ...tab, dirty: true } : tab))
+}
+
 function replaceInFile(tabId: string, line: number, start: number, length: number, replacement: string): void {
   const lines = docStore.value[tabId] ?? []
   const text = lines[line - 1]
@@ -671,6 +677,7 @@ function replaceInFile(tabId: string, line: number, start: number, length: numbe
   const next = [...lines]
   next[line - 1] = text.slice(0, start) + replacement + text.slice(start + length)
   docStore.value = { ...docStore.value, [tabId]: next }
+  markDirty([tabId])
   if (tabId === activeTab.value) {
     activeLine.value = line
     activeColumn.value = start + replacement.length + 1
@@ -713,6 +720,7 @@ function onSearchReplaceAll(): void {
   if (!pattern) return
   const replacement = searchReplace.value
   let changed = 0
+  const changedIds: string[] = []
   const nextStore = { ...docStore.value }
   for (const tab of tabs.value) {
     if (!maskMatches(tab.label, searchInclude.value, searchExclude.value)) continue
@@ -722,10 +730,14 @@ function onSearchReplaceAll(): void {
     const replaced = lines.map((text) => text.replace(pattern, replacement))
     if (replaced.some((text, index) => text !== lines[index])) {
       nextStore[tab.id] = replaced
+      changedIds.push(tab.id)
       changed += 1
     }
   }
-  if (changed) docStore.value = nextStore
+  if (changed) {
+    docStore.value = nextStore
+    markDirty(changedIds)
+  }
   dismissedMatches.value = new Set()
   showTabNotice(changed ? `已在 ${changed} 个文件全部替换` : '没有可替换的结果')
 }
@@ -798,6 +810,35 @@ function openQuickOpen(): void {
   quickOpen.value?.open()
 }
 
+function onTabReorder(payload: { from: number; to: number }): void {
+  const next = [...tabs.value]
+  const [moved] = next.splice(payload.from, 1)
+  if (!moved) return
+  next.splice(payload.to, 0, moved)
+  tabs.value = next
+  showTabNotice(`已调整页签顺序：${moved.label} → 第 ${payload.to + 1} 位`)
+}
+
+/** 编辑区输入：回写文档并把当前页签标记为未保存 */
+function onEditorInput(next: string[]): void {
+  editorLines.value = next
+  if (!tabs.value.some((tab) => tab.id === activeTab.value && tab.dirty)) {
+    tabs.value = tabs.value.map((tab) => (tab.id === activeTab.value ? { ...tab, dirty: true } : tab))
+  }
+}
+
+/** Ctrl+S：把当前页签标记为已保存（本页内存文档，无磁盘） */
+function saveActiveTab(): void {
+  const tab = tabs.value.find((item) => item.id === activeTab.value)
+  if (!tab) return
+  if (!tab.dirty) {
+    showTabNotice('没有需要保存的改动')
+    return
+  }
+  tabs.value = tabs.value.map((item) => (item.id === tab.id ? { ...item, dirty: false } : item))
+  showTabNotice(`已保存：${tab.label}`)
+}
+
 /* ---------- 全局快捷键（Ctrl+B / Ctrl+Shift+F / Ctrl+W / Ctrl+P） ---------- */
 
 function onLabKeydown(event: KeyboardEvent): void {
@@ -820,6 +861,11 @@ function onLabKeydown(event: KeyboardEvent): void {
   if (key === 'w' && !event.shiftKey) {
     event.preventDefault()
     if (activeTab.value) closeTab(activeTab.value)
+    return
+  }
+  if (key === 's' && !event.shiftKey) {
+    event.preventDefault()
+    saveActiveTab()
     return
   }
   if (key === 'p' && !event.shiftKey && !typing) {
@@ -919,32 +965,38 @@ const configOpen = ref(false)
 const configPopStyle = ref<Record<string, string>>({})
 const bigFile = ref(false)
 const editorFontSize = ref(12)
+const showMinimap = ref(true)
+/** 手动行高（0 = 随字号自动，Winc 为 字号 × 20/13） */
+const lineHeightManual = ref(0)
 const editorLineHeight = computed(() => Math.round(editorFontSize.value * 20 / 13))
+const lineHeightEffective = computed(() => (lineHeightManual.value > 0 ? lineHeightManual.value : editorLineHeight.value))
 
 /* ---------- 配置落盘（字号/大文件，重启恢复） ---------- */
 
 const LAB_CONFIG_KEY = 'lab.re-layout.config.v1'
 
-interface LabConfig { fontSize: number; bigFile: boolean; tabMaxWidth: number }
+interface LabConfig { fontSize: number; bigFile: boolean; tabMaxWidth: number; minimap: boolean; lineHeight: number }
 
 function readLabConfig(): LabConfig {
   try {
     const raw = localStorage.getItem(LAB_CONFIG_KEY)
-    if (!raw) return { fontSize: 12, bigFile: false, tabMaxWidth: 180 }
+    if (!raw) return { fontSize: 12, bigFile: false, tabMaxWidth: 180, minimap: true, lineHeight: 0 }
     const parsed = JSON.parse(raw) as Partial<LabConfig>
     return {
       fontSize: typeof parsed.fontSize === 'number' && parsed.fontSize >= 11 && parsed.fontSize <= 18 ? parsed.fontSize : 12,
       bigFile: parsed.bigFile === true,
       tabMaxWidth: typeof parsed.tabMaxWidth === 'number' && parsed.tabMaxWidth >= 120 && parsed.tabMaxWidth <= 360 ? parsed.tabMaxWidth : 180,
+      minimap: parsed.minimap !== false,
+      lineHeight: typeof parsed.lineHeight === 'number' && parsed.lineHeight >= 0 && parsed.lineHeight <= 40 ? parsed.lineHeight : 0,
     }
   } catch {
-    return { fontSize: 12, bigFile: false, tabMaxWidth: 180 }
+    return { fontSize: 12, bigFile: false, tabMaxWidth: 180, minimap: true, lineHeight: 0 }
   }
 }
 
 function saveLabConfig(): void {
   try {
-    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ fontSize: editorFontSize.value, bigFile: bigFile.value, tabMaxWidth: tabMaxWidth.value }))
+    localStorage.setItem(LAB_CONFIG_KEY, JSON.stringify({ fontSize: editorFontSize.value, bigFile: bigFile.value, tabMaxWidth: tabMaxWidth.value, minimap: showMinimap.value, lineHeight: lineHeightManual.value }))
   } catch {
     /* 隐私模式：只影响本次会话 */
   }
@@ -953,8 +1005,12 @@ function saveLabConfig(): void {
 const restoredConfig = readLabConfig()
 editorFontSize.value = restoredConfig.fontSize
 const tabMaxWidth = ref(restoredConfig.tabMaxWidth)
+/** 页签最小宽度（Winc TAB_WIDTH_MIN 口径） */
+const tabMinWidth = ref(80)
+showMinimap.value = restoredConfig.minimap
+lineHeightManual.value = restoredConfig.lineHeight
 
-watch([editorFontSize, bigFile, tabMaxWidth], saveLabConfig)
+watch([editorFontSize, bigFile, tabMaxWidth, showMinimap, lineHeightManual], saveLabConfig)
 
 function onBigFileChange(enabled: boolean): void {
   bigFile.value = enabled
@@ -1159,6 +1215,7 @@ function onBranchAction(action: { id: string }): void {
           @close="closeTab"
           @close-many="closeMany"
           @add="onAddTab"
+          @reorder="onTabReorder"
           @command="onTabCommand"
           @menu-command="onMenuCommandNotice"
         />
@@ -1251,10 +1308,11 @@ function onBranchAction(action: { id: string }): void {
             :active-line="activeLine"
             :active-column="activeColumn"
             :font-size="editorFontSize"
-            :line-height="editorLineHeight"
+            :line-height="lineHeightEffective"
+            :minimap="showMinimap"
             :highlighter="labHighlighter"
             :language="editorLanguage"
-            @input="(next: string[]) => (editorLines = next)"
+            @input="onEditorInput"
             @update:active-line="(line: number) => (activeLine = line)"
             @update:active-column="(column: number) => (activeColumn = column)"
           />
@@ -1281,7 +1339,8 @@ function onBranchAction(action: { id: string }): void {
             :active-line="1"
             :active-column="1"
             :font-size="editorFontSize"
-            :line-height="editorLineHeight"
+            :line-height="lineHeightEffective"
+            :minimap="showMinimap"
             :highlighter="labHighlighter"
             :language="splitLanguage"
             @input="(next: string[]) => { docStore.value = { ...docStore.value, [splitTabId]: next } }"
@@ -1348,6 +1407,22 @@ function onBranchAction(action: { id: string }): void {
             step="1"
             aria-label="编辑区字号"
           />
+        </label>
+        <label class="rl-lab__config-row">
+          <span>行高 {{ lineHeightEffective }}px{{ lineHeightManual > 0 ? '' : '（自动）' }}</span>
+          <input
+            v-model.number="lineHeightManual"
+            class="rl-lab__font-range"
+            type="range"
+            min="0"
+            max="32"
+            step="1"
+            aria-label="编辑区行高"
+          />
+        </label>
+        <label class="rl-lab__config-row">
+          <span>缩略图</span>
+          <ReSwitch :model-value="showMinimap" @update:model-value="(value: string | number | boolean) => (showMinimap = value === true)" />
         </label>
       </div>
     </div>

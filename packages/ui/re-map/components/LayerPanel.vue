@@ -1,6 +1,22 @@
 <template>
   <div class="layer-panel" :class="[`position-${position}`, { active }]">
     <div class="layer-panel-arrow" :class="getArrowPositionClass()"></div>
+    <!-- 底图源切换：天地图 / 高德 / Google 等由 mapConfig 的键决定 -->
+    <div v-if="availableSources.length > 1" class="layer-sources" role="tablist" aria-label="底图源">
+      <button
+        v-for="src in availableSources"
+        :key="src.value"
+        type="button"
+        role="tab"
+        class="layer-source"
+        :class="{ active: currentMapType === src.value }"
+        :aria-selected="currentMapType === src.value"
+        :data-source="src.value"
+        @click.stop="selectSource(src.value)"
+      >
+        {{ src.label }}
+      </button>
+    </div>
     <div class="layer-panel-content">
       <div class="layer-list">
         <div
@@ -8,38 +24,32 @@
           :key="key"
           class="layer-item"
           :class="{
-            active: currentMapType === mapType && currentMapTile === key,
+            active: currentMapTile === key,
           }"
           :data-key="key"
+          :title="layer.description"
+          role="button"
+          tabindex="0"
+          :aria-label="`${getLayerDisplayName(key) as string}`"
           @click="selectLayer(key)"
+          @keydown.enter.prevent="selectLayer(key)"
+          @keydown.space.prevent="selectLayer(key)"
         >
           <div class="layer-preview">
-            <img v-if="layer?.image" :src="layer.image" alt="图层图标" />
-            <div v-else class="layer-preview-placeholder"></div>
-            <div
-              v-if="currentMapType === mapType && currentMapTile === key"
-              class="layer-selected-indicator"
-            >
-              <svg
-                viewBox="0 0 20 20"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
+            <img v-if="layer.image" :src="layer.image" alt="" />
+            <div v-else class="layer-preview-swatch" :class="`swatch-${key}`"></div>
+            <div v-if="currentMapTile === key" class="layer-selected-indicator">
+              <svg viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <path
                   d="M7 10L9 12L13 8"
-                  stroke="white"
+                  stroke="currentColor"
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
                 />
               </svg>
             </div>
-            <div
-              class="layer-name"
-              :class="{
-                active: currentMapType === mapType && currentMapTile === key,
-              }"
-            >
+            <div class="layer-name" :class="{ active: currentMapTile === key }">
               {{ getLayerDisplayName(key) }}
             </div>
           </div>
@@ -50,21 +60,16 @@
 </template>
 
 <script lang="ts">
-// @ts-nocheck
-
-// @ts-nocheck
 export default {
   name: "LayerPanel",
 };
 </script>
 
 <script setup lang="ts">
-// @ts-nocheck
 import { MapTile, MapType } from "../types";
 import { computed } from "vue";
-import { DEFAULT_MAP_CONFIG, MapUrlConfig } from "../types/map";
+import { MapUrlConfig } from "../types/map";
 
-// 定义组件属性
 const props = defineProps<{
   active: boolean;
   position: "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -73,14 +78,30 @@ const props = defineProps<{
   mapConfig: Record<MapType, Record<string, MapUrlConfig>>;
 }>();
 
-// 定义事件
-const emit = defineEmits(["close", "layer-change"]);
+const emit = defineEmits(["close", "layer-change", "source-change"]);
 
-// 当前地图类型和图层
 const currentMapType = computed(() => props.mapType);
 const currentMapTile = computed(() => props.mapTile);
 
-// 根据面板位置确定箭头位置类名
+const SOURCE_LABELS: Record<string, string> = {
+  [MapType.TIANDITU]: "天地图",
+  [MapType.GAODE]: "高德",
+  [MapType.GOOGLE]: "Google",
+};
+
+/**
+ * 可切换的底图源：以 mapConfig 中真实存在的键为准，
+ * 避免面板里出现没有配置的源（点了必然拿不到瓦片）。
+ */
+const availableSources = computed(() =>
+  Object.keys(props.mapConfig || {})
+    .filter((key) => Object.keys((props.mapConfig as Record<string, unknown>)[key] || {}).length > 0)
+    .map((key) => ({
+      value: key as MapType,
+      label: SOURCE_LABELS[key] || key,
+    })),
+);
+
 const getArrowPositionClass = () => {
   switch (props.position) {
     case "top-left":
@@ -96,98 +117,48 @@ const getArrowPositionClass = () => {
   }
 };
 
-// 可用图层
 const availableLayers = computed(() => {
   const mapConfig = props.mapConfig[props.mapType] || {};
-
-  // 为每个图层添加预览图和描述信息
   const layersWithMetadata: Record<string, any> = {};
-
   Object.keys(mapConfig).forEach((key) => {
     layersWithMetadata[key] = {
       ...mapConfig[key],
-      image: getLayerPreviewImage(key),
+      image: (mapConfig[key] as any)?.image || "",
       description: getLayerDescription(key),
     };
   });
-
   return layersWithMetadata;
 });
 
-// 选择图层
+const selectSource = (source: MapType) => {
+  if (source === props.mapType) return;
+  emit("source-change", source);
+};
+
 const selectLayer = (layerKey: string) => {
-  // 如果点击的是当前激活的图层，不做任何操作
-  if (layerKey === props.mapTile) {
-    console.log("已选择当前图层，无需切换");
-    return;
-  }
-
-  // 将字符串转换为MapTile枚举值
-  const mapTile = layerKey as MapTile;
-
-  // 记录已选择的图层，用于UI反馈
-  const selectedElement = document.querySelector(`.layer-item.active`);
-  const newElement = document.querySelector(
-    `.layer-item[data-key="${layerKey}"]`,
-  );
-
-  // 移除旧选择的激活样式，添加到新选择的元素
-  if (selectedElement) {
-    selectedElement.classList.remove("active");
-  }
-
-  if (newElement) {
-    newElement.classList.add("active");
-  }
-
-  // 发出图层变更事件
+  if (layerKey === props.mapTile) return;
   emit("layer-change", {
     mapType: props.mapType,
-    mapTile: mapTile,
+    mapTile: layerKey as MapTile,
   });
 };
 
-// 获取图层预览图
-const getLayerPreviewImage = (layerKey: string): string => {
-  // 根据不同类型返回相应地图类型的预览图
-  // 使用占位图像，实际项目中应替换为真实的预览图
-  const baseUrl = "data:image/svg+xml;base64,";
-  const previewImages = {
-    normal:
-      "http://myui.vtj.pro/my/assets/img/ChinaOnlineCommunity.df7d8c00.png",
-    satellite:
-      "https://ts1.tc.mm.bing.net/th/id/OIP-C.RrTFSOvnk9EVe1k7zxzSbAHaGQ?rs=1&pid=ImgDetMain",
-    grey:
-      baseUrl +
-      "PHN2ZyB3aWR0aD0iMjA3IiBoZWlnaHQ9IjEzNyIgdmlld0JveD0iMCAwIDIwNyAxMzciIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwNyIgaGVpZ2h0PSIxMzciIGZpbGw9IiNlMWUxZTEiLz48cGF0aCBkPSJNMCAwSDIwN1YxMzdIMFYwWiIgZmlsbD0iI2UxZTFlMSIvPjxwYXRoIGQ9Ik01MCAzMEgxMDBWNjBINTBWMzBaIiBmaWxsPSIjZDBkMGQwIi8+PHBhdGggZD0iTTEyMCA0MEgxNjBWOTBIMTIwVjQwWiIgZmlsbD0iI2QwZDBkMCIvPjxwYXRoIGQ9Ik0yMCA3MEg3MFYxMDBIMjBWNzBaIiBmaWxsPSIjZDBkMGQwIi8+PC9zdmc+",
-    dark:
-      baseUrl +
-      "PHN2ZyB3aWR0aD0iMjA3IiBoZWlnaHQ9IjEzNyIgdmlld0JveD0iMCAwIDIwNyAxMzciIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwNyIgaGVpZ2h0PSIxMzciIGZpbGw9IiMyYTJhMmEiLz48cGF0aCBkPSJNMCAwSDIwN1YxMzdIMFYwWiIgZmlsbD0iIzJhMmEyYSIvPjxwYXRoIGQ9Ik01MCAzMEgxMDBWNjBINTBWMzBaIiBmaWxsPSIjM2EzYTNhIi8+PHBhdGggZD0iTTEyMCA0MEgxNjBWOTBIMTIwVjQwWiIgZmlsbD0iIzNhM2EzYSIvPjxwYXRoIGQ9Ik0yMCA3MEg3MFYxMDBIMjBWNzBaIiBmaWxsPSIjM2EzYTNhIi8+PC9zdmc+",
-    blue:
-      baseUrl +
-      "PHN2ZyB3aWR0aD0iMjA3IiBoZWlnaHQ9IjEzNyIgdmlld0JveD0iMCAwIDIwNyAxMzciIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwNyIgaGVpZ2h0PSIxMzciIGZpbGw9IiMxMjIwMzUiLz48cGF0aCBkPSJNMCAwSDIwN1YxMzdIMFYwWiIgZmlsbD0iIzEyMjAzNSIvPjxwYXRoIGQ9Ik01MCAzMEgxMDBWNjBINTBWMzBaIiBmaWxsPSIjMWQzMjUwIi8+PHBhdGggZD0iTTEyMCA0MEgxNjBWOTBIMTIwVjQwWiIgZmlsbD0iIzFkMzI1MCIvPjxwYXRoIGQ9Ik0yMCA3MEg3MFYxMDBIMjBWNzBaIiBmaWxsPSIjMWQzMjUwIi8+PC9zdmc+",
-    hybrid:
-      baseUrl +
-      "PHN2ZyB3aWR0aD0iMjA3IiBoZWlnaHQ9IjEzNyIgdmlld0JveD0iMCAwIDIwNyAxMzciIGZpbGw9Im5vbmUiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjIwNyIgaGVpZ2h0PSIxMzciIGZpbGw9IiMzMDQ0MzAiLz48cGF0aCBkPSJNMCAwSDIwN1YxMzdIMFYwWiIgZmlsbD0iIzMwNDQzMCIvPjxwYXRoIGQ9Ik0yMCAyMEg4MFY2MEgyMFYyMFoiIGZpbGw9IiMxZDMyMWQiLz48cGF0aCBkPSJNMTIwIDMwSDE4MFY4MEgxMjBWMzBaIiBmaWxsPSIjMWQzMjFkIi8+PHBhdGggZD0iTTUwIDcwSDEyMFYxMjBINTBWNzBaIiBmaWxsPSIjMWQzMjFkIi8+PHBhdGggZD0iTTAgMEgyMDdWNTBIMFYwWiIgZmlsbD0iIzMwNDQzMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNNjAgMEgxNDBWMTM3SDYwVjBaIiBmaWxsPSIjZTZlNmU2IiBmaWxsLW9wYWNpdHk9IjAuMSIvPjwvc3ZnPg==",
-  };
-
-  return previewImages[layerKey] || "";
-};
-
-// 获取图层描述
 const getLayerDescription = (layerKey: string): string => {
-  const descriptions = {
+  const descriptions: Record<string, string> = {
     normal: "标准地图，显示街道和基础地理信息",
     satellite: "卫星影像图，显示真实地貌",
     hybrid: "混合地图，卫星影像与标注结合",
+    grey: "灰底地图",
+    dark: "暗色地图",
+    blue: "蓝黑底图",
+    light: "亮色地图",
+    en: "英文标注地图",
   };
-
   return descriptions[layerKey] || "";
 };
 
-// 获取图层显示名称
-const getLayerDisplayName = (layerKey: string): string => {
-  const nameMap = {
+const getLayerDisplayName = (layerKey: string) => {
+  const nameMap: Record<string, string> = {
     normal: "彩色版",
     satellite: "卫星版",
     hybrid: "混合版",
@@ -197,27 +168,17 @@ const getLayerDisplayName = (layerKey: string): string => {
     grey: "灰色版",
     blue: "蓝黑版",
   };
-
   return nameMap[layerKey] || layerKey;
 };
 </script>
 
 <style lang="scss" scoped>
-// 定义变量
-$layer-panel-bg: #fff;
-$layer-panel-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
-$layer-panel-border-radius: 8px;
-$layer-item-border-radius: 4px;
-$layer-item-active-bg: #1890ff;
-$layer-item-active-shadow: 0 0 8px rgba(24, 144, 255, 0.4);
-$layer-item-hover-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-$layer-item-border: 1px solid #eaeaea;
-
 .layer-panel {
   position: absolute;
-  background-color: $layer-panel-bg;
-  border-radius: $layer-panel-border-radius;
-  box-shadow: $layer-panel-shadow;
+  background-color: var(--bg-container, var(--el-bg-color));
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
   padding: 12px;
   z-index: 3000;
   transform: scale(0.95);
@@ -225,15 +186,15 @@ $layer-item-border: 1px solid #eaeaea;
   pointer-events: none;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
-  /* 添加箭头样式 */
   .layer-panel-arrow {
     position: absolute;
     width: 14px;
     height: 14px;
-    background-color: #fff;
+    background-color: var(--bg-container, var(--el-bg-color));
+    border-left: 1px solid var(--border-default);
+    border-top: 1px solid var(--border-default);
     transform: rotate(45deg);
     z-index: 3001;
-    box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
   }
 
   .arrow-top-left {
@@ -262,25 +223,68 @@ $layer-item-border: 1px solid #eaeaea;
     pointer-events: auto;
   }
 
-  // 按位置调整面板显示位置，增加距离防止与按钮重叠
   &.position-top-left {
-    top: 50px; // 增加距离
+    top: 50px;
     left: 15px;
   }
 
   &.position-top-right {
-    top: 50px; // 增加距离
+    top: 50px;
     right: 15px;
   }
 
   &.position-bottom-left {
-    bottom: 50px; // 增加距离
+    bottom: 50px;
     left: 15px;
   }
 
   &.position-bottom-right {
-    bottom: 50px; // 增加距离
+    bottom: 50px;
     right: 15px;
+  }
+
+  /* 底图源切换 */
+  .layer-sources {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+
+    .layer-source {
+      flex: 1 1 0;
+      height: 28px;
+      padding: 0 10px;
+      font-size: 12px;
+      font-family: inherit;
+      color: var(--text-secondary);
+      background-color: var(--bg-fill);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition:
+        background-color 0.2s ease,
+        color 0.2s ease,
+        border-color 0.2s ease;
+      white-space: nowrap;
+
+      &:hover {
+        color: var(--brand-500, var(--el-color-primary));
+        border-color: var(--brand-300);
+      }
+
+      &.active {
+        color: var(--text-inverse);
+        background-color: var(--brand-500, var(--el-color-primary));
+        border-color: var(--brand-500, var(--el-color-primary));
+        font-weight: 600;
+      }
+
+      &:focus-visible {
+        outline: none;
+        box-shadow: var(--focus-ring);
+      }
+    }
   }
 
   .layer-panel-content {
@@ -302,6 +306,12 @@ $layer-item-border: 1px solid #eaeaea;
         transition: all 0.25s ease;
         position: relative;
         overflow: hidden;
+        border-radius: 2px;
+
+        &:focus-visible {
+          outline: none;
+          box-shadow: var(--focus-ring);
+        }
 
         &:hover {
           transform: translateY(-2px);
@@ -309,8 +319,8 @@ $layer-item-border: 1px solid #eaeaea;
 
         &.active {
           .layer-preview {
-            border: 2px solid $layer-item-active-bg;
-            box-shadow: $layer-item-active-shadow;
+            border-color: var(--brand-500, var(--el-color-primary));
+            box-shadow: var(--shadow-brand);
 
             .layer-selected-indicator {
               display: flex;
@@ -323,7 +333,7 @@ $layer-item-border: 1px solid #eaeaea;
           height: 105px;
           border-radius: 2px;
           overflow: hidden;
-          border: 1px solid #eaeaea;
+          border: 1px solid var(--border-default);
           transition: all 0.25s ease;
           position: relative;
 
@@ -334,15 +344,111 @@ $layer-item-border: 1px solid #eaeaea;
             transition: all 0.25s ease;
           }
 
-          .layer-preview-placeholder {
+          /* 本地绘制预览：不再依赖外部图片（内网/被拦时原本只剩灰框） */
+          .layer-preview-swatch {
             width: 100%;
             height: 100%;
-            background-color: #f0f0f0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: #999;
-            font-size: 24px;
+            background-color: var(--bg-fill);
+            background-image:
+              linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--brand-500) 16%, transparent) 0 24%,
+                transparent 24%
+              ),
+              linear-gradient(
+                -20deg,
+                color-mix(in srgb, var(--status-success) 18%, transparent) 0 30%,
+                transparent 30%
+              );
+            background-size:
+              100% 100%,
+              100% 100%;
+            position: relative;
+
+            &::after {
+              content: "";
+              position: absolute;
+              inset: 0;
+              background-image:
+                linear-gradient(
+                  to right,
+                  color-mix(in srgb, var(--text-primary) 12%, transparent) 0 1px,
+                  transparent 1px 100%
+                ),
+                linear-gradient(
+                  to bottom,
+                  color-mix(in srgb, var(--text-primary) 12%, transparent) 0 1px,
+                  transparent 1px 100%
+                );
+              background-size:
+                32px 32px,
+                32px 32px;
+              opacity: 0.5;
+            }
+
+            &.swatch-satellite {
+              background-image:
+                radial-gradient(
+                  circle at 30% 65%,
+                  color-mix(in srgb, var(--status-success) 55%, transparent) 0 22%,
+                  transparent 23%
+                ),
+                radial-gradient(
+                  circle at 72% 38%,
+                  color-mix(in srgb, var(--pulse-unknown) 45%, transparent) 0 18%,
+                  transparent 19%
+                ),
+                linear-gradient(
+                  160deg,
+                  color-mix(in srgb, var(--bg-page) 70%, transparent) 0 100%
+                );
+            }
+
+            &.swatch-hybrid {
+              background-image:
+                linear-gradient(
+                  to bottom,
+                  color-mix(in srgb, var(--text-inverse) 22%, transparent) 0 46%,
+                  transparent 46%
+                ),
+                radial-gradient(
+                  circle at 40% 68%,
+                  color-mix(in srgb, var(--status-success) 45%, transparent) 0 26%,
+                  transparent 27%
+                );
+            }
+
+            &.swatch-dark {
+              background-color: var(--bg-page);
+              background-image: linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--brand-500) 30%, transparent) 0 40%,
+                transparent 40%
+              );
+            }
+
+            &.swatch-blue {
+              background-color: color-mix(in srgb, var(--brand-600) 55%, var(--bg-page));
+              background-image: linear-gradient(
+                25deg,
+                color-mix(in srgb, var(--brand-300) 40%, transparent) 0 45%,
+                transparent 45%
+              );
+            }
+
+            &.swatch-grey {
+              background-image: linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--text-primary) 12%, transparent) 0 40%,
+                transparent 40%
+              );
+            }
+
+            &.swatch-light,
+            &.swatch-normal,
+            &.swatch-en {
+              background-color: var(--bg-elevated);
+            }
           }
 
           .layer-selected-indicator {
@@ -351,7 +457,8 @@ $layer-item-border: 1px solid #eaeaea;
             right: 6px;
             width: 18px;
             height: 18px;
-            background-color: $layer-item-active-bg;
+            color: var(--text-inverse);
+            background-color: var(--brand-500, var(--el-color-primary));
             border-radius: 50%;
             display: none;
             align-items: center;
@@ -370,14 +477,18 @@ $layer-item-border: 1px solid #eaeaea;
             padding: 4px 6px;
             border-radius: 6px 0 0 0;
             font-size: 12px;
-            color: var(--el-text-color-primary);
-            background-color: rgba(255, 255, 255, 0.8);
+            color: var(--text-primary);
+            background-color: color-mix(
+              in srgb,
+              var(--bg-container) 82%,
+              transparent
+            );
             text-align: right;
             transition: all 0.25s ease;
 
             &.active {
-              background-color: $layer-item-active-bg;
-              color: var(--el-text-color-primary);
+              background-color: var(--brand-500, var(--el-color-primary));
+              color: var(--text-inverse);
             }
           }
         }

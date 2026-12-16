@@ -22,14 +22,17 @@
       </div>
       <div v-if="stats.failureGroups.length" class="flow-health-fail" aria-label="失败原因归类">
         <span class="flow-health-chart-title">失败归类</span>
-        <span class="flow-health-chart-hint">点任意一类直接按关键词筛日志</span>
+        <span class="flow-health-chart-hint">
+          {{ stats.failureGroupFilter ? "点任意一类按该归类筛日志" : "按日志正文归类统计；当前后端未支持一键筛选" }}
+        </span>
         <button
           v-for="g in stats.failureGroups"
           :key="g.label"
           type="button"
           class="flow-fail-chip"
-          :class="{ 'is-active': keyword === g.label }"
-          :title="`${g.label} · ${g.count} 次失败，点击筛日志`"
+          :class="{ 'is-active': pageQuery.failureGroup === g.label }"
+          :disabled="!stats.failureGroupFilter"
+          :title="stats.failureGroupFilter ? `${g.label} · ${g.count} 次失败，点击筛选` : `${g.label} · ${g.count} 次失败（后端未支持按归类筛选）`"
           @click="applyFailureFilter(g.label)"
         >
           <span>{{ g.label }}</span><span class="flow-fail-chip-count">{{ g.count }}</span>
@@ -417,7 +420,9 @@ const pageQuery = reactive<{
   status?: string;
   trigger?: string;
   keyword?: string;
-}>({ page: 1, pageSize: PAGE_SIZE, taskId: null, status: "", trigger: "", keyword: "" });
+  /** 失败归类标签（后端按 classifyFailure 精确过滤；不复用 keyword） */
+  failureGroup?: string;
+}>({ page: 1, pageSize: PAGE_SIZE, taskId: null, status: "", trigger: "", keyword: "", failureGroup: "" });
 
 /** 筛选面板状态 */
 const filters = reactive<{ taskId?: number | null; status: string; trigger?: string }>({
@@ -438,7 +443,7 @@ const filteredTotal = ref(0);
 /** 统计是否处于“失败保留旧值”态：失败时不清空已有 KPI，只置标提示 */
 const statsStale = ref(false);
 /** 健康度总览：初始即 24h 零占位（接口挂起/失败时区块也不空白，始终渲染默认占位） */
-const stats = ref<SyncRunLogStats>({ total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] });
+const stats = ref<SyncRunLogStats>({ total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [], failureGroupFilter: false });
 /** 是否已有过一次统计成功：决定失败时是保留旧值还是保持零占位 */
 const statsHasOk = ref(false);
 /** 健康度区块默认直接展示（占位数据兜底），不再等 stats 接口成功才出现 */
@@ -472,6 +477,7 @@ async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<
       status: (params.status as string) || null,
       trigger: (params.trigger as string) || null,
       keyword: (params.keyword as string) || null,
+      failureGroup: (params.failureGroup as string) || null,
     });
     const total = res?.total ?? 0;
     filteredTotal.value = total;
@@ -500,11 +506,13 @@ async function applyKeyword() {
   void tableRef.value?.reload();
 }
 
-/** 失败归类点击 → 以该标签为关键词搜索 */
+/** 失败归类点击 → 交给后端按同一套归类规则精确筛选（不能把标签当正文关键词） */
 async function applyFailureFilter(label: string) {
-  keywordInput.value = label;
-  keyword.value = label;
-  pageQuery.keyword = label;
+  if (!stats.value.failureGroupFilter) return;
+  pageQuery.failureGroup = label;
+  pageQuery.keyword = "";
+  keywordInput.value = "";
+  keyword.value = "";
   pageQuery.page = 1;
   await nextTick();
   void tableRef.value?.reload();
@@ -517,6 +525,7 @@ const hasActiveFilters = computed(() => {
     !!filters.status ||
     !!filters.trigger ||
     pageQuery.keyword !== "" ||
+    !!pageQuery.failureGroup ||
     keywordInput.value.trim() !== ""
   );
 });
@@ -532,6 +541,7 @@ async function resetFilters() {
   pageQuery.status = "";
   pageQuery.trigger = "";
   pageQuery.keyword = "";
+  pageQuery.failureGroup = "";
   pageQuery.page = 1;
   await nextTick();
   void tableRef.value?.reload();
@@ -582,7 +592,7 @@ async function loadStats() {
       statsHasOk.value = true;
       statsStale.value = false;
     } else if (!statsHasOk.value) {
-      stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] };
+      stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [], failureGroupFilter: false };
       statsStale.value = true;
     } else {
       // 已有成功读数时失败只标过期，不把健康区清成 0 假空态
@@ -590,7 +600,7 @@ async function loadStats() {
     }
   } catch {
     if (!statsHasOk.value) {
-      stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [] };
+      stats.value = { total: 0, success: 0, failed: 0, successRate: 0, avgCostMs: 0, hourly: emptyHourly(), failureGroups: [], failureGroupFilter: false };
     }
     statsStale.value = true;
   } finally {

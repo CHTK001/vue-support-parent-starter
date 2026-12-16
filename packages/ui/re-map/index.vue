@@ -2,6 +2,26 @@
 <template>
   <div class="sc-map" :style="{ height: config.height + 'px' }">
     <div ref="mapContainer" class="map-container"></div>
+    <!-- 底图状态条：加载中显示进度，失败给出可点的重试，不再只写控制台 -->
+    <div
+      v-if="mapReady && tileStatus !== 'ok' && tileStatus !== 'idle'"
+      class="map-tile-status"
+      :class="`is-${tileStatus}`"
+      role="status"
+      aria-live="polite"
+    >
+      <span class="map-tile-status__dot" aria-hidden="true"></span>
+      <span class="map-tile-status__text">{{ tileStatusText }}</span>
+      <button
+        v-if="tileStatus === 'error'"
+        type="button"
+        class="map-tile-status__retry"
+        data-act="tile-retry"
+        @click.stop="handleTileRetry"
+      >
+        重试
+      </button>
+    </div>
     <MapToolbar
       ref="mapToolbarRef"
       v-if="config.showToolbar"
@@ -28,6 +48,7 @@
       :map-config="configObject?.getMapConfig() || DEFAULT_MAP_CONFIG"
       @close="handleLayerPanelClose"
       @layer-change="handleLayerChange"
+      @source-change="handleLayerSourceChange"
     />
     <!-- 增加引入OverviewMap组件 -->
     <OverviewMap
@@ -102,6 +123,7 @@ import type { GridConfig } from "./composables/GridManager";
 import { GridManager, GridType } from "./composables/GridManager";
 import logger, { LogLevel } from "./composables/LogObject";
 import { MapObject } from "./composables/MapObject";
+import type { TileStatus } from "./composables/MapObject";
 import { MarkerObject } from "./composables/MarkerObject";
 import { ShapeObject } from "./composables/ShapeObject";
 import { ToolbarObject } from "./composables/ToolbarObject";
@@ -111,6 +133,12 @@ import { MapConfig, MapTile } from "./types/index.ts";
 import { DEFAULT_MAP_CONFIG, MapType, RenderMode } from "./types/map.ts";
 import type { MarkerConfig, MarkerOptions } from "./types/marker.ts";
 import type { ShapeOption } from "./types/index.ts";
+import {
+  alarmColor,
+  brandColor,
+  inverseColor,
+  readToken,
+} from "./utils/themeTokens";
 import { DEFAULT_TOOLBAR_CONFIG } from "./types/toolbar.ts";
 import { TrackPlayerConfigOptions } from "./types/track.ts";
 // 不再直接导入TrackObject，使用ToolbarObject.getTrackObject()方法获取
@@ -191,18 +219,18 @@ const props = withDefaults(
     aggregationOptions: () => ({
       maxClusterRadius: 80, // 默认聚合半径为80像素
       radiusUnit: "pixel", // 默认单位为像素
-      color: "#1890ff", // 默认颜色
-      borderColor: "#ffffff", // 默认边框颜色
+      color: brandColor(), // 默认取品牌主色（koi 令牌）
+      borderColor: inverseColor(), // 默认边框取反色（koi 令牌）
       useWeightAsSize: true, // 根据数量显示大小
       showCount: true, // 显示数量
       enablePulse: true, // 启用脉冲效果
       enableAnimation: true, // 启用持续动画，即使地图静止不动也会运行动画
       zoomToBoundsOnClick: true, // 点击聚合点时缩放到边界
       colorRanges: [
-        { value: 10, color: "#5470c6" }, // 聚合点数量≥10时使用蓝色
-        { value: 50, color: "#91cc75" }, // 聚合点数量≥50时使用绿色
-        { value: 100, color: "#fac858" }, // 聚合点数量≥100时使用黄色
-        { value: 200, color: "#ee6666" }, // 聚合点数量≥200时使用红色
+        { value: 10, color: brandColor() },
+        { value: 50, color: readToken("--status-success") },
+        { value: 100, color: readToken("--pulse-unknown") },
+        { value: 200, color: alarmColor() },
       ],
     }), // 默认聚合配置
   },
@@ -289,6 +317,27 @@ const mapToolbarRef =
 const trackPlayerRef = ref(null);
 const flightLinePanelRef = ref(null);
 const mapReady = ref(false);
+
+// 底图瓦片加载状态：加载中 / 失败都要在界面上可见（此前只写控制台，用户只看到灰底）
+const tileStatus = ref<TileStatus>("idle");
+const tileLoaded = ref(0);
+const tileErrored = ref(0);
+const tileStatusText = computed(() => {
+  if (tileStatus.value === "error") {
+    return tileErrored.value > 0
+      ? `底图加载失败（${tileErrored.value} 张瓦片未取到）`
+      : "底图加载失败";
+  }
+  if (tileStatus.value === "loading") return "底图加载中…";
+  return "";
+});
+
+// 重试当前底图（摘掉再挂回同一图层，强制重新请求瓦片）
+const handleTileRetry = () => {
+  if (mapObj?.retryBaseLayer?.()) {
+    logger.info("已重试当前底图");
+  }
+};
 
 // 坐标选项
 const coordinateOptions = computed<CoordinateOptions>(() => ({
@@ -504,6 +553,13 @@ const initMap = async () => {
 
     // 创建地图对象
     mapObj = new MapObject(configObject);
+
+    // 瓦片加载状态监听必须在 init 之前注册：init 内部就会挂首个底图并触发状态
+    mapObj.setTileStatusListener((info) => {
+      tileStatus.value = info.status;
+      tileLoaded.value = info.loaded;
+      tileErrored.value = info.errored;
+    });
 
     // 初始化地图
     const initialized = mapObj.init(mapContainer.value, (event, payload) => {
@@ -972,6 +1028,21 @@ const handleLayerChange = ({
   }
 };
 
+// 处理底图源切换（面板内直接选源，不必再写代码调 switchBaseLayer）
+const handleLayerSourceChange = (mapType: MapType) => {
+  if (!mapObj || !configObject) return;
+  const mapTile = configObject.getMapTile() || MapTile.NORMAL;
+  configObject.setMapType(mapType);
+  configObject.setMapTile(mapTile);
+  const success = mapObj.switchBaseLayer(mapType, mapTile);
+  if (success) {
+    emit("layer-change", { mapType, mapTile });
+    logger.info(`底图源已切换: ${mapType} - ${mapTile}`);
+  } else {
+    logger.error(`底图源切换失败: ${mapType} - ${mapTile}`);
+  }
+};
+
 // 确定鹰眼地图位置
 const determineOverviewMapPosition = ():
   | "top-left"
@@ -1367,6 +1438,103 @@ defineExpose({
 .map-toolbar {
   position: absolute;
   z-index: 10;
+}
+
+/* 底图状态条：置于地图底部中间，不遮操作控件 */
+.map-tile-status {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 32px);
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+
+  .map-tile-status__dot {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: var(--brand-500, var(--el-color-primary));
+  }
+
+  .map-tile-status__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .map-tile-status__retry {
+    flex: 0 0 auto;
+    height: 22px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--brand-500, var(--el-color-primary));
+    background-color: var(--brand-50);
+    border: 1px solid var(--brand-300);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition:
+      background-color 0.2s ease,
+      color 0.2s ease;
+
+    &:hover {
+      color: var(--text-inverse);
+      background-color: var(--brand-500, var(--el-color-primary));
+      border-color: var(--brand-500, var(--el-color-primary));
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+  }
+
+  &.is-loading .map-tile-status__dot {
+    animation: tile-status-pulse 1.2s ease-in-out infinite;
+  }
+
+  &.is-error {
+    border-color: var(--status-error-border);
+    background-color: var(--status-error-bg);
+
+    .map-tile-status__dot {
+      background-color: var(--status-error);
+    }
+
+    .map-tile-status__text {
+      color: var(--status-error-text);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &.is-loading .map-tile-status__dot {
+      animation: none;
+    }
+  }
+}
+
+@keyframes tile-status-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
 }
 
 .toolbar-container {

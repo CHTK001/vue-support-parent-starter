@@ -17,9 +17,9 @@
  * 早期两层都 `inheritAttrs: true` 又显式 v-bind，会让 `@keyup.enter` 这类原生
  * 监听随冒泡触发两次（一次回车两个请求），此处一并收口。
  */
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch, type Component } from "vue";
+import { computed, defineAsyncComponent, getCurrentInstance, nextTick, onBeforeUnmount, onMounted, ref, useAttrs, watch, type Component } from "vue";
 import { ElInput } from "element-plus";
-import { loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
+import { clearFieldHistory, loadFieldHistory, rememberFieldHistory, removeFieldHistory } from "@repo/utils";
 import ReIcon from "../ReIcon/theme/default/ReIcon.vue";
 import "../shared/modern-vars.css";
 
@@ -53,6 +53,8 @@ const props = withDefaults(
   defineProps<{
     /** 布局变体："el"（默认 el-input）/ "modern"（现代化扁平输入框） */
     layout?: "el" | "modern";
+    /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
+    switchAnimation?: boolean;
     type?: "text" | "password" | "textarea" | "number" | "email" | "tel" | "url" | "search" | "date" | "datetime-local" | (string & {});
     placeholder?: string;
     clearable?: boolean;
@@ -391,6 +393,34 @@ const historyOpen = ref(false);
 /** 浮层键盘 act 下标（-1 = 无选中，回车走当前输入值） */
 const historyAct = ref(-1);
 
+/* ===== 浮层 id 与 combobox 语义 =====
+   读屏需要「输入框知道我展开了列表、当前 act 是哪一条」。此前只有容器 role=listbox、
+   项 role=option，输入框上没有任何关联属性，等于对读屏不可见。 */
+
+/** 每个实例一组稳定 id（同一页多个 ReInput 不串） */
+const inputUid = getCurrentInstance()?.uid ?? 0;
+const historyListId = `re-input-history-${inputUid}`;
+
+function historyItemId(idx: number): string {
+  return `${historyListId}-opt-${idx}`;
+}
+
+/** 浮层标题（同为 listbox 的 aria-label） */
+const historyTitle = "最近输入";
+
+/** aria-activedescendant：仅在浮层可见且有 act 时指向对应项 */
+const historyActiveDescendant = computed<string | undefined>(() =>
+  historyPanelVisible.value && historyAct.value >= 0 ? historyItemId(historyAct.value) : undefined,
+);
+
+/** 清空本字段全部历史（浮层「清空」按钮；与 ReSelect 历史区同口径） */
+function clearAllHistory(): void {
+  if (!historyEnabled.value) return;
+  clearFieldHistory(historyKeyResolved.value);
+  historyItems.value = [];
+  hideHistoryPanel();
+}
+
 function readHistory(): void {
   historyItems.value = historyEnabled.value
     ? loadFieldHistory<string>(historyKeyResolved.value, props.historyLimit)
@@ -710,8 +740,16 @@ function onElBlur(e: FocusEvent): void {
       :history-visible="historyPanelVisible"
       :history-narrow="historyBarNarrow"
       :history-act="historyAct"
+      :history-list-id="historyListId"
+      :history-act-id="historyActiveDescendant"
+      role="combobox"
+      :aria-expanded="historyPanelVisible ? 'true' : 'false'"
+      :aria-controls="historyPanelVisible ? historyListId : undefined"
+      :aria-activedescendant="historyActiveDescendant"
+      aria-autocomplete="list"
       @pick-history="pickHistoryItem"
       @remove-history="removeHistoryItem"
+      @clear-history="clearAllHistory"
       @history-hover="(idx: number) => { historyAct = idx; }"
       @update:model-value="onInput"
       @change="onChangeNative"
@@ -809,6 +847,11 @@ function onElBlur(e: FocusEvent): void {
       :prefix-icon="prefixIcon || undefined"
       :suffix-icon="suffixIcon || undefined"
       :status="status"
+      role="combobox"
+      :aria-expanded="historyPanelVisible ? 'true' : 'false'"
+      :aria-controls="historyPanelVisible ? historyListId : undefined"
+      :aria-activedescendant="historyActiveDescendant"
+      aria-autocomplete="list"
       @update:model-value="onInput"
       @change="onChangeEl"
       @clear="onClear"
@@ -888,14 +931,29 @@ function onElBlur(e: FocusEvent): void {
     <!-- 历史快捷条（框内右侧）：absolute 贴 wrapper 右内边距，窄条只列候选文本，不再是整宽外部浮层 -->
     <div
       v-if="historyPanelVisible"
+      :id="historyListId"
       class="re-input-history"
       :class="{ 'is-narrow': historyBarNarrow }"
       role="listbox"
-      aria-label="历史输入"
+      :aria-label="historyTitle"
       @mousedown.prevent
     >
+      <!-- 「清空全部」：与 ReSelect 的历史区同口径；此前只能逐条点 × -->
+      <div v-if="historyCandidates.length" class="re-input-history__head">
+        <span class="re-input-history__title">{{ historyTitle }}</span>
+        <button
+          type="button"
+          class="re-input-history__clear"
+          aria-label="清空全部历史"
+          @mousedown.prevent
+          @click.stop="clearAllHistory"
+        >
+          清空
+        </button>
+      </div>
       <div
         v-for="(item, idx) in historyCandidates"
+        :id="historyItemId(idx)"
         :key="item + idx"
         role="option"
         :aria-selected="idx === historyAct"
@@ -1238,6 +1296,31 @@ function onElBlur(e: FocusEvent): void {
   background: var(--el-bg-color);
   box-shadow: var(--el-box-shadow-light);
   box-sizing: border-box;
+}
+.re-input-history__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 10px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.re-input-history__title {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.re-input-history__clear {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.re-input-history__clear:hover {
+  color: var(--el-color-primary);
+  text-decoration: underline;
 }
 .re-input-history__item {
   position: relative;
