@@ -44,7 +44,7 @@
 ## 6. 任务：未完成
 
 - 删除模式真实删形未打通（2026-12-16）：模式可激活、点选不再崩（`evt.pixel` TypeError 已修），但点矩形后图形数不变；需继续查绘制完成是否登记进 `ShapeObject.shapes`（`layer.on('click')` → `handleShapeClick` → `deleteShape` 命中链）。
-- 标签二次点击隐藏未生效（2026-12-16）：首点显示已修；再次点击后 `.leaflet-tooltip` 仍为 2，`hideAllLabels` 已改 `closeTooltip + unbindTooltip`（permanent tooltip 在 Leaflet 下不可 close）但调用链未生效，未定位最终原因。
+- 标签二次点击隐藏未生效（2026-12-16）：首点显示已修；再次点击后 `.leaflet-tooltip` 仍为 2 且实测 `display:block / opacity:0.9`。临时埋点确认 `hideAllLabels` 确实执行（`markers=2`、`tooltipCount=2`），`closeTooltip → unbindTooltip → mapInstance.removeLayer(tooltip)` 三连仍无效，推断可见元素不是该 marker 的 tooltip 图层实例或有第二绑定源；已停止盲改，留待定点排查。
 
 ## 7. 上下文说明（大任务后必更新）
 
