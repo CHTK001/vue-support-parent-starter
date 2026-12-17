@@ -475,13 +475,19 @@ export const monitorRoutes: RouteConfigsTable[] = [
         component: () => import("@pages/oauth/src/views/OAuthCenter.vue"),
         meta: { title: "凭据中心", icon: "Lock", showLink: true, rank: 6 },
       },
-      // 邮箱工作台：三栏（文件夹轨 / 列表 / 阅读区）。带 ?accountId= 直接进该账号，
-      // 不带则先选账号；与账号页「快速查看」抽屉共用同一份 MailboxWorkspace 实现。
+      // 邮箱工作台（MailX 版式，2026-12-17 重构）：画布左侧账号树 + 右侧圆角岛（列表 + 阅读）。
+      // 旧版（Flectar 版式）保留在 /account/mailbox-classic 作回滚入口，不进菜单。
       {
         path: "/account/mailbox",
         name: "Mailbox",
-        component: () => import("@pages/account/src/account/views/MailboxView.vue"),
+        component: () => import("@pages/account/src/account/mailx/MailxWorkbench.vue"),
         meta: { title: "邮箱管理", icon: "Message", showLink: true, rank: 7 },
+      },
+      {
+        path: "/account/mailbox-classic",
+        name: "MailboxClassic",
+        component: () => import("@pages/account/src/account/views/MailboxView.vue"),
+        meta: { title: "邮箱管理（旧版）", icon: "Message", showLink: false },
       },
     ],
   },
@@ -661,7 +667,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
     // 邮箱工作台全屏视图：不套侧边栏/顶栏（standalone），供「全屏打开」新标签页使用。
     path: "/account/mailbox-standalone",
     name: "AccountMailboxStandalone",
-    component: () => import("@pages/account/src/account/views/MailboxView.vue"),
+    component: () => import("@pages/account/src/account/mailx/MailxWorkbench.vue"),
     meta: { title: "邮箱管理（全屏）", showLink: false, standalone: true },
   },
   {
