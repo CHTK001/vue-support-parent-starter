@@ -1,81 +1,109 @@
 /**
  * 任务派发实时订阅（@pages/task）。
  *
- * <p>优先用全局 socket（`useSocketService`，宿主开了 socket 时直接复用）；
- * 没有全局 socket 时回落到全局 SSE（`createSseService`，路径
- * `/v2/taskdistribution/stream`）。后端在任务状态变化时推
- * `task-changed` / `task-completed`，页面收到后静默重查列表（防抖 300ms）。</p>
+ * <p><b>双通道并存</b>：本模块后端以 SSE（`/v2/taskdistribution/stream`）广播
+ * `task-changed` / `task-completed`；宿主若同时装了 socket，全局 socket 走的是
+ * `/sse/connect` 或 ws 通道，不一定带本模块事件。因此这里**同时**订阅：</p>
+ * <ul>
+ *   <li>本模块 SSE（始终建立，断线自动重连）</li>
+ *   <li>全局 socket（存在时一并订阅，事件到来同样触发刷新）</li>
+ * </ul>
  *
- * <p>未连上时页面应保持轮询兜底（现有 5s），不要显示「实时」。</p>
+ * <p>页面收到事件后 300ms 防抖静默重查列表；未连上时保持轮询兜底，不显示「实时」。</p>
  */
-import { onScopeDispose, ref, type Ref } from "vue";
-import { createSseService, useSocketService, type SocketTemplate, type WsMessage } from "@repo/core";
+import { computed, onScopeDispose, type Ref } from "vue";
+import {
+  createSseService,
+  useSocketService,
+  type SocketTemplate,
+  type WsMessage,
+} from "@repo/core";
 
 const TASK_MODULE = "taskdistribution";
 
-let fallbackSse: SocketTemplate | null = null;
+/** 本模块 SSE 单例（跨组件复用，避免每页各开一条） */
+let moduleSse: SocketTemplate | null = null;
 
-function resolveService(): SocketTemplate | null {
-  const global = useSocketService();
-  if (global) {
-    return global;
-  }
-  if (fallbackSse) {
-    return fallbackSse;
+/**
+ * 建立本模块 SSE 连接（幂等）。
+ *
+ * @returns SSE 服务，服务端未部署或浏览器环境缺失时为 null
+ */
+function ensureModuleSse(): SocketTemplate | null {
+  if (moduleSse) {
+    return moduleSse;
   }
   if (typeof window === "undefined") {
     return null;
   }
-  fallbackSse = createSseService({
+  moduleSse = createSseService({
     urls: [window.location.origin],
     path: "/v2/taskdistribution/stream",
     autoConnect: true,
     reconnection: true,
   });
-  return fallbackSse;
+  return moduleSse;
 }
 
 /**
- * 订阅任务变化并触发刷新（防抖 300ms）。
+ * 订阅任务变化（本模块 SSE 优先建立，全局 socket 存在时一并订阅）。
  *
  * @param refresh 刷新回调（通常是静默重查列表）
  */
 export function useTaskRealtimeRefresh(refresh: () => void): void {
-  const service = resolveService();
-  if (!service) {
+  const target = refresh;
+  if (typeof window === "undefined") {
     return;
   }
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const schedule = (_msg: WsMessage) => {
+  const schedule = (_msg?: WsMessage) => {
     if (timer) {
       clearTimeout(timer);
     }
     timer = setTimeout(() => {
       timer = null;
-      refresh();
+      target();
     }, 300);
   };
-  const offChanged = service.subscribe(TASK_MODULE, "task-changed", schedule);
-  const offCompleted = service.subscribe(TASK_MODULE, "task-completed", schedule);
+
+  const offs: Array<() => void> = [];
+  const sse = ensureModuleSse();
+  if (sse) {
+    offs.push(sse.subscribe(TASK_MODULE, "task-changed", schedule));
+    offs.push(sse.subscribe(TASK_MODULE, "task-completed", schedule));
+  }
+  const globalSocket = useSocketService();
+  if (globalSocket) {
+    offs.push(globalSocket.subscribe(TASK_MODULE, "task-changed", schedule));
+    offs.push(globalSocket.subscribe(TASK_MODULE, "task-completed", schedule));
+  }
+
   onScopeDispose(() => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
     }
-    offChanged();
-    offCompleted();
+    offs.forEach((off) => {
+      try {
+        off();
+      } catch {
+        /* 忽略单个退订异常 */
+      }
+    });
   });
 }
 
 /**
- * 实时连接状态（只读 ref）；未连上时页面走轮询兜底。
+ * 实时连接状态（本模块 SSE 或全局 socket 任一在线即为 true）。
  *
  * @returns 连接状态
  */
 export function useTaskRealtimeConnected(): Ref<boolean> {
-  const service = resolveService();
-  if (!service) {
-    return ref(false);
-  }
-  return service.connected as Ref<boolean>;
+  const sse = ensureModuleSse();
+  const globalSocket = useSocketService();
+  return computed(() => {
+    const a = Boolean(sse?.connected?.value);
+    const b = Boolean(globalSocket?.connected?.value);
+    return a || b;
+  }) as unknown as Ref<boolean>;
 }

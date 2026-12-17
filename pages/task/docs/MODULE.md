@@ -30,7 +30,7 @@
 | 前端分页（筛选后切页，10/20/50/100） | 未实测（浏览器待稳定窗口复验） | 页面已从全量渲染改为 `pagedTasks` + `el-pagination`；`vue-tsc` 无 `pages/task` 错误 |
 | 详情状态时间线（后端 `history`） | 未实测（浏览器待稳定窗口复验） | 后端 `/task/{id}` 返回 `history`（status+at），前端 `el-timeline` 渲染；旧后端无 history 时回落单条当前状态 |
 | 详情「执行结果」JSON 查看与复制 | 未实测（浏览器待稳定窗口复验） | 抽屉新增格式化 JSON 区块 +「复制 JSON」；数据来自 `result`（含 `data`） |
-| 实时任务列表（全局 socket / 全局 SSE） | 未实测（后端 `/stream` 未部署、浏览器待复验） | `composables/useTaskRealtime.ts`：优先 `useSocketService()`，无全局 socket 回落 `createSseService({path:"/v2/taskdistribution/stream"})`，订阅 `taskdistribution/task-changed` 与 `task-completed`，300ms 防抖后静默重查；在线时页头显示「实时」，轮询降为 30s 兜底，未连上保持 5s |
+| 实时任务列表（全局 socket + 本模块 SSE 双通道） | 未实测（浏览器复验中） | `composables/useTaskRealtime.ts`：**始终**建立本模块 SSE(`/v2/taskdistribution/stream`)，全局 socket 存在时**一并**订阅；`taskdistribution/task-changed` 与 `task-completed` 300ms 防抖后静默重查；在线时页头显示「实时」，轮询降为 30s 兜底，未连上保持 5s。**单靠全局 socket 收不到本模块事件**（后端只做 SSE 广播），故不得只订阅 socket |
 
 ## 3. SPI 支持矩阵
 
