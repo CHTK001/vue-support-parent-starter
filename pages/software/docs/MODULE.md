@@ -40,15 +40,16 @@
 - ~~任务进度与异步标识可观测（未知总量只显示已下字节、详情补异步任务/链路追踪）~~（2026-12-16，证据：SoftwareJobsView.progressDetail 的 bytes+total&lt;0 分支与详情两行已入 HEAD（blob ae57a5ef…025de 与工作区一致）；直连任务 163 回读 unit=bytes、asyncTaskId=sw-job-163、asyncTraceId=tr-1a27c3fd161-1；定向 vue-tsc 28 条基线零新增；界面截图因 8848 属主轮换与浏览器崩溃未取得，如实标注；主报告 §20.10）
 - ~~软件卡片角标细化（未检查/待备份/可升级/已备份 四态 + 悬停说明）~~（2026-12-16，证据：SoftwareCatalogView.badgeOf/badgeHint 与卡片 ReTag 的 title 绑定；定向 vue-tsc 28 条基线零新增、BOM=0/FFFD=0；界面截图因 8848 被他会话静态验收服务占用未取得，如实标注；主报告 §20.11）
 - ~~生产级逐控件浏览器验收（四页 62 条断言）~~（2026-12-17，证据：`Playwright 完整 Chromium（channel:'chromium'）` + dist 静态伺服 + `/ms`/`/v2` 反代 194:8082；软件管理 26/26、提供商管理 14/14、配置管理 12/12、软件任务 10/10，共 62/62 PASS，65 张断言截图 + `results-<page>.json` + `summary.json` + `截图索引.md` 在 `D:\ch\验收报告\04-系统\软件资源维护模块部署与验收\生产级全控件\`。其中 `catalog#25 版本弹窗表头全选` 首轮是**假通过**（正则命中「已选 0 个」），17:16 按固定列 wrapper 勾选定点复核「已选 89 / 批量按钮 89 / 共 89 个版本」后为真实通过，证据 `probe25-result.json`。主报告 §20.12）
+- ~~界面五项整改（枚举中文化 / view 通用多选 / 提供商分页左上 / 配置间距 / modern 数字框）~~（2026-12-17，证据：`display.ts` 新增 `categoryText/vendorText/platformText/architectureText` 并接入软件管理 meta、提供商卡片与分类分段、平台/架构筛选选项；`ReTableView` 新增 `selectedRowKeys` 外同步、移除选中态左缘竖条，`ReTable` 的 view/card `selectable` 纳入 `config.selection.enable`，软件管理改用通用勾选（勾 1 项→批量检查（1）、全选→50/50 且按钮 50）；提供商分页移到筛选行下方靠左（`pager(y=224) < grid(y=260)`，x 对齐）；配置管理 row `padding-top:14px`、分组 10px；数字项 `layout="modern"`（`.rm-number` 5 个、`.el-input-number` 0）。验证探针 `temp/software-rebuild/probe-ui6.cjs` **16/16 PASS**（`temp/software-shots2/results.json`），截图 `生产级全控件\ui6-01..05-*.png`；dist 于 20:05 重建。主报告 §20.13）
 
 ## 5. 任务：进行中
 
-- 界面六项整改（2026-12-17 起）：① 枚举中文化（category/vendor/platform/arch 走 `utils/display.ts` 映射，界面不得出现 `software · official`、`windows · any`）；② 软件管理多选改为 ReTable `layout="view"` 的**通用**勾选（`config.selection.enable` + 全选栏 + 行内 checkbox + 选中态不再画左缘绸带），页面不再自绘 el-checkbox；③ 提供商分页移到筛选行下方、靠左（原底部右侧与列表重叠）；④ 配置管理行距加大（row 14px、分组 10px、目录行 14px）；⑤ 配置管理数字项显式 `layout="modern"`（`.rm-number`，无 `.el-input-number`）；⑥ 补齐此前未覆盖的控件断言（表格布局切换/列设置、版本批量下载提交、提供商查询按钮、配置数字与枚举项、目录递归/启用标签、任务详情关闭）。验证：`temp/software-rebuild/probe-ui6.cjs`（16 项）+ 追加批次，dist 已重建（2026-12-17 20:05）。
+- 追加控件断言（batch3，2026-12-17 21:37 起被阻断）：ReTable 刷新/列设置/布局切换、提供商查询按钮与分类「库」、配置数字项与枚举项写回还原、任务详情关闭。**阻塞原因不在本模块**：194 从 21:30 起 `POST /v2/user/login` 恒回 `S0503C0000 请先完成人机验证`（`ThirdPartyCaptchaGate` 闸门，登录页又不渲染验证控件），`curl` 与浏览器一致，拿不到新 token 就进不去页面。闸门放行或登录页补验证控件后直接复跑 `temp/software-rebuild/probe-ui6-b3.cjs`。
 
 
 ## 6. 任务：未完成
 
-- 界面六项整改的追加控件断言（batch3）尚未跑完并合并进主报告 §20.12。
+- batch3 十一条控件断言待跑（证据口径同 §4：真点 + 网络/业务回读 + 截图）。
 
 ## 7. 上下文说明（大任务后必更新）
 
