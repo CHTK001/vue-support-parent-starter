@@ -2040,6 +2040,10 @@ async function analyzeAttr(item: Row) {
     if (attrForId === id) {
       message.success('已分析并写入档案')
       await load(page.value)
+      // 抽屉持有的是**旧行对象**：reload 只换 serverItems，activeRow 仍指向旧快照，
+      // 不回绑就会出现「已经写进库了，抽屉还显示未测」。按 id 重新取一次新行。
+      const fresh = visibleItems.value.find((r) => r.id === id)
+      if (fresh) activeRow.value = fresh
     }
   } catch (e) {
     if (attrForId === id) {

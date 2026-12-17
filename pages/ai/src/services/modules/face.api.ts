@@ -410,6 +410,10 @@ export const faceApi: FaceApi = {
   async faceImageBlob(this: ApiContext, id: string, group?: string) {
     // 图片端点返回二进制，不能走 JSON 通道；令牌走请求头，绝不进 URL
     // （与 utils/authImage 同一条口径）。
+    //
+    // 但**必须带同源会话 cookie**：读图端点在服务端用 AiUserContext 定位账号目录，
+    // 只发 Bearer 的请求会得到「请先登录」并被吞成 404（底库图全裂、属性分析报取不到图）。
+    // 原来这里写的是 "omit"，改用 same-origin 后同源带 cookie、跨源仍不带。
     const token = currentToken();
     if (!token || !id) {
       return null;
@@ -419,7 +423,7 @@ export const faceApi: FaceApi = {
     try {
       const res = await fetch(url, {
         headers: authHeaders(token, url),
-        credentials: "omit",
+        credentials: "same-origin",
         referrerPolicy: "no-referrer",
       });
       if (!res.ok) {
@@ -442,7 +446,7 @@ export const faceApi: FaceApi = {
     try {
       const res = await fetch(url, {
         headers: authHeaders(token, url),
-        credentials: "omit",
+        credentials: "same-origin",
         referrerPolicy: "no-referrer",
       });
       if (!res.ok) {
@@ -467,7 +471,7 @@ export const faceApi: FaceApi = {
         method: "POST",
         headers: authHeaders(token, url),
         body: toForm(file, filename),
-        credentials: "omit",
+        credentials: "same-origin",
         referrerPolicy: "no-referrer",
       });
       if (!res.ok) {
