@@ -39,7 +39,7 @@
 - ~~软件层批量检查（卡片自管勾选 + 批量检查（N））~~（2026-12-15，证据：vite build EXIT=0，产物 SoftwareCatalogView-BQdzeSPK.js 含批量检查/sw-soft-check；浏览器勾选 360软件宝库+7zip 显示批量检查（2）并真实发出 POST /ms/software/softwares/check-batch，任务 162 DONE（found=19），SEG_PASS，截图 25/26；定向 vue-tsc 复跑回到 28 条基线（Catalog TS2352×27、Jobs TS2345×1）零新增；主报告 §20.9）
 - ~~任务进度与异步标识可观测（未知总量只显示已下字节、详情补异步任务/链路追踪）~~（2026-12-16，证据：SoftwareJobsView.progressDetail 的 bytes+total&lt;0 分支与详情两行已入 HEAD（blob ae57a5ef…025de 与工作区一致）；直连任务 163 回读 unit=bytes、asyncTaskId=sw-job-163、asyncTraceId=tr-1a27c3fd161-1；定向 vue-tsc 28 条基线零新增；界面截图因 8848 属主轮换与浏览器崩溃未取得，如实标注；主报告 §20.10）
 - ~~软件卡片角标细化（未检查/待备份/可升级/已备份 四态 + 悬停说明）~~（2026-12-16，证据：SoftwareCatalogView.badgeOf/badgeHint 与卡片 ReTag 的 title 绑定；定向 vue-tsc 28 条基线零新增、BOM=0/FFFD=0；界面截图因 8848 被他会话静态验收服务占用未取得，如实标注；主报告 §20.11）
-- ~~生产级逐控件浏览器验收（四页 62 条断言）~~（2026-12-17，证据：`Playwright 完整 Chromium（channel:'chromium'）` + dist 静态伺服 + `/ms`/`/v2` 反代 194:8082；软件管理 21/21、提供商管理 12/12、配置管理 11/11、软件任务 10/10，共 62/62 PASS，65 张断言截图 + `results-<page>.json` + `summary.json` + `截图索引.md` 在 `D:\ch\验收报告\04-系统\软件资源维护模块部署与验收\生产级全控件\`；主报告 §20.12）
+- ~~生产级逐控件浏览器验收（四页 62 条断言）~~（2026-12-17，证据：`Playwright 完整 Chromium（channel:'chromium'）` + dist 静态伺服 + `/ms`/`/v2` 反代 194:8082；软件管理 26/26、提供商管理 14/14、配置管理 12/12、软件任务 10/10，共 62/62 PASS，65 张断言截图 + `results-<page>.json` + `summary.json` + `截图索引.md` 在 `D:\ch\验收报告\04-系统\软件资源维护模块部署与验收\生产级全控件\`。其中 `catalog#25 版本弹窗表头全选` 首轮是**假通过**（正则命中「已选 0 个」），17:16 按固定列 wrapper 勾选定点复核「已选 89 / 批量按钮 89 / 共 89 个版本」后为真实通过，证据 `probe25-result.json`。主报告 §20.12）
 
 ## 5. 任务：进行中
 
