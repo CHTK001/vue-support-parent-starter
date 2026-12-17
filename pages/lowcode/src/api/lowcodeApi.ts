@@ -12,6 +12,7 @@ import type {
   LowcodePagePage,
   LowcodePageStatus,
   LowcodePageType,
+  LowcodePageVersion,
   LowcodeRenderResult,
 } from "../types";
 
@@ -180,4 +181,14 @@ export function renderPage(id: string): Promise<LowcodeRenderResult> {
 /** 按编码读取已发布快照 */
 export function renderPageByCode(code: string): Promise<LowcodeRenderResult> {
   return request<LowcodeRenderResult>("GET", `/render/${encodeURIComponent(code)}`);
+}
+
+/** 发布历史（按版本号倒序） */
+export function listVersions(id: string): Promise<LowcodePageVersion[]> {
+  return request<LowcodePageVersion[]>("GET", `/pages/${encodeURIComponent(id)}/versions`);
+}
+
+/** 回滚到指定发布版本（只改草稿） */
+export function rollbackPage(id: string, versionNo: number): Promise<LowcodePage> {
+  return request<LowcodePage>("POST", `/pages/${encodeURIComponent(id)}/versions/${versionNo}/rollback`);
 }

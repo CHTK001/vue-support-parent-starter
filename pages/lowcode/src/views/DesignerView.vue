@@ -17,10 +17,11 @@ import ReSegmented from "@repo/ui/re-segmented";
 import ReErrorState from "@repo/ui/re-error-state";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import ReTag from "@repo/ui/re-tag";
+import ReDialog from "@repo/ui/re-dialog";
 import { ArrowDown, ArrowLeft, ArrowUp, Delete, Promotion, View } from "@element-plus/icons-vue";
 import NodeRenderer from "../components/NodeRenderer.vue";
 import { MATERIALS, materialLabel } from "../materials";
-import type { LowcodePage, LowcodePageType, LowcodeSchema } from "../types";
+import type { LowcodePage, LowcodePageType, LowcodePageVersion, LowcodeSchema } from "../types";
 import {
   appendNode,
   countNodes,
@@ -34,7 +35,7 @@ import {
   removeNode,
   updateNodeProps,
 } from "../utils/schema";
-import { getPage, LowcodeError, publishPage, updatePage } from "../api/lowcodeApi";
+import { getPage, listVersions, LowcodeError, publishPage, rollbackPage, updatePage } from "../api/lowcodeApi";
 
 defineOptions({ name: "LowcodeDesigner" });
 
@@ -53,6 +54,9 @@ const publishing = ref(false);
 const dirty = ref(false);
 const mode = ref<"visual" | "json">("visual");
 const jsonDraft = ref("");
+const historyOpen = ref(false);
+const historyLoading = ref(false);
+const versions = ref<LowcodePageVersion[]>([]);
 
 const categories = ["布局", "基础", "表单"] as const;
 
@@ -166,6 +170,52 @@ function applyJson(): void {
   }
 }
 
+/** 时间格式化 */
+function fmtTime(ts: number): string {
+  if (!ts) return "-";
+  const d = new Date(ts);
+  const p = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 打开发布历史 */
+async function openHistory(): Promise<void> {
+  historyOpen.value = true;
+  historyLoading.value = true;
+  try {
+    versions.value = await listVersions(pageId.value);
+  } catch (error) {
+    msgError(errorText(error));
+  } finally {
+    historyLoading.value = false;
+  }
+}
+
+/** 回滚到指定发布版本（只改草稿，需再发布才生效） */
+async function rollbackTo(version: LowcodePageVersion): Promise<void> {
+  try {
+    await message.confirm(
+      `把 v${version.versionNo} 的内容写回草稿？线上内容在再次发布前不变。`,
+      "回滚到发布版本",
+      "回滚",
+    );
+  } catch {
+    return;
+  }
+  try {
+    const rolled = await rollbackPage(pageId.value, version.versionNo);
+    page.value = rolled;
+    schema.value = parseSchema(rolled.schema);
+    selectedId.value = "";
+    dirty.value = true;
+    jsonDraft.value = JSON.stringify(schema.value, null, 2);
+    historyOpen.value = false;
+    msgSuccess(`已回滚到 v${version.versionNo}，草稿已更新，发布后生效`);
+  } catch (error) {
+    msgError(errorText(error));
+  }
+}
+
 async function save(silent = false): Promise<boolean> {
   if (!page.value) return false;
   saving.value = true;
@@ -266,6 +316,7 @@ onMounted(() => {
             aria-label="编辑模式"
             @update:model-value="(value: string | number | boolean) => switchMode(value as 'visual' | 'json')"
           />
+          <ReButton layout="square" icon="Clock" tip="发布历史" aria-label="发布历史" @click="openHistory"/>
           <ReButton layout="square" :icon="View" tip="预览" aria-label="预览" @click="preview"/>
           <ReButton layout="modern" :disabled="saving" @click="save()">保存草稿</ReButton>
           <ReButton layout="modern" type="primary" :icon="Promotion" :loading="publishing" @click="publish">发布</ReButton>
@@ -377,6 +428,21 @@ onMounted(() => {
         <textarea v-model="jsonDraft" class="lc-json__editor" spellcheck="false" aria-label="schema JSON"/>
       </div>
     </template>
+
+    <ReDialog v-model="historyOpen" title="发布历史" width="560" layout="modern">
+      <div class="lc-history">
+        <p v-if="historyLoading" class="lc-history__hint">正在读取发布记录…</p>
+        <p v-else-if="!versions.length" class="lc-history__hint">还没有发布记录，先发布一次再回滚</p>
+        <div v-for="item in versions" :key="item.id" class="lc-history__row">
+          <div class="lc-history__meta">
+            <strong>v{{ item.versionNo }}</strong>
+            <span>{{ item.name || page.name }}</span>
+            <span>{{ fmtTime(item.gmtCreate) }}</span>
+          </div>
+          <ReButton layout="modern" type="warning" @click="rollbackTo(item)">回滚到此版本</ReButton>
+        </div>
+      </div>
+    </ReDialog>
   </div>
 </template>
 
@@ -579,5 +645,39 @@ onMounted(() => {
   .lc-designer__body {
     grid-template-columns: 1fr;
   }
+}
+.lc-history {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.lc-history__hint {
+  margin: 0;
+  color: var(--text-tertiary);
+  font-size: 13px;
+}
+.lc-history__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+}
+.lc-history__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.lc-history__meta strong {
+  color: var(--text-primary);
+  font-size: 14px;
 }
 </style>

@@ -1045,6 +1045,12 @@ onBeforeUnmount(() => {
     transform: translateY(-4px) scale(1.06);
   }
 
+  /* 按下反馈：按下去略微下沉收缩（放在激活态之后，覆盖其位移） */
+  &:active {
+    transform: translateY(0) scale(0.94);
+    transition-duration: 0.06s;
+  }
+
 }
 
 /* ===== 散开形态（dockTileStyle=scatter）：去胶囊外壳，一级磁贴以二级卡片同款
@@ -1851,6 +1857,12 @@ onBeforeUnmount(() => {
       color: var(--text-primary);
       /* 悬停只换底色，位移与缩放仍由指针放大接管，两者不能互相覆盖 */
       transform: translateY(calc(var(--dock-lift, 0) * -1px)) scale(var(--dock-mag, 1));
+    }
+
+    /* 按下反馈：放大倍率上再收一档，松手回到指针倍率 */
+    &:active {
+      transform: translateY(calc(var(--dock-lift, 0) * -1px)) scale(calc(var(--dock-mag, 1) * 0.94));
+      transition-duration: 0.06s;
     }
 
     /* 导航全局激活态用 !important 铺品牌底 + 左缘竖条，放大形态不需要这些：

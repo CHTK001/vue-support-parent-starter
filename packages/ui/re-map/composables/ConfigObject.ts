@@ -51,6 +51,7 @@ export class ConfigObject {
           : "/geo/api",
       minZoom: (config as any).minZoom,
       maxZoom: (config as any).maxZoom,
+      maxBounds: (config as any).maxBounds,
     };
 
     // 鹰眼地图配置
@@ -197,6 +198,14 @@ export class ConfigObject {
    */
   public getMaxZoom(): number | undefined {
     return (this.config as any).maxZoom;
+  }
+
+  /**
+   * 获取拖拽范围限制
+   * @returns [[南,西],[北,东]]，未配置时 undefined
+   */
+  public getMaxBounds(): [[number, number], [number, number]] | undefined {
+    return (this.config as any).maxBounds;
   }
 
   /**

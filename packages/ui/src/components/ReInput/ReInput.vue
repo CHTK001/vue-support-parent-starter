@@ -456,6 +456,17 @@ const ghostSuffix = computed<string>(() => {
   return hit ? hit.slice(q.length) : "";
 });
 
+/**
+ * ghost 是否渲染：历史启用 + 有后缀 + **输入框可写**。
+ *
+ * <p>disabled / readonly 下补全提示是误导——Tab 接受与历史面板都已经拦住了（写不进去），
+ * 只剩这层「还能补全」的灰字还在屏幕上。历史浮层与键盘那两处各自都有同一判定，
+ * 这里统一成一个派生值，避免以后只改一处。</p>
+ */
+const ghostVisible = computed<boolean>(
+  () => historyEnabled.value && !props.disabled && !props.readonly && Boolean(ghostSuffix.value),
+);
+
 /** 浮层打开条件：启用 + 聚焦中 + 有候选 */
 const historyPanelVisible = computed<boolean>(() =>
   historyOpen.value && historyEnabled.value && historyCandidates.value.length > 0 && !focusOpen.value,

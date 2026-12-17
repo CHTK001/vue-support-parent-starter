@@ -447,6 +447,9 @@ export class MapObject {
     const max = this.configObject.getMaxZoom?.();
     if (typeof min === "number") this.mapInstance.setMinZoom(min);
     if (typeof max === "number") this.mapInstance.setMaxZoom(max);
+
+    const bounds = this.configObject.getMaxBounds?.();
+    if (bounds) this.setMaxBounds(bounds);
   }
 
   /**
@@ -456,6 +459,26 @@ export class MapObject {
     if (!this.mapInstance) return;
     if (typeof minZoom === "number") this.mapInstance.setMinZoom(minZoom);
     if (typeof maxZoom === "number") this.mapInstance.setMaxZoom(maxZoom);
+  }
+
+  /**
+   * 限制地图可拖拽/缩放到的范围
+   * @param bounds [[南,西],[北,东]]，传 null 取消限制
+   */
+  public setMaxBounds(
+    bounds: [[number, number], [number, number]] | null,
+  ): void {
+    if (!this.mapInstance) return;
+    if (!bounds) {
+      this.mapInstance.setMaxBounds(undefined as any);
+      return;
+    }
+    this.mapInstance.setMaxBounds(
+      L.latLngBounds(
+        L.latLng(bounds[0][0], bounds[0][1]),
+        L.latLng(bounds[1][0], bounds[1][1]),
+      ),
+    );
   }
 
   /**

@@ -38,6 +38,7 @@
  */
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 import { Check, Close, Minus } from "@element-plus/icons-vue";
+import ProgressTrack from "./ProgressTrack.vue";
 import type { ProgressSnapshot, ProgressStep, ProcessTaskData } from "./types";
 
 /** 浮层布局：右下角多任务堆叠（原 ReProcessTask 交互） */
@@ -361,25 +362,13 @@ function toggleDetails(): void {
         <span>{{ errorMessage }}</span>
       </div>
 
-      <!-- 进度轨道：运行中且还没有真实进度时为两段不确定动画；有进度后淡出双段、淡入定值填充 -->
-      <div
+      <!-- 进度轨道：双段扫描 → 定值填充的动效在 ProgressTrack（floating 布局共用同一份） -->
+      <ProgressTrack
         class="rpd__track"
-        :class="{ 'is-determinate': determinate }"
-        role="progressbar"
-        aria-label="任务进度"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        :aria-valuenow="determinate ? percentage : undefined"
-      >
-        <span class="rpd__seg rpd__seg--a" aria-hidden="true"></span>
-        <span class="rpd__seg rpd__seg--b" aria-hidden="true"></span>
-        <span
-          class="rpd__fill"
-          aria-hidden="true"
-          :data-state="taskStatus"
-          :style="{ transform: `scaleX(${percentage / 100})` }"
-        ></span>
-      </div>
+        :percentage="snapshot?.percentage"
+        :status="taskStatus"
+        :finished="finished"
+      />
       <div class="rpd__meta" data-role="provision-current">
         <span class="rpd__meta-left" data-role="provision-current-desc">{{ currentLine }}</span>
         <span class="rpd__meta-right">{{ determinate ? `${percentage}%` : "" }}</span>
@@ -654,103 +643,9 @@ function toggleDetails(): void {
   text-align: center;
 }
 
-/* ===== 进度轨道：不确定双段动画 → 定值填充 ===== */
+/* ===== 进度轨道：动效实现在 ProgressTrack，这里只管与上下文的间距 ===== */
 .rpd__track {
-  position: relative;
-  height: 6px;
   margin: 18px 0 6px;
-  border-radius: 3px;
-  background: var(--bg-fill, var(--el-fill-color-light));
-  overflow: hidden;
-}
-
-.rpd__seg {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: inherit;
-  background: var(--brand-500, var(--el-color-primary));
-  /* 切到定值填充时双段淡出，而不是瞬间消失 */
-  opacity: 1;
-  transition: opacity 0.4s var(--ease-out, ease-out);
-}
-
-.rpd__track.is-determinate .rpd__seg {
-  opacity: 0;
-  /* 淡出后停帧，别让隐藏的常驻动画白烧合成帧 */
-  animation-play-state: paused;
-}
-
-.rpd__seg--a {
-  animation: rpd-seg-a 1.6s cubic-bezier(0.65, 0.05, 0.35, 1) infinite;
-}
-
-.rpd__seg--b {
-  animation: rpd-seg-b 1.6s cubic-bezier(0.25, 0.6, 0.4, 1) 0.55s infinite;
-}
-
-@keyframes rpd-seg-a {
-  0% {
-    left: -35%;
-    right: 100%;
-  }
-  60% {
-    left: 100%;
-    right: -90%;
-  }
-  100% {
-    left: 100%;
-    right: -90%;
-  }
-}
-
-@keyframes rpd-seg-b {
-  0% {
-    left: -200%;
-    right: 100%;
-  }
-  60% {
-    left: 107%;
-    right: -8%;
-  }
-  100% {
-    left: 107%;
-    right: -8%;
-  }
-}
-
-.rpd__fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 100%;
-  border-radius: inherit;
-  background: var(--brand-500, var(--el-color-primary));
-  transform-origin: 0 50%;
-  /* 定值填充淡入，随后每条快照按百分比推进 */
-  opacity: 0;
-  transition:
-    transform 0.5s var(--ease-out, ease-out),
-    opacity 0.3s var(--ease-out, ease-out),
-    background-color 0.4s var(--ease-out, ease-out);
-}
-
-.rpd__track.is-determinate .rpd__fill {
-  opacity: 1;
-}
-
-.rpd__fill[data-state="SUCCESS"] {
-  background: var(--status-success, var(--el-color-success));
-}
-
-.rpd__fill[data-state="FAILED"] {
-  background: var(--status-error, var(--el-color-danger));
-}
-
-.rpd__fill[data-state="CANCELLED"],
-.rpd__fill[data-state="UNKNOWN"] {
-  background: var(--status-warning, var(--el-color-warning));
 }
 
 .rpd__meta {

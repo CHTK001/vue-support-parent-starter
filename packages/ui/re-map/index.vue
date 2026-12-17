@@ -250,6 +250,8 @@ const props = withDefaults(
       maxZoom?: number;
       // 是否显示右上角缩放/复位控件（缺省显示）
       showZoomControl?: boolean;
+      // 拖拽范围限制（[[南,西],[北,东]]），不传则不限制
+      maxBounds?: [[number, number], [number, number]];
     }
   >(),
   {
@@ -537,6 +539,7 @@ const config = computed(() => ({
   minZoom: props.minZoom,
   maxZoom: props.maxZoom,
   showZoomControl: props.showZoomControl,
+  maxBounds: props.maxBounds,
 }));
 
 const toolbarConfig = computed(() => {
@@ -721,6 +724,8 @@ const initMap = async () => {
       tileStatus.value = info.status;
       tileLoaded.value = info.loaded;
       tileErrored.value = info.errored;
+      // 对外广播瓦片状态，宿主可据此做统一错误兜底
+      emit("tile-status", info);
     });
 
     // 初始化地图
@@ -1269,6 +1274,10 @@ onMounted(() => {
   // 修复Leaflet图标路径问题
   fixLeafletIcon();
 
+  // 全屏状态与快捷键（键盘只在非输入控件上生效）
+  document.addEventListener("fullscreenchange", onFullscreenChange);
+  window.addEventListener("keydown", handleGlobalKeydown);
+
   // 初始化地图
   nextTick(() => {
     initMap();
@@ -1283,6 +1292,9 @@ onMounted(() => {
 // 组件卸载前清理资源
 onBeforeUnmount(() => {
   logger.info("ScMap组件即将卸载，清理资源...");
+
+  document.removeEventListener("fullscreenchange", onFullscreenChange);
+  window.removeEventListener("keydown", handleGlobalKeydown);
 
   // 清理工具栏
   if (toolbarObject) {
@@ -1318,6 +1330,16 @@ watch(
   () => {
     if (mapObj && mapInitialized.value) {
       mapObj.setZoomLimits(props.minZoom, props.maxZoom);
+    }
+  },
+);
+
+// 拖拽范围变更时同步
+watch(
+  () => JSON.stringify(props.maxBounds ?? null),
+  () => {
+    if (mapObj && mapInitialized.value) {
+      mapObj.setMaxBounds(props.maxBounds ?? null);
     }
   },
 );
@@ -1507,6 +1529,16 @@ defineExpose({
     map.fitBounds(bounds, options as any);
     return true;
   },
+  // 拖拽范围限制（传 null 取消）
+  setMaxBounds: (bounds: [[number, number], [number, number]] | null) => {
+    mapObj?.setMaxBounds?.(bounds);
+  },
+  // 聚合配置（运行时读回 / 修改半径、色带、开关）
+  setAggregationOptions: (options: Partial<AggregationOptions>) => {
+    toolbarObject?.setClusterConfig?.(options);
+  },
+  getAggregationOptions: () =>
+    toolbarObject?.getClusterConfig?.() ?? props.aggregationOptions,
   clearShapes: () => shapeObject?.clearAll(),
 
   // 轨迹操作

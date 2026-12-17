@@ -46,6 +46,17 @@ export interface LowcodeRenderResult {
   schema: string;
 }
 
+/** 发布历史快照 */
+export interface LowcodePageVersion {
+  id: string;
+  pageId: string;
+  versionNo: number;
+  name: string;
+  type: LowcodePageType;
+  schema: string;
+  gmtCreate: number;
+}
+
 /** schema 节点 */
 export interface LowcodeNode {
   id: string;

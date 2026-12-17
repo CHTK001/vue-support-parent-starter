@@ -214,13 +214,26 @@ function elementFromVNode(vnode: unknown, depth = 0): HTMLElement | null {
   return null;
 }
 
-/** 沿锚点某一方向找第一个同父元素（最多 60 个节点） */
-function siblingElement(anchor: Node, direction: "next" | "prev"): HTMLElement | null {
+/** 该元素是否属于给定组件实例（开发态有 `__vueParentComponent` 链；没有时视为未知、按候选接受） */
+function elementBelongsTo(el: HTMLElement, instance: unknown): boolean {
+  const owner = (el as HTMLElement & { __vueParentComponent?: { parent?: unknown } | null }).__vueParentComponent;
+  if (!owner) return true;
+  let cursor: { parent?: unknown } | null | undefined = owner;
+  for (let i = 0; i < 12 && cursor; i += 1) {
+    if (cursor === instance) return true;
+    cursor = cursor.parent as { parent?: unknown } | null | undefined;
+  }
+  return false;
+}
+
+/** 沿锚点某一方向找第一个同父、且属于本组件的元素（最多 60 个节点） */
+function siblingElement(anchor: Node, direction: "next" | "prev", instance: unknown): HTMLElement | null {
   let cursor: Node | null = anchor;
   for (let step = 0; step < 60; step += 1) {
     cursor = direction === "next" ? cursor?.nextSibling ?? null : cursor?.previousSibling ?? null;
     if (!cursor) return null;
-    if (cursor.nodeType === 1 && cursor.parentNode === anchor.parentNode) return cursor as HTMLElement;
+    if (cursor.nodeType !== 1 || cursor.parentNode !== anchor.parentNode) continue;
+    if (elementBelongsTo(cursor as HTMLElement, instance)) return cursor as HTMLElement;
   }
   return null;
 }
@@ -236,9 +249,9 @@ function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLEl
   const el = vm.$el as Node | null | undefined;
   if (el && el.nodeType === 1) return el as HTMLElement;
   if (el) {
-    const next = siblingElement(el, "next");
+    const next = siblingElement(el, "next", vm.$);
     if (next) return next;
-    const prev = siblingElement(el, "prev");
+    const prev = siblingElement(el, "prev", vm.$);
     if (prev) return prev;
   }
   return elementFromVNode(vm.$?.subTree);
