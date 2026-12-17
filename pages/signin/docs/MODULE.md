@@ -1,5 +1,5 @@
 
-模块：@pages/signin｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/signin｜构建：package.json｜最后更新：2026-12-16
+模块：@pages/signin｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/signin｜构建：package.json｜最后更新：2026-12-17
 
 ## 1. 模块说明
 
@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态。**2026-12-17 生产级浏览器验收 24/24**（`results-seg1.json`、`P01`~`P06`）：菜单真点进入、统计 4 卡、月历 31 格、等级卡、日历翻上月+回本月（`yearMonth` 请求随之变化）、排行榜切近 30 日（`period=30`）、段内零 4xx |
 | 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
-| 集章式签到卡片（盖章动效 / 满卡翻面） | 未实测 | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 Web Animations 落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。源码 + 定向 `vue-tsc` 零命中；浏览器逐控件真点受 Obscura wasm Worker 限制未完成（需重新 `vite build` 后在有 Worker 的浏览器复验） |
+| 集章式签到卡片（盖章动效 / 满卡翻面） | 支持（动效帧未采样） | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 **Web Animations API**（`fly.animate(...)`）落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。**2026-12-17 浏览器实测**：真点盖章后 `1/10`、`is-inked=1`、`is-today=1`、按钮禁用「今日已签到」；减少动态偏好下 `animation-name=none` 且终态正确。**动效帧本身未采到**（探针误按 CSS `animation-name` 判定，改 `document.getAnimations()` 后复跑被宿主启动故障挡住，见报告）；满卡翻面需 10 天数据，未构造 |
 | 前端幂等（连点/重挂载拦截） | 支持 | `handleSignIn` 走 `@repo/utils` 的 `useIdempotentAction`（key=`signin:userId:本地日期`，ttl 5s，store=session），命中完成态提示「请勿重复签到」；后端 `IdempotentFlow` 仍是权威。**2026-12-17 浏览器实测**：点「立即签到」后 120ms 内再点一次，网络只有 1 次 `POST /signin/do?userId=2`（`results-seg5.json` F03） |
 | 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
 | 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
@@ -46,7 +46,7 @@
   - 同轮修两处真实缺陷：日历 `Home`/方向键按 `days` 下标取 DOM 错位（改按 `data-date` 定位、方向键按日期加减回查）；`today` 用 UTC 切片在凌晨差一天（改本地日期，与签到页同口径）
   - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
-- ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 10/10，`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
+- ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 9/10（F05 动效帧未采到，见 §2 集章卡行），`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
 
 ## 5. 任务：进行中
 

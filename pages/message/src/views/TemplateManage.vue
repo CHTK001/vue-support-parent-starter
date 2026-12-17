@@ -166,7 +166,13 @@ async function handleSync() {
   syncLoading.value = true;
   try {
     const res = await syncTemplate();
-    message.success(`同步完成，共 ${res?.data ?? 0} 个模板`);
+    const count = Number(res?.data ?? 0);
+    if (count > 0) {
+      message.success(`同步完成，共 ${count} 个模板`);
+    } else {
+      // sms4j 只做下发、不提供运营商模板枚举，0 条是真实结果，不能当成同步成功
+      message.info("未同步到模板：短信模板由运营商控制台维护（sms4j 不提供模板枚举），请手工新增并填写运营商模板码");
+    }
     loadList();
   } finally {
     syncLoading.value = false;
@@ -232,6 +238,7 @@ onMounted(() => {
         plain
         :icon="Refresh"
         :loading="syncLoading"
+        tip="同步运营商模板；短信模板需在厂商控制台维护，sms4j 不提供模板枚举"
         @click="handleSync"
       >
         同步模板
@@ -340,6 +347,10 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
+}
+.cell-sub {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 .filter-field--search {
   width: 240px;

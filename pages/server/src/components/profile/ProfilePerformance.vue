@@ -22,7 +22,23 @@ const props = withDefaults(defineProps<{ model: PerfModel; cpuName?: string }>()
 
 const isDark = ref(false);
 let observer: MutationObserver | null = null;
-function syncTheme(): void { isDark.value = document.documentElement.classList.contains("dark"); }
+/** Argus 指标色（canvas 不认 CSS 变量，这里取解析后的实色；明暗切换时重取） */
+const palette = ref({ cpu: "", mem: "", io: "", net: "", gpu: "" });
+function readPalette(): void {
+  const cs = getComputedStyle(document.documentElement);
+  const pick = (name: string) => cs.getPropertyValue(name).trim();
+  palette.value = {
+    cpu: pick("--argus-cpu"),
+    mem: pick("--argus-mem"),
+    io: pick("--argus-io"),
+    net: pick("--argus-net"),
+    gpu: pick("--argus-gpu"),
+  };
+}
+function syncTheme(): void {
+  isDark.value = document.documentElement.classList.contains("dark");
+  readPalette();
+}
 onMounted(() => {
   syncTheme();
   observer = new MutationObserver(syncTheme);
