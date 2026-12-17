@@ -754,7 +754,7 @@ function onElBlur(e: FocusEvent): void {
       ref="modernRef"
       :model-value="model"
       :ghost-suffix="ghostSuffix"
-      :ghost-visible="historyEnabled && Boolean(ghostSuffix)"
+      :ghost-visible="ghostVisible"
       :history-candidates="historyCandidates"
       :history-visible="historyPanelVisible"
       :history-narrow="historyBarNarrow"
@@ -940,7 +940,7 @@ function onElBlur(e: FocusEvent): void {
     <!-- ghost 自动补全（el 布局）：与真实 input 同盒叠放（相对 .re-input__history-anchor），
          已输入部分藏起、后缀低对比显示，不再 Teleport 到 body 测宽 -->
     <div
-      v-if="historyEnabled && ghostSuffix"
+      v-if="ghostVisible"
       class="re-input-ghost"
       aria-hidden="true"
     >
