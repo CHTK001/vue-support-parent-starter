@@ -199,6 +199,9 @@
       "@pages/monitor/*": ["pages/monitor/*"],
       "@pages/system": ["pages/system/src"],
       "@pages/system/*": ["pages/system/src/*"],
+      // 策略任务页面包（监控 → 策略）：一个页面 = 一个包，宿主只装路由
+      "@pages/policy": ["pages/policy/src"],
+      "@pages/policy/*": ["pages/policy/*"],
       "@pages/tenant": ["pages/tenant/src"],
       "@pages/tenant/*": ["pages/tenant/src/*"],
       "@pages/actuator": ["pages/actuator/src"],

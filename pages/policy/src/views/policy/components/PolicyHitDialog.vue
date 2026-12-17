@@ -11,7 +11,7 @@ import { computed } from "vue";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
-import ReEChart from "../../../components/ReEChart.vue";
+import ReEChart from "./ReEChart.vue";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 
 const { t } = useI18n();

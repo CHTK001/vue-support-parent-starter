@@ -8,7 +8,7 @@
 import { computed } from "vue";
 import ReFlowGraph from "@repo/ui/re-flow-graph";
 import type { FlowGraphData, FlowNodeTypeDef } from "@repo/ui/re-flow-graph";
-import type { PolicyCenterAuditEntry } from "../../../../api/systemApi";
+import type { PolicyCenterAuditEntry } from "../../../api/policyApi";
 
 const props = defineProps<{
   /** 审计条目（新→旧，与后端 /audit 返回同序） */

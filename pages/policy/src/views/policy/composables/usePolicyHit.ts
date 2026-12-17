@@ -14,8 +14,8 @@ import { useI18n } from "vue-i18n";
 // EChartsOption 是纯类型导入（type）：只用于给两个 computed 标注返回类型，
 // 运行时不需要 echarts 本身，那份体积由 ReEChart 组件引入。
 import type { EChartsOption } from "echarts";
-import { policyHitCounts, policyHitDetail } from "../../../../api/systemApi";
-import type { PolicyHitDetail, PolicyHitType, RateLimitRule } from "../../../../api/types";
+import { policyHitCounts, policyHitDetail } from "../../../api/policyApi";
+import type { PolicyHitDetail, PolicyHitType, RateLimitRule } from "../../../api/policyTypes";
 
 export function usePolicyHit() {
   const { t } = useI18n();

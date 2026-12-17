@@ -32,6 +32,10 @@ import "@pages/filesystem";
 // remote 模式下缺这一行，菜单点进去只会命中 404 兜底页。
 import "@pages/job";
 import "@pages/task";
+// 策略控制台独立包：菜单 component 映射由包内 registerMenuViewModules 注册
+//（库内老库写 views/system/monitor/policy/index.vue，新库写 views/policy/index.vue，两个键都在包内登记）；
+// system 的 routes 已引用 @pages/policy/src/views/PolicyTask.vue，缺这行菜单点进去会 404。
+import "@pages/policy";
 // AI 提供商管理（= pages/ai 的模型管理页）以内部普通页面菜单嵌入宿主。
 // 深导入 /menu 而非包根：包根 index.ts 会 re-export main.js（ai-guada 启动壳入口），
 // 那会同步加载 App.vue 壳与 element-plus/tailwind/refactor 等全局样式，污染本应用。

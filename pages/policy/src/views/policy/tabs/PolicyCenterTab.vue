@@ -34,7 +34,7 @@ import {
   savePolicyCenterModule,
   snapshotPolicyCenter,
   validatePolicyCenter,
-} from "../../../../api/systemApi";
+} from "../../../api/policyApi";
 import type {
   PolicyCenterApplyResult,
   PolicyCenterAuditEntry,
@@ -42,7 +42,7 @@ import type {
   PolicyCenterModule,
   PolicyCenterRow,
   PolicyKeyMeta,
-} from "../../../../api/systemApi";
+} from "../../../api/policyApi";
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";

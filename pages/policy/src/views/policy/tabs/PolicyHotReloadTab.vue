@@ -18,8 +18,8 @@ import ReDialog from "@repo/ui/re-dialog";
 import ReTable from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
 import type { ReTableColumn } from "@repo/ui/re-table";
-import { listHotReload, reloadHotReload, saveHotReload, deleteHotReload } from "../../../../api/systemApi";
-import type { HotReloadConfig } from "../../../../api/types";
+import { listHotReload, reloadHotReload, saveHotReload, deleteHotReload } from "../../../api/policyApi";
+import type { HotReloadConfig } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 

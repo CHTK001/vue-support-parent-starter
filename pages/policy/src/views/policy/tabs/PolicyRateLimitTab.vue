@@ -29,8 +29,8 @@ import {
   listRateLimit,
   saveRateLimit,
   updateRateLimit,
-} from "../../../../api/systemApi";
-import type { RateLimitGlobal, RateLimitRule } from "../../../../api/types";
+} from "../../../api/policyApi";
+import type { RateLimitGlobal, RateLimitRule } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";

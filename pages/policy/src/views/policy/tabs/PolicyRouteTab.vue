@@ -28,8 +28,8 @@ import {
   savePolicyConfig,
   togglePolicyConfig,
   updatePolicyConfig,
-} from "../../../../api/systemApi";
-import type { ApiRouteAction, ApiRouteRuleConfig, PolicyConfig, RegisteredRoute } from "../../../../api/types";
+} from "../../../api/policyApi";
+import type { ApiRouteAction, ApiRouteRuleConfig, PolicyConfig, RegisteredRoute } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";

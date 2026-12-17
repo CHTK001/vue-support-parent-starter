@@ -13,7 +13,7 @@
 import { useI18n } from "vue-i18n";
 import { computed } from "vue";
 import ReButton from "@repo/ui/re-button";
-import type { PolicyHitType } from "../../../../api/types";
+import type { PolicyHitType } from "../../../api/policyTypes";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 
 const { t } = useI18n();

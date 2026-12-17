@@ -24,8 +24,8 @@ import {
   savePolicyConfig,
   togglePolicyConfig,
   updatePolicyConfig,
-} from "../../api/systemApi";
-import type { PolicyConfig } from "../../api/types";
+} from "../api/policyApi";
+import type { PolicyConfig } from "../api/policyTypes";
 import type {
   RePageResult,
   ReTableColumn,

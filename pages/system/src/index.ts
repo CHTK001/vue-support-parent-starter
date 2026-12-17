@@ -21,8 +21,11 @@ registerMenuViewModules({
   "views/system/setting/index.vue": () => import("./views/SettingManage.vue"),
   "views/system/settings/index.vue": () => import("./views/PersonalSettings.vue"),
   "views/system/feedback/index.vue": () => import("./views/FeedbackManage.vue"),
-  "views/system/userlog/index.vue": () => import("./views/UserLogManage.vue"),
-  "views/system/syslog/index.vue": () => import("./views/SysLogManage.vue"),
+  // 两个既有菜单 component 也指向审计中心：远端菜单注册路由时同样落到统一页，
+  // 页签由路径（/manage/log/login → 登录、/manage/syslog → 操作）决定。
+  "views/system/userlog/index.vue": () => import("./views/AuditCenterView.vue"),
+  "views/system/syslog/index.vue": () => import("./views/AuditCenterView.vue"),
+  "views/system/audit/index.vue": () => import("./views/AuditCenterView.vue"),
   "views/system/announcement/index.vue": () => import("./views/AnnouncementManage.vue"),
   "views/system/post/index.vue": () => import("./views/PostManage.vue"),
   "views/system/message/index.vue": () => import("./views/MessageManage.vue"),
@@ -30,7 +33,7 @@ registerMenuViewModules({
   "views/system/monitor/redis/index.vue": () => import("./views/monitor/RedisMonitor.vue"),
   "views/system/monitor/cache/index.vue": () => import("./views/monitor/CacheMonitor.vue"),
   "views/system/monitor/server/index.vue": () => import("./views/monitor/ServerMonitor.vue"),
-  "views/system/monitor/policy/index.vue": () => import("./views/monitor/PolicyTask.vue"),
+  // 策略工作区（/monitor/policy）已独立成包 @pages/policy，菜单视图映射在包内注册。
 });
 
 export { systemRoutes, systemMenus } from "./routes";

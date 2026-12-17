@@ -27,8 +27,8 @@ import {
   saveIp,
   updateAccountBw,
   updateIp,
-} from "../../../../api/systemApi";
-import type { AccountBlackwhite, SysIpBlackwhite } from "../../../../api/types";
+} from "../../../api/policyApi";
+import type { AccountBlackwhite, SysIpBlackwhite } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";

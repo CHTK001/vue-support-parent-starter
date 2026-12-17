@@ -1,0 +1,47 @@
+模块：@pages/policy｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/policy｜构建：package.json｜最后更新：2026-12-17
+
+## 1. 模块说明
+
+- 一句话定位：监控「策略任务」页面包 —— 一个页面 = 一个包，承载策略工作区（总览 / 热更新 / 限流 / 访问名单 / 灰度 / 消息头 / 接口管控 / 策略中心 共 8 个分区）、页内组件、组合式函数与数据访问入口。
+- 依赖方向：上游 = `@repo/core`、`@repo/ui`、`@repo/utils`、`@repo/theme`（palette 契约）、`@pages/system`（数据访问实现暂寄在 `systemApi.ts`）；下游 = 宿主 `apps/vue-support-monitor-starter`（安装 `policyRoutes`）、`apps/vue-support-system-starter`（用 `systemRoutes` 的 `/monitor/policy` 安装同一实现）。
+- 边界：本包只做策略页的视图与交互，业务规则、级联、事务一律在后端 `spring-api-support-common-system-starter`（`/v2/policy/**`、`/v2/policy-center/**`）与 monitor 侧限流/名单执行链；不读其它页面的表、不 import 其它业务页面的持久层。
+- 装配入口：`src/index.ts`（导出 `policyRoutes`、`policyApi`、`policyTypes`，并副作用注册菜单视图映射）、`src/routes/index.ts`（`/monitor/policy` 单条路由，`name: MonitorPolicy`）。
+- 与相邻模块的协作契约：远程菜单 component 兼容两种历史口径（`views/system/monitor/policy/index.vue` 与 `views/policy/index.vue`）都由本包登记，指向同一实现；数据访问类型/函数当前从 `@pages/system` 再导出，后续整体搬迁时只改 `src/api/*` 两个文件的来源。
+
+## 2. 功能矩阵
+
+| 功能 | 状态 | 依据 |
+| --- | --- | --- |
+| 页面骨架与 8 分区切换（`.policy-nav__item` ↔ 组件） | 支持 | 生产级浏览器 33/33（`temp/policy-accept/accept-full.mjs`，截图 `D:\ch\验收报告\04-系统\策略中心\21-27`） |
+| 总览：统计节点、刷新统计、流水线节点跳转、三张口径卡管理按钮 | 支持 | 同上（`overviewRefreshRequests` / `overviewNode01-03` / `overviewManageRuleToRatelimit`） |
+| 访问名单：IP / 账号子表加载、新增弹窗（分段控件、取消零保存） | 支持 | 同上（`tabBlackWhiteRendered` / `blackWhiteAccountTabLoads`）+ `accept-write.mjs` |
+| 消息头拦截：列表、重载规则、新增弹窗（预设填充、开关） | 支持 | 同上（`headerRefreshRequests` / `headerPresetFilled`） |
+| 四个收敛页签（热更新 / 限流 / 灰度 / 接口管控）深链到策略中心模块 | 支持 | 同上（`convergeDeepLink_*` 四条） |
+| 策略中心：模块下拉、键编辑、保存回执、快照、回滚、导入导出、删除、台账、审计、回放 | 支持 | 生产级浏览器 31/31（`temp/policy-accept/accept.mjs`，`results.json`+截图 01-20） |
+| 策略中心热重载（开关/查询区间等） | 支持 | 连续请求探针 13/13（`temp/policy-accept/hotreload-api*.log`） |
+| IP 规则新增/删除（取消零请求、确认 DELETE 200、行消失）、账号空值拦截 | 未实测（本轮收尾） | `temp/policy-accept/accept-write.mjs` 已就绪；194:18170 内存抖动导致登录 502，待后端恢复复跑 |
+
+## 3. SPI 支持矩阵
+
+本模块无 SPI 提供与消费（`rg 'ServiceProvider|@Spi' pages/policy` 命中 0）；页面只经 `@repo/ui` 组件与 HTTP 契约与后端交互。
+
+## 4. 任务：已完成
+
+- ~~从 `pages/system` 抽出策略页面，独立成 `@pages/policy` 包（views / 页内组件 / 组合式 / 数据入口 / 路由）~~（2026-12-17，证据：`pages/policy/src/**` 落盘；`vite build --outDir dist-accept` EXIT=0）
+- ~~宿主改为安装本包：monitor 路由表 `...policyRoutes`、system 路由组件改指 `@pages/policy/src/views/PolicyTask.vue`、菜单视图映射移入包内~~（2026-12-17，证据：`apps/vue-support-monitor-starter/src/router/index.ts`、`pages/system/src/routes/index.ts`、`pages/policy/src/index.ts`）
+
+## 5. 任务：进行中
+
+- 迁移后浏览器逐控件复验（`accept-full.mjs` 33 项 + `accept.mjs` 31 项 + `accept-write.mjs` 写路径）：等待 194 `18170` 恢复（内存压力下 2–10 分钟一重启，登录 502）。
+
+## 6. 任务：未完成
+
+- 把 `/v2/policy/**` 与 `/v2/policy-center/**` 的请求实现与类型从 `@pages/system/src/api` 整体搬进本包 `src/api`，去掉对 `@pages/system` 的再导出来源（当前是再导出，只有一份实现，不构成重复实现）。
+- `HitDialog` 的图表壳复用 `@pages/system/views/components/ReEChart.vue`；若要彻底解耦应下沉到 `@repo/ui`（需评估 ReChart 是否已覆盖同等能力）。
+
+## 7. 上下文说明（大任务后必更新）
+
+- 2026-12-17 结构定版：策略任务不再是 system/monitor 视图目录下的子模块，而是独立页面包；宿主只 `...policyRoutes` 或在自己的路由表里指向本包组件。
+- 迁移时保持文件层级深度不变之外的部分已按新层级改写导入：页内相对导入从 `../../../../api/systemApi` 收敛为 `../../../api/policyApi`（本包再导出），页面自身为 `../api/policyApi`。
+- 别名口径：`turbo/vite/createVite.ts` 的 `REPO_ALIAS` 把 `@pages/policy` 指向包根 `pages/policy`（因此 `@pages/policy/src/...` 深路径可用）；`tsconfig.json` 的 paths 为 `@pages/policy` → `pages/policy/src`、`@pages/policy/*` → `pages/policy/*`。**不要把 `@pages/policy` 指向 `pages/policy/src` 再写 `@pages/policy/src/...`**，会拼成 `src/src`（本轮构建失败的真实原因）。
+- 验收资产：`temp/policy-accept/{accept.mjs,accept-full.mjs,accept-write.mjs,serve-real.mjs,run-seg.ps1}`；报告 `D:\ch\验收报告\04-系统\策略中心\策略中心.md`。

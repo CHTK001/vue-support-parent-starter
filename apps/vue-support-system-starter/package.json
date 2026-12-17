@@ -19,6 +19,7 @@
     "@pages/cdp": "workspace:*",
     "@pages/filesystem": "workspace:*",
     "@pages/job": "workspace:*",
+    "@pages/policy": "workspace:*",
     "@pages/system": "workspace:*",
     "@pages/tenant": "workspace:*",
     "@pages/task": "workspace:*",

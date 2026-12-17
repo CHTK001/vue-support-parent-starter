@@ -172,22 +172,38 @@ export const systemRoutes: RouteConfigsTable[] = [
     // 补上静态路由 + 菜单，否则点击（或直接访问）全部 404 兜底页
     path: "/manage/log/login",
     name: "SystemUserLog",
-    component: () => import("../views/UserLogManage.vue"),
+    // 审计中心统一入口（登录日志页签）：页面内可切到操作日志，不复制检索/导出逻辑
+    component: () => import("../views/AuditCenterView.vue"),
     meta: {
       title: "登录日志",
       icon: "Login",
       showLink: true,
       keepAlive: true,
+      auditTab: "login",
     },
   },
   {
     path: "/manage/syslog",
     name: "SystemSysLog",
-    component: () => import("../views/SysLogManage.vue"),
+    // 审计中心统一入口（操作日志页签）
+    component: () => import("../views/AuditCenterView.vue"),
     meta: {
       title: "系统日志",
       icon: "Document",
       showLink: true,
+      keepAlive: true,
+      auditTab: "operation",
+    },
+  },
+  {
+    // 审计中心直达链接（不占菜单）：/manage/audit?tab=operation|login
+    path: "/manage/audit",
+    name: "SystemAudit",
+    component: () => import("../views/AuditCenterView.vue"),
+    meta: {
+      title: "审计中心",
+      icon: "Files",
+      showLink: false,
       keepAlive: true,
     },
   },
@@ -257,7 +273,8 @@ export const systemRoutes: RouteConfigsTable[] = [
   {
     path: "/monitor/policy",
     name: "MonitorPolicy",
-    component: () => import("../views/monitor/PolicyTask.vue"),
+    // 页面实现已独立成包 @pages/policy（views/PolicyTask.vue），system 壳只安装路由。
+    component: () => import("@pages/policy/src/views/PolicyTask.vue"),
     meta: {
       title: "策略控制台",
       icon: "Setting",
