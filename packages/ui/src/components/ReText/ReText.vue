@@ -214,6 +214,8 @@ const focusOptions = computed<ReTextFocusOptions>(() =>
 );
 /** 键盘切换是否启用（默认启用） */
 const keyboardEnabled = computed<boolean>(() => focusOptions.value.keyboard !== false);
+/** 翻页控件是否渲染（默认关闭：阅读面只留正文与指示条） */
+const focusControlsEnabled = computed<boolean>(() => focusOptions.value.controls === true);
 
 /** 无障碍提示节点的 id（随机后缀，避免同页多实例撞车） */
 const focusHintId = `re-text-focus-hint-${Math.random().toString(36).slice(2, 9)}`;
@@ -990,6 +992,11 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
     <span v-if="keyboardEnabled" :id="focusHintId" class="re-text__hint">
       逐句聚焦，使用上下方向键切换
     </span>
+    <div v-if="focusControlsEnabled && sentences.length > 1" class="re-text__focus-nav">
+      <ReButton link size="small" :disabled="currentIndex === 0" @click.stop="prevSentence">上一句</ReButton>
+      <span class="re-text__focus-count">{{ currentIndex + 1 }} / {{ sentences.length }}</span>
+      <ReButton link size="small" :disabled="currentIndex >= maxSentenceIndex" @click.stop="nextSentence">下一句</ReButton>
+    </div>
   </ElText>
 
   <!-- 剧透遮罩：正文透明占位 + canvas 颗粒噪声，点击 / 回车揭示 -->
@@ -1145,6 +1152,21 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
   overflow: hidden;
   white-space: nowrap;
   clip-path: inset(50%);
+}
+/* 翻页控件：只在 host 显式开启 controls 时出现，不参与逐句的模糊/降透明 */
+.re-text__focus-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.re-text__focus-count {
+  min-width: 3.2em;
+  color: var(--text-tertiary, var(--text-secondary));
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 /* ── 剧透遮罩 ── */
 /* 整段遮挡需要一个完整盒：行内根节点会按行碎裂，绝对定位的 canvas 就框不住全部行盒。 */

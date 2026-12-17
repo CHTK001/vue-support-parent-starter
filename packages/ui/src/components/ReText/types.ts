@@ -65,6 +65,8 @@ export interface ReTextFocusOptions {
   blur?: number;
   /** 是否启用方向键 / Home / End 切换，默认 true */
   keyboard?: boolean;
+  /** 是否在正文下方渲染「上一句 / N / M / 下一句」控件，默认 false（纯阅读面） */
+  controls?: boolean;
   /** 分句语言，默认取文档语言（`document.documentElement.lang`），为空时回退 `zh` */
   language?: string;
   /** 预分句结果；不传则按标点从文本自动切分 */

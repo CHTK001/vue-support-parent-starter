@@ -5,7 +5,7 @@
  *  - ocr：canvas 防 OCR 渲染（secure-render-text）
  *  - obfuscate：动态字体混淆（字符位图 + PUA 乱码文本）
  * 另有两项阅读辅助（与前两项互斥，优先级 ocr > focus > spoiler > obfuscate）：
- *  - focus：逐句聚焦阅读（当前句清晰、其余模糊 + 指示条）
+ *  - focus：逐句聚焦阅读（当前句清晰、其余模糊 + 指示条；`controls` 可开翻页控件）
  *  - spoiler：剧透遮罩（颗粒噪声盖住正文，点击 / 回车揭示，可再次隐藏；
  *    支持 `mode: "dots" | "blur" | "block"`、`revealed` 初始态、`selectable`、`density/size/color`）
  *  - 截断增强（与上述模式正交）：`tooltip` 把全文挂到原生 title，
