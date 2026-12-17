@@ -34,6 +34,8 @@
 
 ## 4. 任务：已完成
 
+- ~~异步任务监控页：`/task/async` 快照列表 + 引擎统计 + 处理器指标 + 取消/详情~~（2026-12-17，证据：新增 `AsyncTaskMonitor.vue`/`asyncTaskApi.ts`、`task` 路由与菜单补子项（父组改名「任务中心」）；数据全部走 `/v2/asynctask/**`，活跃任务 3s 轮询（SSE 需 Bearer 头，浏览器 EventSource 不可用，界面如实标注）；**未实测**：8848 为 dist 实例、194 未部署 asynctask 端点，浏览器验收待后端发布）
+
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~任务派发页筛选/计数/详情抽屉/自动刷新/节点空态说明落地并截图复验~~（2026-12-14，证据：`D:\ch\验收报告\02-监控\任务派发页生产级验收\任务派发页生产级验收.md` 增强复验补充节 + `04-detail-drawer.png`/`03-seed-row.png`；探针 `temp/task-page-probe/probe-prod.mjs`）
 - ~~任务派发页筛选真点/关键词/暗色双验补测（34/35，业务全过）~~（2026-12-14，证据：同报告筛选/关键词/暗色补测节 + `04-filter-failed.png`/`05-keyword-empty.png`/`12-dark.png`/`result.json`，种子 `monitor-1797256843877-3`；探针 `temp/task-page-probe/probe-prod.mjs`）。

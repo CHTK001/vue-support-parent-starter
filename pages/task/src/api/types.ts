@@ -107,3 +107,78 @@ export interface DispatchNode {
   homeMiddlewareId?: string;
   [key: string]: unknown;
 }
+
+/* ================== 异步任务快照 /v2/asynctask ================== */
+
+/** 异步任务状态（与后端 TaskState 枚举一致） */
+export type AsyncTaskState =
+  | "CREATED"
+  | "QUEUED"
+  | "COOLING"
+  | "RUNNING"
+  | "CANCELLING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "TIMEOUT"
+  | "CANCELLED"
+  | "SKIPPED";
+
+/** 异步任务快照（后端 TaskSnapshot record，GET /v2/asynctask/{id}|recent|trace） */
+export interface AsyncTaskSnapshot {
+  taskId?: string;
+  taskTraceId?: string;
+  parentTaskId?: string | null;
+  /** 处理器名（内联/脚本任务的展示名由后端给出） */
+  handler?: string | null;
+  /** 业务参数原文 */
+  param?: string | null;
+  state?: AsyncTaskState | string;
+  attempt?: number;
+  replay?: number;
+  depth?: number;
+  /** 计划执行时刻（毫秒，延迟任务用，立即执行为 0） */
+  planAt?: number;
+  createdAt?: number;
+  startAt?: number;
+  finishAt?: number;
+  costMs?: number;
+  error?: string | null;
+  /** 结果载荷（JSON 文本） */
+  result?: string | null;
+  nodeId?: string | null;
+  ownerUserId?: number | null;
+  tags?: string[] | null;
+  [key: string]: unknown;
+}
+
+/** 引擎统计（GET /v2/asynctask/stats） */
+export interface AsyncTaskStats {
+  accepted?: number;
+  succeeded?: number;
+  failed?: number;
+  timedOut?: number;
+  cancelled?: number;
+  skipped?: number;
+  rejected?: number;
+  /** 当前执行中 */
+  active?: number;
+  /** 当前排队（含冷却） */
+  queued?: number;
+}
+
+/** 处理器指标（GET /v2/asynctask/metrics） */
+export interface AsyncTaskHandlerMetric {
+  handler?: string;
+  total?: number;
+  ok?: number;
+  fail?: number;
+  other?: number;
+  avgMs?: number;
+  p50Ms?: number;
+  p95Ms?: number;
+  p99Ms?: number;
+  samples?: number;
+  /** 后端派生：ok / (ok + fail)，0~1 */
+  successRate?: number;
+  [key: string]: unknown;
+}
