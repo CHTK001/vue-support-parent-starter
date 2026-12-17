@@ -19,6 +19,9 @@
 | 页面/视图 vue-support-parent-starter/pages/task/src/index.ts | 支持 | vue-support-parent-starter/pages/task/src/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/routes/index.ts | 支持 | vue-support-parent-starter/pages/task/src/routes/index.ts |
 | 页面/视图 vue-support-parent-starter/pages/task/src/views/DispatchManage.vue | 支持 | vue-support-parent-starter/pages/task/src/views/DispatchManage.vue |
+| 页面/视图 vue-support-parent-starter/pages/task/src/views/AsyncTaskMonitor.vue | 支持 | vue-support-parent-starter/pages/task/src/views/AsyncTaskMonitor.vue |
+| 异步任务监控页（`/task/async`）：6 张引擎统计卡 / 处理器指标表 / 状态分段与处理器下拉与关键词筛选 / 最近条数下拉 / 详情抽屉与复制任务 ID / 取消（确认框取消与确认双路径）/ 指标刷新 / 暗色 | 支持 | 生产级浏览器验收 24/24，`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md`（16 张断言截图 + `results.json`）；探针 `temp/asy-accept/accept.mjs` |
+| 异步任务实时流（`/v2/asynctask/stream` 原始 `SseEmitter`） | 不支持（浏览器） | 该端点鉴权走请求头，浏览器 `EventSource` 无法带 Bearer；页面按「活跃任务 3s 轮询 + 手动刷新 + 界面标注」实现，不伪造实时 |
 | 列表（服务端 `createdAt` 倒序）/8 项状态筛选与计数/关键词/空态与失败重试/节点卡刷新与心跳相对时间 | 支持 | 报告「功能增强轮」49/49；`temp/task-page-probe/probe-prod.mjs` |
 | 详情抽屉（打开/内容/关闭；含载荷、失败原因、工作端、耗时） | 支持 | `detail-drawer-shown` / `detail-content` 断言；`06-detail-drawer.png` |
 | 详情抽屉非终态 5 秒自动刷新 | 未实测 | 需可暂停执行的工作端；单机无执行器时 `PENDING` 只有毫秒级，浏览器点不到 |
@@ -37,7 +40,9 @@
 
 ## 4. 任务：已完成
 
-- ~~异步任务监控页：`/task/async` 快照列表 + 引擎统计 + 处理器指标 + 取消/详情~~（2026-12-17，证据：新增 `AsyncTaskMonitor.vue`/`asyncTaskApi.ts`、`task` 路由与菜单补子项（父组改名「任务中心」）；数据全部走 `/v2/asynctask/**`，活跃任务 3s 轮询（SSE 需 Bearer 头，浏览器 EventSource 不可用，界面如实标注）；**未实测**：8848 为 dist 实例、194 未部署 asynctask 端点，浏览器验收待后端发布）
+- ~~异步任务监控页：`/task/async` 快照列表 + 引擎统计 + 处理器指标 + 取消/详情~~（2026-12-17，证据：新增 `AsyncTaskMonitor.vue`/`asyncTaskApi.ts`、`task` 路由与菜单补子项（父组改名「任务中心」）；数据全部走 `/v2/asynctask/**`，活跃任务 3s 轮询（SSE 需 Bearer 头，浏览器 EventSource 不可用，界面如实标注））
+- ~~异步任务监控页生产级浏览器验收（24/24）~~（2026-12-17，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同名目录 16 张断言截图与 `results.json`；194 已部署 asynctask 新 jar（spring `8539E1C1…`/85712B + utils `0C45A925…`/101632B），探针 `temp/asy-accept/accept.mjs` 走 dist 静态伺服 + `/ms`/`/v2` 反代 194:8082、真实登录）
+- ~~本轮修出的三处真实缺陷：后端 `/v2/asynctask` 404（自动配置未注册控制器）/ `Task` 直出序列化为 `{}`（改 `TaskSnapshot`）/ 条数下拉切换不重新取数（补 `watch(limit)`）~~（2026-12-17，证据：同报告「本轮发现并修复的缺陷」节；`AsyncTaskConfiguration`、`AsyncTaskController#toSnapshot`、`AsyncTaskMonitor.vue` watch，`vite build` EXIT=0 后 A14 复跑 200）
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~任务派发页筛选/计数/详情抽屉/自动刷新/节点空态说明落地并截图复验~~（2026-12-14，证据：`D:\ch\验收报告\02-监控\任务派发页生产级验收\任务派发页生产级验收.md` 增强复验补充节 + `04-detail-drawer.png`/`03-seed-row.png`；探针 `temp/task-page-probe/probe-prod.mjs`）

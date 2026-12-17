@@ -92,6 +92,7 @@ const stats = ref<AsyncTaskStats>({});
 const handlers = ref<string[]>([]);
 const metrics = ref<AsyncTaskHandlerMetric[]>([]);
 const metricsError = ref("");
+const metricsLoading = ref(false);
 const limit = ref(50);
 
 const limitOptions = [
@@ -138,6 +139,7 @@ async function loadHandlers() {
 }
 
 async function loadMetrics(silent = false) {
+  if (!silent) metricsLoading.value = true;
   try {
     const res = await listAsyncTaskHandlerMetrics();
     metrics.value = (res?.data ?? []) as AsyncTaskHandlerMetric[];
@@ -145,6 +147,8 @@ async function loadMetrics(silent = false) {
   } catch (e) {
     metricsError.value = (e as Error)?.message ?? "处理器指标加载失败";
     if (!silent) metrics.value = [];
+  } finally {
+    metricsLoading.value = false;
   }
 }
 
@@ -244,6 +248,9 @@ function syncPolling() {
 }
 watch(activeCount, syncPolling);
 watch(tasks, syncPolling);
+watch(limit, () => {
+  void loadTasks();
+});
 
 /* ---------------- 取消 ---------------- */
 const opTaskId = ref("");
@@ -452,7 +459,7 @@ onBeforeUnmount(() => stopPolling());
           </span>
         </div>
       </template>
-      <ReSkeleton v-if="!metrics.length && !metricsError" :rows="3" animated loading />
+      <ReSkeleton v-if="metricsLoading && !metrics.length" :rows="3" animated loading />
       <div v-else-if="metricsError && !metrics.length" class="at-state">
         <p>处理器指标加载失败：{{ metricsError }}</p>
         <ReButton layout="modern" @click="loadMetrics()">重试</ReButton>
