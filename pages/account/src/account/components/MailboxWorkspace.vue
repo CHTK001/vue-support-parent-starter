@@ -688,12 +688,25 @@
                   <input v-model="form.subject" class="mb-input" placeholder="邮件主题" />
                 </label>
                 <label v-if="!isEmail" class="mb-field">
+                  <span class="mb-label">发送方式</span>
+                  <ReSegmented v-model="form.smsMode" :options="smsModeOptions" size="small" aria-label="短信发送方式" />
+                </label>
+                <label v-if="!isEmail && form.smsMode === 'template'" class="mb-field">
                   <span class="mb-label">模板编码</span>
-                  <input v-model="form.templateCode" class="mb-input" placeholder="可空；填写后按模板发送" />
+                  <input v-model="form.templateCode" class="mb-input" placeholder="运营商模板ID；留空使用账号默认模板" />
                 </label>
                 <label class="mb-field mb-field--body">
                   <span class="mb-label">正文</span>
-                  <textarea v-model="form.content" class="mb-textarea" rows="10" placeholder="正文内容"></textarea>
+                  <textarea
+                    v-model="form.content"
+                    class="mb-textarea"
+                    rows="10"
+                    :placeholder="isEmail ? '正文内容' : (form.smsMode === 'content' ? '短信内容，支持 ${变量} / {{变量}} 占位' : '可空；模板模式按运营商模板下发')"
+                  ></textarea>
+                </label>
+                <label v-if="!isEmail" class="mb-field">
+                  <span class="mb-label">参数</span>
+                  <input v-model="form.smsParams" class="mb-input" placeholder='JSON，如 {"code":"123456"}；正文/模板参数里的 ${code} 会被替换' />
                 </label>
                 <label v-if="isEmail" class="mb-field">
                   <span class="mb-label">附件</span>
@@ -2650,9 +2663,24 @@ async function submitSend(): Promise<void> {
     message.warning(isEmail.value ? '请填写收件人' : '请填写手机号');
     return;
   }
-  if (!form.content.trim()) {
+  const smsContentMode = !isEmail.value && form.smsMode === 'content';
+  if (smsContentMode && !form.content.trim()) {
+    message.warning('自有内容发送需要填写正文');
+    return;
+  }
+  if (isEmail.value && !form.content.trim()) {
     message.warning('请填写正文');
     return;
+  }
+  let smsParams: Record<string, string> | undefined;
+  if (!isEmail.value && form.smsParams.trim()) {
+    try {
+      const parsed = JSON.parse(form.smsParams) as Record<string, unknown>;
+      smsParams = Object.fromEntries(Object.entries(parsed).map(([key, value]) => [key, String(value ?? '')]));
+    } catch {
+      message.error('参数不是合法的 JSON');
+      return;
+    }
   }
   sending.value = true;
   try {
@@ -2662,7 +2690,9 @@ async function submitSend(): Promise<void> {
       subject: isEmail.value ? form.subject.trim() : undefined,
       content: form.content,
       contentType: 'text',
-      templateCode: form.templateCode.trim() || undefined,
+      mode: isEmail.value ? undefined : form.smsMode,
+      templateCode: smsContentMode ? undefined : (form.templateCode.trim() || undefined),
+      templateParams: smsParams,
     });
     if (result?.success) {
       message.success(isEmail.value ? '邮件已发送' : '短信已提交');

@@ -1055,7 +1055,12 @@ async function confirmImport() {
   try {
     // 直接复用已有的 importUsers 接口（支持 xlsx/csv）
     const res = await importUsers(importFile.value);
-    if (res?.code === 200 || res?.status === 200) {
+    // 统一信封的成功码是字符串 "00000"（success=true），历史分支还可能出现数字 200
+    const imported = res?.success === true
+      || res?.code === "00000"
+      || res?.code === 200
+      || res?.status === 200;
+    if (imported) {
       message.success(res?.data ?? "导入成功");
       showImportDialog.value = false;
       resetImportState();
