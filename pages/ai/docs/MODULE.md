@@ -18,7 +18,7 @@
 | 人脸维度上屏与就绪原因 | 支持 | `FaceLibraryPage.vue` 已落码并分段复验（`face-ready-text/face-ready-warn-consistent`），报告《人脸重识别》 |
 | 经纬度尾部提示 | 支持 | `ReidPage.vue`、`ReidLibraryPage.vue` 已落码 `#suffix` 提示；传图补验 `geo-suffix-rendered` 为真，tooltip 弹层文案在 Obscura 下未抓到（部分实测） |
 | 工作台页签键盘导航 | 支持 | `ReidPage.vue` 已落码 roving tabindex 与方向键；分段复验 `reid-tab-arrow` 为真 |
-| 人脸多标签属性分析（8 头，档案属性） | 支持 | 后端 `POST /v2/face/attributes/detail` 194 真机跑通（8 头，`temp/cface-accept/api-attr4.json`）；前端抽屉「人物属性」+ 一键「分析并写入档案」+ 编辑弹窗可手改；**浏览器真链路 7/7**（未测 → 点击 → 表情 开心/肤色 白种/口罩 没有/眼镜 有/帽子 没有/胡子 有 → 编辑弹窗同步，截图 `temp/cface-accept/ui-08~10*.png`）。属性存 `meta`，未测的键不写。**关键前提**：读图端点要**同源 cookie**（`credentials: 'same-origin'`），只发 Bearer 会得到「请先登录」→ 404 |
+| 人脸多标签属性分析（8 头，档案属性） | 支持 | 后端 `POST /v2/face/attributes`（单端点双形态：多标签回 `Map`、单标签回 `String`）194 真机跑通（8 头，`temp/cface-accept/attr-merged.json`）；前端 `face.api.ts#faceAttributes` + 抽屉「人物属性」+ 一键「分析并写入档案」+ 编辑弹窗可手改；**浏览器真链路 7/7**（未测 → 点击 → 表情 开心/肤色 白种/口罩 没有/眼镜 有/帽子 没有/胡子 有 → 编辑弹窗同步，截图 `temp/cface-accept/ui-08~10*.png`）。属性存 `meta`，未测的键不写。**关键前提**：读图端点要**同源 cookie**（`credentials: 'same-origin'`），只发 Bearer 会得到「请先登录」→ 404 |
 
 ## 3. SPI 支持矩阵
 
@@ -29,7 +29,7 @@
 ## 4. 任务：已完成
 
 - ~~人脸与 ReID 真链路基线验收（维度口径、命中剥离、双特征徽标）~~（2026-12-13，证据：报告《人脸重识别》完整基线轮 45/46 与清理回读）
-- ~~人脸库抽屉接多标签属性面板（cface attr 8 头）~~（2026-12-16，证据：`FaceLibraryPage.vue` + `face.api.ts#attributeDetail`，编码 BOM=0/FFFD=0，定向 vue-tsc 触碰文件 0 错误（3 条既有背景噪声在 `packages/ui`/icons）；**浏览器验收未做**，阻塞于后端未部署含 cface 权重的 jar）
+- ~~人脸库抽屉接多标签属性面板（cface attr 8 头）~~（2026-12-16，证据：`FaceLibraryPage.vue` + `face.api.ts#faceAttributes`；2026-12-17 浏览器真链路 **7/7** 通过、端点合并为 `/v2/face/attributes` 单入口，编码 BOM=0/FFFD=0，定向 vue-tsc 触碰文件 0 错误（3 条既有背景噪声在 `packages/ui`/icons））
 - ~~人物属性进人脸库（8 头全存 meta、前端可编辑）~~（2026-12-17，证据：`FaceEnrollDialog.vue` 新增「人物属性」区（表情/肤色下拉 + 口罩/眼镜/帽子/胡子三态选择）+「按照片分析并填入」；`FaceLibraryPage.vue` 抽屉展示已存值、按钮改为「分析并写入档案」（先合并旧 meta 再 `updateFace`，避免整体替换把姓名/身份证清空）；`useFaceRegistry.ts` 的 `FaceRecord` 扩可选属性字段；未测的键不写、undefined 不画成「没有」。定向 vue-tsc 0 错误，编码 BOM=0/FFFD=0。**浏览器真链路 7/7 通过**（`/face-library` 独立路由；未测 → 点击 → 8 头回显 → 编辑弹窗同步）。**过程中修掉三处真实缺陷**：① `authImage.ts` 与 `face.api.ts` 的取图 `fetch` 原为 `credentials:'omit'`，只发 Bearer 不带会话 cookie，而后端读图用 `AiUserContext` 定位账号目录 → 全部「请先登录」被吞成 404（底库图全裂、属性分析报取不到图）；改 `same-origin` 后同源带 cookie（跨源仍不带）。② 写完属性后 `load()` 只换 `serverItems`，抽屉持有的旧 `activeRow` 不回绑 → 「已写进库但抽屉仍显示未测」；改为按 id 重新取新行。③ 入口是 `/face-library` 独立路由（`/settings` 会被守卫弹回会话页，侧栏「人脸库」不是锚点），验收先用它）
 - ~~人脸重识别三处增强分段复验（就绪原因/经纬度提示/页签键盘）~~（2026-12-14，证据：报告《人脸重识别》分段复验 10/11 与截图 `v2-01/v2-02/v2-04`）
 - ~~人脸重识别生产级收尾（只读容错/按钮收敛/筛选常驻/预览占位）落码与分段复验~~（2026-12-14，证据：报告《人脸重识别》本轮收尾改动与截图 `v2-04-geo-suffix.png`；完整构建已补跑通过，全量复验列 §6 未完成）
