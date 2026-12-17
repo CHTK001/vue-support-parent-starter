@@ -45,6 +45,10 @@
 
 - ~~在线统计门户单测（多类型分组与下钻汇总）~~（2026-12-16，证据：新增 `src/utils/onlineStats.test.ts`，`node --experimental-strip-types` 跑 `==== RESULT 35/35 ====`、EXIT=0——12 种 `AuthType` 映射、未知回落「未返回登录方式」、`wechat-mini`→`WECHAT_MINI`、聚合键 userId 优先、同账号 WEB+GITEE 分组与日聚合取最大值、按类型日汇总（GITEE 3/2/1、缺失类型归零）、行级 `loginType` 优先于会话类型、同名不同 userId 不合并）
 
+- ~~导入成功判定修复（信封 `code:"00000"`）~~（2026-12-17，证据：`UserManage.confirmImport` 原判 `res.code === 200`，平台统一信封是 `code:"00000"+success:true` → 服务端成功却走失败分支，弹窗停在「正在导入，请稍候...」并遮挡整页、列表不刷新；改为 `success===true || code==='00000' || code===200 || status===200`，`vite build` 重建 dist 后实测：导入后弹窗自动关闭、列表自动刷新、toast 显示「导入完成！成功: N 条，失败: M 条 …」；截图 `07-平台能力/传输加密与嗅探/human-accept/prod-8096/130-import-fixed-dialog-closed.png`）
+
+- ~~配置页枚举值写库前校验~~（2026-12-17，后端 `SysSettingServiceImpl.validateEnumSetting` 在 `update/updateBatch` 写库前校验 `CodecType ∈ {keylog,aes}`；实测保存 `des` 返回 `S0503C0000` 且库未写入，toast 直接显示业务文案；截图 `127-codectype-save-blocked.png`。前端侧未做下拉收敛，仍为文本输入）
+
 - ~~登录时间轴抽屉失败态修复~~（2026-12-16，证据：`OnlineUserManage.vue` 抽出 `loadHistory` + `historyError`，失败渲染 `ReErrorState`（「加载登录时间轴失败」+「重新加载」），空态仅在 `!historyError` 时出现；真实路由 abort 探针 `temp/online-stats-accept/probe-fault.mjs` 10/10——中断时不再显示「没有记录」，放开后重试回 365/364 成功/1 失败；在线列表中断时统计区「在线统计加载失败」且无 KPI 0 值，恢复后真实读数，`results-fault.json` 与 `32`~`35-*.png`）
 
 - ~~系统配置「接口强制签名」自锁缺陷定位与环境还原~~（2026-12-16，证据：连接配置把 `ApiSignOpen` 拨到开后自动保存成功，随后后端对 `/v2/setting/list|page|updateBatch` 全部 403「接口已开启强制签名校验，请求缺少签名头」，UI 无法回退；根因两条——前端签名要求 `config.http.sign + signSecret`（本部署未配，见 `packages/config/src/shared.ts` 默认 false/""），后端 `NonceXhrFilter#isApiSignOpen()` 读 `GlobalSettingFactory` 运行态缓存且不豁免 `/v2/setting/**`；已用 194 本机 MySQL `UPDATE sys_setting SET sys_setting_value='false' WHERE sys_setting_id=158` 还原并回读 `ApiSignOpen=false`，其余 codec 行与基线一致；报告 `07-平台能力/传输加密与嗅探/前端验收测试报告.md` §十七。修复建议未实施：二次确认 / 对设置端点豁免 / 前端无密钥时拒绝置 true）

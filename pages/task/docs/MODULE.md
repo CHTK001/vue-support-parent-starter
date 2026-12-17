@@ -27,6 +27,7 @@
 | 前端分页（筛选后切页，10/20/50/100） | 未实测（浏览器待稳定窗口复验） | 页面已从全量渲染改为 `pagedTasks` + `el-pagination`；`vue-tsc` 无 `pages/task` 错误 |
 | 详情状态时间线（后端 `history`） | 未实测（浏览器待稳定窗口复验） | 后端 `/task/{id}` 返回 `history`（status+at），前端 `el-timeline` 渲染；旧后端无 history 时回落单条当前状态 |
 | 详情「执行结果」JSON 查看与复制 | 未实测（浏览器待稳定窗口复验） | 抽屉新增格式化 JSON 区块 +「复制 JSON」；数据来自 `result`（含 `data`） |
+| 实时任务列表（全局 socket / 全局 SSE） | 未实测（后端 `/stream` 未部署、浏览器待复验） | `composables/useTaskRealtime.ts`：优先 `useSocketService()`，无全局 socket 回落 `createSseService({path:"/v2/taskdistribution/stream"})`，订阅 `taskdistribution/task-changed` 与 `task-completed`，300ms 防抖后静默重查；在线时页头显示「实时」，轮询降为 30s 兜底，未连上保持 5s |
 
 ## 3. SPI 支持矩阵
 
@@ -52,6 +53,8 @@
 
 - ~~UI 增强第一批：前端分页 + 详情状态时间线 + 执行结果 JSON 查看/复制~~（2026-12-17，证据：页面 `pagedTasks`/`el-pagination`、抽屉 `el-timeline` 与 `task-detail__json` + 复制；后端 `/task/{id}` 增 `history`；`vue-tsc` 定向检查无 `pages/task` 错误（仅 `packages/ui` 既有错误）；**浏览器复验未完成**——194 处于重启/登录修复窗口、共享 8848 多次易主，需稳定窗口补跑 `temp/task-page-probe/probe-prod.mjs` 并补断言分页/时间线/结果 JSON）
 
+- ~~实时任务列表：全局 socket 优先 / 全局 SSE 回落~~（2026-12-17，证据：新增 `composables/useTaskRealtime.ts`，`DispatchManage` 订阅并防抖重查、页头「实时」标记、轮询降为 30s 兜底；后端 `GET|POST /v2/taskdistribution/stream` 推送 `task-changed`/`task-completed`；`vue-tsc` 无 `pages/task` 错误；**浏览器断言待 194 部署新后端后补**）
+
 ## 5. 任务：进行中
 
 - 无。
@@ -61,6 +64,7 @@
 - 详情抽屉 5 秒自动刷新未在非终态窗口实测（单机无执行器时 `PENDING` 只有毫秒级）；`PENDING` 暂停→恢复全链路、scatter 真实集群发现、跨机远端派发未实测（均需工作端/集群配合，见验收报告「仍未实测」）。
 - **2026-12-17 UI 增强（分页/时间线/结果 JSON）浏览器复验待补**：需 194 与共享 8848 同时稳定；补跑后把 §2 三行从「未实测」改为「支持」，并在验收报告补断言。
 - 版本治理（节点/执行器上报版本、页面显示与筛选、黑/白名单闸门）尚未实现，仅完成方案分析。
+- 实时推送的浏览器断言待补：需 194 部署含 `/v2/taskdistribution/stream` 的新 jar；未部署前页面保持 5s 轮询兜底、不显示「实时」。
 
 ## 7. 上下文说明（大任务后必更新）
 

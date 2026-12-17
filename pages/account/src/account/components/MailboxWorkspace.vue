@@ -106,6 +106,17 @@
                   :aria-expanded="viewPanelOpen"
                   @click="toggleViewPanel"
                 />
+                <ReButton
+                  v-if="!props.unified"
+                  class="mb-track-btn"
+                  layout="square"
+                  size="large"
+                  icon="View"
+                  tip="阅读回执（发出的信是否被打开）"
+                  aria-label="阅读回执"
+                  :aria-expanded="trackPanelOpen"
+                  @click="toggleTrackPanel"
+                />
               </div>
 
               <!-- 筛选/排序面板（原版 filters + oldest-first）：四项均走服务端参数 -->
@@ -687,6 +698,33 @@
                   <span class="mb-label">主题</span>
                   <input v-model="form.subject" class="mb-input" placeholder="邮件主题" />
                 </label>
+                <label v-if="isEmail" class="mb-field">
+                  <span class="mb-label">正文格式</span>
+                  <ReSegmented
+                    :model-value="form.contentType"
+                    :options="contentTypeOptions"
+                    size="small"
+                    aria-label="正文格式"
+                    @update:model-value="setContentType"
+                  />
+                  <span class="mb-field__hint" title="HTML 正文才能注入阅读回执像素；纯文本按原文发送">HTML 才能计回执</span>
+                </label>
+                <label v-if="isEmail" class="mb-field">
+                  <span class="mb-label">阅读回执</span>
+                  <ReSegmented
+                    :model-value="form.tracking ? 'on' : 'off'"
+                    :options="trackingOptions"
+                    size="small"
+                    aria-label="阅读回执"
+                    @update:model-value="setTracking"
+                  />
+                  <span
+                    class="mb-field__hint"
+                    :title="form.contentType === 'html'
+                      ? '在正文尾部注入 1×1 像素，收件人打开邮件时回访本站并计数；很多邮箱默认不加载远程图片，未记录不等于未读'
+                      : '纯文本正文不注入像素：先切到 HTML 正文'"
+                  >{{ form.contentType === 'html' ? '像素 + 打开计数' : '纯文本不注入' }}</span>
+                </label>
                 <label v-if="!isEmail" class="mb-field">
                   <span class="mb-label">发送方式</span>
                   <ReSegmented v-model="form.smsMode" :options="smsModeOptions" size="small" aria-label="短信发送方式" />
@@ -881,6 +919,45 @@ const searchInput = ref<HTMLInputElement | null>(null);
 const viewPanel = ref<HTMLElement | null>(null);
 /** 视图设置面板是否展开 */
 const viewPanelOpen = ref(false);
+
+/** 阅读回执面板是否展开（最近 N 条回执 + 打开状态） */
+const trackPanelOpen = ref(false);
+
+/** 阅读回执记录 */
+const trackingRows = ref<MailTrackingRecord[]>([]);
+
+/** 回执是否在读取 */
+const trackingLoading = ref(false);
+
+/**
+ * 读取当前账号的阅读回执（按发送时间倒序）。
+ */
+async function loadTracking(): Promise<void> {
+  const accountId = props.account?.accountId || composeAccountId.value || '';
+  if (!accountId) {
+    trackingRows.value = [];
+    return;
+  }
+  trackingLoading.value = true;
+  try {
+    trackingRows.value = (await listMailboxTracking(accountId, 20)) ?? [];
+  } catch (e: any) {
+    trackingRows.value = [];
+    message.error(e?.message || '读取阅读回执失败');
+  } finally {
+    trackingLoading.value = false;
+  }
+}
+
+/**
+ * 展开 / 收起阅读回执面板（展开即拉一次最新数据）。
+ */
+function toggleTrackPanel(): void {
+  trackPanelOpen.value = !trackPanelOpen.value;
+  if (trackPanelOpen.value) {
+    void loadTracking();
+  }
+}
 /** 列表密度：comfortable 舒适 / compact 紧凑（对齐 Flectar 的列表密度偏好） */
 const viewDensity = ref<'comfortable' | 'compact'>('comfortable');
 /** 预览行数：0 = 不显示预览，1 / 2 行 */
@@ -2674,6 +2751,8 @@ function resetForm(): void {
   form.subject = '';
   form.content = '';
   form.templateCode = '';
+  form.contentType = 'text';
+  form.tracking = true;
   form.smsMode = 'template';
   form.smsParams = '';
 }
@@ -2700,8 +2779,8 @@ async function saveDraft(): Promise<void> {
       to: form.to.trim(),
       cc: splitAddress(form.cc),
       subject: isEmail.value ? form.subject.trim() : undefined,
-      content: form.content,
-      contentType: 'text',
+      content: isEmail.value && form.contentType === 'html' ? htmlBody(form.content) : form.content,
+      contentType: isEmail.value && form.contentType === 'html' ? 'html' : 'text',
     });
     message.success('已存入草稿箱');
   } catch (e: any) {
@@ -2740,18 +2819,20 @@ async function submitSend(): Promise<void> {
   }
   sending.value = true;
   try {
+    const html = isEmail.value && form.contentType === 'html';
     const result = await sendMailboxMessage(accountId, {
       to: form.to.trim(),
       cc: splitAddress(form.cc),
       subject: isEmail.value ? form.subject.trim() : undefined,
-      content: form.content,
-      contentType: 'text',
+      content: html ? htmlBody(form.content) : form.content,
+      contentType: html ? 'html' : 'text',
+      tracking: html && form.tracking ? true : undefined,
       mode: isEmail.value ? undefined : form.smsMode,
       templateCode: smsContentMode ? undefined : (form.templateCode.trim() || undefined),
       templateParams: smsParams,
     });
     if (result?.success) {
-      message.success(isEmail.value ? '邮件已发送' : '短信已提交');
+      message.success(!isEmail.value ? '短信已提交' : (result.tracked ? '邮件已发送（已开启阅读回执）' : '邮件已发送'));
       resetForm();
       // 短信没有收件箱：发完留在写短信，别退回一张空的邮件列表
       if (showFolderRail.value) {
