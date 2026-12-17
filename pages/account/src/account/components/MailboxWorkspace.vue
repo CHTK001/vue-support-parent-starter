@@ -218,6 +218,33 @@
                 </label>
               </div>
 
+              <!-- 阅读回执面板：最近发出的、开启了回执的邮件是否被打开（收件端不加载图片时不会计数） -->
+              <div v-if="trackPanelOpen && !props.unified" class="mb-track-panel" role="dialog" aria-label="阅读回执">
+                <div class="mb-track-panel__head">
+                  <span class="mb-track-panel__title">阅读回执</span>
+                  <em class="mb-track-panel__note">HTML 邮件才计数，收件端不加载图片时没有记录</em>
+                  <span class="mb-folderbar__spacer" />
+                  <button type="button" class="mb-track-panel__icon" aria-label="刷新回执" title="刷新" @click="loadTracking">
+                    <ReIcon name="Refresh" :size="13" />
+                  </button>
+                  <button type="button" class="mb-track-panel__icon" aria-label="关闭回执面板" title="关闭" @click="trackPanelOpen = false">
+                    <ReIcon name="Close" :size="12" />
+                  </button>
+                </div>
+                <ReLoading v-if="trackingLoading" :loading="true" text="正在读取阅读回执" />
+                <div v-else-if="!trackingRows.length" class="mb-track-panel__empty">还没有开启回执的邮件</div>
+                <div v-else class="mb-track-list">
+                  <div v-for="row in trackingRows" :key="row.id" class="mb-track-row">
+                    <span class="mb-track-row__state" :class="{ 'is-open': row.openCount > 0 }">
+                      {{ row.openCount > 0 ? `已打开 ${row.openCount} 次` : '未打开' }}
+                    </span>
+                    <span class="mb-track-row__subject ellipsis" :title="row.subject || '（无主题）'">{{ row.subject || '（无主题）' }}</span>
+                    <span class="mb-track-row__to ellipsis" :title="row.to || ''">{{ row.to || '—' }}</span>
+                    <span class="mb-track-row__time">{{ row.lastOpenAt ? formatTime(row.lastOpenAt) : formatTime(row.sentAt) }}</span>
+                  </div>
+                </div>
+              </div>
+
               <!-- 批量工具条（原版 bulk-toolbar 44）：在滚动区外，全选框对齐 leading，动作在右 -->
               <div v-if="selectedIds.size > 0" class="mb-batchbar" role="toolbar" aria-label="批量操作">
                 <label class="mb-batchbar__all">
@@ -1741,6 +1768,10 @@ function moveSelection(delta: number): void {
  * @param event 键盘事件
  */
 function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && trackPanelOpen.value) {
+    trackPanelOpen.value = false;
+    return;
+  }
   if (event.key === 'Escape' && viewPanelOpen.value) {
     viewPanelOpen.value = false;
     return;
@@ -4330,8 +4361,131 @@ function pad(value: number): string {
   box-shadow: var(--shadow-lg);
 }
 
-.mb-list:has(.mb-sync-state) .mb-view-panel {
-  top: calc(var(--fm-toolbar-h) + 41px);
+/* 阅读回执面板：与视图设置同款浮层，展示最近发出的回执与被打开情况 */
+.mb-track-panel {
+  position: absolute;
+  top: calc(var(--fm-toolbar-h) + 8px);
+  left: var(--fm-content-inset);
+  right: var(--fm-content-inset);
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+
+.mb-track-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mb-track-panel__title {
+  flex: none;
+  color: var(--text-primary);
+  font-size: var(--fm-fs-body);
+  font-weight: 600;
+}
+
+.mb-track-panel__note {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-overline);
+  font-style: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-track-panel__icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mb-track-panel__icon:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mb-track-panel__empty {
+  padding: 8px 2px;
+  color: var(--text-tertiary);
+  font-size: var(--fm-fs-caption);
+}
+
+.mb-track-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.mb-track-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 2px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: var(--fm-fs-caption);
+}
+
+.mb-track-row:first-child {
+  border-top: 0;
+}
+
+.mb-track-row__state {
+  flex: none;
+  width: 82px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  line-height: 18px;
+  text-align: center;
+}
+
+.mb-track-row__state.is-open {
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-weight: 600;
+}
+
+.mb-track-row__subject {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-primary);
+}
+
+.mb-track-row__to {
+  flex: 0 1 150px;
+  min-width: 0;
+  color: var(--text-tertiary);
+}
+
+.mb-track-row__time {
+  flex: none;
+  width: 84px;
+  color: var(--text-tertiary);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mb-list:has(.mb-sync-state) .mb-view-panel {  top: calc(var(--fm-toolbar-h) + 41px);
 }
 
 .mb-view-panel__field {
