@@ -2021,7 +2021,7 @@ async function analyzeAttr(item: Row) {
     if (!blob) {
       throw new Error('取不到该条的人脸图')
     }
-    const data = await apiService.attributeDetail(blob, `face-${id}.png`)
+    const data = await apiService.faceAttributes(blob, `face-${id}.png`)
     const patch: Record<string, unknown> = {}
     for (const k of ['emotion', 'skin'] as const) {
       if (typeof data[k] === 'string' && String(data[k]).trim()) patch[k] = String(data[k]).trim()

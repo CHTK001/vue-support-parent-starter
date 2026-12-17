@@ -617,7 +617,7 @@ async function fillFromAnalysis() {
   analyzing.value = true
   try {
     const blob = await (await fetch(src)).blob()
-    const a = await apiService.attributeDetail(blob, 'attr.png')
+    const a = await apiService.faceAttributes(blob, 'attr.png')
     const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
     if (!form.emotion && text(a.emotion)) form.emotion = text(a.emotion)
     if (!form.skin && text(a.skin)) form.skin = text(a.skin)

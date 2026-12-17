@@ -207,16 +207,18 @@ export interface FaceApi {
    */
   landmarkFace(file: File | Blob, filename?: string): Promise<FaceLandmarkResult>;
   /**
-   * 人脸属性分析（多标签，一次输出性别 / 年龄 / 表情 / 口罩 / 眼镜 / 帽子 / 胡子 / 肤色）。
+   * 人脸属性分析（**一个端点，两种形态**）。
    *
-   * <p>只有 `face` 分组配置了**多标签**属性模型（如 `cface-face-attribute`）时后端才受理；
-   * 配的是单标签模型时后端回业务错误，前端把原话展示出来，**不拿单标签结果冒充多标签**。</p>
+   * <p>后端 `POST /face/attributes` 按 `attribute_model` 的能力决定回什么：
+   * 多标签模型（如 `cface-face-attribute`）回 8 头键值对，老的单标签模型回一个标签字符串。
+   * 这里统一规整成对象：多标签原样返回，单标签包成 `{ label: '标签' }`，
+   * 调用方只需判断有没有自己认识的键。</p>
    *
    * @param file     人脸图片
    * @param filename 文件名
-   * @return 属性键值对（gender/genderScore/age/emotion/emotionScore/mask/glasses/hat/beard/skin…）
+   * @return 属性键值对；单标签模型为 `{ label }`
    */
-  attributeDetail(file: File | Blob, filename?: string): Promise<Record<string, unknown>>;
+  faceAttributes(file: File | Blob, filename?: string): Promise<Record<string, unknown>>;
   /** 1:N 识别：拿上传图片与向量库里已登记人脸比对 */
   identifyFace(file: File | Blob, filename?: string, groups?: string[]): Promise<FaceIdentifyResult>;
   /** 1:1 比对 */
@@ -531,14 +533,20 @@ export const faceApi: FaceApi = {
   },
 
   /**
-   * 人脸属性分析（多标签）。
+   * 人脸属性分析（一个端点，两种形态）。
    *
-   * <p>后端在 `attribute_model` 不是多标签模型时回业务错误（HTTP 200 + success=false），
-   * `unwrap` 会把它抛成异常，由调用方展示后端原话。</p>
+   * <p>后端 `POST /face/attributes` 按模型能力回 Map（多标签 8 头）或字符串（单标签一个标签）。
+   * 这里统一成对象：对象原样返回，字符串包成 `{ label }`；业务失败照样抛后端原话。</p>
    */
-  async attributeDetail(this: ApiContext, file: File | Blob, filename = "face.png") {
-    const res = await this.client.post("/face/attributes/detail", toForm(file, filename), MULTIPART);
-    return unwrap<Record<string, unknown>>(assertBizOk(res)) ?? {};
+  async faceAttributes(this: ApiContext, file: File | Blob, filename = "face.png") {
+    const res = await this.client.post("/face/attributes", toForm(file, filename), MULTIPART);
+    const data = unwrap<{ attributes?: unknown }>(assertBizOk(res)) ?? {};
+    const attrs = (data as { attributes?: unknown }).attributes;
+    if (attrs && typeof attrs === "object") {
+      return attrs as Record<string, unknown>;
+    }
+    const text = typeof attrs === "string" ? attrs.trim() : "";
+    return text ? { label: text } : {};
   },
 
   async compareFaces(this: ApiContext, fileA: File | Blob, fileB: File | Blob, filenameA = "a.png", filenameB = "b.png") {
