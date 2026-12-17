@@ -49,6 +49,13 @@
   src: url("../../../../packages/theme/src/themes/koi/assets/fonts/SegoeUI-Bold.woff2") format("woff2");
 }
 
+/* KoiFont 保留为可选品牌字体：声明在、但不进默认字体栈（浏览器不下载），
+   需要品牌字时显式 font-family: "KoiFont"。 */
+@font-face {
+  font-family: "KoiFont";
+  src: url("../../../../packages/theme/src/themes/koi/assets/fonts/KoiFont.woff2") format("woff2");
+}
+
 :root {
   /* ========== 品牌色 ==========
      --brand-50..600 与 --el-color-primary 九级色阶由 useTheme.ts 经

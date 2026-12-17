@@ -148,6 +148,12 @@ async function handleSave() {
       <ReFormItem label="模板类型">
         <el-input v-model="model.sysMessageTemplateType" placeholder="EMAIL / SMS / WECHAT 等" />
       </ReFormItem>
+      <ReFormItem label="运营商模板码">
+        <el-input
+          v-model="model.sysMessageExternalCode"
+          placeholder="短信运营商模板 Code（SMS 下发使用，如 SMS_123456）"
+        />
+      </ReFormItem>
       <ReFormItem label="模板内容" prop="sysMessageTemplateContent">
         <div class="tpl-content-wrap">
           <el-input

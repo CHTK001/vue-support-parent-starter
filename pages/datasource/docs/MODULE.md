@@ -51,11 +51,13 @@
 
 ## 5. 任务：进行中
 
-- Redis 控制台 `/redis-manage` 读侧全量逐控件验收（2026-12-17 开始；范围：连接与库切换、键扫描/搜索、键值查看、TTL/类型展示、刷新、信息面板；写命令（SET/DEL/FLUSH）不在本轮，需二次认证；阻塞：8082 间歇 000，探针内置健康门等窗口）
+- ~~Redis 控制台读侧验收（部分）~~（2026-12-17，证据：5/6——`/redis-manage/info|databases|keys` 全 200、信息面板「127.0.0.1:6379 / db0 / 200+ 键 / Redis 8.10.2 / 正常」、刷新三路重查（6→9）、0 裸错误；键详情在早前一轮实测通过（类型 STRING / TTL 3219 秒 / 值，`/redis-manage/key` 200）但复跑因键列表节点定位不稳未复现；匹配模式搜索未实测（ReInput 合成输入不生效）。报告 `03-数据中心/Redis控制台全量逐控件验收/Redis控制台全量逐控件验收.md`；写命令与库切换见 §5）
+- Redis 控制台写命令与库切换验收（2026-12-17 开始；范围：SET/DEL/TTL/FLUSH、按 db 切换后键列表变化、新建键；阻塞：写操作需二次认证 6 位邮箱验证码；库切换探针未覆盖）
 - 数据同步写路径验收（2026-12-16 开始；范围：新建任务向导保存、批量导入执行、任务启停改删；读侧 6/6 已在 §4；阻塞：二次认证 6 位邮箱验证码）
 - 数据库管理台写侧验收（2026-12-16 开始；范围：单元格编辑、结构 DDL、导入/导出落盘、右键危险动作；读侧 9/9 已在 §4；阻塞：二次认证 6 位邮箱验证码，无法完成登录）
 - 数据源中心写路径验收（2026-12-16 开始；读路径与全部读控件已在 §4 验收 20/20；写路径阻塞在**二次认证**——密码通过后进入「6 位邮箱验证码」页，无验证码无法完成登录；另已排除误判：先前 403 是后端 CORS 白名单不含自建端口，代理剥 `Origin` 后可正常 POST）
 - 文件表管理台门控收口（前端，2026-12-15 开始）：**16/16 断言已全部真实通过**（2026-12-16 同一产物 `dist-filetable` 两轮：seg2 2/2 测试连接+打开管理台、seg3 9/9 树/表数据/工具栏门控/单元格只读/SQL 输入与执行/写拒绝/查询区门控/右键菜单、seg4 5/5 导出向导+CSV 真实下载 6 行+删除取消与确认回读）。**未取得同轮全套**：末轮数据源已被删且 8848 被换回旧产物（路由 `datasource-hub`），属环境/夹具问题非回归。探针 `temp/seg0-login.cjs`→`seg2-manager.cjs`→`seg3-manager-readonly.cjs`→`seg4-export-delete.cjs`，由 `temp/run-final.ps1` 起自有 dist 伺服于 8848 并校验入口 chunk 后串跑，跑完即停
+- ~~备份中心工具条「搜索框宽度 0」缺陷（真点发现并修复）~~（2026-12-17，证据：真人级逐控件验收时实测搜索框 `el-input` 宽 0、点不进也打不了字；根因是 `.dbb-toolbar__search` 挂在 `ReInput` 的 `display:contents` 根上、flex/min-width 不生效；改为 `<span class="dbb-toolbar__search">` 包裹并给 span 定 `flex:1 1 200px; min-width:132px`、内层 `.el-input{width:100%}`；修复后实测宽 132px、可聚焦输入、键入 `VACUUM` 后列表收窄 2/2（`temp/pbc-accept/search-probe.json`）；已随 sync 入 HEAD blob `c4a802c7`）
 - 备份中心增强 P0 第二批收尾：**已收口**（2026-12-16 补验：导出三档内容核验通过——当前页 2 行 / 筛选全部 2 行 / 已勾选 1 行，用页面钩子截取前端生成 CSV；按表重试以 item=FAILED 夹具验证受理 true 并返回 `failedTables` 表级错误；夹具与日志已删回基线）
 - 备份中心增强复验（2026-12-14 开始；代码已先行：浮层互斥已提交 `d768e87e9`，定向 vue-tsc 仅既有基线错误；阻塞：共享 8848/8082 间歇不可达，下一步：稳定窗口内复验入队反馈、行内重试、恢复弹窗与批量操作）
 - 文件表多格式实测（2026-12-14 开始；范围：同一管理台树对 `tsv/json/json5/xlsx/xls/dbf` 的打开/表数据/SQL 后半程；阻塞：8848 属主轮换与登录门控）
@@ -87,6 +89,7 @@
 - 关键类/入口：`src/views/ScDataSourceView.vue`、`src/views/sync/SyncTaskView.vue`、`src/views/sync/SyncTaskLogView.vue`、`src/api/syncTaskApi.ts`。
 - 当前有效口径：同步日志底条绑筛选总数 `filteredTotal`，统计失败保留旧值并在健康区置过期提示；筛选/关键词必须 `nextTick` 后再 `reload()`；详情过程日志默认折叠堆栈行，阶段划分复用 `phaseOf()`，复制走 `copyToClipboard` 单一实现。
 - 易踩坑：8848 混载时动态 chunk（`ReTable-*.js`）会拉取失败造成表格空白；不要在混载实例上逐控件验收。
+- 备份中心两个动作是**无确认直写**（2026-12-17 实证）：`加入队列`（`enqueueBackup`）点击即 `POST` 入队、`立即备份`（`startBackup`）点击即真实发起备份，都没有二次确认框。验收时只能断言「按钮可用（`disabled=false`）」并记录「点击会真实入队/发起备份」，不要点；误点后按精确任务 id 清理 `ms_backup_task` / `ms_backup_task_item` 并回读计数（本轮误入队 id 58，已删除并回到 28/5）。
 - 构建产物验收通道（2026-12-16 实测）：Obscura 0.2.9 跑本包 dist 会「壳挂不上」（`#app` 恒 0）或把 `/ms/datasource/list` 等请求重置成 `net::ERR_FAILED`，连置顶后的刷新都拿不到；改用 `DS_USE_PW=1`（`temp\ds-url-tc\ds-write2.cjs` 内置开关）走 Playwright 自带 Chromium + `storageState` 注入登录态，同 dist、同代理，结果可信。自建静态代理时 **`server.keepAliveTimeout = 1` 会掐断响应体、整页 JS 全失败**，必须 ≥30s；代理 API 响应可单独 `Connection: close`。
 - 194 后端判活口径（2026-12-16 实测，重要）：8082 出现「进程在、调度任务在跑、但前端 curl 全 000」时**不要判为未启动或崩溃**——远端 `netstat` 显示 `0.0.0.0:8082 LISTENING`（PID 即有 `@D:\monitor\monitor.args` 的 java），同时本机观测到该 PID 有上百条 `192.168.50.101:*` 的 ESTABLISHED/CLOSE_WAIT；光标日志里 `mem=99.2%~99.6%`、`cpu=71%~75%`，`SlowSqlDetectInterceptor` 反复报 `SELECT CURRENT_TIMESTAMP` 846~1478ms、`ms_backup_task` 扫描 688~808ms。根因是 194 整机内存/CPU 饱和导致请求超过前端 25~30s 预算，属环境而非产物缺陷。此时不要再 `schtasks /run` 叠进程，也不要按「no listener」重启；先等内存回落，判活以远端 `netstat :8082 + 本地 Invoke-WebRequest` 双证据为准。
 - 最近一次大任务结论：2026-12-16 备份中心全面增强已在 194 完成整批部署并在真实浏览器复验主体通过（统计下钻、导出当前页、队列抽屉与整任务重试、计划全链、保留上限保存回读、恢复建库开关与只读预览、操作列几何、操作日志），截图 `F2-01`～`F2-08` 与报告 §十九。**可复用验收口径**：① 统计带下钻点完要读「按备份状态筛选」的真实文本与列表条数，不能只看点击成功；② 导出后必须到下载目录按 mtime 取新文件并读内容核对，不能只看点击；③ 保留上限 `el-input-number` 用 `fill` 不落 v-model，需原生 setter + `input/change` 事件，且保存后要直连 `/config` 回读而不是只看界面旧读数；④ 计划/队列的写入按钮常为图标款（`aria-label` 定位），且加载骨架期间点击无效；⑤ 队列「按表重试」只在 item 为 FAILED/SKIPPED 时放行，item=DONE 返回 false 是设计口径，不要当缺陷。未验：无（本轮范围内全部通过）；环境提醒：8082 慢启需按 PID 过滤 `boot.log` 判活、成对模块须同批换 jar。`F2-09` 为导出三档截图。

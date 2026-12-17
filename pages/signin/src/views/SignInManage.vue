@@ -24,6 +24,7 @@ import {
   getPointsRules,
   pageConfigAudit,
   pageUserSummary,
+  rollbackConfigAudit,
   saveLevelConfig,
   updatePointsRule,
 } from "../api/signinApi";
@@ -104,7 +105,57 @@ function openAudit() {
 function auditActionLabel(action: string): string {
   if (action === "LEVEL_CONFIG") return "等级配置";
   if (action === "POINTS_RULE") return "积分规则";
+  if (action === "ROLLBACK") return "回滚";
   return action;
+}
+
+/** 该审计行是否可作为回滚目标：只回滚等级配置/积分规则，且必须有变更前快照 */
+function auditRollbackable(row: SignInConfigAuditItem): boolean {
+  const action = String(row.action ?? "");
+  if (action !== "LEVEL_CONFIG" && action !== "POINTS_RULE") return false;
+  return !!row.beforeJson && row.beforeJson.trim().length > 2;
+}
+
+const auditRollingId = ref<number | string | null>(null);
+
+/** 识别「后端尚无回滚端点」：404/405，或报文明确不支持 */
+function isRollbackUnsupported(err: unknown): boolean {
+  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  if (status === 404 || status === 405) return true;
+  const text = (err as Error | null)?.message ?? "";
+  return /404|405|不支持|not\s*found|not\s*implemented/i.test(text);
+}
+
+/**
+ * 回滚到该审计版本。
+ *
+ * <p>后端端点未部署时明确提示「后端未支持」，不写入任何配置；
+ * 成功后回读等级配置、积分规则与审计列表。</p>
+ */
+async function rollbackAudit(row: SignInConfigAuditItem) {
+  if (!auditRollbackable(row) || auditRollingId.value !== null) return;
+  const label = auditActionLabel(String(row.action ?? ""));
+  const confirmed = await confirmThen(
+    message.confirm,
+    `确定把「${label}」回滚到 ${row.createTime || "该版本"} 的变更前快照？将覆盖当前配置，并写入一条回滚审计。`,
+    "回滚配置",
+  );
+  if (!confirmed) return;
+  auditRollingId.value = row.id;
+  try {
+    await rollbackConfigAudit(row.id);
+    message.success("已回滚到该版本，配置与审计已重新加载");
+    void loadAudit();
+    await loadLevelSettings();
+  } catch (e) {
+    if (isRollbackUnsupported(e)) {
+      message.warning("后端未提供回滚能力（需部署含 POST /signin/config-audit/{id}/rollback 的版本），本次未修改配置");
+    } else {
+      message.error((e as Error)?.message ?? "回滚失败");
+    }
+  } finally {
+    auditRollingId.value = null;
+  }
 }
 
 function parseAuditJson(text?: string | null): string {
@@ -499,6 +550,18 @@ onMounted(() => {
               <ReTag type="primary" effect="plain">{{ auditActionLabel(row.action) }}</ReTag>
               <span class="audit-operator">{{ row.operatorName || "用户信息不可用" }}</span>
               <span class="audit-time">{{ row.createTime || "" }}</span>
+              <span class="audit-actions">
+                <ReButton
+                  layout="square"
+                  icon="RefreshLeft"
+                  type="primary"
+                  :loading="auditRollingId === row.id"
+                  :disabled="!auditRollbackable(row) || auditRollingId !== null"
+                  tip="回滚到此版本"
+                  aria-label="回滚到此版本"
+                  @click="rollbackAudit(row)"
+                />
+              </span>
             </div>
             <div class="audit-snapshots">
               <div>
@@ -704,6 +767,12 @@ onMounted(() => {
   align-items: center;
   gap: 10px;
   margin-bottom: 10px;
+}
+
+.audit-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
 }
 
 .audit-operator {

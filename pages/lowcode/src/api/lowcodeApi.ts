@@ -14,6 +14,7 @@ import type {
   LowcodePageType,
   LowcodePageVersion,
   LowcodeRenderResult,
+  LowcodeRetention,
 } from "../types";
 
 /** 接口基址 */
@@ -191,4 +192,9 @@ export function listVersions(id: string): Promise<LowcodePageVersion[]> {
 /** 回滚到指定发布版本（只改草稿） */
 export function rollbackPage(id: string, versionNo: number): Promise<LowcodePage> {
   return request<LowcodePage>("POST", `/pages/${encodeURIComponent(id)}/versions/${versionNo}/rollback`);
+}
+
+/** 快照保留策略 */
+export function getRetention(): Promise<LowcodeRetention> {
+  return request<LowcodeRetention>("GET", "/retention");
 }

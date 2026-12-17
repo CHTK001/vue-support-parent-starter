@@ -1875,6 +1875,12 @@ onBeforeUnmount(() => {
       transform: translateY(calc(var(--dock-lift, 0) * -1px)) scale(var(--dock-mag, 1)) !important;
     }
 
+    /* 激活态用 !important 锁了 transform，按下反馈必须同权重覆盖，否则按下去没反应 */
+    &.is-active:active {
+      transform: translateY(calc(var(--dock-lift, 0) * -1px)) scale(calc(var(--dock-mag, 1) * 0.94)) !important;
+      transition-duration: 0.06s;
+    }
+
     /* 运行指示点：接管全局 ::after 的左缘竖条（全局用 inset 占满左缘，
        这里先 inset:auto 清位再定位，否则 top:0 会与 height 冲突把点顶到左上角） */
     &.is-active::after {
@@ -1980,6 +1986,11 @@ onBeforeUnmount(() => {
       transform: translateY(var(--dock-lift, 0px)) scale(var(--dock-mag, 1)) !important;
     }
 
+    &.is-active:active {
+      transform: translateY(var(--dock-lift, 0px)) scale(calc(var(--dock-mag, 1) * 0.94)) !important;
+      transition-duration: 0.06s;
+    }
+
     &.is-active::after {
       top: -6px !important;
       bottom: auto !important;
@@ -2043,6 +2054,11 @@ onBeforeUnmount(() => {
       transform: translateX(var(--dock-lift, 0px)) scale(var(--dock-mag, 1)) !important;
     }
 
+    &.is-active:active {
+      transform: translateX(var(--dock-lift, 0px)) scale(calc(var(--dock-mag, 1) * 0.94)) !important;
+      transition-duration: 0.06s;
+    }
+
     /* 竖向坞的指示点放左侧，避免压住图标 */
     &.is-active::after {
       left: -6px !important;
@@ -2059,6 +2075,11 @@ onBeforeUnmount(() => {
     &:hover,
     &.is-active {
       transform: translateX(calc(var(--dock-lift, 0) * -1px)) scale(var(--dock-mag, 1)) !important;
+    }
+
+    &.is-active:active {
+      transform: translateX(calc(var(--dock-lift, 0) * -1px)) scale(calc(var(--dock-mag, 1) * 0.94)) !important;
+      transition-duration: 0.06s;
     }
 
     &.is-active::after {

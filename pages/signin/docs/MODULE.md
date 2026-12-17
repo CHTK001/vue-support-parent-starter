@@ -13,14 +13,14 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
-| 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态；浏览器未实测 |
+| 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态。**2026-12-17 生产级浏览器验收 24/24**（`results-seg1.json`、`P01`~`P06`）：菜单真点进入、统计 4 卡、月历 31 格、等级卡、日历翻上月+回本月（`yearMonth` 请求随之变化）、排行榜切近 30 日（`period=30`）、段内零 4xx |
 | 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
 | 集章式签到卡片（盖章动效 / 满卡翻面） | 未实测 | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 Web Animations 落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。源码 + 定向 `vue-tsc` 零命中；浏览器逐控件真点受 Obscura wasm Worker 限制未完成（需重新 `vite build` 后在有 Worker 的浏览器复验） |
-| 前端幂等（连点/重挂载拦截） | 未实测 | `handleSignIn` 走 `@repo/utils` 的 `useIdempotentAction`（key=`signin:userId:本地日期`，ttl 5s，store=session），命中完成态提示「请勿重复签到」；后端 `IdempotentFlow` 仍是权威。定向 `vue-tsc` 零命中；浏览器真点未做 |
+| 前端幂等（连点/重挂载拦截） | 支持 | `handleSignIn` 走 `@repo/utils` 的 `useIdempotentAction`（key=`signin:userId:本地日期`，ttl 5s，store=session），命中完成态提示「请勿重复签到」；后端 `IdempotentFlow` 仍是权威。**2026-12-17 浏览器实测**：点「立即签到」后 120ms 内再点一次，网络只有 1 次 `POST /signin/do?userId=2`（`results-seg5.json` F03） |
 | 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
 | 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
-| 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；浏览器未实测 |
-| 管理汇总名称/等级列与逐条保存回执 | 支持 | `SignInManage.vue` 用 `Promise.allSettled` 汇总成功/失败，删除等级与保存配置均走确认框 |
+| 积分流水分页展示 | 支持 | `SignInMine.vue` 独立加载 `/signin/points-page/{userId}`，失败只影响流水区并可重试；**2026-12-17 浏览器**：积分流水区渲染出真实余额与记录（段1 A22） |
+| 管理汇总名称/等级列与逐条保存回执 | 支持 | `SignInManage.vue` 用 `Promise.allSettled` 汇总成功/失败，删除等级与保存配置均走确认框。**2026-12-17 浏览器 20/20**（`results-seg2.json`、`P07`~`P10`）：汇总表真实行、等级规则 6 行、积分规则 4 行、配置审计抽屉 4 条真实记录（变更前/后快照）、保存等级「取消零 PUT」+「确认 PUT 200 + toast 已保存」 |
 | i18n 与 koi 令牌收敛 | 支持 | 菜单键 `menu.signin.*`、页面标题/副标题/统计卡走 `pageCommands.signin.*` 词条（zh/en）；样式只用 koi 令牌（签到包硬色复扫为 0） |
 | 顶栏签到入口（install 期注册进顶栏槽位） | 支持 | `src/header/ReSignInEntry.vue` + `src/header/install.ts`；system 壳在 `main.ts` 调用 `installSigninHeader(registerHeaderItem)`，走真实 `/signin/today|do`；`@repo/theme` 以 `<Teleport to="#koi-header-extra">` 渲染进既有 `header-extra` 槽位，`app.yaml other.toolbar.items` 的 `signin` 门控 + `other.toolbar.signin: false` 强制隐藏。浏览器实测 core 8/8 + setting 9/9 + retry 10/10（槽位内单实例、aria-live、显隐、签到、setting 关断、失败不误签），报告 `04-系统/签到与打卡/签到与打卡.md` |
 | 顶栏与页面状态同源（socket `signin:done`） | 支持 | 入口订阅签到页同一 socket（按 `userId` 过滤），页面签到后顶栏刷新；`alreadySigned` 幂等返回直接置已签；`signed===null` 时点击先重试判定、不发 `/signin/do`（retry 段 10/10 实证） |
@@ -46,14 +46,16 @@
   - 同轮修两处真实缺陷：日历 `Home`/方向键按 `days` 下标取 DOM 错位（改按 `data-date` 定位、方向键按日期加减回查）；`today` 用 UTC 切片在凌晨差一天（改本地日期，与签到页同口径）
   - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
+- ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 10/10，`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
+
 ## 5. 任务：进行中
 
-- 正式宿主接线与浏览器生产级复验（2026-12-16 结论）：194 增强版后端已发布并直连复验；签到页已在 vite dev 下真实渲染一次（路由、六个业务请求、统计卡截图），其余控件真点被 Obscura `blob:` wasm Worker 失败挡住（生产产物同样失败）。探针 `temp/signin-194-accept/browser-accept2.cjs` 就绪，待在可运行 Worker 的浏览器环境补测。
+- 无（2026-12-17 生产级浏览器逐控件验收 24/24 + 20/20 + 10/10 已完成，见 §4）
 
 ## 6. 任务：未完成
 
-- 正式宿主同源发布后的浏览器复验待做（原因：194 后端已发布且直连复验通过，但浏览器登录拼图底图在 Obscura 下未加载，页面真点未完成；前置：拼图可用后真点签到、翻月、流水与管理保存并截图归档）。
-- 个人中心快捷入口与页签登录态复验（原因：埋点源码已落地，但未在真实登录态点开顶部账户菜单并进入「签到」页签核对业务状态；2026-12-15 8096 短暂恢复后真实提交登录返回“登录失败，请检查账号或密码”，未进入登录态，未私自启动进程或改凭据补测；前置：拼图可用后真点并留截图）。
+- 满卡翻面（集满 10 章的翻面动效）未构造实测（原因：需要连续 10 天数据，不能伪造；前置：连续签到满 10 天后真点观察 `punch-card.is-full`）
+- 个人中心快捷入口与页签登录态复验（原因：埋点源码已落地，但未在真实登录态点开顶部账户菜单并进入「签到」页签核对业务状态；前置：登录可用时真点并留截图）
 
 ## 7. 上下文说明（大任务后必更新）
 

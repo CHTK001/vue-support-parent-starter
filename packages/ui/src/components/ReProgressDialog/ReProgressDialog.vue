@@ -1001,24 +1001,15 @@ function toggleDetails(): void {
   }
 }
 
-/* 尊重系统「减少动态效果」偏好 */
+/* 尊重系统「减少动态效果」偏好（轨道的动效在 ProgressTrack 内同样关闭） */
 @media (prefers-reduced-motion: reduce) {
-  .rpd__seg--a,
-  .rpd__seg--b,
   .rpd__log-spin,
   .rpd__log-row,
   .rpd-head__pill::before,
   .rpd-min__dot {
     animation: none;
   }
-  /* 动画关掉后双段会失去位移，留一段静止指示条，免得进度轨道全空 */
-  .rpd__seg--a {
-    left: 0;
-    right: 62%;
-  }
-  .rpd__seg,
   .rpd-head__pill,
-  .rpd__fill,
   .rpd-min__bar i {
     transition: none;
   }

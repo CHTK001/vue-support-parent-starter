@@ -130,3 +130,15 @@ export function pageConfigAudit(params: { action?: string; page?: number; pageSi
     .query(params as Record<string, unknown>)
     .then<ApiResult<SignInConfigAuditPage>>((r) => r.data);
 }
+
+/**
+ * 回滚到某条审计记录（需要后端提供 `POST /signin/config-audit/{id}/rollback`）。
+ *
+ * <p>当前部署未提供该端点时，调用方必须按 404/405 明确提示「后端未支持」，
+ * 不得把失败伪装成成功；契约与事务语义见 `docs/CONFIG-AUDIT-ROLLBACK.md`。</p>
+ */
+export function rollbackConfigAudit(id: number | string) {
+  return http()
+    .post(`${B}/config-audit/${id}/rollback`)
+    .then<ApiResult<unknown>>((r) => r.data);
+}

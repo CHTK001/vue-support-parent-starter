@@ -57,6 +57,12 @@ export interface LowcodePageVersion {
   gmtCreate: number;
 }
 
+/** 快照保留策略 */
+export interface LowcodeRetention {
+  maxVersionsPerPage: number;
+  maxAgeDays: number;
+}
+
 /** schema 节点 */
 export interface LowcodeNode {
   id: string;

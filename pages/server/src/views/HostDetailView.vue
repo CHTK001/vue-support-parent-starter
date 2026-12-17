@@ -29,6 +29,7 @@ import {
 } from "@pages/monitor/src/api";
 import { getHost, fetchHostProfile, fetchHostProfileSection, fetchSystemConfigs, closeNetProcess, killProcess, controlProcess, restartHostProcess, startService, stopService, restartService, setHostEnvVar, deleteHostEnvVar, fetchFirewallRules, applySystemConfig, type HostProfile } from "../api";
 import { releaseMemory } from "../api/hostRuntime";
+import { fetchHostHistory, type HostHistoryPoint } from "../api/hostHistory";
 import ProfileDisks from "../components/profile/ProfileDisks.vue";
 import ProfilePerformance from "../components/profile/ProfilePerformance.vue";
 import ProfilePerformanceDetail from "../components/profile/ProfilePerformanceDetail.vue";
@@ -954,12 +955,40 @@ const perfModel = computed<PerfModel>(() => ({
   handleCount: hw.value.handleCount,
 }));
 
+/** Argus 性能页的曲线取 host_metric_history（与「历史」页同源），窗口 12h / 1m 聚合 */
+function isoLocalTime(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+async function loadPerfHistory(): Promise<void> {
+  const hid = hostId.value;
+  if (!hid) return;
+  try {
+    const to = new Date();
+    const from = new Date(to.getTime() - 12 * 3600 * 1000);
+    const pts = await fetchHostHistory(hid, { from: isoLocalTime(from), to: isoLocalTime(to), step: "1m" });
+    const arr = (Array.isArray(pts) ? pts : []) as HostHistoryPoint[];
+    if (arr.length < 2) return;
+    const pick = (fn: (p: HostHistoryPoint) => number | null | undefined): number[] =>
+      arr.map(p => Number(fn(p))).filter(n => Number.isFinite(n));
+    cpuHist.value = pick(p => p.cpuPercent);
+    memHist.value = pick(p => p.memPercent);
+    diskReadHist.value = pick(p => p.diskReadKbs);
+    diskWriteHist.value = pick(p => p.diskWriteKbs);
+    netRxHist.value = pick(p => p.netRxKb);
+    netTxHist.value = pick(p => p.netTxKb);
+  } catch {
+    /* 历史不可用时保持空曲线，不伪造 */
+  }
+}
+
 onMounted(() => {
   bindHostMetrics();  void (async () => {
     await loadHostRecord();
     void loadSpecDisks();
     void loadStatusProcesses();
     void loadHostBaseHistory();
+    void loadPerfHistory();
     void resolveAsset();
     void refreshNow(true);
     void loadAiStatus();
@@ -1698,7 +1727,7 @@ async function releaseHostMemory(): Promise<void> {
 <template>
   <div class="hd tel-page" :class="{ 'is-embedded': embedded }">
     <!-- 页头（外壳浅色区域，保持与整体一致）；嵌入到工作区时由外壳提供 -->
-    <ReSectionHead v-if="!embedded" :description="`主机 #${hostId} · 实时遥测与趋势`">
+    <ReSectionHead v-if="false" :description="`主机 #${hostId} · 实时遥测与趋势`">
       <template #title>{{ hostName || `主机 #${hostId}` }}</template>
       <template #actions>
         <ReButton icon="Back" :show-text="true" @click="router.push('/assets')">资产</ReButton>
@@ -2444,7 +2473,7 @@ async function releaseHostMemory(): Promise<void> {
     </ReDialog>
 
     <!-- 底部状态栏：左侧是本机静态事实，右侧是实时推送状态与最近采集时刻 -->
-    <footer class="hd-status" role="contentinfo">
+    <footer class="hd-status" role="contentinfo" v-if="false">
       <div class="hd-status__left">
         <span class="hd-status__item hd-status__mono">{{ hostName || "未命名主机" }}</span>
         <span class="hd-status__sep" aria-hidden="true"></span>

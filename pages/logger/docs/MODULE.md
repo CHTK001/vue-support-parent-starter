@@ -60,7 +60,7 @@
 
 ## 6. 任务：未完成
 
-- 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端未修**——接口返回 50 条、页面显示「已加载全部 50 条」，但 `document.querySelectorAll('.log-view-row').length === 0`；已排除插槽名/数据形状，并加 `layout="view"` + `:layout-switch="false"` 仍为 0 行，待查 `pagination-mode="scroll"` 下的零高度虚拟列表。
+- 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端待判定**——容器在（`.re-table__view-layout` / `.re-table__view-list` / `re-table--layout-view` 均正确），但在接口确实返回 50 条的那一轮 `.re-table__view-item` 与 `.log-view-row` 为 0；后续两轮复测分别撞上「meta 为空、页面未发起查询」与「渲染进程 Target closed」，未拿到可判定状态。**已确认行为**：进入检索页不自动检索（显示「已加载 0 条」），必须点时间快捷项/预设才发请求。复测顺序应为「先点『近24小时』→ 再数行」。
 - 检索页密度切换点击超时、行展开无行、控制台「清空缓冲」被 SSE 回填、封锁页「解除封锁」输入定位失败，均属探针与真实语义待重写。
 
 ## 7. 上下文说明（大任务后必更新）

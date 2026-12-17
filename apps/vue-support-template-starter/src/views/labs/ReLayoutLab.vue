@@ -694,6 +694,36 @@ function markDirty(tabIds: string[]): void {
   tabs.value = tabs.value.map((tab) => (set.has(tab.id) ? { ...tab, dirty: true } : tab))
 }
 
+/* ---------- 源代码管理视图：更改 = 本会话里被改脏的页签（真实状态，不是另造一份数据） ---------- */
+const scmMessage = ref('')
+
+const scmChanges = computed(() =>
+  tabs.value
+    .filter((tab) => tab.dirty)
+    .map((tab) => ({ id: tab.id, label: tab.label, path: tab.path ?? tab.label })),
+)
+
+function openScmChange(id: string): void {
+  if (!tabs.value.some((tab) => tab.id === id)) return
+  activeTab.value = id
+}
+
+function commitScm(): void {
+  if (!scmChanges.value.length) {
+    showTabNotice('没有需要提交的更改')
+    return
+  }
+  const message = scmMessage.value.trim()
+  if (!message) {
+    showTabNotice('请先填写提交信息')
+    return
+  }
+  const count = scmChanges.value.length
+  tabs.value = tabs.value.map((tab) => (tab.dirty ? { ...tab, dirty: false } : tab))
+  scmMessage.value = ''
+  showTabNotice(`已提交 ${count} 个文件：${message}`)
+}
+
 function replaceInFile(tabId: string, line: number, start: number, length: number, replacement: string): void {
   const lines = docStore.value[tabId] ?? []
   const text = lines[line - 1]
@@ -1284,6 +1314,44 @@ function onBranchAction(action: { id: string }): void {
           @replace="onSearchReplace"
           @replace-all="onSearchReplaceAll"
         />
+        <div v-else-if="sidebarView === 'git'" class="rl-lab__scm">
+          <div class="rl-lab__scm-head">
+            <span>更改</span>
+            <span class="rl-lab__scm-count">{{ scmChanges.length }}</span>
+          </div>
+          <div v-if="!scmChanges.length" class="rl-lab__scm-empty">没有更改</div>
+          <button
+            v-for="item in scmChanges"
+            :key="item.id"
+            type="button"
+            class="rl-lab__scm-row"
+            :title="item.path ?? item.label"
+            :aria-label="`打开更改：${item.label}`"
+            @click="openScmChange(item.id)"
+          >
+            <span class="rl-lab__scm-badge">M</span>
+            <span class="rl-lab__scm-label">{{ item.label }}</span>
+          </button>
+          <div class="rl-lab__scm-commit">
+            <ReInput
+              v-model="scmMessage"
+              size="small"
+              placeholder="提交信息（Ctrl+Enter 提交）"
+              aria-label="提交信息"
+              @keydown.ctrl.enter.prevent="commitScm"
+            />
+            <ReButton
+              type="primary"
+              layout="square"
+              size="mini"
+              icon="Check"
+              tip="提交"
+              aria-label="提交更改"
+              :disabled="!scmChanges.length || !scmMessage.trim()"
+              @click="commitScm"
+            />
+          </div>
+        </div>
         <ReLayoutTree
           v-else
           v-model="activeFileId"
@@ -1704,6 +1772,88 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__editor {
   height: 100%;
   min-height: 0;
+}
+
+/* ---------- 源代码管理视图（更改 = 本会话被改脏的页签） ---------- */
+.rl-lab__scm {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 8px 10px;
+  gap: 6px;
+  overflow: auto;
+}
+
+.rl-lab__scm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px 6px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rl-lab__scm-count {
+  color: var(--text-tertiary);
+}
+
+.rl-lab__scm-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rl-lab__scm-row:hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.rl-lab__scm-badge {
+  flex: none;
+  width: 14px;
+  color: var(--status-warning);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.rl-lab__scm-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-lab__scm-empty {
+  padding: 10px 6px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+
+.rl-lab__scm-commit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rl-lab__scm-commit .re-input,
+.rl-lab__scm-commit :deep(.rm-input-wrap),
+.rl-lab__scm-commit :deep(.el-input) {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .rl-lab__editors {

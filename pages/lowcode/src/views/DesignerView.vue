@@ -21,7 +21,7 @@ import ReDialog from "@repo/ui/re-dialog";
 import { ArrowDown, ArrowLeft, ArrowUp, Delete, Promotion, View } from "@element-plus/icons-vue";
 import NodeRenderer from "../components/NodeRenderer.vue";
 import { MATERIALS, materialLabel } from "../materials";
-import type { LowcodePage, LowcodePageType, LowcodePageVersion, LowcodeSchema } from "../types";
+import type { LowcodePage, LowcodePageType, LowcodePageVersion, LowcodeRetention, LowcodeSchema } from "../types";
 import {
   appendNode,
   countNodes,
@@ -35,7 +35,7 @@ import {
   removeNode,
   updateNodeProps,
 } from "../utils/schema";
-import { getPage, listVersions, LowcodeError, publishPage, rollbackPage, updatePage } from "../api/lowcodeApi";
+import { getPage, getRetention, listVersions, LowcodeError, publishPage, rollbackPage, updatePage } from "../api/lowcodeApi";
 
 defineOptions({ name: "LowcodeDesigner" });
 
@@ -57,6 +57,15 @@ const jsonDraft = ref("");
 const historyOpen = ref(false);
 const historyLoading = ref(false);
 const versions = ref<LowcodePageVersion[]>([]);
+const retention = ref<LowcodeRetention | null>(null);
+
+/** 保留策略文案（0 表示不限制） */
+const retentionText = computed(() => {
+  if (!retention.value) return "";
+  const count = retention.value.maxVersionsPerPage > 0 ? `最近 ${retention.value.maxVersionsPerPage} 个版本` : "不限条数";
+  const days = retention.value.maxAgeDays > 0 ? `保留 ${retention.value.maxAgeDays} 天` : "不限时间";
+  return `${count} / ${days}`;
+});
 
 const categories = ["布局", "基础", "表单"] as const;
 
@@ -188,6 +197,11 @@ async function openHistory(): Promise<void> {
     msgError(errorText(error));
   } finally {
     historyLoading.value = false;
+  }
+  try {
+    retention.value = await getRetention();
+  } catch {
+    retention.value = null;
   }
 }
 
@@ -431,12 +445,15 @@ onMounted(() => {
 
     <ReDialog v-model="historyOpen" title="发布历史" width="560" layout="modern">
       <div class="lc-history">
+        <p v-if="retentionText" class="lc-history__hint">
+          保留策略：{{ retentionText }}；当前发布版本始终保留。
+        </p>
         <p v-if="historyLoading" class="lc-history__hint">正在读取发布记录…</p>
         <p v-else-if="!versions.length" class="lc-history__hint">还没有发布记录，先发布一次再回滚</p>
         <div v-for="item in versions" :key="item.id" class="lc-history__row">
           <div class="lc-history__meta">
             <strong>v{{ item.versionNo }}</strong>
-            <span>{{ item.name || page.name }}</span>
+            <span>{{ item.name || "未命名" }}</span>
             <span>{{ fmtTime(item.gmtCreate) }}</span>
           </div>
           <ReButton layout="modern" type="warning" @click="rollbackTo(item)">回滚到此版本</ReButton>

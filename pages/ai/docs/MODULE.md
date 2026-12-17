@@ -48,7 +48,9 @@
 - ~~新增 FortyTwo Network 与 EXAONE 供应商注册（模板/品牌解析/分类/图标）~~（2026-12-15，证据：`PROVIDER_ICONS`、`DOMAIN_BRANDS`、`NAME_BRANDS` 与 `PROVIDER_TEMPLATES` 落点齐全；`fortytwo.svg` 已入 `apps/vue-support-ai-starter/public/images/providers/`；8787 回读 `platform=fortytwo/exaone`、模型 4/1 均 enabled，连通测试 success；定向 vue-tsc EXIT=0）
 - ~~模型管理增强（左栏筛选/排序、行级启停、键盘漫游、对比近7天调用、模板补充信息、骨架空态）~~（2026-12-15，证据：定向 vue-tsc EXIT=0；浏览器同命令起停验收筛选 22→10、排序首行变化、键盘 ↓ 移动焦点、启停按钮与模板 meta 均 PASS，截图 `temp\enhance-accept\01~04`；启停走 `PUT /api/providers/{id}` 只发 `enabled` 后回读确认）
 - ~~逐模型试聊（列表/卡片行内按钮 + 弹窗：临时会话 `createSession`→`apiService.chat`(SSE)→`deleteSession`，流式累加正文、显示耗时/finish、关窗删会话）~~（2026-12-15，证据：真链路 6/6 ALL_PASS——按钮可见、弹窗打开、SSE 建立、错误如实展示、关窗删除临时会话，截图 `temp\enhance-accept\05~08`；真实正文受后端 Agent 配置冲突阻塞，见 §6）
-- ~~用量配置界面增强落码与浏览器验收~~（2026-12-15，证据：`UsageConfigSettings.vue` + `SystemSettings.vue` 六项增强（首载脏摘要抑制与慢窗口提示、吸底占位、货币/Provider 统一 `ReSelect`、同步二次确认与风险说明、间隔/汇率/白名单风险点、侧栏当前项自动滚动）；Obscura 构建产物同源预览 18/18 通过——侧栏 `data-tab` 定位 `active=true`、首载 `dirty=""`、风险点 9、货币 ReSelect 切 USD、Provider 51 项、同步确认框含「覆盖重算」文案且取消后 0 个 `aggregate-all`、吸底占位 `padB=72px`、390px 折叠侧栏后 `sw=390` 无横向溢出；截图 `增强-01/02/03/06/08` 在 `D:\ch\验收报告\01-AI控制台\用量配置界面验收\`，报告同目录《用量配置界面验收》「UI 与功能增强」节；未实测：真实全量同步未触发）
+- ~~用量配置界面增强落码与浏览器验收~~（2026-12-15，证据：`UsageConfigSettings.vue` + `SystemSettings.vue` 六项增强（首载脏摘要抑制与慢窗口提示、吸底占位、货币/Provider 统一 `ReSelect`、同步二次确认与风险说明、间隔/汇率/白名单风险点、侧栏当前项自动滚动）；Obscura 构建产物同源预览 分段 26/26 通过——侧栏 `data-tab` 定位 `active=true`、首载 `dirty=""`、风险点 9、货币 ReSelect 切 USD、Provider 51 项、同步确认框含「覆盖重算」文案且取消后 0 个 `aggregate-all`、吸底占位 `padB=72px`、390px 折叠侧栏后 `sw=390` 无横向溢出；截图 `增强-01/02/03/06/08/09` 在 `D:\ch\验收报告\01-AI控制台\用量配置界面验收\`，报告同目录《用量配置界面验收》「UI 与功能增强」节；首载 >10s 慢提示另证（`context.route` 延迟 `/v2/usage/config` 13s，`SLOW_REQ t=13`→`SLOW_RES t=14867`，提示「已等待 11 秒」+ 重新读取按钮，加载完成后消失）；未实测：真实全量同步未触发）
+
+- ~~服务实例网关服务管理页 UI/功能增强的浏览器生产级验收~~（2026-12-17，证据：按 §十八 回退到 Playwright 自带 Chromium（Obscura 在该登录态逐控件交互下实测 `os error 10053` / CDP 中途断连 / `Unable to preload CSS` 致不水合）对 15689 验收预览跑 `temp/gw-prod-accept/prod-probe.mjs`，`PASS=23 FAIL=0`（`RESULT PROD_PASS`）：登录、服务页、夹具建/启/停/删回读归零、提示词弹层打开·填入回读·`PUT 200`·自动关窗·还原为空、新建与取消关闭、运行/访问日志页签、火花线 `tiles=1 spark=1 polys=1`、连通测试真实回 `status=401 ok=true latencyMs=1114`、接入片段 `YOUR_APP_KEY`、台账无 Key 泄漏；报告《AI服务实例协议网关》§16.13 有逐项证据表与截图 `prod-20261213-02`~`16`）
 
 ## 5. 任务：进行中
 
@@ -69,7 +71,6 @@
 
 ## 6. 任务：未完成
 
-- 服务实例网关服务管理页本轮增强的浏览器生产级复验（原因：`AppKeysPage` 脱敏/状态筛选/字段对齐、服务台账状态筛选与账单流水、服务页连通测试/接入片段/日志详情/提示词影响面/火花线常显/开关统一已落码，后端 `POST /v2/service/instances/{id}/test` 已落地且门户测试 11/11、编码 6/6、定向 vue-tsc 无错误；2026-12-16 续跑进展：登录/服务页/真实实例卡与动作行/提示词弹层打开+填入+`PUT 200`+toast/夹具停删归零均已确证，完整轮最好 `PASS=12 FAIL=5`；**未定性项**：保存成功后弹层未自动关闭两次复现，但两次点击均为合成双击（两条相同 toast），需单次真实点击复验；**未确证项**：连通测试结果渲染、接入片段占位 Key、AppKey 台账脱敏；阻塞：194 于 08:21:22 被用户重启（事件 1074）后 8787 反复重启、可用内存低至 362MB，Obscura 反复 `Unable to preload CSS` 与中途断连；**另注**：15689 被他会话 dev 占用期间改用过私有 15789/15791（违反现行“端口定死”约束，已在报告中如实记录，后续只在 15689 空窗复跑）；前置：194 连续 `200` + 15689 空窗）
 - 全量稳定性复跑（原因：`dist-face-v8` 已全量 `46/46`，后续大改后仍需在好窗口补跑全量确认稳定性；前置：无，慢窗口下以结果文件 `group/mtime` 为准）
 - 只读接口瞬断容错深化：分组切换等接口真正回落后再断言/渲染（原因：重试与保留真值、显式 reload 已落码并实测，分组同源口径已收口，后续仅留意慢窗口下统计/列表/底栏一致性）
 - 统计卡、命中行、分组页签与工作台页签的语义按钮若改 `ReButton` 需同步补无障碍实测（原因：现行 `<button>` 语义正确，换皮风险高于收益）
@@ -87,3 +88,5 @@
 - Obscura 下异步弹层偶发挂不上：控制台出现 `Unable to preload CSS for .../RePagination-*.css` / `KoiShellMinimizedDock-*.css`（文件在 `assets/` 确实存在）时，`openGatewayPrompt` 已执行、请求也发出，但 ReDialog 的异步主题 chunk 加载失败导致 DOM 里既无 `.el-dialog` 也无 `.koi-dialog-shell`。这是工具侧加载中断，不是产品缺陷；复验时先看控制台有没有该错误。
 - **服务管理页可能同时存在「路由页 + 设置侧栏 embedded 副本」两份实例**：验收脚本裸 `document.querySelectorAll('button')` 找「全部刷新/新建服务实例」会命中**隐藏副本**——请求照样打到后端（日志里数据正常），但可见页不更新，表现为「卡片永远 0、火花线/连通/接入片段全缺」。所有点击与断言必须限定在可见根 `[data-page="service"]` 内（`page.locator('[data-page="service"] button')...`）。判别证据：可见页头部「更新于」时间不随刷新点击前移。
 - Obscura 网络层会中途掐断（`os error 10053`，`connection error: 你的主机中的软件中止了一个已建立的连接`）：in-page `fetch` 直接失败、夹具建不起来、随后的弹层拿不到数据。遇到该错误不要判产品缺陷，换窗口重跑。
+- **登录态逐控件交互用 Playwright 自带 Chromium 一次跑绿（2026-12-17）**：同一 `15689` 验收预览、同一套断言下，`chromium.launch({headless:true,args:['--no-sandbox','--disable-gpu','--disable-dev-shm-usage']})` 得到 `PASS=23 FAIL=0`；Obscura 在同场景反复 10053/断连/CSS 预载失败。按 §十八 能力兜底口径，此类交互验收直接走自带 Chromium，静态取证仍用 Obscura，并在报告写明浏览器归属。
+- **不要用「合成 pointer 序列 + `btn.click()`」点弹层按钮**：会双投递（一次点击两次保存、两条同 toast），表现为「保存后弹层不关 / 取消后不关」的假缺陷。真实交互一律 `locator.click({ force: true })`；只有 CDP 坐标点击在 Obscura 下才需要合成事件兜底。

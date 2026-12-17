@@ -25,6 +25,8 @@
 | JSON 直改 schema（校验后应用） | 支持 | `switchMode('json')` + `applyJson`（`parseSchema`） |
 | 保存草稿 / 保存后发布 | 支持 | `save` / `publish`（脏数据先保存再发布） |
 | 已发布预览（只读快照，未发布有明确提示） | 支持 | `views/PreviewView.vue` + `renderPageByCode` |
+| 发布历史与回滚（设计器内弹窗，回滚只改草稿） | 支持 | `DesignerView.vue` 的「发布历史」+ `listVersions` / `rollbackPage` |
+| 保留策略提示（弹窗内显示最近 N 个版本 / N 天） | 支持 | `openHistory` 读 `/v2/lowcode/retention`（读取失败只隐藏提示，不影响历史列表） |
 | 后端未装配时明确空态（404 → 「低代码模块未启用」） | 支持 | `LowcodeError.status === 404` 分支 |
 | 首载骨架 / 失败重试 | 支持 | `ReSkeleton` + `ReErrorState` |
 | 拖拽插入物料 | 不支持 | 当前为点击插入；拖拽需要 DnD 手势与落点命中，未实现 |
@@ -43,6 +45,8 @@
 ## 4. 任务：已完成
 
 - ~~建立低代码页面包（列表 / 设计器 / 预览 / 路由 / 物料清单 / schema 工具 / API）并接入 monitor 宿主~~（2026-12-16，证据：`vue-tsc -p pages/lowcode/tsconfig.json --noEmit` 对本包 0 诊断（仅 packages 既有背景错误）；宿主 alias/tsconfig/routes 三处接线）
+- ~~设计器接入发布历史与回滚~~（2026-12-17，证据：`DesignerView.vue` 历史弹窗 + `listVersions`/`rollbackPage`；本包 `vue-tsc` 0 新增诊断）
+- ~~历史弹窗展示快照保留策略~~（2026-12-17，证据：`getRetention` + `retentionText`；`vue-tsc -p pages/lowcode/tsconfig.json` 对本包 0 诊断）
 
 ## 5. 任务：进行中
 
@@ -60,4 +64,4 @@
 - 关键文件：`src/materials.ts`（物料 + 字段定义，三处共用）、`src/utils/schema.ts`（不可变编辑操作）、`src/components/NodeRenderer.vue`（设计态与预览态共用渲染）、`src/views/*`。
 - 当前有效口径：设计态点击选中节点；选中容器时新物料插入容器内，否则插根级；预览只读后端已发布快照，前端不自行挑选草稿。
 - 易踩坑：`NodeRenderer` 用文件名自引用递归，改文件名会破坏递归；schema 内容超过后端 `LONGTEXT` 容量前不会报错但会保存失败；`parseSchema` 严格要求根节点 `type === "page"`。
-- 最近一次大任务结论：前端包类型检查零新增错误，与后端契约一致；真实链路待部署验证。
+- 最近一次大任务结论：前端包类型检查零新增错误，与后端契约一致；设计器已接发布历史/回滚（回滚后草稿变脏、需再发布）与保留策略提示（策略本身由后端裁剪，前端只读）；真实链路待部署验证。

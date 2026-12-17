@@ -86,6 +86,8 @@ function handleReplaySelect(at: string): void {
 }
 const loading = ref(false);
 const activeModule = ref("");
+/** 深链请求的模块（列表尚未加载时暂存，load 完成后补选） */
+const pendingModule = ref("");
 /** 当前模块表单值（键 → 编辑态值，布尔以 boolean 承载） */
 const form = reactive<Record<string, unknown>>({});
 /** 正在保存的模块键；null 表示没有保存进行中 */
@@ -210,6 +212,11 @@ async function load(): Promise<void> {
     if (!activeModule.value && modules.value.length > 0) {
       activeModule.value = modules.value[0].name;
     }
+    // 深链竞态：模块列表未到达前 selectModule 会落到 pending，这里补上
+    if (pendingModule.value && modules.value.some((m) => m.name === pendingModule.value)) {
+      activeModule.value = pendingModule.value;
+      pendingModule.value = "";
+    }
     syncFormFromModule();
     try {
       const audit = await listPolicyCenterAudit(100);
@@ -240,6 +247,7 @@ function syncFormFromModule(): void {
 
 function handleModuleChange(name: string): void {
   activeModule.value = name;
+  pendingModule.value = "";
   syncFormFromModule();
   lastResult.value = null;
 }
@@ -527,13 +535,16 @@ onBeforeUnmount(() => {
   if (reloadTimer) clearTimeout(reloadTimer);
 });
 
-/** 供父级深链：选中模块并灌表单（模块不存在时忽略） */
+/** 供父级深链：选中模块并灌表单（模块列表未加载时记 pending，load 完成后补选） */
 function selectModule(name: string): void {
   if (modules.value.some((m) => m.name === name)) {
     activeModule.value = name;
     syncFormFromModule();
     lastResult.value = null;
+    pendingModule.value = "";
+    return;
   }
+  pendingModule.value = name;
 }
 
 defineExpose({ reload: load, selectModule });

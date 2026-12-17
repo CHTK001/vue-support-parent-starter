@@ -34,10 +34,12 @@
 ## 4. 任务：已完成
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~左舱重内容与中舱底部清单迁入右侧 ReTab（四页）~~（2026-12-16，证据：浏览器实测 `layout 7/7`、`log 14/14`、`svc 7/8`，报告 §十一）
+- ~~25D 缩放被 resize 重置（六钮点后恒 60%）~~（2026-12-16，证据：`engine-25d` 新增 `initialFitDone`，复验缩放真实变化 `4 节点 / 3 连线 / 74%`，`diag` 8/9）
+- ~~导出 PNG/JSON 未触发下载~~（2026-12-16，证据：探针改真实 locator 点击后 `flow.png`/`flow.json` 真实下载）
 
 ## 5. 任务：进行中
 
-- ~~25D 工具体验修复（2026-12-16）~~：已修并复验——`engine-25d` 增 `initialFitDone`（resize 不再重置缩放），探针改真实 locator 点击导出；实测缩放真实变化（`4 节点 / 3 连线 / 74%`）、`flow.png`/`flow.json` 真实下载，`diag` 8/9（报告 §十一）。
 - 剩余分段复跑（`list/drawer/depot/ops`）：受 194 数据窗口与登录页冷启抖动影响（`namedRows=0`、登录页无按钮），需在后端三连 200 窗口复跑并回填报告 §十一。已过：`layout 7/7`、`log 14/14`、`svc 7/8`、`diag 8/9`。
 - 进页空态区分「读取失败（可重试）」与「确实为空」。
 

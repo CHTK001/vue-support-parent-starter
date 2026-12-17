@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import { ElButton, ElCard, ElEmpty, ElInput, ElInputNumber, ElOption, ElSelect, ElTag } from "element-plus";
-import { ArrowLeft, Delete, Plus } from "@element-plus/icons-vue";
+import { ArrowLeft, Delete } from "@element-plus/icons-vue";
 import { getConfig } from "@repo/config";
 import { message, msgError, msgSuccess } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
@@ -495,8 +495,8 @@ onMounted(() => { void load(); });
           <div class="dl-cfg-card-head">
             <span class="dl-cfg-card-title">采集器（{{ collectors.length }}）</span>
             <div class="dl-cfg-head-actions">
-              <ElButton size="small" :icon="Plus" @click="addCollector('passive')">被动</ElButton>
-              <ElButton size="small" :icon="Plus" @click="addCollector('active')">主动</ElButton>
+              <ReButton size="small" icon="Plus" tip="添加被动采集器（HTTP 入站等）" show-text @click="addCollector('passive')">被动</ReButton>
+              <ReButton size="small" icon="Plus" tip="添加主动采集器（TCP/UDP/KCP/EIP/Modbus/脚本）" show-text @click="addCollector('active')">主动</ReButton>
             </div>
           </div>
         </template>
@@ -568,7 +568,7 @@ onMounted(() => { void load(); });
         <template #header>
           <div class="dl-cfg-card-head">
             <span class="dl-cfg-card-title">编排与 Sink（来自管线 {{ pipelineId || "未选择" }}）</span>
-            <ElButton size="small" @click="goPipelines">去编排管理</ElButton>
+            <ReButton size="small" icon="SetUp" tip="跳到编排管理维护处理段与 Sink" show-text @click="goPipelines">去编排管理</ReButton>
           </div>
         </template>
         <div class="dl-cfg-graph-shell">
@@ -591,7 +591,7 @@ onMounted(() => { void load(); });
         <template #header>
           <div class="dl-cfg-card-head">
             <span class="dl-cfg-card-title">全局采集器绑定</span>
-            <ElButton size="small" :loading="loading" @click="refreshCollectors">重新发现</ElButton>
+            <ReButton size="small" icon="Refresh" tip="重新发现宿主可用的全局采集器" show-text :loading="loading" @click="refreshCollectors">重新发现</ReButton>
           </div>
         </template>
         <p class="dl-cfg-hint">全局采集器按「源 → 管线」投递，与本服务内采集器实例并存；未装对应实现时此处为空。绑定后上游推送会进入目标管线。</p>

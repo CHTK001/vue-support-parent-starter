@@ -51,6 +51,7 @@ const props = withDefaults(
     stackAt?: number;
   }>(),
   {
+    columns: () => [],
     widths: () => ({}),
     widthKeys: () => ({}),
     storageKey: '',

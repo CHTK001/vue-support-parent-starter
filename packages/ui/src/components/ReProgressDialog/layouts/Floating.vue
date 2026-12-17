@@ -17,6 +17,7 @@
  * @since 4.0.0.42
  */
 import { computed, ref, watch } from "vue";
+import ProgressTrack from "../ProgressTrack.vue";
 
 defineOptions({ name: "ReProgressFloatingLayout" });
 
@@ -112,6 +113,15 @@ const progressStatus = computed<"" | "success" | "exception">(() => {
 
 /** 进行中任务数 */
 const runningCount = computed(() => props.tasks.filter((t) => !t.finished).length);
+
+/** 运行中的百分比文本（终态由 el-progress 自己的对勾/叉号表达，不再叠文本） */
+const progressPercent = computed(() => {
+  const raw = activeTask.value?.progress;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    return 0;
+  }
+  return Math.max(0, Math.min(100, Math.round(raw)));
+});
 
 /**
  * 任务数组变化：新任务加入时切到最新；下标越界时回收
@@ -441,12 +451,17 @@ function pillProgress(t: ProcessTaskData): number {
     <template v-else>
       <div class="re-process__content">
         <div class="re-process__head">
+          <!-- 运行中：与弹窗共用同一套「双段扫描 → 定值填充」轨道 -->
+          <div v-if="!activeTask.finished" class="re-process__progress">
+            <ProgressTrack class="re-process__track" :percentage="activeTask.progress" />
+            <span class="re-process__pct">{{ progressPercent }}%</span>
+          </div>
+          <!-- 终态：保留 el-progress 的对勾 / 叉号，业务侧的终态断言依赖它 -->
           <el-progress
+            v-else
             :percentage="activeTask.progress"
             :status="progressStatus"
             :stroke-width="8"
-            :striped="!activeTask.finished"
-            :striped-flow="!activeTask.finished"
           />
           <div class="re-process__step">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" opacity="0.4" /><path d="M12 7v5l3 2" /></svg>
@@ -795,6 +810,17 @@ function pillProgress(t: ProcessTaskData): number {
   gap: 10px;
 }
 .re-process__head { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
+
+/* 运行中的进度行：轨道占满剩余宽度，右侧保留真实百分比读数 */
+.re-process__progress { display: flex; align-items: center; gap: 8px; }
+.re-process__track { flex: 1; min-width: 0; }
+.re-process__pct {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #606266);
+  font-variant-numeric: tabular-nums;
+}
 .re-process__step {
   display: flex;
   align-items: center;

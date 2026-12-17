@@ -64,6 +64,8 @@ export interface MessageTemplate {
   sysMessageProviderId?: number;
   /** 模板编码 */
   sysMessageTemplateCode?: string;
+  /** 运营商模板码（短信：sms4j 下发使用的 templateId） */
+  sysMessageExternalCode?: string;
   /** 模板名称 */
   sysMessageTemplateName?: string;
   /** 模板标题（消息标题/邮件主题，支持 ${param} 占位符） */

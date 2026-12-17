@@ -57,6 +57,7 @@ const syncLoading = ref(false);
 const templateColumns: ReTableColumn[] = [
   { prop: "sysMessageTemplateName", label: "名称", minWidth: 140 },
   { prop: "sysMessageTemplateCode", label: "编码", minWidth: 130 },
+  { prop: "sysMessageExternalCode", label: "运营商模板码", minWidth: 150, slot: "sysMessageExternalCode" },
   { prop: "sysMessageTemplateType", label: "类型", width: 90, slot: "sysMessageTemplateType" },
   { prop: "status", label: "状态", width: 90, slot: "status" },
   { prop: "content", label: "内容", minWidth: 200, showOverflowTooltip: true, slot: "content" },
@@ -267,6 +268,9 @@ onMounted(() => {
         :settings="{ border: false }"
         empty-text="暂无模板"
       >
+        <template #col-sysMessageExternalCode="{ row }">
+          <span class="cell-sub">{{ row.sysMessageExternalCode || "-" }}</span>
+        </template>
         <template #col-sysMessageTemplateType="{ row }">
           <ReTag effect="plain" type="info">{{ row.sysMessageTemplateType }}</ReTag>
         </template>
