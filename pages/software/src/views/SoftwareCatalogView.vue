@@ -36,7 +36,7 @@ import {
   softwareVersions,
   updateSoftware,
 } from "../api/softwareApi";
-import { displayName, formatBytes, splitTags } from "../utils/display";
+import { architectureText, displayName, formatBytes, platformText, splitTags } from "../utils/display";
 import type { SwSoftware, SwVersion } from "../types/software";
 
 defineOptions({ name: "SoftwareCatalogView" });
@@ -64,14 +64,14 @@ const searchConfig = computed<ReTableSearchConfig>(() => ({
       label: "平台",
       type: "select",
       placeholder: "全部平台",
-      options: platformOptions.value.map((v) => ({ label: v, value: v })),
+      options: platformOptions.value.map((v) => ({ label: platformText(v), value: v })),
     },
     {
       key: "architecture",
       label: "架构",
       type: "select",
       placeholder: "全部架构",
-      options: architectureOptions.value.map((v) => ({ label: v, value: v })),
+      options: architectureOptions.value.map((v) => ({ label: architectureText(v), value: v })),
     },
     {
       key: "tag",
@@ -372,14 +372,9 @@ async function downloadLatest(row: SwSoftware) {
   }
 }
 
-function toggleSoftwareSelection(row: SwSoftware, checked: boolean) {
-  if (checked) {
-    if (!softwareSelection.value.some((item) => item.id === row.id)) {
-      softwareSelection.value = [...softwareSelection.value, row];
-    }
-  } else {
-    softwareSelection.value = softwareSelection.value.filter((item) => item.id !== row.id);
-  }
+/** view 布局的通用多选：勾选真相在 ReTable（跨页保留），这里只接它的结果。 */
+function onSoftwareSelectionChange(rows: Record<string, unknown>[]) {
+  softwareSelection.value = rows as unknown as SwSoftware[];
 }
 
 async function batchCheck() {
@@ -389,6 +384,9 @@ async function batchCheck() {
   try {
     const job = await checkSoftwaresBatch(ids, false);
     message.success(`已提交批量检查任务：${job.title || `${ids.length} 个软件`}`);
+    // 提交后清空勾选：不清会留下「已勾但已提交过」的假待办（ReTable 是勾选真相，必须由它清）。
+    tableRef.value?.clearSelection();
+    softwareSelection.value = [];
   } catch (e) {
     message.error((e as Error)?.message ?? "批量检查提交失败");
   } finally {
@@ -491,13 +489,14 @@ onMounted(() => {
       layout="view"
       :layout-table="{ fill: true }"
       :layout-view="{ minHeight: 96, gap: 10 }"
-      :config="{ selection: { enable: false } }"
+      :config="{ selection: { enable: canManage } }"
       v-model:search-model="searchModel"
       :search="searchConfig"
       :search-collapsible="false"
       :page-sizes="[12, 24, 48]"
       empty-text="暂无软件：先在「配置管理」添加目录并扫描，或在「提供商管理」检查更新。"
       @search-reset="onSearchReset"
+      @selection-change="onSoftwareSelectionChange"
     >
       <template #toolbar>
         <div class="sw-soft-toolbar">
@@ -531,7 +530,7 @@ onMounted(() => {
               </ReTag>
             </div>
             <div class="sw-soft-item__meta">
-              <span>{{ displayName((row as SwSoftware).platform, "平台未知") }} · {{ displayName((row as SwSoftware).architecture, "any") }}</span>
+              <span>{{ platformText((row as SwSoftware).platform) }} · {{ architectureText((row as SwSoftware).architecture) }}</span>
               <span>最新版本 <b>{{ displayName((row as SwSoftware).latestVersion, "—") }}</b></span>
               <span>版本数 {{ (row as SwSoftware).fileCount ?? 0 }}</span>
             </div>
@@ -541,14 +540,6 @@ onMounted(() => {
             </div>
           </div>
           <div class="sw-soft-item__actions">
-            <el-checkbox
-              v-if="canManage"
-              class="sw-soft-check"
-              :model-value="softwareSelection.some((item) => item.id === (row as unknown as SwSoftware).id)"
-              aria-label="选择软件进行批量检查"
-              @change="(checked: boolean) => toggleSoftwareSelection(row as unknown as SwSoftware, checked)"
-              @click.stop
-            />
             <ReButton layout="square" size="small" icon="Tickets" tip="查看版本" @click="openVersions(row as SwSoftware)" />
             <ReButton v-if="canManage" layout="square" size="small" icon="Search" tip="检查更新" :disabled="busy[(row as SwSoftware).id]" @click="check(row as SwSoftware)" />
             <ReButton
@@ -637,10 +628,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.sw-soft-check {
-  flex: 0 0 auto;
-  margin-right: 2px;
 }
 .sw-soft-item {
   display: flex;

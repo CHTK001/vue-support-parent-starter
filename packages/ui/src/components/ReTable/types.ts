@@ -204,6 +204,8 @@ export interface ReTableSettings {  /** 斑马纹 */
   border?: boolean;
   /** 紧凑模式：size='small' */
   compact?: boolean;
+  /** 表格尺寸（透传 Element Plus `size`），缺省为 default；与 `compact` 二选一即可 */
+  size?: "large" | "default" | "small";
   /** 显示斑马纹列（hover 高亮） */
   highlightCurrentRow?: boolean;
   /** 十字高亮：悬停表体单元格时，同时高亮所在行与所在列（含表头列） */

@@ -1383,6 +1383,9 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
 .svm-aux {
   display: flex;
   flex-direction: column;
+  /* 列容器是 flex 列且高度已确定：卡片必须 flex:1 才能吃满列高，
+     否则按内容高度排，页面下半截留空（2026-12-17 实证：列 785px、卡片仅 ~400px）。 */
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: hidden;

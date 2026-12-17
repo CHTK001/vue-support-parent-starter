@@ -176,6 +176,10 @@ function unreadOf(id: string): number {
   width: 256px;
   min-height: 0;
   padding: 8px 10px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
   color: var(--text-primary);
 }
 

@@ -27,7 +27,7 @@ import {
   providerCategories,
   updateProvider,
 } from "../api/softwareApi";
-import { displayName, parseJsonArray } from "../utils/display";
+import { architectureText, categoryText, displayName, parseJsonArray, platformText, vendorText } from "../utils/display";
 import type { ProviderPageQuery, SwProvider } from "../types/software";
 
 defineOptions({ name: "SoftwareProvidersView" });
@@ -46,7 +46,7 @@ const category = ref("");
 
 const categoryOptions = computed(() => [
   { label: "全部", value: "" },
-  ...Object.keys(categoryCounts.value).map((k) => ({ label: k, value: k })),
+  ...Object.keys(categoryCounts.value).map((k) => ({ label: `${categoryText(k)}`, value: k })),
 ]);
 const categoryCounts = ref<Record<string, number>>({});
 
@@ -413,14 +413,14 @@ onBeforeUnmount(releaseLogos);
           </span>
           <div class="sw-provider-card__title">
             <b>{{ displayName(row.name, "提供商信息不可用") }}</b>
-            <span class="sw-dim">{{ displayName(row.category, "分类不可用") }} · {{ displayName(row.vendor, "来源不可用") }}</span>
+            <span class="sw-dim">{{ categoryText(row.category) }} · {{ vendorText(row.vendor) }}</span>
           </div>
           <ReTag :type="row.enabled === 1 ? 'success' : 'info'" size="small">{{ row.enabled === 1 ? "启用" : "停用" }}</ReTag>
         </div>
         <p class="sw-provider-card__note">{{ displayName(row.note, "暂无备注") }}</p>
         <div class="sw-provider-card__meta">
-          <span v-if="row.platform">平台 {{ row.platform }}</span>
-          <span v-if="row.architecture">架构 {{ row.architecture }}</span>
+          <span v-if="row.platform">平台 {{ platformText(row.platform) }}</span>
+          <span v-if="row.architecture">架构 {{ architectureText(row.architecture) }}</span>
           <ReTag v-if="row.builtin" size="small" type="primary">内置</ReTag>
         </div>
         <div class="sw-provider-card__actions">

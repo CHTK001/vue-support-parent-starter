@@ -52,11 +52,11 @@
   - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
 - ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 10/10，`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、盖章瞬间采到 Web Animation（`waapi:1`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
+- ~~按「系统管理通用样式」重做签到页 UI，并修掉签到/打卡整站不可加载~~（2026-12-17，证据：`SignInMine.vue`/`SignInManage.vue` 改为 `system-page` 根类 + 页头两行标题 + `system-page__card` + `page-empty` 空态，导出 CSV 上移到页头动作区；同时修掉整站不可加载的真因——`pages/system` 引用 `@pages/policy` 但两个宿主都没加 alias/依赖，`vite build` `UNRESOLVED_IMPORT` 导致 dist 停在旧版本。复验：`npx vite build`（system 壳）成功，8096 真实登录后签到两页挂载、`/signin/*` 全 200、0 pageerror；探针 `temp/attendance-ui/verify-style.mjs` 17/17，截图与 `results.json` 在 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`）
 
 ## 5. 任务：进行中
 
-- 无（2026-12-17 生产级浏览器逐控件验收 24/24 + 20/20 + 10/10 已完成，见 §4）
-- 我的签到 / 签到管理页改按「系统管理通用样式」渲染（`system-page` 根类 + 页头 + `system-page__card` + `page-empty` 空态，导出按钮上移到页头动作区）；同时修掉整站不可加载（`@pages/policy` 缺宿主 alias → system 壳构建失败、dist 停在旧版本）。2026-12-17 进行中：等构建 + 8096 复验。
+- 无（2026-12-17 生产级浏览器逐控件验收 24/24 + 20/20 + 10/10 已完成且 UI 已按系统管理通用样式重做，见 §4）
 
 ## 6. 任务：未完成
 

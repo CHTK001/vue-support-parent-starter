@@ -29,15 +29,16 @@
 
 - ~~从 `pages/system` 抽出策略页面，独立成 `@pages/policy` 包（views / 页内组件 / 组合式 / 数据入口 / 路由）~~（2026-12-17，证据：`pages/policy/src/**` 落盘；`vite build --outDir dist-accept` EXIT=0）
 - ~~宿主改为安装本包：monitor 路由表 `...policyRoutes`、system 路由组件改指 `@pages/policy/src/views/PolicyTask.vue`、菜单视图映射移入包内~~（2026-12-17，证据：`apps/vue-support-monitor-starter/src/router/index.ts`、`pages/system/src/routes/index.ts`、`pages/policy/src/index.ts`）
+- ~~修掉「本包深导入 `@pages/system` 内部文件」导致的宿主构建失败~~（2026-12-17，证据：`policyApi.ts`/`policyTypes.ts` 曾写 `@pages/system/src/api/*`，经包 `exports` 的 `./*` 映射解析成 `pages/system/src/src/api/*`（`UNRESOLVED_IMPORT`）→ system 壳整站构建失败、签到/打卡页面随之打不开；改为包导出映射路径 `@pages/system/api/systemApi`、`@pages/system/api/types`；`HitDialog` 的 `ReEChart` 改为包内副本 `views/policy/components/ReEChart.vue`。复验：`npx vite build`（system 壳）`built in 7m45s` 成功，四页真实挂载）
 
 ## 5. 任务：进行中
 
-- 迁移后浏览器逐控件复验（`accept-full.mjs` 33 项 + `accept.mjs` 31 项 + `accept-write.mjs` 写路径）：等待 194 `18170` 恢复（内存压力下 2–10 分钟一重启，登录 502）。
+- 迁移后浏览器逐控件复验（`accept-full.mjs` 33 项 + `accept.mjs` 31 项 + `accept-write.mjs` 写路径）：194 `18170` 已可启动（`schtasks` 禁用时用 WMI `Win32_Process.Create` 跑 `D:\apps\system\start.cmd`），但内存压力下仍会 1–2 小时内静默退出，复验前先确认 `/v2/setting/default` 200。
 
 ## 6. 任务：未完成
 
-- 把 `/v2/policy/**` 与 `/v2/policy-center/**` 的请求实现与类型从 `@pages/system/src/api` 整体搬进本包 `src/api`，去掉对 `@pages/system` 的再导出来源（当前是再导出，只有一份实现，不构成重复实现）。
-- `HitDialog` 的图表壳复用 `@pages/system/views/components/ReEChart.vue`；若要彻底解耦应下沉到 `@repo/ui`（需评估 ReChart 是否已覆盖同等能力）。
+- 把 `/v2/policy/**` 与 `/v2/policy-center/**` 的请求实现与类型从 `@pages/system/api/*` 整体搬进本包 `src/api`，去掉对 `@pages/system` 的再导出（当前是再导出，只有一份实现，不构成重复实现）。**注意**：跨包引用必须走包 `exports` 映射的形态（`@pages/system/api/...`），写 `@pages/system/src/...` 会被解析成 `src/src/...` 并让宿主构建失败。
+- `HitDialog` 的图表壳已改为包内副本 `views/policy/components/ReEChart.vue`（不再跨包深导入）；长期若要彻底共享，应由 `@repo/ui` 提供等价图表容器，当前不改。
 
 ## 7. 上下文说明（大任务后必更新）
 

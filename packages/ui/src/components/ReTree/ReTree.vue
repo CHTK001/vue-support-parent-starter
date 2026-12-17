@@ -1,5 +1,9 @@
 <template>
-  <div class="re-tree" :class="[`re-tree--${effectiveDensity}`, { 're-tree--toolbar-visible': showToolbar, 're-tree--sticky': stickyParent }]">
+  <div
+    class="re-tree"
+    :class="[`re-tree--${effectiveDensity}`, { 're-tree--toolbar-visible': showToolbar, 're-tree--sticky': stickyParent, 're-tree--connector': connector }]"
+    :style="rootStyle"
+  >
     <div v-if="showToolbar" class="re-tree__toolbar">
       <el-button v-if="enableAdd" plain @click="addRoot">添加根节点</el-button>
       <el-button v-if="enableExpandAll" plain @click="expandAll">展开全部</el-button>
@@ -194,6 +198,12 @@ interface ReTreeProps {
   nodeIconSize?: number;
   /** 追加/覆盖「后缀 → 图标名」映射，优先于内置映射（如 `{ ts: "video" }` 改回 Fluent 默认） */
   nodeIconExt?: Record<string, string>;
+  /**
+   * 层级连接线（IDE 缩进引导线）：为每个节点画出祖先层级竖线，最多 12 层。
+   *
+   * <p>线是行内绝对定位伪元素 + 按层宽裁切，吸顶行滚动时线与行一起走，视觉连续。</p>
+   */
+  connector?: boolean;
   editable?: boolean;
   showToolbar?: boolean;
   enableAdd?: boolean;
@@ -239,6 +249,7 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   nodeIcon: false,
   nodeIconSize: 16,
   nodeIconExt: undefined,
+  connector: false,
   editable: false,
   showToolbar: false,
   enableAdd: false,
@@ -410,6 +421,14 @@ const options = computed(() => props.props || { children: "children", label: "la
 /** 吸顶最多覆盖 8 层：更深层的节点不参与吸顶（否则会被夹到同一 top 上互相覆盖） */
 const MAX_STICKY_LEVEL = 8;
 
+/** 连接线最多覆盖 12 层（更深层不再画线） */
+const MAX_GUIDE_LEVEL = 12;
+
+/** 根节点样式变量：缩进宽度供连接线按层计算 */
+const rootStyle = computed<Record<string, string>>(() => ({
+  "--re-tree-indent": `${props.indent}px`,
+}));
+
 /**
  * 滚动视口高度：只有显式给了 maxHeight 才让树自己滚。
  *
@@ -431,8 +450,12 @@ const bodyStyle = computed<Record<string, string> | undefined>(() => {
  */
 function nodeClassOf(data: TreeNodeData, node: Node): string | Record<string, boolean> {
   const own: Record<string, boolean> = {};
-  if (props.stickyParent && node.level <= MAX_STICKY_LEVEL) {
-    own[`re-tree-node--lv-${node.level}`] = true;
+  const level = node.level;
+  const stickyLevel = props.stickyParent ? MAX_STICKY_LEVEL : 0;
+  const guideLevel = props.connector ? MAX_GUIDE_LEVEL : 0;
+  const maxLevel = Math.max(stickyLevel, guideLevel);
+  if (maxLevel && level <= maxLevel) {
+    own[`re-tree-node--lv-${level}`] = true;
   }
   if (iconVisible(data as ReTreeItem, node)) {
     own["re-tree-node--with-icon"] = true;
@@ -1006,6 +1029,80 @@ defineExpose({
 
 .re-tree--compact :deep(.el-tree-node__expand-icon.is-leaf) {
   visibility: hidden;
+}
+
+/* ---------- 层级连接线（connector）：祖先层竖线，el / koi 共用 ---------- */
+.re-tree {
+  --re-tree-guide-x: 12px;
+  --re-tree-guide-color: var(--border-subtle, var(--el-border-color-lighter));
+}
+
+.re-tree--compact {
+  --re-tree-guide-x: 6px;
+}
+
+.re-tree :deep(.re-tree-node--lv-2) {
+  --re-tree-lv: 2;
+}
+
+.re-tree :deep(.re-tree-node--lv-3) {
+  --re-tree-lv: 3;
+}
+
+.re-tree :deep(.re-tree-node--lv-4) {
+  --re-tree-lv: 4;
+}
+
+.re-tree :deep(.re-tree-node--lv-5) {
+  --re-tree-lv: 5;
+}
+
+.re-tree :deep(.re-tree-node--lv-6) {
+  --re-tree-lv: 6;
+}
+
+.re-tree :deep(.re-tree-node--lv-7) {
+  --re-tree-lv: 7;
+}
+
+.re-tree :deep(.re-tree-node--lv-8) {
+  --re-tree-lv: 8;
+}
+
+.re-tree :deep(.re-tree-node--lv-9) {
+  --re-tree-lv: 9;
+}
+
+.re-tree :deep(.re-tree-node--lv-10) {
+  --re-tree-lv: 10;
+}
+
+.re-tree :deep(.re-tree-node--lv-11) {
+  --re-tree-lv: 11;
+}
+
+.re-tree :deep(.re-tree-node--lv-12) {
+  --re-tree-lv: 12;
+}
+
+.re-tree--connector :deep(.el-tree-node__content) {
+  position: relative;
+}
+
+/* 线宽 =（层-1）× 缩进，正好覆盖全部祖先；吸顶行自带定位，sticky 规则会覆盖这里的 relative */
+.re-tree--connector :deep(.el-tree-node__content)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--re-tree-guide-x);
+  width: calc((var(--re-tree-lv, 1) - 1) * var(--re-tree-indent, 16px));
+  background-image: repeating-linear-gradient(
+    90deg,
+    var(--re-tree-guide-color) 0 1px,
+    transparent 1px var(--re-tree-indent, 16px)
+  );
+  pointer-events: none;
 }
 
 /* ---------- 滚动吸顶父级（stickyParent）：el / koi 两种 layout 共用 ---------- */
