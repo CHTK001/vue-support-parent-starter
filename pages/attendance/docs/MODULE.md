@@ -48,7 +48,7 @@
 - ~~后端校验口径与前端逐字一致（真实链路验证）~~（2026-12-16，证据：`PUT /attendance/rules/999999` 传 `window1Start=99:99` 返回 `400 S0503C0000 第 1 次打卡时间格式应为 HH:mm`，与 `AttManage.validateRuleForm` 的返回文案完全相同；同一张探针表另验 `GET /attendance/rules`（2 条）、`/attendance/stats?page=1|2`（分页回显 page/size）、`/attendance/schedules/2`、`/attendance/today/2`（`nextSlot=1`、`windows=[1:MISSED,2:UPCOMING]`、no OPEN）。脚本 `temp/attendance-continue/api-chain.mjs`，结果 `api-chain.json` 8/10，两条 FAIL 即「新建路径未发布」）
 
 - ~~生产级浏览器逐控件验收（我的打卡 + 考勤管理）~~（2026-12-17，证据：`results-seg3.json` 13/13、`results-seg4.json` 22/22，截图 `P11`~`P16` 在同名报告目录；真实打卡写入 200（`recordId=1/slotNo=2`）、连点两次只发一次请求、规则/排班/统计真实请求、弹窗取消零写入）
-- ~~按「系统管理通用样式」重做打卡/考勤 UI，并修掉签到/打卡整站不可加载~~（2026-12-17，证据：`AttMine.vue`/`AttManage.vue` 改为 `system-page` 根类 + 页头两行标题 + `system-page__card` + `system-page__search`/`__actions`（操作按钮右对齐）+ `page-empty` 空态；`npx vite build`（system 壳）`built in 7m45s` 成功，8096 静态伺服真实登录后四页全部挂载、`/attendance/*` 全 200、0 pageerror；探针 `temp/attendance-ui/verify-style.mjs` 17/17 + `controls.mjs` 22/22（切 30 日榜单/上个月日历/刷新统计，开新建规则→`99:99` 被前端拦下→取消、编辑规则预填、点周历格开排班编辑器，全程零 PUT/DELETE/POST），证据 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`。**改版后未重跑真实写库动作**（保存规则/生成排班/真打卡），沿用上午验收结论。**卡片必须 `flex-shrink:0`**：`.system-page` 是 `height:100%` 的 flex 列，多卡片默认 shrink 会把周历格子压到 28px 并裁字）
+- ~~按「系统管理通用样式」重做打卡/考勤 UI，并修掉签到/打卡整站不可加载~~（2026-12-17，证据：`AttMine.vue`/`AttManage.vue` 改为 `system-page` 根类 + 页头两行标题 + `system-page__card` + `system-page__search`/`__actions`（操作按钮右对齐）+ `page-empty` 空态；`npx vite build`（system 壳）`built in 7m45s` 成功，8096 静态伺服真实登录后四页全部挂载、`/attendance/*` 全 200、0 pageerror；探针 `temp/attendance-ui/verify-style.mjs` 17/17 + `controls.mjs` 22/22（切 30 日榜单/上个月日历/刷新统计，开新建规则→`99:99` 被前端拦下→取消、编辑规则预填、点周历格开排班编辑器，全程零 PUT/DELETE/POST），证据 `D:\ch\验收报告\04-系统\签到与打卡\ui-system-style\`。**真实写路径已做可逆往返**：编辑「默认两次打卡」→ 停用 → 保存 → 确认 → 回读「停用」→ 再改回「启用」→ 保存 → 回读「启用」，两次 `PUT /attendance/rules/1` 均 200，无其它写请求（`write-roundtrip2.mjs`，`7/8`，唯一 FAIL 是第二次 save 的 toast 文本未抓到，状态回读与 PUT 200 已证保存成功）。**未做的写**：真打卡（当前不在时间窗）、生成本周排班（写 7 天且无删除接口，不可还原）。**卡片必须 `flex-shrink:0`**：`.system-page` 是 `height:100%` 的 flex 列，多卡片默认 shrink 会把周历格子压到 28px 并裁字）
 - ~~修复「排班用户」下拉恒空（system 宿主无 `/api/user/options`）~~（2026-12-17，证据：`AttManage.loadUserOptions` 回落 `/v2/user/page` 并按关键字前端过滤；选人后 `GET /attendance/schedules/2?start=2026-12-14&end=2026-12-20` 200、「刷新排班」再发一次（`results-seg4.json` D18b/D18））
 - ~~个人中心「上下班打卡」快捷入口与页签登录态复验~~（2026-12-17，证据：system 壳 8096 真实登录后真点——菜单出现「上下班打卡」、点击跳 `#/personage?tab=attendance` 且打卡页签激活、内容真实渲染；属共享验收 13/13 的两条断言，报告 `07-平台能力/个人中心扩展注册与顶栏个人入口/个人中心扩展注册与顶栏个人入口.md`，截图 `04-attendance-tab.png`）
 
@@ -58,7 +58,7 @@
 
 ## 6. 任务：未完成
 
-- 排班「生成本周/复制上周」与规则「保存规则」是真实写库动作，本轮只验到弹窗与取消路径（零写入），未构造保存（原因：避免改线上规则与整周排班；前置：用专用测试规则/租户再点保存并回读）
+- 排班「生成本周/复制上周」是真实写库动作（一次写 7 天、后端无删除接口，不可还原），本轮只验到周历格与排班编辑弹窗；规则「保存规则」已做可逆往返（停用→启用，两次 PUT 200，见 §4）。前置：需要可清库的专用环境再验排班生成
 
 ## 7. 上下文说明（大任务后必更新）
 

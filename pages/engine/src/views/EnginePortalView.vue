@@ -352,11 +352,13 @@ onMounted(loadCatalog);
 .eg {
   display: flex;
   flex: 1 1 auto;
+  height: 100%;
   min-height: 0;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
   padding: 12px;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .eg-band {
@@ -406,9 +408,12 @@ onMounted(loadCatalog);
 
 .eg-portals {
   display: grid;
-  flex: 0 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
   gap: 12px;
+  overflow-y: auto;
 }
 
 .eg-card {

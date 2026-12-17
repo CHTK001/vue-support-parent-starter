@@ -307,7 +307,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
   ...taskRoutes,
   // 策略任务：/monitor/policy（@pages/policy 独立页面包，8 个分区共用一条路由）
   ...policyRoutes,
-  // 能力门户：/grp-engine「平台能力」分组 + /engine/portal 叶子（接口 /v2/engine/**）
+  // 能力门户：/grp-monitor「监控管理」分组 + /engine/portal 叶子（接口 /v2/engine/**）
   ...engineRoutes,
   // 链路追踪已并入 @pages/logger（/logger/trace），不再单独展开 traceRoutes
 

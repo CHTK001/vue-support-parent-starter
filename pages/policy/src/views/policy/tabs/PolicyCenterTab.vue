@@ -654,7 +654,7 @@ void load();
             class="pcenter__control"
           />
           <el-tooltip v-if="hintOf(key)" :content="hintOf(key)" placement="top">
-            <InfoFilled class="pcenter__hint-icon" />
+            <el-icon :size="14" class="pcenter__hint-icon"><InfoFilled /></el-icon>
           </el-tooltip>
           <ReTag v-if="needsRestartKey(key)" type="warning">{{ t("policy.pcenter.resultRestart") }}</ReTag>
           <ReButton
@@ -895,6 +895,10 @@ void load();
 }
 
 .pcenter__hint-icon {
+  /* 裸 SVG（未包 el-icon）会按容器撑满，必须显式钉死尺寸；flex 行内也不参与伸缩 */
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
   color: var(--text-tertiary);
   cursor: help;
 }

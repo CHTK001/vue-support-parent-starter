@@ -43,12 +43,12 @@
 
 ## 5. 任务：进行中
 
-- 暂无
+- 界面六项整改（2026-12-17 起）：① 枚举中文化（category/vendor/platform/arch 走 `utils/display.ts` 映射，界面不得出现 `software · official`、`windows · any`）；② 软件管理多选改为 ReTable `layout="view"` 的**通用**勾选（`config.selection.enable` + 全选栏 + 行内 checkbox + 选中态不再画左缘绸带），页面不再自绘 el-checkbox；③ 提供商分页移到筛选行下方、靠左（原底部右侧与列表重叠）；④ 配置管理行距加大（row 14px、分组 10px、目录行 14px）；⑤ 配置管理数字项显式 `layout="modern"`（`.rm-number`，无 `.el-input-number`）；⑥ 补齐此前未覆盖的控件断言（表格布局切换/列设置、版本批量下载提交、提供商查询按钮、配置数字与枚举项、目录递归/启用标签、任务详情关闭）。验证：`temp/software-rebuild/probe-ui6.cjs`（16 项）+ 追加批次，dist 已重建（2026-12-17 20:05）。
 
 
 ## 6. 任务：未完成
 
-- 暂无
+- 界面六项整改的追加控件断言（batch3）尚未跑完并合并进主报告 §20.12。
 
 ## 7. 上下文说明（大任务后必更新）
 

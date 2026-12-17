@@ -64,6 +64,7 @@
 </template>
 
 <script lang="ts" setup>
+/// <reference path="./vue-sliding-puzzle.d.ts" />
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { useI18n } from "vue-i18n";
 import { ArrowDown, CircleCheckFilled, Lock, Right } from "@element-plus/icons-vue";

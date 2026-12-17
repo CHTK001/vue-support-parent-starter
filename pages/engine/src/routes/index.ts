@@ -1,18 +1,18 @@
 /**
  * 能力门户路由（@pages/engine）
  *
- * 分组「平台能力」+ 叶子「能力门户」。视图、API、路由同源，宿主只展开一次。
+ * 分组「监控管理」+ 叶子「能力门户」。视图、API、路由同源，宿主只展开一次。
  */
 import type { RouteConfigsTable } from "@repo/core";
 import type { StaticMenuItem } from "@repo/pinia";
 
 export const engineRoutes: RouteConfigsTable[] = [
   {
-    path: "/grp-engine",
-    name: "GroupEngine",
+    path: "/grp-monitor",
+    name: "GroupMonitor",
     meta: {
-      title: "平台能力",
-      icon: "Cpu",
+      title: "监控管理",
+      icon: "Monitor",
       showLink: true,
       rank: 16,
     },
@@ -35,9 +35,9 @@ export const engineRoutes: RouteConfigsTable[] = [
 /** 静态菜单（宿主走路由树推导时可不使用） */
 export const engineMenus: StaticMenuItem[] = [
   {
-    path: "/grp-engine",
-    name: "GroupEngine",
-    meta: { title: "平台能力", icon: "Cpu", isVisible: "1" },
+    path: "/grp-monitor",
+    name: "GroupMonitor",
+    meta: { title: "监控管理", icon: "Monitor", isVisible: "1" },
     children: [
       {
         path: "/engine/portal",

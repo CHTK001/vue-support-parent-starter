@@ -12,6 +12,7 @@
  * 不拿 0 冒充。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { confirmThen, message } from "@repo/core";
 import { getUserInfo } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";

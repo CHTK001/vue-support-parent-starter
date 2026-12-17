@@ -178,10 +178,11 @@ export function importUsers(file: File) {
 }
 
 /** 重置用户密码（管理员操作） */
-export function resetUserPassword(userId: number, password?: string) {
-  return http()
+export function resetUserPassword(userId: number, password?: string, stepUpToken?: string) {
+  const request = http()
     .post("/v2/user/reset")
-    .query({ userId, ...(password ? { password } : {}) })
+    .query({ userId, ...(password ? { password } : {}) });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<string>((r) => {
       const body = r as unknown as { data: { data: string } };
       return body.data.data;
@@ -266,10 +267,11 @@ export function updateRoleDataScope(data: {
   sysRoleId?: number;
   sysRoleDataScope?: number;
   sysRoleDataScopeDeptIds?: string;
-}) {
-  return http()
+}, stepUpToken?: string) {
+  const request = http()
     .put("/v2/role/update_data_scope")
-    .data(data as Record<string, unknown>)
+    .data(data as Record<string, unknown>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 

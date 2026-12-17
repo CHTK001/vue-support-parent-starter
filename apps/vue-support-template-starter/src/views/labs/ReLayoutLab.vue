@@ -823,13 +823,23 @@ const activeTabPath = computed(() => tabs.value.find((tab) => tab.id === activeT
 const activeTabLabel = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? '')
 
 const editorMenuItems = computed<ReContextMenuItem[]>(() => [
-  { label: '复制当前行', command: 'copy-line', shortcut: 'Ctrl+C', icon: 'DocumentCopy' },
-  { label: '粘贴到光标处', command: 'paste', shortcut: 'Ctrl+V', icon: 'DocumentAdd' },
+  { label: '转到定义', command: 'goto-definition', shortcut: 'Ctrl+B', icon: 'Position' },
+  { label: '查找引用', command: 'find-references', shortcut: 'Alt+F7', icon: 'Search' },
   { separator: true },
-  { label: '查找', command: 'find', shortcut: 'Ctrl+F', icon: 'Search' },
-  { label: '复制文件路径', command: 'copy-path', icon: 'Link' },
+  { label: '添加书签', command: 'bookmark-add', shortcut: 'F11', icon: 'Star' },
+  { label: '移除书签', command: 'bookmark-remove', shortcut: 'F11', icon: 'StarFilled' },
+  { label: '列出书签', command: 'bookmark-list', shortcut: 'Shift+F11', icon: 'Collection' },
   { separator: true },
-  { label: `第 ${editorTarget.value.line} 行，第 ${editorTarget.value.column} 列`, disabled: true } as ReContextMenuItem,
+  { label: '格式化文档', command: 'format-document', shortcut: 'Ctrl+Alt+L', icon: 'MagicStick' },
+  { label: '修复问题', command: 'quick-fix', icon: 'Tools' },
+  { separator: true },
+  { label: '剪切', command: 'cut-line', shortcut: 'Ctrl+X', icon: 'Scissor' },
+  { label: '复制', command: 'copy-line', shortcut: 'Ctrl+C', icon: 'DocumentCopy' },
+  { label: '粘贴', command: 'paste', shortcut: 'Ctrl+V', icon: 'DocumentAdd' },
+  { label: '复制代码引用', command: 'copy-reference', shortcut: 'Ctrl+Shift+Alt+C', icon: 'Link' },
+  { separator: true },
+  { label: '显示所选代码的历史', command: 'show-history', icon: 'Clock' },
+  { label: '逐行追溯', command: 'trace-line', icon: 'Aim' },
 ])
 
 const treeMenuItems = computed<ReContextMenuItem[]>(() => {
@@ -865,44 +875,169 @@ function onEditorContextmenu(payload: { line: number; column: number; x: number;
 
 async function onEditorMenuCommand(command: string): Promise<void> {
   const lines = [...(docStore.value[activeTab.value] ?? [])]
-  if (command === 'copy-line') {
-    const text = lines[editorTarget.value.line - 1] ?? ''
-    const ok = await writeClipboard(text)
-    showTabNotice(ok ? `已复制第 ${editorTarget.value.line} 行` : '复制失败：浏览器拒绝写剪贴板')
+  const lineNo = Math.max(1, Math.min(editorTarget.value.line, Math.max(1, lines.length)))
+  const lineText = lines[lineNo - 1] ?? ""
+  const word = wordAt(lineText, editorTarget.value.column)
+  const path = activeTabPath.value || activeTabLabel.value
+
+  if (command === "copy-line") {
+    const ok = await writeClipboard(lineText)
+    showTabNotice(ok ? `已复制第 ${lineNo} 行` : "复制失败：浏览器拒绝写剪贴板")
     return
   }
-  if (command === 'copy-path') {
-    const path = activeTabPath.value || activeTabLabel.value
-    const ok = await writeClipboard(path)
-    showTabNotice(ok ? `已复制：${path}` : `复制失败：${path}`)
-    return
-  }
-  if (command === 'paste') {
-    const text = await readClipboard()
-    if (!text) {
-      showTabNotice('剪贴板为空')
-      return
-    }
-    const lineIndex = Math.min(Math.max(0, editorTarget.value.line - 1), Math.max(0, lines.length - 1))
-    const line = lines[lineIndex] ?? ''
-    const col = Math.min(Math.max(1, editorTarget.value.column), line.length + 1)
-    const parts = text.split('\n')
-    const merged = [line.slice(0, col - 1) + parts[0], ...parts.slice(1)]
-    merged[merged.length - 1] = merged[merged.length - 1] + line.slice(col - 1)
-    lines.splice(lineIndex, 1, ...merged)
+  if (command === "cut-line") {
+    if (!lines.length) return
+    const ok = await writeClipboard(lineText)
+    lines.splice(lineNo - 1, 1)
     docStore.value = { ...docStore.value, [activeTab.value]: lines }
     markDirty([activeTab.value])
-    const endLine = lineIndex + merged.length
-    const endColumn = parts.length > 1 ? parts[parts.length - 1].length + 1 : col + parts[0].length
-    activeLine.value = endLine
-    activeColumn.value = endColumn
+    activeLine.value = Math.max(1, Math.min(lineNo, lines.length))
+    activeColumn.value = 1
+    showTabNotice(ok ? `已剪切第 ${lineNo} 行` : "剪切完成（剪贴板写入被拒）")
+    return
+  }
+  if (command === "paste") {
+    const text = await readClipboard()
+    if (!text) {
+      showTabNotice("剪贴板为空")
+      return
+    }
+    const index = lineNo - 1
+    const line = lines[index] ?? ""
+    const col = Math.min(Math.max(1, editorTarget.value.column), line.length + 1)
+    const parts = text.split("\n")
+    const merged = [line.slice(0, col - 1) + parts[0], ...parts.slice(1)]
+    merged[merged.length - 1] = merged[merged.length - 1] + line.slice(col - 1)
+    lines.splice(index, 1, ...merged)
+    docStore.value = { ...docStore.value, [activeTab.value]: lines }
+    markDirty([activeTab.value])
+    activeLine.value = index + merged.length
+    activeColumn.value = parts.length > 1 ? parts[parts.length - 1].length + 1 : col + parts[0].length
     showTabNotice(`已粘贴 ${text.length} 个字符`)
     return
   }
-  if (command === 'find') {
-    showTabNotice('已打开查找（Ctrl+F）')
+  if (command === "find") {
+    showTabNotice("已打开查找（Ctrl+F）")
     editorFindHandle.value?.openFind?.()
+    return
   }
+  if (command === "goto-definition") {
+    if (!word) {
+      showTabNotice("光标处没有可跳转的标识符")
+      return
+    }
+    const pattern = new RegExp(`(class|interface|enum|record)\\s+${word}\\b|\\b${word}\\s*\\(`)
+    const hit = lines.findIndex((text) => pattern.test(text))
+    if (hit < 0) {
+      showTabNotice(`未在当前文件找到「${word}」的定义`)
+      return
+    }
+    activeLine.value = hit + 1
+    activeColumn.value = 1
+    showTabNotice(`已跳到定义：${word}（第 ${hit + 1} 行）`)
+    return
+  }
+  if (command === "find-references") {
+    if (!word) {
+      showTabNotice("光标处没有可检索的标识符")
+      return
+    }
+    sidebarView.value = "search"
+    searchQuery.value = word
+    await nextTick()
+    showTabNotice(`已在搜索结果中查找「${word}」的引用`)
+    return
+  }
+  if (command === "bookmark-add") {
+    if (!bookmarks.value.includes(lineNo)) bookmarks.value = [...bookmarks.value, lineNo].sort((a, b) => a - b)
+    showTabNotice(`已添加书签：第 ${lineNo} 行（共 ${bookmarks.value.length} 个）`)
+    return
+  }
+  if (command === "bookmark-remove") {
+    bookmarks.value = bookmarks.value.filter((line) => line !== lineNo)
+    showTabNotice(`已移除第 ${lineNo} 行书签（剩 ${bookmarks.value.length} 个）`)
+    return
+  }
+  if (command === "bookmark-list") {
+    if (!bookmarks.value.length) {
+      showTabNotice("当前文件没有书签")
+      return
+    }
+    bookmarkItems.value = bookmarks.value.map((line) => ({ id: `bm-${line}`, label: `第 ${line} 行`, description: (lines[line - 1] ?? "").trim().slice(0, 40) }))
+    bookmarkPicker.value?.open()
+    return
+  }
+  if (command === "format-document") {
+    let changed = 0
+    const formatted = lines.map((text) => {
+      const next = text.replace(/[ \t]+$/, "").replace(/\t/g, "  ")
+      if (next !== text) changed += 1
+      return next
+    })
+    docStore.value = { ...docStore.value, [activeTab.value]: formatted }
+    if (changed) markDirty([activeTab.value])
+    showTabNotice(`已格式化文档：${changed} 行被修正`)
+    return
+  }
+  if (command === "quick-fix") {
+    let changed = 0
+    const fixed = lines.map((text) => {
+      const next = text.replace(/\s+$/, (m) => (m.includes("\t") ? "" : m))
+      if (next !== text) changed += 1
+      return next
+    })
+    docStore.value = { ...docStore.value, [activeTab.value]: fixed }
+    if (changed) markDirty([activeTab.value])
+    showTabNotice(`已修复 ${changed} 处行尾空白`)
+    return
+  }
+  if (command === "copy-reference") {
+    if (!word) {
+      showTabNotice("光标处没有可复制的引用")
+      return
+    }
+    const ref = `${path}:${lineNo}:${editorTarget.value.column} (${word})`
+    const ok = await writeClipboard(ref)
+    showTabNotice(ok ? `已复制代码引用：${ref}` : `复制失败：${ref}`)
+    return
+  }
+  if (command === "show-history" || command === "trace-line") {
+    showTabNotice(command === "show-history" ? `显示第 ${lineNo} 行所在代码块的历史（演示态）` : `逐行追溯第 ${lineNo} 行（演示态）`)
+    return
+  }
+  if (command === "copy-path") {
+    const ok = await writeClipboard(path)
+    showTabNotice(ok ? `已复制：${path}` : `复制失败：${path}`)
+  }
+}
+
+/** 光标处标识符（标识符字符集与高亮同口径） */
+function wordAt(text: string, column: number): string {
+  const col0 = Math.max(0, column - 1)
+  const isWord = (ch: string) => /[A-Za-z0-9_$]/.test(ch)
+  if (!isWord(text[col0] ?? "")) {
+    // 光标停在词尾部时向前回退一个字符再取
+    if (!isWord(text[col0 - 1] ?? "")) return ""
+    column -= 1
+  }
+  let start = Math.min(column - 1, Math.max(0, text.length - 1))
+  let end = start
+  while (start > 0 && isWord(text[start - 1] ?? "")) start -= 1
+  while (end < text.length && isWord(text[end] ?? "")) end += 1
+  const value = text.slice(start, end)
+  return value.length >= 2 ? value : ""
+}
+
+/* 书签（当前页签内的行号）与「列出书签」浮层 */
+const bookmarks = ref<number[]>([])
+const bookmarkItems = ref<{ id: string; label: string; description?: string }[]>([])
+const bookmarkPicker = ref<InstanceType<typeof ReQuickPick> | null>(null)
+
+function onBookmarkPick(item: { label: string }): void {
+  const line = Number(String(item.label).replace(/[^\d]/g, "")) || 1
+  activeLine.value = line
+  activeColumn.value = 1
+  showTabNotice(`已跳到书签：${item.label}`)
 }
 
 function onTreeContextmenu(event: MouseEvent, node: ReLayoutTreeNode): void {
@@ -2066,6 +2201,7 @@ function onBranchAction(action: { id: string }): void {
             :editable="editableDoc"
             :highlighter="labHighlighter"
             :language="splitLanguage"
+            @contextmenu="onEditorContextmenu"
             @input="(next: string[]) => { docStore.value = { ...docStore.value, [splitTabId]: next } }"
           />
         </div>
@@ -2191,6 +2327,9 @@ function onBranchAction(action: { id: string }): void {
         <ReButton type="primary" @click="confirmRename">确定</ReButton>
       </template>
     </ReDialog>
+
+    <!-- 书签列表（编辑器右键「列出书签」） -->
+    <ReQuickPick ref="bookmarkPicker" :items="bookmarkItems" :width="320" :searchable="false" placeholder="书签" @select="onBookmarkPick" />
 
     <!-- 快速打开（Ctrl+P）：已打开页签 + 文件树里未打开的叶子 -->
     <ReQuickPick

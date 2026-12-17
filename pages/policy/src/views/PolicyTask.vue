@@ -12,7 +12,7 @@
 import { computed, nextTick, onMounted, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { InfoFilled } from "@element-plus/icons-vue";
+
 import {
   deletePolicyConfig,
   getRateLimitGlobal,

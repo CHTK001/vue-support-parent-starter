@@ -45,6 +45,7 @@
 | ReTree 滚动吸顶父级（`stickyParent` + `max-height`，el/koi 两套 layout 同一机制） | 支持 | `components/ReTree/ReTree.vue`（真实节点行 `position: sticky`，`props.class` 注入 `re-tree-node--lv-N`，top 按 `--re-tree-row-h`（el 32 / koi 24）累加；只前 8 层吸顶）；隔离宿主真实浏览器 12/12（el lv1–5、koi lv1–8 偏移逐层吻合 `(level-1)×行高`；关闭 `stickyParent` 后滚动无 pinned 行、0 页面异常），截图 `temp/retree-sticky/shots/` |
 | ReTree 节点图标（`node-icon` / `node-icon-size` / `node-icon-ext`，内置文件夹与常见后缀） | 支持 | `components/ReTree/ReTree.vue`（`iconNameOf`：宿主映射 → 源码树覆盖 `.ts/.tsx/.vue/.svelte/.mjs…→code` → Fluent 全量表）+ `components/ReFileIcon/ReFileIcon.vue`（新增 `icon` 入参直接指定图标名），素材唯一实现在 `@repo/assets/file-icons`；真实浏览器 23/23（el/koi 各 46 枚、文件夹/code/xml/md 与各自图标 URL 相等、`.ts` 不是 video、关闭后 0 枚、尺寸 16） |
 | ReTree 层级连接线（`connector`，IDE 缩进引导线，el/koi 共用） | 支持 | `components/ReTree/ReTree.vue`：行内伪元素 `::before` + `width=(lv-1)×--re-tree-indent`、`--re-tree-guide-x` 对准箭头中心、`re-tree-node--lv-N` 提供 `--re-tree-lv`；真实浏览器 10/10（lv1 宽 0、lv2 16、lv3 32、45 行有线、颜色渐变非 none），截图 `temp/retree-sticky/shots/22~24` |
+| ReTree 展开策略（默认多开 / `accordion` 同级互斥 / `expandUnique` 全树单路径） | 支持 | `components/ReTree/ReTree.vue`：`accordion` 透传 el-tree；`expandUnique` 在 `onNodeExpand` 里 `collapseOutsidePath()`（祖先保留、其余 `expanded` 节点收起）；真实浏览器 8/8（初始收起→沿链展开 3 个→切兄弟分支后只剩根 + packages、旧子行不可见），截图 `temp/retree-sticky/shots/25~26` |
 
 ## 3. SPI 支持矩阵
 
@@ -76,6 +77,7 @@
 - ~~ReTable 布局切换动画（table / view / card 三向 FLIP：切前按行序取矩形与实际圆角、切后按同索引位移+双轴缩放(夹 0.6~1.6)+圆角补偿+淡入、索引错峰 25ms、时长 560ms、最多 40 单元；watch 钩住所以工具栏与受控 `layout` 双路径都覆盖；`prefers-reduced-motion` 与无 `Element.animate` 时直接切）~~（2026-12-16，证据：同报告「布局切换动画」5/5；三向单元动画各 20 条、首帧 scale 双参数与 borderRadius 补偿实测、reduce 下 0 条；截图 `48/49/50` 飞行中+落定）
 - ~~全组件布局切换过渡与启停（`components/shared/switchAnimation.ts`：`installUi` 装全局 mixin，凡声明 `layout` 的 Re* 组件在 layout 变化后对根元素做淡入+上移 6px+微缩；全局开关 `koi:ui:switch-animation` + 组件级 `switch-animation` prop + `cancelAllSwitchAnimations`；`animateSwitch` 返回 `Animation` 并打 `__koiSwitch` 标记，ReTable FLIP 经 `trackSwitchAnimation` 纳入同一撤销集合）~~（2026-12-16，证据：同报告「全组件布局切换过渡与启停」7/7 + 第二批 5/5 + ReTags 补测 3/3；11 个组件 + ReButton/ReForm/RePassword/ReEmpty/ReStatCard/ReImageGroup/ReTags 各起过渡、ReTable FLIP 10 单元、prop=false 覆盖全局、全局关后 0 条且重开即恢复；截图 `51/52/53/54/55`）
 - ~~ReTableView 虚拟化空窗口兜底：容器高度未就绪（或首帧测量未完成）时 `getVirtualItems()` 返回空数组，导致「有 50 行数据却一行不显示」；改为 `virtualActive` 需「实测高度 > 0」+ `ResizeObserver` 跟高，且虚拟项为空但 rows 非空时回落全量渲染~~（2026-12-17，证据：Logger 检索页真实数据 50 条，修复前 `.log-view-row=0`、修复后 `rows=50`；`vite build` EXIT=0；报告 `07-平台能力/Logger链路追踪生产级验收`）
+- ~~ReTable 滚动分页条在「一条都没加载出来」时不再渲染：`v-else-if="isScrollPaging && scrollLoadedCount > 0"`。此前首屏请求在途、列表区已是空态/骨架，底部仍挂一条「正在加载更多…」，看起来像「没有数据却还在加载」（Logger 检索页实测）~~（2026-12-17，证据：同报告「按截图反馈的 UI 修复复验」；修复后空态只显示 ReEmpty 与说明文案）
 - ~~ReSearch 按 id 记忆回填（`id` 定命名空间 + `remember` 默认开，受控非空值优先、重置清存档）~~（2026-12-15，证据：同报告「ReSearch 按 id 记忆回填」4/4；落盘/关记忆不落/重进回显/重置清档）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~ReChart `type="isometric"` 柱面按行色回退~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md` chart 14/14；每柱写 `--iso-color`，`color-mix` 不可用时正面/右侧面按行纯色区分）
@@ -128,6 +130,8 @@
 
 - ~~ReTree 层级连接线（`connector`：IDE 缩进引导线，el/koi 共用，最多 12 层）~~（2026-12-17，证据：真实浏览器 **10/10**——lv1 宽度 0、lv2 16px、lv3 32px（= (lv-1)×16 缩进）、渐变为真实颜色、45 行带线；截图 `temp/retree-sticky/shots/22-connector-page.png`、`23-connector-koi.png`、`24-connector-el.png`，探针 `probe-connector.cjs`；主探针 23/23 未回归。实现用行内伪元素按层裁切，未改 el-tree 结构）
 
+- ~~ReTree `expandUnique` 全树单路径展开（展开新分支时其它已展开节点收起、祖先保留）~~（2026-12-17，证据：真实浏览器 **8/8**——初始收起 → 沿链展开 3 个 → 切到兄弟分支 `packages` 后只剩根 + `packages`、旧分支子行不可见；截图 `temp/retree-sticky/shots/25-expand-unique-before.png`、`26-expand-unique-after.png`，探针 `probe-unique.cjs`；主探针 23/23 未回归）
+
 ## 5. 任务：进行中
 
 - Argus 主机画像像素级复刻重构（2026-12-14 开始）：性能五卡/详情、进程右栏、底部浮层按 Argus 参考图密度重排到 Vue koi 令牌体系，接口走自有后端；ReChart 类目轴补 `categories` 数据修复已落地（`engines/echarts.ts`）；当前阻塞：工作区无 Argus 源码、仅有参考图与现有实现，且浏览器验收受共享 8848/8082 抖动阻塞；下一步：8082 就绪后在共享 8848 上逐控件复测右键恢复/横轴/刷新重试并截图
@@ -160,3 +164,4 @@
 - ReTree 节点图标三条口径（2026-12-17）：① **素材只有一份**——`@repo/assets/file-icons` 的 Fluent 文件图标（`folders`/`code`/`md`/`xml`/`pdf`/`photo`/`zip`…），ReTree 只在 `iconNameOf` 里决定「用哪一张」，新增后缀不要另抄一套 SVG；② **源码树必须覆盖 Fluent 的资源管理器口径**：`.ts` 在全量表里是 MPEG 传输流（video）、`.tsx/.vue/.svelte` 未收录，ReTree 内置 `.ts/.tsx/.vue/.svelte/.astro/.mjs/.cjs/.mts/.cts → code`，宿主可用 `node-icon-ext` 改回；③ **默认关闭**（`node-icon=false`）——打开会改变 TraceView 这类非文件树页面的观感，需要时一行开启；判定目录用 `!node.isLeaf`（懒加载未展开的节点也按目录渲染），`#node-icon` 插槽可完全接管渲染。ReFileIcon 新增 `icon` 入参（直接指定图标名），`resolveFileIconName`/`fileIconUrl` 已从 assets 导出。
 - ReTree 折叠箭头对齐口径（2026-12-17）：**对齐墨迹、不对齐盒子，且两种 layout 统一用同一颗 SVG 三角**——EP 的 `CaretRight` 转 90° 后墨迹中心比 SVG 盒子低 0.75px（`getBBox`+`getScreenCTM` 实测），按盒子居中会读成「箭头偏下」；koi 已删掉自绘 chevron（`::after` + `svg{display:none}`），只保留 12px 尺寸与 `is-leaf` 隐藏，所以规则不再区分 compact / el。定版 `.re-tree :deep(.el-tree-node__expand-icon){position:relative;top:-1px}`，**有节点图标（`re-tree-node--with-icon`）的行再上提 2px（`top:-3px`）**（两种 layout 实测墨迹均比行中线高 2.25px）。同时 `.el-tree-node__content` 补 `box-sizing:border-box`，否则无全局 reset 的宿主里 `min-height:32 + padding:2` 量出 36px、与 `--re-tree-row-h:32px` 不符会让吸顶行逐层错位。复验：无图标行墨迹/文字中线差 0.25px、行高 32、主探针 23/23 通过。
 - ReTree 连接线口径（2026-12-17）：`connector` 画的是**行内绝对定位伪元素**，按 `width=(lv-1)×--re-tree-indent` 裁到祖先范围、线距=缩进、起点 `--re-tree-guide-x`（koi 6px / el 12px 对准箭头中心）；层级数由 `re-tree-node--lv-N`（N=2..12）挂 `--re-tree-lv` 提供，不要再给 `.el-tree-node__children` 加 `border-left`（会和箭头中心错位、懒加载展开时跳）。拖动排序是 el-tree 原生：`draggable` + `allowDrag/allowDrop`，drop 由 EP 直接 `insertBefore/insertAfter/insertChild`（等价改 `data.children`），ReTree 只转发事件、不回发 `update:data`；懒加载树不可靠，且没有「交换」语义。
+- ReTree 展开三档（2026-12-17）：默认多开；`accordion` 只做**同级互斥**（EP `useNodeExpandEventBroadcast` 只广播给同一父级的子节点）；`expandUnique` 是全树单路径，`collapseOutsidePath()` 沿 `node.parent` 收祖先进保留集、`eachTreeNode` 收起其余 `expanded` 节点——**祖先必须保留**，否则刚展开的节点会跟着父级消失；`defaultExpandAll` 初始不被约束，第一次手动展开后收敛。三档可同时开（unique 已包含同级收起）。

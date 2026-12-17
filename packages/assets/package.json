@@ -12,6 +12,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./file-icons": {
+      "types": "./src/file-icons/index.ts",
+      "default": "./src/file-icons/index.ts"
+    },
     "./*": "./src/*"
   },
   "scripts": {
