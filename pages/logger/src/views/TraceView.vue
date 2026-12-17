@@ -1697,7 +1697,8 @@ onMounted(async () => {
 }
 
 .node-chip {
-  max-width: 100%;
+  flex: none;
+  max-width: 132px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
