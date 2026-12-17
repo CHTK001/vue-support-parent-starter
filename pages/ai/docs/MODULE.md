@@ -30,7 +30,7 @@
 
 - ~~人脸与 ReID 真链路基线验收（维度口径、命中剥离、双特征徽标）~~（2026-12-13，证据：报告《人脸重识别》完整基线轮 45/46 与清理回读）
 - ~~人脸库抽屉接多标签属性面板（cface attr 8 头）~~（2026-12-16，证据：`FaceLibraryPage.vue` + `face.api.ts#attributeDetail`，编码 BOM=0/FFFD=0，定向 vue-tsc 触碰文件 0 错误（3 条既有背景噪声在 `packages/ui`/icons）；**浏览器验收未做**，阻塞于后端未部署含 cface 权重的 jar）
-- ~~人物属性进人脸库（8 头全存 meta、前端可编辑）~~（2026-12-17，证据：`FaceEnrollDialog.vue` 新增「人物属性」区（表情/肤色下拉 + 口罩/眼镜/帽子/胡子三态选择）+「按照片分析并填入」；`FaceLibraryPage.vue` 抽屉展示已存值、按钮改为「分析并写入档案」（先合并旧 meta 再 `updateFace`，避免整体替换把姓名/身份证清空）；`useFaceRegistry.ts` 的 `FaceRecord` 扩可选属性字段；未测的键不写、undefined 不画成「没有」。定向 vue-tsc 0 错误，编码 BOM=0/FFFD=0。**浏览器验收未做**）
+- ~~人物属性进人脸库（8 头全存 meta、前端可编辑）~~（2026-12-17，证据：`FaceEnrollDialog.vue` 新增「人物属性」区（表情/肤色下拉 + 口罩/眼镜/帽子/胡子三态选择）+「按照片分析并填入」；`FaceLibraryPage.vue` 抽屉展示已存值、按钮改为「分析并写入档案」（先合并旧 meta 再 `updateFace`，避免整体替换把姓名/身份证清空）；`useFaceRegistry.ts` 的 `FaceRecord` 扩可选属性字段；未测的键不写、undefined 不画成「没有」。定向 vue-tsc 0 错误，编码 BOM=0/FFFD=0。**浏览器验收未完成**：已真登录 15689（admin/admin123 可过、无需验证码），但 `/settings` 4 次都被路由守卫弹回 `/chat/new-session`，侧栏「更多 → 人脸库」的条目点了不导航（不是 `a[href]` 锚点），两轮试探后停止；要验需先确认真实入口路由（可能在头像菜单或另一路径），别再盲目重试同类点击）
 - ~~人脸重识别三处增强分段复验（就绪原因/经纬度提示/页签键盘）~~（2026-12-14，证据：报告《人脸重识别》分段复验 10/11 与截图 `v2-01/v2-02/v2-04`）
 - ~~人脸重识别生产级收尾（只读容错/按钮收敛/筛选常驻/预览占位）落码与分段复验~~（2026-12-14，证据：报告《人脸重识别》本轮收尾改动与截图 `v2-04-geo-suffix.png`；完整构建已补跑通过，全量复验列 §6 未完成）
 - ~~AI 配置中心 b6 段（远程工作区/分组管理/归档管理/会话配置）逐控件验收~~（2026-12-14，证据：`results-conn.json`、`results-sessiongroups.json`、`results-sessioncfg.json`、`results-sessionarchived.json` 均 `ok=true/fails=[]`；断言截图在 `D:\ch\验收报告\AI配置中心验收文档\`）
