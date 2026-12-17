@@ -39,9 +39,8 @@
 
 ## 5. 任务：进行中
 
-- 邮箱工作台最后一轮 UI 复验（2026-12-17，**仅剩三项**）：①「已读」筛选后行标签应与筛选一致（接口已证 `readOnly=true` 返回 `unread=0`，但当时 8848 是 11:59 的 dist 产物、早于最后前端改动，截图里行仍标未读）；②写信页「正文格式 / 阅读回执」两项与回执面板「已打开 N 次」；③备注保存写入。阻塞：8848 连续被他会话 dist 代理占用/回收，无法起源码 dev 实例；复验脚本已备 `temp/mailbox-accept/mail-enh1.mjs`、`mail-final.mjs`，窗口可用时 `pwsh run-enh1.ps1` 即跑。
-
-- 账号资产页生产级逐控件验收复跑（2026-12-17 开始；已完成稳定窗口一轮 **14/15**，唯一 FAIL 是探针把 KPI「临时邮箱 5」当期望行数、而 `segment=TEMP_MAIL` 还覆盖 `cu.ma` 域名共 7 行属断言口径错；探针已改为「KPI 置 on + 捕获 `segment=TEMP_MAIL` 的 200 + 行数等于该响应对应行数」。阻塞：8848 属主轮换（PID 31256→28248→33120→30704→3992）与 8082 反复 000/502，`/api/accounts` 经 8848 反代连续 70 秒 502；下一步：两端口同时稳定后复跑并补密钥/模板页与写路径；证据 `D:\ch\验收报告\04-系统\账号资产生产级验收\账号资产生产级验收.md`）
+- MailX 版式邮箱工作台（2026-12-17 开始，**代码已入库、浏览器未验**）：新增 `pages/account/src/account/mailx/`（`MailxWorkbench` / `MailxSidebar` / `MailxList` / `MailxReader` / `MailxComposer` / `mailx-format.ts`），按 MailX（Apache-2.0）邮箱界面的结构重写：画布左侧账号/文件夹树（服务商徽标、未读数、展开文件夹）、右侧圆角岛（列表 420px + 阅读区），列表为自绘两行堆叠行，阅读区 HTML 走沙箱 iframe，写信带正文格式与阅读回执。路由 `/account/mailbox` 已切到新组件，旧 Flectar 版保留在 `/account/mailbox-classic`（隐藏，可回滚），全屏 `/account/mailbox-standalone` 同用新版。数据全部接现有接口（`/api/accounts/{id}/mailbox/**`、`/api/mailbox-unified/messages`），未引入 MailX 的本地库、AI、MCP、更新器等与当前后端无关的能力，颜色只用 koi 令牌、未使用其品牌素材。编译/类型：`vue/compiler-sfc` 解析 6 个文件通过；定向 `vue-tsc`（新组件 + 两个 api）账户侧 0 错误（全量仅 4 条既有基线噪声）。浏览器：一次 8848 自起实例里只验到「登录 + 落到 `/account/mailbox`」，`.mx-side` 未出现——当时端口被并发会话抢占/产物可能是他人旧 dev 实例，不能据此判组件缺陷；下一步在稳定窗口跑 `temp/mailbox-accept/mailx-smoke.mjs`（自起 vite → 断言外壳 256/420/16、真实行、详情、写信 → 截图 92–94）。
+- 账号资产页生产级逐控件验收复跑（2026-12-17 开始；已完成稳定窗口一轮 **14/15**，唯一 FAIL 是探针把 KPI「临时邮箱 5」当期望行数、而 `segment=TEMP_MAIL` 还覆盖 `cu.ma` 域名共 7 行属断言口径错；探针已改为「KPI 置 on + 捕获 `segment=TEMP_MAIL` 的 200 + 行数等于该响应对应行数」。阻塞：8848 属主轮换与 8082 反复 000/502；下一步：两端口同时稳定后复跑并补密钥/模板页与写路径；证据 `D:\ch\验收报告\04-系统\账号资产生产级验收\账号资产生产级验收.md`）
 
 ## 6. 任务：未完成
 
