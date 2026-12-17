@@ -18,6 +18,7 @@ import {
   initMissingProductStocks, setProductStock, type ProductStockLogVO, type ProductStockVO,
 } from "../api/paymentApi";
 import { displayName, fmtTime, NAME_PLACEHOLDERS, type TagType } from "./payCommon";
+import { downloadCsv, stampSuffix } from "./payExport";
 
 const STATUS_OPTIONS = [
   { label: "全部", value: "" }, { label: "缺货", value: "OUT" },
@@ -205,6 +206,42 @@ async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePage
 async function reloadLogs(): Promise<void> { await logsTable.value?.reload(); }
 
 async function reload(page = pageNo.value): Promise<void> { await table.value?.goto(page, pageSize.value); }
+
+/** 导出当前筛选下的库存台账（与列表同源：商品台账 + 库存合并后按关键词/状态过滤） */
+const exporting = ref(false);
+async function exportStock(): Promise<void> {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    let all = await loadAll();
+    const keyword = String(searchModel.value.keyword ?? "").trim().toLowerCase();
+    const status = String(searchModel.value.status ?? "");
+    if (keyword) all = all.filter((row) => `${row.productName ?? ""}${row.productNo ?? ""}`.toLowerCase().includes(keyword));
+    if (status) all = all.filter((row) => row.status === status);
+    if (!all.length) {
+      ElMessage.warning("当前筛选没有可导出的库存记录");
+      return;
+    }
+    const statusLabel = (value: string | null | undefined) =>
+      STATUS_OPTIONS.find((item) => item.value === (value ?? ""))?.label ?? value ?? "";
+    downloadCsv(
+      `商品库存-${stampSuffix()}`,
+      [
+        { title: "商品", value: (r) => r.productName ?? "" },
+        { title: "商品编码", value: (r) => r.productNo ?? "" },
+        { title: "实时数量", value: (r) => r.quantity ?? "" },
+        { title: "安全库存", value: (r) => r.safetyStock ?? "" },
+        { title: "状态", value: (r) => statusLabel(r.status) },
+        { title: "更新时间", value: (r) => fmtTime(r.updatedAt) },
+      ],
+      all,
+    );
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "导出库存失败");
+  } finally {
+    exporting.value = false;
+  }
+}
 usePaymentRealtimeRefresh(["stocks"], () => { void table.value?.reload(); void loadAlerts(); });
 
 const setVisible = ref(false); const setSubmitting = ref(false); const setRow = ref<ProductStockVO | null>(null);
@@ -292,6 +329,7 @@ onMounted(() => { void loadAlerts(); });
           <template #toolbar>
             <div class="stock-toolbar">
               <span class="stock-toolbar__spacer" />
+              <ReButton layout="square" :loading="exporting" icon="Download" tip="导出当前筛选的全部库存记录（CSV）" aria-label="导出库存 CSV" @click="exportStock" />
               <ReButton :loading="initializing" icon="Plus" @click="initMissing">初始化缺失库存</ReButton>
             </div>
           </template>
