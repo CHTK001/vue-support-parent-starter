@@ -220,7 +220,7 @@ onMounted(() => {
     <ReSectionHead
       class="mp-tpl-head"
       title="消息模板"
-      description="维护各提供商的推送模板，支持按模板发送与远端模板同步"
+      description="维护各提供商的推送模板，支持按模板发送；短信模板需在运营商控制台维护后手工登记（含运营商模板码）"
     />
 
     <!-- 顶部：全部 / 提供商上下文切换 -->
