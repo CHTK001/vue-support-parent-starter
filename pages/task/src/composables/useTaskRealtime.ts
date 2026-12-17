@@ -69,6 +69,13 @@ export function useTaskRealtimeRefresh(refresh: () => void): void {
   const offs: Array<() => void> = [];
   const sse = ensureModuleSse();
   if (sse) {
+    // 创建时刻鉴权 token 可能尚未注入，autoConnect 会静默跳过连接；
+    // 这里在订阅时显式 connect（实现内部已做「已连接则跳过」守卫）。
+    try {
+      (sse as unknown as { connect?: () => void }).connect?.();
+    } catch {
+      /* 连接失败由 SSE 自身重连策略处理 */
+    }
     offs.push(sse.subscribe(TASK_MODULE, "task-changed", schedule));
     offs.push(sse.subscribe(TASK_MODULE, "task-completed", schedule));
   }
