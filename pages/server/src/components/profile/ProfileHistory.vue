@@ -234,7 +234,7 @@ async function loadProcs(): Promise<void> {
       name: String(r.name ?? r.processName ?? "—"),
       pid: Number(r.pid ?? 0) || undefined,
       cpu: num(r.cpuPercent ?? r.cpuUsage ?? r.cpu),
-      memMb: (() => { const v = num(r.memMb ?? r.memoryMb ?? r.workingSetMb); return v == null ? undefined : v; })(),
+      memMb: (() => { const v = num(r.memMb ?? r.memoryMb ?? r.workingSetMb ?? r.memory); return v == null ? undefined : v; })(),
       diskKb: num(r.diskReadKbs ?? r.diskKb ?? r.ioRead),
       netKb: num(r.netRxKb ?? r.netKb),
       gpu: num(r.gpuPercent),
@@ -358,7 +358,7 @@ function earliestText(): string {
           <thead>
             <tr>
               <th class="ah-table__name">名称</th>
-              <th>趋势 · CPU</th>
+              <th class="ah-table__trend">趋势 · CPU</th>
               <th class="ah-table__num" role="button" tabindex="0" @click="procSortDesc = !procSortDesc" @keydown.enter="procSortDesc = !procSortDesc">
                 CPU {{ procSortDesc ? "↓" : "↑" }}
               </th>
@@ -366,7 +366,7 @@ function earliestText(): string {
               <th class="ah-table__num">磁盘</th>
               <th class="ah-table__num">网络</th>
               <th class="ah-table__num">GPU</th>
-              <th>电源使用情况</th>
+              <th class="ah-table__power">电源使用情况</th>
             </tr>
           </thead>
           <tbody>
@@ -456,10 +456,12 @@ function earliestText(): string {
 .ah-procs__modes button.on { background: var(--argus-layer-strong); color: var(--argus-ink); }
 .ah-procs__search { margin-left: auto; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--argus-stroke); background: transparent; color: var(--argus-ink); font-size: 12px; width: 160px; }
 .ah-procs__scroll { overflow: auto; max-height: 420px; }
-.ah-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ah-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
 .ah-table th { position: sticky; top: 0; background: var(--argus-layer-strong); color: var(--argus-ink-3); font-weight: 500; text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--argus-stroke); white-space: nowrap; }
 .ah-table td { padding: 6px 10px; border-bottom: 1px solid var(--argus-stroke); color: var(--argus-ink); }
-.ah-table__name { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-table__name { width: 34%; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ah-table__trend { width: 96px; }
+.ah-table__power { width: 116px; }
 .ah-table__proc { color: var(--argus-ink); }
 .ah-table__sub { color: var(--argus-ink-3); font-size: 11px; }
 .ah-table__num { text-align: right; font-variant-numeric: tabular-nums; }

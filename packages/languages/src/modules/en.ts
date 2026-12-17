@@ -1837,7 +1837,7 @@ export default {
     },
     nav: {
       aria: "Policy console navigation",
-      workspace: "Policy workspace",
+      workspace: "Sections",
       overview: { label: "Overview", caption: "Pipeline & capacity" },
       hotreload: { label: "Hot Reload", caption: "Runtime settings" },
       ratelimit: { label: "Rate Limit", caption: "QPS & rules" },
@@ -1845,7 +1845,7 @@ export default {
       gray: { label: "Gray Release", caption: "Traffic split" },
       header: { label: "Header Block", caption: "UA & crawlers" },
       route: { label: "API Control", caption: "Disable & forward" },
-      center: { label: "Policy Center", caption: "CORS & crypto hot reload" },
+      center: { label: "Module settings", caption: "CORS & crypto hot reload" },
       rate: {
         interface: "By endpoint",
         ip: "By IP",

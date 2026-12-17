@@ -184,7 +184,14 @@ async function handleSubmit() {
 async function handleDelete(row: SysRole | Record<string, unknown>) {
   const role = row as unknown as SysRole;
   await message.confirm(`确认删除角色「${role.sysRoleName}」？`, "提示");
-  await deleteRole(role.sysRoleId!);
+  let stepUpToken: string | undefined;
+  try {
+    stepUpToken = await acquireStepUpToken();
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    throw e;
+  }
+  await deleteRole(role.sysRoleId!, stepUpToken);
   message.success("删除成功");
   refreshAll();
 }

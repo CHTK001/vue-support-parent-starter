@@ -276,10 +276,9 @@ export function updateRoleDataScope(data: {
 }
 
 /** 删除角色 */
-export function deleteRole(roleId: number) {
-  return http()
-    .delete("/v2/role/delete")
-    .query({ roleId })
+export function deleteRole(roleId: number, stepUpToken?: string) {
+  const request = http().delete("/v2/role/delete").query({ roleId });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
@@ -349,10 +348,9 @@ export function refreshMenuCache() {
 }
 
 /** 删除菜单 */
-export function deleteMenu(sysMenuId: number) {
-  return http()
-    .delete("/v2/menu/delete")
-    .query({ sysMenuId })
+export function deleteMenu(sysMenuId: number, stepUpToken?: string) {
+  const request = http().delete("/v2/menu/delete").query({ sysMenuId });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 

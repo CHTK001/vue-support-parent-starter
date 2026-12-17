@@ -31,6 +31,7 @@ import {
   Fold,
 } from "@element-plus/icons-vue";
 import { listMenuTree, saveMenu, updateMenu, deleteMenu, batchSaveMenuButtons, batchDeleteMenuButtons, evaluateMenuCondition, refreshMenuCache } from "../api/systemApi";
+import { useStepUp } from "../composables/useStepUp";
 // (http 直连已迁移为 systemApi 具名函数，此处不再引入)
 import type { SysMenu } from "../api/types";
 import ReTable from "@repo/ui/re-table";
@@ -269,6 +270,7 @@ function toEntity(v: MenuVM): SysMenu {
 /* ================== 数据 ================== */
 const list = ref<MenuVM[]>([]);
 const loading = ref(false);
+const { acquireStepUpToken } = useStepUp();
 /** 菜单树加载失败文案（空串表示正常）；失败时常驻错误条，不冒充「还没有菜单项」空态 */
 const loadError = ref("");
 
@@ -957,10 +959,17 @@ async function handleDelete(node?: MenuVM) {
     cascade = false;
   }
 
+  let stepUpToken: string | undefined;
+  try {
+    stepUpToken = await acquireStepUpToken();
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    throw e;
+  }
   const ids = cascade ? collectMenuIds(target) : [menuId];
   try {
     for (const id of ids) {
-      await deleteMenu(id);
+      await deleteMenu(id, stepUpToken);
     }
   } catch (e) {
     message.error((e as Error)?.message ?? "删除失败");

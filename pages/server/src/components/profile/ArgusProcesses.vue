@@ -17,7 +17,16 @@ import { confirmThen, message } from "@repo/core";
 import { getUserInfo } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
-import { fetchProcesses, killProcess, type ProcessInfo } from "../../api/hostRuntime";
+import {
+  fetchProcessChildren,
+  fetchProcessDetail,
+  fetchProcessThreads,
+  fetchProcesses,
+  killProcess,
+  type ProcessDetailInfo,
+  type ProcessInfo,
+  type ThreadInfo,
+} from "../../api/hostRuntime";
 import { fmtMb, fmtRate, fmtUptime, type PerfModel } from "./perf-detail/model";
 import type { HostSpec } from "./ProcessHostSpec.vue";
 
@@ -55,7 +64,7 @@ const router = useRouter();
 function openHistory(): void {
   const id = Number(route.params.id) || Number(route.query.hostId) || props.hostId || 0;
   if (!id) {
-    message("缺少主机标识，无法打开历史记录");
+    message.warning("缺少主机标识，无法打开历史记录");
     return;
   }
   void router.push({ name: "HostHistoryQuery", query: { hostId: String(id) } });
@@ -337,7 +346,7 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
       ],
     },
     { separator: true },
-    { label: "详细信息", disabled: true, shortcut: "Enter", hint: noChannel },
+    { label: "详细信息", command: "detail", shortcut: "Enter", disabled: !has },
   ];
 });
 
@@ -384,6 +393,10 @@ async function onMenuSelect(command: string): Promise<void> {
     toggleGroup(t.name);
     return;
   }
+  if (command === "detail") {
+    selectedPid.value = t.pids[0] ?? null;
+    return;
+  }
   if (command.startsWith("copy-")) {
     const r = t.rows[0];
     const text = command === "copy-name" ? r.label
@@ -411,6 +424,92 @@ function onKeydown(e: KeyboardEvent): void {
 }
 function applyKeyword(): void {
   void load();
+}
+
+/* ---------------- 进程详情（右侧栏第二态，对应参考图 4/5） ---------------- */
+
+const detail = ref<ProcessDetailInfo | null>(null);
+const detailChildren = ref<ProcessInfo[]>([]);
+const detailThreads = ref<ThreadInfo[]>([]);
+const detailLoading = ref(false);
+const detailError = ref("");
+
+/** 详情态只在选中行仍在当前列表里时成立，刷新后行消失就自动退回「本机配置」 */
+const detailRow = computed<ViewRow | null>(() => viewRows.value.find(r => r.pid === selectedPid.value) ?? null);
+
+const detailFacts = computed(() => {
+  const d = detail.value;
+  const row = detailRow.value;
+  return {
+    cpu: d?.cpuUsage ?? row?.cpu ?? null,
+    memMb: d?.rss != null ? d.rss / 1048576 : (row?.memMb ?? null),
+    threads: d?.threadCount ?? row?.threads ?? null,
+    handles: d?.handleCount ?? null,
+    status: d?.status ?? "通道未提供",
+    uptime: d?.runTimeSec != null ? fmtUptime(d.runTimeSec) : "通道未提供",
+    priority: d?.priorityClass ?? (d?.priority != null ? String(d.priority) : "通道未提供"),
+    user: d?.user ?? "通道未提供",
+    session: d?.sessionId != null ? String(d.sessionId) : "通道未提供",
+    cmd: String(d?.commandLine ?? row?.raw.command ?? ""),
+  };
+});
+
+async function loadDetail(pid: number): Promise<void> {
+  const hid = props.hostId ?? undefined;
+  detailLoading.value = true;
+  detailError.value = "";
+  detail.value = null;
+  detailChildren.value = [];
+  detailThreads.value = [];
+  const [d, c, t] = await Promise.all([
+    fetchProcessDetail(pid, hid).catch(() => null),
+    fetchProcessChildren(pid, hid).catch(() => [] as ProcessInfo[]),
+    fetchProcessThreads(pid, hid).catch(() => [] as ThreadInfo[]),
+  ]);
+  if (selectedPid.value !== pid) return;
+  detail.value = d ?? null;
+  detailChildren.value = Array.isArray(c) ? c : [];
+  detailThreads.value = Array.isArray(t) ? t : [];
+  detailError.value = d ? "" : "进程详情通道未提供";
+  detailLoading.value = false;
+}
+
+watch(selectedPid, pid => {
+  if (pid == null) {
+    detail.value = null;
+    detailChildren.value = [];
+    detailThreads.value = [];
+    detailError.value = "";
+    detailLoading.value = false;
+    return;
+  }
+  void loadDetail(pid);
+});
+
+function clearSelection(): void {
+  selectedPid.value = null;
+}
+
+async function killSelected(): Promise<void> {
+  const row = detailRow.value;
+  if (!row) return;
+  const ok = await confirmThen(
+    message.confirm,
+    `结束进程 ${row.label}（PID ${row.pid}）？`,
+    "结束进程",
+    "结束",
+    "取消",
+    "warning",
+  );
+  if (!ok) return;
+  try {
+    await killProcess(row.pid, props.hostId ?? undefined);
+    message.success("已结束进程");
+    selectedPid.value = null;
+    void load(true);
+  } catch (e) {
+    message.error(e instanceof Error && e.message ? e.message : "结束进程失败");
+  }
 }
 
 /* ---------------- 本机配置 / 页脚 ---------------- */
@@ -622,20 +721,75 @@ onBeforeUnmount(() => {
       </div>
 
       <aside class="ap-rail">
-        <header class="ap-rail__head">
-          <span class="ap-rail__title">本机配置</span>
-          <ReButton layout="square" icon="CopyDocument" tip="复制主机信息" aria-label="复制主机信息" @click="copySpecs" />
-        </header>
-        <p class="ap-tip">单击进程行选中，右键打开操作菜单；顶部按钮可切换平铺 / 分组与刷新间隔。</p>
-        <div class="ap-specs">
-          <div v-for="c in specCards" :key="c.key" class="ap-spec">
-            <div class="ap-spec__body">
-              <b>{{ c.title }}</b>
-              <span class="ap-spec__value" :class="{ muted: c.value === '通道未提供' }" :title="c.value">{{ c.value }}</span>
-              <small v-if="c.sub">{{ c.sub }}</small>
+        <template v-if="detailRow">
+          <header class="ap-rail__head">
+            <button class="ap-back" type="button" @click="clearSelection">← 本机配置</button>
+            <ReButton layout="square" icon="CopyDocument" tip="复制命令行" aria-label="复制命令行" @click="copyText(detailFacts.cmd)" />
+          </header>
+          <div class="ap-detail__title">
+            <b>{{ detailRow.label }}</b>
+            <span>PID {{ detailRow.pid }}</span>
+          </div>
+          <div class="ap-detail__cards">
+            <div class="ap-detail__card">
+              <b>CPU</b>
+              <strong>{{ fmtOrDash(detailFacts.cpu, "%") }}</strong>
+              <small>{{ countOrDash(detailFacts.threads) }} 线程</small>
+            </div>
+            <div class="ap-detail__card">
+              <b>内存</b>
+              <strong>{{ detailFacts.memMb != null ? memText(detailFacts.memMb) : "—" }}</strong>
+              <small>{{ countOrDash(detailFacts.handles) }} 句柄</small>
             </div>
           </div>
-        </div>
+          <dl class="ap-kv">
+            <div><dt>状态</dt><dd>{{ detailFacts.status }}</dd></div>
+            <div><dt>运行时长</dt><dd>{{ detailFacts.uptime }}</dd></div>
+            <div><dt>优先级</dt><dd>{{ detailFacts.priority }}</dd></div>
+            <div><dt>用户</dt><dd>{{ detailFacts.user }}</dd></div>
+            <div><dt>会话</dt><dd>{{ detailFacts.session }}</dd></div>
+          </dl>
+          <div class="ap-detail__cmd">
+            <b>命令行</b>
+            <p :title="detailFacts.cmd">{{ detailFacts.cmd || "通道未提供" }}</p>
+          </div>
+          <div class="ap-detail__list">
+            <b>子进程 <span>{{ detailChildren.length }}</span></b>
+            <div v-if="!detailChildren.length" class="ap-detail__empty">没有子进程</div>
+            <div v-for="c in detailChildren.slice(0, 12)" :key="c.pid" class="ap-detail__row">
+              <span>{{ String(c.description || exeName(c) || c.name) }}</span><em>{{ c.pid }}</em>
+            </div>
+          </div>
+          <div class="ap-detail__list">
+            <b>线程 <span>{{ detailThreads.length }}</span></b>
+            <div v-if="!detailThreads.length" class="ap-detail__empty">没有线程记录</div>
+            <div v-for="t in detailThreads.slice(0, 12)" :key="t.tid" class="ap-detail__row">
+              <span>TID {{ t.tid }}</span><em>{{ t.state || "—" }}</em>
+            </div>
+          </div>
+          <div class="ap-detail__acts">
+            <ReButton icon="CircleClose" type="danger" :show-text="true" @click="killSelected">结束进程</ReButton>
+            <ReButton icon="Back" :show-text="true" @click="clearSelection">返回</ReButton>
+          </div>
+          <p v-if="detailLoading" class="ap-tip">正在读取进程详情…</p>
+          <p v-else-if="detailError" class="ap-tip">{{ detailError }}</p>
+        </template>
+        <template v-else>
+          <header class="ap-rail__head">
+            <span class="ap-rail__title">本机配置</span>
+            <ReButton layout="square" icon="CopyDocument" tip="复制主机信息" aria-label="复制主机信息" @click="copySpecs" />
+          </header>
+          <p class="ap-tip">单击进程行查看详情，右键打开操作菜单；顶部按钮可切换平铺 / 分组与刷新间隔。</p>
+          <div class="ap-specs">
+            <div v-for="c in specCards" :key="c.key" class="ap-spec">
+              <div class="ap-spec__body">
+                <b>{{ c.title }}</b>
+                <span class="ap-spec__value" :class="{ muted: c.value === '通道未提供' }" :title="c.value">{{ c.value }}</span>
+                <small v-if="c.sub">{{ c.sub }}</small>
+              </div>
+            </div>
+          </div>
+        </template>
       </aside>
     </div>
 
@@ -840,4 +994,68 @@ onBeforeUnmount(() => {
 }
 .ap-pill:hover { background: var(--argus-hover); }
 .ap-admin { color: var(--argus-accent); }
+
+/* 进程详情（右侧栏第二态） */
+.ap-back {
+  padding: 2px 8px;
+  border: 1px solid var(--argus-stroke-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--argus-ink-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ap-back:hover { background: var(--argus-hover); color: var(--argus-ink); }
+.ap-detail__title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ap-detail__title b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-detail__title span { color: var(--argus-ink-3); font-size: 12px; }
+.ap-detail__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ap-detail__card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 8px;
+  background: var(--argus-layer);
+}
+.ap-detail__card b { font-size: 11px; font-weight: 600; color: var(--argus-ink-2); }
+.ap-detail__card strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.ap-detail__card small { font-size: 11px; color: var(--argus-ink-3); }
+.ap-kv { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.ap-kv > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ap-kv dt { color: var(--argus-ink-3); font-size: 12px; }
+.ap-kv dd { margin: 0; font-size: 12px; color: var(--argus-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-detail__cmd { display: flex; flex-direction: column; gap: 4px; }
+.ap-detail__cmd b { font-size: 12px; color: var(--argus-ink-2); }
+.ap-detail__cmd p {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 8px;
+  background: var(--argus-layer);
+  color: var(--argus-ink-2);
+  font-family: var(--font-family-mono, monospace);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  max-height: 84px;
+  overflow: auto;
+}
+.ap-detail__list { display: flex; flex-direction: column; gap: 2px; }
+.ap-detail__list > b { font-size: 12px; color: var(--argus-ink-2); }
+.ap-detail__list > b span { color: var(--argus-ink-3); font-weight: 400; }
+.ap-detail__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--argus-stroke);
+  font-size: 12px;
+}
+.ap-detail__row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-detail__row em { font-style: normal; color: var(--argus-ink-3); font-variant-numeric: tabular-nums; }
+.ap-detail__empty { padding: 4px 0; color: var(--argus-ink-3); font-size: 12px; }
+.ap-detail__acts { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

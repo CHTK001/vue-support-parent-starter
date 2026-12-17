@@ -15,7 +15,9 @@ const props = withDefaults(defineProps<{
   depth?: number;
   anchorLeft?: number;
   panelClass?: string;
-}>(), { depth: 0, panelClass: "" });
+  /** 视觉变体：icon=左侧图标列（默认）；text=纯文字行（参考 IntelliJ 右键菜单） */
+  variant?: "icon" | "text";
+}>(), { depth: 0, panelClass: "", variant: "icon" });
 const emit = defineEmits<{ select: [command: string]; "item-contextmenu": [command: string, event: MouseEvent]; dismiss: []; back: [] }>();
 const panelId = useId();
 interface PanelHandle { id: string; focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
@@ -181,7 +183,7 @@ defineExpose({ id: panelId, focus, contains });
 </script>
 
 <template>
-  <div :id="panelId" ref="root" class="re-ctx-menu" :class="panelClass" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
+  <div :id="panelId" ref="root" class="re-ctx-menu" :class="[panelClass, `re-ctx-menu--${variant}`]" role="menu" tabindex="-1" :aria-label="title || '操作菜单'"
     :style="{ left: `${left}px`, top: `${top}px`, minWidth: `min(${minWidth}px, calc(100vw - 16px))`, maxWidth: `min(${maxWidth}px, calc(100vw - 16px))`, zIndex: 2991 + depth }"
     @keydown="onKeydown" @scroll="openIndex = -1" @pointerdown.stop @mousedown.stop @click.stop @contextmenu.prevent.stop>
     <div v-if="title || subtitle" class="re-ctx-head"><b v-if="title" :title="title">{{ title }}</b><span v-if="subtitle" :title="subtitle">{{ subtitle }}</span></div>
@@ -198,8 +200,8 @@ defineExpose({ id: panelId, focus, contains });
         @contextmenu.prevent.stop="row.item!.disabled ? undefined : emit('item-contextmenu', row.item!.command ?? '', $event)">
         <span v-if="row.item!.checked !== undefined" class="re-ctx-check" :class="{ 're-ctx-check--radio': !!row.item!.radio }" aria-hidden="true"><template v-if="row.item!.checked">{{ row.item!.radio ? "●" : "✓" }}</template></span>
         <span v-else-if="row.item!.number !== undefined" class="re-ctx-num" aria-hidden="true">{{ row.item!.number }}</span>
-        <ReIcon v-if="typeof row.item!.icon === 'string'" :name="row.item!.icon" aria-hidden="true" />
-        <component :is="row.item!.icon" v-else-if="row.item!.icon" aria-hidden="true" />
+        <ReIcon v-if="typeof row.item!.icon === 'string' && variant !== 'text'" :name="row.item!.icon" aria-hidden="true" />
+        <component :is="row.item!.icon" v-else-if="row.item!.icon && variant !== 'text'" aria-hidden="true" />
         <span class="re-ctx-label">
           <span class="re-ctx-label__main">{{ row.item!.label }}</span>
           <span v-if="row.item!.description" class="re-ctx-label__desc">{{ row.item!.description }}</span>

@@ -15,7 +15,7 @@
  * 右侧分析区复用同一份真实事件数据展示事件树、时间轴和流程图。事件树的每个事件节点
  * 挂一个详情子节点，点击事件行（expand-on-click-node）即展开内联详情。
  */
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReTree from "@repo/ui/re-tree";
 import type { ReTreeItem } from "@repo/ui/re-tree";
@@ -118,10 +118,10 @@ function traceDuration(events: LoggerEvent[], firstTs: number, lastTs: number): 
   return Math.max(0, lastTs - firstTs);
 }
 
-/** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 */
+/** 树节点：kind 区分 trace 根 / 事件子节点 / 事件详情节点 / 树模式占位（加载中、空、失败） */
 type TraceNode = ReTreeItem & {
   key: string;
-  kind: "trace" | "event" | "detail";
+  kind: "trace" | "event" | "detail" | "placeholder";
   traceId: string;
   /** trace 根字段 */
   count?: number;

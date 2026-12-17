@@ -421,12 +421,14 @@ onMounted(() => {
  */
 
 .policy-console {
-  --policy-surface: var(--theme-color-bg-container, var(--el-bg-color));
-  --policy-line: var(--el-border-color-lighter);
+  /* 一律取 koi 令牌（--bg-* / --border-* / --brand-* / --text-*）：
+     侧栏底色、分隔线、选中态前景都跟着明暗主题走，不再借用 --el-* 中间层。 */
+  --policy-surface: var(--bg-container);
+  --policy-line: var(--border-subtle);
   /* 密集版式专用：侧栏底、选中态前景，集中在这里便于换肤时一起改 */
-  --policy-nav-bg: var(--el-fill-color-light);
-  --policy-nav-on-bg: var(--el-color-primary);
-  --policy-nav-on-fg: var(--el-color-white);
+  --policy-nav-bg: var(--bg-fill);
+  --policy-nav-on-bg: var(--brand-500);
+  --policy-nav-on-fg: var(--text-inverse);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -605,8 +607,8 @@ onMounted(() => {
 }
 
 .policy-nav__item:hover:not(.is-active) {
-  background: var(--el-bg-color);
-  color: var(--el-text-color-primary);
+  background: var(--bg-container);
+  color: var(--text-primary);
 }
 
 /* 实心选中态：白字 + 主色底。
