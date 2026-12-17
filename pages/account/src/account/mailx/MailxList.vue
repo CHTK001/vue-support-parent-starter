@@ -42,7 +42,7 @@
           <button type="button" class="mx-icon" title="本文件夹全部标为已读" aria-label="全部标为已读" :disabled="!unreadCount" @click="$emit('mark-all-read')">
             <ReIcon name="CircleCheck" :size="15" />
           </button>
-          <button type="button" class="mx-icon" title="阅读回执" aria-label="阅读回执" :aria-expanded="receiptOpen" @click="$emit('toggle-receipt')">
+          <button type="button" class="mx-icon" title="已读回执" aria-label="已读回执" :aria-expanded="receiptOpen" @click="$emit('toggle-receipt')">
             <ReIcon name="View" :size="15" />
           </button>
         </template>

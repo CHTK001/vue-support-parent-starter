@@ -122,3 +122,120 @@ export function plainToHtml(text: string): string {
   const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return `<div style="white-space:pre-wrap;font-family:inherit">${escaped}</div>`;
 }
+
+/**
+ * Markdown → HTML（邮件用的安全子集）。
+ *
+ * <p>只支持写信常见语法：标题、加粗/斜体/删除线、行内代码、代码块、无序/有序列表、
+ * 引用、分隔线、链接与硬换行。所有文本先转义再套标签，不执行脚本、不解析原始 HTML，
+ * 避免把用户输入的 `<script>` 等带进邮件正文。</p>
+ *
+ * @param md Markdown 源码
+ * @returns HTML
+ */
+export function markdownToHtml(md: string): string {
+  const escape = (value: string) => value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+  const inline = (value: string) => escape(value)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+  const lines = (md || '').replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let paragraph: string[] = [];
+  let list: 'ul' | 'ol' | null = null;
+  let fence: string[] | null = null;
+
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    out.push(`<p>${paragraph.map(inline).join('<br />')}</p>`);
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (!list) return;
+    out.push(`</${list}>`);
+    list = null;
+  };
+  const closeFence = () => {
+    if (!fence) return;
+    out.push(`<pre><code>${fence.map(escape).join('\n')}</code></pre>`);
+    fence = null;
+  };
+
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '');
+    if (fence) {
+      if (/^```/.test(line)) {
+        closeFence();
+      } else {
+        fence.push(line);
+      }
+      continue;
+    }
+    if (/^```/.test(line)) {
+      flushParagraph();
+      closeList();
+      fence = [];
+      continue;
+    }
+    if (!line.trim()) {
+      flushParagraph();
+      closeList();
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) {
+      flushParagraph();
+      closeList();
+      const level = Math.min(3, heading[1].length);
+      out.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      continue;
+    }
+    if (/^\s*(---|\*\*\*|___)\s*$/.test(line)) {
+      flushParagraph();
+      closeList();
+      out.push('<hr />');
+      continue;
+    }
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+    if (bullet) {
+      flushParagraph();
+      if (list !== 'ul') {
+        closeList();
+        out.push('<ul>');
+        list = 'ul';
+      }
+      out.push(`<li>${inline(bullet[1])}</li>`);
+      continue;
+    }
+    const ordered = /^\s*\d+\.\s+(.*)$/.exec(line);
+    if (ordered) {
+      flushParagraph();
+      if (list !== 'ol') {
+        closeList();
+        out.push('<ol>');
+        list = 'ol';
+      }
+      out.push(`<li>${inline(ordered[1])}</li>`);
+      continue;
+    }
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (quote) {
+      flushParagraph();
+      closeList();
+      out.push(`<blockquote>${inline(quote[1])}</blockquote>`);
+      continue;
+    }
+    paragraph.push(line);
+  }
+  closeFence();
+  flushParagraph();
+  closeList();
+  return out.join('\n');
+}

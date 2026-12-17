@@ -65,7 +65,6 @@
             @load-more="loadMore"
           />
           <MailxReader
-            v-if="activeKey || detailLoading"
             :message="detail"
             :loading="detailLoading"
             :error="detailError"
@@ -84,11 +83,11 @@
         </template>
       </main>
 
-      <!-- 阅读回执面板：最近发出的邮件是否被打开 -->
-      <div v-if="receiptOpen" class="mx-receipt" role="dialog" aria-label="阅读回执">
+      <!-- 已读回执面板：最近发出的邮件是否被打开 -->
+      <div v-if="receiptOpen" class="mx-receipt" role="dialog" aria-label="已读回执">
         <div class="mx-receipt__head">
-          <b>阅读回执</b>
-          <span>HTML 邮件才计数；收件端不加载图片时没有记录</span>
+          <b>已读回执</b>
+          <span>HTML / Markdown 正文才计数；收件端不加载图片时没有记录</span>
           <button type="button" class="mx-icon" title="关闭" aria-label="关闭" @click="receiptOpen = false">
             <ReIcon name="Close" :size="13" />
           </button>
@@ -848,9 +847,12 @@ onMounted(async () => {
   await loadAccounts();
   if (activeId.value) {
     await refreshAll();
-  } else if (accounts.value.length) {
-    await enterAccount(accounts.value[0].accountId);
+    return;
   }
+  // 默认进「真实邮箱」账号：临时邮箱往往没有文件夹/已发送，进去只会看到空列表
+  const preferred = accounts.value.find(item => item.kind === 'EMAIL' && !isTempMail(item) && !!item.username)
+    ?? accounts.value[0];
+  if (preferred) await enterAccount(preferred.accountId);
 });
 </script>
 
@@ -860,9 +862,9 @@ onMounted(async () => {
   height: 100%;
   min-height: 0;
   background:
-    radial-gradient(1200px 640px at 12% -10%, var(--brand-50), transparent 70%),
-    radial-gradient(900px 520px at 100% 10%, var(--brand-50), transparent 65%),
-    var(--bg-page);
+    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 18%, transparent), transparent 68%),
+    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 13%, transparent), transparent 62%),
+    var(--bg-fill);
 }
 
 .mx-canvas {

@@ -30,25 +30,25 @@
           aria-label="正文格式"
           @update:model-value="setContentType"
         />
-        <span class="mx-field__hint" title="HTML 正文才能注入阅读回执像素；纯文本按原文发送">HTML 才能计回执</span>
+        <span class="mx-field__hint" title="HTML 用富文本组件编辑；Markdown 边写边预览；两者都能注入已读回执">HTML 组件 / Markdown</span>
       </label>
       <label class="mx-field">
-        <span class="mx-field__label">阅读回执</span>
+        <span class="mx-field__label">已读回执</span>
         <ReSegmented
           :model-value="form.tracking ? 'on' : 'off'"
           :options="trackingOptions"
           size="small"
-          aria-label="阅读回执"
+          aria-label="已读回执"
           @update:model-value="setTracking"
         />
         <span
           class="mx-field__hint"
-          :title="form.contentType === 'html'
-            ? '在正文尾部注入 1×1 像素：收件人打开邮件时回访本站并计数；很多邮箱默认不加载远程图片，未记录不等于未读'
-            : '纯文本正文不注入像素：先切到 HTML 正文'"
-        >{{ form.contentType === 'html' ? '像素 + 打开计数' : '纯文本不注入' }}</span>
+          :title="form.contentType === 'text'
+            ? '纯文本正文不注入回执：先切到 HTML 或 Markdown'
+            : '在正文尾部注入 1×1 像素（HTML img），收件人打开邮件时回访本站并计数；很多邮箱默认不加载远程图片，未记录不等于未读'"
+        >{{ form.contentType === 'text' ? '纯文本不注入' : '像素 + 打开计数' }}</span>
       </label>
-      <textarea v-model="form.content" class="mx-textarea" rows="12" placeholder="正文内容"></textarea>
+      <MailxBodyEditor v-model="form.content" :mode="form.contentType" placeholder="正文内容" />
     </div>
 
     <footer class="mx-compose__foot">
@@ -74,7 +74,8 @@ import { reactive, watch } from 'vue';
 import ReIcon from '@repo/ui/re-icon';
 import ReSegmented from '@repo/ui/re-segmented';
 import type { MailboxSendRequest } from '../api/mailbox';
-import { plainToHtml } from './mailx-format';
+import { markdownToHtml, plainToHtml } from './mailx-format';
+import MailxBodyEditor from './MailxBodyEditor.vue';
 
 const props = defineProps<{
   sender?: string;
@@ -96,7 +97,7 @@ interface ComposeForm {
   cc: string;
   subject: string;
   content: string;
-  contentType: 'text' | 'html';
+  contentType: 'text' | 'html' | 'markdown';
   tracking: boolean;
 }
 
@@ -112,6 +113,7 @@ const form = reactive<ComposeForm>({
 const contentTypeOptions = [
   { label: '纯文本', value: 'text' },
   { label: 'HTML', value: 'html' },
+  { label: 'Markdown', value: 'markdown' },
 ];
 
 const trackingOptions = [
@@ -137,7 +139,50 @@ watch(() => props.prefill, (prefill) => {
  * @param value text / html
  */
 function setContentType(value: string | number | boolean): void {
-  form.contentType = value === 'html' ? 'html' : 'text';
+  const next: ComposeForm['contentType'] = value === 'html' ? 'html' : value === 'markdown' ? 'markdown' : 'text';
+  if (next === form.contentType) {
+    return;
+  }
+  form.content = convertBody(form.content, form.contentType, next);
+  form.contentType = next;
+}
+
+/**
+ * 切换正文格式时的内容换算。
+ *
+ * <p>纯文本 → HTML/Markdown 直接保留文本（HTML 会转义换行）；
+ * HTML/Markdown → 纯文本用 DOM 取纯文本（会丢格式，切换前提示过）。
+ * Markdown → HTML 用发送时同一份 `marked` 转换，保证预览与发出的一致。</p>
+ *
+ * @param content 原正文
+ * @param from 原格式
+ * @param to 目标格式
+ * @returns 换算后的正文
+ */
+function convertBody(content: string, from: ComposeForm['contentType'], to: ComposeForm['contentType']): string {
+  const raw = content || '';
+  if (from === to) {
+    return raw;
+  }
+  if (to === 'html') {
+    return from === 'markdown' ? markdownToHtml(raw) : plainToHtml(raw);
+  }
+  if (from === 'html') {
+    return htmlToText(raw);
+  }
+  return raw;
+}
+
+/**
+ * HTML → 纯文本（保留可见文字与换行）。
+ *
+ * @param html HTML 片段
+ * @returns 纯文本
+ */
+function htmlToText(html: string): string {
+  const box = document.createElement('div');
+  box.innerHTML = html;
+  return (box.innerText || '').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 /**
@@ -155,7 +200,13 @@ function setTracking(value: string | number | boolean): void {
  * @param withTracking 是否携带回执意图
  */
 function payload(withTracking: boolean): MailboxSendRequest {
-  const html = form.contentType === 'html';
+  const mode = form.contentType;
+  const content = mode === 'html'
+    ? form.content
+    : mode === 'markdown'
+      ? markdownToHtml(form.content || '')
+      : form.content;
+  const isHtml = mode !== 'text';
   return {
     to: form.to.trim(),
     cc: form.cc
@@ -163,9 +214,9 @@ function payload(withTracking: boolean): MailboxSendRequest {
       .map(item => item.trim())
       .filter(Boolean),
     subject: form.subject.trim(),
-    content: html ? plainToHtml(form.content) : form.content,
-    contentType: html ? 'html' : 'text',
-    tracking: html && withTracking && form.tracking ? true : undefined,
+    content,
+    contentType: isHtml ? 'html' : 'text',
+    tracking: isHtml && withTracking && form.tracking ? true : undefined,
   };
 }
 

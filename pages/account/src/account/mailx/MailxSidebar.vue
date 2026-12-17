@@ -334,6 +334,9 @@ function unreadOf(id: string): number {
 .mx-account__name {
   flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mx-account__count {

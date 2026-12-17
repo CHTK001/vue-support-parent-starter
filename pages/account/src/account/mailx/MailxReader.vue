@@ -336,8 +336,10 @@ function sizeText(size: number): string {
   align-items: baseline;
   gap: 6px;
   min-width: 0;
+  overflow: hidden;
   color: var(--text-primary);
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .mx-reader__addr {
