@@ -29,7 +29,7 @@
 
 ## 4. 任务：已完成
 
-- ~~统计中心接后端时间轮 + 操作人归属 + 交易流水导出（增强 P0）~~（2026-12-17，证据：① `StatsView.vue` 新增 `fetchPaymentStatSummary("payment-orders"/"refunds"/"wallet-accounts"/"products")` 与 `fetchPaymentStatConfigs()`，KPI 改「服务端优先、缺失回落最近 200 条」，页头显示真实窗口（实测「今日 · 后端时间轮每 60 秒重算（口径在「统计配置」调整）」），KPI 实测 钱包可用余额 ¥319.84、在售商品 15/15；② 操作人不再写死 `admin`：`payCommon.currentOperatorName()` 走框架 `resolveUserDisplayInfo()`，订单/退款/钱包充值/开户四处改用它，弹窗实测操作人为「管理员」；③ 交易流水新增「导出 CSV」（过滤栏顶行，导出当前筛选全量，`collectAll` 分页拉取，实测下载 `交易流水-20261217-171348.csv`）。复验 `prod-human-all-3-3/5-5/14-14.json` 各 8/8，页面零脚本错误）
+- ~~统计中心接后端时间轮 + 操作人归属 + 交易流水导出（增强 P0）~~（2026-12-17，证据：① `StatsView.vue` 新增 `fetchPaymentStatSummary("payment-orders"/"refunds"/"wallet-accounts"/"products")` 与 `fetchPaymentStatConfigs()`，KPI 改「服务端优先、缺失回落最近 200 条」，页头显示真实窗口（实测「今日 · 后端时间轮每 60 秒重算（口径在「统计配置」调整）」），KPI 实测 钱包可用余额 ¥319.84、在售商品 15/15；② 操作人不再写死 `admin`：`payCommon.currentOperatorName()` 走框架 `resolveUserDisplayInfo()`，订单/退款/钱包充值/开户四处改用它，弹窗实测操作人为「管理员」；③ 交易流水新增「导出 CSV」（过滤栏顶行，导出当前筛选全量，`collectAll` 分页拉取，实测下载 `交易流水-20261217-171348.csv`）；商品管理同一套接法，`.prod-toolbar` 已渲染「导出商品 CSV」按钮（DOM 实测），点击链路因 19127 停摆未实测，见 §6）
 
 - ~~凭据自检结论展示补 `UNAVAILABLE`~~（2026-12-17，证据：`credentialCheckTagType` 新增 `warning`（UNAVAILABLE），toast 对 `UNAVAILABLE`/`UNSUPPORTED` 走 warning、不再用 danger——上游系统异常不是「密钥错了」，避免误导用户重填凭据；真实链路在渠道 1 连续 8 次自检中命中 1 次 `UNAVAILABLE`）
 
@@ -59,7 +59,8 @@
 
 - 生产渠道真实资金未验收（原因：无生产凭据，不得伪造；前置：生产渠道凭据到位）
 - 支付宝退款异步真实推送未验收（原因：沙箱不发退款通知，验签/幂等代码路径已回放收口；前置：生产渠道真实推送）
-- 其余列表页 CSV 导出未补齐（商品 / 库存 / 对账 / 分账 / 优惠券 / 券模板 / 销售商 / 运维看板；交易流水已接，照抄 `TransactionsView.exportTransactions` 的 `buildQuery + collectAll + downloadCsv` 即可；前置：按页确认过滤条件与列口径）
+- 其余列表页 CSV 导出未补齐（库存 / 对账 / 分账 / 优惠券 / 券模板 / 销售商 / 运维看板；交易流水与商品已接，照抄 `TransactionsView.exportTransactions` / `ProductsView.exportProducts` 的 `collectAll + downloadCsv` 即可；前置：按页确认过滤条件与列口径）
+- 商品导出点击链路未实测（原因：2026-12-17 复验时 194 内存仅 116MB、19127 未监听，登录链路不通；按钮已在 `.prod-toolbar` 渲染且 `aria-label="导出商品 CSV"` 正确，函数复用交易流水同一条 `collectAll + downloadCsv`；前置：19127 恢复且 freeMB ≥ 500 后点一次确认下载）
 
 ## 7. 上下文说明（大任务后必更新）
 

@@ -33,6 +33,7 @@ import {
 import {
   NAME_PLACEHOLDERS, PRODUCT_STATUS_TAG, displayName, enumLabel, fmtDiscountRate, fmtTime, statusText, sumDecimalStrings, type TagType,
 } from "./payCommon";
+import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 
 const router = useRouter();
 const ReThree = defineAsyncComponent(() => import("@repo/ui/re-three"));
@@ -96,6 +97,50 @@ const orderRows = ref<OrderVO[]>([]);
 const merchantOptions = ref<Array<{ id: number; merchantName: string | null }>>([]);
 const ownerOptions = ref<UserOption[]>([]);
 const searchModel = ref<Record<string, unknown>>({ keyword: "", merchantId: "", status: "", auditStatus: "" });
+/** 导出当前筛选下的全部商品（模式与列表同源：我的商品 / 管理端） */
+const exportingProducts = ref(false);
+async function exportProducts(): Promise<void> {
+  if (exportingProducts.value) return;
+  exportingProducts.value = true;
+  try {
+    const model = searchModel.value;
+    const keyword = String(model.keyword ?? "").trim() || undefined;
+    const status = String(model.status ?? "") || undefined;
+    const auditStatus = String(model.auditStatus ?? "") || undefined;
+    const merchantId = model.merchantId ? Number(model.merchantId) : undefined;
+    const loader = (page: number, size: number) =>
+      mode.value === "mine"
+        ? fetchMyProductPage({ page, size, keyword, status, auditStatus })
+        : fetchProductPage({ page, size, keyword, status, auditStatus, merchantId });
+    const { rows: all, truncated } = await collectAll<ProductVO>(loader);
+    if (!all.length) {
+      ElMessage.warning("当前筛选没有可导出的商品");
+      return;
+    }
+    downloadCsv(
+      `商品-${stampSuffix()}`,
+      [
+        { title: "商品编码", value: (r) => r.productNo },
+        { title: "商品名称", value: (r) => r.name },
+        { title: "单价", value: (r) => r.unitPrice },
+        { title: "折扣", value: (r) => fmtDiscountRate(r.discountRate) },
+        { title: "状态", value: (r) => statusText(r.statusDesc, r.status, PRODUCT_STATUSES) },
+        { title: "审核", value: (r) => r.auditStatus ?? "APPROVED" },
+        { title: "单位", value: (r) => r.unit ?? "件" },
+        { title: "库存", value: (r) => r.stockQuantity ?? "" },
+        { title: "销量", value: (r) => r.saleCount ?? "" },
+        { title: "销售额", value: (r) => r.saleAmount ?? "" },
+        { title: "创建时间", value: (r) => r.createdAt },
+      ],
+      all,
+    );
+    if (truncated) ElMessage.warning("数据量超过 5000 条，导出已截断");
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "导出商品失败");
+  } finally {
+    exportingProducts.value = false;
+  }
+}
 // 筛选条件与 URL 同步：刷新/收藏/分享都能还原同一组条件
 useSearchUrlSync(searchModel);
 
@@ -511,6 +556,9 @@ function render3d(ctx: { scene: import("three").Scene; THREE: typeof import("thr
               <ReButton layout="square" :icon="viewMode === 'preview' ? 'List' : 'View'"
                 :tip="viewMode === 'preview' ? '切回表格' : '商品预览'" :aria-label="viewMode === 'preview' ? '切回表格' : '商品预览'"
                 @click="viewMode = viewMode === 'preview' ? 'table' : 'preview'" />
+              <ReButton layout="square" :loading="exportingProducts" icon="Download"
+                tip="导出当前筛选的全部商品（CSV）" aria-label="导出商品 CSV"
+                @click="exportProducts" />
               <ReButton type="primary" icon="Plus" @click="openCreate">{{ mode === 'mine' ? '提交商品' : '新增商品' }}</ReButton>
             </div>
           </template>
