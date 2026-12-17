@@ -7,17 +7,23 @@
  * 发送完成后通过 success 事件通知父组件。
  */
 import { message } from "@repo/core";
-import { reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 
-import { previewTemplate, sendMessage } from "../api/messageApi";
+import { previewTemplate, sendContentMessage, sendMessage } from "../api/messageApi";
 import type { MessageTemplate, TemplatePreviewResponse } from "../api/types";
 import ReDialog from "@repo/ui/re-dialog";
 import { ReFormItem, ReAlert } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
+import ReSegmented from "@repo/ui/re-segmented";
 
 const visible = defineModel<boolean>("visible", { required: true });
 
 const model = defineModel<MessageTemplate | null>("model", { required: true });
+
+const props = defineProps<{
+  /** 是否允许「自有内容」发送（短信模板才有；邮件只能走模板） */
+  contentModeEnabled?: boolean;
+}>();
 
 const emit = defineEmits<{
   (e: "success"): void;
@@ -26,10 +32,20 @@ const emit = defineEmits<{
 const sending = ref(false);
 const previewing = ref(false);
 
-const sendForm = reactive<{ target: string; subject: string; params: string }>({
+/** 发送方式：template = 运营商模板 ID，content = 自有内容 */
+const mode = ref<"template" | "content">("template");
+const modeOptions = [
+  { label: "模板ID", value: "template" },
+  { label: "自有内容", value: "content" },
+];
+
+const contentMode = computed(() => props.contentModeEnabled === true && mode.value === "content");
+
+const sendForm = reactive<{ target: string; subject: string; params: string; content: string }>({
   target: "",
   subject: "",
   params: "{}",
+  content: "",
 });
 
 // 预览结果
@@ -41,9 +57,11 @@ watch(
   () => visible.value,
   (open) => {
     if (open) {
+      mode.value = "template";
       sendForm.target = "";
       sendForm.subject = "";
       sendForm.params = "{}";
+      sendForm.content = model.value?.sysMessageTemplateContent ?? "";
       previewResult.value = null;
     }
   },
@@ -82,17 +100,36 @@ async function handleSend() {
   if (!model.value) return;
   const params = parseParams();
   if (!params) return;
+  if (contentMode.value) {
+    if (!model.value.sysMessageProviderId) {
+      message.warning("自有内容发送需要模板先绑定提供商");
+      return;
+    }
+    if (!sendForm.content.trim()) {
+      message.warning("请填写短信内容");
+      return;
+    }
+  }
   sending.value = true;
   try {
-    const res = await sendMessage({
-      sysMessageTemplateId: model.value.sysMessageTemplateId,
-      subject: sendForm.subject || undefined,
-      target: sendForm.target
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      params,
-    });
+    const target = sendForm.target
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const res = contentMode.value
+      ? await sendContentMessage({
+          sysMessageProviderId: model.value.sysMessageProviderId,
+          subject: sendForm.subject || undefined,
+          target,
+          content: sendForm.content,
+          params,
+        })
+      : await sendMessage({
+          sysMessageTemplateId: model.value.sysMessageTemplateId,
+          subject: sendForm.subject || undefined,
+          target,
+          params,
+        });
     const failed = (res?.data ?? []).filter((r) => !r.success);
     if (failed.length === 0) {
       message.success("发送成功");
@@ -114,23 +151,34 @@ async function handleSend() {
     width="560px"
   >
     <el-form label-width="90px">
+      <ReFormItem v-if="contentModeEnabled" label="发送方式">
+        <ReSegmented v-model="mode" :options="modeOptions" size="small" aria-label="短信发送方式" />
+      </ReFormItem>
       <ReFormItem label="接收人">
         <el-input v-model="sendForm.target" placeholder="多个接收人用英文逗号分隔" />
       </ReFormItem>
-      <ReFormItem label="主题">
+      <ReFormItem v-if="!contentMode" label="主题">
         <el-input v-model="sendForm.subject" placeholder="邮件标题等（可选）" />
+      </ReFormItem>
+      <ReFormItem v-if="contentMode" label="内容">
+        <el-input
+          v-model="sendForm.content"
+          type="textarea"
+          :rows="5"
+          placeholder="短信内容，支持 ${变量} / {{变量}} 占位"
+        />
       </ReFormItem>
       <ReFormItem label="参数">
         <el-input
           v-model="sendForm.params"
           type="textarea"
           :rows="4"
-          placeholder='JSON，如 {"code":"123456"}'
+          placeholder='JSON，如 {"code":"123456"}；内容/模板参数里的 ${code} 会被替换'
         />
       </ReFormItem>
     </el-form>
     <template #footer>
-      <ReButton :loading="previewing" @click="handlePreview">预览</ReButton>
+      <ReButton v-if="!contentMode" :loading="previewing" @click="handlePreview">预览</ReButton>
       <ReButton @click="visible = false">取消</ReButton>
       <ReButton type="primary" :loading="sending" @click="handleSend">发送</ReButton>
     </template>

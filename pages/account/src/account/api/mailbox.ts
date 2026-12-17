@@ -164,10 +164,14 @@ export interface MailboxSendRequest {
   content: string;
   /** 正文类型：text / html */
   contentType?: 'text' | 'html';
+  /** 短信发送方式：template = 模板 ID，content = 自有内容；留空自动判断 */
+  mode?: 'template' | 'content';
   /** 模板编码（短信 / 邮件模板） */
   templateCode?: string;
   /** 模板参数 */
   templateParams?: Record<string, string>;
+  /** 是否请求阅读回执（仅 HTML 邮件生效，后端开关关闭时无效） */
+  tracking?: boolean;
 }
 
 /** 发送结果 */
@@ -176,11 +180,39 @@ export interface MailboxSendResult {
   provider?: string;
   messageId?: string;
   message?: string;
+  /** 是否已注入阅读回执像素 */
+  tracked?: boolean;
+  /** 回执标识 */
+  trackingId?: string;
+  /** 回执像素完整地址（可用于核对） */
+  trackingUrl?: string;
+}
+
+/** 一条阅读回执记录 */
+export interface MailTrackingRecord {
+  id: string;
+  accountId: string;
+  accountName?: string;
+  to?: string;
+  subject?: string;
+  sentAt: number;
+  openCount: number;
+  firstOpenAt?: number | null;
+  lastOpenAt?: number | null;
+  lastIp?: string | null;
+  lastUserAgent?: string | null;
 }
 
 /** 信箱概览（能否收 / 发信、可用文件夹） */
 export const getMailboxOverview = (accountId: string) =>
   http().get(`${B}/${accountId}/mailbox`).then(r => unwrap<MailboxOverview>(r));
+
+/** 阅读回执记录（按发送时间倒序；收件端不加载图片时不会计数） */
+export const listMailboxTracking = (accountId: string, limit = 20) =>
+  http()
+    .get(`${B}/${accountId}/mailbox/tracking`)
+    .query({ limit })
+    .then(r => unwrap<MailTrackingRecord[]>(r));
 
 /** 取信列表（不含正文） */
 export const listMailboxMessages = (accountId: string, query?: MailboxQuery) =>

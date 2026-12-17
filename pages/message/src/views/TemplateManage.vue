@@ -72,6 +72,16 @@ const currentProvider = computed(() =>
   ),
 );
 
+/** 短信模板才允许「自有内容」发送：模板 ID 与自由内容两种都支持占位符 */
+function contentModeEnabledFor(tpl: MessageTemplate | null): boolean {
+  if (!tpl) return false;
+  if (String(tpl.sysMessageTemplateType ?? "").toUpperCase() === "SMS") return true;
+  const provider = providers.value.find(
+    (p) => p.sysMessageProviderId === tpl.sysMessageProviderId,
+  );
+  return String(provider?.sysMessageProviderType ?? "").toUpperCase() === "SMS";
+}
+
 // 弹窗状态
 const dialogVisible = ref(false);
 const form = reactive<MessageTemplate>({});
@@ -328,6 +338,7 @@ onMounted(() => {
     <ReSendDialog
       v-model:visible="sendVisible"
       v-model:model="currentTemplate"
+      :content-mode-enabled="contentModeEnabledFor(currentTemplate)"
       @success="handleSaved"
     />
   </div>

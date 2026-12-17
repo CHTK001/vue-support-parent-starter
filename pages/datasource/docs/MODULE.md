@@ -12,6 +12,7 @@
 
 | 功能 | 状态 | 依据 |
 | --- | --- | --- |
+| 数据源 CDC 能力探测（只读） | 支持 | `src/views/ScDataSourceView.vue` 的「支持 CDC 变更捕获」行新增方形「探测」按钮（`Aim`）→ `GET /ms/monitor/datasync/cdc-capability?datasourceId=`（复用后端 `SyncTaskController#cdcCapability` → `CdcCapabilityRegistry`），展示可用/不可用 `ReTag`、一行结论、原因与修复建议；仅在「已保存且有 id 且台账 `cdcSupported=1`」时可用（后端按台账标记门控，未开启直接返回不可用并给建议）；2026-12-17 定向 vue-tsc：触碰文件 0 诊断（全量 32 条均为他文件既有噪声）；浏览器复验待 §6 |
 | 数据源中心列表/状态筛选/详情页签 | 支持 | `src/views/ScDataSourceView.vue`；2026-12-13 浏览器复验 13 条真实源；2026-12-14 补详情头最近测试/延迟与分组异常/离线计数（浏览器复验待 §6） |
 | 数据同步任务空态/时间窗/新建与批量导入弹窗 | 支持 | `src/views/sync/SyncTaskView.vue`；2026-12-13 时间窗三档与双弹窗开/关真点通过；2026-12-14 补时间窗计数与链路键盘上下选择（浏览器复验待 §6） |
 | 同步日志筛选/展开/详情/失败重跑入口 | 降级 | `src/views/sync/SyncTaskLogView.vue`；展开与详情已开，重跑未提交；台账/关键词/触发三项待同承载复验；2026-12-14 已补详情阶段/错误过滤、堆栈折叠、复制当前筛选、趋势点定位、瀑布阶段点击定位与已删任务标识（定向 vue-tsc 零退出，浏览器复验待 §6） |
@@ -49,10 +50,13 @@
 
 - ~~备份历史「进度」列 + 同步链路「进度」列（最近一次执行完成度 + 悬浮明细）~~（2026-12-16，证据：`DatabaseBackupView.vue` 历史表列 `slot: 'progress'`，成功=100% / 失败=中断，**列位置紧跟「数据库」放在默认可见区**——右侧「操作」列 `fixed="right"` 会遮挡最右非固定列，靠右会让真实悬停命中固定列按钮，popover 打不开，见报告《进度列与悬浮明细》§十；popover 列文件数/大小/耗时/自动校验/产物状态/结束时间/错误；`SyncTaskView.vue` 数据链路新增 `进度` 列（`1fr 30px 1.12fr 30px 1fr 132px`），按 `lastWriteCount/lastReadCount` 给完成度、无记录显示「—」，popover 列读/写行数、耗时、最近状态、水位与消息；共用 `@repo/ui/re-progress` 的 `ReProgressCell`）
 
+- ~~数据源 CDC 能力探测入口（UI）~~（2026-12-17，证据：`ScDataSourceView.vue` 新增「探测」方形按钮 + `ReTag` 结果 + 原因/建议列表；复用既有 `GET /ms/monitor/datasync/cdc-capability?datasourceId=`（不新增重复端点）；按钮仅在「已保存且有 id 且台账 `cdcSupported=1`」时可用，其余情况用 tip 说明前置；切换/重开弹窗清空上次结果；定向 vue-tsc（`temp/cdc-probe-tsconfig/tsconfig.json` extends monitor 宿主，include 触碰文件）`ScDataSourceView.vue` 诊断 0 条、文件确在程序内（`IN_PROGRAM=1`），全量 32 条均为他文件既有噪声；编码 BOM=0/FFFD=0；浏览器实点待 §6）
+
 ## 5. 任务：进行中
 
 - ~~Redis 控制台读侧验收（部分）~~（2026-12-17，证据：5/6——`/redis-manage/info|databases|keys` 全 200、信息面板「127.0.0.1:6379 / db0 / 200+ 键 / Redis 8.10.2 / 正常」、刷新三路重查（6→9）、0 裸错误；键详情在早前一轮实测通过（类型 STRING / TTL 3219 秒 / 值，`/redis-manage/key` 200）但复跑因键列表节点定位不稳未复现；匹配模式搜索未实测（ReInput 合成输入不生效）。报告 `03-数据中心/Redis控制台全量逐控件验收/Redis控制台全量逐控件验收.md`；写命令与库切换见 §5）
 - Redis 控制台写命令与库切换验收（2026-12-17 开始；范围：SET/DEL/TTL/FLUSH、按 db 切换后键列表变化、新建键；阻塞：写操作需二次认证 6 位邮箱验证码；库切换探针未覆盖）
+- 长任务进度接进全局过程浮层（2026-12-17 开始）：备份中心、数据库管理台复制的进度帧发布到 `@repo/utils` 的 `processCenter`，宿主 `ProcessHost` 统一渲染（并支持任务动作「取消复制 / 重试 / 查看目标表」）；页面检测到宿主已挂载时不再自己渲染浮层，未装配宿主时回退本地浮层。静态验证：SFC 编译 3/3、定向 vue-tsc 触碰文件零新增、编码 `BOM=0/FFFD=0`。**阻塞**：`127.0.0.1:8848` 与 `194:8082` 均 `000`，页面级逐控件验收待登录后端恢复。已知限制：SSE 仍由页面持有，切走后卡片显示最后状态、不再更新。
 - 数据同步写路径验收（2026-12-16 开始；范围：新建任务向导保存、批量导入执行、任务启停改删；读侧 6/6 已在 §4；阻塞：二次认证 6 位邮箱验证码）
 - 数据库管理台写侧验收（2026-12-16 开始；范围：单元格编辑、结构 DDL、导入/导出落盘、右键危险动作；读侧 9/9 已在 §4；阻塞：二次认证 6 位邮箱验证码，无法完成登录）
 - 数据源中心写路径验收（2026-12-16 开始；读路径与全部读控件已在 §4 验收 20/20；写路径阻塞在**二次认证**——密码通过后进入「6 位邮箱验证码」页，无验证码无法完成登录；另已排除误判：先前 403 是后端 CORS 白名单不含自建端口，代理剥 `Origin` 后可正常 POST）
@@ -72,7 +76,9 @@
 - 文件表门控夹具恢复（2026-12-16 记录）：`filetable-browser-users` 数据源在末轮 seg4 的「确认删除」路径中被删，UI 建源与 API 建源均未在末轮稳定重建（API 建源返回无输出，UI 建源落到旧产物页面）。复跑前需先按 `type=file` + 路径 `D:\monitor\data\filetable-accept\users.csv` 新建该源（或直接跑 seg2 的建源流程），再跑 seg3/seg4；`run-final.ps1` 已内置「入口 chunk 必须存在于 dist-filetable」的产物校验
 - 数据源管理台剩余可操作控件（2026-12-16 记录，报告 §12.1）：控制台导出执行/数据库文档导出/ER 图/单元格编辑保存/SQL 执行/用户增删/按账号筛选应用；数据源中心驱动库上传删除/运行时管理跳转/数据库文档弹窗/操作日志筛选分页；前置：按同口径补段，逐项真实点击断言并截图
 
+- 数据源 CDC 能力探测的浏览器实点（2026-12-17 记录；代码与静态检查已完成，见 §4）：需在真实页面打开一个 `cdcSupported=1` 的已保存数据源 → 点「探测」→ 断言 `GET /ms/monitor/datasync/cdc-capability?datasourceId=` 200 + `ReTag` 显示「available/kind」或「不可用」+ 原因/建议列表渲染；反例断言未保存/未开启时按钮禁用且 tip 文案为前置说明。**阻塞**：本轮 `172.16.9.194:8082` TCP 直接 `Could not connect`（curl 000），且登录有二次认证（6 位邮箱验证码）；前置：8082 恢复 200 且拿到可用登录令牌
 - 趋势空态紧凑样式浏览器断言（原因：现有数据源均有真实采样，`is-compact` 分支未触发；前置：构造一个无采样数据源后打开概览断言 48px 空态与说明文案）
+
 
 - 全量 `pnpm build` 复查（原因：本轮定向检查只覆盖本包三文件；全量构建会被 `packages/ui` 在途改动挡住——`ReTable.vue` 使用 `ReTableExportScope` 但未 import，另 `ReSliderVerify` 的 `vue-sliding-puzzle` 缺类型声明；两者均属他会话在途/历史问题，按规则不代改。前置：等他会话补齐后跑全量）
 - 194 部署环境已恢复（2026-12-16）：换用新版 `utils-support-spring-starter`（119459 B，字节码零引用 `ScriptProviderResolver`）后登录 `POST /v2/user/login` 200 并下发 accessToken；此前反复启不来/登录 500 的根因是「只换 utils-common 打断 utils-spring」。遗留观察：8082 慢启 200–1015 秒属宿主机内存压力，验收窗口要放宽预算
@@ -92,4 +98,5 @@
 - 备份中心两个动作是**无确认直写**（2026-12-17 实证）：`加入队列`（`enqueueBackup`）点击即 `POST` 入队、`立即备份`（`startBackup`）点击即真实发起备份，都没有二次确认框。验收时只能断言「按钮可用（`disabled=false`）」并记录「点击会真实入队/发起备份」，不要点；误点后按精确任务 id 清理 `ms_backup_task` / `ms_backup_task_item` 并回读计数（本轮误入队 id 58，已删除并回到 28/5）。
 - 构建产物验收通道（2026-12-16 实测）：Obscura 0.2.9 跑本包 dist 会「壳挂不上」（`#app` 恒 0）或把 `/ms/datasource/list` 等请求重置成 `net::ERR_FAILED`，连置顶后的刷新都拿不到；改用 `DS_USE_PW=1`（`temp\ds-url-tc\ds-write2.cjs` 内置开关）走 Playwright 自带 Chromium + `storageState` 注入登录态，同 dist、同代理，结果可信。自建静态代理时 **`server.keepAliveTimeout = 1` 会掐断响应体、整页 JS 全失败**，必须 ≥30s；代理 API 响应可单独 `Connection: close`。
 - 194 后端判活口径（2026-12-16 实测，重要）：8082 出现「进程在、调度任务在跑、但前端 curl 全 000」时**不要判为未启动或崩溃**——远端 `netstat` 显示 `0.0.0.0:8082 LISTENING`（PID 即有 `@D:\monitor\monitor.args` 的 java），同时本机观测到该 PID 有上百条 `192.168.50.101:*` 的 ESTABLISHED/CLOSE_WAIT；光标日志里 `mem=99.2%~99.6%`、`cpu=71%~75%`，`SlowSqlDetectInterceptor` 反复报 `SELECT CURRENT_TIMESTAMP` 846~1478ms、`ms_backup_task` 扫描 688~808ms。根因是 194 整机内存/CPU 饱和导致请求超过前端 25~30s 预算，属环境而非产物缺陷。此时不要再 `schtasks /run` 叠进程，也不要按「no listener」重启；先等内存回落，判活以远端 `netstat :8082 + 本地 Invoke-WebRequest` 双证据为准。
+- 数据源 CDC 探测的口径（2026-12-17）：后端**已有**探测端点 `GET /ms/monitor/datasync/cdc-capability?datasourceId=`（`SyncTaskController` 委托 `CdcCapabilityRegistry.probe(row, connection)`），前端直接用，不要另建 `/ms/datasource/{id}/cdc-capability`（同一能力两份实现）。`CdcCapabilityRegistry` 先看台账 `datasourceCdcSupported==1`，未开启直接返回不可用 + 修复建议，所以按钮必须只在「已保存且有 id 且台账已开启」时可用，否则必然空跑；切换数据源/重开弹窗要清空上次探测结果，避免张冠李戴。
 - 最近一次大任务结论：2026-12-16 备份中心全面增强已在 194 完成整批部署并在真实浏览器复验主体通过（统计下钻、导出当前页、队列抽屉与整任务重试、计划全链、保留上限保存回读、恢复建库开关与只读预览、操作列几何、操作日志），截图 `F2-01`～`F2-08` 与报告 §十九。**可复用验收口径**：① 统计带下钻点完要读「按备份状态筛选」的真实文本与列表条数，不能只看点击成功；② 导出后必须到下载目录按 mtime 取新文件并读内容核对，不能只看点击；③ 保留上限 `el-input-number` 用 `fill` 不落 v-model，需原生 setter + `input/change` 事件，且保存后要直连 `/config` 回读而不是只看界面旧读数；④ 计划/队列的写入按钮常为图标款（`aria-label` 定位），且加载骨架期间点击无效；⑤ 队列「按表重试」只在 item 为 FAILED/SKIPPED 时放行，item=DONE 返回 false 是设计口径，不要当缺陷。未验：无（本轮范围内全部通过）；环境提醒：8082 慢启需按 PID 过滤 `boot.log` 判活、成对模块须同批换 jar。`F2-09` 为导出三档截图。

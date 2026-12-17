@@ -778,6 +778,7 @@ import {
   getMailboxMessage,
   getMailboxOverview,
   listMailboxMessages,
+  listMailboxTracking,
   listUnifiedMailboxMessages,
   markMailboxMessageSeen,
   moveMailboxMessage,
@@ -787,6 +788,7 @@ import {
   type MailboxFolder,
   type MailboxMessage,
   type MailboxOverview,
+  type MailTrackingRecord,
 } from '../api/mailbox';
 import type { SysAccount } from '../api/account';
 import { confirmThen } from '../../shared/confirmThen';
@@ -997,6 +999,10 @@ const form = reactive({
   subject: '',
   content: '',
   templateCode: '',
+  /** 正文格式：纯文本 / HTML（阅读回执只在 HTML 正文里注入像素） */
+  contentType: 'text' as 'text' | 'html',
+  /** 是否请求阅读回执（HTML 邮件才生效） */
+  tracking: true,
   /** 短信发送方式：template = 模板 ID，content = 自有内容 */
   smsMode: 'template' as 'template' | 'content',
   /** 短信参数（JSON）：内容里的 ${x}/{{x}} 与模板参数都用它填充 */
@@ -1015,6 +1021,56 @@ const isEmail = computed(() => props.unified ? true : props.account?.kind === 'E
 
 /** 是否手机号收信箱账号（临时 / 常规：只收短信的收信箱，无发送能力） */
 const isTempPhoneAccount = computed(() => props.unified ? false : (props.account?.kind === 'TEMP_PHONE' || props.account?.kind === 'PHONE'));
+
+/** 正文格式选项（阅读回执只在 HTML 正文里注入像素） */
+const contentTypeOptions = [
+  { label: '纯文本', value: 'text' },
+  { label: 'HTML', value: 'html' },
+];
+
+/** 阅读回执选项 */
+const trackingOptions = [
+  { label: '开启', value: 'on' },
+  { label: '关闭', value: 'off' },
+];
+
+/**
+ * 切换正文格式。
+ *
+ * @param value 分段值（text / html）
+ */
+function setContentType(value: string | number | boolean): void {
+  form.contentType = value === 'html' ? 'html' : 'text';
+}
+
+/**
+ * 切换是否请求阅读回执。
+ *
+ * @param value 分段值（on / off）
+ */
+function setTracking(value: string | number | boolean): void {
+  form.tracking = value === 'on';
+}
+
+/**
+ * 把纯文本正文转成 HTML（保留换行并转义标签）。
+ *
+ * <p>用户直接输入的正文往往没有标签；原样当 HTML 发会把换行吃掉。只有内容里
+ * 已经出现标签时才按 HTML 原样发送，避免二次转义破坏用户手写的邮件。</p>
+ *
+ * @param text 正文
+ * @returns HTML 正文
+ */
+function htmlBody(text: string): string {
+  if (/<[a-z!/]/i.test(text)) {
+    return text;
+  }
+  const escaped = text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+  return `<div style="white-space:pre-wrap;font-family:inherit">${escaped}</div>`;
+}
 
 /** 行的账号标识：统一行带 accountId，单账号行沿用当前账号 */
 function rowAccountId(msg: MailboxMessage | null | undefined): string {

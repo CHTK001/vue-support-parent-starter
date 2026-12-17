@@ -26,6 +26,7 @@ import {
   resumeDispatchTask,
 } from "../api/taskApi";
 import type { DispatchMeta, DispatchNode, DispatchTask, DispatchTaskDetail } from "../api/types";
+import { useTaskRealtimeConnected, useTaskRealtimeRefresh } from "../composables/useTaskRealtime";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import type { ReTableColumn } from "@repo/ui/re-table";
@@ -132,15 +133,19 @@ watch([totalFiltered, pageSize], () => {
 function onPageChange(next: number) { page.value = next; }
 function onPageSizeChange(next: number) { pageSize.value = next; page.value = 1; }
 
-/* ---- 有活跃任务时自动静默刷新（无活跃任务自动停） ---- */
+/* ---- 实时推送（全局 socket 优先，回落 SSE）：状态变化即静默重查 ---- */
+const realtimeConnected = useTaskRealtimeConnected();
+useTaskRealtimeRefresh(() => { void loadTasks(true); });
+
+/* ---- 轮询兜底：实时在线时 30s 安全轮询；未连上时按原 5s（仅活跃任务） ---- */
 const autoTimer = ref<ReturnType<typeof setInterval> | null>(null);
 function syncAutoRefresh() {
   if (autoTimer.value) { clearInterval(autoTimer.value); autoTimer.value = null; }
-  if (activeCount.value > 0) {
-    autoTimer.value = setInterval(() => { void loadTasks(true); }, 5000);
-  }
+  if (activeCount.value <= 0) return;
+  const interval = realtimeConnected.value ? 30000 : 5000;
+  autoTimer.value = setInterval(() => { void loadTasks(true); }, interval);
 }
-watch(activeCount, syncAutoRefresh);
+watch([activeCount, realtimeConnected], syncAutoRefresh);
 onBeforeUnmount(() => { if (autoTimer.value) clearInterval(autoTimer.value); });
 
 const lastUpdated = ref<Date | null>(null);
@@ -541,7 +546,7 @@ onBeforeUnmount(() => {
     <div class="task-page__filters">
       <ReSegmented v-model="quickStatus" :options="statusOptions" aria-label="任务状态快捷筛选"/>
       <ReInput v-model="keyword" placeholder="搜索任务ID / 类型" aria-label="搜索任务" class="task-page__keyword"/>
-      <span class="task-page__meta">共 {{ tasks.length }} 个任务<span v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 个</span><span v-if="activeCount"> · 活跃 {{ activeCount }}</span><span v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</span><span v-if="staleData" class="task-page__stale">（数据可能过期）</span></span>
+      <span class="task-page__meta">共 {{ tasks.length }} 个任务<span v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 个</span><span v-if="activeCount"> · 活跃 {{ activeCount }}</span><span v-if="realtimeConnected" class="task-page__live"> · 实时</span><span v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</span><span v-if="staleData" class="task-page__stale">（数据可能过期）</span></span>
       <ReButton v-if="isFiltering" layout="modern" @click="clearFilters">清空筛选</ReButton>
     </div>
 
@@ -901,6 +906,17 @@ onBeforeUnmount(() => {
 
 .task-page__stale {
   color: var(--status-warning, var(--el-color-warning));
+}
+
+.task-page__live {
+  color: var(--status-success, var(--el-color-success));
+}
+
+.task-page__live::before {
+  content: "●";
+  margin-right: 2px;
+  font-size: 9px;
+  vertical-align: middle;
 }
 
 .task-detail__head {
