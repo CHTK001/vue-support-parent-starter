@@ -25,6 +25,7 @@
 | 顶栏签到入口（install 期注册进顶栏槽位） | 支持 | `src/header/ReSignInEntry.vue` + `src/header/install.ts`；system 壳在 `main.ts` 调用 `installSigninHeader(registerHeaderItem)`，走真实 `/signin/today|do`；`@repo/theme` 以 `<Teleport to="#koi-header-extra">` 渲染进既有 `header-extra` 槽位，`app.yaml other.toolbar.items` 的 `signin` 门控 + `other.toolbar.signin: false` 强制隐藏。浏览器实测 core 8/8 + setting 9/9 + retry 10/10（槽位内单实例、aria-live、显隐、签到、setting 关断、失败不误签），报告 `04-系统/签到与打卡/签到与打卡.md` |
 | 顶栏与页面状态同源（socket `signin:done`） | 支持 | 入口订阅签到页同一 socket（按 `userId` 过滤），页面签到后顶栏刷新；`alreadySigned` 幂等返回直接置已签；`signed===null` 时点击先重试判定、不发 `/signin/do`（retry 段 10/10 实证） |
 | 配置审计回滚 | 降级 | 前端已接（`rollbackConfigAudit` + 审计行方形按钮 + 确认 + 成功回读）；**后端端点 `POST /signin/config-audit/{id}/rollback` 未实现**，点击按 404 明确提示「后端未提供回滚能力，本次未修改配置」，零写入。契约/事务/验收见 `docs/CONFIG-AUDIT-ROLLBACK.md`；rollback 段 12/12 验证降级路径 |
+| 管理汇总导出 CSV | 支持 | `SignInManage.vue` 工具栏「导出 CSV」：分页拉全量（200/页、上限 10000 行，超限明示截断）、BOM+CRLF、字段=用户/等级/累计天数/累计积分/当前连续/最长连续/最近签到；空数据只提示不生成空文件。浏览器 export 段 **11/11**（先真实签到造数→下载 `签到汇总-*.csv`、2 行含表头、toast「已导出 1 行」） |
 
 ## 3. SPI 支持矩阵
 
@@ -43,6 +44,7 @@
 - ~~分区独立状态、请求序号、本地日期与审计抽屉~~（2026-12-15，证据：`SignInMine.vue` 统计/日历/等级/流水/榜单各自 loading/失败/重试，切月/翻页/切周期用序号丢弃旧响应；本地日期生成替代 UTC 切片；Socket 推送校验 `userId`；`SignInManage.vue` 配置审计抽屉走 `pageConfigAudit`；签到/考勤两包定向 vue-tsc `TARGET_HITS=0`，194 直连复验审计分页 200）
 - ~~顶栏签到入口 install 期注册 + setting 门控~~（2026-12-16，证据：`src/header/ReSignInEntry.vue`（异步组件，`/signin/today` 判已签、点击未签走 `/signin/do`、已签跳 `/signin/mine`，状态未取到不猜）；`installSigninHeader(register)` 交宿主 `registerHeaderItem`，theme 用 `<Teleport to="#koi-header-extra">` 渲染进既有 header 槽位并在条目流跳过该 key；报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段五段全绿（见下条 P1 记录），截图 `40`~`46`；定向 `vue-tsc` 目标文件零命中）
 - ~~审计回滚前端接入 + 后端契约方案~~（2026-12-17，证据：`signinApi.rollbackConfigAudit(id)`、`SignInManage.vue` 审计行 `RefreshLeft` 方形按钮（仅 `LEVEL_CONFIG`/`POINTS_RULE` 且 `beforeJson` 非空可点）+ 确认 + 成功回读；后端未部署时按 404 提示「后端未提供回滚能力，本次未修改配置」；契约/事务/幂等/验收写在 `docs/CONFIG-AUDIT-ROLLBACK.md`；浏览器 rollback 段 **12/12**（8 条审计、确认文案、`POST /config-audit/8/rollback` 404、toast 明确、零写入），截图 `47`/`48`）
+- ~~管理汇总导出 CSV~~（2026-12-17，证据：`SignInManage.vue` 工具栏「导出 CSV」分页拉全量（200/页、10000 行上限、超限明示）、BOM+CRLF、7 列；空数据只提示不产空文件；浏览器 export 段 **11/11**——`users/page` 初始 `total=0` 时先真实签到（200 签到成功）→ 下载 `签到汇总-*.csv`、2 行含表头、toast「已导出 1 行」，截图 `49`）
 - ~~顶栏签到 P0 增强（同源/不误签/幂等覆盖）~~（2026-12-16，证据：入口订阅 socket `signin:done` 并退订；`signed===null` 点击先 `refresh()` 再决定，retry 段真实 abort `/signin/today` 后点击只重发 today（2→3）、零 `/signin/do`；`alreadySigned` 以服务端结果覆盖本地态；无 `userId` 不渲染；成功/失败写 `aria-live` 播报）
 
 - ~~P1 入口与页面增强~~（2026-12-17 验收通过，证据：五段全绿 `core 9/9`、`popover 13/13`（「连续 N 天 · 累计 N 天」+ 7 格 + 积分 + 去签到页跳转零 `/signin/do`）、`page 8/8`（`Home` 聚焦「今天」）、`retry 10/10`（abort `today` 后点击只重发 today、零 `do`）、`setting 9/9`；产物 20:56:57 含 `calendar-cell[data-date=`；截图 `45-signin-popover.png`、`46-signin-calendar-home.png`，报告 `04-系统/签到与打卡/签到与打卡.md`）
