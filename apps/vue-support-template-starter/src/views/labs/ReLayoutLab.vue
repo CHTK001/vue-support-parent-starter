@@ -926,15 +926,23 @@ async function onEditorMenuCommand(command: string): Promise<void> {
       showTabNotice("光标处没有可跳转的标识符")
       return
     }
-    const pattern = new RegExp(`(class|interface|enum|record)\\s+${word}\\b|\\b${word}\\s*\\(`)
-    const hit = lines.findIndex((text) => pattern.test(text))
+    const pattern = new RegExp(
+      `(class|interface|enum|record)\\s+${word}\\b|\\b${word}\\s*\\(|\\b(String|int|long|boolean|double|var)\\b[^;]*\\b${word}\\b`,
+    )
+    let hit = lines.findIndex((text) => pattern.test(text))
+    let label = "定义"
     if (hit < 0) {
-      showTabNotice(`未在当前文件找到「${word}」的定义`)
+      // 本文件没有声明时退到首次出现（Winc 里会去索引里找，实验室只有单文件）
+      hit = lines.findIndex((text) => new RegExp(`\\b${word}\\b`).test(text))
+      label = "首次出现"
+    }
+    if (hit < 0) {
+      showTabNotice(`未在当前文件找到「${word}」`)
       return
     }
     activeLine.value = hit + 1
     activeColumn.value = 1
-    showTabNotice(`已跳到定义：${word}（第 ${hit + 1} 行）`)
+    showTabNotice(`已跳到${label}：${word}（第 ${hit + 1} 行）`)
     return
   }
   if (command === "find-references") {
@@ -1011,7 +1019,13 @@ async function onEditorMenuCommand(command: string): Promise<void> {
   }
 }
 
-/** 光标处标识符（标识符字符集与高亮同口径） */
+/** 光标处标识符（标识符字符集与高亮同口径；关键字不算可跳转标识符） */
+const IDENTIFIER_KEYWORDS = new Set([
+  "public", "private", "protected", "class", "interface", "enum", "record", "import", "package",
+  "return", "void", "static", "final", "new", "this", "super", "extends", "implements", "throws",
+  "String", "int", "long", "boolean", "double", "float", "char", "byte", "short",
+])
+
 function wordAt(text: string, column: number): string {
   const col0 = Math.max(0, column - 1)
   const isWord = (ch: string) => /[A-Za-z0-9_$]/.test(ch)
@@ -1025,7 +1039,8 @@ function wordAt(text: string, column: number): string {
   while (start > 0 && isWord(text[start - 1] ?? "")) start -= 1
   while (end < text.length && isWord(text[end] ?? "")) end += 1
   const value = text.slice(start, end)
-  return value.length >= 2 ? value : ""
+  if (value.length < 2 || IDENTIFIER_KEYWORDS.has(value)) return ""
+  return value
 }
 
 /* 书签（当前页签内的行号）与「列出书签」浮层 */

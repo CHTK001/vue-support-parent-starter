@@ -68,6 +68,8 @@ const loading = ref(false);
 const bootstrapped = ref(false);
 const error = ref("");
 const earliest = ref<string>("");
+/** 进程列表是否已补拉过一次（避免首次与区间请求竞态导致长期空白） */
+let procsRetried = false;
 
 async function load(): Promise<void> {
   const hid = props.hostId;
@@ -84,6 +86,11 @@ async function load(): Promise<void> {
   } finally {
     loading.value = false; bootstrapped.value = true;
     drawAll();
+    // 首次拉进程列表可能早于运行时配置（CSRF/令牌）就绪而失败；拿到区间后补拉一次
+    if (!procsRetried && !procs.value.length && !procsError.value) {
+      procsRetried = true;
+      void loadProcs();
+    }
   }
 }
 watch(() => props.hostId, () => { points.value = []; bootstrapped.value = false; void load(); }, { immediate: true });
@@ -165,7 +172,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
   return {
     animation: false,
     backgroundColor: "transparent",
-    grid: { left: 56, right: 56, top: 10, bottom: 34 },
+    grid: { left: 56, right: 56, top: 10, bottom: 58 },
     tooltip: { trigger: "axis", axisPointer: { type: "line" }, backgroundColor: c.layer, borderColor: c.grid, textStyle: { color: c.ink, fontSize: 12 } },
     xAxis: {
       type: "time",
@@ -211,12 +218,15 @@ const procMode = ref<"now" | "range">("now");
 const procKeyword = ref("");
 const procSortDesc = ref(true);
 const procsLoading = ref(false);
+/** 进程列表失败原因（后端没返回时明确写出来，不留白也不冒充「没有进程」） */
+const procsError = ref("");
 
 const POWER_TONE = ["—", "低", "中", "高", "非常高"];
 
 async function loadProcs(): Promise<void> {
   const hid = props.hostId; if (!hid) return;
   procsLoading.value = true;
+  procsError.value = "";
   try {
     const res = await fetchHostProfileSection(hid, "processes", 1, 200, procKeyword.value.trim() || undefined);
     const rows = (Array.isArray(res) ? res : (res?.rows ?? [])) as Array<Record<string, unknown>>;
@@ -231,7 +241,10 @@ async function loadProcs(): Promise<void> {
       instances: Number(r.instances ?? 0) || undefined,
       power: typeof r.powerUsage === "string" ? r.powerUsage : undefined,
     }));
-  } catch { procs.value = []; } finally { procsLoading.value = false; }
+  } catch (e) {
+    procs.value = [];
+    procsError.value = e instanceof Error && e.message ? e.message : "网络异常或服务暂不可用";
+  } finally { procsLoading.value = false; }
 }
 const shownProcs = computed(() => {
   const kw = procKeyword.value.trim().toLowerCase();
@@ -371,7 +384,13 @@ function earliestText(): string {
               <td class="ah-table__num">{{ p.gpu == null ? "—" : fmt1(p.gpu) }}</td>
               <td><span class="ah-power" :class="`is-${p.power === '非常高' ? 'vhigh' : p.power === '高' ? 'high' : p.power === '中' ? 'mid' : 'low'}`">{{ p.power ?? "—" }}</span></td>
             </tr>
-            <tr v-if="!shownProcs.length && !procsLoading"><td colspan="8" class="ah-table__empty">该区间没有进程采样</td></tr>
+            <tr v-if="!shownProcs.length && !procsLoading">
+              <td colspan="8" class="ah-table__empty">
+                <template v-if="procsError">进程列表读取失败：{{ procsError }}<button type="button" class="ah-ghost" @click="loadProcs">重试</button></template>
+                <template v-else-if="procMode === 'range'">该区间没有进程采样</template>
+                <template v-else>没有读到进程列表</template>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

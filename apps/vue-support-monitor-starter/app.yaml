@@ -90,8 +90,7 @@ loginConfig:
       icon: User
   captcha: false
   otp: false
-  slider: true
-  sliderType: simple
+  slider: false
   logoUrl: /logo.svg
   brandName: 监控管理
   title: 监控管理平台

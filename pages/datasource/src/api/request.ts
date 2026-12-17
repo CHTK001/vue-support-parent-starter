@@ -173,6 +173,22 @@ function peel(value: unknown, depth = 0): unknown {
  * @param params 查询参数，undefined / null / 空串会被丢弃
  * @return 解包后的业务数据
  */
+/** 读取 cookie（CSRF double-submit 用；同源 fetch 不会自动带请求头） */
+function readCookie(name: string): string {
+  if (typeof document === "undefined") {
+    return "";
+  }
+  const hit = new RegExp("(?:^|;\\s*)" + name + "=([^;]*)").exec(document.cookie || "");
+  return hit ? decodeURIComponent(hit[1]) : "";
+}
+
+/**
+ * 发起请求并逐层解包信封，返回业务数据。
+ *
+ * <p>写请求必须带 {@code X-CSRF-TOKEN}：oauth 的 CSRF 过滤器对状态变更请求做
+ * double-submit 校验（请求头 == XSRF-TOKEN cookie，且 Redis 里有该令牌）。本客户端
+ * 是模块私有 fetch，不经过宿主 httpCrypto 拦截器，因此要在这里显式补上。</p>
+ */
 async function request<T>(method: string, path: string, body?: unknown, params?: Record<string, unknown>, options?: RequestOptions): Promise<T> {
   const init: RequestInit = {
     method,
@@ -182,6 +198,12 @@ async function request<T>(method: string, path: string, body?: unknown, params?:
   const token = getAccessToken();
   if (token) {
     (init.headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    const xsrf = readCookie("XSRF-TOKEN");
+    if (xsrf) {
+      (init.headers as Record<string, string>)["X-CSRF-TOKEN"] = xsrf;
+    }
   }
   if (body !== undefined) {
     // FormData 必须**原样交给 fetch**：由浏览器自己生成 multipart/form-data
