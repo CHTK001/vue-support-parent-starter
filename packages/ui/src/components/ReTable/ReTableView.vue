@@ -37,6 +37,8 @@ const props = withDefaults(
     rowKey?: string;
     /** 是否显示 checkbox */
     selectable?: boolean;
+    /** 外部选中行 key 集合（主组件持有跨页选中时按它同步，清空勾选也走这里） */
+    selectedRowKeys?: string[];
     /** 右键菜单项（有值才接管右键） */
     contextMenu?: ReTableContextMenuItem[];
     /** 空数据提示文字 */
@@ -50,6 +52,7 @@ const props = withDefaults(
     layout: () => ({}),
     rowKey: "id",
     selectable: false,
+    selectedRowKeys: undefined,
     contextMenu: () => [],
     emptyText: "暂无数据",
     indexOffset: 0,
@@ -65,6 +68,22 @@ const emit = defineEmits<{
 
 /** 选中行 key 集合 */
 const selectedKeys = ref<Set<string>>(new Set());
+
+/**
+ * 外部选中集合同步（主组件持有跨页选中）。
+ *
+ * <p>ReTable 的勾选真相在它自己的 selectedRowsMap 里：批量提交后调用
+ * `tableRef.clearSelection()` 只清得掉那份 map，视图层的 checkbox 若不同步就会
+ * 留成「已勾但不计入批量」的假状态。因此 selectedRowKeys 有值即按它为唯一真相。</p>
+ */
+watch(
+  () => props.selectedRowKeys,
+  (keys) => {
+    if (!keys) return;
+    selectedKeys.value = new Set(keys.map((k) => String(k)));
+  },
+  { immediate: true },
+);
 
 /** 行 key 取值（rowKey 为空时退回索引） */
 function keyOfRow(row: Record<string, unknown>, index: number): string {
@@ -441,17 +460,8 @@ function indexText(index: number): string {
   border-color: color-mix(in srgb, var(--el-color-primary) 55%, var(--el-border-color));
   background: color-mix(in srgb, var(--el-color-primary) 6%, var(--el-bg-color-overlay));
 }
-/* 选中行左侧主色竖条：用伪元素而不是 box-shadow，既保持 inset 阴影「不占布局宽度」
-   的效果，又不增加 box-shadow 声明数（组件库 surface 快照按声明数比对）。 */
-.re-table__view-item--selected::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--el-color-primary);
-}
+/* 选中态只由行内 checkbox + 底色表达，不再画左缘主色竖条（绸带感）：勾选框才是唯一
+   可点入口，竖条会让人以为「点了行就变绸带」而不是勾选。 */
 .re-table__view-item--selected:hover {
   transform: translateY(-1px);
 }

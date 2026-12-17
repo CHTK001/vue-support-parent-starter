@@ -1263,8 +1263,6 @@ const layoutPrefs = ref<LabLayoutPrefs>(readLayoutPrefs())
 /** 底部终端面板（v-model:show-bottom-panel） */
 const showTerminal = ref(layoutPrefs.value.terminal)
 const terminalTabs = [{ id: 'terminal', label: '终端', icon: 'Terminal' }]
-// 恢复上次的侧栏显隐
-showSidebar.value = layoutPrefs.value.sidebar
 
 watch(
   layoutPrefs,
@@ -1381,8 +1379,8 @@ function onSearchReplaceAll(): void {
   showTabNotice(changed ? `已在 ${changed} 个文件全部替换` : '没有可替换的结果')
 }
 
-/** 侧栏显隐（快捷键 Ctrl+B 与顶栏开关共用） */
-const showSidebar = ref(true)
+/** 侧栏显隐（快捷键 Ctrl+B 与顶栏开关共用；初始值来自「自定义布局」落盘） */
+const showSidebar = ref(layoutPrefs.value.sidebar)
 
 /** 大纲点符号跳行：按符号名在编辑区中找首个命中行 */
 function jumpToSymbol(label: string): void {
