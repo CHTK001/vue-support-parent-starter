@@ -862,9 +862,9 @@ onMounted(async () => {
   height: 100%;
   min-height: 0;
   background:
-    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 18%, transparent), transparent 68%),
-    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 13%, transparent), transparent 62%),
-    var(--bg-fill);
+    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 22%, transparent), transparent 68%),
+    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 16%, transparent), transparent 62%),
+    color-mix(in srgb, var(--brand-500) 10%, var(--bg-fill));
 }
 
 .mx-canvas {

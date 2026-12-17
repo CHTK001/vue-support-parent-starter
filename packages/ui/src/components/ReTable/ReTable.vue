@@ -2030,9 +2030,12 @@ watch(activePaginationMode, (val, old) => {
  * 与 vxe 的 `@scroll-boundary`（threshold 120）同口径，汇入同一 {@link loadMoreForScroll}，
  * 由其内部的代际/加载中守卫防重（连滚到底只发一次）。
  */
-function onElementBodyScroll(event: Event): void {
+function onElementBodyScroll(): void {
   if (!isScrollPaging.value || useVxe.value) return;
-  const el = event.currentTarget as HTMLElement | null;
+  // Element Plus 的 `scroll` 事件只给 {scrollLeft, scrollTop}，滚动尺寸仍要读内部滚动容器；
+  // 旧实现读 `event.currentTarget`，在 EP 2.x 下恒为 undefined，等于从不触发加载更多。
+  const root = (elTableRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
+  const el = root?.querySelector<HTMLElement>(".el-scrollbar__wrap") ?? root ?? null;
   if (!el) return;
   const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
   if (gap <= SCROLL_BOUNDARY_THRESHOLD) void loadMoreForScroll();

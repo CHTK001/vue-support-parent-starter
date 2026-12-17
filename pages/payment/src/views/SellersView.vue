@@ -12,6 +12,7 @@ import {
   type MerchantDTO, type MerchantVO,
 } from "../api/paymentApi";
 import { MERCHANT_STATUS_TAG, displayName, fmtTime } from "./payCommon";
+import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
 
 interface SellerExtra { location?: string; businessHours?: string; qualification?: string }
@@ -88,6 +89,45 @@ async function load({ page, pageSize: size }: ReTableLoadParams): Promise<RePage
 }
 async function reload(page = pageNo.value): Promise<void> { await table.value?.goto(page, pageSize.value); }
 
+/** 导出当前筛选下的全部销售商（分页拉全量；状态筛选与列表同口径在前端过滤） */
+const exporting = ref(false);
+async function exportSellers(): Promise<void> {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const keyword = String(searchModel.value.keyword ?? "").trim() || undefined;
+    const status = String(searchModel.value.status ?? "");
+    const { rows: all, truncated } = await collectAll<MerchantVO>((page, size) =>
+      fetchMerchantPage({ page, size, merchantName: keyword }),
+    );
+    const filtered = status ? all.filter((row) => String(row.status) === status) : all;
+    if (!filtered.length) {
+      ElMessage.warning("当前筛选没有可导出的销售商");
+      return;
+    }
+    downloadCsv(
+      `销售商-${stampSuffix()}`,
+      [
+        { title: "销售商", value: (r) => r.merchantName },
+        { title: "编号", value: (r) => r.merchantNo ?? "" },
+        { title: "地点", value: (r) => extraOf(r.remark).location || "" },
+        { title: "负责人", value: (r) => displayName(r.contactName, "负责人信息不可用") },
+        { title: "联系方式", value: (r) => r.contactPhone || r.contactEmail || "" },
+        { title: "资质证书", value: (r) => r.businessLicense || extraOf(r.remark).qualification || "" },
+        { title: "营业时间", value: (r) => extraOf(r.remark).businessHours || "" },
+        { title: "状态", value: (r) => r.statusDesc || (r.status === 1 ? "启用" : "停用") },
+        { title: "创建时间", value: (r) => fmtTime(r.createdAt) },
+      ],
+      filtered,
+    );
+    if (truncated) ElMessage.warning("数据量超过 5000 条，导出已截断");
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "导出销售商失败");
+  } finally {
+    exporting.value = false;
+  }
+}
+
 const dialogVisible = ref(false); const submitting = ref(false); const editingId = ref<number | null>(null);
 /** 正在启停/删除的销售商 id：同一时刻只允许一行写操作在途。 */
 const busyId = ref<number | null>(null);
@@ -162,7 +202,7 @@ onMounted(() => { void reload(1); });
             />
           </template>
           <template #toolbar>
-            <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><el-tooltip placement="top" content="销售商即商户台账；商品页「关联商户」支持多选销售商"><ReButton type="primary" icon="Plus" tip="新增销售商（销售商即商户台账）" aria-label="新增销售商" @click="openCreate">新增销售商</ReButton></el-tooltip></div>
+            <div class="seller-toolbar"><span class="seller-toolbar__spacer" /><ReButton layout="square" :loading="exporting" icon="Download" tip="导出当前筛选的全部销售商（CSV）" aria-label="导出销售商 CSV" @click="exportSellers" /><el-tooltip placement="top" content="销售商即商户台账；商品页「关联商户」支持多选销售商"><ReButton type="primary" icon="Plus" tip="新增销售商（销售商即商户台账）" aria-label="新增销售商" @click="openCreate">新增销售商</ReButton></el-tooltip></div>
           </template>
           <template #col-seller="{ row }"><b>{{ (row as unknown as MerchantVO).merchantName }}</b><div class="seller-no">{{ (row as unknown as MerchantVO).merchantNo || "—" }}</div></template>
           <template #col-location="{ row }">{{ extraOf((row as unknown as MerchantVO).remark).location || "-" }}</template>
