@@ -1178,7 +1178,7 @@ onMounted(async () => {
         <div class="trace-summary-title">
           <h2 class="trace-detail-title">链路详情</h2>
           <span class="trace-summary-id">
-            <span class="trace-id">{{ summary.traceId }}</span>
+            <span class="trace-id" :title="summary.traceId ?? ''">{{ summary.traceId }}</span>
             <CopyButton :text="summary.traceId ?? ''" label="TraceId" />
           </span>
         </div>
@@ -1260,7 +1260,7 @@ onMounted(async () => {
       <SpanTracePanel v-if="viewMode === 'spans'" :key="summary.traceId" :logger-trace-id="summary.traceId ?? ''" :events="traceEvents" :trace-provider="summary.traceProvider" />
       <!-- 事件树视图：事件节点与详情节点位于右侧分析区，不再挤占左侧链路根列表 -->
       <template v-else-if="viewMode === 'tree'">
-        <div v-loading="detailLoading" class="trace-event-tree">
+        <div v-loading="detailLoading" element-loading-background="transparent" class="trace-event-tree">
           <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
           <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="eventTreeData.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
@@ -1301,7 +1301,7 @@ onMounted(async () => {
           流程图为该链路事件的<b>时间时序视图</b>（日志事件无 span 父子关系，按发生顺序连边，非服务调用拓扑）；
           节点颜色对应日志级别，点击节点查看该事件完整详情。
         </p>
-        <div v-loading="detailLoading" class="trace-flow">
+        <div v-loading="detailLoading" element-loading-background="transparent" class="trace-flow">
           <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
           <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
@@ -1330,7 +1330,7 @@ onMounted(async () => {
 
       <!-- 时间轴视图（默认）：点行展开详情，窄容器改用抽屉 -->
       <template v-else>
-        <div v-loading="detailLoading" class="trace-timeline">
+        <div v-loading="detailLoading" element-loading-background="transparent" class="trace-timeline">
           <ReErrorState v-if="eventsError" size="compact" :description="eventsError" retry-text="重试" @retry="retryTraceEvents" />
           <ReEmpty v-else-if="traceEvents.length === 0 && !detailLoading" description="该链路暂无事件" :image-size="64" />
           <ReEmpty v-else-if="visibleEvents.length === 0 && !detailLoading" description="无匹配事件（调整级别 / 关键字过滤）" :image-size="64" />
@@ -1383,7 +1383,7 @@ onMounted(async () => {
            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7M8 12h12" /></svg>
          </ReButton>
       </div>
-      <div v-loading="detailLoading" class="trace-inspector-body">
+      <div v-loading="detailLoading" element-loading-background="transparent" class="trace-inspector-body">
         <TraceEventDetail
           v-if="drawerEvent"
           :event="drawerEvent"
@@ -1478,6 +1478,24 @@ onMounted(async () => {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
+}
+
+/* 快捷时间范围：与其它字段同基线横排。此前是列方向，5 个按钮竖着堆成
+   120px 高的一列，把工具条顶成两行半、右侧挤出大片空白（2026-12-17 截图实测）。 */
+.trace-toolbar .toolbar-field.trace-quick-ranges {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 1px;
+}
+
+.trace-quick-ranges :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.trace-quick-ranges :deep(.quick-item--active) {
+  font-weight: 600;
 }
 
 .trace-toolbar .field-label {
@@ -1670,7 +1688,7 @@ onMounted(async () => {
 }
 
 .trace-node-tags {
-  flex: 0 1 180px;
+  flex: 1 1 auto;
   display: inline-flex;
   overflow: hidden;
   align-items: center;
@@ -1913,8 +1931,12 @@ onMounted(async () => {
 }
 
 .trace-summary-id .trace-id {
-  overflow-wrap: anywhere;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
 }
 
 .trace-summary-stats {
@@ -2004,7 +2026,10 @@ onMounted(async () => {
 }
 
 .trace-duration-meta {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
