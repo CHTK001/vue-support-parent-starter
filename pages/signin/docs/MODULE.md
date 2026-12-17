@@ -39,12 +39,14 @@
 - ~~个人中心埋点注册（源码接线）~~（2026-12-14，证据：`pages/signin/src/index.ts` 安装时登记「每日签到」菜单与「签到」页签，loader 指向 `SignInMine.vue`；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
 - ~~个人中心埋点增强（来源与登录可见性）~~（2026-12-15，证据：登记补 `source/tip/visible(ctx.loggedIn)`，主题层按权限上下文求值；定向 vue-tsc `TARGET_HITS=0`；登录态真点进签到页签仍单列 §6）
 - ~~分区独立状态、请求序号、本地日期与审计抽屉~~（2026-12-15，证据：`SignInMine.vue` 统计/日历/等级/流水/榜单各自 loading/失败/重试，切月/翻页/切周期用序号丢弃旧响应；本地日期生成替代 UTC 切片；Socket 推送校验 `userId`；`SignInManage.vue` 配置审计抽屉走 `pageConfigAudit`；签到/考勤两包定向 vue-tsc `TARGET_HITS=0`，194 直连复验审计分页 200）
-- ~~顶栏签到入口 install 期注册 + setting 门控~~（2026-12-16，证据：`src/header/ReSignInEntry.vue`（异步组件，`/signin/today` 判已签、点击未签走 `/signin/do`、已签跳 `/signin/mine`，状态未取到不猜）；`installSigninHeader(register)` 交宿主 `registerHeaderItem`，theme 用 `<Teleport to="#koi-header-extra">` 渲染进既有 header 槽位并在条目流跳过该 key；报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段 core 8/8 + setting 9/9 + retry 10/10（含槽位内单实例与 aria-live 断言），截图 `40`~`44`；定向 `vue-tsc` 目标文件零命中）
+- ~~顶栏签到入口 install 期注册 + setting 门控~~（2026-12-16，证据：`src/header/ReSignInEntry.vue`（异步组件，`/signin/today` 判已签、点击未签走 `/signin/do`、已签跳 `/signin/mine`，状态未取到不猜）；`installSigninHeader(register)` 交宿主 `registerHeaderItem`，theme 用 `<Teleport to="#koi-header-extra">` 渲染进既有 header 槽位并在条目流跳过该 key；报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段五段全绿（见下条 P1 记录），截图 `40`~`46`；定向 `vue-tsc` 目标文件零命中）
 - ~~顶栏签到 P0 增强（同源/不误签/幂等覆盖）~~（2026-12-16，证据：入口订阅 socket `signin:done` 并退订；`signed===null` 点击先 `refresh()` 再决定，retry 段真实 abort `/signin/today` 后点击只重发 today（2→3）、零 `/signin/do`；`alreadySigned` 以服务端结果覆盖本地态；无 `userId` 不渲染；成功/失败写 `aria-live` 播报）
 
-## 5. 任务：进行中
+- ~~P1 入口与页面增强~~（2026-12-17 验收通过，证据：五段全绿 `core 9/9`、`popover 13/13`（「连续 N 天 · 累计 N 天」+ 7 格 + 积分 + 去签到页跳转零 `/signin/do`）、`page 8/8`（`Home` 聚焦「今天」）、`retry 10/10`（abort `today` 后点击只重发 today、零 `do`）、`setting 9/9`；产物 20:56:57 含 `calendar-cell[data-date=`；截图 `45-signin-popover.png`、`46-signin-calendar-home.png`，报告 `04-系统/签到与打卡/签到与打卡.md`）
+  - 同轮修两处真实缺陷：日历 `Home`/方向键按 `days` 下标取 DOM 错位（改按 `data-date` 定位、方向键按日期加减回查）；`today` 用 UTC 切片在凌晨差一天（改本地日期，与签到页同口径）
+  - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
-- P1 入口与页面增强（2026-12-16 开始）：顶栏摘要弹层（连续/累计/积分 + 最近 7 天 + 去签到页）**已浏览器验收**（popover 13/13：文案「连续 1 天 · 累计 1 天」、7 格、积分 10、去签到页跳转且零 `/signin/do`）；日历 `Home` 回今天已落码（并修 `today` UTC→本地、按 `data-date` 定位避免空占位错位），首次浏览器跑暴露 off-by-one（焦点落到次日）后已修，**待后端窗口复验**；集章卡零连续空态已落码。本轮 18170 多次掉线（19:08 抢到窗口跑完 core 9/9 与 popover 13/13，随后 `retry`/`setting`/`page` 复跑遇 `000/502`），未擅自重启服务。
+## 5. 任务：进行中
 
 - 正式宿主接线与浏览器生产级复验（2026-12-16 结论）：194 增强版后端已发布并直连复验；签到页已在 vite dev 下真实渲染一次（路由、六个业务请求、统计卡截图），其余控件真点被 Obscura `blob:` wasm Worker 失败挡住（生产产物同样失败）。探针 `temp/signin-194-accept/browser-accept2.cjs` 就绪，待在可运行 Worker 的浏览器环境补测。
 
