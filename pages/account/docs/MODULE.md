@@ -39,7 +39,10 @@
 
 ## 5. 任务：进行中
 
-- MailX 版式邮箱工作台（2026-12-17 开始，**代码已入库、浏览器未验**）：新增 `pages/account/src/account/mailx/`（`MailxWorkbench` / `MailxSidebar` / `MailxList` / `MailxReader` / `MailxComposer` / `mailx-format.ts`），按 MailX（Apache-2.0）邮箱界面的结构重写：画布左侧账号/文件夹树（服务商徽标、未读数、展开文件夹）、右侧圆角岛（列表 420px + 阅读区），列表为自绘两行堆叠行，阅读区 HTML 走沙箱 iframe，写信带正文格式与阅读回执。路由 `/account/mailbox` 已切到新组件，旧 Flectar 版保留在 `/account/mailbox-classic`（隐藏，可回滚），全屏 `/account/mailbox-standalone` 同用新版。数据全部接现有接口（`/api/accounts/{id}/mailbox/**`、`/api/mailbox-unified/messages`），未引入 MailX 的本地库、AI、MCP、更新器等与当前后端无关的能力，颜色只用 koi 令牌、未使用其品牌素材。编译/类型：`vue/compiler-sfc` 解析 6 个文件通过；定向 `vue-tsc`（新组件 + 两个 api）账户侧 0 错误（全量仅 4 条既有基线噪声）。浏览器：一次 8848 自起实例里只验到「登录 + 落到 `/account/mailbox`」，`.mx-side` 未出现——当时端口被并发会话抢占/产物可能是他人旧 dev 实例，不能据此判组件缺陷；下一步在稳定窗口跑 `temp/mailbox-accept/mailx-smoke.mjs`（自起 vite → 断言外壳 256/420/16、真实行、详情、写信 → 截图 92–94）。
+- MailX 版式邮箱工作台（2026-12-17 开始，**列表/详情/写信已在真实 163 邮箱上截图取证；本轮三处体验修正待重建复验**）：
+  - 已取证：`98-邮箱重构MailX-列表实拍.png`（163 账号 39 未读、账号树可展开文件夹、420px 列表、未读点/头像/主题/预览/时间）、`99-...详情实拍.png`（主题 + 发件人/收件人/时间 + 正文 + 8 个工具按钮）、`97-...写信.png`（收件人/抄送/主题/正文格式/阅读回执）。
+  - 本轮修正（代码已提交 `3256a453b`，产物未重建）：① 画布底色改为 koi 变量组合（`color-mix(brand-500 18%/13%)` + `--bg-fill`），与白色岛拉开层次；② 写信正文改用 `@repo/ui/re-rich-text`（TipTap）组件编辑 HTML，新增 Markdown 模式（源码 + 本地安全子集预览），发送时 Markdown 转 HTML；③ 回执文案统一为「已读回执」，HTML/Markdown 都会注入 1×1 像素（`/mail-open/{id}.gif`），纯文本明确提示不注入；④ 详情发件人/地址单行省略。
+  - 待办：`vite build` 重建 dist 后复拍写信页（富文本工具栏 / Markdown 双栏）与回执面板；`marked` 依赖曾加后撤销，Markdown 用 `mailx-format.ts` 的内置子集渲染（标题/粗斜体/代码/列表/引用/链接/分隔线），不引入新依赖。
 - 账号资产页生产级逐控件验收复跑（2026-12-17 开始；已完成稳定窗口一轮 **14/15**，唯一 FAIL 是探针把 KPI「临时邮箱 5」当期望行数、而 `segment=TEMP_MAIL` 还覆盖 `cu.ma` 域名共 7 行属断言口径错；探针已改为「KPI 置 on + 捕获 `segment=TEMP_MAIL` 的 200 + 行数等于该响应对应行数」。阻塞：8848 属主轮换与 8082 反复 000/502；下一步：两端口同时稳定后复跑并补密钥/模板页与写路径；证据 `D:\ch\验收报告\04-系统\账号资产生产级验收\账号资产生产级验收.md`）
 
 ## 6. 任务：未完成
