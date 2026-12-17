@@ -532,7 +532,12 @@ onUnmounted(() => {
 
 <style scoped>
 /* 页面骨架复用 pages/system 的 system-page 通用类（页头 + 卡片 + 空态）；
- * 这里只保留签到自己的栅格与流水/榜单行。 */
+ * 这里只保留签到自己的栅格与流水/榜单行。
+ * 卡片 flex-shrink:0：.system-page 是 height:100% 的 flex 列，多卡片时默认 shrink
+ * 会把卡片压扁并裁掉内容。 */
+.system-page__card {
+  flex: 0 0 auto;
+}
 .signin-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

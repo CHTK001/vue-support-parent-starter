@@ -306,6 +306,9 @@ onUnmounted(() => {
 /* 页面骨架复用 pages/system 的 system-page 通用类（system-page.css）：
  * 根纵向 flex + 16px 间距，页头两行标题，卡片同款圆角/描边/底色。
  * 这里只保留打卡内容自己的排版（时段胶囊、记录、操作行）。 */
+.system-page__card {
+  flex: 0 0 auto;
+}
 .att-row {
   display: flex;
   align-items: center;

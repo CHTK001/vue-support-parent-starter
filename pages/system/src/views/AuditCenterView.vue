@@ -54,7 +54,7 @@ function resolveTab(): AuditTab {
 const active = ref<AuditTab>(resolveTab());
 
 /**
- * 首次激活标志：页签打开过才挂载子页面，避免一次进入就把两个日志页的表格都拉起来。
+ * 首次激活标志：页签打开过才挂载子页面，避免一次进入就把三个日志页的表格都拉起来。
  */
 const loaded = reactive<Record<AuditTab, boolean>>({ operation: false, login: false, error: false });
 

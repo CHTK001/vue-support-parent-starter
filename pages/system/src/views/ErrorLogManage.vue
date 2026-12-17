@@ -6,8 +6,10 @@
  * 一起构成审计中心三个页签；本页只做展示，不提供删除/清理（清理入口保留在后端管理端点）。</p>
  */
 import { computed, ref, defineAsyncComponent } from "vue";
+import { ElMessageBox } from "element-plus";
+import { message } from "@repo/core";
 
-import { getErrorLogDetail, pageForErrorLog } from "../api/systemApi";
+import { cleanErrorLog, getErrorLogDetail, pageForErrorLog } from "../api/systemApi";
 import type { SysErrorLog } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 
@@ -45,6 +47,37 @@ function handleReset() {
 
 function reload() {
   tableRef.value?.reload();
+}
+
+/**
+ * 清理 N 天前的异常日志（后端 `DELETE /v2/log/error/clean`）。
+ *
+ * <p>破坏性操作，先弹确认；取消（reject "cancel"/"close"）不静默当失败。</p>
+ */
+async function handleClean() {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "清理多少天前的异常日志？该操作不可撤销。",
+      "清理异常日志",
+      {
+        confirmButtonText: "清理",
+        cancelButtonText: "取消",
+        inputValue: "30",
+        inputPattern: /^\d+$/,
+        inputErrorMessage: "请输入正整数天数",
+        type: "warning",
+      },
+    );
+    const days = Number(value);
+    const res = await cleanErrorLog(days);
+    message.success(`已清理 ${res?.data ?? 0} 条异常日志`);
+    tableRef.value?.reload();
+  } catch (e) {
+    if (e === "cancel" || e === "close") {
+      return;
+    }
+    message.error((e as Error)?.message ?? "清理失败");
+  }
 }
 
 async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
@@ -174,6 +207,10 @@ const columns: ReTableColumn[] = [
       v-model:page="query.page"
       v-model:page-size="query.pageSize"
     >
+      <template #toolbar>
+        <ReButton type="danger" text icon="Delete" @click="handleClean">清理</ReButton>
+      </template>
+
       <template #empty>
         <div class="page-empty">
           <span class="page-empty__icon"><ReIcon name="Warning" :size="22" /></span>

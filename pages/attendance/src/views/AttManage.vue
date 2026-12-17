@@ -757,7 +757,12 @@ onMounted(() => {
 
 <style scoped>
 /* 页面骨架复用 pages/system 的 system-page 通用类（根 flex + 页头 + 卡片）；
- * 这里只保留本业务自己的规则行、周历格子与表单排版。 */
+ * 这里只保留本业务自己的规则行、周历格子与表单排版。
+ * 卡片必须 flex-shrink:0：.system-page 是 height:100% 的 flex 列，多卡片时默认
+ * shrink 会把卡片压扁并裁掉内容（实测周历只剩 28px 高）。 */
+.system-page__card {
+  flex: 0 0 auto;
+}
 .att-loading,
 .att-empty {
   color: var(--text-secondary);

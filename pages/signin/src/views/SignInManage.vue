@@ -686,7 +686,13 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-/* 页面骨架复用 pages/system 的 system-page 通用类；settings-card 只补纵向间距。 */
+/* 页面骨架复用 pages/system 的 system-page 通用类；settings-card 只补纵向间距。
+ * 卡片 flex-shrink:0：.system-page 是 height:100% 的 flex 列，多卡片时默认 shrink
+ * 会把卡片压扁并裁掉内容。 */
+.system-page__card {
+  flex: 0 0 auto;
+}
+
 .settings-card {
   display: flex;
   flex-direction: column;

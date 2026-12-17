@@ -163,8 +163,9 @@ interface ReTreeProps {
   // -- ReTree 自身扩展 --
   /**
    * 视觉密度：
-   * - `compact`（默认）：IDE 侧栏树——13px、22px 行高、箭头用 chevron、悬停整行浅底；
-   * - `default`：旧的 14px / 32px 行高样式。
+   * - `compact`（默认）：IDE 侧栏树——13px、24px 行高、悬停整行浅底；
+   * - `default`：14px / 32px 行高样式。
+   * 折叠箭头两种密度都复用 Element Plus 的三角（不再自绘 chevron）。
    */
   /** 布局：el（默认，原生 el-tree 观感）/ koi（IDE 侧栏紧凑观感） */
   layout?: "el" | "koi";

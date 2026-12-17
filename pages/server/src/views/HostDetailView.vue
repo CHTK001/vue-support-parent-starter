@@ -38,6 +38,7 @@ import HostStatusMetrics from "../components/profile/HostStatusMetrics.vue";
 import ProfileStartup from "../components/profile/ProfileStartup.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 import ProfileHistory from "../components/profile/ProfileHistory.vue";
+import ArgusProcesses from "../components/profile/ArgusProcesses.vue";
 import ProfileGpus from "../components/profile/ProfileGpus.vue";
 import ProfileSensors from "../components/profile/ProfileSensors.vue";
 import ProfileMemoryModules from "../components/profile/ProfileMemoryModules.vue";
@@ -1749,14 +1750,8 @@ async function releaseHostMemory(): Promise<void> {
       <ReButton icon="RefreshRight" type="primary" :show-text="true" @click="refreshNow()">重试</ReButton>
     </div>
 
-    <!-- Argus 进程页：内容由下方 .argus-process-panel 的「进程」分区承载（无顶部读数带与页签） -->
-    <div class="argus-host">
-      <ProfilePerformance
-        :model="perfModel"
-        :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
-      />
-      <ProfileHistory :host-id="hostId" :model="perfModel" />
-    </div>
+    <!-- Argus 进程页：整页只有进程表 + 右侧本机配置 + 底部状态条（无读数带、无页签） -->
+    <ArgusProcesses :host-id="hostId" :spec="processHostSpec" :refresh-ms="2000" />
 
     <!-- ================= 遥测控制台（旧版：只保留「进程」分区，其余区块由 CSS 隐藏） ================= -->
     <div class="panel argus-process-panel" v-if="false">
