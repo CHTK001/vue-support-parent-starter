@@ -63,6 +63,7 @@
             @batch-archive="batchArchive"
             @batch-delete="batchDelete"
             @load-more="loadMore"
+            @quick="onQuick"
           />
           <MailxReader
             :message="detail"
@@ -667,7 +668,7 @@ async function sendMail(payload: MailboxSendRequest): Promise<void> {
   try {
     const result = await sendMailboxMessage(accountId, payload);
     if (result?.success) {
-      message.success(result.tracked ? '邮件已发送（已开启阅读回执）' : '邮件已发送');
+      message.success(result.tracked ? '邮件已发送（已开启已读回执）' : '邮件已发送');
       closeCompose();
       activeFolder.value = sentKey.value;
       await syncList(true);
@@ -704,6 +705,46 @@ async function saveDraft(payload: MailboxSendRequest): Promise<void> {
     message.error(e?.message || '保存草稿失败');
   } finally {
     savingDraft.value = false;
+  }
+}
+
+/**
+ * 行内快捷动作（星标 / 已读 / 归档 / 删除）。
+ *
+ * @param action 动作
+ * @param msg 邮件行
+ */
+async function onQuick(action: 'flag' | 'seen' | 'archive' | 'delete', msg: MailboxMessage): Promise<void> {
+  const accountId = String(msg.accountId || account.value?.accountId || '');
+  if (!accountId) return;
+  const folder = msg.folder || activeFolder.value;
+  try {
+    if (action === 'flag') {
+      const target = !msg.flagged;
+      await flagMailboxMessage(accountId, msg.id, folder, target);
+      msg.flagged = target;
+      return;
+    }
+    if (action === 'seen') {
+      await markSeen(accountId, msg, !!msg.unread);
+      return;
+    }
+    if (action === 'archive') {
+      if (!archiveKey.value) {
+        message.warning('该邮箱没有归档文件夹');
+        return;
+      }
+      await moveMailboxMessage(accountId, msg.id, folder, archiveKey.value);
+      messages.value = messages.value.filter(item => rowKey(item) !== rowKey(msg));
+      return;
+    }
+    const ok = await confirmThen(message.confirm, `确认删除「${subjectOf(msg)}」？删除后无法从本界面恢复。`, '删除邮件');
+    if (!ok) return;
+    await deleteMailboxMessage(accountId, msg.id, folder);
+    messages.value = messages.value.filter(item => rowKey(item) !== rowKey(msg));
+    if (detail.value && rowKey(detail.value) === rowKey(msg)) closeDetail();
+  } catch (e: any) {
+    message.error(e?.message || '操作失败');
   }
 }
 
@@ -822,7 +863,7 @@ async function toggleReceipt(): Promise<void> {
     receiptRows.value = (await listMailboxTracking(account.value.accountId, 20)) ?? [];
   } catch (e: any) {
     receiptRows.value = [];
-    message.error(e?.message || '读取阅读回执失败');
+    message.error(e?.message || '读取已读回执失败');
   } finally {
     receiptLoading.value = false;
   }

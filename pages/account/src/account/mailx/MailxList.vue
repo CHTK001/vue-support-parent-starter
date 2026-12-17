@@ -102,6 +102,20 @@
             <div class="mx-row__subject ellipsis">{{ subjectOf(msg) }}</div>
             <div v-if="previewLines > 0" class="mx-row__preview" :class="`is-lines-${previewLines}`">{{ msg.preview || '—' }}</div>
           </div>
+          <div v-if="!selectionMode" class="mx-row__quick" role="toolbar" :aria-label="`快捷操作 ${subjectOf(msg)}`">
+            <button type="button" class="mx-qbtn" :title="msg.flagged ? '取消星标' : '标星'" :aria-label="msg.flagged ? '取消星标' : '标星'" @click.stop="$emit('quick', 'flag', msg)">
+              <ReIcon :name="msg.flagged ? 'StarFilled' : 'Star'" :size="13" />
+            </button>
+            <button type="button" class="mx-qbtn" :title="msg.unread ? '标为已读' : '标为未读'" :aria-label="msg.unread ? '标为已读' : '标为未读'" @click.stop="$emit('quick', 'seen', msg)">
+              <ReIcon :name="msg.unread ? 'Message' : 'View'" :size="13" />
+            </button>
+            <button type="button" class="mx-qbtn" title="归档" aria-label="归档" @click.stop="$emit('quick', 'archive', msg)">
+              <ReIcon name="Box" :size="13" />
+            </button>
+            <button type="button" class="mx-qbtn is-danger" title="删除" aria-label="删除" @click.stop="$emit('quick', 'delete', msg)">
+              <ReIcon name="Delete" :size="13" />
+            </button>
+          </div>
         </div>
         <div v-if="hasMore" class="mx-list__more">
           <button type="button" :disabled="loading" @click="$emit('load-more')">{{ loading ? '加载中…' : '加载更多' }}</button>
@@ -160,6 +174,7 @@ const emit = defineEmits<{
   (e: 'batch-archive'): void;
   (e: 'batch-delete'): void;
   (e: 'load-more'): void;
+  (e: 'quick', action: 'flag' | 'seen' | 'archive' | 'delete', msg: MailboxMessage): void;
 }>();
 
 const filterOptions = [
@@ -480,6 +495,50 @@ function onScroll(event: Event): void {
   color: var(--text-tertiary);
   font-size: 11.5px;
   white-space: nowrap;
+}
+
+/* 悬停快捷动作：固定在行右下角，不推挤文本 */
+.mx-row__quick {
+  position: absolute;
+  right: 8px;
+  bottom: 7px;
+  display: flex;
+  gap: 1px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-container);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s var(--ease-out, ease);
+}
+
+.mx-row:hover .mx-row__quick,
+.mx-row:focus-within .mx-row__quick {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mx-qbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mx-qbtn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mx-qbtn.is-danger:hover {
+  color: var(--status-danger, var(--pulse-alarm));
 }
 
 .mx-row__subject {
