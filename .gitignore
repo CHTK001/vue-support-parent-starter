@@ -2,6 +2,9 @@
 node_modules/
 .pnpm-store/
 
+# 一次性命令把源码 cat 成 txt 留下的临时文件（如 temp_head_traceview.txt）
+temp_*.txt
+
 # 构建产物
 # node 服务端打包产物与验收快照目录（dist-node / dist-node2 / dist-verify2）。
 # 这三个目录此前没被忽略，导致 git 每次 status/merge 都要遍历它们；
