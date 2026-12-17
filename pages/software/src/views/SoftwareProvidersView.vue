@@ -386,6 +386,13 @@ onBeforeUnmount(releaseLogos);
       <ReButton layout="square" size="small" icon="Search" tip="查询" @click="pageNum = 1; void load()" />
     </div>
 
+    <div v-if="bootstrapped && !loadError" class="sw-pager">
+      <span class="sw-dim">共 {{ total }} 个</span>
+      <ReButton layout="square" size="small" icon="ArrowLeft" tip="上一页" :disabled="pageNum <= 1" @click="goto(-1)" />
+      <span class="sw-dim">{{ pageNum }} / {{ totalPages }}</span>
+      <ReButton layout="square" size="small" icon="ArrowRight" tip="下一页" :disabled="pageNum >= totalPages" @click="goto(1)" />
+    </div>
+
     <div v-if="!bootstrapped" class="sw-provider-grid" aria-busy="true">
       <div v-for="i in 8" :key="i" class="sw-provider-card sw-provider-card--skeleton">
         <div class="sw-skeleton-line sw-skeleton-line--w60" />
@@ -433,13 +440,6 @@ onBeforeUnmount(releaseLogos);
     </div>
 
     <ReErrorState v-if="bootstrapped && loadError" class="sw-empty" type="server" :description="`提供商列表不可用：${loadError}`" retry-text="重试" @retry="load" />
-
-    <div class="sw-pager">
-      <span class="sw-dim">共 {{ total }} 个</span>
-      <ReButton layout="square" size="small" icon="ArrowLeft" tip="上一页" :disabled="pageNum <= 1" @click="goto(-1)" />
-      <span class="sw-dim">{{ pageNum }} / {{ totalPages }}</span>
-      <ReButton layout="square" size="small" icon="ArrowRight" tip="下一页" :disabled="pageNum >= totalPages" @click="goto(1)" />
-    </div>
 
     <ReDialog v-model="dialog" :title="editing ? '编辑提供商' : '新增提供商'" width="720" :footer-hidden="false" confirm-text="保存" cancel-text="取消" @ok="save" @cancel="dialog = false">
       <el-form :model="form" label-width="110px">
@@ -556,6 +556,6 @@ onBeforeUnmount(releaseLogos);
 .sw-skeleton-line--w80 { width: 80%; }
 @keyframes sw-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
 @media (prefers-reduced-motion: reduce) { .sw-skeleton-line { animation: none; } }
-.sw-pager { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 12px; }
+.sw-pager { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 2px 4px 6px; }
 </style>
 <style src="../styles/software.css"></style>

@@ -174,10 +174,11 @@ export function markSwitchAnimationHandled(instance: unknown): void {
  * 归一成 `false`，与「显式传 false」不可区分；这里改读 vnode 上真实传入的原始值，
  * 只有宿主真写了才返回布尔，未写返回 `undefined`（= 跟随全局）。</p>
  */
-export function readExplicitSwitchFlag(vm: {
-  $?: { vnode?: { props?: Record<string, unknown> | null } };
-}): boolean | undefined {
-  const raw = vm.$?.vnode?.props;
+export function readExplicitSwitchFlag(vm: object): boolean | undefined {
+  const instance = vm as {
+    $?: { vnode?: { props?: Record<string, unknown> | null } | null } | null;
+  };
+  const raw = instance.$?.vnode?.props;
   if (!raw) return undefined;
   const value = raw.switchAnimation ?? raw["switch-animation"];
   if (value === undefined || value === null) return undefined;

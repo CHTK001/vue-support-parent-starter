@@ -862,7 +862,7 @@ const submenuState = ref({
 const handleSubmenuItemClick = (
   parentTool: ToolItem,
   subTool: ToolItem,
-  event: MouseEvent,
+  event: MouseEvent | KeyboardEvent,
 ) => {
   event.stopPropagation();
 

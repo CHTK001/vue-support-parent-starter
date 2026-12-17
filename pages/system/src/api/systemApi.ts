@@ -1324,12 +1324,26 @@ export function statisticErrorLog() {
     .then<ApiResult<ErrorStatistic[]>>((r) => r.data);
 }
 
-/** 清理 N 天前的错误日志 */
-export function cleanErrorLog(days: number) {
-  return http()
-    .delete("/v2/log/error/clean")
-    .query({ days })
+/** 清理 N 天前的错误日志（高危操作，后端可能要求二次验证令牌） */
+export function cleanErrorLog(days: number, stepUpToken?: string) {
+  const request = http().delete("/v2/log/error/clean").query({ days });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<number>>((r) => r.data);
+}
+
+/** 二次验证（step-up）是否启用 */
+export function getStepUpStatus() {
+  return http()
+    .get("/v2/security/step-up/status")
+    .then<ApiResult<{ enabled: boolean; ttlSeconds: number }>>((r) => r.data);
+}
+
+/** 签发二次验证令牌；用户未绑定 TOTP 时 code 可空，已绑定则必须传 6 位码 */
+export function requestStepUp(code: string) {
+  return http()
+    .post("/v2/security/step-up")
+    .data({ code })
+    .then<ApiResult<{ token: string; expireAt: number; ttlSeconds: number }>>((r) => r.data);
 }
 
 /* ================== JVM 系统监控 ================== */

@@ -9,7 +9,7 @@ import { computed, ref, defineAsyncComponent } from "vue";
 import { ElMessageBox } from "element-plus";
 import { message } from "@repo/core";
 
-import { cleanErrorLog, getErrorLogDetail, pageForErrorLog } from "../api/systemApi";
+import { cleanErrorLog, getErrorLogDetail, getStepUpStatus, getTotpStatus, pageForErrorLog, requestStepUp } from "../api/systemApi";
 import type { SysErrorLog } from "../api/types";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 
@@ -69,7 +69,8 @@ async function handleClean() {
       },
     );
     const days = Number(value);
-    const res = await cleanErrorLog(days);
+    const stepUpToken = await acquireStepUpToken();
+    const res = await cleanErrorLog(days, stepUpToken);
     message.success(`已清理 ${res?.data ?? 0} 条异常日志`);
     tableRef.value?.reload();
   } catch (e) {
@@ -78,6 +79,43 @@ async function handleClean() {
     }
     message.error((e as Error)?.message ?? "清理失败");
   }
+}
+
+/**
+ * 取二次验证令牌：后端未启用/未部署该能力时返回 undefined（保持原行为）；
+ * 用户已绑定 TOTP 时要求输入 6 位码，未绑定则由后端直接签发。
+ */
+async function acquireStepUpToken(): Promise<string | undefined> {
+  let enabled = false;
+  try {
+    const status = await getStepUpStatus();
+    enabled = Boolean(status?.data?.enabled);
+  } catch {
+    // 旧后端没有 /v2/security/step-up/status：按未启用处理，直接走原清理链路
+    return undefined;
+  }
+  if (!enabled) {
+    return undefined;
+  }
+  let totpBound = false;
+  try {
+    const totp = await getTotpStatus();
+    totpBound = Boolean(totp?.data?.enabled);
+  } catch {
+    totpBound = false;
+  }
+  let code = "";
+  if (totpBound) {
+    const { value } = await ElMessageBox.prompt("请输入 6 位动态验证码", "二次验证", {
+      confirmButtonText: "验证",
+      cancelButtonText: "取消",
+      inputPattern: /^\d{6}$/,
+      inputErrorMessage: "请输入 6 位数字",
+    });
+    code = String(value ?? "");
+  }
+  const res = await requestStepUp(code);
+  return res?.data?.token || undefined;
 }
 
 async function loadLogs({ page, pageSize, params }: ReTableLoadParams): Promise<RePageResult> {
