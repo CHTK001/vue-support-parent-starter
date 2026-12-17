@@ -30,9 +30,10 @@ export interface ReTextSpoilerOptions {
    *
    * <p>`dots` = 颗粒噪声（canvas，逐帧呼吸，动效最好）；
    * `blur` = 纯 CSS 模糊正文（不跑 canvas，适合长文、多实例与低端设备），
-   * 隐藏态仍能看到字块轮廓但读不出内容。</p>
+   * 隐藏态仍能看到字块轮廓但读不出内容；
+   * `block` = 纯色遮盖条（最轻，像传统涂黑，揭示时背景淡出）。</p>
    */
-  mode?: "dots" | "blur";
+  mode?: "dots" | "blur" | "block";
   /** `blur` 模式的模糊半径（px），默认 6 */
   blurRadius?: number;
   /** 是否渲染「再次隐藏」按钮，默认 true */

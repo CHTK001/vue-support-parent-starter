@@ -1,7 +1,5 @@
 <template>
   <div class="main-wrapper">
-    <!-- 春节皮肤装饰层：themeSkin === "spring-festival" 时挂载（默认皮肤不渲染） -->
-    <SeasonDeco />
     <ReMaximize />
     <RePerfMonitor />
     <!-- 模块注册的浮动组件（如 @pages/ai 的 AI 悬浮球，经 ../floatingWidgets.ts 注入） -->
@@ -12,6 +10,10 @@
     <Tabs v-if="tabsVisible && showTabs" />
     <AnnouncementBar position="default" load-mode="single" />
     <div class="route-viewport">
+      <!-- 春节皮肤装饰层：themeSkin === "spring-festival" 时挂载（默认皮肤不渲染）。
+           挂在这里而不是 main-wrapper：route-viewport 正是「顶栏+页签之下」的内容区，
+           装饰层 absolute + inset:0 才能精确覆盖内容区、不侵入页签栏。 -->
+      <SeasonDeco />
       <el-main class="main-content" :class="{ 'is-split': splitActive }">
         <!--
           主面板：无论是否分屏都保留同一个 router-view 实例，进入/退出分屏

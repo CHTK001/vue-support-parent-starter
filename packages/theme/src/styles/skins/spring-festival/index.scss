@@ -667,6 +667,36 @@ html.skin-spring-festival.dark .el-table .current-row > td:first-child {
   box-shadow: inset 3px 0 0 0 var(--season-gold);
 }
 
+/* vxe-table（ReTable 默认引擎）：monitor 的业务表全是 vxe，
+   只改 EP 变量业务页看不到变化（实测候选页 tableKind 均为 vxe）。
+   vxe 自己在 `[data-vxe-ui-theme=light|dark]`（元素+属性）上定义同名变量，
+   这里必须带上该属性做同等特异性，否则会被 vxe 默认值压回 #f8f8f9。 */
+html.skin-spring-festival[data-vxe-ui-theme="light"] {
+  --vxe-ui-table-header-background-color: color-mix(in srgb, var(--season-paper) 86%, var(--season-accent-soft));
+  --vxe-ui-table-row-hover-background-color: color-mix(in srgb, var(--season-accent-soft) 58%, transparent);
+  --vxe-ui-table-row-current-background-color: color-mix(in srgb, var(--season-accent-soft) 78%, transparent);
+  --vxe-ui-table-border-color: color-mix(in srgb, var(--season-gold) 26%, transparent);
+}
+
+html.skin-spring-festival[data-vxe-ui-theme="dark"] {
+  --vxe-ui-table-header-background-color: #2b2118;
+  --vxe-ui-table-row-hover-background-color: color-mix(in srgb, #3a2418 72%, transparent);
+  --vxe-ui-table-row-current-background-color: color-mix(in srgb, #4a2018 78%, transparent);
+  --vxe-ui-table-border-color: color-mix(in srgb, var(--season-gold) 24%, transparent);
+}
+
+html.skin-spring-festival .vxe-table--render-default .vxe-header--column {
+  box-shadow: inset 0 -2px 0 0 color-mix(in srgb, var(--season-gold) 62%, transparent);
+}
+
+html.skin-spring-festival .vxe-table--render-default .vxe-body--row.row--current > .vxe-body--column:first-child {
+  box-shadow: inset 3px 0 0 0 var(--season-accent);
+}
+
+html.skin-spring-festival.dark .vxe-table--render-default .vxe-body--row.row--current > .vxe-body--column:first-child {
+  box-shadow: inset 3px 0 0 0 var(--season-gold);
+}
+
 /* 分页：当前页红底金环，悬停文字走季节红 */
 html.skin-spring-festival .el-pagination .el-pager li.is-active {
   background-color: var(--season-accent) !important;
@@ -722,16 +752,11 @@ html.skin-spring-festival .koi-avatar-default-frame {
 }
 
 /* ---------- 内容区装饰层（.season-deco，由 LayoutMain 在皮肤激活时挂载） ----------
-   挂载点是 Main 根（`.main-wrapper`）的首个子节点，而 `.main-wrapper` 本身只是
-   flex 列容器、没有 position（见 Main/index.vue）。此前这里用 fixed + 写死
-   `left:220px;top:96px`，只在 vertical 布局 + 220 菜单宽下成立；horizontal /
-   optimum / columns / dock / mobile 等布局下灯笼与梅枝会整体偏移到侧栏或顶栏上。
-   现在改为：由 Main 给 `.main-wrapper` 一个定位上下文，装饰层 `absolute + inset:0`
-   精确覆盖「内容区」（顶栏与页签栏之下的整块），多布局共用一套坐标。 */
-.main-wrapper {
-  position: relative;
-}
-
+   挂载点是 `.route-viewport` 的首个子节点（Main/index.vue），该容器本身已是
+   `position: relative`（Main 的 scoped 样式），所以装饰层用 `absolute + inset:0`
+   就精确等于「顶栏 + 页签之下」的内容区，7 个布局共用一套坐标。
+   历史坑：曾挂 `.main-wrapper` 并用 fixed + 写死 left:220px —— 前者会把页签栏
+   一起盖住（实测 deco.y=56 vs 内容区 y=99），后者只在 vertical + 220 菜单宽成立。 */
 .season-deco {
   position: absolute;
   inset: 0;

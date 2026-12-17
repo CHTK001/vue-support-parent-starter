@@ -472,6 +472,8 @@ Playwright/E2E 选择器按组件真实 DOM 写，别按 Element Plus 惯例猜�
 
 **底部指标块（2026-12-12）**：`HostStatusMetrics.vue` 挂在主机详情底栏右侧，高度与既有底栏一致（`max-height:40px`，块本身不得被拉伸）——共享 8848 曾把整条底栏拉高到 401px，是因为 `.hsm-tile` 是 grid 且父级给了确定高度后自动行被摊开；定版写法是块 `align-self:center; align-content:center; max-height:36px`，浮层 Teleport 到 body 用 `position:fixed`（按块的 `getBoundingClientRect()` 算 `bottom`），避免溢出裁切。浮层「占用最高」必须排除空闲进程（`Idle` / `System Idle Process` / 系统空闲进程恒占满剩余 CPU，列进来会顶掉真实大户）。数据与总览卡同源（同一份 `perfModel` + 当次进程快照），跳「在性能页打开 / 查看历史」。
 
+**主机资产页（`/assets`）真实控件与认证字段口径（2026-12-16 实证）**：资产页不是卡片网格而是三栏 `ReRailColumns`——左栏主机行是 `.rail-host`（内含 `.rail-host__ops` 的 4 枚快捷按钮，`title` 分别是远程控制/文件管理/指标监控/全部功能），中栏动作区是 `button.asset-action`（文案「远程控制/文件管理/指标监控/**编辑资料**」），删除入口在 `.asset-overview__more`（「全部功能」）下拉里的「删除主机」。**不要按 `.host-card__actions` 或文案「编辑」定位**（会 0 命中）。删除确认是 `ElMessageBox`：标题「删除确认」、正文「删除主机「<名称>」？」；取消后零 `DELETE`。**认证类型不落主机**：`GET /ms/server/host/{id}` 返回字段里没有 `authType`/`account`，SSH 认证方式存在**绑定的身份**（`GET /ms/server/host/{id}/identities` → `GET /ms/server/identity` 的 `serverIdentityAuthType`，口令/私钥身份不强行切换登录方式，只有 `NONE`/`SSH_AGENT` 会回填到「登录方式」并把 `serverIdentityUsername` 回填到登录账号）。要断言「编辑回填 ssh-agent」必须先有一台绑定 `SSH_AGENT` 身份的主机。
+
 ## Obscura 生产级浏览器验收（2026-12-13 实证）
 
 - **必须在同一个 WMI 进程里拉起**：`Start-Process` 起的 `obscura serve` 会随发起命令的 shell 一起消失（本轮三次中途 ECONNREFUSED）。用 `Invoke-CimMethod Win32_Process Create` 起 `cmd /c start /b obscura.exe serve ...`，静态服务同理。

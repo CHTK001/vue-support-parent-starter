@@ -56,7 +56,17 @@
       <!-- 磁贴条折叠/展开动画：收起时向所在边缘滑出消隐，恢复时滑回；把手弹出/缩回 -->
       <transition name="dock-bar">
         <div v-show="dockVisible" ref="barRef" class="dock-bar" :class="{ 'is-scatter': dockMode === 'existing' && globalStore.dockTileStyle === 'scatter', 'is-island': isIsland, 'is-macos': isMacos, 'has-bubble': islandBubbleVisible && dockVisible, 'is-peek': isPeekPreview }">
-          <div class="dock-items" @scroll.passive="onItemsScroll" @mouseenter="captureMagnifyCenters" @mousemove="onDockPointerMove" @mouseleave="resetMagnify">
+          <div
+            class="dock-items"
+            role="toolbar"
+            :aria-label="t('themeConfig.interface.dockToolbarLabel')"
+            @scroll.passive="onItemsScroll"
+            @mouseenter="captureMagnifyCenters"
+            @mousemove="onDockPointerMove"
+            @mouseleave="resetMagnify"
+            @keydown="onDockKeydown"
+            @focusout="onDockFocusOut"
+          >
             <el-tooltip
               v-for="item in topLevelMenus"
               :key="item.path"
@@ -69,9 +79,12 @@
                 :class="tileClass(item)"
                 :aria-label="titleOf(item)"
                 :aria-expanded="hasChildren(item) ? openMenuPath === String(item.path) : undefined"
+                :tabindex="tileTabindex(item)"
+                :data-dock-path="item.path"
                 :ref="(el: Element | ComponentPublicInstance | null) => setTileRef(item.path, el)"
                 @click="handleTileClick(item)"
                 @mouseenter="handleTileHover(item)"
+                @focus="onTileFocus(item)"
               >
                 <ReIcon :name="item.meta?.icon || menuDefaultIcon" size="20" />
                 <span v-if="dockMode === 'minimal' || isIsland || isMacos" class="dock-tile-label">{{ titleOf(item) }}</span>
@@ -424,6 +437,58 @@ const resetMagnify = (): void => {
 watch(dockMode, () => {
   resetMagnify();
 });
+
+// ==================== 键盘：roving tabindex + 坞内漫游 + 焦点放大 ====================
+
+/** 当前键盘停留的磁贴：只在坞内移动时记录，供 roving tabindex 决定唯一的 tabindex=0 */
+const focusedPath = ref<string | null>(null);
+
+/** roving tabindex：始终只有一个磁贴可 Tab 进入（优先键盘停留项，其次当前页所在项，最后首个） */
+const tileTabindex = (item: any): number => {
+  if (focusedPath.value) return String(item.path) === focusedPath.value ? 0 : -1;
+  const target = activeTopPath.value ?? String(topLevelMenus.value[0]?.path ?? "");
+  return String(item.path) === target ? 0 : -1;
+};
+
+/** 焦点落到磁贴：记录停留项，并在放大形态下按焦点位置放大（键盘与鼠标同一套手感） */
+const onTileFocus = (item: any): void => {
+  focusedPath.value = String(item.path);
+  if (!isMacos.value || prefersReducedMotion()) return;
+  const el = tileEls.get(String(item.path));
+  if (!el) return;
+  if (!magnifyCenters.size) captureMagnifyCenters();
+  const rect = el.getBoundingClientRect();
+  magnifyPointer = isVerticalDock() ? { x: 0, y: rect.top + rect.height / 2 } : { x: rect.left + rect.width / 2, y: 0 };
+  if (!magnifyRaf) magnifyRaf = requestAnimationFrame(applyMagnify);
+};
+
+/** 焦点移出坞：清停留项（roving 回到默认项），放大一起复位 */
+const onDockFocusOut = (event: FocusEvent): void => {
+  const next = event.relatedTarget as Node | null;
+  if (next && (event.currentTarget as HTMLElement).contains(next)) return;
+  focusedPath.value = null;
+  resetMagnify();
+};
+
+/** 坞内方向键：←/→（竖向坞为 ↑/↓）逐个移动焦点，Home/End 到首/末，焦点即放大 */
+const onDockKeydown = (event: KeyboardEvent): void => {
+  const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+  if (!keys.includes(event.key)) return;
+  const tilesEls = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".dock-tile")];
+  if (tilesEls.length < 2) return;
+  const current = tilesEls.findIndex((el) => el === document.activeElement);
+  let next = current;
+  if (event.key === "Home") next = 0;
+  else if (event.key === "End") next = tilesEls.length - 1;
+  else {
+    const forward = event.key === "ArrowRight" || event.key === "ArrowDown";
+    const base = current < 0 ? 0 : current;
+    next = (base + (forward ? 1 : -1) + tilesEls.length) % tilesEls.length;
+  }
+  event.preventDefault();
+  tilesEls[next]?.focus({ preventScroll: false });
+  tilesEls[next]?.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
 
 /** 弹层相对居中位的偏移：底/顶坞走横向（left），左右坞走纵向（top） */const popupShift = ref(0);
 const popupShiftStyle = computed(() =>

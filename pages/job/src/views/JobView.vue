@@ -335,14 +335,14 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "taskType", label: "任务类型", width: 92, slot: "taskType", align: "center" },
   { prop: "jobKey", label: "执行器", minWidth: 60, slot: "executor", showOverflowTooltip: true },
   { prop: "enabled", label: "状态开关", width: 132, slot: "status", align: "center" },
+  /* 进度：最近一次执行完成度（成功 100% / 失败中断 / 跳过 50% / 未执行「—」）。
+     放在左侧默认可见区——右侧固定「操作」列会遮住表格最右的非固定列，进度列若靠右则悬停不到。 */
+  { prop: "progress", label: "进度", width: 148, slot: "progress" },
   { prop: "nextFireTime", label: "下次触发", width: 180, slot: "next" },
   /* 触发轨迹：左过去、右未来各 N 个点，一眼看出这条 cron 是「刚跑过」还是「很久不动」。
      与「下次触发」列分工——那一列回答「还有多久」，这一列回答「节奏长什么样」。 */
   { prop: "fireTrail", label: "触发轨迹", width: 172, slot: "trail" },
   { prop: "lastFireTime", label: "最近触发", width: 180, slot: "last" },
-  /* 进度：最近一次执行完成度（成功 100% / 失败中断 / 跳过 50% / 未执行「—」），
-     悬停给完整明细（最近执行、上下次触发、重试与超时、告警目标）。 */
-  { prop: "progress", label: "进度", width: 148, slot: "progress" },
   { prop: "author", label: "负责人", width: 74, slot: "author" },
   /* 操作列：4 个常用方形按钮 + 1 个「更多」下拉触发器，小档按钮 28px + 间距 8px，
      4×28 + 3×8（按钮间）+ 30（更多，含自身 8px 间距）= 182px；cell 左右各 12px padding

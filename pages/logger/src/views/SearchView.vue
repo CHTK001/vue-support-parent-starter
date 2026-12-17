@@ -733,6 +733,7 @@ presetFromRoute();
           :loader="loader"
           :search="searchFilters"
           layout="view"
+          :layout-switch="false"
           pagination-mode="scroll"
           :pagination-mode-persist="false"
           :row-key="'__rowKey'"

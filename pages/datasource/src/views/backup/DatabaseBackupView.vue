@@ -2948,6 +2948,7 @@ onBeforeUnmount(() => {
             :columns="[
               { prop: 'success', label: '状态', width: 80, slot: 'success' },
               { prop: 'dbName', label: '数据库', width: 120 },
+              { prop: 'progress', label: '进度', width: 128, slot: 'progress' },
               { prop: 'backupScope', label: '范围', width: 90, slot: 'scope' },
               { prop: 'includeData', label: '导出内容', width: 100, slot: 'includeData' },
               { prop: 'trigger', label: '触发', width: 70, slot: 'trigger' },
@@ -2957,7 +2958,6 @@ onBeforeUnmount(() => {
               { prop: 'fileCount', label: '文件数', width: 80 },
               { prop: 'totalSizeBytes', label: '大小', width: 90, slot: 'size' },
               { prop: 'durationMillis', label: '耗时', width: 90, slot: 'duration' },
-              { prop: 'progress', label: '进度', width: 128, slot: 'progress' },
               { prop: 'startTime', label: '开始时间', width: 150, slot: 'startTime' },
               { prop: 'errorMessage', label: '错误', width: 180, slot: 'error' },
               { prop: 'actions', label: '操作', width: 200, slot: 'actions' },

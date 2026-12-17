@@ -797,6 +797,7 @@ export default {
       dockModeMacosHint: "Icons near the pointer magnify and fall back with distance; the current item shows a running dot",
       dockCollapse: "Collapse dock",
       dockRestore: "Expand dock",
+      dockToolbarLabel: "Primary navigation",
       dockHeader: "Show Header",
       dockFocusEnter: "Focus mode",
       dockFocusExit: "Exit focus",

@@ -60,7 +60,7 @@
 
 ## 6. 任务：未完成
 
-- 日志检索首屏恒空：实测定位为两层问题——① **不传 `app` 时事件查询恒空**（`?limit=3`、`&start=0&end=+1d`、`&start=-24h&end=now` 全 `items:[]`；`&app=monitor&start=-24h&end=now` 返回 3 条真实事件，`ts` 毫秒级），即 `prefix="logger:"` 扫描拿不到批次、`prefix="logger:<app>:"` 正常，而前端「全部应用」默认不传 `app`；② 以 `?app=monitor` 进入后页面发出同参请求并 200，界面仍 0 行（curl 同参返回 3 行），未定位。已在 `KvLoggerEventStore.query` 加「首页从时间窗起点起扫」种子键并部署 194（SHA `6695255C…`，备份 `.bak-kvquery-20261216-170914`）；**两层均未闭环。**
+- 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端未修**——接口返回 50 条、页面显示「已加载全部 50 条」，但 `document.querySelectorAll('.log-view-row').length === 0`；已排除插槽名/数据形状，并加 `layout="view"` + `:layout-switch="false"` 仍为 0 行，待查 `pagination-mode="scroll"` 下的零高度虚拟列表。
 - 检索页密度切换点击超时、行展开无行、控制台「清空缓冲」被 SSE 回填、封锁页「解除封锁」输入定位失败，均属探针与真实语义待重写。
 
 ## 7. 上下文说明（大任务后必更新）

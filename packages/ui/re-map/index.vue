@@ -77,6 +77,22 @@
           />
         </svg>
       </button>
+      <button
+        type="button"
+        class="map-zoom-control__btn"
+        data-act="fullscreen"
+        :aria-label="isFullscreen ? '退出全屏' : '全屏显示'"
+        :aria-pressed="isFullscreen ? 'true' : 'false'"
+        :title="isFullscreen ? '退出全屏' : '全屏显示'"
+        @click.stop="handleToggleFullscreen"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M2 2h4v1.6H3.6V6H2V2Zm8 0h4v4h-1.6V3.6H10V2ZM2 10h1.6v2.4H6V14H2v-4Zm10.4 0H14v4h-4v-1.6h2.4V10Z"
+            fill="currentColor"
+          />
+        </svg>
+      </button>
     </div>
     <!-- 添加坐标面板 -->
     <CoordinatePanel
@@ -408,6 +424,78 @@ const handleZoomReset = () => {
   const zoom = typeof props.zoom === "number" ? props.zoom : 10;
   mapObj?.setCenter?.(center[0], center[1]);
   mapObj?.setZoom?.(zoom);
+};
+
+// 全屏（对地图根容器 requestFullscreen，退出时恢复）
+const isFullscreen = ref(false);
+const handleToggleFullscreen = async () => {
+  const root = document.querySelector(".sc-map") as HTMLElement | null;
+  if (!root) return;
+  try {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else if (root.requestFullscreen) {
+      await root.requestFullscreen();
+    } else {
+      logger.warn("当前环境不支持全屏 API");
+    }
+  } catch (e) {
+    logger.warn("切换全屏失败:", e);
+  }
+};
+
+const onFullscreenChange = () => {
+  isFullscreen.value = !!document.fullscreenElement;
+};
+
+// 键盘快捷键：+ / - 缩放，Esc 关闭面板并停用当前工具（输入框内不劫持）
+const handleGlobalKeydown = (e: KeyboardEvent) => {
+  const target = e.target as HTMLElement | null;
+  const tag = target?.tagName?.toLowerCase();
+  if (
+    tag === "input" ||
+    tag === "textarea" ||
+    tag === "select" ||
+    target?.isContentEditable
+  ) {
+    return;
+  }
+  if (e.key === "+" || e.key === "=") {
+    handleZoomIn();
+    e.preventDefault();
+  } else if (e.key === "-" || e.key === "_") {
+    handleZoomOut();
+    e.preventDefault();
+  } else if (e.key === "Escape") {
+    let closed = false;
+    if (showLayerPanel.value) {
+      showLayerPanel.value = false;
+      closed = true;
+    }
+    if (showCoordinatePanel.value) {
+      showCoordinatePanel.value = false;
+      closed = true;
+    }
+    if (showOverviewMap.value) {
+      showOverviewMap.value = false;
+      closed = true;
+    }
+    if (showTrackPlayer.value) {
+      showTrackPlayer.value = false;
+      closed = true;
+    }
+    if (showFlightLinePanel.value) {
+      showFlightLinePanel.value = false;
+      closed = true;
+    }
+    const active = activeToolId.value;
+    if (active && toolbarObject) {
+      toolbarObject.deactivateTool(active);
+      activeToolId.value = undefined;
+      closed = true;
+    }
+    if (closed) e.preventDefault();
+  }
 };
 
 // 坐标选项

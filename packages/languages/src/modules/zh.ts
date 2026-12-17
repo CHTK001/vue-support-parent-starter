@@ -818,6 +818,8 @@ export default {
       /** 悬浮坞折叠/恢复按钮的无障碍名称 */
       dockCollapse: "收起悬浮坞",
       dockRestore: "展开悬浮坞",
+      /** 悬浮坞一级导航（role=toolbar）的无障碍名称 */
+      dockToolbarLabel: "一级导航",
       dockHeader: "显示顶部 Header",
       dockFocusEnter: "一键专注",
       dockFocusExit: "退出专注",

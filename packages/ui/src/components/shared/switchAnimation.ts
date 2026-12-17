@@ -214,25 +214,33 @@ function elementFromVNode(vnode: unknown, depth = 0): HTMLElement | null {
   return null;
 }
 
+/** 沿锚点某一方向找第一个同父元素（最多 60 个节点） */
+function siblingElement(anchor: Node, direction: "next" | "prev"): HTMLElement | null {
+  let cursor: Node | null = anchor;
+  for (let step = 0; step < 60; step += 1) {
+    cursor = direction === "next" ? cursor?.nextSibling ?? null : cursor?.previousSibling ?? null;
+    if (!cursor) return null;
+    if (cursor.nodeType === 1 && cursor.parentNode === anchor.parentNode) return cursor as HTMLElement;
+  }
+  return null;
+}
+
 /**
  * 组件根元素。
  *
- * <p>优先从组件子树 vnode 里找第一个元素——对单根、fragment、异步布局组件都成立；
- * 拿不到时才退回 `$el`（单根直接是元素）与「沿锚点找同父兄弟元素」的老路径。</p>
+ * <p>优先 `$el`（单根时就是元素）；fragment 的 `$el` 是锚点注释，两种情况都要看：
+ * 换分支后新元素可能插在锚点<b>之后</b>，也可能被插到锚点<b>之前</b>（Vue 复用插入位点），
+ * 所以先向后找、再向前找；都拿不到时递归组件子树 vnode。</p>
  */
 function rootElementOf(vm: { $el?: unknown; $?: { subTree?: unknown } }): HTMLElement | null {
   const el = vm.$el as Node | null | undefined;
   if (el && el.nodeType === 1) return el as HTMLElement;
   if (el) {
-    let cursor: Node | null = el;
-    // fragment 的锚点后面可能先跟一串注释/文本（每个 v-if 分支各留一对 anchor、空白），
-    // 逐个跳到第一个同父元素（上限 60 个节点，够覆盖多分支组件）。
-    for (let step = 0; step < 60 && cursor; step += 1) {
-      cursor = cursor.nextSibling;
-      if (cursor && cursor.nodeType === 1 && cursor.parentNode === el.parentNode) return cursor as HTMLElement;
-    }
+    const next = siblingElement(el, "next");
+    if (next) return next;
+    const prev = siblingElement(el, "prev");
+    if (prev) return prev;
   }
-  // 老路径拿不到（Teleport / 兄弟不在同父 / 锚点缺失）时退回组件子树 vnode
   return elementFromVNode(vm.$?.subTree);
 }
 

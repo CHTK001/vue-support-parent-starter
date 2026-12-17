@@ -508,8 +508,10 @@ const spoilerHideLabel = computed<string>(() => spoilerOptions.value.hideLabel |
 /** 是否渲染「再次隐藏」按钮（默认渲染，宿主管控时可用 v-model 自己放按钮） */
 const showHideButton = computed<boolean>(() => spoilerOptions.value.hideButton !== false);
 const spoilerSelectable = computed<boolean>(() => spoilerOptions.value.selectable !== false);
-/** 遮罩形态：blur 走纯 CSS，不播种颗粒、不起 rAF */
+/** 遮罩形态：blur / block 走纯 CSS，不播种颗粒、不起 rAF */
 const spoilerBlurMode = computed<boolean>(() => spoilerOptions.value.mode === "blur");
+const spoilerBlockMode = computed<boolean>(() => spoilerOptions.value.mode === "block");
+const spoilerCssMode = computed<boolean>(() => spoilerBlurMode.value || spoilerBlockMode.value);
 const spoilerVars = computed<Record<string, string>>(() => ({
   "--re-text-sp-blur": `${typeof spoilerOptions.value.blurRadius === "number" ? spoilerOptions.value.blurRadius : 6}px`,
 }));
@@ -759,8 +761,8 @@ function buildSpoiler(): void {
     stopSpoiler();
     return;
   }
-  // blur 形态是纯 CSS，不播种颗粒、不占 rAF
-  if (spoilerBlurMode.value) {
+  // blur / block 形态是纯 CSS，不播种颗粒、不占 rAF
+  if (spoilerCssMode.value) {
     cancelSpoilerLoop();
     spoilerParticles = [];
     clearSpoilerCanvas();
@@ -1001,6 +1003,7 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
       'is-revealed': revealed,
       'is-unselectable': !spoilerSelectable && !revealed,
       'is-blur': spoilerBlurMode,
+      'is-block': spoilerBlockMode,
     }"
   >
     <span
@@ -1025,7 +1028,7 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
     <span :id="spoilerStatusId" class="re-text__sp-status" role="status" aria-live="polite">
       {{ spoilerStatusText }}
     </span>
-    <canvas v-if="!spoilerBlurMode" ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
+    <canvas v-if="!spoilerCssMode" ref="spoilerCanvasRef" class="re-text__sp-canvas" aria-hidden="true" />
   </ElText>
 
   <!-- 混淆模式：PUA 乱码文本 + 字体加密渲染 -->
@@ -1198,6 +1201,19 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
 }
 .re-text--spoiler.is-blur.is-revealed .re-text__sp-body {
   filter: none;
+}
+/* block 形态：纯色遮盖条（传统涂黑观感），揭示时底色淡出、正文恢复 */
+.re-text--spoiler.is-block .re-text__sp-body {
+  color: transparent;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-tertiary, currentColor) 78%, transparent);
+  transition:
+    background-color 0.4s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)),
+    color 0.4s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
+}
+.re-text--spoiler.is-block.is-revealed .re-text__sp-body {
+  background: transparent;
+  color: inherit;
 }
 /* 揭示状态播报（读屏专用，不占布局） */
 .re-text__sp-status {
