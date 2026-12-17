@@ -122,9 +122,13 @@
               <span class="fmail-group__dot" :class="statusClass(group.account)" aria-hidden="true"></span>
               <span class="fmail-group__main">
                 <span class="fmail-group__name" :title="group.account.name || group.account.username">
-                  {{ group.account.name || group.account.username }}
+                  <MailAccountBadge :account="group.account" class="fmail-group__brand" />
+                  <span class="ellipsis">{{ group.account.name || group.account.username }}</span>
                 </span>
-                <span class="fmail-group__addr" :title="group.account.username">{{ group.account.username }}</span>
+                <span
+                  class="fmail-group__addr"
+                  :title="remarkOf(group.account) ? `${remarkOf(group.account)} · ${group.account.username}` : group.account.username"
+                >{{ remarkOf(group.account) || group.account.username }}</span>
               </span>
               <ReTag v-if="badgeOf(group.account)" size="small" effect="plain" :type="badgeType(group.account)">
                 {{ badgeOf(group.account) }}
@@ -181,10 +185,14 @@
         v-if="unifiedMode || account"
         :account="account"
         :unified="unifiedMode"
+        :accounts="accounts"
         :folder="activeFolder"
         :compose-request="composeRequest"
         :sidebar-collapsed="!sidebarVisible"
+        :account-remark="remarkOf(account)"
+        :account-address="account?.username"
         @toggle-sidebar="sidebarVisible = !sidebarVisible"
+        @edit-remark="editRemark(account)"
         @unread="onUnread"
         @folders="onFolders"
         @folder-change="activeFolder = $event"
@@ -232,12 +240,15 @@ import ReLayout from '@repo/ui/re-layout';
 import ReLoading from '@repo/ui/re-loading';
 import ReTag from '@repo/ui/re-tag';
 import '@repo/ui/surface';
+import { ElMessageBox } from 'element-plus';
 import MailboxWorkspace from '../components/MailboxWorkspace.vue';
+import MailAccountBadge from '../components/MailAccountBadge.vue';
 import {
   getAccount,
   isTempMail,
   isTempPhone,
   listAccounts,
+  updateAccount,
   type SysAccount,
 } from '../api/account';
 import type { MailboxFolder } from '../api/mailbox';
@@ -376,10 +387,62 @@ async function resolve(): Promise<void> {
   }
 }
 
+/** 账号备注：存在账号 config.remark（不新增表/列，随账号一起读写） */
+function remarkOf(target: SysAccount | null | undefined): string {
+  const config = target?.config as Record<string, unknown> | null | undefined;
+  const value = config && typeof config === 'object' ? config.remark : '';
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * 编辑当前账号备注。
+ *
+ * <p>备注只在本系统使用（列表头与侧栏显示，便于区分多个邮箱），不写进邮件服务器；
+ * 落点是账号 {@code config.remark}，经账号更新接口随账号一起保存。</p>
+ */
+async function editRemark(target: SysAccount | null): Promise<void> {
+  if (!target?.accountId) {
+    return;
+  }
+  const current = remarkOf(target);
+  let value: string;
+  try {
+    const result = await ElMessageBox.prompt('备注只保存在本系统，用于区分多个邮箱，不会写入邮件服务器。留空即清除。', `邮箱备注 · ${target.name || target.username || ''}`, {
+      confirmButtonText: '保存',
+      cancelButtonText: '取消',
+      inputValue: current,
+      inputPlaceholder: '如：工作邮箱 / 客服专用（最多 40 个字符）',
+      inputValidator: (input: string) => (input || '').trim().length <= 40 || '最多 40 个字符',
+    });
+    value = String(result?.value ?? '').trim();
+  } catch {
+    return;
+  }
+  if (value === current) {
+    return;
+  }
+  const config: Record<string, unknown> = { ...((target.config as Record<string, unknown>) || {}) };
+  if (value) {
+    config.remark = value;
+  } else {
+    delete config.remark;
+  }
+  try {
+    const saved = await updateAccount(target.accountId, { ...target, config });
+    const next = saved && saved.accountId ? saved : { ...target, config };
+    accounts.value = accounts.value.map(item => (item.accountId === next.accountId ? next : item));
+    if (account.value?.accountId === next.accountId) {
+      account.value = next;
+    }
+    message.success(value ? '备注已保存' : '备注已清除');
+  } catch (e: any) {
+    message.error(e?.message || '备注保存失败');
+  }
+}
+
 /** 重试 */
 function reload(): void {
-  void resolve();
-}
+  void resolve();}
 
 /** 进入统一收件箱（聚合全部可见邮箱账号） */
 function enterUnified(): void {
@@ -820,11 +883,20 @@ watch(
 }
 
 .fmail-group__name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fm-fs-body);
   font-weight: 600;
+}
+
+/* 服务商徽标不参与省略（名字过长只截文本） */
+.fmail-group__brand {
+  flex: none;
 }
 
 .fmail-group__addr {

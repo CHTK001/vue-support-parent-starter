@@ -228,6 +228,82 @@ const editing = ref<DataSourceInfo | null>(null);
 const form = ref<Partial<DataSourceInfo>>({});
 const saving = ref(false);
 
+/**
+ * CDC 能力探测结果（后端 `GET /ms/monitor/datasync/cdc-capability`）。
+ *
+ * <p>后端 `CdcCapabilityRegistry` 按台账的 `cdcSupported` 门控：未勾选「支持 CDC」时
+ * 直接返回不可用并给修复建议，所以这里只在「已保存且已勾选」时才允许探测，
+ * 避免用户点了必然得到「未开启」的空跑。</p>
+ */
+interface CdcProbeCheck {
+  name: string;
+  passed: boolean;
+  actual?: string | null;
+  expect?: string | null;
+}
+
+interface CdcProbeResult {
+  available: boolean;
+  kind?: string | null;
+  detail?: string | null;
+  reasons?: string[];
+  hints?: string[];
+  checks?: CdcProbeCheck[];
+}
+
+const cdcProbe = ref<CdcProbeResult | null>(null);
+const cdcProbing = ref(false);
+
+/** 是否可探测：已保存（有 id）且台账已开启 CDC 标记 */
+const cdcProbeReady = computed(() => !!editing.value?.id && editing.value?.cdcSupported === 1);
+
+/** 探测按钮不可用时的原因（放 tip，不额外占一行说明） */
+const cdcProbeDisabledTip = computed(() => {
+  if (!editing.value?.id) {
+    return "先保存数据源，再探测该库是否满足 CDC 前置条件";
+  }
+  if (editing.value?.cdcSupported !== 1) {
+    return "先在上一行开启「支持 CDC 变更捕获」并保存，再探测";
+  }
+  return "探测该库是否满足 CDC 前置条件（只读，不改服务端配置）";
+});
+
+/** 切换数据源或重开弹窗时清掉上一次探测结果，避免张冠李戴 */
+watch(editing, () => {
+  cdcProbe.value = null;
+});
+
+/**
+ * 探测当前数据源的 CDC 可行性。
+ *
+ * <p>只读探测（后端查 `log_bin`/`binlog_format`/`wal_level` 等），失败时把真实原因与
+ * 修复建议原样展示，不吞错也不伪造可用。</p>
+ */
+async function probeCdcCapability() {
+  const id = editing.value?.id;
+  if (!id || cdcProbing.value) {
+    return;
+  }
+  cdcProbing.value = true;
+  try {
+    const res = await http()
+      .get("/ms/monitor/datasync/cdc-capability")
+      .query({ datasourceId: id })
+      .then((r) => unwrapResult<CdcProbeResult>(r));
+    cdcProbe.value = res ?? null;
+    if (res?.available) {
+      message.success(`CDC 可用：${res.kind ?? "未知捕获方式"}`);
+    } else {
+      message.warning(res?.detail || "该数据源暂不满足 CDC 前置条件");
+    }
+  } catch (e) {
+    cdcProbe.value = null;
+    message.error(`探测失败：${(e as Error)?.message || "网络异常或服务暂不可用"}`);
+  } finally {
+    cdcProbing.value = false;
+  }
+}
+
 /** 新增弹窗模式：自定义数据源 / 系统数据源（应用主库） */
 const createMode = ref<"custom" | "system">("custom");
 const CREATE_MODE_OPTIONS = [
@@ -4284,15 +4360,38 @@ onMounted(load);
                   />
                 </ReFormItem>
                 <ReFormItem v-if="cdcSupportedSupported" label="支持 CDC 变更捕获" class="is-full">
-                  <ReSwitch
-                    :model-value="form.cdcSupported ?? 0"
-                    :active-value="1"
-                    :inactive-value="0"
-                    active-text="已开启：允许同步向导对该库配置 CDC 变更捕获"
-                    inactive-text="未开启：同步向导不可对它配 CDC"
-                    aria-label="支持 CDC 变更捕获"
-                    @update:model-value="(value: string | number | boolean) => { form.cdcSupported = value === 1 || value === true ? 1 : 0; }"
-                  />
+                  <div class="ds-cdc">
+                    <ReSwitch
+                      :model-value="form.cdcSupported ?? 0"
+                      :active-value="1"
+                      :inactive-value="0"
+                      active-text="已开启：允许同步向导对该库配置 CDC 变更捕获"
+                      inactive-text="未开启：同步向导不可对它配 CDC"
+                      aria-label="支持 CDC 变更捕获"
+                      @update:model-value="(value: string | number | boolean) => { form.cdcSupported = value === 1 || value === true ? 1 : 0; }"
+                    />
+                    <div class="ds-cdc__probe">
+                      <ReButton
+                        layout="square"
+                        icon="Aim"
+                        :tip="cdcProbeDisabledTip"
+                        aria-label="探测 CDC 能力"
+                        :loading="cdcProbing"
+                        :disabled="!cdcProbeReady"
+                        @click="probeCdcCapability"
+                      />
+                      <ReTag v-if="cdcProbe" :type="cdcProbe.available ? 'success' : 'danger'" size="small">
+                        {{ cdcProbe.available ? (cdcProbe.kind || "可用") : "不可用" }}
+                      </ReTag>
+                      <span v-if="cdcProbe?.detail" class="ds-cdc__detail">{{ cdcProbe.detail }}</span>
+                    </div>
+                    <ul v-if="cdcProbe?.reasons?.length" class="ds-cdc__list ds-cdc__list--block">
+                      <li v-for="reason in cdcProbe.reasons" :key="reason">{{ reason }}</li>
+                    </ul>
+                    <ul v-if="cdcProbe?.hints?.length" class="ds-cdc__list">
+                      <li v-for="hint in cdcProbe.hints" :key="hint">{{ hint }}</li>
+                    </ul>
+                  </div>
                 </ReFormItem>
               </ReForm>
             </div>
@@ -6213,6 +6312,36 @@ onMounted(load);
 .ds-create-dialog :deep(.el-dialog__body) { padding: 0 !important; }
 .ds-create-dialog :deep(.dialog-content-wrapper) { padding-right: 0; overflow: hidden; }
 .ds-create-dialog :deep(.dialog-content-wrapper > *) { padding-right: 0; }
+
+/* CDC 能力探测：开关 + 方形探测按钮 + 结果标签；原因/建议各一组短列表 */
+.ds-cdc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.ds-cdc__probe {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-cdc__detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.ds-cdc__list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.ds-cdc__list--block {
+  color: var(--sev-p1-text);
+}
+
 
 .ds-create {
   display: flex;

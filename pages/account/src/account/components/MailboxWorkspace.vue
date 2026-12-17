@@ -137,6 +137,18 @@
               <!-- 文件夹分组行（原版 group-row 40）：文件夹名 + 同步水位，不再占工具栏 -->
               <div class="mb-folderbar">
                 <span class="mb-folderbar__name ellipsis" :title="activeFolderName">{{ activeFolderName }}</span>
+                <button
+                  v-if="!props.unified"
+                  type="button"
+                  class="mb-folderbar__acct"
+                  :title="accountHeading + '（点击编辑备注）'"
+                  @click="emit('edit-remark')"
+                >
+                  <MailAccountBadge :account="props.account" />
+                  <span v-if="props.accountRemark" class="mb-folderbar__remark ellipsis">{{ props.accountRemark }}</span>
+                  <span class="mb-folderbar__addr ellipsis">{{ props.accountAddress || props.account?.username || '' }}</span>
+                  <ReIcon name="Edit" :size="11" />
+                </button>
                 <em v-if="keyword" class="mb-keyword">“{{ keyword }}”</em>
                 <span class="mb-folderbar__spacer" />
                 <span v-if="syncStatusVisible" class="mb-folderbar__sync ellipsis" :title="syncError || lastSyncText">{{ syncStatusText }}</span>
@@ -294,7 +306,7 @@
                         <ReIcon name="Paperclip" :size="14" class="mb-attach-icon" />
                         <em v-if="attachCountOf(row) > 1">{{ attachCountOf(row) }}</em>
                       </span>
-                      <em v-if="props.unified && row.accountLabel" class="mb-row__read" :class="{ 'is-unread': row.unread }" :title="row.unread ? '未读邮件' : '已读邮件'">{{ row.unread ? '未读' : '已读' }}</em>
+                      <em class="mb-row__read" :class="{ 'is-unread': row.unread }" :title="row.unread ? '未读邮件' : '已读邮件'">{{ row.unread ? '未读' : '已读' }}</em>
                       <em v-if="props.unified" class="mb-row__account" :title="row.accountLabel">
                         <MailAccountBadge :account="accountOf(row)" />
                         <span class="mb-row__account-name ellipsis">{{ row.accountLabel }}</span>
@@ -972,7 +984,16 @@ const form = reactive({
   subject: '',
   content: '',
   templateCode: '',
+  /** 短信发送方式：template = 模板 ID，content = 自有内容 */
+  smsMode: 'template' as 'template' | 'content',
+  /** 短信参数（JSON）：内容里的 ${x}/{{x}} 与模板参数都用它填充 */
+  smsParams: '',
 });
+/** 短信发送方式选项（邮件不适用） */
+const smsModeOptions = [
+  { label: '模板ID', value: 'template' },
+  { label: '自有内容', value: 'content' },
+];
 /** 写信发件账号（单账号模式用当前账号；统一模式回复默认用原邮件所属账号） */
 const composeAccountId = ref('');
 
@@ -2584,6 +2605,8 @@ function resetForm(): void {
   form.subject = '';
   form.content = '';
   form.templateCode = '';
+  form.smsMode = 'template';
+  form.smsParams = '';
 }
 
 /** 存草稿进行中 */
@@ -3335,6 +3358,44 @@ function pad(value: number): string {
   flex: 1;
 }
 
+/* 列表头账号行：备注 + 邮箱地址 + 编辑入口（点击编辑备注） */
+.mb-folderbar__acct {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 46%;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: var(--fm-fs-caption);
+  cursor: pointer;
+  transition: border-color 0.16s var(--ease-out, ease), color 0.16s var(--ease-out, ease);
+}
+
+.mb-folderbar__acct:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+}
+
+.mb-folderbar__remark {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 130px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mb-folderbar__addr {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--text-tertiary);
+}
+
 .mb-folderbar__sync {
   flex: 0 1 auto;
   min-width: 0;
@@ -3648,8 +3709,11 @@ function pad(value: number): string {
 }
 
 .mb-row__account {
+  display: inline-flex;
   flex: none;
-  max-width: 110px;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
   padding: 1px 6px;
   border-radius: 999px;
   background: var(--brand-50);
@@ -3658,8 +3722,33 @@ function pad(value: number): string {
   font-style: normal;
   line-height: 16px;
   overflow: hidden;
+}
+
+.mb-row__account-name {
+  min-width: 0;
+  font-style: normal;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 已读 / 未读：列表行常驻标识（未读高亮，已读弱化），与左侧未读点同源 */
+.mb-row__read {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bg-fill);
+  color: var(--text-tertiary);
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.mb-row__read.is-unread {
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-weight: 600;
 }
 
 .mb-attach-count {
