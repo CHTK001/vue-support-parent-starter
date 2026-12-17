@@ -33,6 +33,11 @@ import ReDrawer from "@repo/ui/re-drawer";
 import ReBadge from "@repo/ui/re-badge";
 import ReRailSplit, { readRailWidth } from "@repo/ui/re-rail-split";
 import ReProgressDialog from "@repo/ui/re-progress-dialog";
+import {
+  dismissProcessTask as dismissGlobalProcessTask,
+  isProcessHostMounted,
+  publishProcessTask,
+} from "@repo/utils";
 import { ReProgressCell } from "@repo/ui/re-progress";
 import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/re-file-picker";
@@ -1252,7 +1257,42 @@ const processTasks = computed<BackupProcessTask[]>(() => {
 /** 关闭进度浮层：只记住这一次任务，任务再次推进不会把浮层重新顶出来 */
 function dismissProcessTask(taskId?: string): void {
   dismissedProcessId.value = taskId || processTaskId.value;
+  // 同步告诉全局中心：宿主里那张卡片也别再被后续帧顶回来
+  dismissGlobalProcessTask(dismissedProcessId.value);
 }
+
+/** 宿主是否已挂载全局过程浮层（挂了就不再渲染本页的一张，避免叠两层卡片） */
+const processHostMounted = computed(() => isProcessHostMounted());
+
+/**
+ * 把本页任务同步进全局过程中心。
+ *
+ * <p>备份/恢复的进度来自本页 SSE（{@code /database-backup/stream}），字段映射仍在
+ * {@code processTasks} 里做一次；这里只把它发布出去，由宿主统一渲染右下角浮层，
+ * 页面切走后任务仍然可见（宿主未装配时页面用自己的浮层兜底）。</p>
+ */
+watch(
+  processTasks,
+  (list) => {
+    const task = list[0];
+    if (!task) {
+      return;
+    }
+    publishProcessTask({
+      taskId: task.taskId,
+      title: task.title,
+      operation: task.operation,
+      phase: task.phase,
+      currentStep: task.currentStep,
+      progress: task.progress,
+      logs: task.logs,
+      finished: task.finished,
+      success: task.success,
+      message: task.message,
+    });
+  },
+  { immediate: true, deep: true },
+);
 
 // ==================== 数据加载 ====================
 
@@ -3629,11 +3669,11 @@ onBeforeUnmount(() => {
       @select="onDirPicked"
     />
 
-    <!-- 备份/恢复进度：右下角过程任务浮层（可最小化、终端流水、成功/失败留档），
-         替代原来常驻在主栏顶部的进度面板，主栏纵向空间全部留给备份记录表。 -->
+    <!-- 备份/恢复进度：宿主未装全局过程浮层时由本页兜底渲染（宿主装了则由 ProcessHost 统一显示，
+         页面切走也能继续看到）；组件负责最小化、终端流水、成功/失败留档。 -->
     <Teleport to="body">
       <ReProgressDialog
-        v-if="processTasks.length"
+        v-if="!processHostMounted && processTasks.length"
         layout="floating"
         :tasks="processTasks"
         @close="dismissProcessTask"

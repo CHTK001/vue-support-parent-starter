@@ -138,6 +138,8 @@ export interface MailboxQuery {
   offset?: number;
   /** 只看未读 */
   unreadOnly?: boolean;
+  /** 只看已读（与 unreadOnly 互斥，同传时以已读为准） */
+  readOnly?: boolean;
   /** 只看已标星（服务端 SEARCH FLAGGED；无标星概念的来源恒为空） */
   flaggedOnly?: boolean;
   /** 只看带附件（服务端按附件计数过滤后分页） */
@@ -189,6 +191,7 @@ export const listMailboxMessages = (accountId: string, query?: MailboxQuery) =>
       limit: query?.limit,
       offset: query?.offset,
       unreadOnly: query?.unreadOnly,
+      readOnly: query?.readOnly,
       flaggedOnly: query?.flaggedOnly,
       attachmentOnly: query?.attachmentOnly,
       oldestFirst: query?.oldestFirst,
@@ -231,6 +234,7 @@ export const listUnifiedMailboxMessages = (query?: MailboxQuery) =>
       limit: query?.limit,
       offset: query?.offset,
       unreadOnly: query?.unreadOnly,
+      readOnly: query?.readOnly,
       flaggedOnly: query?.flaggedOnly,
       attachmentOnly: query?.attachmentOnly,
       oldestFirst: query?.oldestFirst,

@@ -925,6 +925,49 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
+.task-detail__section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle, var(--el-border-color-lighter));
+}
+
+.task-detail__section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
+.task-detail__timeline {
+  padding-left: 4px;
+  font-size: 13px;
+}
+
+.task-detail__json {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 320px;
+  overflow: auto;
+  border-radius: var(--radius-md, 8px);
+  background: var(--bg-fill, var(--el-fill-color-light));
+  color: var(--text-primary, var(--el-text-color-primary));
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.task-page__pager {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+
 .task-create {
   display: flex;
   flex-direction: column;

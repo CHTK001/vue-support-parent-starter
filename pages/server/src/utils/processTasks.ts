@@ -1,19 +1,29 @@
 /**
- * 全局过程任务管理（project 模块）
+ * 发布管理 / 软件安装的过程任务桥接
  *
- * 业务侧触发项目操作/软件安装拿到 taskId 后调用 {@link trackTask} 注册跟踪：
- * - 订阅发布管理全局 SSE（事件 {@code project-task}）实时更新步骤/进度/日志/结果
- * - 立即拉一次任务快照（GET /ms/server/release/task/{taskId}）实现断点续传
- * - 不再定时轮询：只在 SSE 重连后对未完成任务补拉一次快照，补齐断线期间丢掉的帧
- *
- * 任务以浮层 ReProcessTask 展示（可拖拽、最小化到四角）。
+ * <p><b>任务状态本身已下沉到 {@code @repo/utils} 的 processCenter</b>：备份中心、数据库复制等
+ * 页面走各自的后端流，也发布到同一个中心，宿主的 {@code ProcessHost} 只渲染一份浮层。
+ * 本文件只负责「订阅」——把发布管理 SSE（{@code project-task}）与软件安装 socket 帧
+ * 翻译成任务字段：</p>
+ * <ul>
+ *   <li>订阅发布管理全局 SSE，按 taskId 更新步骤/进度/日志/结果</li>
+ *   <li>拿到 taskId 先拉一次任务快照（GET /ms/server/release/task/{taskId}）实现断点续传</li>
+ *   <li>不定时轮询：只在 SSE 重连后对未完成任务补拉一次快照，补齐断线期间丢掉的帧</li>
+ * </ul>
  *
  * @author CH
  * @since 4.0.0.42
  */
-import { reactive } from "vue";
 import { getGlobalSocketService } from "@repo/core";
-import { http, unwrapResult } from "@repo/utils";
+import {
+  clearProcessTaskDismissed,
+  getProcessTasks,
+  http,
+  publishProcessTask,
+  removeProcessTask,
+  unwrapResult,
+  type ProcessTask,
+} from "@repo/utils";
 import { releaseSse, type ProjectTaskPush } from "../services/releaseRealtime";
 import {
   INSTALL_EVENT,
@@ -23,59 +33,16 @@ import {
   type InstallProgressFrame,
 } from "./installProgress";
 
-/**
- * 过程任务状态
- */
-export interface ProcessTask {
-  /** 任务ID */
-  taskId: string;
-  /** 任务标题 */
-  title: string;
-  /** 操作类型 start/stop/restart/upgrade/backup/rollback/install */
-  operation: string;
-  /** 当前阶段 */
-  phase: string;
-  /** 当前步骤名 */
-  currentStep: string;
-  /** 进度 0~100 */
-  progress: number;
-  /** 日志行 */
-  logs: string[];
-  /** 是否结束 */
-  finished: boolean;
-  /** 是否成功 */
-  success: boolean;
-  /** 结果/错误信息 */
-  message: string;
-  /** 是否最小化 */
-  minimized: boolean;
-  /** 浮层坐标（拖拽后），null 表示按默认角落排布 */
-  x: number | null;
-  y: number | null;
-  /** 开始时间 */
-  startedAt: number;
-}
+/** 任务列表（中心里的同一份数组；保留本文件导出，历史调用方无需改动） */
+export { getProcessTasks };
+export type { ProcessTask };
 
-/**
- * 单任务保留日志上限
- */
+/** 单任务保留日志上限（与中心一致，仅用于快照裁剪） */
 const MAX_LOGS = 800;
 
-/**
- * 任务列表（全局单例）
- *
- * 注意：本模块同时被「主入口静态导入（ProcessHost）」与「路由异步 chunk
- * （ProjectsView）」引用，dev / 构建的不同模块图可能把本模块实例化两次。
- * 因此把状态数组挂到 globalThis 上做去重，确保任何实例拿到的都是同一个数组，
- * 避免 trackTask 写入与 ProcessHost 渲染指向不同对象。
- */
 const g = globalThis as any;
-const tasks: ProcessTask[] =
-  g.__PROCESS_TASKS__ ?? (g.__PROCESS_TASKS__ = reactive<ProcessTask[]>([]));
 
-/**
- * 任务事件是否已经绑定（同样挂 globalThis 去重，防止多实例重复订阅）
- */
+/** 任务事件是否已经绑定（挂 globalThis 去重，防止多实例重复订阅） */
 function isRealtimeBound(): boolean {
   return !!g.__PROCESS_RELEASE_BOUND__;
 }
@@ -83,22 +50,20 @@ function markRealtimeBound(): void {
   g.__PROCESS_RELEASE_BOUND__ = true;
 }
 
-/**
- * 绑定发布管理全局 SSE 的任务事件（全局仅一次）
- */
+/** 绑定发布管理全局 SSE 的任务事件（全局仅一次） */
 function bindRealtime(): void {
   if (isRealtimeBound()) {
     return;
   }
   markRealtimeBound();
   releaseSse.onProjectTask((frame: ProjectTaskPush) => {
-    const task = tasks.find(t => t.taskId === frame.taskId);
+    const task = getProcessTasks().find(t => t.taskId === frame.taskId);
     if (!task) {
       return;
     }
     applyMessage(task, frame);
     if (task.finished) {
-      clearCatchUp(task);
+      clearCatchUp(task.taskId);
       releaseConnection(task.taskId);
     }
   });
@@ -108,7 +73,7 @@ function bindRealtime(): void {
     if (status !== "connected") {
       return;
     }
-    tasks.forEach(t => {
+    getProcessTasks().forEach(t => {
       if (!t.finished) {
         void fetchSnapshot(t);
       }
@@ -116,20 +81,12 @@ function bindRealtime(): void {
   });
 }
 
-/**
- * 跟踪中的任务持有的 SSE 连接（任务结束即释放，避免长时间空跑长连接）。
- *
- * <p>同样挂 globalThis：本模块可能被实例化两次，重复 open 会让持有者计数虚高。</p>
- */
+/** 跟踪中的任务持有的 SSE 连接（任务结束即释放，避免长时间空跑长连接） */
 function heldTaskIds(): Set<string> {
   return g.__PROCESS_SSE_HOLDERS__ ?? (g.__PROCESS_SSE_HOLDERS__ = new Set<string>());
 }
 
-/**
- * 为任务持有发布管理 SSE 连接（重复调用无副作用）。
- *
- * @param taskId 任务标识
- */
+/** 为任务持有发布管理 SSE 连接（重复调用无副作用） */
 function holdConnection(taskId: string): void {
   const held = heldTaskIds();
   if (held.has(taskId)) {
@@ -139,11 +96,7 @@ function holdConnection(taskId: string): void {
   releaseSse.open();
 }
 
-/**
- * 释放任务持有的 SSE 连接（任务结束 / 被移除）。
- *
- * @param taskId 任务标识
- */
+/** 释放任务持有的 SSE 连接（任务结束 / 被移除） */
 function releaseConnection(taskId: string): void {
   const held = heldTaskIds();
   if (!held.delete(taskId)) {
@@ -152,22 +105,24 @@ function releaseConnection(taskId: string): void {
   releaseSse.close();
 }
 
-/**
- * 取消某任务的一次性兜底定时器
- */
-function clearCatchUp(task: ProcessTask): void {
-  const handle = catchUpTimers.get(task.taskId);
+/** 一次性兜底等待（毫秒）：略大于远端单步常见间隔 */
+const CATCH_UP_DELAY_MS = 1500;
+
+/** 任务一次性兜底定时器句柄 */
+const catchUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** 取消某任务的一次性兜底定时器 */
+function clearCatchUp(taskId: string): void {
+  const handle = catchUpTimers.get(taskId);
   if (handle !== undefined) {
     clearTimeout(handle);
-    catchUpTimers.delete(task.taskId);
+    catchUpTimers.delete(taskId);
   }
 }
 
-/**
- * 安排一次性兜底快照拉取（由 socket 帧 / 连接事件触发，非定时轮询）
- */
+/** 安排一次性兜底快照拉取（由 socket 帧 / 连接事件触发，非定时轮询） */
 function scheduleCatchUp(task: ProcessTask): void {
-  clearCatchUp(task);
+  clearCatchUp(task.taskId);
   const handle = setTimeout(() => {
     catchUpTimers.delete(task.taskId);
     if (!task.finished) {
@@ -177,58 +132,30 @@ function scheduleCatchUp(task: ProcessTask): void {
   catchUpTimers.set(task.taskId, handle);
 }
 
-/** 一次性兜底等待（毫秒）：略大于远端单步常见间隔 */
-const CATCH_UP_DELAY_MS = 1500;
-
-/** 任务一次性兜底定时器句柄 */
-const catchUpTimers = new Map<string, ReturnType<typeof setTimeout>>();
-
 /** 正在进行中的快照请求（避免并发重复请求） */
 const snapshotInflight = new Set<string>();
 
-/**
- * 应用一帧任务消息（SSE {@code project-task}）
- */
+/** 应用一帧任务消息（SSE {@code project-task}） */
 function applyMessage(task: ProcessTask, data: any): void {
-  if (typeof data.phase === "string") {
-    task.phase = data.phase;
-  }
-  if (data.currentStep) {
-    task.currentStep = data.currentStep;
-  }
-  if (typeof data.progress === "number") {
-    task.progress = data.progress;
-  }
-  if (data.phase === "LOG" && typeof data.line === "string") {
-    appendLog(task, data.line);
-  }
-  if (data.phase === "COMPLETE") {
-    task.finished = true;
-    task.success = true;
-    task.progress = 100;
-    task.currentStep = "完成";
-    task.message = data.message || "操作成功";
-  }
-  if (data.phase === "ERROR") {
-    task.finished = true;
-    task.success = false;
-    task.message = data.message || "执行失败";
-  }
+  const complete = data.phase === "COMPLETE";
+  const error = data.phase === "ERROR";
+  publishProcessTask({
+    taskId: task.taskId,
+    phase: typeof data.phase === "string" ? data.phase : undefined,
+    currentStep: complete ? "完成" : data.currentStep || undefined,
+    progress: complete ? 100 : typeof data.progress === "number" ? data.progress : undefined,
+    log: data.phase === "LOG" && typeof data.line === "string" ? data.line : undefined,
+    finished: complete || error ? true : undefined,
+    success: complete ? true : error ? false : undefined,
+    message: complete
+      ? data.message || "操作成功"
+      : error
+        ? data.message || "执行失败"
+        : undefined,
+  });
 }
 
-/**
- * 追加日志（限制上限）
- */
-function appendLog(task: ProcessTask, line: string): void {
-  task.logs.push(line);
-  if (task.logs.length > MAX_LOGS) {
-    task.logs.splice(0, task.logs.length - MAX_LOGS);
-  }
-}
-
-/**
- * 拉取任务快照（断点续传）
- */
+/** 拉取任务快照（断点续传） */
 async function fetchSnapshot(task: ProcessTask): Promise<void> {
   if (snapshotInflight.has(task.taskId)) {
     return;
@@ -240,26 +167,18 @@ async function fetchSnapshot(task: ProcessTask): Promise<void> {
     if (!snap) {
       return;
     }
-    if (typeof snap.phase === "string") {
-      task.phase = snap.phase;
-    }
-    if (snap.currentStep) {
-      task.currentStep = snap.currentStep;
-    }
-    if (typeof snap.progress === "number") {
-      task.progress = snap.progress;
-    }
-    if (Array.isArray(snap.logs)) {
-      // 快照为权威全量缓冲，覆盖后再由实时消息追加
-      task.logs.splice(0, task.logs.length, ...snap.logs.slice(-MAX_LOGS));
-    }
-    task.finished = !!snap.finished;
-    task.success = !!snap.success;
-    if (snap.message) {
-      task.message = snap.message;
-    }
+    publishProcessTask({
+      taskId: task.taskId,
+      phase: typeof snap.phase === "string" ? snap.phase : undefined,
+      currentStep: snap.currentStep || undefined,
+      progress: typeof snap.progress === "number" ? snap.progress : undefined,
+      logs: Array.isArray(snap.logs) ? snap.logs.slice(-MAX_LOGS) : undefined,
+      finished: snap.finished ? true : undefined,
+      success: snap.finished ? !!snap.success : undefined,
+      message: snap.message || undefined,
+    });
     if (task.finished) {
-      clearCatchUp(task);
+      clearCatchUp(task.taskId);
       releaseConnection(task.taskId);
     }
   } catch {
@@ -273,7 +192,7 @@ async function fetchSnapshot(task: ProcessTask): Promise<void> {
  * 注册并跟踪一个任务
  *
  * @param taskId 任务ID
- * @param title   任务标题
+ * @param title 任务标题
  * @param operation 操作类型
  * @returns 任务状态对象
  */
@@ -281,76 +200,22 @@ export function trackTask(taskId: string, title: string, operation: string): Pro
   bindRealtime();
   // 任务在跑期间持有发布管理 SSE 连接；任务结束后释放（页面常驻持有另计）
   holdConnection(taskId);
-  let task = tasks.find(t => t.taskId === taskId);
-  if (!task) {
-    task = reactive<ProcessTask>({
-      taskId,
-      title,
-      operation,
-      phase: "START",
-      currentStep: "准备中",
-      progress: 0,
-      logs: [],
-      finished: false,
-      success: false,
-      message: "",
-      minimized: false,
-      x: null,
-      y: null,
-      startedAt: Date.now(),
-    });
-    tasks.push(task);
-  } else if (task.finished) {
-    // 复用已结束的 taskId（理论上不会发生）：重新占用连接与状态
-    task.finished = false;
-    task.success = false;
-  }
+  // 同一 id 重新开跑（重试/重发）时清掉上一次的忽略标记，否则发布会被静默丢弃
+  clearProcessTaskDismissed(taskId);
+  const task = publishProcessTask({ taskId, title, operation, phase: "START", currentStep: "准备中" }, taskId)!;
   void fetchSnapshot(task);
   // 覆盖「任务在订阅就绪前已跑完」的快速任务：首帧事件尚未到达也能兜底补齐
   scheduleCatchUp(task);
   return task;
 }
 
-/**
- * 移除任务
- */
+/** 移除任务 */
 export function removeTask(taskId: string): void {
-  clearCatchUp({ taskId } as ProcessTask);
+  clearCatchUp(taskId);
   releaseConnection(taskId);
   // 指纹一并清掉：任务关掉后同一帧重投要能重新建出任务
   installFingerprints().delete(taskId);
-  const index = tasks.findIndex(t => t.taskId === taskId);
-  if (index >= 0) {
-    tasks.splice(index, 1);
-  }
-}
-
-/**
- * 切换最小化
- */
-export function toggleMinimize(taskId: string): void {
-  const task = tasks.find(t => t.taskId === taskId);
-  if (task) {
-    task.minimized = !task.minimized;
-  }
-}
-
-/**
- * 更新浮层坐标
- */
-export function setTaskPosition(taskId: string, x: number, y: number): void {
-  const task = tasks.find(t => t.taskId === taskId);
-  if (task) {
-    task.x = x;
-    task.y = y;
-  }
-}
-
-/**
- * 获取全部任务
- */
-export function getProcessTasks(): ProcessTask[] {
-  return tasks;
+  removeProcessTask(taskId);
 }
 
 // ==================== 软件安装进度（socket，与发布管理 SSE 无关） ====================
@@ -360,11 +225,7 @@ function installFingerprints(): Map<string, string> {
   return g.__PROCESS_INSTALL_FINGERPRINTS__ ?? (g.__PROCESS_INSTALL_FINGERPRINTS__ = new Map<string, string>());
 }
 
-/**
- * 应用一帧安装进度（归一结果直接落到浮层字段）。
- *
- * @param frame 归一后的安装帧
- */
+/** 应用一帧安装进度（归一结果直接落到浮层字段） */
 function applyInstallFrame(frame: InstallProgressFrame): void {
   const prints = installFingerprints();
   const fingerprint = frameFingerprint(frame);
@@ -374,41 +235,20 @@ function applyInstallFrame(frame: InstallProgressFrame): void {
   }
   prints.set(frame.taskId, fingerprint);
 
-  let task = tasks.find(t => t.taskId === frame.taskId);
-  if (!task) {
-    task = reactive<ProcessTask>({
-      taskId: frame.taskId,
-      title: frame.title,
-      operation: frame.operation,
-      phase: "STEP",
-      currentStep: frame.statusText || frame.operationText,
-      progress: frame.progress,
-      logs: [],
-      finished: false,
-      success: false,
-      message: "",
-      minimized: false,
-      x: null,
-      y: null,
-      startedAt: Date.now(),
-    });
-    tasks.push(task);
-  }
-
-  task.operation = frame.operation;
-  task.currentStep = frame.statusText || task.currentStep;
-  task.progress = frame.finished && frame.success ? 100 : frame.progress;
-  if (frame.message) {
-    appendLog(task, `[${frame.statusText || frame.operationText}] ${frame.message}`);
-  }
-  if (frame.finished) {
-    task.finished = true;
-    task.success = frame.success;
-    task.phase = frame.success ? "COMPLETE" : "ERROR";
-    task.message = frame.message || frame.statusText || (frame.success ? "操作成功" : "操作失败");
-  } else {
-    task.phase = "STEP";
-  }
+  publishProcessTask({
+    taskId: frame.taskId,
+    title: frame.title,
+    operation: frame.operation,
+    phase: frame.finished ? (frame.success ? "COMPLETE" : "ERROR") : "STEP",
+    currentStep: frame.statusText || frame.operationText,
+    progress: frame.finished && frame.success ? 100 : frame.progress,
+    log: frame.message ? `[${frame.statusText || frame.operationText}] ${frame.message}` : undefined,
+    finished: frame.finished ? true : undefined,
+    success: frame.finished ? frame.success : undefined,
+    message: frame.finished
+      ? frame.message || frame.statusText || (frame.success ? "操作成功" : "操作失败")
+      : undefined,
+  });
 }
 
 /**

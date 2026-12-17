@@ -34,6 +34,7 @@ export * from "./modules/httpOffline";
 export * from "./modules/scheduler";
 export * from "./modules/md5";
 export * from "./modules/queryCrypto";
+export * from "./modules/processCenter";
 export * from "./modules/scriptLoader";
 export * from "./modules/idempotent";
 export { default as errorStatus } from "./modules/errorStatus";

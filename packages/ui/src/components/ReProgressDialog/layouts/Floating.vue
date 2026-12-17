@@ -479,9 +479,10 @@ function pillProgress(t: ProcessTaskData): number {
           <span>{{ activeTask.success ? "操作成功" : "操作失败" }}<template v-if="activeTask.message">：{{ activeTask.message }}</template></span>
         </div>
 
-        <!-- 业务动作（取消 / 重试 / 定位…）：组件不认识业务语义，只留一个位置 -->
+        <!-- 业务动作（取消 / 重试 / 定位…）：组件不认识业务语义，只留一个位置；
+             槽内拿到当前任务，宿主据此渲染该任务注册的动作 -->
         <div v-if="$slots.actions" class="re-process__actions">
-          <slot name="actions" />
+          <slot name="actions" :task="activeTask" />
         </div>
       </div>
     </template>
