@@ -63,7 +63,7 @@
 - JS 默认色令牌化（P1 下一批）：`composables/FlightLineObject`(14)、`LeafletTrackplayerObject`(20)、`GeoHashGridObject`(9)、`HeatmapObject`(8)、`HexagonGridObject`(4)、`GridManager`(4)、`ToolbarObject`(6)、`OverviewMapObject`(2)、`MeasureObject`(1)、`ShapeObject`(2)、`utils/IconUtils`(20)、`types/icon.ts`(64，图标 SVG 数据)、`examples/CoordTransformExample.vue`(4)、`types/flightline|heatmap`(约 6)。`utils/themeTokens.ts` 已提供 `readToken` / `withAlpha`（Canvas 不支持 `color-mix`，半透明必须换算成 rgba），按此逐个替换即可。
 - 聚合交互只验到「放大 z14 后部分散开」，未逐级验全散动画与聚合点点击展开。
 - `expose` 仍缺 `exportImage()`：导出需要把瓦片 + SVG 图层 + div 图标合成到 canvas（div 图标无法直接栅格化），本轮不引入第三方库，避免导出图缺 marker 却谎称完整。
-- 本机出口网络中断期间未复跑「切回高德瓦片解码」与天地图真实出图两段（详见验收报告 §5）。
+- 本机出口网络中断期间曾无法复跑「切回高德瓦片解码」与天地图真实出图两段；2026-12-17 网络恢复后已复跑通过（E4 decoded=18、天地图 36 张瓦片解码），报告 §2.2 / §5 已更新。
 
 ## 7. 上下文说明（大任务后必更新）
 
