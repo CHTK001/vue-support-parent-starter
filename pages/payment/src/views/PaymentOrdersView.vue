@@ -1190,7 +1190,7 @@ function onCommand(command: string, row: OrderVO): void {
           <template #col-channel="{ row }">
             <ReTag
               v-if="(row as unknown as OrderVO).channelType"
-              :type="CHANNEL_TYPE_TAG[(row as unknown as OrderVO).channelType] ?? 'info'"
+              :type="CHANNEL_TYPE_TAG[(row as unknown as OrderVO).channelType ?? ''] ?? 'info'"
               size="small"
             >
               {{ enumLabel(CHANNEL_TYPES, (row as unknown as OrderVO).channelType) }}

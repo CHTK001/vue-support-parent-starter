@@ -27,6 +27,8 @@
 
 ## 4. 任务：已完成
 
+- ~~审计中心（三页签）+ 异常日志清理 + 二次验证接入~~（2026-12-17，证据：`views/AuditCenterView.vue` 统一入口（操作/登录/异常，按需加载 + `v-show` 保活）；`views/ErrorLogManage.vue` 列表/详情/按天清理；`systemApi.ts` 新增 `getStepUpStatus/requestStepUp`、`cleanErrorLog(days, token?)` 带 `X-Step-Up-Token`；清理前按 TOTP 绑定态取二次验证令牌（未启用/旧后端自动降级）；`vue-tsc` 触及文件零错误；`vite build` built in 8m 8s EXIT=0；运行态未实测）
+
 - ~~ServerMonitor RESTful 口径切换 RPS~~（2026-12-15，证据：`ServerMonitor.vue` 模式值 `qps`→`rps`（旧值归一化兼容）、变量 `restfulRpsTrend/restfulRpsNow`、文案「窗口 RPS」；`types.ts` 新增 `windowRps/rps` 与历史 `windowQps/qps` 双读；Top 接口增失败率派生（success/fail 已有字段）；定向 `vue-tsc` 基线对照 11=11 零新增（背景均为 ReInput/ReTable/ReButtonGroup 既有错误）；四文件 BOM=0/U+FFFD=0；浏览器逐控件验收受 8848 代理 502 未实测）
 
 - ~~在线用户统计与表格生产级浏览器验收~~（2026-12-14，证据：报告 `04-系统/在线用户/在线用户.md`，三段 43/43——chart 14/14（柱 7 根、峰值 50 次、指标切换与 hover/click）、table 14/14（展开搜索→无命中归 0→重置恢复→刷新）、batch 15/15（真实勾选→确认框→取消零 kick、单行确认框→取消零 kick）；同目录 13 张断言截图 + `results-*.json`）

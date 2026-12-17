@@ -1419,6 +1419,7 @@ import {
   type SyncTaskRunResult,
   type SyncWriteMode,
 } from "../../api/syncTaskApi";
+import { finishSyncProcessTask, publishSyncProcessTask } from "../../utils/processBridge";
 import ReDialog from "@repo/ui/re-dialog";
 import ReTabs from "@repo/ui/re-tabs";
 import type { ReTabsItem } from "@repo/ui/re-tabs";
@@ -3721,6 +3722,16 @@ const submit = async () => {
  * @param row 任务
  */
 const run = async (row: SyncTask) => {
+  // 同步中心没有实时进度流（后端只返回整次执行结果）：卡片给「执行中」不确定动画，
+  // 结束时用真实读写行数/耗时收口；关闭卡片走宿主 dismiss，不会因收口帧再弹回来。
+  const processTaskId = `sync:${row.id}:${Date.now()}`;
+  publishSyncProcessTask({
+    taskId: processTaskId,
+    title: row.syncTaskName || "数据同步",
+    operation: "sync",
+    phase: "RUNNING",
+    currentStep: "执行中（后端未提供实时进度）",
+  });
   runningId.value = row.id;
   // 本地标记为「运行中」：后端任务表没有 RUNNING 状态列，执行期间的进度只能由前端标
   runningIds.value = new Set([...runningIds.value, row.id]);
@@ -3737,8 +3748,10 @@ const run = async (row: SyncTask) => {
     });
     if (result.status === "SUCCESS") {
       message.success(`执行成功：读 ${result.readCount} 行，写 ${result.writeCount} 行，${result.costMs}ms`);
+      finishSyncProcessTask(processTaskId, true, `读 ${result.readCount} 行，写 ${result.writeCount} 行，${result.costMs}ms`);
     } else {
       message.error(`执行失败：${result.message}`);
+      finishSyncProcessTask(processTaskId, false, result.message || "执行失败");
     }
   } catch (e) {
     // 同上：局部名不能叫 message（会遮蔽 import 进来的提示器，message.error 变 TypeError）
@@ -3753,6 +3766,7 @@ const run = async (row: SyncTask) => {
       message: errText,
     });
     message.error("执行失败：" + errText);
+    finishSyncProcessTask(processTaskId, false, errText);
   } finally {
     runningId.value = null;
     // 只移除本次任务的标记：原来靠 refresh() 整体清空，但 refresh 可能在其它任务

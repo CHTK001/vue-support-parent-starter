@@ -129,18 +129,16 @@ export function updateUser(data: SysUserUpdate) {
 }
 
 /** 删除用户 */
-export function deleteUser(sysUserId: number) {
-  return http()
-    .delete("/v2/user/delete")
-    .query({ sysUserId })
+export function deleteUser(sysUserId: number, stepUpToken?: string) {
+  const request = http().delete("/v2/user/delete").query({ sysUserId });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
 /** 批量删除用户 */
-export function deleteUsers(sysUserIds: number[]) {
-  return http()
-    .delete("/v2/user/delete/batch")
-    .data({ sysUserIds })
+export function deleteUsers(sysUserIds: number[], stepUpToken?: string) {
+  const request = http().delete("/v2/user/delete/batch").data({ sysUserIds });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<number>>((r) => r.data);
 }
 

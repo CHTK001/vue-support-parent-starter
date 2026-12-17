@@ -102,7 +102,7 @@
       v-else-if="activeType === 'multiples'"
       class="re-chart__body"
       :data="multiplesData"
-      :height="height"
+      :height="chartPixelHeight"
     />
 
     <!-- 内置视图 7：矩形树图（面积 = 数值，点击下钻 + 面包屑） -->
@@ -110,8 +110,8 @@
       v-else-if="activeType === 'treemap'"
       class="re-chart__body"
       :data="treemapData"
-      :height="height"
-      @select="(p) => emit('select', { type: 'treemap', ...p })"
+      :height="chartPixelHeight"
+      @select="(p: unknown) => emit('select', { type: 'treemap', ...(p as Record<string, unknown>) })"
     />
 
     <!-- 内置视图 8：立体柱图（等距投影的分组柱矩阵 + 口径切换 + 行列联动高亮） -->
@@ -129,7 +129,7 @@
       v-else-if="activeType === 'integrations'"
       class="re-chart__body"
       :data="integrationsData"
-      :height="height"
+      :height="chartPixelHeight"
       @select="onIntegrationsSelect"
     />
 
@@ -533,8 +533,8 @@ function onIsometricSelect(payload: {
 }
 
 /** 集成环选中：转成统一的 select 载荷 */
-function onIntegrationsSelect(payload: { id: string }) {
-  emit("select", { type: "integrations", ...payload });
+function onIntegrationsSelect(payload: unknown) {
+  emit("select", { type: "integrations", ...(payload as Record<string, unknown>) });
 }
 
 function switchView(key: string) {
@@ -634,6 +634,16 @@ defineExpose({
   switchView,
   /** 当前生效的图类型（视图 type 优先） */
   getType: () => activeType.value,
+});
+/**
+ * 子图表（Multiples/Treemap/Integrations）的 `height` 是像素数，而本组件 `height`
+ * 缺省是 `"100%"`；直接透传会拼出 `100%px`。这里统一折算成像素，非数字回落 260。
+ */
+const chartPixelHeight = computed(() => {
+  const h = props.height;
+  if (typeof h === "number" && Number.isFinite(h)) return h;
+  const n = Number.parseFloat(String(h ?? ""));
+  return Number.isFinite(n) ? n : 260;
 });
 </script>
 

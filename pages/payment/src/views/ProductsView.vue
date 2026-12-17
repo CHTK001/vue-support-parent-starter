@@ -124,7 +124,7 @@ async function exportProducts(): Promise<void> {
         { title: "商品名称", value: (r) => r.name },
         { title: "单价", value: (r) => r.unitPrice },
         { title: "折扣", value: (r) => fmtDiscountRate(r.discountRate) },
-        { title: "状态", value: (r) => statusText(r.statusDesc, r.status, PRODUCT_STATUSES) },
+        { title: "状态", value: (r) => statusText(undefined, r.status, PRODUCT_STATUSES) },
         { title: "审核", value: (r) => r.auditStatus ?? "APPROVED" },
         { title: "单位", value: (r) => r.unit ?? "件" },
         { title: "库存", value: (r) => r.stockQuantity ?? "" },

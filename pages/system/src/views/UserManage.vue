@@ -29,6 +29,7 @@ import {
 } from "../api/systemApi";
 import type { SysDept, SysPost, SysRole, SysUser, SysUserUpdate, SysUserLog, SysLog, ThirdBinding } from "../api/types";
 import { pageForUserLog, pageForSysLog } from "../api/systemApi";
+import { useStepUp } from "../composables/useStepUp";
 import type { ReTableColumn, ReTableLoadParams, RePageResult } from "@repo/ui/re-table";
 import useUserStore from "@repo/pinia/modules/user";
 import useAuthStore from "@repo/pinia/modules/auth";

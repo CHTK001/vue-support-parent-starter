@@ -233,6 +233,7 @@ const restoreActionBlockReason = computed(() => {
 
 const toolsVisible = ref(false);
 const toolsLoading = ref(false);
+const toolsFailed = ref(false);
 const tools = ref<DatabaseToolView[]>([]);
 const toolDrafts = reactive<Record<string, { binDir: string; downloadUrl: string }>>({});
 const toolBusy = reactive<Record<string, boolean>>({});
@@ -252,11 +253,13 @@ function syncToolDrafts(list: DatabaseToolView[]): void {
 /** 加载每库客户端工具配置与状态。 */
 async function loadTools(): Promise<void> {
   toolsLoading.value = true;
+  toolsFailed.value = false;
   try {
     const list = await fetchDatabaseTools();
     tools.value = list;
     syncToolDrafts(list);
   } catch (e) {
+    toolsFailed.value = true;
     if (viewAlive) message.error(`加载客户端工具失败: ${errText(e)}`);
   } finally {
     toolsLoading.value = false;
@@ -3091,6 +3094,14 @@ onBeforeUnmount(() => {
       <div class="dbb-tools">
         <p class="dbb-muted">原生备份优先使用客户端工具；未安装时自动回落 JDBC。MySQL / PostgreSQL 支持下载 zip 后自动解压，SQL Server / Oracle 需手工安装。</p>
         <p v-if="toolsLoading" class="dbb-loading" role="status" aria-busy="true">正在加载工具配置…</p>
+        <p v-else-if="toolsFailed" class="dbb-tools__empty" role="status">
+          客户端工具清单加载失败（后端不可用或接口未提供）。
+          <ReButton size="small" @click="loadTools()">重试</ReButton>
+        </p>
+        <p v-else-if="!tools.length" class="dbb-tools__empty" role="status">
+          后端未返回客户端工具清单。
+          <ReButton size="small" @click="loadTools()">重试</ReButton>
+        </p>
         <div v-for="tool in tools" :key="tool.product" class="dbb-tool">
           <div class="dbb-tool__head">
             <b>{{ tool.label }}</b>
@@ -4385,6 +4396,16 @@ onBeforeUnmount(() => {
   gap: 12px;
   max-height: 62vh;
   overflow: auto;
+}
+.dbb-tools__empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: 10px;
+  color: var(--text-tertiary);
 }
 .dbb-tool {
   display: flex;

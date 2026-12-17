@@ -305,7 +305,7 @@ function indexText(index: number): string {
 }
 /** 虚拟列表 measureElement 的 ref 包装：Vue 的 ref 回调要求 VNodeRef，这里收敛为 Element。 */
 const measureVirtualItem = (el: unknown) => {
-  if (virtualActive.value && el) virtualizer.measureElement(el as Element);
+  if (virtualActive.value && el) virtualizer.value.measureElement(el as Element);
 };
 </script>
 

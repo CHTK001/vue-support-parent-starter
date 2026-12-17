@@ -18,7 +18,7 @@
  * @since 4.0.0.51
  */
 import { reactive } from "vue";
-import { publishProcessTask, removeProcessTask, type ProcessTaskPatch } from "@repo/utils";
+import { publishProcessTask, removeProcessTask, finishProcessTask, type ProcessTaskPatch } from "@repo/utils";
 import { subscribeBackupStream, type BackupProgressEvent } from "../api/databaseBackupApi";
 import { subscribeDbCopyTasks, type DbCopyTaskSnapshot } from "../api/dbManageApi";
 import { backupTaskIdFor, mapBackupFrame, mapCopySnapshot } from "./processBridgeMapping";
@@ -215,13 +215,17 @@ export function attachCopyListener(listener: CopyListener): () => void {
  * 同步中心（数据同步）的任务发布入口。
  *
  * <p>该页面目前只有 REST 台账 + 前端本地「运行中」标记，**后端没有实时进度流**，
- * 因此这里先不建连接、不编造进度。后端补上 SSE/socket 后，把帧按
- * {@link ProcessTaskPatch} 映射好调这里即可，页面无需再自建浮层。</p>
+ * 因此这里先不建连接、不编造进度：卡片只给「执行中」的不确定动画，结束用真实结果收口。</p>
  *
  * @param patch 任务字段补丁（`taskId` 必填）
  */
 export function publishSyncProcessTask(patch: ProcessTaskPatch): void {
   publishProcessTask(patch);
+}
+
+/** 同步任务结束：用真实结果收口（成功/失败与耗时、读写行数都由后端返回） */
+export function finishSyncProcessTask(taskId: string, success: boolean, message: string): void {
+  finishProcessTask(taskId, success, message);
 }
 
 /** 任务被用户关掉或结束后从全局层移除（同步中心接流时同样用它收口） */

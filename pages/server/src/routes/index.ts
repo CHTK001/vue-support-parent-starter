@@ -287,6 +287,19 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       meta: { title: "主机监控详情", icon: "Monitor", showLink: false, activeMenu },
     },
     {
+      // 历史页：与进程页并列（Argus 的历史视图），id 同样支持 path / 加密 query 两种入口。
+      path: "/host/:id/history",
+      name: "HostHistory",
+      component: () => import("../views/HostHistoryView.vue"),
+      meta: { title: "主机历史", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      path: "/host-history",
+      name: "HostHistoryQuery",
+      component: () => import("../views/HostHistoryView.vue"),
+      meta: { title: "主机历史", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
       // 主机资产 · 独立窗口：由资产页头部按钮 window.open 打开。
       // standalone 让 registerRoutesUnderLayout 注册为顶层路由（不套 layout），
       // 新窗口里只有主机资产，没有侧边栏 / 顶栏 / 面包屑。

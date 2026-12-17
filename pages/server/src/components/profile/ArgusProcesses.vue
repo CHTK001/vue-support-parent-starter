@@ -42,6 +42,24 @@ const collapsed = ref<Set<string>>(new Set());
 const selectedPid = ref<number | null>(null);
 const intervalMs = ref(Math.max(1000, props.refreshMs));
 
+const route = useRoute();
+const router = useRouter();
+
+/**
+ * 打开同一主机的历史页（Argus 的历史视图）。
+ *
+ * <p>走加密 query 入口（`HostHistoryQuery`），主机 id 由路由层 `stringifyQuery`
+ * 加密成 `enc1~…`，不把主键明文写进地址栏。</p>
+ */
+function openHistory(): void {
+  const id = Number(route.params.id) || Number(route.query.hostId) || props.hostId || 0;
+  if (!id) {
+    message("缺少主机标识，无法打开历史记录");
+    return;
+  }
+  void router.push({ name: "HostHistoryQuery", query: { hostId: String(id) } });
+}
+
 /** 每行的派生速率（KB/s）：后端只给累计字节，用两次采样差值算 */
 interface RowRate { readKb: number; writeKb: number; netKb: number }
 const rates = ref<Map<number, RowRate>>(new Map());
@@ -493,6 +511,7 @@ onBeforeUnmount(() => {
       <ReButton layout="square" icon="Refresh" tip="立即刷新" aria-label="立即刷新" :loading="loading" @click="load()" />
       <ReButton layout="square" icon="Expand" tip="全部展开" aria-label="全部展开" @click="expandAll" />
       <ReButton layout="square" icon="Fold" tip="全部折叠" aria-label="全部折叠" @click="collapseAll" />
+      <ReButton layout="square" icon="TrendCharts" tip="历史记录" aria-label="历史记录" @click="openHistory" />
     </div>
 
     <div class="ap-body">

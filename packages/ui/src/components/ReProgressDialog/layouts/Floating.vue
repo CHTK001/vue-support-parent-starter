@@ -79,9 +79,11 @@ const opLabel: Record<string, string> = {
   restart: "重启",
   upgrade: "升级",
   backup: "备份",
+  restore: "恢复",
   rollback: "回滚",
   install: "安装",
   copy: "复制",
+  sync: "同步",
 };
 
 function opText(t: ProcessTaskData): string {

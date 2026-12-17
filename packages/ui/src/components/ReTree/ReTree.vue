@@ -204,6 +204,14 @@ interface ReTreeProps {
    * <p>线是行内绝对定位伪元素 + 按层宽裁切，吸顶行滚动时线与行一起走，视觉连续。</p>
    */
   connector?: boolean;
+  /**
+   * 全树单条展开路径：展开任意节点时，其它不在其祖先链上的已展开节点自动收起
+   * （祖先保持展开，所以被展开的节点始终可见）。
+   *
+   * <p>与 {@link accordion} 的区别：accordion 只约束「同级互斥」，本属性约束整棵树；
+   * 初始 `defaultExpandAll` 不受约束，第一次手动展开后即收敛到单路径。</p>
+   */
+  expandUnique?: boolean;
   editable?: boolean;
   showToolbar?: boolean;
   enableAdd?: boolean;
@@ -250,6 +258,7 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   nodeIconSize: 16,
   nodeIconExt: undefined,
   connector: false,
+  expandUnique: false,
   editable: false,
   showToolbar: false,
   enableAdd: false,
@@ -611,6 +620,24 @@ function onCurrentChange(data: ReTreeItem | null, node: Node | null): void {
 
 function onNodeExpand(data: ReTreeItem, node: Node): void {
   emit("node-expand", data, node);
+  if (props.expandUnique) collapseOutsidePath(node);
+}
+
+/**
+ * 全树单路径：把「不在本次展开节点祖先链上」的已展开节点收起。
+ *
+ * <p>祖先必须保留，否则刚展开的节点会连同父级一起消失；停顿条件是虚拟根（level 0）。</p>
+ */
+function collapseOutsidePath(expanded: Node): void {
+  const keep = new Set<Node>();
+  let cursor: Node | null = expanded;
+  while (cursor && cursor.level > 0) {
+    keep.add(cursor);
+    cursor = cursor.parent ?? null;
+  }
+  eachTreeNode((node) => {
+    if (node.expanded && !keep.has(node)) node.collapse();
+  });
 }
 
 function onNodeCollapse(data: ReTreeItem, node: Node): void {

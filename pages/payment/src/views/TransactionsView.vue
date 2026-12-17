@@ -318,7 +318,7 @@ async function exportTransactions(): Promise<void> {
         { title: "流水号", value: (r) => r.transactionNo },
         { title: "交易类型", value: (r) => enumLabel(TRANSACTION_TYPES, r.transactionType) },
         { title: "金额", value: (r) => r.amount },
-        { title: "渠道", value: (r) => r.channel ?? "" },
+        { title: "渠道", value: (r) => enumLabel(CHANNEL_TYPES, r.channelType) },
         { title: "状态", value: (r) => enumLabel(TRANSACTION_STATUSES, r.status) },
         { title: "订单号", value: (r) => r.orderNo },
         { title: "三方交易号", value: (r) => r.thirdPartyTransactionNo ?? "" },

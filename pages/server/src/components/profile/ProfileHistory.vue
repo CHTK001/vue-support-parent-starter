@@ -90,15 +90,26 @@ watch(() => props.hostId, () => { points.value = []; bootstrapped.value = false;
 
 /* ---------- 读数带（Argus vitals chip） ---------- */
 interface Vital { key: string; label: string; value: string; color: string; available: boolean }
+/**
+ * 宿主没有传实时读数时，读数带取「本区间最后一个采样点」的真实值。
+ * 这是历史页能拿到的最新事实（`host_metric_history` 的末点），不是编造的当前值。
+ */
+const lastPoint = computed<HostHistoryPoint | null>(() => (points.value.length ? points.value[points.value.length - 1] : null));
 const vitals = computed<Vital[]>(() => {
   const m = props.model;
+  const p = lastPoint.value;
   const c = palette.value;
+  const cpu = m?.cpuUsage ?? p?.cpuPercent ?? null;
+  const memMb = m?.memUsedMb ?? p?.memUsedMb ?? null;
+  const disk = m?.diskReadKbs ?? p?.diskReadKbs ?? null;
+  const net = m?.netRxKb ?? p?.netRxKb ?? null;
+  const gpu = m?.gpuPercent ?? p?.gpuPercent ?? null;
   return [
-    { key: "cpu", label: "CPU", value: m?.cpuUsage == null ? "—" : `${fmt1(m.cpuUsage)}%`, color: c.cpu, available: true },
-    { key: "mem", label: "内存", value: m?.memUsedMb == null ? "—" : fmtMb(m.memUsedMb), color: c.mem, available: true },
-    { key: "disk", label: "磁盘", value: m?.diskReadKbs == null ? "—" : fmtRate(m.diskReadKbs), color: c.io, available: true },
-    { key: "net", label: "网络", value: m?.netRxKb == null ? "—" : fmtRate(m.netRxKb), color: c.net, available: true },
-    { key: "gpu", label: "GPU", value: m?.gpuPercent == null ? "—" : `${fmt1(m.gpuPercent)}%`, color: c.gpu, available: m?.gpuPercent != null },
+    { key: "cpu", label: "CPU", value: cpu == null ? "—" : `${fmt1(cpu)}%`, color: c.cpu, available: true },
+    { key: "mem", label: "内存", value: memMb == null ? "—" : fmtMb(memMb), color: c.mem, available: true },
+    { key: "disk", label: "磁盘", value: disk == null ? "—" : fmtRate(disk), color: c.io, available: true },
+    { key: "net", label: "网络", value: net == null ? "—" : fmtRate(net), color: c.net, available: true },
+    { key: "gpu", label: "GPU", value: gpu == null ? "—" : `${fmt1(gpu)}%`, color: c.gpu, available: gpu != null },
     { key: "bat", label: "电池", value: "—", color: "#6b8e00", available: false },
   ];
 });
