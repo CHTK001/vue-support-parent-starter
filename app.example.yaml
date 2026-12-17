@@ -207,6 +207,17 @@ loginConfig:
   # 短信登录「获取验证码」前是否先弹图片拼图验证（拼对才发信）。默认关闭；
   # 后端对应 sys_setting 开关 SmsSliderOpen（登录后热重载同步）
   smsSlider: false
+  # 第三方人机验证（行为验证码）：配了 provider 且公开参数齐全时，登录页用它替代本地滑块，
+  # 登录/发信请求带 X-Captcha-Token 头，由后端 plugin.captcha.third-party.* 的密钥换服务端结论。
+  # provider 留空=不启用。示例（按实际服务商只配一块）：
+  #   aliyun    需要 sceneId + prefix（阿里云验证码 2.0 控制台的场景 ID 与接入前缀）
+  #   geetest   需要 captchaId（极验 4 代 captchaId；product 可选 float/popup/bind）
+  #   tencent   需要 appId（腾讯云验证码 CaptchaAppId）
+  #   turnstile 需要 siteKey（Cloudflare Turnstile sitekey）
+  # thirdPartyCaptcha:
+  #   provider: aliyun
+  #   sceneId: "1abc23"
+  #   prefix: "1abc23"
   # 品牌名（登录页 / 浏览器标题）—— 各应用在 apps/{appName}/app.yaml 覆盖
   brandName: "应用"
   # 品牌 Logo（登录页左上角/品牌区）—— 各应用在 apps/{appName}/app.yaml 覆盖

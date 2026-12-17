@@ -13,6 +13,13 @@ export interface ReContextMenuItem {
    * 组件则原样渲染 —— 宿主手里已经有 Element Plus 图标组件、不想再记一遍图标名时用它。</p>
    */
   icon?: string | Component;
+  /**
+   * 次行说明（灰字，渲染在 label 下方）。
+   *
+   * <p>给「主名 + 后缀」这类两行条目用（页签的文件名 / 所在目录、命令的所属分组）；
+   * 单行菜单不要用它，否则每条都会变成双行、菜单高度翻倍。</p>
+   */
+  description?: string;
   /** 命令标识，点击时通过 select 事件发出 */
   command?: string;
   /** 是否危险操作（红色文字） */

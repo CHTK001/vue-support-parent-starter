@@ -86,6 +86,7 @@ import {
   fmtTime,
   currencyLabel,
   currencySymbol,
+  currentOperatorName,
 } from "./payCommon";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
@@ -800,7 +801,7 @@ function openOperate(action: OrderFundAction, row: OrderVO | null): void {
   if (!row) return;
   opAction.value = action;
   opRow.value = row;
-  opForm.operator = "admin";
+  opForm.operator = currentOperatorName();
   opForm.remark = "";
   opForm.paidAmount =
     row.paidAmount != null

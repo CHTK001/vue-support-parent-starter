@@ -79,6 +79,8 @@ const emit = defineEmits<{
   (e: "selection-change", selection: ReLayoutCodeSelection): void;
   (e: "scroll", payload: { top: number; firstLine: number }): void;
   (e: "input", lines: string[]): void;
+  /** 代码区右键：给出命中的行列与指针坐标，菜单由宿主渲染 */
+  (e: "contextmenu", payload: { line: number; column: number; x: number; y: number }): void;
 }>();
 
 function normalize(line: string | ReLayoutCodeLine): ReLayoutCodeLine {
@@ -182,6 +184,9 @@ function openFind(): void {
 function closeFind(): void {
   findOpen.value = false;
 }
+
+// 宿主的右键菜单/快捷键要能程序化打开查找条（编辑器菜单「查找」）
+defineExpose({ openFind, closeFind });
 
 function selectionText(): string {
   const sel = selection.value as ReLayoutCodeSelection & { startLine: number; startColumn: number; endLine: number; endColumn: number };
@@ -300,6 +305,22 @@ function columnAtPoint(event: MouseEvent, lineIndex: number): number {
 function onLineClick(event: MouseEvent, index: number): void {
   const column = columnAtPoint(event, index);
   setCursor(index + 1, column, event.shiftKey);
+}
+
+/**
+ * 代码区右键：先把光标移到命中的行列（VS Code 行为），再把坐标交给宿主弹菜单。
+ */
+function onCodeContextmenu(event: MouseEvent): void {
+  event.preventDefault();
+  const lineEl = (event.target as HTMLElement | null)?.closest<HTMLElement>(".re-layout-map__line");
+  let line = props.activeLine;
+  let column = props.activeColumn;
+  if (lineEl) {
+    line = Number(lineEl.dataset.line ?? 0) || line;
+    column = columnAtPoint(event, line - 1);
+    setCursor(line, column);
+  }
+  emit("contextmenu", { line, column, x: event.clientX, y: event.clientY });
 }
 
 /* ---------- 拖拽选择：按下后跨行拖动即扩展选区 ---------- */
@@ -530,8 +551,34 @@ watch(
   },
 );
 
+/**
+ * 单字符 advance 与行内起始内缩（px）。
+ *
+ * <p>原来直接按 {@code fontSize * 0.6} 估算并把内缩写死成 70px：一旦真实字体 advance
+ * 不是 0.6em、或行号槽实际宽度不是 70px，光标与选区就会整体跑偏（真实事故：`<code>` 被
+ * 全局 `code{font-family:…}` 改成比例字体，12px 下实际 advance≈5.4px、内缩 52px，
+ * 公式按 7.2px / 70px 算，第 10 列就偏约 18px，用户看到「选中错位」）。
+ * 这里一律量真实 DOM：字符宽度取一个真实字符 span，内缩取首字符相对行左缘的距离。</p>
+ */
+const measuredCharWidth = ref(0);
+const measuredLineInset = ref(0);
+
 function charWidth(): number {
-  return props.fontSize * 0.6;
+  return measuredCharWidth.value > 0 ? measuredCharWidth.value : props.fontSize * 0.6;
+}
+
+function lineInset(): number {
+  return measuredLineInset.value > 0 ? measuredLineInset.value : props.showLineNumbers ? 70 : 8;
+}
+
+function measureGlyphMetrics(): void {
+  const line = scrollEl.value?.querySelector<HTMLElement>(".re-layout-map__line");
+  const ch = line?.querySelector<HTMLElement>(".re-layout-map__char");
+  if (!line || !ch) return;
+  const w = ch.getBoundingClientRect().width;
+  const inset = ch.getBoundingClientRect().left - line.getBoundingClientRect().left;
+  if (w > 0) measuredCharWidth.value = Math.round(w * 100) / 100;
+  if (inset >= 0) measuredLineInset.value = Math.round(inset * 100) / 100;
 }
 
 /** 缩略图词元投影：每行按字符比例切段，缩进单独占宽 */
@@ -547,14 +594,27 @@ const mapLines = computed<ReLayoutMapLine[]>(() =>
   }),
 );
 
-const mapTotalH = computed(() => Math.max(1, rows.value.length) * props.minimapRowHeight);
+/**
+ * 缩略图纵向步高：内容比容器高时按比例压缩到容器内（VS Code 的缩略图是整份文件都画出来），
+ * 内容不足容器高时保持基础步高（2px），不再让长文件被裁掉一半。
+ */
+const mapRowH = computed(() => {
+  const base = props.minimapRowHeight;
+  const lines = Math.max(1, rows.value.length);
+  const h = viewportH.value || 0;
+  const content = lines * base;
+  return h > 0 && content > h ? Math.max(0.4, h / lines) : base;
+});
+
+const mapTotalH = computed(() => Math.max(1, rows.value.length) * mapRowH.value);
 
 const mapWindow = computed(() => {
+  const content = Math.max(1, rows.value.length * props.lineHeight);
   const total = mapTotalH.value;
-  const view = viewportH.value || total;
-  const scale = total > 0 ? view / (rows.value.length * props.lineHeight || view) : 1;
-  const h = Math.max(props.minimapRowHeight, Math.min(total, view * scale));
-  const y = Math.min(total - h, Math.max(0, scrollTop.value * scale));
+  const view = viewportH.value || content;
+  const ratio = total / content;
+  const h = Math.max(2, Math.min(total, view * ratio));
+  const y = Math.min(Math.max(0, total - h), Math.max(0, scrollTop.value * ratio));
   return { y, h };
 });
 
@@ -610,7 +670,14 @@ onBeforeUnmount(() => {
 onMounted(() => {
   const el = scrollEl.value;
   if (el) viewportH.value = el.clientHeight;
+  nextTick(measureGlyphMetrics);
 });
+
+// 字号/字体或行内容变化后重新量字符 advance 与行内内缩（否则光标与选区沿用旧值会跑偏）
+watch(
+  [() => props.fontSize, () => rows.value.length],
+  () => nextTick(measureGlyphMetrics),
+);
 
 function segmentClass(semantic: string): string {
   return `is-${semantic}`;
@@ -654,6 +721,7 @@ function charRangeClass(line: number, column: number): string {
       :aria-readonly="!editable"
       :aria-multiline="true"
       aria-label="代码编辑区"
+      @contextmenu="onCodeContextmenu"
       @scroll="onScroll"
       @keydown="onKeydown"
       @focus="onFocus"
@@ -679,7 +747,7 @@ function charRangeClass(line: number, column: number): string {
             :key="level"
             class="re-layout-map__guide"
             aria-hidden="true"
-            :style="{ left: `${(showLineNumbers ? 70 : 8) + (level - 1) * 4 * (fontSize * 0.6)}px` }"
+            :style="{ left: `${lineInset() + (level - 1) * 4 * charWidth()}px` }"
           />
           <code class="re-layout-map__text">
             <template v-for="([text, kind], tokenIndex) in rowTokens[index]" :key="tokenIndex">
@@ -698,15 +766,15 @@ function charRangeClass(line: number, column: number): string {
             v-if="index + 1 === activeLine"
             class="re-layout-map__caret"
             aria-hidden="true"
-            :style="{ left: `${(showLineNumbers ? 70 : 8) + Math.max(0, activeColumn - 1) * (fontSize * 0.6)}px` }"
+            :style="{ left: `${lineInset() + Math.max(0, activeColumn - 1) * charWidth()}px` }"
           />
           <span
             v-if="rangeInLine(index + 1)"
             class="re-layout-map__selection"
             aria-hidden="true"
             :style="{
-              left: `${(showLineNumbers ? 70 : 8) + Math.max(0, (rangeInLine(index + 1)?.start ?? 1) - 1) * (fontSize * 0.6)}px`,
-              width: `${Math.max(0, ((rangeInLine(index + 1)?.end ?? 1) - (rangeInLine(index + 1)?.start ?? 1)) * (fontSize * 0.6))}px`,
+              left: `${lineInset() + Math.max(0, (rangeInLine(index + 1)?.start ?? 1) - 1) * charWidth()}px`,
+              width: `${Math.max(0, ((rangeInLine(index + 1)?.end ?? 1) - (rangeInLine(index + 1)?.start ?? 1)) * charWidth())}px`,
             }"
           />
         </div>
@@ -733,7 +801,7 @@ function charRangeClass(line: number, column: number): string {
           v-for="(line, index) in mapLines"
           :key="index"
           class="re-layout-map__map-row"
-          :style="{ top: `${index * minimapRowHeight}px` }"
+          :style="{ top: `${index * mapRowH}px` }"
         >
           <span v-if="line.indent > 0" class="re-layout-map__map-indent" :style="{ width: `${line.indent * 100}%` }" />
           <span
@@ -852,8 +920,18 @@ function charRangeClass(line: number, column: number): string {
 .re-layout-map__text {
   position: relative;
   z-index: 1;
+  /* 代码区必须等宽：koi 全局 `* { font-family: var(--font-family-base) }` 会给每个元素单独
+     声明 sans，`inherit` 只会继承到同样被改过的父级，所以这里显式取等宽令牌。
+     (真实事故：12px 下 advance 变成 5.4px、行号"1 0"拉开，光标/选区按 0.6em 算整体跑偏) */
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   white-space: pre;
   color: var(--ws-syntax-text, var(--ws-text, var(--text-primary)));
+}
+
+/* 行号与逐字符 span 同样要吃等宽栈（它们各自被全局 * 规则改成了 sans） */
+.re-layout-map__no,
+.re-layout-map__char {
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
 
 .re-layout-map__char {

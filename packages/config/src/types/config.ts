@@ -525,6 +525,40 @@ export interface PuzzleVerifyConfig {
 }
 
 /**
+ * 第三方人机验证（行为验证码）配置（app.yaml login.thirdPartyCaptcha）。
+ *
+ * <p>配置 {@code provider} 后，登录页用它替代本地滑块/拼图：前端加载服务商 widget，
+ * 用户通过后拿到一次性凭证，随登录/发信请求以 {@code X-Captcha-Token} 头提交；
+ * 服务端用后端 {@code plugin.captcha.third-party.*} 的密钥换真实结论。
+ * 这里只放公开参数（场景 ID / sitekey），密钥只配在后端。</p>
+ *
+ * <p>未配置 {@code provider} 或缺少该服务商必需的公开参数时，登录页回落到本地滑块。</p>
+ */
+export interface ThirdPartyCaptchaConfig {
+  /**
+   * 服务商别名：aliyun=阿里云验证码 2.0 / geetest=极验 4 代 /
+   * tencent=腾讯云验证码 / turnstile=Cloudflare Turnstile。
+   */
+  provider?: "aliyun" | "geetest" | "tencent" | "turnstile" | (string & {});
+  /** 阿里云：验证码场景 SceneId（控制台「验证码场景」） */
+  sceneId?: string;
+  /** 阿里云：接入前缀 prefix（控制台实例详情给出，缺失时 widget 无法初始化） */
+  prefix?: string;
+  /** 阿里云：地域（默认 cn） */
+  region?: string;
+  /** 极验：验证码 ID（gt4 captchaId） */
+  captchaId?: string;
+  /** 极验：展示形态，float=浮动弹层（默认） / popup=居中弹窗 / bind=绑定容器 */
+  product?: "float" | "popup" | "bind";
+  /** 腾讯云：验证码应用 ID（CaptchaAppId） */
+  appId?: string;
+  /** Cloudflare Turnstile：站点密钥 sitekey */
+  siteKey?: string;
+  /** 语言（服务商支持时透传，默认 zh-CN） */
+  language?: string;
+}
+
+/**
  * 登录类型（app.yaml loginConfig.types 的一项）
  *
  * <p>一个登录类型 = 登录页上的一张选择卡片 + 登录时使用的一套后端地址。
@@ -590,6 +624,13 @@ export interface LoginConfig {
   accessMode: "redirect" | "dialog";
   /** 图片拼图滑块的参数（sliderType=puzzle 时生效；不配则自动生成占位图） */
   sliderPuzzle?: PuzzleVerifyConfig;
+  /**
+   * 第三方人机验证（行为验证码）配置。
+   *
+   * <p>配了 {@code provider} 且公开参数齐全时，登录页用它替代本地滑块/拼图；
+   * 服务端密钥在 {@code plugin.captcha.third-party.*}，两边服务商必须一致。</p>
+   */
+  thirdPartyCaptcha?: ThirdPartyCaptchaConfig;
   /** 品牌名（登录页 / 浏览器标题） */
   brandName: string;
   /** 品牌 Logo（登录页左上角/品牌区） */

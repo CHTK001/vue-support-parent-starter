@@ -52,6 +52,7 @@
       "@repo/ui/re-dialog": ["../../packages/ui/src/components/ReDialog/index.ts"],
       "@repo/ui/re-empty": ["../../packages/ui/src/components/ReEmpty/index.ts"],
       "@repo/ui/re-error-state": ["../../packages/ui/src/components/ReErrorState/index.ts"],
+      "@repo/ui/re-loading": ["../../packages/ui/src/components/ReLoading/index.ts"],
       "@repo/ui/re-input": ["../../packages/ui/src/components/ReInput/index.ts"],
       "@repo/ui/re-input-number": ["../../packages/ui/src/components/ReInputNumber/index.ts"],
       "@repo/ui/re-kit": ["../../packages/ui/src/components/ReKit/index.ts"],
@@ -69,6 +70,8 @@
       // 任务派发（@pages/task）：/task/dispatch 页面与 /v2/taskdistribution 类型
       "@pages/task/*": ["../../pages/task/*"],
       "@pages/task": ["../../pages/task/src/index.ts"],
+      "@pages/engine/*": ["../../pages/engine/*"],
+      "@pages/engine": ["../../pages/engine/src/index.ts"],
       // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计/预览，
       // 接口 /v2/lowcode/**（后端 spring-support-lowcode-starter）。
       "@pages/lowcode/*": ["../../pages/lowcode/*"],

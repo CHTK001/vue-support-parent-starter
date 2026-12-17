@@ -16,7 +16,7 @@ const props = withDefaults(defineProps<{
   anchorLeft?: number;
   panelClass?: string;
 }>(), { depth: 0, panelClass: "" });
-const emit = defineEmits<{ select: [command: string]; dismiss: []; back: [] }>();
+const emit = defineEmits<{ select: [command: string]; "item-contextmenu": [command: string, event: MouseEvent]; dismiss: []; back: [] }>();
 const panelId = useId();
 interface PanelHandle { id: string; focus: (edge?: "first" | "last") => void; contains: (node: Node | null) => boolean }
 const root = ref<HTMLElement | null>(null);
@@ -190,16 +190,20 @@ defineExpose({ id: panelId, focus, contains });
       <div v-else-if="row.kind === 'plain' && row.item!.group" class="re-ctx-group">{{ row.item!.group }}</div>
       <div v-else-if="row.kind === 'plain' && row.item!.note" class="re-ctx-note">{{ row.item!.note }}</div>
       <button v-else-if="row.kind === 'plain'" type="button" class="re-ctx-item" :data-index="row.index" :data-command="row.item!.command" :data-action="row.item!.command"
-        :title="row.item!.title" :class="{ 'is-danger': row.item!.danger, 'is-warning': row.item!.warning, 'is-disabled': row.item!.disabled, 'is-muted': row.item!.muted, 'is-open': openIndex === row.index, 'is-radio': !!row.item!.radio }"
+        :title="row.item!.title" :class="{ 'is-danger': row.item!.danger, 'is-warning': row.item!.warning, 'is-disabled': row.item!.disabled, 'is-muted': row.item!.muted, 'is-open': openIndex === row.index, 'is-radio': !!row.item!.radio, 'has-desc': !!row.item!.description }"
         :role="row.item!.radio && row.item!.checked !== undefined ? 'menuitemradio' : row.item!.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'" :aria-checked="row.item!.checked"
         :disabled="row.item!.disabled" :aria-disabled="row.item!.disabled || undefined" :aria-haspopup="row.item!.children?.length ? 'menu' : undefined"
         :aria-expanded="row.item!.children?.length ? openIndex === row.index : undefined" :aria-controls="openIndex === row.index ? childPanel?.id : undefined" :tabindex="activeIndex === row.index ? 0 : -1"
-        @focus="activeIndex = row.index!" @mouseenter="hover(row.index!)" @click="activate(row.index!)">
+        @focus="activeIndex = row.index!" @mouseenter="hover(row.index!)" @click="activate(row.index!)"
+        @contextmenu.prevent.stop="row.item!.disabled ? undefined : emit('item-contextmenu', row.item!.command ?? '', $event)">
         <span v-if="row.item!.checked !== undefined" class="re-ctx-check" :class="{ 're-ctx-check--radio': !!row.item!.radio }" aria-hidden="true"><template v-if="row.item!.checked">{{ row.item!.radio ? "●" : "✓" }}</template></span>
         <span v-else-if="row.item!.number !== undefined" class="re-ctx-num" aria-hidden="true">{{ row.item!.number }}</span>
         <ReIcon v-if="typeof row.item!.icon === 'string'" :name="row.item!.icon" aria-hidden="true" />
         <component :is="row.item!.icon" v-else-if="row.item!.icon" aria-hidden="true" />
-        <span class="re-ctx-label">{{ row.item!.label }}</span>
+        <span class="re-ctx-label">
+          <span class="re-ctx-label__main">{{ row.item!.label }}</span>
+          <span v-if="row.item!.description" class="re-ctx-label__desc">{{ row.item!.description }}</span>
+        </span>
         <kbd v-if="row.item!.shortcut" class="re-ctx-shortcut">{{ row.item!.shortcut }}</kbd>
         <span v-if="row.item!.hint" class="re-ctx-hint">{{ row.item!.hint }}</span>
         <ReIcon v-if="row.item!.children?.length" name="ArrowRight" class="re-ctx-arrow" aria-hidden="true" />
@@ -220,7 +224,7 @@ defineExpose({ id: panelId, focus, contains });
     <Teleport to="body">
       <ReContextMenuPanel v-if="expandedItem?.children?.length" :key="expandedItem.command ?? openIndex" ref="childPanel" :items="expandedItem.children" :title="expandedItem.label" :panel-class="panelClass"
         :x="childAnchor.x" :y="childAnchor.y" :anchor-left="childAnchor.left" :depth="depth + 1" :min-width="minWidth" :max-width="maxWidth"
-        @select="emit('select', $event)" @dismiss="emit('dismiss')" @back="back" />
+        @select="emit('select', $event)" @item-contextmenu="(c: string, e: MouseEvent) => emit('item-contextmenu', c, e)" @dismiss="emit('dismiss')" @back="back" />
     </Teleport>
   </div>
 </template>
@@ -229,7 +233,11 @@ defineExpose({ id: panelId, focus, contains });
 .re-ctx-menu { box-sizing: border-box; position: fixed; width: max-content; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid var(--border-default); border-radius: var(--radius-lg); background: var(--bg-container); box-shadow: var(--shadow-lg); color: var(--text-primary); user-select: none; outline: none; }
 .re-ctx-item { box-sizing: border-box; display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-md); background: transparent; color: inherit; font-family: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out); }
 .re-ctx-item > svg, .re-ctx-item > .re-icon, .re-ctx-item > .el-icon { flex: none; width: 15px; height: 15px; font-size: 15px; }
-.re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.re-ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.re-ctx-label__main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-ctx-label__desc { font-size: 11px; color: var(--el-text-color-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-ctx-item.has-desc { height: auto; min-height: 32px; padding-top: 5px; padding-bottom: 5px; }
+.re-ctx-item.has-desc > svg, .re-ctx-item.has-desc > .re-icon, .re-ctx-item.has-desc > .el-icon { align-self: flex-start; margin-top: 3px; }
 .re-ctx-item:hover:not(.is-disabled), .re-ctx-item:focus-visible, .re-ctx-item.is-open { background: var(--bg-elevated); color: var(--brand-700); }
 .re-ctx-item:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--brand-500); }
 .re-ctx-item.is-danger { color: var(--el-color-danger); }

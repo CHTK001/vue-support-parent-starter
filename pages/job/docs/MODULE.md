@@ -52,5 +52,5 @@
 
 - 关键类/入口：`src/index.ts`（本地视图映射 + 样式自带）、`src/routes/index.ts`（静态路由树）、`src/api/jobApi.ts`（唯一请求口，前缀走 `url.jobApi`）、`src/utils/hostPath.ts`（双宿主路径映射）、`src/views/JobView.vue`（作业台账主页面）。
 - 当前有效口径：治理出口禁止写死前缀（写死 `/v2/scheduler` 曾在 system 宿主整页 404 且无反馈）；分页出参是 `PageResult` 本体（`data.data` 才是数组）；脚本保存走 60 秒等待且不自动重试；停用任务的「立即派发」在页面禁用。
-- 易踩坑：`registerMenuViewModules` 的键必须是 core 实际查的 `views/{component}.vue` 形态，多写前缀/后缀即回落 404；宿主只引 `@pages/job` 时必须靠包内显式引入 `collect.css`，否则骨架类全失效（统计卡竖排、表格被顶出可视区）；`saveJob` 的 glueType 先转大写再判断 BEAN，改判断时勿动口径。
-- 最近一次大任务结论：2026-12-14 仅补实模块文档（源码扫描填充矩阵），四页浏览器真链路仍为未实测，见 §5/§6。
+- 易踩坑：`registerMenuViewModules` 的键必须是 core 实际查的 `views/{component}.vue` 形态，多写前缀/后缀即回落 404；宿主只引 `@pages/job` 时必须靠包内显式引入 `collect.css`，否则骨架类全失效（统计卡竖排、表格被顶出可视区）；`saveJob` 的 glueType 先转大写再判断 BEAN，改判断时勿动口径。**验收坑（2026-12-17 实证）**：① ReTable 是 vxe，列宽总和超过容器时右侧列走**横向虚拟渲染**——`操作` 列的行内按钮在横向滚动到最右之前根本不在 DOM，探针直接 `button[aria-label=…]` 恒 0 命中；先 `document.querySelector('.vxe-table--scroll-x-handle').scrollLeft = scrollWidth` 并派发 `scroll` 再找。② 行「更多」菜单首帧未渲染，固定 `sleep(1500)` 会读到 0 项，必须轮询等菜单项出现。③ 启停分段还原后按「选中项回读等于原值」判定，不要只等写请求（重渲染后旧句柄失效、无请求发出仍可能是已还原）。
+- 最近一次大任务结论：2026-12-17 三处「进度」列与悬浮明细生产级逐控件验收收口，调度任务 **21/21** PASS（`D:\ch\验收报告\03-数据中心\进度列与悬浮明细\进度列与悬浮明细.md` §十）；进度列已从「最近触发」后移到「状态开关」后，避免被 `fixed="right"` 操作列遮挡。

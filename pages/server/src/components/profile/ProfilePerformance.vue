@@ -149,7 +149,7 @@ const vitals = computed(() => [cpuStats.value[0], memStats.value[0], diskStats.v
         <span v-if="cpuName?.trim()" class="perf-head__model">{{ cpuName }}</span>
       </header>
       <div class="perf-chart">
-        <ReChart v-if="cpuChartable" type="area" :categories="catsOf(model.cpuHist.length)" :series="[{ name: 'CPU', data: model.cpuHist, color: palette.cpu }]" :theme="chartTheme" height="120px" :engine-selector="false" />
+        <ReChart v-if="cpuChartable" type="area" :categories="catsOf(model.cpuHist.length)" :series="[{ name: 'CPU', data: model.cpuHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
@@ -178,7 +178,7 @@ const vitals = computed(() => [cpuStats.value[0], memStats.value[0], diskStats.v
         <span class="perf-head__model">物理内存</span>
       </header>
       <div class="perf-chart">
-        <ReChart v-if="memChartable" type="area" :categories="catsOf(model.memHist.length)" :series="[{ name: '使用率', data: model.memHist, color: palette.mem }]" :theme="chartTheme" height="120px" :engine-selector="false" />
+        <ReChart v-if="memChartable" type="area" :categories="catsOf(model.memHist.length)" :series="[{ name: '使用率', data: model.memHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
@@ -202,7 +202,7 @@ const vitals = computed(() => [cpuStats.value[0], memStats.value[0], diskStats.v
         <span class="perf-head__model">全机合计 IO</span>
       </header>
       <div class="perf-chart">
-        <ReChart v-if="diskChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist, color: palette.io }, { name: '写入', data: model.diskWriteHist, color: palette.cpu }]" :theme="chartTheme" height="120px" :engine-selector="false" />
+        <ReChart v-if="diskChartable" type="area" :categories="catsOf(Math.max(model.diskReadHist.length, model.diskWriteHist.length))" :series="[{ name: '读取', data: model.diskReadHist }, { name: '写入', data: model.diskWriteHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">
@@ -226,7 +226,7 @@ const vitals = computed(() => [cpuStats.value[0], memStats.value[0], diskStats.v
         <span class="perf-head__model">全机合计</span>
       </header>
       <div class="perf-chart">
-        <ReChart v-if="netChartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist, color: palette.net }, { name: '发送', data: model.netTxHist, color: palette.gpu }]" :theme="chartTheme" height="120px" :engine-selector="false" />
+        <ReChart v-if="netChartable" type="area" :categories="catsOf(Math.max(model.netRxHist.length, model.netTxHist.length))" :series="[{ name: '接收', data: model.netRxHist }, { name: '发送', data: model.netTxHist }]" :theme="chartTheme" height="120px" :engine-selector="false" />
         <p v-else class="perf-empty">暂无趋势数据 · ≥2 点显示曲线</p>
       </div>
       <div class="perf-stats">

@@ -127,13 +127,31 @@ export interface SettingItem {
  * <p>登录页可能配了多个入口（平台 / 租户独立站点，app.yaml {@code loginConfig.types}）。
  * 选中入口后，登录请求必须发往该入口的地址 —— 否则验证码与令牌会签在另一个站点上，
  * 后续业务请求带着这个令牌打到别处只会 401。</p>
+ *
+ * <p>{@code captchaToken} 是第三方人机验证通过后的一次性凭证（阿里云 captchaVerifyParam /
+ * 极验四项 JSON / 腾讯 ticket+randstr JSON / Turnstile token），按 {@code X-Captcha-Token} 头提交；
+ * 未接入第三方验证或未传时不带该头，后端按「未启用」放行。</p>
  */
-export function login(data: Record<string, unknown>) {
+export function login(data: Record<string, unknown>, captchaToken?: string) {
   return loginHttp()
     .post(getConfig().url.login)
     .data(data)
     .codec(true)
+    .headers(captchaHeaders(captchaToken))
     .then<ApiResult<LoginResult>>((r) => r.data);
+}
+
+/** 人机验证凭证请求头名（与后端 plugin.captcha.third-party.header-name 默认值一致） */
+const CAPTCHA_TOKEN_HEADER = "X-Captcha-Token";
+
+/**
+ * 人机验证凭证请求头：没有凭证时返回空对象，不污染普通登录请求。
+ *
+ * @param token 一次性凭证
+ * @returns 请求头
+ */
+function captchaHeaders(token?: string): Record<string, string> {
+  return token ? { [CAPTCHA_TOKEN_HEADER]: token } : {};
 }
 
 /**
@@ -203,37 +221,41 @@ export interface VerifyCodeSentResult {
   codeLength: number;
 }
 
-/** 发送短信验证码（body: { phone, bizType }） */
-export function sendSmsCode(data: Record<string, unknown>) {
+/** 发送短信验证码（body: { phone, bizType }）；captchaToken 为第三方人机验证一次性凭证 */
+export function sendSmsCode(data: Record<string, unknown>, captchaToken?: string) {
   return loginHttp()
     .post(getConfig().url.smsSend)
     .data(data)
     .retry(false)
+    .headers(captchaHeaders(captchaToken))
     .then<ApiResult<VerifyCodeSentResult>>((r) => r.data);
 }
 
-/** 短信验证码登录（body: { phone, code }） */
-export function smsLogin(data: Record<string, unknown>) {
+/** 短信验证码登录（body: { phone, code }）；captchaToken 为第三方人机验证一次性凭证 */
+export function smsLogin(data: Record<string, unknown>, captchaToken?: string) {
   return loginHttp()
     .post(getConfig().url.smsLogin)
     .data(data)
     .retry(false)
+    .headers(captchaHeaders(captchaToken))
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 
-/** 发送邮箱验证码（body: { email, bizType }） */
-export function sendEmailCode(data: Record<string, unknown>) {
+/** 发送邮箱验证码（body: { email, bizType }）；captchaToken 为第三方人机验证一次性凭证 */
+export function sendEmailCode(data: Record<string, unknown>, captchaToken?: string) {
   return loginHttp()
     .post(getConfig().url.emailSend)
     .data(data)
+    .headers(captchaHeaders(captchaToken))
     .then<ApiResult<unknown>>((r) => r.data);
 }
 
-/** 邮箱验证码登录（body: { email, code }） */
-export function emailLogin(data: Record<string,unknown>) {
+/** 邮箱验证码登录（body: { email, code }）；captchaToken 为第三方人机验证一次性凭证 */
+export function emailLogin(data: Record<string,unknown>, captchaToken?: string) {
   return loginHttp()
     .post(getConfig().url.emailLogin)
     .data(data)
+    .headers(captchaHeaders(captchaToken))
     .then<ApiResult<LoginResult>>((r) => r.data);
 }
 

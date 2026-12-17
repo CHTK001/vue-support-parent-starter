@@ -23,6 +23,9 @@ import ReIcon from '@repo/ui/re-icon'
 import ReButton from '@repo/ui/re-button'
 import ReSwitch from '@repo/ui/re-switch'
 import ReDialog from '@repo/ui/re-dialog'
+import ReFileIcon from '@repo/ui/re-file-icon'
+import ReContextMenu from '@repo/ui/re-context-menu'
+import type { ReContextMenuItem } from '@repo/ui/re-context-menu'
 import type { ReLayoutTab } from '@repo/ui/re-layout'
 import type { ReTreeItem } from '@repo/ui/re-tree'
 
@@ -273,7 +276,7 @@ function onTabCommand(payload: { command: string; tabId: string }): void {
           if (r) return r
         }
         return null
-      })(fileTree)
+      })(fileTree.value)
       // 定位命令无论找不找得到都要把侧栏切回文件视图——否则用户在搜索/源代码管理视图里点它毫无反馈
       sidebarView.value = 'files'
       if (found) {
@@ -318,7 +321,7 @@ function closeTab(id: string): void {
 
 /* ---------- 文件树 ---------- */
 
-const fileTree: ReLayoutTreeNode[] = [
+const fileTree = ref<ReLayoutTreeNode[]>([
   {
     id: 'root',
     label: 'utils-support-parent-starter',
@@ -381,7 +384,7 @@ const fileTree: ReLayoutTreeNode[] = [
       { id: 'hbase', label: 'utils-support-hbase-starter', kind: 'folder', children: [] },
     ],
   },
-]
+])
 
 /* ---------- 大纲（折叠面板内的结构树） ---------- */
 
@@ -757,6 +760,426 @@ function commitScm(): void {
   showTabNotice(`已提交 ${count} 个文件：${message}`)
 }
 
+/* ============================================================================
+ * 右键菜单（编辑器 / 文件树行 / 已打开文件列表）
+ * 参考 Winc / VS Code：这三处都能右键，且每项动作必须在实验室里真实生效。
+ * ========================================================================== */
+
+const editorMenu = ref<InstanceType<typeof ReContextMenu> | null>(null)
+const treeMenu = ref<InstanceType<typeof ReContextMenu> | null>(null)
+const openedMenu = ref<InstanceType<typeof ReContextMenu> | null>(null)
+
+const editorTarget = ref({ line: 1, column: 1 })
+const treeTarget = ref<ReLayoutTreeNode | null>(null)
+const openedTarget = ref('')
+const openedCollapsed = ref(false)
+const showLineNumbers = ref(true)
+const editableDoc = ref(true)
+const labMaximized = ref(false)
+/** 内部剪贴板兜底（读系统剪贴板失败时粘贴用它，保证实验室可演示） */
+const lastCopiedText = ref('')
+
+async function writeClipboard(text: string): Promise<boolean> {
+  let ok = false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      ok = true
+    }
+  } catch {
+    ok = false
+  }
+  if (!ok) {
+    try {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.top = '-1000px'
+      document.body.appendChild(area)
+      area.select()
+      ok = document.execCommand('copy')
+      document.body.removeChild(area)
+    } catch {
+      ok = false
+    }
+  }
+  if (ok) lastCopiedText.value = text
+  return ok
+}
+
+async function readClipboard(): Promise<string> {
+  try {
+    const text = (await navigator.clipboard?.readText?.()) ?? ''
+    if (text) return text
+  } catch {
+    /* 无权限时回落内部暂存 */
+  }
+  return lastCopiedText.value
+}
+
+const activeTabPath = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.path ?? '')
+const activeTabLabel = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? '')
+
+const editorMenuItems = computed<ReContextMenuItem[]>(() => [
+  { label: '复制当前行', command: 'copy-line', shortcut: 'Ctrl+C', icon: 'DocumentCopy' },
+  { label: '粘贴到光标处', command: 'paste', shortcut: 'Ctrl+V', icon: 'DocumentAdd' },
+  { separator: true },
+  { label: '查找', command: 'find', shortcut: 'Ctrl+F', icon: 'Search' },
+  { label: '复制文件路径', command: 'copy-path', icon: 'Link' },
+  { separator: true },
+  { label: `第 ${editorTarget.value.line} 行，第 ${editorTarget.value.column} 列`, disabled: true } as ReContextMenuItem,
+])
+
+const treeMenuItems = computed<ReContextMenuItem[]>(() => {
+  const node = treeTarget.value
+  const isDir = Boolean(node?.children?.length)
+  return [
+    { label: '打开', command: 'open', disabled: !node || isDir, icon: 'FolderOpened' },
+    { separator: true },
+    { label: '复制路径', command: 'copy-path', icon: 'Link' },
+    { label: '复制文件名', command: 'copy-name', icon: 'DocumentCopy' },
+    { separator: true },
+    { label: '在此新建文件', command: 'new-file', disabled: !isDir, icon: 'Plus' },
+    { label: '重命名', command: 'rename', disabled: !node, icon: 'Edit' },
+    { label: '删除', command: 'delete', disabled: !node, danger: true, icon: 'Delete' },
+  ]
+})
+
+const openedMenuItems = computed<ReContextMenuItem[]>(() => [
+  { label: '激活', command: 'activate', icon: 'View' },
+  { separator: true },
+  { label: '关闭', command: 'close', icon: 'Close' },
+  { label: '关闭其他', command: 'close-others', icon: 'CircleClose' },
+  { separator: true },
+  { label: '复制路径', command: 'copy-path', icon: 'Link' },
+])
+
+function onEditorContextmenu(payload: { line: number; column: number; x: number; y: number }): void {
+  editorTarget.value = { line: payload.line, column: payload.column }
+  activeLine.value = payload.line
+  activeColumn.value = payload.column
+  editorMenu.value?.open(payload.x, payload.y)
+}
+
+async function onEditorMenuCommand(command: string): Promise<void> {
+  const lines = [...(docStore.value[activeTab.value] ?? [])]
+  if (command === 'copy-line') {
+    const text = lines[editorTarget.value.line - 1] ?? ''
+    const ok = await writeClipboard(text)
+    showTabNotice(ok ? `已复制第 ${editorTarget.value.line} 行` : '复制失败：浏览器拒绝写剪贴板')
+    return
+  }
+  if (command === 'copy-path') {
+    const path = activeTabPath.value || activeTabLabel.value
+    const ok = await writeClipboard(path)
+    showTabNotice(ok ? `已复制：${path}` : `复制失败：${path}`)
+    return
+  }
+  if (command === 'paste') {
+    const text = await readClipboard()
+    if (!text) {
+      showTabNotice('剪贴板为空')
+      return
+    }
+    const lineIndex = Math.min(Math.max(0, editorTarget.value.line - 1), Math.max(0, lines.length - 1))
+    const line = lines[lineIndex] ?? ''
+    const col = Math.min(Math.max(1, editorTarget.value.column), line.length + 1)
+    const parts = text.split('\n')
+    const merged = [line.slice(0, col - 1) + parts[0], ...parts.slice(1)]
+    merged[merged.length - 1] = merged[merged.length - 1] + line.slice(col - 1)
+    lines.splice(lineIndex, 1, ...merged)
+    docStore.value = { ...docStore.value, [activeTab.value]: lines }
+    markDirty([activeTab.value])
+    const endLine = lineIndex + merged.length
+    const endColumn = parts.length > 1 ? parts[parts.length - 1].length + 1 : col + parts[0].length
+    activeLine.value = endLine
+    activeColumn.value = endColumn
+    showTabNotice(`已粘贴 ${text.length} 个字符`)
+    return
+  }
+  if (command === 'find') {
+    showTabNotice('已打开查找（Ctrl+F）')
+    editorFindHandle.value?.openFind?.()
+  }
+}
+
+function onTreeContextmenu(event: MouseEvent, node: ReLayoutTreeNode): void {
+  treeTarget.value = node
+  treeMenu.value?.open(event.clientX, event.clientY)
+}
+
+function findTreeNode(list: ReLayoutTreeNode[], id: string): ReLayoutTreeNode | null {
+  for (const node of list) {
+    if (node.id === id) return node
+    const hit = node.children ? findTreeNode(node.children, id) : null
+    if (hit) return hit
+  }
+  return null
+}
+
+async function onTreeMenuCommand(command: string): Promise<void> {
+  const node = treeTarget.value
+  if (command === 'rename' || command === 'new-file') {
+    renaming.value = command === 'rename'
+    renameTarget.value = node?.id ?? ''
+    renameValue.value = command === 'rename' ? (node?.label ?? '') : 'new-file.java'
+    renameOpen.value = true
+    return
+  }
+  if (!node) return
+  if (command === 'open') {
+    onFileSelect(node)
+    return
+  }
+  if (command === 'copy-path' || command === 'copy-name') {
+    const text = command === 'copy-name' ? node.label : (node.path ?? node.label)
+    const ok = await writeClipboard(text)
+    showTabNotice(ok ? `已复制：${text}` : `复制失败：${text}`)
+    return
+  }
+  if (command === 'delete') {
+    removeTreeNode(fileTree.value, node.id)
+    showTabNotice(`已删除：${node.label}（实验室演示态，刷新可恢复）`)
+    return
+  }
+}
+
+function removeTreeNode(list: ReLayoutTreeNode[], id: string): boolean {
+  const index = list.findIndex((node) => node.id === id)
+  if (index >= 0) {
+    list.splice(index, 1)
+    fileTree.value = [...fileTree.value]
+    return true
+  }
+  for (const node of list) {
+    if (node.children && removeTreeNode(node.children, id)) {
+      fileTree.value = [...fileTree.value]
+      return true
+    }
+  }
+  return false
+}
+
+/* ---------- 重命名 / 新建文件对话框 ---------- */
+const renameOpen = ref(false)
+const renaming = ref(false)
+const renameTarget = ref('')
+const renameValue = ref('')
+
+function confirmRename(): void {
+  const name = renameValue.value.trim()
+  if (!name) {
+    showTabNotice('名称不能为空')
+    return
+  }
+  if (renaming.value) {
+    const node = findTreeNode(fileTree.value, renameTarget.value)
+    if (!node) return
+    const old = node.label
+    node.label = name
+    fileTree.value = [...fileTree.value]
+    tabs.value = tabs.value.map((tab) => (tab.label === old ? { ...tab, label: name } : tab))
+    showTabNotice(`已重命名：${old} → ${name}`)
+  } else {
+    const node = findTreeNode(fileTree.value, renameTarget.value)
+    const id = `file-${Date.now()}`
+    const created: ReLayoutTreeNode = { id, label: name, kind: 'file', path: name }
+    if (node?.children) node.children = [...node.children, created]
+    else fileTree.value = [...fileTree.value, created]
+    fileTree.value = [...fileTree.value]
+    showTabNotice(`已新建文件：${name}`)
+  }
+  renameOpen.value = false
+}
+
+/* ---------- 已打开文件列表（sidebar 顶部，VS Code 的 OPEN EDITORS） ---------- */
+const openedTabs = computed(() => tabs.value)
+
+function onOpenedContextmenu(event: MouseEvent, tabId: string): void {
+  openedTarget.value = tabId
+  openedMenu.value?.open(event.clientX, event.clientY)
+}
+
+async function onOpenedMenuCommand(command: string): Promise<void> {
+  const id = openedTarget.value
+  const tab = tabs.value.find((item) => item.id === id)
+  if (!tab) return
+  if (command === 'activate') {
+    activeTab.value = id
+    return
+  }
+  if (command === 'close') {
+    closeTab(id)
+    return
+  }
+  if (command === 'close-others') {
+    tabs.value = [tab]
+    activeTab.value = id
+    showTabNotice(`已关闭其他页签（剩 1 个）`)
+    return
+  }
+  if (command === 'copy-path') {
+    const path = tab.path ?? tab.label
+    const ok = await writeClipboard(path)
+    showTabNotice(ok ? `已复制：${path}` : `复制失败：${path}`)
+  }
+}
+
+/* ---------- 窗口按钮与状态栏图标 ---------- */
+function onWindowAction(action: 'minimize' | 'maximize' | 'close'): void {
+  if (action === 'maximize') {
+    labMaximized.value = !labMaximized.value
+    showTabNotice(labMaximized.value ? '窗口已最大化（演示）' : '已还原窗口（演示）')
+    return
+  }
+  showTabNotice(action === 'minimize' ? '最小化窗口（演示态）' : '关闭窗口（演示态）')
+}
+
+function toggleReadonly(): void {
+  editableDoc.value = !editableDoc.value
+  showTabNotice(editableDoc.value ? '已解除只读' : '已切换为只读')
+}
+
+/* ---------- 设置对话框（ReDialog layout="settings"，参考 Winc 的设置面板） ---------- */
+const settingsOpen = ref(false)
+const settingsActive = ref('general')
+
+interface LabSettingRow {
+  id: string
+  label: string
+  description?: string
+  tip?: string
+  control?: 'switch' | 'select' | 'number' | 'text'
+  value?: boolean | string | number
+  options?: { value: string | number; label: string }[]
+  min?: number
+  max?: number
+  step?: number
+  original?: boolean | string | number
+  resettable?: boolean
+}
+
+const settingsSections = computed(() => [
+  {
+    id: 'general',
+    label: '通用',
+    icon: 'Setting',
+    groups: [
+      {
+        title: '启动',
+        description: '打开工作区时恢复上次的页签与配置',
+        rows: [
+          { id: 'restore-config', label: '恢复上次的配置', description: '字号、页签宽度、缩略图开关等随上次会话恢复', control: 'switch' as const, value: true, resettable: true },
+          { id: 'remember-window', label: '记住窗口位置', description: '新窗口沿用上次关闭时的大小与最大化状态', control: 'switch' as const, value: labMaximized.value, resettable: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'editor',
+    label: '编辑器',
+    icon: 'Edit',
+    groups: [
+      {
+        title: '显示',
+        rows: [
+          { id: 'font-size', label: '字号', description: '编辑区字体的像素大小', control: 'number' as const, value: editorFontSize.value, min: 11, max: 18, step: 1, original: 12, resettable: true },
+          { id: 'line-height', label: '行高', description: '0 表示按字号自动计算', control: 'number' as const, value: lineHeightManual.value, min: 0, max: 32, step: 1, original: 0, resettable: true },
+          { id: 'line-numbers', label: '显示行号', control: 'switch' as const, value: showLineNumbers.value, original: true, resettable: true },
+          { id: 'minimap', label: '缩略图', description: '右侧代码缩略图（按内容比例缩放）', control: 'switch' as const, value: showMinimap.value, original: true, resettable: true },
+        ],
+      },
+      {
+        title: '文件',
+        rows: [
+          { id: 'big-file', label: '大文件窗口化', description: '超过 5000 行只渲染视口附近的行', control: 'switch' as const, value: bigFile.value, original: false, resettable: true },
+          { id: 'read-only', label: '只读模式', description: '禁止编辑与粘贴，光标与查找仍可用', control: 'switch' as const, value: !editableDoc.value, original: false, resettable: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'appearance',
+    label: '外观',
+    icon: 'Brush',
+    groups: [
+      {
+        title: '页签',
+        rows: [
+          { id: 'tab-max', label: '页签最大宽度', description: '页签内容超长时在 120–360px 之间截断', control: 'number' as const, value: tabMaxWidth.value, min: 120, max: 360, step: 10, original: 180, resettable: true },
+          { id: 'tab-min', label: '页签最小宽度', control: 'number' as const, value: tabMinWidth.value, min: 60, max: 120, step: 5, original: 80, resettable: true },
+          {
+            id: 'tab-close',
+            label: '页签关闭方式',
+            control: 'select' as const,
+            value: 'middle',
+            options: [
+              { value: 'middle', label: '中键关闭' },
+              { value: 'button', label: '显示关闭按钮' },
+            ],
+            original: 'middle',
+            resettable: true,
+          },
+        ],
+      },
+    ],
+  },
+])
+
+function openSettings(): void {
+  settingsOpen.value = true
+}
+
+/** 设置行回写：每项都落到真实状态（字号/行高/缩略图/大文件/只读/页签宽） */
+function onSettingsRow(payload: { sectionId: string; rowId: string; value: boolean | string | number }): void {
+  switch (payload.rowId) {
+    case 'font-size':
+      editorFontSize.value = Number(payload.value) || 12
+      break
+    case 'line-height':
+      lineHeightManual.value = Number(payload.value) || 0
+      break
+    case 'line-numbers':
+      showLineNumbers.value = payload.value === true
+      break
+    case 'minimap':
+      showMinimap.value = payload.value === true
+      break
+    case 'big-file':
+      onBigFileChange(payload.value === true)
+      break
+    case 'read-only':
+      editableDoc.value = payload.value !== true
+      showTabNotice(editableDoc.value ? '已解除只读' : '已切换为只读')
+      break
+    case 'tab-max':
+      tabMaxWidth.value = Number(payload.value) || 180
+      break
+    case 'tab-min':
+      tabMinWidth.value = Number(payload.value) || 80
+      break
+    case 'remember-window':
+      labMaximized.value = payload.value === true
+      break
+    case 'restore-config':
+      showTabNotice(payload.value === true ? '将在下次打开时恢复配置' : '不再自动恢复配置')
+      break
+    default:
+      showTabNotice(`设置已更新：${payload.rowId}`)
+  }
+}
+
+function onSettingsReset(payload: { sectionId: string; rowId: string }): void {
+  const section = settingsSections.value.find((item) => item.id === payload.sectionId)
+  const row = section?.groups.flatMap((group) => group.rows).find((item) => item.id === payload.rowId)
+  if (row && row.original !== undefined) {
+    onSettingsRow({ sectionId: payload.sectionId, rowId: payload.rowId, value: row.original })
+  }
+}
+
+
+
 function replaceInFile(tabId: string, line: number, start: number, length: number, replacement: string): void {
   const lines = docStore.value[tabId] ?? []
   const text = lines[line - 1]
@@ -872,6 +1295,8 @@ function jumpToSymbol(label: string): void {
 /* ---------- 快速打开（Ctrl+P） ---------- */
 
 const quickOpen = ref<InstanceType<typeof ReQuickPick> | null>(null)
+/** 主编辑器实例：右键菜单「查找」要程序化打开 MapCode 的查找条 */
+const editorFindHandle = ref<InstanceType<typeof ReLayoutMapCode> | null>(null)
 
 function flattenFiles(nodes: ReLayoutTreeNode[], into: ReLayoutTreeNode[] = []): ReLayoutTreeNode[] {
   for (const node of nodes) {
@@ -889,7 +1314,7 @@ const quickItems = computed(() => {
     description: '已打开',
     active: tab.id === activeTab.value,
   }))
-  const files = flattenFiles(fileTree)
+  const files = flattenFiles(fileTree.value)
     .filter((node) => !tabs.value.some((tab) => tab.label === node.label))
     .map((node) => ({ id: `file:${node.id}`, label: node.label, icon: 'file', description: '打开' }))
   return [...opened, ...files]
@@ -902,7 +1327,7 @@ function onQuickPick(item: { id?: string }): void {
     return
   }
   if (id.startsWith('file:')) {
-    const node = flattenFiles(fileTree).find((n) => n.id === id.slice(5))
+    const node = flattenFiles(fileTree.value).find((n) => n.id === id.slice(5))
     if (node) onFileSelect(node)
   }
 }
@@ -1062,8 +1487,7 @@ for (const tab of tabs.value) seedDoc(tab.id)
 watch(activeTab, (next) => {
   if (next) seedDoc(next, next.startsWith('file:') ? next.slice(5) : undefined)
 })
-const configOpen = ref(false)
-const configPopStyle = ref<Record<string, string>>({})
+
 const bigFile = ref(false)
 const editorFontSize = ref(12)
 const showMinimap = ref(true)
@@ -1137,23 +1561,9 @@ function onBigFileChange(enabled: boolean): void {
   }
 }
 
-/** 配置浮层：锚定触发按钮上方（底部状态栏专用），空间不足翻到下方，右缘与按钮右缘对齐 */
-function openConfigPop(event: MouseEvent): void {
-  if (configOpen.value) {
-    configOpen.value = false
-    return
-  }
-  const target = event.currentTarget as HTMLElement
-  const rect = target.getBoundingClientRect()
-  const width = 320
-  const height = 210
-  const gap = 8
-  let left = rect.right - width
-  left = Math.max(8, Math.min(left, window.innerWidth - width - 8))
-  let top = rect.top - height - gap
-  if (top < 8) top = rect.bottom + gap
-  configPopStyle.value = { left: `${left}px`, top: `${top}px`, width: `${width}px` }
-  configOpen.value = true
+/** 早期实现是把配置做成锚定浮层；现在统一走 Winc 风格设置面板（ReDialog layout="settings"） */
+const openConfigPop = (): void => {
+  openSettings()
 }
 
 if (restoredConfig.bigFile) {
@@ -1268,7 +1678,7 @@ function onBranchAction(action: { id: string }): void {
 </script>
 
 <template>
-  <div class="rl-lab">
+  <div class="rl-lab" :class="{ 'is-maximized': labMaximized }">
     <ReLayout
       v-model="activeTab"
       v-model:panel-collapsed="panelCollapsed"
@@ -1321,8 +1731,24 @@ function onBranchAction(action: { id: string }): void {
           @menu-command="onMenuCommandNotice"
         />
       </template>
+      <!-- 页签条右侧窗口按钮（参考 Winc：最小化 / 最大化 / 关闭） -->
+      <template #tab-actions>
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Minus" tip="最小化" aria-label="最小化窗口" @click="onWindowAction('minimize')" />
+        <ReButton
+          class="rl-lab__icon"
+          flat
+          layout="square"
+          size="mini"
+          :icon="labMaximized ? 'CopyDocument' : 'FullScreen'"
+          :tip="labMaximized ? '还原' : '最大化'"
+          :aria-label="labMaximized ? '还原窗口' : '最大化窗口'"
+          :aria-pressed="labMaximized"
+          @click="onWindowAction('maximize')"
+        />
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭窗口" @click="onWindowAction('close')" />
+      </template>
       <template #explorer-actions>
-        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="openConfigPop($event)" />
+        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click="openConfigPop" />
       </template>
 
       <template #search>
@@ -1338,6 +1764,38 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <template #sidebar>
+        <!-- 已打开文件（VS Code 的 OPEN EDITORS）：列表本身可点击，行上右键出文件菜单 -->
+        <div class="rl-lab__opened">
+          <button
+            type="button"
+            class="rl-lab__opened-head"
+            :aria-expanded="!openedCollapsed"
+            :title="openedCollapsed ? '展开已打开文件' : '收起已打开文件'"
+            @click="openedCollapsed = !openedCollapsed"
+          >
+            <ReIcon :name="openedCollapsed ? 'ArrowRight' : 'ArrowDown'" :size="10" />
+            <span>已打开</span>
+            <span class="rl-lab__opened-count">{{ openedTabs.length }}</span>
+          </button>
+          <div v-show="!openedCollapsed" class="rl-lab__opened-list">
+            <button
+              v-for="tab in openedTabs"
+              :key="tab.id"
+              type="button"
+              class="rl-lab__opened-row"
+              :class="{ 'is-active': tab.id === activeTab, 'is-dirty': tab.dirty }"
+              :title="tab.path ?? tab.label"
+              :aria-label="`已打开：${tab.label}`"
+              @click="activeTab = tab.id"
+              @contextmenu.prevent="onOpenedContextmenu($event, tab.id)"
+            >
+              <ReFileIcon :name="tab.label" :size="14" class="rl-lab__opened-icon" />
+              <span class="rl-lab__opened-label">{{ tab.label }}</span>
+              <span v-if="tab.dirty" class="rl-lab__opened-dirty" aria-hidden="true">●</span>
+            </button>
+            <p v-if="!openedTabs.length" class="rl-lab__opened-empty">没有已打开的文件</p>
+          </div>
+        </div>
         <ReLayoutSearch
           v-if="sidebarView === 'search'"
           v-model:query="searchQuery"
@@ -1409,6 +1867,7 @@ function onBranchAction(action: { id: string }): void {
           :indent="16"
           current-file-id="dir1"
           @select="onFileSelect"
+          @contextmenu="onTreeContextmenu"
         />
       </template>
 
@@ -1444,6 +1903,7 @@ function onBranchAction(action: { id: string }): void {
       <div class="rl-lab__editors" :class="`is-split-${splitOrientation}`">
         <div class="rl-lab__pane-main" :style="splitTabId ? { flex: `0 0 ${Math.round(splitRatio * 100)}%` } : undefined">
           <ReLayoutMapCode
+            ref="editorFindHandle"
             class="rl-lab__editor"
             :lines="editorLines"
             :active-line="activeLine"
@@ -1451,11 +1911,14 @@ function onBranchAction(action: { id: string }): void {
             :font-size="editorFontSize"
             :line-height="lineHeightEffective"
             :minimap="showMinimap"
+            :show-line-numbers="showLineNumbers"
+            :editable="editableDoc"
             :highlighter="labHighlighter"
             :language="editorLanguage"
             @input="onEditorInput"
             @update:active-line="(line: number) => (activeLine = line)"
             @update:active-column="(column: number) => (activeColumn = column)"
+            @contextmenu="onEditorContextmenu"
           />
         </div>
         <div
@@ -1482,6 +1945,8 @@ function onBranchAction(action: { id: string }): void {
             :font-size="editorFontSize"
             :line-height="lineHeightEffective"
             :minimap="showMinimap"
+            :show-line-numbers="showLineNumbers"
+            :editable="editableDoc"
             :highlighter="labHighlighter"
             :language="splitLanguage"
             @input="(next: string[]) => { docStore.value = { ...docStore.value, [splitTabId]: next } }"
@@ -1507,7 +1972,19 @@ function onBranchAction(action: { id: string }): void {
           @select="onStatusSelect"
         >
           <template #actions>
-            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="openConfigPop($event)" />
+            <ReButton
+              class="rl-lab__icon"
+              flat
+              layout="square"
+              size="mini"
+              :icon="editableDoc ? 'Unlock' : 'Lock'"
+              :tip="editableDoc ? '切换只读' : '解除只读'"
+              :aria-label="editableDoc ? '切换只读' : '解除只读'"
+              :aria-pressed="!editableDoc"
+              @click.stop="toggleReadonly"
+            />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Terminal" tip="终端" aria-label="打开终端" @click.stop="showTabNotice('终端集成（演示态）')" />
+            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Setting" tip="配置" aria-label="打开配置" @click.stop="openConfigPop" />
           </template>
         </ReLayoutStatusBar>
       </template>
@@ -1515,58 +1992,30 @@ function onBranchAction(action: { id: string }): void {
 
     <div v-if="tabNotice" class="rl-lab__tab-toast" role="status" aria-live="polite">{{ tabNotice }}</div>
 
-    <div v-if="configOpen" class="rl-lab__config-pop" :style="configPopStyle" role="dialog" aria-label="工作区配置">
-      <div class="rl-lab__config-head">
-        <span>工作区配置</span>
-        <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Close" tip="关闭" aria-label="关闭配置" @click="configOpen = false" />
-      </div>
-      <div class="rl-lab__config-body">
-        <label class="rl-lab__config-row">
-          <span>大文件（5000 行窗口化）</span>
-          <ReSwitch :model-value="bigFile" @update:model-value="(value: string | number | boolean) => onBigFileChange(value === true)" />
-        </label>
-        <label class="rl-lab__config-row">
-          <span>页签最大宽度 {{ tabMaxWidth }}px</span>
-          <input
-            v-model.number="tabMaxWidth"
-            class="rl-lab__font-range"
-            type="range"
-            min="120"
-            max="360"
-            step="10"
-            aria-label="页签最大宽度"
-          />
-        </label>
-        <label class="rl-lab__config-row">
-          <span>编辑区字号 {{ editorFontSize }}px</span>
-          <input
-            v-model.number="editorFontSize"
-            class="rl-lab__font-range"
-            type="range"
-            min="11"
-            max="18"
-            step="1"
-            aria-label="编辑区字号"
-          />
-        </label>
-        <label class="rl-lab__config-row">
-          <span>行高 {{ lineHeightEffective }}px{{ lineHeightManual > 0 ? '' : '（自动）' }}</span>
-          <input
-            v-model.number="lineHeightManual"
-            class="rl-lab__font-range"
-            type="range"
-            min="0"
-            max="32"
-            step="1"
-            aria-label="编辑区行高"
-          />
-        </label>
-        <label class="rl-lab__config-row">
-          <span>缩略图</span>
-          <ReSwitch :model-value="showMinimap" @update:model-value="(value: string | number | boolean) => (showMinimap = value === true)" />
-        </label>
-      </div>
-    </div>
+    <!-- 设置：Winc 的设置面板（左分类 + 右侧分组行），替代原来的锚定小浮层 -->
+    <ReDialog
+      v-model="settingsOpen"
+      layout="settings"
+      title="设置"
+      :settings="{ sections: settingsSections, active: settingsActive }"
+      @settings-active="(value: string) => (settingsActive = value)"
+      @settings-row="onSettingsRow"
+      @settings-reset="onSettingsReset"
+    />
+
+    <!-- 右键菜单：编辑器 / 文件树行 / 已打开文件列表（参考 Winc，三处都能右键） -->
+    <ReContextMenu ref="editorMenu" :items="editorMenuItems" @select="onEditorMenuCommand" />
+    <ReContextMenu ref="treeMenu" :items="treeMenuItems" @select="onTreeMenuCommand" />
+    <ReContextMenu ref="openedMenu" :items="openedMenuItems" @select="onOpenedMenuCommand" />
+
+    <!-- 重命名 / 新建文件 -->
+    <ReDialog v-model="renameOpen" :title="renaming ? '重命名' : '新建文件'" width="360px">
+      <ReInput v-model="renameValue" size="small" :placeholder="renaming ? '新名称' : '文件名（如 demo.java）'" aria-label="名称" @keydown.enter.prevent="confirmRename" />
+      <template #footer>
+        <ReButton @click="renameOpen = false">取消</ReButton>
+        <ReButton type="primary" @click="confirmRename">确定</ReButton>
+      </template>
+    </ReDialog>
 
     <!-- 快速打开（Ctrl+P）：已打开页签 + 文件树里未打开的叶子 -->
     <ReQuickPick
@@ -1594,6 +2043,7 @@ function onBranchAction(action: { id: string }): void {
       :groups="branchGroups"
       :actions="branchActions"
       placement="top"
+      actions-placement="top"
       placeholder="搜索或新建分支"
       :width="320"
       @select="onBranchSelect"
@@ -1821,6 +2271,103 @@ function onBranchAction(action: { id: string }): void {
 .rl-lab__editor {
   height: 100%;
   min-height: 0;
+}
+
+/* ---------- 已打开文件列表（sidebar 顶部，VS Code 的 OPEN EDITORS） ---------- */
+.rl-lab__opened {
+  flex: none;
+  padding: 4px 6px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rl-lab__opened-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.rl-lab__opened-head:hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.rl-lab__opened-count {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rl-lab__opened-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 168px;
+  overflow: auto;
+}
+
+.rl-lab__opened-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px 0 22px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rl-lab__opened-row:hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.rl-lab__opened-row.is-active {
+  background: var(--ws-selected, var(--bg-elevated));
+}
+
+.rl-lab__opened-icon {
+  flex: none;
+}
+
+.rl-lab__opened-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rl-lab__opened-dirty {
+  margin-left: auto;
+  color: var(--status-warning);
+  font-size: 10px;
+}
+
+.rl-lab__opened-empty {
+  margin: 6px 6px 2px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+/* 最大化（窗口按钮演示态）：盖住宿主页面，保留自己的工作区外壳 */
+.rl-lab.is-maximized {
+  position: fixed;
+  inset: 12px;
+  z-index: 60;
+  border-radius: 10px;
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.18));
+  background: var(--bg-container);
 }
 
 /* ---------- 源代码管理视图（更改 = 本会话被改脏的页签） ---------- */

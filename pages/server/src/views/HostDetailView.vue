@@ -74,8 +74,8 @@ const props = withDefaults(
   { embedded: false, hostId: null },
 );
 
-/** 路由参数是主机台账标识（AssetsView 用 /host/${h.id} 跳转），不是监控项标识 */
-const hostId = ref<number>(props.embedded ? (props.hostId ?? 0) : (Number(route.params.id) || 0));
+/** 路由参数是主机台账标识（AssetsView 用 /host/${h.id} 跳转），不是监控项标识；加密入口用 ?hostId= */
+const hostId = ref<number>(props.embedded ? (props.hostId ?? 0) : (Number(route.params.id) || Number(route.query.hostId) || 0));
 /** 指标查询用监控项标识，由资产详情解析得到 */
 const monitorId = ref<number>(0);
 const hostName = ref("");
@@ -732,9 +732,9 @@ async function requestAnalysis(): Promise<void> {
 }
 
 // ---------------- 生命周期 ----------------
-watch(() => route.params.id, id => {
+watch(() => [route.params.id, route.query.hostId], () => {
   if (props.embedded) return;
-  const n = Number(id);
+  const n = Number(route.params.id) || Number(route.query.hostId);
   if (!n || n === hostId.value) return;
   hostId.value = n;
   monitorId.value = 0;
@@ -748,6 +748,7 @@ watch(() => route.params.id, id => {
     // 先取台账/缓存把框架和指标画出来（快），其余慢接口并行后台刷新，不串行等
     await loadHostRecord();      // 即时种子
     void loadHostBaseHistory();  // 近1h历史（不阻塞首屏）
+    void loadPerfHistory();     // Argus 曲线（12h/1m，host_metric_history）
     void resolveAsset();         // 解析监控项（监控项24h覆盖）
     void refreshNow(true);       // 强制新鲜采集（含网络，实测 20s+，后台跑）
     void loadProfileSection();  // 画像分区随主机切换重拉
@@ -971,12 +972,14 @@ async function loadPerfHistory(): Promise<void> {
     if (arr.length < 2) return;
     const pick = (fn: (p: HostHistoryPoint) => number | null | undefined): number[] =>
       arr.map(p => Number(fn(p))).filter(n => Number.isFinite(n));
-    cpuHist.value = pick(p => p.cpuPercent);
-    memHist.value = pick(p => p.memPercent);
-    diskReadHist.value = pick(p => p.diskReadKbs);
-    diskWriteHist.value = pick(p => p.diskWriteKbs);
-    netRxHist.value = pick(p => p.netRxKb);
-    netTxHist.value = pick(p => p.netTxKb);
+    // 至少两个有效点才替换曲线，否则保持空态（宁可显示「暂无趋势数据」也不画空白画布）
+    const setIf = (target: typeof cpuHist, arr: number[]) => { if (arr.length >= 2) target.value = arr; };
+    setIf(cpuHist, pick(p => p.cpuPercent));
+    setIf(memHist, pick(p => p.memPercent));
+    setIf(diskReadHist, pick(p => p.diskReadKbs));
+    setIf(diskWriteHist, pick(p => p.diskWriteKbs));
+    setIf(netRxHist, pick(p => p.netRxKb));
+    setIf(netTxHist, pick(p => p.netTxKb));
   } catch {
     /* 历史不可用时保持空曲线，不伪造 */
   }
@@ -1756,6 +1759,7 @@ async function releaseHostMemory(): Promise<void> {
         :model="perfModel"
         :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
       />
+      <ProfileHistory :host-id="hostId" />
     </div>
 
     <!-- ================= 遥测控制台（旧版，已停用待删除） ================= -->

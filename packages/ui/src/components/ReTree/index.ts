@@ -1,6 +1,6 @@
 import type { App, Plugin } from "vue";
 import ReTree from "./ReTree.vue";
-import type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent } from "./types";
+import type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent, ReTreeNodeIconSpec } from "./types";
 
 const plugin: Plugin = {
   install(app: App) {
@@ -10,4 +10,4 @@ const plugin: Plugin = {
 
 export { plugin as install };
 export default ReTree;
-export type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent } from "./types";
+export type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent, ReTreeNodeIconSpec } from "./types";

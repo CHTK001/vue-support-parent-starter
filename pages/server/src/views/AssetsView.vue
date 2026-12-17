@@ -1367,7 +1367,9 @@ function ctxCommand(cmd: string): void {
       copyText(h.serverHostName, "主机名已复制");
       break;
     case "copy-link":
-      copyText(`${location.origin}${location.pathname}#/host/${h.id}`, "链接已复制");
+      // 复制加密链接：主机 id 走 query，经路由 stringifyQuery 加密（enc1~），不再明文暴露主键
+    const href = router.resolve({ name: "HostDetailQuery", query: { hostId: String(h.id) } }).href;
+    copyText(`${location.origin}${location.pathname}#${href}`, "链接已复制");
       break;
     case "clone":
       cloneHost(h);

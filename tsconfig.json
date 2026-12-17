@@ -184,6 +184,8 @@
       "@pages/eduai/*": ["pages/eduai/src/*"],
       "@pages/filesystem": ["pages/filesystem/src"],
       "@pages/task": ["pages/task/src"],
+      "@pages/engine": ["pages/engine/src"],
+      "@pages/engine/*": ["pages/engine/src/*"],
       "@pages/signin": ["pages/signin/src"],
       "@pages/signin/*": ["pages/signin/*"],
       "@pages/attendance": ["pages/attendance/src"],

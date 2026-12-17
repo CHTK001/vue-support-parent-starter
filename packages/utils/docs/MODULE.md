@@ -41,7 +41,7 @@
 ## 5. 任务：进行中
 
 - 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
-- 过程任务中心下沉 `modules/processCenter.ts`（2026-12-17 开始）：任务发布/动作注册/关闭忽略/宿主挂载标记收进 utils，`pages/server/utils/processTasks` 与 datasource 的备份、数据库复制都改用它；离线探针 10/10（幂等、进度夹取、关闭不复活、终态、动作、host 标记、无 id 忽略，`temp/rpd-anim/center-probe.ts`）。**阻塞**：`127.0.0.1:8848` 与 `194:8082` 均 `000`（登录后端不可用），页面级浮层验收待环境恢复；已知限制：各页 SSE 仍由页面持有，页面切走后全局卡片保留最后状态、不再实时更新（把流迁到模块级桥是下一步）。
+- 过程任务中心下沉 `modules/processCenter.ts`（2026-12-17 开始）：任务发布/动作注册/关闭忽略/宿主挂载标记收进 utils，`pages/server/utils/processTasks` 与 datasource 的备份、数据库复制都改用它；数据中心的备份/复制流已提到 **模块级桥** `pages/datasource/src/utils/processBridge.ts`（页面只挂监听，切走后仍按真实帧推进），纯映射与离线探针在 `processBridgeMapping.ts`。**离线证据**：中心探针 10/10（`temp/rpd-anim/center-probe.ts`）、桥接探针 7/7（`temp/rpd-anim/bridge-probe.ts`，含「无页面监听仍推进」与关闭不复活）。**待补**：`194:8082` 仍 `000`，人眼级浏览器验收待登录后端恢复；同步中心后端无实时流，接入位 `publishSyncProcessTask` 已留、不伪造进度。
 
 ## 6. 任务：未完成
 

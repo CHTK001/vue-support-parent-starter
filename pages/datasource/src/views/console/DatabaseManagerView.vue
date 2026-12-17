@@ -2573,7 +2573,6 @@ import {
   dismissProcessTask,
   http,
   isProcessHostMounted,
-  publishProcessTask,
   removeProcessTask,
   setProcessTaskActions,
 } from "@repo/utils";
@@ -2775,9 +2774,12 @@ import {
   copyDbTable,
   cancelDbCopy,
   fetchDbCopyTasks,
-  subscribeDbCopyTasks,
   type DbCopyTaskSnapshot,
 } from "../../api/dbManageApi";
+import {
+  attachCopyListener,
+  ensureDbCopyProcessBridge,
+} from "../../utils/processBridge";
 import {
   loadViewPref,
   saveViewPref,
@@ -10418,8 +10420,8 @@ const lastCopyRequest = ref<{
   /** 是否覆盖同名表 */
   overwrite: boolean;
 } | null>(null);
-/** 全局进度流句柄（整页只建一条连接） */
-let copyStreamStop: ReturnType<typeof subscribeDbCopyTasks> | null = null;
+/** 本页的复制进度监听（连接由模块级桥持有，页面卸载只摘监听） */
+let detachCopyListener: (() => void) | null = null;
 /** 进度看护定时器（SSE 断流 / 后端重启时靠它对台账收敛状态） */
 let copyWatchdog: ReturnType<typeof setInterval> | null = null;
 
@@ -10744,10 +10746,11 @@ function applyCopySnapshot(task: DbCopyTaskSnapshot): void {
   }
 }
 
-/** 建立全局进度流（一条连接推所有任务，按 taskId 过滤） */
+/** 挂上复制进度监听：连接由模块级桥持有，页面切走后全局卡片仍按真实帧更新 */
 function startCopyStream(): void {
-  copyStreamStop?.close();
-  copyStreamStop = subscribeDbCopyTasks({
+  ensureDbCopyProcessBridge();
+  if (detachCopyListener) return;
+  detachCopyListener = attachCopyListener({
     onTask: task => applyCopySnapshot(task),
     onReady: tasks => {
       if (!copyTaskId.value) return;
@@ -10759,10 +10762,10 @@ function startCopyStream(): void {
   });
 }
 
-/** 断开进度流（离开页面时调用） */
+/** 摘掉本页监听（不动桥的连接）；离开页面时同时停看护 */
 function stopCopyStream(): void {
-  copyStreamStop?.close();
-  copyStreamStop = null;
+  detachCopyListener?.();
+  detachCopyListener = null;
   stopCopyWatchdog();
 }
 
@@ -10855,13 +10858,13 @@ function dismissCopyTask(): void {
 }
 
 /**
- * 复制进度同步进全局过程中心。
+ * 复制任务的动作挂到全局卡片上（发布在模块级桥里做，本页只登记动作）。
  *
- * <p>宿主装了 {@code ProcessHost} 时由它统一渲染右下角浮层（页面切走也能继续看到、
- * 取消/重试/查看目标三个按钮跟着任务走）；宿主未装配时本页用自己的浮层兜底。</p>
+ * <p>动作闭包只依赖 taskId 与接口，页面卸载后按钮仍能工作（取消 / 重试都走 API）；
+ * 「查看目标表」需要页面上下文，卸载后由它自己提示失败，不静默吞。</p>
  */
 const copyHostMounted = computed(() => isProcessHostMounted());
-/** 上一次发布到全局中心的任务 id（自动收起时要把它从全局层移除） */
+/** 上一次登记动作的任务 id（任务自动收起时从全局层移除） */
 let publishedCopyTaskId = "";
 
 watch(
@@ -10876,18 +10879,6 @@ watch(
       return;
     }
     publishedCopyTaskId = task.taskId;
-    publishProcessTask({
-      taskId: task.taskId,
-      title: task.title,
-      operation: task.operation,
-      phase: task.phase,
-      currentStep: task.currentStep,
-      progress: task.progress,
-      logs: task.logs,
-      finished: task.finished,
-      success: task.success,
-      message: task.message,
-    });
     setProcessTaskActions(task.taskId, [
       {
         key: "cancel",

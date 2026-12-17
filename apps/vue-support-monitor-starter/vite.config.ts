@@ -521,6 +521,8 @@ export default createVite({
     "@pages/software": "pages/software",
     // 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口（已并入 asynctask）
     "@pages/task": "pages/task",
+    // 能力门户（@pages/engine）：/engine/portal 页面 + /v2/engine/** 目录与幂等验证
+    "@pages/engine": "pages/engine",
     // 链路追踪（@pages/trace）：/trace/chain 页面，数据来自 /v2/logger/** 真实端点
     "@pages/trace": "pages/trace",
     // Colab 运行时门户（@pages/colabbook）：页面根，业务深导入写 @pages/colabbook/src/...

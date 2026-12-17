@@ -22,6 +22,8 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   select: [command: string];
+  /** 在某个菜单项上按下右键（用于「在列表里右键等同目标对象菜单」这类场景） */
+  "item-contextmenu": [command: string, event: MouseEvent];
   close: [];
   "update:visible": [value: boolean];
 }>();
@@ -107,6 +109,7 @@ defineExpose({ open, close });
       :x="ctxX" :y="ctxY" :min-width="minWidth" :max-width="maxWidth"
       :panel-class="panelClass"
       @select="select" @dismiss="close"
+      @item-contextmenu="(c: string, e: MouseEvent) => emit('item-contextmenu', c, e)"
     />
   </Teleport>
 </template>

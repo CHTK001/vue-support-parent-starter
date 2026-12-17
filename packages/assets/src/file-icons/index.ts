@@ -38,8 +38,22 @@ const kindFallback: Readonly<Record<string, string>> = {
 };
 
 /** Extension matching only affects presentation; business classification stays with the API. */
-export function resolveFileIcon(options: { name?: string; ext?: string; directory?: boolean; kind?: string }): string {
-  if (options.directory || options.kind === "folder") return icons.folder;
+export function fileIconUrl(name: string): string {
+  return icons[name] ?? icons.genericfile;
+}
+
+/**
+ * 解析图标名（`folder` / `code` / `md` / `xml` …），供需要自行换色 / 复用的宿主使用。
+ *
+ * <p>只做查表，不产出 URL；{@link resolveFileIcon} 与 ReFileIcon 的 `icon` 入参都走它。</p>
+ */
+export function resolveFileIconName(options: { name?: string; ext?: string; directory?: boolean; kind?: string }): string {
+  if (options.directory || options.kind === "folder") return "folder";
   const extension = (options.ext || options.name?.split(".").slice(1).at(-1) || "").replace(/^\./, "").toLowerCase();
-  return icons[FILE_ICON_EXTENSIONS[extension] ?? kindFallback[options.kind ?? ""] ?? "genericfile"] ?? icons.genericfile;
+  return FILE_ICON_EXTENSIONS[extension] ?? kindFallback[options.kind ?? ""] ?? "genericfile";
+}
+
+/** Extension matching only affects presentation; business classification stays with the API. */
+export function resolveFileIcon(options: { name?: string; ext?: string; directory?: boolean; kind?: string }): string {
+  return fileIconUrl(resolveFileIconName(options));
 }

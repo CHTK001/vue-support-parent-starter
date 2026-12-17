@@ -17,7 +17,7 @@
  * 实际高度随内容变化，只渲染视口 ± overscan 的行，估计高度由 measureElement
  * 实测纠偏。超过阈值（48 行）才启用，未达阈值行为与虚拟化引入前一致。</p>
  */
-import { computed, ref, type PropType } from "vue";
+import { computed, onBeforeUnmount, ref, watch, type PropType } from "vue";
 import { ElCheckbox, ElEmpty } from "element-plus";
 import { useVirtualizer, type VirtualItem } from "@tanstack/vue-virtual";
 import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext, ReViewField, ReViewLayoutProps } from "./types";
@@ -136,7 +136,37 @@ function onListScroll(e: Event): void {
 const VIEW_VIRTUAL_GT = 48;
 const listRef = ref<HTMLElement | null>(null);
 
-const virtualActive = computed(() => props.rows.length > VIEW_VIRTUAL_GT);
+/**
+ * 列表可用高度：仅在有实测高度时才虚拟化。
+ *
+ * <p>父容器尚未布局（高度 0）而行数已超阈值时，虚拟化窗口算出来是空数组，
+ * 列表会整片空白——此时退回全量渲染，等高度真正有了再启用虚拟化。</p>
+ */
+const listHeight = ref(0);
+let listObserver: ResizeObserver | null = null;
+
+const virtualActive = computed(() => props.rows.length > VIEW_VIRTUAL_GT && listHeight.value > 0);
+
+watch(
+  listRef,
+  (el) => {
+    listObserver?.disconnect();
+    listObserver = null;
+    listHeight.value = el ? el.clientHeight : 0;
+    if (el && typeof ResizeObserver === "function") {
+      listObserver = new ResizeObserver(() => {
+        listHeight.value = el.clientHeight;
+      });
+      listObserver.observe(el);
+    }
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  listObserver?.disconnect();
+  listObserver = null;
+});
 
 const virtualizer = useVirtualizer(
   computed(() => ({
@@ -159,8 +189,13 @@ const visibleRows = computed<VisibleRow[]>(() => {
   if (!virtualActive.value) {
     return props.rows.map((row, index) => ({ row, index, pos: null }));
   }
-  return virtualizer.value
-    .getVirtualItems()
+  const items = virtualizer.value.getVirtualItems();
+  // 虚拟化还没测出行（容器刚布局、首帧测量未完成）时退回全量渲染：
+  // 否则「有数据但一行都不显示」会把整张列表变成空白。
+  if (items.length === 0 && props.rows.length > 0) {
+    return props.rows.map((row, index) => ({ row, index, pos: null }));
+  }
+  return items
     .map((item: VirtualItem) => ({
       row: props.rows[item.index] ?? {},
       index: item.index,

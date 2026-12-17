@@ -758,6 +758,23 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+/* 沙箱卖家账号说明：在高级配置折叠区内，避免挤压输入框 */
+.pay-sandbox-tip {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+/* 清除沙箱账号：说明左、按钮右，与全局「操作靠右」一致 */
+.pay-sandbox-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.pay-sandbox-actions__hint {
+  margin: 0;
+  line-height: 1.5;
+}
 .pay-method-card > .el-button {
   align-self: flex-start;
 }

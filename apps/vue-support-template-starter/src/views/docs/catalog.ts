@@ -54,6 +54,64 @@ set('ReTable', {
   columns: [{ prop: 'name', label: '名称', minWidth: 160, fixed: 'left' }, { prop: 'status', label: '状态', width: 140 }, { prop: 'version', label: '版本', width: 140 }],
   config: { selection: { enable: false }, pagination: { remember: false } }, layoutTable: { fill: false, minHeight: 0 }, page: 1, pageSize: 5, showIndex: true,
 })
+/** 文档示例用的 IDE 风格文件树：层级足够深，才能看到吸顶父级逐层累加。 */
+function fileTreeNode(id: string, label: string, children?: Array<Record<string, unknown>>): Record<string, unknown> {
+  return children ? { id, label, children } : { id, label }
+}
+const retreeFileTree = [
+  fileTreeNode('vue-support', 'vue-support-parent-starter', [
+    fileTreeNode('utils-parent', 'utils-support-parent-starter', [
+      fileTreeNode('utils-core-parent', 'utils-support-core-parent', [
+        fileTreeNode('utils-common', 'utils-support-common-starter', [
+          fileTreeNode('src', 'src', [
+            fileTreeNode('main', 'main', [
+              fileTreeNode('java', 'java / com / chua / common / support', [
+                fileTreeNode('collection', 'collection', [
+                  fileTreeNode('wrap', 'wrap', [fileTreeNode('list-wrapper', 'ListWrapper.java'), fileTreeNode('map-wrapper', 'MapWrapper.java')]),
+                  fileTreeNode('bit-list', 'BitList.java'),
+                  fileTreeNode('bounded', 'BoundedCollection.java'),
+                  fileTreeNode('bounded-record', 'BoundedRecordList.java'),
+                  fileTreeNode('circular', 'CircularArray.java'),
+                  fileTreeNode('circular-list', 'CircularArrayList.java'),
+                  fileTreeNode('circular-queue', 'CircularArrayQueue.java'),
+                ]),
+                fileTreeNode('concurrent', 'concurrent', [
+                  fileTreeNode('executor-group', 'ExecutorGroup.java'),
+                  fileTreeNode('count-down', 'SimpleCountDownLatch.java'),
+                  fileTreeNode('scheduler', 'Scheduler.java'),
+                ]),
+                fileTreeNode('lang', 'lang', [
+                  fileTreeNode('string-utils', 'StringUtils.java'),
+                  fileTreeNode('date-utils', 'DateUtils.java'),
+                ]),
+                fileTreeNode('io', 'io', [fileTreeNode('file-utils', 'FileUtils.java'), fileTreeNode('stream-utils', 'StreamUtils.java')]),
+              ]),
+              fileTreeNode('resources', 'resources', [fileTreeNode('logback', 'logback.xml')]),
+            ]),
+            fileTreeNode('test', 'test', [fileTreeNode('case', 'CollectionTest.java')]),
+          ]),
+          fileTreeNode('pom', 'pom.xml'),
+        ]),
+        fileTreeNode('utils-datasource', 'utils-support-datasource-starter', [fileTreeNode('ds-pom', 'pom.xml'), fileTreeNode('ds-readme', 'README.md')]),
+      ]),
+      fileTreeNode('utils-native', 'utils-support-native-parent', [fileTreeNode('native-readme', 'README.md')]),
+    ]),
+    fileTreeNode('packages', 'packages', [
+      fileTreeNode('pkg-ui', 'ui / components / ReTree', [fileTreeNode('pkg-tree-vue', 'ReTree.vue'), fileTreeNode('pkg-tree-ts', 'types.ts')]),
+      fileTreeNode('pkg-theme', 'theme', [fileTreeNode('pkg-tokens', 'tokens.css')]),
+    ]),
+    fileTreeNode('apps', 'apps', [fileTreeNode('app-docs', 'vue-support-template-starter', [fileTreeNode('docs-main', 'main.ts')])]),
+  ]),
+]
+set('ReTree', {
+  data: retreeFileTree,
+  nodeKey: 'id',
+  indent: 16,
+  defaultExpandAll: true,
+  stickyParent: true,
+  maxHeight: 360,
+  nodeIcon: true,
+})
 set('ReDialog', { modelValue: false, title: '编辑组件信息', subtitle: 'Koi 窗口壳', width: 560, footerHidden: false, embedded: false }, '这是实际的 ReDialog，可在参数区调整标题、宽度和加载状态；打开 embedded 即在预览舞台内联渲染（embedded 常驻渲染、不看 modelValue）。')
 set('ReDrawer', { modelValue: false, title: '组件配置', size: 480, appendToBody: true, footerHidden: false, closeOnClickModal: true }, '这是实际的 ReDrawer，关闭后可再次打开。')
 set('ReFloatWindow', { modelValue: false, title: '浮动窗口', width: 480, height: 320 }, '可拖动窗口，点「打开示例」查看浮动层。')

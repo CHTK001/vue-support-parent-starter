@@ -20,9 +20,9 @@ import { onMounted, onUnmounted } from "vue";
 import ReButton from "@repo/ui/re-button";
 import ReProgressDialog from "@repo/ui/re-progress-dialog";
 import {
+  dismissProcessTask,
   getProcessTasks,
   markProcessHostMounted,
-  removeProcessTask,
   type ProcessTaskAction,
 } from "@repo/utils";
 
@@ -44,7 +44,7 @@ function runAction(action: ProcessTaskAction): void {
 
 <template>
   <Teleport to="body">
-    <ReProgressDialog v-if="tasks.length" layout="floating" :tasks="tasks" @close="removeProcessTask">
+    <ReProgressDialog v-if="tasks.length" layout="floating" :tasks="tasks" @close="dismissProcessTask">
       <template #actions="{ task }">
         <ReButton
           v-for="action in actionsOf(task)"

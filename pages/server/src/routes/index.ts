@@ -279,6 +279,14 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       meta: { title: "主机监控详情", icon: "Monitor", showLink: false, activeMenu },
     },
     {
+      // 同一详情的「加密地址栏」入口：主机 id 走 query（由路由层 stringifyQuery 加密成 enc1~），
+      // 分享/复制链接用它，不再把数据库主键明文写在 path 里。
+      path: "/host",
+      name: "HostDetailQuery",
+      component: () => import("../views/HostDetailView.vue"),
+      meta: { title: "主机监控详情", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
       // 主机资产 · 独立窗口：由资产页头部按钮 window.open 打开。
       // standalone 让 registerRoutesUnderLayout 注册为顶层路由（不套 layout），
       // 新窗口里只有主机资产，没有侧边栏 / 顶栏 / 面包屑。

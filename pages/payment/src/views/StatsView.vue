@@ -13,6 +13,8 @@ import {
 import {
   ORDER_STATES, enumLabel,
   fetchOrderPage, fetchProductPage, fetchRefundPage, fetchTransactionPage, fetchWalletAccountPage,
+  fetchPaymentStatConfigs, fetchPaymentStatSummary, STAT_WINDOW_TYPES,
+  type PaymentStatMetric, type PaymentStatSummaryVO,
   type OrderVO,
 } from "../api/paymentApi";
 import { displayName, NAME_PLACEHOLDERS } from "./payCommon";
@@ -40,6 +42,28 @@ const wallets = ref<Array<Record<string, unknown>>>([]);
 const walletUnavailable = ref(false);
 /** 其它非核心数据源失败时保留页面并提示 */
 const degraded = ref<string[]>([]);
+/** 后端时间轮摘要：menuKey → 指标表；拿不到时整页指标退回「最近 200 条」估算 */
+const statSummaries = ref<Record<string, PaymentStatMetric[]>>({});
+/** 统计配置（窗口类型 / 重算间隔 / 启停）——与「统计配置」页同源，改了这里立刻反映 */
+const statWindow = ref<{ label: string; intervalSeconds: number | null } | null>(null);
+const statDegraded = ref(false);
+
+/** 取某菜单某指标的服务端读数；缺项返回 null，由调用方决定是否回落本地聚合 */
+function statValue(menu: string, key: string): number | null {
+  const metric = (statSummaries.value[menu] ?? []).find((item) => item.key === key);
+  if (!metric || metric.value === null || metric.value === undefined) return null;
+  const value = Number(metric.value);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** 统计摘要/配置都是「可降级」数据源：失败时整页退回本地聚合而不是报错 */
+async function settleStat<T>(load: () => Promise<T>): Promise<T | null> {
+  try {
+    return await load();
+  } catch {
+    return null;
+  }
+}
 
 function num(value: unknown): number {
   const n = Number(value);
@@ -79,6 +103,28 @@ async function load(): Promise<void> {
       settleSource("交易流水", () => fetchTransactionPage({ pageNum: 1, pageSize: 200 })),
       settleSource("钱包账户", () => fetchWalletAccountPage({ pageNum: 1, pageSize: 200 })),
     ]);
+    // 并行取后端时间轮摘要与统计配置：拿到就用服务端口径，拿不到整页退回最近 200 条估算
+    const [orderSummary, refundSummary, walletSummary, productSummary, statConfigs] = await Promise.all([
+      settleStat<PaymentStatSummaryVO>(() => fetchPaymentStatSummary("payment-orders")),
+      settleStat<PaymentStatSummaryVO>(() => fetchPaymentStatSummary("refunds")),
+      settleStat<PaymentStatSummaryVO>(() => fetchPaymentStatSummary("wallet-accounts")),
+      settleStat<PaymentStatSummaryVO>(() => fetchPaymentStatSummary("products")),
+      settleStat(() => fetchPaymentStatConfigs()),
+    ]);
+    statSummaries.value = {
+      "payment-orders": orderSummary?.metrics ?? [],
+      refunds: refundSummary?.metrics ?? [],
+      "wallet-accounts": walletSummary?.metrics ?? [],
+      products: productSummary?.metrics ?? [],
+    };
+    statDegraded.value = !orderSummary;
+    const orderConfig = (statConfigs ?? []).find((item) => item.menuKey === "payment-orders") ?? null;
+    statWindow.value = orderConfig
+      ? {
+        label: STAT_WINDOW_TYPES.find((item) => item.value === orderConfig.windowType)?.label ?? orderConfig.windowType ?? "今日",
+        intervalSeconds: orderConfig.intervalSeconds ?? null,
+      }
+      : null;
     orders.value = orderResult.data as OrderVO[];
     products.value = productResult.data as unknown as Array<Record<string, unknown>>;
     refunds.value = refundResult.data as unknown as Array<Record<string, unknown>>;
@@ -124,20 +170,45 @@ const metrics = computed(() => {
   };
 });
 
-const kpis = computed(() => [
-  { label: "订单数", value: String(metrics.value.orderCount), hint: "数据窗口内订单" },
-  { label: "订单总额", value: money(metrics.value.orderTotal), hint: "订单金额合计" },
-  { label: "已付金额", value: money(metrics.value.paidTotal), hint: `${metrics.value.paidCount} 笔已支付` },
-  { label: "支付成功率", value: rate(metrics.value.successRate), hint: "已付订单 / 全部订单" },
-  { label: "客单价", value: money(metrics.value.averageOrder), hint: "已付金额 / 已付订单" },
-  { label: "退款金额", value: money(metrics.value.refundTotal), hint: `${metrics.value.refundCount} 笔退款`, tone: metrics.value.refundTotal > 0 ? "warn" : "" },
-  { label: "商品销售额", value: money(metrics.value.productSales), hint: "按商品售卖统计" },
-  {
-    label: "钱包余额",
-    value: walletUnavailable.value ? "—" : money(metrics.value.walletBalance),
-    hint: walletUnavailable.value ? "钱包账户接口未开放" : "账户可用余额合计",
-  },
-]);
+/** 指标口径：优先后端时间轮摘要，未命中（或后端不可用）时回落最近 200 条聚合，并在 hint 标注来源 */
+const kpis = computed(() => {
+  const fallback = metrics.value;
+  const orderCount = statValue("payment-orders", "orderTotal") ?? fallback.orderCount;
+  const paidCount = statValue("payment-orders", "paidCount") ?? fallback.paidCount;
+  const paidTotal = statValue("payment-orders", "paidAmount") ?? fallback.paidTotal;
+  const refundedAmount = statValue("payment-orders", "refundedAmount") ?? fallback.refundTotal;
+  const pendingCount = statValue("payment-orders", "pendingCount");
+  const closedCount = statValue("payment-orders", "closedCount");
+  const walletBalance = statValue("wallet-accounts", "balanceTotal");
+  const productTotal = statValue("products", "productTotal");
+  const enabledCount = statValue("products", "enabledCount");
+  const source = statDegraded.value ? "最近 200 条估算" : "后端时间轮";
+  const successRate = orderCount > 0 ? paidCount / orderCount : 0;
+  const averageOrder = paidCount > 0 ? paidTotal / paidCount : 0;
+  return [
+    { label: "订单数", value: String(orderCount), hint: `${source} · 窗口内订单` },
+    { label: "已付订单", value: String(paidCount), hint: pendingCount === null ? "实付金额 > 0 的订单" : `待支付 ${pendingCount} 笔` },
+    { label: "实付金额", value: money(paidTotal), hint: `${paidCount} 笔已支付` },
+    { label: "支付成功率", value: rate(successRate), hint: "已付订单 / 全部订单" },
+    { label: "客单价", value: money(averageOrder), hint: "实付金额 / 已付订单" },
+    {
+      label: "已退金额",
+      value: money(refundedAmount),
+      hint: closedCount === null ? "已退金额合计" : `已关闭订单 ${closedCount} 笔`,
+      tone: refundedAmount > 0 ? "warn" : "",
+    },
+    {
+      label: "钱包可用余额",
+      value: walletBalance !== null ? money(walletBalance) : walletUnavailable.value ? "—" : money(fallback.walletBalance),
+      hint: walletBalance !== null ? "后端时间轮口径" : walletUnavailable.value ? "钱包账户接口未开放" : "最近 200 条估算",
+    },
+    {
+      label: "在售商品",
+      value: enabledCount !== null && productTotal !== null ? `${enabledCount}/${productTotal}` : String(products.value.length),
+      hint: enabledCount !== null ? "在售 / 商品总数" : "当前商品页数量",
+    },
+  ];
+});
 
 /** 一组数值里是否有非零数据；空数据不画空坐标轴。 */
 function hasValues(values: number[]): boolean {
@@ -225,7 +296,11 @@ onMounted(() => { void load(); });
       <div class="dash-title">
         <h1>支付统计中心</h1>
         <p>订单 / 商品 / 退款 / 流水 / 钱包 · 真实接口数据 · 实时刷新</p>
-        <p class="dash-title__scope">统计窗口：各数据源最近 200 条记录</p>
+        <p class="dash-title__scope">
+          <template v-if="statDegraded">统计窗口：后端摘要不可用，指标按各数据源最近 200 条估算</template>
+          <template v-else-if="statWindow">统计窗口：{{ statWindow.label }} · 后端时间轮每 {{ statWindow.intervalSeconds ?? 60 }} 秒重算（口径在「统计配置」调整）</template>
+          <template v-else>统计窗口：后端时间轮（配置未读取到，窗口未知）</template>
+        </p>
       </div>
       <div class="dash-head__meta">
         <span v-if="degraded.length">部分数据源不可用：{{ degraded.join("、") }}</span>

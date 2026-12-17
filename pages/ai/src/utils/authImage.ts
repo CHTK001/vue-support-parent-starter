@@ -171,8 +171,16 @@ export function createAuthImageLoader(options: AuthImageLoaderOptions = {}): Aut
     try {
       const res = await fetch(url, {
         headers: authHeaders(token, url, headerName),
-        // 同源，cookie 也不必带上；显式声明避免被某些代理加塞
-        credentials: 'omit',
+        /*
+         * 同源要带上会话 cookie。
+         *
+         * 这里原来是 `omit`（只靠 Authorization 头）。但人脸底库的读图端点
+         * (`/v2/face/{id}/image`) 在服务端用 `AiUserContext.requireUserId()` 定位
+         * 账号目录，只认会话、只发 Bearer 的请求会得到「请先登录」并被吞成 404
+         * —— 表现为底库里所有图都裂、抽屉里「分析并写入档案」直接报取不到图。
+         * `same-origin` 只对同源请求带 cookie，跨源仍然不带，不改变跨域取图的语义。
+         */
+        credentials: 'same-origin',
         referrerPolicy: 'no-referrer',
       })
       if (!res.ok) {
@@ -299,7 +307,7 @@ export async function downloadAuthenticatedFile(url: string, fileName: string): 
     if (token && sameOrigin) {
       const res = await fetch(url, {
         headers: authHeaders(token, url),
-        credentials: 'omit',
+        credentials: 'same-origin',
         referrerPolicy: 'no-referrer',
       })
       if (!res.ok) {
@@ -359,7 +367,7 @@ export async function loadAuthenticatedImage(
   try {
     const res = await fetch(url, {
       headers: authHeaders(token, url),
-      credentials: 'omit',
+      credentials: 'same-origin',
       referrerPolicy: 'no-referrer',
     })
     if (!res.ok) {

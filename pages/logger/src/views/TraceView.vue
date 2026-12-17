@@ -736,6 +736,30 @@ async function selectByTraceId(traceId?: string): Promise<void> {
 /** 链路事件请求序号：快速切换链路时仅让最新一次请求回写，防慢响应迟到覆盖新选中链路的详情区 */
 let traceEventsReqSeq = 0;
 
+/**
+ * 给 Promise 加超时：详情区不能因为一次挂死的请求永远盖着 loading 遮罩。
+ *
+ * @param task 业务 Promise
+ * @param ms   超时毫秒
+ * @param msg  超时错误文案
+ * @returns 业务结果
+ */
+function withTimeout<T>(task: Promise<T>, ms: number, msg: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(msg)), ms);
+    task.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause) => {
+        clearTimeout(timer);
+        reject(cause);
+      },
+    );
+  });
+}
+
 async function loadTraceEvents(traceId: string): Promise<void> {
   const seq = ++traceEventsReqSeq;
   detailLoading.value = true;
@@ -753,7 +777,7 @@ async function loadTraceEvents(traceId: string): Promise<void> {
   drawerIndex.value = -1;
   drawerVisible.value = false;
   try {
-    const { items, truncated } = await ensureTraceEvents(traceId);
+    const { items, truncated } = await withTimeout(ensureTraceEvents(traceId), 20000, "链路详情加载超时（20 秒），可重试或换一条链路");
     if (seq !== traceEventsReqSeq) return; // 已切到其它链路：丢弃迟到响应，不回写任何状态
     traceEvents.value = items;
     eventsTruncated.value = truncated;
@@ -1542,13 +1566,14 @@ onMounted(async () => {
 /* 左侧链路根保持单行摘要，过窄时由整行省略而不是展开成事件层级。 */
 .trace-row-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
   width: 100%;
   min-width: 0;
   font-size: 12px;
   line-height: 20px;
-  padding: 9px 10px 9px 0;
+  padding: 6px 8px 6px 0;
   overflow: hidden;
 }
 

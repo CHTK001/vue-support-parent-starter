@@ -27,7 +27,10 @@ import installSystemAvatarFrames from "@pages/system/avatar-frames/install";
 import { actuatorContribution, actuatorRoutes } from "@pages/actuator";
 import { apmContribution } from "@pages/apm/src/monitor";
 import "@pages/filesystem";
-// TEMP-ISOLATED-FOR-ONLINE-BUILD import "@pages/job";
+// 调度管理页面映射：@pages/job 的副作用注册（registerMenuViewModules）把后端
+// sys_menu.component（job/index、job/console/index 等）解析到本地视图；
+// remote 模式下缺这一行，菜单点进去只会命中 404 兜底页。
+import "@pages/job";
 import "@pages/task";
 // AI 提供商管理（= pages/ai 的模型管理页）以内部普通页面菜单嵌入宿主。
 // 深导入 /menu 而非包根：包根 index.ts 会 re-export main.js（ai-guada 启动壳入口），

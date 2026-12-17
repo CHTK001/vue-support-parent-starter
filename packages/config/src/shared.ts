@@ -331,6 +331,12 @@ export const defaultAppConfig: AppConfig = {
       // 干扰拼图块数量（底图上叠加的白色半透明假块，0=关闭）
       interferenceCount: 2,
     },
+    // 第三方人机验证（行为验证码）：provider 留空 = 不启用（登录页继续用本地滑块/拼图）。
+    // 公开参数（sceneId/siteKey/captchaId…）配这里，服务端密钥配后端 plugin.captcha.third-party，
+    // 两边 provider 必须一致；公开参数不全时登录页自动回落到本地滑块。
+    thirdPartyCaptcha: {
+      provider: "",
+    },
     brandName: "应用",
     // 登录认证形态：redirect=401/403 直接跳登录页（默认） / dialog=不跳转，在当前应用内弹出强制登录弹窗
     accessMode: "redirect",

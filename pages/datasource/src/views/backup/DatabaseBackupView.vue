@@ -36,8 +36,13 @@ import ReProgressDialog from "@repo/ui/re-progress-dialog";
 import {
   dismissProcessTask as dismissGlobalProcessTask,
   isProcessHostMounted,
-  publishProcessTask,
 } from "@repo/utils";
+import {
+  attachBackupListener,
+  backupLink,
+  ensureBackupProcessBridge,
+  setBackupTaskTitle,
+} from "../../utils/processBridge";
 import { ReProgressCell } from "@repo/ui/re-progress";
 import ReFilePicker from "@repo/ui/re-file-picker";
 import type { FilePickerItem } from "@repo/ui/re-file-picker";
@@ -86,7 +91,6 @@ import {
   triggerBackupPlan,
   saveBackupQueueSettings,
   saveDatabaseTool,
-  subscribeBackupStream,
   triggerDatabaseBackup,
   triggerDatabaseRestore,
   verifyDatabaseBackup,
@@ -511,8 +515,8 @@ function recordTables(row: BackupHistoryRow): string[] {
 }
 
 /** SSE 连接态：connecting → connected / reconnecting → closed */
-const sseState = ref<"connecting" | "connected" | "reconnecting" | "closed">("connecting");
-let sseClient: { close: () => void } | null = null;
+/** 备份进度流状态由模块级桥维护（页面切走后连接仍在，全局卡片继续按真实帧更新） */
+const sseState = computed(() => backupLink.state);
 
 /** SSE 收到的最新进度帧 */
 const lastEvent = ref<BackupProgressEvent | null>(null);
@@ -1264,36 +1268,6 @@ function dismissProcessTask(taskId?: string): void {
 /** 宿主是否已挂载全局过程浮层（挂了就不再渲染本页的一张，避免叠两层卡片） */
 const processHostMounted = computed(() => isProcessHostMounted());
 
-/**
- * 把本页任务同步进全局过程中心。
- *
- * <p>备份/恢复的进度来自本页 SSE（{@code /database-backup/stream}），字段映射仍在
- * {@code processTasks} 里做一次；这里只把它发布出去，由宿主统一渲染右下角浮层，
- * 页面切走后任务仍然可见（宿主未装配时页面用自己的浮层兜底）。</p>
- */
-watch(
-  processTasks,
-  (list) => {
-    const task = list[0];
-    if (!task) {
-      return;
-    }
-    publishProcessTask({
-      taskId: task.taskId,
-      title: task.title,
-      operation: task.operation,
-      phase: task.phase,
-      currentStep: task.currentStep,
-      progress: task.progress,
-      logs: task.logs,
-      finished: task.finished,
-      success: task.success,
-      message: task.message,
-    });
-  },
-  { immediate: true, deep: true },
-);
-
 // ==================== 数据加载 ====================
 
 /** 拉取任务状态快照（末次事件 + SSE 订阅数） */
@@ -1514,6 +1488,8 @@ async function loadHistory(options?: { silent?: boolean }): Promise<void> {
  * @param e 进度载荷
  */
 function onProgressEvent(e: BackupProgressEvent): void {
+  // 全局卡片标题跟着当前目标走（桥按帧发布，页面切走后仍保留最后一次标题）
+  setBackupTaskTitle(config.value.dbName || selectedTarget.value?.name || "数据库备份");
   if (!viewAlive) return;
   lastEvent.value = e;
   // 有真实进度帧 = 本页面确实在跑一个任务（区别于 /status 带回的历史快照）
@@ -2572,36 +2548,43 @@ onMounted(() => {
   });
 });
 
-/** 建立备份进度 SSE；页面隐藏时断开，回到前台再重连，避免后台常驻占连接。 */
+/** 本页的收帧监听（连接归模块级桥持有，页面卸载只摘监听，不拆连接） */
+let detachBackupListener: (() => void) | null = null;
+
+/**
+ * 挂上进度监听并确保模块级桥已建连。
+ *
+ * <p>连接归桥持有：页面切走后任务没结束，全局卡片仍按真实帧推进；
+ * 页面只负责把自己的面板监听挂上去（卸载即摘）。</p>
+ */
 function startProgressStream(): void {
-  if (!viewAlive || sseClient) return;
-  sseClient = subscribeBackupStream({
-    onProgress: onProgressEvent,
-    onOpen: () => {
-      if (!viewAlive) return;
-      sseState.value = "connected";
-      void loadStatus(true);
-    },
-    onError: () => {
-      if (sseState.value !== "closed") sseState.value = "reconnecting";
-    },
-    onClose: () => {
-      sseState.value = "closed";
-    },
-  });
+  if (!viewAlive) return;
+  ensureBackupProcessBridge();
+  if (!detachBackupListener) {
+    detachBackupListener = attachBackupListener(onProgressEvent);
+  }
 }
 
-/** 关闭进度 SSE */
+/** 摘掉本页监听（不动桥的连接） */
 function stopProgressStream(): void {
-  sseClient?.close();
-  sseClient = null;
+  detachBackupListener?.();
+  detachBackupListener = null;
 }
 
-/** 页面隐藏时释放长连接；恢复可见时重新建连 */
+/** 桥重连成功（含页面回来后的重连）：补拉一次任务快照 */
+watch(
+  () => backupLink.state,
+  (state) => {
+    if (state === "connected" && viewAlive) {
+      void loadStatus(true);
+    }
+  },
+);
+
+/** 页面隐藏时摘监听（桥继续跑，保证全局卡片仍实时）；回到前台再挂上 */
 function onVisibilityChange(): void {
   if (document.visibilityState === "hidden") {
     stopProgressStream();
-    sseState.value = "closed";
     return;
   }
   if (viewAlive) startProgressStream();
@@ -2616,8 +2599,7 @@ onBeforeUnmount(() => {
   ++verifyRequestId;
   ++preflightRequestId;
   ++statusRequestId;
-  sseClient?.close();
-  sseClient = null;
+  stopProgressStream();
   if (queueTimer != null) {
     clearInterval(queueTimer);
     queueTimer = null;

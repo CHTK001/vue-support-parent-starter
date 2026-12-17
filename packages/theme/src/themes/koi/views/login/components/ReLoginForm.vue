@@ -250,7 +250,7 @@
               </template>
               <div
                 class="login-verify-img w-100px h-40px flex-shrink-0 rounded-8px overflow-hidden cursor-pointer border-1px border-solid border-[--el-border-color-lighter]"
-                @click="handleCaptcha"
+                @click="handleCaptcha()"
               >
                 <el-image
                   v-if="loginForm.captchaPicture"
@@ -272,8 +272,19 @@
         <!-- OTP 动态口令弹窗（TOTP） -->
         <ReOtpDialog ref="otpDialogRef" @confirm="handleOtpConfirm" />
 
+        <!-- 第三方人机验证（app.yaml login.thirdPartyCaptcha 配了 provider 且公开参数齐全时，
+             用它替代本地滑块；未配置或参数不全时回落到下方滑块/拼图） -->
+        <el-form-item v-if="thirdCaptchaEnabled">
+          <ReThirdPartyCaptcha
+            ref="thirdCaptchaRef"
+            :config="loginConfig.thirdPartyCaptcha"
+            :disabled="loading"
+            @success="handleThirdCaptchaSuccess"
+          />
+        </el-form-item>
+
         <!-- 滑块验证（按 loginConfig.sliderType 渲染对应形态：simple = 普通滑动 / puzzle = 图片拼图） -->
-        <el-form-item v-if="loginConfig.slider">
+        <el-form-item v-else-if="loginConfig.slider">
           <ReSliderVerify
             ref="sliderRef"
             :slider-type="loginConfig.sliderType || 'puzzle'"
@@ -304,7 +315,7 @@
         </el-form-item>
 
         <div class="flex flex-justify-center m-t-12px" v-if="loginConfig.captcha">
-          <el-button text @click="handleCaptcha">
+          <el-button text @click="handleCaptcha()">
             <span class="text-13px text-[--el-text-color-secondary] hover:text-[--el-color-primary] select-none transition-colors">
               {{ $t("menu.login.picture") }}
             </span>
@@ -499,6 +510,8 @@ import { useI18n } from "vue-i18n";
 import ReOtpDialog from "./ReOtpDialog.vue";
 import LiquidLogo from "./LiquidLogo.vue";
 import ReSliderVerify from "./ReSliderVerify.vue";
+import ReThirdPartyCaptcha from "./ReThirdPartyCaptcha.vue";
+import { resolveThirdPartyCaptcha } from "./thirdPartyCaptcha";
 import ReThirdLogin from "./ReThirdLogin.vue";
 import ReLoginTypePicker from "./ReLoginTypePicker.vue";
 
@@ -613,8 +626,8 @@ let smsGeneration = 0;
 const smsCountdown = ref(0);
 let smsCountdownTimer: ReturnType<typeof setInterval> | undefined;
 
-/** 发送前是否需要图片拼图验证（app.yaml loginConfig.smsSlider） */
-const smsSliderEnabled = computed(() => loginConfig.value.smsSlider === true);
+/** 发送前是否需要图片拼图验证（app.yaml loginConfig.smsSlider）；接入第三方人机验证时由它接管 */
+const smsSliderEnabled = computed(() => loginConfig.value.smsSlider === true && !thirdCaptchaEnabled.value);
 /** 拼图弹窗开关；本次会话拼对一次后不再重复弹出 */
 const smsSliderVisible = ref(false);
 const smsSliderPassed = ref(false);
@@ -650,6 +663,7 @@ const switchLoginMode = (mode: "password" | "sms" | "email") => {
   emailForm.code = "";
   sliderPassed.value = false;
   sliderRef.value?.reset();
+  resetThirdCaptcha();
 };
 
 // 短信通道不可用（配置被关掉 / 账号被停用）时强制回到账号密码，避免停在空面板上
@@ -710,13 +724,17 @@ const doSendSmsCode = async (phone: string) => {
     return;
   }
   if (smsCountdown.value > 0 || sendingSmsCode.value) return;
+  if (!requireThirdCaptcha()) return;
   const generation = ++smsGeneration;
   const current = () => !disposed && generation === smsGeneration;
   sendingSmsCode.value = true;
   try {
     // 验证码签在所选入口的后端上：登录请求必须发往同一地址，否则校验必然失败
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
-    const res = await sendSmsCode({ phone, bizType: "login" });
+    const res = await sendSmsCode(
+      { phone, bizType: "login" },
+      thirdCaptchaEnabled.value ? thirdCaptchaToken.value : undefined
+    );
     if (!current()) return;
     const seconds = res?.data?.intervalSeconds;
     const length = res?.data?.codeLength;
@@ -728,8 +746,11 @@ const doSendSmsCode = async (phone: string) => {
     smsForm.code = "";
     msgSuccess("验证码已发送，请查收");
     startSmsCountdown(seconds);
+    // 人机验证凭证已被服务端消费，下一次发信/登录要重新验证
+    resetThirdCaptcha();
   } catch (error) {
     if (!current()) return;
+    resetThirdCaptcha();
     msgError((error as Error)?.message || "验证码发送失败");
   } finally {
     if (current()) sendingSmsCode.value = false;
@@ -755,12 +776,16 @@ const handleSmsLogin = async () => {
     msgWarning(smsCodeLength.value ? `请输入${smsCodeLength.value}位短信验证码` : "请输入短信验证码");
     return;
   }
+  if (!requireThirdCaptcha()) return;
   try {
     loading.value = true;
     authStore.$reset();
     resetRouter();
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
-    const res = await smsLogin({ phone, code });
+    const res = await smsLogin(
+      { phone, code },
+      thirdCaptchaEnabled.value ? thirdCaptchaToken.value : undefined
+    );
     if (!loginCurrent(generation)) return;
     const result = res?.data;
     if (result?.bindToken) {
@@ -771,6 +796,7 @@ const handleSmsLogin = async () => {
     if (!result?.accessToken && !result?.secondFactor) {
       // 登录失败：撤销入口地址，避免停在一个连不通的站点上反复重试
       resetActiveBaseUrl();
+      resetThirdCaptcha();
       msgError(res?.msg || "短信登录失败，请检查验证码");
       return;
     }
@@ -778,6 +804,7 @@ const handleSmsLogin = async () => {
   } catch (error) {
     if (!loginCurrent(generation)) return;
     resetActiveBaseUrl();
+    resetThirdCaptcha();
     msgError((error as Error)?.message || "短信登录失败，请重试");
   } finally {
     if (loginCurrent(generation)) loading.value = false;
@@ -839,12 +866,16 @@ const handleSendEmailCode = async () => {
     return;
   }
   if (emailCountdown.value > 0 || sendingEmailCode.value) return;
+  if (!requireThirdCaptcha()) return;
   const generation = ++emailGeneration;
   const current = () => !disposed && generation === emailGeneration;
   sendingEmailCode.value = true;
   try {
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
-    const res = await sendEmailCode({ email, bizType: "login" });
+    const res = await sendEmailCode(
+      { email, bizType: "login" },
+      thirdCaptchaEnabled.value ? thirdCaptchaToken.value : undefined
+    );
     if (!current()) return;
     const payload = (res?.data ?? {}) as { intervalSeconds?: number; codeLength?: number };
     const seconds = payload.intervalSeconds;
@@ -857,8 +888,11 @@ const handleSendEmailCode = async () => {
     emailForm.code = "";
     msgSuccess("验证码已发送，请查收邮箱");
     startEmailCountdown(seconds);
+    // 人机验证凭证已被服务端消费，下一次发信/登录要重新验证
+    resetThirdCaptcha();
   } catch (error) {
     if (!current()) return;
+    resetThirdCaptcha();
     msgError((error as Error)?.message || "验证码发送失败");
   } finally {
     if (current()) sendingEmailCode.value = false;
@@ -879,12 +913,16 @@ const handleEmailLogin = async () => {
     msgWarning(emailCodeLength.value ? `请输入${emailCodeLength.value}位邮箱验证码` : "请输入邮箱验证码");
     return;
   }
+  if (!requireThirdCaptcha()) return;
   try {
     loading.value = true;
     authStore.$reset();
     resetRouter();
     setActiveBaseUrl(activeLoginEntry.value.baseUrl);
-    const res = await emailLogin({ email, code });
+    const res = await emailLogin(
+      { email, code },
+      thirdCaptchaEnabled.value ? thirdCaptchaToken.value : undefined
+    );
     if (!loginCurrent(generation)) return;
     const result = res?.data;
     if (result?.bindToken) {
@@ -894,6 +932,7 @@ const handleEmailLogin = async () => {
     }
     if (!result?.accessToken && !result?.secondFactor) {
       resetActiveBaseUrl();
+      resetThirdCaptcha();
       msgError(res?.msg || "邮箱登录失败，请检查验证码");
       return;
     }
@@ -901,6 +940,7 @@ const handleEmailLogin = async () => {
   } catch (error) {
     if (!loginCurrent(generation)) return;
     resetActiveBaseUrl();
+    resetThirdCaptcha();
     msgError((error as Error)?.message || "邮箱登录失败，请重试");
   } finally {
     if (loginCurrent(generation)) loading.value = false;
@@ -926,6 +966,39 @@ const otpDialogRef = ref<InstanceType<typeof ReOtpDialog>>();
 // 服务端要求补录动态码时的提示语，用于把登录失败转成动态口令弹窗
 const OTP_REQUIRED_MESSAGE = "请输入动态验证码";
 const sliderPassed = ref(false);
+// 第三方人机验证：provider 合法且公开参数齐全时替代本地滑块（见 resolveThirdPartyCaptcha）
+const thirdCaptchaRef = ref<InstanceType<typeof ReThirdPartyCaptcha>>();
+const thirdCaptchaResolved = computed(() => resolveThirdPartyCaptcha(loginConfig.value.thirdPartyCaptcha));
+const thirdCaptchaEnabled = computed(() => thirdCaptchaResolved.value.ready);
+// 一次性凭证：登录/发信时随请求头提交，服务端消费后必须重新验证
+const thirdCaptchaToken = ref("");
+const thirdCaptchaPassed = ref(false);
+
+/** 第三方人机验证通过：暂存凭证，等登录/发信请求提交时带上 */
+const handleThirdCaptchaSuccess = (token: string) => {
+  if (!token) return;
+  thirdCaptchaToken.value = token;
+  thirdCaptchaPassed.value = true;
+};
+
+/**
+ * 需要第三方验证时，检查本次动作是否已通过验证。
+ *
+ * <p>未接入（未配置/参数不全）恒为 true，保持原有登录链路；已接入但没通过时给出提示并返回 false。</p>
+ */
+const requireThirdCaptcha = () => {
+  if (!thirdCaptchaEnabled.value) return true;
+  if (thirdCaptchaPassed.value && thirdCaptchaToken.value) return true;
+  msgWarning(t("menu.login.captchaRequired"));
+  return false;
+};
+
+/** 凭证已被服务端消费或本次动作失败：清掉本地通过状态并让 widget 重新出题 */
+const resetThirdCaptcha = () => {
+  thirdCaptchaPassed.value = false;
+  thirdCaptchaToken.value = "";
+  thirdCaptchaRef.value?.reset();
+};
 const loading = ref(false);
 
 interface LoginContinuation {
@@ -1215,9 +1288,9 @@ const loginRules: any = reactive<FormRules<ILoginUser>>({
   ],
 });
 
-/** 获取验证码 */
-const handleCaptcha = async () => {
-  if (disposed || loading.value || secondFactor.value) return;
+/** 获取验证码（force=true 时用于登录失败后强制刷新，绕过 loading 拦截） */
+const handleCaptcha = async (force = false) => {
+  if (disposed || secondFactor.value || (loading.value && !force)) return;
   const generation = ++captchaGeneration;
   userStore.setToken({});
   // 验证码由所选入口的后端签发，必须把入口地址先交给请求层，否则会拿到默认站点的验证码
@@ -1261,6 +1334,7 @@ watch(activeLoginType, () => {
   loginForm.captchaPicture = "";
   sliderPassed.value = false;
   sliderRef.value?.reset();
+  resetThirdCaptcha();
   // 不同入口的账号口令互不通用：切过去就回填该入口自己记住的那份
   fillRememberedLogin();
   if (loginConfig.value.captcha) void handleCaptcha();
@@ -1536,7 +1610,10 @@ onMounted(async () => {
 /** 登录 */
 const handleKoiLogin = () => {
   if (!loginFormRef.value || loading.value || disposed || secondFactor.value) return;
-  if (loginConfig.value.slider && !sliderPassed.value) {
+  // 第三方人机验证优先：配了就用它替代本地滑块，避免滑块未渲染却仍卡在「请先完成滑块验证」
+  if (thirdCaptchaEnabled.value) {
+    if (!requireThirdCaptcha()) return;
+  } else if (loginConfig.value.slider && !sliderPassed.value) {
     msgWarning(t("menu.login.sliderRequired"));
     return;
   }
@@ -1583,7 +1660,7 @@ const submitLogin = async (otpCode: string) => {
       isRemembered: rememberMe.value,
       ...(tenantCode ? { tenantCode } : {}),
       ...(otpCode ? { otpCode } : {}),
-    });
+    }, thirdCaptchaEnabled.value ? thirdCaptchaToken.value : undefined);
     if (!loginCurrent(generation)) return;
     if (!response.data) throw new Error(response.msg || "账号或密码错误");
     await acceptLoginResult(response.data, {
@@ -1594,6 +1671,11 @@ const submitLogin = async (otpCode: string) => {
     if (!loginCurrent(generation)) return;
     sliderPassed.value = false;
     sliderRef.value?.reset();
+    resetThirdCaptcha();
+    // 图形验证码在服务端校验通过后即作废（一次性），失败重试必须换一张
+    if (loginConfig.value.captcha) {
+      void handleCaptcha(true);
+    }
     // 登录失败：撤销入口地址，避免停留在错误站点（例如租户站点 500）上反复重试
     resetActiveBaseUrl();
     // 显示登录失败错误提示

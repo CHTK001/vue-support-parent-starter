@@ -1,5 +1,5 @@
 <template>
-  <div class="re-tree" :class="[`re-tree--${effectiveDensity}`, { 're-tree--toolbar-visible': showToolbar }]">
+  <div class="re-tree" :class="[`re-tree--${effectiveDensity}`, { 're-tree--toolbar-visible': showToolbar, 're-tree--sticky': stickyParent }]">
     <div v-if="showToolbar" class="re-tree__toolbar">
       <el-button v-if="enableAdd" plain @click="addRoot">添加根节点</el-button>
       <el-button v-if="enableExpandAll" plain @click="expandAll">展开全部</el-button>
@@ -7,69 +7,77 @@
       <slot name="toolbar-extra" />
     </div>
 
-    <el-tree
-      ref="treeRef"
-      :data="treeData"
-      :props="resolvedProps"
-      :node-key="nodeKey"
-      :empty-text="emptyText"
-      :render-after-expand="renderAfterExpand"
-      :check-strictly="checkStrictly"
-      :default-expand-all="defaultExpandAll"
-      :expand-on-click-node="expandOnClickNode"
-      :check-on-click-node="checkOnClickNode"
-      :check-descendants="checkDescendants"
-      :auto-expand-parent="autoExpandParent"
-      :default-checked-keys="defaultCheckedKeys"
-      :default-expanded-keys="defaultExpandedKeys"
-      :current-node-key="currentNodeKey"
-      :show-checkbox="showCheckbox"
-      :draggable="draggableComputed"
-      :allow-drag="allowDrag"
-      :allow-drop="allowDrop"
-      :lazy="lazyComputed"
-      :highlight-current="highlightCurrent"
-      :load="loadFunction"
-      :filter-node-method="filterNodeMethod"
-      :accordion="accordion"
-      :indent="indent"
-      :icon="icon"
-      :highlight-class="highlightClass"
-      @node-click="onNodeClick"
-      @node-contextmenu="onNodeContextmenu"
-      @check-change="onCheckChange"
-      @check="onCheck"
-      @current-change="onCurrentChange"
-      @node-expand="onNodeExpand"
-      @node-collapse="onNodeCollapse"
-      @node-drag-start="onNodeDragStart"
-      @node-drag-enter="onNodeDragEnter"
-      @node-drag-leave="onNodeDragLeave"
-      @node-drag-over="onNodeDragOver"
-      @node-drag-end="onNodeDragEnd"
-      @node-drop="onNodeDrop"
-    >
-      <template #default="{ node, data }">
-        <div
-          class="re-tree__custom-node"
-          :style="data.bgColor ? { backgroundColor: data.bgColor } : undefined"
-        >
-          <span class="re-tree__node-label">
-            <slot name="label" :node="data" :elNode="node">
-              {{ node.label }}
-            </slot>
-          </span>
+    <div class="re-tree__body" :class="{ 're-tree__body--scroll': !!bodyStyle }" :style="bodyStyle">
+      <el-tree
+        ref="treeRef"
+        :data="treeData"
+        :props="resolvedProps"
+        :node-key="nodeKey"
+        :empty-text="emptyText"
+        :render-after-expand="renderAfterExpand"
+        :check-strictly="checkStrictly"
+        :default-expand-all="defaultExpandAll"
+        :expand-on-click-node="expandOnClickNode"
+        :check-on-click-node="checkOnClickNode"
+        :check-descendants="checkDescendants"
+        :auto-expand-parent="autoExpandParent"
+        :default-checked-keys="defaultCheckedKeys"
+        :default-expanded-keys="defaultExpandedKeys"
+        :current-node-key="currentNodeKey"
+        :show-checkbox="showCheckbox"
+        :draggable="draggableComputed"
+        :allow-drag="allowDrag"
+        :allow-drop="allowDrop"
+        :lazy="lazyComputed"
+        :highlight-current="highlightCurrent"
+        :load="loadFunction"
+        :filter-node-method="filterNodeMethod"
+        :accordion="accordion"
+        :indent="indent"
+        :icon="icon"
+        :highlight-class="highlightClass"
+        @node-click="onNodeClick"
+        @node-contextmenu="onNodeContextmenu"
+        @check-change="onCheckChange"
+        @check="onCheck"
+        @current-change="onCurrentChange"
+        @node-expand="onNodeExpand"
+        @node-collapse="onNodeCollapse"
+        @node-drag-start="onNodeDragStart"
+        @node-drag-enter="onNodeDragEnter"
+        @node-drag-leave="onNodeDragLeave"
+        @node-drag-over="onNodeDragOver"
+        @node-drag-end="onNodeDragEnd"
+        @node-drop="onNodeDrop"
+      >
+        <template #default="{ node, data }">
+          <div
+            class="re-tree__custom-node"
+            :style="data.bgColor ? { backgroundColor: data.bgColor } : undefined"
+          >
+            <span v-if="iconVisible(data, node)" class="re-tree__node-icon" aria-hidden="true">
+              <slot name="node-icon" :node="data" :elNode="node" :icon="iconNameOf(data, node)">
+                <ReFileIcon :icon="iconNameOf(data, node)" :size="nodeIconSize" />
+              </slot>
+            </span>
 
-          <span v-if="editable || $slots.actions" class="re-tree__node-actions" @click.stop>
-            <slot name="actions" :node="data" :elNode="node" :edit="() => handleEdit(node, data)" :remove="() => handleRemove(node, data)" :add="() => handleAdd(node, data)">
-              <el-button v-if="enableAdd" link type="primary" @click.stop="handleAdd(node, data)">添加</el-button>
-              <el-button v-if="enableEdit" link type="primary" @click.stop="handleEdit(node, data)">编辑</el-button>
-              <el-button v-if="enableRemove" link type="danger" @click.stop="handleRemove(node, data)">删除</el-button>
-            </slot>
-          </span>
-        </div>
-      </template>
-    </el-tree>
+            <span class="re-tree__node-label">
+              <slot name="label" :node="data" :elNode="node">
+                {{ node.label }}
+              </slot>
+            </span>
+
+            <span v-if="editable || $slots.actions" class="re-tree__node-actions" @click.stop>
+              <slot name="actions" :node="data" :elNode="node" :edit="() => handleEdit(node, data)" :remove="() => handleRemove(node, data)" :add="() => handleAdd(node, data)">
+                <el-button v-if="enableAdd" link type="primary" @click.stop="handleAdd(node, data)">添加</el-button>
+                <el-button v-if="enableEdit" link type="primary" @click.stop="handleEdit(node, data)">编辑</el-button>
+                <el-button v-if="enableRemove" link type="danger" @click.stop="handleRemove(node, data)">删除</el-button>
+              </slot>
+            </span>
+          </div>
+        </template>
+      </el-tree>
+    </div>
 
     <ReDialog v-model="dialogVisible" :title="dialogTitle" width="400px">
       <el-form :model="formData" label-width="80px">
@@ -102,10 +110,12 @@ import { ElTree,
 } from "element-plus";
 import type Node from "element-plus/es/components/tree/src/model/node";
 import type { TreeNodeData } from "element-plus";
-import type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent, ReTreeLoader } from "./types";
+import type { ReTreeItem, ReTreeEmitParams, ReTreeDragEvent, ReTreeNodeIconSpec, ReTreeLoader } from "./types";
 import { useDataSource, http } from "@repo/core";
 import { yieldToMain } from "@repo/utils";
+import { resolveFileIconName } from "@repo/assets/file-icons";
 import ReDialog from "../ReDialog";
+import ReFileIcon from "../ReFileIcon";
 
 interface ReTreeProps {
   // -- 数据源双模式 --
@@ -159,6 +169,30 @@ interface ReTreeProps {
   /** 布局：el（默认，原生 el-tree 观感）/ koi（IDE 侧栏紧凑观感） */
   layout?: "el" | "koi";
   density?: "compact" | "default";
+  /**
+   * 吸顶父级：滚动时把当前可见节点的祖先行钉在视口顶部（IDE 文件树效果）。
+   *
+   * <p>钉住的是**真实节点行**（不是叠一层假行），因此选中、悬停、拖拽、右键都照常可用；
+   * 各层级 top 由 CSS 变量 {@code --re-tree-row-h} 累加，两种 layout 共用同一套规则。</p>
+   */
+  stickyParent?: boolean;
+  /**
+   * 树自带滚动视口高度（数字按 px）。不传时跟随外部容器滚动，吸顶按「最近滚动容器」生效。
+   */
+  maxHeight?: number | string;
+  /**
+   * 节点图标（默认关闭，不改变既有页面观感）：
+   * - `true`：按节点名称 / 后缀自动识别（文件夹、代码、md、xml、pdf、图片、压缩包……）；
+   * - 函数：返回图标名（`code` / `md` / `folder` …）或 `{ name | ext | directory }`，返回 `null` 隐藏；
+   * - `#node-icon` 插槽可完全接管渲染。
+   *
+   * 素材来自 {@code @repo/assets} 的 Fluent 文件图标（与 ReFileIcon / 文件管理器同一套）。
+   */
+  nodeIcon?: boolean | ((data: ReTreeItem, node: Node) => ReTreeNodeIconSpec | string | null);
+  /** 节点图标尺寸（px），默认 16 */
+  nodeIconSize?: number;
+  /** 追加/覆盖「后缀 → 图标名」映射，优先于内置映射（如 `{ ts: "video" }` 改回 Fluent 默认） */
+  nodeIconExt?: Record<string, string>;
   editable?: boolean;
   showToolbar?: boolean;
   enableAdd?: boolean;
@@ -199,6 +233,11 @@ const props = withDefaults(defineProps<ReTreeProps>(), {
   highlightClass: "",
   layout: "el",
   density: undefined,
+  stickyParent: false,
+  maxHeight: undefined,
+  nodeIcon: false,
+  nodeIconSize: 16,
+  nodeIconExt: undefined,
   editable: false,
   showToolbar: false,
   enableAdd: false,
@@ -367,6 +406,97 @@ const lazyComputed = computed(() => sourceType.value !== "local" && !!props.lazy
 
 const options = computed(() => props.props || { children: "children", label: "label", disabled: "disabled" });
 
+/** 吸顶最多覆盖 8 层：更深层的节点不参与吸顶（否则会被夹到同一 top 上互相覆盖） */
+const MAX_STICKY_LEVEL = 8;
+
+/**
+ * 滚动视口高度：只有显式给了 maxHeight 才让树自己滚。
+ *
+ * <p>没有自带滚动容器时 `position: sticky` 会跟随外层滚动——语义仍成立（祖先行钉在最近
+ * 滚动容器顶部、随自身子树结束回位），但「钉在树自己的视口」需要树自己滚，故默认不接管高度。</p>
+ */
+const bodyStyle = computed<Record<string, string> | undefined>(() => {
+  const value = props.maxHeight;
+  if (value === undefined || value === null || value === "") return undefined;
+  const maxHeight = typeof value === "number" ? `${value}px` : String(value);
+  return { maxHeight, overflowY: "auto", overflowX: "hidden" };
+});
+
+/**
+ * 节点根类名：吸顶要按层级累加 top，而 el-tree 只在节点根上收 `props.class`（数据里拿不到 level）。
+ *
+ * <p>与宿主传入的 `props.class` 合并——函数 / 字符串 / 对象三种形态都保留，只追加
+ * `re-tree-node--lv-N`；未开启 stickyParent 时不加任何自有类。</p>
+ */
+function nodeClassOf(data: TreeNodeData, node: Node): string | Record<string, boolean> {
+  const own: Record<string, boolean> = {};
+  if (props.stickyParent && node.level <= MAX_STICKY_LEVEL) {
+    own[`re-tree-node--lv-${node.level}`] = true;
+  }
+  const userClass = options.value.class;
+  if (!userClass) return own;
+  const resolved = typeof userClass === "function" ? userClass(data, node) : userClass;
+  if (!resolved) return own;
+  if (typeof resolved === "string") return { [resolved]: true, ...own };
+  return { ...resolved, ...own };
+}
+
+/**
+ * 源码树里与 Fluent 默认映射冲突的后缀。
+ *
+ * <p>Fluent 的全量表按资源管理器口径：`.ts` 是 MPEG 传输流（渲染成 video）、`.tsx` / `.vue` /
+ * `.svelte` 未收录；而用 ReTree 的多数是源码树，按「代码」渲染更符合预期。宿主可用
+ * {@link nodeIconExt} 覆盖回来（例如 `{ ts: "video" }`）。</p>
+ */
+const SOURCE_EXT_ICONS: Record<string, string> = {
+  ts: "code",
+  tsx: "code",
+  mts: "code",
+  cts: "code",
+  vue: "code",
+  svelte: "code",
+  astro: "code",
+  mjs: "code",
+  cjs: "code",
+};
+
+/** 取节点 label（按 props.label 字段，非字符串转显示串） */
+function nodeLabelOf(data: ReTreeItem): string {
+  const value = data[(options.value.label as string) || "label"];
+  if (typeof value === "string") return value;
+  return value === undefined || value === null ? "" : String(value);
+}
+
+/**
+ * 节点图标名（`folder` / `code` / `md` / `xml` …）；空串表示不显示。
+ *
+ * <p>图标素材唯一实现在 {@code @repo/assets}（ReFileIcon / 文件管理器共用），这里只决定
+ * 「用哪一张」：宿主映射 → 源码树内置覆盖 → Fluent 全量表。</p>
+ */
+function iconNameOf(data: ReTreeItem, node: Node): string {
+  const spec = props.nodeIcon;
+  if (!spec) return "";
+  let resolved: string | ReTreeNodeIconSpec | null;
+  if (typeof spec === "function") {
+    resolved = spec(data, node);
+    if (!resolved) return "";
+    if (typeof resolved === "string") return resolved;
+  } else {
+    resolved = { name: nodeLabelOf(data), directory: !node.isLeaf };
+  }
+  if (resolved.directory) return "folder";
+  const name = resolved.name ?? nodeLabelOf(data);
+  const ext = (resolved.ext ?? name.split(".").slice(1).at(-1) ?? "").replace(/^\./, "").toLowerCase();
+  const mapped = (ext ? props.nodeIconExt?.[ext] : undefined) ?? (ext ? SOURCE_EXT_ICONS[ext] : undefined);
+  if (mapped) return mapped;
+  return resolveFileIconName({ name, ext });
+}
+
+/** 该节点是否渲染图标（供模板 v-if 与自定义插槽共用同一判据） */
+function iconVisible(data: ReTreeItem, node: Node): boolean {
+  return Boolean(iconNameOf(data, node));
+}
+
 /** 当前 label 字段名（供表单 v-model 使用） */
 const labelKey = computed(() => getLabelKey());
 
@@ -399,7 +529,7 @@ const resolvedProps = computed(() => ({
   label: options.value.label || "label",
   disabled: options.value.disabled || "disabled",
   isLeaf: options.value.isLeaf,
-  class: options.value.class,
+  class: nodeClassOf,
 } as Record<string, unknown>));
 
 const draggableComputed = computed(() => props.draggable);
@@ -746,6 +876,12 @@ defineExpose({
   flex-wrap: nowrap;
 }
 
+.re-tree__node-icon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
 .re-tree__node-label {
   display: flex;
   align-items: center;
@@ -868,5 +1004,95 @@ defineExpose({
 
 .re-tree--compact :deep(.el-tree-node__expand-icon.is-leaf) {
   visibility: hidden;
+}
+
+/* ---------- 滚动吸顶父级（stickyParent）：el / koi 两种 layout 共用 ---------- */
+.re-tree {
+  --re-tree-row-h: 32px;
+}
+
+.re-tree--compact {
+  --re-tree-row-h: 24px;
+}
+
+.re-tree__body {
+  position: relative;
+}
+
+.re-tree__body--scroll {
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* el-tree 给 children 容器常驻 overflow:hidden，会让 sticky 把它当成滚动容器而完全失效 */
+.re-tree--sticky :deep(.el-tree-node > .el-tree-node__children) {
+  overflow: visible;
+}
+
+/*
+ * 只有前 8 层参与吸顶：更深的层级不吸顶、正常滚动。
+ * 若把所有层级都钉住，它们会被夹到第 8 层的同一个 top 上互相覆盖。
+ */
+.re-tree--sticky :deep(.re-tree-node--lv-1 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-2 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-3 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-4 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-5 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-6 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-7 > .el-tree-node__content),
+.re-tree--sticky :deep(.re-tree-node--lv-8 > .el-tree-node__content) {
+  position: sticky;
+  background: var(--bg-container, var(--el-bg-color));
+}
+
+/* 层级越浅越靠上、越压在上层：祖先行按 (level-1) × 行高依次叠成路径条 */
+.re-tree--sticky :deep(.re-tree-node--lv-1 > .el-tree-node__content) {
+  top: 0;
+  z-index: 9;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-2 > .el-tree-node__content) {
+  top: calc(1 * var(--re-tree-row-h));
+  z-index: 8;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-3 > .el-tree-node__content) {
+  top: calc(2 * var(--re-tree-row-h));
+  z-index: 7;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-4 > .el-tree-node__content) {
+  top: calc(3 * var(--re-tree-row-h));
+  z-index: 6;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-5 > .el-tree-node__content) {
+  top: calc(4 * var(--re-tree-row-h));
+  z-index: 5;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-6 > .el-tree-node__content) {
+  top: calc(5 * var(--re-tree-row-h));
+  z-index: 4;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-7 > .el-tree-node__content) {
+  top: calc(6 * var(--re-tree-row-h));
+  z-index: 3;
+}
+
+.re-tree--sticky :deep(.re-tree-node--lv-8 > .el-tree-node__content) {
+  top: calc(7 * var(--re-tree-row-h));
+  z-index: 2;
+}
+
+/* 吸顶行是实底，悬停/选中必须在它之上仍然可见 */
+.re-tree--sticky :deep(.el-tree-node__content:hover) {
+  background: var(--ws-hover, var(--el-fill-color-light));
+}
+
+.re-tree--sticky :deep(.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content),
+.re-tree--sticky :deep(.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content:hover) {
+  background: var(--el-color-primary-light-9);
 }
 </style>

@@ -734,6 +734,7 @@ presetFromRoute();
           :search="searchFilters"
           layout="view"
           :layout-switch="false"
+          :search-default-collapsed="false"
           pagination-mode="scroll"
           :pagination-mode-persist="false"
           :row-key="'__rowKey'"

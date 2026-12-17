@@ -956,6 +956,10 @@ const channelForm = reactive({
   merchantSerialNumber: "",
   serverUrl: "",
   refundNotifyUrl: "",
+  sandboxAppId: "",
+  sandboxMerchantNo: "",
+  sandboxPrivateKey: "",
+  sandboxPublicKey: "",
   h5Type: "",
   appName: "",
   appUrl: "",
@@ -964,6 +968,9 @@ const channelForm = reactive({
   signType: "",
 });
 const editingMethod = ref<PaymentMethod>(PAYMENT_METHODS[0]!);
+// 沙箱密钥覆盖标记：点「清除」后置位，保存时下发显式空串（后端按空串=清除）
+const sandboxClearRequested = ref(false);
+const sandboxSecretConfigured = ref(false);
 // 仅保存本页各入口的展开状态，不影响渠道启停，也不清空收起的配置。
 const advancedOpen = reactive<Record<string, boolean>>({});
 const channelAdvancedOpen = computed({
@@ -1145,6 +1152,10 @@ watch(
 );
 type AdvancedFieldKey =
   | "refundNotifyUrl"
+  | "sandboxAppId"
+  | "sandboxMerchantNo"
+  | "sandboxPrivateKey"
+  | "sandboxPublicKey"
   | "h5Type"
   | "appName"
   | "appUrl"
@@ -1235,8 +1246,35 @@ const UNIONPAY_ADVANCED_FIELDS: AdvancedField[] = [
   },
 ];
 
-const channelAdvancedFields = computed(() => {
-  switch (editingMethod.value.value) {
+/** 支付宝沙箱卖家账号：只在沙箱位生效，与生产凭据分开存（私钥保存后不回显）。 */
+const ALIPAY_SANDBOX_FIELDS: AdvancedField[] = [
+  {
+    key: "sandboxAppId",
+    label: "沙箱 AppID",
+    placeholder: "沙箱应用的 APPID（与生产应用不同）",
+    tip: "沙箱卖家账号只在沙箱位开启时生效，不影响上面的生产凭据。",
+  },
+  {
+    key: "sandboxMerchantNo",
+    label: "沙箱卖家商户号",
+    placeholder: "留空则沿用上面的商户号",
+    tip: "沙箱 PID；留空时回落到渠道商户号。",
+  },
+  {
+    key: "sandboxPrivateKey",
+    label: "沙箱应用私钥",
+    placeholder: "已配置可留空；填写则覆盖",
+    tip: "沙箱应用 RSA2 私钥（PKCS8）。保存后不回显，留空保持不变。",
+  },
+  {
+    key: "sandboxPublicKey",
+    label: "沙箱支付宝公钥",
+    placeholder: "沙箱控制台里的「支付宝公钥」",
+    tip: "填支付宝公钥（不是应用公钥）；留空则沿用上面的公钥。",
+  },
+];
+
+const channelAdvancedFields = computed(() => {  switch (editingMethod.value.value) {
     case "WECHAT":
     case "MINI_PROGRAM":
       return WECHAT_ADVANCED_FIELDS;
@@ -1244,7 +1282,10 @@ const channelAdvancedFields = computed(() => {
       return [...WECHAT_ADVANCED_FIELDS, ...H5_ADVANCED_FIELDS];
     case "ALIPAY":
     case "ALIPAY_WEB":
-      return ALIPAY_ADVANCED_FIELDS;
+      // 沙箱位开启时追加「沙箱卖家账号」一组，与生产凭据分开保存
+      return channelForm.sandboxMode
+        ? [...ALIPAY_ADVANCED_FIELDS, ...ALIPAY_SANDBOX_FIELDS]
+        : ALIPAY_ADVANCED_FIELDS;
     case "UNIONPAY":
       return [...REFUND_NOTIFY_FIELDS, ...UNIONPAY_ADVANCED_FIELDS];
     case "QQ":
@@ -1327,6 +1368,8 @@ function openChannelCreate(method: PaymentMethod): void {
   if (!channelMerchant.value || !cLoaded.value) return;
   channelEditing.value = null;
   editingMethod.value = method;
+  sandboxClearRequested.value = false;
+  sandboxSecretConfigured.value = false;
   Object.assign(channelForm, {
     channelType: method.channelType,
     channelSubType: method.subTypes[0],
@@ -1345,6 +1388,10 @@ function openChannelCreate(method: PaymentMethod): void {
     merchantSerialNumber: "",
     serverUrl: "",
     refundNotifyUrl: "",
+  sandboxAppId: "",
+  sandboxMerchantNo: "",
+  sandboxPrivateKey: "",
+  sandboxPublicKey: "",
     h5Type: "",
     appName: "",
     appUrl: "",
@@ -1361,6 +1408,8 @@ function openChannelEdit(row: MerchantChannelVO): void {
   if (!method) return;
   editingMethod.value = method;
   channelEditing.value = row;
+  sandboxClearRequested.value = false;
+  sandboxSecretConfigured.value = false;
   Object.assign(channelForm, {
     channelType: row.channelType,
     channelSubType: row.channelSubType ?? "",
@@ -1379,6 +1428,10 @@ function openChannelEdit(row: MerchantChannelVO): void {
     merchantSerialNumber: "",
     serverUrl: "",
     refundNotifyUrl: "",
+  sandboxAppId: "",
+  sandboxMerchantNo: "",
+  sandboxPrivateKey: "",
+  sandboxPublicKey: "",
     h5Type: "",
     appName: "",
     appUrl: "",
@@ -1395,13 +1448,30 @@ function openChannelEdit(row: MerchantChannelVO): void {
       values.merchantSerialNumber ?? "",
     );
     for (const field of channelAdvancedFields.value) {
-      channelForm[field.key] = String(values[field.key] ?? "");
+      const raw = values[field.key];
+      // 沙箱密钥保存后只回显「已配置」：输入框留空，留空提交表示保持不变。
+      if (raw === "******") sandboxSecretConfigured.value = true;
+      channelForm[field.key] = raw === "******" ? "" : String(raw ?? "");
     }
   } catch {
     /* 原始 JSON 保留在高级配置中，由提交校验给出提示。 */
   }
   rememberExpandedFields();
   channelVisible.value = true;
+}
+
+/** 标记清除沙箱卖家账号：保存时下发显式空串，非密钥字段直接删键。 */
+function clearSandboxAccount(): void {
+  sandboxClearRequested.value = true;
+  channelForm.sandboxAppId = "";
+  channelForm.sandboxMerchantNo = "";
+  channelForm.sandboxPrivateKey = "";
+  channelForm.sandboxPublicKey = "";
+}
+
+/** 撤销清除标记（不改动已保存数据）。 */
+function undoClearSandbox(): void {
+  sandboxClearRequested.value = false;
 }
 
 async function submitChannel(): Promise<void> {
@@ -1438,6 +1508,14 @@ async function submitChannel(): Promise<void> {
     const value = channelForm[field.key].trim();
     ext[field.key] = value;
   }
+  if (sandboxClearRequested.value) {
+    // 显式清除：非密钥字段直接删键，密钥字段下发空串（后端按「显式留空=清除」处理）
+    delete ext.sandboxAppId;
+    delete ext.sandboxMerchantNo;
+    delete ext.sandboxPublicKey;
+    ext.sandboxPrivateKey = "";
+    ext.sandboxApiKey = "";
+  }
   const body: ChannelConfigDTO = {
     merchantId: merchant.id,
     channelType: channelForm.channelType,
@@ -1467,6 +1545,8 @@ async function submitChannel(): Promise<void> {
     await loadChannels();
     await loadMerchants();
     ElMessage.success(wasEditing ? "渠道已更新" : "渠道已创建");
+    sandboxClearRequested.value = false;
+    sandboxSecretConfigured.value = false;
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : "保存渠道失败");
   } finally {
@@ -1493,7 +1573,11 @@ async function onChannelCredentialCheck(row: MerchantChannelVO): Promise<void> {
       result.category === "OK" || result.category === "ORDER_NOT_FOUND";
     if (ok) {
       ElMessage.success(`凭据自检通过：${result.message}`);
-    } else if (result.category === "UNSUPPORTED") {
+    } else if (
+      result.category === "UNSUPPORTED" ||
+      result.category === "UNAVAILABLE"
+    ) {
+      // 上游系统异常 / 暂不支持都不是「凭据错了」，用警告色避免误导用户改密钥
       ElMessage.warning(result.message);
     } else {
       ElMessage.error(result.message);
@@ -1507,12 +1591,13 @@ async function onChannelCredentialCheck(row: MerchantChannelVO): Promise<void> {
   }
 }
 
-/** 自检结论的标签类型：通过=success，未支持=info，其余=danger。 */
+/** 自检结论的标签类型：通过=success，未支持/上游异常=warning，其余=danger。 */
 function credentialCheckTagType(
   category: string,
-): "success" | "danger" | "info" {
+): "success" | "danger" | "info" | "warning" {
   if (category === "OK" || category === "ORDER_NOT_FOUND") return "success";
   if (category === "UNSUPPORTED") return "info";
+  if (category === "UNAVAILABLE") return "warning";
   return "danger";
 }
 
@@ -2472,6 +2557,45 @@ onMounted(() => {
         </ReFormItem>
         <el-collapse v-model="channelAdvancedOpen" accordion>
           <el-collapse-item title="高级配置" name="advanced">
+            <p
+              v-if="
+                channelForm.sandboxMode &&
+                ['ALIPAY', 'ALIPAY_WEB'].includes(channelForm.channelSubType)
+              "
+              class="pay-form-tip pay-sandbox-tip"
+            >
+              沙箱卖家账号只填沙箱应用的 AppID / 私钥 / 支付宝公钥，保存后与生产凭据分开存放、私钥不回显；
+              沙箱「买家账号」由支付宝沙箱控制台提供（登录与付款用），不在本页配置。
+            </p>
+            <div
+              v-if="
+                channelForm.sandboxMode &&
+                ['ALIPAY', 'ALIPAY_WEB'].includes(channelForm.channelSubType)
+              "
+              class="pay-sandbox-actions"
+            >
+              <span class="pay-form-tip pay-sandbox-actions__hint">
+                清除会删掉已保存的沙箱 AppID / 商户号 / 公钥 / 私钥，保存后渠道回到使用生产凭据。
+              </span>
+              <ReButton
+                v-if="!sandboxClearRequested"
+                layout="square"
+                icon="Delete"
+                type="danger"
+                aria-label="清除沙箱卖家账号"
+                tip="清除已保存的沙箱卖家账号（保存后生效）"
+                :disabled="!sandboxSecretConfigured"
+                @click="clearSandboxAccount"
+              />
+              <ReButton
+                v-else
+                layout="square"
+                icon="RefreshLeft"
+                aria-label="撤销清除沙箱账号"
+                tip="撤销清除，保留已保存的沙箱账号"
+                @click="undoClearSandbox"
+              />
+            </div>
             <ReFormItem
               v-for="field in visibleAdvancedFields"
               :key="field.key"
@@ -2480,6 +2604,9 @@ onMounted(() => {
               <el-input
                 v-model="channelForm[field.key]"
                 :placeholder="field.placeholder"
+                :disabled="
+                  sandboxClearRequested && field.key.startsWith('sandbox')
+                "
               >
                 <template #suffix
                   ><el-tooltip

@@ -73,6 +73,7 @@ import {
   fmtAmount,
   fmtTime,
   sumDecimalStrings,
+  currentOperatorName,
 } from "./payCommon";
 import { useColumnPreset } from "./useColumnPreset";
 import { useDetailColumnCount } from "./useDetailColumnCount";
@@ -447,7 +448,7 @@ function openRecharge(row: WalletAccountVO | null): void {
   if (!row) return;
   rechargeTarget.value = row;
   rechargeForm.amount = "";
-  rechargeForm.operator = "admin";
+  rechargeForm.operator = currentOperatorName();
   rechargeForm.remark = "";
   rechargeVisible.value = true;
 }
@@ -547,7 +548,7 @@ function openCreate(kind: "recharge" | "transfer" | "withdraw"): void {
   createForm.bankAccount = "";
   createForm.bankName = "";
   createForm.accountName = "";
-  createForm.operator = "admin";
+  createForm.operator = currentOperatorName();
   createForm.remark = "";
   if (kind === "withdraw" && withdrawMode.value === "FULL" && account) {
     // 全局配置为仅全额提现：金额固定为可提现余额

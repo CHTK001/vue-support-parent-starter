@@ -53,6 +53,8 @@
 - ~~六页增强落地：Stats SSE 失败重启重试、Search 90 秒超时/取消/页内重试、Trace 空链路一键放宽、Console 断流错误区、Apps 加载失败错误区、字体回落注释补齐~~（2026-12-14，证据：`vite build` EXIT=0；定向 vue-tsc 本轮文件零命中，既有基线错误未新增）
 - ~~Trace 左树右耗时进度条：左侧链路树保留，右侧详情新增按最大耗时归一的耗时条，支持开启/关闭切换~~（2026-12-14，证据：`vite build` EXIT=0；定向 vue-tsc 本轮文件零命中；最大值取当前过滤链路最大 `durationMs`，开关 localStorage 持久化）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
+- ~~检索页「有数据一行不显示」修复（配合 ReTable）：页面改为显式 `layout="view"` + `:layout-switch="false"` + `:search-default-collapsed="false"`，搜索区默认展开、导出/密度/预设/应用页签可见~~（2026-12-17，证据：`vite build` EXIT=0；宿主 19098 静态伺服 + Playwright 真点：`search-rows-available rows=50`、密度 `紧凑密度 → 舒适密度` 变化成立、级别筛选/预设/快捷时间通过；根因在 `ReTableView` 虚拟化空窗口，已在 packages/ui 修复）
+- ~~ReInput 定位修正的封锁页解除路径~~（2026-12-17，探针改 `.blocked-toolbar__actions .blocked-input input` 后 `blocked-unblock-cancel` 通过：确认框出现、取消后 `POST` 次数 0）
 
 ## 5. 任务：进行中
 
@@ -60,8 +62,8 @@
 
 ## 6. 任务：未完成
 
-- 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端待判定**——容器在（`.re-table__view-layout` / `.re-table__view-list` / `re-table--layout-view` 均正确），但在接口确实返回 50 条的那一轮 `.re-table__view-item` 与 `.log-view-row` 为 0；后续两轮复测分别撞上「meta 为空、页面未发起查询」与「渲染进程 Target closed」，未拿到可判定状态。**已确认行为**：进入检索页不自动检索（显示「已加载 0 条」），必须点时间快捷项/预设才发请求。复测顺序应为「先点『近24小时』→ 再数行」。
-- 检索页密度切换点击超时、行展开无行、控制台「清空缓冲」被 SSE 回填、封锁页「解除封锁」输入定位失败，均属探针与真实语义待重写。
+- 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端已修**——`ReTableView` 虚拟化在容器高度未就绪时返回空窗口，导致「已加载 50 条」却一行不显示；已加「实测高度 > 0 才虚拟化 + 虚拟项为空回落全量渲染」。（2026-12-17，证据：修复前 `rows=0` 且同参 curl 返回 50 条；修复后 `rows=50`）
+- 检索页 `search-rows-restored` / `row-expand` 最终通过待复跑：14:05 构建已含上述修复，但 194 在 13:0x、14:1x 两度不可达；已挂后台等待脚本，8082 连续两次 200 后自动跑 search+console 两段。
 
 ## 7. 上下文说明（大任务后必更新）
 

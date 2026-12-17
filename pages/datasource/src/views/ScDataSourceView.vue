@@ -273,6 +273,36 @@ watch(editing, () => {
   cdcProbe.value = null;
 });
 
+/** 弹窗里把「支持 CDC 变更捕获」关掉时，立即作废上一次探测结论（旧结论会误导） */
+watch(
+  () => form.value.cdcSupported,
+  (value) => {
+    if (value !== 1) {
+      cdcProbe.value = null;
+    }
+  },
+);
+
+/**
+ * 丢掉某个数据源的探测结果。
+ *
+ * <p>台账开关被改（保存后）或弹窗里把开关关掉时，旧结论会变成误导：
+ * 列表徽标还写着「CDC 可用」，而后端已经按「未开启」拒了。清掉再让用户重新探测。</p>
+ *
+ * @param id 数据源 ID
+ */
+function forgetCdcProbe(id?: number | null) {
+  if (id == null) {
+    return;
+  }
+  if (!(id in cdcStates.value)) {
+    return;
+  }
+  const next = { ...cdcStates.value };
+  delete next[id];
+  cdcStates.value = next;
+}
+
 /**
  * 探测当前数据源的 CDC 可行性。
  *
@@ -291,6 +321,9 @@ async function probeCdcCapability() {
       .query({ datasourceId: id })
       .then((r) => unwrapResult<CdcProbeResult>(r));
     cdcProbe.value = res ?? null;
+    if (res) {
+      cdcStates.value = { ...cdcStates.value, [id]: res };
+    }
     if (res?.available) {
       message.success(`CDC 可用：${res.kind ?? "未知捕获方式"}`);
     } else {
@@ -301,6 +334,100 @@ async function probeCdcCapability() {
     message.error(`探测失败：${(e as Error)?.message || "网络异常或服务暂不可用"}`);
   } finally {
     cdcProbing.value = false;
+  }
+}
+
+/**
+ * 列表行的 CDC 探测结果（按数据源 id）。
+ *
+ * <p>只在用户点「探测」后填充（不随列表自动探测）：每个数据源都要建一次连接，
+ * 自动逐行探测会打爆源库。后端另有 60s 缓存，重复点选不会重复连库。</p>
+ */
+const cdcStates = ref<Record<number, CdcProbeResult>>({});
+const cdcBatchProbing = ref(false);
+
+/** 可探测的行：后端提供 CDC 字段、已保存且台账已开启 CDC */
+const cdcProbeTargets = computed(() =>
+  cdcSupportedSupported.value
+    ? list.value.filter(item => !!item.id && item.cdcSupported === 1)
+    : [],
+);
+
+/** 批量探测按钮的提示（禁用原因也走 tip，不额外占一行说明） */
+const cdcBatchTip = computed(() => {
+  if (loading.value && !list.value.length) {
+    return "数据源列表加载中，稍后再探测";
+  }
+  if (!cdcSupportedSupported.value) {
+    return "当前后端未提供「支持 CDC 变更捕获」字段，暂不能探测";
+  }
+  return cdcProbeTargets.value.length
+    ? `探测 ${cdcProbeTargets.value.length} 个已开启 CDC 的数据源（只读，结果缓存 60 秒）`
+    : "没有已开启「支持 CDC 变更捕获」的数据源可探测";
+});
+
+/** 行徽标：有探测结果才显示，工具提示带捕获方式或不可用原因 */
+function cdcBadgeOf(item: DataSourceInfo): { ok: boolean; title: string } | null {
+  const state = item.id != null ? cdcStates.value[item.id] : null;
+  if (!state) {
+    return null;
+  }
+  return state.available
+    ? { ok: true, title: `CDC 可用（${state.kind || "未知捕获方式"}）` }
+    : { ok: false, title: `CDC 不可用：${state.detail || "原因未知"}` };
+}
+
+/**
+ * 批量探测已开启 CDC 的数据源。
+ *
+ * <p>小并发（3）逐个探测：每个源都要建一次连接，避免一次打满源库；
+ * 失败只计数不中断，最后给一条汇总提示。</p>
+ */
+async function probeAllCdc() {
+  if (cdcBatchProbing.value) {
+    return;
+  }
+  const targets = [...cdcProbeTargets.value];
+  if (!targets.length) {
+    return;
+  }
+  cdcBatchProbing.value = true;
+  let available = 0;
+  let unavailable = 0;
+  try {
+    const queue = targets;
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      for (;;) {
+        const item = queue.shift();
+        if (!item?.id) {
+          return;
+        }
+        try {
+          const res = await http()
+            .get("/ms/monitor/datasync/cdc-capability")
+            .query({ datasourceId: item.id })
+            .then((r) => unwrapResult<CdcProbeResult>(r));
+          if (res) {
+            cdcStates.value = { ...cdcStates.value, [item.id]: res };
+            if (res.available) {
+              available += 1;
+            } else {
+              unavailable += 1;
+            }
+          }
+        } catch {
+          unavailable += 1;
+        }
+      }
+    });
+    await Promise.all(workers);
+    if (available) {
+      message.success(`CDC 可用 ${available} 个${unavailable ? `，不可用 ${unavailable} 个` : ""}`);
+    } else {
+      message.warning(`CDC 探测完成：${unavailable} 个不可用`);
+    }
+  } finally {
+    cdcBatchProbing.value = false;
   }
 }
 
@@ -1316,7 +1443,9 @@ const openEdit = (item: DataSourceInfo) => {
   // 新增弹窗走「下拉首次展开才加载」的按需路径（失败静默，不弹错）。
   if (item.driverJarId != null) void loadDriverJars();
   void loadInstalledMiddlewareTypes();
-  advancedOpen.value = false;
+  // 已经开启「共享给采集平台 / 支持 CDC 变更捕获」的源，编辑时自动展开高级设置：
+  // 这两个开关和它们旁边的 CDC 探测入口都在折叠区里，否则用户改完还得自己找入口。
+  advancedOpen.value = item.sharedCollect === 1 || item.cdcSupported === 1;
   dialogTestResult.value = null;
   dialogVisible.value = true;
 };
@@ -1424,6 +1553,8 @@ const save = async () => {
         return;
       }
       await updateDataSource(editing.value.id, form.value);
+      // 台账开关可能刚被改过：丢掉该行旧的探测结论，避免列表徽标继续给出过期结论
+      forgetCdcProbe(editing.value.id);
       message.success("更新成功");
     } else {
       await createDataSource(form.value);
@@ -3402,6 +3533,18 @@ onMounted(load);
             <span class="ds-rail-head__gap" />
             <button type="button" class="ds-rail-tool" :class="{ 'is-on': batchMode }" aria-label="批量选择数据源" :aria-pressed="batchMode" title="批量选择数据源" @click="toggleBatchMode"><ReIcon name="Select" :size="12" /></button>
             <button type="button" class="ds-rail-tool" aria-label="刷新数据源列表" title="刷新列表" :disabled="loading" @click="load"><ReIcon name="RefreshRight" :size="12" /></button>
+            <button
+              type="button"
+              class="ds-rail-tool"
+              :class="{ 'is-on': Object.keys(cdcStates).length > 0 }"
+              aria-label="批量探测 CDC 能力"
+              :title="cdcBatchTip"
+              :disabled="!cdcProbeTargets.length || cdcBatchProbing"
+              @click="probeAllCdc"
+            >
+              <span v-if="cdcBatchProbing" class="ds-rail-tool__spin"><ReIcon name="Loading" :size="12" /></span>
+              <ReIcon v-else name="Aim" :size="12" />
+            </button>
             <button type="button" class="ds-rail-tool is-primary" aria-label="添加数据源" title="添加数据源" @click="openCreate"><ReIcon name="Plus" :size="12" /></button>
           </div>
             <ReInput
@@ -3525,6 +3668,12 @@ onMounted(load);
                       <b class="ds-item__name" :title="item.name">{{ item.name }}</b>
                       <span v-if="item.topFlag === 1" class="ds-item__pin" title="已置顶">顶</span>
                       <span v-if="item.sharedCollect === 1" class="ds-item__pin ds-item__pin--shared" title="已共享给采集平台">采</span>
+                      <span
+                        v-if="cdcBadgeOf(item)"
+                        class="ds-item__cdc"
+                        :class="cdcBadgeOf(item)?.ok ? 'is-ok' : 'is-off'"
+                        :title="cdcBadgeOf(item)?.title"
+                      >CDC</span>
                     </span>
                     <span class="ds-item__addr mono">{{ formatAddress(item) }}<span v-if="lastTestRelativeOf(item)" class="ds-item__last-test"> · {{ lastTestRelativeOf(item) }}</span></span>
                   </span>
@@ -5124,6 +5273,28 @@ onMounted(load);
 .ds-item__pin--shared {
   background: var(--metric-ok, var(--el-color-success));
 }
+/* CDC 探测徽标：色块填充态表达探测结论，文字提示在 title 里带捕获方式或原因 */
+.ds-item__cdc {
+  flex: none;
+  height: 14px;
+  padding: 0 4px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  border-radius: var(--el-border-radius-round, 9999px);
+  border: 1px solid currentColor;
+}
+.ds-item__cdc.is-ok {
+  color: var(--metric-ok, var(--el-color-success));
+  background: color-mix(in srgb, var(--metric-ok, var(--el-color-success)) 12%, transparent);
+}
+.ds-item__cdc.is-off {
+  color: var(--sev-p1-text, var(--el-color-danger));
+  background: color-mix(in srgb, var(--sev-p1-text, var(--el-color-danger)) 12%, transparent);
+}
 .ds-item__addr {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5536,6 +5707,22 @@ onMounted(load);
 .ds-rail-tool:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+.ds-rail-tool__spin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: ds-cdc-spin 900ms linear infinite;
+}
+@keyframes ds-cdc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-rail-tool__spin {
+    animation: none;
+  }
 }
 .ds-rail-filters {
   display: flex;

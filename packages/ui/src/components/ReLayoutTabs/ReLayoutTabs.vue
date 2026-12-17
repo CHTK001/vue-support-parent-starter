@@ -7,7 +7,7 @@
  * 关闭类命令在本组件内直接结算成 {@code close} / {@code close-many} 事件，
  * 其余命令原样抛出 {@code command} 交宿主处理。</p>
  */
-import { computed, nextTick, onMounted, onUpdated, ref } from "vue";
+import { computed, h, nextTick, onMounted, onUpdated, ref } from "vue";
 import ReIcon from "../ReIcon";
 import ReContextMenu from "../ReContextMenu";
 import type { ReContextMenuItem } from "../ReContextMenu";
@@ -89,11 +89,32 @@ const overflowOpen = ref(false);
 const overflowItems = computed<ReContextMenuItem[]>(() =>
   props.tabs.map((tab) => ({
     label: tab.label,
+    // 次行给所在目录（Winc 的溢出列表是「文件名 / 后缀」两行），无路径时留空
+    description: tabFolder(tab),
     command: tab.id,
-    disabled: tab.id === activeId.value,
+    checked: tab.id === activeId.value,
     shortcut: tab.dirty ? "●" : "",
+    // 文件类型图标：ReFileIcon 是带 props 的组件，用函数组件把名字绑进去
+    icon: () => h(ReFileIcon, { name: tab.label, size: 15 }),
   })),
 );
+
+/** 页签所在目录（取路径里文件名前一段；无路径返回空串） */
+function tabFolder(tab: ReLayoutTab): string {
+  if (!tab.path) return "";
+  const parts = tab.path.replace(/\\/g, "/").split("/").filter(Boolean);
+  if (parts.length <= 1) return "";
+  return parts[parts.length - 2] ?? "";
+}
+
+/** 在溢出列表条目上右键 = 对该页签弹完整页签菜单 */
+function onOverflowContextmenu(command: string, event: MouseEvent): void {
+  const tab = props.tabs.find((item) => item.id === command);
+  if (!tab) return;
+  overflowOpen.value = false;
+  overflowMenuRef.value?.close();
+  nextTick(() => openMenu(event, tab));
+}
 
 function openOverflow(event: MouseEvent): void {
   const target = event.currentTarget as HTMLElement;
@@ -338,6 +359,7 @@ function onMenuCommand(command: string): void {
       :items="overflowItems"
       @update:visible="(value: boolean) => (overflowOpen = value)"
       @select="onOverflowPick"
+      @item-contextmenu="onOverflowContextmenu"
     />
   </div>
 </template>

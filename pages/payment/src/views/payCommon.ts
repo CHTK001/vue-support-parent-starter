@@ -17,8 +17,28 @@ import {
   REFUND_STATUSES,
   enumLabel,
 } from "../api/paymentApi";
+import { getUserInfo } from "@repo/utils";
 
 export type TagType = "success" | "warning" | "danger" | "info" | "primary";
+
+/**
+ * 当前登录用户的操作人名称。
+ *
+ * <p>人工状态流转（支付成功/失败/完成）、退款、充值、开户这类写操作会把操作人写进后端
+ * 状态日志与资金流水；此前页面写死 `"admin"` 导致审计归属失真。这里按
+ * 昵称 → 姓名 → 登录名 → 用户 ID 依次取，取不到（未登录/匿名）回落 `console`，
+ * 保证日志里既有真实归属也不出现空串。</p>
+ */
+export function currentOperatorName(): string {
+  const info = (getUserInfo<Record<string, unknown>>() ?? {}) as Record<string, unknown>;
+  const candidates = [info.nickname, info.realName, info.userName, info.username, info.userId];
+  for (const value of candidates) {
+    const text = value === null || value === undefined ? "" : String(value).trim();
+    if (text && text !== "0") return text;
+  }
+  return "console";
+}
+
 
 /** 订单状态 → tag 类型 */
 export const ORDER_STATE_TAG: Record<string, TagType> = {

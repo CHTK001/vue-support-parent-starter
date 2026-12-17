@@ -26,7 +26,7 @@ import {
   fetchRefundPage,
   operateRefund,
 } from "../api/paymentApi";
-import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, statusText, sumDecimalStrings } from "./payCommon";
+import { REFUND_STATUS_TAG, type TagType, fmtAmount, fmtTime, statusText, sumDecimalStrings, currentOperatorName } from "./payCommon";
 import { collectAll, downloadCsv, stampSuffix } from "./payExport";
 import { useSearchUrlSync } from "./useSearchUrlSync";
 import { useDetailColumnCount } from "./useDetailColumnCount";
@@ -256,7 +256,7 @@ const opForm = reactive({
 function openOperate(action: "success" | "fail", row: RefundOrderVO): void {
   opAction.value = action;
   opRow.value = row;
-  opForm.operator = "admin";
+  opForm.operator = currentOperatorName();
   opForm.remark = "";
   // 退款金额取自退款单本身，只读展示：金额在申请时已锁定，
   // 由列表侧临时改写会与真实资金流水不符（后端 refundFail 只用 remark 作为失败原因）。

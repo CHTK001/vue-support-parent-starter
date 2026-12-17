@@ -114,10 +114,21 @@ function toggleMetric(key: MetricKey, enabled: boolean): void {
 /* ---------- 主题跟随（与 ProfilePerformance 同一口径） ---------- */
 
 const isDark = ref(false);
+/** Argus 历史页色板（canvas 用解析后的实色，明暗切换时重取） */
+const palette = ref({ cpu: '', mem: '', io: '', net: '', gpu: '', ink2: '', ink3: '', grid: '' });
+function readPalette(): void {
+  const cs = getComputedStyle(document.documentElement);
+  const pick = (n: string) => cs.getPropertyValue(n).trim();
+  palette.value = {
+    cpu: pick('--argus-cpu'), mem: pick('--argus-mem'), io: pick('--argus-io'), net: pick('--argus-net'), gpu: pick('--argus-gpu'),
+    ink2: pick('--argus-ink-2'), ink3: pick('--argus-ink-3'), grid: pick('--argus-stroke'),
+  };
+}
 let themeObserver: MutationObserver | null = null;
 
 function syncTheme(): void {
   isDark.value = document.documentElement.classList.contains("dark");
+  readPalette();
 }
 
 onMounted(() => {
@@ -225,14 +236,14 @@ const lanes = computed<HistoryLane[]>(() => {
   const pts = points.value;
   if (hasMetric("cpu")) {
     list.push({
-      key: "cpu", label: "CPU", read: "CPU 使用率", readColor: "var(--metric-cpu)",
+      key: "cpu", label: "CPU", read: "CPU 使用率", readColor: palette.value.cpu || "var(--argus-cpu)",
       readData: pts.map(p => [tsOf(p.time), valOf(p.cpuPercent)] as [number, number | null]),
       latest: pts.length ? `${pts[pts.length - 1].cpuPercent ?? "—"}%` : "—",
     });
   }
   if (hasMetric("mem")) {
     list.push({
-      key: "mem", label: "内存", read: "内存使用率", readColor: "var(--metric-mem)",
+      key: "mem", label: "内存", read: "内存使用率", readColor: palette.value.mem || "var(--argus-mem)",
       readData: pts.map(p => [tsOf(p.time), valOf(p.memPercent)] as [number, number | null]),
       latest: pts.length ? `${pts[pts.length - 1].memPercent ?? "—"}%` : "—",
     });
@@ -240,7 +251,7 @@ const lanes = computed<HistoryLane[]>(() => {
   if (hasMetric("disk")) {
     list.push({
       key: "disk", label: "磁盘", read: "读取", write: "写入",
-      readColor: "var(--metric-disk)", writeColor: "var(--metric-gpu)",
+      readColor: palette.value.io || "var(--argus-io)", writeColor: palette.value.gpu || "var(--argus-gpu)",
       readData: pts.map(p => [tsOf(p.time), valOf(p.diskReadKbs)] as [number, number | null]),
       writeData: pts.map(p => [tsOf(p.time), valOf(p.diskWriteKbs)] as [number, number | null]),
       latest: pts.length ? `读 ${fmtRateSafe(pts[pts.length - 1].diskReadKbs)} · 写 ${fmtRateSafe(pts[pts.length - 1].diskWriteKbs)}` : "—",
@@ -249,7 +260,7 @@ const lanes = computed<HistoryLane[]>(() => {
   if (hasMetric("net")) {
     list.push({
       key: "net", label: "网络", read: "接收", write: "发送",
-      readColor: "var(--metric-net)", writeColor: "var(--brand-500)",
+      readColor: palette.value.net || "var(--argus-net)", writeColor: palette.value.gpu || "var(--argus-gpu)",
       readData: pts.map(p => [tsOf(p.time), valOf(p.netRxKb)] as [number, number | null]),
       writeData: pts.map(p => [tsOf(p.time), valOf(p.netTxKb)] as [number, number | null]),
       latest: pts.length ? `收 ${fmtRateSafe(pts[pts.length - 1].netRxKb)} · 发 ${fmtRateSafe(pts[pts.length - 1].netTxKb)}` : "—",
@@ -315,8 +326,8 @@ function laneOption(lane: HistoryLane): Record<string, unknown> {
       type: "value",
       min: isPercent ? 0 : undefined,
       max: isPercent ? 100 : undefined,
-      splitLine: { lineStyle: { type: [4, 4], opacity: 0.3 } },
-      axisLabel: { formatter: (v: number) => (isPercent ? `${v}%` : fmtRateSafe(v)) },
+      splitLine: { lineStyle: { type: [4, 4], opacity: 0.45, color: palette.value.grid || undefined } },
+      axisLabel: { color: palette.value.ink3 || undefined, formatter: (v: number) => (isPercent ? `${v}%` : fmtRateSafe(v)) },
     },
     series,
   };
@@ -686,7 +697,7 @@ const rangeText = computed(() => {
   bottom: 0;
   left: -1px;
   width: 2px;
-  background: var(--brand-600);
+  background: var(--argus-accent);
 }
 .hist-marker__pin {
   position: absolute;
@@ -695,8 +706,8 @@ const rangeText = computed(() => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--brand-600);
-  border: 2px solid var(--bg-elevated);
+  background: var(--argus-accent);
+  border: 2px solid var(--argus-window-bg);
 }
 .hist-marker__tip {
   position: absolute;
@@ -788,7 +799,7 @@ const rangeText = computed(() => {
 .hist-lane {
   min-height: 180px;
   padding: 6px 0 2px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--argus-stroke);
 }
 .hist-lane:first-child { border-top: 0; }
 .hist-lane__head {
@@ -799,18 +810,18 @@ const rangeText = computed(() => {
   color: var(--text-secondary);
   font-size: var(--font-size-small);
 }
-.hist-lane__head strong { color: var(--text-primary); }
-.hist-lane__read { color: var(--text-tertiary); font-size: var(--font-size-caption); }
-.hist-lane__latest { margin-left: auto; color: var(--text-tertiary); font-size: var(--font-size-caption); }
+.hist-lane__head strong { color: var(--argus-ink); font-size: 13px; }
+.hist-lane__read { color: var(--argus-ink-3); font-size: 12px; }
+.hist-lane__latest { margin-left: auto; color: var(--argus-ink-3); font-size: 12px; }
 
 .hist-selection {
   position: absolute;
   top: 0;
   bottom: 0;
   pointer-events: none;
-  background: var(--brand-50);
-  border-left: 1px dashed var(--brand-400);
-  border-right: 1px dashed var(--brand-400);
+  background: var(--argus-hover);
+  border-left: 1px dashed var(--argus-accent);
+  border-right: 1px dashed var(--argus-accent);
 }
 
 .hist-empty {

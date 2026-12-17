@@ -9,7 +9,7 @@
  *
  * 页面采用“主导航 + 当前工作区 + 单一操作区”的控制台结构，避免卡片嵌套。
  */
-import { computed, onMounted, provide, ref } from "vue";
+import { computed, nextTick, onMounted, provide, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { InfoFilled } from "@element-plus/icons-vue";
@@ -248,7 +248,19 @@ async function refreshCurrentSection(): Promise<void> {
 /** 深链到策略中心并选中指定模块（旧页签收敛说明的跳转目标） */
 function gotoCenterModule(module: string): void {
   activeMainTab.value = "center";
-  centerTabRef.value?.selectModule?.(module);
+  // 切页签会异步挂载策略中心组件：此刻 centerTabRef 可能还是 null，直接调用会被静默丢掉。
+  // 轮询等组件挂载后再选模块（最多 3 秒），保证深链落到目标模块。
+  void (async () => {
+    for (let i = 0; i < 30; i++) {
+      await nextTick();
+      const target = centerTabRef.value;
+      if (target?.selectModule) {
+        target.selectModule(module);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  })();
 }
 
 async function handleMainTabChange(name: string): Promise<void> {
