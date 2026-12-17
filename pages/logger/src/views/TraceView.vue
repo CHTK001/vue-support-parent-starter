@@ -1183,9 +1183,9 @@ onMounted(async () => {
           </span>
         </div>
         <div class="trace-summary-stats">
-          <div><strong>{{ formatDuration(summary.durationMs) }}</strong><span>{{ durationLabel }}</span></div>
-          <div><strong>{{ summary.count ?? 0 }}</strong><span>日志事件</span></div>
-          <div :class="{ 'has-errors': Number(summary.errorCount) > 0 }"><strong>{{ summary.errorCount ?? 0 }}</strong><span>错误事件</span></div>
+          <div><strong>{{ detailLoading ? "—" : formatDuration(summary.durationMs) }}</strong><span>{{ durationLabel }}</span></div>
+          <div><strong>{{ detailLoading ? "—" : (summary.count ?? 0) }}</strong><span>日志事件</span></div>
+          <div :class="{ 'has-errors': !detailLoading && Number(summary.errorCount) > 0 }"><strong>{{ detailLoading ? "—" : (summary.errorCount ?? 0) }}</strong><span>错误事件</span></div>
         </div>
         <div class="trace-duration-row">
           <span class="trace-duration-label">耗时对比</span>
