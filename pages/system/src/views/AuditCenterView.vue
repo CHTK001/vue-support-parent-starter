@@ -13,11 +13,12 @@ import { defineAsyncComponent, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReSegmented from "@repo/ui/re-segmented";
 
-type AuditTab = "operation" | "login";
+type AuditTab = "operation" | "login" | "error";
 
 const TAB_OPTIONS: Array<{ label: string; value: AuditTab }> = [
   { label: "操作日志", value: "operation" },
   { label: "登录日志", value: "login" },
+  { label: "异常日志", value: "error" },
 ];
 
 const route = useRoute();
@@ -34,11 +35,20 @@ function resolveTab(): AuditTab {
   if (path.endsWith("/syslog")) {
     return "operation";
   }
+  if (path.includes("errlog")) {
+    return "error";
+  }
   const meta = route.meta as Record<string, unknown>;
   const metaTab = typeof meta.auditTab === "string" ? meta.auditTab : "";
   const queryTab = typeof route.query.tab === "string" ? route.query.tab : "";
   const candidate = metaTab || queryTab;
-  return candidate === "login" ? "login" : "operation";
+  if (candidate === "login") {
+    return "login";
+  }
+  if (candidate === "error") {
+    return "error";
+  }
+  return "operation";
 }
 
 const active = ref<AuditTab>(resolveTab());
@@ -46,10 +56,11 @@ const active = ref<AuditTab>(resolveTab());
 /**
  * 首次激活标志：页签打开过才挂载子页面，避免一次进入就把两个日志页的表格都拉起来。
  */
-const loaded = reactive<Record<AuditTab, boolean>>({ operation: false, login: false });
+const loaded = reactive<Record<AuditTab, boolean>>({ operation: false, login: false, error: false });
 
 const operationView = defineAsyncComponent(() => import("./SysLogManage.vue"));
 const loginView = defineAsyncComponent(() => import("./UserLogManage.vue"));
+const errorView = defineAsyncComponent(() => import("./ErrorLogManage.vue"));
 
 watch(
   active,
@@ -86,6 +97,9 @@ watch(
       </div>
       <div v-show="active === 'login'" class="audit-page__pane">
         <component :is="loginView" v-if="loaded.login" />
+      </div>
+      <div v-show="active === 'error'" class="audit-page__pane">
+        <component :is="errorView" v-if="loaded.error" />
       </div>
     </div>
   </div>

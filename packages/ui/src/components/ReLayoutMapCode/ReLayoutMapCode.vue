@@ -603,7 +603,8 @@ const mapRowH = computed(() => {
   const lines = Math.max(1, rows.value.length);
   const h = viewportH.value || 0;
   const content = lines * base;
-  return h > 0 && content > h ? Math.max(0.4, h / lines) : base;
+  // 长文件要真的压进容器（否则末行会画到容器外）；下限放到 0.05px，靠亚像素排布保持连续
+  return h > 0 && content > h ? Math.max(0.05, h / lines) : base;
 });
 
 const mapTotalH = computed(() => Math.max(1, rows.value.length) * mapRowH.value);
@@ -788,6 +789,7 @@ function charRangeClass(line: number, column: number): string {
         class="re-layout-map__map"
         role="scrollbar"
         aria-label="代码缩略图（拖动滚动）"
+        :style="{ '--rlm-map-row-h': `${mapRowH}px` }"
         aria-valuemin="0"
         :aria-valuemax="rows.length"
         :aria-valuenow="Math.floor(scrollTop / lineHeight) + 1"
@@ -1106,7 +1108,8 @@ function charRangeClass(line: number, column: number): string {
   right: 6px;
   display: flex;
   align-items: center;
-  height: 2px;
+  /* 行高跟随缩放（长文件压缩到 <2px 时不再互相重叠） */
+  height: max(1px, var(--rlm-map-row-h, 2px));
   pointer-events: none;
 }
 

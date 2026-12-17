@@ -165,7 +165,6 @@ export const DEFAULT_AUTH_SCHEME = 'bearer'
  * <p>值为 SPI 扩展名；渠道管理物化出来的 {@code chat-<渠道>} 行会去掉前缀后再比对。</p>
  */
 export const KEYLESS_CHANNEL_PROVIDER_IDS: ReadonlySet<string> = new Set([
-  'duckduckgo',
 ])
 
 /**
@@ -431,7 +430,6 @@ export const PROVIDER_TEMPLATES: ProviderTemplate[] = [
   // 免登录对话渠道：没有上游地址、也没有 Key，模型目录由后端 ChatClient 扩展自己提供
   // （见 model.constants.ts 的 KEYLESS_CHANNEL_PROVIDER_IDS）。落库 auth_scheme=none、
   // base_url 留空；「从提供商获取模型列表」走内置模型清单，加进来的模型可直接调用。
-  { id: 'duckduckgo', name: 'DuckDuckGo', description: '免登录对话渠道，无需 API 地址与 Key（模型由内置客户端提供）', protocol: 'openai', keywords: ['duck', 'ddg', '免登录', 'duck.ai'], defaultAuthMode: 'none' },
   { id: 'opencode', name: 'OpenCode', description: '免费开源 API，支持多种模型', protocol: 'openai', defaultApiUrl: 'https://opencode.ai/zen/v1', keywords: ['zen'] },
   // SCNet 超算互联网：官方 OpenAI 兼容入口（/api/llm/v1），API Key 鉴权；
   // 渠道鉴权由后端 ScnetAccountChannelAuthManager 负责，模型目录走 GET /models。

@@ -75,6 +75,8 @@ const REPO_ALIAS: Record<string, string> = {
   "@pages/ai": "pages/ai/src",
   "@pages/filesystem": "pages/filesystem/src",
   "@pages/task": "pages/task/src",
+  // 策略任务包按「包根」别名（页面内部还用 @pages/policy/src/** 深路径，与包根写法并存）
+  "@pages/policy": "pages/policy",
   "@pages/signin": "pages/signin/src",
   "@pages/attendance": "pages/attendance/src",
   "@pages/job": "pages/job/src",

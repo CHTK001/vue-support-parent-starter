@@ -239,6 +239,13 @@
               <div class="v11-n task">
                 <i class="st-dot" :class="statusOf(row)" />
                 <span :title="row.syncTaskName">{{ row.syncTaskName }}</span>
+                <!-- 非全量任务在链路上直接标出读取方式：CDC 任务否则只看到写入模式，看不出在按 binlog 捕获 -->
+                <em
+                  v-if="effectiveSyncMode(row) !== 'FULL'"
+                  class="v11-tag"
+                  :class="effectiveSyncMode(row) === 'CDC' ? 't-info' : 't-warning'"
+                  :title="syncModeProgress(row)"
+                >{{ effectiveSyncMode(row) === "CDC" ? "CDC" : "增量" }}</em>
                 <em class="v11-tag" :class="`t-${writeModeTagType(row.syncTaskWriteMode)}`">{{ modeLabel(row.syncTaskWriteMode) }}</em>
                 <b v-if="laneCostText(row)" class="mono" :class="{ err: statusOf(row) === 'failed' }">{{ laneCostText(row) }}</b>
               </div>
@@ -420,9 +427,8 @@
           </div>
           <div class="v11-kvr">
             <span>同步模式</span>
-            <b>{{ effectiveSyncMode(selectedTask) === "INCREMENTAL" ? "增量" : "全量" }}</b>
-            <em v-if="effectiveSyncMode(selectedTask) === 'INCREMENTAL'">水位 {{ selectedTask.syncTaskLastSeq || "首跑" }}</em>
-            <em v-else>每次全量重灌</em>
+            <b>{{ syncModeText(effectiveSyncMode(selectedTask)) }}</b>
+            <em>{{ syncModeProgress(selectedTask) }}</em>
           </div>
           <div class="v11-kvr">
             <span>启用调度</span>
@@ -2034,6 +2040,36 @@ const onSyncModeChange = (mode: string | number | boolean | undefined) => {
  * @param row 任务
  */
 const effectiveSyncMode = (row: SyncTask): string => row.syncTaskSyncMode || "FULL";
+
+/**
+ * 同步模式的展示名：FULL / INCREMENTAL / CDC 三态（存量空值按全量）。
+ *
+ * <p>早先详情卡用「是不是 INCREMENTAL」二元判断，CDC 任务会被显示成「全量」，
+ * 用户看不出这行在按 binlog 捕获变更。</p>
+ *
+ * @param mode 存储值
+ */
+const syncModeText = (mode?: string | null): string =>
+  mode === "CDC" ? "CDC 变更捕获" : mode === "INCREMENTAL" ? "增量" : "全量";
+
+/**
+ * 同步模式的进度说明：CDC 用「位点」（binlog 文件名:偏移），增量用「水位」。
+ *
+ * <p>两者复用同一列 `ms_sync_task_last_seq`，但语义不同，文案不能混：
+ * CDC 的「首轮引导」是快照前的位点基线，增量的「首跑」是水位起点。</p>
+ *
+ * @param row 任务
+ */
+const syncModeProgress = (row: SyncTask): string => {
+  const mode = effectiveSyncMode(row);
+  if (mode === "CDC") {
+    return `位点 ${row.syncTaskLastSeq || "首轮引导"}`;
+  }
+  if (mode === "INCREMENTAL") {
+    return `水位 ${row.syncTaskLastSeq || "首跑"}`;
+  }
+  return "每次全量重灌";
+};
 
 /**
  * 归一化同步模式：只认三个合法取值，未知/空按全量。

@@ -54,6 +54,7 @@
 ## 5. 任务：进行中
 
 - 无（2026-12-17 生产级浏览器验收 13/13 + 22/22 已完成，剩余写库动作见 §6）
+- 我的打卡 / 考勤管理页面改按「系统管理通用样式」渲染（`system-page` 根类 + `system-page__header/__title/__subtitle` + `system-page__card` + `system-page__search`/`__actions` + `page-empty` 空态），并修掉整站不可加载（`@pages/policy` 缺宿主 alias 导致 system 壳构建失败）；2026-12-17 进行中：等 `vite build` + 8096 静态伺服复验四页挂载与视觉。
 
 ## 6. 任务：未完成
 

@@ -45,7 +45,23 @@ async function loadProviders(): Promise<void> {
 }
 
 async function runDiagnostic(): Promise<void> {
-  if (running.value || !provider.value || !form.projectId || !form.className.trim() || !form.methodName.trim()) return;
+  // 缺项时不能用「按钮禁用」打发：点下去一点反应都没有，用户会以为整个诊断功能坏了。
+  // 统一给一条可读提示，说明还缺哪一项。
+  const missing = !provider.value
+    ? "诊断 SPI"
+    : !form.projectId
+      ? "目标项目 ID"
+      : !form.className.trim()
+        ? "业务类全名"
+        : !form.methodName.trim()
+          ? "方法名"
+          : "";
+  if (running.value) return;
+  if (missing) {
+    executionError.value = `请先填写「${missing}」再开始诊断`;
+    result.value = null;
+    return;
+  }
   const seq = ++runSeq;
   const controller = new AbortController();
   runController = controller;
@@ -117,7 +133,7 @@ onBeforeUnmount(() => {
         <label>诊断端口（Arthas 为 Telnet）<ReInputNumber v-model="form.telnetPort" :min="1" :max="65535" :precision="0" :disabled="running" aria-label="诊断端口" /></label>
       </div>
       <div class="diagnostic-actions">
-        <ReButton type="primary" :loading="running" :disabled="!provider || !form.projectId || !form.className.trim() || !form.methodName.trim()" @click="runDiagnostic">开始受限诊断</ReButton>
+        <ReButton type="primary" :loading="running" @click="runDiagnostic">开始受限诊断</ReButton>
         <ReButton v-if="running" @click="cancelRun">停止等待</ReButton>
         <ReButton :disabled="running || catalogLoading" @click="loadProviders">刷新实现</ReButton>
       </div>

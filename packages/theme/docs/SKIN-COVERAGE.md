@@ -53,7 +53,14 @@
 - `el-popover/el-dropdown` 已按「头部来源弹层白名单 + 通用变量」覆盖；**业务页自建 popper（未加 `koi-*` 类）**只能吃到通用 `.el-popper` 变量，若其内部仍有硬编码则不透传。
 - `ReChat` 这类自有配色组件，皮肤下仍保持原色（按原则 3，属设计取舍）。
 
-## 复现命令
+## 大红皮肤对 ReXxx 的适配结论（2026-12-17）
+
+- **能自动跟随的（占绝大多数）**：皮肤在 `html.skin-spring-festival` 内覆盖 `--el-color-primary` 全阶（light-1~9 / dark-2 / rgb）与 `--brand-*`（50/100/300/400/500/600 + `--brand-gradient`）。这两套变量是运行时由 `applyPrimaryColorVars` 写成 `html` 内联样式的，内联优先级高于样式表，皮肤只能用 `!important` 覆盖（只在皮肤激活期生效，切回默认即失效）。因此凡是读 EP 变量或 koi 令牌的 Re* 都自动变红：`ReButton`（el/modern/square）、`ReSwitch`、`ReSegmented`、`ReTag/ReTags`、`ReTable`（含 vxe 通过 `--vxe-ui-*` 另行覆盖）、`ReTabs/ReTab`、`ReDialog/ReDrawer` 标题线、`ReInput/ReSelect` 聚焦与选中项、`RePagination`。
+- **按设计不跟随的（美术/数据语义型）**：`ReChart` 系列（系列色走 `--chart-*`，红化会破坏同屏可区分性）、`ReFlowGraph` 节点类型色、`ThreeModels`（three 材质色）、`ReQrcode`（深墨 + 纯白，反色会扫不出）、`ReSignature` 笔迹色（取 canvas CSS `color`）。这些组件的配色是数据/画布语义，不属于皮肤换装范围；需要变时由宿主显式传色。
+- **仍需逐页补的**：上文统计的 19 文件 / 248 处非 fallback 硬编码，皮肤只能覆盖到「读令牌」的部分；页面私设色值不会因皮肤变红，改动这些页面时按「先下沉令牌」处理。
+- **硬约束**：皮肤新增规则不得出现裸色值，一律 `--season-*`（骨架）或 `--season-chrome*`（顶栏/侧栏/页签）/ `--season-on-chrome*`（红底文字），内容区继续用 `--season-paper`。
+
+
 
 ```powershell
 # 统计含 ≥3 处硬编码的文件与总数

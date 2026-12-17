@@ -38,10 +38,11 @@
 - ~~字段历史「字段数配额 + 最久未用淘汰」（`MAX_FIELD_HISTORY_FIELDS=40`、LRU 索引 `field-history:__index`；淘汰清 items + 内存镜像 + 实例缓存；`clearFieldHistory` 同步摘索引释放配额）~~（2026-12-16，证据：真实 localStorage/config 链路 14/14（`temp/field-history-quota/probe-browser.mjs`）——写到 40 条不超、第 41 条淘汰最久未写的 `f-1`、重写 `f-2` 后下一轮改淘汰 `f-3`、清空后条目 −1 且配额立即腾出、被淘汰字段读回空数组；`tsc -p packages/utils` EXIT=0；报告同上「字段数配额」章节）
 - ~~前端幂等动作（`modules/idempotent` + `useIdempotentAction`）~~（2026-12-16，证据：`createIdempotent` 提供并发共享 + 完成态 TTL + `resetIdempotent`，`useIdempotentAction` 出 `run/pending/idle`；签到与打卡已接入并在命中去重时提示「请勿重复签到/打卡」；`vue-tsc -p packages/utils/tsconfig.json` 零命中，签到/考勤两包定向检查同样零命中）
 
+- ~~过程任务中心下沉 `modules/processCenter.ts`（任务发布/动作注册/关闭忽略/宿主挂载标记）+ 数据中心模块级桥~~（2026-12-17，证据：离线探针中心 10/10（`temp/rpd-anim/center-probe.ts`）、桥接 7/7（`temp/rpd-anim/bridge-probe.ts`，含「无页面监听仍推进」与关闭不复活）；真实浏览器 **11/11**（登录 → 真实备份 `POST /run 200` → 全局卡片推进 → 同页签切到数据源中心后卡片仍在并从 `51%` 跑到 `81%`/终态 → 最小化/还原 → 终态与运行中关闭均不复活），截图与 `results.json` 在 `D:\ch\验收报告\06-设计系统与组件\全局过程任务层与数据中心桥接\`；顺带确认「宿主关闭必须 `dismissProcessTask`」口径并写入仓根 AGENTS）
+
 ## 5. 任务：进行中
 
 - 参数配置页脚本缓存面板登录态复验（2026-12-14 开始）：面板代码已接入，待用真实登录态在设置页逐项真点刷新/删除/清空并截图。
-- 过程任务中心下沉 `modules/processCenter.ts`（2026-12-17 开始）：任务发布/动作注册/关闭忽略/宿主挂载标记收进 utils，`pages/server/utils/processTasks` 与 datasource 的备份、数据库复制都改用它；数据中心的备份/复制流已提到 **模块级桥** `pages/datasource/src/utils/processBridge.ts`（页面只挂监听，切走后仍按真实帧推进），纯映射与离线探针在 `processBridgeMapping.ts`。**离线证据**：中心探针 10/10（`temp/rpd-anim/center-probe.ts`）、桥接探针 7/7（`temp/rpd-anim/bridge-probe.ts`，含「无页面监听仍推进」与关闭不复活）。**待补**：`194:8082` 仍 `000`，人眼级浏览器验收待登录后端恢复；同步中心后端无实时流，接入位 `publishSyncProcessTask` 已留、不伪造进度。
 
 ## 6. 任务：未完成
 

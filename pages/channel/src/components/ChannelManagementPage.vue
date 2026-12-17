@@ -73,8 +73,6 @@ import minimaxIcon from '../assets/channel-icons/minimax.ico'
 import zcodeIcon from '../assets/channel-icons/zcode.ico'
 import lobsteraiIcon from '../assets/channel-icons/lobsterai.ico'
 import raccoonIcon from '../assets/channel-icons/raccoon.ico'
-// 免登录渠道：DuckDuckGo 走 SSE 免登录，对话与出图同一家
-import duckduckgoIcon from '../assets/channel-icons/duckduckgo.svg'
 // 图片生成渠道：Pollinations 免登录
 import pollinationsIcon from '../assets/channel-icons/pollinations.ico'
 // Qwen Code：通义千问官方图标（与 apps 供应商图库同源）
@@ -122,9 +120,7 @@ const CHANNEL_BRANDS: Record<string, ChannelBrand> = {
   workbuddy: { icon: workbuddyIcon, color: '#5A4FF3', glyph: 'W', method: '浏览器授权' },
   // Magpie 统一网关：本机 / Docker 常驻，凭据是「网关地址 + 网关 key」
   magpie: { icon: magpieIcon, color: '#0EA5A4', glyph: 'M', method: 'API Key' },
-  // ChatClient 免登录渠道：官方 DuckDuckGo 图标
-  'chat-duckduckgo': { icon: duckduckgoIcon, color: '#DE5833', glyph: 'D', method: '免登录', free: true },
-  // Pollinations 文本对话：与生图渠道同源官方图标（匿名层免登录）
+  // ChatClient 免登录渠道：Pollinations 文本对话（匿名层免登录）
   'chat-pollinations': { icon: pollinationsIcon, color: '#7C3AED', glyph: 'P', method: '免登录', free: true },
   // 自定义提供商：OpenAI 兼容协议，网关地址与 API Key 由使用方自备；无官方图标，琥珀徽标兜底
   'chat-custom': { color: '#D97706', glyph: 'C', method: 'API Key' },
@@ -132,8 +128,7 @@ const CHANNEL_BRANDS: Record<string, ChannelBrand> = {
   'qwen-code': { icon: qwenIcon, color: '#615CED', glyph: 'Q', method: '设备码', free: true },
   // EAC 协付渠道：GitHub OAuth + Star 验证；无官方图标资源，用品牌绿徽标兜底
   eac: { color: '#10B981', glyph: 'E', method: '浏览器授权', free: true },
-  // 文生图渠道：官方 Pollinations 图标；DuckDuckGo 走 SSE 免登录
-  'image-duckduckgo': { icon: duckduckgoIcon, color: '#DE5833', glyph: 'D', method: '免登录', free: true },
+  // 文生图渠道：官方 Pollinations 图标
   'image-pollinations': { icon: pollinationsIcon, color: '#7C3AED', glyph: 'P', method: '免登录', free: true },
 }
 

@@ -272,18 +272,26 @@ function shortType(type: string) {
 async function loadCatalog() {
   loading.value = true;
   error.value = "";
-  try {
-    const response = await loadEngineCatalog();
-    if (response.code !== SUCCESS_CODE || !response.data) {
-      error.value = response.message || "读取门户目录失败";
-      return;
+  let lastError = "";
+  // 后端重启窗口内会短暂 502/连接被拒，重试一次再报错，避免把瞬时故障渲染成"没有门户"
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await loadEngineCatalog();
+      if (response.code === SUCCESS_CODE && response.data) {
+        portals.value = response.data;
+        loading.value = false;
+        return;
+      }
+      lastError = response.message || "读取门户目录失败";
+    } catch (cause) {
+      lastError = `读取门户目录失败：${describe(cause)}`;
     }
-    portals.value = response.data;
-  } catch (cause) {
-    error.value = `读取门户目录失败：${describe(cause)}`;
-  } finally {
-    loading.value = false;
+    if (attempt === 1) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+    }
   }
+  error.value = lastError;
+  loading.value = false;
 }
 
 function selectProvider(value: IdempotentProviderMode) {

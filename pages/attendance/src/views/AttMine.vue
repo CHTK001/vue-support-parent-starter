@@ -226,10 +226,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="att-page">
-    <div class="att-head">
-      <h1>打卡</h1>
-      <p>按时间窗依次打卡，节假日与休息日由排班自动跳过。</p>
+  <div class="system-page">
+    <div class="system-page__header">
+      <div>
+        <p class="system-page__title">打卡</p>
+        <p class="system-page__subtitle">按时间窗依次打卡，节假日与休息日由排班自动跳过。</p>
+      </div>
+      <div class="system-page__actions">
+        <ReButton icon="Refresh" :loading="!bootstrapped" @click="loadToday">刷新状态</ReButton>
+      </div>
     </div>
 
     <ReSkeleton v-if="!bootstrapped" :rows="5" animated />
@@ -242,7 +247,7 @@ onUnmounted(() => {
       @retry="loadToday"
     />
     <template v-else>
-      <ReCard :padding="16" class="att-card">
+      <ReCard :padding="16" :is-flex="false" class="system-page__card">
         <div class="att-row">
           <span class="att-label">今日应打</span>
           <strong>{{ today.checkinCount }} 次</strong>
@@ -298,32 +303,9 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.att-page {
-  padding: 16px;
-}
-
-.att-head {
-  margin-bottom: 16px;
-}
-
-.att-head h1 {
-  margin: 0 0 6px;
-  font-size: 22px;
-  color: var(--text-primary);
-}
-
-.att-head p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-}
-
-.att-card {
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-
+/* 页面骨架复用 pages/system 的 system-page 通用类（system-page.css）：
+ * 根纵向 flex + 16px 间距，页头两行标题，卡片同款圆角/描边/底色。
+ * 这里只保留打卡内容自己的排版（时段胶囊、记录、操作行）。 */
 .att-row {
   display: flex;
   align-items: center;

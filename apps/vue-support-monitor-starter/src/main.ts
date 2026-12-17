@@ -49,7 +49,7 @@ import "../../../pages/job/src/styles/scheduler.css";
 import "@pages/monitor/src/styles/tokens.css";
 import "@pages/server/src/styles/page.css";
 import "@pages/server/src/styles/dialog.css";
-import "@pages/system/src/styles/system-page.css";
+import "@pages/system/styles/system-page.css";
 // 调试中心（CDP）页面样式：el-tab 基色 / 页头分页布局 / 日志列表等。
 import "@pages/debug/src/styles/debug.css";
 // P2P 房间页面样式（rm- 前缀，自包含）
@@ -107,7 +107,7 @@ import installOsgiCommands from "@pages/osgi/src/install";
 import installScreenCommands from "@pages/bigscreen/src/install";
 import installServerCommands from "@pages/server/src/install";
 import installSoftwareCommands from "@pages/software/src/install";
-import installSystemCommands from "@pages/system/src/install";
+import installSystemCommands from "@pages/system/install";
 import installTunnelCommands from "@pages/tunnel/src/install";
 
 // 日志中心令牌桥接（见上方 import 说明）：惰性读取，登录前后调用都安全。

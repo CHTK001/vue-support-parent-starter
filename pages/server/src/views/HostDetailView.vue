@@ -1334,7 +1334,7 @@ const PROFILE_SECTIONS: Array<{ name: ProfileSection; label: string }> = [
   { name: "batteries", label: "电池" },
 ];
 /** 当前分区 */
-const profileTab = ref<ProfileSection>("ports");
+const profileTab = ref<ProfileSection>("processes");
 /** 分页（仅 ports/processes/services/firewall 走后端分页） */
 const profilePage = ref(1);
 const profilePageSize = ref(10);
@@ -1749,21 +1749,17 @@ async function releaseHostMemory(): Promise<void> {
       <ReButton icon="RefreshRight" type="primary" :show-text="true" @click="refreshNow()">重试</ReButton>
     </div>
 
-    <!-- Argus 性能页（复刻 performance.rs）：整页满宽、单列卡片；旧遥测控制台已停用 -->
+    <!-- Argus 进程页：内容由下方 .argus-process-panel 的「进程」分区承载（无顶部读数带与页签） -->
     <div class="argus-host">
-      <header class="argus-host__head">
-        <h1 class="argus-host__title">{{ hostName || `主机 #${hostId}` }}</h1>
-        <span class="argus-host__meta">{{ String(hostRecord?.serverHostAddress ?? "") }}</span>
-      </header>
       <ProfilePerformance
         :model="perfModel"
         :cpu-name="String(hostRecord?.serverHostCpuName ?? '')"
       />
-      <ProfileHistory :host-id="hostId" />
+      <ProfileHistory :host-id="hostId" :model="perfModel" />
     </div>
 
-    <!-- ================= 遥测控制台（旧版，已停用待删除） ================= -->
-    <div class="panel" v-if="false">
+    <!-- ================= 遥测控制台（旧版：只保留「进程」分区，其余区块由 CSS 隐藏） ================= -->
+    <div class="panel argus-process-panel" v-if="false">
       <!-- 面板头 -->
       <header class="ph">
         <div class="ph-left">
@@ -2477,7 +2473,7 @@ async function releaseHostMemory(): Promise<void> {
     </ReDialog>
 
     <!-- 底部状态栏：左侧是本机静态事实，右侧是实时推送状态与最近采集时刻 -->
-    <footer class="hd-status" role="contentinfo" v-if="false">
+    <footer class="hd-status" role="contentinfo">
       <div class="hd-status__left">
         <span class="hd-status__item hd-status__mono">{{ hostName || "未命名主机" }}</span>
         <span class="hd-status__sep" aria-hidden="true"></span>
@@ -2524,6 +2520,10 @@ async function releaseHostMemory(): Promise<void> {
 </template>
 
 <style scoped lang="scss">
+/* Argus 进程页：面板内只保留「进程」分区，隐藏旧页头/仪表/趋势/软件块 */
+.panel.argus-process-panel > :not(.profile-panel) { display: none; }
+.panel.argus-process-panel { padding: 0; background: transparent; border: 0; }
+.panel.argus-process-panel .profile-panel { border: 0; background: transparent; padding: 0; }
 /* Argus 性能页外壳：整页单列、窗口底色，页头 26px 标题 + 右侧 15px 元信息 */
 .argus-host {
   display: flex;

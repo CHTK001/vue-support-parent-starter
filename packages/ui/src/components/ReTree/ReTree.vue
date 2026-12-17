@@ -433,6 +433,9 @@ function nodeClassOf(data: TreeNodeData, node: Node): string | Record<string, bo
   if (props.stickyParent && node.level <= MAX_STICKY_LEVEL) {
     own[`re-tree-node--lv-${node.level}`] = true;
   }
+  if (iconVisible(data as ReTreeItem, node)) {
+    own["re-tree-node--with-icon"] = true;
+  }
   const userClass = options.value.class;
   if (!userClass) return own;
   const resolved = typeof userClass === "function" ? userClass(data, node) : userClass;
@@ -906,10 +909,26 @@ defineExpose({
 }
 
 .re-tree :deep(.el-tree-node__content) {
+  box-sizing: border-box;
   height: auto;
   min-height: 32px;
   padding: 2px 0;
   border-radius: 6px;
+}
+
+/*
+ * 折叠三角对齐：Element Plus 三角的墨迹中心比 SVG 盒中心低约 0.75px
+ * （getBBox + getScreenCTM 实测），按盒子居中会读成「箭头偏下」，统一上提 1px 对齐文字中线。
+ * 两种 layout 现在共用同一个 svg 三角，所以规则不再区分 compact / el。
+ */
+.re-tree :deep(.el-tree-node__expand-icon) {
+  position: relative;
+  top: -1px;
+}
+
+/* 带节点图标时，三角相对 16px 图标仍显低，再上提 2px（-1 → -3） */
+.re-tree :deep(.re-tree-node--with-icon > .el-tree-node__content) .el-tree-node__expand-icon {
+  top: -3px;
 }
 
 /* ---------- compact（默认）：IDE 侧栏树，参照 Winc / VS Code 文件树 ---------- */
@@ -969,7 +988,7 @@ defineExpose({
   background: var(--ws-selected, var(--el-color-primary-light-9));
 }
 
-/* chevron 箭头：隐藏 Element Plus 的实心三角，用旋转方框画 › */
+/* 折叠箭头：两种 layout 统一用 Element Plus 的三角（koi 也显示 svg，不再自绘 chevron） */
 .re-tree--compact :deep(.el-tree-node__expand-icon) {
   position: relative;
   width: 12px;
@@ -977,29 +996,11 @@ defineExpose({
   padding: 0;
   margin-right: 1px;
   color: var(--el-text-color-secondary);
-  transform: none;
 }
 
 .re-tree--compact :deep(.el-tree-node__expand-icon svg) {
-  display: none;
-}
-
-.re-tree--compact :deep(.el-tree-node__expand-icon::after) {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 5px;
-  height: 5px;
-  margin: -3px 0 0 -2px;
-  border-right: 1.4px solid currentColor;
-  border-bottom: 1.4px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform 0.12s ease;
-}
-
-.re-tree--compact :deep(.el-tree-node__expand-icon.expanded::after) {
-  transform: rotate(45deg);
+  width: 12px;
+  height: 12px;
 }
 
 .re-tree--compact :deep(.el-tree-node__expand-icon.is-leaf) {

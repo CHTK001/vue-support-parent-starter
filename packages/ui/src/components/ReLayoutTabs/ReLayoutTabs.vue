@@ -299,7 +299,7 @@ function onMenuCommand(command: string): void {
         :key="tab.id"
         type="button"
         class="re-layout-tabs__tab"
-        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty, 'is-preview': tab.preview, 'is-drag-over': dragOverIndex === tabs.indexOf(tab) && dragIndex >= 0 && dragIndex !== tabs.indexOf(tab), 'is-dragging': dragIndex === tabs.indexOf(tab) }"
+        :class="{ 'is-active': tab.id === activeId, 'is-dirty': tab.dirty, 'is-preview': tab.preview, 'has-subtitle': !!tab.subtitle, 'is-drag-over': dragOverIndex === tabs.indexOf(tab) && dragIndex >= 0 && dragIndex !== tabs.indexOf(tab), 'is-dragging': dragIndex === tabs.indexOf(tab) }"
         :data-tab-id="tab.id"
         :style="fitWidth ? { width: `${widthLocks.get(tab.id) ?? ''}` } : undefined"
         role="tab"
@@ -315,7 +315,10 @@ function onMenuCommand(command: string): void {
         @contextmenu="openMenu($event, tab)"
       >
         <ReFileIcon :name="tab.label" :size="15" class="re-layout-tabs__icon" />
-        <span class="re-layout-tabs__label">{{ tab.label }}</span>
+        <span class="re-layout-tabs__text">
+          <span class="re-layout-tabs__label">{{ tab.label }}</span>
+          <span v-if="tab.subtitle" class="re-layout-tabs__subtitle" :title="tab.subtitle">{{ tab.subtitle }}</span>
+        </span>
         <span v-if="folderSuffix(tab)" class="re-layout-tabs__folder" :title="tab.path">{{ folderSuffix(tab) }}</span>
         <span class="re-layout-tabs__dirty" aria-hidden="true" />
         <span
@@ -458,6 +461,32 @@ function onMenuCommand(command: string): void {
 
 .re-layout-tabs__tab.is-preview .re-layout-tabs__label {
   font-style: italic;
+}
+
+/* 两行页签（文件名 + 模块副标题）：高度加到 40，文字区变列 */
+.re-layout-tabs__tab.has-subtitle {
+  height: 40px;
+  padding-top: 3px;
+  padding-bottom: 3px;
+  border-radius: 10px;
+}
+
+.re-layout-tabs__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.re-layout-tabs__subtitle {
+  overflow: hidden;
+  color: var(--ws-text-dim, var(--text-tertiary));
+  font-size: 10.5px;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* 拖拽排序：拖动中的页签半透明，落到目标位置显示插入线 */

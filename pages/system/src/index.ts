@@ -26,6 +26,7 @@ registerMenuViewModules({
   "views/system/userlog/index.vue": () => import("./views/AuditCenterView.vue"),
   "views/system/syslog/index.vue": () => import("./views/AuditCenterView.vue"),
   "views/system/audit/index.vue": () => import("./views/AuditCenterView.vue"),
+  "views/system/errorlog/index.vue": () => import("./views/ErrorLogManage.vue"),
   "views/system/announcement/index.vue": () => import("./views/AnnouncementManage.vue"),
   "views/system/post/index.vue": () => import("./views/PostManage.vue"),
   "views/system/message/index.vue": () => import("./views/MessageManage.vue"),

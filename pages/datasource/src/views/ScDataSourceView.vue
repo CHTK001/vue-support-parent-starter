@@ -254,15 +254,17 @@ interface CdcProbeResult {
 const cdcProbe = ref<CdcProbeResult | null>(null);
 const cdcProbing = ref(false);
 
-/** 是否可探测：已保存（有 id）且台账已开启 CDC 标记 */
-const cdcProbeReady = computed(() => !!editing.value?.id && editing.value?.cdcSupported === 1);
+/** 是否可探测：已保存（有 id）且**已保存的台账标记**与**弹窗里当前开关**都为开启 */
+const cdcProbeReady = computed(() =>
+  !!editing.value?.id && editing.value?.cdcSupported === 1 && form.value.cdcSupported === 1,
+);
 
 /** 探测按钮不可用时的原因（放 tip，不额外占一行说明） */
 const cdcProbeDisabledTip = computed(() => {
   if (!editing.value?.id) {
     return "先保存数据源，再探测该库是否满足 CDC 前置条件";
   }
-  if (editing.value?.cdcSupported !== 1) {
+  if (form.value.cdcSupported !== 1 || editing.value?.cdcSupported !== 1) {
     return "先在上一行开启「支持 CDC 变更捕获」并保存，再探测";
   }
   return "探测该库是否满足 CDC 前置条件（只读，不改服务端配置）";
@@ -319,6 +321,8 @@ async function probeCdcCapability() {
     const res = await http()
       .get("/ms/monitor/datasync/cdc-capability")
       .query({ datasourceId: id })
+      // 后端高压时会挂住请求：显式超时，避免按钮永远停在 loading（全局默认超时依赖部署配置）
+      .timeout(20000)
       .then((r) => unwrapResult<CdcProbeResult>(r));
     cdcProbe.value = res ?? null;
     if (res) {
@@ -406,6 +410,8 @@ async function probeAllCdc() {
           const res = await http()
             .get("/ms/monitor/datasync/cdc-capability")
             .query({ datasourceId: item.id })
+            // 单个源挂住不能拖死整批：显式超时，失败按「不可用」计数后继续下一个
+            .timeout(20000)
             .then((r) => unwrapResult<CdcProbeResult>(r));
           if (res) {
             cdcStates.value = { ...cdcStates.value, [item.id]: res };
@@ -2963,31 +2969,49 @@ const relationshipNodeTypes = computed<FlowNodeTypeDef[]>(() => [
   ...Object.entries(TYPE_META).map(([type, meta]) => ({ type, label: meta.label, color: meta.color })),
   { type: "federation", label: "Calcite 联邦", color: "var(--metric-message)" },
 ]);
-const relationshipGraphData = computed<FlowGraphData>(() => ({
-  nodes: [
-    ...relationshipSources.value.map((source, index) => ({
-      id: relationshipNodeId(source), type: source.type, label: source.name,
-      x: 40, y: 40 + index * 100,
-      data: { presentation: {
-        summary: `${sourceTypeChip(source)} · ${formatAddress(source)}`,
-        badges: [isSystemSource(source) ? "内置" : datasourceStatusTextOf(source)],
-      } },
+/**
+ * 关系画布布局：台账连接数会长到十几条，单列排布会被 fit 缩成一条竖线（两侧大片空白），
+ * 因此按「接近正方形的网格」铺开，联邦节点单独占右侧一列（连线从左到右）。
+ */
+const REL_COL_W = 236;
+const REL_ROW_H = 104;
+const REL_COLS_MAX = 4;
+const REL_GRID_LEFT = 60;
+const REL_GRID_TOP = 60;
+const REL_FED_GAP = 140;
+
+const relationshipGraphData = computed<FlowGraphData>(() => {
+  const sources = relationshipSources.value;
+  const federations = relationshipFederations.value;
+  const cols = Math.max(1, Math.min(REL_COLS_MAX, Math.ceil(Math.sqrt(Math.max(1, sources.length)))));
+  const federationsX = REL_GRID_LEFT + cols * REL_COL_W + REL_FED_GAP;
+  return {
+    nodes: [
+      ...sources.map((source, index) => ({
+        id: relationshipNodeId(source), type: source.type, label: source.name,
+        x: REL_GRID_LEFT + (index % cols) * REL_COL_W,
+        y: REL_GRID_TOP + Math.floor(index / cols) * REL_ROW_H,
+        data: { presentation: {
+          summary: `${sourceTypeChip(source)} · ${formatAddress(source)}`,
+          badges: [isSystemSource(source) ? "内置" : datasourceStatusTextOf(source)],
+        } },
+      })),
+      ...federations.map(federation => ({
+        id: relationshipNodeId(federation.item), type: "federation", label: federation.item.name,
+        x: federationsX, y: REL_GRID_TOP + federation.index * REL_ROW_H,
+        data: { presentation: {
+          summary: `${federation.memberIds.length} 个已配置成员 · ${federation.memberIndexes.length} 个可见连接`,
+        } },
+      })),
+    ],
+    edges: relationshipLinks.value.map(link => ({
+      id: link.key,
+      from: relationshipNodeId(relationshipSources.value[link.sourceIndex]),
+      to: relationshipNodeId(relationshipFederations.value[link.federationIndex].item),
+      fromPort: "right", toPort: "left", kind: "condition",
     })),
-    ...relationshipFederations.value.map(federation => ({
-      id: relationshipNodeId(federation.item), type: "federation", label: federation.item.name,
-      x: 460, y: 40 + federation.index * 100,
-      data: { presentation: {
-        summary: `${federation.memberIds.length} 个已配置成员 · ${federation.memberIndexes.length} 个可见连接`,
-      } },
-    })),
-  ],
-  edges: relationshipLinks.value.map(link => ({
-    id: link.key,
-    from: relationshipNodeId(relationshipSources.value[link.sourceIndex]),
-    to: relationshipNodeId(relationshipFederations.value[link.federationIndex].item),
-    fromPort: "right", toPort: "left", kind: "condition",
-  })),
-}));
+  };
+});
 const relationshipGraphRef = ref<{ fit: () => void } | null>(null);
 let relationshipNeedsFit = true;
 const fitInitialRelationshipGraph = async () => {
@@ -4529,6 +4553,8 @@ onMounted(load);
                         :disabled="!cdcProbeReady"
                         @click="probeCdcCapability"
                       />
+                      <!-- 禁用原因必须看得见：禁用态按钮的 tooltip 在多数浏览器里不触发，光靠 tip 等于没有说明 -->
+                      <span v-if="!cdcProbeReady" class="ds-cdc__need">{{ cdcProbeDisabledTip }}</span>
                       <ReTag v-if="cdcProbe" :type="cdcProbe.available ? 'success' : 'danger'" size="small">
                         {{ cdcProbe.available ? (cdcProbe.kind || "可用") : "不可用" }}
                       </ReTag>
@@ -6514,6 +6540,12 @@ onMounted(load);
   flex-wrap: wrap;
 }
 .ds-cdc__detail {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+/* 探测前置条件：禁用态按钮的 tooltip 多数浏览器不触发，原因必须直接可见 */
+.ds-cdc__need {
   font-size: 12px;
   color: var(--text-secondary);
   line-height: 1.5;

@@ -15,6 +15,7 @@ import ReCard from "@repo/ui/re-card";
 import ReDatePicker from "@repo/ui/re-date-picker";
 import ReDialog from "@repo/ui/re-dialog";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReIcon from "@repo/ui/re-icon";
 import ReInput from "@repo/ui/re-input";
 import ReInputNumber from "@repo/ui/re-input-number";
 import ReSectionHead from "@repo/ui/re-section-head";
@@ -490,8 +491,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="att-manage">
-    <ReSectionHead title="考勤管理" description="打卡规则、排班与打卡统计" />
+  <div class="system-page">
+    <div class="system-page__header">
+      <div>
+        <p class="system-page__title">考勤管理</p>
+        <p class="system-page__subtitle">打卡规则、按周排班与打卡统计；统计按区间从服务端回读。</p>
+      </div>
+    </div>
 
     <ReErrorState
       v-if="configError"
@@ -503,11 +509,11 @@ onMounted(() => {
     />
 
     <template v-else>
-      <ReCard :padding="16" class="att-card">
+      <ReCard :padding="16" :is-flex="false" class="system-page__card">
         <ReSectionHead title="打卡规则" description="次数只允许 2/4；区域开启时中心点与半径必填。" />
         <ReSkeleton v-if="loading" :rows="3" animated />
         <div v-else class="att-rules">
-          <div class="att-rule-actions">
+          <div v-if="rules.length" class="att-rule-actions">
             <ReButton type="primary" icon="Plus" @click="openNewRule">新建规则</ReButton>
           </div>
           <div v-for="rule in rules" :key="rule.id" class="att-rule-row">
@@ -519,30 +525,45 @@ onMounted(() => {
             <ReTag :type="rule.status === 1 ? 'success' : 'danger'" effect="plain">{{ rule.status === 1 ? "启用" : "停用" }}</ReTag>
             <ReButton layout="square" icon="Edit" tip="编辑规则" aria-label="编辑规则" @click="openEditRule(rule)" />
           </div>
-          <p v-if="!rules.length" class="att-empty">暂无打卡规则，点击“新建规则”添加。</p>
+          <div v-if="!rules.length" class="page-empty">
+              <span class="page-empty__icon"><ReIcon name="AlarmClock" :size="22" /></span>
+              <span class="page-empty__title">还没有打卡规则</span>
+              <span class="page-empty__desc">规则决定每天打几次、时间窗与区域限制；新建后即可用于排班。</span>
+              <span class="page-empty__actions">
+                <ReButton icon="Plus" @click="openNewRule">新建规则</ReButton>
+              </span>
+            </div>
         </div>
       </ReCard>
 
-      <ReCard :padding="16" class="att-card">
+      <ReCard :padding="16" :is-flex="false" class="system-page__card">
         <ReSectionHead title="排班" description="按周生成（周一至周日），已有排班不覆盖；点击某日编辑班次与请假。" />
-        <div class="att-gen-row">
-          <ReSelect
-            v-model="scheduleUserId"
-            :loader="loadUserOptions"
-            placeholder="搜索排班用户"
-            aria-label="排班用户"
-            filterable
-            clearable
-            @update:model-value="(v: string | number | (string | number)[] | null) => { scheduleUserId = v ? Number(v as string | number) : null; void loadSchedule(); }"
-          />
-          <ReSelect
-            v-model="selectedRuleId"
-            :data="ruleOptions"
-            placeholder="选择打卡规则"
-            aria-label="打卡规则"
-            clearable
-          />
-          <ReDatePicker v-model="weekStartInput" value-format="YYYY-MM-DD" aria-label="周起始日期" @change="loadSchedule" />
+        <div class="system-page__search">
+          <div class="att-filter att-filter--user">
+            <ReSelect
+              v-model="scheduleUserId"
+              :loader="loadUserOptions"
+              placeholder="搜索排班用户"
+              aria-label="排班用户"
+              filterable
+              clearable
+              @update:model-value="(v: string | number | (string | number)[] | null) => { scheduleUserId = v ? Number(v as string | number) : null; void loadSchedule(); }"
+            />
+          </div>
+          <div class="att-filter">
+            <ReSelect
+              v-model="selectedRuleId"
+              :data="ruleOptions"
+              placeholder="选择打卡规则"
+              aria-label="打卡规则"
+              clearable
+            />
+          </div>
+          <div class="att-filter att-filter--date">
+            <ReDatePicker v-model="weekStartInput" value-format="YYYY-MM-DD" aria-label="周起始日期" @change="loadSchedule" />
+          </div>
+        </div>
+        <div class="system-page__actions att-action-row">
           <ReButton type="primary" icon="Plus" :loading="generating" @click="handleGenerateWeek">生成本周排班</ReButton>
           <ReButton icon="CopyDocument" :loading="generating" @click="handleCopyLastWeek">复制上周</ReButton>
           <ReButton icon="RefreshRight" @click="loadSchedule">刷新排班</ReButton>
@@ -581,12 +602,20 @@ onMounted(() => {
         </div>
       </ReCard>
 
-      <ReCard :padding="16" class="att-card">
+      <ReCard :padding="16" :is-flex="false" class="system-page__card">
         <ReSectionHead title="打卡统计" description="应打只计上班日排班，节假日跳过日不计入应打。" />
-        <div class="att-gen-row">
-          <ReDatePicker v-model="statsStart" value-format="YYYY-MM-DD" aria-label="统计开始日期" />
-          <ReDatePicker v-model="statsEnd" value-format="YYYY-MM-DD" aria-label="统计结束日期" />
-          <ReInput v-model="statsKeyword" placeholder="按姓名搜索" aria-label="按姓名搜索" />
+        <div class="system-page__search">
+          <div class="att-filter att-filter--date">
+            <ReDatePicker v-model="statsStart" value-format="YYYY-MM-DD" aria-label="统计开始日期" />
+          </div>
+          <div class="att-filter att-filter--date">
+            <ReDatePicker v-model="statsEnd" value-format="YYYY-MM-DD" aria-label="统计结束日期" />
+          </div>
+          <div class="att-filter">
+            <ReInput v-model="statsKeyword" placeholder="按姓名搜索" aria-label="按姓名搜索" />
+          </div>
+        </div>
+        <div class="system-page__actions att-action-row">
           <ReButton icon="RefreshRight" @click="statsTableRef?.reload()">刷新统计</ReButton>
         </div>
         <ReTable ref="statsTableRef" table-id="att-stats" :loader="loadStatsTable" :columns="statsColumns" :pagination="true" row-key="userId">
@@ -727,19 +756,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.att-manage {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 16px;
-}
-
-.att-card {
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-}
-
+/* 页面骨架复用 pages/system 的 system-page 通用类（根 flex + 页头 + 卡片）；
+ * 这里只保留本业务自己的规则行、周历格子与表单排版。 */
 .att-loading,
 .att-empty {
   color: var(--text-secondary);
@@ -755,6 +773,7 @@ onMounted(() => {
 .att-rule-actions {
   display: flex;
   justify-content: flex-end;
+  margin-bottom: 12px;
 }
 
 .att-rule-row {
@@ -778,11 +797,31 @@ onMounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.att-gen-row {
+/* 过滤控件定宽：system-page__search 是 flex 换行容器，未定宽的 ReSelect/ReInput 会吃掉整行 */
+.att-filter {
+  flex: 0 0 auto;
+  width: 220px;
+  min-width: 0;
+}
+
+.att-filter--user {
+  width: 260px;
+}
+
+.att-filter--date {
+  width: 176px;
+}
+
+.att-filter :deep(.el-select),
+.att-filter :deep(.el-input),
+.att-filter :deep(.el-date-editor) {
+  width: 100%;
+}
+
+/* 操作按钮独立成行并靠右（与系统管理页过滤栏口径一致） */
+.att-action-row {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  justify-content: flex-end;
   margin-bottom: 12px;
 }
 

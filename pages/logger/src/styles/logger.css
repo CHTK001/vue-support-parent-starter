@@ -449,14 +449,19 @@ body.logger-standalone {
 
 .search-results {
   display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   min-height: 0;
+  gap: 8px;
 }
 
+/* ReTable 走 fill（吃满父容器）：根节点必须拿到确定高度，否则 fill 的 flex 链
+   会把表格压成内容高度、卡片下方留一大片空白（2026-12-17 检索页实测）。 */
 .search-table {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
+  height: 100%;
 }
 
 .search-table.re-table .re-table__view-empty,

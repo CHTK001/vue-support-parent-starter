@@ -61,6 +61,14 @@ const searchLoading = ref(false);
 const exporting = ref(false);
 let searchController: AbortController | null = null;
 const SEARCH_TIMEOUT_MS = 90_000;
+/**
+ * 首次进入（链接没带任何条件）的缺省时间窗：最近 24 小时。
+ *
+ * <p>此前缺省不带时间范围、也不触发检索，进入页面只有一片空态，用户得先点一次
+ * 「搜索」才知道页面能不能用（2026-12-17 验收实测）。24 小时是「一定有日志、
+ * 又不会把全库扫一遍」的折中；它不是筛选条件，所以不写进 URL。</p>
+ */
+const DEFAULT_RANGE_MINUTES = 1440;
 /** 已提交条件摘要：工具条上方常驻展示，逐项可清除（避免草稿与已提交混淆）。 */
 const activeConditionChips = computed<Array<{ key: string; label: string }>>(() => {
   const q = submitted.value;
@@ -74,6 +82,17 @@ const activeConditionChips = computed<Array<{ key: string; label: string }>>(() 
   if (q.hasTrace) chips.push({ key: "hasTrace", label: "仅带链路" });
   if (q.range) chips.push({ key: "range", label: `时间 ${formatTs(q.range[0], true)} ~ ${formatTs(q.range[1], true)}` });
   return chips;
+});
+
+/** 空态文案：区分「正在检索」「时间窗内没有日志」「筛选无命中」，避免只显示一句「暂无数据」 */
+const emptyText = computed<string>(() => {
+  if (searchLoading.value) return "正在检索日志…";
+  if (searchError.value) return "检索失败，可按提示重试";
+  const range = submitted.value.range;
+  if (range) {
+    return `所选时间范围内没有日志（${formatTs(range[0], true)} ~ ${formatTs(range[1], true)}），可放宽时间范围后重试`;
+  }
+  return "暂无日志；可设置时间范围或筛选条件后重新检索";
 });
 
 function clearConditionChip(key: string): void {
@@ -419,6 +438,13 @@ function doSearch(): void {
 
 /** 点「重置」：草稿已被 ReSearch 清空，快照后回第 1 页重查（重置不触发 ReTable 自动重载） */
 function resetSearch(): void {
+  // 重置不该变成「不限时间」的整表扫描：清空后仍按缺省窗（最近 24 小时）检索，
+  // 与首次进入同一口径，避免点了重置反而长时间转圈。
+  const range = searchModel.value.range;
+  if (!Array.isArray(range) || range.length !== 2) {
+    const end = Date.now();
+    searchModel.value = { ...searchModel.value, range: [end - DEFAULT_RANGE_MINUTES * 60_000, end] };
+  }
   snapshot();
   syncQueryToUrl();
   void tableRef.value?.goto(1);
@@ -688,10 +714,18 @@ function presetFromRoute(): void {
   if (presetLogger) draft.logger = presetLogger;
   if (presetHasTrace) draft.hasTrace = "true";
   if (hasRange) draft.range = [presetStart, presetEnd];
-  searchModel.value = draft;
-  if (presetApp || presetInstance || presetLevels.length > 0 || presetKeyword || presetTraceId || presetLogger || presetHasTrace || hasRange) {
-    snapshot();
+  const hasAnyFilter = Boolean(presetApp || presetInstance || presetLevels.length > 0 || presetKeyword
+    || presetTraceId || presetLogger || presetHasTrace || hasRange);
+  if (!hasAnyFilter) {
+    // 进入即检索：缺省窗（最近 24 小时）只在没有 URL 条件时生效，且不回写 URL
+    // （无 startTs/endTs 即代表缺省窗），避免首屏触发一次宿主路由重建。
+    const end = Date.now();
+    draft.range = [end - DEFAULT_RANGE_MINUTES * 60_000, end];
   }
+  searchModel.value = draft;
+  // 首屏取数由 ReTable 内部 immediate watch 驱动，这里同步提交快照（含缺省时间窗），
+  // 否则第一次请求拿的是空条件。
+  snapshot();
 }
 presetFromRoute();
 
@@ -738,8 +772,9 @@ presetFromRoute();
           pagination-mode="scroll"
           :pagination-mode-persist="false"
           :row-key="'__rowKey'"
-          :layout-view="{ gap: 0, minHeight: 0, radius: 0, showIndex: false, hoverable: false, background: 'transparent' }"
-          :layout-table="{ minHeight: 0 }"
+          :empty-text="emptyText"
+          :layout-view="{ gap: 0, radius: 0, showIndex: false, hoverable: false, background: 'transparent' }"
+          :layout-table="{ fill: true }"
           @search="doSearch"
           @search-reset="resetSearch"
         >

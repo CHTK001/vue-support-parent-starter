@@ -8813,8 +8813,10 @@ const iconSelect = Select;
             @size-change="onSizeChange"
           />
         </div>
-        <!-- 滚动分页状态条替代页码菜单；除触底自动加载外，点击可兜底加载（页面滚动 / 卡片布局等）。 -->
-        <div v-else-if="isScrollPaging" class="re-table__scroll-pagination">
+        <!-- 滚动分页状态条替代页码菜单；除触底自动加载外，点击可兜底加载（页面滚动 / 卡片布局等）。
+             一条都没加载出来时不渲染：首屏请求在途时列表区已经是空态/骨架，再挂一条「正在加载更多…」
+             会让人以为「没有数据却还在加载」（2026-12-17 logger 检索页实测）。 -->
+        <div v-else-if="isScrollPaging && scrollLoadedCount > 0" class="re-table__scroll-pagination">
           <button
             type="button"
             class="re-table__scroll-status"

@@ -16,6 +16,8 @@ export interface ReLayoutTab {
   preview?: boolean;
   /** 文件路径（同名页签时据此显示上级目录后缀，如 src/main） */
   path?: string;
+  /** 次行副标题（模块 / 包名，Winc 的两行页签）；不传则单行 */
+  subtitle?: string;
   /** 验收锚点 */
   testId?: string;
 }

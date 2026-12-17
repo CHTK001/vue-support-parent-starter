@@ -55,6 +55,10 @@
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~检索页「有数据一行不显示」修复（配合 ReTable）：页面改为显式 `layout="view"` + `:layout-switch="false"` + `:search-default-collapsed="false"`，搜索区默认展开、导出/密度/预设/应用页签可见~~（2026-12-17，证据：`vite build` EXIT=0；宿主 19098 静态伺服 + Playwright 真点：`search-rows-available rows=50`、密度 `紧凑密度 → 舒适密度` 变化成立、级别筛选/预设/快捷时间通过；根因在 `ReTableView` 虚拟化空窗口，已在 packages/ui 修复）
 - ~~ReInput 定位修正的封锁页解除路径~~（2026-12-17，探针改 `.blocked-toolbar__actions .blocked-input input` 后 `blocked-unblock-cancel` 通过：确认框出现、取消后 `POST` 次数 0）
+- ~~检索页吃满高度 + 进页面即有数据~~（2026-12-17，`SearchView` 去掉 `layout-table.minHeight:0` 改 `fill:true`（minHeight 会关掉 ReTable fill，卡片只到内容高度、下方大片留白）、`.search-results` 改列方向、`presetFromRoute` 无 URL 条件时按最近 24 小时自动检索（缺省窗不写 URL 避免首屏路由重建）、`resetSearch` 同口径；空态文案按「检索中/窗口内无日志/无筛选」三态区分；证据：定向 vue-tsc 触碰文件零新增错误）
+- ~~链路页排版与详情加载收口~~（2026-12-17，快捷时间范围改横排（原竖排 5 行把工具条顶成两行半）；链路根行改两行堆叠，traceId 不再被压成 0 宽、时间只显示 `HH:mm:ss`（完整起止进 `title`）、展开图标与内容基线对齐；详情 traceId 单行省略 + `title`；耗时读数 `min-width:0` 可省略；`loadTraceEvents` 加 20 秒兜底超时，超时落 `ReErrorState` 可重试；事件查询带上链路自身 `firstTs/lastTs` 窗口，后端扫到窗口起点即收口）
+- ~~方法诊断缺项无反馈~~（2026-12-17，`MethodDiagnosticPanel` 去掉「按钮禁用」打发，点击时按缺哪一项给可读提示）
+- ~~后端 `newestPage` 扫描无上限~~（2026-12-17，`KvLoggerEventStore#newestPage` 加 `TRACE_SCAN_MAX` 预算 + 「键内时间戳早于窗口起点即收口」，升序分支补窗口终点收口；此前按 `traceId` 查一条旧链路会把整张事件表扫穿，界面表现为详情区永远转圈。`mvn -o -q compile -pl spring-support-logger-starter` EXIT=0）
 
 ## 5. 任务：进行中
 
@@ -64,10 +68,15 @@
 
 - 日志检索「有行」前置（两层）：① **后端已修**——首屏默认查询改为从最新键倒序取 `limit` 条再翻成时间升序（新增 `KvLoggerEventStore#newestPage`，时间窗交给 `match` 过滤）；部署 194（SHA `E5B96767…`，备份 `.bak-newestpage-20261216-211454`）后四种形态实测各 5 条：`limit=5` / `+app=monitor` / `+start&end` / `+app+start&end`（修复前三者 `items:[]`）。② **前端已修**——`ReTableView` 虚拟化在容器高度未就绪时返回空窗口，导致「已加载 50 条」却一行不显示；已加「实测高度 > 0 才虚拟化 + 虚拟项为空回落全量渲染」。（2026-12-17，证据：修复前 `rows=0` 且同参 curl 返回 50 条；修复后 `rows=50`）
 - 检索页 `search-rows-restored` / `row-expand` 最终通过待复跑：14:05 构建已含上述修复，但 194 在 13:0x、14:1x 两度不可达；已挂后台等待脚本，8082 连续两次 200 后自动跑 search+console 两段。
+- **宿主 dist 构建被他人在途改动阻断（2026-12-17）**：`apps/vue-support-monitor-starter` 执行 `vite build` 报 `[UNLOADABLE_DEPENDENCY] Could not load ../../pages/system/api/systemApi / .../views/components/ReEChart.vue`（`os error 3`），来自 `pages/policy` 的 import；两个目标文件当前都在磁盘上，判定是并发会话改文件时的瞬时窗口，重跑观察。阻断期间 UI 复验走**源码 dev 实例**（`/@fs/` 取源码确认身份），不经 dist。
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：vue-support-parent-starter/pages/logger/src/api/http.ts、vue-support-parent-starter/pages/logger/src/api/logger.ts、vue-support-parent-starter/pages/logger/src/api/trace.ts、vue-support-parent-starter/pages/logger/src/App.vue
 - 当前有效口径：前端包 @pages/logger；入口 ./src/index.ts；依赖内部包 2 个
-- 易踩坑：待人工补充：本次为 2026-12-14 自动源码扫描填充（索引/@Spi/端点/依赖/入口），边界判断与坑位需模块 owner 复核
-- 最近一次大任务结论：2026-12-14 批量扫描填充 §1/§2/§3/§7（证据：temp/module-fill-report.txt；ops/gen-module-docs.ps1 -Verify）
+- 易踩坑：
+  - **ReTable 的 `layoutTable.minHeight` 会关掉 fill**（`hasMinHeight → fillActive=false`），页面卡片就只到内容高度、下方留一大片空白；要「吃满父容器」必须不传 minHeight（或显式 `fill:true`），父链没有确定高度时组件自己按最近滚动容器量像素高度补偿。
+  - **链路树行不能单行挤**：`traceId` 可伸缩、时间/指标不可伸缩，单行时 flex 先把 traceId 压成 0 宽、再把时间截成半截；已改两行（标识 + 时间 / 指标 + 标签），时间只显示 `HH:mm:ss`、完整起止进 `title`。
+  - **检索页进页面要有缺省时间窗**（最近 24 小时，不写 URL），否则首屏是「空条件整表扫描」；重置也按同一缺省窗，不要退化成不限时间。
+  - **链路详情必须带窗口**：`/events?traceId=` 不带 `start/end` 时后端倒序扫描要凑满 `limit` 条匹配，旧链路能把整张表扫穿（详情区永远转圈）；页面用行的 `firstTs/lastTs`（直查退回工具条时间范围）传窗口，并给 20 秒兜底超时落 `ReErrorState`。
+- 最近一次大任务结论：2026-12-17 按截图反馈修 UI（检索吃满高度/自动检索、链路树两行与详情加载收口、方法诊断缺项提示），同时补后端 `newestPage` 扫描预算；`mvn -o -q compile -pl spring-support-logger-starter` EXIT=0。

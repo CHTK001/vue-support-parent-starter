@@ -14,7 +14,9 @@ import { useSocketService, message } from "@repo/core";
 import { useUserStore } from "@repo/pinia";
 import { idempotentKey, useIdempotentAction } from "@repo/utils";
 import ReButton from "@repo/ui/re-button";
+import ReCard from "@repo/ui/re-card";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReIcon from "@repo/ui/re-icon";
 import ReSegmented from "@repo/ui/re-segmented";
 import ReSkeleton from "@repo/ui/re-skeleton";
 import { checkToday, doSignIn, getCalendar, getLevelState, getPointsPage, getRank, getStats } from "../api/signinApi";
@@ -338,43 +340,44 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen bg-[var(--bg-page)] p-4 sm:p-6 lg:p-8">
-    <div class="mx-auto max-w-6xl">
-      <div class="mb-8">
-        <h1 class="bg-gradient-to-r from-[var(--brand-500)] to-[var(--brand-600)] bg-clip-text text-3xl font-bold text-transparent">
-          {{ t("pageCommands.signin.title") }}
-        </h1>
-        <p class="mt-2 text-sm text-[var(--text-secondary)]">{{ t("pageCommands.signin.subtitle") }}</p>
+  <div class="system-page">
+    <div class="system-page__header">
+      <div>
+        <p class="system-page__title">{{ t("pageCommands.signin.title") }}</p>
+        <p class="system-page__subtitle">{{ t("pageCommands.signin.subtitle") }}</p>
+      </div>
+      <div class="system-page__actions">
+        <ReButton icon="Refresh" :loading="!bootstrapped" @click="loadStatsAndToday">刷新</ReButton>
+      </div>
+    </div>
+
+    <ReSkeleton v-if="!bootstrapped" :rows="5" animated />
+    <template v-else>
+      <!-- 统计区（独立失败/重试，不拖住日历与等级） -->
+      <ReSkeleton v-if="statsLoading && !Object.keys(stats).length" :rows="2" animated />
+      <ReErrorState
+        v-else-if="statsFailed && !Object.keys(stats).length"
+        size="compact"
+        title="签到统计加载失败"
+        description="网络或服务暂时不可用，日历与等级不受影响。请重试。"
+        retry-text="重试"
+        @retry="loadStatsAndToday"
+      />
+      <div v-else class="signin-stats">
+        <ReSignInStatCard :title="t('pageCommands.signin.totalDays')" :value="stats.totalDays ?? 0" emoji="📅" />
+        <ReSignInStatCard :title="t('pageCommands.signin.currentStreak')" :value="stats.currentStreak ?? 0" emoji="🔥" />
+        <ReSignInStatCard :title="t('pageCommands.signin.maxStreak')" :value="stats.maxStreak ?? 0" emoji="🏆" />
+        <ReSignInStatCard :title="t('pageCommands.signin.totalPoints')" :value="stats.totalPoints ?? 0" emoji="⭐" />
       </div>
 
-      <ReSkeleton v-if="!bootstrapped" :rows="5" animated class="mb-8" />
-      <template v-else>
-        <!-- 统计区（独立失败/重试，不拖住日历与等级） -->
-        <ReSkeleton v-if="statsLoading && !Object.keys(stats).length" :rows="2" animated class="mb-8" />
-        <ReErrorState
-          v-else-if="statsFailed && !Object.keys(stats).length"
-          class="mb-8"
-          size="compact"
-          title="签到统计加载失败"
-          description="网络或服务暂时不可用，日历与等级不受影响。请重试。"
-          retry-text="重试"
-          @retry="loadStatsAndToday"
-        />
-        <div v-else class="mb-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <ReSignInStatCard :title="t('pageCommands.signin.totalDays')" :value="stats.totalDays ?? 0" emoji="📅" />
-          <ReSignInStatCard :title="t('pageCommands.signin.currentStreak')" :value="stats.currentStreak ?? 0" emoji="🔥" />
-          <ReSignInStatCard :title="t('pageCommands.signin.maxStreak')" :value="stats.maxStreak ?? 0" emoji="🏆" />
-          <ReSignInStatCard :title="t('pageCommands.signin.totalPoints')" :value="stats.totalPoints ?? 0" emoji="⭐" />
-        </div>
+      <div v-if="lastPointsBreakdown?.length" class="signin-breakdown" role="status" aria-live="polite">
+        <span class="signin-breakdown__title">本次获得</span>
+        <span v-for="item in lastPointsBreakdown" :key="`${item.ruleType}-${item.description}`">
+          {{ item.description || item.ruleType }} +{{ item.points }}
+        </span>
+      </div>
 
-        <div v-if="lastPointsBreakdown?.length" class="signin-breakdown" role="status" aria-live="polite">
-          <span class="signin-breakdown__title">本次获得</span>
-          <span v-for="item in lastPointsBreakdown" :key="`${item.ruleType}-${item.description}`">
-            {{ item.description || item.ruleType }} +{{ item.points }}
-          </span>
-        </div>
-
-        <div class="grid gap-6 lg:grid-cols-3">
+      <div class="signin-workbench">
           <div class="signin-calendar-wrap">
             <ReSkeleton v-if="calendarLoading && !calendarDays.length" :rows="6" animated />
             <ReErrorState
@@ -442,7 +445,7 @@ onUnmounted(() => {
           />
         </div>
 
-        <section class="signin-ledger" aria-label="Points ledger">
+        <ReCard :padding="16" :is-flex="false" class="system-page__card signin-ledger">
           <div class="signin-ledger__head">
             <h2>积分流水</h2>
             <span v-if="pointsPage" class="signin-ledger__total">共 {{ pointsPage.total }} 条</span>
@@ -475,10 +478,14 @@ onUnmounted(() => {
               </ReButton>
             </div>
           </div>
-          <p v-else class="signin-ledger__empty">暂无积分流水，完成签到后会显示在这里。</p>
-        </section>
+          <div v-else class="page-empty">
+            <span class="page-empty__icon"><ReIcon name="Tickets" :size="22" /></span>
+            <span class="page-empty__title">暂无积分流水</span>
+            <span class="page-empty__desc">完成签到后，每次获得的经验与余额会在这里逐条记录。</span>
+          </div>
+        </ReCard>
 
-        <section class="signin-rank" aria-label="Period ranking">
+        <ReCard :padding="16" :is-flex="false" class="system-page__card signin-rank">
           <div class="signin-rank__head">
             <h2>签到排行榜</h2>
             <ReSegmented
@@ -513,14 +520,41 @@ onUnmounted(() => {
               <span class="signin-rank__meta">签到 {{ row.signInDays ?? 0 }} 天 · 本期 +{{ row.periodPoints ?? 0 }} · 累计 {{ row.totalPoints ?? 0 }}</span>
             </div>
           </div>
-          <p v-else class="signin-rank__empty">暂无榜单数据。</p>
-        </section>
+          <div v-else class="page-empty">
+            <span class="page-empty__icon"><ReIcon name="Trophy" :size="22" /></span>
+            <span class="page-empty__title">暂无榜单数据</span>
+            <span class="page-empty__desc">周期内有人签到后，这里会按连续天数与本期积分排行。</span>
+          </div>
+        </ReCard>
       </template>
-    </div>
   </div>
 </template>
 
 <style scoped>
+/* 页面骨架复用 pages/system 的 system-page 通用类（页头 + 卡片 + 空态）；
+ * 这里只保留签到自己的栅格与流水/榜单行。 */
+.signin-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.signin-workbench {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1100px) {
+  .signin-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .signin-workbench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .signin-breakdown {
   display: flex;
   flex-wrap: wrap;
@@ -559,11 +593,7 @@ onUnmounted(() => {
 }
 
 .signin-ledger {
-  margin-top: 24px;
-  padding: 16px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  min-width: 0;
 }
 
 .signin-ledger__head {
@@ -579,8 +609,7 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 
-.signin-ledger__total,
-.signin-ledger__empty {
+.signin-ledger__total {
   color: var(--text-secondary);
   font-size: 13px;
 }
@@ -625,11 +654,7 @@ onUnmounted(() => {
 }
 
 .signin-rank {
-  margin-top: 16px;
-  padding: 16px;
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
+  min-width: 0;
 }
 
 .signin-rank__head {
@@ -681,8 +706,7 @@ onUnmounted(() => {
 }
 
 .signin-rank__level,
-.signin-rank__meta,
-.signin-rank__empty {
+.signin-rank__meta {
   color: var(--text-secondary);
   font-size: 13px;
 }

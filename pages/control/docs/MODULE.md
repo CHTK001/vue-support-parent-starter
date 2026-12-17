@@ -30,7 +30,9 @@
 
 ## 3. SPI 支持矩阵
 
-本模块无 SPI 提供与消费：`src/` 内无 `ServiceProvider`、`META-INF/extensions` 或 `@Spi` 引用（2026-12-14 grep 命中均为路由导出、REST 接口与浏览器 `WebSocket`/`RTCPeerConnection`，无 SPI 索引）。本模块通过 REST 契约与信令 WebSocket 消费后端能力，不通过 SPI 取实现。
+| SPI 接口 | 别名 | 实现类 | 所在模块 | 状态 | 依据 |
+| --- | --- | --- | --- | --- | --- |
+| 本模块无 SPI 提供与消费 | — | — | @pages/control | 支持（无 SPI） | `src/` 内无 `ServiceProvider`、`META-INF/extensions` 或 `@Spi` 引用；经 REST 契约与信令 WebSocket 消费后端能力 |
 
 ## 4. 任务：已完成
 

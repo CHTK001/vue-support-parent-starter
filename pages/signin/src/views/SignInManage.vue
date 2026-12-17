@@ -18,6 +18,7 @@ import ReInputNumber from "@repo/ui/re-input-number";
 import ReButton from "@repo/ui/re-button";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReErrorState from "@repo/ui/re-error-state";
+import ReIcon from "@repo/ui/re-icon";
 import { confirmThen, message } from "@repo/core";
 import {
   getLevelConfig,
@@ -44,6 +45,12 @@ const columns: ReTableColumn[] = [
 function summaryDisplayName(row: Record<string, unknown>): string {
   const name = row.displayName ?? row.nickname ?? row.userName;
   return typeof name === "string" && name.trim() ? name.trim() : "用户信息不可用";
+}
+
+/** 空态里的「刷新」：走表格自身的 reload，保持分页与列配置不变 */
+const summaryTableRef = ref<{ reload: () => Promise<void> | void } | null>(null);
+async function reloadSummary(): Promise<void> {
+  await summaryTableRef.value?.reload();
 }
 
 async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePageResult> {
@@ -418,25 +425,34 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="signin-manage sc-page">
-    <ReSectionHead
-      class="page-head"
-      :title="t('pageCommands.signin.summaryTitle')"
-      :description="t('pageCommands.signin.summaryDescription')"
-    />
+  <div class="system-page">
+    <div class="system-page__header">
+      <div>
+        <p class="system-page__title">{{ t("pageCommands.signin.summaryTitle") }}</p>
+        <p class="system-page__subtitle">{{ t("pageCommands.signin.summaryDescription") }}</p>
+      </div>
+      <div class="system-page__actions">
+        <ReButton icon="Download" :loading="exporting" @click="exportSummaryCsv">导出 CSV</ReButton>
+      </div>
+    </div>
 
-    <ReCard class="summary-card" :padding="16">
+    <ReCard class="system-page__card" :padding="16" :is-flex="false">
       <ReTable
+        ref="summaryTableRef"
         table-id="signin-summary"
         :loader="loadSummary"
         :columns="columns"
         :pagination="true"
-        :toolbar="true"
         row-key="userId"
       >
-        <template #toolbar>
-          <div class="summary-toolbar-actions">
-            <ReButton icon="Download" :loading="exporting" @click="exportSummaryCsv">导出 CSV</ReButton>
+        <template #empty>
+          <div class="page-empty">
+            <span class="page-empty__icon"><ReIcon name="Calendar" :size="22" /></span>
+            <span class="page-empty__title">还没有签到记录</span>
+            <span class="page-empty__desc">用户在「我的签到」完成签到后，汇总会在这里按用户聚合展示。</span>
+            <span class="page-empty__actions">
+              <ReButton icon="Refresh" @click="reloadSummary">刷新</ReButton>
+            </span>
           </div>
         </template>
         <template #displayName="{ row }">
@@ -463,7 +479,7 @@ onMounted(() => {
       </ReTable>
     </ReCard>
 
-    <ReCard class="settings-card" :padding="16">
+    <ReCard class="system-page__card settings-card" :padding="16" :is-flex="false">
       <ReSectionHead
         :title="t('pageCommands.signin.xpSettingsTitle')"
         :description="t('pageCommands.signin.xpSettingsDescription')"
@@ -670,32 +686,7 @@ onMounted(() => {
 </template>
 
 <style scoped lang="scss">
-.signin-manage {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 4px;
-}
-
-.page-head {
-  margin-bottom: 4px;
-}
-
-.summary-card,
-.settings-card {
-  background: var(--bg-container);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.summary-toolbar-actions {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-}
-
+/* 页面骨架复用 pages/system 的 system-page 通用类；settings-card 只补纵向间距。 */
 .settings-card {
   display: flex;
   flex-direction: column;
@@ -914,15 +905,7 @@ onMounted(() => {
   justify-content: flex-end;
 }
 
-@media (max-width: 768px) {
-  .signin-manage {
-    gap: 12px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .signin-manage,
-  .summary-card,
   .settings-card {
     transition: none;
     animation: none;

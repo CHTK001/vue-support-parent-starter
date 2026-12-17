@@ -19,6 +19,7 @@ import ReTree from '@repo/ui/re-tree'
 import ReLayoutTree from '@repo/ui/re-layout-tree'
 import type { ReLayoutTreeNode } from '@repo/ui/re-layout-tree'
 import ReInput from '@repo/ui/re-input'
+import ReInputNumber from '@repo/ui/re-input-number'
 import ReIcon from '@repo/ui/re-icon'
 import ReButton from '@repo/ui/re-button'
 import ReSwitch from '@repo/ui/re-switch'
@@ -1100,6 +1101,31 @@ const settingsSections = computed(() => [
     ],
   },
   {
+    id: 'layout',
+    label: '布局',
+    icon: 'Grid',
+    groups: [
+      {
+        title: '面板',
+        description: '按需显示工作区面板（Winc 的自定义布局）',
+        rows: [
+          { id: 'panel-sidebar', label: '资源管理器', description: '左侧文件树 / 搜索 / 源代码管理面板', control: 'switch' as const, value: layoutPrefs.value.sidebar, original: true, resettable: true },
+          { id: 'panel-opened', label: '已打开文件列表', description: '资源管理器顶部的 OPEN EDITORS', control: 'switch' as const, value: layoutPrefs.value.opened, original: true, resettable: true },
+          { id: 'panel-outline', label: '大纲面板', description: '侧栏底部的大纲 / 折叠面板', control: 'switch' as const, value: layoutPrefs.value.outline, original: true, resettable: true },
+          { id: 'panel-tabs', label: '页签条', control: 'switch' as const, value: layoutPrefs.value.tabs, original: true, resettable: true },
+          { id: 'panel-statusbar', label: '状态栏', control: 'switch' as const, value: layoutPrefs.value.statusbar, original: true, resettable: true },
+          { id: 'panel-terminal', label: '底部终端', description: '页签条右侧的终端按钮与底部面板', control: 'switch' as const, value: layoutPrefs.value.terminal, original: false, resettable: true },
+        ],
+      },
+      {
+        title: '页签',
+        rows: [
+          { id: 'tab-subtitle', label: '两行页签', description: '文件名下显示所在模块（如 utils-support-datasource-starter）', control: 'switch' as const, value: layoutPrefs.value.subtitle, original: true, resettable: true },
+        ],
+      },
+    ],
+  },
+  {
     id: 'appearance',
     label: '外观',
     icon: 'Brush',
@@ -1130,6 +1156,11 @@ const settingsSections = computed(() => [
 function openSettings(): void {
   settingsOpen.value = true
 }
+
+/** 当前设置分类（左侧导航选中项），模板用它渲染右侧分组 */
+const activeSettingsSection = computed(
+  () => settingsSections.value.find((section) => section.id === settingsActive.value) ?? settingsSections.value[0],
+)
 
 /** 设置行回写：每项都落到真实状态（字号/行高/缩略图/大文件/只读/页签宽） */
 function onSettingsRow(payload: { sectionId: string; rowId: string; value: boolean | string | number }): void {
@@ -1165,6 +1196,28 @@ function onSettingsRow(payload: { sectionId: string; rowId: string; value: boole
     case 'restore-config':
       showTabNotice(payload.value === true ? '将在下次打开时恢复配置' : '不再自动恢复配置')
       break
+    case 'panel-sidebar':
+      layoutPrefs.value.sidebar = payload.value === true
+      showSidebar.value = payload.value === true
+      break
+    case 'panel-opened':
+      layoutPrefs.value.opened = payload.value === true
+      break
+    case 'panel-outline':
+      layoutPrefs.value.outline = payload.value === true
+      break
+    case 'panel-tabs':
+      layoutPrefs.value.tabs = payload.value === true
+      break
+    case 'panel-statusbar':
+      layoutPrefs.value.statusbar = payload.value === true
+      break
+    case 'panel-terminal':
+      layoutPrefs.value.terminal = payload.value === true
+      break
+    case 'tab-subtitle':
+      layoutPrefs.value.subtitle = payload.value === true
+      break
     default:
       showTabNotice(`设置已更新：${payload.rowId}`)
   }
@@ -1177,6 +1230,68 @@ function onSettingsReset(payload: { sectionId: string; rowId: string }): void {
     onSettingsRow({ sectionId: payload.sectionId, rowId: payload.rowId, value: row.original })
   }
 }
+
+/* ============================================================================
+ * 面板自定义（Winc 的「自定义布局」）：面板显隐全部可配、落盘、跨刷新保持
+ * ========================================================================== */
+interface LabLayoutPrefs {
+  sidebar: boolean
+  tabs: boolean
+  statusbar: boolean
+  outline: boolean
+  opened: boolean
+  terminal: boolean
+  /** 页签第二行（模块副标题） */
+  subtitle: boolean
+}
+
+const LAYOUT_KEY = 'lab.re-layout.layout.v1'
+const DEFAULT_LAYOUT: LabLayoutPrefs = { sidebar: true, tabs: true, statusbar: true, outline: true, opened: true, terminal: false, subtitle: true }
+
+function readLayoutPrefs(): LabLayoutPrefs {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY)
+    if (!raw) return { ...DEFAULT_LAYOUT }
+    const parsed = JSON.parse(raw) as Partial<LabLayoutPrefs>
+    return { ...DEFAULT_LAYOUT, ...parsed }
+  } catch {
+    return { ...DEFAULT_LAYOUT }
+  }
+}
+
+const layoutPrefs = ref<LabLayoutPrefs>(readLayoutPrefs())
+/** 底部终端面板（v-model:show-bottom-panel） */
+const showTerminal = ref(layoutPrefs.value.terminal)
+const terminalTabs = [{ id: 'terminal', label: '终端', icon: 'Terminal' }]
+// 恢复上次的侧栏显隐
+showSidebar.value = layoutPrefs.value.sidebar
+
+watch(
+  layoutPrefs,
+  (value) => {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(value))
+    showTerminal.value = value.terminal
+  },
+  { deep: true },
+)
+
+watch(showTerminal, (value) => {
+  layoutPrefs.value.terminal = value
+})
+
+/** 页签副标题：文件所在模块（路径里文件名前一段），没有路径则为空 */
+function moduleOf(tab: ReLayoutTab): string {
+  if (!tab.path) return ''
+  const parts = tab.path.replace(/\\/g, '/').split('/').filter(Boolean)
+  if (parts.length <= 1) return ''
+  return parts[parts.length - 2] ?? ''
+}
+
+/** 传给 ReLayout 的页签数据：额外带上模块副标题（Winc 两行页签，可在设置里关掉） */
+const tabViews = computed(() =>
+  tabs.value.map((tab) => ({ ...tab, subtitle: layoutPrefs.value.subtitle ? moduleOf(tab) : '' })),
+)
+
 
 
 
@@ -1683,15 +1798,19 @@ function onBranchAction(action: { id: string }): void {
       v-model="activeTab"
       v-model:panel-collapsed="panelCollapsed"
       v-model:show-sidebar="showSidebar"
+      v-model:show-bottom-panel="showTerminal"
       class="rl-lab__layout"
       title="utils-support-parent-starter"
       icon="Folder"
       storage-key="lab.re-layout.v1"
-      :tabs="tabs"
+      :tabs="tabViews"
       :tab-max-width="tabMaxWidth"
       :tab-min-width="tabMinWidth"
       :sidebar-width="300"
       :right-min="360"
+      :show-tabs="layoutPrefs.tabs"
+      :show-statusbar="layoutPrefs.statusbar"
+      :bottom-tabs="terminalTabs"
       panel-title="大纲"
       @close="closeTab"
     >
@@ -1765,7 +1884,7 @@ function onBranchAction(action: { id: string }): void {
 
       <template #sidebar>
         <!-- 已打开文件（VS Code 的 OPEN EDITORS）：列表本身可点击，行上右键出文件菜单 -->
-        <div class="rl-lab__opened">
+        <div v-if="layoutPrefs.opened" class="rl-lab__opened">
           <button
             type="button"
             class="rl-lab__opened-head"
@@ -1871,11 +1990,11 @@ function onBranchAction(action: { id: string }): void {
         />
       </template>
 
-      <template #panel-actions>
+      <template v-if="layoutPrefs.outline" #panel-actions>
         <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="FullScreen" tip="全部展开大纲" aria-label="全部展开大纲" @click="outlineRef?.expandAll?.()" />
       </template>
 
-      <template #panel>
+      <template v-if="layoutPrefs.outline" #panel>
         <ReTree
           ref="outlineRef"
           :data="outlineTree"
@@ -1954,6 +2073,16 @@ function onBranchAction(action: { id: string }): void {
         </div>
       </div>
 
+      <!-- 底部终端（页签条上的终端按钮控制显隐；内容为实验室演示输出） -->
+      <template #bottom-panel>
+        <div class="rl-lab__terminal">
+          <p class="rl-lab__terminal-line">$ pnpm dev --filter vue-support-template-starter</p>
+          <p class="rl-lab__terminal-line">VITE v8.3.8 ready in 412 ms · Local http://127.0.0.1:15889/</p>
+          <p class="rl-lab__terminal-line">$ mvn -o -q compile -DskipTests</p>
+          <p class="rl-lab__terminal-line is-dim">BUILD SUCCESS（演示输出，不连接真实 shell）</p>
+        </div>
+      </template>
+
       <template #status-left>
         <span class="rl-lab__status-path" :title="statusPath">{{ statusPath }}</span>
         <span class="rl-lab__status-cursor">{{ statusCursorText }}</span>
@@ -1992,16 +2121,64 @@ function onBranchAction(action: { id: string }): void {
 
     <div v-if="tabNotice" class="rl-lab__tab-toast" role="status" aria-live="polite">{{ tabNotice }}</div>
 
-    <!-- 设置：Winc 的设置面板（左分类 + 右侧分组行），替代原来的锚定小浮层 -->
-    <ReDialog
-      v-model="settingsOpen"
-      layout="settings"
-      title="设置"
-      :settings="{ sections: settingsSections, active: settingsActive }"
-      @settings-active="(value: string) => (settingsActive = value)"
-      @settings-row="onSettingsRow"
-      @settings-reset="onSettingsReset"
-    />
+    <!-- 设置：Winc 的设置面板（左分类 + 右侧分组行）。koi 主题的 ReDialog 不带 settings 布局，
+         所以面板结构在这里自绘，行控件仍走 ReSwitch / ReInputNumber。 -->
+    <ReDialog v-model="settingsOpen" title="设置" width="820px">
+      <div class="rl-lab__settings">
+        <aside class="rl-lab__settings-nav">
+          <button
+            v-for="section in settingsSections"
+            :key="section.id"
+            type="button"
+            class="rl-lab__settings-nav-item"
+            :class="{ 'is-active': section.id === settingsActive }"
+            :aria-pressed="section.id === settingsActive"
+            @click="settingsActive = section.id"
+          >
+            <ReIcon :name="section.icon" :size="15" />
+            <span>{{ section.label }}</span>
+          </button>
+        </aside>
+        <section class="rl-lab__settings-main">
+          <h3 class="rl-lab__settings-title">设置 <span aria-hidden="true">›</span> {{ activeSettingsSection?.label }}</h3>
+          <div v-for="group in activeSettingsSection?.groups ?? []" :key="group.title" class="rl-lab__settings-group">
+            <p class="rl-lab__settings-group-title">{{ group.title }}</p>
+            <div v-for="row in group.rows" :key="row.id" class="rl-lab__settings-row">
+              <div class="rl-lab__settings-row-main">
+                <span class="rl-lab__settings-row-label">{{ row.label }}</span>
+                <span v-if="row.description" class="rl-lab__settings-row-desc">{{ row.description }}</span>
+              </div>
+              <div class="rl-lab__settings-row-side">
+                <button
+                  v-if="row.resettable"
+                  type="button"
+                  class="rl-lab__settings-reset"
+                  :aria-label="`恢复默认：${row.label}`"
+                  @click="onSettingsReset({ sectionId: settingsActive, rowId: row.id })"
+                >
+                  恢复默认
+                </button>
+                <ReSwitch
+                  v-if="row.control === 'switch'"
+                  :model-value="row.value === true"
+                  @update:model-value="(value: string | number | boolean) => onSettingsRow({ sectionId: settingsActive, rowId: row.id, value: value === true })"
+                />
+                <ReInputNumber
+                  v-else-if="row.control === 'number'"
+                  :model-value="Number(row.value)"
+                  :min="row.min"
+                  :max="row.max"
+                  :step="row.step"
+                  size="small"
+                  :aria-label="row.label"
+                  @update:model-value="(value: number | undefined) => onSettingsRow({ sectionId: settingsActive, rowId: row.id, value: Number(value ?? 0) })"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </ReDialog>
 
     <!-- 右键菜单：编辑器 / 文件树行 / 已打开文件列表（参考 Winc，三处都能右键） -->
     <ReContextMenu ref="editorMenu" :items="editorMenuItems" @select="onEditorMenuCommand" />
@@ -2274,6 +2451,157 @@ function onBranchAction(action: { id: string }): void {
 }
 
 /* ---------- 已打开文件列表（sidebar 顶部，VS Code 的 OPEN EDITORS） ---------- */
+/* ---------- 顶部胶囊（参考 Winc：侧栏图标 + 三枚视图图标） ---------- */
+.rl-lab__switcher-row :deep(.re-layout-switcher) {
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--bg-elevated, var(--bg-fill));
+}
+
+/* ---------- 两行页签：页签条高度随之加高 ---------- */
+.rl-lab__layout :deep(.re-layout__tabs) {
+  height: 46px;
+}
+
+/* ---------- 底部终端 ---------- */
+.rl-lab__terminal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  font-family: var(--font-family-mono, ui-monospace, Consolas, monospace);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.rl-lab__terminal-line {
+  margin: 0;
+  white-space: pre;
+}
+
+.rl-lab__terminal-line.is-dim {
+  color: var(--text-tertiary);
+}
+
+/* ---------- 设置面板（左分类 + 右侧分组行） ---------- */
+.rl-lab__settings {
+  display: flex;
+  gap: 12px;
+  min-height: 460px;
+  max-height: 62vh;
+}
+
+.rl-lab__settings-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 168px;
+  padding-right: 10px;
+  border-right: 1px solid var(--border-subtle);
+  overflow: auto;
+}
+
+.rl-lab__settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rl-lab__settings-nav-item:hover {
+  background: var(--ws-hover, var(--bg-hover));
+}
+
+.rl-lab__settings-nav-item.is-active {
+  background: var(--ws-selected, var(--bg-elevated));
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.rl-lab__settings-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.rl-lab__settings-title {
+  margin: 2px 0 12px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.rl-lab__settings-group + .rl-lab__settings-group {
+  margin-top: 18px;
+}
+
+.rl-lab__settings-group-title {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rl-lab__settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg-elevated, var(--bg-container));
+}
+
+.rl-lab__settings-row + .rl-lab__settings-row {
+  margin-top: 6px;
+}
+
+.rl-lab__settings-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rl-lab__settings-row-label {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.rl-lab__settings-row-desc {
+  color: var(--text-tertiary);
+  font-size: 11.5px;
+}
+
+.rl-lab__settings-row-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.rl-lab__settings-reset {
+  border: 0;
+  background: transparent;
+  color: var(--brand-500);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.rl-lab__settings-reset:hover {
+  text-decoration: underline;
+}
+
 .rl-lab__opened {
   flex: none;
   padding: 4px 6px 6px;

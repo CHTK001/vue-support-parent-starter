@@ -119,8 +119,11 @@
       // 监控大屏卡片的领域包（apm / actuator）要 import "@pages/system" 的类型与
       // defineMonitorCardContribution；vite 侧由本地 alias 解析，TS 侧必须同时给出
       // 等价 paths，否则这些包内每一处 @pages/system 都是 TS2307。
-      "@pages/system/*": ["../../pages/system/*"],
+      "@pages/system/*": ["../../pages/system/src/*"],
       "@pages/system": ["../../pages/system/src/index.ts"],
+      // 策略任务（@pages/policy）：/monitor/policy 独立页面包
+      "@pages/policy/*": ["../../pages/policy/*"],
+      "@pages/policy": ["../../pages/policy/src/index.ts"],
       "@pages/actuator/*": ["../../pages/actuator/*"],
       "@pages/actuator": ["../../pages/actuator/src/index.ts"],
       // 内网穿透（ngrok / Cloudflare）页面包：业务代码统一写 @pages/tunnel/src/...

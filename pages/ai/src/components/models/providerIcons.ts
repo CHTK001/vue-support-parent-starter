@@ -57,12 +57,9 @@ export const PROVIDER_ICONS: Record<string, string> = {
   fortytwo: 'fortytwo.svg',
   // EXAONE：官网不可达、无公开品牌标，留空走首字母头像
   exaone: '',
-  duckduckgo: 'duckduckgo.svg',
   // 渠道平台行别名：账号/能力渠道行的 provider_id / platform 是 chat-* / image-* / video-* 形态，
   // resolveProviderBrand 的 platform 直通与 ProviderLogo 精确查表都按这些键命中；
   // video-doubao / video-qwen 另有名称兜底（videodoubao 含 doubao），这里加键双保险。
-  'chat-duckduckgo': 'duckduckgo.svg',
-  'image-duckduckgo': 'duckduckgo.svg',
   'chat-pollinations': 'pollinations.png',
   'image-pollinations': 'pollinations.png',
   'video-doubao': 'doubao.png',

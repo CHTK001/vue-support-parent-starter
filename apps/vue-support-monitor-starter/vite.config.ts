@@ -523,11 +523,15 @@ export default createVite({
     "@pages/task": "pages/task",
     // 能力门户（@pages/engine）：/engine/portal 页面 + /v2/engine/** 目录与幂等验证
     "@pages/engine": "pages/engine",
-    // 链路追踪（@pages/trace）：/trace/chain 页面，数据来自 /v2/logger/** 真实端点
-    "@pages/trace": "pages/trace",
     // Colab 运行时门户（@pages/colabbook）：页面根，业务深导入写 @pages/colabbook/src/...
     "@pages/colabbook": "pages/colabbook",
-    "@pages/system": "pages/system",
+    // system 页面包（@pages/system）：根指向 src，深导入写 @pages/system/api/…、@pages/system/views/…；
+    // 此前根指向 pages/system（无 /src）导致 @pages/system/api/systemApi 解析到不存在的
+    // pages/system/api/systemApi（pages/policy 也这样引用），构建报 UNLOADABLE_DEPENDENCY。
+    "@pages/system": "pages/system/src",
+    "@pages/system/*": "pages/system/src/*",
+    // 策略控制台独立包 @pages/policy（pages/system 的 /monitor/policy 路由引用它）
+    "@pages/policy": "pages/policy",
     "@pages/monitor": "pages/monitor",
     "@pages/collect": "pages/collect",
     "@pages/job": "pages/job",
