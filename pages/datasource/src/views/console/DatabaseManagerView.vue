@@ -1325,11 +1325,11 @@
       @select="onTreeMenuSelect"
     />
 
-    <!-- 复制实时进度：复用全局过程任务浮层（右下角、可最小化、终端流水），
-         粘贴即出现，成功两秒后自动消失，失败留在原地给「重试」 -->
+    <!-- 复制实时进度：宿主装了全局过程浮层时由 ProcessHost 统一渲染（页面切走仍可见），
+         没有宿主时本页兜底；粘贴即出现，成功两秒后自动消失，失败留在原地给「重试」 -->
     <Teleport to="body">
       <ReProgressDialog
-        v-if="copyProcessTasks.length"
+        v-if="!copyHostMounted && copyProcessTasks.length"
         layout="floating"
         :tasks="copyProcessTasks"
         @close="dismissCopyTask"
@@ -2569,7 +2569,14 @@
  * @since 4.0.0
  */
 import { message } from "@repo/core";
-import { http } from "@repo/utils";
+import {
+  dismissProcessTask,
+  http,
+  isProcessHostMounted,
+  publishProcessTask,
+  removeProcessTask,
+  setProcessTaskActions,
+} from "@repo/utils";
 // 卡片视觉统一底座（16px 圆角/透明边框/双层投影，--dense 为 12px/10px 内距档）
 import "@repo/ui/surface";
 import { ref, computed, onMounted, onBeforeUnmount, reactive, watch, nextTick } from "vue";
@@ -10836,11 +10843,77 @@ async function requestCancelCopy(): Promise<void> {
  * 会把这个浮层又弹回来 —— 用户按了关闭就得真的消失。想再看进度只能重新粘贴。</p>
  */
 function dismissCopyTask(): void {
+  const taskId = copyTaskId.value;
   clearCopyAutoClose();
   stopCopyStream();
   copyTaskId.value = "";
   copySnapshot.value = null;
+  // 同步关掉全局浮层里的同一张卡片，后续晚到的快照不会把它顶回来
+  if (taskId) {
+    dismissProcessTask(taskId);
+  }
 }
+
+/**
+ * 复制进度同步进全局过程中心。
+ *
+ * <p>宿主装了 {@code ProcessHost} 时由它统一渲染右下角浮层（页面切走也能继续看到、
+ * 取消/重试/查看目标三个按钮跟着任务走）；宿主未装配时本页用自己的浮层兜底。</p>
+ */
+const copyHostMounted = computed(() => isProcessHostMounted());
+/** 上一次发布到全局中心的任务 id（自动收起时要把它从全局层移除） */
+let publishedCopyTaskId = "";
+
+watch(
+  copyProcessTasks,
+  (list) => {
+    const task = list[0];
+    if (!task) {
+      if (publishedCopyTaskId) {
+        removeProcessTask(publishedCopyTaskId);
+        publishedCopyTaskId = "";
+      }
+      return;
+    }
+    publishedCopyTaskId = task.taskId;
+    publishProcessTask({
+      taskId: task.taskId,
+      title: task.title,
+      operation: task.operation,
+      phase: task.phase,
+      currentStep: task.currentStep,
+      progress: task.progress,
+      logs: task.logs,
+      finished: task.finished,
+      success: task.success,
+      message: task.message,
+    });
+    setProcessTaskActions(task.taskId, [
+      {
+        key: "cancel",
+        label: "取消复制",
+        tone: "danger",
+        disabled: () => copyCancelling.value || !copyCanCancel.value,
+        run: requestCancelCopy,
+      },
+      {
+        key: "locate",
+        label: "查看目标表",
+        tone: "primary",
+        disabled: () => !(copyFinished.value && copySucceeded.value),
+        run: locateCopyTarget,
+      },
+      {
+        key: "retry",
+        label: "重试",
+        tone: "primary",
+        disabled: () => !(copyFinished.value && !copySucceeded.value),
+        run: retryLastCopy,
+      },
+    ]);
+  },
+  { immediate: true, deep: true },
+);
 
 /** 成功后延迟自动收起：结论看一眼就够，不留常驻面板 */
 function scheduleCopyAutoClose(): void {

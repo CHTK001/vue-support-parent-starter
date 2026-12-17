@@ -63,7 +63,7 @@ export function registerAvatarFrames(list: readonly AvatarFrameRegistration[]): 
     }
     if (!registration.image || !registration.poster ||
         [registration.image, registration.poster, registration.compactImage, registration.compactPoster]
-          .some((url) => url && /^(?:javascript|data|blob):/i.test(url))) {
+          .some((url) => url && isUntrustedUrl(url))) {
       throw new Error(`[avatar-frames] ${registration.key} 必须提供可信图片与静帧 URL`);
     }
     if (registration.frameId !== undefined &&

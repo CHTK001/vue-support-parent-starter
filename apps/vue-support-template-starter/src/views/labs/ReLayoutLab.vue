@@ -662,13 +662,32 @@ function maskMatches(fileLabel: string, filePath: string, include: string, exclu
   const toRegExp = (mask: string): RegExp | null => {
     const raw = mask.trim()
     if (!raw) return null
-    const escaped = raw
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*\*\//g, '(?:.*/)?')
-      .replace(/\*\*/g, '.*')
-      .replace(/\*/g, '[^/]*')
-      .replace(/\?/g, '[^/]')
-    return new RegExp(`^${escaped}$`)
+    // 必须单遍扫描：先替换 `**/` 再全局替换 `*` / `?` 会把插入的 `(?:.*/)?` 再改坏
+    // （真实事故：**/*.java 被二次替换成 `([^/]:.[^/]*/)[^/][^/]*\.java`，恒不命中）
+    let out = ''
+    for (let i = 0; i < raw.length; i += 1) {
+      const ch = raw[i]!
+      if (ch === '*') {
+        if (raw[i + 1] === '*') {
+          if (raw[i + 2] === '/') {
+            out += '(?:.*/)?'
+            i += 2
+          } else {
+            out += '.*'
+            i += 1
+          }
+        } else {
+          out += '[^/]*'
+        }
+      } else if (ch === '?') {
+        out += '[^/]'
+      } else if ('.+^${}()|[]\\'.includes(ch)) {
+        out += `\\${ch}`
+      } else {
+        out += ch
+      }
+    }
+    return new RegExp(`^${out}$`)
   }
   const inc = toRegExp(include)
   const exc = toRegExp(exclude)

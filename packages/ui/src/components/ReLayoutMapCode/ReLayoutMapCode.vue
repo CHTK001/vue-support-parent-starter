@@ -640,7 +640,7 @@ function charRangeClass(line: number, column: number): string {
 <template>
   <div class="re-layout-map" :class="{ 'is-editable': editable, 'is-focused': focused }">
     <div v-if="findOpen" class="re-layout-map__find" @keydown.stop>
-      <input ref="findInputEl" v-model="findQuery" class="re-layout-map__find-input" type="text" placeholder="查找" aria-label="在编辑区内查找" @input="onFindInput" @keydown.enter.prevent="goFindMatch(event.shiftKey ? -1 : 1)" @keydown.escape.prevent="closeFind" />
+      <input ref="findInputEl" v-model="findQuery" class="re-layout-map__find-input" type="text" placeholder="查找" aria-label="在编辑区内查找" @input="onFindInput" @keydown.enter.prevent="goFindMatch($event.shiftKey ? -1 : 1)" @keydown.escape.prevent="closeFind" />
       <span class="re-layout-map__find-status" aria-live="polite">{{ findStatusText }}</span>
       <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="上一个匹配" @click="goFindMatch(-1)">↑</button>
       <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="下一个匹配" @click="goFindMatch(1)">↓</button>

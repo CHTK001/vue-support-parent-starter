@@ -294,7 +294,11 @@
                         <ReIcon name="Paperclip" :size="14" class="mb-attach-icon" />
                         <em v-if="attachCountOf(row) > 1">{{ attachCountOf(row) }}</em>
                       </span>
-                      <em v-if="props.unified && row.accountLabel" class="mb-row__account" :title="row.accountLabel">{{ row.accountLabel }}</em>
+                      <em v-if="props.unified && row.accountLabel" class="mb-row__read" :class="{ 'is-unread': row.unread }" :title="row.unread ? '未读邮件' : '已读邮件'">{{ row.unread ? '未读' : '已读' }}</em>
+                      <em v-if="props.unified" class="mb-row__account" :title="row.accountLabel">
+                        <MailAccountBadge :account="accountOf(row)" />
+                        <span class="mb-row__account-name ellipsis">{{ row.accountLabel }}</span>
+                      </em>
                       <span class="mb-row__time">{{ formatTime(row.sentAt) }}</span>
                     </div>
                     <div class="mb-row__subject">
@@ -763,6 +767,7 @@ import type { SysAccount } from '../api/account';
 import { confirmThen } from '../../shared/confirmThen';
 import { copyText } from '../../shared/clipboard';
 import { useAccountEvents } from '../composables/useAccountEvents';
+import MailAccountBadge from './MailAccountBadge.vue';
 import {
   pruneExpired,
   readCachedMessage,
@@ -789,6 +794,12 @@ const props = defineProps<{
   sidebarCollapsed?: boolean;
   /** 侧栏主按钮触发写信的序号（变化时进入写信；0=未触发） */
   composeRequest?: number;
+  /** 可见账号清单（统一模式按行 accountId 反查服务商徽标与备注） */
+  accounts?: SysAccount[];
+  /** 当前账号备注（展示在列表头，点击可编辑） */
+  accountRemark?: string;
+  /** 当前账号地址（subtitle，与备注一起展示） */
+  accountAddress?: string;
 }>();
 
 const emit = defineEmits<{
@@ -800,6 +811,8 @@ const emit = defineEmits<{
   (e: 'folder-change', value: string): void;
   /** 工具栏 leading 折叠/展开侧栏（原版 mail_sidebar_collapsed） */
   (e: 'toggle-sidebar'): void;
+  /** 请求编辑当前账号备注（外层弹窗与保存） */
+  (e: 'edit-remark'): void;
 }>();
 
 /** 每页取多少封 */
@@ -943,7 +956,7 @@ const pendingPush = ref(false);
 /** 只看未读（工具栏开关；进入时若收件箱有未读则默认打开） */
 const onlyUnread = ref(false);
 /** 搜索筛选（原版 search_filter：All mail/Unread/Starred/Has attachments；Unread 与 onlyUnread 同源，Starred/附件本地过滤已加载行） */
-const searchFilter = ref<'all' | 'unread' | 'starred' | 'attachments'>('all');
+const searchFilter = ref<'all' | 'unread' | 'read' | 'starred' | 'attachments'>('all');
 /** 排序：最旧在前（原版 oldest-first，仅本地已加载行重排，不发新请求） */
 const oldestFirst = ref(false);
 /** 筛选面板是否展开（原版 filter 弹出层） */
@@ -984,6 +997,21 @@ function rowKey(msg: MailboxMessage): string {
   const accountId = String(msg?.accountId || '');
   return accountId ? `${accountId}::${msg.id}` : String(msg.id);
 }
+
+/** 统一模式按行 accountId 反查账号（服务商徽标 / 备注用；查不到返回 null，不回退伪造数据） */
+function accountOf(msg: MailboxMessage | null | undefined): SysAccount | null {
+  const accountId = String(msg?.accountId || '');
+  if (!accountId) return null;
+  return (props.accounts ?? []).find(item => item.accountId === accountId) ?? null;
+}
+
+/** 列表头的账号标题：备注 + 名称 + 地址（点击可编辑备注） */
+const accountHeading = computed(() => {
+  const name = props.account?.name || props.account?.username || '';
+  const remark = (props.accountRemark || '').trim();
+  const address = (props.accountAddress || props.account?.username || '').trim();
+  return [remark, name, address && address !== name ? `<${address}>` : ''].filter(Boolean).join(' · ');
+});
 
 /** 详情能用的概览（统一模式按所属账号取缓存，单账号用当前概览） */
 function overviewOf(msg: MailboxMessage | null | undefined): MailboxOverview | null {
@@ -1112,6 +1140,7 @@ const unreadFirstActive = computed(() => preferUnread.value && !onlyUnread.value
 const filterOptions = [
   { label: '全部邮件', value: 'all' as const },
   { label: '未读', value: 'unread' as const },
+  { label: '已读', value: 'read' as const },
   { label: '已标星', value: 'starred' as const },
   { label: '带附件', value: 'attachments' as const },
 ];
@@ -1123,6 +1152,7 @@ const filterActive = computed(() => searchFilter.value !== 'all' || oldestFirst.
 function currentQueryParams() {
   return {
     unreadOnly: onlyUnread.value || undefined,
+    readOnly: searchFilter.value === 'read' ? true : undefined,
     flaggedOnly: searchFilter.value === 'starred' ? true : undefined,
     attachmentOnly: searchFilter.value === 'attachments' ? true : undefined,
     oldestFirst: oldestFirst.value || undefined,
@@ -1130,7 +1160,7 @@ function currentQueryParams() {
 }
 
 /** 切换搜索筛选：四项全部走服务端（unreadOnly / flaggedOnly / attachmentOnly）；统一模式无单账号缓存，直接同步取数 */
-function setSearchFilter(value: 'all' | 'unread' | 'starred' | 'attachments'): void {
+function setSearchFilter(value: 'all' | 'unread' | 'read' | 'starred' | 'attachments'): void {
   searchFilter.value = value;
   onlyUnread.value = value === 'unread';
   mode.value = 'list';
@@ -1745,6 +1775,7 @@ function filterLocal(rows: MailboxMessage[]): MailboxMessage[] {
   const kw = keyword.value.trim().toLowerCase();
   return rows.filter(row => {
     if (onlyUnread.value && !row.unread) return false;
+    if (searchFilter.value === 'read' && row.unread) return false;
     if (searchFilter.value === 'starred' && !row.flagged) return false;
     if (searchFilter.value === 'attachments' && !row.hasAttachment) return false;
     if (!kw) return true;
