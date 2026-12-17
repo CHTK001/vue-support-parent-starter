@@ -934,9 +934,16 @@ async function handleResetPwdSubmit() {
   
   resetPwdSaving.value = true;
   try {
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
     if (resetPwdMode.value === "auto") {
       // 自动生成密码模式
-      const res = await resetUserPassword(resetPwdUser.value.sysUserId!);
+      const res = await resetUserPassword(resetPwdUser.value.sysUserId!, undefined, stepUpToken);
       const newPwd = (res as string) ?? "";
       resetPwdDialogVisible.value = false;
       
@@ -954,7 +961,7 @@ async function handleResetPwdSubmit() {
       });
     } else {
       // 手动输入密码模式
-      await resetUserPassword(resetPwdUser.value.sysUserId!, resetPwdNew.value);
+      await resetUserPassword(resetPwdUser.value.sysUserId!, resetPwdNew.value, stepUpToken);
       message.success("密码已重置，请使用新密码登录");
       resetPwdDialogVisible.value = false;
     }
@@ -989,6 +996,13 @@ async function batchResetPassword() {
   } catch {
     return;
   }
+  let stepUpToken: string | undefined;
+  try {
+    stepUpToken = await acquireStepUpToken();
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    throw e;
+  }
   importLoading.value = true;
   // 行级名称映射：失败清单要落到「谁失败了」，而不是只报数量
   const nameById = new Map<number, string>(
@@ -999,7 +1013,7 @@ async function batchResetPassword() {
   );
   try {
     // 逐个调用，后端无批量接口时退化处理；按实际结果分组汇报，失败不掩盖
-    const results = await Promise.allSettled(ids.map((id) => resetUserPassword(id)));
+    const results = await Promise.allSettled(ids.map((id) => resetUserPassword(id, undefined, stepUpToken)));
     const failures = results.flatMap((r, i) =>
       r.status === "rejected" ? [{ id: ids[i], reason: (r.reason as Error)?.message ?? "未知错误" }] : [],
     );

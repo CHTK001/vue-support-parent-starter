@@ -59,6 +59,7 @@ import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import ReScrollbar from "@repo/ui/re-scrollbar";
 import ReEmpty from "@repo/ui/re-empty";
+import { useStepUp } from "../composables/useStepUp";
 
 const roleStatusOptions = [
   { label: "启用", value: 1 },
@@ -197,6 +198,7 @@ async function handleStatus(row: SysRole | Record<string, unknown>) {
 
 const permVisible = ref(false);
 const permSaving = ref(false);
+const { acquireStepUpToken } = useStepUp();
 const menuTree = ref<SysMenu[]>([]);
 const checkedMenuIds = ref<number[]>([]);
 /** 当前已选菜单/按钮数量（含半选父级时以实际勾选叶子计） */
@@ -405,6 +407,14 @@ async function handleSavePerm() {
   if (!currentRole.value) return;
   permSaving.value = true;
   try {
+    // 数据权限是二次验证保护的写操作：先取令牌，取消则两项都不写
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
     const checked = (menuTreeRef.value?.getCheckedKeys() ?? []) as number[];
     // 半选的父级目录/菜单必须一起保存，否则子节点因缺少父链而无法渲染
     const halfChecked = (menuTreeRef.value?.getHalfCheckedKeys() ?? []) as number[];
@@ -419,7 +429,7 @@ async function handleSavePerm() {
       sysRoleId: currentRole.value.sysRoleId,
       sysRoleDataScope: dataScope.value,
       sysRoleDataScopeDeptIds: customDeptIds,
-    });
+    }, stepUpToken);
     message.success("权限已更新");
     permVisible.value = false;
     refreshAll();
