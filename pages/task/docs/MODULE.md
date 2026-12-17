@@ -41,7 +41,7 @@
 ## 4. 任务：已完成
 
 - ~~异步任务监控页：`/task/async` 快照列表 + 引擎统计 + 处理器指标 + 取消/详情~~（2026-12-17，证据：新增 `AsyncTaskMonitor.vue`/`asyncTaskApi.ts`、`task` 路由与菜单补子项（父组改名「任务中心」）；数据全部走 `/v2/asynctask/**`，活跃任务 3s 轮询（SSE 需 Bearer 头，浏览器 EventSource 不可用，界面如实标注））
-- ~~异步任务监控页生产级浏览器验收（24/24）~~（2026-12-17，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同名目录 16 张断言截图与 `results.json`；194 已部署 asynctask 新 jar（spring `8539E1C1…`/85712B + utils `0C45A925…`/101632B），探针 `temp/asy-accept/accept.mjs` 走 dist 静态伺服 + `/ms`/`/v2` 反代 194:8082、真实登录）
+- ~~异步任务监控页生产级逐控件浏览器验收（54/54）~~（2026-12-18，证据：`D:\ch\验收报告\02-监控\异步任务监控\异步任务监控.md` + 同目录 51 张断言截图与 `results.json`；覆盖 7 段状态、处理器下拉、关键词、条数 4 档、详情抽屉/复制/Esc/X、详情失败态重试、取消双路径、指标刷新、两张表的列设置/表格设置/快捷键帮助（含隐藏列、重置、斑马纹/紧凑/边框/恢复默认）、明暗主题；探针 `temp/asy-accept/fast.mjs` + 驱动 `fast-run.ps1`，194 已部署 asynctask 新 jar（spring `8539E1C1…`/85712B + utils `0C45A925…`/101632B））
 - ~~本轮修出的三处真实缺陷：后端 `/v2/asynctask` 404（自动配置未注册控制器）/ `Task` 直出序列化为 `{}`（改 `TaskSnapshot`）/ 条数下拉切换不重新取数（补 `watch(limit)`）~~（2026-12-17，证据：同报告「本轮发现并修复的缺陷」节；`AsyncTaskConfiguration`、`AsyncTaskController#toSnapshot`、`AsyncTaskMonitor.vue` watch，`vite build` EXIT=0 后 A14 复跑 200）
 
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
