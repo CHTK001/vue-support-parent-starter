@@ -17,7 +17,9 @@
           type="button"
           class="user-avatar-ring"
           :aria-label="`${userName} 账户菜单`"
+          :aria-expanded="menuOpen"
           :style="{ padding: `${Math.min(frameSpill(32), 8)}px ${frameSpill(32)}px` }"
+          @keydown="handleTriggerKeydown"
         >
           <span class="user-avatar-frame" :style="{ top: Math.min(3, Math.max(0, frameSpill(32) - 8)) + 'px' }">
             <span v-if="avatarFrameVisible" class="user-avatar-frame-layer" :style="avatarFrameStyle(32)"></span>
@@ -29,7 +31,7 @@
         </button>
       </template>
 
-      <div class="user-menu" role="menu" aria-label="账户菜单" @pointerleave="clearHighlights" @keydown="handleMenuKeydown">
+      <div class="user-menu" role="menu" aria-label="账户菜单" @pointerleave="clearHighlights">
         <p class="user-menu__section">账户</p>
         <div class="user-menu__list">
           <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('account')"></span>
@@ -343,53 +345,91 @@ function highlightStyle(section: "account" | "extensions" | "actions"): Record<s
 }
 
 /**
- * 账户菜单键盘漫游：上下键在可见菜单项间移动，Home/End 跳首尾，Esc 收起并把焦点还给头像钮。
+ * 账户菜单键盘漫游：上下键在可见菜单行间移动，Home/End 跳首尾，Esc 收起并把焦点还给头像钮。
  *
- * <p>只处理当前浮层内的可聚焦菜单项（含插槽内容）；输入框内不劫持方向键。</p>
+ * <p>只取各分组列表的直接子行（跳过行内的复制按钮等嵌套可聚焦元素），
+ * 避免一次 ArrowDown 停在同一个账户行内部。行可见性用 <b>textContent 非空 + 有尺寸</b> 判断，
+ * 不用 offsetParent：浮层 teleport + fixed 定位下 offsetParent 语义不稳定。</p>
  */
-async function handleMenuKeydown(event: KeyboardEvent): Promise<void> {
+function menuRows(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(".user-menu__list > *")).filter((el) => {
+    if (!el.matches('button, [role="menuitem"], [role="menuitemradio"], [tabindex="0"]')) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  });
+}
+
+async function closeMenuAndRefocus(): Promise<void> {
+  menuOpen.value = false;
+  await nextTick();
+  document.querySelector<HTMLElement>(".user-avatar-ring")?.focus();
+}
+
+/** 菜单打开期间的 document 级键位处理（不依赖焦点是否已在浮层内） */
+function handleMenuKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
   if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-  const root = (event.currentTarget as HTMLElement | null)?.closest(".user-menu") as HTMLElement | null;
+  const root = document.querySelector<HTMLElement>(".user-menu");
   if (!root) return;
-  const items = Array.from(
-    root.querySelectorAll<HTMLElement>(
-      'button:not([disabled]), [role="menuitem"], [role="menuitemradio"], [tabindex="0"]',
-    ),
-  ).filter((el) => el.offsetParent !== null || el === document.activeElement);
-  if (!items.length) return;
-  const idx = items.indexOf(document.activeElement as HTMLElement);
   if (event.key === "Escape") {
     event.preventDefault();
-    menuOpen.value = false;
-    await nextTick();
-    document.querySelector<HTMLElement>(".user-avatar-ring")?.focus();
+    void closeMenuAndRefocus();
     return;
   }
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const items = menuRows(root);
+  if (!items.length) return;
+  event.preventDefault();
+  const idx = items.indexOf(document.activeElement as HTMLElement);
+  let next: HTMLElement | undefined;
+  if (event.key === "ArrowDown") next = items[idx < 0 ? 0 : (idx + 1) % items.length];
+  else if (event.key === "ArrowUp") next = items[idx <= 0 ? items.length - 1 : idx - 1];
+  else if (event.key === "Home") next = items[0];
+  else next = items[items.length - 1];
+  next?.focus();
+}
+
+/** 头像钮上的键位：ArrowDown 打开菜单，Esc 关闭（焦点在菜单外时也能收） */
+function handleTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key === "ArrowDown" && !menuOpen.value) {
     event.preventDefault();
-    const next =
-      event.key === "ArrowDown"
-        ? items[(idx + 1 + items.length) % items.length]
-        : items[(idx - 1 + items.length) % items.length];
-    next?.focus();
-    return;
-  }
-  if (event.key === "Home") {
+    menuOpen.value = true;
+  } else if (event.key === "Escape" && menuOpen.value) {
     event.preventDefault();
-    items[0]?.focus();
-  } else if (event.key === "End") {
-    event.preventDefault();
-    items[items.length - 1]?.focus();
+    void closeMenuAndRefocus();
   }
 }
 
-/** 菜单打开后把焦点落到第一项（账户行），便于键盘直接漫游；无可聚焦项时不处理 */
-watch(menuOpen, async (open: boolean) => {
-  if (!open) return;
-  await nextTick();
-  const first = document.querySelector<HTMLElement>('.user-menu [role="menuitemradio"], .user-menu [role="menuitem"]');
-  first?.focus();
+/**
+ * 菜单打开后把焦点落到第一行，便于键盘直接漫游。
+ *
+ * <p>el-popover 内容首次展开是异步的（过渡 + teleport），nextTick 时元素可能还没进 DOM，
+ * 这里在 ~600ms 内轮询，拿到第一行即聚焦。</p>
+ */
+async function focusFirstMenuItem(): Promise<void> {
+  for (let i = 0; i < 12; i++) {
+    const root = document.querySelector<HTMLElement>(".user-menu");
+    const first = root ? menuRows(root)[0] : null;
+    if (first) {
+      first.focus();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+/** 打开期间在 document 捕获阶段监听键位；关闭即摘除，避免影响页面其它快捷键 */
+watch(menuOpen, (open: boolean) => {
+  if (open) {
+    document.addEventListener("keydown", handleMenuKeydown, true);
+    void focusFirstMenuItem();
+  } else {
+    document.removeEventListener("keydown", handleMenuKeydown, true);
+  }
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("keydown", handleMenuKeydown, true);
 });
 
 // 登录后的全局入口：拉一次饰品目录与我佩戴（开关关闭时内部直接早退，不发请求）
