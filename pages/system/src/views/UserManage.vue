@@ -45,6 +45,7 @@ const userStore = useUserStore();
 const authStore = useAuthStore();
 const statusLoading = ref<number>(0);
 const deleteLoading = ref<number>(0);
+const { acquireStepUpToken } = useStepUp();
 const resettingPwd = ref<number>(0);
 
 /** 表格选择行 */
@@ -362,7 +363,14 @@ async function handleBatchDeleteRows(rows: Record<string, unknown>[]): Promise<v
       .join("、");
     message.warning(`将跳过不可删除账号：${skippedNames}`);
   }
-  await deleteUsers(ids);
+  let stepUpToken: string | undefined;
+  try {
+    stepUpToken = await acquireStepUpToken();
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    throw e;
+  }
+  await deleteUsers(ids, stepUpToken);
   message.success(`已删除 ${ids.length} 个用户${skippedIds.size ? `，跳过 ${skippedIds.size} 个不可删除账号` : ""}`);
 }
 
@@ -856,7 +864,14 @@ async function handleDelete(row: Record<string, unknown>) {
   }
   deleteLoading.value = user.sysUserId!;
   try {
-    await deleteUser(user.sysUserId!);
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
+    await deleteUser(user.sysUserId!, stepUpToken);
     message.success("删除成功");
     tableRef.value?.reload();
   } catch (e) {
