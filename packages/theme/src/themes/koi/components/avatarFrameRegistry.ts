@@ -47,6 +47,17 @@ function fileName(path: string): string {
 }
 
 /**
+ * 是否是不可信的图片地址。
+ *
+ * <p>禁止脚本类协议；`data:` 只放行图片（构建会把小体积内置素材内联成
+ * `data:image/...`，拦掉它会让整包注册失败、生产构建里头像框全部消失）。</p>
+ */
+function isUntrustedUrl(url: string): boolean {
+  if (/^(?:javascript|vbscript|blob):/i.test(url)) return true;
+  return /^data:/i.test(url) && !/^data:image\//i.test(url);
+}
+
+/**
  * 原子注册一个素材包。相同 key 可热替换；不同 key 不允许抢占同一 ID/文件名。
  * @returns 仅移除本次注册的注销函数，旧 HMR 清理不会删掉较新的注册。
  */
