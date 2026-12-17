@@ -49,6 +49,27 @@ export interface FaceRecord {
    * 缩略图全部当成幽灵删掉。undefined = 改造前登记的档案，视为 default。</p>
    */
   group?: string
+  /**
+   * 人物属性：表情 / 口罩 / 眼镜 / 帽子 / 胡子 / 肤色（来自多标签属性分析，可手工改）。
+   *
+   * <p>为什么都做成可选：这些字段是「属性分析」能力上线后才有的，历史档案没有它们；
+   * 且 `mask=false`（检测到没戴）与 `undefined`（没分析过）语义不同，
+   * 展示时必须区分「否」和「未测」，不能一律当 false。</p>
+   */
+  emotion?: string
+  mask?: boolean
+  glasses?: boolean
+  hat?: boolean
+  beard?: boolean
+  skin?: string
+  /** 各属性判定置信度 0~1，仅展示；未分析过则 undefined */
+  genderScore?: number
+  emotionScore?: number
+  maskScore?: number
+  glassesScore?: number
+  hatScore?: number
+  beardScore?: number
+  skinScore?: number
 }
 
 /** 后端约定的默认分组名；历史数据（group 为 NULL/undefined）也归属它 */

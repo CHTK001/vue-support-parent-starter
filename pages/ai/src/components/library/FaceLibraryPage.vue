@@ -744,29 +744,28 @@
             </dl>
 
             <!--
-              多标签属性（cface attr 一类模型）：一次出性别/年龄/表情/口罩/眼镜/帽子/胡子/肤色。
-              入口只在配置了 attribute_model 时露出；后端判定该模型不支持多标签时，把它的话原样显示，
-              不拿单标签结果补齐，也不在没分析时先渲染一排「否」冒充结论。
+              人物属性（多标签）：展示**档案里已保存的值**，按钮「分析并写入」直接落 meta，
+              可在「编辑信息」里手改。未测显示「未测」，绝不把 undefined 画成「没有」。
             -->
             <section v-if="attributeReady" class="fl-attrs">
               <header class="fl-attrs-head">
-                <h4 class="fl-drawer-title">属性分析</h4>
-                <ReButton layout="square" size="mini" icon="DataAnalysis" tip="分析这张脸的属性"
-                  aria-label="分析这张脸的属性" :disabled="attrLoading || busy"
+                <h4 class="fl-drawer-title">人物属性</h4>
+                <ReButton layout="square" size="mini" icon="DataAnalysis" tip="分析这张脸并写入档案"
+                  aria-label="分析这张脸并写入档案" :disabled="attrLoading || busy"
                   @click="analyzeAttr(activeRow)" />
               </header>
               <p v-if="attrError" class="fl-attrs-error">{{ attrError }}</p>
-              <div v-else-if="attrView" class="fl-attrs-grid">
-                <span class="fl-attr">性别 <b>{{ attrView.gender }}</b></span>
-                <span class="fl-attr">年龄 <b>{{ attrView.age == null ? '—' : attrView.age.toFixed(1) }}</b></span>
-                <span class="fl-attr">表情 <b>{{ attrView.emotion }}</b></span>
-                <span class="fl-attr">肤色 <b>{{ attrView.skin }}</b></span>
-                <span class="fl-attr" :class="{ 'is-on': attrView.mask }">口罩</span>
-                <span class="fl-attr" :class="{ 'is-on': attrView.glasses }">眼镜</span>
-                <span class="fl-attr" :class="{ 'is-on': attrView.hat }">帽子</span>
-                <span class="fl-attr" :class="{ 'is-on': attrView.beard }">胡子</span>
+              <div v-else class="fl-attrs-grid">
+                <span class="fl-attr">表情 <b>{{ activeRow.emotion || '未测' }}</b></span>
+                <span class="fl-attr">肤色 <b>{{ activeRow.skin || '未测' }}</b></span>
+                <span v-for="a in ATTR_TAGS" :key="a.key" class="fl-attr"
+                  :class="{ 'is-on': activeRow[a.key] === true }">
+                  {{ a.label }}：<b>{{ attrState(activeRow[a.key]) }}</b>
+                </span>
               </div>
-              <p v-else class="fl-attrs-hint">{{ attrLoading ? '分析中…' : '点右上角按钮分析这张脸' }}</p>
+              <p class="fl-attrs-hint">
+                {{ attrLoading ? '分析并写入中…' : '点右上角按钮：识别后直接写入档案，可在「编辑信息」里手改' }}
+              </p>
             </section>
 
             <h4 class="fl-drawer-title">身份信息</h4>
@@ -919,6 +918,18 @@ interface Row {
   restored: boolean
   /** 登记时的档案字段原样保留：修复后重新入库必须整体回写，否则姓名/身份证会被清空 */
   meta: Record<string, unknown>
+  /**
+   * 人物属性（多标签属性分析的产物，存在 meta 里，可手工改）。
+   *
+   * <p>三态：未测 = undefined / 空串；有 = true；没有 = false。
+   * 展示时必须区分「未测」和「没有」——把 undefined 画成「否」等于替用户下了结论。</p>
+   */
+  emotion?: string
+  skin?: string
+  mask?: boolean
+  glasses?: boolean
+  hat?: boolean
+  beard?: boolean
   /**
    * 登记地点纬度（非必填）。
    *
@@ -1165,6 +1176,14 @@ function toRow(s: Record<string, unknown>): Row {
     idCard: String(pick('idCard') ?? ''),
     photogenic: typeof photoRaw === 'number' ? photoRaw : photoRaw == null || photoRaw === '' ? 3 : Number(photoRaw),
     note: String(pick('note') ?? ''),
+    // 人物属性：从 meta 读（本机登记簿兜底）；boolean 只认真正的布尔，
+    // 老数据里可能有 "true"/"false" 字符串，那属于「没测过」而不是结论，按 undefined 处理
+    emotion: String(pick('emotion') ?? ''),
+    skin: String(pick('skin') ?? ''),
+    mask: typeof pick('mask') === 'boolean' ? (pick('mask') as boolean) : undefined,
+    glasses: typeof pick('glasses') === 'boolean' ? (pick('glasses') as boolean) : undefined,
+    hat: typeof pick('hat') === 'boolean' ? (pick('hat') as boolean) : undefined,
+    beard: typeof pick('beard') === 'boolean' ? (pick('beard') as boolean) : undefined,
     // 缩略图优先本地（登记它的浏览器立刻就有），否则取**服务端落存的登记图** ——
     // 换浏览器/换账号也能看到图，这正是「在图上画特征点」的前提。
     thumb: local?.thumb || authImages.resolve(faceImagePath(id)),
@@ -1928,6 +1947,13 @@ function openEdit(item: Row) {
     idCard: item.idCard,
     photogenic: item.photogenic,
     note: item.note,
+    // 人物属性随档案带进编辑弹窗：漏带就等于保存时把它们清空（update 是整体替换 meta）
+    emotion: item.emotion,
+    skin: item.skin,
+    mask: item.mask,
+    glasses: item.glasses,
+    hat: item.hat,
+    beard: item.beard,
     // 经纬度必须回填：编辑弹窗保存时会整体回写档案元数据，
     // 少了这两项就等于把用户填过的坐标静默清空。
     lat: item.lat,
@@ -1963,16 +1989,16 @@ function openLandmark(item: Row) {
  * <p>`attrForId` 挡住「点 A 分析、结果回来时已经切到 B」的旧响应：
  * 只有发起时的行 id 仍是当前行才落结果，否则丢弃。</p>
  */
-const attrResult = ref<Record<string, unknown> | null>(null)
 const attrError = ref('')
 const attrLoading = ref(false)
 let attrForId = ''
 
 /**
- * 分析当前档案的人脸属性（走 `POST /v2/face/attributes/detail`）。
+ * 分析并**写回档案**的人脸属性（不是只做个预览）。
  *
- * <p>取图优先用登记时落存的裁剪脸（与属性模型的输入口径一致：112 直接 resize），
- * 没有裁剪脸才回落原图。取不到图就明确报，不拿空白图去凑一次推理。</p>
+ * <p>为什么直接写回：属性属于人物档案，存在 meta 里；只显示一次的分析结果关掉抽屉就没了，
+ * 用户还得再点一次才能存，容易丢。写回走 `updateFace`，而该接口是**整体替换 meta**，
+ * 所以必须先合并旧 meta，不能只提交属性那几个键，否则姓名/身份证/备注会被清空。</p>
  *
  * @param item 列表行
  */
@@ -1989,7 +2015,6 @@ async function analyzeAttr(item: Row) {
   attrForId = id
   attrLoading.value = true
   attrError.value = ''
-  attrResult.value = null
   try {
     const blob = (await apiService.faceImageBlob(id, group.value).catch(() => null))
       ?? (await apiService.originalImageBlob(id, group.value).catch(() => null))
@@ -1997,13 +2022,28 @@ async function analyzeAttr(item: Row) {
       throw new Error('取不到该条的人脸图')
     }
     const data = await apiService.attributeDetail(blob, `face-${id}.png`)
+    const patch: Record<string, unknown> = {}
+    for (const k of ['emotion', 'skin'] as const) {
+      if (typeof data[k] === 'string' && String(data[k]).trim()) patch[k] = String(data[k]).trim()
+    }
+    for (const k of ['mask', 'glasses', 'hat', 'beard'] as const) {
+      if (typeof data[k] === 'boolean') patch[k] = data[k]
+    }
+    if (!Object.keys(patch).length) {
+      throw new Error('属性模型没有返回可用字段')
+    }
+    const merged = { ...(item.meta ?? {}), ...patch }
+    const ok = await apiService.updateFace(id, merged, group.value)
+    if (!ok) {
+      throw new Error('属性已识别，但写回档案失败')
+    }
     if (attrForId === id) {
-      attrResult.value = data
+      message.success('已分析并写入档案')
+      await load(page.value)
     }
   } catch (e) {
     if (attrForId === id) {
-      // 后端原话直接展示：多标签模型未配置时会说「当前属性模型不支持多标签输出」，
-      // 不要改写成「分析失败」把可诊断信息吞掉
+      // 后端原话直接展示（例如「当前属性模型不支持多标签输出」），不改成笼统失败
       attrError.value = (e as Error)?.message || '属性分析失败'
     }
   } finally {
@@ -2016,27 +2056,29 @@ async function analyzeAttr(item: Row) {
 /** 切换档案时清空上一条的属性结果，避免把 A 的属性显示在 B 上 */
 watch(() => activeRow.value?.id, () => {
   attrForId = String(activeRow.value?.id ?? '')
-  attrResult.value = null
   attrError.value = ''
   attrLoading.value = false
 })
 
-/** 属性结果的展示视图（把后端原值规整成可直接渲染的字段，缺项显示 — 而不是 0/false） */
-const attrView = computed(() => {
-  const r = attrResult.value
-  if (!r) return null
-  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : null)
-  return {
-    gender: String(r.gender ?? '—'),
-    age: num(r.age),
-    emotion: String(r.emotion ?? '—'),
-    skin: String(r.skin ?? '—'),
-    mask: r.mask === true,
-    glasses: r.glasses === true,
-    hat: r.hat === true,
-    beard: r.beard === true,
-  }
-})
+/** 二值外观属性的展示名（与后端 FaceAttributeInfo 的四个头一一对应） */
+const ATTR_TAGS: ReadonlyArray<{ key: 'mask' | 'glasses' | 'hat' | 'beard'; label: string }> = [
+  { key: 'mask', label: '口罩' },
+  { key: 'glasses', label: '眼镜' },
+  { key: 'hat', label: '帽子' },
+  { key: 'beard', label: '胡子' },
+]
+
+/**
+ * 二值属性的三态展示：未测 / 有 / 没有。
+ *
+ * <p>`undefined` 绝不能显示成「没有」——那等于替用户确认了一個没测过的结论。</p>
+ *
+ * @param v 属性值
+ * @return 展示文案
+ */
+function attrState(v: boolean | undefined): string {
+  return v === true ? '有' : v === false ? '没有' : '未测'
+}
 
 function toggleSelect(item: Row) {
   const s = selected.value

@@ -145,6 +145,47 @@
         </ReCol>
       </ReRow>
 
+      <!--
+        人物属性（多标签）：既可由「按照片分析」自动填入，也可手工改。
+        三态语义在这里必须保住：未测 = 空（不写进 metadata），有/没有才写 boolean，
+        否则按「没戴口罩」筛选会把「没测过」的人一起捞出来。
+      -->
+      <ReFormItem label="人物属性">
+        <div class="fe-attrs">
+          <ReRow :gutter="12">
+            <ReCol :span="12">
+              <el-select v-model="form.emotion" clearable filterable allow-create placeholder="表情（未测）"
+                style="width: 100%">
+                <ReOption v-for="e in EMOTION_OPTIONS" :key="e" :label="e" :value="e" />
+              </el-select>
+            </ReCol>
+            <ReCol :span="12">
+              <el-select v-model="form.skin" clearable filterable allow-create placeholder="肤色（未测）"
+                style="width: 100%">
+                <ReOption v-for="s in SKIN_OPTIONS" :key="s" :label="s" :value="s" />
+              </el-select>
+            </ReCol>
+          </ReRow>
+          <ReRow :gutter="12" class="fe-attrs-row">
+            <ReCol v-for="a in ATTR_TOGGLES" :key="a.key" :span="6">
+              <el-select v-model="form[a.key]" clearable :placeholder="`${a.label}（未测）`" style="width: 100%"
+                :aria-label="a.label">
+                <ReOption label="有" :value="true" />
+                <ReOption label="没有" :value="false" />
+              </el-select>
+            </ReCol>
+          </ReRow>
+          <div class="fe-attrs-actions">
+            <ReButton size="small" :loading="analyzing" icon="DataAnalysis" @click="fillFromAnalysis">
+              按照片分析并填入
+            </ReButton>
+            <span class="fe-tip-text">
+              只在配置了多标签属性模型（face.attribute_model）时可用；分析只填空白项，不覆盖你已手填的值
+            </span>
+          </div>
+        </div>
+      </ReFormItem>
+
       <ReFormItem label="备注">
         <el-input v-model="form.note" type="textarea" :rows="2" maxlength="120" show-word-limit placeholder="选填，如来源、用途说明" />
       </ReFormItem>
@@ -215,7 +256,51 @@ const form = reactive({
   lat: null as number | null,
   /** 经度（非必填；null = 未填，落库为 NULL） */
   lng: null as number | null,
+  /**
+   * 人物属性（多标签属性分析结果，也允许手工改）。
+   *
+   * <p><b>三态语义：</b>`emotion/skin` 空串 = 未测；`mask/glasses/hat/beard` 用 `null` = 未测、
+   * `true` = 有、`false` = 没有。写库时**未测的键不写**——写成 `false` 会把「没分析过」
+   * 冒充成「确认没有」，之后按属性筛选就全错。</p>
+   */
+  emotion: '',
+  skin: '',
+  mask: null as boolean | null,
+  glasses: null as boolean | null,
+  hat: null as boolean | null,
+  beard: null as boolean | null,
 })
+
+/** 表情枚举（与后端 FaceAttributeInfo 的标签表同序，手工可填其它值） */
+const EMOTION_OPTIONS = ['愤怒', '厌恶', '恐惧', '开心', '悲伤', '惊讶', '平静']
+/** 肤色枚举（同上） */
+const SKIN_OPTIONS = ['白种', '黑种', '印度', '东亚', '东南亚', '中东', '拉美']
+/** 四个二值外观属性的展示名与表单键 */
+const ATTR_TOGGLES: ReadonlyArray<{ key: 'mask' | 'glasses' | 'hat' | 'beard'; label: string }> = [
+  { key: 'mask', label: '口罩' },
+  { key: 'glasses', label: '眼镜' },
+  { key: 'hat', label: '帽子' },
+  { key: 'beard', label: '胡子' },
+]
+/** 属性分析进行中 */
+const analyzing = ref(false)
+
+/**
+ * 人物属性 → 可落库的键值。
+ *
+ * <p><b>未测的键一个都不写</b>：后端 meta 是整体替换，写了 `mask:false` 就等于对外宣称
+ * 「确认没有戴口罩」，而实际情况是「还没测」。筛选/统计都吃这个差异。</p>
+ */
+function attrFields(): Partial<FaceRecord> {
+  return {
+    ...(form.emotion ? { emotion: form.emotion } : {}),
+    ...(form.skin ? { skin: form.skin } : {}),
+    ...(form.mask === null ? {} : { mask: form.mask }),
+    ...(form.glasses === null ? {} : { glasses: form.glasses }),
+    ...(form.hat === null ? {} : { hat: form.hat }),
+    ...(form.beard === null ? {} : { beard: form.beard }),
+  }
+}
 
 const maskedIdCard = computed(() => maskIdCard(form.idCard))
 
@@ -282,6 +367,13 @@ watch(
       // 居住地 / 手机号同样只在 metadata 里，老数据读不到就是空串
       form.residence = (r as any).residence ?? (r as any).metadata?.residence ?? ''
       form.phone = (r as any).phone ?? (r as any).metadata?.phone ?? ''
+      // 人物属性：历史档案没有这些键 → 保持「未测」（空串 / null），不能默认成 false
+      form.emotion = (r as any).emotion ?? ''
+      form.skin = (r as any).skin ?? ''
+      form.mask = typeof (r as any).mask === 'boolean' ? (r as any).mask : null
+      form.glasses = typeof (r as any).glasses === 'boolean' ? (r as any).glasses : null
+      form.hat = typeof (r as any).hat === 'boolean' ? (r as any).hat : null
+      form.beard = typeof (r as any).beard === 'boolean' ? (r as any).beard : null
     } else {
       reset()
     }
@@ -428,6 +520,8 @@ async function submit() {
       // 经纬度非必填：填了才带上，没填就是 null（后端会落 NULL）
       lat: form.lat,
       lng: form.lng,
+      // 人物属性（表情/肤色/口罩/眼镜/帽子/胡子）：未测的键不写，见 attrFields 注释
+      ...attrFields(),
     }
 
     if (isEdit.value && props.record) {
@@ -450,6 +544,13 @@ async function submit() {
         note: form.note,
         // 分组以调用方传入的为准（编辑窗口始终对着某一组打开）
         group: props.group ?? props.record.group,
+        // 人物属性：先清掉旧值再合并本次填的，避免删掉的属性还留在本地登记簿里
+        emotion: form.emotion || undefined,
+        skin: form.skin || undefined,
+        mask: form.mask ?? undefined,
+        glasses: form.glasses ?? undefined,
+        hat: form.hat ?? undefined,
+        beard: form.beard ?? undefined,
       }
       upsert(updated)
       emit('enrolled', updated)
@@ -475,8 +576,9 @@ async function submit() {
       thumb: form.photo,
       enrolledAt: Date.now(),
       group: props.group,
+      ...attrFields(),
     })
-    emit('enrolled', { id, name: form.name, age: form.age, gender: form.gender, hair: form.hair, idCard: form.idCard, photogenic: form.photogenic, note: form.note, thumb: form.photo, enrolledAt: Date.now(), group: props.group })
+    emit('enrolled', { id, name: form.name, age: form.age, gender: form.gender, hair: form.hair, idCard: form.idCard, photogenic: form.photogenic, note: form.note, thumb: form.photo, enrolledAt: Date.now(), group: props.group, ...attrFields() })
     message.success(`已登记：${form.name}`)
     visible.value = false
     reset()
@@ -497,6 +599,41 @@ async function submit() {
   }
 }
 
+/**
+ * 按当前照片跑一次多标签属性分析，把结果填进**空白**项。
+ *
+ * <p>只填空白是有意的：用户手填/已核对的属性比模型猜的更可信，
+ * 自动分析把它覆盖掉等于把人工修正抹掉。年龄与性别也只在「还没填」时才补。</p>
+ *
+ * <p>模型未配置或后端回业务错误时，把后端原话展示出来（例如「当前属性模型不支持多标签输出」），
+ * 不改写成笼统的「分析失败」。</p>
+ */
+async function fillFromAnalysis() {
+  const src = form.photo || props.record?.thumb || ''
+  if (!src) {
+    message.warning('还没有人脸照片，先上传或选择一张')
+    return
+  }
+  analyzing.value = true
+  try {
+    const blob = await (await fetch(src)).blob()
+    const a = await apiService.attributeDetail(blob, 'attr.png')
+    const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+    if (!form.emotion && text(a.emotion)) form.emotion = text(a.emotion)
+    if (!form.skin && text(a.skin)) form.skin = text(a.skin)
+    for (const k of ['mask', 'glasses', 'hat', 'beard'] as const) {
+      if (form[k] === null && typeof a[k] === 'boolean') form[k] = a[k] as boolean
+    }
+    if (form.gender === '未知' && text(a.gender)) form.gender = text(a.gender)
+    if (form.age == null && Number.isFinite(Number(a.age))) form.age = Math.round(Number(a.age))
+    message.success('已填入识别到的人物属性')
+  } catch (e: any) {
+    message.error('属性分析失败：' + (e?.message ?? e))
+  } finally {
+    analyzing.value = false
+  }
+}
+
 function reset() {
   form.photo = ''
   form.name = ''
@@ -510,6 +647,13 @@ function reset() {
   form.phone = ''
   form.lat = null
   form.lng = null
+  // 人物属性回到「未测」：空串 / null，不能留成 false
+  form.emotion = ''
+  form.skin = ''
+  form.mask = null
+  form.glasses = null
+  form.hat = null
+  form.beard = null
 }
 </script>
 
@@ -545,6 +689,30 @@ function reset() {
   display: flex;
   align-items: center;
   gap: 4px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-gray);
+}
+
+/* 人物属性：两行控件 + 一行动作；动作区左对齐，说明跟在按钮右侧 */
+.fe-attrs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fe-attrs-row {
+  margin-top: 0;
+}
+
+.fe-attrs-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fe-attrs-actions .fe-tip-text {
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-text-gray);
