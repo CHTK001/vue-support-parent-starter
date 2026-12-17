@@ -22,6 +22,22 @@
       </div>
     </div>
 
+    <!-- 短期 JWT：生成后只展示当前这次，收起即清空 -->
+    <div v-if="jwtResult" class="jwt-reveal">
+      <div class="reveal-head">
+        <span class="reveal-badge">短期令牌</span>
+        <b>JWT</b>
+      </div>
+      <div class="reveal-value jwt-value">{{ jwtResult.accessToken }}</div>
+      <p class="reveal-tip">
+        有效期至 {{ jwtExpireText }}；调用方用 <code>Authorization: Bearer &lt;jwt&gt;</code> 访问受保护接口。
+      </p>
+      <div class="reveal-ops">
+        <ReButton type="primary" @click="copyJwt">复制令牌</ReButton>
+        <ReButton @click="jwtResult = null">收起</ReButton>
+      </div>
+    </div>
+
     <el-form v-else ref="formRef" :model="form" :rules="rules" label-width="96px" class="ak-form">
       <ReFormItem label="名称" prop="name">
         <el-input v-model="form.name" placeholder="如 采集调度器 / 运维脚本" maxlength="128" />
@@ -51,6 +67,16 @@
           <ReRadio :value="0">停用</ReRadio>
         </ReRadioGroup>
       </ReFormItem>
+      <ReFormItem v-if="isEdit" label="JWT 令牌">
+        <div class="jwt-row">
+          <ReSegmented v-model="jwtTtl" :options="JWT_TTLS" size="small" aria-label="JWT 有效期" />
+          <ReButton type="primary" :loading="jwtLoading" @click="issueJwt">生成 JWT</ReButton>
+        </div>
+        <p class="jwt-hint">
+          签名密钥按访问密钥存于 KV（不建表）；令牌用于 <code>Authorization: Bearer &lt;jwt&gt;</code>，
+          停用/过期/超限时自动失效。
+        </p>
+      </ReFormItem>
     </el-form>
 
     <template #footer>
@@ -77,12 +103,15 @@ import ReDialog from '@repo/ui/re-dialog';
 
 import {
   createAccountAppKey,
+  issueAccountAppKeyJwt,
   updateAccountAppKey,
+  type AppKeyJwtToken,
   type SysAccountAppKey,
 } from '../../api/account';
 import { copyText } from '../../../shared/clipboard';
 import { ReFormItem, ReRadioGroup, ReRadio } from '@repo/ui/re-kit';
 import ReDatePicker from '@repo/ui/re-date-picker';
+import ReSegmented from '@repo/ui/re-segmented';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -114,6 +143,25 @@ const saving = ref(false);
 /** 一次性明文 */
 const plainSecret = ref('');
 
+/** JWT 有效期选项（秒） */
+const JWT_TTLS = [
+  { label: '1 小时', value: 3600 },
+  { label: '1 天', value: 86400 },
+  { label: '7 天', value: 604800 },
+];
+/** 选择的有效期 */
+const jwtTtl = ref(3600);
+/** 生成中 */
+const jwtLoading = ref(false);
+/** 本次生成结果（收起即清空） */
+const jwtResult = ref<AppKeyJwtToken | null>(null);
+
+/** JWT 到期时间展示 */
+const jwtExpireText = computed(() => {
+  if (!jwtResult.value) return '';
+  return new Date(jwtResult.value.expiresAt * 1000).toLocaleString();
+});
+
 /** 归属展示 */
 const ownerText = computed(() => (props.appKey?.owner ? `仅本人（${props.appKey.owner}）` : '部署级共享'));
 
@@ -128,6 +176,8 @@ watch(
   (open) => {
     if (!open) return;
     plainSecret.value = '';
+    jwtResult.value = null;
+    jwtTtl.value = 3600;
     const source = props.appKey;
     form.value = {
       appKeyId: source?.appKeyId ?? '',
@@ -180,9 +230,35 @@ async function copySecret(): Promise<void> {
   else message.error('复制失败，请手动选中文本');
 }
 
+/** 生成短期 JWT */
+async function issueJwt(): Promise<void> {
+  if (!props.appKey?.appKeyId) {
+    message.warning('请先保存访问密钥再生成令牌');
+    return;
+  }
+  jwtLoading.value = true;
+  try {
+    jwtResult.value = await issueAccountAppKeyJwt(props.appKey.appKeyId, jwtTtl.value);
+    message.success('JWT 已生成');
+  } catch (e: any) {
+    message.error(e?.message ?? '生成 JWT 失败');
+  } finally {
+    jwtLoading.value = false;
+  }
+}
+
+/** 复制 JWT */
+async function copyJwt(): Promise<void> {
+  if (!jwtResult.value) return;
+  const ok = await copyText(jwtResult.value.accessToken);
+  if (ok) message.success('JWT 已复制');
+  else message.error('复制失败，请手动选中文本');
+}
+
 /** 关闭清场 */
 function reset(): void {
   plainSecret.value = '';
+  jwtResult.value = null;
   saving.value = false;
 }
 </script>
@@ -194,6 +270,47 @@ function reset(): void {
 .form-static {
   font-size: 12.5px;
   color: var(--text-tertiary);
+}
+
+/* JWT：生成行与提示 */
+.jwt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.jwt-hint {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+.jwt-hint code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--bg-fill);
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+}
+.jwt-reveal {
+  margin-bottom: 12px;
+  border: 1px solid var(--brand-300);
+  border-radius: var(--radius-md);
+  background: var(--brand-50);
+  padding: 12px 14px 14px;
+}
+.jwt-reveal .reveal-badge {
+  background: var(--brand-500);
+  color: var(--text-inverse);
+}
+.jwt-reveal .reveal-head b {
+  color: var(--brand-600);
+}
+.jwt-reveal .reveal-tip {
+  color: var(--text-secondary);
+}
+.jwt-value {
+  max-height: 120px;
+  overflow-y: auto;
 }
 
 .reveal {

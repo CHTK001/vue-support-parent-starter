@@ -274,6 +274,29 @@ export const rotateAccountAppKey = (appKeyId: string) =>
 export const deleteAccountAppKey = (appKeyId: string) =>
   http().delete(`${AK}/${appKeyId}`).then(r => unwrap<boolean>(r));
 
+/**
+ * 访问密钥换取的短期 JWT。
+ *
+ * <p>签名密钥按 AppKey 存在 KV 引擎（不建表），调用方之后用
+ * {@code Authorization: Bearer <accessToken>} 访问 {@code /api/open/**}。</p>
+ */
+export interface AppKeyJwtToken {
+  accessToken: string;
+  tokenType: string;
+  /** 有效期（秒） */
+  expiresIn: number;
+  /** 到期时间（秒级时间戳） */
+  expiresAt: number;
+  jti: string;
+}
+
+/** 为访问密钥签发短期 JWT（ttlSeconds 可空，默认 3600） */
+export const issueAccountAppKeyJwt = (appKeyId: string, ttlSeconds?: number) =>
+  http()
+    .post(`${AK}/${appKeyId}/jwt`)
+    .query(ttlSeconds ? { ttlSeconds } : {})
+    .then(r => unwrap<AppKeyJwtToken>(r));
+
 /* ==================== Cookie 池 ==================== */
 
 /** 免登录渠道 / 站点会话的 Cookie */
