@@ -580,7 +580,7 @@
 
 <script setup lang="ts" name="minePage">
 // @ts-nocheck
-import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent, markRaw } from "vue";
+import { nextTick, onMounted, onUnmounted, reactive, ref, computed, watch, defineAsyncComponent, defineComponent, h, markRaw } from "vue";
 import { UserFilled, User, Iphone, Message, Collection, Lock, Key, Picture, PictureFilled, Document, MagicStick, Star } from "@element-plus/icons-vue";
 import { msgError, msgSuccess, msgBox, useProfileTabExtensions, resolveProfileBadge, getProfileExtensionDebugSnapshot, type ProfileTabExtension, type ProfileVisibilityContext } from "@repo/core";
 import { useRoute, useRouter } from "vue-router";
@@ -692,13 +692,26 @@ const activeName = ref("first");
  */
 const route = useRoute();
 const router = useRouter();
-/** 扩展页签懒加载占位：骨架 + 加载/失败文案（error 组件在失败后由框架自动切换） */
-const ProfileTabLoading = markRaw({
-  template: `<div class="mine-ext-loading" role="status" aria-live="polite"><span class="mine-ext-loading__bar"></span><span>正在加载…</span></div>`,
-});
-const ProfileTabError = markRaw({
-  template: `<div class="mine-ext-error" role="alert"><span>该页签加载失败，请切换其他页签后重试。</span></div>`,
-});
+/** 扩展页签懒加载占位：渲染函数实现（Vite 用运行时构建，template 字符串会在运行时报错） */
+const ProfileTabLoading = markRaw(
+  defineComponent({
+    name: "ProfileTabLoading",
+    setup: () => () =>
+      h("div", { class: "mine-ext-loading", role: "status", "aria-live": "polite" }, [
+        h("span", { class: "mine-ext-loading__bar" }),
+        h("span", "正在加载…"),
+      ]),
+  }),
+);
+const ProfileTabError = markRaw(
+  defineComponent({
+    name: "ProfileTabError",
+    setup: () => () =>
+      h("div", { class: "mine-ext-error", role: "alert" }, [
+        h("span", "该页签加载失败，请切换其他页签后重试。"),
+      ]),
+  }),
+);
 const registeredProfileTabs = useProfileTabExtensions();
 const profileTabCache = new Map<string, ReturnType<typeof defineAsyncComponent>>();
 const profileTabRetry = ref<Record<string, number>>({});

@@ -29,7 +29,7 @@
         </button>
       </template>
 
-      <div class="user-menu" role="menu" aria-label="账户菜单" @pointerleave="clearHighlights">
+      <div class="user-menu" role="menu" aria-label="账户菜单" @pointerleave="clearHighlights" @keydown="handleMenuKeydown">
         <p class="user-menu__section">账户</p>
         <div class="user-menu__list">
           <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('account')"></span>
@@ -85,7 +85,7 @@
         <div v-if="showProfileExtensions" class="user-menu__sep" role="separator"></div>
         <template v-if="showProfileExtensions">
           <p class="user-menu__section">快捷入口</p>
-          <div class="user-menu__list" @keydown="handleMenuKeydown">
+          <div class="user-menu__list">
             <span class="user-menu__highlight" aria-hidden="true" :style="highlightStyle('extensions')"></span>
             <el-tooltip
               v-for="ext in profileExtensions"
