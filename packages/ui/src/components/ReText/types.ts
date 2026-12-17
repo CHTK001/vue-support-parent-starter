@@ -50,6 +50,11 @@ export interface ReTextSpoilerOptions {
   size?: number;
   /** 粒子颜色，默认取元素 color（`--text-secondary`）的解析值 */
   color?: string;
+  /**
+   * `block` 形态的遮盖条颜色，默认 78% 的 `--text-tertiary`。
+   * 可传任意 CSS 颜色或 `var(--token)`（如 `var(--status-danger)`）。
+   */
+  tone?: string;
 }
 
 /**

@@ -514,9 +514,13 @@ const spoilerSelectable = computed<boolean>(() => spoilerOptions.value.selectabl
 const spoilerBlurMode = computed<boolean>(() => spoilerOptions.value.mode === "blur");
 const spoilerBlockMode = computed<boolean>(() => spoilerOptions.value.mode === "block");
 const spoilerCssMode = computed<boolean>(() => spoilerBlurMode.value || spoilerBlockMode.value);
-const spoilerVars = computed<Record<string, string>>(() => ({
-  "--re-text-sp-blur": `${typeof spoilerOptions.value.blurRadius === "number" ? spoilerOptions.value.blurRadius : 6}px`,
-}));
+const spoilerVars = computed<Record<string, string>>(() => {
+  const vars: Record<string, string> = {
+    "--re-text-sp-blur": `${typeof spoilerOptions.value.blurRadius === "number" ? spoilerOptions.value.blurRadius : 6}px`,
+  };
+  if (spoilerOptions.value.tone) vars["--re-text-sp-block"] = spoilerOptions.value.tone;
+  return vars;
+});
 const spoilerStatusId = `re-text-spoiler-status-${Math.random().toString(36).slice(2, 9)}`;
 const spoilerStatusText = computed<string>(() =>
   revealed.value ? "敏感内容已揭示" : spoilerHint.value,
@@ -1228,7 +1232,10 @@ defineExpose({ setFocus, nextSentence, prevSentence, reveal: revealSpoiler, hide
 .re-text--spoiler.is-block .re-text__sp-body {
   color: transparent;
   border-radius: 3px;
-  background: color-mix(in srgb, var(--text-tertiary, currentColor) 78%, transparent);
+  background: var(
+    --re-text-sp-block,
+    color-mix(in srgb, var(--text-tertiary, currentColor) 78%, transparent)
+  );
   transition:
     background-color 0.4s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1)),
     color 0.4s var(--ease-out, cubic-bezier(0.4, 0, 0.2, 1));
