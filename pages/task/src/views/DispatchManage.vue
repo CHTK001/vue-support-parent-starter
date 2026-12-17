@@ -699,6 +699,27 @@ onBeforeUnmount(() => {
             <dd :class="{ 'task-detail__payload': row.label === '载荷' }">{{ row.value }}</dd>
           </div>
         </dl>
+        <div v-if="detail && detailTimeline.length" class="task-detail__section">
+          <div class="task-detail__section-title">状态时间线</div>
+          <el-timeline class="task-detail__timeline">
+            <el-timeline-item
+              v-for="(item, idx) in detailTimeline"
+              :key="idx"
+              :timestamp="fmtTime(item.at)"
+              :type="statusMeta(item.status).type === 'primary' ? 'primary' : statusMeta(item.status).type"
+              placement="top"
+            >
+              {{ statusMeta(item.status).label }}
+            </el-timeline-item>
+          </el-timeline>
+        </div>
+        <div v-if="detail && detailResultJson" class="task-detail__section">
+          <div class="task-detail__section-title">
+            执行结果
+            <ReButton layout="modern" @click="copyResultJson">复制 JSON</ReButton>
+          </div>
+          <pre class="task-detail__json">{{ detailResultJson }}</pre>
+        </div>
         <div v-if="detail" class="task-detail__actions">
           <ReButton v-if="String(detail.status ?? '').toUpperCase() === 'PENDING'" layout="modern" type="warning" :loading="opTaskId === detailTaskId" @click="handleTaskAction('pause', { taskId: detailTaskId } as DispatchTask)">暂停</ReButton>
           <ReButton v-if="String(detail.status ?? '').toUpperCase() === 'PAUSED'" layout="modern" type="success" :loading="opTaskId === detailTaskId" @click="handleTaskAction('resume', { taskId: detailTaskId } as DispatchTask)">恢复</ReButton>
