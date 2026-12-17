@@ -165,7 +165,9 @@ function submitSearch(): void {
   if (term && !props.history?.length) {
     localHistory.value = [term, ...localHistory.value.filter((item) => item !== term)].slice(0, 8);
   }
-  if (visibleHistory.value.length) historyOpen.value = true;
+  // 提交后收起历史下拉：下拉是绝对定位在输入框下方，展开时会盖住替换/过滤行，
+  // 之前的实现把它在提交时打开，导致紧接着的过滤开关点不到。
+  historyOpen.value = false;
   emit("search", props.query);
 }
 

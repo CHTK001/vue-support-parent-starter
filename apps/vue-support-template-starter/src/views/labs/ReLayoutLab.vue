@@ -265,6 +265,7 @@ function onTabCommand(payload: { command: string; tabId: string }): void {
       break
     case 'reveal-tree': {
       const base = tab.label
+      const path = tab.path ?? base
       const found = (function find(nodes: ReLayoutTreeNode[]): ReLayoutTreeNode | null {
         for (const n of nodes) {
           if (n.label === base) return n
@@ -273,11 +274,14 @@ function onTabCommand(payload: { command: string; tabId: string }): void {
         }
         return null
       })(fileTree)
+      // 定位命令无论找不找得到都要把侧栏切回文件视图——否则用户在搜索/源代码管理视图里点它毫无反馈
+      sidebarView.value = 'files'
       if (found) {
         activeFileId.value = found.id
         showTabNotice(`已在文件树定位：${found.label}`)
       } else {
-        showTabNotice(`文件树中未找到：${base}`)
+        const tail = path.split('/').filter(Boolean).pop() ?? base
+        showTabNotice(`文件树中未找到：${tail}（已切回文件视图）`)
       }
       break
     }
@@ -651,16 +655,26 @@ function buildSearchPattern(query: string): RegExp | null {
   }
 }
 
-function maskMatches(fileLabel: string, include: string, exclude: string): boolean {
+function maskMatches(fileLabel: string, filePath: string, include: string, exclude: string): boolean {
+  // 掩码按 VS Code 习惯写（**/*.java、**/target/**）：`**/` 视为「任意层级（可为零层）」，
+  // 单个 `*` 不跨目录段；同时对「裸文件名」与「相对路径」两种候选匹配，
+  // 这样 **/*.java 既能命中 DebeziumPolledDirectory.java，也能命中 dir/x/java。
   const toRegExp = (mask: string): RegExp | null => {
-    if (!mask.trim()) return null
-    const escaped = mask.trim().replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')
+    const raw = mask.trim()
+    if (!raw) return null
+    const escaped = raw
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*\//g, '(?:.*/)?')
+      .replace(/\*\*/g, '.*')
+      .replace(/\*/g, '[^/]*')
+      .replace(/\?/g, '[^/]')
     return new RegExp(`^${escaped}$`)
   }
   const inc = toRegExp(include)
   const exc = toRegExp(exclude)
-  if (inc && !inc.test(fileLabel)) return false
-  if (exc && exc.test(fileLabel)) return false
+  const hit = (pattern: RegExp): boolean => pattern.test(fileLabel) || pattern.test(filePath)
+  if (inc && !hit(inc)) return false
+  if (exc && hit(exc)) return false
   return true
 }
 
@@ -669,7 +683,7 @@ const searchFiles = computed(() => {
   if (!pattern) return []
   const out: { id: string; label: string; icon: string; matches: { line: number; text: string; start: number; length: number }[] }[] = []
   for (const tab of tabs.value) {
-    if (!maskMatches(tab.label, searchInclude.value, searchExclude.value)) continue
+    if (searchApplyMask.value && !maskMatches(tab.label, tab.path ?? tab.label, searchInclude.value, searchExclude.value)) continue
     if (searchOpenOnly.value && tab.id !== activeTab.value) continue
     const lines = docStore.value[tab.id] ?? []
     const matches: { line: number; text: string; start: number; length: number }[] = []
@@ -750,6 +764,20 @@ function onSearchSubmit(query: string): void {
   searchHistory.value = [term, ...searchHistory.value.filter((item) => item !== term)].slice(0, 8)
 }
 
+/** 工具行「重新搜索」：清掉被逐行移除的命中，按当前查询重算 */
+function refreshSearch(): void {
+  dismissedMatches.value = new Set()
+  onSearchSubmit(searchQuery.value)
+  showTabNotice(`已重新搜索：${searchQuery.value}`)
+}
+
+/** 工具行「清除搜索结果」：清空查询（结果随之归零，历史保留） */
+function clearSearchResults(): void {
+  searchQuery.value = ''
+  dismissedMatches.value = new Set()
+  showTabNotice('已清除搜索结果')
+}
+
 function onSearchPick(file: unknown, match: { line: number; start?: number }): void {
   const tabId = (file as { id?: string } | null)?.id
   if (tabId && tabs.value.some((tab) => tab.id === tabId)) activeTab.value = tabId
@@ -777,7 +805,7 @@ function onSearchReplaceAll(): void {
   const changedIds: string[] = []
   const nextStore = { ...docStore.value }
   for (const tab of tabs.value) {
-    if (!maskMatches(tab.label, searchInclude.value, searchExclude.value)) continue
+    if (searchApplyMask.value && !maskMatches(tab.label, tab.path ?? tab.label, searchInclude.value, searchExclude.value)) continue
     if (searchOpenOnly.value && tab.id !== activeTab.value) continue
     const lines = docStore.value[tab.id] ?? []
     pattern.lastIndex = 0
@@ -1308,6 +1336,8 @@ function onBranchAction(action: { id: string }): void {
           :history="searchHistory"
           v-model:view-mode="searchViewMode"
           @search="onSearchSubmit"
+          @refresh="refreshSearch"
+          @clear="clearSearchResults"
           @history-pick="onSearchHistoryPick"
           @pick="onSearchPick"
           @dismiss="onSearchDismiss"

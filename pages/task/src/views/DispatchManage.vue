@@ -110,7 +110,27 @@ const isFiltering = computed(() => quickStatus.value !== "" || keyword.value.tri
 function clearFilters() {
   quickStatus.value = "";
   keyword.value = "";
+  page.value = 1;
 }
+
+/* ---- 分页（前端分页：先筛选再切页，避免全量渲染） ---- */
+const page = ref(1);
+const pageSize = ref(20);
+const totalFiltered = computed(() => filteredTasks.value.length);
+const pagedTasks = computed(() => {
+  const total = totalFiltered.value;
+  const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
+  if (page.value > maxPage) page.value = maxPage;
+  const start = (page.value - 1) * pageSize.value;
+  return filteredTasks.value.slice(start, start + pageSize.value);
+});
+watch([quickStatus, keyword], () => { page.value = 1; });
+watch([totalFiltered, pageSize], () => {
+  const maxPage = Math.max(1, Math.ceil(totalFiltered.value / pageSize.value));
+  if (page.value > maxPage) page.value = maxPage;
+});
+function onPageChange(next: number) { page.value = next; }
+function onPageSizeChange(next: number) { pageSize.value = next; page.value = 1; }
 
 /* ---- 有活跃任务时自动静默刷新（无活跃任务自动停） ---- */
 const autoTimer = ref<ReturnType<typeof setInterval> | null>(null);
@@ -332,6 +352,36 @@ function copyDetailText() {
   message.success(t ? "已复制任务 ID" : "已复制");
 }
 
+/** 状态时间线：优先用后端记录的 status/at，缺失时回落当前状态（无时间） */
+const detailTimeline = computed(() => {
+  const d = detail.value;
+  if (!d) return [] as Array<{ status: string; at: number }>;
+  const history = (d.history ?? [])
+    .filter((x) => x && x.status)
+    .map((x) => ({ status: String(x.status).toUpperCase(), at: Number(x.at ?? 0) }));
+  if (history.length) return history;
+  const st = String(d.status ?? "").toUpperCase();
+  return st ? [{ status: st, at: 0 }] : [];
+});
+
+/** 执行结果 JSON（含 data 载荷），无结果返回空串 */
+const detailResultJson = computed(() => {
+  const r = detail.value?.result;
+  if (!r) return "";
+  try {
+    return JSON.stringify(r, null, 2);
+  } catch {
+    return String(r);
+  }
+});
+
+function copyResultJson() {
+  const text = detailResultJson.value;
+  if (!text || !navigator.clipboard) return;
+  void navigator.clipboard.writeText(text);
+  message.success("已复制执行结果");
+}
+
 /* ---- 新建派发 ---- */
 const meta = ref<DispatchMeta | null>(null);
 const metaError = ref("");
@@ -520,7 +570,7 @@ onBeforeUnmount(() => {
         ref="taskTableRef"
         table-id="task-dispatch"
         :columns="taskColumns"
-        :data="filteredTasks"
+        :data="pagedTasks"
         row-key="taskId"
         show-selection
         v-loading="loading"
@@ -564,6 +614,18 @@ onBeforeUnmount(() => {
           </span>
         </template>
       </ReTable>
+      <div v-if="totalFiltered > pageSize" class="task-page__pager">
+        <el-pagination
+          :current-page="page"
+          :page-size="pageSize"
+          :total="totalFiltered"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next"
+          background
+          @current-change="onPageChange"
+          @size-change="onPageSizeChange"
+        />
+      </div>
     </el-card>
 
     <el-card shadow="never" class="task-page__card">

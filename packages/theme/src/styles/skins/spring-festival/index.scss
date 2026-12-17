@@ -479,6 +479,122 @@ html.skin-spring-festival .layout-tabs-bar__season-charm {
   display: grid !important;
 }
 
+/* ---------- 导航菜单整体换装（变量层） ----------
+   菜单底色/悬停/文字走 koi 的 --el-menu-* 变量（aside 背景 = --koi-surface-aside = --el-menu-bg-color），
+   改变量即可覆盖 vertical / classic / columns / double / optimum / horizontal 全部布局，
+   不用逐个布局写选择器。 */
+html.skin-spring-festival {
+  --el-menu-bg-color: var(--season-paper);
+  --el-menu-hover-bg-color: color-mix(in srgb, var(--season-accent-soft) 62%, var(--season-paper));
+  --el-menu-text-color: #6b4a35;
+  --el-menu-active-text-color: var(--season-accent-strong);
+  --el-menu-active-bg-color: var(--season-accent-soft);
+}
+
+html.skin-spring-festival.dark {
+  --el-menu-bg-color: #221a14;
+  --el-menu-hover-bg-color: #3a2418;
+  --el-menu-text-color: #d9c3a5;
+  --el-menu-active-text-color: var(--season-gold);
+  --el-menu-active-bg-color: #3a2418;
+}
+
+/* 折叠态弹出菜单 / 分组标题 / 子菜单标题：与侧栏同底同字色 */
+html.skin-spring-festival .el-menu--popup,
+html.skin-spring-festival .el-menu--popup-container {
+  background-color: var(--season-paper);
+  border-color: color-mix(in srgb, var(--season-gold) 34%, transparent);
+}
+
+html.skin-spring-festival .el-menu-item-group__title {
+  color: color-mix(in srgb, #6b4a35 78%, var(--season-gold));
+}
+
+html.skin-spring-festival .el-sub-menu__title:hover,
+html.skin-spring-festival .el-menu-item:not(.is-active):hover {
+  color: var(--season-accent-strong);
+}
+
+html.skin-spring-festival.dark .el-menu--popup,
+html.skin-spring-festival.dark .el-menu--popup-container {
+  background-color: #221a14;
+}
+
+html.skin-spring-festival.dark .el-menu-item-group__title {
+  color: #b79a78;
+}
+
+html.skin-spring-festival.dark .el-sub-menu__title:hover,
+html.skin-spring-festival.dark .el-menu-item:not(.is-active):hover {
+  color: var(--season-gold);
+}
+
+/* ---------- Header 弹层（popover/dropdown）整体换装 ----------
+   这些弹层 teleport 到 body，但祖先仍是 html.skin-spring-festival，故皮肤选择器照样命中。
+   只换底色/描边/文字/悬停与分隔线，不动布局与间距。 */
+html.skin-spring-festival .el-popper:not(.is-dark):not(.is-light) {
+  --el-bg-color-overlay: var(--season-paper);
+  --el-border-color-light: color-mix(in srgb, var(--season-gold) 34%, transparent);
+  --el-text-color-primary: #3a2418;
+  --el-text-color-regular: #6b4a35;
+  --el-fill-color-light: color-mix(in srgb, var(--season-accent-soft) 60%, transparent);
+}
+
+html.skin-spring-festival.dark .el-popper:not(.is-dark):not(.is-light) {
+  --el-bg-color-overlay: #221a14;
+  --el-border-color-light: color-mix(in srgb, var(--season-gold) 26%, transparent);
+  --el-text-color-primary: #f3e2c7;
+  --el-text-color-regular: #d9c3a5;
+  --el-fill-color-light: #3a2418;
+}
+
+/* 头部来源的弹层统一暖纸底 + 季节金描边（含用户菜单/天气/台风/汇率/语言/计时器/暗色切换/坞配置/导航设置/主题色/登录样式） */
+html.skin-spring-festival :is(
+  .koi-user-popover, .layout-column-user-popover, .koi-weather-popover, .koi-typhoon-popover,
+  .koi-exchange-rate-popover, .koi-language-dropdown, .koi-timer-popover, .timer-zone-popper,
+  .koi-dark-popover, .koi-horizontal-menu-tooltip, .dock-config-popover, .nav-setting-popover,
+  .theme-color-popover, .login-style-popover
+).el-popper {
+  background-color: var(--season-paper) !important;
+  border-color: color-mix(in srgb, var(--season-gold) 34%, transparent) !important;
+  color: #3a2418;
+}
+
+html.skin-spring-festival.dark :is(
+  .koi-user-popover, .layout-column-user-popover, .koi-weather-popover, .koi-typhoon-popover,
+  .koi-exchange-rate-popover, .koi-language-dropdown, .koi-timer-popover, .timer-zone-popper,
+  .koi-dark-popover, .koi-horizontal-menu-tooltip, .dock-config-popover, .nav-setting-popover,
+  .theme-color-popover, .login-style-popover
+).el-popper {
+  background-color: #221a14 !important;
+  border-color: color-mix(in srgb, var(--season-gold) 26%, transparent) !important;
+  color: #f3e2c7;
+}
+
+/* 弹层内条目悬停/选中：暖纸底 + 季节金左缘（用户菜单、下拉项、分段项同口径） */
+html.skin-spring-festival :is(.user-menu__item, .el-dropdown-menu__item, .el-select-dropdown__item):hover {
+  background-color: color-mix(in srgb, var(--season-accent-soft) 62%, transparent) !important;
+  color: var(--season-accent-strong) !important;
+}
+
+html.skin-spring-festival.dark :is(.user-menu__item, .el-dropdown-menu__item, .el-select-dropdown__item):hover {
+  background-color: #3a2418 !important;
+  color: var(--season-gold) !important;
+}
+
+html.skin-spring-festival :is(.user-menu__sep, .el-dropdown-menu__item--divided) {
+  background-color: color-mix(in srgb, var(--season-gold) 26%, transparent);
+  border-color: color-mix(in srgb, var(--season-gold) 26%, transparent);
+}
+
+html.skin-spring-festival .user-menu__section {
+  color: color-mix(in srgb, #6b4a35 78%, var(--season-gold));
+}
+
+html.skin-spring-festival.dark .user-menu__section {
+  color: #b79a78;
+}
+
 /* ---------- 侧栏菜单激活项：暖纸底 + 红金左缘 ----------
    实际菜单走 koi 导航类（.koi-nav-item / .koi-nav-branch，见 navigation.scss，
    激活态带 !important），故本规则同步带 !important 才能压过基础激活契约；
@@ -790,13 +906,15 @@ html.skin-spring-festival .koi-avatar-default-frame {
     linear-gradient(90deg, transparent, var(--season-accent) 30%, var(--season-gold) 55%, var(--season-accent) 80%, transparent);
 }
 
-/* 灯笼：双灯笼悬于顶栏左右，缓慢摇摆（reduced-motion 时静止） */
+/* 灯笼：双灯笼悬于内容区顶部左右，缓慢摇摆（reduced-motion 时静止）
+   will-change 只提示合成层，不改布局；动画只用 transform，避免逐帧重排。 */
 .season-deco__lantern {
   position: absolute;
   top: 0;
   width: 34px;
   animation: season-sway 5.5s ease-in-out infinite;
   transform-origin: top center;
+  will-change: transform;
 }
 
 .season-deco__lantern--left { left: 24px; }
@@ -845,6 +963,18 @@ html.skin-spring-festival .koi-avatar-default-frame {
 
 @keyframes season-fall {
   to { background-position: 30px 340px, 70px 260px, 140px 520px; }
+}
+
+/* 页面不可见（切后台/切标签）时暂停装饰动画：由 SeasonDeco 挂 .is-deco-paused，
+   只改 animation-play-state，不触发重排；恢复可见即继续。 */
+.season-deco.is-deco-paused,
+.season-deco.is-deco-paused * {
+  animation-play-state: paused !important;
+}
+
+/* 装饰层整体隔离绘制：内部动画不会引起外部重排/重绘扩散 */
+.season-deco {
+  contain: paint;
 }
 
 /* 装饰密度 minimal（面板可调）：只留内容区剪纸条与页签角标，灯笼/梅枝/飘雪/水印收起 */

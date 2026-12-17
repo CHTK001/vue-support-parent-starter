@@ -85,6 +85,7 @@ import { speedTestRoutes } from "@pages/speedtest/src/routes";
 // 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口，
 // 后端能力已并入 asynctask-starter（monitor 经 collect→job 传递引入）。
 import { taskRoutes } from "@pages/task/src/routes";
+import { traceRoutes } from "@pages/trace/src/routes";
 // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计器/预览，
 // 后端为 spring-support-lowcode-starter（/v2/lowcode/**）。
 import { lowcodeRoutes } from "@pages/lowcode/src/routes";
@@ -299,6 +300,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
 
   // 任务派发：/task 分组 + /task/dispatch 叶子（接口 /v2/taskdistribution）
   ...taskRoutes,
+  ...traceRoutes,
 
   // 低代码页面搭建：/lowcode 分组 + 页面搭建列表（设计器/预览为隐藏跳板页）
   ...lowcodeRoutes,
@@ -654,6 +656,13 @@ export const monitorRoutes: RouteConfigsTable[] = [
     name: "OsgiDesignPreview",
     component: () => import("@pages/osgi/src/design-preview/PreviewShell.vue"),
     meta: { title: "OSGi 版式探索", showLink: false, standalone: true, keepAlive: false },
+  },
+  {
+    // 邮箱工作台全屏视图：不套侧边栏/顶栏（standalone），供「全屏打开」新标签页使用。
+    path: "/account/mailbox-standalone",
+    name: "AccountMailboxStandalone",
+    component: () => import("@pages/account/src/account/views/MailboxView.vue"),
+    meta: { title: "邮箱管理（全屏）", showLink: false, standalone: true },
   },
   {
     path: "/terminal-standalone",

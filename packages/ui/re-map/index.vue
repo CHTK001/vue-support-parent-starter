@@ -187,6 +187,9 @@ import { GridManager, GridType } from "./composables/GridManager";
 import logger, { LogLevel } from "./composables/LogObject";
 import { MapObject } from "./composables/MapObject";
 import type { TileStatus } from "./composables/MapObject";
+import { BulkPointLayer } from "./composables/BulkPointLayer";
+import type { BulkPoint } from "./composables/BulkPointLayer";
+import { exportMapImage } from "./composables/MapExporter";
 import { MarkerObject } from "./composables/MarkerObject";
 import { ShapeObject } from "./composables/ShapeObject";
 import { ToolbarObject } from "./composables/ToolbarObject";
@@ -363,6 +366,8 @@ let mapObj: MapObject | null = null;
 let toolbarObject: ToolbarObject | null = null;
 let markerObject: MarkerObject | null = null;
 let shapeObject: ShapeObject | null = null;
+// 海量点位的 canvas 批量图层（按需创建，销毁随地图）
+let bulkLayer: BulkPointLayer | null = null;
 // 使用类型别名表示任意满足轨迹播放接口的对象
 let trackObj: any = null;
 let gridManager: GridManager | null = null;
@@ -1296,6 +1301,10 @@ onBeforeUnmount(() => {
   document.removeEventListener("fullscreenchange", onFullscreenChange);
   window.removeEventListener("keydown", handleGlobalKeydown);
 
+  // 释放批量点图层
+  bulkLayer?.destroy();
+  bulkLayer = null;
+
   // 清理工具栏
   if (toolbarObject) {
     toolbarObject.destroy();
@@ -1539,6 +1548,86 @@ defineExpose({
   },
   getAggregationOptions: () =>
     toolbarObject?.getClusterConfig?.() ?? props.aggregationOptions,
+  // 海量点位：canvas 批量绘制（不建 DOM 标记，适合上万点）
+  addBulkPoints: (
+    points: BulkPoint[],
+    options?: { radius?: number },
+  ): { total: number; drawn: number; elapsedMs: number } => {
+    const map = mapObj?.getMapInstance?.();
+    if (!map) return { total: 0, drawn: 0, elapsedMs: 0 };
+    if (!bulkLayer) bulkLayer = new BulkPointLayer(map, [], options);
+    const stats = bulkLayer.addPoints(points);
+    emit("bulk-points-change", { ...stats, mode: "add" });
+    return stats;
+  },
+  setBulkPoints: (
+    points: BulkPoint[],
+    options?: { radius?: number },
+  ): { total: number; drawn: number; elapsedMs: number } => {
+    const map = mapObj?.getMapInstance?.();
+    if (!map) return { total: 0, drawn: 0, elapsedMs: 0 };
+    if (!bulkLayer) bulkLayer = new BulkPointLayer(map, [], options);
+    const stats = bulkLayer.setPoints(points);
+    emit("bulk-points-change", { ...stats, mode: "set" });
+    return stats;
+  },
+  getBulkPointCount: () => bulkLayer?.getCount() ?? 0,
+  clearBulkPoints: () => {
+    bulkLayer?.clear();
+    emit("bulk-points-change", { total: 0, drawn: 0, elapsedMs: 0, mode: "clear" });
+  },
+  setBulkPointClickListener: (
+    handler:
+      | ((point: BulkPoint, latlng: [number, number]) => void)
+      | null,
+  ) => {
+    bulkLayer?.setClickListener(
+      handler
+        ? (point, latlng) => handler(point, [latlng.lat, latlng.lng])
+        : null,
+    );
+  },
+  // 批量装载飞线（真实数据源直接灌入，不依赖演示数据）
+  setFlightLines: (
+    lines: Array<{
+      id?: string;
+      from: [number, number];
+      to: [number, number];
+      fromName?: string;
+      toName?: string;
+      color?: string;
+    }>,
+  ) => {
+    const fl: any = toolbarObject?.getFlightLineObject?.();
+    if (!fl) return 0;
+    // 先清空已有飞线（Map<string, FlightLineData>），避免不同数据源叠加
+    const map = fl.getAllFlightLines?.();
+    if (map && typeof map.clear === "function") {
+      map.clear();
+      fl.drawFlightLines?.();
+    }
+    let added = 0;
+    for (const line of lines || []) {
+      try {
+        fl.addFlightLine?.({
+          id: line.id,
+          from: line.from,
+          to: line.to,
+          coords: [line.from, line.to],
+          fromName: line.fromName ?? "",
+          toName: line.toName ?? "",
+          style: line.color ? { color: line.color } : undefined,
+        });
+        added += 1;
+      } catch (e) {
+        logger.warn("装载飞线失败:", e);
+      }
+    }
+    return added;
+  },
+  // 导出当前视口为 PNG（详见 MapExporter 的诚实边界）
+  exportImage: (options?: { pixelRatio?: number; background?: string }) =>
+    exportMapImage(mapObj?.getMapInstance?.() ?? null, options),
   clearShapes: () => shapeObject?.clearAll(),
 
   // 轨迹操作

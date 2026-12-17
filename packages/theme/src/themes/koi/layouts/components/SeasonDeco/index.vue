@@ -3,7 +3,7 @@
        全部装饰 pointer-events: none、aria-hidden，不拦截点击、不参与布局；
        美术资源来自皮肤自己的资源目录 src/styles/skins/spring-festival/assets/（?raw 内联，
        因此 SVG 里的 var(--season-*) 能继承当前主题令牌）；视觉规则见同目录 index.scss。 -->
-  <div v-if="isSpringFestival" class="season-deco" aria-hidden="true">
+  <div v-if="isSpringFestival" class="season-deco" :class="{ 'is-deco-paused': paused }" aria-hidden="true">
     <div class="season-deco__snow" />
     <div class="season-deco__cut" />
     <span class="season-deco__lantern season-deco__lantern--left" v-html="lanternFu" />
@@ -14,7 +14,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import useGlobalStore from "@repo/pinia/modules/global";
 // 皮肤资源目录内的美术文件，内联注入以继承 --season-* 令牌（外链 img 拿不到宿主变量）
 import lanternFu from "../../../../../styles/skins/spring-festival/assets/lantern-fu.svg?raw";
@@ -29,6 +29,23 @@ import blossom from "../../../../../styles/skins/spring-festival/assets/blossom.
  */
 const globalStore = useGlobalStore();
 const isSpringFestival = computed(() => globalStore.themeSkin === "spring-festival");
+
+/**
+ * 页面不可见时暂停装饰动画（切后台/切标签页）。
+ * 只切换类名，由 CSS 改 animation-play-state —— 不逐帧跑 JS、不触发重排，
+ * 让浏览器在后台直接停掉合成器动画，省 GPU/CPU。
+ */
+const paused = ref(false);
+const syncPaused = () => {
+  paused.value = typeof document !== "undefined" && document.hidden;
+};
+onMounted(() => {
+  syncPaused();
+  document.addEventListener("visibilitychange", syncPaused);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", syncPaused);
+});
 </script>
 
 <style scoped>

@@ -155,6 +155,23 @@ function goFindMatch(delta: number): void {
   setCursor(m.line, m.column);
 }
 
+/**
+ * 输入查找词：立即选中第一个命中并把光标移过去（VS Code 口径）。
+ *
+ * <p>之前的实现把索引重置成 -1，而状态行在 -1 时显示「1/N」，于是第一次点「下一个匹配」
+ * 只是落到第 1 个命中、界面不变，用户读成「下一个没用」；Enter 同理。</p>
+ */
+function onFindInput(): void {
+  const list = findMatches.value;
+  if (!list.length) {
+    findMatchIndex.value = -1;
+    return;
+  }
+  findMatchIndex.value = 0;
+  const m = list[0]!;
+  setCursor(m.line, m.column);
+}
+
 function openFind(): void {
   findOpen.value = true;
   const sel = selectionText();
@@ -623,7 +640,7 @@ function charRangeClass(line: number, column: number): string {
 <template>
   <div class="re-layout-map" :class="{ 'is-editable': editable, 'is-focused': focused }">
     <div v-if="findOpen" class="re-layout-map__find" @keydown.stop>
-      <input ref="findInputEl" v-model="findQuery" class="re-layout-map__find-input" type="text" placeholder="查找" aria-label="在编辑区内查找" @input="findMatchIndex = -1" @keydown.enter.prevent="goFindMatch(event.shiftKey ? -1 : 1)" @keydown.escape.prevent="closeFind" />
+      <input ref="findInputEl" v-model="findQuery" class="re-layout-map__find-input" type="text" placeholder="查找" aria-label="在编辑区内查找" @input="onFindInput" @keydown.enter.prevent="goFindMatch(event.shiftKey ? -1 : 1)" @keydown.escape.prevent="closeFind" />
       <span class="re-layout-map__find-status" aria-live="polite">{{ findStatusText }}</span>
       <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="上一个匹配" @click="goFindMatch(-1)">↑</button>
       <button type="button" class="re-layout-map__find-btn" :disabled="!findMatches.length" aria-label="下一个匹配" @click="goFindMatch(1)">↓</button>

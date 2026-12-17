@@ -56,11 +56,15 @@ export interface DispatchTaskDetail {
   result?: {
     taskId?: string;
     success?: boolean;
+    /** 执行结果载荷（任意 JSON） */
+    data?: unknown;
     errorMessage?: string;
     workerNodeId?: string;
     durationMs?: number;
     [key: string]: unknown;
   };
+  /** 状态流转记录（后端 TaskManager 记录） */
+  history?: Array<{ status?: string; at?: number }>;
   [key: string]: unknown;
 }
 

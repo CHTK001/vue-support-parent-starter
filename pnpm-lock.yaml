@@ -1044,6 +1044,9 @@ importers:
       '@pages/task':
         specifier: workspace:*
         version: link:../../pages/task
+      '@pages/trace':
+        specifier: workspace:*
+        version: link:../../pages/trace
       '@pages/tunnel':
         specifier: workspace:*
         version: link:../../pages/tunnel
@@ -3954,6 +3957,31 @@ importers:
       vue:
         specifier: 'catalog:'
         version: 3.5.45(typescript@5.9.3)
+
+  pages/trace:
+    dependencies:
+      '@element-plus/icons-vue':
+        specifier: 'catalog:'
+        version: 2.3.2(vue@3.5.45(typescript@5.9.3))
+      '@repo/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@repo/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@repo/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
+      element-plus:
+        specifier: 'catalog:'
+        version: 2.14.7(vue@3.5.45(typescript@5.9.3))
+      vue:
+        specifier: 'catalog:'
+        version: 3.5.45(typescript@5.9.3)
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
 
   pages/tunnel:
     dependencies:

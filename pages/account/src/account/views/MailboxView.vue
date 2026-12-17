@@ -11,7 +11,6 @@
         :title="item.ready ? item.label : `${item.label}（后端未接入）`"
         :aria-label="item.label"
         :aria-current="item.key === activeView ? 'page' : undefined"
-        :disabled="!item.ready"
         :aria-disabled="!item.ready"
         @click="pickView(item)"
       >
@@ -34,6 +33,14 @@
       :right-min="560"
     >
       <template #explorer-actions>
+        <ReButton
+          layout="square"
+          size="large"
+          icon="FullScreen"
+          tip="全屏打开（不套框架）"
+          aria-label="全屏打开"
+          @click="openFullscreen"
+        />
         <ReButton
           layout="square"
           size="large"
@@ -218,6 +225,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { message } from '@repo/core';
 import ReButton from '@repo/ui/re-button';
 import ReIcon from '@repo/ui/re-icon';
 import ReLayout from '@repo/ui/re-layout';
@@ -416,9 +424,12 @@ function onUnread(value: number): void {
   currentUnread.value = Math.max(0, Number(value) || 0);
 }
 
-/** 切换产品视图（未接入项已禁用，这里双保险直接忽略） */
+/** 切换产品视图：未接入项给出明确提示，不静默无反应 */
 function pickView(item: { key: string; label: string; ready: boolean }): void {
-  if (!item.ready) return;
+  if (!item.ready) {
+    message.info(`${item.label}：后端未接入，当前仅支持邮件`);
+    return;
+  }
   activeView.value = item.key;
 }
 
@@ -430,6 +441,12 @@ function viewMeta() {
 /** 跳账号资产 */
 function goAssets(): void {
   void router.push('/account-assets');
+}
+
+/** 全屏打开：用 standalone 路由（不套侧边栏/顶栏），带当前账号参数 */
+function openFullscreen(): void {
+  const href = router.resolve({ path: '/account/mailbox-standalone', query: { ...route.query } }).href;
+  window.open(href, '_blank', 'noopener');
 }
 
 /** 侧栏顶部主按钮：已选账号且可发信时进写信，否则去添加账号（原版 New email / Add an account） */
@@ -568,7 +585,9 @@ watch(
   flex: 1;
   min-height: 0;
   height: 100%;
-  background: var(--bg-page, var(--el-bg-color-page));
+  /* 背景交给外壳（与账号资产等页面一致，实测外壳 .main-content 是 #f2f3f5）；
+     本页只给内容区白卡片，避免整页灰一块、与其它页面对不齐 */
+  background: transparent;
 }
 
 /* ---------- 产品栏 56px ---------- */
@@ -609,8 +628,16 @@ watch(
 }
 
 .fmail-rail__item.is-off {
-  opacity: 0.45;
-  cursor: not-allowed;
+  /* 未接入项也要一眼看见（原 0.45 透明度在白栏上几乎消失，用户反馈「只看到一个」）：
+     改用弱化文字色 + 轻微底纹，保留可点（点击给出「后端未接入」提示） */
+  color: var(--text-tertiary, var(--text-secondary));
+  opacity: 1;
+  cursor: help;
+}
+
+.fmail-rail__item.is-off:hover {
+  color: var(--text-secondary);
+  background: var(--bg-hover);
 }
 
 /* ---------- 工作区 ---------- */
@@ -619,13 +646,13 @@ watch(
   min-width: 0;
   min-height: 0;
   /* ReLayout 根默认画 --bg-container（白），与内部 --bg-fill 的侧栏形成两块底色；
-     这里统一成页面底色，内容区（列表+阅读）单独给白卡片，只保留一条横向分界 */
-  background: var(--bg-page);
+     这里统一透明继承外壳页面底色，内容区（列表+阅读）单独给白卡片 */
+  background: transparent;
 }
 
-/* 侧栏融入页面底色，只留右侧发丝分隔 */
+/* 侧栏融入页面底色（透明继承外壳），只留右侧发丝分隔 */
 .fmail-layout :deep(.re-layout__sidebar) {
-  background: var(--bg-page);
+  background: transparent;
   border-right: 1px solid var(--border-default);
 }
 

@@ -61,6 +61,78 @@ async function loadSummary({ page, pageSize }: ReTableLoadParams): Promise<RePag
 
 /* ================== 经验等级与积分规则 ================== */
 
+const exporting = ref(false);
+
+/** CSV 单元格转义：含逗号/换行/引号时整体加引号并翻倍引号 */
+function csvCell(value: unknown): string {
+  const text = value == null ? "" : String(value);
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * 导出签到汇总为 CSV（前端分页拉全量后聚合）。
+ *
+ * <p>只写后端真实返回字段；`displayName` 缺失时由 summaryDisplayName 兜底。
+ * 超过 10000 行截断并在 toast 与文件名中明示，不静默丢行。</p>
+ */
+async function exportSummaryCsv() {
+  if (exporting.value) return;
+  exporting.value = true;
+  const pageSize = 200;
+  const maxRows = 10000;
+  try {
+    const rows: Record<string, unknown>[] = [];
+    let page = 1;
+    let total = 0;
+    while (rows.length < maxRows) {
+      const res = await pageUserSummary({ page, pageSize });
+      const data = res?.data;
+      total = data?.total ?? 0;
+      const batch = ((data?.records ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
+        ...row,
+        displayName: summaryDisplayName(row),
+      }));
+      rows.push(...batch);
+      if (batch.length < pageSize || rows.length >= total) break;
+      page += 1;
+    }
+    if (!rows.length) {
+      message.warning("当前没有可导出的签到汇总数据");
+      return;
+    }
+    const header = ["用户", "等级", "累计签到天数", "累计积分", "当前连续", "最长连续", "最近签到日期"];
+    const lines = [header.map(csvCell).join(",")];
+    for (const row of rows.slice(0, maxRows)) {
+      lines.push(
+        [row.displayName, row.level, row.signInDays, row.totalPoints, row.currentStreak, row.maxStreak, row.lastSignInDate]
+          .map(csvCell)
+          .join(","),
+      );
+    }
+    // BOM + CRLF：Excel 直接打开不乱码
+    const csv = "\ufeff" + lines.join("\r\n");
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `签到汇总-${stamp}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    if (total > rows.length) {
+      message.warning(`已导出前 ${rows.length} 行（共 ${total} 行），超出上限已截断`);
+    } else {
+      message.success(`已导出 ${rows.length} 行签到汇总`);
+    }
+  } catch (e) {
+    message.error((e as Error)?.message ?? "导出失败");
+  } finally {
+    exporting.value = false;
+  }
+}
+
 const levelConfig = ref<SignInLevelConfig>({ enabled: true, rules: [] });
 const pointsRules = ref<SignInPointsRule[]>([]);
 const configLoading = ref(false);
@@ -359,8 +431,14 @@ onMounted(() => {
         :loader="loadSummary"
         :columns="columns"
         :pagination="true"
+        :toolbar="true"
         row-key="userId"
       >
+        <template #toolbar>
+          <div class="summary-toolbar-actions">
+            <ReButton icon="Download" :loading="exporting" @click="exportSummaryCsv">导出 CSV</ReButton>
+          </div>
+        </template>
         <template #displayName="{ row }">
           <span>{{ row.displayName || "用户信息不可用" }}</span>
         </template>
@@ -609,6 +687,13 @@ onMounted(() => {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm);
+}
+
+.summary-toolbar-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
 }
 
 .settings-card {
