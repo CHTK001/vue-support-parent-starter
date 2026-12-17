@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 用户签到页三态（加载/失败/正常）与等级卡回退 | 支持 | `SignInMine.vue` 用 `bootstrapped/dataLoadFailed/levelLoadFailed` 分态。**2026-12-17 生产级浏览器验收 24/24**（`results-seg1.json`、`P01`~`P06`）：菜单真点进入、统计 4 卡、月历 31 格、等级卡、日历翻上月+回本月（`yearMonth` 请求随之变化）、排行榜切近 30 日（`period=30`）、段内零 4xx |
 | 签到成功同步状态与积分明细 | 支持 | `applySignInResult` 先同步 POST 结果再回查，`pointsBreakdown` 条展示明细 |
-| 集章式签到卡片（盖章动效 / 满卡翻面） | 支持（动效帧未采样） | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 **Web Animations API**（`fly.animate(...)`）落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。**2026-12-17 浏览器实测**：真点盖章后 `1/10`、`is-inked=1`、`is-today=1`、按钮禁用「今日已签到」；减少动态偏好下 `animation-name=none` 且终态正确。**动效帧本身未采到**（探针误按 CSS `animation-name` 判定，改 `document.getAnimations()` 后复跑被宿主启动故障挡住，见报告）；满卡翻面需 10 天数据，未构造 |
+| 集章式签到卡片（盖章动效 / 满卡翻面） | 支持（翻面未构造） | `ReSignInPunchCard.vue`：10 个章位取后端 `currentStreak`，点「盖章」后印章经 **Web Animations API**（`fly.animate(...)`）落到当日章位、进度条推进，集满 10 天翻面；`prefers-reduced-motion` 直接落终态；不本地累加。**2026-12-17 浏览器实测**：真点盖章瞬间采到集章卡上的 Web Animation（`waapi:1`），随后 `1/10`、`is-inked=1`、`is-today=1`、按钮禁用「今日已签到」；减少动态偏好下 `animation-name=none` 且终态正确。满卡翻面需连续 10 天数据，未构造 |
 | 前端幂等（连点/重挂载拦截） | 支持 | `handleSignIn` 走 `@repo/utils` 的 `useIdempotentAction`（key=`signin:userId:本地日期`，ttl 5s，store=session），命中完成态提示「请勿重复签到」；后端 `IdempotentFlow` 仍是权威。**2026-12-17 浏览器实测**：点「立即签到」后 120ms 内再点一次，网络只有 1 次 `POST /signin/do?userId=2`（`results-seg5.json` F03） |
 | 日历翻月、今日描边、未来置灰、每日积分 | 支持 | `ReSignInCalendar.vue` 翻月事件 + `cellLabel` aria；翻月失败保留已加载月份 |
 | 下一里程碑与预计升下一级天数提示 | 支持 | `ReSignInLevelCard.vue` 只展示后端 `nextStreak*`/`daysToNextLevel`，不前端重算规则 |
@@ -39,6 +39,7 @@
 - ~~菜单与页面文案 i18n、koi 令牌收敛~~（2026-12-14，证据：`menu.signin.*` 与 `pageCommands.signin.*` zh/en 词条；签到包硬色复扫 `HITS=0`；定向 `vue-tsc` 无新增错误）
 - ~~个人中心埋点注册（源码接线）~~（2026-12-14，证据：`pages/signin/src/index.ts` 安装时登记「每日签到」菜单与「签到」页签，loader 指向 `SignInMine.vue`；定向 vue-tsc `TARGET_HITS=0`、10 文件编码 `BOM=0/NOT_UTF8=0/FFFD=0`；登录态真点复验单列 §6）
 - ~~个人中心埋点增强（来源与登录可见性）~~（2026-12-15，证据：登记补 `source/tip/visible(ctx.loggedIn)`，主题层按权限上下文求值；定向 vue-tsc `TARGET_HITS=0`；登录态真点进签到页签仍单列 §6）
+- ~~个人中心「每日签到」快捷入口与页签登录态复验~~（2026-12-17，证据：system 壳 8096 真实登录后真点——菜单出现「每日签到」、点击跳 `#/personage?tab=signin` 且签到页签激活、签到扩展页签内容真实渲染、切回内置页签清 `tab`、深链 `?tab=signin` 刷新定位；属共享验收 13/13 的 5 条断言，报告 `07-平台能力/个人中心扩展注册与顶栏个人入口/个人中心扩展注册与顶栏个人入口.md`，截图 `01-account-menu.png`/`02-signin-tab.png`/`03-deeplink.png`）
 - ~~分区独立状态、请求序号、本地日期与审计抽屉~~（2026-12-15，证据：`SignInMine.vue` 统计/日历/等级/流水/榜单各自 loading/失败/重试，切月/翻页/切周期用序号丢弃旧响应；本地日期生成替代 UTC 切片；Socket 推送校验 `userId`；`SignInManage.vue` 配置审计抽屉走 `pageConfigAudit`；签到/考勤两包定向 vue-tsc `TARGET_HITS=0`，194 直连复验审计分页 200）
 - ~~顶栏签到入口 install 期注册 + setting 门控~~（2026-12-16，证据：`src/header/ReSignInEntry.vue`（异步组件，`/signin/today` 判已签、点击未签走 `/signin/do`、已签跳 `/signin/mine`，状态未取到不猜）；`installSigninHeader(register)` 交宿主 `registerHeaderItem`，theme 用 `<Teleport to="#koi-header-extra">` 渲染进既有 header 槽位并在条目流跳过该 key；报告 `04-系统/签到与打卡/签到与打卡.md` 顶栏段五段全绿（见下条 P1 记录），截图 `40`~`46`；定向 `vue-tsc` 目标文件零命中）
 - ~~审计回滚前端接入 + 后端契约方案~~（2026-12-17，证据：`signinApi.rollbackConfigAudit(id)`、`SignInManage.vue` 审计行 `RefreshLeft` 方形按钮（仅 `LEVEL_CONFIG`/`POINTS_RULE` 且 `beforeJson` 非空可点）+ 确认 + 成功回读；后端未部署时按 404 提示「后端未提供回滚能力，本次未修改配置」；契约/事务/幂等/验收写在 `docs/CONFIG-AUDIT-ROLLBACK.md`；浏览器 rollback 段 **12/12**（8 条审计、确认文案、`POST /config-audit/8/rollback` 404、toast 明确、零写入），截图 `47`/`48`）
@@ -48,7 +49,7 @@
   - 同轮修两处真实缺陷：日历 `Home`/方向键按 `days` 下标取 DOM 错位（改按 `data-date` 定位、方向键按日期加减回查）；`today` 用 UTC 切片在凌晨差一天（改本地日期，与签到页同口径）
   - 集章卡零连续空态文案已落码；当前账号 `currentStreak=1`，无零连续数据可置，空态未构造实测
 
-- ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 9/10（F05 动效帧未采到，见 §2 集章卡行），`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
+- ~~生产级浏览器逐控件验收（签到页 / 签到管理 / 写路径）~~（2026-12-17，证据：签到页 24/24、签到管理 20/20、写路径 10/10，`results-seg1/2/5.json`，截图 `P01`~`P20`；真实写入 `POST /signin/do?userId=2` 200（`success=true/streak=1/todayPoints=10`）、盖章瞬间采到 Web Animation（`waapi:1`）、连点两次只发一次请求、管理页保存等级 `PUT` 200 + toast「经验等级设置已保存」、配置审计抽屉 4 条真实记录）
 
 ## 5. 任务：进行中
 
@@ -57,7 +58,6 @@
 ## 6. 任务：未完成
 
 - 满卡翻面（集满 10 章的翻面动效）未构造实测（原因：需要连续 10 天数据，不能伪造；前置：连续签到满 10 天后真点观察 `punch-card.is-full`）
-- 个人中心快捷入口与页签登录态复验（原因：埋点源码已落地，但未在真实登录态点开顶部账户菜单并进入「签到」页签核对业务状态；前置：登录可用时真点并留截图）
 
 ## 7. 上下文说明（大任务后必更新）
 
