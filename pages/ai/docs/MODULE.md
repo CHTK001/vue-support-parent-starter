@@ -18,7 +18,7 @@
 | 人脸维度上屏与就绪原因 | 支持 | `FaceLibraryPage.vue` 已落码并分段复验（`face-ready-text/face-ready-warn-consistent`），报告《人脸重识别》 |
 | 经纬度尾部提示 | 支持 | `ReidPage.vue`、`ReidLibraryPage.vue` 已落码 `#suffix` 提示；传图补验 `geo-suffix-rendered` 为真，tooltip 弹层文案在 Obscura 下未抓到（部分实测） |
 | 工作台页签键盘导航 | 支持 | `ReidPage.vue` 已落码 roving tabindex 与方向键；分段复验 `reid-tab-arrow` 为真 |
-| 人脸多标签属性分析（8 头，档案属性） | 支持 | 后端 `POST /v2/face/attributes`（单端点双形态：多标签回 `Map`、单标签回 `String`）194 真机跑通（8 头，`temp/cface-accept/attr-merged.json`）；前端 `face.api.ts#faceAttributes` + 抽屉「人物属性」+ 一键「分析并写入档案」+ 编辑弹窗可手改；**浏览器真链路 7/7**（未测 → 点击 → 表情 开心/肤色 白种/口罩 没有/眼镜 有/帽子 没有/胡子 有 → 编辑弹窗同步，截图 `temp/cface-accept/ui-08~10*.png`）。属性存 `meta`，未测的键不写。**关键前提**：读图端点要**同源 cookie**（`credentials: 'same-origin'`），只发 Bearer 会得到「请先登录」→ 404 |
+| 人脸多标签属性分析（8 头，档案属性） | 支持 | 后端 `POST /v2/face/attributes`（单端点双形态：多标签回 `Map`、单标签回 `String`）194 真机跑通（8 头，`temp/cface-accept/attr-merged.json`）；前端 `face.api.ts#faceAttributes` + 抽屉「人物属性」+ 一键「分析并写入档案」+ 编辑弹窗可手改；**浏览器真链路 9/9**（登录 → 路由 → 分组页签切 `default` → 记录出现 → 未测 → 点击 → 表情 开心/肤色 白种/口罩 没有/眼镜 有/帽子 没有/胡子 有 → 编辑弹窗同步，截图 `temp/cface-accept/ui-08~10*.png`）。属性存 `meta`，未测的键不写。**关键前提**：读图端点要**同源 cookie**（`credentials: 'same-origin'`），只发 Bearer 会得到「请先登录」→ 404 |
 
 ## 3. SPI 支持矩阵
 
