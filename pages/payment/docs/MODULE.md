@@ -29,6 +29,8 @@
 
 ## 4. 任务：已完成
 
+- ~~统计中心接后端时间轮 + 操作人归属 + 交易流水导出（增强 P0）~~（2026-12-17，证据：① `StatsView.vue` 新增 `fetchPaymentStatSummary("payment-orders"/"refunds"/"wallet-accounts"/"products")` 与 `fetchPaymentStatConfigs()`，KPI 改「服务端优先、缺失回落最近 200 条」，页头显示真实窗口（实测「今日 · 后端时间轮每 60 秒重算（口径在「统计配置」调整）」），KPI 实测 钱包可用余额 ¥319.84、在售商品 15/15；② 操作人不再写死 `admin`：`payCommon.currentOperatorName()` 走框架 `resolveUserDisplayInfo()`，订单/退款/钱包充值/开户四处改用它，弹窗实测操作人为「管理员」；③ 交易流水新增「导出 CSV」（过滤栏顶行，导出当前筛选全量，`collectAll` 分页拉取，实测下载 `交易流水-20261217-171348.csv`）。复验 `prod-human-all-3-3/5-5/14-14.json` 各 8/8，页面零脚本错误）
+
 - ~~凭据自检结论展示补 `UNAVAILABLE`~~（2026-12-17，证据：`credentialCheckTagType` 新增 `warning`（UNAVAILABLE），toast 对 `UNAVAILABLE`/`UNSUPPORTED` 走 warning、不再用 danger——上游系统异常不是「密钥错了」，避免误导用户重填凭据；真实链路在渠道 1 连续 8 次自检中命中 1 次 `UNAVAILABLE`）
 
 - ~~渠道弹窗支持配置支付宝「沙箱卖家账号」~~（2026-12-17，证据：沙箱位开启时高级配置追加「沙箱 AppID / 沙箱卖家商户号 / 沙箱应用私钥 / 沙箱支付宝公钥」四字段，写 `extConfig.sandbox*`（与生产凭据分开存，后端加密、回显打码 `******`，留空=保持）；同区提示「买家账号由支付宝沙箱控制台提供、不在本页配置」。验证：后端临时渠道创建/自检/清除/删除全链路（`CREDENTIAL_INVALID` 证明用沙箱私钥；清除后 `extConfig={}`、自检回落缺生产凭据；DB `LIKE 'ACC-%'` 归零），`MerchantChannelsView.vue` SFC 解析 SCRIPT_OK/TEMPLATE_OK。**清除入口**：说明行右侧方形按钮（`Delete`，仅已配置可点）标记清除、`RefreshLeft` 撤销；标记后保存会删除沙箱非密钥键并下发密钥空串（四个 sandbox 输入在标记后禁用））
@@ -57,10 +59,11 @@
 
 - 生产渠道真实资金未验收（原因：无生产凭据，不得伪造；前置：生产渠道凭据到位）
 - 支付宝退款异步真实推送未验收（原因：沙箱不发退款通知，验签/幂等代码路径已回放收口；前置：生产渠道真实推送）
+- 其余列表页 CSV 导出未补齐（商品 / 库存 / 对账 / 分账 / 优惠券 / 券模板 / 销售商 / 运维看板；交易流水已接，照抄 `TransactionsView.exportTransactions` 的 `buildQuery + collectAll + downloadCsv` 即可；前置：按页确认过滤条件与列口径）
 
 ## 7. 上下文说明（大任务后必更新）
 
 - 关键类/入口：`PaymentOrdersView.vue`（列表/详情/二维码/客服动作）、`StatsView.vue`（统计大屏 + 下钻 `PANEL_DRILL`）、`GlobalConfigView.vue`（全局配置 + 支付宝接入参数）、`WalletsView.vue`（账户 + 三类订单建单）、`useColumnPreset.ts`（列预设 + 窄屏默认）、`usePaymentRealtime.ts`（`usePaymentRealtimeConnected` 暴露连接状态）。
 - 当前有效口径：状态次级文案唯一来源 `statusSubText()`（列表与详情共用）；详情列数唯一来源 `detailColumnCount`（≤760 单列）；统计预测仅供参考、非结算依据；实时未连接在统计页显式降级「实时未连接，显示当前快照」，禁止假装实时；钱包详情内三入口是 PENDING 待确认建单，行内「账户充值」才是直接入账。
 - 易踩坑：列表状态列在主题异步组件未就绪时取样为 `<!---->`，须等标签节点出现再断言（非产品缺陷）；375 详情打开后先是加载遮罩，量测描述行须轮询到行出现（2s 单次采样得 `null`）；下钻点击后路由切换须轮询 hash（2.5s 单次采样假红）；列预设入参名 `opts` 不得与内部 `options` 列表重名（vue-tsc Duplicate identifier）。
-- 最近一次大任务结论：增强六项全部落地并经第六轮浏览器验收 16/16 收口；第七轮全控件 132/134+补测 7/7、第八轮深挖 76/76、第九轮「仍未实测」真写收口主轮 22/23+补测 6/6、第十轮会员管理与商品预览左右分栏 18/18、第十一轮会员折扣接入普通下单 14/14、第十二轮多商品逐行命中 13/13、第十三轮状态机静态表流转、第十四轮支付宝退款通知字段 9/9、第十五轮支付功能补齐 10/10；第十七轮（2026-12-16）人眼级全控件 130/134 + 按钮级深挖 74/77，同轮修复 `OrderPartitionConfigView` 缺 `computed` 导入导致的整页白屏；当前 19127 上 商品/库存/统计配置 三端点 404 已修（2026-12-17：后端 `/product/**`、`/stat/**` 从未入库、12-16 重建丢失，已反编译恢复并部署，三页复验零 4xx）。生产真实资金与支付宝退款真实推送仍按 §6 结构性未实测。**探针侧坑（2026-12-17 修）**：`prod-human-all` 系列历史「Target page/browser has been closed」不是页面缺陷——崩溃路径没关浏览器，本机累积 76 个 headless 残留（同组 39 个）后新分段一开跑即被拖崩；脚本已补 `catch` 里 `browser.close()`，残留按 `CommandLine` 含 `playwright_chromiumdev_profile` 精确清理后商品页 8/8。`/actuator/health` 回 503 时业务端点与三页数据仍正常，判活看业务接口。
+- 最近一次大任务结论：增强六项全部落地并经第六轮浏览器验收 16/16 收口；第七轮全控件 132/134+补测 7/7、第八轮深挖 76/76、第九轮「仍未实测」真写收口主轮 22/23+补测 6/6、第十轮会员管理与商品预览左右分栏 18/18、第十一轮会员折扣接入普通下单 14/14、第十二轮多商品逐行命中 13/13、第十三轮状态机静态表流转、第十四轮支付宝退款通知字段 9/9、第十五轮支付功能补齐 10/10；第十七轮（2026-12-16）人眼级全控件 130/134 + 按钮级深挖 74/77，同轮修复 `OrderPartitionConfigView` 缺 `computed` 导入导致的整页白屏；当前 19127 上 商品/库存/统计配置 三端点 404 已修（2026-12-17：后端 `/product/**`、`/stat/**` 从未入库、12-16 重建丢失，已反编译恢复并部署，三页复验零 4xx）。生产真实资金与支付宝退款真实推送仍按 §6 结构性未实测。**探针侧坑（2026-12-17 修）**：`prod-human-all` 系列历史「Target page/browser has been closed」不是页面缺陷——崩溃路径没关浏览器，本机累积 76 个 headless 残留（同组 39 个）后新分段一开跑即被拖崩；脚本已补 `catch` 里 `browser.close()`，残留按 `CommandLine` 含 `playwright_chromiumdev_profile` 精确清理后商品页 8/8。`/actuator/health` 回 503 时业务端点与三页数据仍正常，判活看业务接口。**口径变更（2026-12-17）**：统计中心 KPI 优先后端时间轮摘要（`/stat/summary` + `/stat/config` 决定窗口/间隔），摘要缺失才回落「最近 200 条」；写操作的「操作人」统一走 `payCommon.currentOperatorName()`（框架用户展示口径），不再写死 `admin`。

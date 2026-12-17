@@ -247,6 +247,35 @@ const pageSummary = computed(() => {
   };
 });
 
+import { collectAll, downloadCsv, stampSuffix } from "./payExport";
+
+/** 列表与导出共用同一套查询条件，避免两处口径漂移 */
+function buildQuery(page: number, size: number): PageQuery & Record<string, unknown> {
+  const model = searchModel.value;
+  const query: PageQuery & Record<string, unknown> = {
+    pageNum: page,
+    pageSize: size,
+  };
+  if (model.merchantId) query.merchantId = Number(model.merchantId);
+  if (String(model.orderNo ?? "").trim())
+    query.orderNo = String(model.orderNo).trim();
+  if (model.transactionType) query.transactionType = model.transactionType;
+  if (
+    model.status !== "" &&
+    model.status !== null &&
+    model.status !== undefined
+  ) {
+    query.status = Number(model.status);
+  }
+  Object.assign(
+    query,
+    dateRangeParams(
+      Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null,
+    ),
+  );
+  return query;
+}
+
 async function loadPage({
   page,
   pageSize: size,
@@ -254,29 +283,7 @@ async function loadPage({
   loading.value = true;
   loadError.value = "";
   try {
-    const model = searchModel.value;
-    const query: PageQuery & Record<string, unknown> = {
-      pageNum: page,
-      pageSize: size,
-    };
-    if (model.merchantId) query.merchantId = Number(model.merchantId);
-    if (String(model.orderNo ?? "").trim())
-      query.orderNo = String(model.orderNo).trim();
-    if (model.transactionType) query.transactionType = model.transactionType;
-    if (
-      model.status !== "" &&
-      model.status !== null &&
-      model.status !== undefined
-    ) {
-      query.status = Number(model.status);
-    }
-    Object.assign(
-      query,
-      dateRangeParams(
-        Array.isArray(model.dateRange) ? (model.dateRange as string[]) : null,
-      ),
-    );
-    const result = await fetchTransactionPage(query);
+    const result = await fetchTransactionPage(buildQuery(page, size));
     rows.value = result.data ?? [];
     return { data: displayRows.value, total: result.total ?? 0 };
   } catch (error) {
@@ -290,6 +297,42 @@ async function loadPage({
 
 function onRowsLoaded(result: RePageResult<TransactionRecord>): void {
   total.value = result.total ?? 0;
+}
+
+/** 导出当前筛选下的全部流水（分页拉全量，不是当前页） */
+const exporting = ref(false);
+async function exportTransactions(): Promise<void> {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const { rows: all, truncated } = await collectAll<TransactionRecord>((page, size) =>
+      fetchTransactionPage(buildQuery(page, size)),
+    );
+    if (!all.length) {
+      ElMessage.warning("当前筛选没有可导出的交易流水");
+      return;
+    }
+    downloadCsv(
+      `交易流水-${stampSuffix()}`,
+      [
+        { title: "流水号", value: (r) => r.transactionNo },
+        { title: "交易类型", value: (r) => enumLabel(TRANSACTION_TYPES, r.transactionType) },
+        { title: "金额", value: (r) => r.amount },
+        { title: "渠道", value: (r) => r.channel ?? "" },
+        { title: "状态", value: (r) => enumLabel(TRANSACTION_STATUSES, r.status) },
+        { title: "订单号", value: (r) => r.orderNo },
+        { title: "三方交易号", value: (r) => r.thirdPartyTransactionNo ?? "" },
+        { title: "商户", value: (r) => r.merchantName || "商户信息不可用" },
+        { title: "时间", value: (r) => r.createdAt },
+      ],
+      all,
+    );
+    if (truncated) ElMessage.warning("数据量超过 5000 条，导出已截断");
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : "导出交易流水失败");
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function load(page = pageNum.value): Promise<void> {
@@ -575,12 +618,15 @@ function txStatusSub(row: TransactionRecord): string {
       >
         <!-- 状态快捷筛选并入过滤栏顶行：首项「全部」，点选即查询 -->
         <template #search-nav>
-          <ReSegmented
-            :model-value="statusFilter"
-            :options="STATUS_OPTIONS"
-            aria-label="交易状态快捷筛选"
-            @change="onStatusChange"
-          />
+          <div class="tx-nav">
+            <ReSegmented
+              :model-value="statusFilter"
+              :options="STATUS_OPTIONS"
+              aria-label="交易状态快捷筛选"
+              @change="onStatusChange"
+            />
+            <ReButton size="small" :loading="exporting" icon="Download" tip="导出当前筛选的全部流水（CSV）" aria-label="导出交易流水 CSV" @click="exportTransactions">导出 CSV</ReButton>
+          </div>
         </template>
         <template #col-transactionNo="{ row }">
           <el-popover
@@ -871,3 +917,15 @@ function txStatusSub(row: TransactionRecord): string {
     </ReDrawer>
   </div>
 </template>
+
+<style scoped>
+/* 过滤栏顶行：状态快捷筛选 + 导出按钮（导出对当前筛选全量，非当前页） */
+.tx-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  justify-content: space-between;
+}
+</style>
