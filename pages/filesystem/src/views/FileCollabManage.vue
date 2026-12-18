@@ -629,7 +629,7 @@ function schedulePublishSpaceDocs(): void {
  */
 function applySpaceDocs(): void {
   const map = spaceMap.value;
-  if (!map || !listReady.value || !presence.synced.value) return;
+  if (!map || !listReady.value) return;
   applyingRemoteDocs = true;
   try {
     const byId = new Map<string, FileCollabInfo>();

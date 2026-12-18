@@ -95,7 +95,7 @@ export function useCollabRoom(
     offStatus = handle.provider.on("status", (event: { status: CollabConnState }) => {
       status.value = event.status;
     });
-    offSync = handle.provider.on("sync", (isSynced: boolean) => {
+    offSync = handle.provider.on("synced", (isSynced: boolean) => {
       synced.value = isSynced;
     });
     handle.provider.awareness.on("change", refreshPeers);

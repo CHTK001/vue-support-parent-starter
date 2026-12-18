@@ -8,19 +8,86 @@
       </button>
     </header>
 
+    <div v-if="restoredAt" class="mx-compose__restore" role="status">
+      <ReIcon name="EditPen" :size="13" />
+      <span class="mx-compose__restore-text">已恢复 {{ restoredLabel }} 未发送的内容（自动草稿）</span>
+      <button type="button" class="mx-compose__restore-reset" @click="discardDraft">清空重写</button>
+    </div>
+
     <div class="mx-compose__fields">
-      <label class="mx-field">
+      <div class="mx-field">
         <span class="mx-field__label">收件人</span>
-        <input v-model="form.to" class="mx-input" placeholder="a@example.com，多个用逗号分隔" autocomplete="off" />
-      </label>
-      <label class="mx-field">
+        <div class="mx-addr">
+          <input
+            v-model="form.to"
+            class="mx-input"
+            placeholder="a@example.com，多个用逗号分隔"
+            autocomplete="off"
+            aria-label="收件人"
+            @input="onAddressInput('to')"
+            @focus="onAddressInput('to')"
+            @blur="hideSuggest('to')"
+            @keydown.down.prevent="moveSuggest('to', 1)"
+            @keydown.up.prevent="moveSuggest('to', -1)"
+            @keydown.enter.prevent="pickSuggest('to')"
+            @keydown.esc.stop="hideSuggest('to')"
+          />
+          <ul v-if="suggest.to.length" class="mx-suggest" role="listbox" aria-label="收件人补全">
+            <li v-for="(item, index) in suggest.to" :key="item.address">
+              <button
+                type="button"
+                class="mx-suggest__item"
+                :class="{ 'is-on': index === active.to }"
+                role="option"
+                :aria-selected="index === active.to"
+                @mousedown.prevent="applySuggest('to', item)"
+              >
+                <span class="ellipsis">{{ item.address }}</span>
+                <em>{{ item.count }} 次</em>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="mx-field">
         <span class="mx-field__label">抄送</span>
-        <input v-model="form.cc" class="mx-input" placeholder="可空，多个用逗号分隔" autocomplete="off" />
-      </label>
-      <label class="mx-field">
+        <div class="mx-addr">
+          <input
+            v-model="form.cc"
+            class="mx-input"
+            placeholder="可空，多个用逗号分隔"
+            autocomplete="off"
+            aria-label="抄送"
+            @input="onAddressInput('cc')"
+            @focus="onAddressInput('cc')"
+            @blur="hideSuggest('cc')"
+            @keydown.down.prevent="moveSuggest('cc', 1)"
+            @keydown.up.prevent="moveSuggest('cc', -1)"
+            @keydown.enter.prevent="pickSuggest('cc')"
+            @keydown.esc.stop="hideSuggest('cc')"
+          />
+          <ul v-if="suggest.cc.length" class="mx-suggest" role="listbox" aria-label="抄送补全">
+            <li v-for="(item, index) in suggest.cc" :key="item.address">
+              <button
+                type="button"
+                class="mx-suggest__item"
+                :class="{ 'is-on': index === active.cc }"
+                role="option"
+                :aria-selected="index === active.cc"
+                @mousedown.prevent="applySuggest('cc', item)"
+              >
+                <span class="ellipsis">{{ item.address }}</span>
+                <em>{{ item.count }} 次</em>
+              </button>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="mx-compose__hint">发送成功后，收件人与抄送会按当前账号记住；下次输入几个字符即可补全。</div>
+      <div class="mx-field">
         <span class="mx-field__label">主题</span>
-        <input v-model="form.subject" class="mx-input" placeholder="邮件主题" autocomplete="off" />
-      </label>
+        <input v-model="form.subject" class="mx-input" placeholder="邮件主题" autocomplete="off" aria-label="主题" />
+      </div>
       <label class="mx-field">
         <span class="mx-field__label">正文格式</span>
         <ReSegmented
@@ -70,12 +137,14 @@
  * <p>回执只在 HTML 正文生效（后端注入 1×1 像素）；纯文本时开关仍是用户意图，
  * 但界面明确提示「不注入」，发起时也不会带 tracking。</p>
  */
-import { reactive, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import ReIcon from '@repo/ui/re-icon';
 import ReSegmented from '@repo/ui/re-segmented';
 import type { MailboxSendRequest } from '../api/mailbox';
 import { markdownToHtml, plainToHtml } from './mailx-format';
 import MailxBodyEditor from './MailxBodyEditor.vue';
+import { clearComposeDraft, loadComposeDraft, saveComposeDraft } from './mailx-draft';
+import { suggestAddresses, type AddressEntry } from './mailx-addressbook';
 
 const props = defineProps<{
   sender?: string;
@@ -84,6 +153,8 @@ const props = defineProps<{
   sending?: boolean;
   savingDraft?: boolean;
   prefill?: Partial<MailboxSendRequest> | null;
+  /** 发件账号标识：本地自动草稿与地址簿按账号分键 */
+  accountId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -120,6 +191,135 @@ const trackingOptions = [
   { label: '开启', value: 'on' },
   { label: '关闭', value: 'off' },
 ];
+
+/** 地址补全：两个字段各自的候选与键盘高亮下标 */
+const suggest = reactive<{ to: AddressEntry[]; cc: AddressEntry[] }>({ to: [], cc: [] });
+const active = reactive<{ to: number; cc: number }>({ to: -1, cc: -1 });
+
+/** 本地自动草稿的恢复时间（0 = 没有恢复，不显示提示条） */
+const restoredAt = ref(0);
+
+/** 草稿自动保存定时器 */
+let draftTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** 恢复提示里的时间文案 */
+const restoredLabel = computed(() => (restoredAt.value ? new Date(restoredAt.value).toLocaleString() : ''));
+
+/**
+ * 取输入串最后一个分隔符之后的片段（补全的检索词）。
+ *
+ * @param raw 输入串
+ * @returns 检索词
+ */
+function lastToken(raw: string): string {
+  const parts = String(raw || '').split(/[,;，；]/);
+  return (parts[parts.length - 1] || '').trim();
+}
+
+/**
+ * 输入 / 聚焦时刷新候选。
+ *
+ * @param field 收件人 or 抄送
+ */
+function onAddressInput(field: 'to' | 'cc'): void {
+  const token = lastToken(field === 'to' ? form.to : form.cc);
+  suggest[field] = token ? suggestAddresses(token) : [];
+  active[field] = suggest[field].length ? 0 : -1;
+}
+
+/**
+ * 收起候选（失焦 / Esc）。
+ *
+ * @param field 收件人 or 抄送
+ */
+function hideSuggest(field: 'to' | 'cc'): void {
+  suggest[field] = [];
+  active[field] = -1;
+}
+
+/**
+ * 键盘上下移动候选高亮。
+ *
+ * @param field 收件人 or 抄送
+ * @param delta 方向
+ */
+function moveSuggest(field: 'to' | 'cc', delta: number): void {
+  const list = suggest[field];
+  if (!list.length) return;
+  active[field] = (active[field] + delta + list.length) % list.length;
+}
+
+/**
+ * 回车确认当前高亮项。
+ *
+ * @param field 收件人 or 抄送
+ */
+function pickSuggest(field: 'to' | 'cc'): void {
+  const list = suggest[field];
+  if (!list.length) return;
+  const index = active[field] >= 0 ? active[field] : 0;
+  applySuggest(field, list[index]);
+}
+
+/**
+ * 把候选写回输入框：替换正在输入的最后一个片段，并补上分隔符。
+ *
+ * @param field 收件人 or 抄送
+ * @param entry 选中的地址
+ */
+function applySuggest(field: 'to' | 'cc', entry: AddressEntry): void {
+  const raw = field === 'to' ? form.to : form.cc;
+  const parts = String(raw || '').split(/[,;，；]/);
+  parts[parts.length - 1] = entry.address;
+  form[field] = `${parts.map(item => item.trim()).filter(Boolean).join(', ')}, `;
+  hideSuggest(field);
+}
+
+/** 丢弃恢复出来的草稿，回到空白写信 */
+function discardDraft(): void {
+  clearComposeDraft(props.accountId);
+  form.to = '';
+  form.cc = '';
+  form.subject = '';
+  form.content = '';
+  form.contentType = 'text';
+  form.tracking = true;
+  restoredAt.value = 0;
+}
+
+// 输入防抖落本地草稿：关掉面板 / 刷新页面后还能接上
+watch(form, () => {
+  if (draftTimer) clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    saveComposeDraft(props.accountId, {
+      at: Date.now(),
+      to: form.to,
+      cc: form.cc,
+      subject: form.subject,
+      content: form.content,
+      contentType: form.contentType,
+      tracking: form.tracking,
+    });
+  }, 700);
+}, { deep: true });
+
+onMounted(() => {
+  const draft = loadComposeDraft(props.accountId);
+  if (!draft) return;
+  // 回复 / 转发带来的预填优先，不覆盖成上次的未发送内容
+  if (form.to || form.subject || form.content) return;
+  form.to = draft.to;
+  form.cc = draft.cc;
+  form.subject = draft.subject;
+  form.content = draft.content;
+  form.contentType = draft.contentType;
+  form.tracking = draft.tracking;
+  restoredAt.value = draft.at || Date.now();
+});
+
+onBeforeUnmount(() => {
+  if (draftTimer) clearTimeout(draftTimer);
+});
 
 /** 外部预填（回复 / 转发）变化时同步到表单 */
 watch(() => props.prefill, (prefill) => {
@@ -301,6 +501,100 @@ function onDraft(): void {
 }
 
 .mx-field__hint {
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+/* 本地自动草稿的恢复提示条 */
+.mx-compose__restore {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 18px 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--brand-50);
+  color: var(--brand-600);
+  font-size: 12px;
+}
+
+.mx-compose__restore-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mx-compose__restore-reset {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* 地址输入 + 补全浮层 */
+.mx-addr {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.mx-suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+
+.mx-suggest__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mx-suggest__item.is-on,
+.mx-suggest__item:hover {
+  background: var(--brand-50);
+}
+
+.mx-suggest__item span {
+  flex: 1;
+  min-width: 0;
+}
+
+.mx-suggest__item em {
+  flex: none;
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-style: normal;
+}
+
+.mx-compose__hint {
+  margin: -2px 0 0 72px;
   color: var(--text-tertiary);
   font-size: 11px;
 }

@@ -126,7 +126,6 @@ let ytext: Y.Text | null = null;
 /** 房间文档（种子标记用） */
 let ydoc: Y.Doc | null = null;
 /** 正在把远端内容写回 textarea（避免 input 事件反向覆盖） */
-let applyingRemote = false;
 let disposed = false;
 
 /** 文本变化观察器 */
@@ -190,13 +189,11 @@ function onInput(e: Event): void {
     endPrev -= 1;
     endNext -= 1;
   }
-  applyingRemote = true;
   ytext.doc?.transact(() => {
     if (endPrev > start) ytext?.delete(start, endPrev - start);
     const inserted = next.slice(start, endNext);
     if (inserted) ytext?.insert(start, inserted);
   });
-  applyingRemote = false;
   text.value = next;
   void nextTick(() => {
     if (document.activeElement === el) el.setSelectionRange(caret, caret);
@@ -308,13 +305,28 @@ onMounted(() => {
   ydoc = handle.doc;
   ytext = handle.doc.getText("content");
   ytext.observe(onRemoteText);
-  // 同步完成后才敢种内容：先看远端有没有内容，空房间才用快照种子
-  handle.provider.on("sync", (isSynced: boolean) => {
-    if (!isSynced) return;
-    if (ytext && ytext.length === 0) seedIfEmpty();
-    if (ytext) text.value = ytext.toString();
+
+  /**
+   * 空房间才用快照种内容。
+   *
+   * <p>y-websocket 的 {@code synced} 事件只在收到 sync step2 时触发，而**房间的第一个
+   * 客户端**（服务端本来就没有状态）往往只收到 step1、永远等不到 step2；所以不能
+   * 只靠 {@code synced}，还要在连接建立后与一个短宽限期各试一次。</p>
+   */
+  const trySeed = (): void => {
+    if (disposed || !ytext || !ydoc) return;
+    if (ytext.length === 0) seedIfEmpty();
+    if (ytext.length > 0) text.value = ytext.toString();
+  };
+  handle.provider.on("synced", (isSynced: boolean) => {
+    if (isSynced) trySeed();
   });
-  // 断线时也先按快照铺一次，避免编辑器空着（联网后会与远端合并）
+  handle.provider.on("status", (event: { status: string }) => {
+    if (event.status === "connected") window.setTimeout(trySeed, 400);
+  });
+  // 宽限期：服务不可达时也要能把快照铺进编辑器（联网后再与远端合并）
+  const seedTimer = window.setTimeout(trySeed, 800);
+
   if (ytext.length === 0) {
     text.value = initialSnapshot.value;
   } else {
@@ -333,7 +345,10 @@ onMounted(() => {
     if (disposed || !canPoll(document.visibilityState === "visible")) return;
     void refreshSnapshot(true);
   }, 15000);
-  onBeforeUnmount(() => clearInterval(timer));
+  onBeforeUnmount(() => {
+    clearInterval(timer);
+    clearTimeout(seedTimer);
+  });
 });
 
 onBeforeUnmount(async () => {

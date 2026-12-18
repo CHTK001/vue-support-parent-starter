@@ -32,6 +32,7 @@
           :sending="sending"
           :saving-draft="savingDraft"
           :prefill="composePrefill"
+          :account-id="account?.accountId || ''"
           @send="sendMail"
           @draft="saveDraft"
           @close="closeCompose"
@@ -170,6 +171,8 @@ import {
 } from '../api/mailbox';
 import { confirmThen } from '../../shared/confirmThen';
 import { folderIcon, rowKey, subjectOf } from './mailx-format';
+import { clearComposeDraft } from './mailx-draft';
+import { rememberAddresses } from './mailx-addressbook';
 
 /** 每页取多少封 */
 const PAGE_SIZE = 30;
@@ -669,6 +672,10 @@ async function sendMail(payload: MailboxSendRequest): Promise<void> {
     const result = await sendMailboxMessage(accountId, payload);
     if (result?.success) {
       message.success(result.tracked ? '邮件已发送（已开启已读回执）' : '邮件已发送');
+      // 发出去过的地址按当前用户记住（下次写信补全），并清掉本地自动草稿
+      rememberAddresses(payload.to);
+      rememberAddresses(payload.cc ?? []);
+      clearComposeDraft(accountId);
       closeCompose();
       activeFolder.value = sentKey.value;
       await syncList(true);
@@ -697,6 +704,9 @@ async function saveDraft(payload: MailboxSendRequest): Promise<void> {
   savingDraft.value = true;
   try {
     await saveMailboxDraft(accountId, payload);
+    rememberAddresses(payload.to);
+    rememberAddresses(payload.cc ?? []);
+    clearComposeDraft(accountId);
     message.success('已存入草稿箱');
     closeCompose();
     activeFolder.value = draftKey.value;
@@ -898,14 +908,17 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* 画布（最底层）：品牌色调的深一档底色，让右侧圆角岛浮起来。
+ * 四层色阶：画布（brand 混 --bg-page）→ 账号树白卡（--bg-container）
+ * → 列表列（brand 6% 混白）→ 阅读区纯白（--bg-container）。 */
 .mx-page {
   display: flex;
   height: 100%;
   min-height: 0;
   background:
-    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 22%, transparent), transparent 68%),
-    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 16%, transparent), transparent 62%),
-    color-mix(in srgb, var(--brand-500) 10%, var(--bg-fill));
+    radial-gradient(900px 480px at 6% -12%, color-mix(in srgb, var(--brand-500) 26%, transparent), transparent 68%),
+    radial-gradient(760px 420px at 104% -6%, color-mix(in srgb, var(--brand-500) 18%, transparent), transparent 62%),
+    color-mix(in srgb, var(--brand-500) 16%, var(--bg-page));
 }
 
 .mx-canvas {

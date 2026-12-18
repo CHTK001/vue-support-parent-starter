@@ -398,6 +398,7 @@ async function probeAllCdc() {
   cdcBatchProbing.value = true;
   let available = 0;
   let unavailable = 0;
+  let failed = 0;
   try {
     const queue = targets;
     const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
@@ -410,7 +411,7 @@ async function probeAllCdc() {
           const res = await http()
             .get("/ms/monitor/datasync/cdc-capability")
             .query({ datasourceId: item.id })
-            // 单个源挂住不能拖死整批：显式超时，失败按「不可用」计数后继续下一个
+            // 单个源挂住不能拖死整批：显式超时，失败后继续下一个
             .timeout(20000)
             .then((r) => unwrapResult<CdcProbeResult>(r));
           if (res) {
@@ -422,15 +423,19 @@ async function probeAllCdc() {
             }
           }
         } catch {
-          unavailable += 1;
+          // 超时/网络错误**不是**「不可用」结论：只计失败，既不写徽标也不冒充结论
+          failed += 1;
         }
       }
     });
     await Promise.all(workers);
+    const failText = failed ? `，探测失败 ${failed} 个（超时或网络异常）` : "";
     if (available) {
-      message.success(`CDC 可用 ${available} 个${unavailable ? `，不可用 ${unavailable} 个` : ""}`);
+      message.success(`CDC 可用 ${available} 个${unavailable ? `，不可用 ${unavailable} 个` : ""}${failText}`);
+    } else if (unavailable) {
+      message.warning(`CDC 探测完成：${unavailable} 个不可用${failText}`);
     } else {
-      message.warning(`CDC 探测完成：${unavailable} 个不可用`);
+      message.warning(`CDC 探测未得到结论：${failed} 个探测失败（超时或网络异常）`);
     }
   } finally {
     cdcBatchProbing.value = false;

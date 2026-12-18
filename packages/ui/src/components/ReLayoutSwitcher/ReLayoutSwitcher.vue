@@ -7,6 +7,7 @@
  */
 import { computed } from "vue";
 import ReIcon from "../ReIcon";
+import ReLayoutStrokeIcon, { STROKE_ICON_NAMES } from "../ReLayoutStrokeIcon/ReLayoutStrokeIcon.vue";
 import type { ReLayoutSwitcherItem } from "./types";
 
 defineOptions({ name: "ReLayoutSwitcher", inheritAttrs: false });
@@ -32,6 +33,11 @@ function pick(id: string): void {
   if (id !== activeId.value) emit("update:modelValue", id);
   emit("select", id);
 }
+
+/** 图标名命中描边图标集时走 Winc 式细描边（与页签 / 状态栏同一口径），否则回落 ReIcon */
+function isStrokeIcon(name?: string): boolean {
+  return !!name && STROKE_ICON_NAMES.has(name);
+}
 </script>
 
 <template>
@@ -48,7 +54,8 @@ function pick(id: string): void {
       :aria-pressed="item.id === activeId"
       @click="pick(item.id)"
     >
-      <ReIcon :name="item.icon" :size="14" />
+      <ReLayoutStrokeIcon v-if="isStrokeIcon(item.icon)" :name="item.icon!" :size="15" />
+      <ReIcon v-else :name="item.icon" :size="14" />
       <span v-if="item.badge" class="re-layout-switcher__badge" :class="{ 'is-dot': item.badge === true }">
         {{ item.badge === true ? "" : item.badge }}
       </span>

@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "../../pages/src/shims-vue.d.ts"]
 }

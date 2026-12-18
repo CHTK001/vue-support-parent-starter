@@ -52,8 +52,9 @@ const props = withDefaults(defineProps<{
   hostName?: string;
   spec?: HostSpec | null;
   whole?: WholeMachine | null;
-  refreshMs?: number;
-}>(), { hostId: null, hostName: "", spec: null, whole: null, refreshMs: 2000 });
+  /** 后端推送计数：进程/全机分区到达一次加一，页面据此重取（前端不再自建定时器） */
+  pushTick?: number;
+}>(), { hostId: null, hostName: "", spec: null, whole: null, pushTick: 0 });
 
 /* ---------------- 状态 ---------------- */
 
@@ -67,7 +68,6 @@ const filterOpen = ref(false);
 const viewMode = ref<"app" | "list">("app");
 const collapsed = ref<Set<string>>(new Set());
 const selectedPid = ref<number | null>(null);
-const intervalMs = ref(Math.max(1000, props.refreshMs));
 
 const route = useRoute();
 const router = useRouter();
@@ -86,7 +86,6 @@ function openHistory(): void {
 interface RowRate { readKb: number; writeKb: number; netKb: number }
 const rates = ref<Map<number, RowRate>>(new Map());
 let prevSample = new Map<number, { read: number; write: number; at: number }>();
-let timer: number | null = null;
 
 function toNum(v: unknown): number {
   const n = Number(v);
@@ -183,13 +182,10 @@ async function load(silent = false): Promise<void> {
   }
 }
 
-function restartTimer(): void {
-  if (timer) window.clearInterval(timer);
-  timer = window.setInterval(() => void load(true), intervalMs.value);
-}
-function cycleInterval(): void {
-  intervalMs.value = intervalMs.value >= 10000 ? 2000 : intervalMs.value + (intervalMs.value < 5000 ? 3000 : 5000);
-}
+/** 推送到达：静默重取进程列表（不闪骨架、不打扰选中态） */
+watch(() => props.pushTick, () => {
+  void load(true);
+});
 
 watch(() => props.hostId, () => {
   prevSample = new Map();
@@ -197,7 +193,6 @@ watch(() => props.hostId, () => {
   booted.value = false;
   void load();
 });
-watch(intervalMs, restartTimer);
 
 /* ---------------- 视图模型 ---------------- */
 
@@ -581,11 +576,9 @@ async function copySpecs(): Promise<void> {
 
 onMounted(() => {
   void load();
-  restartTimer();
   window.addEventListener("keydown", onKeydown);
 });
 onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer);
   window.removeEventListener("keydown", onKeydown);
 });
 </script>
@@ -629,13 +622,6 @@ onBeforeUnmount(() => {
         @click="filterOpen = !filterOpen"
       />
       <ReButton layout="square" icon="Switch" tip="分屏" aria-label="分屏" disabled />
-      <ReButton
-        layout="square"
-        icon="Timer"
-        :tip="`每 ${Math.round(intervalMs / 1000)} 秒刷新`"
-        aria-label="切换刷新间隔"
-        @click="cycleInterval"
-      />
       <ReButton layout="square" icon="Refresh" tip="立即刷新" aria-label="立即刷新" :loading="loading" @click="load()" />
       <ReButton layout="square" icon="TrendCharts" tip="历史记录" aria-label="历史记录" @click="openHistory" />
       <ReButton layout="square" icon="Expand" tip="全部展开" aria-label="全部展开" @click="expandAll" />
@@ -836,7 +822,6 @@ onBeforeUnmount(() => {
       <span>分页缓冲池 {{ pagefileText }}</span>
       <span>已运行 {{ uptimeText }}</span>
       <span class="ap-foot__right">
-        <ReButton size="small" :show-text="true" @click="cycleInterval">每 {{ Math.round(intervalMs / 1000) }} 秒刷新</ReButton>
         <ReTag v-if="operatorName" type="primary" size="small">{{ operatorName }}</ReTag>
       </span>
     </footer>

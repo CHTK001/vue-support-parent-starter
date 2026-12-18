@@ -22,11 +22,11 @@
         <ReIcon name="Star" :size="16" />
         <span class="mx-navitem__label">星标</span>
       </button>
-      <button type="button" class="mx-navitem" :class="{ 'is-on': !unified && activeFolder === draftKey }" @click="$emit('select-folder', draftKey)">
+      <button type="button" class="mx-navitem" :class="{ 'is-on': !unified && activeFolder === draftKey }" @click="draftKey && $emit('select-folder', draftKey)">
         <ReIcon name="EditPen" :size="16" />
         <span class="mx-navitem__label">草稿</span>
       </button>
-      <button type="button" class="mx-navitem" :class="{ 'is-on': !unified && activeFolder === sentKey }" @click="$emit('select-folder', sentKey)">
+      <button type="button" class="mx-navitem" :class="{ 'is-on': !unified && activeFolder === sentKey }" @click="sentKey && $emit('select-folder', sentKey)">
         <ReIcon name="Promotion" :size="16" />
         <span class="mx-navitem__label">已发送</span>
       </button>
@@ -85,15 +85,35 @@
       </div>
     </div>
 
-    <div class="mx-side__bottom">
-      <button type="button" class="mx-navitem" @click="$emit('open-accounts')">
-        <ReIcon name="User" :size="16" />
-        <span class="mx-navitem__label">账号</span>
-      </button>
-      <button type="button" class="mx-navitem" @click="$emit('open-settings')">
+    <div ref="rootEl" class="mx-side__foot">
+      <button
+        type="button"
+        class="mx-side__gear"
+        :class="{ 'is-on': panelOpen }"
+        aria-label="设置与账号"
+        aria-haspopup="menu"
+        :aria-expanded="panelOpen"
+        title="设置与账号"
+        @click="panelOpen = !panelOpen"
+      >
         <ReIcon name="Setting" :size="16" />
-        <span class="mx-navitem__label">设置</span>
       </button>
+      <div v-if="panelOpen" class="mx-side__panel" role="menu" aria-label="设置与账号">
+        <button type="button" class="mx-side__panel-item" role="menuitem" @click="pick('accounts')">
+          <ReIcon name="User" :size="14" />
+          <span class="mx-side__panel-copy">
+            <b>账号资产</b>
+            <em>新增 / 编辑收信账号</em>
+          </span>
+        </button>
+        <button type="button" class="mx-side__panel-item" role="menuitem" @click="pick('settings')">
+          <ReIcon name="Setting" :size="14" />
+          <span class="mx-side__panel-copy">
+            <b>系统设置</b>
+            <em>参数配置与全局开关</em>
+          </span>
+        </button>
+      </div>
     </div>
   </aside>
 </template>
@@ -101,12 +121,15 @@
 <script setup lang="ts">
 /**
  * MailX 侧栏：顶部写邮件、视图入口（全部收件箱 / 星标 / 草稿 / 已发送）、
- * 「邮箱」分组下的账号树（服务商徽标 + 未读数 + 展开文件夹）、底部账号与设置。
+ * 「邮箱」分组下的账号树（服务商徽标 + 未读数 + 展开文件夹）。
+ *
+ * <p>底部收成一颗设置图标：点开才是「账号资产 / 系统设置」浮层，
+ * 把常驻的两行入口让给账号树，纵向空间更宽松。</p>
  *
  * <p>纯展示 + 事件，不发请求：账号、文件夹与未读数都由工作台传入，
  * 保证列表、侧栏、阅读区共用同一份数据。</p>
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import ReIcon from '@repo/ui/re-icon';
 import MailAccountBadge from '../components/MailAccountBadge.vue';
 import type { SysAccount } from '../api/account';
@@ -129,7 +152,7 @@ const props = defineProps<{
   sentKey?: string;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'compose'): void;
   (e: 'select-unified'): void;
   (e: 'select-starred'): void;
@@ -138,6 +161,57 @@ defineEmits<{
   (e: 'open-accounts'): void;
   (e: 'open-settings'): void;
 }>();
+
+/** 侧栏底部根节点（点外部收起浮层用） */
+const rootEl = ref<HTMLElement | null>(null);
+
+/** 底部设置浮层是否展开 */
+const panelOpen = ref(false);
+
+/**
+ * 浮层入口：账号资产 / 系统设置。
+ *
+ * @param target 目标入口
+ */
+function pick(target: 'accounts' | 'settings'): void {
+  panelOpen.value = false;
+  if (target === 'accounts') {
+    emit('open-accounts');
+    return;
+  }
+  emit('open-settings');
+}
+
+/**
+ * 点浮层外部收起。
+ *
+ * @param event 点击事件
+ */
+function onDocumentClick(event: MouseEvent): void {
+  if (!panelOpen.value) return;
+  const host = rootEl.value;
+  if (host && !host.contains(event.target as Node)) panelOpen.value = false;
+}
+
+/**
+ * Esc 收起浮层。
+ *
+ * @param event 键盘事件
+ */
+function onDocumentKey(event: KeyboardEvent): void {
+  if (event.key === 'Escape') panelOpen.value = false;
+}
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick);
+  document.addEventListener('keydown', onDocumentKey);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick);
+  document.removeEventListener('keydown', onDocumentKey);
+});
+
 
 /** 文件夹按语义排序（收件箱 / 已发送 / 草稿 / 归档 …） */
 const sortedFolders = computed(() => {
@@ -169,6 +243,7 @@ function unreadOf(id: string): number {
 
 <style scoped>
 .mx-side {
+  position: relative;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -420,11 +495,86 @@ function unreadOf(id: string): number {
   cursor: pointer;
 }
 
-.mx-side__bottom {
+/* 底部收成一颗设置图标 + 上弹浮层，把两行常驻入口的空间让给账号树 */
+.mx-side__foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.mx-side__gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.16s var(--ease-out, ease), color 0.16s var(--ease-out, ease);
+}
+
+.mx-side__gear:hover,
+.mx-side__gear.is-on {
+  background: var(--brand-50);
+  color: var(--brand-600);
+}
+
+.mx-side__panel {
+  position: absolute;
+  right: 10px;
+  bottom: 46px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 216px;
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-container);
+  box-shadow: var(--shadow-lg);
+}
+
+.mx-side__panel-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mx-side__panel-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.mx-side__panel-copy {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.mx-side__panel-copy b {
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mx-side__panel-copy em {
+  color: var(--text-tertiary);
+  font-size: 11px;
+  font-style: normal;
 }
 </style>

@@ -13,6 +13,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import { fetchHostProfile, fetchHostProfileSection, getHost } from "../api";
+import { hostAssetsSse } from "../services/realtime";
 import ArgusProcesses, { type WholeMachine } from "../components/profile/ArgusProcesses.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 
@@ -109,10 +110,34 @@ async function loadDisks(): Promise<void> {
   }
 }
 
-/** 全机口径（CPU/内存/缓存/分页缓冲/线程/句柄/运行时长）：进程页表头合计与底栏都读它 */
+/** 全机口径（CPU/内存/缓存/分页缓冲/线程/句柄/运行时长）：表头合计与底栏都读它 */
 const whole = ref<WholeMachine | null>(null);
-let wholeTimer: number | null = null;
+/** 后端推送计数：进程分区推送到达一次加一，进程页据此静默重取 */
+const sectionTick = ref(0);
+let offSection: (() => void) | null = null;
 
+function applyWhole(info: Record<string, unknown> | null | undefined): void {
+  if (!info) return;
+  const n = (v: unknown): number | null => {
+    const x = Number(v);
+    return v == null || !Number.isFinite(x) ? null : x;
+  };
+  whole.value = {
+    cpuPercent: n(info.cpuPercent),
+    memUsedMb: n(info.memoryMb),
+    memTotalMb: n(info.memoryTotalMb),
+    cachedBytes: n(info.cachedBytes),
+    pagefileUsedMb: n(info.pagefileUsedMb),
+    pagefileTotalMb: n(info.pagefileTotalMb),
+    uptimeSec: n(info.uptimeSec),
+    threadCount: n(info.threadCount),
+    handleCount: n(info.handleCount),
+    processCount: n(info.processCount),
+    gpuPercent: n(info.gpuPercent),
+  };
+}
+
+/** 首屏取一次全机口径；之后一律由后端推送更新，前端不建定时器 */
 async function loadWhole(): Promise<void> {
   const id = hostId.value;
   if (!id) {
@@ -121,24 +146,7 @@ async function loadWhole(): Promise<void> {
   }
   try {
     const profile = await fetchHostProfile(id);
-    const info = (profile?.info ?? {}) as Record<string, unknown>;
-    const n = (v: unknown): number | null => {
-      const x = Number(v);
-      return v == null || !Number.isFinite(x) ? null : x;
-    };
-    whole.value = {
-      cpuPercent: n(info.cpuPercent),
-      memUsedMb: n(info.memoryMb),
-      memTotalMb: n(info.memoryTotalMb),
-      cachedBytes: n(info.cachedBytes),
-      pagefileUsedMb: n(info.pagefileUsedMb),
-      pagefileTotalMb: n(info.pagefileTotalMb),
-      uptimeSec: n(info.uptimeSec),
-      threadCount: n(info.threadCount),
-      handleCount: n(info.handleCount),
-      processCount: n(info.processCount),
-      gpuPercent: n(info.gpuPercent),
-    };
+    applyWhole((profile?.info ?? null) as Record<string, unknown> | null);
   } catch {
     whole.value = null;
   }
@@ -179,11 +187,16 @@ watch(hostId, () => {
 
 onMounted(() => {
   reload();
-  // 全机口径（CPU/缓存/句柄…）比进程列表变化慢，5 秒刷一次就够
-  wholeTimer = window.setInterval(() => void loadWhole(), 5000);
+  // 九段分区推送：info 更新全机口径，processes 触发进程页静默重取（刷新节奏由后端配置决定）
+  offSection = hostAssetsSse.onHostSection(push => {
+    if (push.hostId !== hostId.value) return;
+    if (push.section === "info") applyWhole(push.data as Record<string, unknown> | null);
+    if (push.section === "processes") sectionTick.value += 1;
+  });
 });
 onBeforeUnmount(() => {
-  if (wholeTimer) window.clearInterval(wholeTimer);
+  offSection?.();
+  offSection = null;
 });
 </script>
 
@@ -199,7 +212,7 @@ onBeforeUnmount(() => {
       :host-name="hostName"
       :spec="spec"
       :whole="whole"
-      :refresh-ms="2000"
+      :push-tick="sectionTick"
     />
   </div>
 </template>

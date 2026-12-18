@@ -25,13 +25,13 @@
         </div>
         <span class="mx-list__spacer" />
         <template v-if="selectionMode">
-          <button type="button" class="mx-icon" :title="`标为已读（${selectedKeys.length}）`" aria-label="批量标为已读" :disabled="!selectedKeys.length" @click="$emit('batch-seen')">
+          <button type="button" class="mx-icon" :title="`标为已读（${selectedKeys?.length ?? 0}）`" aria-label="批量标为已读" :disabled="!selectedKeys?.length" @click="$emit('batch-seen')">
             <ReIcon name="Message" :size="15" />
           </button>
-          <button type="button" class="mx-icon" title="归档选中" aria-label="批量归档" :disabled="!selectedKeys.length" @click="$emit('batch-archive')">
+          <button type="button" class="mx-icon" title="归档选中" aria-label="批量归档" :disabled="!selectedKeys?.length" @click="$emit('batch-archive')">
             <ReIcon name="Box" :size="15" />
           </button>
-          <button type="button" class="mx-icon is-danger" title="删除选中" aria-label="批量删除" :disabled="!selectedKeys.length" @click="$emit('batch-delete')">
+          <button type="button" class="mx-icon is-danger" title="删除选中" aria-label="批量删除" :disabled="!selectedKeys?.length" @click="$emit('batch-delete')">
             <ReIcon name="Delete" :size="15" />
           </button>
         </template>
@@ -219,6 +219,8 @@ function onScroll(event: Event): void {
 </script>
 
 <style scoped>
+/* 列表列：品牌 6% 混白，比阅读区（纯白）和画布（深品牌底）都不同，
+ * 展开成独立的一列底色而不是和底色同色。 */
 .mx-list {
   display: flex;
   flex: none;
@@ -226,7 +228,7 @@ function onScroll(event: Event): void {
   width: 420px;
   min-height: 0;
   border-right: 1px solid var(--border-subtle);
-  background: var(--bg-fill);
+  background: color-mix(in srgb, var(--brand-500) 6%, var(--bg-container));
 }
 
 .mx-list__head {
@@ -388,11 +390,11 @@ function onScroll(event: Event): void {
 }
 
 .mx-row.is-on {
-  background: var(--brand-50);
+  background: var(--brand-100);
 }
 
 .mx-row.is-checked {
-  background: var(--brand-50);
+  background: var(--brand-100);
 }
 
 .mx-row__dot {

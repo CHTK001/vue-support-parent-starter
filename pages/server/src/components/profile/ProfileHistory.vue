@@ -167,6 +167,11 @@ const lanes = computed(() => laneKeys.value.map(k => LANE_CATALOG.find(d => d.ke
 
 function addLane(key: string): void { if (key && !laneKeys.value.includes(key)) { laneKeys.value = [...laneKeys.value, key]; } }
 function removeLane(key: string): void { laneKeys.value = laneKeys.value.filter(k => k !== key); }
+/** 顶部 chip 点击 = 该指标轨道的开关（顶部过滤） */
+function toggleLaneByKey(key: string): void {
+  if (!LANE_CATALOG.some(d => d.key === key)) return;
+  if (laneKeys.value.includes(key)) removeLane(key); else addLane(key);
+}
 const addOpen = ref(false);
 
 /* ---------- 画图 ---------- */
@@ -199,7 +204,7 @@ function tipHtml(items: unknown, isPct: boolean): string {
   const c = palette.value;
   const ts = Number(arr[0].axisValue ?? arr[0].value?.[0] ?? 0);
   const d = new Date(ts);
-  const head = `<div style="display:flex;align-items:baseline;gap:8px"><b style="color:${c.ink};font-size:12.5px">${d.getMonth() + 1}月${d.getDate()}日 ${fmtClock(ts)}</b><span style="color:${c.ink3};font-size:11px">${sampleHint.value}</span></div>`;
+  const head = `<div style="display:flex;align-items:baseline;gap:8px"><b style="color:${c.ink};font-size:12.5px">${d.getMonth() + 1}月${d.getDate()}日 ${fmtClock(ts)}</b></div>`;
   const rows = arr.map((it) => {
     const v = it.value?.[1];
     const text = v == null ? "—" : (isPct ? `${fmt1(Number(v))}%` : fmtRate(Number(v)));
@@ -503,9 +508,9 @@ function earliestText(): string {
   <section class="ah">
     <!-- 0. 顶部条：● 实时 · 系统历史 / 进程观察 · 时间窗口 · 更多（Argus 历史页顶栏） -->
     <div class="ah-top">
-      <button class="ah-live" :class="{ 'is-on': live }" type="button" :aria-pressed="live ? 'true' : 'false'" @click="live = !live">
+      <span class="ah-live" :class="{ 'is-on': live }" :title="live ? '实时：采样与推送间隔由系统配置决定' : '最近一次采样已超过 90 秒（采样间隔由系统配置决定）'">
         <i class="ah-live__dot"></i><span>实时</span>
-      </button>
+      </span>
       <div class="ah-seg" role="tablist">
         <button type="button" role="tab" :aria-selected="windowMode === 'history'" :class="{ on: windowMode === 'history' }" @click="windowMode = 'history'">系统历史</button>
         <button type="button" role="tab" :aria-selected="windowMode === 'observe'" :class="{ on: windowMode === 'observe' }" @click="windowMode = 'observe'">进程观察</button>
@@ -515,21 +520,20 @@ function earliestText(): string {
       <div class="ah-more">
         <button class="ah-iconbtn" type="button" aria-label="更多操作" title="更多操作" @click="moreOpen = !moreOpen">⋯</button>
         <div v-if="moreOpen" class="ah-more__menu">
-          <button type="button" @click="moreOpen = false; load()">刷新数据</button>
-          <button type="button" @click="moreOpen = false; loadProcs()">刷新进程</button>
           <button type="button" @click="moreOpen = false; copyLink()">复制页面链接</button>
+          <button type="button" @click="moreOpen = false; gotoProcesses()">转到进程页</button>
         </div>
       </div>
     </div>
 
     <template v-if="windowMode === 'history'">
-    <!-- 1. 读数带 -->
+    <!-- 1. 读数带（点击 chip = 过滤该指标的轨道：开/关） -->
     <div class="ah-vitals">
-      <div v-for="v in vitals" :key="v.key" class="ah-chip" :class="{ 'is-off': !v.available }">
+      <button v-for="v in vitals" :key="v.key" class="ah-chip" type="button" :class="{ 'is-off': !v.available, 'is-on': laneKeys.includes(v.key) }" :aria-pressed="laneKeys.includes(v.key) ? 'true' : 'false'" @click="toggleLaneByKey(v.key)">
         <i class="ah-chip__dot" :style="{ background: v.color }"></i>
         <span class="ah-chip__label">{{ v.label }}</span>
         <b class="ah-chip__value">{{ v.value }}</b>
-      </div>
+      </button>
       <div class="ah-vitals__right">
         <button class="ah-ghost" type="button">更多读数 <span class="ah-caret">▾</span></button>
         <div class="ah-add">
@@ -667,7 +671,6 @@ function earliestText(): string {
     <!-- 5. 脚注 -->
     <footer class="ah-foot">
       <span>{{ earliestText() }}</span>
-      <span class="ah-foot__hint">{{ live ? "实时刷新：每 2 秒读取一次最近窗口；后台采样每 5 秒一次" : "历史采样：每 5 秒记录一次；后台常驻期间刷新间隔放宽" }}</span>
     </footer>
     </template>
 
@@ -690,7 +693,7 @@ function earliestText(): string {
 
 /* ---- 顶部条（● 实时 / 系统历史·进程观察 / 时间窗口 / 更多） ---- */
 .ah-top { display: flex; align-items: center; gap: 8px; }
-.ah-live { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.ah-live { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-size: 12px; }
 .ah-live.is-on { color: var(--text-primary); }
 .ah-live__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); }
 .ah-live.is-on .ah-live__dot { background: var(--pulse-online, #35a35b); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pulse-online, #35a35b) 18%, transparent); }
@@ -707,7 +710,9 @@ function earliestText(): string {
 
 /* ---- 读数带 ---- */
 .ah-vitals { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ah-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); font-size: 12px; }
+.ah-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); font-size: 12px; font-family: inherit; cursor: pointer; }
+.ah-chip:hover:not(.is-off) { border-color: var(--brand-300, var(--border-default)); }
+.ah-chip.is-on { border-color: var(--brand-500); background: var(--brand-50, var(--bg-hover)); }
 .ah-chip.is-off { opacity: .55; }
 .ah-chip__dot { width: 7px; height: 7px; border-radius: 50%; }
 .ah-chip__label { color: var(--text-secondary); }
@@ -792,5 +797,4 @@ function earliestText(): string {
 
 /* ---- 脚注 ---- */
 .ah-foot { display: flex; align-items: center; gap: 12px; color: var(--text-tertiary); font-size: 12px; }
-.ah-foot__hint { margin-left: auto; }
 </style>

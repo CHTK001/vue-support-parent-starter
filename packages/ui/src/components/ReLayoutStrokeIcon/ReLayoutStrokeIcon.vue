@@ -7,6 +7,7 @@ export const STROKE_ICON_NAMES: ReadonlySet<string> = new Set([
   "dart", "shell", "docker", "git", "lock", "license", "info", "key", "table", "database",
   "image", "audio", "video", "font", "archive", "binary", "data", "text", "tex",
   "close", "plus", "search", "branch", "settings", "function", "method", "class", "variable", "module", "heading",
+  "sidebar", "files",
 ]);
 </script>
 
@@ -23,7 +24,7 @@ defineOptions({ name: "ReLayoutStrokeIcon", inheritAttrs: false });
 
 const props = withDefaults(
   defineProps<{
-    /** 图标名：chevron-right / chevron-down / folder / folder-open / file / java / xml / md / json / yml / toml / properties / package / npm / rust / go / python / code / js / ts / react / kotlin / swift / c / cpp / csharp / ruby / dart / shell / docker / git / lock / license / info / key / table / database / image / audio / video / font / archive / binary / data / text / tex / root / close / plus / search / branch / workspace / settings / function / method / class / variable / module / heading */
+    /** 图标名：chevron-right / chevron-down / folder / folder-open / file / java / xml / md / json / yml / toml / properties / package / npm / rust / go / python / code / js / ts / react / kotlin / swift / c / cpp / csharp / ruby / dart / shell / docker / git / lock / license / info / key / table / database / image / audio / video / font / archive / binary / data / text / tex / root / close / plus / search / branch / workspace / settings / function / method / class / variable / module / heading / sidebar / files */
     name?: string;
     /** 宽 px（不传按 name 内置口径：文件 12、目录 15、其余 12） */
     width?: number;
@@ -39,6 +40,7 @@ const props = withDefaults(
 function fallbackSize(name: string): { w: number; h: number } {
   if (name === "folder" || name === "folder-open" || name === "workspace") return { w: 15, h: 12 };
   if (name === "chevron-right" || name === "chevron-down") return { w: 8, h: 12 };
+  if (name === "sidebar" || name === "files") return { w: 14, h: 14 };
   return { w: 12, h: 15 };
 }
 
@@ -112,6 +114,8 @@ const PATHS: Record<string, string> = {
   variable: "M4.6 12.4 L8 3.6 L11.4 12.4 M5.6 9.6 h4.8",
   module: "M4 3.4 h8 v9.2 H4 z M6 6.4 h4 M6 9 h2.8",
   heading: "M4.4 5.2 h7.2 M4.4 8 h5.4 M4.4 10.8 h3.2",
+  sidebar: "M4.7 3.2 h6.6 a1.9 1.9 0 0 1 1.9 1.9 v5.8 a1.9 1.9 0 0 1 -1.9 1.9 H4.7 a1.9 1.9 0 0 1 -1.9 -1.9 V5.1 a1.9 1.9 0 0 1 1.9 -1.9 z M6.7 3.2 V12.8",
+  files: "M4.7 4.5 h4.2 l2.5 2.5 v1.2 M6.3 6.1 h3.9 L12.5 8.4 v3.3 a1.2 1.2 0 0 1 -1.2 1.2 H7.5 a1.2 1.2 0 0 1 -1.2 -1.2 z",
 };
 </script>
 

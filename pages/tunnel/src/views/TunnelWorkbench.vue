@@ -28,20 +28,13 @@ import { ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import {
-  ngrokList,
-  ngrokCreate,
-  ngrokUpdate,
-  ngrokDelete,
-  ngrokStart,
-  ngrokStop,
-  ngrokStreamUrl,
-  cloudflaredList,
-  cloudflaredCreate,
-  cloudflaredUpdate,
-  cloudflaredDelete,
-  cloudflaredStart,
-  cloudflaredStop,
-  cloudflaredStreamUrl,
+  listTunnels,
+  createTunnel,
+  updateTunnel,
+  deleteTunnel,
+  startTunnel,
+  stopTunnel,
+  tunnelStreamUrl,
 } from "../api/tunnelApi";
 
 /* ==================== Provider 切换 ==================== */
@@ -54,15 +47,15 @@ const drawerTitle = computed(() =>
   selected.value ? `编辑 ${props.provider} 隧道` : `新建 ${props.provider} 隧道`,
 );
 
-/** Provider 切换的 API 出口 */
+/** Provider 切换的 API 出口（后端已统一为一套路由，provider 只作列表筛选与新建归属） */
 const api = computed(() => ({
-  list: props.provider === "ngrok" ? ngrokList : cloudflaredList,
-  create: props.provider === "ngrok" ? ngrokCreate : cloudflaredCreate,
-  update: props.provider === "ngrok" ? ngrokUpdate : cloudflaredUpdate,
-  delete: props.provider === "ngrok" ? ngrokDelete : cloudflaredDelete,
-  start: props.provider === "ngrok" ? ngrokStart : cloudflaredStart,
-  stop: props.provider === "ngrok" ? ngrokStop : cloudflaredStop,
-  streamUrl: props.provider === "ngrok" ? ngrokStreamUrl() : cloudflaredStreamUrl(),
+  list: () => listTunnels(props.provider),
+  create: createTunnel,
+  update: updateTunnel,
+  delete: deleteTunnel,
+  start: startTunnel,
+  stop: stopTunnel,
+  streamUrl: tunnelStreamUrl(),
 }));
 
 /* ==================== 表格 ==================== */

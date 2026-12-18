@@ -6,7 +6,7 @@
  * 用于目视核对 ReLayout 的分栏、页签、折叠面板与 ReTree 的 compact 树样式。
  * 数据全部是本地演示数据，不触达任何接口。</p>
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ReLayout from '@repo/ui/re-layout'
 import ReLayoutStrokeIcon from '@repo/ui/re-layout-stroke-icon'
 import ReLayoutSwitcher from '@repo/ui/re-layout-switcher'
@@ -1537,6 +1537,9 @@ const showSidebar = ref(layoutPrefs.value.sidebar)
 /** 侧栏宽度（顶部视图胶囊按它对齐到资源管理器右缘） */
 const sidebarWidth = ref(300)
 
+/** 顶栏折叠按钮的图标：Winc 式「侧栏面板」描边图标（不是汉堡三横线），经 ReButton 的组件图标入口传入 */
+const SidebarToggleIcon = { name: 'LabSidebarToggle', render: () => h(ReLayoutStrokeIcon, { name: 'sidebar', size: 16 }) }
+
 /** 大纲点符号跳行：按符号名在编辑区中找首个命中行 */
 function jumpToSymbol(label: string): void {
   const name = label.replace(/^#+\s*/, '').trim()
@@ -1970,14 +1973,14 @@ function onBranchAction(action: { id: string }): void {
     >
       <template #toolbar>
         <div class="rl-lab__switcher-row">
-          <!-- 参考 Winc：左侧折叠按钮，右侧视图胶囊与资源管理器右缘对齐 -->
-          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${sidebarWidth}px` }">
+          <!-- 参考 Winc：左侧「侧栏面板」描边按钮，右侧视图胶囊与资源管理器右缘内缩对齐 -->
+          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${Math.max(160, sidebarWidth - 16)}px` }">
             <ReButton
               class="rl-lab__icon"
               flat
               layout="square"
               size="mini"
-              :icon="showSidebar ? 'Fold' : 'Expand'"
+              :icon="SidebarToggleIcon"
               tip="侧栏开关"
               aria-label="侧栏开关"
               @click="showSidebar = !showSidebar"
@@ -1986,9 +1989,9 @@ function onBranchAction(action: { id: string }): void {
               v-model="sidebarView"
               class="rl-lab__switcher"
               :items="[
-                { id: 'files', icon: 'DocumentCopy', title: '文件' },
-                { id: 'search', icon: 'Search', title: '搜索' },
-                { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
+                { id: 'files', icon: 'files', title: '文件' },
+                { id: 'search', icon: 'search', title: '搜索' },
+                { id: 'git', icon: 'branch', title: '源代码管理', badge: true },
               ]"
             />
           </span>
