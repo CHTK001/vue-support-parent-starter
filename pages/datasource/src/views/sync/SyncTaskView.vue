@@ -1120,7 +1120,7 @@
  * @since 4.0.0.43
  */
 import { message } from "@repo/core";
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch , type Component } from "vue";
 import { CircleCheck, Document as DocumentIcon, Files, Loading, Upload as UploadIcon, Warning } from "@element-plus/icons-vue";
 import { fetchDataSources, fetchDatasourceTables, type DataSourceInfo } from "@pages/datasource";
 import { fetchTableColumns, fetchMonitorTablesQualified, getDatasourceDatabase } from "../../api/manageConsoles";
@@ -3827,11 +3827,7 @@ function segCount(key: StatusKey): number {
 }
 /** 解析后端的时间字符串（yyyy-MM-dd HH:mm:ss 或 ISO），无法解析返回 null */
 
-function parseRunTime(v?: string | null): number | null {
-  if (!v) return null;
-  const t = Date.parse(v.includes("T") ? v : v.replace(" ", "T"));
-  return Number.isNaN(t) ? null : t;
-}
+
 /** 时间范围对应的毫秒数；null 表示不限时间 */
 
 function rangeMs(): number | null {
@@ -3890,39 +3886,12 @@ function globalCount(key: StatusKey): number {
  * @param expr cron 表达式
  */
 
-function cronDesc(expr?: string | null): string {
-  const raw = (expr || "").trim().split(/\s+/);
-  // Quartz/Spring 常见第 7 段是年份（如 "2099"）：中文描述只看前 6 段的调度语义
-  const parts = raw.length === 7 ? raw.slice(0, 6) : raw;
-  if (parts.length !== 6) return "";
-  const [sec, min, hour, dom, mon, dow] = parts;
-  if (sec === "0" && dom === "*" && mon === "*" && dow === "?") {
-    if (min !== "*" && hour === "*") {
-      const stepMin = /^0\/(\d+)$/.exec(min);
-      if (stepMin) return `每 ${stepMin[1]} 分钟`;
-    }
-    if (/^\d+$/.test(min) && hour === "*") return `每 1 小时`;
-    if (/^\d+$/.test(min) && /^\d+$/.test(hour)) return `每天 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-    if (/^\d+$/.test(min) && /^0\/(\d+)$/.test(hour)) return `每 ${/^0\/(\d+)$/.exec(hour)![1]} 小时`;
-  }
-  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && /^\d+$/.test(dom) && mon === "*" && dow === "?") {
-    return `每月 ${dom} 日 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-  }
-  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && dom === "?" && mon === "*" && /^\d+$/.test(dow)) {
-    return `每周${"日一二三四五六"[Number(dow) % 7]} ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
-  }
-  return "";
-}
 
 /**
  * cron 显示用短式：7 段（带年份）只显示前 6 段调度语义，全文落在 title。
  * @param expr cron 表达式
  */
 
-function cronShort(expr?: string | null): string {
-  const raw = (expr || "").trim().split(/\s+/);
-  return (raw.length === 7 ? raw.slice(0, 6) : raw).join(" ");
-}
 
 /** 失败任务（全量口径：横幅与全部重试的输入，不随筛选跳动） */
 
@@ -4045,36 +4014,13 @@ const kpiCards = computed<KpiCard[]>(() => {
 
 /** 写入模式标签色：追加=success / 覆盖=warning / Upsert=primary / 其它=info */
 
-function writeModeTagType(code?: string | null): "success" | "warning" | "primary" | "info" {
-  const c = (code || "").toUpperCase();
-  if (c === "INSERT") return "success";
-  if (c === "OVERWRITE" || c === "REPLACE") return "warning";
-  if (c === "UPSERT") return "primary";
-  return "info";
-}
+
 /** 耗时文本：ms → 人类可读（图中口径：秒级 + 两位小数） */
 
-function formatCost(ms?: number | null): string {
-  if (ms == null) return "—";
-  const v = Number(ms);
-  if (!Number.isFinite(v)) return "—";
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 60_000) return `${(v / 1000).toFixed(2)}s`;
-  return `${Math.floor(v / 60_000)}m${Math.round((v % 60_000) / 1000)}s`;
-}
+
 /** 源类型中文标签（用于卡片化后的「任务」列副标题） */
 
-function sourceTypeLabel(row: SyncTask): string {
-  const t = (row.syncTaskSourceType || "JDBC").toUpperCase();
-  switch (t) {
-    case "JDBC": return "数据源";
-    case "FILE": return "文件";
-    case "DIR": return "文件夹";
-    case "HTTP_JSON": return "HTTP-JSON";
-    case "HTTP_HTML": return "HTTP-HTML";
-    default: return t;
-  }
-}
+
 /** 源侧摘要（表格「任务」列副标题用的文案）：返回**完整**原文（SQL / 路径），
  *  超长交给 CSS 省略（.st-sub-clip）+ title 悬停看全文 —— JS 硬截会让悬停也拿不到
  *  后半段，长 SQL 一旦需要核对（尤其删除前）就必须能看到全量。 */

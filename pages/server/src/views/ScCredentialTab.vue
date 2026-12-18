@@ -159,11 +159,6 @@ async function doGenerate() {
 
 onMounted(refresh);
 
-/** 页签级关停：断开通道化的邮箱 SSE 推送连接、回收通道订阅 */
-onBeforeUnmount(() => {
-  disconnectMailboxSse();
-});
-
 /**
  * 刷新密钥与身份列表
  */

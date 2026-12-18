@@ -30,6 +30,7 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfi
 import { useTaskRealtimeConnected, useTaskRealtimeRefresh } from "../composables/useTaskRealtime";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
+import ReIcon from "@repo/ui/re-icon";
 
 const taskTableRef = ref();
 const nodeTableRef = ref();
@@ -98,6 +99,18 @@ const statusOptions = computed(() => [
   { label: `超时 (${tasks.value.filter((t) => statusOf(t) === "TIMEOUT").length})`, value: "TIMEOUT" },
 ]);
 const activeCount = computed(() => tasks.value.filter((t) => ["PENDING", "RUNNING"].includes(statusOf(t))).length);
+/** 在线节点数（节点区标题用） */
+const onlineNodes = computed(() => nodes.value.filter((n) => n.online).length);
+/** 空态文案（区分加载失败 / 筛选为空 / 台账为空，与调度管理同口径） */
+const emptyState = computed(() => {
+  if (loadError.value) {
+    return { icon: "Warning", title: "任务列表加载失败", description: loadError.value };
+  }
+  if (isFiltering.value) {
+    return { icon: "Search", title: "当前筛选无结果", description: "调整状态或关键词后再试" };
+  }
+  return { icon: "Tickets", title: "暂无派发任务", description: "点击「新建派发」提交任务，或等待工作端接入后重试" };
+});
 const sortedTasks = computed(() => [...tasks.value].sort((a, b) => Number(b.createdAt ?? 0) - Number(a.createdAt ?? 0)));
 const filteredTasks = computed(() => {
   const kw = keyword.value.trim().toLowerCase();
@@ -225,6 +238,12 @@ const batchBusy = ref(false);
 
 function onTaskSelectionChange(rows: DispatchTask[]) {
   selectedTasks.value = rows ?? [];
+}
+
+/** 清空表格勾选（批量操作后调用，避免 vxe 选中模型残留） */
+function clearSelection() {
+  taskTableRef.value?.clearAllSelection?.();
+  selectedTasks.value = [];
 }
 
 async function runTaskAction(action: "cancel" | "pause" | "resume" | "delete", task: DispatchTask) {
