@@ -644,33 +644,14 @@ onBeforeUnmount(() => {
           </span>
         </template>
       </ReTable>
-      <div v-if="totalFiltered > pageSize" class="task-page__pager">
-        <el-pagination
-          :current-page="page"
-          :page-size="pageSize"
-          :total="totalFiltered"
-          :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
-          background
-          @current-change="onPageChange"
-          @size-change="onPageSizeChange"
-        />
-      </div>
-    </el-card>
+    </div>
 
-    <el-card shadow="never" class="task-page__card">
-      <template #header>
-        <div class="task-page__card-head">
-          <span class="task-page__card-title">
-            <el-icon class="task-page__card-icon"><Monitor /></el-icon>
-            执行节点
-          </span>
-          <span class="task-page__card-head-actions">
-            <span class="task-page__card-count">共 {{ nodes.length }} 个节点<span v-if="nodes.length"> · 在线 {{ nodes.filter((n: DispatchNode) => n.online).length }}</span></span>
-            <ReButton layout="square" tip="刷新节点" aria-label="刷新节点" :loading="nodeLoading" @click="loadNodes()">刷新</ReButton>
-          </span>
-        </div>
-      </template>
+    <section class="task-nodes">
+      <header class="task-nodes__head">
+        <span class="task-nodes__title">执行节点</span>
+        <span class="job-toolbar-hint">共 {{ nodes.length }} 个节点<template v-if="nodes.length"> · 在线 {{ onlineNodes }}</template></span>
+        <ReButton layout="square" icon="Refresh" :loading="nodeLoading" tip="刷新节点" aria-label="刷新节点" @click="loadNodes()"/>
+      </header>
       <ReSkeleton v-if="nodeLoading && !nodes.length" :rows="5" animated loading/>
       <div v-else-if="nodeError && !nodes.length" class="task-page__state">
         <p>节点列表加载失败：{{ nodeError }}</p>

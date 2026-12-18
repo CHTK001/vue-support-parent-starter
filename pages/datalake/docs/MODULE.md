@@ -46,6 +46,7 @@
 - ~~UI/功能增强批三：服务管理方形按钮 + 命中计数 + 总览 KPI 下钻~~（2026-12-16，证据：`ServiceManageView.vue` 卡片三枚操作改 `ReButton layout="square"`（配置/启停/删除，均带 `tip` + `aria-label`）、工具栏补「命中 X / 总数」；`OverviewView.vue` 的 `降级/失败/队列深度` KPI 可点下钻（`aria-pressed` + 筛选条「当前显示 N / M」+ 清除 + 无匹配空态）。真浏览器 9/9 全过：`E01` 挂载、`E02 cards=2 每卡 3 枚 rs-btn`、`E03 aria-label 3/3,3/3`、`E04 命中 2/2`、`E06` 总览挂载、`E07 失败 KPI 可点（失败7）`、`E08 点击收窄 2→1 且 pressed=true`、`E09 清除恢复 2 张卡`、`E10 夹具清理 0/0`；结果 `results-enhance.json`、截图 `E0*-*.png`（同名证据目录）。定向 vue-tsc 两文件 0 新增错误）
 
 - ~~编排「决策段」结构化配置：choice.criteria / score.levels 全量真点~~（2026-12-17，证据：`temp/dl-decision-selfhost.mjs` 自托管 8848 + 真实登录后 8/8 全过——`D01` 编排页挂载、`D02` 添加决策问题、`D03` choice 填 A/B 后 `saveEnabled=true`、`D04` score 填 低/中/高 后 `saveEnabled=true`、`D05` 清空一个等级后 `saveEnabled=false`（保存被拦）、`D06` 取消后 `#pipeline-id` 不可见、`D07` 后端 `pipelines` 无 `acc-decision-probe`（未落库）、`D08` 夹具清理 `pipeline=0`；结果 `results-decision.json`、截图 `D0*-*.png` 在同名证据目录。定向 vue-tsc 本文件 0 新增错误）
+- ~~编排页展示处理段可用性（`/stages` 的 `available`）~~（2026-12-18，证据：`types/datalake.ts` 的 `DatalakeStage.available`；`PipelineEditor.vue` 下拉项按 `available===false` 置灰并标「当前不可用」，`stageWarning` 区分「未注册」与「已注册但不可用」；`node vue-tsc -p pages/datalake/tsconfig.json --noEmit` EXIT=0；编码 BOM=0/U+FFFD=0）
 
 ## 5. 任务：进行中
 
@@ -62,6 +63,7 @@
 
 - 关键类/入口：`src/api/datalakeApi.ts`（唯一请求口与信封剥壳）、`src/routes/index.ts`（七条路由）、`src/views/OverviewView.vue`/`ServiceManageView.vue`（SSE 实时）、`ServiceConfigView.vue`（SPI 枚举建采集器）、`PipelineManageView.vue`（编排表+展开图）。
 - 当前有效口径：后端未启用时端点整体 404，页面必须呈现「未启用」空态而非空表冒充无数据；脚本引擎名一律小写比较（后端目录返回大写如 `GROOVY`，原样落库会解析不到）；服务保存启动失败后端回 `data.error`，前端必须检查并报错。
+- 处理段可用性（2026-12-18）：`GET /v2/datalake/stages` 每项带 `available`，缺省 true；`*-ai` 段在宿主未装配 `ChatClient` 时为 false。编排页据此把该实现置灰并标「当前不可用」，`stageWarning` 同时区分「未注册」与「已注册但不可用」——后端对这两类都是 fail-closed（丢数据并写 trace），页面必须提前提示而不是保存后静默丢数据。
 - 易踩坑：隐藏路由（服务配置页/旧 console）必须保留在路由表只控菜单显隐，宿主按 `showLink` 过滤时曾把服务配置页整条删掉导致新建服务 404；ReFlowGraph 必须显式传 `node-types` 且等容器出图后再断言；SSE 长连接会占满同域连接池，验收探针需屏蔽 `/stream` 或单独处理。
 - 最近一次大任务结论：2026-12-15 socket 双通道已接（SSE `/stream` 与 socket SSE `/sse/connect` 同快照），数据源随宿主迁往 192.168.200.200 MariaDB 后历史页与总览接口回读正常；六页页面级真点已完成（报告 §8.9，P1–P16）。
 - 验收链路依赖（2026-12-15 实证）：数据湖页面在 8848 上依赖宿主 8082（登录/菜单/引导）——8848 只代理数据湖接口到 18196。本轮 8082 长期不监听的根因是 lib 里旧 `utils-support-spring-starter` 仍注册已删除的 `ScriptProviderSpringRegistrar`（`ClassNotFoundException: ScriptProviderResolver`），以及 `utils-support-common-starter` 缺 `Sm4Cipher` 导致登录 500；两包修复后 8082 监听、登录回 `00000`。复跑前先确认 `172.16.9.194:8082/v2/setting/default` 为 200。

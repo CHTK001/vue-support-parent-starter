@@ -95,14 +95,6 @@ function authTypeTagType(v: string): 'success' | 'info' | 'warning' | 'primary' 
   return 'primary';
 }
 
-/** 临时邮箱服务商选项 */
-const tempProviderOptions = [
-  { value: 'fce', label: 'FreeCustom.Email (FCE)' },
-  { value: 'mailtm', label: 'Mail.tm' },
-  { value: 'luckmail', label: 'LuckMail' },
-  { value: 'mailnest', label: 'MailNest' },
-];
-
 /** 认证类型变化时重置邮箱来源 */
 function onAuthTypeChange(): void {
   if (identityForm.value.serverIdentityAuthType === 'MAILBOX') {

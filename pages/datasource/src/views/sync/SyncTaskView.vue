@@ -1,495 +1,234 @@
 <template>
-  <div class="dsm tel-page sync-tasks data-workspace">
-    <!-- ================= 顶栏：标题 + 环境 + 全局口径 + 时间窗 + 动作 ================= -->
-    <div class="dsm-toolbar v11-hd">
-      <div class="dsm-toolbar-left v11-hd-left">
-        <span class="dsm-title st-page-title">数据同步</span>
-        <span class="v11-hd-sum">
-          <template v-if="bootstrapped && !loadError">
-            {{ tasks.length }} 任务 · {{ enabledTaskCount }} 启用 · {{ windowLabel }} {{ windowRuns.length }} 次执行
-            <template v-if="windowFailedCount"> · <b class="v11-danger">{{ windowFailedCount }} 次失败</b></template>
-            <template v-if="windowAvgCost != null"> · 平均 {{ formatCost(windowAvgCost) }}</template>
-          </template>
-          <!-- 首载失败时不能报「0 任务 · 0 启用」：那是把失败伪装成空的真实值 -->
-          <span v-else-if="bootstrapped" class="v11-hd-na">统计不可用</span>
-          <span v-else class="v11-hd-skel" role="status" aria-busy="true" aria-label="同步统计加载中">
-            <i /><i /><i />
-          </span>
-        </span>
+  <div class="dsm tel-page sync-tasks">
+    <!-- 页面头：标题 + 生产环境徽标 / 右侧刷新计时 + 刷新按钮 + 新建 -->
+    <div class="dsm-toolbar">
+      <div class="dsm-toolbar-left">
+        <div class="st-page-title">数据同步
+          <span class="st-env-badge">● 生产环境</span>
+        </div>
+        <div class="st-page-sub">管理从数据源到数仓 / 应用的同步任务，监控执行状态与告警</div>
       </div>
       <div class="dsm-toolbar-right st-head-actions">
-        <div class="v11-seg" role="group" aria-label="统计时间范围">
-          <button
-            v-for="w in WINDOWS" :key="w.key" type="button"
-            class="v11-seg-i" :class="{ on: windowKey === w.key }"
-            :aria-pressed="windowKey === w.key"
-            @click="windowKey = w.key"
-          >{{ w.label }}<span v-if="bootstrapped && !loadError" class="v11-seg-count">{{ windowCounts[w.key] }}</span></button>
-        </div>
-        <span class="st-refreshed">{{ bootstrapped && !loadError ? refreshedText || "— 分钟前更新" : "—" }}</span>
-        <ReButton layout="square" icon="Refresh" tip="刷新" :loading="loading" @click="refresh()" />
-        <ReButton @click="bulkImportVisible = true">
-          <template #icon><ReIcon name="Upload" /></template>批量导入
+        <span class="st-refreshed">{{ refreshedText || "— 分钟前更新" }}</span>
+        <ReButton :loading="loading" @click="refresh">
+          <template #icon><ReIcon name="Refresh" /></template>刷新
         </ReButton>
         <ReButton type="primary" @click="openCreate">
           <template #icon><ReIcon name="Plus" /></template>新建任务
         </ReButton>
+        <ReButton @click="bulkImportVisible = true">
+          <template #icon><ReIcon name="Upload" /></template>批量导入
+        </ReButton>
       </div>
     </div>
 
-    <!-- ================= 首载骨架 / 失败态 / 空态 =================
-         首载只渲染骨架：任务列表返回前绝不渲染「0 任务 · 0 次执行」与「所选时间窗内还没有执行记录」这类
-         空数据看板，否则刷新时会先闪一帧假数据页、再跳成「建立第一条数据链路」（2026-12-03 用户反馈）。 -->
-    <div
-      v-if="!bootstrapped"
-      class="v11-boot"
-      role="status"
-      aria-busy="true"
-      aria-live="polite"
-      aria-label="正在加载数据同步"
-    >
-      <section class="v11-boot-band">
-        <div class="v11-fl-hd">
-          <div class="v11-boot-stack">
-            <i class="v11-skel v11-skel--fl" />
-            <i class="v11-skel v11-skel--fl-sub" />
-          </div>
-        </div>
-        <div class="v11-fl-stages">
-          <div v-for="n in 3" :key="`boot-stage-${n}`" class="v11-fst">
-            <div class="v11-boot-line">
-              <i class="v11-skel v11-skel--label" />
-              <i class="v11-skel v11-skel--num" />
-            </div>
-            <i class="v11-skel v11-skel--bar" />
-            <i class="v11-skel v11-skel--note" />
-          </div>
-        </div>
-        <div class="v11-fl-schema">
-          <i class="v11-skel v11-skel--row" />
-          <i class="v11-skel v11-skel--row" />
-          <i class="v11-skel v11-skel--row" />
-        </div>
-      </section>
-      <div class="v11-boot-main">
-        <div class="v11-left">
-          <section class="v11-card v11-topo">
-            <div class="v11-c-hd">
-              <i class="v11-skel v11-skel--sect" />
-              <i class="v11-skel v11-skel--pill" />
-            </div>
-            <div class="v11-boot-rows">
-              <div v-for="n in 4" :key="`boot-lane-${n}`" class="v11-boot-row">
-                <i class="v11-skel v11-skel--row-a" />
-                <i class="v11-skel v11-skel--row-b" />
-                <i class="v11-skel v11-skel--row-c" />
-              </div>
-            </div>
-          </section>
-          <section class="v11-card">
-            <div class="v11-c-hd">
-              <i class="v11-skel v11-skel--sect" />
-            </div>
-            <div class="v11-boot-rows">
-              <div v-for="n in 3" :key="`boot-run-${n}`" class="v11-boot-row">
-                <i class="v11-skel v11-skel--row-a" />
-                <i class="v11-skel v11-skel--row-b" />
-              </div>
-            </div>
-          </section>
-        </div>
-        <div class="v11-right">
-          <section class="v11-card">
-            <div class="v11-c-hd">
-              <i class="v11-skel v11-skel--sect" />
-            </div>
-            <div class="v11-boot-rows">
-              <div v-for="n in 4" :key="`boot-side-${n}`" class="v11-boot-row">
-                <i class="v11-skel v11-skel--row-a" />
-                <i class="v11-skel v11-skel--row-b" />
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-    </div>
-    <div v-else-if="!tasks.length && loadError" class="v11-load-error">
-      <ReErrorState
-        type="server"
-        title="同步任务加载失败"
-        :description="loadError"
-        retry-text="重新加载"
-        :loading="loading"
-        @retry="refresh"
-      />
-    </div>
-    <div v-else-if="!tasks.length" class="sync-empty">
-      <span class="sync-empty__icon"><ReIcon name="Connection" :size="34" /></span>
-      <h2>建立第一条数据链路</h2>
-      <p>选择输入数据，配置字段映射与目标，再设置执行方式。</p>
-      <div class="sync-empty__path"><span><ReIcon name="Download" :size="18" />读取输入</span><i></i><span><ReIcon name="Switch" :size="18" />字段映射</span><i></i><span><ReIcon name="Upload" :size="18" />写入目标</span></div>
-      <ReButton type="primary" @click="openCreate"><template #icon><ReIcon name="Plus" /></template>新建任务</ReButton>
-      <small>任务创建后，这里会显示真实链路、执行流水和当前任务详情。</small>
-    </div>
-
-    <!-- ================= ① 数据流向：所选时间窗内「读了多少、写下多少、多少真正生效」 =================
-         数据全部来自真实执行日志（/datasync/logs 最近若干条）：源表读取 = 读行数合计，
-         写入目标 = 写行数合计，成功任务写入 = 仅成功执行的写行数；差额即丢弃量与失败量。 -->
-    <section v-if="bootstrapped && tasks.length" class="v11-card v11-flow">
-      <div class="v11-fl-hd">
-        <div>
-          <b>数据流向</b>
-          <span>{{ windowLabel }}累计行数</span>
-        </div>
-      </div>
-
-      <div v-if="funnelStages.length" class="v11-fl-stages">
-        <template v-for="(s, si) in funnelStages" :key="s.key">
-          <div v-if="si" class="v11-gap">
-            <b class="mono">−{{ funnelGaps[si - 1]?.pct ?? 0 }}%</b>
-            <span>{{ funnelGaps[si - 1]?.label }}</span>
-          </div>
-          <div class="v11-fst" :class="{ last: si === funnelStages.length - 1 }">
-            <div class="v11-fst-l">
-              <span>{{ s.label }}</span>
-              <b class="mono">{{ s.value.toLocaleString() }}</b>
-              <em>{{ s.pct }}%</em>
-            </div>
-            <div class="v11-fbar">
-              <i :style="{ width: s.pct + '%' }" />
-              <u v-if="s.pct < 100" :style="{ width: 100 - s.pct + '%' }" />
-            </div>
-            <div class="v11-fst-n">{{ s.note }}</div>
-          </div>
-        </template>
-      </div>
-      <div
-        v-else-if="runLogsLoading && !windowRuns.length"
-        class="v11-fl-stages"
-        role="status"
-        aria-busy="true"
-        aria-label="正在读取执行记录"
-      >
-        <div v-for="n in 3" :key="`fl-boot-${n}`" class="v11-fst">
-          <div class="v11-boot-line">
-            <i class="v11-skel v11-skel--label" />
-            <i class="v11-skel v11-skel--num" />
-          </div>
-          <i class="v11-skel v11-skel--bar" />
-          <i class="v11-skel v11-skel--note" />
-        </div>
-      </div>
-      <div v-else-if="windowRuns.length" class="v11-fl-empty">
-        <b>{{ windowLabel }} {{ windowRuns.length }} 次执行<template v-if="windowFailedCount"> · <em class="v11-danger">{{ windowFailedCount }} 次失败</em></template></b>
-        <span>执行记录里没有读到 / 写入行数（历史记录未入库该字段），逐次结果与失败原因见下方执行流水。</span>
-      </div>
-      <div v-else class="v11-fl-empty">所选时间窗内还没有执行记录——等一次定时触发或在右侧「立即执行」。</div>
-
-      <div class="v11-fl-schema">
-        <div class="v11-fsh">
-          <span>目标表写入</span>
-          <b class="mono">{{ hasRowStats ? funnelTotalWrite.toLocaleString() : "—" }}</b>
-        </div>
-        <div v-for="row in targetWriteTop" :key="row.name" class="v11-srow">
-          <span class="v11-bn" :title="row.name">{{ row.short }}</span>
-          <span class="v11-sb"><i :style="{ width: row.pct + '%' }" /></span>
-          <b class="mono">{{ row.text }}</b>
-        </div>
-        <div v-if="!targetWriteTop.length && runLogsLoading && !windowRuns.length" class="v11-boot-schema" role="status" aria-busy="true" aria-label="正在读取写入统计">
-          <i class="v11-skel v11-skel--row" />
-          <i class="v11-skel v11-skel--row" />
-        </div>
-        <div v-else-if="!targetWriteTop.length" class="v11-fsh v11-fsh-empty">暂无写入</div>
+    <!-- ================= 四张 KPI 卡（全部由现有列表字段算出，不新增后端接口） =================
+         ReStatCard 只有 #icon 插槽、没有 #extra，所以 sparkline 不用插槽传入，
+         而是与卡片叠放（父级 relative + svg absolute），避免「插槽不存在被静默丢弃」。-->
+    <section class="st-kpi-row">
+      <div v-for="k in kpiCards" :key="k.key" class="st-kpi-cell">
+        <ReStatCard
+          size="compact" :title="k.title" :value="k.value" :desc="k.desc"
+          :icon="k.icon" :icon-color="k.color"
+        />
+        <svg
+          v-if="k.spark.length > 1" class="st-spark"
+          viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"
+        >
+          <polyline
+            class="st-spark-line" :style="{ stroke: k.color }"
+            :points="sparkPoints(k.spark)"
+          />
+        </svg>
       </div>
     </section>
 
-    <!-- ================= 主区左列：② 数据链路 + ③ 执行流水 ================= -->
-    <div v-if="bootstrapped && tasks.length" class="v11-main">
-      <div class="v11-left">
-        <div class="v11-card v11-topo">
-          <div class="v11-c-hd">
-            <span class="v11-sect-t">数据链路 <span class="v11-num">{{ tasks.length }} 条</span></span>
-            <div class="v11-legend">
-              <span><i class="st-dot success" />正常</span>
-              <span><i class="st-dot running" />运行中</span>
-              <span><i class="st-dot failed" />失败</span>
-              <span><i class="st-dot disabled" />停用</span>
-            </div>
-          </div>
-          <div class="v11-cols"><span>源库 · 源表</span><span>同步任务</span><span>目标表</span><span>进度</span></div>
-          <div class="v11-lanes">
-            <div
-              v-for="(row, laneIndex) in laneRows" :key="row.id"
-              class="v11-lane" :class="{ on: selectedTask?.id === row.id }"
-              role="button" tabindex="0"
-              :data-task-id="row.id"
-              :aria-current="selectedTask?.id === row.id ? 'true' : undefined"
-              @click="selectedTaskId = row.id"
-              @keydown.enter="selectedTaskId = row.id"
-              @keydown.down.prevent="moveLaneSelection(laneIndex, 1)"
-              @keydown.up.prevent="moveLaneSelection(laneIndex, -1)"
-            >
-              <div class="v11-n src" :title="sourceFull(row)">
-                <span class="v11-dbp">{{ dsName(row.syncTaskSourceDatasourceId) }}</span>
-                <span class="mono v11-nm">{{ sourceTableName(row) }}</span>
-              </div>
-              <div class="v11-conn" :class="`is-${statusOf(row)}`">
-                <i /><b class="st-dot" :class="statusOf(row)" /><i />
-              </div>
-              <div class="v11-n task">
-                <i class="st-dot" :class="statusOf(row)" />
-                <span :title="row.syncTaskName">{{ row.syncTaskName }}</span>
-                <!-- 非全量任务在链路上直接标出读取方式：CDC 任务否则只看到写入模式，看不出在按 binlog 捕获 -->
-                <em
-                  v-if="effectiveSyncMode(row) !== 'FULL'"
-                  class="v11-tag"
-                  :class="effectiveSyncMode(row) === 'CDC' ? 't-info' : 't-warning'"
-                  :title="syncModeProgress(row)"
-                >{{ effectiveSyncMode(row) === "CDC" ? "CDC" : "增量" }}</em>
-                <em class="v11-tag" :class="`t-${writeModeTagType(row.syncTaskWriteMode)}`">{{ modeLabel(row.syncTaskWriteMode) }}</em>
-                <b v-if="laneCostText(row)" class="mono" :class="{ err: statusOf(row) === 'failed' }">{{ laneCostText(row) }}</b>
-              </div>
-              <div class="v11-conn" :class="`is-${statusOf(row)}`">
-                <i /><b class="st-dot" :class="statusOf(row)" /><i />
-              </div>
-              <div class="v11-n dst" :title="`${dsName(row.syncTaskTargetDatasourceId)} · ${row.syncTaskTargetTable}`">
-                <span class="mono v11-nm">{{ row.syncTaskTargetTable || "-" }}</span>
-                <em class="v11-badge-s">{{ targetSchemaOf(row) }}</em>
-              </div>
-              <div class="v11-n prog">
-                <ReProgressCell
-                  :progress="laneProgress(row).progress"
-                  :status="laneProgress(row).status"
-                  :label="laneProgress(row).label"
-                  title="最近一次同步"
-                  :details="laneProgressDetails(row)"
-                  aria-label="同步写入进度"
-                />
-              </div>
-            </div>
-            <div v-if="!tasks.length" class="v11-empty-s">还没有同步任务，点右上「新建任务」开始。</div>
-          </div>
-          <div v-if="hiddenLaneCount || disabledLaneNames.length" class="v11-topo-ft">
-            <span v-if="hiddenLaneCount">另有 {{ hiddenLaneCount }} 条链路</span>
-            <span v-if="hiddenLaneCount && disabledLaneNames.length">·</span>
-            <span
-              v-if="disabledLaneNames.length" class="v11-ft-names"
-              :title="disabledLaneNames.join(' / ')"
-            >{{ disabledLaneNames.length }} 条已停用（{{ disabledLaneNames.join(" / ") }}）</span>
-            <button v-if="tasks.length > 5" type="button" class="v11-linkbtn" @click="lanesExpanded = !lanesExpanded">
-              {{ lanesExpanded ? "收起" : "展开全部" }}
-            </button>
-          </div>
+    <!-- ================= 失败告警横幅：有失败任务才出现；UI 图里的红色条 =================
+         「×」只隐藏本轮展示（bannerDismissed），不碰数据；刷新/数据变化后恢复显示。
+         全部重试 = 对 failedTasks 逐个 run，最后统一 refresh。-->
+    <section v-if="failedTasks.length && !bannerDismissed" class="st-alert" role="alert">
+      <span class="st-alert-bell" aria-hidden="true">
+        <ReIcon name="Bell" :size="18" />
+      </span>
+      <div class="st-alert-body">
+        <div class="st-alert-title">
+          {{ failedTasks.length }} 个任务最近执行失败
+          <el-tag type="danger" effect="dark" size="small" round>需处理</el-tag>
         </div>
-
-        <!-- ③ 执行流水：24h 密度条 + 按小时分组的事件流，失败行直接给「重试」 -->
-        <div class="v11-card v11-stream">
-          <div class="v11-c-hd">
-            <span class="v11-sect-t">执行流水 <span class="v11-num">{{ windowLabel }} · 按时间倒序</span></span>
-            <span v-if="runningIds.size" class="v11-live"><i />实时</span>
-            <span class="v11-num v11-ml-auto">最近 {{ recentRuns.length }} 条</span>
-          </div>
-          <div class="v11-h24">
-            <div class="v11-h24-bars">
-              <i
-                v-for="(h, hi) in hourlyBars" :key="hi"
-                :class="{ err: h.failed > 0, run: h.running, empty: h.total === 0 }"
-                :style="{ height: h.h + 'px' }"
-                :title="`${h.label} · ${h.total} 次执行${h.failed ? ` · ${h.failed} 次失败` : ''}`"
-              />
-            </div>
-            <div class="v11-h24-lb">
-              <em v-for="(l, li) in hourLabels" :key="li" class="mono">{{ l }}</em>
-            </div>
-          </div>
-          <div v-if="streamGroups.length" class="v11-tl">
-            <div v-for="g in streamGroups" :key="g.key" class="v11-grp">
-              <div class="v11-gh" :class="{ err: g.failed }">
-                <span class="mono">{{ g.hour }}</span><i />
-                <span class="c">{{ g.events.length }} 次 · {{ g.failed ? `${g.failed} 失败` : "0 失败" }}</span>
-              </div>
-              <div
-                v-for="ev in g.events" :key="ev.id"
-                class="v11-ev" :class="{ err: ev.status !== 'SUCCESS', run: isRunningEv(ev), gone: !taskExists(ev.taskId) }"
-                role="button" tabindex="0"
-                @click="selectTaskById(ev.taskId)"
-                @keydown.enter="selectTaskById(ev.taskId)"
-              >
-                <span class="tm mono">{{ timeOf(ev.runTime) }}</span>
-                <span class="st-dot" :class="ev.status === 'SUCCESS' ? 'success' : 'failed'" />
-                <div class="m">
-                  <b>{{ ev.taskName }}</b>
-                  <span class="mono">{{ evMessage(ev) }}</span>
-                </div>
-                <span class="v11-bar" :class="ev.status === 'SUCCESS' ? '' : 'err'">
-                  <i :style="{ width: evBarPct(ev) + '%' }" />
-                </span>
-                <span class="du mono">{{ formatCost(ev.costMs) }}</span>
-                <button
-                  v-if="ev.status !== 'SUCCESS' && taskExists(ev.taskId)"
-                  type="button" class="v11-retry" :title="`重试 ${ev.taskName}`"
-                  @click.stop="runTaskById(ev.taskId)"
-                >重试</button>
-                <button
-                  v-else-if="taskExists(ev.taskId)" type="button" class="v11-icobtn" title="查看该任务日志"
-                  @click.stop="openLogById(ev.taskId)"
-                ><ReIcon name="Right" :size="12" /></button>
-              </div>
-            </div>
-            <div v-if="moreRuns" class="v11-more">
-              <span>更早 {{ moreRuns }} 次</span><span>·</span><span>{{ windowLabel }}</span>
-              <button type="button" class="v11-linkbtn" :disabled="runLogsLoading" @click="loadMoreRuns">
-                {{ runLogsLoading ? "加载中…" : "加载更早" }}
-              </button>
-            </div>
-          </div>
-          <div v-else class="v11-empty-s v11-stream-empty">
-            所选时间窗内没有执行记录。切换时间范围，或在右侧工作台点「立即执行」。
-          </div>
+        <div class="st-alert-chips">
+          <button
+            v-for="t in failedTasks" :key="t.id" type="button"
+            class="st-alert-chip" :title="`查看 ${t.syncTaskName} 的执行日志`"
+            @click="openLog(t)"
+          >
+            <span class="st-alert-dot" aria-hidden="true" />
+            <span class="st-alert-chip-name">{{ t.syncTaskName }}</span>
+            <span class="st-alert-chip-msg">{{ t.syncTaskLastMessage || "执行失败" }}</span>
+            <ReIcon name="Right" :size="12" />
+          </button>
         </div>
       </div>
+      <div class="st-alert-actions">
+        <ReButton :loading="retryingAll" size="small" @click="retryAllFailed">全部重试</ReButton>
+        <button
+          type="button" class="st-alert-close" aria-label="关闭失败提醒"
+          @click="bannerDismissed = true"
+        >
+          <ReIcon name="Close" :size="14" />
+        </button>
+      </div>
+    </section>
 
-      <!-- ================= ④ 任务工作台：选中链路的单任务详情 + 待处理 ================= -->
-      <aside class="v11-right">
-        <div v-if="selectedTask" class="v11-card v11-wb">
-          <div class="v11-wb-hd">
-            <div class="v11-wb-t">
-              <div class="t">
-                {{ selectedTask.syncTaskName }}
-                <em class="v11-tag" :class="`t-${statusTagTone(selectedTask)}`">{{ statusText(selectedTask) }}</em>
-              </div>
-              <div class="s mono">{{ dsName(selectedTask.syncTaskSourceDatasourceId) }}.{{ sourceTableName(selectedTask) }} → {{ selectedTask.syncTaskTargetTable }}</div>
-            </div>
-            <div class="st-acts v11-wb-acts">
-              <ReButton
-                layout="square" icon="VideoPlay" tip="立即执行"
-                :loading="runningId === selectedTask.id" :disabled="runningId === selectedTask.id"
-                @click="run(selectedTask)"
-              />
-              <ReButton layout="square" icon="Document" tip="日志" @click="openLog(selectedTask)" />
-              <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEdit(selectedTask)" />
-              <ReButton layout="square" icon="Delete" type="danger" tip="删除" @click="remove(selectedTask)" />
-            </div>
-          </div>
-
-          <div class="v11-metrics">
-            <div v-for="m in workbenchMetrics" :key="m.label" class="m">
-              <span>{{ m.label }}</span>
-              <b class="mono">{{ m.value }}<i v-if="m.unit">{{ m.unit }}</i></b>
-            </div>
-          </div>
-
-          <div v-if="selectedTask.syncTaskLastStatus && selectedTask.syncTaskLastStatus !== 'SUCCESS'" class="v11-err">
-            <ReIcon name="WarningFilled" :size="14" />
-            <div>
-              <b class="mono">{{ selectedTask.syncTaskLastMessage || "执行失败" }}</b>
-              <span>{{ selectedTask.syncTaskLastRunTime || "—" }} · 读 {{ selectedTask.syncTaskLastReadCount ?? 0 }} / 写 {{ selectedTask.syncTaskLastWriteCount ?? 0 }} · {{ formatCost(selectedTask.syncTaskLastCostMs) }}</span>
-            </div>
-            <button type="button" class="v11-retry solid" :disabled="runningId === selectedTask.id" @click="run(selectedTask)">重试</button>
-          </div>
-
-          <div class="v11-ch-hd">
-            <div class="v11-sect-t">耗时趋势 <span class="v11-num">近 {{ trendPoints.length }} 次</span></div>
-            <div class="v11-lg"><em class="ok">成功</em><em class="er">失败</em></div>
-          </div>
-          <div v-if="trendPoints.length" class="v11-chart">
-            <div class="v11-plot">
-              <i class="v11-gl" style="top: 0" />
-              <i class="v11-gl" style="top: 50%" />
-              <i class="v11-p95" :style="{ bottom: trendP95Pct + '%' }" />
-              <div class="v11-bars">
-                <span v-for="(p, pi) in trendPoints" :key="pi">
-                  <i class="v11-b" :class="p.status === 'SUCCESS' ? 'ok' : 'er'" :style="{ height: trendBarHeight(p) }" />
-                </span>
-              </div>
-            </div>
-            <div class="v11-yl mono">
-              <span>{{ formatCost(trendMax) }}</span>
-              <span>{{ formatCost(trendMax / 2) }}</span>
-              <span>0</span>
-            </div>
-          </div>
-          <div v-else class="v11-chart-empty">{{ trendLoading ? "加载中…" : "该任务还没有执行记录" }}</div>
-          <div class="v11-xax mono">
-            <span v-for="(l, li) in trendAxis" :key="li">{{ l }}</span>
-          </div>
-
-          <div class="v11-sect"><div class="v11-sect-t">调度与写入</div></div>
-          <div class="v11-kvr">
-            <span>定时表达式</span>
-            <b class="mono" :title="selectedTask.syncTaskCron || '未配置'">{{ selectedTask.syncTaskCron ? cronShort(selectedTask.syncTaskCron) : "仅手动" }}</b>
-            <em>{{ selectedTask.syncTaskCron ? cronDesc(selectedTask.syncTaskCron) || "自定义" : "无调度" }}</em>
-          </div>
-          <div class="v11-kvr">
-            <span>写入模式</span>
-            <b>{{ modeLabel(selectedTask.syncTaskWriteMode) }}</b>
-            <em>批 {{ selectedTask.syncTaskBatchSize ?? "—" }} 行</em>
-          </div>
-          <div class="v11-kvr">
-            <span>同步模式</span>
-            <b>{{ syncModeText(effectiveSyncMode(selectedTask)) }}</b>
-            <em>{{ syncModeProgress(selectedTask) }}</em>
-          </div>
-          <div class="v11-kvr">
-            <span>启用调度</span>
-            <b>
-              <el-switch
-                :model-value="selectedTask.syncTaskEnabled === 1"
-                :aria-label="`启用 ${selectedTask.syncTaskName}`"
-                @change="onSelectedEnabled"
-              />
-            </b>
-            <em>{{ selectedTask.syncTaskEnabled === 1 ? "按 cron 自动执行" : "仅手动执行" }}</em>
-          </div>
-
-          <div class="v11-sect">
-            <div class="v11-sect-t">字段映射 <span class="v11-num">{{ mappingSummary }}</span></div>
-            <button type="button" class="v11-linkbtn" @click="openEdit(selectedTask)">全部</button>
-          </div>
-          <div v-if="mappingRows.length" class="v11-map">
-            <div v-for="(m, mi) in mappingRows" :key="mi" :class="{ re: m.renamed }">
-              <span class="mono">{{ m.source }}</span><i>→</i><span class="mono">{{ m.target }}</span>
-            </div>
-          </div>
-          <div v-else class="v11-empty-s">未配置映射，按同名（忽略大小写）自动配对</div>
-
-          <div class="v11-sect">
-            <div class="v11-sect-t">最近执行 <span class="v11-num">{{ recentForSelected.length }} 条</span></div>
-            <button type="button" class="v11-linkbtn" @click="openLog(selectedTask)">全部记录</button>
-          </div>
-          <div v-for="(p, pi) in recentForSelected" :key="pi" class="v11-rr" :class="{ last: pi === recentForSelected.length - 1 }">
-            <span class="mono">{{ shortTime(p.runTime) }}</span>
-            <em class="v11-tag" :class="p.status === 'SUCCESS' ? 't-success' : 't-err'">{{ p.status === "SUCCESS" ? "成功" : "失败" }}</em>
-            <span class="rr-rw mono" :title="p.readCount == null && p.writeCount == null ? '本次执行未入库读/写行数' : `读 ${p.readCount ?? '—'} / 写 ${p.writeCount ?? '—'} 行`">读 {{ p.readCount ?? "—" }} / 写 {{ p.writeCount ?? "—" }}</span>
-            <span class="rt mono">{{ formatCost(p.costMs) }}</span>
-          </div>
-          <div v-if="!recentForSelected.length" class="v11-empty-s">暂无执行记录</div>
-        </div>
-        <div v-else class="v11-card v11-wb v11-empty-s v11-wb-empty">
-          还没有同步任务，点右上「新建任务」创建第一条链路。
-        </div>
-
-        <div class="v11-card v11-todo">
-          <div class="v11-todo-hd">
-            <div class="v11-sect-t">待处理 <span class="v11-num">{{ pendingItems.length }}</span></div>
-            <ReButton v-if="failedTasks.length" size="small" :loading="retryingAll" @click="retryAllFailed">全部重试</ReButton>
-          </div>
-          <div
-            v-for="p in pendingItems.slice(0, 4)" :key="p.key"
-            class="v11-ti" :class="{ dim: p.tone === 'muted' }"
-            role="button" tabindex="0"
-            @click="selectedTaskId = p.id"
-            @keydown.enter="selectedTaskId = p.id"
-          >
-            <em class="v11-tag" :class="`t-${p.tone}`">{{ p.tag }}</em>
-            <div><b>{{ p.name }}</b><span>{{ p.note }}</span></div>
-          </div>
-          <div v-if="!pendingItems.length" class="v11-empty-s">没有需要处理的任务</div>
-        </div>
-      </aside>
+    <!-- ================= 状态分段筛选 + 写入模式 / 时间范围下拉 ================= -->
+    <div class="st-filter-bar">
+      <div class="st-segments">
+        <button
+          v-for="seg in STATUS_SEGMENTS" :key="seg.key"
+          class="st-seg" :class="{ on: statusFilter === seg.key }"
+          @click="statusFilter = seg.key"
+        >
+          <span class="st-seg-label">{{ seg.label }}</span>
+          <span class="st-seg-count">{{ segCount(seg.key) }}</span>
+        </button>
+      </div>
+      <div class="st-filter-right">
+        <ReSelect
+          v-model="writeModeFilter" class="st-filter-sel"
+          :options="[{ label: '写入模式：全部', value: 'all' }, ...writeModeOptions]"
+        />
+        <ReSelect
+          v-model="rangeFilter" class="st-filter-sel"
+          :options="RANGE_OPTIONS"
+        />
+        <el-input
+          v-model="nameFilter" class="st-search" placeholder="搜索任务名称…"
+          aria-label="搜索任务名称" clearable
+        >
+          <template #prefix><ReIcon name="Search" :size="14" /></template>
+        </el-input>
+      </div>
     </div>
 
-
+    <div class="st-body">
+      <!-- 表格统一 ReTable：默认 vxe 引擎（本页 UI 图契约与可点元素普查也按 vxe DOM 口径）。
+           分页用 ReTable 自带分页（本地数组模式：组件按 page/pageSize 切片、total 取数组长度），
+           toolbar=false 保持本页按钮清单不变。 -->
+      <ReTable
+        :data="filteredTasks" :columns="taskColumns" :loading="loading"
+        :page-size="8" :page-sizes="[8, 20, 50]" :toolbar="false"
+        table-id="monitor-sync-tasks" stripe
+        empty-text="没有符合条件的同步任务"
+      >
+        <template #col-task="{ row }">
+            <div class="st-task-head">
+              <span class="st-dot" :class="statusOf(row)" aria-hidden="true" />
+              <button
+                type="button" class="st-name st-name-btn"
+                :title="`编辑 ${row.syncTaskName}`" @click="openEdit(row)"
+              >
+                {{ row.syncTaskName }}
+              </button>
+            </div>
+            <!-- 源 SQL / 路径直接展示在任务名下：长 SQL 由 CSS 单行省略，悬停 title 看全文 -->
+            <div
+              class="st-sub mono st-sub-clip"
+              :title="`${sourceTypeLabel(row)} · ${sourceBrief(row)}`"
+            >{{ sourceTypeLabel(row) }} · {{ sourceBrief(row) }}</div>
+        </template>
+        <template #col-flow="{ row }">
+            <div class="st-flow">
+              <span class="st-flow-chip" :title="sourceFull(row)">
+                <ReIcon name="Coin" :size="12" />{{ sourceTableName(row) }}
+              </span>
+              <ReIcon name="Right" :size="12" class="st-flow-arrow" />
+              <span class="st-flow-chip" :title="dsName(row.syncTaskTargetDatasourceId) + '.' + row.syncTaskTargetTable">
+                <ReIcon name="Grid" :size="12" />{{ row.syncTaskTargetTable || "-" }}
+              </span>
+              <span
+                v-if="targetCount(row) > 1"
+                class="st-flow-more"
+                :title="`共 ${targetCount(row)} 个输出目标，分别写入不同表`"
+              >+{{ targetCount(row) - 1 }}</span>
+            </div>
+        </template>
+        <template #col-writeMode="{ row }">
+            <div class="st-mode-cell">
+              <el-tag :type="writeModeTagType(row.syncTaskWriteMode)" effect="plain" size="small">
+                {{ modeLabel(row.syncTaskWriteMode) }}
+              </el-tag>
+              <!-- 增量任务标注模式与水位：水位是服务端执行后回写的真实值，悬停可见 -->
+              <el-tag
+                v-if="effectiveSyncMode(row) === 'INCREMENTAL'"
+                type="warning" effect="plain" size="small"
+                :title="`增量字段 ${row.syncTaskIncField || '-'} · 每批 ${row.syncTaskIncBatchSize ?? '不限'} 条 · 水位 ${row.syncTaskLastSeq || '（首跑）'}`"
+              >增量</el-tag>
+            </div>
+        </template>
+        <template #col-cron="{ row }">
+            <template v-if="row.syncTaskCron">
+              <div class="mono st-cron" :title="row.syncTaskCron">{{ cronShort(row.syncTaskCron) }}</div>
+              <div class="st-sub">{{ cronDesc(row.syncTaskCron) }}</div>
+            </template>
+            <span v-else class="st-sub">仅手动</span>
+        </template>
+        <template #col-enabled="{ row }">
+            <!-- EP 2.14 的 el-switch 只认 ariaLabel prop（switch.vue:136 直接 __props.ariaLabel），
+                 写原生 aria-label 会被丢弃 → 开关读不出名字，普查判「没有可访问名」。 -->
+            <el-switch
+              :model-value="row.syncTaskEnabled === 1"
+              :aria-label="`启用 ${row.syncTaskName}`"
+              @change="(value: string | number | boolean) => toggle(row, !!value)"
+            />
+        </template>
+        <template #col-lastRun="{ row }">
+            <template v-if="row.syncTaskLastStatus">
+              <div class="st-last">
+                <el-tag
+                  :type="row.syncTaskLastStatus === 'SUCCESS' ? 'success' : 'danger'"
+                  size="small" effect="light" round
+                >
+                  {{ row.syncTaskLastStatus === 'SUCCESS' ? '成功' : '失败' }}
+                </el-tag>
+                <span class="st-sub mono">{{ row.syncTaskLastRunTime }}</span>
+              </div>
+              <div class="st-sub">
+                读 {{ row.syncTaskLastReadCount ?? 0 }} / 写 {{ row.syncTaskLastWriteCount ?? 0 }} 行
+                · {{ formatCost(row.syncTaskLastCostMs) }}
+              </div>
+              <div v-if="row.syncTaskLastMessage" class="st-msg st-msg-fail" :title="row.syncTaskLastMessage">
+                <ReIcon name="Warning" :size="12" />{{ row.syncTaskLastMessage }}
+              </div>
+            </template>
+            <span v-else-if="row.syncTaskEnabled !== 1" class="st-sub">已停用调度</span>
+            <span v-else class="st-sub">尚未执行</span>
+        </template>
+        <!-- 进度列：最近一次读写完成度 + 悬浮明细（v11 能力叠加到表格） -->
+        <template #col-progress="{ row }">
+            <ReProgressCell
+              :progress="laneProgress(row).progress"
+              :status="laneProgress(row).status"
+              :label="laneProgress(row).label"
+              title="最近一次同步"
+              :details="laneProgressDetails(row)"
+              aria-label="同步写入进度"
+            />
+        </template>
+        <!-- 操作列：统一 ReButton square 纯图标按钮（执行 / 日志 / 编辑 / 删除），
+             tip 即悬浮提示；「日志」打开同步日志弹窗（服务端最近一次 + 本机记录）。 -->
+        <template #col-actions="{ row }">
+            <div class="st-acts">
+              <ReButton
+                layout="square" icon="VideoPlay" tip="立即执行"
+                :loading="runningId === row.id" :disabled="runningId === row.id"
+                @click="run(row)"
+              />
+              <ReButton layout="square" icon="Document" tip="日志" @click="openLog(row)" />
+              <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEdit(row)" />
+              <ReButton layout="square" icon="Delete" type="danger" tip="删除" @click="remove(row)" />
+            </div>
+        </template>
+      </ReTable>
+    </div>
 
     <ReDialog
       v-model="dialogVisible"
@@ -1367,7 +1106,6 @@
     <BulkImportDialog v-model="bulkImportVisible" />
   </div>
 </template>
-
 <script setup lang="ts">
 /**
  * 数据同步页
@@ -1383,7 +1121,7 @@
  */
 import { message } from "@repo/core";
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { Document as DocumentIcon, Upload as UploadIcon } from "@element-plus/icons-vue";
+import { CircleCheck, Document as DocumentIcon, Files, Loading, Upload as UploadIcon, Warning } from "@element-plus/icons-vue";
 import { fetchDataSources, fetchDatasourceTables, type DataSourceInfo } from "@pages/datasource";
 import { fetchTableColumns, fetchMonitorTablesQualified, getDatasourceDatabase } from "../../api/manageConsoles";
 import CreateTableDialog from "../../components/console/CreateTableDialog.vue";
@@ -4020,6 +3758,335 @@ onUnmounted(() => {
     clockTimer = null;
   }
 });
+// ===== 表格视图逻辑（从历史版恢复，v11 重构时删除）=====
+const STATUS_SEGMENTS: Array<{ key: StatusKey; label: string }> = [
+  { key: "all", label: "全部" },
+  { key: "running", label: "运行中" },
+  { key: "success", label: "成功" },
+  { key: "failed", label: "失败" },
+  { key: "disabled", label: "已停用" },
+];
+/** 当前状态分段 */
+
+const statusFilter = ref<StatusKey>("all");
+/** 写入模式筛选：'all'=全部（空串会被 el-select 当未选择，显示「请选择」而非选项文案） */
+
+const writeModeFilter = ref("all");
+/** 任务名称搜索（UI 图右上搜索框；e2e 对照的「不匹配即归零」口径同样经过它） */
+
+const nameFilter = ref("");
+/**
+ * 表格统一 ReTable 的列定义（原七个 el-table-column 收敛于此）。
+ *
+ * <p>七列全部自定义渲染：prop 只作列的稳定标识（列设置 / 持久化按键），
+ * 单元格内容一律走 {@code #col-<prop>} 插槽；宽度 / 对齐 / 固定列与 UI 图逐列一致。</p>
+ */
+
+const taskColumns: ReTableColumn[] = [
+  { prop: "task", label: "任务", minWidth: 180 },
+  { prop: "flow", label: "数据流向", minWidth: 180 },
+  { prop: "writeMode", label: "写入模式", width: 100, align: "center" },
+  { prop: "cron", label: "定时", width: 110 },
+  { prop: "enabled", label: "启用", width: 66, align: "center" },
+  { prop: "lastRun", label: "最近执行", minWidth: 176 },
+  { prop: "progress", label: "进度", minWidth: 150 },
+  { prop: "actions", label: "操作", width: 150, fixed: "right", align: "center" },
+];
+/**
+ * 字段映射列（编辑弹窗第 ② 步）：三列全是自定义控件（两个下拉 + 删除按钮），
+ * 故每列都配 slot；「操作」列没有对应数据字段，造稳定合成 prop `actions`。
+ *
+ * <p>原来是无表头的 flex 行，方向靠中间一个 `→` 箭头表达；改成真表头后
+ * 「源字段 / 目标字段」列名本身就说清了方向，箭头不再需要。</p>
+ */
+
+const rangeFilter = ref("all");
+
+const RANGE_OPTIONS = [
+  { label: "全部时间", value: "all" },
+  { label: "近 1 小时", value: "1h" },
+  { label: "近 24 小时", value: "24h" },
+  { label: "近 7 天", value: "7d" },
+];
+/** 列表最近刷新时刻文本（对应图上的「N 分钟前更新」） */
+
+const writeModeOptions = computed(() => writeModes.value.map(m => ({ label: m.label, value: m.code })));
+/**
+ * 某个目标可选的写入模式。
+ *
+ * <p>「先清空再插入」（OVERWRITE）与增量水位互斥：增量每批都会清空目标表，
+ * 配在一起只会把数据清光。这种组合不是「暂时不可用」，而是根本不成立，
+ * 因此增量模式下直接不列出该项，而不是列出来再置灰。</p>
+ *
+ * @param target 目标草稿
+ */
+
+function segCount(key: StatusKey): number {
+  if (key === "all") return baseTasks.value.length;
+  return baseTasks.value.filter(t => statusOf(t) === key).length;
+}
+/** 解析后端的时间字符串（yyyy-MM-dd HH:mm:ss 或 ISO），无法解析返回 null */
+
+function parseRunTime(v?: string | null): number | null {
+  if (!v) return null;
+  const t = Date.parse(v.includes("T") ? v : v.replace(" ", "T"));
+  return Number.isNaN(t) ? null : t;
+}
+/** 时间范围对应的毫秒数；null 表示不限时间 */
+
+function rangeMs(): number | null {
+  if (rangeFilter.value === "all") return null;
+  const h = rangeFilter.value === "1h" ? 1 : rangeFilter.value === "7d" ? 24 * 7 : 24;
+  return h * 3600_000;
+}
+/** 是否落在所选时间范围内（无执行时间的不参与时间过滤，只受状态/模式影响） */
+
+function inRange(row: SyncTask): boolean {
+  const t = parseRunTime(row.syncTaskLastRunTime);
+  const ms = rangeMs();
+  if (t == null || ms == null) return true;
+  return Date.now() - t <= ms;
+}
+/** 基础集：写入模式 + 时间范围 + 名称搜索三道与状态无关的过滤 */
+
+const baseTasks = computed(() => tasks.value.filter(row =>
+  (writeModeFilter.value === "all" || row.syncTaskWriteMode === writeModeFilter.value)
+  && inRange(row)
+  && (!nameFilter.value.trim() || (row.syncTaskName || "").toLowerCase().includes(nameFilter.value.trim().toLowerCase())),
+));
+/** 表格实际数据源：基础集再按状态分段收一道（ReTable 自带分页会按 page/pageSize 切片） */
+
+const filteredTasks = computed(() => baseTasks.value.filter(row =>
+  statusFilter.value === "all" || statusOf(row) === statusFilter.value,
+));
+
+/** 今日成功率：今日有执行记录的任务里成功占比；无今日执行则为 null（显示「—」，不伪造 100%） */
+
+const todayRate = computed<number | null>(() => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const t0 = start.getTime();
+  let ok = 0, all = 0;
+  for (const t of tasks.value) {
+    const ts = parseRunTime(t.syncTaskLastRunTime);
+    if (ts == null || ts < t0) continue;
+    all++;
+    if (t.syncTaskLastStatus === "SUCCESS") ok++;
+  }
+  return all ? (ok / all) * 100 : null;
+});
+/** 全量口径计数：KPI 卡描述整体盘子，不随筛选跳动（分段徽标才跟随筛选） */
+
+function globalCount(key: StatusKey): number {
+  if (key === "all") return tasks.value.length;
+  return tasks.value.filter(t => statusOf(t) === key).length;
+}
+/**
+ * Spring 6 段 cron → 中文一句话（定时列第二行，UI 图里的「每 5 分钟」）。
+ *
+ * <p>只解析演示数据里出现的形状（秒 分 时 日 月 周），不追求完整 cron 语义：
+ * 其它形状原样回显 cron，不伪造中文。</p>
+ *
+ * @param expr cron 表达式
+ */
+
+function cronDesc(expr?: string | null): string {
+  const raw = (expr || "").trim().split(/\s+/);
+  // Quartz/Spring 常见第 7 段是年份（如 "2099"）：中文描述只看前 6 段的调度语义
+  const parts = raw.length === 7 ? raw.slice(0, 6) : raw;
+  if (parts.length !== 6) return "";
+  const [sec, min, hour, dom, mon, dow] = parts;
+  if (sec === "0" && dom === "*" && mon === "*" && dow === "?") {
+    if (min !== "*" && hour === "*") {
+      const stepMin = /^0\/(\d+)$/.exec(min);
+      if (stepMin) return `每 ${stepMin[1]} 分钟`;
+    }
+    if (/^\d+$/.test(min) && hour === "*") return `每 1 小时`;
+    if (/^\d+$/.test(min) && /^\d+$/.test(hour)) return `每天 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
+    if (/^\d+$/.test(min) && /^0\/(\d+)$/.test(hour)) return `每 ${/^0\/(\d+)$/.exec(hour)![1]} 小时`;
+  }
+  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && /^\d+$/.test(dom) && mon === "*" && dow === "?") {
+    return `每月 ${dom} 日 ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
+  }
+  if (sec === "0" && /^\d+$/.test(min) && /^\d+$/.test(hour) && dom === "?" && mon === "*" && /^\d+$/.test(dow)) {
+    return `每周${"日一二三四五六"[Number(dow) % 7]} ${hour.padStart(2, "0")}:${min.padStart(2, "0")}`;
+  }
+  return "";
+}
+
+/**
+ * cron 显示用短式：7 段（带年份）只显示前 6 段调度语义，全文落在 title。
+ * @param expr cron 表达式
+ */
+
+function cronShort(expr?: string | null): string {
+  const raw = (expr || "").trim().split(/\s+/);
+  return (raw.length === 7 ? raw.slice(0, 6) : raw).join(" ");
+}
+
+/** 失败任务（全量口径：横幅与全部重试的输入，不随筛选跳动） */
+
+const bannerDismissed = ref(false);
+/** 全部重试进行中 */
+
+const failedCount = computed(() => globalCount("failed"));
+/** 已停用任务数 */
+
+function disabledCountOf(): number {
+  return tasks.value.filter(t => t.syncTaskEnabled !== 1).length;
+}
+
+/** 有执行时间的任务，按执行时间升序（sparkline 的公共输入） */
+
+function orderedRuns(): Array<{ at: number; ok: boolean }> {
+  const rows: Array<{ at: number | null; ok: boolean }> = tasks.value.map(t => ({
+    at: parseRunTime(t.syncTaskLastRunTime),
+    ok: t.syncTaskLastStatus === "SUCCESS",
+  }));
+  return rows
+    .filter((x): x is { at: number; ok: boolean } => x.at != null)
+    .sort((a, b) => a.at - b.at);
+}
+
+/**
+ * KPI 卡的 sparkline 序列。
+ *
+ * <p><b>口径说明（避免把「无数据」画成「平的 0 值」）</b>：后端只给每个任务的<b>最近一次</b>执行，
+ * 没有历史执行表。所以曲线一律取「按最近执行时间升序、累计到当前」这条真实可得的数据，
+ * 而不是编一条随机曲线；<b>序列不足 2 点时前端不渲染 svg</b>。结果是：</p>
+ * <ul>
+ *   <li>今日成功率、失败 / 告警 —— 有多任务执行时间，能画出真实累计曲线；</li>
+ *   <li>同步任务数、运行中 —— 后端没有对应的时间序列接口（要历史执行表），
+ *       单点画不出趋势，<b>刻意留空</b>而不是补一条假线。要补需后端出统计接口。</li>
+ * </ul>
+ *
+ * @param key 指标键
+ * @returns 数值序列（按时间升序）
+ */
+
+function sparkSeries(key: "tasks" | "running" | "rate" | "failed"): number[] {
+  const rows = orderedRuns();
+  if (key === "rate") {
+    // 累计成功率（%）
+    if (!rows.length) return [];
+    const out: number[] = [];
+    let ok = 0;
+    rows.forEach((r, i) => {
+      if (r.ok) ok++;
+      out.push(Math.round((ok / (i + 1)) * 1000) / 10);
+    });
+    return out;
+  }
+  if (key === "failed") {
+    // 累计失败任务数
+    if (!rows.length) return [];
+    const out: number[] = [];
+    let n = 0;
+    rows.forEach(r => {
+      if (!r.ok) n++;
+      out.push(n);
+    });
+    return out;
+  }
+  // tasks / running：后端无历史序列，单点无趋势可言
+  return [];
+}
+/** 生成 sparkline 的 polyline points（宽 120 高 32，自带 y 轴上下留白） */
+
+function sparkPoints(data: number[]): string {
+  if (data.length < 2) return "";
+  const min = Math.min(...data), max = Math.max(...data);
+  const range = max - min || 1;
+  return data.map((v, i) => {
+    const x = (i / (data.length - 1)) * 120;
+    const y = 30 - ((v - min) / range) * 26;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+}
+
+interface KpiCard {
+  key: string; title: string; value: string; desc: string;
+  icon: Component; color: string; spark: number[];
+}
+/** 四张 KPI 卡（标题/字段口径保持 e2e 契约：4 卡 + .re-stat-card__title 文案不变） */
+
+const kpiCards = computed<KpiCard[]>(() => {
+  const enabled = tasks.value.filter(t => t.syncTaskEnabled === 1).length;
+  const disabled = disabledCountOf();
+  const rate = todayRate.value;
+  return [
+    {
+      key: "tasks", title: "同步任务数", value: String(tasks.value.length),
+      desc: `启用 ${enabled} · 停用 ${disabled}`,
+      icon: Files, color: "var(--el-color-primary)",
+      spark: sparkSeries("tasks"),
+    },
+    {
+      key: "running", title: "运行中", value: String(globalCount("running")),
+      desc: `成功 ${globalCount("success")} · 失败 ${failedCount.value}`,
+      icon: Loading, color: "var(--el-color-success)",
+      spark: sparkSeries("running"),
+    },
+    {
+      key: "rate", title: "今日成功率",
+      value: rate == null ? "—" : rate.toFixed(1),
+      desc: rate == null ? "今日暂无执行记录" : "按今日已执行任务统计",
+      icon: CircleCheck, color: "var(--el-color-warning)",
+      spark: sparkSeries("rate"),
+    },
+    {
+      key: "failed", title: "失败 / 告警", value: String(failedCount.value),
+      desc: failedCount.value ? "需人工介入" : "暂无失败任务",
+      icon: Warning, color: "var(--el-color-danger)",
+      spark: sparkSeries("failed"),
+    },
+  ];
+});
+
+/** 写入模式标签色：追加=success / 覆盖=warning / Upsert=primary / 其它=info */
+
+function writeModeTagType(code?: string | null): "success" | "warning" | "primary" | "info" {
+  const c = (code || "").toUpperCase();
+  if (c === "INSERT") return "success";
+  if (c === "OVERWRITE" || c === "REPLACE") return "warning";
+  if (c === "UPSERT") return "primary";
+  return "info";
+}
+/** 耗时文本：ms → 人类可读（图中口径：秒级 + 两位小数） */
+
+function formatCost(ms?: number | null): string {
+  if (ms == null) return "—";
+  const v = Number(ms);
+  if (!Number.isFinite(v)) return "—";
+  if (v < 1000) return `${Math.round(v)}ms`;
+  if (v < 60_000) return `${(v / 1000).toFixed(2)}s`;
+  return `${Math.floor(v / 60_000)}m${Math.round((v % 60_000) / 1000)}s`;
+}
+/** 源类型中文标签（用于卡片化后的「任务」列副标题） */
+
+function sourceTypeLabel(row: SyncTask): string {
+  const t = (row.syncTaskSourceType || "JDBC").toUpperCase();
+  switch (t) {
+    case "JDBC": return "数据源";
+    case "FILE": return "文件";
+    case "DIR": return "文件夹";
+    case "HTTP_JSON": return "HTTP-JSON";
+    case "HTTP_HTML": return "HTTP-HTML";
+    default: return t;
+  }
+}
+/** 源侧摘要（表格「任务」列副标题用的文案）：返回**完整**原文（SQL / 路径），
+ *  超长交给 CSS 省略（.st-sub-clip）+ title 悬停看全文 —— JS 硬截会让悬停也拿不到
+ *  后半段，长 SQL 一旦需要核对（尤其删除前）就必须能看到全量。 */
+
+function sourceBrief(row: SyncTask): string {
+  const t = (row.syncTaskSourceType || "JDBC").toUpperCase();
+  if (t === "JDBC") return row.syncTaskSourceSql || "自定义 SQL";
+  if (t === "DIR") return row.syncTaskSourcePath || "目录";
+  if (t === "FILE" || t.startsWith("HTTP")) return row.syncTaskSourcePath || "—";
+  return "—";
+}
+/** 源侧完整描述（数据流向 chip 的 title） */
 </script>
 <style scoped>
 /* ==================== 页面底 ==================== */
@@ -5296,61 +5363,689 @@ onUnmounted(() => {
   .v11-skel,
   .v11-hd-skel i { animation: none; }
 }
-</style>
-
-<style>
-/* ==================== 同步任务向导弹窗 chrome（对齐 UI 图） ====================
-   koi ReDialog 的壳结构（.koi-dialog-shell 及其 header/body/footer）在全平台弹窗共用，
-   这里只按本页注入的 .st-sync-dlg 类收口，一行都不动共享组件默认样式。
-   两个实测事实（2026-10-09 dist 形态）：
-   - 业务侧传入的 class 经 ReDialog($attrs 透传) 落在 .el-dialog 本体（与 .koi-dialog-shell 同元素），
-     故根写复合类 .st-sync-dlg.el-dialog，后代直接从它起算；
-   - koi ReDialog 是异步组件，其 scoped 样式晚于本页样式注入——凡与其 scoped 规则同名的属性，
-     特异性必须稳压其「类+类+[data-v]」三段式，这里统一用 .st-sync-dlg.el-dialog 前缀（四段式）。
-   所有颜色/圆角走 koi（--bg/--text/--border/--radius）与 --el-* 变量，暗黑自动切换。 */
-.st-sync-dlg.el-dialog {
-  border-radius: var(--radius-xl, 16px);
-  background: var(--bg-container);
+/* ===== 表格视图样式（从历史版恢复）===== */
+/* ==================== 页面底 ==================== */
+/* koi 变量口径：--bg-page 页面底 / --bg-container 卡面 / --border-subtle 柔和边框 /
+   --text-primary/secondary/tertiary 三档文本 / --el-color-* 语义色（主题色联动） */
+/* 页面底沿用 .tel-page 的卡面（背景 / 边框 / 圆角 / 阴影），这里不再覆盖 background：
+   之前改成 --bg-page 会让本页变成灰底，与数据源中心等同组页面（白卡面）不一致。
+   纵向 flex 是为了让表格卡吃掉剩余高度（见 .st-body），页面本身不再出滚动条。 */
+.sync-tasks {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 16px;
 }
-/* koi 壳把标题栏压成 3px 20px 紧凑条（带 !important），本弹窗按 UI 图放大成大标题头 */
-.st-sync-dlg.el-dialog .el-dialog__header {
-  padding: 16px 24px 6px !important;
-  margin-bottom: 6px !important;
+/* 页头 / KPI / 告警 / 筛选条都按内容高度定死，不许被 flex 压缩；
+   只有下面的表格卡吃剩余高度（.st-body）。 */
+.sync-tasks > * {
+  flex: 0 0 auto;
 }
-.st-sync-dlg.el-dialog .koi-dialog-custom-header {
+.sync-tasks .dsm-toolbar {
+  display: flex;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px 4px;
 }
-.st-sync-dlg.el-dialog .koi-dialog-custom-header .koi-dialog-header-icon-wrap {
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: var(--radius-lg, 12px);
-  background: var(--el-color-primary);
-}
-.st-sync-dlg.el-dialog .koi-dialog-custom-header .koi-dialog-header-icon {
-  font-size: 22px;
-  color: var(--el-color-white);
-}
-.st-sync-dlg.el-dialog .koi-dialog-custom-header .koi-dialog-header-titles {
-  gap: 3px;
-}
-.st-sync-dlg.el-dialog .koi-dialog-custom-header .koi-dialog-header-titles .el-dialog__title {
-  flex: none;
-  font-size: 18px;
+.sync-tasks .dsm-toolbar-left,
+.sync-tasks .dsm-toolbar-right { flex: none; }
+.st-page-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 24px;
   font-weight: 700;
   color: var(--text-primary);
+  letter-spacing: 0.5px;
 }
-.st-sync-dlg.el-dialog .koi-dialog-custom-header .koi-dialog-subtitle {
+.st-env-badge {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
+  font-weight: 500;
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+.st-page-sub {
+  margin-top: 4px;
+  font-size: 13px;
   color: var(--text-tertiary);
 }
-/* koi 壳默认 body 8px / footer 4px 20px 6px（均 !important）——本弹窗放宽为 24px 版心 */
-.st-sync-dlg.el-dialog .el-dialog__body {
-  padding: 2px 24px 8px !important;
+.st-head-actions { gap: 12px; }
+/* 表格卡吃掉页面剩余高度：这是本页唯一允许伸缩的一块。
+   contain: layout size 是给 ReTable 看的契约声明 —— 它的高度由 flex 分配决定、
+   与内部表格内容无关，因此 ReTable 走 CSS height:100% 路径，
+   不再按「到滚动容器下沿」做像素测量（那条路会把告警条插入前后的旧值写死，
+   实测页面因此多出 175px 溢出滚动）。 */
+.st-body {
+  flex: 1 1 auto;
+  /* 下限：窗口极矮时宁可让 .tel-page 自己出滚动条，也不把表格压成看不见 */
+  min-height: 240px;
+  contain: layout size;
+  margin: 0 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-container);
+  padding: 0 0 12px;
+  overflow: hidden;
 }
-.st-sync-dlg.el-dialog .el-dialog__footer {
+
+/* 表格统一 ReTable：卡面沿用 .st-body（外层已有边框 / 圆角 / 背景 / 内边距），
+   关掉 ReTable 根自带的卡面样式，避免嵌套后出现双层边框与双重内边距。 */
+.st-body :deep(.re-table) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* ==================== KPI 卡 ==================== */
+/* 卡面规格交给 ReStatCard，这里只负责四卡等宽排布与卡内 sparkline 的落位 */
+.st-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding: 14px 24px 16px;
+}
+.st-spark {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 120px;
+  height: 32px;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.st-kpi-cell { position: relative; min-width: 0; }
+.st-spark-line {
+  fill: none;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+/* 四卡在窄屏折成两行；再窄折成一行，避免卡片被压到读不出数字 */
+@media (max-width: 1100px) {
+  .st-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .st-kpi-row { grid-template-columns: 1fr; }
+}
+
+/* ==================== 失败告警横幅（UI 图红色条） ==================== */
+.st-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin: 0 24px 16px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--el-color-danger-light-7);
+  background: var(--el-color-danger-light-9);
+}
+.st-alert-bell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  color: var(--el-color-white);
+  background: var(--el-color-danger);
+}
+.st-alert-body { flex: 1; min-width: 0; }
+.st-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--el-color-danger);
+}
+.st-alert-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.st-alert-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 6px 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--el-color-danger-light-7);
+  background: var(--el-color-white);
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.st-alert-chip:hover { border-color: var(--el-color-danger); }
+.st-alert-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--el-color-danger);
+  flex-shrink: 0;
+}
+.st-alert-chip-name { font-weight: 600; white-space: nowrap; }
+.st-alert-chip-msg {
+  color: var(--el-color-danger);
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.st-alert-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+}
+.st-alert-close:hover { color: var(--text-primary); background: var(--el-color-danger-light-8); }
+
+/* ==================== 状态分段筛选 ==================== */
+.st-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 24px 12px;
+}
+.st-segments {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-container);
+  border: 1px solid var(--border-subtle);
+  /* 窄屏放不下时横向滚动，而不是把每个按钮压成竖排单字 */
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.st-segments::-webkit-scrollbar { display: none; }
+.st-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-secondary);
+  transition: background 0.15s ease, color 0.15s ease;
+  /* 关键：不允许按钮内部文字换行（否则窄屏会一字一行） */
+  white-space: nowrap;
+  flex: none;
+}
+.st-seg:hover { color: var(--text-primary); }
+.st-seg.on {
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+  font-weight: 600;
+}
+.st-seg-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+.st-filter-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+/* 窄屏：筛选条改为两行堆叠，各控件按可用宽度伸缩，不再被压成竖排单字 */
+@media (max-width: 900px) {
+  .st-filter-bar { flex-direction: column; align-items: stretch; }
+  .st-filter-right { flex-wrap: wrap; }
+  .st-filter-right :deep(.st-filter-sel) { width: 148px; }
+  .st-filter-right :deep(.st-search) { width: auto; flex: 1 1 180px; min-width: 0; }
+}
+@media (max-width: 620px) {
+  .st-filter-right :deep(.st-filter-sel) { width: calc(50% - 5px); }
+  .st-filter-right :deep(.st-search) { flex-basis: 100%; }
+}
+/* 必须用 :deep 抬高特异性并落在**后代**上：ReSelect 根同时挂自己的 data-v，
+   父级 data-v 回落属性不保证在它身上（实测 .st-filter-sel[data-v-父] 匹配不上、
+   被 .re-select{width:auto} 压到 46px 只剩箭头）。:deep 编译成
+   `.st-filter-right[data-v-x] .st-filter-sel`，只认父容器的 scope，稳定命中。 */
+.st-filter-right :deep(.st-filter-sel) { width: 168px; flex: none; }
+/* el-input 根（span.el-input）会被 flex 压缩：显式 flex:none 保住 240px（实测曾被压到 84px） */
+.st-filter-right :deep(.st-search) { width: 240px; flex: none; }
+.st-refreshed {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================== 表格行 ==================== */
+.st-task-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--text-tertiary);
+}
+.st-dot.running { background: var(--el-color-primary); }
+.st-dot.success { background: var(--el-color-success); }
+.st-dot.failed { background: var(--el-color-danger); }
+.st-dot.disabled { background: var(--el-border-color); }
+.st-name-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font-size: 14px;
+}
+.st-name-btn:hover { color: var(--el-color-primary); }
+
+/* ==================== 数据流向 chip ==================== */
+.st-flow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.st-flow-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 140px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-fill);
+  font-size: 12px;
+  color: var(--text-primary);
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-flow-arrow { color: var(--text-tertiary); flex-shrink: 0; }
+
+/* 操作列：统一 ReButton square 纯图标按钮（flex nowrap：按钮默认 inline，多个排不下会折行）。
+   square 自带 4px 左右外边距，在 st-acts 内清零，由 gap 统一控制 6px 间距。 */
+.st-acts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+.st-acts :deep(.rs-btn) { margin: 0; }
+
+/* 三步向导头部：与表单区留出呼吸感 */
+/* ---------- 向导步骤条（UI 图）：圆序号 + 连接线 + 标题/说明，全走 koi 变量 ---------- */
+.st-steps { display: flex; align-items: flex-start; margin-bottom: 18px; }
+.st-step {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+/* 列间连接线：从本列圆右侧伸到下一列圆左侧（绝对定位，末列不渲染） */
+.st-step-line {
+  position: absolute;
+  top: 15px;
+  left: calc(50% + 21px);
+  right: calc(-50% + 21px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--border-subtle);
+}
+.st-step.is-done .st-step-line { background: var(--el-color-primary); }
+.st-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--border-default);
+  border-radius: 50%;
+  background: var(--bg-container);
+  color: var(--text-tertiary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.st-step.is-on .st-step-dot,
+.st-step.is-done .st-step-dot {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: var(--el-color-white);
+}
+.st-step-labels { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.st-step-title { font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.st-step.is-on .st-step-title { color: var(--el-color-primary); }
+.st-step-desc { font-size: 12px; color: var(--text-tertiary); }
+.st-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.st-sub { font-size: 12px; color: var(--text-tertiary); }
+/* 源 SQL / 路径副标题：单行省略（长 SQL 不撑高行），全文靠 title 悬停 */
+.st-sub-clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-sql { font-size: 12px; color: var(--text-secondary); }
+.st-cron { font-size: 12px; color: var(--el-color-primary); }
+.st-mode-cell { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.st-last { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
+.st-msg { margin-top: 2px; font-size: 12px; color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-msg-fail { color: var(--el-color-danger); display: flex; align-items: center; gap: 4px; }
+.st-form { display: flex; flex-direction: column; gap: 14px; max-height: 62vh; overflow-y: auto; padding-right: 6px; }
+.st-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.st-form-item { display: flex; flex-direction: column; gap: 6px; }
+.st-form-item label { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+.st-label-row { display: inline-flex; align-items: center; gap: 4px; }
+.st-label-tip { color: var(--text-tertiary); cursor: help; vertical-align: -1px; }
+.st-req { color: var(--el-color-danger); margin-left: 2px; }
+.st-form-hint { font-size: 12px; line-height: 1.5; color: var(--text-tertiary); }
+.st-alert { margin-top: 2px; }
+.st-full { width: 100%; }
+.st-inline { display: flex; align-items: center; gap: 8px; }
+.st-pick { width: 260px; }
+.st-switch-item { flex-direction: row; align-items: center; gap: 10px; }
+.st-map { border: 1px solid var(--border-subtle); border-radius: 8px; padding: 12px; background: var(--bg-container); }
+.st-map-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 8px; }
+/* 映射区换成 ReTable 后：行容器 .st-map-row 与 → 箭头没有引用了（方向改由列名承担）；
+   下拉也不再是 flex 子项，flex:1 失效，改成满宽，否则在单元格里会缩成一小截。 */
+.st-map-col { width: 100%; }
+.st-warn { font-size: 12px; color: var(--el-color-warning); background: var(--el-color-warning-light-9); border-radius: 6px; padding: 4px 8px; margin-bottom: 6px; }
+
+/* 多目标「方案 D：汇总折叠」——一行一个目标的摘要，点开后在行内编辑该目标的完整配置。
+   摘要行常显（数据源 / 表 / 写入模式 / 同步模式 / 映射条数）；同时只展开一个，
+   但可以全部收起（再点自己即收起），目标再多也只占摘要行的高度。 */
+.st-targets { display: flex; flex-direction: column; gap: 10px; }
+.st-target {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-container);
+  overflow: hidden;
+}
+.st-target.is-active { border-color: var(--el-color-primary); }
+.st-target-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; cursor: pointer; user-select: none;
+}
+.st-target.is-active .st-target-head { background: var(--el-color-primary-light-9); }
+/* 开合箭头：展开朝下、收起朝右，随展开状态过渡 */
+.st-target-chevron {
+  flex: none;
+  color: var(--text-tertiary);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+.st-target.is-active .st-target-chevron { color: var(--el-color-primary); }
+.st-target-head:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: -2px;
+}
+.st-target-idx {
+  flex: none; width: 20px; height: 20px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 600;
+  color: var(--el-color-primary); background: var(--el-color-primary-light-8);
+}
+.st-target-name {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+}
+.st-target-name b { font-size: 13px; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-target-tags { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.st-target-acts { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.st-target-open { font-size: 12px; color: var(--el-color-primary); }
+.st-target-body { display: flex; flex-direction: column; gap: 14px; padding: 4px 12px 12px; border-top: 1px dashed var(--border-subtle); padding-top: 12px; }
+.st-target-add { display: flex; align-items: center; gap: 10px; }
+.st-flow-more {
+  flex: none; font-size: 11px; font-weight: 600;
+  color: var(--el-color-primary); background: var(--el-color-primary-light-9);
+  border-radius: 8px; padding: 0 5px;
+}
+.mono { font-family: "JetBrains Mono", "Consolas", monospace; }
+
+/* ---------- 输入源类型卡片（UI 图）：图标磁贴 + 名称，选中=主色描边浅底 ---------- */
+.st-src-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.st-src-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   box-sizing: border-box;
-  padding: 12px 24px !important;
-  border-top: 1px solid var(--border-subtle);
+  height: auto;
+  margin: 0 !important;
+  padding: 13px 8px 11px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.st-src-card:hover { border-color: var(--el-color-primary); }
+.st-src-card :deep(.el-radio__input),
+.st-src-card :deep(.el-radio__inner) { display: none; }
+.st-src-card :deep(.el-radio__label) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-left: 0;
+  color: inherit;
+  font-size: 13px;
+}
+.st-src-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+}
+.st-src-name { color: var(--text-primary); font-weight: 500; }
+.st-src-card.is-checked { border-color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
+.st-src-card.is-checked .st-src-ic { background: var(--bg-container); color: var(--el-color-primary); }
+.st-src-card.is-checked .st-src-name { color: var(--el-color-primary); }
+
+/* ---------- 解析设置区（小节标题 + 定界符分段控件） ---------- */
+.st-section-label { margin-top: -2px; font-size: 12px; font-weight: 600; color: var(--text-tertiary); letter-spacing: 1px; }
+.st-grid-parse { grid-template-columns: 210px minmax(0, 1fr); align-items: end; }
+/* 定界符分段控件：铺满所在列（选项等宽由 el-segmented 的 block 负责） */
+.st-seg-delim { width: 100%; }
+
+/* ---------- 解析预览卡（UI 图）：真实源列 chips + 类型 ---------- */
+.st-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg, 12px);
+  background: var(--bg-container);
+}
+.st-preview-head { display: flex; align-items: center; gap: 10px; }
+.st-preview-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.st-preview-meta { flex: 1; min-width: 0; font-size: 12px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.st-preview-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  padding: 3px 10px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-fill);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.st-chip-name { font-family: "JetBrains Mono", "Consolas", monospace; font-weight: 500; }
+.st-chip-type { font-family: "JetBrains Mono", "Consolas", monospace; font-style: normal; color: var(--text-tertiary); }
+.st-preview .st-warn { margin-bottom: 0; }
+
+/* ---------- 页脚：左真实校验状态 + 右操作按钮 ---------- */
+.st-dlg-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.st-dlg-status { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-dlg-status.is-ok { color: var(--el-color-success); }
+.st-dlg-status.is-bad { color: var(--el-color-warning); }
+.st-dlg-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* ---------- 本机路径行：输入框 +「浏览…」拼成一个控件（资源管理器地址栏观感） ----------
+   两段共用中缝：输入框只留左圆角、按钮只留右圆角并左移 1px 压掉重叠的那条边框，
+   所以看起来是「一个输入框 + 一个带底色的浏览段」，而不是悬空的一根方图标。 */
+.st-path-input { flex: 1; min-width: 0; }
+.st-path-input :deep(.el-input__wrapper) { padding-left: 10px; }
+.st-path-input :deep(.el-input__prefix) { color: var(--text-tertiary); }
+.st-path-field { gap: 0; }
+.st-path-field .st-path-input :deep(.el-input__wrapper) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.st-path-field :deep(.el-button) {
+  flex: none;
+  margin: 0 0 0 -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.st-hint-dot::before { content: "●"; margin-right: 6px; font-size: 8px; color: var(--text-tertiary); vertical-align: 1px; }
+
+/* ---------- 调试日志弹窗：摘要条 + 服务端逐步日志（降级时为本机记录，全走 EP 变量，亮暗自适应） ---------- */
+.st-log { display: flex; flex-direction: column; gap: 14px; }
+.st-log-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-fill-color-light);
+  font-size: 12px;
+}
+.st-log-summary-meta { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.st-log-summary-msg {
+  min-width: 0;
+  max-width: 280px;
+  color: var(--el-text-color-regular);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-log-block {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-radius-lg, 12px);
+  padding: 12px 14px;
+  background: var(--el-fill-color-blank);
+}
+.st-log-block-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.st-log-block-title { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
+.st-log-running { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--el-color-primary); }
+.st-log-hint { margin: -2px 0 8px; font-size: 12px; line-height: 1.6; color: var(--el-text-color-placeholder); }
+.st-log-hint-inline { margin-left: auto; font-size: 12px; color: var(--el-text-color-placeholder); }
+.st-log-fetch-error { color: var(--el-color-warning); }
+.st-log-empty { font-size: 12px; color: var(--el-text-color-placeholder); padding: 4px 0; }
+
+/* 服务端调试日志：执行条目（头可点开合）+ 等宽着色过程行 */
+.st-log-runs { display: flex; flex-direction: column; gap: 8px; max-height: 430px; overflow: auto; padding-right: 2px; }
+.st-log-run {
+  border: 1px solid var(--el-border-color-lighter);
+  border-left-width: 3px;
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-fill-color-blank);
+  overflow: hidden;
+}
+.st-log-run.is-active { border-left-color: var(--el-color-primary); }
+.st-log-run.is-ok { border-left-color: var(--el-color-success); }
+.st-log-run.is-bad { border-left-color: var(--el-color-danger); }
+.st-log-run-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  background: var(--el-fill-color-light);
+}
+.st-log-run-head:hover { background: var(--el-fill-color); }
+.st-log-run-caret { flex: none; width: 12px; color: var(--el-text-color-placeholder); font-size: 11px; }
+.st-log-run-trigger { font-weight: 600; color: var(--el-text-color-primary); }
+.st-log-run-time { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.st-log-run-cost { margin-left: auto; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.st-log-run-count { color: var(--el-text-color-placeholder); font-variant-numeric: tabular-nums; }
+.st-log-run-body {
+  max-height: 300px;
+  overflow: auto;
+  padding: 8px 10px;
+  background: var(--el-fill-color-blank);
+  font-family: var(--el-font-family-mono, "JetBrains Mono", "Consolas", monospace);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.st-log-line { display: flex; gap: 10px; align-items: flex-start; white-space: pre-wrap; word-break: break-all; }
+.st-log-line-time { flex: none; color: var(--el-text-color-placeholder); font-variant-numeric: tabular-nums; }
+.st-log-line-level { flex: none; width: 46px; font-weight: 600; }
+.st-log-line-msg { flex: 1; min-width: 0; color: var(--el-text-color-regular); }
+.st-log-line.is-info .st-log-line-level { color: var(--el-color-primary); }
+.st-log-line.is-warn .st-log-line-level { color: var(--el-color-warning); }
+.st-log-line.is-error .st-log-line-level { color: var(--el-color-danger); }
+.st-log-line.is-error .st-log-line-msg { color: var(--el-color-danger); }
+
+/* 降级：本机执行记录（服务端接口不可用时展示） */
+.st-log-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow: auto; }
+.st-log-row {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-left-width: 3px;
+  border-radius: var(--el-radius-md, 8px);
+  background: var(--el-fill-color-extra-light, var(--el-fill-color-light));
+  font-size: 12px;
+}
+.st-log-row.is-ok { border-left-color: var(--el-color-success); }
+.st-log-row.is-bad { border-left-color: var(--el-color-danger); }
+.st-log-time { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.st-log-badge { font-weight: 600; }
+.st-log-row.is-ok .st-log-badge { color: var(--el-color-success); }
+.st-log-row.is-bad .st-log-badge { color: var(--el-color-danger); }
+.st-log-counts { color: var(--el-text-color-secondary); text-align: right; }
+.st-log-msg-text {
+  grid-column: 1 / -1;
+  color: var(--el-text-color-regular);
+  line-height: 1.6;
+  word-break: break-all;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 </style>

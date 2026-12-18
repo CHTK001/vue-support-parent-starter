@@ -1,4 +1,4 @@
-模块：@pages/account｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/account｜构建：package.json｜最后更新：2026-12-17
+模块：@pages/account｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/account｜构建：package.json｜最后更新：2026-12-18
 
 ## 1. 模块说明
 
@@ -40,6 +40,14 @@
 
 ## 5. 任务：进行中
 
+- 邮箱工作台第二轮（2026-12-18，代码已提交，**浏览器验收与真实发信被 194 后端挡住**）：
+  - 四层底色：画布 `color-mix(brand-500 16%, --bg-page)`（含两团渐晕）/ 账号树 `--bg-container` 白卡 / 列表 `color-mix(brand-500 6%, --bg-container)` / 阅读区 `--bg-container`；列表选中态改 `--brand-100`。
+  - 侧栏底部收成设置图标 + 上弹浮层（账号资产 / 系统设置），点外部与 Esc 收起，把两行常驻入口的空间让给账号树。
+  - 写信：新增地址簿 `mailx-addressbook.ts`（按用户存发送过的收件人/抄送，输入片段补全、↑↓/回车选择、分隔符自动补齐）与本地自动草稿 `mailx-draft.ts`（按「用户 + 账号」分键、重开面板恢复并给「清空重写」）；发送成功或存入草稿箱后清本地草稿并记住地址。
+  - 写信支持选择邮件模板：`MessageTemplateSelect kind="EMAIL"`（模板管理 → 消息模板），选中后回填主题与正文，正文看起来是 HTML 时自动切 HTML 模式；`{{变量}}` 原样带入由用户改。
+  - 账号表单（EMAIL 自定义）新增「开通指引」卡：按服务商（163/126/yeah、QQ/Foxmail、Gmail、Outlook、阿里、新浪、139、189，未知走通用步骤）给官网入口 + 三步操作；账号资产邮箱页与表单文案明确「服务商未开启 SMTP/IMAP(POP3) 就收不到信」。
+  - 校验：定向 `vue-tsc`（pages/account，含新增 3 个 ts 与改动组件）0 错误。
+  - 受阻：194 `/api/accounts` 先 500（`Error querying database ... MyBatis`），后返回空数组，而库内 `sys_account`（deleted=0）有 7 条、含 `yemengzhidiandi@163.com`；monitor 反复因内存重启。因此「浏览器逐项截图」与「真实发到 784412312@qq.com」未完成，需后端恢复后复跑 `temp/mailbox-accept/mailx-iter5.mjs`（断言四层底色差异、底部浮层、模板选择、地址补全、自动草稿恢复、真实发信）。
 - MailX 版式邮箱工作台（2026-12-17 开始，**列表/详情/写信已在真实 163 邮箱上截图取证；本轮三处体验修正待重建复验**）：
   - 已取证：`98-邮箱重构MailX-列表实拍.png`（163 账号 39 未读、账号树可展开文件夹、420px 列表、未读点/头像/主题/预览/时间）、`99-...详情实拍.png`（主题 + 发件人/收件人/时间 + 正文 + 8 个工具按钮）、`97-...写信.png`（收件人/抄送/主题/正文格式/阅读回执）。
   - 本轮修正（代码已提交 `3256a453b`，产物未重建）：① 画布底色改为 koi 变量组合（`color-mix(brand-500 18%/13%)` + `--bg-fill`），与白色岛拉开层次；② 写信正文改用 `@repo/ui/re-rich-text`（TipTap）组件编辑 HTML，新增 Markdown 模式（源码 + 本地安全子集预览），发送时 Markdown 转 HTML；③ 回执文案统一为「已读回执」，HTML/Markdown 都会注入 1×1 像素（`/mail-open/{id}.gif`），纯文本明确提示不注入；④ 详情发件人/地址单行省略。

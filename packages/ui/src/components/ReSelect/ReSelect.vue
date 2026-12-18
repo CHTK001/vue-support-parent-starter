@@ -37,7 +37,6 @@ import { getStorageKey } from "@repo/config";
 import "../shared/modern-vars.css";
 import ModernLayout from "./layouts/Modern.vue";
 import SquareLayout from "./layouts/Square.vue";
-import ModernLayout from "./layouts/Modern.vue";
 
 defineOptions({ name: "ReSelect", inheritAttrs: true });
 
