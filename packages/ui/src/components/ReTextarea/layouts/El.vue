@@ -180,6 +180,23 @@ function onBlur(event: FocusEvent): void {
   emit("blur", event);
 }
 
+/** 在光标处插入文本（业务「插入变量」按钮用） */
+function insertText(text: string): void {
+  const el = inner.value;
+  if (!el) {
+    value.value = `${value.value}${text}`;
+    return;
+  }
+  const start = el.selectionStart ?? value.value.length;
+  const end = el.selectionEnd ?? start;
+  value.value = `${value.value.slice(0, start)}${text}${value.value.slice(end)}`;
+  requestAnimationFrame(() => {
+    el.focus();
+    const caret = start + text.length;
+    el.setSelectionRange(caret, caret);
+  });
+}
+
 function focus(): void {
   (inputRef.value as unknown as { focus?: () => void } | null)?.focus?.();
 }
