@@ -25,7 +25,7 @@ import ReStatCard from "@repo/ui/re-stat-card";
 import ReTab from "@repo/ui/re-tab";
 import type { ReTabItem } from "@repo/ui/components/ReTab/types";
 import type { ReFilterItem } from "@repo/ui/components/ReFilter/types";
-import { getIdentities, saveIdentity, delIdentity, getKeys, saveKey, delKey, generateKeyPair, queryHosts, listBoundIdentities, bindIdentity, unbindIdentity, listMailbox, getMailboxMessage } from "../../api";
+import { getIdentities, saveIdentity, delIdentity, getKeys, saveKey, delKey, generateKeyPair, queryHosts, listBoundIdentities, bindIdentity, unbindIdentity } from "../../api";
 import { useDialogPrerender } from "../../utils/dialogPrerender";
 
 interface Identity {
@@ -922,76 +922,6 @@ async function submitAdd(): Promise<void> {
       </template>
     </ReDialog>
 
-    <!-- 邮箱（MAILBOX）弹窗 -->
-    <ReDialog v-model="mailVisible" :title="`收件箱：${mailTarget?.serverIdentityName ?? ''}`" width="820px" :close-on-click-modal="false">
-      <div v-if="mailLoading" class="mail-loading">
-        <span class="spinner" />
-        <span>正在读取邮件...</span>
-      </div>
-      <template v-else>
-        <div v-if="mails.length" class="mail-layout">
-          <!-- 左侧邮件列表 -->
-          <div class="mail-side">
-            <div class="mail-side-header">
-              <span class="mail-side-count">{{ mails.length }} 封</span>
-              <span class="mail-side-hint">点击查看内容</span>
-            </div>
-            <div class="mail-list">
-              <div
-                v-for="(m, idx) in mails"
-                :key="m.id ?? idx"
-                class="mail-item"
-                :class="{ active: activeMailIndex === idx }"
-                @click="selectMail(m, idx)"
-              >
-                <div class="mail-item-top">
-                  <span class="mail-avatar">{{ (m.from || '?').charAt(0).toUpperCase() }}</span>
-                  <span class="mail-from mono">{{ mailFromShort(m.from) }}</span>
-                  <span class="mail-date dim">{{ formatMailDate(m.date) }}</span>
-                </div>
-                <div class="mail-subject">{{ m.subject || '(无主题)' }}</div>
-                <div v-if="m.snippet" class="mail-snippet dim">{{ m.snippet }}</div>
-              </div>
-            </div>
-          </div>
-          <!-- 右侧详情 -->
-          <div class="mail-pane">
-            <template v-if="activeMail">
-              <div class="mail-pane-header">
-                <div class="mail-pane-subject">{{ activeMail.subject || '(无主题)' }}</div>
-                <div class="mail-pane-meta">
-                  <ReTag effect="plain">发件人</ReTag>
-                  <span class="mono">{{ activeMail.from || '—' }}</span>
-                </div>
-                <div class="mail-pane-meta">
-                  <ReTag effect="plain">时间</ReTag>
-                  <span class="mono">{{ activeMail.date || '—' }}</span>
-                </div>
-                <div v-if="activeMail.size != null" class="mail-pane-meta">
-                  <ReTag effect="plain">大小</ReTag>
-                  <span class="mono">{{ formatSize(activeMail.size) }}</span>
-                </div>
-              </div>
-              <div class="mail-body">
-                <pre v-if="activeMail.content">{{ activeMail.content }}</pre>
-                <div v-else class="dim">（该邮件暂无正文预览，点击下方查看原始内容）</div>
-              </div>
-              <div class="mail-pane-foot">
-                <ReButton icon="RefreshLeft" :show-text="true" @click="openMail(mailTarget!)">刷新</ReButton>
-              </div>
-            </template>
-            <div v-else class="mail-pane-empty">
-              <ReIcon name="Message" :size="40" color="var(--text-tertiary)" />
-              <span>选择左侧邮件查看详情</span>
-            </div>
-          </div>
-        </div>
-        <div v-else class="mail-empty">
-          <ReIcon name="Inbox" :size="40" color="var(--text-tertiary)" />
-          <span>收件箱为空</span>
-        </div>
-      </template>
-    </ReDialog>
   </div>
 </template>
 
