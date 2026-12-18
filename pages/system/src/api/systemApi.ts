@@ -1898,26 +1898,27 @@ export function listRateLimit(dimension?: RateLimitRule["dimension"]) {
 }
 
 /** 新增限流规则 */
-export function saveRateLimit(data: RateLimitRule) {
-  return http()
+export function saveRateLimit(data: RateLimitRule, stepUpToken?: string) {
+  const request = http()
     .post("/v2/policy/ratelimit/save")
-    .data(data as JsonRequestObject<RateLimitRule>)
+    .data(data as JsonRequestObject<RateLimitRule>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<RateLimitRule>>((r) => r.data);
 }
 
 /** 更新限流规则 */
-export function updateRateLimit(data: RateLimitRule) {
-  return http()
+export function updateRateLimit(data: RateLimitRule, stepUpToken?: string) {
+  const request = http()
     .put("/v2/policy/ratelimit/update")
-    .data(data as JsonRequestObject<RateLimitRule>)
+    .data(data as JsonRequestObject<RateLimitRule>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
 /** 删除限流规则 */
-export function deleteRateLimit(id: number) {
-  return http()
-    .delete("/v2/policy/ratelimit/delete")
-    .query({ id })
+export function deleteRateLimit(id: number, stepUpToken?: string) {
+  const request = http().delete("/v2/policy/ratelimit/delete").query({ id });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 

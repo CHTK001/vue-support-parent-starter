@@ -216,6 +216,13 @@ async function handleSubmit(): Promise<void> {
 
   saving.value = true;
   try {
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
     const payload: RateLimitRule = {
       ...form.value,
       target,
@@ -223,7 +230,9 @@ async function handleSubmit(): Promise<void> {
       burstSize: Number(form.value.burstSize),
       enabled: form.value.enabled === 1 ? 1 : 0,
     };
-    const res = isEdit.value ? await updateRateLimit(payload) : await saveRateLimit(payload);
+    const res = isEdit.value
+      ? await updateRateLimit(payload, stepUpToken)
+      : await saveRateLimit(payload, stepUpToken);
     if (res.data === false) throw new Error(isEdit.value ? t("policy.rate.errNotUpdated") : t("policy.rate.errNotCreated"));
     message.success(isEdit.value ? t("policy.rate.saved") : t("policy.rate.created"));
     dialogVisible.value = false;
@@ -247,7 +256,14 @@ async function handleToggle(row: RateLimitRule, value: boolean | string | number
   const enabled: 0 | 1 = value ? 1 : 0;
   toggleLoadingId.value = id;
   try {
-    const res = await updateRateLimit({ ...row, enabled });
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
+    const res = await updateRateLimit({ ...row, enabled }, stepUpToken);
     if (res.data === false) throw new Error(t("policy.rate.errStatusNotUpdated"));
     message.success(enabled === 1 ? t("policy.rate.ruleEnabled") : t("policy.rate.ruleStopped"));
     await loadList();
@@ -275,7 +291,14 @@ async function handleDelete(row: RateLimitRule): Promise<void> {
   }
   deleteLoadingId.value = id;
   try {
-    const res = await deleteRateLimit(id);
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
+    const res = await deleteRateLimit(id, stepUpToken);
     if (res.data === false) throw new Error(t("policy.rate.errNotDeleted"));
     message.success(t("policy.rate.deleted"));
     await loadList();
