@@ -4,8 +4,7 @@
  *
  * 多种布局模式：
  *   - "default"：原生 el-select 文本选项
- *   - "card"：卡片式下拉弹窗（支持标签/高阶标记/消耗说明/分组，popover 自动上下适配）
- *   - "card-dropdown"：已合并至 "card"（历史别名，行为相同）
+ *   - "modern"：富面板布局（标签/高阶标记/消耗说明/分组/最近/新建项，popover 自动上下适配）
  *   - "table"：表格形式（多列），适合用户列表等场景
  *   - "square"：正方形图标选择器，支持纯图标（默认）/ 图标+文字，直接展示所有选项；传 vertical 改为竖向档位菜单（一行一档）
  *
@@ -36,7 +35,7 @@ import type { ReOption, ReSelectCacheStorage, ReSelectLayout, ReSelectLoader, Re
 import { debounce, createStorage, browserLocalStorage, browserSessionStorage, loadFieldHistory, onFieldHistoryChange, rememberFieldHistory, removeFieldHistory, clearFieldHistory, yieldToMain, type StorageWrapper } from "@repo/utils";
 import { getStorageKey } from "@repo/config";
 import "../shared/modern-vars.css";
-import CardDropdownLayout from "./layouts/CardDropdown.vue";
+import ModernLayout from "./layouts/Modern.vue";
 import SquareLayout from "./layouts/Square.vue";
 import ModernLayout from "./layouts/Modern.vue";
 

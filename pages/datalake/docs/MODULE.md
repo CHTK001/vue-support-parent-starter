@@ -1,4 +1,4 @@
-模块：@pages/datalake｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datalake｜构建：package.json｜最后更新：2026-12-15
+模块：@pages/datalake｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/datalake｜构建：package.json｜最后更新：2026-12-18
 
 ## 1. 模块说明
 
