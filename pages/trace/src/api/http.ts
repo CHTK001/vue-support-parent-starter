@@ -210,13 +210,29 @@ async function request<T>(
   } else {
     let response: Response;
     try {
-      response = await fetch(url, {
+      // 浏览器挑战票据：解答过一次后，后续业务请求带上票据即可免挑战（与全局 http 同口径）
+      const ticket = getSniffTicket();
+      if (ticket) headers[SNIFF_TICKET_HEADER] = ticket;
+      const send = (nextHeaders: Record<string, string>): Promise<Response> => fetch(url, {
         method,
-        headers,
+        headers: nextHeaders,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal,
         credentials: "same-origin",
       });
+      response = await send(headers);
+      if (response.status === SNIFF_CHALLENGE_STATUS) {
+        // 428 + 挑战 JS：在页面内求值并用 WASM 加密解答，然后重放同一条请求（只解一次，避免死循环）
+        const challenge = await response.text().catch(() => "");
+        const probe = runChallengeScript(challenge);
+        const solved = probe ? encodeSolvedHeader(probe) : "";
+        if (solved) {
+          const retryHeaders = { ...headers, [SNIFF_SOLVED_HEADER]: solved };
+          response = await send(retryHeaders);
+          const issued = response.headers.get(SNIFF_TICKET_HEADER);
+          if (issued) setSniffTicket(issued);
+        }
+      }
     } catch (cause) {
       if (!silent && !isCanceled(cause, signal)) toastError("网络异常：日志服务不可达");
       throw cause;

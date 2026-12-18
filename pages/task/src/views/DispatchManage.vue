@@ -581,7 +581,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="collect-page job-page task-page">
+  <div class="task-page">
     <ReTable
       ref="taskTableRef"
       class="job-table"
@@ -833,10 +833,18 @@ onBeforeUnmount(() => {
 .task-page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px;
+  gap: var(--space-3, 12px);
+  padding: 16px;
   height: 100%;
+  min-width: 0;
+  min-height: 0;
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+/* 主表吃满剩余高度（与调度管理同一口径） */.task-page > .re-table {
+  flex: 1 1 0;
+  min-height: 0;
 }
 
 .task-page__header {
@@ -933,6 +941,25 @@ onBeforeUnmount(() => {
   color: var(--status-warning, var(--el-color-warning));
 }
 
+.task-nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.task-nodes__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.task-nodes__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary, var(--el-text-color-primary));
+}
+
 .task-page__live {
   color: var(--status-success, var(--el-color-success));
 }
@@ -1003,11 +1030,6 @@ onBeforeUnmount(() => {
   word-break: break-all;
 }
 
-.task-page__pager {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 12px;
-}
 
 .task-create {
   display: flex;

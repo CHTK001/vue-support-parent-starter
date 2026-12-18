@@ -14,7 +14,6 @@
  * 后端没有的通道（改启动类型、删除服务、置顶、备注、打开文件位置）在菜单里置灰并写明原因，不伪造。</p>
  */
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { message } from '@repo/core';
 import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
 import { copyText } from './useRowContextMenu';
 
@@ -125,14 +124,10 @@ function onMenuSelect(command: string): void {
   else if (command === 'copy-pid' && pidText(row) !== '—') copyText(pidText(row));
 }
 
-/** 后端未提供的通道统一置灰并写明原因，不伪造成功 */
-const NOT_SUPPORTED = '通道未提供';
-
 const menuItems = computed<ReContextMenuItem[]>(() => {
   const row = menu.value.row;
   if (!row) return [];
   const running = stateOf(row) === 'running';
-  const kind = startKindOf(row);
   const busy = !!props.busyKey && props.busyKey === serviceName(row);
   return [
     { label: '启动', icon: 'VideoPlay', command: 'start', disabled: running || busy },
@@ -323,7 +318,7 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 1;
-  height: 34px;
+  height: 40px;
   background: var(--bg-elevated, #fff);
   border-bottom: 1px solid var(--border-default, #e3e6ef);
   color: var(--text-secondary, #5b5f6d);

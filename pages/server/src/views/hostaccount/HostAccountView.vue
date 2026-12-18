@@ -1112,7 +1112,6 @@ function shortHost(name: string): string {
                 </div>
                 <div class="ha-acts">
                   <ReButton layout="square" icon="CopyDocument" tip="复制登录用户名" aria-label="复制登录用户名" @click="copyUsername(picked)" />
-                  <ReButton v-if="isMailbox(picked)" layout="square" icon="Message" tip="打开收件箱" aria-label="打开收件箱" @click="openMail(picked)" />
                   <ReButton layout="square" icon="Connection" tip="管理主机绑定" aria-label="管理主机绑定" @click="openBind(picked)" />
                   <ReButton layout="square" icon="EditPen" type="primary" tip="编辑当前账号" aria-label="编辑当前账号" @click="openEdit(picked)" />
                   <ReButton layout="square" icon="Delete" type="danger" tip="删除当前账号" aria-label="删除当前账号" @click="remove(picked)" />
@@ -1290,9 +1289,6 @@ function shortHost(name: string): string {
               <button type="button" class="ha-btn" title="复制登录用户名" @click="copyUsername(a)">
                 <ReIcon name="CopyDocument" :size="11" />
               </button>
-              <button v-if="isMailbox(a)" type="button" class="ha-btn" title="收件箱" @click="openMail(a)">
-                <ReIcon name="Message" :size="11" />
-              </button>
               <span class="ha-spacer" />
               <button type="button" class="ha-btn" title="编辑" @click="openEdit(a)">
                 <ReIcon name="EditPen" :size="11" />
@@ -1384,9 +1380,6 @@ function shortHost(name: string): string {
               </button>
               <button type="button" class="ha-btn" title="绑定主机" @click="openBind(a)">
                 <ReIcon name="Connection" :size="11" />
-              </button>
-              <button v-if="isMailbox(a)" type="button" class="ha-btn" title="收件箱" @click="openMail(a)">
-                <ReIcon name="Message" :size="11" />
               </button>
               <button type="button" class="ha-btn" title="复制用户名" @click="copyUsername(a)">
                 <ReIcon name="CopyDocument" :size="11" />
