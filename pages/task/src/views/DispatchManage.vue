@@ -691,7 +691,7 @@ onBeforeUnmount(() => {
         </template>
       </ReTable>
       <p v-if="!nodeLoading && !nodes.length" class="task-page__empty-note">暂无执行节点：未装 scatter 时自动发现不生效，请在配置中登记静态节点（plugin.taskdistribution.nodes）。</p>
-    </el-card>
+    </section>
 
     <el-drawer v-model="detailOpen" title="任务详情" size="420px">
       <ReSkeleton v-if="detailLoading && !detail" :rows="8" animated loading/>
