@@ -47,7 +47,8 @@
   - 写信支持选择邮件模板：`MessageTemplateSelect kind="EMAIL"`（模板管理 → 消息模板），选中后回填主题与正文，正文看起来是 HTML 时自动切 HTML 模式；`{{变量}}` 原样带入由用户改。
   - 账号表单（EMAIL 自定义）新增「开通指引」卡：按服务商（163/126/yeah、QQ/Foxmail、Gmail、Outlook、阿里、新浪、139、189，未知走通用步骤）给官网入口 + 三步操作；账号资产邮箱页与表单文案明确「服务商未开启 SMTP/IMAP(POP3) 就收不到信」。
   - 校验：定向 `vue-tsc`（pages/account，含新增 3 个 ts 与改动组件）0 错误。
-  - 受阻：194 `/api/accounts` 先 500（`Error querying database ... MyBatis`），后返回空数组，而库内 `sys_account`（deleted=0）有 7 条、含 `yemengzhidiandi@163.com`；monitor 反复因内存重启。因此「浏览器逐项截图」与「真实发到 784412312@qq.com」未完成，需后端恢复后复跑 `temp/mailbox-accept/mailx-iter5.mjs`（断言四层底色差异、底部浮层、模板选择、地址补全、自动草稿恢复、真实发信）。
+  - **阻塞已定位并修复**：194 `/api/accounts` 500 的真因是 `sys_account_config` 有一行被写成 JS 对象字面量（`{tempProvider:mail-tm,...}`，键无引号），Jackson 反序列化整批失败。备份原值到 `D:\monitor\tmp\bad-config-backup\` 后改为等价合法 JSON（`JSON_VALID` 0→1，账号 `15cee0961a10429384c3fe5747e80867`），`/api/accounts` 恢复 200、账号树 7 行。
+  - **浏览器验收 16/16 全过**（`temp/mailbox-accept/mailx-iter5.mjs`）：四层底色计算值互不相同、底部设置浮层、地址补全、自动草稿恢复与清空、真实发信到 784412312@qq.com、邮件模板回填（实测 4 个 EMAIL 模板）；截图 `110-`~`116-` 在 `D:\ch\验收报告\07-平台能力\邮箱工作台验收\`。实际发信 `messageId=<1274774335.0.1797576630112@DESKTOP-EQA1SAN>`。
 - MailX 版式邮箱工作台（2026-12-17 开始，**列表/详情/写信已在真实 163 邮箱上截图取证；本轮三处体验修正待重建复验**）：
   - 已取证：`98-邮箱重构MailX-列表实拍.png`（163 账号 39 未读、账号树可展开文件夹、420px 列表、未读点/头像/主题/预览/时间）、`99-...详情实拍.png`（主题 + 发件人/收件人/时间 + 正文 + 8 个工具按钮）、`97-...写信.png`（收件人/抄送/主题/正文格式/阅读回执）。
   - 本轮修正（代码已提交 `3256a453b`，产物未重建）：① 画布底色改为 koi 变量组合（`color-mix(brand-500 18%/13%)` + `--bg-fill`），与白色岛拉开层次；② 写信正文改用 `@repo/ui/re-rich-text`（TipTap）组件编辑 HTML，新增 Markdown 模式（源码 + 本地安全子集预览），发送时 Markdown 转 HTML；③ 回执文案统一为「已读回执」，HTML/Markdown 都会注入 1×1 像素（`/mail-open/{id}.gif`），纯文本明确提示不注入；④ 详情发件人/地址单行省略。
