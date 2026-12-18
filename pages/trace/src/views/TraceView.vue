@@ -441,6 +441,48 @@ onMounted(() => {
   flex: none;
 }
 
+/* 工具栏控件宽度：从模板内联 style 收到这里，窄屏可自适应（内联宽度压不住，会横向溢出）。 */
+.tr-provider {
+  width: 150px;
+}
+
+.tr-error {
+  width: 130px;
+}
+
+.tr-limit {
+  width: 110px;
+}
+
+.tr-log-trace {
+  width: 320px;
+  max-width: 100%;
+}
+
+@media (max-width: 1280px) {
+  .tr-provider,
+  .tr-error,
+  .tr-limit {
+    flex: 1 1 140px;
+    width: auto;
+  }
+
+  .tr-log-trace {
+    flex: 1 1 240px;
+    width: auto;
+  }
+}
+
+@media (max-width: 900px) {
+  .tr-toolbar {
+    gap: 8px;
+  }
+
+  .tr-summary {
+    flex-basis: 100%;
+  }
+}
+
 /* 树模式：链路根 + Span 子节点，单行省略 */
 .tr-tree {
   min-height: 420px;

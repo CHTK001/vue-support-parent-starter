@@ -2,9 +2,23 @@
   <div class="re-textarea re-textarea--modern">
     <div
       class="re-textarea__card"
-      :class="{ 'is-disabled': disabled, 'is-fly': flying }"
+      :class="{ 'is-disabled': disabled, 'is-fold': phase !== 'idle', 'is-fly': phase === 'fly' }"
       @mousedown="onCardMouseDown"
     >
+      <div v-if="phase !== 'idle'" class="re-textarea__envelope" aria-hidden="true">
+        <svg class="re-textarea__envelope-back" viewBox="0 0 132 90" preserveAspectRatio="none">
+          <path d="M0 0 60 48 0 90z" />
+          <path d="M132 0 72 48 132 90z" />
+          <path d="M0 90 66 42 132 90z" />
+        </svg>
+        <svg class="re-textarea__envelope-flap" viewBox="0 0 132 56" preserveAspectRatio="none">
+          <path d="M0 0 66 54 132 0z" />
+        </svg>
+        <svg class="re-textarea__envelope-seal" viewBox="0 0 20 20">
+          <circle cx="10" cy="10" r="9" />
+          <path d="M10 14.2c-2.7-1.7-4-3-4-4.5 0-1 .8-1.8 1.8-1.8.9 0 1.7.5 2.2 1.3.5-.8 1.3-1.3 2.2-1.3 1 0 1.8.8 1.8 1.8 0 1.5-1.3 2.8-4 4.5z" />
+        </svg>
+      </div>
       <div class="re-textarea__editor">
         <pre class="re-textarea__highlight" aria-hidden="true"><span v-html="mention.highlightHtml.value"></span></pre>
         <textarea
@@ -154,7 +168,8 @@ const emit = defineEmits<{
 
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const mirrorRef = ref<HTMLElement | null>(null);
-const flying = ref(false);
+/** 发送动效阶段：idle → fold（折成信封）→ fly（飞走）→ idle */
+const phase = ref<"idle" | "fold" | "fly">("idle");
 
 const value = computed({
   get: () => props.modelValue,
@@ -236,9 +251,9 @@ function syncScroll(): void {
   }
 }
 
-/** 发送：先播「折起飞走」动画（可关），再抛 submit；不在这里清空，交给业务决定 */
+/** 发送：折叠成信封 → 飞走 → 抛 submit（可关；prefers-reduced-motion 直接跳过动效） */
 function submit(): void {
-  if (props.disabled || !props.modelValue.trim()) {
+  if (props.disabled || !props.modelValue.trim() || phase.value !== "idle") {
     return;
   }
   mention.close();
@@ -247,11 +262,14 @@ function submit(): void {
     emit("submit");
     return;
   }
-  flying.value = true;
+  phase.value = "fold";
   window.setTimeout(() => {
-    flying.value = false;
-    emit("submit");
-  }, 720);
+    phase.value = "fly";
+    window.setTimeout(() => {
+      phase.value = "idle";
+      emit("submit");
+    }, 620);
+  }, 460);
 }
 
 function focus(): void {

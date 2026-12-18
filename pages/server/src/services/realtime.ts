@@ -115,27 +115,6 @@ function asRecord(raw: unknown): Record<string, any> | null {
 }
 
 /**
- * 把推送负载转成邮件数组。
- *
- * @param raw 原始负载
- * @returns 邮件数组；形态不对时返回空数组
- */
-function asEmailList(raw: unknown): any[] {
-  if (Array.isArray(raw)) {
-    return raw;
-  }
-  if (typeof raw === "string" && raw !== "") {
-    try {
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
-/**
  * 主机资产全局 SSE 通道（单例）。
  *
  * <p>按「持有者计数」管理连接生命周期：页面挂载时 {@link open}，卸载时 {@link close}，
@@ -298,11 +277,6 @@ class HostAssetsSse {
       const clientId = this.clientId;
       this.enqueue(() => subscribeHostSummary(hostId, clientId));
     }
-    const identityId = this.mailboxIdentityId;
-    if (identityId != null) {
-      // 邮件推送注册接口已迁出，重连时不再登记
-      void identityId;
-    }
   }
 
   /**
@@ -358,10 +332,6 @@ class HostAssetsSse {
         collectedAt: record.collectedAt == null ? "" : String(record.collectedAt),
       }));
       return;
-    }
-    if (event === EVENT_MAILBOX) {
-      const emails = asEmailList(data);
-      this.mailboxHandlers.forEach((handler) => safeCall(handler, emails));
     }
   }
 

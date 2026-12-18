@@ -18,6 +18,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import ReButton from "../ReButton";
 import ReSegmented from "../ReSegmented";
 import {
@@ -106,6 +107,8 @@ const resolutionValue = ref(props.resolution);
 const autoFitValue = ref(props.autoFit);
 const smoothValue = ref(props.smooth);
 const wireframeValue = ref(false);
+const turntableValue = ref(props.autoRotate);
+const exporting = ref(false);
 
 const rebuilding = ref(false);
 const errorText = ref("");

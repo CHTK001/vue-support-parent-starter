@@ -30,7 +30,6 @@ import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfi
 import { useTaskRealtimeConnected, useTaskRealtimeRefresh } from "../composables/useTaskRealtime";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
-import type { ReTableColumn } from "@repo/ui/re-table";
 
 const taskTableRef = ref();
 const nodeTableRef = ref();

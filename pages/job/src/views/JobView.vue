@@ -126,7 +126,29 @@ const route = useRoute();
 const query = ref({ page: 1, pageSize: 20 });
 
 /** 内置搜索区的实时草稿值，ReTable 会把它并进 loader 的 params */
-const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", dispatchMode: "" });
+const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", dispatchMode: "", taskType: "SCHEDULED" });
+
+/** 任务类型快捷分段：全部 / 调度任务 / 派发任务（默认调度任务，与服务端口径一致） */
+const TASK_TYPE_OPTIONS = [
+  { label: "全部类型", value: "all" },
+  { label: "调度任务", value: "SCHEDULED" },
+  { label: "派发任务", value: "DISPATCH" },
+];
+const quickTaskType = computed(() => {
+  const value = String(searchModel.value.taskType ?? "");
+  if (value === "SCHEDULED") {
+    return "SCHEDULED";
+  }
+  if (value === "DISPATCH") {
+    return "DISPATCH";
+  }
+  return "all";
+});
+function selectQuickTaskType(value: string | number | boolean): void {
+  const next = value === "SCHEDULED" || value === "DISPATCH" ? String(value) : "";
+  searchModel.value = { ...searchModel.value, taskType: next };
+  tableRef.value?.goto(1);
+}
 
 const SEARCH: ReTableSearchConfig = {
   title: "搜索任务",
@@ -397,6 +419,8 @@ async function loadJobs({ page, pageSize, params }: ReTableLoadParams): Promise<
       // 按钮式筛选的「全部」是空串占位，过筛等价于不带该条件
       status: (params.status === "" ? undefined : params.status) as number | undefined,
       dispatchMode: (params.dispatchMode === "" ? undefined : params.dispatchMode) as string | undefined,
+      // 任务类型默认只看调度任务（服务端过滤，保证分页 total 与筛选一致）
+      taskType: (params.taskType === "" ? undefined : params.taskType) as string | undefined,
     });
     if (!result || !Array.isArray(result.data) || !Number.isFinite(result.total) || result.total < 0) {
       throw new Error("调度作业返回的数据格式异常，请重试");
