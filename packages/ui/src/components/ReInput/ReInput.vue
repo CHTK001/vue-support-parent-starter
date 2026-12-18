@@ -484,7 +484,7 @@ const ghostSuffix = computed<string>(() => {
  * 这里统一成一个派生值，避免以后只改一处。</p>
  */
 const ghostVisible = computed<boolean>(
-  () => historyEnabled.value && !props.disabled && !props.readonly && Boolean(ghostSuffix.value),
+  () => historyEnabled.value && !props.disabled && !isReadonly.value && Boolean(ghostSuffix.value),
 );
 
 /** 浮层打开条件：启用 + 聚焦中 + 有候选 */
@@ -493,7 +493,7 @@ const historyPanelVisible = computed<boolean>(() =>
 );
 
 function showHistoryPanel(): void {
-  if (!historyEnabled.value || props.disabled || props.readonly) return;
+  if (!historyEnabled.value || props.disabled || isReadonly.value) return;
   readHistory();
   historyAct.value = historyCandidates.value.length ? 0 : -1;
   historyOpen.value = true;
