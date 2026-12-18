@@ -1,0 +1,470 @@
+<script setup lang="ts">
+/**
+ * CPU 视图（参考图 1–3）：多核网格 / 整体视图 + 读数与规格；「详情」为处理器信息、
+ * 温度与功耗曲线、内部传感器。
+ *
+ * <p>数据来源：实时画像的 cpuPercent / cpuCoreUsage / cpuFreqMhz / cpuTempC 等字段，
+ * 曲线取采样环形缓冲；通道没有的字段（功耗、缓存、内部传感器等）显示「—」。</p>
+ */
+import { computed, ref } from "vue";
+import PerfChart from "./PerfChart.vue";
+import PerfHead from "./PerfHead.vue";
+import type { ChartSeries, DevicePage } from "./types";
+import type { PerfHist, PerfInfo, PerfSensorRow } from "./usePerfFeed";
+import {
+  MISSING,
+  baseMhzOf,
+  clamp,
+  cpuVendorOf,
+  fin,
+  fmt1,
+  fmtAgo,
+  fmtCount,
+  fmtGhz,
+  fmtSpan,
+  fmtUptimeClock,
+} from "./format";
+
+const props = withDefaults(defineProps<{
+  info: PerfInfo;
+  hist: PerfHist;
+  spanSec: number;
+  sensors?: PerfSensorRow[];
+}>(), { sensors: () => [] });
+
+const page = ref<DevicePage>("overview");
+/** 多核视图（按逻辑处理器铺小图）/ 整体视图（单条总利用率曲线）—— 对应图 3 的右键菜单 */
+const cpuMode = ref<"logical" | "overall">("logical");
+const menu = ref<{ x: number; y: number } | null>(null);
+
+const spanText = computed(() => fmtSpan(props.spanSec));
+const cpuName = computed(() => String(props.info.cpuName ?? "").trim());
+const freqText = computed(() => (fin(props.info.cpuFreqMhz) && props.info.cpuFreqMhz > 0 ? fmtGhz(props.info.cpuFreqMhz) : ""));
+
+/** 每核占用（0-100）；通道不给时为空数组 */
+const coreValues = computed<number[]>(() => {
+  const list = props.info.cpuCoreUsage;
+  if (!Array.isArray(list) || !list.length) return [];
+  return list.map(v => clamp(Number(v) || 0));
+});
+const coreCount = computed(() => Math.max(coreValues.value.length, fin(props.info.cpuCores) ? props.info.cpuCores : 0));
+/** 没有每核读数时退回整体视图 */
+const effectiveMode = computed<"logical" | "overall">(() => (coreValues.value.length ? cpuMode.value : "overall"));
+
+function agoOf(idx: number): string {
+  const times = props.hist.times;
+  if (!times.length) return "";
+  const i = Math.max(0, Math.min(times.length - 1, idx));
+  return fmtAgo((times[times.length - 1] - times[i]) / 1000);
+}
+
+function overallSeries(): ChartSeries[] {
+  return [{ values: props.hist.cpu.map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+}
+function coreSeries(idx: number): ChartSeries[] {
+  return [{ values: (props.hist.core[idx] ?? []).map(s => s.v), color: "var(--argus-cpu)", fill: true }];
+}
+function overallTip(idx: number): string[] {
+  const v = props.hist.cpu[idx]?.v;
+  return [agoOf(idx), `— 总利用率 ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+}
+function coreTip(idx: number): (i: number) => string[] {
+  return (i: number) => {
+    const v = props.hist.core[i]?.[idx]?.v;
+    return [agoOf(idx), `— 核心 ${idx}  ${fin(v) ? `${Math.round(clamp(v))}%` : MISSING}`];
+  };
+}
+
+function openMenu(e: MouseEvent): void {
+  menu.value = { x: e.clientX, y: e.clientY };
+}
+function setMode(m: "logical" | "overall"): void {
+  cpuMode.value = m;
+  menu.value = null;
+}
+
+/** 概览读数（顺序对齐截图：利用率 / 速度 / 温度 / 功耗 / 进程 / 线程 / 句柄 / 正常运行时间） */
+interface Stat {
+  title: string;
+  value: string;
+  unit?: string;
+  small?: string;
+  note?: string;
+}
+const stats = computed<Stat[]>(() => {
+  const i = props.info;
+  const up = fmtUptimeClock(i.uptimeSec);
+  return [
+    { title: "利用率", value: fin(i.cpuPercent) ? String(Math.round(clamp(i.cpuPercent))) : MISSING, unit: fin(i.cpuPercent) ? "%" : "" },
+    { title: "速度", value: fin(i.cpuFreqMhz) && i.cpuFreqMhz > 0 ? (i.cpuFreqMhz / 1000).toFixed(2) : MISSING, unit: fin(i.cpuFreqMhz) && i.cpuFreqMhz > 0 ? "GHz" : "" },
+    { title: "温度", value: fin(i.cpuTempC) ? String(Math.round(i.cpuTempC)) : MISSING, unit: fin(i.cpuTempC) ? "°C" : "" },
+    { title: "功耗", value: fin(i.cpuPowerW) ? fmt1(i.cpuPowerW) : MISSING, unit: fin(i.cpuPowerW) ? "W" : "" },
+    { title: "进程", value: fmtCount(i.processCount) },
+    { title: "线程", value: fmtCount(i.threadCount) },
+    { title: "句柄", value: fmtCount(i.handleCount) },
+    { title: "正常运行时间", value: up.head, small: up.small || undefined },
+  ];
+});
+
+/** 概览规格（右侧两列：标签列 + 数值列，对齐 Argus `info_list`） */
+const specs = computed(() => {
+  const i = props.info;
+  const base = baseMhzOf(i.cpuName);
+  return [
+    { label: "基准速度", value: base ? fmtGhz(base) : MISSING },
+    { label: "插槽", value: MISSING },
+    { label: "内核", value: MISSING },
+    { label: "逻辑处理器", value: fin(i.cpuCores) && i.cpuCores > 0 ? String(i.cpuCores) : MISSING },
+    { label: "虚拟化", value: MISSING },
+    { label: "L1 缓存", value: MISSING },
+    { label: "L2 缓存", value: MISSING },
+    { label: "L3 缓存", value: MISSING },
+    { label: "温度上限", value: MISSING },
+  ];
+});
+
+/* ---- 详情页 ---- */
+
+const processRows = computed(() => [
+  { label: "厂商", value: cpuVendorOf(props.info.cpuName) },
+  { label: "家族 / 型号 / 步进", value: MISSING },
+  { label: "微码版本", value: MISSING },
+  { label: "温度来源", value: fin(props.info.cpuTempC) ? "ACPI 热区（WMI）" : "未检测到" },
+  { label: "内核传感器", value: MISSING },
+]);
+
+const tempSeries = computed<ChartSeries[]>(() => [{ values: props.hist.temp.map(s => s.v), color: "var(--argus-cpu)", fill: true }]);
+const tempLatest = computed(() => (fin(props.info.cpuTempC) ? `${Math.round(props.info.cpuTempC)} °C` : MISSING));
+const tempRange = computed(() => {
+  const list = props.hist.temp.map(s => s.v).filter((v): v is number => fin(v));
+  if (!list.length) return "暂无采样";
+  const lo = Math.min(...list);
+  const hi = Math.max(...list);
+  return `最近 ${spanText.value}: ${Math.round(lo)} - ${Math.round(hi)} °C`;
+});
+function tempTip(idx: number): string[] {
+  const v = props.hist.temp[idx]?.v;
+  return [agoOf(idx), `— 温度 ${fin(v) ? `${Math.round(v)} °C` : MISSING}`];
+}
+
+/** 内部传感器分组（图 2）：采集通道未提供时数值统一「—」 */
+const sensorGroups = computed(() => [
+  { title: "功耗与限制", rows: [
+    { label: "长时功耗上限 (PL1)", value: MISSING },
+    { label: "短时功耗上限 (PL2)", value: MISSING },
+    { label: "PL1 时间窗口", value: MISSING },
+    { label: "PL2 时间窗口", value: MISSING },
+    { label: "标称热设计功耗", value: MISSING },
+  ] },
+  { title: "电压与电流", rows: [{ label: "核心 VID", value: MISSING }] },
+  { title: "频率", rows: [
+    { label: "Ring 频率", value: MISSING },
+    { label: "Ring 最低频率限制", value: MISSING },
+    { label: "Ring 最高频率限制", value: MISSING },
+    { label: "平均核心频率", value: MISSING },
+    { label: "基准时钟", value: MISSING },
+  ] },
+  { title: "温度", rows: [
+    { label: "温度上限", value: MISSING },
+    { label: "Ring 倍频", value: MISSING },
+    { label: "平均有效频率", value: MISSING },
+  ] },
+]);
+
+/** ACPI / 系统传感器（后端 sensors 分区真实返回的行） */
+const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.kind ?? "").toLowerCase().includes("temp")));
+</script>
+
+<template>
+  <div class="pv cpu-view" :data-page="page">
+    <PerfHead title="CPU" :model="cpuName" :page="page" @update:page="page = $event" />
+
+    <!-- ============ 概览 ============ -->
+    <template v-if="page === 'overview'">
+      <div class="cpu-head">
+        <button
+          v-if="coreValues.length"
+          type="button"
+          class="cpu-mode"
+          :title="effectiveMode === 'logical' ? '当前：多核视图（右键图表可切换）' : '当前：整体视图（右键图表可切换）'"
+          @click="cpuMode = effectiveMode === 'logical' ? 'overall' : 'logical'"
+        >
+          <span>{{ effectiveMode === "logical" ? "多核视图" : "整体视图" }}</span>
+          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <span class="cpu-hint">右键图表可切换视图</span>
+      </div>
+
+      <!-- 多核视图：每个逻辑处理器一张小图（0 1.19 GHz / 15%） -->
+      <div
+        v-if="effectiveMode === 'logical'"
+        class="cpu-grid"
+        :style="{ '--tone': 'var(--argus-cpu)' }"
+        @contextmenu.prevent="openMenu"
+      >
+        <div
+          v-for="(pct, idx) in coreValues"
+          :key="idx"
+          class="cpu-core"
+          :data-core="idx"
+        >
+          <div class="cpu-core__cap">
+            <span class="cpu-core__name"><b>{{ idx }}</b><small v-if="freqText">{{ freqText }}</small></span>
+            <span class="cpu-core__val">{{ Math.round(pct) }}%</span>
+          </div>
+          <PerfChart
+            :series="coreSeries(idx)"
+            :max="100"
+            :height="62"
+            :tooltip="coreTip(idx)"
+            :aria-label="`核心 ${idx} 利用率曲线`"
+          />
+        </div>
+      </div>
+
+      <!-- 整体视图：单条总利用率 -->
+      <div v-else class="pv-frame cpu-overall" :style="{ '--tone': 'var(--argus-cpu)' }" @contextmenu.prevent="openMenu">
+        <div class="pv-frame__cap">
+          <span class="pv-frame__label">利用率<small v-if="!coreValues.length">多核读数未提供</small></span>
+          <span class="pv-frame__value">{{ fin(info.cpuPercent) ? Math.round(clamp(info.cpuPercent)) : MISSING }}<small v-if="fin(info.cpuPercent)">%</small></span>
+        </div>
+        <div class="pv-plot">
+          <span class="pv-frame__ymax">100%</span>
+          <PerfChart
+            :series="overallSeries()"
+            :max="100"
+            :height="186"
+            :tooltip="overallTip"
+            aria-label="CPU 总利用率曲线"
+          />
+        </div>
+        <div class="pv-frame__axis">
+          <span>{{ spanText }}</span>
+          <span class="pv-frame__legend">
+            <span><i :style="{ color: 'var(--argus-cpu)' }"></i>总利用率</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- 读数 + 规格 -->
+      <div class="pv-stats">
+        <div class="pv-figures pv-figures--wide">
+          <div v-for="s in stats" :key="s.title" class="pv-stat">
+            <span class="pv-stat__title">{{ s.title }}</span>
+            <span class="pv-stat__value">{{ s.value }}<small v-if="s.unit">{{ s.unit }}</small><small v-if="s.small">{{ s.small }}</small></span>
+          </div>
+        </div>
+        <dl class="pv-specs">
+          <template v-for="s in specs" :key="s.label">
+            <dt>{{ s.label }}</dt>
+            <dd :class="{ 'is-muted': s.value === MISSING }">{{ s.value }}</dd>
+          </template>
+        </dl>
+      </div>
+    </template>
+
+    <!-- ============ 详情 ============ -->
+    <template v-else>
+      <div class="pv-card">
+        <div class="pv-card__head"><h4 class="pv-card__title">处理器信息</h4></div>
+        <dl class="cpu-info">
+          <template v-for="r in processRows" :key="r.label">
+            <dt>{{ r.label }}</dt>
+            <dd :class="{ 'is-muted': r.value === MISSING }">{{ r.value }}</dd>
+          </template>
+        </dl>
+        <p class="pv-note">指令集、家族 / 型号 / 步进与微码版本需 CPUID 级采集，当前通道未提供。</p>
+      </div>
+
+      <div class="pv-card">
+        <div class="pv-card__head">
+          <h4 class="pv-card__title">温度与功耗曲线</h4>
+          <span class="pv-card__note">{{ tempRange }}</span>
+        </div>
+        <div class="pv-grid2">
+          <div class="pv-frame" :style="{ '--tone': 'var(--argus-cpu)' }">
+            <div class="pv-frame__cap">
+              <span class="pv-frame__label">温度</span>
+              <span class="pv-frame__value">{{ tempLatest }}</span>
+            </div>
+            <div class="pv-plot">
+              <span class="pv-frame__ymax">100 °C</span>
+              <PerfChart :series="tempSeries" :max="100" :height="120" :tooltip="tempTip" aria-label="CPU 温度曲线" />
+            </div>
+            <div class="pv-frame__axis">
+              <span>{{ spanText }}</span>
+              <span class="pv-frame__legend"><span><i :style="{ color: 'var(--argus-cpu)' }"></i>温度</span></span>
+            </div>
+          </div>
+          <div class="pv-frame" :style="{ '--tone': 'var(--argus-cpu)' }">
+            <div class="pv-frame__cap">
+              <span class="pv-frame__label">功耗</span>
+              <span class="pv-frame__value">{{ fin(info.cpuPowerW) ? fmt1(info.cpuPowerW) : MISSING }}<small v-if="fin(info.cpuPowerW)">W</small></span>
+            </div>
+            <p class="pv-empty">通道未提供处理器功耗</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pv-card">
+        <div class="pv-card__head">
+          <h4 class="pv-card__title">内部传感器</h4>
+          <span class="pv-card__note">PL1 / PL2 / VID / Ring 频率：通道未提供</span>
+        </div>
+        <div class="cpu-sensors">
+          <div v-for="g in sensorGroups" :key="g.title" class="cpu-sensor">
+            <h5>{{ g.title }}</h5>
+            <dl>
+              <template v-for="r in g.rows" :key="r.label">
+                <dt>{{ r.label }}</dt>
+                <dd class="is-muted">{{ r.value }}</dd>
+              </template>
+            </dl>
+          </div>
+        </div>
+        <p v-if="acpiSensors.length" class="pv-note cpu-acpi">
+          系统热区传感器：<template v-for="(s, i) in acpiSensors" :key="`${s.name}-${i}`"><span v-if="i"> · </span>{{ s.name }} {{ fin(s.value) ? `${s.value.toFixed(1)} ${s.unit || "°C"}` : MISSING }}</template>
+        </p>
+      </div>
+    </template>
+
+    <!-- 图 3：图表右键菜单 -->
+    <div v-if="menu" class="cpu-menu-mask" @click="menu = null" @contextmenu.prevent="openMenu">
+      <div class="cpu-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @click.stop>
+        <button type="button" role="menuitemradio" class="cpu-menu__item" :aria-checked="effectiveMode === 'overall'" @click="setMode('overall')">
+          <span class="cpu-menu__check">{{ effectiveMode === "overall" ? "✓" : "" }}</span>整体视图
+        </button>
+        <button type="button" role="menuitemradio" class="cpu-menu__item" :aria-checked="effectiveMode === 'logical'" :disabled="!coreValues.length" @click="setMode('logical')">
+          <span class="cpu-menu__check">{{ effectiveMode === "logical" ? "✓" : "" }}</span>多核视图
+        </button>
+        <div class="cpu-menu__sep" role="separator"></div>
+        <button type="button" role="menuitemcheckbox" class="cpu-menu__item is-disabled" aria-checked="false" aria-disabled="true" disabled title="当前采集通道未提供内核时间">
+          <span class="cpu-menu__check"></span>显示内核时间
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+@use "./_perf-kit.scss";
+
+.cpu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  min-height: 26px;
+}
+.cpu-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 6px;
+  background: var(--argus-layer);
+  color: var(--argus-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cpu-mode:hover { background: var(--argus-hover); color: var(--argus-ink); }
+.cpu-hint { font-size: 11px; color: var(--argus-ink-3); }
+
+/* 多核网格：每核一张小图（淡蓝底 + 深蓝曲线） */
+.cpu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 10px;
+}
+.cpu-core {
+  min-width: 0;
+  padding: 7px 9px 3px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 7%, transparent);
+}
+.cpu-core__cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 1px;
+  font-size: 11px;
+  color: var(--argus-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.cpu-core__name { display: inline-flex; align-items: baseline; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cpu-core__name b { font-weight: 600; color: var(--argus-ink); }
+.cpu-core__name small { font-size: 11px; color: var(--argus-ink-3); }
+.cpu-core__val { color: var(--argus-ink); font-weight: 500; }
+
+.cpu-overall { min-width: 0; }
+
+/* 详情：处理器信息 / 内部传感器 的标签-数值两列 */
+.cpu-info,
+.cpu-sensor dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  margin: 0;
+  align-items: baseline;
+}
+.cpu-info dt,
+.cpu-sensor dt { font-size: 13px; color: var(--argus-ink-2); white-space: nowrap; }
+.cpu-info dd,
+.cpu-sensor dd { margin: 0; min-width: 0; font-size: 13px; color: var(--argus-ink); overflow-wrap: anywhere; }
+.cpu-info dd.is-muted,
+.cpu-sensor dd.is-muted { color: var(--argus-ink-3); }
+
+.cpu-sensors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px 18px;
+}
+.cpu-sensor { min-width: 0; }
+.cpu-sensor h5 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--argus-ink);
+}
+.cpu-sensor dl { gap: 4px 14px; }
+.cpu-sensor dt, .cpu-sensor dd { font-size: 12px; }
+.cpu-acpi { margin-top: 12px; }
+
+/* 图 3 右键菜单 */
+.cpu-menu-mask { position: fixed; inset: 0; z-index: 3000; }
+.cpu-menu {
+  position: fixed;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid var(--argus-stroke-strong);
+  border-radius: 8px;
+  background: var(--argus-layer-strong);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  color: var(--argus-ink);
+}
+.cpu-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cpu-menu__item:hover:not(.is-disabled) { background: var(--argus-hover); }
+.cpu-menu__item.is-disabled { color: var(--argus-ink-3); cursor: default; }
+.cpu-menu__check { display: inline-grid; place-items: center; width: 16px; height: 16px; font-size: 12px; }
+.cpu-menu__sep { height: 1px; margin: 4px 6px; background: var(--argus-stroke-strong); }
+</style>

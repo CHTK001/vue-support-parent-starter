@@ -4,7 +4,6 @@ import type { Host } from '../views/AssetsView.vue';
 import type { MetricRow } from './ScHostMetricsBar.types';
 import { osIconSvg } from '../utils/osIcon';
 import ProfilePerformance from './profile/ProfilePerformance.vue';
-import type { PerfModel } from './profile/perf-detail/model';
 
 /** 当前主机的身份、真实运行资源与资产档案，业务入口由工作台处理。 */
 const props = defineProps<{
@@ -27,51 +26,6 @@ defineEmits<{
   inspect: [kind: 'ports' | 'processes' | 'services' | 'network'];
 }>();
 const collection = computed(() => props.rows.find(row => row.label === '采集方式')?.value || '—');
-/** 性能五卡的实时读数：只有 cpu/mem/disk 三项来自台账实时值，其余通道不提供的留空 */
-const perf = computed(() => {
-  const pick = (k: string): number | null => {
-    const m = props.metrics.find(x => x.key === k);
-    return m && m.value != null && Number.isFinite(Number(m.value)) ? Number(m.value) : null;
-  };
-  return { cpu: pick('cpu'), mem: pick('mem'), disk: pick('disk') };
-});
-/** GPU 型号（台账字段可能缺，缺了由卡片显示「型号未采集」） */
-const gpuText = computed(() => String((props.host as unknown as Record<string, unknown>).serverHostGpuModel ?? ''));
-
-/** 资产页只有台账三项实时值；其余字段保持真实空值，不在本页另造采样。 */
-const perfModel = computed<PerfModel>(() => ({
-  cpuUsage: perf.value.cpu,
-  cpuCores: props.host.serverHostCpuCores ?? null,
-  cpuCoreUsage: null,
-  cpuFreqMhz: null,
-  cpuTempC: null,
-  cpuPowerW: null,
-  cpuHist: [],
-  memUsedMb: props.host.serverHostMemoryMb != null && perf.value.mem != null
-    ? props.host.serverHostMemoryMb * perf.value.mem / 100
-    : null,
-  memTotalMb: props.host.serverHostMemoryMb ?? null,
-  memPercent: perf.value.mem,
-  memHist: [],
-  pagefileUsedMb: null,
-  pagefileTotalMb: null,
-  diskReadKbs: null,
-  diskWriteKbs: null,
-  diskPercent: perf.value.disk,
-  diskActiveHist: [],
-  diskReadHist: [],
-  diskWriteHist: [],
-  disks: [],
-  netRxKb: null,
-  netTxKb: null,
-  netRxHist: [],
-  netTxHist: [],
-  nics: [],
-  gpuText: gpuText.value,
-  gpuPercent: null,
-  gpuTempC: null,
-  gpuPowerW: null,
-}));
 const collectedAt = computed(() => props.rows.find(row => row.label === '最近采集')?.value || '—');
 function fieldIcon(label: string): string {
   if (/CPU|处理器|架构/.test(label)) return 'Cpu';
@@ -128,10 +82,11 @@ const inspections = [
       </div>
     </section>
 
+    <!-- 性能区（Argus 性能页复刻）：自取实时画像与分区，订阅后台时间轮推送刷新 -->
     <ProfilePerformance
       class="asset-perf"
-      :model="perfModel"
-      :cpu-name="String((host as unknown as Record<string, unknown>).serverHostCpuName ?? '')"
+      :host-id="host.id"
+      :host-name="host.serverHostName"
     />
     <div class="asset-collection-note"><ReIcon name="Connection" :size="14" /><span>{{ collection }}</span><span>{{ collectedAt === '—' ? '等待首次采集' : `最近采集 ${collectedAt}` }}</span><button type="button" class="asset-action asset-action--quiet" @click="$emit('configure')"><ReIcon name="Setting" :size="13" />采集配置</button></div>
 

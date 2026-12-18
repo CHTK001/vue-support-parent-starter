@@ -276,7 +276,7 @@ async function handleTaskAction(action: "cancel" | "pause" | "resume" | "delete"
     } else {
       message.success({ cancel: "已取消", pause: "已暂停", resume: "已恢复", delete: "已删除" }[action]);
     }
-    await loadTasks();
+    refreshTable();
     if (action === "delete" && detailTaskId.value === task.taskId) detailOpen.value = false;
   } catch (e) {
     message.error((e as Error)?.message ?? "操作失败");
@@ -313,7 +313,7 @@ async function handleBatch(action: "cancel" | "delete") {
       message.success(`已${label} ${okCount} 个任务`);
     }
     selectedTasks.value = [];
-    await loadTasks();
+    refreshTable();
   } finally {
     batchBusy.value = false;
   }
@@ -521,7 +521,7 @@ async function submitCreate() {
     }
     message.success(`已派发任务 ${data.taskId}`);
     createOpen.value = false;
-    await loadTasks();
+    refreshTable();
   } catch (e) {
     message.error((e as Error)?.message ?? "新建派发失败");
   } finally {

@@ -1,0 +1,328 @@
+/* 性能页主区共用样式（尺寸取自 Argus theme：pageTitle 26 / metric 20 / card pt14 px16 pb16 / radius 8）。
+   颜色只用 --argus-* 令牌；各视图在 scoped 样式里 @use 本文件。 */
+
+.pv {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 20px 18px;
+  color: var(--argus-ink);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+/* ---- 标题行：26px 标题 + 分段页签 + 右侧 15px 型号（基线对齐） ---- */
+.pv-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+.pv-head__main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.pv-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--argus-ink);
+}
+.pv-model {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--argus-ink-2);
+}
+
+/* 分段控件（概览 | 详情）—— 高 32，与标题基线对齐时向上下各探出 6px（CARD_CONTROL_OVERHANG） */
+.pv-tabs {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--argus-hover);
+  align-self: center;
+}
+.pv-tabs__btn {
+  min-height: 26px;
+  padding: 2px 12px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--argus-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.pv-tabs__btn:hover { color: var(--argus-ink); }
+.pv-tabs__btn.is-on {
+  border-color: var(--argus-stroke);
+  background: var(--argus-layer-strong);
+  color: var(--argus-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.07);
+}
+.pv-tabs__btn:focus-visible { outline: 2px solid var(--argus-accent); outline-offset: 1px; }
+
+/* ---- 卡片（Argus card_frame：pt14 px16 pb16 / 1px stroke / radius 8 / layer 底） ---- */
+.pv-card {
+  min-width: 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 8px;
+  background: var(--argus-layer);
+}
+.pv-card + .pv-card { margin-top: 14px; }
+.pv-card__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.pv-card__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--argus-ink);
+}
+.pv-card__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--argus-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pv-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--argus-ink-3);
+}
+
+/* ---- 图表框：淡色底 + 细边，题注在上、曲线在中、横轴标注在下 ---- */
+.pv-frame {
+  position: relative;
+  min-width: 0;
+  padding: 9px 10px 6px;
+  border: 1px solid var(--argus-stroke);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone, var(--argus-cpu)) 6%, transparent);
+}
+.pv-plot { position: relative; min-width: 0; }
+/* 图表左上角的量程上限（Argus Y 轴顶端标注：100% / 31.9 GB / 5 MB/s） */
+.pv-frame__ymax {
+  position: absolute;
+  top: 1px;
+  left: 4px;
+  z-index: 1;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--argus-ink-3);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+.pv-frame__cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+.pv-frame__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--argus-ink-2);
+}
+.pv-frame__label small { font-size: 11px; color: var(--argus-ink-3); font-weight: 400; }
+.pv-frame__value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--argus-ink);
+  font-variant-numeric: tabular-nums;
+}
+.pv-frame__value small { font-size: 13px; font-weight: 400; color: var(--argus-ink-2); }
+.pv-frame__axis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--argus-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pv-frame__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--argus-ink-2);
+}
+.pv-frame__legend i {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 2px solid currentColor;
+}
+.pv-frame__legend i.is-dashed { border-top-style: dashed; }
+.pv-empty {
+  display: grid;
+  place-items: center;
+  min-height: 72px;
+  padding: 6px;
+  border: 1px dashed var(--argus-stroke-strong);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--argus-ink-3);
+  text-align: center;
+}
+
+/* ---- 读数网格（figures）+ 规格表（specs）：宽时并排（gap 28），窄时堆叠（gap 20） ---- */
+.pv-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 28px;
+  margin-top: 20px;
+  min-width: 0;
+}
+.pv-figures {
+  flex: 1 1 132px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 14px 20px;
+  align-content: start;
+}
+.pv-figures--wide { flex-basis: 320px; }
+.pv-stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pv-stat__title {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--argus-ink-2);
+  overflow-wrap: anywhere;
+}
+.pv-stat__value {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--argus-ink);
+  font-variant-numeric: tabular-nums;
+}
+.pv-stat__value small {
+  margin-left: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--argus-ink-2);
+}
+.pv-stat__note {
+  margin-top: 1px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--argus-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pv-specs {
+  flex: 1 1 168px;
+  min-width: 0;
+  margin: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 20px;
+  align-items: baseline;
+}
+.pv-specs dt {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--argus-ink-2);
+}
+.pv-specs dd {
+  margin: 0;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--argus-ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pv-specs dd.is-muted { color: var(--argus-ink-3); }
+
+/* ---- 小工具 ---- */
+.pv-muted { color: var(--argus-ink-3); }
+.pv-num { font-variant-numeric: tabular-nums; }
+.pv-grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+.pv-copy {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0;
+  vertical-align: middle;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--argus-ink-3);
+  cursor: pointer;
+}
+.pv-copy:hover { border-color: var(--argus-stroke); background: var(--argus-hover); color: var(--argus-ink); }
+.pv-copy:focus-visible { outline: 2px solid var(--argus-accent); outline-offset: 1px; }
+
+@container pf (max-width: 720px) {
+  .pv { padding: 12px 12px 14px; }
+  .pv-title { font-size: 22px; }
+  .pv-model { flex-basis: 100%; text-align: left; }
+  .pv-grid2 { grid-template-columns: minmax(0, 1fr); }
+}

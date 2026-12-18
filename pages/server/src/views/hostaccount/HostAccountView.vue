@@ -915,15 +915,6 @@ function shortHost(name: string): string {
   return name.length > 9 ? `${name.slice(0, 8)}…` : name;
 }
 
-/**
- * 是否邮箱账号（历史数据里类型大小写不一致，模板里不能直接比较）。
- *
- * @param a 账号
- * @returns true 表示可打开收件箱
- */
-function isMailbox(a: HaAccount): boolean {
-  return normAuth(a.authType) === "MAILBOX";
-}
 </script>
 
 <template>

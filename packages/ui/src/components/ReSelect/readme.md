@@ -17,7 +17,7 @@ const props = defineProps<{ options: { label: string; value: string }[] }>()
 | `v-model` | 单选值或多选值数组 |
 | `options` / `data` | 静态选项；`data` 支持加载函数 |
 | `loader` / `url` | 契约接口加载器或地址；远程缓存与重新加载沿用原实现 |
-| `layout` | `default` / `modern` / `card` / `table` / `square` 等 |
+| `layout` | `default` / `modern` / `table` / `square`（`modern` 为唯一的富面板布局） |
 | `type` / `size` | 尺寸档位：`mini` / `small` / `default` / `large`，保留原高度 |
 | `multiple` / `filterable` / `clearable` | 多选、搜索与清空 |
 | `fitInputWidth` | 下拉选项面板是否与输入框等宽，默认 `true`；传 `false` 时按选项内容自适应。等宽时选项文案超长会省略号截断，悬停显示完整 tooltip |

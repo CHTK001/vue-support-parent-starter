@@ -129,11 +129,7 @@ const query = ref({ page: 1, pageSize: 20 });
 const searchModel = ref<Record<string, unknown>>({ keyword: "", status: "", dispatchMode: "", taskType: "SCHEDULED" });
 
 /** 任务类型快捷分段：全部 / 调度任务 / 派发任务（默认调度任务，与服务端口径一致） */
-const TASK_TYPE_OPTIONS = [
-  { label: "全部类型", value: "all" },
-  { label: "调度任务", value: "SCHEDULED" },
-  { label: "派发任务", value: "DISPATCH" },
-];
+const TASK_TYPE_FILTER_OPTIONS = [{ label: "全部类型", value: "all" }, ...TASK_TYPE_OPTIONS];
 const quickTaskType = computed(() => {
   const value = String(searchModel.value.taskType ?? "");
   if (value === "SCHEDULED") {
@@ -1526,7 +1522,7 @@ function onFormClosed(): void {
         @search-reset="tableRef?.goto(1)"
       >
         <template #toolbar>
-          <ReSegmented :model-value="quickTaskType" :options="TASK_TYPE_OPTIONS" aria-label="任务类型筛选" @update:model-value="selectQuickTaskType" />
+          <ReSegmented :model-value="quickTaskType" :options="TASK_TYPE_FILTER_OPTIONS" aria-label="任务类型筛选" @update:model-value="selectQuickTaskType" />
           <ReSegmented :model-value="quickStatus" :options="[{ label: '全部', value: 'all' }, { label: '启用', value: 'enabled' }, { label: '停用', value: 'disabled' }]" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus" />
           <ReButton
             icon="Download"

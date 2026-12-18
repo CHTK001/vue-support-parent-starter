@@ -2486,6 +2486,12 @@ function onBranchAction(action: { id: string }): void {
   margin-left: auto;
 }
 
+/* 侧栏收起时页签条左端的「展开侧栏」按钮（不占额外一行） */
+.rl-lab__tab-toggle {
+  flex: none;
+  margin-right: 2px;
+}
+
 .rl-lab__tb-slot {
   display: inline-flex;
   align-items: center;
