@@ -29,7 +29,7 @@
 
 ## 4. 任务：已完成
 
-- ~~统计中心接后端时间轮 + 操作人归属 + 交易流水导出（增强 P0）~~（2026-12-17，证据：① `StatsView.vue` 新增 `fetchPaymentStatSummary("payment-orders"/"refunds"/"wallet-accounts"/"products")` 与 `fetchPaymentStatConfigs()`，KPI 改「服务端优先、缺失回落最近 200 条」，页头显示真实窗口（实测「今日 · 后端时间轮每 60 秒重算（口径在「统计配置」调整）」），KPI 实测 钱包可用余额 ¥319.84、在售商品 15/15；② 操作人不再写死 `admin`：`payCommon.currentOperatorName()` 走框架 `resolveUserDisplayInfo()`，订单/退款/钱包充值/开户四处改用它，弹窗实测操作人为「管理员」；③ 交易流水新增「导出 CSV」（过滤栏顶行，导出当前筛选全量，`collectAll` 分页拉取，实测下载 `交易流水-20261217-171348.csv`），商品管理与销售商管理同一套接法（商品 `.prod-toolbar`、销售商 `.seller-toolbar`，销售商状态筛选按列表同口径前端过滤），**点击均已实测真实下载**：`商品-20261217-204750.csv`、`销售商-20261217-205817.csv`；④ `vue-tsc -p pages/payment` 对六个改动页零新增错误（仅余 `packages/theme` 的 `vue-sliding-puzzle` TS7016 基线；同轮修掉 `PaymentOrdersView` 的 `CHANNEL_TYPE_TAG[null]` 索引类型错误与导出列的类型不匹配）；⑤ 回归 `prod-human-all-11-11.json`（商品）8/8、`-12-12.json`（销售商）8/8
+- ~~统计中心接后端时间轮 + 操作人归属 + 交易流水导出（增强 P0）~~（2026-12-17，证据：① `StatsView.vue` 新增 `fetchPaymentStatSummary("payment-orders"/"refunds"/"wallet-accounts"/"products")` 与 `fetchPaymentStatConfigs()`，KPI 改「服务端优先、缺失回落最近 200 条」，页头显示真实窗口（实测「今日 · 后端时间轮每 60 秒重算（口径在「统计配置」调整）」），KPI 实测 钱包可用余额 ¥319.84、在售商品 15/15；② 操作人不再写死 `admin`：`payCommon.currentOperatorName()` 走框架 `resolveUserDisplayInfo()`，订单/退款/钱包充值/开户四处改用它，弹窗实测操作人为「管理员」；③ 交易流水新增「导出 CSV」（过滤栏顶行，导出当前筛选全量，`collectAll` 分页拉取，实测下载 `交易流水-20261217-171348.csv`），商品管理与销售商管理同一套接法（商品 `.prod-toolbar`、销售商 `.seller-toolbar`，销售商状态筛选按列表同口径前端过滤），**点击均已实测真实下载**：`商品-20261217-204750.csv`、`销售商-20261217-205817.csv`；④ `vue-tsc -p pages/payment` 对六个改动页零新增错误（仅余 `packages/theme` 的 `vue-sliding-puzzle` TS7016 基线；同轮修掉 `PaymentOrdersView` 的 `CHANNEL_TYPE_TAG[null]` 索引类型错误与导出列的类型不匹配）；⑤ 回归 `prod-human-all-11-11.json`（商品）8/8、`-12-12.json`（销售商）8/8；⑥ 库存导出 `StockView.exportStock`（商品台账 + 库存合并后按关键词/状态过滤）点击实测下载 `商品库存-20261218-080535.csv`（10 行、0 脚本错误），`vue-tsc -p pages/payment` 整包 EXIT=0
 
 - ~~凭据自检结论展示补 `UNAVAILABLE`~~（2026-12-17，证据：`credentialCheckTagType` 新增 `warning`（UNAVAILABLE），toast 对 `UNAVAILABLE`/`UNSUPPORTED` 走 warning、不再用 danger——上游系统异常不是「密钥错了」，避免误导用户重填凭据；真实链路在渠道 1 连续 8 次自检中命中 1 次 `UNAVAILABLE`）
 
@@ -49,8 +49,6 @@
 - ~~商品/库存/统计配置三页复验（第十八轮，后端缺端点恢复后）~~（2026-12-17，证据：三页真实数据零 4xx——库存 `rows=10`、商品 `rows=20`（商品总数 15/在售 15/待审核）、统计配置 `rows=12`；逐页人眼级分段 `prod-human-all-11-11.json` 8/8、`-12-12` 8/8、`-13-13` 8/8、`-14-14` 8/8、`-15-15` 8/8（商品页「新增商品」弹窗开→未保存即关、零落库；库存页「设置库存」同口径），`-1-5` 36/36、`-6-10` 36/36、`-16-19` 29/29，合计 **141/141 全过**。根因是后端 `/product/**`、`/stat/**` 从未入库（12-16 重建丢失），已在 `spring-api-support-common-payment-starter` 反编译恢复并部署 19127；同轮修掉验收探针的浏览器泄漏——崩溃路径未关浏览器导致 76 个 headless 残留，`prod-human-all.mjs` 已在 `catch` 内 `browser.close()` 后退出）
 
 ## 5. 任务：进行中
-
-- 库存 CSV 导出点击复验（2026-12-17 开始）：代码与类型检查已完成（`StockView.exportStock`，`.stock-toolbar` 导出按钮），**点击未实测**——194 自 2026-12-17 21:30 起登录被「人机验证」闸门锁死（`S0503C0000 请先完成人机验证`，登录页不渲染验证控件，真人同样登不进）；前置：关掉该闸门或恢复登录页验证控件
 
 - 渠道页能力可用性增强（2026-12-16 开始）：#1 渠道弹窗按渠道渲染凭据字段并与后端必填同源（微信/支付宝/易支付/QQ/银联/京东/PayPal 各自的 label、密码框、私钥文本域与必填标记）、#2 目录加载失败态（不再把"没加载到"显示成"没有支付方式"，能力标签在目录未就绪时显示"支持情况未知"）、#3 新增「支付能力矩阵」弹窗（渠道 × 子类型 × 已实现/暂未实现 × 资金未实测，可按"仅未实现"筛选）、#4 新渠道补退款通知地址与银联网关高级项。代码与编码校验已完成（单文件 SFC 解析 SCRIPT_OK/TEMPLATE_OK）；按 2026-12-16 新规不做 build 门禁，浏览器点选验收待 dev 实例恢复后补跑
 - UI/功能增强第二批（2026-12-15 开始）：#1 筛选 URL 同步补齐商品/库存/销售商/支付分/会员五页 #2 全局配置保存确认按已改字段分组列示 #3 库存/商品/支付分/会员订单状态时间次行。代码与编码校验已完成；浏览器 `prod-enhance-r14.json` 5 项已通过（销售商筛选写 URL、支付分 openId、会员 status 同步、配置确认分组正文+取消零写、登录水合），商品/库存两页因 19127 端点 404 与 `packages/ui` 他会话在途改动未跑通，待环境恢复补跑
