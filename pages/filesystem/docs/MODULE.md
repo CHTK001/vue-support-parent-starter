@@ -79,7 +79,7 @@
 
 - 依赖真实数据集的分段未实测（现网 `default` 桶仅 `.recycle`）：363 项第 1 页 199 / 第 2 页 163、`Ctrl+A` 选中当前页 199 项、按大小排序加载 362 行、全局升降序单调性、下载/压缩事件、属性弹窗内容、预览层按键隔离、最后一行几何、「超过 1000 项只加载前 1000」提示（原因：桶内无数据，旧 363 项在后端临时目录回退根，不属当前桶；前置：造数或恢复数据集后按同一探针复跑，禁止挪旧根冒充）
 - 窄屏批量条纵向布局未实测（空桶无可选对象，探针已记为观察项、不判通过；前置：桶内有文件）
-- 共享文件 Yjs 的跨账号浏览器验收未跑（前置：8848 dev + 194:8082 均可用；需两个账号/两个浏览器上下文验证「A 新建公开文档 → B 列表实时出现」「A 重命名 → B 跟着变」「两人同时编辑同一文本 → 内容合并」「在线成员/正在编辑提示」；另需覆盖 y-websocket 未启动时的降级文案与快照保存）
+- 共享文件 Yjs 的跨账号浏览器验收未跑（前置：8082 可用的稳定窗口；已实测的阻塞是 194 的嗅探挑战 `CodecSniffOpen`：`/v2/file/collab/**` 在 headless Chromium 下返回 428/403，`boot.log` 记「嗅探挑战 GET /v2/file/collab/list 判定=UNKNOWN 原因=需要执行挑战」；已通过的只有页面挂载、在线成员 `协同在线 · 2 人`（截图 `02-presence-two.png`）、Y.Map 上新文档实时可见（`03-live-list.png`）与 Node 双客户端 `temp/yjs-probe/sync-probe.mjs` 6/6。待 sniff 关闭或页面 HTTP 客户端补 sniff 重放后再验「新建公开文档 / 重命名 / 同时编辑合并 / y-websocket 未启动降级」）
 - Excel/Word 的多人实时共同编辑已下线（原因：office-engine 的协同协议不是 Yjs，无法被 y-websocket 接管；现状为「预览 + 快照保存 + 他人保存后重载/冲突提示」；如要恢复必须另起专用协同服务）
 
 ## 7. 上下文说明（大任务后必更新）
@@ -96,4 +96,6 @@
 - **文本文档是唯一做「多人同时编辑」的类型**：`TextCollabEditor.vue` 用 `Y.Text("content")`，本地输入按「公共前缀 + 公共后缀」只替换中间段（整段覆盖会冲掉并发输入）；空房间用打开时的快照做一次种子（`meta.seeded`），**不能只靠 `provider.synced`**——y-websocket 房间的第一个客户端常常只收到 sync step1、`synced` 不触发，必须再加 `status=connected` 后 400ms 与 800ms 宽限两次兜底。
 - **Excel/Word 已没有实时共同编辑**：`FileCollabEditor.vue` 只保留 office-engine 的预览/编辑 + 快照保存（版本乐观锁），别人保存后由 SSE `changed`/15s 轮询触发「干净则重载、脏则提示冲突」；不要再接 `collab` 选项或找回 `CollabHubTransport`（已删除）。
 - **y-websocket 是独立 Node 进程**：`ops/yjs-server.ps1`（官方 `y-websocket/bin/server.js`，`HOST=127.0.0.1 PORT=19098`）。它只做实时中继，房间在内存、不落盘；文本内容靠快照自动保存回 8082，服务重启后第一个客户端用快照重新种子。启动它必须脱离当前 shell（`Invoke-CimMethod Win32_Process Create` 或后台脚本），否则随命令结束被杀。
+- **19098 已加入看门狗白名单（2026-12-19 用户批准）**：`ops/port-watchdog.ps1` 与 `ops/java-reaper.ps1` 的 `$allowedPorts` 已加 19098（此前 2026-12-18 白名单只保留模块端口，看门狗按 `reason=NOT-ON-KEEP-PORT ports=[19098]` 杀过 `y-websocket/bin/server.js`）。`ops/yjs-server.ps1` 新增 `-Detached`（经 WMI `Win32_Process.Create` 脱离会话启动并等端口就绪），当前已以此方式常驻：`ws://127.0.0.1:19098`（每次重启机器/杀进程后用同一命令重启）。`VITE_YJS_URL` 可指向别的 y-websocket 实例。
+- **194 嗅探挑战会影响本页 REST 验收**：194 的 `CodecSniffOpen` 对 `/v2/**` 下发 428 挑战；`pages/filesystem/api/filestorageApi.ts` 的 `createHttp`（`@repo/utils`）不走 `@repo/core` 的 `solveAndReplaySniff`，headless 浏览器里 `/v2/file/collab/*` 为 428/403、列表显示 0 条（不是 Yjs 层的问题）。验收前要么关闭 194 的 sniff，要么给该客户端补 sniff 重放。
 - **前端预构建**：`apps/vue-support-monitor-starter/vite.config.ts` 的 `optimizeDeps.include` 已加 `@pages/filesystem > yjs` 与 `@pages/filesystem > y-websocket`，避免首次打开协同页触发重新预构建、页面 deps 哈希失效。

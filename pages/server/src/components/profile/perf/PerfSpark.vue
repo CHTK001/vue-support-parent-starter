@@ -1,3 +1,8 @@
+<script lang="ts">
+/** 模块级序号：保证同页多个缩略图（多个网卡 / 磁盘）的渐变 id 互不冲突 */
+let sparkSeed = 0;
+</script>
+
 <script setup lang="ts">
 /**
  * 左侧设备栏的缩略曲线（Argus 76×40 预览框）。
@@ -18,8 +23,7 @@ const props = withDefaults(defineProps<{
 
 const W = 76;
 const H = 40;
-let seed = 0;
-const gid = `pf-spark-${++seed}`;
+const gid = `pf-spark-${++sparkSeed}`;
 
 function pathOf(values: Array<number | null>, top: number): { line: string; area: string; dot: { x: number; y: number } | null } {
   const n = values.length;

@@ -12,7 +12,9 @@
  * <p><b>同步通道就是 y-websocket</b>：{@link WebsocketProvider} 直连 y-websocket 服务端，
  * 不再自研 SSE + POST 中继（原 {@code collabHubTransport.ts} 已删除）。服务地址取
  * {@code VITE_YJS_URL}，未配置时按 {@code ws(s)://<当前主机>:<VITE_YJS_PORT|19098>} 推导，
- * 端口在 {@code ops/port-watchdog.ps1} 的白名单里，服务端脚本见 {@code ops/yjs-server.ps1}。
+ * 服务端脚本见 {@code ops/yjs-server.ps1}。19098 已按用户 2026-12-19 批准加入
+ * {@code ops/port-watchdog.ps1} / {@code ops/java-reaper.ps1} 的允许端口白名单；常驻启动用
+ * {@code pwsh -NoProfile -File ops/yjs-server.ps1 -Detached}（WMI 脱离会话）。
  *
  * <p><b>房间生命周期按引用计数</b>：工作台与编辑器可能同时打开同一个房间，
  * 谁先进谁建、最后一个走才销毁，避免同一房间开出两条 provider。

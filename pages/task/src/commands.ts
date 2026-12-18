@@ -5,25 +5,23 @@
  * 的 {@link PageCommandsConfig}；本文件只声明数据，按 matchPaths 匹配当前路由展示。
  * path 一律为本包真实路由路径，禁止臆造死链。</p>
  *
- * <p>任务派发是独立域能力（已并入 spring-support-asynctask-starter，
- * monitor 壳不装配本包）；path 用本包 canonical 路由。</p>
+ * <p>任务派发页（/task/dispatch）已于 2026-12-18 退役，本包只保留异步任务监控
+ * （/task/async，接 /v2/asynctask）；后端 /v2/taskdistribution 仅剩机器端点，无页面入口。</p>
  */
 import type { PageCommandsConfig } from "@repo/theme/koi/layouts/components/Header/components/paletteRegistry";
 
-/** 任务派发的页面命令 */
+/** 任务中心的页面命令 */
 export const taskCommands: PageCommandsConfig = {
   key: "task",
-  groupLabel: "任务派发",
-  groupLabelKey: "pageCommands.task.groupLabel",
-  icon: "Promotion",
+  groupLabel: "任务中心",
+  icon: "Position",
   matchPaths: ["/task"],
   commands: [
     {
-      id: "dispatch",
-      title: "任务派发",
-      titleKey: "pageCommands.task.dispatch",
-      path: "/task/dispatch",
-      icon: "Promotion",
+      id: "async",
+      title: "异步任务",
+      path: "/task/async",
+      icon: "DataLine",
     },
   ],
 };

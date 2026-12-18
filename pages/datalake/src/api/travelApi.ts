@@ -187,14 +187,14 @@ export const travelApi = {
   rowVersions: (database: string, table: string, pkHash: string) =>
     request<TravelRecord[]>(
       "GET",
-      `/rows/${encodeURIComponent(database)}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}`,
+      `/rows/${encodeURIComponent(database || '-')}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}`,
     ),
 
   /** 回滚预览（只读） */
   rollback: (database: string, table: string, pkHash: string) =>
     request<TravelRollbackPlan>(
       "GET",
-      `/rows/${encodeURIComponent(database)}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}/rollback`,
+      `/rows/${encodeURIComponent(database || '-')}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}/rollback`,
     ),
 
   /** 近 N 天变更统计 */

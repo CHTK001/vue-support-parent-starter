@@ -133,8 +133,9 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
   const memPct = fin(info.memoryUsage)
     ? Math.round(Math.max(0, Math.min(100, info.memoryUsage)))
     : (totalMb && usedMb != null ? Math.round((usedMb / totalMb) * 100) : null);
+  // 口径对齐 Argus「28.0 / 31.9 GB (88%)」：单位只写在总量上，避免 140px 行宽被省略号截断
   const memSub = totalMb && usedMb != null
-    ? `${fmtMb(usedMb)} / ${fmtMb(totalMb)}${memPct != null ? ` (${memPct}%)` : ""}`
+    ? `${(usedMb / 1024).toFixed(1)} / ${(totalMb / 1024).toFixed(1)} GB${memPct != null ? ` (${memPct}%)` : ""}`
     : (memPct != null ? `${memPct}%` : MISSING);
   devices.push({
     key: "mem",
@@ -152,7 +153,8 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
   disks.forEach((d, i) => {
     const vol = volumeOf(d.mount);
     const usagePct = fin(d.usage) ? `${Math.round(Math.max(0, Math.min(100, d.usage)))}%` : MISSING;
-    const capText = fin(d.totalGb) && fin(d.usedGb) ? `${fmtGbNum(d.usedGb)} / ${fmtGbNum(d.totalGb)} GB` : "";
+    // 缩略行宽有限（约 140px），容量用整数 GB："78%  101/130 GB"，对齐 Argus「SSD (NVMe) 19% 37 °C」的紧凑口径
+    const capText = fin(d.totalGb) && fin(d.usedGb) ? `${Math.round(d.usedGb)}/${Math.round(d.totalGb)} GB` : "";
     devices.push({
       key: `disk:${i}`,
       kind: "disk",
@@ -228,10 +230,4 @@ export function buildDevices(src: DeviceSource): PerfDevice[] {
   });
 
   return devices;
-}
-
-/** "130.05" → "130.1"（不足 10 的保留两位有效数字太长，统一 1 位小数，>=1000 取整） */
-function fmtGbNum(v: number): string {
-  if (v >= 1000) return String(Math.round(v));
-  return v.toFixed(1);
 }

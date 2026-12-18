@@ -181,20 +181,6 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
 
     <!-- ============ 概览 ============ -->
     <template v-if="page === 'overview'">
-      <div class="cpu-head">
-        <button
-          v-if="coreValues.length"
-          type="button"
-          class="cpu-mode"
-          :title="effectiveMode === 'logical' ? '当前：多核视图（右键图表可切换）' : '当前：整体视图（右键图表可切换）'"
-          @click="cpuMode = effectiveMode === 'logical' ? 'overall' : 'logical'"
-        >
-          <span>{{ effectiveMode === "logical" ? "多核视图" : "整体视图" }}</span>
-          <svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        </button>
-        <span class="cpu-hint">右键图表可切换视图</span>
-      </div>
-
       <!-- 多核视图：每个逻辑处理器一张小图（0 1.19 GHz / 15%） -->
       <div
         v-if="effectiveMode === 'logical'"
@@ -348,30 +334,6 @@ const acpiSensors = computed(() => (props.sensors ?? []).filter(s => String(s.ki
 
 <style scoped lang="scss">
 @use "./_perf-kit.scss";
-
-.cpu-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  min-height: 26px;
-}
-.cpu-mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 9px;
-  border: 1px solid var(--argus-stroke);
-  border-radius: 6px;
-  background: var(--argus-layer);
-  color: var(--argus-ink-2);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-.cpu-mode:hover { background: var(--argus-hover); color: var(--argus-ink); }
-.cpu-hint { font-size: 11px; color: var(--argus-ink-3); }
 
 /* 多核网格：每核一张小图（淡蓝底 + 深蓝曲线） */
 .cpu-grid {

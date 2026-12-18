@@ -1,18 +1,18 @@
 /**
- * @pages/task —— 任务派发共享包
+ * @pages/task — 任务中心共享层
  *
- * 只承载任务派发（/v2/taskdistribution）页面与 API。
+ * 只承载异步任务监控（/v2/asynctask）页面与 API。
+ * 任务派发页（/task/dispatch）与 /v2/taskdistribution 的人机管理端点已于 2026-12-18 退役，
+ * 后端只保留 submit / status / cancel / result 四个机器端点（远端工作节点协议），前端不再调用。
  * 调度中心与调度控制台已迁至 @pages/job。
  */
 import { registerMenuViewModules } from "@repo/core";
 
 // 后端菜单 component → 本地页面（懒加载，仅访问时 import）
 registerMenuViewModules({
-  "views/task/dispatch/index.vue": () => import("./views/DispatchManage.vue"),
-  "views/task/async/index.vue": () => import("./views/AsyncTaskMonitor.vue"),
+  "views/task/async/index.vue": () => import("./AsyncTaskMonitor.vue"),
 });
 
 export { taskRoutes, taskMenus } from "./routes";
 export * from "./api/types";
-export * from "./api/taskApi";
 export * from "./api/asyncTaskApi";

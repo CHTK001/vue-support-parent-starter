@@ -82,8 +82,8 @@ import { templateChildRoutes } from "@pages/account/src/router";
 import { softwareRoutes } from "@pages/software/src/routes";
 // 网络测速：原生 iperf3 测速页（@pages/speedtest），端点 /ms/monitor/speedtest/**。
 import { speedTestRoutes } from "@pages/speedtest/src/routes";
-// 任务派发（@pages/task）：/task/dispatch 页面 + /v2/taskdistribution 接口，
-// 后端能力已并入 asynctask-starter（monitor 经 collect→job 传递引入）。
+// 任务中心（@pages/task）：/task/async 异步任务监控（/v2/asynctask）；
+// 任务派发页已在 2026-12-18 退役，/v2/taskdistribution 仅剩远端节点机器端点。
 import { taskRoutes } from "@pages/task/src/routes";
 // 策略任务（@pages/policy）：/monitor/policy 一个工作区页面（8 个分区），
 // 视图 / 页内组件 / 数据访问整体独立成包，宿主只安装路由常量。

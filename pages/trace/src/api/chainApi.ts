@@ -85,6 +85,23 @@ export interface TraceEdge {
     errorRate?: number;
 }
 
+/**
+ * 首次请求可能正撞上浏览器的 428 挑战（解答需等 WASM 加密桥就绪），
+ * 这类可重试错误按一次重放处理，其余错误照常抛出。
+ */
+async function retrying<T>(run: () => Promise<T>): Promise<T> {
+    try {
+        return await run();
+    } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (!/428|challenge|挑战/i.test(message)) {
+            throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        return run();
+    }
+}
+
 /** 链路列表。 */
 export function fetchTraces(params: {
     app?: string;
@@ -94,14 +111,15 @@ export function fetchTraces(params: {
     start?: number;
     end?: number;
 }): Promise<TraceRow[]> {
-    return loggerHttp.get<TraceRow[]>("/traces", {
+    const query = {
         app: params.app,
         provider: params.provider,
         limit: params.limit ?? 50,
         errorOnly: params.errorOnly ? "true" : undefined,
         start: params.start,
         end: params.end,
-    });
+    };
+    return retrying(() => loggerHttp.get<TraceRow[]>("/traces", query));
 }
 
 /** 链路节点。 */

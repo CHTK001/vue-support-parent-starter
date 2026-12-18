@@ -1,3 +1,8 @@
+<script lang="ts">
+/** 模块级序号：保证同页多张图的渐变 id 唯一 */
+let chartSeed = 0;
+</script>
+
 <script setup lang="ts">
 /**
  * Argus 风格折线 / 面积图（轻量 SVG，无第三方图表库）。
@@ -32,8 +37,7 @@ const props = withDefaults(defineProps<{
   ariaLabel: "",
 });
 
-let seed = 0;
-const gid = `pf-grade-${++seed}-${Math.random().toString(36).slice(2, 7)}`;
+const gid = `pf-grade-${++chartSeed}`;
 
 const root = ref<HTMLElement | null>(null);
 const width = ref(320);

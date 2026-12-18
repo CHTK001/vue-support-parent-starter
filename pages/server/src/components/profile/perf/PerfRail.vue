@@ -43,8 +43,8 @@ const emit = defineEmits<{ pick: [key: string] }>();
 <style scoped>
 .pf-rail {
   flex: 0 0 auto;
-  width: 248px;
-  min-width: 200px;
+  width: 260px;
+  min-width: 208px;
   max-width: 300px;
   display: flex;
   flex-direction: column;

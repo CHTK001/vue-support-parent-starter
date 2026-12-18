@@ -185,7 +185,6 @@ function ensureChart(key: string): void {
   let c = charts.get(key);
   if (!c || c.isDisposed()) {
     c = echarts.init(el, undefined, { renderer: "canvas" });
-    c.on("brushEnd", onBrushEnd);
     charts.set(key, c);
   }
 }
@@ -254,17 +253,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
       extraCssText: "border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);",
       formatter: (items: unknown) => tipHtml(items, isPct),
     },
-    // 框选区域 → 页面上的「放大到所选」按钮负责真正缩放（Argus 同款两段式）
-    brush: {
-      xAxisIndex: 0,
-      brushType: "lineX",
-      brushMode: "single",
-      transformable: false,
-      throttleType: "debounce",
-      throttleDelay: 120,
-      removeOnClick: false,
-      outOfBrush: { colorAlpha: 0.12 },
-    },
+    // 框选由页面自绘（.ah-lane__sel）：ECharts brush 会与 dataZoom 抢手势
     xAxis: {
       type: "time",
       axisLine: { lineStyle: { color: c.grid } },
@@ -299,8 +288,6 @@ function drawAll(): void {
     const c = charts.get(def.key);
     if (c && !c.isDisposed()) {
       c.setOption(laneOption(def) as echarts.EChartsOption, true);
-      // 默认把拖拽交给框选（lineX）；滚轮仍可缩放。否则 need 用户先点工具箱才生效
-      c.dispatchAction({ type: "takeGlobalCursor", key: "brush", brushOption: { brushType: "lineX", brushMode: "single" } });
     }
   }
 }
@@ -340,6 +327,24 @@ const shownProcs = computed(() => {
   const kw = procKeyword.value.trim().toLowerCase();
   const list = procs.value.filter(p => !kw || p.name.toLowerCase().includes(kw));
   return [...list].sort((a, b) => (procSortDesc.value ? 1 : -1) * ((a.cpu ?? -1) - (b.cpu ?? -1))).slice(0, 40);
+});
+
+/** 渲染行：父行 + （展开时）子进程 / 加载 / 空 / 失败提示行 */
+interface ViewRow { key: string; row: ProcRow; depth: number; note?: boolean; error?: boolean }
+const viewRows = computed<ViewRow[]>(() => {
+  const out: ViewRow[] = [];
+  for (const p of shownProcs.value) {
+    const key = `${p.name}-${p.pid ?? out.length}`;
+    out.push({ key, row: p, depth: 0 });
+    if (!p.pid || !expandedPids.value.has(p.pid)) continue;
+    if (childLoading.value.has(p.pid)) { out.push({ key: key + "-loading", row: { name: "正在读取子进程…" }, depth: 1, note: true }); continue; }
+    const err = childErrors.value.get(p.pid);
+    if (err) { out.push({ key: key + "-err", row: { name: `子进程读取失败：${err}` }, depth: 1, note: true, error: true }); continue; }
+    const kids = childRows.value.get(p.pid) ?? [];
+    if (!kids.length) { out.push({ key: key + "-empty", row: { name: "该进程没有子进程" }, depth: 1, note: true }); continue; }
+    kids.forEach((k, i) => out.push({ key: `${key}-c-${k.pid ?? i}`, row: k, depth: 1 }));
+  }
+  return out;
 });
 /** 每行 sparkline：用该进程 CPU 的当前值造一个短走势（后端无逐进程历史时只用真实单点，不编造序列） */
 function sparkPoints(cpu?: number): string {
@@ -440,11 +445,39 @@ async function onProcMenuSelect(item: ReContextMenuItem): Promise<void> {
 
 /* ---------- 框选区间 → 「放大到所选」 ---------- */
 const brushRange = ref<{ start: number; end: number } | null>(null);
-function onBrushEnd(params: unknown): void {
-  const areas = (params as { areas?: Array<{ coordRange?: number[][] }> })?.areas;
-  const range = areas?.[0]?.coordRange?.[0];
-  if (!range || range.length < 2) { brushRange.value = null; return; }
-  const [a, b] = range;
+/** 拖拽中的像素选区（自绘，避免 ECharts brush 与 dataZoom 抢手势） */
+const sel = ref<{ key: string; x1: number; x2: number } | null>(null);
+let selDragging = false;
+
+function laneSelDown(key: string, e: PointerEvent): void {
+  const wrap = e.currentTarget as HTMLElement | null;
+  if (!wrap) return;
+  const r = wrap.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  selDragging = true;
+  sel.value = { key, x1: x, x2: x };
+}
+function laneSelMove(e: PointerEvent): void {
+  if (!selDragging || !sel.value) return;
+  const wrap = e.currentTarget as HTMLElement | null;
+  if (!wrap) return;
+  const r = wrap.getBoundingClientRect();
+  sel.value = { ...sel.value, x2: e.clientX - r.left };
+}
+function laneSelUp(key: string): void {
+  if (!selDragging) return;
+  selDragging = false;
+  const s = sel.value;
+  const c = charts.get(key);
+  if (!s || !c || c.isDisposed() || Math.abs(s.x2 - s.x1) < 6) { sel.value = null; return; }
+  const toTs = (px: number): number | null => {
+    const v = c.convertFromPixel({ xAxisIndex: 0 }, px) as unknown;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
+  const a = toTs(Math.min(s.x1, s.x2));
+  const b = toTs(Math.max(s.x1, s.x2));
+  if (a == null || b == null) { sel.value = null; return; }
   brushRange.value = { start: Math.min(a, b), end: Math.max(a, b) };
 }
 function zoomToBrush(): void {
@@ -453,9 +486,9 @@ function zoomToBrush(): void {
   for (const c of charts.values()) {
     if (c.isDisposed()) continue;
     c.dispatchAction({ type: "dataZoom", startValue: r.start, endValue: r.end });
-    c.dispatchAction({ type: "brush", areas: [] });
   }
   brushRange.value = null;
+  sel.value = null;
 }
 function clearBrush(): void {
   brushRange.value = null;
@@ -580,7 +613,10 @@ function earliestText(): string {
         <div v-if="!points.length" class="ah-lane__empty">
           {{ bootstrapped && !loading ? "该区间没有历史记录" : "正在读取历史…" }}
         </div>
-        <div v-else :ref="(el: unknown) => setEl(d.key, el)" class="ah-lane__plot"></div>
+        <div v-else class="ah-lane__plotwrap" @pointerdown="laneSelDown(d.key, $event)" @pointermove="laneSelMove($event)" @pointerup="laneSelUp(d.key)" @pointerleave="laneSelUp(d.key)">
+          <div :ref="(el: unknown) => setEl(d.key, el)" class="ah-lane__plot"></div>
+          <div v-if="sel && sel.key === d.key" class="ah-lane__sel" :style="{ left: Math.min(sel.x1, sel.x2) + 'px', width: Math.abs(sel.x2 - sel.x1) + 'px' }"></div>
+        </div>
       </article>
     </div>
 
@@ -623,49 +659,43 @@ function earliestText(): string {
             </tr>
           </thead>
           <tbody>
-            <template v-for="(p, i) in shownProcs" :key="`${p.name}-${p.pid ?? i}`">
-              <tr class="ah-row" @contextmenu.prevent="openProcMenu($event, p)">
-                <td class="ah-table__name">
-                  <button class="ah-expand" type="button" :disabled="!p.pid" :aria-expanded="p.pid && expandedPids.has(p.pid) ? 'true' : 'false'" :aria-label="`展开 ${p.name} 的子进程`" @click.stop="toggleChildren(p.pid)">
-                    <i :class="{ open: !!(p.pid && expandedPids.has(p.pid)) }"></i>
+            <tr
+              v-for="r in viewRows"
+              :key="r.key"
+              :class="r.note ? 'ah-table__noterow' : 'ah-row'"
+              :data-depth="r.depth"
+              @contextmenu.prevent="!r.note && openProcMenu($event, r.row)"
+            >
+              <td v-if="r.note" colspan="8" class="ah-table__childnote" :class="{ 'is-err': r.error }">{{ r.row.name }}</td>
+              <template v-else>
+                <td class="ah-table__name" :class="{ 'is-child': r.depth > 0 }">
+                  <button
+                    v-if="r.depth === 0"
+                    class="ah-expand"
+                    type="button"
+                    :disabled="!r.row.pid"
+                    :aria-expanded="r.row.pid && expandedPids.has(r.row.pid) ? 'true' : 'false'"
+                    :aria-label="`展开 ${r.row.name} 的子进程`"
+                    @click.stop="toggleChildren(r.row.pid)"
+                  >
+                    <i :class="{ open: !!(r.row.pid && expandedPids.has(r.row.pid)) }"></i>
                   </button>
-                  <img class="ah-proc-icon" :src="iconOf(p.name)" width="16" height="16" alt="" />
-                  <span class="ah-table__proc">{{ p.name }}</span>
-                  <span v-if="p.instances" class="ah-table__sub"> ×{{ p.instances }}</span>
-                  <span v-if="p.pid" class="ah-table__sub"> PID {{ p.pid }}</span>
+                  <span v-else class="ah-expand is-leaf"></span>
+                  <img class="ah-proc-icon" :src="iconOf(r.row.name)" width="16" height="16" alt="" />
+                  <span class="ah-table__proc">{{ r.row.name }}</span>
+                  <span v-if="r.row.instances" class="ah-table__sub"> ×{{ r.row.instances }}</span>
+                  <span v-if="r.row.pid" class="ah-table__sub"> PID {{ r.row.pid }}</span>
                 </td>
-                <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(p.cpu)" /></svg></td>
-                <td class="ah-table__num">{{ p.cpu == null ? "—" : fmt1(p.cpu) }}</td>
-                <td class="ah-table__num">{{ p.memMb == null ? "—" : fmtMb(p.memMb) }}</td>
-                <td class="ah-table__num">{{ p.diskKb == null ? "—" : fmtRate(p.diskKb) }}</td>
-                <td class="ah-table__num">{{ p.netKb == null ? "—" : fmtRate(p.netKb) }}</td>
-                <td class="ah-table__num">{{ p.gpu == null ? "—" : fmt1(p.gpu) }}</td>
-                <td><span class="ah-power" :class="`is-${p.power === '非常高' ? 'vhigh' : p.power === '高' ? 'high' : p.power === '中' ? 'mid' : 'low'}`">{{ p.power ?? "—" }}</span></td>
-              </tr>
-              <template v-if="p.pid && expandedPids.has(p.pid)">
-                <tr v-if="childLoading.has(p.pid)"><td colspan="8" class="ah-table__childnote">正在读取子进程…</td></tr>
-                <tr v-else-if="childErrors.has(p.pid)"><td colspan="8" class="ah-table__childnote is-err">子进程读取失败：{{ childErrors.get(p.pid) }}</td></tr>
-                <tr v-else-if="!(childRows.get(p.pid) ?? []).length"><td colspan="8" class="ah-table__childnote">该进程没有子进程</td></tr>
-                <template v-else>
-                  <tr v-for="c in (childRows.get(p.pid) ?? [])" :key="`c-${p.pid}-${c.pid}`" class="ah-row is-child" @contextmenu.prevent="openProcMenu($event, c)">
-                  <td class="ah-table__name">
-                    <span class="ah-expand is-leaf"></span>
-                    <img class="ah-proc-icon" :src="iconOf(c.name)" width="16" height="16" alt="" />
-                    <span class="ah-table__proc">{{ c.name }}</span>
-                    <span v-if="c.pid" class="ah-table__sub"> PID {{ c.pid }}</span>
-                  </td>
-                  <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(c.cpu)" /></svg></td>
-                  <td class="ah-table__num">{{ c.cpu == null ? "—" : fmt1(c.cpu) }}</td>
-                  <td class="ah-table__num">{{ c.memMb == null ? "—" : fmtMb(c.memMb) }}</td>
-                  <td class="ah-table__num">{{ c.diskKb == null ? "—" : fmtRate(c.diskKb) }}</td>
-                  <td class="ah-table__num">{{ c.netKb == null ? "—" : fmtRate(c.netKb) }}</td>
-                  <td class="ah-table__num">{{ c.gpu == null ? "—" : fmt1(c.gpu) }}</td>
-                  <td><span class="ah-power">—</span></td>
-                  </tr>
-                </template>
+                <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(r.row.cpu)" /></svg></td>
+                <td class="ah-table__num">{{ r.row.cpu == null ? "—" : fmt1(r.row.cpu) }}</td>
+                <td class="ah-table__num">{{ r.row.memMb == null ? "—" : fmtMb(r.row.memMb) }}</td>
+                <td class="ah-table__num">{{ r.row.diskKb == null ? "—" : fmtRate(r.row.diskKb) }}</td>
+                <td class="ah-table__num">{{ r.row.netKb == null ? "—" : fmtRate(r.row.netKb) }}</td>
+                <td class="ah-table__num">{{ r.row.gpu == null ? "—" : fmt1(r.row.gpu) }}</td>
+                <td><span class="ah-power" :class="`is-${r.row.power === '非常高' ? 'vhigh' : r.row.power === '高' ? 'high' : r.row.power === '中' ? 'mid' : 'low'}`">{{ r.row.power ?? "—" }}</span></td>
               </template>
-            </template>
-            <tr v-if="!shownProcs.length && !procsLoading">
+            </tr>
+            <tr v-if="!viewRows.length && !procsLoading">
               <td colspan="8" class="ah-table__empty">
                 <template v-if="procsError">进程列表读取失败：{{ procsError }}<button type="button" class="ah-ghost" @click="loadProcs">重试</button></template>
                 <template v-else-if="procMode === 'range'">该区间没有进程采样</template>
@@ -754,6 +784,8 @@ function earliestText(): string {
 .ah-lane__x { margin-left: auto; background: none; border: 0; color: var(--text-tertiary); font-size: 14px; cursor: pointer; }
 .ah-lane__x:hover { color: var(--status-danger); }
 .ah-lane__plot { height: 300px; }
+.ah-lane__plotwrap { position: relative; }
+.ah-lane__sel { position: absolute; top: 0; bottom: 0; pointer-events: none; background: color-mix(in srgb, var(--brand-500) 12%, transparent); border-left: 1px solid var(--brand-500); border-right: 1px solid var(--brand-500); }
 .ah-lane__empty { height: 300px; display: grid; place-items: center; color: var(--text-tertiary); font-size: 12px; }
 
 /* ---- 导航条 ---- */
@@ -796,6 +828,7 @@ function earliestText(): string {
 .ah-table__childnote { padding: 6px 10px 6px 46px; color: var(--text-tertiary); font-size: 12px; }
 .ah-table__childnote.is-err { color: var(--status-danger); }
 .ah-row.is-child .ah-table__name { padding-left: 26px; }
+.ah-table__name.is-child { padding-left: 26px; }
 .ah-spark { width: 40px; height: 16px; }
 .ah-spark polyline { fill: none; stroke: var(--argus-cpu); stroke-width: 1; }
 .ah-power { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11px; background: var(--bg-hover); color: var(--text-secondary); }

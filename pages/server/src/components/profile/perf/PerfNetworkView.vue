@@ -173,8 +173,8 @@ async function onCopy(text: string): Promise<void> {
 
 .net-chart { margin-bottom: 2px; }
 .net-empty { min-height: 150px; }
-.net-figures { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.net-figures .pv-stat__value.is-addr { font-size: 18px; letter-spacing: 0.01em; }
+.net-figures { grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); }
+.net-figures .pv-stat__value.is-addr { font-size: 16px; letter-spacing: 0.01em; }
 .net-figures .pv-stat__value.is-long {
   font-size: 13px;
   font-weight: 500;
@@ -184,4 +184,5 @@ async function onCopy(text: string): Promise<void> {
   padding-top: 4px;
 }
 .net-copy-wrap { display: inline-flex; align-items: center; }
+.net-copy-wrap .pv-copy { width: 18px; height: 18px; margin-left: 2px; }
 </style>

@@ -4,7 +4,7 @@
  *
  * <p>版式（对齐 Argus `performance.rs` / `performance_rail_view.rs`）：</p>
  * <ul>
- *   <li>左侧 248px 设备栏：CPU / 内存 / 磁盘 N / 网卡 … / GPU N / 电池，行高 58、76×40 缩略曲线；</li>
+ *   <li>左侧 260px 设备栏：CPU / 内存 / 磁盘 N / 网卡 … / GPU N / 电池，行高 58、76×40 缩略曲线；</li>
  *   <li>右侧详情卡：26px 标题 +（CPU / 磁盘）「概览 / 详情」分段控件 + 右侧 15px 型号，
  *       卡片 pt14 px16 pb16、1px stroke、圆角 8；</li>
  *   <li>底部摘要条：线程 / 句柄 / 进程 / 缓存 / 分页缓冲池 / 已运行 + 推送状态；
@@ -101,14 +101,41 @@ function retry(): void {
 <template>
   <section class="pf" :data-active="activeKey" :data-state="loadState" :aria-label="hostName ? `${hostName} 性能` : '主机性能'">
     <div class="pf-body">
-      <PerfRail :devices="devices" :active-key="activeKey" @pick="activeKey = $event" />
+      <!-- 首屏骨架：与真实版式同盒形（设备栏 6 行 + 卡片标题 / 图表 / 读数），不写裸文案 -->
+      <div v-if="loadState === 'loading'" class="pf-rail pf-rail--skel" aria-hidden="true">
+        <div v-for="n in 6" :key="n" class="pf-skel-row">
+          <span class="pf-skel-bars">
+            <i class="pf-sk" style="width: 64px; height: 12px"></i>
+            <i class="pf-sk" style="width: 96px; height: 11px"></i>
+          </span>
+          <i class="pf-sk" style="width: 76px; height: 40px; border-radius: 3px"></i>
+        </div>
+      </div>
+      <PerfRail v-else :devices="devices" :active-key="activeKey" @pick="activeKey = $event" />
 
       <div class="pf-card">
-        <!-- 首屏读取中 -->
-        <div v-if="loadState === 'loading'" class="pf-state" role="status">
-          <span class="pf-state__spinner" aria-hidden="true"></span>
-          <p class="pf-state__title">正在读取性能数据…</p>
-          <p class="pf-state__desc">正在从采集通道获取实时指标与设备分区</p>
+        <!-- 首屏读取中：骨架占位（同盒形） -->
+        <div v-if="loadState === 'loading'" class="pf-skel" role="status" aria-busy="true" aria-live="polite">
+          <span class="pf-sr">正在读取性能数据，请稍候</span>
+          <div class="pf-skel__head">
+            <i class="pf-sk" style="width: 190px; height: 26px"></i>
+            <i class="pf-sk" style="width: 180px; height: 14px"></i>
+          </div>
+          <div class="pf-skel__grid" aria-hidden="true">
+            <i v-for="n in 4" :key="n" class="pf-sk pf-skel__tile"></i>
+          </div>
+          <div class="pf-skel__stats" aria-hidden="true">
+            <span v-for="n in 8" :key="n" class="pf-skel__stat">
+              <i class="pf-sk" style="width: 46px; height: 11px"></i>
+              <i class="pf-sk" style="width: 72px; height: 20px"></i>
+            </span>
+          </div>
+          <div class="pf-skel__specs" aria-hidden="true">
+            <span v-for="n in 6" :key="n" class="pf-skel__spec">
+              <i class="pf-sk" style="width: 56px; height: 12px"></i>
+              <i class="pf-sk" style="width: 110px; height: 12px"></i>
+            </span>
+          </div>
         </div>
 
         <!-- 首屏失败（重试不是刷新控件：仅失败态出现） -->
@@ -244,7 +271,81 @@ function retry(): void {
 }
 .pf-card > :deep(.pv) { flex: 1 1 auto; }
 
-/* 首屏 / 失败 / 空态 */
+/* 首屏骨架：与真实版式同盒形（设备栏行 + 卡片标题 / 图表 / 读数 / 规格），填充取 Argus 令牌 */
+.pf-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.pf-sk {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--argus-hover) 25%, var(--argus-stroke-strong) 37%, var(--argus-hover) 63%);
+  background-size: 400% 100%;
+  animation: pf-shimmer 1.5s ease infinite;
+}
+@keyframes pf-shimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+.pf-rail--skel {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 260px;
+  min-width: 208px;
+  max-width: 300px;
+  padding: 2px 2px 2px 0;
+  overflow: hidden;
+}
+.pf-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding: 8px 8px 8px 12px;
+}
+.pf-skel-bars {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.pf-skel {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 20px 18px;
+  min-width: 0;
+}
+.pf-skel__head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.pf-skel__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(178px, 1fr));
+  gap: 10px;
+}
+.pf-skel__tile { height: 98px; }
+.pf-skel__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 14px 20px;
+}
+.pf-skel__stat { display: flex; flex-direction: column; gap: 6px; }
+.pf-skel__specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px 20px;
+}
+.pf-skel__spec { display: flex; align-items: center; gap: 12px; }
+
+/* 失败 / 空态 */
 .pf-state {
   flex: 1 1 auto;
   display: flex;
@@ -256,15 +357,6 @@ function retry(): void {
   text-align: center;
   color: var(--argus-ink-2);
 }
-.pf-state__spinner {
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--argus-stroke-strong);
-  border-top-color: var(--argus-accent);
-  border-radius: 50%;
-  animation: pf-spin 0.8s linear infinite;
-}
-@keyframes pf-spin { to { transform: rotate(360deg); } }
 .pf-state__title { margin: 4px 0 0; font-size: 14px; font-weight: 600; color: var(--argus-ink); }
 .pf-state__desc { margin: 0; max-width: 460px; font-size: 12px; line-height: 1.6; color: var(--argus-ink-3); }
 .pf-state--error .pf-state__title { color: var(--argus-danger); }
@@ -338,9 +430,11 @@ function retry(): void {
 @container pf (max-width: 760px) {
   .pf-body { flex-direction: column; min-height: 0; }
   .pf-foot__meta { margin-left: 0; }
+  .pf-rail--skel { flex-direction: row; width: 100%; max-width: none; min-width: 0; }
+  .pf-skel-row { width: 210px; flex: 0 0 210px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pf-state__spinner { animation: none; }
+  .pf-sk { animation: none; }
 }
 </style>

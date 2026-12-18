@@ -13,8 +13,9 @@
  * <p>不保留前端刷新与定时刷新：刷新节奏由系统配置里的推送（九段推送）决定，页面不再自带刷新按钮与轮询。
  * 后端没有的通道（改启动类型、删除服务、置顶、备注、打开文件位置）在菜单里置灰并写明原因，不伪造。</p>
  */
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ReContextMenu, { type ReContextMenuItem } from '@repo/ui/re-context-menu';
+import { fetchHostProfile } from '../../api/hostProfile';
 import { copyText } from './useRowContextMenu';
 
 interface Props {
@@ -80,9 +81,68 @@ const description = (row: Record<string, any>) => text(row.description || row.de
 
 const runningCount = computed(() => props.rows.filter(r => stateOf(r) === 'running').length);
 
+/* ==================== 底栏系统读数（自取数） ==================== */
+/**
+ * 服务页自己拉一份实时画像：底栏的线程 / 句柄 / 分页缓冲池只在实时采集里有值，
+ * 台账快照（父级默认路径）没有这些字段。父级给了 hostStats 时优先用它（同一份数据），
+ * 否则用这里取到的实时值；两者都拿不到才显示「—」。
+ */
+const liveStats = ref<Record<string, any> | null>(null);
+const statsLoading = ref(false);
+let statsReq = 0;
+let statsRetried = false;
+
+function computeStats(info: Record<string, any>, metrics: Record<string, any>): Record<string, any> {
+  const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const cached = num(metrics.cachedBytes ?? info.cachedBytes);
+  const pageMb = num(metrics.pagefileTotalMb ?? info.pagefileTotalMb);
+  const upSec = num(metrics.uptimeSec ?? info.uptimeSec);
+  const uptimeText = (() => {
+    if (upSec == null) return '—';
+    const d = Math.floor(upSec / 86400);
+    const h = Math.floor((upSec % 86400) / 3600);
+    const m = Math.floor((upSec % 3600) / 60);
+    return d > 0 ? `${d} 天 ${h} 小时` : h > 0 ? `${h} 小时 ${m} 分` : `${m} 分`;
+  })();
+  return {
+    version: 'v4.0.0',
+    threadCount: num(info.threadCount ?? metrics.threadCount),
+    handleCount: num(info.handleCount ?? metrics.handleCount),
+    // 本机 OSHI 通道没有系统缓存 API（OSHI 6.8 无对应能力），如实显示「—」
+    cacheText: cached == null ? '—' : `${Math.round((cached / 1024 / 1024 / 1024) * 10) / 10} GB`,
+    pagefileText: pageMb == null ? '—' : `${Math.round((pageMb / 1024) * 100) / 100} GB`,
+    uptimeText,
+  };
+}
+
+async function loadStats(): Promise<void> {
+  const id = props.hostId;
+  if (!id) return;
+  const req = ++statsReq;
+  statsLoading.value = true;
+  try {
+    const data = await fetchHostProfile(id, { live: true });
+    if (req !== statsReq) return;
+    liveStats.value = computeStats((data?.info ?? {}) as Record<string, any>, (data?.metrics ?? {}) as Record<string, any>);
+    statsRetried = false;
+  } catch {
+    if (req !== statsReq) return;
+    // 实时采集偶发被中断（并发互踢 / 通道瞬时不可用）：补一次，避免底栏长期空着
+    if (!statsRetried) {
+      statsRetried = true;
+      setTimeout(() => { void loadStats(); }, 5000);
+    }
+  } finally {
+    if (req === statsReq) statsLoading.value = false;
+  }
+}
+
+onMounted(() => { void loadStats(); });
+watch(() => props.hostId, () => { liveStats.value = null; statsRetried = false; void loadStats(); });
+
 /** 底部系统读数：v0.8.0 线程 句柄 缓存 分页缓冲池 已运行 */
 const sysStats = computed(() => {
-  const s = props.hostStats || {};
+  const s = { ...(props.hostStats || {}), ...(liveStats.value || {}) };
   const fmt = (v: unknown, unit = '') => {
     const n = Number(v);
     if (!Number.isFinite(n) || n <= 0) return '—';
@@ -254,7 +314,7 @@ onBeforeUnmount(() => {
       <span class="foot-count">正在运行 {{ runningCount }} / 共 {{ total || rows.length }} 个服务</span>
       <span class="foot-spacer" />
       <span class="foot-sys">
-        <span>{{ sysStats.version }}</span>
+        <span class="foot-ver">{{ sysStats.version }}</span>
         <span>线程 {{ sysStats.threads }}</span>
         <span>句柄 {{ sysStats.handles }}</span>
         <span>缓存 {{ sysStats.cache }}</span>
@@ -297,9 +357,9 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 
-/* 列宽对齐 Argus：服务 220 / 名称 170 / PID 70 / 状态 110 / 启动类型 160 / 描述自适应 */
+/* 列宽对齐 Argus，但按容器自适应：窄屏（页签内）六列也要能一屏放下 */
 .svc-table {
-  --svc-cols: 220px 170px 70px 110px 160px minmax(200px, 1fr);
+  --svc-cols: minmax(110px, 1.25fr) minmax(100px, 1fr) 56px 78px 96px minmax(110px, 1.5fr);
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
@@ -318,6 +378,8 @@ onBeforeUnmount(() => {
   position: sticky;
   top: 0;
   z-index: 1;
+  /* 表头是固定高度：在 flex 列里必须禁止收缩，否则内容多时会被压成 ~18px */
+  flex: 0 0 auto;
   height: 40px;
   background: var(--bg-elevated, #fff);
   border-bottom: 1px solid var(--border-default, #e3e6ef);
@@ -326,7 +388,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   user-select: none;
 }
-.svc-head > span { cursor: pointer; }
+.svc-head > span { cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .svc-head > span:hover { color: var(--text-primary, #1b1c22); }
 .svc-head .sort { display: inline-block; width: 10px; font-style: normal; color: var(--brand-500, #6d5dfc); }
 .svc-row {
@@ -369,7 +431,10 @@ onBeforeUnmount(() => {
   font-size: 12px;
   white-space: nowrap;
 }
-.foot-spacer { flex: 1 1 auto; }
-.foot-sys { display: inline-flex; align-items: center; gap: 14px; color: var(--text-secondary, #5b5f6d); }
-.foot-sys > span { font-variant-numeric: tabular-nums; }
+.foot-spacer { flex: 1 1 auto; min-width: 0; }
+.foot-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot-sys { display: inline-flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; color: var(--text-secondary, #5b5f6d); font-size: 11px; }
+.foot-sys > span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 版本号在窄容器里先让位，保证线程/句柄/分页缓冲池/已运行都能看到 */
+@media (max-width: 1560px) { .foot-sys .foot-ver { display: none; } }
 </style>

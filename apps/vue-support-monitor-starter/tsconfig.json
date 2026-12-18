@@ -67,7 +67,7 @@
       // 通配符落在「页面根」，与 monitor 其它 pages 包同口径。
       "@pages/software/*": ["../../pages/software/*"],
       "@pages/software": ["../../pages/software/src/index.ts"],
-      // 任务派发（@pages/task）：/task/dispatch 页面与 /v2/taskdistribution 类型
+      // 任务中心（@pages/task）：/task/async 异步任务监控（/v2/asynctask 类型）
       "@pages/task/*": ["../../pages/task/*"],
       "@pages/task": ["../../pages/task/src/index.ts"],
       // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计/预览，

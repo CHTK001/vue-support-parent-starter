@@ -375,6 +375,8 @@ function pickSection(name: SectionKey): void {
   // 切换分区先清空旧行，避免新分区拉取期间仍展示上一个分区的行
   rows.value = [];
   loadSection();
+  // 服务分区底栏要显示真实线程 / 句柄 / 分页缓冲池：台账快照没有这些，进入时做一次实时采集
+  if (name === "services") void loadProfile(true);
 }
 
 watch(visibleHosts, (list) => {
@@ -391,6 +393,8 @@ watch(visibleHosts, (list) => {
       embeddedLoaded = true;
       // 嵌入模式只拉本分区：打开「进程」不该顺带把概要 / 磁盘 / 端口等请求都打到后台
       loadSection();
+      // 服务分区底栏读线程 / 句柄 / 分页缓冲池，必须有一次画像（台账快照没有这些，服务页走实时采集）
+      void loadProfile(active.value === "services");
     }
     return;
   }
@@ -439,7 +443,7 @@ function focusRequested(): void {
   resetPager();
   rows.value = [];
   sectionError.value = "";
-  loadProfile();
+  loadProfile(target === "services");
   loadSection();
   if (autoRefresh.value && !timer) restartTimer();
 }
@@ -463,17 +467,30 @@ function mapTab(tab?: string | null): SectionKey | null {
  *
  * @param manual 是否用户主动刷新（只有主动刷新才回通知父组件重载列表，避免自动刷新把整表反复拉下来）
  */
+/** 同一主机的实时采集只允许一条在飞：并发重复请求会被 http 层互踢（实测 net::ERR_ABORTED，底栏读数为空） */
+let liveInFlight: { hostId: number; at: number } | null = null;
+/** 实时采集失败后已重试过的主机（避免无限重试） */
+let liveRetriedFor: number | null = null;
+
 async function loadProfile(manual = false): Promise<void> {
   const host = selectedHost.value;
   if (!host) return;
-  const req = ++profileReq;
   const hid = host.id;
+  if (manual) {
+    const now = Date.now();
+    if (liveInFlight && liveInFlight.hostId === hid && now - liveInFlight.at < 150_000) {
+      return;
+    }
+    liveInFlight = { hostId: hid, at: now };
+  }
+  const req = ++profileReq;
   // 切换到新主机时先清空旧快照（含左侧持久化概要），避免 SSH 慢加载（含重连重试）期间仍展示上一台数据
   if (persistedHostId.value !== hid) {
     info.value = {};
     metrics.value = {};
     snapshot.value = {};
     persisted.value = {};
+    liveRetriedFor = null;
   }
   loadingProfile.value = true;
   profileError.value = "";
@@ -492,13 +509,22 @@ async function loadProfile(manual = false): Promise<void> {
     }
     agentPort.value = Number(data?.port) || 0;
     osMismatch.value = data?.osMismatch ?? "";
-    if (manual) emit("refreshed");
+    if (manual) {
+      emit("refreshed");
+      liveRetriedFor = null;
+    }
   } catch (e) {
     if (req !== profileReq || selectedId.value !== hid) return;
     profileError.value = String((e as Error)?.message ?? e);
     info.value = {};
     metrics.value = {};
+    // 实时采集偶发被中断（http 层互踢 / 通道瞬时不可用）：服务页需要底栏读数，补一次重试
+    if (manual && active.value === "services" && liveRetriedFor !== hid) {
+      liveRetriedFor = hid;
+      setTimeout(() => { void loadProfile(true); }, 6000);
+    }
   } finally {
+    if (manual && liveInFlight && liveInFlight.hostId === hid) liveInFlight = null;
     if (req === profileReq) loadingProfile.value = false;
   }
 }
@@ -1725,7 +1751,9 @@ onBeforeUnmount(() => {
 .profile-detail { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; padding: 16px 20px; }
 /* 嵌入到工作区页签：整页只有一个滚动条 —— 由内层内容自己滚，
    外层只负责纵向 flex 分配高度，避免内外双滚动条抢滚轮 */
-.profile.is-embedded .profile-detail { overflow: hidden; min-height: 0; padding: 12px 14px; }
+.profile.is-embedded .profile-detail { overflow: hidden; min-height: 0; padding: 6px 0 0; }
+/* 嵌入模式：外侧不再叠留白（组件自身间距已够），只给工具条左右内缩，表格与面板边缘齐平 */
+.profile.is-embedded .profile-head--embedded { padding: 0 12px 8px; }
 .detail-empty { height: 100%; display: flex; align-items: center; justify-content: center; }
 .profile-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--border-subtle); }
 /* 嵌入模式的紧凑工具条：只有状态胶囊与刷新，压缩高度把空间让给数据区 */
