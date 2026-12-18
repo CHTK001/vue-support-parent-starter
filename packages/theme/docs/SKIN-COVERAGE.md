@@ -36,7 +36,7 @@
 | `ScEchartsExample.vue` | 24 | 示例页，非产品组件；不动 |
 | `G6Graph.vue` | 15 | 图节点配色；建议节点色取令牌，背景保持中性 |
 | `RePageVariantDock.vue` | 14 | 版式变体坞；建议随 `--bg-container/--border-*` |
-| `CardDropdown.vue` | 13 | 13 处硬编码但 125 处令牌 → 局部细节；逐项替换即可 |
+| `ReSelect/layouts/Modern.vue`（2026-12-18 由 CardDropdown.vue 合并而来） | 13 | 13 处硬编码但 125 处令牌 → 局部细节；逐项替换即可 |
 | `Modern.vue`（各组件共用布局） | 8 | 多为阴影/描边；建议补 `--rm-shadow-*` 令牌 |
 | `ReTable.vue` | 7（12 fallback） | 剩余为 Edge/滚动条细节；vxe 变量已由皮肤覆盖，优先不动 |
 | `DinoGame.vue` / `WindowsLayout.vue` / `re-kit.css` | 5~6 | 彩蛋/壳层；按需处理 |

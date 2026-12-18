@@ -443,6 +443,7 @@ import TemplatePreviewView from '../views/TemplatePreviewView.vue'
 import TemplateDesigner from '../views/TemplateDesigner.vue'
 import { statusMeta, tplLanguageLabels, tplTypeLabels, typeLabel } from '../utils/i18n'
 import { ReDropdown, ReDropdownMenu, ReDropdownItem, ReFormItem, ReOption } from '@repo/ui/re-kit'
+import ReTextarea from '@repo/ui/re-textarea'
 import ReTag from '@repo/ui/re-tag'
 
 const router = useRouter()
@@ -825,6 +826,8 @@ async function saveMessage(): Promise<void> {
       templateSubject: d.templateKind === 'EMAIL' ? d.templateSubject : null
     })
     ElMessage.success('模板已保存')
+    // 保存成功后清掉正文草稿（失败/校验中断时不清，避免丢字）
+    contentRef.value?.clearDraft?.()
     await loadMessages()
     // 回预览：优先按保存返回的 templateId 定位列表项
     const item = msgItems.value.find(i => i.id === String(saved.templateId ?? ''))

@@ -311,7 +311,7 @@ function toggleDetails(): void {
     :auto-collapse="autoCollapse"
     @close="(taskId: string) => emit('close', taskId)"
   >
-    <template v-if="$slots.actions" #actions><slot name="actions" /></template>
+    <template v-if="$slots.actions" #actions="scope"><slot name="actions" v-bind="scope" /></template>
   </FloatingLayout>
   <template v-else>
   <el-dialog

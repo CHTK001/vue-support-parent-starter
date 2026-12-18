@@ -60,8 +60,6 @@ export interface Host {
   serverHostDelayInterval?: number;
   serverHostDelayMs?: number | null;
   serverHostLastDelayTime?: string | null;
-  serverHostPorts?: string | null;
-  serverHostLastPortScanTime?: string | null;
   serverHostAgentEnabled: number;
   /** Agent 是否已安装（1 已装，由生命周期服务回写） */
   serverHostAgentInstalled?: number | null;
