@@ -36,7 +36,12 @@ export function useStepUp() {
 }
 
 async function requestToken(): Promise<string | undefined> {
-  let data: Awaited<ReturnType<typeof getStepUpStatus>>["data"] | undefined;
+  let data: {
+    enabled: boolean;
+    ttlSeconds: number;
+    preferred: string;
+    methods: StepUpMethod[];
+  } | undefined;
   try {
     const status = await getStepUpStatus();
     data = status?.data;

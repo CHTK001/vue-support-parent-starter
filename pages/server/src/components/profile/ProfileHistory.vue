@@ -116,6 +116,8 @@ const error = ref("");
 const earliest = ref<string>("");
 /** 进程列表是否已补拉过一次（避免首次与区间请求竞态导致长期空白） */
 let procsRetried = false;
+/** 默认窗口为空时是否已尝试自动放大到有数据的窗口（只试一次） */
+let escalated = false;
 
 async function load(): Promise<void> {
   const hid = props.hostId;
@@ -136,6 +138,16 @@ async function load(): Promise<void> {
     if (!procsRetried && !procs.value.length && !procsError.value) {
       procsRetried = true;
       void loadProcs();
+    }
+    // Argus 缺省窗口是 5 分钟；后台采样稀疏时该窗口为空，自动放大到有数据的窗口（只试一次）
+    if (!points.value.length && range.value !== "24h" && !escalated) {
+      escalated = true;
+      try {
+        const to = new Date();
+        const from = new Date(to.getTime() - 24 * 3600 * 1000);
+        const probe = await fetchHostHistory(hid, { from: isoLocal(from), to: isoLocal(to), step: "1m" });
+        if (Array.isArray(probe) && probe.length) { range.value = "24h"; return; }
+      } catch { /* 探测失败保持当前窗口与空态 */ }
     }
   }
 }
@@ -704,6 +716,23 @@ function earliestText(): string {
 <style scoped lang="scss">
 .ah { display: flex; flex-direction: column; gap: 10px; color: var(--text-primary); font-size: 13px; }
 
+/* ---- 顶部条（● 实时 / 系统历史·进程观察 / 时间窗口 / 更多） ---- */
+.ah-top { display: flex; align-items: center; gap: 8px; }
+.ah-live { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.ah-live.is-on { color: var(--text-primary); }
+.ah-live__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-tertiary); }
+.ah-live.is-on .ah-live__dot { background: var(--pulse-online, #35a35b); box-shadow: 0 0 0 3px color-mix(in srgb, var(--pulse-online, #35a35b) 18%, transparent); }
+.ah-seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); }
+.ah-seg button { height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.ah-seg button.on { background: var(--bg-page); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .06); }
+.ah-top__spacer { flex: 1 1 auto; }
+.ah-iconbtn { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 8px; border: 1px solid var(--border-default); background: var(--bg-container); color: var(--text-secondary); font-size: 14px; line-height: 1; cursor: pointer; }
+.ah-iconbtn:hover { color: var(--text-primary); background: var(--bg-hover); }
+.ah-more { position: relative; }
+.ah-more__menu { position: absolute; right: 0; top: 32px; z-index: 6; min-width: 148px; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
+.ah-more__menu button { text-align: left; background: none; border: 0; padding: 6px 8px; border-radius: 6px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
+.ah-more__menu button:hover { background: var(--bg-hover); }
+
 /* ---- 读数带 ---- */
 .ah-vitals { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .ah-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); font-size: 12px; }
@@ -716,14 +745,20 @@ function earliestText(): string {
 .ah-ghost:hover { color: var(--text-primary); }
 .ah-caret { font-size: 10px; opacity: .7; }
 .ah-add { position: relative; }
-.ah-add__menu { position: absolute; right: 0; top: 22px; z-index: 5; min-width: 132px; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--bg-hover); border: 1px solid var(--border-default); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.ah-add__menu { position: absolute; right: 0; top: 22px; z-index: 5; min-width: 132px; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 8px 24px rgb(0 0 0 / .14); }
 .ah-add__menu button { text-align: left; background: none; border: 0; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
-.ah-add__menu button:hover:not(:disabled) { background: var(--argus-hover); }
+.ah-add__menu button:hover:not(:disabled) { background: var(--bg-hover); }
 .ah-add__menu button:disabled { color: var(--text-tertiary); cursor: default; }
 .ah-add__on { margin-left: 8px; color: var(--text-tertiary); font-size: 11px; }
 
 /* ---- 轨道 ---- */
-.ah-lanes { display: flex; flex-direction: column; gap: 10px; }
+.ah-lanes { position: relative; display: flex; flex-direction: column; gap: 10px; }
+
+/* 框选后浮出的「放大到所选」（Argus 同款胶囊 + 关闭） */
+.ah-brush { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 2px; padding: 3px 6px 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); box-shadow: 0 6px 18px rgb(0 0 0 / .14); }
+.ah-brush__go { border: 0; background: none; color: var(--text-primary); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.ah-brush__x { width: 20px; height: 20px; border: 0; border-radius: 50%; background: none; color: var(--text-tertiary); font-size: 14px; line-height: 1; cursor: pointer; }
+.ah-brush__x:hover { background: var(--bg-hover); color: var(--text-primary); }
 .ah-lane { border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-container); padding: 8px 12px 4px; }
 .ah-lane__head { display: flex; align-items: center; gap: 6px; height: 24px; }
 .ah-lane__dot { width: 7px; height: 7px; border-radius: 2px; }
@@ -731,7 +766,7 @@ function earliestText(): string {
 .ah-lane__caret { color: var(--text-tertiary); font-size: 10px; }
 .ah-lane__now { color: var(--text-primary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ah-lane__x { margin-left: auto; background: none; border: 0; color: var(--text-tertiary); font-size: 14px; cursor: pointer; }
-.ah-lane__x:hover { color: var(--argus-danger); }
+.ah-lane__x:hover { color: var(--status-danger); }
 .ah-lane__plot { height: 300px; }
 .ah-lane__empty { height: 300px; display: grid; place-items: center; color: var(--text-tertiary); font-size: 12px; }
 
@@ -741,8 +776,8 @@ function earliestText(): string {
 .ah-nav__spacer { flex: 1 1 auto; }
 .ah-nav__now { color: var(--text-secondary); font-size: 12px; }
 .ah-nav__loading { color: var(--text-tertiary); font-size: 12px; }
-.ah-nav__err { color: var(--argus-danger); font-size: 12px; }
-.ah-nav__err button { margin-left: 6px; background: none; border: 0; color: var(--argus-accent); cursor: pointer; font-size: 12px; }
+.ah-nav__err { color: var(--status-danger); font-size: 12px; }
+.ah-nav__err button { margin-left: 6px; background: none; border: 0; color: var(--brand-500); cursor: pointer; font-size: 12px; }
 
 /* ---- 进程表 ---- */
 .ah-procs { border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-container); display: flex; flex-direction: column; min-height: 0; }
@@ -763,13 +798,25 @@ function earliestText(): string {
 .ah-table__sub { color: var(--text-tertiary); font-size: 11px; }
 .ah-table__num { text-align: right; font-variant-numeric: tabular-nums; }
 .ah-table__empty { text-align: center; color: var(--text-tertiary); padding: 18px; }
+/* ---- 行：图标 + 子进程展开 ---- */
+.ah-row:hover td { background: var(--bg-hover); }
+.ah-row.is-child td { background: color-mix(in srgb, var(--bg-hover) 55%, transparent); }
+.ah-expand { width: 16px; height: 16px; display: inline-grid; place-items: center; padding: 0; margin-right: 2px; border: 0; background: none; cursor: pointer; vertical-align: -3px; }
+.ah-expand i { width: 0; height: 0; border-left: 5px solid var(--text-tertiary); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform .12s ease; }
+.ah-expand i.open { transform: rotate(90deg); }
+.ah-expand:disabled { opacity: .35; cursor: default; }
+.ah-expand.is-leaf { visibility: hidden; }
+.ah-proc-icon { width: 16px; height: 16px; margin: 0 6px 0 2px; vertical-align: -3px; }
+.ah-table__childnote { padding: 6px 10px 6px 46px; color: var(--text-tertiary); font-size: 12px; }
+.ah-table__childnote.is-err { color: var(--status-danger); }
+.ah-row.is-child .ah-table__name { padding-left: 26px; }
 .ah-spark { width: 40px; height: 16px; }
 .ah-spark polyline { fill: none; stroke: var(--argus-cpu); stroke-width: 1; }
-.ah-power { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11px; background: var(--argus-hover); color: var(--text-secondary); }
+.ah-power { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11px; background: var(--bg-hover); color: var(--text-secondary); }
 .ah-power.is-mid { background: rgb(0 0 0 / .06); }
 .ah-power.is-high { background: rgb(250 200 70 / .28); color: var(--text-primary); }
 .ah-power.is-vhigh { background: rgb(240 120 40 / .28); color: var(--text-primary); }
-.ah-power.is-low { background: var(--argus-hover); }
+.ah-power.is-low { background: var(--bg-hover); }
 
 /* ---- 脚注 ---- */
 .ah-foot { display: flex; align-items: center; gap: 12px; color: var(--text-tertiary); font-size: 12px; }

@@ -104,7 +104,9 @@
               }"
               role="button"
               tabindex="0"
+              :title="item.source === 'message' ? '双击编辑模板' : item.name"
               @click="selectItem(item)"
+              @dblclick="startEdit(item)"
               @keydown.enter="selectItem(item)"
               @contextmenu.prevent="openCtx($event, item)"
             >
@@ -337,7 +339,7 @@
                 text
                 :show-text="false"
                 icon="EditPen"
-                tip="编辑模板"
+                tip="编辑模板（Ctrl+E / 双击列表项）"
                 :icon-size="28"
                 @click="startEdit(selected)"
               />
@@ -409,7 +411,7 @@
  * <p>消息模板数据来自宿主后端 `/api/channels/templates`（部署级共享），
  * 文档模板来自模板后端 `/api/template/page`（独立模板服务，远程承载）。</p>
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { message } from '@repo/core'
@@ -1027,6 +1029,7 @@ const typeOptions = computed(() =>
 
 // ==================== 初始化 ====================
 onMounted(async () => {
+  window.addEventListener('keydown', onShortcut)
   // 消息模板先行：深链 /template/message 只等消息模板就绪即选中，
   // 不被文档模板后端（独立部署，可能较慢/不可达）拖住
   const msgReady = loadMessages()
@@ -1038,6 +1041,27 @@ onMounted(async () => {
     })
   }
 })
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onShortcut)
+})
+
+/**
+ * 快捷方式：Ctrl/⌘+E 打开当前选中模板的编辑（与列表项双击等价）。
+ *
+ * <p>焦点在输入类控件（编辑态正文/名称）时不劫持，避免吞掉正常的 Ctrl+E。</p>
+ */
+function onShortcut(event: KeyboardEvent): void {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return
+  if (event.key !== 'e' && event.key !== 'E') return
+  const target = event.target as HTMLElement | null
+  const tag = target?.tagName?.toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return
+  const item = selected.value
+  if (!item) return
+  event.preventDefault()
+  startEdit(item)
+}
 </script>
 
 <style lang="scss" scoped>
@@ -1512,10 +1536,12 @@ onMounted(async () => {
 .detail__foot {
   display: flex;
   flex: none;
+  box-sizing: border-box;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px 6px 8px;
+  height: 48px;
+  padding: 0 12px 0 8px;
   border-top: 1px solid var(--border-subtle, var(--border-default));
 }
 

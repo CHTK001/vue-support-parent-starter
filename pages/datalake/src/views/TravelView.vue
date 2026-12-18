@@ -6,7 +6,7 @@
  * 数据湖事件）、逐列差异、行版本链、回滚预览（只读）、分片盘点与清理入口。
  */
 import { computed, onMounted, ref } from "vue";
-import { ElDatePicker, ElDrawer, ElEmpty, ElMessageBox, ElTag } from "element-plus";
+import { ElAlert, ElDatePicker, ElDrawer, ElEmpty, ElMessageBox, ElTag } from "element-plus";
 import { msgError, msgSuccess } from "@repo/core";
 import ReButton from "@repo/ui/re-button";
 import ReEmpty from "@repo/ui/re-empty";
@@ -453,8 +453,15 @@ onMounted(() => {
 
     <div class="dl-tv-body">
       <div class="dl-tv-card">
-        <ElEmpty v-if="notEnabled" description="时间回溯未启用（宿主需装配 spring-support-travel-starter 并配置存储）" :image-size="100" />
-        <template v-else>
+        <ElAlert
+          v-if="notEnabled"
+          type="info"
+          :closable="false"
+          show-icon
+          title="时间回溯未启用"
+          description="宿主需装配 spring-support-travel-starter（并配置存储/数据源）；启用后本页自动加载真实记录。"
+        />
+        <template>
           <div class="dl-tv-overview">
             <div class="dl-tv-stat">
               <span class="dl-tv-stat__label">引擎</span>
@@ -513,7 +520,12 @@ onMounted(() => {
             </span>
           </div>
 
-          <div v-if="bootstrapped && loadError" class="dl-tv-failed">
+          <div v-if="notEnabled" class="dl-tv-failed">
+            <ElEmpty description="尚未接入时间回溯后端" :image-size="80">
+              <p class="dl-tv-failed-reason">部署 spring-support-travel-starter 后刷新即可查看变更历史</p>
+            </ElEmpty>
+          </div>
+          <div v-else-if="bootstrapped && loadError" class="dl-tv-failed">
             <ElEmpty description="时间回溯暂时不可用" :image-size="80">
               <p class="dl-tv-failed-reason">{{ loadError }}</p>
               <ReButton size="small" icon="Refresh" tip="重试" show-text @click="query">重试</ReButton>

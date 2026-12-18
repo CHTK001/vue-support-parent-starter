@@ -76,8 +76,9 @@ onMounted(reload);
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--argus-window-bg);
-  color: var(--argus-ink);
+  /* 页面底色取 koi 卡片变量（明暗两套自动跟随），不再用 Argus 灰底 */
+  background: var(--bg-container);
+  color: var(--text-primary);
 }
 .argus-hist__err {
   flex: 0 0 auto;
@@ -86,9 +87,9 @@ onMounted(reload);
   justify-content: space-between;
   gap: 12px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--argus-stroke);
-  background: var(--argus-layer);
-  color: var(--argus-danger);
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-container);
+  color: var(--status-danger);
   font-size: 12px;
 }
 .argus-hist__body {
