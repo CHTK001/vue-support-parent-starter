@@ -146,7 +146,7 @@ const fmt = (iso: string): string => (iso || "").slice(11, 19);
 </template>
 
 <style lang="scss">
-@use "../../policyShared.scss";
+@use "../policyShared.scss";
 </style>
 
 <style scoped>
