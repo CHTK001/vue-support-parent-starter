@@ -301,7 +301,7 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 软件资源维护（软件目录 / 目录 / 版本 / 提供商 / 配置 / 任务）
   ...softwareRoutes,
 
-  // 任务派发：/task 分组 + /task/dispatch 叶子（接口 /v2/taskdistribution）
+  // 任务中心：/task 分组 + /task/async 叶子（接口 /v2/asynctask）
   ...taskRoutes,
   // 策略任务：/monitor/policy（@pages/policy 独立页面包，8 个分区共用一条路由）
   ...policyRoutes,

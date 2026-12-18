@@ -4,9 +4,12 @@
  * <p>取数口径：</p>
  * <ul>
  *   <li>首屏：{@code GET /ms/server/host/profile/{id}?live=true&persist=false} 取实时画像，
- *       并行拉一次分区（磁盘 / 网卡 / GPU / 电池 / 传感器 / 内存条 / 磁盘 IO）；</li>
+ *       并行拉一次分区（磁盘 / 网卡 / GPU / 电池 / 传感器 / 内存条 / 磁盘 IO / <b>perf 性能扩展快照</b>）；</li>
+ *   <li>{@code perf} 分区（仅本机 Windows 通道提供）：CPU 规格与内核时间、内存构成、物理磁盘计数器与介质信息、
+ *       GPU 引擎利用率与显存、电池电压 / 满充容量 / 循环次数；</li>
  *   <li>之后：订阅主机资产全局 SSE —— {@code host-summary}（时间轮按配置间隔推送）每来一条
- *       就对当前主机采一次样（实时画像 + 易变分区），{@code host-section} 到达则直接落到对应分区；</li>
+ *       就对当前主机采一次样（实时画像 + 易变分区 + perf 快照），{@code host-section} 到达则直接落到对应分区
+ *       （{@code perf} 分区推送本身即一份完整性能快照）；</li>
  *   <li>若 socket 的 {@code host-metrics} 推送到达，也会更新当前读数并补采样点（至少间隔 2 秒）。</li>
  * </ul>
  *
@@ -139,19 +142,137 @@ export interface PerfDiskIoRow {
   queueDepth?: number | null;
 }
 
+/* ==================== perf 分区（后端 PerfSnapshotVO） ==================== */
+
+/** 处理器规格与计数器 */
+export interface PerfCpuDetail {
+  vendor?: string | null;
+  family?: string | null;
+  model?: string | null;
+  stepping?: string | null;
+  microcode?: string | null;
+  sockets?: number | null;
+  physicalCores?: number | null;
+  logicalCores?: number | null;
+  baseMhz?: number | null;
+  virtualization?: boolean | null;
+  l1Kb?: number | null;
+  l2Kb?: number | null;
+  l3Kb?: number | null;
+  kernelPercent?: number | null;
+  coreUsage?: number[] | null;
+  coreKernel?: number[] | null;
+}
+
+/** 内存计数器（字节） */
+export interface PerfMemoryDetail {
+  totalBytes?: number | null;
+  visibleBytes?: number | null;
+  hardwareReservedBytes?: number | null;
+  availableBytes?: number | null;
+  cacheBytes?: number | null;
+  committedBytes?: number | null;
+  commitLimitBytes?: number | null;
+  poolPagedBytes?: number | null;
+  poolNonpagedBytes?: number | null;
+  modifiedBytes?: number | null;
+  standbyBytes?: number | null;
+  freeBytes?: number | null;
+  compressedBytes?: number | null;
+}
+
+/** 物理磁盘（计数器 + 介质信息） */
+export interface PerfDiskDetail {
+  index?: number | null;
+  model?: string | null;
+  firmware?: string | null;
+  serial?: string | null;
+  busType?: string | null;
+  mediaType?: string | null;
+  sizeBytes?: number | null;
+  health?: string | null;
+  partitionStyle?: string | null;
+  volumes?: string[] | null;
+  activePercent?: number | null;
+  avgResponseMs?: number | null;
+  readKbps?: number | null;
+  writeKbps?: number | null;
+  readTotalBytes?: number | null;
+  writeTotalBytes?: number | null;
+  temperatureC?: number | null;
+  wearPercent?: number | null;
+  powerOnHours?: number | null;
+}
+
+/** GPU 引擎利用率 */
+export interface PerfEngineRow {
+  type?: string | null;
+  utilization?: number | null;
+}
+
+/** 显示适配器 */
+export interface PerfGpuDetail {
+  name?: string | null;
+  vendor?: string | null;
+  driverVersion?: string | null;
+  driverDate?: string | null;
+  usagePercent?: number | null;
+  memoryUsed?: number | null;
+  sharedUsed?: number | null;
+  engines?: PerfEngineRow[] | null;
+}
+
+/** 电池详情 */
+export interface PerfBatteryDetail {
+  name?: string | null;
+  percentage?: number | null;
+  state?: string | null;
+  voltageV?: number | null;
+  fullChargeMah?: number | null;
+  designMah?: number | null;
+  cycleCount?: number | null;
+  chemistry?: string | null;
+  manufacturer?: string | null;
+  model?: string | null;
+  serial?: string | null;
+}
+
+/** 本机性能扩展快照（perf 分区 / SSE {@code host-section} perf） */
+export interface PerfSnapshot {
+  source?: string | null;
+  collectedAt?: string | null;
+  cpu?: PerfCpuDetail | null;
+  memory?: PerfMemoryDetail | null;
+  disks?: PerfDiskDetail[] | null;
+  gpus?: PerfGpuDetail[] | null;
+  batteries?: PerfBatteryDetail[] | null;
+}
+
 /** 环形历史缓冲 */
 export interface PerfHist {
   cpu: PerfSample[];
+  /** 内核时间（%） */
+  kernel: PerfSample[];
   mem: PerfSample[];
   diskRead: PerfSample[];
   diskWrite: PerfSample[];
   netRx: PerfSample[];
   netTx: PerfSample[];
   gpu: PerfSample[];
+  /** 专用显存已用（字节） */
+  gpuDedicated: PerfSample[];
+  /** 共享显存已用（字节） */
+  gpuShared: PerfSample[];
+  /** 每引擎利用率（%），键为引擎类型（3D / Copy / …） */
+  gpuEngines: Record<string, PerfSample[]>;
   temp: PerfSample[];
   battery: PerfSample[];
   /** 每逻辑核一条曲线，下标即核序号 */
   core: PerfSample[][];
+  /** 每块物理磁盘：活动时间（%）/ 读取（KB/s）/ 写入（KB/s），下标即物理磁盘序号 */
+  diskActive: PerfSample[][];
+  diskReadByDisk: PerfSample[][];
+  diskWriteByDisk: PerfSample[][];
   /** 每个采样点的时刻（用于「N 秒前」与横轴跨度） */
   times: number[];
 }
@@ -167,13 +288,18 @@ interface SocketMetricPush {
   netTx?: number;
 }
 
+/** 异步取数分区（首屏与定时采样共用） */
+const PERF_SECTIONS = ["disks", "network", "gpus", "batteries", "sensors", "memory-modules", "disk-io", "perf"];
+/** 定时采样时重复拉取的易变分区（磁盘 / 网卡 / 内存条几乎不变） */
+const VOLATILE_SECTIONS = ["batteries", "sensors", "gpus", "disk-io", "perf"];
+
 function num(v: unknown): number | null {
   if (v == null || v === "") return null;
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 }
 
-/** 取第一个非空数值（跳过 null / 非数）；-1 之类哨兵由调用方再用 valid 过滤 */
+/** 取第一个非空数值（跳过 null / 非数） */
 function firstNum(...values: unknown[]): number | null {
   for (const v of values) {
     const n = num(v);
@@ -203,6 +329,21 @@ function errorText(e: unknown): string {
   return msg.length > 120 ? `${msg.slice(0, 120)}…` : msg;
 }
 
+/** 把 SSE / REST 返回的 perf 数据规整为快照对象（非对象返回 null） */
+function normalizeSnapshot(raw: unknown): PerfSnapshot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as PerfSnapshot;
+  return {
+    source: s.source ?? null,
+    collectedAt: s.collectedAt ?? null,
+    cpu: s.cpu && typeof s.cpu === "object" ? s.cpu : null,
+    memory: s.memory && typeof s.memory === "object" ? s.memory : null,
+    disks: Array.isArray(s.disks) ? s.disks : [],
+    gpus: Array.isArray(s.gpus) ? s.gpus : [],
+    batteries: Array.isArray(s.batteries) ? s.batteries : [],
+  };
+}
+
 /**
  * 性能页数据 feed。
  *
@@ -217,21 +358,30 @@ export function usePerfFeed(hostId: Ref<number>) {
   const sensors = ref<PerfSensorRow[]>([]);
   const memModules = ref<PerfMemModuleRow[]>([]);
   const diskIo = ref<PerfDiskIoRow[]>([]);
+  /** 本机性能扩展快照（perf 分区；通道不支持时为 null） */
+  const snap = ref<PerfSnapshot | null>(null);
 
   /** 分区业务失败原因（通道不支持 / 权限不足），失败后定时采样不再反复重试该分区 */
   const sectionErrors = reactive<Record<string, string>>({});
 
   const hist = reactive<PerfHist>({
     cpu: [],
+    kernel: [],
     mem: [],
     diskRead: [],
     diskWrite: [],
     netRx: [],
     netTx: [],
     gpu: [],
+    gpuDedicated: [],
+    gpuShared: [],
+    gpuEngines: {},
     temp: [],
     battery: [],
     core: [],
+    diskActive: [],
+    diskReadByDisk: [],
+    diskWriteByDisk: [],
     times: [],
   });
 
@@ -241,6 +391,8 @@ export function usePerfFeed(hostId: Ref<number>) {
   const error = ref("");
   /** 定时采样失败原因（保留旧曲线，仅提示） */
   const staleError = ref("");
+  /** perf 分区失败原因（通道不支持 / 采集代理未就绪），只用于说明，不阻塞页面 */
+  const perfError = ref("");
   const refreshing = ref(false);
   /** 最近一次成功采样的时刻 */
   const sampledAt = ref(0);
@@ -278,14 +430,31 @@ export function usePerfFeed(hostId: Ref<number>) {
     sensors.value = [];
     memModules.value = [];
     diskIo.value = [];
+    snap.value = null;
     for (const key of Object.keys(sectionErrors)) delete sectionErrors[key];
-    for (const key of Object.keys(hist) as Array<keyof PerfHist>) {
-      (hist[key] as unknown[]).length = 0;
-    }
+    hist.cpu.length = 0;
+    hist.kernel.length = 0;
+    hist.mem.length = 0;
+    hist.diskRead.length = 0;
+    hist.diskWrite.length = 0;
+    hist.netRx.length = 0;
+    hist.netTx.length = 0;
+    hist.gpu.length = 0;
+    hist.gpuDedicated.length = 0;
+    hist.gpuShared.length = 0;
+    hist.temp.length = 0;
+    hist.battery.length = 0;
+    hist.times.length = 0;
+    hist.core.length = 0;
+    hist.diskActive.length = 0;
+    hist.diskReadByDisk.length = 0;
+    hist.diskWriteByDisk.length = 0;
+    for (const key of Object.keys(hist.gpuEngines)) delete hist.gpuEngines[key];
     loading.value = false;
     ready.value = false;
     error.value = "";
     staleError.value = "";
+    perfError.value = "";
     refreshing.value = false;
     sampledAt.value = 0;
     inFlight = false;
@@ -332,27 +501,98 @@ export function usePerfFeed(hostId: Ref<number>) {
   /** 追加一个采样点到全部曲线 */
   function appendSample(t: number): void {
     const i = info.value;
-    pushSample(hist.cpu, t, num(i.cpuPercent));
+    const s = snap.value;
+    const cpuDetail = s?.cpu ?? null;
+    const gpu0 = s?.gpus?.[0] ?? null;
+    const coresFromSnap = Array.isArray(cpuDetail?.coreUsage) && cpuDetail!.coreUsage!.length ? cpuDetail!.coreUsage! : null;
+    const cores = (coresFromSnap ?? (Array.isArray(i.cpuCoreUsage) ? i.cpuCoreUsage : [])) as number[];
+    const avgCore = cores.length ? cores.reduce((a, b) => a + (Number(b) || 0), 0) / cores.length : null;
+
+    pushSample(hist.cpu, t, num(i.cpuPercent) ?? avgCore);
+    pushSample(hist.kernel, t, num(cpuDetail?.kernelPercent));
     pushSample(hist.mem, t, num(i.memoryUsedMb));
     pushSample(hist.diskRead, t, num(i.diskReadKbs));
     pushSample(hist.diskWrite, t, num(i.diskWriteKbs));
     pushSample(hist.netRx, t, num(i.networkRxKb));
     pushSample(hist.netTx, t, num(i.networkTxKb));
-    pushSample(hist.gpu, t, num(i.gpuPercent));
+    pushSample(hist.gpu, t, num(gpu0?.usagePercent) ?? num(i.gpuPercent));
+    pushSample(hist.gpuDedicated, t, num(gpu0?.memoryUsed));
+    pushSample(hist.gpuShared, t, num(gpu0?.sharedUsed));
     pushSample(hist.temp, t, num(i.cpuTempC));
-    const battery = batteries.value.length ? num(batteries.value[0]?.percentage) : null;
+    const snapBat = s?.batteries?.[0];
+    const battery = num(snapBat?.percentage) ?? (batteries.value.length ? num(batteries.value[0]?.percentage) : null);
     pushSample(hist.battery, t, battery);
 
-    const cores = Array.isArray(i.cpuCoreUsage) ? i.cpuCoreUsage : [];
+    // GPU 引擎曲线
+    const engines = Array.isArray(gpu0?.engines) ? gpu0!.engines! : [];
+    const seenEng = new Set<string>();
+    for (const e of engines) {
+      const key = String(e?.type ?? "").trim();
+      if (!key) continue;
+      seenEng.add(key);
+      if (!hist.gpuEngines[key]) hist.gpuEngines[key] = [];
+      pushSample(hist.gpuEngines[key], t, num(e.utilization));
+    }
+    for (const key of Object.keys(hist.gpuEngines)) {
+      if (!seenEng.has(key)) pushSample(hist.gpuEngines[key], t, null);
+    }
+
+    // 每核
     const n = Math.max(cores.length, hist.core.length, num(i.cpuCores) ?? 0);
     for (let c = 0; c < n; c++) {
       if (!hist.core[c]) hist.core[c] = [];
       pushSample(hist.core[c], t, cores.length ? num(cores[c]) : null);
     }
+
+    // 每块物理磁盘（按快照磁盘序号；本轮缺失的旧序号补 null 保持对齐）
+    const diskList = Array.isArray(s?.disks) ? s!.disks! : [];
+    const byIdx = new Map<number, PerfDiskDetail>();
+    for (const d of diskList) {
+      const idx = Number(d?.index);
+      if (Number.isFinite(idx) && idx >= 0 && idx <= 15) byIdx.set(idx, d);
+    }
+    const maxDisk = Math.max(hist.diskActive.length, ...Array.from(byIdx.keys()).map(k => k + 1), 0);
+    for (let d = 0; d < maxDisk; d++) {
+      if (!hist.diskActive[d]) hist.diskActive[d] = [];
+      if (!hist.diskReadByDisk[d]) hist.diskReadByDisk[d] = [];
+      if (!hist.diskWriteByDisk[d]) hist.diskWriteByDisk[d] = [];
+      const item = byIdx.get(d) ?? null;
+      pushSample(hist.diskActive[d], t, num(item?.activePercent));
+      pushSample(hist.diskReadByDisk[d], t, num(item?.readKbps));
+      pushSample(hist.diskWriteByDisk[d], t, num(item?.writeKbps));
+    }
+
     hist.times.push(t);
     if (hist.times.length > HIST_CAP) hist.times.splice(0, hist.times.length - HIST_CAP);
     lastSampleAt = t;
     sampledAt.value = t;
+  }
+
+  /** 按节流间隔追加采样（推送路径默认至少间隔 1.2 秒） */
+  function maybeAppend(t: number, force = false): void {
+    if (!force && t - lastSampleAt < 1200) return;
+    appendSample(t);
+  }
+
+  /** 把 perf 快照里比画像更新鲜的读数并回 info（供左栏 / 底栏等既有字段使用） */
+  function mergeSnapshotIntoInfo(s: PerfSnapshot): void {
+    const prev = info.value;
+    const next: PerfInfo = { ...prev };
+    const g = s.gpus?.[0];
+    if (g && num(g.usagePercent) != null) next.gpuPercent = num(g.usagePercent);
+    if ((!next.gpu || !String(next.gpu).trim()) && g?.name) next.gpu = String(g.name);
+    if (s.memory && num(s.memory.cacheBytes) != null) next.cachedBytes = num(s.memory.cacheBytes);
+    const cores = Array.isArray(s.cpu?.coreUsage) ? s.cpu!.coreUsage! : [];
+    if (cores.length) next.cpuCoreUsage = cores;
+    // 任务管理器「使用中」= 物理总量 − 可用；与快照内存构成同一口径
+    const total = num(s.memory?.totalBytes);
+    const avail = num(s.memory?.availableBytes);
+    if (total && total > 0 && avail != null) {
+      next.memoryUsedMb = Math.round(Math.max(0, total - avail) / 1048576);
+      next.memoryUsage = Math.round(((Math.max(0, total - avail)) / total) * 1000) / 10;
+      if (!num(next.memoryTotalMb)) next.memoryTotalMb = Math.round(total / 1048576);
+    }
+    info.value = next;
   }
 
   /** 落一个分区 */
@@ -382,6 +622,16 @@ export function usePerfFeed(hostId: Ref<number>) {
         diskIo.value = rows as unknown as PerfDiskIoRow[];
         delete sectionErrors["disk-io"];
         break;
+      case "perf": {
+        const s = normalizeSnapshot(data);
+        if (s) {
+          snap.value = s;
+          perfError.value = "";
+          delete sectionErrors.perf;
+          mergeSnapshotIntoInfo(s);
+        }
+        break;
+      }
       default:
         break;
     }
@@ -395,16 +645,17 @@ export function usePerfFeed(hostId: Ref<number>) {
       applySection(section, res);
     } catch (e) {
       if (myEpoch !== epoch) return;
-      sectionErrors[section] = errorText(e);
+      const msg = errorText(e);
+      sectionErrors[section] = msg;
+      if (section === "perf") perfError.value = msg;
     }
   }
 
-  /** 拉一次实时画像并落采样点 */
+  /** 拉一次实时画像（只并入值，采样由调用方统一追加，避免同一轮重复加点） */
   async function pullProfile(live: boolean, myEpoch: number): Promise<void> {
     const profile = await fetchHostProfile(hostId.value, { live, persist: false });
     if (myEpoch !== epoch) return;
     applyProfile(profile);
-    appendSample(Date.now());
   }
 
   /** 首屏全量播种：实时画像 + 全部性能分区 */
@@ -418,22 +669,25 @@ export function usePerfFeed(hostId: Ref<number>) {
     const myEpoch = ++epoch;
     reset();
     loading.value = true;
-    const sections = ["disks", "network", "gpus", "batteries", "sensors", "memory-modules", "disk-io"];
     const results = await Promise.allSettled([
       pullProfile(true, myEpoch),
-      ...sections.map(sec => pullSection(sec, myEpoch)),
+      ...PERF_SECTIONS.map(sec => pullSection(sec, myEpoch)),
     ]);
     if (myEpoch !== epoch) return;
     loading.value = false;
     ready.value = true;
     const first = results[0];
-    if (first && first.status === "rejected") {
+    const hasData = (first && first.status === "fulfilled") || snap.value != null || disks.value.length > 0;
+    if (hasData) {
+      appendSample(Date.now());
+    }
+    if (first && first.status === "rejected" && snap.value == null) {
       error.value = errorText(first.reason);
     }
   }
 
   /**
-   * 定时采样（由推送触发）：实时画像 + 易变分区。
+   * 定时采样（由推送触发）：实时画像 + 易变分区（含 perf 快照）。
    *
    * <p>磁盘 / 网卡 / 内存条几乎不变，只在首屏与分区推送到达时更新；
    * 首屏已明确失败（通道不支持 / 权限不足）的分区不再反复重试。</p>
@@ -444,9 +698,7 @@ export function usePerfFeed(hostId: Ref<number>) {
     inFlight = true;
     refreshing.value = true;
     const myEpoch = epoch;
-    const volatile: string[] = ["batteries", "sensors"];
-    if (!sectionErrors.gpus) volatile.push("gpus");
-    if (!sectionErrors["disk-io"]) volatile.push("disk-io");
+    const volatile = VOLATILE_SECTIONS.filter(sec => !sectionErrors[sec] || sec === "perf");
     try {
       const results = await Promise.allSettled([
         pullProfile(true, myEpoch),
@@ -454,8 +706,12 @@ export function usePerfFeed(hostId: Ref<number>) {
       ]);
       if (myEpoch !== epoch) return;
       const first = results[0];
-      if (first && first.status === "rejected") {
-        staleError.value = errorText(first.reason);
+      const profileOk = first && first.status === "fulfilled";
+      if (profileOk || snap.value != null) {
+        maybeAppend(Date.now(), true);
+      }
+      if (!profileOk && snap.value == null) {
+        staleError.value = errorText(first?.status === "rejected" ? first.reason : "采样失败");
       } else {
         staleError.value = "";
       }
@@ -470,10 +726,14 @@ export function usePerfFeed(hostId: Ref<number>) {
   /** SSE 分区推送：直接落到对应分区 */
   function handleSectionPush(push: HostSectionPush): void {
     if (!push || push.hostId !== hostId.value) return;
-    if (!["disks", "network", "gpus", "batteries", "sensors", "memory-modules", "disk-io"].includes(push.section)) return;
+    if (!["disks", "network", "gpus", "batteries", "sensors", "memory-modules", "disk-io", "perf"].includes(push.section)) return;
     if (push.data == null) return;
     applySection(push.section, push.data);
-    // 传感器 / 电池 / GPU 推送也可能带来比画像更新鲜的读数：并回当前快照（不另造采样点）
+    if (push.section === "perf" && ready.value) {
+      // perf 推送本身就是一份完整快照：按节流间隔补采样点（曲线与左栏随之推进）
+      maybeAppend(Date.now());
+    }
+    // 传感器 / 电池推送也可能带来比画像更新鲜的读数：并回当前快照
     if (push.section === "sensors") {
       const temp = (sensors.value ?? []).find(s => String(s.kind ?? "").toLowerCase().includes("temp"));
       if (temp && num(temp.value) != null) info.value = { ...info.value, cpuTempC: num(temp.value) };
@@ -548,12 +808,14 @@ export function usePerfFeed(hostId: Ref<number>) {
     sensors,
     memModules,
     diskIo,
+    snap,
     sectionErrors,
     hist,
     loading,
     ready,
     error,
     staleError,
+    perfError,
     refreshing,
     sampledAt,
     spanSec,

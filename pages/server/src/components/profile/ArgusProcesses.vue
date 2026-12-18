@@ -23,12 +23,13 @@ import {
   fetchProcessChildren,
   fetchProcessDetail,
   fetchProcessThreads,
+  fetchProcesses,
   killProcess,
   type ProcessDetailInfo,
   type ProcessInfo,
   type ThreadInfo,
 } from "../../api/hostRuntime";
-import { fetchHostProfileSection } from "../../api/hostProfile";
+import { fetchHostProfileSection, sectionRows } from "../../api/hostProfile";
 import { fmtMb, fmtRate, fmtUptime } from "./perf-detail/model";
 import type { HostSpec } from "./ProcessHostSpec.vue";
 
@@ -187,11 +188,19 @@ async function load(silent = false): Promise<void> {
   if (!silent) loading.value = true;
   error.value = "";
   try {
-    // 进程画像分区：比 /ms/system/processes 多 IO 字节、线程、句柄、GPU、网络
+    // 快接口先出表（/ms/system/processes 约 1s）；慢的分区接口随后把 IO/线程/句柄/GPU 补上
+    const quick = await fetchProcesses({ hostId: hid, page: 1, pageSize: 200, sortBy: "memory", sortOrder: "desc" });
+    const quickList = Array.isArray(quick?.list) ? quick.list : [];
+    if (quickList.length) {
+      rows.value = quickList;
+      total.value = toNum(quick?.total) || quickList.length;
+      booted.value = true;
+      loading.value = false;
+    }
+
     const res = await fetchHostProfileSection(hid, "processes", 1, 200);
-    const list: ProcessInfo[] = Array.isArray(res)
-      ? (res as ProcessInfo[])
-      : (Array.isArray((res as { rows?: ProcessInfo[] })?.rows) ? ((res as { rows: ProcessInfo[] }).rows) : []);
+    const rich: ProcessInfo[] = sectionRows(res) as ProcessInfo[];
+    const list: ProcessInfo[] = rich.length ? rich : quickList;
     const resTotal = (res as { total?: number } | null)?.total;
     const at = Date.now();
     const next = new Map<number, RowRate>();
@@ -372,7 +381,7 @@ const headTotals = computed(() => {
     ? Math.round(w.memPercent)
     : (memTotal && memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : null);
   return {
-    processes: w?.processCount ?? total.value ?? viewRows.value.length,
+    processes: (w?.processCount && w.processCount > 0) ? w.processCount : (total.value || viewRows.value.length),
     cpu: w?.cpuPercent ?? base.cpu,
     mem: memPercent,
     memFallback: memUsed,
@@ -380,8 +389,8 @@ const headTotals = computed(() => {
     writeKb: base.writeKb,
     netKb: base.netKb,
     gpu: w?.gpuPercent ?? base.gpu,
-    threads: w?.threadCount ?? base.threads,
-    handles: w?.handleCount ?? base.handles,
+    threads: (w?.threadCount && w.threadCount > 0) ? w.threadCount : base.threads,
+    handles: (w?.handleCount && w.handleCount > 0) ? w.handleCount : base.handles,
   };
 });
 

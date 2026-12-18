@@ -137,7 +137,10 @@
         </div>
         <div class="tr-graph">
           <ReFlowGraph v-if="graphData.nodes.length" :data="graphData" :node-types="graphTypes" engine="svg" class="tr-graph__canvas" />
-          <el-empty v-else description="暂无图谱数据（后端还没有带 peer 的节点）" class="tr-graph__empty" />
+          <div v-else class="tr-graph__empty">
+            <div class="tr-graph__empty-title">暂无图谱数据</div>
+            <div class="tr-graph__empty-desc">后端还没有带 peer 的节点（该能力需追踪门户在宿主内记录调用关系）</div>
+          </div>
         </div>
         <el-table v-loading="graphLoading" class="tr-edge-table" :data="edges" empty-text="暂无关系边">
           <el-table-column label="来源" prop="from" min-width="180" />
@@ -565,8 +568,21 @@ onMounted(() => {
 
 .tr-graph__empty {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
   align-items: center;
   justify-content: center;
   height: 420px;
+  color: var(--text-secondary);
+}
+
+.tr-graph__empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.tr-graph__empty-desc {
+  font-size: 13px;
 }
 </style>
