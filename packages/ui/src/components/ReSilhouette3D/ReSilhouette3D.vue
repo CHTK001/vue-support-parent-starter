@@ -599,6 +599,12 @@ watch(
   },
 );
 watch(
+  () => turntableValue.value,
+  (value) => {
+    if (controls) controls.autoRotate = value;
+  },
+);
+watch(
   () => props.autoRotate,
   (value) => {
     if (controls) controls.autoRotate = value;
