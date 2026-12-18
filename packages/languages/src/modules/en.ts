@@ -1865,7 +1865,7 @@ export default {
       desc: "Live events pushed by each implementation plus hit totals: subscribe to real results only.",
       filter: { all: "All sources" },
       source: { access: "Access list", header: "Headers", center: "Module settings", hit: "Hits", system: "System" },
-      event: { hitSnapshot: "Hit total" },
+      event: { hitSnapshot: "Hit total", saved: "Saved", created: "Created", deleted: "Deleted", toggled: "Toggled", reloaded: "Reloaded", imported: "Imported", rollback: "Rollback", snapshot: "Snapshot", applied: "Applied", exported: "Exported" },
       reload: "Reload hits",
       pause: "Pause",
       resume: "Resume",

@@ -30,6 +30,7 @@ import {
 } from "../../../api/policyApi";
 import type { AccountBlackwhite, SysIpBlackwhite } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTable";
+import { emitPolicyLog } from "../log/policyEvents";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
 import { ReFormItem } from "@repo/ui/re-kit";
@@ -303,6 +304,11 @@ async function handleIpSubmit(): Promise<void> {
     const res = ipIsEdit.value ? await updateIp(payload) : await saveIp(payload);
     if (ipIsEdit.value && res.data === false) throw new Error(t("policy.bw.errIpNotUpdated"));
     message.success(ipIsEdit.value ? t("policy.bw.ipSaved") : t("policy.bw.ipCreated"));
+    emitPolicyLog(
+      "access",
+      ipIsEdit.value ? t("policy.log.event.saved") : t("policy.log.event.created"),
+      { kind: "ip", ip: address, type: payload.sysIpType, status: payload.sysIpStatus },
+    );
     ipDialogVisible.value = false;
     await ipTableRef.value?.reload();
   } catch (error) {
@@ -332,6 +338,7 @@ async function handleIpDelete(row: Record<string, unknown>): Promise<void> {
     const res = await deleteIp(ip.sysIpId);
     if (res.data === false) throw new Error(t("policy.bw.errIpNotDeleted"));
     message.success(t("policy.bw.ipDeleted"));
+    emitPolicyLog("access", t("policy.log.event.deleted"), { kind: "ip", ip: ip.sysIpIp });
     await ipTableRef.value?.reload();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.common.deleteFailed"));
@@ -389,6 +396,11 @@ async function handleAccSubmit(): Promise<void> {
       : await saveAccountBw(payload, stepUpToken);
     if (accIsEdit.value && res.data === false) throw new Error(t("policy.bw.errAccNotUpdated"));
     message.success(accIsEdit.value ? t("policy.bw.accSaved") : t("policy.bw.accCreated"));
+    emitPolicyLog(
+      "access",
+      accIsEdit.value ? t("policy.log.event.saved") : t("policy.log.event.created"),
+      { kind: "account", account: payload.account, type: payload.type, status: payload.status },
+    );
     accDialogVisible.value = false;
     await accTableRef.value?.reload();
   } catch (error) {
@@ -425,6 +437,7 @@ async function handleAccDelete(row: Record<string, unknown>): Promise<void> {
     const res = await deleteAccountBw(account.sysAccountBwId, stepUpToken);
     if (res.data === false) throw new Error(t("policy.bw.errAccNotDeleted"));
     message.success(t("policy.bw.accDeleted"));
+    emitPolicyLog("access", t("policy.log.event.deleted"), { kind: "account", account: account.account });
     await accTableRef.value?.reload();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.common.deleteFailed"));

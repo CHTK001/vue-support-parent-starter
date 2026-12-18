@@ -31,6 +31,7 @@ import {
 } from "../../../api/policyApi";
 import type { HeaderMatchType, HeaderPresets, HeaderRuleRow, PolicyConfig } from "../../../api/policyTypes";
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
+import { emitPolicyLog } from "../log/policyEvents";
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
 import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
@@ -253,9 +254,11 @@ async function handleSubmit(): Promise<void> {
     if (isEdit.value && payload.sysPolicyConfigId != null) {
       await updatePolicyConfig(payload);
       message.success(t("policy.header.saved"));
+      emitPolicyLog("header", t("policy.log.event.saved"), { name: payload.bizKey, status: payload.status });
     } else {
       await savePolicyConfig(payload);
       message.success(t("policy.header.created"));
+      emitPolicyLog("header", t("policy.log.event.created"), { name: payload.bizKey, status: payload.status });
     }
     dialogVisible.value = false;
     await tableRef.value?.reload();
@@ -281,6 +284,7 @@ async function handleToggle(row: Record<string, unknown>, value: boolean | strin
   try {
     await togglePolicyConfig(r.sysPolicyConfigId, value ? 1 : 0);
     message.success(value ? t("policy.header.enabledNow") : t("policy.header.stoppedNow"));
+    emitPolicyLog("header", t("policy.log.event.toggled"), { name: r.headerName, status: value ? 1 : 0 });
     await tableRef.value?.reload();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.common.toggleFailed"));
@@ -304,6 +308,7 @@ async function handleDelete(row: Record<string, unknown>): Promise<void> {
   try {
     await deletePolicyConfig(r.sysPolicyConfigId);
     message.success(t("policy.header.deletedNow"));
+    emitPolicyLog("header", t("policy.log.event.deleted"), { name: r.headerName });
     await tableRef.value?.reload();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.common.deleteFailed"));
@@ -317,6 +322,7 @@ async function handleRefresh(): Promise<void> {
   try {
     const res = await refreshHeaderRules();
     message.success(t("policy.header.reloaded", { count: res.data?.policyCount ?? 0 }));
+    emitPolicyLog("header", t("policy.log.event.reloaded"), { count: res.data?.policyCount ?? 0 });
     await tableRef.value?.reload();
     void loadHitCounts();
   } catch (error) {

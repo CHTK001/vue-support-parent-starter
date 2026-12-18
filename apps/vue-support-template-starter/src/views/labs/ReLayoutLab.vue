@@ -1534,6 +1534,8 @@ function onSearchReplaceAll(): void {
 
 /** 侧栏显隐（快捷键 Ctrl+B 与顶栏开关共用；初始值来自「自定义布局」落盘） */
 const showSidebar = ref(layoutPrefs.value.sidebar)
+/** 侧栏宽度（顶部视图胶囊按它对齐到资源管理器右缘） */
+const sidebarWidth = ref(300)
 
 /** 大纲点符号跳行：按符号名在编辑区中找首个命中行 */
 function jumpToSymbol(label: string): void {
@@ -1949,6 +1951,7 @@ function onBranchAction(action: { id: string }): void {
       v-model="activeTab"
       v-model:panel-collapsed="panelCollapsed"
       v-model:show-sidebar="showSidebar"
+      v-model:sidebar-width="sidebarWidth"
       v-model:show-bottom-panel="showTerminal"
       class="rl-lab__layout"
       title="utils-support-parent-starter"
@@ -1967,23 +1970,28 @@ function onBranchAction(action: { id: string }): void {
     >
       <template #toolbar>
         <div class="rl-lab__switcher-row">
-          <span class="rl-lab__tb-slot rl-lab__tb-slot--left">
-            <ReButton class="rl-lab__icon" flat layout="square" size="mini" icon="Menu" tip="侧栏开关" aria-label="侧栏开关" @click="showSidebar = !showSidebar" />
+          <!-- 参考 Winc：左侧折叠按钮，右侧视图胶囊与资源管理器右缘对齐 -->
+          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${sidebarWidth}px` }">
+            <ReButton
+              class="rl-lab__icon"
+              flat
+              layout="square"
+              size="mini"
+              :icon="showSidebar ? 'Fold' : 'Expand'"
+              tip="侧栏开关"
+              aria-label="侧栏开关"
+              @click="showSidebar = !showSidebar"
+            />
             <ReLayoutSwitcher
               v-model="sidebarView"
+              class="rl-lab__switcher"
               :items="[
-                { id: 'files', icon: 'Files', title: '文件' },
+                { id: 'files', icon: 'DocumentCopy', title: '文件' },
                 { id: 'search', icon: 'Search', title: '搜索' },
                 { id: 'git', icon: 'Share', title: '源代码管理', badge: true },
               ]"
-            >
-              <template #actions>
-                <span class="rl-lab__spacer" />
-              </template>
-            </ReLayoutSwitcher>
+            />
           </span>
-          <span class="rl-lab__spacer" />
-          <span class="rl-lab__tb-slot rl-lab__tb-slot--right" aria-hidden="true" />
         </div>
       </template>
 
@@ -2452,7 +2460,7 @@ function onBranchAction(action: { id: string }): void {
   white-space: nowrap;
 }
 
-/* 顶部一条：左侧开关 + 视图切换，右侧空槽（窗口按钮属宿主壳，不在实验室里另造一排） */
+/* 顶部一条：左侧折叠按钮 + 右侧视图胶囊（胶囊右缘与资源管理器右缘对齐） */
 .rl-lab__switcher-row {
   display: flex;
   align-items: center;
@@ -2465,6 +2473,14 @@ function onBranchAction(action: { id: string }): void {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.rl-lab__tb-slot--left {
+  flex: none;
+}
+
+.rl-lab__switcher {
+  margin-left: auto;
 }
 
 .rl-lab__tb-slot--right {

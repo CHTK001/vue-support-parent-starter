@@ -1888,7 +1888,7 @@ export default {
       desc: "各实现推送的实时事件与命中汇总：只订阅真实结果，不伪造数据。",
       filter: { all: "全部来源" },
       source: { access: "访问名单", header: "消息头", center: "模块配置", hit: "命中", system: "系统" },
-      event: { hitSnapshot: "命中累计" },
+      event: { hitSnapshot: "命中累计", saved: "保存", created: "新增", deleted: "删除", toggled: "启停", reloaded: "重载", imported: "导入", rollback: "回滚", snapshot: "留档", applied: "应用", exported: "导出" },
       reload: "刷新命中",
       pause: "暂停",
       resume: "继续",

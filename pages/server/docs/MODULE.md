@@ -88,7 +88,7 @@
 ## 5. 任务：进行中
 
 - Argus 历史页收尾（2026-12-18 开始）：进程表「此刻 / 区间」两种口径当前都读同一份分区快照（`profile/{id}/processes`），后端没有区间级进程采样；`+ 轨道` 只列有序列的读数（CPU/内存/磁盘/网络），GPU 占用与电池无序列不在可选项内；进程级磁盘/网络/GPU/电源分级列恒「—」。补齐需后端新增分区字段或进程历史表，补前不造假。
-- 194 登录闸门（2026-12-18，跨模块）：`POST /v2/user/login` 受 `ThirdPartyCaptchaGate` 约束（`plugin.captcha.third-party.*`），而登录页不渲染验证控件也不发 `X-Captcha-Token`，真人同样登不进去；本轮取证用「滑块拖到最右 + 代理按前端完成验证后的报文补 `X-Captcha-Token`」。需关闭该开关或让登录页重新渲染控件后，再复验本模块所有登录态写路径。
+- 194 登录闸门（2026-12-18，跨模块，已由另一会话处置）：`POST /v2/user/login` 曾受 `ThirdPartyCaptchaGate` 约束（`plugin.captcha.third-party.*`）而登录页不渲染验证控件，真人同样登不进去；现已置 `--plugin.captcha.third-party.verify-login=false` 并重启恢复。**再启用必须先配 provider 且登录页渲染验证控件**，否则等同锁死登录。
 
 
 
