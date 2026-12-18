@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * SDK 频控管理：只展示服务端仍处于封锁期的持久化状态。
+ * 日志防火墙（原「SDK 封锁管理」）：只展示服务端仍处于拦截期的持久化频控状态。
  * 解除动作必须由管理员真实调用后端，不在前端修改或伪造状态。
  */
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref } from "vue";
@@ -27,7 +27,7 @@ const columns: ReTableColumn[] = [
   { prop: "app", label: "应用", minWidth: 180 },
   { prop: "userId", label: "用户", minWidth: 180, showOverflowTooltip: true },
   { prop: "category", label: "类别", width: 120 },
-  { prop: "blockedUntil", label: "封锁到期", width: 190 },
+  { prop: "blockedUntil", label: "拦截到期", width: 190 },
   { prop: "actions", label: "操作", width: 100 },
 ];
 
@@ -77,8 +77,8 @@ async function unblock(targetScope: "app" | "user", target: string): Promise<num
   actionKey.value = key;
   try {
     await message.confirm(
-      `解除${targetScope === "app" ? "应用" : "用户"}「${normalized}」当前有效的 SDK 封锁？仅重置仍处于封锁期的频控记录。`,
-      "解除 SDK 封锁",
+      `解除${targetScope === "app" ? "应用" : "用户"}「${normalized}」在日志防火墙中的拦截？仅重置仍处于拦截期的频控记录。`,
+      "解除日志防火墙拦截",
       "解除",
       "取消",
       "warning",
@@ -93,7 +93,7 @@ async function unblock(targetScope: "app" | "user", target: string): Promise<num
   try {
     const count = await unblockTrace(targetScope, normalized, actionController?.signal);
     if (!active || sequence !== actionSequence) return undefined;
-    message.success(count > 0 ? `已解除 ${count} 条封锁记录` : "未找到仍处于封锁期的记录");
+    message.success(count > 0 ? `已解除 ${count} 条拦截记录` : "未找到仍处于拦截期的记录");
     await load();
     return count;
   } catch {
@@ -137,7 +137,7 @@ onActivated(() => {
   <div class="blocked-view logger-scope">
     <div class="blocked-toolbar">
       <div class="blocked-toolbar__title">
-        <strong>SDK 封锁管理</strong>
+        <strong>日志防火墙</strong>
         <ReTag type="warning" size="small" effect="light">仅管理员</ReTag>
       </div>
       <div class="blocked-toolbar__actions">
@@ -146,17 +146,17 @@ onActivated(() => {
           <ReOption label="按用户" value="user" />
         </ReSelect>
         <ReInput v-model="value" class="blocked-input" :placeholder="scope === 'app' ? '应用名' : '用户 ID'" aria-label="解除目标" @keyup.enter="unblockForm" />
-        <ReButton type="primary" size="small" :disabled="!value.trim() || !!actionKey" @click="unblockForm">解除封锁</ReButton>
+        <ReButton type="primary" size="small" :disabled="!value.trim() || !!actionKey" @click="unblockForm">解除拦截</ReButton>
         <ReButton size="small" :loading="loading" @click="load">刷新</ReButton>
       </div>
     </div>
 
      <div class="blocked-note">
-       最多显示 500 条当前封锁记录。解除后，已经本地暂停的 SDK 仍需等待暂停期结束或刷新页面。
-       <ReInput v-model="keyword" class="blocked-input blocked-input--search" placeholder="过滤应用 / 用户 / 类别" aria-label="过滤封锁记录" />
+       最多显示 500 条当前被拦截的身份记录。解除后，已经本地暂停的 SDK 仍需等待暂停期结束或刷新页面。
+       <ReInput v-model="keyword" class="blocked-input blocked-input--search" placeholder="过滤应用 / 用户 / 类别" aria-label="过滤拦截记录" />
      </div>
      <div v-if="loadError" class="blocked-error" role="alert">
-       <span>封锁记录加载失败，当前仍保留已有数据。</span>
+       <span>拦截记录加载失败，当前仍保留已有数据。</span>
        <ReButton size="small" @click="load">重试</ReButton>
      </div>
 
@@ -185,8 +185,8 @@ onActivated(() => {
             v-if="row.app"
             layout="square"
             icon="Unlock"
-            tip="解除应用封锁"
-            :aria-label="`解除应用 ${row.app} 的封锁`"
+            tip="解除应用拦截"
+            :aria-label="`解除应用 ${row.app} 的拦截`"
             type="primary"
             :loading="actionKey === actionId('app', row.app)"
             :disabled="!!actionKey"
@@ -196,8 +196,8 @@ onActivated(() => {
             v-if="row.userId"
             layout="square"
             icon="User"
-            tip="解除用户封锁"
-            :aria-label="`解除用户 ${row.userId} 的封锁`"
+            tip="解除用户拦截"
+            :aria-label="`解除用户 ${row.userId} 的拦截`"
             type="primary"
             :loading="actionKey === actionId('user', row.userId)"
             :disabled="!!actionKey"
@@ -207,7 +207,7 @@ onActivated(() => {
       </template>
        <template #empty>
          <div class="blocked-empty">
-           <strong>{{ loading ? "正在加载封锁记录" : loadError ? "封锁记录加载失败" : keyword.trim() ? "没有匹配的封锁记录" : "当前没有处于封锁期的 SDK 身份" }}</strong>
+           <strong>{{ loading ? "正在加载拦截记录" : loadError ? "拦截记录加载失败" : keyword.trim() ? "没有匹配的拦截记录" : "当前没有被日志防火墙拦截的身份" }}</strong>
            <span>{{ loading ? "请稍候。" : loadError ? "保留已有数据未清空，请重试。" : "频控记录会在服务端超限后显示。" }}</span>
            <ReButton v-if="loadError" size="small" @click="load">重试</ReButton>
          </div>

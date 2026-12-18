@@ -309,12 +309,16 @@
   --font-size-title: 16px;
   --font-size-heading: 24px;
   --font-size-display: 36px;
-  --font-family-mono: ui-monospace, "Cascadia Code", Consolas, monospace;
-  /* 体系默认正文字体：Segoe UI 随项目内置（woff2），各端渲染一致；CJK 由后续中文字体逐字回落。
-     组件与页面一律引用本令牌，不另写字面量字体栈。 */
-  --font-family-base: "Segoe UI", "Segoe UI Variable Text", -apple-system,
-    BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-    "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  --font-family-mono: ui-monospace, "Cascadia Mono", "Cascadia Code",
+    "SFMono-Regular", "JetBrains Mono", Consolas, Menlo, "DejaVu Sans Mono",
+    monospace;
+  /* 体系默认正文字体 = 等宽字体栈（2026-12-18 用户定版）：全站默认 mono。
+     等宽栈里的拉丁字体不含汉字，CJK 由后续中文字体逐字回落，故中文字体排在通用 monospace 之前，
+     避免浏览器把汉字交给系统默认等宽 CJK 字体（宋体系）。组件与页面一律引用本令牌，
+     不另写字面量字体栈；内置 Segoe UI woff2 的 @font-face 保留，但已不在默认栈中（不再下载）。 */
+  --font-family-base: "Cascadia Mono", "Cascadia Code", ui-monospace,
+    "SFMono-Regular", "JetBrains Mono", Consolas, Menlo, "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", monospace;
   --control-height-sm: 28px;
   --control-height-md: 36px;
   --control-height-lg: 44px;

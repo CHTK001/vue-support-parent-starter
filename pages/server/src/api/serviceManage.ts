@@ -1090,3 +1090,53 @@ export const listServerOperLogs = (id: number, query: ServerOperLogQuery = {}) =
     .query(params)
     .then(r => unwrapResult<ServerOperLogPage>(r));
 };
+
+/** 节点实时日志行（对齐后端 {@code NodeLogLine} record） */
+export interface ServerLogLine {
+  /** 节点内单调递增序号，作增量游标 */
+  seq: number;
+  /** 毫秒时间戳 */
+  ts: number;
+  /** 级别：INFO / WARN / ERROR */
+  level: string;
+  /** 单行文本（方法/路径/状态/耗时） */
+  text: string;
+}
+
+/** 节点实时日志增量帧 */
+export interface ServerLogFrame {
+  nodeId: number;
+  /** 当前最大序号，下一次传回 since */
+  lastSeq: number;
+  lines: ServerLogLine[];
+}
+
+/**
+ * 增量拉取节点实时日志。
+ *
+ * <p>日志来自节点运行时链首的采集过滤器，写入进程内环形缓冲（单节点 800 行），
+ * 只做观测、不落库；首帧传 {@code since=0}，之后传上一帧的 {@code lastSeq}。</p>
+ *
+ * @param id    节点 ID
+ * @param since 只取序号大于该值的行
+ * @param limit 本次最多行数
+ * @returns 增量帧（lines + lastSeq）
+ */
+export const fetchServerLogs = (id: number, since = 0, limit = 200) =>
+  http()
+    .get(`${B}/${id}/logs`)
+    .query({ since, limit })
+    .then(r => unwrapResult<ServerLogFrame>(r));
+
+/**
+ * 清空节点实时日志。
+ *
+ * <p>只清缓冲，序号继续递增（前端游标不回退）；节点仍运行时新日志照常追加。</p>
+ *
+ * @param id 节点 ID
+ * @returns 清空结果与当前序号
+ */
+export const clearServerLogs = (id: number) =>
+  http()
+    .delete(`${B}/${id}/logs`)
+    .then(r => unwrapResult<{ cleared: boolean; lastSeq: number }>(r));

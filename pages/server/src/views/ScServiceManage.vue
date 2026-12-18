@@ -39,6 +39,7 @@ import { RoomView } from '@pages/room';
 import ScServerFormDrawer from '../components/ScServerFormDrawer.vue';
 import ScServerDetailDrawer from '../components/ScServerDetailDrawer.vue';
 import ScServerOperLogPanel from '../components/ScServerOperLogPanel.vue';
+import ScServerLiveLogPanel from '../components/ScServerLiveLogPanel.vue';
 import ScFrpPanel from '../components/ScFrpPanel.vue';
 import { normalizeFilterType, hasDedicatedFilterPanel } from '../components/filters';
 import { copyText } from '@repo/utils';
@@ -384,7 +385,7 @@ function onRowClick(node: ServerNodeView): void {
 /* ==================== 右侧 ReTags 工作区 ==================== */
 
 /** 页签业务类型，携带服务与插件身份。 */
-type TabKind = 'overview' | 'orchestration' | 'plugins' | 'log' | 'filter';
+type TabKind = 'overview' | 'orchestration' | 'plugins' | 'log' | 'live-log' | 'filter';
 interface ServiceTab extends ReTagsItem {
   kind: TabKind;
   nodeId: number;
@@ -512,12 +513,13 @@ function openOverview(node: ServerNodeView): void {
   activeTab.value = name;
 }
 
-function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void {
+function openServiceTab(node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log' | 'live-log'): void {
   workspaceClosed.value = false;
   const meta = {
     orchestration: { label: '请求编排', icon: 'Connection' },
     plugins: { label: '插件管理', icon: 'Grid' },
     log: { label: '操作日志', icon: 'Document' },
+    'live-log': { label: '实时日志', icon: 'Tickets' },
   }[kind];
   const name = `svc:${node.id}:${kind}`;
   if (!openTabs.value.some(tab => tab.name === name)) {
@@ -1200,7 +1202,7 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
           <template #default="{ tab }">
             <div class="svm-panel">
               <ScServerDetailDrawer
-                v-if="tabCtx(tab.name)?.kind !== 'log'"
+                v-if="!['log', 'live-log'].includes(String(tabCtx(tab.name)?.kind))"
                 :key="tab.name"
                 embedded
                 :node-id="tabCtx(tab.name)?.nodeId ?? null"
@@ -1216,6 +1218,11 @@ function tabView(name: string): 'detail' | 'orchestration' | 'plugins' | 'filter
                 @open-config="openConfigTab"
                 @open-overview="openOverview"
                 @open-workspace="openServiceTab"
+              />
+              <ScServerLiveLogPanel
+                v-else-if="tabCtx(tab.name)?.kind === 'live-log'"
+                :node-id="tabCtx(tab.name)?.nodeId ?? null"
+                :node-name="tabCtx(tab.name)?.nodeName"
               />
               <ScServerOperLogPanel v-else :node-id="tabCtx(tab.name)?.nodeId ?? null" :node-name="tabCtx(tab.name)?.nodeName" />
             </div>

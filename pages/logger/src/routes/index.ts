@@ -72,7 +72,7 @@ export function createLoggerRoutes(options: LoggerRoutesOptions = {}): RouteConf
           path: "/logger/blocked",
           name: "LoggerBlocked",
           component: () => import("../views/BlockedView.vue"),
-          meta: { title: "SDK 封锁管理", icon: "Lock", showLink: true, rank: 6 },
+          meta: { title: "日志防火墙", icon: "Lock", showLink: true, rank: 6 },
         },
       ],
     },

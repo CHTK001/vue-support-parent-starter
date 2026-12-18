@@ -16,7 +16,7 @@ body.logger-standalone {
   margin: 0;
   background: var(--bg-page);
   color: var(--text-primary);
-  font-family: "Segoe UI", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-family-base, "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, Menlo, "Microsoft YaHei", "PingFang SC", monospace);
   font-size: 14px;
 }
 

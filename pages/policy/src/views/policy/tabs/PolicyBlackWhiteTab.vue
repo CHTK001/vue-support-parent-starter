@@ -33,8 +33,10 @@ import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTabl
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
 import { ReFormItem } from "@repo/ui/re-kit";
+import { useStepUp } from "@pages/system/composables/useStepUp";
 
 const { t } = useI18n();
+const { acquireStepUpToken } = useStepUp();
 const { ipHitType, accHitType, loadHitCounts } = usePolicyHitContext();
 /** 首次 loader 返回前不展示空态，避免切进页签时闪一下「暂无IP名单 / 暂无账号名单」 */
 const { ready, markReady } = useFirstLoadGuard();
@@ -374,8 +376,17 @@ async function handleAccSubmit(): Promise<void> {
 
   accSaving.value = true;
   try {
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return;
+      throw e;
+    }
     const payload: AccountBlackwhite = { ...accForm.value, account };
-    const res = accIsEdit.value ? await updateAccountBw(payload) : await saveAccountBw(payload);
+    const res = accIsEdit.value
+      ? await updateAccountBw(payload, stepUpToken)
+      : await saveAccountBw(payload, stepUpToken);
     if (accIsEdit.value && res.data === false) throw new Error(t("policy.bw.errAccNotUpdated"));
     message.success(accIsEdit.value ? t("policy.bw.accSaved") : t("policy.bw.accCreated"));
     accDialogVisible.value = false;
@@ -402,9 +413,16 @@ async function handleAccDelete(row: Record<string, unknown>): Promise<void> {
   } catch {
     return;
   }
+  let stepUpToken: string | undefined;
+  try {
+    stepUpToken = await acquireStepUpToken();
+  } catch (e) {
+    if (e === "cancel" || e === "close") return;
+    throw e;
+  }
   accDeleteLoadingId.value = account.sysAccountBwId;
   try {
-    const res = await deleteAccountBw(account.sysAccountBwId);
+    const res = await deleteAccountBw(account.sysAccountBwId, stepUpToken);
     if (res.data === false) throw new Error(t("policy.bw.errAccNotDeleted"));
     message.success(t("policy.bw.accDeleted"));
     await accTableRef.value?.reload();

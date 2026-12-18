@@ -73,7 +73,7 @@ const emit = defineEmits<{
   (e: 'firewall', enabled: boolean): void;
   (e: 'open-config', node: ServerNodeView, index: number): void;
   (e: 'open-overview', node: ServerNodeView): void;
-  (e: 'open-workspace', node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log'): void;
+  (e: 'open-workspace', node: ServerNodeView, kind: 'orchestration' | 'plugins' | 'log' | 'live-log'): void;
   /** 打开插件深度查看页 */
   (e: 'open-detail-page', node: ServerNodeView, index: number): void;
   /** 当前参数草稿是否有未保存修改（供工作区页签 dirty 标记） */
@@ -408,6 +408,7 @@ function openUrl(url: string): void {
             <ReButton v-if="node.status === 'ERROR'" layout="square" icon="Refresh" type="warning" tip="重启服务" :loading="acting" @click="emit('restart')" />
             <ReButton v-else-if="node.status === 'RUNNING'" layout="square" icon="VideoPause" type="warning" tip="停止服务" :loading="acting" @click="emit('stop')" />
             <ReButton v-else layout="square" icon="VideoPlay" type="success" tip="启动服务" :loading="acting" @click="emit('start')" />
+            <ReButton layout="square" icon="Tickets" tip="实时日志" aria-label="实时日志" @click="emit('open-workspace', node, 'live-log')" />
             <ReButton layout="square" icon="Document" tip="操作日志" @click="emit('open-workspace', node, 'log')" />
           </div>
         </header>

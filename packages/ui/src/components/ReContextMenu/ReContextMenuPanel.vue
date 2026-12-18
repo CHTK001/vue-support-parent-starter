@@ -257,6 +257,12 @@ defineExpose({ id: panelId, focus, contains });
 /* 快速访问编号：左侧 12px 宽数字徽标，与勾选列同位（两者互斥渲染） */
 .re-ctx-num { flex: none; width: 12px; color: var(--el-text-color-placeholder); font-size: 11px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 .re-ctx-sep { height: 1px; margin: 6px 8px; background: var(--border-subtle); }
+
+/* 纯文字变体（参考 IntelliJ / Winc 右键菜单）：无图标列、行更矮、分隔线更紧 */
+.re-ctx-menu--text { padding: 4px; }
+.re-ctx-menu--text .re-ctx-item { height: 30px; gap: 0; padding: 0 10px; }
+.re-ctx-menu--text .re-ctx-sep { margin: 4px 6px; }
+.re-ctx-menu--text .re-ctx-shortcut { margin-left: 18px; }
 .re-ctx-head { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px 9px; margin-bottom: 3px; border-bottom: 1px solid var(--border-subtle); }
 .re-ctx-head b, .re-ctx-head span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .re-ctx-head b { color: var(--el-text-color-primary); font-size: 13px; }

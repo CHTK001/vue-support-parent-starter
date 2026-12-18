@@ -85,9 +85,9 @@
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  // 全局字体：与 packages/theme/src/styles/tokens.css 的 --font-family-base 同源，
+  // 全局字体：与 packages/theme/src/styles/tokens.css 的 --font-family-base 同源（等宽 mono 默认），
   // 末端字面量只在宿主未加载令牌时兜底。
-  font-family: var(--font-family-base, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif);
+  font-family: var(--font-family-base, "Cascadia Mono", ui-monospace, Consolas, "Microsoft YaHei", "PingFang SC", monospace);
   // 修改鼠标
   // cursor: url("../assets/mouse/index.cur"), auto !important;
   word-break: break-word;

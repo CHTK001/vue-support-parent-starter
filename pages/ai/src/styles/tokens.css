@@ -172,10 +172,11 @@
   --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* 体系默认正文字体：与 packages/theme/src/styles/tokens.css 同值（Segoe UI 随项目内置）。 */
-  --font-family-base: "Segoe UI", "Segoe UI Variable Text", -apple-system,
-    BlinkMacSystemFont, "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
-    "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+  /* 体系默认正文字体 = 等宽字体栈：与 packages/theme/src/styles/tokens.css 同值（2026-12-18 用户定版）。
+     中文字体排在通用 monospace 之前，汉字逐字回落到雅黑 / 苹方而不是系统等宽宋体。 */
+  --font-family-base: "Cascadia Mono", "Cascadia Code", ui-monospace,
+    "SFMono-Regular", "JetBrains Mono", Consolas, Menlo, "Microsoft YaHei UI",
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", monospace;
   /* Element Plus 组件字体跟随体系默认（本应用不加载 koi 主题层，需在此显式映射）。 */
   --el-font-family: var(--font-family-base);
 

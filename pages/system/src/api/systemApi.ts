@@ -1909,10 +1909,11 @@ export function getRateLimitGlobal() {
 }
 
 /** 应用全局限流配置（后端返回提示文本） */
-export function applyRateLimitGlobal(data: RateLimitGlobal) {
-  return http()
+export function applyRateLimitGlobal(data: RateLimitGlobal, stepUpToken?: string) {
+  const request = http()
     .post("/v2/policy/ratelimit/global/apply")
-    .data(data as JsonRequestObject<RateLimitGlobal>)
+    .data(data as JsonRequestObject<RateLimitGlobal>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<string>>((r) => r.data);
 }
 
@@ -1933,26 +1934,27 @@ export function pageForAccountBw(params: {
 }
 
 /** 新增账号黑白名单 */
-export function saveAccountBw(data: AccountBlackwhite) {
-  return http()
+export function saveAccountBw(data: AccountBlackwhite, stepUpToken?: string) {
+  const request = http()
     .post("/v2/policy/account-bw/save")
-    .data(data as JsonRequestObject<AccountBlackwhite>)
+    .data(data as JsonRequestObject<AccountBlackwhite>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<AccountBlackwhite>>((r) => r.data);
 }
 
 /** 更新账号黑白名单 */
-export function updateAccountBw(data: AccountBlackwhite) {
-  return http()
+export function updateAccountBw(data: AccountBlackwhite, stepUpToken?: string) {
+  const request = http()
     .put("/v2/policy/account-bw/update")
-    .data(data as JsonRequestObject<AccountBlackwhite>)
+    .data(data as JsonRequestObject<AccountBlackwhite>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
 /** 删除账号黑白名单 */
-export function deleteAccountBw(id: number) {
-  return http()
-    .delete("/v2/policy/account-bw/delete")
-    .query({ id })
+export function deleteAccountBw(id: number, stepUpToken?: string) {
+  const request = http().delete("/v2/policy/account-bw/delete").query({ id });
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 

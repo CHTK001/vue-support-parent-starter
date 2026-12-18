@@ -822,25 +822,28 @@ async function readClipboard(): Promise<string> {
 const activeTabPath = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.path ?? '')
 const activeTabLabel = computed(() => tabs.value.find((tab) => tab.id === activeTab.value)?.label ?? '')
 
-const editorMenuItems = computed<ReContextMenuItem[]>(() => [
-  { label: '转到定义', command: 'goto-definition', shortcut: 'Ctrl+B', icon: 'Position' },
-  { label: '查找引用', command: 'find-references', shortcut: 'Alt+F7', icon: 'Search' },
-  { separator: true },
-  { label: '添加书签', command: 'bookmark-add', shortcut: 'F11', icon: 'Star' },
-  { label: '移除书签', command: 'bookmark-remove', shortcut: 'F11', icon: 'StarFilled' },
-  { label: '列出书签', command: 'bookmark-list', shortcut: 'Shift+F11', icon: 'Collection' },
-  { separator: true },
-  { label: '格式化文档', command: 'format-document', shortcut: 'Ctrl+Alt+L', icon: 'MagicStick' },
-  { label: '修复问题', command: 'quick-fix', icon: 'Tools' },
-  { separator: true },
-  { label: '剪切', command: 'cut-line', shortcut: 'Ctrl+X', icon: 'Scissor' },
-  { label: '复制', command: 'copy-line', shortcut: 'Ctrl+C', icon: 'DocumentCopy' },
-  { label: '粘贴', command: 'paste', shortcut: 'Ctrl+V', icon: 'DocumentAdd' },
-  { label: '复制代码引用', command: 'copy-reference', shortcut: 'Ctrl+Shift+Alt+C', icon: 'Link' },
-  { separator: true },
-  { label: '显示所选代码的历史', command: 'show-history', icon: 'Clock' },
-  { label: '逐行追溯', command: 'trace-line', icon: 'Aim' },
-])
+const editorMenuItems = computed<ReContextMenuItem[]>(() => {
+  const hasBookmark = bookmarks.value.length > 0
+  return [
+    { label: '转到定义', command: 'goto-definition', shortcut: 'Ctrl+B' },
+    { label: '查找引用', command: 'find-references', shortcut: 'Alt+F7' },
+    { separator: true },
+    { label: '添加书签', command: 'bookmark-add', shortcut: 'F11' },
+    { label: '移除书签', command: 'bookmark-remove', shortcut: 'F11', disabled: !hasBookmark },
+    { label: '列出书签', command: 'bookmark-list', shortcut: 'Shift+F11', disabled: !hasBookmark },
+    { separator: true },
+    { label: '格式化文档', command: 'format-document', shortcut: 'Ctrl+Alt+L' },
+    { label: '修复问题', command: 'quick-fix' },
+    { separator: true },
+    { label: '剪切', command: 'cut-line', shortcut: 'Ctrl+X' },
+    { label: '复制', command: 'copy-line', shortcut: 'Ctrl+C' },
+    { label: '粘贴', command: 'paste', shortcut: 'Ctrl+V' },
+    { label: '复制代码引用', command: 'copy-reference', shortcut: 'Ctrl+Shift+Alt+C' },
+    { separator: true },
+    { label: '显示所选代码的历史', command: 'show-history' },
+    { label: '逐行追溯', command: 'trace-line' },
+  ]
+})
 
 const treeMenuItems = computed<ReContextMenuItem[]>(() => {
   const node = treeTarget.value
@@ -2329,10 +2332,10 @@ function onBranchAction(action: { id: string }): void {
       </div>
     </ReDialog>
 
-    <!-- 右键菜单：编辑器 / 文件树行 / 已打开文件列表（参考 Winc，三处都能右键） -->
-    <ReContextMenu ref="editorMenu" :items="editorMenuItems" @select="onEditorMenuCommand" />
-    <ReContextMenu ref="treeMenu" :items="treeMenuItems" @select="onTreeMenuCommand" />
-    <ReContextMenu ref="openedMenu" :items="openedMenuItems" @select="onOpenedMenuCommand" />
+    <!-- 右键菜单：编辑器 / 文件树行 / 已打开文件列表（统一用 ReContextMenu 的 text 变体，样式对齐参考图） -->
+    <ReContextMenu ref="editorMenu" :items="editorMenuItems" variant="text" :min-width="228" @select="onEditorMenuCommand" />
+    <ReContextMenu ref="treeMenu" :items="treeMenuItems" variant="text" :min-width="212" @select="onTreeMenuCommand" />
+    <ReContextMenu ref="openedMenu" :items="openedMenuItems" variant="text" :min-width="180" @select="onOpenedMenuCommand" />
 
     <!-- 重命名 / 新建文件 -->
     <ReDialog v-model="renameOpen" :title="renaming ? '重命名' : '新建文件'" width="360px">

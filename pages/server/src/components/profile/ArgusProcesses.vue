@@ -272,13 +272,13 @@ const viewGroups = computed<ViewGroup[]>(() => {
     .sort((a, b) => b.totals.memMb - a.totals.memMb);
 });
 
-/** 合计行：后端全局计数优先，逐行聚合兜底 */
+/** 合计行：后端全局计数优先，逐行聚合兜底（CPU/内存取整机口径，避免逐进程求和超过 100%） */
 const tableTotals = computed<GroupTotals & { processes: number }>(() => {
   const p = props.perf;
   const base = groupTotalsOf(viewRows.value);
   return {
     processes: p?.processCount ?? total.value ?? viewRows.value.length,
-    cpu: base.cpu,
+    cpu: p?.cpuUsage ?? base.cpu,
     memMb: base.memMb,
     readKb: base.readKb,
     writeKb: base.writeKb,
@@ -287,6 +287,14 @@ const tableTotals = computed<GroupTotals & { processes: number }>(() => {
     threads: p?.threadCount ?? base.threads,
     handles: p?.handleCount ?? base.handles,
   };
+});
+
+/** 合计行的内存口径：有整机总量就显示占用百分比（Argus 表头就是 79%），否则回落绝对量 */
+const totalMemText = computed(() => {
+  const used = tableTotals.value.memMb;
+  const whole = props.perf?.memTotalMb ?? props.spec?.memTotalMb ?? null;
+  if (whole && whole > 0) return `${Math.round((used / whole) * 100)}%`;
+  return memText(used);
 });
 
 function isCollapsed(key: string): boolean {
@@ -619,8 +627,8 @@ onBeforeUnmount(() => {
         <div class="ap-tr ap-tr--totals">
           <span class="c-name">{{ tableTotals.processes }} 个进程</span>
           <span class="c-pid"></span>
-          <span class="c-cpu">{{ Math.round(tableTotals.cpu) }}%</span>
-          <span class="c-mem">{{ memText(tableTotals.memMb) }}</span>
+          <span class="c-cpu" :title="props.perf?.cpuUsage != null ? '整机 CPU 占用' : '各进程 CPU 之和（多核可超过 100%）'">{{ Math.round(tableTotals.cpu) }}%</span>
+          <span class="c-mem" :title="`${memText(tableTotals.memMb)}`">{{ totalMemText }}</span>
           <span class="c-dr">{{ rateText(tableTotals.readKb) }}</span>
           <span class="c-dw">{{ rateText(tableTotals.writeKb) }}</span>
           <span class="c-io">{{ rateText(tableTotals.readKb + tableTotals.writeKb) }}</span>
@@ -869,6 +877,7 @@ onBeforeUnmount(() => {
 .ap-tr {
   display: grid;
   grid-template-columns: minmax(200px, 1fr) 76px 74px 100px 88px 88px 92px 64px 88px 66px 74px;
+  min-width: 1040px;
   align-items: center;
   height: 36px;
   padding: 0 12px;

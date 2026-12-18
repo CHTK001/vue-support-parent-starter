@@ -35,8 +35,10 @@ import { TABLE_TOOLBAR, rowKeyOf, useFirstLoadGuard } from "../shared/policyTabl
 import { usePolicyHitContext } from "../composables/policyHitContext";
 import PolicyHitCell from "../components/PolicyHitCell.vue";
 import { ReFormItem, ReOption } from "@repo/ui/re-kit";
+import { useStepUp } from "@pages/system/composables/useStepUp";
 
 const { t } = useI18n();
+const { acquireStepUpToken } = useStepUp();
 const { rateHitKey, loadHitCounts } = usePolicyHitContext();
 /** 首次加载返回前不展示空态，避免切进页签时闪一下「暂无接口规则」 */
 const { ready, markReady } = useFirstLoadGuard();
@@ -154,12 +156,19 @@ async function handleApplyGlobal(): Promise<boolean> {
 
   globalApplying.value = true;
   try {
+    let stepUpToken: string | undefined;
+    try {
+      stepUpToken = await acquireStepUpToken();
+    } catch (e) {
+      if (e === "cancel" || e === "close") return false;
+      throw e;
+    }
     const res = await applyRateLimitGlobal({
       ...globalConfig.value,
       qps: Number(globalConfig.value.qps),
       burstSize: Number(globalConfig.value.burstSize),
       dimension: globalConfig.value.dimension || "global",
-    });
+    }, stepUpToken);
     message.success(res.data || t("policy.rate.globalApplied"));
     await loadGlobal();
     return true;

@@ -587,6 +587,113 @@ const treeData = computed<TraceNode[]>(() =>
   }),
 );
 
+/* ==================== 布局模式：分栏 / 单栏树（lazy 展开） ==================== */
+
+/**
+ * - `split`：左侧链路根 + 右侧链路分析（时间轴/流程图/事件树/Span），当前默认；
+ * - `tree`：单栏，链路根节点直接展开事件（首次展开才取数），不再占右侧分析区。
+ */
+type TraceLayoutMode = "split" | "tree";
+
+const TRACE_LAYOUT_MODES = [
+  { label: "分栏", value: "split" },
+  { label: "树", value: "tree" },
+];
+const TRACE_LAYOUT_KEY = "logger:trace:layout";
+const layoutMode = ref<TraceLayoutMode>("split");
+try {
+  if (localStorage.getItem(TRACE_LAYOUT_KEY) === "tree") layoutMode.value = "tree";
+} catch {
+  // localStorage 不可用时保持分栏
+}
+watch(layoutMode, (value) => {
+  try {
+    localStorage.setItem(TRACE_LAYOUT_KEY, value);
+  } catch {
+    // 隐私模式静默忽略
+  }
+});
+
+/** 树模式下已加载链路的子节点；键是链路根节点 key */
+const treeChildren = reactive<Record<string, TraceNode[]>>({});
+
+/** 占位子节点：让未展开的链路根有展开箭头，点开时替换成真实事件 */
+function treePlaceholder(key: string, label: string): TraceNode {
+  return { id: `${key}:__ph`, key: `${key}:__ph`, kind: "placeholder", traceId: "", label };
+}
+
+/** 树模式数据：链路根 + 首次展开后的子节点（未展开时挂「可展开」占位） */
+const treeModeData = computed<TraceNode[]>(() =>
+  filteredTraces.value.map((summary, index) => {
+    const node = toTraceNode(summary, index);
+    const loaded = treeChildren[node.key];
+    node.children = loaded ?? [treePlaceholder(node.key, `展开加载 ${summary.count ?? 0} 条事件`)];
+    return node;
+  }),
+);
+
+/** 链路列表重查后清空懒加载缓存，避免不同过滤条件下串用旧事件 */
+watch(traces, () => {
+  Object.keys(treeChildren).forEach((key) => delete treeChildren[key]);
+});
+
+/**
+ * 树模式懒展开：第一次展开某条链路时才拉它的事件（带链路自身时间窗），
+ * 之后复用同一份缓存；空链路与失败都给一行可读占位，不再留空白。
+ */
+async function loadTreeChildren(node: TraceNode): Promise<void> {
+  if (node.kind !== "trace" || !node.traceId || treeChildren[node.key]) return;
+  treeChildren[node.key] = [treePlaceholder(node.key, "正在加载事件…")];
+  const range = node.firstTs && node.lastTs && node.lastTs >= node.firstTs
+    ? { startTs: node.firstTs, endTs: node.lastTs }
+    : undefined;
+  try {
+    const { items } = await ensureTraceEvents(node.traceId, range);
+    treeChildren[node.key] = items.length > 0
+      ? items.map((event) => {
+        const child = toEventNode(node.traceId, event);
+        // 树模式里事件就是叶子：不再挂「详情」子节点，详情走点击后的抽屉
+        delete child.children;
+        return child;
+      })
+      : [treePlaceholder(node.key, "该链路没有事件")];
+  } catch (cause) {
+    const reason = cause instanceof Error && cause.message ? cause.message : "事件加载失败";
+    treeChildren[node.key] = [treePlaceholder(node.key, `${reason}（收起后重新展开可重试）`)];
+  }
+}
+
+/** 树模式节点点击：链路根展开子节点，事件节点打开详情抽屉 */
+async function onTreeModeNodeClick(data: ReTreeItem): Promise<void> {
+  const node = tn(data);
+  if (node.kind === "trace") {
+    selected.value = {
+      traceId: node.traceId,
+      traceProvider: (node as TraceNode & { traceProvider?: string }).traceProvider,
+      count: Number(node.count ?? 0),
+      errorCount: Number(node.errorCount ?? 0),
+      firstTs: Number(node.firstTs ?? 0),
+      lastTs: Number(node.lastTs ?? 0),
+      durationMs: Number(node.durationMs ?? 0),
+      apps: Array.isArray(node.apps) ? node.apps : [],
+      instances: Array.isArray(node.instances) ? node.instances : [],
+    };
+    await loadTreeChildren(node);
+    return;
+  }
+  if (node.kind === "event" && node.event) openEventDetail(node.event, 0);
+}
+
+/** 原生展开事件（点箭头）：分栏模式沿用旧逻辑，树模式拉取子节点 */
+async function onAnyNodeExpand(data: ReTreeItem): Promise<void> {
+  const node = tn(data);
+  if (layoutMode.value === "tree" && node.kind === "trace") {
+    await loadTreeChildren(node);
+    return;
+  }
+  onEventTreeNodeExpand(data);
+}
+
 /** 右侧事件树：与时间轴 / 流程图同级，事件详情仍由统一 inspector 展示。 */
 const eventTreeData = computed<TraceNode[]>(() => {
   const traceId = summary.value?.traceId ?? "";
@@ -1098,6 +1205,10 @@ onMounted(async () => {
           <ReOption label="200 条" :value="200" />
         </ReSelect>
       </div>
+      <div class="toolbar-field">
+        <span class="field-label">布局</span>
+        <ReSegmented v-model="layoutMode" :options="TRACE_LAYOUT_MODES" size="small" class="tf-layout" aria-label="链路页面布局" />
+      </div>
       <div class="toolbar-actions">
         <ReButton type="primary" @click="applyFilters">搜索</ReButton>
         <ReButton @click="resetFilters">重置</ReButton>
@@ -1106,7 +1217,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <ReSplitLayout ref="splitRef" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
+    <ReSplitLayout v-if="layoutMode === 'split'" ref="splitRef" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
     <template #panel="{ activeTab }">
     <!-- 左侧只保留链路根，事件树移到右侧与时间轴 / 流程图同级 -->
     <section v-if="activeTab.id === 'tree'" class="trace-tree-card" aria-label="链路列表">
@@ -1396,6 +1507,62 @@ onMounted(async () => {
     </aside>
     </template>
     </ReSplitLayout>
+    <!-- 树模式：单栏链路树，展开链路即是 lazy 加载事件，不再占用右侧分析区 -->
+    <section v-else class="logger-card trace-tree-card trace-tree-full" aria-label="链路树">
+      <div class="trace-tree-head">
+        <span class="trace-tree-title">链路树</span>
+        <span class="trace-tree-count" role="status">{{ loading ? "加载中…" : tracesError ? "加载失败" : `共 ${filteredTraces.length} 条` }}</span>
+        <span class="trace-tree-hint">展开链路即时加载事件，点击事件看完整字段</span>
+      </div>
+      <div v-loading="loading" class="trace-tree-wrap">
+        <ReErrorState v-if="tracesError" size="compact" :description="tracesError" retry-text="重试" @retry="loadTraces" />
+        <div v-else-if="!loading && filteredTraces.length === 0" class="trace-empty-hint">
+          <span>当前条件没有链路。可放宽到近 24 小时并清掉来源/错误过滤后重新查询。</span>
+          <ReButton size="small" type="primary" plain @click="widenTraceFilters">放宽到近24小时</ReButton>
+        </div>
+        <ReTree
+          v-else
+          node-key="id"
+          :data="treeModeData"
+          :props="{ children: 'children', label: 'label' }"
+          :indent="20"
+          :expand-on-click-node="false"
+          highlight-current
+          :empty-text="loading ? '链路加载中…' : '暂无链路'"
+          @node-click="onTreeModeNodeClick"
+          @node-expand="onAnyNodeExpand"
+        >
+          <template #label="{ node }">
+            <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
+              <span class="trace-row-main">
+                <span class="trace-id" :title="tn(node).traceId">{{ tn(node).traceId || "-" }}</span>
+                <span class="meta-badge trace-provider-badge">{{ providerLabel(tn(node).traceProvider) }}</span>
+                <span class="trace-time" :title="`${formatTs(tn(node).firstTs, true)} ~ ${formatTs(tn(node).lastTs, true)}`">{{ formatClock(tn(node).firstTs) }}</span>
+              </span>
+              <span class="trace-row-sub">
+                <span class="trace-node-metrics">
+                  <span class="meta-badge">事件 {{ tn(node).count ?? 0 }}</span>
+                  <span class="meta-badge" :class="{ 'is-error': Number(tn(node).errorCount) > 0 }">错误 {{ tn(node).errorCount ?? 0 }}</span>
+                  <span class="meta-badge">{{ formatDuration(tn(node).durationMs) }}</span>
+                </span>
+                <span class="trace-node-tags">
+                  <span v-for="a in (tn(node).apps ?? []).slice(0, 2)" :key="`t-a-${a}`" class="node-chip">{{ a }}</span>
+                  <span v-for="inst in (tn(node).instances ?? []).slice(0, 2)" :key="`t-i-${inst}`" class="node-chip node-chip--muted">{{ inst }}</span>
+                </span>
+              </span>
+            </span>
+            <span v-else-if="tn(node).kind === 'event'" class="trace-event-row">
+              <span class="trace-event-time">{{ formatClock(tn(node).ts) }}</span>
+              <span class="meta-badge" :class="{ 'is-error': tn(node).level === 'ERROR' }">{{ tn(node).level }}</span>
+              <span class="trace-event-logger" :title="tn(node).logger">{{ tn(node).logger }}</span>
+              <span class="trace-event-message" :title="tn(node).message">{{ tn(node).message }}</span>
+            </span>
+            <span v-else class="trace-placeholder-row">{{ tn(node).label }}</span>
+          </template>
+        </ReTree>
+      </div>
+      <p class="trace-panel-foot">树模式只渲染这一栏；切回「分栏」可看时间轴、流程图与后端 Span</p>
+    </section>
 
     <!-- 窄容器按需打开详情 -->
     <ReDrawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
@@ -1694,6 +1861,67 @@ onMounted(async () => {
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* ==================== 树模式（单栏 lazy 展开） ==================== */
+.trace-tree-full {
+  min-height: 0;
+}
+
+.trace-tree-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* 事件行：time + level + logger + message，单行省略 */
+.trace-event-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 2px 8px 2px 0;
+  font-size: 12px;
+  line-height: 20px;
+  overflow: hidden;
+}
+
+.trace-event-time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.trace-event-logger {
+  flex: 0 1 220px;
+  min-width: 60px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trace-event-message {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trace-placeholder-row {
+  display: inline-block;
+  padding: 2px 8px 2px 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.tf-layout {
+  min-width: 132px;
 }
 
 .node-chip {

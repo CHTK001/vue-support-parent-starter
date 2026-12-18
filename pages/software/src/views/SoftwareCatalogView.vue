@@ -12,6 +12,7 @@ import { isAdmin, message } from "@repo/core";
 import ReTable from "@repo/ui/re-table";
 import ReButton from "@repo/ui/re-button";
 import ReDialog from "@repo/ui/re-dialog";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReInput from "@repo/ui/re-input";
 import ReTag from "@repo/ui/re-tag";
 import { ReFormItem } from "@repo/ui/re-kit";
@@ -37,6 +38,7 @@ import {
   updateSoftware,
 } from "../api/softwareApi";
 import { architectureText, displayName, formatBytes, platformText, splitTags } from "../utils/display";
+import { tileColor } from "../utils/tile";
 import type { SwSoftware, SwVersion } from "../types/software";
 
 defineOptions({ name: "SoftwareCatalogView" });
@@ -126,13 +128,6 @@ async function ensureLogo(row: SwSoftware) {
 function logoOf(row: SwSoftware): string | undefined {
   const id = row.providerId;
   return id ? logos[id] : undefined;
-}
-
-function tileColor(name: string): string {
-  const palette = ["#4a9bd9", "#5ac8a0", "#e6a23c", "#9b7ede", "#e26d6d", "#3aa6a6"];
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) % 997;
-  return palette[hash % palette.length];
 }
 
 onBeforeUnmount(() => {
@@ -562,7 +557,7 @@ onMounted(() => {
     <ReDialog v-model="versionsVisible" :title="`${displayName(versionsOf?.displayName || versionsOf?.name, '软件')} · 版本`" width="1080" footer-hidden>
       <div class="sw-versions-head">
         <div class="sw-versions-filters">
-          <el-segmented v-model="versionFilter" :options="[{ label: '全部', value: '' }, { label: '已下载', value: 'downloaded' }, { label: '未下载', value: 'pending' }]" size="small" />
+          <ReSegmented v-model="versionFilter" :options="[{ label: '全部', value: '' }, { label: '已下载', value: 'downloaded' }, { label: '未下载', value: 'pending' }]" size="small" />
           <span class="sw-dim">共 {{ versions.length }} 个版本，已选 {{ versionSelection.length }} 个</span>
         </div>
         <div v-if="canManage" class="sw-versions-batch">

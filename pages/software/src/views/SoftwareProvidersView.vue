@@ -28,6 +28,7 @@ import {
   updateProvider,
 } from "../api/softwareApi";
 import { architectureText, categoryText, displayName, parseJsonArray, platformText, vendorText } from "../utils/display";
+import { tileColor } from "../utils/tile";
 import type { ProviderPageQuery, SwProvider } from "../types/software";
 
 defineOptions({ name: "SoftwareProvidersView" });
@@ -325,21 +326,6 @@ function releaseLogos() {
     if (url) URL.revokeObjectURL(url);
     delete logos[Number(key)];
   }
-}
-
-const TILE_TOKENS = [
-  "--el-color-primary",
-  "--el-color-success",
-  "--el-color-warning",
-  "--el-color-danger",
-  "--el-color-info",
-];
-
-function tileColor(name: string): string {
-  const key = (name ?? "").trim().toLowerCase();
-  let hash = 0;
-  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  return `var(${TILE_TOKENS[hash % TILE_TOKENS.length]})`;
 }
 
 /* ==================== 分页 ==================== */

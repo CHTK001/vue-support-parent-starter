@@ -14,11 +14,13 @@ const props = withDefaults(defineProps<{
   maxWidth?: number;
   /** Page-specific class for isolated menu styling. */
   panelClass?: string;
+  /** 视觉变体：icon=左图标列（默认）；text=纯文字行（参考 IntelliJ 右键菜单） */
+  variant?: "icon" | "text";
   /** 不传时由 open / close 管理；传入后同步父组件显隐。 */
   visible?: boolean;
   x?: number;
   y?: number;
-}>(), { title: "", subtitle: "", minWidth: 204, maxWidth: 320, panelClass: "", visible: undefined });
+}>(), { title: "", subtitle: "", minWidth: 204, maxWidth: 320, panelClass: "", variant: "icon", visible: undefined });
 
 const emit = defineEmits<{
   select: [command: string];
@@ -108,6 +110,7 @@ defineExpose({ open, close });
       v-if="visible" :key="epoch" ref="panel" :items="items" :title="title" :subtitle="subtitle"
       :x="ctxX" :y="ctxY" :min-width="minWidth" :max-width="maxWidth"
       :panel-class="panelClass"
+      :variant="variant"
       @select="select" @dismiss="close"
       @item-contextmenu="(c: string, e: MouseEvent) => emit('item-contextmenu', c, e)"
     />

@@ -56,7 +56,7 @@ export const loggerCommands: PageCommandsConfig = {
     },
     {
       id: "blocked",
-      title: "SDK 封锁管理",
+      title: "日志防火墙",
       titleKey: "pageCommands.logger.blocked",
       path: "/logger/blocked",
       icon: "Lock",
