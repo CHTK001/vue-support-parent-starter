@@ -527,7 +527,7 @@
                   <b>{{ activeAccount.kind === 'EMAIL' ? '收 / 发信箱' : '短信发信' }}</b>
                   <span>
                     {{ activeAccount.kind === 'EMAIL'
-                      ? `收信走 ${(activeAccount.config as Record<string, unknown> | undefined)?.inboxMode === 'pop3' ? 'POP3' : 'IMAP'}，发信走 SMTP，全部在应用内抽屉完成，不跳外部门户；打开即拉最新邮件，未读排在前面。`
+                      ? `收信走 ${(activeAccount.config as Record<string, unknown> | undefined)?.inboxMode === 'pop3' ? 'POP3' : 'IMAP'}，发信走 SMTP；只有服务商已开启客户端服务并填授权码才收得到邮件。`
                       : '发送走 MessagePush；短信没有收件箱，打开后直接写短信。' }}
                   </span>
                 </div>
@@ -545,6 +545,11 @@
                   <span class="v mono">{{ endpointText(activeAccount) || '—' }}</span>
                 </div>
               </div>
+              <p v-if="activeAccount.kind === 'EMAIL'" class="pane-tip">
+                没收到信先看这里：服务商侧没开启
+                {{ (activeAccount.config as Record<string, unknown> | undefined)?.inboxMode === 'pop3' ? 'POP3' : 'IMAP' }}
+                / SMTP 时登录会被拒绝，同步只会报认证失败。开启入口与三步操作在「账号资产 → 编辑 → 常用预置」下方。
+              </p>
             </div>
           </div>
 

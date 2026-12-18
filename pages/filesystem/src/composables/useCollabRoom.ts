@@ -92,13 +92,18 @@ export function useCollabRoom(
     room.value = handle;
     if (activity) applyActivity(activity);
     status.value = handle.provider.wsconnected ? "connected" : "connecting";
-    offStatus = handle.provider.on("status", (event: { status: CollabConnState }) => {
+    // lib0 的 Observable#on 返回 void，必须自己保留 handler 引用再 off
+    const onStatus = (event: { status: CollabConnState }): void => {
       status.value = event.status;
-    });
-    offSync = handle.provider.on("synced", (isSynced: boolean) => {
+    };
+    const onSynced = (isSynced: boolean): void => {
       synced.value = isSynced;
-    });
+    };
+    handle.provider.on("status", onStatus);
+    handle.provider.on("synced", onSynced);
     handle.provider.awareness.on("change", refreshPeers);
+    offStatus = () => handle.provider.off("status", onStatus);
+    offSync = () => handle.provider.off("synced", onSynced);
     offAwareness = () => handle.provider.awareness.off("change", refreshPeers);
     refreshPeers();
   });

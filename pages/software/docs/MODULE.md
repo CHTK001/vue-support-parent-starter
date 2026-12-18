@@ -41,15 +41,17 @@
 - ~~软件卡片角标细化（未检查/待备份/可升级/已备份 四态 + 悬停说明）~~（2026-12-16，证据：SoftwareCatalogView.badgeOf/badgeHint 与卡片 ReTag 的 title 绑定；定向 vue-tsc 28 条基线零新增、BOM=0/FFFD=0；界面截图因 8848 被他会话静态验收服务占用未取得，如实标注；主报告 §20.11）
 - ~~生产级逐控件浏览器验收（四页 62 条断言）~~（2026-12-17，证据：`Playwright 完整 Chromium（channel:'chromium'）` + dist 静态伺服 + `/ms`/`/v2` 反代 194:8082；软件管理 26/26、提供商管理 14/14、配置管理 12/12、软件任务 10/10，共 62/62 PASS，65 张断言截图 + `results-<page>.json` + `summary.json` + `截图索引.md` 在 `D:\ch\验收报告\04-系统\软件资源维护模块部署与验收\生产级全控件\`。其中 `catalog#25 版本弹窗表头全选` 首轮是**假通过**（正则命中「已选 0 个」），17:16 按固定列 wrapper 勾选定点复核「已选 89 / 批量按钮 89 / 共 89 个版本」后为真实通过，证据 `probe25-result.json`。主报告 §20.12）
 - ~~界面五项整改（枚举中文化 / view 通用多选 / 提供商分页左上 / 配置间距 / modern 数字框）~~（2026-12-17，证据：`display.ts` 新增 `categoryText/vendorText/platformText/architectureText` 并接入软件管理 meta、提供商卡片与分类分段、平台/架构筛选选项；`ReTableView` 新增 `selectedRowKeys` 外同步、移除选中态左缘竖条，`ReTable` 的 view/card `selectable` 纳入 `config.selection.enable`，软件管理改用通用勾选（勾 1 项→批量检查（1）、全选→50/50 且按钮 50）；提供商分页移到筛选行下方靠左（`pager(y=224) < grid(y=260)`，x 对齐）；配置管理 row `padding-top:14px`、分组 10px；数字项 `layout="modern"`（`.rm-number` 5 个、`.el-input-number` 0）。验证探针 `temp/software-rebuild/probe-ui6.cjs` **16/16 PASS**（`temp/software-shots2/results.json`），截图 `生产级全控件\ui6-01-*.png`、`ui6-04-*.png`（providers/settings/jobs 截图在 21:26 失败重跑中被覆盖已删除，结论以 `temp/software-shots2/results.json` 断言值为准）；dist 于 20:05 重建。主报告 §20.13）
+- ~~界面审计两项落地（色块令牌化 + 版本弹窗换 ReSegmented）~~（2026-12-18，证据：新建 `pages/software/src/utils/tile.ts`（`TILE_TOKENS = --el-color-primary/success/warning/danger/info` + 名称散列）并在软件管理/提供商两处引用，删除 `SoftwareCatalogView` 的 hex 调色板与两处重复 `tileColor`；版本弹窗 `el-segmented` 换 `ReSegmented v-model="versionFilter"`（`size="small"`、同三档 options）。静态闸门：`pages/software/src` 的 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处；三个改动 SFC `@vue/compiler-sfc` 解析/编译 `BAD=0`。两仓 `design-plans/` 计划：`software-catalog-tile-token.md`、`software-version-filter-segmented.md`。**浏览器复验与产物构建被环境阻塞（见 §5）**；主报告 §20.14）
 
 ## 5. 任务：进行中
 
-- 追加控件断言（batch3，2026-12-17 21:37 起被阻断）：ReTable 刷新/列设置/布局切换、提供商查询按钮与分类「库」、配置数字项与枚举项写回还原、任务详情关闭。**阻塞原因不在本模块**：194 从 21:30 起 `POST /v2/user/login` 恒回 `S0503C0000 请先完成人机验证`（`ThirdPartyCaptchaGate` 闸门，登录页又不渲染验证控件），`curl` 与浏览器一致，拿不到新 token 就进不去页面。闸门放行或登录页补验证控件后直接复跑 `temp/software-rebuild/probe-ui6-b3.cjs`。
+- 计划 #1/#2 的**浏览器复验**（2026-12-18 起被环境阻塞）：代码与静态门禁已通过——`pages/software/src` 内 `hex=0`、`<el-segmented>=0`、`function tileColor` 仅 1 处（`utils/tile.ts`）、三个改动 SFC 的 `@vue/compiler-sfc` 解析+编译 `BAD=0`。阻塞点：① `vite build` 在 ~3GB 内存被看门狗杀（`build-plan12c.log` 无 `built in`，dist 停在半成品），拿不到可验收产物；② 194 `8082` 间歇 000；③ 8848 当前属主不是本仓源 dev（`sourceDev=False`），`/src/main.ts` 也出现 000。解除后用 `ACCEPT_EXTERNAL=1 node temp/software-rebuild/probe-ui6.cjs` 与 `probe-ui6-b3.cjs` 复跑。
 
 
 ## 6. 任务：未完成
 
-- batch3 十一条控件断言待跑（证据口径同 §4：真点 + 网络/业务回读 + 截图）。
+- batch3 十一条控件断言待跑（ReTable 刷新/列设置/布局切换、提供商查询按钮与分类「库」、配置数字与枚举写回还原、任务详情关闭）——同上阻塞。
+- 计划 #1/#2 的浏览器复验（色块在明暗主题下的取色、版本弹窗分段切换）——同上阻塞。
 
 ## 7. 上下文说明（大任务后必更新）
 

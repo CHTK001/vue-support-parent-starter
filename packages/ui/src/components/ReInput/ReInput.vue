@@ -38,7 +38,7 @@ const model = defineModel<string | number | null | undefined>({ default: "" });
 
 /** 生成随机编号：前缀 + 时间戳 + 随机串，可通过 randomPrefix / randomLength 调整。 */
 function generateRandom(): void {
-  if (props.disabled || props.readonly) return;
+  if (props.disabled || isReadonly.value) return;
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTUVWXYZ";
   const bytes = new Uint8Array(Math.max(1, Math.min(64, props.randomLength)));
   crypto.getRandomValues(bytes);
@@ -59,7 +59,16 @@ const props = withDefaults(
     placeholder?: string;
     clearable?: boolean;
     disabled?: boolean;
-    readonly?: boolean;
+    /**
+     * 只读。
+     *
+     * <ul>
+     *   <li>{@code true}：常规只读外观（保留输入框边框与底色，仅不可编辑）；</li>
+     *   <li>{@code "none"}：只读且<b>按纯文本呈现</b> —— 去掉外框、底色与内边距，
+     *       文字与普通正文同色，用于「只读展示但仍在表单栅格里对齐」的字段。</li>
+     * </ul>
+     */
+    readonly?: boolean | "none";
     showPassword?: boolean;
     showWordLimit?: boolean;
     maxlength?: number | string;
@@ -190,6 +199,17 @@ const props = withDefaults(
 );
 
 /**
+ * 只读是否生效：`true` 与 `"none"` 都算只读（后者额外去边框、按纯文本呈现）。
+ *
+ * <p>单独派生而不直接用 {@code props.readonly}：它是联合类型，直接透传给 ElInput / Modern
+ * 布局的布尔 prop 会带上 "none" 字符串；这里统一收敛成布尔，视图侧只看这个值。</p>
+ */
+const isReadonly = computed<boolean>(() => props.readonly === true || props.readonly === "none");
+
+/** `readonly="none"`：只读且按纯文本呈现（无外框、无底色、无内边距） */
+const readonlyPlain = computed<boolean>(() => props.readonly === "none");
+
+/**
  * 默认占位提示：未显式传 placeholder 时按输入类型给一句业务无关的提示，
  * 避免表单出现「空输入框无法判断填什么」。显式传 placeholder 时原样生效。
  */
@@ -276,7 +296,7 @@ const modernRef = ref<{ focusAt: (position: number) => void; focusTextEnd?: () =
  * @param e 原生 paste 事件（el 布局由 ElInput 转发到真实 input，modern 由包裹层冒泡）
  */
 function onPaste(e: ClipboardEvent): void {
-  if (props.disabled || props.readonly) return;
+  if (props.disabled || isReadonly.value) return;
   if (!props.autoTextarea || isMultiline.value || !allowsAutoTextarea.value) return;
   const text = e.clipboardData?.getData("text") ?? "";
   if (!/[\r\n]/.test(text)) return;

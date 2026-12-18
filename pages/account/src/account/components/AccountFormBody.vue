@@ -140,6 +140,42 @@
               <div class="field-hint">一键填入该服务商的发信地址端口与收信主机（SSL 口径），可再手动微调。</div>
             </ReFormItem>
           </ReCol>
+          <ReCol :span="24">
+            <div class="mail-setup">
+              <div class="mail-setup__head">
+                <ReIcon name="Warning" :size="13" />
+                <b>{{ emailSetup.title }}：先在服务商官网开启客户端服务</b>
+              </div>
+              <p class="mail-setup__lead">
+                只有开启 <b>SMTP</b>（发信）与 <b>IMAP / POP3</b>（收信）并拿到<b>授权码</b>之后，
+                本系统才收得到邮件；未开启时同步会报认证失败，界面上看起来就是「没有邮件」。
+              </p>
+              <ol class="mail-setup__steps">
+                <li v-for="step in emailSetup.steps" :key="step">{{ step }}</li>
+              </ol>
+              <div class="mail-setup__links">
+                <a
+                  v-if="emailSetup.enableUrl"
+                  class="mail-setup__link"
+                  :href="emailSetup.enableUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ReIcon name="Promotion" :size="12" />
+                  {{ emailSetup.enableLabel }}
+                </a>
+                <a
+                  v-if="emailSetup.helpUrl"
+                  class="mail-setup__link is-plain"
+                  :href="emailSetup.helpUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  官方帮助
+                </a>
+              </div>
+            </div>
+          </ReCol>
           <ReCol :span="8">
             <ReFormItem label="发信端口" prop="port">
               <el-input-number v-model="form.port" :min="1" :max="65535" controls-position="right" class="w-full" />
@@ -402,6 +438,7 @@ import ReIcon from '@repo/ui/re-icon';
 import MessageTemplateSelect from '../../template/components/MessageTemplateSelect.vue';
 import { confirmThen } from '../../shared/confirmThen';
 import { providerLabel } from '../secretProviders';
+import { providerSetupOf } from '../utils/mailProviderSetup';
 import { ACCOUNT_CAPABILITY_TAGS, readCapabilityKeys } from '../capabilities';
 import ProviderLogo from '../views/components/ProviderLogo.vue';
 import { ReRow, ReCol, ReFormItem, ReOption } from '@repo/ui/re-kit';
@@ -755,6 +792,15 @@ const secretHint = computed(() =>
 const useKeyRef = computed(
   () => (form.kind === 'SMS' || form.kind === 'API_KEY') && form.keyMode === 'ref',
 );
+
+/**
+ * 当前邮箱服务商的开通指引（官网入口 + 三步操作）。
+ *
+ * <p>按「邮箱地址域名 → 厂商 → 服务地址域名」推断；认不出时给通用步骤，
+ * 不编造入口链接。用户改了地址 / 预置，指引随之切换。</p>
+ */
+const emailSetup = computed(() =>
+  providerSetupOf({ username: form.username, vendor: form.vendor, endpoint: form.endpoint }));
 
 /** 密钥类型中文名（多值取第一个，保持下拉行紧凑；与密钥管理页同一套词表） */
 function typeLabel(secretType?: string | null): string {
@@ -1620,6 +1666,58 @@ watch(
 .preset-chip:hover {
   border-color: var(--el-color-primary);
   background: var(--el-color-primary-light-8);
+}
+/* 开通指引：服务商侧没开 SMTP/IMAP 就收不到信，这里给官网入口与操作步骤 */
+.mail-setup {
+  margin: 2px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--brand-50);
+}
+.mail-setup__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--brand-600);
+  font-size: 12.5px;
+}
+.mail-setup__lead {
+  margin: 6px 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.mail-setup__lead b {
+  color: var(--text-primary);
+}
+.mail-setup__steps {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.mail-setup__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.mail-setup__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--brand-600);
+  font-size: 12px;
+  text-decoration: none;
+}
+.mail-setup__link:hover {
+  text-decoration: underline;
+}
+.mail-setup__link.is-plain {
+  color: var(--text-secondary);
 }
 .hint-block {
   margin: -4px 0 10px 8px;

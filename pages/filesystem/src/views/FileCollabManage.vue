@@ -1,15 +1,25 @@
 <!--
-  协同管理 —— 文件管理器样式重构。
+  共享文件（协同管理）—— 文件管理器样式 + Yjs 实时协同。
 
   结构：
     - 左侧目录树：从协同文档的 path 字段聚合出虚拟目录（层级缩进 + 文档数）
     - 主区卡片网格：真实 Office 图标 + 文件名 + 大小，圆角卡片
+    - 列表头：Yjs awareness 在线成员（谁在线 / 谁正在编辑哪份文档）
     - 右键菜单：打开 / 重命名 / 复制 / 下载 / 分享连接 / 历史记录 / 权限 / 删除
     - 新建协同：excel/word/text 三类；支持上传 xlsx/docx/txt 转为协同
     - 打开协同：ReLoader 加载态 → 全屏专注层（非弹框）
     - 版本历史：查看 / 「回退」（复制历史版本为新文件）
 
-  数据来源：@pages/filesystem/api/filestorageApi 的 fileCollab* 系列。
+  协同口径（2026-12-18 起由 Yjs 接管）：
+    - 在线成员与文件清单走 y-websocket 房间（awareness + Y.Map("docs")），
+      公开文档的新增 / 重命名 / 归档 / 删除会实时出现在其他成员的列表里；
+    - 私有文档不进共享房间（房间不做鉴权，避免泄漏别人的私有文件名），
+      仍靠后端接口与 SSE 发现；
+    - 文档内容：Excel/Word 只保留预览与快照保存（office-engine 的 OT 协议
+      无法被 Yjs 接管），文本文档用 Y.Text 做真正的多人同时编辑。
+
+  数据来源：@pages/filesystem/api/filestorageApi 的 fileCollab* 系列；
+  实时层：utils/collabRoom.ts + composables/useCollabRoom.ts。
 -->
 
 <template>
@@ -547,15 +557,21 @@ const presenceTitle = computed(() => {
     .join("；");
 });
 
-/** 共享清单条目（只放公开文档） */
+/**
+ * 共享清单条目（只放公开文档）。
+ *
+ * <p>{@code deleted=true} 是墓碑：发布方在文档归档 / 删除 / 转私有后留下它，
+ * 其他在线成员据此把条目移出列表，避免「别人删了、我这边还挂着」。</p>
+ */
 interface SpaceDocEntry {
   id: string;
-  fileName: string;
-  type: CollabDocType;
+  deleted?: boolean;
+  fileName?: string;
+  type?: CollabDocType;
   size?: number;
-  path: string;
-  owner: string;
-  visibility: CollabVisibility;
+  path?: string;
+  owner?: string;
+  visibility?: CollabVisibility;
   updatedAt: number;
 }
 
@@ -563,6 +579,8 @@ interface SpaceDocEntry {
 const spaceMap = shallowRef<Y.Map<SpaceDocEntry> | null>(null);
 /** 清单是否已经拿到过一次后端权威列表（没拿到前不许写/剪，避免把整张表清空） */
 const listReady = ref(false);
+/** 本端发布过的条目：只有自己发布的才能写墓碑，避免误删别人的清单 */
+const publishedIds = new Set<string>();
 /** 远端变更的应用中标记（避免本地 watch 反写造成回环） */
 let applyingRemoteDocs = false;
 /** 发布节流定时器 */
@@ -588,15 +606,17 @@ function spaceEntryOf(d: FileCollabInfo): SpaceDocEntry {
 function publishSpaceDocs(): void {
   const map = spaceMap.value;
   if (!map || !listReady.value) return;
-  const incoming = new Map<string, SpaceDocEntry>();
+  const seen = new Map<string, SpaceDocEntry>();
   for (const d of allDocs.value) {
-    if (d.visibility === "PUBLIC") incoming.set(d.id, spaceEntryOf(d));
+    if (d.visibility === "PUBLIC") seen.set(d.id, spaceEntryOf(d));
   }
+  const now = Date.now();
   map.doc?.transact(() => {
-    incoming.forEach((entry, id) => {
+    seen.forEach((entry, id) => {
       const prev = map.get(id);
       if (
         !prev
+        || prev.deleted
         || prev.fileName !== entry.fileName
         || prev.path !== entry.path
         || prev.size !== entry.size
@@ -605,11 +625,19 @@ function publishSpaceDocs(): void {
         map.set(id, entry);
       }
     });
-    // 本地已看不到的公开文档（归档 / 删除 / 转私有）从共享清单移除
-    Array.from(map.keys()).forEach((id) => {
-      if (!incoming.has(id)) map.delete(id);
+    // 本端发布过、现在已不可见的公开文档（归档 / 删除 / 转私有）写墓碑
+    publishedIds.forEach((id) => {
+      if (seen.has(id)) return;
+      const prev = map.get(id);
+      if (!prev || prev.deleted) return;
+      map.set(id, { id, deleted: true, updatedAt: now });
+    });
+    // 墓碑只保留 10 分钟：足够覆盖在线成员，之后的可见性由后端列表兜底
+    map.forEach((entry, id) => {
+      if (entry.deleted && now - entry.updatedAt > 10 * 60 * 1000) map.delete(id);
     });
   });
+  seen.forEach((_, id) => publishedIds.add(id));
 }
 
 /** 安排一次发布（同一轮刷新只发一次） */
@@ -624,19 +652,23 @@ function schedulePublishSpaceDocs(): void {
 /**
  * 把共享清单的变化合进本地列表。
  *
- * <p>只处理公开文档：私有文档本来就不在共享清单里，不能因为「清单里没有」
- * 就把本地有权限看到的私有文档删掉。</p>
+ * <p>只增改与墓碑删除：私有文档本来就不在共享清单里，不能因为「清单里没有」
+ * 就把本地有权限看到的私有文档删掉；因此这里**不做**「清单缺失即删除」的剪枝。</p>
  */
 function applySpaceDocs(): void {
   const map = spaceMap.value;
   if (!map || !listReady.value) return;
   applyingRemoteDocs = true;
+  let changed = false;
   try {
     const byId = new Map<string, FileCollabInfo>();
     for (const d of allDocs.value) byId.set(d.id, d);
-    const mapIds = new Set<string>();
     map.forEach((entry, id) => {
-      mapIds.add(id);
+      if (entry.deleted) {
+        if (byId.delete(id)) changed = true;
+        return;
+      }
+      if (!entry.fileName || !entry.type || !entry.visibility) return;
       const cur = byId.get(id);
       if (!cur) {
         // 别的成员新建了公开文档：先按清单条目上屏，下一次刷新再取权威字段
@@ -645,43 +677,56 @@ function applySpaceDocs(): void {
           bucket: "",
           objectKey: "",
           fileName: entry.fileName,
-          owner: entry.owner,
+          owner: entry.owner ?? "",
           visibility: entry.visibility,
           allowedUserIds: [],
           createdAt: entry.updatedAt,
           updatedAt: entry.updatedAt,
           version: 0,
-          path: entry.path,
+          path: entry.path ?? "",
           type: entry.type,
           size: entry.size,
-          canWrite: true,
+          canWrite: entry.visibility === "PUBLIC",
           isOwner: false,
         });
+        changed = true;
         return;
       }
-      if (cur.fileName !== entry.fileName) cur.fileName = entry.fileName;
-      if (cur.path !== entry.path) cur.path = entry.path;
-      if (cur.size !== entry.size) cur.size = entry.size;
-      if (cur.updatedAt !== entry.updatedAt) cur.updatedAt = entry.updatedAt;
+      if (cur.fileName !== entry.fileName) {
+        cur.fileName = entry.fileName;
+        changed = true;
+      }
+      if (cur.path !== (entry.path ?? "")) {
+        cur.path = entry.path ?? "";
+        changed = true;
+      }
+      if (cur.size !== entry.size) {
+        cur.size = entry.size;
+        changed = true;
+      }
+      if (cur.updatedAt !== entry.updatedAt) {
+        cur.updatedAt = entry.updatedAt;
+        changed = true;
+      }
     });
-    const next = Array.from(byId.values()).filter(
-      (d) => d.visibility !== "PUBLIC" || mapIds.has(d.id),
-    );
-    const changed = next.length !== allDocs.value.length
-      || next.some((d, i) => allDocs.value[i]?.id !== d.id);
-    allDocs.value = next;
-    if (viewMode.value === "all" && !keyword.value.trim() && !globalSearch.value && !currentPath.value) {
-      docs.value = next;
-    } else if (changed) {
-      void loadDocs();
+    if (changed) {
+      const next = Array.from(byId.values());
+      allDocs.value = next;
+      if (viewMode.value === "all" && !keyword.value.trim() && !globalSearch.value && !currentPath.value) {
+        docs.value = next;
+      } else {
+        void loadDocs();
+      }
     }
   } finally {
     applyingRemoteDocs = false;
   }
-  // 计数与权威字段稍后回查一次（不阻塞交互）
-  window.setTimeout(() => {
-    void refreshCounts();
-  }, 600);
+  if (changed) {
+    // 计数与（新增条目的）权威字段稍后回查一次，不阻塞交互
+    window.setTimeout(() => {
+      void refreshCounts();
+    }, 600);
+  }
 }
 
 /** 本地列表变化 → 发布到共享清单 */

@@ -188,6 +188,7 @@ watch(hostId, () => {
 onMounted(() => {
   reload();
   // 九段分区推送：info 更新全机口径，processes 触发进程页静默重取（刷新节奏由后端配置决定）
+  hostAssetsSse.open();
   offSection = hostAssetsSse.onHostSection(push => {
     if (push.hostId !== hostId.value) return;
     if (push.section === "info") applyWhole(push.data as Record<string, unknown> | null);

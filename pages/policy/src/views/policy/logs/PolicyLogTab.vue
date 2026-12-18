@@ -58,7 +58,13 @@ let off: (() => void) | null = null;
 
 onMounted(async () => {
   off = onPolicyLog(push);
-  // 首屏种子：后端 PolicyHitCollector 的真实累计计数（不是伪造的历史）
+  // 先放行渲染（事件随时可能到），命中汇总异步补进来；取不到就只显示实时事件，不阻塞
+  seeded.value = true;
+  await mergeHitSnapshot();
+});
+
+/** 把后端 PolicyHitCollector 的真实累计计数补成「命中」行（不阻塞首屏） */
+async function mergeHitSnapshot(): Promise<void> {
   const res = await policyHitCounts().catch(() => null);
   const counts = (res?.data ?? {}) as Record<string, number>;
   const seeds = Object.entries(counts)
@@ -72,9 +78,10 @@ onMounted(async () => {
       event: t("policy.log.event.hitSnapshot"),
       detail: `${key} = ${v}`,
     }));
-  events.value = seeds;
-  seeded.value = true;
-});
+  if (!seeds.length) return;
+  const live = events.value.filter((e) => e.id !== undefined && e.event !== t("policy.log.event.hitSnapshot"));
+  events.value = [...seeds, ...live].slice(0, 300);
+}
 
 onBeforeUnmount(() => {
   off?.();
@@ -91,21 +98,7 @@ function clearAll(): void {
 }
 
 async function reloadSeed(): Promise<void> {
-  seeded.value = false;
-  const res = await policyHitCounts().catch(() => null);
-  const counts = (res?.data ?? {}) as Record<string, number>;
-  const seeds = Object.entries(counts)
-    .filter(([, v]) => Number(v) > 0)
-    .slice(0, 20)
-    .map(([key, v], i) => ({
-      id: -1 - i,
-      at: new Date().toISOString(),
-      source: "hit" as PolicyLogSource,
-      event: t("policy.log.event.hitSnapshot"),
-      detail: `${key} = ${v}`,
-    }));
-  events.value = [...seeds, ...events.value].slice(0, 300);
-  seeded.value = true;
+  await mergeHitSnapshot();
 }
 
 const fmt = (iso: string): string => (iso || "").slice(11, 19);
