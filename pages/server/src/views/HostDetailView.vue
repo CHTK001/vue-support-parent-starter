@@ -9,11 +9,11 @@
  * <p>主机标识来源：`/host/:id` 的路由参数，或加密入口 `/host?hostId=68`
  * （query 由路由层 `parseQuery` 解密）。嵌入主机工作区时用 `props.hostId`。</p>
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReButton from "@repo/ui/re-button";
-import { fetchHostProfileSection, getHost } from "../api";
-import ArgusProcesses from "../components/profile/ArgusProcesses.vue";
+import { fetchHostProfile, fetchHostProfileSection, getHost } from "../api";
+import ArgusProcesses, { type WholeMachine } from "../components/profile/ArgusProcesses.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 
 const route = useRoute();
@@ -109,6 +109,41 @@ async function loadDisks(): Promise<void> {
   }
 }
 
+/** 全机口径（CPU/内存/缓存/分页缓冲/线程/句柄/运行时长）：进程页表头合计与底栏都读它 */
+const whole = ref<WholeMachine | null>(null);
+let wholeTimer: number | null = null;
+
+async function loadWhole(): Promise<void> {
+  const id = hostId.value;
+  if (!id) {
+    whole.value = null;
+    return;
+  }
+  try {
+    const profile = await fetchHostProfile(id);
+    const info = (profile?.info ?? {}) as Record<string, unknown>;
+    const n = (v: unknown): number | null => {
+      const x = Number(v);
+      return v == null || !Number.isFinite(x) ? null : x;
+    };
+    whole.value = {
+      cpuPercent: n(info.cpuPercent),
+      memUsedMb: n(info.memoryMb),
+      memTotalMb: n(info.memoryTotalMb),
+      cachedBytes: n(info.cachedBytes),
+      pagefileUsedMb: n(info.pagefileUsedMb),
+      pagefileTotalMb: n(info.pagefileTotalMb),
+      uptimeSec: n(info.uptimeSec),
+      threadCount: n(info.threadCount),
+      handleCount: n(info.handleCount),
+      processCount: n(info.processCount),
+      gpuPercent: n(info.gpuPercent),
+    };
+  } catch {
+    whole.value = null;
+  }
+}
+
 async function loadHost(): Promise<void> {
   const id = hostId.value;
   if (!id) {
@@ -132,6 +167,7 @@ async function loadHost(): Promise<void> {
 function reload(): void {
   void loadHost();
   void loadDisks();
+  void loadWhole();
 }
 
 watch(hostId, () => {
@@ -141,7 +177,14 @@ watch(hostId, () => {
   reload();
 }, { immediate: false });
 
-onMounted(reload);
+onMounted(() => {
+  reload();
+  // 全机口径（CPU/缓存/句柄…）比进程列表变化慢，5 秒刷一次就够
+  wholeTimer = window.setInterval(() => void loadWhole(), 5000);
+});
+onBeforeUnmount(() => {
+  if (wholeTimer) window.clearInterval(wholeTimer);
+});
 </script>
 
 <template>
@@ -155,6 +198,7 @@ onMounted(reload);
       :host-id="hostId"
       :host-name="hostName"
       :spec="spec"
+      :whole="whole"
       :refresh-ms="2000"
     />
   </div>

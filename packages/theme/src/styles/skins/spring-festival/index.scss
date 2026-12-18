@@ -216,6 +216,8 @@ html.skin-spring-festival {
   --el-header-toolbar-collapse-bg-color: color-mix(in srgb, #fff 14%, transparent);
   --el-header-toolbar-collapse-hover-bg-color: color-mix(in srgb, #fff 26%, transparent);
   --koi-surface-header: var(--season-chrome);
+  --el-aside-logo-text-color: var(--season-on-chrome);
+  --el-aside-border-right-color: color-mix(in srgb, var(--season-gold) 38%, transparent);
   --el-header-optimum-color: var(--season-on-chrome);
   --el-header-optimum-hover-color: var(--season-gold);
   --el-header-optimum-active-color: var(--season-gold);
@@ -243,6 +245,8 @@ html.skin-spring-festival {
     --el-header-toolbar-collapse-bg-color: color-mix(in srgb, #fff 10%, transparent);
     --el-header-toolbar-collapse-hover-bg-color: color-mix(in srgb, #fff 18%, transparent);
     --koi-surface-header: var(--season-chrome-deep);
+    --el-aside-logo-text-color: var(--season-on-chrome);
+    --el-aside-border-right-color: color-mix(in srgb, var(--season-gold) 28%, transparent);
     --el-header-optimum-hover-color: var(--season-gold);
     --el-header-optimum-active-color: var(--season-gold);
     --el-header-optimum-hover-bg-color: color-mix(in srgb, #fff 10%, transparent);

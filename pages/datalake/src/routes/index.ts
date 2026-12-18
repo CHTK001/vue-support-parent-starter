@@ -53,6 +53,13 @@ export const datalakeRoutes: RouteConfigsTable[] = [
     meta: { title: "数据历史", icon: "Clock", showLink: true, keepAlive: true, rank: 6, isVisible: "1", reuseOnQueryChange: true },
   },
   {
+    path: "/datalake/travel",
+    name: "DatalakeTravel",
+    component: () => import("../views/TravelView.vue"),
+    // 时间回溯：原始行记录与数据库变更历史（/v2/travel/**），回滚只做预览。
+    meta: { title: "时间回溯", icon: "Clock", showLink: true, keepAlive: true, rank: 7, isVisible: "1", reuseOnQueryChange: true },
+  },
+  {
     path: "/datalake/console",
     name: "DatalakeConsole",
     component: () => import("../views/DatalakeView.vue"),

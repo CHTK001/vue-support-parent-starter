@@ -15,6 +15,7 @@ import { useI18n } from "vue-i18n";
 // 运行时不需要 echarts 本身，那份体积由 ReEChart 组件引入。
 import type { EChartsOption } from "echarts";
 import { policyHitCounts, policyHitDetail } from "../../../api/policyApi";
+import { emitPolicyLog } from "../log/policyEvents";
 import type { PolicyHitDetail, PolicyHitType, RateLimitRule } from "../../../api/policyTypes";
 
 export function usePolicyHit() {
@@ -37,7 +38,13 @@ export function usePolicyHit() {
   async function loadHitCounts(): Promise<void> {
     try {
       const res = await policyHitCounts();
-      hitCounts.value = res.data ?? {};
+      const next = (res.data ?? {}) as Record<string, number>;
+      // 命中是后端 PolicyHitCollector 的真实计数：把增量推给「日志管理」，让日志页不必自己轮询
+      for (const [key, val] of Object.entries(next)) {
+        const delta = Number(val) - Number(hitCounts.value[key] ?? 0);
+        if (delta > 0) emitPolicyLog("hit", "命中", `${key} +${delta}（累计 ${val}）`);
+      }
+      hitCounts.value = next;
     } catch {
       hitCounts.value = {};
     }

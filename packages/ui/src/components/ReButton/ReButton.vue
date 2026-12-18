@@ -424,6 +424,7 @@ function onClick(e: MouseEvent): void {
             ? { width: props.iconSize + 'px', height: props.iconSize + 'px' }
             : undefined
         "
+        class="re-button"
         :class="{ 're-button--icon-only': iconOnly }"
         v-bind="$attrs"
         @click="onClick"
@@ -458,6 +459,7 @@ function onClick(e: MouseEvent): void {
     :text="text"
     :bg="bg"
     :native-type="nativeType"
+    class="re-button"
     :class="{ 're-button--icon-only': iconOnly }"
     v-bind="$attrs"
     @click="onClick"
@@ -522,11 +524,24 @@ function onClick(e: MouseEvent): void {
 .re-button--icon-only :deep(.el-icon) {
   font-size: 14px;
 }
+</style>
+
+<style>
+/* 非 scoped：tooltip popper 渲染在 body 下，组件作用域的样式命中不到。
+   悬浮提示只做说明，不得吃掉按钮的点击。 */
+.re-btn-tip-popper {
+  pointer-events: none;
+}
 
 /* el 布局的 spinner 由 Element 自己渲染（`.el-icon.is-loading`），换节点是硬切。
-   这里只补一个入场缩放：旋转仍然是 Element 的 rotating 关键帧（显式列出，避免被
-   本规则顶掉），缩放走独立的 scale 属性，不与 transform 抢值，两者可以同时跑。 */
-:deep(.el-button .el-icon.is-loading) {
+   这里只补一个入场缩放：旋转仍然是 Element 的 rotating 关键帧（显式列出，避免被本
+   规则顶掉），缩放走独立的 scale 属性，不与 transform 抢值，两者可以同时跑。
+
+   必须写在非 scoped 块：el 布局下 ElButton 就是本组件的根元素，scoped 的 :deep(...)
+   会编译成 `[data-v-x] .el-button …`——要求「祖先」带 scope id，而根元素自己带 id 时
+   反而命中不到（实测 animationName 只有 rotating）。用 `.re-button` 限定作用范围，
+   只在 ReButton 渲染出的按钮上生效，不会波及页面里其它原生 el-button。 */
+.re-button .el-icon.is-loading {
   animation:
     rotating 2s linear infinite,
     re-button-loading-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -538,16 +553,8 @@ function onClick(e: MouseEvent): void {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :deep(.el-button .el-icon.is-loading) {
+  .re-button .el-icon.is-loading {
     animation: rotating 2s linear infinite;
   }
-}
-</style>
-
-<style>
-/* 非 scoped：tooltip popper 渲染在 body 下，组件作用域的样式命中不到。
-   悬浮提示只做说明，不得吃掉按钮的点击。 */
-.re-btn-tip-popper {
-  pointer-events: none;
 }
 </style>

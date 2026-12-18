@@ -19,8 +19,11 @@
   会把引擎内部的 dirty 状态清零；直接调 {@code client.call("save")} 不会清零，
   第二次编辑就再也收不到 dirty 回调，自动保存会静默失效。</p>
 
-  <p><b>协同同步</b>：版本号乐观锁 + SSE 推送 + 15s 轮询兜底。轮询只取版本号
-  （几十字节），版本没变就结束；本地有未保存改动时静默跳过，不打断输入。</p>
+  <p><b>同步口径（2026-12-18 Yjs 改造后）</b>：Excel/Word 不再做多人实时共同编辑
+  （office-engine 的协同协议不是 Yjs，无法被 y-websocket 接管），只保留
+  「预览 + 快照保存」：版本号乐观锁 + SSE 推送 + 15s 轮询兜底。别人保存后，
+  本地无未保存改动就整份重载，有改动则提示冲突，由用户决定刷新或先保存。
+  在线成员来自 Yjs awareness（共享空间房间），只用于展示，不参与文档内容同步。</p>
 
   @author Buffy
   @since 2026/11/06（office-engine 迁移：2026/11/07）
@@ -32,19 +35,26 @@
       <!-- 文件名由引擎工具栏与页面标题展示，这里不再重复，只留同步状态 -->
       <span class="fc-editor-status" :class="saveState" data-testid="fc-collab-status">{{ saveStatusText }}</span>
       <span class="fc-editor-ver">v{{ currentVersion }}</span>
-      <!-- 实时协同状态：连接态 + 在线人数。引擎会把远程操作直接应用到文档，
-           所以「是否同步」对用户来说是第一等信息，不能只在控制台里看。 -->
+      <!-- 在线成员来自 Yjs awareness：Excel/Word 不做实时共同编辑，但谁正在看这份文档仍然要显示。 -->
       <span
-        v-if="hubState !== 'idle'"
         class="fc-editor-hub"
-        :class="`hub-${hubState}`"
-        :title="hubTitle"
+        :class="`hub-${presenceState}`"
+        :title="presenceTitle"
         data-testid="fc-collab-hub"
-        :data-hub-state="hubState"
-        :data-hub-peers="hubPeers.length"
+        :data-hub-state="presenceState"
+        :data-hub-peers="peers.length"
       >
         <i class="fc-editor-hub-dot" aria-hidden="true" />
-        {{ hubText }}
+        {{ presenceText }}
+      </span>
+      <span v-if="peers.length" class="fc-editor-peers" aria-label="在线协作者">
+        <span
+          v-for="p in peers"
+          :key="p.clientId"
+          class="fc-editor-peer"
+          :style="{ background: p.color }"
+          :title="p.name"
+        >{{ p.name.slice(-2) }}</span>
       </span>
       <template v-if="!readonly">
         <ReButton
@@ -70,26 +80,22 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import { ElMessage } from "element-plus";
 import { mount, type MountedViewer } from "@p10node/office-engine/embed";
-import type { CollabStatus } from "@p10node/office-engine/collab";
 import {
-  collabCurrentUserId,
-  collabCurrentUserName,
   getFileCollab,
-  getFileCollabHubState,
   getFileCollabVersion,
-  registerFileCollabHubSnapshot,
   saveFileCollabSnapshotBinary,
   subscribeFileCollab,
   type CollabDocType,
   type FileCollabInfo,
 } from "../../api/filestorageApi";
 import { useCollabAutosave, type CollabSaveContext } from "../../composables/useCollabAutosave";
+import { useCollabRoom } from "../../composables/useCollabRoom";
+import { SPACE_ROOM } from "../../utils/collabRoom";
 import { officeMimeOf } from "../../utils/collabOffice";
 import { snapshotToOfficeBytes } from "../../utils/collabExport";
-import { CollabHubTransport } from "../../utils/collabHubTransport";
 import { localizeOfficeEngine, type OfficeEngineZhHandle } from "../../utils/officeEngineZh";
 import ReButton from "@repo/ui/re-button";
 
@@ -102,13 +108,6 @@ const props = defineProps<{
   docType?: CollabDocType;
   /** 只读模式（分享 / 预览）：隐藏保存与刷新，不做轮询同步 */
   readonly?: boolean;
-  /**
-   * 打开方提前发起的 hub 快照序号请求（仅 office 文档）。
-   *
-   * <p>编辑器 chunk 往往还在下载，hub 请求可以提前并行；组件拿到时通常已就绪，
-   * 避免 mount 前再等一个 RTT。为空时组件自己请求。</p>
-   */
-  initialHubSeq?: Promise<number> | null;
 }>();
 
 /** 初始快照（打开时的最新版本，父组件传入避免首帧空窗） */
@@ -207,133 +206,35 @@ let readyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
 /** 保存失败时抑制引擎 onError 的通用提示（错误已由 pushBlob 明确提示过） */
 let suppressEngineError = false;
 
-/** 实时协同传输层（SSE 下行 + POST 上行；每次换文档都要新建实例） */
-let transport: CollabHubTransport | null = null;
-/** 观察引擎自带协同条（.de-collab-* / .de-peers）的 DOM 观察器 */
-let hubObserver: MutationObserver | null = null;
-
-/** 协同连接状态：idle = 未启用 */
-const hubState = ref<CollabStatus | "idle">("idle");
-/** 在线协作者（不含自己） */
-const hubPeers = ref<{ name: string; color: string }[]>([]);
-/** 协同状态说明（悬停提示，含失败原因） */
-const hubTitle = ref("");
-
-/**
- * 协同状态文案。
- *
- * <p>只读用户也挂协同层（要看在线成员和实时内容），所以文案不区分角色；
- * error 时把具体原因放进 title，页面标题区不放长句。</p>
- */
-const hubText = ref("");
-
-/** 同步状态文案与提示 */
-function renderHubState(): void {
-  const peers = hubPeers.value.length;
-  switch (hubState.value) {
-    case "connecting":
-      hubText.value = "协同连接中…";
-      break;
-    case "syncing":
-      hubText.value = "协同同步中…";
-      break;
-    case "live":
-      hubText.value = peers > 0 ? `协同在线 · ${peers} 人` : "协同在线";
-      break;
-    case "offline":
-      hubText.value = "协同离线 · 改动待同步";
-      break;
-    case "error":
-      hubText.value = "协同异常";
-      break;
-    default:
-      hubText.value = "";
-      break;
-  }
-}
+/** 在线成员（Yjs awareness；Excel/Word 不做内容协同，仅展示谁在看） */
+const presence = useCollabRoom(SPACE_ROOM, {
+  docId: props.collabId,
+  mode: props.readonly ? "viewing" : "editing",
+});
+/** 在线成员（不含自己） */
+const peers = computed(() => presence.peers.value);
+/** 连接状态映射成旧样式类名（hub-live / hub-connecting / hub-offline） */
+const presenceState = computed<string>(() => {
+  if (presence.status.value === "connected") return "live";
+  if (presence.status.value === "connecting") return "connecting";
+  return "offline";
+});
+/** 状态文案 */
+const presenceText = computed<string>(() => {
+  const count = peers.value.length;
+  if (presenceState.value === "connecting") return "协同连接中…";
+  if (presenceState.value === "offline") return "协同未连接";
+  return count > 0 ? `协同在线 · ${count + 1} 人` : "协同在线";
+});
+/** 悬停提示：列出在线成员 */
+const presenceTitle = computed<string>(() =>
+  peers.value.length ? `在线：${peers.value.map((p) => p.name).join("、")}` : "当前只有你在线",
+);
 
 /** 协同类型（父组件未显式传时按文件名猜，兼容旧调用方） */
 function collabType(): CollabDocType {
   if (props.docType) return props.docType;
   return /\.docx?$/i.test(props.fileName) ? "word" : "excel";
-}
-
-/**
- * 观察引擎自带的协同状态条与成员头像。
- *
- * <p>引擎已经在自己的工具栏里渲染 {@code .de-collab-status} 与 {@code .de-peers}，
- * 并且持有真正的 {@code CollabSession}。如果这里再调一次 {@code startCollab}，
- * 就会开出第二条会话、把同一批操作投递两遍。所以状态只从 DOM 读，不复制会话。</p>
- */
-function observeHub(): void {
-  const host = mountRef.value;
-  if (!host || hubObserver) return;
-  const scan = () => scanHubDom();
-  hubObserver = new MutationObserver(scan);
-  hubObserver.observe(host, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-    attributeFilter: ["class", "title"],
-  });
-  scan();
-}
-
-/** 断开协同 DOM 观察器 */
-function stopHubObserver(): void {
-  hubObserver?.disconnect();
-  hubObserver = null;
-}
-
-/** 把引擎协同条映射到页面状态（连接态 + 在线人数） */
-function scanHubDom(): void {
-  const host = mountRef.value;
-  if (!host) return;
-  const statusEl = host.querySelector<HTMLElement>(".de-collab-status");
-  if (!statusEl) {
-    return;
-  }
-  const matched = /de-collab-(connecting|syncing|live|offline|error)/.exec(statusEl.className);
-  const next = (matched?.[1] as CollabStatus | undefined) ?? "live";
-  const peers: { name: string; color: string }[] = [];
-  host.querySelectorAll<HTMLElement>(".de-peers .de-peer").forEach((el) => {
-    if (el.classList.contains("de-peer-more")) {
-      // 「+N」不是人，是溢出标记：把 N 折算成占位人数
-      const more = Number.parseInt((el.textContent ?? "").replace(/[^\d]/g, ""), 10);
-      for (let i = 0; i < (Number.isFinite(more) ? more : 0); i += 1) {
-        peers.push({ name: "", color: "" });
-      }
-      return;
-    }
-    peers.push({ name: el.title ?? "", color: el.style.background ?? "" });
-  });
-  const changed =
-    hubState.value !== next ||
-    hubPeers.value.length !== peers.length ||
-    hubPeers.value.some((p, i) => p.name !== peers[i]?.name);
-  if (!changed) return;
-  hubState.value = next;
-  hubPeers.value = peers;
-  hubTitle.value = statusEl.title ?? "";
-  renderHubState();
-}
-
-/**
- * 等待本地改动全部定序（保存快照前必须为 0，否则文件内容会超前于 seq）。
- *
- * @param timeoutMs 最长等待时间
- * @returns 是否已清空
- */
-async function waitHubIdle(timeoutMs = 4000): Promise<boolean> {
-  const t = transport;
-  if (!t) return true;
-  const deadline = Date.now() + timeoutMs;
-  while (t.pending > 0) {
-    if (disposed || Date.now() > deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return true;
 }
 
 /** 保存请求串行链：引擎 save 回调与卸载补存可能同时到达，并发提交会互相踩版本 */
@@ -362,14 +263,7 @@ async function pushBlob(file: Blob, unmount = false): Promise<void> {
  * @param file    引擎产出的文件字节
  * @param unmount 是否卸载补存
  */
-async function writeBlob(file: Blob, unmount: boolean): Promise<void> {
-  // 快照点的 seq 必须与文件内容对齐：先等本地批次全部定序，再取 lastSeq。
-  // 超时也继续保存，但只写文件、不登记 hub 快照，避免把「文档内容对应的 seq」
-  // 指到一个文件里并不包含的位置。卸载时不能再等（引擎与连接马上销毁）。
-  const t = transport;
-  const settled = unmount ? t != null && t.pending === 0 : await waitHubIdle();
-  const hubSeq = settled && t ? t.lastSeq : 0;
-  const hubCtx = settled && t ? t.context() : [];
+async function writeBlob(file: Blob, _unmount: boolean): Promise<void> {
   try {
     // 直接上传文件字节：`ooxml1:` 前缀由服务端补齐，省掉 JS 侧一次 Base64
     // （大文档能少约 33% 的报文与一份等量字符串内存）
@@ -377,19 +271,8 @@ async function writeBlob(file: Blob, unmount: boolean): Promise<void> {
       props.collabId,
       await file.arrayBuffer(),
       currentVersion.value,
-      undefined,
-      hubSeq,
     );
     currentVersion.value = updated.version;
-    if (hubSeq > 0) {
-      // ctx 单独 POST：条目数组塞进 URL 会撞网关长度上限
-      try {
-        await registerFileCollabHubSnapshot(props.collabId, hubSeq, hubCtx);
-      } catch {
-        // 上下文登记失败不影响文件本身：新加入者会从更早的 base 重放，
-        // 属于「多算一次」而不是丢内容，下一次保存会自动纠正。
-      }
-    }
   } catch (e) {
     // 不吞错：控制器收到后转 conflict，避免「保存失败却显示已同步」
     reportSaveFailure(e);
@@ -487,9 +370,6 @@ async function save(_ctx: CollabSaveContext): Promise<void | boolean> {
     if (!c) return false;
     return pushBlob((await c.call("save")) as Blob, true);
   }
-  // 协同层还有未定序的本地改动时先等它们落地：写进文件的字节里包含的操作
-  // 必须都已经有 seq，否则新加入者会把它们再应用一遍。
-  if (!(await waitHubIdle())) return false;
   // 优先走引擎保存链路：它保存完会把 dirty 清零
   const produced = await saveThroughEngine();
   if (produced) {
@@ -536,29 +416,11 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
     const src = new File([bytes as unknown as BlobPart], fileName, {
       type: officeMimeOf(collabType()),
     });
-    // 换 src 会重建引擎会话，旧 transport 也随之作废：引擎的 collabKey 里带了
-    // transport 身份，复用同一个实例会把新旧两段日志接到一起。
-    let base = 0;
-    try {
-      base = (await getFileCollabHubState(props.collabId)).snapshotSeq ?? 0;
-    } catch {
-      base = 0;
-    }
-    const previous = transport;
-    const nextTransport = new CollabHubTransport(props.collabId);
-    transport = nextTransport;
-    previous?.close();
-    // update 会整树重渲染 DocViewer，src 换了就等于换文档
+    // 换 src 会重建引擎会话；这里没有协同会话，直接整份替换即可
     client.value = null;
     viewer.value?.update({
       src,
       name: fileName,
-      collab: {
-        transport: nextTransport,
-        room: props.collabId,
-        user: { id: collabCurrentUserId(), name: collabCurrentUserName() },
-        base,
-      },
     });
     currentVersion.value = latest.version;
     // 拉到新内容 = 本地基线整体换掉，脏标记与序号一起归零
@@ -579,26 +441,14 @@ async function initEngine(): Promise<void> {
   const type = collabType();
   try {
     loadingText.value = type === "word" ? "正在解析 Word 文档…" : "正在解析 Excel 工作簿…";
-    // 协同基线：文档文件里已经包含到哪一批操作。必须在 mount() 之前定值——
-    // 它参与引擎的 collabKey，首帧之后再改会导致会话重建。
-    // 打开方若已提前发起 hub 请求则直接复用；否则这里自己发。
-    // 先拿到 promise 再准备字节：base64 解码 / 旧格式转换期间把网络 RTT 盖掉。
-    const hubPromise = (props.initialHubSeq ?? getFileCollabHubState(props.collabId)
-      .then((state) => state.snapshotSeq ?? 0))
-      .then((seq) => seq ?? 0)
-      .catch(() => 0);
     const bytes = await snapshotToOfficeBytes(type, initialSnapshot.value ?? "");
-    const base = await hubPromise;
     if (disposed) return;
     const fileName = props.fileName || (type === "word" ? "document.docx" : "workbook.xlsx");
     const src = new File([bytes as unknown as BlobPart], fileName, { type: officeMimeOf(type) });
 
-    transport = new CollabHubTransport(props.collabId);
-    const hubTransport = transport;
     viewer.value = mount(host, {
       src,
       name: fileName,
-      // 编辑能力全部交给协同层控制：只读时连 Edit 开关都不给
       editable: !props.readonly,
       allowEdit: !props.readonly,
       allowSave: !props.readonly,
@@ -606,13 +456,6 @@ async function initEngine(): Promise<void> {
       fileMenu: false,
       allowOpen: false,
       theme: "light",
-      // 实时协同：只读用户也挂（要看在线成员与最新内容），由引擎的门控决定能否编辑
-      collab: {
-        transport: hubTransport,
-        room: props.collabId,
-        user: { id: collabCurrentUserId(), name: collabCurrentUserName() },
-        base,
-      },
       onLoad: (c) => {
         client.value = c as unknown as typeof client.value;
         if (readyFallbackTimer) {
@@ -620,7 +463,6 @@ async function initEngine(): Promise<void> {
           readyFallbackTimer = null;
         }
         ready.value = true;
-        observeHub();
         emit("ready");
         // 引擎挂载完成，shadow root 就位，挂上界面汉化
         applyEngineI18n();
@@ -685,19 +527,18 @@ onMounted(async () => {
       }
     }, 8000);
   }
-  if (props.readonly) return;
-  // 主通道：SSE 变更推送 —— 别人一保存就立刻知道，不用等轮询
+  // 主通道：SSE 变更推送 —— 别人一保存就立刻知道，不用等轮询。
+  // 没有 Yjs 内容同步后，这里只负责「别人保存了」这一事实：本地干净就整份重载，
+  // 本地有未保存改动就提示冲突（不能拿远端内容覆盖用户正在编辑的字节）。
   unsubscribe = subscribeFileCollab(props.collabId, (change) => {
     if (disposed || change.version <= currentVersion.value) return;
-    // 版本回退没有对应的实时操作帧（服务端直接换了整份内容），
-    // 即使协同在线也必须重拉，否则会继续显示回退前的旧内容。
     if (change.kind === "restore") {
       ElMessage.warning("文档已被回退到历史版本，正在重新加载…");
       void refreshSnapshot(false, change.version, true);
       return;
     }
-    if (hubState.value === "live") {
-      currentVersion.value = change.version;
+    if (!props.readonly && dirty.value) {
+      ElMessage.warning("该文档已被他人保存；本地有未保存改动，请先保存或点「从服务器刷新」");
       return;
     }
     void refreshSnapshot(true, change.version);
@@ -707,7 +548,7 @@ onMounted(async () => {
     if (disposed || !canPoll(document.visibilityState === "visible")) {
       return;
     }
-    if (hubState.value === "live") return;
+    if (!props.readonly && dirty.value) return;
     void refreshSnapshot(true);
   }, 15000);
 });
@@ -715,7 +556,6 @@ onMounted(async () => {
 onBeforeUnmount(async () => {
   disposed = true;
   disposeEngineI18n();
-  stopHubObserver();
   if (pollTimer) clearInterval(pollTimer);
   if (readyFallbackTimer) {
     clearTimeout(readyFallbackTimer);
@@ -727,7 +567,7 @@ onBeforeUnmount(async () => {
   }
   const v = viewer.value;
   // 卸载前把未落盘的改动补一次：flushOnUnmount 会停掉所有定时器后直接跑一次保存
-  // （不等协同定序、失败静默），viewer/client/transport 必须等它写完再销毁。
+  // （失败静默），viewer/client 必须等它写完再销毁。
   // 加超时兜底，别让路由切换卡在一个坏掉的文档上。
   unmounting = true;
   try {
@@ -739,8 +579,6 @@ onBeforeUnmount(async () => {
     viewer.value = null;
     client.value = null;
     v?.destroy();
-    transport?.close();
-    transport = null;
   }
 });
 </script>

@@ -44,6 +44,7 @@ import type {
   PolicyKeyMeta,
 } from "../../../api/policyApi";
 import { TABLE_TOOLBAR, useFirstLoadGuard } from "../shared/policyTable";
+import { emitPolicyLog } from "../log/policyEvents";
 import ReTable from "@repo/ui/re-table";
 import type { ReTableColumn } from "@repo/ui/re-table";
 import ReTag from "@repo/ui/re-tag";
@@ -296,6 +297,7 @@ async function handleSave(): Promise<void> {
       message.warning(t("policy.pcenter.savedRestart", { msg: result.message }));
     } else if (result?.applied) {
       message.success(t("policy.pcenter.savedApplied"));
+      emitPolicyLog("center", t("policy.log.event.saved"), { module: activeModule.value });
     } else {
       message.error(result?.message ?? t("policy.pcenter.saveNoApply"));
     }
@@ -326,6 +328,7 @@ async function handleDeleteKey(key: string): Promise<void> {
     const res = await deletePolicyCenterKey(module, key);
     lastResult.value = res.data ?? null;
     message.success(t("policy.pcenter.deleted"));
+    emitPolicyLog("center", t("policy.log.event.deleted"), { module, key });
     await load();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.deleteFailed"));
@@ -356,6 +359,7 @@ async function handleReapply(): Promise<void> {
     const res = await applyPolicyCenterModule(module);
     lastResult.value = res.data ?? null;
     message.success(t("policy.pcenter.reapplied"));
+    emitPolicyLog("center", t("policy.log.event.applied"), { module });
     await load();
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.saveFailed"));
@@ -385,6 +389,7 @@ async function handleExport(): Promise<void> {
     link.click();
     URL.revokeObjectURL(url);
     message.success(t("policy.pcenter.exported", { count: payload.count }));
+    emitPolicyLog("center", t("policy.log.event.exported"), { count: payload.count });
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.exportFailed"));
   }
@@ -434,6 +439,7 @@ async function handleImportFile(event: Event): Promise<void> {
       message.warning(t("policy.pcenter.importPartial", { failed, total: data?.total ?? rows.length }));
     } else {
       message.success(t("policy.pcenter.imported", { total: data?.total ?? rows.length }));
+      emitPolicyLog("center", t("policy.log.event.imported"), { total: data?.total ?? rows.length });
     }
     await load();
   } catch (error) {
@@ -467,6 +473,7 @@ async function handleSnapshot(): Promise<void> {
     const res = await snapshotPolicyCenter();
     snapshots.value = res.data ?? [];
     message.success(t("policy.pcenter.snapshotTaken"));
+    emitPolicyLog("center", t("policy.log.event.snapshot"), { snapshots: (snapshots.value ?? []).length });
   } catch (error) {
     message.error(error instanceof Error ? error.message : t("policy.pcenter.snapshotFailed"));
   } finally {
@@ -495,6 +502,7 @@ async function handleRollback(name: string): Promise<void> {
       message.warning(t("policy.pcenter.rollbackPartial", { failed }));
     } else {
       message.success(t("policy.pcenter.rollbackDone", { name }));
+      emitPolicyLog("center", t("policy.log.event.rollback"), { name });
       snapshotOpen.value = false;
     }
     await load();

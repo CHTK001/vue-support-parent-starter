@@ -212,7 +212,15 @@ export const listMailboxTracking = (accountId: string, limit = 20) =>
   http()
     .get(`${B}/${accountId}/mailbox/tracking`)
     .query({ limit })
-    .then(r => unwrap<MailTrackingRecord[]>(r));
+    .then(r => {
+      // 该端点实测是双层信封：{code,data:{success,data:[...]}}；兼容裸数组与单层
+      const data = unwrap<unknown>(r) as { data?: unknown } | unknown[];
+      if (Array.isArray(data)) return data as MailTrackingRecord[];
+      if (Array.isArray((data as { data?: unknown })?.data)) {
+        return (data as { data: MailTrackingRecord[] }).data;
+      }
+      return [] as MailTrackingRecord[];
+    });
 
 /** 取信列表（不含正文） */
 export const listMailboxMessages = (accountId: string, query?: MailboxQuery) =>

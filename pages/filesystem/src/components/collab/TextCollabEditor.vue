@@ -1,18 +1,49 @@
 <!--
-  协同文本编辑器 —— 纯文本协同编辑（快照式，type = text）。
+  共享文本编辑器 —— Yjs 协同（Y.Text）+ 快照落库。
 
-  快照 = 纯文本字符串；版本乐观锁 + SSE 推送 + 15s 轮询兜底（与 Word/Excel 编辑器同契约）。
-  简单 textarea，右下角显示字符数。
+  <p><b>协同模型</b>：每份文本文档一个 Yjs 房间（{@code koi-shared-doc-<id>}），
+  内容在 {@code Y.Text("content")} 里。多人同时输入由 Yjs 的 CRDT 合并，
+  不再有「谁后保存谁覆盖谁」的问题；在线成员来自 awareness。</p>
 
-  <p><b>自动保存</b>：调度与脏标记由 {@code composables/useCollabAutosave.ts} 统一提供
-  （excel / word / text 共用一份），本组件只负责「把 textarea 内容发给后端」。</p>
+  <p><b>落库</b>：Yjs 只做实时同步，不是业务库。自动保存仍按原来的快照链路
+  （版本乐观锁 + SSE 推送）把 Y.Text 的当前内容写成服务端快照，历史版本、
+  分享链接、下载都继续可用。</p>
+
+  <p><b>初始化</b>：房间为空时用打开时拿到的快照做一次种子（Y.Map 里的
+  {@code seeded} 标记保证多个客户端只种一次）。</p>
+
+  <p><b>离线</b>：y-websocket 断开时输入仍然生效（本地 Y.Doc），快照自动保存照常；
+  状态栏会提示「协同未连接」。</p>
+
+  @author Buffy
+  @since 2026/12/18（Yjs 协同改造，替换快照式 textarea）
 -->
 
 <template>
-  <div class="tc-editor">
+  <div class="tc-editor" data-testid="tc-collab-editor">
     <div class="tc-editor-bar">
       <span class="tc-editor-title">{{ fileName }}</span>
       <span class="tc-editor-status" :class="saveState">{{ saveStatusText }}</span>
+      <span
+        class="tc-editor-hub"
+        :class="`hub-${presenceState}`"
+        :data-conn="presenceState"
+        :data-peers="peers.length"
+        data-testid="tc-collab-presence"
+        :title="presenceTitle"
+      >
+        <i class="tc-editor-hub-dot" aria-hidden="true" />
+        {{ presenceText }}
+      </span>
+      <span v-if="peers.length" class="tc-editor-peers" aria-label="在线协作者">
+        <span
+          v-for="p in peers"
+          :key="p.clientId"
+          class="tc-editor-peer"
+          :style="{ background: p.color }"
+          :title="p.name"
+        >{{ p.name.slice(-2) }}</span>
+      </span>
       <span class="tc-editor-ver">版本 v{{ currentVersion }}</span>
       <div class="tc-editor-actions">
         <!-- 显式传 false：@click 会把 MouseEvent 当第一参数传进来，而第一参数是
@@ -25,7 +56,8 @@
     </div>
     <div class="tc-editor-body">
       <textarea
-        v-model="text"
+        ref="areaRef"
+        :value="text"
         class="tc-editor-area"
         spellcheck="false"
         placeholder="在此输入协作内容…"
@@ -37,7 +69,8 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import * as Y from "yjs";
 import { message } from "@repo/core";
 import {
   getFileCollab,
@@ -46,6 +79,8 @@ import {
   subscribeFileCollab,
 } from "../../api/filestorageApi";
 import { useCollabAutosave, type CollabSaveContext } from "../../composables/useCollabAutosave";
+import { useCollabRoom } from "../../composables/useCollabRoom";
+import { SPACE_ROOM, docRoomName } from "../../utils/collabRoom";
 import ReButton from "@repo/ui/re-button";
 
 const props = defineProps<{
@@ -58,31 +93,152 @@ const props = defineProps<{
 const initialSnapshot = defineModel<string>("initialSnapshot", { default: "" });
 const initialVersion = defineModel<number>("initialVersion", { default: 0 });
 
+/** 文本内容（= Y.Text 的镜像，供 textarea 渲染） */
 const text = ref(initialSnapshot.value);
+/** 当前已落库的版本号（乐观锁基准） */
 const currentVersion = ref(initialVersion.value);
+/** textarea 元素（光标位置保持用） */
+const areaRef = ref<HTMLTextAreaElement | null>(null);
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+/** 文档房间：内容是 Y.Text，成员是同一份文档的在线协作者 */
+const docRoom = useCollabRoom(docRoomName(props.collabId));
+/** 共享空间房间：只用来广播「我正在编辑哪份文件」 */
+useCollabRoom(SPACE_ROOM, { docId: props.collabId, mode: "editing" });
+
+/** 在线成员（不含自己） */
+const peers = computed(() => docRoom.peers.value);
+
+/** 连接状态文案 */
+const presenceState = computed(() => docRoom.status.value);
+const presenceText = computed(() => {
+  if (presenceState.value === "connected") {
+    return peers.value.length ? `协同在线 · ${peers.value.length + 1} 人` : "协同在线";
+  }
+  if (presenceState.value === "connecting") return "协同连接中…";
+  return "协同未连接 · 快照仍会保存";
+});
+const presenceTitle = computed(() =>
+  peers.value.length ? `在线：${peers.value.map((p) => p.name).join("、")}` : "当前只有你在编辑",
+);
+
+/** 协同文本文档（未连接/未挂载时为空） */
+let ytext: Y.Text | null = null;
+/** 房间文档（种子标记用） */
+let ydoc: Y.Doc | null = null;
+/** 正在把远端内容写回 textarea（避免 input 事件反向覆盖） */
+let applyingRemote = false;
 let disposed = false;
 
+/** 文本变化观察器 */
+const onRemoteText = (): void => {
+  if (!ytext || disposed) return;
+  const next = ytext.toString();
+  if (next === text.value) return;
+  const el = areaRef.value;
+  const caret = el?.selectionStart ?? 0;
+  text.value = next;
+  void nextTick(() => {
+    if (!el || document.activeElement !== el) return;
+    const pos = Math.min(caret, next.length);
+    el.setSelectionRange(pos, pos);
+  });
+};
+
 /**
- * 把当前 textarea 内容写进协同服务。
+ * 用空房间初始化内容（只种一次）。
  *
- * <p>调度、脏标记与重试都在 {@link useCollabAutosave} 里，这里只负责这一件事；
- * 失败向上抛，由控制器转 conflict 并暂停自动重试。</p>
+ * <p>{@code seeded} 写在房间的 {@code meta} 里；多个客户端同时打开时只有第一个
+ * 事务能写进去，后来的客户端直接读 Y.Text 的合并结果。</p>
+ */
+function seedIfEmpty(): void {
+  if (!ytext || !ydoc) return;
+  if (ytext.length > 0) return;
+  const initial = initialSnapshot.value ?? "";
+  if (!initial) return;
+  const meta = ydoc.getMap("meta");
+  ydoc.transact(() => {
+    if (meta.get("seeded")) return;
+    meta.set("seeded", true);
+    ytext?.insert(0, initial);
+  });
+}
+
+/**
+ * 本地输入：把差异写进 Y.Text（保留远端并发输入）。
+ *
+ * <p>整段覆盖会把同时到达的远端内容冲掉，所以按「公共前缀 + 公共后缀」只替换中间段。</p>
+ */
+function onInput(e: Event): void {
+  const el = e.target as HTMLTextAreaElement;
+  const next = el.value;
+  const caret = el.selectionStart ?? next.length;
+  if (!ytext) {
+    text.value = next;
+    markDirty();
+    return;
+  }
+  const prev = ytext.toString();
+  if (next === prev) {
+    text.value = next;
+    return;
+  }
+  let start = 0;
+  while (start < prev.length && start < next.length && prev[start] === next[start]) start += 1;
+  let endPrev = prev.length;
+  let endNext = next.length;
+  while (endPrev > start && endNext > start && prev[endPrev - 1] === next[endNext - 1]) {
+    endPrev -= 1;
+    endNext -= 1;
+  }
+  applyingRemote = true;
+  ytext.doc?.transact(() => {
+    if (endPrev > start) ytext?.delete(start, endPrev - start);
+    const inserted = next.slice(start, endNext);
+    if (inserted) ytext?.insert(start, inserted);
+  });
+  applyingRemote = false;
+  text.value = next;
+  void nextTick(() => {
+    if (document.activeElement === el) el.setSelectionRange(caret, caret);
+  });
+  markDirty();
+}
+
+/**
+ * 把当前 Y.Text 内容写进协同服务（版本乐观锁）。
+ *
+ * <p>多人同时自动保存时会撞版本：撞了先读最新版本再重试，内容取的是 Yjs
+ * 合并后的结果，重试不会丢别人的输入。</p>
  *
  * @param ctx 保存上下文（是否自动触发，决定要不要弹「已保存」）
  */
 async function save(ctx: CollabSaveContext): Promise<void> {
-  try {
-    const updated = await saveFileCollabSnapshot(props.collabId, text.value, currentVersion.value);
-    currentVersion.value = updated.version;
-    if (!ctx.auto) message.success("已保存");
-  } catch (e) {
-    if (!disposed) {
-      message.warning(e instanceof Error ? e.message : "保存失败（可能与他人冲突）");
+  const value = text.value;
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const updated = await saveFileCollabSnapshot(props.collabId, value, currentVersion.value);
+      currentVersion.value = updated.version;
+      if (!ctx.auto) message.success("已保存");
+      return;
+    } catch (e) {
+      lastError = e;
+      try {
+        const latest = await getFileCollabVersion(props.collabId);
+        if (latest.version !== currentVersion.value) {
+          currentVersion.value = latest.version;
+          continue;
+        }
+      } catch {
+        // 版本探针也失败：直接走失败分支，由控制器转 conflict
+      }
+      break;
     }
-    throw e;
   }
+  if (!disposed) {
+    message.warning(lastError instanceof Error ? lastError.message : "保存失败（可能与他人冲突）");
+  }
+  throw lastError instanceof Error ? lastError : new Error("保存失败");
 }
 
 const {
@@ -100,26 +256,20 @@ const {
   savedText: () => `已同步 · v${currentVersion.value}`,
 });
 
-/** 输入即标脏（顺带安排一次延迟保存） */
-function onInput(): void {
-  markDirty();
-}
-
 /** 用户点「保存」：走控制器（重复保存有门禁，失败已在 save 内提示） */
 function onSaveClick(): void {
   void saveNow(false).catch(() => undefined);
 }
 
 /**
- * 拉最新内容并重放。
+ * 拉服务端最新快照并整体替换房间内容（只用于版本回退）。
  *
  * @param silent       静默模式（轮询/SSE 触发时不打扰用户）
  * @param knownVersion 已知的最新版本（SSE 推送里带了版本号，省掉一次版本探针）
- * @param force        版本回退推送：服务端内容已被整体替换，本地未保存改动按放弃处理
+ * @param force        用户主动刷新 / 回退：放弃本地未保存内容
  */
 async function refreshSnapshot(silent = false, knownVersion?: number, force = false): Promise<void> {
   try {
-    // 有版本提示（SSE）就直接用，否则先只问版本号：没变就结束，不拉全文
     const version = knownVersion ?? (await getFileCollabVersion(props.collabId)).version;
     if (version === currentVersion.value) {
       return;
@@ -131,13 +281,17 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
       return;
     }
     const latest = await getFileCollab(props.collabId);
-    if (latest.version === currentVersion.value) {
-      currentVersion.value = latest.version;
-      return;
+    const next = latest.snapshot ?? "";
+    // 整体替换：先清空再写入同一个事务，远端操作按 seq 合并到新内容之后
+    if (ydoc && ytext) {
+      ydoc.transact(() => {
+        if (ytext.length > 0) ytext.delete(0, ytext.length);
+        if (next) ytext.insert(0, next);
+        ydoc?.getMap("meta").set("seeded", true);
+      });
     }
-    text.value = latest.snapshot ?? "";
+    text.value = next;
     currentVersion.value = latest.version;
-    // 内容整体换成服务端版本，本地脏标记与编辑序号一起归零
     reset();
     if (!silent) message.success(`已刷新到他人保存的版本 v${latest.version}`);
   } catch (e) {
@@ -149,38 +303,52 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
 let unsubscribe: (() => void) | null = null;
 
 onMounted(() => {
-  // 主通道：SSE 变更推送 —— 别人一保存就立刻知道（不用等轮询）
-  unsubscribe = subscribeFileCollab(props.collabId, (change) => {
-    if (disposed || change.version <= currentVersion.value) {
-      return;
-    }
-    // 版本回退是服务端把内容整体换掉，没有对应的实时操作帧：
-    // 必须强制重拉，否则 live 会话会一直显示被回退前的旧内容。
-    if (change.kind === "restore") {
-      message.warning("文档已被回退到历史版本，正在重新加载…");
-      void refreshSnapshot(false, change.version, true);
-      return;
-    }
-    void refreshSnapshot(true, change.version);
+  const handle = docRoom.room.value;
+  if (!handle) return;
+  ydoc = handle.doc;
+  ytext = handle.doc.getText("content");
+  ytext.observe(onRemoteText);
+  // 同步完成后才敢种内容：先看远端有没有内容，空房间才用快照种子
+  handle.provider.on("sync", (isSynced: boolean) => {
+    if (!isSynced) return;
+    if (ytext && ytext.length === 0) seedIfEmpty();
+    if (ytext) text.value = ytext.toString();
   });
-  // 兜底通道：SSE 断连/被代理掐断时，每 15s 问一次版本号（几十字节）
-  pollTimer = setInterval(() => {
-    if (disposed || !canPoll(document.visibilityState === "visible")) {
-      return;
-    }
+  // 断线时也先按快照铺一次，避免编辑器空着（联网后会与远端合并）
+  if (ytext.length === 0) {
+    text.value = initialSnapshot.value;
+  } else {
+    text.value = ytext.toString();
+  }
+
+  // 版本回退没有对应的实时操作帧，只能整段重拉；普通保存由 Yjs 同步，不再拉快照
+  unsubscribe = subscribeFileCollab(props.collabId, (change) => {
+    if (disposed) return;
+    if (change.kind !== "restore") return;
+    message.warning("文档已被回退到历史版本，正在重新加载…");
+    void refreshSnapshot(false, change.version, true);
+  });
+  // 兜底：SSE 断连时靠轮询发现版本回退
+  const timer = setInterval(() => {
+    if (disposed || !canPoll(document.visibilityState === "visible")) return;
     void refreshSnapshot(true);
   }, 15000);
+  onBeforeUnmount(() => clearInterval(timer));
 });
 
 onBeforeUnmount(async () => {
   disposed = true;
-  if (pollTimer) clearInterval(pollTimer);
+  try {
+    ytext?.unobserve(onRemoteText);
+  } catch {
+    // 房间可能已被销毁
+  }
+  ytext = null;
+  ydoc = null;
   if (unsubscribe) {
     unsubscribe();
     unsubscribe = null;
   }
-  // 离开前把未落盘的改动补一次：flushOnUnmount 会停掉定时器后直接跑一次保存
-  // 并等它写完，避免用户直接关标签页/切路由丢内容。
   await flushOnUnmount();
 });
 </script>
@@ -223,6 +391,32 @@ onBeforeUnmount(async () => {
 .tc-editor-status.saving { background: var(--metric-cpu, #409eff); }
 .tc-editor-status.dirty { background: var(--status-warning, #e6a23c); }
 .tc-editor-status.conflict { background: var(--status-error, #f56c6c); }
+.tc-editor-hub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+}
+.tc-editor-hub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pulse-offline, #c0c4cc);
+}
+.hub-connected .tc-editor-hub-dot { background: var(--pulse-online, #67c23a); }
+.hub-connecting .tc-editor-hub-dot { background: var(--pulse-unknown, #e6a23c); }
+.tc-editor-peers { display: inline-flex; gap: 3px; }
+.tc-editor-peer {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-inverse, #fff);
+  font-size: 10px;
+  line-height: 20px;
+  text-align: center;
+  font-weight: 600;
+}
 .tc-editor-ver {
   font-size: 12px;
   color: var(--text-secondary, var(--el-text-color-secondary, #909399));
@@ -239,24 +433,25 @@ onBeforeUnmount(async () => {
 .tc-editor-area {
   flex: 1;
   min-height: 0;
-  width: 100%;
-  border: 0;
-  outline: 0;
   resize: none;
-  padding: 16px 20px;
-  font-size: 14px;
+  border: 0;
+  outline: none;
+  padding: 16px 20px 28px;
+  font-family: var(--font-mono, "JetBrains Mono", Consolas, monospace);
+  font-size: 13px;
   line-height: 1.7;
   color: var(--text-primary, var(--el-text-color-primary, #303133));
   background: var(--el-bg-color, #fff);
-  font-family: var(--font-sans, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
-.tc-editor-area::placeholder { color: var(--text-tertiary, var(--el-text-color-placeholder, #c0c4cc)); }
 .tc-editor-count {
   position: absolute;
-  right: 10px;
+  right: 12px;
   bottom: 8px;
-  font-size: 12px;
-  color: var(--text-tertiary, var(--el-text-color-placeholder, #c0c4cc));
-  pointer-events: none;
+  font-size: 11px;
+  color: var(--text-tertiary, var(--el-text-color-placeholder, #a8abb2));
+  background: var(--el-bg-color, #fff);
+  padding: 0 4px;
 }
 </style>

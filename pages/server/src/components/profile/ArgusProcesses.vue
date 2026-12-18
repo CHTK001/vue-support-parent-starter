@@ -1,20 +1,20 @@
 <script setup lang="ts">
 /**
- * 主机进程页 —— 按 Argus 进程页截图复刻（整页只有这一块）。
+ * 主机进程页 —— 按 Argus 进程页截图复刻（整页只有这一块：没有读数带、没有页签）。
  *
- * <p>结构：右上工具条 + 进程表（合计行 / 表头 / 分组父行 / 子行）+ 右侧「本机配置」栏
- * + 底部状态条 + 右键菜单。<b>没有</b>顶部读数带、没有页签。</p>
+ * <p>版式对照参考图：表头每列带全机合计（小字在标签上方）、行高 28 的分组/进程行、
+ * 右侧 336px「本机配置」卡片栏、底部状态条。颜色用 koi 卡片令牌
+ * （`--bg-container` / `--bg-fill` / `--border-*` / `--text-*`），强调色取 `--argus-*`。</p>
  *
- * <p>颜色全部取 `--argus-*`（Argus 色板已下沉到 tokens.css），这里不写色值。</p>
- *
- * <p>数据口径：列表来自 `/ms/system/processes`；磁盘读写是<b>两次采样之差</b>换算的
- * KB/s（后端给的是累计字节）。GPU / 每进程网络 / 句柄后端没有通道时显示「—」，
- * 不拿 0 冒充。</p>
+ * <p>数据口径：列表 `/ms/system/processes`；全机合计来自 `/ms/server/host/profile/{id}`
+ * （`HostProfile.info`）；磁盘读写的 KB/s 由两次 2 秒采样之差算出（后端只给累计字节）。
+ * 后端没有的通道一律「—」，不拿 0 冒充。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { confirmThen, message } from "@repo/core";
 import { getUserInfo } from "@repo/utils";
+import { Cpu, Coin, Files, Connection, Monitor } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import {
@@ -27,16 +27,31 @@ import {
   type ProcessInfo,
   type ThreadInfo,
 } from "../../api/hostRuntime";
-import { fmtMb, fmtRate, fmtUptime, type PerfModel } from "./perf-detail/model";
+import { fmtMb, fmtRate, fmtUptime } from "./perf-detail/model";
 import type { HostSpec } from "./ProcessHostSpec.vue";
+
+/** 全机口径（详情接口 `/ms/server/host/profile/{id}` 的 info 精选字段） */
+export interface WholeMachine {
+  cpuPercent: number | null;
+  memUsedMb: number | null;
+  memTotalMb: number | null;
+  cachedBytes: number | null;
+  pagefileUsedMb: number | null;
+  pagefileTotalMb: number | null;
+  uptimeSec: number | null;
+  threadCount: number | null;
+  handleCount: number | null;
+  processCount: number | null;
+  gpuPercent: number | null;
+}
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
   hostName?: string;
   spec?: HostSpec | null;
-  perf?: PerfModel | null;
+  whole?: WholeMachine | null;
   refreshMs?: number;
-}>(), { hostId: null, hostName: "", spec: null, perf: null, refreshMs: 2000 });
+}>(), { hostId: null, hostName: "", spec: null, whole: null, refreshMs: 2000 });
 
 /* ---------------- 状态 ---------------- */
 
@@ -55,12 +70,7 @@ const intervalMs = ref(Math.max(1000, props.refreshMs));
 const route = useRoute();
 const router = useRouter();
 
-/**
- * 打开同一主机的历史页（Argus 的历史视图）。
- *
- * <p>走加密 query 入口（`HostHistoryQuery`），主机 id 由路由层 `stringifyQuery`
- * 加密成 `enc1~…`，不把主键明文写进地址栏。</p>
- */
+/** 打开同一主机的历史页（加密 query 入口，不把主键明文写进地址栏） */
 function openHistory(): void {
   const id = Number(route.params.id) || Number(route.query.hostId) || props.hostId || 0;
   if (!id) {
@@ -80,7 +90,6 @@ function toNum(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
 }
-/** 后端 `memory` 是 MB，`memoryBytes` 优先 */
 function memMb(r: ProcessInfo): number {
   const bytes = toNum(r.memoryBytes);
   return bytes > 0 ? bytes / 1048576 : toNum(r.memory);
@@ -91,7 +100,6 @@ function exeName(r: ProcessInfo): string {
   const m = String(r.command ?? "").match(/([^\\/]+\.exe)/i);
   return m ? m[1] : "";
 }
-/** 分组键：去掉 .exe 的进程名（后端没有「产品名」字段，不臆造） */
 function appOf(r: ProcessInfo): string {
   const exe = exeName(r);
   return exe.replace(/\.exe$/i, "") || exe || "未知进程";
@@ -100,7 +108,6 @@ function threadOf(r: ProcessInfo): number | null {
   const v = r.threads ?? r.threadCount;
   return v == null ? null : toNum(v);
 }
-/** 句柄：进程通道未提供该字段时保持 null */
 function handleOf(r: ProcessInfo): number | null {
   const v = (r as Record<string, unknown>).handleCount;
   return typeof v === "number" ? v : null;
@@ -111,11 +118,11 @@ function gpuOf(r: ProcessInfo): number | null {
 function rateOf(r: ProcessInfo): RowRate {
   return rates.value.get(r.pid) ?? { readKb: 0, writeKb: 0, netKb: 0 };
 }
-function fmtOrDash(value: number | null, unit = ""): string {
-  return value == null ? "—" : `${Math.round(value)}${unit}`;
+function pctText(value: number | null | undefined): string {
+  return value == null ? "—" : `${Math.round(value)}%`;
 }
-function countOrDash(value: number | null): string {
-  return value == null ? "—" : value.toLocaleString();
+function countText(value: number | null | undefined): string {
+  return value == null ? "—" : Number(value).toLocaleString();
 }
 function rateText(kb: number): string {
   return kb > 0 ? fmtRate(kb) : "—";
@@ -190,7 +197,7 @@ watch(() => props.hostId, () => {
 });
 watch(intervalMs, restartTimer);
 
-/* ---------------- 视图模型（模板里不做箭头聚合） ---------------- */
+/* ---------------- 视图模型 ---------------- */
 
 interface ViewRow {
   pid: number;
@@ -206,7 +213,7 @@ interface ViewRow {
   handles: number | null;
   raw: ProcessInfo;
 }
-interface GroupTotals {
+interface Totals {
   cpu: number;
   memMb: number;
   readKb: number;
@@ -216,11 +223,7 @@ interface GroupTotals {
   threads: number | null;
   handles: number | null;
 }
-interface ViewGroup {
-  key: string;
-  rows: ViewRow[];
-  totals: GroupTotals;
-}
+interface ViewGroup { key: string; rows: ViewRow[]; totals: Totals }
 
 function viewRowOf(r: ProcessInfo): ViewRow {
   const rate = rateOf(r);
@@ -242,7 +245,7 @@ function viewRowOf(r: ProcessInfo): ViewRow {
 function sumOf(list: ViewRow[], fn: (r: ViewRow) => number): number {
   return list.reduce((acc, r) => acc + fn(r), 0);
 }
-function groupTotalsOf(list: ViewRow[]): GroupTotals {
+function totalsOf(list: ViewRow[]): Totals {
   const anyGpu = list.some(r => r.gpu != null);
   const anyThread = list.some(r => r.threads != null);
   const anyHandle = list.some(r => r.handles != null);
@@ -268,33 +271,28 @@ const viewGroups = computed<ViewGroup[]>(() => {
     else map.set(key, [r]);
   }
   return [...map.entries()]
-    .map(([key, list]) => ({ key, rows: list, totals: groupTotalsOf(list) }))
+    .map(([key, list]) => ({ key, rows: list, totals: totalsOf(list) }))
     .sort((a, b) => b.totals.memMb - a.totals.memMb);
 });
 
-/** 合计行：后端全局计数优先，逐行聚合兜底（CPU/内存取整机口径，避免逐进程求和超过 100%） */
-const tableTotals = computed<GroupTotals & { processes: number }>(() => {
-  const p = props.perf;
-  const base = groupTotalsOf(viewRows.value);
+/** 表头合计：全机口径优先（参照图就是整机 100% / 90%），逐行聚合兜底 */
+const headTotals = computed(() => {
+  const w = props.whole;
+  const base = totalsOf(viewRows.value);
+  const memTotal = w?.memTotalMb ?? props.spec?.memTotalMb ?? null;
+  const memUsed = w?.memUsedMb ?? base.memMb;
   return {
-    processes: p?.processCount ?? total.value ?? viewRows.value.length,
-    cpu: p?.cpuUsage ?? base.cpu,
-    memMb: base.memMb,
+    processes: w?.processCount ?? total.value ?? viewRows.value.length,
+    cpu: w?.cpuPercent ?? base.cpu,
+    mem: memTotal && memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : null,
+    memFallback: memUsed,
     readKb: base.readKb,
     writeKb: base.writeKb,
     netKb: base.netKb,
-    gpu: base.gpu,
-    threads: p?.threadCount ?? base.threads,
-    handles: p?.handleCount ?? base.handles,
+    gpu: w?.gpuPercent ?? base.gpu,
+    threads: w?.threadCount ?? base.threads,
+    handles: w?.handleCount ?? base.handles,
   };
-});
-
-/** 合计行的内存口径：有整机总量就显示占用百分比（Argus 表头就是 79%），否则回落绝对量 */
-const totalMemText = computed(() => {
-  const used = tableTotals.value.memMb;
-  const whole = props.perf?.memTotalMb ?? props.spec?.memTotalMb ?? null;
-  if (whole && whole > 0) return `${Math.round((used / whole) * 100)}%`;
-  return memText(used);
 });
 
 function isCollapsed(key: string): boolean {
@@ -306,11 +304,14 @@ function toggleGroup(key: string): void {
   else next.add(key);
   collapsed.value = next;
 }
-function expandAll(): void {
-  collapsed.value = new Set();
-}
-function collapseAll(): void {
-  collapsed.value = new Set(viewGroups.value.map(g => g.key));
+function expandAll(): void { collapsed.value = new Set(); }
+function collapseAll(): void { collapsed.value = new Set(viewGroups.value.map(g => g.key)); }
+
+/** 应用色块：后端没有进程图标，用名字哈希出来的稳定色相，不冒充真实品牌图标 */
+function tileStyle(name: string): Record<string, string> {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 360;
+  return { "--tile-hue": String(hash) };
 }
 
 /* ---------------- 右键菜单 ---------------- */
@@ -425,16 +426,29 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
+/** 快捷方式：Del 结束选中进程、Enter 打开详情、Esc 关闭菜单 */
 function onKeydown(e: KeyboardEvent): void {
-  if (!menu.value.visible) return;
-  if (e.key === "Escape") menu.value.visible = false;
-  if (e.key === "Delete") void onMenuSelect("kill");
+  const editing = e.target instanceof HTMLElement && /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if (editing) return;
+  if (menu.value.visible) {
+    if (e.key === "Escape") { menu.value.visible = false; return; }
+    if (e.key === "Delete") { void onMenuSelect("kill"); return; }
+    if (e.key === "Enter") { void onMenuSelect("detail"); return; }
+    return;
+  }
+  if (selectedPid.value == null) return;
+  if (e.key === "Delete") {
+    const row = viewRows.value.find(r => r.pid === selectedPid.value);
+    if (row) void killRow(row);
+  }
+  if (e.key === "Enter") menu.value.target = null;
 }
+
 function applyKeyword(): void {
   void load();
 }
 
-/* ---------------- 进程详情（右侧栏第二态，对应参考图 4/5） ---------------- */
+/* ---------------- 进程详情（右侧栏第二态） ---------------- */
 
 const detail = ref<ProcessDetailInfo | null>(null);
 const detailChildren = ref<ProcessInfo[]>([]);
@@ -442,7 +456,6 @@ const detailThreads = ref<ThreadInfo[]>([]);
 const detailLoading = ref(false);
 const detailError = ref("");
 
-/** 详情态只在选中行仍在当前列表里时成立，刷新后行消失就自动退回「本机配置」 */
 const detailRow = computed<ViewRow | null>(() => viewRows.value.find(r => r.pid === selectedPid.value) ?? null);
 
 const detailFacts = computed(() => {
@@ -498,9 +511,7 @@ function clearSelection(): void {
   selectedPid.value = null;
 }
 
-async function killSelected(): Promise<void> {
-  const row = detailRow.value;
-  if (!row) return;
+async function killRow(row: ViewRow): Promise<void> {
   const ok = await confirmThen(
     message.confirm,
     `结束进程 ${row.label}（PID ${row.pid}）？`,
@@ -525,22 +536,23 @@ async function killSelected(): Promise<void> {
 const specCards = computed(() => {
   const s = props.spec;
   const none = "通道未提供";
-  const cpuSub = [s?.cpuCores ? `${s.cpuCores} 核` : "", s?.cpuThreads ? `${s.cpuThreads} 线程` : "", s?.cpuFreqGhz ? `${s.cpuFreqGhz} GHz` : ""]
+  const cpuSub = [s?.cpuCores ? `${s.cpuCores} 核` : "", s?.cpuThreads ? `${s.cpuThreads} 线程` : "", s?.cpuFreqGhz ? `基准 ${s.cpuFreqGhz} GHz` : ""]
     .filter(Boolean).join(" · ");
-  const memSub = [s?.memType ?? "", s?.memSpeedMt ? `${s.memSpeedMt} MT/s` : ""].filter(Boolean).join(" · ");
-  const disk = (s?.disks ?? [])
-    .map(d => [d.model, d.sizeGb ? `${d.sizeGb} GB` : "", d.volumes].filter(Boolean).join(" "))
-    .filter(Boolean).join("；");
-  const nic = (s?.nics ?? [])
+  const memSub = [s?.memType ?? "", s?.memSpeedMt ? `${s.memSpeedMt} MT/s` : "", s?.memSlotsTotal ? `已用插槽 ${s.memSlotsUsed ?? "—"} / ${s.memSlotsTotal}` : ""]
+    .filter(Boolean).join(" · ");
+  const disks = (s?.disks ?? [])
+    .map(d => [d.model, d.sizeGb ? `${d.sizeGb} GB` : "", d.type, d.volumes].filter(Boolean).join(" · "))
+    .filter(Boolean);
+  const nics = (s?.nics ?? [])
     .map(n => [n.name, n.kind, n.speed].filter(Boolean).join(" · "))
-    .filter(Boolean).join("；");
-  const gpu = [s?.gpuModel ?? "", s?.gpuMemGb ? `${s.gpuMemGb} GB` : ""].filter(Boolean).join(" · ");
+    .filter(Boolean);
+  const gpu = [s?.gpuModel ?? "", s?.gpuMemGb ? `${s.gpuMemGb} GB 显存` : ""].filter(Boolean).join(" · ");
   return [
-    { key: "cpu", title: "处理器", value: s?.cpuName || none, sub: cpuSub },
-    { key: "mem", title: "内存", value: s?.memTotalMb ? fmtMb(s.memTotalMb) : none, sub: memSub },
-    { key: "disk", title: "存储", value: disk || none, sub: "" },
-    { key: "net", title: "以太网", value: nic || none, sub: "" },
-    { key: "gpu", title: "显卡", value: gpu || none, sub: "" },
+    { key: "cpu", icon: Cpu, title: "处理器", value: s?.cpuName || none, sub: cpuSub, tone: "cpu" },
+    { key: "mem", icon: Coin, title: "内存", value: s?.memTotalMb ? fmtMb(s.memTotalMb) : none, sub: memSub, tone: "mem" },
+    { key: "disk", icon: Files, title: "存储", value: disks[0] || none, sub: disks.slice(1).join("\n"), tone: "io" },
+    { key: "net", icon: Connection, title: "以太网", value: nics[0] || none, sub: nics.slice(1).join("\n"), tone: "net" },
+    { key: "gpu", icon: Monitor, title: "显卡", value: gpu || none, sub: "", tone: "gpu" },
   ];
 });
 
@@ -550,11 +562,15 @@ const operatorName = computed(() => {
 });
 
 const pagefileText = computed(() => {
-  const p = props.perf;
-  if (p?.pagefileUsedMb == null || p?.pagefileTotalMb == null) return "—";
-  return `${Math.round(p.pagefileUsedMb)} / ${Math.round(p.pagefileTotalMb)} MB`;
+  const w = props.whole;
+  if (w?.pagefileUsedMb == null || w?.pagefileTotalMb == null) return "—";
+  return `${Math.round(w.pagefileUsedMb)} / ${Math.round(w.pagefileTotalMb)} MB`;
 });
-const uptimeText = computed(() => (props.perf?.uptimeSec != null ? fmtUptime(props.perf.uptimeSec) : "—"));
+const cacheText = computed(() => {
+  const bytes = props.whole?.cachedBytes;
+  return bytes == null ? "—" : fmtMb(bytes / 1048576);
+});
+const uptimeText = computed(() => (props.whole?.uptimeSec != null ? fmtUptime(props.whole.uptimeSec) : "—"));
 
 async function copySpecs(): Promise<void> {
   const lines = [`${props.hostName || "主机"}`, ...specCards.value.map(c => `${c.title}：${c.value}`)];
@@ -580,11 +596,12 @@ onBeforeUnmount(() => {
         v-model="keyword"
         class="ap-filter"
         type="search"
-        placeholder="按名称 / PID 过滤"
+        placeholder="搜索名称、PID、路径或服务"
         aria-label="过滤进程"
         @keyup.enter="applyKeyword"
         @blur="applyKeyword"
       >
+      <ReButton layout="square" icon="Grid" tip="网格视图" aria-label="网格视图" disabled />
       <ReButton
         layout="square"
         icon="List"
@@ -609,6 +626,7 @@ onBeforeUnmount(() => {
         :type="filterOpen ? 'primary' : 'default'"
         @click="filterOpen = !filterOpen"
       />
+      <ReButton layout="square" icon="Switch" tip="分屏" aria-label="分屏" disabled />
       <ReButton
         layout="square"
         icon="Timer"
@@ -617,39 +635,30 @@ onBeforeUnmount(() => {
         @click="cycleInterval"
       />
       <ReButton layout="square" icon="Refresh" tip="立即刷新" aria-label="立即刷新" :loading="loading" @click="load()" />
+      <ReButton layout="square" icon="TrendCharts" tip="历史记录" aria-label="历史记录" @click="openHistory" />
       <ReButton layout="square" icon="Expand" tip="全部展开" aria-label="全部展开" @click="expandAll" />
       <ReButton layout="square" icon="Fold" tip="全部折叠" aria-label="全部折叠" @click="collapseAll" />
-      <ReButton layout="square" icon="TrendCharts" tip="历史记录" aria-label="历史记录" @click="openHistory" />
     </div>
 
     <div class="ap-body">
       <div class="ap-table">
-        <div class="ap-tr ap-tr--totals">
-          <span class="c-name">{{ tableTotals.processes }} 个进程</span>
-          <span class="c-pid"></span>
-          <span class="c-cpu" :title="props.perf?.cpuUsage != null ? '整机 CPU 占用' : '各进程 CPU 之和（多核可超过 100%）'">{{ Math.round(tableTotals.cpu) }}%</span>
-          <span class="c-mem" :title="`${memText(tableTotals.memMb)}`">{{ totalMemText }}</span>
-          <span class="c-dr">{{ rateText(tableTotals.readKb) }}</span>
-          <span class="c-dw">{{ rateText(tableTotals.writeKb) }}</span>
-          <span class="c-io">{{ rateText(tableTotals.readKb + tableTotals.writeKb) }}</span>
-          <span class="c-gpu">{{ fmtOrDash(tableTotals.gpu, "%") }}</span>
-          <span class="c-net">{{ rateText(tableTotals.netKb) }}</span>
-          <span class="c-thr">{{ countOrDash(tableTotals.threads) }}</span>
-          <span class="c-hnd">{{ countOrDash(tableTotals.handles) }}</span>
-        </div>
-
+        <!-- 表头：每列上方是全机合计（对照参考图），下面是列名 -->
         <div class="ap-tr ap-tr--head">
-          <span class="c-name">名称</span>
-          <span class="c-pid">PID</span>
-          <span class="c-cpu">CPU</span>
-          <span class="c-mem">内存</span>
-          <span class="c-dr">磁盘读取</span>
-          <span class="c-dw">磁盘写入</span>
-          <span class="c-io">I/O</span>
-          <span class="c-gpu">GPU</span>
-          <span class="c-net">网络</span>
-          <span class="c-thr">线程</span>
-          <span class="c-hnd">句柄</span>
+          <span class="c-name">
+            <b>{{ headTotals.processes }} 个进程</b><i>名称</i>
+          </span>
+          <span class="c-pid"><b></b><i>PID</i></span>
+          <span class="c-cpu"><b>{{ pctText(headTotals.cpu) }}</b><i>CPU</i></span>
+          <span class="c-mem">
+            <b>{{ headTotals.mem != null ? `${headTotals.mem}%` : memText(headTotals.memFallback) }}</b><i>内存</i>
+          </span>
+          <span class="c-dr"><b>{{ rateText(headTotals.readKb) }}</b><i>磁盘读取</i></span>
+          <span class="c-dw"><b>{{ rateText(headTotals.writeKb) }}</b><i>磁盘写入</i></span>
+          <span class="c-io"><b>{{ rateText(headTotals.readKb + headTotals.writeKb) }}</b><i>I/O</i></span>
+          <span class="c-gpu"><b>{{ pctText(headTotals.gpu) }}</b><i>GPU</i></span>
+          <span class="c-net"><b>{{ rateText(headTotals.netKb) }}</b><i>网络</i></span>
+          <span class="c-thr"><b>{{ countText(headTotals.threads) }}</b><i>线程</i></span>
+          <span class="c-hnd"><b>{{ countText(headTotals.handles) }}</b><i>句柄</i></span>
         </div>
 
         <div v-if="error" class="ap-empty">
@@ -665,19 +674,21 @@ onBeforeUnmount(() => {
             <div class="ap-tr ap-tr--group" @contextmenu.prevent="openMenuForGroup($event, g)" @click="toggleGroup(g.key)">
               <span class="c-name">
                 <i class="ap-caret" :class="{ open: !isCollapsed(g.key) }"></i>
+                <i class="ap-tile" :style="tileStyle(g.key)">{{ g.key.slice(0, 1).toUpperCase() }}</i>
                 <b class="ap-app">{{ g.key }}</b>
                 <span class="ap-count">{{ g.rows.length }}</span>
+                <span class="ap-sub">{{ g.rows[0]?.exe }}</span>
               </span>
               <span class="c-pid"></span>
-              <span class="c-cpu">{{ Math.round(g.totals.cpu) }}%</span>
+              <span class="c-cpu">{{ pctText(g.totals.cpu) }}</span>
               <span class="c-mem">{{ memText(g.totals.memMb) }}</span>
               <span class="c-dr">{{ rateText(g.totals.readKb) }}</span>
               <span class="c-dw">{{ rateText(g.totals.writeKb) }}</span>
               <span class="c-io">{{ rateText(g.totals.readKb + g.totals.writeKb) }}</span>
-              <span class="c-gpu">{{ fmtOrDash(g.totals.gpu, "%") }}</span>
+              <span class="c-gpu">{{ pctText(g.totals.gpu) }}</span>
               <span class="c-net">{{ rateText(g.totals.netKb) }}</span>
-              <span class="c-thr">{{ countOrDash(g.totals.threads) }}</span>
-              <span class="c-hnd">{{ countOrDash(g.totals.handles) }}</span>
+              <span class="c-thr">{{ countText(g.totals.threads) }}</span>
+              <span class="c-hnd">{{ countText(g.totals.handles) }}</span>
             </div>
             <template v-if="!isCollapsed(g.key)">
               <div
@@ -690,15 +701,15 @@ onBeforeUnmount(() => {
               >
                 <span class="c-name"><i class="ap-indent"></i><span class="ap-sub">{{ r.label }}</span></span>
                 <span class="c-pid">{{ r.pid }}</span>
-                <span class="c-cpu" :class="{ hot: r.cpu >= 20 }">{{ Math.round(r.cpu) }}%</span>
+                <span class="c-cpu" :class="{ hot: r.cpu >= 20 }">{{ pctText(r.cpu) }}</span>
                 <span class="c-mem">{{ memText(r.memMb) }}</span>
                 <span class="c-dr">{{ rateText(r.readKb) }}</span>
                 <span class="c-dw">{{ rateText(r.writeKb) }}</span>
                 <span class="c-io">{{ rateText(r.readKb + r.writeKb) }}</span>
-                <span class="c-gpu">{{ fmtOrDash(r.gpu, "%") }}</span>
+                <span class="c-gpu">{{ pctText(r.gpu) }}</span>
                 <span class="c-net">{{ rateText(r.netKb) }}</span>
-                <span class="c-thr">{{ countOrDash(r.threads) }}</span>
-                <span class="c-hnd">{{ countOrDash(r.handles) }}</span>
+                <span class="c-thr">{{ countText(r.threads) }}</span>
+                <span class="c-hnd">{{ countText(r.handles) }}</span>
               </div>
             </template>
           </template>
@@ -713,17 +724,21 @@ onBeforeUnmount(() => {
             @contextmenu.prevent="openMenuForRow($event, r)"
             @click="selectedPid = r.pid"
           >
-            <span class="c-name"><b class="ap-app">{{ appOf(r.raw) }}</b><span class="ap-sub">{{ r.exe }}</span></span>
+            <span class="c-name">
+              <i class="ap-tile" :style="tileStyle(appOf(r.raw))">{{ appOf(r.raw).slice(0, 1).toUpperCase() }}</i>
+              <b class="ap-app">{{ appOf(r.raw) }}</b>
+              <span class="ap-sub">{{ r.exe }}</span>
+            </span>
             <span class="c-pid">{{ r.pid }}</span>
-            <span class="c-cpu" :class="{ hot: r.cpu >= 20 }">{{ Math.round(r.cpu) }}%</span>
+            <span class="c-cpu" :class="{ hot: r.cpu >= 20 }">{{ pctText(r.cpu) }}</span>
             <span class="c-mem">{{ memText(r.memMb) }}</span>
             <span class="c-dr">{{ rateText(r.readKb) }}</span>
             <span class="c-dw">{{ rateText(r.writeKb) }}</span>
             <span class="c-io">{{ rateText(r.readKb + r.writeKb) }}</span>
-            <span class="c-gpu">{{ fmtOrDash(r.gpu, "%") }}</span>
+            <span class="c-gpu">{{ pctText(r.gpu) }}</span>
             <span class="c-net">{{ rateText(r.netKb) }}</span>
-            <span class="c-thr">{{ countOrDash(r.threads) }}</span>
-            <span class="c-hnd">{{ countOrDash(r.handles) }}</span>
+            <span class="c-thr">{{ countText(r.threads) }}</span>
+            <span class="c-hnd">{{ countText(r.handles) }}</span>
           </div>
         </template>
       </div>
@@ -741,13 +756,13 @@ onBeforeUnmount(() => {
           <div class="ap-detail__cards">
             <div class="ap-detail__card">
               <b>CPU</b>
-              <strong>{{ fmtOrDash(detailFacts.cpu, "%") }}</strong>
-              <small>{{ countOrDash(detailFacts.threads) }} 线程</small>
+              <strong>{{ pctText(detailFacts.cpu) }}</strong>
+              <small>{{ countText(detailFacts.threads) }} 线程</small>
             </div>
             <div class="ap-detail__card">
               <b>内存</b>
               <strong>{{ detailFacts.memMb != null ? memText(detailFacts.memMb) : "—" }}</strong>
-              <small>{{ countOrDash(detailFacts.handles) }} 句柄</small>
+              <small>{{ countText(detailFacts.handles) }} 句柄</small>
             </div>
           </div>
           <dl class="ap-kv">
@@ -776,24 +791,33 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="ap-detail__acts">
-            <ReButton icon="CircleClose" type="danger" :show-text="true" @click="killSelected">结束进程</ReButton>
+            <ReButton icon="CircleClose" type="danger" :show-text="true" @click="killRow(detailRow)">结束进程</ReButton>
             <ReButton icon="Back" :show-text="true" @click="clearSelection">返回</ReButton>
           </div>
           <p v-if="detailLoading" class="ap-tip">正在读取进程详情…</p>
           <p v-else-if="detailError" class="ap-tip">{{ detailError }}</p>
         </template>
+
         <template v-else>
           <header class="ap-rail__head">
             <span class="ap-rail__title">本机配置</span>
-            <ReButton layout="square" icon="CopyDocument" tip="复制主机信息" aria-label="复制主机信息" @click="copySpecs" />
+            <span class="ap-rail__icons">
+              <ReButton layout="square" icon="CopyDocument" tip="复制主机信息" aria-label="复制主机信息" @click="copySpecs" />
+            </span>
           </header>
-          <p class="ap-tip">单击进程行查看详情，右键打开操作菜单；顶部按钮可切换平铺 / 分组与刷新间隔。</p>
+          <p class="ap-tip">
+            <b>操作提示</b>
+            单击应用或进程查看详情，再次单击取消选中；右键打开操作菜单。
+          </p>
           <div class="ap-specs">
             <div v-for="c in specCards" :key="c.key" class="ap-spec">
+              <i class="ap-spec__icon" :class="`is-${c.tone}`">
+                <component :is="c.icon" />
+              </i>
               <div class="ap-spec__body">
                 <b>{{ c.title }}</b>
                 <span class="ap-spec__value" :class="{ muted: c.value === '通道未提供' }" :title="c.value">{{ c.value }}</span>
-                <small v-if="c.sub">{{ c.sub }}</small>
+                <small v-if="c.sub" :title="c.sub">{{ c.sub }}</small>
               </div>
             </div>
           </div>
@@ -802,10 +826,11 @@ onBeforeUnmount(() => {
     </div>
 
     <footer class="ap-foot">
-      <span class="ap-foot__id">{{ props.hostName || (props.hostId ? `主机 #${props.hostId}` : "") }}</span>
-      <span>线程 {{ countOrDash(tableTotals.threads) }}</span>
-      <span>句柄 {{ countOrDash(tableTotals.handles) }}</span>
-      <span>分页缓冲 {{ pagefileText }}</span>
+      <span class="ap-foot__ver">v0.8.0</span>
+      <span>线程 {{ countText(headTotals.threads) }}</span>
+      <span>句柄 {{ countText(headTotals.handles) }}</span>
+      <span>缓存 {{ cacheText }}</span>
+      <span>分页缓冲池 {{ pagefileText }}</span>
       <span>已运行 {{ uptimeText }}</span>
       <span class="ap-foot__right">
         <button class="ap-pill" type="button" @click="cycleInterval">每 {{ Math.round(intervalMs / 1000) }} 秒刷新</button>
@@ -826,16 +851,16 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
-/* 尺寸按 Argus 进程页：行高 36、表头/合计 40、右栏 268、底栏 32 */
+/* 版式按参考图：行高 28 / 表头 48 / 右栏 336 / 底栏 34 */
 .ap {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: var(--argus-window-bg);
-  color: var(--argus-ink);
-  font-size: 13px;
-  line-height: 1.4;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .ap-toolbar {
@@ -843,45 +868,46 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  height: 42px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--argus-stroke);
-  background: var(--argus-window-bg);
+  gap: 4px;
+  height: 40px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
 }
 .ap-filter {
-  flex: 0 1 240px;
+  flex: 0 1 260px;
   height: 28px;
   margin-right: auto;
   padding: 0 10px;
-  border: 1px solid var(--argus-stroke-strong);
+  border: 1px solid var(--border-default);
   border-radius: 6px;
-  background: var(--argus-layer);
-  color: var(--argus-ink);
+  background: var(--bg-container);
+  color: var(--text-primary);
   font-size: 12px;
   outline: none;
 }
-.ap-filter::placeholder { color: var(--argus-ink-3); }
+.ap-filter::placeholder { color: var(--text-tertiary); }
 
 .ap-body {
   flex: 1 1 auto;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 268px;
+  grid-template-columns: minmax(0, 1fr) 336px;
 }
 
 .ap-table {
   min-height: 0;
   overflow: auto;
+  background: var(--bg-container);
 }
 .ap-tr {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 76px 74px 100px 88px 88px 92px 64px 88px 66px 74px;
-  min-width: 1040px;
+  grid-template-columns: minmax(240px, 1fr) 76px 78px 100px 104px 104px 96px 66px 92px 72px 84px;
+  min-width: 1080px;
   align-items: center;
-  height: 36px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--argus-stroke);
+  height: 28px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 .ap-tr > span {
@@ -889,6 +915,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
 }
 .ap-tr > .c-name {
   display: flex;
@@ -897,34 +924,62 @@ onBeforeUnmount(() => {
   min-width: 0;
   text-align: left;
 }
-.ap-tr--totals,
+
+/* 表头：合计在上、列名在下 */
 .ap-tr--head {
-  height: 40px;
   position: sticky;
-  color: var(--argus-ink-2);
-  background: var(--argus-layer);
-  font-size: 12px;
+  top: 0;
+  z-index: 2;
+  height: 48px;
+  align-items: end;
+  padding-bottom: 4px;
+  background: var(--bg-container);
+  border-bottom: 1px solid var(--border-default);
 }
-.ap-tr--totals { top: 0; z-index: 2; }
-.ap-tr--head { top: 40px; z-index: 1; }
-.ap-tr--group { font-weight: 600; }
+.ap-tr--head > span {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+}
+.ap-tr--head > .c-name { align-items: flex-start; }
+.ap-tr--head b { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+.ap-tr--head i { font-style: normal; font-size: 11px; color: var(--text-tertiary); }
+
+.ap-tr--group { height: 30px; font-weight: 600; }
 .ap-tr--group:hover,
-.ap-tr--proc:hover { background: var(--argus-hover); }
-.ap-tr.is-selected { background: color-mix(in srgb, var(--argus-accent) 16%, transparent); }
+.ap-tr--proc:hover { background: var(--bg-hover); }
+.ap-tr.is-selected { background: color-mix(in srgb, var(--brand-500) 10%, transparent); }
+.ap-tr--group .c-mem,
+.ap-tr--proc .c-mem { color: var(--text-primary); }
 
 .ap-caret {
   width: 0;
   height: 0;
-  border-left: 5px solid var(--argus-ink-3);
+  flex: 0 0 auto;
+  border-left: 4px solid var(--text-tertiary);
   border-top: 4px solid transparent;
   border-bottom: 4px solid transparent;
   transition: transform .12s;
 }
 .ap-caret.open { transform: rotate(90deg); }
+.ap-tile {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: hsl(var(--tile-hue, 210) 70% 92%);
+  color: hsl(var(--tile-hue, 210) 55% 34%);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 600;
+}
 .ap-app { overflow: hidden; text-overflow: ellipsis; }
-.ap-count { color: var(--argus-ink-3); font-size: 12px; }
-.ap-sub { color: var(--argus-ink-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-.ap-indent { display: inline-block; width: 22px; }
+.ap-count { color: var(--text-tertiary); font-size: 11px; }
+.ap-sub { color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.ap-indent { display: inline-block; width: 26px; }
 .c-cpu.hot { color: var(--argus-io); }
 
 .ap-empty {
@@ -933,117 +988,146 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   gap: 8px;
   padding: 24px;
-  color: var(--argus-ink-2);
+  color: var(--text-secondary);
 }
-.ap-empty b { color: var(--argus-ink); }
+.ap-empty b { color: var(--text-primary); }
 .ap-empty p { margin: 0; font-size: 12px; }
 
+/* 右栏：卡片列，撑满高度 */
 .ap-rail {
+  align-self: stretch;
   min-height: 0;
+  height: 100%;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-left: 1px solid var(--argus-stroke);
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-container);
 }
 .ap-rail__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: 0 0 auto;
 }
-.ap-rail__title { font-size: 15px; font-weight: 600; }
+.ap-rail__title { font-size: 14px; font-weight: 600; }
+.ap-rail__icons { display: flex; gap: 4px; }
 .ap-tip {
   margin: 0;
   padding: 8px 10px;
-  border: 1px dashed var(--argus-stroke-strong);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  color: var(--argus-ink-2);
-  font-size: 12px;
-  line-height: 1.5;
+  background: var(--bg-fill);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.55;
 }
-.ap-specs { display: flex; flex-direction: column; gap: 8px; }
+.ap-tip b { display: block; margin-bottom: 2px; color: var(--text-primary); font-weight: 600; }
+.ap-specs { display: flex; flex-direction: column; gap: 2px; }
 .ap-spec {
-  padding: 10px 12px;
-  border: 1px solid var(--argus-stroke);
-  border-radius: 8px;
-  background: var(--argus-layer);
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--border-subtle);
 }
-.ap-spec__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.ap-spec b { font-size: 12px; font-weight: 600; color: var(--argus-ink-2); }
-.ap-spec__value { font-size: 13px; color: var(--argus-ink); overflow-wrap: anywhere; }
-.ap-spec__value.muted { color: var(--argus-ink-3); }
-.ap-spec small { font-size: 11px; color: var(--argus-ink-3); overflow-wrap: anywhere; }
+.ap-spec__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+.ap-spec__icon.is-cpu { background: color-mix(in srgb, var(--argus-cpu) 16%, transparent); color: var(--argus-cpu); }
+.ap-spec__icon.is-mem { background: color-mix(in srgb, var(--argus-mem) 16%, transparent); color: var(--argus-mem); }
+.ap-spec__icon.is-io { background: color-mix(in srgb, var(--argus-io) 16%, transparent); color: var(--argus-io); }
+.ap-spec__icon.is-net { background: color-mix(in srgb, var(--argus-net) 16%, transparent); color: var(--argus-net); }
+.ap-spec__icon.is-gpu { background: color-mix(in srgb, var(--argus-gpu) 16%, transparent); color: var(--argus-gpu); }
+.ap-spec__body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ap-spec b { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.ap-spec__value { font-size: 13px; color: var(--text-primary); overflow-wrap: anywhere; }
+.ap-spec__value.muted { color: var(--text-tertiary); }
+.ap-spec small { font-size: 11px; color: var(--text-tertiary); overflow-wrap: anywhere; white-space: pre-line; }
 
 .ap-foot {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
-  gap: 18px;
-  height: 32px;
+  gap: 16px;
+  height: 34px;
   padding: 0 12px;
-  border-top: 1px solid var(--argus-stroke);
-  background: var(--argus-layer);
-  color: var(--argus-ink-2);
-  font-size: 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  font-size: 11px;
   white-space: nowrap;
   overflow: hidden;
 }
-.ap-foot__id { color: var(--argus-ink-3); }
-.ap-foot__right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.ap-foot__ver { color: var(--text-tertiary); }
+.ap-foot__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .ap-pill {
   padding: 2px 10px;
-  border: 1px solid var(--argus-stroke-strong);
+  border: 1px solid var(--border-default);
   border-radius: 999px;
   background: transparent;
-  color: var(--argus-ink-2);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
   cursor: pointer;
 }
-.ap-pill:hover { background: var(--argus-hover); }
-.ap-admin { color: var(--argus-accent); }
+.ap-pill:hover { background: var(--bg-hover); }
+.ap-admin {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--brand-500);
+  color: var(--text-inverse);
+  font-size: 11px;
+}
 
-/* 进程详情（右侧栏第二态） */
+/* 进程详情（右栏第二态） */
 .ap-back {
   padding: 2px 8px;
-  border: 1px solid var(--argus-stroke-strong);
+  border: 1px solid var(--border-default);
   border-radius: 6px;
   background: transparent;
-  color: var(--argus-ink-2);
-  font-size: 12px;
+  color: var(--text-secondary);
+  font-size: 11px;
   cursor: pointer;
 }
-.ap-back:hover { background: var(--argus-hover); color: var(--argus-ink); }
+.ap-back:hover { background: var(--bg-hover); color: var(--text-primary); }
 .ap-detail__title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.ap-detail__title b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-detail__title span { color: var(--argus-ink-3); font-size: 12px; }
+.ap-detail__title b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-detail__title span { color: var(--text-tertiary); font-size: 11px; }
 .ap-detail__cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ap-detail__card {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   padding: 10px 12px;
-  border: 1px solid var(--argus-stroke);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background: var(--argus-layer);
+  background: var(--bg-fill);
 }
-.ap-detail__card b { font-size: 11px; font-weight: 600; color: var(--argus-ink-2); }
+.ap-detail__card b { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
 .ap-detail__card strong { font-size: 18px; font-variant-numeric: tabular-nums; }
-.ap-detail__card small { font-size: 11px; color: var(--argus-ink-3); }
+.ap-detail__card small { font-size: 11px; color: var(--text-tertiary); }
 .ap-kv { margin: 0; display: flex; flex-direction: column; gap: 4px; }
 .ap-kv > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.ap-kv dt { color: var(--argus-ink-3); font-size: 12px; }
-.ap-kv dd { margin: 0; font-size: 12px; color: var(--argus-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-kv dt { color: var(--text-tertiary); font-size: 11px; }
+.ap-kv dd { margin: 0; font-size: 12px; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-detail__cmd { display: flex; flex-direction: column; gap: 4px; }
-.ap-detail__cmd b { font-size: 12px; color: var(--argus-ink-2); }
+.ap-detail__cmd b { font-size: 11px; color: var(--text-secondary); }
 .ap-detail__cmd p {
   margin: 0;
   padding: 8px 10px;
-  border: 1px solid var(--argus-stroke);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background: var(--argus-layer);
-  color: var(--argus-ink-2);
+  background: var(--bg-fill);
+  color: var(--text-secondary);
   font-family: var(--font-family-mono, monospace);
   font-size: 11px;
   line-height: 1.45;
@@ -1052,19 +1136,19 @@ onBeforeUnmount(() => {
   overflow: auto;
 }
 .ap-detail__list { display: flex; flex-direction: column; gap: 2px; }
-.ap-detail__list > b { font-size: 12px; color: var(--argus-ink-2); }
-.ap-detail__list > b span { color: var(--argus-ink-3); font-weight: 400; }
+.ap-detail__list > b { font-size: 11px; color: var(--text-secondary); }
+.ap-detail__list > b span { color: var(--text-tertiary); font-weight: 400; }
 .ap-detail__row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
   padding: 3px 0;
-  border-bottom: 1px solid var(--argus-stroke);
-  font-size: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11px;
 }
 .ap-detail__row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ap-detail__row em { font-style: normal; color: var(--argus-ink-3); font-variant-numeric: tabular-nums; }
-.ap-detail__empty { padding: 4px 0; color: var(--argus-ink-3); font-size: 12px; }
+.ap-detail__row em { font-style: normal; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.ap-detail__empty { padding: 4px 0; color: var(--text-tertiary); font-size: 11px; }
 .ap-detail__acts { display: flex; gap: 8px; justify-content: flex-end; }
 </style>
