@@ -26,6 +26,7 @@ import {
   resumeDispatchTask,
 } from "../api/taskApi";
 import type { DispatchMeta, DispatchNode, DispatchTask, DispatchTaskDetail } from "../api/types";
+import type { RePageResult, ReTableColumn, ReTableLoadParams, ReTableSearchConfig } from "@repo/ui/re-table";
 import { useTaskRealtimeConnected, useTaskRealtimeRefresh } from "../composables/useTaskRealtime";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
@@ -111,31 +112,62 @@ const isFiltering = computed(() => quickStatus.value !== "" || keyword.value.tri
 function clearFilters() {
   quickStatus.value = "";
   keyword.value = "";
-  page.value = 1;
+  searchModel.value = { keyword: "" };
+  taskTableRef.value?.goto?.(1);
 }
 
-/* ---- 分页（前端分页：先筛选再切页，避免全量渲染） ---- */
-const page = ref(1);
-const pageSize = ref(20);
+/* ---- 分页 / 检索（统一交给 ReTable 的 loader + 搜索区，口径同「调度管理」） ---- */
+const query = ref({ page: 1, pageSize: 20 });
+const searchModel = ref<Record<string, unknown>>({ keyword: "" });
+const SEARCH: ReTableSearchConfig = {
+  title: "任务检索",
+  showToggle: true,
+  showSearchBtn: true,
+  showResetBtn: true,
+  filters: [
+    { key: "keyword", label: "关键词", type: "input", placeholder: "任务 ID / 任务类型" },
+  ],
+};
 const totalFiltered = computed(() => filteredTasks.value.length);
-const pagedTasks = computed(() => {
-  const total = totalFiltered.value;
-  const maxPage = Math.max(1, Math.ceil(total / pageSize.value));
-  if (page.value > maxPage) page.value = maxPage;
-  const start = (page.value - 1) * pageSize.value;
-  return filteredTasks.value.slice(start, start + pageSize.value);
-});
-watch([quickStatus, keyword], () => { page.value = 1; });
-watch([totalFiltered, pageSize], () => {
-  const maxPage = Math.max(1, Math.ceil(totalFiltered.value / pageSize.value));
-  if (page.value > maxPage) page.value = maxPage;
-});
-function onPageChange(next: number) { page.value = next; }
-function onPageSizeChange(next: number) { pageSize.value = next; page.value = 1; }
+
+/**
+ * ReTable loader：一次性取回任务台账，按搜索/状态过滤后切片。
+ *
+ * <p>后端 `/task/list` 返回数组（无服务端分页），因此过滤与分页在这里完成；
+ * 与页面顶部状态分段共用 `quickStatus`，保证「筛选 + 检索 + 翻页」同一份数据。</p>
+ *
+ * @param params ReTable 传入的页码 / 每页条数 / 搜索模型
+ * @returns 当前页行 + 过滤后总数
+ */
+async function loadTaskPage(params: ReTableLoadParams): Promise<RePageResult<DispatchTask>> {
+  await loadTasks(true);
+  const kw = String(params?.keyword ?? "").trim().toLowerCase();
+  const status = String(quickStatus.value || "");
+  const rows = sortedTasks.value.filter((t) => {
+    if (status && statusOf(t) !== status) return false;
+    if (!kw) return true;
+    return `${t.taskId ?? ""} ${t.taskType ?? ""}`.toLowerCase().includes(kw);
+  });
+  const pageNo = Math.max(1, Number(params?.page ?? query.value.page ?? 1));
+  const size = Math.max(1, Number(params?.pageSize ?? query.value.pageSize ?? 20));
+  const start = (pageNo - 1) * size;
+  return { data: rows.slice(start, start + size), total: rows.length };
+}
+
+/** 状态分段切换：回到第 1 页并重查（与调度管理快捷筛选同口径） */
+function selectQuickStatus(value: string | number | boolean | undefined) {
+  quickStatus.value = String(value ?? "");
+  taskTableRef.value?.goto?.(1);
+}
+
+/** 静默重查当前页（实时推送 / 轮询兜底 / 操作后刷新） */
+function refreshTable() {
+  taskTableRef.value?.reload?.({ resetPage: false });
+}
 
 /* ---- 实时推送（全局 socket 优先，回落 SSE）：状态变化即静默重查 ---- */
 const realtimeConnected = useTaskRealtimeConnected();
-useTaskRealtimeRefresh(() => { void loadTasks(true); });
+useTaskRealtimeRefresh(() => { refreshTable(); });
 
 /* ---- 轮询兜底：实时在线时 30s 安全轮询；未连上时按原 5s（仅活跃任务） ---- */
 const autoTimer = ref<ReturnType<typeof setInterval> | null>(null);
@@ -143,7 +175,7 @@ function syncAutoRefresh() {
   if (autoTimer.value) { clearInterval(autoTimer.value); autoTimer.value = null; }
   if (activeCount.value <= 0) return;
   const interval = realtimeConnected.value ? 30000 : 5000;
-  autoTimer.value = setInterval(() => { void loadTasks(true); }, interval);
+  autoTimer.value = setInterval(() => { refreshTable(); }, interval);
 }
 watch([activeCount, realtimeConnected], syncAutoRefresh);
 onBeforeUnmount(() => { if (autoTimer.value) clearInterval(autoTimer.value); });

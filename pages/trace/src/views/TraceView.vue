@@ -9,11 +9,11 @@
             <el-option label="logger" value="logger" />
             <el-option label="opentelemetry" value="opentelemetry" />
           </el-select>
-          <el-select v-model="errorOnly" class="tr-error" style="width: 130px" @change="loadTraces">
+          <el-select v-model="errorOnly" class="tr-error" @change="loadTraces">
             <el-option label="全部链路" :value="false" />
             <el-option label="仅含异常" :value="true" />
           </el-select>
-          <el-select v-model="limit" class="tr-limit" style="width: 110px" @change="loadTraces">
+          <el-select v-model="limit" class="tr-limit" @change="loadTraces">
             <el-option label="20 条" :value="20" />
             <el-option label="50 条" :value="50" />
             <el-option label="100 条" :value="100" />
@@ -109,7 +109,7 @@
       <el-tab-pane label="日志查看" name="logs">
         <div class="tr-toolbar">
           <ReButton class="tr-log-refresh" layout="modern" icon="Refresh" :loading="logLoading" @click="loadLogs">刷新日志</ReButton>
-          <el-input v-model="logTraceId" class="tr-log-trace" placeholder="按 traceId 过滤（留空看最近）" clearable style="width: 320px" @keyup.enter="loadLogs" />
+          <el-input v-model="logTraceId" class="tr-log-trace" placeholder="按 traceId 过滤（留空看最近）" clearable @keyup.enter="loadLogs" />
           <ReButton class="tr-log-search" layout="modern" type="primary" @click="loadLogs">查询</ReButton>
           <span class="tr-summary">当前展示 {{ logs.length }} 条</span>
         </div>

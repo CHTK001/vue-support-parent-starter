@@ -2461,12 +2461,17 @@ function onBranchAction(action: { id: string }): void {
   white-space: nowrap;
 }
 
-/* 顶部一条：左侧折叠按钮 + 右侧视图胶囊（胶囊右缘与资源管理器右缘对齐） */
+/* 侧栏顶行内容：左侧折叠按钮 + 右侧视图胶囊，两者同一行（容器在 ReLayout 的 #sidebar-head） */
 .rl-lab__switcher-row {
   display: flex;
   align-items: center;
+  flex: 1;
   gap: 6px;
-  padding: 6px 8px 0 8px;
+  min-width: 0;
+}
+
+.rl-lab__switcher {
+  margin-left: auto;
 }
 
 .rl-lab__tb-slot {
@@ -2478,14 +2483,6 @@ function onBranchAction(action: { id: string }): void {
 
 .rl-lab__tb-slot--left {
   flex: none;
-}
-
-.rl-lab__switcher {
-  margin-left: auto;
-}
-
-.rl-lab__tb-slot--right {
-  min-width: 1px;
 }
 
 .rl-lab__tab-notice {

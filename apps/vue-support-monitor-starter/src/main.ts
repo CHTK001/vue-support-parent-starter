@@ -58,7 +58,6 @@ import "@pages/room/src/styles/room.css";
 import "@pages/control/src/styles/control.css";
 // 日志中心（@pages/trace）页面样式：tokens 已收进 .logger-scope / .logger-standalone
 // 作用域（见包内 styles），不会覆盖本应用的主题变量（含暗色）。
-import "@pages/trace/src/styles/tokens.css";
 import "@pages/trace/src/styles/logger.css";
 // 软件资源维护（@pages/software）共享样式：过滤栏 / 卡片 / 进度等版式类。
 import "@pages/software/src/styles/software.css";

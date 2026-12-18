@@ -176,7 +176,7 @@ async function loadHistorySeed(): Promise<void> {
       diskWriteKbs: p.diskWriteKbs ?? null,
       netRxKb: p.netRxKb ?? null,
       netTxKb: p.netTxKb ?? null,
-      gpuPercent: (p as Record<string, unknown>).gpuPercent as number | null ?? null,
+      gpuPercent: (p as unknown as { gpuPercent?: number | null }).gpuPercent ?? null,
     }));
   } catch {
     history.value = [];

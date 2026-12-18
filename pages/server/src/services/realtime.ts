@@ -58,9 +58,6 @@ export interface HostSectionPush {
 /** 分区推送处理器 */
 export type HostSectionHandler = (push: HostSectionPush) => void;
 
-/** 新邮件处理器 */
-export type MailboxHandler = (emails: any[]) => void;
-
 /** 连接状态处理器 */
 export type HostAssetsSseStatusHandler = (status: HostAssetsSseStatus) => void;
 
@@ -69,9 +66,6 @@ const STREAM_PATH = "/ms/server/host/assets/stream";
 
 /** 资源摘要事件名 */
 const EVENT_SUMMARY = "host-summary";
-
-/** 新邮件事件名 */
-const EVENT_MAILBOX = "mailbox";
 
 /** 分区增量推送事件名 */
 const EVENT_SECTION = "host-section";
@@ -156,14 +150,10 @@ class HostAssetsSse {
   private status: HostAssetsSseStatus = "idle";
   /** 当前关注的主机（null 表示不订阅摘要） */
   private summaryHostId: number | null = null;
-  /** 当前关注的邮箱身份（null 表示不订阅邮件） */
-  private mailboxIdentityId: number | null = null;
   /** 摘要处理器 */
   private readonly summaryHandlers = new Set<HostSummaryHandler>();
   /** 分区推送处理器 */
   private readonly sectionHandlers = new Set<HostSectionHandler>();
-  /** 新邮件处理器 */
-  private readonly mailboxHandlers = new Set<MailboxHandler>();
   /** 状态处理器 */
   private readonly statusHandlers = new Set<HostAssetsSseStatusHandler>();
   /** 订阅请求队列：串行发送，保证「切主机」时服务端收到的顺序与用户操作一致 */
@@ -218,7 +208,6 @@ class HostAssetsSse {
     this.client?.close();
     this.client = null;
     this.summaryHostId = null;
-    this.mailboxIdentityId = null;
     this.setStatus("closed");
   }
 
@@ -262,25 +251,6 @@ class HostAssetsSse {
   }
 
   /**
-   * 注册新邮件推送（打开邮件箱时调用）。
-   *
-   * @param identityId 邮箱身份标识
-   */
-  registerMailbox(identityId: number): void {
-    this.mailboxIdentityId = identityId;
-    // 邮件推送注册接口已随账号模块迁出（`../api` 不再导出 registerMailbox），
-    // 这里只保留身份记录，重连时不再重复登记，避免引用不存在的导出。
-  }
-
-  /**
-   * 注销新邮件推送（关闭邮件箱时调用）。
-   */
-  unregisterMailbox(): void {
-    this.mailboxIdentityId = null;
-    // 同上：注销接口已迁出，保留本地状态即可。
-  }
-
-  /**
    * 订阅摘要事件。
    *
    * @param handler 处理器
@@ -303,19 +273,6 @@ class HostAssetsSse {
     this.sectionHandlers.add(handler);
     return () => {
       this.sectionHandlers.delete(handler);
-    };
-  }
-
-  /**
-   * 订阅新邮件事件。
-   *
-   * @param handler 处理器
-   * @returns 取消订阅
-   */
-  onMailbox(handler: MailboxHandler): () => void {
-    this.mailboxHandlers.add(handler);
-    return () => {
-      this.mailboxHandlers.delete(handler);
     };
   }
 
