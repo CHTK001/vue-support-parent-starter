@@ -2963,25 +2963,6 @@ importers:
         specifier: 'catalog:'
         version: 5.9.3
 
-  pages/engine:
-    dependencies:
-      '@repo/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@repo/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
-      '@repo/utils':
-        specifier: workspace:*
-        version: link:../../packages/utils
-      vue:
-        specifier: 'catalog:'
-        version: 3.5.45(typescript@5.9.3)
-    devDependencies:
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
-
   pages/filesystem:
     dependencies:
       '@ant-design/x-markdown':

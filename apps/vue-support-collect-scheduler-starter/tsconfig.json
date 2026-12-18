@@ -5,6 +5,8 @@
     "noUnusedLocals": false,
     "baseUrl": ".",
     "paths": {
+      "@repo/assets": ["../../packages/assets/src/index.ts"],
+      "@repo/assets/*": ["../../packages/assets/src/*"],
       "@repo/theme/koi/framework": ["../../packages/theme/src/themes/koi/framework"],
       "@repo/theme/koi/*": ["../../packages/theme/src/themes/koi/*"],
       "@repo/ui/components/*": ["../../packages/ui/src/components/*"],

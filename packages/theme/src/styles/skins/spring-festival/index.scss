@@ -266,19 +266,55 @@ html.skin-spring-festival {
 }
 
 html.skin-spring-festival:not(.weak-mode) .layout-header .koi-icon,
-html.skin-spring-festival:not(.weak-mode) .header-right .koi-icon {
+html.skin-spring-festival:not(.weak-mode) .header-right .koi-icon,
+html.skin-spring-festival:not(.weak-mode) .layout-header .el-icon,
+html.skin-spring-festival:not(.weak-mode) .header-right .el-icon,
+html.skin-spring-festival:not(.weak-mode) .layout-header svg,
+html.skin-spring-festival:not(.weak-mode) .header-right svg {
   color: var(--season-on-chrome);
+  fill: currentColor;
 }
 
 html.skin-spring-festival:not(.weak-mode) .layout-header .koi-icon:hover,
 html.skin-spring-festival:not(.weak-mode) .header-right .koi-icon:hover {
   background-color: color-mix(in srgb, #fff 18%, transparent);
   color: var(--season-gold);
+  fill: currentColor;
 }
 
 html.skin-spring-festival.dark:not(.weak-mode) .layout-header .koi-icon,
-html.skin-spring-festival.dark:not(.weak-mode) .header-right .koi-icon {
+html.skin-spring-festival.dark:not(.weak-mode) .header-right .koi-icon,
+html.skin-spring-festival.dark:not(.weak-mode) .layout-header .el-icon,
+html.skin-spring-festival.dark:not(.weak-mode) .header-right .el-icon,
+html.skin-spring-festival.dark:not(.weak-mode) .layout-header svg,
+html.skin-spring-festival.dark:not(.weak-mode) .header-right svg {
   color: var(--season-on-chrome);
+  fill: currentColor;
+}
+
+/* Logo 跟随春节：品牌图（绿色圆标）用 hue-rotate 转红，容器套金环；
+   自定义 logo 同样适用，切回默认皮肤即恢复原图。 */
+html.skin-spring-festival .koi-logo__avatar {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--season-gold) 66%, transparent);
+}
+
+html.skin-spring-festival .koi-logo__avatar .el-image__inner,
+html.skin-spring-festival .koi-logo__avatar img {
+  filter: hue-rotate(-138deg) saturate(1.25) brightness(1.02);
+}
+
+html.skin-spring-festival.dark .koi-logo__avatar .el-image__inner,
+html.skin-spring-festival.dark .koi-logo__avatar img {
+  filter: hue-rotate(-138deg) saturate(1.1) brightness(1.16);
+}
+
+/* 侧栏菜单图标跟随菜单文字色（部分图标是裸 svg，默认 fill 黑色） */
+html.skin-spring-festival .el-menu .el-icon,
+html.skin-spring-festival .el-menu svg,
+html.skin-spring-festival .koi-nav .koi-icon,
+html.skin-spring-festival .koi-nav svg {
+  color: inherit;
+  fill: currentColor;
 }
 
 /* 红底顶栏上的面包屑与搜索入口统一米金，避免深字压红看不见 */

@@ -1329,18 +1329,38 @@ export function cleanErrorLog(days: number, stepUpToken?: string) {
     .then<ApiResult<number>>((r) => r.data);
 }
 
-/** 二次验证（step-up）是否启用 */
+/** 二次验证方式 */
+export interface StepUpMethod {
+  method: string;
+  configured: boolean;
+  ready: boolean;
+  maskedTarget: string;
+}
+
+/** 二次验证（step-up）是否启用与当前用户可用方式 */
 export function getStepUpStatus() {
   return http()
     .get("/v2/security/step-up/status")
-    .then<ApiResult<{ enabled: boolean; ttlSeconds: number }>>((r) => r.data);
+    .then<ApiResult<{ enabled: boolean; ttlSeconds: number; preferred: string; methods: StepUpMethod[] }>>(
+      (r) => r.data,
+    );
 }
 
-/** 签发二次验证令牌；用户未绑定 TOTP 时 code 可空，已绑定则必须传 6 位码 */
-export function requestStepUp(code: string) {
+/** 向指定方式下发验证码（TOTP 无下发，返回 sent=false） */
+export function sendStepUpCode(method: string) {
+  return http()
+    .post("/v2/security/step-up/send")
+    .data({ method })
+    .then<ApiResult<{ method: string; maskedTarget: string; cooldownSeconds: number; sent: boolean }>>(
+      (r) => r.data,
+    );
+}
+
+/** 签发二次验证令牌；method 省略时后端取用户偏好 */
+export function requestStepUp(code: string, method?: string) {
   return http()
     .post("/v2/security/step-up")
-    .data({ code })
+    .data({ code, method })
     .then<ApiResult<{ token: string; expireAt: number; ttlSeconds: number }>>((r) => r.data);
 }
 

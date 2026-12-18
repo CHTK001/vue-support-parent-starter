@@ -759,8 +759,8 @@ async function testConnection(): Promise<void> {
 /**
  * 保存连接设置并立即重连。
  *
- * <p>不整页刷新：所有请求实例都是「每次调用现建」（storageHttp / uploadTaskHttp /
- * collabHubTransport），保存后下一跳就会走新地址。已打开的预览弹层会被
+ * <p>不整页刷新：所有请求实例都是「每次调用现建」（storageHttp / uploadTaskHttp），
+ * 保存后下一跳就会走新地址。已打开的预览弹层会被
  * {@link applyConnectionAndReload} 关掉，避免旧后端的票据继续生效。</p>
  */
 async function saveConnection(): Promise<void> {

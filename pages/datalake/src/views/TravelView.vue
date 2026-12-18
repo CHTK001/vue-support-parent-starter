@@ -604,7 +604,8 @@ onMounted(() => {
     </ElDrawer>
 
     <ElDrawer v-model="versionsOpen" title="行版本链" size="620px">
-      <div v-loading="versionsLoading">
+      <p v-if="versionsLoading" class="dl-tv-note">加载中…</p>
+      <div>
         <ReTable
           table-id="travel-versions"
           :data="versions"
@@ -624,7 +625,8 @@ onMounted(() => {
     </ElDrawer>
 
     <ElDrawer v-model="rollbackOpen" title="回滚预览（只读）" size="720px">
-      <div v-loading="rollbackLoading">
+      <p v-if="rollbackLoading" class="dl-tv-note">正在生成回滚计划…</p>
+      <div>
         <ElEmpty v-if="!rollbackLoading && !rollbackPlan" description="未生成回滚计划" :image-size="80" />
         <template v-else-if="rollbackPlan">
           <p class="dl-tv-note">
@@ -685,7 +687,8 @@ onMounted(() => {
     </ElDrawer>
 
     <ElDrawer v-model="capturesOpen" title="变更捕获" size="560px">
-      <div v-loading="capturesLoading">
+      <p v-if="capturesLoading" class="dl-tv-note">加载中…</p>
+      <div>
         <ReTable
           table-id="travel-captures"
           :data="captures"

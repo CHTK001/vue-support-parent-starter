@@ -13,7 +13,7 @@
  * 失败原因仍由视图按原逻辑展示。</p>
  */
 
-import { getFileCollab, getFileCollabHubState, type FileCollabInfo, type FileCollabHubState } from "../api/filestorageApi";
+import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
 
 /** 编辑路由：{@code #/file-collabs/edit/:id} */
 const EDIT_ROUTE = /^#?\/?(?:file-collabs\/)?edit\/([^/?#]+)/;
@@ -22,26 +22,6 @@ const SHARE_ROUTE = /^#?\/?(?:file-collabs\/)?share\/([^/?#]+)/;
 
 /** 进行中的详情请求，键为文档标识 */
 const pending = new Map<string, Promise<FileCollabInfo>>();
-
-/** 进行中的 hub 态请求，键为文档标识（与详情并行，视图挂载时直接取用） */
-const pendingHub = new Map<string, Promise<FileCollabHubState>>();
-
-/**
- * 取用启动期预取的 hub 态请求（取用即出表，避免后续复用过期结果）。
- *
- * @param id 文档标识
- * @return 进行中的 hub 请求；没有预取时返回 null
- */
-export function consumePrefetchedHubSeq(id: string): Promise<number> | null {
-  const started = pendingHub.get(id);
-  if (!started) {
-    return null;
-  }
-  pendingHub.delete(id);
-  return started
-    .then((state) => state.snapshotSeq ?? 0)
-    .catch(() => 0);
-}
 
 /**
  * 取用启动期预取的详情请求（取用即出表，避免后续复用过期结果）。
@@ -89,15 +69,6 @@ export function bootCollabPrefetch(): void {
   started.catch(() => {
     if (pending.get(id) === started) {
       pending.delete(id);
-    }
-  });
-  // hub 态与详情并行发起（office 编辑器 mount 时通常已就绪）；
-  // text 文档有一次无用小请求，但与详情同为 RTT 并行，代价可接受
-  const hubStarted = getFileCollabHubState(id);
-  pendingHub.set(id, hubStarted);
-  hubStarted.catch(() => {
-    if (pendingHub.get(id) === hubStarted) {
-      pendingHub.delete(id);
     }
   });
   // 详情一到就判断类型：office 文档立即并行预拉编辑器 chunk，

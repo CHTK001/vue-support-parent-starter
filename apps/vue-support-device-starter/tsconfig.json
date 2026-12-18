@@ -5,6 +5,8 @@
     "types": ["vite/client"],
     "baseUrl": ".",
     "paths": {
+      "@repo/assets": ["../../packages/assets/src/index.ts"],
+      "@repo/assets/*": ["../../packages/assets/src/*"],
       "@/*": ["../../pages/device/src/*"],
       // 通配符落在「页面根」（与根 tsconfig、monitor 宿主同一口径）：
       // 宿主与跨包代码写 @pages/device/src/... 深路径；包内文件改用相对路径，避免绕回包名。

@@ -36,6 +36,7 @@ import ReDatePicker from "@repo/ui/re-date-picker";
 import ReDrawer from "@repo/ui/re-drawer";
 import ReInput from "@repo/ui/re-input";
 import ReSelect from "@repo/ui/re-select";
+import ReSegmented from "@repo/ui/re-segmented";
 import ReSwitch from "@repo/ui/re-switch";
 
 // 非首屏重组件按需加载；chunk 加载失败时用统一失败态，不留下空白面板。

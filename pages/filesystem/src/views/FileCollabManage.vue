@@ -90,6 +90,27 @@
         <div class="cm-body-hd">
           <span class="cm-body-title" :title="bodyTitle">{{ bodyTitle }}</span>
           <span class="cm-body-hd-right">
+            <!-- Yjs awareness：谁在线、谁正在编辑哪份文档 -->
+            <span
+              class="cm-presence"
+              :class="`is-${presenceState}`"
+              :title="presenceTitle"
+              data-testid="cm-presence"
+              :data-conn="presenceState"
+              :data-peers="peers.length"
+            >
+              <i class="cm-presence-dot" aria-hidden="true" />
+              <span class="cm-presence-text">{{ presenceText }}</span>
+              <span v-if="peers.length" class="cm-presence-peers" aria-label="在线成员">
+                <span
+                  v-for="p in peers"
+                  :key="p.clientId"
+                  class="cm-presence-peer"
+                  :style="{ background: p.color }"
+                  :title="p.name"
+                >{{ p.name.slice(-2) }}</span>
+              </span>
+            </span>
             <span v-if="filterActive" class="cm-body-kw" :title="`筛选：${keyword}`">筛选：{{ keyword }}</span>
             <span v-if="selectedIds.length > 0" class="cm-body-sel">已选 {{ selectedIds.length }} 个</span>
             <span class="cm-body-sub">{{ docs.length }} 个文档</span>
@@ -401,7 +422,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import type * as Y from "yjs";
 import { ElMessageBox } from "element-plus";
 import {
   ArrowLeft, Box, Clock, Close, CopyDocument, Delete, Download, EditPen, FolderAdd,
@@ -442,6 +464,8 @@ import {
 } from "../api/filestorageApi";
 // 用户列表（选择授权用户）：复用系统用户管理页的分页接口
 import { listUsersForPicker } from "./collabUserApi";
+import { useCollabRoom } from "../composables/useCollabRoom";
+import { SPACE_ROOM, spaceDocsMap } from "../utils/collabRoom";
 import { ReRadioGroup, ReRadio, ReFormItem, ReOption } from "@repo/ui/re-kit";
 import ReButton from "@repo/ui/re-button";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
@@ -491,6 +515,202 @@ const currentPath = ref("");
  * 都被当成同一个「创建者」，私有文档的授权判断形同虚设。</p>
  */
 const currentUserId = ref(collabCurrentUserId());
+
+/* ==================== Yjs 协同：在线成员 + 实时文件清单 ==================== */
+
+/**
+ * 共享空间房间：在线成员来自 awareness，公开文档清单来自 {@code Y.Map("docs")}。
+ *
+ * <p>私有文档不进共享房间的清单（房间本身不做鉴权，把别人的私有文件名广播出去
+ * 等于绕过后端的授权过滤）；私有文档的变更仍由后端 SSE / 刷新发现。</p>
+ */
+const presence = useCollabRoom(SPACE_ROOM);
+/** 在线成员（不含自己） */
+const peers = computed(() => presence.peers.value);
+/** 连接状态 */
+const presenceState = computed(() => presence.status.value);
+/** 状态文案 */
+const presenceText = computed(() => {
+  if (presenceState.value === "connecting") return "协同连接中…";
+  if (presenceState.value === "disconnected") return "协同未连接";
+  return peers.value.length ? `协同在线 · ${peers.value.length + 1} 人` : "协同在线";
+});
+/** 悬停提示：成员 + 正在做什么 */
+const presenceTitle = computed(() => {
+  if (!peers.value.length) return "当前只有你在线";
+  return peers.value
+    .map((p) => {
+      if (!p.docId) return p.name;
+      const name = allDocs.value.find((d) => d.id === p.docId)?.fileName ?? "另一份文档";
+      return `${p.name} · ${p.mode === "editing" ? "正在编辑" : "正在查看"} ${name}`;
+    })
+    .join("；");
+});
+
+/** 共享清单条目（只放公开文档） */
+interface SpaceDocEntry {
+  id: string;
+  fileName: string;
+  type: CollabDocType;
+  size?: number;
+  path: string;
+  owner: string;
+  visibility: CollabVisibility;
+  updatedAt: number;
+}
+
+/** 共享清单（Y.Map）；房间就绪后赋值 */
+const spaceMap = shallowRef<Y.Map<SpaceDocEntry> | null>(null);
+/** 清单是否已经拿到过一次后端权威列表（没拿到前不许写/剪，避免把整张表清空） */
+const listReady = ref(false);
+/** 远端变更的应用中标记（避免本地 watch 反写造成回环） */
+let applyingRemoteDocs = false;
+/** 发布节流定时器 */
+let publishTimer: ReturnType<typeof setTimeout> | null = null;
+/** 清单观察器（卸载时解绑） */
+let mapObserver: (() => void) | null = null;
+
+/** 列表条目 → 共享清单条目 */
+function spaceEntryOf(d: FileCollabInfo): SpaceDocEntry {
+  return {
+    id: d.id,
+    fileName: d.fileName,
+    type: d.type,
+    size: d.size,
+    path: d.path,
+    owner: d.owner,
+    visibility: d.visibility,
+    updatedAt: d.updatedAt,
+  };
+}
+
+/** 把后端列表里的公开文档发布到共享清单（节流后执行） */
+function publishSpaceDocs(): void {
+  const map = spaceMap.value;
+  if (!map || !listReady.value) return;
+  const incoming = new Map<string, SpaceDocEntry>();
+  for (const d of allDocs.value) {
+    if (d.visibility === "PUBLIC") incoming.set(d.id, spaceEntryOf(d));
+  }
+  map.doc?.transact(() => {
+    incoming.forEach((entry, id) => {
+      const prev = map.get(id);
+      if (
+        !prev
+        || prev.fileName !== entry.fileName
+        || prev.path !== entry.path
+        || prev.size !== entry.size
+        || prev.updatedAt !== entry.updatedAt
+      ) {
+        map.set(id, entry);
+      }
+    });
+    // 本地已看不到的公开文档（归档 / 删除 / 转私有）从共享清单移除
+    Array.from(map.keys()).forEach((id) => {
+      if (!incoming.has(id)) map.delete(id);
+    });
+  });
+}
+
+/** 安排一次发布（同一轮刷新只发一次） */
+function schedulePublishSpaceDocs(): void {
+  if (publishTimer) clearTimeout(publishTimer);
+  publishTimer = setTimeout(() => {
+    publishTimer = null;
+    publishSpaceDocs();
+  }, 120);
+}
+
+/**
+ * 把共享清单的变化合进本地列表。
+ *
+ * <p>只处理公开文档：私有文档本来就不在共享清单里，不能因为「清单里没有」
+ * 就把本地有权限看到的私有文档删掉。</p>
+ */
+function applySpaceDocs(): void {
+  const map = spaceMap.value;
+  if (!map || !listReady.value || !presence.synced.value) return;
+  applyingRemoteDocs = true;
+  try {
+    const byId = new Map<string, FileCollabInfo>();
+    for (const d of allDocs.value) byId.set(d.id, d);
+    const mapIds = new Set<string>();
+    map.forEach((entry, id) => {
+      mapIds.add(id);
+      const cur = byId.get(id);
+      if (!cur) {
+        // 别的成员新建了公开文档：先按清单条目上屏，下一次刷新再取权威字段
+        byId.set(id, {
+          id,
+          bucket: "",
+          objectKey: "",
+          fileName: entry.fileName,
+          owner: entry.owner,
+          visibility: entry.visibility,
+          allowedUserIds: [],
+          createdAt: entry.updatedAt,
+          updatedAt: entry.updatedAt,
+          version: 0,
+          path: entry.path,
+          type: entry.type,
+          size: entry.size,
+          canWrite: true,
+          isOwner: false,
+        });
+        return;
+      }
+      if (cur.fileName !== entry.fileName) cur.fileName = entry.fileName;
+      if (cur.path !== entry.path) cur.path = entry.path;
+      if (cur.size !== entry.size) cur.size = entry.size;
+      if (cur.updatedAt !== entry.updatedAt) cur.updatedAt = entry.updatedAt;
+    });
+    const next = Array.from(byId.values()).filter(
+      (d) => d.visibility !== "PUBLIC" || mapIds.has(d.id),
+    );
+    const changed = next.length !== allDocs.value.length
+      || next.some((d, i) => allDocs.value[i]?.id !== d.id);
+    allDocs.value = next;
+    if (viewMode.value === "all" && !keyword.value.trim() && !globalSearch.value && !currentPath.value) {
+      docs.value = next;
+    } else if (changed) {
+      void loadDocs();
+    }
+  } finally {
+    applyingRemoteDocs = false;
+  }
+  // 计数与权威字段稍后回查一次（不阻塞交互）
+  window.setTimeout(() => {
+    void refreshCounts();
+  }, 600);
+}
+
+/** 本地列表变化 → 发布到共享清单 */
+watch(allDocs, () => {
+  if (applyingRemoteDocs) return;
+  schedulePublishSpaceDocs();
+}, { deep: true });
+
+watch(
+  () => presence.room.value,
+  (handle) => {
+    if (spaceMap.value && mapObserver) {
+      spaceMap.value.unobserve(mapObserver);
+      mapObserver = null;
+    }
+    spaceMap.value = handle ? spaceDocsMap<SpaceDocEntry>(handle.doc) : null;
+    if (spaceMap.value) {
+      mapObserver = () => applySpaceDocs();
+      spaceMap.value.observe(mapObserver);
+      applySpaceDocs();
+    }
+  },
+  { immediate: true },
+);
+
+/** 首次同步完成后补应用一次（挂载顺序可能先于 sync） */
+watch(() => presence.synced.value, (done) => {
+  if (done) applySpaceDocs();
+});
 
 /* ==================== 列表头（状态行） ==================== */
 
@@ -817,6 +1037,9 @@ async function reloadAll(): Promise<void> {
       refreshCounts(),
     ]);
     allDocs.value = list;
+    // 后端权威列表已到：允许把公开文档发布到共享清单 / 应用远端变更
+    listReady.value = true;
+    schedulePublishSpaceDocs();
   } catch (e) {
     message.error(e instanceof Error ? e.message : "获取协同列表失败");
   } finally {
@@ -2307,6 +2530,14 @@ function preloadRouteChunks(): void {
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", onKeydown);
+  if (publishTimer) {
+    clearTimeout(publishTimer);
+    publishTimer = null;
+  }
+  if (spaceMap.value && mapObserver) {
+    spaceMap.value.unobserve(mapObserver);
+    mapObserver = null;
+  }
 });
 </script>
 
@@ -2479,6 +2710,41 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .cm-body-sub { font-size: 12px; color: var(--text-secondary, var(--el-text-color-secondary, #909399)); }
+/* Yjs 在线状态（awareness）：连接点 + 人数 + 成员头像 */
+.cm-presence {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle, var(--el-border-color-lighter, #e8ebf0));
+  color: var(--text-secondary, var(--el-text-color-secondary, #909399));
+  white-space: nowrap;
+}
+.cm-presence-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pulse-offline, #c0c4cc);
+}
+.cm-presence.is-connected {
+  border-color: var(--pulse-online, #67c23a);
+  color: var(--pulse-online, #67c23a);
+}
+.cm-presence.is-connected .cm-presence-dot { background: var(--pulse-online, #67c23a); }
+.cm-presence.is-connecting .cm-presence-dot { background: var(--pulse-unknown, #e6a23c); }
+.cm-presence-peers { display: inline-flex; gap: 3px; margin-left: 2px; }
+.cm-presence-peer {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--text-inverse, #fff);
+  font-size: 10px;
+  line-height: 20px;
+  text-align: center;
+  font-weight: 600;
+}
 .cm-body-hd-right {
   display: flex;
   align-items: center;

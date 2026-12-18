@@ -424,7 +424,7 @@ function onClick(e: MouseEvent): void {
             ? { width: props.iconSize + 'px', height: props.iconSize + 'px' }
             : undefined
         "
-        class="re-button"
+        class="re-button--el"
         :class="{ 're-button--icon-only': iconOnly }"
         v-bind="$attrs"
         @click="onClick"
@@ -459,7 +459,7 @@ function onClick(e: MouseEvent): void {
     :text="text"
     :bg="bg"
     :native-type="nativeType"
-    class="re-button"
+    class="re-button--el"
     :class="{ 're-button--icon-only': iconOnly }"
     v-bind="$attrs"
     @click="onClick"
@@ -539,9 +539,9 @@ function onClick(e: MouseEvent): void {
 
    必须写在非 scoped 块：el 布局下 ElButton 就是本组件的根元素，scoped 的 :deep(...)
    会编译成 `[data-v-x] .el-button …`——要求「祖先」带 scope id，而根元素自己带 id 时
-   反而命中不到（实测 animationName 只有 rotating）。用 `.re-button` 限定作用范围，
-   只在 ReButton 渲染出的按钮上生效，不会波及页面里其它原生 el-button。 */
-.re-button .el-icon.is-loading {
+   反而命中不到（实测 animationName 只有 rotating）。用 `re-button--el` 标记本组件
+   渲染出的按钮（不复用 AI 控制台自建 ReButton 的 `.re-button` 类名），不波及别人。 */
+.re-button--el .el-icon.is-loading {
   animation:
     rotating 2s linear infinite,
     re-button-loading-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -553,7 +553,7 @@ function onClick(e: MouseEvent): void {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .re-button .el-icon.is-loading {
+  .re-button--el .el-icon.is-loading {
     animation: rotating 2s linear infinite;
   }
 }

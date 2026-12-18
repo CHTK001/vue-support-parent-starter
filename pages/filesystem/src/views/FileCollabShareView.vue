@@ -29,7 +29,6 @@
         readonly
         :initial-snapshot="doc.snapshot"
         :initial-version="doc.version"
-        :initial-hub-seq="hubSeqPromise"
       />
       <pre v-else class="cs-text">{{ doc.snapshot }}</pre>
     </div>
@@ -43,8 +42,8 @@
 import { defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
-import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
-import { consumePrefetchedCollab, consumePrefetchedHubSeq } from "../utils/collabOpenPrefetch";
+import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
+import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
 import { fileSvg } from "../utils/fileKind";
 
 // 只读分享页按类型异步加载：office-engine 仅 excel/word 文档才拉取，
@@ -58,8 +57,6 @@ const loading = ref(true);
 const errorText = ref("");
 /** 详情是否已到（含快照）。元数据先到时为 false：只渲标题栏，正文区继续加载。 */
 const contentReady = ref(false);
-/** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
-const hubSeqPromise = ref<Promise<number> | null>(null);
 
 function collabIcon(c: FileCollabInfo): string {
   const lower = (c.fileName || "").toLowerCase();
@@ -92,7 +89,6 @@ async function loadDoc(rawId: unknown): Promise<void> {
   const id = String(rawId ?? "");
   const token = ++loadToken;
   doc.value = null;
-  hubSeqPromise.value = null;
   contentReady.value = false;
   errorText.value = "";
   if (!id) {
@@ -101,11 +97,6 @@ async function loadDoc(rawId: unknown): Promise<void> {
   }
   loading.value = true;
   const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-  // 优先用启动期预取（轻量入口 boot 阶段已与详情并行发出）；未命中才现发
-  hubSeqPromise.value = consumePrefetchedHubSeq(id)
-    ?? getFileCollabHubState(id)
-      .then((state) => state.snapshotSeq ?? 0)
-      .catch(() => 0);
   // 元数据先行：详情一到先渲标题栏，loading 保持 true 直到快照就绪再挂编辑器
   try {
     const detail = await detailRequest;

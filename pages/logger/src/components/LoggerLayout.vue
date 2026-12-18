@@ -18,7 +18,7 @@ const menus: MenuOption[] = [
   { path: "/search", title: "日志检索", icon: Search },
   { path: "/apps", title: "应用实例", icon: Cpu },
   { path: "/trace", title: "链路追踪", icon: Connection },
-  { path: "/blocked", title: "SDK 封锁管理", icon: Lock },
+  { path: "/blocked", title: "日志防火墙", icon: Lock },
 ];
 </script>
 

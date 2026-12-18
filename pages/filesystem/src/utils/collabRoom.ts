@@ -191,6 +191,6 @@ export function readPeers(provider: WebsocketProvider): CollabPeer[] {
  * @param doc 房间文档
  * @returns 文件清单 Y.Map
  */
-export function spaceDocsMap(doc: Y.Doc): Y.Map<Record<string, unknown>> {
-  return doc.getMap<Record<string, unknown>>("docs");
+export function spaceDocsMap<T = Record<string, unknown>>(doc: Y.Doc): Y.Map<T> {
+  return doc.getMap<T>("docs");
 }

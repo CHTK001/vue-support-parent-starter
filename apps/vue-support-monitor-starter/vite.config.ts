@@ -665,23 +665,23 @@ export default createVite({
     },
     proxy: {
       ...createCollectProxy(),
-      // 数据湖独立宿主（spring-api-support-datalake-starter，194:18196）。
+      // 数据湖独立宿主（spring-api-support-datalake-starter，2026-12-18 起迁到 192.168.200.200:18196 容器）。
       // 精确前缀必须排在 /v2 之前：vite 按注册顺序命中第一个匹配项；
       // 可用 DATALAKE_API_TARGET 临时指向本机或其他环境。
       "/v2/datalake": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       // deltaLake 历史/时间旅行（spring-support-delta-lake-starter，与数据湖同宿主 18196）。
       // 必须排在 /v2 之前：否则落到默认 /v2 → 8082（未监听该端点）→ 404。
       "/v2/delta-history": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       // 数据湖 socket SSE（spring-support-socket-sse-starter POST /sse/connect，同 18196）。
       // 必须排在通用代理之前；漏配时订阅请求落到 8082 的 socket.io 通道，datalake 帧永远收不到。
       "/sse/connect": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       // 后端 v2 基础接口：默认设置 /v2/setting/default、用户菜单 /v2/user/menu、
@@ -961,17 +961,17 @@ export default createVite({
       // 本地 preview 托管构建产物时 /v2/datalake|delta-history 必须直达 18196，
       // 否则落到默认 /v2 → 8082 的 404，历史页只能显示空态。
       "/v2/datalake": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       "/v2/delta-history": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       // 数据湖 socket SSE（spring-support-socket-sse-starter POST /sse/connect，同 18196），
       // 与 dev 同口径；preview 构建产物同样经同源订阅，漏配会落到本地 404。
       "/sse/connect": {
-        target: process.env.DATALAKE_API_TARGET ?? "http://172.16.9.194:18196",
+        target: process.env.DATALAKE_API_TARGET ?? "http://192.168.200.200:18196",
         changeOrigin: true,
       },
       "/v2": { target: apiTarget, changeOrigin: true },

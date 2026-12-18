@@ -29,7 +29,6 @@
         :doc-type="doc.type"
         :initial-snapshot="snapshot"
         :initial-version="version"
-        :initial-hub-seq="hubSeqPromise"
       />
       <TextCollabEditor
         v-else
@@ -52,8 +51,8 @@ import { useRoute } from "vue-router";
 import ReLoader from "@repo/ui/re-loader";
 import TextCollabEditor from "../components/collab/TextCollabEditor.vue";
 import { fileSvg } from "../utils/fileKind";
-import { getFileCollab, getFileCollabHubState, type FileCollabInfo } from "../api/filestorageApi";
-import { consumePrefetchedCollab, consumePrefetchedHubSeq } from "../utils/collabOpenPrefetch";
+import { getFileCollab, type FileCollabInfo } from "../api/filestorageApi";
+import { consumePrefetchedCollab } from "../utils/collabOpenPrefetch";
 
 // office-engine 重依赖仍按类型异步加载；text 编辑器本身很轻，静态随视图一起加载，
 // 少一次动态 import 往返（它不引入 office-engine，纯文本路径依旧零引擎 chunk）。
@@ -69,17 +68,6 @@ const snapshot = ref("");
 const version = ref(0);
 /** 详情是否已到（含快照）。元数据先到时为 false：只渲标题栏，正文区继续加载。 */
 const contentReady = ref(false);
-/** office 文档提前发起的 hub 序号请求；与编辑器 chunk 下载并行 */
-const hubSeqPromise = ref<Promise<number> | null>(null);
-
-// 详情请求发起的同时立即发出 hub 态（与编辑器 chunk 并行，不等详情返回）；
-// office 文档用得到，text 文档拿到的 Promise 不被使用，无额外等待。
-function fireHubState(id: string): Promise<number> {
-  return consumePrefetchedHubSeq(id)
-    ?? getFileCollabHubState(id)
-      .then((state) => state.snapshotSeq ?? 0)
-      .catch(() => 0);
-}
 
 function collabIcon(c: FileCollabInfo): string {
   const lower = (c.fileName || "").toLowerCase();
@@ -110,7 +98,6 @@ async function loadDoc(rawId: unknown): Promise<void> {
   doc.value = null;
   snapshot.value = "";
   version.value = 0;
-  hubSeqPromise.value = null;
   contentReady.value = false;
   errorText.value = "";
   if (!id) {
@@ -120,7 +107,6 @@ async function loadDoc(rawId: unknown): Promise<void> {
   }
   loading.value = true;
   const detailRequest = consumePrefetchedCollab(id) ?? getFileCollab(id);
-  hubSeqPromise.value = fireHubState(id);
   // 元数据先行：详情一到先渲标题栏，编辑器等快照就绪再挂。
   // 标题栏需要 canWrite 判定：无权限时不渲染标题栏，直接走错误态。
   try {

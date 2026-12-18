@@ -16,10 +16,15 @@
  * 在可选列表里不出现，缺值显示「—」，不造曲线。</p>
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
+import { useRouter } from "vue-router";
 import * as echarts from "echarts";
+import { fileIconUrl, resolveFileIconName } from "@repo/assets/file-icons";
+import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { fetchHostHistory, type HostHistoryPoint, type HostHistoryStep } from "../../api/hostHistory";
+import { fetchProcessChildren, type ProcessInfo } from "../../api/hostRuntime";
 import { fetchHostProfileSection } from "../../api/hostProfile";
 import { fmt1, fmtMb, fmtRate, type PerfModel } from "./perf-detail/model";
+import HistoryObserveView from "./history/HistoryObserveView.vue";
 
 const props = withDefaults(defineProps<{
   hostId?: number | null;
@@ -28,15 +33,16 @@ const props = withDefaults(defineProps<{
 }>(), { hostId: null, model: null });
 
 /* ---------- 主题/色板（canvas 用解析后的实色） ---------- */
-const palette = ref({ cpu: "#0a8bbd", mem: "#6a52ec", io: "#c27a00", net: "#1f9d55", gpu: "#d6336c", ink: "#1b1c22", ink2: "#5b5f6d", ink3: "#8e92a0", grid: "rgba(0,0,0,.08)", layer: "#fff" });
+const palette = ref({ cpu: "#0a8bbd", mem: "#6a52ec", io: "#c27a00", net: "#1f9d55", gpu: "#d6336c", ink: "#1f2430", ink2: "#5c6270", ink3: "#6b7280", grid: "rgba(0,0,0,.08)", layer: "#ffffff" });
 function readPalette(): void {
   const cs = getComputedStyle(document.documentElement);
   const pick = (n: string, d: string) => cs.getPropertyValue(n).trim() || d;
   palette.value = {
+    // 指标色沿用 Argus 语义色板；文字/描边/底色一律取 koi 令牌（卡片变量）
     cpu: pick("--argus-cpu", "#0a8bbd"), mem: pick("--argus-mem", "#6a52ec"), io: pick("--argus-io", "#c27a00"),
     net: pick("--argus-net", "#1f9d55"), gpu: pick("--argus-gpu", "#d6336c"),
-    ink: pick("--argus-ink", "#1b1c22"), ink2: pick("--argus-ink-2", "#5b5f6d"), ink3: pick("--argus-ink-3", "#8e92a0"),
-    grid: pick("--argus-stroke", "rgba(0,0,0,.08)"), layer: pick("--argus-window-bg", "#f3f3f3"),
+    ink: pick("--text-primary", "#1f2430"), ink2: pick("--text-secondary", "#5c6270"), ink3: pick("--text-tertiary", "#6b7280"),
+    grid: pick("--border-default", "rgba(0,0,0,.08)"), layer: pick("--bg-container", "#ffffff"),
   };
 }
 let themeObs: MutationObserver | null = null;
@@ -60,6 +66,46 @@ function pickStep(ms: number): HostHistoryStep {
 function isoLocal(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/* ---------- 顶部模式（系统历史 / 进程观察）与实时读数 ---------- */
+/** 顶部页签：系统历史 = 本组件；进程观察 = 进程级观察视图（后端无存储时为空态） */
+const windowMode = ref<"history" | "observe">("history");
+/** 实时：每 2 秒把最近窗口的样本并进曲线（Argus 顶部「● 实时」） */
+const live = ref(true);
+const liveTick = ref(0);
+let liveTimer: number | null = null;
+/** 采样口径文案（实时=前端 2s 轮询；历史=后端 5s 采样） */
+const sampleHint = computed(() => (live.value ? "每 2 秒刷新" : "每 5 秒采样"));
+
+async function liveSample(): Promise<void> {
+  const hid = props.hostId;
+  if (!hid || !live.value) return;
+  try {
+    const to = new Date();
+    const from = new Date(to.getTime() - Math.min(rangeMs.value, 30 * 60 * 1000));
+    const res = await fetchHostHistory(hid, { from: isoLocal(from), to: isoLocal(to), step: "raw" });
+    const next = Array.isArray(res) ? res : [];
+    if (!next.length) return;
+    const merged = new Map<string, HostHistoryPoint>();
+    for (const p of points.value) merged.set(String(p.time), p);
+    for (const p of next) merged.set(String(p.time), p);
+    const cut = to.getTime() - rangeMs.value;
+    points.value = [...merged.values()]
+      .sort((a, b) => tsOf(String(a.time)) - tsOf(String(b.time)))
+      .filter(p => tsOf(String(p.time)) >= cut);
+    liveTick.value++;
+  } catch {
+    // 实时采样失败保留上一帧（不弹错、不清数据）
+  }
+}
+function stopLive(): void {
+  if (liveTimer != null) { window.clearInterval(liveTimer); liveTimer = null; }
+}
+function startLive(): void {
+  stopLive();
+  if (!live.value) return;
+  liveTimer = window.setInterval(() => { void liveSample(); }, 2000);
 }
 
 /* ---------- 数据 ---------- */
@@ -145,10 +191,43 @@ function setEl(key: string, el: unknown): void {
 function ensureChart(key: string): void {
   const el = chartEls.get(key); if (!el) return;
   let c = charts.get(key);
-  if (!c || c.isDisposed()) { c = echarts.init(el, undefined, { renderer: "canvas" }); charts.set(key, c); }
+  if (!c || c.isDisposed()) {
+    c = echarts.init(el, undefined, { renderer: "canvas" });
+    c.on("brushEnd", onBrushEnd);
+    charts.set(key, c);
+  }
 }
 function tsOf(t: string): number { const v = new Date(t).getTime(); return Number.isFinite(v) ? v : NaN; }
 function num(v: unknown): number | null { const n = Number(v); return v == null || !Number.isFinite(n) ? null : n; }
+
+/**
+ * 悬停浮层（Argus 口径）：时间 + 采样口径 + 各序列读数，再附一段「此刻进程」Top5。
+ *
+ * <p>历史采样表只有整机序列，没有「那个时刻的进程」；这里明确标成「此刻采样」，
+ * 不把当前快照冒充成历史时刻的进程榜。</p>
+ */
+function tipHtml(items: unknown, isPct: boolean): string {
+  const arr = (items as Array<{ axisValue?: number; seriesName?: string; value?: [number, number]; color?: string }>) ?? [];
+  if (!arr.length) return "";
+  const c = palette.value;
+  const ts = Number(arr[0].axisValue ?? arr[0].value?.[0] ?? 0);
+  const d = new Date(ts);
+  const head = `<div style="display:flex;align-items:baseline;gap:8px"><b style="color:${c.ink};font-size:12.5px">${d.getMonth() + 1}月${d.getDate()}日 ${fmtClock(ts)}</b><span style="color:${c.ink3};font-size:11px">${sampleHint.value}</span></div>`;
+  const rows = arr.map((it) => {
+    const v = it.value?.[1];
+    const text = v == null ? "—" : (isPct ? `${fmt1(Number(v))}%` : fmtRate(Number(v)));
+    return `<div style="display:flex;align-items:center;gap:6px;margin-top:3px"><i style="width:7px;height:7px;border-radius:2px;background:${it.color}"></i><span style="flex:1;color:${c.ink2}">${it.seriesName}</span><b style="color:${c.ink};font-variant-numeric:tabular-nums">${text}</b></div>`;
+  }).join("");
+  const top = [...procs.value]
+    .sort((a, b) => (b.cpu ?? -1) - (a.cpu ?? -1))
+    .slice(0, 5)
+    .map((p) => `<div style="display:flex;align-items:center;gap:6px;margin-top:2px"><img src="${iconOf(p.name)}" width="13" height="13" alt="" /><span style="flex:1;color:${c.ink2};max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</span><b style="color:${c.ink};font-variant-numeric:tabular-nums">${p.cpu == null ? "—" : `${fmt1(p.cpu)}%`}</b></div>`)
+    .join("");
+  const procsBlock = top
+    ? `<div style="margin-top:8px;padding-top:6px;border-top:1px solid ${c.grid}"><div style="display:flex;justify-content:space-between;color:${c.ink3};font-size:11px"><span>进程</span><span>此刻采样</span></div>${top}</div>`
+    : "";
+  return `${head}${rows}${procsBlock}`;
+}
 
 function laneOption(def: LaneDef): Record<string, unknown> {
   const c = palette.value;
@@ -173,7 +252,27 @@ function laneOption(def: LaneDef): Record<string, unknown> {
     animation: false,
     backgroundColor: "transparent",
     grid: { left: 56, right: 56, top: 10, bottom: 58 },
-    tooltip: { trigger: "axis", axisPointer: { type: "line" }, backgroundColor: c.layer, borderColor: c.grid, textStyle: { color: c.ink, fontSize: 12 } },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "line", lineStyle: { color: c.ink3, type: [4, 4] } },
+      backgroundColor: c.layer,
+      borderColor: c.grid,
+      borderWidth: 1,
+      padding: [8, 10],
+      extraCssText: "border-radius:8px;box-shadow:0 6px 20px rgb(0 0 0 / .12);",
+      formatter: (items: unknown) => tipHtml(items, isPct),
+    },
+    // 框选区域 → 页面上的「放大到所选」按钮负责真正缩放（Argus 同款两段式）
+    brush: {
+      xAxisIndex: 0,
+      brushType: "lineX",
+      brushMode: "single",
+      transformable: false,
+      throttleType: "debounce",
+      throttleDelay: 120,
+      removeOnClick: false,
+      outOfBrush: { colorAlpha: 0.12 },
+    },
     xAxis: {
       type: "time",
       axisLine: { lineStyle: { color: c.grid } },
@@ -230,17 +329,7 @@ async function loadProcs(): Promise<void> {
   try {
     const res = await fetchHostProfileSection(hid, "processes", 1, 200, procKeyword.value.trim() || undefined);
     const rows = (Array.isArray(res) ? res : (res?.rows ?? [])) as Array<Record<string, unknown>>;
-    procs.value = rows.map(r => ({
-      name: String(r.name ?? r.processName ?? "—"),
-      pid: Number(r.pid ?? 0) || undefined,
-      cpu: num(r.cpuPercent ?? r.cpuUsage ?? r.cpu),
-      memMb: (() => { const v = num(r.memMb ?? r.memoryMb ?? r.workingSetMb ?? r.memory); return v == null ? undefined : v; })(),
-      diskKb: num(r.diskReadKbs ?? r.diskKb ?? r.ioRead),
-      netKb: num(r.netRxKb ?? r.netKb),
-      gpu: num(r.gpuPercent),
-      instances: Number(r.instances ?? 0) || undefined,
-      power: typeof r.powerUsage === "string" ? r.powerUsage : undefined,
-    }));
+    procs.value = rows.map(mapProc);
   } catch (e) {
     procs.value = [];
     procsError.value = e instanceof Error && e.message ? e.message : "网络异常或服务暂不可用";
@@ -257,6 +346,126 @@ function sparkPoints(cpu?: number): string {
   return `0,16 8,${16 - v * 0.14} 16,${16 - v * 0.10} 24,${16 - v * 0.16} 32,${16 - v * 0.12} 40,${16 - v * 0.15}`;
 }
 
+/* ---------- 进程图标：后端没有 exe 图标通道，按进程名映射到类型图标 ---------- */
+const PROC_ICON_NAMES: Record<string, string> = {
+  node: "code", java: "code", javaw: "code", python: "code", pythonw: "code",
+  powershell: "code", pwsh: "code", cmd: "code", bash: "code", wsl: "code", wslservice: "code",
+  chrome: "html", msedge: "html", firefox: "html", iexplore: "html", brave: "html", opera: "html",
+  explorer: "folder", magpie: "model", magpiebun: "model", opencode: "model", openchamber: "model",
+  svchost: "genericfile", services: "genericfile", system: "genericfile", idle: "genericfile", registry: "genericfile",
+};
+function iconOf(name: string): string {
+  const base = String(name).replace(/\.exe$/i, "").toLowerCase();
+  return fileIconUrl(PROC_ICON_NAMES[base] ?? resolveFileIconName({ name }));
+}
+
+/* ---------- 子进程（下拉展开：/ms/system/process/{pid}/children） ---------- */
+const childRows = ref<Map<number, ProcRow[]>>(new Map());
+const expandedPids = ref<Set<number>>(new Set());
+const childLoading = ref<Set<number>>(new Set());
+const childErrors = ref<Map<number, string>>(new Map());
+
+function mapProc(r: Record<string, unknown>): ProcRow {
+  return {
+    name: String(r.name ?? r.processName ?? "—"),
+    pid: Number(r.pid ?? 0) || undefined,
+    cpu: num(r.cpuPercent ?? r.cpuUsage ?? r.cpu),
+    memMb: (() => { const v = num(r.memMb ?? r.memoryMb ?? r.workingSetMb ?? r.memory); return v == null ? undefined : v; })(),
+    diskKb: num(r.diskReadKbs ?? r.diskKb ?? r.ioRead),
+    netKb: num(r.netRxKb ?? r.netKb),
+    gpu: num(r.gpuPercent),
+    instances: Number(r.instances ?? 0) || undefined,
+    power: typeof r.powerUsage === "string" ? r.powerUsage : undefined,
+  };
+}
+
+async function toggleChildren(pid?: number): Promise<void> {
+  if (!pid) return;
+  const open = new Set(expandedPids.value);
+  if (open.has(pid)) { open.delete(pid); expandedPids.value = open; return; }
+  if (childRows.value.has(pid)) { open.add(pid); expandedPids.value = open; return; }
+  const loading = new Set(childLoading.value); loading.add(pid); childLoading.value = loading;
+  try {
+    const list = (await fetchProcessChildren(pid, props.hostId ?? undefined)) as unknown as Array<Record<string, unknown>>;
+    const next = new Map(childRows.value);
+    next.set(pid, (Array.isArray(list) ? list : []).map(mapProc));
+    childRows.value = next;
+    const errs = new Map(childErrors.value); errs.delete(pid); childErrors.value = errs;
+    open.add(pid); expandedPids.value = open;
+  } catch (e) {
+    const errs = new Map(childErrors.value);
+    errs.set(pid, e instanceof Error && e.message ? e.message : "子进程读取失败");
+    childErrors.value = errs;
+  } finally {
+    const l = new Set(childLoading.value); l.delete(pid); childLoading.value = l;
+  }
+}
+
+/* ---------- 进程行右键（Argus：在图表上显示曲线 / 转到进程 / 复制名称与 PID） ---------- */
+const router = useRouter();
+const procMenu = ref<{ visible: boolean; x: number; y: number; row: ProcRow | null }>({ visible: false, x: 0, y: 0, row: null });
+function openProcMenu(e: MouseEvent, row: ProcRow): void {
+  e.preventDefault();
+  procMenu.value = { visible: true, x: e.clientX, y: e.clientY, row };
+}
+const procMenuItems = computed<ReContextMenuItem[]>(() => {
+  const row = procMenu.value.row;
+  return [
+    // 后端没有「按进程」的历史采样，曲线项如实置灰并给出原因，不伪造一条曲线
+    { label: "在图表上显示曲线", command: "curve", disabled: true, title: "后端未提供进程级历史采样（host_metric_history 只有整机序列）" },
+    { label: "转到进程", command: "goto", disabled: !row?.pid },
+    { label: "复制名称与 PID", command: "copy", disabled: !row },
+  ];
+});
+async function onProcMenuSelect(item: ReContextMenuItem): Promise<void> {
+  const row = procMenu.value.row;
+  procMenu.value = { ...procMenu.value, visible: false };
+  if (!row) return;
+  if (item.command === "goto") {
+    void router.push({ name: "HostDetail", params: { id: String(props.hostId ?? "") } });
+    return;
+  }
+  if (item.command === "copy") {
+    const textToCopy = row.pid ? `${row.name} (PID ${row.pid})` : row.name;
+    try {
+      await navigator.clipboard.writeText(textToCopy);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = textToCopy; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); document.body.removeChild(ta);
+    }
+  }
+}
+
+/* ---------- 框选区间 → 「放大到所选」 ---------- */
+const brushRange = ref<{ start: number; end: number } | null>(null);
+function onBrushEnd(params: unknown): void {
+  const areas = (params as { areas?: Array<{ coordRange?: number[][] }> })?.areas;
+  const range = areas?.[0]?.coordRange?.[0];
+  if (!range || range.length < 2) { brushRange.value = null; return; }
+  const [a, b] = range;
+  brushRange.value = { start: Math.min(a, b), end: Math.max(a, b) };
+}
+function zoomToBrush(): void {
+  const r = brushRange.value;
+  if (!r) return;
+  for (const c of charts.values()) {
+    if (c.isDisposed()) continue;
+    c.dispatchAction({ type: "dataZoom", startValue: r.start, endValue: r.end });
+    c.dispatchAction({ type: "brush", areas: [] });
+  }
+  brushRange.value = null;
+}
+function clearBrush(): void {
+  brushRange.value = null;
+  for (const c of charts.values()) if (!c.isDisposed()) c.dispatchAction({ type: "brush", areas: [] });
+}
+function fmtClock(ts: number): string {
+  const d = new Date(ts);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
 /* ---------- 生命周期 ---------- */
 onMounted(() => {
   readPalette();
@@ -265,18 +474,39 @@ onMounted(() => {
   window.addEventListener("resize", resizeAll);
   void load();
   void loadProcs();
+  startLive();
 });
 onBeforeUnmount(() => {
+  stopLive();
   themeObs?.disconnect(); themeObs = null;
   window.removeEventListener("resize", resizeAll);
   for (const c of charts.values()) if (!c.isDisposed()) c.dispose();
   charts.clear();
 });
 watch(range, () => { void load(); });
+watch(live, () => { startLive(); if (live.value) void liveSample(); });
 watch(lanes, () => { requestAnimationFrame(drawAll); });
 watch(points, () => { requestAnimationFrame(drawAll); });
 
 function onRangeChange(v: string): void { range.value = v as RangeKey; }
+const moreOpen = ref(false);
+const rangeLabel = computed(() => RANGES.find(r => r.value === range.value)?.label ?? "");
+function cycleRange(): void {
+  const i = RANGES.findIndex(r => r.value === range.value);
+  range.value = RANGES[(i + 1) % RANGES.length].value;
+}
+function gotoProcesses(): void {
+  void router.push({ name: "HostDetail", params: { id: String(props.hostId ?? "") } });
+}
+async function copyLink(): Promise<void> {
+  // 直接复制当前地址（query 已由路由层加密成 enc1~，不含明文主键）
+  const href = location.href;
+  try { await navigator.clipboard.writeText(href); } catch {
+    const ta = document.createElement("textarea");
+    ta.value = href; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+  }
+}
 function earliestText(): string {
   if (!earliest.value) return "最早的记录 —";
   const d = new Date(earliest.value.replace("T", " ").replace(/-/g, "/"));
@@ -287,6 +517,28 @@ function earliestText(): string {
 
 <template>
   <section class="ah">
+    <!-- 0. 顶部条：● 实时 · 系统历史 / 进程观察 · 时间窗口 · 更多（Argus 历史页顶栏） -->
+    <div class="ah-top">
+      <button class="ah-live" :class="{ 'is-on': live }" type="button" :aria-pressed="live ? 'true' : 'false'" @click="live = !live">
+        <i class="ah-live__dot"></i><span>实时</span>
+      </button>
+      <div class="ah-seg" role="tablist">
+        <button type="button" role="tab" :aria-selected="windowMode === 'history'" :class="{ on: windowMode === 'history' }" @click="windowMode = 'history'">系统历史</button>
+        <button type="button" role="tab" :aria-selected="windowMode === 'observe'" :class="{ on: windowMode === 'observe' }" @click="windowMode = 'observe'">进程观察</button>
+      </div>
+      <span class="ah-top__spacer"></span>
+      <button class="ah-iconbtn" type="button" :aria-label="`时间窗口：${rangeLabel}`" :title="`时间窗口：${rangeLabel}（点击切换）`" @click="cycleRange">◷</button>
+      <div class="ah-more">
+        <button class="ah-iconbtn" type="button" aria-label="更多操作" title="更多操作" @click="moreOpen = !moreOpen">⋯</button>
+        <div v-if="moreOpen" class="ah-more__menu">
+          <button type="button" @click="moreOpen = false; load()">刷新数据</button>
+          <button type="button" @click="moreOpen = false; loadProcs()">刷新进程</button>
+          <button type="button" @click="moreOpen = false; copyLink()">复制页面链接</button>
+        </div>
+      </div>
+    </div>
+
+    <template v-if="windowMode === 'history'">
     <!-- 1. 读数带 -->
     <div class="ah-vitals">
       <div v-for="v in vitals" :key="v.key" class="ah-chip" :class="{ 'is-off': !v.available }">
@@ -309,6 +561,10 @@ function earliestText(): string {
 
     <!-- 2. 轨道 -->
     <div class="ah-lanes">
+      <div v-if="brushRange" class="ah-brush">
+        <button type="button" class="ah-brush__go" @click="zoomToBrush">◎ 放大到所选</button>
+        <button type="button" class="ah-brush__x" aria-label="取消框选" @click="clearBrush">×</button>
+      </div>
       <article v-for="d in lanes" :key="d.key" class="ah-lane">
         <header class="ah-lane__head">
           <i class="ah-lane__dot" :style="{ background: palette[d.colorKey] }"></i>
@@ -370,20 +626,48 @@ function earliestText(): string {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(p, i) in shownProcs" :key="`${p.name}-${p.pid ?? i}`">
-              <td class="ah-table__name">
-                <span class="ah-table__proc">{{ p.name }}</span>
-                <span v-if="p.instances" class="ah-table__sub"> ×{{ p.instances }}</span>
-                <span v-if="p.pid" class="ah-table__sub"> PID {{ p.pid }}</span>
-              </td>
-              <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(p.cpu)" /></svg></td>
-              <td class="ah-table__num">{{ p.cpu == null ? "—" : fmt1(p.cpu) }}</td>
-              <td class="ah-table__num">{{ p.memMb == null ? "—" : fmtMb(p.memMb) }}</td>
-              <td class="ah-table__num">{{ p.diskKb == null ? "—" : fmtRate(p.diskKb) }}</td>
-              <td class="ah-table__num">{{ p.netKb == null ? "—" : fmtRate(p.netKb) }}</td>
-              <td class="ah-table__num">{{ p.gpu == null ? "—" : fmt1(p.gpu) }}</td>
-              <td><span class="ah-power" :class="`is-${p.power === '非常高' ? 'vhigh' : p.power === '高' ? 'high' : p.power === '中' ? 'mid' : 'low'}`">{{ p.power ?? "—" }}</span></td>
-            </tr>
+            <template v-for="(p, i) in shownProcs" :key="`${p.name}-${p.pid ?? i}`">
+              <tr class="ah-row" @contextmenu.prevent="openProcMenu($event, p)">
+                <td class="ah-table__name">
+                  <button class="ah-expand" type="button" :disabled="!p.pid" :aria-expanded="p.pid && expandedPids.has(p.pid) ? 'true' : 'false'" :aria-label="`展开 ${p.name} 的子进程`" @click.stop="toggleChildren(p.pid)">
+                    <i :class="{ open: !!(p.pid && expandedPids.has(p.pid)) }"></i>
+                  </button>
+                  <img class="ah-proc-icon" :src="iconOf(p.name)" width="16" height="16" alt="" />
+                  <span class="ah-table__proc">{{ p.name }}</span>
+                  <span v-if="p.instances" class="ah-table__sub"> ×{{ p.instances }}</span>
+                  <span v-if="p.pid" class="ah-table__sub"> PID {{ p.pid }}</span>
+                </td>
+                <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(p.cpu)" /></svg></td>
+                <td class="ah-table__num">{{ p.cpu == null ? "—" : fmt1(p.cpu) }}</td>
+                <td class="ah-table__num">{{ p.memMb == null ? "—" : fmtMb(p.memMb) }}</td>
+                <td class="ah-table__num">{{ p.diskKb == null ? "—" : fmtRate(p.diskKb) }}</td>
+                <td class="ah-table__num">{{ p.netKb == null ? "—" : fmtRate(p.netKb) }}</td>
+                <td class="ah-table__num">{{ p.gpu == null ? "—" : fmt1(p.gpu) }}</td>
+                <td><span class="ah-power" :class="`is-${p.power === '非常高' ? 'vhigh' : p.power === '高' ? 'high' : p.power === '中' ? 'mid' : 'low'}`">{{ p.power ?? "—" }}</span></td>
+              </tr>
+              <template v-if="p.pid && expandedPids.has(p.pid)">
+                <tr v-if="childLoading.has(p.pid)"><td colspan="8" class="ah-table__childnote">正在读取子进程…</td></tr>
+                <tr v-else-if="childErrors.has(p.pid)"><td colspan="8" class="ah-table__childnote is-err">子进程读取失败：{{ childErrors.get(p.pid) }}</td></tr>
+                <tr v-else-if="!(childRows.get(p.pid) ?? []).length"><td colspan="8" class="ah-table__childnote">该进程没有子进程</td></tr>
+                <template v-else>
+                  <tr v-for="c in (childRows.get(p.pid) ?? [])" :key="`c-${p.pid}-${c.pid}`" class="ah-row is-child" @contextmenu.prevent="openProcMenu($event, c)">
+                  <td class="ah-table__name">
+                    <span class="ah-expand is-leaf"></span>
+                    <img class="ah-proc-icon" :src="iconOf(c.name)" width="16" height="16" alt="" />
+                    <span class="ah-table__proc">{{ c.name }}</span>
+                    <span v-if="c.pid" class="ah-table__sub"> PID {{ c.pid }}</span>
+                  </td>
+                  <td><svg class="ah-spark" viewBox="0 0 40 16" preserveAspectRatio="none"><polyline :points="sparkPoints(c.cpu)" /></svg></td>
+                  <td class="ah-table__num">{{ c.cpu == null ? "—" : fmt1(c.cpu) }}</td>
+                  <td class="ah-table__num">{{ c.memMb == null ? "—" : fmtMb(c.memMb) }}</td>
+                  <td class="ah-table__num">{{ c.diskKb == null ? "—" : fmtRate(c.diskKb) }}</td>
+                  <td class="ah-table__num">{{ c.netKb == null ? "—" : fmtRate(c.netKb) }}</td>
+                  <td class="ah-table__num">{{ c.gpu == null ? "—" : fmt1(c.gpu) }}</td>
+                  <td><span class="ah-power">—</span></td>
+                  </tr>
+                </template>
+              </template>
+            </template>
             <tr v-if="!shownProcs.length && !procsLoading">
               <td colspan="8" class="ah-table__empty">
                 <template v-if="procsError">进程列表读取失败：{{ procsError }}<button type="button" class="ah-ghost" @click="loadProcs">重试</button></template>
@@ -399,82 +683,95 @@ function earliestText(): string {
     <!-- 5. 脚注 -->
     <footer class="ah-foot">
       <span>{{ earliestText() }}</span>
-      <span class="ah-foot__hint">每 5 秒记录一次；后台常驻期间刷新间隔放宽</span>
+      <span class="ah-foot__hint">{{ live ? "实时刷新：每 2 秒读取一次最近窗口；后台采样每 5 秒一次" : "历史采样：每 5 秒记录一次；后台常驻期间刷新间隔放宽" }}</span>
     </footer>
+    </template>
+
+    <HistoryObserveView v-else :host-id="hostId" @open-processes="gotoProcesses" />
+
+    <ReContextMenu
+      :items="procMenuItems"
+      :visible="procMenu.visible"
+      :x="procMenu.x"
+      :y="procMenu.y"
+      :min-width="208"
+      @select="onProcMenuSelect"
+      @close="procMenu.visible = false"
+    />
   </section>
 </template>
 
 <style scoped lang="scss">
-.ah { display: flex; flex-direction: column; gap: 10px; color: var(--argus-ink); font-size: 13px; }
+.ah { display: flex; flex-direction: column; gap: 10px; color: var(--text-primary); font-size: 13px; }
 
 /* ---- 读数带 ---- */
 .ah-vitals { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ah-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--argus-layer); border: 1px solid var(--argus-stroke); font-size: 12px; }
+.ah-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--bg-container); border: 1px solid var(--border-default); font-size: 12px; }
 .ah-chip.is-off { opacity: .55; }
 .ah-chip__dot { width: 7px; height: 7px; border-radius: 50%; }
-.ah-chip__label { color: var(--argus-ink-2); }
-.ah-chip__value { color: var(--argus-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ah-chip__label { color: var(--text-secondary); }
+.ah-chip__value { color: var(--text-primary); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ah-vitals__right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.ah-ghost { background: none; border: 0; color: var(--argus-ink-2); font-size: 12px; cursor: pointer; padding: 2px 4px; }
-.ah-ghost:hover { color: var(--argus-ink); }
+.ah-ghost { background: none; border: 0; color: var(--text-secondary); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.ah-ghost:hover { color: var(--text-primary); }
 .ah-caret { font-size: 10px; opacity: .7; }
 .ah-add { position: relative; }
-.ah-add__menu { position: absolute; right: 0; top: 22px; z-index: 5; min-width: 132px; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--argus-layer-strong); border: 1px solid var(--argus-stroke); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
-.ah-add__menu button { text-align: left; background: none; border: 0; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--argus-ink); cursor: pointer; }
+.ah-add__menu { position: absolute; right: 0; top: 22px; z-index: 5; min-width: 132px; display: flex; flex-direction: column; padding: 4px; border-radius: 8px; background: var(--bg-hover); border: 1px solid var(--border-default); box-shadow: 0 8px 24px rgb(0 0 0 / .12); }
+.ah-add__menu button { text-align: left; background: none; border: 0; padding: 5px 8px; border-radius: 6px; font-size: 12px; color: var(--text-primary); cursor: pointer; }
 .ah-add__menu button:hover:not(:disabled) { background: var(--argus-hover); }
-.ah-add__menu button:disabled { color: var(--argus-ink-3); cursor: default; }
-.ah-add__on { margin-left: 8px; color: var(--argus-ink-3); font-size: 11px; }
+.ah-add__menu button:disabled { color: var(--text-tertiary); cursor: default; }
+.ah-add__on { margin-left: 8px; color: var(--text-tertiary); font-size: 11px; }
 
 /* ---- 轨道 ---- */
 .ah-lanes { display: flex; flex-direction: column; gap: 10px; }
-.ah-lane { border: 1px solid var(--argus-stroke); border-radius: 8px; background: var(--argus-layer); padding: 8px 12px 4px; }
+.ah-lane { border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-container); padding: 8px 12px 4px; }
 .ah-lane__head { display: flex; align-items: center; gap: 6px; height: 24px; }
 .ah-lane__dot { width: 7px; height: 7px; border-radius: 2px; }
-.ah-lane__name { color: var(--argus-ink-2); font-size: 12px; }
-.ah-lane__caret { color: var(--argus-ink-3); font-size: 10px; }
-.ah-lane__now { color: var(--argus-ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ah-lane__x { margin-left: auto; background: none; border: 0; color: var(--argus-ink-3); font-size: 14px; cursor: pointer; }
+.ah-lane__name { color: var(--text-secondary); font-size: 12px; }
+.ah-lane__caret { color: var(--text-tertiary); font-size: 10px; }
+.ah-lane__now { color: var(--text-primary); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ah-lane__x { margin-left: auto; background: none; border: 0; color: var(--text-tertiary); font-size: 14px; cursor: pointer; }
 .ah-lane__x:hover { color: var(--argus-danger); }
 .ah-lane__plot { height: 300px; }
-.ah-lane__empty { height: 300px; display: grid; place-items: center; color: var(--argus-ink-3); font-size: 12px; }
+.ah-lane__empty { height: 300px; display: grid; place-items: center; color: var(--text-tertiary); font-size: 12px; }
 
 /* ---- 导航条 ---- */
 .ah-nav { display: flex; align-items: center; gap: 10px; }
-.ah-nav__range { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--argus-stroke); background: var(--argus-layer-strong); color: var(--argus-ink); font-size: 12px; }
+.ah-nav__range { height: 26px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-default); background: var(--bg-hover); color: var(--text-primary); font-size: 12px; }
 .ah-nav__spacer { flex: 1 1 auto; }
-.ah-nav__now { color: var(--argus-ink-2); font-size: 12px; }
-.ah-nav__loading { color: var(--argus-ink-3); font-size: 12px; }
+.ah-nav__now { color: var(--text-secondary); font-size: 12px; }
+.ah-nav__loading { color: var(--text-tertiary); font-size: 12px; }
 .ah-nav__err { color: var(--argus-danger); font-size: 12px; }
 .ah-nav__err button { margin-left: 6px; background: none; border: 0; color: var(--argus-accent); cursor: pointer; font-size: 12px; }
 
 /* ---- 进程表 ---- */
-.ah-procs { border: 1px solid var(--argus-stroke); border-radius: 8px; background: var(--argus-layer); display: flex; flex-direction: column; min-height: 0; }
-.ah-procs__head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--argus-stroke); }
+.ah-procs { border: 1px solid var(--border-default); border-radius: 8px; background: var(--bg-container); display: flex; flex-direction: column; min-height: 0; }
+.ah-procs__head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--border-default); }
 .ah-procs__head strong { font-size: 13px; }
-.ah-procs__modes { display: inline-flex; border: 1px solid var(--argus-stroke); border-radius: 6px; overflow: hidden; }
-.ah-procs__modes button { background: none; border: 0; padding: 3px 10px; font-size: 12px; color: var(--argus-ink-2); cursor: pointer; }
-.ah-procs__modes button.on { background: var(--argus-layer-strong); color: var(--argus-ink); }
-.ah-procs__search { margin-left: auto; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--argus-stroke); background: transparent; color: var(--argus-ink); font-size: 12px; width: 160px; }
+.ah-procs__modes { display: inline-flex; border: 1px solid var(--border-default); border-radius: 6px; overflow: hidden; }
+.ah-procs__modes button { background: none; border: 0; padding: 3px 10px; font-size: 12px; color: var(--text-secondary); cursor: pointer; }
+.ah-procs__modes button.on { background: var(--bg-hover); color: var(--text-primary); }
+.ah-procs__search { margin-left: auto; height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid var(--border-default); background: transparent; color: var(--text-primary); font-size: 12px; width: 160px; }
 .ah-procs__scroll { overflow: auto; max-height: 420px; }
 .ah-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
-.ah-table th { position: sticky; top: 0; background: var(--argus-layer-strong); color: var(--argus-ink-3); font-weight: 500; text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--argus-stroke); white-space: nowrap; }
-.ah-table td { padding: 6px 10px; border-bottom: 1px solid var(--argus-stroke); color: var(--argus-ink); }
+.ah-table th { position: sticky; top: 0; background: var(--bg-hover); color: var(--text-tertiary); font-weight: 500; text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border-default); white-space: nowrap; }
+.ah-table td { padding: 6px 10px; border-bottom: 1px solid var(--border-default); color: var(--text-primary); }
 .ah-table__name { width: 34%; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ah-table__trend { width: 96px; }
 .ah-table__power { width: 116px; }
-.ah-table__proc { color: var(--argus-ink); }
-.ah-table__sub { color: var(--argus-ink-3); font-size: 11px; }
+.ah-table__proc { color: var(--text-primary); }
+.ah-table__sub { color: var(--text-tertiary); font-size: 11px; }
 .ah-table__num { text-align: right; font-variant-numeric: tabular-nums; }
-.ah-table__empty { text-align: center; color: var(--argus-ink-3); padding: 18px; }
+.ah-table__empty { text-align: center; color: var(--text-tertiary); padding: 18px; }
 .ah-spark { width: 40px; height: 16px; }
 .ah-spark polyline { fill: none; stroke: var(--argus-cpu); stroke-width: 1; }
-.ah-power { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11px; background: var(--argus-hover); color: var(--argus-ink-2); }
+.ah-power { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 11px; background: var(--argus-hover); color: var(--text-secondary); }
 .ah-power.is-mid { background: rgb(0 0 0 / .06); }
-.ah-power.is-high { background: rgb(250 200 70 / .28); color: var(--argus-ink); }
-.ah-power.is-vhigh { background: rgb(240 120 40 / .28); color: var(--argus-ink); }
+.ah-power.is-high { background: rgb(250 200 70 / .28); color: var(--text-primary); }
+.ah-power.is-vhigh { background: rgb(240 120 40 / .28); color: var(--text-primary); }
 .ah-power.is-low { background: var(--argus-hover); }
 
 /* ---- 脚注 ---- */
-.ah-foot { display: flex; align-items: center; gap: 12px; color: var(--argus-ink-3); font-size: 12px; }
+.ah-foot { display: flex; align-items: center; gap: 12px; color: var(--text-tertiary); font-size: 12px; }
 .ah-foot__hint { margin-left: auto; }
 </style>

@@ -16,6 +16,8 @@ import { confirmThen, message } from "@repo/core";
 import { getUserInfo } from "@repo/utils";
 import { Cpu, Coin, Files, Connection, Monitor } from "@element-plus/icons-vue";
 import ReButton from "@repo/ui/re-button";
+import ReInput from "@repo/ui/re-input";
+import ReTag from "@repo/ui/re-tag";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import {
   fetchProcessChildren,
@@ -591,16 +593,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="ap">
     <div class="ap-toolbar">
-      <input
+      <ReInput
         v-if="filterOpen"
         v-model="keyword"
         class="ap-filter"
-        type="search"
         placeholder="搜索名称、PID、路径或服务"
+        clearable
         aria-label="过滤进程"
         @keyup.enter="applyKeyword"
         @blur="applyKeyword"
-      >
+      />
       <ReButton layout="square" icon="Grid" tip="网格视图" aria-label="网格视图" disabled />
       <ReButton
         layout="square"
@@ -746,7 +748,8 @@ onBeforeUnmount(() => {
       <aside class="ap-rail">
         <template v-if="detailRow">
           <header class="ap-rail__head">
-            <button class="ap-back" type="button" @click="clearSelection">← 本机配置</button>
+            <ReButton layout="square" icon="Back" tip="返回本机配置" aria-label="返回本机配置" @click="clearSelection" />
+            <span class="ap-rail__title">进程详情</span>
             <ReButton layout="square" icon="CopyDocument" tip="复制命令行" aria-label="复制命令行" @click="copyText(detailFacts.cmd)" />
           </header>
           <div class="ap-detail__title">
@@ -833,8 +836,8 @@ onBeforeUnmount(() => {
       <span>分页缓冲池 {{ pagefileText }}</span>
       <span>已运行 {{ uptimeText }}</span>
       <span class="ap-foot__right">
-        <button class="ap-pill" type="button" @click="cycleInterval">每 {{ Math.round(intervalMs / 1000) }} 秒刷新</button>
-        <span v-if="operatorName" class="ap-admin">{{ operatorName }}</span>
+        <ReButton size="small" :show-text="true" @click="cycleInterval">每 {{ Math.round(intervalMs / 1000) }} 秒刷新</ReButton>
+        <ReTag v-if="operatorName" type="primary" size="small">{{ operatorName }}</ReTag>
       </span>
     </footer>
 
@@ -876,17 +879,8 @@ onBeforeUnmount(() => {
 }
 .ap-filter {
   flex: 0 1 260px;
-  height: 28px;
   margin-right: auto;
-  padding: 0 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  background: var(--bg-container);
-  color: var(--text-primary);
-  font-size: 12px;
-  outline: none;
 }
-.ap-filter::placeholder { color: var(--text-tertiary); }
 
 .ap-body {
   flex: 1 1 auto;
