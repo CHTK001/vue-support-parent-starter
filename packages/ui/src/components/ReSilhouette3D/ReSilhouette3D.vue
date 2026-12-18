@@ -622,6 +622,8 @@ defineExpose({
   rebuild: build,
   /** 清空所有视图 */
   clear: clearAll,
+  /** 导出当前网格为 GLB（带盒式投影 UV，可直接贴图） */
+  exportGlb,
   /** 最近一次结果（纯数据） */
   getModel: () => meshData.value,
   /** 当前三维网格（含 geometry / material） */

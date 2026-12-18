@@ -103,9 +103,6 @@ const tempProviderOptions = [
   { value: 'mailnest', label: 'MailNest' },
 ];
 
-/** 创建临时邮箱加载状态 */
-const tempEmailLoading = ref(false);
-
 /** 认证类型变化时重置邮箱来源 */
 function onAuthTypeChange(): void {
   if (identityForm.value.serverIdentityAuthType === 'MAILBOX') {
@@ -117,27 +114,6 @@ function onAuthTypeChange(): void {
     identityForm.value.serverIdentityProvider = '';
     identityForm.value.serverIdentityImapHost = '';
     identityForm.value.serverIdentityImapPort = null;
-  }
-}
-
-/**
- * 创建临时邮箱地址(调后端 API → 服务商生成)
- */
-async function handleCreateTempEmail(): Promise<void> {
-  const provider = identityForm.value.serverIdentityProvider;
-  if (!provider) {
-    message.warning('请先选择临时邮箱服务商');
-    return;
-  }
-  tempEmailLoading.value = true;
-  try {
-    const result = await createTempEmail(provider);
-    identityForm.value.serverIdentityUsername = result.email || '';
-    message.success('临时邮箱创建成功: ' + (result.email || ''));
-  } catch (e) {
-    message.error((e as Error).message);
-  } finally {
-    tempEmailLoading.value = false;
   }
 }
 
