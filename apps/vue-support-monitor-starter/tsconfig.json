@@ -70,8 +70,6 @@
       // 任务派发（@pages/task）：/task/dispatch 页面与 /v2/taskdistribution 类型
       "@pages/task/*": ["../../pages/task/*"],
       "@pages/task": ["../../pages/task/src/index.ts"],
-      "@pages/engine/*": ["../../pages/engine/*"],
-      "@pages/engine": ["../../pages/engine/src/index.ts"],
       // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计/预览，
       // 接口 /v2/lowcode/**（后端 spring-support-lowcode-starter）。
       "@pages/lowcode/*": ["../../pages/lowcode/*"],

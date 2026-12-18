@@ -5,8 +5,14 @@
  * <p><b>loading 与图标互斥</b>：spinner 出现时图标必须让位。此前两者是各自独立的
  * {@code v-if}，loading 态下会同时渲染 —— 按钮里并排两个 14px 图形，图标根本没被替换掉，
  * spinner 转圈时图标还杵在旁边（2026-09-28 在 ReTable 刷新按钮上实测：loading 态
- * {@code children.length === 2}、图标仍在）。现在 spinner 用 {@code v-if}、
- * 图标整块用 {@code v-else}，二者互斥，实测 loading 态 {@code children.length === 1}。</p>
+ * {@code children.length === 2}、图标仍在）。</p>
+ *
+ * <p><b>切换过渡</b>：现在两层都常驻挂载，由 {@code .rs-btn__glyph--hidden} /
+ * {@code .rs-btn__spinner--plain.is-on} 两个 class 驱动交叉淡入淡出（图标淡出缩回、
+ * spinner 由 0.45 弹入）。原先用 {@code v-if}/{@code v-else} 直接换节点，图标「啪」地
+ * 消失、spinner 同时硬闪进来，观感很生硬；常驻两层只切 opacity / scale / visibility，
+ * 动画可以双向播放。视觉上仍严格互斥（隐藏层 {@code visibility:hidden}，既不吃布局、
+ * 也不进无障碍树），只是不再靠销毁节点来实现。</p>
  */
 import "../../shared/modern-vars.css";
 import ReIcon from "../../ReIcon/theme/default/ReIcon.vue";
@@ -121,6 +127,15 @@ const iconName = computed<string>(() =>
     ? props.icon || (useStateIcon.value ? "" : "MoreFilled")
     : "",
 );
+
+/**
+ * loading 期间是否由图标自身旋转表达（两态 / 动画图标），而不是换成独立 spinner。
+ * 两种情况都算「加载中」，只是形态不同：前者保留图标转圈，后者图标淡出、spinner 淡入。
+ */
+const spinIcon = computed<boolean>(
+  () => useStateIcon.value || isAnimIcon.value,
+);
+
 </script>
 
 <template>
@@ -147,47 +162,20 @@ const iconName = computed<string>(() =>
     v-bind="$attrs"
     v-on="decorative ? {} : { click: onClick }"
   >
-    <!-- loading 态：
-         · 普通图标 → 换成 spinner（图标让位，两者是互斥的 v-if/v-else）
-         · 两态/动画图标 → **保留图标并让它转起来**：上游动画图标自带 hover 动效，
+    <!-- loading 态只有两种形态，但两层都**常驻挂载**、由 class 驱动交叉淡入淡出：
+         · 普通图标 → 图形层淡出缩回，spinner 由 0.45 弹入（旋转在内部 svg 上）
+         · 两态/动画图标 → 保留图标本体并让它转起来：上游动画图标自带 hover 动效，
            加载中再叠一个持续旋转，比「图标消失、换成另一个圈」更连贯，
            也让用户一眼看出「还是这个按钮，正在转」。
-         两者都保留 spinner 的语义（旋转 = 进行中），只是形态不同。 -->
+         隐藏层用 visibility 收掉（既不吃布局、也不进无障碍树），视觉上仍严格互斥。 -->
     <span
-      v-if="loading && (useStateIcon || isAnimIcon)"
-      class="rs-btn__spinner rs-btn__spinner--icon"
+      class="rs-btn__glyph"
+      :class="{
+        'rs-btn__glyph--hidden': loading && !spinIcon,
+        'rs-btn__spinner--icon': loading && spinIcon,
+      }"
+      :aria-hidden="loading && !spinIcon ? 'true' : undefined"
     >
-      <StateIcon
-        v-if="useStateIcon"
-        :active="active"
-        :icon="iconName"
-        :active-icon="activeIcon"
-        :inactive-icon="inactiveIcon"
-        :preset="preset"
-        :size="animIconSize"
-        class="rs-btn__icon"
-      />
-      <ReIcon
-        v-else
-        :name="iconName"
-        :size="animIconSize"
-        class="rs-btn__icon"
-      />
-    </span>
-    <span v-else-if="loading" class="rs-btn__spinner">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle
-          cx="12"
-          cy="12"
-          r="10"
-          stroke="currentColor"
-          stroke-width="3"
-          stroke-dasharray="30 70"
-          stroke-linecap="round"
-        />
-      </svg>
-    </span>
-    <template v-else>
       <StateIcon
         v-if="useStateIcon"
         :active="active"
@@ -207,7 +195,25 @@ const iconName = computed<string>(() =>
       <ElIcon v-else-if="iconIsComponent" class="rs-btn__icon">
         <component :is="icon" />
       </ElIcon>
-    </template>
+    </span>
+    <span
+      v-if="!spinIcon"
+      class="rs-btn__spinner rs-btn__spinner--plain"
+      :class="{ 'is-on': loading }"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none">
+        <circle
+          cx="12"
+          cy="12"
+          r="10"
+          stroke="currentColor"
+          stroke-width="3"
+          stroke-dasharray="30 70"
+          stroke-linecap="round"
+        />
+      </svg>
+    </span>
     <span
       v-if="progress != null"
       class="rs-btn__progress"

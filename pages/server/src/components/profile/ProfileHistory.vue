@@ -327,7 +327,7 @@ function earliestText(): string {
         <div v-if="!points.length" class="ah-lane__empty">
           {{ bootstrapped && !loading ? "该区间没有历史记录" : "正在读取历史…" }}
         </div>
-        <div v-else :ref="el => setEl(d.key, el)" class="ah-lane__plot"></div>
+        <div v-else :ref="(el: unknown) => setEl(d.key, el)" class="ah-lane__plot"></div>
       </article>
     </div>
 

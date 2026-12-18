@@ -96,7 +96,8 @@ watch(layoutMode, () => {
 });
 
 function showEventDetail(): void {
-  if (compactInspector.value) drawerVisible.value = true;
+  // 树模式没有右侧检视区，详情一律走抽屉（与窄容器同一条路径）
+  if (compactInspector.value || viewLayout.value === "tree") drawerVisible.value = true;
   else inspectorExpanded.value = true;
 }
 
@@ -681,7 +682,17 @@ async function onTreeModeNodeClick(data: ReTreeItem): Promise<void> {
     await loadTreeChildren(node);
     return;
   }
-  if (node.kind === "event" && node.event) openEventDetail(node.event, 0);
+  if (node.kind === "event" && node.event) {
+    // 事件详情抽屉依赖该链路的事件上下文（前后间隙、序号），先切到它自己的链路；
+    // 事件已缓存时这一步是纯内存操作。
+    if (selected.value?.traceId !== node.traceId) await selectByTraceId(node.traceId);
+    const key = eventKey(node.event);
+    const index = traceEvents.value.findIndex((item) => eventKey(item) === key);
+    drawerEvent.value = node.event;
+    drawerIndex.value = index;
+    activeEventIndex.value = index;
+    drawerVisible.value = true;
+  }
 }
 
 /** 原生展开事件（点箭头）：分栏模式沿用旧逻辑，树模式拉取子节点 */
@@ -1565,7 +1576,7 @@ onMounted(async () => {
     </section>
 
     <!-- 窄容器按需打开详情 -->
-    <ReDrawer v-if="compactInspector" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
+    <ReDrawer v-if="compactInspector || viewLayout === 'tree'" v-model="drawerVisible" title="事件详情" size="min(520px, 100vw)" append-to-body class="trace-event-drawer">
       <TraceEventDetail
         v-if="drawerEvent"
         :event="drawerEvent"
