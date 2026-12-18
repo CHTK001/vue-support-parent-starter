@@ -618,6 +618,9 @@ watch(viewLayout, (value) => {
 /** 树模式下已加载链路的子节点；键是链路根节点 key */
 const treeChildren = reactive<Record<string, TraceNode[]>>({});
 
+/** 树模式展开中的链路 key：`:data` 被懒加载替换后靠它把展开态补回来 */
+const treeExpandedKeys = ref<string[]>([]);
+
 /** 占位子节点：让未展开的链路根有展开箭头，点开时替换成真实事件 */
 function treePlaceholder(key: string, label: string): TraceNode {
   return { id: `${key}:__ph`, key: `${key}:__ph`, kind: "placeholder", traceId: "", label };
@@ -636,6 +639,7 @@ const treeModeData = computed<TraceNode[]>(() =>
 /** 链路列表重查后清空懒加载缓存，避免不同过滤条件下串用旧事件 */
 watch(traces, () => {
   Object.keys(treeChildren).forEach((key) => delete treeChildren[key]);
+  treeExpandedKeys.value = [];
 });
 
 /**
@@ -699,10 +703,19 @@ async function onTreeModeNodeClick(data: ReTreeItem): Promise<void> {
 async function onAnyNodeExpand(data: ReTreeItem): Promise<void> {
   const node = tn(data);
   if (viewLayout.value === "tree" && node.kind === "trace") {
+    // 记下展开态：子树数据替换后 el-tree 会重建节点，靠 default-expanded-keys 补回
+    if (!treeExpandedKeys.value.includes(node.key)) treeExpandedKeys.value = [...treeExpandedKeys.value, node.key];
     await loadTreeChildren(node);
     return;
   }
   onEventTreeNodeExpand(data);
+}
+
+/** 树模式收起链路：清掉展开态标记，下次再展开仍走缓存 */
+function onTreeModeCollapse(data: ReTreeItem): void {
+  const node = tn(data);
+  if (node.kind !== "trace") return;
+  treeExpandedKeys.value = treeExpandedKeys.value.filter((key) => key !== node.key);
 }
 
 /** 右侧事件树：与时间轴 / 流程图同级，事件详情仍由统一 inspector 展示。 */
@@ -1537,11 +1550,13 @@ onMounted(async () => {
           :data="treeModeData"
           :props="{ children: 'children', label: 'label' }"
           :indent="20"
-          :expand-on-click-node="false"
+          :expand-on-click-node="true"
+          :default-expanded-keys="treeExpandedKeys"
           highlight-current
           :empty-text="loading ? '链路加载中…' : '暂无链路'"
           @node-click="onTreeModeNodeClick"
           @node-expand="onAnyNodeExpand"
+          @node-collapse="onTreeModeCollapse"
         >
           <template #label="{ node }">
             <span v-if="tn(node).kind === 'trace'" class="trace-row-line">
