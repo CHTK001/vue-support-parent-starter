@@ -212,7 +212,9 @@ export function useMentions(options: {
     if (names.length === 0) {
       return escapeHtml(options.value.value);
     }
-    const pattern = new RegExp(`@(${names.map(escapeRegExp).join("|")})`, "g");
+    const escaped = names.map(escapeRegExp).join("|");
+    // 命中两种写法：模板变量 `{{name}}`（插入令牌）与手写提及 `@name`
+    const pattern = new RegExp(`\\{\\{\\s*(?:${escaped})\\s*\\}\\}|@(?:${escaped})`, "g");
     const text = options.value.value;
     let html = "";
     let last = 0;

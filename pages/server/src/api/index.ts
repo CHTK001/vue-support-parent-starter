@@ -648,3 +648,13 @@ export * from './hostFile';
 // 实现见 acmeApi.ts，统一从本文件转出。
 export * from './acmeApi';
 export * from './serviceManage';
+
+// ===== 端口扫描 / 身份邮箱（被 AssetsView / HostAccountView / ScIdentityTab / IdentityManageView 引用） =====
+// 说明：2026-12-18 本文件的改写丢失了这三个导出，宿主构建与 dev 因此整站失败；
+// 这里按 HEAD 的实现原样恢复（真实后端端点，非前端兜底）。
+export const scanPorts = (id: number) =>
+  http().post(`${B}/host/${id}/scan-ports`).then(r => unwrapResult<any>(r));
+export const listMailbox = (identityId: number, folder?: string, limit = 20) =>
+  http().get(`${B}/identity/${identityId}/mailbox/list?folder=${folder ?? ''}&limit=${limit}`).then(r => unwrapResult<any[]>(r));
+export const getMailboxMessage = (identityId: number, folder?: string, subject?: string) =>
+  http().get(`${B}/identity/${identityId}/mailbox/message?folder=${folder ?? ''}${subject ? `&subject=${encodeURIComponent(subject)}` : ''}`).then(r => unwrapResult<any>(r));

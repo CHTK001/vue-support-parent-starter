@@ -11,8 +11,6 @@
   },
   "description": "日志控制台：实时流（SSE）/ 日志检索 / 应用实例 / 统计概览，对接 /v2/logger 后端契约",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
     "typecheck": "vue-tsc --noEmit"
   },
   "dependencies": {

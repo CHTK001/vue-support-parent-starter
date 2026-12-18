@@ -110,27 +110,6 @@ export function splitTags(tags?: string | null): string[] {
   return tags.split(/[,，]/).map(t => t.trim()).filter(Boolean);
 }
 
-/** 端口扫描结果项 */
-export interface PortItem { port: string; protocol?: string; service?: string; state?: string; }
-
-/** 解析端口扫描 JSON */
-export function parsePorts(raw?: string | null): PortItem[] {
-  if (!raw) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
-  } catch { return []; }
-}
-
-/** 已扫描端口的 hover 明细（多行标题气泡；未扫描/空时返回空串不弹） */
-export function portTip(h: Host): string {
-  const list = parsePorts(h.serverHostPorts);
-  if (!list.length) return "";
-  return list.slice(0, 60).map(p =>
-    `${p.port}${p.protocol ? "/" + p.protocol : ""}${p.service ? " " + p.service : ""}${p.state ? ` (${p.state})` : ""}`,
-  ).join("，") + (list.length > 60 ? ` 等 ${list.length} 个` : "");
-}
-
 /**
  * 生效远控协议：主机配置优先，未配置时按平台推断。
  */

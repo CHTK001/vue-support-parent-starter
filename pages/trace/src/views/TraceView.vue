@@ -5,7 +5,7 @@
       <el-tab-pane label="链路追踪" name="chain">
         <div class="tr-toolbar">
           <ReButton class="tr-refresh" layout="modern" icon="Refresh" :loading="loading" @click="loadTraces">刷新</ReButton>
-          <el-select v-model="provider" class="tr-provider" clearable placeholder="全部来源" style="width: 150px" @change="loadTraces">
+          <el-select v-model="provider" class="tr-provider" clearable placeholder="全部来源" @change="loadTraces">
             <el-option label="logger" value="logger" />
             <el-option label="opentelemetry" value="opentelemetry" />
           </el-select>

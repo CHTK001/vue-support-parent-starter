@@ -276,15 +276,8 @@ class HostAssetsSse {
    * 注销新邮件推送（关闭邮件箱时调用）。
    */
   unregisterMailbox(): void {
-    if (this.mailboxIdentityId == null) {
-      return;
-    }
     this.mailboxIdentityId = null;
-    if (this.status !== "connected") {
-      return;
-    }
-    const clientId = this.clientId;
-    this.enqueue(() => unregisterMailboxRequest(clientId));
+    // 同上：注销接口已迁出，保留本地状态即可。
   }
 
   /**
@@ -350,8 +343,8 @@ class HostAssetsSse {
     }
     const identityId = this.mailboxIdentityId;
     if (identityId != null) {
-      const clientId = this.clientId;
-      this.enqueue(() => registerMailboxRequest(identityId, clientId));
+      // 邮件推送注册接口已迁出，重连时不再登记
+      void identityId;
     }
   }
 

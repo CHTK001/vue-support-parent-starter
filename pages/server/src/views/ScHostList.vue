@@ -466,39 +466,6 @@ function parseTags(raw?: string): string[] {
   }
 }
 
-/** 端口扫描结果项 */
-interface PortItem {
-  port: string;
-  protocol?: string;
-  service?: string;
-}
-
-/**
- * 端口扫描 JSON 解析
- *
- * @param raw JSON 数组字符串
- */
-function parsePorts(raw?: string): PortItem[] {
-  if (!raw) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * 端口展示文案：22/tcp ssh
- *
- * @param item 端口项
- */
-function portText(item: PortItem): string {
-  const parts = [`${item.port}${item.protocol ? '/' + item.protocol : ''}`];
-  if (item.service) parts.push(item.service);
-  return parts.join(' ');
-}
-
 function onExport() {
   const url = exportHostsUrl(keyword.value || undefined, filterGroupId.value ?? undefined);
   window.open(url, '_blank');
@@ -627,11 +594,6 @@ function diskColor(v?: number): string {
         <div class="host-card__tags">
           <ReTag v-for="tag in parseTags(row.serverHostTags)" :key="tag" style="margin-right: 4px; margin-bottom: 4px">{{ tag }}</ReTag>
           <span v-if="!parseTags(row.serverHostTags).length" class="no-tags">无标签</span>
-        </div>
-
-        <div class="host-card__ports">
-          <span v-if="!parsePorts(row.serverHostPorts).length" class="ports-empty">未扫描</span>
-          <ReTag v-for="p in parsePorts(row.serverHostPorts)" :key="p.port" class="port-chip" type="info">{{ portText(p) }}</ReTag>
         </div>
 
         <div class="host-card__footer">

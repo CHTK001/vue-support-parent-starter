@@ -1971,30 +1971,28 @@ function onBranchAction(action: { id: string }): void {
       panel-title="大纲"
       @close="closeTab"
     >
-      <template #toolbar>
+      <template #sidebar-head>
+        <!-- 参考 Winc：折叠按钮与视图胶囊同一行、都在资源管理器这张卡片里（左按钮 + 右侧胶囊） -->
         <div class="rl-lab__switcher-row">
-          <!-- 参考 Winc：左侧「侧栏面板」描边按钮，右侧视图胶囊与资源管理器右缘内缩对齐 -->
-          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${Math.max(160, sidebarWidth - 10)}px` }">
-            <ReButton
-              class="rl-lab__icon"
-              flat
-              layout="square"
-              size="mini"
-              :icon="SidebarToggleIcon"
-              tip="侧栏开关"
-              aria-label="侧栏开关"
-              @click="showSidebar = !showSidebar"
-            />
-            <ReLayoutSwitcher
-              v-model="sidebarView"
-              class="rl-lab__switcher"
-              :items="[
-                { id: 'files', icon: 'files', title: '文件' },
-                { id: 'search', icon: 'search', title: '搜索' },
-                { id: 'git', icon: 'branch', title: '源代码管理', badge: true },
-              ]"
-            />
-          </span>
+          <ReButton
+            class="rl-lab__icon"
+            flat
+            layout="square"
+            size="mini"
+            :icon="SidebarToggleIcon"
+            tip="侧栏开关"
+            aria-label="侧栏开关"
+            @click="showSidebar = !showSidebar"
+          />
+          <ReLayoutSwitcher
+            v-model="sidebarView"
+            class="rl-lab__switcher"
+            :items="[
+              { id: 'files', icon: 'files', title: '文件' },
+              { id: 'search', icon: 'search', title: '搜索' },
+              { id: 'git', icon: 'branch', title: '源代码管理', badge: true },
+            ]"
+          />
         </div>
       </template>
 

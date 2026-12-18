@@ -93,6 +93,7 @@ const templateTypeOptions = [
   { value: "TEXT", label: "纯文本" },
   { value: "HTML", label: "HTML" },
   { value: "RICHTEXT", label: "富文本" },
+  { value: "VERIFY_CODE", label: "验证码" },
 ];
 
 const logStatusOptions = [
