@@ -43,6 +43,7 @@ import PolicyBlackWhiteTab from "./policy/tabs/PolicyBlackWhiteTab.vue";
 import PolicyOverviewTab from "./policy/tabs/PolicyOverviewTab.vue";
 import PolicyCenterTab from "./policy/tabs/PolicyCenterTab.vue";
 import PolicyConvergeNotice from "./policy/tabs/PolicyConvergeNotice.vue";
+import PolicyLogTab from "./policy/logs/PolicyLogTab.vue";
 import { usePolicyHit } from "./policy/composables/usePolicyHit";
 import { POLICY_HIT_KEY } from "./policy/composables/policyHitContext";
 import { TABLE_TOOLBAR, rowKeyOf } from "./policy/shared/policyTable";
@@ -149,6 +150,7 @@ const mainTabs = computed(() => [
   { name: "header", label: t("policy.nav.header.label"), caption: t("policy.nav.header.caption"), icon: "Filter" },
   { name: "route", label: t("policy.nav.route.label"), caption: t("policy.nav.route.caption"), icon: "Link" },
   { name: "center", label: t("policy.nav.center.label"), caption: t("policy.nav.center.caption"), icon: "Lock" },
+  { name: "logs", label: t("policy.nav.logs.label"), caption: t("policy.nav.logs.caption"), icon: "Document" },
 ]);
 const activeMainMeta = computed(() => mainTabs.value.find((item) => item.name === activeMainTab.value) ?? mainTabs.value[0]);
 
@@ -393,6 +395,9 @@ onMounted(() => {
 
         <!-- 统一策略中心（CORS / Codec / 防重放 / 路径穿透 / OAuth / AI 审查） -->
         <PolicyCenterTab v-else-if="activeMainTab === 'center'" ref="centerTabRef" />
+
+        <!-- 日志管理：各实现经 policyEvents 推事件，这里只订阅展示 -->
+        <PolicyLogTab v-else-if="activeMainTab === 'logs'" />
       </main>
     </div>
 
@@ -426,7 +431,8 @@ onMounted(() => {
   --policy-surface: var(--bg-container);
   --policy-line: var(--border-subtle);
   /* 密集版式专用：侧栏底、选中态前景，集中在这里便于换肤时一起改 */
-  --policy-nav-bg: var(--bg-fill);
+  /* 侧栏底与右侧内容区同色（--bg-container），只靠 1px 分隔线区分层级 */
+  --policy-nav-bg: var(--bg-container);
   --policy-nav-on-bg: var(--brand-500);
   --policy-nav-on-fg: var(--text-inverse);
   display: flex;

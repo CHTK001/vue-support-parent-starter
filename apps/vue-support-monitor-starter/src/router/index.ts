@@ -88,8 +88,6 @@ import { taskRoutes } from "@pages/task/src/routes";
 // 策略任务（@pages/policy）：/monitor/policy 一个工作区页面（8 个分区），
 // 视图 / 页内组件 / 数据访问整体独立成包，宿主只安装路由常量。
 import { policyRoutes } from "@pages/policy/src/routes";
-// 能力门户（@pages/engine）：/engine/portal 页面 + /v2/engine/** 目录与幂等验证。
-import { engineRoutes } from "@pages/engine/src/routes";
 // （链路追踪已并入 @pages/logger 的 /logger/trace，不再单独注册页面包）
 // 低代码页面搭建（@pages/lowcode）：/lowcode 分组 + 列表/设计器/预览，
 // 后端为 spring-support-lowcode-starter（/v2/lowcode/**）。
@@ -307,8 +305,6 @@ export const monitorRoutes: RouteConfigsTable[] = [
   ...taskRoutes,
   // 策略任务：/monitor/policy（@pages/policy 独立页面包，8 个分区共用一条路由）
   ...policyRoutes,
-  // 能力门户：/grp-monitor「监控管理」分组 + /engine/portal 叶子（接口 /v2/engine/**）
-  ...engineRoutes,
   // 链路追踪已并入 @pages/logger（/logger/trace），不再单独展开 traceRoutes
 
   // 低代码页面搭建：/lowcode 分组 + 页面搭建列表（设计器/预览为隐藏跳板页）

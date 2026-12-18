@@ -342,7 +342,7 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
     { label: "添加规则", disabled: true, hint: noChannel },
     { label: "观察进程", disabled: true, hint: noChannel },
     { separator: true },
-    { label: "折叠 / 展开分组", command: "expand", disabled: !t },
+    { label: isCollapsed(t?.name ?? "") ? "展开分组" : "折叠分组", command: "expand", disabled: !t },
     { label: "打开文件位置", disabled: true, hint: "远程主机不提供" },
     {
       label: "复制",

@@ -135,7 +135,6 @@ const iconName = computed<string>(() =>
 const spinIcon = computed<boolean>(
   () => useStateIcon.value || isAnimIcon.value,
 );
-
 </script>
 
 <template>
@@ -249,6 +248,7 @@ const spinIcon = computed<boolean>(
     color 0.2s ease,
     background-color 0.2s ease,
     border-color 0.2s ease,
+    opacity 0.2s ease,
     transform 0.08s ease-out;
   font-family: inherit;
   flex-shrink: 0;
@@ -366,9 +366,58 @@ const spinIcon = computed<boolean>(
   cursor: wait;
   opacity: 0.85;
 }
+/* ---- loading 切换过渡：图形层与 spinner 层交叉淡入淡出 ----
+   两层都常驻（见模板注释），只切 opacity / scale / visibility：
+   visibility 用 0s 过渡 + 延迟，保证「淡出播完才收掉」，
+   否则元素会先消失、动画等于没播。 */
+.rs-btn__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  visibility: visible;
+  transition:
+    opacity 0.18s var(--ease-out, ease),
+    scale 0.24s var(--ease-out, ease);
+}
+.rs-btn__glyph--hidden {
+  opacity: 0;
+  scale: 0.55;
+  visibility: hidden;
+  transition:
+    opacity 0.18s var(--ease-out, ease),
+    scale 0.24s var(--ease-out, ease),
+    visibility 0s linear 0.18s;
+}
+/* 纯 spinner 层：绝对居中叠在按钮里，不参与布局（按钮尺寸全程不变）。
+   外层只负责淡入与弹入，旋转放在内部 svg 上，两者不抢同一个属性。 */
 .rs-btn__spinner {
   display: inline-flex;
-  animation: rs-spin 0.8s linear infinite;
+  align-items: center;
+  justify-content: center;
+}
+.rs-btn__spinner--plain {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  scale: 0.45;
+  visibility: hidden;
+  transition:
+    opacity 0.16s var(--ease-out, ease),
+    scale 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
+    visibility 0s linear 0.16s;
+}
+.rs-btn__spinner--plain.is-on {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  transition:
+    opacity 0.16s var(--ease-out, ease),
+    scale 0.26s cubic-bezier(0.34, 1.56, 0.64, 1),
+    visibility 0s linear 0s;
+}
+.rs-btn__spinner--plain.is-on svg {
+  animation: rs-spin 0.75s linear infinite;
 }
 /* 动画图标在 loading 态：保留图标本体，外层套一个旋转。
    上游动画图标自己也会动（hover 时），两层动效叠在一个元素上会打架 ——
@@ -448,8 +497,14 @@ const spinIcon = computed<boolean>(
     transform: none;
   }
   /* 旋转动画本身要停：spinner 靠 animation 而非 transition 驱动，
-     只写 transition: none 是停不下来的（此前漏了这条，reduced-motion 下仍在转）。 */
-  .rs-btn__spinner {
+     只写 transition: none 是停不下来的（此前漏了这条，reduced-motion 下仍在转）。
+     loading 切换的交叉淡入淡出同样整体关掉，避免「减动效」下仍在缩放。 */
+  .rs-btn__glyph,
+  .rs-btn__spinner--plain {
+    transition: none;
+  }
+  .rs-btn__spinner--icon,
+  .rs-btn__spinner--plain.is-on svg {
     animation: none;
   }
   .rs-btn__progress.is-indeterminate .rs-btn__progress-bar {

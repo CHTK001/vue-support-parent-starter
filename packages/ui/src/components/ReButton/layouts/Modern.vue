@@ -10,7 +10,12 @@
  *
  * <p><b>loading 与内容互斥</b>：spinner 出现时按钮内容必须让位。此前 spinner 用
  * {@code v-if}、内容块是并列的独立节点，loading 态下两者同时渲染（图标/文字会转着圈的
- * spinner 一起出现）。现在内容整块用 {@code v-else}，与 Square 布局同一套写法。</p>
+ * spinner 一起出现）。</p>
+ *
+ * <p><b>切换过渡</b>：内容层与 spinner 层常驻挂载，由 class 驱动交叉淡入淡出；spinner
+ * 绝对居中叠在按钮里，内容层用 {@code visibility:hidden} 收隐（保留占位）。这样按钮
+ * 的宽高在整个 loading 切换过程中完全不变 —— 旧写法用 {@code v-if} 换节点时，带文字的
+ * 按钮会瞬间缩成一个 spinner 小胶囊、布局跟着跳，切回来又弹回去。</p>
  */
 import "../../shared/modern-vars.css";
 import ReIcon from "../../ReIcon/theme/default/ReIcon.vue";
@@ -98,8 +103,27 @@ const iconName = computed<string>(() =>
     v-bind="$attrs"
     @click="onClick"
   >
-    <span v-if="loading" class="rm-btn__spinner">
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <span
+      class="rm-btn__content"
+      :class="{ 'is-loading-hidden': loading }"
+      :aria-hidden="loading ? 'true' : undefined"
+    >
+      <ReIcon
+        v-if="icon && !iconIsComponent"
+        :name="iconName"
+        class="rm-btn__icon"
+      />
+      <ElIcon v-else-if="iconIsComponent" class="rm-btn__icon">
+        <component :is="icon" />
+      </ElIcon>
+      <slot />
+    </span>
+    <span
+      class="rm-btn__spinner"
+      :class="{ 'is-on': loading }"
+      aria-hidden="true"
+    >
+      <svg viewBox="0 0 24 24" fill="none">
         <circle
           cx="12"
           cy="12"
@@ -111,19 +135,6 @@ const iconName = computed<string>(() =>
         />
       </svg>
     </span>
-    <template v-else>
-      <span class="rm-btn__content">
-        <ReIcon
-          v-if="icon && !iconIsComponent"
-          :name="iconName"
-          class="rm-btn__icon"
-        />
-        <ElIcon v-else-if="iconIsComponent" class="rm-btn__icon">
-          <component :is="icon" />
-        </ElIcon>
-        <slot />
-      </span>
-    </template>
   </button>
 </template>
 
@@ -151,7 +162,8 @@ const iconName = computed<string>(() =>
   transition:
     color var(--rm-transition),
     background var(--rm-transition),
-    border-color var(--rm-transition);
+    border-color var(--rm-transition),
+    opacity var(--rm-transition);
   font-family: inherit;
 }
 .rm-btn:hover:not(.is-disabled):not(:disabled) {
@@ -363,13 +375,58 @@ const iconName = computed<string>(() =>
   cursor: wait;
   opacity: 0.85;
 }
-.rm-btn__spinner {
+/* 内容层：loading 时淡出缩回，但继续对布局占位（visibility 收隐，不是 display:none），
+   所以带文字的按钮在整个 loading 切换过程中宽高不变。 */
+.rm-btn__content {
   display: inline-flex;
-  animation: rm-spin 0.8s linear infinite;
+  align-items: center;
+  gap: 4px;
+  visibility: visible;
+  transition:
+    opacity var(--rm-transition),
+    scale var(--rm-transition-slow);
+}
+.rm-btn__content.is-loading-hidden {
+  opacity: 0;
+  scale: 0.88;
+  visibility: hidden;
+  transition:
+    opacity var(--rm-transition),
+    scale var(--rm-transition-slow),
+    visibility 0s linear 150ms;
+}
+/* spinner 层：绝对居中叠在按钮里，只负责淡入与弹入；旋转放在内部 svg 上，
+   两者不抢同一个属性。visibility 的 0s 过渡 + 延迟保证「淡出播完才收掉」。 */
+.rm-btn__spinner {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  scale: 0.5;
+  visibility: hidden;
+  transition:
+    opacity var(--rm-transition),
+    scale var(--rm-transition-slow),
+    visibility 0s linear 150ms;
+}
+.rm-btn__spinner.is-on {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  transition:
+    opacity var(--rm-transition),
+    scale var(--rm-transition-slow),
+    visibility 0s linear 0s;
+}
+.rm-btn__spinner.is-on svg {
+  animation: rm-spin 0.75s linear infinite;
 }
 .rm-btn__spinner svg {
   width: 16px;
   height: 16px;
+  display: block;
 }
 .rm-btn--small .rm-btn__spinner svg {
   width: 14px;
@@ -389,11 +446,6 @@ const iconName = computed<string>(() =>
   }
 }
 
-.rm-btn__content {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
 .rm-btn__icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -413,8 +465,13 @@ const iconName = computed<string>(() =>
     transform: none;
   }
   /* 旋转动画本身要停：spinner 靠 animation 而非 transition 驱动，
-     只写 transition: none 停不下来（此前误把它归进上面那条）。 */
+     只写 transition: none 停不下来（此前误把它归进上面那条）。
+     loading 切换的交叉淡入淡出同样整体关掉。 */
+  .rm-btn__content,
   .rm-btn__spinner {
+    transition: none;
+  }
+  .rm-btn__spinner.is-on svg {
     animation: none;
   }
 }

@@ -1846,6 +1846,7 @@ export default {
       header: { label: "Header Block", caption: "UA & crawlers" },
       route: { label: "API Control", caption: "Disable & forward" },
       center: { label: "Module settings", caption: "CORS & crypto hot reload" },
+      logs: { label: "Event Log", caption: "Live events & hits" },
       rate: {
         interface: "By endpoint",
         ip: "By IP",
@@ -1859,6 +1860,19 @@ export default {
     converge: {
       text: "Writable entries now live in the Policy Center tab (module: {module}); this tab is read-only.",
       goto: "Open Policy Center",
+    },
+    log: {
+      desc: "Live events pushed by each implementation plus hit totals: subscribe to real results only.",
+      filter: { all: "All sources" },
+      source: { access: "Access list", header: "Headers", center: "Module settings", hit: "Hits", system: "System" },
+      event: { hitSnapshot: "Hit total" },
+      reload: "Reload hits",
+      pause: "Pause",
+      resume: "Resume",
+      clear: "Clear",
+      empty: "No events yet: save or toggle something in another section, or wait for real hits.",
+      loading: "Loading hit totals…",
+      pausedHint: "Paused; {count} event(s) buffered and kept after resuming",
     },
     pcenter: {
       pickModule: "Select policy module",

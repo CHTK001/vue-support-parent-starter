@@ -1869,6 +1869,7 @@ export default {
       header: { label: "消息头拦截", caption: "UA 与爬虫" },
       route: { label: "接口管控", caption: "停用与转发" },
       center: { label: "模块配置", caption: "CORS 与加密热更新" },
+      logs: { label: "日志管理", caption: "实时事件与命中" },
       rate: {
         interface: "接口维度",
         ip: "IP 维度",
@@ -1882,6 +1883,19 @@ export default {
     converge: {
       text: "可写入口已统一收在「模块配置」页签（模块：{module}），本页签只读查看、不再双写。",
       goto: "去模块配置",
+    },
+    log: {
+      desc: "各实现推送的实时事件与命中汇总：只订阅真实结果，不伪造数据。",
+      filter: { all: "全部来源" },
+      source: { access: "访问名单", header: "消息头", center: "模块配置", hit: "命中", system: "系统" },
+      event: { hitSnapshot: "命中累计" },
+      reload: "刷新命中",
+      pause: "暂停",
+      resume: "继续",
+      clear: "清空",
+      empty: "还没有事件：在其它分区做一次保存/启停，或等待真实命中。",
+      loading: "正在读取命中汇总…",
+      pausedHint: "已暂停，期间收到 {count} 条；继续后仍保留在列表里",
     },
     pcenter: {
       pickModule: "选策略模块",

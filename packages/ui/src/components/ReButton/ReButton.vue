@@ -522,6 +522,26 @@ function onClick(e: MouseEvent): void {
 .re-button--icon-only :deep(.el-icon) {
   font-size: 14px;
 }
+
+/* el 布局的 spinner 由 Element 自己渲染（`.el-icon.is-loading`），换节点是硬切。
+   这里只补一个入场缩放：旋转仍然是 Element 的 rotating 关键帧（显式列出，避免被
+   本规则顶掉），缩放走独立的 scale 属性，不与 transform 抢值，两者可以同时跑。 */
+:deep(.el-button .el-icon.is-loading) {
+  animation:
+    rotating 2s linear infinite,
+    re-button-loading-in 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes re-button-loading-in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :deep(.el-button .el-icon.is-loading) {
+    animation: rotating 2s linear infinite;
+  }
+}
 </style>
 
 <style>
