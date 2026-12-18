@@ -30,6 +30,8 @@
 - ~~从 `pages/system` 抽出策略页面，独立成 `@pages/policy` 包（views / 页内组件 / 组合式 / 数据入口 / 路由）~~（2026-12-17，证据：`pages/policy/src/**` 落盘；`vite build --outDir dist-accept` EXIT=0）
 - ~~宿主改为安装本包：monitor 路由表 `...policyRoutes`、system 路由组件改指 `@pages/policy/src/views/PolicyTask.vue`、菜单视图映射移入包内~~（2026-12-17，证据：`apps/vue-support-monitor-starter/src/router/index.ts`、`pages/system/src/routes/index.ts`、`pages/policy/src/index.ts`）
 - ~~修掉「本包深导入 `@pages/system` 内部文件」导致的宿主构建失败~~（2026-12-17，证据：`policyApi.ts`/`policyTypes.ts` 曾写 `@pages/system/src/api/*`，经包 `exports` 的 `./*` 映射解析成 `pages/system/src/src/api/*`（`UNRESOLVED_IMPORT`）→ system 壳整站构建失败、签到/打卡页面随之打不开；改为包导出映射路径 `@pages/system/api/systemApi`、`@pages/system/api/types`；`HitDialog` 的 `ReEChart` 改为包内副本 `views/policy/components/ReEChart.vue`。复验：`npx vite build`（system 壳）`built in 7m45s` 成功，四页真实挂载）
+- ~~字段说明图标被撑满面板（第 3 张截图的巨大「i」）~~（2026-12-18，证据：裸 `<InfoFilled>` 无 `el-icon` 包装、SVG 无宽高约束 → 在 flex 行里按容器撑满；改为 `<el-icon :size="14" class="pcenter__hint-icon">` + CSS `width/height:14px; flex:0 0 auto`；探针新增 `hintIconSized` 断言，实测 `14x14`，`accept.mjs` 32/32）
+- ~~左侧导航背景/选中态改用 koi 令牌，页签标签改成功能名~~（2026-12-18，用户要求：① 背景色取 koi 变量；② 不再笼统叫「策略」。证据：`--policy-nav-bg: var(--bg-fill)`、`--policy-nav-on-bg: var(--brand-500)`、`--policy-nav-on-fg: var(--text-inverse)`、`--policy-surface/--policy-line → var(--bg-container)/var(--border-subtle)`；zh/en 的 `workspace`「功能分区」、`overview`「总览」、`center`「模块配置」与 converge 文案/goto 同步改名，探针改为按 aria 关键字匹配）
 
 ## 5. 任务：进行中
 
@@ -45,4 +47,6 @@
 - 2026-12-17 结构定版：策略任务不再是 system/monitor 视图目录下的子模块，而是独立页面包；宿主只 `...policyRoutes` 或在自己的路由表里指向本包组件。
 - 迁移时保持文件层级深度不变之外的部分已按新层级改写导入：页内相对导入从 `../../../../api/systemApi` 收敛为 `../../../api/policyApi`（本包再导出），页面自身为 `../api/policyApi`。
 - 别名口径：`turbo/vite/createVite.ts` 的 `REPO_ALIAS` 把 `@pages/policy` 指向包根 `pages/policy`（因此 `@pages/policy/src/...` 深路径可用）；`tsconfig.json` 的 paths 为 `@pages/policy` → `pages/policy/src`、`@pages/policy/*` → `pages/policy/*`。**不要把 `@pages/policy` 指向 `pages/policy/src` 再写 `@pages/policy/src/...`**，会拼成 `src/src`（本轮构建失败的真实原因）。
-- 验收资产：`temp/policy-accept/{accept.mjs,accept-full.mjs,accept-write.mjs,serve-real.mjs,run-seg.ps1}`；报告 `D:\ch\验收报告\04-系统\策略中心\策略中心.md`。
+- 验收资产：`temp/policy-accept/{accept.mjs,accept-full.mjs,accept-write.mjs,serve-real.mjs,run-seg.ps1,run-until-up.ps1,cleanup-all.mjs}`；报告 `D:\ch\验收报告\04-系统\策略中心\策略中心.md`。
+- 2026-12-18 视觉口径：左侧导航（`.policy-nav`）只认 koi 令牌——底色 `--bg-fill`、选中 `--brand-500` + `--text-inverse`、分隔线 `--border-subtle`、卡片底 `--bg-container`；页签标签是**功能名**（总览 / 热更新配置 / 限流策略 / 访问名单 / 灰度配置 / 消息头拦截 / 接口管控 / 模块配置），不再用「策略总览 / 策略中心」这类笼统说法（converge 文案与 goto 按钮同步改名）。
+- **裸 EP 图标必须包 `el-icon` 或显式定尺寸**：`<InfoFilled />` 直接放进 flex 行时 SVG 没有宽高约束，会按容器撑满（本轮整块配置面板被一个「i」占满）；本包已把该点固化为探针断言 `hintIconSized`（boundingBox ≤ 20px），改图标时先跑它。

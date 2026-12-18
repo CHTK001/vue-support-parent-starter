@@ -600,13 +600,13 @@ const TRACE_LAYOUT_MODES = [
   { label: "树", value: "tree" },
 ];
 const TRACE_LAYOUT_KEY = "logger:trace:layout";
-const layoutMode = ref<TraceLayoutMode>("split");
+const viewLayout = ref<TraceLayoutMode>("split");
 try {
-  if (localStorage.getItem(TRACE_LAYOUT_KEY) === "tree") layoutMode.value = "tree";
+  if (localStorage.getItem(TRACE_LAYOUT_KEY) === "tree") viewLayout.value = "tree";
 } catch {
   // localStorage 不可用时保持分栏
 }
-watch(layoutMode, (value) => {
+watch(viewLayout, (value) => {
   try {
     localStorage.setItem(TRACE_LAYOUT_KEY, value);
   } catch {
@@ -687,7 +687,7 @@ async function onTreeModeNodeClick(data: ReTreeItem): Promise<void> {
 /** 原生展开事件（点箭头）：分栏模式沿用旧逻辑，树模式拉取子节点 */
 async function onAnyNodeExpand(data: ReTreeItem): Promise<void> {
   const node = tn(data);
-  if (layoutMode.value === "tree" && node.kind === "trace") {
+  if (viewLayout.value === "tree" && node.kind === "trace") {
     await loadTreeChildren(node);
     return;
   }
@@ -1207,7 +1207,7 @@ onMounted(async () => {
       </div>
       <div class="toolbar-field">
         <span class="field-label">布局</span>
-        <ReSegmented v-model="layoutMode" :options="TRACE_LAYOUT_MODES" size="small" class="tf-layout" aria-label="链路页面布局" />
+        <ReSegmented v-model="viewLayout" :options="TRACE_LAYOUT_MODES" size="small" class="tf-layout" aria-label="链路页面布局" />
       </div>
       <div class="toolbar-actions">
         <ReButton type="primary" @click="applyFilters">搜索</ReButton>
@@ -1217,7 +1217,7 @@ onMounted(async () => {
       </div>
     </div>
 
-    <ReSplitLayout v-if="layoutMode === 'split'" ref="splitRef" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
+    <ReSplitLayout v-if="viewLayout === 'split'" ref="splitRef" class="trace-workspace" :default-layout="workspaceLayout" @change="rememberLayout">
     <template #panel="{ activeTab }">
     <!-- 左侧只保留链路根，事件树移到右侧与时间轴 / 流程图同级 -->
     <section v-if="activeTab.id === 'tree'" class="trace-tree-card" aria-label="链路列表">

@@ -212,7 +212,7 @@ function drawAll(): void {
 function resizeAll(): void { for (const c of charts.values()) if (!c.isDisposed()) c.resize(); }
 
 /* ---------- 进程区（最新的进程） ---------- */
-interface ProcRow { name: string; pid?: number; cpu?: number; memMb?: number; diskKb?: number; netKb?: number; gpu?: number; power?: string; instances?: number }
+interface ProcRow { name: string; pid?: number; cpu?: number | null; memMb?: number | null; diskKb?: number | null; netKb?: number | null; gpu?: number | null; power?: string; instances?: number }
 const procs = ref<ProcRow[]>([]);
 const procMode = ref<"now" | "range">("now");
 const procKeyword = ref("");
