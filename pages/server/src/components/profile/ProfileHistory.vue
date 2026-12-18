@@ -68,45 +68,20 @@ function isoLocal(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
-/* ---------- 顶部模式（系统历史 / 进程观察）与实时读数 ---------- */
+/* ---------- 顶部模式（系统历史 / 进程观察） ---------- */
 /** 顶部页签：系统历史 = 本组件；进程观察 = 进程级观察视图（后端无存储时为空态） */
 const windowMode = ref<"history" | "observe">("history");
-/** 实时：每 2 秒把最近窗口的样本并进曲线（Argus 顶部「● 实时」） */
-const live = ref(true);
-const liveTick = ref(0);
-let liveTimer: number | null = null;
-/** 采样口径文案（实时=前端 2s 轮询；历史=后端 5s 采样） */
-const sampleHint = computed(() => (live.value ? "每 2 秒刷新" : "每 5 秒采样"));
 
-async function liveSample(): Promise<void> {
-  const hid = props.hostId;
-  if (!hid || !live.value) return;
-  try {
-    const to = new Date();
-    const from = new Date(to.getTime() - Math.min(rangeMs.value, 30 * 60 * 1000));
-    const res = await fetchHostHistory(hid, { from: isoLocal(from), to: isoLocal(to), step: "raw" });
-    const next = Array.isArray(res) ? res : [];
-    if (!next.length) return;
-    const merged = new Map<string, HostHistoryPoint>();
-    for (const p of points.value) merged.set(String(p.time), p);
-    for (const p of next) merged.set(String(p.time), p);
-    const cut = to.getTime() - rangeMs.value;
-    points.value = [...merged.values()]
-      .sort((a, b) => tsOf(String(a.time)) - tsOf(String(b.time)))
-      .filter(p => tsOf(String(p.time)) >= cut);
-    liveTick.value++;
-  } catch {
-    // 实时采样失败保留上一帧（不弹错、不清数据）
-  }
-}
-function stopLive(): void {
-  if (liveTimer != null) { window.clearInterval(liveTimer); liveTimer = null; }
-}
-function startLive(): void {
-  stopLive();
-  if (!live.value) return;
-  liveTimer = window.setInterval(() => { void liveSample(); }, 2000);
-}
+/**
+ * 「实时」只做状态指示，<b>不在前端做定时刷新</b>。
+ *
+ * <p>采样间隔与推送节奏由系统配置（后端采集调度 / socket 推送）决定，页面只在
+ * 打开、切窗口、手动刷新时取一次数；末点是否新鲜只用于把指示灯点亮或置灰。</p>
+ */
+const live = computed(() => {
+  const last = points.value.length ? tsOf(String(points.value[points.value.length - 1].time)) : NaN;
+  return Number.isFinite(last) && Date.now() - last <= 90_000;
+});
 
 /* ---------- 数据 ---------- */
 const points = shallowRef<HostHistoryPoint[]>([]);
@@ -486,17 +461,14 @@ onMounted(() => {
   window.addEventListener("resize", resizeAll);
   void load();
   void loadProcs();
-  startLive();
 });
 onBeforeUnmount(() => {
-  stopLive();
   themeObs?.disconnect(); themeObs = null;
   window.removeEventListener("resize", resizeAll);
   for (const c of charts.values()) if (!c.isDisposed()) c.dispose();
   charts.clear();
 });
 watch(range, () => { void load(); });
-watch(live, () => { startLive(); if (live.value) void liveSample(); });
 watch(lanes, () => { requestAnimationFrame(drawAll); });
 watch(points, () => { requestAnimationFrame(drawAll); });
 
