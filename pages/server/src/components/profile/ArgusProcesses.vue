@@ -144,14 +144,18 @@ function appOf(r: ProcessInfo): string {
 }
 function threadOf(r: ProcessInfo): number | null {
   const v = r.threads ?? r.threadCount;
-  return v == null ? null : toNum(v);
+  if (v == null) return null;
+  const n = toNum(v);
+  return n < 0 ? null : n;
 }
 function handleOf(r: ProcessInfo): number | null {
   const v = (r as Record<string, unknown>).handleCount;
-  return typeof v === "number" ? v : null;
+  if (typeof v !== "number" || v < 0) return null;
+  return v;
 }
 function gpuOf(r: ProcessInfo): number | null {
-  return typeof r.gpuPercent === "number" ? r.gpuPercent : null;
+  const v = r.gpuPercent;
+  return typeof v === "number" && v >= 0 ? v : null;
 }
 function rateOf(r: ProcessInfo): RowRate {
   return rates.value.get(r.pid) ?? { readKb: 0, writeKb: 0, netKb: 0 };

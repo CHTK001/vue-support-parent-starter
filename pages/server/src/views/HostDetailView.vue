@@ -123,7 +123,8 @@ function applyWhole(info: Record<string, unknown> | null | undefined): void {
   if (!info) return;
   const n = (v: unknown): number | null => {
     const x = Number(v);
-    return v == null || !Number.isFinite(x) ? null : x;
+    // 后端用 -1 表示「通道没取到」（HostMetricsVO 的缺省值），一律当 null，不显示成 -1
+    return v == null || !Number.isFinite(x) || x < 0 ? null : x;
   };
   whole.value = {
     cpuPercent: n(info.cpuPercent),
