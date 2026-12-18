@@ -1997,6 +1997,18 @@ function onBranchAction(action: { id: string }): void {
       </template>
 
       <template #tabs="{ tabs: layoutTabs }">
+        <!-- 侧栏收起后没有卡片可放按钮，恢复入口移到页签条左端（与页签同一行，不新增一行） -->
+        <ReButton
+          v-if="!showSidebar"
+          class="rl-lab__icon rl-lab__tab-toggle"
+          flat
+          layout="square"
+          size="mini"
+          :icon="SidebarToggleIcon"
+          tip="展开侧栏"
+          aria-label="展开侧栏"
+          @click="showSidebar = true"
+        />
         <ReLayoutTabs
           :tabs="layoutTabs"
           :model-value="activeTab"

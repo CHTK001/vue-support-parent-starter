@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { message } from '@repo/core';
-import { getKeys, saveKey, delKey, getIdentities, saveIdentity, delIdentity, generateKeyPair, listMailbox, getMailboxMessage, createTempEmail } from '../api';
+import { getKeys, saveKey, delKey, getIdentities, saveIdentity, delIdentity, generateKeyPair } from '../api';
 import { hostAssetsSse } from '../services/realtime';
 
 /** SSH 密钥（脱敏返回：无私钥/口令字段） */
@@ -336,7 +336,6 @@ async function deleteIdentity(row: IdentityRow): Promise<void> {
                   icon="User"
                   @click="copyToClipboard(row.serverIdentityUsername, '用户名')"
                 >复制用户</ReButton>
-                <ReButton v-if="row.serverIdentityAuthType === 'MAILBOX'" text type="primary" @click="openMailbox(row)">邮件箱</ReButton>
                 <ReButton text @click="openIdentityForm(row)">编辑</ReButton>
                 <ReButton text type="danger" @click="deleteIdentity(row)">删除</ReButton>
               </template>
@@ -450,39 +449,6 @@ async function deleteIdentity(row: IdentityRow): Promise<void> {
       </div>
     </ReDialog>
   </div>
-
-    <!-- 邮箱账号邮件箱对话框(SSE 实时推送) -->
-    <ReDialog v-model="mailboxDialogVisible" title="邮箱收件箱" width="800" :height="560" :close-on-click-modal="false" :footer-hidden="true" @closed="onMailboxDialogClosed()">
-      <div class="mailbox">
-        <div class="mailbox-toolbar">
-          <ReSelect v-model="mailboxFolder" :data="[{label:'收件箱',value:'INBOX'},{label:'已发送',value:'Sent'},{label:'草稿',value:'Drafts'}]" style="width:150px" @change="loadMailboxList()" />
-          <ReInputNumber v-model="mailboxLimit" :min="5" :max="100" style="width:100px" />
-          <ReButton :loading="mailboxLoading" @click="loadMailboxList()">刷新</ReButton>
-          <span v-if="mailboxSseStatus === 'connected'" class="sse-status sse-connected">● SSE 实时推送中</span>
-          <span v-else-if="mailboxSseStatus === 'connecting'" class="sse-status sse-connecting">● 连接中...</span>
-          <span v-else class="sse-status sse-offline">● 离线</span>
-          <span v-if="mailboxNewEmailCount > 0" class="sse-badge">{{ mailboxNewEmailCount }} 封新邮件</span>
-        </div>
-        <div v-if="selectedEmail" class="mailbox-detail">
-          <div class="mailbox-detail-head">
-            <strong>{{ selectedEmail.subject || '(无主题)' }}</strong>
-            <span class="mailbox-detail-meta">发件人：{{ selectedEmail.from }} ｜ 日期：{{ selectedEmail.date }} ｜ 大小：{{ selectedEmail.size }} bytes</span>
-            <ReButton text @click="selectedEmail = null; mailboxNewEmailCount = 0">返回列表</ReButton>
-          </div>
-          <ReLoading :loading="mailboxDetailLoading">
-            <pre class="mailbox-content">{{ selectedEmail.content }}</pre>
-          </ReLoading>
-        </div>
-        <ReLoading v-else :loading="mailboxLoading">
-          <ReTable :data="mailboxEmails" border empty-text="暂无邮件" @row-click="viewMessage" :config="{ pagination: { enable: false } }">
-            <ReTableColumn prop="subject" label="主题" min-width="200" />
-            <ReTableColumn prop="from" label="发件人" min-width="160" />
-            <ReTableColumn prop="date" label="日期" min-width="150" />
-            <ReTableColumn prop="size" label="大小" width="80" />
-          </ReTable>
-        </ReLoading>
-      </div>
-    </ReDialog>
 </template>
 
  <style scoped lang="scss">

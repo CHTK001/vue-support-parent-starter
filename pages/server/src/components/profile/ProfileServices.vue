@@ -111,6 +111,18 @@ function closeMenu(): void {
   menu.value = { ...menu.value, visible: false };
 }
 
+/** 菜单点击统一走 command（ReContextMenu 只发 command，不认 onClick） */
+function onMenuSelect(command: string): void {
+  const row = menu.value.row;
+  if (!row) return;
+  if (command === 'start') emit('start', row);
+  else if (command === 'stop') emit('stop', row);
+  else if (command === 'restart') emit('restart', row);
+  else if (command === 'copy-name') copyText(serviceName(row));
+  else if (command === 'copy-display') copyText(displayName(row));
+  else if (command === 'copy-pid' && pidText(row) !== '—') copyText(pidText(row));
+}
+
 /** 后端未提供的通道统一置灰并写明原因，不伪造成功 */
 const NOT_SUPPORTED = '通道未提供';
 
@@ -121,36 +133,70 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
   const kind = startKindOf(row);
   const busy = !!props.busyKey && props.busyKey === serviceName(row);
   return [
-    { label: '启动', icon: 'VideoPlay', disabled: running || busy, onClick: () => emit('start', row) },
-    { label: '停止', icon: 'VideoPause', disabled: !running || busy, onClick: () => emit('stop', row) },
-    { label: '重新启动', icon: 'RefreshRight', disabled: !running || busy, onClick: () => emit('restart', row) },
-    { divider: true },
-    { label: '启动类型：自动', checked: kind === 'auto', disabled: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：自动（延迟启动）', checked: kind === 'autoDelayed', disabled: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：手动', checked: kind === 'manual', disabled: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：禁用', checked: kind === 'disabled', disabled: true, hint: NOT_SUPPORTED },
-    { divider: true },
-    { label: '转到进程', icon: 'Connection', disabled: true, hint: '请在「进程」分区按 PID 检索' },
-    { label: '打开文件位置', icon: 'FolderOpened', disabled: true, hint: NOT_SUPPORTED },
+    { label: '启动', icon: 'VideoPlay', command: 'start', disabled: running || busy },
+    { label: '停止', icon: 'VideoPause', command: 'stop', disabled: !running || busy },
+    { label: '重新启动', icon: 'RefreshRight', command: 'restart', disabled: !running || busy },
+    { separator: true },
+    { label: '启动类型：自动', checked: kind === 'auto', muted: true, hint: NOT_SUPPORTED },
+    { label: '启动类型：自动（延迟启动）', checked: kind === 'autoDelayed', muted: true, hint: NOT_SUPPORTED },
+    { label: '启动类型：手动', checked: kind === 'manual', muted: true, hint: NOT_SUPPORTED },
+    { label: '启动类型：禁用', checked: kind === 'disabled', muted: true, hint: NOT_SUPPORTED },
+    { separator: true },
+    { label: '转到进程', icon: 'Connection', muted: true, hint: '请在「进程」分区按 PID 检索' },
+    { label: '打开文件位置', icon: 'FolderOpened', muted: true, hint: NOT_SUPPORTED },
     {
       label: '复制', icon: 'CopyDocument',
       children: [
-        { label: '复制服务名', onClick: () => copyText(serviceName(row)) },
-        { label: '复制显示名称', onClick: () => copyText(displayName(row)) },
-        { label: '复制 PID', disabled: pidText(row) === '—', onClick: () => copyText(pidText(row)) },
+        { label: '复制服务名', command: 'copy-name' },
+        { label: '复制显示名称', command: 'copy-display' },
+        { label: '复制 PID', command: 'copy-pid', disabled: pidText(row) === '—' },
       ],
     },
-    { divider: true },
-    { label: '删除', icon: 'Delete', danger: true, disabled: true, hint: NOT_SUPPORTED },
-    { divider: true },
-    { label: '置顶', icon: 'Top', disabled: true, hint: NOT_SUPPORTED },
-    { label: '添加备注', icon: 'EditPen', disabled: true, hint: NOT_SUPPORTED },
+    { separator: true },
+    { label: '删除', icon: 'Delete', danger: true, muted: true, hint: NOT_SUPPORTED },
+    { separator: true },
+    { label: '置顶', icon: 'Top', muted: true, hint: NOT_SUPPORTED },
+    { label: '添加备注', icon: 'EditPen', muted: true, hint: NOT_SUPPORTED },
   ];
 });
 
 function onRowDblClick(row: Record<string, any>): void {
   // 双击 = 启动/停止切换（Argus 行内同义），与右键菜单共用同一 emit
   if (stateOf(row) === 'running') emit('stop', row); else emit('start', row);
+}
+
+/* ==================== 表头排序（六列全部可排，三态：升 → 降 → 原序） ==================== */
+type SortKey = 'svc' | 'name' | 'pid' | 'state' | 'start' | 'desc';
+type SortDir = 'asc' | 'desc' | '';
+const sortKey = ref<SortKey | ''>('');
+const sortDir = ref<SortDir>('');
+const SORT_KEYS: Record<SortKey, (row: Record<string, any>) => string | number> = {
+  svc: r => serviceName(r).toLowerCase(),
+  name: r => displayName(r).toLowerCase(),
+  pid: r => { const n = Number(r.pid); return Number.isFinite(n) && n > 0 ? n : -1; },
+  state: r => stateOf(r) === 'running' ? 0 : stateOf(r) === 'stopped' ? 1 : 2,
+  start: r => startKindOf(r),
+  desc: r => description(r).toLowerCase(),
+};
+function toggleSort(key: SortKey): void {
+  if (sortKey.value !== key) { sortKey.value = key; sortDir.value = 'asc'; }
+  else if (sortDir.value === 'asc') sortDir.value = 'desc';
+  else { sortKey.value = ''; sortDir.value = ''; }
+}
+const sortedRows = computed(() => {
+  if (!sortKey.value || !sortDir.value) return props.rows;
+  const get = SORT_KEYS[sortKey.value];
+  const dir = sortDir.value === 'asc' ? 1 : -1;
+  return [...props.rows].sort((a, b) => {
+    const av = get(a), bv = get(b);
+    const cmp = typeof av === 'number' && typeof bv === 'number'
+      ? av - bv
+      : String(av).localeCompare(String(bv), 'zh-CN');
+    return cmp * dir;
+  });
+});
+function sortIcon(key: SortKey): string {
+  return sortKey.value === key ? (sortDir.value === 'asc' ? '↑' : sortDir.value === 'desc' ? '↓' : '') : '';
 }
 
 const selectedName = ref<string>('');
@@ -175,25 +221,31 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="svc">
+    <!-- hero：Argus 服务页顶部页眉「服务（Ctrl+3）」 -->
+    <header class="svc-hero">
+      <span class="svc-hero__title">服务</span>
+      <span class="svc-hero__shortcut">Ctrl+3</span>
+    </header>
+
     <!-- 失败横幅（外壳错误块不带重试，这里只报告原因，刷新由推送驱动） -->
     <div v-if="error" class="svc-error" role="alert">{{ error }}</div>
 
     <!-- 六列表格 -->
     <div class="svc-table" role="table">
       <div class="svc-head" role="row">
-        <span role="columnheader">服务</span>
-        <span role="columnheader">名称</span>
-        <span role="columnheader" class="num">PID</span>
-        <span role="columnheader">状态</span>
-        <span role="columnheader">启动类型</span>
-        <span role="columnheader">描述</span>
+        <span role="columnheader" @click="toggleSort('svc')">服务 <i class="sort">{{ sortIcon('svc') }}</i></span>
+        <span role="columnheader" @click="toggleSort('name')">名称 <i class="sort">{{ sortIcon('name') }}</i></span>
+        <span role="columnheader" class="num" @click="toggleSort('pid')">PID <i class="sort">{{ sortIcon('pid') }}</i></span>
+        <span role="columnheader" @click="toggleSort('state')">状态 <i class="sort">{{ sortIcon('state') }}</i></span>
+        <span role="columnheader" @click="toggleSort('start')">启动类型 <i class="sort">{{ sortIcon('start') }}</i></span>
+        <span role="columnheader" @click="toggleSort('desc')">描述 <i class="sort">{{ sortIcon('desc') }}</i></span>
       </div>
       <div class="svc-body" role="rowgroup">
         <div v-if="loading && !rows.length" class="svc-skeleton" aria-busy="true">
           <i v-for="n in 8" :key="n" />
         </div>
         <div
-          v-for="row in rows"
+          v-for="row in sortedRows"
           :key="serviceName(row)"
           role="row"
           class="svc-row"
@@ -229,15 +281,15 @@ onBeforeUnmount(() => {
       </span>
     </footer>
 
-    <Teleport to="body">
-      <ReContextMenu
-        v-if="menu.visible"
-        :items="menuItems"
-        :x="menu.x"
-        :y="menu.y"
-        @close="closeMenu"
-      />
-    </Teleport>
+    <!-- 常驻组件（自己内部 Teleport）；v-model:visible 同步显隐，@select 按 command 派发 -->
+    <ReContextMenu
+      v-model:visible="menu.visible"
+      :items="menuItems"
+      :x="menu.x"
+      :y="menu.y"
+      @select="onMenuSelect"
+      @close="closeMenu"
+    />
   </div>
 </template>
 
@@ -249,19 +301,32 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-height: 0;
   height: 100%;
-  color: var(--argus-ink);
+  color: var(--text-primary, #1b1c22);
   font-size: 13px;
   line-height: 1.4;
-  background: var(--argus-window-bg);
+  background: var(--bg-container, #fff);
 }
 .svc-error {
   margin: 8px 12px 0;
   padding: 6px 10px;
-  border: 1px solid var(--argus-danger);
+  border: 1px solid var(--status-danger, #c42b1c);
   border-radius: 6px;
-  color: var(--argus-danger);
+  color: var(--status-danger, #c42b1c);
   font-size: 12px;
 }
+
+/* hero：Argus 服务页顶部「服务（Ctrl+3）」 */
+.svc-hero {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-default, #e3e6ef);
+  background: var(--bg-elevated, #fff);
+}
+.svc-hero__title { font-size: 14px; font-weight: 600; color: var(--text-primary, #1b1c22); }
+.svc-hero__shortcut { font-size: 12px; color: var(--text-tertiary, #8e92a0); }
 
 /* 列宽对齐 Argus：服务 220 / 名称 170 / PID 70 / 状态 110 / 启动类型 160 / 描述自适应 */
 .svc-table {
@@ -285,37 +350,41 @@ onBeforeUnmount(() => {
   top: 0;
   z-index: 1;
   height: 34px;
-  background: var(--argus-layer-strong);
-  border-bottom: 1px solid var(--argus-stroke);
-  color: var(--argus-ink-2);
+  background: var(--bg-elevated, #fff);
+  border-bottom: 1px solid var(--border-default, #e3e6ef);
+  color: var(--text-secondary, #5b5f6d);
   font-size: 12px;
   white-space: nowrap;
+  user-select: none;
 }
+.svc-head > span { cursor: pointer; }
+.svc-head > span:hover { color: var(--text-primary, #1b1c22); }
+.svc-head .sort { display: inline-block; width: 10px; font-style: normal; color: var(--brand-500, #6d5dfc); }
 .svc-row {
   height: 34px;
-  border-bottom: 1px solid var(--argus-stroke);
+  border-bottom: 1px solid var(--border-default, #e3e6ef);
   white-space: nowrap;
   cursor: default;
 }
-.svc-row:hover { background: var(--argus-hover); }
-.svc-row.sel { background: var(--argus-hover); }
+.svc-row:hover { background: var(--bg-hover, #f5f6fa); }
+.svc-row.sel { background: var(--bg-hover, #f5f6fa); }
 .svc-row.busy { opacity: 0.6; }
 .svc-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.c-svc, .c-name, .c-start { color: var(--argus-ink); }
-.c-desc { color: var(--argus-ink-2); }
-.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--argus-ink-2); }
+.c-svc, .c-name, .c-start { color: var(--text-primary, #1b1c22); }
+.c-desc { color: var(--text-secondary, #5b5f6d); }
+.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--text-secondary, #5b5f6d); }
 
 /* 状态：圆点 + 文案（运行绿、停止灰、其它黄） */
 .c-state { display: inline-flex; align-items: center; gap: 6px; }
-.c-state .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--argus-ink-3); flex: none; }
-.c-state.is-running .dot { background: var(--argus-net); }
-.c-state.is-stopped .dot { background: var(--argus-ink-3); }
-.c-state.is-other .dot { background: var(--argus-io); }
-.c-state.is-running { color: var(--argus-ink); }
+.c-state .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary, #8e92a0); flex: none; }
+.c-state.is-running .dot { background: var(--status-success, #1f9d55); }
+.c-state.is-stopped .dot { background: var(--text-tertiary, #8e92a0); }
+.c-state.is-other .dot { background: var(--status-warning, #c27a00); }
+.c-state.is-running { color: var(--text-primary, #1b1c22); }
 
 .svc-empty,
-.svc-skeleton { padding: 24px 12px; color: var(--argus-ink-3); font-size: 12px; text-align: center; }
-.svc-skeleton i { display: block; height: 28px; margin-bottom: 6px; border-radius: 6px; background: var(--argus-hover); }
+.svc-skeleton { padding: 24px 12px; color: var(--text-tertiary, #8e92a0); font-size: 12px; text-align: center; }
+.svc-skeleton i { display: block; height: 28px; margin-bottom: 6px; border-radius: 6px; background: var(--bg-hover, #f5f6fa); }
 
 /* 底栏：左计数、右系统读数；无刷新/定时控件 */
 .svc-foot {
@@ -325,13 +394,13 @@ onBeforeUnmount(() => {
   gap: 12px;
   height: 32px;
   padding: 0 12px;
-  border-top: 1px solid var(--argus-stroke);
-  background: var(--argus-layer-strong);
-  color: var(--argus-ink-2);
+  border-top: 1px solid var(--border-default, #e3e6ef);
+  background: var(--bg-elevated, #fff);
+  color: var(--text-secondary, #5b5f6d);
   font-size: 12px;
   white-space: nowrap;
 }
 .foot-spacer { flex: 1 1 auto; }
-.foot-sys { display: inline-flex; align-items: center; gap: 14px; color: var(--argus-ink-2); }
+.foot-sys { display: inline-flex; align-items: center; gap: 14px; color: var(--text-secondary, #5b5f6d); }
 .foot-sys > span { font-variant-numeric: tabular-nums; }
 </style>

@@ -53,22 +53,22 @@ async function loadStats(): Promise<void> {
   try {
     const profile = await fetchHostProfile(id);
     const info = (profile?.info ?? {}) as Record<string, any>;
+    const metrics = (profile?.metrics ?? {}) as Record<string, any>;
+    // 缓存/分页缓冲池从 metrics 出口读（后端已补），info 仅作旧版本兜底
+    const cachedBytes = metrics.cachedBytes ?? info.cachedBytes;
+    const pagefileMb = metrics.pagefileTotalMb ?? info.pagefileTotalMb;
     const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
-    const mb = (v: unknown) => {
-      const n = num(v);
-      if (n == null) return null;
-      return n >= 1024 ? `${Math.round((n / 1024) * 10) / 10} GB` : `${Math.round(n)} MB`;
-    };
-    const cached = num(info.cachedBytes);
-    const up = num(info.uptimeSec);
+    const cached = num(cachedBytes);
+    const up = num(info.uptimeSec ?? metrics.uptimeSec);
     stats.value = {
       version: "v4.0.0",
-      threadCount: num(info.threadCount),
-      handleCount: num(info.handleCount),
+      threadCount: num(info.threadCount ?? metrics.threadCount),
+      handleCount: num(info.handleCount ?? metrics.handleCount),
+      // 缓存字节 → GB；分页缓冲池 → GB（参考图 0.6 GB / 1.13 GB）
       cacheText: cached == null ? "—" : `${Math.round((cached / 1024 / 1024 / 1024) * 10) / 10} GB`,
-      pagefileText: info.pagefileTotalMb == null
+      pagefileText: pagefileMb == null || !Number.isFinite(Number(pagefileMb))
         ? "—"
-        : `${Math.round(Number(info.pagefileTotalMb))} MB`,
+        : `${Math.round((Number(pagefileMb) / 1024) * 100) / 100} GB`,
       uptimeText: up == null
         ? "—"
         : (() => {

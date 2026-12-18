@@ -10,7 +10,7 @@
       </div>
       <div class="dsm-toolbar-right st-head-actions">
         <span class="st-refreshed">{{ refreshedText || "— 分钟前更新" }}</span>
-        <ReButton :loading="loading" @click="refresh">
+        <ReButton :loading="loading" @click="() => refresh()">
           <template #icon><ReIcon name="Refresh" /></template>刷新
         </ReButton>
         <ReButton type="primary" @click="openCreate">
@@ -117,6 +117,8 @@
         :data="filteredTasks" :columns="taskColumns" :loading="loading"
         :page-size="8" :page-sizes="[8, 20, 50]" :toolbar="false"
         table-id="monitor-sync-tasks" stripe
+        layout="table" :layout-switch="true" :layout-persist="false"
+        :layouts="['table', 'view']" :layout-labels="SYNC_LAYOUT_LABELS"
         empty-text="没有符合条件的同步任务"
       >
         <template #col-task="{ row }">
@@ -226,6 +228,30 @@
               <ReButton layout="square" icon="EditPen" tip="编辑" @click="openEdit(row)" />
               <ReButton layout="square" icon="Delete" type="danger" tip="删除" @click="remove(row)" />
             </div>
+        </template>
+        <!-- 视图模式：整行卡片，字段平铺；操作沿用表格模式的同一批 handler -->
+        <template #view="{ row }">
+          <div class="st-view-card">
+            <div class="st-view-head">
+              <span class="st-dot" :class="statusOf(row)" aria-hidden="true" />
+              <b>{{ row.syncTaskName }}</b>
+              <em class="v11-tag">{{ statusText(row) }}</em>
+            </div>
+            <div class="st-view-grid">
+              <span>源：{{ dsName(row.syncTaskSourceDatasourceId) }} · {{ sourceTableName(row) }}</span>
+              <span>目标：{{ dsName(row.syncTaskTargetDatasourceId) }} · {{ row.syncTaskTargetTable || "-" }}</span>
+              <span>写入：{{ row.syncTaskWriteMode || "—" }}</span>
+              <span>定时：{{ cronShort(row.syncTaskCron) }}</span>
+              <span>最近：{{ row.syncTaskLastRunTime || "尚未执行" }}</span>
+              <span>读/写：{{ row.syncTaskLastReadCount ?? 0 }} / {{ row.syncTaskLastWriteCount ?? 0 }} 行</span>
+            </div>
+            <div class="st-view-ops">
+              <ReButton layout="square" icon="VideoPlay" tip="立即执行" :loading="runningId === row.id" @click.stop="run(row)" />
+              <ReButton layout="square" icon="Document" tip="执行日志" @click.stop="openLog(row)" />
+              <ReButton layout="square" icon="EditPen" tip="编辑" @click.stop="openEdit(row)" />
+              <ReButton layout="square" icon="Delete" type="danger" tip="删除" @click.stop="remove(row)" />
+            </div>
+          </div>
         </template>
       </ReTable>
     </div>
@@ -3782,6 +3808,9 @@ const nameFilter = ref("");
  * 单元格内容一律走 {@code #col-<prop>} 插槽；宽度 / 对齐 / 固定列与 UI 图逐列一致。</p>
  */
 
+/** ReTable 布局切换文案：表格 / 视图（视图由 #view 插槽接管单行卡片） */
+const SYNC_LAYOUT_LABELS = { table: "表格", view: "视图" };
+
 const taskColumns: ReTableColumn[] = [
   { prop: "task", label: "任务", minWidth: 180 },
   { prop: "flow", label: "数据流向", minWidth: 180 },
@@ -5994,4 +6023,12 @@ function sourceBrief(row: SyncTask): string {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* ---- 同步任务 ReTable 视图模式（#view 单行卡片） ---- */
+.st-view-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.st-view-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.st-view-head b { font-weight: 600; }
+.st-view-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; font-size: 12px; color: var(--text-secondary); }
+.st-view-grid span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-view-ops { display: flex; justify-content: flex-end; gap: 6px; }
 </style>

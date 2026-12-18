@@ -46,14 +46,14 @@ export type ReSelectLoader = (params?: Record<string, unknown>) => ReOption[] | 
 /** ReSelect 远程结果缓存的载体：session（默认，随标签页关闭失效）/ local（跨会话保留） */
 export type ReSelectCacheStorage = "local" | "session";
 
-/** ReSelect 布局模式（card-dropdown 为 card 的历史别名，行为相同） */
-export type ReSelectLayout = "el" | "default" | "modern" | "card" | "table" | "square" | "tree" | "card-dropdown";
+/** ReSelect 布局模式（el 为原生 el-select；modern 为富面板布局） */
+export type ReSelectLayout = "el" | "default" | "modern" | "table" | "square" | "tree";
 
 /**
  * 控件尺寸档位。
  *
  * 与 Element Plus 的 el-select 尺寸语义对齐：small 28px / default 34px / large 40px。
- * 五种布局（default / modern / card / table / square）共用这一套档位。
+ * 四种布局（el / modern / table / square）共用这一套档位。
  *
  * mini（比 small 更紧凑）是本组件扩展档：element 侧原生只有 large/default/small，
  * mini 通过 CSS 压薄实现（--re-select--mini 一类选择器），square 布局原生 24px 档。

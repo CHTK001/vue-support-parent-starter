@@ -239,6 +239,19 @@
                 <div class="field-hint">轮询收信服务，有新邮件时弹出浏览器通知。</div>
               </ReFormItem>
             </ReCol>
+            <ReCol :span="8">
+              <ReFormItem label="Socket 推送">
+                <el-switch
+                  v-model="form.notifySocket"
+                  :disabled="!form.notifyNew"
+                  active-text="开"
+                  inactive-text="关"
+                />
+                <div class="field-hint">
+                  新邮件经 Socket（SocketSessionTemplate）实时推给在线客户端；需先开「新邮件通知」，且宿主已启用 Socket。
+                </div>
+              </ReFormItem>
+            </ReCol>
           </ReRow>
           <ReRow v-if="form.inboxMode === 'pop3'" :gutter="16">
             <ReCol :span="8">
@@ -613,6 +626,8 @@ interface AccountForm {
   receiveRange: '30d' | 'ALL';
   /** 新邮件实时通知，对应 config.notifyNew */
   notifyNew: boolean;
+  /** 新邮件 Socket 推送，对应 config.notifySocket（需 notifyNew 开启） */
+  notifySocket: boolean;
   /** POP3 主机（仅 inboxMode=pop3 时使用），对应 config.pop3Host */
   pop3Host: string;
   /** POP3 端口（仅 inboxMode=pop3 时使用），对应 config.pop3Port */
@@ -664,6 +679,7 @@ function emptyForm(): AccountForm {
     inboxMode: 'imap',
     receiveRange: '30d',
     notifyNew: false,
+    notifySocket: false,
     pop3Host: '',
     pop3Port: undefined,
     cardExpire: '',
@@ -1042,6 +1058,7 @@ function fillForm(): void {
   form.inboxMode = readInboxMode(config);
   form.receiveRange = readReceiveRange(config);
   form.notifyNew = config.notifyNew == null ? false : Boolean(config.notifyNew);
+  form.notifySocket = form.notifyNew && config.notifySocket == null ? false : Boolean(config.notifySocket);
   form.pop3Host = readString(config, 'pop3Host');
   const pop3Port = Number(config.pop3Port);
   form.pop3Port = Number.isFinite(pop3Port) && pop3Port > 0 ? pop3Port : undefined;
@@ -1101,6 +1118,7 @@ function onKindChange(): void {
     form.inboxMode = 'imap';
     form.receiveRange = '30d';
     form.notifyNew = false;
+    form.notifySocket = false;
     form.pop3Host = '';
     form.pop3Port = undefined;
   }
@@ -1230,6 +1248,12 @@ function buildPayload(): SysAccount {
     config.inboxMode = form.inboxMode;
     config.receiveRange = form.receiveRange;
     config.notifyNew = form.notifyNew;
+    // Socket 推送必须依附于 notifyNew：关掉新邮件通知时不落该开关，避免后台误推
+    if (form.notifyNew && form.notifySocket) {
+      config.notifySocket = true;
+    } else {
+      delete config.notifySocket;
+    }
     // POP3 主机端口：仅 POP3 模式下保留，IMAP 模式下清理
     if (form.inboxMode === 'pop3') {
       const pop3Host = form.pop3Host.trim();
@@ -1254,6 +1278,7 @@ function buildPayload(): SysAccount {
     delete config.inboxMode;
     delete config.receiveRange;
     delete config.notifyNew;
+    delete config.notifySocket;
     delete config.pop3Host;
     delete config.pop3Port;
   }

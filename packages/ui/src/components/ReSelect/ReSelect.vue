@@ -85,7 +85,7 @@ const props = withDefaults(
     cacheKey?: string;
     /** 缓存载体：session（默认，关标签页即失效）/ local（跨会话保留） */
     cacheStorage?: ReSelectCacheStorage;
-    /** 布局模式：default / card / table / square */
+    /** 布局模式：default / modern / table / square */
     layout?: ReSelectLayout;
     /** 布局切换过渡动画：不传跟随全局开关（`koi:ui:switch-animation`），false 直接切 */
     switchAnimation?: boolean;
@@ -146,9 +146,9 @@ const props = withDefaults(
     inactiveIcon?: string;
     /** square 布局：内置图标集名（sunmoon / check / star / bell / arrow / anim）；"none" 关闭内置回落 */
     preset?: string;
-    /** 紧凑模式：square/card 布局下拉框宽度自适应文字，默认 false */
+    /** 紧凑模式：square 布局下拉框宽度自适应文字，默认 false */
     compact?: boolean;
-    /** 卡片多选时：是否显示全选 / 反选（默认 false） */
+    /** 多选时：是否显示全选 / 反选（默认 false；modern 与 el 布局生效） */
     bulkActions?: boolean;
     /**
      * 「最近」历史（默认开启）：选中过的 id 记进本机存储，下拉首部显示为可重选的历史行。
@@ -216,8 +216,8 @@ const isRemote = computed<boolean>(
 /**
  * 最终生效的尺寸档位：type 优先，size 作为兼容别名兜底。
  *
- * 抽成 computed 而不是各处写 props.type ?? props.size，是因为五种布局都要用，
- * 而 size 会被 v-bind="$attrs" / modernProps 透传到子布局，各处重复兜底容易漏。
+ * 抽成 computed 而不是各处写 props.type ?? props.size，是因为各布局都要用，
+ * 而 size 会被 v-bind="$attrs" 透传到子布局，各处重复兜底容易漏。
  */
 const controlSize = computed<ReSelectSize>(() => props.type ?? props.size ?? "default");
 
@@ -795,13 +795,6 @@ function onDropdownKeydown(e: KeyboardEvent): void {
   createFromKeyword();
 }
 
-/** 透传给 Modern 布局的 props（排除 layout，避免循环分发） */
-const modernProps = computed(() => {
-  const { layout: _, ...rest } = props;
-  return rest;
-});
-const modernBind = computed(() => ({ ...modernProps.value, ...attrs }));
-
 /**
  * 显式重新加载：绕过缓存一次（拿到最新数据），拿到响应后照常写回存档。
  *
@@ -835,16 +828,9 @@ defineExpose({
 </script>
 
 <template>
-  <!-- Modern 扁平布局（异步加载）。type/size 已含在 modernBind 里，随 $attrs 透传给内层 default 布局 -->
+  <!-- Modern 富面板布局（唯一现代化实现；点击触发栏才显示弹窗） -->
   <ModernLayout
     v-if="resolvedLayout === 'modern'"
-    v-model="model"
-    v-bind="modernBind"
-  />
-
-  <!-- 卡片下拉布局（card 与 card-dropdown 合并，异步加载；点击触发栏才显示弹窗） -->
-  <CardDropdownLayout
-    v-if="resolvedLayout === 'card' || resolvedLayout === 'card-dropdown'"
     :model-value="model"
     @update:model-value="(v: any) => model = v"
     :options="(displayList ?? []) as any"
@@ -874,7 +860,7 @@ defineExpose({
     <template v-if="$slots.option" #option="slotProps">
       <slot name="option" v-bind="slotProps" />
     </template>
-  </CardDropdownLayout>
+  </ModernLayout>
 
   <!-- Square 正方形图标布局（异步加载）。图标尺寸走 :icon-size，避免与控件尺寸 type 同名串味 -->
   <SquareLayout
@@ -894,7 +880,7 @@ defineExpose({
     v-bind="$attrs"
   />
 
-  <!-- 默认 / card / table 布局 -->
+  <!-- 默认 / table 布局 -->
   <ElSelect
     v-else
     ref="elSelectRef"
@@ -1160,7 +1146,7 @@ defineExpose({
  *
  * 与根节点上的 re-select--{尺寸} 同元素复合，特异性 0,4,0，稳定压过上面的基础规则
  * 与 Element Plus 自带的尺寸规则；三档与输入和日期共用 --rm-height* 令牌。
- * card / square 布局的触发栏由各自布局文件按 controlSize 处理，不受这里影响。 */
+ * modern / square 布局的触发栏由各自布局文件按 controlSize 处理，不受这里影响。 */
 .re-select.re-select--default :deep(.el-select__wrapper) {
   min-height: var(--control-height-md);
   padding: 4px 12px;

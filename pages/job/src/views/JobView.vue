@@ -1651,7 +1651,17 @@ function onFormClosed(): void {
         >
           非本机执行
         </span>
-        <FireCountdown v-else :at="row.enabled ? row.nextFireTime : null" />
+        <span
+          v-else-if="row.enabled !== true"
+          class="collect-hint collect-hint--muted"
+          title="停用的任务不会被调度器计算下一拍"
+        >已停用</span>
+        <span
+          v-else-if="!row.nextFireTime"
+          class="collect-hint collect-hint--muted"
+          :title="row.handlerRegistered === false ? '处理器未注册，调度器不会为它计算下一拍' : '调度器尚未计算下一拍（首次扫描后出现）'"
+        >未计算</span>
+        <FireCountdown v-else :at="row.nextFireTime" />
       </template>
       <!--
         触发轨迹：只对 cron 任务算（固定间隔的下一次取决于上一拍的实际完成时刻，事先推不出来）。
@@ -1663,7 +1673,11 @@ function onFormClosed(): void {
           :cron="String(row.scheduleTime ?? '')"
           :last-fire-time="row.lastFireTime"
         />
-        <span v-else class="collect-hint collect-hint--muted">—</span>
+        <span
+          v-else
+          class="collect-hint collect-hint--muted"
+          :title="row.enabled !== true ? '停用的任务没有下一拍' : String(row.scheduleType) === 'NONE' ? '该任务不自动调度（NONE）' : '调度表达式为空或无法解析，推不出触发点'"
+        >{{ row.enabled !== true ? '已停用' : String(row.scheduleType) === 'NONE' ? '不自动调度' : '无法解析' }}</span>
       </template>
       <template #last="{ row }">
         <span class="collect-num">

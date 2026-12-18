@@ -1,10 +1,11 @@
 /**
  * 时间回溯接口客户端（`/v2/travel/**`）。
  *
- * 端点返回裸 JSON（无 ReturnResult 信封），写端点（clean）受后端令牌/回环闸门保护；
- * 403 时把后端文案透出，便于提示「需 X-Travel-Token 或本机/私网」。
+ * 必须走统一 `getApiHttp()`（createApp 注册的 axios 实例）：它带鉴权头、CSRF 双提交、
+ * 428 浏览器挑战自动解答重放与统一信封剥壳。裸 fetch 会被 194 的 bot 挑战闸门挡成 428。
  */
-import { getAccessToken } from "@repo/utils";
+import { getApiHttp } from "@repo/core";
+import { unwrapResult } from "@repo/utils";
 
 const BASE = "/v2/travel";
 
@@ -135,47 +136,30 @@ export interface TravelCapture {
 }
 
 /**
- * 发一次请求并剥掉错误外壳。
+ * 统一请求：走 getApiHttp()，由拦截器处理鉴权 / CSRF / 428 挑战 / 信封剥壳。
  *
  * @param method 方法
  * @param path   相对路径（含 query）
  * @param body   请求体
  */
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  const token = getAccessToken();
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  const http = getApiHttp();
+  const chain = method === "GET"
+    ? http.get(BASE + path)
+    : http.post(BASE + path).data((body ?? {}) as Record<string, unknown>);
+  let response: unknown;
+  try {
+    response = await chain;
+  } catch (error) {
+    const err = error as Error & { status?: number; message?: string };
+    const wrapped = new Error(err.message || "请求失败") as Error & { status?: number };
+    wrapped.status = err.status;
+    throw wrapped;
   }
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-  const response = await fetch(`${BASE}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    let message = text || response.statusText;
-    try {
-      const parsed = JSON.parse(text) as { error?: string; message?: string };
-      message = parsed.error || parsed.message || message;
-    } catch {
-      // 非 JSON 错误体保留原文
-    }
-    const error = new Error(message) as Error & { status?: number };
-    error.status = response.status;
-    throw error;
-  }
-  return (text ? JSON.parse(text) : undefined) as T;
+  return unwrapResult<T>(response);
 }
 
-/**
- * 拼查询串（跳过空值）。
- *
- * @param params 参数
- */
+/** 拼接查询串（跳过空值） */
 function queryString(params: Record<string, unknown>): string {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -189,84 +173,45 @@ function queryString(params: Record<string, unknown>): string {
 }
 
 export const travelApi = {
-  /**
-   * 总览。
-   */
+  /** 总览 */
   overview: () => request<TravelOverview>("GET", "/overview"),
 
-  /**
-   * 分页变更。
-   *
-   * @param query 查询条件
-   */
+  /** 分页变更 */
   changes: (query: TravelQuery) =>
     request<TravelPage>("GET", `/changes${queryString(query as Record<string, unknown>)}`),
 
-  /**
-   * 按位点取单条。
-   *
-   * @param seq 位点
-   */
+  /** 按位点取单条 */
   record: (seq: number) => request<TravelRecord>("GET", `/records/${seq}`),
 
-  /**
-   * 行版本链。
-   *
-   * @param database 库名
-   * @param table    表名
-   * @param pkHash   主键指纹
-   */
+  /** 行版本链 */
   rowVersions: (database: string, table: string, pkHash: string) =>
     request<TravelRecord[]>(
       "GET",
       `/rows/${encodeURIComponent(database)}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}`,
     ),
 
-  /**
-   * 回滚预览（只读）。
-   *
-   * @param database 库名
-   * @param table    表名
-   * @param pkHash   主键指纹
-   */
+  /** 回滚预览（只读） */
   rollback: (database: string, table: string, pkHash: string) =>
     request<TravelRollbackPlan>(
       "GET",
       `/rows/${encodeURIComponent(database)}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}/rollback`,
     ),
 
-  /**
-   * 近 N 天变更统计（按天聚合）。
-   *
-   * @param days 天数（默认 30）
-   */
+  /** 近 N 天变更统计 */
   stats: (days = 30) => request<TravelStats>("GET", `/stats?days=${days}`),
 
-  /**
-   * 分片盘点。
-   */
+  /** 分片盘点 */
   shards: () => request<TravelShardStat[]>("GET", "/shards"),
 
-  /**
-   * 清理预览。
-   */
+  /** 清理预览 */
   plan: () => request<TravelCleanPlan[]>("GET", "/plan"),
 
-  /**
-   * 执行清理。
-   *
-   * @param provider 提供方（空=全部）
-   */
-  clean: (provider?: string) =>
-    request<unknown>("POST", `/clean${queryString({ provider })}`),
+  /** 执行清理（provider 空=全部） */
+  clean: (provider?: string) => request<unknown>("POST", `/clean${queryString({ provider })}`),
 
-  /**
-   * 可用捕获实现与运行状态。
-   */
+  /** 可用捕获实现与运行状态 */
   captures: () => request<TravelCapture[]>("GET", "/captures"),
 
-  /**
-   * 运行中捕获的状态。
-   */
+  /** 运行中捕获的状态 */
   captureStatus: () => request<TravelCapture[]>("GET", "/captures/status"),
 };

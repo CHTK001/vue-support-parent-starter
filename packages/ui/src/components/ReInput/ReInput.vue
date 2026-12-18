@@ -204,7 +204,13 @@ const props = withDefaults(
  * <p>单独派生而不直接用 {@code props.readonly}：它是联合类型，直接透传给 ElInput / Modern
  * 布局的布尔 prop 会带上 "none" 字符串；这里统一收敛成布尔，视图侧只看这个值。</p>
  */
-const isReadonly = computed<boolean>(() => props.readonly === true || props.readonly === "none");
+const isReadonly = computed<boolean>(
+  () =>
+    props.readonly === true ||
+    props.readonly === "none" ||
+    // 兼容裸写 `readonly`（联合类型含 String 后，Vue 不再把它转成 true，而是空串）
+    (props.readonly as unknown) === "",
+);
 
 /** `readonly="none"`：只读且按纯文本呈现（无外框、无底色、无内边距） */
 const readonlyPlain = computed<boolean>(() => props.readonly === "none");
