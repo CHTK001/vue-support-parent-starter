@@ -562,57 +562,51 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="task-page">
-    <div class="task-page__header">
-      <div>
-        <h2 class="task-page__title">任务派发</h2>
-        <p class="task-page__subtitle">分布式任务派发、取消、暂停与节点管理</p>
-      </div>
-      <span class="task-page__header-actions">
-        <ReButton layout="modern" icon="Refresh" :loading="loading" @click="loadTasks">刷新</ReButton>
-        <ReButton layout="modern" type="primary" :icon="Plus" aria-label="新建派发" tip="新建派发" @click="createOpen = true">新建派发</ReButton>
-      </span>
-    </div>
+  <div class="collect-page job-page task-page">
+    <ReTable
+      ref="taskTableRef"
+      class="job-table"
+      table-id="task-dispatch"
+      :loader="loadTaskPage"
+      :params="query"
+      :columns="taskColumns"
+      row-key="taskId"
+      show-selection
+      v-model:page="query.page"
+      v-model:page-size="query.pageSize"
+      v-model:search-model="searchModel"
+      :search="SEARCH"
+      :page-sizes="[10, 20, 50, 100]"
+      :auto-refresh="{ defaultOn: true, interval: realtimeConnected ? 30000 : 10000, paused: Boolean(opTaskId) || createOpen || detailOpen }"
+      @selection-change="onTaskSelectionChange"
+    >
+      <template #toolbar>
+        <ReSegmented :model-value="quickStatus" :options="statusOptions" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus"/>
+        <span class="job-toolbar-hint">
+          共 {{ tasks.length }} 个任务<template v-if="quickStatus"> · 筛选 {{ totalFiltered }}</template><template v-if="activeCount"> · 活跃 {{ activeCount }}</template><template v-if="realtimeConnected"> · 实时</template><template v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</template><template v-if="staleData">（数据可能过期）</template>
+        </span>
+        <ReButton layout="square" icon="Refresh" :loading="loading" tip="刷新任务列表" aria-label="刷新" @click="refreshTable"/>
+        <ReButton text type="primary" icon="Plus" aria-label="新建派发" @click="createOpen = true">新建派发</ReButton>
+        <template v-if="selectedTasks.length">
+          <span class="job-toolbar-selected">已选 {{ selectedTasks.length }} 项</span>
+          <ReButton text type="warning" icon="CircleClose" :loading="batchBusy" :disabled="batchBusy" @click="handleBatch('cancel')">批量取消</ReButton>
+          <ReButton text type="danger" icon="Delete" :loading="batchBusy" :disabled="batchBusy" @click="handleBatch('delete')">批量删除</ReButton>
+          <ReButton text icon="RefreshLeft" :disabled="batchBusy" @click="clearSelection">清空选择</ReButton>
+        </template>
+      </template>
 
-    <div class="task-page__filters">
-      <ReSegmented v-model="quickStatus" :options="statusOptions" aria-label="任务状态快捷筛选"/>
-      <ReInput v-model="keyword" placeholder="搜索任务ID / 类型" aria-label="搜索任务" class="task-page__keyword"/>
-      <span class="task-page__meta">共 {{ tasks.length }} 个任务<span v-if="isFiltering"> · 筛选后 {{ filteredTasks.length }} 个</span><span v-if="activeCount"> · 活跃 {{ activeCount }}</span><span v-if="realtimeConnected" class="task-page__live"> · 实时</span><span v-if="lastUpdated"> · 更新于 {{ fmtTime(lastUpdated.getTime()) }}</span><span v-if="staleData" class="task-page__stale">（数据可能过期）</span></span>
-      <ReButton v-if="isFiltering" layout="modern" @click="clearFilters">清空筛选</ReButton>
-    </div>
+      <template #empty>
+        <div class="page-empty">
+          <span class="page-empty__icon" aria-hidden="true"><ReIcon :name="emptyState.icon" :size="22"/></span>
+          <span class="page-empty__title">{{ emptyState.title }}</span>
+          <span class="page-empty__desc">{{ emptyState.description }}</span>
+          <span class="page-empty__actions">
+            <ReButton v-if="!loadError && !isFiltering" type="primary" icon="Plus" @click="createOpen = true">新建派发</ReButton>
+            <ReButton icon="Refresh" @click="refreshTable">{{ loadError ? '重试' : '刷新' }}</ReButton>
+          </span>
+        </div>
+      </template>
 
-    <div v-if="selectedTasks.length" class="task-page__batch">
-      <span>已选 {{ selectedTasks.length }} 个任务</span>
-      <ReButton layout="modern" type="warning" :loading="batchBusy" @click="handleBatch('cancel')">批量取消</ReButton>
-      <ReButton layout="modern" type="danger" :loading="batchBusy" @click="handleBatch('delete')">批量删除</ReButton>
-    </div>
-
-    <el-card shadow="never" class="task-page__card">
-      <ReSkeleton v-if="loading && !tasks.length" :rows="6" animated loading/>
-      <div v-else-if="loadError && !tasks.length" class="task-page__state">
-        <p>任务列表加载失败：{{ loadError }}</p>
-        <ReButton layout="modern" @click="loadTasks">重试</ReButton>
-      </div>
-      <div v-else-if="!tasks.length" class="task-page__state">
-        <p>暂无派发任务</p>
-        <ReButton layout="modern" type="primary" @click="createOpen = true">新建派发</ReButton>
-      </div>
-      <div v-else-if="!filteredTasks.length" class="task-page__state">
-        <p>当前筛选无结果</p>
-        <ReButton layout="modern" @click="clearFilters">清空筛选</ReButton>
-      </div>
-      <ReTable
-        v-else
-        ref="taskTableRef"
-        table-id="task-dispatch"
-        :columns="taskColumns"
-        :data="pagedTasks"
-        row-key="taskId"
-        show-selection
-        v-loading="loading"
-        :config="{ pagination: { enable: false } }"
-        @selection-change="onTaskSelectionChange"
-      >
         <template #taskType="{ row }">
           <ReTag type="primary" effect="plain" >{{ row.taskType || "-" }}</ReTag>
         </template>

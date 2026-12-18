@@ -69,6 +69,13 @@ export interface DatalakeStage {
   type: string;
   /** 实现类全限定名（排障用） */
   impl?: string;
+  /**
+   * 当前能否运行；缺省视为可用。
+   *
+   * `*-ai` 段依赖宿主装配的 `ChatClient`，未装配时后端返回 false——
+   * 引用这些段的管线会被 fail-closed 丢弃，编排页据此置灰并提示。
+   */
+  available?: boolean;
 }
 
 /** 被动采集器（GET /v2/datalake/collectors） */

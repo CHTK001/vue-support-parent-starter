@@ -328,7 +328,8 @@ defineExpose({ focus, blur, clearDraft, hasDraft, insertMention });
     border: 1px solid var(--border-default, var(--el-border-color));
     border-radius: var(--radius-md, 10px);
     transition: border-color 0.18s var(--ease-out, ease), box-shadow 0.18s var(--ease-out, ease),
-      transform 0.42s cubic-bezier(0.3, 1.25, 0.45, 1), opacity 0.42s ease;
+      height 0.46s cubic-bezier(0.3, 1.2, 0.45, 1), transform 0.62s cubic-bezier(0.45, -0.15, 0.7, 0.5),
+      opacity 0.62s ease;
 
     &:focus-within {
       border-color: var(--brand-400, var(--el-color-primary));
@@ -340,10 +341,98 @@ defineExpose({ focus, blur, clearDraft, hasDraft, insertMention });
       opacity: 0.7;
     }
 
+    &.is-fold {
+      height: 96px;
+      overflow: hidden;
+    }
+
+    &.is-fold .re-textarea__editor,
+    &.is-fold .re-textarea__footer {
+      opacity: 0;
+      pointer-events: none;
+    }
+
     &.is-fly {
       opacity: 0;
-      transform: translate(90px, -120px) rotate(-12deg) scale(0.55);
+      transform: translate(120px, -150px) rotate(-14deg) scale(0.55);
     }
+  }
+
+  &__editor,
+  &__footer {
+    transition: opacity 0.2s var(--ease-out, ease);
+  }
+
+  &__envelope {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+  }
+
+  &__envelope-back,
+  &__envelope-flap,
+  &__envelope-seal {
+    position: absolute;
+  }
+
+  &__envelope-back {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+
+    path {
+      fill: var(--bg-fill, var(--el-fill-color-light));
+      stroke: var(--border-default, var(--el-border-color));
+      stroke-width: 1;
+    }
+  }
+
+  &__envelope-flap {
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 62%;
+    transform-origin: 50% 0;
+    transform: rotateX(178deg);
+
+    path {
+      fill: var(--bg-container, var(--el-bg-color));
+      stroke: var(--border-default, var(--el-border-color));
+      stroke-width: 1;
+    }
+  }
+
+  &__envelope-seal {
+    top: 50%;
+    left: 50%;
+    width: 20px;
+    height: 20px;
+    margin: -6px 0 0 -10px;
+
+    circle {
+      fill: var(--brand-500, var(--el-color-primary));
+      stroke: none;
+    }
+
+    path {
+      fill: var(--text-inverse, #fff);
+      stroke: none;
+    }
+  }
+
+  &__card.is-fold &__envelope-flap {
+    transform: none;
+  }
+
+  &__card.is-fold &__envelope-flap,
+  &__card.is-fold &__envelope-seal {
+    transition: transform 0.5s cubic-bezier(0.34, 1.45, 0.64, 1) 0.1s;
+  }
+
+  &__card.is-fold &__envelope-seal {
+    transform: none;
   }
 
   &__editor {

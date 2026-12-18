@@ -145,6 +145,12 @@ const wireframeUi = computed({
     wireframeValue.value = Number(value) === 1;
   },
 });
+const turntableUi = computed({
+  get: () => (turntableValue.value ? 1 : 0),
+  set: (value: number | string | boolean) => {
+    turntableValue.value = Number(value) === 1;
+  },
+});
 
 const resolutionOptions = [
   { label: "64³", value: 64 },
@@ -174,7 +180,7 @@ let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
 let mesh: THREE.Mesh | null = null;
 let material: THREE.MeshStandardMaterial | null = null;
-let grid: THREE.GridHelper | null = null;
+let floor: THREE.Mesh | null = null;
 let frame = 0;
 let resizeObserver: ResizeObserver | null = null;
 
@@ -256,24 +262,41 @@ function initStage(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(width, height);
   renderer.setClearColor(0x000000, 0);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.appendChild(renderer.domElement);
 
   // 中性白光：只为照亮形体，不承担品牌色
-  scene.add(new THREE.AmbientLight(0xffffff, 0.85));
-  const key = new THREE.DirectionalLight(0xffffff, 1.7);
-  key.position.set(1.6, 2.2, 1.8);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+  const key = new THREE.DirectionalLight(0xffffff, 1.9);
+  key.position.set(1.6, 2.4, 1.9);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.5;
+  key.shadow.camera.far = 12;
+  key.shadow.camera.left = -2.2;
+  key.shadow.camera.right = 2.2;
+  key.shadow.camera.top = 2.2;
+  key.shadow.camera.bottom = -2.2;
+  key.shadow.radius = 4;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.55);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.5);
   fill.position.set(-1.8, -1.0, -1.4);
   scene.add(fill);
 
-  const line = tokenColor("--border-subtle", "silver");
-  grid = new THREE.GridHelper(4, 8, line, line);
-  grid.position.y = -1.02;
-  const gridMaterial = grid.material as THREE.Material;
-  gridMaterial.transparent = true;
-  gridMaterial.opacity = 0.55;
-  scene.add(grid);
+  // 展台地板：接住真实投影（颜色只取令牌，不写死色值）
+  floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(8, 8),
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color(tokenColor("--bg-container", "white")),
+      roughness: 1,
+      metalness: 0,
+    }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -1.02;
+  floor.receiveShadow = true;
+  scene.add(floor);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;

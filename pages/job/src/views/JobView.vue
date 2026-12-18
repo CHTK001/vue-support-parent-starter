@@ -231,6 +231,7 @@ async function exportJobs(): Promise<void> {
         keyword: searchModel.value.keyword as string | undefined,
         status: (searchModel.value.status === "" ? undefined : searchModel.value.status) as number | undefined,
         dispatchMode: (searchModel.value.dispatchMode === "" ? undefined : searchModel.value.dispatchMode) as string | undefined,
+        taskType: (searchModel.value.taskType === "" ? undefined : searchModel.value.taskType) as string | undefined,
       });
       const batch = Array.isArray(pageResult?.data) ? pageResult.data : [];
       rows.push(...batch);
@@ -1525,6 +1526,7 @@ function onFormClosed(): void {
         @search-reset="tableRef?.goto(1)"
       >
         <template #toolbar>
+          <ReSegmented :model-value="quickTaskType" :options="TASK_TYPE_OPTIONS" aria-label="任务类型筛选" @update:model-value="selectQuickTaskType" />
           <ReSegmented :model-value="quickStatus" :options="[{ label: '全部', value: 'all' }, { label: '启用', value: 'enabled' }, { label: '停用', value: 'disabled' }]" aria-label="任务状态快捷筛选" @update:model-value="selectQuickStatus" />
           <ReButton
             icon="Download"

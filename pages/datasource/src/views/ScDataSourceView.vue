@@ -4571,6 +4571,17 @@ onMounted(load);
                     <ul v-if="cdcProbe?.hints?.length" class="ds-cdc__list">
                       <li v-for="hint in cdcProbe.hints" :key="hint">{{ hint }}</li>
                     </ul>
+                    <!-- 逐项检查（log_bin / binlog_format / binlog_row_image / 复制权限）：
+                         后端本来就返回，之前只在同步向导里展示，数据源这边看不到「哪一项没过」 -->
+                    <div v-if="cdcProbe?.checks?.length" class="ds-cdc__checks">
+                      <ReTag
+                        v-for="check in cdcProbe.checks"
+                        :key="check.name"
+                        :type="check.passed ? 'success' : 'danger'"
+                        size="small"
+                        :title="`实测 ${check.actual || '-'}，要求 ${check.expect || '-'}`"
+                      >{{ check.name }}: {{ check.actual || "-" }}</ReTag>
+                    </div>
                   </div>
                 </ReFormItem>
               </ReForm>
@@ -6563,8 +6574,7 @@ onMounted(load);
   color: var(--text-secondary);
 }
 .ds-cdc__list--block {
-  color: var(--sev-p1-text);
-}
+  color: var(--sev-p1-text);}
 
 
 .ds-create {
