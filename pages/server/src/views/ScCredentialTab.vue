@@ -285,129 +285,6 @@ async function deleteIdentity(row: IdentityRow): Promise<void> {
   refresh();
 }
 
-// ===== 邮箱账号信箱 (MAILBOX 身份, IMAP) =====
-/** 邮件箱对话框可见性 */
-const mailboxDialogVisible = ref(false);
-/** 当前查看的邮箱身份 ID */
-const mailboxIdentityId = ref<number | null>(null);
-/** 邮件箱加载状态 */
-const mailboxLoading = ref(false);
-/** 邮件列表 */
-const mailboxEmails = ref<any[]>([]);
-/** 当前文件夹 */
-const mailboxFolder = ref('INBOX');
-/** 每页条数 */
-const mailboxLimit = ref(20);
-/** 当前查看的邮件详情 */
-const selectedEmail = ref<any>(null);
-/** 邮件详情加载状态 */
-const mailboxDetailLoading = ref(false);
-/** 新邮件推送的解绑函数（全局 SSE 事件订阅） */
-let offMailboxPush: (() => void) | null = null;
-/** 连接状态的解绑函数 */
-let offMailboxStatus: (() => void) | null = null;
-/** 邮件箱对话框关闭回调(停止新邮件提醒) */
-function onMailboxDialogClosed(): void {
-  selectedEmail.value = null;
-  mailboxNewEmailCount.value = 0;
-  disconnectMailboxSse();
-}
-
-/**
- * 打开邮箱新邮件推送(复用主机资产全局 SSE 长连接)
- *
- * <p>{@code ScCredentialTab} 不建 EventSource：主机资产页面已有一条全局连接
- * （{@code hostAssetsSse}），这里只登记「关注哪个邮箱身份」并挂事件处理器。
- * 服务端检测到新邮件后经 {@code mailbox} 事件下发。</p>
- *
- * @param identityId 邮箱身份 ID
- */
-function connectMailboxSse(identityId: number): void {
-  disconnectMailboxSse();
-  mailboxSseStatus.value = hostAssetsSse.currentStatus === 'connected' ? 'connected' : 'connecting';
-
-  offMailboxPush = hostAssetsSse.onMailbox((emails) => {
-    if (emails.length > 0) {
-      mailboxEmails.value = [...emails, ...mailboxEmails.value].slice(0, 100);
-      mailboxNewEmailCount.value += emails.length;
-      message.info('收到 ' + emails.length + ' 封新邮件');
-    }
-  });
-  offMailboxStatus = hostAssetsSse.onStatus((status) => {
-    mailboxSseStatus.value = status === 'connected' ? 'connected' : status === 'closed' ? 'closed' : 'connecting';
-  });
-
-  hostAssetsSse.registerMailbox(identityId);
-}
-
-/** 关闭邮件箱时停止新邮件提醒（不关闭全局连接） */
-function disconnectMailboxSse(): void {
-  offMailboxPush?.();
-  offMailboxPush = null;
-  offMailboxStatus?.();
-  offMailboxStatus = null;
-  hostAssetsSse.unregisterMailbox();
-  mailboxSseStatus.value = 'closed';
-}
-/** SSE 连接状态(connecting/connected/closed) */
-const mailboxSseStatus = ref<string>('closed');
-/** SSE 推送的新邮件计数(未读红点) */
-const mailboxNewEmailCount = ref(0);
-
-/**
- * 打开邮件箱对话框(建立 SSE 实时推送连接)
- *
- * @param row 邮箱身份行
- */
-async function openMailbox(row: IdentityRow): Promise<void> {
-  mailboxIdentityId.value = row.id;
-  mailboxFolder.value = 'INBOX';
-  mailboxLimit.value = 20;
-  selectedEmail.value = null;
-  mailboxNewEmailCount.value = 0;
-  mailboxDialogVisible.value = true;
-  await loadMailboxList();
-  connectMailboxSse(row.id);
-}
-
-/**
- * 加载收件箱列表
- */
-async function loadMailboxList(): Promise<void> {
-  if (mailboxIdentityId.value == null) {
-    return;
-  }
-  mailboxLoading.value = true;
-  try {
-    const list = await listMailbox(mailboxIdentityId.value, mailboxFolder.value, mailboxLimit.value);
-    mailboxEmails.value = (list ?? []) as any[];
-    selectedEmail.value = null;
-  } catch (e) {
-    message.error((e as Error).message);
-  } finally {
-    mailboxLoading.value = false;
-  }
-}
-
-/**
- * 查看单封邮件正文
- *
- * @param email 列表中的邮件
- */
-async function viewMessage(email: any): Promise<void> {
-  if (mailboxIdentityId.value == null) {
-    return;
-  }
-  mailboxDetailLoading.value = true;
-  try {
-    const detail = await getMailboxMessage(mailboxIdentityId.value, mailboxFolder.value, email.subject);
-    selectedEmail.value = detail ?? email;
-  } catch (e) {
-    message.error((e as Error).message);
-  } finally {
-    mailboxDetailLoading.value = false;
-  }
-}
 </script>
 
 <template>
@@ -517,21 +394,8 @@ async function viewMessage(email: any): Promise<void> {
         <ReFormItem label="认证类型">
           <ReSelect v-model="identityForm.serverIdentityAuthType" style="width:100%" filterable allow-create default-first-option placeholder="选择或输入类型" :options="authTypeOptions" @change="onAuthTypeChange()" />
         </ReFormItem>
-        <ReFormItem v-if="identityForm.serverIdentityAuthType === 'MAILBOX'" label="邮箱来源">
-          <ReRadioGroup v-model="identityForm.serverIdentityEmailSource" button capsule>
-            <ReRadioButton value="IMAP">真实邮箱(IMAP)</ReRadioButton>
-            <ReRadioButton value="TEMP">临时邮箱(API)</ReRadioButton>
-          </ReRadioGroup>
-        </ReFormItem>
         <ReFormItem label="用户名">
-          <div v-if="identityForm.serverIdentityAuthType === 'MAILBOX' && identityForm.serverIdentityEmailSource === 'TEMP'" class="temp-email-row">
-            <ReInput v-model="identityForm.serverIdentityUsername" placeholder="点击右侧按钮创建临时邮箱地址" />
-            <ReButton type="primary" :loading="tempEmailLoading" @click="handleCreateTempEmail()">创建临时邮箱</ReButton>
-          </div>
-          <ReInput v-else v-model="identityForm.serverIdentityUsername" />
-        </ReFormItem>
-        <ReFormItem v-if="identityForm.serverIdentityAuthType === 'MAILBOX' && identityForm.serverIdentityEmailSource === 'TEMP'" label="服务商">
-          <ReSelect v-model="identityForm.serverIdentityProvider" :data="tempProviderOptions" style="width:100%" placeholder="临时邮箱服务商" />
+          <ReInput v-model="identityForm.serverIdentityUsername" />
         </ReFormItem>
         <ReFormItem v-if="identityForm.serverIdentityAuthType === 'PASSWORD'" label="密码">
           <ReInput

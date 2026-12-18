@@ -266,6 +266,8 @@ export interface JobQuery {
   status?: number;
   /** LOCAL / REMOTE，空为全部 */
   dispatchMode?: string;
+  /** 任务类型：SCHEDULED 调度任务 / DISPATCH 派发任务，空为全部（服务端过滤） */
+  taskType?: string;
 }
 
 /** 日志分页查询条件 */

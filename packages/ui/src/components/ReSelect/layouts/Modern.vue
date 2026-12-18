@@ -264,16 +264,17 @@
 
 <script setup lang="ts">
 /**
- * CardDropdownLayout —— 卡片式下拉选择器布局（layout="card" / "card-dropdown"）
+ * ModernLayout —— ReSelect 的富面板布局（唯一的现代化布局）
  *
- * 结构：底部固定触发栏（圆角描边控件）+ 点击后浮出的卡片面板。
- * 面板内纵向排列选项条目：图标 / 标签 / 标签 chip / 描述 / 消耗 / 对勾。
+ * 结构：底部固定触发栏（圆角描边控件）+ 点击后浮出的面板。
+ * 面板内纵向排列选项条目：图标 / 标签 / 标签 chip / 描述 / 消耗 / 对勾；
+ * 搜索、分组、最近（recent）、新建项与批量选择都在这一层。
  *
  * 视觉口径（koi 令牌，随 html.dark 自动切换）：
  *   - 颜色只走 {@code --bg-*} / {@code --border-*} / {@code --text-*} / {@code --brand-*} / {@code --status-*}，
  *     不写死 hex / rgb；品牌浅底用 {@code color-mix(--brand-500 n%, transparent)} 派生；
  *   - 圆角走 {@code --radius-lg}（触发栏）与 {@code --radius-xl}（面板），阴影走 {@code --shadow-sm} / {@code --shadow-overlay}；
- *   - 触发栏为「卡片式」：1px 描边 + 顶部内高光 + 极淡投影，展开/聚焦换品牌描边 + {@code --focus-ring}；
+ *   - 触发栏为卡片式：1px 描边 + 顶部内高光 + 极淡投影，展开/聚焦换品牌描边 + {@code --focus-ring}；
  *     单选且选项带 description 时回显两行（主标题 + 说明），高度升到 {@code --control-height-lg}；
  *   - 悬停用条目自身底色 {@code --bg-hover}，选中态 9% 品牌浅底 + 品牌色文字 + 右侧对勾；
  *   - 图标位统一为圆角方块 {@code --radius-md}，选中后转 {@code --brand-100} 底，与 square 布局同一语言。
@@ -283,7 +284,7 @@
  *
  * 用法：
  *   <ReSelect
- *     layout="card"
+ *     layout="modern"
  *     title="模型"
  *     :data="[
  *       { label: 'Seedream 4.5', value: 'sd45', description: '旗舰出图', tag: '升级', premium: true, consumption: '专业出图・4 倍消耗' },
@@ -301,7 +302,7 @@ import type { ReSelectSize } from "../types";
 
 defineOptions({ name: "ReSelectModern", inheritAttrs: true });
 
-interface CardOption {
+interface ModernOption {
   label: string;
   value: string | number;
   disabled?: boolean;
@@ -328,7 +329,7 @@ interface CardOption {
 
 const props = withDefaults(
   defineProps<{
-    options?: CardOption[];
+    options?: ModernOption[];
     multiple?: boolean;
     disabled?: boolean;
     loading?: boolean;
@@ -343,7 +344,7 @@ const props = withDefaults(
     /** 多选时是否显示全选 / 反选 */
     bulkActions?: boolean;
     /** 最近历史项（由父层 ReSelect 解析 id 并回显 label，这里只负责展示与上抛事件） */
-    historyOptions?: CardOption[];
+    historyOptions?: ModernOption[];
     /** 最近区标题（默认「最近」） */
     historyLabel?: string;
     /** 最近区是否可见（启用 + 有key + 有可回显项 + 非搜索态由父层判定） */
@@ -389,7 +390,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  (e: "pick-history", opt: CardOption): void;
+  (e: "pick-history", opt: ModernOption): void;
   (e: "remove-history", value: string | number): void;
   (e: "clear-history"): void;
   (e: "create-item", text: string): void;
@@ -450,7 +451,7 @@ const selectedCount = computed<number>(() => {
   return hasSelection.value ? 1 : 0;
 });
 
-function isSelected(opt: CardOption): boolean {
+function isSelected(opt: ModernOption): boolean {
   return selectedSet.value.has(opt.value);
 }
 
@@ -466,8 +467,8 @@ function optionDomId(value: string | number): string {
 }
 
 /** 扁平可导航项（搜索过滤后、去掉禁用项） */
-const navigableOptions = computed<CardOption[]>(() => {
-  const out: CardOption[] = [];
+const navigableOptions = computed<ModernOption[]>(() => {
+  const out: ModernOption[] = [];
   for (const g of groupedOptions.value) {
     for (const o of g.items) if (!o.disabled) out.push(o);
   }
@@ -511,7 +512,7 @@ watch(actValue, (v) => {
 
 let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-function toggle(opt: CardOption) {
+function toggle(opt: ModernOption) {
   if (props.disabled || opt.disabled) return;
   if (!props.multiple) {
     modelValue.value = opt.value;
@@ -554,7 +555,7 @@ function invertSelection() {
 }
 
 /* ===== 触发栏图标 ===== */
-const selectedOption = computed<CardOption | undefined>(() => {
+const selectedOption = computed<ModernOption | undefined>(() => {
   const v = modelValue.value;
   if (Array.isArray(v) || v === "" || v == null) return undefined;
   return props.options.find((o) => o.value === v);
@@ -570,7 +571,7 @@ const triggerIconName = computed<string>(() => {
 const triggerIconSize = computed(() => (props.controlSize === "large" ? 18 : 16));
 
 /* ===== 选项图标判定 ===== */
-function hasOptionIcon(opt: CardOption): boolean {
+function hasOptionIcon(opt: ModernOption): boolean {
   return Boolean(
     (opt.icon as string | undefined) ||
       (opt.activeIcon as string | undefined) ||
@@ -580,7 +581,7 @@ function hasOptionIcon(opt: CardOption): boolean {
 }
 
 /** 标签配色：显式 tagColor 优先，否则走主色令牌（暗色自动跟随） */
-function tagStyle(opt: CardOption): Record<string, string> {
+function tagStyle(opt: ModernOption): Record<string, string> {
   const color = opt.tagColor as string | undefined;
   if (!color) return {};
   return {
@@ -605,7 +606,7 @@ const groupedOptions = computed(() => {
   if (!opts.length) return [];
   const hasGroup = opts.some((o) => o.group);
   if (!hasGroup) return [{ label: "", items: opts }];
-  const map = new Map<string, CardOption[]>();
+  const map = new Map<string, ModernOption[]>();
   const order: string[] = [];
   for (const o of opts) {
     const g = o.group ?? "";
@@ -652,7 +653,7 @@ const triggerLabel = computed(() => {
  * 触发栏副标题：单选时取选中项的 description（卡片式两行回显）。
  *
  * 只在非 small/mini 档显示 —— 小尺寸控件的行高容不下第二行，
- * 而 description 属于「富选项」数据，本来就只出现在 card 场景。
+ * 而 description 属于「富选项」数据，本来就只出现在 modern 布局。
  */
 const triggerDescription = computed<string>(() => {
   if (props.multiple) return "";
@@ -754,7 +755,7 @@ onBeforeUnmount(() => {
   transition: transform 0.1s var(--ease-out);
 }
 
-/* 尺寸档：card 布局按卡片高度分档（52 / 40 / 56 / 32），与 #430 的五十二基准对齐 */
+/* 尺寸档：modern 布局按触发栏高度分档（52 / 40 / 56 / 32），与 #430 的五十二基准对齐 */
 .re-select-modern__trigger--small {
   min-height: 40px;
   padding: 0 10px 0 8px;

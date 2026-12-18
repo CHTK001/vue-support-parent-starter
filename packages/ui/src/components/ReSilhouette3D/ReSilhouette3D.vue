@@ -607,6 +607,7 @@ watch(
 watch(
   () => props.autoRotate,
   (value) => {
+    turntableValue.value = value;
     if (controls) controls.autoRotate = value;
   },
 );
@@ -651,8 +652,11 @@ const rootStyle = computed(() => ({
         <ReSegmented v-model="smoothValue" :options="smoothOptions" size="small" />
         <span class="rs3-label">线框</span>
         <ReSegmented v-model="wireframeUi" :options="boolOptions" size="small" />
+        <span class="rs3-label">自转</span>
+        <ReSegmented v-model="turntableUi" :options="boolOptions" size="small" />
       </div>
       <div class="rs3-bar__actions">
+        <ReButton :disabled="!meshData || rebuilding || exporting" :loading="exporting" @click="exportGlb">导出 GLB</ReButton>
         <ReButton type="primary" :loading="rebuilding" :disabled="!canBuild" @click="build">重建</ReButton>
         <ReButton :disabled="rebuilding || disabled || !readyCount" @click="clearAll">清空</ReButton>
       </div>

@@ -6574,8 +6574,14 @@ onMounted(load);
   color: var(--text-secondary);
 }
 .ds-cdc__list--block {
-  color: var(--sev-p1-text);}
-
+  color: var(--sev-p1-text);
+}
+/* 逐项检查：与同步向导同口径的 chip 列表（成功绿 / 未过红） */
+.ds-cdc__checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
 .ds-create {
   display: flex;
