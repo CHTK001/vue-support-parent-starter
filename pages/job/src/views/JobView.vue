@@ -352,6 +352,9 @@ const columns = computed<ReTableColumn[]>(() => [
   { prop: "jobName", label: "任务名", minWidth: 80, slot: "name", showOverflowTooltip: true },
   { prop: "scheduleType", label: "调度表达式", width: 186, slot: "schedule" },
   { prop: "taskType", label: "任务类型", width: 92, slot: "taskType", align: "center" },
+  /* 执行类型：任务（Bean）/ 脚本（GLUE_<引擎>）/ 片段，让「这行到底靠什么执行」在列表里可见，
+     不必点开详情。Bean 行不要走 glueKindLabel（它只描述脚本/片段，会把 Bean 也写成「脚本」）。 */
+  { prop: "execKind", label: "执行类型", width: 132, slot: "execKind" },
   { prop: "jobKey", label: "执行器", minWidth: 60, slot: "executor", showOverflowTooltip: true },
   { prop: "enabled", label: "状态开关", width: 132, slot: "status", align: "center" },
   /* 进度：最近一次执行完成度（成功 100% / 失败中断 / 跳过 50% / 未执行「—」）。
@@ -1596,6 +1599,21 @@ function onFormClosed(): void {
       </template>
       <template #taskType="{ row }">
         <ReTag :type="(row as unknown as JobRuntime).taskType === 'DISPATCH' ? 'warning' : 'info'" effect="plain" size="small">{{ (row as unknown as JobRuntime).taskType === 'DISPATCH' ? '派发任务' : '调度任务' }}</ReTag>
+      </template>
+      <template #execKind="{ row }">
+        <ReTag
+          v-if="kindOfGlueType((row as unknown as JobRuntime).glueType) === 'fragment'"
+          type="warning"
+          effect="plain"
+          size="small"
+        >{{ glueKindLabel(row as unknown as JobRuntime) }}</ReTag>
+        <ReTag
+          v-else-if="isScriptJob(row as unknown as JobRuntime)"
+          type="success"
+          effect="plain"
+          size="small"
+        >{{ glueKindLabel(row as unknown as JobRuntime) }}</ReTag>
+        <span v-else class="collect-hint collect-hint--muted">任务 · Bean</span>
       </template>
       <template #schedule="{ row }">
         <!-- CRON 行用 ReCron 文本模式：表达式 + 人话与校验引擎同源（表格里写死描述必然漂移）；

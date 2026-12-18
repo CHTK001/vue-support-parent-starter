@@ -32,6 +32,7 @@ const emit = defineEmits<{
   (e: 'start', row: Record<string, any>): void;
   (e: 'stop', row: Record<string, any>): void;
   (e: 'restart', row: Record<string, any>): void;
+  (e: 'goto-process', row: Record<string, any>): void;
 }>();
 
 /* ==================== 取值口径 ==================== */
@@ -118,6 +119,7 @@ function onMenuSelect(command: string): void {
   if (command === 'start') emit('start', row);
   else if (command === 'stop') emit('stop', row);
   else if (command === 'restart') emit('restart', row);
+  else if (command === 'goto-process') emit('goto-process', row);
   else if (command === 'copy-name') copyText(serviceName(row));
   else if (command === 'copy-display') copyText(displayName(row));
   else if (command === 'copy-pid' && pidText(row) !== '—') copyText(pidText(row));
@@ -137,13 +139,7 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
     { label: '停止', icon: 'VideoPause', command: 'stop', disabled: !running || busy },
     { label: '重新启动', icon: 'RefreshRight', command: 'restart', disabled: !running || busy },
     { separator: true },
-    { label: '启动类型：自动', checked: kind === 'auto', muted: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：自动（延迟启动）', checked: kind === 'autoDelayed', muted: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：手动', checked: kind === 'manual', muted: true, hint: NOT_SUPPORTED },
-    { label: '启动类型：禁用', checked: kind === 'disabled', muted: true, hint: NOT_SUPPORTED },
-    { separator: true },
-    { label: '转到进程', icon: 'Connection', muted: true, hint: '请在「进程」分区按 PID 检索' },
-    { label: '打开文件位置', icon: 'FolderOpened', muted: true, hint: NOT_SUPPORTED },
+    { label: '转到进程', icon: 'Connection', command: 'goto-process', hint: `按 PID ${pidText(row)} 检索` },
     {
       label: '复制', icon: 'CopyDocument',
       children: [
@@ -152,11 +148,6 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
         { label: '复制 PID', command: 'copy-pid', disabled: pidText(row) === '—' },
       ],
     },
-    { separator: true },
-    { label: '删除', icon: 'Delete', danger: true, muted: true, hint: NOT_SUPPORTED },
-    { separator: true },
-    { label: '置顶', icon: 'Top', muted: true, hint: NOT_SUPPORTED },
-    { label: '添加备注', icon: 'EditPen', muted: true, hint: NOT_SUPPORTED },
   ];
 });
 
@@ -221,11 +212,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="svc">
-    <!-- hero：Argus 服务页顶部页眉「服务（Ctrl+3）」 -->
-    <header class="svc-hero">
-      <span class="svc-hero__title">服务</span>
-      <span class="svc-hero__shortcut">Ctrl+3</span>
-    </header>
+    <!-- hero 已按用户要求删除（页签标题已显示「服务」） -->
 
     <!-- 失败横幅（外壳错误块不带重试，这里只报告原因，刷新由推送驱动） -->
     <div v-if="error" class="svc-error" role="alert">{{ error }}</div>
@@ -314,19 +301,6 @@ onBeforeUnmount(() => {
   color: var(--status-danger, #c42b1c);
   font-size: 12px;
 }
-
-/* hero：Argus 服务页顶部「服务（Ctrl+3）」 */
-.svc-hero {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-default, #e3e6ef);
-  background: var(--bg-elevated, #fff);
-}
-.svc-hero__title { font-size: 14px; font-weight: 600; color: var(--text-primary, #1b1c22); }
-.svc-hero__shortcut { font-size: 12px; color: var(--text-tertiary, #8e92a0); }
 
 /* 列宽对齐 Argus：服务 220 / 名称 170 / PID 70 / 状态 110 / 启动类型 160 / 描述自适应 */
 .svc-table {

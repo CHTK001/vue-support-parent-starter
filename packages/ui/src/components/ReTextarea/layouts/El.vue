@@ -235,7 +235,7 @@ watch(
   }
 );
 
-defineExpose({ focus, blur, clearDraft, hasDraft, insertMention });
+defineExpose({ focus, blur, clearDraft, hasDraft, insertMention, insertText });
 </script>
 
 <style lang="scss" scoped>

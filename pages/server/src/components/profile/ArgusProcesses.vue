@@ -23,12 +23,12 @@ import {
   fetchProcessChildren,
   fetchProcessDetail,
   fetchProcessThreads,
-  fetchProcesses,
   killProcess,
   type ProcessDetailInfo,
   type ProcessInfo,
   type ThreadInfo,
 } from "../../api/hostRuntime";
+import { fetchHostProfileSection } from "../../api/hostProfile";
 import { fmtMb, fmtRate, fmtUptime } from "./perf-detail/model";
 import type { HostSpec } from "./ProcessHostSpec.vue";
 

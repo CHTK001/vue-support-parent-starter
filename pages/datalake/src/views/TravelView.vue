@@ -403,8 +403,8 @@ function reset(): void {
  * @param row 记录
  */
 async function openVersions(row: TravelRecord): Promise<void> {
-  if (!row.database || !row.table || !row.pkHash) {
-    msgError("该记录缺少库/表/主键指纹，无法查看版本链");
+  if (!row.table || !row.pkHash) {
+    msgError("该记录缺少表名或主键指纹，无法查看版本链");
     return;
   }
   versionsOpen.value = true;
@@ -425,8 +425,8 @@ async function openVersions(row: TravelRecord): Promise<void> {
  * @param row 记录
  */
 async function openRollback(row: TravelRecord): Promise<void> {
-  if (!row.database || !row.table || !row.pkHash) {
-    msgError("该记录缺少库/表/主键指纹，无法生成回滚计划");
+  if (!row.table || !row.pkHash) {
+    msgError("该记录缺少表名或主键指纹，无法生成回滚计划");
     return;
   }
   rollbackOpen.value = true;

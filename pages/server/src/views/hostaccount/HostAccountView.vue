@@ -99,7 +99,7 @@ const loadErrors = ref<string[]>([]);
 const unknownHostIds = ref<number[]>([]);
 const bindingPending = ref(new Set<string>());
 let loadSequence = 0;
-onBeforeUnmount(() => { loadSequence += 1; mailboxSequence += 1; mailBodySequence += 1; });
+onBeforeUnmount(() => { loadSequence += 1; });
 
 /** 嵌入页提供当前主机入口，仍可查看全部凭据。 */
 const contextHost = computed(() => hosts.value.find((h) => h.id === props.hostId) ?? null);
