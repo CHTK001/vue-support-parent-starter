@@ -46,8 +46,6 @@ interface HostRow {
   serverHostDelayEnabled?: number;
   serverHostDelayInterval?: number;
   serverHostDelayMs?: number | null;
-  serverHostPorts?: string;
-  serverHostLastPortScanTime?: string;
   serverHostSshEnabled?: number;
   serverHostRemoteEnabled?: number;
   /**

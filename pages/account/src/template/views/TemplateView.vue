@@ -782,23 +782,16 @@ function onCreateCommand(command: string): void {
   else openDocCreate()
 }
 
-/** 在正文光标处插入 {{变量}} */
-async function insertVariable(name: string): Promise<void> {
+/** 在正文光标处插入 {{变量}}（交给 ReTextarea 处理光标与焦点） */
+function insertVariable(name: string): void {
   const d = editing.value
   if (!d) return
   const token = `{{${name}}}`
-  const el = contentRef.value
-  if (!el) {
-    d.templateContent += token
+  if (contentRef.value?.insertText) {
+    contentRef.value.insertText(token)
     return
   }
-  const start = el.selectionStart ?? d.templateContent.length
-  const end = el.selectionEnd ?? start
-  d.templateContent = d.templateContent.slice(0, start) + token + d.templateContent.slice(end)
-  await nextTick()
-  el.focus()
-  const cursor = start + token.length
-  el.setSelectionRange(cursor, cursor)
+  d.templateContent += token
 }
 
 /** 加载消息模板内置变量 */

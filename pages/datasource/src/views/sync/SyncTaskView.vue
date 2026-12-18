@@ -117,7 +117,7 @@
         :data="filteredTasks" :columns="taskColumns" :loading="loading"
         :page-size="8" :page-sizes="[8, 20, 50]" :toolbar="false"
         table-id="monitor-sync-tasks" stripe
-        layout="table" :layout-switch="true" :layout-persist="false"
+        layout="view" :layout-view="{ selectMode: 'ribbon' }" :layout-switch="true" :layout-persist="false"
         :layouts="['table', 'view']" :layout-labels="SYNC_LAYOUT_LABELS"
         empty-text="没有符合条件的同步任务"
       >

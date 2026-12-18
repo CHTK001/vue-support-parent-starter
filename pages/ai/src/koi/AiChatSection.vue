@@ -188,7 +188,7 @@ onMounted(loadModels);
     <div class="section-card">
       <!-- 对话模型：来自模型管理，选中后供会话与悬浮球按平台分发 -->
       <ReSelect
-        layout="card"
+        layout="modern"
         :data="modelOptions"
         :model-value="selectedModelId"
         :placeholder="t('aiChat.model.selectPlaceholder')"
@@ -243,11 +243,11 @@ onMounted(loadModels);
     margin-top: 10px;
   }
 
-  :deep(.re-card-select__trigger) {
+  :deep(.re-select-modern__trigger) {
     margin-top: 12px;
   }
 
-  :deep(.re-card-select__trigger:first-child) {
+  :deep(.re-select-modern__trigger:first-child) {
     margin-top: 0;
   }
 }
