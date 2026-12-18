@@ -10,10 +10,14 @@
     <span class="season-deco__lantern season-deco__lantern--right" v-html="lanternChun" />
     <span class="season-deco__blossom" v-html="blossom" />
     <Teleport :key="`banner-${teleportKey}`" to=".layout-header, .layout-group-header" :disabled="!headerTarget">
-      <div class="season-deco__banner" aria-hidden="true">{{ bannerText }}</div>
+      <div class="season-deco__banner" :class="{ 'season-deco__banner--inline': !headerTarget }" aria-hidden="true">{{ bannerText }}</div>
     </Teleport>
     <Teleport :key="`couplet-${teleportKey}`" to=".el-aside" :disabled="!asideTarget">
-      <div class="season-deco__couplet season-deco__couplet--aside" aria-hidden="true">
+      <div
+        class="season-deco__couplet season-deco__couplet--aside"
+        :class="{ 'season-deco__couplet--inline': !asideTarget }"
+        aria-hidden="true"
+      >
         <span class="season-deco__couplet-text">{{ coupletLeft }}</span>
       </div>
     </Teleport>

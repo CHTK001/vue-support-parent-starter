@@ -94,18 +94,33 @@ const stageWarning = computed(() => {
   if (error.value) return "";
   const declared = readPipelineStages(JSON.parse(dsl.value));
   const missing: string[] = [];
+  const unavailable: string[] = [];
   for (const stage of PIPELINE_STAGES.filter(name => name !== "decision")) {
     for (const item of declared[stage] ?? []) {
-      const known = props.stages.some(row => row.stage === stage && row.type === item.type);
-      if (item.type && !known) missing.push(`${STAGE_LABELS[stage] ?? stage}:${item.type}`);
+      if (!item.type) continue;
+      const row = props.stages.find(entry => entry.stage === stage && entry.type === item.type);
+      const label = `${STAGE_LABELS[stage] ?? stage}:${item.type}`;
+      if (!row) missing.push(label);
+      else if (row.available === false) unavailable.push(label);
     }
   }
-  return missing.length ? `以下处理段未注册，含它们的管线会被丢弃：${[...new Set(missing)].join("、")}` : "";
+  const parts: string[] = [];
+  if (missing.length) parts.push(`以下处理段未注册，含它们的管线会被丢弃：${[...new Set(missing)].join("、")}`);
+  if (unavailable.length) parts.push(`以下处理段当前不可用（需宿主装配对应依赖，如 AI 段的 ChatClient），含它们的管线会被丢弃：${[...new Set(unavailable)].join("、")}`);
+  return parts.join("；");
 });
 const sinkOptions = computed(() => [...new Set([...props.sinks.map(sink => sink.type), ...targets.value.map(target => target.type).filter(Boolean)])]);
 /** 某个段可选的实现名（来自服务端注册的处理段） */
 function stageOptions(stage: string): string[] {
   return [...new Set(props.stages.filter(row => row.stage === stage).map(row => row.type))];
+}
+/** 该实现当前是否可运行（缺省视为可用，后端 available 明确为 false 才判定不可用） */
+function stageUsable(stage: string, type: string): boolean {
+  return props.stages.find(row => row.stage === stage && row.type === type)?.available !== false;
+}
+/** 下拉项文案：不可用实现带标注，避免选了才在保存后静默丢数据 */
+function stageOptionLabel(stage: string, type: string): string {
+  return stageUsable(stage, type) ? type : `${type}（当前不可用）`;
 }
 
 function syncForm(): void {
@@ -327,7 +342,13 @@ defineExpose({ open, close: () => { visible.value = false; } });
                 :disabled="saving"
                 @update:model-value="(value: string) => setProcessorType(stage, index, value)"
               >
-                <ElOption v-for="name in stageOptions(stage)" :key="name" :value="name" :label="name" />
+                <ElOption
+                  v-for="name in stageOptions(stage)"
+                  :key="name"
+                  :value="name"
+                  :label="stageOptionLabel(stage, name)"
+                  :disabled="!stageUsable(stage, name)"
+                />
               </ElSelect>
               <div class="pe-processor-actions">
                 <ElButton link :disabled="index === 0 || saving" @click="moveProcessor(stage, index, -1)">上移</ElButton>

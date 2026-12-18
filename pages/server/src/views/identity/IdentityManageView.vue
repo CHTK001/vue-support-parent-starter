@@ -751,7 +751,6 @@ async function submitAdd(): Promise<void> {
           <div class="op-cell">
             <ReButton icon="EditPen" layout="square" title="编辑" @click="openEdit(row)" />
             <ReButton icon="Connection" layout="square" title="绑定主机" @click="openBind(row)" />
-            <ReButton v-if="row.serverIdentityAuthType === 'MAILBOX'" icon="Message" layout="square" title="收件箱" @click="openMail(row)" />
             <ReButton icon="CopyDocument" layout="square" title="复制用户名" @click="copyUsername(row)" />
             <ReButton icon="Delete" layout="square" type="danger" title="删除" @click="remove(row)" />
           </div>

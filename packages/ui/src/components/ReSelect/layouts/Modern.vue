@@ -2,7 +2,7 @@
   <ElPopover
     v-model:visible="isOpen"
     :width="popoverWidthReal"
-    popper-class="re-card-select__popper"
+    popper-class="re-select-modern__popper"
     placement="bottom-start"
     :offset="8"
     :fallback-placements="['top-start', 'top-end', 'bottom-end']"
@@ -14,9 +14,9 @@
       <button
         ref="triggerRef"
         type="button"
-        class="re-card-select__trigger"
+        class="re-select-modern__trigger"
         :class="[
-          `re-card-select__trigger--${controlSize}`,
+          `re-select-modern__trigger--${controlSize}`,
           {
             'is-open': isOpen,
             'is-compact': compact,
@@ -28,24 +28,24 @@
         :aria-haspopup="true"
         :aria-expanded="isOpen"
       >
-        <span v-if="$slots.trigger" class="re-card-select__trigger-leading">
+        <span v-if="$slots.trigger" class="re-select-modern__trigger-leading">
           <slot name="trigger" />
         </span>
         <ReIcon
           v-else-if="triggerIconName"
           :name="triggerIconName"
           :size="triggerIconSize"
-          class="re-card-select__trigger-avatar"
+          class="re-select-modern__trigger-avatar"
           :class="{ 'is-new': triggerSwapping }"
         />
-        <span class="re-card-select__trigger-text" :class="{ 'is-new': triggerSwapping }">
-          <span class="re-card-select__trigger-label" :class="{ 'is-placeholder': !hasSelection }">
+        <span class="re-select-modern__trigger-text" :class="{ 'is-new': triggerSwapping }">
+          <span class="re-select-modern__trigger-label" :class="{ 'is-placeholder': !hasSelection }">
             {{ triggerLabel || placeholder }}
           </span>
-          <span v-if="triggerDescription" class="re-card-select__trigger-desc">{{ triggerDescription }}</span>
+          <span v-if="triggerDescription" class="re-select-modern__trigger-desc">{{ triggerDescription }}</span>
         </span>
         <svg
-          class="re-card-select__arrow"
+          class="re-select-modern__arrow"
           :class="{ 'is-up': isOpen }"
           viewBox="0 0 20 20"
           fill="none"
@@ -62,26 +62,26 @@
       </button>
     </template>
 
-    <div class="re-card-select__dropdown">
+    <div class="re-select-modern__dropdown">
       <slot name="header" />
 
-      <div v-if="title || (multiple && selectedCount)" class="re-card-select__head">
-        <span v-if="title" class="re-card-select__title">{{ title }}</span>
-        <span v-else class="re-card-select__title">已选</span>
-        <span v-if="multiple && selectedCount" class="re-card-select__count" :aria-label="`已选 ${selectedCount} 项`">{{ selectedCount }}</span>
+      <div v-if="title || (multiple && selectedCount)" class="re-select-modern__head">
+        <span v-if="title" class="re-select-modern__title">{{ title }}</span>
+        <span v-else class="re-select-modern__title">已选</span>
+        <span v-if="multiple && selectedCount" class="re-select-modern__count" :aria-label="`已选 ${selectedCount} 项`">{{ selectedCount }}</span>
       </div>
 
-      <div v-if="multiple && bulkActions" class="re-card-select__bulk">
-        <button type="button" class="re-card-select__bulk-btn" @click="selectAll">全选</button>
-        <span class="re-card-select__bulk-sep" aria-hidden="true"></span>
-        <button type="button" class="re-card-select__bulk-btn" @click="invertSelection">反选</button>
+      <div v-if="multiple && bulkActions" class="re-select-modern__bulk">
+        <button type="button" class="re-select-modern__bulk-btn" @click="selectAll">全选</button>
+        <span class="re-select-modern__bulk-sep" aria-hidden="true"></span>
+        <button type="button" class="re-select-modern__bulk-btn" @click="invertSelection">反选</button>
       </div>
 
-      <div v-if="filterable" class="re-card-select__search">
-        <ReIcon name="Search" :size="14" class="re-card-select__search-icon" />
+      <div v-if="filterable" class="re-select-modern__search">
+        <ReIcon name="Search" :size="14" class="re-select-modern__search-icon" />
         <input
           v-model="searchText"
-          class="re-card-select__search-input"
+          class="re-select-modern__search-input"
           type="text"
           role="combobox"
           aria-expanded="true"
@@ -96,13 +96,13 @@
       <!-- 最近区（#027 口径：搜索词为空时显示；选中即记历史由父层负责，这里只上抛事件） -->
       <div
         v-if="historyVisible && !searchText.trim()"
-        class="re-card-select__history"
+        class="re-select-modern__history"
       >
-        <div class="re-card-select__history-head">
+        <div class="re-select-modern__history-head">
           <span>{{ historyLabel }}</span>
           <button
             type="button"
-            class="re-card-select__history-clear"
+            class="re-select-modern__history-clear"
             :disabled="disabled"
             @mousedown.prevent
             @click.stop="emit('clear-history')"
@@ -110,14 +110,14 @@
             清空
           </button>
         </div>
-        <div class="re-card-select__history-list" role="listbox" :aria-label="historyLabel">
+        <div class="re-select-modern__history-list" role="listbox" :aria-label="historyLabel">
           <button
             v-for="opt in historyOptions"
             :key="`hist-${opt.value}`"
             type="button"
             role="option"
             :aria-selected="isSelected(opt)"
-            class="re-card-select__history-item"
+            class="re-select-modern__history-item"
             :class="{
               'is-selected': isSelected(opt),
               'is-disabled': opt.disabled,
@@ -128,7 +128,7 @@
           >
             <ReStateIcon
               v-if="hasOptionIcon(opt)"
-              class="re-card-select__option-icon"
+              class="re-select-modern__option-icon"
               :active="isSelected(opt)"
               :icon="(opt.icon as string) || undefined"
               :active-icon="(opt.activeIcon as string) || undefined"
@@ -136,12 +136,12 @@
               :preset="(opt.preset as string) || undefined"
               :size="20"
             />
-            <span v-else-if="opt.image" class="re-card-select__option-icon">
+            <span v-else-if="opt.image" class="re-select-modern__option-icon">
               <img :src="opt.image" alt="" />
             </span>
-            <span class="re-card-select__history-label">{{ opt.label }}</span>
+            <span class="re-select-modern__history-label">{{ opt.label }}</span>
             <span
-              class="re-card-select__history-remove"
+              class="re-select-modern__history-remove"
               role="button"
               tabindex="-1"
               :aria-label="`移除最近：${opt.label}`"
@@ -159,31 +159,31 @@
       <button
         v-if="createCandidateLocal && !loading"
         type="button"
-        class="re-card-select__create-row"
+        class="re-select-modern__create-row"
         :class="{ 'is-bump': createBump }"
         :disabled="disabled"
         @mousedown.prevent
         @click.stop="emit('create-item', createCandidateLocal)"
       >
-        <span class="re-card-select__create-plus" aria-hidden="true">+</span>
-        <span class="re-card-select__create-text">新建「{{ createCandidateLocal }}」</span>
-        <kbd class="re-card-select__create-kbd">Enter</kbd>
+        <span class="re-select-modern__create-plus" aria-hidden="true">+</span>
+        <span class="re-select-modern__create-text">新建「{{ createCandidateLocal }}」</span>
+        <kbd class="re-select-modern__create-kbd">Enter</kbd>
       </button>
 
-      <div v-if="loading" class="re-card-select__loading">
-        <span class="re-card-select__spinner" aria-hidden="true"></span>
+      <div v-if="loading" class="re-select-modern__loading">
+        <span class="re-select-modern__spinner" aria-hidden="true"></span>
         <span>加载中…</span>
       </div>
 
       <div
         v-else-if="groupedOptions.length"
         :id="listboxId"
-        class="re-card-select__list"
+        class="re-select-modern__list"
         role="listbox"
         :aria-label="title || placeholder"
       >
         <template v-for="(group, gIdx) in groupedOptions" :key="gIdx">
-          <div v-if="group.label" class="re-card-select__group-title">{{ group.label }}</div>
+          <div v-if="group.label" class="re-select-modern__group-title">{{ group.label }}</div>
           <div
             v-for="opt in group.items"
             :key="String(opt.value)"
@@ -191,7 +191,7 @@
             :data-value="String(opt.value)"
             role="option"
             :aria-selected="isSelected(opt)"
-            class="re-card-select__option"
+            class="re-select-modern__option"
             :class="{
               'is-selected': isSelected(opt),
               'is-act': actValue !== undefined && String(actValue) === String(opt.value),
@@ -204,12 +204,12 @@
             @click="toggle(opt)"
           >
             <slot name="option" :opt="opt" :selected="isSelected(opt)" :toggle="toggle">
-              <span v-if="opt.image" class="re-card-select__option-icon">
+              <span v-if="opt.image" class="re-select-modern__option-icon">
                 <img :src="opt.image" alt="" />
               </span>
               <ReStateIcon
                 v-else-if="hasOptionIcon(opt)"
-                class="re-card-select__option-icon"
+                class="re-select-modern__option-icon"
                 :active="isSelected(opt)"
                 :icon="(opt.icon as string) || undefined"
                 :active-icon="(opt.activeIcon as string) || undefined"
@@ -221,28 +221,28 @@
                 v-else-if="opt.icon"
                 :name="opt.icon as string"
                 :size="20"
-                class="re-card-select__option-icon"
+                class="re-select-modern__option-icon"
               />
 
-              <div class="re-card-select__option-body">
-                <div class="re-card-select__option-main">
-                  <span class="re-card-select__option-label">{{ opt.label }}</span>
-                  <span v-if="opt.tag" class="re-card-select__option-tag" :style="tagStyle(opt)">
+              <div class="re-select-modern__option-body">
+                <div class="re-select-modern__option-main">
+                  <span class="re-select-modern__option-label">{{ opt.label }}</span>
+                  <span v-if="opt.tag" class="re-select-modern__option-tag" :style="tagStyle(opt)">
                     {{ opt.tag }}
                   </span>
-                  <span v-else-if="opt.premium" class="re-card-select__option-tag re-card-select__option-tag--premium">
+                  <span v-else-if="opt.premium" class="re-select-modern__option-tag re-select-modern__option-tag--premium">
                     高级
                   </span>
                 </div>
-                <div v-if="opt.description || opt.consumption" class="re-card-select__option-meta">
-                  <span v-if="opt.description" class="re-card-select__option-desc">{{ opt.description }}</span>
-                  <span v-if="opt.consumption" class="re-card-select__option-consumption">
+                <div v-if="opt.description || opt.consumption" class="re-select-modern__option-meta">
+                  <span v-if="opt.description" class="re-select-modern__option-desc">{{ opt.description }}</span>
+                  <span v-if="opt.consumption" class="re-select-modern__option-consumption">
                     {{ opt.consumption }}
                   </span>
                 </div>
               </div>
 
-              <span v-if="isSelected(opt)" class="re-card-select__check" aria-hidden="true">
+              <span v-if="isSelected(opt)" class="re-select-modern__check" aria-hidden="true">
                 <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <polyline points="2 6 5 9 10 3" />
                 </svg>
@@ -252,7 +252,7 @@
         </template>
       </div>
 
-      <div v-else class="re-card-select__empty">
+      <div v-else class="re-select-modern__empty">
         <ReIcon name="Box" :size="28" />
         <span>{{ emptyText }}</span>
       </div>
@@ -299,7 +299,7 @@ import ReStateIcon from "../../ReStateIcon/StateIcon.vue";
 import "../../shared/re-surface.css";
 import type { ReSelectSize } from "../types";
 
-defineOptions({ name: "CardReSelect", inheritAttrs: true });
+defineOptions({ name: "ReSelectModern", inheritAttrs: true });
 
 interface CardOption {
   label: string;
@@ -455,7 +455,7 @@ function isSelected(opt: CardOption): boolean {
 }
 
 /* ===== 键盘导航（#430 口径：act 态与 selected 态分离，列表 role=listbox） ===== */
-const listboxId = `re-card-select-list-${Math.random().toString(36).slice(2, 8)}`;
+const listboxId = `re-select-modern-list-${Math.random().toString(36).slice(2, 8)}`;
 const actValue = ref<string | number | undefined>(undefined);
 const actDescendant = computed<string>(() =>
   actValue.value !== undefined ? optionDomId(actValue.value) : "",
@@ -719,7 +719,7 @@ onBeforeUnmount(() => {
 /* ============================================================
  * 触发栏（底部固定控件）
  * ============================================================ */
-.re-card-select__trigger {
+.re-select-modern__trigger {
   display: inline-flex;
   align-items: center;
   gap: 11px;
@@ -749,29 +749,29 @@ onBeforeUnmount(() => {
     color var(--duration-fast) var(--ease-out),
     transform 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
 }
-.re-card-select__trigger:active:not(.is-disabled) {
+.re-select-modern__trigger:active:not(.is-disabled) {
   transform: scale(0.96);
   transition: transform 0.1s var(--ease-out);
 }
 
 /* 尺寸档：card 布局按卡片高度分档（52 / 40 / 56 / 32），与 #430 的五十二基准对齐 */
-.re-card-select__trigger--small {
+.re-select-modern__trigger--small {
   min-height: 40px;
   padding: 0 10px 0 8px;
   font-size: var(--font-size-small);
   border-radius: var(--radius-md);
   gap: 9px;
 }
-.re-card-select__trigger--default {
+.re-select-modern__trigger--default {
   min-height: 52px;
 }
-.re-card-select__trigger--large {
+.re-select-modern__trigger--large {
   min-height: 56px;
   padding: 0 16px 0 12px;
   font-size: 15px;
   border-radius: var(--radius-lg);
 }
-.re-card-select__trigger--mini {
+.re-select-modern__trigger--mini {
   min-height: 32px;
   padding: 0 8px 0 6px;
   font-size: var(--font-size-small);
@@ -779,32 +779,32 @@ onBeforeUnmount(() => {
   gap: 7px;
 }
 
-.re-card-select__trigger.is-compact {
+.re-select-modern__trigger.is-compact {
   width: auto;
   min-width: 0;
 }
 
-.re-card-select__trigger:hover:not(.is-disabled) {
+.re-select-modern__trigger:hover:not(.is-disabled) {
   border-color: color-mix(in srgb, var(--brand-500) 34%, var(--border-default));
 }
 
-.re-card-select__trigger.is-open {
+.re-select-modern__trigger.is-open {
   border-color: var(--brand-500);
 }
 /* 键盘聚焦才给光环；展开态（鼠标）只换 1px 品牌描边，
    否则 1px 边框外再叠 3px 内环，整条触发栏看起来像粗边框。 */
-.re-card-select__trigger:focus-visible {
+.re-select-modern__trigger:focus-visible {
   border-color: var(--brand-500);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--text-inverse) 6%, transparent),
     var(--focus-ring);
 }
 
-.re-card-select__trigger.is-selected {
+.re-select-modern__trigger.is-selected {
   color: var(--text-primary);
 }
 
-.re-card-select__trigger.is-disabled {
+.re-select-modern__trigger.is-disabled {
   cursor: not-allowed;
   background: var(--bg-fill);
   border-color: var(--border-subtle);
@@ -812,7 +812,7 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 
-.re-card-select__trigger-leading {
+.re-select-modern__trigger-leading {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -821,7 +821,7 @@ onBeforeUnmount(() => {
 }
 
 /* 触发栏图标位：30px 圆形品牌浅底（与 #430 的头像位同规格） */
-.re-card-select__trigger-avatar {
+.re-select-modern__trigger-avatar {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -831,17 +831,17 @@ onBeforeUnmount(() => {
   background: var(--brand-100);
   color: var(--brand-600);
 }
-.re-card-select__trigger--small .re-card-select__trigger-avatar,
-.re-card-select__trigger--mini .re-card-select__trigger-avatar {
+.re-select-modern__trigger--small .re-select-modern__trigger-avatar,
+.re-select-modern__trigger--mini .re-select-modern__trigger-avatar {
   width: 24px;
   height: 24px;
 }
-.re-card-select__trigger--large .re-card-select__trigger-avatar {
+.re-select-modern__trigger--large .re-select-modern__trigger-avatar {
   width: 34px;
   height: 34px;
 }
 
-.re-card-select__trigger-text {
+.re-select-modern__trigger-text {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -849,7 +849,7 @@ onBeforeUnmount(() => {
   gap: 1px;
 }
 
-.re-card-select__trigger-label {
+.re-select-modern__trigger-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -860,17 +860,17 @@ onBeforeUnmount(() => {
   letter-spacing: -0.01em;
   line-height: 1.25;
 }
-.re-card-select__trigger--small .re-card-select__trigger-label,
-.re-card-select__trigger--mini .re-card-select__trigger-label {
+.re-select-modern__trigger--small .re-select-modern__trigger-label,
+.re-select-modern__trigger--mini .re-select-modern__trigger-label {
   font-size: var(--font-size-small);
 }
-.re-card-select__trigger-label.is-placeholder {
+.re-select-modern__trigger-label.is-placeholder {
   color: var(--text-tertiary);
   /* 角色、岗位等空选择器的提示不应与已选数据争夺视觉层级。 */
   font-weight: 400;
 }
 
-.re-card-select__trigger-desc {
+.re-select-modern__trigger-desc {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -881,24 +881,24 @@ onBeforeUnmount(() => {
   line-height: 1.2;
 }
 
-.re-card-select__arrow {
+.re-select-modern__arrow {
   flex: none;
   color: var(--text-tertiary);
   /* 箭头翻转带一点过冲回弹，和卡片的按下回弹同一手感 */
   transition: transform 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
-.re-card-select__arrow.is-up {
+.re-select-modern__arrow.is-up {
   transform: rotate(180deg);
 }
 
 /* 触发栏内容切换动画（#430 的 .is-new swap：新值自下方 8px 上滑淡入） */
-.re-card-select__trigger-text.is-new {
-  animation: re-card-select-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+.re-select-modern__trigger-text.is-new {
+  animation: re-select-modern-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
-.re-card-select__trigger-avatar.is-new {
-  animation: re-card-select-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
+.re-select-modern__trigger-avatar.is-new {
+  animation: re-select-modern-swap 0.5s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
-@keyframes re-card-select-swap {
+@keyframes re-select-modern-swap {
   from {
     opacity: 0;
     transform: translateY(8px);
@@ -908,7 +908,7 @@ onBeforeUnmount(() => {
 /* ============================================================
  * 悬浮面板
  * ============================================================ */
-.re-card-select__dropdown {
+.re-select-modern__dropdown {
   display: flex;
   flex-direction: column;
   max-height: 420px;
@@ -917,7 +917,7 @@ onBeforeUnmount(() => {
 }
 
 /* 面板头部：标题 + 已选计数 */
-.re-card-select__head {
+.re-select-modern__head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -925,13 +925,13 @@ onBeforeUnmount(() => {
   padding: 14px 14px 8px;
   flex-shrink: 0;
 }
-.re-card-select__title {
+.re-select-modern__title {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
   letter-spacing: 0.2px;
 }
-.re-card-select__count {
+.re-select-modern__count {
   flex: none;
   min-width: 20px;
   height: 20px;
@@ -947,7 +947,7 @@ onBeforeUnmount(() => {
 }
 
 /* 批量操作 */
-.re-card-select__bulk {
+.re-select-modern__bulk {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -955,7 +955,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
-.re-card-select__bulk-btn {
+.re-select-modern__bulk-btn {
   padding: 0;
   border: none;
   background: transparent;
@@ -967,17 +967,17 @@ onBeforeUnmount(() => {
   user-select: none;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
-.re-card-select__bulk-btn:hover {
+.re-select-modern__bulk-btn:hover {
   opacity: 0.75;
 }
-.re-card-select__bulk-sep {
+.re-select-modern__bulk-sep {
   width: 1px;
   height: 12px;
   background: var(--border-default);
 }
 
 /* 搜索：整行浅底容器，图标与输入框同处一块（对齐卡片式下拉的搜索条） */
-.re-card-select__search {
+.re-select-modern__search {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -989,14 +989,14 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   transition: box-shadow var(--duration-fast) var(--ease-out);
 }
-.re-card-select__search:focus-within {
+.re-select-modern__search:focus-within {
   box-shadow: var(--focus-ring);
 }
-.re-card-select__search-icon {
+.re-select-modern__search-icon {
   flex: none;
   color: var(--text-tertiary);
 }
-.re-card-select__search-input {
+.re-select-modern__search-input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -1008,12 +1008,12 @@ onBeforeUnmount(() => {
   font-size: var(--font-size-small);
   outline: none;
 }
-.re-card-select__search-input::placeholder {
+.re-select-modern__search-input::placeholder {
   color: var(--text-tertiary);
 }
 
 /* Loading */
-.re-card-select__loading {
+.re-select-modern__loading {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1022,22 +1022,22 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   font-size: var(--font-size-small);
 }
-.re-card-select__spinner {
+.re-select-modern__spinner {
   width: 18px;
   height: 18px;
   border: 2px solid color-mix(in srgb, var(--brand-500) 25%, transparent);
   border-top-color: var(--brand-500);
   border-radius: 50%;
-  animation: re-card-select-spin 0.8s linear infinite;
+  animation: re-select-modern-spin 0.8s linear infinite;
 }
-@keyframes re-card-select-spin {
+@keyframes re-select-modern-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
 /* 选项列表 */
-.re-card-select__list {
+.re-select-modern__list {
   overflow-y: auto;
   padding: 0;
   flex: 1;
@@ -1045,7 +1045,7 @@ onBeforeUnmount(() => {
 }
 
 /* 分组标题 */
-.re-card-select__group-title {
+.re-select-modern__group-title {
   padding: 8px 10px 4px;
   font-size: 10.5px;
   font-weight: 700;
@@ -1055,7 +1055,7 @@ onBeforeUnmount(() => {
 }
 
 /* ================== 选项条目 ================== */
-.re-card-select__option {
+.re-select-modern__option {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1067,38 +1067,38 @@ onBeforeUnmount(() => {
   cursor: pointer;
   user-select: none;
   /* 翻卡入场：按扁平序号 40ms 步进；列表很长时最多叠到第 6 项，避免末项等太久 */
-  animation: re-card-select-row 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  animation: re-select-modern-row 0.5s cubic-bezier(0.3, 1.4, 0.5, 1) both;
   animation-delay: calc(min(var(--i, 0), 6) * 40ms + 60ms);
   transition:
     background-color var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 }
-@keyframes re-card-select-row {
+@keyframes re-select-modern-row {
   from {
     opacity: 0;
     transform: translateY(-8px);
   }
 }
-.re-card-select__option:hover:not(.is-disabled) {
+.re-select-modern__option:hover:not(.is-disabled) {
   background: var(--bg-hover);
 }
-.re-card-select__option.is-selected {
+.re-select-modern__option.is-selected {
   background: color-mix(in srgb, var(--brand-500) 9%, transparent);
   box-shadow: none;
 }
-.re-card-select__option.is-premium {
+.re-select-modern__option.is-premium {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 40%, transparent);
 }
-.re-card-select__option.is-premium.is-selected {
+.re-select-modern__option.is-premium.is-selected {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--status-warning) 45%, transparent);
 }
-.re-card-select__option.is-disabled {
+.re-select-modern__option.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 /* 图标位：26px 圆形，选中后转品牌浅底（与 square 布局同一语言） */
-.re-card-select__option-icon {
+.re-select-modern__option-icon {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -1110,28 +1110,28 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   overflow: hidden;
 }
-.re-card-select__option-icon :deep(img) {
+.re-select-modern__option-icon :deep(img) {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.re-card-select__option.is-selected .re-card-select__option-icon {
+.re-select-modern__option.is-selected .re-select-modern__option-icon {
   background: var(--brand-100);
   color: var(--brand-600);
 }
 
 /* 选项主体 */
-.re-card-select__option-body {
+.re-select-modern__option-body {
   flex: 1;
   min-width: 0;
 }
-.re-card-select__option-main {
+.re-select-modern__option-main {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
 }
-.re-card-select__option-label {
+.re-select-modern__option-label {
   font-size: 13px;
   font-weight: 550;
   color: var(--text-primary);
@@ -1141,13 +1141,13 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.re-card-select__option.is-selected .re-card-select__option-label {
+.re-select-modern__option.is-selected .re-select-modern__option-label {
   color: var(--brand-600);
   font-weight: 650;
 }
 
 /* 标签 chip：默认品牌浅底，显式 tagColor 时由内联 style 覆盖 */
-.re-card-select__option-tag {
+.re-select-modern__option-tag {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -1161,21 +1161,21 @@ onBeforeUnmount(() => {
   font-weight: 700;
   line-height: 1;
 }
-.re-card-select__option-tag--premium {
+.re-select-modern__option-tag--premium {
   border-color: transparent;
   background: color-mix(in srgb, var(--status-warning) 16%, transparent);
   color: color-mix(in srgb, var(--status-warning) 62%, var(--text-primary));
 }
 
 /* 次级信息行：描述 + 消耗 */
-.re-card-select__option-meta {
+.re-select-modern__option-meta {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-top: 1px;
   min-width: 0;
 }
-.re-card-select__option-desc {
+.re-select-modern__option-desc {
   flex: 1;
   min-width: 0;
   font-size: var(--font-size-small);
@@ -1185,7 +1185,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.re-card-select__option-consumption {
+.re-select-modern__option-consumption {
   flex: none;
   font-size: var(--font-size-small);
   font-weight: 600;
@@ -1194,7 +1194,7 @@ onBeforeUnmount(() => {
 }
 
 /* 选中对勾：品牌色描边对勾，出现时缩放弹入（#430 的 .u430-ck 同参数） */
-.re-card-select__check {
+.re-select-modern__check {
   flex: none;
   margin-left: auto;
   display: inline-flex;
@@ -1209,27 +1209,27 @@ onBeforeUnmount(() => {
     opacity var(--duration-fast) var(--ease-out),
     transform 0.2s var(--ease-out);
 }
-.re-card-select__option.is-selected .re-card-select__check {
+.re-select-modern__option.is-selected .re-select-modern__check {
   opacity: 1;
   transform: none;
   transition:
     opacity var(--duration-fast) var(--ease-out),
     transform 0.55s cubic-bezier(0.3, 1.9, 0.5, 1);
 }
-.re-card-select__check svg {
+.re-select-modern__check svg {
   width: 18px;
   height: 18px;
   stroke-width: 2.6;
 }
 
 /* ===== 最近区（#027 口径：标题小写距 + 行式历史项，与组标题同一语言） ===== */
-.re-card-select__history {
+.re-select-modern__history {
   flex-shrink: 0;
   padding: 2px 10px 6px;
   border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 6px;
 }
-.re-card-select__history-head {
+.re-select-modern__history-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1239,7 +1239,7 @@ onBeforeUnmount(() => {
   letter-spacing: 0.04em;
   color: var(--text-tertiary);
 }
-.re-card-select__history-clear {
+.re-select-modern__history-clear {
   border: 0;
   background: none;
   padding: 0 2px;
@@ -1249,19 +1249,19 @@ onBeforeUnmount(() => {
   color: var(--text-tertiary);
   cursor: pointer;
 }
-.re-card-select__history-clear:hover:not(:disabled) {
+.re-select-modern__history-clear:hover:not(:disabled) {
   color: var(--brand-600);
 }
-.re-card-select__history-clear:disabled {
+.re-select-modern__history-clear:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
-.re-card-select__history-list {
+.re-select-modern__history-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.re-card-select__history-item {
+.re-select-modern__history-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1275,17 +1275,17 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
 }
-.re-card-select__history-item:hover:not(.is-disabled) {
+.re-select-modern__history-item:hover:not(.is-disabled) {
   background: var(--bg-hover);
 }
-.re-card-select__history-item.is-selected {
+.re-select-modern__history-item.is-selected {
   background: color-mix(in srgb, var(--brand-500) 9%, transparent);
 }
-.re-card-select__history-item.is-disabled {
+.re-select-modern__history-item.is-disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.re-card-select__history-label {
+.re-select-modern__history-label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -1295,11 +1295,11 @@ onBeforeUnmount(() => {
   font-weight: 550;
   color: var(--text-primary);
 }
-.re-card-select__history-item.is-selected .re-card-select__history-label {
+.re-select-modern__history-item.is-selected .re-select-modern__history-label {
   color: var(--brand-600);
   font-weight: 650;
 }
-.re-card-select__history-remove {
+.re-select-modern__history-remove {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -1311,17 +1311,17 @@ onBeforeUnmount(() => {
   line-height: 1;
   opacity: 0;
 }
-.re-card-select__history-item:hover .re-card-select__history-remove,
-.re-card-select__history-item:focus-visible .re-card-select__history-remove {
+.re-select-modern__history-item:hover .re-select-modern__history-remove,
+.re-select-modern__history-item:focus-visible .re-select-modern__history-remove {
   opacity: 1;
 }
-.re-card-select__history-remove:hover {
+.re-select-modern__history-remove:hover {
   background: var(--bg-fill);
   color: var(--text-primary);
 }
 
 /* ===== 创建行（#473 口径：品牌浅底条 + 圆形加号 + kbd 提示） ===== */
-.re-card-select__create-row {
+.re-select-modern__create-row {
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1340,20 +1340,20 @@ onBeforeUnmount(() => {
   text-align: left;
   cursor: pointer;
 }
-.re-card-select__create-row:hover:not(:disabled) {
+.re-select-modern__create-row:hover:not(:disabled) {
   background: color-mix(in srgb, var(--brand-500) 12%, transparent);
 }
-.re-card-select__create-row:disabled {
+.re-select-modern__create-row:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
-.re-card-select__create-row.is-bump {
-  animation: re-card-select-create-bump 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
+.re-select-modern__create-row.is-bump {
+  animation: re-select-modern-create-bump 0.45s cubic-bezier(0.34, 1.7, 0.5, 1);
 }
-@keyframes re-card-select-create-bump {
+@keyframes re-select-modern-create-bump {
   40% { transform: scale(1.03); }
 }
-.re-card-select__create-plus {
+.re-select-modern__create-plus {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -1366,14 +1366,14 @@ onBeforeUnmount(() => {
   font-weight: 700;
   line-height: 1;
 }
-.re-card-select__create-text {
+.re-select-modern__create-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.re-card-select__create-kbd {
+.re-select-modern__create-kbd {
   flex: none;
   padding: 1px 6px;
   border-radius: var(--radius-sm);
@@ -1386,12 +1386,12 @@ onBeforeUnmount(() => {
 }
 
 /* 键盘 act 态（#430 的 is-act：与 selected 分离的浅灰底） */
-.re-card-select__option.is-act {
+.re-select-modern__option.is-act {
   background: color-mix(in srgb, var(--brand-500) 6%, transparent);
 }
 
 /* 空状态 */
-.re-card-select__empty {
+.re-select-modern__empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1402,42 +1402,42 @@ onBeforeUnmount(() => {
 }
 
 /* 滚动条 */
-.re-card-select__list::-webkit-scrollbar {
+.re-select-modern__list::-webkit-scrollbar {
   width: 6px;
 }
-.re-card-select__list::-webkit-scrollbar-track {
+.re-select-modern__list::-webkit-scrollbar-track {
   background: transparent;
 }
-.re-card-select__list::-webkit-scrollbar-thumb {
+.re-select-modern__list::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
   border-radius: 3px;
 }
-.re-card-select__list::-webkit-scrollbar-thumb:hover {
+.re-select-modern__list::-webkit-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
 
 /* ================== 减少动效 ================== */
 @media (prefers-reduced-motion: reduce) {
-  .re-card-select__trigger,
-  .re-card-select__arrow,
-  .re-card-select__search-input,
-  .re-card-select__check {
+  .re-select-modern__trigger,
+  .re-select-modern__arrow,
+  .re-select-modern__search-input,
+  .re-select-modern__check {
     transition: none;
   }
-  .re-card-select__trigger:active:not(.is-disabled) {
+  .re-select-modern__trigger:active:not(.is-disabled) {
     transform: none;
   }
-  .re-card-select__option {
+  .re-select-modern__option {
     animation: none;
   }
-  .re-card-select__create-row.is-bump {
+  .re-select-modern__create-row.is-bump {
     animation: none;
   }
-  .re-card-select__trigger-text.is-new,
-  .re-card-select__trigger-avatar.is-new {
+  .re-select-modern__trigger-text.is-new,
+  .re-select-modern__trigger-avatar.is-new {
     animation: none;
   }
-  .re-card-select__spinner {
+  .re-select-modern__spinner {
     animation-duration: 1.6s;
   }
 }
@@ -1447,7 +1447,7 @@ onBeforeUnmount(() => {
 /* ===== Popover 弹窗（teleport 到 body，必须非 scoped） =====
    外壳只定圆角 + 边框 + 投影，全部走 koi 令牌（--radius-xl / --border-default /
    --shadow-overlay 均定义在 :root / html.dark，teleport 后依然可解析）。 */
-.re-card-select__popper {
+.re-select-modern__popper {
   padding: 0 !important;
   border-radius: var(--radius-xl) !important;
   border: 1px solid var(--border-default) !important;
@@ -1455,7 +1455,7 @@ onBeforeUnmount(() => {
   box-shadow: var(--shadow-overlay) !important;
   overflow: hidden;
 }
-.re-card-select__popper .el-popover__title {
+.re-select-modern__popper .el-popover__title {
   display: none;
 }
 </style>

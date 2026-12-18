@@ -215,6 +215,40 @@ function disposeMesh(): void {
   mesh = null;
 }
 
+/** 盒式投影 UV：只按面朝向做平面投影，商品页拿到 GLB 后可自行贴图 */
+function applyBoxUv(geometry: THREE.BufferGeometry): void {
+  const position = geometry.getAttribute("position");
+  const normal = geometry.getAttribute("normal");
+  if (!position || !normal) return;
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox;
+  if (!box) return;
+  const sizeX = box.max.x - box.min.x || 1;
+  const sizeY = box.max.y - box.min.y || 1;
+  const sizeZ = box.max.z - box.min.z || 1;
+  const uv = new Float32Array(position.count * 2);
+  for (let i = 0; i < position.count; i++) {
+    const fx = (position.getX(i) - box.min.x) / sizeX;
+    const fy = (position.getY(i) - box.min.y) / sizeY;
+    const fz = (position.getZ(i) - box.min.z) / sizeZ;
+    const nx = Math.abs(normal.getX(i));
+    const ny = Math.abs(normal.getY(i));
+    const nz = Math.abs(normal.getZ(i));
+    let u = fx;
+    let v = fy;
+    if (nx >= ny && nx >= nz) {
+      u = fz;
+      v = fy;
+    } else if (ny >= nx && ny >= nz) {
+      u = fx;
+      v = fz;
+    }
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = v;
+  }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+}
+
 function applyMesh(data: SilhouetteMeshData): void {
   meshData.value = data;
   if (!scene) return;
@@ -224,8 +258,10 @@ function applyMesh(data: SilhouetteMeshData): void {
   geometry.setAttribute("position", new THREE.BufferAttribute(data.positions, 3));
   geometry.setIndex(new THREE.BufferAttribute(data.indices, 1));
   geometry.computeVertexNormals();
+  applyBoxUv(geometry);
   geometry.computeBoundingSphere();
   mesh = new THREE.Mesh(geometry, ensureMaterial());
+  mesh.castShadow = true;
   scene.add(mesh);
   // 首次出网格时把相机拉到「刚好装下模型」的距离，之后不再打扰用户的视角
   if (firstBuild) fitView();
@@ -337,9 +373,12 @@ function destroyStage(): void {
   disposeMesh();
   controls?.dispose();
   controls = null;
-  grid?.geometry.dispose();
-  (grid?.material as THREE.Material | undefined)?.dispose();
-  grid = null;
+  if (floor) {
+    floor.geometry.dispose();
+    (floor.material as THREE.Material).dispose();
+    if (scene) scene.remove(floor);
+    floor = null;
+  }
   material?.dispose();
   material = null;
   if (renderer) {
@@ -447,6 +486,26 @@ async function resolveMasks(
     if (slot.mask) pairs.push({ direction, slot });
   }
   return pairs;
+}
+
+async function exportGlb(): Promise<void> {
+  if (!mesh || exporting.value) return;
+  exporting.value = true;
+  try {
+    const exporter = new GLTFExporter();
+    const buffer = (await exporter.parseAsync(mesh, { binary: true, onlyVisible: true })) as ArrayBuffer;
+    const blob = new Blob([buffer], { type: "model/gltf-binary" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `silhouette-model-${meshData.value?.stats.triangles ?? 0}.glb`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 3000);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : "导出 GLB 失败");
+  } finally {
+    exporting.value = false;
+  }
 }
 
 async function build(): Promise<void> {
