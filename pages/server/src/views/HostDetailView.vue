@@ -13,8 +13,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import ReButton from "@repo/ui/re-button";
 import { fetchHostProfile, fetchHostProfileSection, getHost } from "../api";
+import { fetchHostHistory } from "../api/hostHistory";
 import { hostAssetsSse } from "../services/realtime";
-import ArgusProcesses, { type WholeMachine } from "../components/profile/ArgusProcesses.vue";
+import ArgusProcesses, { type HistoryPointLite, type WholeMachine } from "../components/profile/ArgusProcesses.vue";
 import type { HostSpec } from "../components/profile/ProcessHostSpec.vue";
 
 const route = useRoute();
@@ -112,6 +113,8 @@ async function loadDisks(): Promise<void> {
 
 /** 全机口径（CPU/内存/缓存/分页缓冲/线程/句柄/运行时长）：表头合计与底栏都读它 */
 const whole = ref<WholeMachine | null>(null);
+/** 历史样本：给顶部图表铺底（只取一次，之后由推送追加） */
+const history = ref<HistoryPointLite[]>([]);
 /** 后端推送计数：进程分区推送到达一次加一，进程页据此静默重取 */
 const sectionTick = ref(0);
 let offSection: (() => void) | null = null;
@@ -124,8 +127,9 @@ function applyWhole(info: Record<string, unknown> | null | undefined): void {
   };
   whole.value = {
     cpuPercent: n(info.cpuPercent),
-    memUsedMb: n(info.memoryMb),
+    memUsedMb: n(info.memoryUsedMb) ?? n(info.memoryMb),
     memTotalMb: n(info.memoryTotalMb),
+    memPercent: n(info.memoryUsage),
     cachedBytes: n(info.cachedBytes),
     pagefileUsedMb: n(info.pagefileUsedMb),
     pagefileTotalMb: n(info.pagefileTotalMb),
@@ -134,6 +138,10 @@ function applyWhole(info: Record<string, unknown> | null | undefined): void {
     handleCount: n(info.handleCount),
     processCount: n(info.processCount),
     gpuPercent: n(info.gpuPercent),
+    diskReadKbs: n(info.diskReadKbs),
+    diskWriteKbs: n(info.diskWriteKbs),
+    netRxKb: n(info.networkRxKb),
+    netTxKb: n(info.networkTxKb),
   };
 }
 
@@ -149,6 +157,29 @@ async function loadWhole(): Promise<void> {
     applyWhole((profile?.info ?? null) as Record<string, unknown> | null);
   } catch {
     whole.value = null;
+  }
+}
+
+/** 历史样本铺底：一次取最近 60 点画顶部折线 */
+async function loadHistorySeed(): Promise<void> {
+  const id = hostId.value;
+  if (!id) {
+    history.value = [];
+    return;
+  }
+  try {
+    const points = await fetchHostHistory(id);
+    history.value = (points ?? []).slice(-60).map(p => ({
+      cpuPercent: p.cpuPercent ?? null,
+      memPercent: p.memPercent ?? null,
+      diskReadKbs: p.diskReadKbs ?? null,
+      diskWriteKbs: p.diskWriteKbs ?? null,
+      netRxKb: p.netRxKb ?? null,
+      netTxKb: p.netTxKb ?? null,
+      gpuPercent: (p as Record<string, unknown>).gpuPercent as number | null ?? null,
+    }));
+  } catch {
+    history.value = [];
   }
 }
 
@@ -176,12 +207,14 @@ function reload(): void {
   void loadHost();
   void loadDisks();
   void loadWhole();
+  void loadHistorySeed();
 }
 
 watch(hostId, () => {
   hostRecord.value = null;
   hostName.value = "";
   specDisks.value = [];
+  history.value = [];
   reload();
 }, { immediate: false });
 
@@ -214,6 +247,7 @@ onBeforeUnmount(() => {
       :spec="spec"
       :whole="whole"
       :push-tick="sectionTick"
+      :history="history"
     />
   </div>
 </template>

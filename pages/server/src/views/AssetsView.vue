@@ -16,7 +16,7 @@ import { computed, onMounted, onBeforeUnmount, ref, reactive, watch, defineAsync
 import type { Component } from "vue";
 import ReContextMenu, { type ReContextMenuItem } from "@repo/ui/re-context-menu";
 import { useRoute, useRouter } from "vue-router";
-import { queryHosts, saveHost, delHost, switchHost, getGroups, getIdentities, listBoundIdentities, bindIdentity, unbindIdentity, scanPorts } from "../api"
+import { queryHosts, saveHost, delHost, switchHost, getGroups, getIdentities, listBoundIdentities, bindIdentity, unbindIdentity } from "../api"
 import { fetchSystemConfigs, applySystemConfig, collectPushSections, fetchNativeCapability, type PushSectionConfig, type SysInformerCapability } from "../api/hostProfile";
 import { bumpHighlightRules } from "../utils/hostHighlight";;/**
  * 以下几屏只在「工作区页签」里按需出现，经 defineAsyncComponent 懒加载：
@@ -91,14 +91,11 @@ import ReButton from "@repo/ui/re-button";
 import ReScrollbar from "@repo/ui/re-scrollbar";
 import {
   identityAuthSuffix,
-  parsePorts,
-  portTip,
   protocolOf,
   remotePortOf,
   sortHosts as sortHostsPure,
   splitTags,
   type Host,
-  type PortItem,
   type SortMode,
 } from "./hostDisplay";
 
@@ -135,7 +132,6 @@ const liveOnline = ref<Record<number, number>>({});
 let unsubDelay: (() => void) | undefined;
 let unsubOnline: (() => void) | undefined;
 let unsubMetrics: (() => void) | undefined;
-let unsubPortScan: (() => void) | undefined;
 
 /** 左侧主机区检索与筛选 */
 const keyword = ref("");
@@ -437,15 +433,6 @@ const identityOptions = computed(() => identities.value.map(i => ({
 })));
 const groupOptions = computed(() => groups.value.map(g => ({ label: g.serverGroupName, value: g.id })));
 
-/** 端口扫描（后台异步，完成后由 host-portscan socket 事件回填，不阻塞/轮询） */
-async function scanHostPorts(h: Host): Promise<void> {
-  try {
-    const r: any = await scanPorts(h.id);
-    message.success(r?.msg || `端口扫描已开始，完成后自动更新 ${h.serverHostAddress}`);
-  } catch (e) {
-    message.error(String((e as Error)?.message ?? e));
-  }
-}
 /**
  * 分组 ID 查名称
  * @param id 分组 ID
@@ -1188,7 +1175,6 @@ const hostMenuItems = computed<ReContextMenuItem[]>(() => {
       { label: "调度信息", icon: "Clock", command: "schedule" },
       { separator: true },
       { group: "巡检与软件" },
-      { label: "端口扫描", icon: "Aim", command: "scan" },
       { label: "软件管理", icon: "Box", command: "software" },
       { label: "软件实例", icon: "Cpu", command: "software-instance" },
       { separator: true },
@@ -1327,9 +1313,6 @@ function ctxCommand(cmd: string): void {
     case "edit":
       openEdit(h);
       break;
-    case "scan":
-      scanHostPorts(h);
-      break;
     case "software":
       openTab(h, "software");
       break;
@@ -1440,8 +1423,6 @@ function cloneHost(h: Host): void {
     serverHostDelayMs: null,
     serverHostLastCollectTime: null,
     serverHostLastDelayTime: null,
-    serverHostPorts: null,
-    serverHostLastPortScanTime: null,
     serverHostOnlineTime: undefined,
   };
   formVisible.value = true;
@@ -2029,7 +2010,6 @@ const statusOverviewRows = computed<MetricRow[]>(() => {
     { label: "分组", value: groupName(h.serverGroupId) },
     { label: "标签", value: dash(splitTags(h.serverHostTags).join(" / ")) },
     { label: "最近采集", value: dash(h.serverHostLastCollectTime) },
-    { label: "已扫描端口", value: parsePorts(h.serverHostPorts).length ? `${parsePorts(h.serverHostPorts).length} 个` : "未扫描", tip: portTip(h) },
     { label: "Agent", value: h.serverHostAgentInstalled === 1 ? `v${h.serverHostAgentVersion || "?"}` : "未安装" },
   ];
   // 句柄 / iNode 不是每台主机都取得到（Windows 无 inode、采集通道也可能没回），
@@ -2306,26 +2286,6 @@ onMounted(() => {
       }
     } catch { /* 静默 */ }
   });
-  // 端口扫描完成：后台异步扫描落库后推送，实时回填端口字段与扫描时间
-  unsubPortScan = socket?.subscribe("monitor", "host-portscan", (msg) => {
-    try {
-      const d = (msg.data ?? msg) as {
-        hostId?: number; success?: boolean; openCount?: number;
-        elapsedSeconds?: number; portsJson?: string | null; scanTime?: string; error?: string;
-      };
-      if (!d || d.hostId == null) return;
-      const target = hosts.value.find(h => h.id === d.hostId);
-      if (target) {
-        target.serverHostPorts = d.portsJson ?? "[]";
-        target.serverHostLastPortScanTime = d.scanTime ?? null;
-      }
-      if (d.success) {
-        message.success(`端口扫描完成：发现 ${d.openCount ?? 0} 个开放端口（耗时 ${d.elapsedSeconds ?? 0}s）`);
-      } else {
-        message.error(`端口扫描失败：${d.error ?? "未知错误"}`);
-      }
-    } catch { /* 静默 */ }
-  });
 });
 onBeforeUnmount(() => {
   hostAssetsSse.close();
@@ -2333,7 +2293,6 @@ onBeforeUnmount(() => {
   unsubDelay?.();
   unsubOnline?.();
   unsubMetrics?.();
-  unsubPortScan?.();
 });
 
 /** 实时在线状态（socket 优先，回退 host.serverHostOnline；本机恒在线） */

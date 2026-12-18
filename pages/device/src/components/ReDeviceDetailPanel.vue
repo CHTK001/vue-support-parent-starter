@@ -392,6 +392,7 @@ import ReDeviceMetricPanel from '../components/ReDeviceMetricPanel.vue'
 import DeviceStatusPulse from '../components/DeviceStatusPulse.vue'
 import { RTSP_GATEWAY } from '../utils/streamConfig'
 import { deviceApi } from '../api/deviceApi'
+import type { DeviceChannel } from '../types/device'
 import { detailTabKeys, isPlayable } from '../utils/deviceCapability'
 import { getCategoryLabel } from '../utils/deviceCategory'
 import {
@@ -574,11 +575,11 @@ const channelOptions = computed(() => {
   }))
 })
 
-const channelListForMulti = computed(() =>
+const channelListForMulti = computed<DeviceChannel[]>(() =>
   channelOptions.value.map((ch: { no: number; name: string }) => ({
     deviceChannelNo: ch.no,
     deviceChannelName: ch.name
-  }))
+  })) as unknown as DeviceChannel[]
 )
 
 const timeline = computed<TimelineItem[]>(() => {

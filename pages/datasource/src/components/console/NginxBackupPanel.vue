@@ -19,7 +19,7 @@
         <ReOption v-for="f in files" :key="f.path" :value="f.path" :label="f.path" />
       </ReSelect>
       <ReButton layout="square" icon="CopyDocument" tip="立即备份" data-testid="ngb-btn-backup" :loading="backing" :disabled="!configPath" @click="doBackup" />
-      <ReButton layout="square" icon="Refresh" tip="刷新列表" data-testid="ngb-btn-refresh" :loading="loading" @click="load" />
+      <ReButton layout="square" icon="Refresh" tip="刷新列表" data-testid="ngb-btn-refresh" :loading="loading" @click="load()" />
       <template v-if="backups.length">
         <ElCheckbox v-model="allSelected" data-testid="ngb-check-all">全选</ElCheckbox>
         <ReButton
@@ -543,7 +543,7 @@ function formatSize(bytes: number | null | undefined): string {
   return `${v.toFixed(i === 0 ? 0 : 1)}${units[i]}`;
 }
 
-watch(() => props.datasourceId, load);
+watch(() => props.datasourceId, () => load());
 onMounted(load);
 
 defineExpose({ load });

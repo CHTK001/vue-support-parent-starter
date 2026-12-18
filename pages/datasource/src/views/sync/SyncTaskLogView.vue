@@ -287,7 +287,7 @@
             <ReButton size="small" icon="CopyDocument" :disabled="!visibleDetailLines.length" @click="copyVisibleLines">复制当前筛选</ReButton>
           </div>
           <div class="flow-lines-tools">
-            <ReSegmented v-model="detailLineFilter" :options="DETAIL_LINE_FILTERS" class="flow-seg" />
+            <ReSegmented v-model="detailLineFilter" :options="[...DETAIL_LINE_FILTERS]" class="flow-seg" />
             <span class="flow-lines-count">显示 {{ visibleDetailLines.length }} / {{ expandedDetailLines.length }} 行</span>
           </div>
           <div v-if="visibleDetailLines.length" class="flow-lines">

@@ -157,7 +157,7 @@
         </ReFormItem>
         <ReFormItem v-if="composeMode === 'MANUAL'" label="组卷模板">
           <el-select v-model="createForm.templateId" placeholder="不使用模板" clearable style="width: 100%">
-            <ReOption v-for="t in templateOptions" :key="t.templateId" :label="t.templateName" :value="t.templateId" />
+            <ReOption v-for="t in templateOptions" :key="t.templateId" :label="t.templateName" :value="t.templateId ?? ''" />
           </el-select>
         </ReFormItem>
         <template v-if="composeMode === 'AI'">

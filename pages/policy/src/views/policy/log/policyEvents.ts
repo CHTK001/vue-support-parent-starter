@@ -28,6 +28,13 @@ export interface PolicyLogEvent {
 const MAX_EVENTS = 300;
 let seq = 0;
 const listeners = new Set<(e: PolicyLogEvent) => void>();
+/** 最近事件（新在前）：晚订阅的页面（如切走再切回日志管理）也能看到已发生的事 */
+const history: PolicyLogEvent[] = [];
+
+/** 读最近事件（新在前，最多 300 条） */
+export function getPolicyLogHistory(): PolicyLogEvent[] {
+  return history.slice();
+}
 
 /** 推一条事件（各实现在成功路径上调用） */
 export function emitPolicyLog(source: PolicyLogSource, event: string, detail: unknown): PolicyLogEvent {
@@ -39,6 +46,8 @@ export function emitPolicyLog(source: PolicyLogSource, event: string, detail: un
     detail: typeof detail === "string" ? detail : JSON.stringify(detail ?? {}),
   };
   if (entry.detail.length > 500) entry.detail = entry.detail.slice(0, 500) + "…";
+  history.unshift(entry);
+  if (history.length > MAX_EVENTS) history.length = MAX_EVENTS;
   listeners.forEach((fn) => {
     try {
       fn(entry);

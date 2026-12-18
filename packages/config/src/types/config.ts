@@ -1294,7 +1294,13 @@ export interface AiChatConfig {
 }
 
 /** Socket 协议类型（多协议统一管理） */
-export type SocketProtocol = "socketio" | "websocket" | "sse";
+export type SocketProtocol =
+  | "socketio"
+  | "websocket"
+  | "sse"
+  | "sse-server"
+  | "ndjson"
+  | "jsonl";
 
 /** Socket 连接配置 */
 export interface SocketConfig {

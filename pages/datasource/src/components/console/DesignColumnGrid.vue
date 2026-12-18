@@ -235,8 +235,8 @@ const asRow = (cellRow: Record<string, unknown>): DesignColumnRow => cellRow as 
  * @param arg el-table 的 row-class-name 回调参数
  * @return 行类名
  */
-function rowClassName(arg: { row: Record<string, unknown> }): string {
-  return dirtyOf(asRow(arg.row)) ? "dcg-row dirty" : "dcg-row";
+function rowClassName(row: Record<string, unknown>): string {
+  return dirtyOf(asRow(row)) ? "dcg-row dirty" : "dcg-row";
 }
 </script>
 

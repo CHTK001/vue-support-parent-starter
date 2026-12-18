@@ -2,20 +2,26 @@
 /**
  * TDUCK 低代码表单平台（iframe 嵌入）。
  *
- * 令牌由宿主经 postMessage 注入：TDUCK 侧只认这条通道，不再自行登录。
- * 目标源必须写死（不能 '*'），并由 VITE_TDUCK_URL 指定地址。
+ * 嵌入约定（与 TDUCK 前端 `utils/embed.js` 对应）：
+ * - iframe 地址带 `?embed=1`，TDUCK 隐藏自己的品牌顶栏与左侧菜单，内容区吃满；
+ * - 导航由宿主菜单驱动：路由 `meta.tduckPath` 变化时 postMessage `tduck-navigate`；
+ * - 令牌与设计令牌都在 iframe load 后注入，目标源写死（不能 `'*'`）。
  */
-import { computed, onBeforeUnmount, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { getAccessToken } from "@repo/utils";
 
 const TDUCK_URL = (import.meta.env.VITE_TDUCK_URL as string | undefined) || "http://127.0.0.1:8787/";
 const TDUCK_ORIGIN = new URL(TDUCK_URL).origin;
+const EMBED_SRC = `${TDUCK_URL}${TDUCK_URL.includes("?") ? "&" : "?"}embed=1`;
 
+const route = useRoute();
 const frame = ref<HTMLIFrameElement | null>(null);
 const loaded = ref(false);
 const error = ref("");
 
 const stateText = computed(() => (error.value ? error.value : loaded.value ? "已连接" : "正在载入 TDUCK…"));
+const currentPath = computed(() => (route.meta.tduckPath as string | undefined) || "/home");
 
 /** 从宿主存储里取昵称（取不到就用占位，不伪造身份） */
 function displayName(): string {
@@ -31,39 +37,74 @@ function displayName(): string {
   return "平台用户";
 }
 
-/** iframe 每次加载后注入令牌（刷新/重新挂载都能恢复） */
-function injectToken(): void {
-  const target = frame.value?.contentWindow;
-  if (!target) {
-    return;
-  }
+/** 读取平台设计令牌（koi 变量），交给 TDUCK 覆盖 Element 主色与底色 */
+function readTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const pick = (...names: string[]) => {
+    for (const name of names) {
+      const value = style.getPropertyValue(name).trim();
+      if (value) return value;
+    }
+    return "";
+  };
+  return {
+    brand: pick("--brand-500", "--el-color-primary"),
+    background: pick("--bg-body", "--bg-container", "--el-bg-color"),
+    surface: pick("--bg-container", "--el-bg-color"),
+    text: pick("--text-primary", "--el-text-color-primary"),
+    border: pick("--border-default", "--el-border-color"),
+    radius: pick("--radius-lg", "--radius-md"),
+    fontFamily: pick("--font-family-base"),
+    dark: document.documentElement.classList.contains("dark"),
+  };
+}
+
+function post(message: Record<string, unknown>): void {
+  frame.value?.contentWindow?.postMessage(message, TDUCK_ORIGIN);
+}
+
+/** iframe 每次加载后注入令牌、主题与当前路由（刷新/重新挂载都能恢复） */
+function syncFrame(): void {
   const token = getAccessToken();
   if (!token) {
     error.value = "未获取到登录令牌，请重新登录后再打开";
     return;
   }
   error.value = "";
-  target.postMessage({ type: "tduck-token", token, name: displayName() }, TDUCK_ORIGIN);
+  post({ type: "tduck-token", token, name: displayName() });
+  post({ type: "tduck-theme", tokens: readTheme() });
+  post({ type: "tduck-navigate", path: currentPath.value });
 }
 
 function onLoad(): void {
   loaded.value = true;
-  injectToken();
+  syncFrame();
 }
 
+// 宿主菜单切换时驱动 iframe 内路由（组件会被复用，不能只靠 iframe load）
+watch(currentPath, (path) => post({ type: "tduck-navigate", path }));
+// 明暗主题切换时同步一次设计令牌（class 变化不是响应式的，用 MutationObserver 观察）
+let themeObserver: MutationObserver | null = null;
+onMounted(() => {
+  themeObserver = new MutationObserver(() => post({ type: "tduck-theme", tokens: readTheme() }));
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+});
+
 onBeforeUnmount(() => {
+  themeObserver?.disconnect();
+  themeObserver = null;
   // 退出宿主页面时通知 TDUCK 丢弃内存令牌
-  frame.value?.contentWindow?.postMessage({ type: "tduck-logout" }, TDUCK_ORIGIN);
+  post({ type: "tduck-logout" });
 });
 </script>
 
 <template>
   <div class="tduck-frame">
-    <p class="tduck-frame__state" :class="{ 'is-error': !!error }">{{ stateText }}</p>
+    <p v-if="!loaded || error" class="tduck-frame__state" :class="{ 'is-error': !!error }">{{ stateText }}</p>
     <iframe
       ref="frame"
       class="tduck-frame__iframe"
-      :src="TDUCK_URL"
+      :src="EMBED_SRC"
       title="TDUCK 表单平台"
       allow="clipboard-read; clipboard-write"
       @load="onLoad"

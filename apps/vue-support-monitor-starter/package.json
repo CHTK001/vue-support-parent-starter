@@ -34,7 +34,7 @@
     "@pages/docker": "workspace:*",
     "@pages/filesystem": "workspace:*",
     "@pages/job": "workspace:*",
-    "@pages/logger": "workspace:*",
+    "@pages/trace": "workspace:*",
     "@pages/lowcode": "workspace:*",
     "@pages/monitor": "workspace:*",
     "@pages/oauth": "workspace:*",

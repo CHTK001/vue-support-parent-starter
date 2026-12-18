@@ -22,8 +22,6 @@ export const getVncCredential = (hostId: number, identityId?: number | null) =>
     .then(r => unwrapResult<{ username: string; password: string }>(r));
 export const detectHost = (id: number) =>
   http().post(`${B}/host/${id}/detect`).then(r => unwrapResult<any>(r));
-export const scanPorts = (id: number) =>
-  http().post(`${B}/host/${id}/scan-ports`).then(r => unwrapResult<any>(r));
 export const testPrometheusHost = (id: number) =>
   http().post(`${B}/host/${id}/test-prometheus`).then(r => unwrapResult<string>(r));
 // ===== 软件管理（包管理器：检索 / 安装 / 卸载 / 升级 / 已安装） =====
@@ -92,18 +90,6 @@ export const saveIdentity = (id: number | null, d: any) => id != null
   ? http().put(`${B}/identity/${id}`).data(writeCredentialBody(d, 'identity')).then(r => unwrapResult<any>(r))
   : http().post(`${B}/identity`).data(writeCredentialBody(d, 'identity')).then(r => unwrapResult<any>(r));
 export const delIdentity = (id: number) => http().delete(`${B}/identity/${id}`).then(r => unwrapResult<boolean>(r));
-
-// ===== 邮箱账号信箱 (MAILBOX 身份, IMAP / 临时邮箱 API) =====
-export const listMailbox = (identityId: number, folder?: string, limit = 20) =>
-  http().get(`${B}/identity/${identityId}/mailbox/list?folder=${folder ?? ''}&limit=${limit}`).then(r => unwrapResult<any[]>(r));
-export const getMailboxMessage = (identityId: number, folder?: string, subject?: string) =>
-  http().get(`${B}/identity/${identityId}/mailbox/message?folder=${folder ?? ''}${subject ? `&subject=${encodeURIComponent(subject)}` : ''}`).then(r => unwrapResult<any>(r));
-export const createTempEmail = (provider: string) =>
-  http().post(`${B}/identity/mailbox/temp-create?provider=${encodeURIComponent(provider)}`).then(r => unwrapResult<{ email: string; provider: string }>(r));
-export const registerMailbox = (identityId: number, clientId: string) =>
-  http().post(`${B}/identity/${identityId}/mailbox/register?clientId=${encodeURIComponent(clientId)}`).then(r => unwrapResult<void>(r));
-export const unregisterMailbox = (clientId: string) =>
-  http().delete(`${B}/identity/mailbox/unregister?clientId=${encodeURIComponent(clientId)}`).then(r => unwrapResult<void>(r));
 
 // ===== SFTP 文件管理 =====
 export const sftpList = (hostId: number, path: string, identityId?: number | null) =>

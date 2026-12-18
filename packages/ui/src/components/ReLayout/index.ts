@@ -13,3 +13,4 @@ const plugin: Plugin = {
 export { plugin as install };
 export default ReLayout;
 export type { ReLayoutTab } from './types';
+export type { ReLayoutMenu, ReLayoutMenuItem } from './types';

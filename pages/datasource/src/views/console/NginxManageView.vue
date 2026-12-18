@@ -26,7 +26,7 @@
             <ReOption
               v-for="d in sources"
               :key="d.id"
-              :value="d.id"
+              :value="d.id ?? ''"
               :label="d.name || `${d.host}:${d.port || 22}`"
             />
           </ReSelect>

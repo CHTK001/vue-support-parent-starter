@@ -19,6 +19,7 @@
 | 四个收敛页签（热更新 / 限流 / 灰度 / 接口管控）深链到策略中心模块 | 支持 | 同上（`convergeDeepLink_*` 四条） |
 | 策略中心：模块下拉、键编辑、保存回执、快照、回滚、导入导出、删除、台账、审计、回放 | 支持 | 生产级浏览器 31/31（`temp/policy-accept/accept.mjs`，`results.json`+截图 01-20） |
 | 策略中心热重载（开关/查询区间等） | 支持 | 连续请求探针 13/13（`temp/policy-accept/hotreload-api*.log`） |
+| 日志管理（第 9 分区）：各实现经 `policyEvents` 推事件，页内订阅展示，来源过滤 / 暂停 / 继续 / 清空 / 刷新命中 | 支持 | 事件接线：访问名单、消息头、模块配置、`usePolicyHit` 命中增量；探针 `accept-log.mjs`（11 项）与 `accept.mjs` 的 7 条 `log*` 断言 |
 | IP 规则新增/删除（取消零请求、确认 DELETE 200、行消失）、账号空值拦截 | 未实测（本轮收尾） | `temp/policy-accept/accept-write.mjs` 已就绪；194:18170 内存抖动导致登录 502，待后端恢复复跑 |
 
 ## 3. SPI 支持矩阵
@@ -32,6 +33,7 @@
 - ~~修掉「本包深导入 `@pages/system` 内部文件」导致的宿主构建失败~~（2026-12-17，证据：`policyApi.ts`/`policyTypes.ts` 曾写 `@pages/system/src/api/*`，经包 `exports` 的 `./*` 映射解析成 `pages/system/src/src/api/*`（`UNRESOLVED_IMPORT`）→ system 壳整站构建失败、签到/打卡页面随之打不开；改为包导出映射路径 `@pages/system/api/systemApi`、`@pages/system/api/types`；`HitDialog` 的 `ReEChart` 改为包内副本 `views/policy/components/ReEChart.vue`。复验：`npx vite build`（system 壳）`built in 7m45s` 成功，四页真实挂载）
 - ~~字段说明图标被撑满面板（第 3 张截图的巨大「i」）~~（2026-12-18，证据：裸 `<InfoFilled>` 无 `el-icon` 包装、SVG 无宽高约束 → 在 flex 行里按容器撑满；改为 `<el-icon :size="14" class="pcenter__hint-icon">` + CSS `width/height:14px; flex:0 0 auto`；探针新增 `hintIconSized` 断言，实测 `14x14`，`accept.mjs` 32/32）
 - ~~左侧导航背景/选中态改用 koi 令牌，页签标签改成功能名~~（2026-12-18，用户要求：① 背景色取 koi 变量；② 不再笼统叫「策略」。证据：`--policy-nav-bg: var(--bg-fill)`、`--policy-nav-on-bg: var(--brand-500)`、`--policy-nav-on-fg: var(--text-inverse)`、`--policy-surface/--policy-line → var(--bg-container)/var(--border-subtle)`；zh/en 的 `workspace`「功能分区」、`overview`「总览」、`center`「模块配置」与 converge 文案/goto 同步改名，探针改为按 aria 关键字匹配）
+- ~~左侧与右侧同色 + 新增「日志管理」第 9 分区，数据由各实现推事件~~（2026-12-18，用户要求：① 背景与右侧一致；② 左侧不够；③ 要日志管理、数据由各实现 event 推送。证据：`--policy-nav-bg → var(--bg-container)`；`PolicyLogTab.vue` + `views/policy/log/policyEvents.ts`（`emitPolicyLog`/`onPolicyLog`，环形 300 条），接线访问名单/消息头/模块配置/`usePolicyHit`；探针 `accept-log.mjs` 与 `accept.mjs` 的 `log*` 断言）
 
 ## 5. 任务：进行中
 
@@ -50,3 +52,4 @@
 - 验收资产：`temp/policy-accept/{accept.mjs,accept-full.mjs,accept-write.mjs,serve-real.mjs,run-seg.ps1,run-until-up.ps1,cleanup-all.mjs}`；报告 `D:\ch\验收报告\04-系统\策略中心\策略中心.md`。
 - 2026-12-18 视觉口径：左侧导航（`.policy-nav`）只认 koi 令牌——底色 `--bg-fill`、选中 `--brand-500` + `--text-inverse`、分隔线 `--border-subtle`、卡片底 `--bg-container`；页签标签是**功能名**（总览 / 热更新配置 / 限流策略 / 访问名单 / 灰度配置 / 消息头拦截 / 接口管控 / 模块配置），不再用「策略总览 / 策略中心」这类笼统说法（converge 文案与 goto 按钮同步改名）。
 - **裸 EP 图标必须包 `el-icon` 或显式定尺寸**：`<InfoFilled />` 直接放进 flex 行时 SVG 没有宽高约束，会按容器撑满（本轮整块配置面板被一个「i」占满）；本包已把该点固化为探针断言 `hintIconSized`（boundingBox ≤ 20px），改图标时先跑它。
+- **日志总线的两条硬口径（2026-12-18）**：① 事件必须**留历史**（`getPolicyLogHistory()`，环形 300 条），否则「在消息头点重载 → 切到日志管理」必然看不到（订阅发生在事件之后，实测 `logEventFromAction rows=0`）；② 命中汇总**不得阻塞首屏**（`seeded` 一进入就置 true，`mergeHitSnapshot()` 异步补），否则后端慢时列表一直显示「正在读取命中汇总」。`PolicyLogTab` 已按此实现；探针 `accept-log.mjs`（11 项）与 `accept.mjs` 的 7 条 `log*` 断言覆盖。

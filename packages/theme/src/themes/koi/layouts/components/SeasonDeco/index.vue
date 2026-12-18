@@ -9,9 +9,17 @@
     <span class="season-deco__lantern season-deco__lantern--left" v-html="lanternFu" />
     <span class="season-deco__lantern season-deco__lantern--right" v-html="lanternChun" />
     <span class="season-deco__blossom" v-html="blossom" />
-    <div class="season-deco__couplet season-deco__couplet--left">春回大地千山秀</div>
-    <div class="season-deco__couplet season-deco__couplet--right">福满人间万事兴</div>
-    <div class="season-deco__banner">新春大吉</div>
+    <Teleport :key="`banner-${teleportKey}`" to=".layout-header, .layout-group-header" :disabled="!headerTarget">
+      <div class="season-deco__banner" aria-hidden="true">{{ bannerText }}</div>
+    </Teleport>
+    <Teleport :key="`couplet-${teleportKey}`" to=".el-aside" :disabled="!asideTarget">
+      <div class="season-deco__couplet season-deco__couplet--aside" aria-hidden="true">
+        <span class="season-deco__couplet-text">{{ coupletLeft }}</span>
+      </div>
+    </Teleport>
+    <div class="season-deco__couplet season-deco__couplet--right" aria-hidden="true">
+      <span class="season-deco__couplet-text">{{ coupletRight }}</span>
+    </div>
     <div class="season-deco__window season-deco__window--left" />
     <div class="season-deco__window season-deco__window--right" />
     <canvas ref="canvasRef" class="season-deco__fireworks" />
@@ -34,6 +42,32 @@ import blossom from "../../../../../styles/skins/spring-festival/assets/blossom.
  */
 const globalStore = useGlobalStore();
 const isSpringFestival = computed(() => globalStore.themeSkin === "spring-festival");
+
+/* 对联文案随机：每次挂载从同一池里抽一副（左右成对），横批独立抽；刷新页面即换一副。 */
+const COUPLET_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ["春回大地千山秀", "福满人间万事兴"],
+  ["天增岁月人增寿", "春满乾坤福满门"],
+  ["万里春光开画卷", "千家灯火照人间"],
+  ["门迎百福福星照", "户纳千祥祥云开"],
+  ["梅花点点报春信", "爆竹声声辞旧岁"],
+];
+const BANNERS: readonly string[] = ["新春大吉", "万事如意", "五福临门", "迎春接福", "岁岁平安"];
+const pick = (len: number) => Math.floor(Math.random() * len);
+const pickedPair = COUPLET_PAIRS[pick(COUPLET_PAIRS.length)] ?? COUPLET_PAIRS[0];
+const coupletLeft = pickedPair[0];
+const coupletRight = pickedPair[1];
+const bannerText = BANNERS[pick(BANNERS.length)] ?? BANNERS[0];
+
+/* 横批挂到顶栏、上联挂到侧栏底部：用 Teleport 到既有骨架，目标不存在时回落内联位置。
+   布局切换会换掉 header/aside 节点，切 layout 时重新解析并强制 Teleport 重挂。 */
+const headerTarget = ref(false);
+const asideTarget = ref(false);
+const teleportKey = ref(0);
+function resolveTargets() {
+  if (typeof document === "undefined") return;
+  headerTarget.value = !!document.querySelector(".layout-header, .layout-group-header");
+  asideTarget.value = !!document.querySelector(".el-aside");
+}
 
 /**
  * 页面不可见时暂停装饰动画（切后台/切标签页）。
@@ -179,6 +213,8 @@ onMounted(() => {
   document.addEventListener("visibilitychange", syncPaused);
   window.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
   requestAnimationFrame(() => {
+    resolveTargets();
+    teleportKey.value += 1;
     resize();
     if (canvasRef.value?.parentElement && typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => resize());
@@ -189,13 +225,15 @@ onMounted(() => {
 });
 
 watch(
-  () => [globalStore.themeSkin, globalStore.seasonDecoDensity],
+  () => [globalStore.themeSkin, globalStore.seasonDecoDensity, globalStore.layout],
   () => {
     if (!isSpringFestival.value) {
       stopFireworks();
       return;
     }
     requestAnimationFrame(() => {
+      resolveTargets();
+      teleportKey.value += 1;
       resize();
       scheduleAmbient();
     });

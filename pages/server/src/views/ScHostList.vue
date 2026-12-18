@@ -17,7 +17,6 @@ import {
   importHosts,
   batchUpdateStatus,
   batchMoveGroup,
-  scanPorts,
   testPrometheusHost,
 } from '../api';
 import ScHostFormDialog from '../components/ScHostFormDialog.vue';
@@ -404,24 +403,6 @@ async function onTestConnect(row: HostRow): Promise<void> {
 }
 
 /**
- * 端口扫描（依赖本机 nmap）
- *
- * @param row 主机
- */
-async function onScanPorts(row: HostRow): Promise<void> {
-  message.info(`正在扫描 ${row.serverHostAddress} 端口，全量扫描可能需要几分钟 …`, { duration: 0 });
-  try {
-    const updated = await scanPorts(row.id);
-    message.closeAll();
-    message.success(updated?.msg || '端口扫描完成');
-    refresh();
-  } catch (e) {
-    message.closeAll();
-    message.error((e as Error).message);
-  }
-}
-
-/**
  * 打开连接配置（远控）
  *
  * @param row 主机
@@ -663,7 +644,6 @@ function diskColor(v?: number): string {
           <ReButton v-if="row.serverHostRemoteEnabled === 1" :disabled="row.serverHostStatus !== 1" :title="row.serverHostStatus !== 1 ? '主机已禁用，启用后才能远控' : '远控'" show-text icon="Connection" type="primary" size="small" @click="onOpenConnect(row)">远控</ReButton>
           <ReButton v-if="row.serverHostSshEnabled === 1" show-text icon="FolderOpened" type="primary" size="small" @click="onOpenSftp(row)">文件</ReButton>
           <ReButton v-if="row.serverHostSshEnabled === 1" show-text icon="Aim" size="small" @click="onTestConnect(row)">测连</ReButton>
-          <ReButton v-if="row.serverHostSshEnabled === 1" show-text icon="Search" type="warning" size="small" @click="onScanPorts(row)">扫端口</ReButton>
           <ReButton show-text icon="Edit" size="small" @click="openEdit(row)">编辑</ReButton>
           <ReButton show-text icon="MoreFilled" size="small" @click="openConfig(row)">更多</ReButton>
           <ReButton show-text icon="Delete" type="danger" size="small" @click="onDelete(row)">删除</ReButton>

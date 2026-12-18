@@ -21,7 +21,7 @@
             placeholder="选择实例"
             @change="onSwitchSource"
           >
-            <ReOption v-for="d in sources" :key="d.id" :value="d.id" :label="d.name || `${d.host}:${d.port || 12800}`" />
+            <ReOption v-for="d in sources" :key="d.id" :value="d.id ?? ''" :label="d.name || `${d.host}:${d.port || 12800}`" />
           </ReSelect>
         </div>
 

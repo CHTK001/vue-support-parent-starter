@@ -106,6 +106,25 @@ export interface TravelCleanPlan {
   estimatedBytes: number;
 }
 
+/** 每日统计行 */
+export interface TravelStatsDay {
+  date: string;
+  total: number;
+  insert: number;
+  update: number;
+  delete: number;
+  event: number;
+}
+
+/** 近 N 天统计 */
+export interface TravelStats {
+  from: number;
+  to: number;
+  truncated: boolean;
+  days: TravelStatsDay[];
+  totals: { total: number; insert: number; update: number; delete: number; event: number };
+}
+
 /** 捕获状态 */
 export interface TravelCapture {
   name: string;
@@ -215,6 +234,13 @@ export const travelApi = {
       "GET",
       `/rows/${encodeURIComponent(database)}/${encodeURIComponent(table)}/${encodeURIComponent(pkHash)}/rollback`,
     ),
+
+  /**
+   * 近 N 天变更统计（按天聚合）。
+   *
+   * @param days 天数（默认 30）
+   */
+  stats: (days = 30) => request<TravelStats>("GET", `/stats?days=${days}`),
 
   /**
    * 分片盘点。

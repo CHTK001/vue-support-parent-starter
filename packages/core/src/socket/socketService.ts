@@ -98,8 +98,18 @@ let globalSocketService: SocketTemplate | null = null;
 /** 命名 Socket 服务实例集合 */
 const namedSocketServices = new Map<string, SocketTemplate>();
 
-/** 当前协议类型 */
-let currentProtocol: ProtocolType = "socketio";
+/** 当前协议类型（缺省与后端 `plugin.socket.protocol` 的缺省值一致：sse） */
+let currentProtocol: ProtocolType = "sse";
+
+/** 前端已实现的传输协议集合（未知值一律回退 sse，不再静默回退 Socket.IO） */
+const SUPPORTED_PROTOCOLS: ReadonlySet<string> = new Set([
+  "socketio",
+  "websocket",
+  "sse",
+  "sse-server",
+  "ndjson",
+  "jsonl",
+]);
 
 /** 把配置字符串（逗号分隔）拆成数组 */
 const splitUrls = (value: unknown): string[] => {
@@ -163,7 +173,7 @@ export function getGlobalSocketConfig(): {
   const protocol =
     typeof socket.protocol === "string" && socket.protocol.trim()
       ? (socket.protocol.trim().toLowerCase() as ProtocolType)
-      : "socketio";
+      : "sse";
   const context = socket.context || "/socket.io";
 
   if (explicitUrls.length > 0) {
@@ -189,7 +199,15 @@ export function getGlobalSocketConfig(): {
  * @returns SocketTemplate 实例
  */
 export function createSocketService(config: SocketServiceConfig): SocketTemplate {
-  const protocol = config.protocol || "sse";
+  const requested: ProtocolType = config.protocol || "sse";
+  const protocol: ProtocolType = SUPPORTED_PROTOCOLS.has(requested)
+    ? requested
+    : "sse";
+  if (protocol !== requested) {
+    log.warn(
+      `[SocketService] 未支持的协议类型: ${requested}，回退 sse（与后端 plugin.socket.protocol 缺省值一致）`,
+    );
+  }
   currentProtocol = protocol;
 
   switch (protocol) {
@@ -256,17 +274,6 @@ export function createSocketService(config: SocketServiceConfig): SocketTemplate
       };
       return createNdjsonService(ndjsonConfig);
     }
-
-    default:
-      log.warn(
-          `[SocketService] 未知协议类型: ${protocol}，使用默认 Socket.IO`,
-      );
-      return createSocketIOService({
-        urls: config.urls || [],
-        context: config.context,
-        query: config.query,
-        blacklistTtlMs: config.blacklistTtlMs,
-      });
   }
 }
 

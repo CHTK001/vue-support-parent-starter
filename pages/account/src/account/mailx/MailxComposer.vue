@@ -85,6 +85,17 @@
       </div>
       <div class="mx-compose__hint">发送成功后，收件人与抄送会按当前账号记住；下次输入几个字符即可补全。</div>
       <div class="mx-field">
+        <span class="mx-field__label">模板</span>
+        <MessageTemplateSelect
+          v-model="templateCode"
+          kind="EMAIL"
+          class="mx-template"
+          placeholder="从模板管理选一封邮件模板（可选）"
+          @change="applyTemplate"
+        />
+        <span class="mx-field__hint">模板来自「模板管理 → 消息模板（邮件）」</span>
+      </div>
+      <div class="mx-field">
         <span class="mx-field__label">主题</span>
         <input v-model="form.subject" class="mx-input" placeholder="邮件主题" autocomplete="off" aria-label="主题" />
       </div>
@@ -143,6 +154,8 @@ import ReSegmented from '@repo/ui/re-segmented';
 import type { MailboxSendRequest } from '../api/mailbox';
 import { markdownToHtml, plainToHtml } from './mailx-format';
 import MailxBodyEditor from './MailxBodyEditor.vue';
+import MessageTemplateSelect from '../../template/components/MessageTemplateSelect.vue';
+import type { MessageTemplate } from '../../template/api/messageTemplateApi';
 import { clearComposeDraft, loadComposeDraft, saveComposeDraft } from './mailx-draft';
 import { suggestAddresses, type AddressEntry } from './mailx-addressbook';
 
@@ -195,6 +208,29 @@ const trackingOptions = [
 /** 地址补全：两个字段各自的候选与键盘高亮下标 */
 const suggest = reactive<{ to: AddressEntry[]; cc: AddressEntry[] }>({ to: [], cc: [] });
 const active = reactive<{ to: number; cc: number }>({ to: -1, cc: -1 });
+
+/** 选中的邮件模板编码（只作记录；主题与正文已回填，用户可继续改） */
+const templateCode = ref('');
+
+/**
+ * 选中邮件模板：把模板主题与正文回填到表单。
+ *
+ * <p>正文里的 <code>{{变量}}</code> 原样带入——本面板没有变量表单，
+ * 用户直接在正文里改成实际值；正文看起来是 HTML 时自动切到 HTML 模式，
+ * 保留模板里的排版。清空选择时不动已填内容。</p>
+ *
+ * @param template 选中的模板（清空 / 手填编码时为 undefined）
+ */
+function applyTemplate(template?: MessageTemplate): void {
+  if (!template) return;
+  if (template.templateSubject) {
+    form.subject = template.templateSubject;
+  }
+  const content = template.templateContent || '';
+  if (!content) return;
+  form.content = content;
+  form.contentType = /<[a-z][\s\S]*>/i.test(content) ? 'html' : 'text';
+}
 
 /** 本地自动草稿的恢复时间（0 = 没有恢复，不显示提示条） */
 const restoredAt = ref(0);
@@ -284,6 +320,7 @@ function discardDraft(): void {
   form.content = '';
   form.contentType = 'text';
   form.tracking = true;
+  templateCode.value = '';
   restoredAt.value = 0;
 }
 
@@ -541,6 +578,12 @@ function onDraft(): void {
 .mx-addr {
   position: relative;
   display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 邮件模板下拉：与其它字段同宽 */
+.mx-template {
   flex: 1;
   min-width: 0;
 }

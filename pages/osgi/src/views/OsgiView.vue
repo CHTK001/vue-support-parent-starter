@@ -913,7 +913,6 @@ function openBundleByName(symbolicName: string): void {
  * @param type 服务接口全名
  */
 function focusServiceType(type: string): void {
-  servicesOpen.value = true;
   const target = services.value.find(svc => svc.type === type);
   serviceOpenId.value = target?.osgiServiceId ?? null;
   if (target) {
@@ -2920,7 +2919,6 @@ onBeforeUnmount(() => {
     window.clearInterval(refreshTimer);
     refreshTimer = undefined;
   }
-  onSvcResizeEnd();
   onArchResizeEnd();
   window.clearTimeout(searchTimer);
   window.clearTimeout(changedTimer);

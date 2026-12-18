@@ -3561,7 +3561,7 @@ onMounted(load);
             <span class="ds-rail-head__count">{{ filteredList.length }}<i>/{{ list.length }}</i></span>
             <span class="ds-rail-head__gap" />
             <button type="button" class="ds-rail-tool" :class="{ 'is-on': batchMode }" aria-label="批量选择数据源" :aria-pressed="batchMode" title="批量选择数据源" @click="toggleBatchMode"><ReIcon name="Select" :size="12" /></button>
-            <button type="button" class="ds-rail-tool" aria-label="刷新数据源列表" title="刷新列表" :disabled="loading" @click="load"><ReIcon name="RefreshRight" :size="12" /></button>
+            <button type="button" class="ds-rail-tool" aria-label="刷新数据源列表" title="刷新列表" :disabled="loading" @click="load()"><ReIcon name="RefreshRight" :size="12" /></button>
             <button
               type="button"
               class="ds-rail-tool"
@@ -4677,7 +4677,7 @@ onMounted(load);
             tip="刷新"
             data-testid="ds-driverlib-refresh"
             :loading="driverLibLoading"
-            @click="loadDriverLib"
+            @click="loadDriverLib()"
           />
           <span class="ds-process__count">共 {{ driverLibRows.length }} 个 jar</span>
           <span class="ds-process__spacer" />

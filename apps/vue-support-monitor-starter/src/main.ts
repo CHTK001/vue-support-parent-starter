@@ -56,16 +56,16 @@ import "@pages/debug/src/styles/debug.css";
 import "@pages/room/src/styles/room.css";
 // 设备远程控制（@pages/control）页面级变量与通用样式
 import "@pages/control/src/styles/control.css";
-// 日志中心（@pages/logger）页面样式：tokens 已收进 .logger-scope / .logger-standalone
+// 日志中心（@pages/trace）页面样式：tokens 已收进 .logger-scope / .logger-standalone
 // 作用域（见包内 styles），不会覆盖本应用的主题变量（含暗色）。
-import "@pages/logger/src/styles/tokens.css";
-import "@pages/logger/src/styles/logger.css";
+import "@pages/trace/src/styles/tokens.css";
+import "@pages/trace/src/styles/logger.css";
 // 软件资源维护（@pages/software）共享样式：过滤栏 / 卡片 / 进度等版式类。
 import "@pages/software/src/styles/software.css";
 // 日志中心鉴权桥接：包内 http/SSE 自身不带登录态，由宿主注入令牌提供器 ——
 // REST 走 Authorization 头，SSE（EventSource 带不了头）走 x-oauth-token 查询参数。
-import { setLoggerTokenProvider, setLoggerTransportAdapter } from "@pages/logger/src/api/http";
-import type { LoggerTransportRequest } from "@pages/logger/src/api/http";
+import { setLoggerTokenProvider, setLoggerTransportAdapter } from "@pages/trace/src/api/http";
+import type { LoggerTransportRequest } from "@pages/trace/src/api/http";
 import { getAccessToken } from "@repo/utils";
 import type { AxiosRequestConfig } from "axios";
 // 顶栏告警角标数据源：业务只提供「取数 + 归一化」，UI/轮询/挂载由 koi ReAlerts 封装
@@ -101,7 +101,7 @@ import installDeviceCommands from "@pages/device/src/install";
 import installDockerCommands from "@pages/docker/src/install";
 import installColabbookCommands from "@pages/colabbook/src/install";
 import installFilesystemCommands from "@pages/filesystem/src/install";
-import installLoggerCommands from "@pages/logger/src/install";
+import installLoggerCommands from "@pages/trace/src/install";
 import installMonitorCommands from "@pages/monitor/src/install";
 import installOsgiCommands from "@pages/osgi/src/install";
 import installScreenCommands from "@pages/bigscreen/src/install";

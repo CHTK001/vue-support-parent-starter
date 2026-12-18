@@ -550,7 +550,7 @@ export default createVite({
     "@pages/debug": "pages/debug",
     // 日志中心（@pages/logger）：分组「日志中心」+ /logger/* 四叶，
     // 视图/API/路由同源，宿主只挂路由；/v2/logger 由现有 "/v2" 代理转发到后端。
-    "@pages/logger": "pages/logger",
+    "@pages/trace": "pages/trace",
     // CDP 工作台 UI（@pages/cdp）：与根 tsconfig / createVite 共享别名同口径，
     // 指向 src（业务深导入写 @pages/cdp/components/...、@pages/cdp/client）。
     "@pages/cdp": "pages/cdp/src",
@@ -1121,6 +1121,11 @@ export default createVite({
       // dies with "heic2any is not a function". Listing it here makes the pre-bundle
       // emit a proper default export.
       "@pages/filesystem > @file-viewer/renderer-archive > heic2any",
+      // 共享文件（协同管理）的 Yjs 实时层：静态 import 自 @pages/filesystem，
+      // 不预打包会在打开协同页时触发「optimized dependencies changed. reloading」，
+      // 已打开的页面里 deps 哈希当场失效。按 pnpm 隔离布局用嵌套语法解析。
+      "@pages/filesystem > yjs",
+      "@pages/filesystem > y-websocket",
       // 表格渲染器底层：file-viewer 与业务侧必须解析到同一物理实例
       "@pages/filesystem > e-virt-table/dist/index.es.js",
       // ---- CodeMirror（数据源中心的 SQL 编辑器）----

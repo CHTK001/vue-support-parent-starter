@@ -1,4 +1,4 @@
-模块：@pages/filesystem｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/filesystem｜构建：package.json｜最后更新：2026-12-16
+模块：@pages/filesystem｜仓库：vue-support-parent-starter｜路径：vue-support-parent-starter/pages/filesystem｜构建：package.json｜最后更新：2026-12-18
 
 ## 1. 模块说明
 
@@ -63,6 +63,7 @@
 
 ## 4. 任务：已完成
 
+- ~~共享文件（协同管理）改用 Yjs + y-websocket 重构协同内核~~（2026-12-18，证据：新增 `utils/collabRoom.ts`/`composables/useCollabRoom.ts`，文本文档改 `Y.Text` 协同，列表页接入 awareness 与 `Y.Map("docs")`；删除 `utils/collabHubTransport.ts` 与 hub 相关 API；y-websocket 服务端双客户端真实探针 `==== RESULT 6/6 ====`（同步/并发合并/awareness/房间隔离）；定向 vue-tsc 仅剩基线 `packages/ui ... Square.vue TS7006`）
 - ~~功能矩阵与 SPI 矩阵扫描填充~~（2026-12-14，证据：源码扫描 SPI 索引/@Spi/端点/依赖，汇总 temp/module-fill-report.txt；gen-module-docs -Verify）
 - ~~文件页 UI/功能增强落地与浏览器真实验收~~（2026-12-16，证据：`test/filesystem/fs-enhance-accept.mjs` `==== RESULT ALL_PASS (25/25) ====`，截图 `20-`~`22-` 存 `D:\ch\验收报告\02-监控\文件管理批量操作与排序验收\`）
 - ~~悬浮批量条遮挡详情栏按钮缺陷修复~~（2026-12-16，证据：探针 `elementFromPoint` 命中批量条→修后几何宽度 992→752、不进入详情栏区域；「复制路径」点击成功且剪贴板读到 `__fs_enhance_…/keep.txt`）
@@ -78,6 +79,8 @@
 
 - 依赖真实数据集的分段未实测（现网 `default` 桶仅 `.recycle`）：363 项第 1 页 199 / 第 2 页 163、`Ctrl+A` 选中当前页 199 项、按大小排序加载 362 行、全局升降序单调性、下载/压缩事件、属性弹窗内容、预览层按键隔离、最后一行几何、「超过 1000 项只加载前 1000」提示（原因：桶内无数据，旧 363 项在后端临时目录回退根，不属当前桶；前置：造数或恢复数据集后按同一探针复跑，禁止挪旧根冒充）
 - 窄屏批量条纵向布局未实测（空桶无可选对象，探针已记为观察项、不判通过；前置：桶内有文件）
+- 共享文件 Yjs 的跨账号浏览器验收未跑（前置：8848 dev + 194:8082 均可用；需两个账号/两个浏览器上下文验证「A 新建公开文档 → B 列表实时出现」「A 重命名 → B 跟着变」「两人同时编辑同一文本 → 内容合并」「在线成员/正在编辑提示」；另需覆盖 y-websocket 未启动时的降级文案与快照保存）
+- Excel/Word 的多人实时共同编辑已下线（原因：office-engine 的协同协议不是 Yjs，无法被 y-websocket 接管；现状为「预览 + 快照保存 + 他人保存后重载/冲突提示」；如要恢复必须另起专用协同服务）
 
 ## 7. 上下文说明（大任务后必更新）
 
@@ -89,3 +92,8 @@
 - **首次进入文件页必弹全屏扫描卡**：`components/FileScanProgress.vue` 的 `.fscan` 是 `position:fixed; inset:0; z-index:80`，扫描中只有「跳过」、扫描完成后是「打开文件管理」。它**拦住整页点击**，不点掉时刷新/双击目录/勾选全部表现为「看得见点不动」，且页面上没有任何报错。所有文件页探针统一先 `dismissScanCard(page)`（`test/filesystem/_scan-card.mjs`）再断言业务。
 - **本宿主顶栏没有暗色入口**：实测 `.dark-mode-trigger` 数量为 0（`ReDark.vue` 未挂载）。暗色验收不要按旧口径硬找该选择器，改为驱动顶栏同一个 pinia `global` store（`setThemeMode('dark')` 或 `$patch({isDark:true,themeMode:'dark'})`）后断言 `html.dark`；不要手改 html class 冒充。
 - **悬浮批量条会压住详情栏动作行（已修）**：`.fs-batchbar` 是 `.fs-main` 内 `absolute` 整行条（`left/right:16px`、`z-index:20`），详情栏 `.fs-insp` 是同一 `.fs-main` 里的 226px 右栏且按钮贴底，两者在底部同一横带重叠——`elementFromPoint` 命中的是批量条方形按钮，详情栏「复制路径 / 移入回收站」点不动。修法：详情栏展开时给批量条加 `fs-batchbar--with-insp`，`right: 256px`（226 + 14 左内边距 + 16 间距）让出整栏。
+- **共享文件 = `FileCollabManage.vue`（菜单「文件服务 → 协同管理」）**（2026-12-18 定版）：实时层为 Yjs + y-websocket，入口是 `utils/collabRoom.ts`（房间引用计数、`SPACE_ROOM=koi-shared-files`、`koi-shared-doc-<id>`、连接地址 `VITE_YJS_URL` 或 `ws://<host>:19098`）与 `composables/useCollabRoom.ts`（status/synced/peers/activity）。`FileCollabManage` 只把 **PUBLIC** 文档发布到 `Y.Map("docs")`，私有文档不进共享房间（房间无鉴权，避免泄漏私有标题）；删除/归档/转私有由发布方写 `deleted` 墓碑（10 分钟回收），其他成员据此移除；本端**不**按「清单缺失」剪掉本地条目（私有文档不在清单里）。
+- **文本文档是唯一做「多人同时编辑」的类型**：`TextCollabEditor.vue` 用 `Y.Text("content")`，本地输入按「公共前缀 + 公共后缀」只替换中间段（整段覆盖会冲掉并发输入）；空房间用打开时的快照做一次种子（`meta.seeded`），**不能只靠 `provider.synced`**——y-websocket 房间的第一个客户端常常只收到 sync step1、`synced` 不触发，必须再加 `status=connected` 后 400ms 与 800ms 宽限两次兜底。
+- **Excel/Word 已没有实时共同编辑**：`FileCollabEditor.vue` 只保留 office-engine 的预览/编辑 + 快照保存（版本乐观锁），别人保存后由 SSE `changed`/15s 轮询触发「干净则重载、脏则提示冲突」；不要再接 `collab` 选项或找回 `CollabHubTransport`（已删除）。
+- **y-websocket 是独立 Node 进程**：`ops/yjs-server.ps1`（官方 `y-websocket/bin/server.js`，`HOST=127.0.0.1 PORT=19098`）。它只做实时中继，房间在内存、不落盘；文本内容靠快照自动保存回 8082，服务重启后第一个客户端用快照重新种子。启动它必须脱离当前 shell（`Invoke-CimMethod Win32_Process Create` 或后台脚本），否则随命令结束被杀。
+- **前端预构建**：`apps/vue-support-monitor-starter/vite.config.ts` 的 `optimizeDeps.include` 已加 `@pages/filesystem > yjs` 与 `@pages/filesystem > y-websocket`，避免首次打开协同页触发重新预构建、页面 deps 哈希失效。

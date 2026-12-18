@@ -67,6 +67,10 @@
       "types": "./src/components/ReCardTextarea/index.ts",
       "default": "./src/components/ReCardTextarea/index.ts"
     },
+    "./re-textarea": {
+      "types": "./src/components/ReTextarea/index.ts",
+      "default": "./src/components/ReTextarea/index.ts"
+    },
     "./re-dialog": {
       "types": "./src/components/ReDialog/index.ts",
       "default": "./src/components/ReDialog/index.ts"
@@ -434,6 +438,10 @@
     "./re-map3d": {
       "types": "./src/components/ReMap3D/index.ts",
       "default": "./src/components/ReMap3D/index.ts"
+    },
+    "./re-silhouette3d": {
+      "types": "./src/components/ReSilhouette3D/index.ts",
+      "default": "./src/components/ReSilhouette3D/index.ts"
     },
     "./re-canvas-ui": {
       "types": "./src/components/ReCanvasUi/index.ts",

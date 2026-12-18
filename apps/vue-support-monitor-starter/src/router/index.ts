@@ -43,7 +43,7 @@ import { createDatasourceManageRoutes, createBackupRoutes } from "@pages/datasou
 // 数据源运行时配置页（@pages/datasource-hub）：Calcite 联邦 / 分库分表规则的
 // 运行期页面配置（保存即重建数据源、不重启生效），与台账页互补。
 import { createDatasourceHubRoutes } from "@pages/datasource-hub/src/routes";
-import { createServerHostRoutes, createServerServiceRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
+import { createServerHostRoutes, createServerDiscoveryRoutes } from "@pages/server/src/routes";
 import { createDockerRoutes } from "@pages/docker/src/routes";
 // 内网穿透：统一隧道管理页，通过 @pages/tunnel/src/routes 的 createTunnelRoutes 展开。
 import { createTunnelRoutes } from "@pages/tunnel/src/routes";
@@ -59,7 +59,7 @@ import { osgiRoutes } from "@pages/osgi/src/routes";
 import { createCdpRoutes, createTsharkRoutes } from "@pages/debug/src/routes";
 // 日志中心（@pages/logger）：实时控制台 / 日志检索 / 应用实例 / 统计概览，
 // 分组「日志中心」+ /logger/* 四叶；后端 = monitor 进程内 logger-starter（/v2/logger）。
-import { createLoggerRoutes } from "@pages/logger/src/routes";
+import { createLoggerRoutes } from "@pages/trace/src/routes";
 import { createMonitorRoutes, createMonitorManageRoutes } from "@pages/monitor/src/routes";
 // P2P 房间（@pages/room）：不单独占菜单，也不再注册 /room 路由——
 // 房间是服务侧的一种能力，由「服务管理」页在工作区里以页签打开。
@@ -310,12 +310,44 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 低代码页面搭建：/lowcode 分组 + 页面搭建列表（设计器/预览为隐藏跳板页）
   ...lowcodeRoutes,
 
-  // TDUCK 表单平台（iframe 嵌入，令牌由宿主 postMessage 注入）
+  // TDUCK 表单平台（iframe 嵌入；页面导航由宿主菜单驱动，TDUCK 侧隐藏自身顶栏与侧栏）
   {
     path: "/tduck",
     name: "TduckConsole",
-    component: () => import("../views/TduckFrameView.vue"),
+    redirect: "/tduck/projects",
     meta: { title: "TDUCK 表单平台", icon: "Grid", showLink: true, rank: 11 },
+    children: [
+      {
+        path: "/tduck/projects",
+        name: "TduckProjects",
+        component: () => import("../views/TduckFrameView.vue"),
+        meta: { title: "我的项目", showLink: true, tduckPath: "/home" },
+      },
+      {
+        path: "/tduck/templates",
+        name: "TduckTemplates",
+        component: () => import("../views/TduckFrameView.vue"),
+        meta: { title: "共享模板", showLink: true, tduckPath: "/project/template" },
+      },
+      {
+        path: "/tduck/recycle",
+        name: "TduckRecycle",
+        component: () => import("../views/TduckFrameView.vue"),
+        meta: { title: "回收中心", showLink: true, tduckPath: "/project/recycle" },
+      },
+      {
+        path: "/tduck/users",
+        name: "TduckUsers",
+        component: () => import("../views/TduckFrameView.vue"),
+        meta: { title: "用户管理", showLink: true, tduckPath: "/manage/user" },
+      },
+      {
+        path: "/tduck/system",
+        name: "TduckSystem",
+        component: () => import("../views/TduckFrameView.vue"),
+        meta: { title: "系统配置", showLink: true, tduckPath: "/manage/system" },
+      },
+    ],
   },
 
   // 可视化大屏展厅：/bigscreen 单页（七屏在页内目录 + 舞台切换），默认不进侧边栏。
@@ -614,18 +646,16 @@ export const monitorRoutes: RouteConfigsTable[] = [
   // 以下几组路由的声明在各自的功能包里（视图、API、路由同源），宿主只做合并，
   // 全部 showLink:false（不进侧边栏），由所属列表页「打开管理」进入。
 
-  // 监控侧：服务节点（协议服务器节点，进菜单）+ 服务发现 + 在线节点（隐藏）。
-  // P2P 房间工作台不占菜单也不占路由：它是服务节点页里的一个工作区页签。
+  // 监控侧：服务发现 + 在线节点（隐藏）。
+  // 协议服务节点页（/services）与串口助手（/serial-console）已随服务节点网关一起下线。
   {
     path: "/grp-service",
     name: "GroupService",
-    // 组名用「服务运维」：组内首项是 /services「服务节点」，同名两级会连排
-    // 两次同样的文字（2026-12-11 去重）。
     meta: { title: "服务运维", icon: "Operation", showLink: true, rank: 15 },
-    children: [...createServerServiceRoutes(), ...createMonitorRoutes()],
+    children: [...createMonitorRoutes()],
   },
-  ...createServerDiscoveryRoutes({ activeMenu: "/services" }),
-  ...createMonitorManageRoutes({ activeMenu: "/services" }),
+  ...createServerDiscoveryRoutes({ activeMenu: "/server/hosts" }),
+  ...createMonitorManageRoutes({ activeMenu: "/server/hosts" }),
 
   // 数据源管理页：全部 showLink:false（不进侧边栏），由「数据中心」的「打开管理」进入，
   // 侧边栏仍停在 /datasource 上。activeMenu 指向本应用的数据源列表路径。

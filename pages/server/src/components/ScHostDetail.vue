@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { message } from '@repo/core';
 import ReSectionHead from '@repo/ui/re-section-head';
 import ReEmpty from '@repo/ui/re-empty';
-import { saveHost, detectHost, scanPorts } from '../api';
+import { saveHost, detectHost } from '../api';
 
 /**
  * 主机详情抽屉（Sc 项目组件）
@@ -132,55 +132,6 @@ async function onDetect(): Promise<void> {
   }
 }
 
-/** 端口扫描加载态 */
-const scanning = ref(false);
-
-/** 端口扫描结果项 */
-interface PortItem {
-  port: string;
-  protocol?: string;
-  service?: string;
-}
-
-/** 解析端口扫描 JSON */
-const parsedPorts = computed(() => {
-  const raw = props.host?.serverHostPorts;
-  if (!raw) return [];
-  try {
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr as PortItem[] : [];
-  } catch {
-    return [];
-  }
-});
-
-/** 端口展示文案：22/tcp ssh */
-function portText(p: PortItem): string {
-  const parts = [`${p.port}${p.protocol ? '/' + p.protocol : ''}`];
-  if (p.service) parts.push(p.service);
-  return parts.join(' ');
-}
-
-/**
- * 端口扫描（Rust 原生实现，全量 TCP 扫描）
- */
-async function onScanPorts(): Promise<void> {
-  if (!props.host?.id) return;
-  scanning.value = true;
-  message.info('正在扫描端口，全量扫描可能需要几分钟 …', { duration: 0 });
-  try {
-    const updated = await scanPorts(props.host.id);
-    message.closeAll();
-    message.success(updated?.msg || '端口扫描完成');
-    emit('updated');
-  } catch (e) {
-    message.closeAll();
-    message.error((e as Error).message || '端口扫描失败');
-  } finally {
-    scanning.value = false;
-  }
-}
-
 /**
  * 保存主机级系统设置
  */
@@ -237,13 +188,6 @@ async function onSaveConfig(): Promise<void> {
                 :loading="detecting"
                 @click="onDetect"
               >重新探测</ReButton>
-              <ReButton
-                icon="Search"
-                type="primary"
-                size="small"
-                :loading="scanning"
-                @click="onScanPorts"
-              >扫描端口</ReButton>
             </div>
           </template>
         </ReSectionHead>
@@ -368,25 +312,6 @@ async function onSaveConfig(): Promise<void> {
                 <span class="networks-text">{{ networksText }}</span>
               </ReDescriptionsItem>
             </ReDescriptions>
-          </section>
-
-          <!-- 端口扫描 -->
-          <section class="detail-card">
-            <header class="detail-card__head">
-              <h4 class="detail-card__title">端口扫描</h4>
-              <ReButton icon="Search" type="primary" size="small" :loading="scanning" @click="onScanPorts">扫描端口</ReButton>
-            </header>
-            <div class="detail-card__body">
-              <div v-if="parsedPorts.length" class="detail-ports">
-                <ReTag v-for="p in parsedPorts" :key="p.port" type="info" size="small" round class="detail-port-tag">{{ portText(p) }}</ReTag>
-              </div>
-              <ReEmpty v-else-if="host.serverHostPorts" description="未发现开放端口" :image-size="60" />
-              <ReEmpty
-                v-else
-                :description="host.serverHostLastPortScanTime ? `尚未扫描 · 上次扫描：${host.serverHostLastPortScanTime}` : '尚未扫描，点击「扫描端口」开始'"
-                :image-size="60"
-              />
-            </div>
           </section>
 
           <!-- 系统设置（本主机） -->

@@ -366,7 +366,7 @@
                 :title="newsEffectivelyCollapsed ? '展开资讯' : '收起资讯'"
                 :aria-expanded="!newsEffectivelyCollapsed"
                 aria-controls="ai-news-list"
-                @click="toggleNewsCollapsed"
+                @click="toggleNewsCollapsed()"
               >
                 <el-icon :size="14"><ExpandMoreOutlined /></el-icon>
               </button>

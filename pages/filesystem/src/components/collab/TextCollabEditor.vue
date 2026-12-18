@@ -279,12 +279,14 @@ async function refreshSnapshot(silent = false, knownVersion?: number, force = fa
     }
     const latest = await getFileCollab(props.collabId);
     const next = latest.snapshot ?? "";
-    // 整体替换：先清空再写入同一个事务，远端操作按 seq 合并到新内容之后
-    if (ydoc && ytext) {
-      ydoc.transact(() => {
-        if (ytext.length > 0) ytext.delete(0, ytext.length);
-        if (next) ytext.insert(0, next);
-        ydoc?.getMap("meta").set("seeded", true);
+    // 整体替换：先清空再写入同一个事务；闭包里必须用局部变量，否则 TS 不认空值收窄
+    const roomDoc = ydoc;
+    const roomText = ytext;
+    if (roomDoc && roomText) {
+      roomDoc.transact(() => {
+        if (roomText.length > 0) roomText.delete(0, roomText.length);
+        if (next) roomText.insert(0, next);
+        roomDoc.getMap("meta").set("seeded", true);
       });
     }
     text.value = next;

@@ -331,10 +331,8 @@ function onPaste(e: ClipboardEvent): void {
 }
 
 function onInput(value: string | number | null | undefined): void {
-  // trim：只改 string 值（parser 之后），默认开启；多行态交给 change 统一修剪一次
-  if (props.trim && typeof value === "string" && !isMultiline.value) {
-    value = value.trim();
-  }
+  // 逐字符 trim 会把用户刚敲下的空格立刻吃掉（"a b" 变成 "ab"），多行时还会吃掉换行。
+  // 修剪统一改到失焦 / 回车（change）时做一次，见 trimModelOnce()。
   const nextValue = props.parser ? props.parser(String(value)) : value;
   model.value = nextValue as never;
   // 把 input 一并向外转发。根因（2026-10-10「表单模式没有编辑」）：
@@ -346,6 +344,14 @@ function onInput(value: string | number | null | undefined): void {
   emit("input", nextValue);
 }
 
+/** 失焦 / 回车时统一修剪一次（单行与多行同口径，不再逐字符裁剪） */
+function trimModelOnce(): void {
+  if (!props.trim) return;
+  if (typeof model.value !== "string") return;
+  const trimmed = model.value.trim();
+  if (trimmed !== model.value) model.value = trimmed as never;
+}
+
 /**
  * el 分支的 change 转发：ElInput 失焦 / 回车时 emit change(当前值)。
  *
@@ -355,11 +361,7 @@ function onInput(value: string | number | null | undefined): void {
  * @param value ElInput change 携带的原始值
  */
 function onChangeEl(value: string | number | null | undefined): void {
-  // 多行态下逐字符 trim 会吃掉换行，改为失焦（change）时统一修剪一次
-  if (props.trim && isMultiline.value && typeof model.value === "string") {
-    const trimmed = model.value.trim();
-    if (trimmed !== model.value) model.value = trimmed as never;
-  }
+  trimModelOnce();
   emit("change", model.value ?? value);
   rememberCurrentHistory();
 }
@@ -373,7 +375,10 @@ function onChangeEl(value: string | number | null | undefined): void {
  */
 function onChangeNative(e: Event): void {
   const t = e.target as HTMLInputElement | null;
-  emit("change", t ? t.value : model.value);
+  trimModelOnce();
+  // 修剪后以组件值为准（与 el 分支同口径），拿不到字符串值时才回落事件目标
+  const next = typeof model.value === "string" ? model.value : t ? t.value : model.value;
+  emit("change", next);
   rememberCurrentHistory();
 }
 
@@ -636,7 +641,7 @@ onBeforeUnmount(() => {
  * 本组件的键盘挂在包裹层，事件冒泡只到这一层）。
  */
 function onHistoryKeydown(e: KeyboardEvent): void {
-  if (!historyEnabled.value || props.disabled || props.readonly) return;
+  if (!historyEnabled.value || props.disabled || isReadonly.value) return;
   if (e.isComposing || e.keyCode === 229) return;
   if (!historyPanelVisible.value) {
     if (e.key === "Tab" && ghostSuffix.value && !e.shiftKey) {
@@ -717,7 +722,7 @@ const focusAreaRef = ref<HTMLTextAreaElement | null>(null);
 
 /** 打开专注编辑框，草稿从当前值起步 */
 async function openFocusEditor(): Promise<void> {
-  if (props.disabled || props.readonly) return;
+  if (props.disabled || isReadonly.value) return;
   focusDraft.value = String(model.value ?? "");
   focusOpen.value = true;
   await nextTick();
@@ -767,7 +772,7 @@ function onElBlur(e: FocusEvent): void {
 </script>
 
 <template>
-  <div class="re-input">
+  <div class="re-input" :class="{ 're-input--readonly-none': readonlyPlain }">
     <!-- Modern 布局（异步加载） -->
     <ModernLayout
       v-if="layout === 'modern'"
@@ -803,7 +808,8 @@ function onElBlur(e: FocusEvent): void {
       :autocomplete="autocomplete"
       :clearable="clearable"
       :disabled="disabled"
-      :readonly="readonly"
+      :readonly="isReadonly"
+      :readonly-plain="readonlyPlain"
       :show-password="showPassword"
       :show-word-limit="showWordLimit"
       :maxlength="effectiveMaxlength"
@@ -832,7 +838,7 @@ function onElBlur(e: FocusEvent): void {
       <template v-if="$slots.suffix || suffixIconComponent || random" #suffix>
         <slot name="suffix" />
         <button
-          v-if="random && !disabled && !readonly"
+          v-if="random && !disabled && !isReadonly"
           class="re-input__random"
           type="button"
           :aria-label="randomLabel"
@@ -875,7 +881,7 @@ function onElBlur(e: FocusEvent): void {
       :autocomplete="autocomplete"
       :clearable="clearable"
       :disabled="disabled"
-      :readonly="readonly"
+      :readonly="isReadonly"
       :show-password="showPassword"
       :show-word-limit="showWordLimit"
       :maxlength="effectiveMaxlength"
@@ -912,7 +918,7 @@ function onElBlur(e: FocusEvent): void {
       <template v-if="$slots.suffix || suffixIconComponent || $slots.append || focusRight || random" #suffix>
         <slot name="suffix" />
         <button
-          v-if="random && !disabled && !readonly"
+          v-if="random && !disabled && !isReadonly"
           class="re-input__random"
           type="button"
           :aria-label="randomLabel"
@@ -933,7 +939,7 @@ function onElBlur(e: FocusEvent): void {
         />
         <!-- 专注编辑：点图标弹编辑框，输入框自身尺寸/定位不变 -->
         <button
-          v-if="focusRight && !disabled && !readonly"
+          v-if="focusRight && !disabled && !isReadonly"
           class="re-input__focus"
           type="button"
           aria-label="专注编辑"
@@ -1313,6 +1319,30 @@ function onElBlur(e: FocusEvent): void {
 }
 .re-input-ghost__typed {
   visibility: hidden;
+}
+
+/* ===== readonly="none"（el 布局）：只读且按纯文本呈现 =====
+   去掉 ElInput 的外框（box-shadow 边框）、底色与左右内边距，文字换成正文色；
+   高度仍保留，保证与同栅格的其它字段对齐。readonly=true 不受影响，仍是常规只读外观。 */
+.re-input--readonly-none .el-input__wrapper,
+.re-input--readonly-none .el-input__wrapper.is-focus,
+.re-input--readonly-none .el-input__wrapper:hover {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.re-input--readonly-none .el-input__inner {
+  color: var(--text-primary, var(--el-text-color-primary));
+  cursor: default;
+  -webkit-text-fill-color: var(--text-primary, var(--el-text-color-primary));
+}
+.re-input--readonly-none .el-textarea__inner {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary, var(--el-text-color-primary));
+  cursor: default;
+  resize: none;
 }
 
 /* 历史快捷条：框内右侧（absolute 相对 wrapper 右端），只列紧凑候选行，不再是整宽外部浮层 */

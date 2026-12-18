@@ -11,7 +11,7 @@ import { useI18n } from "vue-i18n";
 import ReButton from "@repo/ui/re-button";
 import ReTag from "@repo/ui/re-tag";
 import { policyHitCounts } from "../../../api/policyApi";
-import { onPolicyLog, type PolicyLogEvent, type PolicyLogSource } from "../log/policyEvents";
+import { getPolicyLogHistory, onPolicyLog, type PolicyLogEvent, type PolicyLogSource } from "../log/policyEvents";
 
 const { t } = useI18n();
 
@@ -57,8 +57,9 @@ function push(entry: PolicyLogEvent): void {
 let off: (() => void) | null = null;
 
 onMounted(async () => {
+  // 先补上切走期间已发生的事件，再订阅后续
+  events.value = getPolicyLogHistory();
   off = onPolicyLog(push);
-  // 先放行渲染（事件随时可能到），命中汇总异步补进来；取不到就只显示实时事件，不阻塞
   seeded.value = true;
   await mergeHitSnapshot();
 });

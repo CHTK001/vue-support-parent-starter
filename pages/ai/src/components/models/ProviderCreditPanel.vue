@@ -1597,6 +1597,13 @@ const countdownFraction = (sub: SubView): number => countdownFractionOf(sub, now
  */
 const tokenExpiryOf = (row: CreditRow): { at: number | null; text: string; tone: 'ok' | 'warn' | 'off' } => tokenExpiryOfPure(row, now.value)
 
+/** 子卡倒计时环（r=8）周长，供模板 `stroke-dasharray` 使用 */
+const SUB_RING_LEN = 2 * Math.PI * 8
+
+/** 余额令牌到期提示（hover 显示精确时间） */
+const tokenExpiryTitle = (row: { expiry?: { at: number | null; text: string } }): string =>
+  row.expiry?.at ? new Date(row.expiry.at).toLocaleString() : "到期时间未知"
+
 /** 订阅视图归一（纯逻辑在 creditDisplay） */
 const subsOf = (row: CreditRow): SubView[] => subsOfPure(row)
 

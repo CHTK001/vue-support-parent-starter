@@ -37,6 +37,8 @@ export interface WholeMachine {
   cpuPercent: number | null;
   memUsedMb: number | null;
   memTotalMb: number | null;
+  /** 整机内存占用百分比（后端 `info.memoryUsage` 直接给，缺省时按 used/total 算） */
+  memPercent: number | null;
   cachedBytes: number | null;
   pagefileUsedMb: number | null;
   pagefileTotalMb: number | null;
@@ -45,6 +47,21 @@ export interface WholeMachine {
   handleCount: number | null;
   processCount: number | null;
   gpuPercent: number | null;
+  diskReadKbs: number | null;
+  diskWriteKbs: number | null;
+  netRxKb: number | null;
+  netTxKb: number | null;
+}
+
+/** 历史样本（一次性取，用于给顶部图表补足时间轴；之后由推送追加） */
+export interface HistoryPointLite {
+  cpuPercent: number | null;
+  memPercent: number | null;
+  diskReadKbs: number | null;
+  diskWriteKbs: number | null;
+  netRxKb: number | null;
+  netTxKb: number | null;
+  gpuPercent?: number | null;
 }
 
 const props = withDefaults(defineProps<{
@@ -54,7 +71,9 @@ const props = withDefaults(defineProps<{
   whole?: WholeMachine | null;
   /** 后端推送计数：进程/全机分区到达一次加一，页面据此重取（前端不再自建定时器） */
   pushTick?: number;
-}>(), { hostId: null, hostName: "", spec: null, whole: null, pushTick: 0 });
+  /** 历史样本：进页面时给顶部图表铺底 */
+  history?: HistoryPointLite[] | null;
+}>(), { hostId: null, hostName: "", spec: null, whole: null, pushTick: 0, history: null });
 
 /* ---------------- 状态 ---------------- */
 
@@ -65,9 +84,27 @@ const booted = ref(false);
 const error = ref("");
 const keyword = ref("");
 const filterOpen = ref(false);
-const viewMode = ref<"app" | "list">("app");
+const viewMode = ref<"grid" | "app" | "list">("app");
 const collapsed = ref<Set<string>>(new Set());
 const selectedPid = ref<number | null>(null);
+/** 隐藏系统进程（对照参考图的「眼睛划掉」按钮） */
+const hideSystem = ref(false);
+/** 隐藏右侧详情栏（对照参考图的「面板」按钮，默认显示） */
+const hideRail = ref(false);
+
+/** 表头排序：点一次切换升降序 */
+type SortKey = "name" | "pid" | "cpu" | "mem" | "read" | "write" | "io" | "gpu" | "net" | "threads" | "handles";
+const sortKey = ref<SortKey>("mem");
+const sortDir = ref<"asc" | "desc">("desc");
+
+/** Windows 系统进程名单（隐藏系统进程时排除；按 exe 小写名比） */
+const SYSTEM_PROCS = new Set([
+  "system", "idle", "registry", "memory compression", "smss.exe", "csrss.exe", "wininit.exe",
+  "services.exe", "lsass.exe", "winlogon.exe", "fontdrvhost.exe", "dwm.exe", "svchost.exe",
+  "spoolsv.exe", "sihost.exe", "taskhostw.exe", "runtimebroker.exe", "dllhost.exe",
+  "conhost.exe", "msmpeng.exe", "msmpengnissrv.exe", "searchindexer.exe", "wmiprvse.exe",
+  "securityhealthservice.exe", "securityhealthsystray.exe", "ctfmon.exe", "explorer.exe",
+]);
 
 const route = useRoute();
 const router = useRouter();
@@ -149,7 +186,7 @@ async function load(silent = false): Promise<void> {
     const res = await fetchProcesses({
       hostId: hid,
       page: 1,
-      pageSize: 400,
+      pageSize: 200,
       keyword: keyword.value.trim() || undefined,
       sortBy: "memory",
       sortOrder: "desc",
@@ -258,7 +295,51 @@ function totalsOf(list: ViewRow[]): Totals {
   };
 }
 
-const viewRows = computed<ViewRow[]>(() => rows.value.map(viewRowOf));
+function isSystemRow(r: ViewRow): boolean {
+  const bare = (s: string): string => s.toLowerCase().replace(/\.exe$/i, "").trim();
+  const exe = bare(r.exe || appOf(r.raw));
+  const app = bare(appOf(r.raw));
+  for (const name of SYSTEM_PROCS) {
+    if (exe === name || app === name) return true;
+  }
+  return false;
+}
+function sortValueOf(r: ViewRow, key: SortKey): number | string {
+  switch (key) {
+    case "name": return r.label.toLowerCase();
+    case "pid": return r.pid;
+    case "cpu": return r.cpu;
+    case "mem": return r.memMb;
+    case "read": return r.readKb;
+    case "write": return r.writeKb;
+    case "io": return r.readKb + r.writeKb;
+    case "gpu": return r.gpu ?? -1;
+    case "net": return r.netKb;
+    case "threads": return r.threads ?? -1;
+    default: return r.handles ?? -1;
+  }
+}
+function compareRows(a: ViewRow, b: ViewRow): number {
+  const av = sortValueOf(a, sortKey.value);
+  const bv = sortValueOf(b, sortKey.value);
+  const base = typeof av === "string" && typeof bv === "string"
+    ? av.localeCompare(bv)
+    : Number(av) - Number(bv);
+  return sortDir.value === "asc" ? base : -base;
+}
+/** 表头点击：同列切升降序，换列按该列降序起 */
+function toggleSort(key: SortKey): void {
+  if (sortKey.value === key) sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
+  else {
+    sortKey.value = key;
+    sortDir.value = "desc";
+  }
+}
+
+const viewRows = computed<ViewRow[]>(() => {
+  const list = rows.value.map(viewRowOf).filter(r => !hideSystem.value || !isSystemRow(r));
+  return list.sort(compareRows);
+});
 const viewGroups = computed<ViewGroup[]>(() => {
   const map = new Map<string, ViewRow[]>();
   for (const r of viewRows.value) {
@@ -267,9 +348,17 @@ const viewGroups = computed<ViewGroup[]>(() => {
     if (bucket) bucket.push(r);
     else map.set(key, [r]);
   }
-  return [...map.entries()]
-    .map(([key, list]) => ({ key, rows: list, totals: totalsOf(list) }))
-    .sort((a, b) => b.totals.memMb - a.totals.memMb);
+  const groups = [...map.entries()].map(([key, list]) => ({ key, rows: list, totals: totalsOf(list) }));
+  const dir = sortDir.value === "asc" ? 1 : -1;
+  return groups.sort((a, b) => {
+    switch (sortKey.value) {
+      case "name": return a.key.localeCompare(b.key) * dir;
+      case "cpu": return (a.totals.cpu - b.totals.cpu) * dir;
+      case "mem": return (a.totals.memMb - b.totals.memMb) * dir;
+      case "threads": return ((a.totals.threads ?? -1) - (b.totals.threads ?? -1)) * dir;
+      default: return (a.totals.memMb - b.totals.memMb) * dir;
+    }
+  });
 });
 
 /** 表头合计：全机口径优先（参照图就是整机 100% / 90%），逐行聚合兜底 */
@@ -278,10 +367,13 @@ const headTotals = computed(() => {
   const base = totalsOf(viewRows.value);
   const memTotal = w?.memTotalMb ?? props.spec?.memTotalMb ?? null;
   const memUsed = w?.memUsedMb ?? base.memMb;
+  const memPercent = w?.memPercent != null
+    ? Math.round(w.memPercent)
+    : (memTotal && memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : null);
   return {
     processes: w?.processCount ?? total.value ?? viewRows.value.length,
     cpu: w?.cpuPercent ?? base.cpu,
-    mem: memTotal && memTotal > 0 ? Math.round((memUsed / memTotal) * 100) : null,
+    mem: memPercent,
     memFallback: memUsed,
     readKb: base.readKb,
     writeKb: base.writeKb,
@@ -290,6 +382,100 @@ const headTotals = computed(() => {
     threads: w?.threadCount ?? base.threads,
     handles: w?.handleCount ?? base.handles,
   };
+});
+
+/** 顶部实时图表：存最近 60 个全机样本（首屏一次 + 每次推送一次），画迷你折线 */
+interface VitalSample { cpu: number | null; mem: number | null; disk: number; net: number; gpu: number | null }
+const samples = ref<VitalSample[]>([]);
+/** 历史样本铺底（后端已记录的时间序列，不重复起定时器）；推送到达后继续往后追加 */
+watch(() => props.history, list => {
+  if (!list?.length) return;
+  samples.value = list.slice(-60).map(p => ({
+    cpu: p.cpuPercent ?? null,
+    mem: p.memPercent ?? null,
+    disk: (p.diskReadKbs ?? 0) + (p.diskWriteKbs ?? 0),
+    net: (p.netRxKb ?? 0) + (p.netTxKb ?? 0),
+    gpu: p.gpuPercent ?? null,
+  }));
+}, { immediate: true });
+watch(() => props.whole, w => {
+  if (!w) return;
+  samples.value = [
+    ...samples.value,
+    {
+      cpu: w.cpuPercent,
+      mem: w.memPercent,
+      disk: (w.diskReadKbs ?? 0) + (w.diskWriteKbs ?? 0),
+      net: (w.netRxKb ?? 0) + (w.netTxKb ?? 0),
+      gpu: w.gpuPercent,
+    },
+  ].slice(-60);
+}, { immediate: true });
+
+function sparkPath(values: Array<number | null>, width = 132, height = 30): string {
+  const pts = values.filter((v): v is number => v != null);
+  if (pts.length < 2) return "";
+  const max = Math.max(...pts);
+  const min = Math.min(...pts);
+  const span = max - min || 1;
+  const step = width / (pts.length - 1);
+  return pts
+    .map((v, i) => `${i === 0 ? "M" : "L"}${(i * step).toFixed(1)} ${(height - 3 - ((v - min) / span) * (height - 8)).toFixed(1)}`)
+    .join(" ");
+}
+
+/** 五张实时卡：值 + 横轴峰值 + 折线（读数全部来自真实样本，没有样本就是空线） */
+const vitals = computed(() => {
+  const w = props.whole;
+  const v = samples.value;
+  const peakOf = (series: Array<number | null>, fmt: (n: number) => string): string => {
+    const pts = series.filter((n): n is number => n != null);
+    return pts.length ? fmt(Math.max(...pts)) : "—";
+  };
+  return [
+    {
+      key: "cpu",
+      label: "CPU",
+      value: pctText(w?.cpuPercent),
+      peak: peakOf(v.map(s => s.cpu), n => `${Math.round(n)}%`),
+      path: sparkPath(v.map(s => s.cpu)),
+      tone: "cpu",
+    },
+    {
+      key: "mem",
+      label: "内存",
+      value: w?.memPercent != null
+        ? `${Math.round(w.memPercent)}%`
+        : (w?.memUsedMb != null ? memText(w.memUsedMb) : "—"),
+      peak: peakOf(v.map(s => s.mem), n => `${Math.round(n)}%`),
+      path: sparkPath(v.map(s => s.mem)),
+      tone: "mem",
+    },
+    {
+      key: "disk",
+      label: "磁盘",
+      value: fmtRate((w?.diskReadKbs ?? 0) + (w?.diskWriteKbs ?? 0)),
+      peak: peakOf(v.map(s => s.disk), n => fmtRate(n)),
+      path: sparkPath(v.map(s => s.disk)),
+      tone: "io",
+    },
+    {
+      key: "net",
+      label: "网络",
+      value: fmtRate((w?.netRxKb ?? 0) + (w?.netTxKb ?? 0)),
+      peak: peakOf(v.map(s => s.net), n => fmtRate(n)),
+      path: sparkPath(v.map(s => s.net)),
+      tone: "net",
+    },
+    {
+      key: "gpu",
+      label: "GPU",
+      value: pctText(w?.gpuPercent),
+      peak: peakOf(v.map(s => s.gpu), n => `${Math.round(n)}%`),
+      path: sparkPath(v.map(s => s.gpu)),
+      tone: "gpu",
+    },
+  ];
 });
 
 function isCollapsed(key: string): boolean {
@@ -309,6 +495,53 @@ function tileStyle(name: string): Record<string, string> {
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) % 360;
   return { "--tile-hue": String(hash) };
+}
+
+/**
+ * 进程图标：优先用静态资源目录里的官方图标（`src/assets/process-icons/<exe>.png`），
+ * 取不到就按进程族画线条字形。本机访问不了厂商站点，图标文件需按 README 放进来。
+ */
+const iconFiles = import.meta.glob("../../assets/process-icons/*.{png,svg,ico}", {
+  eager: true,
+  import: "default",
+}) as Record<string, string>;
+const iconMap = new Map<string, string>(
+  Object.entries(iconFiles).map(([path, url]) => [
+    (path.split("/").pop() || "").replace(/\.(png|svg|ico)$/i, "").toLowerCase(),
+    url,
+  ]),
+);
+function iconOf(name: string): string {
+  const exe = (name || "").toLowerCase().replace(/\.exe$/i, "");
+  return iconMap.get(exe) ?? iconMap.get((name || "").toLowerCase()) ?? "";
+}
+
+/** 进程族 → 线条字形（16×16 路径） */
+const GLYPHS: Record<string, string> = {
+  browser: "M8 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z M3.1 7.4h9.8 M8 3c1.6 1.4 2.4 3.2 2.4 5s-.8 3.6-2.4 5c-1.6-1.4-2.4-3.2-2.4-5S6.4 4.4 8 3Z",
+  terminal: "M4 5.2 7 8l-3 2.8 M9 11h3.4",
+  java: "M5 7.2h6v2.9A2.4 2.4 0 0 1 8.6 12.5H7.4A2.4 2.4 0 0 1 5 10.1V7.2Z M6.4 4.6c.9.6.2 1.2 0 1.9",
+  node: "M8 2.6l4.6 2.6v5.6L8 13.4 3.4 10.8V5.2L8 2.6Z",
+  db: "M4 5.2c0-1.1 1.8-2 4-2s4 .9 4 2-1.8 2-4 2-4-.9-4-2Z M4 5.2v5.6c0 1.1 1.8 2 4 2s4-.9 4-2V5.2",
+  shield: "M8 2.6l4.6 1.8v3.9c0 3-4.6 5.1-4.6 5.1S3.4 11.3 3.4 8.3V4.4L8 2.6Z",
+  code: "M6 5 3.6 8 6 11 M10 5l2.4 3L10 11",
+  gear: "M8 5.7a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6Z M8 2.6v1.5 M8 11.9v1.5 M2.6 8h1.5 M11.9 8h1.5",
+  file: "M4.6 2.8h3.9l2.9 2.9v7.5H4.6V2.8Z M8.4 2.9v3h3",
+};
+function familyOf(name: string): string {
+  const n = (name || "").toLowerCase();
+  if (/chrome|msedge|firefox|opera|brave|edge/.test(n)) return "browser";
+  if (/powershell|cmd|conhost|wt\.exe|windowsterminal|bash|sh\.exe/.test(n)) return "terminal";
+  if (/java|jdk|javaw/.test(n)) return "java";
+  if (/node|deno|bun|npm|pnpm/.test(n)) return "node";
+  if (/mysql|sql|postgres|redis|mongo|oracle/.test(n)) return "db";
+  if (/msmpeng|defender|security|antivirus/.test(n)) return "shield";
+  if (/code|devenv|idea|clion|webstorm|vim|emacs/.test(n)) return "code";
+  if (/svchost|services|lsass|wininit|system|registry|dwm|fontdrvhost|spoolsv/.test(n)) return "gear";
+  return "file";
+}
+function glyphPath(name: string): string {
+  return GLYPHS[familyOf(name)] ?? GLYPHS.file;
 }
 
 /* ---------------- 右键菜单 ---------------- */
@@ -586,67 +819,117 @@ onBeforeUnmount(() => {
 <template>
   <div class="ap">
     <div class="ap-toolbar">
-      <ReInput
-        v-if="filterOpen"
-        v-model="keyword"
-        class="ap-filter"
-        placeholder="搜索名称、PID、路径或服务"
-        clearable
-        aria-label="过滤进程"
-        @keyup.enter="applyKeyword"
-        @blur="applyKeyword"
-      />
-      <ReButton layout="square" icon="Grid" tip="网格视图" aria-label="网格视图" disabled />
-      <ReButton
-        layout="square"
-        icon="List"
-        tip="平铺列表"
-        aria-label="平铺列表"
-        :type="viewMode === 'list' ? 'primary' : 'default'"
-        @click="viewMode = 'list'"
-      />
-      <ReButton
-        layout="square"
-        icon="Operation"
-        tip="按应用分组"
-        aria-label="按应用分组"
-        :type="viewMode === 'app' ? 'primary' : 'default'"
-        @click="viewMode = 'app'"
-      />
-      <ReButton
-        layout="square"
-        icon="Filter"
-        tip="过滤"
-        aria-label="过滤"
-        :type="filterOpen ? 'primary' : 'default'"
-        @click="filterOpen = !filterOpen"
-      />
-      <ReButton layout="square" icon="Switch" tip="分屏" aria-label="分屏" disabled />
-      <ReButton layout="square" icon="Refresh" tip="立即刷新" aria-label="立即刷新" :loading="loading" @click="load()" />
-      <ReButton layout="square" icon="TrendCharts" tip="历史记录" aria-label="历史记录" @click="openHistory" />
-      <ReButton layout="square" icon="Expand" tip="全部展开" aria-label="全部展开" @click="expandAll" />
-      <ReButton layout="square" icon="Fold" tip="全部折叠" aria-label="全部折叠" @click="collapseAll" />
+      <div class="ap-seg" role="group" aria-label="视图类型">
+        <button
+          class="ap-seg__btn"
+          :class="{ 'is-on': viewMode === 'grid' }"
+          type="button"
+          aria-label="网格视图"
+          :aria-pressed="viewMode === 'grid'"
+          @click="viewMode = 'grid'"
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <rect x="3.2" y="3.2" width="5.6" height="5.6" rx="1.4" />
+            <rect x="11.2" y="3.2" width="5.6" height="5.6" rx="1.4" />
+            <rect x="3.2" y="11.2" width="5.6" height="5.6" rx="1.4" />
+            <rect x="11.2" y="11.2" width="5.6" height="5.6" rx="1.4" />
+          </svg>
+        </button>
+        <button
+          class="ap-seg__btn"
+          :class="{ 'is-on': viewMode === 'app' }"
+          type="button"
+          aria-label="按应用"
+          :aria-pressed="viewMode === 'app'"
+          @click="viewMode = 'app'"
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path d="M4 5h4M4 5v10M4 10h4M4 15h4" />
+            <path d="M10 5h6M10 10h6M10 15h6" />
+          </svg>
+        </button>
+        <button
+          class="ap-seg__btn"
+          :class="{ 'is-on': viewMode === 'list' }"
+          type="button"
+          aria-label="列表"
+          :aria-pressed="viewMode === 'list'"
+          @click="viewMode = 'list'"
+        >
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path d="M4 5h2M8 5h8M4 10h2M8 10h8M4 15h2M8 15h8" />
+          </svg>
+        </button>
+      </div>
+
+      <button
+        class="ap-square"
+        :class="{ 'is-on': hideSystem }"
+        type="button"
+        aria-label="隐藏系统进程"
+        :aria-pressed="hideSystem"
+        :title="hideSystem ? '显示系统进程' : '隐藏系统进程'"
+        @click="hideSystem = !hideSystem"
+      >
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <path d="M2.6 10s2.6-4.4 7.4-4.4S17.4 10 17.4 10s-2.6 4.4-7.4 4.4S2.6 10 2.6 10Z" />
+          <circle cx="10" cy="10" r="2.1" />
+          <path d="M4 16 16 4" />
+        </svg>
+      </button>
+
+      <button
+        class="ap-square"
+        :class="{ 'is-on': !hideRail }"
+        type="button"
+        aria-label="显示或隐藏右侧详情"
+        :aria-pressed="!hideRail"
+        :title="hideRail ? '显示右侧详情' : '隐藏右侧详情'"
+        @click="hideRail = !hideRail"
+      >
+        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <rect x="3.2" y="4.2" width="13.6" height="11.6" rx="2.2" />
+          <path d="M11.4 4.6v11" :fill="hideRail ? 'none' : 'currentColor'" class="ap-square__fill" />
+        </svg>
+      </button>
     </div>
 
-    <div class="ap-body">
+    <!-- 顶部实时图表：五张卡 = 值 + 峰值 + 迷你折线（样本来自推送，没有样本就是空线） -->
+    <div class="ap-vitals">
+      <div v-for="v in vitals" :key="v.key" class="ap-vital" :class="`is-${v.tone}`">
+        <div class="ap-vital__head">
+          <i class="ap-vital__dot" aria-hidden="true"></i>
+          <span class="ap-vital__label">{{ v.label }}</span>
+          <span class="ap-vital__peak">{{ v.peak }}</span>
+        </div>
+        <div class="ap-vital__value">{{ v.value }}</div>
+        <svg class="ap-vital__spark" viewBox="0 0 132 30" preserveAspectRatio="none" aria-hidden="true">
+          <path :d="v.path" />
+        </svg>
+      </div>
+    </div>
+
+    <div class="ap-body" :class="{ 'is-rail-hidden': hideRail }">
       <div class="ap-table">
-        <!-- 表头：每列上方是全机合计（对照参考图），下面是列名 -->
+        <!-- 表头：每列上方是全机合计，下方是列名；点列名按该列排序 -->
         <div class="ap-tr ap-tr--head">
-          <span class="c-name">
-            <b>{{ headTotals.processes }} 个进程</b><i>名称</i>
+          <span class="c-name" @click="toggleSort('name')">
+            <b>{{ headTotals.processes }} 个进程</b>
+            <i>名称<span v-if="sortKey === 'name'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i>
           </span>
-          <span class="c-pid"><b></b><i>PID</i></span>
-          <span class="c-cpu"><b>{{ pctText(headTotals.cpu) }}</b><i>CPU</i></span>
-          <span class="c-mem">
-            <b>{{ headTotals.mem != null ? `${headTotals.mem}%` : memText(headTotals.memFallback) }}</b><i>内存</i>
+          <span class="c-pid" @click="toggleSort('pid')"><b></b><i>PID<span v-if="sortKey === 'pid'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-cpu" @click="toggleSort('cpu')"><b>{{ pctText(headTotals.cpu) }}</b><i>CPU<span v-if="sortKey === 'cpu'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-mem" @click="toggleSort('mem')">
+            <b>{{ headTotals.mem != null ? `${headTotals.mem}%` : memText(headTotals.memFallback) }}</b>
+            <i>内存<span v-if="sortKey === 'mem'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i>
           </span>
-          <span class="c-dr"><b>{{ rateText(headTotals.readKb) }}</b><i>磁盘读取</i></span>
-          <span class="c-dw"><b>{{ rateText(headTotals.writeKb) }}</b><i>磁盘写入</i></span>
-          <span class="c-io"><b>{{ rateText(headTotals.readKb + headTotals.writeKb) }}</b><i>I/O</i></span>
-          <span class="c-gpu"><b>{{ pctText(headTotals.gpu) }}</b><i>GPU</i></span>
-          <span class="c-net"><b>{{ rateText(headTotals.netKb) }}</b><i>网络</i></span>
-          <span class="c-thr"><b>{{ countText(headTotals.threads) }}</b><i>线程</i></span>
-          <span class="c-hnd"><b>{{ countText(headTotals.handles) }}</b><i>句柄</i></span>
+          <span class="c-dr" @click="toggleSort('read')"><b>{{ rateText(headTotals.readKb) }}</b><i>磁盘读取<span v-if="sortKey === 'read'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-dw" @click="toggleSort('write')"><b>{{ rateText(headTotals.writeKb) }}</b><i>磁盘写入<span v-if="sortKey === 'write'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-io" @click="toggleSort('io')"><b>{{ rateText(headTotals.readKb + headTotals.writeKb) }}</b><i>I/O<span v-if="sortKey === 'io'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-gpu" @click="toggleSort('gpu')"><b>{{ pctText(headTotals.gpu) }}</b><i>GPU<span v-if="sortKey === 'gpu'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-net" @click="toggleSort('net')"><b>{{ rateText(headTotals.netKb) }}</b><i>网络<span v-if="sortKey === 'net'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-thr" @click="toggleSort('threads')"><b>{{ countText(headTotals.threads) }}</b><i>线程<span v-if="sortKey === 'threads'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
+          <span class="c-hnd" @click="toggleSort('handles')"><b>{{ countText(headTotals.handles) }}</b><i>句柄<span v-if="sortKey === 'handles'" class="ap-sort">{{ sortDir === "asc" ? "▲" : "▼" }}</span></i></span>
         </div>
 
         <div v-if="error" class="ap-empty">
@@ -657,12 +940,34 @@ onBeforeUnmount(() => {
         <div v-else-if="!booted" class="ap-empty">正在读取进程列表…</div>
         <div v-else-if="!viewRows.length" class="ap-empty">当前主机没有返回进程记录</div>
 
+        <div v-else-if="viewMode === 'grid'" class="ap-grid">
+          <button
+            v-for="g in viewGroups"
+            :key="g.key"
+            class="ap-grid__card"
+            type="button"
+            @contextmenu.prevent="openMenuForGroup($event, g)"
+            @click="toggleGroup(g.key)"
+          >
+            <i class="ap-tile ap-tile--lg" :style="tileStyle(g.key)">
+              <img v-if="iconOf(g.rows[0]?.exe || g.key)" :src="iconOf(g.rows[0]?.exe || g.key)" alt="" />
+              <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path :d="glyphPath(g.rows[0]?.exe || g.key)" /></svg>
+            </i>
+            <b class="ap-grid__name">{{ g.key }}</b>
+            <span class="ap-grid__sub">{{ g.rows.length }} 个进程 · {{ memText(g.totals.memMb) }}</span>
+            <span class="ap-grid__cpu">{{ pctText(g.totals.cpu) }}</span>
+          </button>
+        </div>
+
         <template v-else-if="viewMode === 'app'">
           <template v-for="g in viewGroups" :key="g.key">
             <div class="ap-tr ap-tr--group" @contextmenu.prevent="openMenuForGroup($event, g)" @click="toggleGroup(g.key)">
               <span class="c-name">
                 <i class="ap-caret" :class="{ open: !isCollapsed(g.key) }"></i>
-                <i class="ap-tile" :style="tileStyle(g.key)">{{ g.key.slice(0, 1).toUpperCase() }}</i>
+                <i class="ap-tile" :style="tileStyle(g.key)">
+                  <img v-if="iconOf(g.rows[0]?.exe || g.key)" :src="iconOf(g.rows[0]?.exe || g.key)" alt="" />
+                  <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path :d="glyphPath(g.rows[0]?.exe || g.key)" /></svg>
+                </i>
                 <b class="ap-app">{{ g.key }}</b>
                 <span class="ap-count">{{ g.rows.length }}</span>
                 <span class="ap-sub">{{ g.rows[0]?.exe }}</span>
@@ -713,7 +1018,10 @@ onBeforeUnmount(() => {
             @click="selectedPid = r.pid"
           >
             <span class="c-name">
-              <i class="ap-tile" :style="tileStyle(appOf(r.raw))">{{ appOf(r.raw).slice(0, 1).toUpperCase() }}</i>
+              <i class="ap-tile" :style="tileStyle(appOf(r.raw))">
+                <img v-if="iconOf(r.exe || appOf(r.raw))" :src="iconOf(r.exe || appOf(r.raw))" alt="" />
+                <svg v-else viewBox="0 0 16 16" aria-hidden="true"><path :d="glyphPath(r.exe || appOf(r.raw))" /></svg>
+              </i>
               <b class="ap-app">{{ appOf(r.raw) }}</b>
               <span class="ap-sub">{{ r.exe }}</span>
             </span>
@@ -954,7 +1262,18 @@ onBeforeUnmount(() => {
   font-size: 9px;
   font-style: normal;
   font-weight: 600;
+  overflow: hidden;
 }
+.ap-tile svg {
+  width: 11px;
+  height: 11px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ap-tile img { width: 12px; height: 12px; object-fit: contain; }
 .ap-app { overflow: hidden; text-overflow: ellipsis; }
 .ap-count { color: var(--text-tertiary); font-size: 11px; }
 .ap-sub { color: var(--text-secondary); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
@@ -1066,6 +1385,118 @@ onBeforeUnmount(() => {
   color: var(--text-inverse);
   font-size: 11px;
 }
+
+/* 工具条：视图类型分段 + 隐藏系统进程 + 隐藏右栏（对照参考图右上三组） */
+.ap-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-fill);
+}
+.ap-seg__btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ap-seg__btn svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ap-seg__btn.is-on { background: var(--bg-container); color: var(--text-primary); box-shadow: 0 1px 2px rgb(0 0 0 / .08); }
+.ap-seg__btn:hover { color: var(--text-primary); }
+.ap-square {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-container);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ap-square svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.ap-square.is-on { color: var(--brand-500); border-color: var(--brand-500); }
+.ap-square.is-on .ap-square__fill { fill: color-mix(in srgb, var(--brand-500) 22%, transparent); }
+
+/* 顶部实时图表 */
+.ap-vitals {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-container);
+}
+.ap-vital {
+  position: relative;
+  padding: 8px 12px 0;
+  border-right: 1px solid var(--border-subtle);
+  min-height: 76px;
+  overflow: hidden;
+}
+.ap-vital:last-child { border-right: 0; }
+.ap-vital__head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-secondary); }
+.ap-vital__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--argus-cpu); }
+.ap-vital.is-mem .ap-vital__dot { background: var(--argus-mem); }
+.ap-vital.is-io .ap-vital__dot { background: var(--argus-io); }
+.ap-vital.is-net .ap-vital__dot { background: var(--argus-net); }
+.ap-vital.is-gpu .ap-vital__dot { background: var(--argus-gpu); }
+.ap-vital__peak { margin-left: auto; font-size: 10px; color: var(--text-tertiary); }
+.ap-vital__value {
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.ap-vital__spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 30px; }
+.ap-vital__spark path { fill: none; stroke: var(--argus-cpu); stroke-width: 1.4; }
+.ap-vital.is-mem .ap-vital__spark path { stroke: var(--argus-mem); }
+.ap-vital.is-io .ap-vital__spark path { stroke: var(--argus-io); }
+.ap-vital.is-net .ap-vital__spark path { stroke: var(--argus-net); }
+.ap-vital.is-gpu .ap-vital__spark path { stroke: var(--argus-gpu); }
+
+/* 排序指示 */
+.ap-tr--head > span { cursor: pointer; user-select: none; }
+.ap-tr--head > span:hover i { color: var(--text-secondary); }
+.ap-sort { margin-left: 2px; font-size: 9px; color: var(--brand-500); }
+
+/* 网格视图：应用卡片 */
+.ap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  padding: 12px;
+}
+.ap-grid__card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-container);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.ap-grid__card:hover { border-color: var(--brand-500); }
+.ap-tile--lg { width: 32px; height: 32px; border-radius: 8px; font-size: 14px; }
+.ap-grid__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ap-grid__sub { display: block; font-size: 11px; color: var(--text-tertiary); }
+.ap-grid__cpu { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+
+/* 隐藏右栏 */
+.ap-body.is-rail-hidden { grid-template-columns: minmax(0, 1fr); }
+.ap-body.is-rail-hidden > .ap-rail { display: none; }
 
 /* 进程详情（右栏第二态） */
 .ap-back {

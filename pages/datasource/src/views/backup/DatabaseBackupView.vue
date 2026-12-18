@@ -3571,7 +3571,7 @@ onBeforeUnmount(() => {
             <template #col-scope="{ row }">{{ queueScope((row as unknown as BackupQueueItem).task) }}</template>
             <template #col-progress="{ row }">{{ (row as unknown as BackupQueueItem).done }}/{{ (row as unknown as BackupQueueItem).total }}</template>
             <template #col-taskError="{ row }">
-              <span v-if="(row as unknown as BackupQueueItem).task.taskError" class="dbb-error dbb-error--cell" :title="(row as unknown as BackupQueueItem).task.taskError">{{ (row as unknown as BackupQueueItem).task.taskError }}</span>
+              <span v-if="(row as unknown as BackupQueueItem).task.taskError" class="dbb-error dbb-error--cell" :title="(row as unknown as BackupQueueItem).task.taskError ?? undefined">{{ (row as unknown as BackupQueueItem).task.taskError }}</span>
               <span v-else class="dbb-dash">—</span>
             </template>
             <template #col-actions="{ row }">

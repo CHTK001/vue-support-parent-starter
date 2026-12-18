@@ -1,0 +1,523 @@
+<template>
+  <div class="re-textarea re-textarea--modern">
+    <div
+      class="re-textarea__card"
+      :class="{ 'is-disabled': disabled, 'is-fly': flying }"
+      @mousedown="onCardMouseDown"
+    >
+      <div class="re-textarea__editor">
+        <pre class="re-textarea__highlight" aria-hidden="true"><span v-html="mention.highlightHtml.value"></span></pre>
+        <textarea
+          ref="textareaRef"
+          class="re-textarea__input"
+          :value="modelValue"
+          :placeholder="placeholder"
+          :rows="rows"
+          :maxlength="maxlength"
+          :disabled="disabled"
+          :readonly="readonly"
+          :name="name"
+          :tabindex="tabindex"
+          :aria-label="ariaLabel"
+          :style="{ resize: disabled || readonly ? 'none' : resize, ...minStyle }"
+          spellcheck="false"
+          @input="onInput"
+          @keydown="onKeydown"
+          @focus="onFocus"
+          @blur="onBlur"
+          @scroll="syncScroll"
+        />
+        <div ref="mirrorRef" class="re-textarea__mirror" aria-hidden="true" />
+      </div>
+
+      <div v-if="showFooter" class="re-textarea__footer">
+        <div class="re-textarea__footer-left">
+          <button
+            v-if="variables.length > 0"
+            type="button"
+            class="re-textarea__icon-btn"
+            :title="`插入变量（${mentionShortcutLabel}）`"
+            :aria-label="`插入变量（${mentionShortcutLabel}）`"
+            :disabled="disabled || readonly"
+            @mousedown.prevent
+            @click="mention.openAtCaret()"
+          >
+            <span class="re-textarea__at">@</span>
+          </button>
+          <slot name="footer-left" />
+        </div>
+        <div class="re-textarea__footer-right">
+          <span v-if="showWordLimit && maxlength" class="re-textarea__count">{{ modelValue.length }} / {{ maxlength }}</span>
+          <slot name="footer-right" />
+          <button
+            v-if="showSend"
+            type="button"
+            class="re-textarea__send"
+            :class="{ 'is-on': !!modelValue.trim() }"
+            :disabled="disabled || !modelValue.trim()"
+            :aria-label="sendLabel"
+            :title="`${sendLabel}（Ctrl+Enter）`"
+            @click="submit"
+          >
+            <slot name="send-icon">{{ sendLabel }}</slot>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="mention.state.value.open" class="re-textarea__popup" :style="popupStyle" role="listbox">
+        <button
+          v-for="(index, position) in mention.state.value.items"
+          :key="index"
+          type="button"
+          class="re-textarea__popup-item"
+          :class="{ 'is-active': position === mention.state.value.active }"
+          role="option"
+          :aria-selected="position === mention.state.value.active"
+          @mousedown.prevent
+          @click="mention.pick(index)"
+          @mouseenter="mention.state.value = { ...mention.state.value, active: position }"
+        >
+          <span class="re-textarea__popup-name">{{ variables[index]?.name }}</span>
+          <span v-if="variables[index]?.description" class="re-textarea__popup-desc">{{ variables[index]?.description }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, useSlots, watch } from "vue";
+import { useDraft, useMentions, type ReTextareaVariable } from "../useReTextarea";
+
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string;
+    placeholder?: string;
+    rows?: number;
+    maxlength?: number;
+    showWordLimit?: boolean;
+    disabled?: boolean;
+    readonly?: boolean;
+    resize?: "none" | "both" | "horizontal" | "vertical";
+    autofocus?: boolean;
+    name?: string;
+    tabindex?: number | string;
+    ariaLabel?: string;
+    minHeight?: number | string;
+    variables?: ReTextareaVariable[];
+    insertFormat?: string;
+    submitShortcut?: boolean;
+    mentionShortcut?: string;
+    showSend?: boolean;
+    sendLabel?: string;
+    sendAnimation?: boolean;
+    draftId?: string;
+    restoreDraft?: boolean;
+    saveDraftDelay?: number;
+  }>(),
+  {
+    modelValue: "",
+    placeholder: "",
+    rows: 3,
+    maxlength: undefined,
+    showWordLimit: false,
+    disabled: false,
+    readonly: false,
+    resize: "none",
+    autofocus: false,
+    name: undefined,
+    tabindex: undefined,
+    ariaLabel: undefined,
+    minHeight: undefined,
+    variables: () => [],
+    insertFormat: "{{%s}}",
+    submitShortcut: true,
+    mentionShortcut: "Ctrl+/",
+    showSend: false,
+    sendLabel: "发送",
+    sendAnimation: true,
+    draftId: undefined,
+    restoreDraft: true,
+    saveDraftDelay: 300
+  }
+);
+
+const emit = defineEmits<{
+  (e: "update:modelValue", value: string): void;
+  (e: "submit"): void;
+  (e: "input", value: string): void;
+  (e: "focus", event: FocusEvent): void;
+  (e: "blur", event: FocusEvent): void;
+  (e: "mention-pick", variable: ReTextareaVariable): void;
+  (e: "draft-restored", value: string): void;
+}>();
+
+const textareaRef = ref<HTMLTextAreaElement | null>(null);
+const mirrorRef = ref<HTMLElement | null>(null);
+const flying = ref(false);
+
+const value = computed({
+  get: () => props.modelValue,
+  set: (next: string) => emit("update:modelValue", next)
+});
+
+const mention = useMentions({
+  value,
+  variables: () => props.variables ?? [],
+  insertFormat: () => props.insertFormat,
+  onPick: (variable) => emit("mention-pick", variable)
+});
+const draft = useDraft({
+  id: () => props.draftId,
+  value: value as never,
+  delay: () => props.saveDraftDelay,
+  restore: () => props.restoreDraft
+});
+
+const mentionShortcutLabel = computed(() => props.mentionShortcut || "Ctrl+/");
+const slots = useSlots();
+const showFooter = computed(
+  () =>
+    props.showSend ||
+    props.showWordLimit ||
+    (props.variables?.length ?? 0) > 0 ||
+    !!slots["footer-left"] ||
+    !!slots["footer-right"]
+);
+const popupStyle = computed(() => ({ left: `${mention.state.value.left}px`, top: `${mention.state.value.top}px` }));
+const minStyle = computed(() =>
+  props.minHeight === undefined
+    ? {}
+    : { minHeight: typeof props.minHeight === "number" ? `${props.minHeight}px` : props.minHeight }
+);
+
+function onInput(event: Event): void {
+  const next = (event.target as HTMLTextAreaElement).value;
+  value.value = next;
+  emit("input", next);
+  mention.detect();
+  syncScroll();
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const result = mention.onKeydown(event);
+  if (result.submit && props.submitShortcut && !props.disabled) {
+    event.preventDefault();
+    submit();
+    return;
+  }
+  if ((event.ctrlKey || event.metaKey) && event.key === "/") {
+    event.preventDefault();
+    mention.openAtCaret();
+  }
+}
+
+function onFocus(event: FocusEvent): void {
+  emit("focus", event);
+}
+
+function onBlur(event: FocusEvent): void {
+  mention.close();
+  emit("blur", event);
+}
+
+function onCardMouseDown(event: MouseEvent): void {
+  const target = event.target as HTMLElement;
+  if (target === event.currentTarget || target.classList.contains("re-textarea__editor")) {
+    event.preventDefault();
+    textareaRef.value?.focus({ preventScroll: true });
+  }
+}
+
+function syncScroll(): void {
+  const highlight = textareaRef.value?.previousElementSibling as HTMLElement | null;
+  if (highlight) {
+    highlight.scrollTop = textareaRef.value?.scrollTop ?? 0;
+  }
+}
+
+/** 发送：先播「折起飞走」动画（可关），再抛 submit；不在这里清空，交给业务决定 */
+function submit(): void {
+  if (props.disabled || !props.modelValue.trim()) {
+    return;
+  }
+  mention.close();
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (!props.sendAnimation || reduce) {
+    emit("submit");
+    return;
+  }
+  flying.value = true;
+  window.setTimeout(() => {
+    flying.value = false;
+    emit("submit");
+  }, 720);
+}
+
+function focus(): void {
+  textareaRef.value?.focus();
+}
+
+function blur(): void {
+  textareaRef.value?.blur();
+}
+
+function clearDraft(): void {
+  draft.clearDraft();
+}
+
+function hasDraft(): boolean {
+  return draft.hasDraft();
+}
+
+function insertMention(): void {
+  mention.openAtCaret();
+}
+
+onMounted(async () => {
+  await nextTick();
+  mention.bind(textareaRef.value, mirrorRef.value);
+  draft.restoreDraft();
+  if (draft.restored.value) {
+    emit("draft-restored", value.value);
+  }
+  if (props.autofocus) {
+    textareaRef.value?.focus();
+  }
+});
+
+watch(
+  () => props.draftId,
+  () => {
+    if (draft.restored.value) {
+      emit("draft-restored", value.value);
+    }
+  }
+);
+
+defineExpose({ focus, blur, clearDraft, hasDraft, insertMention });
+</script>
+
+<style lang="scss" scoped>
+.re-textarea {
+  position: relative;
+
+  &__card {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 10px 6px;
+    background: var(--bg-container, var(--el-bg-color));
+    border: 1px solid var(--border-default, var(--el-border-color));
+    border-radius: var(--radius-md, 10px);
+    transition: border-color 0.18s var(--ease-out, ease), box-shadow 0.18s var(--ease-out, ease),
+      transform 0.42s cubic-bezier(0.3, 1.25, 0.45, 1), opacity 0.42s ease;
+
+    &:focus-within {
+      border-color: var(--brand-400, var(--el-color-primary));
+      box-shadow: 0 0 0 3px var(--brand-50, var(--el-color-primary-light-9));
+    }
+
+    &.is-disabled {
+      background: var(--bg-fill, var(--el-disabled-bg-color));
+      opacity: 0.7;
+    }
+
+    &.is-fly {
+      opacity: 0;
+      transform: translate(90px, -120px) rotate(-12deg) scale(0.55);
+    }
+  }
+
+  &__editor {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+  }
+
+  &__input,
+  &__highlight,
+  &__mirror {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 14px;
+    line-height: 22px;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    border: 0;
+  }
+
+  &__input {
+    position: relative;
+    z-index: 1;
+    min-height: 66px;
+    color: transparent;
+    caret-color: var(--text-primary, var(--el-text-color-primary));
+    background: none;
+    outline: none;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    &::placeholder {
+      color: var(--text-tertiary, var(--el-text-color-placeholder));
+    }
+
+    &::selection {
+      background: var(--brand-100, var(--el-color-primary-light-8));
+      color: transparent;
+    }
+  }
+
+  &__highlight {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: var(--text-primary, var(--el-text-color-primary));
+    pointer-events: none;
+  }
+
+  &__mirror {
+    position: absolute;
+    inset: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  :deep(.re-textarea__mention) {
+    color: var(--brand-500, var(--el-color-primary));
+    background: var(--brand-50, var(--el-color-primary-light-9));
+    border-radius: 4px;
+  }
+
+  &__footer {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  &__footer-left,
+  &__footer-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__icon-btn {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 8px;
+
+    &:hover {
+      color: var(--text-primary, var(--el-text-color-primary));
+      background: var(--bg-hover, var(--el-fill-color-light));
+    }
+  }
+
+  &__at {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  &__count {
+    font-size: 12px;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+  }
+
+  &__send {
+    height: 28px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+    cursor: default;
+    background: var(--bg-fill, var(--el-fill-color));
+    border: 0;
+    border-radius: 8px;
+
+    &.is-on {
+      color: var(--text-inverse, #fff);
+      cursor: pointer;
+      background: var(--brand-500, var(--el-color-primary));
+    }
+  }
+
+  &__popup {
+    position: absolute;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    max-width: 280px;
+    padding: 4px;
+    background: var(--bg-container, var(--el-bg-color-overlay));
+    border: 1px solid var(--border-default, var(--el-border-color));
+    border-radius: var(--radius-md, 10px);
+    box-shadow: var(--shadow-lg, 0 8px 24px rgb(0 0 0 / 12%));
+    animation: re-textarea-pop 0.18s cubic-bezier(0.3, 1.35, 0.5, 1);
+  }
+
+  &__popup-item {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 6px 8px;
+    font-size: 13px;
+    color: var(--text-primary, var(--el-text-color-primary));
+    text-align: left;
+    cursor: pointer;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+
+    &.is-active {
+      background: var(--brand-50, var(--el-color-primary-light-9));
+    }
+  }
+
+  &__popup-name {
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+
+  &__popup-desc {
+    overflow: hidden;
+    font-size: 11px;
+    color: var(--text-tertiary, var(--el-text-color-secondary));
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@keyframes re-textarea-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .re-textarea__card,
+  .re-textarea__popup {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+</style>

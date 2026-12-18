@@ -54,7 +54,7 @@ function isStrokeIcon(name?: string): boolean {
       :aria-pressed="item.id === activeId"
       @click="pick(item.id)"
     >
-      <ReLayoutStrokeIcon v-if="isStrokeIcon(item.icon)" :name="item.icon!" :size="15" />
+      <ReLayoutStrokeIcon v-if="isStrokeIcon(item.icon)" :name="item.icon!" :size="16" />
       <ReIcon v-else :name="item.icon" :size="14" />
       <span v-if="item.badge" class="re-layout-switcher__badge" :class="{ 'is-dot': item.badge === true }">
         {{ item.badge === true ? "" : item.badge }}
@@ -80,8 +80,8 @@ function isStrokeIcon(name?: string): boolean {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 22px;
+  width: 30px;
+  height: 24px;
   padding: 0;
   color: var(--ws-text-muted, var(--text-secondary));
   background: transparent;
@@ -96,7 +96,7 @@ function isStrokeIcon(name?: string): boolean {
 }
 
 .re-layout-switcher__btn.is-active {
-  color: var(--ws-text-muted, var(--text-secondary));
+  color: var(--ws-text, var(--text-primary));
   background: var(--ws-segment-raised, var(--ws-card, var(--bg-container)));
   box-shadow: inset 0 0 0 1px var(--ws-segment-edge, var(--border-default));
 }

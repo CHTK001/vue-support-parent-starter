@@ -389,7 +389,7 @@
                 style="width: 100%"
                 @change="onTemplateChange"
               >
-                <ReOption v-for="t in templateRows" :key="templateIdOf(t) ?? templateNameOf(t)" :label="templateNameOf(t)" :value="templateIdOf(t)" />
+                <ReOption v-for="t in templateRows" :key="templateIdOf(t) ?? templateNameOf(t)" :label="templateNameOf(t)" :value="templateIdOf(t) ?? ''" />
               </el-select>
             </div>
           </div>

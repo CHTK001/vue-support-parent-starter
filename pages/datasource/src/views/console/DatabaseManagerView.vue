@@ -1410,7 +1410,7 @@
                   class="dbm-sync-ds-select"
                   @change="onSyncSrcDsChange"
                 >
-                  <ReOption v-for="ds in syncDsOptions" :key="'ss' + ds.id" :label="dsLabel(ds)" :value="ds.id" />
+                  <ReOption v-for="ds in syncDsOptions" :key="'ss' + ds.id" :label="dsLabel(ds)" :value="ds.id ?? ''" />
                 </ReSelect>
               </div>
               <div class="dbm-sync-field">
@@ -1450,7 +1450,7 @@
                   class="dbm-sync-ds-select"
                   @change="onSyncDstDsChange"
                 >
-                  <ReOption v-for="ds in syncDsOptions" :key="'sd' + ds.id" :label="dsLabel(ds)" :value="ds.id" />
+                  <ReOption v-for="ds in syncDsOptions" :key="'sd' + ds.id" :label="dsLabel(ds)" :value="ds.id ?? ''" />
                 </ReSelect>
               </div>
               <div class="dbm-sync-field">
@@ -1878,7 +1878,7 @@
           <ReButtonGroup
             class="dbm-blob-mode"
             density="compact"
-            aria-label="二进制内容查看方式"
+            ariaLabel="二进制内容查看方式"
             :options="blobModeOptions"
             :model-value="blobMode"
             @update:model-value="setBlobMode"
@@ -2874,8 +2874,8 @@ const datasourceOptions = computed<CollectOption[]>(() =>
 );
 
 /** 选中数据源：组件给的是字符串，这里转回 number —— 本页的 id 要直接喂给各 API */
-function onDatasourcePick(value: string): void {
-  const datasourceId = Number(value) || 0;
+function onDatasourcePick(value: string | number | (string | number)[] | null): void {
+  const datasourceId = Number(Array.isArray(value) ? value[0] : value) || 0;
   if (datasourceId === currentDatasourceId.value) return;
   void (async () => {
     const objectTabs = tabs.value

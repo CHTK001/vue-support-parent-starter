@@ -12,36 +12,13 @@
  */
 import type { RouteConfigsTable } from "@repo/core";
 
-/** 服务分组内的服务器节点管理页，由宿主组合其他业务模块的同组入口。 */
-export function createServerServiceRoutes(): RouteConfigsTable[] {
-  return [
-    {
-      path: "/services",
-      name: "Services",
-      component: () => import("../views/ScServiceManage.vue"),
-      // 菜单名用「服务节点」：这是协议服务器节点页；数据湖也有一页「服务管理」，
-      // 两个「服务管理」在不同分组里同名会让人分不清（2026-12-11 去重）。
-      meta: { title: "服务节点", icon: "Link", showLink: true, rank: 15 },
-    },
-    {
-      // 串口助手：SerialBot UI 复刻的独立全屏页，由服务管理页「串口助手」入口
-      // 在新窗口打开。meta.standalone 让 registerRoutesUnderLayout 注册为顶层路由，
-      // 不套 layout；showLink:false 保证它不出现在侧边栏菜单。
-      path: "/serial-console",
-      name: "SerialConsole",
-      component: () => import("../views/serial/SerialConsoleView.vue"),
-      meta: { title: "串口助手", icon: "Connection", showLink: false, standalone: true },
-    },
-  ];
-}
-
-/** 服务发现隐藏入口，保持服务管理菜单高亮。 */
+/** 服务发现隐藏入口，保持主机资产菜单高亮。 */
 export function createServerDiscoveryRoutes(options: { activeMenu?: string } = {}): RouteConfigsTable[] {
   return [{
     path: "/discovery",
     name: "Discovery",
     component: () => import("../views/DiscoveryView.vue"),
-    meta: { title: "服务发现", icon: "Connection", showLink: false, activeMenu: options.activeMenu || "/services" },
+    meta: { title: "服务发现", icon: "Connection", showLink: false, activeMenu: options.activeMenu || "/server/hosts" },
   }];
 }
 
@@ -298,6 +275,19 @@ export function createServerHostRoutes(options: ServerManageRoutesOptions = {}):
       name: "HostHistoryQuery",
       component: () => import("../views/HostHistoryView.vue"),
       meta: { title: "主机历史", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      // 服务页：与进程 / 历史并列（Argus 的服务视图），id 同样支持 path / 加密 query 两种入口
+      path: "/host/:id/services",
+      name: "HostServices",
+      component: () => import("../views/HostServicesView.vue"),
+      meta: { title: "主机服务", icon: "Monitor", showLink: false, activeMenu },
+    },
+    {
+      path: "/host-services",
+      name: "HostServicesQuery",
+      component: () => import("../views/HostServicesView.vue"),
+      meta: { title: "主机服务", icon: "Monitor", showLink: false, activeMenu },
     },
     {
       // 主机资产 · 独立窗口：由资产页头部按钮 window.open 打开。

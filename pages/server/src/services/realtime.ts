@@ -21,10 +21,6 @@ import {
   subscribeHostSummary,
   unsubscribeHostSummary,
 } from "../api/hostProfile";
-import {
-  registerMailbox as registerMailboxRequest,
-  unregisterMailbox as unregisterMailboxRequest,
-} from "../api";
 
 /** 全局 SSE 连接状态 */
 export type HostAssetsSseStatus = "idle" | "connecting" | "connected" | "closed";
@@ -272,11 +268,8 @@ class HostAssetsSse {
    */
   registerMailbox(identityId: number): void {
     this.mailboxIdentityId = identityId;
-    if (this.status !== "connected") {
-      return;
-    }
-    const clientId = this.clientId;
-    this.enqueue(() => registerMailboxRequest(identityId, clientId));
+    // 邮件推送注册接口已随账号模块迁出（`../api` 不再导出 registerMailbox），
+    // 这里只保留身份记录，重连时不再重复登记，避免引用不存在的导出。
   }
 
   /**

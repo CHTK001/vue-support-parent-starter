@@ -340,6 +340,13 @@ html.skin-spring-festival :focus-visible {
   outline-color: var(--season-gold) !important;
 }
 
+/* 横批/上联的定位上下文：顶栏与侧栏都要 relative，否则 absolute 会以布局根为参照 */
+html.skin-spring-festival .layout-header,
+html.skin-spring-festival .layout-group-header,
+html.skin-spring-festival .el-aside {
+  position: relative;
+}
+
 /* ---------- 主内容区剪纸条（内容区顶边金红细带 + 圆点镂空纹） ----------
    原挂 .layout-header::before 未命中（vertical 布局顶栏结构不以该伪元素为载体），
    改挂 .main-content::before（Main 已验证可命中）；装饰层 .season-deco__cut 同纹样双保险。 */
@@ -1048,33 +1055,39 @@ html.skin-spring-festival .koi-avatar-default-frame {
   opacity: 0.7;
 }
 
-/* 对联：内容区左右竖挂——2026-12-18 改「现代国潮」：细长胶囊 + 玻璃底 + 金色发丝边，
-   去掉重描边与金穗，文字改轻字重、宽字距；宽度/高度仍只占边角，不压正文。 */
+/* 对联：上联挂「侧栏底部」、下联挂「内容区右下」，横批挂顶栏（2026-12-18 用户定版）。
+   两联用同一套盒型（同宽同高、flex 居中），长短句不会再上下错位；
+   文字自己竖排，盒子只负责对齐与材质。 */
 .season-deco__couplet {
   position: absolute;
-  top: 84px;
-  width: 40px;
-  padding: 18px 5px 20px;
-  writing-mode: vertical-rl;
-  text-orientation: upright;
-  text-align: center;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: 7px;
-  line-height: 1.15;
-  color: color-mix(in srgb, var(--season-gold) 84%, #fff);
+  width: 42px;
+  height: 236px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--season-couplet) 86%, transparent),
     color-mix(in srgb, var(--season-chrome-deep) 90%, transparent)
   );
   border: 1px solid color-mix(in srgb, var(--season-gold) 30%, transparent);
-  border-radius: 14px;
   box-shadow:
     0 10px 28px rgb(60 0 0 / 0.16),
     inset 0 1px 0 rgb(255 255 255 / 0.16);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+}
+
+.season-deco__couplet-text {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 7px;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--season-gold) 84%, #fff);
 }
 
 /* 顶部一枚金点作「挂轴」提示，替代旧金穗 */
@@ -1091,16 +1104,27 @@ html.skin-spring-festival .koi-avatar-default-frame {
   opacity: 0.85;
 }
 
-.season-deco__couplet--left { left: 12px; }
-.season-deco__couplet--right { right: 12px; }
+/* 上联：挂到侧栏（.el-aside）底部居中；目标不存在时回落内容区左下 */
+.season-deco__couplet--aside {
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* 下联：内容区右下角（与右下窗花错开） */
+.season-deco__couplet--right {
+  right: 14px;
+  bottom: 26px;
+}
 
 /* 横批：内容区顶部居中（与左右对联合为一副）——与对联同口径的现代胶囊：
    玻璃底 + 发丝金边 + 轻字重宽字距，去掉旧红底厚描边。 */
 .season-deco__banner {
   position: absolute;
-  top: 12px;
+  top: 50%;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
+  z-index: 2;
   padding: 5px 22px 6px;
   font-size: 15px;
   font-weight: 600;

@@ -1974,7 +1974,7 @@ function onBranchAction(action: { id: string }): void {
       <template #toolbar>
         <div class="rl-lab__switcher-row">
           <!-- 参考 Winc：左侧「侧栏面板」描边按钮，右侧视图胶囊与资源管理器右缘内缩对齐 -->
-          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${Math.max(160, sidebarWidth - 16)}px` }">
+          <span class="rl-lab__tb-slot rl-lab__tb-slot--left" :style="{ width: `${Math.max(160, sidebarWidth - 10)}px` }">
             <ReButton
               class="rl-lab__icon"
               flat

@@ -3,15 +3,20 @@
  * ReInputNumber —— 数字输入框组件
  *
  * 多种布局模式（与 ReSelect 等组件一致的分发模式）：
- *   - "modern" / "card"：现代化扁平数字输入框，**默认**；加减按钮左右分置
- *   - "el"：原生 el-input-number（默认）
+ *   - "el"：原生 el-input-number，**默认**
+ *   - "modern" / "card"：现代化扁平数字输入框，加减按钮左右分置
  *
  * 用法：
- *   <ReInputNumber v-model="num" />                              <!-- modern（默认） -->
- *   <ReInputNumber layout="el" v-model="num" :min="0" />     <!-- 原生 -->
+ *   <ReInputNumber v-model="num" />                          <!-- el（默认） -->
+ *   <ReInputNumber layout="modern" v-model="num" :min="0" /> <!-- 扁平 -->
  */
 import { computed, defineAsyncComponent, type VNode } from "vue";
 import { ElInputNumber } from "element-plus";
+// 数字输入框的按需样式：本组件直接 import ElInputNumber，宿主侧 unplugin-vue-components
+// 看不到这种用法，缺这份 CSS 时步进按钮没有 position/width/背景，会退化成两个裸图标
+// 挤在输入框上方（根节点被撑高、字段错位）。与 ReDatePicker / ReSegmented 同一口径。
+import "element-plus/es/components/input-number/style/css";
+import "../shared/modern-vars.css";
 import type { ReInputNumberControlsPosition, ReInputNumberLayout, ReInputNumberSize } from "./types";
 
 /** modern 布局组件（按需异步加载） */
@@ -44,7 +49,6 @@ function applyValue(value: number | null | undefined): void {
 
 const props = withDefaults(
   defineProps<{
-    /** 布局模式：modern 或 card（现代化扁平数字输入框，默认）/ default（原生 el-input-number） */
     /** 布局模式：el（默认，原生 el-input-number）/ modern / card（modern 别名）；default 为 el 的历史别名 */
     layout?: ReInputNumberLayout;
     /** 最小值 */
@@ -133,6 +137,7 @@ function syncNativeDisabled(vnode: VNode): void {
   <!-- el 布局（默认）：原生 el-input-number -->
   <ElInputNumber
     v-else
+    class="re-input-number"
     v-model="numericModel"
     v-bind="$attrs"
     @vue:mounted="syncNativeDisabled"
@@ -153,24 +158,68 @@ function syncNativeDisabled(vnode: VNode): void {
 </template>
 
 <style>
-/* 高度统一 34px（与 ReInput / ReSelect 基线对齐）：
-   el-input-number 内部 el-input 的 wrapper 是 content-box，默认会被 inner 撑到 44px，
-   这里统一为 border-box + min-height 34px，inner 高度自适应。 */
-.el-input-number .el-input__wrapper {
+/* el 布局外框尺寸，与 ReInput / ReDatePicker / ReSelect 同一套三档（36 / 28 / 44）。
+ *
+ * 命名空间必须是 .re-input-number：这里此前写的是裸 .el-input-number，
+ * 那组规则会泄漏到全站每一个原生 el-input-number（主题配置、业务表单自带的），
+ * 把它们统一钉成 34px，small / large 档也一并失效。
+ *
+ * 另外两处易踩的坑：
+ *   1. --el-input-height 由 .el-input 自己声明（= --el-component-size，32px），
+ *      必须打在 .el-input 上才能压过它，打在根节点上会被内层覆盖；
+ *   2. 左右内边距不能覆盖 —— EP 用 42px 给绝对定位的加减按钮让位，
+ *      把 padding 改成 12px 会让数字直接压到按钮底下。 */
+.re-input-number {
+  --re-input-number-height: var(--rm-height);
+  --re-input-number-radius: var(--rm-radius);
+}
+.re-input-number.el-input-number--small {
+  --re-input-number-height: var(--rm-height-sm);
+  --re-input-number-radius: var(--rm-radius-sm);
+}
+.re-input-number.el-input-number--large {
+  --re-input-number-height: var(--rm-height-lg);
+  --re-input-number-radius: var(--rm-radius-lg);
+}
+/* EP 的 .el-input 自己声明 --el-input-height / --el-input-border-radius（32px / 8px），
+   这两条必须打在它自己身上才压得住；步进按钮是它的兄弟节点，读不到这两个变量，
+   所以组件统一走自己的 --re-input-number-* 再转接一层。 */
+.re-input-number .el-input {
+  --el-input-height: var(--re-input-number-height);
+  --el-input-border-radius: var(--re-input-number-radius);
+}
+
+.re-input-number .el-input__wrapper {
   box-sizing: border-box;
-  min-height: 34px;
-  height: auto;
+  min-height: var(--re-input-number-height) !important;
+  height: var(--re-input-number-height) !important;
+  padding-block: 0 !important;
 }
-.el-input-number .el-input__inner {
-  height: auto !important;
-  min-height: 24px !important;
-  line-height: 24px !important;
+
+/* 内容高度跟随外框；线高交给浏览器居中，不再用 24px 把文字顶到上沿 */
+.re-input-number .el-input__inner {
+  height: 100%;
+  min-height: 0;
+  line-height: normal !important;
 }
-/* small / large 变体保持 element 原有尺寸 */
-.el-input-number--small .el-input__wrapper {
-  min-height: 24px;
+
+/* 步进按钮的外侧圆角跟随外框，避免右边出现「外框 12px、按钮 8px」的两道弧 */
+.re-input-number .el-input-number__decrease {
+  border-radius: var(--re-input-number-radius) 0 0 var(--re-input-number-radius);
 }
-.el-input-number--large .el-input__wrapper {
-  min-height: 40px;
+.re-input-number .el-input-number__increase {
+  border-radius: 0 var(--re-input-number-radius) var(--re-input-number-radius) 0;
+}
+.re-input-number.is-controls-right .el-input-number__decrease {
+  border-radius: 0 0 var(--re-input-number-radius) 0;
+}
+.re-input-number.is-controls-right .el-input-number__increase {
+  border-radius: 0 var(--re-input-number-radius) 0 0;
+}
+/* controls-position="right" 的上下两半：EP 写死 15px，按 32px 外框正好对半；
+   外框抬到 36 / 28 / 44 后要按外框重新对半，否则中间露出一道 4px 缺口。 */
+.re-input-number.is-controls-right .el-input-number__increase,
+.re-input-number.is-controls-right .el-input-number__decrease {
+  --el-input-number-controls-height: calc((var(--re-input-number-height) - 2px) / 2);
 }
 </style>

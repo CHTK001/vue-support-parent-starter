@@ -27,7 +27,7 @@
           >{{ w.label }}<span v-if="bootstrapped && !loadError" class="v11-seg-count">{{ windowCounts[w.key] }}</span></button>
         </div>
         <span class="st-refreshed">{{ bootstrapped && !loadError ? refreshedText || "— 分钟前更新" : "—" }}</span>
-        <ReButton layout="square" icon="Refresh" tip="刷新" :loading="loading" @click="refresh" />
+        <ReButton layout="square" icon="Refresh" tip="刷新" :loading="loading" @click="refresh()" />
         <ReButton @click="bulkImportVisible = true">
           <template #icon><ReIcon name="Upload" /></template>批量导入
         </ReButton>

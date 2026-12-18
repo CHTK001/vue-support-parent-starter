@@ -281,7 +281,7 @@ function laneOption(def: LaneDef): Record<string, unknown> {
       splitLine: { lineStyle: { color: c.grid, type: [4, 4] } },
     },
     dataZoom: [
-      { type: "inside", filterMode: "none" },
+      { type: "inside", filterMode: "none", moveOnMouseMove: false, zoomOnMouseWheel: true },
       { type: "slider", height: 22, bottom: 4, borderColor: "transparent", backgroundColor: "transparent",
         fillerColor: "rgba(10,139,189,.10)", handleStyle: { color: c.cpu, borderColor: c.cpu },
         dataBackground: { lineStyle: { color: c.grid, width: 1 }, areaStyle: { color: "rgba(10,139,189,.10)" } },
@@ -297,7 +297,11 @@ function drawAll(): void {
   for (const def of lanes.value) {
     ensureChart(def.key);
     const c = charts.get(def.key);
-    if (c && !c.isDisposed()) c.setOption(laneOption(def) as echarts.EChartsOption, true);
+    if (c && !c.isDisposed()) {
+      c.setOption(laneOption(def) as echarts.EChartsOption, true);
+      // 默认把拖拽交给框选（lineX）；滚轮仍可缩放。否则 need 用户先点工具箱才生效
+      c.dispatchAction({ type: "takeGlobalCursor", key: "brush", brushOption: { brushType: "lineX", brushMode: "single" } });
+    }
   }
 }
 function resizeAll(): void { for (const c of charts.values()) if (!c.isDisposed()) c.resize(); }
@@ -325,6 +329,11 @@ async function loadProcs(): Promise<void> {
   } catch (e) {
     procs.value = [];
     procsError.value = e instanceof Error && e.message ? e.message : "网络异常或服务暂不可用";
+    // 194 分区采集偶发 5xx/超时：失败后自动重试一次（不是定时刷新）
+    if (!procsRetried) {
+      procsRetried = true;
+      window.setTimeout(() => { void loadProcs(); }, 3000);
+    }
   } finally { procsLoading.value = false; }
 }
 const shownProcs = computed(() => {

@@ -140,7 +140,7 @@
                 <ReButton type="success" :disabled="!aiAvailable" @click="openAiDialog">AI 组卷</ReButton>
               </span>
             </el-tooltip>
-            <ReButton type="primary" @click="goCompose">手动组卷</ReButton>
+            <ReButton type="primary" @click="goCompose()">手动组卷</ReButton>
             <ReButton @click="qUploadVisible = true">上传题目</ReButton>
           </div>
 

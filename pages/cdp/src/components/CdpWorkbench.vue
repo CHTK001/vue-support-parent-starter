@@ -7083,7 +7083,7 @@ defineExpose({
           <ReButtonGroup
             class="debug-sitebar__seg"
             density="compact"
-            aria-label="画面与元素布局"
+            ariaLabel="画面与元素布局"
             :model-value="stageLayout"
             :options="stageLayoutOptions"
             @update:model-value="setStageLayout"

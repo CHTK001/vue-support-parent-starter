@@ -67,6 +67,8 @@ const props = withDefaults(
     clearable?: boolean;
     disabled?: boolean;
     readonly?: boolean;
+    /** 只读且按纯文本呈现（ReInput 的 readonly="none" 透传）：去掉外框、底色与内边距 */
+    readonlyPlain?: boolean;
     showPassword?: boolean;
     showWordLimit?: boolean;
     maxlength?: number | string;
@@ -128,6 +130,7 @@ const props = withDefaults(
     clearable: false,
     disabled: false,
     readonly: false,
+    readonlyPlain: false,
     showPassword: false,
     showWordLimit: false,
     maxlength: undefined,
@@ -280,6 +283,7 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
         'rm-input-wrap--focused': focused,
         'rm-input-wrap--disabled': disabled,
         'rm-input-wrap--readonly': readonly,
+        'rm-input-wrap--readonly-none': readonlyPlain,
         [`rm-input-wrap--${status}`]: status,
         'rm-input-wrap--textarea': isTextarea,
       },
@@ -506,6 +510,23 @@ defineExpose({ focusAt, focusTextEnd, inputEl: inputElRef });
 .rm-input-wrap--disabled .rm-input__inner,
 .rm-input-wrap--disabled .rm-input__textarea {
   cursor: not-allowed;
+}
+
+/* 只读纯文本档（ReInput readonly="none"）：去掉外框、底色与内边距，
+   文字改用正文色，视觉上就是一个普通文本节点（仍可选中复制）。
+   与 readonly=true 区分：那一档保留输入框外观，只是不可编辑。 */
+.rm-input-wrap--readonly-none,
+.rm-input-wrap--readonly-none:hover,
+.rm-input-wrap--readonly-none.rm-input-wrap--focused {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.rm-input-wrap--readonly-none .rm-input__inner,
+.rm-input-wrap--readonly-none .rm-input__textarea {
+  color: var(--rm-text);
+  cursor: default;
 }
 
 /* ghost 自动补全：与真实 input 同盒叠放，已输入部分藏起、后缀低对比显示（#034 口径） */

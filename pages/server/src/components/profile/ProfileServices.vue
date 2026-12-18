@@ -135,9 +135,9 @@ const menuItems = computed<ReContextMenuItem[]>(() => {
     {
       label: '复制', icon: 'CopyDocument',
       children: [
-        { label: '复制服务名', onClick: () => copyText(serviceName(row), '服务名已复制') },
-        { label: '复制显示名称', onClick: () => copyText(displayName(row), '名称已复制') },
-        { label: '复制 PID', disabled: pidText(row) === '—', onClick: () => copyText(pidText(row), 'PID 已复制') },
+        { label: '复制服务名', onClick: () => copyText(serviceName(row)) },
+        { label: '复制显示名称', onClick: () => copyText(displayName(row)) },
+        { label: '复制 PID', disabled: pidText(row) === '—', onClick: () => copyText(pidText(row)) },
       ],
     },
     { divider: true },

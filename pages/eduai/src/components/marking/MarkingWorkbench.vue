@@ -121,7 +121,7 @@ const fetchMarkingPage = async (pageNo: number, pageSizeNo: number): Promise<Pag
       const res = await eduaiApi.pageTeacherMarkingTasks({
         pageNum: pageNo,
         pageSize: pageSizeNo,
-        teacherFinished: finishFilter.value,
+        teacherFinished: finishFilter.value === "" ? undefined : finishFilter.value,
         keyword: keywordFilter.value.trim() || undefined,
       });
       rows = (res.data ?? res.records ?? []) as TeacherMarkingTask[];
@@ -162,7 +162,7 @@ const fetchMarkingPage = async (pageNo: number, pageSizeNo: number): Promise<Pag
 const markingTasksLoader = createPageLoader<TeacherMarkingTask>(fetchMarkingPage);
 
 /** 阅卷列表「完成状态」筛选（0=待完成, 1=已完成） */
-const finishFilter = ref<0 | 1 | undefined>(undefined);
+const finishFilter = ref<"" | 0 | 1>("");
 
 /** 关键词检索：任务号 / 学号（服务端 like，切页仍生效） */
 const keywordFilter = ref("");
@@ -286,7 +286,7 @@ const fetchAllMarkingTasks = async (): Promise<TeacherMarkingTask[]> => {
   }
   const pageSize = 200;
   const fetchPage = (pageNum: number) =>
-    eduaiApi.pageTeacherMarkingTasks({ pageNum, pageSize, teacherFinished: finishFilter.value, keyword });
+    eduaiApi.pageTeacherMarkingTasks({ pageNum, pageSize, teacherFinished: finishFilter.value === "" ? undefined : finishFilter.value, keyword });
   const first = await fetchPage(1);
   const rows = [...((first.data ?? first.records ?? []) as TeacherMarkingTask[])];
   const total = Number(first.total ?? rows.length);
@@ -944,7 +944,7 @@ onUnmounted(() => {
             style="width: 120px"
             @change="onFinishFilterChange"
           >
-            <ReOption :value="undefined" label="全部" />
+            <ReOption :value="''" label="全部" />
             <ReOption :value="0" label="待完成" />
             <ReOption :value="1" label="已完成" />
           </el-select>
