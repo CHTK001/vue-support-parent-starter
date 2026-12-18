@@ -328,6 +328,8 @@ export interface ReViewLayoutProps {
   hoverable?: boolean;
   /** 视图背景色（CSS color） */
   background?: string;
+  /** 选中交互形态：checkbox（默认，勾选框+全选栏）/ ribbon（右上角绸带点击切换） */
+  selectMode?: "checkbox" | "ribbon";
 }
 
 /** 卡片模式单卡渲染字段定义 */

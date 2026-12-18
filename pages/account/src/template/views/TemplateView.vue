@@ -218,12 +218,15 @@
 
             <div class="field">
               <span>模板正文（{{ editing.templateKind === 'EMAIL' ? '邮件' : '短信' }}，支持 &#123;&#123;变量&#125;&#125; 占位）</span>
-              <textarea
+              <ReTextarea
                 ref="contentRef"
                 v-model="editing.templateContent"
-                class="edit-form__content"
-                rows="10"
-                spellcheck="false"
+                layout="modern"
+                :variables="variableOptions"
+                :draft-id="draftId"
+                :rows="10"
+                :min-height="210"
+                placeholder="支持 {{变量}}：输入 @ 或按 Ctrl+/ 选择变量，Ctrl+Enter 保存"
               />
             </div>
 
@@ -715,8 +718,33 @@ async function selectItem(item: TplItem): Promise<void> {
 // ==================== 编辑（消息模板当前页 / 文档模板弹窗） ====================
 const editing = ref<MessageTemplate | null>(null)
 const saving = ref(false)
-const contentRef = ref<HTMLTextAreaElement | null>(null)
+const contentRef = ref<{ insertText?: (text: string) => void; clearDraft?: () => void } | null>(null)
 const variables = ref<string[]>([])
+
+/** 变量说明（@ 弹层右侧小字；未登记的回落到空，不影响插入） */
+const builtInVariableDescriptions: Record<string, string> = {
+  from: '发件人',
+  subject: '主题',
+  body: '正文',
+  content: '短信内容',
+  code: '验证码',
+  phone: '手机号',
+  email: '邮箱',
+  time: '当前时间',
+  date: '当前日期',
+  currentUser: '当前登录用户',
+  currentDate: '当前日期 YYYY-MM-DD',
+  currentTime: '当前时间 HH:mm:ss',
+  currentDateTime: '当前日期时间'
+}
+
+/** 正文编辑器的 @ 变量候选（与「插入变量」按钮同源） */
+const variableOptions = computed(() =>
+  variables.value.map((name) => ({ name, description: builtInVariableDescriptions[name] }))
+)
+
+/** 草稿键：按模板标识隔离，新建时用 new */
+const draftId = computed(() => `tpl:${editing.value?.templateId ?? 'new'}`)
 
 /** 右下角编辑图标：当前页打开编辑 */
 function startEdit(item: TplItem): void {

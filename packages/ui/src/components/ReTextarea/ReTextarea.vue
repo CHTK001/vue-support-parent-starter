@@ -17,13 +17,22 @@
  *       `{{变量名}}`（`insertFormat` 可改）；</li>
  *   <li><b>草稿落盘</b>：传 `draftId` 即把内容实时写入 localStorage，刷新不丢；业务保存成功后调
  *       `clearDraft()` 主动清除（组件不自动清，避免保存失败时丢字）；</li>
- *   <li><b>快捷提交</b>：`Ctrl/Cmd+Enter` 抛 `submit`；modern 布局带发送按钮与「折起飞走」动画
+ *   <li><b>快捷提交</b>：`Ctrl/Cmd+Enter` 抛 `submit`；modern 布局带发送按钮与「折成信封飞走」动效
  *       （`sendAnimation` 可关，尊重 prefers-reduced-motion）。</li>
  * </ul>
  */
 import { computed, ref } from "vue";
 import El from "./layouts/El.vue";
 import Modern from "./layouts/Modern.vue";
+
+interface ReTextareaExpose {
+  focus?: () => void;
+  blur?: () => void;
+  clearDraft?: () => void;
+  hasDraft?: () => boolean;
+  insertMention?: () => void;
+  insertText?: (text: string) => void;
+}
 
 const props = withDefaults(
   defineProps<{
@@ -33,13 +42,7 @@ const props = withDefaults(
   { layout: "el" }
 );
 
-const inner = ref<{
-  focus?: () => void;
-  blur?: () => void;
-  clearDraft?: () => void;
-  hasDraft?: () => boolean;
-  insertMention?: () => void;
-} | null>(null);
+const inner = ref<ReTextareaExpose | null>(null);
 
 const resolved = computed(() => (String(props.layout).toLowerCase() === "modern" ? Modern : El));
 
@@ -66,5 +69,10 @@ function insertMention(): void {
   inner.value?.insertMention?.();
 }
 
-defineExpose({ focus, blur, clearDraft, hasDraft, insertMention });
+/** 在光标处插入文本（业务「插入变量」按钮用） */
+function insertText(text: string): void {
+  inner.value?.insertText?.(text);
+}
+
+defineExpose({ focus, blur, clearDraft, hasDraft, insertMention, insertText });
 </script>

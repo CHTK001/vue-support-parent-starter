@@ -22,6 +22,7 @@ import { ElCheckbox, ElEmpty } from "element-plus";
 import { useVirtualizer, type VirtualItem } from "@tanstack/vue-virtual";
 import type { ReTableColumn, ReTableContextMenuItem, ReTableContextMenuContext, ReViewField, ReViewLayoutProps } from "./types";
 import ReEmpty from "../ReEmpty/ReEmpty.vue";
+import ReRibbon from "../ReRibbon/ReRibbon.vue";
 
 defineOptions({ name: "ReTableView" });
 
@@ -37,6 +38,8 @@ const props = withDefaults(
     rowKey?: string;
     /** 是否显示 checkbox */
     selectable?: boolean;
+    /** 选中交互形态：checkbox（默认，勾选框+全选栏）/ ribbon（右上角绸带点击切换） */
+    selectMode?: "checkbox" | "ribbon";
     /** 外部选中行 key 集合（主组件持有跨页选中时按它同步，清空勾选也走这里） */
     selectedRowKeys?: string[];
     /** 右键菜单项（有值才接管右键） */
@@ -52,6 +55,7 @@ const props = withDefaults(
     layout: () => ({}),
     rowKey: "id",
     selectable: false,
+    selectMode: "checkbox",
     selectedRowKeys: undefined,
     contextMenu: () => [],
     emptyText: "暂无数据",
@@ -311,8 +315,8 @@ const measureVirtualItem = (el: unknown) => {
 
 <template>
   <div class="re-table__view-layout" :class="{ 're-table__view-layout--empty': isEmpty }">
-    <!-- 全选栏 -->
-    <div v-if="selectable && !isEmpty" class="re-table__view-select-all">
+    <!-- 全选栏：仅 checkbox 模式（ribbon 模式改为逐行右上角绸带点击切换） -->
+    <div v-if="selectable && selectMode === 'checkbox' && !isEmpty" class="re-table__view-select-all">
       <ElCheckbox :model-value="isAllSelected" :indeterminate="isIndeterminate" @change="(v: any) => onToggleAll(!!v)">
         全选 ({{ selectedCount }}/{{ rows.length }})
       </ElCheckbox>
@@ -356,13 +360,25 @@ const measureVirtualItem = (el: unknown) => {
           <!-- 序号 -->
           <span v-if="layout.showIndex !== false" class="re-table__view-index">{{ indexText(item.index) }}</span>
 
-          <!-- 选择 -->
+          <!-- 选择：checkbox 形态（ribbon 形态见下方右上角绸带） -->
           <ElCheckbox
-            v-if="selectable"
+            v-if="selectable && selectMode === 'checkbox'"
             class="re-table__view-check"
             :model-value="isRowSelected(item.row, item.index)"
             @click.stop
             @change="(v: any) => toggleRow(item.row, item.index, !!v)"
+          />
+
+          <!-- 选择：ribbon 形态——右上角绸带，点击切换选中，无需勾选框 -->
+          <ReRibbon
+            v-if="selectable && selectMode === 'ribbon'"
+            class="re-table__view-ribbon"
+            :text="isRowSelected(item.row, item.index) ? '已选' : '选择'"
+            :type="isRowSelected(item.row, item.index) ? 'success' : 'info'"
+            size="small"
+            position="top-right"
+            :folded="false"
+            @click.stop="toggleRow(item.row, item.index)"
           />
 
           <!-- 主体：默认模板 或 #view 插槽整体替换 -->
@@ -480,6 +496,20 @@ const measureVirtualItem = (el: unknown) => {
 }
 .re-table__view-check {
   flex: none;
+}
+/* ribbon 形态：绸带贴右上角、可点击；选中态用 success 色 */
+.re-table__view-item > .re-table__view-ribbon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  cursor: pointer;
+}
+.re-table__view-item > .re-table__view-ribbon .re-ribbon {
+  cursor: pointer;
+}
+.re-table__view-item:has(> .re-table__view-ribbon) {
+  padding-right: 72px;
 }
 .re-table__view-body {
   flex: 1;

@@ -8750,6 +8750,7 @@ const iconSelect = Select;
       :rows="pagedRows"
       :columns="visibleColumns"
       :layout="layoutView ?? {}"
+      :select-mode="layoutView?.selectMode ?? 'checkbox'"
       :row-key="rowKey"
       :selectable="selectionEnabled || batchSelectActive || batchActionEnabled || batchDeleteMode"
       :selected-row-keys="Object.keys(selectedRowsMap)"

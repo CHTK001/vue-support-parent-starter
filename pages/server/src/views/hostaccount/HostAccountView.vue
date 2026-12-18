@@ -31,9 +31,7 @@ import {
   generateKeyPair,
   getIdentities,
   getKeys,
-  getMailboxMessage,
   listBoundIdentities,
-  listMailbox,
   queryHosts,
   saveIdentity,
   saveKey,
@@ -1596,61 +1594,6 @@ function shortHost(name: string): string {
           {{ editingKeyId != null ? "保存" : "创建" }}
         </ReButton>
       </template>
-    </ReDialog>
-
-    <!-- ==================== 收件箱 ==================== -->
-    <ReDialog v-model="mailVisible" :title="`收件箱：${mailTarget?.name ?? ''}`" width="820px" :close-on-click-modal="false" @close="mailboxSequence += 1; mailBodySequence += 1">
-      <div v-if="mailLoading" class="ha-loading">正在读取邮件…</div>
-      <div v-else-if="mailError" class="ha-empty" role="alert"><ReIcon name="Warning" :size="28" /><b>收件箱读取失败</b><span>{{ mailError }}</span><ReButton icon="RefreshRight" :show-text="true" @click="mailTarget && openMail(mailTarget)">重新读取</ReButton></div>
-      <div v-else-if="!mails.length" class="ha-empty">
-        <b>收件箱为空</b>
-        <span>这个邮箱账号的 INBOX 里还没有邮件。</span>
-      </div>
-      <div v-else class="ha-mail">
-        <div class="ha-mail__side">
-          <div class="ha-panel__head">共 {{ mails.length }} 封<span class="ha-spacer" /><span class="ha-dim">点击查看</span></div>
-          <div class="ha-mail__list">
-            <div
-              v-for="(m, idx) in mails"
-              :key="m.id ?? idx"
-              class="ha-mail__item"
-              :class="{ 'is-active': activeMailIndex === idx }"
-              @click="selectMail(m, idx)"
-            >
-              <div class="ha-mail__from">
-                <span class="ha-mono">{{ mailFromShort(m.from) }}</span>
-                <span class="ha-dim" style="font-weight: 400">{{ mailDate(m.date) }}</span>
-              </div>
-              <div class="ha-mail__subject">{{ m.subject || "(无主题)" }}</div>
-              <div v-if="m.snippet" class="ha-mail__snippet">{{ m.snippet }}</div>
-            </div>
-          </div>
-        </div>
-        <div class="ha-mail__pane">
-          <template v-if="activeMail">
-            <div class="ha-mail__panehead">
-              <div class="ha-mail__subject-lg">{{ activeMail.subject || "(无主题)" }}</div>
-              <div class="ha-mail__metaline">
-                <span class="ha-pill ha-pill--plain">发件人</span>
-                <span class="ha-mono">{{ activeMail.from || "—" }}</span>
-              </div>
-              <div class="ha-mail__metaline">
-                <span class="ha-pill ha-pill--plain">时间</span>
-                <span class="ha-mono">{{ activeMail.date || "—" }}</span>
-              </div>
-            </div>
-            <div class="ha-mail__body">
-              <div v-if="mailBodyLoading" class="ha-loading" role="status">正在读取正文…</div>
-              <pre v-else-if="activeMail.content">{{ activeMail.content }}</pre>
-              <div v-else class="ha-dim">（暂无正文预览）</div>
-            </div>
-          </template>
-          <div v-else class="ha-empty">
-            <b>选一封邮件</b>
-            <span>左侧点开即可读正文。</span>
-          </div>
-        </div>
-      </div>
     </ReDialog>
   </div>
 </template>

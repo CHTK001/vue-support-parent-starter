@@ -1137,6 +1137,24 @@ function humanUptime(sec: number): string {
 
 const uptimeText = computed(() => humanUptime(Number(metrics.value.uptimeSec ?? info.value.uptimeSec ?? 0)));
 
+/** 服务分区底栏读数（线程/句柄/缓存/分页缓冲池/已运行），与主机详情同源 */
+const serviceHostStats = computed(() => {
+  const i: any = info.value ?? {};
+  const m: any = metrics.value ?? {};
+  const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+  const cached = num(m.cachedBytes ?? i.cachedBytes);
+  const pageMb = num(m.pagefileTotalMb ?? i.pagefileTotalMb);
+  const up = num(m.uptimeSec ?? i.uptimeSec);
+  return {
+    version: "v4.0.0",
+    threadCount: num(i.threadCount ?? m.threadCount),
+    handleCount: num(i.handleCount ?? m.handleCount),
+    cacheText: cached == null ? "—" : `${Math.round((cached / 1024 / 1024 / 1024) * 10) / 10} GB`,
+    pagefileText: pageMb == null ? "—" : `${Math.round((pageMb / 1024) * 100) / 100} GB`,
+    uptimeText: up == null ? "—" : humanUptime(up),
+  };
+});
+
 /** 文件管理器弹窗 */
 const fileManagerVisible = ref(false);
 const fileManagerPath = ref("");
@@ -1429,6 +1447,7 @@ onBeforeUnmount(() => {
             :total="sectionTotal"
             :truncated="sectionTruncated"
             :busy-key="busyRow"
+            :host-stats="serviceHostStats"
             @search="onSearch"
             @commit="onCommit"
             @page="changePage"
@@ -1436,6 +1455,7 @@ onBeforeUnmount(() => {
             @start="(r: Record<string, any>) => onServiceAction(r, 'start')"
             @stop="(r: Record<string, any>) => onServiceAction(r, 'stop')"
             @restart="(r: Record<string, any>) => onServiceAction(r, 'restart')"
+            @goto-process="() => pickSection('processes')"
           />
 
           <!-- 监听端口：按协议分组的端口块 -->
@@ -1745,7 +1765,7 @@ onBeforeUnmount(() => {
   &:hover { color: var(--brand-600, #6d5ce7); }
   &.active { background: var(--bg-container, #fff); color: var(--brand-600, #6d5ce7); font-weight: 600; box-shadow: 0 1px 4px rgba(20, 20, 40, .08); }
 }
-.seg-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 12px 0 20px; }
+.seg-body { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; padding: 0; }
 .profile.is-embedded .seg-body { padding-bottom: 0; }
 .mono { font-family: var(--font-mono, monospace); }
 .dim { color: var(--text-tertiary, #a0a4b0); }

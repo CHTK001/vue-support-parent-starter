@@ -7,6 +7,15 @@
  *   异常继续抛给调用方（调用方无需重复弹错，静默 catch 即可）。
  */
 import { ElMessage } from "element-plus";
+import {
+  SNIFF_CHALLENGE_STATUS,
+  SNIFF_SOLVED_HEADER,
+  SNIFF_TICKET_HEADER,
+  encodeSolvedHeader,
+  getSniffTicket,
+  runChallengeScript,
+  setSniffTicket,
+} from "@repo/core";
 
 const BASE = "/v2/logger";
 

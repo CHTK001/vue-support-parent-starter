@@ -134,7 +134,7 @@ function onChange(value: unknown): void {
 <template>
   <ReSelect
     class="table-select"
-    layout="card"
+    layout="modern"
     :model-value="modelValue"
     :type="type"
     :disabled="disabled || (!external && !datasource)"

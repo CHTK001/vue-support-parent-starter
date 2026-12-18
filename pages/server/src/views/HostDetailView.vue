@@ -154,7 +154,10 @@ async function loadWhole(): Promise<void> {
   }
   try {
     const profile = await fetchHostProfile(id);
-    applyWhole((profile?.info ?? null) as Record<string, unknown> | null);
+    const info = (profile?.info ?? {}) as Record<string, unknown>;
+    const metrics = (profile?.metrics ?? {}) as Record<string, unknown>;
+    // info 是概览、metrics 是采样快照：两处取并集，缺的字段由对方补上
+    applyWhole({ ...metrics, ...info });
   } catch {
     whole.value = null;
   }

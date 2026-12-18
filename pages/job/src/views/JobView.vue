@@ -1909,7 +1909,7 @@ function onFormClosed(): void {
                 :data="executorCardOptions"
                 :loading="executorLoading"
                 :disabled="!executorReady || executorLoading"
-                layout="card"
+                layout="modern"
                 size="mini"
                 filterable
                 :clearable="false"

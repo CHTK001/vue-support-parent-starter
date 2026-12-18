@@ -167,7 +167,7 @@ function typeHint(name: string): string {
         <ReSelect
           filterable
           clearable
-          layout="card"
+          layout="modern"
           class="mapping-column"
           placeholder="选择目标表的列"
           :model-value="row.key"

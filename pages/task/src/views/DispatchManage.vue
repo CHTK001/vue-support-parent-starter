@@ -141,6 +141,8 @@ const SEARCH: ReTableSearchConfig = {
   ],
 };
 const totalFiltered = computed(() => filteredTasks.value.length);
+/** ReTable 的搜索模型同步到页面关键词（空态/计数与表格用同一份条件） */
+watch(() => searchModel.value.keyword, (v) => { keyword.value = String(v ?? ""); });
 
 /**
  * ReTable loader：一次性取回任务台账，按搜索/状态过滤后切片。
@@ -153,7 +155,8 @@ const totalFiltered = computed(() => filteredTasks.value.length);
  */
 async function loadTaskPage(params: ReTableLoadParams): Promise<RePageResult<DispatchTask>> {
   await loadTasks(true);
-  const kw = String(params?.keyword ?? "").trim().toLowerCase();
+  const search = (params?.params ?? {}) as Record<string, unknown>;
+  const kw = String(search.keyword ?? "").trim().toLowerCase();
   const status = String(quickStatus.value || "");
   const rows = sortedTasks.value.filter((t) => {
     if (status && statusOf(t) !== status) return false;
