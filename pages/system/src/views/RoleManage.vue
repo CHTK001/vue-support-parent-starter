@@ -160,6 +160,15 @@ async function handleSubmit() {
   form.value.sysRoleCode = cleanedCode.toUpperCase();
   saving.value = true;
   try {
+    let stepUpToken: string | undefined;
+    if (!isEdit.value && copyFromRoleId.value != null) {
+      try {
+        stepUpToken = await acquireStepUpToken();
+      } catch (e) {
+        if (e === "cancel" || e === "close") return;
+        throw e;
+      }
+    }
     if (isEdit.value) {
       await updateRole(form.value);
       message.success("修改成功");
@@ -169,7 +178,7 @@ async function handleSubmit() {
       // 复制场景：新角色创建后，把原角色的菜单授权一并复制过来
       if (copyFromRoleId.value != null && saved?.data?.sysRoleId) {
         const srcMenus = await getRoleMenu(copyFromRoleId.value);
-        await updateRoleMenu({ roleId: saved.data.sysRoleId, menuId: (srcMenus?.data ?? []) as number[] });
+        await updateRoleMenu({ roleId: saved.data.sysRoleId, menuId: (srcMenus?.data ?? []) as number[] }, stepUpToken);
       }
     }
     dialogVisible.value = false;
@@ -426,7 +435,7 @@ async function handleSavePerm() {
     // 半选的父级目录/菜单必须一起保存，否则子节点因缺少父链而无法渲染
     const halfChecked = (menuTreeRef.value?.getHalfCheckedKeys() ?? []) as number[];
     // 保存菜单权限
-    await updateRoleMenu({ roleId: currentRole.value.sysRoleId, menuId: [...checked, ...halfChecked] });
+    await updateRoleMenu({ roleId: currentRole.value.sysRoleId, menuId: [...checked, ...halfChecked] }, stepUpToken);
     // 保存数据权限（走专用接口：只写数据权限两列，管理员即可调整，系统内置角色同样适用）
     const customDeptIds =
       dataScope.value === 5

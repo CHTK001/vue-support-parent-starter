@@ -291,10 +291,11 @@ export function getRoleMenu(roleId: number) {
 }
 
 /** 更新角色的菜单授权 */
-export function updateRoleMenu(data: RoleMenuUpdate) {
-  return http()
+export function updateRoleMenu(data: RoleMenuUpdate, stepUpToken?: string) {
+  const request = http()
     .put("/v2/role/update_menu")
-    .data(data as Record<string, unknown>)
+    .data(data as Record<string, unknown>);
+  return (stepUpToken ? request.headers({ "X-Step-Up-Token": stepUpToken }) : request)
     .then<ApiResult<boolean>>((r) => r.data);
 }
 
